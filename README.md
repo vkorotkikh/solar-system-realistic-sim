@@ -203,6 +203,12 @@ curl -X POST http://127.0.0.1:8042/planner/vehicle-check \
   -d '{"burns_km_s": [3.71, 2.04], "payload_mass_kg": 6500, "stages": [{"name": "main", "dry_mass_kg": 6500, "propellant_mass_kg": 18000, "isp_s": 360}]}'
 ```
 
+In place of `stages`, the vehicle check takes `"vehicle_id": "starship-block3-ship"`:
+a ship of the flight catalog (`backend/flight/catalog.json`), checked with full
+tanks as one stage. `POST /mission/plan` takes the same field in place of
+`vehicle`. An unknown id, or an id sent together with a typed-in vehicle,
+answers 422.
+
 ### Route-planning agent
 
 `POST /planner/agent` answers a trip prompt in plain words, such as "Earth to
