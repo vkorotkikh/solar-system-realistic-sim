@@ -1,0 +1,18 @@
+checkout under test: 2b9941a0 | python 3.12.13 | numpy 2.5.2 | matplotlib 3.11.2 | load average 3.10
+inputs: mu 3.986004418e+14 m^3/s^2, parking radius 6,578,137 m (200 km), v_inf [1800.0, 0.0, 2400.0] m/s, full tanks
+burn: cutoff, 237.46 s, 2375 steps, 2 solve passes
+speed change spent 3632.72 m/s, instant burn 3625.80 m/s, gravity loss 6.92 m/s
+miss: speed 4.547e-13 m/s, direction 1.207e-06 deg
+
+                       ignition      cutoff
+mass (t)                1685.0       609.7
+speed (km/s)             7.784      11.351
+altitude (km)            200.0       274.3
+acceleration (g)         0.979       2.707
+lox (t)                1252.2       410.6
+ch4 (t)                 347.8       114.1
+centre of mass z (m)     16.42       12.60
+
+coast after cutoff, engines off: 3 h, ends 61,898 km from Earth's centre at 4.678 km/s
+largest distance from the orbit plane, burn and coast: 1.29e-10 km
+engine positions: 6 engines at z = [4.0] m

@@ -59,6 +59,7 @@ under test, with an environment built from its `backend/requirements.txt`.
 | `2026-11-12-planner-capabilities` | What can the existing route planner do, how fast, and why does Mission plan never pass? |
 | `2026-11-13-pr66-ci-diagnostics` | Why did PR #66 fail the tab-zoom walk and the Firefox project? |
 | `2026-11-14-preload-cost` | What does preloading every moon fit and the surface maps cost at startup? |
+| `2026-11-25-starship-focus` | What does the app show when focused where the catalog Starship flies, and what does the flight code compute for its burn? |
 
 Scripts behind the earlier figures of 2026-11-08 (`pixels.mjs`, `worker.mjs` and others)
 lived in a scratch directory that a reboot wiped; `2026-11-14-preload-cost/startup.mjs`

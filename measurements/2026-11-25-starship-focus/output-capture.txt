@@ -1,0 +1,11 @@
+renderer: ANGLE (Microsoft Corporation, D3D12 (NVIDIA GeForce RTX 5090), OpenGL ES 3.1)
+app commit: 2b9941a0 (main's frontend, served from branch feat/flight-vehicle-ids, whose diff from main is backend-only) | node v22.23.2 | load average 3.31
+viewport: 1600 x 900 CSS px, camera field of view 58 degrees vertical
+toggle-realistic-scale: on
+toggle-earth-satellites: on
+01-earth-focus.png: Focus on Earth, realistic scale: the focus distance, 20 Earth radii
+  app readout: Focused · Earth | Range · 127420 km | Earth satellites · sample orbits, not current data (Failed to fetch)
+02-earth-near.png: 37 zoom presses: 0.95^37 of that, about 3 Earth radii
+  app readout: Focused · Earth | Range · 19099 km | Earth satellites · sample orbits, not current data (Failed to fetch)
+03-earth-closest.png: 40 more presses: stopped by the camera limit, 1.1 Earth radii
+  app readout: Focused · Earth | Range · 7008 km | Earth satellites · sample orbits, not current data (Failed to fetch)
