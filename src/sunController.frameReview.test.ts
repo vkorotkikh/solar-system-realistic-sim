@@ -6,8 +6,11 @@ import reference from '../backend/tests/fixtures/solar_frames/cspice_solar_frame
 import { createSunController, fallbackSolarActivityFromJulianDate } from './sunController';
 import { SOLAR_RADIUS_AU } from './frontend/features/solar/solarDisplayScale';
 import { validatedSolarLayerFrames } from './frontend/features/solar/solarGeometryContract';
-import { solarPhysicsRequestJd, type SolarPhysicsStatePayload } from './frontend/features/solar/solarPhysicsClient';
-import type { SolarDataSourceStatus } from './frontend/features/solar/solarDataStatus';
+import {
+  HEALTH_PROBE_TIMEOUT_MS, SOLAR_PHYSICS_ERROR_BACKOFF_MS, SOLAR_PHYSICS_POLL_INTERVAL_MS, SOLAR_PHYSICS_REQUEST_TIMEOUT_MS,
+  solarPhysicsRequestJd, type SolarPhysicsStatePayload
+} from './frontend/features/solar/solarPhysicsClient';
+import { solarStateLagLabelDays, type SolarDataSourceStatus } from './frontend/features/solar/solarDataStatus';
 import { readCoronalHoles, readSunspotSeeds, updateSunCoronalLoopsFromBlendView } from './frontend/features/solar/sunVisuals';
 import { SolarFlareManager } from './frontend/features/solar/solarFlares';
 
@@ -367,6 +370,49 @@ describe('a backend state is labelled with its lag, then cleared when too old (H
     expect(f.blend().entries).toHaveLength(0);
   });
 
+  // Audit finding solar-client-02: nothing ran the rule in reverse time. docs/solar-render-delivery.md:
+  // a state is cleared when |simulation epoch - snapshot epoch| exceeds max(30, |rate| x replacementGapSec),
+  // where the gap is a poll + a failed request (timeout + two /health probes) + the error backoff +
+  // the replacement's own latency (a timeout). Re-derived here from the shipped constants.
+  describe('in reverse time', () => {
+    const gapSec = (SOLAR_PHYSICS_POLL_INTERVAL_MS + SOLAR_PHYSICS_REQUEST_TIMEOUT_MS + 2 * HEALTH_PROBE_TIMEOUT_MS
+      + Math.max(SOLAR_PHYSICS_POLL_INTERVAL_MS, SOLAR_PHYSICS_ERROR_BACKOFF_MS) + SOLAR_PHYSICS_REQUEST_TIMEOUT_MS) / 1000;
+    const SNAPSHOT_JD = 2451552;
+
+    /** Reverse play at `rate` d/s for 15 frames of 0.1 s, then a jump to `lagDays` before the snapshot's epoch. */
+    async function reverseTo(rate: number, lagDays: number) {
+      const f = await fixture();
+      f.state.timeScaleDaysPerSec = rate;
+      for (let i = 0; i < 15; i += 1) f.tick(rate * 0.1, 0.1);
+      f.tick(-lagDays - (f.state.julianDate - SNAPSHOT_JD)); // lands exactly lagDays before the epoch
+      expect(f.state.julianDate).toBeCloseTo(SNAPSHOT_JD - lagDays, 6);
+      return f;
+    }
+
+    it.each([[-1, 1.05], [-1, 3]])('clears a state when reverse play at %s d/s ends %sx the lag limit behind it, as it does forwards', async (rate, factor) => {
+      const f = await reverseTo(rate, Math.abs(rate) * gapSec * factor);
+      expect(shownEpoch(f)).toBeNull();
+      expect(f.lastStatus().text).toContain('procedural fallback');
+    });
+
+    it('keeps a state that lags the clock by less than the limit when the clock is behind it', async () => {
+      const f = await reverseTo(-1, gapSec * 0.95);
+      expect(shownEpoch(f)).toBe(SNAPSHOT_JD);
+      f.tick(0, 0.6); // the label republishes at most twice a second
+      // An absolute lag, in the chip's own rounding: a signed lag would be negative and print no label.
+      expect(f.lastStatus().text).toContain(` · time-lapse: state lags ${solarStateLagLabelDays(gapSec * 0.95)} d · `);
+    });
+
+    it('sets the limit from the absolute reverse rate: -4 d/s tolerates four times the lag that 1 d/s does', async () => {
+      // The clock ran forwards at 1 d/s first (the fixture's opening frame), so a limit that
+      // ignored the reverse rate would still be 1 x gap and clear this state.
+      const f = await reverseTo(-4, 2 * gapSec);
+      expect(shownEpoch(f)).toBe(SNAPSHOT_JD);
+      f.tick(-2 * gapSec - 20); // now past 4 x gap
+      expect(shownEpoch(f)).toBeNull();
+    });
+  });
+
   it('cross-fades the procedural polar holes with the backend holes on a clear and a new arrival', async () => {
     const f = await fixture();
     frames(f, 15);
@@ -509,6 +555,85 @@ describe('a backend state is labelled with its lag, then cleared when too old (H
     await f.fail(); // the first poll on return fails again: only two failures, minutes of retrying
     f.tick(0.01);
     expect(shownEpoch(f)).toBe(2451552);
+  });
+
+  it('counts a slow failed attempt\'s own time as time spent retrying', async () => {
+    const f = await fixture();
+    const open = (seconds: number) => { for (let i = 0; i < seconds; i += 1) f.tick(0.001, 1); }; // frames keep running
+    f.tick(2); // the failure rules apply once the state lags the clock by more than a day
+    f.setRetryAfter(90);
+    await f.fail(() => open(19)); // each attempt fails 19 s after it is sent, inside the 20 s timeout
+    for (let attempt = 2; attempt <= 4; attempt += 1) {
+      open(90); // the server's Retry-After
+      await f.fail(() => open(19));
+      f.tick(0.001);
+      // The first failure adds 19 s of attempt, each later one 90 s of waiting and 19 s: 237 s after three, 346 s after four.
+      expect(shownEpoch(f)).toBe(attempt < 4 ? 2451552 : null);
+    }
+  });
+
+  it('counts the first failed attempt\'s own time too', async () => {
+    const f = await fixture();
+    const open = (seconds: number) => { for (let i = 0; i < seconds; i += 1) f.tick(0.001, 1); };
+    f.tick(2);
+    f.setRetryAfter(95);
+    await f.fail(() => open(19)); // the run's first attempt fails 19 s after it is sent
+    for (let attempt = 2; attempt <= 4; attempt += 1) {
+      open(95);
+      await f.fail();
+      f.tick(0.001);
+      // 19 s of first attempt plus 95 s per later wait: 209 s after three, 304 s after four.
+      expect(shownEpoch(f)).toBe(attempt < 4 ? 2451552 : null);
+    }
+  });
+
+  it('counts only the time actually waited when a refresh is forced before the scheduled retry', async () => {
+    const f = await fixture();
+    const open = (seconds: number) => { for (let i = 0; i < seconds; i += 1) f.tick(0.001, 1); };
+    f.tick(2);
+    f.setRetryAfter(120); // the server asks for two minutes, but each refresh is forced after ten seconds
+    await f.fail();
+    for (let attempt = 2; attempt <= 4; attempt += 1) { open(10); await f.fail(); }
+    f.tick(0.001);
+    expect(shownEpoch(f)).toBe(2451552); // 30 s of retrying, not the six minutes the schedule allowed
+  });
+
+  it('starts counting afresh after a refresh succeeds', async () => {
+    const f = await fixture();
+    const open = (seconds: number) => { for (let i = 0; i < seconds; i += 1) f.tick(0.001, 1); };
+    f.tick(2);
+    f.setRetryAfter(120);
+    await f.fail();
+    for (let attempt = 2; attempt <= 4; attempt += 1) { open(120); await f.fail(); }
+    f.tick(0.001);
+    expect(shownEpoch(f)).toBeNull(); // six minutes of retrying cleared the state
+    f.setRetryAfter(null);
+    const next = atEpoch(payload(), f.state.julianDate);
+    await f.refresh(next);
+    f.tick(0.001);
+    expect(shownEpoch(f)).toBe(next.epoch_jd_tdb);
+    for (let i = 0; i < 3; i += 1) f.tick(1, 1); // the new state now lags by three days, and nothing has failed
+    expect(shownEpoch(f)).toBe(next.epoch_jd_tdb);
+  });
+
+  it('measures time spent retrying on the steady clock, not the wall clock', async () => {
+    const f = await fixture();
+    const open = (seconds: number) => { for (let i = 0; i < seconds; i += 1) f.tick(0.001, 1); };
+    f.tick(2);
+    f.setRetryAfter(120);
+    await f.fail();
+    open(120);
+    await f.fail(() => f.stepWallClock(3_600_000)); // an NTP or time-zone correction during the attempt
+    f.tick(0.001);
+    expect(shownEpoch(f)).toBe(2451552); // two minutes of retrying, not an hour
+    open(60); f.stepWallClock(-3_600_000); open(60); // and back again while the client waits
+    await f.fail();
+    f.tick(0.001);
+    expect(shownEpoch(f)).toBe(2451552); // four minutes
+    open(120);
+    await f.fail();
+    f.tick(0.001);
+    expect(shownEpoch(f)).toBeNull(); // six minutes
   });
 
   it('keeps a state that is right for the paused date while refreshes fail, and says they fail', async () => {
