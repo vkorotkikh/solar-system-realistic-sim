@@ -1,19 +1,20 @@
 """The agent's loop (spec section 7.7). Provider-neutral: the model call is a function passed in.
 
 One prompt runs at most six model calls and eight tool calls within 30 seconds.
-The model's final answer is JSON in a fixed shape. Every number in its text
-must be a rounding, at the decimals written, of a number in this prompt's tool
+The model's final answer is JSON in a fixed shape. Every number in its text must
+be a rounding, at the decimals written, of a number in this prompt's tool
 results, the app state or the user's own words. A number with a unit after it
 must match a result given in the same unit (km/s, days, hours, km, AU, kg...),
 so 0.75 AU never backs "0.75 km", or a unitless number the user wrote. A whole
 number of ten or less passes as a count unless a unit such as km/s or days
-follows it. A number written as a word is checked the same way. A date written
-YYYY-MM-DD must appear as written; a source date's year counts as a number, its
-month and day do not. How a search ran (its seconds and solver count) is not a
-source. A mismatch gets one corrective retry; if that fails too, the text is
-replaced by a sentence built from the trip. The backend keeps nothing between
-prompts: the browser sends the conversation, the current plan and the app state
-each time.
+follows it. A number written as a word, in the answer or the user's words,
+counts the same way. A result field named ...fraction also backs its value as a
+percent (0.05 backs "5%"). A date written YYYY-MM-DD must appear as written; a
+source date's year counts as a number, its month and day do not. How a search
+ran (its seconds and solver count) is not a source. A mismatch gets one
+corrective retry; if that fails too, the text is replaced by a sentence built
+from the trip. The backend keeps nothing between prompts: the browser sends the
+conversation, the current plan and the app state each time.
 """
 
 from __future__ import annotations
@@ -197,11 +198,17 @@ class _Answer(BaseModel):
 
 _ISO_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 _NUMBER = re.compile(r"(?<![\w.,])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?")
-_UNIT = re.compile(r"(?:-|\s+)?(km/s|m/s|km/h|km|kg|tonnes?|t|days?|d|hours?|h|minutes?|min|seconds?|s|weeks?"
-                   r"|months?|years?|yr|au|g|degrees?|\u00b0|%)(?![a-z/])", re.IGNORECASE)
-_SAME_UNIT = {"tonne": "t", "tonnes": "t", "days": "day", "d": "day", "hours": "hour", "h": "hour", "minutes": "minute",
-              "min": "minute", "second": "s", "seconds": "s", "weeks": "week", "months": "month", "years": "year",
-              "yr": "year", "degrees": "degree", "\u00b0": "degree"}  # other spellings of one unit
+_UNIT = re.compile(r"(?:-|\s+)?(km/s(?:ec)?|m/s(?:ec)?|km/h|kph|kilomet(?:re|er)s?|km|kilograms?|kg|tonnes?|tons?|t"
+                   r"|days?|d|hours?|hrs?|h|minutes?|mins?|seconds?|secs?|s|weeks?|wks?|months?|years?|yrs?"
+                   r"|au|astronomical units?|g|degrees?|\u00b0|%|percent|per cent)(?![a-z/])", re.IGNORECASE)
+_SAME_UNIT = {  # other spellings of one unit
+    "km/sec": "km/s", "m/sec": "m/s", "kph": "km/h", "kilometre": "km", "kilometres": "km", "kilometer": "km",
+    "kilometers": "km", "kilogram": "kg", "kilograms": "kg", "tonne": "t", "tonnes": "t", "ton": "t", "tons": "t",
+    "days": "day", "d": "day", "hours": "hour", "hr": "hour", "hrs": "hour", "h": "hour", "minutes": "minute",
+    "min": "minute", "mins": "minute", "second": "s", "seconds": "s", "sec": "s", "secs": "s", "weeks": "week",
+    "wk": "week", "wks": "week", "months": "month", "years": "year", "yr": "year", "yrs": "year",
+    "astronomical unit": "au", "astronomical units": "au", "degrees": "degree", "\u00b0": "degree",
+    "percent": "%", "per cent": "%"}
 _ONES = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
          "seventeen eighteen nineteen").split()
 _TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90}
@@ -237,7 +244,7 @@ def _key_kind(key: str, inherited: str | None) -> str | None:
     name = key.lower()
     for suffixes, unit in ((("km_s",), "km/s"), (("days", "days_inside"), "day"), (("hours",), "hour"),
                            (("isp_s",), "s"), (("kg",), "kg"), (("km",), "km"), (("au",), "au"), (("_g",), "g"),
-                           (("percent",), "%")):
+                           (("percent",), "%"), (("fraction",), "fraction")):
         if name.endswith(suffixes):
             return unit
     return inherited
@@ -249,6 +256,8 @@ def _collect(value, numbers: dict, dates: set[str], kind: str | None = None) -> 
         return
     if isinstance(value, (int, float)):
         numbers.setdefault(kind, set()).add(abs(float(value)))
+        if kind == "fraction":  # the one conversion: a fraction of 0.05 also backs "5%"
+            numbers.setdefault("%", set()).add(100.0 * abs(float(value)))
     elif isinstance(value, str):
         days = _ISO_DATE.findall(value)
         dates.update(days)
@@ -271,7 +280,7 @@ def unmatched_numbers(text: str, sources: list, words: list[str] = ()) -> list[s
     `sources` are the planner's results; `words` are the user's own words and
     the app state. A number with a unit after it must match a source number in
     the same unit (km/s, days, hours, km, AU, kg...), or a unitless number in
-    the words. A number without a unit may match any of them; a whole
+    the words; a field named ...fraction also backs its value as a percent. A number without a unit may match any of them; a whole
     number of ten or less without a unit is a count and passes. Dates written
     YYYY-MM-DD must appear in the sources or words as written.
     """
@@ -280,6 +289,9 @@ def unmatched_numbers(text: str, sources: list, words: list[str] = ()) -> list[s
     _collect(sources, numbers, dates)
     said: dict = {}
     _collect(list(words), said, dates)
+    for line in words:  # the user's "two weeks" backs "a two-week stay" too
+        for match in _WORD_NUMBER.finditer(line):
+            said.setdefault(_unit_kind(line, match.end()), set()).add(float(_word_value(match)))
     unmatched = [day for day in _ISO_DATE.findall(text) if day not in dates]
     stripped = _ISO_DATE.sub(" ", text)
     written_numbers = [_parse(match) + (match.end(),) for match in _NUMBER.finditer(stripped)]

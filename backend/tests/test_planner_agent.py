@@ -445,6 +445,48 @@ def test_a_figure_must_match_a_result_in_the_same_unit_not_just_the_same_kind() 
     assert unmatched_numbers(right, [leg]) == []
 
 
+@pytest.mark.parametrize(("result", "text"), [
+    ("12 min", "12 minutes"), ("12 minutes", "12 mins"), ("5 weeks", "5 week"), ("3 weeks", "3 wks"),
+    ("9 months", "9 month"), ("2 yr", "2 years"), ("2 years", "2 yrs"), ("45 degrees", "45°"),
+    ("12 tonnes", "12 t"), ("12 t", "12 tons"), ("500 kg", "500 kilograms"), ("150 km", "150 kilometres"),
+    ("150 km", "150 kilometers"), ("1.5 AU", "1.5 astronomical units"), ("283 hours", "283 hrs"),
+    ("40 seconds", "40 secs"), ("6.26 km/s", "6.26 km/sec"), ("340 m/s", "340 m/sec"), ("90 km/h", "90 kph"),
+    ("5%", "5 percent"), ("5%", "5 per cent")])
+def test_every_spelling_of_a_unit_backs_the_others(result, text) -> None:
+    assert unmatched_numbers(text, [{"note": result}]) == []
+
+
+def test_a_unit_spelled_another_way_still_needs_a_result_in_that_unit() -> None:
+    trip = {"total_days": 283.0, "distance_km": 200.0, "total_delta_v_km_s": 6.26}
+    text = "It takes 283 hrs, ends 200 astronomical units out and needs 6.26 m/sec."
+    assert unmatched_numbers(text, [trip]) == ["283", "200", "6.26"]
+
+
+def test_a_fraction_backs_the_same_figure_as_a_percent() -> None:
+    vehicle = {"reserveFraction": 0.05, "propellant_fraction": 0.3939}
+    assert unmatched_numbers("It keeps a 5% reserve, a fraction of 0.05, and burns 39.4% of its mass.", [vehicle]) == []
+    assert unmatched_numbers("It keeps a 6% reserve.", [vehicle]) == ["6"]
+
+
+def test_the_users_number_words_back_the_answer() -> None:
+    words = ["Earth to Mars with a stay of two weeks"]
+    assert unmatched_numbers("A two-week stay, so 2 weeks on Mars.", [], words) == []
+    assert unmatched_numbers("A three-week stay.", [], words) == ["three"]
+
+
+def test_a_real_torch_search_with_a_course_report_backs_its_own_figures() -> None:
+    # Real producer output: a field renamed in trips.py or course.py fails here, not in a user's answer.
+    answer = search_trips(TripSearchRequest.model_validate({
+        "to": "jupiter", "earliest_departure": "2026-11-12", "latest_departure": "2026-11-12",
+        "drive": {"kind": "torch", "acceleration_g": 1.0}, "include": ["course"]}), today=date(2026, 11, 12))
+    leg = answer["trips"][0]["legs"][0]
+    belt, burn = leg["course"]["belts"][0], leg["thrust"][0]
+    text = (f"It holds {leg['drive']['acceleration_g']} g, burns for {burn['hours']} hours, passes "
+            f"{leg['closest_sun_approach_au']} AU from the Sun, ends {leg['ends_bound_percent']}% bound and spends "
+            f"{belt['days_inside']:.2f} days in the asteroid belt, {leg['flight_days']} days in all.")
+    assert unmatched_numbers(text, [answer]) == []
+
+
 def test_the_users_own_numbers_back_any_unit_and_the_planners_back_only_their_own() -> None:
     words = ["Earth to Mars with a payload of 6500 and a 30 day stay"]
     vehicle = {"propellantUsedKg": 12_400.0, "requestedDeltaV_km_s": 3.71, "stages": [{"isp_s": 360.0}]}
