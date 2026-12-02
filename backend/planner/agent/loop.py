@@ -5,13 +5,15 @@ The model's final answer is JSON in a fixed shape. Every number in its text
 must be a rounding, at the decimals written, of a number in this prompt's tool
 results, the app state or the user's own words. A number with a unit after it
 must match a result given in the same unit (km/s, days, hours, km, AU, kg...),
-so 0.75 AU never backs "0.75 km", or a unitless number the user wrote. A whole number of ten or less passes as a
-count unless a unit such as km/s or days follows it. A number
-written as a word is checked the same way. A date written YYYY-MM-DD must
-appear as written; a source date's year counts as a number, its month and day
-do not. How a search ran (its seconds and solver count) is not a source. A mismatch gets one corrective retry; if that fails
-too, the text is replaced by a sentence built from the trip. The backend keeps nothing between prompts: the browser sends the
-conversation, the current plan and the app state each time.
+so 0.75 AU never backs "0.75 km", or a unitless number the user wrote. A whole
+number of ten or less passes as a count unless a unit such as km/s or days
+follows it. A number written as a word is checked the same way. A date written
+YYYY-MM-DD must appear as written; a source date's year counts as a number, its
+month and day do not. How a search ran (its seconds and solver count) is not a
+source. A mismatch gets one corrective retry; if that fails too, the text is
+replaced by a sentence built from the trip. The backend keeps nothing between
+prompts: the browser sends the conversation, the current plan and the app state
+each time.
 """
 
 from __future__ import annotations

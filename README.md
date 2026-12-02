@@ -281,9 +281,9 @@ actions, a `check` of the answer, and the token usage.
 
 Every number in an answer must be a rounding, at the decimals written, of a
 number in the planner's results, the app state or the user's own words. A number
-with a unit after it, such as "5.8 km/s", "270 days" or "a 9-month trip", must
-match a result of the same kind (a speed, a duration, a distance, a mass) or a
-number the user wrote without a unit. A whole number of ten or less passes as a
+with a unit after it, such as "5.8 km/s", "270 days" or "a 6-hour burn", must
+match a result given in the same unit (km/s, days, hours, km, AU, kg...), so
+0.75 AU never backs "0.75 km", or a number the user wrote without a unit. A whole number of ten or less passes as a
 count unless a unit follows it, and a number written as a word is checked the
 same way. A date must
 appear in the results as written (its year may be quoted alone, its month and day
