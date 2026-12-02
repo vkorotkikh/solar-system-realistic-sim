@@ -434,6 +434,17 @@ def test_torch_and_course_report_fields_back_answers_in_their_units() -> None:
     assert unmatched_numbers("It holds 0.5 g and passes 1.2 AU from the Sun.", [torch_leg, rocket_leg]) == ["0.5", "1.2"]
 
 
+def test_a_figure_must_match_a_result_in_the_same_unit_not_just_the_same_kind() -> None:
+    leg = {"closest_sun_approach_au": 0.7533, "thrust": [{"hours": 6.2}], "peak_speed_km_s": 1238.1,
+           "nearest_asteroid": {"distance_km": 129524}, "propellantUsedKg": 12400.0, "flight_days": 258.4,
+           "stages": [{"isp_s": 360.0}]}
+    wrong = ("It passes 0.75 km from the Sun, burns for 6 days, peaks at 1238.1 m/s, passes 129524 AU from an asteroid "
+             "and burns 12400 t of propellant.")
+    assert unmatched_numbers(wrong, [leg]) == ["0.75", "6", "1238.1", "129524", "12400"]
+    right = "It passes 0.75 AU from the Sun, burns for 6 h, flies 258 d at up to 1238.1 km/s with an Isp of 360 seconds."
+    assert unmatched_numbers(right, [leg]) == []
+
+
 def test_the_users_own_numbers_back_any_unit_and_the_planners_back_only_their_own() -> None:
     words = ["Earth to Mars with a payload of 6500 and a 30 day stay"]
     vehicle = {"propellantUsedKg": 12_400.0, "requestedDeltaV_km_s": 3.71, "stages": [{"isp_s": 360.0}]}

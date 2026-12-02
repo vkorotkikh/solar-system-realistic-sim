@@ -4,8 +4,8 @@ One prompt runs at most six model calls and eight tool calls within 30 seconds.
 The model's final answer is JSON in a fixed shape. Every number in its text
 must be a rounding, at the decimals written, of a number in this prompt's tool
 results, the app state or the user's own words. A number with a unit after it
-must match a result of the same kind (a speed, a duration, a distance, a mass)
-or a unitless number the user wrote. A whole number of ten or less passes as a
+must match a result given in the same unit (km/s, days, hours, km, AU, kg...),
+so 0.75 AU never backs "0.75 km", or a unitless number the user wrote. A whole number of ten or less passes as a
 count unless a unit such as km/s or days follows it. A number
 written as a word is checked the same way. A date written YYYY-MM-DD must
 appear as written; a source date's year counts as a number, its month and day
@@ -197,9 +197,9 @@ _ISO_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 _NUMBER = re.compile(r"(?<![\w.,])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?")
 _UNIT = re.compile(r"(?:-|\s+)?(km/s|m/s|km/h|km|kg|tonnes?|t|days?|d|hours?|h|minutes?|min|seconds?|s|weeks?"
                    r"|months?|years?|yr|au|g|degrees?|\u00b0|%)(?![a-z/])", re.IGNORECASE)
-_UNIT_KINDS = {"km/s": "speed", "m/s": "speed", "km/h": "speed", "km": "distance", "au": "distance", "kg": "mass",
-               "t": "mass", "tonne": "mass", "tonnes": "mass", "g": "acceleration", "degree": "angle",
-               "degrees": "angle", "\u00b0": "angle", "%": "percent"}  # every other unit is a duration
+_SAME_UNIT = {"tonne": "t", "tonnes": "t", "days": "day", "d": "day", "hours": "hour", "h": "hour", "minutes": "minute",
+              "min": "minute", "second": "s", "seconds": "s", "weeks": "week", "months": "month", "years": "year",
+              "yr": "year", "degrees": "degree", "\u00b0": "degree"}  # other spellings of one unit
 _ONES = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
          "seventeen eighteen nineteen").split()
 _TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90}
@@ -221,25 +221,28 @@ def _word_value(match: re.Match) -> int:
 
 
 def _unit_kind(text: str, end: int) -> str | None:
-    """The kind of quantity the unit written right after a number names, if any."""
+    """The unit written right after a number, if any, in one spelling: "days" and "d" are both "day"."""
     unit = _UNIT.match(text, end)
-    return _UNIT_KINDS.get(unit.group(1).lower(), "duration") if unit else None
+    if not unit:
+        return None
+    name = unit.group(1).lower()
+    return _SAME_UNIT.get(name, name)
 
 
 def _key_kind(key: str, inherited: str | None) -> str | None:
-    """The kind of a result field from its name's unit suffix, such as total_delta_v_km_s, propellantUsedKg,
-    closest_sun_approach_au or acceleration_g (torch trips and course reports)."""
+    """The unit of a result field from its name's suffix, such as total_delta_v_km_s, propellantUsedKg,
+    closest_sun_approach_au, acceleration_g or a belt's days_inside (torch trips and course reports)."""
     name = key.lower()
-    for suffixes, kind in ((("km_s",), "speed"), (("days", "hours", "isp_s", "days_inside"), "duration"),
-                           (("kg",), "mass"), (("km", "au"), "distance"), (("_g",), "acceleration"),
-                           (("percent",), "percent")):
+    for suffixes, unit in ((("km_s",), "km/s"), (("days", "days_inside"), "day"), (("hours",), "hour"),
+                           (("isp_s",), "s"), (("kg",), "kg"), (("km",), "km"), (("au",), "au"), (("_g",), "g"),
+                           (("percent",), "%")):
         if name.endswith(suffixes):
-            return kind
+            return unit
     return inherited
 
 
 def _collect(value, numbers: dict, dates: set[str], kind: str | None = None) -> None:
-    """Every number in the sources, filed under its kind of quantity, or under None when that is unknown."""
+    """Every number in the sources, filed under its unit, or under None when that is unknown."""
     if value is None or isinstance(value, bool):
         return
     if isinstance(value, (int, float)):
@@ -264,9 +267,9 @@ def unmatched_numbers(text: str, sources: list, words: list[str] = ()) -> list[s
     """Numbers in the text that no source number rounds to, at the decimals written.
 
     `sources` are the planner's results; `words` are the user's own words and
-    the app state. A number with a unit after it must match a source number of
-    the same kind (a speed, a duration, a distance, a mass), or a unitless
-    number in the words. A number without a unit may match any of them; a whole
+    the app state. A number with a unit after it must match a source number in
+    the same unit (km/s, days, hours, km, AU, kg...), or a unitless number in
+    the words. A number without a unit may match any of them; a whole
     number of ten or less without a unit is a count and passes. Dates written
     YYYY-MM-DD must appear in the sources or words as written.
     """
