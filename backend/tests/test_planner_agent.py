@@ -448,12 +448,23 @@ def test_a_figure_must_match_a_result_in_the_same_unit_not_just_the_same_kind() 
 @pytest.mark.parametrize(("result", "text"), [
     ("12 min", "12 minutes"), ("12 minutes", "12 mins"), ("5 weeks", "5 week"), ("3 weeks", "3 wks"),
     ("9 months", "9 month"), ("2 yr", "2 years"), ("2 years", "2 yrs"), ("45 degrees", "45°"),
-    ("12 tonnes", "12 t"), ("12 t", "12 tons"), ("500 kg", "500 kilograms"), ("150 km", "150 kilometres"),
+    ("12 tonnes", "12 t"), ("12 tons", "12 ton"), ("500 kg", "500 kilograms"), ("150 km", "150 kilometres"),
     ("150 km", "150 kilometers"), ("1.5 AU", "1.5 astronomical units"), ("283 hours", "283 hrs"),
-    ("40 seconds", "40 secs"), ("6.26 km/s", "6.26 km/sec"), ("340 m/s", "340 m/sec"), ("90 km/h", "90 kph"),
-    ("5%", "5 percent"), ("5%", "5 per cent")])
+    ("40 seconds", "40 secs"), ("6.26 km/s", "6.26 km/sec"), ("6.26 km/s", "6.26 kilometres per second"),
+    ("6.26 km/s", "6.26 kilometers a second"), ("340 m/s", "340 m/sec"), ("90 km/h", "90 kph"),
+    ("90 km/h", "90 kilometres an hour"), ("5%", "5 percent"), ("5%", "5 per cent")])
 def test_every_spelling_of_a_unit_backs_the_others(result, text) -> None:
     assert unmatched_numbers(text, [{"note": result}]) == []
+
+
+def test_a_short_ton_is_not_a_tonne() -> None:
+    assert unmatched_numbers("A 5 tonne payload.", [], ["a payload of 5 tons"]) == ["5"]
+
+
+def test_number_words_from_other_alphabets_are_not_read_as_numbers() -> None:
+    # Case-insensitive matching folds the long s and the dotted capital I into ASCII letters, which crashed the lookup.
+    words = ["Earth to Mars in ſix days with forty-ſix burns and NİNE stops"]
+    assert unmatched_numbers("Six days and NİNE stops.", [], words) == ["Six"]
 
 
 def test_a_unit_spelled_another_way_still_needs_a_result_in_that_unit() -> None:
@@ -472,6 +483,8 @@ def test_the_users_number_words_back_the_answer() -> None:
     words = ["Earth to Mars with a stay of two weeks"]
     assert unmatched_numbers("A two-week stay, so 2 weeks on Mars.", [], words) == []
     assert unmatched_numbers("A three-week stay.", [], words) == ["three"]
+    # A number word with no unit after it backs nothing: "one way" must not back "1 km/s".
+    assert unmatched_numbers("It needs 1 km/s more and 1 day longer.", [], ["Earth to Mars, one way"]) == ["1"]
 
 
 def test_a_real_torch_search_with_a_course_report_backs_its_own_figures() -> None:

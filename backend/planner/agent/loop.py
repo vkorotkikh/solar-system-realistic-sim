@@ -7,14 +7,14 @@ results, the app state or the user's own words. A number with a unit after it
 must match a result given in the same unit (km/s, days, hours, km, AU, kg...),
 so 0.75 AU never backs "0.75 km", or a unitless number the user wrote. A whole
 number of ten or less passes as a count unless a unit such as km/s or days
-follows it. A number written as a word, in the answer or the user's words,
-counts the same way. A result field named ...fraction also backs its value as a
-percent (0.05 backs "5%"). A date written YYYY-MM-DD must appear as written; a
-source date's year counts as a number, its month and day do not. How a search
-ran (its seconds and solver count) is not a source. A mismatch gets one
-corrective retry; if that fails too, the text is replaced by a sentence built
-from the trip. The backend keeps nothing between prompts: the browser sends the
-conversation, the current plan and the app state each time.
+follows it. A number written as a word counts the same way, in the answer or,
+with a unit after it, in the user's words. A result field named ...fraction also
+backs its value as a percent (0.05 backs "5%"). A date written YYYY-MM-DD must
+appear as written; a source date's year counts as a number, its month and day do
+not. How a search ran (its seconds and solver count) is not a source. A mismatch
+gets one corrective retry; if that fails too, the text is replaced by a sentence
+built from the trip. The backend keeps nothing between prompts: the browser
+sends the conversation, the current plan and the app state each time.
 """
 
 from __future__ import annotations
@@ -198,12 +198,12 @@ class _Answer(BaseModel):
 
 _ISO_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 _NUMBER = re.compile(r"(?<![\w.,])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?")
-_UNIT = re.compile(r"(?:-|\s+)?(km/s(?:ec)?|m/s(?:ec)?|km/h|kph|kilomet(?:re|er)s?|km|kilograms?|kg|tonnes?|tons?|t"
+_UNIT = re.compile(r"(?:-|\s+)?((?:kilomet(?:re|er)s?|km)\s+(?:per|an?)\s+(?:second|hour)|km/s(?:ec)?|m/s(?:ec)?|km/h|kph|kilomet(?:re|er)s?|km|kilograms?|kg|tonnes?|tons?|t"
                    r"|days?|d|hours?|hrs?|h|minutes?|mins?|seconds?|secs?|s|weeks?|wks?|months?|years?|yrs?"
                    r"|au|astronomical units?|g|degrees?|\u00b0|%|percent|per cent)(?![a-z/])", re.IGNORECASE)
 _SAME_UNIT = {  # other spellings of one unit
     "km/sec": "km/s", "m/sec": "m/s", "kph": "km/h", "kilometre": "km", "kilometres": "km", "kilometer": "km",
-    "kilometers": "km", "kilogram": "kg", "kilograms": "kg", "tonne": "t", "tonnes": "t", "ton": "t", "tons": "t",
+    "kilometers": "km", "kilogram": "kg", "kilograms": "kg", "tonne": "t", "tonnes": "t", "tons": "ton",
     "days": "day", "d": "day", "hours": "hour", "hr": "hour", "hrs": "hour", "h": "hour", "minutes": "minute",
     "min": "minute", "mins": "minute", "second": "s", "seconds": "s", "sec": "s", "secs": "s", "weeks": "week",
     "wk": "week", "wks": "week", "months": "month", "years": "year", "yr": "year", "yrs": "year",
@@ -213,7 +213,7 @@ _ONES = ("zero one two three four five six seven eight nine ten eleven twelve th
          "seventeen eighteen nineteen").split()
 _TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90}
 _WORD_NUMBER = re.compile(rf"\b(?:({'|'.join(_TENS)})(?:-({'|'.join(_ONES[1:10])}))?|({'|'.join(_ONES)}))(\s+hundred)?\b",
-                          re.IGNORECASE)
+                          re.IGNORECASE | re.ASCII)  # ASCII: case folding would read "ſix" (long s) as "six"
 _BOOKKEEPING = frozenset({"seconds", "transfer_solves"})  # how a search ran, not a fact about any trip
 
 
@@ -234,7 +234,9 @@ def _unit_kind(text: str, end: int) -> str | None:
     unit = _UNIT.match(text, end)
     if not unit:
         return None
-    name = unit.group(1).lower()
+    name = " ".join(unit.group(1).lower().split())
+    if name.endswith((" second", " hour")):  # "kilometres per second", "km an hour"
+        return "km/s" if name.endswith("second") else "km/h"
     return _SAME_UNIT.get(name, name)
 
 
@@ -289,9 +291,10 @@ def unmatched_numbers(text: str, sources: list, words: list[str] = ()) -> list[s
     _collect(sources, numbers, dates)
     said: dict = {}
     _collect(list(words), said, dates)
-    for line in words:  # the user's "two weeks" backs "a two-week stay" too
+    for line in words:  # the user's "two weeks" backs "a two-week stay"; "one way" backs nothing
         for match in _WORD_NUMBER.finditer(line):
-            said.setdefault(_unit_kind(line, match.end()), set()).add(float(_word_value(match)))
+            if (unit := _unit_kind(line, match.end())) is not None:
+                said.setdefault(unit, set()).add(float(_word_value(match)))
     unmatched = [day for day in _ISO_DATE.findall(text) if day not in dates]
     stripped = _ISO_DATE.sub(" ", text)
     written_numbers = [_parse(match) + (match.end(),) for match in _NUMBER.finditer(stripped)]

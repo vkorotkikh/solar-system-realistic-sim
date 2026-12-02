@@ -285,8 +285,8 @@ with a unit after it, such as "5.8 km/s", "270 days" or "a 6-hour burn", must
 match a result given in the same unit (km/s, days, hours, km, AU, kg...), so
 0.75 AU never backs "0.75 km", or a number the user wrote without a unit. A
 whole number of ten or less passes as a count unless a unit follows it, and a
-number written as a word, in the answer or in the user's message, counts the
-same way. A fraction in a result, such as a 0.05 reserve, also backs "5%". A
+number written as a word counts the same way, in the answer or, with a unit
+after it, in the user's message. A fraction in a result, such as a 0.05 reserve, also backs "5%". A
 date must
 appear in the results as written (its year may be quoted alone, its month and day
 are not numbers), and how a search ran, its seconds and solver count, is not a
