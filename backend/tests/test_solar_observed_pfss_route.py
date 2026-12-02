@@ -412,29 +412,31 @@ def test_the_startup_line_reaches_the_log_of_a_real_server(tmp_path: Path) -> No
     child = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "server:app", "--app-dir", str(Path(server.__file__).parent),
          "--host", "127.0.0.1", "--port", str(port)],
-        cwd=tmp_path, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True,
+        cwd=tmp_path, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, start_new_session=True,
     )
-    lines: list[str] = []
+    log = b""
     deadline = time.monotonic() + 120
     try:
-        while time.monotonic() < deadline:
+        # os.read on the raw pipe: a buffered readline can hold lines that select() then never reports.
+        while b"Application startup complete" not in log and time.monotonic() < deadline:
             ready, _, _ = select.select([child.stderr], [], [], 1.0)
-            if not ready:
-                if child.poll() is not None:
+            if ready:
+                chunk = os.read(child.stderr.fileno(), 65536)
+                if not chunk:
                     break
-                continue
-            line = child.stderr.readline()
-            if not line:
-                break
-            lines.append(line)
-            if "Application startup complete" in line:
+                log += chunk
+            elif child.poll() is not None:
                 break
     finally:
-        os.killpg(child.pid, signal.SIGTERM)
         try:
-            child.communicate(timeout=10)
+            os.killpg(child.pid, signal.SIGTERM)
+        except ProcessLookupError:  # the server already exited; keep its log for the assertions
+            pass
+        try:
+            log += child.communicate(timeout=10)[1]
         except subprocess.TimeoutExpired:
             os.killpg(child.pid, signal.SIGKILL)
-            child.communicate(timeout=10)
-    assert any("Application startup complete" in line for line in lines), lines
-    assert any(f"observed PFSS sidecar: {path} (file exists)" in line for line in lines), lines
+            log += child.communicate(timeout=10)[1]
+    text = log.decode("utf-8", "replace")
+    assert "Application startup complete" in text, text
+    assert f"observed PFSS sidecar: {path} (file exists)" in text, text
