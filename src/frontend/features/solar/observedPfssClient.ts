@@ -3,13 +3,16 @@
  * last accepted one. No DOM and no scene: the label and the layer read `state`.
  *
  * Retention: a 404, any other status that is not 200 or 429, an unreadable or invalid body, or a
- * failed frame check drops the accepted sidecar. A network failure, a timeout or a 429 keeps it.
+ * failed frame check drops the accepted sidecar. A network failure (also part-way through a body), a
+ * timeout or a 429 keeps it.
  */
 import { readErrorDetail, readSolarJson } from './solarPhysicsClient';
 
 export const OBSERVED_PFSS_ROUTE = '/solar/observed/pfss';
 export const OBSERVED_PFSS_POLL_MS = 30 * 60 * 1000;
 export const OBSERVED_PFSS_TIMEOUT_MS = 10_000;
+/** CARRINGTON_FRAME_TOLERANCE_DEG in backend/sim/solar_frames.py. */
+const FRAME_TOLERANCE_DEG = 2;
 
 export interface ObservedPfssLine {
   id: string;
@@ -71,12 +74,16 @@ export function checkObservedSidecar(body: unknown): ObservedPfssSidecar | null 
   if ((body.valid_from_jd_tdb as number) > (body.valid_until_jd_tdb as number)) return null;
   if (!record(flux) || !finite(flux.q) || !finite(flux.residual_monopole_g)) return null;
   if (!record(check) || typeof check.pass !== 'boolean' || !finite(check.delta_deg) || !finite(check.tolerance_deg)) return null;
+  // The verdict must follow from its own numbers, under the backend's tolerance.
+  if (check.tolerance_deg > FRAME_TOLERANCE_DEG || check.pass !== (Math.abs(check.delta_deg) <= check.tolerance_deg)) return null;
   if (!record(counts) || ![counts.open, counts.closed, counts.unresolved].every(finite)) return null;
   if (!Array.isArray(lines) || lines.length === 0) return null;
   let drawable = 0;
   for (const line of lines) {
     if (!record(line) || typeof line.state !== 'string' || !Array.isArray(line.arc) || line.arc.length < 2) return null;
     if (!line.arc.every(point)) return null;
+    // The tracer writes +1 or -1; open lines are coloured by it.
+    if (line.polarity !== 1 && line.polarity !== -1) return null;
     if (line.state === 'open' || line.state === 'closed') drawable += 1;
   }
   return drawable > 0 ? body as unknown as ObservedPfssSidecar : null;
@@ -133,7 +140,9 @@ export function createObservedPfssClient({
       try {
         body = await readSolarJson(response, signal);
       } catch (error) {
-        if (signal.aborted) throw error;
+        // The fetch standard rejects a body cut off by the network with a TypeError: transient, so
+        // run() keeps the map. A JSON or byte-budget error is a bad file.
+        if (signal.aborted || error instanceof TypeError) throw error;
         return { accepted: null, failure: { kind: 'unreadable' }, keep: false };
       }
       const sidecar = checkObservedSidecar(body);

@@ -144,6 +144,48 @@ describe('the observed-PFSS client', () => {
     expect(instance.state.nextTryMs).toBe(1_000_000 + OBSERVED_PFSS_POLL_MS);
   });
 
+  // Review of 2026-12-02: a 200 whose body stops part-way is a network failure (a TypeError, as the
+  // fetch standard specifies), not an unreadable file, so the accepted map stays.
+  it('keeps an accepted sidecar when the connection drops in the middle of a body', async () => {
+    const cut = new Response(new ReadableStream({
+      start(stream) { stream.enqueue(new TextEncoder().encode('{"schema":')); },
+      pull(stream) { stream.error(new TypeError('network error')); },
+    }), { status: 200 });
+    const answers = [json(golden), cut];
+    const { instance } = client((async () => answers.shift()!) as unknown as typeof fetch);
+    instance.setEnabled(true);
+    await settle();
+    instance.refresh();
+    await settle();
+    expect(instance.state.accepted).not.toBeNull();
+    expect(instance.state.failure).toEqual({ kind: 'transient', atMs: 1_000_000 });
+  });
+
+  // Retention: every other answer drops the accepted map, not only a 404.
+  it.each([
+    ['HTTP 503', () => json(detail('solar_observed_sidecar_unavailable', 'Run scripts/observed_pfss_probe.py.'), 503), 'http'],
+    ['a body that is not JSON', () => new Response('{not json', { status: 200 }), 'unreadable'],
+    ['an invalid file', () => json({ ...copy(), lines: [] }), 'invalid'],
+    ['a failed frame check', () => {
+      const failed = copy();
+      failed.carrington_check.pass = false;
+      failed.carrington_check.delta_deg = 31.2;
+      return json(failed);
+    }, 'frame-check'],
+  ] as const)('drops an accepted sidecar on a later answer of %s', async (_name, later, kind) => {
+    const fake = manualFetch();
+    const { instance } = client(fake.fetchImpl);
+    instance.setEnabled(true);
+    fake.calls[0].resolve(json(golden));
+    await settle();
+    expect(instance.state.accepted).not.toBeNull();
+    instance.refresh();
+    fake.calls[1].resolve(later());
+    await settle();
+    expect(instance.state.accepted).toBeNull();
+    expect(instance.state.failure?.kind).toBe(kind);
+  });
+
   it('gives up on a request after 10 s', async () => {
     const fake = manualFetch();
     const timers: { fn: () => void; ms: number }[] = [];
@@ -266,10 +308,31 @@ describe('the client check of a sidecar (D15, N18)', () => {
     ['a map time that is not a time', s => { s.map_reference_utc = 'yesterday'; }],
     ['a degree that is not a number', s => { s.degree = '90'; }],
     ['a missing flux correction', s => { delete s.flux_correction; }],
+    ['a line without polarity', s => { delete s.lines[0].polarity; }],
+    ['a polarity of 0', s => { s.lines[0].polarity = 0; }],
+    ['a pass verdict its delta contradicts', s => { s.carrington_check.delta_deg = 31.2; }],
+    ['a fail verdict inside the tolerance', s => { s.carrington_check.pass = false; }],
+    ['a tolerance above 2 degrees', s => { s.carrington_check.tolerance_deg = 45; }],
   ];
   it.each(broken)('refuses %s', (_name, change) => {
     const sidecar = copy();
     change(sidecar);
+    expect(checkObservedSidecar(sidecar)).toBeNull();
+  });
+
+  // The same list as PAGE_REQUIRED_FIELDS in backend/tests/test_solar_observed_pfss_route.py, whose
+  // route refuses a file without any of them: the two checks agree on what a sidecar must hold.
+  const PAGE_REQUIRED_FIELDS = [
+    'map_reference_utc', 'map_reference_jd_tdb', 'valid_from_jd_tdb', 'valid_until_jd_tdb', 'degree',
+    'source_surface_radii', 'flux_correction', 'flux_correction.q', 'flux_correction.residual_monopole_g',
+    'carrington_check', 'carrington_check.pass', 'carrington_check.delta_deg', 'carrington_check.tolerance_deg',
+    'line_counts', 'line_counts.open', 'line_counts.closed', 'line_counts.unresolved', 'lines', 'lines.0.polarity',
+  ];
+  it.each(PAGE_REQUIRED_FIELDS)('refuses a file without %s', field => {
+    const sidecar = copy();
+    const keys = field.split('.');
+    const parent = keys.slice(0, -1).reduce((value, key) => value[key], sidecar);
+    delete parent[keys.at(-1)!];
     expect(checkObservedSidecar(sidecar)).toBeNull();
   });
 
