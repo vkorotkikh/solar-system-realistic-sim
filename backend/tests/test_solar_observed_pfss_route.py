@@ -281,6 +281,40 @@ def test_refusing_gzip_for_a_large_file_is_413_and_retryable(client: TestClient,
     assert client.get(ROUTE).status_code == 200
 
 
+# Every field checkObservedSidecar (src/frontend/features/solar/observedPfssClient.ts) reads. The
+# client test keeps the same list, so the route never answers 200 for a file the page would refuse.
+PAGE_REQUIRED_FIELDS = [
+    "map_reference_utc", "map_reference_jd_tdb", "valid_from_jd_tdb", "valid_until_jd_tdb", "degree",
+    "source_surface_radii", "flux_correction", "flux_correction.q", "flux_correction.residual_monopole_g",
+    "carrington_check", "carrington_check.pass", "carrington_check.delta_deg", "carrington_check.tolerance_deg",
+    "line_counts", "line_counts.open", "line_counts.closed", "line_counts.unresolved", "lines", "lines.0.polarity",
+]
+
+
+def _without(dotted: str) -> bytes:
+    payload = json.loads(GOLDEN.read_bytes())
+    *parents, last = dotted.split(".")
+    target = payload
+    for key in parents:
+        target = target[int(key)] if isinstance(target, list) else target[key]
+    del target[last]
+    return json.dumps(payload).encode()
+
+
+@pytest.mark.parametrize("field", PAGE_REQUIRED_FIELDS)
+def test_the_route_refuses_a_file_without_a_field_the_page_requires(client: TestClient, served: Path, field: str) -> None:
+    served.write_bytes(_without(field))
+    response = client.get(ROUTE)
+    assert response.status_code == 500
+    assert response.json() == INVALID
+
+
+@pytest.mark.parametrize(("field", "value"), [("map_reference_utc", "yesterday"), ("degree", "90")])
+def test_the_route_refuses_a_page_field_of_the_wrong_kind(client: TestClient, served: Path, field: str, value) -> None:
+    served.write_bytes(_golden_with(lambda p: p.update({field: value})))
+    assert client.get(ROUTE).status_code == 500
+
+
 def test_error_bodies_never_carry_the_path_or_the_file(client: TestClient, served: Path) -> None:
     served.write_bytes(b'{"secret": "do not echo me"}')
     response = client.get(ROUTE)

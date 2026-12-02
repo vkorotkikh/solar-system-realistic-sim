@@ -219,6 +219,14 @@ REFUSALS = [
     ("schema_field", _set(("valid_from_jd_tdb",), "2461300")),
     ("schema_field", _drop("valid_until_jd_tdb")),
     ("window_order", lambda payload: payload.update(valid_from_jd_tdb=payload["valid_until_jd_tdb"] + 1.0)),
+    # Review of 2026-12-02: the page colours open lines by polarity, and the verdict must follow from its numbers.
+    ("schema_field", lambda payload: payload["lines"][0].pop("polarity")),
+    ("schema_field", _set(("lines", 0, "polarity"), 0)),
+    ("schema_field", _set(("lines", 0, "polarity"), "out")),
+    ("schema_field", _set(("lines", 0, "polarity"), True)),
+    ("frame_check_inconsistent", _set(("carrington_check", "delta_deg"), 31.2)),
+    ("frame_check_inconsistent", _set(("carrington_check", "pass"), False)),
+    ("frame_check_inconsistent", _set(("carrington_check", "tolerance_deg"), 45.0)),
 ]
 
 
@@ -245,6 +253,15 @@ def test_loading_refuses_bytes_that_are_not_a_sidecar(raw: bytes, reason: str) -
     with pytest.raises(sidecar.SidecarError) as refused:
         sidecar.load_sidecar(raw)
     assert refused.value.reason == reason
+
+
+@pytest.mark.parametrize("depth", [1_400, 5_000])
+def test_a_file_nested_deeper_than_python_can_walk_gets_a_fixed_reason(depth: int) -> None:
+    # The C parser accepts nesting deeper than the recursion limit; the refusal must still name a reason.
+    raw = ('{"schema":{"name":"observed_pfss_sidecar","version":1},"x":' + "[" * depth + "]" * depth + "}").encode()
+    with pytest.raises(sidecar.SidecarError) as refused:
+        sidecar.load_sidecar(raw)
+    assert refused.value.reason == "too_deep" and "too_deep" in sidecar.INVALID_REASONS
 
 
 def test_a_window_that_starts_and_ends_at_one_instant_is_in_order(built: dict) -> None:
