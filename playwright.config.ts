@@ -2,7 +2,8 @@ import { defineConfig } from '@playwright/test';
 
 const port = Number(process.env.UI_TEST_PORT || 4175);
 // A second dev server built with the observed-field flag on, for observed-field.spec.ts only (N36).
-const observedPort = port + 1;
+// Every run starts it, so parallel runs set UI_TEST_OBSERVED_PORT as well as UI_TEST_PORT.
+const observedPort = Number(process.env.UI_TEST_OBSERVED_PORT || port + 1);
 const vite = (listen: number) => `node node_modules/vite/bin/vite.js --host 127.0.0.1 --port ${listen} --strictPort`;
 const hardwareWebGL = process.env.UI_HARDWARE_WEBGL === '1';
 // Use full Chromium's headless mode, as the native-zoom gate already does.

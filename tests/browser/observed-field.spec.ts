@@ -26,7 +26,8 @@ function currentSidecar() {
   };
 }
 
-async function openApp(page: Page, baseURL: string | undefined, answer: { status: number; body: unknown }) {
+async function openApp(page: Page, baseURL: string | undefined, answer: { status: number; body: unknown },
+  search = '?uiWidth=900&uiHeight=900&renderScale=0.5&maxPixelRatio=1') {
   const origin = new URL(baseURL!).origin;
   const asked: string[] = [];
   await page.route('**/*', route => {
@@ -40,8 +41,10 @@ async function openApp(page: Page, baseURL: string | undefined, answer: { status
   });
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.goto('/?uiWidth=900&uiHeight=900&renderScale=0.5&maxPixelRatio=1');
+  await page.goto(`/${search}`);
   await expect(page.locator('#status-zoom')).not.toHaveText('Range · —', { timeout: 120_000 });
+  // Narrow layouts keep the panel closed behind a toggle (reflow.spec.ts).
+  if (await page.locator('#panel-toggle').isVisible()) await page.locator('#panel-toggle').click();
   await page.locator('summary[aria-controls="display-controls"]').click();
   return { errors, asked };
 }
@@ -124,3 +127,44 @@ test('an error body is shown as text, never as markup', async ({ page, baseURL }
   await expect(label(page)).toContainText('No field layer is drawn.');
   expect(errors).toEqual([]);
 });
+
+// Review of 2026-12-02: reflow.spec.ts walks a default build, where this switch is hidden. Walk the
+// flagged build at the same sizes with the label at its widest: the jump-button row and the drawn row.
+async function expectInsidePanel(page: Page, selectors: string[]) {
+  const geometry = await page.evaluate(() => {
+    const panel = document.getElementById('control-panel')!;
+    return { root: document.documentElement.scrollWidth - innerWidth, panel: panel.scrollWidth - panel.clientWidth,
+      right: panel.getBoundingClientRect().right };
+  });
+  expect(geometry.root).toBeLessThanOrEqual(1);
+  expect(geometry.panel).toBeLessThanOrEqual(1);
+  for (const selector of selectors) {
+    const element = page.locator(selector);
+    await element.scrollIntoViewIfNeeded();
+    const rect = (await element.boundingBox())!;
+    expect(rect.x).toBeGreaterThanOrEqual(-1);
+    expect(rect.x + rect.width).toBeLessThanOrEqual(geometry.right + 1);
+    await expect(element).toBeInViewport();
+  }
+}
+
+for (const [width, height] of [[195, 422], [320, 568], [390, 844], [844, 390], [1100, 800], [1101, 800], [1440, 900]]) {
+  test(`the flagged build reflows at ${width}x${height} with the jump button and with the lines drawn`, async ({ page, baseURL }) => {
+    await page.setViewportSize({ width, height });
+    const { errors } = await openApp(page, baseURL, { status: 200, body: currentSidecar() }, '?renderScale=0.5&maxPixelRatio=1');
+    await switchOn(page);
+    await page.locator('#time-scale').evaluate((slider: HTMLInputElement) => {
+      slider.value = slider.max;
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const jump = label(page).getByRole('button', { name: 'Jump to now and pause' });
+    await expect(jump).toBeVisible({ timeout: 20_000 });
+    await expectInsidePanel(page, ['#observed-field-control', '#observed-field-label', '.observed-field-label__jump']);
+
+    await jump.click();
+    await expect(label(page).locator('.observed-field-label__headline')).toHaveText(/^Real field lines · GONG map of /);
+    await label(page).locator('details').evaluate(node => { (node as HTMLDetailsElement).open = true; });
+    await expectInsidePanel(page, ['#observed-field-control', '#observed-field-label']);
+    expect(errors).toEqual([]);
+  });
+}
