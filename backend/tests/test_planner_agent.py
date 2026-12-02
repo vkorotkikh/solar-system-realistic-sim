@@ -422,6 +422,15 @@ def test_the_number_check(text, unmatched) -> None:
     assert unmatched_numbers(text, sources) == unmatched
 
 
+def test_torch_and_course_report_fields_back_answers_in_their_units() -> None:
+    # Field names a torch trip and its course report carry (backend/planner/trips.py, course.py).
+    torch_trip = {"acceleration_g": 0.3, "closest_sun_approach_au": 0.9855, "ends_bound_percent": 0.73,
+                  "course": {"closest_sun_approach": {"au": 0.9855}}, "hours": 6.2}
+    text = "It holds 0.3 g, passes 0.99 AU from the Sun, ends 0.73% bound and burns for 6 hours."
+    assert unmatched_numbers(text, [torch_trip]) == []
+    assert unmatched_numbers("It holds 0.5 g and passes 1.2 AU from the Sun.", [torch_trip]) == ["0.5", "1.2"]
+
+
 def test_the_users_own_numbers_back_any_unit_and_the_planners_back_only_their_own() -> None:
     words = ["Earth to Mars with a payload of 6500 and a 30 day stay"]
     vehicle = {"propellantUsedKg": 12_400.0, "requestedDeltaV_km_s": 3.71, "stages": [{"isp_s": 360.0}]}
