@@ -11,6 +11,7 @@ import math
 import os
 import tempfile
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +24,7 @@ from sim.pfss_magnetogram import (
     compute_pfss_from_coefficients,
     project_spherical_harmonics,
 )
-from sim.solar_frames import carrington_frame_check
+from sim.solar_frames import CARRINGTON_FRAME_TOLERANCE_DEG, carrington_frame_check, frame_delta_passes
 from sim.solar_time import CARRINGTON_MEAN_SYNODIC_PERIOD_DAYS
 
 SCHEMA_NAME = "observed_pfss_sidecar"
@@ -45,7 +46,16 @@ _WSA_GRID = {"wsa_n_lat": 2, "wsa_n_lon": 2}
 # Every reason a file can be refused for, as logged by the route.
 INVALID_REASONS = (
     "not_utf8", "not_json", "schema_name", "schema_version", "schema_field", "non_finite",
-    "lines_empty", "arc_too_short", "no_drawable_line", "window_order",
+    "lines_empty", "arc_too_short", "no_drawable_line", "window_order", "frame_check_inconsistent",
+    "too_deep",
+)
+# Every number the page reads besides the window and the lines (checkObservedSidecar in
+# src/frontend/features/solar/observedPfssClient.ts), so the route never serves a file the page refuses.
+REQUIRED_NUMBERS = (
+    ("map_reference_jd_tdb",), ("degree",), ("source_surface_radii",),
+    ("flux_correction", "q"), ("flux_correction", "residual_monopole_g"),
+    ("carrington_check", "delta_deg"), ("carrington_check", "tolerance_deg"),
+    ("line_counts", "open"), ("line_counts", "closed"), ("line_counts", "unresolved"),
 )
 
 
@@ -179,6 +189,9 @@ def validate_sidecar(payload: object) -> None:
         for point in arc:
             if not isinstance(point, list) or len(point) != 3 or not all(_is_number(c) for c in point):
                 raise SidecarError("schema_field", "an arc point is not three numbers")
+        # The tracer writes +1 (field points outward at the footpoint) or -1; the page colours open lines by it.
+        if not _is_number(line.get("polarity")) or line["polarity"] not in (1, -1):
+            raise SidecarError("schema_field", "a line's polarity is not +1 or -1")
         drawable += line["state"] in DRAWABLE_STATES
     if drawable == 0:
         raise SidecarError("no_drawable_line", "the file has no open or closed field line")
@@ -190,6 +203,21 @@ def validate_sidecar(payload: object) -> None:
         raise SidecarError("schema_field", "the window's two dates are not numbers")
     if window[0] > window[1]:
         raise SidecarError("window_order", "the window ends before it starts")
+    for path in REQUIRED_NUMBERS:
+        value: object = payload
+        for key in path:
+            value = value.get(key) if isinstance(value, dict) else None
+        if not _is_number(value):
+            raise SidecarError("schema_field", f"{'.'.join(path)} is not a number")
+    reference = payload.get("map_reference_utc")
+    try:
+        datetime.fromisoformat(reference)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        raise SidecarError("schema_field", "map_reference_utc is not an ISO 8601 time") from None
+    # The verdict must follow from the numbers beside it, under the tolerance the frame check uses.
+    if (check["tolerance_deg"] > CARRINGTON_FRAME_TOLERANCE_DEG
+            or check["pass"] != frame_delta_passes(check["delta_deg"], check["tolerance_deg"])):
+        raise SidecarError("frame_check_inconsistent", "carrington_check.pass does not follow from delta_deg")
 
 
 def _refuse_constant(name: str) -> None:
@@ -204,11 +232,13 @@ def load_sidecar(raw: bytes) -> dict[str, Any]:
         raise SidecarError("not_utf8", "the file is not UTF-8") from exc
     try:
         payload = json.loads(text, parse_constant=_refuse_constant)
+        validate_sidecar(payload)
     except SidecarError:
         raise
-    except (ValueError, RecursionError) as exc:
+    except RecursionError as exc:  # parsing or the finiteness walk; the C parser goes deeper than Python
+        raise SidecarError("too_deep", "the file is nested too deeply") from exc
+    except ValueError as exc:
         raise SidecarError("not_json", "the file is not JSON") from exc
-    validate_sidecar(payload)
     return payload
 
 

@@ -112,6 +112,34 @@ def test_startup_logs_the_path_and_whether_the_file_exists(served: Path, caplog:
         f"observed PFSS sidecar: {served} (file missing)"]
 
 
+def test_startup_survives_a_sidecar_it_cannot_stat(served: Path, monkeypatch, caplog: pytest.LogCaptureFixture) -> None:
+    # Path.is_file raises for EACCES (an unsearchable directory); an opt-in log line must not stop the backend.
+    def denied(self) -> bool:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(Path, "is_file", denied)
+    with caplog.at_level(logging.INFO, logger=server._OBSERVED_PFSS_LOGGER.name):
+        with TestClient(server.app):
+            pass
+    assert [record.getMessage() for record in caplog.records if record.name == server._OBSERVED_PFSS_LOGGER.name] == [
+        f"observed PFSS sidecar: {served} (file unreadable)"]
+
+
+def test_a_failing_startup_step_still_shuts_the_solar_runner_down(monkeypatch) -> None:
+    shutdowns: list[bool] = []
+    real = server._shutdown_solar_physics_runner
+    monkeypatch.setattr(server, "_shutdown_solar_physics_runner", lambda: (shutdowns.append(True), real()))
+
+    def explode() -> None:
+        raise RuntimeError("startup step failed")
+
+    monkeypatch.setattr(server, "_log_observed_pfss_sidecar", explode)
+    with pytest.raises(RuntimeError, match="startup step failed"):
+        with TestClient(server.app):
+            pass
+    assert shutdowns == [True]
+
+
 # ── serving ───────────────────────────────────────────────────────────────────
 
 def test_a_valid_file_is_served_as_its_own_bytes(client: TestClient, served: Path) -> None:
@@ -253,6 +281,40 @@ def test_refusing_gzip_for_a_large_file_is_413_and_retryable(client: TestClient,
     assert client.get(ROUTE).status_code == 200
 
 
+# Every field checkObservedSidecar (src/frontend/features/solar/observedPfssClient.ts) reads. The
+# client test keeps the same list, so the route never answers 200 for a file the page would refuse.
+PAGE_REQUIRED_FIELDS = [
+    "map_reference_utc", "map_reference_jd_tdb", "valid_from_jd_tdb", "valid_until_jd_tdb", "degree",
+    "source_surface_radii", "flux_correction", "flux_correction.q", "flux_correction.residual_monopole_g",
+    "carrington_check", "carrington_check.pass", "carrington_check.delta_deg", "carrington_check.tolerance_deg",
+    "line_counts", "line_counts.open", "line_counts.closed", "line_counts.unresolved", "lines", "lines.0.polarity",
+]
+
+
+def _without(dotted: str) -> bytes:
+    payload = json.loads(GOLDEN.read_bytes())
+    *parents, last = dotted.split(".")
+    target = payload
+    for key in parents:
+        target = target[int(key)] if isinstance(target, list) else target[key]
+    del target[last]
+    return json.dumps(payload).encode()
+
+
+@pytest.mark.parametrize("field", PAGE_REQUIRED_FIELDS)
+def test_the_route_refuses_a_file_without_a_field_the_page_requires(client: TestClient, served: Path, field: str) -> None:
+    served.write_bytes(_without(field))
+    response = client.get(ROUTE)
+    assert response.status_code == 500
+    assert response.json() == INVALID
+
+
+@pytest.mark.parametrize(("field", "value"), [("map_reference_utc", "yesterday"), ("degree", "90")])
+def test_the_route_refuses_a_page_field_of_the_wrong_kind(client: TestClient, served: Path, field: str, value) -> None:
+    served.write_bytes(_golden_with(lambda p: p.update({field: value})))
+    assert client.get(ROUTE).status_code == 500
+
+
 def test_error_bodies_never_carry_the_path_or_the_file(client: TestClient, served: Path) -> None:
     served.write_bytes(b'{"secret": "do not echo me"}')
     response = client.get(ROUTE)
@@ -350,29 +412,31 @@ def test_the_startup_line_reaches_the_log_of_a_real_server(tmp_path: Path) -> No
     child = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "server:app", "--app-dir", str(Path(server.__file__).parent),
          "--host", "127.0.0.1", "--port", str(port)],
-        cwd=tmp_path, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True,
+        cwd=tmp_path, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, start_new_session=True,
     )
-    lines: list[str] = []
+    log = b""
     deadline = time.monotonic() + 120
     try:
-        while time.monotonic() < deadline:
+        # os.read on the raw pipe: a buffered readline can hold lines that select() then never reports.
+        while b"Application startup complete" not in log and time.monotonic() < deadline:
             ready, _, _ = select.select([child.stderr], [], [], 1.0)
-            if not ready:
-                if child.poll() is not None:
+            if ready:
+                chunk = os.read(child.stderr.fileno(), 65536)
+                if not chunk:
                     break
-                continue
-            line = child.stderr.readline()
-            if not line:
-                break
-            lines.append(line)
-            if "Application startup complete" in line:
+                log += chunk
+            elif child.poll() is not None:
                 break
     finally:
-        os.killpg(child.pid, signal.SIGTERM)
         try:
-            child.communicate(timeout=10)
+            os.killpg(child.pid, signal.SIGTERM)
+        except ProcessLookupError:  # the server already exited; keep its log for the assertions
+            pass
+        try:
+            log += child.communicate(timeout=10)[1]
         except subprocess.TimeoutExpired:
             os.killpg(child.pid, signal.SIGKILL)
-            child.communicate(timeout=10)
-    assert any("Application startup complete" in line for line in lines), lines
-    assert any(f"observed PFSS sidecar: {path} (file exists)" in line for line in lines), lines
+            log += child.communicate(timeout=10)[1]
+    text = log.decode("utf-8", "replace")
+    assert "Application startup complete" in text, text
+    assert f"observed PFSS sidecar: {path} (file exists)" in text, text

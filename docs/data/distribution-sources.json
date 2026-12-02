@@ -566,7 +566,7 @@
     {
       "id": "gong-zqs",
       "product": "NSO/GONG Zero Point Corrected QuickReduce zqs synoptic FITS",
-      "use": "retained archive acquisition capability; runtime reports disabled_unvalidated, attempted=false; no shipped observations",
+      "use": "retained archive acquisition capability; /solar/physics reports disabled_unvalidated, attempted=false. Opt-in stage A1 (ADR 0009): scripts/observed_pfss_probe.py fetches the newest map and writes a local sidecar of field lines, GET /solar/observed/pfss serves it only when SOLAR_OBSERVED_PFSS_SIDECAR is set, and only a build made with VITE_SOLAR_OBSERVED_PFSS=1 draws it. The built app ships no observation; test fixtures hold the retained 2026-10-12 map and a golden sidecar derived from it",
       "sourceUrls": [
         "https://gong.nso.edu/data/magmap/QR/zqs/"
       ],
@@ -575,7 +575,10 @@
       "rightsEvidence": "Product-specific redistribution rights have not been established. Retaining source, bytes and credit does not grant permission.",
       "evidencePaths": [
         "backend/sim/gong_magnetogram.py",
-        "backend/sim/solar_realtime_data.py"
+        "backend/sim/solar_realtime_data.py",
+        "backend/sim/observed_pfss_sidecar.py",
+        "scripts/observed_pfss_probe.py",
+        "backend/tests/fixtures/observed_pfss/golden_sidecar.json"
       ]
     },
     {

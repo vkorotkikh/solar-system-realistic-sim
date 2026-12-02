@@ -70,6 +70,9 @@ the SIL Open Font License 1.1, packaged as `fonts/OFL-ChakraPetch.txt` and
 
 The application uses or offers data from JPL SSD/SBDB/Horizons, NASA/ESA missions,
 USGS, NOAA SWPC, Helioviewer, CelesTrak, Gaia, and the d3-celestial project.
+The opt-in observed field layer ([ADR 0009](docs/adr/0009-observed-gong-admission-and-frame-check.md))
+draws field lines solved from NSO/GONG synoptic magnetograms; GONG data are
+provided by the National Solar Observatory (NSO).
 Retain product identifiers, retrieval dates, transformations, and upstream
 attribution when archiving or exporting their data. Runtime availability does
 not establish redistribution rights.

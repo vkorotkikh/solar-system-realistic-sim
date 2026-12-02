@@ -225,8 +225,8 @@ async def _app_lifespan(_application: FastAPI):
     # lifespan owns exactly one live runner and synchronously reaps its children
     # before shutdown completes.
     _get_solar_physics_runner()
-    _log_observed_pfss_sidecar()
     try:
+        _log_observed_pfss_sidecar()
         yield
     finally:
         _shutdown_solar_physics_runner()
@@ -3797,9 +3797,13 @@ _OBSERVED_PFSS_REFUSALS: dict[str, tuple[int, str, bool]] = {
 
 def _log_observed_pfss_sidecar() -> None:
     path = SOLAR_OBSERVED_PFSS_SIDECAR_PATH
-    if path is not None:
-        _OBSERVED_PFSS_LOGGER.info(
-            "observed PFSS sidecar: %s (file %s)", path, "exists" if path.is_file() else "missing")
+    if path is None:
+        return
+    try:
+        state = "exists" if path.is_file() else "missing"
+    except OSError:  # Path.is_file raises for EACCES; an opt-in log line must not stop the backend
+        state = "unreadable"
+    _OBSERVED_PFSS_LOGGER.info("observed PFSS sidecar: %s (file %s)", path, state)
 
 
 def _observed_pfss_refusal(code: str, reason: str | None = None) -> HTTPException:
@@ -4814,12 +4818,13 @@ async def planner_vehicle_check(payload: VehicleCheckRequest):
 
 @app.get("/planner/capabilities")
 async def planner_capabilities():
-    """What the planner offers. The frontend hides the prompt box when the agent is off."""
+    """What the planner offers. The prompt box stays disabled while the agent is off."""
     return {"agent": {
         "enabled": PLANNER_AGENT_MODEL is not None,
         "model": PLANNER_AGENT_MODEL,
         "max_prompt_chars": PLANNER_AGENT_MAX_PROMPT_CHARS,
         "max_prompts_per_day": PLANNER_AGENT_DAILY_LIMIT.limit,
+        "max_request_bytes": TRAJECTORY_REQUEST_MAX_BODY_BYTES,  # the whole conversation must fit
     }}
 
 
@@ -4866,6 +4871,7 @@ async def planner_agent(request: Request, payload: AgentRequest):
             cancel_event=owner.cancel_event,
             model=PLANNER_AGENT_MODEL,
             provider=PLANNER_AGENT_PROVIDER,
+            search_slots=_planner_search_guard,
         )
     except asyncio.TimeoutError as exc:
         owner.cancel("endpoint_timeout")
@@ -4875,6 +4881,8 @@ async def planner_agent(request: Request, payload: AgentRequest):
     except PlanningCancelled as exc:
         raise _trajectory_http_exception(503, exc.code, str(exc), retryable=True) from exc
     except ProviderError as exc:
+        if exc.model_replies == 0:  # the model never answered, so the prompt cost nothing
+            PLANNER_AGENT_DAILY_LIMIT.give_back()
         raise _trajectory_http_exception(
             503 if exc.retryable else 502, exc.code, str(exc), retryable=exc.retryable
         ) from exc
