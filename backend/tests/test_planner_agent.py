@@ -423,12 +423,15 @@ def test_the_number_check(text, unmatched) -> None:
 
 
 def test_torch_and_course_report_fields_back_answers_in_their_units() -> None:
-    # Field names a torch trip and its course report carry (backend/planner/trips.py, course.py).
-    torch_trip = {"acceleration_g": 0.3, "closest_sun_approach_au": 0.9855, "ends_bound_percent": 0.73,
-                  "course": {"closest_sun_approach": {"au": 0.9855}}, "hours": 6.2}
-    text = "It holds 0.3 g, passes 0.99 AU from the Sun, ends 0.73% bound and burns for 6 hours."
-    assert unmatched_numbers(text, [torch_trip]) == []
-    assert unmatched_numbers("It holds 0.5 g and passes 1.2 AU from the Sun.", [torch_trip]) == ["0.5", "1.2"]
+    # The shapes a torch leg and a course report return (backend/planner/trips.py _torch_leg, course.py report).
+    # Each figure below is backed by one field only, so dropping any suffix from the check fails this test.
+    torch_leg = {"drive": {"kind": "torch", "acceleration_g": 0.3}, "thrust": [{"phase": "accelerate", "hours": 6.2}],
+                 "closest_sun_approach_au": 0.9855, "ends_bound_percent": 0.73}
+    rocket_leg = {"course": {"closest_sun_approach": {"au": 0.7533}, "belts": [{"belt": "asteroid", "days_inside": 3.6}]}}
+    text = ("The torch ship holds 0.3 g, burns for 6 hours, passes 0.99 AU from the Sun and ends 0.73% bound. "
+            "The rocket passes 0.75 AU from the Sun and spends 3.6 days in the asteroid belt.")
+    assert unmatched_numbers(text, [torch_leg, rocket_leg]) == []
+    assert unmatched_numbers("It holds 0.5 g and passes 1.2 AU from the Sun.", [torch_leg, rocket_leg]) == ["0.5", "1.2"]
 
 
 def test_the_users_own_numbers_back_any_unit_and_the_planners_back_only_their_own() -> None:

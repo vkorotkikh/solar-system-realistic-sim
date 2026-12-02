@@ -230,8 +230,9 @@ def _key_kind(key: str, inherited: str | None) -> str | None:
     """The kind of a result field from its name's unit suffix, such as total_delta_v_km_s, propellantUsedKg,
     closest_sun_approach_au or acceleration_g (torch trips and course reports)."""
     name = key.lower()
-    for suffixes, kind in ((("km_s",), "speed"), (("days", "hours", "isp_s"), "duration"), (("kg",), "mass"),
-                           (("km", "au"), "distance"), (("_g",), "acceleration"), (("percent",), "percent")):
+    for suffixes, kind in ((("km_s",), "speed"), (("days", "hours", "isp_s", "days_inside"), "duration"),
+                           (("kg",), "mass"), (("km", "au"), "distance"), (("_g",), "acceleration"),
+                           (("percent",), "percent")):
         if name.endswith(suffixes):
             return kind
     return inherited
