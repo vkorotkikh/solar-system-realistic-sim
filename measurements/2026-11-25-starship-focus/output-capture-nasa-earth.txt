@@ -1,0 +1,12 @@
+renderer: ANGLE (Microsoft Corporation, D3D12 (NVIDIA GeForce RTX 5090), OpenGL ES 3.1)
+app commit: 83c1a55a (branch feat/earth-nasa-imagery, not merged) | node v22.23.2 | load average 6.29
+viewport: 1600 x 900 CSS px, camera field of view 58 degrees vertical
+measured surface maps: ready
+toggle-realistic-scale: on
+toggle-earth-satellites: on
+01-earth-focus-nasa-earth.png: Focus on Earth, realistic scale: the focus distance, 20 Earth radii
+  app readout: Focused · Earth | Range · 127420 km
+02-earth-near-nasa-earth.png: 37 zoom presses: 0.95^37 of that, about 3 Earth radii
+  app readout: Focused · Earth | Range · 19099 km
+03-earth-closest-nasa-earth.png: 40 more presses: stopped by the camera limit, 1.1 Earth radii
+  app readout: Focused · Earth | Range · 7008 km

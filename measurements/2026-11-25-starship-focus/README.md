@@ -16,6 +16,7 @@ The flight code itself flies the burn: pictures 4 to 6.
 | `01-earth-focus.png` | The app, Focus on Earth, realistic scale: the focus distance, 20 Earth radii (app readout 127,420 km) |
 | `02-earth-near.png` | 37 zoom presses later: about 3 Earth radii (19,099 km) |
 | `03-earth-closest.png` | Zoomed until the camera stops: 1.1 Earth radii (7,008 km from the centre) |
+| `01-`, `02-`, `03-...-nasa-earth.png` | The same three views on the newest Earth, branch `feat/earth-nasa-imagery` (retaken 2026-12-02) |
 | `04-starship-burn-path.png` | The burn and the first three hours after it, in the parking-orbit plane, Earth to scale |
 | `05-starship-burn-telemetry.png` | Speed, altitude, acceleration and propellant per tank through the burn |
 | `06-starship-catalog-profile.png` | The ship as the catalog holds it, at ignition and at cutoff: a flat drawing, not a 3D model |
@@ -59,6 +60,14 @@ zooms with the app's own keyboard zoom (each press multiplies the distance by 0.
   line: "sample orbits, not current data (Failed to fetch)". Not an app fault as far as this shows.
 - **Earth's surface on main is the generated texture.** Real imagery is on `feat/earth-nasa-imagery`,
   not merged.
+  Re-checked on 2026-12-02 against main 1a0ffaa0: still so. Main ships no Earth surface file and gives
+  measured maps to the Moon and Mars only (`src/main.ts`, `createPlanetSurfaceMaps`). The newest Earth
+  is that branch at 83c1a55a: pushed, no pull request, 142 commits behind main, and `git merge-tree`
+  merges it into main with no conflict. The `-nasa-earth` pictures were taken on it
+  (`output-capture-nasa-earth.txt`).
+- **Even the newest Earth is soft at the closest view.** There one screen pixel covers about 0.78 km of
+  ground (706 km of ground across 900 px). The colour map is 8,192 px around the equator, 4.9 km a
+  pixel, and the cloud map 2,048 px, 19.6 km a pixel. [calculated]
 - **The burn** (catalog Starship, full tanks, 200 km circular Earth orbit, 3 km/s left over):
   cutoff after 237.46 s and 2,375 steps of 0.1 s; 3,632.7 m/s spent against the planner's
   3,625.8 m/s instant burn, so 6.9 m/s lost to gravity; asymptote missed by 4.5e-13 m/s and
