@@ -225,8 +225,8 @@ async def _app_lifespan(_application: FastAPI):
     # lifespan owns exactly one live runner and synchronously reaps its children
     # before shutdown completes.
     _get_solar_physics_runner()
-    _log_observed_pfss_sidecar()
     try:
+        _log_observed_pfss_sidecar()
         yield
     finally:
         _shutdown_solar_physics_runner()
@@ -3797,9 +3797,13 @@ _OBSERVED_PFSS_REFUSALS: dict[str, tuple[int, str, bool]] = {
 
 def _log_observed_pfss_sidecar() -> None:
     path = SOLAR_OBSERVED_PFSS_SIDECAR_PATH
-    if path is not None:
-        _OBSERVED_PFSS_LOGGER.info(
-            "observed PFSS sidecar: %s (file %s)", path, "exists" if path.is_file() else "missing")
+    if path is None:
+        return
+    try:
+        state = "exists" if path.is_file() else "missing"
+    except OSError:  # Path.is_file raises for EACCES; an opt-in log line must not stop the backend
+        state = "unreadable"
+    _OBSERVED_PFSS_LOGGER.info("observed PFSS sidecar: %s (file %s)", path, state)
 
 
 def _observed_pfss_refusal(code: str, reason: str | None = None) -> HTTPException:

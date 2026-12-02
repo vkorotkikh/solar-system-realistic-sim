@@ -112,6 +112,34 @@ def test_startup_logs_the_path_and_whether_the_file_exists(served: Path, caplog:
         f"observed PFSS sidecar: {served} (file missing)"]
 
 
+def test_startup_survives_a_sidecar_it_cannot_stat(served: Path, monkeypatch, caplog: pytest.LogCaptureFixture) -> None:
+    # Path.is_file raises for EACCES (an unsearchable directory); an opt-in log line must not stop the backend.
+    def denied(self) -> bool:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(Path, "is_file", denied)
+    with caplog.at_level(logging.INFO, logger=server._OBSERVED_PFSS_LOGGER.name):
+        with TestClient(server.app):
+            pass
+    assert [record.getMessage() for record in caplog.records if record.name == server._OBSERVED_PFSS_LOGGER.name] == [
+        f"observed PFSS sidecar: {served} (file unreadable)"]
+
+
+def test_a_failing_startup_step_still_shuts_the_solar_runner_down(monkeypatch) -> None:
+    shutdowns: list[bool] = []
+    real = server._shutdown_solar_physics_runner
+    monkeypatch.setattr(server, "_shutdown_solar_physics_runner", lambda: (shutdowns.append(True), real()))
+
+    def explode() -> None:
+        raise RuntimeError("startup step failed")
+
+    monkeypatch.setattr(server, "_log_observed_pfss_sidecar", explode)
+    with pytest.raises(RuntimeError, match="startup step failed"):
+        with TestClient(server.app):
+            pass
+    assert shutdowns == [True]
+
+
 # ── serving ───────────────────────────────────────────────────────────────────
 
 def test_a_valid_file_is_served_as_its_own_bytes(client: TestClient, served: Path) -> None:
