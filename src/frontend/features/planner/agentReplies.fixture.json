@@ -21,6 +21,9 @@
       "from": "earth",
       "to": "mars",
       "around": "sun",
+      "drive": {
+       "kind": "impulsive"
+      },
       "depart": {
        "date": "2026-11-12",
        "jd": 2461356.5
@@ -82,9 +85,10 @@
     "earliest_departure": "2026-11-12",
     "latest_departure": "2027-01-31",
     "transfer_solves": 323,
-    "seconds": 0.1,
+    "seconds": 0.08,
     "complete": true,
-    "notes": []
+    "notes": [],
+    "objective": "min_delta_v"
    },
    "request": {
     "from": "earth",
@@ -95,7 +99,13 @@
     "stay_days": null,
     "max_stay_days": null,
     "objective": "min_delta_v",
-    "flybys": 0
+    "flybys": 0,
+    "drive": {
+     "kind": "impulsive",
+     "acceleration_g": null,
+     "exhaust_velocity_km_s": null
+    },
+    "include": []
    }
   },
   "actions": [],
@@ -111,7 +121,7 @@
    "models": [
     "test-model"
    ],
-   "seconds": 0.1
+   "seconds": 0.08
   }
  },
  "marsRoundTrip": {
@@ -137,6 +147,9 @@
       "from": "earth",
       "to": "mars",
       "around": "sun",
+      "drive": {
+       "kind": "impulsive"
+      },
       "depart": {
        "date": "2027-01-11",
        "jd": 2461416.5
@@ -169,6 +182,9 @@
       "from": "mars",
       "to": "earth",
       "around": "sun",
+      "drive": {
+       "kind": "impulsive"
+      },
       "depart": {
        "date": "2028-03-24",
        "jd": 2461854.5
@@ -231,9 +247,10 @@
     "earliest_departure": "2026-11-12",
     "latest_departure": "2027-01-31",
     "transfer_solves": 4103,
-    "seconds": 1.37,
+    "seconds": 1.13,
     "complete": true,
-    "notes": []
+    "notes": [],
+    "objective": "min_delta_v"
    },
    "request": {
     "from": "earth",
@@ -244,7 +261,13 @@
     "stay_days": 30.0,
     "max_stay_days": null,
     "objective": "min_delta_v",
-    "flybys": 0
+    "flybys": 0,
+    "drive": {
+     "kind": "impulsive",
+     "acceleration_g": null,
+     "exhaust_velocity_km_s": null
+    },
+    "include": []
    }
   },
   "actions": [],
@@ -260,7 +283,7 @@
    "models": [
     "test-model"
    ],
-   "seconds": 1.38
+   "seconds": 1.13
   }
  },
  "moon": {
@@ -287,6 +310,9 @@
       "from": "earth",
       "to": "moon-earth-moon",
       "around": "earth",
+      "drive": {
+       "kind": "impulsive"
+      },
       "depart": {
        "date": "2026-11-12",
        "jd": 2461356.5
@@ -347,7 +373,8 @@
     "complete": true,
     "notes": [
      "Any departure day works for a trip around one planet, so it leaves on the earliest day asked for."
-    ]
+    ],
+    "objective": "min_delta_v"
    },
    "request": {
     "from": "earth",
@@ -358,7 +385,13 @@
     "stay_days": null,
     "max_stay_days": null,
     "objective": "min_delta_v",
-    "flybys": 0
+    "flybys": 0,
+    "drive": {
+     "kind": "impulsive",
+     "acceleration_g": null,
+     "exhaust_velocity_km_s": null
+    },
+    "include": []
    }
   },
   "actions": [],
@@ -399,7 +432,13 @@
        "stay_days": null,
        "max_stay_days": null,
        "objective": "min_delta_v",
-       "flybys": 0
+       "flybys": 0,
+       "drive": {
+        "kind": "impulsive",
+        "acceleration_g": null,
+        "exhaust_velocity_km_s": null
+       },
+       "include": []
       },
       "after": null
      },
@@ -414,7 +453,13 @@
        "stay_days": null,
        "max_stay_days": null,
        "objective": "min_delta_v",
-       "flybys": 0
+       "flybys": 0,
+       "drive": {
+        "kind": "impulsive",
+        "acceleration_g": null,
+        "exhaust_velocity_km_s": null
+       },
+       "include": []
       },
       "after": {
        "trip": "cargo",
@@ -441,6 +486,9 @@
          "from": "earth",
          "to": "mars",
          "around": "sun",
+         "drive": {
+          "kind": "impulsive"
+         },
          "depart": {
           "date": "2026-11-12",
           "jd": 2461356.5
@@ -489,6 +537,9 @@
           "from": "earth",
           "to": "mars",
           "around": "sun",
+          "drive": {
+           "kind": "impulsive"
+          },
           "depart": {
            "date": "2026-12-02",
            "jd": 2461376.5
@@ -536,6 +587,9 @@
           "from": "earth",
           "to": "mars",
           "around": "sun",
+          "drive": {
+           "kind": "impulsive"
+          },
           "depart": {
            "date": "2026-11-22",
            "jd": 2461366.5
@@ -598,9 +652,10 @@
        "earliest_departure": "2026-11-12",
        "latest_departure": "2027-01-31",
        "transfer_solves": 323,
-       "seconds": 0.13,
+       "seconds": 0.08,
        "complete": true,
-       "notes": []
+       "notes": [],
+       "objective": "min_delta_v"
       },
       "after": null
      },
@@ -618,6 +673,9 @@
          "from": "earth",
          "to": "mars",
          "around": "sun",
+         "drive": {
+          "kind": "impulsive"
+         },
          "depart": {
           "date": "2028-11-23",
           "jd": 2462098.5
@@ -666,6 +724,9 @@
           "from": "earth",
           "to": "mars",
           "around": "sun",
+          "drive": {
+           "kind": "impulsive"
+          },
           "depart": {
            "date": "2029-01-14",
            "jd": 2462150.5
@@ -713,6 +774,9 @@
           "from": "earth",
           "to": "mars",
           "around": "sun",
+          "drive": {
+           "kind": "impulsive"
+          },
           "depart": {
            "date": "2028-11-05",
            "jd": 2462080.5
@@ -775,9 +839,10 @@
        "earliest_departure": "2027-11-11",
        "latest_departure": "2029-12-31",
        "transfer_solves": 2294,
-       "seconds": 0.79,
+       "seconds": 0.53,
        "complete": true,
-       "notes": []
+       "notes": [],
+       "objective": "min_delta_v"
       },
       "after": {
        "trip": "cargo",
@@ -810,7 +875,7 @@
    "models": [
     "test-model"
    ],
-   "seconds": 0.93
+   "seconds": 0.61
   }
  },
  "question": {
