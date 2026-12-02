@@ -169,6 +169,8 @@ def test_compare_degrees_prints_one_line_per_degree(tmp_path: Path) -> None:
     ["--out", "x.json", "--line-count", "0"],
     ["--out", "x.json", "--line-count", "501"],
     ["--out", "x.json", "--degree", "0"],
+    ["--out", "x.json", "--degree", "91"],
+    ["--out", "x.json", "--compare-degrees", "80,91"],
     ["--out", "x.json", "--compare-degrees", "80,ninety"],
     ["--out", "x.json", "--no-such-flag"],
 ])

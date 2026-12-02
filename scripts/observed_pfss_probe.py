@@ -24,6 +24,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 
 from sim import gong_magnetogram as gong  # noqa: E402
 from sim import observed_pfss_sidecar as sidecar  # noqa: E402
+from sim.pfss_evaluation import MAX_COEFFICIENT_DEGREE  # noqa: E402
 from sim.solar_time import current_jd_tdb  # noqa: E402
 from solar_delivery import MAX_DECODED_BYTES, MAX_ENCODED_BYTES  # noqa: E402
 
@@ -91,7 +92,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--at", metavar="UTC_TIME", help="use the newest map at or before this UTC time, such as "
                         "2026-11-07T05:14Z (default: now)")
     parser.add_argument("--degree", type=int, default=sidecar.DEFAULT_DEGREE,
-                        help=f"spherical-harmonic degree of the solve that is written (default: {sidecar.DEFAULT_DEGREE})")
+                        help=f"spherical-harmonic degree of the solve that is written, at most {MAX_COEFFICIENT_DEGREE} "
+                        f"(default: {sidecar.DEFAULT_DEGREE})")
     parser.add_argument("--line-count", type=int, default=sidecar.DEFAULT_LINE_COUNT,
                         help=f"field lines to trace, at most {sidecar.MAX_LINE_COUNT} (default: {sidecar.DEFAULT_LINE_COUNT})")
     parser.add_argument("--compare-degrees", metavar="LIST", help="also print fit time, solve time and file size for "
@@ -143,8 +145,8 @@ def main(
         compare = [int(item) for item in args.compare_degrees.split(",")] if args.compare_degrees else []
     except ValueError:
         return usage(f"--compare-degrees {args.compare_degrees!r} is not a list of whole numbers such as 80,85,90.")
-    if args.degree < 1 or any(degree < 1 for degree in compare):
-        return usage("a degree must be a positive whole number.")
+    if not all(1 <= degree <= MAX_COEFFICIENT_DEGREE for degree in [args.degree, *compare]):
+        return usage(f"a degree must be a whole number from 1 to {MAX_COEFFICIENT_DEGREE}.")
     if not 1 <= args.line_count <= sidecar.MAX_LINE_COUNT:
         return usage(f"--line-count must be from 1 to {sidecar.MAX_LINE_COUNT}.")
     requested_text = requested.strftime("%Y-%m-%d %H:%M UTC")
