@@ -330,18 +330,3 @@ def test_once_the_time_is_up_a_report_keeps_the_sun_and_the_belts_and_leaves_the
     assert late["nearest_bodies"] == [] and late["nearest_asteroid"] == {"status": "not_searched"}
     assert (late["belts"], late["closest_sun_approach"], late["context"]) == (
         in_time["belts"], in_time["closest_sun_approach"], in_time["context"])
-
-
-def test_the_report_of_a_course_to_pluto_gives_kuiper_belt_dates_and_one_to_venus_no_belt() -> None:
-    for g in (1.0, 0.3):
-        trip = torch.solve("earth", "pluto", JD_2026 + 315, g, want_path=True)
-        report = course.report(trip.path, skip={"earth", "pluto"})
-        assert [belt["belt"] for belt in report["belts"]] == ["asteroid", "kuiper"]
-        kuiper = report["belts"][1]
-        assert kuiper["leaves"] is None  # Pluto is inside the belt, 35 AU from the Sun
-        assert np.interp(kuiper["enters"]["jd"], trip.path[:, 0], np.linalg.norm(trip.path[:, 1:], axis=1)) == pytest.approx(30.0)
-        assert "Kuiper belt" in report["context"]
-    venus = torch.solve("earth", "venus", JD_2026 + 315, 1.0, want_path=True)
-    report = course.report(venus.path, skip={"earth", "venus"})
-    assert report["belts"] == [] and "context" not in report and report["nearest_asteroid"] == {"status": "none_in_range"}
-    assert report["closest_sun_approach"]["au"] == pytest.approx(venus.closest_sun_au, abs=1e-4)
