@@ -523,8 +523,11 @@ The backend reads `SOLAR_OBSERVED_PFSS_SIDECAR` once at startup, refuses a relat
 | 500 | `solar_observed_sidecar_invalid` | Run the probe again from this checkout |
 | 413 | `solar_observed_sidecar_too_large` | Run the probe with a lower `--line-count` |
 | 413 | `solar_observed_sidecar_gzip_required` | Retry with `Accept-Encoding: gzip` |
+| 400 | `unknown_query_parameters` | Request the route without query parameters |
+| 401 | none; the detail is a plain message | Send a key in `x-api-key`, as for the other solar routes |
+| 429 | none; the detail is a plain message | Wait for the `Retry-After` seconds |
 
-The route has its own rate limit, `SOLAR_OBSERVED_PFSS_RATE_LIMIT_PER_WINDOW` (default 36 per 60 s window, the realtime route's values), and takes no query parameter.
+The route has its own request budget, `SOLAR_OBSERVED_PFSS_RATE_LIMIT_PER_WINDOW` (default 36), counted over the realtime route's window, `SOLAR_REALTIME_RATE_WINDOW_SECONDS` (default 60 s), so changing that window changes this route's budget too. It takes no query parameter.
 
 ### SMBH shockwave modeling
 
