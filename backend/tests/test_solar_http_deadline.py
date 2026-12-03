@@ -198,3 +198,57 @@ def test_interrupted_body_reader_reaps_child(monkeypatch, origin, children):
     with pytest.raises(KeyboardInterrupt):
         response.read(65536)
     assert children[-1].poll() is not None
+
+
+# ── a worker that fails by itself is not the network (review of 2026-12-02: its stderr was discarded and
+# every failure was upstream_io, so a probe whose worker could never work reported "retry" forever) ──
+
+def test_a_fault_inside_the_worker_is_worker_error_and_its_traceback_reaches_stderr(children, capfd):
+    # An argument the GONG adapter does not take: a bug in the worker, before any network.
+    import urllib.request
+    with pytest.raises(http.SolarHttpError) as failed:
+        http.DeadlineHttpResponse(urllib.request.Request(GONG_ARCHIVE_BASE_URL + 'ok'), 30.0,
+                                  gong_timeouts={'no_such_timeout_s': 1.0})
+    assert failed.value.code == 'worker_error'
+    # A fixed sentence: realtime copies the detail into its answers, so the worker's words stay on stderr.
+    assert failed.value.detail == http.WORKER_FAILED
+    assert "TypeError" in capfd.readouterr().err
+
+
+@pytest.mark.parametrize(('script', 'code'), [
+    ("sys.stderr.write('the worker could not start\\n'); sys.exit(3)", 'worker_error'),
+    ("os.kill(os.getpid(), signal.SIGKILL)", 'upstream_io'),  # stopped from outside, as by the OOM killer
+    ("sys.exit(0)", 'upstream_io'),
+])
+def test_a_worker_that_ends_early_is_worker_error_only_on_an_error_status_of_its_own(
+    monkeypatch, tmp_path, children, script, code,
+):
+    import urllib.request
+    worker = tmp_path / 'ends_early.py'
+    worker.write_text(f'import os, signal, sys\nsys.stdin.buffer.readline()\n{script}\n')
+    monkeypatch.setattr(http, 'WORKER_PATH', worker)
+    with pytest.raises(http.SolarHttpError) as failed:
+        http.DeadlineHttpResponse(urllib.request.Request('http://127.0.0.1:9/'), REALTIME_DEADLINE_S)
+    assert failed.value.code == code
+
+
+@pytest.mark.parametrize('target', ['refused', 'malformed'])
+def test_a_network_failure_stays_upstream_io_and_prints_nothing(origin, children, capfd, target):
+    import urllib.request
+    if target == 'refused':
+        closed = socket.socket()
+        closed.bind(('127.0.0.1', 0))
+        url = f'http://127.0.0.1:{closed.getsockname()[1]}/'
+        closed.close()
+    else:
+        url = origin + '/malformed'  # a chunked body whose first chunk size is not a number
+    response = None
+    try:
+        with pytest.raises(http.SolarHttpError) as failed:
+            response = http.DeadlineHttpResponse(urllib.request.Request(url), 10.0)
+            response.read(65536)
+    finally:
+        if response is not None:
+            response.close()
+    assert failed.value.code == 'upstream_io'
+    assert capfd.readouterr().err == ''

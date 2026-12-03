@@ -434,15 +434,29 @@ REFUSED_ARCHIVE_CODES = {
 
 def test_every_archive_code_is_classified() -> None:
     assert len(ARCHIVE_CODES) >= 30 and len(PARSER_CODES) >= 12
-    assert probe.ARCHIVE_NOT_REACHED_CODES <= set(ARCHIVE_CODES)
-    unclassified = set(ARCHIVE_CODES) - probe.ARCHIVE_NOT_REACHED_CODES - REFUSED_ARCHIVE_CODES
+    assert probe.ARCHIVE_NOT_REACHED_CODES <= set(ARCHIVE_CODES) and probe.WORKER_FAULT_CODES <= set(ARCHIVE_CODES)
+    unclassified = (set(ARCHIVE_CODES) - probe.ARCHIVE_NOT_REACHED_CODES - REFUSED_ARCHIVE_CODES
+                    - probe.WORKER_FAULT_CODES)
     assert unclassified == set(), f"give these a status in the probe and in this test: {sorted(unclassified)}"
     assert probe.ARCHIVE_NOT_REACHED_CODES.isdisjoint(REFUSED_ARCHIVE_CODES)
+    assert probe.WORKER_FAULT_CODES.isdisjoint(probe.ARCHIVE_NOT_REACHED_CODES | REFUSED_ARCHIVE_CODES)
 
 
-def test_the_worker_codes_are_walked_and_a_dead_worker_is_transient() -> None:
-    assert {"upstream_io", "response_byte_limit", "response_metadata_limit", "gzip_ratio_limit"} <= set(ARCHIVE_CODES)
+def test_the_worker_codes_are_walked_a_stopped_worker_is_transient_and_a_failing_one_is_not() -> None:
+    assert {"upstream_io", "worker_error", "response_byte_limit", "response_metadata_limit",
+            "gzip_ratio_limit"} <= set(ARCHIVE_CODES)
     assert "upstream_io" in probe.ARCHIVE_NOT_REACHED_CODES
+    assert probe.WORKER_FAULT_CODES == {"worker_error"}
+
+
+def test_a_download_worker_that_fails_by_itself_exits_1_and_points_at_its_traceback(tmp_path: Path) -> None:
+    # Review of 2026-12-02: such a worker, one that cannot import a module say, fails the same way every
+    # hour; status 4 told cron to keep retrying and never showed why.
+    error = gong.GongArchiveError("worker_error", "Solar HTTP worker failed; its traceback is on stderr")
+    status, _, stderr, out = _failure(tmp_path, transport=_Archive(error=error))
+    assert status == 1
+    _assert_failure_lines(stderr, "worker_error", out)
+    assert "the download worker failed by itself" in stderr and "traceback" in stderr
 
 
 def test_an_os_error_starting_the_download_exits_4(tmp_path: Path, monkeypatch) -> None:
@@ -458,9 +472,12 @@ def test_an_os_error_starting_the_download_exits_4(tmp_path: Path, monkeypatch) 
 
 
 @pytest.mark.parametrize("code", ARCHIVE_CODES)
-def test_an_archive_code_exits_4_when_transient_and_5_when_a_refusal(code: str, tmp_path: Path) -> None:
+def test_an_archive_code_exits_4_when_transient_5_when_a_refusal_and_1_when_the_worker_failed(
+    code: str, tmp_path: Path,
+) -> None:
     status, _, stderr, out = _failure(tmp_path, transport=_Archive(error=gong.GongArchiveError(code, "detail")))
-    assert status == (4 if code in probe.ARCHIVE_NOT_REACHED_CODES else 5)
+    expected = 1 if code in probe.WORKER_FAULT_CODES else 4 if code in probe.ARCHIVE_NOT_REACHED_CODES else 5
+    assert status == expected
     _assert_failure_lines(stderr, code, out)
 
 

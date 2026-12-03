@@ -48,19 +48,23 @@ ARCHIVE_NOT_REACHED_CODES = frozenset({
     "dns_timeout", "connect_timeout", "tls_timeout", "header_timeout", "read_timeout", "socket_stall_timeout",
     "dns_error", "connect_error", "tls_error", "header_error",
     "gzip_integrity", "gzip_truncated", "gzip_concatenated",
-    # From the HTTP worker in sim/solar_http_transport.py: it exited or failed before the response was complete.
+    # From the HTTP worker in sim/solar_http_transport.py: the network failed it, or it was stopped, before
+    # the response was complete.
     "upstream_io",
 })
+# The HTTP worker failed by itself, such as on a module it cannot import: it printed its traceback to
+# stderr, and running again would fail the same way (status 1).
+WORKER_FAULT_CODES = frozenset({"worker_error"})
 
 EXIT_STATUS_HELP = """\
 exit statuses:
   0  sidecar written and frame check passed
-  1  unexpected error (Python's traceback is on stderr)
+  1  unexpected error, in the probe or in its download worker (Python's traceback is on stderr)
   2  usage error
   3  the frame check failed: the result was written beside the sidecar as <name>.rejected,
      and the sidecar the backend serves was left as it was
-  4  nothing written: the archive could not be reached in time, or the download worker failed;
-     safe to run again
+  4  nothing written: the archive could not be reached in time, or the download worker could not
+     start or was stopped; safe to run again
   5  nothing written: the map was refused (flux imbalance above the cap, malformed,
      or none within the provider's 36 h lookback); running again on the same map will not help
   6  nothing written: a local problem (file over the size limits, a solution the sidecar format
@@ -179,6 +183,10 @@ def main(
         try:
             snapshot = acquire_snapshot(current_jd_tdb(requested), transport=transport)
         except gong.GongArchiveError as error:
+            if error.code in WORKER_FAULT_CODES:
+                return fail(EXIT_UNEXPECTED, error.code,
+                            "the download worker failed by itself; its traceback is above this line",
+                            "Nothing was written; fix what the traceback names, then run the probe again")
             if error.code in ARCHIVE_NOT_REACHED_CODES:
                 return fail(EXIT_ARCHIVE_NOT_REACHED, error.code, f"the GONG archive was not reached ({error.detail})",
                             "Nothing was written; run the probe again")

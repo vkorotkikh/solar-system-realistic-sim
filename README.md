@@ -509,10 +509,10 @@ The backend reads `SOLAR_OBSERVED_PFSS_SIDECAR` once at startup, refuses a relat
 | Probe exit status | Meaning |
 |---|---|
 | 0 | Sidecar written and frame check passed |
-| 1 | Unexpected error; Python's traceback is on stderr |
+| 1 | Unexpected error, in the probe or in its download worker; Python's traceback is on stderr |
 | 2 | Usage error |
 | 3 | The frame check failed: the result was written beside the sidecar as `<name>.rejected`, and the sidecar the backend serves was left as it was |
-| 4 | Nothing written: the archive was not reached in time, or the download worker failed; safe to run again |
+| 4 | Nothing written: the archive was not reached in time, or the download worker could not start or was stopped; safe to run again |
 | 5 | Nothing written: the map was refused (imbalance above the cap, malformed, or none within the provider's 36 h lookback) |
 | 6 | Nothing written: a local problem (file over the size limits, a solution the sidecar format refuses, such as one with no drawable field line, or a write failure) |
 
