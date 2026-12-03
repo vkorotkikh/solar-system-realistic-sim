@@ -33,6 +33,8 @@ SCHEMA_VERSION = 1
 GENERATOR_VERSION = "observed-pfss-probe-v1"
 DEFAULT_DEGREE = 90
 DEFAULT_LINE_COUNT = 200
+# The solver traces at least 8 lines and at most 500 whatever it is asked for.
+MIN_LINE_COUNT = 8
 MAX_LINE_COUNT = 500
 SOURCE_SURFACE_RADII = 2.5
 SEEDING = "uniform"
@@ -83,8 +85,9 @@ def build_sidecar(
     """
     if isinstance(degree, bool) or not isinstance(degree, int) or degree < 1:
         raise ValueError("degree must be a positive integer")
-    if isinstance(line_count, bool) or not isinstance(line_count, int) or not 1 <= line_count <= MAX_LINE_COUNT:
-        raise ValueError(f"line_count must be an integer from 1 to {MAX_LINE_COUNT}")
+    if (isinstance(line_count, bool) or not isinstance(line_count, int)
+            or not MIN_LINE_COUNT <= line_count <= MAX_LINE_COUNT):
+        raise ValueError(f"line_count must be an integer from {MIN_LINE_COUNT} to {MAX_LINE_COUNT}")
     sid = snapshot.snapshot_id
     flux = snapshot.provenance.flux
     started = time.perf_counter()

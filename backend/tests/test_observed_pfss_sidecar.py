@@ -8,12 +8,18 @@ import os
 import tempfile
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 import solar_observational_acceptance as acceptance
 from sim import gong_magnetogram as gong
 from sim import observed_pfss_sidecar as sidecar
-from sim.pfss_magnetogram import PFSS_DECOMPOSITION_VERSION, _serialize_snapshot_id
+from sim.pfss_magnetogram import (
+    PFSS_DECOMPOSITION_VERSION,
+    _serialize_snapshot_id,
+    compute_pfss_from_coefficients,
+    project_spherical_harmonics,
+)
 from sim.solar_time import CARRINGTON_MEAN_SYNODIC_PERIOD_DAYS
 
 GOLDEN = Path(__file__).parent / "fixtures/observed_pfss/golden_sidecar.json"
@@ -158,10 +164,19 @@ def test_build_reports_fit_and_solve_times_when_asked(snapshot) -> None:
     assert timings["fit_seconds"] >= 0.0 and timings["solve_seconds"] > 0.0
 
 
-@pytest.mark.parametrize("bad", [{"line_count": 0}, {"line_count": 501}, {"line_count": True}, {"degree": 0}, {"degree": 12.0}])
+@pytest.mark.parametrize("bad", [{"line_count": 0}, {"line_count": 7}, {"line_count": 501}, {"line_count": True},
+                                 {"degree": 0}, {"degree": 12.0}])
 def test_build_refuses_arguments_outside_the_solver_limits(snapshot, bad: dict) -> None:
     with pytest.raises(ValueError):
         sidecar.build_sidecar(snapshot, **{**LOW, **bad})
+
+
+def test_the_line_count_floor_is_the_solvers(snapshot) -> None:
+    # The solver traces at least 8 lines whatever it is asked for, so fewer cannot be promised.
+    g_lm, h_lm = project_spherical_harmonics(snapshot.field_gauss, 8, grid=snapshot.grid)
+    product = compute_pfss_from_coefficients(np.stack([g_lm, h_lm]), source_surface_radii=2.5, line_count=1,
+                                             wsa_n_lat=2, wsa_n_lon=2)
+    assert len(product["lines"]) == sidecar.MIN_LINE_COUNT == 8
 
 
 # ── bytes, golden file ────────────────────────────────────────────────────────

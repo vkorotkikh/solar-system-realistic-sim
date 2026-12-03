@@ -48,6 +48,8 @@ ARCHIVE_NOT_REACHED_CODES = frozenset({
     "dns_timeout", "connect_timeout", "tls_timeout", "header_timeout", "read_timeout", "socket_stall_timeout",
     "dns_error", "connect_error", "tls_error", "header_error",
     "gzip_integrity", "gzip_truncated", "gzip_concatenated",
+    # From the HTTP worker in sim/solar_http_transport.py: it exited or failed before the response was complete.
+    "upstream_io",
 })
 
 EXIT_STATUS_HELP = """\
@@ -59,7 +61,7 @@ exit statuses:
   4  nothing written: the archive could not be reached in time; safe to run again
   5  nothing written: the map was refused (flux imbalance above the cap, malformed,
      or none within the provider's 36 h lookback); running again on the same map will not help
-  6  nothing written: a local problem (file over the size limits, solver contract, write failure)
+  6  nothing written: a local problem (file over the size limits, no drawable field line, write failure)
 
 examples:
   SOLAR_OBSERVED_PFSS_SIDECAR="$HOME/observed-pfss.json" python scripts/observed_pfss_probe.py
@@ -95,7 +97,8 @@ def _parser() -> argparse.ArgumentParser:
                         help=f"spherical-harmonic degree of the solve that is written, at most {MAX_COEFFICIENT_DEGREE} "
                         f"(default: {sidecar.DEFAULT_DEGREE})")
     parser.add_argument("--line-count", type=int, default=sidecar.DEFAULT_LINE_COUNT,
-                        help=f"field lines to trace, at most {sidecar.MAX_LINE_COUNT} (default: {sidecar.DEFAULT_LINE_COUNT})")
+                        help=f"field lines to trace, from {sidecar.MIN_LINE_COUNT} to {sidecar.MAX_LINE_COUNT} "
+                        f"(default: {sidecar.DEFAULT_LINE_COUNT})")
     parser.add_argument("--compare-degrees", metavar="LIST", help="also print fit time, solve time and file size for "
                         "each of these degrees, such as 80,85,90 (default: none)")
     return parser
@@ -139,7 +142,7 @@ def main(
     out = Path(out_text).expanduser().resolve()
     try:
         requested = _parse_utc(args.at) if args.at else datetime.now(timezone.utc)
-    except ValueError:
+    except (ValueError, OverflowError):
         return usage(f"--at {args.at!r} is not a UTC time such as 2026-11-07T05:14Z.")
     try:
         compare = [int(item) for item in args.compare_degrees.split(",")] if args.compare_degrees else []
@@ -147,8 +150,8 @@ def main(
         return usage(f"--compare-degrees {args.compare_degrees!r} is not a list of whole numbers such as 80,85,90.")
     if not all(1 <= degree <= MAX_COEFFICIENT_DEGREE for degree in [args.degree, *compare]):
         return usage(f"a degree must be a whole number from 1 to {MAX_COEFFICIENT_DEGREE}.")
-    if not 1 <= args.line_count <= sidecar.MAX_LINE_COUNT:
-        return usage(f"--line-count must be from 1 to {sidecar.MAX_LINE_COUNT}.")
+    if not sidecar.MIN_LINE_COUNT <= args.line_count <= sidecar.MAX_LINE_COUNT:
+        return usage(f"--line-count must be from {sidecar.MIN_LINE_COUNT} to {sidecar.MAX_LINE_COUNT}.")
     requested_text = requested.strftime("%Y-%m-%d %H:%M UTC")
 
     def fail(status: int, code: str, happened: str, next_step: str) -> int:
@@ -170,6 +173,10 @@ def main(
         except gong.GongFitsError as error:
             return fail(EXIT_MAP_REFUSED, error.code, f"the newest map was refused ({error.detail})",
                         "Nothing was written; wait for the next hourly map, or pass --at with an earlier time")
+        except OSError as error:  # starting or feeding the HTTP worker failed, such as EAGAIN from fork
+            return fail(EXIT_ARCHIVE_NOT_REACHED, "transport_os_error",
+                        f"the download could not run ({type(error).__name__}: {error})",
+                        "Nothing was written; run the probe again")
         acquire_seconds = time.perf_counter() - started
 
         generated_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -178,8 +185,8 @@ def main(
             try:
                 trial = sidecar.build_sidecar(snapshot, generated_at_utc=generated_at, degree=degree,
                                               line_count=args.line_count, timings=timings)
-            except (sidecar.SidecarError, ValueError) as error:
-                print(f"{PROGRAM}: compare: degree {degree}: solve failed ({error})", file=stderr)
+            except sidecar.SidecarError as error:
+                print(f"{PROGRAM}: compare: degree {degree}: solution refused ({error.detail})", file=stderr)
                 continue
             raw_bytes, gzip_bytes = _sizes(sidecar.serialize_sidecar(trial))
             print(f"{PROGRAM}: compare: degree {degree}: fit {timings['fit_seconds']:.2f} s, "
@@ -189,8 +196,8 @@ def main(
         try:
             payload = sidecar.build_sidecar(snapshot, generated_at_utc=generated_at, degree=args.degree,
                                             line_count=args.line_count, timings=timings)
-        except (sidecar.SidecarError, ValueError) as error:
-            return fail(EXIT_LOCAL_PROBLEM, "solve_failed", f"the solve gave no drawable field lines ({error})",
+        except sidecar.SidecarError as error:
+            return fail(EXIT_LOCAL_PROBLEM, "solve_failed", f"the solution cannot be written as a sidecar ({error.detail})",
                         "Nothing was written; try another --degree, or report this map")
         raw = sidecar.serialize_sidecar(payload)
         raw_bytes, gzip_bytes = _sizes(raw)

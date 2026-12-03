@@ -167,6 +167,9 @@ def test_compare_degrees_prints_one_line_per_degree(tmp_path: Path) -> None:
     ["--at", AT],                                             # no --out and no variable
     ["--out", "x.json", "--at", "last tuesday"],
     ["--out", "x.json", "--line-count", "0"],
+    ["--out", "x.json", "--line-count", "7"],                 # below the solver's floor of 8
+    ["--out", "x.json", "--at", "0001-01-01T00:00:00+01:00"],  # before year 1 once in UTC
+    ["--out", "x.json", "--at", "9999-12-31T23:59:59-05:00"],  # after year 9999 once in UTC
     ["--out", "x.json", "--line-count", "501"],
     ["--out", "x.json", "--degree", "0"],
     ["--out", "x.json", "--degree", "91"],
@@ -274,14 +277,16 @@ def test_a_failed_write_exits_6_and_leaves_no_temporary_file(tmp_path: Path, mon
     _assert_failure_lines(stderr, "write_failed", out)
 
 
-def test_an_unexpected_error_exits_1_with_the_traceback(tmp_path: Path, monkeypatch) -> None:
+@pytest.mark.parametrize("error", [RuntimeError("not planned for"), ValueError("a numpy shape went wrong")])
+def test_an_unexpected_error_exits_1_with_the_traceback(error: Exception, tmp_path: Path, monkeypatch) -> None:
+    # A ValueError is a bug or a broken input, not "no drawable field lines" (review of 2026-12-02).
     def explode(*_args, **_kwargs):
-        raise RuntimeError("not planned for")
+        raise error
 
     monkeypatch.setattr(sidecar, "build_sidecar", explode)
     status, _, stderr, _ = _failure(tmp_path)
     assert status == 1
-    assert "Traceback (most recent call last)" in stderr and "RuntimeError: not planned for" in stderr
+    assert "Traceback (most recent call last)" in stderr and f"{type(error).__name__}: {error}" in stderr
 
 
 def test_a_failed_frame_check_still_writes_the_file_and_exits_3(tmp_path: Path, monkeypatch) -> None:
@@ -302,15 +307,23 @@ def test_a_failed_frame_check_still_writes_the_file_and_exits_3(tmp_path: Path, 
 # ── every code the provider or the parser can raise has a status ──────────────
 
 _SOURCE = (ROOT / "backend/sim/gong_magnetogram.py").read_text(encoding="utf-8")
-ARCHIVE_CODES = sorted(set(re.findall(r'Gong(?:Archive|Transport)Error\(\s*"([a-z_]+)"', _SOURCE))
-                       | set(re.findall(r'limit_code="([a-z_]+)"', _SOURCE)))
+_TRANSPORT = (ROOT / "backend/sim/solar_http_transport.py").read_text(encoding="utf-8")
+ARCHIVE_CODES = sorted((
+    set(re.findall(r'Gong(?:Archive|Transport)Error\(\s*"([a-z_]+)"', _SOURCE))
+    | set(re.findall(r'limit_code="([a-z_]+)"', _SOURCE))
+    # codes chosen by a condition, such as code = "read_timeout" if ... else "socket_stall_timeout"
+    | {code for line in re.findall(r'^\s*code = (.+)$', _SOURCE, re.MULTILINE) for code in re.findall(r'"([a-z_]+)"', line)}
+    # the HTTP worker's own codes, which StdlibGongTransport passes on (review of 2026-12-02)
+    | set(re.findall(r'SolarHttpError\(\s*"([a-z_]+)"', _TRANSPORT))
+) - {"acquisition_deadline"})  # the transport renames it total_deadline before the probe sees it
 PARSER_CODES = sorted(set(re.findall(r'_reject\(\s*"([a-z_]+)"', _SOURCE)))
 # Refusals: running again on the same map, or the same archive listing, will not help.
 REFUSED_ARCHIVE_CODES = {
     "aggregate_limit", "ambiguous_candidate", "ambiguous_framing", "archive_miss", "compressed_limit",
-    "duplicate_content_length", "expanded_limit", "future_only", "invalid_content_length", "listing_limit",
-    "malformed_filename", "malformed_listing", "malformed_redirect", "redirect_loop", "redirect_overflow",
-    "too_old", "unsafe_url", "unsupported_content_encoding", "unsupported_transfer_encoding", "wrong_product",
+    "duplicate_content_length", "expanded_limit", "future_only", "gzip_ratio_limit", "invalid_content_length",
+    "listing_limit", "malformed_filename", "malformed_listing", "malformed_redirect", "redirect_loop",
+    "redirect_overflow", "response_byte_limit", "response_metadata_limit", "too_old", "unsafe_url",
+    "unsupported_content_encoding", "unsupported_transfer_encoding", "wrong_product",
 }
 
 
@@ -320,6 +333,23 @@ def test_every_archive_code_is_classified() -> None:
     unclassified = set(ARCHIVE_CODES) - probe.ARCHIVE_NOT_REACHED_CODES - REFUSED_ARCHIVE_CODES
     assert unclassified == set(), f"give these a status in the probe and in this test: {sorted(unclassified)}"
     assert probe.ARCHIVE_NOT_REACHED_CODES.isdisjoint(REFUSED_ARCHIVE_CODES)
+
+
+def test_the_worker_codes_are_walked_and_a_dead_worker_is_transient() -> None:
+    assert {"upstream_io", "response_byte_limit", "response_metadata_limit", "gzip_ratio_limit"} <= set(ARCHIVE_CODES)
+    assert "upstream_io" in probe.ARCHIVE_NOT_REACHED_CODES
+
+
+def test_an_os_error_starting_the_download_exits_4(tmp_path: Path, monkeypatch) -> None:
+    # Such as EAGAIN from fork while starting the HTTP worker; it says nothing about the map.
+    def no_worker(*_args, **_kwargs):
+        raise BlockingIOError(11, "Resource temporarily unavailable")
+
+    monkeypatch.setattr(probe, "acquire_snapshot", no_worker)
+    status, _, stderr, out = _failure(tmp_path)
+    assert status == 4
+    _assert_failure_lines(stderr, "transport_os_error", out)
+    assert "BlockingIOError" in stderr and "run the probe again" in stderr
 
 
 @pytest.mark.parametrize("code", ARCHIVE_CODES)
