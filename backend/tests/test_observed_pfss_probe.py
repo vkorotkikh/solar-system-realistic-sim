@@ -146,6 +146,21 @@ def test_the_provider_is_built_with_the_method_2_parser_and_never_reused() -> No
     assert transport.calls.count(FILE_URL) == 2  # a fresh provider each time: nothing cached is trusted
 
 
+def test_the_default_transport_is_the_stdlib_one(monkeypatch) -> None:
+    # Every real run passes no transport; the probe must then build StdlibGongTransport itself.
+    made: list[_Archive] = []
+
+    class Recording(_Archive):
+        def __init__(self, *_args, **_kwargs) -> None:
+            super().__init__()
+            made.append(self)
+
+    monkeypatch.setattr(gong, "StdlibGongTransport", Recording)
+    snapshot = probe.acquire_snapshot(acceptance.REQUEST_JD_TDB)
+    assert len(made) == 1 and FILE_URL in made[0].calls
+    assert snapshot.snapshot_id.flux_balance_policy_version == "wsa-method-2-polarity-scale-v1"
+
+
 def test_out_falls_back_to_the_backend_variable(tmp_path: Path) -> None:
     out = tmp_path / "from-env.json"
     status, _, stderr = _run(["--at", AT, *FAST], environ={"SOLAR_OBSERVED_PFSS_SIDECAR": str(out)})

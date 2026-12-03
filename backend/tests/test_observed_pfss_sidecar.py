@@ -121,6 +121,38 @@ def test_each_line_starts_where_its_footpoint_says(built: dict) -> None:
             assert abs(difference) * math.cos(math.radians(latitude)) < 0.15
 
 
+def _map_br(snapshot: gong.MagnetogramSnapshot, lat_deg: np.ndarray, lon_deg: np.ndarray) -> np.ndarray:
+    """Mean Br of the 3 x 3 map cells around each footpoint, found through the map's own grid."""
+    field = np.asarray(snapshot.field_gauss)
+    mu, phi = np.asarray(snapshot.grid.mu), np.asarray(snapshot.grid.phi_rad)
+    rows = np.argmin(np.abs(mu[:, None] - np.sin(np.radians(lat_deg))[None, :]), axis=0)
+    cols = np.argmin(np.abs(np.angle(np.exp(1j * (phi[:, None] - np.radians(lon_deg)[None, :])))), axis=0)
+    total = np.zeros(len(rows))
+    for dr in (-1, 0, 1):
+        for dc in (-1, 0, 1):
+            total += field[np.clip(rows + dr, 0, mu.size - 1), (cols + dc) % phi.size]
+    return total / 9.0
+
+
+def test_each_line_starts_on_the_polarity_the_map_shows_there(snapshot) -> None:
+    # Ties the fit, the solve and the tracer to the map (review of 2026-12-02): a mirrored longitude,
+    # a flipped latitude or a half-turn offset in that hand-off falls to chance, as the controls show.
+    built = sidecar.build_sidecar(snapshot, generated_at_utc="2026-12-02T00:00:00Z", degree=40, line_count=200)
+    lat = np.array([line["footpoint_lat_deg"] for line in built["lines"]])
+    lon = np.array([line["footpoint_lon_deg"] for line in built["lines"]])
+    polarity = np.array([line["polarity"] for line in built["lines"]])
+
+    def agreement(lat_deg: np.ndarray, lon_deg: np.ndarray) -> tuple[int, float]:
+        br = _map_br(snapshot, lat_deg, lon_deg)
+        strong = np.abs(br) > 5.0
+        return int(strong.sum()), float(np.mean(np.sign(br[strong]) == polarity[strong]))
+
+    count, agree = agreement(lat, lon)
+    assert count >= 20 and agree >= 0.9, (count, agree)
+    for wrong in ((lat, 360.0 - lon), (-lat, lon), (lat, lon + 180.0)):
+        assert agreement(*wrong)[1] < 0.8
+
+
 def test_the_lines_do_not_depend_on_the_wind_grid(snapshot, built: dict, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sidecar, "_WSA_GRID", {})  # the solver's default 36 by 72 grid
     with_default_grid = sidecar.build_sidecar(snapshot, **LOW)
