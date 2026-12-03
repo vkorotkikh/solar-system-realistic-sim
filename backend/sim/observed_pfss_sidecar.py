@@ -31,6 +31,7 @@ from sim.solar_time import CARRINGTON_MEAN_SYNODIC_PERIOD_DAYS
 SCHEMA_NAME = "observed_pfss_sidecar"
 SCHEMA_VERSION = 1
 GENERATOR_VERSION = "observed-pfss-probe-v1"
+SIDECAR_VARIABLE = "SOLAR_OBSERVED_PFSS_SIDECAR"
 DEFAULT_DEGREE = 90
 DEFAULT_LINE_COUNT = 200
 # The solver traces at least 8 lines whatever it is asked for, and refuses more than 500.
@@ -272,6 +273,22 @@ def load_sidecar(raw: bytes) -> dict[str, Any]:
     except ValueError as exc:
         raise SidecarError("not_json", "the file is not JSON") from exc
     return payload
+
+
+def configured_path(value: str) -> Path | None:
+    """The path a value of SOLAR_OBSERVED_PFSS_SIDECAR names, or None when the value is blank.
+
+    The backend and the probe both read the variable through this, so the probe never writes
+    where the backend will not read. The launcher starts the backend inside backend/, so a
+    relative path, or a ~ that no shell expanded, would point somewhere else: it is refused.
+    """
+    text = value.strip()
+    if not text:
+        return None
+    path = Path(text)
+    if not path.is_absolute():
+        raise ValueError(f"{SIDECAR_VARIABLE} must be an absolute path.")
+    return path
 
 
 def write_sidecar(raw: bytes, path: str | os.PathLike[str]) -> None:

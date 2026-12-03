@@ -29,7 +29,7 @@ from sim.solar_time import current_jd_tdb  # noqa: E402
 from solar_delivery import MAX_DECODED_BYTES, MAX_ENCODED_BYTES  # noqa: E402
 
 PROGRAM = "observed_pfss_probe"
-SIDECAR_VARIABLE = "SOLAR_OBSERVED_PFSS_SIDECAR"
+SIDECAR_VARIABLE = sidecar.SIDECAR_VARIABLE
 FRONTEND_FLAG = "VITE_SOLAR_OBSERVED_PFSS"
 
 EXIT_WRITTEN = 0
@@ -139,10 +139,17 @@ def main(
         print(f"{PROGRAM}: usage: {message}", file=stderr)
         return EXIT_USAGE
 
-    out_text = args.out or environ.get(SIDECAR_VARIABLE, "")
-    if not out_text:
-        return usage(f"give --out PATH or set {SIDECAR_VARIABLE}.")
-    out = Path(out_text).expanduser().resolve()
+    if args.out:
+        out = Path(args.out).expanduser().resolve()
+    else:
+        # The backend reads the same variable, by the same rule; a value it would refuse at startup is refused here.
+        try:
+            configured = sidecar.configured_path(environ.get(SIDECAR_VARIABLE, ""))
+        except ValueError as error:
+            return usage(f"{error} The backend refuses any other value at startup.")
+        if configured is None:
+            return usage(f"give --out PATH or set {SIDECAR_VARIABLE}.")
+        out = configured.resolve()
     try:
         requested = _parse_utc(args.at) if args.at else datetime.now(timezone.utc)
         # The archive search steps back over its lookback and across day folders; a time within a week of

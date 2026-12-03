@@ -3768,16 +3768,11 @@ async def solar_realtime_aia_tile(
 
 
 def _load_observed_pfss_sidecar_path(source: Mapping[str, str]) -> Path | None:
-    """Where the observed-PFSS sidecar lives, or None while the route is off."""
-    raw = source.get("SOLAR_OBSERVED_PFSS_SIDECAR", "").strip()
-    if not raw:
-        return None
-    path = Path(raw)
-    # The launcher starts the backend inside backend/, so a relative path would
-    # silently point there.
-    if not path.is_absolute():
-        raise RuntimeError("SOLAR_OBSERVED_PFSS_SIDECAR must be an absolute path.")
-    return path
+    """Where the observed-PFSS sidecar lives, or None while the route is off (the probe's rule too)."""
+    try:
+        return observed_pfss_sidecar.configured_path(source.get(observed_pfss_sidecar.SIDECAR_VARIABLE, ""))
+    except ValueError as error:
+        raise RuntimeError(str(error)) from None
 
 
 SOLAR_OBSERVED_PFSS_SIDECAR_PATH = _load_observed_pfss_sidecar_path(os.environ)

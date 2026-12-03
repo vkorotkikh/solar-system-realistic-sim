@@ -168,6 +168,22 @@ def test_out_falls_back_to_the_backend_variable(tmp_path: Path) -> None:
     assert out.exists()
 
 
+def test_the_variable_is_read_by_the_backends_rule(tmp_path: Path) -> None:
+    # The backend strips the value before reading it, so the probe must write where that stripped path points.
+    out = tmp_path / "from-env.json"
+    status, _, stderr = _run(["--at", AT, *FAST], environ={"SOLAR_OBSERVED_PFSS_SIDECAR": f"  {out}  "})
+    assert status == 0, stderr
+    assert _only_file(tmp_path) == ["from-env.json"]
+
+
+def test_a_relative_out_is_written_and_the_hint_names_its_absolute_path(tmp_path: Path, monkeypatch) -> None:
+    # --out is the probe's own flag; the line it prints gives the backend an absolute path.
+    monkeypatch.chdir(tmp_path)
+    status, _, stderr = _run(["--out", "s.json", "--at", AT, *FAST])
+    assert status == 0, stderr
+    assert f"SOLAR_OBSERVED_PFSS_SIDECAR={(tmp_path / 's.json').resolve()} " in stderr
+
+
 def test_compare_degrees_prints_one_line_per_degree(tmp_path: Path) -> None:
     status, stdout, stderr = _run(["--out", str(tmp_path / "s.json"), "--at", AT, *FAST, "--compare-degrees", "9,12"])
     assert status == 0, stderr
@@ -201,6 +217,20 @@ def test_a_usage_error_exits_2_and_fetches_nothing(args: list[str], tmp_path: Pa
     assert status == 2
     assert transport.calls == [] and _only_file(tmp_path) == []
     assert "usage" in (stderr + capsys.readouterr().err).lower()
+
+
+# The values test_solar_observed_pfss_route.py shows the backend refusing at startup, and a blank one it ignores.
+@pytest.mark.parametrize("value", ["observed-pfss.json", "./observed-pfss.json", "~/observed-pfss.json", "data/x.json", "   "])
+def test_a_variable_the_backend_would_not_read_is_a_usage_error(value: str, tmp_path: Path, monkeypatch) -> None:
+    # Review of 2026-12-02: the probe wrote such a file, and the backend then refused to start.
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    transport = _Archive()
+    status, _, stderr = _run(["--at", AT, *FAST], transport=transport, environ={"SOLAR_OBSERVED_PFSS_SIDECAR": value})
+    assert status == 2, stderr
+    assert transport.calls == [] and _only_file(tmp_path) == []
+    expected = "SOLAR_OBSERVED_PFSS_SIDECAR must be an absolute path" if value.strip() else "give --out PATH or set"
+    assert expected in stderr
 
 
 def test_help_lists_the_flags_the_exit_statuses_and_a_cron_line(capsys) -> None:
