@@ -179,8 +179,15 @@ in at the end of a transfer to its planet, or by a transfer around the planet
 when both ends are there. Moon masses come from `backend/data/moon_gm.json`,
 which `scripts/generate_moon_gm.py` derives offline from the pinned JPL table.
 Five named orbits can be a trip's end too: `leo`, `geo`, `llo` (low lunar
-orbit), `nrho` (approximate) and `lmo` (low Mars orbit).
+orbit), `nrho` (approximate) and `lmo` (low Mars orbit). Either end can also be
+a body with an orbit of your choosing, `{"body": "mars", "altitude_km": 300}`,
+or `periapsis_altitude_km` and `apoapsis_altitude_km` for an ellipse; the orbit
+must stay inside the body's sphere of influence.
 A change of orbit around one moon, such as `llo` to `nrho`, is refused for now.
+A body that cannot hold its default orbit is reached alongside, 100 km off and
+matching its path, with no capture burn: the 380 moons and 14 asteroids and
+distant bodies with no mass in the catalog, and 18 moons whose 100 km orbit lies
+beyond their Hill radius, such as Phobos.
 A refusal is an answer with `"status": "refused"`, a `code` and a plain
 `message`, not an HTTP error. A plan puts several trips
 on one date axis; a trip can be tied to leave no sooner than `gap_days` after
@@ -209,6 +216,65 @@ tanks as one stage. `POST /mission/plan` takes the same field in place of
 `vehicle`. An unknown id, or an id sent together with a typed-in vehicle,
 answers 422.
 
+**Torch ships.** A search can also be flown by a ship that thrusts the whole
+way: it accelerates, flips at about the middle and decelerates, like the drives
+in The Expanse. Add `"drive": {"kind": "torch", "acceleration_g": 1.0}` (0.1 to
+12 g, held constant). The course is solved under the Sun's gravity between the
+two bodies' centres; the orbits at each end are named, not flown, and each leg
+prints the most they could add (`ends_bound_percent`). A course that would pass
+within 0.1 AU of the Sun is bent around it (`detour`). Any day works for a
+torch ship, so the answer holds the trip leaving on the first day asked for
+(`soonest`) and the trip leaving on the quickest day in the range (`fastest`,
+`cheapest`). A moon is reached only as far as its planet (`unflown_km`), and a
+trip around one planet is a straight flip-and-burn across the gap between the
+two orbits. `exhaust_velocity_km_s` adds the share of the ship's mass burned as
+propellant, and `"include": ["path"]` adds 181 sampled positions to each leg
+around the Sun, rocket legs included.
+
+```bash
+curl -X POST http://127.0.0.1:8042/planner/trips/search \
+  -H 'Content-Type: application/json' \
+  -d '{"from": "earth", "to": "mars", "earliest_departure": "2026-11-12", "latest_departure": "2028-11-12",
+       "drive": {"kind": "torch", "acceleration_g": 1.0, "exhaust_velocity_km_s": 11000}}'
+```
+
+The first of the two trips in the answer, without its notes: leaving that day
+takes 3.3 days; waiting for the opposition of 2027-02-19 takes 2.35 days.
+
+```json
+{"id": "t1", "labels": ["soonest"], "total_delta_v_km_s": 2791.026, "total_days": 3.294, "propellant_fraction": 0.2241,
+ "legs": [{
+   "from": "earth", "to": "mars", "around": "sun",
+   "drive": {"kind": "torch", "acceleration_g": 1.0, "exhaust_velocity_km_s": 11000.0},
+   "depart": {"date": "2026-11-12", "jd": 2461356.5}, "arrive": {"date": "2026-11-15", "jd": 2461359.794},
+   "flight_days": 3.294,
+   "thrust": [
+     {"phase": "accelerate", "start": {"date": "2026-11-12", "jd": 2461356.5},
+      "end": {"date": "2026-11-13", "jd": 2461358.1385}, "hours": 39.32, "delta_v_km_s": 1388.269},
+     {"phase": "decelerate", "start": {"date": "2026-11-13", "jd": 2461358.1385},
+      "end": {"date": "2026-11-15", "jd": 2461359.794}, "hours": 39.73, "delta_v_km_s": 1402.757}],
+   "peak_speed_km_s": 1418.1, "closest_sun_approach_au": 0.9862, "detour": false,
+   "ends_bound_percent": 0.4, "unflown_km": {"depart": 0.0, "arrive": 0.0}}]}
+```
+
+Every leg, rocket or torch, carries its `drive`, and `searched.objective` says
+which objective ordered the trips: the least delta-v for rockets and the
+earliest arrival for torch ships unless the request names one.
+
+**Course report.** `"include": ["course"]` adds to each leg around the Sun,
+for either drive, what the course passes: its closest approach to the Sun; the
+dates it is inside the asteroid belt (2.06 to 3.28 AU from the Sun) and the
+Kuiper belt (30 to 50 AU); the three nearest catalog bodies; and the nearest of
+the 100,000 catalogued main-belt asteroids the app draws, with how many pass
+within 1.5 million km. The belts are bands of distance, not obstacles: a 1 g
+course to Jupiter spends under a day in the asteroid belt and passes about a
+million km from the nearest catalogued asteroid. The asteroid screen takes
+about half a second a leg; when the search is nearly out of time it is left out
+(`"status": "not_searched"`) and `searched.complete` is false, and once the
+time is up the nearest bodies are left out too. A trip around one planet has no
+leg around the Sun, so no path or report. Dust and rocks too small to be
+catalogued are not estimated.
+
 ### Route-planning agent
 
 `POST /planner/agent` answers a trip prompt in plain words, such as "Earth to
@@ -219,11 +285,22 @@ and a short app state with every prompt; the backend stores nothing. The reply
 carries the answer text, the planner's own trip or plan to show, the queued
 actions, a `check` of the answer, and the token usage.
 
-Every number in an answer must match the planner's results or the user's own
-words, after rounding, or be a count of ten or less. A failing answer gets one
+Every number in an answer must be a rounding, at the decimals written, of a
+number in the planner's results, the app state or the user's own words. A number
+with a unit after it, such as "5.8 km/s", "270 days" or "a 9-month trip", must
+match a result of the same kind (a speed, a duration, a distance, a mass) or a
+number the user wrote without a unit. A whole number of ten or less passes as a
+count unless a unit follows it, and a number written as a word is checked the
+same way. A date must
+appear in the results as written (its year may be quoted alone, its month and day
+are not numbers), and how a search ran, its seconds and solver count, is not a
+source. A failing answer gets one
 corrective retry, then is replaced by a sentence built from the trip. One
 prompt makes at most 6 model calls and 8 tool calls in 30 seconds, and a
-prompt is at most 2,000 characters.
+prompt is at most 2,000 characters. The whole request, with the conversation,
+is at most 32 KiB (`max_request_bytes` in `GET /planner/capabilities`), so a
+long conversation drops its oldest turns. The agent's searches share the
+planner's two search slots with the HTTP search routes.
 
 In the default local profile the agent answers only a direct loopback request
 from this machine, with a loopback `Host` and, from a browser, an `Origin` listed in
@@ -236,7 +313,7 @@ The agent is off until a model is chosen; there is no default model:
 |---|---|
 | `PLANNER_AGENT_MODEL` | Model id, for example `claude-opus-5-5`. Unset turns the agent off, and `GET /planner/capabilities` reports it off. |
 | `ANTHROPIC_API_KEY` | The API key, or sign in once with `ant auth login`; the Anthropic SDK finds either. |
-| `PLANNER_AGENT_MAX_PROMPTS_PER_DAY` | Prompts answered per UTC day by this backend process, default 200. |
+| `PLANNER_AGENT_MAX_PROMPTS_PER_DAY` | Prompts answered per UTC day by this backend process (each Uvicorn worker counts its own), default 200. A prompt the model never answered does not count. |
 
 ```bash
 PLANNER_AGENT_MODEL=claude-opus-5-5 npm run dev:full
