@@ -68,8 +68,9 @@ exit statuses:
 
 examples:
   SOLAR_OBSERVED_PFSS_SIDECAR="$HOME/observed-pfss.json" python scripts/observed_pfss_probe.py
-  # hourly, appending to a log; flock stops overlapping runs and timeout stops a slow one:
-  7 * * * * cd /path/to/checkout && SOLAR_OBSERVED_PFSS_SIDECAR="$HOME/observed-pfss.json" flock -n "$HOME/.observed-pfss.lock" timeout 300 python scripts/observed_pfss_probe.py >> "$HOME/observed-pfss.log" 2>&1
+  # hourly, appending to a log; flock stops overlapping runs (status 75 while the last run still holds the lock)
+  # and timeout stops a slow one (status 124):
+  7 * * * * cd /path/to/checkout && SOLAR_OBSERVED_PFSS_SIDECAR="$HOME/observed-pfss.json" flock -n -E 75 "$HOME/.observed-pfss.lock" timeout 300 python scripts/observed_pfss_probe.py >> "$HOME/observed-pfss.log" 2>&1
 """
 
 

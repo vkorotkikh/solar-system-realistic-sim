@@ -1,6 +1,7 @@
 """scripts/observed_pfss_probe.py: the command line that writes the observed-PFSS sidecar."""
 from __future__ import annotations
 
+import fcntl
 import gzip
 import importlib.util
 import io
@@ -8,6 +9,7 @@ import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -243,6 +245,27 @@ def test_help_lists_the_flags_the_exit_statuses_and_a_cron_line(capsys) -> None:
         assert re.search(rf"^\s+{number}\s", text, re.MULTILINE), number
     assert "flock -n" in text and "timeout 300" in text and "7 * * * *" in text
     assert "(default: 90)" in text and "(default: 200)" in text
+
+
+def test_the_cron_lines_busy_lock_has_a_status_of_its_own(tmp_path: Path, capsys) -> None:
+    # Review of 2026-12-02: flock -n exits 1 while the last run holds the lock, which is also the probe's
+    # status for an unexpected error. The status flock gives instead must be no status of the probe's,
+    # nor 124 (timeout stopped the run), and the help must say what it means.
+    _run(["--help"])
+    text = capsys.readouterr().out
+    match = re.search(r"flock -n -E (\d+) ", text)
+    assert match, "the cron line gives flock no conflict status"
+    busy = int(match.group(1))
+    statuses = {value for name, value in vars(probe).items() if name.startswith("EXIT_") and isinstance(value, int)}
+    assert statuses == set(range(7)) and busy not in statuses | {124}
+    assert re.search(rf"status {busy} while the last run still holds the lock", text)
+    if shutil.which("flock") is None:
+        pytest.skip("flock is not installed")
+    lock = tmp_path / "observed-pfss.lock"
+    with open(lock, "w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        result = subprocess.run(["flock", "-n", "-E", str(busy), str(lock), "true"], timeout=30)
+    assert result.returncode == busy
 
 
 def test_the_script_runs_from_the_repository_root_with_no_pythonpath() -> None:
