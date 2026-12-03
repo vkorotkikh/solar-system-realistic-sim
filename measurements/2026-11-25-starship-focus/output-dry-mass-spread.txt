@@ -1,0 +1,8 @@
+checkout under test: 1a0ffaa0 | python 3.12.13 | numpy 2.5.2
+catalog dry mass: value 85,000 kg, low 75,000, high 100,000 (source kind: estimate)
+same burn at each: full tanks, 200 km circular Earth orbit, 3 km/s left over
+
+dry mass (t)   burn (s)   spent (m/s)   peak (g)   propellant left (t)   share left
+          75      236.0        3632.6       2.72                 531.1        33.2%
+          85      237.5        3632.7       2.71                 524.7        32.8%
+         100      239.6        3632.8       2.68                 515.1        32.2%

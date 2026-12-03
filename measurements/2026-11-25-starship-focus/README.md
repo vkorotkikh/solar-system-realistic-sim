@@ -74,6 +74,9 @@ zooms with the app's own keyboard zoom (each press multiplies the distance by 0.
   1.2e-6 degrees. Mass 1,685.0 t to 609.7 t, speed 7.784 to 11.351 km/s, altitude 200 to 274 km,
   acceleration 0.98 to 2.71 g. Oxygen 1,252 t to 411 t, methane 348 t to 114 t. Three hours after
   cutoff the ship is 61,898 km from Earth's centre at 4.68 km/s.
+- **Spread from the dry mass** (`dry_mass_spread.py`, `output-dry-mass-spread.txt`, main 1a0ffaa0). The same burn
+  at the catalog's 75, 85 and 100 t dry mass lasts 236.0, 237.5 and 239.6 s and leaves 531.1, 524.7 and
+  515.1 t of propellant. The speed change spent moves by 0.2 m/s (3,632.6 to 3,632.8).
 - **What the catalog can draw.** Only the two tanks have a size. The hull is a mass, a centre and
   an inertia; its 9 m by 52.1 m outline comes from the notes behind those figures (Block 2's height
   and diameter). All six engines sit at one point, z = 4.0 m.
