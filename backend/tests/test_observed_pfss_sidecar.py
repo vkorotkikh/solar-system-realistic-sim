@@ -278,6 +278,32 @@ REFUSALS = [
     # OverflowError, and the page's JSON.parse would read it as Infinity.
     ("non_finite", _set(("carrington_check", "delta_deg"), 10 ** 400)),
     ("non_finite", _set(("lines", 0, "arc", 0, 2), -(10 ** 400))),
+    # Review of 2026-12-02, finding 11: the frame names, line ids, footpoints, line counts and the
+    # window's link to the map time were not checked.
+    ("schema_field", _set(("geometry_frame", "frame"), "HEEQ")),
+    ("schema_field", _set(("geometry_frame", "rotation_state"), "inertial")),
+    ("schema_field", _set(("geometry_frame", "length_unit"), "au")),
+    ("schema_field", _set(("geometry_frame", "source_kind"), "synthetic")),
+    ("schema_field", _drop("geometry_frame")),
+    ("schema_field", _set(("lines", 0, "id"), 7)),
+    ("schema_field", _set(("lines", 0, "id"), "")),
+    ("duplicate_line_id", lambda payload: payload["lines"][1].__setitem__("id", payload["lines"][0]["id"])),
+    ("schema_field", lambda payload: payload["lines"][0].pop("footpoint_lon_deg")),
+    ("schema_field", _set(("lines", 0, "footpoint_lat_deg"), "12.5")),
+    ("schema_field", _set(("lines", 0, "footpoint_lat_deg"), 90.1)),
+    ("schema_field", _set(("lines", 0, "footpoint_lat_deg"), -90.1)),
+    ("schema_field", _set(("lines", 0, "footpoint_lon_deg"), -0.1)),
+    ("schema_field", _set(("lines", 0, "footpoint_lon_deg"), 360.1)),
+    ("line_counts_mismatch", lambda payload: payload["line_counts"].update(open=payload["line_counts"]["open"] + 1)),
+    ("line_counts_mismatch", lambda payload: payload["line_counts"].update(unresolved=1)),
+    ("line_counts_mismatch", _set(("line_count",), 23)),
+    ("line_counts_mismatch", _drop("line_count")),
+    ("line_counts_mismatch", lambda payload: payload["lines"].pop()),
+    ("window_mismatch", lambda payload: payload.update(valid_until_jd_tdb=payload["valid_from_jd_tdb"])),
+    ("window_mismatch", lambda payload: payload.update(valid_from_jd_tdb=payload["valid_from_jd_tdb"] + 1.0,
+                                                       valid_until_jd_tdb=payload["valid_until_jd_tdb"] + 1.0)),
+    ("window_mismatch", lambda payload: payload.update(valid_until_jd_tdb=payload["valid_until_jd_tdb"] + 30.0)),
+    ("window_mismatch", lambda payload: payload.update(map_reference_jd_tdb=payload["map_reference_jd_tdb"] + 0.5)),
 ]
 
 
@@ -316,9 +342,18 @@ def test_a_file_nested_deeper_than_python_can_walk_gets_a_fixed_reason(depth: in
     assert refused.value.reason == "too_deep" and "too_deep" in sidecar.INVALID_REASONS
 
 
-def test_a_window_that_starts_and_ends_at_one_instant_is_in_order(built: dict) -> None:
+def test_footpoints_on_the_poles_and_on_both_ends_of_the_longitude_range_are_valid(built: dict) -> None:
+    # The tracer rounds longitudes to 0.1 degree, so a seed just below 360 degrees is written as 360.0.
     payload = copy.deepcopy(built)
-    payload["valid_until_jd_tdb"] = payload["valid_from_jd_tdb"]
+    for line, (lat, lon) in zip(payload["lines"], [(90.0, 0.0), (-90.0, 360.0), (0.0, 359.9)]):
+        line["footpoint_lat_deg"], line["footpoint_lon_deg"] = lat, lon
+    sidecar.validate_sidecar(payload)
+
+
+def test_a_window_read_back_with_float_rounding_still_matches_the_map_time(built: dict) -> None:
+    payload = copy.deepcopy(built)
+    payload["valid_from_jd_tdb"] += 1e-7
+    payload["valid_until_jd_tdb"] -= 1e-7
     sidecar.validate_sidecar(payload)
 
 
