@@ -526,8 +526,9 @@ The backend reads `SOLAR_OBSERVED_PFSS_SIDECAR` once at startup, refuses a relat
 | 400 | `unknown_query_parameters` | Request the route without query parameters |
 | 401 | none; the detail is a plain message | Send a key in `x-api-key`, as for the other solar routes |
 | 429 | none; the detail is a plain message | Wait for the `Retry-After` seconds |
+| 429 | `solar_observed_sidecar_busy` | Retry after the `Retry-After` second |
 
-The route has its own request budget, `SOLAR_OBSERVED_PFSS_RATE_LIMIT_PER_WINDOW` (default 36), counted over the realtime route's window, `SOLAR_REALTIME_RATE_WINDOW_SECONDS` (default 60 s), so changing that window changes this route's budget too. It takes no query parameter.
+The route has its own request budget, `SOLAR_OBSERVED_PFSS_RATE_LIMIT_PER_WINDOW` (default 36), counted over the realtime route's window, `SOLAR_REALTIME_RATE_WINDOW_SECONDS` (default 60 s), so changing that window changes this route's budget too. It takes no query parameter. At most two requests read and compress the file at once; a third waits up to half a second for one of them and is then answered `solar_observed_sidecar_busy`, a 429 so the page keeps the map it has.
 
 ### SMBH shockwave modeling
 

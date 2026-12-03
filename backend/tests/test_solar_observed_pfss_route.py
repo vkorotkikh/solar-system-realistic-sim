@@ -13,6 +13,7 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -36,6 +37,7 @@ UNAVAILABLE = _detail("solar_observed_sidecar_unavailable", "Run scripts/observe
 INVALID = _detail("solar_observed_sidecar_invalid", "Run the probe again from this checkout.")
 TOO_LARGE = _detail("solar_observed_sidecar_too_large", "Run the probe with a lower --line-count.")
 GZIP_REQUIRED = _detail("solar_observed_sidecar_gzip_required", "Retry with Accept-Encoding: gzip.", retryable=True)
+BUSY = _detail("solar_observed_sidecar_busy", "Retry after the seconds in Retry-After.", retryable=True)
 
 
 @pytest.fixture
@@ -377,6 +379,62 @@ def test_the_route_has_its_own_rate_limit_and_leaves_physics_alone(client: TestC
 def test_the_rate_limit_defaults_to_the_realtime_routes_limit_and_window() -> None:
     assert server.SOLAR_OBSERVED_PFSS_RATE_LIMIT_PER_WINDOW == server.SOLAR_REALTIME_RATE_LIMIT_PER_WINDOW == 36
     assert 2 <= server.SOLAR_OBSERVED_PFSS_RATE_LIMIT_PER_WINDOW <= 120
+
+
+# ── a concurrency guard (review of 2026-12-02: each request reads, validates and gzips the file in the
+# shared threadpool, about 0.13 s at the size cap) ────────────────────────────
+
+def test_a_request_that_gets_no_permit_in_time_is_a_retryable_429_that_reads_nothing(
+    client: TestClient, served: Path, monkeypatch,
+) -> None:
+    # A 429, because the page keeps its accepted map through one; any other refusal drops it.
+    guard = threading.BoundedSemaphore(1)
+    monkeypatch.setattr(server, "_solar_observed_pfss_concurrent_guard", guard)
+    monkeypatch.setattr(server, "_OBSERVED_PFSS_PERMIT_WAIT_SECONDS", 0.05)
+    raw = served.read_bytes()
+    served.unlink()  # a request that read the file would be 503
+    with guard:  # another request holds the only permit
+        busy = client.get(ROUTE)
+    assert busy.status_code == 429
+    assert busy.json() == BUSY
+    assert busy.headers["retry-after"] == "1"
+    served.write_bytes(raw)
+    assert client.get(ROUTE).status_code == 200
+
+
+def test_a_request_waits_briefly_for_a_permit_another_request_returns(
+    client: TestClient, served: Path, monkeypatch,
+) -> None:
+    # Tabs that open together are served one after another, not turned away until the page's next poll.
+    guard = threading.BoundedSemaphore(1)
+    monkeypatch.setattr(server, "_solar_observed_pfss_concurrent_guard", guard)
+    guard.acquire()
+    threading.Timer(0.1, guard.release).start()
+    assert client.get(ROUTE).status_code == 200
+
+
+def test_every_answer_returns_its_permit(served: Path, monkeypatch) -> None:
+    guard = threading.BoundedSemaphore(1)
+    monkeypatch.setattr(server, "_solar_observed_pfss_concurrent_guard", guard)
+    monkeypatch.setattr(server, "_OBSERVED_PFSS_PERMIT_WAIT_SECONDS", 0.05)
+    monkeypatch.setattr(server, "_solar_observed_pfss_rate_locks", {})
+    client = TestClient(server.app, raise_server_exceptions=False)
+    answers = []
+    served.write_bytes(b"{")
+    answers.append(client.get(ROUTE).status_code)
+    served.write_bytes(b" " * (MAX_DECODED_BYTES + 1))
+    answers.append(client.get(ROUTE).status_code)
+    served.write_bytes(GOLDEN.read_bytes())
+    answers.append(client.get(ROUTE, headers={"Accept-Encoding": "identity"}).status_code)
+    served.unlink()
+    answers.append(client.get(ROUTE).status_code)
+    served.write_bytes(GOLDEN.read_bytes())
+    with monkeypatch.context() as patch:
+        patch.setattr(sidecar, "load_sidecar", lambda _raw: 1 / 0)
+        answers.append(client.get(ROUTE).status_code)
+    answers.append(client.get(ROUTE).status_code)
+    assert answers == [500, 413, 200, 503, 500, 200]
+    assert guard.acquire(blocking=False)
 
 
 # ── probe, file and route together ────────────────────────────────────────────
