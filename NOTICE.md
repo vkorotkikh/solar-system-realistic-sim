@@ -66,6 +66,20 @@ Oxanium is Copyright 2019 The Oxanium Project Authors. Both are licensed under
 the SIL Open Font License 1.1, packaged as `fonts/OFL-ChakraPetch.txt` and
 `fonts/OFL-Oxanium.txt`. Keep those licences with redistributed font files.
 
+## Article photographs
+
+`docs/articles/teaching-a-simulator-to-fly-starship/` holds three photographs
+from Wikimedia Commons. They illustrate that article and are not part of the
+application or its build. Two are by Steve Jurvetson under
+[CC BY 2.0](https://creativecommons.org/licenses/by/2.0/): Starship lifting off
+on its fifth flight test, and the same vehicle on the pad the night before. The
+third, a Raptor engine test firing from 2016, was released by SpaceX under
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Each file is the
+unmodified 1,400-pixel Commons preview. The source pages, authors, the licence
+check of 2026-12-02 and the originals' SHA-1 values are in `photo-credits.json`
+in that folder, and each caption carries its credit. Keep those records with
+the photographs.
+
 ## Other scientific sources
 
 The application uses or offers data from JPL SSD/SBDB/Horizons, NASA/ESA missions,
