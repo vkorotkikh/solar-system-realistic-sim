@@ -33,7 +33,7 @@ SCHEMA_VERSION = 1
 GENERATOR_VERSION = "observed-pfss-probe-v1"
 DEFAULT_DEGREE = 90
 DEFAULT_LINE_COUNT = 200
-# The solver traces at least 8 lines and at most 500 whatever it is asked for.
+# The solver traces at least 8 lines whatever it is asked for, and refuses more than 500.
 MIN_LINE_COUNT = 8
 MAX_LINE_COUNT = 500
 SOURCE_SURFACE_RADII = 2.5
@@ -247,8 +247,6 @@ def load_sidecar(raw: bytes) -> dict[str, Any]:
         raise
     except RecursionError as exc:  # parsing or the finiteness walk; the C parser goes deeper than Python
         raise SidecarError("too_deep", "the file is nested too deeply") from exc
-    except OverflowError as exc:  # a number no float can hold that the walk above did not reach
-        raise SidecarError("non_finite", "the file holds a number too large for a float") from exc
     except ValueError as exc:
         raise SidecarError("not_json", "the file is not JSON") from exc
     return payload

@@ -185,6 +185,8 @@ def test_compare_degrees_prints_one_line_per_degree(tmp_path: Path) -> None:
     ["--out", "x.json", "--line-count", "7"],                 # below the solver's floor of 8
     ["--out", "x.json", "--at", "0001-01-01T00:00:00+01:00"],  # before year 1 once in UTC
     ["--out", "x.json", "--at", "9999-12-31T23:59:59-05:00"],  # after year 9999 once in UTC
+    ["--out", "x.json", "--at", "0001-01-01T00:00Z"],          # the archive search would step before year 1
+    ["--out", "x.json", "--at", "9999-12-31T23:59Z"],          # and past year 9999
     ["--out", "x.json", "--line-count", "501"],
     ["--out", "x.json", "--degree", "0"],
     ["--out", "x.json", "--degree", "91"],
@@ -326,6 +328,32 @@ def test_a_failed_frame_check_keeps_the_served_sidecar_and_writes_the_result_bes
     assert summary["sidecar"] == str(rejected) and summary["frame_check_passed"] is False
     _assert_failure_lines(stderr, "frame_check_failed", out)
     assert "left as it was" in stderr and "npm run dev:full" not in stderr
+
+
+def test_a_passing_run_removes_a_stale_rejected_result(tmp_path: Path) -> None:
+    # A .rejected file describes an older map once a later one passes; left alone it would read as a
+    # standing alarm (review of 2026-12-02).
+    out = tmp_path / "observed-pfss.json"
+    (tmp_path / "observed-pfss.json.rejected").write_bytes(b"an older map that failed the check")
+    status, _, stderr = _run(["--out", str(out), "--at", AT, *FAST])
+    assert status == 0, stderr
+    assert _only_file(tmp_path) == ["observed-pfss.json"]
+
+
+def test_a_rejected_result_that_cannot_be_written_still_names_the_frame_check(tmp_path: Path, monkeypatch) -> None:
+    real_check, real_write = sidecar.carrington_frame_check, sidecar.write_sidecar
+    monkeypatch.setattr(sidecar, "carrington_frame_check", lambda jd, meridian: real_check(jd, (meridian + 30.0) % 360.0))
+
+    def refuse_rejected(raw: bytes, path) -> None:
+        if str(path).endswith(".rejected"):
+            raise PermissionError(13, "Permission denied")
+        real_write(raw, path)
+
+    monkeypatch.setattr(sidecar, "write_sidecar", refuse_rejected)
+    status, _, stderr, out = _failure(tmp_path)
+    assert status == 6
+    _assert_failure_lines(stderr, "write_failed", out)
+    assert "failed its frame check" in stderr
 
 
 # ── every code the provider or the parser can raise has a status ──────────────

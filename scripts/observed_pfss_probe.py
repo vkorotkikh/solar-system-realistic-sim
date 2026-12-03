@@ -14,7 +14,7 @@ import os
 import sys
 import time
 import traceback
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import TextIO
 
@@ -59,10 +59,12 @@ exit statuses:
   2  usage error
   3  the frame check failed: the result was written beside the sidecar as <name>.rejected,
      and the sidecar the backend serves was left as it was
-  4  nothing written: the archive could not be reached in time; safe to run again
+  4  nothing written: the archive could not be reached in time, or the download worker failed;
+     safe to run again
   5  nothing written: the map was refused (flux imbalance above the cap, malformed,
      or none within the provider's 36 h lookback); running again on the same map will not help
-  6  nothing written: a local problem (file over the size limits, no drawable field line, write failure)
+  6  nothing written: a local problem (file over the size limits, a solution the sidecar format
+     refuses, such as one with no drawable field line, or a write failure)
 
 examples:
   SOLAR_OBSERVED_PFSS_SIDECAR="$HOME/observed-pfss.json" python scripts/observed_pfss_probe.py
@@ -143,6 +145,9 @@ def main(
     out = Path(out_text).expanduser().resolve()
     try:
         requested = _parse_utc(args.at) if args.at else datetime.now(timezone.utc)
+        # The archive search steps back over its lookback and across day folders; a time within a week of
+        # datetime's limits would overflow inside it, so it is refused here.
+        requested - timedelta(days=7), requested + timedelta(days=7)
     except (ValueError, OverflowError):
         return usage(f"--at {args.at!r} is not a UTC time such as 2026-11-07T05:14Z.")
     try:
@@ -214,8 +219,17 @@ def main(
         try:
             sidecar.write_sidecar(raw, target)
         except OSError as error:
-            return fail(EXIT_LOCAL_PROBLEM, "write_failed", f"the sidecar could not be written ({error})",
+            failed_check = "" if check["pass"] else (
+                f"; the map also failed its frame check by {check['delta_deg']:+.3f} deg, so this was the rejected result")
+            return fail(EXIT_LOCAL_PROBLEM, "write_failed", f"the sidecar could not be written ({error}){failed_check}",
                         "Nothing was written; check that the directory exists and is writable")
+        if check["pass"]:
+            # A rejected result beside the sidecar describes an older map now; left alone it would read as a
+            # standing alarm. Failing to remove it does not fail the run.
+            try:
+                out.with_name(out.name + ".rejected").unlink(missing_ok=True)
+            except OSError:
+                pass
 
         print(json.dumps({
             "sidecar": str(target),
@@ -239,7 +253,8 @@ def main(
                         f"(tolerance {check['tolerance_deg']:g})",
                         f"The result was written to {target} and the served sidecar was left as it was; report this map")
         print(f"{PROGRAM}: wrote {out}. Start the app with:\n"
-              f"  {SIDECAR_VARIABLE}={out} {FRONTEND_FLAG}=1 npm run dev:full", file=stderr)
+              f"  {SIDECAR_VARIABLE}={out} {FRONTEND_FLAG}=1 npm run dev:full\n"
+              f"({FRONTEND_FLAG}=1 turns on the page's observed-field switch, in builds that have it.)", file=stderr)
         return EXIT_WRITTEN
     except Exception:  # noqa: BLE001 - the last resort: status 1 with the traceback
         traceback.print_exc(file=stderr)
