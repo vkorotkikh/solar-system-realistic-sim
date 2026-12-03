@@ -87,7 +87,7 @@ def test_method_2_refuses_above_the_limit_and_says_why(field: list[float]) -> No
         gong._balance_flux_wsa_method_2(np.asarray(field))
     assert refused.value.code == "flux_unbalanced"
     assert f"{q:+.4f}" in refused.value.detail
-    assert "0.10" in refused.value.detail
+    assert "cap of 0.10" in refused.value.detail
 
 
 @pytest.mark.parametrize("field", [[3.0, 2.0, 0.0], [-3.0, -2.0, 0.0], [0.0, 0.0], [1.0, float("nan"), -1.0]])

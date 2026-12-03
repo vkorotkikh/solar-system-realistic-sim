@@ -118,7 +118,7 @@
     },
     {
       "path": "backend/tests/test_gong_flux_policy.py",
-      "sha256": "2016e0528747dcf1efd65c15763b023a8bd0bcc78143faa841963ad2e31cedf1"
+      "sha256": "0e6ba3666127a9e408ae3c809c3b59bb20d5d169ebd8e1a6899a50fb354603b6"
     },
     {
       "path": "backend/tests/fixtures/solar/observational_20261012/nso_gong_zqs_202610121744.fits.gz",
