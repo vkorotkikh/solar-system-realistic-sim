@@ -289,19 +289,28 @@ def test_an_unexpected_error_exits_1_with_the_traceback(error: Exception, tmp_pa
     assert "Traceback (most recent call last)" in stderr and f"{type(error).__name__}: {error}" in stderr
 
 
-def test_a_failed_frame_check_still_writes_the_file_and_exits_3(tmp_path: Path, monkeypatch) -> None:
+def test_a_failed_frame_check_keeps_the_served_sidecar_and_writes_the_result_beside_it(
+    tmp_path: Path, monkeypatch,
+) -> None:
+    # Owner decision of 2026-12-02: one map that fails the check must not replace a file that is
+    # still valid for weeks, so the result goes beside it and the last good map stays drawn.
     real = sidecar.carrington_frame_check
     monkeypatch.setattr(sidecar, "carrington_frame_check",
                         lambda jd, meridian: real(jd, (meridian + 30.0) % 360.0))
     out = tmp_path / "observed-pfss.json"
+    out.write_bytes(b"the last good sidecar")
+    rejected = tmp_path / "observed-pfss.json.rejected"
 
     status, stdout, stderr = _run(["--out", str(out), "--at", AT, *FAST])
 
     assert status == 3
-    assert sidecar.load_sidecar(out.read_bytes())["carrington_check"]["pass"] is False
-    assert json.loads(stdout)["frame_check_passed"] is False
+    assert out.read_bytes() == b"the last good sidecar"
+    assert sidecar.load_sidecar(rejected.read_bytes())["carrington_check"]["pass"] is False
+    assert _only_file(tmp_path) == ["observed-pfss.json", "observed-pfss.json.rejected"]
+    summary = json.loads(stdout)
+    assert summary["sidecar"] == str(rejected) and summary["frame_check_passed"] is False
     _assert_failure_lines(stderr, "frame_check_failed", out)
-    assert "npm run dev:full" not in stderr
+    assert "left as it was" in stderr and "npm run dev:full" not in stderr
 
 
 # ── every code the provider or the parser can raise has a status ──────────────

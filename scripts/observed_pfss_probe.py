@@ -57,7 +57,8 @@ exit statuses:
   0  sidecar written and frame check passed
   1  unexpected error (Python's traceback is on stderr)
   2  usage error
-  3  sidecar written, but the frame check failed, so the app will not draw it
+  3  the frame check failed: the result was written beside the sidecar as <name>.rejected,
+     and the sidecar the backend serves was left as it was
   4  nothing written: the archive could not be reached in time; safe to run again
   5  nothing written: the map was refused (flux imbalance above the cap, malformed,
      or none within the provider's 36 h lookback); running again on the same map will not help
@@ -206,15 +207,18 @@ def main(
                         f"the file would be {raw_bytes} bytes raw and {gzip_bytes} bytes gzip, above the route's "
                         f"limits of {MAX_DECODED_BYTES} and {MAX_ENCODED_BYTES}",
                         "Nothing was written; run the probe with a lower --line-count")
+        check = payload["carrington_check"]
+        # A result that fails the frame check never replaces the file the backend serves, which stays
+        # valid for weeks; it goes beside it for inspection (owner decision of 2026-12-02).
+        target = out if check["pass"] else out.with_name(out.name + ".rejected")
         try:
-            sidecar.write_sidecar(raw, out)
+            sidecar.write_sidecar(raw, target)
         except OSError as error:
             return fail(EXIT_LOCAL_PROBLEM, "write_failed", f"the sidecar could not be written ({error})",
                         "Nothing was written; check that the directory exists and is writable")
 
-        check = payload["carrington_check"]
         print(json.dumps({
-            "sidecar": str(out),
+            "sidecar": str(target),
             "map_reference_utc": payload["map_reference_utc"],
             "valid_from_jd_tdb": payload["valid_from_jd_tdb"],
             "valid_until_jd_tdb": payload["valid_until_jd_tdb"],
@@ -233,7 +237,7 @@ def main(
                         f"the map's central meridian {check['provider_central_meridian_deg']:.3f} deg differs from the "
                         f"ephemeris {check['iau_sun_sub_earth_deg']:.3f} deg by {check['delta_deg']:+.3f} deg "
                         f"(tolerance {check['tolerance_deg']:g})",
-                        "The file was written with the check failed, so the app will not draw it; report this map")
+                        f"The result was written to {target} and the served sidecar was left as it was; report this map")
         print(f"{PROGRAM}: wrote {out}. Start the app with:\n"
               f"  {SIDECAR_VARIABLE}={out} {FRONTEND_FLAG}=1 npm run dev:full", file=stderr)
         return EXIT_WRITTEN

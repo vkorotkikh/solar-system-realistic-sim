@@ -511,7 +511,7 @@ The backend reads `SOLAR_OBSERVED_PFSS_SIDECAR` once at startup, refuses a relat
 | 0 | Sidecar written and frame check passed |
 | 1 | Unexpected error; Python's traceback is on stderr |
 | 2 | Usage error |
-| 3 | Sidecar written, but the frame check failed, so the app will not draw it |
+| 3 | The frame check failed: the result was written beside the sidecar as `<name>.rejected`, and the sidecar the backend serves was left as it was |
 | 4 | Nothing written: the archive was not reached in time; safe to run again |
 | 5 | Nothing written: the map was refused (imbalance above the cap, malformed, or none within the provider's 36 h lookback) |
 | 6 | Nothing written: a local problem (file over the size limits, no drawable field line, write failure) |

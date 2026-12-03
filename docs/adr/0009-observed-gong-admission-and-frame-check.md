@@ -36,7 +36,9 @@ in.
    IAU_SUN at the map's reference time. The direction is geometric, from astropy's built-in
    ephemeris, with no light-time correction (about 0.08°). `iau_sun_to_ecliptic_matrix` is the
    Python twin of `solarFrameToEclipticMatrix('IAU_SUN', jd)` and is tested against the same
-   CSPICE fixture.
+   CSPICE fixture. A probe run whose map fails the check writes its result beside the sidecar as
+   `<name>.rejected` and exits 3; the sidecar the backend serves is left as it was, because it
+   stays valid for weeks under the drawing window (owner decision, 2026-12-02).
 5. **Drawing window.** A map is drawn while the simulation date is within one mean synodic
    rotation, 27.2753 days, of its reference time, before or after (the owner's decision of
    2026-11-20). The sidecar file carries the two dates and the client only compares them, so the
