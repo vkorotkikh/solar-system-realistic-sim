@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import sys
 import tempfile
 import time
 from datetime import datetime
@@ -151,9 +152,15 @@ def _is_number(value: object) -> bool:
 
 
 def _require_finite(value: object) -> None:
-    """Refuse a non-finite number anywhere in the document (``1e999`` parses to infinity)."""
+    """Refuse a non-finite number anywhere in the document (``1e999`` parses to infinity).
+
+    An integer too large for a float counts too: Python cannot compare it with a float
+    tolerance, and the page's ``JSON.parse`` would read it as infinity.
+    """
     if isinstance(value, float) and not math.isfinite(value):
         raise SidecarError("non_finite", "the file holds a number that is not finite")
+    if isinstance(value, int) and not isinstance(value, bool) and abs(value) > sys.float_info.max:
+        raise SidecarError("non_finite", "the file holds an integer too large for a float")
     if isinstance(value, dict):
         for item in value.values():
             _require_finite(item)
@@ -237,6 +244,8 @@ def load_sidecar(raw: bytes) -> dict[str, Any]:
         raise
     except RecursionError as exc:  # parsing or the finiteness walk; the C parser goes deeper than Python
         raise SidecarError("too_deep", "the file is nested too deeply") from exc
+    except OverflowError as exc:  # a number no float can hold that the walk above did not reach
+        raise SidecarError("non_finite", "the file holds a number too large for a float") from exc
     except ValueError as exc:
         raise SidecarError("not_json", "the file is not JSON") from exc
     return payload

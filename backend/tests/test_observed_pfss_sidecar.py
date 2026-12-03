@@ -227,6 +227,10 @@ REFUSALS = [
     ("frame_check_inconsistent", _set(("carrington_check", "delta_deg"), 31.2)),
     ("frame_check_inconsistent", _set(("carrington_check", "pass"), False)),
     ("frame_check_inconsistent", _set(("carrington_check", "tolerance_deg"), 45.0)),
+    # Review of 2026-12-02, second pass: an integer no float can hold reached math.isfinite as an
+    # OverflowError, and the page's JSON.parse would read it as Infinity.
+    ("non_finite", _set(("carrington_check", "delta_deg"), 10 ** 400)),
+    ("non_finite", _set(("lines", 0, "arc", 0, 2), -(10 ** 400))),
 ]
 
 
@@ -248,6 +252,7 @@ def test_validation_names_one_fixed_reason(built: dict, reason: str, change) -> 
     (b'{"schema": {"name": "observed_pfss_sidecar", "version": 1}, "degree": NaN}', "non_finite"),
     (b'{"schema": {"name": "observed_pfss_sidecar", "version": 1}, "degree": -Infinity}', "non_finite"),
     (b'{"schema": {"name": "observed_pfss_sidecar", "version": 1}, "degree": 1e999}', "non_finite"),
+    (b'{"schema": {"name": "observed_pfss_sidecar", "version": 1}, "degree": 1' + b"0" * 400 + b"}", "non_finite"),
 ])
 def test_loading_refuses_bytes_that_are_not_a_sidecar(raw: bytes, reason: str) -> None:
     with pytest.raises(sidecar.SidecarError) as refused:
