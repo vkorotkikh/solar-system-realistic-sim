@@ -58,11 +58,11 @@ in.
   budget at degrees 80 and 90.
 - **Frame check on real maps.** On ten maps from 2019-12 to 2026-11 the difference ranged from
   −0.67° to +0.78° with the sign right on all ten. The spread is not rounding of the timestamp,
-  since a minute of rotation is under 0.01°: a map's `CRNOW` matches SunPy's L0 at an instant up
-  to about an hour and a half away from the file's own time (+0.18 h on the retained map, −1.18 h
-  on the map of 2026-12-02 20:14 UTC, where the check gave −0.73°), while
-  `iau_sun_sub_earth_longitude_deg` equals SunPy's geometric L0 to 0.0000° on both. A wrong sign or
-  zero point would show as tens of degrees. The retained map gives +0.02°.
+  since a minute of rotation is under 0.01°: a map's `CRNOW` matches SunPy's apparent L0 (with
+  light time) at an instant up to about an hour and a half away from the file's own time (+0.18 h
+  on the retained map, −1.18 h on the map of 2026-12-02 20:14 UTC, where the check gave −0.73°),
+  while `iau_sun_sub_earth_longitude_deg` equals SunPy's geometric L0 to 0.0000° on both. A wrong
+  sign or zero point would show as tens of degrees. The retained map gives +0.02°.
 - **A live run, 2026-11-21.** The map of 05:14 UTC has `q` = +5.2%, which the default policy
   refuses. The frame difference was −0.18°. At degree 90 the fit took 0.02 s and the solve 3.6 s
   on a Ryzen 9 9950X3D; 200 lines are 172 kB of JSON and 57 kB gzipped.

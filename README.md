@@ -504,7 +504,7 @@ python scripts/observed_pfss_probe.py                            # a few seconds
 curl --compressed http://127.0.0.1:8042/solar/observed/pfss      # after starting the backend with the variable set
 ```
 
-The backend reads `SOLAR_OBSERVED_PFSS_SIDECAR` once at startup, refuses a relative path, and logs the path and whether the file exists. It reads the file on every request, so a later probe run needs no restart. `python scripts/observed_pfss_probe.py --help` lists every flag and gives an hourly cron line. A map is refused when its signed flux is more than 10% of its unsigned flux, and a file is marked as failing its frame check when the map's central meridian and the ephemeris disagree by more than 2°.
+The backend reads `SOLAR_OBSERVED_PFSS_SIDECAR` once at startup, refuses a relative path, and logs the path and whether the file exists. It reads the file on every request, so a later probe run needs no restart. `python scripts/observed_pfss_probe.py --help` lists every flag and gives an hourly cron line. A map is refused when its signed flux is more than 10% of its unsigned flux. A map whose central meridian and the ephemeris disagree by more than 2° fails its frame check: its result is set aside as `<name>.rejected` and the sidecar the backend serves is kept. Have a scheduled run alert on status 3, because the kept map ages toward the end of its window while the check keeps failing.
 
 | Probe exit status | Meaning |
 |---|---|
@@ -512,9 +512,9 @@ The backend reads `SOLAR_OBSERVED_PFSS_SIDECAR` once at startup, refuses a relat
 | 1 | Unexpected error; Python's traceback is on stderr |
 | 2 | Usage error |
 | 3 | The frame check failed: the result was written beside the sidecar as `<name>.rejected`, and the sidecar the backend serves was left as it was |
-| 4 | Nothing written: the archive was not reached in time; safe to run again |
+| 4 | Nothing written: the archive was not reached in time, or the download worker failed; safe to run again |
 | 5 | Nothing written: the map was refused (imbalance above the cap, malformed, or none within the provider's 36 h lookback) |
-| 6 | Nothing written: a local problem (file over the size limits, no drawable field line, write failure) |
+| 6 | Nothing written: a local problem (file over the size limits, a solution the sidecar format refuses, such as one with no drawable field line, or a write failure) |
 
 | Route answer | Code | What to do |
 |---|---|---|
