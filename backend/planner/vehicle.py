@@ -8,8 +8,9 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictStr, model_validator
 
+from flight.catalog import UnknownVehicle, full_stage
 from mission.vehicle_service import StageDefinition, VehicleDefinition, VehicleService
 
 MAX_STAGES = 12  # the mission planner's existing stage limit
@@ -26,14 +27,30 @@ class Stage(BaseModel):
 
 
 class VehicleCheckRequest(BaseModel):
-    """One vehicle check. The same model checks HTTP bodies and agent tool calls."""
+    """One vehicle check. The same model checks HTTP bodies and agent tool calls.
+
+    The vehicle is typed in as `stages`, or named by `vehicle_id`: a ship of the flight catalog,
+    checked with full tanks as the one stage the flight layer exports for it.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     burns_km_s: list[Annotated[float, Field(ge=0.0, le=100.0)]] = Field(min_length=1, max_length=MAX_BURNS)
     payload_mass_kg: float = Field(gt=0.0, le=1e9)
     reserve_fraction: float = Field(0.05, ge=0.0, le=0.4)
-    stages: list[Stage] = Field(min_length=1, max_length=MAX_STAGES)
+    stages: list[Stage] | None = Field(None, min_length=1, max_length=MAX_STAGES)
+    vehicle_id: StrictStr | None = Field(None, min_length=1, max_length=64)
+
+    @model_validator(mode="after")
+    def _one_vehicle(self) -> "VehicleCheckRequest":
+        if (self.stages is None) == (self.vehicle_id is None):
+            raise ValueError("give exactly one of `stages` and `vehicle_id`")
+        if self.vehicle_id is not None:
+            try:
+                self.stages = [Stage(**vars(full_stage(self.vehicle_id)))]
+            except UnknownVehicle as exc:
+                raise ValueError(str(exc)) from None
+        return self
 
 
 def check_vehicle(request: VehicleCheckRequest) -> dict:

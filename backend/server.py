@@ -66,6 +66,7 @@ from pydantic import (
     StrictBool,
     StrictStr,
     field_validator,
+    model_validator,
 )
 from starlette.responses import JSONResponse, PlainTextResponse
 
@@ -132,6 +133,7 @@ from planner.places import PLACES, find_places, place_json
 from planner.plans import PlanRequest, solve_plan
 from planner.trips import SEARCH_SECONDS as PLANNER_SEARCH_SECONDS, TripSearchRequest, search_trips
 from planner.vehicle import VehicleCheckRequest, check_vehicle
+from flight.catalog import UnknownVehicle, full_stage
 from sim.base import SimulationEngine
 from sim.contracts import attach_runtime_telemetry, normalize_state_update
 from sim.kuiper import KuiperActivationError, KuiperBeltEngine
@@ -3317,7 +3319,22 @@ class MissionPlanRequest(StrictRequestModel):
     available_power_kw: FiniteFloat = Field(default=320.0, ge=0.0)
     power_required_kw_per_kg_day: FiniteFloat = Field(default=0.24, ge=MIN_MISSION_POWER_REQUIRED_KW_PER_KG_DAY)
     vehicle: MissionVehicleRequest | None = None
+    vehicle_id: StrictStr | None = Field(default=None, min_length=1, max_length=64)
     prograde: StrictBool = True
+
+    @model_validator(mode="after")
+    def _resolve_catalog_vehicle(self) -> "MissionPlanRequest":
+        """`vehicle_id` names a ship of the flight catalog; it becomes that ship's full-tank stage."""
+        if self.vehicle_id is None:
+            return self
+        if self.vehicle is not None:
+            raise ValueError("give `vehicle` or `vehicle_id`, not both")
+        try:
+            stage = full_stage(self.vehicle_id)
+        except UnknownVehicle as exc:
+            raise ValueError(str(exc)) from None
+        self.vehicle = MissionVehicleRequest(name=stage.name, stages=[MissionStageRequest(**vars(stage))])
+        return self
 
     @field_validator("from_id", "target_id", "to_id", "return_id")
     @classmethod

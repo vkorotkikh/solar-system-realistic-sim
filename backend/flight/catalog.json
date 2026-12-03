@@ -12,7 +12,7 @@
       ],
       "structures": [
         {
-          "name": "airframe and engines",
+          "name": "airframe-and-engines",
           "mass_kg": {"value": 85000.0, "low": 75000.0, "high": 100000.0,
             "source": {"kind": "estimate", "url": "https://en.wikipedia.org/wiki/SpaceX_Starship_(spacecraft)", "retrieved": "2026-11-19",
               "note": "No SpaceX figure for Block 3. This page gives 85 t for Block 2 (marked as needing a better source) and about 100 t for Block 1 (Musk, 2021). A 2026 blog estimates 75 t for the Block 3 ship (https://easytool-me.pages.dev/blog/spacex-starship-v3-guide.html, retrieved 2026-11-17). Includes the six engines."}},
