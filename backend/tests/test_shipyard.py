@@ -363,4 +363,11 @@ def test_service_compartment_and_equipment_ride_inside_the_power_modules_frame_c
             assert r.min() > tunnel + 0.2, p.key
     assert d["equip"]["o2_kg"] == drover.CREW * drover.O2_KG_DAY * drover.O2_DAYS
     assert d["equip"]["momentum"] == 4 * 4760.0  # the station's four gyroscopes
-    assert d["length"] < 300.0  # the service section's own 18 m of truss is gone
+    zs = lambda *keys: np.vstack([m[0] for k in keys for m in drover.placed(by_key[k])])[:, 2]  # noqa: E731
+    aft_gear = zs("equip-gyros", "equip-pump", "equip-ammonia", "equip-spares")
+    fwd_gear = zs("equip-oxygen", "equip-nitrogen")
+    svc = zs("svc-compartment", "svc-batteries", "svc-bcdus", "svc-rails", "svc-supplies")
+    assert aft_gear.max() < zs("svc-batteries", "svc-bcdus").min() and svc.max() < fwd_gear.min()  # a deck each end
+    assert aft_gear.min() - z0 < drover.PWR_BAY + 0.1 and z1 - fwd_gear.max() < drover.PWR_BAY  # at the frame's ends
+    assert drover.SERVICE_LEN == 1.5 * 18.0  # the owner's ask: half as long again
+    assert d["length"] < 300.0  # the compartment rides in the power module, with no truss of its own

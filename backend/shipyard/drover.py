@@ -13,6 +13,9 @@ Evidence tags, one per figure:
   assumed       our choice; no source
   illustrative  a shape for display; not sized
 
+Orientation: forward is +z, toward the Starships' noses; aft is -z, toward the engines. Top is +y, the living ship's
+side, which the viewer keeps up on screen; so starboard (the right hand, facing forward) is -x and port is +x.
+
   python -m shipyard.drover            # prints the summary (run from backend/)
 """
 
@@ -1209,7 +1212,13 @@ def crew_section() -> tuple:
 
 
 # --- the service compartment: batteries and supplies inside the power module's frame, a compartment the crew walk through ---
-SERVICE_LEN = fig("service compartment span", 18.0, "m", "assumed", "from the power module's aft ring, apexes 1 m in")
+SERVICE_LEN = fig(
+    "service compartment span",
+    27.0,
+    "m",
+    "assumed",
+    "the owner's ask, 2026-12-06: half as long again as the first 18 m; its apexes are 1 m in from the span's ends",
+)
 SVC_APEX = 1.0  # from the span's ends to the compartment's apexes
 BATTERY_KWH = fig(
     "station battery energy",
@@ -1258,7 +1267,6 @@ BCDU_KG = fig(
     "a mirror of the same article: 24 units on the station, 100 kg each (search summary)",
 )
 BCDU_BOX = (0.7, 0.8, 0.5)  # radial, across, along [m], assumed
-EQUIP_DECKS = (21.0, 24.5)  # the power module's stations that carry its two equipment decks, from its aft ring
 EQUIP_DECK_T = 0.05
 EQUIP_R = (1.0, 5.3)  # the decks run from clear of the crew tunnel to just inside the frame
 CMG_N = 4
@@ -1373,7 +1381,8 @@ def power_module() -> tuple:
                     "frame",
                     f"eight longerons {2 * PWR_R:.0f} m across, rings every {PWR_BAY} m and crossed braces, {PWR_LEN:.0f} m long",
                     "illustrative",
-                    "the owner's ask, 2026-12-06: long and wide enough to carry both rings of wings",
+                    "the owner's asks, 2026-12-06: long and wide enough to carry both rings of wings, and the compartment "
+                    "between two equipment decks",
                 ),
                 ("tube", f"{2000 * STRUT_R:.0f} mm across, {1000 * STRUT_WALL:.0f} mm wall", "assumed", "none"),
             ],
@@ -1401,7 +1410,8 @@ def power_module() -> tuple:
 
 
 def service() -> tuple:
-    """The service compartment in the power module's frame (z = 0 at its aft ring): a pressurised compartment the crew
+    """The service compartment in the power module's frame (z = 0 at its aft ring), from the aft equipment deck's
+    ring forward: a pressurised compartment the crew
     walk through, a year's supplies on racks inside it, batteries on rails outside it with portholes to check them
     through, and the units that charge and discharge them outboard of the rails."""
     L = SERVICE_LEN
@@ -1598,10 +1608,13 @@ def service() -> tuple:
             30.0,
         ),
     ]
+    z0 = PWR_BAY  # the aft equipment deck's ring
+    for p in parts:
+        p.places = [(x, y, z + z0, a) for x, y, z, a in p.places]
     return parts, dict(
+        z0=z0,
         length=L,
-        apex_aft=SVC_APEX,
-        apex_fwd=L - SVC_APEX,
+        apex_fwd=z0 + L - SVC_APEX,
         n_batt=n_batt,
         n_bcdu=len(bcdus),
         energy_kwh=energy_kwh,
@@ -1616,10 +1629,10 @@ def _ball(r, n=32):
 
 
 def equipment() -> tuple:
-    """The equipment in the power module's frame forward of the service compartment, in the module's own frame (z = 0
-    at its aft ring): two decks across the frame, the gyroscopes, the coolant pump and ammonia tank, and spares on
-    the first; oxygen and nitrogen tanks on the second."""
-    za, zb = (z + EQUIP_DECK_T / 2 for z in EQUIP_DECKS)  # the decks' top faces
+    """The equipment in the power module's frame, in the module's own frame (z = 0 at its aft ring): a deck across the
+    frame at each end of the service compartment, on its first and last inner rings; the gyroscopes, the coolant pump
+    and ammonia tank, and spares on the aft deck; oxygen and nitrogen tanks on the forward one."""
+    za, zb = (z + EQUIP_DECK_T / 2 for z in (PWR_BAY, PWR_LEN - PWR_BAY))  # the decks' top faces
     polar = lambda r, a, z: (r * math.cos(math.radians(a)), r * math.sin(math.radians(a)), z)  # noqa: E731
     decks = S.merge([_disc(EQUIP_R[1], z - EQUIP_DECK_T, z, 64, EQUIP_R[0]) for z in (za, zb)])
     corner = PWR_R - STRUT_R  # brackets out to the frame's longerons
@@ -1636,7 +1649,7 @@ def equipment() -> tuple:
             for a in 22.5 + 45.0 * np.arange(8)
         ]
     )
-    # deck A: four gyroscopes, the coolant pump, the ammonia tank and two pallets of spares
+    # the aft deck: four gyroscopes, the coolant pump, the ammonia tank and two pallets of spares
     gyros = [
         S.merge(
             [
@@ -1669,7 +1682,7 @@ def equipment() -> tuple:
             x += dr * 0.6 + 0.05
         spares.append(S.place(S.merge(pallet), (0.0, 0.0, za), turn_deg=a))
     spares_kg = 2 * BATTERY_KG + 2 * BCDU_KG + CMG_KG + PUMP_KG
-    # deck B: oxygen in eight tanks round the outside, nitrogen in four nearer the tunnel
+    # the forward deck: oxygen in eight tanks round the outside, nitrogen in four nearer the tunnel
     o2_kg = CREW * O2_KG_DAY * O2_DAYS
     tanks = {}
     for gas, kg, n, r, a0 in (("oxygen", o2_kg, 8, 4.25, 22.5), ("nitrogen", N2_KG, 4, 2.3, 45.0)):
@@ -1717,9 +1730,10 @@ def equipment() -> tuple:
             [
                 (
                     "place",
-                    f"across the power module's frame at two of its rings, {EQUIP_DECKS[1] - EQUIP_DECKS[0]} m apart, forward of the compartment",
+                    f"across the power module's frame on its first and last inner rings, {PWR_LEN - 2 * PWR_BAY:.0f} m apart, "
+                    "one at each end of the compartment",
                     "illustrative",
-                    "the owner's ask, 2026-12-06: use the room left inside the frame",
+                    "the owner's asks, 2026-12-06: use the room left inside the frame; a deck at each end",
                 ),
                 (
                     "size",
@@ -1918,10 +1932,11 @@ DNODE_DOME = 0.6  # depth of its end domes
 DNODE_CLEAR = 0.15  # between its bumper and each hull
 PWR_LEN = fig(
     "power module length",
-    28.0,
+    35.0,
     "m",
     "assumed",
-    "the owner's ask: long enough for both rings of 12 m wide wings, 14 m apart",
+    "the owner's ask: long enough for both rings of wings, and for the service compartment between an equipment deck "
+    "at each end",
 )
 PWR_R = fig(
     "power module frame radius", 6.0, "m", "assumed", "widened past the hull at the owner's ask, to carry the wings"
@@ -3614,10 +3629,10 @@ def views() -> list:
         dict(
             key="service",
             label="Service compartment",
-            target=(0, 0, d["z_pwr"] + d["svc"]["length"] / 2),
-            eye=(-17, 9, d["z_pwr"] - 4),
+            target=(0, 0, d["z_pwr"] + d["svc"]["z0"] + d["svc"]["length"] / 2),
+            eye=(-22, 12, d["z_pwr"] - 4),
             cut=("lengthwise", 0.0),
-            note=f"A pressurised compartment in the aft end of the power module's frame, which the crew climb down into from the "
+            note=f"A pressurised compartment in the power module's frame, between its two equipment decks, which the crew climb down into from the "
             f"safe haven. Inside: a year's supplies for {CREW} on racks round the wall. Outside: {d['svc']['n_batt']} battery units "
             f"on rails, checked through portholes, and {d['svc']['n_bcdu']} charge-discharge units outboard of them.",
         ),
@@ -3629,19 +3644,27 @@ def views() -> list:
             cut=None,
             note=f"An open frame {2 * PWR_R:.0f} m across and {PWR_LEN:.0f} m long, wider than the hull, between the last tank "
             f"and the safe haven. Spokes join each end to a ring the size of the hull. A collar round it at each of two stations "
-            f"carries four wings. Inside it: the service compartment and its batteries in the aft {SERVICE_LEN:.0f} m, then two decks "
-            "of equipment; the crew tunnel runs down its middle.",
+            f"carries four wings. Inside it: an equipment deck at each end, and between them the {SERVICE_LEN:.0f} m service "
+            "compartment with its batteries; the crew tunnel runs down its middle.",
         ),
         dict(
             key="equipment",
-            label="Equipment decks, cut open",
-            target=(2.5, 0, d["z_pwr"] + d["equip"]["decks"][0] + 0.8),
-            eye=(-7, 2, d["z_pwr"] + d["equip"]["decks"][0] + 11),
+            label="Aft equipment deck, cut open",
+            target=(2.5, 0, d["z_pwr"] + d["equip"]["decks"][0] + 0.7),
+            eye=(-10, 4, d["z_pwr"] + d["equip"]["decks"][0] + 2),
             cut=("lengthwise", 0.0),
-            note=f"Two decks across the power module's frame, forward of the service compartment. On the first: {CMG_N} control "
+            note=f"A deck across each end of the power module's frame, either side of the service compartment. On the aft deck: {CMG_N} control "
             "moment gyroscopes like the station's, the pump and ammonia tank of the coolant loop that serves the batteries, and "
-            "two pallets of spare units. On the second: eight oxygen tanks round the outside and four nitrogen tanks nearer the "
-            "crew tunnel.",
+            "two pallets of spare units.",
+        ),
+        dict(
+            key="equipment-forward",
+            label="Forward equipment deck, cut open",
+            target=(2.5, 0, d["z_pwr"] + d["equip"]["decks"][1] + 0.5),
+            eye=(-10, 4, d["z_pwr"] + d["equip"]["decks"][1] + 3),
+            cut=("lengthwise", 0.0),
+            note="On the forward deck, by the safe haven: eight oxygen tanks round the outside and four nitrogen tanks nearer "
+            "the crew tunnel, which passes through the deck's middle.",
         ),
         dict(
             key="comms",
@@ -3774,12 +3797,12 @@ def summary() -> dict:
         "pointing. Every docking port has two rendezvous sensors (a flash lidar and a camera, as Orion carries). "
         f"They weigh {comms_kg / 1e3:.1f} t; radios, amplifiers and the ship's computers are not modelled. The masts stand "
         f"{d['comms']['top'] - d['comms']['z_tip']:.1f} m past the noses and sit inside the shields' shadow.",
-        f"Service compartment. It rides in the aft {SERVICE_LEN:.0f} m of the power module's frame, so it needs no truss of its "
-        f"own and the ship is {SERVICE_LEN:.0f} m shorter. The crew climb down into it: {d['svc']['supplies_kg'] / 1e3:.1f} t of "
+        f"Service compartment. {SERVICE_LEN:.0f} m long, it rides in the power module's frame between the two equipment decks, "
+        f"so it needs no truss of its own. The crew climb down into it: {d['svc']['supplies_kg'] / 1e3:.1f} t of "
         f"supplies, a year for {CREW} at NASA's {CONSUMABLES_KG / 6 / 1e3:.2f} t a person, on racks inside, and the batteries on "
         f"rails outside, checked through portholes, with {d['svc']['n_bcdu']} charge-discharge units of {BCDU_W / 1e3:.1f} kW "
         "outboard of them.",
-        f"Equipment. Two decks across the frame forward of the compartment carry {CMG_N} control moment gyroscopes "
+        f"Equipment. A deck across the frame at each end of the compartment; together they carry {CMG_N} control moment gyroscopes "
         f"({d['equip']['momentum']:,.0f} N m s in all, as the station's four), the coolant loop's pump and ammonia tank, "
         f"{d['equip']['spares_kg'] / 1e3:.1f} t of spare units, {d['equip']['o2_kg']:.0f} kg of oxygen ({O2_DAYS:.0f} days of "
         f"breathing) and {N2_KG:.0f} kg of nitrogen. With the compartment they weigh {svc_kg / 1e3:.1f} t. Sunlight pressing on the "
