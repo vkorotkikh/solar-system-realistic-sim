@@ -2893,7 +2893,7 @@ def views() -> list:
             key="haven",
             label="Safe haven",
             target=(0, 0, d["haven"]["z"]),
-            eye=(-32, 28, d["haven"]["z"] - 24),
+            eye=(-26, 22, d["haven"]["z"] + 16),
             cut=None,
             note=f"The safe haven lies crosswise behind both Starships, {2 * HAVEN_R:.1f} m across, in the same skeleton frame as the "
             f"service section. Water walls its middle {2 * SHELTER_HALF:.0f} m, where all {CREW} shelter in a solar storm; reserve "
