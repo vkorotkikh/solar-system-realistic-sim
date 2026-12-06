@@ -318,13 +318,29 @@ def _engine(length: float, exit_r: float) -> tuple:
     return S.merge([nozzle, head])
 
 
-def _flap(f: dict, root_r: float, turn: float) -> tuple:
-    """A flap as a slab standing out from the hull at angle `turn`, and the tile layer on its windward face."""
+def _flap(f: dict, turn: float) -> tuple:
+    """A flap as a slab standing out from the hull at angle `turn`, its root on the hull's surface all along, and
+    the tile layer on its windward face."""
     th = f["t"] / 2
-    slab = S.place(S.box(root_r, root_r + f["span"], -th, th, f["z0"], f["z1"]), turn_deg=turn)
+
+    def slab(y0, y1):
+        # one closed loft: a rectangle (root, tip) x (y0, y1) at 13 heights, its root on the hull all along
+        zs = np.linspace(f["z0"], f["z1"], 13)
+        root = _surface(zs)[0] - 0.002  # inside the hull's 3.97 mm wall
+        V = np.array(
+            [
+                (x, y, z)
+                for r, z in zip(root, zs)
+                for x, y in ((r, y0), (r + f["span"], y0), (r + f["span"], y1), (r, y1))
+            ]
+        )
+        side = np.array([[0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]])
+        F = [side + 4 * k for k in range(len(zs) - 1)]
+        F += [np.array([[0, 2, 1], [0, 3, 2]]), np.array([[4, 5, 6], [4, 6, 7]]) + 4 * (len(zs) - 2)]  # end caps
+        return S.place((V, np.vstack(F)), turn_deg=turn)
+
     y0, y1 = (th, th + TILE_T) if math.cos(math.radians(turn)) >= 0 else (-th - TILE_T, -th)  # the face toward +y
-    face = S.place(S.box(root_r, root_r + f["span"], y0, y1, f["z0"], f["z1"]), turn_deg=turn)
-    return slab, face
+    return slab(-th, th), slab(y0, y1)
 
 
 def ship() -> tuple:
@@ -651,11 +667,10 @@ def ship() -> tuple:
     )
 
     # flaps: aft at +-x, forward 140 degrees apart about the leeward side (-y)
-    flap_specs = [("aft", AFT_FLAP, R_HULL, a) for a in (0.0, 180.0)]
-    root = nose_r(0.5 * (FWD_FLAP["z0"] + FWD_FLAP["z1"]))
-    flap_specs += [("forward", FWD_FLAP, root, 270.0 + s * FWD_FLAP_APART / 2) for s in (-1, 1)]
-    for i, (kind, f, root_r, turn) in enumerate(flap_specs):
-        slab, face = _flap(f, root_r, turn)
+    flap_specs = [("aft", AFT_FLAP, a) for a in (0.0, 180.0)]
+    flap_specs += [("forward", FWD_FLAP, 270.0 + s * FWD_FLAP_APART / 2) for s in (-1, 1)]
+    for i, (kind, f, turn) in enumerate(flap_specs):
+        slab, face = _flap(f, turn)
         parts.append(
             Part(
                 f"flap-{kind}-{i % 2 + 1}",
