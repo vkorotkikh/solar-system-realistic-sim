@@ -92,12 +92,16 @@ def test_shield_weighs_the_fleet_figure_and_shades_the_whole_ship():
     assert np.linalg.norm(crossing - centre, axis=2).max() <= sh["r"] + 1e-9
 
 
-def test_solids_stay_inside_the_fleet_designs_masses():
+def test_solids_against_the_fleet_designs_masses():
     s = drover.summary()
-    for row in s["rows"]:
-        assert row["solids_kg"] <= row["budget_kg"] * (1 + 1e-9), row["label"]
+    rows = {r["group"]: r for r in s["rows"]}
+    for g in ("engines", "shield", "tanks", "propellant"):
+        assert rows[g]["solids_kg"] <= rows[g]["budget_kg"] * (1 + 1e-9), g
     assert math.isclose(s["total_budget_kg"], 1000e3, rel_tol=2e-3)  # the fleet's 1,000 t ship
-    assert s["length_m"] > s["fleet_length_m"]  # real domes make it longer than the layout
+    assert s["length_m"] > s["fleet_length_m"]  # real domes, the docking section and the Starships make it longer
+    # the Starship pair outweighs the fleet's 100 t crew module, and the findings say what that costs
+    assert rows["crew"]["solids_kg"] > rows["crew"]["budget_kg"]
+    assert any("must be rerun" in f for f in s["findings"])
 
 
 def test_page_holds_every_part_and_every_view(tmp_path):
@@ -111,7 +115,7 @@ def test_page_holds_every_part_and_every_view(tmp_path):
     for p in data["parts"]:
         assert len(p["v"]) % 3 == 0 and len(p["f"]) % 3 == 0 and max(p["f"]) < len(p["v"]) // 3, p["key"]
         assert p["material"] in data["materials"] and p["tag"] in data["tags"], p["key"]
-    assert {"ship", "reactor", "tank-wall", "crew-module"} <= {v["key"] for v in data["views"]}
+    assert {"ship", "reactor", "tank-wall", "crew-cutaway", "bridge"} <= {v["key"] for v in data["views"]}
     assert all(v["cut"] is None or v["cut"][0] in ("lengthwise", "across") for v in data["views"])
 
 
@@ -129,3 +133,37 @@ def test_arrays_keep_the_papers_power_at_ceres_clear_of_the_docking_ports():
     assert corners[:, 2].max() < d["dock"]["z_port"] - drover.RING_R - 50
     # this far aft the deployed tips leave the shield's shadow; rolled up for a burn, the wings are inside it
     assert drover.shadow_clearance_m(corners, d) < 0 < a["stowed_clearance"]
+
+
+def test_crew_pair_is_two_emptied_starships_fitted_inside_their_hulls():
+    parts, d = drover.ship()
+    keys = {p.key for p in parts}
+    assert {"pair-ring", "pair-nose", "pair-aft-dome", "pair-thrusters"} <= keys
+    assert not {k for k in keys if k.startswith("pair-")} & {"pair-raptor-3", "pair-tiles", "pair-lox-main", "pair-flap-aft-1"}
+    ring = next(p for p in parts if p.key == "pair-ring")
+    assert len(ring.places) == 2 * 21
+    assert {round(y, 6) for _, y, _, _ in ring.places} == {round(drover.Y_PAIR, 6), round(-drover.Y_PAIR, 6)}
+
+    ss_parts, _ = drover.SS.ship()
+    hull = [m for p in ss_parts if p.group == "hull" for m in drover.placed(p)]
+    inside = {}
+
+    def wall(z):
+        z = round(float(z), 2)
+        if z not in inside:
+            cut = S.slice_radius(hull, z) or S.slice_radius(hull, z + 1e-4)
+            inside[z] = cut[0] if cut else 0.0
+        return inside[z]
+
+    # every deck, and every block of furniture, sits inside the hull at its own height (windows and hatches sit on it)
+    decks = next(p for p in parts if p.key == "pair-decks").mesh
+    for z in d["crew"]["floors"]:
+        assert S.slice_radius([decks], z - drover.DECK_T / 2)[1] < wall(z - drover.DECK_T / 2)
+    for p in parts:
+        if p.group == "interior" and not p.key.endswith(("windows", "hatch")):
+            V = p.mesh[0]
+            assert all(np.hypot(x, y) < wall(z) + 1e-6 for x, y, z in V[:: max(1, len(V) // 4000)]), p.key
+
+    # the pair sits inside every engine's shield shadow
+    pair = np.vstack([m[0][::7] for p in parts if p.key in ("pair-ring", "pair-nose") for m in drover.placed(p)])
+    assert drover.shadow_clearance_m(pair, d) > 0

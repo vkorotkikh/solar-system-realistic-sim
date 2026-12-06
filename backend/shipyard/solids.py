@@ -235,6 +235,23 @@ def open_edges(mesh: Mesh) -> int:
     return int((~np.isin(key, back)).sum() + len(key) - len(np.unique(key)))
 
 
+def slice_radius(meshes, z: float):
+    """Least and greatest distance from the z axis at which the meshes cross the plane at height z; None if they
+    do not reach it. For a hull of revolution the least is its inside radius there."""
+    radii = []
+    for V, F in meshes:
+        s = V[F, 2] - z
+        crossing = (s.min(1) < 0) & (s.max(1) > 0)
+        T, s = V[F[crossing]], s[crossing]
+        for a, b in ((0, 1), (1, 2), (2, 0)):
+            m = (s[:, a] < 0) != (s[:, b] < 0)
+            u = s[m, a] / (s[m, a] - s[m, b])
+            P = T[m, a] + u[:, None] * (T[m, b] - T[m, a])
+            radii.append(np.hypot(P[:, 0], P[:, 1]))
+    r = np.concatenate(radii) if radii else np.zeros(0)
+    return (float(r.min()), float(r.max())) if r.size else None
+
+
 def write_obj(path, parts: dict) -> None:
     """Wavefront OBJ with one group per part (1-based indices), for CAD or analysis tools."""
     lines, offset = ["# ship model in the body frame: +z toward the nose, metres"], 0
