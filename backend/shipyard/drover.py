@@ -217,7 +217,8 @@ ARRAY_AREA = fig(
 N_WINGS = int(
     fig("solar array wings", 8, "", "assumed", "two rings of four, so that no wing is longer than about 62 m")
 )
-ARRAY_RINGS = ((3, 0.0), (4, 45.0))  # (after which tank, first wing's angle): the second ring is turned 45 degrees
+ARRAY_RINGS = (("service section", 45.0), ("power module", 45.0))  # where, and the first wing's angle: both clear of
+# the haven's ports, which face along y
 ARRAY_W_M2_MARS = fig(
     "array output at Mars", 100.0, "W/m2", "sourced", f"{DRA5}, page 9: '1 kWe at Mars requires ~10 m2 of array area'"
 )
@@ -316,11 +317,11 @@ GROUPS = [
     ("structure", "Truss and lines"),
     ("tanks", "Hydrogen tanks"),
     ("propellant", "Liquid hydrogen"),
-    ("docking", "Docking module"),
-    ("haven", "Safe haven and water store"),
+    ("docking", "Docking node"),
+    ("haven", "Safe haven: shelter, water, reserve supplies"),
     ("crew", "Crew section: two Starships"),
     ("interior", "Crew section: rooms"),
-    ("power", "Solar arrays"),
+    ("power", "Solar arrays and power module"),
     ("service", "Service section: batteries and supplies"),
 ]
 
@@ -1100,11 +1101,11 @@ def crew_section() -> tuple:
         kinds = (ZONES[key] + ["storage"] * len(floors))[: len(floors)]
         rooms[key] = list(zip(kinds, floors))
         stuff, people, windows = {}, [], []
-        door = (math.degrees(math.atan2(-y_s, haven_axis()[0])) - turn) % 360.0  # where the haven's collars come in
+        door = (math.degrees(math.atan2(-y_s, node_axis()[0])) - turn) % 360.0  # where the node's collars come in
         for deck, (kind, z0) in enumerate(rooms[key]):
             o, pp, ww = _furnish(kind, z0, wall)
             for mat, meshes in o.items():
-                if deck in (HAVEN_DECKS[0], HAVEN_DECKS[-1]):  # keep the wall clear round a collar from the haven
+                if deck in (DNODE_DECKS[0], DNODE_DECKS[-1]):  # keep the wall clear round a collar from the node
                     meshes = [m for m in meshes if abs((_bearing(m) - door + 180.0) % 360.0 - 180.0) > 22.0]
                 stuff.setdefault(mat, []).extend(meshes)
             people += pp
@@ -1246,13 +1247,10 @@ MATERIALS.update(
 )
 
 
-def service() -> tuple:
-    """The service section in its own frame (z = 0 at its aft ring): an open eight-sided truss round a pressurised
-    compartment the crew walk through; a year's supplies on racks inside it, batteries on rails outside it, with
-    portholes to check them through."""
-    L, rt = SERVICE_LEN, R_HULL - 0.1
+def _octa_truss(L, rt, stations):
+    """An open eight-sided truss from z = 0 to L round the axis: longerons at radius rt, a ring at every station and
+    crossed braces in every bay."""
     corner = lambda k, z: (rt * math.cos(math.radians(22.5 + 45 * k)), rt * math.sin(math.radians(22.5 + 45 * k)), z)  # noqa: E731
-    stations = np.linspace(0.0, L, int(round(L / SVC_BAY)) + 1)
     tubes = [(corner(k, 0.0), corner(k, L)) for k in range(8)]
     tubes += [(corner(k, z), corner(k + 1, z)) for z in stations for k in range(8)]
     tubes += [
@@ -1261,7 +1259,42 @@ def service() -> tuple:
         for k in range(8)
         for a in (0, 1)
     ]
-    truss = S.merge([S.tube(a, b, STRUT_R, STRUT_WALL, 12) for a, b in tubes])
+    return S.merge([S.tube(a, b, STRUT_R, STRUT_WALL, 12) for a, b in tubes])
+
+
+def power_module() -> tuple:
+    """The power module in its own frame (z = 0 at its aft ring): a short open truss like the service section's,
+    carrying one ring of solar wings; the crew tunnel runs through its middle."""
+    truss = _octa_truss(PWR_LEN, R_HULL - 0.1, np.arange(0.0, PWR_LEN + 1e-9, PWR_BAY))
+    parts = [
+        Part(
+            "pwr-truss",
+            "Power module truss",
+            "power",
+            "aluminium-lithium 2195",
+            truss,
+            "illustrative",
+            [
+                (
+                    "frame",
+                    f"eight longerons, rings every {PWR_BAY} m and crossed braces, {PWR_LEN:.0f} m long, as the service section's",
+                    "illustrative",
+                    "the owner's idea, 2026-12-06: a short module after the support module, with solar panels on it",
+                ),
+                ("tube", f"{2000 * STRUT_R:.0f} mm across, {1000 * STRUT_WALL:.0f} mm wall", "assumed", "none"),
+            ],
+            1000 * STRUT_WALL,
+        )
+    ]
+    return parts, dict(length=PWR_LEN)
+
+
+def service() -> tuple:
+    """The service section in its own frame (z = 0 at its aft ring): an open eight-sided truss round a pressurised
+    compartment the crew walk through; a year's supplies on racks inside it, batteries on rails outside it, with
+    portholes to check them through."""
+    L, rt = SERVICE_LEN, R_HULL - 0.1
+    truss = _octa_truss(L, rt, np.linspace(0.0, L, int(round(L / SVC_BAY)) + 1))
     r_t = 0.6  # tunnel radius at both ends
     z_b0, z_b1 = SVC_APEX + NODE_END_H, L - SVC_APEX - NODE_END_H
     curve = S.ellipse_dome(NODE_R, NODE_END_H, z_b0, False) + S.ellipse_dome(
@@ -1344,7 +1377,7 @@ def service() -> tuple:
                 ),
                 (
                     "why",
-                    "the crew climb down into it from the docking module to fetch supplies and check the batteries",
+                    "the crew climb down into it from the safe haven, through the power module, to fetch supplies and check the batteries",
                     "illustrative",
                     "the owner's layout, 2026-12-06",
                 ),
@@ -1475,28 +1508,40 @@ HDPE_T = fig(
     "14 g/cm2 of polyethylene, doubled at the owner's ask; the safe haven has 20 g/cm2 of water",
 )
 CAGE_R, CAGE_WALL = 0.05, 0.003  # the lighter tube of the cages round the crew tubes and the haven
-DOCK_R = fig("docking module radius", 1.5, "m", "assumed", "a gallery 3 m across, wide enough to stage cargo")
-DOCK_HALF = fig("docking module half length", 12.0, "m", "assumed", "1.5 m past each Starship's outer side")
-FRAME_X = 2.2  # half the width and depth of the docking module's box frame
-DOCK_STATIONS = (1.5, 4.5, 7.5, 10.5, 12.0)  # frame stations either side of the centre line; the tunnels pass mid-bay
-AFT_GAP, FWD_GAP = 1.2, 1.5  # from the service section's ring to the frame, and from the frame to the Starships
-MOUNT_LEN = fig(
-    "from the service section to the Starships",
-    AFT_GAP + 2 * FRAME_X + FWD_GAP,
-    "m",
-    "derived",
-    "the docking module's frame and the struts either side of it",
-)
 HAVEN_R = fig(
     "safe haven inside radius",
-    2.0,
+    2.4,
     "m",
-    "derived",
-    "three levels that give each of the crew 1 m2 of floor, with a little over",
+    "assumed",
+    "widened at the owner's ask, 2026-12-06, to hold water and supplies; as the docking gallery it was 1.5 m",
 )
-HAVEN_DECKS = (8, 9, 10)  # the Starship decks its three levels line up with; the ships open into the first and last
-HAVEN_DOME = 0.6  # depth of its end domes
-HAVEN_CLEAR = 0.15  # between its bumper and each hull
+HAVEN_HALF = fig("safe haven half length", 12.0, "m", "assumed", "1.5 m past each Starship's outer side")
+SHELTER_HALF = fig(
+    "shelter half length inside the haven",
+    5.0,
+    "m",
+    "assumed",
+    "water walls round the haven's middle 10 m, room for the crew",
+)
+HAVEN_FLOOR = 1.0  # the haven's floor, this far aft of its axis: aft is down under thrust
+DOOR_R = 0.65  # the doors through the shelter's end walls
+HAVEN_RESERVE_DAYS = fig(
+    "supplies kept in the safe haven",
+    90.0,
+    "days",
+    "assumed",
+    "a reserve the crew could live on if both Starships were lost; the year's supplies are in the service section",
+)
+FRAME_STATIONS = (1.5, 4.5, 7.5, 10.5, 12.0)  # frame stations either side of the centre line; the tunnels pass mid-bay
+AFT_GAP, FWD_GAP = 1.2, 1.5  # from the power module's ring to the haven's frame, and from the frame to the Starships
+DNODE_R = fig(
+    "docking node inside radius", 2.0, "m", "assumed", "three levels, the module the owner sketched between the ships"
+)
+DNODE_DECKS = (8, 9, 10)  # the Starship decks its three levels line up with; the ships open into the first and last
+DNODE_DOME = 0.6  # depth of its end domes
+DNODE_CLEAR = 0.15  # between its bumper and each hull
+PWR_LEN = fig("power module length", 14.0, "m", "assumed", "room for one ring of 12 m wide wings, a metre either side")
+PWR_BAY = 3.5  # its truss's bay length
 HAVEN_TANK_T = fig("haven water tank wall", 0.002, "m", "assumed", "none")
 TUBE_BUMPER_T = fig("crew tube debris bumper", 0.002, "m", "assumed", "twice the tank bumper")
 TUBE_STANDOFF = fig("crew tube bumper standoff", 0.11, "m", "assumed", "none")
@@ -1513,6 +1558,18 @@ MATERIALS.update(
         "polyethylene": (950.0, "#ece6d6", "handbook value, recalled"),
         "shield blanket": (300.0, "#f0d27a", "assumed: ceramic and aramid cloth"),
     }
+)
+
+
+FRAME_X = (
+    HAVEN_R + SHELL_T + SHELTER_WATER + HAVEN_TANK_T + TUBE_STANDOFF + TUBE_BUMPER_T + 0.35
+)  # the haven's box frame
+MOUNT_LEN = fig(
+    "from the power module to the Starships",
+    AFT_GAP + 2 * FRAME_X + FWD_GAP,
+    "m",
+    "derived",
+    "the safe haven's frame and the struts either side of it",
 )
 
 
@@ -1589,43 +1646,69 @@ def _layer(mat, bore_m):
     )
 
 
-def haven_axis() -> tuple:
-    """Where the safe haven's axis runs (its x, on y = 0) and its outside radius: it lies in the valley between the
-    two hulls on the -x side, clear of both."""
-    r_out = HAVEN_R + SHELL_T + SHELTER_WATER + HAVEN_TANK_T + TUBE_STANDOFF + TUBE_BUMPER_T
-    reach = R_HULL + r_out + HAVEN_CLEAR
+def node_axis() -> tuple:
+    """Where the docking node's axis runs (its x, on y = 0) and its outside radius: in the valley between the two
+    hulls on the -x side, clear of both."""
+    r_out = DNODE_R + SHELL_T + TUBE_STANDOFF + TUBE_BUMPER_T
+    reach = R_HULL + r_out + DNODE_CLEAR
     return -math.sqrt(reach**2 - Y_PAIR**2), r_out
 
 
 def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
-    """Everything that joins the pair: the docking module behind the two Starships, the safe haven between them,
-    the crew tubes, and the frames and struts that carry it all. Drover's frame. z_front is the service section's
-    front ring; z_from its compartment's forward apex. Returns the parts and where the modules are."""
+    """Everything that joins the pair: the safe haven lying crosswise behind both Starships, the docking node between
+    them, the crew tubes, and the frames and struts that carry it all. Drover's frame. z_front is the power module's
+    front ring; z_from the service compartment's forward apex. Returns the parts and where the modules are."""
     floors = c["floors"]
-    tubes, between, dock = {}, {}, {}
+    tubes, between = {}, {}
 
     def add(into, meshes):
         for mat, ms in meshes.items():
             into.setdefault(mat, []).extend(ms)
 
-    # --- the docking module: a gallery across the ship behind both Starships, a port at each end, in a box frame ---
+    # --- the safe haven: crosswise behind both Starships, a water-walled shelter in its middle, stores at its ends ---
     z0 = z_front + AFT_GAP  # the frame's aft face
     z1 = z0 + 2 * FRAME_X  # and its forward face
-    z_d = (z0 + z1) / 2
-    across = lambda m, s=1.0: S.place(m, (0.0, 0.0, z_d), axis=(0.0, s, 0.0))  # noqa: E731
-    add(dock, _shielded(DOCK_R, -DOCK_HALF, DOCK_HALF, across))
+    z_h = (z0 + z1) / 2
+    across = lambda m, s=1.0: S.place(m, (0.0, 0.0, z_h), axis=(0.0, s, 0.0))  # noqa: E731
+    r_w0 = HAVEN_R + SHELL_T
+    r_w1 = r_w0 + SHELTER_WATER
+    r_tank = r_w1 + HAVEN_TANK_T
+    r_b = r_tank + TUBE_STANDOFF
+    mid = r_tank + TUBE_STANDOFF / 2
+    shell = [across(_disc(r_w0, -HAVEN_HALF, HAVEN_HALF, S.N_AROUND, HAVEN_R))]
+    shell += [across(_disc(r_w0, HAVEN_HALF, HAVEN_HALF + 0.03, 64, PASSAGE_R), s) for s in (1.0, -1.0)]
+    water = [across(_disc(r_w1, -SHELTER_HALF, SHELTER_HALF, S.N_AROUND, r_w0))]
+    water += [  # a water wall across each end of the shelter, with a door
+        across(_disc(HAVEN_R - 0.01, SHELTER_HALF - SHELTER_WATER, SHELTER_HALF, 64, DOOR_R), s) for s in (1.0, -1.0)
+    ]
+    water = S.merge(water)
+    floor_z = z_h - HAVEN_FLOOR
+    fw = 2 * math.sqrt((HAVEN_R - 0.03) ** 2 - (HAVEN_FLOOR + DECK_T) ** 2)  # the floor's width, a chord of the shell
+    floor = S.box(-fw / 2, fw / 2, -HAVEN_HALF + 0.05, HAVEN_HALF - 0.05, floor_z - DECK_T, floor_z)
+    supplies_kg = CREW * CONSUMABLES_KG / 6 * HAVEN_RESERVE_DAYS / 365
+    rack_y = np.arange(SHELTER_HALF + 0.3, HAVEN_HALF - 1.1, 1.2)
+    racks = []
+    for sx in (1, -1):
+        for sy in (1, -1):
+            for y in rack_y:
+                xa, xb = sorted((sx * (fw / 2 - 0.05), sx * (fw / 2 - 1.05)))
+                ya, yb = sorted((sy * y, sy * (y + 1.0)))
+                racks.append(S.box(xa, xb, ya, yb, floor_z, floor_z + 1.8))
+    rack_m3 = sum(S.volume(r) for r in racks)
     ports, hatches = [], []
     port = S.merge(
         [
-            _disc(PASSAGE_R + 0.15, DOCK_HALF + 0.03, DOCK_HALF + PORT_LEN - 0.12, 48, PASSAGE_R),
-            _disc(RING_R, DOCK_HALF + PORT_LEN - 0.12, DOCK_HALF + PORT_LEN, 48, PASSAGE_R),
+            _disc(PASSAGE_R + 0.15, HAVEN_HALF + 0.03, HAVEN_HALF + PORT_LEN - 0.12, 48, PASSAGE_R),
+            _disc(RING_R, HAVEN_HALF + PORT_LEN - 0.12, HAVEN_HALF + PORT_LEN, 48, PASSAGE_R),
         ]
     )
     for s in (1.0, -1.0):
-        dock["aluminium 2219"].append(across(_disc(DOCK_R + SHELL_T, DOCK_HALF, DOCK_HALF + 0.03, 48, PASSAGE_R), s))
         ports.append(across(port, s))
-        hatches.append(across(_disc(PASSAGE_R, DOCK_HALF - 0.05, DOCK_HALF, 48), s))
-    ys = sorted({s * y for y in DOCK_STATIONS for s in (1.0, -1.0)})
+        hatches.append(across(_disc(PASSAGE_R, HAVEN_HALF - 0.05, HAVEN_HALF, 48), s))
+    people = [
+        S.place(S.revolve(PERSON, 16), (x, y, floor_z), axis=None) for x, y in ((0.6, 1.5), (-0.9, -2.2), (0.2, -0.6))
+    ]
+    ys = sorted({s * y for y in FRAME_STATIONS for s in (1.0, -1.0)})
     node = lambda sx, y, z: (sx * FRAME_X, y, z)  # noqa: E731
     frame = [(node(sx, ys[0], z), node(sx, ys[-1], z)) for sx in (1, -1) for z in (z0, z1)]  # four longerons
     for y in ys:  # a square at every station
@@ -1639,18 +1722,18 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
             if not any(ya < y_t < yb for y_t in tunnel_bays[z]):
                 frame.append((node(-1 if flip else 1, ya, z), node(1 if flip else -1, yb, z)))
 
-    # --- struts: the service truss's corners to the frame, the frame to each ship's lowest ring, ties between ships ---
+    # --- struts: the power module's corners to the frame, the frame to each ship's lowest ring, ties between ships ---
     rt = R_HULL - 0.1
     struts = []
     for k in range(8):
         a = math.radians(22.5 + 45 * k)
         cx, cy = rt * math.cos(a), rt * math.sin(a)
         struts += [
-            ((cx, cy, z_front), node(math.copysign(1, cx), math.copysign(st, cy), z0)) for st in DOCK_STATIONS[:2]
+            ((cx, cy, z_front), node(math.copysign(1, cx), math.copysign(st, cy), z0)) for st in FRAME_STATIONS[:2]
         ]
     zs = z_crew + 0.05
     for y_s in (Y_PAIR, -Y_PAIR):
-        stations = [math.copysign(st, y_s) for st in DOCK_STATIONS]
+        stations = [math.copysign(st, y_s) for st in FRAME_STATIONS]
         for i in range(12):
             a = math.radians(30.0 * i)
             px, py = rt * math.cos(a), y_s + rt * math.sin(a)
@@ -1669,13 +1752,13 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
     inertia = math.pi * (STRUT_R**4 - (STRUT_R - STRUT_WALL) ** 4) / 4
     euler = math.pi**2 * 76e9 * inertia / longest**2
 
-    # --- crew tubes: from the service compartment into the docking module, and from it up into each ship's aft dome ---
-    add(tubes, _shielded(TUBE_R, z_from - 0.05, z_d - DOCK_R + 0.05, lambda m: m))
+    # --- crew tubes: from the service compartment through the power module into the haven, and on up into each ship ---
+    add(tubes, _shielded(TUBE_R, z_from - 0.05, z_h - HAVEN_R + 0.05, lambda m: m))
     for y in (Y_PAIR, -Y_PAIR):
         add(
             tubes,
             _shielded(
-                TUBE_R, z_d + DOCK_R - 0.05, z_crew + c["aft_apex"] + 0.1, lambda m, y=y: S.place(m, (0.0, y, 0.0))
+                TUBE_R, z_h + HAVEN_R - 0.05, z_crew + c["aft_apex"] + 0.1, lambda m, y=y: S.place(m, (0.0, y, 0.0))
             ),
         )
     # --- the wide tubes between the ships, each in a cage ---
@@ -1701,31 +1784,23 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
             cages.append(((sx * cw, -ye, z - sx * cw), (sx * cw, ye, z + sx * cw)))  # a diagonal on each side face
         cages += [((-cw, -sz * ye, z + sz * cw), (cw, sz * ye, z + sz * cw)) for sz in (1, -1)]  # and fore and aft
 
-    # --- the safe haven: a water-jacketed room in the valley between the hulls, which both ships open into ---
-    hx, r_out = haven_axis()
-    w, ri = SHELTER_WATER, HAVEN_R
-    r_w0 = ri + SHELL_T
-    r_w1 = r_w0 + w
-    r_tank = r_w1 + HAVEN_TANK_T
-    levels = [z_crew + floors[i] for i in HAVEN_DECKS]
-    zb0 = levels[0] - DECK_T - w  # the barrel's ends: a slab of water under the lowest floor and over the top ceiling
-    zb1 = levels[-1] + DECK_PITCH - DECK_T + w
+    # --- the docking node: a pressurised room in the valley between the hulls, both ships open into it, a port outboard ---
+    hx, n_out = node_axis()
+    ri = DNODE_R
+    levels = [z_crew + floors[i] for i in DNODE_DECKS]
+    zb0 = levels[0] - DECK_T - 0.2
+    zb1 = levels[-1] + DECK_PITCH - DECK_T + 0.2
     at = lambda m: S.place(m, (hx, 0.0, 0.0))  # noqa: E731
-    shell = at(
+    n_shell = at(
         S.revolve(
-            S.wall(S.ellipse_dome(r_w0, HAVEN_DOME, zb0, False) + S.ellipse_dome(r_w0, HAVEN_DOME, zb1, True), SHELL_T)
+            S.wall(
+                S.ellipse_dome(ri + SHELL_T, DNODE_DOME, zb0, False)
+                + S.ellipse_dome(ri + SHELL_T, DNODE_DOME, zb1, True),
+                SHELL_T,
+            )
         )
     )
-    water = at(
-        S.merge(
-            [
-                _disc(r_w1, zb0, zb1, S.N_AROUND, r_w0),
-                _disc(ri - 0.01, zb0, zb0 + w, 64),
-                _disc(ri - 0.01, zb1 - w, zb1, 64),
-            ]
-        )
-    )
-    mid = r_tank + TUBE_STANDOFF / 2
+    n_mid = ri + SHELL_T + TUBE_STANDOFF / 2
     area = len(levels) * math.pi * ((ri - 0.03) ** 2 - WELL_R**2)
     reach = math.hypot(hx, Y_PAIR)
     collars = [
@@ -1737,8 +1812,22 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
         for y_s in (Y_PAIR, -Y_PAIR)
         for z in (levels[0], levels[-1])
     ]
-    rc = r_out + 0.33  # the cage: six longerons round the haven's outer side, tied to the hull at each edge
-    th = math.degrees(math.atan2(Y_PAIR, -hx))  # the hulls lie this far either side of +x, seen from the haven's axis
+    z_np = levels[1] + TUBE_DZ  # the node's port: outboard, on its middle level
+    neck = ri + SHELL_T + TUBE_STANDOFF + 0.3  # the adapter starts this far out, past the bumper
+    n_port = S.place(
+        S.merge(
+            [
+                _disc(PASSAGE_R + 0.15, ri - 0.05, neck + PORT_LEN - 0.12, 48, PASSAGE_R),
+                _disc(RING_R, neck + PORT_LEN - 0.12, neck + PORT_LEN, 48, PASSAGE_R),
+            ]
+        ),
+        (hx, 0.0, z_np),
+        axis=(-1.0, 0.0, 0.0),
+    )
+    n_hatch = S.place(_disc(PASSAGE_R, ri + SHELL_T, ri + SHELL_T + 0.05, 48), (hx, 0.0, z_np), axis=(-1.0, 0.0, 0.0))
+    x_port = hx - (neck + PORT_LEN)
+    rc = n_out + 0.33  # the cage: six longerons round the node's outer side, tied to the hull at each edge
+    th = math.degrees(math.atan2(Y_PAIR, -hx))  # the hulls lie this far either side of +x, seen from the node's axis
     angles = np.linspace(th + 45.0, 360.0 - th - 45.0, 6)
     zc = np.linspace(zb0, zb1, 4)
     pt = lambda a, z: (hx + rc * math.cos(math.radians(a)), rc * math.sin(math.radians(a)), z)  # noqa: E731
@@ -1746,6 +1835,8 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
     cage += [(pt(a, z), pt(b, z)) for z in zc for a, b in zip(angles, angles[1:])]
     for k, (za, zb) in enumerate(zip(zc, zc[1:])):
         for j, (a, b) in enumerate(zip(angles, angles[1:])):
+            if za < z_np < zb and a < 180.0 < b:  # leave the port's bay open
+                continue
             cage.append((pt(a, za), pt(b, zb)) if (j + k) % 2 else (pt(b, za), pt(a, zb)))
     for a, y_s in ((angles[0], Y_PAIR), (angles[-1], -Y_PAIR)):
         for z in zc:
@@ -1753,62 +1844,170 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
             vx, vy = p[0], p[1] - y_s
             n = math.hypot(vx, vy)
             cage.append((p, (R_HULL * vx / n, y_s + R_HULL * vy / n, z)))
-    people = [
-        at(S.place(S.revolve(PERSON, 16), (0.9, 0.3, levels[1]))),
-        at(S.place(S.revolve(PERSON, 16), (-0.8, -0.7, levels[0]))),
-    ]
+    n_people = [at(S.place(S.revolve(PERSON, 16), (0.9, 0.3, levels[1])))]
 
     light = lambda pairs: S.merge([S.tube(a, b, CAGE_R, CAGE_WALL, 8) for a, b in pairs])  # noqa: E731
     cage_tube = ("tube", f"{2000 * CAGE_R:.0f} mm across, {1000 * CAGE_WALL:.0f} mm wall", "assumed", "none")
-    y_port = DOCK_HALF + PORT_LEN
+    port_claims = lambda where: [  # noqa: E731
+        ("standard", "the international docking standard (IDSS)", "summary", FIG["docking passage radius"]["source"]),
+        ("passage", f"{2000 * PASSAGE_R:.0f} mm", "summary", FIG["docking passage radius"]["source"]),
+        ("height", f"{PORT_LEN} m", "summary", FIG["docking adapter height"]["source"]),
+        ("mass", f"{PORT_KG:.0f} kg each", "summary", FIG["docking adapter mass"]["source"]),
+        ("where", where, "illustrative", "the owner's layout, 2026-12-06"),
+        ("capture latches and guide petals", "not modelled", "illustrative", "none"),
+    ]
+    y_port = HAVEN_HALF + PORT_LEN
+    water_kg = S.volume(water) * 1000.0
     parts = [
-        *[
-            Part(
-                f"dock-{mat.replace(' ', '-')}",
-                f"Docking module: {label}",
-                "docking",
-                mat,
-                S.merge(ms),
-                tag,
-                claims,
-                thick,
-            )
-            for mat, ms in dock.items()
-            for label, tag, claims, thick in [_layer(mat, 2 * DOCK_R)]
-        ],
         Part(
-            "dock-ports",
-            "Docking ports, one at each end",
-            "docking",
+            "haven-shell",
+            "Safe haven pressure shell",
+            "haven",
+            "aluminium 2219",
+            S.merge(shell),
+            "derived",
+            [
+                (
+                    "inside",
+                    f"{2 * HAVEN_R:.1f} m across, {2 * HAVEN_HALF:.0f} m long, lying across the ship",
+                    "assumed",
+                    FIG["safe haven inside radius"]["source"],
+                ),
+                ("wall", f"{1000 * SHELL_T:.0f} mm", "summary", FIG["pressure shell"]["source"]),
+                (
+                    "purpose",
+                    "the storm shelter for all the crew, their refuge if a Starship loses its air, the ship's water store and a "
+                    "reserve of supplies; it docks visitors at both ends",
+                    "illustrative",
+                    "the owner's layout, 2026-12-06",
+                ),
+                ("its own air and power", "not modelled", "illustrative", "none"),
+            ],
+            1000 * SHELL_T,
+        ),
+        Part(
+            "haven-water",
+            "Safe haven water: shelter walls and the ship's water store",
+            "haven",
+            "water",
+            water,
+            "assumed",
+            [
+                (
+                    "where",
+                    f"{1000 * SHELTER_WATER:.0f} mm round the {2 * SHELTER_HALF:.0f} m shelter in the middle, and a wall across each end",
+                    "assumed",
+                    FIG["storm shelter water wall"]["source"],
+                ),
+                (
+                    "store",
+                    f"{water_kg / 1e3:.1f} t; life support draws from it and returns to it, so the walls stay full",
+                    "derived",
+                    "the solid's volume",
+                ),
+            ],
+            1000 * SHELTER_WATER,
+        ),
+        Part(
+            "haven-tank",
+            "Safe haven water tank wall",
+            "haven",
+            "aluminium 6061",
+            across(_disc(r_tank, -SHELTER_HALF, SHELTER_HALF, S.N_AROUND, r_w1)),
+            "assumed",
+            [
+                ("wall", f"{1000 * HAVEN_TANK_T:.0f} mm", "assumed", "none"),
+                ("baffles", "not modelled", "illustrative", "none"),
+            ],
+            1000 * HAVEN_TANK_T,
+        ),
+        Part(
+            "haven-blanket",
+            "Safe haven shield blanket",
+            "haven",
+            "shield blanket",
+            across(
+                _disc(mid + WHIPPLE_BLANKET_T / 2, -HAVEN_HALF, HAVEN_HALF, S.N_AROUND, mid - WHIPPLE_BLANKET_T / 2)
+            ),
+            "summary",
+            _layer("shield blanket", 0.0)[2],
+            1000 * WHIPPLE_BLANKET_T,
+        ),
+        Part(
+            "haven-bumper",
+            "Safe haven debris bumper",
+            "haven",
+            "aluminium 6061",
+            across(_disc(r_b + TUBE_BUMPER_T, -HAVEN_HALF, HAVEN_HALF, S.N_AROUND, r_b)),
+            "assumed",
+            _layer("aluminium 6061", 0.0)[2],
+            1000 * TUBE_BUMPER_T,
+        ),
+        Part(
+            "haven-floor",
+            "Safe haven floor",
+            "haven",
+            "sandwich panel",
+            floor,
+            "assumed",
+            [
+                (
+                    "floor",
+                    f"{fw:.1f} m wide, {HAVEN_FLOOR:.1f} m aft of the axis: aft is down under thrust",
+                    "derived",
+                    "a chord of the shell",
+                ),
+                (
+                    "shelter",
+                    f"{fw * 2 * SHELTER_HALF:.0f} m2 inside the water walls, {fw * 2 * SHELTER_HALF / CREW:.1f} m2 for each of {CREW}",
+                    "derived",
+                    FIG["storm shelter floor per person"]["source"],
+                ),
+            ],
+            1000 * DECK_T,
+        ),
+        Part(
+            "haven-supplies",
+            f"Safe haven reserve supplies, {HAVEN_RESERVE_DAYS:.0f} days",
+            "haven",
+            "packed supplies",
+            S.merge(racks),
+            "derived",
+            [
+                (
+                    "mass",
+                    f"{supplies_kg / 1e3:.1f} t: {HAVEN_RESERVE_DAYS:.0f} days for {CREW}",
+                    "derived",
+                    FIG["crew consumables, six crew for a year"]["source"],
+                ),
+                (
+                    "racks",
+                    f"{len(racks)} in the two end bays, room for {rack_m3 * SUPPLY_RHO / 1e3:.0f} t",
+                    "assumed",
+                    FIG["packed supplies density"]["source"],
+                ),
+                ("why", FIG["supplies kept in the safe haven"]["source"], "assumed", "none"),
+            ],
+            None,
+            [(0.0, 0.0, 0.0, 0.0)],
+            supplies_kg,
+        ),
+        Part(
+            "haven-ports",
+            "Safe haven docking ports, one at each end",
+            "haven",
             "aluminium 6061",
             S.merge(ports),
             "summary",
-            [
-                (
-                    "standard",
-                    "the international docking standard (IDSS)",
-                    "summary",
-                    FIG["docking passage radius"]["source"],
-                ),
-                ("passage", f"{2000 * PASSAGE_R:.0f} mm", "summary", FIG["docking passage radius"]["source"]),
-                ("height", f"{PORT_LEN} m", "summary", FIG["docking adapter height"]["source"]),
-                ("mass", f"{PORT_KG:.0f} kg each", "summary", FIG["docking adapter mass"]["source"]),
-                (
-                    "where",
-                    f"at the ends of the docking module, {y_port:.1f} m either side of Drover's axis, behind both Starships",
-                    "illustrative",
-                    "the owner's sketch, 2026-12-06",
-                ),
-                ("capture latches and guide petals", "not modelled", "illustrative", "none"),
-            ],
+            port_claims(f"at the haven's ends, {y_port:.1f} m either side of Drover's axis, behind both Starships"),
             150.0,
             [(0.0, 0.0, 0.0, 0.0)],
             2 * PORT_KG,
         ),
         Part(
-            "dock-hatches",
-            "Docking hatches",
-            "docking",
+            "haven-hatches",
+            "Safe haven docking hatches",
+            "haven",
             "hatch",
             S.merge(hatches),
             "illustrative",
@@ -1816,16 +2015,16 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
             50.0,
         ),
         Part(
-            "dock-frame",
-            "Docking module frame",
-            "docking",
+            "haven-frame",
+            "Safe haven frame",
+            "haven",
             "aluminium-lithium 2195",
             S.merge([S.tube(a, b, STRUT_R, STRUT_WALL, 12) for a, b in frame]),
             "illustrative",
             [
                 (
                     "frame",
-                    f"a box {2 * FRAME_X:.1f} m square and {2 * DOCK_HALF:.0f} m long round the module, braced in every bay, "
+                    f"a box {2 * FRAME_X:.1f} m square and {2 * HAVEN_HALF:.0f} m long round the haven, braced in every bay, "
                     "open where the tunnels pass",
                     "illustrative",
                     "the owner's ask: the service section's skeleton frame",
@@ -1838,12 +2037,21 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
                 ),
                 (
                     "role",
-                    "it is also the mount: the service section pushes on its aft face, the Starships sit on its forward face",
+                    "it is also the mount: the power module pushes on its aft face, the Starships sit on its forward face",
                     "illustrative",
                     "none",
                 ),
             ],
             1000 * STRUT_WALL,
+        ),
+        Part(
+            "haven-people",
+            "Safe haven: people, 1.8 m",
+            "haven",
+            "person",
+            S.merge(people),
+            "illustrative",
+            [("why", "for scale", "illustrative", "none")],
         ),
         *[
             Part(f"tubes-{mat.replace(' ', '-')}", f"Crew tubes: {label}", "crew", mat, S.merge(ms), tag, claims, thick)
@@ -1892,7 +2100,7 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
             [
                 (
                     "layout",
-                    "struts from the service truss's corners to the docking frame, from the frame to each ship's lowest ring, "
+                    "struts from the power module's corners to the haven's frame, from the frame to each ship's lowest ring, "
                     "and six ties between the hulls",
                     "illustrative",
                     "none",
@@ -1913,118 +2121,71 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
             ],
             1000 * STRUT_WALL,
         ),
-    ]
-    haven = [
         Part(
-            "haven-shell",
-            "Safe haven pressure shell",
-            "haven",
+            "node-shell",
+            "Docking node pressure shell",
+            "docking",
             "aluminium 2219",
-            shell,
-            "derived",
+            n_shell,
+            "assumed",
             [
                 (
                     "inside",
                     f"{2 * ri:.1f} m across, three levels, {area:.0f} m2 of floor",
-                    "derived",
-                    FIG["safe haven inside radius"]["source"],
+                    "assumed",
+                    FIG["docking node inside radius"]["source"],
                 ),
                 ("wall", f"{1000 * SHELL_T:.0f} mm", "summary", FIG["pressure shell"]["source"]),
                 (
                     "purpose",
-                    "the storm shelter for all the crew, and their refuge if either Starship loses its air: both ships open into it",
+                    "a second docking port, and a way between the ships at two levels besides the tubes",
                     "illustrative",
-                    "the owner asked for a module both ships connect to, 2026-12-06",
+                    "the owner's layout, 2026-12-06",
                 ),
-                ("its own air, power and stores", "not modelled", "illustrative", "none"),
             ],
             1000 * SHELL_T,
         ),
         Part(
-            "haven-water",
-            "Safe haven water jacket: the ship's water store",
-            "haven",
-            "water",
-            water,
-            "assumed",
-            [
-                (
-                    "water",
-                    f"{1000 * w:.0f} mm all round, under the floor and over the ceiling",
-                    "assumed",
-                    FIG["storm shelter water wall"]["source"],
-                ),
-                (
-                    "store",
-                    f"{S.volume(water):.1f} t, the ship's reserve; life support draws from it and returns to it, so the wall stays full",
-                    "derived",
-                    "the solid's volume",
-                ),
-            ],
-            1000 * w,
-        ),
-        Part(
-            "haven-tank",
-            "Safe haven water tank wall",
-            "haven",
-            "aluminium 6061",
-            at(_disc(r_tank, zb0, zb1, S.N_AROUND, r_w1)),
-            "assumed",
-            [
-                ("wall", f"{1000 * HAVEN_TANK_T:.0f} mm", "assumed", "none"),
-                ("end rings and baffles", "not modelled", "illustrative", "none"),
-            ],
-            1000 * HAVEN_TANK_T,
-        ),
-        Part(
-            "haven-blanket",
-            "Safe haven shield blanket",
-            "haven",
+            "node-blanket",
+            "Docking node shield blanket",
+            "docking",
             "shield blanket",
-            at(_disc(mid + WHIPPLE_BLANKET_T / 2, zb0, zb1, S.N_AROUND, mid - WHIPPLE_BLANKET_T / 2)),
+            at(_disc(n_mid + WHIPPLE_BLANKET_T / 2, zb0, zb1, S.N_AROUND, n_mid - WHIPPLE_BLANKET_T / 2)),
             "summary",
             _layer("shield blanket", 0.0)[2],
             1000 * WHIPPLE_BLANKET_T,
         ),
         Part(
-            "haven-bumper",
-            "Safe haven debris bumper",
-            "haven",
+            "node-bumper",
+            "Docking node debris bumper",
+            "docking",
             "aluminium 6061",
-            at(_disc(r_out, zb0, zb1, S.N_AROUND, r_out - TUBE_BUMPER_T)),
+            at(_disc(n_out, zb0, zb1, S.N_AROUND, n_out - TUBE_BUMPER_T)),
             "assumed",
             _layer("aluminium 6061", 0.0)[2],
             1000 * TUBE_BUMPER_T,
         ),
         Part(
-            "haven-decks",
-            "Safe haven levels, three",
-            "haven",
+            "node-decks",
+            "Docking node levels, three",
+            "docking",
             "sandwich panel",
             at(S.merge([_disc(ri - 0.03, z - DECK_T, z, 64, WELL_R) for z in levels])),
             "assumed",
-            [
-                (
-                    "floor",
-                    f"{area:.0f} m2, {area / CREW:.2f} m2 for each of {CREW}",
-                    "derived",
-                    FIG["storm shelter floor per person"]["source"],
-                ),
-                ("heights", "level with three of the Starships' decks", "illustrative", "none"),
-            ],
+            [("heights", "level with three of the Starships' decks", "illustrative", "none")],
             1000 * DECK_T,
         ),
         Part(
-            "haven-collars",
-            "Collars from the haven into each Starship, four",
-            "haven",
+            "node-collars",
+            "Collars from the node into each Starship, four",
+            "docking",
             "aluminium 2219",
             S.merge(collars),
             "illustrative",
             [
                 (
                     "where",
-                    "its lowest and highest levels open into both ships, so there are two ways in from each",
+                    "its lowest and highest levels open into both ships, two ways in from each",
                     "illustrative",
                     "none",
                 ),
@@ -2034,16 +2195,40 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
             1000 * SHELL_T,
         ),
         Part(
-            "haven-cage",
-            "Safe haven cage",
-            "haven",
+            "node-port",
+            "Docking node port, facing outboard",
+            "docking",
+            "aluminium 6061",
+            n_port,
+            "summary",
+            port_claims(
+                f"on the node's middle level, facing out from the valley between the hulls, {-x_port:.1f} m from the axis"
+            ),
+            150.0,
+            [(0.0, 0.0, 0.0, 0.0)],
+            PORT_KG,
+        ),
+        Part(
+            "node-hatch",
+            "Docking node hatch",
+            "docking",
+            "hatch",
+            n_hatch,
+            "illustrative",
+            [("size", f"{2000 * PASSAGE_R:.0f} mm, 50 mm thick", "illustrative", "fills the standard passage")],
+            50.0,
+        ),
+        Part(
+            "node-cage",
+            "Docking node cage",
+            "docking",
             "aluminium-lithium 2195",
             light(cage),
             "illustrative",
             [
                 (
                     "frame",
-                    "six longerons round the haven's outer side, hoops and diagonals between them, tied to each hull",
+                    "six longerons round the node's outer side, hoops and diagonals, open round the port, tied to each hull",
                     "illustrative",
                     "the owner's ask, 2026-12-06",
                 ),
@@ -2052,21 +2237,29 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
             1000 * CAGE_WALL,
         ),
         Part(
-            "haven-people",
-            "Safe haven: people, 1.8 m",
-            "haven",
+            "node-people",
+            "Docking node: a person, 1.8 m",
+            "docking",
             "person",
-            S.merge(people),
+            S.merge(n_people),
             "illustrative",
             [("why", "for scale", "illustrative", "none")],
         ),
     ]
-    haven_kg = sum(p.total_kg for p in haven)
-    return parts + haven, dict(
-        dock=dict(z=z_d, y_port=y_port, z0=z0, z1=z1),
+    haven_kg = sum(p.total_kg for p in parts if p.group == "haven")
+    return parts, dict(
         haven=dict(
-            x=hx, r_out=r_out, z=(zb0, zb1), levels=levels, area=area, water_kg=S.volume(water) * 1000.0, kg=haven_kg
+            z=z_h,
+            z0=z0,
+            z1=z1,
+            y_port=y_port,
+            water_kg=water_kg,
+            supplies_kg=supplies_kg,
+            rack_kg=rack_m3 * SUPPLY_RHO,
+            shelter_m2=fw * 2 * SHELTER_HALF,
+            kg=haven_kg,
         ),
+        node=dict(x=hx, r_out=n_out, z=(zb0, zb1), levels=levels, area=area, port_x=x_port, port_z=z_np),
     )
 
 
@@ -2096,18 +2289,22 @@ def ship() -> tuple:
     for p in t_parts:
         p.places = [(0.0, 0.0, z, 0.0) for z in z_tank]
     s_parts, svc = service()
+    p_parts, pwr = power_module()
     z_svc = z_tank[-1] + t["length"] + DOCK_SKIRT  # the service section starts at the last tank's skirt
-    forward_kg = sum(p.total_kg for p in c_parts + s_parts)
+    forward_kg = sum(p.total_kg for p in c_parts + s_parts + p_parts)
     accel = N_ENGINES * THRUST_N / (AFTER_BURN_KG - MODULE_KG + forward_kg)  # the departure burn's highest acceleration
     for p in s_parts:
         p.places = [(x, y, z + z_svc, a) for x, y, z, a in p.places]
-    z_crew = z_svc + svc["length"] + MOUNT_LEN  # the Starships' skirts start here
+    z_pwr = z_svc + svc["length"]  # the power module follows the service section
+    for p in p_parts:
+        p.places = [(x, y, z + z_pwr, a) for x, y, z, a in p.places]
+    z_crew = z_pwr + pwr["length"] + MOUNT_LEN  # the Starships' skirts start here
     for p in c_parts:
         p.places = [(x, y, z + z_crew, a) for x, y, z, a in p.places]
     crew_kg = sum(p.total_kg for p in c_parts)
-    link_parts, links = crew_links(z_svc + svc["length"], z_svc + svc["apex_fwd"], crew_kg * accel, z_crew, crew)
+    link_parts, links = crew_links(z_pwr + pwr["length"], z_svc + svc["apex_fwd"], crew_kg * accel, z_crew, crew)
     c_parts += link_parts
-    c_parts += s_parts
+    c_parts += s_parts + p_parts
     SURFACES.update({f"pair-{k}": _shifted(SS.SURFACES[k], z_crew) for k in ("ring", "nose") if k in SS.SURFACES})
 
     # the shadow shield: one plate per engine, just big enough to shade the whole ship from that engine's core
@@ -2304,8 +2501,10 @@ def ship() -> tuple:
         hydrogen_mfp=MU_H * column / 10.0,
         strut_euler_n=euler,
         mounts=mounts,
-        dock=dict(links["dock"], load_n=forward_kg * accel),
-        haven=links["haven"],
+        haven=dict(links["haven"], load_n=forward_kg * accel),
+        node=links["node"],
+        z_pwr=z_pwr,
+        array_rings=[z_svc + svc["length"] / 2, z_pwr + pwr["length"] / 2],
         svc=svc,
         z_svc=z_svc,
     )
@@ -2337,7 +2536,7 @@ def shadow_clearance_m(points, d) -> float:
 
 
 def arrays(d) -> tuple:
-    """Eight solar array wings, four on each of two collars: round the skirts after tanks 3 and 4.
+    """Eight solar array wings, four on each of two collars: on the service section and on the power module.
 
     Each wing is laid out like a space station wing: two blankets either side of a mast, their boxes at the
     root and the lids at the tip. The eight share the owner's area. One wing is built pointing along +x with its
@@ -2348,7 +2547,7 @@ def arrays(d) -> tuple:
     gap = WING_W - 2 * BLANKET_W  # between the blankets, where the mast runs
     iss_area = 2 * BLANKET_W * (ISS_WING_LEN - BOX_H - LID_H)
     wing_kg = ISS_WING_KG * area / iss_area
-    z_rings = [d["z_tank"][after - 1] + d["tank"]["length"] + DOME_GAP / 2 for after, _ in ARRAY_RINGS]
+    z_rings = d["array_rings"]
     r0 = R_HULL + COLLAR_T
     r_joint = r0 + BOOM_LEN
     r_box = r_joint + GIMBAL_LEN
@@ -2388,9 +2587,7 @@ def arrays(d) -> tuple:
     stowed = shadow_clearance_m(
         np.vstack([S.place(m, (x, y, z), turn_deg=a)[0] for m in stowed_parts for x, y, z, a in places]), d
     )
-    clear_of_ports = (
-        d["dock"]["z"] - FRAME_X - (max(z_rings) + WING_W / 2)
-    )  # from the wings' forward edge to the ports' rings
+    clear_of_ports = d["haven"]["z0"] - (max(z_rings) + WING_W / 2)  # from the wings' forward edge to the ports' rings
     power = {au: ARRAY_AREA * ARRAY_W_M2_MARS * (MARS_AU / au) ** 2 for au in (1.0, MARS_AU, CERES_AU)}
     shadow = (
         "in the shield's shadow",
@@ -2535,8 +2732,8 @@ def arrays(d) -> tuple:
             [
                 (
                     "place",
-                    f"round the skirts after tanks {ARRAY_RINGS[0][0]} and {ARRAY_RINGS[1][0]}, the forward wings "
-                    f"{clear_of_ports:.0f} m aft of the docking ports",
+                    f"on the {ARRAY_RINGS[0][0]}'s and the {ARRAY_RINGS[1][0]}'s frames, the forward wings ending "
+                    f"{clear_of_ports:.1f} m short of the safe haven's frame",
                     "illustrative",
                     "the owner's choice, 2026-12-05, to keep the docking approach clear; NASA's designs carry them at the crew end",
                 ),
@@ -2585,9 +2782,9 @@ def views() -> list:
             eye=(-370, 95, length / 2 - 115),
             cut=None,
             note=f"{length:.1f} m from the nozzle exits to the noses of the Starships, 9 m across the tanks. "
-            "Aft to nose: three engines, their shields, the thrust truss, six hydrogen tanks with eight solar wings after the third "
-            "and fifth, the service section, the docking module, and two Starships side by side for the crew with a safe haven "
-            "between them.",
+            "Aft to nose: three engines, their shields, the thrust truss, six hydrogen tanks, the service section and the power "
+            "module, each with four solar wings, the safe haven lying across the ship, and two Starships side by side for the "
+            "crew with a docking node between them.",
         ),
         dict(
             key="engines",
@@ -2652,8 +2849,8 @@ def views() -> list:
             eye=(-72, 44, zc0 - 18),
             cut=None,
             note=f"Two Starships side by side, {PAIR_GAP:.0f} m apart, emptied of engines, heat shield and propellant: all "
-            f"{len(crew['floors'])} decks of each are living space. Their maneuvering thrusters stay. A mount and a tunnel join them "
-            "to the docking module behind. The safe haven lies in the valley between the hulls, and two caged tubes cross the gap.",
+            f"{len(crew['floors'])} decks of each are living space. Their maneuvering thrusters stay. They sit on the safe haven's "
+            "frame behind them; the docking node lies in the valley between the hulls, and two caged tubes cross the gap.",
         ),
         dict(
             key="crew-cutaway",
@@ -2664,7 +2861,7 @@ def views() -> list:
             note="Cut down the middle, nose to the right. The upper ship is the living ship: life support, stores, showers, "
             "cabins, a gym, galley, communal decks and the bridge low in the nose. The lower is the "
             "working ship: life support, airlock, green hydroponics racks, gym, workshop, medical bay and an observation deck. "
-            "Two wide tubes cross between them; the safe haven lies on the near side and is cut away here. Under thrust, down is toward "
+            "Two wide tubes cross between them; the docking node lies on the near side and is cut away here. Under thrust, down is toward "
             "the engines.",
         ),
         dict(
@@ -2693,25 +2890,34 @@ def views() -> list:
             note="The living ship's bridge, on the first wide deck of the nose: consoles and seats round the outboard side.",
         ),
         dict(
-            key="docking",
-            label="Docking module",
-            target=(0, 0, d["dock"]["z"]),
-            eye=(-30, 26, d["dock"]["z"] - 22),
+            key="haven",
+            label="Safe haven",
+            target=(0, 0, d["haven"]["z"]),
+            eye=(-32, 28, d["haven"]["z"] - 24),
             cut=None,
-            note=f"A gallery {2 * DOCK_R:.0f} m across lies crosswise behind both Starships, inside the same skeleton frame as the "
-            f"service section. A docking port to the international standard ({2000 * PASSAGE_R:.0f} mm hatch) stands at each end, "
-            f"{d['dock']['y_port']:.1f} m either side of the axis, so visiting craft come in from the side. A tunnel leads aft "
-            "to the service compartment and one leads forward into each ship.",
+            note=f"The safe haven lies crosswise behind both Starships, {2 * HAVEN_R:.1f} m across, in the same skeleton frame as the "
+            f"service section. Water walls its middle {2 * SHELTER_HALF:.0f} m, where all {CREW} shelter in a solar storm; reserve "
+            f"supplies fill its ends. A docking port stands at each end, {d['haven']['y_port']:.1f} m either side of the axis.",
         ),
         dict(
-            key="haven",
+            key="haven-inside",
             label="Safe haven, cut open",
-            target=(d["haven"]["x"], 0, sum(d["haven"]["z"]) / 2),
-            eye=(d["haven"]["x"] - 17, 3, sum(d["haven"]["z"]) / 2 - 7),
-            cut=("lengthwise", d["haven"]["x"]),
-            note=f"The safe haven lies in the valley between the two hulls: three levels inside {1000 * SHELTER_WATER:.0f} mm of "
-            f"water, {d['haven']['water_kg'] / 1e3:.0f} t, which is also the ship's water store. Both Starships open into its "
-            f"lowest and highest levels. All {CREW} shelter here in a solar storm, or if either ship loses its air.",
+            target=(0, 0, d["haven"]["z"]),
+            eye=(-13, 6, d["haven"]["z"] - 2),
+            cut=("lengthwise", 0.0),
+            note=f"Cut down the middle. The shelter in the haven's middle has {1000 * SHELTER_WATER:.0f} mm of water all round "
+            f"({d['haven']['water_kg'] / 1e3:.0f} t, the ship's water store) and a floor on the aft side, which is down under thrust. "
+            f"Racks of reserve supplies stand in the end bays, behind water walls with doors. Tunnels lead aft to the service "
+            "compartment and forward into each Starship.",
+        ),
+        dict(
+            key="docking-node",
+            label="Docking node",
+            target=(d["node"]["x"], 0, sum(d["node"]["z"]) / 2),
+            eye=(d["node"]["x"] - 26, 8, sum(d["node"]["z"]) / 2 - 12),
+            cut=None,
+            note=f"A three-level node in the valley between the hulls, which both Starships open into at two levels. Its port faces "
+            f"outboard, {-d['node']['port_x']:.1f} m from the axis, so visiting craft come in from the side, clear of the hulls.",
         ),
         dict(
             key="crew-tubes",
@@ -2730,7 +2936,7 @@ def views() -> list:
             eye=(-17, 9, d["z_svc"] - 4),
             cut=("lengthwise", 0.0),
             note=f"An open truss round a pressurised compartment between the last tank and the Starships, which the crew "
-            f"climb down into from the docking module. Inside: a year's supplies for {CREW} on racks round the wall. Outside: {d['svc']['n_batt']} battery units "
+            f"climb down into from the safe haven. Inside: a year's supplies for {CREW} on racks round the wall. Outside: {d['svc']['n_batt']} battery units "
             "on rails, checked through portholes.",
         ),
         dict(
@@ -2739,9 +2945,8 @@ def views() -> list:
             target=(0, 0, sum(a["z"]) / 2),
             eye=(-150, 100, sum(a["z"]) / 2 - 120),
             cut=None,
-            note=f"Eight wings laid out like the space station's, {a['span']:.0f} m tip to tip, four on each of two collars "
-            f"after tanks {ARRAY_RINGS[0][0]} and {ARRAY_RINGS[1][0]}, the forward ones {a['clear_of_ports']:.0f} m aft of the docking "
-            f"ports. {ARRAY_AREA:,.0f} m2 of blanket give {a['power'][MARS_AU] / 1e3:.0f} kW at Mars against the "
+            note=f"Eight wings laid out like the space station's, {a['span']:.0f} m tip to tip, four on each of two modules "
+            f"on the {ARRAY_RINGS[0][0]} and the {ARRAY_RINGS[1][0]}, turned 45 degrees off the haven's ports. {ARRAY_AREA:,.0f} m2 of blanket give {a['power'][MARS_AU] / 1e3:.0f} kW at Mars against the "
             f"{POWER_NEED_W / 1e3:.0f} kW the ship needs. Each turns on its gimbal to face the Sun, and rolls up for a burn.",
         ),
     ]
@@ -2788,7 +2993,7 @@ def summary() -> dict:
     power_kg = sum(p.total_kg for p in parts if p.group == "power")
     dock_kg = sum(p.total_kg for p in parts if p.group == "docking")
     svc_kg = sum(p.total_kg for p in parts if p.group == "service")
-    hv = d["haven"]
+    hv, nd = d["haven"], d["node"]
     findings = [
         f"Length. Domed tank ends, {100 * ULLAGE:.0f}% ullage, the {SERVICE_LEN:.0f} m service section and the "
         f"{d['crew']['length']:.1f} m Starships make the ship {d['length']:.1f} m long. The fleet layout's flat-ended tanks "
@@ -2808,38 +3013,37 @@ def summary() -> dict:
         f"hulls, nose cones, aft domes and maneuvering thrusters and become {len(d['crew']['floors'])} decks each, "
         f"{d['crew']['deck_area']:,.0f} m2 of floor per ship. The living ship holds {cabins} cabins, showers, the galley, communal decks "
         "with windows, a gym and the bridge; the working ship holds life support, the airlock, hydroponics, a gym, "
-        "workshops and a medical bay. Two wide tubes and the safe haven join them, and a tunnel from each leads aft to the docking "
-        "module. Cabin pressure puts "
+        "workshops and a medical bay. Two wide tubes and the docking node join them, and a tunnel from each leads aft to the safe "
+        "haven. Cabin pressure puts "
         f"{d['crew']['hoop'] / 1e6:.0f} MPa in the hull wall.",
         f"Crew section mass. The pair weighs {crew_kg / 1e3:.0f} t as modelled, {steel_kg / 1e3:.0f} t of it Starship steel. With the "
-        f"service section, docking module, safe haven and arrays the row is {kg['crew'] / 1e3:.0f} t against the fleet's {MODULE_KG / 1e3:.0f} t crew module. "
+        f"service section, power module, safe haven, docking node and arrays the row is {kg['crew'] / 1e3:.0f} t against the fleet's {MODULE_KG / 1e3:.0f} t crew module. "
         f"Carrying the same hydrogen, Drover leaves at {(total + extra) / 1e3:,.0f} t instead of {total / 1e3:,.0f} t, and its ideal "
         f"speed change with every tank emptied falls from {dv(total):.1f} to {dv(total + extra):.1f} km/s, so every trip gets slower; "
         "the fleet benchmark must be rerun for the new times. Not modelled yet: life support machinery, power systems and what "
         "the Starships' own stores hold; the year's supplies are in the service section.",
-        f"Docking module. A gallery {2 * DOCK_R:.0f} m across and {2 * DOCK_HALF:.0f} m long lies crosswise behind both Starships in a "
-        f"box frame like the service section's, with a port to the international docking standard at each end, "
-        f"{d['dock']['y_port']:.1f} m either side of the axis. Visiting craft come in from the side, {a['clear_of_ports']:.0f} m "
-        f"forward of the nearest solar wing. The frame is also the mount: the service section pushes on its aft face and the "
-        f"Starships sit on its forward face. It weighs {dock_kg / 1e3:.1f} t, counted with the crew section.",
-        f"Safe haven. A room in the valley between the hulls that both Starships open into, at two levels each: three levels, "
-        f"{hv['area']:.0f} m2 of floor, inside {1000 * SHELTER_WATER:.0f} mm of water all round. The {hv['water_kg'] / 1e3:.0f} t of "
-        f"water is the ship's store as well as the shield, so the storm shelter that stood in the living ship is gone. All "
-        f"{CREW} can sit out a solar storm here, or wait here and in the other ship if one Starship loses its air. It weighs "
-        f"{hv['kg'] / 1e3:.0f} t and lies {-hv['x']:.1f} m off the axis, which moves the ship's centre of mass "
-        f"{1000 * hv['kg'] * -hv['x'] / (total + extra):.0f} mm sideways; the engines' swivel takes that up. Its own air, power "
-        "and stores are not modelled.",
+        f"Safe haven. A module {2 * HAVEN_R:.1f} m across and {2 * HAVEN_HALF:.0f} m long lies crosswise behind both Starships, "
+        f"in a box frame like the service section's that is also the mount. Its middle {2 * SHELTER_HALF:.0f} m is the shelter: "
+        f"{hv['shelter_m2']:.0f} m2 of floor inside {1000 * SHELTER_WATER:.0f} mm of water all round, where all {CREW} sit out a "
+        f"solar storm, or wait if a Starship loses its air. The {hv['water_kg'] / 1e3:.0f} t of water is the ship's store as well "
+        f"as the shield. Its end bays hold {hv['supplies_kg'] / 1e3:.1f} t of reserve supplies, {HAVEN_RESERVE_DAYS:.0f} days for "
+        f"the crew. A port to the international docking standard stands at each end, {hv['y_port']:.1f} m either side of the "
+        f"axis. It weighs {hv['kg'] / 1e3:.0f} t, counted with the crew section; its own air and power are not modelled.",
+        f"Docking node. The module between the hulls is now the docking node: three levels that both Starships open into, "
+        f"with a port facing outboard {-nd['port_x']:.1f} m from the axis, a second place to dock besides the haven's two. It "
+        f"weighs {dock_kg / 1e3:.1f} t and lies {-nd['x']:.1f} m off the axis, which moves the ship's centre of mass "
+        f"{1000 * dock_kg * -nd['x'] / (total + extra):.0f} mm sideways; the engines' swivel takes that up.",
         f"Crew tubes. The two tubes between the ships are now {2 * BETWEEN_R:.0f} m across, with {1000 * HDPE_T:.0f} mm of "
         f"polyethylene ({HDPE_T * 95:.0f} g/cm2) under a stuffed Whipple shield like the station's, each in its own cage. With the "
-        "haven and the docking module there are four separate ways between the ships. The tunnels to the docking module keep "
+        "docking node and the safe haven there are four separate ways between the ships. The tunnels to the haven keep "
         f"the {2 * TUBE_R:.1f} m bore and the Whipple shield.",
         f"Power. {CREW} people need {POWER_NEED_W / 1e3:.0f} kW: {LIFE_W / 1e3:.0f} kW of life support each and "
         f"{(COOLER_W + COMMS_W) / 1e3:.0f} kW for the boil-off coolers and communications, as NASA's DRA 5.0 budgets them. "
         f"{ARRAY_AREA:,.0f} m2 of arrays on eight wings give {a['power'][1.0] / 1e3:,.0f} kW near Earth, "
         f"{a['power'][MARS_AU] / 1e3:.0f} kW at Mars and {a['power'][CERES_AU] / 1e3:.0f} kW at Ceres, "
         f"{100 * a['power'][CERES_AU] / POWER_NEED_W:.0f}% of the need there. The wings weigh {power_kg / 1e3:.1f} t and span "
-        f"{a['span']:.0f} m tip to tip; the forward ring is {a['clear_of_ports']:.0f} m aft of the docking ports. Deployed, their tips "
-        f"stick {-1000 * a['clearance']:.0f} mm out of the shield's shadow at the plate, so they roll up for every burn (rolled up "
+        f"{a['span']:.0f} m tip to tip, four on the service section and four on a {PWR_LEN:.0f} m power module after it. Deployed, "
+        f"their tips stick {-1000 * a['clearance']:.0f} mm out of the shield's shadow at the plate, so they roll up for every burn (rolled up "
         f"they are {1000 * a['stowed_clearance']:.0f} mm inside it), and {d['svc']['n_batt']} station-type batteries, "
         f"{d['svc']['energy_kwh']:,.0f} kWh, carry the ship through the longest burn.",
         f"Service section. An {SERVICE_LEN:.0f} m open truss between the last tank and the Starships, round a compartment the "
