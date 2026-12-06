@@ -212,6 +212,51 @@ BLANKET_T = fig("blanket thickness drawn", 0.002, "m", "illustrative", "a real b
 BOOM_LEN = fig("array boom length", 1.2, "m", "assumed", "clears the crew module's bumper")
 GIMBAL_KG = fig("array gimbal mass", 150.0, "kg", "assumed", "none")
 WING_SPLIT = dict(blankets=0.55, mast=0.25, boxes=0.20)  # assumed shares of a wing's mass
+# --- the docking section ---
+NODE_R = fig(
+    "docking node radius",
+    2.2,
+    "m",
+    "summary",
+    "the space station's Harmony node, 4.4 m across (Wikipedia and ESA, search summary)",
+)
+NODE_LEN = fig(
+    "docking node length", 7.2, "m", "summary", "Harmony, 7.2 m long (Wikipedia, search summary; ESA lists 6.7 m)"
+)
+NODE_END_H = fig("docking node end cone depth", 0.8, "m", "assumed", "none")
+N_PORTS = int(fig("docking ports", 4, "", "assumed", "one on each side; Harmony has six berthing ports"))
+PASSAGE_R = fig(
+    "docking passage radius",
+    0.4,
+    "m",
+    "summary",
+    "the international docking standard's 800 mm hatch (Wikipedia, 'NASA Docking System', search summary)",
+)
+PORT_LEN = fig(
+    "docking adapter height",
+    1.1,
+    "m",
+    "summary",
+    "the station's International Docking Adapter, 110 cm (Wikipedia, search summary)",
+)
+PORT_KG = fig(
+    "docking adapter mass",
+    526.0,
+    "kg",
+    "summary",
+    "the International Docking Adapter, 526 kg (Wikipedia and Gunter's Space Page, search summary)",
+)
+RING_R = fig("docking ring radius", 0.6, "m", "assumed", "a 1.2 m outer ring, an unofficial figure")
+DOCK_TRUSS_LEN = fig("truss either side of the docking node", 4.0, "m", "assumed", "none")
+DOCK_SKIRT = fig("skirt forward of the last tank", 0.6, "m", "assumed", "covers its forward dome")
+AFTER_BURN_KG = fig(
+    "mass at the end of the departure burn",
+    471.7e3,
+    "kg",
+    "derived",
+    f"{FLEET}: fleet_ships.out, after the job A departure burn",
+)
+N_DOCK_STRUTS = 12  # struts round each docking truss, zigzag between the hull's ring and the node's
 COLLAR_T, COLLAR_H, BOOM_R, GIMBAL_R, GIMBAL_LEN, MAST_R = 0.02, 0.3, 0.15, 0.35, 0.5, 0.2
 
 # name: (density kg/m3, colour, what the density rests on)
@@ -244,6 +289,7 @@ MATERIALS.update(
             "the fleet ledger's figure; drawn blue, though the liquid is clear",
         ),
         "person": (1000.0, "#e0b08c", ""),
+        "hatch": (2800.0, "#e4c46a", "assumed: an aluminium hatch taken as a solid plate"),
         "solar blanket": (1000.0, "#1f3f78", "not used: a blanket's mass is set from the station wing's"),
     }
 )
@@ -254,6 +300,7 @@ GROUPS = [
     ("structure", "Truss and lines"),
     ("tanks", "Hydrogen tanks"),
     ("propellant", "Liquid hydrogen"),
+    ("docking", "Docking section"),
     ("module", "Crew module"),
     ("power", "Solar arrays"),
 ]
@@ -858,6 +905,183 @@ def module() -> tuple:
     return parts, dict(h=h, barrel=barrel, pressure_wall_m=need, deck_z=deck_z)
 
 
+def docking(z0: float) -> tuple:
+    """The docking section, from the end of the last tank's skirt at z0: a truss narrowing to a pressurised node with
+    a docking port on each side, and a truss widening again to the crew section. Body frame, placed already."""
+    z_n0 = z0 + DOCK_TRUSS_LEN - NODE_END_H  # the node's aft apex
+    z_b0, z_b1 = z_n0 + NODE_END_H, z_n0 + NODE_LEN - NODE_END_H  # its barrel
+    z_n1 = z_n0 + NODE_LEN
+    z_front = z_b1 + DOCK_TRUSS_LEN  # the crew section's ring
+    r_tunnel = 0.6
+    shell_curve = S.ellipse_dome(NODE_R, NODE_END_H, z_b0, False) + S.ellipse_dome(
+        NODE_R, NODE_END_H, z_b1, True, r_hole=r_tunnel + SHELL_T
+    )
+    shell = S.revolve(S.wall(shell_curve, SHELL_T))
+    need = sizing.hoop_wall_m(CABIN_PA, NODE_R, ALLOY_2219_ULT, CABIN_FACTOR)
+    z_port = (z_b0 + z_b1) / 2
+    port_angles = [360.0 * i / N_PORTS for i in range(N_PORTS)]
+    adapter = S.merge(
+        [
+            _disc(PASSAGE_R + 0.15, NODE_R - 0.05, NODE_R + PORT_LEN - 0.12, 48, PASSAGE_R),
+            _disc(RING_R, NODE_R + PORT_LEN - 0.12, NODE_R + PORT_LEN, 48, PASSAGE_R),
+        ]
+    )
+    hatch = _disc(PASSAGE_R, NODE_R + 0.02, NODE_R + 0.07, 48)
+
+    def radial(mesh):  # a port's mesh, built along z, turned to +x
+        return S.place(mesh, (0.0, 0.0, 0.0), axis=(1.0, 0.0, 0.0))
+
+    port_places = [(0.0, 0.0, z_port, a) for a in port_angles]
+
+    def zigzag(z_a, r_a, z_b, r_b):  # struts between a ring at z_a and one at z_b
+        step = 360.0 / N_DOCK_STRUTS
+        pt = lambda r, a, z: (r * math.cos(math.radians(a)), r * math.sin(math.radians(a)), z)  # noqa: E731
+        return [
+            S.tube(pt(r_a, step * i, z_a), pt(r_b, step * i + d, z_b), STRUT_R, STRUT_WALL, 12)
+            for i in range(N_DOCK_STRUTS)
+            for d in (-step / 2, step / 2)
+        ]
+
+    trusses = S.merge(
+        zigzag(z0, R_HULL - 0.1, z_b0, NODE_R + 0.12) + zigzag(z_b1, NODE_R + 0.12, z_front, R_HULL - 0.1)
+    )
+    rings = S.merge(
+        [_disc(NODE_R + 0.17, z - 0.005, z + 0.005, 96, NODE_R) for z in (z_b0, z_b1)]
+        + [_disc(R_HULL, z - 0.005, z + 0.005, S.N_AROUND, R_HULL - 0.15) for z in (z0, z_front)]
+    )
+    tunnel = _disc(r_tunnel + SHELL_T, z_n1 - 0.02, z_front + 0.3, 48, r_tunnel)
+    accel = N_ENGINES * THRUST_N / AFTER_BURN_KG  # the highest acceleration of the departure burn
+    load = MODULE_KG * accel
+    parts = [
+        Part(
+            "dock-node",
+            "Docking node pressure shell",
+            "docking",
+            "aluminium 2219",
+            shell,
+            "summary",
+            [
+                (
+                    "size",
+                    f"{2 * NODE_R} m across, {NODE_LEN} m long",
+                    "summary",
+                    FIG["docking node length"]["source"] + "; " + FIG["docking node radius"]["source"],
+                ),
+                (
+                    "wall",
+                    f"{1000 * SHELL_T:.0f} mm, as the crew module's",
+                    "summary",
+                    FIG["crew module shell"]["source"],
+                ),
+                (
+                    "wall the cabin pressure needs",
+                    f"{1000 * need:.1f} mm",
+                    "derived",
+                    f"hoop stress at {CABIN_PA / 1e3:.0f} kPa held to ultimate / {CABIN_FACTOR:.0f}",
+                ),
+                (
+                    "why here",
+                    "between the tanks and the crew section, so visiting craft dock clear of both",
+                    "illustrative",
+                    "the owner's layout",
+                ),
+                ("debris bumper", "not modelled yet", "illustrative", "none"),
+            ],
+            1000 * SHELL_T,
+        ),
+        Part(
+            "dock-adapters",
+            f"Docking adapters, {N_PORTS}",
+            "docking",
+            "aluminium 6061",
+            radial(adapter),
+            "summary",
+            [
+                (
+                    "standard",
+                    "the international docking standard (IDSS)",
+                    "summary",
+                    FIG["docking passage radius"]["source"],
+                ),
+                ("passage", f"{2000 * PASSAGE_R:.0f} mm", "summary", FIG["docking passage radius"]["source"]),
+                ("height", f"{PORT_LEN} m", "summary", FIG["docking adapter height"]["source"]),
+                ("mass", f"{PORT_KG:.0f} kg each", "summary", FIG["docking adapter mass"]["source"]),
+                ("ring", f"{2 * RING_R} m across", "assumed", FIG["docking ring radius"]["source"]),
+                ("capture latches and guide petals", "not modelled", "illustrative", "none"),
+            ],
+            150.0,
+            port_places,
+            PORT_KG,
+        ),
+        Part(
+            "dock-hatches",
+            "Docking hatches",
+            "docking",
+            "hatch",
+            radial(hatch),
+            "illustrative",
+            [("size", f"{2000 * PASSAGE_R:.0f} mm, 50 mm thick", "illustrative", "fills the standard passage")],
+            50.0,
+            port_places,
+        ),
+        Part(
+            "dock-trusses",
+            "Docking trusses",
+            "docking",
+            "aluminium-lithium 2195",
+            trusses,
+            "derived",
+            [
+                (
+                    "layout",
+                    f"{N_DOCK_STRUTS * 2} struts each side, zigzag between the hull's ring and the node's",
+                    "illustrative",
+                    "none",
+                ),
+                (
+                    "tube",
+                    f"{2000 * STRUT_R:.0f} mm across, {1000 * STRUT_WALL:.0f} mm wall, as the thrust truss's",
+                    "assumed",
+                    "none",
+                ),
+                (
+                    "load",
+                    f"the crew section's {MODULE_KG / 1e3:.0f} t at {accel / 9.80665:.3f} g: {load / 1e3:.0f} kN, about "
+                    f"{load / (2 * N_DOCK_STRUTS) / 1e3:.1f} kN a strut",
+                    "derived",
+                    "three engines' thrust over the fleet's 471.7 t at the end of the departure burn, the highest acceleration",
+                ),
+            ],
+            1000 * STRUT_WALL,
+        ),
+        Part(
+            "dock-rings",
+            "Docking truss rings",
+            "docking",
+            "aluminium-lithium 2195",
+            rings,
+            "illustrative",
+            [("size", "10 mm thick, 150 to 170 mm deep, as the thrust ring", "assumed", "none")],
+            10.0,
+        ),
+        Part(
+            "dock-tunnel",
+            "Tunnel to the crew section",
+            "docking",
+            "aluminium 2219",
+            tunnel,
+            "illustrative",
+            [
+                ("inside diameter", f"{2 * r_tunnel} m", "illustrative", "none"),
+                ("wall", f"{1000 * SHELL_T:.0f} mm", "assumed", "as the shell"),
+                ("hatch at the crew section", "not modelled", "illustrative", "none"),
+            ],
+            1000 * SHELL_T,
+        ),
+    ]
+    return parts, dict(z_node=(z_n0, z_n1), z_port=z_port, z_front=z_front, port_angles=port_angles, load_n=load)
+
+
 @lru_cache(maxsize=1)
 def ship() -> tuple:
     """Every part of the ship in the body frame (z = 0 at the nozzle exits), and its key dimensions."""
@@ -874,7 +1098,8 @@ def ship() -> tuple:
     z_tank = [z_ring + 0.2 + i * (t["length"] + DOME_GAP) for i in range(N_TANKS)]
     for p in t_parts:
         p.places = [(0.0, 0.0, z, 0.0) for z in z_tank]
-    z_module = z_tank[-1] + t["length"] + DOME_GAP
+    k_parts, dock = docking(z_tank[-1] + t["length"] + DOCK_SKIRT)
+    z_module = dock["z_front"] + 0.3  # the module's aft dome sits inside the crew section's skirt
     for p in m_parts:
         p.places = [(0.0, 0.0, z_module, 0.0)]
 
@@ -966,7 +1191,12 @@ def ship() -> tuple:
     h, gap = t["h"], DOME_GAP
     skirt = lambda z0, z1: _disc(R_HULL, z0, z1, S.N_AROUND, R_HULL - SKIRT_T)  # noqa: E731
     skirts = S.merge(
-        [skirt(z_ring, z_tank[0] + h), *[skirt(z + t["length"] - h, z + t["length"] + gap + h) for z in z_tank]]
+        [
+            skirt(z_ring, z_tank[0] + h),
+            *[skirt(z + t["length"] - h, z + t["length"] + gap + h) for z in z_tank[:-1]],
+            skirt(z_tank[-1] + t["length"] - h, z_tank[-1] + t["length"] + DOCK_SKIRT),
+            skirt(dock["z_front"], z_module + h),
+        ]
     )
     manifold = np.array([0.0, 0.0, ENGINE_LEN + 0.8])
     lines = [S.tube((0, 0, z_tank[0]), manifold, 0.125, 0.002, 24)]
@@ -1018,7 +1248,7 @@ def ship() -> tuple:
         ),
         Part(
             "skirts",
-            f"Skirts between the tanks, {N_TANKS + 1}",
+            f"Skirts, {N_TANKS + 2}",
             "structure",
             "aluminium-lithium 2195",
             skirts,
@@ -1026,7 +1256,12 @@ def ship() -> tuple:
             [
                 ("wall", f"{1000 * SKIRT_T:.1f} mm", "assumed", "none"),
                 ("length", f"{2 * h + gap:.2f} m between two tanks", "derived", f"two dome heights and a {gap} m gap"),
-                ("role", "joins the tanks rim to rim and covers the domes against debris", "illustrative", "none"),
+                (
+                    "role",
+                    "joins the tanks rim to rim and covers the domes against debris; the last two meet the docking trusses",
+                    "illustrative",
+                    "none",
+                ),
             ],
             1000 * SKIRT_T,
         ),
@@ -1049,7 +1284,7 @@ def ship() -> tuple:
             2.0,
         ),
     ]
-    parts = e_parts + shield + structure + t_parts + m_parts
+    parts = e_parts + shield + structure + t_parts + k_parts + m_parts
     dims = dict(
         e,
         tank=t,
@@ -1063,6 +1298,7 @@ def ship() -> tuple:
         hydrogen_mfp=MU_H * column / 10.0,
         strut_euler_n=euler,
         mounts=mounts,
+        dock=dock,
     )
     a_parts, dims["arrays"] = arrays(dims)
     return parts + a_parts, dims
@@ -1092,7 +1328,7 @@ def shadow_clearance_m(points, d) -> float:
 
 
 def arrays(d) -> tuple:
-    """Four solar array wings on a collar round the skirt between the last tank and the crew module.
+    """Four solar array wings on a collar round the skirt between the docking section and the crew module.
 
     Each wing is laid out like a space station wing: two blankets either side of a mast, their boxes at the
     root and the lids at the tip. Its blankets are sized so the four still give the DRA 5.0 ship's power at
@@ -1104,7 +1340,7 @@ def arrays(d) -> tuple:
     gap = WING_W - 2 * BLANKET_W  # between the blankets, where the mast runs
     iss_area = 2 * BLANKET_W * (ISS_WING_LEN - BOX_H - LID_H)
     wing_kg = ISS_WING_KG * area / iss_area
-    z_m = d["z_module"] - DOME_GAP / 2
+    z_m = d["dock"]["z_front"] + COLLAR_H / 2 + 0.2  # on the crew section's skirt, forward of the docking node
     r0 = R_HULL + COLLAR_T
     r_joint = r0 + BOOM_LEN
     r_box = r_joint + GIMBAL_LEN
@@ -1277,7 +1513,7 @@ def arrays(d) -> tuple:
             [
                 (
                     "place",
-                    "round the skirt between the last tank and the crew module",
+                    "round the skirt between the docking section and the crew module",
                     "illustrative",
                     "DRA 5.0 and Borowski's 2015 ships carry their arrays at the crew end too",
                 ),
@@ -1319,7 +1555,7 @@ def views() -> list:
             eye=(-290, 70, length / 2 - 90),
             cut=None,
             note=f"{length:.1f} m from the nozzle exits to the docking tunnel, 9 m across the tanks. "
-            "Aft to nose: three engines, their shields, the thrust truss, six hydrogen tanks, four solar array wings, the crew module.",
+            "Aft to nose: three engines, their shields, the thrust truss, six hydrogen tanks, the docking section, four solar array wings, the crew module.",
         ),
         dict(
             key="engines",
@@ -1387,6 +1623,16 @@ def views() -> list:
             f"a storm shelter walled with {1000 * SHELTER_WATER:.0f} mm of water, and a docking tunnel at the nose. The figure is 1.8 m tall.",
         ),
         dict(
+            key="docking",
+            label="Docking section",
+            target=(0, 0, d["dock"]["z_port"]),
+            eye=(-26, 15, d["dock"]["z_port"] - 16),
+            cut=None,
+            note=f"A pressurised node {2 * NODE_R:.1f} m across with {N_PORTS} docking ports to the international standard "
+            f"({2000 * PASSAGE_R:.0f} mm hatches), on trusses between the last tank and the crew section. "
+            "Visiting craft dock on its sides; a tunnel leads forward to the crew.",
+        ),
+        dict(
             key="arrays",
             label="Solar arrays",
             target=(0, 0, a["z"]),
@@ -1407,13 +1653,15 @@ def summary() -> dict:
         "shield": ("Shadow shield", SHIELD_KG),
         "tanks": ("Tanks, truss, skirts and lines", TANK_BUDGET_KG),
         "propellant": ("Liquid hydrogen", HYDROGEN_KG),
-        "module": ("Crew module and solar arrays", MODULE_KG),
+        "module": ("Crew module, docking and arrays", MODULE_KG),
     }
     kg, rows, moment = {}, [], 0.0
     for g, (label, allowed) in budget.items():
         group = [
-            p for p in parts if p.group == g or (g, p.group) in (("tanks", "structure"), ("module", "power"))
-        ]  # the truss, skirts and lines count as tank structure; the arrays as the crew module's power
+            p
+            for p in parts
+            if p.group == g or (g, p.group) in (("tanks", "structure"), ("module", "power"), ("module", "docking"))
+        ]  # the truss, skirts and lines count as tank structure; the arrays and the docking section as the crew's
         w = np.array([p.copy_kg for p in group for _ in p.places])
         zc = np.array([S.centroid(mesh)[2] for p in group for mesh in placed(p)])
         kg[g] = float(w.sum())
@@ -1423,9 +1671,10 @@ def summary() -> dict:
     t, sh, a = d["tank"], d["shield"], d["arrays"]
     module_kg = sum(p.total_kg for p in parts if p.group == "module")
     power_kg = sum(p.total_kg for p in parts if p.group == "power")
+    dock_kg = sum(p.total_kg for p in parts if p.group == "docking")
     findings = [
-        f"Length. With domed ends, {100 * ULLAGE:.0f}% ullage and room between the domes, the six tanks and the ship come to "
-        f"{d['length']:.1f} m. The fleet layout's flat-ended tanks gave {FLEET_LENGTH} m.",
+        f"Length. Domed tank ends, {100 * ULLAGE:.0f}% ullage and the {d['dock']['z_front'] - d['z_tank'][-1] - t['length']:.1f} m docking section "
+        f"make the ship {d['length']:.1f} m long. The fleet layout's flat-ended tanks and no docking section gave {FLEET_LENGTH} m.",
         f"Tank wall. {TANK_PA / 1e3:.0f} kPa in a 9 m tank needs a {1000 * t['t_barrel']:.1f} mm barrel and {1000 * t['t_dome']:.1f} mm domes "
         f"in aluminium-lithium. Thrust adds {t['thrust_stress_pa'] / 1e6:.1f} MPa to the barrel, which is small beside the pressure stress.",
         f"Tank budget. The walls, frames, insulation, bumpers, skirts, truss and lines modelled here weigh {kg['tanks'] / 1e3:.1f} t. "
@@ -1439,10 +1688,13 @@ def summary() -> dict:
         f"valves, lines, drum drives and the control drums are not modelled.",
         f"Crew module. The shell, bumper, decks and storm shelter weigh {module_kg / 1e3:.1f} t of the module's {MODULE_KG / 1e3:.0f} t. "
         f"Cabin pressure alone needs a {1000 * d['module']['pressure_wall_m']:.1f} mm shell; life support, stores and fittings are not modelled.",
+        f"Docking section. A node the size of the station's Harmony with {N_PORTS} ports to the international docking standard, "
+        f"between the tanks and the crew section, on two trusses. It weighs {dock_kg / 1e3:.1f} t, also counted in the crew module's 100 t. "
+        f"The trusses carry the crew section's {d['dock']['load_n'] / 1e3:.0f} kN at the end of the departure burn.",
         f"Solar arrays. NASA's DRA 5.0 nuclear ship carried {POWER_NEED_W / 1e3:.0f} kWe of arrays for six crew, sized for Mars. "
         f"Drover also flies to Ceres, where sunlight is {100 * (MARS_AU / POWER_AT) ** 2:.0f}% of Mars's, so keeping that power there takes "
         f"four wings of {a['area']:.0f} m2, each about a space station wing. They give {a['power'][MARS_AU] / 1e3:.0f} kW at Mars and "
-        f"{a['power'][1.0] / 1e3:.0f} kW near Earth, weigh {power_kg / 1e3:.1f} t (counted in the crew module's 100 t), span "
+        f"{a['power'][1.0] / 1e3:.0f} kW near Earth, weigh {power_kg / 1e3:.1f} t (also counted in the crew module's 100 t), span "
         f"{a['span']:.0f} m tip to tip, and sit inside every engine's shield shadow with {1000 * a['clearance']:.0f} mm to spare.",
     ]
     return dict(
