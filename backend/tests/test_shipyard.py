@@ -98,7 +98,7 @@ def test_solids_against_the_fleet_designs_masses():
     for g in ("engines", "shield", "tanks", "propellant"):
         assert rows[g]["solids_kg"] <= rows[g]["budget_kg"] * (1 + 1e-9), g
     assert math.isclose(s["total_budget_kg"], 1000e3, rel_tol=2e-3)  # the fleet's 1,000 t ship
-    assert s["length_m"] > s["fleet_length_m"]  # real domes, the docking section and the Starships make it longer
+    assert s["length_m"] > s["fleet_length_m"]  # real domes, the service section and the Starships make it longer
     # the Starship pair outweighs the fleet's 100 t crew module, and the findings say what that costs
     assert rows["crew"]["solids_kg"] > rows["crew"]["budget_kg"]
     assert any("must be rerun" in f for f in s["findings"])
@@ -115,7 +115,9 @@ def test_page_holds_every_part_and_every_view(tmp_path):
     for p in data["parts"]:
         assert len(p["v"]) % 3 == 0 and len(p["f"]) % 3 == 0 and max(p["f"]) < len(p["v"]) // 3, p["key"]
         assert p["material"] in data["materials"] and p["tag"] in data["tags"], p["key"]
-    assert {"ship", "reactor", "tank-wall", "crew-cutaway", "bridge", "service"} <= {v["key"] for v in data["views"]}
+    assert {"ship", "reactor", "tank-wall", "crew-cutaway", "bridge", "service", "docking-bays", "crew-tubes"} <= {
+        v["key"] for v in data["views"]
+    }
     assert all(v["cut"] is None or v["cut"][0] in ("lengthwise", "across") for v in data["views"])
 
 
@@ -131,7 +133,7 @@ def test_arrays_share_the_owners_area_clear_of_the_docking_ports():
     for z, after in zip(a["z"], (3, 4)):
         assert math.isclose(z, d["z_tank"][after - 1] + d["tank"]["length"] + drover.DOME_GAP / 2)
     corners = np.vstack([m[0] for p in parts if p.group == "power" for m in drover.placed(p)])
-    assert corners[:, 2].max() < d["dock"]["z_port"] - drover.RING_R - 50
+    assert corners[:, 2].max() < d["bays"]["z"] - drover.BAY_R - 50
     # this far aft the deployed tips leave the shield's shadow; rolled up for a burn, the wings are inside it
     assert drover.shadow_clearance_m(corners, d) < 0 < a["stowed_clearance"]
 
@@ -142,8 +144,8 @@ def test_service_section_carries_a_years_supplies_and_batteries_for_the_longest_
     assert math.isclose(svc["supplies_kg"], 32 * 5370 / 6, rel_tol=1e-9)  # a year at DRA 5.0's 5.37 t per six
     assert svc["rack_kg"] >= svc["supplies_kg"]  # the racks hold it at the assumed packing density
     assert svc["n_batt"] * drover.BATTERY_KWH * drover.BATTERY_DOD >= 180 * 349 / 60  # 180 kW through 349 min
-    # it sits between the docking section and the Starships
-    assert d["z_svc"] == d["dock"]["z_front"]
+    # it sits between the last tank and the Starships
+    assert math.isclose(d["z_svc"], d["z_tank"][-1] + d["tank"]["length"] + drover.DOCK_SKIRT)
     assert math.isclose(d["z_crew"], d["z_svc"] + svc["length"] + drover.MOUNT_LEN)
     assert 8 * sum(k == "sleep" for k, _ in d["crew"]["rooms"]["living"]) == 32  # a cabin each
 
@@ -185,3 +187,32 @@ def test_crew_pair_is_two_emptied_starships_fitted_inside_their_hulls():
     # the pair sits inside every engine's shield shadow
     pair = np.vstack([m[0][::7] for p in parts if p.key in ("pair-ring", "pair-nose") for m in drover.placed(p)])
     assert drover.shadow_clearance_m(pair, d) > 0
+
+
+def test_docking_bays_stand_out_from_both_ships_with_a_clear_approach_and_shielded_tubes():
+    parts, d = drover.ship()
+    bays = d["bays"]
+    # the bays sit on the lower tube between the ships, at the docking deck, one facing out each side
+    assert math.isclose(bays["z"], d["z_crew"] + d["crew"]["floors"][drover.DOCK_DECK] + 1.0)
+    ports = next(p for p in parts if p.key == "bay-ports").mesh[0]
+    assert ports[:, 1].max() > drover.Y_PAIR + drover.R_HULL and ports[:, 1].min() < -(drover.Y_PAIR + drover.R_HULL)
+    # nothing but the bays stands in a 4 m corridor along each port's axis, out past the port
+    for p in parts:
+        if p.group == "docking":
+            continue
+        for V, _ in drover.placed(p):
+            near = np.hypot(V[:, 0], V[:, 2] - bays["z"]) < 4.0
+            assert not (near & (np.abs(V[:, 1]) > bays["y_port"] - 0.01)).any(), p.key
+    # every crew tube has a debris bumper and a blanket; those between the ships also a polyethylene layer
+    keys = {p.key for p in parts}
+    for group in ("tubes", "tubes-between", "bays"):
+        assert {f"{group}-aluminium-2219", f"{group}-shield-blanket", f"{group}-aluminium-6061"} <= keys, group
+    assert "tubes-between-polyethylene" in keys and "tubes-polyethylene" not in keys
+    # no furniture on the docking deck's outboard side, where the bay comes in
+    for p in parts:
+        if p.group == "interior" and not p.key.endswith(("windows", "people")):
+            V = p.mesh[0]
+            deck = d["crew"]["floors"][drover.DOCK_DECK]
+            on_deck = (V[:, 2] > deck + 0.01) & (V[:, 2] < deck + 2.4)
+            bearing = np.degrees(np.arctan2(V[on_deck, 1], V[on_deck, 0])) % 360
+            assert not (np.abs(bearing - 90) < 15).any(), p.key
