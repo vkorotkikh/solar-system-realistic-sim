@@ -1,4 +1,5 @@
-"""Drover, hydrogen only, of the pre-Budker-Tsander fleet, built as solids with real wall thicknesses.
+"""Drover Heavy: the heavy variant of the pre-Budker-Tsander fleet's Drover (hydrogen only), built as solids with
+real wall thicknesses.
 
 The fleet design gives this ship as masses along a line: three fission thermal engines, a 5 t shield, 771.8 t
 of liquid hydrogen in 9 m tanks and a 100 t crew module, 1,000 t in all. This file turns that into parts with
@@ -29,8 +30,11 @@ from . import starship as SS
 from .parts import MATERIALS, Part, placed
 
 PSI, LBF = 6894.757, 4.4482216
-NAME = "Drover, hydrogen only"
-SUBTITLE = "Colony ferry and tug of the pre-Budker-Tsander fleet: three fission thermal engines, 1,000 t at departure"
+NAME = "Drover Heavy"
+SUBTITLE = (
+    "The heavy variant of the fleet's Drover (hydrogen only): its three fission thermal engines and 771.8 t of "
+    "hydrogen, carrying two hollowed-out Starships for a crew of 32"
+)
 
 SNRE = (
     "Borowski et al., 'Affordable Development and Demonstration of a Small NTR Engine and Stage: How Small "
@@ -2506,7 +2510,7 @@ def summary() -> dict:
 if __name__ == "__main__":
     s = summary()
     print(
-        f"Drover, hydrogen only: {s['length_m']:.1f} m long (fleet layout {s['fleet_length_m']} m); centre of mass "
+        f"{NAME}: {s['length_m']:.1f} m long (fleet layout {s['fleet_length_m']} m); centre of mass "
         f"{s['com_m']:.1f} m from the aft end, {100 * s['com_m'] / s['length_m']:.1f}% of the length "
         f"(fleet layout {s['fleet_com_m']} m, {100 * s['fleet_com_m'] / s['fleet_length_m']:.1f}%)"
     )
