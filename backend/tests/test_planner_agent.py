@@ -422,6 +422,84 @@ def test_the_number_check(text, unmatched) -> None:
     assert unmatched_numbers(text, sources) == unmatched
 
 
+def test_torch_and_course_report_fields_back_answers_in_their_units() -> None:
+    # The shapes a torch leg and a course report return (backend/planner/trips.py _torch_leg, course.py report).
+    # Each figure below is backed by one field only, so dropping any suffix from the check fails this test.
+    torch_leg = {"drive": {"kind": "torch", "acceleration_g": 0.3}, "thrust": [{"phase": "accelerate", "hours": 6.2}],
+                 "closest_sun_approach_au": 0.9855, "ends_bound_percent": 0.73}
+    rocket_leg = {"course": {"closest_sun_approach": {"au": 0.7533}, "belts": [{"belt": "asteroid", "days_inside": 3.6}]}}
+    text = ("The torch ship holds 0.3 g, burns for 6 hours, passes 0.99 AU from the Sun and ends 0.73% bound. "
+            "The rocket passes 0.75 AU from the Sun and spends 3.6 days in the asteroid belt.")
+    assert unmatched_numbers(text, [torch_leg, rocket_leg]) == []
+    assert unmatched_numbers("It holds 0.5 g and passes 1.2 AU from the Sun.", [torch_leg, rocket_leg]) == ["0.5", "1.2"]
+
+
+def test_a_figure_must_match_a_result_in_the_same_unit_not_just_the_same_kind() -> None:
+    leg = {"closest_sun_approach_au": 0.7533, "thrust": [{"hours": 6.2}], "peak_speed_km_s": 1238.1,
+           "nearest_asteroid": {"distance_km": 129524}, "propellantUsedKg": 12400.0, "flight_days": 258.4,
+           "stages": [{"isp_s": 360.0}]}
+    wrong = ("It passes 0.75 km from the Sun, burns for 6 days, peaks at 1238.1 m/s, passes 129524 AU from an asteroid "
+             "and burns 12400 t of propellant.")
+    assert unmatched_numbers(wrong, [leg]) == ["0.75", "6", "1238.1", "129524", "12400"]
+    right = "It passes 0.75 AU from the Sun, burns for 6 h, flies 258 d at up to 1238.1 km/s with an Isp of 360 seconds."
+    assert unmatched_numbers(right, [leg]) == []
+
+
+@pytest.mark.parametrize(("result", "text"), [
+    ("12 min", "12 minutes"), ("12 minutes", "12 mins"), ("5 weeks", "5 week"), ("3 weeks", "3 wks"),
+    ("9 months", "9 month"), ("2 yr", "2 years"), ("2 years", "2 yrs"), ("45 degrees", "45°"),
+    ("12 tonnes", "12 t"), ("12 tons", "12 ton"), ("500 kg", "500 kilograms"), ("150 km", "150 kilometres"),
+    ("150 km", "150 kilometers"), ("1.5 AU", "1.5 astronomical units"), ("283 hours", "283 hrs"),
+    ("40 seconds", "40 secs"), ("6.26 km/s", "6.26 km/sec"), ("6.26 km/s", "6.26 kilometres per second"),
+    ("6.26 km/s", "6.26 kilometers a second"), ("340 m/s", "340 m/sec"), ("90 km/h", "90 kph"),
+    ("90 km/h", "90 kilometres an hour"), ("5%", "5 percent"), ("5%", "5 per cent")])
+def test_every_spelling_of_a_unit_backs_the_others(result, text) -> None:
+    assert unmatched_numbers(text, [{"note": result}]) == []
+
+
+def test_a_short_ton_is_not_a_tonne() -> None:
+    assert unmatched_numbers("A 5 tonne payload.", [], ["a payload of 5 tons"]) == ["5"]
+
+
+def test_number_words_from_other_alphabets_are_not_read_as_numbers() -> None:
+    # Case-insensitive matching folds the long s and the dotted capital I into ASCII letters, which crashed the lookup.
+    words = ["Earth to Mars in ſix days with forty-ſix burns and NİNE stops"]
+    assert unmatched_numbers("Six days and NİNE stops.", [], words) == ["Six"]
+
+
+def test_a_unit_spelled_another_way_still_needs_a_result_in_that_unit() -> None:
+    trip = {"total_days": 283.0, "distance_km": 200.0, "total_delta_v_km_s": 6.26}
+    text = "It takes 283 hrs, ends 200 astronomical units out and needs 6.26 m/sec."
+    assert unmatched_numbers(text, [trip]) == ["283", "200", "6.26"]
+
+
+def test_a_fraction_backs_the_same_figure_as_a_percent() -> None:
+    vehicle = {"reserveFraction": 0.05, "propellant_fraction": 0.3939}
+    assert unmatched_numbers("It keeps a 5% reserve, a fraction of 0.05, and burns 39.4% of its mass.", [vehicle]) == []
+    assert unmatched_numbers("It keeps a 6% reserve.", [vehicle]) == ["6"]
+
+
+def test_the_users_number_words_back_the_answer() -> None:
+    words = ["Earth to Mars with a stay of two weeks"]
+    assert unmatched_numbers("A two-week stay, so 2 weeks on Mars.", [], words) == []
+    assert unmatched_numbers("A three-week stay.", [], words) == ["three"]
+    # A number word with no unit after it backs nothing: "one way" must not back "1 km/s".
+    assert unmatched_numbers("It needs 1 km/s more and 1 day longer.", [], ["Earth to Mars, one way"]) == ["1"]
+
+
+def test_a_real_torch_search_with_a_course_report_backs_its_own_figures() -> None:
+    # Real producer output: a field renamed in trips.py or course.py fails here, not in a user's answer.
+    answer = search_trips(TripSearchRequest.model_validate({
+        "to": "jupiter", "earliest_departure": "2026-11-12", "latest_departure": "2026-11-12",
+        "drive": {"kind": "torch", "acceleration_g": 1.0}, "include": ["course"]}), today=date(2026, 11, 12))
+    leg = answer["trips"][0]["legs"][0]
+    belt, burn = leg["course"]["belts"][0], leg["thrust"][0]
+    text = (f"It holds {leg['drive']['acceleration_g']} g, burns for {burn['hours']} hours, passes "
+            f"{leg['closest_sun_approach_au']} AU from the Sun, ends {leg['ends_bound_percent']}% bound and spends "
+            f"{belt['days_inside']:.2f} days in the asteroid belt, {leg['flight_days']} days in all.")
+    assert unmatched_numbers(text, [answer]) == []
+
+
 def test_the_users_own_numbers_back_any_unit_and_the_planners_back_only_their_own() -> None:
     words = ["Earth to Mars with a payload of 6500 and a 30 day stay"]
     vehicle = {"propellantUsedKg": 12_400.0, "requestedDeltaV_km_s": 3.71, "stages": [{"isp_s": 360.0}]}
