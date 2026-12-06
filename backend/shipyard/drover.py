@@ -27,6 +27,8 @@ from . import sizing
 from . import solids as S
 
 PSI, LBF = 6894.757, 4.4482216
+NAME = "Drover, hydrogen only"
+SUBTITLE = "Colony ferry and tug of the pre-Budker-Tsander fleet: three fission thermal engines, 1,000 t at departure"
 
 SNRE = (
     "Borowski et al., 'Affordable Development and Demonstration of a Small NTR Engine and Stage: How Small "
@@ -525,7 +527,7 @@ def tank() -> tuple:
     length = barrel + 2 * h
     n_frames = max(1, round(barrel / FRAME_PITCH) - 1)
     frame_z = [h + barrel * (i + 1) / (n_frames + 1) for i in range(n_frames)]
-    frames = S.merge([_disc(R_HULL - t_b, z - 0.002, z + 0.002, 96, R_HULL - t_b - 0.12) for z in frame_z])
+    frames = S.merge([_disc(R_HULL - t_b, z - 0.002, z + 0.002, S.N_AROUND, R_HULL - t_b - 0.12) for z in frame_z])
     stress = sizing.axial_stress_pa(N_ENGINES * THRUST_N, R_HULL, t_b)
     places = [(0.0, 0.0, 0.0, 0.0)]  # the ship places the six copies
     r_fit = R_HULL - SKIRT_T - 0.004  # a dome's blanket has to fit inside the skirt
@@ -536,7 +538,11 @@ def tank() -> tuple:
         return S.revolve(prof)
 
     blanket = S.merge(
-        [_disc(R_HULL + MLI_T, h, h + barrel, 96, R_HULL), dome_blanket(h, False), dome_blanket(h + barrel, True)]
+        [
+            _disc(R_HULL + MLI_T, h, h + barrel, S.N_AROUND, R_HULL),
+            dome_blanket(h, False),
+            dome_blanket(h + barrel, True),
+        ]
     )
     parts = [
         Part(
@@ -622,7 +628,7 @@ def tank() -> tuple:
             "Debris bumper",
             "tanks",
             "aluminium 6061",
-            _disc(R_HULL + BUMPER_GAP + BUMPER_T, h, h + barrel, 96, R_HULL + BUMPER_GAP),
+            _disc(R_HULL + BUMPER_GAP + BUMPER_T, h, h + barrel, S.N_AROUND, R_HULL + BUMPER_GAP),
             "summary",
             [
                 ("thickness", f"{1000 * BUMPER_T:.1f} mm", "summary", FIG["debris bumper thickness"]["source"]),
@@ -679,7 +685,7 @@ def module() -> tuple:
     rb = R_HULL + MODULE_BUMPER_GAP
     bumper = S.merge(
         [
-            _disc(rb + MODULE_BUMPER_T, h, h + barrel, 96, rb),
+            _disc(rb + MODULE_BUMPER_T, h, h + barrel, S.N_AROUND, rb),
             S.revolve(
                 S.wall(
                     S.ellipse_dome(rb + MODULE_BUMPER_T, h + MODULE_BUMPER_GAP, h + barrel, True, r_hole=0.75),
@@ -694,7 +700,7 @@ def module() -> tuple:
         return R_HULL * math.sqrt(1 - (dz / h) ** 2) - SHELL_T
 
     deck_z = [1.9, 4.4, 6.9, 9.4]
-    decks = S.merge([_disc(min(inside_r(z), inside_r(z - DECK_T)) - 0.03, z - DECK_T, z, 96) for z in deck_z])
+    decks = S.merge([_disc(min(inside_r(z), inside_r(z - DECK_T)) - 0.03, z - DECK_T, z, S.N_AROUND) for z in deck_z])
     w, r0, z0 = SHELTER_WATER, 1.3, deck_z[1]
     shelter = S.merge(
         [
@@ -920,7 +926,7 @@ def ship() -> tuple:
     inertia = math.pi * (STRUT_R**4 - (STRUT_R - STRUT_WALL) ** 4) / 4
     euler = math.pi**2 * 76e9 * inertia / longest**2
     h, gap = t["h"], DOME_GAP
-    skirt = lambda z0, z1: _disc(R_HULL, z0, z1, 96, R_HULL - SKIRT_T)  # noqa: E731
+    skirt = lambda z0, z1: _disc(R_HULL, z0, z1, S.N_AROUND, R_HULL - SKIRT_T)  # noqa: E731
     skirts = S.merge(
         [skirt(z_ring, z_tank[0] + h), *[skirt(z + t["length"] - h, z + t["length"] + gap + h) for z in z_tank]]
     )
@@ -967,7 +973,7 @@ def ship() -> tuple:
             "Thrust ring",
             "structure",
             "aluminium-lithium 2195",
-            _disc(R_HULL, z_ring - 0.01, z_ring, 96, R_HULL - 0.15),
+            _disc(R_HULL, z_ring - 0.01, z_ring, S.N_AROUND, R_HULL - 0.15),
             "illustrative",
             [("size", "150 mm deep, 10 mm thick", "assumed", "none")],
             10.0,
@@ -1021,6 +1027,95 @@ def ship() -> tuple:
         mounts=mounts,
     )
     return parts, dims
+
+
+def views() -> list:
+    """Places worth looking at, in the body frame: where to look from and to, and where to cut the ship open.
+
+    A cut is ("lengthwise", x): everything nearer the viewer than the plane x is removed; or ("across", z):
+    everything forward of z is removed. The viewer stands on the -x side.
+    """
+    _, d = ship()
+    t, sh = d["tank"], d["shield"]
+    length, zt, zm = d["length"], d["z_tank"], d["z_module"]
+    ex, ey = d["mounts"][0][:2]  # the first engine, which the lengthwise cut passes through
+    zc = sum(d["z_core"]) / 2
+    rim = zt[0] + t["h"]  # where the first tank's barrel starts
+    return [
+        dict(
+            key="ship",
+            label="Whole ship",
+            target=(0, 0, length / 2),
+            eye=(-290, 70, length / 2 - 90),
+            cut=None,
+            note=f"{length:.1f} m from the nozzle exits to the docking tunnel, 9 m across the tanks. "
+            "Aft to nose: three engines, their shields, the thrust truss, six hydrogen tanks, the crew module.",
+        ),
+        dict(
+            key="engines",
+            label="Engines",
+            target=(0, 0.2, 5.0),
+            eye=(-13, 6, -6),
+            cut=None,
+            note=f"Three 16.7 klbf engines on a {2 * ENGINE_CIRCLE:.0f} m circle, each {ENGINE_LEN} m long with a "
+            f"{2 * d['exit_r']:.2f} m nozzle exit. Each carries its own shield plate; twelve struts take the thrust to the first tank's ring.",
+        ),
+        dict(
+            key="reactor",
+            label="Reactor, cut open",
+            target=(ex, ey, 4.3),
+            eye=(-3.9, ey + 1.5, 2.3),
+            cut=("lengthwise", 0.0),
+            note=f"From the nozzle up: throat {2000 * d['throat_r']:.0f} mm across, the 89 cm core in its {1000 * REFLECTOR_T:.0f} mm beryllium reflector, "
+            f"the {1000 * d['t_vessel']:.0f} mm pressure vessel, the inner shield, then the shadow shield and the thrust column.",
+        ),
+        dict(
+            key="core",
+            label="Core, cut across",
+            target=(ex, ey, zc),
+            eye=(ex + 0.25, ey + 0.35, zc + 1.7),
+            cut=("across", zc),
+            note=f"{N_FUEL} fuel elements (orange) and {N_TIE} tie tubes (blue), each 19 mm across. Every tie tube carries the six fuel elements round it. "
+            "Outside them: graphite filler, the beryllium reflector and the vessel wall.",
+        ),
+        dict(
+            key="shield",
+            label="Shadow shield",
+            target=(ex, ey - 0.15, sh["z"] + 0.1),
+            eye=(-2.7, ey + 1.0, sh["z"] + 1.3),
+            cut=("lengthwise", 0.0),
+            note=f"{1000 * sh['t_w']:.0f} mm of tungsten under {1000 * LIH_T:.0f} mm of lithium hydride, {2 * sh['r']:.2f} m across and set "
+            f"{sh['shift']:.2f} m toward the ship's axis, so that it shades the whole ship from this engine's core.",
+        ),
+        dict(
+            key="tank",
+            label="A tank, cut open",
+            target=(0, 0, zt[0] + t["length"] / 2),
+            eye=(-44, 13, zt[0] - 6),
+            cut=("lengthwise", 0.0),
+            note=f"One of six: {t['length']:.1f} m long, a {t['barrel']:.1f} m barrel between two domes {t['h']:.2f} m deep, "
+            f"{t['n_frames']} ring frames inside. It holds {HYDROGEN_KG / N_TANKS / 1e3:.1f} t of liquid hydrogen.",
+        ),
+        dict(
+            key="tank-wall",
+            label="Tank wall, close up",
+            target=(0, R_HULL + 0.045, rim + 1.0),
+            eye=(0.3, R_HULL + 0.08, rim + 1.85),
+            cut=("across", rim + 1.0),
+            note=f"The tank sliced across, seen from the nose side near the top. From the outside in: a {1000 * BUMPER_T:.0f} mm debris bumper, "
+            f"a {1000 * BUMPER_GAP:.0f} mm gap, a {1000 * MLI_T:.0f} mm insulation blanket and the {1000 * t['t_barrel']:.2f} mm tank wall. "
+            f"Below them is the inside of the tank; its dome, {1000 * t['t_dome']:.2f} mm thick, closes the far end.",
+        ),
+        dict(
+            key="crew-module",
+            label="Crew module, cut open",
+            target=(0, 0.2, zm + 5.8),
+            eye=(-19, 6.5, zm + 13),
+            cut=("lengthwise", 0.0),
+            note=f"A {1000 * SHELL_T:.0f} mm pressure shell {MODULE_LEN:.0f} m long under a {1000 * MODULE_BUMPER_T:.0f} mm bumper, four decks across the thrust line, "
+            f"a storm shelter walled with {1000 * SHELTER_WATER:.0f} mm of water, and a docking tunnel at the nose. The figure is 1.8 m tall.",
+        ),
+    ]
 
 
 def placed(part: Part):

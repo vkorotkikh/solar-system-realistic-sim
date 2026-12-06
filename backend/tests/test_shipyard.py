@@ -1,10 +1,11 @@
 """Ship solids: the builders against hand sums, and Drover against its sources and the fleet's figures."""
 
+import json
 import math
 
 import numpy as np
 
-from shipyard import drover, sizing
+from shipyard import drover, sizing, viewer
 from shipyard import solids as S
 
 
@@ -71,7 +72,7 @@ def test_tank_holds_its_load_behind_the_sized_wall():
     assert math.isclose(t["t_barrel"], 40 * drover.PSI * 4.5 * 1.4 / (80e3 * drover.PSI))  # p r f / strength = 3.15 mm
     V = parts[0].mesh[0]
     rim = np.hypot(V[:, 0], V[:, 1])[abs(V[:, 2] - t["h"]) < 0.01]  # the wall's two faces where the barrel starts
-    step = 2 * math.pi / 96
+    step = 2 * math.pi / S.N_AROUND
     assert math.isclose((rim.max() - rim.min()) / math.sqrt(step / math.sin(step)), t["t_barrel"], rel_tol=1e-6)
 
 
@@ -97,3 +98,18 @@ def test_solids_stay_inside_the_fleet_designs_masses():
         assert row["solids_kg"] <= row["budget_kg"] * (1 + 1e-9), row["label"]
     assert math.isclose(s["total_budget_kg"], 1000e3, rel_tol=2e-3)  # the fleet's 1,000 t ship
     assert s["length_m"] > s["fleet_length_m"]  # real domes make it longer than the layout
+
+
+def test_page_holds_every_part_and_every_view(tmp_path):
+    out = tmp_path / "drover.html"
+    viewer.build(viewer.ship_data(), out)
+    html = out.read_text(encoding="utf-8")
+    assert "/*__DATA__*/" not in html and "__TITLE__" not in html
+    data = json.loads(html.split("window.DATA = ", 1)[1].split(";</script>", 1)[0].replace("<\\/", "</"))
+    parts, _ = drover.ship()
+    assert [p["key"] for p in data["parts"]] == [p.key for p in parts]
+    for p in data["parts"]:
+        assert len(p["v"]) % 3 == 0 and len(p["f"]) % 3 == 0 and max(p["f"]) < len(p["v"]) // 3, p["key"]
+        assert p["material"] in data["materials"] and p["tag"] in data["tags"], p["key"]
+    assert {"ship", "reactor", "tank-wall", "crew-module"} <= {v["key"] for v in data["views"]}
+    assert all(v["cut"] is None or v["cut"][0] in ("lengthwise", "across") for v in data["views"])

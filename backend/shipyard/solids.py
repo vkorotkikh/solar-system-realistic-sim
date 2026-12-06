@@ -15,7 +15,10 @@ import numpy as np
 Mesh = tuple[np.ndarray, np.ndarray]
 
 
-def revolve(profile, n_around: int = 96) -> Mesh:
+N_AROUND = 192  # sides of a hull-sized round part: 15 cm facets on a 9 m tank
+
+
+def revolve(profile, n_around: int = N_AROUND) -> Mesh:
     """Solid of revolution about +z.
 
     `profile` is the closed cross-section as (r, z) corners, counter-clockwise with r to the right and z up
