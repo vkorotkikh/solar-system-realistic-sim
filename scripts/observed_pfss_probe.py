@@ -14,7 +14,7 @@ import os
 import sys
 import time
 import traceback
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import TextIO
 
@@ -48,6 +48,8 @@ ARCHIVE_NOT_REACHED_CODES = frozenset({
     "dns_timeout", "connect_timeout", "tls_timeout", "header_timeout", "read_timeout", "socket_stall_timeout",
     "dns_error", "connect_error", "tls_error", "header_error",
     "gzip_integrity", "gzip_truncated", "gzip_concatenated",
+    # From the HTTP worker in sim/solar_http_transport.py: it exited or failed before the response was complete.
+    "upstream_io",
 })
 
 EXIT_STATUS_HELP = """\
@@ -55,11 +57,14 @@ exit statuses:
   0  sidecar written and frame check passed
   1  unexpected error (Python's traceback is on stderr)
   2  usage error
-  3  sidecar written, but the frame check failed, so the app will not draw it
-  4  nothing written: the archive could not be reached in time; safe to run again
+  3  the frame check failed: the result was written beside the sidecar as <name>.rejected,
+     and the sidecar the backend serves was left as it was
+  4  nothing written: the archive could not be reached in time, or the download worker failed;
+     safe to run again
   5  nothing written: the map was refused (flux imbalance above the cap, malformed,
      or none within the provider's 36 h lookback); running again on the same map will not help
-  6  nothing written: a local problem (file over the size limits, solver contract, write failure)
+  6  nothing written: a local problem (file over the size limits, a solution the sidecar format
+     refuses, such as one with no drawable field line, or a write failure)
 
 examples:
   SOLAR_OBSERVED_PFSS_SIDECAR="$HOME/observed-pfss.json" python scripts/observed_pfss_probe.py
@@ -95,7 +100,8 @@ def _parser() -> argparse.ArgumentParser:
                         help=f"spherical-harmonic degree of the solve that is written, at most {MAX_COEFFICIENT_DEGREE} "
                         f"(default: {sidecar.DEFAULT_DEGREE})")
     parser.add_argument("--line-count", type=int, default=sidecar.DEFAULT_LINE_COUNT,
-                        help=f"field lines to trace, at most {sidecar.MAX_LINE_COUNT} (default: {sidecar.DEFAULT_LINE_COUNT})")
+                        help=f"field lines to trace, from {sidecar.MIN_LINE_COUNT} to {sidecar.MAX_LINE_COUNT} "
+                        f"(default: {sidecar.DEFAULT_LINE_COUNT})")
     parser.add_argument("--compare-degrees", metavar="LIST", help="also print fit time, solve time and file size for "
                         "each of these degrees, such as 80,85,90 (default: none)")
     return parser
@@ -139,7 +145,10 @@ def main(
     out = Path(out_text).expanduser().resolve()
     try:
         requested = _parse_utc(args.at) if args.at else datetime.now(timezone.utc)
-    except ValueError:
+        # The archive search steps back over its lookback and across day folders; a time within a week of
+        # datetime's limits would overflow inside it, so it is refused here.
+        requested - timedelta(days=7), requested + timedelta(days=7)
+    except (ValueError, OverflowError):
         return usage(f"--at {args.at!r} is not a UTC time such as 2026-11-07T05:14Z.")
     try:
         compare = [int(item) for item in args.compare_degrees.split(",")] if args.compare_degrees else []
@@ -147,8 +156,8 @@ def main(
         return usage(f"--compare-degrees {args.compare_degrees!r} is not a list of whole numbers such as 80,85,90.")
     if not all(1 <= degree <= MAX_COEFFICIENT_DEGREE for degree in [args.degree, *compare]):
         return usage(f"a degree must be a whole number from 1 to {MAX_COEFFICIENT_DEGREE}.")
-    if not 1 <= args.line_count <= sidecar.MAX_LINE_COUNT:
-        return usage(f"--line-count must be from 1 to {sidecar.MAX_LINE_COUNT}.")
+    if not sidecar.MIN_LINE_COUNT <= args.line_count <= sidecar.MAX_LINE_COUNT:
+        return usage(f"--line-count must be from {sidecar.MIN_LINE_COUNT} to {sidecar.MAX_LINE_COUNT}.")
     requested_text = requested.strftime("%Y-%m-%d %H:%M UTC")
 
     def fail(status: int, code: str, happened: str, next_step: str) -> int:
@@ -170,6 +179,10 @@ def main(
         except gong.GongFitsError as error:
             return fail(EXIT_MAP_REFUSED, error.code, f"the newest map was refused ({error.detail})",
                         "Nothing was written; wait for the next hourly map, or pass --at with an earlier time")
+        except OSError as error:  # starting or feeding the HTTP worker failed, such as EAGAIN from fork
+            return fail(EXIT_ARCHIVE_NOT_REACHED, "transport_os_error",
+                        f"the download could not run ({type(error).__name__}: {error})",
+                        "Nothing was written; run the probe again")
         acquire_seconds = time.perf_counter() - started
 
         generated_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -178,8 +191,8 @@ def main(
             try:
                 trial = sidecar.build_sidecar(snapshot, generated_at_utc=generated_at, degree=degree,
                                               line_count=args.line_count, timings=timings)
-            except (sidecar.SidecarError, ValueError) as error:
-                print(f"{PROGRAM}: compare: degree {degree}: solve failed ({error})", file=stderr)
+            except sidecar.SidecarError as error:
+                print(f"{PROGRAM}: compare: degree {degree}: solution refused ({error.detail})", file=stderr)
                 continue
             raw_bytes, gzip_bytes = _sizes(sidecar.serialize_sidecar(trial))
             print(f"{PROGRAM}: compare: degree {degree}: fit {timings['fit_seconds']:.2f} s, "
@@ -189,8 +202,8 @@ def main(
         try:
             payload = sidecar.build_sidecar(snapshot, generated_at_utc=generated_at, degree=args.degree,
                                             line_count=args.line_count, timings=timings)
-        except (sidecar.SidecarError, ValueError) as error:
-            return fail(EXIT_LOCAL_PROBLEM, "solve_failed", f"the solve gave no drawable field lines ({error})",
+        except sidecar.SidecarError as error:
+            return fail(EXIT_LOCAL_PROBLEM, "solve_failed", f"the solution cannot be written as a sidecar ({error.detail})",
                         "Nothing was written; try another --degree, or report this map")
         raw = sidecar.serialize_sidecar(payload)
         raw_bytes, gzip_bytes = _sizes(raw)
@@ -199,15 +212,27 @@ def main(
                         f"the file would be {raw_bytes} bytes raw and {gzip_bytes} bytes gzip, above the route's "
                         f"limits of {MAX_DECODED_BYTES} and {MAX_ENCODED_BYTES}",
                         "Nothing was written; run the probe with a lower --line-count")
-        try:
-            sidecar.write_sidecar(raw, out)
-        except OSError as error:
-            return fail(EXIT_LOCAL_PROBLEM, "write_failed", f"the sidecar could not be written ({error})",
-                        "Nothing was written; check that the directory exists and is writable")
-
         check = payload["carrington_check"]
+        # A result that fails the frame check never replaces the file the backend serves, which stays
+        # valid for weeks; it goes beside it for inspection (owner decision of 2026-12-02).
+        target = out if check["pass"] else out.with_name(out.name + ".rejected")
+        try:
+            sidecar.write_sidecar(raw, target)
+        except OSError as error:
+            failed_check = "" if check["pass"] else (
+                f"; the map also failed its frame check by {check['delta_deg']:+.3f} deg, so this was the rejected result")
+            return fail(EXIT_LOCAL_PROBLEM, "write_failed", f"the sidecar could not be written ({error}){failed_check}",
+                        "Nothing was written; check that the directory exists and is writable")
+        if check["pass"]:
+            # A rejected result beside the sidecar describes an older map now; left alone it would read as a
+            # standing alarm. Failing to remove it does not fail the run.
+            try:
+                out.with_name(out.name + ".rejected").unlink(missing_ok=True)
+            except OSError:
+                pass
+
         print(json.dumps({
-            "sidecar": str(out),
+            "sidecar": str(target),
             "map_reference_utc": payload["map_reference_utc"],
             "valid_from_jd_tdb": payload["valid_from_jd_tdb"],
             "valid_until_jd_tdb": payload["valid_until_jd_tdb"],
@@ -226,9 +251,10 @@ def main(
                         f"the map's central meridian {check['provider_central_meridian_deg']:.3f} deg differs from the "
                         f"ephemeris {check['iau_sun_sub_earth_deg']:.3f} deg by {check['delta_deg']:+.3f} deg "
                         f"(tolerance {check['tolerance_deg']:g})",
-                        "The file was written with the check failed, so the app will not draw it; report this map")
+                        f"The result was written to {target} and the served sidecar was left as it was; report this map")
         print(f"{PROGRAM}: wrote {out}. Start the app with:\n"
-              f"  {SIDECAR_VARIABLE}={out} {FRONTEND_FLAG}=1 npm run dev:full", file=stderr)
+              f"  {SIDECAR_VARIABLE}={out} {FRONTEND_FLAG}=1 npm run dev:full\n"
+              f"({FRONTEND_FLAG}=1 turns on the page's observed-field switch, in builds that have it.)", file=stderr)
         return EXIT_WRITTEN
     except Exception:  # noqa: BLE001 - the last resort: status 1 with the traceback
         traceback.print_exc(file=stderr)

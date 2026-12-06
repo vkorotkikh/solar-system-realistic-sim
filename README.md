@@ -510,17 +510,17 @@ Then open Display, turn on **Observed field (GONG)** and press **Jump to now and
 
 What you see: closed lines in white, open lines whose field points outward in orange and inward in blue, with no pulse. The label under the switches gives the map's time and its offset from the simulation date, the degree, the flux correction and the frame check, and says that the map is synoptic (its far side is up to 27 days older) and that it was not checked against NASA's own lines. While the lines are drawn, the Sun chip ends with "real GONG field lines drawn". A map is drawn while the simulation date is within one solar rotation, 27.3 days, of the map's time.
 
-The backend reads `SOLAR_OBSERVED_PFSS_SIDECAR` once at startup, refuses a relative path, and logs the path and whether the file exists. It reads the file on every request, so a later probe run needs no restart. `python scripts/observed_pfss_probe.py --help` lists every flag and gives an hourly cron line. A map is refused when its signed flux is more than 10% of its unsigned flux, and a file is marked as failing its frame check when the map's central meridian and the ephemeris disagree by more than 2°.
+The backend reads `SOLAR_OBSERVED_PFSS_SIDECAR` once at startup, refuses a relative path, and logs the path and whether the file exists. It reads the file on every request, so a later probe run needs no restart. `python scripts/observed_pfss_probe.py --help` lists every flag and gives an hourly cron line. A map is refused when its signed flux is more than 10% of its unsigned flux. A map whose central meridian and the ephemeris disagree by more than 2° fails its frame check: its result is set aside as `<name>.rejected` and the sidecar the backend serves is kept. Have a scheduled run alert on status 3, because the kept map ages toward the end of its window while the check keeps failing.
 
 | Probe exit status | Meaning |
 |---|---|
 | 0 | Sidecar written and frame check passed |
 | 1 | Unexpected error; Python's traceback is on stderr |
 | 2 | Usage error |
-| 3 | Sidecar written, but the frame check failed, so the app will not draw it |
-| 4 | Nothing written: the archive was not reached in time; safe to run again |
+| 3 | The frame check failed: the result was written beside the sidecar as `<name>.rejected`, and the sidecar the backend serves was left as it was |
+| 4 | Nothing written: the archive was not reached in time, or the download worker failed; safe to run again |
 | 5 | Nothing written: the map was refused (imbalance above the cap, malformed, or none within the provider's 36 h lookback) |
-| 6 | Nothing written: a local problem (file over the size limits, solver, write failure) |
+| 6 | Nothing written: a local problem (file over the size limits, a solution the sidecar format refuses, such as one with no drawable field line, or a write failure) |
 
 | Route answer | Code | What to do |
 |---|---|---|
@@ -529,8 +529,11 @@ The backend reads `SOLAR_OBSERVED_PFSS_SIDECAR` once at startup, refuses a relat
 | 500 | `solar_observed_sidecar_invalid` | Run the probe again from this checkout |
 | 413 | `solar_observed_sidecar_too_large` | Run the probe with a lower `--line-count` |
 | 413 | `solar_observed_sidecar_gzip_required` | Retry with `Accept-Encoding: gzip` |
+| 400 | `unknown_query_parameters` | Request the route without query parameters |
+| 401 | none; the detail is a plain message | Send a key in `x-api-key`, as for the other solar routes |
+| 429 | none; the detail is a plain message | Wait for the `Retry-After` seconds |
 
-The route has its own rate limit, `SOLAR_OBSERVED_PFSS_RATE_LIMIT_PER_WINDOW` (default 36 per 60 s window, the realtime route's values), and takes no query parameter.
+The route has its own request budget, `SOLAR_OBSERVED_PFSS_RATE_LIMIT_PER_WINDOW` (default 36), counted over the realtime route's window, `SOLAR_REALTIME_RATE_WINDOW_SECONDS` (default 60 s), so changing that window changes this route's budget too. It takes no query parameter.
 
 ### SMBH shockwave modeling
 

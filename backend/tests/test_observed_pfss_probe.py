@@ -146,6 +146,21 @@ def test_the_provider_is_built_with_the_method_2_parser_and_never_reused() -> No
     assert transport.calls.count(FILE_URL) == 2  # a fresh provider each time: nothing cached is trusted
 
 
+def test_the_default_transport_is_the_stdlib_one(monkeypatch) -> None:
+    # Every real run passes no transport; the probe must then build StdlibGongTransport itself.
+    made: list[_Archive] = []
+
+    class Recording(_Archive):
+        def __init__(self, *_args, **_kwargs) -> None:
+            super().__init__()
+            made.append(self)
+
+    monkeypatch.setattr(gong, "StdlibGongTransport", Recording)
+    snapshot = probe.acquire_snapshot(acceptance.REQUEST_JD_TDB)
+    assert len(made) == 1 and FILE_URL in made[0].calls
+    assert snapshot.snapshot_id.flux_balance_policy_version == "wsa-method-2-polarity-scale-v1"
+
+
 def test_out_falls_back_to_the_backend_variable(tmp_path: Path) -> None:
     out = tmp_path / "from-env.json"
     status, _, stderr = _run(["--at", AT, *FAST], environ={"SOLAR_OBSERVED_PFSS_SIDECAR": str(out)})
@@ -167,6 +182,11 @@ def test_compare_degrees_prints_one_line_per_degree(tmp_path: Path) -> None:
     ["--at", AT],                                             # no --out and no variable
     ["--out", "x.json", "--at", "last tuesday"],
     ["--out", "x.json", "--line-count", "0"],
+    ["--out", "x.json", "--line-count", "7"],                 # below the solver's floor of 8
+    ["--out", "x.json", "--at", "0001-01-01T00:00:00+01:00"],  # before year 1 once in UTC
+    ["--out", "x.json", "--at", "9999-12-31T23:59:59-05:00"],  # after year 9999 once in UTC
+    ["--out", "x.json", "--at", "0001-01-01T00:00Z"],          # the archive search would step before year 1
+    ["--out", "x.json", "--at", "9999-12-31T23:59Z"],          # and past year 9999
     ["--out", "x.json", "--line-count", "501"],
     ["--out", "x.json", "--degree", "0"],
     ["--out", "x.json", "--degree", "91"],
@@ -274,43 +294,88 @@ def test_a_failed_write_exits_6_and_leaves_no_temporary_file(tmp_path: Path, mon
     _assert_failure_lines(stderr, "write_failed", out)
 
 
-def test_an_unexpected_error_exits_1_with_the_traceback(tmp_path: Path, monkeypatch) -> None:
+@pytest.mark.parametrize("error", [RuntimeError("not planned for"), ValueError("a numpy shape went wrong")])
+def test_an_unexpected_error_exits_1_with_the_traceback(error: Exception, tmp_path: Path, monkeypatch) -> None:
+    # A ValueError is a bug or a broken input, not "no drawable field lines" (review of 2026-12-02).
     def explode(*_args, **_kwargs):
-        raise RuntimeError("not planned for")
+        raise error
 
     monkeypatch.setattr(sidecar, "build_sidecar", explode)
     status, _, stderr, _ = _failure(tmp_path)
     assert status == 1
-    assert "Traceback (most recent call last)" in stderr and "RuntimeError: not planned for" in stderr
+    assert "Traceback (most recent call last)" in stderr and f"{type(error).__name__}: {error}" in stderr
 
 
-def test_a_failed_frame_check_still_writes_the_file_and_exits_3(tmp_path: Path, monkeypatch) -> None:
+def test_a_failed_frame_check_keeps_the_served_sidecar_and_writes_the_result_beside_it(
+    tmp_path: Path, monkeypatch,
+) -> None:
+    # Owner decision of 2026-12-02: one map that fails the check must not replace a file that is
+    # still valid for weeks, so the result goes beside it and the last good map stays drawn.
     real = sidecar.carrington_frame_check
     monkeypatch.setattr(sidecar, "carrington_frame_check",
                         lambda jd, meridian: real(jd, (meridian + 30.0) % 360.0))
     out = tmp_path / "observed-pfss.json"
+    out.write_bytes(b"the last good sidecar")
+    rejected = tmp_path / "observed-pfss.json.rejected"
 
     status, stdout, stderr = _run(["--out", str(out), "--at", AT, *FAST])
 
     assert status == 3
-    assert sidecar.load_sidecar(out.read_bytes())["carrington_check"]["pass"] is False
-    assert json.loads(stdout)["frame_check_passed"] is False
+    assert out.read_bytes() == b"the last good sidecar"
+    assert sidecar.load_sidecar(rejected.read_bytes())["carrington_check"]["pass"] is False
+    assert _only_file(tmp_path) == ["observed-pfss.json", "observed-pfss.json.rejected"]
+    summary = json.loads(stdout)
+    assert summary["sidecar"] == str(rejected) and summary["frame_check_passed"] is False
     _assert_failure_lines(stderr, "frame_check_failed", out)
-    assert "npm run dev:full" not in stderr
+    assert "left as it was" in stderr and "npm run dev:full" not in stderr
+
+
+def test_a_passing_run_removes_a_stale_rejected_result(tmp_path: Path) -> None:
+    # A .rejected file describes an older map once a later one passes; left alone it would read as a
+    # standing alarm (review of 2026-12-02).
+    out = tmp_path / "observed-pfss.json"
+    (tmp_path / "observed-pfss.json.rejected").write_bytes(b"an older map that failed the check")
+    status, _, stderr = _run(["--out", str(out), "--at", AT, *FAST])
+    assert status == 0, stderr
+    assert _only_file(tmp_path) == ["observed-pfss.json"]
+
+
+def test_a_rejected_result_that_cannot_be_written_still_names_the_frame_check(tmp_path: Path, monkeypatch) -> None:
+    real_check, real_write = sidecar.carrington_frame_check, sidecar.write_sidecar
+    monkeypatch.setattr(sidecar, "carrington_frame_check", lambda jd, meridian: real_check(jd, (meridian + 30.0) % 360.0))
+
+    def refuse_rejected(raw: bytes, path) -> None:
+        if str(path).endswith(".rejected"):
+            raise PermissionError(13, "Permission denied")
+        real_write(raw, path)
+
+    monkeypatch.setattr(sidecar, "write_sidecar", refuse_rejected)
+    status, _, stderr, out = _failure(tmp_path)
+    assert status == 6
+    _assert_failure_lines(stderr, "write_failed", out)
+    assert "failed its frame check" in stderr
 
 
 # ── every code the provider or the parser can raise has a status ──────────────
 
 _SOURCE = (ROOT / "backend/sim/gong_magnetogram.py").read_text(encoding="utf-8")
-ARCHIVE_CODES = sorted(set(re.findall(r'Gong(?:Archive|Transport)Error\(\s*"([a-z_]+)"', _SOURCE))
-                       | set(re.findall(r'limit_code="([a-z_]+)"', _SOURCE)))
+_TRANSPORT = (ROOT / "backend/sim/solar_http_transport.py").read_text(encoding="utf-8")
+ARCHIVE_CODES = sorted((
+    set(re.findall(r'Gong(?:Archive|Transport)Error\(\s*"([a-z_]+)"', _SOURCE))
+    | set(re.findall(r'limit_code="([a-z_]+)"', _SOURCE))
+    # codes chosen by a condition, such as code = "read_timeout" if ... else "socket_stall_timeout"
+    | {code for line in re.findall(r'^\s*code = (.+)$', _SOURCE, re.MULTILINE) for code in re.findall(r'"([a-z_]+)"', line)}
+    # the HTTP worker's own codes, which StdlibGongTransport passes on (review of 2026-12-02)
+    | set(re.findall(r'SolarHttpError\(\s*"([a-z_]+)"', _TRANSPORT))
+) - {"acquisition_deadline"})  # the transport renames it total_deadline before the probe sees it
 PARSER_CODES = sorted(set(re.findall(r'_reject\(\s*"([a-z_]+)"', _SOURCE)))
 # Refusals: running again on the same map, or the same archive listing, will not help.
 REFUSED_ARCHIVE_CODES = {
     "aggregate_limit", "ambiguous_candidate", "ambiguous_framing", "archive_miss", "compressed_limit",
-    "duplicate_content_length", "expanded_limit", "future_only", "invalid_content_length", "listing_limit",
-    "malformed_filename", "malformed_listing", "malformed_redirect", "redirect_loop", "redirect_overflow",
-    "too_old", "unsafe_url", "unsupported_content_encoding", "unsupported_transfer_encoding", "wrong_product",
+    "duplicate_content_length", "expanded_limit", "future_only", "gzip_ratio_limit", "invalid_content_length",
+    "listing_limit", "malformed_filename", "malformed_listing", "malformed_redirect", "redirect_loop",
+    "redirect_overflow", "response_byte_limit", "response_metadata_limit", "too_old", "unsafe_url",
+    "unsupported_content_encoding", "unsupported_transfer_encoding", "wrong_product",
 }
 
 
@@ -320,6 +385,23 @@ def test_every_archive_code_is_classified() -> None:
     unclassified = set(ARCHIVE_CODES) - probe.ARCHIVE_NOT_REACHED_CODES - REFUSED_ARCHIVE_CODES
     assert unclassified == set(), f"give these a status in the probe and in this test: {sorted(unclassified)}"
     assert probe.ARCHIVE_NOT_REACHED_CODES.isdisjoint(REFUSED_ARCHIVE_CODES)
+
+
+def test_the_worker_codes_are_walked_and_a_dead_worker_is_transient() -> None:
+    assert {"upstream_io", "response_byte_limit", "response_metadata_limit", "gzip_ratio_limit"} <= set(ARCHIVE_CODES)
+    assert "upstream_io" in probe.ARCHIVE_NOT_REACHED_CODES
+
+
+def test_an_os_error_starting_the_download_exits_4(tmp_path: Path, monkeypatch) -> None:
+    # Such as EAGAIN from fork while starting the HTTP worker; it says nothing about the map.
+    def no_worker(*_args, **_kwargs):
+        raise BlockingIOError(11, "Resource temporarily unavailable")
+
+    monkeypatch.setattr(probe, "acquire_snapshot", no_worker)
+    status, _, stderr, out = _failure(tmp_path)
+    assert status == 4
+    _assert_failure_lines(stderr, "transport_os_error", out)
+    assert "BlockingIOError" in stderr and "run the probe again" in stderr
 
 
 @pytest.mark.parametrize("code", ARCHIVE_CODES)

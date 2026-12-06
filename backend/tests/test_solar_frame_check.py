@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 import solar_observational_acceptance as acceptance
+from sim import solar_frames
 from sim.solar_frames import (
     CARRINGTON_FRAME_TOLERANCE_DEG,
     carrington_frame_check,
@@ -71,11 +72,13 @@ def test_a_mirrored_or_shifted_central_meridian_fails() -> None:
     assert shifted["pass"] is False and shifted["delta_deg"] == pytest.approx(-4.98, abs=0.01)
 
 
-def test_the_delta_wraps_across_zero_longitude() -> None:
-    jd = 2461326.239689611
-    sub_earth = iau_sun_sub_earth_longitude_deg(jd)
-    across = carrington_frame_check(jd, (sub_earth + 359.5) % 360.0)
-    assert across["delta_deg"] == pytest.approx(0.5, abs=1e-9)
+def test_the_delta_wraps_across_zero_longitude(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Both sides of the 0/360 seam; without the wrap the deltas would be -359.7 and +359.7.
+    monkeypatch.setattr(solar_frames, "iau_sun_sub_earth_longitude_deg", lambda _jd: 0.2)
+    assert carrington_frame_check(2461326.0, 359.9)["delta_deg"] == pytest.approx(0.3, abs=1e-9)
+    monkeypatch.setattr(solar_frames, "iau_sun_sub_earth_longitude_deg", lambda _jd: 359.9)
+    across = carrington_frame_check(2461326.0, 0.2)
+    assert across["delta_deg"] == pytest.approx(-0.3, abs=1e-9)
     assert across["pass"] is True
 
 

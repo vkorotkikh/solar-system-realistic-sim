@@ -225,6 +225,7 @@ INVALID_FILES = [
     (_golden_with(lambda p: p.update(valid_from_jd_tdb=p["valid_until_jd_tdb"] + 1)), "window_order"),
     (_golden_with(lambda p: p["carrington_check"].update({"pass": "yes"})), "schema_field"),
     (GOLDEN.read_bytes().replace(b'"degree":', b'"extra":NaN,"degree":', 1), "non_finite"),
+    (_golden_with(lambda p: p["carrington_check"].update(delta_deg=10 ** 400)), "non_finite"),
 ]
 
 

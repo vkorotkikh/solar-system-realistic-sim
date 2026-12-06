@@ -8,12 +8,18 @@ import os
 import tempfile
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 import solar_observational_acceptance as acceptance
 from sim import gong_magnetogram as gong
 from sim import observed_pfss_sidecar as sidecar
-from sim.pfss_magnetogram import PFSS_DECOMPOSITION_VERSION, _serialize_snapshot_id
+from sim.pfss_magnetogram import (
+    PFSS_DECOMPOSITION_VERSION,
+    _serialize_snapshot_id,
+    compute_pfss_from_coefficients,
+    project_spherical_harmonics,
+)
 from sim.solar_time import CARRINGTON_MEAN_SYNODIC_PERIOD_DAYS
 
 GOLDEN = Path(__file__).parent / "fixtures/observed_pfss/golden_sidecar.json"
@@ -115,6 +121,38 @@ def test_each_line_starts_where_its_footpoint_says(built: dict) -> None:
             assert abs(difference) * math.cos(math.radians(latitude)) < 0.15
 
 
+def _map_br(snapshot: gong.MagnetogramSnapshot, lat_deg: np.ndarray, lon_deg: np.ndarray) -> np.ndarray:
+    """Mean Br of the 3 x 3 map cells around each footpoint, found through the map's own grid."""
+    field = np.asarray(snapshot.field_gauss)
+    mu, phi = np.asarray(snapshot.grid.mu), np.asarray(snapshot.grid.phi_rad)
+    rows = np.argmin(np.abs(mu[:, None] - np.sin(np.radians(lat_deg))[None, :]), axis=0)
+    cols = np.argmin(np.abs(np.angle(np.exp(1j * (phi[:, None] - np.radians(lon_deg)[None, :])))), axis=0)
+    total = np.zeros(len(rows))
+    for dr in (-1, 0, 1):
+        for dc in (-1, 0, 1):
+            total += field[np.clip(rows + dr, 0, mu.size - 1), (cols + dc) % phi.size]
+    return total / 9.0
+
+
+def test_each_line_starts_on_the_polarity_the_map_shows_there(snapshot) -> None:
+    # Ties the fit, the solve and the tracer to the map (review of 2026-12-02): a mirrored longitude,
+    # a flipped latitude or a half-turn offset in that hand-off falls to chance, as the controls show.
+    built = sidecar.build_sidecar(snapshot, generated_at_utc="2026-12-02T00:00:00Z", degree=40, line_count=200)
+    lat = np.array([line["footpoint_lat_deg"] for line in built["lines"]])
+    lon = np.array([line["footpoint_lon_deg"] for line in built["lines"]])
+    polarity = np.array([line["polarity"] for line in built["lines"]])
+
+    def agreement(lat_deg: np.ndarray, lon_deg: np.ndarray) -> tuple[int, float]:
+        br = _map_br(snapshot, lat_deg, lon_deg)
+        strong = np.abs(br) > 5.0
+        return int(strong.sum()), float(np.mean(np.sign(br[strong]) == polarity[strong]))
+
+    count, agree = agreement(lat, lon)
+    assert count >= 20 and agree >= 0.9, (count, agree)
+    for wrong in ((lat, 360.0 - lon), (-lat, lon), (lat, lon + 180.0)):
+        assert agreement(*wrong)[1] < 0.8
+
+
 def test_the_lines_do_not_depend_on_the_wind_grid(snapshot, built: dict, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sidecar, "_WSA_GRID", {})  # the solver's default 36 by 72 grid
     with_default_grid = sidecar.build_sidecar(snapshot, **LOW)
@@ -158,10 +196,19 @@ def test_build_reports_fit_and_solve_times_when_asked(snapshot) -> None:
     assert timings["fit_seconds"] >= 0.0 and timings["solve_seconds"] > 0.0
 
 
-@pytest.mark.parametrize("bad", [{"line_count": 0}, {"line_count": 501}, {"line_count": True}, {"degree": 0}, {"degree": 12.0}])
+@pytest.mark.parametrize("bad", [{"line_count": 0}, {"line_count": 7}, {"line_count": 501}, {"line_count": True},
+                                 {"degree": 0}, {"degree": 12.0}])
 def test_build_refuses_arguments_outside_the_solver_limits(snapshot, bad: dict) -> None:
     with pytest.raises(ValueError):
         sidecar.build_sidecar(snapshot, **{**LOW, **bad})
+
+
+def test_the_line_count_floor_is_the_solvers(snapshot) -> None:
+    # The solver traces at least 8 lines whatever it is asked for, so fewer cannot be promised.
+    g_lm, h_lm = project_spherical_harmonics(snapshot.field_gauss, 8, grid=snapshot.grid)
+    product = compute_pfss_from_coefficients(np.stack([g_lm, h_lm]), source_surface_radii=2.5, line_count=1,
+                                             wsa_n_lat=2, wsa_n_lon=2)
+    assert len(product["lines"]) == sidecar.MIN_LINE_COUNT == 8
 
 
 # ── bytes, golden file ────────────────────────────────────────────────────────
@@ -227,6 +274,10 @@ REFUSALS = [
     ("frame_check_inconsistent", _set(("carrington_check", "delta_deg"), 31.2)),
     ("frame_check_inconsistent", _set(("carrington_check", "pass"), False)),
     ("frame_check_inconsistent", _set(("carrington_check", "tolerance_deg"), 45.0)),
+    # Review of 2026-12-02, second pass: an integer no float can hold reached math.isfinite as an
+    # OverflowError, and the page's JSON.parse would read it as Infinity.
+    ("non_finite", _set(("carrington_check", "delta_deg"), 10 ** 400)),
+    ("non_finite", _set(("lines", 0, "arc", 0, 2), -(10 ** 400))),
 ]
 
 
@@ -248,6 +299,7 @@ def test_validation_names_one_fixed_reason(built: dict, reason: str, change) -> 
     (b'{"schema": {"name": "observed_pfss_sidecar", "version": 1}, "degree": NaN}', "non_finite"),
     (b'{"schema": {"name": "observed_pfss_sidecar", "version": 1}, "degree": -Infinity}', "non_finite"),
     (b'{"schema": {"name": "observed_pfss_sidecar", "version": 1}, "degree": 1e999}', "non_finite"),
+    (b'{"schema": {"name": "observed_pfss_sidecar", "version": 1}, "degree": 1' + b"0" * 400 + b"}", "non_finite"),
 ])
 def test_loading_refuses_bytes_that_are_not_a_sidecar(raw: bytes, reason: str) -> None:
     with pytest.raises(sidecar.SidecarError) as refused:

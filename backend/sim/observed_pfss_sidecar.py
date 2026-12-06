@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import sys
 import tempfile
 import time
 from datetime import datetime
@@ -32,6 +33,8 @@ SCHEMA_VERSION = 1
 GENERATOR_VERSION = "observed-pfss-probe-v1"
 DEFAULT_DEGREE = 90
 DEFAULT_LINE_COUNT = 200
+# The solver traces at least 8 lines whatever it is asked for, and refuses more than 500.
+MIN_LINE_COUNT = 8
 MAX_LINE_COUNT = 500
 SOURCE_SURFACE_RADII = 2.5
 SEEDING = "uniform"
@@ -82,8 +85,9 @@ def build_sidecar(
     """
     if isinstance(degree, bool) or not isinstance(degree, int) or degree < 1:
         raise ValueError("degree must be a positive integer")
-    if isinstance(line_count, bool) or not isinstance(line_count, int) or not 1 <= line_count <= MAX_LINE_COUNT:
-        raise ValueError(f"line_count must be an integer from 1 to {MAX_LINE_COUNT}")
+    if (isinstance(line_count, bool) or not isinstance(line_count, int)
+            or not MIN_LINE_COUNT <= line_count <= MAX_LINE_COUNT):
+        raise ValueError(f"line_count must be an integer from {MIN_LINE_COUNT} to {MAX_LINE_COUNT}")
     sid = snapshot.snapshot_id
     flux = snapshot.provenance.flux
     started = time.perf_counter()
@@ -151,9 +155,15 @@ def _is_number(value: object) -> bool:
 
 
 def _require_finite(value: object) -> None:
-    """Refuse a non-finite number anywhere in the document (``1e999`` parses to infinity)."""
+    """Refuse a non-finite number anywhere in the document (``1e999`` parses to infinity).
+
+    An integer too large for a float counts too: Python cannot compare it with a float
+    tolerance, and the page's ``JSON.parse`` would read it as infinity.
+    """
     if isinstance(value, float) and not math.isfinite(value):
         raise SidecarError("non_finite", "the file holds a number that is not finite")
+    if isinstance(value, int) and not isinstance(value, bool) and abs(value) > sys.float_info.max:
+        raise SidecarError("non_finite", "the file holds an integer too large for a float")
     if isinstance(value, dict):
         for item in value.values():
             _require_finite(item)

@@ -566,13 +566,13 @@
     {
       "id": "gong-zqs",
       "product": "NSO/GONG Zero Point Corrected QuickReduce zqs synoptic FITS",
-      "use": "retained archive acquisition capability; /solar/physics reports disabled_unvalidated, attempted=false. Opt-in stage A1 (ADR 0009): scripts/observed_pfss_probe.py fetches the newest map and writes a local sidecar of field lines, GET /solar/observed/pfss serves it only when SOLAR_OBSERVED_PFSS_SIDECAR is set, and only a build made with VITE_SOLAR_OBSERVED_PFSS=1 draws it. The built app ships no observation; test fixtures hold the retained 2026-10-12 map and a golden sidecar derived from it",
+      "use": "retained archive acquisition capability; /solar/physics reports disabled_unvalidated, attempted=false. Opt-in stage A1 (ADR 0009): scripts/observed_pfss_probe.py fetches the newest map and writes a local sidecar of field lines, GET /solar/observed/pfss serves it only when SOLAR_OBSERVED_PFSS_SIDECAR is set, and the frontend layer that draws it (the next stage) needs a build made with VITE_SOLAR_OBSERVED_PFSS=1. The built app ships no observation; test fixtures hold the retained 2026-10-12 map and a golden sidecar derived from it",
       "sourceUrls": [
         "https://gong.nso.edu/data/magmap/QR/zqs/"
       ],
-      "credit": "Retain NSO/GONG product, exact FITS filename/header/time, provider credits and normalization; specific reuse terms/acknowledgments unknown.",
+      "credit": "Retain NSO/GONG product, exact FITS filename/header/time and normalization, and give NSO's acknowledgement for GONG data (https://nso.edu/data/): \"Data were acquired by GONG instruments operated by NISP/NSO/AURA/NSF with contribution from NOAA.\" Publications use the complete form on that page.",
       "rightsStatus": "review-required",
-      "rightsEvidence": "Product-specific redistribution rights have not been established. Retaining source, bytes and credit does not grant permission.",
+      "rightsEvidence": "NSO publishes an acknowledgement requirement for GONG data but no redistribution terms (https://nso.edu/data/, read 2026-12-02); product-specific redistribution rights have not been established. Retaining source, bytes and credit does not grant permission. The committed test fixtures, the retained 2026-10-12 map and the golden sidecar derived from it, share this status.",
       "evidencePaths": [
         "backend/sim/gong_magnetogram.py",
         "backend/sim/solar_realtime_data.py",
