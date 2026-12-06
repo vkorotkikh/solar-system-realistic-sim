@@ -102,7 +102,7 @@ def test_solids_stay_inside_the_fleet_designs_masses():
 
 def test_page_holds_every_part_and_every_view(tmp_path):
     out = tmp_path / "drover.html"
-    viewer.build(viewer.ship_data(), out)
+    viewer.build(viewer.ship_data(drover), out)
     html = out.read_text(encoding="utf-8")
     assert "/*__DATA__*/" not in html and "__TITLE__" not in html
     data = json.loads(html.split("window.DATA = ", 1)[1].split(";</script>", 1)[0].replace("<\\/", "</"))

@@ -18,13 +18,13 @@ Evidence tags, one per figure:
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
 from functools import lru_cache
 
 import numpy as np
 
 from . import sizing
 from . import solids as S
+from .parts import MATERIALS, Part, placed
 
 PSI, LBF = 6894.757, 4.4482216
 NAME = "Drover, hydrogen only"
@@ -171,27 +171,33 @@ SHELTER_WATER = fig("storm shelter water wall", 0.20, "m", "assumed", "20 g/cm2 
 DECK_T = fig("deck panel", 0.04, "m", "assumed", "sandwich panel")
 
 # name: (density kg/m3, colour, what the density rests on)
-MATERIALS = {
-    "aluminium-lithium 2195": (2700.0, "#b9c4cf", "5% lighter than 2219 (NASA fact sheet, summary)"),
-    "aluminium 2219": (2840.0, "#c9ccd1", "handbook value, recalled"),
-    "aluminium 6061": (2700.0, "#dfe3e8", "handbook value, recalled"),
-    "aluminium 7075": (2810.0, "#9aa7b4", "handbook value, recalled"),
-    "insulation blanket": (MLI_AREAL / MLI_T, "#d9a441", "blanket mass over blanket thickness"),
-    "tungsten": (19300.0, "#5b6068", "NIST table 1: 19.30 g/cm3"),
-    "lithium hydride": (775.0, "#e8e2c8", "handbook value, recalled"),
-    "beryllium": (1850.0, "#8fa39a", "handbook value, recalled"),
-    "graphite": (1700.0, "#3b3d42", "handbook value, recalled"),
-    "fuel element": (2500.0, "#c2542d", "assumed: uranium-zirconium carbide in graphite, less its 19 coolant holes"),
-    "tie tube": (4000.0, "#6f8fb3", "assumed: a steel-alloy tube with a zirconium hydride sleeve"),
-    "borated shield": (2400.0, "#7d6b8f", "assumed"),
-    "cooled nozzle wall": (4000.0, "#a8743f", "assumed: a jacket of steel-alloy tubes, half of it coolant passage"),
-    "carbon-carbon": (1800.0, "#2a2c30", "handbook value, recalled"),
-    "machinery": (3000.0, "#7f8a94", "assumed: a pump or joint taken as one block"),
-    "sandwich panel": (250.0, "#b7ad99", "assumed"),
-    "water": (1000.0, "#3f8fd6", ""),
-    "liquid hydrogen": (LH2_DENSITY, "#8fd0ff", "the fleet ledger's figure"),
-    "person": (1000.0, "#e0b08c", ""),
-}
+MATERIALS.update(
+    {
+        "aluminium-lithium 2195": (2700.0, "#b9c4cf", "5% lighter than 2219 (NASA fact sheet, summary)"),
+        "aluminium 2219": (2840.0, "#c9ccd1", "handbook value, recalled"),
+        "aluminium 6061": (2700.0, "#dfe3e8", "handbook value, recalled"),
+        "aluminium 7075": (2810.0, "#9aa7b4", "handbook value, recalled"),
+        "insulation blanket": (MLI_AREAL / MLI_T, "#d9a441", "blanket mass over blanket thickness"),
+        "tungsten": (19300.0, "#5b6068", "NIST table 1: 19.30 g/cm3"),
+        "lithium hydride": (775.0, "#e8e2c8", "handbook value, recalled"),
+        "beryllium": (1850.0, "#8fa39a", "handbook value, recalled"),
+        "graphite": (1700.0, "#3b3d42", "handbook value, recalled"),
+        "fuel element": (
+            2500.0,
+            "#c2542d",
+            "assumed: uranium-zirconium carbide in graphite, less its 19 coolant holes",
+        ),
+        "tie tube": (4000.0, "#6f8fb3", "assumed: a steel-alloy tube with a zirconium hydride sleeve"),
+        "borated shield": (2400.0, "#7d6b8f", "assumed"),
+        "cooled nozzle wall": (4000.0, "#a8743f", "assumed: a jacket of steel-alloy tubes, half of it coolant passage"),
+        "carbon-carbon": (1800.0, "#2a2c30", "handbook value, recalled"),
+        "machinery": (3000.0, "#7f8a94", "assumed: a pump or joint taken as one block"),
+        "sandwich panel": (250.0, "#b7ad99", "assumed"),
+        "water": (1000.0, "#3f8fd6", ""),
+        "liquid hydrogen": (LH2_DENSITY, "#8fd0ff", "the fleet ledger's figure"),
+        "person": (1000.0, "#e0b08c", ""),
+    }
+)
 
 GROUPS = [
     ("engines", "Engines"),
@@ -201,30 +207,6 @@ GROUPS = [
     ("propellant", "Liquid hydrogen"),
     ("module", "Crew module"),
 ]
-
-
-@dataclass
-class Part:
-    key: str
-    label: str
-    group: str
-    material: str
-    mesh: tuple
-    tag: str  # the weakest evidence behind this part's size
-    claims: list  # (what, value, tag, source or working)
-    thickness_mm: float | None = None
-    places: list = field(default_factory=lambda: [(0.0, 0.0, 0.0, 0.0)])  # each copy: x, y, z, turn about z [deg]
-    mass_kg: float | None = None  # one copy; None means volume x density
-    shown: bool = True
-    opacity: float = 1.0
-
-    @property
-    def copy_kg(self) -> float:
-        return self.mass_kg if self.mass_kg is not None else S.volume(self.mesh) * MATERIALS[self.material][0]
-
-    @property
-    def total_kg(self) -> float:
-        return self.copy_kg * len(self.places)
 
 
 def _disc(r, z0, z1, n=64, r_in=0.0):
@@ -1116,11 +1098,6 @@ def views() -> list:
             f"a storm shelter walled with {1000 * SHELTER_WATER:.0f} mm of water, and a docking tunnel at the nose. The figure is 1.8 m tall.",
         ),
     ]
-
-
-def placed(part: Part):
-    """The part's mesh once per copy, in the body frame."""
-    return [S.place(part.mesh, (x, y, z), turn_deg=a) for x, y, z, a in part.places]
 
 
 def summary() -> dict:
