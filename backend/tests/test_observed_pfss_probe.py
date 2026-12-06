@@ -1,6 +1,7 @@
 """scripts/observed_pfss_probe.py: the command line that writes the observed-PFSS sidecar."""
 from __future__ import annotations
 
+import fcntl
 import gzip
 import importlib.util
 import io
@@ -8,6 +9,7 @@ import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -168,6 +170,22 @@ def test_out_falls_back_to_the_backend_variable(tmp_path: Path) -> None:
     assert out.exists()
 
 
+def test_the_variable_is_read_by_the_backends_rule(tmp_path: Path) -> None:
+    # The backend strips the value before reading it, so the probe must write where that stripped path points.
+    out = tmp_path / "from-env.json"
+    status, _, stderr = _run(["--at", AT, *FAST], environ={"SOLAR_OBSERVED_PFSS_SIDECAR": f"  {out}  "})
+    assert status == 0, stderr
+    assert _only_file(tmp_path) == ["from-env.json"]
+
+
+def test_a_relative_out_is_written_and_the_hint_names_its_absolute_path(tmp_path: Path, monkeypatch) -> None:
+    # --out is the probe's own flag; the line it prints gives the backend an absolute path.
+    monkeypatch.chdir(tmp_path)
+    status, _, stderr = _run(["--out", "s.json", "--at", AT, *FAST])
+    assert status == 0, stderr
+    assert f"SOLAR_OBSERVED_PFSS_SIDECAR={(tmp_path / 's.json').resolve()} " in stderr
+
+
 def test_compare_degrees_prints_one_line_per_degree(tmp_path: Path) -> None:
     status, stdout, stderr = _run(["--out", str(tmp_path / "s.json"), "--at", AT, *FAST, "--compare-degrees", "9,12"])
     assert status == 0, stderr
@@ -203,6 +221,20 @@ def test_a_usage_error_exits_2_and_fetches_nothing(args: list[str], tmp_path: Pa
     assert "usage" in (stderr + capsys.readouterr().err).lower()
 
 
+# The values test_solar_observed_pfss_route.py shows the backend refusing at startup, and a blank one it ignores.
+@pytest.mark.parametrize("value", ["observed-pfss.json", "./observed-pfss.json", "~/observed-pfss.json", "data/x.json", "   "])
+def test_a_variable_the_backend_would_not_read_is_a_usage_error(value: str, tmp_path: Path, monkeypatch) -> None:
+    # Review of 2026-12-02: the probe wrote such a file, and the backend then refused to start.
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    transport = _Archive()
+    status, _, stderr = _run(["--at", AT, *FAST], transport=transport, environ={"SOLAR_OBSERVED_PFSS_SIDECAR": value})
+    assert status == 2, stderr
+    assert transport.calls == [] and _only_file(tmp_path) == []
+    expected = "SOLAR_OBSERVED_PFSS_SIDECAR must be an absolute path" if value.strip() else "give --out PATH or set"
+    assert expected in stderr
+
+
 def test_help_lists_the_flags_the_exit_statuses_and_a_cron_line(capsys) -> None:
     status, _, _ = _run(["--help"])
     text = capsys.readouterr().out
@@ -213,6 +245,27 @@ def test_help_lists_the_flags_the_exit_statuses_and_a_cron_line(capsys) -> None:
         assert re.search(rf"^\s+{number}\s", text, re.MULTILINE), number
     assert "flock -n" in text and "timeout 300" in text and "7 * * * *" in text
     assert "(default: 90)" in text and "(default: 200)" in text
+
+
+def test_the_cron_lines_busy_lock_has_a_status_of_its_own(tmp_path: Path, capsys) -> None:
+    # Review of 2026-12-02: flock -n exits 1 while the last run holds the lock, which is also the probe's
+    # status for an unexpected error. The status flock gives instead must be no status of the probe's,
+    # nor 124 (timeout stopped the run), and the help must say what it means.
+    _run(["--help"])
+    text = capsys.readouterr().out
+    match = re.search(r"flock -n -E (\d+) ", text)
+    assert match, "the cron line gives flock no conflict status"
+    busy = int(match.group(1))
+    statuses = {value for name, value in vars(probe).items() if name.startswith("EXIT_") and isinstance(value, int)}
+    assert statuses == set(range(7)) and busy not in statuses | {124}
+    assert re.search(rf"status {busy} while the last run still holds the lock", text)
+    if shutil.which("flock") is None:
+        pytest.skip("flock is not installed")
+    lock = tmp_path / "observed-pfss.lock"
+    with open(lock, "w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        result = subprocess.run(["flock", "-n", "-E", str(busy), str(lock), "true"], timeout=30)
+    assert result.returncode == busy
 
 
 def test_the_script_runs_from_the_repository_root_with_no_pythonpath() -> None:
@@ -381,15 +434,29 @@ REFUSED_ARCHIVE_CODES = {
 
 def test_every_archive_code_is_classified() -> None:
     assert len(ARCHIVE_CODES) >= 30 and len(PARSER_CODES) >= 12
-    assert probe.ARCHIVE_NOT_REACHED_CODES <= set(ARCHIVE_CODES)
-    unclassified = set(ARCHIVE_CODES) - probe.ARCHIVE_NOT_REACHED_CODES - REFUSED_ARCHIVE_CODES
+    assert probe.ARCHIVE_NOT_REACHED_CODES <= set(ARCHIVE_CODES) and probe.WORKER_FAULT_CODES <= set(ARCHIVE_CODES)
+    unclassified = (set(ARCHIVE_CODES) - probe.ARCHIVE_NOT_REACHED_CODES - REFUSED_ARCHIVE_CODES
+                    - probe.WORKER_FAULT_CODES)
     assert unclassified == set(), f"give these a status in the probe and in this test: {sorted(unclassified)}"
     assert probe.ARCHIVE_NOT_REACHED_CODES.isdisjoint(REFUSED_ARCHIVE_CODES)
+    assert probe.WORKER_FAULT_CODES.isdisjoint(probe.ARCHIVE_NOT_REACHED_CODES | REFUSED_ARCHIVE_CODES)
 
 
-def test_the_worker_codes_are_walked_and_a_dead_worker_is_transient() -> None:
-    assert {"upstream_io", "response_byte_limit", "response_metadata_limit", "gzip_ratio_limit"} <= set(ARCHIVE_CODES)
+def test_the_worker_codes_are_walked_a_stopped_worker_is_transient_and_a_failing_one_is_not() -> None:
+    assert {"upstream_io", "worker_error", "response_byte_limit", "response_metadata_limit",
+            "gzip_ratio_limit"} <= set(ARCHIVE_CODES)
     assert "upstream_io" in probe.ARCHIVE_NOT_REACHED_CODES
+    assert probe.WORKER_FAULT_CODES == {"worker_error"}
+
+
+def test_a_download_worker_that_fails_by_itself_exits_1_and_points_at_its_traceback(tmp_path: Path) -> None:
+    # Review of 2026-12-02: such a worker, one that cannot import a module say, fails the same way every
+    # hour; status 4 told cron to keep retrying and never showed why.
+    error = gong.GongArchiveError("worker_error", "Solar HTTP worker failed; its traceback is on stderr")
+    status, _, stderr, out = _failure(tmp_path, transport=_Archive(error=error))
+    assert status == 1
+    _assert_failure_lines(stderr, "worker_error", out)
+    assert "the download worker failed by itself" in stderr and "traceback" in stderr
 
 
 def test_an_os_error_starting_the_download_exits_4(tmp_path: Path, monkeypatch) -> None:
@@ -405,9 +472,12 @@ def test_an_os_error_starting_the_download_exits_4(tmp_path: Path, monkeypatch) 
 
 
 @pytest.mark.parametrize("code", ARCHIVE_CODES)
-def test_an_archive_code_exits_4_when_transient_and_5_when_a_refusal(code: str, tmp_path: Path) -> None:
+def test_an_archive_code_exits_4_when_transient_5_when_a_refusal_and_1_when_the_worker_failed(
+    code: str, tmp_path: Path,
+) -> None:
     status, _, stderr, out = _failure(tmp_path, transport=_Archive(error=gong.GongArchiveError(code, "detail")))
-    assert status == (4 if code in probe.ARCHIVE_NOT_REACHED_CODES else 5)
+    expected = 1 if code in probe.WORKER_FAULT_CODES else 4 if code in probe.ARCHIVE_NOT_REACHED_CODES else 5
+    assert status == expected
     _assert_failure_lines(stderr, code, out)
 
 

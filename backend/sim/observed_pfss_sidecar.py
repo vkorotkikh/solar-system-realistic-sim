@@ -31,6 +31,7 @@ from sim.solar_time import CARRINGTON_MEAN_SYNODIC_PERIOD_DAYS
 SCHEMA_NAME = "observed_pfss_sidecar"
 SCHEMA_VERSION = 1
 GENERATOR_VERSION = "observed-pfss-probe-v1"
+SIDECAR_VARIABLE = "SOLAR_OBSERVED_PFSS_SIDECAR"
 DEFAULT_DEGREE = 90
 DEFAULT_LINE_COUNT = 200
 # The solver traces at least 8 lines whatever it is asked for, and refuses more than 500.
@@ -40,6 +41,10 @@ SOURCE_SURFACE_RADII = 2.5
 SEEDING = "uniform"
 # Owner decision G1: a map is drawn within one mean synodic rotation of its reference time.
 WINDOW_HALF_WIDTH_DAYS = CARRINGTON_MEAN_SYNODIC_PERIOD_DAYS
+# A window read back from the file may differ from the map time plus or minus the half width by float rounding only.
+WINDOW_TOLERANCE_DAYS = 1e-6
+# The frame the arcs are written in; the page draws them through solarFrame.ts on this assumption.
+GEOMETRY_FRAME = {"frame": "IAU_SUN", "rotation_state": "body_fixed", "length_unit": "solar_radius", "source_kind": "observed"}
 DRAWABLE_STATES = ("open", "closed")
 LINE_FIELDS = ("id", "state", "polarity", "arc", "footpoint_lat_deg", "footpoint_lon_deg")
 # The smallest wind grid the solver accepts: the sidecar carries lines only, and
@@ -50,7 +55,7 @@ _WSA_GRID = {"wsa_n_lat": 2, "wsa_n_lon": 2}
 INVALID_REASONS = (
     "not_utf8", "not_json", "schema_name", "schema_version", "schema_field", "non_finite",
     "lines_empty", "arc_too_short", "no_drawable_line", "window_order", "frame_check_inconsistent",
-    "too_deep",
+    "too_deep", "duplicate_line_id", "line_counts_mismatch", "window_mismatch",
 )
 # Every number the page reads besides the window and the lines (checkObservedSidecar in
 # src/frontend/features/solar/observedPfssClient.ts), so the route never serves a file the page refuses.
@@ -103,9 +108,7 @@ def build_sidecar(
         timings["fit_seconds"] = fitted - started
         timings["solve_seconds"] = time.perf_counter() - fitted
     lines = [{field: line[field] for field in LINE_FIELDS} for line in product["lines"]]
-    counts = {"open": 0, "closed": 0, "unresolved": 0}
-    for line in lines:
-        counts[line["state"] if line["state"] in DRAWABLE_STATES else "unresolved"] += 1
+    counts = _count_states(lines)
     if counts["open"] + counts["closed"] == 0:
         raise SidecarError("no_drawable_line", "the solution has no open or closed field line")
     payload = {
@@ -130,12 +133,7 @@ def build_sidecar(
         "seeding": SEEDING,
         "line_counts": counts,
         "lines": lines,
-        "geometry_frame": {
-            "frame": "IAU_SUN",
-            "rotation_state": "body_fixed",
-            "length_unit": "solar_radius",
-            "source_kind": "observed",
-        },
+        "geometry_frame": dict(GEOMETRY_FRAME),
         "generated_at_utc": generated_at_utc,
         "generator_version": GENERATOR_VERSION,
     }
@@ -143,6 +141,13 @@ def build_sidecar(
     payload = json.loads(serialize_sidecar(payload))
     validate_sidecar(payload)
     return payload
+
+
+def _count_states(lines: list[dict[str, Any]]) -> dict[str, int]:
+    counts = {"open": 0, "closed": 0, "unresolved": 0}
+    for line in lines:
+        counts[line["state"] if line["state"] in DRAWABLE_STATES else "unresolved"] += 1
+    return counts
 
 
 def serialize_sidecar(payload: dict[str, Any]) -> bytes:
@@ -202,9 +207,19 @@ def validate_sidecar(payload: object) -> None:
         # The tracer writes +1 (field points outward at the footpoint) or -1; the page colours open lines by it.
         if not _is_number(line.get("polarity")) or line["polarity"] not in (1, -1):
             raise SidecarError("schema_field", "a line's polarity is not +1 or -1")
+        if not isinstance(line.get("id"), str) or not line["id"]:
+            raise SidecarError("schema_field", "a line's id is not a non-empty string")
+        # The tracer rounds to 0.1 degree, so a longitude just below 360 is written as 360.0.
+        lat, lon = line.get("footpoint_lat_deg"), line.get("footpoint_lon_deg")
+        if not (_is_number(lat) and -90.0 <= lat <= 90.0 and _is_number(lon) and 0.0 <= lon <= 360.0):
+            raise SidecarError("schema_field", "a line's footpoint is not a latitude and a longitude in degrees")
         drawable += line["state"] in DRAWABLE_STATES
     if drawable == 0:
         raise SidecarError("no_drawable_line", "the file has no open or closed field line")
+    if len({line["id"] for line in lines}) != len(lines):
+        raise SidecarError("duplicate_line_id", "two lines share an id")
+    if payload.get("geometry_frame") != GEOMETRY_FRAME:
+        raise SidecarError("schema_field", "geometry_frame is not IAU_SUN, body-fixed, in solar radii, observed")
     check = payload.get("carrington_check")
     if not isinstance(check, dict) or not isinstance(check.get("pass"), bool):
         raise SidecarError("schema_field", "carrington_check.pass is not a boolean")
@@ -219,6 +234,14 @@ def validate_sidecar(payload: object) -> None:
             value = value.get(key) if isinstance(value, dict) else None
         if not _is_number(value):
             raise SidecarError("schema_field", f"{'.'.join(path)} is not a number")
+    line_count = payload.get("line_count")
+    if payload["line_counts"] != _count_states(lines) or not _is_number(line_count) or line_count != len(lines):
+        raise SidecarError("line_counts_mismatch", "line_count or line_counts disagree with the lines")
+    # Owner decision G1: the window is the map time plus or minus one mean synodic rotation, nothing else.
+    centre = payload["map_reference_jd_tdb"]
+    if (abs(window[0] - (centre - WINDOW_HALF_WIDTH_DAYS)) > WINDOW_TOLERANCE_DAYS
+            or abs(window[1] - (centre + WINDOW_HALF_WIDTH_DAYS)) > WINDOW_TOLERANCE_DAYS):
+        raise SidecarError("window_mismatch", "the window is not one mean synodic rotation either side of the map time")
     reference = payload.get("map_reference_utc")
     try:
         datetime.fromisoformat(reference)  # type: ignore[arg-type]
@@ -250,6 +273,22 @@ def load_sidecar(raw: bytes) -> dict[str, Any]:
     except ValueError as exc:
         raise SidecarError("not_json", "the file is not JSON") from exc
     return payload
+
+
+def configured_path(value: str) -> Path | None:
+    """The path a value of SOLAR_OBSERVED_PFSS_SIDECAR names, or None when the value is blank.
+
+    The backend and the probe both read the variable through this, so the probe never writes
+    where the backend will not read. The launcher starts the backend inside backend/, so a
+    relative path, or a ~ that no shell expanded, would point somewhere else: it is refused.
+    """
+    text = value.strip()
+    if not text:
+        return None
+    path = Path(text)
+    if not path.is_absolute():
+        raise ValueError(f"{SIDECAR_VARIABLE} must be an absolute path.")
+    return path
 
 
 def write_sidecar(raw: bytes, path: str | os.PathLike[str]) -> None:

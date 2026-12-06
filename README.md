@@ -281,11 +281,13 @@ actions, a `check` of the answer, and the token usage.
 
 Every number in an answer must be a rounding, at the decimals written, of a
 number in the planner's results, the app state or the user's own words. A number
-with a unit after it, such as "5.8 km/s", "270 days" or "a 9-month trip", must
-match a result of the same kind (a speed, a duration, a distance, a mass) or a
-number the user wrote without a unit. A whole number of ten or less passes as a
-count unless a unit follows it, and a number written as a word is checked the
-same way. A date must
+with a unit after it, such as "5.8 km/s", "270 days" or "a 6-hour burn", must
+match a result given in the same unit (km/s, days, hours, km, AU, kg...), so
+0.75 AU never backs "0.75 km", or a number the user wrote without a unit. A
+whole number of ten or less passes as a count unless a unit follows it, and a
+number written as a word counts the same way, in the answer or, with a unit
+after it, in the user's message. A fraction in a result, such as a 0.05 reserve, also backs "5%". A
+date must
 appear in the results as written (its year may be quoted alone, its month and day
 are not numbers), and how a search ran, its seconds and solver count, is not a
 source. A failing answer gets one
@@ -510,15 +512,15 @@ Then open Display, turn on **Observed field (GONG)** and press **Jump to now and
 
 What you see: closed lines in white, open lines whose field points outward in orange and inward in blue, with no pulse. The label under the switches gives the map's time and its offset from the simulation date, the degree, the flux correction and the frame check, and says that the map is synoptic (its far side is up to 27 days older) and that it was not checked against NASA's own lines. While the lines are drawn, the Sun chip ends with "real GONG field lines drawn". A map is drawn while the simulation date is within one solar rotation, 27.3 days, of the map's time.
 
-The backend reads `SOLAR_OBSERVED_PFSS_SIDECAR` once at startup, refuses a relative path, and logs the path and whether the file exists. It reads the file on every request, so a later probe run needs no restart. `python scripts/observed_pfss_probe.py --help` lists every flag and gives an hourly cron line. A map is refused when its signed flux is more than 10% of its unsigned flux. A map whose central meridian and the ephemeris disagree by more than 2° fails its frame check: its result is set aside as `<name>.rejected` and the sidecar the backend serves is kept. Have a scheduled run alert on status 3, because the kept map ages toward the end of its window while the check keeps failing.
+The backend reads `SOLAR_OBSERVED_PFSS_SIDECAR` once at startup, refuses a relative path, and logs the path and whether the file exists; the probe refuses the same values before it fetches anything. It reads the file on every request, so a later probe run needs no restart. `python scripts/observed_pfss_probe.py --help` lists every flag and gives an hourly cron line, in which status 75 means the last run still held the lock. A map is refused when its signed flux is more than 10% of its unsigned flux. A map whose central meridian and the ephemeris disagree by more than 2° fails its frame check: its result is set aside as `<name>.rejected` and the sidecar the backend serves is kept. Have a scheduled run alert on status 3, because the kept map ages toward the end of its window while the check keeps failing.
 
 | Probe exit status | Meaning |
 |---|---|
 | 0 | Sidecar written and frame check passed |
-| 1 | Unexpected error; Python's traceback is on stderr |
+| 1 | Unexpected error, in the probe or in its download worker; Python's traceback is on stderr |
 | 2 | Usage error |
 | 3 | The frame check failed: the result was written beside the sidecar as `<name>.rejected`, and the sidecar the backend serves was left as it was |
-| 4 | Nothing written: the archive was not reached in time, or the download worker failed; safe to run again |
+| 4 | Nothing written: the archive was not reached in time, or the download worker could not start or was stopped; safe to run again |
 | 5 | Nothing written: the map was refused (imbalance above the cap, malformed, or none within the provider's 36 h lookback) |
 | 6 | Nothing written: a local problem (file over the size limits, a solution the sidecar format refuses, such as one with no drawable field line, or a write failure) |
 
@@ -532,8 +534,9 @@ The backend reads `SOLAR_OBSERVED_PFSS_SIDECAR` once at startup, refuses a relat
 | 400 | `unknown_query_parameters` | Request the route without query parameters |
 | 401 | none; the detail is a plain message | Send a key in `x-api-key`, as for the other solar routes |
 | 429 | none; the detail is a plain message | Wait for the `Retry-After` seconds |
+| 429 | `solar_observed_sidecar_busy` | Retry after the `Retry-After` second |
 
-The route has its own request budget, `SOLAR_OBSERVED_PFSS_RATE_LIMIT_PER_WINDOW` (default 36), counted over the realtime route's window, `SOLAR_REALTIME_RATE_WINDOW_SECONDS` (default 60 s), so changing that window changes this route's budget too. It takes no query parameter.
+The route has its own request budget, `SOLAR_OBSERVED_PFSS_RATE_LIMIT_PER_WINDOW` (default 36), counted over the realtime route's window, `SOLAR_REALTIME_RATE_WINDOW_SECONDS` (default 60 s), so changing that window changes this route's budget too. It takes no query parameter. At most two requests read and compress the file at once; a third waits up to half a second for one of them and is then answered `solar_observed_sidecar_busy`, a 429 so the page keeps the map it has.
 
 ### SMBH shockwave modeling
 

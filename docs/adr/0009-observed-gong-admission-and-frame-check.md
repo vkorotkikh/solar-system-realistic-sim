@@ -42,7 +42,8 @@ in.
 5. **Drawing window.** A map is drawn while the simulation date is within one mean synodic
    rotation, 27.2753 days, of its reference time, before or after (the owner's decision of
    2026-11-20). The sidecar file carries the two dates and the client only compares them, so the
-   window is data.
+   window is data. The route refuses a file whose dates are not the reference time minus and plus
+   that rotation (`window_mismatch`), so the data cannot drift from the decision.
 6. **Delivery in stage A1.** `scripts/observed_pfss_probe.py` fetches the newest map, solves it
    offline and writes one sidecar file. `GET /solar/observed/pfss` serves that file when
    `SOLAR_OBSERVED_PFSS_SIDECAR` names it, and answers 404 otherwise. `/solar/physics`, the frame
