@@ -125,7 +125,10 @@ def test_page_holds_every_part_and_every_view(tmp_path):
         "haven",
         "haven-inside",
         "docking-node",
+        "docking-tube",
         "crew-tubes",
+        "power-module",
+        "comms",
     } <= {v["key"] for v in data["views"]}
     assert all(v["cut"] is None or v["cut"][0] in ("lengthwise", "across") for v in data["views"])
 
@@ -138,9 +141,14 @@ def test_arrays_share_the_owners_area_clear_of_the_docking_ports():
     assert len(blankets.places) == 8
     assert math.isclose(8 * S.volume(blankets.mesh) / drover.BLANKET_T, 4500.0, rel_tol=1e-9)  # the owner's area
     assert math.isclose(a["power"][drover.MARS_AU], 450e3, rel_tol=1e-9)  # DRA 5.0: 10 m2 per kWe at Mars
-    # one ring on the service section, one on the power module, the forward wings short of the haven's frame
-    assert d["array_rings"] == [d["z_svc"] + drover.SERVICE_LEN / 2, d["z_pwr"] + drover.PWR_LEN / 2]
+    # both rings on the power module's wide frame, the forward wings short of the haven's frame
+    assert d["array_rings"] == [d["z_pwr"] + drover.PWR_LEN / 4, d["z_pwr"] + 3 * drover.PWR_LEN / 4]
     assert sorted(a["z"]) == sorted(d["array_rings"])
+    lo, hi = d["z_pwr"], d["z_pwr"] + drover.PWR_LEN
+    assert all(lo < z - drover.WING_W / 2 and z + drover.WING_W / 2 < hi for z in a["z"])
+    truss = next(p for p in parts if p.key == "pwr-truss").mesh[0]
+    assert np.hypot(truss[:, 0], truss[:, 1]).max() > drover.R_HULL + 1.0  # wider than the hull
+    assert math.isclose(d["array_mount_r"], np.hypot(truss[:, 0], truss[:, 1]).max(), abs_tol=0.02)
     corners = np.vstack([m[0] for p in parts if p.group == "power" and p.key != "pwr-truss" for m in drover.placed(p)])
     assert corners[:, 2].max() < d["haven"]["z0"]
     # this far aft the deployed tips leave the shield's shadow; rolled up for a burn, the wings are inside it
@@ -265,22 +273,31 @@ def test_docking_node_fits_between_the_hulls_both_ships_open_into_it_and_its_por
     collars = by_key["node-collars"].mesh[0]
     for y_s in (drover.Y_PAIR, -drover.Y_PAIR):
         assert np.hypot(collars[:, 0], collars[:, 1] - y_s).min() < drover.R_HULL  # each ship has collars into it
-    # its port faces outboard, past its cage, with nothing else in a 4 m corridor out from it
+    # a node in each valley; each port faces outboard at the end of its tube, with nothing else in a 4 m corridor
     port = by_key["node-port"].mesh[0]
-    assert math.isclose(port[:, 0].min(), nd["port_x"]) and nd["port_x"] < nd["x"] - nd["r_out"] - 0.5
+    assert math.isclose(port[:, 0].min(), nd["port_x"]) and math.isclose(port[:, 0].max(), -nd["port_x"])
+    assert nd["port_x"] < nd["stowed_x"] < nd["x"] - nd["r_out"] - 0.5  # the tube reaches out, and pulls back in
+    stowed = by_key["node-port-stowed"]
+    assert by_key["node-port"].shown and not stowed.shown and stowed.total_kg == 0.0  # one tube, two states
+    assert math.isclose(stowed.mesh[0][:, 0].min(), nd["stowed_x"])
     _corridor_clear(
         parts,
         ("docking",),
-        lambda V: (np.hypot(V[:, 1], V[:, 2] - nd["port_z"]) < 4.0) & (V[:, 0] < nd["port_x"] + 0.01),
+        lambda V: (np.hypot(V[:, 1], V[:, 2] - nd["port_z"]) < 4.0) & (np.abs(V[:, 0]) > -nd["port_x"] - 0.01),
     )
+    # the tube's sections nest: each is narrower than the one before, and still overlaps it when extended
+    assert all(a - drover.TELE_WALL > b for a, b in zip(drover.TELE_SEGS, drover.TELE_SEGS[1:]))
+    cage = _along(by_key["node-cage"], 6)
+    beyond = cage[np.abs(cage[:, 0]) > -nd["x"]]
+    assert np.hypot(beyond[:, 1], beyond[:, 2] - nd["port_z"]).min() > drover.TELE_SEGS[0] + 0.07 + drover.CAGE_R
     # it lies between the two wide tubes, clear of their cages, and aft of the noses
     cw = drover.BETWEEN_R + drover.SHELL_T + drover.HDPE_T + drover.TUBE_STANDOFF + drover.TUBE_BUMPER_T + 0.4
     tubes = [d["z_crew"] + d["crew"]["floors"][i] + drover.TUBE_DZ for i in drover.TUNNEL_DECKS]
     assert tubes[0] + cw < nd["z"][0] - drover.DNODE_DOME and nd["z"][1] + drover.DNODE_DOME < tubes[1] - cw
     assert tubes[1] + cw < d["z_crew"] + drover.SS.Z_NOSE
     # the wall round each collar is clear of furniture, in each ship's own frame
-    for key, _, y_s, turn in drover.PAIR:
-        door = (math.degrees(math.atan2(-y_s, nd["x"])) - turn) % 360.0
+    for (key, _, y_s, turn), sx in ((k, sx) for k in drover.PAIR for sx in (1, -1)):
+        door = (math.degrees(math.atan2(-y_s, sx * nd["x"])) - turn) % 360.0
         for p in parts:
             if p.group == "interior" and p.key.startswith(key) and not p.key.endswith(("windows", "people")):
                 V = p.mesh[0]
@@ -298,3 +315,20 @@ def test_docking_node_fits_between_the_hulls_both_ships_open_into_it_and_its_por
         "tube-cages",
     } <= keys
     assert drover.BETWEEN_R > drover.TUBE_R and "tubes-polyethylene" not in keys
+
+
+def test_comms_and_sensors_stand_on_the_noses_and_every_port_has_two_rendezvous_sensors():
+    parts, d = drover.ship()
+    comms = [p for p in parts if p.group == "comms"]
+    assert {"comm-masts", "comm-dishes", "comm-lasers", "sensor-trackers", "comm-lga", "sensor-rendezvous"} <= {
+        p.key for p in comms
+    }
+    dishes = next(p for p in comms if p.key == "comm-dishes").mesh[0]
+    tip = d["z_crew"] + drover.SS.LENGTH
+    assert dishes[:, 2].min() > tip  # above the noses, where nothing stands ahead of them
+    for y_s in (drover.Y_PAIR, -drover.Y_PAIR):  # one on each ship, 3 m across
+        V = dishes[np.sign(dishes[:, 1]) == np.sign(y_s)]
+        assert math.isclose(np.ptp(V[:, 0]), drover.HGA_D, rel_tol=0.02)
+    assert d["comms"]["n_rdv"] == 2 * 4  # two at each of the haven's two ports and the nodes' two
+    every = np.vstack([m[0][::3] for p in comms for m in drover.placed(p)])
+    assert drover.shadow_clearance_m(every, d) > 0  # all in the shields' shadow

@@ -217,7 +217,10 @@ ARRAY_AREA = fig(
 N_WINGS = int(
     fig("solar array wings", 8, "", "assumed", "two rings of four, so that no wing is longer than about 62 m")
 )
-ARRAY_RINGS = (("service section", 45.0), ("power module", 45.0))  # where, and the first wing's angle: both clear of
+ARRAY_RINGS = (
+    ("power module, aft", 45.0),
+    ("power module, fore", 45.0),
+)  # where, and the first wing's angle: both clear of
 # the haven's ports, which face along y
 ARRAY_W_M2_MARS = fig(
     "array output at Mars", 100.0, "W/m2", "sourced", f"{DRA5}, page 9: '1 kWe at Mars requires ~10 m2 of array area'"
@@ -322,6 +325,7 @@ GROUPS = [
     ("crew", "Crew section: two Starships"),
     ("interior", "Crew section: rooms"),
     ("power", "Solar arrays and power module"),
+    ("comms", "Communications and sensors"),
     ("service", "Service section: batteries and supplies"),
 ]
 
@@ -1101,12 +1105,16 @@ def crew_section() -> tuple:
         kinds = (ZONES[key] + ["storage"] * len(floors))[: len(floors)]
         rooms[key] = list(zip(kinds, floors))
         stuff, people, windows = {}, [], []
-        door = (math.degrees(math.atan2(-y_s, node_axis()[0])) - turn) % 360.0  # where the node's collars come in
+        doors = [
+            (math.degrees(math.atan2(-y_s, sx * node_axis()[0])) - turn) % 360.0 for sx in (1, -1)
+        ]  # both nodes' collars
         for deck, (kind, z0) in enumerate(rooms[key]):
             o, pp, ww = _furnish(kind, z0, wall)
             for mat, meshes in o.items():
                 if deck in (DNODE_DECKS[0], DNODE_DECKS[-1]):  # keep the wall clear round a collar from the node
-                    meshes = [m for m in meshes if abs((_bearing(m) - door + 180.0) % 360.0 - 180.0) > 22.0]
+                    meshes = [
+                        m for m in meshes if all(abs((_bearing(m) - dr + 180.0) % 360.0 - 180.0) > 22.0 for dr in doors)
+                    ]
                 stuff.setdefault(mat, []).extend(meshes)
             people += pp
             windows += ww
@@ -1263,13 +1271,22 @@ def _octa_truss(L, rt, stations):
 
 
 def power_module() -> tuple:
-    """The power module in its own frame (z = 0 at its aft ring): a short open truss like the service section's,
-    carrying one ring of solar wings; the crew tunnel runs through its middle."""
-    truss = _octa_truss(PWR_LEN, R_HULL - 0.1, np.arange(0.0, PWR_LEN + 1e-9, PWR_BAY))
+    """The power module in its own frame (z = 0 at its aft ring): a wide open truss that carries both rings of solar
+    wings, joined at each end to a ring the size of the service section's; the crew tunnel runs through its middle."""
+    rt, rn = PWR_R, R_HULL - 0.1  # the wide frame's longerons, and the service section's ring
+    stations = np.arange(0.0, PWR_LEN + 1e-9, PWR_BAY)
+    truss = _octa_truss(PWR_LEN, rt, stations)
+    corner = lambda r, k, z: (r * math.cos(math.radians(22.5 + 45 * k)), r * math.sin(math.radians(22.5 + 45 * k)), z)  # noqa: E731
+    ends = []
+    for z, z_in in ((0.0, PWR_BAY), (PWR_LEN, PWR_LEN - PWR_BAY)):
+        ends += [(corner(rn, k, z), corner(rn, k + 1, z)) for k in range(8)]  # the narrow ring
+        ends += [(corner(rn, k, z), corner(rt, k, z)) for k in range(8)]  # spokes out to the wide frame
+        ends += [(corner(rn, k, z), corner(rt, k, z_in)) for k in range(8)]  # and braces to its next ring
+    adapters = S.merge([S.tube(a, b, STRUT_R, STRUT_WALL, 12) for a, b in ends])
     parts = [
         Part(
             "pwr-truss",
-            "Power module truss",
+            "Power module frame",
             "power",
             "aluminium-lithium 2195",
             truss,
@@ -1277,14 +1294,31 @@ def power_module() -> tuple:
             [
                 (
                     "frame",
-                    f"eight longerons, rings every {PWR_BAY} m and crossed braces, {PWR_LEN:.0f} m long, as the service section's",
+                    f"eight longerons {2 * PWR_R:.0f} m across, rings every {PWR_BAY} m and crossed braces, {PWR_LEN:.0f} m long",
                     "illustrative",
-                    "the owner's idea, 2026-12-06: a short module after the support module, with solar panels on it",
+                    "the owner's ask, 2026-12-06: long and wide enough to carry both rings of wings",
                 ),
                 ("tube", f"{2000 * STRUT_R:.0f} mm across, {1000 * STRUT_WALL:.0f} mm wall", "assumed", "none"),
             ],
             1000 * STRUT_WALL,
-        )
+        ),
+        Part(
+            "pwr-adapters",
+            "Power module end rings and spokes",
+            "power",
+            "aluminium-lithium 2195",
+            adapters,
+            "illustrative",
+            [
+                (
+                    "role",
+                    "join the wide frame to the service section's ring behind and the haven's struts ahead",
+                    "illustrative",
+                    "none",
+                )
+            ],
+            1000 * STRUT_WALL,
+        ),
     ]
     return parts, dict(length=PWR_LEN)
 
@@ -1540,8 +1574,38 @@ DNODE_R = fig(
 DNODE_DECKS = (8, 9, 10)  # the Starship decks its three levels line up with; the ships open into the first and last
 DNODE_DOME = 0.6  # depth of its end domes
 DNODE_CLEAR = 0.15  # between its bumper and each hull
-PWR_LEN = fig("power module length", 14.0, "m", "assumed", "room for one ring of 12 m wide wings, a metre either side")
+PWR_LEN = fig(
+    "power module length",
+    28.0,
+    "m",
+    "assumed",
+    "the owner's ask: long enough for both rings of 12 m wide wings, 14 m apart",
+)
+PWR_R = fig(
+    "power module frame radius", 6.0, "m", "assumed", "widened past the hull at the owner's ask, to carry the wings"
+)
 PWR_BAY = 3.5  # its truss's bay length
+TELE_SEGS = (0.80, 0.74, 0.68)  # outer radius of each telescoping section of a node's docking tube, outermost first
+TELE_LEN = fig("docking tube section length", 2.8, "m", "assumed", "three sections that nest inside one another")
+TELE_OVERLAP = 0.3  # each extended section still overlaps the one before, where the seals are
+TELE_WALL = fig("docking tube wall", 0.006, "m", "assumed", "stiffer than the 4 mm pressure shell, for sliding seals")
+HGA_D = fig(
+    "high-gain dish diameter",
+    3.0,
+    "m",
+    "summary",
+    "the Mars Reconnaissance Orbiter's high-gain dish, 3 m (JPL mission page, search summary)",
+)
+HGA_FD = 0.4  # its focal length over its diameter
+LASER_D = fig(
+    "laser terminal aperture",
+    0.22,
+    "m",
+    "summary",
+    "the 22 cm telescope of the laser terminal NASA flew on Psyche (DSOC fact sheet, search summary)",
+)
+MAST_LEN = fig("antenna mast above each nose", 3.5, "m", "assumed", "none")
+MATERIALS.update({"dish composite": (1600.0, "#e9edf2", "assumed: a carbon-fibre dish skin")})
 HAVEN_TANK_T = fig("haven water tank wall", 0.002, "m", "assumed", "none")
 TUBE_BUMPER_T = fig("crew tube debris bumper", 0.002, "m", "assumed", "twice the tank bumper")
 TUBE_STANDOFF = fig("crew tube bumper standoff", 0.11, "m", "assumed", "none")
@@ -1646,17 +1710,23 @@ def _layer(mat, bore_m):
     )
 
 
+def _mirror_x(mesh):
+    """A mesh reflected through the plane x = 0, its faces turned so it still faces out."""
+    V, F = mesh
+    return V * [-1.0, 1.0, 1.0], F[:, ::-1]
+
+
 def node_axis() -> tuple:
     """Where the docking node's axis runs (its x, on y = 0) and its outside radius: in the valley between the two
-    hulls on the -x side, clear of both."""
+    hulls on the -x side, clear of both. Its twin on the +x side is its mirror image."""
     r_out = DNODE_R + SHELL_T + TUBE_STANDOFF + TUBE_BUMPER_T
     reach = R_HULL + r_out + DNODE_CLEAR
     return -math.sqrt(reach**2 - Y_PAIR**2), r_out
 
 
 def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
-    """Everything that joins the pair: the safe haven lying crosswise behind both Starships, the docking node between
-    them, the crew tubes, and the frames and struts that carry it all. Drover's frame. z_front is the power module's
+    """Everything that joins the pair: the safe haven lying crosswise behind both Starships, a docking node in each
+    valley between them, the crew tubes, and the frames and struts that carry it all. Drover's frame. z_front is the power module's
     front ring; z_from the service compartment's forward apex. Returns the parts and where the modules are."""
     floors = c["floors"]
     tubes, between = {}, {}
@@ -1813,19 +1883,28 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
         for z in (levels[0], levels[-1])
     ]
     z_np = levels[1] + TUBE_DZ  # the node's port: outboard, on its middle level
-    neck = ri + SHELL_T + TUBE_STANDOFF + 0.3  # the adapter starts this far out, past the bumper
-    n_port = S.place(
-        S.merge(
-            [
-                _disc(PASSAGE_R + 0.15, ri - 0.05, neck + PORT_LEN - 0.12, 48, PASSAGE_R),
-                _disc(RING_R, neck + PORT_LEN - 0.12, neck + PORT_LEN, 48, PASSAGE_R),
-            ]
-        ),
-        (hx, 0.0, z_np),
-        axis=(-1.0, 0.0, 0.0),
-    )
+    neck = ri + SHELL_T + TUBE_STANDOFF + 0.3  # the tube's fixed collar reaches this far out, past the bumper
+
+    def telescope(extended):
+        """The docking tube along local z from the node's wall: a fixed collar, three nested sections and the port.
+        Returns the mesh, how far its port reaches from the node's axis, and the tube's volume without the port."""
+        tube = [_disc(TELE_SEGS[0] + 0.07, ri - 0.05, neck, 48, TELE_SEGS[0] + 0.01)]  # the collar the sections run in
+        for i, r in enumerate(TELE_SEGS):
+            z0 = neck + i * (TELE_LEN - TELE_OVERLAP) if extended else neck + 0.02 * i
+            tube.append(_disc(r, z0, z0 + TELE_LEN, 48, r - TELE_WALL))
+        end = z0 + TELE_LEN
+        tube.append(_disc(TELE_SEGS[-1], end, end + 0.05, 48, PASSAGE_R))  # the end plate the port sits on
+        port = [
+            _disc(PASSAGE_R + 0.15, end + 0.05, end + PORT_LEN - 0.12, 48, PASSAGE_R),
+            _disc(RING_R, end + PORT_LEN - 0.12, end + PORT_LEN, 48, PASSAGE_R),
+        ]
+        mesh = S.place(S.merge(tube + port), (hx, 0.0, z_np), axis=(-1.0, 0.0, 0.0))
+        return mesh, end + PORT_LEN, sum(S.volume(m) for m in tube)
+
+    n_port, port_r, tube_m3 = telescope(True)
+    n_stowed, stowed_r, _ = telescope(False)
     n_hatch = S.place(_disc(PASSAGE_R, ri + SHELL_T, ri + SHELL_T + 0.05, 48), (hx, 0.0, z_np), axis=(-1.0, 0.0, 0.0))
-    x_port = hx - (neck + PORT_LEN)
+    x_port = hx - port_r
     rc = n_out + 0.33  # the cage: six longerons round the node's outer side, tied to the hull at each edge
     th = math.degrees(math.atan2(Y_PAIR, -hx))  # the hulls lie this far either side of +x, seen from the node's axis
     angles = np.linspace(th + 45.0, 360.0 - th - 45.0, 6)
@@ -1847,6 +1926,7 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
     n_people = [at(S.place(S.revolve(PERSON, 16), (0.9, 0.3, levels[1])))]
 
     light = lambda pairs: S.merge([S.tube(a, b, CAGE_R, CAGE_WALL, 8) for a, b in pairs])  # noqa: E731
+    both = lambda m: S.merge([m, _mirror_x(m)])  # noqa: E731  the node on -x, and its twin on +x
     cage_tube = ("tube", f"{2000 * CAGE_R:.0f} mm across, {1000 * CAGE_WALL:.0f} mm wall", "assumed", "none")
     port_claims = lambda where: [  # noqa: E731
         ("standard", "the international docking standard (IDSS)", "summary", FIG["docking passage radius"]["source"]),
@@ -2123,10 +2203,10 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
         ),
         Part(
             "node-shell",
-            "Docking node pressure shell",
+            "Docking node pressure shells, two",
             "docking",
             "aluminium 2219",
-            n_shell,
+            both(n_shell),
             "assumed",
             [
                 (
@@ -2138,7 +2218,7 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
                 ("wall", f"{1000 * SHELL_T:.0f} mm", "summary", FIG["pressure shell"]["source"]),
                 (
                     "purpose",
-                    "a second docking port, and a way between the ships at two levels besides the tubes",
+                    "a docking port on each side, and ways between the ships at two levels besides the tubes",
                     "illustrative",
                     "the owner's layout, 2026-12-06",
                 ),
@@ -2147,40 +2227,40 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
         ),
         Part(
             "node-blanket",
-            "Docking node shield blanket",
+            "Docking node shield blankets",
             "docking",
             "shield blanket",
-            at(_disc(n_mid + WHIPPLE_BLANKET_T / 2, zb0, zb1, S.N_AROUND, n_mid - WHIPPLE_BLANKET_T / 2)),
+            both(at(_disc(n_mid + WHIPPLE_BLANKET_T / 2, zb0, zb1, S.N_AROUND, n_mid - WHIPPLE_BLANKET_T / 2))),
             "summary",
             _layer("shield blanket", 0.0)[2],
             1000 * WHIPPLE_BLANKET_T,
         ),
         Part(
             "node-bumper",
-            "Docking node debris bumper",
+            "Docking node debris bumpers",
             "docking",
             "aluminium 6061",
-            at(_disc(n_out, zb0, zb1, S.N_AROUND, n_out - TUBE_BUMPER_T)),
+            both(at(_disc(n_out, zb0, zb1, S.N_AROUND, n_out - TUBE_BUMPER_T))),
             "assumed",
             _layer("aluminium 6061", 0.0)[2],
             1000 * TUBE_BUMPER_T,
         ),
         Part(
             "node-decks",
-            "Docking node levels, three",
+            "Docking node levels, three in each",
             "docking",
             "sandwich panel",
-            at(S.merge([_disc(ri - 0.03, z - DECK_T, z, 64, WELL_R) for z in levels])),
+            both(at(S.merge([_disc(ri - 0.03, z - DECK_T, z, 64, WELL_R) for z in levels]))),
             "assumed",
             [("heights", "level with three of the Starships' decks", "illustrative", "none")],
             1000 * DECK_T,
         ),
         Part(
             "node-collars",
-            "Collars from the node into each Starship, four",
+            "Collars from the nodes into each Starship, eight",
             "docking",
             "aluminium 2219",
-            S.merge(collars),
+            both(S.merge(collars)),
             "illustrative",
             [
                 (
@@ -2196,34 +2276,70 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
         ),
         Part(
             "node-port",
-            "Docking node port, facing outboard",
+            "Docking tubes, extended, one on each node",
             "docking",
-            "aluminium 6061",
-            n_port,
+            "aluminium 2219",
+            both(n_port),
             "summary",
             port_claims(
-                f"on the node's middle level, facing out from the valley between the hulls, {-x_port:.1f} m from the axis"
-            ),
-            150.0,
+                f"at the end of each node's telescoping tube, facing out from the valley, {-x_port:.1f} m from the axis"
+            )
+            + [
+                (
+                    "tube",
+                    f"a fixed collar and {len(TELE_SEGS)} nested sections of {TELE_LEN} m, {2 * TELE_SEGS[0]:.1f} m across at the "
+                    f"base: it reaches {port_r - ri:.1f} m out from the node's wall, or {stowed_r - ri:.1f} m stowed",
+                    "assumed",
+                    "the owner asked for a docking section that extends to meet a visiting ship, 2026-12-06",
+                ),
+                (
+                    "seals and drives",
+                    "not modelled; each section overlaps the next by 0.3 m where the seals would sit",
+                    "illustrative",
+                    "none",
+                ),
+            ],
+            1000 * TELE_WALL,
             [(0.0, 0.0, 0.0, 0.0)],
-            PORT_KG,
+            2 * (PORT_KG + tube_m3 * MATERIALS["aluminium 2219"][0]),
+        ),
+        Part(
+            "node-port-stowed",
+            "Docking tubes, stowed",
+            "docking",
+            "aluminium 2219",
+            both(n_stowed),
+            "illustrative",
+            [
+                (
+                    "state",
+                    "the same tubes drawn telescoped in; tick to compare, and untick the extended ones",
+                    "illustrative",
+                    "none",
+                ),
+                ("mass", "counted with the extended tubes", "illustrative", "none"),
+            ],
+            1000 * TELE_WALL,
+            [(0.0, 0.0, 0.0, 0.0)],
+            0.0,
+            False,
         ),
         Part(
             "node-hatch",
-            "Docking node hatch",
+            "Docking node hatches",
             "docking",
             "hatch",
-            n_hatch,
+            both(n_hatch),
             "illustrative",
             [("size", f"{2000 * PASSAGE_R:.0f} mm, 50 mm thick", "illustrative", "fills the standard passage")],
             50.0,
         ),
         Part(
             "node-cage",
-            "Docking node cage",
+            "Docking node cages",
             "docking",
             "aluminium-lithium 2195",
-            light(cage),
+            both(light(cage)),
             "illustrative",
             [
                 (
@@ -2238,10 +2354,10 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
         ),
         Part(
             "node-people",
-            "Docking node: a person, 1.8 m",
+            "Docking nodes: a person in each, 1.8 m",
             "docking",
             "person",
-            S.merge(n_people),
+            both(S.merge(n_people)),
             "illustrative",
             [("why", "for scale", "illustrative", "none")],
         ),
@@ -2259,8 +2375,218 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
             shelter_m2=fw * 2 * SHELTER_HALF,
             kg=haven_kg,
         ),
-        node=dict(x=hx, r_out=n_out, z=(zb0, zb1), levels=levels, area=area, port_x=x_port, port_z=z_np),
+        node=dict(
+            x=hx,
+            r_out=n_out,
+            z=(zb0, zb1),
+            levels=levels,
+            area=area,
+            port_x=x_port,
+            port_z=z_np,
+            stowed_x=hx - stowed_r,
+        ),
     )
+
+
+def _dish(diameter, f_over_d, wall, n=24):
+    """A parabolic dish facing +z, its rim at z = depth and its vertex at z = 0, as a shell of the given wall."""
+    r = diameter / 2
+    f = f_over_d * diameter
+    curve = [(x, x * x / (4 * f)) for x in np.linspace(0.0, r, n)]
+    return S.revolve(S.wall(curve, wall, inside=False), 64), r * r / (4 * f), f
+
+
+def comms(d) -> tuple:
+    """Communications and sensors, in Drover's frame: a mast on each Starship's nose with a steerable high-gain dish
+    and a laser terminal, star trackers round each mast's foot, low-gain antennas at the haven's frame ends, and a
+    pair of rendezvous sensors beside every docking port."""
+    z_tip = d["z_crew"] + SS.LENGTH
+    dish, depth, focal = _dish(HGA_D, HGA_FD, 0.02)
+    masts, gimbals, dishes, feeds, lasers, trackers, lgas, rdv = [], [], [], [], [], [], [], []
+    for y_s in (Y_PAIR, -Y_PAIR):
+        top = z_tip + MAST_LEN
+        masts.append(S.tube((0.0, y_s, z_tip - 1.0), (0.0, y_s, top), 0.12, 0.006, 16))
+        gimbals.append(
+            S.place(S.merge([_disc(0.3, -0.25, 0.25, 32), S.box(-0.2, 0.2, -0.2, 0.2, 0.25, 0.75)]), (0.0, y_s, top))
+        )
+        # the dish looks outboard and up at 45 degrees, as it might when Earth is off to the side
+        aim = np.array([0.0, math.copysign(1.0, y_s), 1.0]) / math.sqrt(2.0)
+        hub = np.array([0.0, y_s, top + 0.75])
+        dishes.append(S.place(dish, hub, axis=aim))
+        focus = hub + aim * focal
+        feeds += [
+            S.tube(hub + aim * depth * 0.2, focus, 0.05, 0.004, 8),
+            S.place(_disc(0.12, -0.15, 0.15, 16), focus, axis=aim),
+        ]
+        side = np.array([1.0, 0.0, 0.0])  # the laser terminal on its own arm, off the dish's shadow
+        base = np.array([0.0, y_s, z_tip + 1.6])
+        lasers += [
+            S.tube(base, base - side * 0.9, 0.05, 0.004, 8),
+            S.place(_disc(LASER_D / 2 + 0.06, -0.35, 0.35, 24), base - side * 1.15, axis=aim),
+        ]
+        tracker = S.merge([S.box(-0.1, 0.1, -0.1, 0.1, 0.0, 0.2), _disc(0.08, 0.2, 0.36, 16)])  # body, then baffle
+        for k in range(3):  # three star trackers on the mast, each looking out and up at its own angle
+            a = math.radians(120.0 * k + 30.0)
+            out = np.array([math.cos(a), math.sin(a), 0.0])
+            trackers.append(
+                S.place(tracker, np.array([0.0, y_s, z_tip + 0.8]) + out * 0.12, axis=out + [0.0, 0.0, 0.6])
+            )
+    hv, nd = d["haven"], d["node"]
+    cone = S.revolve([(0.0, 0.0), (0.16, 0.0), (0.08, 0.35), (0.0, 0.35)], 16)
+    for sy in (1.0, -1.0):  # low-gain antennas on the haven frame's end corners, one looking forward and one aft
+        lgas += [
+            S.place(cone, (FRAME_X, sy * FRAME_STATIONS[-1], hv["z1"] + STRUT_R)),
+            S.place(cone, (-FRAME_X, sy * FRAME_STATIONS[-1], hv["z0"] - STRUT_R), axis=(0.0, 0.0, -1.0)),
+        ]
+    sensor = S.merge([S.box(-0.15, 0.15, -0.12, 0.12, 0.0, 0.3), _disc(0.07, 0.3, 0.38, 16)])  # lidar, then its window
+    for sy in (1.0, -1.0):  # on the haven's end walls, above and below each port
+        for dz in (-0.9, 0.9):
+            rdv.append(S.place(sensor, (0.0, sy * (HAVEN_HALF + 0.03), hv["z"] + dz), axis=(0.0, sy, 0.0)))
+    for sx in (1.0, -1.0):  # on each node's bumper either side of the tube's collar, looking along it
+        for dy in (-1.1, 1.1):
+            x = sx * (-nd["x"] + math.sqrt(nd["r_out"] ** 2 - dy * dy))
+            rdv.append(S.place(sensor, (x, dy, nd["port_z"]), axis=(sx, 0.0, 0.0)))
+    sources = {
+        "dish": FIG["high-gain dish diameter"]["source"],
+        "laser": FIG["laser terminal aperture"]["source"],
+        "rdv": "NASA, 'Lasers, stars and sensors will guide NASA's Orion spacecraft' (search summary): a flash lidar is "
+        "Orion's main sensor for rendezvous and docking, and there are usually at least two of each sensor",
+    }
+    parts = [
+        Part(
+            "comm-masts",
+            "Antenna masts, one on each nose",
+            "comms",
+            "aluminium 7075",
+            S.merge(masts),
+            "assumed",
+            [
+                ("length", f"{MAST_LEN} m above the nose", "assumed", FIG["antenna mast above each nose"]["source"]),
+                (
+                    "why the noses",
+                    "nothing stands ahead of them, so the dishes see most of the sky",
+                    "illustrative",
+                    "none",
+                ),
+                ("tube", "240 mm across, 6 mm wall", "assumed", "none"),
+            ],
+            6.0,
+        ),
+        Part(
+            "comm-gimbals",
+            "Dish gimbals",
+            "comms",
+            "machinery",
+            S.merge(gimbals),
+            "illustrative",
+            [
+                ("job", "turn each dish to keep it on Earth", "illustrative", "none"),
+                ("mass", "60 kg each", "assumed", "none"),
+            ],
+            None,
+            [(0.0, 0.0, 0.0, 0.0)],
+            120.0,
+        ),
+        Part(
+            "comm-dishes",
+            f"High-gain dishes, {HGA_D:.0f} m, two",
+            "comms",
+            "dish composite",
+            S.merge(dishes),
+            "summary",
+            [
+                ("diameter", f"{HGA_D:.0f} m", "summary", sources["dish"]),
+                ("shape", f"a paraboloid, focal length {HGA_FD} of the diameter, 20 mm skin", "assumed", "none"),
+                ("two", "one on each ship, so either can talk to Earth", "illustrative", "none"),
+                (
+                    "power",
+                    f"{COMMS_W / 1e3:.0f} kW for communications in all",
+                    "sourced",
+                    FIG["power for communications"]["source"],
+                ),
+            ],
+            20.0,
+        ),
+        Part(
+            "comm-feeds",
+            "Dish feeds and struts",
+            "comms",
+            "aluminium 6061",
+            S.merge(feeds),
+            "illustrative",
+            [("place", "at each dish's focus", "derived", "the paraboloid's focal length")],
+        ),
+        Part(
+            "comm-lasers",
+            "Laser communication terminals, two",
+            "comms",
+            "aluminium 7075",
+            S.merge(lasers),
+            "summary",
+            [
+                ("aperture", f"{100 * LASER_D:.0f} cm", "summary", sources["laser"]),
+                (
+                    "why",
+                    "far more data than the dish for the same power, when pointed precisely",
+                    "illustrative",
+                    "none",
+                ),
+                ("mass", "30 kg each, with its arm", "assumed", "none"),
+            ],
+            None,
+            [(0.0, 0.0, 0.0, 0.0)],
+            60.0,
+        ),
+        Part(
+            "sensor-trackers",
+            "Star trackers, three on each mast",
+            "comms",
+            "machinery",
+            S.merge(trackers),
+            "illustrative",
+            [
+                ("job", "fix the ship's attitude from the stars", "illustrative", "none"),
+                ("three", "so one can be blinded by the Sun and two still see", "illustrative", sources["rdv"]),
+                ("mass", "5 kg each", "assumed", "none"),
+            ],
+            None,
+            [(0.0, 0.0, 0.0, 0.0)],
+            30.0,
+        ),
+        Part(
+            "comm-lga",
+            "Low-gain antennas, four",
+            "comms",
+            "dish composite",
+            S.merge(lgas),
+            "illustrative",
+            [
+                ("place", "on the haven frame's end corners", "illustrative", "none"),
+                ("job", "a slow link that needs no pointing, if the dishes cannot be aimed", "illustrative", "none"),
+                ("mass", "2 kg each", "assumed", "none"),
+            ],
+            None,
+            [(0.0, 0.0, 0.0, 0.0)],
+            8.0,
+        ),
+        Part(
+            "sensor-rendezvous",
+            f"Rendezvous sensors, two at each of {2 + 2} ports",
+            "comms",
+            "machinery",
+            S.merge(rdv),
+            "summary",
+            [
+                ("kind", "a flash lidar and a camera, looking along each port's approach", "summary", sources["rdv"]),
+                ("two", "at every port", "summary", sources["rdv"]),
+                ("mass", "10 kg each", "assumed", "none"),
+            ],
+            None,
+            [(0.0, 0.0, 0.0, 0.0)],
+            10.0 * len(rdv),
+        ),
+    ]
+    return parts, dict(z_tip=z_tip, top=float(S.merge(dishes)[0][:, 2].max()), n_rdv=len(rdv))
 
 
 # The pair's hull wears the Starship model's drawn skin (viewer: SURFACES). Its weld range is given in the
@@ -2504,11 +2830,14 @@ def ship() -> tuple:
         haven=dict(links["haven"], load_n=forward_kg * accel),
         node=links["node"],
         z_pwr=z_pwr,
-        array_rings=[z_svc + svc["length"] / 2, z_pwr + pwr["length"] / 2],
+        array_rings=[z_pwr + pwr["length"] / 4, z_pwr + 3 * pwr["length"] / 4],
+        array_mount_r=PWR_R + STRUT_R,
         svc=svc,
         z_svc=z_svc,
     )
     a_parts, dims["arrays"] = arrays(dims)
+    m_parts, dims["comms"] = comms(dims)
+    a_parts += m_parts
     return parts + a_parts, dims
 
 
@@ -2536,7 +2865,7 @@ def shadow_clearance_m(points, d) -> float:
 
 
 def arrays(d) -> tuple:
-    """Eight solar array wings, four on each of two collars: on the service section and on the power module.
+    """Eight solar array wings, four on each of two collars round the power module's wide frame.
 
     Each wing is laid out like a space station wing: two blankets either side of a mast, their boxes at the
     root and the lids at the tip. The eight share the owner's area. One wing is built pointing along +x with its
@@ -2548,7 +2877,7 @@ def arrays(d) -> tuple:
     iss_area = 2 * BLANKET_W * (ISS_WING_LEN - BOX_H - LID_H)
     wing_kg = ISS_WING_KG * area / iss_area
     z_rings = d["array_rings"]
-    r0 = R_HULL + COLLAR_T
+    r0 = d["array_mount_r"] + COLLAR_T
     r_joint = r0 + BOOM_LEN
     r_box = r_joint + GIMBAL_LEN
     r_blanket = r_box + BOX_H
@@ -2727,12 +3056,12 @@ def arrays(d) -> tuple:
             "Array collar",
             "power",
             "aluminium 7075",
-            _disc(R_HULL + COLLAR_T, -COLLAR_H / 2, COLLAR_H / 2, S.N_AROUND, R_HULL),
+            _disc(d["array_mount_r"] + COLLAR_T, -COLLAR_H / 2, COLLAR_H / 2, S.N_AROUND, d["array_mount_r"]),
             "illustrative",
             [
                 (
                     "place",
-                    f"on the {ARRAY_RINGS[0][0]}'s and the {ARRAY_RINGS[1][0]}'s frames, the forward wings ending "
+                    f"round the power module's frame, {PWR_LEN / 2:.0f} m apart, the forward wings ending "
                     f"{clear_of_ports:.1f} m short of the safe haven's frame",
                     "illustrative",
                     "the owner's choice, 2026-12-05, to keep the docking approach clear; NASA's designs carry them at the crew end",
@@ -2782,9 +3111,9 @@ def views() -> list:
             eye=(-370, 95, length / 2 - 115),
             cut=None,
             note=f"{length:.1f} m from the nozzle exits to the noses of the Starships, 9 m across the tanks. "
-            "Aft to nose: three engines, their shields, the thrust truss, six hydrogen tanks, the service section and the power "
-            "module, each with four solar wings, the safe haven lying across the ship, and two Starships side by side for the "
-            "crew with a docking node between them.",
+            "Aft to nose: three engines, their shields, the thrust truss, six hydrogen tanks, the service section, the power "
+            "module with eight solar wings, the safe haven lying across the ship, and two Starships side by side for the "
+            "crew with a docking node in each valley between them. Antenna masts stand on both noses.",
         ),
         dict(
             key="engines",
@@ -2850,7 +3179,7 @@ def views() -> list:
             cut=None,
             note=f"Two Starships side by side, {PAIR_GAP:.0f} m apart, emptied of engines, heat shield and propellant: all "
             f"{len(crew['floors'])} decks of each are living space. Their maneuvering thrusters stay. They sit on the safe haven's "
-            "frame behind them; the docking node lies in the valley between the hulls, and two caged tubes cross the gap.",
+            "frame behind them; a docking node lies in each valley between the hulls, and two caged tubes cross the gap.",
         ),
         dict(
             key="crew-cutaway",
@@ -2861,7 +3190,7 @@ def views() -> list:
             note="Cut down the middle, nose to the right. The upper ship is the living ship: life support, stores, showers, "
             "cabins, a gym, galley, communal decks and the bridge low in the nose. The lower is the "
             "working ship: life support, airlock, green hydroponics racks, gym, workshop, medical bay and an observation deck. "
-            "Two wide tubes cross between them; the docking node lies on the near side and is cut away here. Under thrust, down is toward "
+            "Two wide tubes cross between them; the near docking node is cut away here and the far one shows between the hulls. Under thrust, down is toward "
             "the engines.",
         ),
         dict(
@@ -2916,8 +3245,20 @@ def views() -> list:
             target=(d["node"]["x"], 0, sum(d["node"]["z"]) / 2),
             eye=(d["node"]["x"] - 26, 8, sum(d["node"]["z"]) / 2 - 12),
             cut=None,
-            note=f"A three-level node in the valley between the hulls, which both Starships open into at two levels. Its port faces "
-            f"outboard, {-d['node']['port_x']:.1f} m from the axis, so visiting craft come in from the side, clear of the hulls.",
+            note=f"A three-level node in each valley between the hulls, which both Starships open into at two levels. Each port "
+            f"stands at the end of a telescoping tube, {-d['node']['port_x']:.1f} m from the axis when extended, so visiting craft "
+            "come in from the side, clear of the hulls.",
+        ),
+        dict(
+            key="docking-tube",
+            label="Docking tube, cut open",
+            target=((d["node"]["x"] + d["node"]["port_x"]) / 2, 0, d["node"]["port_z"]),
+            eye=((d["node"]["x"] + d["node"]["port_x"]) / 2 - 3, -6, d["node"]["port_z"] + 11),
+            cut=("across", d["node"]["port_z"]),
+            note=f"The tube runs out from the node's wall in {len(TELE_SEGS)} nested sections, {TELE_LEN} m each, "
+            f"{2 * TELE_SEGS[0]:.1f} m across at the base, overlapping {TELE_OVERLAP} m where the seals sit. Extended, the port "
+            f"is {-d['node']['port_x']:.1f} m from the axis; stowed, {-d['node']['stowed_x']:.1f} m. Tick 'Docking tubes, "
+            "stowed' in the parts list, and untick the extended ones, to see it pulled in.",
         ),
         dict(
             key="crew-tubes",
@@ -2940,13 +3281,33 @@ def views() -> list:
             "on rails, checked through portholes.",
         ),
         dict(
+            key="power-module",
+            label="Power module",
+            target=(0, 0, d["z_pwr"] + PWR_LEN / 2),
+            eye=(-30, 18, d["z_pwr"] - 6),
+            cut=None,
+            note=f"An open frame {2 * PWR_R:.0f} m across and {PWR_LEN:.0f} m long, wider than the hull, between the service "
+            f"section and the safe haven. Spokes join each end to a ring the size of the service section's. A collar round it at "
+            f"each of two stations carries four wings; the crew tunnel runs down its middle.",
+        ),
+        dict(
+            key="comms",
+            label="Antennas and sensors",
+            target=(0, 0, d["comms"]["z_tip"] + 1),
+            eye=(-22, 15, d["comms"]["z_tip"] - 7),
+            cut=None,
+            note=f"A mast {MAST_LEN} m tall on each nose carries a {HGA_D:.0f} m dish on a gimbal, a laser terminal with a "
+            f"{100 * LASER_D:.0f} cm telescope and three star trackers. Low-gain antennas stand on the haven frame's corners, and "
+            "every docking port has a lidar on each side.",
+        ),
+        dict(
             key="arrays",
             label="Solar arrays",
             target=(0, 0, sum(a["z"]) / 2),
             eye=(-150, 100, sum(a["z"]) / 2 - 120),
             cut=None,
-            note=f"Eight wings laid out like the space station's, {a['span']:.0f} m tip to tip, four on each of two modules "
-            f"on the {ARRAY_RINGS[0][0]} and the {ARRAY_RINGS[1][0]}, turned 45 degrees off the haven's ports. {ARRAY_AREA:,.0f} m2 of blanket give {a['power'][MARS_AU] / 1e3:.0f} kW at Mars against the "
+            note=f"Eight wings laid out like the space station's, {a['span']:.0f} m tip to tip, four on each of two collars "
+            f"round the power module's wide frame, turned 45 degrees off the haven's ports. {ARRAY_AREA:,.0f} m2 of blanket give {a['power'][MARS_AU] / 1e3:.0f} kW at Mars against the "
             f"{POWER_NEED_W / 1e3:.0f} kW the ship needs. Each turns on its gimbal to face the Sun, and rolls up for a burn.",
         ),
     ]
@@ -2976,8 +3337,9 @@ def summary() -> dict:
                 ("crew", "docking"),
                 ("crew", "service"),
                 ("crew", "haven"),
+                ("crew", "comms"),
             )
-        ]  # the truss, skirts and lines count as tank structure; the arrays, service section, docking module and haven as the crew's
+        ]  # the truss, skirts and lines count as tank structure; the arrays, service, docking, haven and comms as the crew's
         w = np.array([p.copy_kg for p in group for _ in p.places])
         zc = np.array([S.centroid(mesh)[2] for p in group for mesh in placed(p)])
         kg[g] = float(w.sum())
@@ -2993,6 +3355,8 @@ def summary() -> dict:
     power_kg = sum(p.total_kg for p in parts if p.group == "power")
     dock_kg = sum(p.total_kg for p in parts if p.group == "docking")
     svc_kg = sum(p.total_kg for p in parts if p.group == "service")
+    comms_kg = sum(p.total_kg for p in parts if p.group == "comms")
+    pwr_kg = sum(p.total_kg for p in parts if p.key.startswith("pwr-"))
     hv, nd = d["haven"], d["node"]
     findings = [
         f"Length. Domed tank ends, {100 * ULLAGE:.0f}% ullage, the {SERVICE_LEN:.0f} m service section and the "
@@ -3013,11 +3377,11 @@ def summary() -> dict:
         f"hulls, nose cones, aft domes and maneuvering thrusters and become {len(d['crew']['floors'])} decks each, "
         f"{d['crew']['deck_area']:,.0f} m2 of floor per ship. The living ship holds {cabins} cabins, showers, the galley, communal decks "
         "with windows, a gym and the bridge; the working ship holds life support, the airlock, hydroponics, a gym, "
-        "workshops and a medical bay. Two wide tubes and the docking node join them, and a tunnel from each leads aft to the safe "
+        "workshops and a medical bay. Two wide tubes and the two docking nodes join them, and a tunnel from each leads aft to the safe "
         "haven. Cabin pressure puts "
         f"{d['crew']['hoop'] / 1e6:.0f} MPa in the hull wall.",
         f"Crew section mass. The pair weighs {crew_kg / 1e3:.0f} t as modelled, {steel_kg / 1e3:.0f} t of it Starship steel. With the "
-        f"service section, power module, safe haven, docking node and arrays the row is {kg['crew'] / 1e3:.0f} t against the fleet's {MODULE_KG / 1e3:.0f} t crew module. "
+        f"service section, power module, safe haven, docking nodes, arrays and antennas the row is {kg['crew'] / 1e3:.0f} t against the fleet's {MODULE_KG / 1e3:.0f} t crew module. "
         f"Carrying the same hydrogen, Drover leaves at {(total + extra) / 1e3:,.0f} t instead of {total / 1e3:,.0f} t, and its ideal "
         f"speed change with every tank emptied falls from {dv(total):.1f} to {dv(total + extra):.1f} km/s, so every trip gets slower; "
         "the fleet benchmark must be rerun for the new times. Not modelled yet: life support machinery, power systems and what "
@@ -3029,23 +3393,31 @@ def summary() -> dict:
         f"as the shield. Its end bays hold {hv['supplies_kg'] / 1e3:.1f} t of reserve supplies, {HAVEN_RESERVE_DAYS:.0f} days for "
         f"the crew. A port to the international docking standard stands at each end, {hv['y_port']:.1f} m either side of the "
         f"axis. It weighs {hv['kg'] / 1e3:.0f} t, counted with the crew section; its own air and power are not modelled.",
-        f"Docking node. The module between the hulls is now the docking node: three levels that both Starships open into, "
-        f"with a port facing outboard {-nd['port_x']:.1f} m from the axis, a second place to dock besides the haven's two. It "
-        f"weighs {dock_kg / 1e3:.1f} t and lies {-nd['x']:.1f} m off the axis, which moves the ship's centre of mass "
-        f"{1000 * dock_kg * -nd['x'] / (total + extra):.0f} mm sideways; the engines' swivel takes that up.",
+        f"Docking nodes. One in each valley between the hulls: three levels that both Starships open into, each with a port "
+        f"at the end of a telescoping tube. Extended, the tube puts the port {-nd['port_x']:.1f} m from the axis, out where a "
+        f"visitor can reach it without coming near the hulls; stowed, {-nd['stowed_x']:.1f} m. With the haven's two that makes four "
+        f"places to dock. The two nodes weigh {dock_kg / 1e3:.1f} t and balance each other across the axis. The tubes' seals, "
+        "drives and latches are not modelled.",
         f"Crew tubes. The two tubes between the ships are now {2 * BETWEEN_R:.0f} m across, with {1000 * HDPE_T:.0f} mm of "
         f"polyethylene ({HDPE_T * 95:.0f} g/cm2) under a stuffed Whipple shield like the station's, each in its own cage. With the "
-        "docking node and the safe haven there are four separate ways between the ships. The tunnels to the haven keep "
+        "two docking nodes and the safe haven there are five separate ways between the ships. The tunnels to the haven keep "
         f"the {2 * TUBE_R:.1f} m bore and the Whipple shield.",
         f"Power. {CREW} people need {POWER_NEED_W / 1e3:.0f} kW: {LIFE_W / 1e3:.0f} kW of life support each and "
         f"{(COOLER_W + COMMS_W) / 1e3:.0f} kW for the boil-off coolers and communications, as NASA's DRA 5.0 budgets them. "
         f"{ARRAY_AREA:,.0f} m2 of arrays on eight wings give {a['power'][1.0] / 1e3:,.0f} kW near Earth, "
         f"{a['power'][MARS_AU] / 1e3:.0f} kW at Mars and {a['power'][CERES_AU] / 1e3:.0f} kW at Ceres, "
-        f"{100 * a['power'][CERES_AU] / POWER_NEED_W:.0f}% of the need there. The wings weigh {power_kg / 1e3:.1f} t and span "
-        f"{a['span']:.0f} m tip to tip, four on the service section and four on a {PWR_LEN:.0f} m power module after it. Deployed, "
+        f"{100 * a['power'][CERES_AU] / POWER_NEED_W:.0f}% of the need there. The wings and the power module weigh "
+        f"{power_kg / 1e3:.1f} t ({pwr_kg / 1e3:.1f} t of it the module's frame) and span {a['span']:.0f} m tip to tip, all eight "
+        f"on the {PWR_LEN:.0f} m power module, {2 * PWR_R:.0f} m across, after the service section. Deployed, "
         f"their tips stick {-1000 * a['clearance']:.0f} mm out of the shield's shadow at the plate, so they roll up for every burn (rolled up "
         f"they are {1000 * a['stowed_clearance']:.0f} mm inside it), and {d['svc']['n_batt']} station-type batteries, "
         f"{d['svc']['energy_kwh']:,.0f} kWh, carry the ship through the longest burn.",
+        f"Communications. A {MAST_LEN} m mast on each Starship's nose carries a {HGA_D:.0f} m dish like the Mars "
+        f"Reconnaissance Orbiter's and a laser terminal with a {100 * LASER_D:.0f} cm telescope like the one NASA flew on "
+        "Psyche; three star trackers on each mast fix the attitude. Four low-gain antennas on the haven's frame need no "
+        "pointing. Every docking port has two rendezvous sensors (a flash lidar and a camera, as Orion carries). "
+        f"They weigh {comms_kg / 1e3:.1f} t; radios, amplifiers and the ship's computers are not modelled. The masts stand "
+        f"{d['comms']['top'] - d['comms']['z_tip']:.1f} m past the noses and sit inside the shields' shadow.",
         f"Service section. An {SERVICE_LEN:.0f} m open truss between the last tank and the Starships, round a compartment the "
         f"crew climb down into: {d['svc']['supplies_kg'] / 1e3:.1f} t of supplies, a year for {CREW} at NASA's "
         f"{CONSUMABLES_KG / 6 / 1e3:.2f} t a person, on racks inside, and the batteries on rails outside, checked through portholes. "
