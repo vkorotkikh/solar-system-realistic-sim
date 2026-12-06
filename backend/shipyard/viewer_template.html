@@ -84,7 +84,7 @@ details { margin-top: 12px; } summary { cursor: pointer; font-weight: 600; }
   <h2>Part</h2>
   <div id="inspect"><p class="hint">Click a part.</p></div>
   <details open>
-    <summary>Solids against the fleet design</summary>
+    <summary id="mass-title">Solids against the fleet design</summary>
     <table id="mass"></table>
     <p id="shape" class="dim"></p>
     <ul id="findings"></ul>
@@ -167,7 +167,7 @@ const parts = D.parts.map((p, index) => {
   const geometry = toCreasedNormals(raw, 0.6);                   // smooth round a tank, sharp at an edge
   const colour = new THREE.Color(D.materials[p.material].colour);
   const solid = p.opacity >= 1;
-  const paint = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.62, metalness: 0.25, clippingPlanes: [clip],
+  const paint = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.62, metalness: 0.25, clippingPlanes: [clip], side: solid ? THREE.FrontSide : THREE.DoubleSide,
                                                     transparent: !solid, opacity: p.opacity, depthWrite: solid });
   const capMaterial = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.95, metalness: 0, emissive: colour, emissiveIntensity: 0.3, side: THREE.DoubleSide,
                                                        stencilWrite: true, stencilRef: 0, stencilFunc: THREE.NotEqualStencilFunc, ...ops(THREE.ReplaceStencilOp) });
@@ -349,20 +349,23 @@ canvas.addEventListener('pointerup', (e) => {
       const distance = tPlane != null && p.opacity >= 1 && hits.length % 2 === 1 ? tPlane : hits[0].distance;
       if (!best || distance < best.distance - 1e-9) best = { distance, index: p.index };
     }
-    p.paint.side = THREE.FrontSide;
+    p.paint.side = p.opacity >= 1 ? THREE.FrontSide : THREE.DoubleSide;   // a see-through part shows its inside once cut
   }
   pick(best ? best.index : -1);
 });
 
 // ---- the report ----
 const S = D.summary;
+// What the solids are set against: a ship's summary may name it (budget_label, layout_label).
+const BUDGET = S.budget_label || 'Fleet design', LAYOUT = S.layout_label || 'fleet layout';
+$('mass-title').textContent = `Solids against the ${BUDGET.toLowerCase()}`;
 $('name').textContent = D.name;
 $('sub').textContent = D.subtitle;
-$('mass').append(el('tr', {}, el('th', { textContent: '' }), el('th', { className: 'n', textContent: 'Solids' }), el('th', { className: 'n', textContent: 'Fleet design' })),
+$('mass').append(el('tr', {}, el('th', { textContent: '' }), el('th', { className: 'n', textContent: 'Solids' }), el('th', { className: 'n', textContent: BUDGET })),
   ...S.rows.map(r => el('tr', {}, el('td', { textContent: r.label }), el('td', { className: 'n', textContent: tonnes(r.solids_kg) }), el('td', { className: 'n', textContent: tonnes(r.budget_kg) }))),
   el('tr', {}, el('th', { textContent: 'Total' }), el('th', { className: 'n', textContent: tonnes(S.total_solids_kg) }), el('th', { className: 'n', textContent: tonnes(S.total_budget_kg) })));
-$('shape').textContent = `Length ${S.length_m.toFixed(1)} m (fleet layout ${S.fleet_length_m} m). Centre of mass at departure ${S.com_m.toFixed(1)} m from the aft end, `
-  + `${(100 * S.com_m / S.length_m).toFixed(1)}% of the length (fleet layout ${S.fleet_com_m} m, ${(100 * S.fleet_com_m / S.fleet_length_m).toFixed(1)}%).`;
+$('shape').textContent = `Length ${S.length_m.toFixed(1)} m (${LAYOUT} ${S.fleet_length_m} m). Centre of mass at departure ${S.com_m.toFixed(1)} m from the aft end, `
+  + `${(100 * S.com_m / S.length_m).toFixed(1)}% of the length (${LAYOUT} ${S.fleet_com_m} m, ${(100 * S.fleet_com_m / S.fleet_length_m).toFixed(1)}%).`;
 $('findings').append(...S.findings.map(text => el('li', { textContent: text })));
 $('figures').append(el('tr', {}, el('th', { textContent: 'Figure' }), el('th', { className: 'n', textContent: 'Value' }), el('th', { textContent: 'From' })),
   ...D.figures.map(f => el('tr', {}, el('td', { textContent: f.key }),

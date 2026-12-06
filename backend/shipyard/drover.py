@@ -238,7 +238,11 @@ MATERIALS.update(
         "machinery": (3000.0, "#7f8a94", "assumed: a pump or joint taken as one block"),
         "sandwich panel": (250.0, "#b7ad99", "assumed"),
         "water": (1000.0, "#3f8fd6", ""),
-        "liquid hydrogen": (LH2_DENSITY, "#8fd0ff", "the fleet ledger's figure"),
+        "liquid hydrogen": (
+            LH2_DENSITY,
+            "#5aaef5",
+            "the fleet ledger's figure; drawn blue, though the liquid is clear",
+        ),
         "person": (1000.0, "#e0b08c", ""),
         "solar blanket": (1000.0, "#1f3f78", "not used: a blanket's mass is set from the station wing's"),
     }
@@ -680,13 +684,19 @@ def tank() -> tuple:
                     "derived",
                     FIG["hydrogen load"]["source"],
                 ),
+                (
+                    "what it is for",
+                    "the three engines' propellant: the reactors heat it to about 2,700 K and the nozzles expand it",
+                    "sourced",
+                    f"{SNRE}: chamber inlet temperature 2,733 K",
+                ),
                 ("shown", "the whole cavity, which is 3% larger than the liquid", "illustrative", "none"),
             ],
             None,
             places,
             HYDROGEN_KG / N_TANKS,
-            False,
-            0.35,
+            True,
+            0.5,
         ),
     ]
     return parts, dict(
@@ -1354,7 +1364,8 @@ def views() -> list:
             eye=(-44, 13, zt[0] - 6),
             cut=("lengthwise", 0.0),
             note=f"One of six: {t['length']:.1f} m long, a {t['barrel']:.1f} m barrel between two domes {t['h']:.2f} m deep, "
-            f"{t['n_frames']} ring frames inside. It holds {HYDROGEN_KG / N_TANKS / 1e3:.1f} t of liquid hydrogen.",
+            f"{t['n_frames']} ring frames inside. It holds {HYDROGEN_KG / N_TANKS / 1e3:.1f} t of liquid hydrogen (blue) at 20 K, the engines' "
+            "propellant; all six hold the same.",
         ),
         dict(
             key="tank-wall",
