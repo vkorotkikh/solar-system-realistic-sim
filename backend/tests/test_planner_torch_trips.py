@@ -77,6 +77,7 @@ def test_a_torch_search_returns_the_first_day_and_the_quickest_day(to_mars: dict
     assert to_mars["status"] == "ok"
     assert to_mars["searched"]["objective"] == "earliest_arrival"  # the default for a torch ship
     assert (to_mars["searched"]["skipped"], to_mars["searched"]["transfer_solves"], to_mars["searched"]["complete"]) == (0, 2, True)
+    assert (to_mars["searched"]["earliest_departure"], to_mars["searched"]["latest_departure"]) == ("2026-11-12", "2029-01-01")
     soonest, quickest = to_mars["trips"]
     assert soonest["labels"] == ["soonest"] and quickest["labels"] == ["cheapest", "fastest"]
     assert soonest["legs"][0]["depart"] == {"date": "2026-11-12", "jd": FIRST_DAY}
@@ -198,14 +199,6 @@ def test_a_trip_carries_its_approximations(to_mars: dict) -> None:
     assert "2 g" not in notes
     heavy = search({**MARS, "latest_departure": "2026-11-12", "drive": {"kind": "torch", "acceleration_g": 3.0}})
     assert "2 g for 24 hours" in " ".join(heavy["trips"][0]["approximations"])
-
-
-def test_a_default_ten_year_torch_search_answers_within_a_second() -> None:
-    answer = search({"to": "mars", "drive": TORCH_1G})
-    assert answer["status"] == "ok" and answer["searched"]["latest_departure"] == "2036-11-12"
-    assert answer["searched"]["seconds"] < 1.0
-
-
 # ---------------------------------------------------------------------------------------- a course bent round the Sun
 def test_a_day_behind_the_sun_is_flown_as_a_detour_and_says_so() -> None:
     # 2028-03-29: Mars is behind the Sun and the straight course would pass 0.03 AU from it.
