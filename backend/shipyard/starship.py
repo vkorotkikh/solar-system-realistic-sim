@@ -98,19 +98,40 @@ TILE_GAP = fig("gap between tiles", 0.003, "m", "assumed", "none")
 TILE_SPAN = fig("tiled arc", 180.0, "deg", "assumed", f"{WIKI}: the windward side is covered")
 
 # --- flaps ---
-AFT_FLAP = dict(z0=4.5, z1=14.5, span=4.2, t=0.35)
-FWD_FLAP = dict(z0=40.0, z1=46.0, span=3.0, t=0.3)
+AFT_FLAP = dict(z0=4.5, z1=14.5, span=4.2, t=0.35, sweep=3.0, tip=1.0, fairing=0.45)
+FWD_FLAP = dict(z0=40.0, z1=46.0, span=3.0, t=0.3, sweep=2.5, tip=0.8, fairing=0.35)
 fig("aft flap", 10.0, "m long", "assumed", f"{WIKI}: two aft flaps on the engine bay and oxygen tank; size not given")
 fig("aft flap span", AFT_FLAP["span"], "m", "assumed", "none")
 fig("forward flap", 6.0, "m long", "assumed", f"{WIKI}: Block 2 forward flaps sit leeward, 140 degrees apart")
 FWD_FLAP_APART = fig("forward flaps apart", 140.0, "deg", "sourced", f"{WIKI}: about 140 degrees")
 FLAP_RIBS = fig("flap ribs", 0.3, "of skin mass", "assumed", "none")
+fig("flap planform", 1, "", "assumed", "a trapezoid whose top edge sweeps down to a shorter tip, as in photos")
+FAIRING_T = fig("hinge fairing sheet", 0.003, "m", "assumed", "the half-round cover along each flap's hinge")
+NOSE_TIP_R = fig("nose tip radius", 1.2, "m", "assumed", "photos show a rounded tip; its radius is not published")
+TILE_WRAP = (
+    fig(
+        "tiles start widening",
+        0.45,
+        "of the nose length",
+        "assumed",
+        "photos: the tiled area grows leeward up the nose",
+    ),
+    fig("tiles cover the whole tip", 1.5, "m below the tip", "assumed", "photos: the tip is black all round"),
+)
+TILE_EDGE_SEED = 7  # the stepped tile edge: each row ends up to one tile short or long, drawn from this seed
+# The skin the viewer draws on the steel and tiles (panel seams, rivets, flap ribs): a picture, not a measurement.
+SKIN = dict(
+    sheets=fig("steel sheets per ring", 8, "sheets", "illustrative", "seams drawn from the owner's reference renders"),
+    gores=fig("nose panels round", 20, "panels", "illustrative", "from the owner's reference renders"),
+    row=fig("nose panel height", 1.1, "m", "illustrative", "from the owner's reference renders"),
+    rivet=fig("rivet pitch", 0.09, "m", "illustrative", "rows of fasteners along the nose seams, as in the renders"),
+)
 
 MATERIALS.update(
     {
         "stainless steel 301": (7900.0, "#c9ced6", f"handbook value, recalled; {WIKI} names 301 for the rings"),
         "ceramic tile": (250.0, "#1b1d21", "assumed: between Shuttle tiles of 144 and 352 kg/m3, recalled"),
-        "tile felt": (100.0, "#e7e1cf", "assumed"),
+        "tile felt": (100.0, "#3b3934", "assumed; drawn dark, as the gaps between tiles look from outside"),
         "liquid oxygen": (LOX_RHO, "#7fb2ff", "the catalog's figure; drawn blue, though the liquid is pale"),
         "liquid methane": (CH4_RHO, "#ffb35a", "the catalog's figure; drawn orange, though the liquid is clear"),
         "raptor engine": (3000.0, "#8b9099", "not used: each engine's mass is set from its figure"),
@@ -136,13 +157,44 @@ GROUPS = [
 RI = R_HULL - RING_T  # inside face of the hull
 Z_NOSE = N_RINGS * RING_H  # where the rings end and the nose cone starts
 NOSE_LEN = LENGTH - Z_NOSE
-OGIVE = (R_HULL**2 + NOSE_LEN**2) / (2 * R_HULL)  # radius of the tangent ogive's arc
+
+
+def _blunt_ogive() -> tuple:
+    """A tangent ogive from the last ring, ended by a sphere of NOSE_TIP_R tangent to it, solved so the tip is at
+    LENGTH. Returns the ogive's arc radius, the sphere's centre height and the height where the two meet."""
+
+    def centre(arc_len):
+        rho = (R_HULL**2 + arc_len**2) / (2 * R_HULL)
+        return rho, Z_NOSE + math.sqrt((rho - NOSE_TIP_R) ** 2 - (rho - R_HULL) ** 2)
+
+    lo, hi = NOSE_LEN, 4 * NOSE_LEN
+    for _ in range(80):
+        mid = 0.5 * (lo + hi)
+        lo, hi = (mid, hi) if centre(mid)[1] + NOSE_TIP_R < LENGTH else (lo, mid)
+    rho, zc = centre(hi)
+    return rho, zc, Z_NOSE + rho * (zc - Z_NOSE) / (rho - NOSE_TIP_R)
+
+
+OGIVE, TIP_ZC, TIP_ZT = _blunt_ogive()
 
 
 def nose_r(z: float) -> float:
-    """Outside radius of the nose cone (a tangent ogive from the last ring to the tip) at height z."""
-    x = min(max(LENGTH - z, 0.0), NOSE_LEN)  # distance from the tip
-    return max(0.0, math.sqrt(OGIVE**2 - (NOSE_LEN - x) ** 2) + R_HULL - OGIVE)
+    """Outside radius of the nose cone (a tangent ogive from the last ring, then the round tip) at height z."""
+    if z <= Z_NOSE:
+        return R_HULL
+    if z <= TIP_ZT:
+        return math.sqrt(OGIVE**2 - (z - Z_NOSE) ** 2) + R_HULL - OGIVE
+    return math.sqrt(max(NOSE_TIP_R**2 - (z - TIP_ZC) ** 2, 0.0))
+
+
+def nose_curve() -> list:
+    """The nose's outside line from the last ring to the tip, as (r, z) points: even in z on the ogive, even in
+    angle on the round tip so the tip keeps its shape."""
+    pts = [(nose_r(z), z) for z in np.linspace(Z_NOSE, TIP_ZT, 40)]
+    phi0 = math.acos((TIP_ZT - TIP_ZC) / NOSE_TIP_R)
+    pts += [(NOSE_TIP_R * math.sin(a), TIP_ZC + NOSE_TIP_R * math.cos(a)) for a in np.linspace(phi0, 0.0, 17)[1:]]
+    pts[-1] = (0.0, pts[-1][1])
+    return pts
 
 
 # --- cross-sections in (r, z), counter-clockwise, and what lies below a level ---
@@ -247,16 +299,31 @@ def _surface(zs):
     return r, slope
 
 
+def tiled_arc(z: float) -> float:
+    """The angle round the hull that tiles cover at height z: the windward half, widening up the nose to the
+    whole tip."""
+    a, b = Z_NOSE + TILE_WRAP[0] * NOSE_LEN, LENGTH - TILE_WRAP[1]
+    t = min(max((z - a) / (b - a), 0.0), 1.0)
+    return math.radians(TILE_SPAN) + (2 * math.pi - math.radians(TILE_SPAN)) * t * t * (3 - 2 * t)
+
+
+def flap_width(f: dict, z: float) -> float:
+    """How far a flap stands out from the hull at height z: its full span, then narrowing along the swept top."""
+    top = f["z1"] - f["sweep"]
+    return f["span"] if z <= top else f["tip"] + (f["span"] - f["tip"]) * (f["z1"] - z) / f["sweep"]
+
+
+def flap_area(f: dict) -> float:
+    return f["span"] * (f["z1"] - f["z0"] - f["sweep"]) + f["sweep"] * (f["span"] + f["tip"]) / 2
+
+
 def tile_size() -> float:
     """Corner radius of one tile, from the published count over the area it must cover (hull, nose and flaps)."""
-    zs = np.linspace(0.3, LENGTH - 2.0, 2000)
+    zs = np.linspace(0.3, LENGTH - 0.05, 4000)
     r, slope = _surface(zs)
-    meridian = np.trapezoid(r * np.sqrt(1 + slope**2), zs)  # integral of r ds
-    hull = math.radians(TILE_SPAN) * meridian
-    flaps = (
-        2 * (AFT_FLAP["z1"] - AFT_FLAP["z0"]) * AFT_FLAP["span"]
-        + 2 * (FWD_FLAP["z1"] - FWD_FLAP["z0"]) * FWD_FLAP["span"]
-    )
+    arcs = np.array([tiled_arc(z) for z in zs])
+    hull = np.trapezoid(arcs * r * np.sqrt(1 + slope**2), zs)  # integral of (angle x r) ds
+    flaps = 2 * flap_area(AFT_FLAP) + 2 * flap_area(FWD_FLAP)
     each = (hull + flaps) / N_TILES
     return math.sqrt(2 * each / (3 * math.sqrt(3)))  # a regular hexagon's area is 3 sqrt(3) / 2 x corner radius^2
 
@@ -272,18 +339,21 @@ def tiles() -> dict:
     zs = np.linspace(0.3, LENGTH - 1.0, 4000)
     r, _ = _surface(zs)
     arc = np.concatenate([[0.0], np.cumsum(np.hypot(np.diff(zs), np.diff(r)))])
-    centres = []
+    centres, rng = [], np.random.default_rng(TILE_EDGE_SEED)
     for k, sk in enumerate(np.arange(s, arc[-1], 1.5 * s)):
         z = float(np.interp(sk, arc, zs))
         rr, sl = _surface([z])
         if rr[0] < 0.6:
             break
-        span = math.radians(TILE_SPAN) * rr[0]
-        n = int(span / (math.sqrt(3) * s))
-        shift = 0.5 if k % 2 else 0.0
-        theta0 = math.pi / 2 - math.radians(TILE_SPAN) / 2
-        for j in range(n):
-            centres.append((theta0 + (j + 0.5 + shift * (j < n - 1)) * math.radians(TILE_SPAN) / n, z, rr[0], sl[0]))
+        step = math.sqrt(3) * s / rr[0]  # one tile's angle at this height
+        whole = int(2 * math.pi / step)
+        half = tiled_arc(z) / 2 / step
+        left, right = (round(half) + int(rng.integers(-1, 2)) for _ in range(2))  # the stepped edge
+        if left + right >= whole - 1:  # all the way round: tiles spread evenly
+            offsets, step = np.arange(whole) + 0.5 * (k % 2), 2 * math.pi / whole
+        else:
+            offsets = np.arange(-left, right) + 0.5 + 0.5 * (k % 2)
+        centres += [(math.pi / 2 + o * step, z, rr[0], sl[0]) for o in offsets]
     C = np.array(centres)
     th, zc, rc, sl = C.T
     w = np.stack([np.cos(th), np.sin(th), -sl], 1) / np.sqrt(1 + sl**2)[:, None]  # outward normal
@@ -318,29 +388,45 @@ def _engine(length: float, exit_r: float) -> tuple:
     return S.merge([nozzle, head])
 
 
+def loft(rings) -> tuple:
+    """A closed solid through convex rings of (x, y, z) points stacked up z, each counter-clockwise seen from +z,
+    all with the same number of points; the first and last rings are capped."""
+    R = np.asarray(rings, float)
+    k, n = R.shape[:2]
+    i, j = np.arange(n), (np.arange(n) + 1) % n
+    side = np.concatenate([np.stack([i, j, n + j], 1), np.stack([i, n + j, n + i], 1)])
+    F = [side + n * m for m in range(k - 1)]
+    fan = np.arange(1, n - 1)
+    F.append(np.stack([np.zeros(n - 2, int), fan + 1, fan], 1))  # bottom cap, facing -z
+    F.append(n * (k - 1) + np.stack([np.zeros(n - 2, int), fan, fan + 1], 1))  # top cap, facing +z
+    return R.reshape(-1, 3), np.vstack(F)
+
+
 def _flap(f: dict, turn: float) -> tuple:
-    """A flap as a slab standing out from the hull at angle `turn`, its root on the hull's surface all along, and
-    the tile layer on its windward face."""
+    """A flap at angle `turn`: a trapezoid slab whose root follows the hull, the tile layer on its windward face,
+    and the half-round fairing over its hinge, which tapers to a cap above the flap."""
     th = f["t"] / 2
+    zs = np.linspace(f["z0"], f["z1"], 25)
+    root = _surface(zs)[0] - 0.002  # inside the hull's 3.97 mm wall
 
     def slab(y0, y1):
-        # one closed loft: a rectangle (root, tip) x (y0, y1) at 13 heights, its root on the hull all along
-        zs = np.linspace(f["z0"], f["z1"], 13)
-        root = _surface(zs)[0] - 0.002  # inside the hull's 3.97 mm wall
-        V = np.array(
-            [
-                (x, y, z)
-                for r, z in zip(root, zs)
-                for x, y in ((r, y0), (r + f["span"], y0), (r + f["span"], y1), (r, y1))
-            ]
-        )
-        side = np.array([[0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]])
-        F = [side + 4 * k for k in range(len(zs) - 1)]
-        F += [np.array([[0, 2, 1], [0, 3, 2]]), np.array([[4, 5, 6], [4, 6, 7]]) + 4 * (len(zs) - 2)]  # end caps
-        return S.place((V, np.vstack(F)), turn_deg=turn)
+        rings = [
+            [(r, y0, z), (r + flap_width(f, z), y0, z), (r + flap_width(f, z), y1, z), (r, y1, z)]
+            for r, z in zip(root, zs)
+        ]
+        return S.place(loft(rings), turn_deg=turn)
 
+    zf = np.linspace(f["z0"] - 0.3, f["z1"] + 1.2, 31)
+    rings = []
+    for z in zf:
+        rho = f["fairing"] * (1.0 if z <= f["z1"] else max(0.06, 1 - (z - f["z1"]) / 1.2) ** 0.6)
+        c = _surface([z])[0][0] - 0.002
+        rings.append(
+            [(c + rho * math.cos(a), rho * math.sin(a), z) for a in np.linspace(-math.pi / 2, math.pi / 2, 13)]
+        )
+    fairing = S.place(loft(rings), turn_deg=turn)
     y0, y1 = (th, th + TILE_T) if math.cos(math.radians(turn)) >= 0 else (-th - TILE_T, -th)  # the face toward +y
-    return slab(-th, th), slab(y0, y1)
+    return slab(-th, th), slab(y0, y1), fairing
 
 
 def ship() -> tuple:
@@ -369,8 +455,7 @@ def ship() -> tuple:
             places=[(0.0, 0.0, i * RING_H, 0.0) for i in range(N_RINGS)],
         )
     )
-    zs = np.linspace(Z_NOSE, LENGTH, 48)
-    nose = S.revolve(S.wall([(nose_r(z), z) for z in zs], NOSE_T))
+    nose = S.revolve(S.wall(nose_curve(), NOSE_T))
     parts.append(
         Part(
             "nose",
@@ -380,7 +465,12 @@ def ship() -> tuple:
             nose,
             "assumed",
             [
-                ("shape", f"a tangent ogive {NOSE_LEN:.2f} m long, from the last ring to the tip", "assumed", "none"),
+                (
+                    "shape",
+                    f"a tangent ogive from the last ring, ended by a {NOSE_TIP_R} m round tip",
+                    "assumed",
+                    "photos",
+                ),
                 ("wall", f"{1000 * NOSE_T:.2f} mm, the rings' wall", "assumed", "none"),
                 ("oxygen header", "its top is the oxygen header tank's wall", "sourced", WIKI),
             ],
@@ -665,12 +755,25 @@ def ship() -> tuple:
             thickness_mm=1000 * FELT_T,
         )
     )
+    cap = [(r, z) for r, z in nose_curve() if r < 0.65 or z > TIP_ZC + 0.9]  # where the tile rows stop
+    parts.append(
+        Part(
+            "tile-cap",
+            "Tiles on the nose tip",
+            "heat shield",
+            "ceramic tile",
+            S.revolve(S.wall(cap, FELT_T + TILE_T, inside=False), 96),
+            "assumed",
+            [("layer", f"{1000 * (FELT_T + TILE_T):.0f} mm of felt and tile, drawn as one shell", "assumed", "photos")],
+            thickness_mm=1000 * (FELT_T + TILE_T),
+        )
+    )
 
     # flaps: aft at +-x, forward 140 degrees apart about the leeward side (-y)
     flap_specs = [("aft", AFT_FLAP, a) for a in (0.0, 180.0)]
     flap_specs += [("forward", FWD_FLAP, 270.0 + s * FWD_FLAP_APART / 2) for s in (-1, 1)]
     for i, (kind, f, turn) in enumerate(flap_specs):
-        slab, face = _flap(f, turn)
+        slab, face, fairing = _flap(f, turn)
         parts.append(
             Part(
                 f"flap-{kind}-{i % 2 + 1}",
@@ -683,7 +786,8 @@ def ship() -> tuple:
                     ("place", "two aft on the engine bay and oxygen tank, two forward on the nose", "sourced", WIKI),
                     (
                         "size",
-                        f"{f['z1'] - f['z0']:.0f} m long, {f['span']} m span, {f['t']} m thick",
+                        f"{f['z1'] - f['z0']:.0f} m at the root, {f['tip']} m at the tip, {f['span']} m span, "
+                        f"{f['t']} m thick",
                         "assumed",
                         "none",
                     ),
@@ -701,6 +805,28 @@ def ship() -> tuple:
                 "assumed",
                 [("layer", f"{1000 * TILE_T:.0f} mm, drawn as one slab", "assumed", "none")],
                 thickness_mm=1000 * TILE_T,
+            )
+        )
+        cover = math.pi * f["fairing"] * (f["z1"] - f["z0"] + 0.9) * FAIRING_T * MATERIALS["stainless steel 301"][0]
+        parts.append(
+            Part(
+                f"flap-fairing-{kind}-{i % 2 + 1}",
+                f"Hinge fairing, {kind} flap",
+                "flaps",
+                "stainless steel 301",
+                fairing,
+                "illustrative",
+                [
+                    (
+                        "shape",
+                        f"half-round, {2 * f['fairing']} m across, tapering to a cap above the flap",
+                        "assumed",
+                        "photos",
+                    ),
+                    ("mass", f"{cover:,.0f} kg: a {1000 * FAIRING_T:.0f} mm sheet; drawn solid", "derived", "none"),
+                ],
+                thickness_mm=1000 * FAIRING_T,
+                mass_kg=cover,
             )
         )
 
@@ -792,6 +918,33 @@ def views() -> list:
             "two flaps aft and two forward.",
         ),
         dict(
+            key="nose-outside",
+            label="Nose and forward flaps",
+            target=(0, -1.0, 44.5),
+            eye=(-13, -15, 41.0),
+            cut=None,
+            note="The leeward side of the nose: stainless panels with rows of fasteners at their seams, the forward "
+            "flaps on their hinge fairings, and the tiles' stepped edge running up to the black tip.",
+        ),
+        dict(
+            key="panels",
+            label="Nose panels, close up",
+            target=(-1.6, -3.4, 44.0),
+            eye=(-3.4, -6.4, 43.2),
+            cut=None,
+            note="Close to the leeward nose: each panel's seams, a row of fasteners either side of every horizontal "
+            "seam, and the brushed, slightly mismatched sheets. The pattern is drawn, not measured.",
+        ),
+        dict(
+            key="aft-flap",
+            label="Aft flap",
+            target=(-6.0, 0.5, 10.0),
+            eye=(-16, -9, 3.5),
+            cut=None,
+            note="An aft flap: ribs and cross braces on its steel face, the tiles on its windward face, the hinge "
+            "fairing along the hull; behind it the rings' weld seams and the faint lines of the stringers inside.",
+        ),
+        dict(
             key="tanks",
             label="Tanks, cut open",
             target=(0, 0, 20.0),
@@ -860,8 +1013,9 @@ def summary() -> dict:
         f"barrel is {d['lox_barrel']:.2f} m long and the methane barrel {d['ch4_barrel']:.2f} m. The forward "
         "dome's top "
         f"is at {d['z_forward'] + DOME_DEPTH:.1f} m, below the last ring at {Z_NOSE:.2f} m.",
-        f"Tiles. {N_TILES:,.0f} tiles over the windward half of hull, nose and flaps gives tiles "
-        f"{1000 * d['tiles']['flats_m']:.0f} mm across flats; {d['tiles']['count']:,} sit on the hull and nose here.",
+        f"Tiles. {N_TILES:,.0f} tiles over the windward half of the hull, the whole nose tip and the flaps "
+        f"come to {1000 * d['tiles']['flats_m']:.0f} mm across flats; {d['tiles']['count']:,} sit on the hull and "
+        "nose here.",
         f"Dry mass. The parts modelled weigh {dry / 1e3:.1f} t against the catalog's 85 t (an estimate, 75 to 100 t). "
         f"Not modelled: pressure tanks, avionics, wiring, plumbing, flap actuators, the engine bay's shielding, welds, "
         f"insulation and the payload door.",
@@ -880,6 +1034,53 @@ def summary() -> dict:
         budget_label="Flight catalog",
         layout_label="catalog notes",
     )
+
+
+def surfaces() -> dict:
+    """The skin the viewer paints on parts, by part key (see viewer_template.html, 'surface skin'). Each value is
+    {"kind": ..., numbers}; all lengths in metres, in the part's own frame. Kinds:
+      hull        panel seams, fastener rows, brushed and patchy steel. ring_h: the ring part's height (seams at
+                  its ends); z_nose: where the nose part's panels start; sheets: seams round a ring; gores: panels
+                  round the nose; row: nose panel height; rivet: fastener pitch; stringers, str_z0, str_z1: faint
+                  welds over that many stringers between those heights (part z plus the copy's z)
+      flap        ribs and X braces. z0, z1: the flap's extent; root: its root's distance from the axis; span;
+                  cell_z: rib pitch along z; cells_s: panels across the span
+      tile-panel  a hexagon pattern on a flat slab of tiles. flats: one tile across flats
+      tiles       mottled ceramic, for the tile prisms
+      steel       brushed steel, for fittings
+    """
+    L = layout()
+    hull = dict(
+        kind="hull",
+        ring_h=RING_H,
+        z_nose=Z_NOSE,
+        sheets=SKIN["sheets"],
+        gores=SKIN["gores"],
+        row=SKIN["row"],
+        rivet=SKIN["rivet"],
+        stringers=N_STRINGERS,
+        str_z0=L["z_aft_equator"],
+        str_z1=L["z_forward"],
+    )
+    out = {
+        "ring": hull,
+        "nose": hull,
+        "tiles": dict(kind="tiles"),
+        "tile-cap": dict(kind="tiles"),
+        "thrusters": dict(kind="steel"),
+    }
+    for kind, f in (("aft", AFT_FLAP), ("forward", FWD_FLAP)):
+        root = R_HULL if kind == "aft" else nose_r(0.5 * (f["z0"] + f["z1"]))
+        for n in (1, 2):
+            out[f"flap-{kind}-{n}"] = dict(
+                kind="flap", z0=f["z0"], z1=f["z1"], root=root, span=f["span"], cell_z=1.0, cells_s=4
+            )
+            out[f"flap-tiles-{kind}-{n}"] = dict(kind="tile-panel", flats=tiles()["flats"] + TILE_GAP)
+            out[f"flap-fairing-{kind}-{n}"] = dict(kind="steel")
+    return out
+
+
+SURFACES = surfaces()
 
 
 if __name__ == "__main__":

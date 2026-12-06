@@ -53,3 +53,18 @@ def test_the_viewer_writes_a_page(tmp_path):
     json.dumps(data)
     viewer.build(data, tmp_path / "starship.html")
     assert "Starship ship, Block 3" in (tmp_path / "starship.html").read_text(encoding="utf-8")
+
+
+def test_every_skin_names_a_part_and_a_kind_the_viewer_draws():
+    keys = {p.key for p in starship.ship()[0]}
+    kinds = {"hull", "flap", "tiles", "tile-panel", "steel"}
+    for key, spec in starship.SURFACES.items():
+        assert key in keys, key
+        assert spec["kind"] in kinds, (key, spec)
+    assert "SKIN_KIND" in (viewer.TEMPLATE.read_text(encoding="utf-8"))
+
+
+def test_the_nose_ends_in_a_round_tip_at_the_ships_height():
+    assert abs(starship.TIP_ZC + starship.NOSE_TIP_R - starship.LENGTH) < 1e-6
+    assert starship.nose_r(starship.Z_NOSE) == starship.R_HULL
+    assert starship.nose_r(starship.LENGTH) == 0.0
