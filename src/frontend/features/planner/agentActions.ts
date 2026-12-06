@@ -21,10 +21,6 @@ export interface AgentApp {
 
 const FIRST_DATE = '1990-01-01';
 const LAST_DATE = '2050-01-01';
-const LAYER_NAMES: Record<AgentLayer, string> = {
-  orbits: 'Orbits', labels: 'Labels', magnetic_field: 'Magnetic field', realistic_scale: 'Realistic scale',
-  moons: 'Moons', asteroid_belt: 'Asteroid belt', kuiper_belt: 'Kuiper belt', earth_satellites: 'Earth satellites',
-};
 
 function isCalendarDate(value: unknown): value is string {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -44,8 +40,9 @@ function apply(action: unknown, app: AgentApp): string {
     return `The date is set to ${date} and the clock is paused.`;
   }
   if (type === 'set_layer' && AGENT_LAYERS.includes(layer as AgentLayer) && typeof on === 'boolean') {
-    app.setLayer(layer as AgentLayer, on);
-    return `${LAYER_NAMES[layer as AgentLayer]} switched ${on ? 'on' : 'off'}.`;
+    const name = layer as AgentLayer;
+    app.setLayer(name, on);
+    return `${name[0].toUpperCase()}${name.slice(1).replaceAll('_', ' ')} switched ${on ? 'on' : 'off'}.`;
   }
   return 'Skipped an action the app does not allow.';
 }

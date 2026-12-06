@@ -181,14 +181,6 @@ const dom = {
   clearRoute: elementById<HTMLButtonElement>('clear-route'),
   plannerOutput: elementById<HTMLElement>('planner-output'),
   statusMoons: elementById<HTMLElement>('status-moons'),
-  assistant: elementById<HTMLDetailsElement>('trip-assistant'),
-  assistantStatus: elementById<HTMLElement>('assistant-status'),
-  assistantLog: elementById<HTMLElement>('assistant-log'),
-  assistantCard: elementById<HTMLElement>('assistant-card'),
-  assistantForm: elementById<HTMLFormElement>('assistant-form'),
-  assistantPrompt: elementById<HTMLInputElement>('assistant-prompt'),
-  assistantSend: elementById<HTMLButtonElement>('assistant-send'),
-  assistantClear: elementById<HTMLButtonElement>('assistant-clear'),
   statusCatalog: elementById<HTMLElement>('status-catalog'),
   statusSolar: elementById<HTMLElement>('status-solar'),
   statusSolarAnnouncer: elementById<HTMLElement>('status-solar-announcer'),
@@ -1493,8 +1485,9 @@ const agentClient = createAgentClient({ backendBaseUrl });
 // The box's controls stay disabled until the backend reports a configured model.
 createPromptBox({
   dom: {
-    section: dom.assistant, status: dom.assistantStatus, log: dom.assistantLog, card: dom.assistantCard, form: dom.assistantForm,
-    input: dom.assistantPrompt, send: dom.assistantSend, clear: dom.assistantClear,
+    section: elementById('trip-assistant'), status: elementById('assistant-status'), log: elementById('assistant-log'),
+    card: elementById('assistant-card'), form: elementById('assistant-form'), input: elementById('assistant-prompt'),
+    send: elementById('assistant-send'), clear: elementById('assistant-clear'),
   },
   enabled: agentClient.enabled,
   conversation: createAgentConversation(agentClient),
