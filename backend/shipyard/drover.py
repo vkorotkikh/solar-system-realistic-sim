@@ -257,6 +257,7 @@ AFTER_BURN_KG = fig(
     f"{FLEET}: fleet_ships.out, after the job A departure burn",
 )
 N_DOCK_STRUTS = 12  # struts round each docking truss, zigzag between the hull's ring and the node's
+ARRAYS_AFTER_TANK = 4  # the owner's choice, 2026-12-05: on the skirt between tanks 4 and 5, clear of the docking ports
 COLLAR_T, COLLAR_H, BOOM_R, GIMBAL_R, GIMBAL_LEN, MAST_R = 0.02, 0.3, 0.15, 0.35, 0.5, 0.2
 
 # name: (density kg/m3, colour, what the density rests on)
@@ -1328,7 +1329,7 @@ def shadow_clearance_m(points, d) -> float:
 
 
 def arrays(d) -> tuple:
-    """Four solar array wings on a collar round the skirt between the docking section and the crew module.
+    """Four solar array wings on a collar round the skirt between tanks 4 and 5, clear of the docking approach.
 
     Each wing is laid out like a space station wing: two blankets either side of a mast, their boxes at the
     root and the lids at the tip. Its blankets are sized so the four still give the DRA 5.0 ship's power at
@@ -1340,7 +1341,7 @@ def arrays(d) -> tuple:
     gap = WING_W - 2 * BLANKET_W  # between the blankets, where the mast runs
     iss_area = 2 * BLANKET_W * (ISS_WING_LEN - BOX_H - LID_H)
     wing_kg = ISS_WING_KG * area / iss_area
-    z_m = d["dock"]["z_front"] + COLLAR_H / 2 + 0.2  # on the crew section's skirt, forward of the docking node
+    z_m = d["z_tank"][ARRAYS_AFTER_TANK - 1] + d["tank"]["length"] + DOME_GAP / 2  # between the two tanks' domes
     r0 = R_HULL + COLLAR_T
     r_joint = r0 + BOOM_LEN
     r_box = r_joint + GIMBAL_LEN
@@ -1366,14 +1367,27 @@ def arrays(d) -> tuple:
         [S.place(m, (x, y, z), turn_deg=a)[0] for m in (blankets, boxes, mast, gimbal, boom) for x, y, z, a in places]
     )
     clear = shadow_clearance_m(corners, d)
+    # Rolled up, each blanket and its lid sit on the box at the root: the station's blankets retract.
+    stowed_parts = [
+        S.merge([S.box(r_box, r_blanket + LID_H, -BOX_DEPTH / 2, BOX_DEPTH / 2, z0, z1) for z0, z1 in halves]),
+        gimbal,
+        boom,
+    ]
+    stowed = shadow_clearance_m(
+        np.vstack([S.place(m, (x, y, z), turn_deg=a)[0] for m in stowed_parts for x, y, z, a in places]), d
+    )
+    clear_of_ports = (
+        d["dock"]["z_port"] - RING_R - (z_m + WING_W / 2)
+    )  # from the wings' forward edge to the ports' rings
     power = {au: N_WINGS * area * ARRAY_W_M2_MARS * (MARS_AU / au) ** 2 for au in (1.0, MARS_AU, POWER_AT)}
     shadow = (
         "in the shield's shadow",
-        f"yes: {1000 * clear:.0f} mm inside the plate's edge at the worst corner"
-        if clear >= 0
-        else f"no: {-1000 * clear:.0f} mm outside",
+        f"deployed, {'yes' if clear >= 0 else 'no'}: {abs(1000 * clear):.0f} mm {'inside' if clear >= 0 else 'outside'} the plate's edge "
+        f"at the worst corner; rolled up, {'yes' if stowed >= 0 else 'no'}: {abs(1000 * stowed):.0f} mm "
+        f"{'inside' if stowed >= 0 else 'outside'}",
         "derived",
-        "every sight line from each engine's core to every corner of the wings crosses that engine's plate",
+        "every sight line from each engine's core to every corner of the wings crosses that engine's plate; the station's "
+        f"blankets retract ({ISS_EPS}), so they are rolled up for a burn",
     )
     share = lambda what: (f"{what}, of the wing's mass", f"{100 * WING_SPLIT[what]:.0f}%", "assumed", "none")  # noqa: E731
     parts = [
@@ -1513,9 +1527,10 @@ def arrays(d) -> tuple:
             [
                 (
                     "place",
-                    "round the skirt between the docking section and the crew module",
+                    f"round the skirt between tanks {ARRAYS_AFTER_TANK} and {ARRAYS_AFTER_TANK + 1}, "
+                    f"{clear_of_ports:.0f} m aft of the docking ports",
                     "illustrative",
-                    "DRA 5.0 and Borowski's 2015 ships carry their arrays at the crew end too",
+                    "the owner's choice, 2026-12-05, to keep the docking approach clear; NASA's designs carry them at the crew end",
                 ),
                 ("size", f"{1000 * COLLAR_T:.0f} mm thick, {1000 * COLLAR_H:.0f} mm long", "assumed", "none"),
             ],
@@ -1529,6 +1544,8 @@ def arrays(d) -> tuple:
         wing_kg=wing_kg,
         z=z_m,
         clearance=clear,
+        stowed_clearance=stowed,
+        clear_of_ports=clear_of_ports,
         power=power,
         span=2 * (r_tip + LID_H),
     )
@@ -1638,9 +1655,9 @@ def views() -> list:
             target=(0, 0, a["z"]),
             eye=(-78, 52, a["z"] - 62),
             cut=None,
-            note=f"Four wings laid out like the space station's, {a['span']:.0f} m tip to tip, on a collar between the last tank "
-            f"and the crew module. {N_WINGS * a['area']:,.0f} m2 of blanket keep {POWER_NEED_W / 1e3:.0f} kWe at Ceres; near Earth they give "
-            f"{a['power'][1.0] / 1e3:.0f} kW. Each turns on its gimbal to face the Sun.",
+            note=f"Four wings laid out like the space station's, {a['span']:.0f} m tip to tip, on a collar between tanks "
+            f"{ARRAYS_AFTER_TANK} and {ARRAYS_AFTER_TANK + 1}, {a['clear_of_ports']:.0f} m aft of the docking ports. {N_WINGS * a['area']:,.0f} m2 of blanket keep {POWER_NEED_W / 1e3:.0f} kWe at Ceres; near Earth they give "
+            f"{a['power'][1.0] / 1e3:.0f} kW. Each turns on its gimbal to face the Sun, and rolls up for a burn.",
         ),
     ]
 
@@ -1695,7 +1712,10 @@ def summary() -> dict:
         f"Drover also flies to Ceres, where sunlight is {100 * (MARS_AU / POWER_AT) ** 2:.0f}% of Mars's, so keeping that power there takes "
         f"four wings of {a['area']:.0f} m2, each about a space station wing. They give {a['power'][MARS_AU] / 1e3:.0f} kW at Mars and "
         f"{a['power'][1.0] / 1e3:.0f} kW near Earth, weigh {power_kg / 1e3:.1f} t (also counted in the crew module's 100 t), span "
-        f"{a['span']:.0f} m tip to tip, and sit inside every engine's shield shadow with {1000 * a['clearance']:.0f} mm to spare.",
+        f"{a['span']:.0f} m tip to tip. They sit between tanks {ARRAYS_AFTER_TANK} and {ARRAYS_AFTER_TANK + 1}, "
+        f"{a['clear_of_ports']:.0f} m aft of the docking ports. There, deployed, their tips stick {-1000 * a['clearance']:.0f} mm out "
+        f"of the shield's shadow at the plate, so a burn would shine on them; rolled up they are {1000 * a['stowed_clearance']:.0f} mm "
+        "inside it. They roll up for every burn, as the station's blankets can.",
     ]
     return dict(
         rows=rows,

@@ -115,15 +115,17 @@ def test_page_holds_every_part_and_every_view(tmp_path):
     assert all(v["cut"] is None or v["cut"][0] in ("lengthwise", "across") for v in data["views"])
 
 
-def test_arrays_keep_the_papers_power_at_ceres_inside_the_shields_shadow():
+def test_arrays_keep_the_papers_power_at_ceres_clear_of_the_docking_ports():
     parts, d = drover.ship()
     a = d["arrays"]
     sun = (1.52371034 / 2.765615652424292) ** 2  # Mars to Ceres, from backend/data/bodies.py
     assert math.isclose(4 * a["area"] * 100.0 * sun, 50e3, rel_tol=1e-9)  # DRA 5.0: 10 m2 per kWe at Mars
     blankets = next(p for p in parts if p.key == "array-blankets")
     assert math.isclose(2 * S.volume(blankets.mesh) / drover.BLANKET_T, 2 * a["area"], rel_tol=1e-9)
+    # between tanks 4 and 5, and every wing's forward edge well aft of the docking ports' rings
+    z_mid = d["z_tank"][3] + d["tank"]["length"] + drover.DOME_GAP / 2
+    assert math.isclose(a["z"], z_mid)
     corners = np.vstack([m[0] for p in parts if p.group == "power" for m in drover.placed(p)])
-    assert drover.shadow_clearance_m(corners, d) > 0
-    # the same test fails for a wing twice as long, which would stick out of the shadow
-    tips = corners[np.hypot(corners[:, 0], corners[:, 1]) > a["span"] / 2 - 0.5]
-    assert drover.shadow_clearance_m(tips * [2.0, 2.0, 1.0], d) < 0
+    assert corners[:, 2].max() < d["dock"]["z_port"] - drover.RING_R - 50
+    # this far aft the deployed tips leave the shield's shadow; rolled up for a burn, the wings are inside it
+    assert drover.shadow_clearance_m(corners, d) < 0 < a["stowed_clearance"]
