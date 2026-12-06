@@ -104,6 +104,7 @@ details { margin-top: 12px; } summary { cursor: pointer; font-weight: 600; }
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const D = window.DATA;
 const $ = (id) => document.getElementById(id);
@@ -143,6 +144,125 @@ scene.add(root);
 root.updateMatrixWorld(true);
 const toWorld = (p) => new THREE.Vector3(...p).applyMatrix4(root.matrixWorld);
 
+// ---- surface skin (optional) ----
+// A ship may give parts a drawn skin through D.surfaces, { part key: { kind, numbers } } (see starship.surfaces()):
+// panel seams, fastener rows and brushed steel, flap ribs, hexagonal tiles. The skin multiplies the part's own
+// colour, so the Evidence colours and the picked part's glow still show, and it never touches the cut faces' caps.
+// It reads the part's own frame plus where each copy sits, so a part re-placed in another ship keeps its pattern.
+// A ship with a skin also gets a room's reflections, which is what makes steel look like steel.
+const SURF = D.surfaces || {};
+if (Object.keys(SURF).length) {
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.45;                          // reflections, not a second sun
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;         // so bright steel rolls off instead of clipping to white
+  renderer.toneMappingExposure = 0.95;
+}
+const bodyFromWorld = root.matrixWorld.clone().invert();
+const SKIN_KINDS = { hull: 1, flap: 2, tiles: 3, 'tile-panel': 4, steel: 5 };
+const SKIN_GLSL = `
+uniform vec4 uA; uniform vec4 uB; uniform vec4 uC;
+varying vec3 vLocal; varying vec3 vCopy;
+float skHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float skNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(skHash(i), skHash(i + vec2(1, 0)), f.x), mix(skHash(i + vec2(0, 1)), skHash(i + vec2(1, 1)), f.x), f.y); }
+float skNear(float u, float period) { return (fract(u / period + 0.5) - 0.5) * period; }   // metres to the nearest multiple
+// a line of half-width w at distance d, smoothed over the pixel's footprint fw, and faded where lines crowd a pixel
+float skLine(float d, float w, float fw, float period) {
+  fw = max(fw, 1e-5);
+  return (1.0 - smoothstep(w, w + fw, abs(d))) * (1.0 - smoothstep(0.06 * period, 0.25 * period, fw));
+}
+// tilt the normal by the slope of a height field (metres), as a bump map does
+vec3 skBump(vec3 pos, vec3 n, float height, float face) {
+  vec3 dpx = dFdx(pos), dpy = dFdy(pos);
+  vec3 r1 = cross(dpy, n), r2 = cross(n, dpx);
+  float det = dot(dpx, r1) * face;
+  vec3 grad = sign(det) * (dFdx(height) * r1 + dFdy(height) * r2);
+  return normalize(abs(det) * n - grad);
+}
+vec3 skin(vec3 p, vec3 copy, out float h, out float rough) {
+  h = 0.0; rough = 1.0;
+  float r = length(p.xy), th = atan(p.y, p.x), arc = th * r;
+  float fa = length(fwidth(p.xy)), fz = fwidth(p.z);
+#if SKIN_KIND == 1
+  bool nose = p.z > uA.y + 1e-4;
+  float rowH = nose ? uB.x : uA.x;
+  float zr = nose ? p.z - uA.y : p.z;                       // a ring part runs from 0 to its height
+  float row = nose ? floor(zr / rowH) : floor(copy.z / uA.x + 0.5);
+  float n = nose ? uA.w : uA.z;
+  float u = th / 6.2831853 * n + 0.5 * mod(row, 2.0);       // seams staggered ring to ring, like brickwork
+  float period = 6.2831853 * r / n;
+  float dH = skNear(zr, rowH), dV = (fract(u + 0.5) - 0.5) * period;
+  float seam = max(skLine(dH, 0.0025, fz, rowH), skLine(dV, 0.0025, fa, period));
+  float rv = 0.0;
+  {                                                          // fastener rows either side of each seam round the hull
+    float pitch = nose ? uB.y : 1.4 * uB.y, off = nose ? 0.03 : 0.022;
+    vec2 q = vec2(skNear(arc, pitch), abs(dH) - off);
+    float fp = max(fa, fz);
+    rv = (nose ? 1.0 : 0.6) * (1.0 - smoothstep(0.007, 0.007 + fp, length(q))) * (1.0 - smoothstep(0.06 * pitch, 0.25 * pitch, fp));
+  }
+  float zb = p.z + copy.z, st = 0.0;
+  if (!nose && zb > uC.x && zb < uC.y) { float ps = 6.2831853 * r / uB.z; st = 0.45 * skLine(skNear(arc, ps), 0.002, fa, ps); }
+  float tint = skHash(vec2(row + (nose ? 50.0 : 0.0), floor(u)));
+  float br = mix(0.5, skNoise(vec2(arc * 1.5, zb * 260.0)), 1.0 - smoothstep(0.0015, 0.006, fz));
+  float weld = nose ? 0.0 : 1.0 - smoothstep(0.004, 0.025, abs(dH));
+  h = -seam + 0.9 * rv - 0.4 * st;
+  rough = 0.85 + 0.35 * tint + 0.6 * seam;
+  float shade = (0.84 + 0.24 * tint) * (0.9 + 0.2 * br) * (1.0 - 0.55 * seam) * (1.0 - 0.35 * rv) * (1.0 - 0.25 * st);
+  vec3 hue = mix(vec3(0.97, 0.99, 1.03), vec3(1.02, 1.0, 0.97), skHash(vec2(floor(u), row + 9.0)));  // sheet to sheet
+  return shade * hue * mix(vec3(1.0), vec3(1.03, 0.97, 0.9), 0.6 * weld);
+#elif SKIN_KIND == 2
+  float cs = uA.w / uB.y, cz = uB.x;
+  vec2 cell = vec2((r - uA.z) / cs, (p.z - uA.x) / cz), f = fract(cell);
+  float ls = skLine(skNear(r - uA.z, cs), 0.004, fa, cs), lz = skLine(skNear(p.z - uA.x, cz), 0.004, fz, cz);
+  float k = min(cs, cz) * 0.7071, fp = max(fa, fz), xb = 0.0;
+  if (mod(floor(cell.y), 2.0) < 0.5) xb = max(skLine((f.x - f.y) * k, 0.003, fp, k), skLine((f.x + f.y - 1.0) * k, 0.003, fp, k));
+  float m = max(max(ls, lz), 0.8 * xb), tint = skHash(floor(cell) + 7.0);
+  h = 0.9 * m; rough = 0.9 + 0.3 * tint;
+  return vec3((0.92 + 0.1 * tint) * (1.0 - 0.3 * m));
+#elif SKIN_KIND == 3
+  float m = 0.6 * skNoise(vec2(arc, p.z) * 1.7) + 0.4 * skNoise(vec2(arc, p.z) * 7.0);
+  rough = 0.9 + 0.2 * m;
+  return vec3(0.8 + 0.35 * m);
+#elif SKIN_KIND == 4
+  vec2 q = vec2(r, p.z) / uA.x;                             // in tile widths
+  const vec2 K = vec2(1.0, 1.7320508);
+  vec4 hc = floor(vec4(q, q - vec2(0.5, 1.0)) / K.xyxy) + 0.5;
+  vec4 hh = vec4(q - hc.xy * K, q - (hc.zw + 0.5) * K);
+  bool first = dot(hh.xy, hh.xy) < dot(hh.zw, hh.zw);
+  vec2 a = abs(first ? hh.xy : hh.zw), id = first ? hc.xy : hc.zw + 0.5;
+  float edge = (0.5 - max(dot(a, K * 0.5), a.x)) * uA.x;    // metres to the tile's edge
+  float fp = length(fwidth(p));
+  float gap = (1.0 - smoothstep(0.0015, 0.0015 + fp, edge)) * (1.0 - smoothstep(0.02 * uA.x, 0.1 * uA.x, fp));
+  float tint = skHash(id);
+  h = -gap; rough = 0.85 + 0.2 * tint;
+  return vec3((0.85 + 0.25 * tint) * (1.0 - 0.7 * gap));
+#else
+  float br = mix(0.5, skNoise(vec2(arc * 1.5, (p.z + copy.z) * 260.0)), 1.0 - smoothstep(0.0015, 0.006, fz));
+  rough = 0.9 + 0.2 * br;
+  return vec3(0.95 + 0.1 * br);
+#endif
+}
+`;
+function applySkin(paint, spec) {
+  const kind = SKIN_KINDS[spec.kind] || 5;
+  [paint.metalness, paint.roughness] = { 1: [0.85, 0.34], 2: [0.8, 0.4], 3: [0, 0.85], 4: [0, 0.8], 5: [0.85, 0.36] }[kind];
+  const v = (...keys) => new THREE.Vector4(...keys.map(k => spec[k] ?? 0), ...[0, 0, 0, 0].slice(keys.length));
+  const params = { 1: [['ring_h', 'z_nose', 'sheets', 'gores'], ['row', 'rivet', 'stringers'], ['str_z0', 'str_z1']],
+                   2: [['z0', 'z1', 'root', 'span'], ['cell_z', 'cells_s'], []], 4: [['flats'], [], []] }[kind] || [[], [], []];
+  const uniforms = { uBody: { value: bodyFromWorld }, uA: { value: v(...params[0]) }, uB: { value: v(...params[1]) }, uC: { value: v(...params[2]) } };
+  paint.defines = { ...(paint.defines || {}), SKIN_KIND: kind };
+  paint.customProgramCacheKey = () => 'skin' + kind;
+  paint.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = 'uniform mat4 uBody;\nvarying vec3 vLocal;\nvarying vec3 vCopy;\n' + shader.vertexShader.replace('#include <project_vertex>',
+      '#include <project_vertex>\n  vLocal = transformed;\n  vCopy = (uBody * modelMatrix)[3].xyz;');
+    shader.fragmentShader = SKIN_GLSL + shader.fragmentShader
+      .replace('#include <color_fragment>', '#include <color_fragment>\n  float skinH = 0.0, skinR = 1.0;\n  diffuseColor.rgb *= skin(vLocal, vCopy, skinH, skinR);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(roughnessFactor * skinR, 0.04, 1.0);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = skBump(-vViewPosition, normal, skinH * 0.0015, faceDirection);');
+  };
+}
+
 // ---- the cut ----
 // One plane cuts every part. Each part's cut face is filled through the stencil buffer: its back faces add one
 // and its front faces take one away, so the count is non-zero exactly where the plane passes through material.
@@ -169,6 +289,7 @@ const parts = D.parts.map((p, index) => {
   const solid = p.opacity >= 1;
   const paint = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.62, metalness: 0.25, clippingPlanes: [clip], side: solid ? THREE.FrontSide : THREE.DoubleSide,
                                                     transparent: !solid, opacity: p.opacity, depthWrite: solid });
+  if (SURF[p.key]) applySkin(paint, SURF[p.key]);                // the cap material below stays plain
   const capMaterial = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.95, metalness: 0, emissive: colour, emissiveIntensity: 0.3, side: THREE.DoubleSide,
                                                        stencilWrite: true, stencilRef: 0, stencilFunc: THREE.NotEqualStencilFunc, ...ops(THREE.ReplaceStencilOp) });
   const copies = p.places.map(([x, y, z, turn]) => {

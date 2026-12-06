@@ -53,6 +53,7 @@ def ship_data(model) -> dict:
         summary=model.summary(),
         figures=[dict(key=k, **v) for k, v in model.FIG.items()],
         views=model.views(),
+        surfaces=getattr(model, "SURFACES", {}),  # optional per-part skin, see viewer_template.html
     )
 
 
