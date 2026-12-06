@@ -113,3 +113,17 @@ def test_page_holds_every_part_and_every_view(tmp_path):
         assert p["material"] in data["materials"] and p["tag"] in data["tags"], p["key"]
     assert {"ship", "reactor", "tank-wall", "crew-module"} <= {v["key"] for v in data["views"]}
     assert all(v["cut"] is None or v["cut"][0] in ("lengthwise", "across") for v in data["views"])
+
+
+def test_arrays_keep_the_papers_power_at_ceres_inside_the_shields_shadow():
+    parts, d = drover.ship()
+    a = d["arrays"]
+    sun = (1.52371034 / 2.765615652424292) ** 2  # Mars to Ceres, from backend/data/bodies.py
+    assert math.isclose(4 * a["area"] * 100.0 * sun, 50e3, rel_tol=1e-9)  # DRA 5.0: 10 m2 per kWe at Mars
+    blankets = next(p for p in parts if p.key == "array-blankets")
+    assert math.isclose(2 * S.volume(blankets.mesh) / drover.BLANKET_T, 2 * a["area"], rel_tol=1e-9)
+    corners = np.vstack([m[0] for p in parts if p.group == "power" for m in drover.placed(p)])
+    assert drover.shadow_clearance_m(corners, d) > 0
+    # the same test fails for a wing twice as long, which would stick out of the shadow
+    tips = corners[np.hypot(corners[:, 0], corners[:, 1]) > a["span"] / 2 - 0.5]
+    assert drover.shadow_clearance_m(tips * [2.0, 2.0, 1.0], d) < 0

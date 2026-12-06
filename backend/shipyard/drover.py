@@ -170,6 +170,50 @@ MODULE_BUMPER_GAP = fig("crew module bumper standoff", 0.11, "m", "assumed", "no
 SHELTER_WATER = fig("storm shelter water wall", 0.20, "m", "assumed", "20 g/cm2 of water all round")
 DECK_T = fig("deck panel", 0.04, "m", "assumed", "sandwich panel")
 
+# --- the solar arrays ---
+DRA5 = (
+    "Borowski, 'Nuclear Thermal Propulsion (NTP): A Proven Growth Technology for Human NEO / Mars Exploration "
+    "Missions', NASA Glenn, NTRS 20120003776 (https://ntrs.nasa.gov/citations/20120003776)"
+)
+ISS_EPS = (
+    "Wikipedia, 'Electrical system of the International Space Station' "
+    "(https://en.wikipedia.org/wiki/Electrical_system_of_the_International_Space_Station)"
+)
+BODIES = "repo backend/data/bodies.py: semi-major axis"
+POWER_NEED_W = fig(
+    "electric power the crewed ship needs",
+    50e3,
+    "W",
+    "sourced",
+    f"{DRA5}, page 11: four 12.5 kWe arrays of 125 m2 give the DRA 5.0 crewed ship ~50 kWe at Mars for "
+    "six crew: life support ~30 kWe, coolers that stop boil-off ~10, communications ~10",
+)
+N_WINGS = int(fig("solar array wings", 4, "", "sourced", f"{DRA5}, page 11: four arrays on the crewed ship"))
+ARRAY_W_M2_MARS = fig(
+    "array output at Mars", 100.0, "W/m2", "sourced", f"{DRA5}, page 9: '1 kWe at Mars requires ~10 m2 of array area'"
+)
+MARS_AU = fig("Mars's distance from the Sun", 1.52371034, "AU", "sourced", f"{BODIES}, Mars")
+CERES_AU = fig("Ceres's distance from the Sun", 2.765615652424292, "AU", "sourced", f"{BODIES}, Ceres")
+POWER_AT = fig(
+    "where the arrays must still give that power",
+    CERES_AU,
+    "AU",
+    "assumed",
+    "at Ceres, the far end of Drover's job B; DRA 5.0 sized its arrays for Mars",
+)
+ISS_WING_LEN = fig("space station wing length", 35.0, "m", "sourced", f"{ISS_EPS}: 35 m long, 12 m wide")
+WING_W = fig("wing width", 12.0, "m", "sourced", f"{ISS_EPS}: the station wing's 12 m")
+BLANKET_W = fig("blanket width", 4.57, "m", "sourced", f"{ISS_EPS}: a wing folds into a blanket box 4.57 m long")
+BOX_H = fig("blanket box height", 0.51, "m", "sourced", f"{ISS_EPS}: the box is 51 cm high")
+ISS_WING_KG = fig("space station wing mass", 1088.0, "kg", "sourced", f"{ISS_EPS}: 'over 1,088 kilograms'")
+BOX_DEPTH = fig("blanket box depth", 0.6, "m", "assumed", "none")
+LID_H = fig("blanket box lid height", 0.15, "m", "assumed", "none")
+BLANKET_T = fig("blanket thickness drawn", 0.002, "m", "illustrative", "a real blanket is thinner")
+BOOM_LEN = fig("array boom length", 1.2, "m", "assumed", "clears the crew module's bumper")
+GIMBAL_KG = fig("array gimbal mass", 150.0, "kg", "assumed", "none")
+WING_SPLIT = dict(blankets=0.55, mast=0.25, boxes=0.20)  # assumed shares of a wing's mass
+COLLAR_T, COLLAR_H, BOOM_R, GIMBAL_R, GIMBAL_LEN, MAST_R = 0.02, 0.3, 0.15, 0.35, 0.5, 0.2
+
 # name: (density kg/m3, colour, what the density rests on)
 MATERIALS.update(
     {
@@ -196,6 +240,7 @@ MATERIALS.update(
         "water": (1000.0, "#3f8fd6", ""),
         "liquid hydrogen": (LH2_DENSITY, "#8fd0ff", "the fleet ledger's figure"),
         "person": (1000.0, "#e0b08c", ""),
+        "solar blanket": (1000.0, "#1f3f78", "not used: a blanket's mass is set from the station wing's"),
     }
 )
 
@@ -206,6 +251,7 @@ GROUPS = [
     ("tanks", "Hydrogen tanks"),
     ("propellant", "Liquid hydrogen"),
     ("module", "Crew module"),
+    ("power", "Solar arrays"),
 ]
 
 
@@ -1008,7 +1054,238 @@ def ship() -> tuple:
         strut_euler_n=euler,
         mounts=mounts,
     )
-    return parts, dims
+    a_parts, dims["arrays"] = arrays(dims)
+    return parts + a_parts, dims
+
+
+def shadow_clearance_m(points, d) -> float:
+    """How far inside the shadow shields the points lie, in metres; negative if a point sees a core past them.
+
+    For every engine, every point of its core's rim and every point given, the sight line from the rim to the
+    point crosses the shield plate's plane somewhere: this is the least, over all of them, of the plate's radius
+    less that crossing's distance from the plate's centre. The core is taken as a disc at its mid-height, as the
+    shield is sized; the thrust column's hole is not counted.
+    """
+    sh, z_core = d["shield"], sum(d["z_core"]) / 2
+    ang = np.linspace(0, 2 * np.pi, 72, endpoint=False)
+    rim = d["core_r"] * np.stack([np.cos(ang), np.sin(ang)], 1)
+    P = np.asarray(points, float)
+    k = (sh["z"] - z_core) / (P[:, 2] - z_core)
+    worst = np.inf
+    for x, y, _, _ in d["mounts"]:
+        engine_xy = np.array([x, y])
+        centre = engine_xy * (1 - sh["shift"] / ENGINE_CIRCLE)
+        C = engine_xy + rim
+        crossing = C[:, None] + k[None, :, None] * (P[None, :, :2] - C[:, None])
+        worst = min(worst, float((sh["r"] - np.linalg.norm(crossing - centre, axis=2)).min()))
+    return worst
+
+
+def arrays(d) -> tuple:
+    """Four solar array wings on a collar round the skirt between the last tank and the crew module.
+
+    Each wing is laid out like a space station wing: two blankets either side of a mast, their boxes at the
+    root and the lids at the tip. Its blankets are sized so the four still give the DRA 5.0 ship's power at
+    Ceres. One wing is built pointing along +x with its width along the ship; the copies are turned about the axis.
+    """
+    sun = (MARS_AU / POWER_AT) ** 2  # sunlight at Ceres over sunlight at Mars
+    area = POWER_NEED_W / N_WINGS / (ARRAY_W_M2_MARS * sun)  # one wing's blanket area
+    blanket_len = area / (2 * BLANKET_W)
+    gap = WING_W - 2 * BLANKET_W  # between the blankets, where the mast runs
+    iss_area = 2 * BLANKET_W * (ISS_WING_LEN - BOX_H - LID_H)
+    wing_kg = ISS_WING_KG * area / iss_area
+    z_m = d["z_module"] - DOME_GAP / 2
+    r0 = R_HULL + COLLAR_T
+    r_joint = r0 + BOOM_LEN
+    r_box = r_joint + GIMBAL_LEN
+    r_blanket = r_box + BOX_H
+    r_tip = r_blanket + blanket_len
+    halves = [(gap / 2, gap / 2 + BLANKET_W), (-gap / 2 - BLANKET_W, -gap / 2)]
+    blankets = S.merge([S.box(r_blanket, r_tip, -BLANKET_T / 2, BLANKET_T / 2, z0, z1) for z0, z1 in halves])
+    boxes = S.merge(
+        [S.box(r_box, r_blanket, -BOX_DEPTH / 2, BOX_DEPTH / 2, z0, z1) for z0, z1 in halves]
+        + [S.box(r_tip, r_tip + LID_H, -LID_H, LID_H, z0, z1) for z0, z1 in halves]
+        + [
+            S.box(r_box, r_blanket, -0.4, 0.4, -0.4, 0.4),  # the mast's canister
+            S.box(r_box, r_box + 0.2, -0.15, 0.15, 0.4, gap / 2),  # bars to the boxes
+            S.box(r_box, r_box + 0.2, -0.15, 0.15, -gap / 2, -0.4),
+            S.box(r_tip, r_tip + LID_H, -0.25, 0.25, -gap / 2, gap / 2),
+        ]  # the tip fitting
+    )
+    mast = S.tube((r_blanket, 0, 0), (r_tip, 0, 0), MAST_R, 0.003, 12)
+    gimbal = S.place(_disc(GIMBAL_R, 0.0, GIMBAL_LEN, 32), (r_joint, 0, 0), axis=(1, 0, 0))
+    boom = S.tube((r0, 0, 0), (r_joint, 0, 0), BOOM_R, 0.006, 16)
+    places = [(0.0, 0.0, z_m, 45.0 + 90.0 * i) for i in range(N_WINGS)]
+    corners = np.vstack(
+        [S.place(m, (x, y, z), turn_deg=a)[0] for m in (blankets, boxes, mast, gimbal, boom) for x, y, z, a in places]
+    )
+    clear = shadow_clearance_m(corners, d)
+    power = {au: N_WINGS * area * ARRAY_W_M2_MARS * (MARS_AU / au) ** 2 for au in (1.0, MARS_AU, POWER_AT)}
+    shadow = (
+        "in the shield's shadow",
+        f"yes: {1000 * clear:.0f} mm inside the plate's edge at the worst corner"
+        if clear >= 0
+        else f"no: {-1000 * clear:.0f} mm outside",
+        "derived",
+        "every sight line from each engine's core to every corner of the wings crosses that engine's plate",
+    )
+    share = lambda what: (f"{what}, of the wing's mass", f"{100 * WING_SPLIT[what]:.0f}%", "assumed", "none")  # noqa: E731
+    parts = [
+        Part(
+            "array-blankets",
+            "Solar array blankets",
+            "power",
+            "solar blanket",
+            blankets,
+            "derived",
+            [
+                (
+                    "power the ship needs",
+                    f"{POWER_NEED_W / 1e3:.0f} kWe",
+                    "sourced",
+                    FIG["electric power the crewed ship needs"]["source"],
+                ),
+                (
+                    "where it must still be met",
+                    f"at Ceres, {POWER_AT:.2f} AU from the Sun",
+                    "assumed",
+                    FIG["where the arrays must still give that power"]["source"],
+                ),
+                ("output", f"{ARRAY_W_M2_MARS:.0f} W per m2 at Mars", "sourced", FIG["array output at Mars"]["source"]),
+                (
+                    "blanket area",
+                    f"{area:.0f} m2 a wing, {N_WINGS * area:,.0f} m2 in all",
+                    "derived",
+                    f"{POWER_NEED_W / N_WINGS / 1e3:.1f} kWe / ({ARRAY_W_M2_MARS:.0f} W/m2 x ({MARS_AU:.3f} / {POWER_AT:.3f})^2)",
+                ),
+                (
+                    "power",
+                    f"{power[1.0] / 1e3:.0f} kW near Earth, {power[MARS_AU] / 1e3:.0f} kW at Mars, {power[POWER_AT] / 1e3:.0f} kW at Ceres",
+                    "derived",
+                    "falls with the square of the distance from the Sun; cell ageing and the loss in weak light are not counted",
+                ),
+                (
+                    "layout",
+                    f"two blankets {BLANKET_W} m wide and {blanket_len:.1f} m long, {gap:.2f} m apart",
+                    "derived",
+                    f"the space station wing's: blanket width from its 4.57 m box, {WING_W:.0f} m overall ({ISS_EPS})",
+                ),
+                (
+                    "mass",
+                    f"{wing_kg:,.0f} kg a wing",
+                    "derived",
+                    f"the station wing's 1,088 kg over its {iss_area:.0f} m2 of blanket, {ISS_WING_KG / iss_area:.2f} kg/m2 ({ISS_EPS}); "
+                    "the DRA 5.0 core stage's small 25 m2 array is 18 kg/m2 (page 9)",
+                ),
+                share("blankets"),
+                shadow,
+                ("thickness drawn", "2 mm", "illustrative", "a real blanket is thinner"),
+            ],
+            1000 * BLANKET_T,
+            places,
+            WING_SPLIT["blankets"] * wing_kg,
+        ),
+        Part(
+            "array-masts",
+            "Solar array masts",
+            "power",
+            "aluminium 6061",
+            mast,
+            "assumed",
+            [
+                ("length", f"{blanket_len:.1f} m", "derived", "the blankets' length"),
+                (
+                    "shape",
+                    f"a {2000 * MAST_R:.0f} mm tube",
+                    "illustrative",
+                    "the station's mast is a folding lattice; its size is not stated",
+                ),
+                share("mast"),
+            ],
+            None,
+            places,
+            WING_SPLIT["mast"] * wing_kg,
+        ),
+        Part(
+            "array-boxes",
+            "Blanket boxes, lids and canisters",
+            "power",
+            "aluminium 6061",
+            boxes,
+            "derived",
+            [
+                ("box", f"{BLANKET_W} m long, {1000 * BOX_H:.0f} mm high", "sourced", f"{ISS_EPS}: the blanket box"),
+                ("depth", f"{1000 * BOX_DEPTH:.0f} mm", "assumed", "none"),
+                ("lids", "at the tips, holding the blankets taut", "illustrative", "none"),
+                share("boxes"),
+            ],
+            None,
+            places,
+            WING_SPLIT["boxes"] * wing_kg,
+        ),
+        Part(
+            "array-gimbals",
+            "Array gimbals",
+            "power",
+            "machinery",
+            gimbal,
+            "assumed",
+            [
+                (
+                    "job",
+                    "turns the wing about its mast to face the Sun",
+                    "illustrative",
+                    "the station calls this the beta gimbal",
+                ),
+                ("mass", f"{GIMBAL_KG:.0f} kg", "assumed", "none"),
+            ],
+            None,
+            places,
+            GIMBAL_KG,
+        ),
+        Part(
+            "array-booms",
+            "Array booms",
+            "power",
+            "aluminium 7075",
+            boom,
+            "assumed",
+            [
+                ("length", f"{BOOM_LEN} m", "assumed", FIG["array boom length"]["source"]),
+                ("tube", f"{2000 * BOOM_R:.0f} mm across, 6 mm wall", "assumed", "none"),
+            ],
+            6.0,
+            places,
+        ),
+        Part(
+            "array-collar",
+            "Array collar",
+            "power",
+            "aluminium 7075",
+            _disc(R_HULL + COLLAR_T, -COLLAR_H / 2, COLLAR_H / 2, S.N_AROUND, R_HULL),
+            "illustrative",
+            [
+                (
+                    "place",
+                    "round the skirt between the last tank and the crew module",
+                    "illustrative",
+                    "DRA 5.0 and Borowski's 2015 ships carry their arrays at the crew end too",
+                ),
+                ("size", f"{1000 * COLLAR_T:.0f} mm thick, {1000 * COLLAR_H:.0f} mm long", "assumed", "none"),
+            ],
+            1000 * COLLAR_T,
+            [(0.0, 0.0, z_m, 0.0)],
+        ),
+    ]
+    return parts, dict(
+        area=area,
+        blanket_len=blanket_len,
+        wing_kg=wing_kg,
+        z=z_m,
+        clearance=clear,
+        power=power,
+        span=2 * (r_tip + LID_H),
+    )
 
 
 def views() -> list:
@@ -1023,6 +1300,7 @@ def views() -> list:
     ex, ey = d["mounts"][0][:2]  # the first engine, which the lengthwise cut passes through
     zc = sum(d["z_core"]) / 2
     rim = zt[0] + t["h"]  # where the first tank's barrel starts
+    a = d["arrays"]
     return [
         dict(
             key="ship",
@@ -1031,7 +1309,7 @@ def views() -> list:
             eye=(-290, 70, length / 2 - 90),
             cut=None,
             note=f"{length:.1f} m from the nozzle exits to the docking tunnel, 9 m across the tanks. "
-            "Aft to nose: three engines, their shields, the thrust truss, six hydrogen tanks, the crew module.",
+            "Aft to nose: three engines, their shields, the thrust truss, six hydrogen tanks, four solar array wings, the crew module.",
         ),
         dict(
             key="engines",
@@ -1097,6 +1375,16 @@ def views() -> list:
             note=f"A {1000 * SHELL_T:.0f} mm pressure shell {MODULE_LEN:.0f} m long under a {1000 * MODULE_BUMPER_T:.0f} mm bumper, four decks across the thrust line, "
             f"a storm shelter walled with {1000 * SHELTER_WATER:.0f} mm of water, and a docking tunnel at the nose. The figure is 1.8 m tall.",
         ),
+        dict(
+            key="arrays",
+            label="Solar arrays",
+            target=(0, 0, a["z"]),
+            eye=(-78, 52, a["z"] - 62),
+            cut=None,
+            note=f"Four wings laid out like the space station's, {a['span']:.0f} m tip to tip, on a collar between the last tank "
+            f"and the crew module. {N_WINGS * a['area']:,.0f} m2 of blanket keep {POWER_NEED_W / 1e3:.0f} kWe at Ceres; near Earth they give "
+            f"{a['power'][1.0] / 1e3:.0f} kW. Each turns on its gimbal to face the Sun.",
+        ),
     ]
 
 
@@ -1108,20 +1396,22 @@ def summary() -> dict:
         "shield": ("Shadow shield", SHIELD_KG),
         "tanks": ("Tanks, truss, skirts and lines", TANK_BUDGET_KG),
         "propellant": ("Liquid hydrogen", HYDROGEN_KG),
-        "module": ("Crew module", MODULE_KG),
+        "module": ("Crew module and solar arrays", MODULE_KG),
     }
     kg, rows, moment = {}, [], 0.0
     for g, (label, allowed) in budget.items():
         group = [
-            p for p in parts if p.group == g or (g == "tanks" and p.group == "structure")
-        ]  # the truss, skirts and lines count as tank structure
+            p for p in parts if p.group == g or (g, p.group) in (("tanks", "structure"), ("module", "power"))
+        ]  # the truss, skirts and lines count as tank structure; the arrays as the crew module's power
         w = np.array([p.copy_kg for p in group for _ in p.places])
         zc = np.array([S.centroid(mesh)[2] for p in group for mesh in placed(p)])
         kg[g] = float(w.sum())
         rows.append(dict(group=g, label=label, solids_kg=kg[g], budget_kg=allowed))
         moment += allowed * float((w * zc).sum() / w.sum())  # the fleet's mass for the group, at its solids' centre
     total = sum(allowed for _, allowed in budget.values())
-    t, sh = d["tank"], d["shield"]
+    t, sh, a = d["tank"], d["shield"], d["arrays"]
+    module_kg = sum(p.total_kg for p in parts if p.group == "module")
+    power_kg = sum(p.total_kg for p in parts if p.group == "power")
     findings = [
         f"Length. With domed ends, {100 * ULLAGE:.0f}% ullage and room between the domes, the six tanks and the ship come to "
         f"{d['length']:.1f} m. The fleet layout's flat-ended tanks gave {FLEET_LENGTH} m.",
@@ -1136,8 +1426,13 @@ def summary() -> dict:
         f"The crew's dose is not calculated.",
         f"Engine. One engine's modelled parts weigh {kg['engines'] / N_ENGINES:.0f} kg. Its thrust-to-weight in the paper gives {ENGINE_KG:.0f} kg; "
         f"valves, lines, drum drives and the control drums are not modelled.",
-        f"Crew module. The shell, bumper, decks and storm shelter weigh {kg['module'] / 1e3:.1f} t of the module's {MODULE_KG / 1e3:.0f} t. "
-        f"Cabin pressure alone needs a {1000 * d['module']['pressure_wall_m']:.1f} mm shell; life support, power, stores and fittings are not modelled.",
+        f"Crew module. The shell, bumper, decks and storm shelter weigh {module_kg / 1e3:.1f} t of the module's {MODULE_KG / 1e3:.0f} t. "
+        f"Cabin pressure alone needs a {1000 * d['module']['pressure_wall_m']:.1f} mm shell; life support, stores and fittings are not modelled.",
+        f"Solar arrays. NASA's DRA 5.0 nuclear ship carried {POWER_NEED_W / 1e3:.0f} kWe of arrays for six crew, sized for Mars. "
+        f"Drover also flies to Ceres, where sunlight is {100 * (MARS_AU / POWER_AT) ** 2:.0f}% of Mars's, so keeping that power there takes "
+        f"four wings of {a['area']:.0f} m2, each about a space station wing. They give {a['power'][MARS_AU] / 1e3:.0f} kW at Mars and "
+        f"{a['power'][1.0] / 1e3:.0f} kW near Earth, weigh {power_kg / 1e3:.1f} t (counted in the crew module's 100 t), span "
+        f"{a['span']:.0f} m tip to tip, and sit inside every engine's shield shadow with {1000 * a['clearance']:.0f} mm to spare.",
     ]
     return dict(
         rows=rows,
