@@ -1512,6 +1512,8 @@ _solar_aia_tile_rate_locks: OrderedDict[str, deque[float]] = OrderedDict()
 _solar_aia_tile_rate_lock = threading.Lock()
 _solar_observed_pfss_rate_locks: OrderedDict[str, deque[float]] = OrderedDict()
 _solar_observed_pfss_rate_lock = threading.Lock()
+# Each request reads, validates and gzips the sidecar in the threadpool, about 0.13 s at the size cap.
+_solar_observed_pfss_concurrent_guard = threading.BoundedSemaphore(2)
 _solar_aia_tile_concurrent_guard = threading.BoundedSemaphore(SOLAR_AIA_TILE_CONCURRENT_REQUEST_LIMIT)
 _trajectory_plan_concurrent_guard = threading.BoundedSemaphore(TRAJECTORY_PLAN_CONCURRENT_REQUEST_LIMIT)
 _trajectory_lambert_concurrent_guard = threading.BoundedSemaphore(TRAJECTORY_LAMBERT_CONCURRENT_REQUEST_LIMIT)
@@ -3768,16 +3770,11 @@ async def solar_realtime_aia_tile(
 
 
 def _load_observed_pfss_sidecar_path(source: Mapping[str, str]) -> Path | None:
-    """Where the observed-PFSS sidecar lives, or None while the route is off."""
-    raw = source.get("SOLAR_OBSERVED_PFSS_SIDECAR", "").strip()
-    if not raw:
-        return None
-    path = Path(raw)
-    # The launcher starts the backend inside backend/, so a relative path would
-    # silently point there.
-    if not path.is_absolute():
-        raise RuntimeError("SOLAR_OBSERVED_PFSS_SIDECAR must be an absolute path.")
-    return path
+    """Where the observed-PFSS sidecar lives, or None while the route is off (the probe's rule too)."""
+    try:
+        return observed_pfss_sidecar.configured_path(source.get(observed_pfss_sidecar.SIDECAR_VARIABLE, ""))
+    except ValueError as error:
+        raise RuntimeError(str(error)) from None
 
 
 SOLAR_OBSERVED_PFSS_SIDECAR_PATH = _load_observed_pfss_sidecar_path(os.environ)
@@ -3792,7 +3789,12 @@ _OBSERVED_PFSS_REFUSALS: dict[str, tuple[int, str, bool]] = {
     "solar_observed_sidecar_invalid": (500, "Run the probe again from this checkout.", False),
     "solar_observed_sidecar_too_large": (413, "Run the probe with a lower --line-count.", False),
     "solar_observed_sidecar_gzip_required": (413, "Retry with Accept-Encoding: gzip.", True),
+    # A 429 because the page keeps its accepted map through one, and drops it on any other refusal.
+    "solar_observed_sidecar_busy": (429, "Retry after the seconds in Retry-After.", True),
 }
+# A request waits this long for one of the guard's permits; a request takes 9 ms to 0.13 s, so tabs that
+# open together are served in turn, and the page, which tries again only at its next poll, is not turned away.
+_OBSERVED_PFSS_PERMIT_WAIT_SECONDS = 0.5
 
 
 def _log_observed_pfss_sidecar() -> None:
@@ -3806,7 +3808,9 @@ def _log_observed_pfss_sidecar() -> None:
     _OBSERVED_PFSS_LOGGER.info("observed PFSS sidecar: %s (file %s)", path, state)
 
 
-def _observed_pfss_refusal(code: str, reason: str | None = None) -> HTTPException:
+def _observed_pfss_refusal(
+    code: str, reason: str | None = None, headers: dict[str, str] | None = None,
+) -> HTTPException:
     status_code, message, retryable = _OBSERVED_PFSS_REFUSALS[code]
     if reason is not None:
         # One line per refused file: the code and a reason from a fixed list, never an exception's text.
@@ -3815,6 +3819,7 @@ def _observed_pfss_refusal(code: str, reason: str | None = None) -> HTTPExceptio
     return HTTPException(
         status_code=status_code,
         detail={"code": code, "message": message, "retryable": retryable},
+        headers=headers,
     )
 
 
@@ -3840,6 +3845,15 @@ def solar_observed_pfss(request: Request):
     path = SOLAR_OBSERVED_PFSS_SIDECAR_PATH
     if path is None:
         raise _observed_pfss_refusal("solar_observed_sidecar_disabled")
+    if not _solar_observed_pfss_concurrent_guard.acquire(timeout=_OBSERVED_PFSS_PERMIT_WAIT_SECONDS):
+        raise _observed_pfss_refusal("solar_observed_sidecar_busy", headers={"Retry-After": "1"})
+    try:
+        return _serve_observed_pfss_sidecar(path, request.headers.get("accept-encoding", ""))
+    finally:
+        _solar_observed_pfss_concurrent_guard.release()
+
+
+def _serve_observed_pfss_sidecar(path: Path, accept_encoding: str) -> Response:
     try:
         with open(path, "rb") as handle:
             # One byte past the limit shows an oversize file without reading or parsing it.
@@ -3854,7 +3868,7 @@ def solar_observed_pfss(request: Request):
         observed_pfss_sidecar.load_sidecar(raw)
     except observed_pfss_sidecar.SidecarError as error:
         raise _observed_pfss_refusal("solar_observed_sidecar_invalid", error.reason) from None
-    encoded, compressed, within_budget = encode_solar_body(raw, request.headers.get("accept-encoding", ""))
+    encoded, compressed, within_budget = encode_solar_body(raw, accept_encoding)
     if not within_budget:
         raise _observed_pfss_refusal(
             "solar_observed_sidecar_too_large" if compressed else "solar_observed_sidecar_gzip_required",

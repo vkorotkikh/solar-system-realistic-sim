@@ -29,7 +29,7 @@ from sim.solar_time import current_jd_tdb  # noqa: E402
 from solar_delivery import MAX_DECODED_BYTES, MAX_ENCODED_BYTES  # noqa: E402
 
 PROGRAM = "observed_pfss_probe"
-SIDECAR_VARIABLE = "SOLAR_OBSERVED_PFSS_SIDECAR"
+SIDECAR_VARIABLE = sidecar.SIDECAR_VARIABLE
 FRONTEND_FLAG = "VITE_SOLAR_OBSERVED_PFSS"
 
 EXIT_WRITTEN = 0
@@ -48,19 +48,23 @@ ARCHIVE_NOT_REACHED_CODES = frozenset({
     "dns_timeout", "connect_timeout", "tls_timeout", "header_timeout", "read_timeout", "socket_stall_timeout",
     "dns_error", "connect_error", "tls_error", "header_error",
     "gzip_integrity", "gzip_truncated", "gzip_concatenated",
-    # From the HTTP worker in sim/solar_http_transport.py: it exited or failed before the response was complete.
+    # From the HTTP worker in sim/solar_http_transport.py: the network failed it, or it was stopped, before
+    # the response was complete.
     "upstream_io",
 })
+# The HTTP worker failed by itself, such as on a module it cannot import: it printed its traceback to
+# stderr, and running again would fail the same way (status 1).
+WORKER_FAULT_CODES = frozenset({"worker_error"})
 
 EXIT_STATUS_HELP = """\
 exit statuses:
   0  sidecar written and frame check passed
-  1  unexpected error (Python's traceback is on stderr)
+  1  unexpected error, in the probe or in its download worker (Python's traceback is on stderr)
   2  usage error
   3  the frame check failed: the result was written beside the sidecar as <name>.rejected,
      and the sidecar the backend serves was left as it was
-  4  nothing written: the archive could not be reached in time, or the download worker failed;
-     safe to run again
+  4  nothing written: the archive could not be reached in time, or the download worker could not
+     start or was stopped; safe to run again
   5  nothing written: the map was refused (flux imbalance above the cap, malformed,
      or none within the provider's 36 h lookback); running again on the same map will not help
   6  nothing written: a local problem (file over the size limits, a solution the sidecar format
@@ -68,8 +72,9 @@ exit statuses:
 
 examples:
   SOLAR_OBSERVED_PFSS_SIDECAR="$HOME/observed-pfss.json" python scripts/observed_pfss_probe.py
-  # hourly, appending to a log; flock stops overlapping runs and timeout stops a slow one:
-  7 * * * * cd /path/to/checkout && SOLAR_OBSERVED_PFSS_SIDECAR="$HOME/observed-pfss.json" flock -n "$HOME/.observed-pfss.lock" timeout 300 python scripts/observed_pfss_probe.py >> "$HOME/observed-pfss.log" 2>&1
+  # hourly, appending to a log; flock stops overlapping runs (status 75 while the last run still holds the lock)
+  # and timeout stops a slow one (status 124):
+  7 * * * * cd /path/to/checkout && SOLAR_OBSERVED_PFSS_SIDECAR="$HOME/observed-pfss.json" flock -n -E 75 "$HOME/.observed-pfss.lock" timeout 300 python scripts/observed_pfss_probe.py >> "$HOME/observed-pfss.log" 2>&1
 """
 
 
@@ -139,10 +144,17 @@ def main(
         print(f"{PROGRAM}: usage: {message}", file=stderr)
         return EXIT_USAGE
 
-    out_text = args.out or environ.get(SIDECAR_VARIABLE, "")
-    if not out_text:
-        return usage(f"give --out PATH or set {SIDECAR_VARIABLE}.")
-    out = Path(out_text).expanduser().resolve()
+    if args.out:
+        out = Path(args.out).expanduser().resolve()
+    else:
+        # The backend reads the same variable, by the same rule; a value it would refuse at startup is refused here.
+        try:
+            configured = sidecar.configured_path(environ.get(SIDECAR_VARIABLE, ""))
+        except ValueError as error:
+            return usage(f"{error} The backend refuses any other value at startup.")
+        if configured is None:
+            return usage(f"give --out PATH or set {SIDECAR_VARIABLE}.")
+        out = configured.resolve()
     try:
         requested = _parse_utc(args.at) if args.at else datetime.now(timezone.utc)
         # The archive search steps back over its lookback and across day folders; a time within a week of
@@ -171,6 +183,10 @@ def main(
         try:
             snapshot = acquire_snapshot(current_jd_tdb(requested), transport=transport)
         except gong.GongArchiveError as error:
+            if error.code in WORKER_FAULT_CODES:
+                return fail(EXIT_UNEXPECTED, error.code,
+                            "the download worker failed by itself; its traceback is above this line",
+                            "Nothing was written; fix what the traceback names, then run the probe again")
             if error.code in ARCHIVE_NOT_REACHED_CODES:
                 return fail(EXIT_ARCHIVE_NOT_REACHED, error.code, f"the GONG archive was not reached ({error.detail})",
                             "Nothing was written; run the probe again")
