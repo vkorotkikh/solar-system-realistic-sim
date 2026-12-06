@@ -781,7 +781,7 @@ CONSUMABLES_KG = fig(
 ENGINE_ISP = fig("engine specific impulse", 900.0, "s", "sourced", f"{SNRE}: 900 s")
 KEEP_FROM_STARSHIP = ("hull", "thrusters")  # groups kept, with the aft dome, which becomes the pressure vessel's floor
 PAIR = (("living", "Living ship", Y_PAIR, 0.0), ("working", "Working ship", -Y_PAIR, 180.0))  # turned 180: mirror pair
-ZONES = dict(  # deck by deck from the aft dome up; the top deck in the nose is TOP_ZONE
+ZONES = dict(  # deck by deck from the aft dome up into the nose; decks past the list are stores
     living=[
         "service",
         "storage",
@@ -797,6 +797,7 @@ ZONES = dict(  # deck by deck from the aft dome up; the top deck in the nose is 
         "lounge",
         "sleep",
         "hygiene",
+        "bridge",
         "storage",
         "storage",
         "storage",
@@ -815,13 +816,13 @@ ZONES = dict(  # deck by deck from the aft dome up; the top deck in the nose is 
         "workshop",
         "lounge",
         "hydroponics",
+        "observation",
         "storage",
         "storage",
         "storage",
         "storage",
     ],
 )
-TOP_ZONE = dict(living="bridge", working="observation")
 ROOM_NAMES = dict(
     service="life support",
     storage="stores",
@@ -1073,7 +1074,7 @@ def crew_section() -> tuple:
     ]
     rooms = {}
     for key, name, y_s, turn in PAIR:
-        kinds = (ZONES[key] + ["storage"] * len(floors))[: len(floors) - 1] + [TOP_ZONE[key]]
+        kinds = (ZONES[key] + ["storage"] * len(floors))[: len(floors)]
         rooms[key] = list(zip(kinds, floors))
         stuff, people, windows = {}, [], []
         for kind, z0 in rooms[key]:
@@ -2026,9 +2027,10 @@ def views() -> list:
             target=(0, 0, zc0 + 27),
             eye=(-64, 0, zc0 + 27),
             cut=("lengthwise", 0.0),
-            note="Cut down the middle. Left of the screen's centre line is the living ship (life support, stores, showers, "
-            "cabins, storm shelter, galley, communal decks, bridge in the nose); right is the working ship (life support, "
-            "airlock, hydroponics, gym, workshop, medical bay, observation deck). Tunnels cross between them at two decks.",
+            note="Cut down the middle, nose to the right. The upper ship is the living ship: life support, stores, showers, "
+            "cabins, the blue storm shelter, galley, communal decks, more cabins and the bridge low in the nose. The lower is the "
+            "working ship: life support, airlock, green hydroponics racks, gym, workshop, medical bay and an observation deck. "
+            "Tunnels cross between them at two decks; under thrust, down is toward the engines.",
         ),
         dict(
             key="cabins",
@@ -2050,10 +2052,10 @@ def views() -> list:
         dict(
             key="bridge",
             label="Bridge",
-            target=(0, Y_PAIR, zc0 + room(crew, "living", "bridge") + 1),
-            eye=(-7, Y_PAIR + 2.5, zc0 + room(crew, "living", "bridge") + 3),
+            target=(0, Y_PAIR + 1.6, zc0 + room(crew, "living", "bridge") + 1.3),
+            eye=(-10, Y_PAIR + 1.0, zc0 + room(crew, "living", "bridge") + 1.3),
             cut=("lengthwise", 0.0),
-            note="The living ship's top deck, in the nose: consoles round the outboard side and the last rungs of the ladder.",
+            note="The living ship's bridge, on the first wide deck of the nose: consoles and seats round the outboard side.",
         ),
         dict(
             key="docking",
