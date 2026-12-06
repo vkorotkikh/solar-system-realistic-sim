@@ -167,6 +167,9 @@ CABIN_FACTOR = fig(
 )
 SHELL_T = fig("pressure shell", 0.004, "m", "summary", f"{HVIT}: 0.4 cm pressure shell on the station's DC-1 module")
 SHELTER_WATER = fig("storm shelter water wall", 0.20, "m", "assumed", "20 g/cm2 of water all round")
+SHELTER_AREA = fig(
+    "storm shelter floor per person", 1.0, "m2", "assumed", "room to sit out a solar storm, not to live in"
+)
 DECK_T = fig("deck panel", 0.04, "m", "assumed", "sandwich panel")
 
 # --- the solar arrays ---
@@ -179,27 +182,43 @@ ISS_EPS = (
     "(https://en.wikipedia.org/wiki/Electrical_system_of_the_International_Space_Station)"
 )
 BODIES = "repo backend/data/bodies.py: semi-major axis"
-POWER_NEED_W = fig(
-    "electric power the crewed ship needs",
-    50e3,
-    "W",
-    "sourced",
-    f"{DRA5}, page 11: four 12.5 kWe arrays of 125 m2 give the DRA 5.0 crewed ship ~50 kWe at Mars for "
-    "six crew: life support ~30 kWe, coolers that stop boil-off ~10, communications ~10",
+CREW = int(
+    fig(
+        "crew",
+        32,
+        "people",
+        "assumed",
+        "the owner's choice, 2026-12-06; submarine crowding (sealed volume per person) less 15% would give 40",
+    )
 )
-N_WINGS = int(fig("solar array wings", 4, "", "sourced", f"{DRA5}, page 11: four arrays on the crewed ship"))
+LIFE_W = fig(
+    "life support power per person", 30e3 / 6, "W", "derived", f"{DRA5}, page 11: ~30 kWe of life support for six crew"
+)
+COOLER_W = fig("power for the coolers that stop boil-off", 10e3, "W", "sourced", f"{DRA5}, page 11: ~10 kWe")
+COMMS_W = fig("power for communications", 10e3, "W", "sourced", f"{DRA5}, page 11: ~10 kWe")
+POWER_NEED_W = fig(
+    "electric power the ship needs",
+    CREW * LIFE_W + COOLER_W + COMMS_W,
+    "W",
+    "derived",
+    "life support for the crew, the coolers and communications, as DRA 5.0 budgets them",
+)
+ARRAY_AREA = fig(
+    "solar array area",
+    4500.0,
+    "m2",
+    "assumed",
+    "the owner's choice, 2026-12-06: about twice the area that keeps the ship's power at Mars",
+)
+N_WINGS = int(
+    fig("solar array wings", 8, "", "assumed", "two rings of four, so that no wing is longer than about 62 m")
+)
+ARRAY_RINGS = ((3, 0.0), (4, 45.0))  # (after which tank, first wing's angle): the second ring is turned 45 degrees
 ARRAY_W_M2_MARS = fig(
     "array output at Mars", 100.0, "W/m2", "sourced", f"{DRA5}, page 9: '1 kWe at Mars requires ~10 m2 of array area'"
 )
 MARS_AU = fig("Mars's distance from the Sun", 1.52371034, "AU", "sourced", f"{BODIES}, Mars")
 CERES_AU = fig("Ceres's distance from the Sun", 2.765615652424292, "AU", "sourced", f"{BODIES}, Ceres")
-POWER_AT = fig(
-    "where the arrays must still give that power",
-    CERES_AU,
-    "AU",
-    "assumed",
-    "at Ceres, the far end of Drover's job B; DRA 5.0 sized its arrays for Mars",
-)
 ISS_WING_LEN = fig("space station wing length", 35.0, "m", "sourced", f"{ISS_EPS}: 35 m long, 12 m wide")
 WING_W = fig("wing width", 12.0, "m", "sourced", f"{ISS_EPS}: the station wing's 12 m")
 BLANKET_W = fig("blanket width", 4.57, "m", "sourced", f"{ISS_EPS}: a wing folds into a blanket box 4.57 m long")
@@ -256,7 +275,6 @@ AFTER_BURN_KG = fig(
     f"{FLEET}: fleet_ships.out, after the job A departure burn",
 )
 N_DOCK_STRUTS = 12  # struts round each docking truss, zigzag between the hull's ring and the node's
-ARRAYS_AFTER_TANK = 4  # the owner's choice, 2026-12-05: on the skirt between tanks 4 and 5, clear of the docking ports
 COLLAR_T, COLLAR_H, BOOM_R, GIMBAL_R, GIMBAL_LEN, MAST_R = 0.02, 0.3, 0.15, 0.35, 0.5, 0.2
 
 # name: (density kg/m3, colour, what the density rests on)
@@ -304,6 +322,7 @@ GROUPS = [
     ("crew", "Crew section: two Starships"),
     ("interior", "Crew section: rooms"),
     ("power", "Solar arrays"),
+    ("service", "Service section: batteries and supplies"),
 ]
 
 
@@ -779,11 +798,19 @@ CONSUMABLES_KG = fig(
     f"{DRA5}, page 8: 'Total Crew Consumables: 5.37 t in TransHab (~1-yr for 6 crew)'",
 )
 ENGINE_ISP = fig("engine specific impulse", 900.0, "s", "sourced", f"{SNRE}: 900 s")
+PAIR_AFT_APEX = fig(
+    "pair's aft dome apex",
+    0.3,
+    "m",
+    "assumed",
+    "lowered from the Starship's 4.0 m into the emptied engine bay, so that space is inside the pressure hull too",
+)
 KEEP_FROM_STARSHIP = ("hull", "thrusters")  # groups kept, with the aft dome, which becomes the pressure vessel's floor
 PAIR = (("living", "Living ship", Y_PAIR, 0.0), ("working", "Working ship", -Y_PAIR, 180.0))  # turned 180: mirror pair
 ZONES = dict(  # deck by deck from the aft dome up into the nose; decks past the list are stores
     living=[
         "service",
+        "storage",
         "storage",
         "hygiene",
         "sleep",
@@ -795,7 +822,7 @@ ZONES = dict(  # deck by deck from the aft dome up into the nose; decks past the
         "communal",
         "communal",
         "lounge",
-        "sleep",
+        "communal",
         "hygiene",
         "bridge",
         "storage",
@@ -805,6 +832,7 @@ ZONES = dict(  # deck by deck from the aft dome up into the nose; decks past the
     working=[
         "service",
         "airlock",
+        "storage",
         "storage",
         "hydroponics",
         "hydroponics",
@@ -910,8 +938,8 @@ def _furnish(kind, z0, wall):
         add("bunks", _around(n, rw - 0.05, 0.9, 1.9, 0.25, z0 + 0.35))
         port = S.place(_disc(0.22, 0.0, 0.03, 32), (R_HULL, 0.0, z0 + 1.4), axis=(1.0, 0.0, 0.0))
         windows += [S.place(port, turn_deg=270 + AISLE + (i + 0.5) * span / n) for i in range(n)]
-    elif kind == "shelter":
-        w, r0 = SHELTER_WATER, 1.6
+    elif kind == "shelter":  # a water-walled room round the ladder well, big enough for the whole crew
+        w, r0 = SHELTER_WATER, math.sqrt(CREW * SHELTER_AREA / math.pi + WELL_R**2)
         add(
             "water",
             [
@@ -920,7 +948,6 @@ def _furnish(kind, z0, wall):
                 _disc(r0 + w, z0 - DECK_T - w, z0 - DECK_T, 64, WELL_R),
             ],
         )
-        add("racks", _around(_fits(rw, 0.9, 1.05, 0.1), rw, 0.9, 1.05, 2.0, z0))
     elif kind == "galley":
         add("galley", _around(_fits(rw, 0.7, 1.2, 0.15), rw, 0.7, 1.2, 0.95, z0))
         add("galley", [_disc(2.1, z0 + 0.72, z0 + 0.76, 64, 1.3), _disc(1.65, z0, z0 + 0.72, 64, 1.55)])
@@ -980,6 +1007,10 @@ def crew_section() -> tuple:
     axis on z; ship() moves them forward of the docking section."""
     ss_parts, ss = SS.ship()
     kept = [p for p in ss_parts if p.group in KEEP_FROM_STARSHIP or p.key == "aft-dome"]
+    drop = ss["z_aft_equator"] - SS.DOME_DEPTH - PAIR_AFT_APEX  # the aft dome moves down this far
+    kept = [
+        replace(p, places=[(x, y, z - drop, a) for x, y, z, a in p.places]) if p.key == "aft-dome" else p for p in kept
+    ]
     hull = [m for p in ss_parts if p.group == "hull" for m in placed(p)]
 
     def wall(z):  # the hull's inside radius at height z; a plane exactly on a seam between rings is moved off it
@@ -988,7 +1019,7 @@ def crew_section() -> tuple:
 
     # decks across the axis, every DECK_PITCH from the aft dome's rim up into the nose
     floors = []
-    z = ss["z_aft_equator"] + DECK_T
+    z = ss["z_aft_equator"] - drop + DECK_T
     while min(wall(z), wall(z - DECK_T)) - 0.03 >= MIN_DECK_R:
         floors.append(z)
         z += DECK_PITCH
@@ -1007,7 +1038,7 @@ def crew_section() -> tuple:
         label = {
             "ring": "Starship hull rings",
             "nose": "Starship nose cones",
-            "aft-dome": "Starship aft domes, now the floor of the pressure hull",
+            "aft-dome": "Starship aft domes, lowered into the old engine bays as the pressure hulls' floor",
             "thrusters": "Starship maneuvering thrusters",
         }.get(p.key, f"Starship {p.label}")
         extra = [
@@ -1117,7 +1148,13 @@ def crew_section() -> tuple:
                                 f"{1000 * SHELTER_WATER:.0f} mm all round, under the floor and over the roof",
                                 "assumed",
                                 FIG["storm shelter water wall"]["source"],
-                            )
+                            ),
+                            (
+                                "room",
+                                f"{CREW * SHELTER_AREA:.0f} m2 of floor, {SHELTER_AREA:.0f} m2 for each of {CREW}",
+                                "assumed",
+                                FIG["storm shelter floor per person"]["source"],
+                            ),
                         ]
                         if mat == "water"
                         else []
@@ -1181,26 +1218,286 @@ def crew_section() -> tuple:
         floors=floors,
         rooms=rooms,
         length=ss["length_m"],
-        aft_apex=ss.get("z_aft_equator", 6.25) - SS.DOME_DEPTH,
+        aft_apex=PAIR_AFT_APEX,
         deck_area=deck_area,
         hoop=hoop,
     )
 
 
-def crew_links(dock, z_crew, c) -> list:
-    """Tunnels and the mount that join the pair to each other and to the docking section, in Drover's frame."""
+# --- the service section: batteries and supplies on an open truss, round a compartment the crew walk through ---
+SERVICE_LEN = fig("service section length", 18.0, "m", "assumed", "none")
+SVC_BAY = 4.5  # truss bay length
+SVC_APEX = 1.0  # from each end ring to the compartment's apex there
+BATTERY_KWH = fig(
+    "station battery energy",
+    15.0,
+    "kWh",
+    "summary",
+    "NASA presentation on the space station's lithium-ion batteries: ~15 kWh each (search summary)",
+)
+BATTERY_KG = fig(
+    "station battery mass",
+    250.0,
+    "kg",
+    "summary",
+    "JAXA: each battery unit weighs 250 kg; a NASA document lists 197 kg (search summary)",
+)
+BATTERY_DOD = fig("battery depth of discharge", 0.8, "", "assumed", "none")
+BURN_S = fig(
+    "longest burn the batteries carry the ship through",
+    349 * 60.0,
+    "s",
+    "derived",
+    f"{FLEET}: Drover's job A departure burn, 349 min at the fleet's 1,000 t; longer at its present mass",
+)
+SUPPLY_DAYS = fig(
+    "supplies carried",
+    365.0,
+    "days",
+    "assumed",
+    "covers the fleet design's 313-day Mars-to-Ceres leg with 52 days spare",
+)
+SUPPLY_RHO = fig("packed supplies density", 400.0, "kg/m3", "assumed", "none")
+BATTERY_BOX = (1.0, 0.9, 0.6)  # radial, across, along the ship [m], assumed
+MATERIALS.update(
+    {
+        "packed supplies": (SUPPLY_RHO, "#c9a46a", "assumed: food, water and spares, packed"),
+        "battery": (
+            BATTERY_KG / (BATTERY_BOX[0] * BATTERY_BOX[1] * BATTERY_BOX[2]),
+            "#2d3440",
+            "a station battery unit's mass over the box drawn for it",
+        ),
+    }
+)
+
+
+def service() -> tuple:
+    """The service section in its own frame (z = 0 at its aft ring): an open eight-sided truss round a pressurised
+    compartment the crew walk through; a year's supplies on racks inside it, batteries on rails outside it, with
+    portholes to check them through."""
+    L, rt = SERVICE_LEN, R_HULL - 0.1
+    corner = lambda k, z: (rt * math.cos(math.radians(22.5 + 45 * k)), rt * math.sin(math.radians(22.5 + 45 * k)), z)  # noqa: E731
+    stations = np.linspace(0.0, L, int(round(L / SVC_BAY)) + 1)
+    tubes = [(corner(k, 0.0), corner(k, L)) for k in range(8)]
+    tubes += [(corner(k, z), corner(k + 1, z)) for z in stations for k in range(8)]
+    tubes += [
+        (corner(k + a, z0), corner(k + 1 - a, z1))
+        for z0, z1 in zip(stations, stations[1:])
+        for k in range(8)
+        for a in (0, 1)
+    ]
+    truss = S.merge([S.tube(a, b, STRUT_R, STRUT_WALL, 12) for a, b in tubes])
+    r_t = 0.6  # tunnel radius at both ends
+    z_b0, z_b1 = SVC_APEX + NODE_END_H, L - SVC_APEX - NODE_END_H
+    curve = S.ellipse_dome(NODE_R, NODE_END_H, z_b0, False, r_hole=r_t + SHELL_T) + S.ellipse_dome(
+        NODE_R, NODE_END_H, z_b1, True, r_hole=r_t + SHELL_T
+    )
+    shell = S.revolve(S.wall(curve, SHELL_T))
+    # supplies: rings of racks against the wall, a ladder up the middle
+    supplies_kg = CREW * CONSUMABLES_KG / 6 * SUPPLY_DAYS / 365
+    r_in = NODE_R - SHELL_T - 0.03
+    per_ring = _fits(r_in, 0.85, 1.0, 0.1, 360.0)
+    rack_z = np.arange(z_b0 + 0.1, z_b1 - 1.8, 2.0)
+    racks = [m for z in rack_z for m in _around(per_ring, r_in, 0.85, 1.0, 1.8, z, arc=(0.0, 360.0))]
+    rack_m3 = len(racks) * S.volume(racks[0])
+    rungs = [S.box(-0.22, 0.22, -0.015, 0.015, z, z + 0.03) for z in np.arange(z_b0, z_b1, 0.3)]
+    ladder = S.merge([S.tube((x, 0.0, z_b0), (x, 0.0, z_b1), 0.025, None, 8) for x in (-0.24, 0.24)] + rungs)
+    # batteries: enough to carry the ship's whole load through the longest burn, while the arrays are rolled up
+    energy_kwh = POWER_NEED_W * BURN_S / 3.6e6
+    n_batt = math.ceil(energy_kwh / BATTERY_DOD / BATTERY_KWH)
+    per_col = math.ceil(n_batt / 8)
+    pitch = (z_b1 - z_b0) / per_col
+    br, bw, bh = BATTERY_BOX
+    r0 = NODE_R + 0.35
+    cells, rails, ports = [], [], []
+    for k in range(8):
+        turn = 45.0 * k
+        count = min(per_col, n_batt - k * per_col)
+        cells += [
+            S.place(S.box(r0, r0 + br, -bw / 2, bw / 2, z_b0 + i * pitch, z_b0 + i * pitch + bh), turn_deg=turn)
+            for i in range(max(count, 0))
+        ]
+        rails.append(
+            S.place(S.tube((r0 + br + 0.06, 0.0, z_b0), (r0 + br + 0.06, 0.0, z_b1), 0.06, 0.003, 12), turn_deg=turn)
+        )
+        port = S.place(_disc(0.2, 0.0, 0.03, 24), (NODE_R, 0.0, 0.0), axis=(1.0, 0.0, 0.0))
+        ports += [S.place(port, (0.0, 0.0, z), turn_deg=turn) for z in np.linspace(z_b0 + 1.5, z_b1 - 1.5, 3)]
+    need = sizing.hoop_wall_m(CABIN_PA, NODE_R, ALLOY_2219_ULT, CABIN_FACTOR)
+    parts = [
+        Part(
+            "svc-truss",
+            "Service section truss",
+            "service",
+            "aluminium-lithium 2195",
+            truss,
+            "illustrative",
+            [
+                (
+                    "frame",
+                    f"eight longerons, rings every {SVC_BAY} m and crossed braces in every bay, {L:.0f} m long",
+                    "illustrative",
+                    "none",
+                ),
+                (
+                    "tube",
+                    f"{2000 * STRUT_R:.0f} mm across, {1000 * STRUT_WALL:.0f} mm wall, as the thrust truss's",
+                    "assumed",
+                    "none",
+                ),
+            ],
+            1000 * STRUT_WALL,
+        ),
+        Part(
+            "svc-compartment",
+            "Service compartment pressure shell",
+            "service",
+            "aluminium 2219",
+            shell,
+            "summary",
+            [
+                (
+                    "size",
+                    f"{2 * NODE_R} m across, {z_b1 - z_b0 + 2 * NODE_END_H:.1f} m long, as the docking node",
+                    "summary",
+                    FIG["docking node radius"]["source"],
+                ),
+                (
+                    "wall",
+                    f"{1000 * SHELL_T:.0f} mm; cabin pressure needs {1000 * need:.1f} mm",
+                    "derived",
+                    FIG["pressure shell"]["source"],
+                ),
+                (
+                    "why",
+                    "the crew pass through it between the docking node and the Starships, and check the supplies and batteries",
+                    "illustrative",
+                    "the owner's layout, 2026-12-06",
+                ),
+            ],
+            1000 * SHELL_T,
+        ),
+        Part(
+            "svc-supplies",
+            f"Supplies for {CREW}, a year",
+            "service",
+            "packed supplies",
+            S.merge(racks),
+            "derived",
+            [
+                (
+                    "mass",
+                    f"{supplies_kg / 1e3:.1f} t",
+                    "derived",
+                    f"{CONSUMABLES_KG / 6 / 1e3:.3f} t a person a year x {CREW} x {SUPPLY_DAYS:.0f} days "
+                    f"({FIG['crew consumables, six crew for a year']['source']})",
+                ),
+                (
+                    "racks",
+                    f"{len(racks)}, {rack_m3:.0f} m3; full at {SUPPLY_RHO:.0f} kg/m3 they would hold {rack_m3 * SUPPLY_RHO / 1e3:.0f} t",
+                    "assumed",
+                    FIG["packed supplies density"]["source"],
+                ),
+                ("not counted", "what the hydroponics grow", "illustrative", "none"),
+            ],
+            None,
+            [(0.0, 0.0, 0.0, 0.0)],
+            supplies_kg,
+        ),
+        Part(
+            "svc-batteries",
+            f"Batteries, {n_batt} units",
+            "service",
+            "battery",
+            S.merge(cells),
+            "derived",
+            [
+                (
+                    "why",
+                    "the arrays roll up for every burn, so the batteries carry the ship's whole load through it",
+                    "derived",
+                    "the arrays' shadow check",
+                ),
+                (
+                    "energy",
+                    f"{energy_kwh:,.0f} kWh: {POWER_NEED_W / 1e3:.0f} kW for {BURN_S / 60:.0f} min",
+                    "derived",
+                    FIG["longest burn the batteries carry the ship through"]["source"],
+                ),
+                (
+                    "units",
+                    f"{n_batt} of {BATTERY_KWH:.0f} kWh, used to {100 * BATTERY_DOD:.0f}%",
+                    "summary",
+                    FIG["station battery energy"]["source"],
+                ),
+                (
+                    "mass",
+                    f"{BATTERY_KG:.0f} kg each, {n_batt * BATTERY_KG / 1e3:.1f} t",
+                    "summary",
+                    FIG["station battery mass"]["source"],
+                ),
+                ("box drawn", f"{br} by {bw} by {bh} m", "assumed", "none"),
+            ],
+            None,
+            [(0.0, 0.0, 0.0, 0.0)],
+            n_batt * BATTERY_KG,
+        ),
+        Part(
+            "svc-rails",
+            "Battery rails",
+            "service",
+            "aluminium 6061",
+            S.merge(rails),
+            "illustrative",
+            [("size", "a 120 mm tube, 3 mm wall, one per column", "illustrative", "none")],
+            3.0,
+        ),
+        Part(
+            "svc-ladder",
+            "Service compartment ladder",
+            "service",
+            "aluminium 6061",
+            ladder,
+            "illustrative",
+            [("why", "under thrust the compartment is a shaft; coasting, a handrail", "illustrative", "none")],
+        ),
+        Part(
+            "svc-portholes",
+            "Service compartment portholes",
+            "service",
+            "window glass",
+            S.merge(ports),
+            "illustrative",
+            [("why", "to check the batteries from inside", "illustrative", "the hull is not cut for them yet")],
+            30.0,
+        ),
+    ]
+    return parts, dict(
+        length=L,
+        apex_aft=SVC_APEX,
+        apex_fwd=L - SVC_APEX,
+        n_batt=n_batt,
+        energy_kwh=energy_kwh,
+        supplies_kg=supplies_kg,
+        rack_kg=rack_m3 * SUPPLY_RHO,
+    )
+
+
+def crew_links(z_front, z_from, load_n, z_crew, c) -> list:
+    """Tunnels and the mount that join the pair to each other and to the service section in front of the docking
+    node, in Drover's frame. z_front is that section's front ring; z_from its compartment's forward apex."""
     r, t = 0.6, SHELL_T
     gap0, gap1 = Y_PAIR - R_HULL - 0.05, -(Y_PAIR - R_HULL - 0.05)
     between = [
         S.place(_disc(r + t, gap1, gap0, 32, r), (0.0, 0.0, z_crew + c["floors"][i] + 1.0), axis=(0.0, 1.0, 0.0))
         for i in TUNNEL_DECKS
     ]
-    z_j = dock["z_front"] + JUNCTION_DZ
+    z_j = z_front + JUNCTION_DZ
+    from_service = _disc(r + t, z_from - 0.05, z_j, 32, r)
     cross = S.place(_disc(r + t, -Y_PAIR - r, Y_PAIR + r, 32, r), (0.0, 0.0, z_j), axis=(0.0, 1.0, 0.0))
     risers = [_disc(r + t, z_j, z_crew + c["aft_apex"] + 0.1, 32, r) for _ in range(1)]
     risers = [S.place(risers[0], (0.0, y, 0.0)) for y in (Y_PAIR, -Y_PAIR)]
     # the mount: from the docking section's front ring to each ship's lowest ring, and ties between the ships
-    zf, zs, rr = dock["z_front"], z_crew + 0.3, R_HULL - 0.1
+    zf, zs, rr = z_front, z_crew + 0.3, R_HULL - 0.1
     struts = []
     for i in range(12):
         a = math.radians(30.0 * i)
@@ -1225,7 +1522,7 @@ def crew_links(dock, z_crew, c) -> list:
             "Tunnels: between the ships, and down to the docking node",
             "crew",
             "aluminium 2219",
-            S.merge(between + [cross] + risers),
+            S.merge(between + [from_service, cross] + risers),
             "illustrative",
             [
                 ("inside diameter", f"{2 * r} m", "illustrative", "none"),
@@ -1238,7 +1535,7 @@ def crew_links(dock, z_crew, c) -> list:
                 ),
                 (
                     "to the docking node",
-                    "a junction behind the ships, and a tunnel up into each ship's aft dome",
+                    "from the service compartment to a junction behind the ships, and a tunnel up into each ship's aft dome",
                     "illustrative",
                     "the dome needs a hatch, not modelled",
                 ),
@@ -1268,7 +1565,7 @@ def crew_links(dock, z_crew, c) -> list:
                 (
                     "buckling",
                     f"the longest strut buckles at {euler / 1e3:.0f} kN; the crew section's whole weight under thrust is "
-                    f"{dock['load_n'] / 1e3:.0f} kN, shared by {len(struts)} struts",
+                    f"{load_n / 1e3:.0f} kN, shared by {len(struts)} struts",
                     "derived",
                     "Euler load, modulus 76 GPa (recalled)",
                 ),
@@ -1322,7 +1619,9 @@ def docking(z0: float, crew_kg: float) -> tuple:
         [_disc(NODE_R + 0.17, z - 0.005, z + 0.005, 96, NODE_R) for z in (z_b0, z_b1)]
         + [_disc(R_HULL, z - 0.005, z + 0.005, S.N_AROUND, R_HULL - 0.15) for z in (z0, z_front)]
     )
-    tunnel = _disc(r_tunnel + SHELL_T, z_n1 - 0.02, z_front + JUNCTION_DZ, 48, r_tunnel)
+    tunnel = _disc(
+        r_tunnel + SHELL_T, z_n1 - 0.02, z_front + SVC_APEX + 0.05, 48, r_tunnel
+    )  # into the service compartment
     accel = (
         N_ENGINES * THRUST_N / (AFTER_BURN_KG - MODULE_KG + crew_kg)
     )  # the highest acceleration of the departure burn
@@ -1421,7 +1720,7 @@ def docking(z0: float, crew_kg: float) -> tuple:
                 ),
                 (
                     "load",
-                    f"the crew section's {crew_kg / 1e3:.0f} t at {accel / 9.80665:.3f} g: {load / 1e3:.0f} kN, about "
+                    f"the service and crew sections' {crew_kg / 1e3:.0f} t at {accel / 9.80665:.3f} g: {load / 1e3:.0f} kN, about "
                     f"{load / (2 * N_DOCK_STRUTS) / 1e3:.1f} kN a strut",
                     "derived",
                     "three engines' thrust over the fleet's 471.7 t at the end of the departure burn, with this crew section in place of its "
@@ -1458,6 +1757,15 @@ def docking(z0: float, crew_kg: float) -> tuple:
     return parts, dict(z_node=(z_n0, z_n1), z_port=z_port, z_front=z_front, port_angles=port_angles, load_n=load)
 
 
+# The pair's hull wears the Starship model's drawn skin (viewer: SURFACES). Its weld range is given in the
+# Starship's own heights, so ship() moves it by the pair's place; ship() fills this when it runs.
+SURFACES: dict = {}
+
+
+def _shifted(surface: dict, dz: float) -> dict:
+    return {k: v + dz if k in ("str_z0", "str_z1") else v for k, v in surface.items()}
+
+
 @lru_cache(maxsize=1)
 def ship() -> tuple:
     """Every part of the ship in the body frame (z = 0 at the nozzle exits), and its key dimensions."""
@@ -1474,11 +1782,17 @@ def ship() -> tuple:
     z_tank = [z_ring + 0.2 + i * (t["length"] + DOME_GAP) for i in range(N_TANKS)]
     for p in t_parts:
         p.places = [(0.0, 0.0, z, 0.0) for z in z_tank]
-    k_parts, dock = docking(z_tank[-1] + t["length"] + DOCK_SKIRT, sum(p.total_kg for p in c_parts))
-    z_crew = dock["z_front"] + MOUNT_LEN  # the Starships' skirts start here
+    s_parts, svc = service()
+    k_parts, dock = docking(z_tank[-1] + t["length"] + DOCK_SKIRT, sum(p.total_kg for p in c_parts + s_parts))
+    z_svc = dock["z_front"]  # the service section starts at the docking section's front ring
+    for p in s_parts:
+        p.places = [(x, y, z + z_svc, a) for x, y, z, a in p.places]
+    z_crew = z_svc + svc["length"] + MOUNT_LEN  # the Starships' skirts start here
     for p in c_parts:
         p.places = [(x, y, z + z_crew, a) for x, y, z, a in p.places]
-    c_parts += crew_links(dock, z_crew, crew)
+    c_parts += crew_links(z_svc + svc["length"], z_svc + svc["apex_fwd"], dock["load_n"], z_crew, crew)
+    c_parts += s_parts
+    SURFACES.update({f"pair-{k}": _shifted(SS.SURFACES[k], z_crew) for k in ("ring", "nose") if k in SS.SURFACES})
 
     # the shadow shield: one plate per engine, just big enough to shade the whole ship from that engine's core
     z_core = sum(e["z_core"]) / 2
@@ -1675,6 +1989,8 @@ def ship() -> tuple:
         strut_euler_n=euler,
         mounts=mounts,
         dock=dock,
+        svc=svc,
+        z_svc=z_svc,
     )
     a_parts, dims["arrays"] = arrays(dims)
     return parts + a_parts, dims
@@ -1704,19 +2020,18 @@ def shadow_clearance_m(points, d) -> float:
 
 
 def arrays(d) -> tuple:
-    """Four solar array wings on a collar round the skirt between tanks 4 and 5, clear of the docking approach.
+    """Eight solar array wings, four on each of two collars: round the skirts after tanks 3 and 4.
 
     Each wing is laid out like a space station wing: two blankets either side of a mast, their boxes at the
-    root and the lids at the tip. Its blankets are sized so the four still give the DRA 5.0 ship's power at
-    Ceres. One wing is built pointing along +x with its width along the ship; the copies are turned about the axis.
+    root and the lids at the tip. The eight share the owner's area. One wing is built pointing along +x with its
+    width along the ship; the copies are turned about the axis.
     """
-    sun = (MARS_AU / POWER_AT) ** 2  # sunlight at Ceres over sunlight at Mars
-    area = POWER_NEED_W / N_WINGS / (ARRAY_W_M2_MARS * sun)  # one wing's blanket area
+    area = ARRAY_AREA / N_WINGS  # one wing's blanket area
     blanket_len = area / (2 * BLANKET_W)
     gap = WING_W - 2 * BLANKET_W  # between the blankets, where the mast runs
     iss_area = 2 * BLANKET_W * (ISS_WING_LEN - BOX_H - LID_H)
     wing_kg = ISS_WING_KG * area / iss_area
-    z_m = d["z_tank"][ARRAYS_AFTER_TANK - 1] + d["tank"]["length"] + DOME_GAP / 2  # between the two tanks' domes
+    z_rings = [d["z_tank"][after - 1] + d["tank"]["length"] + DOME_GAP / 2 for after, _ in ARRAY_RINGS]
     r0 = R_HULL + COLLAR_T
     r_joint = r0 + BOOM_LEN
     r_box = r_joint + GIMBAL_LEN
@@ -1737,7 +2052,12 @@ def arrays(d) -> tuple:
     mast = S.tube((r_blanket, 0, 0), (r_tip, 0, 0), MAST_R, 0.003, 12)
     gimbal = S.place(_disc(GIMBAL_R, 0.0, GIMBAL_LEN, 32), (r_joint, 0, 0), axis=(1, 0, 0))
     boom = S.tube((r0, 0, 0), (r_joint, 0, 0), BOOM_R, 0.006, 16)
-    places = [(0.0, 0.0, z_m, 45.0 + 90.0 * i) for i in range(N_WINGS)]
+    per_ring = N_WINGS // len(ARRAY_RINGS)
+    places = [
+        (0.0, 0.0, z, turn + 360.0 * i / per_ring)
+        for z, (_, turn) in zip(z_rings, ARRAY_RINGS)
+        for i in range(per_ring)
+    ]
     corners = np.vstack(
         [S.place(m, (x, y, z), turn_deg=a)[0] for m in (blankets, boxes, mast, gimbal, boom) for x, y, z, a in places]
     )
@@ -1752,9 +2072,9 @@ def arrays(d) -> tuple:
         np.vstack([S.place(m, (x, y, z), turn_deg=a)[0] for m in stowed_parts for x, y, z, a in places]), d
     )
     clear_of_ports = (
-        d["dock"]["z_port"] - RING_R - (z_m + WING_W / 2)
+        d["dock"]["z_port"] - RING_R - (max(z_rings) + WING_W / 2)
     )  # from the wings' forward edge to the ports' rings
-    power = {au: N_WINGS * area * ARRAY_W_M2_MARS * (MARS_AU / au) ** 2 for au in (1.0, MARS_AU, POWER_AT)}
+    power = {au: ARRAY_AREA * ARRAY_W_M2_MARS * (MARS_AU / au) ** 2 for au in (1.0, MARS_AU, CERES_AU)}
     shadow = (
         "in the shield's shadow",
         f"deployed, {'yes' if clear >= 0 else 'no'}: {abs(1000 * clear):.0f} mm {'inside' if clear >= 0 else 'outside'} the plate's edge "
@@ -1776,26 +2096,22 @@ def arrays(d) -> tuple:
             [
                 (
                     "power the ship needs",
-                    f"{POWER_NEED_W / 1e3:.0f} kWe",
-                    "sourced",
-                    FIG["electric power the crewed ship needs"]["source"],
-                ),
-                (
-                    "where it must still be met",
-                    f"at Ceres, {POWER_AT:.2f} AU from the Sun",
-                    "assumed",
-                    FIG["where the arrays must still give that power"]["source"],
+                    f"{POWER_NEED_W / 1e3:.0f} kWe for {CREW} people",
+                    "derived",
+                    f"{LIFE_W / 1e3:.0f} kWe of life support a person and {(COOLER_W + COMMS_W) / 1e3:.0f} kWe for coolers and "
+                    f"communications ({DRA5}, page 11)",
                 ),
                 ("output", f"{ARRAY_W_M2_MARS:.0f} W per m2 at Mars", "sourced", FIG["array output at Mars"]["source"]),
                 (
                     "blanket area",
-                    f"{area:.0f} m2 a wing, {N_WINGS * area:,.0f} m2 in all",
-                    "derived",
-                    f"{POWER_NEED_W / N_WINGS / 1e3:.1f} kWe / ({ARRAY_W_M2_MARS:.0f} W/m2 x ({MARS_AU:.3f} / {POWER_AT:.3f})^2)",
+                    f"{area:.0f} m2 a wing, {ARRAY_AREA:,.0f} m2 in all",
+                    "assumed",
+                    FIG["solar array area"]["source"],
                 ),
                 (
                     "power",
-                    f"{power[1.0] / 1e3:.0f} kW near Earth, {power[MARS_AU] / 1e3:.0f} kW at Mars, {power[POWER_AT] / 1e3:.0f} kW at Ceres",
+                    f"{power[1.0] / 1e3:,.0f} kW near Earth, {power[MARS_AU] / 1e3:.0f} kW at Mars, {power[CERES_AU] / 1e3:.0f} kW at "
+                    f"Ceres, against the {POWER_NEED_W / 1e3:.0f} kW needed",
                     "derived",
                     "falls with the square of the distance from the Sun; cell ageing and the loss in weak light are not counted",
                 ),
@@ -1902,7 +2218,7 @@ def arrays(d) -> tuple:
             [
                 (
                     "place",
-                    f"round the skirt between tanks {ARRAYS_AFTER_TANK} and {ARRAYS_AFTER_TANK + 1}, "
+                    f"round the skirts after tanks {ARRAY_RINGS[0][0]} and {ARRAY_RINGS[1][0]}, the forward wings "
                     f"{clear_of_ports:.0f} m aft of the docking ports",
                     "illustrative",
                     "the owner's choice, 2026-12-05, to keep the docking approach clear; NASA's designs carry them at the crew end",
@@ -1910,14 +2226,14 @@ def arrays(d) -> tuple:
                 ("size", f"{1000 * COLLAR_T:.0f} mm thick, {1000 * COLLAR_H:.0f} mm long", "assumed", "none"),
             ],
             1000 * COLLAR_T,
-            [(0.0, 0.0, z_m, 0.0)],
+            [(0.0, 0.0, z, 0.0) for z in z_rings],
         ),
     ]
     return parts, dict(
         area=area,
         blanket_len=blanket_len,
         wing_kg=wing_kg,
-        z=z_m,
+        z=z_rings,
         clearance=clear,
         stowed_clearance=stowed,
         clear_of_ports=clear_of_ports,
@@ -2068,14 +2384,25 @@ def views() -> list:
             "Visiting craft dock on its sides; a tunnel leads forward to the crew.",
         ),
         dict(
+            key="service",
+            label="Service section",
+            target=(0, 0, d["z_svc"] + d["svc"]["length"] / 2),
+            eye=(-17, 9, d["z_svc"] - 4),
+            cut=("lengthwise", 0.0),
+            note=f"An open truss round a pressurised compartment the crew climb through between the docking node and the "
+            f"Starships. Inside: a year's supplies for {CREW} on racks round the wall. Outside: {d['svc']['n_batt']} battery units "
+            "on rails, checked through portholes.",
+        ),
+        dict(
             key="arrays",
             label="Solar arrays",
-            target=(0, 0, a["z"]),
-            eye=(-78, 52, a["z"] - 62),
+            target=(0, 0, sum(a["z"]) / 2),
+            eye=(-150, 100, sum(a["z"]) / 2 - 120),
             cut=None,
-            note=f"Four wings laid out like the space station's, {a['span']:.0f} m tip to tip, on a collar between tanks "
-            f"{ARRAYS_AFTER_TANK} and {ARRAYS_AFTER_TANK + 1}, {a['clear_of_ports']:.0f} m aft of the docking ports. {N_WINGS * a['area']:,.0f} m2 of blanket keep {POWER_NEED_W / 1e3:.0f} kWe at Ceres; near Earth they give "
-            f"{a['power'][1.0] / 1e3:.0f} kW. Each turns on its gimbal to face the Sun, and rolls up for a burn.",
+            note=f"Eight wings laid out like the space station's, {a['span']:.0f} m tip to tip, four on each of two collars "
+            f"after tanks {ARRAY_RINGS[0][0]} and {ARRAY_RINGS[1][0]}, the forward ones {a['clear_of_ports']:.0f} m aft of the docking "
+            f"ports. {ARRAY_AREA:,.0f} m2 of blanket give {a['power'][MARS_AU] / 1e3:.0f} kW at Mars against the "
+            f"{POWER_NEED_W / 1e3:.0f} kW the ship needs. Each turns on its gimbal to face the Sun, and rolls up for a burn.",
         ),
     ]
 
@@ -2088,7 +2415,7 @@ def summary() -> dict:
         "shield": ("Shadow shield", SHIELD_KG),
         "tanks": ("Tanks, truss, skirts and lines", TANK_BUDGET_KG),
         "propellant": ("Liquid hydrogen", HYDROGEN_KG),
-        "crew": ("Crew section, docking and arrays", MODULE_KG),
+        "crew": ("Crew, service, docking, arrays", MODULE_KG),
     }
     kg, rows, moment = {}, [], 0.0
     for g, (label, allowed) in budget.items():
@@ -2096,7 +2423,14 @@ def summary() -> dict:
             p
             for p in parts
             if p.group == g
-            or (g, p.group) in (("tanks", "structure"), ("crew", "interior"), ("crew", "power"), ("crew", "docking"))
+            or (g, p.group)
+            in (
+                ("tanks", "structure"),
+                ("crew", "interior"),
+                ("crew", "power"),
+                ("crew", "docking"),
+                ("crew", "service"),
+            )
         ]  # the truss, skirts and lines count as tank structure; the arrays and the docking section as the crew's
         w = np.array([p.copy_kg for p in group for _ in p.places])
         zc = np.array([S.centroid(mesh)[2] for p in group for mesh in placed(p)])
@@ -2112,6 +2446,7 @@ def summary() -> dict:
     dv = lambda m0: ENGINE_ISP * 9.80665 * math.log(m0 / (m0 - HYDROGEN_KG)) / 1e3  # noqa: E731  ideal, every tank emptied
     power_kg = sum(p.total_kg for p in parts if p.group == "power")
     dock_kg = sum(p.total_kg for p in parts if p.group == "docking")
+    svc_kg = sum(p.total_kg for p in parts if p.group == "service")
     findings = [
         f"Length. Domed tank ends, {100 * ULLAGE:.0f}% ullage, the {d['dock']['z_front'] - d['z_tank'][-1] - t['length']:.1f} m docking "
         f"section and the {d['crew']['length']:.1f} m Starships make the ship {d['length']:.1f} m long. The fleet layout's flat-ended tanks "
@@ -2134,23 +2469,27 @@ def summary() -> dict:
         "workshops and a medical bay. Tunnels join them at two decks and lead down to the docking node. Cabin pressure puts "
         f"{d['crew']['hoop'] / 1e6:.0f} MPa in the hull wall.",
         f"Crew section mass. The pair weighs {crew_kg / 1e3:.0f} t as modelled, {steel_kg / 1e3:.0f} t of it Starship steel. With the "
-        f"docking section and arrays the row is {kg['crew'] / 1e3:.0f} t against the fleet's {MODULE_KG / 1e3:.0f} t crew module. "
+        f"service section, docking section and arrays the row is {kg['crew'] / 1e3:.0f} t against the fleet's {MODULE_KG / 1e3:.0f} t crew module. "
         f"Carrying the same hydrogen, Drover leaves at {(total + extra) / 1e3:,.0f} t instead of {total / 1e3:,.0f} t, and its ideal "
         f"speed change with every tank emptied falls from {dv(total):.1f} to {dv(total + extra):.1f} km/s, so every trip gets slower; "
         "the fleet benchmark must be rerun for the new times. Not modelled yet: life support machinery, power systems and what "
-        f"the stores hold (NASA's DRA 5.0 carried {CONSUMABLES_KG / 1e3:.2f} t of consumables for six crew for a year). The arrays "
-        f"and life support figures are for six crew; {cabins} cabins hold far more.",
+        "the Starships' own stores hold; the year's supplies are in the service section.",
         f"Docking section. A node the size of the station's Harmony with {N_PORTS} ports to the international docking standard, "
-        f"between the tanks and the crew section, on two trusses. It weighs {dock_kg / 1e3:.1f} t, counted with the crew section. "
-        f"The trusses carry the crew section's {d['dock']['load_n'] / 1e3:.0f} kN at the end of the departure burn.",
-        f"Solar arrays. NASA's DRA 5.0 nuclear ship carried {POWER_NEED_W / 1e3:.0f} kWe of arrays for six crew, sized for Mars. "
-        f"Drover also flies to Ceres, where sunlight is {100 * (MARS_AU / POWER_AT) ** 2:.0f}% of Mars's, so keeping that power there takes "
-        f"four wings of {a['area']:.0f} m2, each about a space station wing. They give {a['power'][MARS_AU] / 1e3:.0f} kW at Mars and "
-        f"{a['power'][1.0] / 1e3:.0f} kW near Earth, weigh {power_kg / 1e3:.1f} t (counted with the crew section), span "
-        f"{a['span']:.0f} m tip to tip. They sit between tanks {ARRAYS_AFTER_TANK} and {ARRAYS_AFTER_TANK + 1}, "
-        f"{a['clear_of_ports']:.0f} m aft of the docking ports. There, deployed, their tips stick {-1000 * a['clearance']:.0f} mm out "
-        f"of the shield's shadow at the plate, so a burn would shine on them; rolled up they are {1000 * a['stowed_clearance']:.0f} mm "
-        "inside it. They roll up for every burn, as the station's blankets can.",
+        f"between the tanks and the service section, on two trusses. It weighs {dock_kg / 1e3:.1f} t, counted with the crew section. "
+        f"The trusses carry the service and crew sections' {d['dock']['load_n'] / 1e3:.0f} kN at the end of the departure burn.",
+        f"Power. {CREW} people need {POWER_NEED_W / 1e3:.0f} kW: {LIFE_W / 1e3:.0f} kW of life support each and "
+        f"{(COOLER_W + COMMS_W) / 1e3:.0f} kW for the boil-off coolers and communications, as NASA's DRA 5.0 budgets them. "
+        f"{ARRAY_AREA:,.0f} m2 of arrays on eight wings give {a['power'][1.0] / 1e3:,.0f} kW near Earth, "
+        f"{a['power'][MARS_AU] / 1e3:.0f} kW at Mars and {a['power'][CERES_AU] / 1e3:.0f} kW at Ceres, "
+        f"{100 * a['power'][CERES_AU] / POWER_NEED_W:.0f}% of the need there. The wings weigh {power_kg / 1e3:.1f} t and span "
+        f"{a['span']:.0f} m tip to tip; the forward ring is {a['clear_of_ports']:.0f} m aft of the docking ports. Deployed, their tips "
+        f"stick {-1000 * a['clearance']:.0f} mm out of the shield's shadow at the plate, so they roll up for every burn (rolled up "
+        f"they are {1000 * a['stowed_clearance']:.0f} mm inside it), and {d['svc']['n_batt']} station-type batteries, "
+        f"{d['svc']['energy_kwh']:,.0f} kWh, carry the ship through the longest burn.",
+        f"Service section. An {SERVICE_LEN:.0f} m open truss between the docking node and the Starships, round a compartment the "
+        f"crew climb through: {d['svc']['supplies_kg'] / 1e3:.1f} t of supplies, a year for {CREW} at NASA's "
+        f"{CONSUMABLES_KG / 6 / 1e3:.2f} t a person, on racks inside, and the batteries on rails outside, checked through portholes. "
+        f"It weighs {svc_kg / 1e3:.1f} t, counted with the crew section.",
     ]
     return dict(
         rows=rows,
