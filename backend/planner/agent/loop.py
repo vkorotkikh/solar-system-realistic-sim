@@ -198,7 +198,8 @@ class _Answer(BaseModel):
 
 _ISO_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 _NUMBER = re.compile(r"(?<![\w.,])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?")
-_UNIT = re.compile(r"(?:-|\s+)?((?:kilomet(?:re|er)s?|km)\s+(?:per|an?)\s+(?:second|hour)|km/s(?:ec)?|m/s(?:ec)?|km/h|kph|kilomet(?:re|er)s?|km|kilograms?|kg|tonnes?|tons?|t"
+_UNIT = re.compile(r"(?:-|\s+)?((?:kilomet(?:re|er)s?|km)\s+(?:per|an?)\s+(?:second|hour)|km/s(?:ec)?|m/s(?:ec)?"
+                   r"|km/h|kph|kilomet(?:re|er)s?|km|kilograms?|kg|tonnes?|tons?|t"
                    r"|days?|d|hours?|hrs?|h|minutes?|mins?|seconds?|secs?|s|weeks?|wks?|months?|years?|yrs?"
                    r"|au|astronomical units?|g|degrees?|\u00b0|%|percent|per cent)(?![a-z/])", re.IGNORECASE)
 _SAME_UNIT = {  # other spellings of one unit
@@ -214,6 +215,8 @@ _ONES = ("zero one two three four five six seven eight nine ten eleven twelve th
 _TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90}
 _WORD_NUMBER = re.compile(rf"\b(?:({'|'.join(_TENS)})(?:-({'|'.join(_ONES[1:10])}))?|({'|'.join(_ONES)}))(\s+hundred)?\b",
                           re.IGNORECASE | re.ASCII)  # ASCII: case folding would read "ſix" (long s) as "six"
+_KEY_UNITS = (("km_s", "km/s"), ("days", "day"), ("days_inside", "day"), ("hours", "hour"), ("isp_s", "s"),
+              ("kg", "kg"), ("km", "km"), ("au", "au"), ("_g", "g"), ("percent", "%"), ("fraction", "fraction"))
 _BOOKKEEPING = frozenset({"seconds", "transfer_solves"})  # how a search ran, not a fact about any trip
 
 
@@ -244,12 +247,7 @@ def _key_kind(key: str, inherited: str | None) -> str | None:
     """The unit of a result field from its name's suffix, such as total_delta_v_km_s, propellantUsedKg,
     closest_sun_approach_au, acceleration_g or a belt's days_inside (torch trips and course reports)."""
     name = key.lower()
-    for suffixes, unit in ((("km_s",), "km/s"), (("days", "days_inside"), "day"), (("hours",), "hour"),
-                           (("isp_s",), "s"), (("kg",), "kg"), (("km",), "km"), (("au",), "au"), (("_g",), "g"),
-                           (("percent",), "%"), (("fraction",), "fraction")):
-        if name.endswith(suffixes):
-            return unit
-    return inherited
+    return next((unit for suffix, unit in _KEY_UNITS if name.endswith(suffix)), inherited)
 
 
 def _collect(value, numbers: dict, dates: set[str], kind: str | None = None) -> None:
@@ -277,14 +275,9 @@ def _collect(value, numbers: dict, dates: set[str], kind: str | None = None) -> 
 
 
 def unmatched_numbers(text: str, sources: list, words: list[str] = ()) -> list[str]:
-    """Numbers in the text that no source number rounds to, at the decimals written.
+    """Numbers in the text that no source number rounds to, by the rules in the module docstring.
 
-    `sources` are the planner's results; `words` are the user's own words and
-    the app state. A number with a unit after it must match a source number in
-    the same unit (km/s, days, hours, km, AU, kg...), or a unitless number in
-    the words; a field named ...fraction also backs its value as a percent. A number without a unit may match any of them; a whole
-    number of ten or less without a unit is a count and passes. Dates written
-    YYYY-MM-DD must appear in the sources or words as written.
+    `sources` are the planner's results; `words` are the user's own words and the app state.
     """
     numbers: dict = {}
     dates: set[str] = set()
