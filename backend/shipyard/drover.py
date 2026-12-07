@@ -2197,6 +2197,17 @@ def _hatch(at, into, hinge, open_deg=90.0):
 
 NODE_FRAME_OUT = 1.2  # the node frame's outboard face, this far beyond the node's bumper
 HUB_R = 0.16  # the hub at each of the node frame's joints
+FRAME_KEYS = (  # the parts drawn as anodised tube and fittings
+    "node-frame",
+    "node-fittings",
+    "haven-frame",
+    "pwr-truss",
+    "pwr-adapters",
+    "pair-mount",
+    "tube-cages",
+    "truss",
+    "truss-ring",
+)
 NODE_NOSE_TOP = fig(
     "highest the docking node frame may stand",
     35.4,
@@ -2232,7 +2243,12 @@ SENSORS = {  # the node's forward bay, one set in each node: (what it does, mass
     "dust detectors": ("two impact panels on top of the armor, counting dust hits", 6.0),
     "magnetometer": ("on a 3 m boom outboard, away from the ship's own fields", 15.0),
 }
-MATERIALS.update({"radome": (1850.0, "#ece6d8", "assumed: glass-fibre laminate that radar sees through")})
+MATERIALS.update(
+    {
+        "radome": (1850.0, "#ece6d8", "assumed: glass-fibre laminate that radar sees through"),
+        "armor plate": (2700.0, "#a9b1bb", "aluminium 6061 (handbook value, recalled), drawn darker than the bumpers"),
+    }
+)
 
 
 def _plate(points, t, out=None):
@@ -2832,6 +2848,21 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
         for x in np.linspace(hx - r_dome, xi, 60)
     )
 
+    # the skins the viewer draws: bolted, pitted plate on the armor; bolted panels round the node's own hull
+    def edge(a, b):  # a plate edge beside a hull, mirrored into x > 0: its outward normal and offset, in plan
+        a, b = (-a[0], a[1]), (-b[0], b[1])
+        n = np.array([b[1] - a[1], a[0] - b[0]]) / math.hypot(b[0] - a[0], b[1] - a[1])
+        n = n if n[1] > 0 else -n
+        return float(n[0]), float(n[1]), float(n @ a)
+
+    (n1x, n1y, d1), (n2x, n2y, d2) = edge(shield[-1], shield[-2]), edge(shield[-2], shield[-3])
+    SURFACES["node-armor"] = dict(
+        kind="armor", ridge=-hx, tan=tan_v, bolt=0.25, cut=-x_cut, x_out=-(xo - 0.15), x_in=-xi,
+        n1x=n1x, n1y=n1y, d1=d1, n2x=n2x, n2y=n2y, d2=d2,
+    )  # fmt: skip
+    panels_skin = dict(kind="panels", axis_x=-hx, row=(zb1 - zb0) / 10, around=12, z0=zb0)
+    SURFACES.update({"node-bumper": panels_skin, "node-shell": panels_skin})
+
     # the sensor bay: a deck over the node's top, the sensors on it looking forward through ports in the armor
     z_deck = zb1 + DNODE_DOME + 0.12
     zd = z_deck + 0.04  # the deck's top
@@ -3391,7 +3422,7 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
             "node-armor",
             "Docking node armor plates",
             "docking",
-            "aluminium 6061",
+            "armor plate",
             both(armor),
             "assumed",
             [
@@ -3430,6 +3461,13 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
                 ),
                 ("area", f"{armor_m2:.0f} m2 on each node", "derived", "the plates' outline"),
                 ("ports", "cut through for the radar's radome and the sensors that look out", "illustrative", "none"),
+                (
+                    "surface drawn",
+                    "a blasted finish, a row of bolts round every plate, standoff posts on a 0.6 m grid, and small "
+                    "impact pits",
+                    "illustrative",
+                    "none",
+                ),
             ],
             1000 * ARMOR_T,
         ),
@@ -3874,6 +3912,7 @@ def ship() -> tuple:
     c_parts += link_parts
     c_parts += s_parts + p_parts
     SURFACES.update({f"pair-{k}": _shifted(SS.SURFACES[k], z_crew) for k in ("ring", "nose") if k in SS.SURFACES})
+    SURFACES.update({k: dict(kind="frame") for k in FRAME_KEYS})  # every skeleton frame gets the same anodised finish
 
     # the shadow shield: one plate per engine, just big enough to shade the whole ship from that engine's core
     z_core = sum(e["z_core"]) / 2
@@ -4565,15 +4604,17 @@ def views() -> list:
             target=(d["node"]["x"], 0, sum(d["node"]["z"]) / 2),
             eye=(d["node"]["x"] - 26, 8, sum(d["node"]["z"]) / 2 - 12),
             cut=None,
-            note=f"A three-level node in each valley between the hulls, which both Starships open into at two levels. Each port "
+            note=f"A {len(DNODE_DECKS)}-level node in each valley between the hulls, which both Starships open into at two levels, "
+            "inside a skeleton frame tied to both hulls. Each port "
             f"stands at the end of a telescoping tube, {-d['node']['port_x']:.1f} m from the axis when extended, so visiting craft "
-            "come in from the side, clear of the hulls.",
+            "come in from the side, clear of the hulls. The armor over its forward end faces ahead, so from here you see "
+            "under it.",
         ),
         dict(
             key="node-nose",
             label="Docking node's armored nose",
-            target=(-3.6, 0, d["node"]["z_ridge"] - 0.9),
-            eye=(-10.5, 6.5, d["node"]["z_ridge"] + 5.0),
+            target=(-3.4, 0, d["node"]["z_ridge"] - 0.8),
+            eye=(-8.0, 3.2, d["node"]["z_ridge"] + 7.5),
             cut=None,
             note="A skeleton frame wraps each docking node's outboard side, tied to both hulls. Its forward end is a "
             f"sensor bay under a V of armor: {1000 * ARMOR_T:.0f} mm plates over a stuffed blanket, in two faces that meet "
@@ -4592,6 +4633,17 @@ def views() -> list:
             "particle telescope and neutron spectrometer for space weather, and the bay's electronics. The ridge "
             f"stands {SS.Z_NOSE - 2.0 - (d['node']['z_ridge'] - zc0):.1f} m below the two thrusters that fire across "
             "each valley, and the outboard face falls away under their plumes.",
+        ),
+        dict(
+            key="node-joints",
+            label="Docking node frame: joints, rings and hull pads",
+            target=(d["node"]["x"] - 1.3, 2.2, d["node"]["ring_z"][-2]),
+            eye=(-8.2, 5.0, d["node"]["ring_z"][-2] + 3.0),
+            cut=None,
+            note="How the frame is held. A hub at every joint takes the tubes. At each station along the node a ring goes "
+            "round its barrel, and a strut from each longeron runs straight at the node's axis to a lug on the ring. Each "
+            "tie to a Starship ends in a socket on a pad bolted to the hull's skin. The node's own hull is drawn as its "
+            "debris bumper: bolted panels in staggered rows.",
         ),
         dict(
             key="docking-tube",

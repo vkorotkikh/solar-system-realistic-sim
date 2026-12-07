@@ -2,6 +2,7 @@
 
 import json
 import math
+import re
 
 import numpy as np
 from scipy.spatial import cKDTree
@@ -483,3 +484,29 @@ def test_each_docking_node_frame_is_joined_by_hubs_strutted_to_rings_on_the_node
         feet = feet[np.abs(feet[:, 2] - z) < 0.07]  # the struts' feet, just outside the ring
         bearings = np.degrees(np.arctan2(feet[:, 1], feet[:, 0] - nd["x"])) % 360.0
         assert len(set(np.round(bearings / 20.0))) == 4, z
+
+
+def test_every_drover_skin_names_a_part_and_a_kind_the_viewer_draws_and_the_node_skins_follow_its_geometry():
+    parts, d = drover.ship()
+    keys = {p.key for p in parts}
+    template = viewer.TEMPLATE.read_text(encoding="utf-8")
+    kinds = set(re.findall(r"'?([a-z-]+)'?: \d", template.split("const SKIN_KINDS = {", 1)[1].split("}", 1)[0]))
+    assert {"armor", "panels", "frame", "solar"} <= kinds
+    for key, spec in drover.SURFACES.items():
+        assert key in keys and spec["kind"] in kinds, (key, spec)
+    assert set(drover.FRAME_KEYS) <= keys and all(drover.SURFACES[k]["kind"] == "frame" for k in drover.FRAME_KEYS)
+    nd = d["node"]
+    armor = drover.SURFACES["node-armor"]
+    for name in re.findall(
+        r"'(\w+)'", template.split("7: [[", 1)[1].split("\n", 1)[0]
+    ):  # every number its shader reads
+        assert math.isfinite(armor[name]), name
+    assert armor["ridge"] == -nd["x"] and armor["tan"] == math.tan(
+        math.radians(drover.ARMOR_SLOPE)
+    )  # the V it is drawn on
+    assert armor["x_in"] < armor["ridge"] < armor["cut"] < armor["x_out"]
+    for nx, ny in ((armor["n1x"], armor["n1y"]), (armor["n2x"], armor["n2y"])):
+        assert math.isclose(math.hypot(nx, ny), 1.0) and ny > 0
+    hull = drover.SURFACES["node-bumper"]
+    assert hull == drover.SURFACES["node-shell"] and hull["axis_x"] == -nd["x"] and hull["z0"] == nd["z"][0]
+    assert math.isclose(hull["row"] * 10, nd["z"][1] - nd["z"][0])  # whole rows of panels along the barrel
