@@ -1,0 +1,59 @@
+[
+ {
+  "file": "photo-starship-liftoff.jpg",
+  "commons_title": "File:Liftoff of SpaceX IFT-5 (54064037095).jpg",
+  "commons_page": "https://commons.wikimedia.org/wiki/File:Liftoff_of_SpaceX_IFT-5_(54064037095).jpg",
+  "author": "Steve Jurvetson from Los Altos, USA",
+  "date": "2024-10-13 05:24",
+  "licence": "CC BY 2.0",
+  "licence_url": "https://creativecommons.org/licenses/by/2.0",
+  "licence_check": "file page carries {{cc-by-2.0}} and a FlickreviewR pass dated 2024-10-13",
+  "checked_on": "2026-12-02",
+  "original": "https://upload.wikimedia.org/wikipedia/commons/e/e1/Liftoff_of_SpaceX_IFT-5_%2854064037095%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+  "original_size": [
+   3648,
+   4180
+  ],
+  "original_sha1": "31b515548407f1b3c53d39d9674bdeb918cb1129",
+  "this_copy": "Commons 1400 px preview, unmodified",
+  "bytes": 401054
+ },
+ {
+  "file": "photo-starship-on-pad.jpg",
+  "commons_title": "File:SpaceX Starship before IFT-5.jpg",
+  "commons_page": "https://commons.wikimedia.org/wiki/File:SpaceX_Starship_before_IFT-5.jpg",
+  "author": "Steve Jurvetson",
+  "date": "2024-10-12",
+  "licence": "CC BY 2.0",
+  "licence_url": "https://creativecommons.org/licenses/by/2.0",
+  "licence_check": "file page carries {{Cc-by-2.0}}; uploaded with Flickypedia from the author's Flickr page on 2024-10-16",
+  "checked_on": "2026-12-02",
+  "original": "https://upload.wikimedia.org/wikipedia/commons/0/09/SpaceX_Starship_before_IFT-5.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+  "original_size": [
+   3848,
+   2573
+  ],
+  "original_sha1": "4987991352b8f31713f37f87f55127037adc3690",
+  "this_copy": "Commons 1400 px preview, unmodified",
+  "bytes": 560575
+ },
+ {
+  "file": "photo-raptor-test-firing.jpg",
+  "commons_title": "File:Raptor-test-9-25-2016.jpg",
+  "commons_page": "https://commons.wikimedia.org/wiki/File:Raptor-test-9-25-2016.jpg",
+  "author": "Elon Musk",
+  "date": "2016-09-25",
+  "licence": "CC0",
+  "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+  "licence_check": "file page carries {{cc-zero-SpaceX}} and a Flickr review dated 2016-09-27",
+  "checked_on": "2026-12-02",
+  "original": "https://upload.wikimedia.org/wikipedia/commons/d/dd/Raptor-test-9-25-2016.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+  "original_size": [
+   4752,
+   3168
+  ],
+  "original_sha1": "a92c50cda18357abe15680d3cba74286c0e54bb2",
+  "this_copy": "Commons 1400 px preview, unmodified",
+  "bytes": 434992
+ }
+]
