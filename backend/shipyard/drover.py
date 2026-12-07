@@ -2196,6 +2196,7 @@ def _hatch(at, into, hinge, open_deg=90.0):
 
 
 NODE_FRAME_OUT = 1.2  # the node frame's outboard face, this far beyond the node's bumper
+HUB_R = 0.16  # the hub at each of the node frame's joints
 NODE_NOSE_TOP = fig(
     "highest the docking node frame may stand",
     35.4,
@@ -2756,7 +2757,51 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
         if not za < z_np < zb:  # the docking tube's bay stays open
             nose.append((O(1, za), O(-1, zb)) if k % 2 else (O(-1, za), O(1, zb)))
         nose += [(O(s, za), Sd(s, zb)) if k % 2 else (Sd(s, za), O(s, zb)) for s in (1.0, -1.0)]
-    node_frame = S.merge([S.tube(a, b, STRUT_R, STRUT_WALL, 12) for a, b in nose])
+    # how the frame is joined: a hub at every joint, rings round the node with struts to them, a pad at every tie's
+    # end on a hull, and a foot on the node's dome under the ridge post
+    key = lambda q: tuple(round(float(c), 4) for c in q)  # noqa: E731
+    on_hull = lambda q: [s for s in (1.0, -1.0) if abs(math.hypot(q[0], q[1] - s * Y_PAIR) - R_HULL) < 1e-6]  # noqa: E731
+    z_foot = zb1 + DNODE_DOME  # the dome's apex
+    joints = sorted({key(q) for m in nose for q in m if not on_hull(q)} - {key((hx, 0.0, z_foot + 0.05))})
+    ball = S.revolve([(HUB_R * math.sin(a), -HUB_R * math.cos(a)) for a in np.linspace(0.0, math.pi, 7)], 10)
+    hubs = [S.place(ball, q) for q in joints]
+    ring_r = n_out + 0.03  # a band round the node's bumper at each station along its barrel
+    ring_z = [float(z) for z in stations if zb0 + 0.3 < z < zb1 - 0.3]
+    rings = [at(_disc(ring_r, z - 0.06, z + 0.06, 64, n_out)) for z in ring_z]
+    links, lugs = [], []
+    for z in ring_z:
+        for s in (1.0, -1.0):
+            for q in (
+                O(s, z),
+                Sd(s, z),
+            ):  # a strut from each longeron to a lug on the ring, straight at the node's axis
+                v = np.array([q[0] - hx, q[1]]) / math.hypot(q[0] - hx, q[1])
+                links.append((q, (hx + (ring_r + 0.1) * v[0], (ring_r + 0.1) * v[1], z)))
+                lugs.append(
+                    _orient(
+                        S.box(-0.09, 0.09, -0.06, 0.06, 0.0, 0.14),
+                        (hx + ring_r * v[0], ring_r * v[1], z),
+                        (*v, 0.0),
+                        (0, 0, 1),
+                    )
+                )
+    pad = S.merge(  # a doubler plate on the hull's skin, a socket the tie runs into, and six bolts
+        [_disc(0.26, -0.002, 0.03, 20), _disc(0.15, 0.03, 0.14, 16)]
+        + [
+            S.place(_disc(0.022, 0.03, 0.045, 8), (0.21 * math.cos(a), 0.21 * math.sin(a), 0.0))
+            for a in np.arange(6) * math.pi / 3
+        ]
+    )
+    hull_ties = [(b, s) for _, b in nose for s in on_hull(b)]
+    pads = [_orient(pad, b, (b[0] / R_HULL, (b[1] - s * Y_PAIR) / R_HULL, 0.0), (0, 0, 1)) for b, s in hull_ties]
+    foot = at(S.merge([_disc(0.3, z_foot - 0.002, z_foot + 0.03, 24), _disc(0.15, z_foot + 0.03, z_foot + 0.12, 16)]))
+    fittings = S.merge(hubs + rings + lugs + pads + [foot])
+    fit_kg = dict(
+        hub=(len(hubs), 6.0), ring=(len(rings), 110.0), lug=(len(lugs), 3.0), pad=(len(pads), 15.0), foot=(1, 15.0)
+    )
+    node_frame = S.merge(
+        [S.tube(a, b, STRUT_R, STRUT_WALL, 12) for a, b in nose] + [S.tube(a, b, 0.06, 0.004, 10) for a, b in links]
+    )
 
     # armor: two faces in a V over the frame, each in plates with a seam between and a stuffed blanket under it
     off_b = STRUT_R + 0.01  # square to a face: from the frame's centre lines to the blanket's underside
@@ -3274,7 +3319,8 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
                 (
                     "frame",
                     f"four longerons round the node's outboard side, {NODE_FRAME_OUT} m out from its bumper, a station every "
-                    "2.5 m, braced in every bay and tied to both hulls; open round the docking tube",
+                    "2.5 m, braced in every bay, strutted to the node's support rings and tied to both hulls; open round "
+                    "the docking tube",
                     "illustrative",
                     "the owner's ask, 2026-12-07: expand the skeleton frame round the docking modules",
                 ),
@@ -3294,6 +3340,52 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
                 ),
             ],
             1000 * STRUT_WALL,
+        ),
+        Part(
+            "node-fittings",
+            "Docking node frame fittings",
+            "docking",
+            "aluminium 7075",
+            both(fittings),
+            "assumed",
+            [
+                (
+                    "joints",
+                    f"a hub at each of the frame's {len(hubs)} joints on each node, {2000 * HUB_R:.0f} mm across; the tubes "
+                    "run into it",
+                    "illustrative",
+                    "the owner's ask, 2026-12-07: show how the frame is connected",
+                ),
+                (
+                    "to the node",
+                    f"{len(rings)} support rings round the node's barrel, one at each frame station along it; a strut from "
+                    f"each of the four longerons runs straight at the node's axis to a lug on the ring: {len(links)} struts",
+                    "illustrative",
+                    "a ring spreads a strut's load round the shell; the ring frame inside the bumper that it would bolt "
+                    "to is not modelled",
+                ),
+                (
+                    "to the hulls",
+                    f"{len(pads)} ties on each node end on a pad on a Starship's skin: a doubler plate "
+                    "520 mm across with six bolts and a socket the tie runs into",
+                    "illustrative",
+                    "the hull's ring frames that the pads would land on are not modelled",
+                ),
+                ("nose", "a foot on the node's forward dome under the post from the ridge", "illustrative", "none"),
+                (
+                    "mass",
+                    ", ".join(
+                        f"{n} {k}s at {kg:.0f} kg" if n > 1 else f"a {k} at {kg:.0f} kg"
+                        for k, (n, kg) in fit_kg.items()
+                    )
+                    + ", on each node",
+                    "assumed",
+                    "none; they are drawn solid",
+                ),
+            ],
+            None,
+            [(0.0, 0.0, 0.0, 0.0)],
+            2 * sum(n * kg for n, kg in fit_kg.values()),
         ),
         Part(
             "node-armor",
@@ -3524,6 +3616,10 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
             stowed_x=hx - stowed_r,
             cap=shield,
             z_ridge=z_r,
+            ring_z=ring_z,
+            ring_r=ring_r,
+            hull_ties=[b for b, _ in hull_ties],
+            joints=joints,
             z_armor=z_arm,
             z_deck=z_deck,
         ),

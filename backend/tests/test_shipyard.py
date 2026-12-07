@@ -450,3 +450,36 @@ def test_each_docking_node_carries_an_armored_sensor_bay_clear_of_the_hulls_and_
         along = w @ axis
         off = np.linalg.norm(w - along[:, None] * axis, axis=1)
         assert not ((along > 0) & (off < math.tan(math.radians(20.0)) * along + 0.3)).any(), c
+
+
+def test_each_docking_node_frame_is_joined_by_hubs_strutted_to_rings_on_the_node_and_padded_onto_the_hulls():
+    parts, d = drover.ship()
+    by_key = {p.key: p for p in parts}
+    nd = d["node"]
+    fit = cKDTree(np.vstack([m[0] for m in drover.placed(by_key["node-fittings"])]))
+    frame = cKDTree(_along(by_key["node-frame"], 6))
+    both = lambda q: [np.array(q), np.array(q) * [-1.0, 1.0, 1.0]]  # noqa: E731  on the node on -x, and on its twin
+    # a hub at every joint, and tubes running into it
+    assert len(nd["joints"]) > 30
+    for q in (m for j in nd["joints"] for m in both(j)):
+        assert fit.query(q)[0] < drover.HUB_R + 0.01 and frame.query(q)[0] < drover.STRUT_R + 0.01
+    # every tie ends on a hull, on a pad; half go to each Starship
+    ties = np.array(nd["hull_ties"])
+    for y_s in (drover.Y_PAIR, -drover.Y_PAIR):
+        mine = ties[np.sign(ties[:, 1]) == np.sign(y_s)]
+        assert len(mine) == len(ties) // 2
+        assert np.allclose(np.hypot(mine[:, 0], mine[:, 1] - y_s), drover.R_HULL)
+    for q in (m for b in ties for m in both(b)):
+        assert fit.query(q)[0] < 0.05 and frame.query(q)[0] < drover.STRUT_R + 0.01  # a tube's wall round its end
+    # a ring round the node's barrel at each station along it, with a strut from each of the four longerons
+    assert len(nd["ring_z"]) >= 3 and all(nd["z"][0] < z < nd["z"][1] for z in nd["ring_z"])
+    assert nd["r_out"] < nd["ring_r"] < nd["r_out"] + drover.DNODE_CLEAR  # outside the bumper, clear of the hulls
+    for z in nd["ring_z"]:
+        for a in np.radians(np.arange(0.0, 360.0, 30.0)):
+            for q in both((nd["x"] + nd["ring_r"] * math.cos(a), nd["ring_r"] * math.sin(a), z)):
+                assert fit.query(q)[0] < 0.13, z  # the ring goes all the way round (its mesh has a vertex every 0.2 m)
+        ends = frame.query_ball_point([nd["x"], 0.0, z], nd["ring_r"] + 0.3)
+        feet = frame.data[ends]
+        feet = feet[np.abs(feet[:, 2] - z) < 0.07]  # the struts' feet, just outside the ring
+        bearings = np.degrees(np.arctan2(feet[:, 1], feet[:, 0] - nd["x"])) % 360.0
+        assert len(set(np.round(bearings / 20.0))) == 4, z
