@@ -52,7 +52,27 @@ describe('Kuiper belt follows the Realistic scale switch', () => {
     } finally { renderer.dispose(); }
   });
 
-  it('draws binary companions at their true size too, so every pair separates in Realistic scale', () => {
+  it('keeps every binary companion where it is, and restores its enlarged size, across the switch', () => {
+    const renderer = createKuiperBeltRenderer(population.kbos);
+    try {
+      const companionMesh = renderer.companionMesh!;
+      const enlarged = Array.from({ length: companionMesh.count }, (_, j) => instance(companionMesh, j).scale.y);
+      // Distinct from the primaries' values, so reading the wrong position array shows.
+      const companions = new Float32Array(companionMesh.count * 3).map((_, k) => 40 + (k % 5));
+      renderer.updatePositions(new Float32Array(population.kbos.length * 3).map((_, k) => 30 + (k % 7)));
+      renderer.updateBinaryPositions!(companions);
+      for (const realistic of [true, false]) {
+        renderer.setScaleMode(realistic);
+        for (let j = 0; j < companionMesh.count; j++) {
+          const { position, scale } = instance(companionMesh, j);
+          expect([position.x, position.y, position.z]).toEqual([companions[j * 3], companions[j * 3 + 1], companions[j * 3 + 2]]);
+          if (!realistic) expect(scale.y / enlarged[j]).toBeCloseTo(1, 6);
+        }
+      }
+    } finally { renderer.dispose(); }
+  });
+
+  it('draws binary companions at their true size too, with every pair\'s radii summing to less than its separation', () => {
     const renderer = createKuiperBeltRenderer(population.kbos);
     const binaries = population.kbos.filter(kbo => kbo.binary);
     expect(binaries.length).toBeGreaterThan(10);
