@@ -158,7 +158,7 @@ if (Object.keys(SURF).length) {
   renderer.toneMappingExposure = 0.95;
 }
 const bodyFromWorld = root.matrixWorld.clone().invert();
-const SKIN_KINDS = { hull: 1, flap: 2, tiles: 3, 'tile-panel': 4, steel: 5 };
+const SKIN_KINDS = { hull: 1, flap: 2, tiles: 3, 'tile-panel': 4, steel: 5, solar: 6 };
 const SKIN_GLSL = `
 uniform vec4 uA; uniform vec4 uB; uniform vec4 uC;
 varying vec3 vLocal; varying vec3 vCopy;
@@ -236,6 +236,33 @@ vec3 skin(vec3 p, vec3 copy, out float h, out float rough) {
   float tint = skHash(id);
   h = -gap; rough = 0.85 + 0.2 * tint;
   return vec3((0.85 + 0.25 * tint) * (1.0 - 0.7 * gap));
+#elif SKIN_KIND == 6
+  // a solar blanket in its wing's frame: x along the wing, y through the blanket (cells face +y), z across the wing.
+  // uA: blanket root x, panel length, half the gap between the blankets, blanket width; uB: cell rows and columns
+  // a panel, cell size. The colours are absolute: the blanket's material is near white.
+  float u = p.x - uA.x, v = abs(p.z) - uA.z, wide = uA.w;
+  float fu = max(fwidth(p.x), 1e-5), fv = max(fwidth(p.z), 1e-5), fw = max(fu, fv);
+  float hinge = skLine(skNear(u, uA.y), 0.005, fu, uA.y);              // the fold between two panels
+  float strip = 1.0 - smoothstep(0.1, 0.1 + fv, min(v, wide - v));     // the bus strips down both long edges
+  if (p.y < 0.0) {                                                      // the back: amber polyimide film
+    float t = skNoise(vec2(u, v) * 4.0);
+    h = -0.5 * hinge; rough = 1.3;
+    return mix(vec3(0.72, 0.45, 0.16) * (0.92 + 0.12 * t), vec3(0.42, 0.28, 0.12), max(hinge, 0.5 * strip));
+  }
+  float cu = uA.y / uB.x, cv = (wide - 0.2) / uB.y;                     // cell pitch along and across
+  vec2 q = vec2(mod(u, uA.y) / cu, (v - 0.1) / cv);
+  vec2 id = floor(q) + vec2(floor(u / uA.y) * uB.x, 0.0), f = fract(q) - 0.5;
+  vec2 hc = 0.5 * vec2(min(uB.z / cu, 0.97), min(uB.z / cv, 0.97));    // a cell's half size, in pitches
+  float d = min((hc.x - abs(f.x)) * cu, (hc.y - abs(f.y)) * cv);       // metres inside the cell's edge
+  float inCell = smoothstep(-0.5 * fw, 0.5 * fw, d);
+  inCell = mix(inCell, 4.0 * hc.x * hc.y, smoothstep(0.15, 0.6, fw / min(cu, cv)));  // too small to see: the average
+  vec3 cellC = vec3(0.045, 0.075, 0.21) * (0.85 + 0.35 * skHash(id));
+  float bus = skLine((abs(f.y) - 0.18) * cv, 0.0012, fv, cv) * inCell;  // two fine busbars across each cell
+  vec3 c = mix(vec3(0.52, 0.35, 0.14), mix(cellC, vec3(0.7, 0.72, 0.75), 0.8 * bus), inCell);  // amber film between cells
+  c = mix(mix(c, vec3(0.8, 0.52, 0.28), strip), vec3(0.25, 0.27, 0.3), hinge);
+  h = -hinge - 0.3 * (1.0 - inCell);
+  rough = mix(1.6, 0.45, inCell);
+  return c;
 #else
   float br = mix(0.5, skNoise(vec2(arc * 1.5, (p.z + copy.z) * 260.0)), 1.0 - smoothstep(0.0015, 0.006, fz));
   rough = 0.9 + 0.2 * br;
@@ -245,10 +272,11 @@ vec3 skin(vec3 p, vec3 copy, out float h, out float rough) {
 `;
 function applySkin(paint, spec) {
   const kind = SKIN_KINDS[spec.kind] || 5;
-  [paint.metalness, paint.roughness] = { 1: [0.85, 0.34], 2: [0.8, 0.4], 3: [0, 0.85], 4: [0, 0.8], 5: [0.85, 0.36] }[kind];
+  [paint.metalness, paint.roughness] = { 1: [0.85, 0.34], 2: [0.8, 0.4], 3: [0, 0.85], 4: [0, 0.8], 5: [0.85, 0.36], 6: [0.2, 0.35] }[kind];
   const v = (...keys) => new THREE.Vector4(...keys.map(k => spec[k] ?? 0), ...[0, 0, 0, 0].slice(keys.length));
   const params = { 1: [['ring_h', 'z_nose', 'sheets', 'gores'], ['row', 'rivet', 'stringers'], ['str_z0', 'str_z1']],
-                   2: [['z0', 'z1', 'root', 'span'], ['cell_z', 'cells_s'], []], 4: [['flats'], [], []] }[kind] || [[], [], []];
+                   2: [['z0', 'z1', 'root', 'span'], ['cell_z', 'cells_s'], []], 4: [['flats'], [], []],
+                   6: [['x0', 'panel', 'half_gap', 'width'], ['rows', 'cols', 'cell'], []] }[kind] || [[], [], []];
   const uniforms = { uBody: { value: bodyFromWorld }, uA: { value: v(...params[0]) }, uB: { value: v(...params[1]) }, uC: { value: v(...params[2]) } };
   paint.defines = { ...(paint.defines || {}), SKIN_KIND: kind };
   paint.customProgramCacheKey = () => 'skin' + kind;
@@ -261,6 +289,38 @@ function applySkin(paint, spec) {
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(roughnessFactor * skinR, 0.04, 1.0);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = skBump(-vViewPosition, normal, skinH * 0.0015, faceDirection);');
   };
+}
+
+// ---- openings (optional) ----
+// A ship may cut round openings through a part, D.holes = { part key: [[x0, y0, z0, x1, y1, z1, r], ...] } in the
+// ship's own frame: whatever of the part lies within r of the segment from (x0, y0, z0) to (x1, y1, z1) is not drawn,
+// and gets no cut-face fill or outline either. That is how a hatch is cut through a hull drawn as one closed shell.
+const HOLES = D.holes || {};
+const inHole = (holes, q) => holes.some(([x0, y0, z0, x1, y1, z1, r]) => {
+  const d = [x1 - x0, y1 - y0, z1 - z0], w = [q[0] - x0, q[1] - y0, q[2] - z0];
+  const t = (w[0] * d[0] + w[1] * d[1] + w[2] * d[2]) / (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+  const e = [w[0] - t * d[0], w[1] - t * d[1], w[2] - t * d[2]];
+  return t > 0 && t < 1 && e[0] * e[0] + e[1] * e[1] + e[2] * e[2] < r * r;
+});
+function cutHoles(material, holes) {
+  const n = holes.length, before = material.onBeforeCompile, key = material.customProgramCacheKey();
+  const A = holes.map(h => new THREE.Vector3(h[0], h[1], h[2])), B = holes.map(h => new THREE.Vector4(h[3], h[4], h[5], h[6]));
+  material.onBeforeCompile = (shader, renderer) => {
+    if (before) before(shader, renderer);
+    Object.assign(shader.uniforms, { uHoleBody: { value: bodyFromWorld }, uHoleA: { value: A }, uHoleB: { value: B } });
+    shader.vertexShader = 'uniform mat4 uHoleBody;\nvarying vec3 vHole;\n' + shader.vertexShader.replace('#include <project_vertex>',
+      '#include <project_vertex>\n  vHole = (uHoleBody * modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = `uniform vec3 uHoleA[${n}];\nuniform vec4 uHoleB[${n}];\nvarying vec3 vHole;\n` + shader.fragmentShader.replace('#include <clipping_planes_fragment>',
+      `#include <clipping_planes_fragment>
+  for (int i = 0; i < ${n}; i++) {
+    vec3 d = uHoleB[i].xyz - uHoleA[i], w = vHole - uHoleA[i];
+    float t = dot(w, d) / dot(d, d);
+    vec3 e = w - t * d;
+    if (t > 0.0 && t < 1.0 && dot(e, e) < uHoleB[i].w * uHoleB[i].w) discard;
+  }`);
+  };
+  material.customProgramCacheKey = () => key + 'holes' + n;
+  return material;
 }
 
 // ---- the cut ----
@@ -290,6 +350,9 @@ const parts = D.parts.map((p, index) => {
   const paint = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.62, metalness: 0.25, clippingPlanes: [clip], side: solid ? THREE.FrontSide : THREE.DoubleSide,
                                                     transparent: !solid, opacity: p.opacity, depthWrite: solid });
   if (SURF[p.key]) applySkin(paint, SURF[p.key]);                // the cap material below stays plain
+  const holes = HOLES[p.key] || [];
+  if (holes.length) cutHoles(paint, holes);
+  const stencils = holes.length ? [stencilBack, stencilFront].map(m => cutHoles(m.clone(), holes)) : [stencilBack, stencilFront];
   const capMaterial = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.95, metalness: 0, emissive: colour, emissiveIntensity: 0.3, side: THREE.DoubleSide,
                                                        stencilWrite: true, stencilRef: 0, stencilFunc: THREE.NotEqualStencilFunc, ...ops(THREE.ReplaceStencilOp) });
   const copies = p.places.map(([x, y, z, turn]) => {
@@ -304,7 +367,7 @@ const parts = D.parts.map((p, index) => {
     const copy = { group, mesh, stencil: [], cap: null };
     if (solid) {
       const order = root.children.length;
-      for (const m of [stencilBack, stencilFront]) {
+      for (const m of stencils) {
         const s = new THREE.Mesh(geometry, m);
         s.renderOrder = order;
         group.add(s);
@@ -340,12 +403,18 @@ function drawOutline() {
         for (let i = 0; i < f.length; i += 3) {
           const s = [0, 1, 2].map(k => n[0] * v[3 * f[i + k]] + n[1] * v[3 * f[i + k] + 1] + n[2] * v[3 * f[i + k] + 2] - d);
           if ((s[0] > 0) === (s[1] > 0) && (s[1] > 0) === (s[2] > 0)) continue;
+          const seg = [];
           for (let k = 0; k < 3; k++) {
             const k1 = (k + 1) % 3;
             if ((s[k] > 0) === (s[k1] > 0)) continue;
             const u = s[k] / (s[k] - s[k1]), A = 3 * f[i + k], B = 3 * f[i + k1];
             const q = [v[A] + u * (v[B] - v[A]), v[A + 1] + u * (v[B + 1] - v[A + 1]), v[A + 2] + u * (v[B + 2] - v[A + 2])];
-            points.push(cos * q[0] - sin * q[1] + x + lift[0], sin * q[0] + cos * q[1] + y, q[2] + z + lift[2]);   // back to the body frame
+            seg.push([cos * q[0] - sin * q[1] + x, sin * q[0] + cos * q[1] + y, q[2] + z]);   // back to the body frame
+          }
+          const holes = HOLES[p.key];
+          if (seg.length === 2 && holes && inHole(holes, seg[0].map((c, j) => (c + seg[1][j]) / 2))) continue;
+          for (const q of seg) {
+            points.push(q[0] + lift[0], q[1], q[2] + lift[2]);
             colours.push(ink.r, ink.g, ink.b);
           }
         }
