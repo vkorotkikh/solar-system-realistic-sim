@@ -4,6 +4,7 @@ import json
 import math
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 from shipyard import drover, sizing, viewer
 from shipyard import solids as S
@@ -357,7 +358,7 @@ def test_service_compartment_and_equipment_ride_inside_the_power_modules_frame_c
         assert z0 < V[:, 2].min() and V[:, 2].max() < z1 and r.max() < inner, p.key
         near = frame[(frame[:, 2] > V[:, 2].min() - 0.5) & (frame[:, 2] < V[:, 2].max() + 0.5)]
         if len(near):  # no vertex inside one of the frame's tubes
-            gap = np.min(np.linalg.norm(V[::7, None, :] - near[None, ::5, :], axis=2))
+            gap = cKDTree(near).query(V)[0].min()  # every vertex against every frame point, without an all-pairs array
             assert gap > drover.STRUT_R, p.key
         if p.key.startswith("equip-"):  # the decks' gear leaves the crew tunnel clear
             assert r.min() > tunnel + 0.2, p.key
