@@ -2,9 +2,11 @@
 import { ShaderMaterial, Color, Matrix4, Vector3 } from 'three';
 
 // Body-fixed equirectangular: +Y north, longitude 0 on +Z, east toward +X.
+// Latitude from atan, not asin: Mesa's asin is off by up to 3.9e-4 rad (2.5 km) near 70 degrees, and
+// asin of a single-precision value near 1 loses 1.7e-5 rad near the poles.
 const surfaceUvGLSL = /* glsl */`
 vec2 surfaceUv(vec3 p) {
-    return vec2(atan(p.x, p.z) / 6.283185307 + 0.5, asin(clamp(p.y, -1.0, 1.0)) / 3.141592654 + 0.5);
+    return vec2(atan(p.x, p.z) / 6.283185307 + 0.5, atan(p.y, length(p.xz)) / 3.141592654 + 0.5);
 }
 `;
 

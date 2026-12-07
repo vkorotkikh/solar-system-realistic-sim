@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Texture } from 'three';
 import { CLOUD_OPACITY, CloudShell } from '../src/frontend/features/planetary/cloudShell';
 import { createPlanetShaderMaterial, mapUvGLSL } from '../src/frontend/features/planetary/planetShaders';
+import { mapLookupDirections, worstMapError } from './map-lookup-directions.mjs';
 
 // Run explicitly with PLANET_SHADER_GPU_TEST=1, like planetShaderGeometry.test.mjs: the
 // production Earth fragment shader runs on EGL, one pixel per case, on a white colour map.
@@ -97,5 +98,18 @@ describe.skipIf(process.env.PLANET_SHADER_GPU_TEST !== '1')('Earth fragment shad
   it('stays flat and finite at the pole, where the map has no east', () => {
     const [pole] = render([at([0, 1, 0])], { normal: solid(byte(0.25), byte(0.25)), light: [0, 1, 0], camera: [0, 10, 0] });
     expect(pole).toBeCloseTo(1.05, 3);
+  }, 120_000);
+
+  // protects: a place on a map is the same place on the GPU as in exact arithmetic, poles included.
+  // fails_when: the shader's latitude or longitude is more than 5e-6 rad (32 m on Earth) from the exact
+  //   value for the single-precision direction it was given; with asin, Mesa is off by up to 3.9e-4 rad.
+  // no_claim: Mesa's software renderer only; other GPUs' asin and atan are not checked here.
+  it('finds every place on the map to within 5e-6 rad, near the poles too', () => {
+    const directions = mapLookupDirections();
+    const shader = `varying vec3 vSpherePosition;\n${mapUvGLSL}\nvoid main() { gl_FragColor = vec4(surfaceUv(vSpherePosition), 0.0, 1.0); }`;
+    const uvs = run({ defines: {}, fragmentShader: shader }, directions.map((d) => ({ sphere: d, position: d, normal: d })), {}, {});
+    const worst = worstMapError(directions, uvs);
+    expect(worst.latitude, `worst at ${worst.worstLatitudeAt}`).toBeLessThan(5e-6);
+    expect(worst.longitude).toBeLessThan(5e-6);
   }, 120_000);
 });
