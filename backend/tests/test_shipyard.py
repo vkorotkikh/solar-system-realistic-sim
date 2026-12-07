@@ -371,3 +371,38 @@ def test_service_compartment_and_equipment_ride_inside_the_power_modules_frame_c
     assert aft_gear.min() - z0 < drover.PWR_BAY + 0.1 and z1 - fwd_gear.max() < drover.PWR_BAY  # at the frame's ends
     assert drover.SERVICE_LEN == 1.5 * 18.0  # the owner's ask: half as long again
     assert d["length"] < 300.0  # the compartment rides in the power module, with no truss of its own
+
+
+def test_every_crew_tube_opens_through_the_walls_it_meets_and_the_haven_reaches_aft():
+    parts, d = drover.ship()
+    by_key = {p.key: p for p in parts}
+    holes = d["holes"]
+    assert {
+        k: len(v) for k, v in holes.items() if k in ("pair-ring", "pair-aft-dome", "haven-shell", "haven-floor")
+    } == {
+        "pair-ring": 4 + 8,  # both ends of the two tubes between the ships, and the node collars
+        "pair-aft-dome": 2,
+        "haven-shell": 3,  # the tube up from the service compartment, and one up into each ship
+        "haven-floor": 1,
+    }
+    assert d["n_hatches"] == 4 + 8 + 2 + 2 + 1
+    for x0, y0, z0, x1, y1, z1, r in holes["pair-ring"]:  # each cut sits on a hull, across it
+        mid = np.array([(x0 + x1) / 2, (y0 + y1) / 2])
+        axis = min((np.array([0.0, s * drover.Y_PAIR]) for s in (1, -1)), key=lambda a: np.linalg.norm(mid - a))
+        assert math.isclose(np.linalg.norm(mid - axis), drover.R_HULL, abs_tol=0.01) and r == drover.HATCH_R
+    (x0, y0, z0, x1, y1, z1, r) = holes["haven-floor"][0]
+    assert x0 == x1 == y0 == y1 == 0.0 and z0 < d["haven_floor_z"] < z1  # right over the tube from aft
+    # the way aft: the compartment's ladder, up the tube and trunk through the floor; and up from the floor into each ship
+    ladders = [m[0] for m in drover.placed(by_key["crew-ladders"])][0]
+    near = lambda y: ladders[np.abs(ladders[:, 1] - y) < 0.1]  # noqa: E731
+    floor, apex = d["haven_floor_z"], d["z_crew"] + drover.PAIR_AFT_APEX
+    aft = near(0.0)
+    assert (
+        aft[:, 2].min() <= d["z_pwr"] + d["svc"]["apex_fwd"] - drover.NODE_END_H + 0.01
+        and aft[:, 2].max() > floor + 0.9
+    )
+    for y_s in (drover.Y_PAIR, -drover.Y_PAIR):
+        up = near(y_s)
+        assert up[:, 2].min() <= floor + 0.01 and up[:, 2].max() >= apex
+    ship_ladders = np.vstack([m[0] for m in drover.placed(by_key["pair-ladders"])])
+    assert ship_ladders[:, 2].min() <= apex + 0.11  # each ship's own ladder starts at its aft dome's hatch

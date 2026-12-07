@@ -1024,10 +1024,7 @@ def crew_section() -> tuple:
         floors.append(z)
         z += DECK_PITCH
     decks = S.merge([_disc(min(wall(z), wall(z - DECK_T)) - 0.03, z - DECK_T, z, S.N_AROUND, WELL_R) for z in floors])
-    rungs = [S.box(-0.22, 0.22, -0.015, 0.015, z, z + 0.03) for z in np.arange(floors[0] + 0.3, floors[-1] + 1.0, 0.3)]
-    ladder = S.merge(
-        [S.tube((x, 0.0, floors[0]), (x, 0.0, floors[-1] + 1.0), 0.025, None, 8) for x in (-0.24, 0.24)] + rungs
-    )
+    ladder = _ladder(0.0, 0.0, PAIR_AFT_APEX + 0.1, floors[-1] + 1.0)  # from the hatch in the aft dome's apex
     both = [(0.0, y, 0.0, turn) for _, _, y, turn in PAIR]
 
     def on_pair(p, mapping=both):  # a Starship part, re-placed once for each ship of the pair
@@ -1898,6 +1895,55 @@ HDPE_T = fig(
     "14 g/cm2 of polyethylene, doubled at the owner's ask; the safe haven has 20 g/cm2 of water",
 )
 CAGE_R, CAGE_WALL = 0.05, 0.003  # the lighter tube of the cages round the crew tubes and the haven
+HATCH_R = fig(
+    "crew hatch passage radius",
+    0.6,
+    "m",
+    "assumed",
+    "a 1.2 m round hatch, between the docking standard's 0.8 m passage and the station's 1.27 m berthing hatch",
+)
+HATCH_RIM = (0.05, 0.10)  # a hatch frame's width outside the passage, and its reach either side of the wall
+HATCH_DOOR_T = 0.03  # the door's plate
+HOLES: dict = {}  # part key -> openings the viewer cuts through it, [x0, y0, z0, x1, y1, z1, r] in Drover's frame
+
+
+def _orient(mesh, origin, z_axis, y_axis):
+    """Turn a mesh so its own +z lies along z_axis and its +y as near y_axis as that allows, then move it to origin."""
+    z = np.asarray(z_axis, float) / np.linalg.norm(z_axis)
+    y = np.asarray(y_axis, float) - np.dot(y_axis, z) * z
+    y /= np.linalg.norm(y)
+    V, F = mesh
+    return V @ np.array([np.cross(y, z), y, z]) + np.asarray(origin, float), F
+
+
+def _hatch(at, into, hinge, open_deg=90.0):
+    """A round pressure hatch in a wall at `at`: a frame round the passage that covers the wall's cut edge on both
+    sides, and a door hinged along `hinge` at the passage's edge, swung `open_deg` into the room `into` points to.
+    Returns the frame and the door."""
+    r, (w, h) = HATCH_R, HATCH_RIM
+    face = h + HATCH_DOOR_T
+    door = S.merge(
+        [
+            _disc(r + 0.04, h, face, 48),
+            _disc(0.08, face, face + 0.06, 24),  # the hub of its latch handle
+            S.box(-0.3, 0.3, -0.025, 0.025, face + 0.06, face + 0.1),  # and the handle
+            S.box(r + w - 0.08, r + w + 0.02, -0.2, 0.2, h - 0.02, face),  # the hinge arm
+        ]
+    )
+    V, F = door
+    a = math.radians(open_deg)
+    x, z = V[:, 0] - (r + w), V[:, 2] - h  # about the hinge line, along the door's own y at the frame's edge
+    V = np.column_stack([x * math.cos(a) + z * math.sin(a) + r + w, V[:, 1], -x * math.sin(a) + z * math.cos(a) + h])
+    return _orient(_disc(r + w, -h, h, 48, r), at, into, hinge), _orient((V, F), at, into, hinge)
+
+
+def _ladder(x, y, z0, z1):
+    """A ladder up z at (x, y): two rails 0.48 m apart along x and a rung every 0.3 m, as the Starships' own."""
+    rails = [S.tube((x + dx, y, z0), (x + dx, y, z1), 0.025, None, 8) for dx in (-0.24, 0.24)]
+    rungs = [S.box(x - 0.22, x + 0.22, y - 0.015, y + 0.015, z, z + 0.03) for z in np.arange(z0 + 0.3, z1 - 0.1, 0.3)]
+    return S.merge(rails + rungs)
+
+
 HAVEN_R = fig(
     "safe haven inside radius",
     2.4,
@@ -2133,7 +2179,7 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
         ports.append(across(port, s))
         hatches.append(across(_disc(PASSAGE_R, HAVEN_HALF - 0.05, HAVEN_HALF, 48), s))
     people = [
-        S.place(S.revolve(PERSON, 16), (x, y, floor_z), axis=None) for x, y in ((0.6, 1.5), (-0.9, -2.2), (0.2, -0.6))
+        S.place(S.revolve(PERSON, 16), (x, y, floor_z), axis=None) for x, y in ((0.6, 1.5), (-0.9, -2.2), (1.2, -1.2))
     ]
     ys = sorted({s * y for y in FRAME_STATIONS for s in (1.0, -1.0)})
     node = lambda sx, y, z: (sx * FRAME_X, y, z)  # noqa: E731
@@ -2281,6 +2327,62 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
             n = math.hypot(vx, vy)
             cage.append((p, (R_HULL * vx / n, y_s + R_HULL * vy / n, z)))
     n_people = [at(S.place(S.revolve(PERSON, 16), (0.9, 0.3, levels[1])))]
+
+    # --- openings: each tube's end is cut through the walls it meets, with a hatch where it enters a ship or room ---
+    holes, frames, doors = {}, [], []
+    t_out = TUBE_R + SHELL_T + TUBE_STANDOFF + TUBE_BUMPER_T  # a crew tube's outside, over its bumper
+
+    def cut(keys, centre, axis, r, depth=0.3):
+        a = np.asarray(axis, float) / np.linalg.norm(axis)
+        for k in keys:
+            holes.setdefault(k, []).append([*(np.asarray(centre) - depth * a), *(np.asarray(centre) + depth * a), r])
+
+    def hatch(centre, into, hinge):
+        frame_mesh, door_mesh = _hatch(centre, into, hinge)
+        frames.append(frame_mesh)
+        doors.append(door_mesh)
+
+    for i in TUNNEL_DECKS:  # the wide tubes between the ships: a hatch into each ship's inboard side
+        for s in (1.0, -1.0):
+            centre = (0.0, s * (Y_PAIR - R_HULL), z_crew + floors[i] + TUBE_DZ)
+            cut(["pair-ring"], centre, (0.0, s, 0.0), HATCH_R)
+            hatch(centre, (0.0, s, 0.0), (0.0, 0.0, 1.0))
+    for nx in (hx, -hx):  # the docking nodes: each collar into a hull, and each port through the node's wall
+        for y_s in (Y_PAIR, -Y_PAIR):
+            d = np.array([-nx, y_s, 0.0]) / reach  # from the node's axis toward the ship's
+            for z in (levels[0] + TUBE_DZ, levels[-1] + TUBE_DZ):
+                o = np.array([nx, 0.0, z])
+                cut(["pair-ring"], o + (reach - R_HULL) * d, d, HATCH_R)
+                hatch(o + (reach - R_HULL) * d, d, (0.0, 0.0, 1.0))
+                cut(["node-shell"], o + (ri + SHELL_T / 2) * d, d, TUBE_R, 0.15)
+                cut(["node-blanket", "node-bumper"], o + (ri + n_out) / 2 * d, d, TUBE_R + SHELL_T + 0.01)
+        out = np.array([math.copysign(1.0, nx), 0.0, 0.0])
+        o = np.array([nx, 0.0, z_np])
+        cut(["node-shell"], o + (ri + SHELL_T / 2) * out, out, PASSAGE_R, 0.15)
+        cut(["node-blanket", "node-bumper"], o + (ri + n_out) / 2 * out, out, TELE_SEGS[0] + 0.08)
+    ladders = []
+    for y_s in (Y_PAIR, -Y_PAIR):  # the tubes from the haven's ceiling up into each ship's aft dome
+        apex = (0.0, y_s, z_crew + PAIR_AFT_APEX)
+        cut(["pair-aft-dome"], apex, (0.0, 0.0, 1.0), HATCH_R)
+        hatch(apex, (0.0, 0.0, 1.0), (1.0, 0.0, 0.0))
+        top = (0.0, y_s, z_h + HAVEN_R + SHELL_T / 2)
+        cut(["haven-shell"], top, (0.0, 0.0, 1.0), TUBE_R, 0.15)
+        cut(["haven-blanket", "haven-bumper"], (0.0, y_s, z_h + (HAVEN_R + r_b) / 2), (0.0, 0.0, 1.0), t_out + 0.01)
+        hatch(top, (0.0, 0.0, -1.0), (1.0, 0.0, 0.0))
+        ladders.append(_ladder(0.0, y_s, floor_z, z_crew + PAIR_AFT_APEX + 0.1))  # the ship's own ladder goes on up
+    # the tube from the service compartment: up through the haven's bottom and water wall, and a trunk to the floor
+    cut(["haven-shell"], (0.0, 0.0, z_h - HAVEN_R - SHELL_T / 2), (0.0, 0.0, 1.0), TUBE_R, 0.15)
+    cut(
+        ["haven-water", "haven-tank", "haven-blanket", "haven-bumper"],
+        (0.0, 0.0, z_h - (HAVEN_R + r_b) / 2),
+        (0.0, 0.0, 1.0),
+        t_out + 0.01,
+        0.35,
+    )
+    trunk = _disc(TUBE_R + SHELL_T, z_h - HAVEN_R - 0.01, floor_z - DECK_T, 48, TUBE_R)
+    cut(["haven-floor"], (0.0, 0.0, floor_z - DECK_T / 2), (0.0, 0.0, 1.0), TUBE_R, 0.1)
+    hatch((0.0, 0.0, floor_z - DECK_T / 2), (0.0, 0.0, 1.0), (1.0, 0.0, 0.0))
+    ladders.append(_ladder(0.0, 0.0, z_from - NODE_END_H, floor_z + 1.0))  # from the compartment's own ladder
 
     light = lambda pairs: S.merge([S.tube(a, b, CAGE_R, CAGE_WALL, 8) for a, b in pairs])  # noqa: E731
     both = lambda m: S.merge([m, _mirror_x(m)])  # noqa: E731  the node on -x, and its twin on +x
@@ -2627,7 +2729,7 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
                     "none",
                 ),
                 ("inside diameter", f"{2 * TUBE_R} m", "assumed", "none"),
-                ("hatches", "not modelled", "illustrative", "none"),
+                ("hatches", "one where each collar meets a ship's hull, opening into the ship", "illustrative", "none"),
             ],
             1000 * SHELL_T,
         ),
@@ -2718,6 +2820,88 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
             "illustrative",
             [("why", "for scale", "illustrative", "none")],
         ),
+        Part(
+            "crew-hatch-frames",
+            f"Hatch frames, {len(frames)}",
+            "crew",
+            "aluminium 2219",
+            S.merge(frames),
+            "assumed",
+            [
+                (
+                    "where",
+                    "wherever a crew tube enters a ship or a room: both ends of the tubes between the ships, the node "
+                    "collars, the tubes up into the ships' aft domes, the haven's ceiling and its floor",
+                    "illustrative",
+                    "the owner's ask, 2026-12-06: the tubes ended at solid hull",
+                ),
+                ("passage", f"{2 * HATCH_R:.1f} m round", "assumed", FIG["crew hatch passage radius"]["source"]),
+                (
+                    "the walls",
+                    "cut through in the drawing; the few kilograms cut out are not taken off their parts",
+                    "illustrative",
+                    "none",
+                ),
+            ],
+            1000 * HATCH_RIM[0],
+        ),
+        Part(
+            "crew-hatch-doors",
+            f"Hatches, {len(doors)}, shown open",
+            "crew",
+            "hatch",
+            S.merge(doors),
+            "assumed",
+            [
+                (
+                    "kind",
+                    "ordinary pressure hatches, not airlocks: there is air on both sides. Each opens into its own ship or "
+                    "room, so that its air holds the hatch shut if the tube loses pressure",
+                    "illustrative",
+                    "none",
+                ),
+                ("shown", "open, as the station's hatches are most of the time", "illustrative", "none"),
+                ("plate", f"{1000 * HATCH_DOOR_T:.0f} mm, taken as solid aluminium", "assumed", "none"),
+            ],
+            1000 * HATCH_DOOR_T,
+        ),
+        Part(
+            "haven-trunk",
+            "Safe haven floor trunk",
+            "haven",
+            "aluminium 2219",
+            trunk,
+            "assumed",
+            [
+                (
+                    "job",
+                    "carries the tube from the service compartment up through the space under the haven's floor to a "
+                    "hatch in it, so the crew can reach the compartment from the shelter",
+                    "illustrative",
+                    "the owner found the shelter cut off from the tube, 2026-12-06",
+                ),
+                ("wall", f"{1000 * SHELL_T:.0f} mm", "summary", FIG["pressure shell"]["source"]),
+            ],
+            1000 * SHELL_T,
+        ),
+        Part(
+            "crew-ladders",
+            "Ladders through the tubes and the haven",
+            "crew",
+            "aluminium 6061",
+            S.merge(ladders),
+            "illustrative",
+            [
+                (
+                    "where",
+                    "from the service compartment's ladder up the tube to the shelter's floor, and from the haven's floor "
+                    "up each tube into a Starship, where the ship's own ladder carries on",
+                    "illustrative",
+                    "none",
+                ),
+                ("why", "under thrust each tube is a shaft; coasting, a handrail", "illustrative", "none"),
+            ],
+        ),
     ]
     haven_kg = sum(p.total_kg for p in parts if p.group == "haven")
     return parts, dict(
@@ -2742,6 +2926,9 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
             port_z=z_np,
             stowed_x=hx - stowed_r,
         ),
+        holes=holes,
+        n_hatches=len(doors),
+        floor_z=floor_z,
     )
 
 
@@ -2985,6 +3172,8 @@ def ship() -> tuple:
         p.places = [(x, y, z + z_crew, a) for x, y, z, a in p.places]
     crew_kg = sum(p.total_kg for p in c_parts)
     link_parts, links = crew_links(z_pwr + pwr["length"], z_pwr + svc["apex_fwd"], crew_kg * accel, z_crew, crew)
+    HOLES.clear()
+    HOLES.update(links["holes"])
     c_parts += link_parts
     c_parts += s_parts + p_parts
     SURFACES.update({f"pair-{k}": _shifted(SS.SURFACES[k], z_crew) for k in ("ring", "nose") if k in SS.SURFACES})
@@ -3185,6 +3374,9 @@ def ship() -> tuple:
         mounts=mounts,
         haven=dict(links["haven"], load_n=forward_kg * accel),
         node=links["node"],
+        holes=links["holes"],
+        n_hatches=links["n_hatches"],
+        haven_floor_z=links["floor_z"],
         z_pwr=z_pwr,
         array_rings=[z_pwr + pwr["length"] / 4, z_pwr + 3 * pwr["length"] / 4],
         array_mount_r=PWR_R + STRUT_R,
@@ -3625,6 +3817,17 @@ def views() -> list:
             note=f"Two tubes {2 * BETWEEN_R:.0f} m across join the ships, each in a cage. From the bore out: a "
             f"{1000 * SHELL_T:.0f} mm wall, {1000 * HDPE_T:.0f} mm of polyethylene against radiation, a cloth blanket and a "
             f"{1000 * TUBE_BUMPER_T:.0f} mm debris bumper.",
+        ),
+        dict(
+            key="tube-hatches",
+            label="Inside a tube between the ships",
+            target=(0, Y_PAIR - R_HULL + 1.0, zc0 + crew["floors"][TUNNEL_DECKS[1]] + TUBE_DZ - 0.1),
+            eye=(0.35, -1.2, zc0 + crew["floors"][TUNNEL_DECKS[1]] + TUBE_DZ + 0.3),
+            cut=None,
+            note=f"Each end of a tube between the ships opens through the hull into a ship by a {2 * HATCH_R:.1f} m round "
+            "hatch. Each hatch opens into its own ship, so that ship's air would hold it shut if the tube lost "
+            f"pressure. {d['n_hatches']} hatches like it join the tubes, the docking nodes, the safe haven and the ships, "
+            "all shown open.",
         ),
         dict(
             key="service",
