@@ -1340,7 +1340,7 @@ def crew_section() -> tuple:
         for deck, (kind, z0) in enumerate(rooms[key]):
             o, pp, ww = _furnish(kind, z0, wall)
             for mat, pieces in o.items():
-                if deck in (DNODE_DECKS[0], DNODE_DECKS[-1]):  # keep the wall clear round a collar from the node
+                if deck in DNODE_DOORS:  # keep the wall clear round a collar from the node
                     pieces = [
                         (m, e)
                         for m, e in pieces
@@ -2207,10 +2207,9 @@ HAVEN_RESERVE_DAYS = fig(
 )
 FRAME_STATIONS = (1.5, 4.5, 7.5, 10.5, 12.0)  # frame stations either side of the centre line; the tunnels pass mid-bay
 AFT_GAP, FWD_GAP = 1.2, 1.5  # from the power module's ring to the haven's frame, and from the frame to the Starships
-DNODE_R = fig(
-    "docking node inside radius", 2.0, "m", "assumed", "three levels, the module the owner sketched between the ships"
-)
-DNODE_DECKS = (8, 9, 10)  # the Starship decks its three levels line up with; the ships open into the first and last
+DNODE_R = fig("docking node inside radius", 2.0, "m", "assumed", "the module the owner sketched between the ships")
+DNODE_DECKS = (7, 8, 9, 10, 11)  # the Starship decks its levels line up with: five since the owner's ask, 2026-12-07
+DNODE_DOORS = (8, 10)  # the decks where both ships open into it, clear of the sleeping cabins on deck 7
 DNODE_DOME = 0.6  # depth of its end domes
 DNODE_CLEAR = 0.15  # between its bumper and each hull
 PWR_LEN = fig(
@@ -2521,9 +2520,9 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
             axis=(-hx / reach, y_s / reach, 0.0),
         )
         for y_s in (Y_PAIR, -Y_PAIR)
-        for z in (levels[0], levels[-1])
+        for z in (z_crew + floors[i] for i in DNODE_DOORS)
     ]
-    z_np = levels[1] + TUBE_DZ  # the node's port: outboard, on its middle level
+    z_np = levels[len(levels) // 2] + TUBE_DZ  # the node's port: outboard, on its middle level
     neck = ri + SHELL_T + TUBE_STANDOFF + 0.3  # the tube's fixed collar reaches this far out, past the bumper
 
     def telescope(extended):
@@ -2564,7 +2563,8 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
             vx, vy = p[0], p[1] - y_s
             n = math.hypot(vx, vy)
             cage.append((p, (R_HULL * vx / n, y_s + R_HULL * vy / n, z)))
-    n_people = [at(S.place(_person(), (0.9, 0.3, levels[1]), turn_deg=200.0))]
+    n_people = [at(S.place(_person(), (0.9, 0.3, levels[len(levels) // 2]), turn_deg=200.0))]
+    n_ladder = at(_ladder(0.0, 0.0, levels[0], levels[-1] + 1.0))  # up the node's wells, level to level
 
     # --- openings: each tube's end is cut through the walls it meets, with a hatch where it enters a ship or room ---
     holes, frames, doors = {}, [], []
@@ -2588,7 +2588,7 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
     for nx in (hx, -hx):  # the docking nodes: each collar into a hull, and each port through the node's wall
         for y_s in (Y_PAIR, -Y_PAIR):
             d = np.array([-nx, y_s, 0.0]) / reach  # from the node's axis toward the ship's
-            for z in (levels[0] + TUBE_DZ, levels[-1] + TUBE_DZ):
+            for z in (z_crew + floors[i] + TUBE_DZ for i in DNODE_DOORS):
                 o = np.array([nx, 0.0, z])
                 cut(["pair-ring"], o + (reach - R_HULL) * d, d, HATCH_R)
                 hatch(o + (reach - R_HULL) * d, d, (0.0, 0.0, 1.0))
@@ -2908,7 +2908,7 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
             [
                 (
                     "inside",
-                    f"{2 * ri:.1f} m across, three levels, {area:.0f} m2 of floor",
+                    f"{2 * ri:.1f} m across, {len(levels)} levels, {zb1 - zb0 + 2 * DNODE_DOME:.1f} m long, {area:.0f} m2 of floor",
                     "assumed",
                     FIG["docking node inside radius"]["source"],
                 ),
@@ -2944,12 +2944,20 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
         ),
         Part(
             "node-decks",
-            "Docking node levels, three in each",
+            f"Docking node levels, {len(levels)} in each",
             "docking",
             "sandwich panel",
             both(at(S.merge([_disc(ri - 0.03, z - DECK_T, z, 64, WELL_R) for z in levels]))),
             "assumed",
-            [("heights", "level with three of the Starships' decks", "illustrative", "none")],
+            [
+                ("heights", f"level with {len(levels)} of the Starships' decks", "illustrative", "none"),
+                (
+                    "length",
+                    "five levels since the owner asked for longer nodes, 2026-12-07; they were three",
+                    "illustrative",
+                    "none",
+                ),
+            ],
             1000 * DECK_T,
         ),
         Part(
@@ -2962,7 +2970,7 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
             [
                 (
                     "where",
-                    "its lowest and highest levels open into both ships, two ways in from each",
+                    f"its levels at decks {DNODE_DOORS[0]} and {DNODE_DOORS[1]} open into both ships, two ways in from each",
                     "illustrative",
                     "none",
                 ),
@@ -3057,6 +3065,15 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
             both(S.merge(n_people)),
             "illustrative",
             [("why", "for scale", "illustrative", "none")],
+        ),
+        Part(
+            "node-ladders",
+            "Docking node ladders",
+            "docking",
+            "aluminium 6061",
+            both(n_ladder),
+            "illustrative",
+            [("where", "up the middle of each node, through the well in every level", "illustrative", "none")],
         ),
         Part(
             "crew-hatch-frames",
@@ -4213,7 +4230,7 @@ def summary() -> dict:
         f"as the shield. Its end bays hold {hv['supplies_kg'] / 1e3:.1f} t of reserve supplies, {HAVEN_RESERVE_DAYS:.0f} days for "
         f"the crew. A port to the international docking standard stands at each end, {hv['y_port']:.1f} m either side of the "
         f"axis. It weighs {hv['kg'] / 1e3:.0f} t, counted with the crew section; its own air and power are not modelled.",
-        f"Docking nodes. One in each valley between the hulls: three levels that both Starships open into, each with a port "
+        f"Docking nodes. One in each valley between the hulls: {len(DNODE_DECKS)} levels, two of which both Starships open into, each node with a port "
         f"at the end of a telescoping tube. Extended, the tube puts the port {-nd['port_x']:.1f} m from the axis, out where a "
         f"visitor can reach it without coming near the hulls; stowed, {-nd['stowed_x']:.1f} m. With the haven's two that makes four "
         f"places to dock. The two nodes weigh {dock_kg / 1e3:.1f} t and balance each other across the axis. The tubes' seals, "

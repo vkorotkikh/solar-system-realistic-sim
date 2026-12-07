@@ -303,7 +303,7 @@ def test_docking_node_fits_between_the_hulls_both_ships_open_into_it_and_its_por
         for p in parts:
             if p.group == "interior" and p.key.startswith(key) and not p.key.endswith(("windows", "people")):
                 V = p.mesh[0]
-                for deck in (drover.DNODE_DECKS[0], drover.DNODE_DECKS[-1]):
+                for deck in drover.DNODE_DOORS:
                     floor = d["crew"]["floors"][deck]
                     on = (V[:, 2] > floor + 0.01) & (V[:, 2] < floor + 2.4) & (np.hypot(V[:, 0], V[:, 1]) > 2.5)
                     bearing = np.degrees(np.arctan2(V[on, 1], V[on, 0])) % 360.0
