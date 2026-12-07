@@ -424,10 +424,18 @@ def test_each_docking_node_carries_an_armored_sensor_bay_clear_of_the_hulls_and_
         q = np.array([nd["x"] + nd["r_out"] * math.cos(a), nd["r_out"] * math.sin(a)])
         if q[0] <= -1.85:
             assert inside(q), q
-    assert top < nd["z_deck"] < nd["z_cap"] < nd["z_armor"]  # node, sensor deck, frame, armor: in that order forward
+    assert top < nd["z_deck"] < nd["z_ridge"] < nd["z_armor"]  # node, sensor deck, the frame's ridge, the armor's
+    assert nd["z_ridge"] - d["z_crew"] <= drover.NODE_NOSE_TOP  # under the valley thrusters
     armor = np.vstack([m[0] for m in drover.placed(by_key["node-armor"])])
-    low = armor[armor[:, 2] < top]  # only the sloping front plate reaches back past the node's end, outboard of it
-    assert (np.abs(low[:, 0]) > -nd["x"] + nd["r_out"]).all()
+    # the armor is a V: all of it lies on two faces that fall away at the armor's slope from a ridge over the node's axis
+    fall = np.abs(np.abs(armor[:, 0]) + nd["x"]) * math.tan(math.radians(drover.ARMOR_SLOPE))
+    assert np.abs(nd["z_armor"] - fall - armor[:, 2]).max() < 0.06  # a plate's thickness and the cap along the ridge
+    ridge = armor[armor[:, 2] > nd["z_armor"] - 0.03]
+    assert (
+        np.abs(np.abs(ridge[:, 0]) + nd["x"]).max() < 0.06 and np.ptp(ridge[:, 1]) > 2 * nd["r_out"]
+    )  # across the valley
+    low = armor[armor[:, 2] < top]  # only the outboard face's eave reaches back past the node's end, outboard of it
+    assert len(low) and (np.abs(low[:, 0]) > -nd["x"] + nd["r_out"]).all()
     assert len(d["holes"]["node-armor"]) == 8  # four ports in each node's armor
     keys = ("node-frame", "node-armor", "node-armor-blanket", "node-sensor-deck", "node-sensors", "node-radome")
     V = np.vstack([_along(by_key[k], 8) for k in keys])  # along every edge: a plate's corners alone say too little
