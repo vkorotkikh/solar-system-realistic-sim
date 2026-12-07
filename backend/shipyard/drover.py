@@ -240,6 +240,23 @@ LID_H = fig("blanket box lid height", 0.15, "m", "assumed", "none")
 BLANKET_T = fig("blanket thickness drawn", 0.002, "m", "illustrative", "a real blanket is thinner")
 BOOM_LEN = fig("array boom length", 1.2, "m", "assumed", "clears the collar and the tank's debris bumper")
 GIMBAL_KG = fig("array gimbal mass", 150.0, "kg", "assumed", "none")
+LM_ARRAYS = "Lockheed Martin's 2006 release on the station's arrays (search summary)"
+BLANKET_PANELS = fig(
+    "station blanket panels", 84, "", "summary", f"{LM_ARRAYS}: 84 panels a blanket, 82 of them with cells"
+)
+PANEL_CELLS = fig("cells a panel", 200, "", "summary", f"{LM_ARRAYS}: 200 cells a panel, 32,800 a wing")
+CELL = fig(
+    "solar cell size drawn",
+    0.08,
+    "m",
+    "assumed",
+    "Wikipedia's article on the station's power gives 8 cm squares, 'nearly 33,000' a wing (search summary)",
+)
+MAST_W = fig("array mast width", 0.7, "m", "assumed", "a square lattice that fits its canister")
+FAST_MAST = (
+    "Northrop Grumman on the station's FAST mast, a folding square truss: under 2.4 m stowed, over 35 m deployed "
+    "(search summary)"
+)
 WING_SPLIT = dict(blankets=0.55, mast=0.25, boxes=0.20)  # assumed shares of a wing's mass
 # --- the service compartment, sized like the station's Harmony node, and the docking ports ---
 NODE_R = fig(
@@ -313,7 +330,11 @@ MATERIALS.update(
         ),
         "person": (1000.0, "#e0b08c", ""),
         "hatch": (2800.0, "#e4c46a", "assumed: an aluminium hatch taken as a solid plate"),
-        "solar blanket": (1000.0, "#1f3f78", "not used: a blanket's mass is set from the station wing's"),
+        "solar blanket": (
+            1000.0,
+            "#e6ebf2",
+            "not used: a blanket's mass is set from the station wing's; the viewer draws its cells over this near-white",
+        ),
     }
 )
 
@@ -3667,6 +3688,23 @@ def shadow_clearance_m(points, d) -> float:
     return worst
 
 
+def _lattice_mast(x0, x1, w=MAST_W):
+    """A square lattice mast along x from x0 to x1, w across: four longerons, a square frame every w, and two
+    crossed wires in each face of each bay, as the station's folding mast is built."""
+    h = w / 2
+    c = [(h, h), (-h, h), (-h, -h), (h, -h)]
+    xs = np.linspace(x0, x1, max(2, int(round((x1 - x0) / w)) + 1))
+    rods = [((x0, y, z), (x1, y, z), 0.02, 6) for y, z in c]
+    rods += [((x, *c[k]), (x, *c[(k + 1) % 4]), 0.012, 6) for x in xs for k in range(4)]
+    rods += [
+        rod
+        for xa, xb in zip(xs, xs[1:])
+        for k in range(4)
+        for rod in (((xa, *c[k]), (xb, *c[(k + 1) % 4]), 0.004, 4), ((xa, *c[(k + 1) % 4]), (xb, *c[k]), 0.004, 4))
+    ]
+    return S.merge([S.tube(a, b, r, None, n) for a, b, r, n in rods])
+
+
 def arrays(d) -> tuple:
     """Eight solar array wings, four on each of two collars round the power module's wide frame.
 
@@ -3687,19 +3725,49 @@ def arrays(d) -> tuple:
     r_tip = r_blanket + blanket_len
     halves = [(gap / 2, gap / 2 + BLANKET_W), (-gap / 2 - BLANKET_W, -gap / 2)]
     blankets = S.merge([S.box(r_blanket, r_tip, -BLANKET_T / 2, BLANKET_T / 2, z0, z1) for z0, z1 in halves])
+    along = dict(axis=(1.0, 0.0, 0.0))  # a revolved piece's own z laid along the wing
     boxes = S.merge(
         [S.box(r_box, r_blanket, -BOX_DEPTH / 2, BOX_DEPTH / 2, z0, z1) for z0, z1 in halves]
         + [S.box(r_tip, r_tip + LID_H, -LID_H, LID_H, z0, z1) for z0, z1 in halves]
         + [
-            S.box(r_box, r_blanket, -0.4, 0.4, -0.4, 0.4),  # the mast's canister
+            S.place(_disc(0.42, 0.0, BOX_H, 32), (r_box, 0, 0), **along),  # the mast's canister
+            S.box(r_box + 0.08, r_box + 0.38, 0.42, 0.6, -0.12, 0.12),  # the motor that deploys and retracts the mast
             S.box(r_box, r_box + 0.2, -0.15, 0.15, 0.4, gap / 2),  # bars to the boxes
             S.box(r_box, r_box + 0.2, -0.15, 0.15, -gap / 2, -0.4),
             S.box(r_tip, r_tip + LID_H, -0.25, 0.25, -gap / 2, gap / 2),
         ]  # the tip fitting
     )
-    mast = S.tube((r_blanket, 0, 0), (r_tip, 0, 0), MAST_R, 0.003, 12)
-    gimbal = S.place(_disc(GIMBAL_R, 0.0, GIMBAL_LEN, 32), (r_joint, 0, 0), axis=(1, 0, 0))
-    boom = S.tube((r0, 0, 0), (r_joint, 0, 0), BOOM_R, 0.006, 16)
+    mast = S.merge(
+        [_lattice_mast(r_blanket, r_tip)]
+        + [  # a tension wire down each blanket's outer edge, from its box to its lid
+            S.tube((r_blanket, 0.0, s * (gap / 2 + BLANKET_W)), (r_tip, 0.0, s * (gap / 2 + BLANKET_W)), 0.006, None, 6)
+            for s in (1.0, -1.0)
+        ]
+    )
+    gimbal = S.merge(
+        [
+            S.place(_disc(GIMBAL_R, 0.0, GIMBAL_LEN, 32), (r_joint, 0, 0), **along),  # the fixed housing
+            S.place(
+                _disc(GIMBAL_R + 0.15, GIMBAL_LEN - 0.05, GIMBAL_LEN, 32), (r_joint, 0, 0), **along
+            ),  # the turning flange
+            S.place(_disc(0.12, 0.05, 0.42, 16), (r_joint, GIMBAL_R + 0.13, 0.0), **along),  # its drive motor
+            S.box(r_joint + 0.08, r_joint + 0.38, GIMBAL_R - 0.05, GIMBAL_R + 0.02, -0.1, 0.1),  # the motor's mount
+        ]
+    )
+    boom = S.merge(
+        [S.tube((r0, 0, 0), (r_joint, 0, 0), BOOM_R, 0.006, 16), S.box(r0, r0 + 0.04, -0.35, 0.35, -0.35, 0.35)]
+        + [  # a base plate on the collar, and four braces from its corners to the boom
+            S.tube((r0 + 0.04, sy * 0.3, sz * 0.3), (r0 + 0.7, sy * 0.1, sz * 0.1), 0.025, None, 8)
+            for sy in (1.0, -1.0)
+            for sz in (1.0, -1.0)
+        ]
+    )
+    panel = (ISS_WING_LEN - BOX_H - LID_H) / BLANKET_PANELS  # the station's panel, fold to fold
+    n_panels = round(blanket_len / panel)
+    SURFACES["array-blankets"] = dict(
+        kind="solar", x0=r_blanket, panel=panel, half_gap=gap / 2, width=BLANKET_W, rows=5, cols=40, cell=CELL
+    )
+    SURFACES.update({k: dict(kind="steel") for k in ("array-boxes", "array-gimbals", "array-booms", "array-collar")})
     per_ring = N_WINGS // len(ARRAY_RINGS)
     places = [
         (0.0, 0.0, z, turn + 360.0 * i / per_ring)
@@ -3776,6 +3844,15 @@ def arrays(d) -> tuple:
                 ),
                 share("blankets"),
                 shadow,
+                (
+                    "cells",
+                    f"{n_panels} panels a blanket, {PANEL_CELLS} cells a panel: {2 * n_panels * PANEL_CELLS:,} a wing, "
+                    f"{N_WINGS * 2 * n_panels * PANEL_CELLS:,} in all",
+                    "derived",
+                    f"the station's panel, {1000 * panel:.0f} mm fold to fold ({LM_ARRAYS}); drawn as {CELL * 100:.0f} cm cells "
+                    "in 5 rows of 40, with copper bus strips down the long edges",
+                ),
+                ("back", "amber polyimide film, as the station's", "illustrative", "none"),
                 ("thickness drawn", "2 mm", "illustrative", "a real blanket is thinner"),
             ],
             1000 * BLANKET_T,
@@ -3793,9 +3870,17 @@ def arrays(d) -> tuple:
                 ("length", f"{blanket_len:.1f} m", "derived", "the blankets' length"),
                 (
                     "shape",
-                    f"a {2000 * MAST_R:.0f} mm tube",
-                    "illustrative",
-                    "the station's mast is a folding lattice; its size is not stated",
+                    f"a square lattice {MAST_W} m across: four longerons, a frame every {MAST_W} m and crossed wires in "
+                    "each bay; a tension wire down each blanket's outer edge",
+                    "assumed",
+                    FAST_MAST,
+                ),
+                (
+                    "stowed",
+                    f"the station's stows in under 2.4 m for 35 m; one {blanket_len:.0f} m long would need a canister about "
+                    f"{2.4 * blanket_len / 35:.0f} m long, longer than the one drawn",
+                    "derived",
+                    FAST_MAST,
                 ),
                 share("mast"),
             ],
@@ -3830,9 +3915,17 @@ def arrays(d) -> tuple:
             [
                 (
                     "job",
-                    "turns the wing about its mast to face the Sun",
+                    "a motor turns the wing about its mast to face the Sun; another, on the mast's canister, deploys the "
+                    "mast and pulls it back in before a burn",
                     "illustrative",
-                    "the station calls this the beta gimbal",
+                    "the station's beta gimbals and mast canisters do these jobs",
+                ),
+                (
+                    "pointing",
+                    "coasting end-on to the Sun, every wing can be turned square to it; with the Sun broadside the wings, "
+                    "45 degrees off its line, get at best 71% of the light",
+                    "derived",
+                    "a wing turns only about its own length: the cosine left is the square root of 1 - (Sun . wing)^2",
                 ),
                 ("mass", f"{GIMBAL_KG:.0f} kg", "assumed", "none"),
             ],
@@ -3885,6 +3978,9 @@ def arrays(d) -> tuple:
         clear_of_ports=clear_of_ports,
         power=power,
         span=2 * (r_tip + LID_H),
+        root_r=r_joint,
+        panel=panel,
+        cells=N_WINGS * 2 * n_panels * PANEL_CELLS,
     )
 
 
@@ -4143,6 +4239,33 @@ def views() -> list:
             note=f"Eight wings laid out like the space station's, {a['span']:.0f} m tip to tip, four on each of two collars "
             f"round the power module's wide frame, turned 45 degrees off the haven's ports. {ARRAY_AREA:,.0f} m2 of blanket give {a['power'][MARS_AU] / 1e3:.0f} kW at Mars against the "
             f"{POWER_NEED_W / 1e3:.0f} kW the ship needs. Each turns on its gimbal to face the Sun, and rolls up for a burn.",
+        ),
+        dict(
+            key="array-root",
+            label="A wing's root: mount, gimbal and mast",
+            target=(*(np.array([1.0, 1.0]) * (a["root_r"] + 0.6) / math.sqrt(2.0)), a["z"][0]),
+            eye=(*(np.array([1.0, 1.0]) * (a["root_r"] + 0.6) / math.sqrt(2.0) + [-4.2, 1.2]), a["z"][0] - 3.2),
+            cut=None,
+            note="Each wing stands on a boom from the collar round the power module's frame, braced at its base plate. At "
+            "the boom's end the beta gimbal: a motor on its side turns the wing about its length to face the Sun. Then "
+            "the mast's canister, with the motor that deploys the mast and pulls it back in before a burn, between "
+            "the two blanket boxes; the lattice mast runs out between the blankets to the lids at the tip.",
+        ),
+        dict(
+            key="array-cells",
+            label="Solar cells, close up",
+            target=(*(np.array([1.0, 1.0]) * 14.0 / math.sqrt(2.0)), a["z"][0] + 3.6),
+            eye=(
+                *(
+                    np.array([1.0, 1.0]) * 14.0 / math.sqrt(2.0)
+                    + np.array([-1.0, 1.0]) * 2.6 / math.sqrt(2.0)
+                    + [0.9, 0.9]
+                ),
+                a["z"][0] + 2.6,
+            ),
+            cut=None,
+            note=f"The blankets carry the station's pattern: panels {1000 * a['panel']:.0f} mm fold to fold, {PANEL_CELLS} cells "
+            f"to a panel, a copper bus strip down each long edge. {a['cells']:,} cells in all. The back is amber film.",
         ),
     ]
 
