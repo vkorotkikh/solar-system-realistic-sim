@@ -409,3 +409,36 @@ def test_every_crew_tube_opens_through_the_walls_it_meets_and_the_haven_reaches_
         assert up[:, 2].min() <= floor + 0.01 and up[:, 2].max() >= apex
     ship_ladders = np.vstack([m[0] for m in drover.placed(by_key["pair-ladders"])])
     assert ship_ladders[:, 2].min() <= apex + 0.11  # each ship's own ladder starts at its aft dome's hatch
+
+
+def test_each_docking_node_carries_an_armored_sensor_bay_clear_of_the_hulls_and_the_valley_thrusters():
+    parts, d = drover.ship()
+    by_key = {p.key: p for p in parts}
+    nd = d["node"]
+    top = nd["z"][1] + drover.DNODE_DOME  # the node's forward end
+    cap = np.array(nd["cap"])
+    edges = np.roll(cap, -1, axis=0) - cap
+    inside = lambda q: all(e[0] * (q - c)[1] - e[1] * (q - c)[0] >= -1e-9 for c, e in zip(cap, edges))  # noqa: E731
+    # the plates cover the node's forward end, out to 1.8 m from the ships' centre plane where the tube between them runs
+    for a in np.linspace(0.0, 2 * math.pi, 72, endpoint=False):
+        q = np.array([nd["x"] + nd["r_out"] * math.cos(a), nd["r_out"] * math.sin(a)])
+        if q[0] <= -1.85:
+            assert inside(q), q
+    assert top < nd["z_deck"] < nd["z_cap"] < nd["z_armor"]  # node, sensor deck, frame, armor: in that order forward
+    armor = np.vstack([m[0] for m in drover.placed(by_key["node-armor"])])
+    low = armor[armor[:, 2] < top]  # only the sloping front plate reaches back past the node's end, outboard of it
+    assert (np.abs(low[:, 0]) > -nd["x"] + nd["r_out"]).all()
+    assert len(d["holes"]["node-armor"]) == 8  # four ports in each node's armor
+    keys = ("node-frame", "node-armor", "node-armor-blanket", "node-sensor-deck", "node-sensors", "node-radome")
+    V = np.vstack([_along(by_key[k], 8) for k in keys])  # along every edge: a plate's corners alone say too little
+    for y_s in (drover.Y_PAIR, -drover.Y_PAIR):  # nothing goes into a hull further than a tie's end
+        assert np.hypot(V[:, 0], V[:, 1] - y_s).min() > drover.R_HULL - drover.STRUT_R
+    # nor into the 20 degree cone of either thruster that fires across each valley
+    pods = [m[0].mean(axis=0) for m in drover.placed(by_key["pair-thrusters"])]
+    for c in (c for c in pods if abs(c[1]) < drover.Y_PAIR):
+        axis = np.array([c[0], c[1] - math.copysign(drover.Y_PAIR, c[1]), 0.0])
+        axis /= np.linalg.norm(axis)
+        w = V - c
+        along = w @ axis
+        off = np.linalg.norm(w - along[:, None] * axis, axis=1)
+        assert not ((along > 0) & (off < math.tan(math.radians(20.0)) * along + 0.3)).any(), c

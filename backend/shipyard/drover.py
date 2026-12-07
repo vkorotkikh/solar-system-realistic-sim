@@ -2198,10 +2198,11 @@ def _hatch(at, into, hinge, open_deg=90.0):
 NODE_FRAME_OUT = 1.2  # the node frame's outboard face, this far beyond the node's bumper
 NODE_NOSE_TOP = fig(
     "docking node frame's forward end",
-    35.0,
+    34.6,
     "m",
     "assumed",
-    "up the Starships from their skirts: the two thrusters in each valley fire across it 1.4 m higher",
+    "up the Starships from their skirts: the two thrusters in each valley fire across it 1.8 m higher, clear of the "
+    "armor by more than a 20 degree cone",
 )
 ARMOR_T = fig(
     "docking node armor plate",
@@ -2714,6 +2715,8 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
     xi, yi = -1.8, Y_PAIR - math.sqrt((R_HULL + 0.4) ** 2 - 1.8**2)  # the cap's inboard corner, 0.4 m off the hull
     top = [O(-1, z_cap)[:2], Sd(-1, z_cap)[:2], (xi, -yi)]
     top += [(x, -y) for x, y in top[::-1]]  # the cap's outline, round from the outboard corner on -y
+    yp = Y_PAIR - math.sqrt((R_HULL + 0.1) ** 2 - xi**2)  # thin plates reach on past the tubes, to 0.1 m off the hull
+    shield = top[:2] + [(xi, -yp), (xi, yp)] + top[-2:]
     nose = []
     for s in (1.0, -1.0):
         nose += [(O(s, stations[0]), O(s, z_bay)), (O(s, z_bay), O(s, z_cap)), (Sd(s, stations[0]), Sd(s, z_cap))]
@@ -2739,7 +2742,7 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
     z_blk = z_cap + STRUT_R + 0.01
     z_arm = z_blk + WHIPPLE_BLANKET_T + ARMOR_GAP
     cuts = [top[0][0] - 0.01, -4.6, -3.6, -2.7, 0.0]
-    panels = [_clip_x(top, a + 0.01, b - 0.01) for a, b in zip(cuts, cuts[1:])]  # plates with a seam between
+    panels = [_clip_x(shield, a + 0.01, b - 0.01) for a, b in zip(cuts, cuts[1:])]  # plates with a seam between
     slope = [O(-1, z_bay), O(1, z_bay), O(1, z_cap), O(-1, z_cap)]
     n_slope = np.cross(np.subtract(slope[1], slope[0]), np.subtract(slope[3], slope[0]))
     n_slope = n_slope / np.linalg.norm(n_slope) * (1 if n_slope[0] < 0 else -1)  # facing outboard and forward
@@ -2749,7 +2752,7 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
         + [_plate(lift(slope, STRUT_R + 0.02 + WHIPPLE_BLANKET_T + ARMOR_GAP), ARMOR_T, n_slope)]
     )
     armor_blanket = S.merge(
-        [_plate([(x, y, z_blk) for x, y in top], WHIPPLE_BLANKET_T, (0, 0, 1))]
+        [_plate([(x, y, z_blk) for x, y in shield], WHIPPLE_BLANKET_T, (0, 0, 1))]
         + [_plate(lift(slope, STRUT_R + 0.02), WHIPPLE_BLANKET_T, n_slope)]
     )
     armor_m2 = sum(S.volume(_plate([(x, y, 0.0) for x, y in pnl], 1.0)) for pnl in panels) + 0.5 * float(
@@ -2782,8 +2785,8 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
     for s in (1.0, -1.0):  # cameras at the outboard corners, looking outboard and forward
         cx, cy = top[0][0] + 0.35, s * (abs(top[0][1]) - 0.35)
         sensors += [
-            S.place(_disc(0.1, z_on, z_on + 0.35, 16), (cx, cy, 0.0)),
-            S.place(_disc(0.08, 0.0, 0.3, 16), (cx, cy, z_on + 0.35), axis=(-1.0, 0.0, 1.0)),
+            S.place(_disc(0.1, z_on, z_on + 0.15, 16), (cx, cy, 0.0)),  # low, out of the valley thrusters' plumes
+            S.place(_disc(0.08, 0.0, 0.3, 16), (cx, cy, z_on + 0.15), axis=(-1.0, 0.0, 1.0)),
         ]
     sensors += [
         S.box(x - 0.25, x + 0.25, y - 0.25, y + 0.25, z_on, z_on + 0.03) for x, y in ((-3.0, 0.4), (-2.3, -1.25))
@@ -3448,6 +3451,10 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
             port_x=x_port,
             port_z=z_np,
             stowed_x=hx - stowed_r,
+            cap=shield,
+            z_cap=z_cap,
+            z_armor=z_arm,
+            z_deck=z_deck,
         ),
         holes=holes,
         n_hatches=len(doors),
@@ -4415,7 +4422,7 @@ def views() -> list:
             cut=("across", zc0 + NODE_NOSE_TOP - 0.02),
             note="Under the armor, on a deck over the node's top: the debris radar's array under its radome, the telescope, "
             "the lidar, the particle telescope and neutron spectrometer for space weather, and the bay's electronics. The "
-            "bay stops 1.4 m below the two thrusters that fire across each valley.",
+            f"bay stops {SS.Z_NOSE - 2.0 - NODE_NOSE_TOP:.1f} m below the two thrusters that fire across each valley.",
         ),
         dict(
             key="docking-tube",
