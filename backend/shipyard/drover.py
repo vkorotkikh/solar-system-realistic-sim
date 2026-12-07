@@ -873,7 +873,7 @@ ROOM_NAMES = dict(
     observation="observation deck",
 )
 TUNNEL_DECKS = (1, 13)  # decks joined by a wide tube between the ships, counted from the aft dome
-OUTFIT = {  # furniture drawn as solid blocks: colour, and its mass over the block's volume [kg/m3], all assumed
+OUTFIT = {  # furniture: colour, and its mass over the space each piece takes up [kg/m3], all assumed
     "racks": ("#8d96a3", 250.0, "equipment racks; a loaded station rack is about 700 kg in 1.6 m3 (recalled)"),
     "stores": ("#b8a27a", 60.0, "empty shelving; what it holds is not counted"),
     "hygiene": ("#d3e2ec", 100.0, "cubicles, mostly air"),
@@ -888,67 +888,267 @@ OUTFIT = {  # furniture drawn as solid blocks: colour, and its mass over the blo
 }
 MATERIALS.update({f"outfitting: {k}": (rho, c, f"assumed: {note}") for k, (c, rho, note) in OUTFIT.items()})
 MATERIALS.update({"window glass": (2500.0, "#14304f", "handbook value, recalled")})
-PERSON = [(0, 0), (0.11, 0), (0.13, 1.3), (0.13, 1.5), (0.06, 1.56), (0.09, 1.75), (0, 1.8)]
 AISLE = 30.0  # degrees either side of the inboard side (-y, 270 degrees) kept clear for the tunnels
 
 
-def _around(n, r_out, depth, width, height, z0, arc=(270.0 + AISLE, 270.0 - AISLE + 360.0)):
-    """n blocks against the wall, spread evenly over the arc (degrees). A block's flat back is set in from the
-    curved wall at r_out so that its corners, the part nearest the wall, still clear it."""
+def _block(x0, x1, w, z0, h, i=0):
+    """A plain block: x from its front x0 to its back x1 against the wall, w across, h tall from z0."""
+    return S.box(x0, x1, -w / 2, w / 2, z0, z0 + h)
+
+
+def _around(n, r_out, depth, width, height, z0, arc=(270.0 + AISLE, 270.0 - AISLE + 360.0), maker=_block):
+    """n pieces against the wall, spread evenly over the arc (degrees), each made by `maker` in a frame with its
+    back flat at x1 and its front at x0. The back is set in from the curved wall at r_out so that its corners, the
+    part nearest the wall, still clear it."""
     back = math.sqrt(max(r_out**2 - (width / 2) ** 2, 0.0))
     if back - depth < WELL_R + 0.3 or n < 1:
         return []
     step = (arc[1] - arc[0]) / n
-    box = S.box(back - depth, back, -width / 2, width / 2, z0, z0 + height)
-    return [S.place(box, turn_deg=arc[0] + (i + 0.5) * step) for i in range(n)]
+    return [
+        S.place(maker(back - depth, back, width, z0, height, i), turn_deg=arc[0] + (i + 0.5) * step) for i in range(n)
+    ]
 
 
 def _fits(r_out, depth, width, gap, arc=360.0 - 2 * AISLE):
-    """How many blocks of that width fit side by side round the wall."""
+    """How many pieces of that width fit side by side round the wall."""
     return max(0, int(math.radians(arc) * (r_out - depth) / (width + gap)))
 
 
-def _furnish(kind, z0, wall):
-    """The furniture of one deck: material -> meshes, people and windows, in the ship's frame.
+def _person():
+    """A standing figure 1.8 m tall facing +x, feet at z = 0: legs, body, arms and head."""
+    legs = [S.tube((0.0, y, 0.06), (0.0, y, 0.88), 0.075, None, 10) for y in (-0.1, 0.1)]
+    feet = [S.box(-0.06, 0.2, y - 0.05, y + 0.05, 0.0, 0.07) for y in (-0.1, 0.1)]
+    body = [S.box(-0.11, 0.11, -0.19, 0.19, 0.86, 1.46), S.tube((0.0, 0.0, 1.44), (0.0, 0.0, 1.56), 0.05, None, 10)]
+    arms = [S.tube((0.0, s * 0.24, 1.42), (0.06, s * 0.27, 0.82), 0.045, None, 10) for s in (-1.0, 1.0)]
+    head = S.place(_ball(0.11, 16), (0.01, 0.0, 1.67))
+    return S.merge(legs + feet + body + arms + [head])
 
-    `wall(z)` is the inside radius of the hull at height z. Every block is kept inside the hull at its top.
+
+def _rack(x0, x1, w, z0, h, i=0, rows=4):
+    """An equipment rack: a cabinet between two front posts, its face a stack of panels, each with a handle."""
+    e = 0.04
+    out = [S.box(x0 + e, x1, -w / 2, w / 2, z0, z0 + h)]
+    out += [S.box(x0, x0 + e, -w / 2, -w / 2 + 0.05, z0, z0 + h), S.box(x0, x0 + e, w / 2 - 0.05, w / 2, z0, z0 + h)]
+    ph = h / rows
+    for k in range(rows):
+        za, zc = z0 + k * ph, z0 + (k + 0.5) * ph
+        out.append(S.box(x0 + 0.01, x0 + e, -w / 2 + 0.07, w / 2 - 0.07, za + 0.02, za + ph - 0.02))
+        out.append(S.box(x0 - 0.03, x0 + 0.01, -0.12, 0.12, zc - 0.015, zc + 0.015))
+    return S.merge(out)
+
+
+def _shelves(x0, x1, w, z0, h, i=0):
+    """Open shelving: four posts, five shelves, and soft stowage bags on all but the top one."""
+    t = 0.03
+    out = [S.box(x, x + t, y, y + t, z0, z0 + h) for x in (x0, x1 - t) for y in (-w / 2, w / 2 - t)]
+    zs = np.linspace(z0 + 0.05, z0 + h - t, 5)
+    out += [S.box(x0, x1, -w / 2, w / 2, z, z + t) for z in zs]
+    for z in zs[:-1]:
+        out += [
+            S.box(x0 + 0.08, x1 - 0.05, ya, yb, z + t, z + t + 0.75 * (zs[1] - zs[0]))
+            for ya, yb in ((-w / 2 + 0.05, -0.02), (0.02, w / 2 - 0.05))
+        ]
+    return S.merge(out)
+
+
+def _cubicle(x0, x1, w, z0, h, i=0):
+    """A washroom cubicle: walls on three sides, a doorway in the front, and a toilet or, every other one, a shower."""
+    t, door = 0.03, 0.65
+    out = [S.box(x0, x1, y, y + t, z0, z0 + h) for y in (-w / 2, w / 2 - t)] + [
+        S.box(x1 - t, x1, -w / 2, w / 2, z0, z0 + h)
+    ]
+    out += [S.box(x0, x0 + t, -w / 2, -door / 2, z0, z0 + h), S.box(x0, x0 + t, door / 2, w / 2, z0, z0 + h)]
+    out.append(S.box(x0, x0 + t, -door / 2, door / 2, z0 + 2.0, z0 + h))  # over the doorway
+    if i % 2:
+        out += [
+            S.box(x0 + 0.05, x1 - 0.05, -w / 2 + 0.05, w / 2 - 0.05, z0, z0 + 0.06),  # the tray
+            S.tube((x1 - t, 0.0, z0 + 1.95), (x1 - 0.3, 0.0, z0 + 1.95), 0.02, None, 8),
+            S.place(_disc(0.1, -0.03, 0.0, 16), (x1 - 0.3, 0.0, z0 + 1.95)),  # the shower head
+        ]
+    else:
+        out += [
+            S.place(_disc(0.19, 0.0, 0.42, 20), (x1 - 0.4, 0.0, z0)),  # the toilet
+            S.box(x1 - 0.2, x1 - t, -0.22, 0.22, z0 + 0.3, z0 + 0.8),  # its tank
+            S.box(x0 + 0.1, x0 + 0.45, -w / 2 + t, -w / 2 + 0.4, z0 + 0.8, z0 + 0.95),  # a basin
+        ]
+    return S.merge(out)
+
+
+def _bed(x0, x1, w, z0, h, i=0):
+    """A bunk's mattress and pillow, on the frame `_bed_frame` draws."""
+    return S.merge(
+        [
+            S.box(x0 + 0.03, x1 - 0.03, -w / 2 + 0.03, w / 2 - 0.03, z0, z0 + 0.16),
+            S.box(x0 + 0.12, x1 - 0.12, w / 2 - 0.45, w / 2 - 0.08, z0 + 0.16, z0 + 0.24),
+        ]
+    )
+
+
+def _bed_frame(x0, x1, w, z0, h, i=0):
+    """A bunk's base with drawers, and a locker on the wall above it."""
+    return S.merge(
+        [S.box(x0, x1, -w / 2, w / 2, z0 - 0.35, z0), S.box(x1 - 0.35, x1, -0.6, 0.6, z0 + 0.95, z0 + 1.45)]
+        + [S.box(x0 - 0.02, x0, y - 0.35, y + 0.35, z0 - 0.3, z0 - 0.05) for y in (-0.45, 0.45)]
+    )
+
+
+def _counter(x0, x1, w, z0, h, i=0):
+    """A galley counter: cabinets with two doors over a toe-kick, a worktop, and wall cupboards above."""
+    out = [
+        S.box(x0 + 0.1, x1, -w / 2, w / 2, z0, z0 + 0.1),
+        S.box(x0 + 0.04, x1, -w / 2, w / 2, z0 + 0.1, h + z0 - 0.05),
+    ]
+    out.append(S.box(x0, x1, -w / 2, w / 2, z0 + h - 0.05, z0 + h))  # the worktop
+    for ya, yb in ((-w / 2 + 0.02, -0.01), (0.01, w / 2 - 0.02)):
+        out.append(S.box(x0 + 0.02, x0 + 0.04, ya, yb, z0 + 0.14, z0 + h - 0.09))
+        out.append(S.box(x0, x0 + 0.02, (ya + yb) / 2 - 0.08, (ya + yb) / 2 + 0.08, z0 + h - 0.2, z0 + h - 0.17))
+    out.append(S.box(x1 - 0.35, x1, -w / 2, w / 2, z0 + 1.5, z0 + 2.1))  # wall cupboards
+    return S.merge(out)
+
+
+def _sofa(x0, x1, w, z0, h, i=0):
+    """A sofa: base and seat cushions, a back against the wall, and an arm at each end."""
+    out = [S.box(x0 + 0.05, x1, -w / 2, w / 2, z0, z0 + 0.3), S.box(x1 - 0.22, x1, -w / 2, w / 2, z0 + 0.3, z0 + h)]
+    out += [
+        S.box(x0 + 0.02, x1 - 0.2, a, b, z0 + 0.3, z0 + 0.45) for a, b in ((-w / 2 + 0.17, -0.01), (0.01, w / 2 - 0.17))
+    ]
+    out += [S.box(x0, x1, a, b, z0, z0 + 0.62) for a, b in ((-w / 2, -w / 2 + 0.15), (w / 2 - 0.15, w / 2))]
+    return S.merge(out)
+
+
+def _low_table(x0, x1, w, z0, h, i=0):
+    """A low table in front of a sofa."""
+    return S.merge(
+        [
+            S.box(x0 - 0.8, x0 - 0.3, -0.45, 0.45, z0 + 0.36, z0 + 0.4),
+            S.box(x0 - 0.6, x0 - 0.5, -0.2, 0.2, z0, z0 + 0.36),
+        ]
+    )
+
+
+def _desk(x0, x1, w, z0, h, i=0):
+    """A control console: a desk with a recess for the knees, its top, and two screens standing at the back."""
+    out = [S.box(x0 + 0.3, x1, -w / 2, w / 2, z0, z0 + 0.7), S.box(x0, x1, -w / 2, w / 2, z0 + 0.7, z0 + 0.74)]
+    out += [S.box(x0, x0 + 0.3, y - 0.03, y + 0.03, z0, z0 + 0.7) for y in (-w / 2 + 0.03, w / 2 - 0.03)]
+    out += [
+        S.box(x1 - 0.12, x1 - 0.08, a, b, z0 + 0.78, z0 + h) for a, b in ((-w / 2 + 0.03, -0.01), (0.01, w / 2 - 0.03))
+    ]
+    return S.merge(out)
+
+
+def _chair(x0, x1, w, z0, h, i=0):
+    """A swivel chair facing the console: a post on a foot, the seat and its back."""
+    xc = (x0 + x1) / 2
+    return S.merge(
+        [
+            S.place(_disc(0.25, 0.0, 0.04, 16), (xc, 0.0, z0)),
+            S.tube((xc, 0.0, z0 + 0.04), (xc, 0.0, z0 + 0.42), 0.03, None, 8),
+            S.box(x0, x1, -w / 2, w / 2, z0 + 0.42, z0 + 0.5),
+            S.box(x0, x0 + 0.06, -w / 2, w / 2, z0 + 0.5, z0 + 1.05),
+        ]
+    )
+
+
+def _bench(x0, x1, w, z0, h, i=0):
+    """A workbench: a thick top on four legs, a shelf below, a vice at one end and a tool board on the wall above."""
+    out = [
+        S.box(x0, x1, -w / 2, w / 2, z0 + h - 0.06, z0 + h),
+        S.box(x0 + 0.05, x1, -w / 2, w / 2, z0 + 0.15, z0 + 0.18),
+    ]
+    out += [
+        S.box(x, x + 0.05, y, y + 0.05, z0, z0 + h - 0.06)
+        for x in (x0 + 0.02, x1 - 0.05)
+        for y in (-w / 2, w / 2 - 0.05)
+    ]
+    out.append(S.box(x0 - 0.05, x0 + 0.15, w / 2 - 0.3, w / 2 - 0.1, z0 + h, z0 + h + 0.12))  # the vice
+    out.append(S.box(x1 - 0.03, x1, -w / 2, w / 2, z0 + h + 0.25, z0 + h + 1.0))  # the tool board
+    return S.merge(out)
+
+
+def _grow_rack(r0, r1, z0):
+    """A grow rack standing out from the wall, in its own frame along +x: posts and a lamp over each of four trays
+    (returned first), and the trays with their plants (second)."""
+    frame, green = [], []
+    frame += [S.box(x, x + 0.04, y, y + 0.04, z0, z0 + 1.9) for x in (r0, r1 - 0.04) for y in (-0.3, 0.26)]
+    for k in range(4):
+        z = z0 + 0.15 + 0.45 * k
+        frame.append(S.box(r0, r1, -0.27, 0.27, z + 0.36, z + 0.38))  # the lamp over this tray
+        green.append(S.box(r0 + 0.02, r1 - 0.02, -0.27, 0.27, z, z + 0.05))  # the tray
+        for j, x in enumerate(np.arange(r0 + 0.1, r1 - 0.15, 0.22)):  # plants of uneven height
+            green.append(S.box(x, x + 0.16, -0.22, 0.22, z + 0.05, z + 0.12 + 0.08 * ((j * 7 + k * 3) % 4) / 3))
+    return S.merge(frame), S.merge(green)
+
+
+def _furnish(kind, z0, wall):
+    """The furniture of one deck, in the ship's frame: material -> [(mesh, the space it takes, m3)], people and
+    windows. A piece's mass is the space it takes times its material's density, as when it was drawn as a block.
+
+    `wall(z)` is the inside radius of the hull at height z. Every piece is kept inside the hull at its top.
     """
     out, people, windows = {}, [], []
-    add = lambda mat, meshes: out.setdefault(mat, []).extend(meshes)  # noqa: E731
 
-    def person(r, turn, dz=0.0):  # a 1.8 m figure, kept clear of the hull at head height
+    def add(mat, meshes, each=None):  # each: the space one piece takes; none given, the mesh's own volume
+        out.setdefault(mat, []).extend((m, S.volume(m) if each is None else each) for m in meshes)
+
+    def against(mat, n, r_out, depth, width, height, maker, zz=None, arc=None, counted=True):
+        a = {} if arc is None else {"arc": arc}
+        ms = _around(n, r_out, depth, width, height, z0 if zz is None else zz, maker=maker, **a)
+        add(mat, ms, depth * width * height if counted else 0.0)
+
+    def person(r, turn, dz=0.0):  # a 1.8 m figure, kept clear of the hull at head height, facing the axis
         r = min(r, wall(z0 + dz + 1.8) - 0.2)
-        return S.place(S.place(S.revolve(PERSON, 16), (r, 0.0, z0 + dz)), turn_deg=turn)
+        return S.place(S.place(_person(), (r, 0.0, z0 + dz), turn_deg=180.0), turn_deg=turn)
 
     r_low, r_top = wall(z0) - 0.05, wall(z0 + 2.2) - 0.05
-    rw = min(r_low, r_top)  # wall radius for a block 2.2 m tall
+    rw = min(r_low, r_top)  # wall radius for a piece 2.2 m tall
     if kind in ("service", "storage", "workshop"):
-        mat, depth, width = {
-            "service": ("racks", 0.9, 1.05),
-            "storage": ("stores", 1.1, 1.2),
-            "workshop": ("racks", 0.8, 1.6),
+        mat, depth, width, maker = {
+            "service": ("racks", 0.9, 1.05, _rack),
+            "storage": ("stores", 1.1, 1.2, _shelves),
+            "workshop": ("racks", 0.8, 1.6, _bench),
         }[kind]
         h = 0.9 if kind == "workshop" else 2.0
-        add(mat, _around(_fits(rw, depth, width, 0.1), rw, depth, width, h, z0))
+        against(mat, _fits(rw, depth, width, 0.1), rw, depth, width, h, maker)
     elif kind == "hygiene" and rw - 1.3 > WELL_R + 0.3:
-        add("hygiene", _around(6, rw, 1.3, 1.3, 2.2, z0))
+        against("hygiene", 6, rw, 1.3, 1.3, 2.2, _cubicle)
     elif kind == "sleep" and rw - 2.2 > WELL_R + 0.3:
         n, span = 8, 360.0 - 2 * AISLE
+        walls = []
         for i in range(n + 1):  # partitions between cabins
-            add(
-                "cabins",
-                [S.place(S.box(rw - 2.2, rw, -0.025, 0.025, z0, z0 + 2.2), turn_deg=270 + AISLE + i * span / n)],
-            )
-        add("bunks", _around(n, rw - 0.05, 0.9, 1.9, 0.25, z0 + 0.35))
+            walls.append(S.place(S.box(rw - 2.2, rw, -0.025, 0.025, z0, z0 + 2.2), turn_deg=270 + AISLE + i * span / n))
+        half = math.radians(span / n / 2)
+        r_f = (rw - 2.2) * math.cos(half)
+        y_f = (rw - 2.2) * math.sin(half)
+        front = S.merge(  # each cabin's front wall, with a doorway
+            [
+                S.box(r_f - 0.025, r_f + 0.025, -y_f, -0.36, z0, z0 + 2.2),
+                S.box(r_f - 0.025, r_f + 0.025, 0.36, y_f, z0, z0 + 2.2),
+                S.box(r_f - 0.025, r_f + 0.025, -0.36, 0.36, z0 + 2.0, z0 + 2.2),
+            ]
+        )
+        walls += [S.place(front, turn_deg=270 + AISLE + (i + 0.5) * span / n) for i in range(n)]
+        add("cabins", walls)
+        against("cabins", n, rw - 0.05, 0.9, 1.9, 0.25, _bed_frame, z0 + 0.35, counted=False)
+        against("bunks", n, rw - 0.05, 0.9, 1.9, 0.25, _bed, z0 + 0.35)
         port = S.place(_disc(0.22, 0.0, 0.03, 32), (R_HULL, 0.0, z0 + 1.4), axis=(1.0, 0.0, 0.0))
         windows += [S.place(port, turn_deg=270 + AISLE + (i + 0.5) * span / n) for i in range(n)]
     elif kind == "galley":
-        add("galley", _around(_fits(rw, 0.7, 1.2, 0.15), rw, 0.7, 1.2, 0.95, z0))
+        against("galley", _fits(rw, 0.7, 1.2, 0.15), rw, 0.7, 1.2, 0.95, _counter)
         add("galley", [_disc(2.1, z0 + 0.72, z0 + 0.76, 64, 1.3), _disc(1.65, z0, z0 + 0.72, 64, 1.55)])
+        stool = S.merge(
+            [
+                S.place(_disc(0.18, 0.0, 0.03, 16), (2.45, 0.0, z0)),
+                S.tube((2.45, 0.0, z0 + 0.03), (2.45, 0.0, z0 + 0.6), 0.025, None, 8),
+                S.place(_disc(0.18, 0.6, 0.66, 16), (2.45, 0.0, z0)),
+            ]
+        )
+        add("galley", [S.place(stool, turn_deg=a) for a in range(15, 360, 30) if not 270 - AISLE < a < 270 + AISLE])
         people.append(person(2.4, 60))
     elif kind in ("communal", "lounge", "observation"):
         r_couch = min(r_low, wall(z0 + 0.8) - 0.05)
-        add("lounge", _around(min(6, _fits(r_couch, 0.8, 1.8, 0.4)), r_couch, 0.8, 1.8, 0.8, z0))
+        n = min(6, _fits(r_couch, 0.8, 1.8, 0.4))
+        against("lounge", n, r_couch, 0.8, 1.8, 0.8, _sofa)
+        against("lounge", n, r_couch, 0.8, 1.8, 0.8, _low_table, counted=False)
         people.append(person(2.2, 120))
         if kind != "observation":  # a band of windows on the outboard side, as on the cutaway's communal deck
             pane = S.box(R_HULL, R_HULL + 0.03, -0.35, 0.35, z0 + 0.5, z0 + 2.2)
@@ -957,23 +1157,57 @@ def _furnish(kind, z0, wall):
             windows += [S.place(pane, turn_deg=90.0 + a) for a in np.arange(-spread, spread + 1e-9, step)]
     elif kind == "hydroponics":
         span = 360.0 - 2 * AISLE
-        rack = S.box(WELL_R + 0.9, rw - 0.3, -0.3, 0.3, z0, z0 + 1.9)
         if rw - 0.3 > WELL_R + 1.4:
-            add("hydroponics", [S.place(rack, turn_deg=270 + AISLE + (i + 0.5) * span / 8) for i in range(8)])
+            frame, green = _grow_rack(WELL_R + 0.9, rw - 0.3, z0)
+            turns = [270 + AISLE + (i + 0.5) * span / 8 for i in range(8)]
+            add("racks", [S.place(frame, turn_deg=a) for a in turns], 0.0)
+            add("hydroponics", [S.place(green, turn_deg=a) for a in turns], (rw - 0.3 - WELL_R - 0.9) * 0.6 * 1.9)
         people.append(person(2.6, 0))
     elif kind == "gym":
-        add(
-            "gym",
+        treadmill = S.merge(
             [
-                S.place(S.box(2.2, 3.9, -0.45, 0.45, z0, z0 + 0.3), turn_deg=90),
-                S.place(S.box(2.6, 3.4, -0.3, 0.3, z0, z0 + 1.1), turn_deg=150),
-                *_around(1, rw, 0.6, 1.6, 1.8, z0, arc=(10.0, 50.0)),
-            ],
+                S.box(2.2, 3.9, -0.45, 0.45, z0, z0 + 0.2),
+                S.box(2.35, 3.8, -0.38, 0.38, z0 + 0.2, z0 + 0.24),  # the belt
+                *[S.tube((2.3, y, z0 + 0.2), (2.3, y, z0 + 1.25), 0.03, None, 8) for y in (-0.42, 0.42)],
+                S.box(2.2, 2.4, -0.45, 0.45, z0 + 1.15, z0 + 1.35),  # the console
+                *[S.tube((2.3, y, z0 + 1.0), (3.1, y, z0 + 1.0), 0.025, None, 8) for y in (-0.42, 0.42)],
+            ]
         )
-        people.append(person(3.0, 90, 0.3))
+        bike = S.merge(
+            [
+                S.box(2.6, 3.4, -0.25, 0.25, z0, z0 + 0.06),
+                S.place(_disc(0.28, -0.04, 0.04, 24), (2.8, 0.0, z0 + 0.4), axis=(0.0, 1.0, 0.0)),  # the flywheel
+                S.tube((3.2, 0.0, z0 + 0.06), (3.25, 0.0, z0 + 0.85), 0.03, None, 8),
+                S.box(3.1, 3.4, -0.13, 0.13, z0 + 0.85, z0 + 0.92),  # the saddle
+                S.tube((2.7, 0.0, z0 + 0.06), (2.7, 0.0, z0 + 1.1), 0.03, None, 8),
+                S.box(2.65, 2.75, -0.25, 0.25, z0 + 1.08, z0 + 1.12),  # the bars
+            ]
+        )
+
+        def lifter(x0, x1, w, zb, h, i=0):  # a resistance machine: a platform, a frame either side and a bar
+            return S.merge(
+                [S.box(x0, x1, -w / 2, w / 2, zb, zb + 0.1)]
+                + [S.box(x1 - 0.1, x1, y - 0.05, y + 0.05, zb + 0.1, zb + h) for y in (-w / 2 + 0.05, w / 2 - 0.05)]
+                + [S.box(x1 - 0.12, x1, -w / 2, w / 2, zb + h - 0.1, zb + h)]
+                + [S.tube((x1 - 0.3, -w / 2 + 0.1, zb + 1.2), (x1 - 0.3, w / 2 - 0.1, zb + 1.2), 0.025, None, 8)]
+            )
+
+        add("gym", [S.place(treadmill, turn_deg=90)], 1.7 * 0.9 * 0.3)
+        add("gym", [S.place(bike, turn_deg=150)], 0.8 * 0.6 * 1.1)
+        against("gym", 1, rw, 0.6, 1.6, 1.8, lifter, arc=(10.0, 50.0))
+        people.append(person(3.0, 90, 0.24))
     elif kind == "medical":
-        add("medical", [S.place(S.box(2.0, 2.9, -1.0, 1.0, z0, z0 + 0.7), turn_deg=a) for a in (60, 120)])
-        add("medical", _around(3, rw, 0.6, 1.0, 1.9, z0, arc=(180.0, 230.0)))
+        bed = S.merge(
+            [
+                S.box(2.05, 2.85, -0.95, 0.95, z0, z0 + 0.55),
+                S.box(2.08, 2.82, -0.92, 0.92, z0 + 0.55, z0 + 0.7),
+                S.box(2.15, 2.75, 0.55, 0.88, z0 + 0.7, z0 + 0.8),  # the pillow
+                S.tube((3.0, 0.9, z0), (3.0, 0.9, z0 + 1.6), 0.025, None, 8),  # a stand for the monitor
+                S.box(2.95, 3.05, 0.6, 1.1, z0 + 1.4, z0 + 1.75),
+            ]
+        )
+        add("medical", [S.place(bed, turn_deg=a) for a in (60, 120)], 0.9 * 2.0 * 0.7)
+        against("medical", 3, rw, 0.6, 1.0, 1.9, lambda *a, i=0: _rack(*a[:5], i, rows=3), arc=(180.0, 230.0))
     elif kind == "airlock":
         can = S.merge([_disc(1.0, z0, z0 + 2.2, 48, 0.96), _disc(1.0, z0 + 2.2, z0 + 2.24, 48)])
         add("airlock", [S.place(S.place(can, (rw - 1.05, 0.0, 0.0)), turn_deg=90)])
@@ -981,18 +1215,13 @@ def _furnish(kind, z0, wall):
             "hatch",
             [S.place(S.place(_disc(0.55, 0.0, 0.04, 32), (R_HULL, 0.0, z0 + 1.1), axis=(1.0, 0.0, 0.0)), turn_deg=90)],
         )
-        add("racks", _around(4, rw, 0.6, 1.0, 2.0, z0, arc=(150.0, 230.0)))
+        against("racks", 4, rw, 0.6, 1.0, 2.0, _rack, arc=(150.0, 230.0))
     elif kind == "bridge":
         r_desk = min(r_low, wall(z0 + 1.1) - 0.05)
-        add(
-            "consoles",
-            _around(min(5, _fits(r_desk, 0.6, 0.9, 0.1, 120.0)), r_desk, 0.6, 0.9, 1.1, z0, arc=(30.0, 150.0)),
-        )
-        add(
-            "consoles",
-            _around(min(5, _fits(r_desk, 0.6, 0.9, 0.1, 120.0)), r_desk - 1.3, 0.5, 0.5, 0.5, z0, arc=(30.0, 150.0)),
-        )
-        people.append(person(r_desk - 1.6, 90))
+        n = min(5, _fits(r_desk, 0.6, 0.9, 0.1, 120.0))
+        against("consoles", n, r_desk, 0.6, 0.9, 1.1, _desk, arc=(30.0, 150.0))
+        against("consoles", n, r_desk - 1.3, 0.5, 0.5, 0.5, _chair, arc=(30.0, 150.0))
+        people.append(person(r_desk - 2.3, 90))  # behind the chairs
     return out, people, windows
 
 
@@ -1110,18 +1339,20 @@ def crew_section() -> tuple:
         ]  # both nodes' collars
         for deck, (kind, z0) in enumerate(rooms[key]):
             o, pp, ww = _furnish(kind, z0, wall)
-            for mat, meshes in o.items():
+            for mat, pieces in o.items():
                 if deck in (DNODE_DECKS[0], DNODE_DECKS[-1]):  # keep the wall clear round a collar from the node
-                    meshes = [
-                        m for m in meshes if all(abs((_bearing(m) - dr + 180.0) % 360.0 - 180.0) > 22.0 for dr in doors)
+                    pieces = [
+                        (m, e)
+                        for m, e in pieces
+                        if all(abs((_bearing(m) - dr + 180.0) % 360.0 - 180.0) > 28.0 for dr in doors)
                     ]
-                stuff.setdefault(mat, []).extend(meshes)
+                stuff.setdefault(mat, []).extend(pieces)
             people += pp
             windows += ww
         place = [(0.0, y_s, 0.0, turn)]
         names = ", ".join(dict.fromkeys(ROOM_NAMES[k] for k, _ in rooms[key]))
-        for mat, meshes in stuff.items():
-            if not meshes:  # nothing of that kind fitted on any deck
+        for mat, pieces in stuff.items():
+            if not pieces:  # nothing of that kind fitted on any deck
                 continue
             material = {"airlock": "aluminium 2219"}.get(mat, mat if mat in MATERIALS else f"outfitting: {mat}")
             tag = "assumed" if mat in ("airlock", "hatch") else "illustrative"
@@ -1132,7 +1363,7 @@ def crew_section() -> tuple:
                     f"{name}: {label}",
                     "interior",
                     material,
-                    S.merge(meshes),
+                    S.merge([m for m, _ in pieces]),
                     tag,
                     [
                         (
@@ -1141,10 +1372,16 @@ def crew_section() -> tuple:
                             "illustrative",
                             "laid out after the owner's reference, a 2018 cutaway of SpaceX's Mars ship",
                         ),
-                        ("mass", "the blocks' volume times an assumed density", "assumed", "see the material"),
+                        (
+                            "mass",
+                            "the space each piece takes up times an assumed density",
+                            "assumed",
+                            "see the material",
+                        ),
                     ],
                     None,
                     place,
+                    sum(e for _, e in pieces) * MATERIALS[material][0],
                 )
             )
         if windows:
@@ -2179,7 +2416,8 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
         ports.append(across(port, s))
         hatches.append(across(_disc(PASSAGE_R, HAVEN_HALF - 0.05, HAVEN_HALF, 48), s))
     people = [
-        S.place(S.revolve(PERSON, 16), (x, y, floor_z), axis=None) for x, y in ((0.6, 1.5), (-0.9, -2.2), (1.2, -1.2))
+        S.place(_person(), (x, y, floor_z), turn_deg=a)
+        for x, y, a in ((0.6, 1.5, 200.0), (-0.9, -2.2, 30.0), (1.2, -1.2, 150.0))
     ]
     ys = sorted({s * y for y in FRAME_STATIONS for s in (1.0, -1.0)})
     node = lambda sx, y, z: (sx * FRAME_X, y, z)  # noqa: E731
@@ -2326,7 +2564,7 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
             vx, vy = p[0], p[1] - y_s
             n = math.hypot(vx, vy)
             cage.append((p, (R_HULL * vx / n, y_s + R_HULL * vy / n, z)))
-    n_people = [at(S.place(S.revolve(PERSON, 16), (0.9, 0.3, levels[1])))]
+    n_people = [at(S.place(_person(), (0.9, 0.3, levels[1]), turn_deg=200.0))]
 
     # --- openings: each tube's end is cut through the walls it meets, with a hatch where it enters a ship or room ---
     holes, frames, doors = {}, [], []
