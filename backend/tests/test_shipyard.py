@@ -290,9 +290,11 @@ def test_docking_node_fits_between_the_hulls_both_ships_open_into_it_and_its_por
     )
     # the tube's sections nest: each is narrower than the one before, and still overlaps it when extended
     assert all(a - drover.TELE_WALL > b for a, b in zip(drover.TELE_SEGS, drover.TELE_SEGS[1:]))
-    cage = _along(by_key["node-cage"], 6)
-    beyond = cage[np.abs(cage[:, 0]) > -nd["x"]]
-    assert np.hypot(beyond[:, 1], beyond[:, 2] - nd["port_z"]).min() > drover.TELE_SEGS[0] + 0.07 + drover.CAGE_R
+    frame = _along(by_key["node-frame"], 6)
+    beyond = frame[np.abs(frame[:, 0]) > -nd["x"]]
+    assert np.hypot(beyond[:, 1], beyond[:, 2] - nd["port_z"]).min() > drover.TELE_SEGS[0] + 0.07 + drover.STRUT_R
+    for y_s in (drover.Y_PAIR, -drover.Y_PAIR):  # its ties end on the hulls, and nothing of it goes further in
+        assert np.hypot(frame[:, 0], frame[:, 1] - y_s).min() > drover.R_HULL - drover.STRUT_R
     # it lies between the two wide tubes, clear of their cages, and aft of the noses
     cw = drover.BETWEEN_R + drover.SHELL_T + drover.HDPE_T + drover.TUBE_STANDOFF + drover.TUBE_BUMPER_T + 0.4
     tubes = [d["z_crew"] + d["crew"]["floors"][i] + drover.TUBE_DZ for i in drover.TUNNEL_DECKS]
