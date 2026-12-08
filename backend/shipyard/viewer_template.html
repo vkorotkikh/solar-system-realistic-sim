@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<style>
+/* Layout: a full-window canvas with a panel each side. The left panel drives the view (places, cut, colours,
+   parts); the right one reports (the clicked part, the solids against the fleet design, every figure). */
+:root { --bg: #0b0e13; --panel: rgba(18, 22, 29, 0.92); --line: #2a313c; --text: #e6e9ee; --dim: #9aa3af; --accent: #6fb1ff;
+        --sourced: #4caf7d; --summary: #7fb8e6; --derived: #4a8fe0; --assumed: #e0a23a; --illustrative: #8a8f98; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+aside { position: fixed; top: 0; bottom: 0; width: 310px; background: var(--panel); overflow-y: auto; padding: 12px 14px 24px; border: 0 solid var(--line); }
+#left { left: 0; border-right-width: 1px; }
+#right { right: 0; width: 370px; border-left-width: 1px; }
+body.bare aside { display: none; }
+#bare { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 2; }
+h1 { font-size: 17px; margin: 0 0 2px; }
+h2 { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); margin: 16px 0 6px; }
+p { margin: 4px 0; }
+.dim, .hint { color: var(--dim); }
+button { font: inherit; color: var(--text); background: #1c232d; border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button[aria-pressed="true"] { background: #23406a; border-color: var(--accent); }
+button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+#views { display: flex; flex-wrap: wrap; gap: 5px; }
+#view-note { margin-top: 8px; }
+.row { display: flex; align-items: center; gap: 6px; }
+.seg { display: flex; gap: 5px; margin-bottom: 6px; }
+input[type=range] { width: 100%; }
+.group { margin-top: 8px; }
+.group > .row:first-child { font-weight: 600; }
+.part { padding-left: 18px; }
+.part button { flex: 1; text-align: left; border: 0; background: none; padding: 1px 2px; }
+.part button:hover, .part.picked button { color: var(--accent); }
+.swatch { width: 10px; height: 10px; border-radius: 2px; flex: none; border: 1px solid #0006; }
+.mass { color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tag { display: inline-block; padding: 0 6px; border-radius: 9px; font-size: 11px; color: #0b0e13; font-weight: 600; white-space: nowrap; }
+.tag.sourced { background: var(--sourced); } .tag.summary { background: var(--summary); } .tag.derived { background: var(--derived); }
+.tag.assumed { background: var(--assumed); } .tag.illustrative { background: var(--illustrative); }
+table { border-collapse: collapse; width: 100%; margin: 6px 0; }
+th, td { text-align: left; vertical-align: top; padding: 3px 6px 3px 0; border-bottom: 1px solid var(--line); }
+th { color: var(--dim); font-weight: 500; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.src { color: var(--dim); font-size: 12px; overflow-wrap: anywhere; }
+ul { margin: 6px 0; padding-left: 16px; } li { margin-bottom: 6px; }
+details { margin-top: 12px; } summary { cursor: pointer; font-weight: 600; }
+#legend .row { margin: 2px 0; }
+@media (max-width: 900px) { aside { width: 46vw !important; font-size: 12px; } }
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="3D view of the ship"></canvas>
+<button id="bare" type="button" aria-pressed="false" title="Hide or show the panels (P)">Panels</button>
+
+<aside id="left">
+  <h1 id="name"></h1>
+  <p id="sub" class="dim"></p>
+  <h2>Look at</h2>
+  <div id="views"></div>
+  <p id="view-note"></p>
+  <h2>Cut the ship open</h2>
+  <div class="seg" id="cut-mode">
+    <button type="button" data-mode="none">No cut</button>
+    <button type="button" data-mode="lengthwise">Lengthwise</button>
+    <button type="button" data-mode="across">Across</button>
+  </div>
+  <label for="cut-at" id="cut-label" class="dim">Where</label>
+  <input id="cut-at" type="range" min="0" max="1000" value="500">
+  <h2>Colour by</h2>
+  <div class="seg" id="colour-mode">
+    <button type="button" data-colour="material">Material</button>
+    <button type="button" data-colour="evidence">Evidence</button>
+  </div>
+  <div id="legend"></div>
+  <h2>Parts</h2>
+  <div id="parts"></div>
+  <p class="hint">Drag to turn, wheel to zoom, right-drag to slide. Click a part, or a cut face, to read it.</p>
+</aside>
+
+<aside id="right">
+  <h2>Part</h2>
+  <div id="inspect"><p class="hint">Click a part.</p></div>
+  <details open>
+    <summary id="mass-title">Solids against the fleet design</summary>
+    <table id="mass"></table>
+    <p id="shape" class="dim"></p>
+    <ul id="findings"></ul>
+  </details>
+  <details>
+    <summary>Every figure and where it comes from</summary>
+    <table id="figures"></table>
+  </details>
+</aside>
+
+<script>/*__DATA__*/</script>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.182.0/build/three.module.js",
+               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.182.0/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const D = window.DATA;
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const tonnes = (kg) => kg >= 1000 ? (kg / 1000).toLocaleString('en', { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + ' t' : kg.toLocaleString('en', { maximumFractionDigits: kg < 10 ? 1 : 0 }) + ' kg';
+const tagChip = (tag) => el('span', { className: 'tag ' + tag, textContent: tag, title: D.tags[tag] });
+const TAG_COLOUR = Object.fromEntries(Object.keys(D.tags).map(t => [t, getComputedStyle(document.documentElement).getPropertyValue('--' + t).trim()]));
+
+// ---- scene ----
+// The model is in the body frame (+z toward the nose). `root` turns it so the nose points right (+X) and the
+// viewer, on the body's -x side, looks along -Z. Clipping planes are in world space.
+// A fragment on the cut plane is thrown away in the shader, from a position interpolated to the pixel's centre.
+// Where a thin wall is seen edge-on the centre lies off the triangle, the position overshoots, and stray pixels
+// of the removed half survive. Reading the position at a covered sample instead (centroid) stops that.
+for (const chunk of ['clipping_planes_pars_vertex', 'clipping_planes_pars_fragment'])
+  THREE.ShaderChunk[chunk] = THREE.ShaderChunk[chunk].replace('varying vec3 vClipPosition', 'centroid varying vec3 vClipPosition');
+const canvas = $('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
+renderer.localClippingEnabled = true;
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b0e13);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.02, 5000);
+scene.add(camera);
+camera.add(new THREE.PointLight(0xffffff, 0.9, 0, 0));          // a lamp at the eye, so cut-open insides are lit
+scene.add(new THREE.HemisphereLight(0xe6eeff, 0x2a2f38, 1.2));
+const sun = new THREE.DirectionalLight(0xffffff, 2.0);
+sun.position.set(-0.4, 0.8, 0.6);
+scene.add(sun);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.zoomToCursor = true;
+controls.minDistance = 0.05;
+const root = new THREE.Group();
+root.rotation.y = Math.PI / 2;
+scene.add(root);
+root.updateMatrixWorld(true);
+const toWorld = (p) => new THREE.Vector3(...p).applyMatrix4(root.matrixWorld);
+
+// ---- surface skin (optional) ----
+// A ship may give parts a drawn skin through D.surfaces, { part key: { kind, numbers } } (see starship.surfaces()):
+// panel seams, fastener rows and brushed steel, flap ribs, hexagonal tiles. The skin multiplies the part's own
+// colour, so the Evidence colours and the picked part's glow still show, and it never touches the cut faces' caps.
+// It reads the part's own frame plus where each copy sits, so a part re-placed in another ship keeps its pattern.
+// A ship with a skin also gets a room's reflections, which is what makes steel look like steel.
+const SURF = D.surfaces || {};
+if (Object.keys(SURF).length) {
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.45;                          // reflections, not a second sun
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;         // so bright steel rolls off instead of clipping to white
+  renderer.toneMappingExposure = 0.95;
+}
+const bodyFromWorld = root.matrixWorld.clone().invert();
+const SKIN_KINDS = { hull: 1, flap: 2, tiles: 3, 'tile-panel': 4, steel: 5 };
+const SKIN_GLSL = `
+uniform vec4 uA; uniform vec4 uB; uniform vec4 uC;
+varying vec3 vLocal; varying vec3 vCopy;
+float skHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float skNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(skHash(i), skHash(i + vec2(1, 0)), f.x), mix(skHash(i + vec2(0, 1)), skHash(i + vec2(1, 1)), f.x), f.y); }
+float skNear(float u, float period) { return (fract(u / period + 0.5) - 0.5) * period; }   // metres to the nearest multiple
+// a line of half-width w at distance d, smoothed over the pixel's footprint fw, and faded where lines crowd a pixel
+float skLine(float d, float w, float fw, float period) {
+  fw = max(fw, 1e-5);
+  return (1.0 - smoothstep(w, w + fw, abs(d))) * (1.0 - smoothstep(0.06 * period, 0.25 * period, fw));
+}
+// tilt the normal by the slope of a height field (metres), as a bump map does
+vec3 skBump(vec3 pos, vec3 n, float height, float face) {
+  vec3 dpx = dFdx(pos), dpy = dFdy(pos);
+  vec3 r1 = cross(dpy, n), r2 = cross(n, dpx);
+  float det = dot(dpx, r1) * face;
+  vec3 grad = sign(det) * (dFdx(height) * r1 + dFdy(height) * r2);
+  return normalize(abs(det) * n - grad);
+}
+vec3 skin(vec3 p, vec3 copy, out float h, out float rough) {
+  h = 0.0; rough = 1.0;
+  float r = length(p.xy), th = atan(p.y, p.x), arc = th * r;
+  float fa = length(fwidth(p.xy)), fz = fwidth(p.z);
+#if SKIN_KIND == 1
+  bool nose = p.z > uA.y + 1e-4;
+  float rowH = nose ? uB.x : uA.x;
+  float zr = nose ? p.z - uA.y : p.z;                       // a ring part runs from 0 to its height
+  float row = nose ? floor(zr / rowH) : floor(copy.z / uA.x + 0.5);
+  float n = nose ? uA.w : uA.z;
+  float u = th / 6.2831853 * n + 0.5 * mod(row, 2.0);       // seams staggered ring to ring, like brickwork
+  float period = 6.2831853 * r / n;
+  float dH = skNear(zr, rowH), dV = (fract(u + 0.5) - 0.5) * period;
+  float seam = max(skLine(dH, 0.0025, fz, rowH), skLine(dV, 0.0025, fa, period));
+  float rv = 0.0;
+  {                                                          // fastener rows either side of each seam round the hull
+    float pitch = nose ? uB.y : 1.4 * uB.y, off = nose ? 0.03 : 0.022;
+    vec2 q = vec2(skNear(arc, pitch), abs(dH) - off);
+    float fp = max(fa, fz);
+    rv = (nose ? 1.0 : 0.6) * (1.0 - smoothstep(0.007, 0.007 + fp, length(q))) * (1.0 - smoothstep(0.06 * pitch, 0.25 * pitch, fp));
+  }
+  float zb = p.z + copy.z, st = 0.0;
+  if (!nose && zb > uC.x && zb < uC.y) { float ps = 6.2831853 * r / uB.z; st = 0.45 * skLine(skNear(arc, ps), 0.002, fa, ps); }
+  float tint = skHash(vec2(row + (nose ? 50.0 : 0.0), floor(u)));
+  float br = mix(0.5, skNoise(vec2(arc * 1.5, zb * 260.0)), 1.0 - smoothstep(0.0015, 0.006, fz));
+  float weld = nose ? 0.0 : 1.0 - smoothstep(0.004, 0.025, abs(dH));
+  h = -seam + 0.9 * rv - 0.4 * st;
+  rough = 0.85 + 0.35 * tint + 0.6 * seam;
+  float shade = (0.84 + 0.24 * tint) * (0.9 + 0.2 * br) * (1.0 - 0.55 * seam) * (1.0 - 0.35 * rv) * (1.0 - 0.25 * st);
+  vec3 hue = mix(vec3(0.97, 0.99, 1.03), vec3(1.02, 1.0, 0.97), skHash(vec2(floor(u), row + 9.0)));  // sheet to sheet
+  return shade * hue * mix(vec3(1.0), vec3(1.03, 0.97, 0.9), 0.6 * weld);
+#elif SKIN_KIND == 2
+  float cs = uA.w / uB.y, cz = uB.x;
+  vec2 cell = vec2((r - uA.z) / cs, (p.z - uA.x) / cz), f = fract(cell);
+  float ls = skLine(skNear(r - uA.z, cs), 0.004, fa, cs), lz = skLine(skNear(p.z - uA.x, cz), 0.004, fz, cz);
+  float k = min(cs, cz) * 0.7071, fp = max(fa, fz), xb = 0.0;
+  if (mod(floor(cell.y), 2.0) < 0.5) xb = max(skLine((f.x - f.y) * k, 0.003, fp, k), skLine((f.x + f.y - 1.0) * k, 0.003, fp, k));
+  float m = max(max(ls, lz), 0.8 * xb), tint = skHash(floor(cell) + 7.0);
+  h = 0.9 * m; rough = 0.9 + 0.3 * tint;
+  return vec3((0.92 + 0.1 * tint) * (1.0 - 0.3 * m));
+#elif SKIN_KIND == 3
+  float m = 0.6 * skNoise(vec2(arc, p.z) * 1.7) + 0.4 * skNoise(vec2(arc, p.z) * 7.0);
+  rough = 0.9 + 0.2 * m;
+  return vec3(0.8 + 0.35 * m);
+#elif SKIN_KIND == 4
+  vec2 q = vec2(r, p.z) / uA.x;                             // in tile widths
+  const vec2 K = vec2(1.0, 1.7320508);
+  vec4 hc = floor(vec4(q, q - vec2(0.5, 1.0)) / K.xyxy) + 0.5;
+  vec4 hh = vec4(q - hc.xy * K, q - (hc.zw + 0.5) * K);
+  bool first = dot(hh.xy, hh.xy) < dot(hh.zw, hh.zw);
+  vec2 a = abs(first ? hh.xy : hh.zw), id = first ? hc.xy : hc.zw + 0.5;
+  float edge = (0.5 - max(dot(a, K * 0.5), a.x)) * uA.x;    // metres to the tile's edge
+  float fp = length(fwidth(p));
+  float gap = (1.0 - smoothstep(0.0015, 0.0015 + fp, edge)) * (1.0 - smoothstep(0.02 * uA.x, 0.1 * uA.x, fp));
+  float tint = skHash(id);
+  h = -gap; rough = 0.85 + 0.2 * tint;
+  return vec3((0.85 + 0.25 * tint) * (1.0 - 0.7 * gap));
+#else
+  float br = mix(0.5, skNoise(vec2(arc * 1.5, (p.z + copy.z) * 260.0)), 1.0 - smoothstep(0.0015, 0.006, fz));
+  rough = 0.9 + 0.2 * br;
+  return vec3(0.95 + 0.1 * br);
+#endif
+}
+`;
+function applySkin(paint, spec) {
+  const kind = SKIN_KINDS[spec.kind] || 5;
+  [paint.metalness, paint.roughness] = { 1: [0.85, 0.34], 2: [0.8, 0.4], 3: [0, 0.85], 4: [0, 0.8], 5: [0.85, 0.36] }[kind];
+  const v = (...keys) => new THREE.Vector4(...keys.map(k => spec[k] ?? 0), ...[0, 0, 0, 0].slice(keys.length));
+  const params = { 1: [['ring_h', 'z_nose', 'sheets', 'gores'], ['row', 'rivet', 'stringers'], ['str_z0', 'str_z1']],
+                   2: [['z0', 'z1', 'root', 'span'], ['cell_z', 'cells_s'], []], 4: [['flats'], [], []] }[kind] || [[], [], []];
+  const uniforms = { uBody: { value: bodyFromWorld }, uA: { value: v(...params[0]) }, uB: { value: v(...params[1]) }, uC: { value: v(...params[2]) } };
+  paint.defines = { ...(paint.defines || {}), SKIN_KIND: kind };
+  paint.customProgramCacheKey = () => 'skin' + kind;
+  paint.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = 'uniform mat4 uBody;\nvarying vec3 vLocal;\nvarying vec3 vCopy;\n' + shader.vertexShader.replace('#include <project_vertex>',
+      '#include <project_vertex>\n  vLocal = transformed;\n  vCopy = (uBody * modelMatrix)[3].xyz;');
+    shader.fragmentShader = SKIN_GLSL + shader.fragmentShader
+      .replace('#include <color_fragment>', '#include <color_fragment>\n  float skinH = 0.0, skinR = 1.0;\n  diffuseColor.rgb *= skin(vLocal, vCopy, skinH, skinR);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(roughnessFactor * skinR, 0.04, 1.0);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = skBump(-vViewPosition, normal, skinH * 0.0015, faceDirection);');
+  };
+}
+
+// ---- the cut ----
+// One plane cuts every part. Each part's cut face is filled through the stencil buffer: its back faces add one
+// and its front faces take one away, so the count is non-zero exactly where the plane passes through material.
+const clip = new THREE.Plane(new THREE.Vector3(0, 0, -1), 1e6);
+const stencilBase = { depthWrite: false, depthTest: false, colorWrite: false, stencilWrite: true, stencilFunc: THREE.AlwaysStencilFunc, clippingPlanes: [clip] };
+const ops = (op) => ({ stencilFail: op, stencilZFail: op, stencilZPass: op });
+const stencilBack = new THREE.MeshBasicMaterial({ ...stencilBase, side: THREE.BackSide, ...ops(THREE.IncrementWrapStencilOp) });
+const stencilFront = new THREE.MeshBasicMaterial({ ...stencilBase, side: THREE.FrontSide, ...ops(THREE.DecrementWrapStencilOp) });
+const capGeometry = new THREE.PlaneGeometry(1200, 1200);
+// A wall a few millimetres thick is thinner than a pixel from any distance that shows the ship, so each cut face
+// also gets its outline: where the part's triangles cross the plane, as line segments, which never go thinner than a pixel.
+const outlineMaterial = new THREE.LineBasicMaterial({ vertexColors: true });
+const outline = new THREE.LineSegments(new THREE.BufferGeometry(), outlineMaterial);
+outline.frustumCulled = false;
+outline.renderOrder = 20000;
+const state = { cut: 'none', at: 0, colour: 'material', picked: -1 };
+
+const parts = D.parts.map((p, index) => {
+  const raw = new THREE.BufferGeometry();
+  raw.setAttribute('position', new THREE.Float32BufferAttribute(p.v, 3));
+  raw.setIndex(p.f);
+  const geometry = toCreasedNormals(raw, 0.6);                   // smooth round a tank, sharp at an edge
+  const colour = new THREE.Color(D.materials[p.material].colour);
+  const solid = p.opacity >= 1;
+  const paint = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.62, metalness: 0.25, clippingPlanes: [clip], side: solid ? THREE.FrontSide : THREE.DoubleSide,
+                                                    transparent: !solid, opacity: p.opacity, depthWrite: solid });
+  if (SURF[p.key]) applySkin(paint, SURF[p.key]);                // the cap material below stays plain
+  const capMaterial = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.95, metalness: 0, emissive: colour, emissiveIntensity: 0.3, side: THREE.DoubleSide,
+                                                       stencilWrite: true, stencilRef: 0, stencilFunc: THREE.NotEqualStencilFunc, ...ops(THREE.ReplaceStencilOp) });
+  const copies = p.places.map(([x, y, z, turn]) => {
+    const group = new THREE.Group();
+    group.position.set(x, y, z);
+    group.rotation.z = turn * Math.PI / 180;
+    const mesh = new THREE.Mesh(geometry, paint);
+    mesh.userData.part = index;
+    mesh.renderOrder = 10000;
+    group.add(mesh);
+    root.add(group);
+    const copy = { group, mesh, stencil: [], cap: null };
+    if (solid) {
+      const order = root.children.length;
+      for (const m of [stencilBack, stencilFront]) {
+        const s = new THREE.Mesh(geometry, m);
+        s.renderOrder = order;
+        group.add(s);
+        copy.stencil.push(s);
+      }
+      copy.cap = new THREE.Mesh(capGeometry, capMaterial);
+      copy.cap.renderOrder = order + 0.5;
+      copy.cap.frustumCulled = false;
+      copy.cap.onAfterRender = (r) => r.clearStencil();
+      scene.add(copy.cap);
+    }
+    return copy;
+  });
+  return { ...p, index, colour, paint, capMaterial, copies, visible: p.shown, position: raw.getAttribute('position').array, faces: raw.getIndex().array };
+});
+root.add(outline);
+root.updateMatrixWorld(true);
+
+function drawOutline() {
+  const points = [], colours = [];
+  if (state.cut !== 'none') {
+    const lift = state.cut === 'lengthwise' ? [-2e-4, 0, 0] : [0, 0, 2e-4];        // just off the cut face, toward the viewer
+    for (const p of parts) {
+      if (!p.visible || p.opacity < 1) continue;
+      const c = state.colour === 'evidence' ? new THREE.Color(TAG_COLOUR[p.tag]) : p.colour;
+      const ink = c.clone().lerp(new THREE.Color(0xffffff), 0.45);
+      const { position: v, faces: f } = p;
+      for (const [x, y, z, turn] of p.places) {
+        // the plane in this copy's own frame: n . q = d
+        const a = turn * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a);
+        const n = state.cut === 'lengthwise' ? [cos, sin, 0] : [0, 0, 1];
+        const d = state.cut === 'lengthwise' ? state.at - x : state.at - z;
+        for (let i = 0; i < f.length; i += 3) {
+          const s = [0, 1, 2].map(k => n[0] * v[3 * f[i + k]] + n[1] * v[3 * f[i + k] + 1] + n[2] * v[3 * f[i + k] + 2] - d);
+          if ((s[0] > 0) === (s[1] > 0) && (s[1] > 0) === (s[2] > 0)) continue;
+          for (let k = 0; k < 3; k++) {
+            const k1 = (k + 1) % 3;
+            if ((s[k] > 0) === (s[k1] > 0)) continue;
+            const u = s[k] / (s[k] - s[k1]), A = 3 * f[i + k], B = 3 * f[i + k1];
+            const q = [v[A] + u * (v[B] - v[A]), v[A + 1] + u * (v[B + 1] - v[A + 1]), v[A + 2] + u * (v[B + 2] - v[A + 2])];
+            points.push(cos * q[0] - sin * q[1] + x + lift[0], sin * q[0] + cos * q[1] + y, q[2] + z + lift[2]);   // back to the body frame
+            colours.push(ink.r, ink.g, ink.b);
+          }
+        }
+      }
+    }
+  }
+  outline.geometry.dispose();
+  outline.geometry = new THREE.BufferGeometry();
+  outline.geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  outline.geometry.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
+}
+
+function applyCut() {
+  const half = D.radius + 1.0;
+  if (state.cut === 'lengthwise') { clip.normal.set(0, 0, -1); clip.constant = -state.at; }       // keeps body x >= at
+  else if (state.cut === 'across') { clip.normal.set(-1, 0, 0); clip.constant = state.at; }       // keeps body z <= at
+  else { clip.normal.set(0, 0, -1); clip.constant = 1e6; }
+  const cutting = state.cut !== 'none';
+  const spot = clip.coplanarPoint(new THREE.Vector3());
+  for (const p of parts) for (const c of p.copies) {
+    c.group.visible = p.visible;
+    for (const s of c.stencil) s.visible = cutting;
+    if (c.cap) {
+      c.cap.visible = cutting && p.visible;
+      c.cap.position.copy(spot);
+      c.cap.lookAt(spot.x - clip.normal.x, spot.y - clip.normal.y, spot.z - clip.normal.z);
+    }
+  }
+  drawOutline();
+  for (const b of $('cut-mode').children) b.setAttribute('aria-pressed', b.dataset.mode === state.cut);
+  const slider = $('cut-at');
+  slider.disabled = !cutting;
+  if (state.cut === 'lengthwise') { slider.value = 1000 * (state.at + half) / (2 * half); $('cut-label').textContent = `Plane ${state.at.toFixed(2)} m from the axis; the near side is removed`; }
+  else if (state.cut === 'across') { slider.value = 1000 * state.at / D.length; $('cut-label').textContent = `Plane ${state.at.toFixed(2)} m from the aft end; everything forward is removed`; }
+  else $('cut-label').textContent = 'Pick a cut';
+}
+$('cut-mode').addEventListener('click', (e) => {
+  const mode = e.target.dataset.mode;
+  if (!mode) return;
+  state.cut = mode;
+  state.at = mode === 'across' ? D.length / 2 : 0;
+  applyCut();
+});
+$('cut-at').addEventListener('input', (e) => {
+  const u = e.target.value / 1000, half = D.radius + 1.0;
+  state.at = state.cut === 'across' ? u * D.length : -half + u * 2 * half;
+  applyCut();
+});
+
+// ---- colours ----
+function applyColour() {
+  for (const p of parts) {
+    const c = state.colour === 'evidence' ? new THREE.Color(TAG_COLOUR[p.tag]) : p.colour;
+    p.paint.color.copy(c);
+    p.capMaterial.color.copy(c);
+    p.capMaterial.emissive.copy(c);
+    p.paint.emissive.set(p.index === state.picked ? 0x2f6fd0 : 0x000000);
+    p.paint.emissiveIntensity = p.index === state.picked ? 0.55 : 0;
+    p.swatch.style.background = '#' + c.getHexString();
+  }
+  drawOutline();
+  for (const b of $('colour-mode').children) b.setAttribute('aria-pressed', b.dataset.colour === state.colour);
+  $('legend').hidden = state.colour !== 'evidence';
+}
+$('colour-mode').addEventListener('click', (e) => { if (e.target.dataset.colour) { state.colour = e.target.dataset.colour; applyColour(); } });
+$('legend').append(...Object.entries(D.tags).map(([tag, text]) => el('div', { className: 'row' }, tagChip(tag), el('span', { className: 'dim', textContent: text }))));
+
+// ---- the parts list ----
+for (const [key, label] of D.groups) {
+  const mine = parts.filter(p => p.group === key);
+  if (!mine.length) continue;
+  const all = el('input', { type: 'checkbox', checked: mine.some(p => p.visible), id: 'g-' + key });
+  const total = mine.reduce((sum, p) => sum + p.mass_kg * p.places.length, 0);
+  const box = el('div', { className: 'group' }, el('div', { className: 'row' }, all, el('label', { htmlFor: 'g-' + key, textContent: label, style: 'flex:1' }), el('span', { className: 'mass', textContent: tonnes(total) })));
+  for (const p of mine) {
+    p.check = el('input', { type: 'checkbox', checked: p.visible, ariaLabel: 'Show ' + p.label });
+    p.swatch = el('span', { className: 'swatch' });
+    const name = el('button', { type: 'button', textContent: p.label + (p.places.length > 1 ? ` ×${p.places.length}` : '') });
+    p.rowEl = el('div', { className: 'row part' }, p.check, p.swatch, name, el('span', { className: 'mass', textContent: tonnes(p.mass_kg * p.places.length) }));
+    p.check.addEventListener('change', () => { p.visible = p.check.checked; all.checked = mine.some(q => q.visible); applyCut(); });
+    name.addEventListener('click', () => pick(p.index));
+    box.append(p.rowEl);
+  }
+  all.addEventListener('change', () => { for (const p of mine) { p.visible = p.check.checked = all.checked; } applyCut(); });
+  $('parts').append(box);
+}
+
+// ---- reading a part ----
+function pick(index) {
+  state.picked = index;
+  for (const p of parts) p.rowEl.classList.toggle('picked', p.index === index);
+  applyColour();
+  const box = $('inspect');
+  if (index < 0) { box.replaceChildren(el('p', { className: 'hint', textContent: 'Click a part.' })); return; }
+  const p = parts[index], n = p.places.length, m = D.materials[p.material];
+  const facts = [['Material', `${p.material}, ${m.density.toLocaleString('en', { maximumFractionDigits: 1 })} kg/m³` + (m.note ? ` (${m.note})` : '')],
+                 ['Mass', n > 1 ? `${tonnes(p.mass_kg)} each, ${tonnes(p.mass_kg * n)} for ${n}` : tonnes(p.mass_kg)]];
+  if (p.thickness_mm != null) facts.splice(1, 0, ['Thickness', `${p.thickness_mm.toLocaleString('en', { maximumFractionDigits: p.thickness_mm < 10 ? 2 : 0 })} mm`]);
+  box.replaceChildren(
+    el('p', {}, el('strong', { textContent: p.label }), ' ', tagChip(p.tag)),
+    el('table', {}, ...facts.map(([k, v]) => el('tr', {}, el('th', { textContent: k }), el('td', { textContent: v })))),
+    el('table', {}, el('tr', {}, el('th', { textContent: 'Figure' }), el('th', { textContent: 'Value' }), el('th', { textContent: 'From' })),
+       ...p.claims.map(([what, value, tag, source]) => el('tr', {}, el('td', { textContent: what }), el('td', {}, value, el('br'), tagChip(tag)), el('td', { className: 'src', textContent: source === 'none' ? '' : source })))));
+}
+const ray = new THREE.Raycaster();
+let downAt = null;
+canvas.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; });
+canvas.addEventListener('pointerup', (e) => {
+  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4) return;      // a drag, not a click
+  const box = canvas.getBoundingClientRect();
+  ray.setFromCamera(new THREE.Vector2(2 * (e.clientX - box.left) / box.width - 1, 1 - 2 * (e.clientY - box.top) / box.height), camera);
+  // A click on a cut face reads the part whose material the plane passes through there: the part the ray leaves
+  // an odd number of times beyond the plane. Otherwise it reads the first surface on the kept side.
+  const tPlane = clip.distanceToPoint(ray.ray.origin) < 0 ? ray.ray.distanceToPlane(clip) : null;
+  let best = null;
+  for (const p of parts) {
+    if (!p.visible) continue;
+    p.paint.side = THREE.DoubleSide;              // count every crossing while the ray is cast; drawn one-sided, so the
+    for (const c of p.copies) {                  // two faces of a thin wall cannot flicker through each other
+      const hits = ray.intersectObject(c.mesh, false).filter(h => clip.distanceToPoint(h.point) >= -1e-6);
+      if (!hits.length) continue;
+      const distance = tPlane != null && p.opacity >= 1 && hits.length % 2 === 1 ? tPlane : hits[0].distance;
+      if (!best || distance < best.distance - 1e-9) best = { distance, index: p.index };
+    }
+    p.paint.side = p.opacity >= 1 ? THREE.FrontSide : THREE.DoubleSide;   // a see-through part shows its inside once cut
+  }
+  pick(best ? best.index : -1);
+});
+
+// ---- the report ----
+const S = D.summary;
+// What the solids are set against: a ship's summary may name it (budget_label, layout_label).
+const BUDGET = S.budget_label || 'Fleet design', LAYOUT = S.layout_label || 'fleet layout';
+$('mass-title').textContent = `Solids against the ${BUDGET.toLowerCase()}`;
+$('name').textContent = D.name;
+$('sub').textContent = D.subtitle;
+$('mass').append(el('tr', {}, el('th', { textContent: '' }), el('th', { className: 'n', textContent: 'Solids' }), el('th', { className: 'n', textContent: BUDGET })),
+  ...S.rows.map(r => el('tr', {}, el('td', { textContent: r.label }), el('td', { className: 'n', textContent: tonnes(r.solids_kg) }), el('td', { className: 'n', textContent: tonnes(r.budget_kg) }))),
+  el('tr', {}, el('th', { textContent: 'Total' }), el('th', { className: 'n', textContent: tonnes(S.total_solids_kg) }), el('th', { className: 'n', textContent: tonnes(S.total_budget_kg) })));
+$('shape').textContent = `Length ${S.length_m.toFixed(1)} m (${LAYOUT} ${S.fleet_length_m} m). Centre of mass at departure ${S.com_m.toFixed(1)} m from the aft end, `
+  + `${(100 * S.com_m / S.length_m).toFixed(1)}% of the length (${LAYOUT} ${S.fleet_com_m} m, ${(100 * S.fleet_com_m / S.fleet_length_m).toFixed(1)}%).`;
+$('findings').append(...S.findings.map(text => el('li', { textContent: text })));
+$('figures').append(el('tr', {}, el('th', { textContent: 'Figure' }), el('th', { className: 'n', textContent: 'Value' }), el('th', { textContent: 'From' })),
+  ...D.figures.map(f => el('tr', {}, el('td', { textContent: f.key }),
+    el('td', { className: 'n' }, `${Number(f.value.toPrecision(5)).toLocaleString('en', { maximumFractionDigits: 6 })} ${f.unit}`, el('br'), tagChip(f.tag)),
+    el('td', { className: 'src', textContent: f.source === 'none' ? '' : f.source }))));
+
+// ---- places to look at ----
+function show(view) {
+  camera.position.copy(toWorld(view.eye));
+  controls.target.copy(toWorld(view.target));
+  controls.update();
+  state.cut = view.cut ? view.cut[0] : 'none';
+  state.at = view.cut ? view.cut[1] : 0;
+  applyCut();
+  $('view-note').textContent = view.note;
+  for (const b of $('views').children) b.setAttribute('aria-pressed', b.dataset.key === view.key);
+}
+for (const view of D.views) {
+  const b = el('button', { type: 'button', textContent: view.label });
+  b.dataset.key = view.key;
+  b.addEventListener('click', () => { history.replaceState(null, '', '#' + view.key); show(view); });
+  $('views').append(b);
+}
+const fromHash = () => show(D.views.find(v => '#' + v.key === location.hash) || D.views[0]);
+addEventListener('hashchange', fromHash);
+
+const togglePanels = () => $('bare').setAttribute('aria-pressed', document.body.classList.toggle('bare'));
+$('bare').addEventListener('click', togglePanels);
+addEventListener('keydown', (e) => { if (e.key === 'p' && !e.target.matches('input')) togglePanels(); });
+
+function resize() {
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+applyColour();
+fromHash();
+renderer.setAnimationLoop(() => {
+  controls.update();
+  // The near plane follows the viewer in and out, so the depth buffer can tell a 1 mm bumper from the blanket
+  // behind it both from 300 m and from an arm's length.
+  const reach = camera.position.distanceTo(controls.target);
+  camera.near = Math.min(20, Math.max(0.005, 0.05 * reach));
+  camera.far = reach + 3 * D.length;
+  camera.updateProjectionMatrix();
+  renderer.render(scene, camera);
+});
+window.shipViewer = { renderer, scene, camera, parts, state, show, pick, applyCut };     // for checks run from outside the page
+</script>
+</body>
+</html>

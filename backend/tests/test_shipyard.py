@@ -1,0 +1,129 @@
+"""Ship solids: the builders against hand sums, and Drover against its sources and the fleet's figures."""
+
+import json
+import math
+
+import numpy as np
+
+from shipyard import drover, sizing, viewer
+from shipyard import solids as S
+
+
+def test_revolve_gives_a_tube_its_exact_volume():
+    tube = S.revolve([(4.0, 0.0), (4.5, 0.0), (4.5, 10.0), (4.0, 10.0)])
+    assert math.isclose(S.volume(tube), math.pi * (4.5**2 - 4.0**2) * 10.0, rel_tol=1e-12)
+    assert S.open_edges(tube) == 0
+    assert np.allclose(S.centroid(tube), [0.0, 0.0, 5.0], atol=1e-9)
+
+
+def test_wall_has_its_thickness_on_either_side_of_the_curve():
+    curve = [(2.0, 0.0), (2.0, 5.0)]
+    for inside, radii in ((True, (1.99, 2.0)), (False, (2.0, 2.01))):
+        solid = S.revolve(S.wall(curve, 0.01, inside))
+        assert math.isclose(S.volume(solid), math.pi * (radii[1] ** 2 - radii[0] ** 2) * 5.0, rel_tol=1e-9)
+
+
+def test_plate_with_an_off_centre_hole_and_struts_are_exact():
+    plate = S.eccentric_ring(0.9, 0.13, (0.2, 0.0), 0.0, 0.1)
+    assert math.isclose(S.volume(plate), math.pi * (0.9**2 - 0.13**2) * 0.1, rel_tol=1e-12)
+    strut = S.tube((1.0, 2.0, 3.0), (4.0, 6.0, 3.0), 0.1, 0.005)
+    assert math.isclose(S.volume(strut), math.pi * (0.1**2 - 0.095**2) * 5.0, rel_tol=1e-12)
+    assert np.allclose(S.centroid(strut), [2.5, 4.0, 3.0], atol=1e-9)
+    assert S.open_edges(plate) == S.open_edges(strut) == 0
+
+
+def test_every_drover_part_is_a_closed_solid_facing_outward():
+    parts, _ = drover.ship()
+    assert len({p.key for p in parts}) == len(parts)
+    for p in parts:
+        assert S.open_edges(p.mesh) == 0, p.key
+        assert S.volume(p.mesh) > 0, p.key
+        assert p.material in drover.MATERIALS, p.key
+        assert p.tag in ("sourced", "summary", "derived", "assumed", "illustrative"), p.key
+        assert all(
+            len(c) == 4 and c[2] in ("sourced", "summary", "derived", "assumed", "illustrative") for c in p.claims
+        ), p.key
+
+
+def test_nozzle_sum_gives_the_papers_small_engine_its_stated_exit():
+    # Borowski et al. 2015, page 12: 7.52 klbf at 565 psia and 300:1 has a 132.3 cm exit
+    throat = sizing.throat_area_m2(7.52e3 * drover.LBF, 565 * drover.PSI, drover.THRUST_COEFF)
+    assert abs(2 * math.sqrt(300 * throat / math.pi) - 1.323) < 0.005
+    _, e = drover.engine()
+    assert 2.15 < 2 * e["exit_r"] < 2.27  # the 16.7 klbf engine's exit, by the same sum
+    assert e["z_vessel_top"] < drover.ENGINE_LEN  # the reactor fits under the paper's engine length
+
+
+def test_engine_parts_nest_and_the_core_has_the_papers_counts():
+    _, e = drover.engine()
+    assert e["core_r"] < e["refl"][0] < e["refl"][1] < drover.VESSEL_R - e["t_vessel"]
+    assert math.isclose(e["refl"][1] - e["refl"][0], 0.147)
+    fuel, tie = drover.core_cells()
+    assert (len(fuel), len(tie)) == (564, 241)
+    d = drover.ELEMENT_FLATS
+    gaps = np.linalg.norm(tie[:, None] - fuel[None], axis=2)
+    assert ((gaps < 1.01 * d).sum(1) == 6).all()  # every tie tube carries six fuel elements
+
+
+def test_tank_holds_its_load_behind_the_sized_wall():
+    parts, t = drover.tank()
+    load = drover.HYDROGEN_KG / drover.N_TANKS
+    assert math.isclose(t["capacity_m3"], load / drover.LH2_DENSITY * 1.03, rel_tol=1e-6)
+    assert math.isclose(t["t_barrel"], 40 * drover.PSI * 4.5 * 1.4 / (80e3 * drover.PSI))  # p r f / strength = 3.15 mm
+    V = parts[0].mesh[0]
+    rim = np.hypot(V[:, 0], V[:, 1])[abs(V[:, 2] - t["h"]) < 0.01]  # the wall's two faces where the barrel starts
+    step = 2 * math.pi / S.N_AROUND
+    assert math.isclose((rim.max() - rim.min()) / math.sqrt(step / math.sin(step)), t["t_barrel"], rel_tol=1e-6)
+
+
+def test_shield_weighs_the_fleet_figure_and_shades_the_whole_ship():
+    parts, d = drover.ship()
+    shield = [p for p in parts if p.group == "shield"]
+    assert math.isclose(sum(p.total_kg for p in shield), drover.SHIELD_KG, rel_tol=1e-9)
+    sh, (x, y, _, _) = d["shield"], d["mounts"][0]
+    centre = np.array([x, y]) * (1 - sh["shift"] / drover.ENGINE_CIRCLE)
+    z_core, z_ship = sum(d["z_core"]) / 2, d["z_tank"][0] + d["tank"]["h"]
+    k = (sh["z"] - z_core) / (z_ship - z_core)
+    ang = np.linspace(0, 2 * np.pi, 73)
+    unit = np.stack([np.cos(ang), np.sin(ang)], 1)
+    core = np.array([x, y]) + d["core_r"] * unit  # the rim of the core
+    ship = (drover.R_HULL + drover.BUMPER_GAP) * unit  # the rim of the ship
+    crossing = core[:, None] + k * (ship[None] - core[:, None])  # where each sight line crosses the plate
+    assert np.linalg.norm(crossing - centre, axis=2).max() <= sh["r"] + 1e-9
+
+
+def test_solids_stay_inside_the_fleet_designs_masses():
+    s = drover.summary()
+    for row in s["rows"]:
+        assert row["solids_kg"] <= row["budget_kg"] * (1 + 1e-9), row["label"]
+    assert math.isclose(s["total_budget_kg"], 1000e3, rel_tol=2e-3)  # the fleet's 1,000 t ship
+    assert s["length_m"] > s["fleet_length_m"]  # real domes make it longer than the layout
+
+
+def test_page_holds_every_part_and_every_view(tmp_path):
+    out = tmp_path / "drover.html"
+    viewer.build(viewer.ship_data(drover), out)
+    html = out.read_text(encoding="utf-8")
+    assert "/*__DATA__*/" not in html and "__TITLE__" not in html
+    data = json.loads(html.split("window.DATA = ", 1)[1].split(";</script>", 1)[0].replace("<\\/", "</"))
+    parts, _ = drover.ship()
+    assert [p["key"] for p in data["parts"]] == [p.key for p in parts]
+    for p in data["parts"]:
+        assert len(p["v"]) % 3 == 0 and len(p["f"]) % 3 == 0 and max(p["f"]) < len(p["v"]) // 3, p["key"]
+        assert p["material"] in data["materials"] and p["tag"] in data["tags"], p["key"]
+    assert {"ship", "reactor", "tank-wall", "crew-module"} <= {v["key"] for v in data["views"]}
+    assert all(v["cut"] is None or v["cut"][0] in ("lengthwise", "across") for v in data["views"])
+
+
+def test_arrays_keep_the_papers_power_at_ceres_inside_the_shields_shadow():
+    parts, d = drover.ship()
+    a = d["arrays"]
+    sun = (1.52371034 / 2.765615652424292) ** 2  # Mars to Ceres, from backend/data/bodies.py
+    assert math.isclose(4 * a["area"] * 100.0 * sun, 50e3, rel_tol=1e-9)  # DRA 5.0: 10 m2 per kWe at Mars
+    blankets = next(p for p in parts if p.key == "array-blankets")
+    assert math.isclose(2 * S.volume(blankets.mesh) / drover.BLANKET_T, 2 * a["area"], rel_tol=1e-9)
+    corners = np.vstack([m[0] for p in parts if p.group == "power" for m in drover.placed(p)])
+    assert drover.shadow_clearance_m(corners, d) > 0
+    # the same test fails for a wing twice as long, which would stick out of the shadow
+    tips = corners[np.hypot(corners[:, 0], corners[:, 1]) > a["span"] / 2 - 0.5]
+    assert drover.shadow_clearance_m(tips * [2.0, 2.0, 1.0], d) < 0

@@ -1,0 +1,1473 @@
+"""Drover, hydrogen only, of the pre-Budker-Tsander fleet, built as solids with real wall thicknesses.
+
+The fleet design gives this ship as masses along a line: three fission thermal engines, a 5 t shield, 771.8 t
+of liquid hydrogen in 9 m tanks and a 100 t crew module, 1,000 t in all. This file turns that into parts with
+walls: each thickness is read from a source, calculated from one, or marked as our choice, and each part's
+mass is its volume times its material's density. `summary()` then sets the solids against the fleet's figures.
+
+Evidence tags, one per figure:
+  sourced       read in the named document in the session that wrote this file
+  summary       taken from a search summary of the named document; the document itself was not opened
+  derived       calculated here from the inputs named
+  assumed       our choice; no source
+  illustrative  a shape for display; not sized
+
+  python -m shipyard.drover            # prints the summary (run from backend/)
+"""
+
+from __future__ import annotations
+
+import math
+from functools import lru_cache
+
+import numpy as np
+
+from . import sizing
+from . import solids as S
+from .parts import MATERIALS, Part, placed
+
+PSI, LBF = 6894.757, 4.4482216
+NAME = "Drover, hydrogen only"
+SUBTITLE = "Colony ferry and tug of the pre-Budker-Tsander fleet: three fission thermal engines, 1,000 t at departure"
+
+SNRE = (
+    "Borowski et al., 'Affordable Development and Demonstration of a Small NTR Engine and Stage: How Small "
+    "is Big Enough?', Space 2015, NTRS 20150021287 (https://ntrs.nasa.gov/citations/20150021287), table "
+    "'Performance Characteristics for Small-to-Full Size GC SNRE-derived Engines', column 'SNRE Baseline +'"
+)
+SNRE_SMALL = "same paper, page 12: the 7.5 klbf engine's drawing"
+FLEET = "fleet design, docs/designs/pre-budker-tsander-fleet-evidence (fleet_ships.out, ledger.csv)"
+NIST = "NIST X-Ray Mass Attenuation Coefficients (https://physics.nist.gov/PhysRefData/XrayMassCoef/tab3.html)"
+ET = "NASA External Tank presentation, 2010, found through a search summary"
+NASEM95 = "National Academies, 'Reusable Launch Vehicle: Technology Development and Test Program' (1995), chapter 5"
+ET_PAPER = "NASA Marshall paper on the super lightweight tank and NASA fact sheet 'Super Lightweight External Tank'"
+HVIT = "NASA Hypervelocity Impact Technology slides, 2023, NTRS 20230014462"
+
+FIG: dict = {}
+
+
+def fig(key: str, value: float, unit: str, tag: str, source: str) -> float:
+    """Record one figure the model is built from, and hand its value back."""
+    FIG[key] = dict(value=value, unit=unit, tag=tag, source=source)
+    return value
+
+
+# --- what the fleet design fixes ---
+HYDROGEN_KG = fig("hydrogen load", 771.8e3, "kg", "derived", f"{FLEET}: the load job A flies")
+TANK_BUDGET_KG = fig(
+    "tank shell budget", 115.8e3, "kg", "assumed", f"{FLEET}: 15% of the hydrogen (tank_share_hydrogen)"
+)
+SHIELD_KG = fig("shield mass", 5.0e3, "kg", "assumed", f"{FLEET}: shield_mass, for the whole ship")
+MODULE_KG = fig("crew module mass", 100e3, "kg", "assumed", f"{FLEET}: crew_module")
+N_ENGINES = int(fig("engine count", 3, "engines", "assumed", f"{FLEET}: drover_engine_count"))
+N_TANKS = int(fig("tank count", 6, "tanks", "assumed", f"{FLEET}: no tank longer than 30 m gave six"))
+R_HULL = fig("tank and module radius", 4.5, "m", "assumed", f"{FLEET}: 9 m wide, the catalog Starship's width")
+MODULE_LEN = fig("crew module length", 12.0, "m", "assumed", f"{FLEET}: layout")
+TRUSS_LEN = fig("truss between engines and tanks", 4.0, "m", "assumed", f"{FLEET}: reactor_gap")
+FLEET_LENGTH = fig("fleet layout length", 201.2, "m", "derived", f"{FLEET}: flat-ended tanks 28.5 m long, 1.5 m apart")
+FLEET_COM = fig("fleet layout centre of mass", 108.2, "m", "derived", f"{FLEET}: from the aft end, at departure")
+LH2_DENSITY = fig(
+    "liquid hydrogen density", 70.85, "kg/m3", "sourced", f"{FLEET}: at 20 K, Wikipedia 'Liquid hydrogen'"
+)
+
+# --- the engine: the paper's 16.7 klbf engine, which is the fleet's ---
+THRUST_N = fig("engine thrust", 16.7e3 * LBF, "N", "sourced", f"{SNRE}: 16.7 klbf")
+CHAMBER_PA = fig("chamber pressure", 450 * PSI, "Pa", "sourced", f"{SNRE}: 450 psia")
+AREA_RATIO = fig("nozzle area ratio", 300.0, "", "sourced", f"{SNRE}: 300:1")
+ENGINE_LEN = fig("engine length", 6.81, "m", "sourced", f"{SNRE}: approximate engine length")
+FUEL_LEN = fig("active fuel length", 0.89, "m", "sourced", f"{SNRE}: 89 cm")
+REFLECTOR_T = fig("reflector thickness", 0.147, "m", "sourced", f"{SNRE}: 14.7 cm")
+VESSEL_R = fig("pressure vessel radius", 0.985 / 2, "m", "sourced", f"{SNRE}: diameter 98.5 cm")
+N_FUEL = int(fig("fuel elements", 564, "", "sourced", SNRE))
+N_TIE = int(fig("tie tubes", 241, "", "sourced", SNRE))
+ENGINE_KG = fig(
+    "engine mass", THRUST_N / (3.06 * 9.80665), "kg", "derived", f"{SNRE}: thrust over thrust-to-weight 3.06"
+)
+ELEMENT_FLATS = fig(
+    "fuel element across the flats",
+    0.01905,
+    "m",
+    "assumed",
+    "the Rover/NERVA element size as commonly quoted (0.75 in); not confirmed in a source this session; "
+    "805 of them make a 0.57 m core, which fits the paper's vessel and reflector",
+)
+THRUST_COEFF = fig(
+    "nozzle thrust coefficient",
+    1.87,
+    "",
+    "derived",
+    f"chosen so thrust = C_F x pressure x throat area gives the 132.3 cm exit of the paper's 7.5 klbf engine ({SNRE_SMALL})",
+)
+SKIRT_RATIO = fig(
+    "radiation-cooled skirt length over exit diameter",
+    1.26 / 1.323,
+    "",
+    "sourced",
+    f"{SNRE_SMALL}: 126 cm skirt on a 132.3 cm exit",
+)
+VESSEL_LEN = fig(
+    "pressure vessel length",
+    1.90,
+    "m",
+    "assumed",
+    "room for the core, its support plate, the inner shield and two plenums",
+)
+VESSEL_YIELD = fig(
+    "vessel alloy yield strength",
+    435e6,
+    "Pa",
+    "assumed",
+    "aluminium 7075-T73, a handbook value recalled, not read this session",
+)
+VESSEL_FACTOR = fig("vessel safety factor on yield", 2.0, "", "assumed", "none")
+INNER_SHIELD_T = fig("inner shield thickness", 0.25, "m", "assumed", "none")
+ENGINE_CIRCLE = fig("engine circle radius", 1.5, "m", "assumed", "leaves 0.4 m between the nozzle exits")
+
+# --- the shadow shield ---
+LIH_T = fig("lithium hydride layer", 0.15, "m", "assumed", "the neutron layer of the shadow shield")
+MU_W = fig("tungsten gamma attenuation at 2 MeV", 0.04433, "cm2/g", "sourced", f"{NIST}, element 74")
+MU_H = fig("hydrogen gamma attenuation at 2 MeV", 0.08769, "cm2/g", "sourced", f"{NIST}, element 1")
+
+# --- the tanks ---
+TANK_PA = fig(
+    "tank pressure", 40 * PSI, "Pa", "summary", f"{ET}: the Shuttle tank's hydrogen side ran at up to about 40 psig"
+)
+ALLOY_ULT = fig(
+    "aluminium-lithium 2195 ultimate strength", 80e3 * PSI, "Pa", "summary", f"{NASEM95}: 80 ksi for 2195-T8"
+)
+ALLOY_2219_ULT = fig(
+    "aluminium 2219 ultimate strength",
+    80e3 * PSI / 1.15,
+    "Pa",
+    "derived",
+    f"2195 is 15% stronger in ultimate strength than 2219 ({ET_PAPER}, summary)",
+)
+TANK_FACTOR = fig(
+    "tank safety factor on ultimate", 1.4, "", "assumed", "the usual factor for flight structure; recalled, not read"
+)
+ULLAGE = fig("ullage", 0.03, "of tank volume", "assumed", "none")
+MLI_T = fig("insulation blanket thickness", 0.04, "m", "assumed", "multi-layer insulation, about 60 layers")
+MLI_AREAL = fig("insulation blanket mass", 1.2, "kg/m2", "assumed", "none")
+BUMPER_T = fig("debris bumper thickness", 0.001, "m", "summary", f"{HVIT}: 0.1 cm bumper on the station's DC-1 module")
+BUMPER_GAP = fig("debris bumper standoff", 0.10, "m", "assumed", "none")
+SKIRT_T = fig("skirt wall", 0.0025, "m", "assumed", "none")
+FRAME_PITCH = fig("ring frame spacing", 2.5, "m", "assumed", "none")
+DOME_GAP = fig("gap between neighbouring domes", 0.4, "m", "assumed", "none")
+STRUT_R, STRUT_WALL, PUMP_OFFSET = 0.10, 0.005, 0.34
+
+# --- the crew module ---
+CABIN_PA = fig("cabin pressure", 101.3e3, "Pa", "assumed", "sea level, as on the space station")
+CABIN_FACTOR = fig(
+    "cabin safety factor on ultimate",
+    2.0,
+    "",
+    "assumed",
+    "recalled as the usual factor for crewed pressure shells, not read",
+)
+SHELL_T = fig("crew module shell", 0.004, "m", "summary", f"{HVIT}: 0.4 cm pressure shell on the station's DC-1 module")
+MODULE_BUMPER_T = fig("crew module bumper", 0.002, "m", "assumed", "twice the tank bumper")
+MODULE_BUMPER_GAP = fig("crew module bumper standoff", 0.11, "m", "assumed", "none")
+SHELTER_WATER = fig("storm shelter water wall", 0.20, "m", "assumed", "20 g/cm2 of water all round")
+DECK_T = fig("deck panel", 0.04, "m", "assumed", "sandwich panel")
+
+# --- the solar arrays ---
+DRA5 = (
+    "Borowski, 'Nuclear Thermal Propulsion (NTP): A Proven Growth Technology for Human NEO / Mars Exploration "
+    "Missions', NASA Glenn, NTRS 20120003776 (https://ntrs.nasa.gov/citations/20120003776)"
+)
+ISS_EPS = (
+    "Wikipedia, 'Electrical system of the International Space Station' "
+    "(https://en.wikipedia.org/wiki/Electrical_system_of_the_International_Space_Station)"
+)
+BODIES = "repo backend/data/bodies.py: semi-major axis"
+POWER_NEED_W = fig(
+    "electric power the crewed ship needs",
+    50e3,
+    "W",
+    "sourced",
+    f"{DRA5}, page 11: four 12.5 kWe arrays of 125 m2 give the DRA 5.0 crewed ship ~50 kWe at Mars for "
+    "six crew: life support ~30 kWe, coolers that stop boil-off ~10, communications ~10",
+)
+N_WINGS = int(fig("solar array wings", 4, "", "sourced", f"{DRA5}, page 11: four arrays on the crewed ship"))
+ARRAY_W_M2_MARS = fig(
+    "array output at Mars", 100.0, "W/m2", "sourced", f"{DRA5}, page 9: '1 kWe at Mars requires ~10 m2 of array area'"
+)
+MARS_AU = fig("Mars's distance from the Sun", 1.52371034, "AU", "sourced", f"{BODIES}, Mars")
+CERES_AU = fig("Ceres's distance from the Sun", 2.765615652424292, "AU", "sourced", f"{BODIES}, Ceres")
+POWER_AT = fig(
+    "where the arrays must still give that power",
+    CERES_AU,
+    "AU",
+    "assumed",
+    "at Ceres, the far end of Drover's job B; DRA 5.0 sized its arrays for Mars",
+)
+ISS_WING_LEN = fig("space station wing length", 35.0, "m", "sourced", f"{ISS_EPS}: 35 m long, 12 m wide")
+WING_W = fig("wing width", 12.0, "m", "sourced", f"{ISS_EPS}: the station wing's 12 m")
+BLANKET_W = fig("blanket width", 4.57, "m", "sourced", f"{ISS_EPS}: a wing folds into a blanket box 4.57 m long")
+BOX_H = fig("blanket box height", 0.51, "m", "sourced", f"{ISS_EPS}: the box is 51 cm high")
+ISS_WING_KG = fig("space station wing mass", 1088.0, "kg", "sourced", f"{ISS_EPS}: 'over 1,088 kilograms'")
+BOX_DEPTH = fig("blanket box depth", 0.6, "m", "assumed", "none")
+LID_H = fig("blanket box lid height", 0.15, "m", "assumed", "none")
+BLANKET_T = fig("blanket thickness drawn", 0.002, "m", "illustrative", "a real blanket is thinner")
+BOOM_LEN = fig("array boom length", 1.2, "m", "assumed", "clears the crew module's bumper")
+GIMBAL_KG = fig("array gimbal mass", 150.0, "kg", "assumed", "none")
+WING_SPLIT = dict(blankets=0.55, mast=0.25, boxes=0.20)  # assumed shares of a wing's mass
+COLLAR_T, COLLAR_H, BOOM_R, GIMBAL_R, GIMBAL_LEN, MAST_R = 0.02, 0.3, 0.15, 0.35, 0.5, 0.2
+
+# name: (density kg/m3, colour, what the density rests on)
+MATERIALS.update(
+    {
+        "aluminium-lithium 2195": (2700.0, "#b9c4cf", "5% lighter than 2219 (NASA fact sheet, summary)"),
+        "aluminium 2219": (2840.0, "#c9ccd1", "handbook value, recalled"),
+        "aluminium 6061": (2700.0, "#dfe3e8", "handbook value, recalled"),
+        "aluminium 7075": (2810.0, "#9aa7b4", "handbook value, recalled"),
+        "insulation blanket": (MLI_AREAL / MLI_T, "#d9a441", "blanket mass over blanket thickness"),
+        "tungsten": (19300.0, "#5b6068", "NIST table 1: 19.30 g/cm3"),
+        "lithium hydride": (775.0, "#e8e2c8", "handbook value, recalled"),
+        "beryllium": (1850.0, "#8fa39a", "handbook value, recalled"),
+        "graphite": (1700.0, "#3b3d42", "handbook value, recalled"),
+        "fuel element": (
+            2500.0,
+            "#c2542d",
+            "assumed: uranium-zirconium carbide in graphite, less its 19 coolant holes",
+        ),
+        "tie tube": (4000.0, "#6f8fb3", "assumed: a steel-alloy tube with a zirconium hydride sleeve"),
+        "borated shield": (2400.0, "#7d6b8f", "assumed"),
+        "cooled nozzle wall": (4000.0, "#a8743f", "assumed: a jacket of steel-alloy tubes, half of it coolant passage"),
+        "carbon-carbon": (1800.0, "#2a2c30", "handbook value, recalled"),
+        "machinery": (3000.0, "#7f8a94", "assumed: a pump or joint taken as one block"),
+        "sandwich panel": (250.0, "#b7ad99", "assumed"),
+        "water": (1000.0, "#3f8fd6", ""),
+        "liquid hydrogen": (
+            LH2_DENSITY,
+            "#5aaef5",
+            "the fleet ledger's figure; drawn blue, though the liquid is clear",
+        ),
+        "person": (1000.0, "#e0b08c", ""),
+        "solar blanket": (1000.0, "#1f3f78", "not used: a blanket's mass is set from the station wing's"),
+    }
+)
+
+GROUPS = [
+    ("engines", "Engines"),
+    ("shield", "Shadow shield"),
+    ("structure", "Truss and lines"),
+    ("tanks", "Hydrogen tanks"),
+    ("propellant", "Liquid hydrogen"),
+    ("module", "Crew module"),
+    ("power", "Solar arrays"),
+]
+
+
+def _disc(r, z0, z1, n=64, r_in=0.0):
+    return S.revolve([(r_in, z0), (r, z0), (r, z1), (r_in, z1)], n)
+
+
+def core_cells():
+    """Centres of the core's 805 hexagonal cells and which are tie tubes.
+
+    The cells nearest the axis are taken. Tie tubes sit on every third site, so each carries six fuel elements
+    (the paper's 'SNRE pattern', about two fuel elements to one tie tube); the outermost tie-tube sites become
+    fuel until 241 are left, which is our guess at the rim.
+    """
+    n, d = N_FUEL + N_TIE, ELEMENT_FLATS
+    span = range(-20, 21)
+    cells = sorted(
+        ((d * (q + r / 2), d * r * math.sqrt(3) / 2, (q - r) % 3 == 0) for q in span for r in span),
+        key=lambda c: (round(math.hypot(c[0], c[1]), 9), math.atan2(c[1], c[0])),
+    )[:n]
+    tie = [i for i, c in enumerate(cells) if c[2]]
+    tie = set(tie[:N_TIE])  # sorted by radius: the innermost 241 stay tie tubes
+    xy = np.array([c[:2] for c in cells])
+    return xy[[i not in tie for i in range(n)]], xy[sorted(tie)]
+
+
+@lru_cache(maxsize=1)
+def engine() -> tuple:
+    """One engine in its own frame (z = 0 at the nozzle exit, +z toward the ship), and its key dimensions."""
+    at = sizing.throat_area_m2(THRUST_N, CHAMBER_PA, THRUST_COEFF)
+    rt, re = math.sqrt(at / math.pi), math.sqrt(AREA_RATIO * at / math.pi)
+    ln = sizing.bell_length_m(rt, re)
+    skirt_len = SKIRT_RATIO * 2 * re
+    # bell: a parabola (quadratic Bezier) leaving the throat at 38 degrees and the exit at 7; x runs downstream
+    tn, te = math.tan(math.radians(38)), math.tan(math.radians(7))
+    x1 = (re - rt - ln * te) / (tn - te)
+    ctrl = (rt + x1 * tn, x1)
+
+    def bell(s):
+        return (
+            (1 - s) ** 2 * rt + 2 * s * (1 - s) * ctrl[0] + s * s * re,
+            ln - (2 * s * (1 - s) * ctrl[1] + s * s * ln),
+        )
+
+    a, b, c = ln - 2 * ctrl[1], 2 * ctrl[1], -(ln - skirt_len)  # x(s) = distance of the skirt's top below the throat
+    s_split = (-b + math.sqrt(b * b - 4 * a * c)) / (2 * a)
+    skirt_curve = [bell(s) for s in np.linspace(1.0, s_split, 24)]
+    r_ch = VESSEL_R - 0.165  # the chamber the nozzle opens from, under the core
+    throat_up = [(rt + (r_ch - rt) * (1 - math.cos(math.pi * u)) / 2, ln + 0.30 * u) for u in np.linspace(0, 1, 12)[1:]]
+    regen_curve = [bell(s) for s in np.linspace(s_split, 0.0, 16)] + throat_up
+    z_a = ln + 0.30  # the vessel's aft closure
+    t_pv = sizing.hoop_wall_m(CHAMBER_PA, VESSEL_R, VESSEL_YIELD, VESSEL_FACTOR)
+    head_h = VESSEL_R / 2
+    z_eq, z_top = z_a + VESSEL_LEN - head_h, z_a + VESSEL_LEN
+    vessel = S.merge(
+        [
+            _disc(VESSEL_R, z_a, z_a + 0.03, r_in=r_ch),
+            S.revolve(S.wall([(VESSEL_R, z_a + 0.03), *S.ellipse_dome(VESSEL_R, head_h, z_eq, True, 12)], t_pv), 64),
+        ]
+    )
+    z_c0 = z_a + 0.10
+    z_c1 = z_c0 + FUEL_LEN
+    refl_out = VESSEL_R - t_pv - 0.010
+    refl_in = refl_out - REFLECTOR_T
+    fuel_xy, tie_xy = core_cells()
+    core_r = float(np.hypot(*np.vstack([fuel_xy, tie_xy]).T).max()) + ELEMENT_FLATS / math.sqrt(3)
+    snre = lambda what, value: (what, value, "sourced", SNRE)  # noqa: E731
+    parts = [
+        Part(
+            "nozzle-skirt",
+            "Nozzle skirt, radiation-cooled",
+            "engines",
+            "carbon-carbon",
+            S.revolve(S.wall(skirt_curve, 0.003, inside=False), 64),
+            "derived",
+            [
+                (
+                    "exit diameter",
+                    f"{2 * re:.2f} m",
+                    "derived",
+                    f"throat area = thrust / ({THRUST_COEFF} x chamber pressure); exit = {AREA_RATIO:.0f} x throat. "
+                    f"The same sum gives the paper's 7.5 klbf engine its stated 132.3 cm",
+                ),
+                (
+                    "length of this section",
+                    f"{skirt_len:.2f} m",
+                    "derived",
+                    f"scaled by exit diameter from the 126 cm skirt of the 7.5 klbf engine ({SNRE_SMALL})",
+                ),
+                ("wall", "3 mm carbon-carbon", "assumed", "none"),
+                ("contour", "a parabola from 38 to 7 degrees", "illustrative", "the paper gives no contour"),
+            ],
+            3.0,
+        ),
+        Part(
+            "nozzle-cooled",
+            "Nozzle throat and cooled section",
+            "engines",
+            "cooled nozzle wall",
+            S.revolve(S.wall(regen_curve, 0.012, inside=False), 64),
+            "derived",
+            [
+                (
+                    "throat diameter",
+                    f"{2000 * rt:.0f} mm",
+                    "derived",
+                    "thrust / (thrust coefficient x chamber pressure)",
+                ),
+                snre("chamber pressure", "450 psia"),
+                snre("area ratio", "300:1"),
+                ("nozzle length, throat to exit", f"{ln:.2f} m", "derived", "80% of a 15-degree cone"),
+                ("wall", "12 mm tube jacket", "assumed", "none"),
+            ],
+            12.0,
+        ),
+        Part(
+            "vessel",
+            "Reactor pressure vessel",
+            "engines",
+            "aluminium 7075",
+            vessel,
+            "derived",
+            [
+                snre("outside diameter", "98.5 cm"),
+                (
+                    "wall",
+                    f"{1000 * t_pv:.1f} mm",
+                    "derived",
+                    f"hoop stress at 450 psia held to yield / {VESSEL_FACTOR:.0f}; alloy and factor assumed",
+                ),
+                ("length", f"{VESSEL_LEN} m", "assumed", FIG["pressure vessel length"]["source"]),
+            ],
+            1000 * t_pv,
+        ),
+        Part(
+            "reflector",
+            "Beryllium reflector",
+            "engines",
+            "beryllium",
+            _disc(refl_out, z_c0 - 0.03, z_c1 + 0.03, r_in=refl_in),
+            "sourced",
+            [
+                snre("thickness", "14.7 cm"),
+                ("height", f"{FUEL_LEN + 0.06:.2f} m", "assumed", "the fuel length plus 3 cm each end"),
+                ("control drums", "not modelled", "illustrative", "the paper read gives no drum count"),
+            ],
+            1000 * REFLECTOR_T,
+        ),
+        Part(
+            "core-barrel",
+            "Core filler and barrel",
+            "engines",
+            "graphite",
+            _disc(refl_in, z_c0, z_c1, r_in=core_r),
+            "illustrative",
+            [
+                (
+                    "thickness",
+                    f"{1000 * (refl_in - core_r):.0f} mm",
+                    "derived",
+                    "what is left between the core's corners and the reflector",
+                )
+            ],
+            1000 * (refl_in - core_r),
+        ),
+        Part(
+            "fuel",
+            f"Fuel elements, {N_FUEL}",
+            "engines",
+            "fuel element",
+            S.hex_prisms(fuel_xy, ELEMENT_FLATS, z_c0, z_c1),
+            "sourced",
+            [
+                snre("count", str(N_FUEL)),
+                snre("active length", "89 cm"),
+                ("across the flats", "19.05 mm", "assumed", FIG["fuel element across the flats"]["source"]),
+                (
+                    "coolant holes",
+                    "not modelled",
+                    "illustrative",
+                    "each element is drawn solid; its density allows for the holes",
+                ),
+            ],
+        ),
+        Part(
+            "tie-tubes",
+            f"Tie tubes, {N_TIE}",
+            "engines",
+            "tie tube",
+            S.hex_prisms(tie_xy, ELEMENT_FLATS, z_c0, z_c1),
+            "sourced",
+            [
+                snre("count", str(N_TIE)),
+                snre("pattern", "each tie tube supports six fuel elements"),
+                ("which rim sites are tie tubes", "the innermost 241 of every third site", "illustrative", "our guess"),
+            ],
+        ),
+        Part(
+            "support-plate",
+            "Core support plate",
+            "engines",
+            "aluminium 7075",
+            _disc(refl_out, z_c1 + 0.03, z_c1 + 0.07),
+            "illustrative",
+            [("thickness", "40 mm", "assumed", "none")],
+            40.0,
+        ),
+        Part(
+            "inner-shield",
+            "Inner shield",
+            "engines",
+            "borated shield",
+            _disc(refl_out, z_c1 + 0.07, z_c1 + 0.07 + INNER_SHIELD_T),
+            "assumed",
+            [
+                ("thickness", f"{1000 * INNER_SHIELD_T:.0f} mm", "assumed", "none"),
+                (
+                    "material",
+                    "a boron-loaded hydride",
+                    "assumed",
+                    "the kind NERVA carried inside its vessel; not read this session",
+                ),
+            ],
+            1000 * INNER_SHIELD_T,
+        ),
+        Part(
+            "thrust-column",
+            "Thrust column and gimbal",
+            "engines",
+            "aluminium 7075",
+            S.merge(
+                [
+                    S.tube((0, 0, z_top - 0.02), (0, 0, ENGINE_LEN - 0.12), 0.11, 0.008, 32),
+                    _disc(0.16, ENGINE_LEN - 0.12, ENGINE_LEN, 32),
+                ]
+            ),
+            "illustrative",
+            [
+                ("length to the gimbal", f"{ENGINE_LEN} m from the nozzle exit", "sourced", SNRE),
+                ("tube", "220 mm across, 8 mm wall", "illustrative", "none"),
+            ],
+            8.0,
+        ),
+        Part(
+            "turbopump",
+            "Turbopump",
+            "engines",
+            "machinery",
+            S.merge(
+                [
+                    S.place(_disc(0.13, 0.0, 0.55, 32), (-PUMP_OFFSET, 0.0, z_top + 0.55)),
+                    S.tube((-PUMP_OFFSET, 0.0, z_top + 0.30), (-PUMP_OFFSET, 0.0, z_top + 0.55), 0.06, None, 16),
+                ]
+            ),
+            "illustrative",
+            [
+                (
+                    "shape and place",
+                    "a block beside the thrust column, on the side toward the ship's axis",
+                    "illustrative",
+                    "none",
+                )
+            ],
+        ),
+    ]
+    dims = dict(
+        throat_r=rt,
+        exit_r=re,
+        nozzle_len=ln,
+        skirt_len=skirt_len,
+        t_vessel=t_pv,
+        z_vessel_top=z_top,
+        z_throat=ln,
+        z_core=(z_c0, z_c1),
+        core_r=core_r,
+        refl=(refl_in, refl_out),
+    )
+    return parts, dims
+
+
+@lru_cache(maxsize=1)
+def tank() -> tuple:
+    """One hydrogen tank in its own frame (z = 0 at the aft dome's apex), and its key dimensions."""
+    h = R_HULL / math.sqrt(2)  # dome height: the ratio at which a dome's hoop stress stays in tension
+    t_b = sizing.hoop_wall_m(TANK_PA, R_HULL, ALLOY_ULT, TANK_FACTOR)
+    t_d = sizing.dome_wall_m(TANK_PA, R_HULL, h, ALLOY_ULT, TANK_FACTOR)
+    need = HYDROGEN_KG / N_TANKS / LH2_DENSITY * (1 + ULLAGE)
+
+    def build(barrel):
+        aft, fwd = S.ellipse_dome(R_HULL, h, h, False), S.ellipse_dome(R_HULL, h, h + barrel, True)
+        curve = aft + fwd
+        t = [t_d] * (len(aft) - 1) + [t_b, t_b] + [t_d] * (len(fwd) - 1)
+        prof = S.wall(curve, t)
+        return curve, prof, prof[len(curve) :][::-1]  # the outside curve, the wall, the inside curve
+
+    barrel = 20.0
+    for _ in range(3):  # the cavity grows linearly with the barrel
+        curve, prof, inner = build(barrel)
+        barrel += (need - S.volume(S.revolve(inner))) / (math.pi * (R_HULL - t_b) ** 2)
+    curve, prof, inner = build(barrel)
+    length = barrel + 2 * h
+    n_frames = max(1, round(barrel / FRAME_PITCH) - 1)
+    frame_z = [h + barrel * (i + 1) / (n_frames + 1) for i in range(n_frames)]
+    frames = S.merge([_disc(R_HULL - t_b, z - 0.002, z + 0.002, S.N_AROUND, R_HULL - t_b - 0.12) for z in frame_z])
+    stress = sizing.axial_stress_pa(N_ENGINES * THRUST_N, R_HULL, t_b)
+    places = [(0.0, 0.0, 0.0, 0.0)]  # the ship places the six copies
+    r_fit = R_HULL - SKIRT_T - 0.004  # a dome's blanket has to fit inside the skirt
+
+    def dome_blanket(z_eq, up):
+        prof = np.array(S.wall(S.ellipse_dome(R_HULL, h, z_eq, up, r_rim=r_fit - 0.004), MLI_T, inside=False))
+        prof[:, 0] = np.minimum(prof[:, 0], r_fit)
+        return S.revolve(prof)
+
+    blanket = S.merge(
+        [
+            _disc(R_HULL + MLI_T, h, h + barrel, S.N_AROUND, R_HULL),
+            dome_blanket(h, False),
+            dome_blanket(h + barrel, True),
+        ]
+    )
+    parts = [
+        Part(
+            "tank-wall",
+            "Hydrogen tank wall",
+            "tanks",
+            "aluminium-lithium 2195",
+            S.revolve(prof),
+            "derived",
+            [
+                (
+                    "barrel wall",
+                    f"{1000 * t_b:.2f} mm",
+                    "derived",
+                    f"hoop stress p r / t held to ultimate / {TANK_FACTOR}: {TANK_PA / 1e3:.0f} kPa, r = {R_HULL} m, {ALLOY_ULT / 1e6:.0f} MPa",
+                ),
+                (
+                    "dome wall",
+                    f"{1000 * t_d:.2f} mm",
+                    "derived",
+                    "the same, at the dome's crown, where the radius of curvature is r x 1.414",
+                ),
+                (
+                    "dome height",
+                    f"{h:.2f} m",
+                    "derived",
+                    "radius / 1.414: the flattest dome whose rim stays in tension",
+                ),
+                ("pressure", f"{TANK_PA / 1e3:.0f} kPa", "summary", FIG["tank pressure"]["source"]),
+                (
+                    "ultimate strength",
+                    f"{ALLOY_ULT / 1e6:.0f} MPa",
+                    "summary",
+                    FIG["aluminium-lithium 2195 ultimate strength"]["source"],
+                ),
+                (
+                    "barrel length",
+                    f"{barrel:.2f} m",
+                    "derived",
+                    f"so the tank holds {HYDROGEN_KG / N_TANKS / 1e3:.1f} t of hydrogen with {100 * ULLAGE:.0f}% ullage",
+                ),
+                (
+                    "stress from thrust",
+                    f"{stress / 1e6:.2f} MPa in the barrel",
+                    "derived",
+                    "three engines' thrust over the wall's cross-section; the pressure stress is far larger",
+                ),
+            ],
+            1000 * t_b,
+            places,
+        ),
+        Part(
+            "tank-frames",
+            f"Ring frames, {n_frames} per tank",
+            "tanks",
+            "aluminium-lithium 2195",
+            frames,
+            "assumed",
+            [
+                ("size", "120 mm deep, 4 mm thick", "assumed", "none"),
+                ("spacing", f"{barrel / (n_frames + 1):.2f} m", "assumed", "none"),
+            ],
+            4.0,
+            places,
+        ),
+        Part(
+            "tank-insulation",
+            "Insulation blanket",
+            "tanks",
+            "insulation blanket",
+            blanket,
+            "assumed",
+            [
+                ("thickness", f"{1000 * MLI_T:.0f} mm", "assumed", FIG["insulation blanket thickness"]["source"]),
+                ("mass", f"{MLI_AREAL} kg/m2", "assumed", "none"),
+                ("on the domes", "thinned where the dome meets the skirt", "illustrative", "none"),
+            ],
+            1000 * MLI_T,
+            places,
+        ),
+        Part(
+            "tank-bumper",
+            "Debris bumper",
+            "tanks",
+            "aluminium 6061",
+            _disc(R_HULL + BUMPER_GAP + BUMPER_T, h, h + barrel, S.N_AROUND, R_HULL + BUMPER_GAP),
+            "summary",
+            [
+                ("thickness", f"{1000 * BUMPER_T:.1f} mm", "summary", FIG["debris bumper thickness"]["source"]),
+                ("standoff", f"{1000 * BUMPER_GAP:.0f} mm from the tank wall", "assumed", "none"),
+                ("supports", "not modelled", "illustrative", "none"),
+            ],
+            1000 * BUMPER_T,
+            places,
+        ),
+        Part(
+            "hydrogen",
+            "Liquid hydrogen",
+            "propellant",
+            "liquid hydrogen",
+            S.revolve(inner),
+            "derived",
+            [
+                (
+                    "load",
+                    f"{HYDROGEN_KG / N_TANKS / 1e3:.1f} t in each tank",
+                    "derived",
+                    FIG["hydrogen load"]["source"],
+                ),
+                (
+                    "what it is for",
+                    "the three engines' propellant: the reactors heat it to about 2,700 K and the nozzles expand it",
+                    "sourced",
+                    f"{SNRE}: chamber inlet temperature 2,733 K",
+                ),
+                ("shown", "the whole cavity, which is 3% larger than the liquid", "illustrative", "none"),
+            ],
+            None,
+            places,
+            HYDROGEN_KG / N_TANKS,
+            True,
+            0.5,
+        ),
+    ]
+    return parts, dict(
+        h=h,
+        barrel=barrel,
+        length=length,
+        t_barrel=t_b,
+        t_dome=t_d,
+        capacity_m3=S.volume(S.revolve(inner)),
+        thrust_stress_pa=stress,
+        n_frames=n_frames,
+    )
+
+
+@lru_cache(maxsize=1)
+def module() -> tuple:
+    """The crew module in its own frame (z = 0 at the aft dome's apex), and its key dimensions."""
+    h = R_HULL / math.sqrt(2)
+    barrel = MODULE_LEN - 2 * h
+    r_tunnel = 0.6
+    fwd = S.ellipse_dome(R_HULL, h, h + barrel, True, r_hole=r_tunnel + SHELL_T)
+    shell = S.revolve(S.wall(S.ellipse_dome(R_HULL, h, h, False) + fwd, SHELL_T))
+    need = sizing.hoop_wall_m(CABIN_PA, R_HULL, ALLOY_2219_ULT, CABIN_FACTOR)
+    rb = R_HULL + MODULE_BUMPER_GAP
+    bumper = S.merge(
+        [
+            _disc(rb + MODULE_BUMPER_T, h, h + barrel, S.N_AROUND, rb),
+            S.revolve(
+                S.wall(
+                    S.ellipse_dome(rb + MODULE_BUMPER_T, h + MODULE_BUMPER_GAP, h + barrel, True, r_hole=0.75),
+                    MODULE_BUMPER_T,
+                )
+            ),
+        ]
+    )
+
+    def inside_r(z):  # the shell's inside radius at a height
+        dz = h - z if z < h else z - (h + barrel) if z > h + barrel else 0.0
+        return R_HULL * math.sqrt(1 - (dz / h) ** 2) - SHELL_T
+
+    deck_z = [1.9, 4.4, 6.9, 9.4]
+    decks = S.merge([_disc(min(inside_r(z), inside_r(z - DECK_T)) - 0.03, z - DECK_T, z, S.N_AROUND) for z in deck_z])
+    w, r0, z0 = SHELTER_WATER, 1.3, deck_z[1]
+    shelter = S.merge(
+        [
+            S.revolve(
+                [(r0, z0), (r0 + w, z0), (r0 + w, z0 + 2.2 + w), (0, z0 + 2.2 + w), (0, z0 + 2.2), (r0, z0 + 2.2)], 64
+            ),
+            _disc(r0 + w, z0 - DECK_T - w, z0 - DECK_T, 64),
+        ]
+    )
+    person = S.place(
+        S.revolve([(0, 0), (0.11, 0), (0.13, 1.3), (0.13, 1.5), (0.06, 1.56), (0.09, 1.75), (0, 1.8)], 16),
+        (2.6, 0.0, deck_z[2]),
+    )
+    parts = [
+        Part(
+            "module-shell",
+            "Crew module pressure shell",
+            "module",
+            "aluminium 2219",
+            shell,
+            "summary",
+            [
+                ("wall", f"{1000 * SHELL_T:.0f} mm", "summary", FIG["crew module shell"]["source"]),
+                (
+                    "wall the cabin pressure needs",
+                    f"{1000 * need:.1f} mm",
+                    "derived",
+                    f"hoop stress at {CABIN_PA / 1e3:.0f} kPa held to ultimate / {CABIN_FACTOR:.0f}, {ALLOY_2219_ULT / 1e6:.0f} MPa; the rest of the wall is there to stop debris",
+                ),
+                ("length and width", f"{MODULE_LEN} m by {2 * R_HULL} m", "assumed", FLEET),
+            ],
+            1000 * SHELL_T,
+        ),
+        Part(
+            "module-bumper",
+            "Crew module debris bumper",
+            "module",
+            "aluminium 6061",
+            bumper,
+            "assumed",
+            [
+                ("thickness", f"{1000 * MODULE_BUMPER_T:.0f} mm", "assumed", "none"),
+                ("standoff", f"{1000 * MODULE_BUMPER_GAP:.0f} mm", "assumed", "none"),
+                (
+                    "blanket between",
+                    "not modelled",
+                    "illustrative",
+                    "the station's shields carry a ceramic and aramid cloth blanket in the gap",
+                ),
+            ],
+            1000 * MODULE_BUMPER_T,
+        ),
+        Part(
+            "module-tunnel",
+            "Docking tunnel",
+            "module",
+            "aluminium 2219",
+            S.merge(
+                [
+                    _disc(r_tunnel + SHELL_T, MODULE_LEN - 1.1, MODULE_LEN, 48, r_tunnel),
+                    _disc(r_tunnel, MODULE_LEN - 1.1, MODULE_LEN - 1.07, 48),
+                ]
+            ),
+            "illustrative",
+            [
+                ("inside diameter", f"{2 * r_tunnel} m", "illustrative", "none"),
+                ("wall", f"{1000 * SHELL_T:.0f} mm", "assumed", "as the shell"),
+            ],
+            1000 * SHELL_T,
+        ),
+        Part(
+            "module-decks",
+            "Decks, four",
+            "module",
+            "sandwich panel",
+            decks,
+            "illustrative",
+            [
+                ("panel", f"{1000 * DECK_T:.0f} mm", "assumed", "none"),
+                (
+                    "heights",
+                    "2.5 m apart, across the thrust line",
+                    "illustrative",
+                    "openings, ladders and fittings are not modelled",
+                ),
+            ],
+            1000 * DECK_T,
+        ),
+        Part(
+            "module-shelter",
+            "Storm shelter water wall",
+            "module",
+            "water",
+            shelter,
+            "assumed",
+            [
+                ("water", f"{1000 * w:.0f} mm all round", "assumed", FIG["storm shelter water wall"]["source"]),
+                (
+                    "room inside",
+                    f"{2 * r0} m across, 2.2 m high",
+                    "illustrative",
+                    "the door and the water's own tanks are not modelled",
+                ),
+            ],
+            1000 * w,
+        ),
+        Part(
+            "person",
+            "A person, 1.8 m",
+            "module",
+            "person",
+            person,
+            "illustrative",
+            [("why", "for scale", "illustrative", "none")],
+        ),
+    ]
+    return parts, dict(h=h, barrel=barrel, pressure_wall_m=need, deck_z=deck_z)
+
+
+@lru_cache(maxsize=1)
+def ship() -> tuple:
+    """Every part of the ship in the body frame (z = 0 at the nozzle exits), and its key dimensions."""
+    e_parts, e = engine()
+    t_parts, t = tank()
+    m_parts, m = module()
+    angles = [90.0 + 360.0 * i / N_ENGINES for i in range(N_ENGINES)]
+    mounts = [
+        (ENGINE_CIRCLE * math.cos(math.radians(a)), ENGINE_CIRCLE * math.sin(math.radians(a)), 0.0, a) for a in angles
+    ]
+    for p in e_parts:
+        p.places = mounts
+    z_ring = ENGINE_LEN + TRUSS_LEN  # where the truss meets the first tank's skirt
+    z_tank = [z_ring + 0.2 + i * (t["length"] + DOME_GAP) for i in range(N_TANKS)]
+    for p in t_parts:
+        p.places = [(0.0, 0.0, z, 0.0) for z in z_tank]
+    z_module = z_tank[-1] + t["length"] + DOME_GAP
+    for p in m_parts:
+        p.places = [(0.0, 0.0, z_module, 0.0)]
+
+    # the shadow shield: one plate per engine, just big enough to shade the whole ship from that engine's core
+    z_core = sum(e["z_core"]) / 2
+    z_shield = e["z_vessel_top"] + 0.05
+    z_shaded = z_tank[0] + t["h"]  # the first full-width section the shield must cover
+    k = (z_shield - z_core) / (z_shaded - z_core)
+    r_shield = (R_HULL + BUMPER_GAP) * k + e["core_r"] * (1 - k)
+    shift = ENGINE_CIRCLE * k  # toward the ship's axis
+    hole = 0.13
+    area = math.pi * (r_shield**2 - hole**2)
+    each = SHIELD_KG / N_ENGINES
+    t_w = (each - area * LIH_T * MATERIALS["lithium hydride"][0]) / (area * MATERIALS["tungsten"][0])
+    plate = lambda z0, z1: S.place(S.eccentric_ring(r_shield, hole, (shift, 0.0), z0, z1), (-shift, 0.0, 0.0))  # noqa: E731
+    through_w = sizing.gamma_transmission(MU_W, t_w * MATERIALS["tungsten"][0])
+    column = HYDROGEN_KG / (math.pi * (R_HULL - t["t_barrel"]) ** 2)
+    shield_claims = [
+        ("mass", f"{each:.0f} kg an engine", "assumed", FIG["shield mass"]["source"]),
+        (
+            "width",
+            f"{2 * r_shield:.2f} m, set {shift:.2f} m toward the ship's axis",
+            "derived",
+            "the shadow, from this engine's core, of the first full-width section of the ship",
+        ),
+        (
+            "gamma rays let through",
+            f"{100 * through_w:.0f}% at 2 MeV",
+            "derived",
+            f"exp(-mu/rho x areal density), tungsten only, {MU_W} cm2/g ({NIST}); scattered rays not counted",
+        ),
+        (
+            "hole",
+            f"{2000 * hole:.0f} mm, for the thrust column",
+            "illustrative",
+            "radiation leaking up the hole is not counted",
+        ),
+        (
+            "crew dose",
+            "not calculated",
+            "illustrative",
+            "it needs the reactor's leakage, which no source read here gives",
+        ),
+    ]
+    shield = [
+        Part(
+            "shield-tungsten",
+            "Shadow shield, tungsten",
+            "shield",
+            "tungsten",
+            plate(z_shield, z_shield + t_w),
+            "derived",
+            [
+                (
+                    "thickness",
+                    f"{1000 * t_w:.1f} mm",
+                    "derived",
+                    f"what is left of {each:.0f} kg after the lithium hydride",
+                ),
+                *shield_claims,
+            ],
+            1000 * t_w,
+            mounts,
+        ),
+        Part(
+            "shield-hydride",
+            "Shadow shield, lithium hydride",
+            "shield",
+            "lithium hydride",
+            plate(z_shield + t_w, z_shield + t_w + LIH_T),
+            "assumed",
+            [
+                ("thickness", f"{1000 * LIH_T:.0f} mm", "assumed", FIG["lithium hydride layer"]["source"]),
+                *shield_claims,
+            ],
+            1000 * LIH_T,
+            mounts,
+        ),
+    ]
+
+    # the thrust truss: each gimbal to four points on the first tank's ring, and the three gimbals to each other
+    gimbals = [np.array([x, y, ENGINE_LEN]) for x, y, _, _ in mounts]
+    ring_pt = lambda a: np.array([R_HULL * math.cos(math.radians(a)), R_HULL * math.sin(math.radians(a)), z_ring])  # noqa: E731
+    struts = [(g, ring_pt(a + d)) for g, a in zip(gimbals, angles) for d in (-45, -15, 15, 45)]
+    struts += [(gimbals[i], gimbals[(i + 1) % N_ENGINES]) for i in range(N_ENGINES)]
+    longest = max(float(np.linalg.norm(b - a)) for a, b in struts[:4])
+    inertia = math.pi * (STRUT_R**4 - (STRUT_R - STRUT_WALL) ** 4) / 4
+    euler = math.pi**2 * 76e9 * inertia / longest**2
+    h, gap = t["h"], DOME_GAP
+    skirt = lambda z0, z1: _disc(R_HULL, z0, z1, S.N_AROUND, R_HULL - SKIRT_T)  # noqa: E731
+    skirts = S.merge(
+        [skirt(z_ring, z_tank[0] + h), *[skirt(z + t["length"] - h, z + t["length"] + gap + h) for z in z_tank]]
+    )
+    manifold = np.array([0.0, 0.0, ENGINE_LEN + 0.8])
+    lines = [S.tube((0, 0, z_tank[0]), manifold, 0.125, 0.002, 24)]
+    inboard = 1 - PUMP_OFFSET / ENGINE_CIRCLE  # the pumps sit this share of the way out to the engines
+    lines += [
+        S.tube(manifold, (x * inboard, y * inboard, e["z_vessel_top"] + 1.10), 0.06, 0.002, 16) for x, y, _, _ in mounts
+    ]
+    lines += [S.tube((0, 0, z + t["length"]), (0, 0, z + t["length"] + gap), 0.125, 0.002, 24) for z in z_tank[:-1]]
+    structure = [
+        Part(
+            "truss",
+            "Thrust truss",
+            "structure",
+            "aluminium-lithium 2195",
+            S.merge([S.tube(a, b, STRUT_R, STRUT_WALL, 16) for a, b in struts]),
+            "illustrative",
+            [
+                (
+                    "layout",
+                    "four struts from each gimbal to the first tank's ring, and a triangle between the gimbals",
+                    "illustrative",
+                    "none",
+                ),
+                ("tube", f"{2000 * STRUT_R:.0f} mm across, {1000 * STRUT_WALL:.0f} mm wall", "assumed", "none"),
+                (
+                    "length",
+                    f"{TRUSS_LEN} m between engines and tanks",
+                    "assumed",
+                    FIG["truss between engines and tanks"]["source"],
+                ),
+                (
+                    "buckling",
+                    f"a strut buckles at {euler / 1e3:.0f} kN; it carries about {THRUST_N / 4e3 * longest / TRUSS_LEN:.0f} kN",
+                    "derived",
+                    "Euler load of the longest strut, modulus 76 GPa (recalled), against a quarter of one engine's thrust along it",
+                ),
+            ],
+            1000 * STRUT_WALL,
+        ),
+        Part(
+            "truss-ring",
+            "Thrust ring",
+            "structure",
+            "aluminium-lithium 2195",
+            _disc(R_HULL, z_ring - 0.01, z_ring, S.N_AROUND, R_HULL - 0.15),
+            "illustrative",
+            [("size", "150 mm deep, 10 mm thick", "assumed", "none")],
+            10.0,
+        ),
+        Part(
+            "skirts",
+            f"Skirts between the tanks, {N_TANKS + 1}",
+            "structure",
+            "aluminium-lithium 2195",
+            skirts,
+            "assumed",
+            [
+                ("wall", f"{1000 * SKIRT_T:.1f} mm", "assumed", "none"),
+                ("length", f"{2 * h + gap:.2f} m between two tanks", "derived", f"two dome heights and a {gap} m gap"),
+                ("role", "joins the tanks rim to rim and covers the domes against debris", "illustrative", "none"),
+            ],
+            1000 * SKIRT_T,
+        ),
+        Part(
+            "lines",
+            "Propellant lines",
+            "structure",
+            "aluminium-lithium 2195",
+            S.merge(lines),
+            "illustrative",
+            [
+                (
+                    "layout",
+                    "each tank drains into the one aft of it; one line runs from the last tank to the three pumps",
+                    "illustrative",
+                    "none",
+                ),
+                ("size", "250 mm main line, 2 mm wall", "illustrative", "valves and insulation are not modelled"),
+            ],
+            2.0,
+        ),
+    ]
+    parts = e_parts + shield + structure + t_parts + m_parts
+    dims = dict(
+        e,
+        tank=t,
+        module=m,
+        z_ring=z_ring,
+        z_tank=z_tank,
+        z_module=z_module,
+        length=z_module + MODULE_LEN,
+        shield=dict(r=r_shield, shift=shift, t_w=t_w, z=z_shield, through_w=through_w, area=area),
+        hydrogen_column_kg_m2=column,
+        hydrogen_mfp=MU_H * column / 10.0,
+        strut_euler_n=euler,
+        mounts=mounts,
+    )
+    a_parts, dims["arrays"] = arrays(dims)
+    return parts + a_parts, dims
+
+
+def shadow_clearance_m(points, d) -> float:
+    """How far inside the shadow shields the points lie, in metres; negative if a point sees a core past them.
+
+    For every engine, every point of its core's rim and every point given, the sight line from the rim to the
+    point crosses the shield plate's plane somewhere: this is the least, over all of them, of the plate's radius
+    less that crossing's distance from the plate's centre. The core is taken as a disc at its mid-height, as the
+    shield is sized; the thrust column's hole is not counted.
+    """
+    sh, z_core = d["shield"], sum(d["z_core"]) / 2
+    ang = np.linspace(0, 2 * np.pi, 72, endpoint=False)
+    rim = d["core_r"] * np.stack([np.cos(ang), np.sin(ang)], 1)
+    P = np.asarray(points, float)
+    k = (sh["z"] - z_core) / (P[:, 2] - z_core)
+    worst = np.inf
+    for x, y, _, _ in d["mounts"]:
+        engine_xy = np.array([x, y])
+        centre = engine_xy * (1 - sh["shift"] / ENGINE_CIRCLE)
+        C = engine_xy + rim
+        crossing = C[:, None] + k[None, :, None] * (P[None, :, :2] - C[:, None])
+        worst = min(worst, float((sh["r"] - np.linalg.norm(crossing - centre, axis=2)).min()))
+    return worst
+
+
+def arrays(d) -> tuple:
+    """Four solar array wings on a collar round the skirt between the last tank and the crew module.
+
+    Each wing is laid out like a space station wing: two blankets either side of a mast, their boxes at the
+    root and the lids at the tip. Its blankets are sized so the four still give the DRA 5.0 ship's power at
+    Ceres. One wing is built pointing along +x with its width along the ship; the copies are turned about the axis.
+    """
+    sun = (MARS_AU / POWER_AT) ** 2  # sunlight at Ceres over sunlight at Mars
+    area = POWER_NEED_W / N_WINGS / (ARRAY_W_M2_MARS * sun)  # one wing's blanket area
+    blanket_len = area / (2 * BLANKET_W)
+    gap = WING_W - 2 * BLANKET_W  # between the blankets, where the mast runs
+    iss_area = 2 * BLANKET_W * (ISS_WING_LEN - BOX_H - LID_H)
+    wing_kg = ISS_WING_KG * area / iss_area
+    z_m = d["z_module"] - DOME_GAP / 2
+    r0 = R_HULL + COLLAR_T
+    r_joint = r0 + BOOM_LEN
+    r_box = r_joint + GIMBAL_LEN
+    r_blanket = r_box + BOX_H
+    r_tip = r_blanket + blanket_len
+    halves = [(gap / 2, gap / 2 + BLANKET_W), (-gap / 2 - BLANKET_W, -gap / 2)]
+    blankets = S.merge([S.box(r_blanket, r_tip, -BLANKET_T / 2, BLANKET_T / 2, z0, z1) for z0, z1 in halves])
+    boxes = S.merge(
+        [S.box(r_box, r_blanket, -BOX_DEPTH / 2, BOX_DEPTH / 2, z0, z1) for z0, z1 in halves]
+        + [S.box(r_tip, r_tip + LID_H, -LID_H, LID_H, z0, z1) for z0, z1 in halves]
+        + [
+            S.box(r_box, r_blanket, -0.4, 0.4, -0.4, 0.4),  # the mast's canister
+            S.box(r_box, r_box + 0.2, -0.15, 0.15, 0.4, gap / 2),  # bars to the boxes
+            S.box(r_box, r_box + 0.2, -0.15, 0.15, -gap / 2, -0.4),
+            S.box(r_tip, r_tip + LID_H, -0.25, 0.25, -gap / 2, gap / 2),
+        ]  # the tip fitting
+    )
+    mast = S.tube((r_blanket, 0, 0), (r_tip, 0, 0), MAST_R, 0.003, 12)
+    gimbal = S.place(_disc(GIMBAL_R, 0.0, GIMBAL_LEN, 32), (r_joint, 0, 0), axis=(1, 0, 0))
+    boom = S.tube((r0, 0, 0), (r_joint, 0, 0), BOOM_R, 0.006, 16)
+    places = [(0.0, 0.0, z_m, 45.0 + 90.0 * i) for i in range(N_WINGS)]
+    corners = np.vstack(
+        [S.place(m, (x, y, z), turn_deg=a)[0] for m in (blankets, boxes, mast, gimbal, boom) for x, y, z, a in places]
+    )
+    clear = shadow_clearance_m(corners, d)
+    power = {au: N_WINGS * area * ARRAY_W_M2_MARS * (MARS_AU / au) ** 2 for au in (1.0, MARS_AU, POWER_AT)}
+    shadow = (
+        "in the shield's shadow",
+        f"yes: {1000 * clear:.0f} mm inside the plate's edge at the worst corner"
+        if clear >= 0
+        else f"no: {-1000 * clear:.0f} mm outside",
+        "derived",
+        "every sight line from each engine's core to every corner of the wings crosses that engine's plate",
+    )
+    share = lambda what: (f"{what}, of the wing's mass", f"{100 * WING_SPLIT[what]:.0f}%", "assumed", "none")  # noqa: E731
+    parts = [
+        Part(
+            "array-blankets",
+            "Solar array blankets",
+            "power",
+            "solar blanket",
+            blankets,
+            "derived",
+            [
+                (
+                    "power the ship needs",
+                    f"{POWER_NEED_W / 1e3:.0f} kWe",
+                    "sourced",
+                    FIG["electric power the crewed ship needs"]["source"],
+                ),
+                (
+                    "where it must still be met",
+                    f"at Ceres, {POWER_AT:.2f} AU from the Sun",
+                    "assumed",
+                    FIG["where the arrays must still give that power"]["source"],
+                ),
+                ("output", f"{ARRAY_W_M2_MARS:.0f} W per m2 at Mars", "sourced", FIG["array output at Mars"]["source"]),
+                (
+                    "blanket area",
+                    f"{area:.0f} m2 a wing, {N_WINGS * area:,.0f} m2 in all",
+                    "derived",
+                    f"{POWER_NEED_W / N_WINGS / 1e3:.1f} kWe / ({ARRAY_W_M2_MARS:.0f} W/m2 x ({MARS_AU:.3f} / {POWER_AT:.3f})^2)",
+                ),
+                (
+                    "power",
+                    f"{power[1.0] / 1e3:.0f} kW near Earth, {power[MARS_AU] / 1e3:.0f} kW at Mars, {power[POWER_AT] / 1e3:.0f} kW at Ceres",
+                    "derived",
+                    "falls with the square of the distance from the Sun; cell ageing and the loss in weak light are not counted",
+                ),
+                (
+                    "layout",
+                    f"two blankets {BLANKET_W} m wide and {blanket_len:.1f} m long, {gap:.2f} m apart",
+                    "derived",
+                    f"the space station wing's: blanket width from its 4.57 m box, {WING_W:.0f} m overall ({ISS_EPS})",
+                ),
+                (
+                    "mass",
+                    f"{wing_kg:,.0f} kg a wing",
+                    "derived",
+                    f"the station wing's 1,088 kg over its {iss_area:.0f} m2 of blanket, {ISS_WING_KG / iss_area:.2f} kg/m2 ({ISS_EPS}); "
+                    "the DRA 5.0 core stage's small 25 m2 array is 18 kg/m2 (page 9)",
+                ),
+                share("blankets"),
+                shadow,
+                ("thickness drawn", "2 mm", "illustrative", "a real blanket is thinner"),
+            ],
+            1000 * BLANKET_T,
+            places,
+            WING_SPLIT["blankets"] * wing_kg,
+        ),
+        Part(
+            "array-masts",
+            "Solar array masts",
+            "power",
+            "aluminium 6061",
+            mast,
+            "assumed",
+            [
+                ("length", f"{blanket_len:.1f} m", "derived", "the blankets' length"),
+                (
+                    "shape",
+                    f"a {2000 * MAST_R:.0f} mm tube",
+                    "illustrative",
+                    "the station's mast is a folding lattice; its size is not stated",
+                ),
+                share("mast"),
+            ],
+            None,
+            places,
+            WING_SPLIT["mast"] * wing_kg,
+        ),
+        Part(
+            "array-boxes",
+            "Blanket boxes, lids and canisters",
+            "power",
+            "aluminium 6061",
+            boxes,
+            "derived",
+            [
+                ("box", f"{BLANKET_W} m long, {1000 * BOX_H:.0f} mm high", "sourced", f"{ISS_EPS}: the blanket box"),
+                ("depth", f"{1000 * BOX_DEPTH:.0f} mm", "assumed", "none"),
+                ("lids", "at the tips, holding the blankets taut", "illustrative", "none"),
+                share("boxes"),
+            ],
+            None,
+            places,
+            WING_SPLIT["boxes"] * wing_kg,
+        ),
+        Part(
+            "array-gimbals",
+            "Array gimbals",
+            "power",
+            "machinery",
+            gimbal,
+            "assumed",
+            [
+                (
+                    "job",
+                    "turns the wing about its mast to face the Sun",
+                    "illustrative",
+                    "the station calls this the beta gimbal",
+                ),
+                ("mass", f"{GIMBAL_KG:.0f} kg", "assumed", "none"),
+            ],
+            None,
+            places,
+            GIMBAL_KG,
+        ),
+        Part(
+            "array-booms",
+            "Array booms",
+            "power",
+            "aluminium 7075",
+            boom,
+            "assumed",
+            [
+                ("length", f"{BOOM_LEN} m", "assumed", FIG["array boom length"]["source"]),
+                ("tube", f"{2000 * BOOM_R:.0f} mm across, 6 mm wall", "assumed", "none"),
+            ],
+            6.0,
+            places,
+        ),
+        Part(
+            "array-collar",
+            "Array collar",
+            "power",
+            "aluminium 7075",
+            _disc(R_HULL + COLLAR_T, -COLLAR_H / 2, COLLAR_H / 2, S.N_AROUND, R_HULL),
+            "illustrative",
+            [
+                (
+                    "place",
+                    "round the skirt between the last tank and the crew module",
+                    "illustrative",
+                    "DRA 5.0 and Borowski's 2015 ships carry their arrays at the crew end too",
+                ),
+                ("size", f"{1000 * COLLAR_T:.0f} mm thick, {1000 * COLLAR_H:.0f} mm long", "assumed", "none"),
+            ],
+            1000 * COLLAR_T,
+            [(0.0, 0.0, z_m, 0.0)],
+        ),
+    ]
+    return parts, dict(
+        area=area,
+        blanket_len=blanket_len,
+        wing_kg=wing_kg,
+        z=z_m,
+        clearance=clear,
+        power=power,
+        span=2 * (r_tip + LID_H),
+    )
+
+
+def views() -> list:
+    """Places worth looking at, in the body frame: where to look from and to, and where to cut the ship open.
+
+    A cut is ("lengthwise", x): everything nearer the viewer than the plane x is removed; or ("across", z):
+    everything forward of z is removed. The viewer stands on the -x side.
+    """
+    _, d = ship()
+    t, sh = d["tank"], d["shield"]
+    length, zt, zm = d["length"], d["z_tank"], d["z_module"]
+    ex, ey = d["mounts"][0][:2]  # the first engine, which the lengthwise cut passes through
+    zc = sum(d["z_core"]) / 2
+    rim = zt[0] + t["h"]  # where the first tank's barrel starts
+    a = d["arrays"]
+    return [
+        dict(
+            key="ship",
+            label="Whole ship",
+            target=(0, 0, length / 2),
+            eye=(-290, 70, length / 2 - 90),
+            cut=None,
+            note=f"{length:.1f} m from the nozzle exits to the docking tunnel, 9 m across the tanks. "
+            "Aft to nose: three engines, their shields, the thrust truss, six hydrogen tanks, four solar array wings, the crew module.",
+        ),
+        dict(
+            key="engines",
+            label="Engines",
+            target=(0, 0.2, 5.0),
+            eye=(-13, 6, -6),
+            cut=None,
+            note=f"Three 16.7 klbf engines on a {2 * ENGINE_CIRCLE:.0f} m circle, each {ENGINE_LEN} m long with a "
+            f"{2 * d['exit_r']:.2f} m nozzle exit. Each carries its own shield plate; twelve struts take the thrust to the first tank's ring.",
+        ),
+        dict(
+            key="reactor",
+            label="Reactor, cut open",
+            target=(ex, ey, 4.3),
+            eye=(-3.9, ey + 1.5, 2.3),
+            cut=("lengthwise", 0.0),
+            note=f"From the nozzle up: throat {2000 * d['throat_r']:.0f} mm across, the 89 cm core in its {1000 * REFLECTOR_T:.0f} mm beryllium reflector, "
+            f"the {1000 * d['t_vessel']:.0f} mm pressure vessel, the inner shield, then the shadow shield and the thrust column.",
+        ),
+        dict(
+            key="core",
+            label="Core, cut across",
+            target=(ex, ey, zc),
+            eye=(ex + 0.25, ey + 0.35, zc + 1.7),
+            cut=("across", zc),
+            note=f"{N_FUEL} fuel elements (orange) and {N_TIE} tie tubes (blue), each 19 mm across. Every tie tube carries the six fuel elements round it. "
+            "Outside them: graphite filler, the beryllium reflector and the vessel wall.",
+        ),
+        dict(
+            key="shield",
+            label="Shadow shield",
+            target=(ex, ey - 0.15, sh["z"] + 0.1),
+            eye=(-2.7, ey + 1.0, sh["z"] + 1.3),
+            cut=("lengthwise", 0.0),
+            note=f"{1000 * sh['t_w']:.0f} mm of tungsten under {1000 * LIH_T:.0f} mm of lithium hydride, {2 * sh['r']:.2f} m across and set "
+            f"{sh['shift']:.2f} m toward the ship's axis, so that it shades the whole ship from this engine's core.",
+        ),
+        dict(
+            key="tank",
+            label="A tank, cut open",
+            target=(0, 0, zt[0] + t["length"] / 2),
+            eye=(-44, 13, zt[0] - 6),
+            cut=("lengthwise", 0.0),
+            note=f"One of six: {t['length']:.1f} m long, a {t['barrel']:.1f} m barrel between two domes {t['h']:.2f} m deep, "
+            f"{t['n_frames']} ring frames inside. It holds {HYDROGEN_KG / N_TANKS / 1e3:.1f} t of liquid hydrogen (blue) at 20 K, the engines' "
+            "propellant; all six hold the same.",
+        ),
+        dict(
+            key="tank-wall",
+            label="Tank wall, close up",
+            target=(0, R_HULL + 0.045, rim + 1.0),
+            eye=(0.3, R_HULL + 0.08, rim + 1.85),
+            cut=("across", rim + 1.0),
+            note=f"The tank sliced across, seen from the nose side near the top. From the outside in: a {1000 * BUMPER_T:.0f} mm debris bumper, "
+            f"a {1000 * BUMPER_GAP:.0f} mm gap, a {1000 * MLI_T:.0f} mm insulation blanket and the {1000 * t['t_barrel']:.2f} mm tank wall. "
+            f"Below them is the inside of the tank; its dome, {1000 * t['t_dome']:.2f} mm thick, closes the far end.",
+        ),
+        dict(
+            key="crew-module",
+            label="Crew module, cut open",
+            target=(0, 0.2, zm + 5.8),
+            eye=(-19, 6.5, zm + 13),
+            cut=("lengthwise", 0.0),
+            note=f"A {1000 * SHELL_T:.0f} mm pressure shell {MODULE_LEN:.0f} m long under a {1000 * MODULE_BUMPER_T:.0f} mm bumper, four decks across the thrust line, "
+            f"a storm shelter walled with {1000 * SHELTER_WATER:.0f} mm of water, and a docking tunnel at the nose. The figure is 1.8 m tall.",
+        ),
+        dict(
+            key="arrays",
+            label="Solar arrays",
+            target=(0, 0, a["z"]),
+            eye=(-78, 52, a["z"] - 62),
+            cut=None,
+            note=f"Four wings laid out like the space station's, {a['span']:.0f} m tip to tip, on a collar between the last tank "
+            f"and the crew module. {N_WINGS * a['area']:,.0f} m2 of blanket keep {POWER_NEED_W / 1e3:.0f} kWe at Ceres; near Earth they give "
+            f"{a['power'][1.0] / 1e3:.0f} kW. Each turns on its gimbal to face the Sun.",
+        ),
+    ]
+
+
+def summary() -> dict:
+    """The solids set against the fleet design's figures."""
+    parts, d = ship()
+    budget = {
+        "engines": ("Engines, three", N_ENGINES * ENGINE_KG),
+        "shield": ("Shadow shield", SHIELD_KG),
+        "tanks": ("Tanks, truss, skirts and lines", TANK_BUDGET_KG),
+        "propellant": ("Liquid hydrogen", HYDROGEN_KG),
+        "module": ("Crew module and solar arrays", MODULE_KG),
+    }
+    kg, rows, moment = {}, [], 0.0
+    for g, (label, allowed) in budget.items():
+        group = [
+            p for p in parts if p.group == g or (g, p.group) in (("tanks", "structure"), ("module", "power"))
+        ]  # the truss, skirts and lines count as tank structure; the arrays as the crew module's power
+        w = np.array([p.copy_kg for p in group for _ in p.places])
+        zc = np.array([S.centroid(mesh)[2] for p in group for mesh in placed(p)])
+        kg[g] = float(w.sum())
+        rows.append(dict(group=g, label=label, solids_kg=kg[g], budget_kg=allowed))
+        moment += allowed * float((w * zc).sum() / w.sum())  # the fleet's mass for the group, at its solids' centre
+    total = sum(allowed for _, allowed in budget.values())
+    t, sh, a = d["tank"], d["shield"], d["arrays"]
+    module_kg = sum(p.total_kg for p in parts if p.group == "module")
+    power_kg = sum(p.total_kg for p in parts if p.group == "power")
+    findings = [
+        f"Length. With domed ends, {100 * ULLAGE:.0f}% ullage and room between the domes, the six tanks and the ship come to "
+        f"{d['length']:.1f} m. The fleet layout's flat-ended tanks gave {FLEET_LENGTH} m.",
+        f"Tank wall. {TANK_PA / 1e3:.0f} kPa in a 9 m tank needs a {1000 * t['t_barrel']:.1f} mm barrel and {1000 * t['t_dome']:.1f} mm domes "
+        f"in aluminium-lithium. Thrust adds {t['thrust_stress_pa'] / 1e6:.1f} MPa to the barrel, which is small beside the pressure stress.",
+        f"Tank budget. The walls, frames, insulation, bumpers, skirts, truss and lines modelled here weigh {kg['tanks'] / 1e3:.1f} t. "
+        f"The fleet design allows {TANK_BUDGET_KG / 1e3:.1f} t, so {(TANK_BUDGET_KG - kg['tanks']) / 1e3:.1f} t is not yet given to any part "
+        f"(valves, coolers to stop boil-off, wiring, joints, margin).",
+        f"Shield. Five tonnes buys each engine a plate {2 * sh['r']:.2f} m across: {1000 * sh['t_w']:.0f} mm of tungsten and "
+        f"{1000 * LIH_T:.0f} mm of lithium hydride. The tungsten lets through about {100 * sh['through_w']:.0f}% of 2 MeV gamma rays. "
+        f"Full tanks put {d['hydrogen_mfp']:.0f} mean free paths of hydrogen behind it; that cover drains away with the propellant. "
+        f"The crew's dose is not calculated.",
+        f"Engine. One engine's modelled parts weigh {kg['engines'] / N_ENGINES:.0f} kg. Its thrust-to-weight in the paper gives {ENGINE_KG:.0f} kg; "
+        f"valves, lines, drum drives and the control drums are not modelled.",
+        f"Crew module. The shell, bumper, decks and storm shelter weigh {module_kg / 1e3:.1f} t of the module's {MODULE_KG / 1e3:.0f} t. "
+        f"Cabin pressure alone needs a {1000 * d['module']['pressure_wall_m']:.1f} mm shell; life support, stores and fittings are not modelled.",
+        f"Solar arrays. NASA's DRA 5.0 nuclear ship carried {POWER_NEED_W / 1e3:.0f} kWe of arrays for six crew, sized for Mars. "
+        f"Drover also flies to Ceres, where sunlight is {100 * (MARS_AU / POWER_AT) ** 2:.0f}% of Mars's, so keeping that power there takes "
+        f"four wings of {a['area']:.0f} m2, each about a space station wing. They give {a['power'][MARS_AU] / 1e3:.0f} kW at Mars and "
+        f"{a['power'][1.0] / 1e3:.0f} kW near Earth, weigh {power_kg / 1e3:.1f} t (counted in the crew module's 100 t), span "
+        f"{a['span']:.0f} m tip to tip, and sit inside every engine's shield shadow with {1000 * a['clearance']:.0f} mm to spare.",
+    ]
+    return dict(
+        rows=rows,
+        length_m=d["length"],
+        fleet_length_m=FLEET_LENGTH,
+        com_m=moment / total,
+        fleet_com_m=FLEET_COM,
+        total_solids_kg=sum(r["solids_kg"] for r in rows),
+        total_budget_kg=sum(r["budget_kg"] for r in rows),
+        findings=findings,
+    )
+
+
+if __name__ == "__main__":
+    s = summary()
+    print(
+        f"Drover, hydrogen only: {s['length_m']:.1f} m long (fleet layout {s['fleet_length_m']} m); centre of mass "
+        f"{s['com_m']:.1f} m from the aft end, {100 * s['com_m'] / s['length_m']:.1f}% of the length "
+        f"(fleet layout {s['fleet_com_m']} m, {100 * s['fleet_com_m'] / s['fleet_length_m']:.1f}%)"
+    )
+    for r in s["rows"]:
+        print(f"  {r['label']:32s} solids {r['solids_kg'] / 1e3:8.1f} t   fleet figure {r['budget_kg'] / 1e3:8.1f} t")
+    print(
+        f"  {'Total':32s} solids {s['total_solids_kg'] / 1e3:8.1f} t   fleet figure {s['total_budget_kg'] / 1e3:8.1f} t"
+    )
+    for f in s["findings"]:
+        print(" -", f)
