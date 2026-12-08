@@ -54,6 +54,7 @@ def ship_data(model) -> dict:
         figures=[dict(key=k, **v) for k, v in model.FIG.items()],
         views=model.views(),
         surfaces=getattr(model, "SURFACES", {}),  # optional per-part skin, see viewer_template.html
+        holes=getattr(model, "HOLES", {}),  # optional openings cut through parts, see viewer_template.html
     )
 
 

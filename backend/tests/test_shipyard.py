@@ -4,6 +4,7 @@ import json
 import math
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 from shipyard import drover, sizing, viewer
 from shipyard import solids as S
@@ -92,12 +93,16 @@ def test_shield_weighs_the_fleet_figure_and_shades_the_whole_ship():
     assert np.linalg.norm(crossing - centre, axis=2).max() <= sh["r"] + 1e-9
 
 
-def test_solids_stay_inside_the_fleet_designs_masses():
+def test_solids_against_the_fleet_designs_masses():
     s = drover.summary()
-    for row in s["rows"]:
-        assert row["solids_kg"] <= row["budget_kg"] * (1 + 1e-9), row["label"]
+    rows = {r["group"]: r for r in s["rows"]}
+    for g in ("engines", "shield", "tanks", "propellant"):
+        assert rows[g]["solids_kg"] <= rows[g]["budget_kg"] * (1 + 1e-9), g
     assert math.isclose(s["total_budget_kg"], 1000e3, rel_tol=2e-3)  # the fleet's 1,000 t ship
-    assert s["length_m"] > s["fleet_length_m"]  # real domes make it longer than the layout
+    assert s["length_m"] > s["fleet_length_m"]  # real domes, the service section and the Starships make it longer
+    # the Starship pair outweighs the fleet's 100 t crew module, and the findings say what that costs
+    assert rows["crew"]["solids_kg"] > rows["crew"]["budget_kg"]
+    assert any("must be rerun" in f for f in s["findings"])
 
 
 def test_page_holds_every_part_and_every_view(tmp_path):
@@ -111,19 +116,294 @@ def test_page_holds_every_part_and_every_view(tmp_path):
     for p in data["parts"]:
         assert len(p["v"]) % 3 == 0 and len(p["f"]) % 3 == 0 and max(p["f"]) < len(p["v"]) // 3, p["key"]
         assert p["material"] in data["materials"] and p["tag"] in data["tags"], p["key"]
-    assert {"ship", "reactor", "tank-wall", "crew-module"} <= {v["key"] for v in data["views"]}
+    assert {
+        "ship",
+        "reactor",
+        "tank-wall",
+        "crew-cutaway",
+        "bridge",
+        "service",
+        "haven",
+        "haven-inside",
+        "docking-node",
+        "docking-tube",
+        "crew-tubes",
+        "power-module",
+        "equipment",
+        "comms",
+    } <= {v["key"] for v in data["views"]}
     assert all(v["cut"] is None or v["cut"][0] in ("lengthwise", "across") for v in data["views"])
 
 
-def test_arrays_keep_the_papers_power_at_ceres_inside_the_shields_shadow():
+def test_arrays_share_the_owners_area_clear_of_the_docking_ports():
     parts, d = drover.ship()
     a = d["arrays"]
-    sun = (1.52371034 / 2.765615652424292) ** 2  # Mars to Ceres, from backend/data/bodies.py
-    assert math.isclose(4 * a["area"] * 100.0 * sun, 50e3, rel_tol=1e-9)  # DRA 5.0: 10 m2 per kWe at Mars
+    assert drover.POWER_NEED_W == 32 * 5e3 + 20e3  # DRA 5.0: ~30 kWe of life support for six, ~10 coolers, ~10 comms
     blankets = next(p for p in parts if p.key == "array-blankets")
-    assert math.isclose(2 * S.volume(blankets.mesh) / drover.BLANKET_T, 2 * a["area"], rel_tol=1e-9)
-    corners = np.vstack([m[0] for p in parts if p.group == "power" for m in drover.placed(p)])
-    assert drover.shadow_clearance_m(corners, d) > 0
-    # the same test fails for a wing twice as long, which would stick out of the shadow
-    tips = corners[np.hypot(corners[:, 0], corners[:, 1]) > a["span"] / 2 - 0.5]
-    assert drover.shadow_clearance_m(tips * [2.0, 2.0, 1.0], d) < 0
+    assert len(blankets.places) == 8
+    assert math.isclose(8 * S.volume(blankets.mesh) / drover.BLANKET_T, 4500.0, rel_tol=1e-9)  # the owner's area
+    assert math.isclose(a["power"][drover.MARS_AU], 450e3, rel_tol=1e-9)  # DRA 5.0: 10 m2 per kWe at Mars
+    # both rings on the power module's wide frame, the forward wings short of the haven's frame
+    assert d["array_rings"] == [d["z_pwr"] + drover.PWR_LEN / 4, d["z_pwr"] + 3 * drover.PWR_LEN / 4]
+    assert sorted(a["z"]) == sorted(d["array_rings"])
+    lo, hi = d["z_pwr"], d["z_pwr"] + drover.PWR_LEN
+    assert all(lo < z - drover.WING_W / 2 and z + drover.WING_W / 2 < hi for z in a["z"])
+    truss = next(p for p in parts if p.key == "pwr-truss").mesh[0]
+    assert np.hypot(truss[:, 0], truss[:, 1]).max() > drover.R_HULL + 1.0  # wider than the hull
+    assert math.isclose(d["array_mount_r"], np.hypot(truss[:, 0], truss[:, 1]).max(), abs_tol=0.02)
+    corners = np.vstack([m[0] for p in parts if p.group == "power" and p.key != "pwr-truss" for m in drover.placed(p)])
+    assert corners[:, 2].max() < d["haven"]["z0"]
+    # this far aft the deployed tips leave the shield's shadow; rolled up for a burn, the wings are inside it
+    assert drover.shadow_clearance_m(corners, d) < 0 < a["stowed_clearance"]
+
+
+def test_service_section_carries_a_years_supplies_and_batteries_for_the_longest_burn():
+    parts, d = drover.ship()
+    svc = d["svc"]
+    assert math.isclose(svc["supplies_kg"], 32 * 5370 / 6, rel_tol=1e-9)  # a year at DRA 5.0's 5.37 t per six
+    assert svc["rack_kg"] >= svc["supplies_kg"]  # the racks hold it at the assumed packing density
+    assert svc["n_batt"] * drover.BATTERY_KWH * drover.BATTERY_DOD >= 180 * 349 / 60  # 180 kW through 349 min
+    assert svc["n_bcdu"] * drover.BCDU_W >= drover.POWER_NEED_W  # the charge units carry the whole load
+    # the power module follows the last tank, and the compartment rides inside its frame
+    assert math.isclose(d["z_pwr"], d["z_tank"][-1] + d["tank"]["length"] + drover.DOCK_SKIRT)
+    assert math.isclose(d["z_crew"], d["z_pwr"] + drover.PWR_LEN + drover.MOUNT_LEN)
+    assert not any(p.key == "svc-truss" for p in parts)
+    assert 8 * sum(k == "sleep" for k, _ in d["crew"]["rooms"]["living"]) == 32  # a cabin each
+
+
+def test_crew_pair_is_two_emptied_starships_fitted_inside_their_hulls():
+    parts, d = drover.ship()
+    keys = {p.key for p in parts}
+    assert {"pair-ring", "pair-nose", "pair-aft-dome", "pair-thrusters"} <= keys
+    assert not {k for k in keys if k.startswith("pair-")} & {
+        "pair-raptor-3",
+        "pair-tiles",
+        "pair-lox-main",
+        "pair-flap-aft-1",
+    }
+    ring = next(p for p in parts if p.key == "pair-ring")
+    assert len(ring.places) == 2 * 21
+    assert {round(y, 6) for _, y, _, _ in ring.places} == {round(drover.Y_PAIR, 6), round(-drover.Y_PAIR, 6)}
+
+    ss_parts, _ = drover.SS.ship()
+    hull = [m for p in ss_parts if p.group == "hull" for m in drover.placed(p)]
+    inside = {}
+
+    def wall(z):
+        z = round(float(z), 2)
+        if z not in inside:
+            cut = S.slice_radius(hull, z) or S.slice_radius(hull, z + 1e-4)
+            inside[z] = cut[0] if cut else 0.0
+        return inside[z]
+
+    # every deck, and every block of furniture, sits inside the hull at its own height (windows and hatches sit on it)
+    decks = next(p for p in parts if p.key == "pair-decks").mesh
+    for z in d["crew"]["floors"]:
+        assert S.slice_radius([decks], z - drover.DECK_T / 2)[1] < wall(z - drover.DECK_T / 2)
+    for p in parts:
+        if p.group == "interior" and not p.key.endswith(("windows", "hatch")):
+            V = p.mesh[0]
+            assert all(np.hypot(x, y) < wall(z) + 1e-6 for x, y, z in V[:: max(1, len(V) // 4000)]), p.key
+
+    # the pair sits inside every engine's shield shadow
+    pair = np.vstack([m[0][::7] for p in parts if p.key in ("pair-ring", "pair-nose") for m in drover.placed(p)])
+    assert drover.shadow_clearance_m(pair, d) > 0
+
+
+def _along(part, n=12):
+    """Points along every edge of a part's placed meshes: a strut's mesh has vertices only at its ends."""
+    out = []
+    for V, F in drover.placed(part):
+        e = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])
+        s = np.linspace(0, 1, n)[None, :, None]
+        out.append((V[e[:, 0]][:, None] * (1 - s) + V[e[:, 1]][:, None] * s).reshape(-1, 3))
+    return np.vstack(out)
+
+
+def _corridor_clear(parts, groups, inside):
+    """No vertex of any part outside `groups` lies where `inside(V)` says a visiting craft flies in."""
+    for p in parts:
+        if p.group in groups:
+            continue
+        for V, _ in drover.placed(p):
+            assert not inside(V).any(), p.key
+
+
+def test_safe_haven_lies_behind_the_pair_holds_the_crew_water_and_supplies_and_docks_at_both_ends():
+    parts, d = drover.ship()
+    by_key = {p.key: p for p in parts}
+    hv = d["haven"]
+    front = d["z_pwr"] + drover.PWR_LEN
+    assert front < hv["z0"] < hv["z1"] < d["z_crew"]  # between the power module and the Starships' skirts
+    assert hv["shelter_m2"] >= drover.CREW * drover.SHELTER_AREA  # room for everyone inside the water walls
+    assert math.isclose(S.volume(by_key["haven-water"].mesh) * 1000.0, hv["water_kg"]) and hv["water_kg"] > 30e3
+    assert math.isclose(hv["supplies_kg"], drover.CREW * 5370 / 6 * drover.HAVEN_RESERVE_DAYS / 365)
+    assert hv["rack_kg"] >= hv["supplies_kg"]  # its racks hold the reserve
+    assert drover.HAVEN_R > 1.5  # wider than the docking gallery it replaced
+    # its ports stand past both ships and past the frame, with nothing else in a 4 m corridor out from each
+    ports = by_key["haven-ports"].mesh[0]
+    assert math.isclose(ports[:, 1].max(), hv["y_port"]) and math.isclose(ports[:, 1].min(), -hv["y_port"])
+    assert hv["y_port"] > drover.Y_PAIR + drover.R_HULL and hv["y_port"] > drover.FRAME_STATIONS[-1] + 0.5
+    _corridor_clear(
+        parts,
+        ("haven",),
+        lambda V: (np.hypot(V[:, 0], V[:, 2] - hv["z"]) < 4.0) & (np.abs(V[:, 1]) > hv["y_port"] - 0.01),
+    )
+    # the frame and the mount struts clear the haven, the tunnel from the service section and those to the ships
+    r_haven = drover.HAVEN_R + drover.SHELL_T + drover.SHELTER_WATER + drover.HAVEN_TANK_T + drover.TUBE_STANDOFF
+    r_tube = drover.TUBE_R + drover.SHELL_T + drover.TUBE_STANDOFF + drover.TUBE_BUMPER_T
+    for key in ("haven-frame", "pair-mount"):
+        Q = _along(by_key[key])
+        beside = Q[np.abs(Q[:, 1]) < drover.HAVEN_HALF]
+        assert np.hypot(beside[:, 0], beside[:, 2] - hv["z"]).min() > r_haven + drover.STRUT_R, key
+        ahead = Q[(Q[:, 2] > hv["z"] + drover.HAVEN_R) & (Q[:, 2] < d["z_crew"] + 0.4)]
+        for y_s in (drover.Y_PAIR, -drover.Y_PAIR):
+            assert np.hypot(ahead[:, 0], ahead[:, 1] - y_s).min() > r_tube + drover.STRUT_R, key
+        behind = Q[(Q[:, 2] < hv["z"] - drover.HAVEN_R) & (Q[:, 2] > front - 1.0)]
+        assert np.hypot(behind[:, 0], behind[:, 1]).min() > r_tube + drover.STRUT_R, key
+    # the shelter in the living ship is gone; the haven is the shelter now
+    assert "living-water" not in by_key
+
+
+def test_docking_node_fits_between_the_hulls_both_ships_open_into_it_and_its_port_is_clear():
+    parts, d = drover.ship()
+    by_key = {p.key: p for p in parts}
+    nd = d["node"]
+    for key in ("node-shell", "node-blanket", "node-bumper"):
+        Q = _along(by_key[key], 4)
+        for y_s in (drover.Y_PAIR, -drover.Y_PAIR):
+            assert np.hypot(Q[:, 0], Q[:, 1] - y_s).min() > drover.R_HULL + 0.1, key
+    collars = by_key["node-collars"].mesh[0]
+    for y_s in (drover.Y_PAIR, -drover.Y_PAIR):
+        assert np.hypot(collars[:, 0], collars[:, 1] - y_s).min() < drover.R_HULL  # each ship has collars into it
+    # a node in each valley; each port faces outboard at the end of its tube, with nothing else in a 4 m corridor
+    port = by_key["node-port"].mesh[0]
+    assert math.isclose(port[:, 0].min(), nd["port_x"]) and math.isclose(port[:, 0].max(), -nd["port_x"])
+    assert nd["port_x"] < nd["stowed_x"] < nd["x"] - nd["r_out"] - 0.5  # the tube reaches out, and pulls back in
+    stowed = by_key["node-port-stowed"]
+    assert by_key["node-port"].shown and not stowed.shown and stowed.total_kg == 0.0  # one tube, two states
+    assert math.isclose(stowed.mesh[0][:, 0].min(), nd["stowed_x"])
+    _corridor_clear(
+        parts,
+        ("docking",),
+        lambda V: (np.hypot(V[:, 1], V[:, 2] - nd["port_z"]) < 4.0) & (np.abs(V[:, 0]) > -nd["port_x"] - 0.01),
+    )
+    # the tube's sections nest: each is narrower than the one before, and still overlaps it when extended
+    assert all(a - drover.TELE_WALL > b for a, b in zip(drover.TELE_SEGS, drover.TELE_SEGS[1:]))
+    cage = _along(by_key["node-cage"], 6)
+    beyond = cage[np.abs(cage[:, 0]) > -nd["x"]]
+    assert np.hypot(beyond[:, 1], beyond[:, 2] - nd["port_z"]).min() > drover.TELE_SEGS[0] + 0.07 + drover.CAGE_R
+    # it lies between the two wide tubes, clear of their cages, and aft of the noses
+    cw = drover.BETWEEN_R + drover.SHELL_T + drover.HDPE_T + drover.TUBE_STANDOFF + drover.TUBE_BUMPER_T + 0.4
+    tubes = [d["z_crew"] + d["crew"]["floors"][i] + drover.TUBE_DZ for i in drover.TUNNEL_DECKS]
+    assert tubes[0] + cw < nd["z"][0] - drover.DNODE_DOME and nd["z"][1] + drover.DNODE_DOME < tubes[1] - cw
+    assert tubes[1] + cw < d["z_crew"] + drover.SS.Z_NOSE
+    # the wall round each collar is clear of furniture, in each ship's own frame
+    for (key, _, y_s, turn), sx in ((k, sx) for k in drover.PAIR for sx in (1, -1)):
+        door = (math.degrees(math.atan2(-y_s, sx * nd["x"])) - turn) % 360.0
+        for p in parts:
+            if p.group == "interior" and p.key.startswith(key) and not p.key.endswith(("windows", "people")):
+                V = p.mesh[0]
+                for deck in drover.DNODE_DOORS:
+                    floor = d["crew"]["floors"][deck]
+                    on = (V[:, 2] > floor + 0.01) & (V[:, 2] < floor + 2.4) & (np.hypot(V[:, 0], V[:, 1]) > 2.5)
+                    bearing = np.degrees(np.arctan2(V[on, 1], V[on, 0])) % 360.0
+                    assert not (np.abs((bearing - door + 180.0) % 360.0 - 180.0) < 8.0).any(), (p.key, deck)
+    # the tubes between the ships: wider, with polyethylene, each in a cage
+    keys = set(by_key)
+    assert {
+        "tubes-between-polyethylene",
+        "tubes-between-shield-blanket",
+        "tubes-between-aluminium-6061",
+        "tube-cages",
+    } <= keys
+    assert drover.BETWEEN_R > drover.TUBE_R and "tubes-polyethylene" not in keys
+
+
+def test_comms_and_sensors_stand_on_the_noses_and_every_port_has_two_rendezvous_sensors():
+    parts, d = drover.ship()
+    comms = [p for p in parts if p.group == "comms"]
+    assert {"comm-masts", "comm-dishes", "comm-lasers", "sensor-trackers", "comm-lga", "sensor-rendezvous"} <= {
+        p.key for p in comms
+    }
+    dishes = next(p for p in comms if p.key == "comm-dishes").mesh[0]
+    tip = d["z_crew"] + drover.SS.LENGTH
+    assert dishes[:, 2].min() > tip  # above the noses, where nothing stands ahead of them
+    for y_s in (drover.Y_PAIR, -drover.Y_PAIR):  # one on each ship, 3 m across
+        V = dishes[np.sign(dishes[:, 1]) == np.sign(y_s)]
+        assert math.isclose(np.ptp(V[:, 0]), drover.HGA_D, rel_tol=0.02)
+    assert d["comms"]["n_rdv"] == 2 * 4  # two at each of the haven's two ports and the nodes' two
+    every = np.vstack([m[0][::3] for p in comms for m in drover.placed(p)])
+    assert drover.shadow_clearance_m(every, d) > 0  # all in the shields' shadow
+
+
+def test_service_compartment_and_equipment_ride_inside_the_power_modules_frame_clear_of_its_tubes_and_the_tunnel():
+    parts, d = drover.ship()
+    by_key = {p.key: p for p in parts}
+    z0, z1 = d["z_pwr"], d["z_pwr"] + drover.PWR_LEN
+    inner = drover.PWR_R * math.cos(math.radians(22.5)) - drover.STRUT_R  # the frame's faces, less its tubes
+    frame = np.vstack([_along(by_key[k], 24) for k in ("pwr-truss", "pwr-adapters")])
+    tunnel = drover.TUBE_R + drover.SHELL_T + drover.TUBE_STANDOFF + drover.TUBE_BUMPER_T
+    service = [p for p in parts if p.group == "service"]
+    assert {"svc-compartment", "svc-batteries", "svc-bcdus", "equip-decks", "equip-gyros", "equip-oxygen"} <= {
+        p.key for p in service
+    }
+    brackets = by_key["equip-brackets"].mesh[0]  # these reach out to the longerons on purpose
+    assert math.isclose(np.hypot(brackets[:, 0], brackets[:, 1]).max(), drover.PWR_R - drover.STRUT_R, abs_tol=0.01)
+    for p in service:
+        if p.key == "equip-brackets":
+            continue
+        V = np.vstack([m[0] for m in drover.placed(p)])
+        r = np.hypot(V[:, 0], V[:, 1])
+        assert z0 < V[:, 2].min() and V[:, 2].max() < z1 and r.max() < inner, p.key
+        near = frame[(frame[:, 2] > V[:, 2].min() - 0.5) & (frame[:, 2] < V[:, 2].max() + 0.5)]
+        if len(near):  # no vertex inside one of the frame's tubes
+            gap = cKDTree(near).query(V)[0].min()  # every vertex against every frame point, without an all-pairs array
+            assert gap > drover.STRUT_R, p.key
+        if p.key.startswith("equip-"):  # the decks' gear leaves the crew tunnel clear
+            assert r.min() > tunnel + 0.2, p.key
+    assert d["equip"]["o2_kg"] == drover.CREW * drover.O2_KG_DAY * drover.O2_DAYS
+    assert d["equip"]["momentum"] == 4 * 4760.0  # the station's four gyroscopes
+    zs = lambda *keys: np.vstack([m[0] for k in keys for m in drover.placed(by_key[k])])[:, 2]  # noqa: E731
+    aft_gear = zs("equip-gyros", "equip-pump", "equip-ammonia", "equip-spares")
+    fwd_gear = zs("equip-oxygen", "equip-nitrogen")
+    svc = zs("svc-compartment", "svc-batteries", "svc-bcdus", "svc-rails", "svc-supplies")
+    assert aft_gear.max() < zs("svc-batteries", "svc-bcdus").min() and svc.max() < fwd_gear.min()  # a deck each end
+    assert aft_gear.min() - z0 < drover.PWR_BAY + 0.1 and z1 - fwd_gear.max() < drover.PWR_BAY  # at the frame's ends
+    assert drover.SERVICE_LEN == 1.5 * 18.0  # the owner's ask: half as long again
+    assert d["length"] < 300.0  # the compartment rides in the power module, with no truss of its own
+
+
+def test_every_crew_tube_opens_through_the_walls_it_meets_and_the_haven_reaches_aft():
+    parts, d = drover.ship()
+    by_key = {p.key: p for p in parts}
+    holes = d["holes"]
+    assert {
+        k: len(v) for k, v in holes.items() if k in ("pair-ring", "pair-aft-dome", "haven-shell", "haven-floor")
+    } == {
+        "pair-ring": 4 + 8,  # both ends of the two tubes between the ships, and the node collars
+        "pair-aft-dome": 2,
+        "haven-shell": 3,  # the tube up from the service compartment, and one up into each ship
+        "haven-floor": 1,
+    }
+    assert d["n_hatches"] == 4 + 8 + 2 + 2 + 1
+    for x0, y0, z0, x1, y1, z1, r in holes["pair-ring"]:  # each cut sits on a hull, across it
+        mid = np.array([(x0 + x1) / 2, (y0 + y1) / 2])
+        axis = min((np.array([0.0, s * drover.Y_PAIR]) for s in (1, -1)), key=lambda a: np.linalg.norm(mid - a))
+        assert math.isclose(np.linalg.norm(mid - axis), drover.R_HULL, abs_tol=0.01) and r == drover.HATCH_R
+    (x0, y0, z0, x1, y1, z1, r) = holes["haven-floor"][0]
+    assert x0 == x1 == y0 == y1 == 0.0 and z0 < d["haven_floor_z"] < z1  # right over the tube from aft
+    # the way aft: the compartment's ladder, up the tube and trunk through the floor; and up from the floor into each ship
+    ladders = [m[0] for m in drover.placed(by_key["crew-ladders"])][0]
+    near = lambda y: ladders[np.abs(ladders[:, 1] - y) < 0.1]  # noqa: E731
+    floor, apex = d["haven_floor_z"], d["z_crew"] + drover.PAIR_AFT_APEX
+    aft = near(0.0)
+    assert (
+        aft[:, 2].min() <= d["z_pwr"] + d["svc"]["apex_fwd"] - drover.NODE_END_H + 0.01
+        and aft[:, 2].max() > floor + 0.9
+    )
+    for y_s in (drover.Y_PAIR, -drover.Y_PAIR):
+        up = near(y_s)
+        assert up[:, 2].min() <= floor + 0.01 and up[:, 2].max() >= apex
+    ship_ladders = np.vstack([m[0] for m in drover.placed(by_key["pair-ladders"])])
+    assert ship_ladders[:, 2].min() <= apex + 0.11  # each ship's own ladder starts at its aft dome's hatch
