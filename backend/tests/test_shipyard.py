@@ -2,6 +2,7 @@
 
 import json
 import math
+import re
 
 import numpy as np
 from scipy.spatial import cKDTree
@@ -290,9 +291,11 @@ def test_docking_node_fits_between_the_hulls_both_ships_open_into_it_and_its_por
     )
     # the tube's sections nest: each is narrower than the one before, and still overlaps it when extended
     assert all(a - drover.TELE_WALL > b for a, b in zip(drover.TELE_SEGS, drover.TELE_SEGS[1:]))
-    cage = _along(by_key["node-cage"], 6)
-    beyond = cage[np.abs(cage[:, 0]) > -nd["x"]]
-    assert np.hypot(beyond[:, 1], beyond[:, 2] - nd["port_z"]).min() > drover.TELE_SEGS[0] + 0.07 + drover.CAGE_R
+    frame = _along(by_key["node-frame"], 6)
+    beyond = frame[np.abs(frame[:, 0]) > -nd["x"]]
+    assert np.hypot(beyond[:, 1], beyond[:, 2] - nd["port_z"]).min() > drover.TELE_SEGS[0] + 0.07 + drover.STRUT_R
+    for y_s in (drover.Y_PAIR, -drover.Y_PAIR):  # its ties end on the hulls, and nothing of it goes further in
+        assert np.hypot(frame[:, 0], frame[:, 1] - y_s).min() > drover.R_HULL - drover.STRUT_R
     # it lies between the two wide tubes, clear of their cages, and aft of the noses
     cw = drover.BETWEEN_R + drover.SHELL_T + drover.HDPE_T + drover.TUBE_STANDOFF + drover.TUBE_BUMPER_T + 0.4
     tubes = [d["z_crew"] + d["crew"]["floors"][i] + drover.TUBE_DZ for i in drover.TUNNEL_DECKS]
@@ -407,3 +410,103 @@ def test_every_crew_tube_opens_through_the_walls_it_meets_and_the_haven_reaches_
         assert up[:, 2].min() <= floor + 0.01 and up[:, 2].max() >= apex
     ship_ladders = np.vstack([m[0] for m in drover.placed(by_key["pair-ladders"])])
     assert ship_ladders[:, 2].min() <= apex + 0.11  # each ship's own ladder starts at its aft dome's hatch
+
+
+def test_each_docking_node_carries_an_armored_sensor_bay_clear_of_the_hulls_and_the_valley_thrusters():
+    parts, d = drover.ship()
+    by_key = {p.key: p for p in parts}
+    nd = d["node"]
+    top = nd["z"][1] + drover.DNODE_DOME  # the node's forward end
+    cap = np.array(nd["cap"])
+    edges = np.roll(cap, -1, axis=0) - cap
+    inside = lambda q: all(e[0] * (q - c)[1] - e[1] * (q - c)[0] >= -1e-9 for c, e in zip(cap, edges))  # noqa: E731
+    # the plates cover the node's forward end, out to 1.8 m from the ships' centre plane where the tube between them runs
+    for a in np.linspace(0.0, 2 * math.pi, 72, endpoint=False):
+        q = np.array([nd["x"] + nd["r_out"] * math.cos(a), nd["r_out"] * math.sin(a)])
+        if q[0] <= -1.85:
+            assert inside(q), q
+    assert top < nd["z_deck"] < nd["z_ridge"] < nd["z_armor"]  # node, sensor deck, the frame's ridge, the armor's
+    assert nd["z_ridge"] - d["z_crew"] <= drover.NODE_NOSE_TOP  # under the valley thrusters
+    armor = np.vstack([m[0] for m in drover.placed(by_key["node-armor"])])
+    # the armor is a V: all of it lies on two faces that fall away at the armor's slope from a ridge over the node's axis
+    fall = np.abs(np.abs(armor[:, 0]) + nd["x"]) * math.tan(math.radians(drover.ARMOR_SLOPE))
+    assert np.abs(nd["z_armor"] - fall - armor[:, 2]).max() < 0.06  # a plate's thickness and the cap along the ridge
+    ridge = armor[armor[:, 2] > nd["z_armor"] - 0.03]
+    assert (
+        np.abs(np.abs(ridge[:, 0]) + nd["x"]).max() < 0.06 and np.ptp(ridge[:, 1]) > 2 * nd["r_out"]
+    )  # across the valley
+    low = armor[armor[:, 2] < top]  # only the outboard face's eave reaches back past the node's end, outboard of it
+    assert len(low) and (np.abs(low[:, 0]) > -nd["x"] + nd["r_out"]).all()
+    assert len(d["holes"]["node-armor"]) == 8  # four ports in each node's armor
+    keys = ("node-frame", "node-armor", "node-armor-blanket", "node-sensor-deck", "node-sensors", "node-radome")
+    V = np.vstack([_along(by_key[k], 8) for k in keys])  # along every edge: a plate's corners alone say too little
+    for y_s in (drover.Y_PAIR, -drover.Y_PAIR):  # nothing goes into a hull further than a tie's end
+        assert np.hypot(V[:, 0], V[:, 1] - y_s).min() > drover.R_HULL - drover.STRUT_R
+    # nor into the 20 degree cone of either thruster that fires across each valley
+    pods = [m[0].mean(axis=0) for m in drover.placed(by_key["pair-thrusters"])]
+    for c in (c for c in pods if abs(c[1]) < drover.Y_PAIR):
+        axis = np.array([c[0], c[1] - math.copysign(drover.Y_PAIR, c[1]), 0.0])
+        axis /= np.linalg.norm(axis)
+        w = V - c
+        along = w @ axis
+        off = np.linalg.norm(w - along[:, None] * axis, axis=1)
+        assert not ((along > 0) & (off < math.tan(math.radians(20.0)) * along + 0.3)).any(), c
+
+
+def test_each_docking_node_frame_is_joined_by_hubs_strutted_to_rings_on_the_node_and_padded_onto_the_hulls():
+    parts, d = drover.ship()
+    by_key = {p.key: p for p in parts}
+    nd = d["node"]
+    fit = cKDTree(np.vstack([m[0] for m in drover.placed(by_key["node-fittings"])]))
+    frame = cKDTree(_along(by_key["node-frame"], 6))
+    both = lambda q: [np.array(q), np.array(q) * [-1.0, 1.0, 1.0]]  # noqa: E731  on the node on -x, and on its twin
+    # a hub at every joint, and tubes running into it
+    assert len(nd["joints"]) > 30
+    for q in (m for j in nd["joints"] for m in both(j)):
+        assert fit.query(q)[0] < drover.HUB_R + 0.01 and frame.query(q)[0] < drover.STRUT_R + 0.01
+    # every tie ends on a hull, on a pad; half go to each Starship
+    ties = np.array(nd["hull_ties"])
+    for y_s in (drover.Y_PAIR, -drover.Y_PAIR):
+        mine = ties[np.sign(ties[:, 1]) == np.sign(y_s)]
+        assert len(mine) == len(ties) // 2
+        assert np.allclose(np.hypot(mine[:, 0], mine[:, 1] - y_s), drover.R_HULL)
+    for q in (m for b in ties for m in both(b)):
+        assert fit.query(q)[0] < 0.05 and frame.query(q)[0] < drover.STRUT_R + 0.01  # a tube's wall round its end
+    # a ring round the node's barrel at each station along it, with a strut from each of the four longerons
+    assert len(nd["ring_z"]) >= 3 and all(nd["z"][0] < z < nd["z"][1] for z in nd["ring_z"])
+    assert nd["r_out"] < nd["ring_r"] < nd["r_out"] + drover.DNODE_CLEAR  # outside the bumper, clear of the hulls
+    for z in nd["ring_z"]:
+        for a in np.radians(np.arange(0.0, 360.0, 30.0)):
+            for q in both((nd["x"] + nd["ring_r"] * math.cos(a), nd["ring_r"] * math.sin(a), z)):
+                assert fit.query(q)[0] < 0.13, z  # the ring goes all the way round (its mesh has a vertex every 0.2 m)
+        ends = frame.query_ball_point([nd["x"], 0.0, z], nd["ring_r"] + 0.3)
+        feet = frame.data[ends]
+        feet = feet[np.abs(feet[:, 2] - z) < 0.07]  # the struts' feet, just outside the ring
+        bearings = np.degrees(np.arctan2(feet[:, 1], feet[:, 0] - nd["x"])) % 360.0
+        assert len(set(np.round(bearings / 20.0))) == 4, z
+
+
+def test_every_drover_skin_names_a_part_and_a_kind_the_viewer_draws_and_the_node_skins_follow_its_geometry():
+    parts, d = drover.ship()
+    keys = {p.key for p in parts}
+    template = viewer.TEMPLATE.read_text(encoding="utf-8")
+    kinds = set(re.findall(r"'?([a-z-]+)'?: \d", template.split("const SKIN_KINDS = {", 1)[1].split("}", 1)[0]))
+    assert {"armor", "panels", "frame", "solar"} <= kinds
+    for key, spec in drover.SURFACES.items():
+        assert key in keys and spec["kind"] in kinds, (key, spec)
+    assert set(drover.FRAME_KEYS) <= keys and all(drover.SURFACES[k]["kind"] == "frame" for k in drover.FRAME_KEYS)
+    nd = d["node"]
+    armor = drover.SURFACES["node-armor"]
+    for name in re.findall(
+        r"'(\w+)'", template.split("7: [[", 1)[1].split("\n", 1)[0]
+    ):  # every number its shader reads
+        assert math.isfinite(armor[name]), name
+    assert armor["ridge"] == -nd["x"] and armor["tan"] == math.tan(
+        math.radians(drover.ARMOR_SLOPE)
+    )  # the V it is drawn on
+    assert armor["x_in"] < armor["ridge"] < armor["cut"] < armor["x_out"]
+    for nx, ny in ((armor["n1x"], armor["n1y"]), (armor["n2x"], armor["n2y"])):
+        assert math.isclose(math.hypot(nx, ny), 1.0) and ny > 0
+    hull = drover.SURFACES["node-bumper"]
+    assert hull == drover.SURFACES["node-shell"] and hull["axis_x"] == -nd["x"] and hull["z0"] == nd["z"][0]
+    assert math.isclose(hull["row"] * 10, nd["z"][1] - nd["z"][0])  # whole rows of panels along the barrel
