@@ -19,8 +19,10 @@ import numpy as np
 import pytest
 
 from flight.catalog import get_vehicle
-from flight.guidance import asymptote, parking_basis, parking_state, solve_departure
-from flight.integrators import integrate
+from flight.guidance import (
+    asymptote, departure_speed_change_m_s, parking_basis, parking_state, solve_departure,
+)
+from flight.integrators import BURN_STEP_S, integrate
 from flight.dynamics import POSITION, VELOCITY, point_mass_derivative, point_mass_state
 from flight.vehicle import Engine, Structure, Tank, Vehicle
 from mission.propulsion import circular_parking_burn_km_s
@@ -181,3 +183,21 @@ def test_the_deadline_check_reaches_the_solver() -> None:
     vehicle, loads = ship()
     with pytest.raises(TimeoutError):
         solve_departure(vehicle, loads, mu=MU, radius_m=RADIUS, v_inf_m_s=TARGET, step_s=0.5, checkpoint=expired)
+
+
+def test_the_instant_burn_speed_change_is_the_planners_figure() -> None:
+    """sqrt(3,000^2 + 2 mu / r) - sqrt(mu / r) = 3,625.798 m/s, worked at the top of this file;
+    the planner's own `circular_parking_burn_km_s` must give the same.
+    Mutations caught: `mu / r` in place of `2 mu / r`; the circular speed left out."""
+    speed_change = departure_speed_change_m_s(MU, RADIUS, 3_000.0)
+    assert speed_change == pytest.approx(3_625.798, abs=1e-3)
+    assert speed_change == pytest.approx(1_000.0 * circular_parking_burn_km_s(3.0, MU / 1e9, RADIUS / 1e3), rel=1e-12)
+
+
+def test_a_burn_given_no_step_is_flown_at_the_named_burn_step() -> None:
+    """One second of burn at the 0.1 s step is ten steps, and the first lands on 0.1 s.
+    Rejects: the named step and the solver's default drifting apart."""
+    vehicle, loads = ship()
+    burn = solve_departure(vehicle, loads, mu=MU, radius_m=RADIUS, v_inf_m_s=TARGET, max_burn_s=1.0)
+    assert BURN_STEP_S == 0.1
+    assert (burn.stop, burn.run.steps, burn.run.t[1]) == ("cutoff_not_reached", 10, BURN_STEP_S)

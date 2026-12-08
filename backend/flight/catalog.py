@@ -21,7 +21,9 @@ from pathlib import Path
 
 import numpy as np
 
-from .vehicle import TIERS, CatalogError, Engine, Structure, Tank, Vehicle, build_vehicle
+from mission.vehicle_service import StageDefinition
+
+from .vehicle import TIERS, CatalogError, Engine, Structure, Tank, Vehicle, build_vehicle, to_stage
 
 DEFAULT_CATALOG = Path(__file__).with_name("catalog.json")
 SOURCE_KINDS = ("primary", "secondary", "estimate", "derived")
@@ -133,3 +135,9 @@ def get_vehicle(vehicle_id: str) -> Vehicle:
         return _shipped_catalog()[vehicle_id]
     except KeyError:
         raise UnknownVehicle(vehicle_id) from None
+
+
+def full_stage(vehicle_id: str) -> StageDefinition:
+    """A shipped vehicle with full tanks, as the one rocket-equation stage the planner's vehicle checks read."""
+    vehicle = get_vehicle(vehicle_id)
+    return to_stage(vehicle, np.array([tank.capacity_kg for tank in vehicle.tanks]))
