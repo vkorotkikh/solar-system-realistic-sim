@@ -186,7 +186,9 @@ test('texture allocation failure exposes recovery and retires the acquired rende
 
 test('final compile failure retires workers and quadtrees while keeping restoration and retry messaging', async ({ page }) => {
   const observed = await instrument(page, 'compile-failure'); await page.goto('/');
-  await expect(page.locator('#renderer-unavailable')).toBeVisible();
+  // The final compile comes after the whole startup, which preloads Earth's four maps; on SwiftShader that takes
+  // longer than the 8 s default (about 5.4 s on 4 local cores, and over 8 s on a CI runner once).
+  await expect(page.locator('#renderer-unavailable')).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('#renderer-unavailable [role="alert"]')).toContainText('could not finish preparing');
   const stopped = await capture(page);
   expect(stopped.rendererDisposals).toBe(1); expect(stopped.renders).toBe(0);
