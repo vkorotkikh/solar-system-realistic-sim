@@ -175,6 +175,7 @@ export type SolarPhysicsFailureKind =
   | 'busy'
   | 'server-timeout'
   | 'rate-limited'
+  | 'auth'
   | 'http'
   | 'server-error'
   | 'blocked'
@@ -275,13 +276,15 @@ export function formatSeconds(ms: number): string {
 /** The backend reports overload and its own deadline as distinct 503 codes. */
 function classifyHttpFailure(status: number, code: string | null): SolarPhysicsFailureKind {
   if (status === 429) return 'rate-limited';
+  // The network profile answers every request without a key this way; the page sends none.
+  if (status === 401) return 'auth';
   if (code === 'solar_compute_saturated') return 'busy';
   if (code === 'solar_compute_timeout') return 'server-timeout';
   return 'http';
 }
 
 /** `detail` is `{code, message, retryable}` on structured backend errors and a string on plain ones. */
-async function readErrorDetail(response: Response): Promise<{ code: string | null; message: string; validJdRange?: SolarEpochRange | null }> {
+export async function readErrorDetail(response: Response): Promise<{ code: string | null; message: string; validJdRange?: SolarEpochRange | null }> {
   try {
     const body: unknown = await response.json();
     const detail = body && typeof body === 'object' ? (body as { detail?: unknown }).detail : undefined;
@@ -356,7 +359,7 @@ const MAX_SOLAR_ENCODED_BYTES = 512 * 1024;
 const MAX_SOLAR_DECODED_BYTES = 2 * 1024 * 1024;
 const ENCODED_BUDGET_ERROR = 'Solar physics response exceeds encoded byte budget';
 
-async function readSolarJson(response: Response, signal: AbortSignal): Promise<unknown> {
+export async function readSolarJson(response: Response, signal: AbortSignal): Promise<unknown> {
   signal.throwIfAborted();
   const length = Number(response.headers?.get?.('Content-Length'));
   if (Number.isFinite(length) && length > MAX_SOLAR_DECODED_BYTES) {

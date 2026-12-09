@@ -400,6 +400,7 @@ def test_bounded_rate_store_has_lru_cap_expiry_and_deterministic_retry_after() -
         ("_solar_physics_rate_locks", "_enforce_solar_request_rate_limit"),
         ("_solar_realtime_rate_locks", "_enforce_solar_realtime_rate_limit"),
         ("_solar_aia_tile_rate_locks", "_enforce_solar_aia_tile_rate_limit"),
+        ("_solar_observed_pfss_rate_locks", "_enforce_solar_observed_pfss_rate_limit"),
     ],
 )
 def test_each_solar_rate_store_obeys_the_hard_identity_cap(
@@ -540,6 +541,7 @@ def test_network_profile_authenticates_every_http_route_family_except_liveness(
         ("GET", "/info", None),
         ("GET", "/bodies", None),
         ("GET", "/solar/capabilities", None),
+        ("GET", "/solar/observed/pfss", None),
         ("GET", "/nearby-systems?limit=1", None),
         ("GET", "/trajectory/capabilities", None),
         ("GET", "/mission/capabilities", None),
@@ -703,6 +705,47 @@ def test_network_authentication_is_inside_exact_origin_cors(monkeypatch) -> None
     )
     assert preflight.status_code == 200
     assert preflight.headers["access-control-allow-origin"] == origin
+
+
+@pytest.mark.parametrize(
+    "requested",
+    ["x-api-key", "authorization", "authorization,content-type,x-api-key"],
+)
+def test_production_cors_preflight_allows_the_credential_headers(requested: str) -> None:
+    # The key-bearing request is the network profile's only access path; a browser
+    # sends this preflight first, and Starlette answers 400 if the real app's
+    # allow_headers list loses a header (audit finding engines-04).
+    origin = server._HTTP_CORS_ALLOWED_ORIGINS[0]
+
+    preflight = client.options(
+        "/trajectory/plan",
+        headers={
+            "origin": origin,
+            "access-control-request-method": "POST",
+            "access-control-request-headers": requested,
+        },
+    )
+
+    assert preflight.status_code == 200
+    assert preflight.headers["access-control-allow-origin"] == origin
+    allowed = {
+        name.strip().lower()
+        for name in preflight.headers["access-control-allow-headers"].split(",")
+    }
+    assert set(requested.split(",")) <= allowed
+
+
+def test_production_cors_preflight_still_refuses_an_unlisted_header() -> None:
+    preflight = client.options(
+        "/trajectory/plan",
+        headers={
+            "origin": server._HTTP_CORS_ALLOWED_ORIGINS[0],
+            "access-control-request-method": "POST",
+            "access-control-request-headers": "x-not-a-listed-header",
+        },
+    )
+
+    assert preflight.status_code == 400
 
 
 def test_network_public_route_allowlist_cannot_expand_with_registered_routes() -> None:

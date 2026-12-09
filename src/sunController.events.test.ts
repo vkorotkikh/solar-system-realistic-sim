@@ -3,6 +3,9 @@ import { BufferGeometry, Group, Mesh, PerspectiveCamera, Points, ShaderMaterial,
 import { createSunController } from './sunController';
 import { SolarFlareManager } from './frontend/features/solar/solarFlares';
 import { updateSunMaterialUniforms } from './frontend/features/solar/sunVisuals';
+import { createObservedFieldLayer } from './frontend/features/solar/observedFieldLayer';
+import type { ObservedPfssSidecar } from './frontend/features/solar/observedPfssClient';
+import golden from '../backend/tests/fixtures/observed_pfss/golden_sidecar.json';
 
 // Replace only drawing/resource creation. The controller, AGN engine, timing,
 // timelines and grids are real. No browser canvas or network is needed.
@@ -21,8 +24,10 @@ vi.mock('./frontend/features/solar/sunVisuals', async importOriginal => {
     updateTransitionRegionShell: vi.fn()
   };
 });
-vi.mock('./frontend/features/solar/solarMagnetics', () => ({
-  createMagneticFieldLines: () => new Group(), updateMagneticFieldLines: vi.fn()
+vi.mock('./frontend/features/solar/solarMagnetics', async (importOriginal) => ({
+  // The real disposal and PFSS line builder (the observed layer draws with it); no analytic lines.
+  ...await importOriginal<typeof import('./frontend/features/solar/solarMagnetics')>(),
+  createMagneticFieldLines: () => new Group(), updateMagneticFieldLines: vi.fn(),
 }));
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -98,5 +103,37 @@ describe('sun event integration (SCN-038/065/067)', () => {
     expect(grids[1].visible).toBe(false);
     controller.disposeSolarDelivery();
     expect(grids.every(grid => !grid.visible)).toBe(true);
+  });
+});
+
+// Review of 2026-12-02: the layer tests check the layer alone and the browser spec checks the label;
+// this checks that the controller really carries the real lines on the Sun.
+describe('the observed field layer in the controller (ADR 0009)', () => {
+  it('hangs on the Sun node, turns with the Sun, rebuilds on a scale change and leaves on dispose', () => {
+    vi.spyOn(SolarFlareManager.prototype, 'spawnRandomFlare').mockImplementation(() => {});
+    let radiusAu = 0.01;
+    const layer = createObservedFieldLayer(radiusAu);
+    layer.setSidecar(golden as unknown as ObservedPfssSidecar);
+    const state = { julianDate: 2461326.2, paused: true, timeScaleDaysPerSec: 1 };
+    const controller = createSunController({ camera: new PerspectiveCamera(), simState: state,
+      backendBaseUrl: () => '', configureLoadedTexture() {}, observationTextureLoader: {} as TextureLoader,
+      getSunRadiusAu: () => radiusAu, isMagneticFieldEnabled: () => false, observedFieldLayer: layer });
+    const node = new Group();
+    controller.initSunVisuals({ spinGroup: new Group(), node, sunBody: {}, sunGeometry: new BufferGeometry() });
+    expect(layer.group.parent).toBe(node);
+
+    controller.update(state.julianDate, 0);
+    expect(layer.group.userData.solarInputFrame).toBe('IAU_SUN');
+    expect(layer.group.userData.solarFrameEpochJdTdb).toBe(state.julianDate);
+
+    const lines = layer.group.children[0];
+    radiusAu = 0.02;
+    controller.onScaleChange();
+    expect(layer.group.children).toHaveLength(1);
+    expect(layer.group.children[0]).not.toBe(lines);
+
+    controller.disposeSolarDelivery();
+    expect(layer.group.parent).toBeNull();
+    expect(layer.group.children).toHaveLength(0);
   });
 });

@@ -8,6 +8,7 @@ kills/reaps its worker and releases both pipe descriptors.
 from __future__ import annotations
 
 import email.message
+import http.client
 import json
 import math
 import os
@@ -18,12 +19,17 @@ import struct
 import subprocess
 import sys
 import time
+import traceback
 import urllib.error
 import urllib.request
 
 MAX_METADATA_BYTES = 64 * 1024
 MAX_CHUNK_BYTES = 64 * 1024
 WORKER_PATH = Path(__file__).resolve()
+# The detail of a worker_error: the worker failed by itself (a module it cannot import, a bug), so every
+# retry would fail the same way. A fixed sentence, because realtime copies details into its answers;
+# the worker prints its traceback to the stderr it shares with the caller.
+WORKER_FAILED = "Solar HTTP worker failed; its traceback is on stderr"
 
 
 def _wait_readable(stream: object, timeout_s: float) -> bool:
@@ -60,10 +66,10 @@ class DeadlineHttpResponse:
         if len(command) > 4096:
             raise SolarHttpError("response_metadata_limit", "HTTP request metadata exceeds IPC limit")
         try:
+            # stderr is the caller's: the worker writes there only when it fails by itself.
             self._process = subprocess.Popen(
                 [sys.executable, "-I", str(WORKER_PATH)],
-                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL, bufsize=0, close_fds=True,
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0, close_fds=True,
             )
             self._process.stdin.write(command)
             metadata = json.loads(self._receive(MAX_METADATA_BYTES))
@@ -88,10 +94,23 @@ class DeadlineHttpResponse:
             if not chunk:
                 if time.monotonic() >= self._deadline:
                     raise SolarHttpError("acquisition_deadline", "Solar realtime acquisition deadline expired")
+                if self._failed_by_itself():
+                    raise SolarHttpError("worker_error", WORKER_FAILED)
                 raise SolarHttpError("upstream_io", "Solar HTTP worker exited before completing the response")
             chunks.append(chunk)
             count -= len(chunk)
         return b"".join(chunks)
+
+    def _failed_by_itself(self) -> bool:
+        """Whether the worker, whose output has ended, exited with an error status of its own.
+
+        Python exits 1 on an uncaught exception and 2 when it cannot open the script, and says why
+        on stderr. A worker stopped by a signal, such as its deadline alarm, has a negative status.
+        """
+        try:
+            return self._process.wait(timeout=max(0.0, min(1.0, self._deadline - time.monotonic()))) > 0
+        except subprocess.TimeoutExpired:
+            return False
 
     def _receive(self, limit: int) -> bytes:
         length = struct.unpack("!I", self._read_exact(4))[0]
@@ -101,7 +120,8 @@ class DeadlineHttpResponse:
             if length > MAX_METADATA_BYTES:
                 raise SolarHttpError("response_metadata_limit", "Solar HTTP error exceeded its IPC limit")
             error = json.loads(self._read_exact(length))
-            raise SolarHttpError(error["code"], "Solar upstream acquisition failed")
+            detail = WORKER_FAILED if error["code"] == "worker_error" else "Solar upstream acquisition failed"
+            raise SolarHttpError(error["code"], detail)
         if length > limit:
             raise SolarHttpError("response_byte_limit", "Solar HTTP worker exceeded its IPC limit")
         return self._read_exact(length)
@@ -203,9 +223,15 @@ def _worker() -> None:
     except Exception as exc:
         # A typed control frame preserves stable phase/framing failures without
         # ever mistaking an error message for provider body bytes.
-        code = getattr(exc, "code", "upstream_io")
+        code = getattr(exc, "code", None)
         if not isinstance(code, str) or len(code) > 64:
-            code = "upstream_io"
+            # The network's failures are worth retrying. Any other exception is the worker's own fault,
+            # which every retry would repeat: it is named as such, and its traceback goes to stderr.
+            if isinstance(exc, (OSError, http.client.HTTPException)):
+                code = "upstream_io"
+            else:
+                code = "worker_error"
+                traceback.print_exc()
         payload = json.dumps({"code": code}).encode("utf-8")
         try:
             sys.stdout.buffer.write(struct.pack("!I", len(payload) | (1 << 31)) + payload)

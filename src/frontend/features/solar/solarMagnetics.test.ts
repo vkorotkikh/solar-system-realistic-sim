@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { Line, Vector3 } from 'three';
+import { AdditiveBlending, Line, LineBasicMaterial, Vector3 } from 'three';
+import captured from '../../../../backend/tests/fixtures/solar_frames/synthetic_state_2451552.json';
 import {
     computeMagneticField,
     createMagneticFieldLines,
-    createMagneticFieldLinesFromPFSS
+    createMagneticFieldLinesFromPFSS,
+    disposeMagneticFieldGroup,
+    OBSERVED_FIELD_LINE_STYLE
 } from './solarMagnetics';
 
 const ENLARGED_SUN_AU = 0.24599820128898311;
@@ -86,6 +89,59 @@ describe('PFSS topology display', () => {
     });
 });
 
+// Audit finding solar-visuals-03 (2026-11-17 record): inverting the open-line polarity test for backend
+// PFSS lines left the whole vitest suite green. A palette cannot be derived, so the colour of each
+// polarity is read from the analytic fallback of this same module, whose polarity is defined by
+// the backend's own rule (backend/sim/pfss_tracing.py: polarity = +1 where the field at the
+// footpoint points outward, B . r > 0, else -1) and computed here from computeMagneticField.
+describe('open PFSS line polarity colour (backend payload convention)', () => {
+    const colorOf = (line: Line) => (line.material as LineBasicMaterial).color.getHex();
+    const ACTIVITY = 0.5;
+
+    function analyticOpenColorByPolarity(): Map<number, number> {
+        const colors = new Map<number, Set<number>>();
+        for (const child of createMagneticFieldLines(ENLARGED_SUN_AU, ACTIVITY).children as Line[]) {
+            if (!child.userData.isOpen) continue;
+            const footpoint = vertex(child, 0);
+            const radialField = computeMagneticField(footpoint.x, footpoint.y, footpoint.z, ACTIVITY).dot(footpoint);
+            if (Math.abs(radialField) < 1e-3) continue; // too close to the sign change for float32 positions to tell
+            const polarity = radialField > 0 ? 1 : -1;
+            colors.set(polarity, (colors.get(polarity) ?? new Set()).add(colorOf(child)));
+        }
+        // One colour per polarity, and the two polarities differ.
+        expect([...colors.values()].map(set => set.size)).toEqual([1, 1]);
+        const [positive, negative] = [colors.get(1)!, colors.get(-1)!].map(set => [...set][0]);
+        expect(positive).not.toBe(negative);
+        return new Map([[1, positive], [-1, negative]]);
+    }
+
+    const fixtureLines = captured.pfss_field_lines.lines;
+    const group = createMagneticFieldLinesFromPFSS(captured.pfss_field_lines, ENLARGED_SUN_AU, ACTIVITY);
+
+    it('draws every captured backend line, open ones of both polarities and closed ones', () => {
+        expect(group.children).toHaveLength(fixtureLines.length);
+        const open = fixtureLines.filter(line => line.state === 'open');
+        expect(new Set(open.map(line => line.polarity))).toEqual(new Set([1, -1]));
+        expect(fixtureLines.some(line => line.state === 'closed')).toBe(true);
+    });
+
+    it('colours an open backend line like the analytic open line of the same outward/inward field', () => {
+        const byPolarity = analyticOpenColorByPolarity();
+        fixtureLines.forEach((line, index) => {
+            if (line.state !== 'open') return;
+            expect(colorOf(group.children[index] as Line)).toBe(byPolarity.get(line.polarity));
+        });
+    });
+
+    it('colours closed backend lines the same whatever their polarity, apart from both open colours', () => {
+        const byPolarity = analyticOpenColorByPolarity();
+        const closed = new Set(fixtureLines.flatMap((line, index) => line.state === 'closed' ? [colorOf(group.children[index] as Line)] : []));
+        expect(closed.size).toBe(1);
+        expect(byPolarity.get(1)).not.toBe([...closed][0]);
+        expect(byPolarity.get(-1)).not.toBe([...closed][0]);
+    });
+});
+
 describe('magnetic coronal height mapping (B029)', () => {
     it('compresses only height above an enlarged Sun while preserving procedural directions', () => {
         const enlarged = createMagneticFieldLines(ENLARGED_SUN_AU, 0.5, { numLines: 24 });
@@ -154,5 +210,61 @@ describe('magnetic coronal height mapping (B029)', () => {
             0, expect.closeTo(0.28289793148233056, 6), 0
         ]);
         expect(vertex(realisticLine, 1).length()).toBeCloseTo(2.5 * REALISTIC_SUN_AU, 8);
+    });
+});
+
+// "Today's Sun" stage A1 (C22, N23, N26, N35): the observed layer draws real GONG lines with
+// the same builder in its own colours, with no seeded opacity jitter, and shares the disposal.
+describe('field-line style for the observed layer', () => {
+    const colorOf = (line: Line) => (line.material as LineBasicMaterial).color.getHexString();
+    const opacityOf = (line: Line) => (line.material as LineBasicMaterial).opacity;
+    const arc = [[1.005, 0, 0], [1.5, 0.2, 0]];
+    const payload = { lines: [
+        { state: 'closed', polarity: 1, arc }, { state: 'closed', polarity: -1, arc },
+        { state: 'open', polarity: 1, arc }, { state: 'open', polarity: 1, arc },
+        { state: 'open', polarity: -1, arc }, { state: 'open', polarity: -1, arc },
+        { state: 'indeterminate', polarity: 1, arc },
+    ] };
+
+    it('leaves the default (synthetic) style exactly as it was', () => {
+        const before = createMagneticFieldLinesFromPFSS(payload, 1, 0.4);
+        const explicit = createMagneticFieldLinesFromPFSS(payload, 1, 0.4, undefined, undefined);
+        expect((before.children as Line[]).map(colorOf)).toEqual(['ffe8d6', 'ffe8d6', '5df0b4', '5df0b4', 'ff6f91', 'ff6f91']);
+        expect((explicit.children as Line[]).map(opacityOf)).toEqual((before.children as Line[]).map(opacityOf));
+        // The seeded jitter makes two lines of one class differ.
+        expect(opacityOf(before.children[2] as Line)).not.toBe(opacityOf(before.children[3] as Line));
+    });
+
+    it('draws the observed style in its three colours with one opacity per class', () => {
+        const group = createMagneticFieldLinesFromPFSS(payload, 1, 0.4, undefined, OBSERVED_FIELD_LINE_STYLE);
+        const lines = group.children as Line[];
+        expect(lines.map(colorOf)).toEqual(['ffffff', 'ffffff', 'e69f00', 'e69f00', '56b4e9', '56b4e9']);
+        expect(lines.map(opacityOf)).toEqual([0.3, 0.3, 0.6, 0.6, 0.6, 0.6]);
+        for (const line of lines) {
+            expect((line.material as LineBasicMaterial).blending).toBe(AdditiveBlending);
+            expect((line.material as LineBasicMaterial).depthWrite).toBe(false);
+        }
+        // No pulse: the updater is never called on this group, and nothing in it asks for one.
+        expect(lines.every(line => line.userData.pulseRate === undefined)).toBe(true);
+    });
+
+    it('keeps its colours apart from the synthetic set', () => {
+        const synthetic = new Set(['ffe8d6', '5df0b4', 'ff6f91']);
+        for (const colour of [OBSERVED_FIELD_LINE_STYLE.closed, OBSERVED_FIELD_LINE_STYLE.openOutward, OBSERVED_FIELD_LINE_STYLE.openInward]) {
+            expect(synthetic.has(colour.replace('#', '').toLowerCase())).toBe(false);
+        }
+    });
+
+    it('disposes every geometry and material of a group', () => {
+        const group = createMagneticFieldLinesFromPFSS(payload, 1, 0.4, undefined, OBSERVED_FIELD_LINE_STYLE);
+        const disposed: string[] = [];
+        for (const line of group.children as Line[]) {
+            line.geometry.addEventListener('dispose', () => disposed.push('geometry'));
+            (line.material as LineBasicMaterial).addEventListener('dispose', () => disposed.push('material'));
+        }
+        disposeMagneticFieldGroup(group);
+        expect(disposed.filter(kind => kind === 'geometry')).toHaveLength(6);
+        expect(disposed.filter(kind => kind === 'material')).toHaveLength(6);
+        disposeMagneticFieldGroup(null);
     });
 });

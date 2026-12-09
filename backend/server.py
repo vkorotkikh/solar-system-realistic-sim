@@ -69,7 +69,7 @@ from pydantic import (
 )
 from starlette.responses import JSONResponse, PlainTextResponse
 
-from solar_delivery import DELIVERY_HEADER, render_solar_response
+from solar_delivery import DELIVERY_HEADER, MAX_DECODED_BYTES, encode_solar_body, render_solar_response
 
 from benchmark import (
     InvalidReportOutputPathError,
@@ -120,9 +120,19 @@ from mission.ephemeris_service import (
     HORIZONS_SUCCESS_CACHE_MAXSIZE,
     TRAJECTORY_STATE_CONTRACT,
 )
+from planner.agent.loop import (
+    AGENT_SECONDS as PLANNER_AGENT_SECONDS,
+    MAX_PROMPT_CHARS as PLANNER_AGENT_MAX_PROMPT_CHARS,
+    AgentRequest,
+    DailyLimit,
+    ProviderError,
+    run_agent,
+)
 from planner.places import PLACES, find_places, place_json
+from planner.plans import PlanRequest, solve_plan
 from planner.trips import SEARCH_SECONDS as PLANNER_SEARCH_SECONDS, TripSearchRequest, search_trips
 from planner.vehicle import VehicleCheckRequest, check_vehicle
+from sim import observed_pfss_sidecar
 from sim.base import SimulationEngine
 from sim.contracts import attach_runtime_telemetry, normalize_state_update
 from sim.kuiper import KuiperActivationError, KuiperBeltEngine
@@ -216,6 +226,7 @@ async def _app_lifespan(_application: FastAPI):
     # before shutdown completes.
     _get_solar_physics_runner()
     try:
+        _log_observed_pfss_sidecar()
         yield
     finally:
         _shutdown_solar_physics_runner()
@@ -795,8 +806,8 @@ class _NetworkAuthenticationMiddleware:
             scope_route_path(scope),
         )
         if active_config.profile != "network":
-            if route == ("POST", "/benchmark/accuracy/report"):
-                rejection = _local_benchmark_writer_rejection(scope, active_config)
+            if route in _LOCAL_ONLY_POSTS:
+                rejection = _local_only_rejection(scope, active_config, *_LOCAL_ONLY_POSTS[route])
                 if rejection is not None:
                     await rejection(scope, receive, send)
                     return
@@ -1055,6 +1066,14 @@ SOLAR_REALTIME_RATE_WINDOW_SECONDS = _load_bounded_env_float(
     60.0,
     min_value=1.0,
     max_value=300.0,
+)
+# The observed-PFSS sidecar route (ADR 0009) has its own budget, so toggling the
+# observed layer cannot use up the physics route's; it shares the realtime window.
+SOLAR_OBSERVED_PFSS_RATE_LIMIT_PER_WINDOW = _load_bounded_env_int(
+    "SOLAR_OBSERVED_PFSS_RATE_LIMIT_PER_WINDOW",
+    36,
+    min_value=2,
+    max_value=120,
 )
 SOLAR_REALTIME_CONCURRENT_REQUEST_LIMIT = _load_bounded_env_int(
     "SOLAR_REALTIME_CONCURRENT_REQUEST_LIMIT",
@@ -1398,7 +1417,9 @@ TRAJECTORY_INGRESS_PATHS = {
     "/benchmark/accuracy",
     "/benchmark/accuracy/report",
     "/planner/trips/search",
+    "/planner/plans/solve",
     "/planner/vehicle-check",
+    "/planner/agent",
 }
 
 
@@ -1489,6 +1510,10 @@ _solar_realtime_concurrent_guard = threading.BoundedSemaphore(
 )
 _solar_aia_tile_rate_locks: OrderedDict[str, deque[float]] = OrderedDict()
 _solar_aia_tile_rate_lock = threading.Lock()
+_solar_observed_pfss_rate_locks: OrderedDict[str, deque[float]] = OrderedDict()
+_solar_observed_pfss_rate_lock = threading.Lock()
+# Each request reads, validates and gzips the sidecar in the threadpool, about 0.13 s at the size cap.
+_solar_observed_pfss_concurrent_guard = threading.BoundedSemaphore(2)
 _solar_aia_tile_concurrent_guard = threading.BoundedSemaphore(SOLAR_AIA_TILE_CONCURRENT_REQUEST_LIMIT)
 _trajectory_plan_concurrent_guard = threading.BoundedSemaphore(TRAJECTORY_PLAN_CONCURRENT_REQUEST_LIMIT)
 _trajectory_lambert_concurrent_guard = threading.BoundedSemaphore(TRAJECTORY_LAMBERT_CONCURRENT_REQUEST_LIMIT)
@@ -1498,6 +1523,21 @@ _mission_plan_concurrent_guard = threading.BoundedSemaphore(MISSION_PLAN_CONCURR
 # endpoint waits a little longer so the search's own deadline ends first.
 _planner_search_guard = threading.BoundedSemaphore(2)
 PLANNER_SEARCH_TIMEOUT_SECONDS = PLANNER_SEARCH_SECONDS + 1.5
+# The route-planning agent is off unless a model id is set; there is deliberately no default model.
+PLANNER_AGENT_MODEL = os.environ.get("PLANNER_AGENT_MODEL", "").strip() or None
+PLANNER_AGENT_PROVIDER = None
+if PLANNER_AGENT_MODEL is not None:
+    try:
+        from planner.agent.provider_anthropic import call_model as PLANNER_AGENT_PROVIDER
+    except ImportError as exc:
+        raise RuntimeError("PLANNER_AGENT_MODEL is set, but the anthropic package is not installed.") from exc
+PLANNER_AGENT_DAILY_LIMIT = DailyLimit(_load_bounded_env_int(
+    "PLANNER_AGENT_MAX_PROMPTS_PER_DAY", 200, min_value=1, max_value=100_000,
+))
+PLANNER_AGENT_TIMEOUT_SECONDS = PLANNER_AGENT_SECONDS + 5.0
+_planner_agent_guard = threading.BoundedSemaphore(2)
+# Its own threads: a prompt mostly waits on the model, and must not hold the two heavy-compute threads.
+_planner_agent_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="planner-agent")
 _benchmark_concurrent_guard = threading.BoundedSemaphore(BENCHMARK_CONCURRENT_REQUEST_LIMIT)
 _ws_sim_connection_guard = threading.BoundedSemaphore(WS_SIM_CONNECTION_LIMIT)
 _ws_sim_connection_lock = threading.Lock()
@@ -1714,10 +1754,25 @@ def _bounded_unique_scope_header(
         return False, None
 
 
-def _local_benchmark_writer_rejection(
-    scope: Mapping[str, Any], config: SolarSecurityConfig,
+# Local POSTs with an effect beyond their answer: a report written to disk, or model credit spent.
+_LOCAL_ONLY_POSTS = {
+    ("POST", "/benchmark/accuracy/report"): (
+        "benchmark_writer_local_only",
+        "Local report writes require a direct loopback peer, Host, and trusted browser Origin; "
+        "proxies require the authenticated network profile.",
+    ),
+    ("POST", "/planner/agent"): (
+        "planner_agent_local_only",
+        "The planner agent spends model credit, so locally it answers only a direct loopback peer, Host, and "
+        "trusted browser Origin; proxies require the authenticated network profile.",
+    ),
+}
+
+
+def _local_only_rejection(
+    scope: Mapping[str, Any], config: SolarSecurityConfig, code: str, message: str,
 ) -> JSONResponse | None:
-    """Local writes require a direct loopback peer AND a loopback Host.
+    """A local-only POST requires a direct loopback peer AND a loopback Host.
 
     Forwarding headers cannot grant trust. Proxied deployments must select the
     authenticated network profile, even when their proxy connects via loopback.
@@ -1753,15 +1808,14 @@ def _local_benchmark_writer_rejection(
     # simple POST causes a write. Check Origin before entering the writer.
     if not (peer_ip and peer_ip.is_loopback and local_host and trusted_origin) or forwarded:
         return JSONResponse(status_code=403, headers={"Cache-Control": "private, no-store"}, content={
-            "detail": {"code": "benchmark_writer_local_only", "retryable": False,
-                       "message": "Local report writes require a direct loopback peer, Host, and trusted browser Origin; proxies require the authenticated network profile."},
+            "detail": {"code": code, "retryable": False, "message": message},
         })
     if config.authentication_required and _authenticated_api_subject_from_scope(scope, config=config) is None:
         return JSONResponse(status_code=401, headers={
             "WWW-Authenticate": 'Bearer realm="solar-system-backend"',
             "Cache-Control": "private, no-store",
         }, content={"detail": {"code": "authentication_required", "retryable": False,
-                               "message": "Authentication is required for report writes."}})
+                               "message": "Authentication is required for this endpoint."}})
     return None
 
 
@@ -2081,6 +2135,17 @@ def _enforce_solar_aia_tile_rate_limit(request: Request) -> None:
         window_seconds=SOLAR_AIA_TILE_RATE_WINDOW_SECONDS,
         max_requests=SOLAR_AIA_TILE_RATE_LIMIT_PER_WINDOW,
         message="Solar AIA tile request rate limit exceeded; retry later.",
+    )
+
+
+def _enforce_solar_observed_pfss_rate_limit(request: Request) -> None:
+    _enforce_solar_rate_limit(
+        request,
+        store=_solar_observed_pfss_rate_locks,
+        lock=_solar_observed_pfss_rate_lock,
+        window_seconds=SOLAR_REALTIME_RATE_WINDOW_SECONDS,
+        max_requests=SOLAR_OBSERVED_PFSS_RATE_LIMIT_PER_WINDOW,
+        message="Solar observed-field request rate limit exceeded; retry later.",
     )
 
 
@@ -3704,6 +3769,118 @@ async def solar_realtime_aia_tile(
     return response
 
 
+def _load_observed_pfss_sidecar_path(source: Mapping[str, str]) -> Path | None:
+    """Where the observed-PFSS sidecar lives, or None while the route is off (the probe's rule too)."""
+    try:
+        return observed_pfss_sidecar.configured_path(source.get(observed_pfss_sidecar.SIDECAR_VARIABLE, ""))
+    except ValueError as error:
+        raise RuntimeError(str(error)) from None
+
+
+SOLAR_OBSERVED_PFSS_SIDECAR_PATH = _load_observed_pfss_sidecar_path(os.environ)
+# A child of uvicorn's own logger, which uvicorn shows at INFO; a logger outside its tree is
+# shown only from WARNING up, so the startup line would be lost.
+_OBSERVED_PFSS_LOGGER = logging.getLogger("uvicorn.error").getChild("solar.observed")
+# status, fixed message naming the next step, retryable. Never the path or the file's content.
+_OBSERVED_PFSS_REFUSALS: dict[str, tuple[int, str, bool]] = {
+    "solar_observed_sidecar_disabled": (
+        404, "Set SOLAR_OBSERVED_PFSS_SIDECAR on the backend and restart it.", False),
+    "solar_observed_sidecar_unavailable": (503, "Run scripts/observed_pfss_probe.py.", False),
+    "solar_observed_sidecar_invalid": (500, "Run the probe again from this checkout.", False),
+    "solar_observed_sidecar_too_large": (413, "Run the probe with a lower --line-count.", False),
+    "solar_observed_sidecar_gzip_required": (413, "Retry with Accept-Encoding: gzip.", True),
+    # A 429 because the page keeps its accepted map through one, and drops it on any other refusal.
+    "solar_observed_sidecar_busy": (429, "Retry after the seconds in Retry-After.", True),
+}
+# A request waits this long for one of the guard's permits; a request takes 9 ms to 0.13 s, so tabs that
+# open together are served in turn, and the page, which tries again only at its next poll, is not turned away.
+_OBSERVED_PFSS_PERMIT_WAIT_SECONDS = 0.5
+
+
+def _log_observed_pfss_sidecar() -> None:
+    path = SOLAR_OBSERVED_PFSS_SIDECAR_PATH
+    if path is None:
+        return
+    try:
+        state = "exists" if path.is_file() else "missing"
+    except OSError:  # Path.is_file raises for EACCES; an opt-in log line must not stop the backend
+        state = "unreadable"
+    _OBSERVED_PFSS_LOGGER.info("observed PFSS sidecar: %s (file %s)", path, state)
+
+
+def _observed_pfss_refusal(
+    code: str, reason: str | None = None, headers: dict[str, str] | None = None,
+) -> HTTPException:
+    status_code, message, retryable = _OBSERVED_PFSS_REFUSALS[code]
+    if reason is not None:
+        # One line per refused file: the code and a reason from a fixed list, never an exception's text.
+        _OBSERVED_PFSS_LOGGER.warning(
+            "observed PFSS sidecar refused: %s (%s)", code, reason, extra={"code": code, "reason": reason})
+    return HTTPException(
+        status_code=status_code,
+        detail={"code": code, "message": message, "retryable": retryable},
+        headers=headers,
+    )
+
+
+@app.get("/solar/observed/pfss")
+def solar_observed_pfss(request: Request):
+    """Serve the observed-PFSS sidecar that scripts/observed_pfss_probe.py wrote (ADR 0009).
+
+    A plain function, so FastAPI runs its file read, validation and compression
+    in the threadpool and not on the event loop that serves /solar/physics. The
+    file is read on every request, so a new probe run needs no restart.
+    """
+    _require_optional_solar_api_key(request)
+    _enforce_solar_observed_pfss_rate_limit(request)
+    if request.query_params:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "unknown_query_parameters",
+                "message": "Unknown query parameters for /solar/observed/pfss.",
+                "retryable": False,
+            },
+        )
+    path = SOLAR_OBSERVED_PFSS_SIDECAR_PATH
+    if path is None:
+        raise _observed_pfss_refusal("solar_observed_sidecar_disabled")
+    if not _solar_observed_pfss_concurrent_guard.acquire(timeout=_OBSERVED_PFSS_PERMIT_WAIT_SECONDS):
+        raise _observed_pfss_refusal("solar_observed_sidecar_busy", headers={"Retry-After": "1"})
+    try:
+        return _serve_observed_pfss_sidecar(path, request.headers.get("accept-encoding", ""))
+    finally:
+        _solar_observed_pfss_concurrent_guard.release()
+
+
+def _serve_observed_pfss_sidecar(path: Path, accept_encoding: str) -> Response:
+    try:
+        with open(path, "rb") as handle:
+            # One byte past the limit shows an oversize file without reading or parsing it.
+            raw = handle.read(MAX_DECODED_BYTES + 1)
+    except FileNotFoundError:
+        raise _observed_pfss_refusal("solar_observed_sidecar_unavailable", "missing") from None
+    except OSError:
+        raise _observed_pfss_refusal("solar_observed_sidecar_unavailable", "unreadable") from None
+    if len(raw) > MAX_DECODED_BYTES:
+        raise _observed_pfss_refusal("solar_observed_sidecar_too_large", "too_large")
+    try:
+        observed_pfss_sidecar.load_sidecar(raw)
+    except observed_pfss_sidecar.SidecarError as error:
+        raise _observed_pfss_refusal("solar_observed_sidecar_invalid", error.reason) from None
+    encoded, compressed, within_budget = encode_solar_body(raw, accept_encoding)
+    if not within_budget:
+        raise _observed_pfss_refusal(
+            "solar_observed_sidecar_too_large" if compressed else "solar_observed_sidecar_gzip_required",
+            "too_large",
+        )
+    headers = {"Cache-Control": "no-store", "Vary": "Accept-Encoding"}
+    if compressed:
+        headers["Content-Encoding"] = "gzip"
+    # The bytes that were read and validated, not a re-serialisation of them.
+    return Response(encoded, media_type="application/json", headers=headers)
+
+
 @app.get("/solar/physics")
 async def solar_physics_state(
     request: Request,
@@ -4605,6 +4782,17 @@ async def planner_places(query: str | None = Query(None, max_length=100)):
 @app.post("/planner/trips/search")
 async def planner_trip_search(request: Request, payload: TripSearchRequest):
     """Search a date range for trips between two places. Refusals are answers (status 200)."""
+    return await _run_planner_search(request, search_trips, payload)
+
+
+@app.post("/planner/plans/solve")
+async def planner_plan_solve(request: Request, payload: PlanRequest):
+    """Search several tied trips in tie order on one date axis. Problems are answers (status 200)."""
+    return await _run_planner_search(request, solve_plan, payload)
+
+
+async def _run_planner_search(request: Request, function, payload):
+    """Run a planner search on the compute pool; a timeout or disconnect cancels the worker."""
     if not _acquire_nonblocking(_planner_search_guard):
         raise _trajectory_http_exception(
             503,
@@ -4617,7 +4805,7 @@ async def planner_trip_search(request: Request, payload: TripSearchRequest):
     try:
         return await _run_request_owned_thread(
             request,
-            search_trips,
+            function,
             payload,
             guard=_planner_search_guard,
             executor=_heavy_compute_executor,
@@ -4640,6 +4828,80 @@ async def planner_trip_search(request: Request, payload: TripSearchRequest):
 async def planner_vehicle_check(payload: VehicleCheckRequest):
     """Whether staged propulsion closes a list of burns. At most 32 burns and 12 stages: no pool needed."""
     return check_vehicle(payload)
+
+
+@app.get("/planner/capabilities")
+async def planner_capabilities():
+    """What the planner offers. The prompt box stays disabled while the agent is off."""
+    return {"agent": {
+        "enabled": PLANNER_AGENT_MODEL is not None,
+        "model": PLANNER_AGENT_MODEL,
+        "max_prompt_chars": PLANNER_AGENT_MAX_PROMPT_CHARS,
+        "max_prompts_per_day": PLANNER_AGENT_DAILY_LIMIT.limit,
+        "max_request_bytes": TRAJECTORY_REQUEST_MAX_BODY_BYTES,  # the whole conversation must fit
+    }}
+
+
+class _PromptOwner:
+    """Cancels an agent prompt when its request ends. A prompt outlasts one 12 s PlanningContext;
+    each planner call inside it still runs under its own."""
+
+    def __init__(self) -> None:
+        self.cancel_event = threading.Event()
+
+    def cancel(self, reason: str = "cancelled") -> None:
+        self.cancel_event.set()
+
+
+@app.post("/planner/agent")
+async def planner_agent(request: Request, payload: AgentRequest):
+    """One prompt to the route-planning agent. The browser keeps the conversation; nothing is stored."""
+    if PLANNER_AGENT_MODEL is None or PLANNER_AGENT_PROVIDER is None:
+        raise _trajectory_http_exception(
+            503, "planner_agent_disabled", "The planner agent is off. Set PLANNER_AGENT_MODEL to turn it on."
+        )
+    if not _acquire_nonblocking(_planner_agent_guard):
+        raise _trajectory_http_exception(
+            503, "planner_agent_busy", "The planner agent is busy. Retry shortly.",
+            retryable=True, headers={"Retry-After": "2"},
+        )
+    if not PLANNER_AGENT_DAILY_LIMIT.take():
+        _planner_agent_guard.release()
+        raise _trajectory_http_exception(
+            429, "planner_agent_daily_limit",
+            f"The planner agent has answered its {PLANNER_AGENT_DAILY_LIMIT.limit} prompts for today. "
+            "The count restarts at midnight UTC.",
+        )
+    owner = _PromptOwner()
+    try:
+        return await _run_request_owned_thread(
+            request,
+            run_agent,
+            payload,
+            guard=_planner_agent_guard,
+            executor=_planner_agent_executor,
+            timeout_seconds=PLANNER_AGENT_TIMEOUT_SECONDS,
+            owner_context=owner,
+            cancel_event=owner.cancel_event,
+            model=PLANNER_AGENT_MODEL,
+            provider=PLANNER_AGENT_PROVIDER,
+            search_slots=_planner_search_guard,
+        )
+    except asyncio.TimeoutError as exc:
+        owner.cancel("endpoint_timeout")
+        raise _trajectory_http_exception(
+            504, "planner_agent_timeout", "The planner agent took too long and was stopped."
+        ) from exc
+    except PlanningCancelled as exc:
+        raise _trajectory_http_exception(503, exc.code, str(exc), retryable=True) from exc
+    except ProviderError as exc:
+        if exc.model_replies == 0:  # the model never answered, so the prompt cost nothing
+            PLANNER_AGENT_DAILY_LIMIT.give_back()
+        raise _trajectory_http_exception(
+            503 if exc.retryable else 502, exc.code, str(exc), retryable=exc.retryable
+        ) from exc
+    except EphemerisError as exc:
+        raise _ephemeris_http_exception(exc) from exc
 
 
 @app.get("/benchmark/accuracy")

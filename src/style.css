@@ -718,6 +718,58 @@ label,
   font-size: 0.7rem;
 }
 
+/* Real GONG field lines (ADR 0009): a label block under the switch list. It wraps at any width
+   and reserves no height, so a change of row moves only what is below it. */
+.observed-field-label {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+  color: var(--color-text);
+  font-size: 0.8rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.observed-field-label:focus-visible {
+  outline: 2px solid var(--color-accent, #e5a75b);
+  outline-offset: 2px;
+}
+
+.observed-field-label p {
+  margin: 0;
+}
+
+.observed-field-label__headline {
+  font-weight: 600;
+}
+
+.observed-field-label__offset {
+  font-weight: 400;
+  color: var(--color-muted);
+}
+
+.observed-field-label__muted {
+  color: var(--color-muted);
+}
+
+.observed-field-label__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.observed-field-label__swatch {
+  display: inline-block;
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.observed-field-label__details > summary {
+  cursor: pointer;
+  color: var(--color-muted);
+}
+
 .field-stack {
   display: grid;
   gap: 6px;
@@ -1552,4 +1604,74 @@ select option {
   color: var(--color-text);
   font-size: 0.72rem;
   line-height: 1.45;
+}
+
+.assistant-log {
+  max-height: 300px;
+  display: grid;
+  gap: var(--space-2);
+  overflow-y: auto;
+  scrollbar-color: var(--color-line-strong) transparent;
+}
+
+.assistant-log:empty {
+  display: none;
+}
+
+.assistant-line {
+  margin: 0;
+  padding: 8px 10px;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  font-size: 0.76rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.assistant-line--user {
+  margin-left: var(--space-5);
+  background: var(--color-surface-raised);
+  border-color: var(--color-line-strong);
+}
+
+.assistant-line--note,
+.assistant-line--error {
+  padding: 0 2px;
+  color: var(--color-muted);
+  background: none;
+  border: 0;
+  font-size: 0.7rem;
+}
+
+.assistant-line--error {
+  color: var(--color-danger-strong);
+}
+
+.assistant-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.assistant-card ul {
+  margin: 0;
+  padding: 8px var(--space-4) 10px calc(var(--space-4) + 14px);
+  color: var(--color-muted);
+  border-top: 1px solid var(--color-line);
+  font-size: 0.7rem;
+  line-height: 1.45;
+}
+
+.assistant-card ul:empty {
+  display: none;
+}
+
+.assistant-card__notes > summary {
+  padding: 14px var(--space-4);
+  color: var(--color-muted);
+  border-top: 1px solid var(--color-line);
+  font-size: 0.7rem;
+  cursor: pointer;
 }

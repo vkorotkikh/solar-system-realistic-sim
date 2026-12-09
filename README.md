@@ -1,6 +1,6 @@
 # Sun Model Lab
 
-A Sun-focused browser visualization of the solar system, with local orbital propagation, procedural Sun and planet visuals, asteroid/Kuiper belts, and experimental AGN displays. An optional Python backend provides synthetic solar-state data and separate N-body, trajectory, mission and benchmark APIs. The page includes moons, a mission planner and an optional Earth-satellite layer; the retained nearby-system and cloud interfaces are not exposed.
+A Sun-focused browser visualization of the solar system, with local orbital propagation, procedural Sun and planet visuals, asteroid/Kuiper belts, and experimental AGN displays. An optional Python backend provides synthetic solar-state data and separate N-body, trajectory, mission and benchmark APIs. The page includes moons, a mission planner, an optional Earth-satellite layer and a trip assistant that plans trips from plain-language prompts when the backend has a model configured; the retained nearby-system and cloud interfaces are not exposed.
 
 ## Highlights
 
@@ -9,12 +9,12 @@ define platform support, asteroid sampling, timing, decorative motion and
 backend configuration.
 
 - **Sun + 8 planets + Pluto** with axial tilt, spin, and search/focus controls for every rendered body
-- **423 moons** from the NASA/JPL satellite mean-elements table, behind a Moons switch that is on by default. All 423 use fitted JPL Horizons models, preloaded at startup. At enlarged scale each moon keeps its true altitude above its enlarged planet
+- **423 moons** from the NASA/JPL satellite mean-elements table, behind a Moons switch that is on by default. All 423 use fitted JPL Horizons models for 2000–2050, preloaded at startup; outside those years the status bar says the moons are approximate. At enlarged scale each moon keeps its true altitude above its enlarged planet
 - **Synthetic Sun visualization** with physically inspired surface, corona, flare, magnetic-field and solar-wind layers; these are models, not a calibrated observation reconstruction
 - **SMBH/AGN experiments** with transient timelines and exotic hypothesis-model displays
 - **Adjustable simulation clock** with pause, reverse, time-warp, and a Now control
 - **6,000 procedural background stars**, rather than catalog proper-motion or survey-sky rendering
-- **Asteroid belt** targeting 50,000 displayed objects from an accepted Phase 1 subset of up to 100,000 source rows, with deterministic procedural fallback
+- **Asteroid belt** targeting 50,000 displayed objects from an accepted Phase 1 subset of up to 100,000 source rows, with deterministic procedural fallback. If the catalog takes longer than 10 s, the page starts with the procedural belt and swaps in the catalog when it arrives; the status bar says which is drawn
 - **5,000-object Kuiper field** including binary companions
 
 Catalog-star proper motion, nearby-system navigation, live Earth clouds and Oort-related UI/update hooks remain repository modules/assets, not enabled features of this entry. Backend APIs are described separately below.
@@ -122,7 +122,10 @@ The page's mission planner uses the trajectory and mission services when the
 backend is reachable; without it, route planning falls back to a local solver.
 
 The default `SOLAR_SECURITY_PROFILE=local` keeps solar endpoints available
-without a key and should stay bound to loopback. To expose the backend on a
+without a key and should stay bound to loopback. If `SOLAR_PHYSICS_API_KEYS` is
+set, `/solar/physics`, `/solar/realtime`, `/solar/realtime/aia-tile` and
+`/solar/observed/pfss` need a key in this profile too, and the page, which sends none, shows the procedural
+Sun. To expose the backend on a
 network, explicitly set `SOLAR_SECURITY_PROFILE=network`, provide one or more
 comma-separated `SOLAR_PHYSICS_API_KEYS`, configure exact
 `SOLAR_CORS_ALLOWED_ORIGINS`, and pass a non-loopback host to Uvicorn without
@@ -132,12 +135,19 @@ accepted only from `SOLAR_TRUSTED_PROXY_CIDRS`; otherwise the immediate socket
 peer is used for rate limiting. Keep Uvicorn proxy-header rewriting disabled so
 the application can verify that immediate peer itself.
 
+In the network profile every HTTP route except `GET /health/live` needs one of
+the keys, sent as `X-API-Key: <key>` or `Authorization: Bearer <key>`; a key in
+the query string is refused, and a request without a key gets HTTP 401. The page
+itself sends no key, so against a network-profile backend it shows the
+procedural Sun and the status bar says the server requires an API key. To use
+the page there, serve it from the same origin as a reverse proxy that adds the
+key to backend requests. The profile does not replace production TLS or proxy
+policy.
+
 Solar rate-limit identity stores have fixed memory ceilings and TTL expiry.
 Under more simultaneous valid peer identities than the configured ceiling,
 the least-recently-used identity is evicted; this is memory containment, not a
 replacement for an edge rate limiter in a network deployment.
-`SOLAR_SECURITY_PROFILE` covers the solar HTTP endpoints in this tranche; it
-does not add route-wide authentication or replace production TLS/proxy policy.
 
 ### WebSocket tuning
 
@@ -163,21 +173,175 @@ curl http://127.0.0.1:8042/solar/realtime
 
 The reworked trip planner searches a date range for one-way trips and round
 trips (`"trip": "round_trip"` with `stay_days`, and `max_stay_days` for a
-range) between Sun-orbiting bodies, and prices each trip as burns from a
-default orbit at each end. A refusal is an answer with `"status": "refused"`,
-a `code` and a plain `message`, not an HTTP error. The vehicle check says
-whether a staged chemical vehicle can fly a list of burns, and how much fuel
-each burn uses.
+range) between planets, dwarf planets, asteroids and all 423 moons, and prices
+each trip as burns from a default orbit at each end. A moon is reached straight
+in at the end of a transfer to its planet, or by a transfer around the planet
+when both ends are there. Moon masses come from `backend/data/moon_gm.json`,
+which `scripts/generate_moon_gm.py` derives offline from the pinned JPL table.
+Five named orbits can be a trip's end too: `leo`, `geo`, `llo` (low lunar
+orbit), `nrho` (approximate) and `lmo` (low Mars orbit). Either end can also be
+a body with an orbit of your choosing, `{"body": "mars", "altitude_km": 300}`,
+or `periapsis_altitude_km` and `apoapsis_altitude_km` for an ellipse; the orbit
+must stay inside the body's sphere of influence.
+A change of orbit around one moon, such as `llo` to `nrho`, is refused for now.
+A body that cannot hold its default orbit is reached alongside, 100 km off and
+matching its path, with no capture burn: the 380 moons and 14 asteroids and
+distant bodies with no mass in the catalog, and 18 moons whose 100 km orbit lies
+beyond their Hill radius, such as Phobos.
+A refusal is an answer with `"status": "refused"`, a `code` and a plain
+`message`, not an HTTP error. A plan puts several trips
+on one date axis; a trip can be tied to leave no sooner than `gap_days` after
+another trip `departs` or `arrives`, and the plan reports its first departure,
+its last arrival and any problems (a loop of ties, a tie to a missing trip, a
+tie that cannot be met). The vehicle check says whether a staged chemical
+vehicle can fly a list of burns, and how much fuel each burn uses.
 
 ```bash
 curl 'http://127.0.0.1:8042/planner/places?query=europa'
 curl -X POST http://127.0.0.1:8042/planner/trips/search \
   -H 'Content-Type: application/json' \
   -d '{"from": "earth", "to": "mars", "earliest_departure": "2026-11-12", "latest_departure": "2028-11-12"}'
+curl -X POST http://127.0.0.1:8042/planner/plans/solve \
+  -H 'Content-Type: application/json' \
+  -d '{"trips": [{"key": "cargo", "search": {"to": "mars", "latest_departure": "2028-11-12"}},
+                 {"key": "crew", "search": {"to": "mars"}, "after": {"trip": "cargo", "event": "arrives", "gap_days": 60}}]}'
 curl -X POST http://127.0.0.1:8042/planner/vehicle-check \
   -H 'Content-Type: application/json' \
   -d '{"burns_km_s": [3.71, 2.04], "payload_mass_kg": 6500, "stages": [{"name": "main", "dry_mass_kg": 6500, "propellant_mass_kg": 18000, "isp_s": 360}]}'
 ```
+
+**Torch ships.** A search can also be flown by a ship that thrusts the whole
+way: it accelerates, flips at about the middle and decelerates, like the drives
+in The Expanse. Add `"drive": {"kind": "torch", "acceleration_g": 1.0}` (0.1 to
+12 g, held constant). The course is solved under the Sun's gravity between the
+two bodies' centres; the orbits at each end are named, not flown, and each leg
+prints the most they could add (`ends_bound_percent`). A course that would pass
+within 0.1 AU of the Sun is bent around it (`detour`). Any day works for a
+torch ship, so the answer holds the trip leaving on the first day asked for
+(`soonest`) and the trip leaving on the quickest day in the range (`fastest`,
+`cheapest`). A moon is reached only as far as its planet (`unflown_km`), and a
+trip around one planet is a straight flip-and-burn across the gap between the
+two orbits. `exhaust_velocity_km_s` adds the share of the ship's mass burned as
+propellant, and `"include": ["path"]` adds 181 sampled positions to each leg
+around the Sun, rocket legs included.
+
+```bash
+curl -X POST http://127.0.0.1:8042/planner/trips/search \
+  -H 'Content-Type: application/json' \
+  -d '{"from": "earth", "to": "mars", "earliest_departure": "2026-11-12", "latest_departure": "2028-11-12",
+       "drive": {"kind": "torch", "acceleration_g": 1.0, "exhaust_velocity_km_s": 11000}}'
+```
+
+The first of the two trips in the answer, without its notes: leaving that day
+takes 3.3 days; waiting for the opposition of 2027-02-19 takes 2.35 days.
+
+```json
+{"id": "t1", "labels": ["soonest"], "total_delta_v_km_s": 2791.026, "total_days": 3.294, "propellant_fraction": 0.2241,
+ "legs": [{
+   "from": "earth", "to": "mars", "around": "sun",
+   "drive": {"kind": "torch", "acceleration_g": 1.0, "exhaust_velocity_km_s": 11000.0},
+   "depart": {"date": "2026-11-12", "jd": 2461356.5}, "arrive": {"date": "2026-11-15", "jd": 2461359.794},
+   "flight_days": 3.294,
+   "thrust": [
+     {"phase": "accelerate", "start": {"date": "2026-11-12", "jd": 2461356.5},
+      "end": {"date": "2026-11-13", "jd": 2461358.1385}, "hours": 39.32, "delta_v_km_s": 1388.269},
+     {"phase": "decelerate", "start": {"date": "2026-11-13", "jd": 2461358.1385},
+      "end": {"date": "2026-11-15", "jd": 2461359.794}, "hours": 39.73, "delta_v_km_s": 1402.757}],
+   "peak_speed_km_s": 1418.1, "closest_sun_approach_au": 0.9862, "detour": false,
+   "ends_bound_percent": 0.4, "unflown_km": {"depart": 0.0, "arrive": 0.0}}]}
+```
+
+Every leg, rocket or torch, carries its `drive`, and `searched.objective` says
+which objective ordered the trips: the least delta-v for rockets and the
+earliest arrival for torch ships unless the request names one.
+
+**Course report.** `"include": ["course"]` adds to each leg around the Sun,
+for either drive, what the course passes: its closest approach to the Sun; the
+dates it is inside the asteroid belt (2.06 to 3.28 AU from the Sun) and the
+Kuiper belt (30 to 50 AU); the three nearest catalog bodies; and the nearest of
+the 100,000 catalogued main-belt asteroids the app draws, with how many pass
+within 1.5 million km. The belts are bands of distance, not obstacles: a 1 g
+course to Jupiter spends under a day in the asteroid belt and passes about a
+million km from the nearest catalogued asteroid. The asteroid screen takes
+about half a second a leg; when the search is nearly out of time it is left out
+(`"status": "not_searched"`) and `searched.complete` is false, and once the
+time is up the nearest bodies are left out too. A trip around one planet has no
+leg around the Sun, so no path or report. Dust and rocks too small to be
+catalogued are not estimated.
+
+### Route-planning agent
+
+`POST /planner/agent` answers a trip prompt in plain words, such as "Earth to
+Mars and back with a 30 day stay". A Claude model calls the planner above as
+tools and can also queue three app actions (move the camera, set the date,
+switch a layer). The browser sends the conversation so far, the current plan
+and a short app state with every prompt; the backend stores nothing. The reply
+carries the answer text, the planner's own trip or plan to show, the queued
+actions, a `check` of the answer, and the token usage.
+
+Every number in an answer must be a rounding, at the decimals written, of a
+number in the planner's results, the app state or the user's own words. A number
+with a unit after it, such as "5.8 km/s", "270 days" or "a 6-hour burn", must
+match a result given in the same unit (km/s, days, hours, km, AU, kg...), so
+0.75 AU never backs "0.75 km", or a number the user wrote without a unit. A
+whole number of ten or less passes as a count unless a unit follows it, and a
+number written as a word counts the same way, in the answer or, with a unit
+after it, in the user's message. A fraction in a result, such as a 0.05 reserve, also backs "5%". A
+date must
+appear in the results as written (its year may be quoted alone, its month and day
+are not numbers), and how a search ran, its seconds and solver count, is not a
+source. A failing answer gets one
+corrective retry, then is replaced by a sentence built from the trip. One
+prompt makes at most 6 model calls and 8 tool calls in 30 seconds, and a
+prompt is at most 2,000 characters. The whole request, with the conversation,
+is at most 32 KiB (`max_request_bytes` in `GET /planner/capabilities`), so a
+long conversation drops its oldest turns. The agent's searches share the
+planner's two search slots with the HTTP search routes.
+
+In the default local profile the agent answers only a direct loopback request
+from this machine, with a loopback `Host` and, from a browser, an `Origin` listed in
+`SOLAR_CORS_ALLOWED_ORIGINS`, because each prompt spends model credit. The network
+profile requires an API key for it.
+
+The agent is off until a model is chosen; there is no default model:
+
+| Setting | Meaning |
+|---|---|
+| `PLANNER_AGENT_MODEL` | Model id, for example `claude-opus-5-5`. Unset turns the agent off, and `GET /planner/capabilities` reports it off. |
+| `ANTHROPIC_API_KEY` | The API key, or sign in once with `ant auth login`; the Anthropic SDK finds either. |
+| `PLANNER_AGENT_MAX_PROMPTS_PER_DAY` | Prompts answered per UTC day by this backend process (each Uvicorn worker counts its own), default 200. A prompt the model never answered does not count. |
+
+```bash
+PLANNER_AGENT_MODEL=claude-opus-5-5 npm run dev:full
+curl http://127.0.0.1:8042/planner/capabilities
+curl -X POST http://127.0.0.1:8042/planner/agent \
+  -H 'Content-Type: application/json' \
+  -d '{"messages": [{"role": "user", "text": "Earth to Mars"}], "app": {"date": "2026-11-16", "focused": "earth"}}'
+```
+
+The model call is in `backend/planner/agent/provider_anthropic.py`, the only
+file that imports the Anthropic SDK; another provider would be a sibling
+module with the same `call_model` function.
+
+The page's control panel has a **Trip assistant** section. Opening it asks the
+backend whether the agent is on; a page that never opens it sends nothing. With
+no model set, or no backend, the section says so and its controls stay
+disabled; close and reopen it after starting the backend with a model. Type a
+trip and the reply appears in a short conversation with:
+
+- a card whose dates, flight time and delta-v come straight from the planner's
+  trip object, with each burn and the trip's approximations;
+- the route drawn in the scene for legs around the Sun, as an illustrative arc
+  between where the bodies are on the departure and arrival dates (legs around
+  one planet, such as Earth to the Moon, are not drawn yet);
+- buttons for the choices when the planner asks which place you meant;
+- one line per app action it applied. Setting the date also pauses the clock,
+  so the date stays on screen.
+
+The page checks each action again before applying it and skips anything other
+than a camera move to a known body, a date from 1990 to 2050, or one of the
+eight display switches. The conversation lives in the page for the session;
+"New chat" clears it.
 
 ## Project Structure
 
@@ -250,6 +414,8 @@ records the runtime owners.
 │   │   │   │   │                              #   solarProminences.ts and solarWind.ts are retained, not wired
 │   │   │   ├── superluminal-modeling/         # SMBH/AGN shockwave engine,
 │   │   │   │   │                              #   propagation, warp slipstream visuals
+│   │   │   ├── planner/                       # Trip assistant: prompt box, agent client, action
+│   │   │   │   │                              #   applier, trip card and route for the agent's replies
 │   │   │   └── trajectory/                    # Planner client and local patched-conic fallback
 │   │   │       ├── index.ts                   #   Backend trajectory client with offline fallback
 │   │   │       └── localPlanner.ts            #   Local route planning and arc construction
@@ -334,7 +500,7 @@ Search and focus the bodies rendered by the page, including all 423 moons while 
 - **Earth's Moon**: quadtree terrain from NASA's CGI Moon Kit (LROC colour and LOLA elevation), preloaded at startup and uploaded to the GPU on arrival
 - **Mars**: a NASA/USGS colour map, preloaded the same way; its terrain stays procedural, because no elevation map ships
 - **Named moons**: eight USGS-hosted maps, with generated maps for the rest
-- **Earth satellites**: current CelesTrak orbits when switched on, with built-in fallback records
+- **Earth satellites**: current CelesTrak orbits when switched on. If the download fails or is incomplete, three built-in sample orbits (or the part that arrived) are drawn and the status bar says so
 - **Other planets and Pluto**: colored sphere materials
 - Axial tilt and spin use the rendered bodies' orientation metadata
 
@@ -351,6 +517,48 @@ The [delivery contract](docs/solar-render-delivery.md) explains when an old back
 Snapshot transitions use a fixed 1.5-second decorative blend; [rotation and display scope](docs/solar-rotation-and-display.md) describes its timing and magnetic-field attachment.
 
 The solar-wind outflow uses illustrative Parker-curve tracers from the source surface, not physical bulk-wind trajectories; near Earth, bulk wind flows [approximately radially](https://www.nasa.gov/solar-system/nasas-parker-solar-probe-sheds-new-light-on-the-sun/). The nearest of the backend's six spiral arms (WSA-inspired where available, otherwise the empirical coronal-hole split) sets each particle's current outward rate and tint: amber for slow wind, cyan-blue for fast. Each particle retains its Parker curvature until it wraps, avoiding jumps on backend polls. It appears only when backend spiral geometry is admitted. Motion follows the decorative clock rather than simulated time, and latitude structure beyond the arms' sector speeds is not modeled. Rendered evidence: [agent-notes/SOLAR_WIND_VISUAL_2026-10-31_EVIDENCE](agent-notes/SOLAR_WIND_VISUAL_2026-10-31_EVIDENCE/README.md).
+
+#### Real GONG field lines (opt-in, stage A1)
+
+`scripts/observed_pfss_probe.py` fetches the newest NSO/GONG synoptic map, corrects its flux imbalance the way NASA's WSA does, solves the potential field at degree 90 and writes one file, the observed-PFSS sidecar. The backend serves that file at `GET /solar/observed/pfss`, and a build made with `VITE_SOLAR_OBSERVED_PFSS=1` draws its lines on the Sun under a switch in the Display panel. `/solar/physics` stays synthetic. The decisions and their evidence are in [ADR 0009](docs/adr/0009-observed-gong-admission-and-frame-check.md).
+
+Run it, from a checkout whose toolchain already works:
+
+```bash
+export SOLAR_OBSERVED_PFSS_SIDECAR="$HOME/observed-pfss.json"   # an absolute path
+python scripts/observed_pfss_probe.py                            # a few seconds; prints one JSON line
+VITE_SOLAR_OBSERVED_PFSS=1 npm run dev:full
+```
+
+Then open Display, turn on **Observed field (GONG)** and press **Jump to now and pause**. The page starts at today's date and runs at +4 days per second, so the map is in view for only a few seconds unless the clock is paused, at Real time or slow. A smoke test of the route alone is `curl --compressed http://127.0.0.1:8042/solar/observed/pfss`.
+
+What you see: closed lines in white, open lines whose field points outward in orange and inward in blue, with no pulse. The label under the switches gives the map's time and its offset from the simulation date, the degree, the flux correction and the frame check, and says that the map is synoptic (its far side is up to 27 days older) and that it was not checked against NASA's own lines. While the lines are drawn, the Sun chip ends with "real GONG field lines drawn". A map is drawn while the simulation date is within one solar rotation, 27.3 days, of the map's time.
+
+The backend reads `SOLAR_OBSERVED_PFSS_SIDECAR` once at startup, refuses a relative path, and logs the path and whether the file exists; the probe refuses the same values before it fetches anything. It reads the file on every request, so a later probe run needs no restart. `python scripts/observed_pfss_probe.py --help` lists every flag and gives an hourly cron line, in which status 75 means the last run still held the lock. A map is refused when its signed flux is more than 10% of its unsigned flux. A map whose central meridian and the ephemeris disagree by more than 2° fails its frame check: its result is set aside as `<name>.rejected` and the sidecar the backend serves is kept. Have a scheduled run alert on status 3, because the kept map ages toward the end of its window while the check keeps failing.
+
+| Probe exit status | Meaning |
+|---|---|
+| 0 | Sidecar written and frame check passed |
+| 1 | Unexpected error, in the probe or in its download worker; Python's traceback is on stderr |
+| 2 | Usage error |
+| 3 | The frame check failed: the result was written beside the sidecar as `<name>.rejected`, and the sidecar the backend serves was left as it was |
+| 4 | Nothing written: the archive was not reached in time, or the download worker could not start or was stopped; safe to run again |
+| 5 | Nothing written: the map was refused (imbalance above the cap, malformed, or none within the provider's 36 h lookback) |
+| 6 | Nothing written: a local problem (file over the size limits, a solution the sidecar format refuses, such as one with no drawable field line, or a write failure) |
+
+| Route answer | Code | What to do |
+|---|---|---|
+| 404 | `solar_observed_sidecar_disabled` | Set `SOLAR_OBSERVED_PFSS_SIDECAR` on the backend and restart it |
+| 503 | `solar_observed_sidecar_unavailable` | Run the probe |
+| 500 | `solar_observed_sidecar_invalid` | Run the probe again from this checkout |
+| 413 | `solar_observed_sidecar_too_large` | Run the probe with a lower `--line-count` |
+| 413 | `solar_observed_sidecar_gzip_required` | Retry with `Accept-Encoding: gzip` |
+| 400 | `unknown_query_parameters` | Request the route without query parameters |
+| 401 | none; the detail is a plain message | Send a key in `x-api-key`, as for the other solar routes |
+| 429 | none; the detail is a plain message | Wait for the `Retry-After` seconds |
+| 429 | `solar_observed_sidecar_busy` | Retry after the `Retry-After` second |
+
+The route has its own request budget, `SOLAR_OBSERVED_PFSS_RATE_LIMIT_PER_WINDOW` (default 36), counted over the realtime route's window, `SOLAR_REALTIME_RATE_WINDOW_SECONDS` (default 60 s), so changing that window changes this route's budget too. It takes no query parameter. At most two requests read and compress the file at once; a third waits up to half a second for one of them and is then answered `solar_observed_sidecar_busy`, a 429 so the page keeps the map it has.
 
 ### SMBH shockwave modeling
 
@@ -377,13 +585,14 @@ Nearby-system catalogs, JSON manifests, proper-motion utilities and renderer/nav
 
 - A 5,000-object field with named entries and a procedural remainder, using element-driven orbits
 - Binary companions propagated with the field when the simulation date changes
+- Drawn enlarged with the rest of the scene; with Realistic scale on, every object and companion is sized to its true radius, as the asteroids are. Their positions are 32-bit floats, whose step is about 570 km for coordinates between 32 and 64 AU, and nearly every object is smaller than that, so in Realistic scale almost none of them can be seen
 - The separate backend Kuiper engine is not connected to this page
 
 The generated population and binary assumptions are visualization models, not a complete measured catalog or a validation of every mutual orbit.
 
 ### Trajectory APIs and the mission planner panel
 
-The backend provides direct-transfer and multi-leg gravity-assist planning, including `POST /trajectory/lambert` and `POST /trajectory/porkchop`. The page's Mission planner panel calls these, falling back to the local patched-conic planner for route planning when the backend is unreachable. Plotted arcs are illustrative curves between the computed departure and arrival positions, not propagated conics. Mission plan uses the backend's default vehicle, which currently closes no round trip.
+The backend provides direct-transfer and multi-leg gravity-assist planning, including `POST /trajectory/lambert` and `POST /trajectory/porkchop`. The page's Mission planner panel calls these, falling back to the local patched-conic planner for route planning when the backend is unreachable. Porkchop best searches 220 days of departures and flight times from 70 days up to 1.6 Hohmann flight times (900 days at least, 3,720 at most, and no arrival after 2050); it prints the window it searched and says when the best point lies on the longest flight time. Plotted arcs are illustrative curves between the computed departure and arrival positions, not propagated conics. Mission plan uses the backend's default vehicle, which currently closes no round trip.
 
 ### Mission planner API
 
@@ -401,6 +610,7 @@ The backend provides direct-transfer and multi-leg gravity-assist planning, incl
 - `GET /solar/physics` — synthetic solar state; `hybrid` reports `disabled_unvalidated`, and `data_driven` returns HTTP 503
 - `GET /solar/realtime` — live ingested solar context and source health
 - `GET /solar/realtime/aia-tile` — raw viewport AIA tile, not eligible for Sun-surface texture blending
+- `GET /solar/observed/pfss` — the observed-PFSS sidecar written by `scripts/observed_pfss_probe.py`; HTTP 404 until `SOLAR_OBSERVED_PFSS_SIDECAR` is set
 
 The AIA tile endpoint accepts a scalar `jd_tdb`, or precise `jd_tdb1` and
 `jd_tdb2` components together, such as Astropy's `instant.tdb.jd1` and
@@ -433,8 +643,8 @@ cannot represent them. Ordinary midnight remains a valid precise input.
   remains unchanged and is explicitly projected onto active identities. Explicit library
   requests fetch only the required shards from `public/moon-ephemerides/`.
   The page preloads all of them at startup: the 13 base models and all 410 shards
-  (60 MB), within a 15 s budget. If the shards fail or overrun it, the page falls back
-  to the 21 named moons' fits, then to the 13 base models, and the other moons use mean
+  (60 MB), named moons first, waiting at most 15 s. It keeps every shard that arrived
+  by then and retries a failed shard once; a moon whose shard did not arrive uses mean
   elements. Each shard is capped at 500 km and 10 m/s over 2000–2050. Captured numerical-source
   agreement does not establish observational uncertainty or redistribution rights.
   A pinned JPL physical-parameter table supplies 46 mean radii with references
@@ -556,8 +766,10 @@ non-publishing validation mode.
 - The retained NASA GIBS cloud pipeline is not connected to the page and is not numerical weather-prediction assimilation.
 - Retained gravity-vector UI/update hooks do not imply a shipped gravity-vector display.
 - The fitted moon ephemerides are validated only inside their declared 2000–2050 JDTDB
-  coverage. Mean elements, used only when the fits fail to load, can be far off for
-  irregular moons: Himalia was 7–16 million km from JPL Horizons at three dates in 2026–2031.
+  coverage. Outside those years, or when the fits fail to load, 419 moons use mean elements and
+  Titan, Iapetus, Phoebe and Cordelia are hidden; the status bar then says how many moons are
+  approximate or hidden. Mean elements can be far off for irregular moons: Himalia was
+  7–16 million km from JPL Horizons at three dates in 2026–2031.
 - The shipped asteroid display uses elliptic element propagation, not close-up N-body perturbations.
 - Backend gravity-assist planning uses Lambert legs with hard-constrained flyby turn feasibility; the page's offline fallback is patched-conic.
 - Transfer-arc rendering is illustrative, not a finite-burn trajectory integrator.

@@ -4,6 +4,10 @@ import { createExplorerController } from './frontend/app/explorerController';
 import { createPlannerController } from './frontend/app/plannerController';
 import { clearRouteVisualization, plotRoute } from './frontend/app/routeRenderer';
 import { buildTransferCurvePoints, createTrajectoryClient, describeRoute } from './frontend/features/trajectory';
+import type { AgentLayer } from './frontend/features/planner/agentActions';
+import { createAgentClient, createAgentConversation } from './frontend/features/planner/agentClient';
+import { createPromptBox } from './frontend/features/planner/promptBox';
+import { routeFor } from './frontend/features/planner/tripPresentation';
 import { createBodyPickerPresentation } from './frontend/app/bodyPickerPresentation';
 import { createViewportCameraController } from './frontend/app/viewportCameraController';
 import * as agnEngine from './frontend/features/superluminal-modeling/agnShockwaveEngine';
@@ -63,6 +67,7 @@ import { generateMoonTexture, generatePlanetTexture } from './textures';
 import { updateSceneBodiesFromModel } from './frontend/app/bodyManager';
 import { createBodyIdResolver, createSimulationState } from './frontend/app/stateStore';
 import { MoonTexturePipeline } from './frontend/features/planetary/moonTexturePipeline';
+import { moonPositionStatusText } from './frontend/features/planetary/moonPositionStatus';
 import { OrbitalSatelliteSystem } from './frontend/features/planetary/satelliteSystem';
 import { createPlanetSurfaceMaps } from './frontend/features/planetary/planetSurfaceMaps';
 import { PlanetQuadtree } from './frontend/features/planetary/quadtreeLOD';
@@ -92,18 +97,27 @@ import {
   loadPhase1AsteroidCatalog,
   PHASE1_CATALOG_URL,
   PHASE1_CATALOG_META_URL,
-  PHASE1_LOAD_LATENCY_BUDGET_MS
+  PHASE1_LOAD_LATENCY_BUDGET_MS,
+  PHASE1_PAGE_LOAD_TIMEOUT_MS
 } from './sim/phase1AsteroidCatalog';
 import { createKuiperBeltRenderer } from './frontend/features/asteroids/beltRenderer';
 import { beltSurfaceDensity, createBeltDensityBand } from './frontend/features/asteroids/beltDensityBand';
 import { createStartupAsteroidBelt } from './frontend/features/asteroids/startupBelt';
 import {
   failedAsteroidCatalogStatus,
+  lateAsteroidCatalogStatus,
   rejectedAsteroidCatalogStatus,
   renderAsteroidCatalogSourceStatus,
   verifiedAsteroidCatalogStatus,
 } from './frontend/features/asteroids/catalogSourceStatus';
-import { SolarDataAnnouncer, renderSolarDataStatus } from './frontend/features/solar/solarDataStatus';
+import { SolarDataAnnouncer, renderSolarDataStatus, type SolarDataSourceStatus } from './frontend/features/solar/solarDataStatus';
+import { createObservedFieldLayer } from './frontend/features/solar/observedFieldLayer';
+import { createObservedPfssClient } from './frontend/features/solar/observedPfssClient';
+import {
+  createObservedLabelRenderer,
+  deriveObservedLabel,
+  withObservedChipPhrase
+} from './frontend/features/solar/observedPfssStatus';
 
 // ── DOM ──────────────────────────────────────────────────────────────────────
 
@@ -128,6 +142,8 @@ const dom = {
   nowTime: elementById<HTMLButtonElement>('now-time'),
   timeScale: elementById<HTMLInputElement>('time-scale'),
   timeScaleValue: elementById<HTMLOutputElement>('time-scale-value'),
+  timeScaleUnit: elementById<HTMLInputElement>('time-scale-hours'),
+  timeScaleContext: elementById<HTMLElement>('time-scale-context'),
   timeDate: elementById<HTMLTimeElement>('time-date'),
   sessionLabel: elementById<HTMLElement>('session-label'),
   toggleOrbits: elementById<HTMLInputElement>('toggle-orbits'),
@@ -171,9 +187,15 @@ const dom = {
   planMission: elementById<HTMLButtonElement>('plan-mission'),
   clearRoute: elementById<HTMLButtonElement>('clear-route'),
   plannerOutput: elementById<HTMLElement>('planner-output'),
+  statusMoons: elementById<HTMLElement>('status-moons'),
   statusCatalog: elementById<HTMLElement>('status-catalog'),
   statusSolar: elementById<HTMLElement>('status-solar'),
   statusSolarAnnouncer: elementById<HTMLElement>('status-solar-announcer'),
+  observedFieldControl: elementById<HTMLElement>('observed-field-control'),
+  toggleObservedField: elementById<HTMLInputElement>('toggle-observed-field'),
+  observedFieldLabel: elementById<HTMLElement>('observed-field-label'),
+  observedFieldAnnouncer: elementById<HTMLElement>('observed-field-announcer'),
+  statusSatellites: elementById<HTMLElement>('status-satellites'),
   zoomSensitivity: elementById<HTMLInputElement>('zoom-sensitivity'),
   zoomSensitivityValue: elementById<HTMLOutputElement>('zoom-sensitivity-value'),
   focusMoonSkim: elementById<HTMLButtonElement>('focus-moon-skim'),
@@ -280,6 +302,8 @@ const modelWorkerController = ownDisposable(createModelWorkerController({
 }));
 let lastModelWorkerAppliedSequence = -1;
 const ASTEROID_BELT_TARGET_COUNT = 50_000;
+/** After this the page starts with the procedural belt and swaps in the catalog when it arrives. */
+const ASTEROID_STARTUP_DEADLINE_MS = 10_000;
 const ASTEROID_BELT_PHASE1_SOURCE_LIMIT = 100_000;
 
 const TWO_PI = Math.PI * 2;
@@ -314,10 +338,12 @@ addDefaultLighting(scene);
 
 // Dispatch transfer/integrity work before synchronous textures and scene assembly.
 // The loader owns its shared bounded transport; startup owns only its adoption.
+// The download may run its full bound; startup waits ASTEROID_STARTUP_DEADLINE_MS of it.
 const asteroidCatalogPromise = loadPhase1AsteroidCatalog({
   maxRecords: ASTEROID_BELT_PHASE1_SOURCE_LIMIT,
   loadLatencyBudgetMs: PHASE1_LOAD_LATENCY_BUDGET_MS,
   metaUrl: PHASE1_CATALOG_META_URL,
+  timeoutMs: PHASE1_PAGE_LOAD_TIMEOUT_MS,
 });
 // Setup may fail before reaching the await. Observe rejection immediately.
 void asteroidCatalogPromise.catch(() => {});
@@ -362,6 +388,12 @@ if (sunTextureCanvas) {
 const sunBody = bodyById.get('sun');
 
 const solarDataAnnouncer = new SolarDataAnnouncer(dom.statusSolarAnnouncer);
+// Real GONG field lines (ADR 0009): built only when the build sets VITE_SOLAR_OBSERVED_PFSS=1.
+const observedFieldLayer = runtimeUiConfig.observedPfss
+  ? createObservedFieldLayer(sunBody ? bodyBaseRadiusAu(sunBody) : 0.01)
+  : null;
+let lastSolarStatus: SolarDataSourceStatus | null = null;
+let observedLinesDrawn = false;
 
 const sunCtrl = createSunController({
   camera,
@@ -376,8 +408,11 @@ const sunCtrl = createSunController({
   observationTextureLoader: solarObservationTextureLoader,
   getSunRadiusAu: () => sunBody ? bodyBaseRadiusAu(sunBody) : 0.01,
   isMagneticFieldEnabled: () => Boolean(dom.toggleMagneticField?.checked),
+  observedFieldLayer,
   onSolarDataStatus: (status) => {
-    renderSolarDataStatus(dom.statusSolar, status);
+    lastSolarStatus = status;
+    // The chip says so while real lines are drawn (G2); its announcer never hears the phrase.
+    renderSolarDataStatus(dom.statusSolar, withObservedChipPhrase(status, observedLinesDrawn));
     if (solarDataAnnouncer.observe(status) && status.state !== 'backend') {
       console.warn(`[solar] ${status.text}${status.remedy ? `\n${status.remedy}` : ''}`);
     }
@@ -629,12 +664,12 @@ void surfaceMaps.ready.then(() => { dom.canvas.dataset.surfaceMaps = 'ready'; })
 // ── Asteroid & Kuiper Belts ──────────────────────────────────────────────────
 
 const asteroidStartup = await createStartupAsteroidBelt(asteroidCatalogPromise, {
-  targetCount: ASTEROID_BELT_TARGET_COUNT, seed: 42,
+  targetCount: ASTEROID_BELT_TARGET_COUNT, seed: 42, deadlineMs: ASTEROID_STARTUP_DEADLINE_MS,
   signal: startup.signal, getScaleMode: () => dom.toggleRealisticScale.checked,
 });
-const asteroidBeltRenderer = ownDisposable(asteroidStartup.renderer);
+let asteroidBeltRenderer = ownDisposable(asteroidStartup.renderer);
 if (startup.signal.aborted || !recovery.available) return;
-const asteroidPop = asteroidStartup.population;
+let asteroidPop = asteroidStartup.population;
 simState.useRealisticScale = dom.toggleRealisticScale.checked;
 const kuiperPop = generateKuiperBelt(5_000);
 
@@ -673,12 +708,13 @@ function syncAsteroidBeltInputs() {
   asteroidBeltRenderer.setPerturberPositions(asteroidJupiterPositionAu, asteroidSaturnPositionAu);
 }
 
-const phaseOneCatalog = asteroidStartup.catalog;
 // Only the verified catalog may draw a band that claims to show measured density.
-const asteroidDensityBand = asteroidStartup.source === 'catalog' && phaseOneCatalog
-  ? ownDisposable(createBeltDensityBand(beltSurfaceDensity(phaseOneCatalog.asteroids.map(({ orbit }) => orbit))))
-  : null;
-if (asteroidDensityBand) solarSystemGroup.add(asteroidDensityBand.group);
+let asteroidDensityBand: ReturnType<typeof createBeltDensityBand> | null = null;
+function addAsteroidDensityBand(catalog: NonNullable<typeof asteroidStartup.catalog>) {
+  asteroidDensityBand = ownDisposable(createBeltDensityBand(beltSurfaceDensity(catalog.asteroids.map(({ orbit }) => orbit))));
+  solarSystemGroup.add(asteroidDensityBand.group);
+}
+if (asteroidStartup.source === 'catalog' && asteroidStartup.catalog) addAsteroidDensityBand(asteroidStartup.catalog);
 
 function applyBeltVisibility() {
   asteroidBeltRenderer.setVisible(dom.toggleAsteroids.checked);
@@ -686,34 +722,65 @@ function applyBeltVisibility() {
   kuiperBeltRenderer.setVisible(dom.toggleKuiper.checked);
 }
 applyBeltVisibility();
-if (asteroidStartup.source === 'catalog' && phaseOneCatalog) {
-  const gate = phaseOneCatalog.acceptance;
-  if (!gate.latency.passed && gate.latency.reason) {
-    console.warn('[phase-1] Catalog load exceeded its performance budget:', gate.latency.reason);
+function reportAsteroidCatalog(
+  source: typeof asteroidStartup.source,
+  phaseOneCatalog: typeof asteroidStartup.catalog,
+  error: unknown,
+) {
+  if (source === 'loading') {
+    renderAsteroidCatalogSourceStatus(dom.statusCatalog, lateAsteroidCatalogStatus(ASTEROID_STARTUP_DEADLINE_MS));
+    return;
   }
-  renderAsteroidCatalogSourceStatus(dom.statusCatalog, verifiedAsteroidCatalogStatus(phaseOneCatalog.sourceCount));
-  console.info(
-    `[phase-1] Loaded deterministic catalog from ${PHASE1_CATALOG_URL} (` +
-    `${phaseOneCatalog.sourceCount.toLocaleString()} source rows, ` +
-    `${phaseOneCatalog.asteroids.length.toLocaleString()} parsed records, ` +
-    `version=${phaseOneCatalog.catalogVersion}, ` +
-    `checksum=${phaseOneCatalog.checksumActual}, ` +
-    `load=${phaseOneCatalog.loadMs.toFixed(1)}ms (budget ${phaseOneCatalog.loadLatencyBudgetMs}ms), ` +
-    `taxonomyC=${phaseOneCatalog.taxonomyCheck.counts.C}, ` +
-    `taxonomyS=${phaseOneCatalog.taxonomyCheck.counts.S}, ` +
-    `taxonomyM=${phaseOneCatalog.taxonomyCheck.counts.M}, ` +
-    `target=${ASTEROID_BELT_TARGET_COUNT.toLocaleString()}).`
-  );
-} else if (asteroidStartup.source === 'rejected' && phaseOneCatalog) {
-  const rejections = phaseOneCatalog.acceptance.rejections;
-  renderAsteroidCatalogSourceStatus(dom.statusCatalog, rejectedAsteroidCatalogStatus(rejections));
-  console.warn('[phase-1] Acceptance gates failed; using procedural fallback:',
-    rejections.map(({ code, message }) => `[${code}] ${message}`).join(' | '));
-} else {
-  renderAsteroidCatalogSourceStatus(dom.statusCatalog, failedAsteroidCatalogStatus());
-  console.warn('[phase-1] Using procedural fallback for asteroid belt:',
-    asteroidStartup.error ?? 'accepted catalog contained no usable asteroid records');
+  if (source === 'catalog' && phaseOneCatalog) {
+    const gate = phaseOneCatalog.acceptance;
+    if (!gate.latency.passed && gate.latency.reason) {
+      console.warn('[phase-1] Catalog load exceeded its performance budget:', gate.latency.reason);
+    }
+    renderAsteroidCatalogSourceStatus(dom.statusCatalog, verifiedAsteroidCatalogStatus(phaseOneCatalog.sourceCount));
+    console.info(
+      `[phase-1] Loaded deterministic catalog from ${PHASE1_CATALOG_URL} (` +
+      `${phaseOneCatalog.sourceCount.toLocaleString()} source rows, ` +
+      `${phaseOneCatalog.asteroids.length.toLocaleString()} parsed records, ` +
+      `version=${phaseOneCatalog.catalogVersion}, ` +
+      `checksum=${phaseOneCatalog.checksumActual}, ` +
+      `load=${phaseOneCatalog.loadMs.toFixed(1)}ms (budget ${phaseOneCatalog.loadLatencyBudgetMs}ms), ` +
+      `taxonomyC=${phaseOneCatalog.taxonomyCheck.counts.C}, ` +
+      `taxonomyS=${phaseOneCatalog.taxonomyCheck.counts.S}, ` +
+      `taxonomyM=${phaseOneCatalog.taxonomyCheck.counts.M}, ` +
+      `target=${ASTEROID_BELT_TARGET_COUNT.toLocaleString()}).`
+    );
+  } else if (source === 'rejected' && phaseOneCatalog) {
+    const rejections = phaseOneCatalog.acceptance.rejections;
+    renderAsteroidCatalogSourceStatus(dom.statusCatalog, rejectedAsteroidCatalogStatus(rejections));
+    console.warn('[phase-1] Acceptance gates failed; using procedural fallback:',
+      rejections.map(({ code, message }) => `[${code}] ${message}`).join(' | '));
+  } else {
+    renderAsteroidCatalogSourceStatus(dom.statusCatalog, failedAsteroidCatalogStatus());
+    console.warn('[phase-1] Using procedural fallback for asteroid belt:',
+      error ?? 'accepted catalog contained no usable asteroid records');
+  }
 }
+reportAsteroidCatalog(asteroidStartup.source, asteroidStartup.catalog, asteroidStartup.error);
+
+// A catalog that missed the startup deadline replaces the procedural belt when it arrives.
+// The callback runs after startup's synchronous setup: the next await is warmupRenderer.
+void asteroidStartup.late?.then((late) => {
+  if (startup.signal.aborted) { late.belt?.renderer.dispose(); return; }
+  if (late.belt && late.catalog) {
+    solarSystemGroup.remove(asteroidBeltRenderer.mesh);
+    asteroidBeltRenderer.dispose();
+    asteroidBeltRenderer = ownDisposable(late.belt.renderer);
+    asteroidPop = late.belt.population;
+    asteroidBeltRenderer.setPerturberMasses(jupiterPerturbationMu, saturnPerturbationMu);
+    asteroidBeltRenderer.setScaleMode(simState.useRealisticScale);
+    solarSystemGroup.add(asteroidBeltRenderer.mesh);
+    addAsteroidDensityBand(late.catalog);
+    applyBeltVisibility();
+    syncAsteroidBeltInputs();
+    refillBodyList();
+  }
+  reportAsteroidCatalog(late.source, late.catalog, late.error);
+}, () => {});
 
 kuiperBeltUpdater.update(simState.julianDate);
 syncAsteroidBeltInputs();
@@ -896,6 +963,19 @@ function refreshBodyInfoDistance(timestamp: number) {
   updateBodyInfoDistance(bodyId);
 }
 
+const moonOrbits = moonBodies.flatMap((body) => (body.orbit ? [body.orbit] : []));
+let lastMoonStatusTimestamp: number | null = null;
+
+/** Outside the fitted years, or with fits missing, the status bar says how many moons are affected. */
+function refreshMoonStatus(timestamp: number) {
+  if (lastMoonStatusTimestamp !== null
+    && timestamp - lastMoonStatusTimestamp < BODY_INFO_DISTANCE_REFRESH_INTERVAL_MS) return;
+  lastMoonStatusTimestamp = timestamp;
+  const text = showMoons ? moonPositionStatusText(moonOrbits, simState.julianDate) : null;
+  dom.statusMoons.hidden = text === null;
+  if (text !== null && dom.statusMoons.textContent !== text) dom.statusMoons.textContent = text;
+}
+
 function updateBodyInfoPanel(bodyId: string) {
   const body = bodyById.get(bodyId);
   if (!body) return;
@@ -953,11 +1033,15 @@ async function applySatelliteVisibility() {
     system.attachTo(bodyNodes.get('earth'));
     await system.initialize();
     if (startup.signal.aborted) return;
-    if (system.lastError) console.warn('[satellites] using fallback orbits:', system.lastError);
+    if (system.dataNote) console.warn('[satellites]', system.dataNote);
     applySatelliteScale();
   }
   earthSatellites?.setVisible(dom.toggleEarthSatellites.checked);
   earthSatellites?.setOrbitVisibility(dom.toggleOrbits.checked);
+  // A failed or partial download draws sample orbits: say so where the user looks.
+  const note = dom.toggleEarthSatellites.checked ? earthSatellites?.dataNote : null;
+  dom.statusSatellites.hidden = !note;
+  if (note) dom.statusSatellites.textContent = `Earth satellites · ${note}`;
 }
 
 void applySatelliteVisibility(); // Browsers may restore the switch on reload.
@@ -1298,10 +1382,55 @@ function updatePlayButton() {
   );
 }
 
-dom.togglePlay.addEventListener('click', () => {
-  simState.paused = !simState.paused;
+/** Idempotent: the observed label's jump button pauses and never resumes. */
+function setPaused(paused: boolean) {
+  simState.paused = paused;
   updatePlayButton();
+}
+
+dom.togglePlay.addEventListener('click', () => {
+  setPaused(!simState.paused);
 }, { signal: startup.signal });
+
+const observedPfssClient = observedFieldLayer ? createObservedPfssClient({ baseUrl: backendBaseUrl }) : null;
+const observedLabelRenderer = observedFieldLayer
+  ? createObservedLabelRenderer(dom.observedFieldLabel, dom.observedFieldAnnouncer, () => {
+    // Checked again on click: if the real time has left the window, nothing changes.
+    const map = observedPfssClient?.state.accepted;
+    const now = currentJulianDate();
+    if (!map || now < map.valid_from_jd_tdb || now > map.valid_until_jd_tdb) return;
+    timeController.jumpToNow();
+    setPaused(true);
+  })
+  : null;
+if (observedPfssClient) {
+  dom.observedFieldControl.hidden = false;
+  dom.toggleObservedField.addEventListener('change', () => {
+    observedPfssClient.setEnabled(dom.toggleObservedField.checked);
+  }, { signal: startup.signal });
+  startup.defer(() => observedPfssClient.dispose());
+}
+
+function updateObservedField() {
+  if (!observedPfssClient || !observedFieldLayer || !observedLabelRenderer) return;
+  observedPfssClient.tick();
+  const label = deriveObservedLabel({
+    client: observedPfssClient.state,
+    syntheticShown: dom.toggleMagneticField.checked,
+    clockJdTdb: simState.julianDate,
+    realJdTdb: currentJulianDate(),
+    paused: Boolean(simState.paused),
+    timeScaleDaysPerSec: simState.timeScaleDaysPerSec,
+    speedText: dom.timeScaleValue.textContent ?? '',
+  });
+  observedFieldLayer.setSidecar(observedPfssClient.state.accepted);
+  observedFieldLayer.setDrawn(label.drawLines);
+  observedLabelRenderer.render(label);
+  if (label.drawLines !== observedLinesDrawn) {
+    observedLinesDrawn = label.drawLines;
+    if (lastSolarStatus) renderSolarDataStatus(dom.statusSolar, withObservedChipPhrase(lastSolarStatus, observedLinesDrawn));
+  }
+}
 
 dom.toggleOrbits.addEventListener('change', () => {
   const vis = dom.toggleOrbits.checked;
@@ -1344,6 +1473,18 @@ dom.zoomSensitivity.addEventListener('input', () => {
   }
 }, { signal: startup.signal });
 
+/** Points the camera, the body card and the body list at one body. */
+function selectBody(bodyId: string, follow: boolean) {
+  explorer.setPreferredBody(bodyId);
+  simState.followBodyId = follow ? bodyId : null;
+  focusBody(bodyId, true);
+  updateBodyInfoPanel(bodyId);
+  if ([...dom.bodyList.options].some((option) => option.value === bodyId)) {
+    dom.bodyList.value = bodyId;
+  }
+  updateCameraMode(follow ? 'follow' : 'focus', bodyId);
+}
+
 dom.canvas.addEventListener('dblclick', (e) => {
   const rect = dom.canvas.getBoundingClientRect();
   const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -1356,16 +1497,7 @@ dom.canvas.addEventListener('dblclick', (e) => {
   const hits = raycaster.intersectObjects(targets, false);
   if (hits.length > 0) {
     const bodyId = hits[0].object?.userData?.bodyId;
-    if (bodyId) {
-      explorer.setPreferredBody(bodyId);
-      simState.followBodyId = bodyId;
-      focusBody(bodyId, true);
-      updateBodyInfoPanel(bodyId);
-      if ([...dom.bodyList.options].some((option) => option.value === bodyId)) {
-        dom.bodyList.value = bodyId;
-      }
-      updateCameraMode('follow', bodyId);
-    }
+    if (bodyId) selectBody(bodyId, true);
   }
 }, { signal: startup.signal });
 
@@ -1374,6 +1506,7 @@ dom.canvas.addEventListener('dblclick', (e) => {
 const routeGroup = new Group();
 solarSystemGroup.add(routeGroup);
 const routeTarget = { routeGroup, simState, statusRouteElement: dom.statusRoute };
+const curvePoints = (leg: unknown, segments: number) => buildTransferCurvePoints(leg as Parameters<typeof buildTransferCurvePoints>[0], segments);
 function clearPlottedRoute() {
   clearRouteVisualization(routeTarget);
   dom.statusRoute.hidden = true;
@@ -1391,8 +1524,7 @@ const planner = createPlannerController({
       if (startup.signal.aborted) return; // A reply that lands after shutdown has nothing to draw into.
       plotRoute({
         ...routeTarget, route, bodyById,
-        // The trajectory client hydrates both endpoints of every leg.
-        buildTransferCurvePoints: (leg, segments) => buildTransferCurvePoints(leg as Parameters<typeof buildTransferCurvePoints>[0], segments),
+        buildTransferCurvePoints: curvePoints, // the trajectory client hydrates both endpoints of every leg
       });
       dom.statusRoute.hidden = false;
     },
@@ -1403,6 +1535,72 @@ const planner = createPlannerController({
 planner.fillPlannerSelects();
 planner.bindPlannerUi(startup.signal);
 dom.plannerOutput.textContent = 'No plotted route.';
+
+// ── Trip Assistant ───────────────────────────────────────────────────────────
+
+const agentLayerToggles: Record<AgentLayer, HTMLInputElement> = {
+  orbits: dom.toggleOrbits, labels: dom.toggleLabels, magnetic_field: dom.toggleMagneticField,
+  realistic_scale: dom.toggleRealisticScale, moons: dom.toggleMoons, asteroid_belt: dom.toggleAsteroids,
+  kuiper_belt: dom.toggleKuiper, earth_satellites: dom.toggleEarthSatellites,
+};
+function setLayer(layer: AgentLayer, on: boolean) {
+  const toggle = agentLayerToggles[layer];
+  if (toggle.checked === on) return;
+  toggle.checked = on;
+  toggle.dispatchEvent(new Event('change', { bubbles: true })); // the switch's own listeners do the work
+}
+const agentClient = createAgentClient({ backendBaseUrl });
+// The box's controls stay disabled until the backend reports a configured model.
+createPromptBox({
+  dom: {
+    section: elementById('trip-assistant'), status: elementById('assistant-status'), log: elementById('assistant-log'),
+    card: elementById('assistant-card'), form: elementById('assistant-form'), input: elementById('assistant-prompt'),
+    send: elementById('assistant-send'), clear: elementById('assistant-clear'),
+  },
+  enabled: agentClient.enabled,
+  conversation: createAgentConversation(agentClient),
+  app: {
+    focus: (bodyId, follow) => {
+      const body = bodyById.get(bodyId);
+      if (body?.type === 'moon') setLayer('moons', true);
+      if (!body || bodyNodes.get(bodyId)?.visible !== true || model.getState(bodyId)?.available === false) return null;
+      selectBody(bodyId, follow);
+      return body.name;
+    },
+    // A running clock would leave the date at once, so the jump pauses it.
+    setDate: (isoDate) => {
+      const julianDate = parseDateInputToJulian(isoDate);
+      if (julianDate === null) return;
+      timeController.jumpTo(julianDate);
+      simState.paused = true;
+      updatePlayButton();
+    },
+    setLayer,
+  },
+  appState: () => {
+    const date = formatJulianAsDate(simState.julianDate);
+    return {
+      // A clock run far past the calendar gives no date the backend accepts.
+      date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null,
+      focused: simState.focusedBodyId ?? null,
+      layers: Object.fromEntries(
+        Object.entries(agentLayerToggles).map(([layer, toggle]) => [layer, toggle.checked]),
+      ) as Record<AgentLayer, boolean>,
+    };
+  },
+  drawRoute: (shown) => {
+    const { route, label, undrawn } = routeFor(shown, (bodyId, julianDate) => model.sampleBodyStateAt(bodyId, julianDate)?.position ?? null);
+    clearPlottedRoute();
+    if (route.legs.length) {
+      plotRoute({ ...routeTarget, route, bodyById, buildTransferCurvePoints: curvePoints });
+      if (label) dom.statusRoute.textContent = label;
+      dom.statusRoute.hidden = false;
+    }
+    return undrawn;
+  },
+  clearRoute: clearPlottedRoute,
+  signal: startup.signal,
+});
 
 const experiment = ownDisposable(createExperimentController({ dom, sun: sunCtrl, resolveSelection: engineSelectionResolver(agnEngine) }));
 
@@ -1442,6 +1640,8 @@ const frameLifecycle = createFrameLifecycle({
     { name: 'kuiper', run: () => { kuiperBeltUpdater.update(simState.julianDate); } },
     // Controller gates decorative motion; scientific inputs remain simulation JD.
     { name: 'sun', run: ({ timestamp }) => sunCtrl.update(simState.julianDate, timestamp * 0.001) },
+    // Ahead of render: picks the label's row and whether the real GONG lines are drawn.
+    { name: 'observed-field', run: updateObservedField },
     // Together: the moon offset scales the positions this stage has just rewritten.
     { name: 'metric-display', run: () => { applyMetricDisplayOffsets(model, bodyNodes, sunCtrl.getWarpState()); applyMoonAltitudeDisplay(); } },
     { name: 'solar-refresh', run: () => sunCtrl.maybeRefreshPhysics() },
@@ -1473,6 +1673,7 @@ const frameLifecycle = createFrameLifecycle({
     { name: 'render', run: () => renderer.render(scene, camera) },
     { name: 'hud', run: () => timeController.updateHud() },
     { name: 'body-info', run: ({ timestamp }) => refreshBodyInfoDistance(timestamp) },
+    { name: 'moon-status', run: ({ timestamp }) => refreshMoonStatus(timestamp) },
     { name: 'zoom-status', run: updateZoomStatus }
   ]
 });

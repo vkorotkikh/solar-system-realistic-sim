@@ -88,10 +88,29 @@ Oxanium is Copyright 2019 The Oxanium Project Authors. Both are licensed under
 the SIL Open Font License 1.1, packaged as `fonts/OFL-ChakraPetch.txt` and
 `fonts/OFL-Oxanium.txt`. Keep those licences with redistributed font files.
 
+## Article photographs
+
+`docs/articles/teaching-a-simulator-to-fly-starship/` holds three photographs
+from Wikimedia Commons. They illustrate that article and are not part of the
+application or its build. Two are by Steve Jurvetson under
+[CC BY 2.0](https://creativecommons.org/licenses/by/2.0/): Starship lifting off
+on its fifth flight test, and the same vehicle on the pad the night before. The
+third, a Raptor engine test firing from 2016, was released by SpaceX under
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Each file is the
+unmodified 1,400-pixel Commons preview. The source pages, authors, the licence
+check of 2026-12-02 and the originals' SHA-1 values are in `photo-credits.json`
+in that folder, and each caption carries its credit. Keep those records with
+the photographs.
+
 ## Other scientific sources
 
 The application uses or offers data from JPL SSD/SBDB/Horizons, NASA/ESA missions,
 USGS, NOAA SWPC, Helioviewer, CelesTrak, Gaia, and the d3-celestial project.
+The opt-in observed field layer ([ADR 0009](docs/adr/0009-observed-gong-admission-and-frame-check.md))
+draws field lines solved from NSO/GONG synoptic magnetograms. NSO's requested
+acknowledgement, in its abbreviated form: "Data were acquired by GONG instruments
+operated by NISP/NSO/AURA/NSF with contribution from NOAA." Publications use the
+complete form given at https://nso.edu/data/.
 Retain product identifiers, retrieval dates, transformations, and upstream
 attribution when archiving or exporting their data. Runtime availability does
 not establish redistribution rights.
