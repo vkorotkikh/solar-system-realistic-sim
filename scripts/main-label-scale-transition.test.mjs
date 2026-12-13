@@ -84,6 +84,7 @@ function harness(realistic = false) {
     sunCtrl: { createSunMaterial:()=>null, initSunVisuals:noop, onScaleChange:()=>calls.push(['sun']), update:noop, getWarpState:()=>null, maybeRefreshPhysics:noop },
     asteroidBeltRenderer: { setScaleMode:v=>calls.push(['asteroids',v]) },
     kuiperBeltRenderer: { setScaleMode:v=>calls.push(['kuiper',v]) },
+    applyBeltVisibility:()=>calls.push(['belts']),
     focusBody:(id,immediate)=>calls.push(['focus',id,immediate]),
     timeController: { advanceLocalTime:noop, updateHud:noop }, updateModelState:noop, updateBodyRotations:noop,
     syncAsteroidBeltInputs:noop, kuiperBeltUpdater:{update:noop}, applyMetricDisplayOffsets:noop, applyMoonAltitudeDisplay:noop, applyMoonOrbitLineDisplay:noop, faceMoonTowardEarth:noop, updateEarthSatellites:noop, refreshMoonOrbitLines:noop, updateObservedField:noop,
@@ -139,7 +140,7 @@ for (const realistic of [false, true]) {
 }
 test('scale change preserves Sun/belt/focus notifications and changes all rendered radii', () => run(false, h => {
   h.toggle(true);
-  assert.deepEqual(h.calls, [['sun'], ['asteroids', true], ['kuiper', true], ['focus', 'sun', true]]);
+  assert.deepEqual(h.calls, [['sun'], ['asteroids', true], ['kuiper', true], ['belts'], ['focus', 'sun', true]]);
   for (const body of selected) assert.equal(h.radius(body.id), body.realRadiusAu);
 }));
 test('repeated unchanged display events preserve projected clearance and direction', () => run(false, h => {

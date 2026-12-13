@@ -101,7 +101,7 @@ import {
   PHASE1_PAGE_LOAD_TIMEOUT_MS
 } from './sim/phase1AsteroidCatalog';
 import { createKuiperBeltRenderer } from './frontend/features/asteroids/beltRenderer';
-import { beltSurfaceDensity, createBeltDensityBand } from './frontend/features/asteroids/beltDensityBand';
+import { KUIPER_BAND_STYLE, beltSurfaceDensity, createBeltDensityBand } from './frontend/features/asteroids/beltDensityBand';
 import { createStartupAsteroidBelt } from './frontend/features/asteroids/startupBelt';
 import {
   failedAsteroidCatalogStatus,
@@ -716,10 +716,17 @@ function addAsteroidDensityBand(catalog: NonNullable<typeof asteroidStartup.cata
 }
 if (asteroidStartup.source === 'catalog' && asteroidStartup.catalog) addAsteroidDensityBand(asteroidStartup.catalog);
 
+// A model band, not a measurement: it shades where the generated Kuiper population spends its time.
+// It shows only in Realistic scale, where nearly every object is too small to draw.
+const kuiperDensityBand = ownDisposable(createBeltDensityBand(
+  beltSurfaceDensity(kuiperPop.kbos.map(({ orbit }) => orbit), undefined, KUIPER_BAND_STYLE.grid), KUIPER_BAND_STYLE));
+solarSystemGroup.add(kuiperDensityBand.group);
+
 function applyBeltVisibility() {
   asteroidBeltRenderer.setVisible(dom.toggleAsteroids.checked);
   if (asteroidDensityBand) asteroidDensityBand.group.visible = dom.toggleAsteroids.checked;
   kuiperBeltRenderer.setVisible(dom.toggleKuiper.checked);
+  kuiperDensityBand.group.visible = dom.toggleKuiper.checked && simState.useRealisticScale;
 }
 applyBeltVisibility();
 function reportAsteroidCatalog(
@@ -1100,6 +1107,7 @@ function applyScaleMode() {
   // Notify belt renderers so asteroids use physical sizes in realistic mode
   asteroidBeltRenderer.setScaleMode(simState.useRealisticScale);
   kuiperBeltRenderer.setScaleMode(simState.useRealisticScale);
+  applyBeltVisibility();
   applyMoonOrbitLineDisplay();
   applyMoonAltitudeDisplay();
   if (simState.focusedBodyId) focusBody(simState.focusedBodyId, true);
