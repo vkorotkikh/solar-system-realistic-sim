@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BELT_BAND_GRID, beltSurfaceDensity, createBeltDensityBand } from './beltDensityBand';
+import type { RingGeometry } from 'three';
+import { BELT_BAND_GRID, KUIPER_BAND_STYLE, beltSurfaceDensity, createBeltDensityBand } from './beltDensityBand';
 
 const { innerAu, outerAu, radial, azimuthal } = BELT_BAND_GRID;
 const dr = (outerAu - innerAu) / radial;
@@ -86,6 +87,39 @@ describe('createBeltDensityBand', () => {
     expect(inner.count).toBe(azimuthal);
     expect(outer.count).toBe(azimuthal);
     expect(Math.hypot(inner.getX(0), inner.getY(0))).toBeLessThan(Math.hypot(outer.getX(0), outer.getY(0)));
+    band.dispose();
+  });
+});
+
+describe('the Kuiper belt band', () => {
+  const kuiper = KUIPER_BAND_STYLE.grid;
+  const kuiperCells = (orbits: ReturnType<typeof orbit>[]) => beltSurfaceDensity(orbits, 720, kuiper);
+
+  it('bins Kuiper distances on its own grid, which the asteroid grid ignores', () => {
+    const cells = kuiperCells([orbit(44)]);
+    expect(cells.length).toBe(kuiper.radial * kuiper.azimuthal);
+    const kuiperStep = (kuiper.outerAu - kuiper.innerAu) / kuiper.radial;
+    let total = 0;
+    for (let r = 0; r < kuiper.radial; r++) {
+      const areaAu2 = (2 * Math.PI / kuiper.azimuthal) * (kuiper.innerAu + (r + 0.5) * kuiperStep) * kuiperStep;
+      for (let a = 0; a < kuiper.azimuthal; a++) total += cells[r * kuiper.azimuthal + a] * areaAu2;
+    }
+    expect(total).toBeCloseTo(1, 12);
+    expect(count(beltSurfaceDensity([orbit(44)], 720))).toBe(0);
+  });
+
+  it('draws a band between its own edges, under its own name and colours', () => {
+    const band = createBeltDensityBand(kuiperCells([orbit(40), orbit(43), orbit(46)]), KUIPER_BAND_STYLE);
+    expect(band.group.name).toBe('kuiper-density-band');
+    const { innerRadius, outerRadius } = (band.surface.geometry as RingGeometry).parameters;
+    expect([innerRadius, outerRadius]).toEqual([kuiper.innerAu, kuiper.outerAu]);
+    for (const line of band.outlines) {
+      const position = line.geometry.getAttribute('position');
+      const radius = Math.hypot(position.getX(0), position.getY(0));
+      expect(radius).toBeGreaterThan(38);
+      expect(radius).toBeLessThan(48);
+    }
+    expect(band.outlines[0].material).not.toBe(createBeltDensityBand(beltSurfaceDensity([orbit(2.6)], 96)).outlines[0].material);
     band.dispose();
   });
 });

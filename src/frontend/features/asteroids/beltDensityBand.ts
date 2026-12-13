@@ -15,15 +15,25 @@ import type { KeplerOrbit } from '../../../sim/orbitMath';
 const TWO_PI = Math.PI * 2;
 const DEG = Math.PI / 180;
 
+export interface BandGrid { readonly innerAu: number; readonly outerAu: number; readonly radial: number; readonly azimuthal: number }
+export interface BandStyle { readonly grid: BandGrid; readonly sparseColor: string; readonly denseColor: string; readonly name: string }
+
 /** The catalog's orbit-averaged density falls below 1% of its peak at 1.60 and 4.05 AU. */
-export const BELT_BAND_GRID = Object.freeze({ innerAu: 1.55, outerAu: 4.15, radial: 52, azimuthal: 180 });
-const { innerAu, outerAu, radial, azimuthal } = BELT_BAND_GRID;
-const radialStepAu = (outerAu - innerAu) / radial;
+export const BELT_BAND_GRID: BandGrid = Object.freeze({ innerAu: 1.55, outerAu: 4.15, radial: 52, azimuthal: 180 });
+export const ASTEROID_BAND_STYLE: BandStyle = Object.freeze({
+  grid: BELT_BAND_GRID, sparseColor: '#6e5a3c', denseColor: '#e3cb98', name: 'asteroid-density-band',
+});
+/**
+ * The generated Kuiper population's core: perihelia start at 28 AU and half the aphelia lie inside 51 AU.
+ * The scattered tail beyond 60 AU is too thin to shade.
+ */
+export const KUIPER_BAND_STYLE: BandStyle = Object.freeze({
+  grid: Object.freeze({ innerAu: 28, outerAu: 60, radial: 64, azimuthal: 180 }),
+  sparseColor: '#3a4a60', denseColor: '#a8c8ec', name: 'kuiper-density-band',
+});
 
 const SAMPLES_PER_ORBIT = 24;
 const MAX_ALPHA = 0.36;
-const SPARSE_COLOR = new Color('#6e5a3c');
-const DENSE_COLOR = new Color('#e3cb98');
 /** The drawn edge is the iso-density contour at this fraction of the peak. */
 const OUTLINE_LEVEL = 0.2;
 const OUTLINE_SMOOTHING_COLUMNS = 3;
@@ -40,7 +50,11 @@ type BandOrbit = Pick<KeplerOrbit, 'aAu' | 'e' | 'iDeg' | 'ascendingNodeDeg' | '
  * are gaps in semi-major axis and correctly do not appear: eccentricity fills them
  * in position space.
  */
-export function beltSurfaceDensity(orbits: readonly BandOrbit[], samplesPerOrbit = SAMPLES_PER_ORBIT): Float64Array {
+export function beltSurfaceDensity(
+  orbits: readonly BandOrbit[], samplesPerOrbit = SAMPLES_PER_ORBIT, grid: BandGrid = BELT_BAND_GRID,
+): Float64Array {
+  const { innerAu, outerAu, radial, azimuthal } = grid;
+  const radialStepAu = (outerAu - innerAu) / radial;
   const cells = new Float64Array(radial * azimuthal);
   const cosE = new Float64Array(samplesPerOrbit);
   const sinE = new Float64Array(samplesPerOrbit);
@@ -86,7 +100,7 @@ export function beltSurfaceDensity(orbits: readonly BandOrbit[], samplesPerOrbit
 }
 
 /** Density at the ring's vertices (peak = 1): the mean of the cells around each, zero on the rim. */
-function normalizedVertexDensity(cells: Float64Array): Float64Array {
+function normalizedVertexDensity(cells: Float64Array, { radial, azimuthal }: BandGrid): Float64Array {
   const vertices = new Float64Array((radial + 1) * azimuthal);
   let peak = 0;
   for (let ring = 1; ring < radial; ring++) {
@@ -102,7 +116,8 @@ function normalizedVertexDensity(cells: Float64Array): Float64Array {
   return vertices;
 }
 
-function contourRadiusAu(profile: Float64Array, fromInside: boolean): number | null {
+function contourRadiusAu(profile: Float64Array, fromInside: boolean, { innerAu, outerAu, radial }: BandGrid): number | null {
+  const radialStepAu = (outerAu - innerAu) / radial;
   const step = fromInside ? 1 : -1;
   for (let ring = fromInside ? 0 : radial; ring >= 0 && ring + step >= 0 && ring + step <= radial; ring += step) {
     const here = profile[ring];
@@ -114,7 +129,8 @@ function contourRadiusAu(profile: Float64Array, fromInside: boolean): number | n
   return null;
 }
 
-function outlineLoop(density: Float64Array, fromInside: boolean, material: LineBasicMaterial): LineLoop {
+function outlineLoop(density: Float64Array, fromInside: boolean, material: LineBasicMaterial, grid: BandGrid): LineLoop {
+  const { innerAu, outerAu, radial, azimuthal } = grid;
   const profile = new Float64Array(radial + 1);
   const positions = new Float32Array(azimuthal * 3);
   let lastRadiusAu: number = fromInside ? innerAu : outerAu;
@@ -125,7 +141,7 @@ function outlineLoop(density: Float64Array, fromInside: boolean, material: LineB
       for (let ring = 0; ring <= radial; ring++) profile[ring] += density[ring * azimuthal + source];
     }
     for (let ring = 0; ring <= radial; ring++) profile[ring] /= OUTLINE_SMOOTHING_COLUMNS * 2 + 1;
-    lastRadiusAu = contourRadiusAu(profile, fromInside) ?? lastRadiusAu;
+    lastRadiusAu = contourRadiusAu(profile, fromInside, grid) ?? lastRadiusAu;
     const azimuth = (column / azimuthal) * TWO_PI;
     positions[column * 3] = lastRadiusAu * Math.cos(azimuth);
     positions[column * 3 + 1] = lastRadiusAu * Math.sin(azimuth);
@@ -138,15 +154,19 @@ function outlineLoop(density: Float64Array, fromInside: boolean, material: LineB
 }
 
 /** A flat band in the ecliptic whose shading and edges both come from the measured density. */
-export function createBeltDensityBand(cells: Float64Array) {
-  const density = normalizedVertexDensity(cells);
+export function createBeltDensityBand(cells: Float64Array, style: BandStyle = ASTEROID_BAND_STYLE) {
+  const { grid } = style;
+  const { innerAu, outerAu, radial, azimuthal } = grid;
+  const sparseColor = new Color(style.sparseColor);
+  const denseColor = new Color(style.denseColor);
+  const density = normalizedVertexDensity(cells, grid);
   const geometry = new RingGeometry(innerAu, outerAu, azimuthal, radial);
   const colors = new Float32Array((radial + 1) * (azimuthal + 1) * 4);
   const color = new Color();
   for (let ring = 0; ring <= radial; ring++) {
     for (let column = 0; column <= azimuthal; column++) {
       const value = density[ring * azimuthal + (column % azimuthal)];
-      color.copy(SPARSE_COLOR).lerp(DENSE_COLOR, value);
+      color.copy(sparseColor).lerp(denseColor, value);
       const offset = (ring * (azimuthal + 1) + column) * 4;
       colors[offset] = color.r;
       colors[offset + 1] = color.g;
@@ -163,12 +183,12 @@ export function createBeltDensityBand(cells: Float64Array) {
   surface.renderOrder = -5;
 
   const outlineMaterial = new LineBasicMaterial({
-    color: DENSE_COLOR, transparent: true, opacity: 0.4, depthWrite: false,
+    color: denseColor, transparent: true, opacity: 0.4, depthWrite: false,
   });
-  const outlines = [outlineLoop(density, true, outlineMaterial), outlineLoop(density, false, outlineMaterial)] as const;
+  const outlines = [outlineLoop(density, true, outlineMaterial, grid), outlineLoop(density, false, outlineMaterial, grid)] as const;
 
   const group = new Group();
-  group.name = 'asteroid-density-band';
+  group.name = style.name;
   group.add(surface, ...outlines);
   return {
     group,
