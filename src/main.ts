@@ -719,7 +719,8 @@ if (asteroidStartup.source === 'catalog' && asteroidStartup.catalog) addAsteroid
 // A model band, not a measurement: it shades where the generated Kuiper population spends its time.
 // It shows only in Realistic scale, where nearly every object is too small to draw.
 const kuiperDensityBand = ownDisposable(createBeltDensityBand(
-  beltSurfaceDensity(kuiperPop.kbos.map(({ orbit }) => orbit), undefined, KUIPER_BAND_STYLE.grid), KUIPER_BAND_STYLE));
+  beltSurfaceDensity(kuiperPop.kbos.map(({ orbit }) => orbit), KUIPER_BAND_STYLE.samplesPerOrbit, KUIPER_BAND_STYLE.grid),
+  KUIPER_BAND_STYLE));
 solarSystemGroup.add(kuiperDensityBand.group);
 
 function applyBeltVisibility() {

@@ -16,12 +16,17 @@ const TWO_PI = Math.PI * 2;
 const DEG = Math.PI / 180;
 
 export interface BandGrid { readonly innerAu: number; readonly outerAu: number; readonly radial: number; readonly azimuthal: number }
-export interface BandStyle { readonly grid: BandGrid; readonly sparseColor: string; readonly denseColor: string; readonly name: string }
+export interface BandStyle {
+  readonly grid: BandGrid; readonly sparseColor: string; readonly denseColor: string; readonly name: string;
+  /** The edge is averaged over this many azimuth columns on each side. */
+  readonly outlineSmoothingColumns: number;
+  readonly samplesPerOrbit: number;
+}
 
 /** The catalog's orbit-averaged density falls below 1% of its peak at 1.60 and 4.05 AU. */
 export const BELT_BAND_GRID: BandGrid = Object.freeze({ innerAu: 1.55, outerAu: 4.15, radial: 52, azimuthal: 180 });
 export const ASTEROID_BAND_STYLE: BandStyle = Object.freeze({
-  grid: BELT_BAND_GRID, sparseColor: '#6e5a3c', denseColor: '#e3cb98', name: 'asteroid-density-band',
+  grid: BELT_BAND_GRID, sparseColor: '#6e5a3c', denseColor: '#e3cb98', name: 'asteroid-density-band', outlineSmoothingColumns: 3, samplesPerOrbit: 24,
 });
 /**
  * The generated Kuiper population's core: perihelia start at 28 AU and half the aphelia lie inside 51 AU.
@@ -30,13 +35,15 @@ export const ASTEROID_BAND_STYLE: BandStyle = Object.freeze({
 export const KUIPER_BAND_STYLE: BandStyle = Object.freeze({
   grid: Object.freeze({ innerAu: 28, outerAu: 60, radial: 64, azimuthal: 180 }),
   sparseColor: '#3a4a60', denseColor: '#a8c8ec', name: 'kuiper-density-band',
+  // 5,000 orbits (against 100,000 asteroids) leave the steep inner edge noisy: at ±20 columns the edge's
+  // largest step between neighbours is 0.24 AU (2.0 AU at ±3), and wider turns it into a circle.
+  outlineSmoothingColumns: 20, samplesPerOrbit: 120,
 });
 
 const SAMPLES_PER_ORBIT = 24;
 const MAX_ALPHA = 0.36;
 /** The drawn edge is the iso-density contour at this fraction of the peak. */
 const OUTLINE_LEVEL = 0.2;
-const OUTLINE_SMOOTHING_COLUMNS = 3;
 
 type BandOrbit = Pick<KeplerOrbit, 'aAu' | 'e' | 'iDeg' | 'ascendingNodeDeg' | 'argPeriapsisDeg'>;
 
@@ -129,18 +136,18 @@ function contourRadiusAu(profile: Float64Array, fromInside: boolean, { innerAu, 
   return null;
 }
 
-function outlineLoop(density: Float64Array, fromInside: boolean, material: LineBasicMaterial, grid: BandGrid): LineLoop {
+function outlineLoop(density: Float64Array, fromInside: boolean, material: LineBasicMaterial, grid: BandGrid, smoothing: number): LineLoop {
   const { innerAu, outerAu, radial, azimuthal } = grid;
   const profile = new Float64Array(radial + 1);
   const positions = new Float32Array(azimuthal * 3);
   let lastRadiusAu: number = fromInside ? innerAu : outerAu;
   for (let column = 0; column < azimuthal; column++) {
     profile.fill(0);
-    for (let offset = -OUTLINE_SMOOTHING_COLUMNS; offset <= OUTLINE_SMOOTHING_COLUMNS; offset++) {
+    for (let offset = -smoothing; offset <= smoothing; offset++) {
       const source = (column + offset + azimuthal) % azimuthal;
       for (let ring = 0; ring <= radial; ring++) profile[ring] += density[ring * azimuthal + source];
     }
-    for (let ring = 0; ring <= radial; ring++) profile[ring] /= OUTLINE_SMOOTHING_COLUMNS * 2 + 1;
+    for (let ring = 0; ring <= radial; ring++) profile[ring] /= smoothing * 2 + 1;
     lastRadiusAu = contourRadiusAu(profile, fromInside, grid) ?? lastRadiusAu;
     const azimuth = (column / azimuthal) * TWO_PI;
     positions[column * 3] = lastRadiusAu * Math.cos(azimuth);
@@ -185,7 +192,10 @@ export function createBeltDensityBand(cells: Float64Array, style: BandStyle = AS
   const outlineMaterial = new LineBasicMaterial({
     color: denseColor, transparent: true, opacity: 0.4, depthWrite: false,
   });
-  const outlines = [outlineLoop(density, true, outlineMaterial, grid), outlineLoop(density, false, outlineMaterial, grid)] as const;
+  const smoothing = style.outlineSmoothingColumns;
+  const outlines = [
+    outlineLoop(density, true, outlineMaterial, grid, smoothing), outlineLoop(density, false, outlineMaterial, grid, smoothing),
+  ] as const;
 
   const group = new Group();
   group.name = style.name;
