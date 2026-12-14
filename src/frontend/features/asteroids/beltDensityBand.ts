@@ -40,7 +40,6 @@ export const KUIPER_BAND_STYLE: BandStyle = Object.freeze({
   outlineSmoothingColumns: 20, samplesPerOrbit: 120,
 });
 
-const SAMPLES_PER_ORBIT = 24;
 const MAX_ALPHA = 0.36;
 /** The drawn edge is the iso-density contour at this fraction of the peak. */
 const OUTLINE_LEVEL = 0.2;
@@ -58,7 +57,7 @@ type BandOrbit = Pick<KeplerOrbit, 'aAu' | 'e' | 'iDeg' | 'ascendingNodeDeg' | '
  * in position space.
  */
 export function beltSurfaceDensity(
-  orbits: readonly BandOrbit[], samplesPerOrbit = SAMPLES_PER_ORBIT, grid: BandGrid = BELT_BAND_GRID,
+  orbits: readonly BandOrbit[], samplesPerOrbit = ASTEROID_BAND_STYLE.samplesPerOrbit, grid: BandGrid = BELT_BAND_GRID,
 ): Float64Array {
   const { innerAu, outerAu, radial, azimuthal } = grid;
   const radialStepAu = (outerAu - innerAu) / radial;

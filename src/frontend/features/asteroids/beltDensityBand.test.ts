@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { RingGeometry } from 'three';
+import type { LineBasicMaterial, RingGeometry } from 'three';
 import { generateKuiperBelt } from '../../../sim/kuiperBelt';
 import { BELT_BAND_GRID, KUIPER_BAND_STYLE, beltSurfaceDensity, createBeltDensityBand } from './beltDensityBand';
 
@@ -120,21 +120,25 @@ describe('the Kuiper belt band', () => {
       expect(radius).toBeGreaterThan(38);
       expect(radius).toBeLessThan(48);
     }
-    expect(band.outlines[0].material).not.toBe(createBeltDensityBand(beltSurfaceDensity([orbit(2.6)], 96)).outlines[0].material);
+    expect(`#${(band.outlines[0].material as LineBasicMaterial).color.getHexString()}`).toBe(KUIPER_BAND_STYLE.denseColor);
     band.dispose();
   });
 
-  it('draws smooth edges for the population the app shows', () => {
+  it('draws smooth edges where the README says, for the population the app shows', () => {
     const orbits = generateKuiperBelt(5_000).kbos.map(({ orbit: elements }) => elements);
     const band = createBeltDensityBand(
       beltSurfaceDensity(orbits, KUIPER_BAND_STYLE.samplesPerOrbit, kuiper), KUIPER_BAND_STYLE);
-    for (const line of band.outlines) {
+    // The README says the band runs from about 33 to 50 AU.
+    const expectedSpanAu = [[32, 34.5], [49, 51]];
+    band.outlines.forEach((line, edge) => {
       const position = line.geometry.getAttribute('position');
       const radii = Array.from({ length: position.count }, (_, i) => Math.hypot(position.getX(i), position.getY(i)));
       const largestStep = Math.max(...radii.map((r, i) => Math.abs(r - radii[(i + 1) % radii.length])));
       // Half an AU is about 6 px with the whole belt on screen; the population's noise made 2 AU spikes.
       expect(largestStep).toBeLessThan(0.5);
-    }
+      expect(Math.min(...radii)).toBeGreaterThan(expectedSpanAu[edge][0]);
+      expect(Math.max(...radii)).toBeLessThan(expectedSpanAu[edge][1]);
+    });
     band.dispose();
   });
 });
