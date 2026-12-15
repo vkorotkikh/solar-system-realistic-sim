@@ -586,6 +586,7 @@ Nearby-system catalogs, JSON manifests, proper-motion utilities and renderer/nav
 - A 5,000-object field with named entries and a procedural remainder, using element-driven orbits
 - Binary companions propagated with the field when the simulation date changes
 - Drawn enlarged with the rest of the scene; with Realistic scale on, every object and companion is sized to its true radius, as the asteroids are. Their positions are 32-bit floats, whose step is about 570 km for coordinates between 32 and 64 AU, and nearly every object is smaller than that, so in Realistic scale almost none of them can be seen
+- In Realistic scale a semi-transparent blue band marks the belt instead, from about 33 to 50 AU. It is shaded from where the 5,000 orbits spend their time, so it shows the model population, not a measured density like the asteroid band
 - The separate backend Kuiper engine is not connected to this page
 
 The generated population and binary assumptions are visualization models, not a complete measured catalog or a validation of every mutual orbit.

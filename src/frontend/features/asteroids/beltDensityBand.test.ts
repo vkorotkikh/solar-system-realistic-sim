@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BELT_BAND_GRID, beltSurfaceDensity, createBeltDensityBand } from './beltDensityBand';
+import type { LineBasicMaterial, RingGeometry } from 'three';
+import { generateKuiperBelt } from '../../../sim/kuiperBelt';
+import { BELT_BAND_GRID, KUIPER_BAND_STYLE, beltSurfaceDensity, createBeltDensityBand } from './beltDensityBand';
 
 const { innerAu, outerAu, radial, azimuthal } = BELT_BAND_GRID;
 const dr = (outerAu - innerAu) / radial;
@@ -86,6 +88,57 @@ describe('createBeltDensityBand', () => {
     expect(inner.count).toBe(azimuthal);
     expect(outer.count).toBe(azimuthal);
     expect(Math.hypot(inner.getX(0), inner.getY(0))).toBeLessThan(Math.hypot(outer.getX(0), outer.getY(0)));
+    band.dispose();
+  });
+});
+
+describe('the Kuiper belt band', () => {
+  const kuiper = KUIPER_BAND_STYLE.grid;
+  const kuiperCells = (orbits: ReturnType<typeof orbit>[]) => beltSurfaceDensity(orbits, 720, kuiper);
+
+  it('bins Kuiper distances on its own grid, which the asteroid grid ignores', () => {
+    const cells = kuiperCells([orbit(44)]);
+    expect(cells.length).toBe(kuiper.radial * kuiper.azimuthal);
+    const kuiperStep = (kuiper.outerAu - kuiper.innerAu) / kuiper.radial;
+    let total = 0;
+    for (let r = 0; r < kuiper.radial; r++) {
+      const areaAu2 = (2 * Math.PI / kuiper.azimuthal) * (kuiper.innerAu + (r + 0.5) * kuiperStep) * kuiperStep;
+      for (let a = 0; a < kuiper.azimuthal; a++) total += cells[r * kuiper.azimuthal + a] * areaAu2;
+    }
+    expect(total).toBeCloseTo(1, 12);
+    expect(count(beltSurfaceDensity([orbit(44)], 720))).toBe(0);
+  });
+
+  it('draws a band between its own edges, under its own name and colours', () => {
+    const band = createBeltDensityBand(kuiperCells([orbit(40), orbit(43), orbit(46)]), KUIPER_BAND_STYLE);
+    expect(band.group.name).toBe('kuiper-density-band');
+    const { innerRadius, outerRadius } = (band.surface.geometry as RingGeometry).parameters;
+    expect([innerRadius, outerRadius]).toEqual([kuiper.innerAu, kuiper.outerAu]);
+    for (const line of band.outlines) {
+      const position = line.geometry.getAttribute('position');
+      const radius = Math.hypot(position.getX(0), position.getY(0));
+      expect(radius).toBeGreaterThan(38);
+      expect(radius).toBeLessThan(48);
+    }
+    expect(`#${(band.outlines[0].material as LineBasicMaterial).color.getHexString()}`).toBe(KUIPER_BAND_STYLE.denseColor);
+    band.dispose();
+  });
+
+  it('draws smooth edges where the README says, for the population the app shows', () => {
+    const orbits = generateKuiperBelt(5_000).kbos.map(({ orbit: elements }) => elements);
+    const band = createBeltDensityBand(
+      beltSurfaceDensity(orbits, KUIPER_BAND_STYLE.samplesPerOrbit, kuiper), KUIPER_BAND_STYLE);
+    // The README says the band runs from about 33 to 50 AU.
+    const expectedSpanAu = [[32, 34.5], [49, 51]];
+    band.outlines.forEach((line, edge) => {
+      const position = line.geometry.getAttribute('position');
+      const radii = Array.from({ length: position.count }, (_, i) => Math.hypot(position.getX(i), position.getY(i)));
+      const largestStep = Math.max(...radii.map((r, i) => Math.abs(r - radii[(i + 1) % radii.length])));
+      // Half an AU is about 6 px with the whole belt on screen; the population's noise made 2 AU spikes.
+      expect(largestStep).toBeLessThan(0.5);
+      expect(Math.min(...radii)).toBeGreaterThan(expectedSpanAu[edge][0]);
+      expect(Math.max(...radii)).toBeLessThan(expectedSpanAu[edge][1]);
+    });
     band.dispose();
   });
 });
