@@ -102,6 +102,41 @@ def test_a_rocket_leg_with_no_transfer_has_no_path(monkeypatch) -> None:
     assert course.rocket_path("earth", "mars", JD_2026, JD_2026 + 200) is None
 
 
+@pytest.mark.parametrize(("start_au", "radial", "tangential", "days"), [
+    (1.0, 0.3, math.sqrt(1 - 0.3**2), 330),  # leaves outward but passes both aphelion and perihelion
+    (1.0, -0.3, math.sqrt(1 - 0.3**2), 25),  # ends before reaching perihelion
+    (1.0, -1.0, 1.0, 60),  # parabolic limit
+    (1.0, -1.5, 0.5, 90),  # inbound hyperbola
+    (1.0, 1.5, 0.5, 90),  # perihelion is in the past
+    # Just above and below escape speed, with |z| near 1e-8 at perihelion.
+    (24.0, -1.400000001924812, 0.2, 3650),
+    (24.0, -1.399999998075188, 0.2, 3650),
+])
+def test_rocket_minimum_on_the_flown_arc_needs_no_interior_samples(monkeypatch, start_au, radial, tangential, days) -> None:
+    position = np.array([start_au, 0.0, 0.0])
+    velocity = math.sqrt(MU / start_au) * np.array([radial, tangential, 0.0])
+    monkeypatch.setattr(course, "PATH_ROWS", 2)
+    monkeypatch.setattr(course, "solve_direct_lambert", lambda *_, **__: {
+        "solution": {"startPosition": position, "departureVelocityApprox": velocity},
+    })
+
+    def turning_point(_, state):
+        return state[:3] @ state[3:]
+
+    turning_point.direction = 1  # inward to outward only
+    flown = solve_ivp(two_body_rhs, (0, days), np.r_[position, velocity], method="DOP853",
+                      rtol=1e-12, atol=1e-14, events=turning_point)
+    assert flown.success
+    candidates = [(start_au, 0.0), (np.linalg.norm(flown.y[:3, -1]), days)]
+    candidates.extend((np.linalg.norm(y[:3]), t) for t, y in zip(flown.t_events[0], flown.y_events[0]))
+    radius, elapsed = min(candidates)
+    path, (au, jd) = course.rocket_course("earth", "mars", JD_2026, JD_2026 + days)
+    assert len(path) == 2
+    assert au == pytest.approx(radius, abs=1e-10)
+    assert jd - JD_2026 == pytest.approx(elapsed, abs=1e-7)
+    assert path[-1, 1:] == pytest.approx(flown.y[:3, -1], abs=1e-8)
+
+
 # ---------------------------------------------------------------------------------------- the Sun and the belts
 def test_the_closest_approach_to_the_sun_of_a_line_is_the_foot_of_the_perpendicular() -> None:
     # From (-3, 0.5, 0) to (5, 0.5, 0) in 400 days: closest at x = 0, 3/8 of the way, 0.5 AU from the Sun.

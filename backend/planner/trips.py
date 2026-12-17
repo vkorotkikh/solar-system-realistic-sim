@@ -913,10 +913,13 @@ def search_trips(request: TripSearchRequest, *, today: date | None = None,
             for leg in trip["legs"]:
                 key = (leg["from"], leg["to"], leg["depart"]["jd"], leg["arrive"]["jd"])
                 if key not in extras:
-                    path = course.rocket_path(*key)
-                    if path is None:
+                    coast = course.rocket_course(*key)
+                    if coast is None:
                         notes.append(f"The orbit of the leg from {key[0]} to {key[1]} could not be sampled, "
                                      "so it has no path or course report.")
-                    extras[key] = {} if path is None else _extras(key[:2], path, None, request.include, deadline)
+                        extras[key] = {}
+                    else:
+                        path, sun = coast
+                        extras[key] = _extras(key[:2], path, sun, request.include, deadline)
                 leg.update(extras[key])
     return _finish(origin, target, trips, searched, started)

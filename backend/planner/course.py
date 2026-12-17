@@ -1,11 +1,10 @@
 """What a course around the Sun passes: the Sun, the belts, catalogued bodies and asteroids.
 
 A course is a path: rows of [Julian date, x, y, z] in AU, heliocentric ecliptic
-J2000, evenly spaced in time. A torch leg brings its own path; a rocket leg is
-sampled here from its transfer orbit. Between two rows a body or asteroid and the
-ship are taken to move in straight lines at constant speed, so their closest
-approach is good to the sag of the paths between rows: a few thousand km on a
-rocket leg, less on a torch leg.
+J2000, evenly spaced in time. A torch leg brings its own path and closest solar
+approach. For a rocket leg both come from its transfer orbit. Body and asteroid
+encounters assume straight lines at constant speed between rows. Their errors
+depend on how much the paths curve between rows.
 
 The belts are bands of distance from the Sun, by convention: the asteroid belt
 from 2.06 to 3.28 AU (between the 4:1 and 2:1 Kirkwood gaps) and the Kuiper belt
@@ -48,13 +47,17 @@ _BODIES = {body["id"]: body for body in ALL_BODIES}
 
 
 def _stumpff(z: float) -> tuple[float, float]:
-    if z > 1e-8:
+    # Near escape speed the direct differences lose precision. At |z| <= 1e-3
+    # the first omitted series terms are bounded by |z|^4 / 10! < 3e-19.
+    if abs(z) <= 1e-3:
+        c2 = 0.5 - z * (1 / 24 - z * (1 / 720 - z / 40320))
+        c3 = 1 / 6 - z * (1 / 120 - z * (1 / 5040 - z / 362880))
+        return c2, c3
+    if z > 0:
         root = math.sqrt(z)
         return (1.0 - math.cos(root)) / z, (root - math.sin(root)) / root**3
-    if z < -1e-8:
-        root = math.sqrt(-z)
-        return (math.cosh(root) - 1.0) / -z, (math.sinh(root) - root) / root**3
-    return 0.5 - z / 24.0, 1.0 / 6.0 - z / 120.0
+    root = math.sqrt(-z)
+    return (math.cosh(root) - 1.0) / -z, (math.sinh(root) - root) / root**3
 
 
 def two_body(position, velocity, days, mu: float = MU_SUN_AU3_DAY2) -> np.ndarray:
@@ -91,8 +94,46 @@ def two_body(position, velocity, days, mu: float = MU_SUN_AU3_DAY2) -> np.ndarra
     return out
 
 
-def rocket_path(origin_id: str, target_id: str, depart_jd: float, arrive_jd: float) -> np.ndarray | None:
-    """A rocket leg's coast between two catalog bodies, sampled from its transfer orbit. None when there is no transfer.
+def _rocket_sun_approach(path: np.ndarray, velocity) -> tuple[float, float]:
+    """Closest (AU, JD) on the finite coast, from its departure state and two endpoints."""
+    mu = MU_SUN_AU3_DAY2
+    r, v = path[0, 1:], np.asarray(velocity, float)
+    radius, depart = float(np.linalg.norm(r)), float(path[0, 0])
+    arrival = float(path[-1, 0])
+    endpoints = min((radius, depart), (float(np.linalg.norm(path[-1, 1:])), arrival))
+    h = np.cross(r, v)
+    e = float(np.linalg.norm(np.cross(v, h) / mu - r / radius))
+    if e < 1e-12:  # No distinct perihelion on a circle.
+        return radius, depart
+    q = float(h @ h) / (mu * (1.0 + e))
+    alpha = 2.0 / radius - float(v @ v) / mu
+    radial = float(r @ v) / math.sqrt(mu)
+
+    # Universal anomaly to the next perihelion. On an ellipse the eccentric
+    # anomaly wraps through 2π. Open orbits only reach perihelion if inbound.
+    if alpha > 0.0:
+        root = math.sqrt(alpha)
+        chi = (-math.atan2(root * radial, 1.0 - alpha * radius) % math.tau) / root
+    elif radial >= 0.0:
+        return endpoints
+    elif alpha < 0.0:
+        root = math.sqrt(-alpha)
+        chi = math.asinh(-root * radial / e) / root
+    else:
+        chi = -radial
+
+    # Kepler's equation measured from perihelion, where r·v = 0. Keeping
+    # the Stumpff form avoids cancellation in the near-parabolic limit.
+    _, c3 = _stumpff(alpha * chi * chi)
+    elapsed = (q * chi + e * chi**3 * c3) / math.sqrt(mu)
+    if elapsed <= arrival - depart:
+        return q, depart + elapsed
+    return endpoints
+
+
+def rocket_course(origin_id: str, target_id: str, depart_jd: float,
+                  arrive_jd: float) -> tuple[np.ndarray, tuple[float, float]] | None:
+    """The sampled path and closest solar approach of a single Lambert transfer, if one exists.
 
     The orbit is the transfer solver's own, so the last row is where that orbit ends: within 1,000 km of the target.
     """
@@ -101,7 +142,15 @@ def rocket_path(origin_id: str, target_id: str, depart_jd: float, arrive_jd: flo
     if solution is None:
         return None
     days = np.linspace(0.0, arrive_jd - depart_jd, PATH_ROWS)
-    return np.column_stack([depart_jd + days, two_body(solution["startPosition"], solution["departureVelocityApprox"], days)])
+    velocity = solution["departureVelocityApprox"]
+    path = np.column_stack([depart_jd + days, two_body(solution["startPosition"], velocity, days)])
+    return path, _rocket_sun_approach(path, velocity)
+
+
+def rocket_path(origin_id: str, target_id: str, depart_jd: float, arrive_jd: float) -> np.ndarray | None:
+    """A rocket leg's sampled path, or None when there is no transfer."""
+    coast = rocket_course(origin_id, target_id, depart_jd, arrive_jd)
+    return None if coast is None else coast[0]
 
 
 def _closest_on_segments(relative: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -125,8 +174,8 @@ def _when(times: np.ndarray, segment, along) -> float:
 def sun_approach(path: np.ndarray) -> dict:
     """The course's closest approach to the Sun, from a parabola through the squared distance at the three nearest rows.
 
-    That is exact for a straight course at constant speed and good to a few km on an orbit, where straight segments
-    would cut inside the curve by the sag between rows (15,000 km on a rocket leg near Earth).
+    This estimate for paths without a known flight model can miss rapid turns between samples.
+    Rocket and torch reports use the closest approach from the respective flight models.
     """
     times, squared = path[:, 0], (path[:, 1:] ** 2).sum(axis=1)
     row = int(squared.argmin())

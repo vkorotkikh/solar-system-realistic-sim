@@ -13,8 +13,10 @@ from datetime import date
 
 import numpy as np
 import pytest
+from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
+import server
 from data.bodies import ALL_BODIES
 from mission.orbital import sample_body_state_from_elements
 from planner import course, torch, trips
@@ -113,6 +115,24 @@ def test_a_rocket_leg_gets_a_course_report_and_nothing_else_changes() -> None:
     assert answer["searched"]["complete"] is True
 
 
+def test_earth_to_eris_reports_both_rapid_perihelion_passages(monkeypatch) -> None:
+    # The unrelated asteroid screen can take several seconds on these long transfers.
+    monkeypatch.setattr(course, "SCREEN_SECONDS", float("inf"))
+    monkeypatch.setattr(server.app, "middleware_stack", None)
+    response = TestClient(server.app).post("/planner/trips/search", json={
+        "from": "earth", "to": "eris", "earliest_departure": "2026-01-01", "latest_departure": "2026-01-01",
+        "include": ["course"],
+    })
+    assert response.status_code == 200
+    legs = [trip["legs"][0] for trip in response.json()["trips"]]
+    # Increasing r·v zeros from independent DOP853 integrations of each departure state.
+    # The 181 drawing samples are 16–20 days apart and miss both turns.
+    assert {leg["flight_days"]: leg["course"]["closest_sun_approach"] for leg in legs} == {
+        3647: {"date": "2026-01-23", "au": 0.0711, "jd": 2461064.3211},
+        2826: {"date": "2026-01-20", "au": 0.0495, "jd": 2461061.3968},
+    }
+
+
 def test_without_include_there_is_no_report() -> None:
     for body in ({**MARS_2026}, {"to": "jupiter", **ONE_DAY, "drive": TORCH_1G}):
         answer = search(body)
@@ -159,7 +179,7 @@ def test_reports_made_after_the_time_is_up_leave_the_nearest_bodies_out_and_say_
 
 
 def test_a_rocket_leg_whose_orbit_cannot_be_sampled_says_so(monkeypatch) -> None:
-    monkeypatch.setattr(trips.course, "rocket_path", lambda *leg: None)
+    monkeypatch.setattr(trips.course, "solve_direct_lambert", lambda *_, **__: {"solution": None})
     answer = search({**MARS_2026, "include": ["course", "path"]})
     assert answer["status"] == "ok" and not any({"course", "path"} & set(leg) for trip in answer["trips"] for leg in trip["legs"])
     assert any("from earth to mars could not be sampled" in note for note in answer["searched"]["notes"])

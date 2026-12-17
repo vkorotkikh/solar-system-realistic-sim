@@ -267,7 +267,10 @@ about half a second a leg; when the search is nearly out of time it is left out
 (`"status": "not_searched"`) and `searched.complete` is false, and once the
 time is up the nearest bodies are left out too. A trip around one planet has no
 leg around the Sun, so no path or report. Dust and rocks too small to be
-catalogued are not estimated.
+catalogued are not estimated. For rocket legs, the minimum distance to the Sun
+comes from the transfer orbit's perihelion if reached during the flight, or
+the nearer endpoint otherwise. Belt and encounter estimates still use the
+sampled path.
 
 ### Route-planning agent
 
