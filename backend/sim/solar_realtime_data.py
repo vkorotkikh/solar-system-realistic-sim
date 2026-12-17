@@ -618,6 +618,7 @@ class SolarRealtimeDataProvider:
         )
         silso = snapshot.get("silso")
         if isinstance(silso, dict):
+            validated_monotonic = silso.pop("_validated_monotonic", None)
             observation_date_text = silso.get("date")
             silso_state: dict[str, Any] | None = None
             if isinstance(observation_date_text, str):
@@ -631,6 +632,15 @@ class SolarRealtimeDataProvider:
                     )
                 except (TypeError, ValueError, OverflowError):
                     silso_state = None
+
+            # A cached snapshot or a slow companion fetch can cross the validation
+            # limit even while the observation's calendar coverage is still valid.
+            if (
+                silso_state is not None and silso_state["ok"]
+                and validated_monotonic is not None
+                and time.monotonic() - validated_monotonic > self.SILSO_LKG_MAX_AGE_S
+            ):
+                silso_state.update(ok=False, reason="outside_validation_age_bound")
 
             statuses = snapshot.get("source_status")
             delivered_statuses = (
@@ -2427,6 +2437,9 @@ class SolarRealtimeDataProvider:
             acquisition["failure_code"] = failure.code
             acquisition["failure_detail"] = failure.detail
         value["acquisition"] = acquisition
+        # Keep this value's own validation instant until delivery. Another
+        # snapshot can revalidate or replace the shared source cache meanwhile.
+        value["_validated_monotonic"] = entry.validated_monotonic
         return value
 
     def _silso_entry_is_scientifically_admissible(

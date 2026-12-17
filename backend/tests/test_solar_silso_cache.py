@@ -907,6 +907,51 @@ def test_silso_failure_backoff_serves_lkg_only_within_bounded_age(
     assert len(opened) == 3
 
 
+@pytest.mark.parametrize("refresh", [False, True], ids=["cached_snapshot", "during_aia_fetch"])
+def test_snapshot_checks_silso_validation_age_at_delivery(
+    monkeypatch: pytest.MonkeyPatch, refresh: bool,
+) -> None:
+    provider = SolarRealtimeDataProvider(cache_ttl_s=300.0)
+    _freeze_silso_clock(monkeypatch, provider)  # elapsed age is independent of calendar coverage
+    now = 100.0
+    monkeypatch.setattr(solar_realtime_data.time, "monotonic", lambda: now)
+    opened = _install_responses(monkeypatch, provider, [_ok_response(provider), TimeoutError("outage")])
+    monkeypatch.setattr(provider, "_fetch_swpc", lambda: {
+        "time_tag": SILSO_REFERENCE_NOW.isoformat(), "activity_proxy": 0.5,
+    })
+    aia_fetches = 0
+
+    def aia(_jd):
+        nonlocal now, aia_fetches
+        aia_fetches += 1
+        if aia_fetches == 2:
+            now += 1.0  # SILSO expires while this companion source is in flight
+        return {"channels": {key: {"image_date": "2026-09-26T12:00:00Z"} for key in provider.AIA_SOURCE_IDS}}
+
+    monkeypatch.setattr(provider, "_fetch_sdo_aia", aia)
+    provider._fetch_silso()
+    now += provider.SILSO_LKG_MAX_AGE_S - 1.0
+    before = provider.latest()
+    assert before["silso"]["acquisition"]["cache_status"] == "stale_lkg"
+    assert before["cache_state"] == "complete"
+    assert "_validated_monotonic" not in before["silso"]
+    now += 1.0
+    assert provider.latest()["silso"]["daily_sunspot_number"] == 58.0  # 48 hours inclusive
+
+    if not refresh:
+        now += 1.0
+    expired = provider.latest(force_refresh=refresh)
+    assert expired["silso"] is None
+    assert expired["source_status"]["silso"]["ok"] is False
+    assert expired["source_status"]["silso"]["reason"] == "outside_validation_age_bound"
+    assert expired["cache_state"] == "partial"
+    assert expired["combined_activity_proxy"] == before["combined_activity_proxy"]
+    assert aia_fetches == (2 if refresh else 1)
+    with pytest.raises(RuntimeError, match="SILSO acquisition unavailable"):
+        provider._fetch_silso()
+    assert len(opened) == 2  # the failed refresh's backoff still applies
+
+
 def test_silso_parser_rejects_invalid_calendar_and_current_month_rows(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
