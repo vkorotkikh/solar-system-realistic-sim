@@ -11,6 +11,7 @@ import functools
 import gzip
 import json
 import os
+import shlex
 import sys
 import time
 import traceback
@@ -269,7 +270,7 @@ def main(
                         f"(tolerance {check['tolerance_deg']:g})",
                         f"The result was written to {target} and the served sidecar was left as it was; report this map")
         print(f"{PROGRAM}: wrote {out}. Start the app with:\n"
-              f"  {SIDECAR_VARIABLE}={out} {FRONTEND_FLAG}=1 npm run dev:full\n"
+              f"  {SIDECAR_VARIABLE}={shlex.quote(str(out))} {FRONTEND_FLAG}=1 npm run dev:full\n"
               f"({FRONTEND_FLAG}=1 turns on the page's observed-field switch, in builds that have it.)", file=stderr)
         return EXIT_WRITTEN
     except Exception:  # noqa: BLE001 - the last resort: status 1 with the traceback

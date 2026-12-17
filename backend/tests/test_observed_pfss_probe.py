@@ -125,6 +125,18 @@ def test_the_probe_writes_a_valid_sidecar_and_says_how_to_start_the_app(tmp_path
     assert f"SOLAR_OBSERVED_PFSS_SIDECAR={out} VITE_SOLAR_OBSERVED_PFSS=1 npm run dev:full" in stderr
 
 
+def test_start_command_preserves_the_literal_sidecar_path_in_a_shell(tmp_path: Path) -> None:
+    out = tmp_path / "Sun's map $HOME & daily.json"
+    status, _, stderr = _run(["--out", str(out), "--at", AT, *FAST])
+    assert status == 0, stderr
+    command = next(line for line in stderr.splitlines() if "npm run dev:full" in line)
+    stub = 'npm() { printf "%s\\n" "$SOLAR_OBSERVED_PFSS_SIDECAR" "$VITE_SOLAR_OBSERVED_PFSS" "$@"; }\n'
+    result = subprocess.run(["/bin/sh", "-c", stub + command], env={"PATH": str(tmp_path)},
+                            text=True, capture_output=True)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [str(out), "1", "run", "dev:full"]
+
+
 def test_the_requested_time_reaches_the_provider_as_a_tdb_julian_date(tmp_path: Path, monkeypatch) -> None:
     seen: list[float] = []
     real = probe.acquire_snapshot
