@@ -35,6 +35,7 @@ import {
 const TWO_PI = Math.PI * 2;
 const DEG_TO_RAD = Math.PI / 180;
 const DAY_SECONDS = 86_400;
+const TLE_DEADLINE_MS = 10_000;
 
 const DEFAULT_TLE_SOURCES_EARTH = {
   stations: 'https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=tle',
@@ -413,12 +414,30 @@ function fallbackByPrimary(primaryId: string): SatelliteCatalogEntry[] {
   ];
 }
 
-async function fetchTleText(url: string): Promise<string> {
-  const response = await fetch(url, { cache: 'no-store' });
+async function fetchTleText(url: string, signal: AbortSignal): Promise<string> {
+  const response = await fetch(url, { cache: 'no-store', signal });
+  signal.throwIfAborted();
   if (!response.ok) {
     throw new Error(`Failed TLE fetch (${response.status})`);
   }
   return response.text();
+}
+
+async function downloadTleFeeds(urls: string[], owner: AbortController): Promise<string[]> {
+  const { signal } = owner;
+  const timer = setTimeout(() => owner.abort(new Error('Orbit download timed out')), TLE_DEADLINE_MS);
+  // Race the whole operation, including response bodies. Some transports ignore abort.
+  const aborted = new Promise<never>((_, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+  });
+  try {
+    return await Promise.race([Promise.all(urls.map(url => fetchTleText(url, signal))), aborted]);
+  } catch (error) {
+    owner.abort(); // Stop the other feeds when one fails.
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function pickEarthSatellites(
@@ -569,6 +588,9 @@ export class OrbitalSatelliteSystem {
   lastPerfSampleMs: number | null;
   estimatedJdRate: number;
   initialized: boolean;
+  private disposed = false;
+  private initialization?: Promise<void>;
+  private download?: AbortController;
   lastError: string | null;
   /** Set when the drawn orbits are not the complete current download: the page shows it. */
   dataNote: string | null = null;
@@ -647,7 +669,7 @@ export class OrbitalSatelliteSystem {
   }
 
   attachTo(parentNode: Object3D | null | undefined): void {
-    if (!parentNode) return;
+    if (!parentNode || this.disposed) return;
     parentNode.add(this.group);
   }
 
@@ -669,14 +691,19 @@ export class OrbitalSatelliteSystem {
     };
   }
 
-  async initialize(): Promise<void> {
-    if (this.initialized) return;
+  initialize(): Promise<void> {
+    if (this.disposed) return Promise.resolve();
+    return this.initialization ??= this.load();
+  }
 
+  private async load(): Promise<void> {
     let loaded: NormalizedSatellite[] = [];
     try {
       if (this.tleSources && Object.keys(this.tleSources).length > 0) {
         const entries = Object.entries(this.tleSources);
-        const texts = await Promise.all(entries.map(([, url]) => fetchTleText(url)));
+        this.download = new AbortController();
+        const texts = await downloadTleFeeds(entries.map(([, url]) => url), this.download);
+        if (this.disposed) return;
         const parsedByGroup = texts.map((text, i) => parseTleBlock(text, entries[i][0], this.primaryModel));
         // CelesTrak answers rate limits and bad queries with HTTP 200 and a text body.
         const emptyGroups = entries.filter((_, i) => parsedByGroup[i].length === 0).map(([group]) => group);
@@ -693,8 +720,11 @@ export class OrbitalSatelliteSystem {
         }
       }
     } catch (error: unknown) {
+      if (this.disposed) return;
       this.lastError = error instanceof Error ? error.message : String(error);
       loaded = [];
+    } finally {
+      this.download = undefined;
     }
 
     const catalog = this.catalogSatellites
@@ -952,6 +982,10 @@ export class OrbitalSatelliteSystem {
   }
 
   dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.download?.abort();
+    this.initialized = false;
     this.disableWorker();
     this.group.parent?.remove(this.group);
     this.group.traverse((object) => {

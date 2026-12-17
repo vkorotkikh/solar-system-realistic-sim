@@ -1039,6 +1039,7 @@ function refillBodyList() {
 // ── Earth Satellites ─────────────────────────────────────────────────────────
 
 let earthSatellites: OrbitalSatelliteSystem | null = null;
+startup.defer(() => earthSatellites?.dispose());
 
 function applySatelliteScale() {
   earthSatellites?.applyScaleMode(simState.useRealisticScale);
@@ -1047,15 +1048,21 @@ function applySatelliteScale() {
 
 /** Built on first use: it downloads current orbits from CelesTrak. */
 async function applySatelliteVisibility() {
+  // Keep a healthy download across toggles. A pending or degraded one can
+  // be retried by switching the layer off and back on.
+  if (!dom.toggleEarthSatellites.checked && earthSatellites &&
+      (!earthSatellites.initialized || earthSatellites.dataNote)) {
+    earthSatellites.dispose();
+    earthSatellites = null;
+  }
   if (dom.toggleEarthSatellites.checked && !earthSatellites) {
     const system = new OrbitalSatelliteSystem({
       primaryId: 'earth', useInstancing: false, markerPixelSize: { preferred: 3, min: 2, max: 5 },
     });
     earthSatellites = system;
-    startup.defer(() => system.dispose());
     system.attachTo(bodyNodes.get('earth'));
     await system.initialize();
-    if (startup.signal.aborted) return;
+    if (startup.signal.aborted || earthSatellites !== system) return;
     if (system.dataNote) console.warn('[satellites]', system.dataNote);
     applySatelliteScale();
   }

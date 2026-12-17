@@ -54,6 +54,8 @@ test('moons, belts and satellites switches show and hide their layers', async ({
   await expect(page.locator('#status-focus')).toHaveText('Focused · Europa');
 
   // CelesTrak is blocked here, so this also exercises the built-in fallback orbits.
+  let downloads = 0;
+  page.on('request', request => { if (new URL(request.url()).hostname === 'celestrak.org') downloads++; });
   await expect(page.locator('#status-satellites')).toBeHidden();
   await flip(page, 'toggle-earth-satellites');
   await expect(page.locator('#toggle-earth-satellites')).toBeChecked();
@@ -62,6 +64,12 @@ test('moons, belts and satellites switches show and hide their layers', async ({
   expect(errors).toEqual([]);
   await flip(page, 'toggle-earth-satellites');
   await expect(page.locator('#status-satellites')).toBeHidden();
+  const firstAttempt = downloads;
+  expect(firstAttempt).toBeGreaterThan(0);
+  await flip(page, 'toggle-earth-satellites');
+  await expect.poll(() => downloads).toBeGreaterThan(firstAttempt);
+  await expect(page.locator('#status-satellites')).toHaveText(/^Earth satellites · sample orbits/);
+  expect(errors).toEqual([]);
 });
 
 test('moons outside the fitted years say so in the status bar', async ({ page }) => {

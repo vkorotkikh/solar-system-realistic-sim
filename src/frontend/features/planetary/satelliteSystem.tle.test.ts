@@ -97,7 +97,8 @@ async function expectRecords(text: string, anomalies: readonly number[], names: 
   expect(result.records.map(s => s.anomaly)).toEqual(anomalies);
   expect(result.records.map(s => s.name)).toEqual(names);
   expect(result.records.every(s => s.category === 'science' && !s.name.includes('(fallback)'))).toBe(true);
-  expect(result.calls).toEqual([{ url: 'https://fixture.invalid/science', init: { cache: 'no-store' } }]);
+  expect(result.calls).toEqual([{ url: 'https://fixture.invalid/science',
+    init: { cache: 'no-store', signal: expect.any(AbortSignal) } }]);
 }
 
 for (const count of [1, 2, 3, 4]) {
@@ -200,6 +201,48 @@ const parse = (text: string) => parseTleBlock(text, 'stations', PRIMARY_MODELS.e
 const geo1 = '1 99999U 98067A   24001.50000000  .00000000  00000-0  00000-0 0  9997';
 const geo2 = '2 99999   0.0100  20.0000 0001000  10.0000  30.0000  1.00270000123450';
 afterEach(() => vi.unstubAllGlobals());
+
+it.each(['headers', 'body'])('bounds a stalled TLE download during %s and cancels both feeds', async phase => {
+  vi.useFakeTimers();
+  const signals: AbortSignal[] = [];
+  const pending = new Promise<never>(() => {}); // Deliberately ignores the signal.
+  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+    signals.push(init.signal!);
+    return phase === 'headers' ? pending : { ok: true, text: () => pending };
+  });
+  const system = new OrbitalSatelliteSystem();
+  try {
+    const ready = system.initialize();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(system.initialized).toBe(true);
+    await ready;
+    expect(signals).toHaveLength(2);
+    expect(signals.every(signal => signal.aborted)).toBe(true);
+    expect(system.dataNote).toMatch(/sample orbits.*timed out/);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    system.dispose();
+    vi.useRealTimers();
+  }
+});
+
+test('disposing during a TLE download prevents a late response from rebuilding the layer', async () => {
+  let finish!: (response: Response) => void;
+  const pending = new Promise<Response>(resolve => { finish = resolve; });
+  const fetch = vi.fn((_url: string, _init: RequestInit) => pending);
+  vi.stubGlobal('fetch', fetch);
+  const system = new OrbitalSatelliteSystem({ tleSources: { stations: '/stations' } });
+  const first = system.initialize();
+  const second = system.initialize();
+  system.dispose();
+  finish(new Response(`ISS\n${line1}\n${line2}`));
+  await Promise.all([first, second, system.initialize()]);
+  expect(system.initialized).toBe(false);
+  expect(system.group.children).toHaveLength(0);
+  expect(system.satellites).toHaveLength(0);
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(fetch.mock.calls[0][1].signal?.aborted).toBe(true);
+});
 
 it.each([1, 4])('retains all %i complete unnamed sets including the last pair', count => {
   const satellites = parse(Array(count).fill(`${line1}\n${line2}`).join('\n'));
