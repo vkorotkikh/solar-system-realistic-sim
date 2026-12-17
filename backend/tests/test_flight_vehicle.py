@@ -16,6 +16,8 @@ axial: 50 + 1,000 = 1,050.
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 import pytest
 
@@ -92,12 +94,36 @@ def test_each_tank_is_drained_by_the_engines_that_feed_it() -> None:
 
 
 def test_the_stage_export_uses_total_thrust_over_total_flow() -> None:
-    """30,000 N / (20,000 / 320 + 10,000 / 380) N/s = 337.778 s, not the 350 s average."""
+    """30,000 N / (20,000 / 320 + 10,000 / 380) N/s = 337.778 s.
+    Together the engines drain a and b at 23:4. Emptying a uses only 12,000/23 kg of b."""
     stage = to_stage(TWIN, np.array([3_000.0, 1_500.0]))
     assert stage.name == "Test"
-    assert stage.dry_mass_kg == 1_000.0
-    assert stage.propellant_mass_kg == 4_500.0
+    assert stage.dry_mass_kg == pytest.approx(2_500.0 - 12_000.0 / 23, abs=1e-9)
+    assert stage.propellant_mass_kg == pytest.approx(3_000.0 + 12_000.0 / 23, abs=1e-9)
     assert stage.isp_s == pytest.approx(337.7777778, rel=1e-9)
+
+
+@pytest.mark.parametrize("loads, usable, expected_dv", [
+    ([3_000.0, 1_000.0, 0.0], 4_000.0, 4_734.95829119),  # balanced
+    ([4_000.0, 4_000.0, 0.0], 16_000.0 / 3, 2_641.73967750),  # first tank limits the burn
+    ([3_000.0, 500.0, 200.0], 2_000.0, 1_630.77941289),  # second tank limits it, plus an unfed reserve
+    ([3_000.0, 0.0, 200.0], 0.0, 0.0),
+])
+def test_the_stage_keeps_unburnable_propellant_aboard(loads, usable, expected_dv) -> None:
+    """Delta-v from independent quadrature of thrust/mass to first depletion as in the Dec 4 flight probe."""
+    engine = _engine("main", 100_000.0, 300.0, (("a", 0.75), ("b", 0.25)))
+    vehicle = _vehicle(LANDER.structures, [_tank("a"), _tank("b"), _tank("reserve")], [engine])
+    stage = to_stage(vehicle, np.array(loads))
+    assert stage.propellant_mass_kg == pytest.approx(usable, abs=1e-9)
+    assert stage.dry_mass_kg + stage.propellant_mass_kg == pytest.approx(1_000.0 + sum(loads), abs=1e-9)
+    delta_v = stage.isp_s * G0 * math.log1p(stage.propellant_mass_kg / stage.dry_mass_kg)
+    assert delta_v == pytest.approx(expected_dv, abs=1e-8)
+
+
+@pytest.mark.parametrize("loads", [[1_000.0], [-1.0, 100.0], [3_000.0, 5_000.0], [100.0, float("nan")]])
+def test_the_stage_requires_a_valid_load_for_each_tank(loads) -> None:
+    with pytest.raises(ValueError):
+        to_stage(TWIN, np.array(loads))
 
 
 def test_the_builder_makes_a_vehicle_from_plain_parts_with_no_catalog() -> None:

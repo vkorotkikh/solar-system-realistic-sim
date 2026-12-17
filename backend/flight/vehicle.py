@@ -138,12 +138,16 @@ class MassModel:
         own = sum((part.inertia_kg_m2 for part in vehicle.structures), np.zeros((3, 3)))
         self._dry_inertia_origin = own + _shift(masses, centres)
 
-    def at(self, loads_kg: np.ndarray) -> MassProperties:
+    def checked_loads(self, loads_kg: np.ndarray) -> np.ndarray:
         loads = np.asarray(loads_kg, dtype=float)
         if loads.shape != self.capacity.shape or not np.all(np.isfinite(loads)):
             raise ValueError("one finite load per tank is required")
         if np.any(loads < 0.0) or np.any(loads > self.capacity):
             raise ValueError("a tank load lies outside 0..capacity")
+        return loads
+
+    def at(self, loads_kg: np.ndarray) -> MassProperties:
+        loads = self.checked_loads(loads_kg)
         fill = np.divide(loads, self.capacity, out=np.zeros_like(loads), where=self.capacity > 0.0)
         height = fill * self._length
         centres = self._aft.copy()
@@ -180,16 +184,25 @@ def tank_flow_kg_s(vehicle: Vehicle, throttle: float = 1.0) -> np.ndarray:
     return flow
 
 
-def to_stage(vehicle: Vehicle, loads_kg: np.ndarray):
+def to_stage(vehicle: Vehicle, loads_kg: np.ndarray) -> StageDefinition:
     """One rocket-equation stage for the planner's vehicle check (design completion C7).
 
     The engines collapse to one specific impulse: net thrust over total mass flow,
     which keeps the stage's thrust and propellant use equal to the vehicle's.
+    All engines burn together until the first active tank empties. The stage
+    carries the remaining propellant, including unfed reserves, as inert mass.
     """
-    total_flow = sum(engine.thrust_n / engine.isp_vac_s for engine in vehicle.engines)
+    model = MassModel(vehicle)
+    loads = model.checked_loads(loads_kg)
+    flow = tank_flow_kg_s(vehicle)
+    active = flow > 0.0
+    if not np.any(active) or np.any(flow < 0.0) or not np.all(np.isfinite(flow)):
+        raise ValueError("a stage needs finite nonnegative tank flows and at least one active tank")
+    duration = np.min(loads[active] / flow[active])
+    used = np.minimum(loads, duration * flow)
     return StageDefinition(
         name=vehicle.name,
-        dry_mass_kg=MassModel(vehicle).dry_mass,
-        propellant_mass_kg=float(np.sum(loads_kg)),
-        isp_s=net_thrust_n(vehicle) / total_flow,
+        dry_mass_kg=model.dry_mass + float(np.sum(loads - used)),
+        propellant_mass_kg=float(np.sum(used)),
+        isp_s=net_thrust_n(vehicle) / (G0 * float(np.sum(flow))),
     )
