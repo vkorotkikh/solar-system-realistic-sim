@@ -311,7 +311,8 @@ function validateSilsoDelivery(
     const reasons = new Set([
       'invalid_delivery_date',
       'outside_published_coverage',
-      'outside_source_age_bound'
+      'outside_source_age_bound',
+      'outside_validation_age_bound'
     ]);
     if (typeof rawStatus.reason !== 'string' || !reasons.has(rawStatus.reason)) {
       throw new Error('Solar realtime SILSO source status reason is invalid');
@@ -338,6 +339,20 @@ function validateSilsoDelivery(
         || rawStatus.coverage.status !== 'outside_age_bound'
       ) {
         throw new Error('Solar realtime SILSO outside-age diagnostic is inconsistent');
+      }
+    } else if (rawStatus.reason === 'outside_validation_age_bound') {
+      // The cache expired while the observation was still within calendar coverage.
+      if (
+        rawStatus.ok !== false
+        || typeof rawStatus.updated !== 'string'
+        || typeof rawStatus.delivered_at_utc !== 'string'
+        || typeof rawStatus.source_age_days !== 'number'
+        || rawStatus.source_age_days > 62
+        || !isRecord(rawStatus.coverage)
+        || (rawStatus.coverage.status !== 'current_for_published_coverage'
+          && rawStatus.coverage.status !== 'lagging_within_age_bound')
+      ) {
+        throw new Error('Solar realtime SILSO validation-age diagnostic is inconsistent');
       }
     } else if (rawStatus.reason === 'outside_published_coverage') {
       if (

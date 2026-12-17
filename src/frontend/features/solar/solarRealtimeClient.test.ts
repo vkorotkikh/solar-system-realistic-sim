@@ -394,6 +394,43 @@ describe('SolarRealtimeClient delivery contract', () => {
     expect(validateSolarRealtimePayload(payload).snapshot.silso).toBeNull();
   });
 
+  it.each([
+    ['2026-08-31', 26, 'current_for_published_coverage'],
+    ['2026-08-30', 27, 'lagging_within_age_bound']
+  ] as const)('keeps AIA when SILSO validation expires for %s', (updated, age, status) => {
+    const payload = validPayload();
+    Object.assign(payload.snapshot.source_status.silso, {
+      ok: false,
+      updated,
+      reason: 'outside_validation_age_bound',
+      source_age_days: age,
+      coverage: { policy: 'through_last_elapsed_month', latest_expected_date: '2026-08-31', status },
+      delivered_at_utc: '2026-09-26T15:00:00Z'
+    });
+
+    const { snapshot } = validateSolarRealtimePayload(payload);
+    expect(snapshot.silso).toBeNull();
+    expect(snapshot.sdo_aia).toEqual(payload.snapshot.sdo_aia);
+  });
+
+  it('rejects a validation timeout when the observation itself is too old', () => {
+    const payload = validPayload();
+    Object.assign(payload.snapshot.source_status.silso, {
+      ok: false,
+      updated: '2026-08-31',
+      reason: 'outside_validation_age_bound',
+      source_age_days: 63,
+      coverage: {
+        policy: 'through_last_elapsed_month',
+        latest_expected_date: '2026-10-31',
+        status: 'outside_age_bound'
+      },
+      delivered_at_utc: '2026-11-02T12:00:00Z'
+    });
+
+    expect(() => validateSolarRealtimePayload(payload)).toThrow(/SILSO/i);
+  });
+
   it('rejects outside-published diagnostics whose observation precedes the cutoff', () => {
     const payload = validPayload();
     payload.snapshot.source_status.silso = {
