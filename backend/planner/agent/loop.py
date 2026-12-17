@@ -389,11 +389,10 @@ class DailyLimit:
             self._count += 1
             return True
 
-    def give_back(self, today: dt.date | None = None) -> None:
-        """Return a prompt that cost nothing, such as one that never got a reply from the model."""
-        today = today or dt.datetime.now(dt.timezone.utc).date()
+    def give_back(self, charged_day: dt.date) -> None:
+        """Refund an unanswered prompt only while its admission day is still being counted."""
         with self._lock:
-            if today == self._day and self._count > 0:
+            if charged_day == self._day and self._count > 0:
                 self._count -= 1
 
 

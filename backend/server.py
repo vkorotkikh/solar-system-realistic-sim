@@ -4865,7 +4865,8 @@ async def planner_agent(request: Request, payload: AgentRequest):
             503, "planner_agent_busy", "The planner agent is busy. Retry shortly.",
             retryable=True, headers={"Retry-After": "2"},
         )
-    if not PLANNER_AGENT_DAILY_LIMIT.take():
+    charged_day = datetime.now(timezone.utc).date()
+    if not PLANNER_AGENT_DAILY_LIMIT.take(charged_day):
         _planner_agent_guard.release()
         raise _trajectory_http_exception(
             429, "planner_agent_daily_limit",
@@ -4896,7 +4897,7 @@ async def planner_agent(request: Request, payload: AgentRequest):
         raise _trajectory_http_exception(503, exc.code, str(exc), retryable=True) from exc
     except ProviderError as exc:
         if exc.model_replies == 0:  # the model never answered, so the prompt cost nothing
-            PLANNER_AGENT_DAILY_LIMIT.give_back()
+            PLANNER_AGENT_DAILY_LIMIT.give_back(charged_day)
         raise _trajectory_http_exception(
             503 if exc.retryable else 502, exc.code, str(exc), retryable=exc.retryable
         ) from exc

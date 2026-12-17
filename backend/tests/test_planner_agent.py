@@ -15,7 +15,7 @@ import os
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, datetime, timezone
 from types import SimpleNamespace
 
 import anthropic
@@ -667,6 +667,25 @@ def test_a_prompt_that_got_no_model_reply_gives_its_daily_slot_back(agent_on, mo
     assert client.post("/planner/agent", json=BODY).status_code == 503
     monkeypatch.setattr(server, "PLANNER_AGENT_PROVIDER", Script(answer("Hello.")))
     assert client.post("/planner/agent", json=BODY).status_code == 200  # the failed prompt cost nothing
+
+
+def test_a_failed_prompt_cannot_refund_a_new_days_prompt(agent_on, monkeypatch) -> None:
+    now = datetime(2026, 12, 4, 23, 59, 59, tzinfo=timezone.utc)
+    clock = SimpleNamespace(now=lambda tz: now.astimezone(tz))
+    monkeypatch.setattr(agent_loop, "dt", SimpleNamespace(datetime=clock, timezone=timezone))
+    monkeypatch.setattr(server, "datetime", clock)
+
+    def fail_after_midnight(_turns):
+        nonlocal now
+        now = datetime(2026, 12, 5, tzinfo=timezone.utc)
+        # A second prompt takes the new day's only slot before the first prompt fails.
+        assert server.PLANNER_AGENT_DAILY_LIMIT.take()
+        raise ProviderError("model_unreachable", "No reply.", retryable=True)
+
+    agent_on(Script(fail_after_midnight, answer("Extra prompt.")), limit=1)
+    assert client.post("/planner/agent", json=BODY).status_code == 503
+    response = client.post("/planner/agent", json=BODY)
+    assert response.status_code == 429 and response.json()["detail"]["code"] == "planner_agent_daily_limit"
 
 
 def test_a_prompt_that_failed_after_a_model_reply_keeps_its_slot(agent_on) -> None:
