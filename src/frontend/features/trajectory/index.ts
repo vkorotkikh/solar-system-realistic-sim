@@ -122,7 +122,7 @@ interface MissionOptions {
   prograde?: boolean;
 }
 
-async function trajectoryApiError(response: Response, operation: string): Promise<TrajectoryApiError> {
+async function trajectoryApiError(response: Response, operation: string, signal: AbortSignal): Promise<TrajectoryApiError> {
   let detail: TrajectoryApiErrorDetail | undefined;
   try {
     const payload = (await response.json()) as { detail?: unknown };
@@ -131,8 +131,11 @@ async function trajectoryApiError(response: Response, operation: string): Promis
     } else if (typeof payload?.detail === 'string') {
       detail = { message: payload.detail };
     }
-  } catch {
-    // A non-JSON proxy error is still an HTTP response, never an offline signal.
+  } catch (error) {
+    // An empty or HTML response can be a static host. An interrupted stream
+    // may still have contained a structured rejection from the service.
+    signal.throwIfAborted();
+    if (!(error instanceof SyntaxError)) throw error;
   }
   return new TrajectoryApiError({
     operation,
@@ -147,8 +150,9 @@ async function trajectoryApiError(response: Response, operation: string): Promis
  * alone answers the planner's POST that way. The backend's own rejections carry a
  * code, and a proxy's error page has another status, so neither counts as absent.
  */
-async function trajectoryHttpFailure(response: Response, operation: string): Promise<Error> {
-  const error = await trajectoryApiError(response, operation);
+async function trajectoryHttpFailure(response: Response, operation: string, signal: AbortSignal): Promise<Error> {
+  const error = await trajectoryApiError(response, operation, signal);
+  signal.throwIfAborted();
   const serviceAbsent = (response.status === 404 || response.status === 405)
     && error.code === 'trajectory_api_error';
   return serviceAbsent ? new TrajectoryConnectionError(error) : error;
@@ -237,7 +241,7 @@ export function createTrajectoryClient({
     }
 
     if (!response.ok) {
-      throw await trajectoryHttpFailure(response, 'Trajectory');
+      throw await trajectoryHttpFailure(response, 'Trajectory', controller.signal);
     }
 
     const payload = await response.json();
@@ -272,7 +276,7 @@ export function createTrajectoryClient({
     });
 
     if (!response.ok) {
-      throw await trajectoryHttpFailure(response, 'Lambert');
+      throw await trajectoryHttpFailure(response, 'Lambert', controller.signal);
     }
 
     const payload = await response.json();
@@ -310,7 +314,7 @@ export function createTrajectoryClient({
     });
 
     if (!response.ok) {
-      throw await trajectoryHttpFailure(response, 'Porkchop');
+      throw await trajectoryHttpFailure(response, 'Porkchop', controller.signal);
     }
 
     return {
@@ -345,7 +349,7 @@ export function createTrajectoryClient({
     });
 
     if (!response.ok) {
-      throw await trajectoryHttpFailure(response, 'Mission');
+      throw await trajectoryHttpFailure(response, 'Mission', controller.signal);
     }
 
     const payload = await response.json();

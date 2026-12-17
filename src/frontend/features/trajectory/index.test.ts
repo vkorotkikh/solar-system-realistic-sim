@@ -287,6 +287,36 @@ describe('trajectory API fallback policy', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it.each([404, 405, 503])('preserves the deadline while reading a stalled HTTP %s body', async (status) => {
+    vi.useFakeTimers();
+    stubWindow();
+    vi.stubGlobal('fetch', async (_url: string, { signal }: { signal: AbortSignal }) =>
+      new Response(new ReadableStream({
+        start(stream) {
+          // Some browser streams report a TypeError even for a deadline abort.
+          signal.addEventListener('abort', () => stream.error(status === 405 ? new TypeError('aborted') : signal.reason));
+        }
+      }), { status })
+    );
+    const model = localModel();
+    const sample = vi.spyOn(model, 'sampleBodyStateAt');
+    const outcome = client.planInterplanetaryRoute(
+      model, new Map([['earth', { name: 'Earth' }], ['mars', { name: 'Mars' }]]), BASE_OPTIONS
+    ).catch(error => error);
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await outcome).toMatchObject({ name: 'AbortError' });
+    expect(sample).not.toHaveBeenCalled();
+  });
+
+  it('does not treat a disconnected error body as an empty 404', async () => {
+    const failure = new TypeError('Body stream interrupted');
+    vi.stubGlobal('fetch', async () =>
+      new Response(new ReadableStream({ start(stream) { stream.error(failure); } }), { status: 404 })
+    );
+    await expect(client.planInterplanetaryRoute(localModel(), new Map(), BASE_OPTIONS)).rejects.toBe(failure);
+  });
+
   it('retains structured error details', () => {
     const error = new TrajectoryApiError({
       operation: 'Trajectory',
