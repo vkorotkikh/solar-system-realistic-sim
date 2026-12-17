@@ -221,7 +221,12 @@ torch ship, so the answer holds the trip leaving on the first day asked for
 (`soonest`) and the trip leaving on the quickest day in the range (`fastest`,
 `cheapest`). A moon is reached only as far as its planet (`unflown_km`), and a
 trip around one planet is a straight flip-and-burn across the gap between the
-two orbits. `exhaust_velocity_km_s` adds the share of the ship's mass burned as
+two orbits. That estimate ignores endpoint velocities. If two distinct orbits
+have the same transfer radius, the planner returns `torch_no_radial_gap`
+because a radial hop cannot model the change in orbital speed. If a positive
+gap would give a zero burn or flight time at the report's precision, it
+returns `torch_hop_below_resolution`.
+`exhaust_velocity_km_s` adds the share of the ship's mass burned as
 propellant, and `"include": ["path"]` adds 181 sampled positions to each leg
 around the Sun, rocket legs included.
 

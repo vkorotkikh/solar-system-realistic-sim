@@ -263,6 +263,42 @@ def test_a_hop_around_one_planet_is_a_flip_and_burn_across_the_gap() -> None:
     assert answer["searched"]["transfer_solves"] == 0
 
 
+@pytest.mark.parametrize("options", [{}, {"trip": "round_trip", "stay_days": 5}])
+def test_a_torch_hop_cannot_change_apogee_for_free_through_the_api(monkeypatch, options) -> None:
+    # Both perigees are 6,571 km from Earth's centre, but the perigee speeds
+    # are 9.305 and 9.855 km/s. A zero-distance hop cannot change one into the other.
+    orbit = {"body": "earth", "periapsis_altitude_km": 200}
+    request = {"from": {**orbit, "apoapsis_altitude_km": 10_000},
+               "to": {**orbit, "apoapsis_altitude_km": 20_000},
+               "drive": {**TORCH_1G, "exhaust_velocity_km_s": 10_000},
+               "earliest_departure": "2026-11-12", **options}
+    monkeypatch.setattr(server.app, "middleware_stack", None)
+    response = TestClient(server.app).post("/planner/trips/search", json=request)
+    assert response.status_code == 200
+    result = response.json()
+    assert result["status"] == "refused"
+    assert result["code"] == "torch_no_radial_gap"
+    assert "trips" not in result
+
+
+@pytest.mark.parametrize("gap_km", [0.00001, 0.001])
+def test_a_torch_hop_cannot_round_to_a_free_or_instantaneous_transfer(gap_km) -> None:
+    answer = search({
+        "from": {"body": "earth", "periapsis_altitude_km": 200, "apoapsis_altitude_km": 10_000},
+        "to": {"body": "earth", "periapsis_altitude_km": 200 + gap_km, "apoapsis_altitude_km": 20_000},
+        "drive": TORCH_1G,
+    })
+    assert answer["status"] == "refused"
+    assert answer["code"] == "torch_hop_below_resolution"
+
+
+def test_a_torch_hop_still_distinguishes_identical_and_separated_orbits() -> None:
+    request = {"from": "leo", "drive": TORCH_1G}
+    assert search({**request, "to": {"body": "earth", "altitude_km": 200}})["code"] == "same_place"
+    answer = search({**request, "to": "geo"})
+    assert answer["trips"][0]["total_delta_v_km_s"] == pytest.approx(2 * math.sqrt(35_593 * G_KM_S2), abs=1e-3)
+
+
 def test_a_hop_needs_thrust_that_can_beat_the_planets_pull() -> None:
     # Jupiter's pull at the capture orbit's low point, 76,902.1 km out, is 126,691,562.6 / 76,902.1^2 = 0.021423 km/s^2,
     # 2.1845 g. A tenth of that is the least thrust that crosses rather than spirals: 0.219 g rounded up.

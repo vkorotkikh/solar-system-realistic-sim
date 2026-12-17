@@ -599,7 +599,7 @@ def _torch_notes(origin: Place, target: Place, planet: Place | None, g: float, r
         notes = [f"Around {planet.name} the trip is a straight flip-and-burn across the gap between the two orbits at "
                  f"their closest, {gap:,.0f} km. Two moons on opposite sides of the planet are up to about twice as "
                  "far apart in time.",
-                 "Against full continuous-thrust courses this estimate came out 1 to 7% high, never low."]
+                 "The estimate ignores the velocity change needed to match the endpoint orbits."]
     if g > 2.0:
         notes.append("NASA's design limits for crew are 2 g for 24 hours and 4 g for about an hour.")
     notes += [f"{place.name} has no mass in the catalog, so it is treated as having no gravity."
@@ -610,6 +610,12 @@ def _torch_notes(origin: Place, target: Place, planet: Place | None, g: float, r
 def _hop(origin: Place, target: Place, planet: Place, g: float, depart_jd: float) -> _TorchLeg | dict:
     """A flip-and-burn straight across the gap between two orbits around one planet, or why it cannot be flown."""
     lower, upper = sorted((around_planet(origin, planet)[0], around_planet(target, planet)[0]))
+    if lower == upper:
+        # Distinct orbits can share a periapsis while requiring different speeds there.
+        return _refused(
+            "torch_no_radial_gap",
+            "These endpoints have the same distance from the planet at the modeled transfer. "
+            "The straight-line torch estimate cannot solve that change of orbit.")
     pull_g = planet.mu_km3_s2 / lower**2 / G_KM_S2
     if g < HOP_MIN_SHARE * pull_g:
         return _refused(
@@ -620,7 +626,13 @@ def _hop(origin: Place, target: Place, planet: Place, g: float, depart_jd: float
     acc = g * G_KM_S2
     half_s = math.sqrt((upper - lower) / acc)
     burn = round(acc * half_s, 3)
-    return _TorchLeg(depart_jd, (half_s / 86_400.0, half_s / 86_400.0), (burn, burn), acc * half_s, None)
+    half_days = half_s / 86_400.0
+    if burn == 0.0 or round(2 * half_days, 4) == 0.0:
+        return _refused(
+            "torch_hop_below_resolution",
+            "The gap is too small for the straight-line torch estimate. "
+            "The reported burn or flight time would round to zero.")
+    return _TorchLeg(depart_jd, (half_days, half_days), (burn, burn), acc * half_s, None)
 
 
 def _torch_ranked(origin: Place, target: Place, lo: float, hi: float, g: float) -> list[float]:
