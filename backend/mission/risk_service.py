@@ -32,15 +32,18 @@ class RiskService:
 
     @staticmethod
     def cargo_sizing_delta_v_factor(failure_probability_threshold: float) -> float:
-        """Return the one-sided delta-v capacity margin for the risk threshold."""
+        """Return the one-sided delta-v capacity margin for the risk threshold.
+
+        At zero use the smallest positive probability so the finite margin is
+        at least as conservative as every representable positive threshold.
+        """
         threshold = float(failure_probability_threshold)
         if not math.isfinite(threshold) or threshold <= 0.0:
-            quantile = math.nextafter(1.0, 0.0)
+            threshold = math.nextafter(0.0, 1.0)
         elif threshold >= 0.5:
             return 1.0
-        else:
-            quantile = 1.0 - threshold
-        return 1.0 + NormalDist().inv_cdf(quantile) * (
+        # Normal symmetry avoids rounding 1 - threshold to exactly one.
+        return 1.0 - NormalDist().inv_cdf(threshold) * (
             DEFAULT_EPHEMERIS_SIGMA_FRACTION + DEFAULT_THRUST_SIGMA_FRACTION
         )
 

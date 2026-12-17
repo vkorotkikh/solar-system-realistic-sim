@@ -1,7 +1,8 @@
 """MIS010/011 PartA: real HTTP admission, finite worker, real parser/services.
 
-No trajectory search/provider; a test-owned worker
-observes actual parser, vehicle, mining, and Random risk service outputs.
+The admission tests use a test-owned worker to observe actual parser, vehicle,
+mining, and Random risk service outputs. Tiny risk thresholds also exercise
+the full offline Kepler planner.
 Contract: reject ten outside-modeled-range values before permits/submission;
 retain supported boundaries, configured413 and OpenAPI. Direct-parser clamps:
 test_mission_plant_cost.py and test_mission_seed_precision.py.
@@ -115,6 +116,24 @@ def endpoint(monkeypatch):
 def no_work(endpoint):
     _client, guard, executor, calls = endpoint
     return {'permit_attempts': guard.acquisitions, 'submissions': executor.submissions, 'worker_calls': len(calls)}
+
+
+@pytest.mark.parametrize('threshold, expected', [(1e-20, 1.4631170044899204), (1e-17, 1.42468966120548)])
+def test_tiny_positive_risk_reaches_real_mission_sizing(monkeypatch, threshold, expected):
+    monkeypatch.setattr(server.app, 'middleware_stack', None)
+    payload = {**BASE, 'target_id': 'psyche', 'available_power_kw': 320.0,
+               'risk_failure_probability_threshold': threshold,
+               'vehicle': {'name': 'ample', 'stages': [
+                   {'name': 'one', 'dry_mass_kg': 100.0, 'propellant_mass_kg': 1e6, 'isp_s': 10_000.0},
+               ]}}
+    client = TestClient(server.app, raise_server_exceptions=False)
+    try:
+        response = client.post('/mission/plan', json=payload)
+    finally:
+        client.close()
+    assert response.status_code == 200, response.text
+    factor = response.json()['recommendation']['logistics']['cargoSizingDeltaVFactor']
+    assert factor == pytest.approx(expected, abs=1e-12)
 
 
 @pytest.mark.parametrize('field,value', [

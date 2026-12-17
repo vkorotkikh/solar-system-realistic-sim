@@ -160,6 +160,14 @@ def test_nominal_cargo_capacity_has_no_delta_v_dispersion_margin() -> None:
 @pytest.mark.parametrize(
     ("threshold", "expected"),
     [
+        # Independent lower-tail quantiles from scipy.special.ndtri. At 2**-54
+        # the complement first rounds to one, losing the requested precision.
+        (math.nextafter(0.0, 1.0), 2.9233702808572173),
+        (1e-20, 1.4631170044899204),
+        (1e-17, 1.42468966120548),
+        (2.0**-54, 1.4146180537906798),
+        (math.nextafter(2.0**-54, 1.0), 1.4146180537906798),
+        (1e-16, 1.4111041108065216),
         (0.05, 1.0822426813475736),
         (0.45, 1.0062830673427536),
         (0.5, 1.0),
@@ -174,7 +182,8 @@ def test_zero_risk_threshold_uses_a_finite_fail_closed_cargo_factor() -> None:
     factor = RiskService.cargo_sizing_delta_v_factor(0.0)
 
     assert math.isfinite(factor)
-    assert factor > 1.0
+    assert factor == RiskService.cargo_sizing_delta_v_factor(math.nextafter(0.0, 1.0))
+    assert factor > RiskService.cargo_sizing_delta_v_factor(1e-20) > 1.0
 
 
 def _search_with_evaluation_limit(
