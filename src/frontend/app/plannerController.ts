@@ -221,7 +221,7 @@ interface CreatePlannerControllerArgs {
 
 interface StructuredPlannerError extends Error {
   status?: number;
-  code?: string;
+  code?: string | number;
   retryable?: boolean;
   retryAfter?: string | null;
 }
@@ -230,7 +230,8 @@ export function formatPlannerFailure(error: unknown, operation: string): string 
   if (!(error instanceof Error)) return `${operation} request failed.`;
 
   const structured = error as StructuredPlannerError;
-  const code = structured.code ?? '';
+  // DOMException.code is numeric, including on a native fetch abort.
+  const code = typeof structured.code === 'string' ? structured.code : '';
   const status = structured.status;
   const retryHint = structured.retryAfter ? ` Retry after ${structured.retryAfter}.` : '';
 

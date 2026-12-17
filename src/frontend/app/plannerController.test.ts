@@ -61,6 +61,14 @@ function makeHarness(
 }
 
 describe('planner UI trajectory outcomes', () => {
+  it('clears a previous route and reports a native browser abort with a numeric code', async () => {
+    const harness = makeHarness(vi.fn().mockRejectedValue(new DOMException('Aborted', 'AbortError')));
+    await harness.controller.runPlanner({ directOnly: true });
+    expect(harness.output.textContent).toContain('browser deadline');
+    expect(harness.clearRouteVisualization).toHaveBeenCalledOnce();
+    expect(harness.plotRoute).not.toHaveBeenCalled();
+  });
+
   it.each([
     'trajectory_no_lambert_solution',
     'mission_no_feasible_recommendation'

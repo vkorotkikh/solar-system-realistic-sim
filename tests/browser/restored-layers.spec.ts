@@ -100,3 +100,17 @@ test('Moon quick views and the mission planner work without a backend', async ({
   await expect(page.locator('#status-route')).toBeHidden();
   expect(errors).toEqual([]);
 });
+
+test('a browser deadline ends planning and removes the previous route', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.locator('summary[aria-controls="planner-controls"]').click();
+  await page.locator('#plan-direct').click();
+  await expect(page.locator('#status-route')).toHaveText('Route: Earth -> Mars', { timeout: 30_000 });
+
+  // Leave the second fetch pending so the client's own timeout aborts a native request.
+  await page.route('**/trajectory/plan', () => {});
+  await page.locator('#plan-direct').click();
+  await expect(page.locator('#planner-output')).toContainText('browser deadline', { timeout: 25_000 });
+  await expect(page.locator('#status-route')).toBeHidden();
+  expect(errors).toEqual([]);
+});
