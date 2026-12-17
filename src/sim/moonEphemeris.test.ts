@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
 import generatedJson from '../data/moonEphemerisChebyshev.json';
+import { createSolarSystemCatalog } from './catalog';
 import {
   evaluateChebyshev,
   moonEphemerisCoverageAt,
@@ -11,6 +12,7 @@ import {
 import {
   orbitPropagationQualityAt,
   propagateKeplerOrbit,
+  sampleOrbitLoop,
   type KeplerOrbit
 } from './orbitMath';
 
@@ -55,6 +57,51 @@ function circularFixture(): MoonChebyshevEphemeris {
     }
   };
 }
+
+describe('moon orbit lines at fit boundaries', () => {
+  it('draws every required moon through the last covered date and hides it outside coverage', () => {
+    const catalog = createSolarSystemCatalog({ moonEphemerides: generatedArtifact.bodies });
+    const required = catalog.bodies.filter(body => body.orbit?.ephemerisRequired);
+    expect(required).toHaveLength(4);
+    for (const { name, orbit } of required) {
+      const loop = new Float32Array(256 * 3);
+      const { coverageStartJd, coverageEndJd } = orbit!.ephemeris!;
+      for (const jd of [coverageStartJd, coverageEndJd]) {
+        expect(sampleOrbitLoop(orbit!, 256, loop, jd - orbit!.epochJd), name).toBe(true);
+        const point = new Vector3();
+        expect(propagateKeplerOrbit(orbit!, jd - orbit!.epochJd, point)).toBe(true);
+        let nearest = Infinity;
+        for (let i = 0; i < loop.length; i += 3) {
+          nearest = Math.min(nearest, new Vector3().fromArray(loop, i).distanceTo(point));
+        }
+        expect(nearest / orbit!.aAu, name).toBeLessThan(0.04);
+      }
+      for (const jd of [coverageStartJd - 0.001, coverageEndJd + 0.001]) {
+        expect(sampleOrbitLoop(orbit!, 256, loop, jd - orbit!.epochJd), name).toBe(false);
+      }
+    }
+  });
+
+  it.each([[99.99, 2], [100, 1], [102, 1], [102.01, 2]])(
+    'uses one model for the entire loop at JD %f',
+    (jd, radius) => {
+      // The fit makes one 1-AU circle over [100,102]. Offset the epoch so the
+      // nominal revolution crosses a boundary on either side of the window.
+      const ephemeris = circularFixture();
+      ephemeris.meanLongitudeRateDegPerDay = 180;
+      ephemeris.segments[0].coefficients[4] = [0];
+      ephemeris.segments[0].coefficients[8] = [180];
+      const orbit = { epochJd: 101, periodDays: 2, aAu: 2, ephemeris };
+      const loop = new Float32Array(4 * 3);
+      expect(sampleOrbitLoop(orbit, 4, loop, jd - orbit.epochJd)).toBe(true);
+      const points = Array.from({ length: 4 }, (_, i) => new Vector3().fromArray(loop, i * 3));
+      for (const [i, point] of points.entries()) {
+        expect(point.length()).toBeCloseTo(radius, 6);
+        expect(point.distanceTo(points[(i + 1) % 4])).toBeCloseTo(Math.SQRT2 * radius, 6);
+      }
+    }
+  );
+});
 
 describe('moon ephemeris interpolation', () => {
   it('rejects an artifact whose feature schema does not match the runtime', () => {

@@ -503,11 +503,10 @@ const loopPosition = new Vector3();
  * aphelion and leave the perihelion arc coarse. The samples span one turn of mean
  * longitude at the propagator's own rates, after which the body is back in place;
  * a rounded `periodDays` or the anomalistic period would leave a gap at the seam.
+ * `aroundElapsedDays` picks the revolution containing that date, for orbits
+ * that precess visibly between the epoch and now. A fitted moon's line uses
+ * the same model as its current position, even near a coverage boundary.
  * Returns false, leaving `out` partly written, when any state is unavailable.
- */
-/**
- * Sample one revolution uniformly in eccentric anomaly. `aroundElapsedDays` picks the revolution
- * containing that date, for orbits that precess visibly between the epoch and now.
  */
 export function sampleOrbitLoop(orbit: KeplerOrbit, segments: number, out: Float32Array, aroundElapsedDays = 0): boolean {
   const e = clampEccentricity(orbit.e ?? 0);
@@ -518,12 +517,30 @@ export function sampleOrbitLoop(orbit: KeplerOrbit, segments: number, out: Float
   ) / JULIAN_CENTURY_DAYS;
   const revolutionDays =
     TWO_PI / (resolveKeplerOrbitAtElapsedDays(orbit, 0).meanMotionRadPerDay + apsisRateRadPerDay);
-  const wholeRevolutionsDays = Math.floor(aroundElapsedDays / revolutionDays) * revolutionDays;
+  let loopStart = Math.floor(aroundElapsedDays / revolutionDays) * revolutionDays;
+  let startMeanAnomaly = epochMeanAnomaly;
+  let loopOrbit = orbit;
+  const fit = orbit.ephemeris;
+  if (fit) {
+    if (moonEphemerisCoverageAt(fit, orbit.epochJd + aroundElapsedDays) === 'covered') {
+      // Slide the entire revolution into the fit. Adjust the starting phase
+      // by the same amount to preserve the original eccentric-anomaly grid.
+      if (fit.coverageEndJd - fit.coverageStartJd < revolutionDays) return false;
+      const start = Math.max(fit.coverageStartJd - orbit.epochJd,
+        Math.min(loopStart, fit.coverageEndJd - orbit.epochJd - revolutionDays));
+      startMeanAnomaly += TWO_PI * (start - loopStart) / revolutionDays;
+      loopStart = start;
+      loopOrbit = { ...orbit, ephemerisRequired: true };
+    } else {
+      if (orbit.ephemerisRequired) return false;
+      loopOrbit = { ...orbit, ephemeris: undefined };
+    }
+  }
   for (let k = 0; k < segments; k++) {
     const eccentricAnomaly = (k / segments) * TWO_PI;
     const meanAnomaly = eccentricAnomaly - e * Math.sin(eccentricAnomaly);
-    const fraction = ((((meanAnomaly - epochMeanAnomaly) / TWO_PI) % 1) + 1) % 1;
-    if (!propagateKeplerOrbit(orbit, wholeRevolutionsDays + fraction * revolutionDays, loopPosition)) return false;
+    const fraction = ((((meanAnomaly - startMeanAnomaly) / TWO_PI) % 1) + 1) % 1;
+    if (!propagateKeplerOrbit(loopOrbit, loopStart + fraction * revolutionDays, loopPosition)) return false;
     out[k * 3] = loopPosition.x;
     out[k * 3 + 1] = loopPosition.y;
     out[k * 3 + 2] = loopPosition.z;

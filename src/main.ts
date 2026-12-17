@@ -59,6 +59,7 @@ import {
   parseDateInputToJulian
 } from './constants';
 import { createSolarSystemCatalog } from './sim/catalog';
+import { moonEphemerisCoverageAt } from './sim/moonEphemeris';
 import { sampleOrbitLoop } from './sim/orbitMath';
 import { SolarSystemModel } from './sim/solarSystemModel';
 import { applyMetricDisplayOffsets } from './frontend/features/superluminal-modeling/metricDisplay';
@@ -545,8 +546,13 @@ function createOrbitLine(body: CatalogBody) {
   // 512 keeps the largest chord error of every planetary loop below 3e-3 AU.
   const segments = body.type === 'moon' ? 256 : 512;
   const positions = new Float32Array(segments * 3);
-  // Planets barely change between the epoch and now; the Moon's orbit visibly precesses.
-  const aroundElapsedDays = body.type === 'moon' ? simState.julianDate - body.orbit.epochJd : 0;
+  // Lines are registered only at startup. If a required moon is currently
+  // hidden, seed its line at the nearest fitted date for a later return.
+  const fit = body.type === 'moon' && body.orbit.ephemerisRequired ? body.orbit.ephemeris : undefined;
+  const sampleJd = fit
+    ? Math.max(fit.coverageStartJd, Math.min(fit.coverageEndJd, simState.julianDate))
+    : simState.julianDate;
+  const aroundElapsedDays = body.type === 'moon' ? sampleJd - body.orbit.epochJd : 0;
   if (!sampleOrbitLoop(body.orbit, segments, positions, aroundElapsedDays)) return null;
 
   const geo = ownDisposable(new BufferGeometry());
@@ -555,7 +561,8 @@ function createOrbitLine(body: CatalogBody) {
   const line = new LineLoop(geo, ownDisposable(new LineBasicMaterial({ color: new Color(col), transparent: true, opacity: 0.35 })));
   line.userData.bodyId = body.id;
   line.userData.bodyType = body.type;
-  line.userData.stateAvailable = true;
+  line.userData.stateAvailable = !fit || sampleJd === simState.julianDate;
+  line.visible = line.userData.stateAvailable;
   orbitLineByBodyId.set(body.id, line);
 
   if (body.parentId && body.parentId !== 'sun') {
@@ -836,6 +843,7 @@ const moonOrbitLines = orbitLines.filter((line) => line.userData.bodyType === 'm
 const MOON_ORBIT_REFRESHES_PER_FRAME = 6;
 const MOON_ORBIT_MIN_REFRESH_DAYS = 30;
 let moonOrbitRefreshCursor = 0;
+let moonOrbitScratch = new Float32Array(0);
 /** Keeps drawn orbits on the moons as they precess, with a fixed cost per frame. */
 function refreshMoonOrbitLines() {
   if (!showMoons || !dom.toggleOrbits.checked) return;
@@ -846,11 +854,19 @@ function refreshMoonOrbitLines() {
     const body = bodyById.get(line.userData.bodyId);
     if (!body?.orbit) continue;
     const staleAfterDays = Math.max(body.orbit.periodDays, MOON_ORBIT_MIN_REFRESH_DAYS);
-    if (Math.abs(simState.julianDate - (line.userData.sampledJd ?? Number.NEGATIVE_INFINITY)) < staleAfterDays) continue;
-    if (sampleOrbitLoop(body.orbit, line.userData.trueLoop.length / 3, line.userData.trueLoop, simState.julianDate - body.orbit.epochJd)) {
+    const jd = simState.julianDate;
+    const lastAttempt = line.userData.lastAttemptJd ?? Number.NEGATIVE_INFINITY;
+    const fit = body.orbit.ephemeris;
+    if (Math.abs(jd - lastAttempt) < staleAfterDays &&
+        (!fit || moonEphemerisCoverageAt(fit, jd) === moonEphemerisCoverageAt(fit, lastAttempt))) continue;
+    // Sampling can fail midway. Keep the last complete loop for scale changes.
+    const trueLoop: Float32Array = line.userData.trueLoop;
+    if (moonOrbitScratch.length !== trueLoop.length) moonOrbitScratch = new Float32Array(trueLoop.length);
+    if (sampleOrbitLoop(body.orbit, trueLoop.length / 3, moonOrbitScratch, jd - body.orbit.epochJd)) {
+      trueLoop.set(moonOrbitScratch);
       writeMoonOrbitLine(line, body);
     }
-    line.userData.sampledJd = simState.julianDate;
+    line.userData.lastAttemptJd = jd;
     refreshed++;
   }
 }

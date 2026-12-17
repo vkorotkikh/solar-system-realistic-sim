@@ -784,7 +784,9 @@ non-publishing validation mode.
 - The fitted moon ephemerides are validated only inside their declared 2000–2050 JDTDB
   coverage. Outside those years, or when the fits fail to load, 419 moons use mean elements and
   Titan, Iapetus, Phoebe and Cordelia are hidden; the status bar then says how many moons are
-  approximate or hidden. Mean elements can be far off for irregular moons: Himalia was
+  approximate or hidden. Each moon's orbit line uses one model for the full
+  revolution. Near a coverage boundary the fitted line stays inside the
+  supported interval. Mean elements can be far off for irregular moons. Himalia was
   7–16 million km from JPL Horizons at three dates in 2026–2031.
 - The shipped asteroid display uses elliptic element propagation, not close-up N-body perturbations.
 - Backend gravity-assist planning uses Lambert legs with hard-constrained flyby turn feasibility; the page's offline fallback is patched-conic.
