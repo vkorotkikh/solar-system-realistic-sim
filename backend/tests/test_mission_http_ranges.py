@@ -198,6 +198,19 @@ def test_valid_defaults_reach_services_unchanged(endpoint):
     assert row['risk']['samples'] == row['sample_calls'] == 240
 
 
+def test_overflowing_power_rate_is_rejected_before_work_despite_finite_effective_ore(endpoint):
+    client, _guard, _executor, _calls = endpoint
+    response = client.post('/mission/plan', json={
+        **BASE, 'available_power_kw': 1e308, 'power_required_kw_per_kg_day': 1e-9,
+    })
+    assert response.status_code == 413, response.text
+    detail = response.json()['detail']
+    assert detail['code'] == 'mission_complexity_limit'
+    assert detail['retryable'] is False
+    assert 'power' in detail['message'].lower()
+    assert no_work(endpoint) == {'permit_attempts': 0, 'submissions': 0, 'worker_calls': 0}
+
+
 @pytest.mark.parametrize('field,value', [
     ('reserve_fraction', -1.0), ('reserve_fraction', 1.1),
     ('handling_loss_fraction', -1.0), ('handling_loss_fraction', 1.1),

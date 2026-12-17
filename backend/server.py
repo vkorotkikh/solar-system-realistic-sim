@@ -102,6 +102,7 @@ from mission.schemas import (
     MIN_MISSION_PAYLOAD_MASS_KG,
     MIN_MISSION_POWER_REQUIRED_KW_PER_KG_DAY,
     MIN_MISSION_RISK_SAMPLES,
+    mission_power_limited_rate,
 )
 from mission.ephemeris_service import (
     EphemerisBudgetExceeded,
@@ -3093,11 +3094,19 @@ def _enforce_mission_plan_request_size(payload: MissionPlanRequest) -> None:
             },
         )
 
-    energy_kwh_per_kg = max(MIN_MISSION_POWER_REQUIRED_KW_PER_KG_DAY, float(payload.power_required_kw_per_kg_day))
-    effective_extraction_rate_kg_day = min(
-        float(payload.extraction_rate_kg_day),
-        float(payload.available_power_kw) / energy_kwh_per_kg,
-    )
+    try:
+        power_rate = mission_power_limited_rate(payload.available_power_kw, payload.power_required_kw_per_kg_day)
+    except ValueError as exc:
+        raise _trajectory_http_exception(
+            413,
+            "mission_complexity_limit",
+            str(exc),
+            context={
+                "availablePowerKw": payload.available_power_kw,
+                "powerRequiredKwPerKgDay": payload.power_required_kw_per_kg_day,
+            },
+        ) from exc
+    effective_extraction_rate_kg_day = min(float(payload.extraction_rate_kg_day), power_rate)
     effective_mined_ore_kg = effective_extraction_rate_kg_day * float(payload.mining_days)
     if not math.isfinite(effective_mined_ore_kg):
         raise _trajectory_http_exception(

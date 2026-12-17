@@ -44,6 +44,14 @@ def validate_mission_plant_cost(value: float) -> float:
     return value
 
 
+def mission_power_limited_rate(available_power_kw: float, power_required_kw_per_kg_day: float) -> float:
+    """The uncapped rate appears in the mission report even when extraction is slower."""
+    rate = available_power_kw / validate_mission_plant_cost(power_required_kw_per_kg_day)
+    if not math.isfinite(rate):
+        raise ValueError("The power-limited extraction rate must remain finite.")
+    return rate
+
+
 def _as_int(value: Any, default: int) -> int:
     try:
         parsed = int(float(value))
@@ -221,7 +229,7 @@ def parse_mission_request(payload: Dict[str, Any]) -> MissionRequestSchema:
     # Integer seeds must not round through float; legacy bool seeds stay plain 0/1.
     risk_seed = int(raw_seed) if isinstance(raw_seed, int) else _as_int(raw_seed, 17)
 
-    return MissionRequestSchema(
+    request = MissionRequestSchema(
         from_id=from_id,
         target_id=target_id,
         return_id=return_id,
@@ -249,12 +257,12 @@ def parse_mission_request(payload: Dict[str, Any]) -> MissionRequestSchema:
         refining_yield=max(0.0, min(1.0, _as_float(payload.get("refining_yield"), 0.82))),
         storage_loss_rate_per_day=max(0.0, _as_float(payload.get("storage_loss_rate_per_day"), 0.0015)),
         available_power_kw=max(0.0, _as_float(payload.get("available_power_kw"), 320.0)),
-        power_required_kw_per_kg_day=validate_mission_plant_cost(
-            _as_float(payload.get("power_required_kw_per_kg_day"), 0.24)
-        ),
+        power_required_kw_per_kg_day=_as_float(payload.get("power_required_kw_per_kg_day"), 0.24),
         prograde=_as_bool(payload.get("prograde"), True),
         vehicle=_parse_vehicle(payload.get("vehicle")),
     )
+    mission_power_limited_rate(request.available_power_kw, request.power_required_kw_per_kg_day)
+    return request
 
 
 __all__ = [
@@ -269,6 +277,7 @@ __all__ = [
     "MissionRequestSchema",
     "StageSchema",
     "VehicleSchema",
+    "mission_power_limited_rate",
     "parse_mission_request",
     "validate_mission_plant_cost",
 ]

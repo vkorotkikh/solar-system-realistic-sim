@@ -5,8 +5,8 @@ without changing missing defaults, supported coercions, zero available power or
 unrelated legacy clamps. HTTP zero-cost rejection is a row of
 test_mission_http_ranges.py::test_existing_invalid_http_ranges_stay_422_without_work.
 Parser conversion failures retain their legacy0.24 fallback; direct service
-conversion failures retain their original exception types. Only normalized
-finite numeric costs below1e-9 and nonfinite converted costs are rejected.
+conversion failures retain their original exception types. Reject converted
+costs below 1e-9, nonfinite costs and overflowing power-limited rates.
 No remote services, planner search or unbounded numerical work.
 MIS-012: agent-notes/CONSOLIDATED_MARKDOWN_ISSUE_AUDIT_2026-10-24.md
 """
@@ -107,6 +107,22 @@ def test_zero_available_power_is_valid_zero_yield(entrypoint):
                                'powerLimitedRateKgDay': 0.0}
     for field in ['effectiveExtractionRateKgDay', 'rawOreKg', 'refinedProductKg', 'storablePayloadKg']:
         assert result[field] == 0.0
+
+
+@pytest.mark.parametrize('entrypoint', ['parser', 'service'])
+def test_power_rate_overflow_is_rejected_even_when_extraction_is_capped(entrypoint):
+    power = {'available_power_kw': 1e308, 'power_required_kw_per_kg_day': 1e-9}
+    with pytest.raises(ValueError, match='power'):
+        if entrypoint == 'parser':
+            parse_mission_request(power)
+        else:
+            MiningService().evaluate_campaign(**{**CAMPAIGN, **power})
+
+
+def test_a_representable_power_rate_is_reported_without_clipping():
+    result = evaluate('parser', 1.0, available_power_kw=1e308)
+    assert result['power']['powerLimitedRateKgDay'] == 1e308
+    assert result['effectiveExtractionRateKgDay'] == 1.0
 
 
 def test_nonplant_direct_parser_clamps_stay_compatible():

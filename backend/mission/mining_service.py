@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from typing import Any, Dict
 
-from .schemas import MAX_MISSION_HANDLING_LOSS_FRACTION, validate_mission_plant_cost
+from .schemas import MAX_MISSION_HANDLING_LOSS_FRACTION, mission_power_limited_rate
 
 
 class MiningService:
@@ -30,10 +30,10 @@ class MiningService:
         refining_yield = max(0.0, min(1.0, float(refining_yield)))
         storage_loss_rate_per_day = max(0.0, float(storage_loss_rate_per_day))
         available_power_kw = max(0.0, float(available_power_kw))
-        power_required_kw_per_kg_day = validate_mission_plant_cost(float(power_required_kw_per_kg_day))
+        power_required_kw_per_kg_day = float(power_required_kw_per_kg_day)
         transport_delay_days = max(0.0, float(transport_delay_days))
 
-        power_limited_rate = available_power_kw / power_required_kw_per_kg_day
+        power_limited_rate = mission_power_limited_rate(available_power_kw, power_required_kw_per_kg_day)
         effective_extraction_rate = min(extraction_rate_kg_day, power_limited_rate)
 
         raw_ore_kg = effective_extraction_rate * mining_days
