@@ -14,6 +14,7 @@ against the planner.
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -103,6 +104,36 @@ def test_the_catalog_starship_meets_a_mars_like_departure() -> None:
     assert burn.direction_miss_deg < 0.05
     used = float(np.sum(loads - burn.run.y[-1][7:]))
     assert 1_000_000.0 < used < 1_150_000.0
+
+
+def test_an_empty_unfed_reserve_does_not_stop_the_burn() -> None:
+    vehicle = get_vehicle("starship-block3-ship")
+    loads = np.array([tank.capacity_kg for tank in vehicle.tanks])
+    reserve = Tank("reserve", 1_000.0, 1.0, 1.0, np.zeros(3))
+    augmented = replace(vehicle, tanks=(*vehicle.tanks, reserve))
+    control = solve_departure(vehicle, loads, mu=MU, radius_m=RADIUS, v_inf_m_s=TARGET, step_s=0.5)
+    burn = solve_departure(augmented, np.r_[loads, 0.0], mu=MU, radius_m=RADIUS, v_inf_m_s=TARGET, step_s=0.5)
+    assert burn.stop == control.stop == "cutoff"
+    assert burn.burn_s == pytest.approx(control.burn_s, abs=1e-9)
+    assert burn.run.y[-1, :-1] == pytest.approx(control.run.y[-1], rel=1e-12)
+    assert burn.run.y[-1, -1] == 0.0
+
+
+def test_an_empty_active_tank_still_prevents_departure() -> None:
+    vehicle = get_vehicle("starship-block3-ship")
+    loads = np.array([0.0, vehicle.tanks[1].capacity_kg])
+    burn = solve_departure(vehicle, loads, mu=MU, radius_m=RADIUS, v_inf_m_s=TARGET)
+    assert burn.stop == "propellant_exhausted"
+    assert burn.burn_s == 0.0
+    assert burn.v_inf_m_s is None
+
+
+def test_an_unfed_tank_still_requires_a_valid_mass() -> None:
+    vehicle, loads = ship()
+    reserve = Tank("reserve", 1_000.0, 1.0, 1.0, np.zeros(3))
+    augmented = replace(vehicle, tanks=(*vehicle.tanks, reserve))
+    with pytest.raises(ValueError, match="tank load"):
+        solve_departure(augmented, np.r_[loads, -1.0], mu=MU, radius_m=RADIUS, v_inf_m_s=TARGET, step_s=0.5)
 
 
 def gravity_loss(thrust_scale: float) -> float:

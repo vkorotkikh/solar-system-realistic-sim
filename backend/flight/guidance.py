@@ -90,7 +90,7 @@ def _first_guess(vehicle: Vehicle, loads: np.ndarray, mu: float, radius: float, 
     dv = math.sqrt(v_inf ** 2 + 2.0 * mu / radius) - circular
     flow = float(np.sum(tank_flow_kg_s(vehicle)))
     exhaust = net_thrust_n(vehicle) / flow
-    start_mass = MassModel(vehicle).dry_mass + float(np.sum(loads))
+    start_mass = MassModel(vehicle).at(loads).mass_kg
     burn = start_mass * (1.0 - math.exp(-dv / exhaust)) / flow
     return periapsis_angle - (circular / radius) * burn / 2.0
 
@@ -98,12 +98,13 @@ def _first_guess(vehicle: Vehicle, loads: np.ndarray, mu: float, radius: float, 
 def _fly(vehicle, loads, mu, radius, target, angle, step, max_burn_s, max_steps, checkpoint) -> Run:
     r0, v0 = parking_state(radius, mu, angle, parking_basis(target))
     target2 = float(target @ target)
+    active = tank_flow_kg_s(vehicle) > 0.0
 
     def cutoff(t, y):
         return float(y[VELOCITY] @ y[VELOCITY]) - 2.0 * mu / float(np.linalg.norm(y[POSITION])) - target2
 
     def exhausted(t, y):
-        return -float(np.min(y[LOADS]))
+        return -float(np.min(y[LOADS][active]))
 
     return integrate(point_mass_derivative(vehicle, mu=mu, steer=prograde), 0.0, point_mass_state(r0, v0, loads),
                      step, t_end=max_burn_s, max_steps=max_steps, checkpoint=checkpoint,
