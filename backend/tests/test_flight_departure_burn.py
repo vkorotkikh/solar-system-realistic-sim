@@ -18,6 +18,7 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
+from scipy.integrate import solve_ivp
 
 from flight.catalog import get_vehicle
 from flight.guidance import asymptote, parking_basis, parking_state, solve_departure
@@ -161,6 +162,35 @@ def test_a_ship_short_of_propellant_reports_the_shortfall() -> None:
     assert burn.stop == "propellant_exhausted"
     assert burn.v_inf_m_s is None
     assert 300.0 < burn.shortfall_m_s < 3_625.798
+
+
+@pytest.mark.parametrize("fraction, target, limits, stop", [
+    (0.3, np.array([12_000.0, 0.0, 0.0]), {}, "propellant_exhausted"),
+    (0.3, np.array([12_000.0, 0.0, 0.0]), {"max_burn_s": 100.0}, "cutoff_not_reached"),
+    (1.0, TARGET, {"max_iterations": 1}, "ignition_solve_failed"),
+])
+def test_a_failed_unbound_burn_reports_the_escape_it_achieved(fraction, target, limits, stop) -> None:
+    vehicle = get_vehicle("starship-block3-ship")
+    loads = fraction * np.array([tank.capacity_kg for tank in vehicle.tanks])
+    burn = solve_departure(vehicle, loads, mu=MU, radius_m=RADIUS, v_inf_m_s=target, step_s=0.5, **limits)
+    assert burn.stop == stop
+    start, _ = parking_state(RADIUS, MU, burn.ignition_angle_rad, parking_basis(target))
+    assert start == pytest.approx(burn.run.y[0, POSITION], abs=1e-6)
+
+    # Independently coast from shutdown. At 10^8 s the direction is within
+    # a microdegree of the asymptote. Remove the remaining gravitational energy.
+    def coast(t, state):
+        return np.r_[state[3:], -MU * state[:3] / np.linalg.norm(state[:3])**3]
+
+    flight = solve_ivp(coast, (0.0, 1e8), burn.run.y[-1, :6], method="DOP853", rtol=1e-12, atol=1e-6)
+    assert flight.success
+    r, v = flight.y[:3, -1], flight.y[3:, -1]
+    speed = math.sqrt(float(v @ v) - 2 * MU / np.linalg.norm(r))
+    angle = math.degrees(math.atan2(np.linalg.norm(np.cross(v, target)), v @ target))
+    assert burn.v_inf_m_s is not None
+    assert burn.v_inf_m_s == pytest.approx(speed * v / np.linalg.norm(v), abs=1e-4)
+    assert burn.speed_miss_m_s == pytest.approx(abs(np.linalg.norm(target) - speed), abs=1e-5)
+    assert burn.direction_miss_deg == pytest.approx(angle, abs=1e-6)
 
 
 def test_a_burn_longer_than_its_limit_stops_short_of_cutoff() -> None:

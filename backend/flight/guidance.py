@@ -114,8 +114,10 @@ def _fly(vehicle, loads, mu, radius, target, angle, step, max_burn_s, max_steps,
 def _result(run: Run, stop: str, angle: float, iterations: int, mu: float, target: np.ndarray) -> DepartureBurn:
     end = run.y[-1]
     r, v = end[POSITION], end[VELOCITY]
-    needed = math.sqrt(float(target @ target) + 2.0 * mu / float(np.linalg.norm(r))) - float(np.linalg.norm(v))
-    achieved = asymptote(r, v, mu) if stop == "cutoff" else None
+    escape_speed2 = 2.0 * mu / float(np.linalg.norm(r))
+    needed = math.sqrt(float(target @ target) + escape_speed2) - float(np.linalg.norm(v))
+    # A burn can miss the requested cutoff yet still have enough energy to escape.
+    achieved = asymptote(r, v, mu) if float(v @ v) > escape_speed2 else None
     if achieved is None:
         speed_miss, direction_miss = float(np.linalg.norm(target)), 180.0
     else:
@@ -165,6 +167,8 @@ def solve_departure(
             return _result(run, stop, angle, iteration, mu, target)
         if abs(miss) < tolerance_rad:
             return _result(run, "cutoff", angle, iteration, mu, target)
+        if iteration == max_iterations:
+            break  # Report the ignition angle actually flown in the last run.
         # Turning the ignition point turns the asymptote by the same angle (slope 1),
         # exactly under central gravity; the secant takes over from the second step.
         slope = 1.0 if previous is None or miss == previous[1] else (miss - previous[1]) / (angle - previous[0])
