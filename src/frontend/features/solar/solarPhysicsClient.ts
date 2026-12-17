@@ -473,9 +473,9 @@ export class SolarPhysicsClient {
    * no failures.
    */
   failingForMs: number;
-  /** Monotonic time of the latest failure, and of the retry it scheduled. */
+  /** Keep cadence on the elapsed clock. nextRefreshMs is the wall-time estimate for status. */
   private lastFailureMonoMs = 0;
-  private retryDueMonoMs = 0;
+  private nextRefreshMonoMs = 0;
   lastSuccessMs: number;
   lastRefreshMs: number;
   lastLatencyMs: number;
@@ -483,7 +483,7 @@ export class SolarPhysicsClient {
   nextRefreshMs: number;
   latest: SolarPhysicsStatePayload | null;
   abortController: AbortController | null;
-  lastProbe: { verdict: HealthProbeVerdict; trigger: HealthProbeTrigger; baseUrl: string; atMs: number } | null;
+  lastProbe: { verdict: HealthProbeVerdict; trigger: HealthProbeTrigger; baseUrl: string; atMs: number; expiresMonoMs: number } | null;
   private requestContext: SolarPhysicsRequestContext | null;
   private knownEpochRange: (SolarEpochRange & { baseUrl: string }) | null;
   private epochRangeBlock: SolarPhysicsEpochRangeBlock | null;
@@ -539,6 +539,10 @@ export class SolarPhysicsClient {
 
   latestState(): SolarPhysicsStatePayload | null {
     return this.latest;
+  }
+
+  refreshDue(): boolean {
+    return performance.now() >= this.nextRefreshMonoMs;
   }
 
   status(): SolarPhysicsClientStatus {
@@ -627,7 +631,7 @@ export class SolarPhysicsClient {
       this.blockKnownEpochRange();
       return false;
     }
-    if (!force && !rangeReadiness?.bypassCadence && nowMs < this.nextRefreshMs) return false;
+    if (!force && !rangeReadiness?.bypassCadence && !this.refreshDue()) return false;
     if (rangeReadiness && !rangeReadiness.blocked) this.epochRangeBlock = null;
 
     this.inFlight = true;
@@ -660,7 +664,6 @@ export class SolarPhysicsClient {
     const context: SolarPhysicsRequestContext = { baseUrl, lifetime, ownsRequest };
     this.requestContext = context;
 
-    const startMs = Date.now();
     const startMonoMs = performance.now();
     // Delivery duration is monotonic; wall-clock corrections still affect only status timestamps.
     const deliveryDeadlineMs = performance.now() + this.timeoutMs;
@@ -764,7 +767,7 @@ export class SolarPhysicsClient {
       }
       this.epochRangeBlock = null;
       this.latest = payload;
-      this.lastLatencyMs = Date.now() - startMs;
+      this.lastLatencyMs = performance.now() - startMonoMs;
       this.lastSuccessMs = Date.now();
       this.lastError = null;
       this.lastFailure = null;
@@ -772,6 +775,7 @@ export class SolarPhysicsClient {
       this.failingForMs = 0;
       this.lastProbe = null;
       this.nextRefreshMs = nowMs + this.pollIntervalMs;
+      this.nextRefreshMonoMs = startMonoMs + this.pollIntervalMs;
       return true;
     } catch (error: unknown) {
       if (!ownsRequest()) return false;
@@ -793,7 +797,7 @@ export class SolarPhysicsClient {
       if (this.consecutiveFailures === 0) {
         this.failingForMs = attemptMs;
       } else {
-        const waitMs = Math.min(startMonoMs, this.retryDueMonoMs) - this.lastFailureMonoMs;
+        const waitMs = Math.min(startMonoMs, this.nextRefreshMonoMs) - this.lastFailureMonoMs;
         this.failingForMs += Math.max(0, waitMs) + attemptMs;
       }
       this.consecutiveFailures += 1;
@@ -804,7 +808,7 @@ export class SolarPhysicsClient {
       );
       this.nextRefreshMs = Date.now() + retryDelayMs;
       this.lastFailureMonoMs = failedMonoMs;
-      this.retryDueMonoMs = failedMonoMs + retryDelayMs;
+      this.nextRefreshMonoMs = failedMonoMs + retryDelayMs;
       return false;
     } finally {
       lifetime.signal.removeEventListener('abort', stopDelivery);
@@ -862,11 +866,10 @@ export class SolarPhysicsClient {
    */
   async probeHealth(trigger: HealthProbeTrigger, context: SolarPhysicsRequestContext): Promise<HealthProbeVerdict | null> {
     if (!context.ownsRequest()) return null;
-    const nowMs = Date.now();
     const reusable = this.lastProbe
       && this.lastProbe.trigger === trigger
       && this.lastProbe.baseUrl === context.baseUrl
-      && nowMs - this.lastProbe.atMs < HEALTH_PROBE_REUSE_MS;
+      && performance.now() < this.lastProbe.expiresMonoMs;
     if (reusable && this.lastProbe) return this.lastProbe.verdict;
     let verdict: HealthProbeVerdict;
     const cors = await this.fetchHealth('cors', context);
@@ -880,7 +883,8 @@ export class SolarPhysicsClient {
       if (!context.ownsRequest() || noCors === 'cancelled') return null;
       verdict = noCors === 'ok' ? 'origin-refused' : noCors === 'failed' ? 'unreachable' : 'inconclusive';
     }
-    this.lastProbe = { verdict, trigger, baseUrl: context.baseUrl, atMs: Date.now() };
+    this.lastProbe = { verdict, trigger, baseUrl: context.baseUrl, atMs: Date.now(),
+      expiresMonoMs: performance.now() + HEALTH_PROBE_REUSE_MS };
     return verdict;
   }
 

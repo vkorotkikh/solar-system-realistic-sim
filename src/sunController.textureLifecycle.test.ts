@@ -1,7 +1,7 @@
 /// <reference types="node" />
 
 import assert from 'node:assert/strict';
-import { test } from 'vitest';
+import { test, vi } from 'vitest';
 import type { Camera, Texture, TextureLoader } from 'three';
 import { createSunController } from './sunController';
 import type { SolarDataSourceStatus } from './frontend/features/solar/solarDataStatus';
@@ -147,6 +147,24 @@ for (const physics of [false, true]) {
     });
   });
 }
+
+test('the image retry delay expires while wall time stays fixed', async () => {
+  const elapsed = vi.spyOn(performance, 'now').mockReturnValue(0);
+  try {
+    await fixture({}, async f => {
+      f.loads[0].onError(new Error('temporary failure'));
+      elapsed.mockReturnValue(11_999);
+      f.controller.maybeRefreshPhysics();
+      await flush();
+      assert.equal(f.loads.length, 1);
+      elapsed.mockReturnValue(12_000);
+      f.controller.maybeRefreshPhysics();
+      assert.equal(f.loads.length, 2);
+    });
+  } finally {
+    elapsed.mockRestore();
+  }
+});
 
 test('late error cannot republish after legitimate bound-texture disposal', async () => {
   await fixture({ physics: true }, async f => {

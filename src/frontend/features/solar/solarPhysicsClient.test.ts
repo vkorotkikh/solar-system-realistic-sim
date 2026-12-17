@@ -767,6 +767,7 @@ describe('SolarPhysicsClient failure classification', () => {
 
       expect(client.status().lastFailure).toBeNull();
       expect(client.status().lastSuccessMs).toBe(1_000_000 + wallShift);
+      expect(client.status().lastLatencyMs).toBe(0);
       expect(client.status().nextRefreshMs).toBe(1_030_000);
       expect(fetchMock).toHaveBeenCalledOnce();
       expect(vi.getTimerCount()).toBe(0);
@@ -1290,6 +1291,21 @@ describe('SolarPhysicsClient failure classification', () => {
     await vi.advanceTimersByTimeAsync(SOLAR_PHYSICS_REQUEST_TIMEOUT_MS);
     await pending;
     expect(client.status().lastFailure?.kind).toBe('blocked');
+  });
+
+  it('expires a health verdict after 30 seconds even if the wall clock goes back', async () => {
+    vi.useFakeTimers({ now: 5_000_000 });
+    const client = createClient();
+    const fail = () => Promise.reject(new TypeError('Failed to fetch'));
+    stubFetch(fail, healthServer('down'));
+    await client.maybeRefresh(JD, true);
+    expect(client.status().lastFailure?.kind).toBe('unreachable');
+
+    vi.setSystemTime(1_400_000);
+    await vi.advanceTimersByTimeAsync(30_000);
+    stubFetch(fail, healthServer('up'));
+    await client.maybeRefresh(JD, true);
+    expect(client.status().lastFailure?.kind).toBe('server-error');
   });
 
   it('does not count dispose() during the probe as a server failure', async () => {

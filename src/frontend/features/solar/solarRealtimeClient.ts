@@ -706,6 +706,7 @@ export class SolarRealtimeClient {
   private requestGeneration = 0;
   private consecutiveFailures = 0;
   private isDisposed = false;
+  private nextRefreshMonoMs = 0;
 
   lastError: string | null = null;
   lastSuccessMs = 0;
@@ -833,13 +834,17 @@ export class SolarRealtimeClient {
     this.inFlight = false;
   }
 
+  refreshDue(): boolean {
+    return performance.now() >= this.nextRefreshMonoMs;
+  }
+
   async maybeRefresh(force = false): Promise<boolean> {
-    const attemptStartedMs = Date.now();
     if (this.isDisposed || this.inFlight) return false;
-    if (!force && attemptStartedMs < this.nextRefreshMs) return false;
+    if (!force && !this.refreshDue()) return false;
 
     this.inFlight = true;
-    this.lastAttemptMs = attemptStartedMs;
+    this.lastAttemptMs = Date.now();
+    const startMonoMs = performance.now();
     const generation = ++this.requestGeneration;
     const controller = new AbortController();
     this.abortController = controller;
@@ -874,22 +879,23 @@ export class SolarRealtimeClient {
       const payload = await Promise.race([delivery, timeout, cancelled]);
       if (!ownsRequest()) return false;
       const completedMs = Date.now();
+      const completedMonoMs = performance.now();
       this.latest = payload;
-      this.lastLatencyMs = Math.max(0, completedMs - attemptStartedMs);
+      this.lastLatencyMs = completedMonoMs - startMonoMs;
       this.lastSuccessMs = completedMs;
       this.lastError = null;
       this.consecutiveFailures = 0;
       this.nextRefreshMs = completedMs + this.pollIntervalMs;
+      this.nextRefreshMonoMs = completedMonoMs + this.pollIntervalMs;
       return true;
     } catch (error: unknown) {
       if (!ownsRequest()) return false;
       this.lastError = error instanceof Error ? error.message : String(error);
       this.consecutiveFailures += 1;
       const multiplier = 2 ** Math.min(3, this.consecutiveFailures - 1);
-      this.nextRefreshMs = Date.now() + Math.min(
-        this.pollIntervalMs,
-        this.errorBackoffMs * multiplier
-      );
+      const delay = Math.min(this.pollIntervalMs, this.errorBackoffMs * multiplier);
+      this.nextRefreshMs = Date.now() + delay;
+      this.nextRefreshMonoMs = performance.now() + delay;
       return false;
     } finally {
       if (timeoutHandle !== null) clearTimeout(timeoutHandle);

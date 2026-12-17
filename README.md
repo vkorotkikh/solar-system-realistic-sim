@@ -117,9 +117,12 @@ same-origin reverse-proxy deployment, leave the variable unset and route backend
 API paths on the frontend origin. Vite embeds the variable at build time, so set
 it for `npm run build` too when deploying a separate backend origin. See
 [Frontend configuration](docs/frontend-configuration.md) for the full contract.
-With the backend available, the Sun chip reports its solar model source/status.
-The page's mission planner uses the trajectory and mission services when the
-backend is reachable; without it, route planning falls back to a local solver.
+With the backend available, the Sun chip reports its solar model source and status.
+Solar polling and retries use elapsed time so system clock corrections do not
+change the wait. Observation freshness still uses UTC timestamps.
+The mission planner's Auto mode can plan a route locally when the backend is
+unreachable. A browser deadline ends the request and clears the previous
+route, even if the server sent headers before stalling.
 
 The default `SOLAR_SECURITY_PROFILE=local` keeps solar endpoints available
 without a key and should stay bound to loopback. If `SOLAR_PHYSICS_API_KEYS` is

@@ -698,6 +698,23 @@ describe('a backend state is labelled with its lag, then cleared when too old (H
     expect(physicsFetches()).toBe(before);
   });
 
+  it.each([-3_600_000, 3_600_000])('keeps solar retries on schedule after a %i ms clock correction', async shift => {
+    const f = await fixture();
+    // Physics gets a 60 s Retry-After. Realtime's second failure backs off for 60 s too.
+    f.setRetryAfter(60);
+    await f.fail();
+    const counts = () => [physicsFetches(),
+      vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/solar/realtime')).length];
+    expect(counts()).toEqual([2, 2]);
+    f.stepWallClock(shift);
+    f.tick(0, 59);
+    f.controller.maybeRefreshPhysics();
+    expect(counts()).toEqual([2, 2]);
+    f.tick(0, 1);
+    f.controller.maybeRefreshPhysics();
+    await vi.waitFor(() => expect(counts()).toEqual([3, 3]));
+  });
+
   it('keeps the backend state through one failed poll while the clock runs', async () => {
     const f = await fixture();
     f.state.timeScaleDaysPerSec = 4;

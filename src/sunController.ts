@@ -22,7 +22,6 @@ import { J2000_JD } from './constants';
 import {
   HEALTH_PROBE_TIMEOUT_MS,
   SOLAR_PHYSICS_ERROR_BACKOFF_MS,
-  SOLAR_PHYSICS_POLL_INTERVAL_MS,
   SolarPhysicsClient,
   type SolarPhysicsStatePayload
 } from './frontend/features/solar/solarPhysicsClient';
@@ -237,14 +236,13 @@ export function createSunController({
   let solarPhysicsBlendStartMs = 0;
   let solarPhysicsRefreshInFlight = false;
   let solarPhysicsRefreshGeneration = 0;
-  let solarPhysicsNextRefreshMs = 0;
   let solarDeliveryDisposed = false;
 
   let solarObservationTexture: Texture | null = null;
   let solarObservationTextureImageId: string | null = null;
   let solarObservationTextureChannel: string | null = null;
   let solarObservationTextureLoadInFlight = false;
-  let solarObservationTextureLastLoadMs = 0;
+  let solarObservationTextureNextLoadMonoMs = 0;
   let userAiaChannelOverride: string | null = null;
   let solarObservationFailedChannel: string | null = null;
   let lastTimeSec: number | null = null;
@@ -486,13 +484,13 @@ export function createSunController({
     }
     if (solarObservationTextureLoadInFlight) return;
     if (!force && nextImageId === solarObservationTextureImageId && nextChannel === solarObservationTextureChannel) return;
-    if (!force && nowMs - solarObservationTextureLastLoadMs < 12_000) return;
+    if (!force && performance.now() < solarObservationTextureNextLoadMonoMs) return;
 
     const proxyUrl = buildAiaProxyTextureUrl(backendBaseUrl(), nextChannel, nextImageId);
     if (!proxyUrl) return;
 
     solarObservationTextureLoadInFlight = true;
-    solarObservationTextureLastLoadMs = nowMs;
+    solarObservationTextureNextLoadMonoMs = performance.now() + 12_000;
     observationTextureLoader.load(
       proxyUrl,
       (loaded: Texture) => {
@@ -945,7 +943,7 @@ export function createSunController({
     // unless the client is backing off a failure (its error backoff or the server's Retry-After).
     const forcePhysics = force
       || (currentSolarStateWanted && !rangeReadiness?.blocked && solarPhysicsClient.lastFailure === null);
-    if (!forcePhysics && !rangeReadiness?.bypassCadence && nowMs < solarPhysicsNextRefreshMs) return;
+    if (!forcePhysics && !rangeReadiness?.bypassCadence && !solarPhysicsClient.refreshDue()) return;
     currentSolarStateWanted = false;
 
     solarPhysicsRefreshInFlight = true;
@@ -955,7 +953,6 @@ export function createSunController({
     void solarPhysicsClient.maybeRefresh(requestJd, forcePhysics, rangeReadiness)
       .then((updated) => {
         if (!ownsRefresh()) return;
-        const status = solarPhysicsClient.status();
         if (updated) {
           const arriving = solarPhysicsClient.latestState();
           // A snapshot already too old for the clock when it arrives is not drawn (H2.7).
@@ -967,10 +964,6 @@ export function createSunController({
             currentSolarStateWanted = true;
           }
         }
-        const clientNextRefreshMs = Number(status['nextRefreshMs']);
-        solarPhysicsNextRefreshMs = Number.isFinite(clientNextRefreshMs)
-          ? clientNextRefreshMs
-          : Date.now() + SOLAR_PHYSICS_POLL_INTERVAL_MS;
         // Finish applying the owned snapshot before a synchronous observation
         // notification can retire it. No owner state may change afterward.
         if (updated) maybeRefreshObservationTexture(nowMs, force);
@@ -986,7 +979,7 @@ export function createSunController({
     if (solarDeliveryDisposed) return;
     const status = solarRealtimeClient.status(nowMs);
     if (status.disposed || status.inFlight) return;
-    if (!force && nowMs < status.nextRefreshMs) return;
+    if (!force && !solarRealtimeClient.refreshDue()) return;
 
     void solarRealtimeClient.maybeRefresh(force).then(() => {
       maybeRefreshObservationTexture(Date.now(), force);

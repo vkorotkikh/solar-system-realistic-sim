@@ -68,7 +68,7 @@ interface PendingFetch {
 interface ClientCall { jd: number; force: boolean; disposed: boolean; settled: boolean; result?: boolean }
 const cleanups: Array<() => Promise<void>> = [];
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] });
   vi.setSystemTime(Date.UTC(2026, 9, 24));
 });
 afterEach(async () => {
@@ -247,15 +247,15 @@ describe('solar physics wrapper request ownership', () => {
   });
 
   it('preserves ordinary cadence and last-good state after an owned HTTP failure', async () => {
-    const f = fixture(); const start = Date.now(); f.refresh(); f.succeed(0); await flushMicrotasks();
-    vi.setSystemTime(start + 29_999); f.refresh(false); expect(f.calls).toHaveLength(1);
-    vi.setSystemTime(start + 30_000); f.refresh(false); expect(f.calls).toHaveLength(2);
+    const f = fixture(); f.refresh(); f.succeed(0); await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(29_999); f.refresh(false); expect(f.calls).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1); f.refresh(false); expect(f.calls).toHaveLength(2);
     f.physics[1].delivery.resolve(responseWith({ detail: 'owned failure' }, 503)); await flushMicrotasks();
     expect(f.controller.getSolarDeliveryStatus()).toMatchObject({
       geometry: { snapshotEpochJdTdb: 2451552 }, physics: { lastFailure: { kind: 'http', httpStatus: 503 }, consecutiveFailures: 1 }
     });
-    vi.setSystemTime(start + 59_999); f.refresh(false); expect(f.calls).toHaveLength(2);
-    vi.setSystemTime(start + 60_000); f.refresh(false); expect(f.calls).toHaveLength(3);
+    await vi.advanceTimersByTimeAsync(29_999); f.refresh(false); expect(f.calls).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1); f.refresh(false); expect(f.calls).toHaveLength(3);
   });
 
   it('continues realtime delivery while physics is pending and still suppresses nonspatial image loading', async () => {

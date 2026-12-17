@@ -544,6 +544,22 @@ describe('SolarRealtimeClient delivery contract', () => {
     expect(client.timeoutMs).toBe(SOLAR_REALTIME_REQUEST_TIMEOUT_MS);
   });
 
+  it('uses elapsed time for successful realtime polling and wall time for observation freshness', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-09-26T15:00:30Z') });
+    vi.stubGlobal('fetch', async () => {
+      vi.setSystemTime(Date.now() + 3_600_000);
+      return responseWith(validPayload());
+    });
+    const client = new SolarRealtimeClient({ baseUrl: () => 'http://backend.test' });
+    expect(await client.maybeRefresh()).toBe(true);
+    expect(client.status()).toMatchObject({ lastLatencyMs: 0, freshness: 'stale' });
+    vi.setSystemTime(Date.now() - 3_600_000);
+    await vi.advanceTimersByTimeAsync(client.pollIntervalMs - 1);
+    expect(await client.maybeRefresh()).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await client.maybeRefresh()).toBe(true);
+  });
+
   it('accepts unavailable channel entries while retaining usable AIA imagery', async () => {
     const payload = structuredClone(validPayload()) as unknown as {
       snapshot: {
