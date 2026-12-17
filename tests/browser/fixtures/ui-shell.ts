@@ -5,7 +5,8 @@ import { createPanelController } from '../../../src/frontend/app/panelController
 import { createExplorerController } from '../../../src/frontend/app/explorerController';
 import { createBodyPickerPresentation } from '../../../src/frontend/app/bodyPickerPresentation';
 import { createViewportCameraController } from '../../../src/frontend/app/viewportCameraController';
-import { createExperimentController } from '../../../src/frontend/app/experimentController';
+import { createExperimentController, engineSelectionResolver, type ExperimentControllerArgs } from '../../../src/frontend/app/experimentController';
+import * as agnEngine from '../../../src/frontend/features/superluminal-modeling/agnShockwaveEngine';
 import { createTimeController } from '../../../src/frontend/app/timeController';
 import { renderSolarDataStatus, SolarDataAnnouncer } from '../../../src/frontend/features/solar/solarDataStatus';
 const get = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -25,8 +26,29 @@ const explorer=createExplorerController({
 const picker=createBodyPickerPresentation({select:bodyList,narrow:matchMedia('(max-width: 600px)'),coarse:matchMedia('(any-pointer: coarse)')});
 const panel=createPanelController({app:get('app'),panel:get('control-panel'),viewport:get('viewport-shell'),toggle:get('panel-toggle'),close:get('panel-close'),backdrop:get('panel-backdrop'),breakpoint:matchMedia('(max-width: 1100px)'),isMobileLayout:()=>innerWidth<=1100,onLayoutChange:()=>picker.refresh()});
 const calls: unknown[][]=[];
-const experimentArgs={dom:{agnSource:get<HTMLSelectElement>('agn-source'),agnPreset:get<HTMLSelectElement>('agn-preset'),agnHypothesis:get<HTMLSelectElement>('agn-hypothesis'),agnStochastic:get<HTMLInputElement>('agn-stochastic'),experimentStatus:get('experiment-status'),triggerAgnShockwave:get<HTMLButtonElement>('trigger-agn-shockwave')},sun:{setAgnStochasticFlaring:(value:boolean)=>calls.push(['stochastic',value]),triggerAgnShockwave:(...args: [string,number,number,{preset?:string;hypothesis?:'h29'}])=>calls.push(['trigger',...args])}};
-let experiment=createExperimentController(experimentArgs);
+const events = agnEngine.createAgnShockwaveEngine(null, null);
+const experimentArgs: ExperimentControllerArgs = {
+  dom: {
+    agnSource: get('agn-source'),
+    agnPreset: get('agn-preset'),
+    agnHypothesis: get('agn-hypothesis'),
+    agnStochastic: get('agn-stochastic'),
+    experimentStatus: get('experiment-status'),
+    triggerAgnShockwave: get('trigger-agn-shockwave'),
+  },
+  resolveSelection: engineSelectionResolver(agnEngine),
+  sun: {
+    setAgnStochasticFlaring(value) {
+      calls.push(['stochastic', value]);
+      events.setStochasticFlaring(value);
+    },
+    triggerAgnShockwave(...args) {
+      calls.push(['trigger', ...args]);
+      events.triggerEvent(...args);
+    },
+  },
+};
+let experiment = createExperimentController(experimentArgs);
 const simState={julianDate:2451545,timeScaleDaysPerSec:4,timeScaleDirty:false,paused:false};
 const time=createTimeController({dom:{nowTime:get('now-time'),timeDate:get('time-date'),timeScaleValue:get('time-scale-value'),timeScale:get<HTMLInputElement>('time-scale')},simState,minTimeScale:-120,maxTimeScale:120,currentJulianDate:()=>2451545,formatJulianAsDate:jd=>new Date((Math.floor(jd)-2440587.5)*86400000).toISOString().slice(0,10)});
 time.bindUi(); time.updateHud();
@@ -39,7 +61,15 @@ function snapshot() {return {position:camera.position.toArray(),target:controls.
 function animate(){if(autoFrame)step();requestAnimationFrame(animate);} requestAnimationFrame(animate);
 const announcer=new SolarDataAnnouncer(get('status-solar-announcer'));
 const api={
-  useResolvedPresets:()=>{experiment.dispose();experiment=createExperimentController({...experimentArgs,resolveSelection:(source,options)=>({sourceKey:options.preset==='SgrA_WarpWave_H29'?'SagittariusA':source,hypothesis:options.preset==='SgrA_WarpWave_H29'||options.hypothesis==='h29'?'h29':'compound',source:{jetModelNote:'Reference source note.'}})});},
+  remountExperiment() {
+    experiment.dispose();
+    experiment = createExperimentController(experimentArgs);
+  },
+  eventState: () => ({
+    source: events.getCurrentSource(),
+    energyErg: events.getTimeline()?.energyErg,
+    h29: events.getWarpState() !== null,
+  }),
   calls,snapshot,step,setAutoFrame:(value:boolean)=>{autoFrame=value;},
   setFollowing:(value:boolean,position:[number,number,number]=[0,0,0])=>{following=value;followPosition.fromArray(position);},
   setControls:(value:Partial<Pick<OrbitControls,'enabled'|'enableRotate'|'enablePan'|'enableZoom'|'minDistance'|'maxDistance'|'zoomSpeed'>>)=>Object.assign(controls,value),
@@ -48,7 +78,7 @@ const api={
   setPreferredBody:explorer.setPreferredBody,setPanelOpen:panel.setOpen,
   setSolarStatus:(text:string)=>{const status={state:'error' as const,text,announcementKey:'error:unreachable',announcement:'Sun data unavailable.',remedy:null,observedAtMs:1};renderSolarDataStatus(get('status-solar'),status);announcer.observe(status);},
   disposeCamera:cameraController.dispose,
-  dispose:()=>{autoFrame=false;panel.dispose();explorer.dispose();picker.dispose();cameraController.dispose();experiment.dispose();controls.dispose();},
+  dispose:()=>{autoFrame=false;panel.dispose();explorer.dispose();picker.dispose();cameraController.dispose();experiment.dispose();events.dispose();controls.dispose();},
 };
 declare global { interface Window { __uiFixture: typeof api } }
 window.__uiFixture=api;

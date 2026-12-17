@@ -457,12 +457,12 @@
               </select>
             </div>
             <div class="field-stack">
-              <label for="agn-preset">Energy preset</label>
+              <label for="agn-preset">Event preset</label>
               <select id="agn-preset" aria-describedby="energy-preset-help">
                 <option value="" selected>Default energy (10⁵⁶ erg)</option>
                 <option value="SgrA_CurrentFlare">Sgr A* typical flare (10³⁹ erg)</option>
                 <option value="SgrA_SuperFlare">Sgr A* super-flare (10⁴³ erg)</option>
-                <option value="SgrA_WarpWave_H29">H29 reference energy (5×10⁵⁴ erg)</option>
+                <option value="SgrA_WarpWave_H29">Sgr A* H29 slipstream (5×10⁵⁴ erg)</option>
                 <option value="SgrA_FermiBubble_Inner">Fermi Bubble event (10⁵⁶ erg)</option>
                 <option value="SgrA_FermiBubble_Outer">eROSITA Bubble (10⁵⁷ erg)</option>
                 <option value="CenA_CurrentJet">Cen A active jet (10⁵⁶ erg)</option>
@@ -472,7 +472,7 @@
               </select>
             </div>
             <div class="field-stack">
-              <p id="energy-preset-help" class="control-help">Energy presets do not change the SMBH source or propagation model.</p>
+              <p id="energy-preset-help" class="control-help">Event presets select the source, energy and propagation model. Changing source or propagation model clears the preset.</p>
               <label for="agn-hypothesis">Propagation model</label>
               <select id="agn-hypothesis" aria-describedby="experiment-status">
                 <option value="compound" selected>Standard compound shockwave</option>
