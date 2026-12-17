@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { formatJulianAsDate, parseDateInputToJulian } from '../../constants';
 import { createPlannerController, formatPlannerFailure, porkchopSearchGrid } from './plannerController';
 
 function deferred<T>() {
@@ -52,10 +53,7 @@ function makeHarness(
       solveLambertTransfer
     } as never,
     routeApi: { plotRoute, clearRouteVisualization },
-    dateUtils: {
-      formatJulianAsDate: () => '2030-01-01',
-      parseDateInputToJulian: () => 2_460_000
-    }
+    dateUtils: { formatJulianAsDate, parseDateInputToJulian }
   });
   return { controller, dom, output, clearRouteVisualization, plotRoute };
 }
@@ -252,7 +250,7 @@ describe('porkchop search grid', () => {
   const DEPART_2026 = 2_461_361;
   const PLANNING_END_JD = 2_469_807.5; // backend PLANNING_JD_MAX
   const samples = (window: number, step: number) => Math.floor(window / step + 1e-12) + 1;
-  const points = (grid: ReturnType<typeof porkchopSearchGrid>) =>
+  const points = (grid: NonNullable<ReturnType<typeof porkchopSearchGrid>>) =>
     samples(grid.departureWindowDays, grid.departureStepDays)
     * samples(grid.tofMaxDays - grid.tofMinDays, grid.tofStepDays);
 
@@ -267,22 +265,53 @@ describe('porkchop search grid', () => {
     ['Jupiter', 5.203, 997],
     ['Saturn', 9.537, 2_208]
   ])('searches well past the Hohmann flight time to %s', (_name, aAu, hohmannDays) => {
-    const grid = porkchopSearchGrid(1, aAu, DEPART_2026);
+    const grid = porkchopSearchGrid(1, aAu, DEPART_2026)!;
     expect(grid.tofMaxDays).toBeGreaterThan(1.5 * hohmannDays);
     expect(points(grid)).toBeLessThanOrEqual(2_000);
   });
 
   it('stops at the backend limits for Neptune', () => {
-    const grid = porkchopSearchGrid(1, 30.07, DEPART_2026);
+    const grid = porkchopSearchGrid(1, 30.07, DEPART_2026)!;
     expect(grid.tofMaxDays - grid.tofMinDays).toBe(3_650);
     expect(points(grid)).toBeLessThanOrEqual(2_000);
   });
 
   it('never asks for an arrival after the planning range ends', () => {
     const departIn2040 = 2_466_154.5;
-    const grid = porkchopSearchGrid(1, 9.537, departIn2040);
+    const grid = porkchopSearchGrid(1, 9.537, departIn2040)!;
     expect(grid.tofMaxDays).toBeGreaterThan(900);
     expect(departIn2040 + grid.departureWindowDays + grid.tofMaxDays).toBeLessThanOrEqual(PLANNING_END_JD);
+  });
+
+  // The HTTP endpoint checks the requested maxima, even if it never samples them.
+  it.each([365.25, 310, 290, 100, 99.99, 75.5])('keeps a usable grid with %s days left before 2050', daysLeft => {
+    const start = PLANNING_END_JD - daysLeft;
+    const grid = porkchopSearchGrid(1, 1.524, start)!;
+    expect(start + grid.departureWindowDays + grid.tofMaxDays).toBeLessThanOrEqual(PLANNING_END_JD);
+    expect(grid.departureStepDays).toBeGreaterThanOrEqual(0.5);
+    expect(grid.tofStepDays).toBeGreaterThanOrEqual(5);
+    expect(samples(grid.departureWindowDays, grid.departureStepDays)).toBeGreaterThanOrEqual(2);
+    expect(samples(grid.tofMaxDays - grid.tofMinDays, grid.tofStepDays)).toBeGreaterThanOrEqual(2);
+    expect(points(grid)).toBeLessThanOrEqual(2_000);
+  });
+
+  it('admits the first supported departure and the last possible two-by-two scan', () => {
+    expect(porkchopSearchGrid(1, 1.524, 2_447_892.5)).not.toBeNull();
+    expect(porkchopSearchGrid(1, 1.524, PLANNING_END_JD - 75.5)).toEqual({
+      departureWindowDays: 0.5, departureStepDays: 0.5, tofMinDays: 70, tofMaxDays: 75, tofStepDays: 5
+    });
+    expect(porkchopSearchGrid(1, 1.524, PLANNING_END_JD - 75.499)).toBeNull();
+  });
+
+  it.each(['1989-12-31', '2049-10-18', '2050-01-01'])('explains why %s cannot start a scan locally', async date => {
+    const scan = vi.fn();
+    const harness = makeHarness(vi.fn(), vi.fn(), scan);
+    harness.dom.plannerDate.value = date;
+    await harness.controller.runPorkchopPlanner();
+    expect(scan).not.toHaveBeenCalled();
+    expect(harness.output.textContent).toContain('1990-01-01');
+    expect(harness.output.textContent).toContain('75.5 days');
+    expect(harness.output.textContent).toContain('2050-01-01');
   });
 });
 

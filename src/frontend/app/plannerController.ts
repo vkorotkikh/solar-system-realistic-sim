@@ -6,7 +6,8 @@ interface BodyNameLike {
   orbit?: { aAu?: number } | null;
 }
 
-// Backend PLANNING_JD_MAX (2050-01-01 TDB): it refuses any arrival after this date.
+// Inclusive TDB bounds in backend/trajectory/contracts.py.
+const PLANNING_START_JD = 2_447_892.5;
 const PLANNING_END_JD = 2_469_807.5;
 
 /**
@@ -14,23 +15,35 @@ const PLANNING_END_JD = 2_469_807.5;
  * Hohmann flight times, so the cheap slow transfer to an outer planet is inside
  * it: a fixed 900 days put Saturn's best on the grid edge at 26.6 km/s, against
  * 16.5 km/s at 2,230 days. The backend allows a 3,650-day axis and 2,000 points.
+ * Shorten both axes near 2050, returning null if a two-by-two grid cannot fit.
  */
 export function porkchopSearchGrid(
   fromAu: number | undefined,
   toAu: number | undefined,
   departureJd: number
 ) {
-  const departureWindowDays = 220;
   const tofMinDays = 70;
+  const daysLeft = PLANNING_END_JD - departureJd;
+  // Reserve one step on each axis so the scan compares at least two departure
+  // dates and two flight times. Use the backend minima if normal steps won't fit.
+  const shortWindow = daysLeft < tofMinDays + 10 + 20;
+  const departureStepDays = shortWindow ? 0.5 : 10;
+  const minTofStepDays = shortWindow ? 5 : 20;
+  const departureSteps = Math.floor((daysLeft - tofMinDays - minTofStepDays) / departureStepDays);
+  if (!Number.isFinite(departureJd) || departureJd < PLANNING_START_JD || departureSteps < 1) return null;
+  const departureWindowDays = Math.min(220, departureSteps * departureStepDays);
   const hohmannDays = fromAu && toAu ? 0.5 * 365.25 * ((fromAu + toAu) / 2) ** 1.5 : 0;
-  const tofMaxDays = Math.max(900, Math.min(
-    1.6 * hohmannDays,
+  const tofMaxDays = Math.min(
+    Math.max(900, 1.6 * hohmannDays),
     tofMinDays + 3_650,
-    PLANNING_END_JD - departureJd - departureWindowDays - 1
-  ));
-  // At most 81 flight times for the 23 departure dates.
-  const tofStepDays = Math.max(20, 10 * Math.ceil((tofMaxDays - tofMinDays) / 800));
-  return { departureWindowDays, departureStepDays: 10, tofMinDays, tofMaxDays, tofStepDays };
+    daysLeft - departureWindowDays
+  );
+  // Round up to a multiple of the departure step, keeping at most 81 flight times.
+  const tofStepDays = Math.max(
+    minTofStepDays,
+    departureStepDays * Math.ceil((tofMaxDays - tofMinDays) / (80 * departureStepDays))
+  );
+  return { departureWindowDays, departureStepDays, tofMinDays, tofMaxDays, tofStepDays };
 }
 
 interface RouteLegLike {
@@ -544,10 +557,15 @@ export function createPlannerController({
       return;
     }
 
-    dom.plannerOutput.textContent = 'Scanning porkchop window...';
     const grid = porkchopSearchGrid(
       bodyById.get(fromId)?.orbit?.aAu, bodyById.get(toId)?.orbit?.aAu, departureJd
     );
+    if (!grid) {
+      dom.plannerOutput.textContent =
+        'Porkchop scans need a departure on or after 1990-01-01 and at least 75.5 days before 2050-01-01 TDB.';
+      return;
+    }
+    dom.plannerOutput.textContent = 'Scanning porkchop window...';
     // The backend samples the flight time from the minimum upwards in whole steps.
     const longestTofDays = grid.tofMinDays
       + Math.floor((grid.tofMaxDays - grid.tofMinDays) / grid.tofStepDays + 1e-12) * grid.tofStepDays;

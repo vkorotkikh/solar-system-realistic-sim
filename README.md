@@ -603,7 +603,9 @@ The generated population and binary assumptions are visualization models, not a 
 
 ### Trajectory APIs and the mission planner panel
 
-The backend provides direct-transfer and multi-leg gravity-assist planning, including `POST /trajectory/lambert` and `POST /trajectory/porkchop`. The page's Mission planner panel calls these, falling back to the local patched-conic planner for route planning when the backend is unreachable. Porkchop best searches 220 days of departures and flight times from 70 days up to 1.6 Hohmann flight times (900 days at least, 3,720 at most, and no arrival after 2050); it prints the window it searched and says when the best point lies on the longest flight time. Plotted arcs are illustrative curves between the computed departure and arrival positions, not propagated conics. Mission plan uses the backend's default vehicle, which currently closes no round trip.
+The backend provides direct-transfer and multi-leg gravity-assist planning, including `POST /trajectory/lambert` and `POST /trajectory/porkchop`. The page's Mission planner panel calls these. Plotted arcs illustrate the computed endpoints. Mission plan uses the backend's default vehicle, which currently closes no round trip.
+
+**Porkchop best** normally searches 220 days of departures. Flight times start at 70 days and extend to 1.6 Hohmann transfer times, with a maximum between 900 and 3,720 days. Near the 2050-01-01 TDB arrival limit the planner shortens the search. It needs at least 75.5 days remaining to compare two departure dates and two flight times. It prints the window searched and flags a best point at the longest flight time.
 
 ### Mission planner API
 
