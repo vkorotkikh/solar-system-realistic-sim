@@ -33,6 +33,8 @@ export interface LazyMoonManifest {
 }
 export interface LazyMoonLoaderOptions {
   fetch?: typeof globalThis.fetch;
+  /** Lifetime of this loader, separate from each request's timeout. */
+  signal?: AbortSignal;
   baseUrl?: string;
   /** Accounted JSON bytes, not a claim about JavaScript object heap overhead. */
   maxCacheBytes?: number;
@@ -144,13 +146,20 @@ export function createLazyMoonEphemerisLoader(options: LazyMoonLoaderOptions = {
   let manifestPromise: Promise<LazyMoonManifest> | undefined;
 
   async function boundedBytes(url: string, limit: number, exact?: number): Promise<Uint8Array> {
+    const owner = options.signal;
+    owner?.throwIfAborted();
     const controller = new AbortController();
     let response: Response | undefined;
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
     const timeoutError = new Error(`Moon ephemeris request timed out: ${url}`);
     let timer: ReturnType<typeof setTimeout>;
+    let cancel!: () => void;
     const deadline = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => { reject(timeoutError); controller.abort(timeoutError); }, requestTimeoutMs);
+      // A custom fetch or body reader may ignore abort. End the wait as well.
+      const stop = (reason: unknown) => { reject(reason); controller.abort(reason); };
+      cancel = () => stop(owner?.reason);
+      owner?.addEventListener('abort', cancel, { once: true });
+      timer = setTimeout(() => stop(timeoutError), requestTimeoutMs);
     });
     try {
       response = await Promise.race([Promise.resolve(fetcher(url, {
@@ -158,8 +167,8 @@ export function createLazyMoonEphemerisLoader(options: LazyMoonLoaderOptions = {
       })).then(async incoming => {
         // A custom transport may resolve after abort. It still owns no live body.
         if (controller.signal.aborted) {
-          try { await incoming.body?.cancel(controller.signal.reason); } catch { /* preserve timeout */ }
-          throw timeoutError;
+          try { await incoming.body?.cancel(controller.signal.reason); } catch { /* preserve cancellation */ }
+          throw controller.signal.reason;
         }
         return incoming;
       }), deadline]);
@@ -209,6 +218,7 @@ export function createLazyMoonEphemerisLoader(options: LazyMoonLoaderOptions = {
       } catch { /* a cleanup error must not hide the admission/transport failure */ }
       throw error;
     } finally {
+      owner?.removeEventListener('abort', cancel);
       clearTimeout(timer!);
       reader?.releaseLock();
     }
@@ -242,6 +252,7 @@ export function createLazyMoonEphemerisLoader(options: LazyMoonLoaderOptions = {
       const buffer = new ArrayBuffer(raw.byteLength);
       new Uint8Array(buffer).set(raw);
       const digest = await sha256Hex(buffer);
+      options.signal?.throwIfAborted();
       if (digest !== entry.sha256) throw new Error(`Moon shard integrity failure: ${key}`);
       const artifact = parseMoonEphemerisArtifact(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw)));
       const body = artifact.bodies[key];

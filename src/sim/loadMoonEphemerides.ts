@@ -19,23 +19,26 @@ export async function loadAllMoonEphemerides(
   const concurrency = lazyOptions.maxConcurrentRequests ?? 8;
   const fitted: Record<string, GeneratedMoonChebyshevEphemeris> = {};
   const failures: unknown[] = [];
-  let open = true;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const budget = new Promise<void>(resolve => { timer = setTimeout(resolve, budgetMs); });
+  if (lazyOptions.signal?.aborted) return bodies;
+  const budget = new AbortController();
+  const signal = lazyOptions.signal ? AbortSignal.any([lazyOptions.signal, budget.signal]) : budget.signal;
+  const timer = setTimeout(() => budget.abort(), budgetMs);
+  const stopped = new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
   const fetchAll = async () => {
     const { createLazyMoonEphemerisLoader } = await import('./lazyMoonEphemerides');
     // One worker per loader slot, so no request waits inside the loader past the budget.
-    const loader = createLazyMoonEphemerisLoader({ ...lazyOptions, maxConcurrentRequests: concurrency });
+    const loader = createLazyMoonEphemerisLoader({ ...lazyOptions, signal, maxConcurrentRequests: concurrency });
     const named = new Set([...MAJOR_MOONS].map(name => name.toLowerCase()));
     const queue = Object.keys((await loader.getManifest()).bodies)
       .filter(key => !(key in bodies))
       .sort((a, b) => Number(named.has(b)) - Number(named.has(a)));
     const worker = async () => {
-      while (open && queue.length > 0) {
+      while (!signal.aborted && queue.length > 0) {
         const key = queue.shift()!;
-        for (let attempt = 1; attempt <= 2 && open; attempt += 1) {
+        for (let attempt = 1; attempt <= 2 && !signal.aborted; attempt += 1) {
           try {
-            Object.assign(fitted, await loader.load([key]));
+            const result = await loader.load([key]);
+            if (!signal.aborted) Object.assign(fitted, result);
             break;
           } catch (error) {
             if (attempt === 2) failures.push(error);
@@ -46,15 +49,15 @@ export async function loadAllMoonEphemerides(
     await Promise.all(Array.from({ length: concurrency }, worker));
   };
   try {
-    await Promise.race([fetchAll(), budget]);
+    await Promise.race([fetchAll(), stopped]);
   } catch (error) {
     failures.push(error); // the manifest itself: keep the bundled fits
   } finally {
-    open = false;
     clearTimeout(timer);
+    budget.abort();
   }
   const loaded = Object.keys(fitted).length;
-  if (failures.length > 0 || loaded < 410) {
+  if (!lazyOptions.signal?.aborted && (failures.length > 0 || loaded < 410)) {
     console.warn(`[moons] ${loaded} of 410 moon shards loaded within ${budgetMs} ms; the other moons use mean elements.`,
       failures[0] ?? '');
   }

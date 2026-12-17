@@ -260,7 +260,7 @@ function ownDisposable<T extends { dispose(): void }>(value: T): T {
 let showMoons: boolean = true;
 const { loadAllMoonEphemerides } = await import('./sim/loadMoonEphemerides');
 if (startup.signal.aborted || !recovery.available) return;
-const moonEphemerides = await loadAllMoonEphemerides().catch((error: unknown) => {
+const moonEphemerides = await loadAllMoonEphemerides({ signal: startup.signal }).catch((error: unknown) => {
   console.warn('[moons] fitted ephemerides unavailable; using mean elements:', error);
   return undefined;
 });
@@ -625,15 +625,14 @@ const moonBodies = catalog.bodies.filter((b) => b.type === 'moon')
   .sort((a, b) => Number(Boolean(b.isMajor)) - Number(Boolean(a.isMajor)) || a.name.localeCompare(b.name));
 
 // Named moons get a real map where one is bundled and a generated one otherwise.
-const curatedMoonTextures = new MoonTexturePipeline({
+const curatedMoonTextures = ownDisposable(new MoonTexturePipeline({
   textureLoader,
   configureTexture: (texture) => {
     configureLoadedTexture(texture);
     texture.wrapS = RepeatWrapping;
     texture.needsUpdate = true;
   },
-});
-startup.defer(() => { for (const texture of curatedMoonTextures.cache.values()) texture.dispose(); });
+}));
 for (const body of moonBodies) {
   const mesh = bodyMeshes.get(body.id);
   if (!body.isMajor || !(mesh?.material instanceof MeshStandardMaterial)) continue;

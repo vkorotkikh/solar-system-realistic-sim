@@ -32,6 +32,7 @@ function defaultConfigureTexture(texture: Texture): void {
 }
 
 export class MoonTexturePipeline {
+  private readonly lifetime = new AbortController();
   textureLoader: TextureLoader | null;
   configureTexture: (texture: Texture) => void;
   cache: Map<string, Texture>;
@@ -58,12 +59,23 @@ export class MoonTexturePipeline {
     return Boolean(this.sourceForBody(body));
   }
 
+  /** Consumer cancellation leaves a shared load intact. Page shutdown retires the whole cache. */
+  dispose(): void {
+    if (this.lifetime.signal.aborted) return;
+    this.lifetime.abort();
+    for (const texture of this.cache.values()) texture.dispose();
+    this.cache.clear();
+    this.inFlight.clear();
+    this.failedKeys.clear();
+  }
+
   requestTexture(
     body: MoonBody,
     onReady: ((texture: Texture, source: CatalogEntry) => void) | null = null,
     signal: AbortSignal | null = null
   ): Texture | null {
-    if (signal?.aborted) return null;
+    const owner = this.lifetime.signal;
+    if (owner.aborted || signal?.aborted) return null;
 
     const source = this.sourceForBody(body);
     if (!source || !source.publicPath || !this.textureLoader) {
@@ -81,28 +93,45 @@ export class MoonTexturePipeline {
     if (!this.inFlight.has(source.key)) {
       const loader = this.textureLoader;
       const configureFn = this.configureTexture;
-      const loadPromise = new Promise<Texture>((resolve, reject) => {
+      let cancel!: () => void;
+      const loadPromise = new Promise<Texture | null>((resolve, reject) => {
+        // Three's TextureLoader cannot abort the transfer. Release waiters now
+        // and dispose the texture if its callback arrives after shutdown.
+        cancel = () => resolve(null);
+        owner.addEventListener('abort', cancel, { once: true });
         loader.load(
           source.publicPath,
           (texture: Texture) => {
-            configureFn(texture);
-            resolve(texture);
+            if (owner.aborted) texture.dispose();
+            else resolve(texture);
           },
           undefined,
           reject
         );
       })
         .then((texture) => {
+          if (!texture) return null;
+          try {
+            if (!owner.aborted) configureFn(texture);
+          } catch (error) {
+            texture.dispose();
+            throw error;
+          }
+          // Shutdown can also happen between load and this promise reaction.
+          if (owner.aborted) { texture.dispose(); return null; }
           this.cache.set(source.key, texture);
-          this.inFlight.delete(source.key);
           return texture;
         })
         .catch((): null => {
-          this.inFlight.delete(source.key);
-          this.failedKeys.add(source.key);
+          if (!owner.aborted) this.failedKeys.add(source.key);
           return null;
+        })
+        .finally(() => {
+          owner.removeEventListener('abort', cancel);
+          this.inFlight.delete(source.key);
         });
 
+      if (owner.aborted) return null;
       this.inFlight.set(source.key, loadPromise);
     }
 
@@ -116,7 +145,7 @@ export class MoonTexturePipeline {
       if (signal?.aborted) release();
 
       this.inFlight.get(source.key)!.then((texture) => {
-        const callback = signal?.aborted ? null : onReady;
+        const callback = owner.aborted || signal?.aborted ? null : onReady;
         // Release the captured callback and listener before calling user code.
         release();
         if (texture && callback) {
