@@ -424,24 +424,33 @@ def run_agent(request: AgentRequest, *, model: str, provider: Provider,
         return report(status="stopped", code=code, reply={"kind": "answer", "text": STOP_TEXT[code], "options": []},
                       show=None, actions=[], check=None)
 
-    while True:
+    def remaining_seconds() -> float:
         if cancel.is_set():
             raise PlanningCancelled("The agent prompt was cancelled")
-        if model_calls == MAX_MODEL_CALLS or deadline - time.monotonic() < MIN_MODEL_CALL_S:
+        return deadline - time.monotonic()
+
+    while True:
+        timeout_s = remaining_seconds()
+        if model_calls == MAX_MODEL_CALLS or timeout_s < MIN_MODEL_CALL_S:
             return stopped("limit")
         try:
             reply = provider(model=model, system=SYSTEM_PROMPT, tools=TOOLS, answer_schema=ANSWER_SCHEMA,
-                             turns=tuple(turns), timeout_s=deadline - time.monotonic())
+                             turns=tuple(turns), timeout_s=timeout_s, cancel_event=cancel)
         except ProviderError as exc:
             exc.model_replies = model_calls
             raise
+        # A reply can race cancellation or the deadline. Count its usage before discarding it.
         model_calls += 1
         usage.update(reply.usage)
         models.update([reply.model] if reply.model else [])
+        if remaining_seconds() <= 0.0:
+            return stopped("limit")
         turns.append(reply)
         if reply.stop == "tool_use" and reply.tool_calls:
             results = []
             for call in reply.tool_calls:
+                if remaining_seconds() <= 0.0:
+                    return stopped("limit")
                 if tool_calls == MAX_TOOL_CALLS:
                     results.append((call.id, json.dumps({"error": TOOL_LIMIT_NOTE}), True))
                     continue
@@ -456,7 +465,7 @@ def run_agent(request: AgentRequest, *, model: str, provider: Provider,
             result = "corrected" if problems else "passed"
             break
         problems.append(problem)
-        out_of_room = model_calls == MAX_MODEL_CALLS or deadline - time.monotonic() < MIN_MODEL_CALL_S
+        out_of_room = model_calls == MAX_MODEL_CALLS or remaining_seconds() < MIN_MODEL_CALL_S
         if len(problems) == 2 or out_of_room:
             answer, result = _replacement(answer, toolbox), "replaced"
             break
@@ -465,6 +474,8 @@ def run_agent(request: AgentRequest, *, model: str, provider: Provider,
     if (answer.kind == "answer" and not answer.show_trip_id and not answer.show_plan
             and toolbox.planner_message and toolbox.planner_message not in answer.text):
         answer = answer.model_copy(update={"text": f"{answer.text} {toolbox.planner_message}"})
+    if remaining_seconds() <= 0.0:
+        return stopped("limit")
     return report(status="ok", reply={"kind": answer.kind, "text": answer.text, "options": answer.options},
                   show=toolbox.show(answer.show_trip_id, answer.show_plan), actions=toolbox.actions,
                   check={"result": result, "problems": problems})

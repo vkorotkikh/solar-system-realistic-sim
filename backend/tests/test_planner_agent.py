@@ -9,10 +9,12 @@ objects.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from types import SimpleNamespace
 
@@ -25,6 +27,7 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 import server
+from planner.agent import loop as agent_loop
 from planner.agent import provider_anthropic
 from planner.agent import tools as agent_tools
 from planner.agent.loop import (ANSWER_SCHEMA, MAX_MODEL_CALLS, MAX_TOOL_CALLS, STOP_TEXT, TOOL_LIMIT_NOTE,
@@ -243,6 +246,66 @@ def test_a_cancelled_prompt_stops_before_the_next_model_call() -> None:
     cancel.set()
     with pytest.raises(PlanningCancelled):
         run(Script(), cancel_event=cancel)
+
+
+def test_cancellation_during_a_model_call_discards_its_answer_and_reaches_the_provider() -> None:
+    cancel = threading.Event()
+
+    def interrupted(_turns):
+        cancel.set()
+        return answer("Too late.")
+
+    script = Script(interrupted)
+    with pytest.raises(PlanningCancelled):
+        run(script, cancel_event=cancel)
+    assert script.calls[0]["cancel_event"] is cancel
+
+
+@pytest.mark.parametrize("late_reply", [answer("Too late."), tool("find_place", query="Mars")])
+def test_a_late_model_reply_counts_for_usage_without_running_tools_or_returning_actions(monkeypatch, late_reply) -> None:
+    now = 0.0
+    monkeypatch.setattr(agent_loop, "time", SimpleNamespace(monotonic=lambda: now))
+
+    def delayed(_turns):
+        nonlocal now
+        now = 30.0
+        return late_reply
+
+    script = Script(tool("set_layer", layer="moons", on=False), delayed)
+    reply = run(script, seconds=30.0)
+    assert reply["status"] == "stopped" and reply["code"] == "limit"
+    assert (reply["actions"], reply["show"], reply["check"]) == ([], None, None)
+    assert (reply["usage"]["model_calls"], reply["usage"]["tool_calls"]) == (2, 1)
+    assert reply["usage"]["output_tokens"] == 50 + late_reply.usage["output_tokens"]
+
+
+def test_no_more_tools_start_after_one_uses_the_remaining_prompt_budget(monkeypatch) -> None:
+    now = 0.0
+    monkeypatch.setattr(agent_loop, "time", SimpleNamespace(monotonic=lambda: now))
+
+    def slow_tool(*_args):
+        nonlocal now
+        now = 31.0
+        return "{}", False
+
+    monkeypatch.setattr(Toolbox, "run", slow_tool)
+    reply = run(Script(calls(("find_place", {"query": "Mars"}), ("find_place", {"query": "Earth"}))), seconds=30.0)
+    assert (reply["status"], reply["code"], reply["usage"]["tool_calls"]) == ("stopped", "limit", 1)
+
+
+def test_an_answer_whose_checks_run_past_the_deadline_is_withheld(monkeypatch) -> None:
+    now = 0.0
+    monkeypatch.setattr(agent_loop, "time", SimpleNamespace(monotonic=lambda: now))
+    judge = agent_loop._judge
+
+    def slow_check(*args):
+        nonlocal now
+        now = 31.0
+        return judge(*args)
+
+    monkeypatch.setattr(agent_loop, "_judge", slow_check)
+    reply = run(Script(answer("Hello.")), seconds=30.0)
+    assert reply["status"] == "stopped" and reply["code"] == "limit"
 
 
 def test_actions_come_back_in_the_order_queued() -> None:
@@ -681,6 +744,69 @@ def test_the_strict_schemas_stay_inside_the_apis_limits() -> None:
     assert len(TOOLS) <= 20 and sum(len(node["properties"]) - len(node["required"]) for node in objects) <= 24
 
 
+class SlowBody(httpx2.AsyncByteStream):
+    """A progressing response. Every chunk arrives well within the SDK read timeout."""
+
+    def __init__(self) -> None:
+        self.started = threading.Event()
+        self.closed = threading.Event()
+        self.chunks = 0
+
+    async def __aiter__(self):
+        self.started.set()
+        for _ in range(200):
+            await asyncio.sleep(0.01)
+            self.chunks += 1
+            yield b" "
+        raise AssertionError("provider kept reading after the deadline or disconnect")
+
+    async def aclose(self):
+        self.closed.set()
+
+    def client(self):
+        transport = httpx2.MockTransport(lambda request: httpx2.Response(
+            200, headers={"Content-Type": "application/json"}, stream=self))
+        return anthropic.AsyncAnthropic(api_key="offline", max_retries=0,
+                                        http_client=httpx2.AsyncClient(transport=transport))
+
+
+def test_provider_stops_a_progressing_response_at_the_total_deadline() -> None:
+    body = SlowBody()
+    sdk = body.client()
+    with pytest.raises(ProviderError) as raised:
+        provider_anthropic.call_model(model="m", system="s", tools=(), answer_schema={}, turns=(UserText("hi"),),
+                                      timeout_s=0.25, client=sdk)
+    assert (raised.value.code, raised.value.retryable) == ("model_unreachable", True)
+    assert 1 < body.chunks < 200
+    assert body.closed.is_set() and sdk.is_closed()
+
+
+def test_disconnected_prompt_closes_the_model_stream_and_frees_the_worker() -> None:
+    body = SlowBody()
+    sdk = body.client()
+    owner = server._PromptOwner()
+    guard = threading.BoundedSemaphore(1)
+
+    async def disconnected():
+        return body.started.is_set()
+
+    async def scenario(executor):
+        assert guard.acquire(blocking=False)
+        with pytest.raises(server._RequestOwnerDisconnected):
+            await server._run_request_owned_thread(
+                SimpleNamespace(is_disconnected=disconnected), provider_anthropic.call_model,
+                guard=guard, executor=executor, timeout_seconds=5, owner_context=owner,
+                model="m", system="s", tools=(), answer_schema={}, turns=(UserText("hi"),),
+                timeout_s=4, cancel_event=owner.cancel_event, client=sdk,
+            )
+        assert owner.cancel_event.is_set()
+        assert await asyncio.to_thread(guard.acquire, timeout=1)
+        assert body.closed.is_set() and sdk.is_closed()
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        asyncio.run(scenario(executor))
+
+
 class FakeClient:
     """Records the request and returns a canned SDK message, or raises an SDK error."""
 
@@ -692,7 +818,13 @@ class FakeClient:
         self.options = options
         return self
 
-    def _create(self, **request):
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        pass
+
+    async def _create(self, **request):
         self.request = request
         if isinstance(self.outcome, Exception):
             raise self.outcome
@@ -766,7 +898,7 @@ def test_missing_credentials_are_a_credentials_error_before_any_request(monkeypa
     monkeypatch.setenv("HOME", str(tmp_path))  # no `ant auth login` profile either
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     sent: list = []
-    sdk = anthropic.Anthropic(max_retries=0, http_client=httpx2.Client(
+    sdk = anthropic.AsyncAnthropic(max_retries=0, http_client=httpx2.AsyncClient(
         transport=httpx2.MockTransport(lambda request: sent.append(request) or httpx2.Response(500))))
     with pytest.raises(ProviderError) as raised:
         provider_anthropic.call_model(model="m", system="s", tools=TOOLS, answer_schema={}, turns=(UserText("hi"),),
@@ -778,19 +910,17 @@ def test_missing_credentials_are_a_credentials_error_before_any_request(monkeypa
     anthropic.CredentialsError("profile 'default' has expired"),
     _status(anthropic.AuthenticationError, 401),
 ])
-def test_a_credentials_failure_drops_the_cached_client_so_a_new_sign_in_is_used(monkeypatch, error) -> None:
+def test_a_credentials_failure_allows_a_new_sign_in_on_the_next_call(monkeypatch, error) -> None:
     built: list = []
 
     def build(**options):
         built.append(options)
         return FakeClient(error)
 
-    monkeypatch.setattr(provider_anthropic.anthropic, "Anthropic", build)
-    provider_anthropic._client.cache_clear()
+    monkeypatch.setattr(provider_anthropic.anthropic, "AsyncAnthropic", build)
     for _ in range(2):
         with pytest.raises(ProviderError) as raised:
             provider_anthropic.call_model(model="m", system="s", tools=TOOLS, answer_schema={},
                                           turns=(UserText("hi"),), timeout_s=5.0)
         assert raised.value.code == "model_credentials"
-    provider_anthropic._client.cache_clear()
     assert len(built) == 2  # the second prompt built a fresh client, which reads a new `ant auth login`

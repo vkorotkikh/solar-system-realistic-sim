@@ -304,7 +304,9 @@ prompt makes at most 6 model calls and 8 tool calls in 30 seconds, and a
 prompt is at most 2,000 characters. The whole request, with the conversation,
 is at most 32 KiB (`max_request_bytes` in `GET /planner/capabilities`), so a
 long conversation drops its oldest turns. The agent's searches share the
-planner's two search slots with the HTTP search routes.
+planner's two search slots with the HTTP search routes. The prompt deadline
+also covers slow model responses. Disconnecting cancels the pending request,
+and its worker slot becomes available once cleanup finishes.
 
 In the default local profile the agent answers only a direct loopback request
 from this machine, with a loopback `Host` and, from a browser, an `Origin` listed in

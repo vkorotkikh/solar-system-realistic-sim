@@ -13,11 +13,14 @@ fallback, such as Claude Haiku 5.5, returns the refusal unchanged).
 
 from __future__ import annotations
 
-import functools
+import asyncio
 import logging
+import threading
+import time
 
 import anthropic
 from anthropic.lib.credentials import WorkloadIdentityError
+from trajectory.budget import PlanningCancelled
 
 from .loop import AssistantText, ModelReply, ProviderError, ToolCall, ToolResults, UserText
 
@@ -28,16 +31,7 @@ _log = logging.getLogger(__name__)
 BETAS = ["server-side-fallback-2026-07-01"]
 
 
-@functools.cache
-def _client() -> anthropic.Anthropic:
-    # The loop owns the time budget, so the SDK does not retry inside it.
-    return anthropic.Anthropic(max_retries=0)
-
-
 def _credentials_error(problem: str) -> ProviderError:
-    """A credentials failure. The cached client is dropped, so the next prompt reads a new `ant auth login`;
-    a new ANTHROPIC_API_KEY reaches only a restarted backend."""
-    _client.cache_clear()
     return ProviderError("model_credentials", f"{problem} Set ANTHROPIC_API_KEY and restart the backend, or sign "
                          "in with `ant auth login`.", retryable=False)
 
@@ -54,11 +48,36 @@ def _message(turn) -> dict:
     return {"role": "assistant", "content": turn.replay}  # a ModelReply: its blocks, thinking included, unchanged
 
 
+async def _request(client, deadline: float, timeout_s: float, cancel_event: threading.Event | None, **params):
+    # The SDK timeout limits individual reads. A stream of small chunks can
+    # keep making progress past the prompt deadline. The worker owns this
+    # loop and client until the request and its transport have both unwound.
+    async with client or anthropic.AsyncAnthropic(max_retries=0) as sdk:
+        request = asyncio.create_task(sdk.with_options(timeout=timeout_s).beta.messages.create(**params))
+        try:
+            while True:
+                if cancel_event is not None and cancel_event.is_set():
+                    raise PlanningCancelled("The agent prompt was cancelled")
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError
+                if request.done():
+                    return request.result()
+                # A threading.Event belongs to the HTTP owner on another loop.
+                wait = remaining if cancel_event is None else min(remaining, 0.05)
+                await asyncio.wait((request,), timeout=wait)
+        finally:
+            request.cancel()
+            await asyncio.gather(request, return_exceptions=True)
+
+
 def call_model(*, model: str, system: str, tools, answer_schema: dict, turns, timeout_s: float,
-               client: anthropic.Anthropic | None = None) -> ModelReply:
-    """One Messages API call over the conversation so far."""
+               cancel_event: threading.Event | None = None, client: anthropic.AsyncAnthropic | None = None) -> ModelReply:
+    """One Messages API call from a synchronous planner worker. Each call owns its client."""
+    deadline = time.monotonic() + timeout_s
     try:
-        response = (client or _client()).with_options(timeout=timeout_s).beta.messages.create(
+        response = asyncio.run(_request(
+            client, deadline, timeout_s, cancel_event,
             model=model,
             max_tokens=MAX_TOKENS,
             betas=BETAS,
@@ -69,8 +88,8 @@ def call_model(*, model: str, system: str, tools, answer_schema: dict, turns, ti
                     "strict": True} for tool in tools],
             output_config={"effort": "low", "format": {"type": "json_schema", "schema": answer_schema}},
             messages=[_message(turn) for turn in turns],
-        )
-    except anthropic.APIConnectionError as exc:  # timeouts included
+        ))
+    except (TimeoutError, anthropic.APIConnectionError) as exc:
         raise ProviderError("model_unreachable", "The model provider could not be reached in time.",
                             retryable=True) from exc
     except anthropic.RateLimitError as exc:
