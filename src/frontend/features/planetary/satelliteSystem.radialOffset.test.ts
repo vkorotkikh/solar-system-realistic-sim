@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Group, Vector3 } from 'three';
+import { Group, Line3, Vector3 } from 'three';
+import { AU_KM } from '../../../constants';
 import { OrbitalSatelliteSystem } from './satelliteSystem';
 
 const JD = 2461352.5;
@@ -53,4 +54,36 @@ describe('OrbitalSatelliteSystem.dispose', () => {
     expect(system.group.children).toHaveLength(0);
     expect(disposed).toHaveBeenCalled();
   });
+});
+
+it.each(['equatorial', 'ecliptic'])('keeps the %s guide on the moving J2 plane through time and mode changes', async frame => {
+  const system = new OrbitalSatelliteSystem({
+    useInstancing: false, tleSources: {},
+    catalogSatellites: [{ id: 'iss-fixture', name: 'ISS fixture', epochJd: JD, aKm: 6788, e: 0.00057,
+      iDeg: 51.64, ascendingNodeDeg: 31.2, argPeriapsisDeg: 145.3, meanAnomalyDeg: 325.7,
+      meanMotionRevDay: 15.49, frame }]
+  });
+  await system.initialize();
+  const line = system.orbitLineById.get('iss-fixture')!;
+  const positions = line.geometry.getAttribute('position');
+  const segment = new Line3();
+  const point = new Vector3();
+  for (const j2 of [true, false, true]) {
+    system.setJ2Enabled(j2);
+    for (const days of [4, 30, -4, 0]) {
+      system.update(JD + days);
+      system.group.updateMatrixWorld(true);
+      const marker = markerAt(system);
+      let miss = Infinity;
+      for (let i = 1; i < positions.count; i++) {
+        segment.start.fromBufferAttribute(positions, i - 1).applyMatrix4(line.matrixWorld);
+        segment.end.fromBufferAttribute(positions, i).applyMatrix4(line.matrixWorld);
+        segment.closestPointToPoint(marker, true, point);
+        miss = Math.min(miss, marker.distanceTo(point) * AU_KM);
+      }
+      // Maximum sagitta for a 6788 km circle with 180 segments is 1.034 km.
+      expect(miss).toBeLessThan(1.04);
+    }
+  }
+  system.dispose();
 });

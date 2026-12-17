@@ -12,6 +12,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   Object3D,
+  Quaternion,
   Sprite,
   SpriteMaterial,
   SphereGeometry,
@@ -27,6 +28,7 @@ import {
   PRIMARY_MODELS,
   meanMotionFromSemimajorAxis,
   propagateAroundPrimary,
+  satelliteAnglesAt,
   semimajorAxisFromMeanMotion,
   type PrimaryModel,
   type PropagatedSatellite
@@ -36,6 +38,8 @@ const TWO_PI = Math.PI * 2;
 const DEG_TO_RAD = Math.PI / 180;
 const DAY_SECONDS = 86_400;
 const TLE_DEADLINE_MS = 10_000;
+const X_AXIS = new Vector3(1, 0, 0);
+const Z_AXIS = new Vector3(0, 0, 1);
 
 const DEFAULT_TLE_SOURCES_EARTH = {
   stations: 'https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=tle',
@@ -591,6 +595,7 @@ export class OrbitalSatelliteSystem {
   private disposed = false;
   private initialization?: Promise<void>;
   private download?: AbortController;
+  private readonly rotationScratch = new Quaternion();
   lastError: string | null;
   /** Set when the drawn orbits are not the complete current download: the page shows it. */
   dataNote: string | null = null;
@@ -930,21 +935,20 @@ export class OrbitalSatelliteSystem {
   createOrbitLine(satellite: NormalizedSatellite): Line {
     const segments = satellite.category === 'geo' ? 220 : satellite.category === 'nrho' ? 280 : 180;
     const positions = new Float32Array((segments + 1) * 3);
-    const point = new Vector3();
-    const periodDays = satellite.meanMotionRevDay > 0 ? 1 / satellite.meanMotionRevDay : 1;
-
+    // Keep the ellipse in its orbital plane. J2 rotates that plane and the
+    // periapsis, so the vertices and radial offset can stay fixed.
+    const a = satellite.aKm / AU_KM;
+    const b = a * Math.sqrt(1 - satellite.e ** 2);
     for (let i = 0; i <= segments; i += 1) {
-      const tJd = satellite.epochJd + (periodDays * i) / segments;
-      propagateAroundPrimary(satellite, tJd, false, this.primaryModel, point);
-      positions[i * 3] = point.x;
-      positions[i * 3 + 1] = point.y;
-      positions[i * 3 + 2] = point.z;
+      const anomaly = TWO_PI * i / segments;
+      positions[i * 3] = a * (Math.cos(anomaly) - satellite.e);
+      positions[i * 3 + 1] = b * Math.sin(anomaly);
     }
 
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
 
-    return new Line(
+    const line = new Line(
       geometry,
       new LineBasicMaterial({
         color: new Color(markerColor(satellite.category, this.markerColorOverrides)),
@@ -952,6 +956,17 @@ export class OrbitalSatelliteSystem {
         opacity: satellite.category === 'geo' ? 0.34 : 0.42
       })
     );
+    this.orientOrbitLine(line, satellite, satellite.epochJd);
+    return line;
+  }
+
+  private orientOrbitLine(line: Line, satellite: NormalizedSatellite, jd: number): void {
+    const { raan, argPeriapsis } = satelliteAnglesAt(satellite, jd, this.useJ2, this.primaryModel);
+    const tilt = satellite.frame === 'ecliptic' ? 0 : this.primaryModel.obliquityRad;
+    line.quaternion.setFromAxisAngle(X_AXIS, -tilt)
+      .multiply(this.rotationScratch.setFromAxisAngle(Z_AXIS, raan))
+      .multiply(this.rotationScratch.setFromAxisAngle(X_AXIS, satellite.iRad))
+      .multiply(this.rotationScratch.setFromAxisAngle(Z_AXIS, argPeriapsis));
   }
 
   setVisible(visible: boolean): void {
@@ -1186,6 +1201,12 @@ export class OrbitalSatelliteSystem {
     if (!this.initialized) return;
 
     this.updateJdRateEstimate(jd);
+    if (this.showOrbits) {
+      for (const satellite of this.satellites) {
+        const line = this.orbitLineById.get(satellite.id);
+        if (line) this.orientOrbitLine(line, satellite, jd);
+      }
+    }
 
     let usedWorkerSnapshot = false;
     if (this.useWorkerPropagation && this.workerReady) {

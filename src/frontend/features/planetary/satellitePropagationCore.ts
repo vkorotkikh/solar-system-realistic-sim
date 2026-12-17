@@ -107,13 +107,13 @@ export function toEcliptic(
   return out;
 }
 
-export function propagateAroundPrimary(
+/** The marker and its instantaneous orbital plane use the same secular changes. */
+export function satelliteAnglesAt(
   satellite: PropagatedSatellite,
   jd: number,
   applyJ2: boolean,
-  primaryModel: PrimaryModel,
-  outPositionAu: MutableVec3Like
-): MutableVec3Like {
+  primaryModel: PrimaryModel
+) {
   const dtSec = (jd - satellite.epochJd) * DAY_SECONDS;
 
   const e = satellite.e;
@@ -141,6 +141,18 @@ export function propagateAroundPrimary(
     meanAnomaly += mDotJ2 * dtSec;
   }
 
+  return { raan, argPeriapsis, meanAnomaly };
+}
+
+export function propagateAroundPrimary(
+  satellite: PropagatedSatellite,
+  jd: number,
+  applyJ2: boolean,
+  primaryModel: PrimaryModel,
+  outPositionAu: MutableVec3Like
+): MutableVec3Like {
+  const { aKm: a, e, iRad: i } = satellite;
+  const { raan, argPeriapsis, meanAnomaly } = satelliteAnglesAt(satellite, jd, applyJ2, primaryModel);
   const eccentricAnomaly = solveKepler(normalizeRadians(meanAnomaly), e, 1e-9, 24);
   const cosE = Math.cos(eccentricAnomaly);
   const sinE = Math.sin(eccentricAnomaly);
