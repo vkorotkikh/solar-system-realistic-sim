@@ -850,6 +850,34 @@ class FakeClient:
         return self.outcome
 
 
+def test_a_completed_sdk_reply_at_the_deadline_still_costs_one_prompt(agent_on, monkeypatch) -> None:
+    # Advance only the planner clocks. The HTTP owner and asyncio keep their real clocks.
+    now = 0.0
+    clock = SimpleNamespace(monotonic=lambda: now)
+    monkeypatch.setattr(agent_loop, "time", clock)
+    monkeypatch.setattr(provider_anthropic, "time", clock)
+
+    class LateClient(FakeClient):
+        async def _create(self, **request):
+            nonlocal now
+            reply = await super()._create(**request)
+            now += self.options["timeout"] + 0.001  # parsing finishes just after the deadline
+            return reply
+
+    message = BetaMessage.model_validate({
+        "id": "msg_1", "type": "message", "role": "assistant", "model": "test-model", "stop_reason": "end_turn",
+        "stop_sequence": None, "usage": {"input_tokens": 120, "output_tokens": 30},
+        "content": [{"type": "text", "text": answer("Too late.").text}]})
+    monkeypatch.setattr(provider_anthropic.anthropic, "AsyncAnthropic", lambda **kwargs: LateClient(message))
+    agent_on(provider_anthropic.call_model, limit=1)
+    response = client.post("/planner/agent", json=BODY)
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert (result["status"], result["code"], result["actions"]) == ("stopped", "limit", [])
+    assert (result["usage"]["model_calls"], result["usage"]["output_tokens"]) == (1, 30)
+    assert client.post("/planner/agent", json=BODY).status_code == 429
+
+
 def test_the_provider_sends_strict_tools_and_the_answer_schema_and_parses_tool_calls() -> None:
     earlier = ModelReply("tool_use", replay=[{"type": "thinking", "thinking": "", "signature": "sig-1"},
                                              {"type": "tool_use", "id": "toolu_1", "name": "find_place",

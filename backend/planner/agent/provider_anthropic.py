@@ -56,13 +56,15 @@ async def _request(client, deadline: float, timeout_s: float, cancel_event: thre
         request = asyncio.create_task(sdk.with_options(timeout=timeout_s).beta.messages.create(**params))
         try:
             while True:
+                # Count a completed reply even if parsing crossed the deadline.
+                # The agent checks its budget again before acting on the reply.
+                if request.done():
+                    return request.result()
                 if cancel_event is not None and cancel_event.is_set():
                     raise PlanningCancelled("The agent prompt was cancelled")
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     raise TimeoutError
-                if request.done():
-                    return request.result()
                 # A threading.Event belongs to the HTTP owner on another loop.
                 wait = remaining if cancel_event is None else min(remaining, 0.05)
                 await asyncio.wait((request,), timeout=wait)
