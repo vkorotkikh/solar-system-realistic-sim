@@ -60,7 +60,7 @@ import {
 } from './frontend/features/solar/sunVisuals';
 import { SolarFlareManager } from './frontend/features/solar/solarFlares';
 import { CORONAL_LINE_COUNT } from './frontend/features/solar/solarFeatureSlots';
-import { createMagneticFieldLines, disposeMagneticFieldGroup, updateMagneticFieldLines } from './frontend/features/solar/solarMagnetics';
+import { createSolarMagneticTransition } from './frontend/features/solar/solarMagneticTransition';
 import {
   clampUnit,
   finiteOrNull,
@@ -207,7 +207,6 @@ export function createSunController({
 }: CreateSunControllerOptions) {
   let sunSurfaceMaterial: ShaderMaterial | null = null;
   let sunCoronaMaterial: ShaderMaterial | null = null;
-  let sunVisualNode: Object3D | null = null;
   let sunSpinGroup: Group | null = null;
   let solarLayerFrames: SolarLayerFrames = {};
   let sunGlowSprite: Sprite | null = null;
@@ -216,10 +215,7 @@ export function createSunController({
   let sunCoronaMesh: Mesh<BufferGeometry, ShaderMaterial> | null = null;
   let sunFlareGroup: Group | null = null;
   let solarFlareManager: SolarFlareManager | null = null;
-  let sunMagneticFieldGroup: Group | null = null;
-  let sunMagneticFieldSignature: string | null = null;
-  /** Frame of the backend lines the field group was built from; null for the analytic field. */
-  let sunMagneticFieldFrame: SolarFrameContext | null = null;
+  let magneticField: ReturnType<typeof createSolarMagneticTransition> | null = null;
   let sunCoronalLoopGroup: Group | null = null;
   let sunParkerSpiralGroup: Group | null = null;
   let sunSolarWindLayer: Points | null = null;
@@ -244,6 +240,7 @@ export function createSunController({
   let currentSolarStateWanted = false;
   let solarPhysicsFeatureSetCurrent: SolarFeatureSet | null = null;
   let solarPhysicsFeatureSetTarget: SolarFeatureSet | null = null;
+  let queuedFeatureSet: SolarFeatureSet | null = null;
   let solarPhysicsBlendStartMs = 0;
   let solarPhysicsRefreshInFlight = false;
   let solarPhysicsRefreshGeneration = 0;
@@ -368,9 +365,16 @@ export function createSunController({
 
   function buildSolarFeatureBlendView() {
     if (solarPhysicsFeatureSetTarget && decorativeMotionSuppressed()) {
-      solarPhysicsFeatureSetCurrent = solarPhysicsFeatureSetTarget;
+      solarPhysicsFeatureSetCurrent = queuedFeatureSet ?? solarPhysicsFeatureSetTarget;
+      queuedFeatureSet = null;
       solarPhysicsFeatureSetTarget = null;
       solarPhysicsBlendStartMs = decorativeTimeSec * 1000;
+    } else if (queuedFeatureSet && decorativeTimeSec * 1000 >= solarPhysicsBlendStartMs + SOLAR_BLEND_MS) {
+      // Advance on the shared endpoint, keeping any elapsed fraction of the next blend.
+      solarPhysicsFeatureSetCurrent = solarPhysicsFeatureSetTarget;
+      solarPhysicsFeatureSetTarget = queuedFeatureSet;
+      queuedFeatureSet = null;
+      solarPhysicsBlendStartMs += SOLAR_BLEND_MS;
     }
     const bv = buildSolarFeatureBlendViewImpl({
       currentFeatureSet: solarPhysicsFeatureSetCurrent,
@@ -478,47 +482,14 @@ export function createSunController({
     });
   }
 
-  /**
-   * What the field group draws (H2.8). Backend lines are keyed on their content and epoch,
-   * because a new solution may replace them at the same epoch and solution ids are not part
-   * of the layer contract. The analytic fallback depends only on activity, so it is keyed on
-   * the quantised activity: brightness-only snapshots and a running clock keep it.
-   */
-  function buildMagneticFieldSignature(activity: number) {
-    const pfss = solarLayerFrames.pfss ? solarPhysicsState?.pfss_field_lines : null;
-    return pfss
-      ? `pfss:${solarPhysicsState?.epoch_jd_tdb}:${JSON.stringify(pfss.lines)}`
-      : `analytic:${Math.round(clampUnit(activity) * 12)}`;
+  function drawMagneticField(jd = simState.julianDate, skipBlend = decorativeMotionSuppressed()) {
+    magneticField?.update(jd, decorativeTimeSec, finiteOrNull(activityEase.shown) ?? 0.5, isMagneticFieldEnabled(), skipBlend);
   }
 
-  function rebuildMagneticFieldLines(force = false, activityOverride: number | null | undefined = null) {
-    if (!sunVisualNode) return;
-    const activity = resolveMagneticFieldActivity(
-      activityOverride,
-      solarPhysicsState?.activity_index,
-    );
-    const nextSignature = buildMagneticFieldSignature(activity);
-    if (!force && sunMagneticFieldGroup && sunMagneticFieldSignature === nextSignature) return;
-
-    const nextGroup = createMagneticFieldLines(getSunRadiusAu(), activity, {
-      physicsState: geometryStateFor('pfss')
-    });
-    sunMagneticFieldFrame = solarLayerFrames.pfss ?? null;
-    applySolarGeometryFrame(nextGroup, sunMagneticFieldFrame ?? {
-      inputFrame: 'IAU_SUN', jdTdb: simState.julianDate
-    }, simState.julianDate);
-    nextGroup.userData.solarLayer = 'pfss';
-    nextGroup.userData.solarGeometrySource = solarLayerFrames.pfss ? 'backend_synthetic_uncalibrated' : 'procedural';
-    nextGroup.visible = isMagneticFieldEnabled();
-    nextGroup.userData.bodyId = 'sun-magnetic-field';
-
-    if (sunMagneticFieldGroup?.parent) {
-      sunMagneticFieldGroup.parent.remove(sunMagneticFieldGroup);
-    }
-    disposeMagneticFieldGroup(sunMagneticFieldGroup);
-    sunMagneticFieldGroup = nextGroup;
-    sunMagneticFieldSignature = nextSignature;
-    sunVisualNode.add(nextGroup);
+  function targetMagneticField(activityOverride?: number) {
+    const activity = resolveMagneticFieldActivity(activityOverride, solarPhysicsState?.activity_index);
+    magneticField?.setTarget(activity, solarLayerFrames.pfss, solarPhysicsState?.pfss_field_lines, decorativeTimeSec * 1000);
+    drawMagneticField();
   }
 
   function maybeRefreshObservationTexture(nowMs = Date.now(), force = false) {
@@ -621,7 +592,6 @@ export function createSunController({
     sunGeometry: BufferGeometry;
     meshRotationOffsetRad?: number;
   }) {
-    sunVisualNode = node;
     sunSpinGroup = spinGroup;
     const sunRadiusAu = getSunRadiusAu();
 
@@ -660,7 +630,9 @@ export function createSunController({
     sunFlareGroup.userData.lockBodySpin = true;
     solarFlareManager = new SolarFlareManager(sunFlareGroup, spinGroup);
 
-    rebuildMagneticFieldLines(true, 0.5);
+    magneticField?.dispose();
+    magneticField = createSolarMagneticTransition(node, getSunRadiusAu, SOLAR_BLEND_MS);
+    targetMagneticField();
 
     if (sunCoronalLoopGroup?.parent) {
       clearSunCoronalLoopsImpl(sunCoronalLoopGroup);
@@ -682,7 +654,7 @@ export function createSunController({
     node.add(sunParkerSpiralGroup);
     applySolarGeometryFrame(sunParkerSpiralGroup, { inputFrame: 'SOLAR_EQUATORIAL_J2000', jdTdb: simState.julianDate });
     updateSunParkerSpiralFromPhysicsStateImpl(
-      sunParkerSpiralGroup, geometryStateFor('parker'), sunRadiusAu, 6, 120, 0, camera
+      sunParkerSpiralGroup, geometryStateFor('parker'), sunRadiusAu, 6, 120, decorativeTimeSec, camera, !decorativeMotionSuppressed()
     );
 
     // Radial wind shares the Parker data and frozen frame, with independent visibility.
@@ -833,15 +805,7 @@ export function createSunController({
     }
 
     observedFieldLayer?.update(julianDate);
-    if (sunMagneticFieldGroup) {
-      // Analytic lines live in the turning body frame. Backend lines are frozen at their snapshot
-      // epoch and carried with the Sun's rotation, so they stay on the surface between snapshots.
-      applySolarGeometryFrame(sunMagneticFieldGroup, sunMagneticFieldFrame ?? { inputFrame: 'IAU_SUN', jdTdb: julianDate }, julianDate);
-      sunMagneticFieldGroup.visible = isMagneticFieldEnabled();
-      if (sunMagneticFieldGroup.visible) {
-        updateMagneticFieldLines(sunMagneticFieldGroup, timeSec, effectiveActivity);
-      }
-    }
+    drawMagneticField(julianDate, skipBlend);
 
     // Loops and eruption particles are drawn in the body frame: turn them with the Sun. One
     // orientation serves both; their frame bookkeeping was set once in initSunVisuals.
@@ -851,7 +815,9 @@ export function createSunController({
       sunEruptionLayer?.quaternion.setFromRotationMatrix(bodyToEcliptic);
     }
     drawCoronalLoops(solarBlendView, sunRadiusAu, activeObservationChannel);
-    updateSunParkerSpiralFromPhysicsStateImpl(sunParkerSpiralGroup, geometryStateFor('parker'), sunRadiusAu, 6, 120, timeSec, camera);
+    updateSunParkerSpiralFromPhysicsStateImpl(
+      sunParkerSpiralGroup, geometryStateFor('parker'), sunRadiusAu, 6, 120, timeSec, camera, !skipBlend
+    );
     updateSolarWind(sunRadiusAu);
 
     const glowPulse = 1 + Math.sin(timeSec * 1.7) * 0.035 + effectiveActivity * 0.045;
@@ -893,6 +859,24 @@ export function createSunController({
 
   /** Blend loops and eruptions from what is drawn now to `next` (H2.9). */
   function blendFeatureSetsTo(next: SolarFeatureSet) {
+    queuedFeatureSet = null;
+    const target = solarPhysicsFeatureSetTarget;
+    if (target && next.features.length && !decorativeMotionSuppressed()) {
+      // Forced refreshes can deliver the exact same snapshot before its fade finishes.
+      // Compare normalized display fields only, including rank and region birth IDs.
+      if (target.epochJd === next.epochJd && target.features.length === next.features.length
+          && JSON.stringify(target.features) === JSON.stringify(next.features)) {
+        solarPhysicsFeatureSetTarget = next;
+        return;
+      }
+      // Allow an immediate interruption, then let that captured display finish its
+      // handover. Repeated early restarts otherwise dim the old slots indefinitely
+      // without any new line crossing its handover point. Only the newest set waits.
+      if (solarPhysicsFeatureSetCurrent?.displaySlots && target.features.length) {
+        queuedFeatureSet = next;
+        return;
+      }
+    }
     if (solarPhysicsFeatureSetTarget) {
       const inFlightBlend = buildSolarFeatureBlendView();
       const blendedSnapshot = materializeSolarFeatureSetFromBlendView(inFlightBlend);
@@ -922,9 +906,9 @@ export function createSunController({
     } else {
       solarPhysicsFeatureSetCurrent = null;
       solarPhysicsFeatureSetTarget = null;
+      queuedFeatureSet = null;
     }
-    // Rebuilds only when the drawn field changed (see buildMagneticFieldSignature).
-    rebuildMagneticFieldLines(false, solarPhysicsState.activity_index);
+    targetMagneticField();
   }
 
   /**
@@ -972,7 +956,7 @@ export function createSunController({
     fadingSolarLayerFrames = solarLayerFrames;
     solarPhysicsState = null;
     solarLayerFrames = {};
-    rebuildMagneticFieldLines(false, fallbackSolarActivityFromJulianDate(simState.julianDate));
+    targetMagneticField(fallbackSolarActivityFromJulianDate(simState.julianDate));
     publishSolarDataStatus();
   }
 
@@ -1067,7 +1051,8 @@ export function createSunController({
     }
     // A scale change redraws the same field and loops: keep the field's activity (the cycle
     // model's after a clear) and the loops a cleared state is still fading out.
-    rebuildMagneticFieldLines(true, sunMagneticFieldGroup?.userData.activity);
+    magneticField?.rescale();
+    drawMagneticField();
     observedFieldLayer?.setScale(r);
     const view = buildSolarFeatureBlendView();
     drawCoronalLoops(view, r);
@@ -1075,7 +1060,7 @@ export function createSunController({
     // paths at the same time instead of resetting markers to their origins.
     drawEruptionMarkers(view, r, finiteOrNull(activityEase.shown) ?? fallbackSolarActivityFromJulianDate(simState.julianDate));
     updateSunParkerSpiralFromPhysicsStateImpl(
-      sunParkerSpiralGroup, geometryStateFor('parker'), r, 6, 120, 0, camera
+      sunParkerSpiralGroup, geometryStateFor('parker'), r, 6, 120, decorativeTimeSec, camera, !decorativeMotionSuppressed()
     );
     updateSolarWind(r, true);
   }
@@ -1176,12 +1161,9 @@ export function createSunController({
     publishWindCount(null);
     sunChromosphereLayer = null;
 
-    disposeMagneticFieldGroup(sunMagneticFieldGroup);
-    sunMagneticFieldGroup?.removeFromParent();
-    sunMagneticFieldGroup = null;
-    sunMagneticFieldSignature = null;
+    magneticField?.dispose();
+    magneticField = null;
     observedFieldLayer?.dispose();
-    sunMagneticFieldFrame = null;
     clearSunCoronalLoopsImpl(sunCoronalLoopGroup);
     sunCoronalLoopGroup?.removeFromParent();
     sunCoronalLoopGroup = null;
@@ -1199,7 +1181,6 @@ export function createSunController({
     agnEngine = null;
     gwDisplayer = null;
     warpDisplayer = null;
-    sunVisualNode = null;
     sunSpinGroup = null;
   }
 
@@ -1232,7 +1213,7 @@ export function createSunController({
     getAgnTimeline: () => agnEngine?.getTimeline?.() ?? null,
     getAgnEventPresets: () => agnEngine?.getEventPresets?.() ?? {},
     getAgnSourceCatalog: () => agnEngine?.getSourceCatalog?.() ?? {},
-    get magneticFieldGroup() { return sunMagneticFieldGroup; },
+    get magneticFieldGroup() { return magneticField?.group ?? null; },
     get surfaceMaterial() { return sunSurfaceMaterial; },
 
     resetAgnEvent: () => { agnEngine?.reset(); syncAgnVisuals(); },
