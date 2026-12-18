@@ -1,4 +1,5 @@
 import './style.css';
+import { createSolarRadiationController } from './frontend/features/solar/solarRadiationController';
 import { createPanelController } from './frontend/app/panelController';
 import { createExplorerController } from './frontend/app/explorerController';
 import { createPlannerController } from './frontend/app/plannerController';
@@ -334,6 +335,10 @@ ownDisposable(renderer);
 startup.defer(() => { controls.enabled = false; controls.dispose(); });
 if (startup.signal.aborted || !recovery.available) return;
 const backendBaseUrl = () => runtimeUiConfig.backendOrigin;
+ownDisposable(createSolarRadiationController(
+  elementById<HTMLDetailsElement>('solar-radiation'), elementById('solar-radiation-content'),
+  dom.controlPanel, backendBaseUrl(), () => simState.julianDate,
+));
 const viewportCamera = ownDisposable(createViewportCameraController({ canvas: dom.canvas, actionRoot: dom.cameraTools, camera, controls, onActionApplied: updateZoomStatus }));
 addDefaultLighting(scene);
 
