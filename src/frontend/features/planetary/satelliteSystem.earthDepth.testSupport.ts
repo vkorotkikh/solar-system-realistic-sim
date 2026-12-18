@@ -37,9 +37,13 @@ function ridge(): HeightSource {
 }
 
 export async function probeSatellites() {
-  const scene = new Scene(), camera = new PerspectiveCamera(58, 1.5, 1e-10, 4);
+  const width = 768, height = 512, crop = 16;
+  const scene = new Scene(), camera = new PerspectiveCamera(58, width / height, 1e-10, 4);
+  // Render only the sampled centre to keep SwiftShader fast. The full viewport sets
+  // the rays through those pixels and the apparent size of each marker.
+  camera.setViewOffset(width, height, (width - crop) / 2, (height - crop) / 2, crop, crop);
   const renderer = new WebGLRenderer({ antialias: false });
-  renderer.setSize(768, 512);
+  renderer.setSize(crop, crop);
   const gl = renderer.getContext(), debug = gl.getExtension('WEBGL_debug_renderer_info');
   const gpu = gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER) as string;
   const earth = new Group();
@@ -56,8 +60,8 @@ export async function probeSatellites() {
   tree.setHeightSource(heights);
   function sample() {
     depth.render();
-    const buffer = new Uint8Array(16 * 16 * 4);
-    gl.readPixels(376, 248, 16, 16, gl.RGBA, gl.UNSIGNED_BYTE, buffer);
+    const buffer = new Uint8Array(crop * crop * 4);
+    gl.readPixels(0, 0, crop, crop, gl.RGBA, gl.UNSIGNED_BYTE, buffer);
     return buffer;
   }
 
@@ -93,7 +97,7 @@ export async function probeSatellites() {
             camera.position.copy(earth.position).add(new Vector3(-450 / earthScale.kmPerAu, 0, z));
             camera.lookAt(target.add(earth.position));
           }
-          system.update(JD, { earthScale, camera, viewportHeight: 512 });
+          system.update(JD, { earthScale, camera, viewportHeight: height });
           depth.update(earthScale, undefined, system.nearestForegroundAu);
           tree.update();
 

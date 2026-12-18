@@ -373,8 +373,10 @@ export function createEarthWorkspace<EarthPose = unknown, SolarPose = unknown>(
       shell.removeAttribute('data-wrapped-toolbar');
       telemetry.disconnect();
       terrainSession.disconnect();
-      if (earth.panel.contains(doc.activeElement) || tablist.contains(doc.activeElement)) {
-        (shell.inert ? doc.getElementById('panel-close') : canvas)?.focus({ preventScroll: true });
+      // Unwrapping the Solar controls also detaches the focused field. Move focus first.
+      if (tabs.some(({ panel }) => panel.contains(doc.activeElement)) || tablist.contains(doc.activeElement)) {
+        if (shell.inert) doc.getElementById('panel-close')?.focus();
+        else canvas.focus({ preventScroll: true });
       }
       const terrain = doc.getElementById('earth-terrain-controls');
       if (terrain && anchor.isConnected) anchor.replaceWith(terrain);

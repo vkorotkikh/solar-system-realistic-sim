@@ -130,6 +130,28 @@ test('modal Tab trap, search Escape precedence, backdrop and close use real focu
   await page.locator('#panel-toggle').click();await page.mouse.click(380,300);await expect(page.locator('#panel-toggle')).toBeFocused();
   await page.locator('#panel-toggle').click();await page.locator('#panel-close').click();await expect(page.locator('#panel-toggle')).toBeFocused();
 });
+test('workspace teardown returns focus to a visible close button in a scrolled drawer', async ({ page }) => {
+  await page.setViewportSize({ width: 195, height: 422 });
+  await loadShell(page);
+  const workspace = await page.evaluateHandle(async () => {
+    const url = '/src/frontend/features/earth/earthWorkspace.ts';
+    const { createEarthWorkspace } = await import(url);
+    const view = createEarthWorkspace({
+      canvas: document.getElementById('space-canvas'), enter() {}, leave() {}, reset() {},
+    });
+    view.start();
+    return view;
+  });
+  await page.locator('#panel-toggle').click();
+  const search = page.locator('#body-search');
+  const close = page.locator('#panel-close');
+  await search.focus();
+  await expect(search).toBeFocused();
+  await expect(close).not.toBeInViewport();
+  await workspace.evaluate(view => view.dispose());
+  await expect(close).toBeFocused();
+  await expect(close).toBeInViewport();
+});
 test('focus guarding and empty trap recover to the panel when close is unavailable',async({page})=>{
   await page.setViewportSize({width:390,height:844});await loadShell(page);
   await page.evaluate(()=>{document.querySelectorAll<HTMLElement>('#control-panel button,#control-panel input,#control-panel select,#control-panel summary,#control-panel a').forEach(el=>el.hidden=true);window.__uiFixture.setPanelOpen(true);});
