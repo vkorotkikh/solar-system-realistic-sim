@@ -46,7 +46,9 @@ test('a startup shader failure exposes accessible recovery before any scene draw
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await instrument(page, 'failed-link');
   await page.goto('/');
-  await expect(page.locator('#renderer-unavailable')).toBeVisible();
+  // The failed link is found at warmup, after the whole startup, which preloads Earth's four maps; on SwiftShader
+  // that has taken a CI runner past the 8 s default (run 48202181148).
+  await expect(page.locator('#renderer-unavailable')).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('#renderer-unavailable [role="alert"]')).toContainText('could not finish preparing');
   await expect(page.locator('#renderer-retry')).toBeFocused();
   await expect(page.locator('#session-label')).toHaveText('Visualization unavailable');

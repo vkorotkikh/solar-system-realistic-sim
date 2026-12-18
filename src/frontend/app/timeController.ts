@@ -23,6 +23,8 @@ export interface TimeController {
   bindUi: () => void;
   /** Sets the simulation to a date, as the Now button does for the present. */
   jumpTo: (julianDate: number) => void;
+  /** Set the clock to now and notify, as Now does, without rewriting the planner's dates. */
+  jumpToNow: () => void;
   advanceLocalTime: (deltaSeconds: number) => void;
   updateHud: () => void;
 }
@@ -112,6 +114,11 @@ export function createTimeController({
     onTimeJump?.();
   }
 
+  function jumpToNow() {
+    simState.julianDate = currentJulianDate();
+    onTimeJump?.();
+  }
+
   function bindUi() {
     dom.nowTime?.addEventListener('click', () => jumpTo(currentJulianDate()), { signal });
 
@@ -162,6 +169,7 @@ export function createTimeController({
   return {
     bindUi,
     jumpTo,
+    jumpToNow,
     advanceLocalTime,
     updateHud
   };

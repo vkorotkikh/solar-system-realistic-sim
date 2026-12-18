@@ -58,6 +58,28 @@ map appears to derive from the USGS
 but its exact product was not recorded when it was acquired. Confirm it before
 any release. Sizes and SHA-256 values are in `docs/data/distribution-files.json`.
 
+Earth's four maps there are built by `scripts/build_earth_surface_maps.py` from
+pinned downloads:
+
+- Colour: NASA Earth Observatory's
+  [Blue Marble: Next Generation](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-map/)
+  August 2004 base map, resampled from NASA's 21600 x 10800 original (credit:
+  NASA Earth Observatory; Blue Marble: Next Generation by Reto Stöckli, NASA
+  Goddard Space Flight Center).
+- Relief shading: slopes from NOAA National Centers for Environmental
+  Information, 2022: ETOPO 2022 15 Arc-Second Global Relief Model (60
+  arc-second release), [DOI 10.25921/fd45-gt74](https://doi.org/10.25921/fd45-gt74).
+- Water mask: made with [Natural Earth](https://www.naturalearthdata.com/)
+  1:10m land, lakes and Antarctic ice shelves (public domain).
+- Clouds: NASA's
+  [Blue Marble](https://science.nasa.gov/earth/earth-observatory/the-blue-marble-true-color-global-imagery-at-1km-resolution/)
+  cloud layer (credit: NASA Goddard Space Flight Center; image by Reto Stöckli;
+  enhancements by Robert Simmon), with cloud cleared over polar ice (white land
+  poleward of 60 degrees: Antarctica, Greenland and the Arctic ice caps), where
+  the composite reads ice as cloud.
+
+NASA, NOAA and Natural Earth do not endorse this project.
+
 ## Bundled fonts
 
 The interface typefaces are self-hosted Latin subsets, so no visit contacts a
@@ -65,6 +87,20 @@ font host. Chakra Petch is Copyright 2018 The Chakra Petch Project Authors and
 Oxanium is Copyright 2019 The Oxanium Project Authors. Both are licensed under
 the SIL Open Font License 1.1, packaged as `fonts/OFL-ChakraPetch.txt` and
 `fonts/OFL-Oxanium.txt`. Keep those licences with redistributed font files.
+
+## Article photographs
+
+`docs/articles/teaching-a-simulator-to-fly-starship/` holds three photographs
+from Wikimedia Commons. They illustrate that article and are not part of the
+application or its build. Two are by Steve Jurvetson under
+[CC BY 2.0](https://creativecommons.org/licenses/by/2.0/): Starship lifting off
+on its fifth flight test, and the same vehicle on the pad the night before. The
+third, a Raptor engine test firing from 2016, was released by SpaceX under
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Each file is the
+unmodified 1,400-pixel Commons preview. The source pages, authors, the licence
+check of 2026-12-02 and the originals' SHA-1 values are in `photo-credits.json`
+in that folder, and each caption carries its credit. Keep those records with
+the photographs.
 
 ## Other scientific sources
 

@@ -17,7 +17,7 @@ backend configuration.
 - **Asteroid belt** targeting 50,000 displayed objects from an accepted Phase 1 subset of up to 100,000 source rows, with deterministic procedural fallback. If the catalog takes longer than 10 s, the page starts with the procedural belt and swaps in the catalog when it arrives; the status bar says which is drawn
 - **5,000-object Kuiper field** including binary companions
 
-Catalog-star proper motion, nearby-system navigation, Earth clouds and Oort-related UI/update hooks remain repository modules/assets, not enabled features of this entry. Backend APIs are described separately below.
+Catalog-star proper motion, nearby-system navigation, live Earth clouds and Oort-related UI/update hooks remain repository modules/assets, not enabled features of this entry. Backend APIs are described separately below.
 
 See [CONTRIBUTING](CONTRIBUTING.md) for pinned toolchains and test commands,
 [ADR 0006](docs/adr/0006-runtime-composition-and-retained-apis.md) for ownership,
@@ -496,7 +496,7 @@ Search and focus the bodies rendered by the page, including all 423 moons while 
 
 ### Planet visuals
 
-- **Earth and Mars**: procedural quadtree surfaces with distance-based detail
+- **Earth**: NASA Blue Marble: Next Generation colour (August 2004, 8192 px), relief shading from NOAA ETOPO 2022, sun glint on water from a Natural Earth mask and NASA's cloud map on a thin shell (cleared over polar ice poleward of 60°, where NASA's composite reads ice as cloud), all preloaded at startup; the globe itself stays smooth
 - **Earth's Moon**: quadtree terrain from NASA's CGI Moon Kit (LROC colour and LOLA elevation), preloaded at startup and uploaded to the GPU on arrival
 - **Mars**: a NASA/USGS colour map, preloaded the same way; its terrain stays procedural, because no elevation map ships
 - **Named moons**: eight USGS-hosted maps, with generated maps for the rest
@@ -504,7 +504,7 @@ Search and focus the bodies rendered by the page, including all 423 moons while 
 - **Other planets and Pluto**: colored sphere materials
 - Axial tilt and spin use the rendered bodies' orientation metadata
 
-The retained cloud module is not assembled by this entry. The page also has no Saturn-ring or oblate-body assembly. Repository assets and alternative renderers are not a claim that the page displays them.
+The retained live cloud module is not assembled by this entry; Earth's clouds come from a fixed NASA map. The page also has no Saturn-ring or oblate-body assembly. Repository assets and alternative renderers are not a claim that the page displays them.
 
 ### Solar model
 
@@ -520,15 +520,21 @@ Snapshot transitions use a fixed 1.5-second decorative blend; [rotation and disp
 
 The solar-wind outflow uses illustrative Parker-curve tracers from the source surface, not physical bulk-wind trajectories; near Earth, bulk wind flows [approximately radially](https://www.nasa.gov/solar-system/nasas-parker-solar-probe-sheds-new-light-on-the-sun/). The nearest of the backend's six spiral arms (WSA-inspired where available, otherwise the empirical coronal-hole split) sets each particle's current outward rate and tint: amber for slow wind, cyan-blue for fast. Each particle retains its Parker curvature until it wraps, avoiding jumps on backend polls. It appears only when backend spiral geometry is admitted. Motion follows the decorative clock rather than simulated time, and latitude structure beyond the arms' sector speeds is not modeled. Rendered evidence: [agent-notes/SOLAR_WIND_VISUAL_2026-10-31_EVIDENCE](agent-notes/SOLAR_WIND_VISUAL_2026-10-31_EVIDENCE/README.md).
 
-#### Real GONG field lines (opt-in backend half, stage A1)
+#### Real GONG field lines (opt-in, stage A1)
 
-`scripts/observed_pfss_probe.py` fetches the newest NSO/GONG synoptic map, corrects its flux imbalance the way NASA's WSA does, solves the potential field at degree 90 and writes one file, the observed-PFSS sidecar. The backend serves that file at `GET /solar/observed/pfss`. `/solar/physics` stays synthetic, and the page draws the file only once the frontend switch of the next stage exists. The decisions and their evidence are in [ADR 0009](docs/adr/0009-observed-gong-admission-and-frame-check.md).
+`scripts/observed_pfss_probe.py` fetches the newest NSO/GONG synoptic map, corrects its flux imbalance the way NASA's WSA does, solves the potential field at degree 90 and writes one file, the observed-PFSS sidecar. The backend serves that file at `GET /solar/observed/pfss`, and a build made with `VITE_SOLAR_OBSERVED_PFSS=1` draws its lines on the Sun under a switch in the Display panel. `/solar/physics` stays synthetic. The decisions and their evidence are in [ADR 0009](docs/adr/0009-observed-gong-admission-and-frame-check.md).
+
+Run it, from a checkout whose toolchain already works:
 
 ```bash
 export SOLAR_OBSERVED_PFSS_SIDECAR="$HOME/observed-pfss.json"   # an absolute path
 python scripts/observed_pfss_probe.py                            # a few seconds; prints one JSON line
-curl --compressed http://127.0.0.1:8042/solar/observed/pfss      # after starting the backend with the variable set
+VITE_SOLAR_OBSERVED_PFSS=1 npm run dev:full
 ```
+
+Then open Display, turn on **Observed field (GONG)** and press **Jump to now and pause**. The page starts at today's date and runs at +4 days per second, so the map is in view for only a few seconds unless the clock is paused, at Real time or slow. A smoke test of the route alone is `curl --compressed http://127.0.0.1:8042/solar/observed/pfss`.
+
+What you see: closed lines in white, open lines whose field points outward in orange and inward in blue, with no pulse. The label under the switches gives the map's time and its offset from the simulation date, the degree, the flux correction and the frame check, and says that the map is synoptic (its far side is up to 27 days older) and that it was not checked against NASA's own lines. While the lines are drawn, the Sun chip ends with "real GONG field lines drawn". A map is drawn while the simulation date is within one solar rotation, 27.3 days, of the map's time.
 
 The backend reads `SOLAR_OBSERVED_PFSS_SIDECAR` once at startup, refuses a relative path, and logs the path and whether the file exists; the probe refuses the same values before it fetches anything. It reads the file on every request, so a later probe run needs no restart. `python scripts/observed_pfss_probe.py --help` lists every flag and gives an hourly cron line, in which status 75 means the last run still held the lock. A map is refused when its signed flux is more than 10% of its unsigned flux. A map whose central meridian and the ephemeris disagree by more than 2° fails its frame check: its result is set aside as `<name>.rejected` and the sidecar the backend serves is kept. Have a scheduled run alert on status 3, because the kept map ages toward the end of its window while the check keeps failing.
 
@@ -581,6 +587,8 @@ Nearby-system catalogs, JSON manifests, proper-motion utilities and renderer/nav
 
 - A 5,000-object field with named entries and a procedural remainder, using element-driven orbits
 - Binary companions propagated with the field when the simulation date changes
+- Drawn enlarged with the rest of the scene; with Realistic scale on, every object and companion is sized to its true radius, as the asteroids are. Their positions are 32-bit floats, whose step is about 570 km for coordinates between 32 and 64 AU, and nearly every object is smaller than that, so in Realistic scale almost none of them can be seen
+- In Realistic scale a semi-transparent blue band marks the belt instead, from about 33 to 50 AU. It is shaded from where the 5,000 orbits spend their time, so it shows the model population, not a measured density like the asteroid band
 - The separate backend Kuiper engine is not connected to this page
 
 The generated population and binary assumptions are visualization models, not a complete measured catalog or a validation of every mutual orbit.
@@ -784,9 +792,10 @@ Provenance does not itself establish redistribution permission; see `NOTICE.md`.
 | Eight curated moon maps | USGS-hosted products; public attribution manifest; drawn on their named moons |
 | Moon and Mars surface maps | NASA SVS CGI Moon Kit (colour, elevation); Mars colour map whose exact USGS product is unconfirmed |
 | Asteroid catalog | Pinned JPL SBDB source, ACBF v2 bundle and SHA-256 metadata |
-| Planet appearance | Procedural maps and Earth/Mars quadtree terrain; former unused photographic files retired |
+| Earth surface maps | NASA Blue Marble: Next Generation colour and clouds, NOAA ETOPO 2022 relief, Natural Earth water mask; built by `scripts/build_earth_surface_maps.py` from SHA-256-pinned downloads |
+| Planet appearance | Procedural maps elsewhere and Mars quadtree terrain; former unused photographic files retired |
 | Catalog stars and Gaia enrichment | Retained offline/dormant modules; no default catalog-star rendering |
-| Earth clouds / satellite elements | Retained GIBS pipeline, not activated; CelesTrak fetched when the satellites switch is on |
+| Earth clouds / satellite elements | Fixed NASA Blue Marble cloud map; the retained live GIBS pipeline is not activated; CelesTrak fetched when the satellites switch is on |
 | Solar observation context | SDO/AIA via Helioviewer, NOAA SWPC and SILSO; source-specific terms apply |
 
 The [distribution policy](docs/distribution-policy.md) covers noncommercial

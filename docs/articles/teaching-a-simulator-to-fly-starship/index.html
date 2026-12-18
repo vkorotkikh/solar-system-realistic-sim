@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teaching a Solar-System Simulator to Fly Starship</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@400;500&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap" rel="stylesheet">
+<style>
+  /* Layout idea: one reading column of about 65 characters; figures break out wider; a flight-document
+     header with the burn's four key figures. The condensed display face is the one bold choice. */
+  :root {
+    --bg: #f3f5f8;
+    --surface: #ffffff;
+    --ink: #121820;
+    --ink-soft: #4b5665;
+    --rule: #d3dae3;
+    --accent: #1b5cc0;
+    --font-display: "Barlow Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+    --font-body: "Source Serif 4", Georgia, "Times New Roman", serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #0f1318;
+      --surface: #171c23;
+      --ink: #e7ebf0;
+      --ink-soft: #a3adba;
+      --rule: #2a323d;
+      --accent: #6ea8f2;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0f1318;
+    --surface: #171c23;
+    --ink: #e7ebf0;
+    --ink-soft: #a3adba;
+    --rule: #2a323d;
+    --accent: #6ea8f2;
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 1.1875rem;
+    line-height: 1.62;
+  }
+  .page { padding: 2.5rem 0 5rem; }
+  .page, article {
+    display: grid;
+    grid-template-columns: minmax(1rem, 1fr) minmax(0, 41rem) minmax(1rem, 1fr);
+    row-gap: 0;
+  }
+  .page > .transfer, article > * { grid-column: 2; }
+  .page > article { grid-column: 1 / -1; counter-reset: figure; }
+
+  /* Transfer bar: page chrome, not part of the article. */
+  .transfer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1rem;
+    padding-bottom: 1.25rem;
+    margin-bottom: 2.25rem;
+    border-bottom: 1px solid var(--rule);
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    line-height: 1.45;
+    color: var(--ink-soft);
+  }
+  .transfer p { margin: 0; flex: 1 1 16rem; }
+  .transfer button {
+    font: 500 0.8125rem/1 var(--font-mono);
+    letter-spacing: 0.02em;
+    color: var(--surface);
+    background: var(--accent);
+    border: 0;
+    border-radius: 3px;
+    padding: 0.7rem 1rem;
+    cursor: pointer;
+  }
+  .transfer button:hover { filter: brightness(1.1); }
+  .transfer button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  #copy-status { flex-basis: 100%; min-height: 1.2em; color: var(--ink); }
+
+  h1, h2 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+    margin: 0;
+  }
+  h1 {
+    font-weight: 700;
+    font-size: clamp(2.6rem, 7.2vw, 4.4rem);
+    line-height: 0.98;
+    letter-spacing: -0.005em;
+  }
+  .dek {
+    margin: 1.1rem 0 0;
+    font-size: 1.3rem;
+    line-height: 1.45;
+    font-style: italic;
+    color: var(--ink-soft);
+  }
+
+  /* The burn's four key figures, in the subject's own units. */
+  .burn-figures {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0;
+    margin: 2rem 0 2.5rem;
+    padding: 0;
+    border-top: 2px solid var(--ink);
+    border-bottom: 1px solid var(--rule);
+  }
+  .burn-figures div { padding: 0.9rem 0.75rem 0.85rem 0; }
+  .burn-figures dt {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    line-height: 1.35;
+    color: var(--ink-soft);
+  }
+  .burn-figures dd {
+    margin: 0 0 0.2rem;
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 2rem;
+    line-height: 1.05;
+    font-variant-numeric: tabular-nums;
+  }
+  .burn-figures div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+
+  h2 {
+    font-weight: 600;
+    font-size: 2.05rem;
+    line-height: 1.08;
+    margin-top: 3.1rem;
+    padding-top: 1.05rem;
+    border-top: 1px solid var(--rule);
+  }
+  p { margin: 1.05rem 0 0; }
+  ul, ol { margin: 1.05rem 0 0; padding-left: 1.4rem; }
+  li { margin-top: 0.45rem; }
+  li::marker { color: var(--ink-soft); font-family: var(--font-mono); font-size: 0.85em; }
+  strong { font-weight: 600; }
+  a { color: var(--accent); }
+
+  article > figure {
+    grid-column: 1 / -1;
+    justify-self: center;
+    width: min(60rem, 100% - 2rem);
+    margin: 2.2rem 0 0.6rem;
+    counter-increment: figure;
+  }
+  article > figure.portrait { width: min(41rem, 100% - 2rem); }
+  figcaption .credit {
+    display: block;
+    margin-top: 0.3rem;
+    font-family: var(--font-mono);
+    font-style: normal;
+    font-size: 0.75rem;
+    letter-spacing: 0.01em;
+  }
+  figure img {
+    display: block;
+    max-width: 100%;
+    width: 100%;
+    height: auto;
+    border-radius: 4px;
+    border: 1px solid var(--rule);
+    background: #1a1a19;
+  }
+  figcaption {
+    margin: 0.7rem auto 0;
+    max-width: 41rem;
+    font-size: 1rem;
+    line-height: 1.5;
+    font-style: italic;
+    color: var(--ink-soft);
+  }
+  figcaption::before {
+    content: "Fig. " counter(figure) " ";
+    font-family: var(--font-mono);
+    font-style: normal;
+    font-size: 0.75rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-right: 0.35rem;
+  }
+
+  @media (max-width: 34rem) {
+    body { font-size: 1.0625rem; }
+    .burn-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .burn-figures div:nth-child(-n+2) { border-bottom: 1px solid var(--rule); }
+    h2 { font-size: 1.75rem; }
+    .dek { font-size: 1.15rem; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="transfer">
+    <button type="button" id="copy-article">Copy article for Medium</button>
+    <p>Copies the title, text and captions. Pictures are not copied: each one leaves a marked line naming its image file.</p>
+    <span id="copy-status" role="status" aria-live="polite"></span>
+  </div>
+
+  <article id="article">
+    <h1>Teaching a Solar-System Simulator to Fly Starship</h1>
+    <p class="dek">A real rocket in a physics simulator, built from sourced numbers, a burn flown step by step, and tests written to fail first.</p>
+
+    <dl class="burn-figures" aria-label="The burn at a glance" data-copy="skip">
+      <div><dt>departure burn</dt><dd>237.5 s</dd></div>
+      <div><dt>steps of 0.1 s</dt><dd>2,375</dd></div>
+      <div><dt>lost to gravity</dt><dd>6.9 m/s</dd></div>
+      <div><dt>propellant left</dt><dd>525 t</dd></div>
+    </dl>
+
+    <figure class="portrait" data-file="photo-starship-liftoff.jpg">
+      <img src="photo-starship-liftoff.jpg" width="1400" height="1604" alt="A Starship rocket climbing away from its launch tower above a wide cloud of orange exhaust.">
+      <figcaption>Starship lifting off on its fifth flight test, 13 October 2024. The ship is the upper section, with the flaps. It is an earlier version than the one in our catalog. <span class="credit">Photo: <a href="https://commons.wikimedia.org/wiki/File:Liftoff_of_SpaceX_IFT-5_(54064037095).jpg">Steve Jurvetson</a>, <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a></span></figcaption>
+    </figure>
+
+    <p>Our simulator could plan a trip to Mars, but its rockets were three numbers and its burns took no time. We set out to make one real ship fly one real burn: a SpaceX Starship leaving a 200 km Earth orbit with the speed a Mars trip needs. Its flight code now flies that burn in 2,375 small steps and loses 6.9 m/s to gravity on the way.</p>
+    <p>The simulator is a web app. A 3D view of the solar system runs in the browser, and a Python server does the physics and plans trips between planets.</p>
+    <p>This is how we built the flight code: a rule about sources, a ship made of data, a burn flown step by step, and tests written to fail first. You cannot watch the burn in the app yet. The last sections say what is missing.</p>
+
+    <h2>Why the old rocket was not enough</h2>
+    <p>Before this work, a vehicle in the simulator was a list of stages. Each stage had a dry mass, a propellant mass and a specific impulse, which measures how efficient the engine is. The rocket equation, which links propellant to speed change, told us whether the stages held enough propellant for a trip.</p>
+    <p>Burns were instant. A ship changed speed in zero time, at one point of its orbit. Nothing had a shape, a centre of mass, a thrust direction or a fuel flow over time.</p>
+    <p>That is fine for planning a trip. It cannot say what happens during the four minutes the engines are lit. So we wrote a design for a flight layer: the part of the code that flies a ship as a body made of parts, with burns that take time.</p>
+    <p>The first target was small on purpose. One ship and one burn: Starship leaving low Earth orbit with the speed a Mars trip needs.</p>
+    <figure data-file="photo-starship-on-pad.jpg">
+      <img src="photo-starship-on-pad.jpg" width="1400" height="936" alt="Starship standing beside its launch tower at night under floodlights, seen across sand and a low wall painted with the words We Are Explorers.">
+      <figcaption>The same vehicle on its launch pad the night before that flight. <span class="credit">Photo: <a href="https://commons.wikimedia.org/wiki/File:SpaceX_Starship_before_IFT-5.jpg">Steve Jurvetson</a>, <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a></span></figcaption>
+    </figure>
+
+    <h2>The rule we set first: no number without a source</h2>
+    <p>Public Starship figures disagree with each other, and many are guesses. So before any physics, we set a rule. Every mass, length, position, thrust and specific impulse in the vehicle catalog carries a value, a low and a high bound, and a source.</p>
+    <p>A source is one of four kinds:</p>
+    <ul>
+      <li><strong>Primary:</strong> a document from the operator or an agency.</li>
+      <li><strong>Secondary:</strong> an encyclopedia or a press article.</li>
+      <li><strong>Estimate:</strong> a third party's estimate.</li>
+      <li><strong>Derived:</strong> computed from other entries, with the formula written down.</li>
+    </ul>
+    <p>The catalog loader enforces the rule. For a real vehicle it refuses a number with no source. It refuses an estimate or a derived number whose range is a single point, and a value that lies outside its own range. Only a vehicle marked as fiction may carry unsourced numbers.</p>
+    <p>The rule was humbling. The Starship entry has 29 sourced quantities, counting a position or an inertia as one. Nine come from secondary pages and four are estimates. Sixteen are derived: worked out from public figures and stated assumptions, with the working written beside each. None is primary.</p>
+    <p>The catalog also records how each figure was read. Three of the nine secondary ones came through a search summary of a page, not the page itself, and their notes say so.</p>
+    <p>Take the dry mass. We found no SpaceX figure for this version of the ship. Public pages give 85 tonnes for the previous version and about 100 for the first, and one blog estimates 75 for the current one. So the catalog says 85 tonnes, somewhere between 75 and 100. The range travels with the number, so results can show their spread.</p>
+    <p>Where nothing is published, the catalog says so. The engines' minimum throttle and gimbal range are left unknown, not invented.</p>
+
+    <h2>The ship as the catalog sees it</h2>
+    <p>In the catalog, Starship is one structure, two tanks and six engines. The structure holds the dry mass, a centre of mass and an inertia, which says how hard the ship is to turn. The tanks hold 1,252 tonnes of liquid oxygen and 348 tonnes of methane.</p>
+    <p>Three Raptor engines are listed at a specific impulse of 350 seconds and three vacuum Raptors at 380. A higher figure means more push from each kilogram of propellant. Together the six give 16.18 meganewtons of thrust. Each engine lists the tanks that feed it and the share it draws from each.</p>
+    <figure data-file="photo-raptor-test-firing.jpg">
+      <img src="photo-raptor-test-firing.jpg" width="1400" height="933" alt="A rocket engine firing sideways on a test stand at night, throwing a long purple and orange flame.">
+      <figcaption>The first test firing of a Raptor engine, September 2016. The ship in our catalog carries six engines of a later version. <span class="credit">Photo: <a href="https://commons.wikimedia.org/wiki/File:Raptor-test-9-25-2016.jpg">SpaceX</a>, public domain (<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>)</span></figcaption>
+    </figure>
+    <p>A flat drawing of those numbers shows how little shape we really know. Only the tanks have a size. The hull is a mass and an inertia, and its outline comes from the notes behind those figures. All six engines sit at one point.</p>
+    <figure data-file="starship-catalog-profile.png">
+      <img src="starship-catalog-profile.png" width="1725" height="1230" alt="The catalog's Starship at ignition and at cutoff, drawn flat from its numbers: two tanks, six engines at one point, and the centre of mass moving down as the tanks drain.">
+      <figcaption>The catalog's Starship at ignition and at cutoff. A flat drawing of its numbers, not a 3D model.</figcaption>
+    </figure>
+    <p>It also shows why parts matter. As the tanks drain, the centre of mass moves. It starts 16.4 metres above the engine end with 1,685 tonnes aboard, and ends the burn at 12.6 metres with 610. A three-number rocket cannot tell you that.</p>
+
+    <h2>Flying the burn</h2>
+    <p>A burn is flown in fixed steps of a tenth of a second, with a fourth-order Runge-Kutta integrator, a standard method for stepping physics forward in time. The run stops exactly when an event happens, such as reaching cutoff or emptying a tank.</p>
+    <p>Guidance is simple on purpose. The ship thrusts along its velocity. It cuts off when it has enough energy to leave Earth at the speed it was asked for.</p>
+    <p>One unknown remains: where on its parking orbit, the low circular orbit it starts from, to light the engines. Light them too early or too late and the ship leaves Earth pointing the wrong way. A small solver moves the ignition point until the outgoing direction matches the plan.</p>
+    <figure data-file="starship-burn-path.png">
+      <img src="starship-burn-path.png" width="1950" height="960" alt="The departure burn and the first three hours after it, seen from above the orbit plane, with Earth drawn to scale.">
+      <figcaption>The burn and the first three hours after it, with Earth to scale.</figcaption>
+    </figure>
+    <p>Here is what came out for a departure with 3 km/s left over once Earth's pull is behind the ship. That is about what a Mars trip needs. The direction was a test direction: the burn is not yet aimed at a real Mars position.</p>
+    <ul>
+      <li>The burn lasts 237.5 seconds, flown in 2,375 steps.</li>
+      <li>Speed rises from 7.78 to 11.35 km/s, and altitude from 200 to 274 km.</li>
+      <li>Acceleration climbs from 0.98 g to 2.71 g as the ship gets lighter.</li>
+      <li>The ship spends 3,632.7 m/s of speed change, which engineers call delta-v. An instant burn would need 3,625.8.</li>
+      <li>A third of the propellant, 525 tonnes, is left at cutoff.</li>
+    </ul>
+    <figure data-file="starship-burn-telemetry.png">
+      <img src="starship-burn-telemetry.png" width="1800" height="1020" alt="Four charts through the 237.5 second burn: speed relative to Earth, altitude, acceleration, and propellant left in each tank.">
+      <figcaption>Speed, altitude, acceleration and propellant through the burn.</figcaption>
+    </figure>
+    <p>That 6.9 m/s difference is the gravity loss. While the engines burn, gravity keeps pulling on the ship, so a slow push wastes more than a quick one. The old model could not see this at all.</p>
+    <p>Here the loss is small because Starship pushes hard. On a test ship we measured 10 m/s at normal thrust and 0.1 m/s at ten times the thrust. A weaker engine would lose far more, which matters for the low-thrust ships planned later.</p>
+    <p>The digits above belong to the catalog's central values. Flown again at the 75 and 100 tonne bounds of the dry mass, the burn lasts 236 to 240 seconds and leaves 515 to 531 tonnes of propellant.</p>
+    <p>The whole solve takes about a tenth of a second on our development machine.</p>
+
+    <h2>How we build it: tests that must fail first</h2>
+    <p>Every piece of physics ships with a check from outside the code. Our rule for a test has three parts:</p>
+    <ol>
+      <li>It is written first, and it must fail before the code exists.</li>
+      <li>Its expected value comes from a hand calculation or an independent computation.</li>
+      <li>It names the mistake it must catch.</li>
+    </ol>
+    <p>The third part is checked by mutation. We break the code on purpose, one small change at a time, and confirm that the named test fails. Swapping a "greater than" for a "greater than or equal" is a typical mutation.</p>
+    <p>Here is one example. An engine needs thrust and specific impulse above zero, or the fuel-flow formula divides by zero. We wrote twelve test cases for that check and for a shared vehicle builder. All of them failed first. Then seven deliberate mutations each broke the tests meant to catch them.</p>
+    <p>The outside checks are plain physics. With gravity switched off, a burn must obey the rocket equation. As thrust rises, the flown burn must approach the planner's instant-burn figure. Halving the step must barely move the answer.</p>
+    <p>Work lands in small pull requests, each through continuous integration. The first one merged in November 2026 with 82 test cases. It holds the catalog, the mass model, the integrator and the burn.</p>
+
+    <h2>What went wrong on the way</h2>
+    <p>Three results looked fine and were not. Each was caught by asking what the check had really run.</p>
+    <p><strong>A mutation that tested the wrong code.</strong> One mutation run reported the same failures as the run before it. Python keeps a compiled copy of each file, and reuses it when the file's time stamp and size look unchanged. Our two versions were written in the same second and had the same size, so the second run tested the first version. We now switch that cache off for mutation runs.</p>
+    <p><strong>A green gate that skipped tests.</strong> A local script runs the checks before each commit. It passed, but its list of test files was fixed and out of date. It left out 31 newer files, including every test of the trip planner. We ran those by hand, 626 cases, before trusting the green.</p>
+    <p><strong>Tests that passed for the wrong reason.</strong> An earlier session had written ten test cases for a feature that did not exist yet. Seven already passed. They expected a refusal, and the server did refuse, but only because it did not know the new field at all. We tightened them to check why the server refused. Nine then failed until the feature was built.</p>
+    <p>The lesson is the same each time. A passing check proves only what it really ran.</p>
+
+    <h2>What it still cannot do</h2>
+    <p>For now the ship flies as a point. It has no rotation, no attitude and no control. Those come in the next pull request, with a coast phase after the burn.</p>
+    <p>Nothing in the app shows the ship yet. The server has no flight route, and the 3D view has no ship in it.</p>
+    <p>The camera is not ready either. Focused on Earth, it stops 637 km above the surface, which is above the ship's 200 km orbit. From there a ship about 52 metres long would be a tenth of a pixel tall in a 900-pixel window.</p>
+    <figure data-file="earth-focus-view.png">
+      <img src="earth-focus-view.png" width="1600" height="900" alt="The simulator's 3D view focused on Earth, with its control panel on the left.">
+      <figcaption>The app focused on Earth, with the camera 19,000 km from Earth's centre. The ship's orbit is only 200 km above the surface, about 3% of the globe's radius. This build uses real Earth imagery that is not merged yet.</figcaption>
+    </figure>
+    <p>And the catalog cannot yet say what to draw, since only the tanks have a size. So drawing ships in 3D became its own project, which will get its own design.</p>
+
+    <h2>Who decides what</h2>
+    <p>I work with an AI coding agent, Claude Code. I decide, and the agent proposes. Each proposal comes with a recommendation, and my choice is written down with its reason.</p>
+    <p>Sometimes I overrule it. The approved design drew the ship as a simple mesh inside the flight work, and the agent recommended keeping it there. I made 3D ship drawing a separate project instead. Another time it found four small changes that would make later work cheaper, and it made none of them until I said which.</p>
+    <p>The agent writes both the code and its tests, so the checks have to come from outside it. That is why each test carries a value worked by hand, why we run mutations, and why every pull request goes through continuous integration.</p>
+    <p>The work moves in a fixed order: a design, an engineering review, then small pull requests. The agent asks before any push, pull request or merge.</p>
+    <p>Chat sessions end, so the state has to survive them. A written handoff carries it to the next session. A fresh reader with no context checks its facts against the repository first.</p>
+
+    <h2>What comes next</h2>
+    <p>The plan, in order:</p>
+    <ol>
+      <li>A small change that is already written: the trip planner will check the catalog Starship by its id, so planner and flight read one catalog.</li>
+      <li>Rotation, control and the coast after the burn.</li>
+      <li>A flight route on the server and a ship view in the app. The app's left control panel will gain a ship mode, which we call Spacecraft Command. It has a name but no design yet.</li>
+      <li>More real vehicles, from the Russian, American, European and Chinese programs.</li>
+      <li>Ships drawn in 3D, as their own project.</li>
+    </ol>
+    <p>After that come engines between today's rockets and science fiction. There the simulator will have to refuse a ship whose reactor or radiators cannot support its engines.</p>
+    <p>The catalog rule stays the same for every real ship: no number without a source. Fiction may come in too, labelled as fiction.</p>
+    <p>The code is public on GitHub.</p>
+  </article>
+
+</div>
+<script>
+  // Copy the article as rich text for pasting into an editor such as Medium's. Pictures cannot travel
+  // with a paste, so each figure becomes one marked line naming its image file, followed by its caption.
+  (function () {
+    var button = document.getElementById('copy-article');
+    var status = document.getElementById('copy-status');
+
+    function articleForPaste() {
+      var copy = document.getElementById('article').cloneNode(true);
+      copy.querySelectorAll('[data-copy="skip"]').forEach(function (node) { node.remove(); });
+      copy.querySelectorAll('figure').forEach(function (figure, index) {
+        var line = document.createElement('p');
+        var mark = document.createElement('em');
+        mark.appendChild(document.createTextNode('[Picture ' + (index + 1) + ': ' + figure.dataset.file + '] '));
+        figure.querySelector('figcaption').childNodes.forEach(function (part) { mark.appendChild(part.cloneNode(true)); });
+        line.appendChild(mark);
+        figure.replaceWith(line);
+      });
+      copy.removeAttribute('id');
+      copy.style.display = 'block';
+      return copy;
+    }
+
+    function copyBySelection(node) {
+      var holder = document.createElement('div');
+      holder.style.cssText = 'position:fixed;left:-9999px;top:0;width:40rem;';
+      holder.appendChild(node);
+      document.body.appendChild(holder);
+      var range = document.createRange();
+      range.selectNodeContents(holder);
+      var selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      var done = false;
+      try { done = document.execCommand('copy'); } catch (error) { done = false; }
+      selection.removeAllRanges();
+      holder.remove();
+      return done;
+    }
+
+    button.addEventListener('click', function () {
+      var node = articleForPaste();
+      var html = node.innerHTML;
+      var text = node.innerText || node.textContent;
+      var viaApi = (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write)
+        ? navigator.clipboard.write([new ClipboardItem({
+            'text/html': new Blob([html], { type: 'text/html' }),
+            'text/plain': new Blob([text], { type: 'text/plain' })
+          })])
+        : Promise.reject(new Error('no rich clipboard'));
+      viaApi.then(function () {
+        status.textContent = 'Copied. Paste it into a new Medium story, then add the pictures at their marked lines.';
+      }).catch(function () {
+        if (copyBySelection(articleForPaste())) {
+          status.textContent = 'Copied. Paste it into a new Medium story, then add the pictures at their marked lines.';
+        } else {
+          status.textContent = 'This browser blocked the copy. Select the article text and copy it by hand.';
+        }
+      });
+    });
+  })();
+</script>
+</body>
+</html>

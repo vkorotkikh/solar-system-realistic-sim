@@ -13,6 +13,7 @@ import {
     type Texture,
     type Object3D
 } from 'three';
+import { CloudShell } from './cloudShell';
 import { createPlanetShaderMaterial } from './planetShaders';
 
 const MAX_LOD_LEVEL = 7; // Approx 2^13 segments across equator, enough to see canyons
@@ -189,12 +190,20 @@ class QuadtreeNode {
 export interface PlanetSurfaceMaps {
     albedo: Texture;
     relief?: { map: Texture; zero: number; rangeOverRadius: number };
+    /** Earth: east/north slopes for relief shading on a smooth globe (encoding in planetShaders.ts). */
+    normal?: Texture;
+    /** Earth: 1 where water, for the sun glint. */
+    water?: Texture;
+    /** Earth: cloud cover, drawn on a shell just above the ground. */
+    clouds?: Texture;
 }
 
 export class PlanetQuadtree {
     group: Group;
     faces: QuadtreeNode[] = [];
     material: ShaderMaterial;
+    /** Earth's cloud layer, once its map has loaded. */
+    clouds?: CloudShell;
     readonly cameraLocalPosition = new Vector3();
     private disposed = false;
 
@@ -274,24 +283,46 @@ export class PlanetQuadtree {
         this.baseRadius = radius;
         this.material.uniforms.uRadius.value = radius;
         this.material.uniforms.uDisplacementScale.value *= ratio;
+        this.clouds?.setRadius(radius);
         this.update();
     }
 
-    /** Replace procedural shading with measured imagery and, when given, measured heights. */
-    setSurfaceMaps({ albedo, relief }: PlanetSurfaceMaps) {
+    /**
+     * Replace procedural shading with measured imagery and, when given, measured heights.
+     * Applies only the layers passed, so they can arrive one at a time; colour comes first.
+     */
+    setSurfaceMaps({ albedo, relief, normal, water, clouds }: Partial<PlanetSurfaceMaps>) {
         const uniforms = this.material.uniforms;
-        uniforms.uAlbedoMap.value = albedo;
-        uniforms.uAlbedoReady.value = 1;
-        uniforms.uTerrainMode.value = relief ? 1 : 2;
+        if (albedo) {
+            uniforms.uAlbedoMap.value = albedo;
+            uniforms.uAlbedoReady.value = 1;
+            if (uniforms.uTerrainMode.value === 0) uniforms.uTerrainMode.value = 2;
+        }
         if (relief) {
             uniforms.uReliefMap.value = relief.map;
             uniforms.uReliefZero.value = relief.zero;
             uniforms.uDisplacementScale.value = this.baseRadius * relief.rangeOverRadius;
+            uniforms.uTerrainMode.value = 1;
+        }
+        if (normal) {
+            uniforms.uNormalMap.value = normal;
+            uniforms.uNormalReady.value = 1;
+        }
+        if (water) {
+            uniforms.uWaterMap.value = water;
+            uniforms.uWaterReady.value = 1;
+        }
+        if (clouds) {
+            this.clouds?.dispose();
+            this.clouds = new CloudShell(clouds, this.baseRadius);
+            this.clouds.setLightDirection(uniforms.uLightDirection.value);
+            this.group.add(this.clouds.mesh);
         }
     }
 
     setLightDirection(dir: Vector3) {
         this.material.uniforms.uLightDirection.value.copy(dir).normalize();
+        this.clouds?.setLightDirection(dir);
     }
 
     dispose() {
@@ -301,6 +332,8 @@ export class PlanetQuadtree {
             face.destroy();
         }
         this.faces.length = 0;
+        this.clouds?.dispose();
+        this.clouds = undefined;
         this.group.clear();
         this.material.dispose();
     }
