@@ -96,6 +96,43 @@ describe('opt-in solar wind', () => {
     expect(f.wind.parent).toBeNull();
   });
 
+  it.each(['replaced', 'withdrawn', 'malformed'])('discards hidden flights when the Parker frame is %s', async mode => {
+    const f = fixture();
+    f.state.showSolarWind = true;
+    await f.refresh();
+    const first = () => f.wind.geometry.getAttribute('position').array.slice(0, 3);
+    const before = first();
+    const replacement = structuredClone(captured);
+    for (const arm of replacement.heliosphere.parker_spiral.lines) {
+      arm.arc[0] = arm.arc[0].map(value => -value);
+    }
+
+    // A poll during visible flight preserves its launch vector, as does toggling
+    // off and back on without any intervening snapshot.
+    await f.refresh(replacement);
+    f.state.showSolarWind = false;
+    f.tick();
+    f.state.showSolarWind = true;
+    f.tick();
+    expect(first()).toEqual(before);
+
+    f.updateWind.mockClear();
+    f.state.showSolarWind = false;
+    f.tick();
+    if (mode !== 'replaced') {
+      const invalid = structuredClone(captured);
+      if (mode === 'withdrawn') Object.assign(invalid.geometry_frames.parker, { rendering_eligible: false });
+      else invalid.heliosphere.parker_spiral.source_surface_radii = 0;
+      await f.refresh(invalid);
+    }
+    await f.refresh(replacement);
+    expect(f.updateWind).not.toHaveBeenCalled();
+    f.state.showSolarWind = true;
+    f.tick();
+    expect(f.wind.visible).toBe(true);
+    expect(first()).toEqual(before.map(value => -value));
+  });
+
   it('holds a still in reduced motion and respects Parker frame withdrawal and readmission', async () => {
     const f = fixture();
     f.state.showSolarWind = true;

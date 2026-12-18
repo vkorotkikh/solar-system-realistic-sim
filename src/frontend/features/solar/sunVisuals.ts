@@ -1984,6 +1984,12 @@ function updateBallisticWind(
   return source.count;
 }
 
+/** Invalidate launch conditions without advancing time or touching GPU buffers. */
+export function discardSolarWindFlights(layer: Points) {
+  const wind = layer.userData.solarWind;
+  if (wind) wind.flights = [];
+}
+
 /** Supply a simulation JD for radial flow. Omit it for the legacy illustrative Parker curves. */
 export function updateSolarWindLayer(
   solarWindLayer: Points | null | undefined,
@@ -2000,7 +2006,7 @@ export function updateSolarWindLayer(
     wind.count = updateBallisticWind(solarWindLayer, physicsState, sunRadiusAu, jdTdb);
     solarWindLayer.visible = wind.count > 0;
     solarWindLayer.geometry.setDrawRange(0, wind.count);
-    if (!wind.count) wind.flights = [];
+    if (!wind.count) discardSolarWindFlights(solarWindLayer);
     return;
   }
   if (wind.flights) {

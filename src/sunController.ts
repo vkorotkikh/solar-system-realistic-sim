@@ -42,6 +42,7 @@ import {
   clearSunParkerSpiralLines as clearSunParkerSpiralLinesImpl,
   updateSunParkerSpiralFromPhysicsState as updateSunParkerSpiralFromPhysicsStateImpl,
   createSolarWindLayer,
+  discardSolarWindFlights,
   updateSolarWindLayer,
   updateSunEruptionLayerFromBlendView,
   setSunObservationTexture,
@@ -322,10 +323,15 @@ export function createSunController({
 
   function updateSolarWind(sunRadiusAu: number, scaleChanged = false) {
     if (!sunSolarWindLayer) return;
-    if (simState.showSolarWind !== true) {
-      sunSolarWindLayer.visible = false;
-      return;
+    const enabled = simState.showSolarWind === true;
+    if (!enabled) sunSolarWindLayer.visible = false;
+    // Hidden layers skip wind updates and uploads. Resume their flights
+    // only if the same admitted snapshot survived the entire hidden interval.
+    if (!sunSolarWindLayer.visible && windFrame && windFrame !== solarLayerFrames.parker) {
+      discardSolarWindFlights(sunSolarWindLayer);
+      windFrame = undefined;
     }
+    if (!enabled) return;
     // Skip particle uploads at a fixed JD or with reduced motion. Each admitted
     // snapshot has a new Parker frame, so a replacement or withdrawal still draws.
     if (!scaleChanged && sunSolarWindLayer.visible && windFrame === solarLayerFrames.parker
