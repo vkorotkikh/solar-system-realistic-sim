@@ -1011,6 +1011,13 @@ SOLAR_PHYSICS_RATE_WINDOW_SECONDS = _load_bounded_env_float(
 SOLAR_PHYSICS_HTTP_TIMEOUT_HARD_MAX_SECONDS = 19.0
 SOLAR_RADIATION_CONCURRENT_REQUEST_LIMIT = 2
 SOLAR_RADIATION_REQUEST_TIMEOUT_SECONDS = 4.0
+# Default playback traverses a four-day window every second. Allow overlap
+# for prefetch and seeks without consuming the physics or radiation budget.
+SOLAR_ERUPTIONS_RATE_LIMIT_PER_WINDOW = _load_bounded_env_int(
+    "SOLAR_ERUPTIONS_RATE_LIMIT_PER_WINDOW", 90, min_value=2, max_value=120,
+)
+SOLAR_ERUPTIONS_CONCURRENT_REQUEST_LIMIT = 2
+SOLAR_ERUPTIONS_REQUEST_TIMEOUT_SECONDS = 4.0
 
 
 def _load_solar_physics_compute_timeout() -> float:
@@ -1512,6 +1519,9 @@ _solar_physics_rate_lock = threading.Lock()
 _solar_radiation_rate_locks: OrderedDict[str, deque[float]] = OrderedDict()
 _solar_radiation_rate_lock = threading.Lock()
 _solar_radiation_concurrent_guard = threading.BoundedSemaphore(SOLAR_RADIATION_CONCURRENT_REQUEST_LIMIT)
+_solar_eruptions_rate_locks: OrderedDict[str, deque[float]] = OrderedDict()
+_solar_eruptions_rate_lock = threading.Lock()
+_solar_eruptions_concurrent_guard = threading.BoundedSemaphore(SOLAR_ERUPTIONS_CONCURRENT_REQUEST_LIMIT)
 _solar_realtime_rate_locks: OrderedDict[str, deque[float]] = OrderedDict()
 _solar_realtime_rate_lock = threading.Lock()
 _solar_realtime_concurrent_guard = threading.BoundedSemaphore(
@@ -1580,6 +1590,10 @@ _solar_realtime_executor = ThreadPoolExecutor(
 _solar_radiation_executor = ThreadPoolExecutor(
     max_workers=SOLAR_RADIATION_CONCURRENT_REQUEST_LIMIT,
     thread_name_prefix="solar-radiation",
+)
+_solar_eruptions_executor = ThreadPoolExecutor(
+    max_workers=SOLAR_ERUPTIONS_CONCURRENT_REQUEST_LIMIT,
+    thread_name_prefix="solar-eruptions",
 )
 _solar_physics_runner_lifecycle_lock = threading.Lock()
 
@@ -3497,7 +3511,7 @@ def solar_capabilities():
     return capabilities
 
 
-def _radiation_error(code: str, message: str, *, retryable: bool = False) -> HTTPException:
+def _thermal_error(code: str, message: str, *, retryable: bool = False) -> HTTPException:
     return HTTPException(
         status_code=503 if retryable else 400,
         detail={"code": code, "message": message, "retryable": retryable},
@@ -3505,13 +3519,13 @@ def _radiation_error(code: str, message: str, *, retryable: bool = False) -> HTT
     )
 
 
-_RADIATION_NUMBER = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
+_THERMAL_NUMBER = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 
 
-def _radiation_number(raw: str, name: str) -> Decimal:
+def _thermal_number(raw: str, name: str) -> Decimal:
     # Check the supplied decimal against the bounds before rounding to float.
     # Reject values that overflow or would turn a positive incidence into night.
-    if len(raw) <= 64 and _RADIATION_NUMBER.fullmatch(raw):
+    if len(raw) <= 64 and _THERMAL_NUMBER.fullmatch(raw):
         try:
             exact = Decimal(raw)
             value = float(exact)
@@ -3519,7 +3533,27 @@ def _radiation_number(raw: str, name: str) -> Decimal:
                 return exact
         except InvalidOperation:
             pass
-    raise _radiation_error(f"invalid_{name}", f"`{name}` must be a finite decimal number.")
+    raise _thermal_error(f"invalid_{name}", f"`{name}` must be a finite decimal number.")
+
+
+def _thermal_epoch(request: Request, jd_tdb: str, *, allowed: set[str]) -> float:
+    params = request.query_params
+    if params.keys() - allowed:
+        raise _thermal_error(
+            "unknown_query_parameters", f"Unknown query parameters for {request.scope['route'].path}.",
+        )
+    if len(params.multi_items()) != len(params):
+        raise _thermal_error("duplicate_query_parameters", "Each query parameter must appear only once.")
+    # Starlette drops empty fields, e.g. a second '&' between parameters.
+    if request.scope["query_string"].count(b"&") + 1 != len(params):
+        raise _thermal_error("invalid_query_parameters", "Empty query fields are not allowed.")
+
+    epoch = _thermal_number(jd_tdb, "jd_tdb")
+    if not SUPPORTED_JD_MIN_TDB <= epoch <= SUPPORTED_JD_MAX_TDB:
+        raise _thermal_error(
+            "jd_out_of_range", f"`jd_tdb` must be within [{SUPPORTED_JD_MIN_TDB}, {SUPPORTED_JD_MAX_TDB}].",
+        )
+    return float(epoch)
 
 
 def _solar_radiation_response(jd_tdb: float, mu: float) -> JSONResponse:
@@ -3539,23 +3573,10 @@ async def solar_radiation(
 ) -> JSONResponse:
     """Synthetic direct-beam thermal continuum at Earth, Moon and Mars."""
     _require_optional_solar_api_key(request)
-    params = request.query_params
-    if params.keys() - {"jd_tdb", "mu"}:
-        raise _radiation_error("unknown_query_parameters", "Unknown query parameters for /solar/radiation.")
-    if len(params.multi_items()) != len(params):
-        raise _radiation_error("duplicate_query_parameters", "Each query parameter must appear only once.")
-    # Starlette drops empty fields, e.g. a second '&' between parameters.
-    if request.scope["query_string"].count(b"&") + 1 != len(params):
-        raise _radiation_error("invalid_query_parameters", "Empty query fields are not allowed.")
-
-    epoch = _radiation_number(jd_tdb, "jd_tdb")
-    if not SUPPORTED_JD_MIN_TDB <= epoch <= SUPPORTED_JD_MAX_TDB:
-        raise _radiation_error(
-            "jd_out_of_range", f"`jd_tdb` must be within [{SUPPORTED_JD_MIN_TDB}, {SUPPORTED_JD_MAX_TDB}].",
-        )
-    incidence = _radiation_number(mu, "mu")
+    epoch = _thermal_epoch(request, jd_tdb, allowed={"jd_tdb", "mu"})
+    incidence = _thermal_number(mu, "mu")
     if not -1 <= incidence <= 1:
-        raise _radiation_error("invalid_mu", "`mu` must be within [-1, 1].")
+        raise _thermal_error("invalid_mu", "`mu` must be within [-1, 1].")
 
     # Match the physics rate policy without consuming its per-client allowance.
     _enforce_solar_rate_limit(
@@ -3567,22 +3588,79 @@ async def solar_radiation(
         message="Solar radiation request rate limit exceeded. Retry later.",
     )
     if not _acquire_nonblocking(_solar_radiation_concurrent_guard):
-        raise _radiation_error("solar_radiation_saturated", "Solar radiation capacity is busy.", retryable=True)
+        raise _thermal_error("solar_radiation_saturated", "Solar radiation capacity is busy.", retryable=True)
     try:
         return await _run_owned_thread(
-            _solar_radiation_response, float(epoch), float(incidence),
+            _solar_radiation_response, epoch, float(incidence),
             guard=_solar_radiation_concurrent_guard,
             executor=_solar_radiation_executor,
             timeout_seconds=SOLAR_RADIATION_REQUEST_TIMEOUT_SECONDS,
         )
     except asyncio.TimeoutError as exc:
-        raise _radiation_error(
+        raise _thermal_error(
             "solar_radiation_timeout", "Solar radiation calculation timed out.", retryable=True,
         ) from exc
     except Exception as exc:
         _log_operational_failure("solar_radiation_unavailable", exc)
-        raise _radiation_error(
+        raise _thermal_error(
             "solar_radiation_unavailable", "Solar radiation is unavailable.", retryable=True,
+        ) from exc
+
+
+def _solar_eruptions_response(jd_tdb: float, accept_encoding: str) -> Response:
+    from sim.solar_eruption_window import eruption_window
+
+    # Keep calculation, finite JSON validation and compression off the event loop.
+    raw = json.dumps(eruption_window(jd_tdb), allow_nan=False, separators=(",", ":")).encode()
+    encoded, compressed, within_budget = encode_solar_body(raw, accept_encoding)
+    if not within_budget:
+        return JSONResponse(status_code=413, content={"detail": {
+            "code": "solar_eruptions_too_large",
+            "message": "Solar eruption window exceeds the delivery byte budget.",
+            "retryable": False,
+        }})
+    headers = {"Cache-Control": "no-store", "Vary": "Accept-Encoding"}
+    if compressed:
+        headers["Content-Encoding"] = "gzip"
+    return Response(encoded, media_type="application/json", headers=headers)
+
+
+@app.get("/solar/eruptions")
+async def solar_eruptions(
+    request: Request,
+    jd_tdb: Annotated[
+        str, Query(description="Solar emission Julian Date in TDB, 1990-01-01 to 2050-01-01 inclusive."),
+    ],
+) -> Response:
+    """Synthetic heating and cooling curves intersecting the four-day window around emission."""
+    _require_optional_solar_api_key(request)
+    epoch = _thermal_epoch(request, jd_tdb, allowed={"jd_tdb"})
+    _enforce_solar_rate_limit(
+        request,
+        store=_solar_eruptions_rate_locks,
+        lock=_solar_eruptions_rate_lock,
+        window_seconds=SOLAR_PHYSICS_RATE_WINDOW_SECONDS,
+        max_requests=SOLAR_ERUPTIONS_RATE_LIMIT_PER_WINDOW,
+        message="Solar eruption request rate limit exceeded. Retry later.",
+    )
+    accept_encoding = request.headers.get("accept-encoding", "")
+    if not _acquire_nonblocking(_solar_eruptions_concurrent_guard):
+        raise _thermal_error("solar_eruptions_saturated", "Solar eruption capacity is busy.", retryable=True)
+    try:
+        return await _run_owned_thread(
+            _solar_eruptions_response, epoch, accept_encoding,
+            guard=_solar_eruptions_concurrent_guard,
+            executor=_solar_eruptions_executor,
+            timeout_seconds=SOLAR_ERUPTIONS_REQUEST_TIMEOUT_SECONDS,
+        )
+    except asyncio.TimeoutError as exc:
+        raise _thermal_error(
+            "solar_eruptions_timeout", "Solar eruption calculation timed out.", retryable=True,
+        ) from exc
+    except Exception as exc:
+        _log_operational_failure("solar_eruptions_unavailable", exc)
+        raise _thermal_error(
+            "solar_eruptions_unavailable", "Solar eruption data is unavailable.", retryable=True,
         ) from exc
 
 
