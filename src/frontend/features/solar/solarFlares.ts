@@ -517,10 +517,19 @@ export class SolarFlareManager {
         this.events.push(flare);
     }
 
+    /** Both parents and the separate surface shader belong to the same illustration. */
+    setIllustrationsVisible(visible: boolean) {
+        for (const event of this.events) {
+            event.group.visible = visible;
+            event.arcade.visible = visible;
+            event.surfaceSprite.visible = visible;
+        }
+    }
+
     getActiveFlaresParams(): number[] {
         const params = new Array<number>(FLARE_SLOTS * 4).fill(0);
         const ranked = this.events
-            .slice()
+            .filter(event => event.group.visible)
             .sort((a, b) => {
                 const aScore = (a.getSurfaceEnvelope?.() ?? 1) * (Number(a.intensity) || 0);
                 const bScore = (b.getSurfaceEnvelope?.() ?? 1) * (Number(b.intensity) || 0);

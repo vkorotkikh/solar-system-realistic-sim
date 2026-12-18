@@ -801,6 +801,7 @@ export function createSunController({
 
     if (solarFlareManager) {
       solarFlareManager.update(Math.min(0.1, dtSec), effectiveActivity, sunRadiusAu, cmeState, timeSec);
+      solarFlareManager.setIllustrationsVisible(!simState.inspectingThermalPulse);
       updateSunFlaresUniforms(sunSurfaceMaterial, solarFlareParamsInSurfaceFrame(solarFlareManager.getActiveFlaresParams()));
     }
 

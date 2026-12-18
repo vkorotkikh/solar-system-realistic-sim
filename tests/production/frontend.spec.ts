@@ -4,7 +4,7 @@ import { retireWebGlPage } from '../browser/webgl-cleanup';
 
 test.afterEach(async ({ page }) => { await retireWebGlPage(page); });
 
-const isBackend = (url: URL) => /^\/(?:solar\/(?:physics|realtime)|health)$/.test(url.pathname)
+const isBackend = (url: URL) => /^\/(?:solar\/(?:physics|realtime|eruptions|radiation)|health)$/.test(url.pathname)
   || /^\/(?:trajectory|mission)\//.test(url.pathname);
 
 async function captureBrowserEvidence(page: Page, baseURL: string, browserVersion: string) {
@@ -19,7 +19,7 @@ async function captureBrowserEvidence(page: Page, baseURL: string, browserVersio
   const evidence: Record<string, unknown> = {
     previewOrigin: origin, browserVersion,
     interceptionScope: {
-      backend: ['/solar/physics', '/solar/realtime', '/health', '/trajectory/*', '/mission/*'],
+      backend: ['/solar/physics', '/solar/realtime', '/solar/eruptions', '/solar/radiation', '/health', '/trajectory/*', '/mission/*'],
       external: 'All external HTTP(S) service and font requests',
       localAssets: 'Real preview responses; never replaced',
     },
@@ -225,7 +225,8 @@ test('compiled artifact loads real bundles, worker, verified catalog and legal n
     expect(noticeText).not.toMatch(/<!doctype html|<html[\s>]/i);
 
     const backendRequests = requests.filter(request => isBackend(new URL(request.url)));
-    expect(backendRequests.map(request => new URL(request.url).pathname)).toEqual(expect.arrayContaining(['/solar/physics', '/solar/realtime']));
+    expect(backendRequests.map(request => new URL(request.url).pathname)).toEqual(
+      expect.arrayContaining(['/solar/physics', '/solar/realtime', '/solar/eruptions']));
     expect(backendRequests.filter(request => new URL(request.url).origin !== origin), 'build-time backend origin must match preview').toEqual([]);
     expect(requests.filter(request => /^\/(?:src|@vite|node_modules|tests|fixtures)\//.test(new URL(request.url).pathname))).toEqual([]);
     expect(responses.filter(response => new URL(response.url).origin === origin && !isBackend(new URL(response.url)) && response.status >= 400), 'unexpected local asset failures').toEqual([]);

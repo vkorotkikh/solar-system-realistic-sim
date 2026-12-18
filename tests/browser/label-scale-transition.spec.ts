@@ -1,6 +1,7 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 import type { Mesh, SphereGeometry, Sprite, WebGLRenderer } from 'three';
+import { thermalWindow } from './fixtures/solar-thermal';
 
 // FE-LABEL-SCALE: separate passive post-render scale-transition candidate; original FE041 retained.
 // No product hook, source rewriting, matrix update, camera/object/control or RAF mutation.
@@ -42,6 +43,8 @@ async function routeAndObserve(page: Page, baseURL: string) {
         source_status: { swpc: unavailable(), silso: unavailable(), sdo_aia: unavailable(), gong_synoptic: unavailable() },
         swpc: null, silso: null, sdo_aia: null, gong_synoptic: null, combined_activity_proxy: null,
       } };
+    } else if (request.method() === 'GET' && url.origin === BACKEND && url.pathname === '/solar/eruptions') {
+      payload = thermalWindow(url);
     } else if (request.method() === 'GET' && url.origin === BACKEND && url.pathname === '/solar/physics'
       && url.searchParams.has('jd_tdb') && Number.isFinite(Number(url.searchParams.get('jd_tdb')))
       && url.searchParams.get('forcing') === 'hybrid' && url.searchParams.get('live_data') === 'true') {
