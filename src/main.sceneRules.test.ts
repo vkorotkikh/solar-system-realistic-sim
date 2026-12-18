@@ -226,7 +226,7 @@ describe('double-click picking ignores bodies whose scene node is hidden (the Mo
           },
           bodyList: { options: [], value: '' },
         },
-        Raycaster, Vector2, camera, simState, startup: { signal: undefined },
+        Raycaster, Vector2, camera, simState, earthView: undefined, startup: { signal: undefined },
         bodyMeshes: new Map([['jupiter', planet], ['io', moon]]),
         bodyNodes: new Map([['jupiter', { visible: true }], ['io', { visible: moonNodeVisible }]]),
         explorer: { setPreferredBody: (id: string) => picked.preferred.push(id) },
