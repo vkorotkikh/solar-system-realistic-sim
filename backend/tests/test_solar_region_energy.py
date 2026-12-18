@@ -13,6 +13,7 @@ from sim.solar_active_regions import (
     region_polarity_dirs,
 )
 from sim.solar_physics import SolarCoronaPhysicsModel
+from sim.solar_loop_energy import evolve_loop
 from sim.solar_region_energy import region_budget
 
 
@@ -60,6 +61,29 @@ def test_energy_follows_strength_and_peak_activity_squared():
     assert region_budget(STRONG, PEAK, 1.2) == strong
     assert region_budget(STRONG, PEAK, 0.0) is None
     assert region_budget(replace(STRONG, strength=0), PEAK, 1.0) is None
+
+
+@pytest.mark.parametrize("strength", [0.01, 0.1, 0.5, 1.0])
+@pytest.mark.parametrize("activity", [0.05, 0.4, 1.0])
+def test_pressure_bound_preserves_heat_even_for_weak_fields(strength, activity):
+    event = region_budget(replace(STRONG, strength=strength), PEAK, activity)
+    assert event is not None
+    field_gauss = 80 * strength * activity
+    magnetic_pa = field_gauss**2 / (8 * math.pi) * 0.1  # dyn/cm² to Pa
+    n = event["density_m3"]
+    volume = event["volume_m3"]
+    heat = event["energy_j"]
+    assert heat == pytest.approx(magnetic_pa * volume / 16)
+    # Reconstruct the hottest possible loop without conduction or radiation.
+    lossless_pa = 2 * n * 1.380649e-23 * 1e6 + (2 / 3) * heat / volume
+    assert lossless_pa <= magnetic_pa * (1 + 1e-8)
+    if strength == 0.01:
+        assert lossless_pa == pytest.approx(magnetic_pa)
+    result = evolve_loop(age_s=200, duration_s=200, energy_j=heat, volume_m3=volume,
+                         half_length_m=event["half_length_m"], density_m3=n)
+    assert 2 * n * 1.380649e-23 * result["temperature_k"] < magnetic_pa
+    assert heat == pytest.approx(sum(result[k] for k in (
+        "thermal_excess_j", "radiated_j", "conducted_j")), rel=1e-12)
 
 
 def test_one_peak_per_living_region_even_across_cycle_change_and_rewind():

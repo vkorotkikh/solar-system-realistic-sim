@@ -3,8 +3,8 @@
 The map's nominal peak field approximates a uniform field along the loop.
 Its magnetic energy is a reference scale. Potential-field extrapolation
 alone cannot measure the free energy of a stressed coronal field.
-Density is prescribed separately. In weak fields the inferred plasma
-pressure can exceed B²/(2μ₀), so this model does not establish confinement.
+Density is limited by the pressure of the fixed reference field. This
+consistency condition alone cannot establish magnetic confinement.
 """
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ import math
 from typing import TypedDict
 
 from .solar_active_regions import BIPOLE_FIELD_GAUSS, ActiveRegionSeed, region_lifetime
+from .solar_loop_energy import BACKGROUND_K, BOLTZMANN_J_K
 from .solar_physics import MU0_SI, SOLAR_RADIUS_KM
 
 
@@ -76,16 +77,25 @@ def region_budget(
 
     field_t = BIPOLE_FIELD_GAUSS * 1e-4 * region.strength * peak_activity
     magnetic_j = field_t**2 * volume_m3 / (2 * MU0_SI)
+    energy_j = _STRESS_RATIO**2 * magnetic_j
+    if energy_j == 0:
+        return None
     # SolarCoronaPhysicsModel._thermodynamic_state for a fully emerged loop.
     density_m3 = (5.4e14 + 8.2e14 * peak_activity) * (0.75 + 0.75 * region.strength) * 1.45
+    # For fully ionized hydrogen p = 2 n k T and pV = (2/3) U. Require
+    # beta <= 1 even if the entire pulse stays thermal. Choose n once at
+    # emergence so no mass or heat disappears when the temperature changes.
+    pressure_limit_m3 = (magnetic_j - (2 / 3) * energy_j) / (
+        2 * BOLTZMANN_J_K * BACKGROUND_K * volume_m3
+    )
 
     return {
         "event_id": f"ar-{region.idx:03d}@{birth}",
         "age_s": (jd_tdb - peak) * 86_400,
         "duration_s": _DURATION_S,
-        "energy_j": _STRESS_RATIO**2 * magnetic_j,
+        "energy_j": energy_j,
         "magnetic_j": magnetic_j,
         "volume_m3": volume_m3,
         "half_length_m": half_length_m,
-        "density_m3": density_m3,
+        "density_m3": min(density_m3, pressure_limit_m3),
     }

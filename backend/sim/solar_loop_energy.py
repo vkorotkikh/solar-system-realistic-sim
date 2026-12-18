@@ -12,7 +12,7 @@ import math
 import sys
 
 BACKGROUND_K = 1.0e6
-_K_B = 1.380649e-23  # J/K
+BOLTZMANN_J_K = 1.380649e-23  # J/K
 _M_E = 9.1093837e-31  # kg
 
 # H free-free coefficient in W m^3 K^-1/2. Convert 1.426e-27 erg cm^3/s
@@ -25,7 +25,7 @@ _FREE_FREE = 1.426e-40 * 1.3
 # Use their heat flux approximation alone with apex temperature T / 0.87,
 # kappa_0 = 1e-11 W m^-1 K^-7/2 and saturation factor beta = 1/6.
 _CLASSICAL = (2.0 / 7.0) * 1.0e-11 * (BACKGROUND_K / 0.87) ** 3.5
-_SATURATED = 0.25 * _K_B * BACKGROUND_K * math.sqrt(_K_B * BACKGROUND_K / _M_E)
+_SATURATED = 0.25 * BOLTZMANN_J_K * BACKGROUND_K * math.sqrt(BOLTZMANN_J_K * BACKGROUND_K / _M_E)
 
 _STEP_FRACTION = 0.1
 _LINEAR_LIMIT = 1.0e-6
@@ -122,7 +122,7 @@ def evolve_loop(
     if energy_j < 0.0 or min(volume_m3, half_length_m, density_m3, duration_s) <= 0.0:
         raise ValueError("Loop heat must be nonnegative and geometry, density and duration positive")
 
-    quiet_j_m3 = 3.0 * _K_B * BACKGROUND_K * density_m3
+    quiet_j_m3 = 3.0 * BOLTZMANN_J_K * BACKGROUND_K * density_m3
     quiet_j = quiet_j_m3 * volume_m3
     if not 0.0 < quiet_j < math.inf:
         raise ValueError("Loop background energy is out of range")
