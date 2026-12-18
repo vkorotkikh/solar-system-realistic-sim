@@ -13,6 +13,7 @@ import { SolarSystemModel } from '../src/sim/solarSystemModel.ts';
 import { propagateKeplerOrbit, sampleOrbitLoop } from '../src/sim/orbitMath.ts';
 import { updateSceneBodiesFromModel } from '../src/frontend/app/bodyManager.ts';
 import { createModelWorkerController } from '../src/frontend/app/modelWorkerController.ts';
+import { PlanetQuadtree as EarthQuadtree } from '../src/frontend/features/earth/quadtreeLOD.ts';
 import { PlanetQuadtree } from '../src/frontend/features/planetary/quadtreeLOD.ts';
 import { applyBodySpin } from '../src/frontend/features/planetary/bodySpin.ts';
 import { buildModelWorkerCatalog, buildCatalogIndexContract, isValidModelWorkerAvailabilityArray, MODEL_WORKER_RECORD_SIZE, MODEL_WORKER_STATE_SCHEMA_VERSION } from '../src/workers/modelWorkerContract.ts';
@@ -94,7 +95,7 @@ function withScene({showMoons = true} = {}, inspect) {
   };
   const geometryCache = Object.fromEntries(['sun', 'planet', 'moon'].map(key => [key, ownDisposable(new THREE.SphereGeometry(1, 8, 6))]));
   const bindings = {
-    ...THREE, PlanetQuadtree, applyBodySpin, propagateKeplerOrbit, sampleOrbitLoop, updateSceneBodiesFromModel,
+    ...THREE, PlanetQuadtree, EarthQuadtree, earthFeatures: { globe: true }, applyBodySpin, propagateKeplerOrbit, sampleOrbitLoop, updateSceneBodiesFromModel,
     ownDisposable, camera, geometryCache, catalog: runtimeCatalog, sceneCatalog: runtimeCatalog,
     isEarthMoonBody: createBodyIdResolver(catalog).isEarthMoonBody,
     showMoons, simState: {julianDate: JD, useRealisticScale: false, timeScaleDaysPerSec: 120},

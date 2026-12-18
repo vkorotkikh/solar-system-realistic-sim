@@ -33,7 +33,7 @@ interface SurfaceSource {
   clouds?: string;
 }
 
-interface SurfaceTarget { visualId: SurfaceId; tree: PlanetQuadtree }
+interface SurfaceTarget { visualId: SurfaceId; tree: Pick<PlanetQuadtree, 'setSurfaceMaps'> }
 
 /**
  * Loads every map as soon as the page starts, whatever the camera distance or the

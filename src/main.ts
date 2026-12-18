@@ -70,6 +70,11 @@ import { MoonTexturePipeline } from './frontend/features/planetary/moonTexturePi
 import { moonPositionStatusText } from './frontend/features/planetary/moonPositionStatus';
 import { OrbitalSatelliteSystem } from './frontend/features/planetary/satelliteSystem';
 import { createPlanetSurfaceMaps } from './frontend/features/planetary/planetSurfaceMaps';
+import { earthProfile } from './frontend/features/earth/profile';
+import { PlanetQuadtree as EarthQuadtree } from './frontend/features/earth/quadtreeLOD';
+import { cloudOpacity } from './frontend/features/earth/cloudShell';
+import { colourSwitchKm, rimGlowShare } from './frontend/features/earth/planetShaders';
+import { geodetic } from './frontend/features/earth/terrain/shape';
 import { PlanetQuadtree } from './frontend/features/planetary/quadtreeLOD';
 import { applyBodySpin } from './frontend/features/planetary/bodySpin';
 import { planetViewDistances } from './frontend/features/planetary/planetView';
@@ -250,6 +255,7 @@ window.addEventListener('beforeunload', () => {
 });
 
 async function startSimulation() {
+const earthFeatures = earthProfile(window.location.search);
 function ownDisposable<T extends { dispose(): void }>(value: T): T {
   startup.defer(() => value.dispose());
   return value;
@@ -483,7 +489,8 @@ function createBodyNode(body: CatalogBody) {
   const visualId = isEarthMoonBody(body) ? 'moon' : body.id;
   if (['earth', 'moon', 'mars'].includes(visualId)) {
     const radius = bodyBaseRadiusAu(body);
-    const quadtree = ownDisposable(new PlanetQuadtree(body.id, radius, camera, visualId));
+    const Tree = visualId === 'earth' && earthFeatures.globe ? EarthQuadtree : PlanetQuadtree;
+    const quadtree = ownDisposable(new Tree(body.id, radius, camera, visualId));
     mesh = quadtree.group;
     mesh.userData.isQuadtree = true;
     mesh.userData.quadtree = quadtree;
@@ -621,6 +628,24 @@ for (const body of catalog.bodies) {
   createOrbitLine(body);
 }
 
+const earthTree: EarthQuadtree | undefined = earthFeatures.globe
+  ? bodyMeshes.get('earth')?.userData.quadtree : undefined;
+dom.canvas.dataset.earthModel = earthTree ? 'wgs84' : 'legacy';
+
+function updateEarthSurface() {
+  if (!earthTree) return;
+  const { material, cameraLocalPosition, selection } = earthTree;
+  const { heightKm } = geodetic(cameraLocalPosition.toArray());
+  const focalPixels = dom.canvas.height * camera.zoom / (2 * Math.tan(camera.fov * Math.PI / 360));
+  material.uniforms.uColourSwitchKm.value = colourSwitchKm(focalPixels);
+  material.uniforms.uRimGlow.value = rimGlowShare(heightKm);
+  earthTree.clouds?.setOpacity(cloudOpacity(heightKm));
+  const data = dom.canvas.dataset;
+  if (data.earthPatches !== String(selection.count)) data.earthPatches = String(selection.count);
+  if (data.earthLevel !== String(selection.deepest)) data.earthLevel = String(selection.deepest);
+  if (data.earthCap !== String(selection.capHit)) data.earthCap = String(selection.capHit);
+}
+
 const moonBodies = catalog.bodies.filter((b) => b.type === 'moon')
   .sort((a, b) => Number(Boolean(b.isMajor)) - Number(Boolean(a.isMajor)) || a.name.localeCompare(b.name));
 
@@ -650,7 +675,7 @@ for (const body of moonBodies) {
 // Preloaded at startup whatever the camera distance, and uploaded to the GPU on arrival.
 const surfaceMaps = ownDisposable(createPlanetSurfaceMaps({
   targets: ([['moon', catalog.bodies.find(isEarthMoonBody)?.id], ['mars', 'mars'], ['earth', 'earth']] as const).flatMap(([visualId, id]) => {
-    const tree: PlanetQuadtree | undefined = id ? bodyMeshes.get(id)?.userData.quadtree : undefined;
+    const tree: PlanetQuadtree | EarthQuadtree | undefined = id ? bodyMeshes.get(id)?.userData.quadtree : undefined;
     return tree ? [{ visualId, tree }] : [];
   }),
   textureLoader,
@@ -1656,6 +1681,8 @@ const frameLifecycle = createFrameLifecycle({
     { name: 'solar-refresh', run: () => sunCtrl.maybeRefreshPhysics() },
     { name: 'follow', run: updateFollowTarget },
     { name: 'camera-actions', run: () => viewportCamera.applyPendingActions() },
+    { name: 'controls', run: () => { controls.update(); } },
+    { name: 'clip-planes', run: updateCameraClipPlanes },
     ...[...bodyMeshes.entries()].filter(([, mesh]) => mesh.userData.isQuadtree).map(([bodyId, mesh]) => {
       const sunWorldPos = new Vector3(0, 0, 0);
       const planetWorldPos = new Vector3();
@@ -1665,6 +1692,7 @@ const frameLifecycle = createFrameLifecycle({
         run: () => {
           mesh.userData.quadtree.update();
           sunWorldPos.set(0, 0, 0);
+          bodyMeshes.get('sun')?.getWorldPosition(sunWorldPos);
           mesh.getWorldPosition(planetWorldPos);
           const sunDirWorld = sunWorldPos.sub(planetWorldPos).normalize();
           meshInverse.copy(mesh.matrixWorld).invert();
@@ -1673,11 +1701,10 @@ const frameLifecycle = createFrameLifecycle({
         }
       };
     }),
+    { name: 'earth-surface', run: updateEarthSurface },
     { name: 'moon-orbits', run: refreshMoonOrbitLines },
     { name: 'satellites', run: updateEarthSatellites },
     { name: 'background', run: () => { backgroundStars.position.copy(camera.position); } },
-    { name: 'controls', run: () => { controls.update(); } },
-    { name: 'clip-planes', run: updateCameraClipPlanes },
     { name: 'labels', run: updateLabels },
     { name: 'render', run: () => renderer.render(scene, camera) },
     { name: 'hud', run: () => timeController.updateHud() },
@@ -1693,6 +1720,8 @@ try {
   // The source-selected complete scene is final before shader compilation.
   if (startup.signal.aborted || !recovery.available) return;
   syncAsteroidBeltInputs();
+  earthTree?.update();
+  updateEarthSurface();
   await warmupRenderer(renderer, scene, camera, { signal: startup.signal });
   if (startup.signal.aborted || !recovery.available) return;
   updateLabels();
