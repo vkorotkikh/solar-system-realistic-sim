@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Inside the new Sun · Sun Model Lab</title>
+<meta name="description" content="Follow a simulated active region from a Python model to a WebGL image. Explore the solar field, the new surface and the physics still missing from a flare.">
+<link rel="stylesheet" href="article.css">
+</head>
+<body id="top">
+<header><div>
+  <a class="brand" href="#top"><i aria-hidden="true"></i>Sun Model Lab</a>
+  <nav class="menu" aria-label="Article"><a href="#split">The split</a><a href="#model">Magnetic field</a><a href="#flare">Flares</a><a href="#surface">Surface</a><a href="#spectrum">Spectrum</a><a href="../../../records/audits/2026-12-17-sun-model-cf6935d-evidence/compare.html">Compare views ↗</a></nav>
+</div><div id="progress" aria-hidden="true"></div></header>
+<main>
+<div class="hero">
+  <img alt="" src="../../../records/audits/2026-12-17-sun-model-cf6935d-evidence/revised-arc.png">
+  <div class="wrap">
+    <div class="eyebrow">Simulation notes &nbsp; / &nbsp; 18 December 2026</div>
+    <h1>Inside the<br>new <em>Sun</em></h1>
+    <p>How four bright wedges became a continuous solar disc, why the glowing loops stay attached as the Sun spins, and how much physics lies behind a flash.</p>
+    <div class="tags"><a href="#split">Explore the changes ↓</a><a href="../../../index.html">Open the simulation ↗</a></div>
+  </div>
+</div>
+<div class="wrap">
+  <div class="byline"><small>Visual development &nbsp;·&nbsp; cf6935d → ebba4e3</small><small>WebGL captures &nbsp;·&nbsp; Synthetic solar state</small></div>
+  <section class="section" id="split">
+    <div class="copy">
+      <p class="lede">The quickest way to diagnose the split was to turn off one layer. With the ejection fronts hidden, the wedges vanished. The sphere underneath was intact.</p>
+      <p>Four eruptions could start together. Each drew a broad, bright cap whose edge ran across the disc. Where the caps overlapped, their light added up. The shader also compared a surface normal and a viewing direction expressed in different coordinate systems. Moving the camera changed the apparent brightness in ways the model never predicted.</p>
+    </div>
+    <figure>
+      <div class="controls">
+        <div role="group" aria-label="Elapsed display time">
+          <button data-frame="launch" aria-pressed="false">0.1 s</button>
+          <button data-frame="moving" aria-pressed="true">3 s</button>
+          <button data-frame="mature" aria-pressed="false">9 s</button>
+        </div>
+        <output id="coverage" aria-live="polite">Frame brightened &nbsp; 18.50% → 0.43%</output>
+      </div>
+      <div class="twins">
+        <div class="frame"><img id="old" src="../../../records/audits/2026-12-17-sun-model-cf6935d-evidence/main-moving.png" width="1088" height="900" alt="Broad luminous caps and bright particles cover much of the original disc."><span class="tag">Main · cf6935d</span></div>
+        <div class="frame"><img id="new" src="../../../records/audits/2026-12-17-sun-model-cf6935d-evidence/revised-moving.png" width="1088" height="900" alt="Revised disc with localized flashes and faint ejected fronts."><span class="tag">Revised · ebba4e3</span></div>
+      </div>
+      <figcaption><b>01 &nbsp; The same four launches.</b> Select an elapsed time. Each percentage comes from comparing that version with its own fronts hidden. We counted pixels whose green value rose by more than 12 out of 255 across the 1,088 × 900 frame. The percentages measure image coverage, not the energy of an eruption.</figcaption>
+    </figure>
+    <div class="copy">
+      <h2>What changed in the code?</h2>
+      <p><strong>We wrote a custom rendering module and revised the connection to the existing physics engine.</strong> The new file, <code>solarFlareArcade.ts</code>, builds the three-dimensional loops. TypeScript sets up the geometry and GLSL programs running on the GPU calculate its shape and light. The project already used Three.js for drawing and Python for the model.</p>
+      <p>This change added no external flare library, downloaded Sun texture, trained model or new package dependency. The mathematical references supplied scales and brightness profiles. The images on this page came from running the code. The Python engine itself is unchanged.</p>
+    </div>
+    <div class="map" aria-label="The path from solar model to display">
+      <article><span class="marker">Existing · Python</span><h3>Compute a state</h3><p>Choose a simulation date. Generate bipolar regions, estimate plasma properties, solve a potential magnetic field and sample paths.</p></article>
+      <div class="arrow" aria-hidden="true">→</div>
+      <article><span class="marker">Existing · API</span><h3>Send a snapshot</h3><p><code>/solar/physics</code> returns coordinates, units, epoch and source. The replay contains 85 loop paths, 41 plumes and 54 ejection candidates.</p></article>
+      <div class="arrow" aria-hidden="true">→</div>
+      <article><span class="marker">Revised · Browser</span><h3>Draw the scene</h3><p>Check the frame, match regions across snapshots, rank launches, place both roots, shape the front and filter the surface for the current zoom.</p></article>
+    </div>
+    <div class="copy"><p>The distinction matters. A simulated field can inform an image even when the model cannot yet predict when that field will release energy. The 54 candidates in this response are animated paths available to the renderer. They do not represent 54 physical eruptions.</p></div>
+  </section>
+  <section id="model" class="section">
+    <div class="graphic">
+      <div>
+        <div class="number">02 / The physics already here</div>
+        <h2>A magnetic field you can turn</h2>
+        <p>Rotate this diagram. It plots the actual coordinates of 120 field lines from the saved backend response. Orange lines close back on the Sun. Blue lines reach the model’s outer boundary at 2.5 solar radii.</p>
+        <p>The Python potential-field source-surface solver, or PFSS, expands a synthetic surface magnetogram in spherical harmonics through degree 40. Between the two spheres it assumes a <a href="https://www.aanda.org/articles/aa/pdf/2019/11/aa35967-19.pdf#page=3">current-free field</a>, then traces lines through that field.</p>
+        <div class="equation">B = −∇Φ &nbsp; &nbsp; ∇²Φ = 0</div>
+        <p>This gives a useful picture of magnetic connections under the chosen boundary conditions. The current-free assumption leaves out the stressed, current-carrying structures that store free energy before a flare.</p>
+      </div>
+      <figure class="panel">
+        <span class="marker">Saved field · Orthographic projection</span>
+        <canvas id="field" width="960" height="960" role="img" aria-label="Rotatable projection of 89 closed and 31 open lines from the synthetic magnetic model"></canvas>
+        <div class="legend"><span class="closed">━ 89 closed</span><span class="open">━ 31 open</span></div>
+        <div class="flex"><label for="angle">View longitude</label><output for="angle" id="deg">25°</output></div>
+        <input id="angle" type="range" min="-180" max="180" step="1" value="25">
+        <div class="caption">The dashed circle marks the source surface. Rotating the view leaves the underlying solution unchanged. No live data request is needed.</div>
+      </figure>
+    </div>
+    <div class="copy">
+      <h3>Where the ingredients come from</h3>
+      <p>The generator starts from 135 seeded active regions and 540 possible tube templates. Regions have a birth time, lifetime and opposite magnetic polarities. Their longitudes evolve with latitude. The model uses the <a href="https://articles.adsabs.harvard.edu/pdf/1990ApJ...351..309S">Snodgrass and Ulrich rotation profile</a> with a sidereal rate in degrees per day.</p>
+      <div class="equation">Ω(λ) = 14.713 − 2.396 sin²λ − 1.787 sin⁴λ</div>
+      <p>That works out to about 24.47 days for an equatorial turn and 34.19 at the pole. The model also estimates field strength, temperature and density from activity, region strength and a prescribed eruption factor. For example, one term raises the field strength relative to 100 gauss to the power 2/7. That is a scaling rule. No energy equation is being integrated along the tube.</p>
+      <p>The default scene uses synthetic geometry. A separate GONG magnetogram calculation exists in the repository, but those observations did not position these sunspots or trigger these launches. The browser keeps observation textures separate and declines sky images that lack a valid full-surface mapping.</p>
+      <details>
+        <summary>Do the coronal holes and wind follow this magnetic solution?</summary>
+        <p>Only partly. The backend samples the field solution to set some solar-wind speeds. Five of the six spiral arms used that estimate in the replay. The remaining arm used an empirical fallback. The browser’s moving wind particles are illustrative tracers.</p>
+        <p>The dark coronal holes come from a separate model. We compared their angular boundaries with the solver’s open cells on the same 36 × 72 grid. The fraction of the union shared by both masks was 93.7% in a quiet snapshot on 1 December 2019 and 5.9% in an active snapshot on 15 October 2024. This <a href="../../../records/audits/2026-12-17-sun-model-cf6935d-evidence/wind.json">internal comparison</a> shows why both layers should eventually use the same open-field map. Neither mask was scored against a telescope image.</p>
+      </details>
+    </div>
+  </section>
+  <section id="flare" class="section">
+    <div class="copy">
+      <div class="number">03 / Anatomy of an eruption</div>
+      <h2>One event, three motions</h2>
+      <p>A solar flare is a burst of radiation. A coronal mass ejection, or CME, carries magnetized plasma away. They can occur together or separately, as <a href="https://science.nasa.gov/blogs/solar-cycle-25/2022/06/10/solar-flares-faqs/">NASA’s flare guide</a> explains. The renderer still pairs them for each chosen candidate. It now gives the flash, loops and ejected front different geometry and behavior.</p>
+    </div>
+    <figure class="arc">
+      <div class="twins">
+        <div class="frame"><img loading="lazy" src="../../../records/audits/2026-12-17-sun-model-cf6935d-evidence/main-arc.png" alt="Previous side view of the same synthetic event with a broad surface flash."><span class="tag">Main · 8 s</span></div>
+        <div class="frame"><img loading="lazy" src="../../../records/audits/2026-12-17-sun-model-cf6935d-evidence/revised-arc.png" alt="Several luminous strands connect two regions at the edge of the Sun."><span class="tag">Revised · 8 s</span></div>
+      </div>
+      <figcaption><b>Controlled limb view.</b> A single test event has two supplied footpoint directions. Both frames use the same camera and age. The new bundle takes its shape from the separation between the roots. The number of strands and their orange color are display choices. See <a href="https://solarscience.msfc.nasa.gov/loops.shtml">NASA’s examples of coronal loops</a>.</figcaption>
+    </figure>
+    <div class="key">
+      <div><span class="marker">A / Surface</span><h3>A localized flash</h3><p>Each of four display slots now lights its own patch. A narrow falloff and a short rise replace a broad wash. Depth testing hides far-side flashes behind the opaque Sun.</p></div>
+      <div><span class="marker">B / Attached plasma</span><h3>A growing arcade</h3><p>One mesh carries 23 strands, each with 64 segments. Two roots co-rotate with the surface. The shader staggers their rise and sends bright knots down the legs to suggest drainage.</p></div>
+      <div><span class="marker">C / Ejected plasma</span><h3>A drifting front</h3><p>The front keeps its launch direction while the Sun turns. Its nose leads the flanks. It opens gradually, fades at the edges and lights most strongly when seen edge-on beyond the limb.</p></div>
+    </div>
+    <div class="copy wide">
+      <h3>Follow one launch through the code</h3>
+      <p>In the replay, <code>tube-0063</code> has the highest candidate score. These values come directly from its synthetic record, evaluated at Julian date 2461390.5 TDB. The recorded magnetic strength and density give the model an Alfvén speed of about 8,769 km/s, using <i>v</i><sub>A</sub> = <i>B</i> / √(μ₀ρ) and ρ ≈ 1.18 <i>m</i><sub>p</sub> <i>n</i><sub>e</sub>. This characteristic wave speed differs from the assigned expansion speed below.</p>
+    </div>
+    <dl class="stats">
+      <div><dt>Field strength</dt><dd>256.57 G</dd></div><div><dt>Temperature</dt><dd>3.41 MK</dd></div>
+      <div><dt>Electron density</dt><dd>3.45 × 10¹⁵ m⁻³</dd></div><div><dt>Expansion speed</dt><dd>1,751 km/s</dd></div>
+    </dl>
+    <div class="copy wide">
+      <p>The manager combines brightness (52%), emergence (28%) and normalized reach (20%). Here the score is <strong>0.758</strong>, above the activity-dependent threshold of 0.462. The viewer allows at most four automatic events at once and remembers which IDs have already launched at the current epoch.</p>
+      <p>The scored feature sets the direction and a peak distance of 3.67 solar radii. Its display intensity gives it a lifetime of roughly 36 seconds. That lifetime determines how quickly the front reaches its peak on screen. The code stores the supplied speed but does not use it to integrate the position of the front.</p>
+      <details><summary>Why a front can separate from its roots so quickly</summary><p>Simulation time advances four days per second by default. In the three-second replay the surface rotates through about 170°. The flare evolves for three seconds on a separate decorative clock. The enlarged Sun also compresses heights above the surface to 15% of their proportional value. Pause, reverse and reduced motion freeze the decorative clock. The ejected material keeps its original direction.</p></details>
+    </div>
+  </section>
+  <section id="surface" class="section">
+    <div class="copy">
+      <div class="number">04 / The visible surface</div>
+      <h2>Why zooming in works now</h2>
+      <p>The previous surface drew a 48-cell pattern on a flat texture grid with a second, even coarser grid over it. Moving the random inputs with time could change an entire cell between frames. With the camera near the Sun, the viewer could see the polygons and the flicker.</p>
+    </div>
+    <figure>
+      <div class="twins">
+        <div class="frame"><img loading="lazy" src="../../../records/audits/2026-12-17-sun-model-cf6935d-evidence/main-close.png" alt="Pale sunspot and broad polygon boundaries on the old surface."><span class="tag">Main · 1.1 R☉</span></div>
+        <div class="frame"><img loading="lazy" src="../../../records/audits/2026-12-17-sun-model-cf6935d-evidence/revised-close.png" alt="Dark spot cores, radial penumbral streaks and small cellular granules."><span class="tag">Revised · 1.1 R☉</span></div>
+      </div>
+      <figcaption><b>At the closest camera distance.</b> We placed the same synthetic spot in each frame. Its dark core is the umbra. The streaked region around it is the penumbra. Bright patches around spots become more apparent toward the edge of the disc.</figcaption>
+    </figure>
+    <div class="copy">
+      <p>Now each point on the sphere samples a three-dimensional pattern. The shader looks at 27 neighboring sites and uses the difference between the two nearest distances to shape the dark lanes. The sites stay put while small deformations evolve. Giving each axis a different scale removes a diagonal mirror pattern we caught during testing.</p>
+      <p><a href="https://solarscience.msfc.nasa.gov/feature1.shtml">NASA describes typical granules</a> as about 1,000 km across. The display catalog’s radius of 696,340 km gives a nominal 696.34 cell spacings per radius. This sets a length scale for the noise. The shader does not solve for rising and sinking fluid.</p>
+      <p>Screen derivatives estimate how much surface lies under a pixel, including where the view grazes the limb. As the camera pulls back, the shader blends out details smaller than a pixel and leaves broader variations. The same scales apply in both physical and enlarged views.</p>
+    </div>
+    <div class="graphic wide">
+      <figure class="panel">
+        <span class="marker">Linear intensity relative to disc center</span>
+        <svg id="limb" viewBox="0 0 440 279" role="img" aria-label="Red, green and blue intensity curves decrease toward the solar limb. Blue falls most strongly."></svg>
+        <div class="flex"><label for="mu">Viewing angle cosine μ</label><output id="muValue" for="mu">0.50</output></div>
+        <input id="mu" type="range" min="0" max="100" value="50" step="1">
+        <div class="numbers" aria-live="polite"><span id="red" style="color:#ff9a87"></span><span id="green" style="color:#a8e5ad"></span><span id="blue" style="color:#8fc5ff"></span></div>
+      </figure>
+      <div>
+        <h3>The edge gets dimmer</h3>
+        <p>Near the edge of the visible Sun, a grazing line of sight samples cooler layers. The old material mostly varied its tint. The revised shader multiplies the linear intensity of each channel by a measured limb-darkening curve before converting it to the screen’s color space.</p>
+        <p>Move the slider toward μ = 0 for the limb or μ = 1 for the center. The three fifth-degree polynomials come from <a href="https://articles.adsabs.harvard.edu/pdf/1994SoPh..153...91N#page=8">Neckel and Labs, Table I</a>, sampled at 640.970, 541.760 and 457.345 nm. These are three narrow-band references for a warm display palette.</p>
+        <p>At μ = 0.5, the reference green intensity is 70.4% of center. The rendered ring averaged 71.7%, including texture and rasterization. The original averaged 76.3%, with a fully clipped red ratio of 100%.</p>
+      </div>
+    </div>
+  </section>
+  <section id="spectrum" class="section">
+    <div class="copy">
+      <div class="number">05 / Energy and light</div>
+      <h2>Does the flare emit a spectrum?</h2>
+      <p class="lede">There is no computed flare spectrum in this version. The browser receives a temperature, a density and an estimated brightness. It cannot turn the orange flash into a measured X-ray flux or assign it a GOES class.</p>
+    </div>
+    <div class="bands" aria-label="Capabilities by spectral range from short to long wavelength">
+      <div class="band" style="--swatch:#c4a3ff"><small>Hard X-rays</small><h3>Particles</h3><p>No accelerated-electron distribution or <a href="https://hesperia.gsfc.nasa.gov/rhessidatacenter/instrument/RHESSI.pdf#page=5">bremsstrahlung spectrum</a> is computed.</p></div>
+      <div class="band" style="--swatch:#9cbfff"><small>Soft X-rays</small><h3>GOES</h3><p>No irradiance in the 0.1–0.8 nm band, so display brightness cannot determine flare class.</p></div>
+      <div class="band" style="--swatch:#84dccc"><small>Extreme UV</small><h3>SDO / AIA</h3><p>Five illustrative channel modes use approximate responses or tints. No calibrated EUV image was active in the replay.</p></div>
+      <div class="band" style="--swatch:#ffb980"><small>Visible light</small><h3>RGB</h3><p>Measured limb profiles shape the surface. The flash and loops have a chosen color and brightness envelope.</p></div>
+    </div>
+    <div class="copy">
+      <p>The actual instruments measure different quantities. <a href="https://www.spaceweather.gov/products/goes-x-ray-flux">NOAA’s GOES X-ray data</a> report flux in defined bands. <a href="https://sdo.gsfc.nasa.gov/data/channels.php">NASA’s AIA channels</a> isolate particular wavelength intervals. A simulated instrument needs a plasma history, a spectral emission model and the instrument’s response. The screen palette supplies none of these on its own.</p>
+    </div>
+    <div class="graphic wide">
+      <div>
+        <h3>What electron density does change</h3>
+        <p>For the background loop traces and moving particles, the revised browser uses electron density to weight the model brightness. Try the slider. The path stays fixed and the light changes. The new 23-strand flare mesh uses its own timing and intensity.</p>
+        <div class="equation">E = b · nₑ² / (nₑ² + n₀²)</div>
+        <p>Here <i>b</i> is the input brightness and <i>n</i>₀ = 1.5 × 10¹⁵ m⁻³ is a display constant. The curve saturates so dense structures cannot wash out the disc. Missing or nonpositive density falls back to <i>b</i>. Explicit zero brightness remains dark.</p>
+      </div>
+      <figure class="panel">
+        <span class="marker">Display experiment · fixed path</span>
+        <svg viewBox="0 0 440 197" role="img" aria-label="Schematic loop with brightness controlled by electron density">
+          <defs>
+            <linearGradient id="surfaceTint" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#e4a671"/><stop offset="1" stop-color="#2f201a"/></linearGradient>
+            <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5"/></filter>
+            <path id="path" d="M85 163C67 -8 335 -29 355 163"/>
+          </defs>
+          <rect width="440" height="197" rx="6" fill="#0a0c10"/>
+          <g id="light" fill="none" stroke="#ffb47c"><use href="#path" stroke-width="15" filter="url(#glow)"/><use href="#path" stroke="#ffe4c4" stroke-width="3.5"/></g>
+          <path d="M0 184 Q220 124 440 184V197H0Z" fill="url(#surfaceTint)"/>
+        </svg>
+        <div class="flex" style="margin-top:16px"><label for="density">Density in 10¹⁵ m⁻³</label><output id="nValue" for="density">1.50</output></div>
+        <input id="density" type="range" min="15" max="600" value="150" step="5">
+        <div class="track"><div id="densityBar"></div></div>
+        <div class="flex"><span class="caption" style="margin:0">Input brightness 0.80</span><output id="emission" for="density">E = 0.400</output></div>
+        <figcaption>Illustration of the software formula. At densities of 0.75 and 3.00 the weights are 0.16 and 0.64. Changing the density by this amount quadrupled the tested line opacity and particle color values.</figcaption>
+      </figure>
+    </div>
+    <div class="copy">
+      <h3>What a physical calculation would add</h3>
+      <p>For an optically thin thermal line, a common approximation is <i>I</i><sub>λ</sub> ∝ ∫ <i>n</i>ₑ² <i>G</i><sub>λ</sub>(<i>T</i>, <i>n</i>ₑ) dℓ. Each volume along the sight line contributes according to its density, temperature and atomic emission properties. The <a href="https://www.chiantidatabase.org/cug.html">CHIANTI atomic database and tools</a> are a candidate for building such response tables. This project has not integrated CHIANTI. A thermal emission table alone would still leave nonthermal emission unresolved.</p>
+    </div>
+  </section>
+  <section class="section" id="evidence">
+    <div class="copy">
+      <div class="number">06 / Testing the limits</div>
+      <h2>What the measurements tell us</h2>
+      <p>In a separate 512 × 512 test we placed four identical launches near the limb, held the camera fixed and read the framebuffer. We checked each front, loop bundle and surface flash independently. The more localized image still contains all four events.</p>
+      <figure>
+        <table>
+          <thead><tr><th scope="col">Controlled WebGL test</th><th scope="col">Main</th><th scope="col">Revised</th></tr></thead>
+          <tbody>
+            <tr><td>Frame brightened at 0.1 s</td><td>48.23%</td><td>0.0031%</td></tr>
+            <tr><td>Frame brightened at 5.1 s</td><td>63.73%</td><td>0.99%</td></tr>
+            <tr><td>Near surface, neighboring pixel difference</td><td>0.096</td><td>12.17</td></tr>
+            <tr><td>Near surface, change in 1/60 s</td><td>0.295</td><td>0.017</td></tr>
+            <tr><td>Near surface, change in 10 s</td><td>3.39</td><td>8.51</td></tr>
+          </tbody>
+        </table>
+        <figcaption>Coverage compares all event layers against a quiet reference, unlike the front-only app replay above. The last three rows are mean absolute green-level differences on a 0–255 scale over the central 128 × 128 pixels. The surface gains detail and evolves over time with less single-frame flicker.</figcaption>
+      </figure>
+      <p>The renderer also matches a tube’s ID <em>and its region birth time</em> across updates. If a template gets reused for a new region, the old line fades away instead of sliding across the Sun. A snapshot can reorder 180 paths without instantly relocating all 2,400 particles or dropping previously visible lines from the 144-line budget.</p>
+      <h3 style="margin-top:42px">The strongest counterexample</h3>
+      <p>We asked the Python worker for states 864 simulated seconds apart. Of 51 CME candidates with the same tube ID and birth time in both, <strong>20 shrank in peak extent despite positive assigned speeds</strong>. For <code>tube-0371</code>, the peak went from 4.112 to 2.454 solar radii while its reported speed went from +1,297 to +639 km/s.</p>
+      <p>Those values describe independently parameterized snapshots. Treating the two peaks as positions of the same moving plasma parcel would imply an inward speed of about 1,335 km/s. We cannot infer a physical trajectory from them.</p>
+      <h3 style="margin-top:42px">The next physics milestone</h3>
+      <ol>
+        <li><strong>Give an eruption a history.</strong> Send a persistent event ID, source region, onset, duration and evolving position. Deliver events over the time interval between polls. At four simulation days per second, a 30-second polling interval spans 120 days. Point samples will skip short events.</li>
+        <li><strong>Separate magnetic energy release from mass ejection.</strong> Permit a flare without a CME, and the reverse. Track the energy available for heating, particle acceleration and bulk motion. A time-dependent magnetic model would be needed to study reconnection itself.</li>
+        <li><strong>Evolve plasma along field lines.</strong> Start with an energy budget for each loop, including heating, thermal conduction and radiation. Predict density and temperature through time. Compare synthetic EUV images and X-ray light curves with independent AIA and GOES observations before assigning physical labels.</li>
+      </ol>
+      <p>The most useful next test is whether a single simulated event can predict a time series in physical units. That would connect the shape on the screen to a measurement an instrument could make.</p>
+      <details>
+        <summary>Implementation guide and provenance</summary>
+        <p>The replay uses the synthetic high-fidelity worker response at JD 2461390.5 TDB, camera distance 2.5 display radii and a vertical field of view of 58°. We hid orbit paths and labels. The opening image is a cropped, mirrored detail of the controlled loop view. The paired captures retain their native orientation. The magnetic plot uses its own orthographic view of the same state.</p>
+        <p>In <code>backend/sim/</code>, see <code>solar_active_regions.py</code>, <code>solar_physics.py</code> and <code>pfss_magnetogram.py</code>. In <code>src/frontend/features/solar/</code>, see <code>solarGeometryContract.ts</code>, <code>solarFeatureBlending.ts</code>, <code>solarFlares.ts</code>, <code>solarFlareArcade.ts</code> and <code>sunVisuals.ts</code>. Browser regression tests live in <code>tests/browser/solar-disc.spec.ts</code>.</p>
+        <p>Captures used Chromium WebGL 2 with SwiftShader. A four-event benchmark increased scene draws from 9 to 13. The software-rendering timings varied with host load. They do not establish frame rates on a physical GPU. See the <a href="../../../records/audits/2026-12-17-sun-model-cf6935d-evidence/replay.json">front measurements</a>, <a href="../../../records/audits/2026-12-17-sun-model-cf6935d-evidence/webgl.json">pixel tests</a> and <a href="../../../records/audits/2026-12-17-sun-model-cf6935d-evidence/runtime.json">benchmark</a>.</p>
+      </details>
+    </div>
+  </section>
+  <footer><a href="#top">↑ Back to the top</a><a href="../../../records/audits/2026-12-17-sun-model-cf6935d-evidence/compare.html">All seven comparisons ↗</a><a href="../../../index.html">Open Sun Model Lab ↗</a></footer>
+</div>
+</main>
+<script src="../../../records/audits/2026-12-17-sun-model-cf6935d-evidence/field.js"></script>
+<script src="article.js"></script>
+</body>
+</html>

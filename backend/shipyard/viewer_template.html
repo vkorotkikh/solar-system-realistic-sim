@@ -158,7 +158,7 @@ if (Object.keys(SURF).length) {
   renderer.toneMappingExposure = 0.95;
 }
 const bodyFromWorld = root.matrixWorld.clone().invert();
-const SKIN_KINDS = { hull: 1, flap: 2, tiles: 3, 'tile-panel': 4, steel: 5, solar: 6 };
+const SKIN_KINDS = { hull: 1, flap: 2, tiles: 3, 'tile-panel': 4, steel: 5, solar: 6, armor: 7, panels: 8, frame: 9 };
 const SKIN_GLSL = `
 uniform vec4 uA; uniform vec4 uB; uniform vec4 uC;
 varying vec3 vLocal; varying vec3 vCopy;
@@ -263,6 +263,69 @@ vec3 skin(vec3 p, vec3 copy, out float h, out float rough) {
   h = -hinge - 0.3 * (1.0 - inCell);
   rough = mix(1.6, 0.45, inCell);
   return c;
+#elif SKIN_KIND == 7
+  // armor plates in a V: two faces falling away from a ridge at x = +-uA.x, by uA.y for each metre out. uA: the ridge's
+  // x, the slope, the bolt pitch, the x of the seam across the outboard face; uB: the outboard and inboard eaves' x,
+  // and the outward normal of one edge beside a hull; uC: that edge's offset, then the other such edge's normal and
+  // offset. All in plan, mirrored into x > 0, y > 0. Bolts run along every plate edge, standoff posts stand on a
+  // grid, and small craters pit the blasted face.
+  vec2 m = abs(p.xy);
+  float cosT = inversesqrt(1.0 + uA.y * uA.y);
+  float s = (m.x - uA.x) / cosT;                                   // metres down the slope: + outboard, - inboard
+  float fp = max(length(fwidth(p)), 1e-5);
+  float eAcross = min(min(abs(s), abs(m.x - uA.w) / cosT), min((uB.x - m.x) / cosT, (m.x - uB.y) / cosT));
+  float e1 = uC.x - dot(uB.zw, m), e2 = uC.w - dot(uC.yz, m);
+  float pitch = uA.z, ins = 0.05, rb = 0.013, bolt = 0.0;
+  bolt = max(bolt, 1.0 - smoothstep(rb, rb + fp, length(vec2(eAcross - ins, skNear(m.y, pitch)))));
+  bolt = max(bolt, 1.0 - smoothstep(rb, rb + fp, length(vec2(m.y - ins, skNear(s, pitch)))));
+  bolt = max(bolt, 1.0 - smoothstep(rb, rb + fp, length(vec2(e1 - ins, skNear(m.x, pitch)))));
+  bolt = max(bolt, 1.0 - smoothstep(rb, rb + fp, length(vec2(e2 - ins, skNear(m.x, pitch)))));
+  float post = 1.0 - smoothstep(0.02, 0.02 + fp, length(vec2(skNear(s - 0.3, 0.6), skNear(m.y - 0.3, 0.6))));
+  float show = 1.0 - smoothstep(0.012, 0.05, fp);                  // bolts fade out as they shrink below a pixel
+  bolt *= show; post *= show;
+  float tint = skHash(vec2(step(uA.x, m.x) + step(uA.w, m.x), step(0.0, p.y) + 2.0 * step(0.0, p.x)) + 3.0);
+  float grain = skNoise(vec2(s, m.y) * 120.0), blotch = skNoise(vec2(s, p.y) * 2.1 + 9.0 * tint);
+  vec2 pc = vec2(s, p.y) * 9.0, pcell = floor(pc);
+  vec2 jit = vec2(skHash(pcell + 3.0), skHash(pcell + 5.0)) - 0.5;
+  float pit = step(0.86, skHash(pcell + 31.0)) * (1.0 - smoothstep(0.05, 0.11, length(fract(pc) - 0.5 - 0.6 * jit)));
+  pit *= 1.0 - smoothstep(0.004, 0.02, fp);
+  float fine = 1.0 - smoothstep(0.002, 0.012, fp);
+  h = 0.9 * bolt + 0.5 * post - 1.3 * pit;
+  rough = 1.15 + 0.25 * blotch - 0.5 * bolt + 0.3 * pit;
+  vec3 c = vec3(0.86 + 0.12 * tint) * (0.93 + 0.1 * blotch) * mix(1.0, 0.94 + 0.12 * grain, fine);
+  c = mix(c, vec3(1.08, 1.08, 1.1), 0.75 * bolt);
+  c = mix(c, vec3(0.62), 0.6 * post);
+  return c * (1.0 - 0.6 * pit);
+#elif SKIN_KIND == 8
+  // bolted shield panels round a module whose axis runs along z at x = +-uA.x, y = 0. uA: the axis's x, a row's
+  // height, panels round, the first row's z. Rows are staggered like brickwork; four bolts down each panel edge.
+  vec2 q = vec2(abs(p.x) - uA.x, p.y);
+  float rq = max(length(q), 0.05), zq = p.z - uA.w;
+  float row = floor(zq / uA.y), per = 6.2831853 * rq / uA.z;
+  float u = atan(q.y, q.x) / 6.2831853 * uA.z + 0.5 * mod(row, 2.0);
+  float dH = skNear(zq, uA.y), dV = (fract(u + 0.5) - 0.5) * per;
+  float fp = max(length(fwidth(p)), 1e-5);
+  float seam = max(skLine(dH, 0.004, fp, uA.y), skLine(dV, 0.004, fp, per));
+  float rb = 0.012, ins = 0.045;
+  float bolt = 1.0 - smoothstep(rb, rb + fp, length(vec2(abs(dV) - ins, skNear(zq - 0.125 * uA.y, 0.25 * uA.y))));
+  bolt = max(bolt, 1.0 - smoothstep(rb, rb + fp, length(vec2(abs(dH) - ins, skNear(dV - 0.125 * per, 0.25 * per)))));
+  bolt *= (1.0 - smoothstep(0.012, 0.05, fp)) * step(8.0 * ins, per);   // none where panels narrow on the end domes
+  float tint = skHash(vec2(floor(u), row) + 17.0);
+  float grain = skNoise(vec2(u * per, zq) * 60.0), fine = 1.0 - smoothstep(0.002, 0.012, fp);
+  h = -seam + 0.8 * bolt;
+  rough = 1.0 + 0.35 * tint + 0.5 * seam - 0.4 * bolt;
+  vec3 hue = mix(vec3(0.98, 0.99, 1.02), vec3(1.02, 1.0, 0.96), skHash(vec2(row, floor(u)) + 5.0));
+  vec3 c = vec3(0.86 + 0.14 * tint) * hue * mix(1.0, 0.96 + 0.08 * grain, fine);
+  c = mix(c, vec3(0.3), 0.75 * seam);
+  return mix(c, vec3(0.7, 0.72, 0.75), 0.7 * bolt);
+#elif SKIN_KIND == 9
+  // anodised tube and fittings lying in any direction: mottled, with a fine grain
+  float m1 = skNoise(p.xz * 6.0 + p.y * 2.7), m2 = skNoise(p.yz * 6.0 - p.x * 3.1);
+  float mott = 0.5 * (m1 + m2);
+  float grain = skNoise(vec2(dot(p, vec3(171.0, 113.0, 37.0)), dot(p, vec3(-61.0, 149.0, 211.0))));
+  float fine = 1.0 - smoothstep(0.002, 0.012, length(fwidth(p)));
+  rough = 0.95 + 0.3 * mott;
+  return vec3(0.9 + 0.12 * mott) * mix(1.0, 0.93 + 0.14 * grain, fine) * mix(vec3(1.0), vec3(1.04, 1.0, 0.94), 0.5 * m2);
 #else
   float br = mix(0.5, skNoise(vec2(arc * 1.5, (p.z + copy.z) * 260.0)), 1.0 - smoothstep(0.0015, 0.006, fz));
   rough = 0.9 + 0.2 * br;
@@ -272,11 +335,13 @@ vec3 skin(vec3 p, vec3 copy, out float h, out float rough) {
 `;
 function applySkin(paint, spec) {
   const kind = SKIN_KINDS[spec.kind] || 5;
-  [paint.metalness, paint.roughness] = { 1: [0.85, 0.34], 2: [0.8, 0.4], 3: [0, 0.85], 4: [0, 0.8], 5: [0.85, 0.36], 6: [0.2, 0.35] }[kind];
+  [paint.metalness, paint.roughness] = { 1: [0.85, 0.34], 2: [0.8, 0.4], 3: [0, 0.85], 4: [0, 0.8], 5: [0.85, 0.36], 6: [0.2, 0.35], 7: [0.6, 0.55], 8: [0.35, 0.6], 9: [0.7, 0.45] }[kind];
   const v = (...keys) => new THREE.Vector4(...keys.map(k => spec[k] ?? 0), ...[0, 0, 0, 0].slice(keys.length));
   const params = { 1: [['ring_h', 'z_nose', 'sheets', 'gores'], ['row', 'rivet', 'stringers'], ['str_z0', 'str_z1']],
                    2: [['z0', 'z1', 'root', 'span'], ['cell_z', 'cells_s'], []], 4: [['flats'], [], []],
-                   6: [['x0', 'panel', 'half_gap', 'width'], ['rows', 'cols', 'cell'], []] }[kind] || [[], [], []];
+                   6: [['x0', 'panel', 'half_gap', 'width'], ['rows', 'cols', 'cell'], []],
+                   7: [['ridge', 'tan', 'bolt', 'cut'], ['x_out', 'x_in', 'n1x', 'n1y'], ['d1', 'n2x', 'n2y', 'd2']],
+                   8: [['axis_x', 'row', 'around', 'z0'], [], []] }[kind] || [[], [], []];
   const uniforms = { uBody: { value: bodyFromWorld }, uA: { value: v(...params[0]) }, uB: { value: v(...params[1]) }, uC: { value: v(...params[2]) } };
   paint.defines = { ...(paint.defines || {}), SKIN_KIND: kind };
   paint.customProgramCacheKey = () => 'skin' + kind;

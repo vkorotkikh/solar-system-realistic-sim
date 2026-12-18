@@ -210,6 +210,12 @@ curl -X POST http://127.0.0.1:8042/planner/vehicle-check \
   -d '{"burns_km_s": [3.71, 2.04], "payload_mass_kg": 6500, "stages": [{"name": "main", "dry_mass_kg": 6500, "propellant_mass_kg": 18000, "isp_s": 360}]}'
 ```
 
+In place of `stages`, the vehicle check takes `"vehicle_id": "starship-block3-ship"`:
+a ship of the flight catalog (`backend/flight/catalog.json`), checked with full
+tanks as one stage. `POST /mission/plan` takes the same field in place of
+`vehicle`. An unknown id, or an id sent together with a typed-in vehicle,
+answers 422.
+
 **Torch ships.** A search can also be flown by a ship that thrusts the whole
 way: it accelerates, flips at about the middle and decelerates, like the drives
 in The Expanse. Add `"drive": {"kind": "torch", "acceleration_g": 1.0}` (0.1 to
@@ -508,7 +514,9 @@ The retained live cloud module is not assembled by this entry; Earth's clouds co
 
 ### Solar model
 
-The Sun combines procedural rendering and synthetic solar-state models inspired by published solar literature. Supported layers include limb darkening, blackbody color, granulation, chromosphere, corona, prominences, flares/CMEs, magnetic-field geometry and a Parker-spiral visualization with a solar-wind outflow, subject to their runtime admission gates. These descriptions do not certify calibrated physical accuracy for every layer.
+The Sun combines a synthetic solar-state model with a custom Three.js renderer. The surface uses measured limb-darkening curves, a warm display palette and granulation that adapts to zoom. The chromosphere, corona, magnetic field, Parker spiral and localized flare loops use distinct layers. Eruptions are illustrative. The model does not calculate magnetic reconnection or predict X-ray flux.
+
+[Inside the new Sun](docs/articles/inside-the-sun/index.html) explains the physics and rendering changes. [Compare seven before-and-after views](records/audits/2026-12-17-sun-model-cf6935d-evidence/compare.html) in a browser.
 
 Solar forcing is currently synthetic. `hybrid` falls back with `disabled_unvalidated`; `data_driven` is rejected with HTTP 503 (`solar_observed_input_unavailable`). Realtime feeds supply context/source metadata. The AIA proxy supplies raw viewport imagery that is not eligible for Sun-surface rendering. The channel selector does not bypass the validated surface/forcing contracts or enable observation-texture blending.
 

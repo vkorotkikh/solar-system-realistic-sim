@@ -1,0 +1,18 @@
+{
+  "epochs_jd_tdb": [
+    2460598.5,
+    2460598.51
+  ],
+  "shared": 51,
+  "shrinking_with_positive_speed": 20,
+  "tube": "tube-0371",
+  "birth_jd_tdb": 2460585.5966768274,
+  "peak_extent_solar_radii": [
+    4.111976087431579,
+    2.4539995666443097
+  ],
+  "expansion_speed_kms": [
+    1297.3044159623605,
+    638.8553086753803
+  ]
+}
