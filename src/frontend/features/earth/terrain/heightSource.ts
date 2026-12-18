@@ -1,4 +1,5 @@
 import type { Texture } from 'three';
+import type { PatchSelection } from './patches';
 
 /** What a source answers for one patch; the tree packs it into the instance record (patches.ts). */
 export interface PatchRead {
@@ -11,6 +12,8 @@ export interface PatchRead {
   level: number;
   /** For a draw with a coarse texture: how much of this texture shows over the coarse one, 0 to 1 (a 460 m layer fades in as it arrives). */
   fade: number;
+  /** The loaded ancestor used while a finer tile arrives. Its rectangle is square. */
+  ancestor?: PatchRead;
 }
 
 export interface HeightSource {
@@ -20,17 +23,24 @@ export interface HeightSource {
   readonly surfaceSupportReady?: boolean;
   /** The deepest mesh level worth drawing over this data. */
   readonly maxLevel: number;
+  /** Limit subdivision over gaps in the coverage map. */
+  canSplit?(face: number, level: number, x: number, y: number): boolean;
+  /** Prioritize the actual visible leaves before packing this frame's draws. */
+  selected?(selection: PatchSelection, camera: ArrayLike<number>): void;
   /** The lowest and highest height, km, anywhere inside node (face, level, x, y): out[0] and out[1]. */
   bounds(face: number, level: number, x: number, y: number, out: { [index: number]: number }): void;
   /** Km between height samples under a place (degrees). */
   spacing(latDeg: number, lonDeg: number): number;
   /** One instanced draw each; a texture may appear in more than one entry. None: the shader reads no heights. */
   readonly textures: readonly Texture[];
+  /** Copernicus flags for draws that use a tile at either endpoint. */
+  readonly flags?: readonly (Texture | undefined)[];
+  readonly coarseFlags?: readonly (Texture | undefined)[];
   /** Optional face id per draw. Omit for sources whose draws span faces; those keep the global colour map. */
   readonly drawFaces?: readonly number[];
   /**
    * Optional, one entry per `textures` entry: the coarser texture that draw's patches morph and fade toward
-   * (the whole face under its 460 m layers). Read at level 0, at the patch's face coordinates mapped by `coarseMap`.
+   * (the whole face under its 460 m layers). Read at level 0 via `coarseMap` unless a patch supplies its own ancestor.
    */
   readonly coarse?: readonly (Texture | undefined)[];
   /** A face's (s + 0.5, t + 0.5) to the coarse textures' uv: uv = st * [0, 1] + [2, 3]. */

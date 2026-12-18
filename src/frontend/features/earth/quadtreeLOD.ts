@@ -171,6 +171,7 @@ export class PlanetQuadtree {
         const { material } = this;
         material.uniforms.uColourReady.value = 0;
         material.uniforms.uColourMap.value = null;
+        material.uniforms.uTileFlags.value = material.uniforms.uCoarseFlags.value = null;
         if (source.textures.length) material.defines.TERRAIN_HEIGHTS = 1;
         else {
             delete material.defines.TERRAIN_HEIGHTS;
@@ -209,7 +210,7 @@ export class PlanetQuadtree {
         geometry.setIndex(this.patch.getIndex());
         geometry.setAttribute('position', this.patch.getAttribute('position'));
         geometry.setAttribute('aSkirt', this.patch.getAttribute('aSkirt'));
-        ['aPatch', 'aCentre', 'aTileRect', 'aTile'].forEach((name, i) => geometry.setAttribute(name, new InterleavedBufferAttribute(buffer, 4, 4 * i)));
+        ['aPatch', 'aCentre', 'aTileRect', 'aTile', 'aAncestor'].forEach((name, i) => geometry.setAttribute(name, new InterleavedBufferAttribute(buffer, 4, 4 * i)));
         geometry.instanceCount = 0;
         const mesh = new Mesh(geometry, this.material);
         mesh.frustumCulled = false; // the selection culls each patch
@@ -221,6 +222,11 @@ export class PlanetQuadtree {
             uniforms.uHeights.value = heights;
             uniforms.uCoarseHeights.value = coarse ?? heights;
             uniforms.uUseCoarse.value = coarse ? 1 : 0;
+            const flags = source.flags?.[index], coarseFlags = source.coarseFlags?.[index];
+            uniforms.uTileFlags.value = flags ?? heights;
+            uniforms.uCoarseFlags.value = coarseFlags ?? heights;
+            uniforms.uHasTileFlags.value = flags ? 1 : 0;
+            uniforms.uHasCoarseFlags.value = coarseFlags ? 1 : 0;
             uniforms.uSeaLevels.value.fromArray(source.levels?.(index) ?? [0, 0]);
             const face = source.drawFaces?.[index];
             const colour = face === undefined ? undefined : this.colour?.texture(face);
@@ -259,6 +265,7 @@ export class PlanetQuadtree {
             ? referenceBounds : this.source.bounds;
         this.selection.select(this.camera3, this.frustum, this.source, 1, 1, bounds);
         if (this.selection.capHit) this.capFrames++;
+        this.source.selected?.(this.selection, this.camera3);
         pack(this.selection, this.source, this.modelView.elements, this.records, this.counts, this.read);
         for (let i = 0; i < this.draws.length; i++) {
             const { mesh, buffer, range } = this.draws[i];
