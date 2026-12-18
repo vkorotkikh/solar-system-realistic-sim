@@ -92,21 +92,57 @@ export function forEachMarkerSlot(
   const fromOpacity = Math.min(1, (source.length || target.length) / 48);
   const toOpacity = Math.min(1, (target.length || source.length) / 48);
   const progress = Math.max(0, Math.min(1, (alpha - handoverEdge) / handoverSpan));
-  for (let i = 0; i < limit; i++) {
-    const previous = source.length ? source[i % source.length] : null;
-    const next = target.length ? target[i % target.length] : null;
-    const gain = saved?.[i].gain ?? 1;
-    const opacity = saved?.[i].opacity ?? fromOpacity;
-    if (previous && next && previous !== next) {
-      const weight = slotTransition(alpha, i);
-      if (weight < 0) visit(i, previous, -weight * gain, opacity);
-      else visit(i, next, weight, toOpacity);
-    } else if (next) {
-      visit(i, next, gain + (1 - gain) * alpha, opacity + (toOpacity - opacity) * progress);
-    } else if (previous) {
-      visit(i, previous, gain, opacity);
+  function assign(emit: typeof visit) {
+    for (let i = 0; i < limit; i++) {
+      const previous = source.length ? source[i % source.length] : null;
+      const next = target.length ? target[i % target.length] : null;
+      const gain = saved?.[i].gain ?? 1;
+      const opacity = saved?.[i].opacity ?? fromOpacity;
+      if (previous && next && previous !== next) {
+        const weight = slotTransition(alpha, i);
+        if (weight < 0) emit(i, previous, -weight * gain, opacity);
+        else emit(i, next, weight, toOpacity);
+      } else if (next) {
+        emit(i, next, gain + (1 - gain) * alpha, opacity + (toOpacity - opacity) * progress);
+      } else if (previous) {
+        emit(i, previous, gain, opacity);
+      }
     }
   }
+
+  // A restarted sparse blend can keep many low-opacity slots for a path
+  // while that same path gains new slots at the target opacity. Bound its
+  // total additive weight by the larger endpoint allocation. Count the
+  // actual staggered assignments, including any fades saved at restart.
+  if (!saved || !target.length || alpha <= 0 || alpha >= 1 ||
+      (toOpacity === 1 && saved.every(slot => slot.opacity === 1))) {
+    assign(visit);
+    return true;
+  }
+
+  const weights = new Map<SolarFeatureBlendEntry, { start: number; end: number; now: number; scale: number }>();
+  for (const entry of target) {
+    if (entry.fromWeight) weights.set(entry, { start: 0, end: 0, now: 0, scale: 1 });
+  }
+  if (!weights.size) {
+    assign(visit);
+    return true;
+  }
+  assign((i, entry, gain, opacity) => {
+    const from = weights.get(source[i]);
+    const to = weights.get(target[i % target.length]);
+    const current = weights.get(entry);
+    if (from) from.start += saved[i].gain * saved[i].opacity;
+    if (to) to.end += toOpacity;
+    if (current) current.now += gain * opacity;
+  });
+  for (const weight of weights.values()) {
+    const cap = Math.max(weight.start, weight.end);
+    if (weight.now > cap) weight.scale = cap / weight.now;
+  }
+  assign((i, entry, gain, opacity) => {
+    visit(i, entry, gain, opacity * (weights.get(entry)?.scale ?? 1));
+  });
   return true;
 }
 
