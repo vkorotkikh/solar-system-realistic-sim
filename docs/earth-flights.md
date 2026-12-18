@@ -47,7 +47,7 @@ An application, terrain, clearance, depth or picker failure exits nonzero. Budge
 
 ## Initial integrated flight check
 
-One 60-second pass per site ran in Chromium 156 on ANGLE D3D12 with an RTX 5090, a 1568 × 1080 canvas and the verified local tile pack. Setup took 98.79 seconds. Both passes held 98 m local sample spacing and produced 3,601 frame intervals. The p99 of 16.8 ms at both sites exceeded the 16.7 ms target. Five repetitions remain necessary for the full profile.
+One 60-second pass per site ran in Chromium 156 on ANGLE D3D12 with a 1568 × 1080 canvas and the verified local tile pack. Setup took 98.79 seconds. Both passes held 98 m local sample spacing and produced 3,601 frame intervals. The p99 of 16.8 ms at both sites exceeded the 16.7 ms target. Five repetitions remain necessary for the full profile.
 
 | Measurement | Grand Canyon | Himalayas |
 | --- | ---: | ---: |
@@ -60,7 +60,7 @@ One 60-second pass per site ran in Chromium 156 on ANGLE D3D12 with an RTX 5090,
 | Resident tiles at peak | 101 | 195 |
 | Browser PSS after flight, seven processes | 1,493,819 KiB | 1,540,465 KiB |
 
-The cache allocated one 2,048-layer pair totalling 568,719,360 bytes. Among the four matching GPUs, device 1 rose from 44 MiB to a sampled peak of 20,418 MiB. Chromium identified the model only, so the script reported the device measurement as ambiguous. The 23 GB application budget remains unverified.
+The cache allocated one 2,048-layer pair totalling 568,719,360 bytes. We investigated GPU memory usage. This initial run could not verify the 23 GB board target.
 
 ## Reference terrain and coast checks
 
