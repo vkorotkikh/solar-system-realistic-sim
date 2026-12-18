@@ -71,6 +71,8 @@ import { MoonTexturePipeline } from './frontend/features/planetary/moonTexturePi
 import { moonPositionStatusText } from './frontend/features/planetary/moonPositionStatus';
 import { OrbitalSatelliteSystem } from './frontend/features/planetary/satelliteSystem';
 import { createPlanetSurfaceMaps } from './frontend/features/planetary/planetSurfaceMaps';
+import { createEarthNavigation } from './frontend/features/earth/earthNavigation';
+import { createEarthPicker } from './frontend/features/earth/earthPick';
 import { createEarthApproach } from './frontend/features/earth/earthApproach';
 import { createEarthDepth } from './frontend/features/earth/earthDepth';
 import { EARTH_RADIUS_KM, earthLocalKm, earthWorldAu, earthScaleAtKm, earthOccludes } from './frontend/features/earth/earthScale';
@@ -652,16 +654,39 @@ const earthDepth = earthTree
 if (earthTree) {
   earthApproach = createEarthApproach({
     camera, controls, tree: earthTree, bodyNodes, bodyMeshes, catalog, bodyBaseRadiusAu,
-    orbitLineByBodyId, simState, onScaleChange: () => sunCtrl.onScaleChange(),
+    orbitLineByBodyId, simState, terrainNavigation: true, onScaleChange: () => sunCtrl.onScaleChange(),
   });
 }
+
+let earthFollowCentre: Vector3 | undefined;
+const earthPicker = earthTree ? ownDisposable(createEarthPicker(renderer, camera, earthTree, earthDepth)) : undefined;
+const earthNavigation = earthTree && earthApproach && earthDepth
+  ? ownDisposable(createEarthNavigation({
+    camera, controls, canvas: dom.canvas, earth: earthTree.group,
+    heightSource: () => earthTree.heightSource,
+    baseRadiusAu: () => bodyBaseRadiusAu(earthBody),
+    available: () => recovery.available && !!bodyNodes.get('earth')?.visible && !!model.getState('earth')?.available,
+    focused: () => simState.focusedBodyId === 'earth',
+    following: () => simState.followBodyId === 'earth',
+    depthSafe: () => earthDepth.safe,
+    blockers: earthApproach.blockers,
+    pick: (x, y) => {
+      const point = earthPicker?.pick(x, y);
+      const scale = earthApproach?.scale;
+      if (!point || !scale) return null;
+      for (const body of earthApproach!.blockers(scale)) {
+        if (earthOccludes(camera.position, point, body.centreAu, body.radiusAu)) return null;
+      }
+      return point;
+    },
+  })) : undefined;
 
 function applyEarthDepth() {
   if (!earthDepth || !earthApproach) return;
   const scale = earthApproach.scale;
   const near = scale && scale.distanceKm <= 24 * EARTH_RADIUS_KM
     ? earthApproach.nearestForegroundAu() : Infinity;
-  earthDepth.update(scale, undefined, Math.min(near,
+  earthDepth.update(scale, earthNavigation?.telemetry?.clearanceKm, Math.min(near,
     earthSatellites?.group.visible ? earthSatellites.nearestForegroundAu : Infinity));
 }
 
@@ -946,7 +971,9 @@ function focusBody(bodyId: string, hardSnap = false) {
   const node = bodyNodes.get(bodyId);
   if (!body || !node || node.visible === false || model.getState(bodyId)?.available === false) return;
 
+  earthNavigation?.release();
   node.getWorldPosition(tempVec);
+  if (earthNavigation) earthFollowCentre = bodyId === 'earth' ? tempVec.clone() : undefined;
   const offset = camera.position.clone().sub(controls.target);
   const radius = bodyBaseRadiusAu(body);
   const preferredDistance = body.type === 'star'
@@ -972,6 +999,17 @@ function focusBody(bodyId: string, hardSnap = false) {
 
 function updateZoomStatus() {
   if (!dom.statusZoom) return;
+  const local = earthNavigation?.telemetry;
+  if (local && earthApproach?.scale) {
+    const scale = earthApproach.scale;
+    const measure = local.clearanceKm < 1 ? Math.round(local.clearanceKm * 1000) + ' m' :
+      local.clearanceKm.toFixed(1) + ' km';
+    const precise = scale.kmPerAu === AU_KM ? ' · Local true scale' : '';
+    const fast = !simState.paused && Math.abs(simState.timeScaleDaysPerSec) > 0.01 ? ' · Fast motion, pause to inspect' : '';
+    const status = 'Earth clearance · ' + measure + precise + fast;
+    if (dom.statusZoom.textContent !== status) dom.statusZoom.textContent = status;
+    return;
+  }
   const dist = camera.position.distanceTo(controls.target);
   const text = `Range · ${dist < 1 ? (dist * AU_KM).toFixed(0) + ' km' : dist.toFixed(2) + ' AU'}`;
   if (dom.statusZoom.textContent !== text) dom.statusZoom.textContent = text;
@@ -1003,6 +1041,17 @@ function updateFollowTarget() {
     return;
   }
   node.getWorldPosition(tempVec);
+  if (earthNavigation && simState.followBodyId === 'earth') {
+    // Translate the entire orbit pose to preserve a panned target. Ground and
+    // flight own rotating body-fixed poses and must not receive a second delta.
+    if (earthNavigation.mode === 'orbit') {
+      const motion = tempVec.clone().sub(earthFollowCentre ?? controls.target);
+      controls.target.add(motion);
+      camera.position.add(motion);
+    }
+    (earthFollowCentre ??= new Vector3()).copy(tempVec);
+    return;
+  }
   const offset = camera.position.clone().sub(controls.target);
   controls.target.copy(tempVec);
   camera.position.copy(tempVec).add(offset);
@@ -1072,7 +1121,7 @@ const explorer = ownDisposable(createExplorerController({
   dom, bodies: explorerBodies, onInspect: updateBodyInfoPanel,
   onFocus: (bodyId) => { simState.followBodyId = null; focusBody(bodyId, true); updateCameraMode('focus', bodyId); },
   onFollow: (bodyId) => { simState.followBodyId = bodyId; focusBody(bodyId, true); updateCameraMode('follow', bodyId); },
-  onFree: () => { simState.followBodyId = null; updateCameraMode('free'); }
+  onFree: () => { earthNavigation?.release(); simState.followBodyId = null; updateCameraMode('free'); }
 }));
 const bodyPicker = ownDisposable(createBodyPickerPresentation({ select: dom.bodyList, narrow: window.matchMedia('(max-width: 600px)'), coarse: window.matchMedia('(any-pointer: coarse)') }));
 function refillBodyList() {
@@ -1138,6 +1187,7 @@ const MOON_MIN_CAMERA_ALTITUDE_KM = 11;
 function viewMoonAtAltitude(altitudeKm: number) {
   const node = earthMoon && bodyNodes.get(earthMoon.id);
   if (!earthMoon?.radiusKm || !node) return;
+  earthNavigation?.release();
   if (!dom.toggleMoons.checked) {
     dom.toggleMoons.checked = true;
     applyMoonVisibility();
@@ -1460,7 +1510,11 @@ const timeController = createTimeController({
   maxTimeScale: MAX_TIME_SCALE_DAYS_PER_SEC,
   currentJulianDate,
   formatJulianAsDate,
-  onTimeJump: () => { modelWorkerController.invalidateSnapshot(); sunCtrl.maybeRefreshPhysics(Date.now(), true); },
+  onTimeJump: () => {
+    earthNavigation?.cancelPending();
+    modelWorkerController.invalidateSnapshot();
+    sunCtrl.maybeRefreshPhysics(Date.now(), true);
+  },
   signal: startup.signal
 });
 timeController.bindUi();
@@ -1747,7 +1801,10 @@ const frameLifecycle = createFrameLifecycle({
     { name: 'earth-terrain', run: ({ timestamp }) => terrainSession?.update(timestamp) },
     { name: 'follow', run: updateFollowTarget },
     { name: 'camera-actions', run: () => viewportCamera.applyPendingActions() },
-    { name: 'controls', run: () => { controls.update(); } },
+    { name: 'controls', run: ({ deltaSeconds }) => {
+      if (earthNavigation) earthNavigation.update(deltaSeconds);
+      else controls.update();
+    } },
     { name: 'moon-orbits', run: refreshMoonOrbitLines },
     { name: 'earth-scale', run: () => { earthApproach?.apply(); } },
     { name: 'satellites', run: updateEarthSatellites },

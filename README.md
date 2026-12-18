@@ -512,6 +512,10 @@ Search and focus the bodies rendered by the page, including all 423 moons while 
 
 [Install the detailed Earth pack](docs/earth-terrain-setup.md) to load measured terrain, higher resolution imagery, inland water and ice automatically in Solar System. The first frame uses the bundled global maps. The display controls report loading progress and offer a retry if loading fails. Use `?earthTerrain=off` to skip all pack requests.
 
+Choose Earth and **Follow** to descend directly in Solar System. Pause time to inspect the surface. Use the wheel, a two-finger pinch, the canvas plus and minus keys or the camera buttons. Below 1,000 km, drag to move over the ground and use Shift or right drag to tilt. Zoom back out above 1,200 km to return to orbit.
+
+**Free flight** in the camera controls lets you look around by dragging. Use the arrow keys to fly and Page Up or Page Down to change altitude. Hold Shift for speed. Close inspection depends on verified data and depth support. Without a local pack the camera stops 400 km above the reference surface. Terrain sample spacing limits the detail you can see.
+
 The retained live cloud module is not assembled by this entry; Earth's clouds come from a fixed NASA map. The page also has no Saturn-ring assembly. Repository assets and alternative renderers are not a claim that the page displays them.
 
 ### Solar model
