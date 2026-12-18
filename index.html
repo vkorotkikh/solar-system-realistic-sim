@@ -50,42 +50,44 @@
           </svg>
           Earth magnetosphere <span aria-hidden="true">→</span>
         </button>
-        <section id="mag-panel" aria-labelledby="mag-heading" hidden>
-          <button id="mag-exit" type="button">← Back to solar system</button>
-          <h2 id="mag-heading">Magnetosphere</h2>
-          <p>Earth’s field bends charged particles. The Van Allen belts hold trapped particles. X-rays and UV pass through the field.</p>
-          <fieldset>
-            <legend>Solar wind</legend>
-            <div class="mag-choices">
-              <label><input type="radio" name="mag-wind" value="model" checked>Sun model</label>
-              <label><input type="radio" name="mag-wind" value="quiet">Quiet</label>
-              <label><input type="radio" name="mag-wind" value="storm">Storm</label>
-            </div>
-            <p id="mag-source"></p>
-            <dl class="mag-measurements">
-              <div><dt>Speed</dt><dd id="mag-speed"></dd></div>
-              <div><dt>Density</dt><dd id="mag-density"></dd></div>
-              <div><dt>IMF Bz</dt><dd id="mag-bz"></dd></div>
-            </dl>
-          </fieldset>
-          <fieldset>
-            <legend>Proton energy</legend>
-            <div class="mag-choices">
-              <label><input type="radio" name="mag-energy" value="10">10 MeV</label>
-              <label><input type="radio" name="mag-energy" value="100" checked>100 MeV</label>
-              <label><input type="radio" name="mag-energy" value="1000">1 GeV</label>
-            </div>
-            <p>Switch the field off to compare the same incoming paths. Crossings count examples at 100 km altitude.</p>
-          </fieldset>
-          <fieldset class="mag-layers">
-            <legend>Visible layers</legend>
-            <label><input id="mag-lines" type="checkbox" checked>Field lines &amp; boundary</label>
-            <label><input id="mag-belts" type="checkbox" checked>Van Allen belts</label>
-            <label><input id="mag-flow" type="checkbox" checked>Solar wind</label>
-            <label><input id="mag-traces" type="checkbox" checked>Proton paths</label>
-          </fieldset>
-          <p>Motion is illustrative. Wind is sped up and proton flights run at ¼ speed. One Earth radius (Rₑ) is 6,371 km.</p>
-        </section>
+        <template id="mag-sidebar">
+          <section id="mag-panel" aria-labelledby="mag-heading">
+            <button id="mag-exit" type="button">← Back to solar system</button>
+            <h2 id="mag-heading">Magnetosphere</h2>
+            <p>Earth’s field bends charged particles. The Van Allen belts hold trapped particles. X-rays and UV pass through the field.</p>
+            <fieldset>
+              <legend>Solar wind</legend>
+              <div class="mag-choices">
+                <label><input type="radio" name="mag-wind" value="model" checked>Sun model</label>
+                <label><input type="radio" name="mag-wind" value="quiet">Quiet</label>
+                <label><input type="radio" name="mag-wind" value="storm">Storm</label>
+              </div>
+              <p id="mag-source"></p>
+              <dl class="mag-measurements">
+                <div><dt>Speed</dt><dd id="mag-speed"></dd></div>
+                <div><dt>Density</dt><dd id="mag-density"></dd></div>
+                <div><dt>IMF Bz</dt><dd id="mag-bz"></dd></div>
+              </dl>
+            </fieldset>
+            <fieldset>
+              <legend>Proton energy</legend>
+              <div class="mag-choices">
+                <label><input type="radio" name="mag-energy" value="10">10 MeV</label>
+                <label><input type="radio" name="mag-energy" value="100" checked>100 MeV</label>
+                <label><input type="radio" name="mag-energy" value="1000">1 GeV</label>
+              </div>
+              <p>Switch the field off to compare the same incoming paths. Crossings count examples at 100 km altitude.</p>
+            </fieldset>
+            <fieldset class="mag-layers">
+              <legend>Visible layers</legend>
+              <label><input id="mag-lines" type="checkbox" checked>Field lines &amp; boundary</label>
+              <label><input id="mag-belts" type="checkbox" checked>Van Allen belts</label>
+              <label><input id="mag-flow" type="checkbox" checked>Solar wind</label>
+              <label><input id="mag-traces" type="checkbox" checked>Proton paths</label>
+            </fieldset>
+            <p>Motion is illustrative. Wind is sped up and proton flights run at ¼ speed. One Earth radius (Rₑ) is 6,371 km.</p>
+          </section>
+        </template>
         <details class="panel-disclosure" open>
           <summary aria-controls="time-controls" aria-expanded="true">
             <span class="section-heading" role="heading" aria-level="2">

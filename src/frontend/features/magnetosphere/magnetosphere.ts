@@ -43,7 +43,10 @@ function createLayers({ earth, globe, sun, radiusAu }: Options) {
 
 export function createMagnetosphere(options: Options) {
   const { app, camera, controls, signal, radiusAu } = options;
-  const byId = (id: string) => app.querySelector<HTMLElement>('#mag-' + id)!;
+  // The two views share a sidebar. Only mount the inspector while in Earth
+  // mode, keeping its controls and selections together between visits.
+  const sidebar = app.querySelector<HTMLTemplateElement>('#mag-sidebar')!.content;
+  const byId = (id: string) => sidebar.getElementById('mag-' + id) ?? app.querySelector<HTMLElement>('#mag-' + id)!;
   const input = (id: string) => byId(id) as HTMLInputElement;
   const launch = byId('open') as HTMLButtonElement;
   const exit = byId('exit');
@@ -111,8 +114,10 @@ export function createMagnetosphere(options: Options) {
 
   function setActive(active: boolean) {
     app.classList.toggle('magnetosphere-active', active);
-    hud.hidden = panel.hidden = !active;
-    panel.parentElement!.scrollTop = 0;
+    if (active) launch.after(panel);
+    else sidebar.append(panel);
+    hud.hidden = !active;
+    launch.parentElement!.scrollTop = 0;
     const url = new URL(location.href);
     if (active && !url.searchParams.has('view')) url.searchParams.set('view', 'magnetosphere');
     if (!active && url.searchParams.get('view') === 'magnetosphere') url.searchParams.delete('view');
@@ -180,7 +185,8 @@ export function createMagnetosphere(options: Options) {
     dispose() {
       layers?.dispose();
       layers = undefined;
-      hud.hidden = panel.hidden = true;
+      sidebar.append(panel);
+      hud.hidden = true;
       app.classList.remove('magnetosphere-active');
     }
   };
