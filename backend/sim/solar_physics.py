@@ -820,6 +820,10 @@ class SolarCoronaPhysicsModel:
         # IAU 2015 B3 nominal solar GM and radius give escape work per kg.
         escape_work_j_kg = 1.3271244e20 / (SOLAR_RADIUS_KM * 1000.0)
 
+        def proton_flux(kms: float) -> float:
+            joules = PROTON_MASS_KG * (0.5 * (kms * 1000.0)**2 + escape_work_j_kg)
+            return energy_flux_1au_w_m2 / joules
+
         for i in range(safe_line_count):
             arm_phase = rotation_phase + (2.0 * math.pi * i / safe_line_count)
             sector_wave = math.sin(arm_phase * 2.1 + activity * 1.3)
@@ -903,8 +907,7 @@ class SolarCoronaPhysicsModel:
             # Use the published arm speed so clients can recover F = n v.
             arm_speed_kms = round(wind_speed_kms, 1)
             arm_speed_m_s = arm_speed_kms * 1000.0
-            joules_per_proton = PROTON_MASS_KG * (0.5 * arm_speed_m_s**2 + escape_work_j_kg)
-            proton_flux_1au_m2_s = energy_flux_1au_w_m2 / joules_per_proton
+            proton_flux_1au_m2_s = proton_flux(arm_speed_kms)
             lines.append(
                 {
                     "id": f"spiral-{i:02d}",
@@ -935,8 +938,26 @@ class SolarCoronaPhysicsModel:
         else:
             wind_speed_model = "mixed"
         wsa_available_count = sum(bool(line["wsa_available"]) for line in lines)
+        # The six field-line curves are too sparse to prescribe the directions
+        # of outflow. Sample the traced source surface in equal solid angles.
+        # No local support means an unknown cell, never a zero-speed parcel.
+        wind_grid = None
+        if isinstance(wsa_result, dict) and override_wind is None:
+            from .pfss_magnetogram import wsa_source_grid
+            rows, columns = 12, 24
+            speeds = wsa_source_grid(wsa_result, rows, columns)
+            if speeds and any(speed is not None for speed in speeds):
+                cells = []
+                for speed in speeds:
+                    if speed is None:
+                        cells.append(None)
+                    else:
+                        kms = round(speed, 1)
+                        cells.append([kms, round(proton_flux(kms) / kms * 1e-9, 6)])
+                wind_grid = {"rows": rows, "columns": columns, "cells": cells}
         return {
             "line_count": len(lines),
+            **({"wind_grid": wind_grid} if wind_grid else {}),
             "point_count": safe_point_count,
             "source_surface_radii": source_surface_radii,
             "max_extent_au": max_radius_au,

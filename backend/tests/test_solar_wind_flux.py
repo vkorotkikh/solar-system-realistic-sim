@@ -50,3 +50,20 @@ def test_activity_scales_flux_at_fixed_wsa_speed(monkeypatch: pytest.MonkeyPatch
     assert high["wind_speed_source"] == "wsa_inspired_v1"
     assert low["proton_density_1au_cm3"] == pytest.approx(1.79017, rel=1e-5)
     assert high["proton_flux_1au_m2_s"] / low["proton_flux_1au_m2_s"] == pytest.approx(1.36 / 1.06)
+
+
+def test_grid_retains_field_gaps_and_matches_proton_density(monkeypatch) -> None:
+    from sim import pfss_magnetogram as pfss
+
+    model = SolarCoronaPhysicsModel(base_tube_count=64)
+    samples = [400.0, None, 750.0] * 96
+    monkeypatch.setattr(pfss, "wsa_source_grid", lambda result, rows, columns: samples)
+    result = model._build_parker_spiral(JD, 0.0, point_count=2, wsa_result={})
+    grid = result["wind_grid"]
+    assert grid["rows"] * grid["columns"] == len(samples) == len(grid["cells"])
+    assert grid["cells"][0][0] == 400
+    assert grid["cells"][0][1] == pytest.approx(5.85143, rel=1e-5)
+    assert grid["cells"][1] is None
+    assert grid["cells"][2][1] == pytest.approx(1.79017, rel=1e-5)
+    # No full-sphere speed estimate can be manufactured from an empty map.
+    assert "wind_grid" not in model._build_parker_spiral(JD, 0.0, point_count=2)
