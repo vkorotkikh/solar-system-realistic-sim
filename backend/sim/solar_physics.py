@@ -812,6 +812,14 @@ class SolarCoronaPhysicsModel:
                         if isinstance(clat, (float, int)) and isinstance(elat, (float, int)):
                             ch_holes.append((float(clat), float(elat)))
 
+        # Le Chat et al. (2012), §3.2 and Eq. 2, https://arxiv.org/pdf/1203.1316
+        # Interpolate the proton-only Wind means at minimum (2007–09) and
+        # maximum (1999–2001). This synthetic proxy omits cycle lag, helium
+        # and stream interactions. The density relation weakens above 700 km/s.
+        energy_flux_1au_w_m2 = (1.06 + 0.30 * _clamp(activity, 0.0, 1.0)) * 1e-3
+        # IAU 2015 B3 nominal solar GM and radius give escape work per kg.
+        escape_work_j_kg = 1.3271244e20 / (SOLAR_RADIUS_KM * 1000.0)
+
         for i in range(safe_line_count):
             arm_phase = rotation_phase + (2.0 * math.pi * i / safe_line_count)
             sector_wave = math.sin(arm_phase * 2.1 + activity * 1.3)
@@ -892,12 +900,19 @@ class SolarCoronaPhysicsModel:
                 r_solar = r_au / SOLAR_RADIUS_AU
                 arc.append([direction[0] * r_solar, direction[1] * r_solar, direction[2] * r_solar])
 
+            # Use the published arm speed so clients can recover F = n v.
+            arm_speed_kms = round(wind_speed_kms, 1)
+            arm_speed_m_s = arm_speed_kms * 1000.0
+            joules_per_proton = PROTON_MASS_KG * (0.5 * arm_speed_m_s**2 + escape_work_j_kg)
+            proton_flux_1au_m2_s = energy_flux_1au_w_m2 / joules_per_proton
             lines.append(
                 {
                     "id": f"spiral-{i:02d}",
                     "polarity": polarity_sign,
                     "source_lat_deg": round(math.degrees(source_lat), 1),
-                    "wind_speed_kms": round(wind_speed_kms, 1),
+                    "wind_speed_kms": arm_speed_kms,
+                    "proton_density_1au_cm3": proton_flux_1au_m2_s / arm_speed_m_s * 1e-6,
+                    "proton_flux_1au_m2_s": proton_flux_1au_m2_s,
                     "wind_speed_source": wind_speed_source,
                     "wind_speed_quality_reasons": wind_speed_quality_reasons,
                     "wsa_available": wsa_available,
