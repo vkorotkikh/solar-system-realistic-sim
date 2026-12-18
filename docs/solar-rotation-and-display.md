@@ -20,11 +20,15 @@ orientation and Carrington bookkeeping are separate coordinate conventions;
 the differential fit does not replace them.
 
 The owner-approved decorative clock is retained. The shader uses the fit's
-latitude dependence with perceptually scaled time. Particle streams and flare
-lifetimes are also illustrative time-lapse; their apparent velocities do not
-integrate physical km/s over simulated days. Pause, reverse and reduced-motion
-suppression continue to freeze this decorative animation. Backend features
-still evolve at requested JDTDB, independently of the decorative clock.
+latitude dependence with perceptually scaled time. Near-surface eruption
+streams and flare lifetimes use the same illustrative clock. Pause, reverse
+and reduced motion freeze those effects. Backend features evolve at the
+requested JD TDB, independently of that clock.
+
+[Interplanetary wind tracers](solar-wind-interpretation.md) use simulation
+time. They move radially in AU at the launch speed converted from km/s.
+Reverse playback rewinds them. Reduced motion holds the frame between
+snapshot or scale changes.
 
 Snapshot transitions use a fixed 1.5 seconds of that decorative clock, including
 the first loop/eruption arrival. Activity, sunspots and coronal holes ease from

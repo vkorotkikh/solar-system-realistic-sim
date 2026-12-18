@@ -149,6 +149,15 @@
                 <span class="switch-copy">Observed field (GONG)<small class="switch-note">Real NSO/GONG map; drawn when the simulation date is inside the map's window.</small></span>
               </label>
               <label class="switch-control">
+                <input id="toggle-solar-wind" type="checkbox" aria-labelledby="solar-wind-name" aria-describedby="solar-wind-info solar-wind-count" />
+                <span class="switch-track" aria-hidden="true"><span></span></span>
+                <span class="switch-copy">
+                  <span id="solar-wind-name">Solar wind tracers</span>
+                  <small id="solar-wind-info" class="switch-note">Amber is slower, blue is faster. Try 1 hour/s for close-ups. Requires the solar backend.</small>
+                  <small id="solar-wind-count" class="switch-note"></small>
+                </span>
+              </label>
+              <label class="switch-control">
                 <input id="toggle-labels" type="checkbox" checked />
                 <span class="switch-track" aria-hidden="true"><span></span></span>
                 <span class="switch-copy">Body labels</span>
@@ -197,6 +206,21 @@
               </select>
             </div>
           </div>
+        </details>
+
+        <details class="panel-disclosure" id="solar-radiation">
+          <summary aria-controls="solar-radiation-content" aria-expanded="false">
+            <span class="section-heading" role="heading" aria-level="2">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M2 15h4l3-10 4 15 3-9 2 4h4" />
+              </svg>
+              Solar radiation
+            </span>
+            <svg class="disclosure-chevron" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m8 10 4 4 4-4" />
+            </svg>
+          </summary>
+          <div class="section-content" id="solar-radiation-content"></div>
         </details>
 
         <details class="panel-disclosure">

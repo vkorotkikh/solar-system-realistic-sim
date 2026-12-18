@@ -1,193 +1,130 @@
 /**
- * Solar Wind Physics Enhancement — Phase 11
- * 
- * Provides physically parameterized solar wind speed and density for the
- * existing Parker spiral visualization.
- * 
- * Bimodal structure:
- * - Slow wind: ~350-450 km/s, denser, from near streamer belt / equatorial
- * - Fast wind: ~650-800 km/s, from coronal holes (polar regions at solar min)
- * 
- * Parker spiral angle: ψ = atan(Ω × r × sinθ / v_sw)
- * At 1 AU with v_sw = 400 km/s: ψ ≈ 45° (garden hose angle)
- * At 1 AU with v_sw = 800 km/s: ψ ≈ 24°
- * 
- * IMF magnitude:
- * B_r = B₀ × (r₀/r)²
- * B_φ = -B_r × (Ω × r × sinθ) / v_sw
- * B₀ ≈ 5 nT at r₀ = 1 AU
+ * Standalone idealized solar wind diagnostics. The renderer takes arm speeds
+ * and fluxes from backend Parker snapshots. These functions do not drive it.
+ * Invalid physical inputs throw RangeError.
  */
+import { auPerDayToKmPerSec } from '../../../constants';
 
-// Solar rotation rate (sidereal)
-const OMEGA_SUN = 2.87e-6; // rad/s (25.38 day period)
-const AU_M = 1.496e11;
+// Sidereal Carrington rotation as in the backend's Parker model.
+// https://fits.gsfc.nasa.gov/wcs/coordinates.pdf#page=3
+const OMEGA_AU_KMS = auPerDayToKmPerSec(2 * Math.PI / 25.38);
 
-/**
- * Compute the Parker spiral angle at a given distance and latitude.
- * 
- * @param {number} r_au - heliocentric distance in AU
- * @param {number} latRad - heliographic latitude in radians
- * @param {number} v_sw_kms - solar wind speed in km/s
- * @returns {number} spiral angle in radians (0 = radial, π/2 = azimuthal)
- */
-export function parkerSpiralAngle(r_au: number, latRad: number, v_sw_kms: number): number {
-    const r_m = r_au * AU_M;
-    const v_sw = v_sw_kms * 1000; // m/s
-    const sinTheta = Math.cos(latRad); // colatitude = π/2 - lat
-    return Math.atan(OMEGA_SUN * r_m * sinTheta / v_sw);
+// Midpoints of the original 350–450 and 650–800 km/s bands. Ulysses observed
+// slow streamer and fast polar wind near minimum. The blend is illustrative.
+// https://doi.org/10.1029/2001GL014471
+const SLOW_KMS = 400;
+const FAST_KMS = 725;
+
+// Set the total equatorial field to 5 nT at 1 AU for a 400 km/s wind
+// (Laitinen et al., Eq. 2.2). Keep radial flux independent of speed and latitude.
+// https://inspirehep.net/files/2fc69c73c240ee83c4f0f3ff5e13abd4#page=3
+// https://ntrs.nasa.gov/citations/20050000191
+const RADIAL_FIELD_1AU_NT = 5 / Math.hypot(1, OMEGA_AU_KMS / SLOW_KMS);
+
+function checkLatitude(latRad: number): void {
+  if (!Number.isFinite(latRad) || Math.abs(latRad) > Math.PI / 2) {
+    throw new RangeError('Latitude must be in radians between −π/2 and π/2');
+  }
 }
 
-/**
- * Compute the solar wind speed at a given latitude and activity level.
- * 
- * At solar minimum: clear bimodal — fast wind at poles, slow at equator
- * At solar maximum: mixed speeds at all latitudes
- * 
- * Based on Ulysses mission observations (McComas et al. 2003)
- * 
- * @param {number} latRad - heliographic latitude in radians
- * @param {number} activity - solar activity level [0, 1]
- * @returns {number} wind speed in km/s
- */
+function checkActivity(activity: number): void {
+  if (!Number.isFinite(activity) || activity < 0 || activity > 1) {
+    throw new RangeError('Solar activity must be between 0 and 1');
+  }
+}
+
+// tan ψ = Ω r cos(latitude) / v, the magnitude of Bφ / Br.
+function spiralTangent(rAu: number, latRad: number, speedKms: number): number {
+  checkLatitude(latRad);
+  if (!Number.isFinite(rAu) || !Number.isFinite(speedKms) || rAu <= 0 || speedKms <= 0) {
+    throw new RangeError('Parker distance and speed must be positive and finite');
+  }
+  if (Math.abs(latRad) === Math.PI / 2) return 0;
+  return OMEGA_AU_KMS * rAu * Math.cos(latRad) / speedKms;
+}
+
+/** Unsigned angle from the radial direction in radians. */
+export function parkerSpiralAngle(rAu: number, latRad: number, speedKms: number): number {
+  return Math.atan(spiralTangent(rAu, latRad, speedKms));
+}
+
+/** Representative wind speed in km/s. Fast polar wind recedes with activity. */
 export function solarWindSpeed(latRad: number, activity: number): number {
-    const absLat = Math.abs(latRad);
-
-    // Slow wind baseline
-    const vSlow = 350 + Math.random() * 100; // 350-450 km/s
-
-    // Fast wind baseline
-    const vFast = 650 + Math.random() * 150; // 650-800 km/s
-
-    // At solar minimum: fast wind above ~30° latitude
-    // At solar maximum: mixed everywhere
-    const transitionLat = 0.35 + activity * 0.5; // 20° at min, 49° at max
-    const latMix = Math.min(1, Math.max(0, (absLat - transitionLat + 0.1) / 0.2));
-
-    // Activity mixing: at high activity, fast wind regions shrink
-    const fastFraction = latMix * (1 - activity * 0.7);
-
-    return vSlow * (1 - fastFraction) + vFast * fastFraction;
+  checkLatitude(latRad);
+  checkActivity(activity);
+  const transitionLat = 0.35 + activity * 0.5;
+  const latMix = Math.min(1, Math.max(0, (Math.abs(latRad) - transitionLat + 0.1) / 0.2));
+  const fastFraction = latMix * (1 - activity * 0.7);
+  return SLOW_KMS + (FAST_KMS - SLOW_KMS) * fastFraction;
 }
 
-/**
- * Compute the interplanetary magnetic field (IMF) components.
- * 
- * Parker model:
- * B_r = B₀(r₀/r)²  (radial component, falls as 1/r²)
- * B_φ = -B_r × Ω × r × sinθ / v_sw  (azimuthal, Parker spiral)
- * 
- * @param {number} r_au - distance in AU
- * @param {number} latRad - latitude in radians
- * @param {number} v_sw_kms - wind speed in km/s
- * @returns {{ Br: number, Bphi: number, Bmag: number }} IMF in nT
- */
+/** Parker field components and magnitude in nT for one outward-polarity sector. */
 export function interplanetaryMagneticField(
-    r_au: number,
-    latRad: number,
-    v_sw_kms: number
+  rAu: number,
+  latRad: number,
+  speedKms: number
 ): { Br: number; Bphi: number; Bmag: number } {
-    const B0 = 5.0; // nT at 1 AU (typical)
-    const Br = B0 / (r_au * r_au);
-
-    const r_m = r_au * AU_M;
-    const v_sw = v_sw_kms * 1000;
-    const sinTheta = Math.cos(latRad); // colatitude
-
-    const Bphi = -Br * OMEGA_SUN * r_m * sinTheta / v_sw;
-    const Bmag = Math.sqrt(Br * Br + Bphi * Bphi);
-
-    return { Br, Bphi, Bmag };
+  const tangent = spiralTangent(rAu, latRad, speedKms);
+  const Br = RADIAL_FIELD_1AU_NT / (rAu * rAu);
+  const Bphi = tangent === 0 ? 0 : -Br * tangent;
+  const Bmag = Math.hypot(Br, Bphi);
+  if (!Number.isFinite(Bmag) || Br === 0) throw new RangeError('Field outside numeric range');
+  return { Br, Bphi, Bmag };
 }
 
 /**
- * Generate solar wind particle parameters for visualization.
- * Returns an array of particle configs keyed by latitude band.
- * 
- * @param {number} activity - solar activity [0, 1]
- * @param {number} numBands - number of latitude bands
- * @returns {Array} Array of { latRad, speed, density, spiralAngle }
+ * Latitude profile at 1 AU. The density is dimensionless, normalized to one
+ * for slow wind, with constant number flux across bands. Angles are radians.
  */
 export function generateWindProfile(
-    activity: number,
-    numBands = 12
+  activity: number,
+  numBands = 12
 ): Array<{ latRad: number; speed: number; density: number; spiralAngle: number }> {
-    const profile: Array<{ latRad: number; speed: number; density: number; spiralAngle: number }> = [];
-
-    for (let i = 0; i < numBands; i++) {
-        const latRad = (i / (numBands - 1) - 0.5) * Math.PI; // -90° to +90°
-        const speed = solarWindSpeed(latRad, activity);
-
-        // Density inversely proportional to speed (mass flux conservation)
-        // n ∝ 1/v at constant mass flux
-        const density = 400 / speed; // normalized so slow wind ≈ 1.0
-
-        const spiralAngle = parkerSpiralAngle(1.0, latRad, speed);
-
-        profile.push({
-            latRad,
-            speed,           // km/s
-            density,         // relative (1.0 = slow wind at 1 AU)
-            spiralAngle      // radians
-        });
-    }
-
-    return profile;
+  checkActivity(activity);
+  // Bound the allocation for this in-memory profile.
+  if (!Number.isInteger(numBands) || numBands < 0 || numBands > 65_536) {
+    throw new RangeError('Latitude band count must be an integer from 0 through 65536');
+  }
+  return Array.from({ length: numBands }, (_, i) => {
+    const latRad = numBands === 1 ? 0 : (i / (numBands - 1) - 0.5) * Math.PI;
+    const speed = solarWindSpeed(latRad, activity);
+    return { latRad, speed, density: SLOW_KMS / speed, spiralAngle: parkerSpiralAngle(1, latRad, speed) };
+  });
 }
 
 /**
- * Compute solar wind dynamic pressure (for magnetosphere interactions).
- * 
- * P_dyn = 0.5 × ρ × v²
- * At 1 AU: ~2 nPa (typical), ~50 nPa (CME impact)
- * 
- * @param {number} n_cm3 - proton density [cm⁻³] (typical: 5-10)
- * @param {number} v_kms - wind speed [km/s]
- * @returns {number} dynamic pressure in nPa
+ * Proton-only momentum flux ρv² in nPa. The OMNI flow-pressure convention
+ * also allows alpha particles, which are omitted in this two-input helper.
+ * https://omniweb.gsfc.nasa.gov/html/ow_data.html (field 29)
+ * https://physics.nist.gov/cgi-bin/cuu/Value?mp (CODATA 2022)
  */
-export function windDynamicPressure(n_cm3: number, v_kms: number): number {
-    const m_proton = 1.672e-27; // kg
-    const n_m3 = n_cm3 * 1e6;
-    const v_ms = v_kms * 1000;
-    return 0.5 * m_proton * n_m3 * v_ms * v_ms * 1e9; // Pa → nPa
+export function windDynamicPressure(densityCm3: number, speedKms: number): number {
+  if (!Number.isFinite(densityCm3) || !Number.isFinite(speedKms) || densityCm3 < 0 || speedKms < 0) {
+    throw new RangeError('Proton density and wind speed must be finite and nonnegative');
+  }
+  const protonMassKg = 1.67262192595e-27;
+  const pressure = protonMassKg * 1e6 * densityCm3 * (speedKms * 1000) ** 2 * 1e9;
+  if (!Number.isFinite(pressure)) throw new RangeError('Pressure outside numeric range');
+  return pressure;
 }
 
-/**
- * Coronal-hole-aware solar wind speed.
- *
- * Checks if the given latitude falls inside any of the provided coronal hole
- * boundaries.  Inside a coronal hole: fast wind (650-800 km/s).  Outside: slow
- * wind (350-450 km/s).
- *
- * This replaces the pure latitude-based transition of `solarWindSpeed` when
- * coronal hole data is available from the backend.
- *
- * @param latRad       Heliographic latitude in radians
- * @param activity     Solar activity [0, 1]
- * @param coronalHoles Array of coronal hole descriptors from the backend
- * @returns Wind speed in km/s
- */
+/** Latitude-only coronal-hole proxy in km/s. No longitude or topology is inferred. */
 export function solarWindSpeedWithHoles(
-    latRad: number,
-    activity: number,
-    coronalHoles: Array<{ center_lat_rad: number; extent_lat_rad: number }> | null
+  latRad: number,
+  activity: number,
+  coronalHoles: Array<{ center_lat_rad: number; extent_lat_rad: number }> | null
 ): number {
-    if (!coronalHoles || coronalHoles.length === 0) {
-        // Fallback to generic latitude-based model
-        return solarWindSpeed(latRad, activity);
+  if (!coronalHoles?.length) return solarWindSpeed(latRad, activity);
+  checkLatitude(latRad);
+  checkActivity(activity);
+  let inside = false;
+  for (const hole of coronalHoles) {
+    checkLatitude(hole?.center_lat_rad);
+    const extent = hole.extent_lat_rad;
+    if (!Number.isFinite(extent) || extent <= 0 || extent > Math.PI) {
+      throw new RangeError('Coronal hole latitude extent must be in (0, π]');
     }
-
-    // Check if this latitude is inside any coronal hole
-    for (const hole of coronalHoles) {
-        const cLat = Number(hole.center_lat_rad);
-        const eLat = Number(hole.extent_lat_rad);
-        if (Number.isFinite(cLat) && Number.isFinite(eLat)) {
-            if (Math.abs(latRad - cLat) < eLat) {
-                // Inside coronal hole → fast wind
-                return 650 + Math.random() * 150; // 650-800 km/s
-            }
-        }
-    }
-
-    // Outside all coronal holes → slow wind
-    return 350 + Math.random() * 100; // 350-450 km/s
+    if (Math.abs(latRad - hole.center_lat_rad) < extent) inside = true;
+  }
+  return inside ? FAST_KMS : SLOW_KMS;
 }

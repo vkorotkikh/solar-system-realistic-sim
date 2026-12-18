@@ -23,8 +23,10 @@ import {
   Vector3,
   Vector4
 } from 'three';
-import { AU_KM } from '../../../constants';
+import { AU_KM, DAY_SECONDS, J2000_JD } from '../../../constants';
 import { SUN } from '../../../data/planets';
+import { createSolarWindMaterial } from './solarWindMaterial';
+import { createSolarWindSource } from './solarWindSource';
 import { FLARE_SLOTS, SOLAR_RADIUS_AU, coronalToDisplay } from './solarDisplayScale';
 import { SOLAR_ROTATION_COEFFICIENTS_DEG_DAY, SOLAR_ROTATION_REFERENCE } from './solarRotation';
 import {
@@ -1788,52 +1790,46 @@ export function updateSunParkerSpiralFromPhysicsState(
 // Decorative seconds a 400 km/s particle takes to cross the filled range; faster
 // backend wind crosses proportionally sooner.
 const SOLAR_WIND_CROSSING_SEC_AT_400_KMS = 14;
-const KMS_TO_AU_PER_DAY = 86_400 / AU_KM;
+// https://ssd.jpl.nasa.gov/astro_par.html
+const KMS_TO_AU_PER_DAY = DAY_SECONDS / AU_KM;
+const WIND_OUTER_AU = 3; // Same extent as the backend Parker grid.
+// Golden-ratio sequence. Changing the active count preserves existing ages.
+const GOLDEN_STEP = (Math.sqrt(5) - 1) / 2;
+function windPhase(index: number) {
+  return ((index + 1) * GOLDEN_STEP) % 1;
+}
 
-/**
- * Illustrative tracers on Parker curves, not physical bulk-wind trajectories.
- * Source longitudes/latitudes stay fixed. The nearest backend arm sets the current
- * outward rate and tint, while each particle retains its omega / v curvature until
- * wrapping so backend polls cannot move an in-flight particle sideways.
- */
-export function createSolarWindLayer(count = 4000, streamlines = 48): Points {
+/** Allocate once. In JD mode only the parcel population selected by the source is drawn. */
+export function createSolarWindLayer(count = 8192, streamlines = 48): Points {
+  const sizes = new Float32Array(count);
   const positions = new Float32Array(count * 3);
   const colors = new Float32Array(count * 3);
+  // These streamline samples belong only to the legacy five-argument renderer.
+  // The app samples its own physical flights from the admitted backend arms.
   const lons = new Float32Array(count);
   const sinLats = new Float32Array(count);
   // Keep CPU flight state at JS precision so a frozen frame reproduces the same XYZ.
   const progress = new Float64Array(count);
   const curvatures = new Float64Array(count).fill(NaN);
-  const lineLons = Array.from({ length: streamlines }, () => Math.random() * TWO_PI);
-  const lineSinLats = Array.from({ length: streamlines }, () => Math.random() * 2 - 1);
+  const lineLons = Array.from({ length: streamlines }, (_, i) => stableHash01(`wind-lon-${i}`) * TWO_PI);
+  const lineSinLats = Array.from({ length: streamlines }, (_, i) => stableHash01(`wind-lat-${i}`) * 2 - 1);
   for (let i = 0; i < count; i += 1) {
     // Particles share their streamline with a little scatter, so a stream has width.
     const line = i % streamlines;
-    lons[i] = lineLons[line] + (Math.random() - 0.5) * 0.03;
-    sinLats[i] = Math.max(-1, Math.min(1, lineSinLats[line] + (Math.random() - 0.5) * 0.03));
-    progress[i] = Math.random();
+    lons[i] = lineLons[line] + (stableHash01(`wind-x-${i}`) - 0.5) * 0.03;
+    sinLats[i] = Math.max(-1, Math.min(1, lineSinLats[line] + (stableHash01(`wind-y-${i}`) - 0.5) * 0.03));
+    progress[i] = windPhase(i);
   }
 
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(positions, 3));
   geometry.setAttribute('color', new BufferAttribute(colors, 3));
-  const material = new PointsMaterial({
-    alphaMap: createSoftDiscAlphaMap(),
-    vertexColors: true,
-    // Constant screen size: the filled range reaches past the camera, and perspective
-    // sizing would balloon the particles that pass close to it.
-    size: 2.5,
-    sizeAttenuation: false,
-    transparent: true,
-    opacity: 0.55,
-    blending: AdditiveBlending,
-    depthWrite: false
-  });
-
+  geometry.setAttribute('windSize', new BufferAttribute(sizes, 1));
+  const material = createSolarWindMaterial(createSoftDiscAlphaMap());
   const points = new Points(geometry, material);
   points.userData.bodyId = 'sun-solar-wind';
   points.userData.solarWind = {
-    count, positions, colors, lons, sinLats, progress, curvatures, lastTimeSec: null as number | null
+    capacity: count, count, positions, colors, sizes, lons, sinLats, progress, curvatures, lastTimeSec: null as number | null
   };
   // Positions span up to 3 AU and move every frame.
   points.frustumCulled = false;
@@ -1842,15 +1838,130 @@ export function createSolarWindLayer(count = 4000, streamlines = 48): Points {
   return points;
 }
 
+interface WindFlight {
+  originDay: number;
+  launchDay: number;
+  durationDays: number;
+  sourceAu: number;
+  x: number;
+  y: number;
+  z: number;
+  brightness: number;
+  fast: number;
+}
+
+type WindState = SolarPhysicsStateLike & { solar_radius_au?: unknown };
+
+function windColor(colors: Float32Array, base: number, fade: number, fast: number) {
+  // Slow wind is amber and fast wind cyan-blue on the spiral lines' 300–860 km/s scale.
+  colors[base] = fade * (1 - 0.5 * fast);
+  colors[base + 1] = fade * (0.72 + 0.03 * fast);
+  colors[base + 2] = fade * (0.45 + 0.55 * fast);
+}
+
+/**
+ * Constant-speed radial bulk flow. The rotating launch sites trace a spiral as
+ * a population. A parcel keeps its launch vector in SOLAR_EQUATORIAL_J2000.
+ * The controller admits the Parker frame before calling this function.
+ * Radial approximation in https://ntrs.nasa.gov/citations/19760014023
+ */
+function updateBallisticWind(
+  layer: Points, state: WindState | null | undefined, sunRadiusAu: number, jdTdb: number
+): number {
+  const wind = layer.userData.solarWind;
+  const spiral = state?.heliosphere?.parker_spiral;
+  if (!state || !spiral || !Number.isFinite(sunRadiusAu) || sunRadiusAu <= 0) return 0;
+  // Defaults mirror _build_parker_spiral for older partial snapshots. Never
+  // substitute a display-scaled radius for the physical source surface.
+  const { epoch_jd_tdb: epoch = J2000_JD, solar_radius_au: solarRadius = SOLAR_RADIUS_AU } = state;
+  const { source_surface_radii: radii = 2.5, omega_sun_rad_day: omega = TWO_PI / 25.38 } = spiral;
+  if (!Number.isFinite(jdTdb) || Math.abs(jdTdb) > Number.MAX_SAFE_INTEGER
+      || typeof epoch !== 'number' || !Number.isFinite(epoch) || Math.abs(epoch) > Number.MAX_SAFE_INTEGER
+      || typeof solarRadius !== 'number' || !Number.isFinite(solarRadius) || solarRadius <= 0
+      || typeof radii !== 'number' || !(radii > 1 && radii <= 10)
+      || typeof omega !== 'number' || !(omega >= 0 && omega <= TWO_PI)) return 0;
+  const sourceAu = radii * solarRadius;
+  if (sourceAu >= WIND_OUTER_AU) return 0;
+  const source = createSolarWindSource(state, wind.capacity);
+  if (!source) return 0;
+
+  const day = jdTdb - J2000_JD;
+  const flights: WindFlight[] = wind.flights ??= [];
+  flights.length = source.count;
+  const maskAu = Math.max(sourceAu, 1.05 * sunRadiusAu);
+  for (let i = 0; i < source.count; i++) {
+    let flight = flights[i];
+    if (!flight || day < flight.launchDay || day >= flight.launchDay + flight.durationDays) {
+      const durationDays = (WIND_OUTER_AU - sourceAu) / (source.speedKms(i) * KMS_TO_AU_PER_DAY);
+      // Anchor to J2000 for reproducible seeks, jumping whole flights in O(1).
+      let originDay = -windPhase(i) * durationDays;
+      if (flight) {
+        // Apply new conditions at the next boundary, even in reverse. If a
+        // seek skipped an entire flight, reconstruct from the current snapshot.
+        const boundary = day < flight.launchDay ? flight.launchDay : flight.launchDay + flight.durationDays;
+        if (Math.abs(day - boundary) < durationDays) {
+          originDay = durationDays === flight.durationDays ? flight.originDay : boundary;
+        }
+      }
+      const launchDay = originDay + Math.floor((day - originDay) / durationDays) * durationDays;
+      const parcel = source.sample(i, Math.floor(launchDay));
+      const lon = parcel.lon + omega * (launchDay - (epoch - J2000_JD));
+      const cosLat = Math.sqrt(Math.max(0, 1 - parcel.sinLat ** 2));
+      flight = flights[i] = {
+        originDay, launchDay, durationDays, sourceAu,
+        x: cosLat * Math.cos(lon), y: cosLat * Math.sin(lon), z: parcel.sinLat,
+        brightness: parcel.brightness, fast: clampUnit((parcel.kms - 300) / 560)
+      };
+      wind.sizes[i] = parcel.size;
+    }
+
+    const progress = clampUnit((day - flight.launchDay) / flight.durationDays);
+    const rAu = flight.sourceAu + progress * (WIND_OUTER_AU - flight.sourceAu);
+    const base = i * 3;
+    wind.positions[base] = rAu * flight.x;
+    wind.positions[base + 1] = rAu * flight.y;
+    wind.positions[base + 2] = rAu * flight.z;
+    // Mask the enlarged Sun without rescaling any flight. Fade in over one
+    // physical solar radius to keep near-Sun samples legible at realistic scale.
+    const fade = clampUnit(Math.min((rAu - maskAu) / solarRadius, (1 - progress) / 0.15));
+    windColor(wind.colors, base, fade * flight.brightness, flight.fast);
+  }
+  for (const name of ['position', 'color', 'windSize']) layer.geometry.getAttribute(name).needsUpdate = true;
+  return source.count;
+}
+
+/** Invalidate launch conditions without advancing time or touching GPU buffers. */
+export function discardSolarWindFlights(layer: Points) {
+  const wind = layer.userData.solarWind;
+  if (wind) wind.flights = [];
+}
+
+/** Supply a simulation JD for radial flow. Omit it for the legacy illustrative Parker curves. */
 export function updateSolarWindLayer(
   solarWindLayer: Points | null | undefined,
-  physicsState: SolarPhysicsStateLike | null | undefined,
+  physicsState: WindState | null | undefined,
   sunRadiusAu: number,
   timeSec = 0,
-  camera: Camera | null = null
+  camera: Camera | null = null,
+  jdTdb?: number
 ) {
   const wind = solarWindLayer?.userData?.solarWind;
   if (!solarWindLayer || !wind) return;
+  if (jdTdb !== undefined) {
+    wind.lastTimeSec = null;
+    wind.count = updateBallisticWind(solarWindLayer, physicsState, sunRadiusAu, jdTdb);
+    solarWindLayer.visible = wind.count > 0;
+    solarWindLayer.geometry.setDrawRange(0, wind.count);
+    if (!wind.count) discardSolarWindFlights(solarWindLayer);
+    return;
+  }
+  if (wind.flights) {
+    wind.flights = undefined;
+    wind.count = wind.capacity;
+    wind.sizes.fill(0);
+    solarWindLayer.geometry.getAttribute('windSize').needsUpdate = true;
+    solarWindLayer.geometry.setDrawRange(0, wind.count);
+  }
   const spiral = physicsState?.heliosphere?.parker_spiral;
   const arms: Array<{ lon: number; kms: number }> = [];
   for (const line of Array.isArray(spiral?.lines) ? spiral.lines : []) {
@@ -1915,14 +2026,8 @@ export function updateSolarWindLayer(
     wind.positions[base] = rAu * cosLat * Math.cos(lon);
     wind.positions[base + 1] = rAu * cosLat * Math.sin(lon);
     wind.positions[base + 2] = rAu * sinLat;
-    // Fade in leaving the source and out toward the edge of the filled range. Slow
-    // wind is amber and fast wind cyan-blue (tinted apart from the white starfield),
-    // on the spiral lines' 300-860 km/s scale.
     const fade = Math.max(0, Math.min(1, progress / 0.1, (1 - progress) / 0.3));
-    const fast = clampUnit((arm.kms - 300) / 560);
-    wind.colors[base] = fade * (1 - 0.5 * fast);
-    wind.colors[base + 1] = fade * (0.72 + 0.03 * fast);
-    wind.colors[base + 2] = fade * (0.45 + 0.55 * fast);
+    windColor(wind.colors, base, fade, clampUnit((arm.kms - 300) / 560));
   }
 
   const geometry = solarWindLayer.geometry;

@@ -42,6 +42,7 @@ import {
   clearSunParkerSpiralLines as clearSunParkerSpiralLinesImpl,
   updateSunParkerSpiralFromPhysicsState as updateSunParkerSpiralFromPhysicsStateImpl,
   createSolarWindLayer,
+  discardSolarWindFlights,
   updateSolarWindLayer,
   updateSunEruptionLayerFromBlendView,
   setSunObservationTexture,
@@ -94,13 +95,15 @@ type AgnEngine = ReturnType<typeof createAgnShockwaveEngine>;
 
 export interface CreateSunControllerOptions {
   camera: Camera;
-  simState: { julianDate: number; [key: string]: unknown };
+  simState: { julianDate: number; showSolarWind?: boolean; [key: string]: unknown };
   backendBaseUrl: () => string;
   configureLoadedTexture: (texture: Texture) => void;
   observationTextureLoader: TextureLoader;
   getSunRadiusAu: () => number;
   isMagneticFieldEnabled: () => boolean;
   onSolarDataStatus?: (status: SolarDataSourceStatus) => void;
+  /** Active samples before projection. Null is off, zero means no admitted wind. */
+  onSolarWindCount?: (count: number | null) => void;
   /** The real GONG field lines (ADR 0009); absent unless VITE_SOLAR_OBSERVED_PFSS=1. */
   observedFieldLayer?: ObservedFieldLayer | null;
 }
@@ -181,7 +184,7 @@ export function resolveMagneticFieldActivity(
  *
  * Dependencies are injected so main.js stays lean:
  *   camera                     – THREE.Camera (Parker spiral fade)
- *   simState                   – { julianDate, useRealisticScale, … }
+ *   simState                   – { julianDate, useRealisticScale, showSolarWind, … }
  *   backendBaseUrl             – () => string
  *   configureLoadedTexture     – (texture) => void
  *   observationTextureLoader   – THREE.TextureLoader instance
@@ -199,6 +202,7 @@ export function createSunController({
   getSunRadiusAu,
   isMagneticFieldEnabled,
   onSolarDataStatus,
+  onSolarWindCount,
   observedFieldLayer = null
 }: CreateSunControllerOptions) {
   let sunSurfaceMaterial: ShaderMaterial | null = null;
@@ -219,6 +223,9 @@ export function createSunController({
   let sunCoronalLoopGroup: Group | null = null;
   let sunParkerSpiralGroup: Group | null = null;
   let sunSolarWindLayer: Points | null = null;
+  let windFrame: SolarFrameContext | undefined;
+  let windJulianDate: number | undefined;
+  let publishedWindCount: number | null = null;
   let sunTransitionRegionMesh: Mesh<BufferGeometry, ShaderMaterial> | null = null;
 
   let gwDisplayer: GwDisplayer | null = null;
@@ -311,10 +318,41 @@ export function createSunController({
     return solarLayerFrames[layer] ? solarPhysicsState : null;
   }
 
+  function prefersReducedMotion() {
+    return globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+  }
+
   function decorativeMotionSuppressed() {
     return simState.paused === true
       || Number(simState.timeScaleDaysPerSec ?? 1) <= 0
-      || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+      || prefersReducedMotion();
+  }
+
+  function publishWindCount(count: number | null) {
+    if (publishedWindCount === count) return;
+    publishedWindCount = count;
+    onSolarWindCount?.(count);
+  }
+
+  function updateSolarWind(sunRadiusAu: number, scaleChanged = false) {
+    if (!sunSolarWindLayer) return;
+    const enabled = simState.showSolarWind === true;
+    if (!enabled) sunSolarWindLayer.visible = false;
+    // Hidden layers skip wind updates and uploads. Resume their flights
+    // only if the same admitted snapshot survived the entire hidden interval.
+    if (!sunSolarWindLayer.visible && windFrame && windFrame !== solarLayerFrames.parker) {
+      discardSolarWindFlights(sunSolarWindLayer);
+      windFrame = undefined;
+    }
+    if (!enabled) return publishWindCount(null);
+    // Skip particle uploads at a fixed JD or with reduced motion. Each admitted
+    // snapshot has a new Parker frame, so a replacement or withdrawal still draws.
+    if (!scaleChanged && sunSolarWindLayer.visible && windFrame === solarLayerFrames.parker
+        && (windJulianDate === simState.julianDate || prefersReducedMotion())) return;
+    windFrame = solarLayerFrames.parker;
+    windJulianDate = simState.julianDate;
+    updateSolarWindLayer(sunSolarWindLayer, geometryStateFor('parker'), sunRadiusAu, decorativeTimeSec, camera, windJulianDate);
+    publishWindCount(sunSolarWindLayer.visible ? sunSolarWindLayer.geometry.drawRange.count : 0);
   }
 
   function updateSurfaceFrame(jdTdb: number) {
@@ -647,8 +685,9 @@ export function createSunController({
       sunParkerSpiralGroup, geometryStateFor('parker'), sunRadiusAu, 6, 120, 0, camera
     );
 
-    // Outflow along the same backend spiral arms, in the same frozen frame.
-    sunSolarWindLayer = createSolarWindLayer();
+    // Radial wind shares the Parker data and frozen frame, with independent visibility.
+    sunSolarWindLayer ??= createSolarWindLayer();
+    sunSolarWindLayer.visible = false;
     node.add(sunSolarWindLayer);
     applySolarGeometryFrame(sunSolarWindLayer, { inputFrame: 'SOLAR_EQUATORIAL_J2000', jdTdb: simState.julianDate });
     updateSurfaceFrame(simState.julianDate);
@@ -813,7 +852,7 @@ export function createSunController({
     }
     drawCoronalLoops(solarBlendView, sunRadiusAu, activeObservationChannel);
     updateSunParkerSpiralFromPhysicsStateImpl(sunParkerSpiralGroup, geometryStateFor('parker'), sunRadiusAu, 6, 120, timeSec, camera);
-    updateSolarWindLayer(sunSolarWindLayer, geometryStateFor('parker'), sunRadiusAu, timeSec, camera);
+    updateSolarWind(sunRadiusAu);
 
     const glowPulse = 1 + Math.sin(timeSec * 1.7) * 0.035 + effectiveActivity * 0.045;
     setSunGlowScaleImpl(sunGlowSprite, sunRadiusAu, glowPulse);
@@ -1038,6 +1077,7 @@ export function createSunController({
     updateSunParkerSpiralFromPhysicsStateImpl(
       sunParkerSpiralGroup, geometryStateFor('parker'), r, 6, 120, 0, camera
     );
+    updateSolarWind(r, true);
   }
 
   function setAiaChannelOverride(channel: string) {
@@ -1133,6 +1173,7 @@ export function createSunController({
     }
     sunEruptionLayer = null;
     sunSolarWindLayer = null;
+    publishWindCount(null);
     sunChromosphereLayer = null;
 
     disposeMagneticFieldGroup(sunMagneticFieldGroup);

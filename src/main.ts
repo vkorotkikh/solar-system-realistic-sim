@@ -1,4 +1,5 @@
 import './style.css';
+import { createSolarRadiationController } from './frontend/features/solar/solarRadiationController';
 import { createPanelController } from './frontend/app/panelController';
 import { createExplorerController } from './frontend/app/explorerController';
 import { createPlannerController } from './frontend/app/plannerController';
@@ -166,6 +167,8 @@ const dom = {
   sessionLabel: elementById<HTMLElement>('session-label'),
   toggleOrbits: elementById<HTMLInputElement>('toggle-orbits'),
   toggleMagneticField: elementById<HTMLInputElement>('toggle-magnetic-field'),
+  toggleSolarWind: elementById<HTMLInputElement>('toggle-solar-wind'),
+  solarWindCount: elementById<HTMLElement>('solar-wind-count'),
   toggleLabels: elementById<HTMLInputElement>('toggle-labels'),
   toggleMoons: elementById<HTMLInputElement>('toggle-moons'),
   toggleAsteroids: elementById<HTMLInputElement>('toggle-asteroids'),
@@ -352,6 +355,10 @@ ownDisposable(renderer);
 startup.defer(() => { controls.enabled = false; controls.dispose(); });
 if (startup.signal.aborted || !recovery.available) return;
 const backendBaseUrl = () => runtimeUiConfig.backendOrigin;
+ownDisposable(createSolarRadiationController(
+  elementById<HTMLDetailsElement>('solar-radiation'), elementById('solar-radiation-content'),
+  dom.controlPanel, backendBaseUrl(), () => simState.julianDate,
+));
 const viewportCamera = ownDisposable(createViewportCameraController({ canvas: dom.canvas, actionRoot: dom.cameraTools, camera, controls, onActionApplied: updateZoomStatus }));
 addDefaultLighting(scene);
 
@@ -421,6 +428,7 @@ const sunCtrl = createSunController({
     get julianDate() { return simState.julianDate; },
     get paused() { return simState.paused; },
     get timeScaleDaysPerSec() { return simState.timeScaleDaysPerSec; },
+    get showSolarWind() { return dom.toggleSolarWind.checked; },
     get useRealisticScale() { return simState.useRealisticScale; }
   },
   backendBaseUrl,
@@ -429,6 +437,11 @@ const sunCtrl = createSunController({
   getSunRadiusAu: () => sunBody ? earthApproach?.radiusAu(sunBody) ?? bodyBaseRadiusAu(sunBody) : 0.01,
   isMagneticFieldEnabled: () => Boolean(dom.toggleMagneticField?.checked),
   observedFieldLayer,
+  onSolarWindCount: (count) => {
+    dom.solarWindCount.textContent = count === null ? '' : count === 0
+      ? 'No wind data for this view. Check the Sun status.'
+      : `${count.toLocaleString('en-US')} active tracers across all directions`;
+  },
   onSolarDataStatus: (status) => {
     lastSolarStatus = status;
     // The chip says so while real lines are drawn (G2); its announcer never hears the phrase.

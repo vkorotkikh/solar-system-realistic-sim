@@ -1,0 +1,5 @@
+# panel
+
+Design compact attractive accessible live inspector using existing app panel styles. Parent provides details id solar-radiation with summary and empty div id solar-radiation-content, handles refresh. Export mountSolarRadiationPanel(container:HTMLElement,onMu:(mu:number)=>void) returning {show(snapshot:RadiationSnapshot):void, pending():void, unavailable():void, dispose():void}. Import CSS. Show all bodies and both bands, incident beam-normal vs surface, angle cosine via intuitive slider with subsolar default; synthetic thermal continuum alone, units, bounds as ≤ not zero, time/epoch, airless Moon, no forecast/dose. Include heating/energy and light time where useful, compact at narrow widths. Coordinate with client.
+
+Own src/frontend/features/solar/solarRadiationPanel.ts, scoped solarRadiationPanel.css plus tests. Other owners, project rules, commands and shared interface are in [the tracker](tracker.md). Begin and finish with a locked append to docs/prompts/solar-physics/tracker.md. Work only in the assigned checkout. Send parent paths and proof with limitations. No staging or committing.

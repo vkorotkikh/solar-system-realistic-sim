@@ -191,6 +191,19 @@ def _solar_cycle_number(jd: float) -> int:
     return CYCLE_25_NUMBER + int(cycles_since_25)
 
 
+def synthetic_activity_index(jd: float) -> tuple[float, float]:
+    """Shared cycle amplitude and phase for synthetic fields and loop heating."""
+    t_months = _cycle_offset_months(jd)
+    cycle_phase = (t_months / CYCLE_LENGTH_MONTHS) * 2.0 * math.pi
+    # Solar cycles overlap: while the new cycle rises, the preceding cycle's
+    # Hathaway envelope continues down its tail instead of vanishing at wrap.
+    hathaway = _hathaway_normalized(t_months, HATHAWAY_B, HATHAWAY_C)
+    hathaway += _hathaway_normalized(t_months + CYCLE_LENGTH_MONTHS, HATHAWAY_B, HATHAWAY_C)
+    rotation_mod = 0.5 + 0.5 * math.sin(((jd - J2000_JD) / CARRINGTON_ROTATION_DAYS) * 2.0 * math.pi + 0.17)
+    activity = 0.06 + hathaway * 0.82 + rotation_mod * 0.10
+    return _clamp(activity, 0.02, 0.98), cycle_phase
+
+
 @dataclass(frozen=True)
 class FluxTubeSeed:
     idx: int
@@ -389,15 +402,7 @@ class SolarCoronaPhysicsModel:
         raise ObservedSolarInputUnavailable()
 
     def _activity_index(self, jd: float) -> tuple[float, float]:
-        t_months = _cycle_offset_months(jd)
-        cycle_phase = (t_months / CYCLE_LENGTH_MONTHS) * 2.0 * math.pi
-        # Solar cycles overlap: while the new cycle rises, the preceding cycle's
-        # Hathaway envelope continues down its tail instead of vanishing at wrap.
-        hathaway = _hathaway_normalized(t_months, HATHAWAY_B, HATHAWAY_C)
-        hathaway += _hathaway_normalized(t_months + CYCLE_LENGTH_MONTHS, HATHAWAY_B, HATHAWAY_C)
-        rotation_mod = 0.5 + 0.5 * math.sin(((jd - J2000_JD) / CARRINGTON_ROTATION_DAYS) * 2.0 * math.pi + 0.17)
-        activity = 0.06 + hathaway * 0.82 + rotation_mod * 0.10
-        return _clamp(activity, 0.02, 0.98), cycle_phase
+        return synthetic_activity_index(jd)
 
     def _feature_temporal_state(
         self,
@@ -807,6 +812,18 @@ class SolarCoronaPhysicsModel:
                         if isinstance(clat, (float, int)) and isinstance(elat, (float, int)):
                             ch_holes.append((float(clat), float(elat)))
 
+        # Le Chat et al. (2012), §3.2 and Eq. 2, https://arxiv.org/pdf/1203.1316
+        # Interpolate the proton-only Wind means at minimum (2007–09) and
+        # maximum (1999–2001). This synthetic proxy omits cycle lag, helium
+        # and stream interactions. The density relation weakens above 700 km/s.
+        energy_flux_1au_w_m2 = (1.06 + 0.30 * _clamp(activity, 0.0, 1.0)) * 1e-3
+        # IAU 2015 B3 nominal solar GM and radius give escape work per kg.
+        escape_work_j_kg = 1.3271244e20 / (SOLAR_RADIUS_KM * 1000.0)
+
+        def proton_flux(kms: float) -> float:
+            joules = PROTON_MASS_KG * (0.5 * (kms * 1000.0)**2 + escape_work_j_kg)
+            return energy_flux_1au_w_m2 / joules
+
         for i in range(safe_line_count):
             arm_phase = rotation_phase + (2.0 * math.pi * i / safe_line_count)
             sector_wave = math.sin(arm_phase * 2.1 + activity * 1.3)
@@ -887,12 +904,18 @@ class SolarCoronaPhysicsModel:
                 r_solar = r_au / SOLAR_RADIUS_AU
                 arc.append([direction[0] * r_solar, direction[1] * r_solar, direction[2] * r_solar])
 
+            # Use the published arm speed so clients can recover F = n v.
+            arm_speed_kms = round(wind_speed_kms, 1)
+            arm_speed_m_s = arm_speed_kms * 1000.0
+            proton_flux_1au_m2_s = proton_flux(arm_speed_kms)
             lines.append(
                 {
                     "id": f"spiral-{i:02d}",
                     "polarity": polarity_sign,
                     "source_lat_deg": round(math.degrees(source_lat), 1),
-                    "wind_speed_kms": round(wind_speed_kms, 1),
+                    "wind_speed_kms": arm_speed_kms,
+                    "proton_density_1au_cm3": proton_flux_1au_m2_s / arm_speed_m_s * 1e-6,
+                    "proton_flux_1au_m2_s": proton_flux_1au_m2_s,
                     "wind_speed_source": wind_speed_source,
                     "wind_speed_quality_reasons": wind_speed_quality_reasons,
                     "wsa_available": wsa_available,
@@ -915,8 +938,26 @@ class SolarCoronaPhysicsModel:
         else:
             wind_speed_model = "mixed"
         wsa_available_count = sum(bool(line["wsa_available"]) for line in lines)
+        # The six field-line curves are too sparse to prescribe the directions
+        # of outflow. Sample the traced source surface in equal solid angles.
+        # No local support means an unknown cell, never a zero-speed parcel.
+        wind_grid = None
+        if isinstance(wsa_result, dict) and override_wind is None:
+            from .pfss_magnetogram import wsa_source_grid
+            rows, columns = 12, 24
+            speeds = wsa_source_grid(wsa_result, rows, columns)
+            if speeds and any(speed is not None for speed in speeds):
+                cells = []
+                for speed in speeds:
+                    if speed is None:
+                        cells.append(None)
+                    else:
+                        kms = round(speed, 1)
+                        cells.append([kms, round(proton_flux(kms) / kms * 1e-9, 6)])
+                wind_grid = {"rows": rows, "columns": columns, "cells": cells}
         return {
             "line_count": len(lines),
+            **({"wind_grid": wind_grid} if wind_grid else {}),
             "point_count": safe_point_count,
             "source_surface_radii": source_surface_radii,
             "max_extent_au": max_radius_au,

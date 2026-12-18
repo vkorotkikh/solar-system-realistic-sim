@@ -1,0 +1,133 @@
+.radiation {
+  min-width: 0;
+  color: var(--color-muted);
+  font-size: 0.77rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.radiation,
+.radiation__results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.radiation p,
+.radiation dl,
+.radiation dd {
+  margin: 0;
+}
+
+.radiation .eyebrow {
+  margin-bottom: var(--space-1);
+  line-height: 1.35;
+  letter-spacing: 0.1em;
+}
+
+.radiation .eyebrow span {
+  text-transform: none;
+}
+
+.radiation .range-context {
+  color: var(--color-muted);
+  font-size: 0.72rem;
+}
+
+.radiation .range-control {
+  display: block;
+}
+
+.radiation .range-context span:first-child,
+.radiation .range-context span:last-child {
+  flex: 1;
+}
+
+.radiation .range-context span:last-child {
+  text-align: right;
+}
+
+.radiation .radiation__angle {
+  margin-top: var(--space-2);
+}
+
+.radiation time,
+.radiation td,
+.radiation dd {
+  color: var(--color-text);
+}
+
+.radiation td span,
+.radiation dd span {
+  display: inline-block;
+}
+
+.radiation table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.radiation__caption,
+.radiation dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: var(--space-2);
+  text-align: left;
+}
+
+.radiation__caption {
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--color-line);
+  font-size: 0.72rem;
+}
+
+.radiation__caption strong {
+  color: var(--color-amber-strong);
+  font-size: 0.81rem;
+  font-weight: 600;
+}
+
+.radiation th,
+.radiation td {
+  padding: 2px 0 2px var(--space-1);
+  text-align: right;
+  font-weight: 400;
+}
+
+.radiation th:first-child {
+  width: 27%;
+  padding-left: 0;
+  text-align: left;
+}
+
+.radiation thead {
+  font-size: 0.72rem;
+}
+
+.radiation tbody th {
+  color: var(--color-text);
+  font-weight: 500;
+}
+
+.radiation__source {
+  padding: var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+}
+
+.radiation dl {
+  margin-block: var(--space-2);
+  line-height: 1.65;
+}
+
+.radiation__comparison caption {
+  text-align: left;
+}
+
+.radiation__comparison p {
+  margin-top: var(--space-2);
+}
