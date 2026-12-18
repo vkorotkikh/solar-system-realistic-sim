@@ -130,11 +130,8 @@ describe('world-space corona profile', () => {
 // `alpha *= ...inHole` line is translated token-for-token into JavaScript and called with the real
 // material's uniforms.
 //
-// AS SHIPPED, NOT AS INTENDED (audit finding solar-visuals-01): the lookup uses `sunNormal`, the
-// body-frame normal of the shell point, and the shell is drawn BackSide, so the point it tests is on
-// the FAR side of the Sun from the observer. These tests assert what the code does today (alpha is
-// dimmed exactly where the shader's own lookup says a hole is). When the lookup moves to the
-// plane-of-sky point, update the sample points below to that point.
+// The lookup now receives the closest-approach direction in the body frame.
+// The WebGL solar-disc test checks the projection and dimming together.
 
 type Vec3 = { x: number; y: number; z: number };
 
@@ -167,7 +164,7 @@ function shaderHoleDimming(material: ShaderMaterial): (sunNormal: Vec3) => numbe
 const normalAt = (lonRad: number, latRad: number): Vec3 =>
   ({ x: Math.cos(latRad) * Math.cos(lonRad), y: Math.sin(latRad), z: Math.cos(latRad) * Math.sin(lonRad) });
 
-describe('corona shader coronal-hole dimming (as shipped: looked up at the BackSide shell normal, solar-visuals-01)', () => {
+describe('corona shader coronal-hole dimming at the projected limb', () => {
   const geometry = new SphereGeometry(1, 8, 4);
   const shell = createSunCoronaShell(geometry);
   const material = shell.material;

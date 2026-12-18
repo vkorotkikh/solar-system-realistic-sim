@@ -10,11 +10,12 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 
 import numpy as np
 import pytest
 
-from flight.catalog import CatalogError, UnknownVehicle, get_vehicle, load_catalog
+from flight.catalog import DEFAULT_CATALOG, CatalogError, UnknownVehicle, get_vehicle, load_catalog
 from flight.vehicle import to_stage
 
 SOURCE = {"kind": "secondary", "url": "https://example.org/spec", "retrieved": "2026-11-18", "note": ""}
@@ -176,6 +177,16 @@ def test_every_shipped_vehicle_obeys_the_rules_and_is_found_by_id() -> None:
     ship = get_vehicle("starship-block3-ship")
     assert ship.tier == "flown"
     assert ship.name == "Starship ship, Block 3"
+
+
+def test_every_shipped_part_name_is_lower_case_letters_digits_and_hyphens() -> None:
+    """A part is named in requests and in error paths, so a shipped name is a letter or digit
+    followed by at most 31 letters, digits or hyphens: no space, no capital.
+    Mutation caught: a part named with a space again, such as "airframe and engines"."""
+    names = [part.name for vehicle in load_catalog(DEFAULT_CATALOG).values()
+             for part in (*vehicle.structures, *vehicle.tanks, *vehicle.engines)]
+    assert names
+    assert [name for name in names if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,31}", name)] == []
 
 
 def test_an_unknown_vehicle_id_is_named_in_the_error() -> None:

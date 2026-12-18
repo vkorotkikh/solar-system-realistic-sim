@@ -24,16 +24,22 @@ import {
   Vector4
 } from 'three';
 import { AU_KM } from '../../../constants';
-import { SOLAR_RADIUS_AU, coronalToDisplay } from './solarDisplayScale';
+import { SUN } from '../../../data/planets';
+import { FLARE_SLOTS, SOLAR_RADIUS_AU, coronalToDisplay } from './solarDisplayScale';
 import { SOLAR_ROTATION_COEFFICIENTS_DEG_DAY, SOLAR_ROTATION_REFERENCE } from './solarRotation';
-import { clampUnit, lerpNumber, solarFeatureEntryBrightness, sampleSolarFeatureEntryPoint } from './solarFeatureBlending';
+import {
+  clampUnit, finiteOrNull, lerpNumber, solarFeatureEntryBrightness,
+  sampleSolarFeatureEntryPoint, solarFeaturePhase, solarRegionInstance
+} from './solarFeatureBlending';
+import { CORONAL_LINE_COUNT, ERUPTION_MARKER_COUNT, forEachMarkerSlot, loopSlots, slotTransition } from './solarFeatureSlots';
 import type { SolarFeatureBlendView, SolarPhysicsStateLike } from './solarFeatureBlending';
 
 const TWO_PI = Math.PI * 2;
+const SURFACE_TIME_SCALE = 0.4;
+const ROTATION_DAYS_PER_SHADER_SECOND = 0.00012;
 
 export const SUN_SURFACE_VERTEX_SHADER = `
 varying vec2 vUv;
-varying vec3 vWorldNormal;
 varying vec3 vSunNormal;
 varying vec3 vViewNormal;
 varying vec3 vViewPosition;
@@ -41,7 +47,6 @@ varying float vLatitude;
 
 void main() {
   vUv = uv;
-  vWorldNormal = normalize(mat3(modelMatrix) * normal);
   vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
   vViewPosition = viewPosition.xyz;
   vViewNormal = normalize(normalMatrix * normal);
@@ -61,14 +66,13 @@ uniform sampler2D baseMap;
 uniform sampler2D observationMap;
 uniform float observationBlend;
 uniform float observationEmission;
-// Sunspot seed positions: xy = (lon, lat) in radians, z = size (0.01..0.08), w = intensity
+// Sunspot seed positions: xy = (lon, lat) in radians, z = angular radius, w = intensity
 // w == 0.0 means the slot is inactive (no sunspot)
 uniform vec4 sunspotSeeds[8];
 uniform float sunspotPatternSeeds[8];
-uniform vec4 flarePoints[3];
+uniform vec4 flarePoints[${FLARE_SLOTS}];
 
 varying vec2 vUv;
-varying vec3 vWorldNormal;
 varying vec3 vSunNormal;
 varying vec3 vViewNormal;
 varying vec3 vViewPosition;
@@ -76,7 +80,8 @@ varying float vLatitude;
 
 // ─── Utility ─────────────────────────────────────────────────────────────────
 float hash13(vec3 p) {
-  p = fract(p * 0.1031);
+  // Distinct scales break the diagonal reflection produced by swapping x and y.
+  p = fract(p * vec3(0.1031, 0.1030, 0.0973));
   p += dot(p, p.yzx + 33.33);
   return fract((p.x + p.y) * p.z);
 }
@@ -85,10 +90,10 @@ float hash12(vec2 p) {
   p3 += dot(p3, p3.yzx + 33.33);
   return fract((p3.x + p3.y) * p3.z);
 }
-vec2 hash22(vec2 p) {
-  vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
-  p3 += dot(p3, p3.yzx + 33.33);
-  return fract((p3.xx + p3.yz) * p3.zy);
+vec3 hash33(vec3 p) {
+  p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yxz + 33.33);
+  return fract((p.xxy + p.yxx) * p.zyx);
 }
 float noise3(vec3 p) {
   vec3 i = floor(p);
@@ -102,29 +107,16 @@ float noise3(vec3 p) {
     u.z
   );
 }
-float fbm(vec3 p) {
-  float s = 0.0, a = 0.65, n = 0.0;
-  for (int i = 0; i < 5; i++) { s += a * noise3(p); n += a; p *= 2.02; a *= 0.5; }
-  return s / max(1e-6, n);
-}
-
-// ─── Phase A1: Neckel-Labs Limb Darkening (Per-Channel) ──────────────────────
-// Published 5th-order polynomial coefficients from Neckel & Labs (1994),
-// Solar Physics 153:91-114.  Per-channel evaluation captures the physical
-// wavelength-dependent limb reddening (blue darkens ~40% more than red).
-// Each channel sums to exactly 1.0 at mu=1 (disk center).
-vec3 neckellLimbDarkRGB(float mu) {
-  float mu2 = mu * mu;
-  float mu3 = mu2 * mu;
-  float mu4 = mu3 * mu;
-  float mu5 = mu4 * mu;
-  // R channel (~650 nm)
-  float ldR = 0.3434 + 0.9721*mu - 0.4348*mu2 + 0.2024*mu3 - 0.1220*mu4 + 0.0390*mu5;
-  // G channel (~550 nm)
-  float ldG = 0.3050 + 1.1312*mu - 0.7860*mu2 + 0.6164*mu3 - 0.3612*mu4 + 0.0946*mu5;
-  // B channel (~450 nm)
-  float ldB = 0.2688 + 1.3765*mu - 1.3645*mu2 + 1.2816*mu3 - 0.7458*mu4 + 0.1834*mu5;
-  return vec3(ldR, ldG, ldB);
+// Neckel & Labs (1994), Table I, p. 98. Narrow-band intensity proxies for
+// RGB (640.970, 541.760 and 457.345 nm), evaluated in linear light.
+// https://articles.adsabs.harvard.edu/pdf/1994SoPh..153...91N#page=8
+vec3 limbIntensity(float mu) {
+  vec3 p = vec3(0.59943, 0.26384, 0.42864);
+  p = p * mu + vec3(-1.89979, -0.96618, -1.45969);
+  p = p * mu + vec3(2.45040, 1.47085, 2.00232);
+  p = p * mu + vec3(-1.79238, -1.30352, -1.52275);
+  p = p * mu + vec3(1.30590, 1.27428, 1.38544);
+  return p * mu + vec3(0.33644, 0.26073, 0.16604);
 }
 
 // Snodgrass & Ulrich (1990), Table 1 Doppler residuals; DOI 10.1086/168467.
@@ -137,46 +129,66 @@ float snodgrassRotationOffset(float latRad, float timeDays) {
   return radians(degPerDay * timeDays);  // total longitude offset in radians
 }
 
-// ─── Phase A2: Voronoi Granulation ───────────────────────────────────────────
-// Returns: x=cell brightness (0=lane, 1=center), y=dist to nearest center
-vec2 voronoiGranulation(vec2 uv, float scale, float t) {
-  vec2 scaledUv = uv * scale;
-  vec2 cellId = floor(scaledUv);
-  vec2 cellFr = fract(scaledUv);
-  
-  float minDist = 9.0;
-  float secDist = 9.0;
-  vec2 minCell = vec2(0.0);
-  
-  for (int y = -1; y <= 1; y++) {
-    for (int x = -1; x <= 1; x++) {
-      vec2 neighbor = vec2(float(x), float(y));
-      vec2 nId = cellId + neighbor;
-      vec2 wrappedId = vec2(mod(nId.x, scale), nId.y);
-      // Drift cell centers slowly over time (granule lifetime ~8-10 min -> normalised to ~0.08 time units)
-      float drift = t * 0.042;
-      vec2 centerOffset = hash22(wrappedId + vec2(drift, drift * 0.71)) * 0.62 + 0.19;
-      vec2 r = neighbor + centerOffset - cellFr;
-      float d = dot(r, r);
-      if (d < minDist) { secDist = minDist; minDist = d; minCell = centerOffset; }
-      else if (d < secDist) { secDist = d; }
+// A slice through a 3D cellular field has no longitude seam or polar singularity.
+// Hash integer sites once per sample. Moving the hash inputs caused whole cells
+// to teleport, even within a single frame of decorative time.
+float granuleContrast(vec3 p, float footprint) {
+  vec3 drift = vec3(time * 0.043, -time * 0.036, time * 0.021);
+  float warp = noise3(p * 2.8 + drift);
+  float distortion = 0.39 - 0.21 * smoothstep(0.09, 0.3, footprint);
+  p += distortion * (vec3(warp, noise3(p * 2.4 - drift), noise3(p * 2.2 + 57.0)) - 0.5);
+  vec3 cell = floor(p);
+  vec3 fraction = fract(p);
+  vec3 motion = 0.09 * sin(vec3(0.27, 0.31, 0.23) * time);
+  float first = 9.0, second = 9.0;
+  for (int z = -1; z <= 1; z++) {
+    for (int y = -1; y <= 1; y++) {
+      for (int x = -1; x <= 1; x++) {
+        vec3 neighbor = vec3(float(x), float(y), float(z));
+        vec3 jitter = hash33(cell + neighbor) - 0.5;
+        vec3 offset = 0.5 + 0.78 * jitter + motion * jitter.yzx;
+        vec3 delta = neighbor + offset - fraction;
+        float d = dot(delta, delta);
+        second = min(second, max(first, d));
+        first = min(first, d);
+      }
     }
   }
-  
-  minDist = sqrt(minDist);
-  secDist = sqrt(secDist);
-  
-  // Lane width: distance to edge (secDist - minDist)
-  float edgeDist = secDist - minDist;
-  float laneWidth = 0.065;
-  float cellBrightness = smoothstep(0.0, laneWidth, edgeDist); // 0=dark lane, 1=cell center
-  return vec2(cellBrightness, minDist);
+  float distanceToCenter = sqrt(first);
+  float gap = sqrt(second) - distanceToCenter;
+  // Broaden and attenuate intergranular lanes as they approach pixel size.
+  float lane = 1.0 - smoothstep(0.0, 0.16 + 0.65 * footprint, gap);
+  return 0.38 * (0.53 - distanceToCenter) + 0.22 * (warp - 0.5)
+       + 0.34 * (0.25 + 0.77 * footprint - lane);
 }
 
-// ─── Phase A4: Structured Sunspot ────────────────────────────────────────────
-// Returns a darkening factor (1=no spot, 0=full umbra) at surface point nDir 
-// given a spot at spherical (lon, lat) with angular radius, and a penumbra fibril noise
-float sunspotDarkening(vec3 nDir, vec4 seed, float timeSec, float mu) {
+// The Sun's radius and the typical ~1,000 km granule set a fixed spatial
+// scale, independent of the switch between physical and enlarged display.
+// https://solarscience.msfc.nasa.gov/feature1.shtml
+float photosphereContrast(vec3 direction, float pixel, out float network) {
+  const float cellsPerRadius = ${(SUN.radiusKm / 1000).toFixed(3)};
+  float footprint = pixel * cellsPerRadius;
+  float resolved = 1.0 - smoothstep(0.15, 0.48, footprint);
+  vec3 p = direction * cellsPerRadius;
+  float fine = 0.0;
+  if (resolved > 0.0) fine = granuleContrast(p, footprint);
+  // Lower frequencies suggest unresolved convection in a full-disc view.
+  // Fade them too when the Sun spans only a few pixels.
+  network = (noise3(direction * 22.0) - 0.5) * (1.0 - smoothstep(0.4, 1.0, pixel * 22.0));
+  float medium = (noise3(direction * 110.0) - 0.5) * (1.0 - smoothstep(0.4, 1.0, pixel * 110.0));
+  float detail = (noise3(direction * 268.0) - 0.5) * (1.0 - smoothstep(0.4, 1.0, pixel * 268.0));
+  float mottling = 0.09 * network
+                 + 0.22 * medium + 0.23 * detail;
+  return resolved * fine + mix(1.0, 0.48, resolved) * mottling;
+}
+
+// Keep the darkest overlapping umbra. Outside spots, let bright faculae
+// survive neutral samples from neighboring groups and empty slots.
+float combineSpotContrast(float a, float b) {
+  return min(a, b) < 1.0 ? min(a, b) : max(a, b);
+}
+
+float sunspotDarkening(vec3 nDir, vec4 seed, float timeSec, float mu, float pixel) {
   float spotIntensity = seed.w;       // [0..1], 0 = inactive slot
   if (spotIntensity < 0.001) return 1.0; // inactive — early exit, no darkening
 
@@ -186,117 +198,103 @@ float sunspotDarkening(vec3 nDir, vec4 seed, float timeSec, float mu) {
 
   // Spot centre direction from spherical coords
   vec3 spotDir = vec3(cos(spotLat) * cos(spotLon), sin(spotLat), cos(spotLat) * sin(spotLon));
-  float angDist = acos(clamp(dot(nDir, spotDir), -1.0, 1.0));
+  // Chord length remains well-conditioned at the center of a small spot.
+  vec3 delta = nDir - spotDir;
+  float dist = length(delta);
+  if (dist > spotSize * 2.5) return 1.0;
 
-  if (angDist > spotSize * 2.5) return 1.0; // outside spot entirely
-
-  // ─── Wilson Depression: foreshorten spot near limb (600 km depression) ────
   float wilsonFactor = 0.65 + 0.35 * mu;
-  float umbra = spotSize * 0.45 * wilsonFactor;
-  float penumbra = spotSize * wilsonFactor;
-  
-  // ─── Evershed-Flow Penumbral Fibrils (radially elongated noise) ───────────
-  // Radial direction from umbra center projected onto the surface tangent plane
-  vec3 radialDir = normalize(nDir - spotDir * dot(nDir, spotDir));
-  vec3 tangentialDir = normalize(cross(spotDir, radialDir));
-  // 2.67:1 elongation along tangential direction = narrow radial fibrils
-  vec3 fibrilCoord = radialDir * 60.0 + tangentialDir * 160.0 + vec3(timeSec * 0.03);
-  float fibrilNoise = noise3(fibrilCoord);
-  float fibrilModulate = 0.85 + fibrilNoise * 0.3;
-  
-  // ─── Facular CLV: center-to-limb variation (Topka et al. 1997) ───────────
-  // Faculae are dark at disk center (mu≈1), bright at limb (mu≈0.3)
-  float faculaeZone = smoothstep(penumbra, penumbra * 2.0, angDist) * 
-                      (1.0 - smoothstep(penumbra * 2.0, penumbra * 2.5, angDist));
-  float faculaContrast = (-0.12 + 0.95 * (1.0 - mu)) * spotIntensity;
-  float faculaeBrightness = 1.0 + faculaeZone * faculaContrast;
-  
-  if (angDist <= umbra) {
-    // Umbra: deep dark core (T_umbra≈3700K vs 5778K → (3700/5778)^4 ≈ 0.13)
-    return mix(0.10, 0.28, (angDist / umbra)) * spotIntensity + (1.0 - spotIntensity);
-  } else if (angDist <= penumbra) {
-    // Penumbra: Evershed-flow fibered transition
-    float penumbraGrad = (angDist - umbra) / (penumbra - umbra);
-    float penumbraBrightness = mix(0.28, 0.78, penumbraGrad) * fibrilModulate;
-    return penumbraBrightness * spotIntensity + (1.0 - spotIntensity);
-  } else {
-    // Facular ring with CLV
-    return faculaeBrightness;
-  }
+  float radius = spotSize * wilsonFactor;
+  float footprint = pixel / radius;
+  vec3 local = delta / radius;
+  float r = dist / radius;
+  float edgeNoise = noise3(local * 4.5 + spotDir * 32.0) - 0.5;
+  float fineNoise = (noise3(local * 15.0 + spotDir * 91.0) - 0.5) * (1.0 - smoothstep(0.02, 0.1, footprint));
+  float outline = r + 0.26 * edgeNoise + 0.12 * fineNoise;
+
+  // Short radial fibrils fade before they alias. No normalization of a
+  // zero-length tangent at the umbral center.
+  vec3 radial = delta / max(dist, 1e-6);
+  vec3 filament = radial * 48.0 + local * 7.0 + vec3(timeSec * 0.04 + edgeNoise * 1.8);
+  float fibrils = noise3(filament) - 0.5;
+  fibrils += (noise3(filament * 2.25 + fineNoise) - 0.5) * (1.0 - smoothstep(0.002, 0.012, footprint));
+  fibrils *= 1.0 - smoothstep(0.005, 0.022, footprint);
+  float aa = min(0.45, footprint * 0.6);
+  float penumbra = smoothstep(0.34 - aa, 0.52 + aa, outline);
+  float quiet = smoothstep(0.84 - aa, 1.10 + aa, outline + 0.13 * fibrils);
+  float core = 0.064 + 0.10 * r + 0.052 * edgeNoise + 0.05 * fineNoise;
+  float streaks = 0.32 + 0.42 * r + 0.47 * fibrils + 0.15 * edgeNoise;
+  float spot = mix(core, clamp(streaks, 0.14, 1.0), penumbra);
+
+  // Patchy faculae around active regions become prominent near the limb.
+  float patches = smoothstep(0.43, 0.77, noise3(nDir * 95.0)) * (1.0 - smoothstep(0.005, 0.012, pixel));
+  float facula = 0.43 * (1.0 - mu) * patches * (1.0 - smoothstep(1.0, 2.5, r));
+  float contrast = mix(spot, 1.0 + facula, quiet);
+  return mix(1.0, contrast, spotIntensity * (1.0 - smoothstep(0.55, 2.0, footprint)));
 }
 
 // ─── Sunspot Group Clustering ────────────────────────────────────────────────
 // Each uniform slot represents a sunspot GROUP, not an individual spot.
 // Generates 2-5 sub-spots per group at slightly offset positions with varying sizes.
 // At solar max with 8 groups × 5 spots = up to 40 visible spots.
-float sunspotGroupDarkening(vec3 nDir, vec4 seed, float patternSeed, float timeSec, float mu) {
-  if (seed.w < 0.001) return 1.0;
+float sunspotGroupDarkening(vec3 nDir, vec4 seed, float patternSeed, float timeSec, float mu, float pixel) {
+  if (seed.w < 0.001 || seed.z <= 0.0) return 1.0;
+  // All sub-spots and their surroundings fit within 3.5 group radii.
+  vec3 center = vec3(cos(seed.y) * cos(seed.x), sin(seed.y), cos(seed.y) * sin(seed.x));
+  if (length(nDir - center) > 3.5 * seed.z) return 1.0;
   float dark = 1.0;
-  // Cluster count: 2-5 based on group intensity
-  int clusterCount = 2 + int(seed.w * 3.0);
+  // Sub-spots appear gradually as a group emerges or fades.
   for (int c = 0; c < 5; c++) {
-    if (c >= clusterCount) break;
+    float weight = smoothstep(0.0, 1.0, 2.0 + seed.w * 3.0 - float(c));
+    if (weight <= 0.0) break;
     float cSeed = float(c) * 0.618033;
     float lonOff = (hash12(vec2(patternSeed, cSeed)) - 0.5) * seed.z * 1.5;
     float latOff = (hash12(vec2(patternSeed + 0.37, cSeed + 0.3)) - 0.5) * seed.z * 1.0;
     float subSize = seed.z * (0.3 + hash12(vec2(cSeed, patternSeed + 0.73)) * 0.7);
-    vec4 subSpot = vec4(seed.x + lonOff, seed.y + latOff, subSize, seed.w);
-    dark = min(dark, sunspotDarkening(nDir, subSpot, timeSec, mu));
+    vec4 subSpot = vec4(seed.x + lonOff, seed.y + latOff, subSize, seed.w * weight);
+    dark = combineSpotContrast(dark, sunspotDarkening(nDir, subSpot, timeSec, mu, pixel));
   }
   return dark;
 }
 
 void main() {
-  vec3 normalDir = normalize(vWorldNormal);
   vec3 sunNormal = normalize(vSunNormal); // body frame: latitude, spots and flares
   vec3 viewNormal = normalize(vViewNormal);
   vec3 viewDir = normalize(-vViewPosition);
   float mu = max(0.0, dot(viewNormal, viewDir));
   
-  // ─── Phase A1: Neckel-Labs Limb Darkening (per-channel RGB) ────────────────
-  vec3 limbDark = neckellLimbDarkRGB(mu);
-  
-  // ─── Phase A3: Differential Rotation UV ────────────────────────────────────
-  // time uniform = timeSec * 0.4 (see updateSunMaterialUniforms).
-  // 0.00012 is a perceptual factor, not elapsed physical days or a synodic rate.
-  // Its input is the bounded pause/reverse/reduced-motion-aware decorative clock.
-  float lonOffset = snodgrassRotationOffset(vLatitude, time * 0.00012);
-  vec2 uvRotated = vUv + vec2(lonOffset / (2.0 * 3.14159265), 0.0);
-  
-  // ─── Phase A2: Voronoi Granulation ─────────────────────────────────────────
-  // Large granules (~7px cells at scale 48)
-  float granTime = time * 0.14;   // ~8-minute lifetime
-  vec2 gran1 = voronoiGranulation(uvRotated, 48.0, granTime);
-  // Super-granulation network overlay (much larger scale, ~30hr lifetime)
-  vec2 gran2 = voronoiGranulation(uvRotated, 7.0, time * 0.008);
-  
-  // Rendering simplification: ~48 cells vs ~3000+ real granules per axis.
-  // At typical zoom levels this produces visually acceptable granular texture.
-  // Contrast: ~22% RMS matching Nordlund & Stein 1998 / Hinode-SOT observations.
-  float granulationBrightness = gran1.x * 0.22 + 0.78;          // range 0.78–1.0 (22% contrast)
-  float superGranNetwork = gran2.x * 0.04 + 0.98;               // subtle supergranule modulation
-  float combinedGranulation = granulationBrightness * superGranNetwork;
-  
-  // Small-scale convective turbulence on the cell interior
-  float cellTurbulence = fbm(normalDir * 80.0 + vec3(time * 2.1, -time * 1.6, time * 0.9));
-  combinedGranulation = mix(combinedGranulation, combinedGranulation * (0.88 + cellTurbulence * 0.24), 0.35);
-  
+  // The normal changes by approximately one radian per solar radius.
+  // Measure before branching, in framebuffer pixels, including foreshortening.
+  // The largest singular value covers the longest axis of the pixel footprint
+  // even when the foreshortened limb runs diagonally across the screen.
+  vec3 dx = dFdx(sunNormal), dy = dFdy(sunNormal);
+  float xx = dot(dx, dx), yy = dot(dy, dy);
+  float pixel = sqrt(0.5 * (xx + yy + length(vec2(xx - yy, 2.0 * dot(dx, dy)))));
+  // Sample the field with the inverse of the positive body rotation about +Y.
+  float lonOffset = -snodgrassRotationOffset(vLatitude, time * ${ROTATION_DAYS_PER_SHADER_SECOND});
+  vec3 rotating = sunNormal;
+  float c = cos(lonOffset), s = sin(lonOffset);
+  rotating.xz = mat2(c, -s, s, c) * sunNormal.xz;
+  float network;
+  float contrast = photosphereContrast(rotating, pixel, network);
+
   // ─── Phase A4: Sunspot Group Darkening ─────────────────────────────────────
-  // Unrolled fixed loop (GLSL ES 1.0 requires constant loop bounds)
+  // Unrolled access to the eight uniform slots
   // Each slot is a sunspot GROUP producing 2-5 clustered spots
   float spotDark = 1.0;
-  spotDark = min(spotDark, sunspotGroupDarkening(sunNormal, sunspotSeeds[0], sunspotPatternSeeds[0], time, mu));
-  spotDark = min(spotDark, sunspotGroupDarkening(sunNormal, sunspotSeeds[1], sunspotPatternSeeds[1], time, mu));
-  spotDark = min(spotDark, sunspotGroupDarkening(sunNormal, sunspotSeeds[2], sunspotPatternSeeds[2], time, mu));
-  spotDark = min(spotDark, sunspotGroupDarkening(sunNormal, sunspotSeeds[3], sunspotPatternSeeds[3], time, mu));
-  spotDark = min(spotDark, sunspotGroupDarkening(sunNormal, sunspotSeeds[4], sunspotPatternSeeds[4], time, mu));
-  spotDark = min(spotDark, sunspotGroupDarkening(sunNormal, sunspotSeeds[5], sunspotPatternSeeds[5], time, mu));
-  spotDark = min(spotDark, sunspotGroupDarkening(sunNormal, sunspotSeeds[6], sunspotPatternSeeds[6], time, mu));
-  spotDark = min(spotDark, sunspotGroupDarkening(sunNormal, sunspotSeeds[7], sunspotPatternSeeds[7], time, mu));
+  spotDark = combineSpotContrast(spotDark, sunspotGroupDarkening(sunNormal, sunspotSeeds[0], sunspotPatternSeeds[0], time, mu, pixel));
+  spotDark = combineSpotContrast(spotDark, sunspotGroupDarkening(sunNormal, sunspotSeeds[1], sunspotPatternSeeds[1], time, mu, pixel));
+  spotDark = combineSpotContrast(spotDark, sunspotGroupDarkening(sunNormal, sunspotSeeds[2], sunspotPatternSeeds[2], time, mu, pixel));
+  spotDark = combineSpotContrast(spotDark, sunspotGroupDarkening(sunNormal, sunspotSeeds[3], sunspotPatternSeeds[3], time, mu, pixel));
+  spotDark = combineSpotContrast(spotDark, sunspotGroupDarkening(sunNormal, sunspotSeeds[4], sunspotPatternSeeds[4], time, mu, pixel));
+  spotDark = combineSpotContrast(spotDark, sunspotGroupDarkening(sunNormal, sunspotSeeds[5], sunspotPatternSeeds[5], time, mu, pixel));
+  spotDark = combineSpotContrast(spotDark, sunspotGroupDarkening(sunNormal, sunspotSeeds[6], sunspotPatternSeeds[6], time, mu, pixel));
+  spotDark = combineSpotContrast(spotDark, sunspotGroupDarkening(sunNormal, sunspotSeeds[7], sunspotPatternSeeds[7], time, mu, pixel));
   
   // ─── Base texture + observation overlay ────────────────────────────────────
-  vec2 uvAdj = fract(uvRotated + vec2(time * 0.003, 0.0));
-  vec3 baseTex = texture2D(baseMap, uvAdj).rgb;
+  // Rely on RepeatWrapping to preserve mip derivatives across longitude.
+  vec2 uvRotated = vUv + vec2(lonOffset / 6.28318531, 0.0);
+  vec3 baseTex = texture2D(baseMap, uvRotated).rgb;
   // Observation textures are admitted only under the static full-surface
   // sun_surface_uv_v1 contract. Do not scroll or vertically wrap spatial data.
   vec2 observationUv = vec2(fract(vUv.x), clamp(vUv.y, 0.0, 1.0));
@@ -310,63 +308,54 @@ void main() {
                           vec3(0.2126, 0.7152, 0.0722));
   float obsContrast = abs(obsLuma - obsNeighbor);
   
-  // ─── Color Assembly ────────────────────────────────────────────────────────
-  // Planck-function blackbody→sRGB colors (CIE 1931 color-matched).
-  // G2V star at 5778K appears nearly white, not orange.
-  // Umbra ~3700K, Quiet photosphere ~5778K, Granule top ~7000K.
-  float scalarBrightness = combinedGranulation * spotDark;
-  vec3 brightness = vec3(scalarBrightness) * limbDark; // per-channel limb darkening
-  
-  vec3 umbralColor  = vec3(1.000, 0.538, 0.203);  // 3700K blackbody (linear sRGB)
-  vec3 quietColor   = vec3(1.000, 0.867, 0.757);  // 5778K blackbody
-  vec3 hotColor     = vec3(1.000, 0.918, 0.843);  // 6300K blackbody
-  vec3 granuletop   = vec3(0.953, 0.953, 1.000);  // 7000K blackbody
-  
-  vec3 baseColor = mix(quietColor, hotColor, clamp(brightness, 0.0, 1.0));
-  baseColor = mix(baseColor, granuletop, clamp((brightness - vec3(0.85)) * 6.0, 0.0, 1.0));
-  // Sunspot coloring: blend toward umbral in darkened areas
-  baseColor = mix(umbralColor, baseColor, clamp(spotDark * 1.4, 0.0, 1.0));
-  
-  vec3 color = mix(baseColor, baseTex * 1.15, 0.38);
-  
+  // Warm white-light display palette. Leave headroom for active-region emission.
+  // Intensity (including limb darkening) multiplies the entire linear surface.
+  vec3 quiet = mix(vec3(1.0, 0.85, 0.67), baseTex, 0.38);
+  vec3 tint = mix(vec3(1.0, 0.52, 0.24), quiet, smoothstep(0.05, 0.82, spotDark));
+  float granulation = 1.0 + contrast * mix(0.20, 1.0, smoothstep(0.25, 0.96, spotDark));
+  // The hotter tops of granules are paler than the cooler lanes.
+  tint.gb *= 1.0 + vec2(0.16, 0.52) * (granulation - 1.0);
+  vec3 color = 0.84 * tint * limbIntensity(mu) * granulation * spotDark;
+  // Compress just the brightest red highlights before adding transient light.
+  float excess = max(color.r - 0.91, 0.0);
+  color.r = min(color.r, 0.91) + 0.09 * (1.0 - exp(-excess / 0.09));
+
   // Observation overlay
   vec3 observedAccent = vec3(1.0, 0.58, 0.2) * (obsLuma * 0.45 + obsContrast * 1.1);
   color = mix(color, color + observedAccent * (0.24 + observationEmission * 0.5), observationBlend * 0.7);
   
   // Flare brightening on surface
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < ${FLARE_SLOTS}; i++) {
     vec4 fParams = flarePoints[i]; // x=lon, y=lat, z=intensity
     if (fParams.z > 0.001) {
       vec3 fDir = vec3(cos(fParams.y) * cos(fParams.x), sin(fParams.y), cos(fParams.y) * sin(fParams.x));
-      float fDist = acos(clamp(dot(sunNormal, fDir), -1.0, 1.0));
-      float fRadius = 0.05 + fParams.z * 0.06;
-      if (fDist < fRadius * 3.0) {
-        float falloff = pow(1.0 - clamp(fDist / (fRadius * 3.0), 0.0, 1.0), 2.5);
-        color += vec3(1.0, 0.85, 0.5) * falloff * fParams.z * 1.8;
-      }
+      float fDist = length(sunNormal - fDir);
+      float fRadius = 0.016 + min(fParams.z, 1.0) * 0.024;
+      float width = max(fRadius, pixel);
+      float falloff = exp(-3.0 * fDist * fDist / (width * width));
+      color += vec3(1.0, 0.83, 0.55) * falloff * fParams.z * 0.93 * (fRadius / width);
     }
   }
-  
-  // Activity-driven brightening / flash highlights
-  float activeFlash = fbm(normalDir * 28.0 + vec3(time * 0.82, -time * 0.61, time * 0.44));
-  activeFlash = smoothstep(0.74, 0.96, activeFlash) * activity * 0.28;
-  color += vec3(1.0, 0.85, 0.5) * activeFlash;
-  
+  color += vec3(1.0, 0.85, 0.5) * smoothstep(0.30, 0.5, network) * activity * 0.055;
+
   gl_FragColor = vec4(color, 1.0);
+  #include <colorspace_fragment>
 }
 `;
 
 
 export const SUN_CORONA_VERTEX_SHADER = `
 varying vec3 vWorldPosition;
-varying vec3 vWorldNormal;
+varying vec3 vBodyRay;
 varying vec3 vSunNormal;
 varying vec3 vSunCenterWorld;
 
 void main() {
   vec4 worldPosition = modelMatrix * vec4(position, 1.0);
   vWorldPosition = worldPosition.xyz;
-  vWorldNormal = normalize(mat3(modelMatrix) * normal);
+  // For this uniformly scaled shell the transposed linear transform takes
+  // a world ray to body space up to a common factor. Normalize per fragment.
+  vBodyRay = (worldPosition.xyz - cameraPosition) * mat3(modelMatrix);
   vSunNormal = normalize(normal); // body frame, as in the surface shader
   vSunCenterWorld = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
   gl_Position = projectionMatrix * viewMatrix * worldPosition;
@@ -396,7 +385,7 @@ uniform float coronalHoleCount;
 uniform float proceduralHoleWeight;
 
 varying vec3 vWorldPosition;
-varying vec3 vWorldNormal;
+varying vec3 vBodyRay;
 varying vec3 vSunNormal;
 varying vec3 vSunCenterWorld;
 
@@ -474,8 +463,11 @@ float demChannelResponse(float temperatureMK, float channelId) {
 }
 
 void main() {
-  vec3 normalDir = normalize(vWorldNormal);
-  vec3 sunNormal = normalize(vSunNormal); // body frame: streamer belt and coronal holes
+  // Sample structure at the closest approach of this ray to the Sun.
+  // The rendered shell is BackSide, so its own normal would sample the far side.
+  vec3 bodyRay = normalize(vBodyRay);
+  vec3 closest = vSunNormal - bodyRay * dot(vSunNormal, bodyRay);
+  vec3 sunNormal = closest / max(length(closest), 1e-6);
   vec3 ray = vWorldPosition - cameraPosition;
   vec3 rayDirection = ray / max(length(ray), 1e-6);
   vec3 centerFromCamera = vSunCenterWorld - cameraPosition;
@@ -484,7 +476,7 @@ void main() {
   float offLimb = smoothstep(1.0, 1.02, impactR);
   float rim = pow(offLimb, 1.8);
   float fragR = max(impactR, 1.001);
-  float turbulence = fbm(normalDir * 9.0 + vec3(time * 0.38, -time * 0.26, time * 0.19));
+  float turbulence = fbm(sunNormal * 9.0 + vec3(time * 0.38, -time * 0.26, time * 0.19));
   float burst = smoothstep(0.72, 0.95, turbulence);
   float pulse = 0.78 + 0.22 * sin(time * 1.4 + turbulence * 6.8);
   float alpha = (offLimb * 0.06 + rim * 0.09) * (0.26 + burst * (0.42 + activity * 0.32)) * pulse;
@@ -512,11 +504,19 @@ void main() {
   // During solar maximum: streamers at all latitudes
   float streamerLat = abs(sunNormal.y); // 0 at equator, 1 at poles
   float streamerWidth = 0.15 + activity * 0.35; // narrow at min, broad at max
-  float streamerBright = smoothstep(streamerWidth, max(streamerWidth - 0.1, 0.01), streamerLat);
+  float streamerBright = 1.0 - smoothstep(streamerWidth - 0.1, streamerWidth, streamerLat);
   // Add streamer-specific turbulence (radially elongated)
   float streamerTurb = fbm(vec3(sunNormal.x * 3.0, sunNormal.y * 0.5, sunNormal.z * 3.0)
                           + vec3(time * 0.1, 0.0, -time * 0.08));
-  alpha *= (1.0 + streamerBright * (0.8 + streamerTurb * 0.4));
+  // Radial filaments follow the same projected latitude and hole mask.
+  float angularPixel = max(length(dFdx(sunNormal)), length(dFdy(sunNormal)));
+  float strands = mix(noise3(sunNormal * 110.0 + vec3(fragR * 2.0 - time * 0.05)),
+                      0.5, smoothstep(0.004, 0.009, angularPixel));
+  alpha *= 1.0 + streamerBright * (0.8 + streamerTurb * 0.4);
+  alpha *= 1.6 + 4.0 * strands * strands;
+  // A narrow, unresolved glow bridges the rim and the more extended corona.
+  float innerGlow = exp(-18.0 * max(0.0, impactR - 1.0)) * step(1.0, impactR);
+  alpha = min(alpha + 0.19 * innerGlow * demResponse, 0.56);
 
   // ─── Magnetically-Driven Coronal Holes ─────────────────────────────────────
   // Data-driven when coronalHoleCount > 0; the procedural polar darkening is weighted by
@@ -533,7 +533,7 @@ void main() {
       float dLat = abs(fragLat - hole.y);
       if (dLon < hole.z && dLat < hole.w) {
         // Smooth edge falloff (1.0 at center → 0.0 at edge)
-        float edgeFade = smoothstep(1.0, 0.65, max(dLon / max(hole.z, 0.01), dLat / max(hole.w, 0.01)));
+        float edgeFade = 1.0 - smoothstep(0.65, 1.0, max(dLon / max(hole.z, 0.01), dLat / max(hole.w, 0.01)));
         inHole = max(inHole, edgeFade);
       }
     }
@@ -543,7 +543,7 @@ void main() {
     float polarHole = abs(sunNormal.y);
     float holeThreshold = 0.55 - coronalHoleActivity * 0.35;
     float polarFade = smoothstep(holeThreshold - 0.1, holeThreshold + 0.15, polarHole);
-    float holeNoise = fbm(normalDir * 4.0 + vec3(time * 0.02));
+    float holeNoise = fbm(sunNormal * 4.0 + vec3(time * 0.02));
     float equatorialHole = smoothstep(0.6, 0.8, holeNoise) * coronalHoleActivity;
     inHole = max(inHole, max(polarFade, equatorialHole) * proceduralHoleWeight);
   }
@@ -558,6 +558,7 @@ void main() {
   float tempGradient = smoothstep(1.0, 3.5, fragR);
   vec3 baseCorona = mix(innerCorona * 0.3 + hotWhite * 0.7, coronaColor * 0.8, tempGradient);
   vec3 color = mix(baseCorona, hotWhite, 0.16 + burst * 0.36 + activity * 0.12);
+  color = mix(color, vec3(1.0, 0.48, 0.14), 0.72 * innerGlow);
   color = mix(color, hotWhite, observationBlend * (0.08 + observationEmission * 0.28));
 
   // ─── DEM Channel Color Override ────────────────────────────────────────────
@@ -589,12 +590,6 @@ export function createSunSurfaceMaterial(sunMap: Texture | null | undefined): Sh
     return null;
   }
 
-  // Pre-fill initial sunspot seeds  
-  const sunspotSeeds = [];
-  for (let i = 0; i < 8; i++) {
-    sunspotSeeds.push({ value: new Array(4).fill(0) });
-  }
-
   const material = new ShaderMaterial({
     vertexShader: SUN_SURFACE_VERTEX_SHADER,
     fragmentShader: SUN_SURFACE_FRAGMENT_SHADER,
@@ -607,11 +602,7 @@ export function createSunSurfaceMaterial(sunMap: Texture | null | undefined): Sh
       observationBlend: { value: 0 },
       observationEmission: { value: 0.25 },
       flarePoints: {
-        value: [
-          new Vector4(0, 0, 0, 0),
-          new Vector4(0, 0, 0, 0),
-          new Vector4(0, 0, 0, 0)
-        ]
+        value: Array.from({ length: FLARE_SLOTS }, () => new Vector4(0, 0, 0, 0))
       },
       // Sunspot uniforms: each vec4 is (longitude, latitude, angularRadius, intensity)
       // Three.js requires Vector4 for vec4 uniforms (Float32Array would be treated as float[])
@@ -666,8 +657,8 @@ function collectPhysicsDrivenSunspotGroups(physicsState: SolarPhysicsStateLike |
     const centerLen = Math.hypot(centerX, centerY, centerZ);
     if (centerLen < 1e-6) continue;
 
-    const brightness = clampUnit(Number(feature?.brightness) || 0.2);
-    const emergence = clampUnit(Number(feature?.emergence) || brightness);
+    const brightness = clampUnit(finiteOrNull(feature.brightness) ?? 0.2);
+    const emergence = clampUnit(finiteOrNull(feature.emergence) ?? brightness);
     const dot = clampSunspotSeedValue(
       baseDir[0] * pairedDir[0] + baseDir[1] * pairedDir[1] + baseDir[2] * pairedDir[2],
       -1,
@@ -680,7 +671,8 @@ function collectPhysicsDrivenSunspotGroups(physicsState: SolarPhysicsStateLike |
     const intensity = clampUnit(0.22 + brightness * 0.5 + emergence * 0.28 + activity * 0.08);
     const angularRadius = clampSunspotSeedValue(0.018 + separation * 0.38 + intensity * 0.022, 0.018, 0.105);
     const score = brightness * 0.62 + emergence * 0.28 + (kind === 'cme' ? 0.10 : 0.04);
-    const regionId = `${feature?.active_region_id ?? feature?.region_id ?? feature?.id ?? `sunspot-${grouped.size}`}`;
+    const id = feature.active_region_id ?? feature.region_id ?? feature.id ?? `sunspot-${grouped.size}`;
+    const regionId = solarRegionInstance(String(id), feature);
     const existing = grouped.get(regionId);
     if (!existing || score > existing.score) {
       grouped.set(regionId, {
@@ -700,9 +692,8 @@ function collectPhysicsDrivenSunspotGroups(physicsState: SolarPhysicsStateLike |
 }
 
 /**
- * Procedurally update sunspot positions based on current activity level.
- * Sunspots follow Spörer's law: appear at ~±35° lat at cycle start, migrate to ~±5° at end.
- * Called once per second from the animation loop.
+ * Place ranked model groups first. Fill empty slots with synthetic groups
+ * whose latitude band depends on activity and which drift with the surface.
  */
 export function updateSunspotUniforms(sunSurfaceMaterial: ShaderMaterial | null | undefined, activity: number, timeSec: number, physicsState: SolarPhysicsStateLike | null = null): void {
   if (!sunSurfaceMaterial?.uniforms?.sunspotSeeds) return;
@@ -722,7 +713,7 @@ export function updateSunspotUniforms(sunSurfaceMaterial: ShaderMaterial | null 
 
   // Fill any remaining slots with deterministic synthetic spots so the Sun still reads correctly
   // when the backend has not produced enough active-region structure yet.
-  const targetCount = Math.min(8, Math.round(activity * 7) + 1);
+  const targetCount = Math.min(8, activity * 7 + 1);
   for (let i = seedIndex; i < 8; i++) {
     if (i >= targetCount) {
       seeds[i].set(0, 0, 0, 0);
@@ -731,14 +722,21 @@ export function updateSunspotUniforms(sunSurfaceMaterial: ShaderMaterial | null 
     }
 
     const syntheticIndex = i - seedIndex;
-    const s = (syntheticIndex * 0.618033 + activity * 0.3) % 1;
-    const s2 = ((syntheticIndex + 3) * 0.382 + activity * 0.5) % 1;
-    const baseLon = (s * TWO_PI + timeSec * 0.000261) % TWO_PI;
+    // Keep the phases fixed so activity never wraps a visible group to a new
+    // latitude. Let the final slot fade in as activity increases.
+    const s = (syntheticIndex * 0.618033 + 0.24) % 1;
+    const s2 = ((syntheticIndex + 3) * 0.382 + 0.4) % 1;
     const maxLat = 0.05 + activity * 0.55;
     const latSign = (syntheticIndex % 2 === 0) ? 1.0 : -1.0;
     const baseLat = latSign * (maxLat * 0.3 + s2 * maxLat * 0.7);
+    // atan2(z,x) in the spot shader decreases under positive body rotation.
+    const [a, b, c] = SOLAR_ROTATION_COEFFICIENTS_DEG_DAY;
+    const sin2 = Math.sin(baseLat) ** 2;
+    const days = timeSec * SURFACE_TIME_SCALE * ROTATION_DAYS_PER_SHADER_SECOND;
+    const drift = (a + (b + c * sin2) * sin2) * days * Math.PI / 180;
+    const baseLon = (s * TWO_PI - drift) % TWO_PI;
     const angularRadius = 0.025 + s * 0.08 * activity;
-    const intensity = 0.55 + s2 * 0.35;
+    const intensity = (0.55 + s2 * 0.35) * clampUnit(targetCount - i);
     seeds[i].set(baseLon, baseLat, angularRadius, intensity);
     if (patternSeeds) patternSeeds[i] = stableHash01(`synthetic-sunspot-${syntheticIndex}`);
   }
@@ -761,7 +759,8 @@ export function readSunspotSeeds(material: ShaderMaterial | null | undefined) {
 /**
  * Cross-fade the seeds just written for a new snapshot with those drawn before it (H2.9).
  * A group in both, matched by its pattern seed, moves and resizes; the others fade in or out
- * by intensity. The eight most intense of the mix are drawn.
+ * by intensity. A slot needed by both an outgoing and an incoming group
+ * changes identity at zero intensity. Stagger replacements across the blend.
  */
 export function blendSunspotUniforms(
   material: ShaderMaterial | null | undefined,
@@ -772,12 +771,13 @@ export function blendSunspotUniforms(
   const to = readSunspotSeeds(material);
   if (!material || !to) return;
   const matched = new Set<number>();
-  const mix: Array<{ seed: number[]; pattern: number }> = [];
+  type GroupSeed = { seed: number[]; pattern: number };
+  const mix: GroupSeed[] = [], entering: GroupSeed[] = [], leaving: GroupSeed[] = [];
   to.seeds.forEach((seed, i) => {
     if (seed[3] <= 0) return;
     const j = from.patterns.findIndex((pattern, k) => pattern === to.patterns[i] && from.seeds[k][3] > 0 && !matched.has(k));
     if (j < 0) {
-      mix.push({ seed: [seed[0], seed[1], seed[2], seed[3] * alpha], pattern: to.patterns[i] });
+      entering.push({ seed, pattern: to.patterns[i] });
       return;
     }
     matched.add(j);
@@ -788,11 +788,21 @@ export function blendSunspotUniforms(
     });
   });
   from.seeds.forEach((seed, k) => {
-    if (seed[3] > 0 && !matched.has(k)) mix.push({ seed: [seed[0], seed[1], seed[2], seed[3] * (1 - alpha)], pattern: from.patterns[k] });
+    if (seed[3] > 0 && !matched.has(k)) leaving.push({ seed, pattern: from.patterns[k] });
   });
-  mix.sort((a, b) => b.seed[3] - a.seed[3]);
   const seeds = material.uniforms.sunspotSeeds.value as Vector4[];
   const patterns = material.uniforms.sunspotPatternSeeds.value as Float32Array | number[];
+  const overflow = Math.max(0, mix.length + entering.length + leaving.length - seeds.length);
+  function fade({ seed, pattern }: GroupSeed, weight: number) {
+    mix.push({ seed: [seed[0], seed[1], seed[2], seed[3] * weight], pattern });
+  }
+  for (let i = 0; i < overflow; i++) {
+    const weight = slotTransition(alpha, i);
+    fade(weight < 0 ? leaving[i] : entering[i], Math.abs(weight));
+  }
+  for (let i = overflow; i < leaving.length; i++) fade(leaving[i], 1 - alpha);
+  for (let i = overflow; i < entering.length; i++) fade(entering[i], alpha);
+  mix.sort((a, b) => b.seed[3] - a.seed[3]);
   seeds.forEach((seed, i) => {
     seed.fromArray(mix[i]?.seed ?? [0, 0, 0, 0]);
     patterns[i] = mix[i]?.pattern ?? 0;
@@ -835,10 +845,10 @@ export function updateSunFlaresUniforms(
 ): void {
   if (!sunSurfaceMaterial?.uniforms?.flarePoints) return;
   const fp = sunSurfaceMaterial.uniforms.flarePoints.value;
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < fp.length; i++) {
     const base = i * 4;
-    // lon, lat, intensity, unused
-    fp[i].set(flareParamsArray[base], flareParamsArray[base + 1], flareParamsArray[base + 2], flareParamsArray[base + 3]);
+    if (base + 3 < flareParamsArray.length) fp[i].fromArray(flareParamsArray, base);
+    else fp[i].set(0, 0, 0, 0);
   }
 }
 
@@ -1071,7 +1081,8 @@ export function createSunGlow(sunDisplayRadius: number): Sprite {
     opacity: 0.42,
     blending: AdditiveBlending,
     depthWrite: false,
-    depthTest: false
+    // Occlude the center of this additive halo with the opaque photosphere.
+    depthTest: true
   });
 
   const glow = new Sprite(material);
@@ -1324,9 +1335,9 @@ function createSoftDiscAlphaMap(size = 64): DataTexture {
 export function createSunEruptionLayer(sunDisplayRadius: number): Points {
   // About ten particles per admitted feature (at most 220), so each feature
   // reads as a stream of plasma rather than one marker.
-  const burstCount = 2400;
+  const burstCount = ERUPTION_MARKER_COUNT;
   const positions = new Float32Array(burstCount * 3);
-  const colors = new Float32Array(burstCount * 3);
+  const colors = new Float32Array(burstCount * 4);
   const directions = new Float32Array(burstCount * 3);
   const tangents = new Float32Array(burstCount * 3);
   const speeds = new Float32Array(burstCount);
@@ -1378,16 +1389,16 @@ export function createSunEruptionLayer(sunDisplayRadius: number): Points {
   // Particle updates write this array directly; Float32BufferAttribute copies
   // its input, so bind the upload to the same storage before animating it.
   geometry.setAttribute('position', new BufferAttribute(positions, 3));
-  // Per-particle intensity; additive blending turns it into opacity.
-  geometry.setAttribute('color', new BufferAttribute(colors, 3));
+  // RGB carries emission. Vertex alpha controls allocation after color conversion.
+  geometry.setAttribute('color', new BufferAttribute(colors, 4));
 
   const material = new PointsMaterial({
-    color: new Color('#ffbf74'),
+    color: new Color('#ff9949'),
     alphaMap: createSoftDiscAlphaMap(),
     vertexColors: true,
-    size: sunDisplayRadius * 0.08,
+    size: sunDisplayRadius * 0.012,
     transparent: true,
-    opacity: 0.34,
+    opacity: 0.08,
     blending: AdditiveBlending,
     depthWrite: false,
     sizeAttenuation: true
@@ -1441,7 +1452,7 @@ export function setSunEruptionBaseRadius(sunEruptionLayer: Points | null | undef
   geometry.computeBoundingSphere();
   const eruptionMaterial = sunEruptionLayer.material as PointsMaterial | undefined;
   if (eruptionMaterial?.isPointsMaterial) {
-    eruptionMaterial.size = Math.max(0.0000035, radius * 0.08);
+    eruptionMaterial.size = radius * 0.012;
   }
 }
 
@@ -1548,7 +1559,7 @@ export function updateSunCoronalLoopsFromBlendView(
   sunCoronalLoopGroup: Group | null | undefined,
   blendView: SolarFeatureBlendView | null | undefined,
   sunRadiusAu: number,
-  maxLoops = 144,
+  maxLoops = CORONAL_LINE_COUNT,
   timeSec = 0,
   activeChannel: string | null = null
 ) {
@@ -1557,11 +1568,11 @@ export function updateSunCoronalLoopsFromBlendView(
   const blendAlpha = clampUnit(
     typeof rawBlendAlpha === 'number' && Number.isFinite(rawBlendAlpha) ? rawBlendAlpha : 1
   );
-  const sourceEntries = Array.isArray(blendView?.entries) ? blendView.entries : [];
-  const loopEntries = sourceEntries.slice(0, maxLoops);
+  const loopEntries = loopSlots(blendView, maxLoops, blendAlpha);
+  const startSec = (blendView?.nextBlendStartMs ?? 0) / 1000;
 
   for (let i = 0; i < loopEntries.length; i += 1) {
-    const entry = loopEntries[i];
+    const { entry, gain } = loopEntries[i];
     const loop = ensureSunCoronalLoop(sunCoronalLoopGroup, i);
     if (!loop) continue;
 
@@ -1577,11 +1588,13 @@ export function updateSunCoronalLoopsFromBlendView(
 
     const array = positionAttr.array;
     const featureSeed = stableHash01(`${entry?.id ?? `loop-${i}`}`);
-    const speedRaw = Number(entry?.toFeature?.speedFactor);
-    const speedFactor = Number.isFinite(speedRaw) ? speedRaw : 0.2;
     const brightness = solarFeatureEntryBrightness(entry, blendAlpha);
-    const flowRate = 0.42 + speedFactor * 1.6 + featureSeed * 0.55;
-    const wobbleRate = 0.29 + speedFactor * 0.9 + featureSeed * 0.35;
+    // Blend phases, since multiplying a blended speed by the entire elapsed
+    // time would add many spurious revolutions during a late snapshot change.
+    const flowPhase = solarFeaturePhase(entry, 'flow', timeSec, blendAlpha, startSec)
+      + timeSec * (0.42 + featureSeed * 0.55) + featureSeed * TWO_PI;
+    const wobblePhase = solarFeaturePhase(entry, 'wobble', timeSec, blendAlpha, startSec)
+      + timeSec * (0.29 + featureSeed * 0.35) + featureSeed * TWO_PI * 0.7;
     for (let p = 0; p < pointCount; p += 1) {
       const phase = pointCount <= 1 ? 0 : p / (pointCount - 1);
       const sampled = sampleSolarFeatureEntryPoint(entry, phase, blendAlpha);
@@ -1617,8 +1630,8 @@ export function updateSunCoronalLoopsFromBlendView(
       }
 
       const envelope = Math.sin(Math.PI * phase);
-      const flow = Math.sin(timeSec * flowRate + phase * 11.8 + featureSeed * TWO_PI);
-      const wobble = Math.cos(timeSec * wobbleRate - phase * 8.4 + featureSeed * TWO_PI * 0.7);
+      const flow = Math.sin(flowPhase + phase * 11.8);
+      const wobble = Math.cos(wobblePhase - phase * 8.4);
       const radialScale = 1 + flow * (0.004 + brightness * 0.012) * envelope;
       const tangentOffset = wobble * (0.0009 + brightness * 0.003) * envelope;
 
@@ -1666,12 +1679,14 @@ export function updateSunCoronalLoopsFromBlendView(
     const loopMaterial = loop.material as LineBasicMaterial | undefined;
     if (loopMaterial?.isLineBasicMaterial) {
       loopMaterial.color.set(color);
-      const baseOpacity = kind === 'cme' ? 0.05 : 0.065;
-      const gain = kind === 'cme' ? 0.2 : 0.31;
-      const flicker = 0.84 + 0.16 * Math.sin(timeSec * (0.9 + speedFactor * 0.8) + featureSeed * TWO_PI * 1.3);
-      loopMaterial.opacity = Math.max(0.015, Math.min(0.55, (baseOpacity + brightness * gain) * flicker * demOpacityMod));
+      const emission = solarFeatureEntryBrightness(entry, blendAlpha, 'emission');
+      // Loops and plumes share a gain. Keep CME traces faint beneath moving fronts.
+      const traceGain = kind === 'loop' || kind === 'plume' ? 0.32 : 0.09;
+      const brightnessPhase = solarFeaturePhase(entry, 'flicker', timeSec, blendAlpha, startSec);
+      const flicker = 0.84 + 0.16 * Math.sin(timeSec * 0.9 + brightnessPhase + featureSeed * TWO_PI * 1.3);
+      loopMaterial.opacity = gain * Math.min(0.55, emission * traceGain * flicker * demOpacityMod);
     }
-    loop.visible = brightness > 0.003;
+    loop.visible = brightness * gain > 0.003;
   }
 
   for (let i = loopEntries.length; i < sunCoronalLoopGroup.children.length; i += 1) {
@@ -1935,40 +1950,39 @@ export function updateSunEruptionLayerFromBlendView({
   const positionAttr = geometry.getAttribute('position');
   if (!positionAttr) return;
 
-  const blendedFeatures = Array.isArray(blendView?.entries) ? blendView.entries : [];
-  if (blendedFeatures.length > 0) {
-    const rawBlendAlpha = blendView?.blendAlpha;
-    const blendAlpha = clampUnit(
-      typeof rawBlendAlpha === 'number' && Number.isFinite(rawBlendAlpha) ? rawBlendAlpha : 1
-    );
-    bursts.baseRadius = sunRadiusAu;
-    for (let i = 0; i < bursts.burstCount; i += 1) {
+  const blendAlpha = clampUnit(finiteOrNull(blendView?.blendAlpha) ?? 1);
+  const startSec = (blendView?.nextBlendStartMs ?? 0) / 1000;
+  bursts.baseRadius = sunRadiusAu;
+  const hasPaths = forEachMarkerSlot(blendView, bursts.burstCount, blendAlpha,
+    (i, featureEntry, gain, opacity) => {
       const base = i * 3;
-      const featureEntry = blendedFeatures[i % blendedFeatures.length];
-      const sampledSpeed = Number(featureEntry?.toFeature?.speedFactor);
-      const speedFactor = Number.isFinite(sampledSpeed) ? sampledSpeed : 0.2;
-      const phase = (timeSec * speedFactor * 0.08 + i * 0.013 + bursts.phases[i] * 0.17) % 1;
+      const color = i * 4;
+      const motion = solarFeaturePhase(featureEntry, 'particle', timeSec, blendAlpha, startSec);
+      const offset = motion + i * 0.013 + bursts.phases[i] * 0.17;
+      const phase = offset - Math.floor(offset);
       const sampled = sampleSolarFeatureEntryPoint(featureEntry, phase, blendAlpha);
       if (!sampled) {
         bursts.positions[base] = bursts.directions[base] * sunRadiusAu * 1.03;
         bursts.positions[base + 1] = bursts.directions[base + 1] * sunRadiusAu * 1.03;
         bursts.positions[base + 2] = bursts.directions[base + 2] * sunRadiusAu * 1.03;
-        bursts.colors.fill(0, base, base + 3);
-        continue;
+        bursts.colors.fill(0, color, color + 4);
+        return;
       }
 
       const brightness = solarFeatureEntryBrightness(featureEntry, blendAlpha);
-      // Fade in and out along the path so a particle never pops at its restart.
-      const glow = Math.max(0, Math.sin(Math.PI * phase)) * (0.3 + 0.7 * clampUnit(brightness));
-      bursts.colors.fill(glow, base, base + 3);
-      const radialBoost = 1 + brightness * 0.065;
+      const emission = solarFeatureEntryBrightness(featureEntry, blendAlpha, 'emission');
       const sampledLen = Math.hypot(sampled[0], sampled[1], sampled[2]) || 1;
+      // Let streams fade with height, at both ends and during snapshot changes.
+      const glow = gain * Math.max(0, Math.sin(Math.PI * phase)) * emission / Math.max(1, sampledLen);
+      bursts.colors.fill(glow, color, color + 3);
+      bursts.colors[color + 3] = opacity;
+      const radialBoost = 1 + brightness * 0.065;
       const displayScale = (coronalToDisplay(sampledLen, sunRadiusAu) / sampledLen) * radialBoost;
       bursts.positions[base] = sampled[0] * displayScale;
       bursts.positions[base + 1] = sampled[1] * displayScale;
       bursts.positions[base + 2] = sampled[2] * displayScale;
-    }
-  } else {
+    });
+  if (!hasPaths) {
     const plumeFactor = 0.45 + activity * 0.95;
     for (let i = 0; i < bursts.burstCount; i += 1) {
       const base = i * 3;
@@ -1982,7 +1996,8 @@ export function updateSunEruptionLayerFromBlendView({
       bursts.positions[base + 1] = bursts.directions[base + 1] * radius + bursts.tangents[base + 1] * tangentOffset;
       bursts.positions[base + 2] = bursts.directions[base + 2] * radius + bursts.tangents[base + 2] * tangentOffset;
       // Dark while resting on the surface, so idle particles do not pile up as a ring.
-      bursts.colors.fill(Math.max(0, wave), base, base + 3);
+      bursts.colors.fill(Math.max(0, wave), i * 4, i * 4 + 3);
+      bursts.colors[i * 4 + 3] = 1;
     }
   }
 
@@ -1992,8 +2007,8 @@ export function updateSunEruptionLayerFromBlendView({
   geometry.computeBoundingSphere();
   const burstMaterial = sunEruptionLayer.material as PointsMaterial | undefined;
   if (burstMaterial?.isPointsMaterial) {
-    burstMaterial.opacity = Math.max(0.1, 0.14 + activity * 0.27);
-    burstMaterial.size = Math.max(0.0000024, bursts.baseRadius * (0.07 + activity * 0.04));
+    burstMaterial.opacity = hasPaths ? 0.12 + 0.12 * activity : 0.055 + 0.04 * activity;
+    burstMaterial.size = bursts.baseRadius * (hasPaths ? 0.032 : 0.012);
   }
 }
 
@@ -2024,7 +2039,7 @@ export function updateSunMaterialUniforms({
   const obsBlend = clampUnit(Number(observationBlend) || 0);
   const obsEmission = clampUnit(Number(observationEmission) || 0);
   if (sunSurfaceMaterial?.uniforms) {
-    sunSurfaceMaterial.uniforms.time.value = timeSec * 0.4;
+    sunSurfaceMaterial.uniforms.time.value = timeSec * SURFACE_TIME_SCALE;
     sunSurfaceMaterial.uniforms.activity.value = activity;
     if (sunSurfaceMaterial.uniforms.observationBlend) {
       sunSurfaceMaterial.uniforms.observationBlend.value = obsBlend;
