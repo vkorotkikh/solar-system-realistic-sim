@@ -1,17 +1,16 @@
 // Local, opt-in acceptance run. See docs/earth-validation.md for methodology and budgets.
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
-import { closeSync, openSync } from 'node:fs';
-import { createInterface } from 'node:readline';
+import { withGpuLock, monitorMemory, sameBoard } from './earth-gpu-memory.mjs';
 import { parseArgs } from 'node:util';
 import { chromium } from '@playwright/test';
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   baseline: { type: 'string' }, runs: { type: 'string' }, seconds: { type: 'string' },
-  strict: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
+  strict: { type: 'boolean' }, 'gpu-wait': { type: 'string' }, help: { type: 'boolean', short: 'h' },
 } });
 if (values.help) {
-  console.log(`Usage: node scripts/verify-earth-view.mjs URL [--baseline URL] [--runs N] [--seconds N] [--strict]
+  console.log(`Usage: node scripts/verify-earth-view.mjs URL [--baseline URL] [--runs N] [--seconds N] [--strict] [--gpu-wait N]
+--gpu-wait N waits up to N whole seconds for the GPU lock (default 0).
 
 Supply the Solar System root of a local dev or preview server with TERRAIN_DIR.
 Requires hardware Chromium, Mesa D3D12 and flock. Acquires /tmp/earth-gpu.lock itself.
@@ -46,23 +45,6 @@ const earthMaps = ['earth_albedo_bmng_200408_8192.jpg', 'earth_normal_etopo2022_
 const env = { ...process.env, UI_HARDWARE_WEBGL: '1', GALLIUM_DRIVER: 'd3d12' };
 delete env.DISPLAY;
 delete env.WAYLAND_DISPLAY;
-
-// Sample device-wide memory outside the render loop. Never treat missing telemetry as free VRAM.
-function monitorMemory() {
-  const samples = {};
-  const child = spawn('nvidia-smi', ['--query-gpu=index,name,memory.used,memory.free',
-    '--format=csv,noheader,nounits', '--loop=1'], { stdio: ['ignore', 'pipe', 'ignore'] });
-  child.on('error', () => {}); // Optional except in strict mode.
-  createInterface({ input: child.stdout }).on('line', line => {
-    const [index, name, used, free] = line.split(/,\s*/);
-    if (!Number.isFinite(Number(used)) || !Number.isFinite(Number(free))) return;
-    const row = samples[index] ??= { name, samples: 0, peakUsedMiB: 0, minFreeMiB: Infinity };
-    row.samples++;
-    row.peakUsedMiB = Math.max(row.peakUsedMiB, Number(used));
-    row.minFreeMiB = Math.min(row.minFreeMiB, Number(free));
-  });
-  return { samples, stop: () => child.kill() };
-}
 
 // Runs before app code. Watch the existing context only. Don't request a second canvas
 // or call readPixels, finish, getError or shader status checks while measuring frames.
@@ -267,7 +249,7 @@ async function switches(page, row) {
   }
 }
 
-async function measure(page, row) {
+async function measure(page, row, checkpoint) {
   const { terrain, url, errors } = row;
   const images = new Set();
   row.terrainBytes = 0;
@@ -312,6 +294,7 @@ async function measure(page, row) {
   }, terrain, { timeout: Math.max(1, 180000 - await page.evaluate(() => performance.now())) });
   for (const image of earthMaps) assert(images.has(image), 'Missing Earth map ' + image);
   row.ready = await snapshot(page);
+  await checkpoint();
   if (terrain) {
     assert.equal(row.ready.earthModel, 'wgs84');
     assert.match(row.ready.terrainPack, /^[a-f0-9]{64}$/);
@@ -342,6 +325,7 @@ async function measure(page, row) {
   } else {
     assert.equal(row.terrainBytes, 0, 'Baseline requested terrain bytes');
   }
+  await checkpoint();
   const { frames, marks, peak, fences, contexts, problems } = await page.evaluate(() => {
     const probe = window.earthProbe;
     probe.checkPrograms();
@@ -370,7 +354,7 @@ async function measure(page, row) {
 
 async function launch(url, terrain, run) {
   const memory = monitorMemory();
-  const row = { run, url, terrain, seconds, errors: [], misses: [], memory: memory.samples };
+  const row = { run, url, terrain, seconds, errors: [], misses: [], memory: memory.devices };
   let browser, page;
   try {
     browser = await chromium.launch({ channel: 'chromium', headless: true, env,
@@ -378,10 +362,11 @@ async function launch(url, terrain, run) {
     row.chromium = browser.version();
     page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
     page.setDefaultTimeout(30000);
-    await measure(page, row);
-    const gpu = Object.values(row.memory).filter(device => row.renderer.includes(device.name));
-    if (gpu.length !== 1) row.misses.push('GPU memory unavailable or ambiguous');
-    else if (gpu[0].minFreeMiB < 4096) row.misses.push('Less than 4 GiB free GPU memory');
+    const cdp = await browser.newBrowserCDPSession();
+    await measure(page, row, () => memory.checkpoint(cdp));
+    row.attribution = memory.identify(row.renderer);
+    if (!row.attribution.device) row.misses.push('GPU memory unavailable or ambiguous');
+    else if (row.attribution.device.minFreeMiB < 4096) row.misses.push('Less than 4 GiB free GPU memory');
     return row;
   } catch (error) {
     row.errors.push(error.message);
@@ -418,6 +403,7 @@ async function runProbe() {
   const on = rows.filter(row => row.terrain), off = rows.filter(row => !row.terrain);
   assert.equal(new Set(rows.map(r => r.renderer)).size, 1, 'Renderer changed during comparison');
   assert.equal(new Set(on.map(r => r.ready.terrainPack)).size, 1, 'Pack changed during comparison');
+  if (!sameBoard(rows)) misses.push({ reason: 'GPU board changed during comparison' });
   const summary = { runs, paired: !!baseline, strict: !!values.strict, misses };
   if (baseline) {
     for (const [name, select] of Object.entries({
@@ -432,12 +418,4 @@ async function runProbe() {
   if (values.strict && misses.length) process.exitCode = 1;
 }
 
-// Linux flock applies to the shared open file description. Keep the parent descriptor
-// open across browser restarts so that another probe cannot slip between paired runs.
-const fd = openSync('/tmp/earth-gpu.lock', 'a');
-try {
-  execFileSync('flock', ['--nonblock', '3'], { stdio: ['ignore', 'ignore', 'inherit', fd] });
-  await runProbe();
-} finally {
-  closeSync(fd);
-}
+await withGpuLock(runProbe, values['gpu-wait']);

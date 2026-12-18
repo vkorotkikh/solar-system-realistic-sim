@@ -54,7 +54,7 @@ The final summary lists budget misses. Without `--strict`, a successful function
 | Repeated switches | No increase in live texture, buffer, program, sync or worker counts after warmup |
 | Synthetic unload | No remaining sync objects |
 
-Memory samples come from `nvidia-smi` once per second and include other processes. Shorter peaks may be missed. The handle snapshots count explicit WebGL allocations and deletions on the shared canvas, including other simulator features. The synthetic `beforeunload` snapshot aids teardown diagnosis. Use targeted lifecycle tests to establish resource ownership. A submitted terrain draw establishes material use only. Verify displacement values, occlusion, image parity and optional finer tiles with their dedicated checks.
+The [GPU attribution check](earth-gpu-memory.md) matches the active adapter on WSL using Chromium’s GPU process and compares board identities across launches. Device memory samples come from `nvidia-smi` once per second and include other processes. Shorter peaks may be missed. The handle snapshots count explicit WebGL allocations and deletions on the shared canvas, including other simulator features. The synthetic `beforeunload` snapshot aids teardown diagnosis. Use targeted lifecycle tests to establish resource ownership. A submitted terrain draw establishes material use only. Verify displacement values, occlusion, image parity and optional finer tiles with their dedicated checks.
 
 ## First integrated run
 
