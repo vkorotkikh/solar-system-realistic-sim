@@ -9,14 +9,16 @@ export interface SolarDisplaySlots {
   markers: (SavedSlot & { opacity: number })[];
 }
 
-const handoverEdge = 0.2;
+// Spread line and marker replacements across three quarters of the blend.
+// Each side fades over at least 125 ms of a 1.5 s smoothstep transition.
+const handoverEdge = 0.125;
 const handoverSpan = 1 - 2 * handoverEdge;
 
 /** Signed opacity for reusing a bounded slot. Stagger handovers so an entire
  * layer never goes dark just because all of its IDs changed at once. */
-export function slotTransition(alpha: number, index: number): number {
-  const midpoint = handoverEdge + handoverSpan * ((0.5 + index * 0.61803399) % 1);
-  return Math.max(-1, Math.min(1, (alpha - midpoint) / handoverEdge));
+export function slotTransition(alpha: number, index: number, edge = 0.2): number {
+  const midpoint = edge + (1 - 2 * edge) * ((0.5 + index * 0.61803399) % 1);
+  return Math.max(-1, Math.min(1, (alpha - midpoint) / edge));
 }
 
 /** Preserve the displayed rank on both sides of a snapshot transition.
@@ -29,7 +31,12 @@ function rankedPaths(view: SolarFeatureBlendView | null | undefined, limit: numb
   if (!current || (!view?.nextTargetFeatureSet && !saved)) {
     return { source: target, target };
   }
-  const byId = new Map(entries.map(e => [e.id, e]));
+  // When both sets have paths, slot gains already handle every arrival and
+  // departure. Applying the entry's fade too dims the whole layer at once.
+  // Keep the full feature for drawing and capture the fade in the slot.
+  const handover = target.length > 0 && current.features.length > 0;
+  const byId = new Map(entries.map(e => [e.id, handover && (!e.fromWeight || !e.toWeight)
+    ? { ...e, fromWeight: 1, toWeight: 1 } : e]));
   // A target-first union can run out of room for the outgoing paths.
   // Preserve their original ranks and let them finish fading out.
   const paths = saved ?? current.features;
@@ -39,12 +46,12 @@ function rankedPaths(view: SolarFeatureBlendView | null | undefined, limit: numb
     const feature = current.featureById.get(id)!;
     const outgoing = {
       id, kind: feature.kind, fromFeature: feature, toFeature: feature,
-      fromWeight: 1, toWeight: view?.nextTargetFeatureSet ? 0 : 1
+      fromWeight: 1, toWeight: handover || !view?.nextTargetFeatureSet ? 1 : 0
     };
     byId.set(id, outgoing);
     return outgoing;
   });
-  return { source, target };
+  return { source, target: target.map(entry => byId.get(entry.id)!) };
 }
 
 export function loopSlots(view: SolarFeatureBlendView | null | undefined, limit: number, alpha: number) {
@@ -63,7 +70,7 @@ export function loopSlots(view: SolarFeatureBlendView | null | undefined, limit:
       return { entry, gain: leavesRank ? gain * (1 - alpha) : gain };
     }
     const replacement = arrivals.pop()!;
-    const weight = slotTransition(alpha, i);
+    const weight = slotTransition(alpha, i, handoverEdge);
     return weight < 0 ? { entry, gain: -weight * gain } : { entry: replacement, gain: weight };
   });
   for (const entry of arrivals) slots.push({ entry, gain: entry.fromWeight ? alpha : 1 });
@@ -99,7 +106,7 @@ export function forEachMarkerSlot(
       const gain = saved?.[i].gain ?? 1;
       const opacity = saved?.[i].opacity ?? fromOpacity;
       if (previous && next && previous !== next) {
-        const weight = slotTransition(alpha, i);
+        const weight = slotTransition(alpha, i, handoverEdge);
         if (weight < 0) emit(i, previous, -weight * gain, opacity);
         else emit(i, next, weight, toOpacity);
       } else if (next) {
@@ -110,29 +117,30 @@ export function forEachMarkerSlot(
     }
   }
 
-  // A restarted sparse blend can keep many low-opacity slots for a path
-  // while that same path gains new slots at the target opacity. Bound its
+  // A path can keep old slots while gaining new ones at a different rank,
+  // especially on a restart with many low-opacity slots. Bound its
   // total additive weight by the larger endpoint allocation. Count the
   // actual staggered assignments, including any fades saved at restart.
-  if (!saved || !target.length || alpha <= 0 || alpha >= 1 ||
-      (toOpacity === 1 && saved.every(slot => slot.opacity === 1))) {
+  if (!source.length || !target.length || source === target || alpha <= 0 || alpha >= 1) {
     assign(visit);
     return true;
   }
 
   const weights = new Map<SolarFeatureBlendEntry, { start: number; end: number; now: number; scale: number }>();
   for (const entry of target) {
-    if (entry.fromWeight) weights.set(entry, { start: 0, end: 0, now: 0, scale: 1 });
+    if (view?.nextCurrentFeatureSet?.featureById.has(entry.id)) {
+      weights.set(entry, { start: 0, end: 0, now: 0, scale: 1 });
+    }
   }
   if (!weights.size) {
     assign(visit);
     return true;
   }
   assign((i, entry, gain, opacity) => {
-    const from = weights.get(source[i]);
+    const from = weights.get(source[i % source.length]);
     const to = weights.get(target[i % target.length]);
     const current = weights.get(entry);
-    if (from) from.start += saved[i].gain * saved[i].opacity;
+    if (from) from.start += saved ? saved[i].gain * saved[i].opacity : fromOpacity;
     if (to) to.end += toOpacity;
     if (current) current.now += gain * opacity;
   });

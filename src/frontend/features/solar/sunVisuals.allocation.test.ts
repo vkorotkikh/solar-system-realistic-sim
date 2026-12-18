@@ -7,12 +7,12 @@ import {
 } from './solarFeatureBlending';
 import { createSunEruptionLayer, updateSunEruptionLayerFromBlendView } from './sunVisuals';
 
-function paths(count: number, shared: boolean) {
+function paths(count: number, shared: boolean, loneRank = 0) {
   const features = Array.from({ length: count }, (_, i) => {
     // Isolate the lone stream on +X so we can track it as markers change paths.
-    const x = count === 1 || (shared && i === 0) ? 1 : -1;
+    const x = count === 1 || (shared && i === loneRank) ? 1 : -1;
     return {
-      id: x > 0 ? 'lone' : `other-${i}`, kind: 'loop', brightness: 0.8,
+      id: x > 0 ? 'lone' : `${i < loneRank ? 'before' : 'other'}-${i}`, kind: 'loop', brightness: 0.8,
       arc: [[x, 0, 0], [1.4 * x, 0.1, 0.1], [x, 0.2, 0.1]]
     };
   });
@@ -104,5 +104,20 @@ it('keeps the shared stream within its brightness budget after restarting a 1 â†
     const midway = blend(shown, target, 700, 800);
     const capped = materializeSolarFeatureSetFromBlendView(midway, 2451552)!;
     expect(measure(blend(capped, paths(1, true), 1500, 0))).toBeCloseTo(measure(midway), 5);
+  });
+});
+
+it('bounds a shared stream when its marker rank changes twice in a dense pool', () => {
+  const blend = (currentFeatureSet: SolarFeatureSet, targetFeatureSet: SolarFeatureSet | null, nowMs: number) =>
+    buildSolarFeatureBlendView({ currentFeatureSet, targetFeatureSet, blendStartMs: 0, blendDurationMs: 1000, nowMs });
+
+  // At these ranks the stream gains markers before its old ones switch away.
+  const first = blend(paths(98, true), paths(175, true, 135), 368);
+  const shown = materializeSolarFeatureSetFromBlendView(first, 2451552)!;
+  const target = paths(144, true, 64);
+  withLoneStream(measure => {
+    const peak = Math.max(measure(first), measure(blend(target, null, 0)));
+    expect(measure(blend(shown, target, 0))).toBeCloseTo(measure(first), 5);
+    expect(measure(blend(shown, target, 319))).toBeLessThanOrEqual(peak * 1.02);
   });
 });

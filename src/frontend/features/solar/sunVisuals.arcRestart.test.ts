@@ -11,11 +11,11 @@ import {
 } from './sunVisuals';
 
 const jd = 2451552;
-function arches(height: number) {
+function arches(height: number, prefix = 'arch') {
   // Match the high-fidelity solar feed's 30 samples per path. Each update
   // changes the height and orientation of the same 180 magnetic arches.
   const features = Array.from({ length: 180 }, (_, i) => ({
-    id: `arch-${i}`, brightness: 0.8, expansion_speed_kms: 300 * height,
+    id: `${prefix}-${i}`, brightness: 0.8, expansion_speed_kms: 300 * height,
     arc: Array.from({ length: 30 }, (_, k) => {
       const phase = k / 29;
       const r = 1 + height * Math.sin(Math.PI * phase);
@@ -68,12 +68,7 @@ it('keeps every line vertex and intermediate marker in place when a changing arc
 
 it('fades each occupied slot only once when an entirely new set of lines replaces the old one', () => {
   const a = arches(0.7);
-  const b = arches(0.7);
-  b.featureById.clear();
-  for (const feature of b.features) {
-    feature.id = 'new-' + feature.id;
-    b.featureById.set(feature.id, feature);
-  }
+  const b = arches(0.7, 'new');
   const group = new Group();
   function total(elapsed: number) {
     updateSunCoronalLoopsFromBlendView(group, blend(a, b, 0, elapsed), radius, 144, 0);
@@ -87,7 +82,7 @@ it('fades each occupied slot only once when an entirely new set of lines replace
     for (const elapsed of [0.25, 0.5, 0.75, 1, 1.25]) {
       // A slot reaches zero during handover. The other slots keep their light.
       const shown = total(elapsed);
-      expect(shown).toBeGreaterThan(0.6 * Math.min(start, end));
+      expect(shown).toBeGreaterThan(0.75 * Math.min(start, end));
       expect(shown).toBeLessThanOrEqual(1.02 * Math.max(start, end));
     }
   } finally {
