@@ -89,6 +89,7 @@ function harness(realistic = false) {
     timeController: { advanceLocalTime:noop, updateHud:noop }, updateModelState:noop, updateBodyRotations:noop,
     syncAsteroidBeltInputs:noop, kuiperBeltUpdater:{update:noop}, applyMetricDisplayOffsets:noop, applyMoonAltitudeDisplay:noop, applyMoonOrbitLineDisplay:noop, faceMoonTowardEarth:noop, updateEarthSatellites:noop, refreshMoonOrbitLines:noop, updateObservedField:noop,
     model:{update:noop}, updateFollowTarget:noop, viewportCamera:{applyPendingActions:noop},
+    magnetosphere: { active: false, update: noop },
     backgroundStars:{position:new THREE.Vector3()}, controls:{ target:new THREE.Vector3(), update:()=>onControls() },
     updateCameraClipPlanes:noop, refreshBodyInfoDistance:noop, refreshMoonStatus:noop, AU_KM:149597870.7,
     dom:{toggleRealisticScale:toggle,toggleLabels:{checked:true},statusZoom:null},

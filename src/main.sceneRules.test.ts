@@ -197,7 +197,7 @@ describe('a delayed worker snapshot is dropped whichever way time runs (applyLat
 });
 
 describe('double-click picking ignores bodies whose scene node is hidden (the Moons switch off)', () => {
-  function harness(moonNodeVisible: boolean) {
+  function harness(moonNodeVisible: boolean, magneticView = false) {
     const camera = new PerspectiveCamera(50, 800 / 600, 0.1, 100);
     camera.position.set(0, 0, 10);
     camera.updateMatrixWorld(true);
@@ -223,6 +223,7 @@ describe('double-click picking ignores bodies whose scene node is hidden (the Mo
           bodyList: { options: [], value: '' },
         },
         Raycaster, Vector2, camera, simState, startup: { signal: undefined },
+        magnetosphere: { active: magneticView },
         bodyMeshes: new Map([['jupiter', planet], ['io', moon]]),
         bodyNodes: new Map([['jupiter', { visible: true }], ['io', { visible: moonNodeVisible }]]),
         explorer: { setPreferredBody: (id: string) => picked.preferred.push(id) },
@@ -232,6 +233,13 @@ describe('double-click picking ignores bodies whose scene node is hidden (the Mo
     );
     return { picked, simState, doubleClickCentre: () => listeners.dblclick({ clientX: 400, clientY: 300 }) };
   }
+
+  it('keeps double-clicks from replacing the local magnetosphere camera', () => {
+    const { picked, simState, doubleClickCentre } = harness(true, true);
+    doubleClickCentre();
+    expect(picked).toEqual({ preferred: [], followed: [] });
+    expect(simState.followBodyId).toBeUndefined();
+  });
 
   it('picks the nearest body under the cursor when its node is shown', () => {
     const { picked, simState, doubleClickCentre } = harness(true);
