@@ -58,6 +58,7 @@ import {
   updateTransitionRegionShell
 } from './frontend/features/solar/sunVisuals';
 import { SolarFlareManager } from './frontend/features/solar/solarFlares';
+import { CORONAL_LINE_COUNT } from './frontend/features/solar/solarFeatureSlots';
 import { createMagneticFieldLines, disposeMagneticFieldGroup, updateMagneticFieldLines } from './frontend/features/solar/solarMagnetics';
 import {
   clampUnit,
@@ -107,6 +108,8 @@ export interface CreateSunControllerOptions {
 const TWO_PI = Math.PI * 2;
 /** Every backend snapshot change eases in over this long, independent of the poll interval (H2.9). */
 const SOLAR_BLEND_MS = 1_500;
+// Leave room for both snapshots, including departing paths, on every redraw and restart.
+const SOLAR_FEATURE_LIMIT = 480;
 
 /**
  * No global bypass: independently admitted synthetic layers use explicit frame contracts.
@@ -325,7 +328,7 @@ export function createSunController({
     }
   }
 
-  function buildSolarFeatureBlendView(featureLimit = 220) {
+  function buildSolarFeatureBlendView() {
     if (solarPhysicsFeatureSetTarget && decorativeMotionSuppressed()) {
       solarPhysicsFeatureSetCurrent = solarPhysicsFeatureSetTarget;
       solarPhysicsFeatureSetTarget = null;
@@ -338,7 +341,7 @@ export function createSunController({
       blendDurationMs: SOLAR_BLEND_MS,
       // Snapshot interpolation is decorative, not transport/freshness time.
       nowMs: decorativeTimeSec * 1000,
-      featureLimit
+      featureLimit: SOLAR_FEATURE_LIMIT
     });
     solarPhysicsFeatureSetCurrent = bv.nextCurrentFeatureSet;
     solarPhysicsFeatureSetTarget = bv.nextTargetFeatureSet;
@@ -346,15 +349,12 @@ export function createSunController({
     return bv;
   }
 
-  function normalizeSolarFeatureSetFromState(
-    physicsState: SolarPhysicsStatePayload | null,
-    featureLimit = 220
-  ) {
+  function normalizeSolarFeatureSetFromState(physicsState: SolarPhysicsStatePayload | null) {
     // Loops and eruptions are kept in the Sun's body frame, so they turn with it between snapshots
     // and a blend never sweeps a region across the rotation between two snapshot epochs.
     return normalizeSolarFeatureSetFromStateImpl(
       solarFeaturesInBodyFrame(physicsState, solarLayerFrames.loops ?? solarLayerFrames.cme),
-      simState.julianDate, featureLimit
+      simState.julianDate, SOLAR_FEATURE_LIMIT
     );
   }
 
@@ -413,6 +413,31 @@ export function createSunController({
       nowMs,
       userAiaChannelOverride
     );
+  }
+
+  // In Auto the image still loads, but the EUV tint applies only to a chosen wavelength (D4).
+  function getActiveObservationChannel(textureUsable?: boolean) {
+    if (!userAiaChannelOverride) return null;
+    const usable = textureUsable ?? loadedObservationMatches(
+      pickAiaObservationChannel(getRenderableObservationState(), undefined, userAiaChannelOverride)
+    );
+    return usable ? solarObservationTextureChannel : null;
+  }
+
+  function drawCoronalLoops(view: SolarFeatureBlendView, radius: number, channel = getActiveObservationChannel()) {
+    // A cleared state's loops keep drawing while they fade out (H2.7).
+    const loops = (solarLayerFrames.loops ?? fadingSolarLayerFrames.loops) ? view : null;
+    updateSunCoronalLoopsFromBlendViewImpl(sunCoronalLoopGroup, loops, radius, CORONAL_LINE_COUNT, decorativeTimeSec, channel);
+  }
+
+  function drawEruptionMarkers(view: SolarFeatureBlendView, radius: number, activity: number) {
+    updateSunEruptionLayerFromBlendView({
+      sunEruptionLayer,
+      blendView: (solarLayerFrames.cme ?? fadingSolarLayerFrames.cme) ? view : null,
+      sunRadiusAu: radius,
+      timeSec: decorativeTimeSec,
+      activity
+    });
   }
 
   /**
@@ -612,8 +637,7 @@ export function createSunController({
     sunCoronalLoopGroup.userData.bodyId = 'sun-coronal-loops';
     node.add(sunCoronalLoopGroup);
     applySolarGeometryFrame(sunCoronalLoopGroup, { inputFrame: 'IAU_SUN', jdTdb: simState.julianDate });
-    const initialBlend = buildSolarFeatureBlendView(220);
-    updateSunCoronalLoopsFromBlendViewImpl(sunCoronalLoopGroup, solarLayerFrames.loops ? initialBlend : null, sunRadiusAu, 144);
+    drawCoronalLoops(buildSolarFeatureBlendView(), sunRadiusAu);
 
     sunParkerSpiralGroup = new Group();
     sunParkerSpiralGroup.userData.bodyId = 'sun-parker-spiral';
@@ -697,7 +721,7 @@ export function createSunController({
       publishSolarDataStatus();
     }
     const fallbackActivity = fallbackSolarActivityFromJulianDate(julianDate);
-    const solarBlendView = buildSolarFeatureBlendView(480);
+    const solarBlendView = buildSolarFeatureBlendView();
     // Snapshot and image changes ease in on the same decorative clock as the feature blend.
     const blendNowMs = decorativeTimeSec * 1000;
     const skipBlend = decorativeMotionSuppressed();
@@ -718,11 +742,7 @@ export function createSunController({
       revokeSolarObservationTexture();
     }
     const observationTextureUsable = loadedObservationMatches(observationSelection);
-    // Owner decision D4: in Auto the image still loads and is placed on the Sun, but the
-    // false-colour EUV tint applies only once the user picks a wavelength.
-    const activeObservationChannel = observationTextureUsable && userAiaChannelOverride
-      ? observationSelection?.channel ?? null
-      : null;
+    const activeObservationChannel = getActiveObservationChannel(observationTextureUsable);
     const observationControls = deriveSunObservationControls(
       observationState,
       activity,
@@ -740,8 +760,6 @@ export function createSunController({
     const observationEmission = observationEmissionEase.step(observationControls.observationEmission, blendNowMs, SOLAR_BLEND_MS, skipObservationBlend);
     const effectiveActivity = clampUnit(activity);
     const sunRadiusAu = getSunRadiusAu();
-    // A cleared state's loops and eruptions keep drawing while they fade out (H2.7).
-    const geometryBlendView = (solarLayerFrames.loops ?? fadingSolarLayerFrames.loops) ? solarBlendView : null;
     const spotState = solarFeaturesInSurfaceFrame(geometryStateFor('spots'), solarLayerFrames.spots);
     const cmeState = solarFeaturesInSurfaceFrame(geometryStateFor('cme'), solarLayerFrames.cme);
 
@@ -793,7 +811,7 @@ export function createSunController({
       sunCoronalLoopGroup?.quaternion.setFromRotationMatrix(bodyToEcliptic);
       sunEruptionLayer?.quaternion.setFromRotationMatrix(bodyToEcliptic);
     }
-    updateSunCoronalLoopsFromBlendViewImpl(sunCoronalLoopGroup, geometryBlendView, sunRadiusAu, 144, timeSec, activeObservationChannel);
+    drawCoronalLoops(solarBlendView, sunRadiusAu, activeObservationChannel);
     updateSunParkerSpiralFromPhysicsStateImpl(sunParkerSpiralGroup, geometryStateFor('parker'), sunRadiusAu, 6, 120, timeSec, camera);
     updateSolarWindLayer(sunSolarWindLayer, geometryStateFor('parker'), sunRadiusAu, timeSec, camera);
 
@@ -804,13 +822,7 @@ export function createSunController({
       sunGlowSprite.material.opacity = Math.max(0.18, Math.min(0.64, baseOpacity * (0.9 + effectiveActivity * 0.16)));
     }
 
-    updateSunEruptionLayerFromBlendView({
-      sunEruptionLayer,
-      blendView: (solarLayerFrames.cme ?? fadingSolarLayerFrames.cme) ? solarBlendView : null,
-      sunRadiusAu,
-      timeSec,
-      activity: effectiveActivity
-    });
+    drawEruptionMarkers(solarBlendView, sunRadiusAu, effectiveActivity);
 
     updateChromosphereLayer(sunChromosphereLayer, timeSec, effectiveActivity, {
       activeChannel: activeObservationChannel ?? undefined,
@@ -843,9 +855,10 @@ export function createSunController({
   /** Blend loops and eruptions from what is drawn now to `next` (H2.9). */
   function blendFeatureSetsTo(next: SolarFeatureSet) {
     if (solarPhysicsFeatureSetTarget) {
-      const inFlightBlend = buildSolarFeatureBlendView(220);
+      const inFlightBlend = buildSolarFeatureBlendView();
       const blendedSnapshot = materializeSolarFeatureSetFromBlendView(inFlightBlend);
-      solarPhysicsFeatureSetCurrent = blendedSnapshot ?? solarPhysicsFeatureSetTarget;
+      // An interrupted first arrival can still be entirely invisible.
+      solarPhysicsFeatureSetCurrent = blendedSnapshot ?? emptySolarFeatureSet();
       solarPhysicsFeatureSetTarget = null;
     }
     // The first arrival fades in from nothing, like later ones cross-fade.
@@ -864,7 +877,7 @@ export function createSunController({
     blendSnapshotFromShown();
     solarLayerFrames = validatedSolarLayerFrames(solarPhysicsState);
     if (previousCmeFrame && !solarLayerFrames.cme) solarFlareManager?.dispose();
-    const normalized = normalizeSolarFeatureSetFromState(solarPhysicsState, 480);
+    const normalized = normalizeSolarFeatureSetFromState(solarPhysicsState);
     if (normalized) {
       blendFeatureSetsTo(normalized);
     } else {
@@ -996,7 +1009,6 @@ export function createSunController({
   function onScaleChange() {
     const r = getSunRadiusAu();
     setSunGlowScaleImpl(sunGlowSprite, r);
-    setSunEruptionBaseRadiusImpl(sunEruptionLayer, r);
     // Rescale the corona shell to match the new sun radius
     if (sunCoronaMesh) {
       sunCoronaMesh.scale.setScalar(r * (sunCoronaMesh.userData.surfaceScale ?? 1.15));
@@ -1018,8 +1030,11 @@ export function createSunController({
     // model's after a clear) and the loops a cleared state is still fading out.
     rebuildMagneticFieldLines(true, sunMagneticFieldGroup?.userData.activity);
     observedFieldLayer?.setScale(r);
-    const bv = buildSolarFeatureBlendView(220);
-    updateSunCoronalLoopsFromBlendViewImpl(sunCoronalLoopGroup, (solarLayerFrames.loops ?? fadingSolarLayerFrames.loops) ? bv : null, r, 144);
+    const view = buildSolarFeatureBlendView();
+    drawCoronalLoops(view, r);
+    // Enlarged mode compresses heights above the disc. Reproject the current
+    // paths at the same time instead of resetting markers to their origins.
+    drawEruptionMarkers(view, r, finiteOrNull(activityEase.shown) ?? fallbackSolarActivityFromJulianDate(simState.julianDate));
     updateSunParkerSpiralFromPhysicsStateImpl(
       sunParkerSpiralGroup, geometryStateFor('parker'), r, 6, 120, 0, camera
     );
