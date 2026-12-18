@@ -54,7 +54,7 @@
     },
     {
       "path": "backend/sim/pfss_magnetogram.py",
-      "sha256": "d522bd12a522ef3d3de964431836e219f106c455472605aed50831ff92b31a9c"
+      "sha256": "1e42a5ded376ab643485e901e05dd151132aa8deea673f2596278985b2167aee"
     },
     {
       "path": "backend/sim/pfss_tracing.py",
