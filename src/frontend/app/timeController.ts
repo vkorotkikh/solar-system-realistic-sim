@@ -25,6 +25,8 @@ export interface TimeController {
   jumpTo: (julianDate: number) => void;
   /** Set the clock to now and notify, as Now does, without rewriting the planner's dates. */
   jumpToNow: () => void;
+  /** Set a preset and return a restore callback. Manual changes take precedence. */
+  useTemporaryRate: (rate: number, unit: TimeScaleUnit) => () => void;
   advanceLocalTime: (deltaSeconds: number) => void;
   updateHud: () => void;
 }
@@ -86,8 +88,7 @@ export function createTimeController({
   let stops = timeScaleStops(minTimeScale, maxTimeScale, unit);
 
   /** Point the slider at the stop nearest the current speed and label its ends. */
-  function showStops(): number {
-    const current = simState.timeScaleDaysPerSec;
+  function showStops(current = simState.timeScaleDaysPerSec): number {
     const nearest = stops.reduce((best, rate, i) => Math.abs(rate - current) < Math.abs(stops[best] - current) ? i : best, 0);
     const slider = dom.timeScale;
     if (slider) {
@@ -119,14 +120,31 @@ export function createTimeController({
     onTimeJump?.();
   }
 
+  function setTimeScale(next: number) {
+    if (next === simState.timeScaleDaysPerSec) return;
+    simState.timeScaleDaysPerSec = next;
+    simState.timeScaleDirty = true;
+  }
+
+  function setRate(rate: number, newUnit: TimeScaleUnit) {
+    unit = newUnit;
+    if (dom.timeScaleUnit) dom.timeScaleUnit.checked = unit === 'hours';
+    stops = timeScaleStops(minTimeScale, maxTimeScale, unit);
+    setTimeScale(showStops(rate));
+  }
+
+  function useTemporaryRate(rate: number, newUnit: TimeScaleUnit) {
+    const original = simState.timeScaleDaysPerSec;
+    const oldUnit = unit;
+    setRate(rate, newUnit);
+    const applied = simState.timeScaleDaysPerSec;
+    return () => {
+      if (unit === newUnit && simState.timeScaleDaysPerSec === applied) setRate(original, oldUnit);
+    };
+  }
+
   function bindUi() {
     dom.nowTime?.addEventListener('click', () => jumpTo(currentJulianDate()), { signal });
-
-    const setTimeScale = (next: number) => {
-      if (next === simState.timeScaleDaysPerSec) return;
-      simState.timeScaleDaysPerSec = next;
-      simState.timeScaleDirty = true;
-    };
     showStops();
     const slider = dom.timeScale;
     slider?.addEventListener('input', () => {
@@ -138,10 +156,8 @@ export function createTimeController({
 
     const unitSwitch = dom.timeScaleUnit;
     unitSwitch?.addEventListener('change', () => {
-      unit = unitSwitch.checked ? 'hours' : 'days';
-      stops = timeScaleStops(minTimeScale, maxTimeScale, unit);
       // The slider can only sit on a stop, so the speed moves to the nearest one the new unit has.
-      setTimeScale(showStops());
+      setRate(simState.timeScaleDaysPerSec, unitSwitch.checked ? 'hours' : 'days');
     }, { signal });
   }
 
@@ -170,6 +186,7 @@ export function createTimeController({
     bindUi,
     jumpTo,
     jumpToNow,
+    useTemporaryRate,
     advanceLocalTime,
     updateHud
   };
