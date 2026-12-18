@@ -24,6 +24,26 @@ function seedLike(material: ShaderMaterial, reference: NonNullable<ReturnType<ty
 }
 
 describe('sunspot seeds cross-fade between snapshots (H2.9)', () => {
+  it('reassigns occupied slots only at low intensity when all eight groups change', () => {
+    const material = createSunSurfaceMaterial(new Texture())!;
+    const state = (prefix: string) => ({ corona: { features: Array.from({ length: 8 },
+      (_, i) => region(prefix + i, i * 0.5)) } });
+    updateSunspotUniforms(material, 1, 0, state('old'));
+    const before = readSunspotSeeds(material)!;
+    let previous = before;
+    for (let i = 1; i <= 100; i++) {
+      updateSunspotUniforms(material, 1, 0, state('new'));
+      blendSunspotUniforms(material, before, i / 100);
+      const frame = readSunspotSeeds(material)!;
+      frame.patterns.forEach((pattern, slot) => {
+        if (!previous.patterns.includes(pattern)) expect(frame.seeds[slot][3]).toBeLessThan(0.06);
+      });
+      expect(frame.seeds.some(seed => seed[3] > 0.5)).toBe(true);
+      previous = frame;
+    }
+    expect(previous.patterns.every(p => !before.patterns.includes(p))).toBe(true);
+  });
+
   // At activity 0 a single slot is drawn, so the backend group is the only seed, in slot 0.
   it('moves a group present in both snapshots part of the way', () => {
     const material = createSunSurfaceMaterial(new Texture())!;

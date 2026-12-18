@@ -1,6 +1,6 @@
 # Solar eruption visualization: architecture, defects and implementation strategy
 
-**Updated: 2026-10-31. Owner issue: SCN-042. Status: square-particle defect repaired; physical modeling and broader SCN-042 acceptance remain open.**
+**December 2026 update.** The [illustrated Sun review](articles/inside-the-sun/index.html) describes the current particle sizes, density weighting, anchored flare loops and separate CME fronts. The October figures below document an earlier revision. Physical eruption modeling and broader SCN-042 acceptance remain open.
 
 > **Repair (2026-10-31, `fix/solar-eruption-visuals`):** Stage A and the size, density and
 > restart-fade parts of Stage B are implemented. `createSoftDiscAlphaMap()` in `sunVisuals.ts`

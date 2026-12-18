@@ -1,0 +1,70 @@
+{
+  "before": {
+    "launch-noFront": {
+      "count": 136457,
+      "frac": 0.13935559640522877,
+      "inner": 110319,
+      "innerFrac": 0.3453209711144778,
+      "max": 231,
+      "innerMax": 57
+    },
+    "moving-noFront": {
+      "count": 181183,
+      "frac": 0.18503165849673203,
+      "inner": 74073,
+      "innerFrac": 0.2318635982320608,
+      "max": 187,
+      "innerMax": 63
+    },
+    "mature-noFront": {
+      "count": 270583,
+      "frac": 0.2763306781045752,
+      "inner": 59346,
+      "innerFrac": 0.18576508445290296,
+      "max": 94,
+      "innerMax": 55
+    }
+  },
+  "after": {
+    "launch-noFront": {
+      "count": 0,
+      "frac": 0.0,
+      "inner": 0,
+      "innerFrac": 0.0,
+      "max": 0,
+      "innerMax": 0
+    },
+    "moving-noFront": {
+      "count": 4176,
+      "frac": 0.004264705882352941,
+      "inner": 0,
+      "innerFrac": 0.0,
+      "max": 140,
+      "innerMax": 0
+    },
+    "moving-noArc": {
+      "count": 369,
+      "frac": 0.00037683823529411763,
+      "inner": 44,
+      "innerFrac": 0.0001377289744199732,
+      "max": 71,
+      "innerMax": 46
+    },
+    "mature-noFront": {
+      "count": 35043,
+      "frac": 0.035787377450980394,
+      "inner": 0,
+      "innerFrac": 0.0,
+      "max": 171,
+      "innerMax": 0
+    },
+    "mature-noArc": {
+      "count": 2051,
+      "frac": 0.0020945669934640523,
+      "inner": 489,
+      "innerFrac": 0.0015306697384401568,
+      "max": 165,
+      "innerMax": 101
+    }
+  }
+}

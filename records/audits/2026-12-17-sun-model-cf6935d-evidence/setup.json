@@ -1,0 +1,188 @@
+{
+  "input": {
+    "epoch": 2461390.5,
+    "source": "backend",
+    "model": "quasi_mhd_corona_v6",
+    "forcing": "hybrid",
+    "effective": "synthetic",
+    "assimilation": false,
+    "live": false,
+    "reason": "disabled_unvalidated",
+    "features": 180,
+    "raw": 686682,
+    "gzip": 264709,
+    "sha256": "60b5c70c2e13c750f61fa5ddcbbc11367e9bb8e4498d426fdcce21f93cd09ad2",
+    "delivery": {
+      "schema": {
+        "name": "solar_render_delivery",
+        "version": 1
+      },
+      "geometry_version": "f5ff8ca18a2da72afe92983ce64705d5f229284a41f32110d49f120b7fb741b9",
+      "geometry_included": true,
+      "max_encoded_bytes": 524288,
+      "max_decoded_bytes": 2097152
+    }
+  },
+  "main": {
+    "revision": "cf6935dd9f0d0bde28f91ea76422ce1fcd78f1ef",
+    "camera": [
+      0,
+      -0.857492925712544,
+      0.5144957554275266
+    ],
+    "verticalFov": 58,
+    "dimensions": [
+      1088,
+      900
+    ],
+    "sources": {
+      "sunVisuals.ts": "d68df4f63826b8abd1a742ba588551f6837e477cb6c0485f7aa4f4f044a2a270",
+      "solarFlares.ts": "25de15f95b4593e3523012a709300d43da6644f657e3d0132287244fd61a44ef",
+      "solarFeatureBlending.ts": "3ffe6cbcb20521d3e2189575eafce1e36ddaa85e8c8af923f42561732a2b3c05",
+      "solarDisplayScale.ts": "31b3a49bdacf32204550d4f07d973edb554d8edf69164a8cb0aef2262814a8ee"
+    },
+    "frames": {
+      "initial": {
+        "jd": 2461390.5,
+        "displaySeconds": 0,
+        "radiusAU": 0.00465474539672041,
+        "distanceR": 2.4999999999999982,
+        "clockRate": 4,
+        "paused": false,
+        "fronts": 4,
+        "arcades": 0,
+        "loops": 0,
+        "glError": 0
+      },
+      "launch": {
+        "jd": 2461390.9,
+        "displaySeconds": 0.1,
+        "radiusAU": 0.00465474539672041,
+        "distanceR": 2.4999999999999982,
+        "clockRate": 4,
+        "paused": false,
+        "fronts": 4,
+        "arcades": 0,
+        "loops": 119,
+        "glError": 0
+      },
+      "moving": {
+        "jd": 2461402.499999997,
+        "displaySeconds": 3,
+        "radiusAU": 0.00465474539672041,
+        "distanceR": 2.4999999999999973,
+        "clockRate": 4,
+        "paused": false,
+        "fronts": 4,
+        "arcades": 0,
+        "loops": 144,
+        "glError": 0
+      },
+      "zoom": {
+        "jd": 2461402.499999997,
+        "displaySeconds": 3.1,
+        "radiusAU": 0.00465474539672041,
+        "distanceR": 1.0999999999999999,
+        "clockRate": 4,
+        "paused": true,
+        "fronts": 4,
+        "arcades": 0,
+        "loops": 144,
+        "glError": 0
+      },
+      "mature": {
+        "jd": 2461426.4999999916,
+        "displaySeconds": 9.1,
+        "radiusAU": 0.00465474539672041,
+        "distanceR": 2.4999999999999982,
+        "clockRate": 4,
+        "paused": false,
+        "fronts": 4,
+        "arcades": 0,
+        "loops": 144,
+        "glError": 0
+      }
+    }
+  },
+  "revised": {
+    "revision": "ebba4e3241f2ca6c8a77c1226eb115556c3ae377",
+    "camera": [
+      0,
+      -0.857492925712544,
+      0.5144957554275266
+    ],
+    "verticalFov": 58,
+    "dimensions": [
+      1088,
+      900
+    ],
+    "sources": {
+      "sunVisuals.ts": "7c6879230245e9b3dc699009b5e8895fd77072474cb4ea3b282adf4b7414ba63",
+      "solarFlares.ts": "16034efb5b5dd0369989ee1e6ba0bf55d777617dd58a1ffc75161d50c2f079a2",
+      "solarFeatureBlending.ts": "51994e8e826dbb4069a55bddfcb0e5fb68f7bf2800bccab9aefad028d18dd9eb",
+      "solarDisplayScale.ts": "042cb81285cdde7181a46a9b706229cff14028afa1eb53d5ce74c2a9427616d7"
+    },
+    "frames": {
+      "initial": {
+        "jd": 2461390.5,
+        "displaySeconds": 0,
+        "radiusAU": 0.00465474539672041,
+        "distanceR": 2.4999999999999982,
+        "clockRate": 4,
+        "paused": false,
+        "fronts": 4,
+        "arcades": 4,
+        "loops": 0,
+        "glError": 0
+      },
+      "launch": {
+        "jd": 2461390.9,
+        "displaySeconds": 0.1,
+        "radiusAU": 0.00465474539672041,
+        "distanceR": 2.4999999999999982,
+        "clockRate": 4,
+        "paused": false,
+        "fronts": 4,
+        "arcades": 4,
+        "loops": 119,
+        "glError": 0
+      },
+      "moving": {
+        "jd": 2461402.499999997,
+        "displaySeconds": 3,
+        "radiusAU": 0.00465474539672041,
+        "distanceR": 2.4999999999999973,
+        "clockRate": 4,
+        "paused": false,
+        "fronts": 4,
+        "arcades": 4,
+        "loops": 144,
+        "glError": 0
+      },
+      "zoom": {
+        "jd": 2461402.499999997,
+        "displaySeconds": 3.1,
+        "radiusAU": 0.00465474539672041,
+        "distanceR": 1.0999999999999999,
+        "clockRate": 4,
+        "paused": true,
+        "fronts": 4,
+        "arcades": 4,
+        "loops": 144,
+        "glError": 0
+      },
+      "mature": {
+        "jd": 2461426.4999999916,
+        "displaySeconds": 9.1,
+        "radiusAU": 0.00465474539672041,
+        "distanceR": 2.4999999999999982,
+        "clockRate": 4,
+        "paused": false,
+        "fronts": 4,
+        "arcades": 4,
+        "loops": 144,
+        "glError": 0
+      }
+    }
+  }
+}

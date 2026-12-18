@@ -177,13 +177,17 @@ describe('sun controller solar delivery', () => {
     controller.update(2_460_000.5, 1);
     expect(controller.getSolarDeliveryStatus().observation.textureLoaded).toBe(true);
     expect(lastUniforms()).toMatchObject({ activeChannel: undefined, coronaHue: undefined });
+    controller.onScaleChange();
+    expect(vi.mocked(updateSunCoronalLoopsFromBlendView).mock.lastCall?.[5]).toBeNull();
 
     controller.setAiaChannelOverride('aia_193');
     await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(2));
     settle[1]({ dispose: vi.fn(), needsUpdate: false } as unknown as Texture);
-    controller.update(2_460_000.5, 2);
+    controller.update(2_460_000.501, 2);
     expect(lastUniforms()?.activeChannel).toBe('aia_193');
     expect(lastUniforms()?.coronaHue).toBeDefined();
+    controller.onScaleChange();
+    expect(vi.mocked(updateSunCoronalLoopsFromBlendView).mock.lastCall?.slice(4)).toEqual([0.1, 'aia_193']);
     controller.disposeSolarDelivery();
   });
 

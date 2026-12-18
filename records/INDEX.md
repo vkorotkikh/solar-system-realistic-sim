@@ -1,6 +1,6 @@
 ---
 title: records index
-updated: 2026-11-09
+updated: 2026-12-18
 target: bbfbb27
 status: final
 ---
@@ -9,7 +9,7 @@ status: final
 
 One line per record, newest first. Format: `- YYYY-MM-DD · kind · [title](path) · target <sha>`.
 
-(no records yet)
+- 2026-12-17 · audits · [Solar surface and eruption review](audits/2026-12-17-sun-model-cf6935d.md) · target cf6935d
 
 ## Archive pointers
 

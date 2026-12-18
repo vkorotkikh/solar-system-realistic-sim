@@ -1,0 +1,66 @@
+{
+  "main": {
+    "ratio": [
+      1,
+      0.7631593264387763,
+      0.5397702175328377
+    ],
+    "spotDepth": 49,
+    "near": 0.0955810546875,
+    "full": 0.86431884765625,
+    "drift": 0.2945556640625,
+    "evolution": 3.38818359375,
+    "scaleError": 0.00006103515625,
+    "seamJump": 0.078125,
+    "seamDetail": 0.15277099609375,
+    "poleDetail": 0.81146240234375,
+    "right": 0,
+    "left": 0,
+    "launch": 0.4822959899902344,
+    "peak": 0.6373100280761719,
+    "frontPixels": 159806,
+    "arcadePixels": 0,
+    "error": 0
+  },
+  "revised": {
+    "ratio": [
+      0.7652338655364133,
+      0.7174042630994515,
+      0.6558441641408042
+    ],
+    "spotDepth": 158,
+    "faculae": 105,
+    "mirrorRatio": 0.9465394448502557,
+    "near": 12.172119140625,
+    "full": 2.0137939453125,
+    "drift": 0.0166015625,
+    "evolution": 8.5106201171875,
+    "scaleError": 0.0013427734375,
+    "seamJump": 14.106770833333334,
+    "seamDetail": 12.15374755859375,
+    "poleDetail": 12.12213134765625,
+    "right": 7640,
+    "left": 0,
+    "launch": 0.000030517578125,
+    "peak": 0.00992584228515625,
+    "frontPixels": 1680,
+    "arcadePixels": 702,
+    "minFront": 285,
+    "minArcade": 175,
+    "minFlash": 35,
+    "interior": 131,
+    "darkened": 0,
+    "tilted": {
+      "launch": 0.000026702880859375,
+      "peak": 0.02574920654296875,
+      "frontPixels": 6231,
+      "arcadePixels": 299,
+      "minFront": 1500,
+      "minArcade": 46,
+      "minFlash": 22,
+      "interior": 136,
+      "darkened": 0
+    },
+    "error": 0
+  }
+}
