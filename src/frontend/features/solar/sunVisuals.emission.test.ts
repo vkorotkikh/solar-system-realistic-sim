@@ -51,6 +51,7 @@ describe('density-weighted coronal lines and particles', () => {
   function draw(blendView: SolarFeatureBlendView | null, sunRadiusAu = SOLAR_RADIUS_AU, timeSec = 2.75) {
     updateSunCoronalLoopsFromBlendView(loops, blendView, sunRadiusAu, 144, timeSec);
     const colors = particles.geometry.getAttribute('color') as BufferAttribute;
+    expect(colors.itemSize).toBe(4);
     const version = colors.version;
     updateSunEruptionLayerFromBlendView({ sunEruptionLayer: particles, blendView, sunRadiusAu, timeSec, activity: 0.5 });
     expect(colors.version).toBeGreaterThan(version);
@@ -62,8 +63,8 @@ describe('density-weighted coronal lines and particles', () => {
       opacity: line.material.opacity,
       linePositions: line.geometry.getAttribute('position').array.slice(),
       particlePositions: particles.geometry.getAttribute('position').array.slice(),
-      particleOpacity: material.opacity,
-      colors: colors.array.slice()
+      particleOpacity: material.opacity * colors.getW(0),
+      colors: colors.array.filter((_, i) => i % 4 !== 3)
     };
   }
 
@@ -194,6 +195,7 @@ describe('density-weighted coronal lines and particles', () => {
     expect(fallback.visible).toBe(false);
     // With all phases pinned to π/2 at t=0 each fallback plume is rising.
     expect(fallback.colors.every(c => c === 1)).toBe(true);
+    expect(fallback.particleOpacity).toBeCloseTo(0.075, 8);
     expect(fallback.particlePositions).not.toEqual(prior.particlePositions);
   });
 });
