@@ -105,6 +105,18 @@
           </div>
         </details>
 
+        <div class="graphics-resolution">
+          <div>
+            <label for="graphics-resolution">Resolution</label>
+            <span class="switch-note" id="resolution-size"></span>
+          </div>
+          <select id="graphics-resolution" aria-describedby="resolution-size resolution-help" disabled>
+            <option value="1">Standard</option>
+            <option value="2">Enhanced</option>
+          </select>
+          <span id="resolution-help" class="visually-hidden">Enhanced doubles each dimension when supported. It may reduce frame rate.</span>
+        </div>
+
         <details class="panel-disclosure">
           <summary aria-controls="display-controls" aria-expanded="false">
             <span class="section-heading" role="heading" aria-level="2">

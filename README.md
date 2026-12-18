@@ -12,6 +12,7 @@ backend configuration.
 - **423 moons** from the NASA/JPL satellite mean-elements table, behind a Moons switch that is on by default. All 423 use fitted JPL Horizons models for 2000–2050, preloaded at startup; outside those years the status bar says the moons are approximate. At enlarged scale each moon keeps its true altitude above its enlarged planet
 - **Synthetic Sun visualization** with physically inspired surface, corona, flare, magnetic-field and solar-wind layers; these are models, not a calibrated observation reconstruction
 - **SMBH/AGN experiments** with transient timelines and exotic hypothesis-model displays
+- **Resolution** in the controls panel switches the scene between Standard and Enhanced without resetting the camera. Enhanced doubles each drawing dimension where supported. The readout shows the actual pixel dimensions and indicates when the display or graphics limits restrict the increase. The browser remembers your choice. An explicit `renderScale` URL parameter or `VITE_RENDER_SCALE` setting takes priority on startup.
 - **Adjustable simulation clock** with pause, reverse, time-warp, and a Now control
 - **6,000 procedural background stars**, rather than catalog proper-motion or survey-sky rendering
 - **Asteroid belt** targeting 50,000 displayed objects from an accepted Phase 1 subset of up to 100,000 source rows, with deterministic procedural fallback. If the catalog takes longer than 10 s, the page starts with the procedural belt and swaps in the catalog when it arrives; the status bar says which is drawn
