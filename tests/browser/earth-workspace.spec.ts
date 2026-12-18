@@ -130,7 +130,11 @@ test.describe('touch', () => {
     await toggle.tap();
     await expect(page.locator('#control-panel')).toHaveAttribute('aria-modal', 'true');
     await page.setViewportSize({ width: 1101, height: 800 });
-    await expect(page.locator('#viewport-shell')).toHaveJSProperty('inert', false);
+    // Resizing the WebGL canvas can block SwiftShader past the 8 s default.
+    // One CI trace first showed the correct desktop state after 8.44 s.
+    await expect(page.locator('#viewport-shell')).toHaveJSProperty('inert', false, {
+      timeout: process.env.UI_HARDWARE_WEBGL === '1' ? undefined : 20_000,
+    });
     await expect(page.locator('#control-panel')).not.toHaveAttribute('aria-modal', 'true');
     await expect(page.locator('#earth-panel')).toBeVisible();
     await expect(page.locator('#solar-panel')).toBeHidden();
