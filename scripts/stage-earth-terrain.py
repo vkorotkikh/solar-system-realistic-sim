@@ -101,7 +101,78 @@ def check_bounds(solid, proxy, clear, levels):
         previous, start = start, end
 
 
-def inventory(roots):
+# Earth 261f7dd, complete T20 world build. Includes the ordered list of bundle
+# and index names, lengths, SHA-256s and the pre-migration base digest.
+TILES_PIN = "4ddfc072cdb2f23e2a1b0ffbf087f6263e648c5246e795555def619bddc526c3"
+TILE_COLUMNS = ["level", "x", "y", "offset", "heightsLength", "flagsLength",
+                "lowest", "highest", "filled", "adjusted"]
+
+
+def original_base(base):
+    # The migration retained the 104 original records and appended three trees.
+    # Reconstruct the exact format-1 bytes for rechecks, without serving a backup.
+    original = {k: v for k, v in base.items() if k != "surfaceBounds"}
+    original.update(format=1, outputs=base["outputs"][:104])
+    return (json.dumps(original, indent=1) + "\n").encode()
+
+
+def tile_records(base, folder, archive=None):
+    tiles, record = read_json(folder / "tiles.json")
+    check_pin(tiles, TILES_PIN, "Copernicus tiles")
+    digest = tiles["base"]["sha256"]
+    original = original_base(base)
+    require(hashlib.sha256(original).hexdigest() == digest, "tiles belong to a different base")
+    if archive:
+        path = archive / f"terrain-base-{digest}.json"
+        require(regular(path).st_size == len(original) and path.read_bytes() == original,
+                "wrong archived format-1 base")
+    records = [record, {"name": "coverage.bin", **tiles["coverage"]}]
+    for name, pair in tiles["bundles"].items():
+        records.append({"name": name + ".bundle", **pair["bundle"]})
+        records.append({"name": name + ".index.json", **pair["index"]})
+    return records, tiles["products"][0]
+
+
+def check_tile_index(name, index, size, coverage):
+    require(index.get("format") == 1 and index.get("bundle") == name + ".bundle"
+            and index.get("columns") == TILE_COLUMNS and index.get("bytes") == size,
+            f"invalid index for {name}")
+    face, bx, by = map(int, name.split("-")[1:])
+    offset = 0
+    seen = set()
+    parents = {}
+    for row in index["tiles"]:
+        level, x, y, start, heights, flags, low, high, filled, adjusted = row
+        require(all(type(n) is int for n in row[:8] + [adjusted])
+                and level in (8, 9) and x >> (level-5) == bx and y >> (level-5) == by
+                and (level, x, y) not in seen and start == offset and heights > 0 and flags > 0
+                and heights + flags <= 8 << 20 and -11001 <= low <= high <= 9001
+                and 0 <= filled <= 1 and 0 <= adjusted <= 256**2, f"invalid tile in {name}")
+        seen.add((level, x, y))
+        offset += heights + flags
+        if level == 8:
+            parents[(x, y)] = 0
+        else:
+            parent = (x // 2, y // 2)
+            require(parent in parents, f"missing level-8 tile in {name}")
+            parents[parent] += filled / 4
+    require(offset == size and len(seen) == 5 * len(parents), f"incomplete bundle {name}")
+    for (x, y), fraction in parents.items():
+        pos = ((face * 256 + y) * 256 + x) * 2
+        coverage[pos:pos+2] = bytes([9, round(255 * fraction)])
+
+
+def check_tiles(folder):
+    tiles, _ = read_json(folder / "tiles.json")
+    check_pin(tiles, TILES_PIN, "Copernicus tiles")
+    coverage = bytearray(6 * 256 * 256 * 2)
+    for name, pair in tiles["bundles"].items():
+        index, _ = read_json(folder / f"{name}.index.json")
+        check_tile_index(name, index, pair["bundle"]["bytes"], coverage)
+    require(coverage == (folder / "coverage.bin").read_bytes(), "tile coverage mismatch")
+
+
+def inventory(roots, *, installing=False):
     base, record = read_json(roots["base"] / "terrain-base.json")
     require(base.get("format") == 2, "need format 2, see docs/earth-terrain-setup.md for migrate-bounds")
     check_pin(base, BASE_PIN, "format-2 base")
@@ -127,6 +198,11 @@ def inventory(roots):
         records["colour"] = [record, *colour["files"]]
         schemas["colour"] = 1
         credits["colour"] = "Blue Marble Next Generation, August 2004, Reto Stöckli, NASA GSFC"
+
+    if "tiles" in roots:
+        records["tiles"], product = tile_records(base, roots["tiles"], roots["base"] if installing else None)
+        schemas["tiles"] = 1
+        credits["tiles"] = product["notice"] + ". " + product["liability"]
 
     files = [{**r, "name": f"{kind}/{r['name']}"} for kind, rows in records.items() for r in rows]
     return {"format": 1, "sourceSha256": identity, "schemas": schemas, "credits": credits, "files": files}
@@ -161,6 +237,8 @@ def check_files(roots, index):
             values.byteswap()
         return values
 
+    if "tiles" in roots:
+        check_tiles(roots["tiles"])
     check_bounds(signed("solid"), signed("proxy"), load("noPackedSeaSupport"), base["layout"]["boundsLevels"])
 
 
@@ -168,8 +246,7 @@ def verify(root):
     root = directory(root)
     installed, _ = read_json(root / INDEX)
     kinds = ["base", "static"]
-    if (root / "colour").exists():
-        kinds.append("colour")
+    kinds.extend(k for k in ("colour", "tiles") if (root / k).exists())
     roots = {k: directory(root / k) for k in kinds}
     index = inventory(roots)
     require(canonical(installed) == canonical(index), "stale or inconsistent terrain index")
@@ -203,13 +280,13 @@ def destination(path, roots):
 def stage(target, roots, hardlink, dry_run):
     roots = {k: directory(path) for k, path in roots.items()}
     target = destination(target, roots)
-    index = inventory(roots)
+    index = inventory(roots, installing=True)
     device = target.parent.stat().st_dev
     plan = []
     copied = linked = 0
     for record, source, info in members(roots, index):
         name = record["name"]
-        share = hardlink and (name.endswith((".u16", ".bc1")) or name == "base/quality.u8")
+        share = hardlink and (name.endswith((".u16", ".bc1", ".bundle")) or name == "base/quality.u8")
         if share:
             require(device == info.st_dev, f"cannot hardlink across filesystems at {source}")
             linked += info.st_size
@@ -245,12 +322,13 @@ def main():
     parser.add_argument("destination", type=Path, help="fresh directory with an existing external parent")
     parser.add_argument("--base", type=Path, help="migrated format-2 base folder")
     parser.add_argument("--static", type=Path, help="folder containing heights.json and both water maps")
+    parser.add_argument("--tiles", type=Path, help="optional complete T20 Copernicus tiles folder")
     parser.add_argument("--colour", type=Path, help="optional BC1 colour folder")
     parser.add_argument("--hardlink-immutable", action="store_true", help="share immutable raw payload inodes")
     parser.add_argument("--dry-run", action="store_true", help="verify input bytes and space without writing")
     parser.add_argument("--verify", action="store_true", help="recheck an existing installation")
     args = parser.parse_args()
-    roots = {k: v for k, v in vars(args).items() if k in ("base", "static", "colour") and v}
+    roots = {k: v for k, v in vars(args).items() if k in ("base", "static", "colour", "tiles") and v}
     if args.verify:
         if roots or args.dry_run or args.hardlink_immutable:
             parser.error("--verify takes only a destination")

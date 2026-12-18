@@ -14,6 +14,7 @@ const PRODUCTS = new Map([
   ['base', { manifest: BASE, schema: 2 }],
   ['colour', { manifest: 'colour/colour.json', schema: 1 }],
   ['static', { manifest: 'static/heights.json', schema: 2 }],
+  ['tiles', { manifest: 'tiles/tiles.json', schema: 1 }],
 ]);
 const SHA256 = /^[a-f0-9]{64}$/;
 const digest = (data: Buffer) => createHash('sha256').update(data).digest('hex');
@@ -22,6 +23,8 @@ function allowedPayload(name: string) {
   return /^base\/(?:faces\/f[0-5]\.u16|460\/f[0-5]-[0-3]-[0-3]\.u16|quality\.u8|bounds\.i16)$/.test(name)
     || /^base\/(?:bounds-(?:solid|proxy)-[a-f0-9]{64}\.i16|coverage-no-packed-sea-[a-f0-9]{64}\.u8)$/.test(name)
     || /^colour\/f[0-5]\.bc1$/.test(name)
+    || name === 'tiles/coverage.bin'
+    || /^tiles\/L5-[0-5](?:-(?:[0-9]|[12][0-9]|3[01])){2}\.(?:bundle|index\.json)$/.test(name)
     || name === 'static/heights.f16' || name === 'static/earth_inland_water_8192.png';
 }
 

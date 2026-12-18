@@ -116,6 +116,40 @@ class StageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "symbolic link"):
             stage.stage(self.dest, self.roots, True, True)
 
+    def test_original_records_and_tile_archive(self):
+        base, _ = stage.read_json(self.roots["base"] / "terrain-base.json")
+        original = stage.original_base(base)
+        name = f"terrain-base-{digest(original)}.json"
+        tiles = self.dest.parent / "tiles"
+        tiles.mkdir()
+        metadata = {"base": {"sha256": digest(original)}, "coverage": {}, "bundles": {}, "products": [{}]}
+        record = write_file(tiles, "tiles.json", stage.canonical(metadata))
+        with patch.object(stage, "TILES_PIN", record["sha256"]):
+            write_file(self.roots["base"], name, original)
+            stage.tile_records(base, tiles, self.roots["base"])
+            write_file(self.roots["base"], name, b"x" * len(original))
+            with self.assertRaisesRegex(ValueError, "archived"):
+                stage.tile_records(base, tiles, self.roots["base"])
+            base["outputs"][0]["bytes"] += 1
+            with self.assertRaisesRegex(ValueError, "different base"):
+                stage.tile_records(base, tiles)
+
+    def test_tile_index_and_coverage(self):
+        name = "L5-0-0-0"
+        rows = [[8, 0, 0, 0, 2, 2, -1, 3, 0, 0]]
+        rows.extend([9, n % 2, n // 2, 4 * (n + 1), 2, 2, -1, 3, 0.5, 0] for n in range(4))
+        index = {"format": 1, "bundle": name + ".bundle", "columns": stage.TILE_COLUMNS, "bytes": 20, "tiles": rows}
+        coverage = bytearray(2)
+        stage.check_tile_index(name, index, 20, coverage)
+        self.assertEqual(coverage, bytes([9, 128]))
+        for column, value in [(0, 7), (1, 16), (3, 99), (4, 0), (6, 7), (8, float("inf"))]:
+            with self.subTest(column=column), self.assertRaises(ValueError):
+                bad = [row[:] for row in rows]
+                bad[-1][column] = value
+                stage.check_tile_index(name, {**index, "tiles": bad}, 20, coverage)
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            stage.check_tile_index(name, {**index, "tiles": rows[:-1]}, 20, coverage)
+
     def test_parent_bounds_and_coverage(self):
         ranges = [-1, 3] * 30
         stage.check_bounds(ranges, ranges, bytes(30), 2)

@@ -1,0 +1,8 @@
+{
+ "note": "T20 golden tile (spec amendment S-35): one synthetic 264 x 264 record; heights stream then flags stream. Unpacked heights are the little-endian uint16 encoded values; flags one byte a sample.",
+ "size": 264,
+ "heightsLength": 9273,
+ "flagsLength": 1806,
+ "heightsSha256": "5793d3ca0f05197a6c9d1a99ba9a88ab1b47cb147274bf8c5c9f521840f4d879",
+ "flagsSha256": "2ba3980eeed950edffaee035a35814f241cd1700e904100d9b74f49b9eeb72fa"
+}
