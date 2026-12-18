@@ -131,9 +131,10 @@ jobs:
       - name: Run the complete backend test suite
         run: python -m pytest -q backend/tests
 
-      - name: Run the catalog and moon-source script tests
+      - name: Run the catalog, Earth and moon-source script tests
         run: >-
           python -m pytest -v --durations=20 -o faulthandler_timeout=120
+          scripts/test_atmosphere_table.py
           scripts/test_catalog_generation.py
           scripts/test_catalog_science_review.py
           scripts/test_earth_surface_maps.py
@@ -142,6 +143,7 @@ jobs:
           scripts/test_moon_physical_radii.py
           scripts/test_moon_repairs.py
           scripts/test_moon_source_exception_inputs.py
+          scripts/test_night_lights.py
           scripts/test_stage_earth_terrain.py
           scripts/test_wsa_observation_overlap.py
 

@@ -15,6 +15,13 @@ test('the control panel credits the scientific data providers', () => {
     'NOAA Space Weather Prediction Center',
     'WDC-SILSO, Royal Observatory of Belgium, Brussels',
     'NASA/SDO and the AIA science team',
+    'NASA Earth Observatory',
+    'Blue Marble by Reto Stöckli',
+    'Black Marble 2016 by Joshua Stevens',
+    'Suomi NPP VIIRS data from Miguel Román',
+    'NOAA NCEI',
+    'GEBCO',
+    'Natural Earth',
   ]) {
     assert.ok(credits.replace(/\s+/g, ' ').includes(provider), provider);
   }

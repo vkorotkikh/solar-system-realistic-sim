@@ -1,12 +1,13 @@
 """Run a production planet or cloud-shell fragment shader on EGL, one RGBA pixel per case.
 
 Invoked by planetShaderFragment.test.mjs. Each case supplies the varyings a quadtree
-vertex would; uniforms and small RGBA8 textures are shared. Requires the explicitly
+vertex would; uniforms and small RGBA8 or half-float textures are shared. Requires the explicitly
 enabled optional moderngl runtime; failures to create a context are failures.
 """
 import array
 import json
 import math
+import struct
 import sys
 
 import moderngl
@@ -31,7 +32,11 @@ program["count"].value = float(count)
 for unit, (name, texture) in enumerate(request["textures"].items()):
     if name not in program:
         continue
-    gl_texture = context.texture((texture["width"], texture["height"]), 4, bytes(texture["rgba"]))
+    if "halfFloats" in texture:
+        data, dtype = struct.pack(f"<{len(texture['halfFloats'])}e", *texture["halfFloats"]), "f2"
+    else:
+        data, dtype = bytes(texture["rgba"]), "f1"
+    gl_texture = context.texture((texture["width"], texture["height"]), 4, data, dtype=dtype)
     gl_texture.repeat_x = True
     gl_texture.use(unit)
     program[name].value = unit
