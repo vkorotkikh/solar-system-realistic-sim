@@ -46,7 +46,7 @@ function loadZoomStage(dom: { statusZoom: CountingText | null }, camera: { posit
   const javascript = ts.transpileModule(`${update.getText(parsed)}\nconst run = ${matches[0].getText(parsed)};`, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None },
   }).outputText;
-  return Function('dom', 'camera', 'controls', 'AU_KM', `${javascript}\nreturn run;`)(dom, camera, controls, AU_KM) as () => void;
+  return Function('dom', 'camera', 'controls', 'AU_KM', 'earthNavigation', `${javascript}\nreturn run;`)(dom, camera, controls, AU_KM) as () => void;
 }
 
 class CountingText {

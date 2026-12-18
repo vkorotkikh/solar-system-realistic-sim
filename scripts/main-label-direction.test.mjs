@@ -75,7 +75,7 @@ function harness({ realistic = false, axialTiltDeg = 0, type = 'planet', id = 'o
       ...labelMetrics(label, node, camera, realistic ? body.realRadiusAu : body.displayRadiusAu, renderer.domElement.clientHeight),
     });
   } };
-  const bindings = { ...THREE, earthTree: undefined, earthApproach: undefined, earthDepth: undefined, applyEarthDepth: noop, terrainSession: undefined, updateEarthSurface: noop, updateBodyLabel, labelScreenRect, declutterLabels, updateZoomStatus: noop, ownDisposable, geometryCache, simState, camera, scene, solarSystemGroup,
+  const bindings = { ...THREE, earthTree: undefined, earthNavigation: undefined, earthApproach: undefined, earthDepth: undefined, applyEarthDepth: noop, terrainSession: undefined, updateEarthSurface: noop, updateBodyLabel, labelScreenRect, declutterLabels, updateZoomStatus: noop, ownDisposable, geometryCache, simState, camera, scene, solarSystemGroup,
     isEarthMoonBody: createBodyIdResolver({ bodies: [body] }).isEarthMoonBody,
     document: { createElement: () => ({ width: 0, height: 0, getContext: () => null }) },
     BODY_LOCAL_SPIN_AXIS: new THREE.Vector3(0, 1, 0), PLANET_COLORS: {}, sunTexture: null,

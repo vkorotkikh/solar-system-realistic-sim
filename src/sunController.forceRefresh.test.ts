@@ -363,7 +363,7 @@ function mainTimeController(f: ReturnType<typeof fixture>, dom: Record<string, u
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None }
   }).outputText;
   const instantiate = new Function('createTimeController', 'dom', 'simState',
-    'MIN_TIME_SCALE_DAYS_PER_SEC', 'MAX_TIME_SCALE_DAYS_PER_SEC', 'currentJulianDate', 'formatJulianAsDate', 'sunCtrl', 'startup', 'modelWorkerController',
+    'MIN_TIME_SCALE_DAYS_PER_SEC', 'MAX_TIME_SCALE_DAYS_PER_SEC', 'currentJulianDate', 'formatJulianAsDate', 'sunCtrl', 'startup', 'modelWorkerController', 'earthNavigation',
     `${javascript}\nreturn timeController;`) as (...args: unknown[]) => TimeController;
   return instantiate(createTimeController, dom, f.simState, -120, 120, now, (jd: number) => `JD${jd}`, f.controller, new AbortController(), { invalidateSnapshot: () => undefined });
 }
