@@ -1340,7 +1340,7 @@ function updateSceneBodies() {
 
 // ── Resize & Clip Planes ─────────────────────────────────────────────────────
 
-function updateCameraClipPlanes() {
+function updateCameraClipPlanes(localEarthView = false) {
   const rangeAu = Math.max(1e-9, camera.position.distanceTo(controls.target));
   let near = 0.0001;
   let far = 20_000;
@@ -1348,6 +1348,8 @@ function updateCameraClipPlanes() {
     near = Math.max(5e-9, Math.min(5e-5, rangeAu * 0.00035));
     far = Math.max(0.45, Math.min(120, rangeAu * 4_200));
   }
+  // Keep distant, edge-on asteroid density bands out of the local experiment.
+  if (localEarthView) far = rangeAu + 100 * EARTH_RADIUS_KM / AU_KM;
   if (camera.near !== near || camera.far !== far) {
     camera.near = near;
     camera.far = far;
@@ -1722,7 +1724,7 @@ const frameLifecycle = createFrameLifecycle({
     { name: 'follow', run: updateFollowTarget },
     { name: 'camera-actions', run: () => viewportCamera.applyPendingActions() },
     { name: 'controls', run: () => { controls.update(); } },
-    { name: 'clip-planes', run: updateCameraClipPlanes },
+    { name: 'clip-planes', run: () => updateCameraClipPlanes(magnetosphere.active) },
     ...[...bodyMeshes.entries()].filter(([, mesh]) => mesh.userData.isQuadtree).map(([bodyId, mesh]) => {
       const sunWorldPos = new Vector3(0, 0, 0);
       const planetWorldPos = new Vector3();
@@ -1743,7 +1745,7 @@ const frameLifecycle = createFrameLifecycle({
     }),
     { name: 'earth-surface', run: updateEarthSurface },
     { name: 'magnetosphere', run: ({ deltaSeconds }) => {
-      magnetosphere.update(simState.paused || !simState.timeScaleDaysPerSec ? 0 : deltaSeconds);
+      magnetosphere.update(simState.paused || simState.timeScaleDaysPerSec <= 0 ? 0 : deltaSeconds);
     } },
     { name: 'moon-orbits', run: refreshMoonOrbitLines },
     { name: 'satellites', run: updateEarthSatellites },

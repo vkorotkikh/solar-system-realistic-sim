@@ -13,6 +13,20 @@
 .magnetosphere-active :is(.panel-header .subtitle, .viewport-footer, .frame-indicator, #mag-open),
 .magnetosphere-active #control-sections > :not(#mag-panel, :has(#time-controls)) { display: none; }
 .magnetosphere-active .panel-header { padding-bottom: 12px; }
+.magnetosphere-active #camera-tools:not([open]) {
+  width: fit-content;
+  padding-block: 0;
+  font-size: .84rem;
+  background: rgba(7, 15, 20, .92);
+}
+.magnetosphere-active #camera-tools summary::after { content: ' +'; margin-left: 8px; color: #91c8cf; }
+.magnetosphere-active #camera-tools[open] summary::after { content: ' −'; }
+@media (min-width: 1101px) and (min-height: 480px) {
+  .magnetosphere-active.panel-is-open #camera-tools { top: 16px; }
+}
+@media (min-width: 320px) and (max-width: 620px) and (min-height: 480px) {
+  .magnetosphere-active #camera-tools:not([open]) { top: 12px; right: 12px; left: auto; }
+}
 #mag-panel { padding: 0 8px 15px; border-bottom: 1px solid var(--color-line); }
 #mag-exit {
   background: transparent;

@@ -123,11 +123,12 @@ export function createMagnetosphere(options: Options) {
     if (layers) return;
     layers = createLayers(options);
     const from = { position: camera.position.clone(), target: controls.target.clone(), fov: camera.fov,
-      minDistance: controls.minDistance };
+      minDistance: controls.minDistance, maxDistance: controls.maxDistance };
     const restoreSettings = options.followEarth();
     restore = () => {
       restoreSettings();
       controls.minDistance = from.minDistance;
+      controls.maxDistance = from.maxDistance;
       controls.target.copy(from.target);
       camera.position.copy(from.position);
       camera.fov = from.fov;
@@ -135,6 +136,7 @@ export function createMagnetosphere(options: Options) {
       controls.update();
     };
     controls.minDistance = 1.1 * radiusAu;
+    controls.maxDistance = 500 * radiusAu;
     camera.fov = 35;
     camera.updateProjectionMatrix();
     setActive(true);
