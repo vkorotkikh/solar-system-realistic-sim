@@ -1,4 +1,5 @@
 import { Group } from 'three';
+import { parkerMeanSpeedKmS } from './frontend/features/magnetosphere/windDriver';
 import {
   applySolarGeometryFrame, solarFrameToEclipticMatrix, solarSurfaceToEclipticMatrix, type SolarFrameContext
 } from './frontend/features/solar/solarFrame';
@@ -226,6 +227,7 @@ export function createSunController({
   let agnEngine: AgnEngine | null = null;
 
   let solarPhysicsState: SolarPhysicsStatePayload | null = null;
+  let parkerSpeedKmS: number | null = null;
   /** Epoch of the backend state the stale-state policy removed, for the chip (H2.7). */
   let clearedSolarEpochJdTdb: number | null = null;
   /** Layer frames of a removed state whose loops and eruptions are still fading out. */
@@ -876,6 +878,7 @@ export function createSunController({
     fadingSolarLayerFrames = {};
     blendSnapshotFromShown();
     solarLayerFrames = validatedSolarLayerFrames(solarPhysicsState);
+    parkerSpeedKmS = parkerMeanSpeedKmS(geometryStateFor('parker')?.heliosphere?.parker_spiral);
     if (previousCmeFrame && !solarLayerFrames.cme) solarFlareManager?.dispose();
     const normalized = normalizeSolarFeatureSetFromState(solarPhysicsState);
     if (normalized) {
@@ -894,10 +897,10 @@ export function createSunController({
    * failed poll, and at least 30 days. Pausing or stopping the clock at 0 d/s freezes the lag, so
    * the last running rate still applies.
    */
-  function solarStateLagLimitDays() {
-    const rate = Math.abs(Number(simState.timeScaleDaysPerSec) || 0);
-    if (rate > 0) lagLimitRateDaysPerSec = rate;
-    return Math.max(30, lagLimitRateDaysPerSec * solarReplacementGapSec);
+  function solarStateLagLimitDays(rememberRate = true) {
+    const rate = Math.abs(Number(simState.timeScaleDaysPerSec) || 0) || lagLimitRateDaysPerSec;
+    if (rememberRate) lagLimitRateDaysPerSec = rate;
+    return Math.max(30, rate * solarReplacementGapSec);
   }
 
   function solarStateLagDays(state = solarPhysicsState) {
@@ -932,6 +935,7 @@ export function createSunController({
     if (solarLayerFrames.cme && decorativeMotionSuppressed()) solarFlareManager?.dispose();
     fadingSolarLayerFrames = solarLayerFrames;
     solarPhysicsState = null;
+    parkerSpeedKmS = null;
     solarLayerFrames = {};
     rebuildMagneticFieldLines(false, fallbackSolarActivityFromJulianDate(simState.julianDate));
     publishSolarDataStatus();
@@ -1043,6 +1047,14 @@ export function createSunController({
   function setAiaChannelOverride(channel: string) {
     userAiaChannelOverride = channel === 'auto' ? null : channel;
     maybeRefreshObservationTexture(Date.now(), true);
+  }
+
+  /** Only expose fresh synthetic wind, even while the Sun still draws a stale snapshot. */
+  function getSolarWindSpeedKmS(): number | null {
+    if (solarDeliveryDisposed || parkerSpeedKmS === null || solarPhysicsClient.lastFailure
+        || !Number.isFinite(simState.julianDate) || (solarStateLagDays() ?? Infinity) > solarStateLagLimitDays(false)
+        || solarPhysicsClient.epochRangeReadiness(simState.julianDate)?.blocked) return null;
+    return parkerSpeedKmS;
   }
 
   function getSolarDeliveryStatus() {
@@ -1172,6 +1184,7 @@ export function createSunController({
     onScaleChange,
     setAiaChannelOverride,
     getSolarDeliveryStatus,
+    getSolarWindSpeedKmS,
     disposeSolarDelivery,
     triggerAgnShockwave: (
       source: string,
