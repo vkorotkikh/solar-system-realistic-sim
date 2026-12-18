@@ -20,7 +20,7 @@ export async function withGpuLock(run, waitSeconds = '0') {
 }
 
 export function addReading(cards, line, now = Date.now()) {
-  // A blocked card can add a diagnostic line before five perfectly good CSV rows.
+  // The driver can emit diagnostics before valid CSV rows.
   const fields = line.split(',').map(field => field.trim());
   const [key, uuid, address, name, ...sizes] = fields;
   if (fields.length !== 7 || !/^\d+$/.test(key) || !/^GPU-[0-9a-f-]{36}$/i.test(uuid)

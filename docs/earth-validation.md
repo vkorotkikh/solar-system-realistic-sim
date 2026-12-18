@@ -4,7 +4,7 @@ Use this optional check for the complete terrain profile after [staging the loca
 
 ## Run a check
 
-Use Node 22.23.2 with the repository dependencies and full Playwright Chromium installed. The reference workstation runs Linux on WSL with Mesa D3D12 and an RTX 5090. The script clears `DISPLAY` and `WAYLAND_DISPLAY` for Chromium and sets `GALLIUM_DRIVER=d3d12` and `UI_HARDWARE_WEBGL=1`. It acquires `/tmp/earth-gpu.lock` using Linux `flock` and exits if the lock is held. Run it directly. Close other GPU-heavy sessions before collecting timings.
+Use Node 22.23.2 with the repository dependencies and full Playwright Chromium installed. The hardware check uses WSL with Mesa D3D12. The script clears `DISPLAY` and `WAYLAND_DISPLAY` for Chromium and sets `GALLIUM_DRIVER=d3d12` and `UI_HARDWARE_WEBGL=1`. It acquires `/tmp/earth-gpu.lock` using Linux `flock` and exits if the lock is held. Run it directly. Close other GPU-heavy sessions before collecting timings.
 
 Start the local server in one terminal.
 
@@ -58,7 +58,7 @@ The [GPU attribution check](earth-gpu-memory.md) matches the active adapter on W
 
 ## First integrated run
 
-A single production preview at `2fdcf61f` used a local format-2 pack, Chromium on ANGLE D3D12 and an RTX 5090. The three-second sampling option measured a functional run. A five-pair comparison is still required for performance sign-off.
+A single production preview at `2fdcf61f` used a local format-2 pack and Chromium on ANGLE D3D12. The three-second sampling option measured a functional run. A five-pair comparison is still required for performance sign-off.
 
 | Observation | Result |
 | --- | --- |
@@ -69,6 +69,6 @@ A single production preview at `2fdcf61f` used a local format-2 pack, Chromium o
 | Ground view in Solar System | Level 9 at 29.9 km clearance and 460 m sample spacing, logarithmic depth |
 | Warm pan | 16.8 ms p99, over the 16.7 ms budget |
 | Twenty view changes | One WebGL2 context. Counts stayed at 72 textures, 211 buffers, 52 programs, zero syncs and one worker |
-| GPU headroom | Multiple matching devices prevented unique attribution |
+| GPU headroom | The initial investigation was inconclusive |
 
 The run completed the descent, pan, ascent, switches and unload checks. Loading stalls and the timing misses need investigation before performance sign-off. These results cover the base pack only. Fine land streaming has its own budget.

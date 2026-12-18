@@ -41,13 +41,13 @@ Each flight produces one record. The final summary uses the worst per-flight p99
 - **Demand and supply** use one-second bins. `newDemand` counts keys entering the current demand set, including cache hits, ancestors and near-eye guard tiles. `newlySupplied` counts tiles published after a GPU fence. The counts can differ even without backlog. `peakWanted` is the largest simultaneous demand.
 - **Estimated coarse share** samples a 16 × 9 screen grid about four times per second. Rays meet a tangent plane at the clearance guard's local reference elevation. Their positions map back to selected patches. Among samples with local coverage, the fraction still waiting for their finest requested tile or its fade is reported. This estimate ignores exact relief, occlusion and per-vertex mesh morph. The bins retain numerator and denominator.
 - **Teleport and arrival** use a stationary camera. Refinement ends when the entire demand set, including the guard, is resident and fully faded, with level-11 geometry and fine spacing below the camera. The largest absolute frame-to-frame change in the central terrain pick distance is in metres. This one-ray measurement can miss changes elsewhere. A single pick yields a null step. Synchronous depth reads can extend refinement time and are excluded from the moving sample.
-- **Memory** includes the tile arrays' allocated bytes and process memory snapshots after loading and each flight. Linux proportional set size (PSS) divides shared pages between processes. The process counts indicate incomplete readings. Device-wide `nvidia-smi` samples once a second include other workloads and can miss short peaks. The [GPU attribution check](earth-gpu-memory.md) identifies the active board on WSL, including when several models match, and records Chromium GPU process usage separately. An inconclusive match leaves the device peak null and preserves all device readings. Host and GPU memory are reported separately.
+- **Memory** includes the tile arrays' allocated bytes and process memory snapshots after loading and each flight. Linux proportional set size (PSS) divides shared pages between processes. The process counts indicate incomplete readings. Device-wide `nvidia-smi` samples once a second include other workloads and can miss short peaks. The [GPU attribution check](earth-gpu-memory.md) identifies the active board on WSL and records Chromium GPU process usage separately. An inconclusive match leaves the device peak null and preserves all device readings. Host and GPU memory are reported separately.
 
 An application, terrain, clearance, depth or picker failure exits nonzero. Budget misses appear in the summary. Strict mode also fails if either site's worst warm p99 exceeds 16.7 ms, the matched device peak exceeds 23 decimal GB or the device measurement is missing or ambiguous. Short runs are smoke tests only.
 
 ## Initial integrated flight check
 
-One 60-second pass per site ran in Chromium 156 on ANGLE D3D12 with an RTX 5090, a 1568 × 1080 canvas and the verified local tile pack. Setup took 98.79 seconds. Both passes held 98 m local sample spacing and produced 3,601 frame intervals. The p99 of 16.8 ms at both sites exceeded the 16.7 ms target. Five repetitions remain necessary for the full profile.
+One 60-second pass per site ran in Chromium 156 on ANGLE D3D12 with a 1568 × 1080 canvas and the verified local tile pack. Setup took 98.79 seconds. Both passes held 98 m local sample spacing and produced 3,601 frame intervals. The p99 of 16.8 ms at both sites exceeded the 16.7 ms target. Five repetitions remain necessary for the full profile.
 
 | Measurement | Grand Canyon | Himalayas |
 | --- | ---: | ---: |
@@ -60,7 +60,7 @@ One 60-second pass per site ran in Chromium 156 on ANGLE D3D12 with an RTX 5090,
 | Resident tiles at peak | 101 | 195 |
 | Browser PSS after flight, seven processes | 1,493,819 KiB | 1,540,465 KiB |
 
-The cache allocated one 2,048-layer pair totalling 568,719,360 bytes. Among the four matching GPUs, device 1 rose from 44 MiB to a sampled peak of 20,418 MiB. Chromium identified the model only, so the script reported the device measurement as ambiguous. That run could not verify the 23 GB board limit. The newer attribution check requires a fresh run.
+The cache allocated one 2,048-layer pair totalling 568,719,360 bytes. We investigated GPU memory usage. This initial run could not verify the 23 GB board target.
 
 ## Reference terrain and coast checks
 
