@@ -659,7 +659,10 @@ def _validated_wsa_samples(
     wsa_result: dict[str, Any],
 ) -> tuple[np.ndarray, np.ndarray, int, int] | None:
     """Extract finite, shape-consistent source-surface samples and grid size."""
-    if wsa_result.get("model") != WSA_MODEL_VERSION:
+    if not isinstance(wsa_result, dict):
+        return None
+    model = wsa_result.get("model")
+    if not isinstance(model, str) or model != WSA_MODEL_VERSION:
         return None
     try:
         raw_theta = np.asarray(wsa_result.get("ss_theta"))
@@ -968,19 +971,67 @@ def wsa_velocity_at_source_surface(
     prepared = _validated_wsa_samples(wsa_result)
     if prepared is None:
         return None
+    return _wsa_velocity_row(prepared, latitude, np.array([longitude % math.tau]))[0]
+
+
+def _wsa_velocity_row(
+    prepared: tuple[np.ndarray, np.ndarray, int, int],
+    latitude: float,
+    longitudes: np.ndarray,
+) -> list[float | None]:
+    """Look up one or more longitudes at the same source-surface latitude."""
     candidates, velocities, n_lat, n_lon = prepared
-    theta_target = math.pi / 2.0 - latitude
-    phi_target = longitude % (2.0 * math.pi)
-    target = _unit_vectors(np.asarray([theta_target]), np.asarray([phi_target]))[0]
-    distances = _great_circle_distances(target, candidates)
-    nearest = int(np.argmin(distances))
+    theta = math.pi / 2.0 - latitude
     max_distance = (
         WSA_LOOKUP_MAX_CELL_DIAGONALS
-        * _local_equal_area_cell_diagonal(theta_target, n_lat, n_lon)
+        * _local_equal_area_cell_diagonal(theta, n_lat, n_lon)
+        + 1e-14
     )
-    if float(distances[nearest]) > max_distance + 1e-14:
+    # The z separation is bounded by the chord length and hence by the arc.
+    # This inexpensive row filter retains every candidate inside the cap.
+    possible = np.abs(candidates[:, 2] - math.cos(theta)) <= max_distance
+    if not possible.any():
+        return [None] * longitudes.size
+    vectors = candidates[possible]
+    speeds = velocities[possible]
+    targets = _unit_vectors(np.full(longitudes.size, theta), longitudes)
+    # One matrix-vector product per longitude keeps scalar tie-breaking.
+    dots = np.clip((vectors @ targets[:, :, None])[:, :, 0], -1.0, 1.0)
+    cross_norms = safe_norm(np.cross(vectors, targets[:, None, :]))
+    distances = np.arctan2(cross_norms, dots)
+    return [
+        float(speeds[i]) if row[i] <= max_distance else None
+        for row, i in zip(distances, np.argmin(distances, axis=1))
+    ]
+
+
+def wsa_source_grid(
+    wsa_result: dict[str, Any], rows: int = 12, columns: int = 24,
+) -> list[float | None] | None:
+    """Sample km/s at equal-area cell centers, south to north in row-major order.
+
+    Validate traces once and use the same local distance limit as a single
+    source-surface lookup. Uncovered cells remain None. An unusable source
+    returns None for the whole grid.
+    """
+    prepared = _validated_wsa_samples(wsa_result)
+    if prepared is None:
         return None
-    return float(velocities[nearest])
+    if any(
+        isinstance(size, (bool, np.bool_))
+        or not isinstance(size, (int, np.integer))
+        or size < 1
+        for size in (rows, columns)
+    ):
+        raise ValueError("source grid dimensions must be positive integers")
+    latitudes = [math.asin(-1 + (row + 0.5) * 2 / rows) for row in range(rows)]
+    longitudes = (np.arange(columns) + 0.5) * math.tau / columns
+    speeds = []
+    for latitude in latitudes:
+        # Bound temporary distance arrays as in the coverage calculation.
+        for start in range(0, columns, 128):
+            speeds.extend(_wsa_velocity_row(prepared, latitude, longitudes[start:start + 128]))
+    return speeds
 
 
 # ─── PFSS Cache ────────────────────────────────────────────────────────────────
