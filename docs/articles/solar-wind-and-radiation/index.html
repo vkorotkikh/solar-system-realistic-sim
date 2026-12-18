@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>What leaves the Sun? · Sun Model Lab</title>
+  <link rel="stylesheet" href="lab.css">
+  <script defer src="replay.js"></script>
+  <script defer src="lab.js"></script>
+</head>
+<body>
+  <header><div class="wrap">
+    <a class="brand" href="../inside-the-sun/index.html">Sun Model Lab</a>
+    <nav aria-label="Experiments"><a href="#wind">Wind</a><a href="#pulse">X-rays</a><a href="#surface">EUV</a></nav>
+  </div></header>
+  <main class="wrap">
+    <section id="wind">
+      <div>
+        <div class="tag">01 &nbsp; / &nbsp; Plasma in motion</div>
+        <h1>What leaves the <em>Sun?</em></h1>
+        <p class="lead">The specks mark the flow of solar wind. Each one represents a parcel of plasma containing many electrons and ions.</p>
+        <p>Watch a speck near the edge of the Sun. Viewed along its path it looks round. Seen from the side it leaves a short streak. Amber marks slower wind and blue marks faster wind.</p>
+        <p>In the simulator, turn on <strong>Display → Solar wind tracers</strong>. Try one simulated hour per second for a close look.</p>
+      </div>
+      <figure>
+        <video id="clip" aria-label="Wind streaming radially away from the rotating Sun" controls loop muted playsinline
+          preload="auto" poster="wind-enlarged.png" src="wind-enlarged.mp4"></video>
+        <div class="switch" role="group" aria-label="Sun scale">
+          <button aria-pressed="true" data-clip="wind-enlarged.mp4">Enlarged</button>
+          <button aria-pressed="false" data-clip="wind-realistic.mp4">Realistic</button>
+        </div>
+        <figcaption id="camera" aria-live="polite">Camera at 2.6 AU · 1 simulated day per second</figcaption>
+      </figure>
+      <div class="note wide"><strong>Where do the dots come from?</strong> The model samples 288 equal areas around the Sun. In this snapshot 267 had a magnetic trace close enough to estimate speed. Denser regions receive more tracers. This run used 3,205 tracers moving at 295–618 km/s. The camera and clock change between clips. Both clips use the same starting conditions with the rest of the scene hidden.</div>
+    </section>
+
+    <section id="pulse">
+      <div>
+        <div class="tag">02 &nbsp; / &nbsp; Soft X-rays</div>
+        <h2>Light gets there <em>first.</em></h2>
+        <p>Wind at 400 km/s takes over four days to reach Earth’s orbit. Light crosses the distance in about eight minutes.</p>
+        <p>Here a synthetic magnetic region heats a loop of plasma for 200 seconds. Move the slider to follow the X-ray pulse past Earth and the Moon, then out to Mars.</p>
+        <p>Earth and the Moon are close enough that their curves nearly coincide. Each step up the vertical axis multiplies the signal by 1,000.</p>
+      </div>
+      <figure>
+        <figcaption>Incoming X-rays · 0.1–0.8 nm · W/m²</figcaption>
+        <svg id="graph" width="100%" height="260" role="img" aria-label="The simulated X-ray peak reaches Earth and the Moon 700 seconds after heating starts, then Mars at 950 seconds."></svg>
+        <label for="elapsed">Time since heating began <output id="clock" for="elapsed"></output></label>
+        <input type="range" id="elapsed" min="0" max="1500" step="5" value="700">
+        <dl id="readings">
+          <div class="earth"><dt>Earth</dt><dd></dd></div>
+          <div class="moon"><dt>Moon</dt><dd></dd></div>
+          <div class="mars"><dt>Mars</dt><dd></dd></div>
+        </dl>
+      </figure>
+      <div class="note wide"><strong>How to read the pulse.</strong> The curves show incoming power on a surface facing the Sun above any atmosphere. This thermal model tracks heat, conduction and radiation. It omits spectral lines and assumes an unobstructed view of every loop. The synthetic event is independent of the animated flare effects.</div>
+    </section>
+
+    <section id="surface">
+      <div>
+        <div class="tag">03 &nbsp; / &nbsp; Extreme ultraviolet</div>
+        <h2>What reaches <em>the ground?</em></h2>
+        <p>At these wavelengths, the reference atmospheres of Earth and Mars absorb nearly all the direct light. On the airless Moon, the angle of the Sun makes a visible difference in the numbers.</p>
+        <p>Move the Sun toward the horizon. The same beam spreads over a larger area. Below the horizon the direct beam disappears.</p>
+      </div>
+      <figure>
+        <figcaption>Daily EUV reference · 10–91.2 nm · mW/m²</figcaption>
+        <table>
+          <thead><tr><th scope="col">World</th><th scope="col">Incoming</th><th scope="col">Ground</th></tr></thead>
+          <tbody>
+            <tr id="earth"><th scope="row">Earth</th><td></td><td></td></tr>
+            <tr id="moon"><th scope="row">Moon</th><td></td><td></td></tr>
+            <tr id="mars"><th scope="row">Mars</th><td></td><td></td></tr>
+          </tbody>
+        </table>
+        <label for="angle">Sun above horizon <output id="elevation" for="angle"></output></label>
+        <input id="angle" type="range" min="-90" max="90" value="90">
+        <div class="ends"><span>Below</span><span>Horizon</span><span>Overhead</span></div>
+        <p class="small">Incoming values face the Sun in space. Ground values use a flat surface at the same solar elevation on each world. The ≤ symbol marks a conservative upper limit under reference conditions.</p>
+      </figure>
+      <div class="note wide"><strong>A different experiment.</strong> These daily values come from a fit to <a href="https://lasp.colorado.edu/lisird/data/fism_daily_hr/">CU/LASP’s FISM2</a> model of the entire Sun. They already include active regions. Keep them separate from the loop calculation. The model omits terrain, eclipses and scattered light.</div>
+    </section>
+  </main>
+  <footer class="wrap">
+    <div class="tag">Methods &amp; data</div>
+    <p>All three examples use synthetic solar conditions. The X-ray replay starts at JD <span id="pulseDate"></span> TDB, sampled every five seconds. The wind clips and daily EUV comparison start at JD <span id="dailyDate"></span> TDB. These are simulation outputs with no live feeds or forecasts.</p>
+    <nav aria-label="Further reading">
+      <a href="https://science.nasa.gov/sun/what-is-the-solar-wind/">NASA on solar wind ↗</a>
+      <a href="https://lasp.colorado.edu/lisird/data/fism_daily_hr/">FISM2 daily spectra ↗</a>
+      <a href="../../solar-radiation.md">Calculation notes</a>
+    </nav>
+  </footer>
+</body>
+</html>
