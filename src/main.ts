@@ -21,6 +21,7 @@ import {
 } from './frontend/app/sceneAnnotations';
 import { createFrameLifecycle } from './frontend/app/frameLifecycle';
 import { applyViewportSizeOverride } from './frontend/app/sceneSetup';
+import { bindGraphicsResolution, savedRenderScale } from './frontend/app/graphicsResolution';
 import { renderPixelRatio } from './frontend/app/runtimeConfig';
 import {
   BufferGeometry,
@@ -148,6 +149,8 @@ const dom = {
   panelClose: elementById<HTMLButtonElement>('panel-close'),
   panelBackdrop: elementById<HTMLElement>('panel-backdrop'),
   canvas: elementById<HTMLCanvasElement>('space-canvas'),
+  resolution: elementById<HTMLSelectElement>('graphics-resolution'),
+  resolutionSize: elementById<HTMLElement>('resolution-size'),
   togglePlay: elementById<HTMLButtonElement>('toggle-play'),
   nowTime: elementById<HTMLButtonElement>('now-time'),
   timeScale: elementById<HTMLInputElement>('time-scale'),
@@ -332,7 +335,7 @@ function computePlanetMuAu3Day2(massKg: number | null | undefined): number {
 // ── Renderer, Scene, Camera, Controls ────────────────────────────────────────
 
 const sceneSetup = recovery.initialize(() => {
-  const runtimeUiConfig = createRuntimeUiConfig();
+  const runtimeUiConfig = createRuntimeUiConfig({ defaultRenderScale: savedRenderScale() });
   applyViewportSizeOverride({ viewportShell: dom.viewportShell, runtimeUiConfig });
   return { runtimeUiConfig, ...createSceneSetup({
     canvas: dom.canvas, runtimeUiConfig, initialZoomSensitivity: simState.zoomSensitivity, solarSystemMaxDistanceAu: 200
@@ -1413,18 +1416,27 @@ function updateCameraClipPlanes() {
   }
 }
 
+const resolution = bindGraphicsResolution(
+  dom.resolution, dom.resolutionSize, runtimeUiConfig, renderer.getContext(), resizeRenderer, startup.signal
+);
 function resizeRenderer() {
   if (startup.signal.aborted || !recovery.available) return;
   const w = dom.canvas.clientWidth;
   const h = dom.canvas.clientHeight;
   if (w <= 0 || h <= 0) return;
-  const pixelRatio = renderPixelRatio(runtimeUiConfig, window.devicePixelRatio);
-  if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
+  const requested = renderPixelRatio(runtimeUiConfig, window.devicePixelRatio);
+  const pixelRatio = resolution.ratio(requested, w, h);
+  if (renderer.getPixelRatio() !== pixelRatio) {
+    // A smaller viewport can lift a limit. Never apply its higher ratio to the old size.
+    if (runtimeUiConfig.renderScale === 2) renderer.setDrawingBufferSize(w, h, pixelRatio);
+    else renderer.setPixelRatio(pixelRatio);
+  }
   if (dom.canvas.width !== Math.floor(w * pixelRatio) || dom.canvas.height !== Math.floor(h * pixelRatio) || camera.aspect !== w / h) {
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
+  resolution.report(pixelRatio < requested);
 }
 let rendererResizeFrame = 0;
 window.addEventListener('resize', resizeRenderer);
