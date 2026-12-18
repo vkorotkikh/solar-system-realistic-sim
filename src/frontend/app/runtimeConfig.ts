@@ -4,7 +4,7 @@ export interface RuntimeUiConfig {
   /** Build-time opt-in for the real GONG field-line layer (ADR 0009); never read from the URL. */
   observedPfss: boolean;
 }
-export interface RuntimeConfigCreateArgs { search?: string; env?: Record<string, string | undefined>; pageOrigin?: string }
+export interface RuntimeConfigCreateArgs { defaultRenderScale?: 1 | 2; search?: string; env?: Record<string, string | undefined>; pageOrigin?: string }
 export function resolveBackendOrigin(configured: string | undefined, pageOrigin: string): string {
   const raw = configured?.trim() || pageOrigin;
   let url: URL;
@@ -22,7 +22,7 @@ export function resolveObservedPfssFlag(raw: string | undefined): boolean {
   if (value === '' || value === '0') return false;
   throw new Error('VITE_SOLAR_OBSERVED_PFSS must be 1, 0 or unset');
 }
-export function createRuntimeUiConfig({ search = typeof window === 'undefined' ? '' : window.location.search,
+export function createRuntimeUiConfig({ defaultRenderScale = 1, search = typeof window === 'undefined' ? '' : window.location.search,
   env = import.meta.env, pageOrigin = typeof window === 'undefined' ? 'http://localhost' : window.location.origin }: RuntimeConfigCreateArgs = {}): RuntimeUiConfig {
   const params = new URLSearchParams(search);
   function number(query: string, environment: string, fallback: number | null, min: number, max: number) {
@@ -36,7 +36,7 @@ export function createRuntimeUiConfig({ search = typeof window === 'undefined' ?
     backendOrigin: resolveBackendOrigin(env.VITE_BACKEND_ORIGIN, pageOrigin),
     uiWidth: number('uiWidth', 'VITE_UI_WIDTH', null, 160, 10_000),
     uiHeight: number('uiHeight', 'VITE_UI_HEIGHT', null, 160, 10_000),
-    renderScale: number('renderScale', 'VITE_RENDER_SCALE', 1, .5, 3)!,
+    renderScale: number('renderScale', 'VITE_RENDER_SCALE', defaultRenderScale, .5, 3)!,
     maxPixelRatio: number('maxPixelRatio', 'VITE_MAX_PIXEL_RATIO', 2, 1, 4)!,
     observedPfss: resolveObservedPfssFlag(env.VITE_SOLAR_OBSERVED_PFSS),
   };

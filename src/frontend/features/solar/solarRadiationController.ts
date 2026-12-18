@@ -19,7 +19,7 @@ export function createSolarRadiationController(
   });
 
   function visible() {
-    return !disposed && disclosure.open && !doc.hidden && !controls.inert;
+    return !disposed && disclosure.open && !doc.hidden && !disclosure.closest('[hidden], [inert]');
   }
 
   async function refresh() {
@@ -63,8 +63,12 @@ export function createSolarRadiationController(
   }
 
   const sync = () => restart();
-  const observer = new MutationObserver(sync);
-  observer.observe(controls, { attributes: true, attributeFilter: ['inert'] });
+  // The workspace can move the open disclosure into a tab panel after startup.
+  // Ignore sibling controls and the result rows the inspector itself hides.
+  const observer = new MutationObserver(changes => {
+    if (changes.some(change => change.target.contains(disclosure))) sync();
+  });
+  observer.observe(controls, { subtree: true, attributes: true, attributeFilter: ['hidden', 'inert'] });
   disclosure.addEventListener('toggle', sync);
   doc.addEventListener('visibilitychange', sync);
   sync();

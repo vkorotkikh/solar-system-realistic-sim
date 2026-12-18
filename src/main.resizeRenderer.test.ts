@@ -45,7 +45,8 @@ function fixture({ ratio = 2, dpr = 2, scale = 1, max = 2 } = {}) {
     // The native probe independently checks this installed Three call chain.
     setPixelRatio: vi.fn((value: number) => { currentRatio = value; renderer.setSize(width, height, false); }),
   };
-  const run = loadResize({ startup, recovery, dom: { canvas }, camera, window, runtimeUiConfig, renderPixelRatio, renderer });
+  const resolution = { ratio: (requested: number) => requested, report: vi.fn() };
+  const run = loadResize({ resolution, startup, recovery, dom: { canvas }, camera, window, runtimeUiConfig, renderPixelRatio, renderer });
   return { run, canvas, camera, projection, startup, recovery, window, renderer, externalRatio: (value: number) => { currentRatio = value; } };
 }
 

@@ -8,6 +8,7 @@ import { test, expect } from 'vitest';
 import * as THREE from 'three';
 import { createSolarSystemCatalog } from '../src/sim/catalog.ts';
 import { createBodyIdResolver } from '../src/frontend/app/stateStore.ts';
+import { PlanetQuadtree as EarthQuadtree } from '../src/frontend/features/earth/quadtreeLOD.ts';
 import { PlanetQuadtree } from '../src/frontend/features/planetary/quadtreeLOD.ts';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -37,7 +38,7 @@ const moon = catalog.bodies.find(body => body.parentId === 'earth' && body.name 
 const byId = id => catalog.bodies.find(body => body.id === id);
 const otherMoon = catalog.bodies.find(body => body.name === 'Ganymede');
 
-function withScene({ bodies = [byId('earth'), moon, byId('mars'), otherMoon], showMoons = shippedShowMoons, realistic = false } = {}, inspect) {
+function withScene({ bodies = [byId('earth'), moon, byId('mars'), otherMoon], showMoons = shippedShowMoons, realistic = false, legacyEarth = false } = {}, inspect) {
   const owned = new Set();
   const ownDisposable = resource => { owned.add(resource); return resource; };
   const camera = new THREE.PerspectiveCamera();
@@ -48,7 +49,7 @@ function withScene({ bodies = [byId('earth'), moon, byId('mars'), otherMoon], sh
     moon: ownDisposable(new THREE.SphereGeometry(1, 8, 6)),
   };
   const binding = {
-    ...THREE, PlanetQuadtree, ownDisposable, camera, geometryCache,
+    ...THREE, PlanetQuadtree, EarthQuadtree, earthFeatures: { globe: !legacyEarth }, ownDisposable, camera, geometryCache,
     catalog: { bodies }, showMoons, isEarthMoonBody: resolver.isEarthMoonBody,
     simState: { useRealisticScale: realistic }, BODY_LOCAL_SPIN_AXIS: new THREE.Vector3(0, 1, 0),
     PLANET_COLORS: {}, bodyNodes: new Map(), bodyMeshes: new Map(), bodySpinGroups: new Map(), labels: [],
@@ -116,7 +117,7 @@ test('forced-visible maps, group, leaf identities and nonrecursive pick remain c
 
 for (const [id, type, relief] of [['earth', 0, 0.02], ['mars', 2, 0.06]]) {
   test(`${id} keeps actual quadtree material, canonical identity and radius`, () => {
-    withScene({showMoons: true}, runtime => {
+    withScene({showMoons: true, legacyEarth: true}, runtime => {
       const mesh = runtime.bodyMeshes.get(id), tree = mesh.userData.quadtree;
       expect(mesh.userData.isQuadtree).toBe(true);
       expect(tree.material.defines.PLANET_TYPE).toBe(type);
@@ -137,5 +138,16 @@ test('another actual moon keeps the unchanged simple sphere path', () => {
     expect(mesh.material.roughness).toBe(0.9);
     expect(mesh.userData.bodyId).toBe(otherMoon.id);
     expect(mesh.scale.x).toBe(otherMoon.displayRadiusAu);
+  });
+});
+
+test('Earth alone uses the WGS84 tree within the existing AU scene and spin hierarchy', () => {
+  withScene({}, runtime => {
+    const mesh = runtime.bodyMeshes.get('earth');
+    expect(mesh.userData.quadtree).toBeInstanceOf(EarthQuadtree);
+    expect(mesh.userData.bodyId).toBe('earth');
+    expect(runtime.bodySpinGroups.get('earth').children).toContain(mesh);
+    expect(mesh.scale.x).toBeCloseTo(byId('earth').displayRadiusAu / 6371, 15);
+    expect(runtime.bodyMeshes.get('mars').userData.quadtree).toBeInstanceOf(PlanetQuadtree);
   });
 });

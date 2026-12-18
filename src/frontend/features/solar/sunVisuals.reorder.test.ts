@@ -59,7 +59,11 @@ describe('coronal snapshot changes', () => {
     }
   });
 
-  it.each(['reversed', 'disjoint'])('keeps the drawn frame at blend start for 180 %s IDs', mode => {
+  it.each([
+    { mode: 'reversed', featureLimit: 480 },
+    { mode: 'disjoint', featureLimit: 480 },
+    { mode: 'disjoint', featureLimit: 220 }
+  ])('keeps the drawn frame for 180 $mode IDs with a $featureLimit entry limit', ({ mode, featureLimit }) => {
     const currentFeatureSet = snapshot();
     const target = snapshot(mode === 'disjoint');
     if (mode === 'reversed') target.features.reverse();
@@ -70,7 +74,7 @@ describe('coronal snapshot changes', () => {
     const draw = (targetFeatureSet: SolarFeatureSet | null, elapsedMs: number) => {
       const timeSec = 15 + elapsedMs / 1000;
       const blendView = buildSolarFeatureBlendView({
-        currentFeatureSet, targetFeatureSet, featureLimit: 480,
+        currentFeatureSet, targetFeatureSet, featureLimit,
         blendStartMs: 15000, blendDurationMs: 1500, nowMs: 15000 + elapsedMs
       });
       updateSunCoronalLoopsFromBlendView(group, blendView, SOLAR_RADIUS_AU, 144, timeSec);
@@ -95,7 +99,7 @@ describe('coronal snapshot changes', () => {
     try {
       const before = draw(null, 0);
       expect(before.lines).toHaveLength(144);
-      expect(before.colors.some(value => value > 0)).toBe(true);
+      expect(before.colors.some((value, i) => i % 4 !== 3 && value > 0)).toBe(true);
       const start = draw(target, 0);
       expect(start.lines).toHaveLength(before.lines.length);
       before.lines.forEach((line, i) => expect(start.lines[i]).toEqual(line));
@@ -113,9 +117,9 @@ describe('coronal snapshot changes', () => {
           && line.opacity >= 0 && line.opacity <= 1)).toBe(true);
         expect(frame.positions).toHaveLength(3 * poolSize);
         expect(frame.positions.every(Number.isFinite)).toBe(true);
-        expect(frame.colors).toHaveLength(3 * poolSize);
+        expect(frame.colors).toHaveLength(4 * poolSize);
         expect(frame.colors.every(value => value >= 0 && value <= 1)).toBe(true);
-        expect(frame.colors.some(value => value > 0)).toBe(true);
+        expect(frame.colors.some((value, i) => i % 4 !== 3 && value > 0)).toBe(true);
         if (ms === 1500) expect(frame.lines).toHaveLength(144);
       }
     } finally {

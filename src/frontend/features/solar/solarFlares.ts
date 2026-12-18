@@ -423,7 +423,7 @@ export class SolarFlareManager {
         candidates.sort((a, b) => b.score - a.score);
 
         let spawned = 0;
-        for (const candidate of candidates.slice(0, 6)) {
+        for (const candidate of candidates) {
             if (this.events.length >= this.maxEvents) break;
             const { id } = candidate;
             if (this.launchedAtEpoch.has(id)) continue;

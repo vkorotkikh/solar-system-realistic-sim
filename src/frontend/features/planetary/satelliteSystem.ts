@@ -1,6 +1,7 @@
 import {
   BufferGeometry,
   CanvasTexture,
+  CircleGeometry,
   Color,
   DynamicDrawUsage,
   Float32BufferAttribute,
@@ -12,6 +13,8 @@ import {
   Mesh,
   MeshBasicMaterial,
   Object3D,
+  Quaternion,
+  Sphere,
   Sprite,
   SpriteMaterial,
   SphereGeometry,
@@ -23,6 +26,7 @@ import {
   julianDateFromUnixMs,
   utcJulianDateToTdb
 } from '../../../constants';
+import { EARTH_RADIUS_KM, earthOrbitRadiusAu, type EarthScale } from '../earth/earthScale';
 import {
   PRIMARY_MODELS,
   meanMotionFromSemimajorAxis,
@@ -105,8 +109,17 @@ interface SatelliteWorkerSnapshotMessage {
 type SatelliteWorkerMessage = SatelliteWorkerReadyMessage | SatelliteWorkerSnapshotMessage;
 
 interface SatelliteViewState {
-  camera?: { fov: number; position: Vector3 };
+  camera?: { fov: number; position: Vector3; quaternion?: Quaternion; zoom?: number; aspect?: number };
   viewportHeight?: number;
+  /** The final, post-controls Earth conversion for this frame. Never passed into propagation. */
+  earthScale?: EarthScale | null;
+}
+
+interface TrailSamples {
+  first: number;
+  useJ2: boolean;
+  kmPerAu: number;
+  raw: Float64Array;
 }
 
 interface OrbitalSatelliteSystemOptions {
@@ -574,6 +587,16 @@ export class OrbitalSatelliteSystem {
   dataNote: string | null = null;
   orbitLinesClamped: boolean;
   radialOffsetAu = 0;
+  /** At least one compressed marker needed a display-only lift above the cloud shell. */
+  altitudeExaggerated = false;
+  /** Positive view depth in AU for the closest marker inside the camera frustum. */
+  nearestForegroundAu = Infinity;
+  private earthScale: EarthScale | null = null;
+  private readonly trails = new Map<Line, TrailSamples>();
+  private readonly disc = new CircleGeometry(1, 16);
+  private readonly facing = new Quaternion();
+  private readonly markerScale = new Vector3();
+  private readonly viewFromLayer = new Matrix4();
 
   constructor({
     primaryId = 'earth',
@@ -807,6 +830,7 @@ export class OrbitalSatelliteSystem {
 
   buildSceneObjects(): void {
     this.group.clear();
+    this.trails.clear();
     this.meshById.clear();
     this.meshByIndex.length = 0;
     this.orbitLineById.clear();
@@ -837,7 +861,7 @@ export class OrbitalSatelliteSystem {
   buildInstancedMarkers(): void {
     const material = new MeshBasicMaterial({
       color: new Color('#ffffff'),
-      vertexColors: true,
+      // setColorAt supplies the instance colour. Neither geometry has vertex colours.
       transparent: true // fully opaque, but drawn after Earth's clouds (see CLOUD_RENDER_ORDER)
     });
     const instancedMesh = new InstancedMesh(this.markerGeometry, material, this.satellites.length);
@@ -898,7 +922,11 @@ export class OrbitalSatelliteSystem {
   }
 
   createOrbitLine(satellite: NormalizedSatellite): Line {
-    const segments = satellite.category === 'geo' ? 220 : satellite.category === 'nrho' ? 280 : 180;
+    // A 256-segment circle sags 0.48 km between vertices at cloud height. Allow
+    // for faster sweep at perigee, with a bounded budget for eccentric catalogues.
+    const segments = this.primaryId === 'earth'
+      ? Math.min(4096, 2 * Math.ceil(128 * Math.sqrt(1 + satellite.e) / (1 - satellite.e) ** 1.5))
+      : satellite.category === 'geo' ? 220 : satellite.category === 'nrho' ? 280 : 180;
     const positions = new Float32Array((segments + 1) * 3);
     const point = new Vector3();
     const periodDays = satellite.meanMotionRevDay > 0 ? 1 / satellite.meanMotionRevDay : 1;
@@ -912,7 +940,9 @@ export class OrbitalSatelliteSystem {
     }
 
     const geometry = new BufferGeometry();
-    geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+    const attribute = new Float32BufferAttribute(positions, 3);
+    if (this.primaryId === 'earth') attribute.setUsage(DynamicDrawUsage);
+    geometry.setAttribute('position', attribute);
 
     return new Line(
       geometry,
@@ -937,6 +967,7 @@ export class OrbitalSatelliteSystem {
 
   /** Move markers and orbit lines outward by a fixed distance so they clear an enlarged primary. */
   setRadialOffsetAu(offsetAu: number): void {
+    this.trails.clear();
     this.radialOffsetAu = Math.max(0, offsetAu);
     for (const line of this.orbitLineById.values()) {
       const attribute = line.geometry.getAttribute('position');
@@ -953,16 +984,19 @@ export class OrbitalSatelliteSystem {
 
   dispose(): void {
     this.disableWorker();
+    this.trails.clear();
     this.group.parent?.remove(this.group);
     this.group.traverse((object) => {
       const { geometry, material } = object as Mesh;
-      geometry?.dispose();
+      if (object instanceof InstancedMesh) object.dispose();
+      if (geometry !== this.markerGeometry && geometry !== this.disc) geometry?.dispose();
       for (const entry of Array.isArray(material) ? material : material ? [material] : []) {
         (entry as SpriteMaterial).map?.dispose();
         entry.dispose();
       }
     });
     this.markerGeometry.dispose();
+    this.disc.dispose();
     this.group.clear();
   }
 
@@ -1101,7 +1135,16 @@ export class OrbitalSatelliteSystem {
   }
 
   applyMarkerPositionByIndex(index: number, x: number, y: number, z: number): void {
-    if (this.radialOffsetAu > 0) {
+    if (this.earthScale) {
+      const range = Math.hypot(x, y, z);
+      const drawn = earthOrbitRadiusAu(this.earthScale, range);
+      const nominal = this.earthScale.radiusAu + Math.max(0, range - EARTH_RADIUS_KM / AU_KM);
+      if (drawn > nominal + Number.EPSILON) this.altitudeExaggerated = true;
+      const ratio = drawn / (range || 1);
+      x *= ratio;
+      y *= ratio;
+      z *= ratio;
+    } else if (this.radialOffsetAu > 0) {
       const scale = 1 + this.radialOffsetAu / (Math.hypot(x, y, z) || 1);
       x *= scale;
       y *= scale;
@@ -1129,6 +1172,100 @@ export class OrbitalSatelliteSystem {
     this.markerInstancedMesh.instanceMatrix.needsUpdate = true;
   }
 
+  /** One period centred on the displayed JD. J2 precession leaves an open trail
+   * at the opposite side of the orbit, so never connect its two ends. */
+  private updateEarthTrails(jd: number, scale: EarthScale): void {
+    for (const [id, line] of this.orbitLineById) {
+      const index = this.markerIndexById.get(id)!;
+      const base = index * 3;
+      const satellite = this.satellites[index];
+      const attribute = line.geometry.getAttribute('position');
+      const count = attribute.count - 1; // Reserve one vertex for the marker at the exact frame time.
+      const middle = count / 2;
+      const rate = (count - 1) * satellite.meanMotionRevDay;
+      const first = Math.floor((jd - satellite.epochJd) * rate) + 1 - middle;
+      let samples = this.trails.get(line);
+      if (!samples) {
+        // Keep the original epoch sketch for callers that leave the Earth view.
+        line.userData.trueLoop ??= Float32Array.from(attribute.array);
+        samples = { first: NaN, useJ2: this.useJ2, kmPerAu: NaN, raw: new Float64Array(count * 3) };
+        this.trails.set(line, samples);
+      }
+
+      // Slide the raw time window in either direction. Most frames only move
+      // the marker. A scale change needs a new projection but no Kepler solves.
+      const raw = samples.raw;
+      const shift = this.useJ2 === samples.useJ2 ? first - samples.first : NaN;
+      const reuse = Math.abs(shift) < count ? count - Math.abs(shift) : 0;
+      if (shift !== 0 || scale.kmPerAu !== samples.kmPerAu) {
+        if (reuse && shift > 0) raw.copyWithin(0, shift * 3);
+        if (reuse && shift < 0) raw.copyWithin(-shift * 3, 0, reuse * 3);
+        const point = this.positionScratch;
+        const start = shift > 0 ? reuse : 0;
+        for (let i = start; i < start + count - reuse; i++) {
+          const t = satellite.epochJd + (first + i) / rate;
+          propagateAroundPrimary(satellite, t, this.useJ2, this.primaryModel, point);
+          point.toArray(raw, i * 3);
+        }
+        for (let i = 0; i < count; i++) {
+          point.fromArray(raw, i * 3);
+          point.setLength(earthOrbitRadiusAu(scale, point.length()));
+          attribute.setXYZ(i < middle ? i : i + 1, point.x, point.y, point.z);
+        }
+        samples.first = first;
+        samples.useJ2 = this.useJ2;
+        samples.kmPerAu = scale.kmPerAu;
+        const bound = line.geometry.boundingSphere ??= new Sphere();
+        bound.center.set(0, 0, 0);
+        bound.radius = earthOrbitRadiusAu(scale, satellite.aKm * (1 + satellite.e) / AU_KM) * 1.000001;
+      } else if (attribute.getX(middle) === this.currentPositionsAu[base] &&
+          attribute.getY(middle) === this.currentPositionsAu[base + 1] &&
+          attribute.getZ(middle) === this.currentPositionsAu[base + 2]) {
+        continue;
+      }
+      attribute.setXYZ(middle, this.currentPositionsAu[base], this.currentPositionsAu[base + 1], this.currentPositionsAu[base + 2]);
+      attribute.needsUpdate = true;
+    }
+  }
+
+  /** A readable marker can span hundreds of local km in the enlarged view.
+   * Keep every pixel at the centre's view depth, so a giant sphere cannot poke
+   * through a ridge. The Earth node is a rigid transform in the host AU scene. */
+  private projectEarthMarkers(view: SatelliteViewState): void {
+    const camera = view.camera;
+    const height = view.viewportHeight ?? 0;
+    if (!camera?.quaternion || !(height > 0)) return;
+    const slope = Math.tan(camera.fov * Math.PI / 360) / (camera.zoom ?? 1);
+    const pixelRadius = this.markerPixelSize?.preferred ?? 3;
+    this.group.getWorldQuaternion(this.facing).invert().multiply(camera.quaternion);
+    const viewFromLayer = this.viewFromLayer.makeRotationFromQuaternion(camera.quaternion)
+      .setPosition(camera.position).invert().multiply(this.group.matrixWorld);
+    const instances = this.markerInstancedMesh;
+    if (instances) instances.geometry = this.disc;
+    for (let index = 0; index < this.satellites.length; index++) {
+      const marker = this.meshByIndex[index];
+      const position = marker?.position ?? this.positionScratch.fromArray(this.currentPositionsAu, index * 3);
+      const point = this.markerWorldPositionScratch.copy(position).applyMatrix4(viewFromLayer);
+      const depth = -point.z;
+      const radius = 2 * slope * Math.abs(depth) * pixelRadius / height;
+      if (depth > 0 && Math.abs(point.x) <= depth * slope * (camera.aspect ?? 1) + radius &&
+          Math.abs(point.y) <= depth * slope + radius) {
+        this.nearestForegroundAu = Math.min(this.nearestForegroundAu, depth);
+      }
+      if (instances) {
+        this.markerScale.setScalar(radius);
+        instances.setMatrixAt(index, this.matrixScratch.compose(position, this.facing, this.markerScale));
+      } else if (marker) {
+        if (marker instanceof Mesh) {
+          marker.geometry = this.disc;
+          marker.quaternion.copy(this.facing);
+        }
+        marker.scale.setScalar(radius);
+      }
+    }
+    this.flushMarkerPositionUpdates();
+  }
+
   applyScreenSpaceMarkerScaling(viewState: SatelliteViewState | null): void {
     if (this.markerInstancedMesh || !this.markerPixelSize) return;
     const camera = viewState?.camera ?? null;
@@ -1151,10 +1288,24 @@ export class OrbitalSatelliteSystem {
   update(jd: number, viewState: SatelliteViewState | null = null): void {
     if (!this.initialized) return;
 
+    const earthScale = this.primaryId === 'earth' ? viewState?.earthScale ?? null : null;
+    if (this.earthScale && !earthScale) {
+      this.setRadialOffsetAu(this.radialOffsetAu);
+      if (this.markerInstancedMesh) this.markerInstancedMesh.geometry = this.markerGeometry;
+      for (const marker of this.meshByIndex) {
+        if (marker instanceof Mesh) marker.geometry = this.markerGeometry;
+        marker.scale.setScalar(this.currentMarkerScaleAu);
+      }
+    }
+    this.earthScale = earthScale;
+    this.nearestForegroundAu = Infinity;
+    this.altitudeExaggerated = false;
     this.updateJdRateEstimate(jd);
 
     let usedWorkerSnapshot = false;
-    if (this.useWorkerPropagation && this.workerReady) {
+    // The small Earth foreground batch uses the exact displayed epoch, avoiding
+    // the worker's finite interpolation chord error at low altitude.
+    if (!earthScale && this.useWorkerPropagation && this.workerReady) {
       usedWorkerSnapshot = this.applyWorkerSnapshot(jd);
       this.requestWorkerSnapshot(jd);
     }
@@ -1168,6 +1319,8 @@ export class OrbitalSatelliteSystem {
       this.flushMarkerPositionUpdates();
     }
 
-    this.applyScreenSpaceMarkerScaling(viewState);
+    if (earthScale && this.showOrbits) this.updateEarthTrails(jd, earthScale);
+    if (earthScale && viewState?.camera?.quaternion) this.projectEarthMarkers(viewState);
+    else this.applyScreenSpaceMarkerScaling(viewState);
   }
 }

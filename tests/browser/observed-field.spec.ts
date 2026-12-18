@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect as baseExpect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import { retireWebGlPage } from './webgl-cleanup';
 
@@ -6,6 +6,10 @@ import { retireWebGlPage } from './webgl-cleanup';
 // chromium-observed project, on a second dev server built with VITE_SOLAR_OBSERVED_PFSS=1. The
 // backend route is mocked; the golden sidecar is the contract the backend tests also check.
 test.describe.configure({ timeout: 150_000 });
+// The label and the chip are rewritten by a frame stage, so every check here waits for a painted
+// frame. On CI's software GL a frame can take longer than the default 8 s: one run painted twice in
+// 9.7 s around a jump, and the frame after the jump missed the deadline. A failing check still fails.
+const expect = baseExpect.configure({ timeout: 20_000 });
 test.afterEach(async ({ page }) => { await retireWebGlPage(page); });
 
 const BACKEND = 'http://127.0.0.1:9142';

@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "model": "single-scattering-exponential-rgb-v1",
+  "encoding": "little-endian-float16",
+  "width": 256,
+  "height": 128,
+  "channels": [
+    "rayleighOpticalLengthKm",
+    "mieOpticalLengthKm"
+  ],
+  "coordinates": "x=sqrt((mu-muHorizon)/(1-muHorizon)); y=sqrt(heightKm/topKm); endpoint grid",
+  "referenceRadiusKm": 6378.137,
+  "topKm": 100.0,
+  "rayleighScaleHeightKm": 8,
+  "mieScaleHeightKm": 1.2,
+  "rayleighScatteringPerKm": [
+    0.005802,
+    0.013558,
+    0.0331
+  ],
+  "mieScatteringPerKm": 0.003996,
+  "mieExtinctionPerKm": 0.00444,
+  "miePhaseG": 0.8,
+  "solarIrradiance": [
+    1,
+    1,
+    1
+  ],
+  "integration": {
+    "method": "midpoint",
+    "steps": 512
+  },
+  "bytes": 131072,
+  "sha256": "c66c9e1ef1e077b31b88d84e512f24ec9ac00a22acec66eccd486c777fbb2d6f",
+  "sources": [
+    "https://ebruneton.github.io/precomputed_atmospheric_scattering/atmosphere/demo/demo.cc.html",
+    "https://ebruneton.github.io/precomputed_atmospheric_scattering/atmosphere/functions.glsl.html",
+    "https://sebh.github.io/publications/egsr2020.pdf"
+  ],
+  "sourceReadDate": "2026-12-14",
+  "appearance": "illustrative; normalized white sunlight, no radiometric display calibration",
+  "limitations": [
+    "solar optical depths use a sphere of WGS84 equatorial radius; view geometry uses WGS84",
+    "no ozone, multiple scattering, refraction or aerosol weather",
+    "no clouds or terrain occlusion in solar optical depth; ellipsoid shadow only",
+    "not a measured sky or climate model"
+  ]
+}

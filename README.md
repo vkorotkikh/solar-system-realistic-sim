@@ -12,6 +12,7 @@ backend configuration.
 - **423 moons** from the NASA/JPL satellite mean-elements table, behind a Moons switch that is on by default. All 423 use fitted JPL Horizons models for 2000–2050, preloaded at startup; outside those years the status bar says the moons are approximate. At enlarged scale each moon keeps its true altitude above its enlarged planet
 - **Synthetic Sun visualization** with physically inspired surface, corona, flare, magnetic-field and solar-wind layers; these are models, not a calibrated observation reconstruction
 - **SMBH/AGN experiments** with transient timelines and exotic hypothesis-model displays
+- **Resolution** in the controls panel switches the scene between Standard and Enhanced without resetting the camera. Enhanced doubles each drawing dimension where supported. The readout shows the actual pixel dimensions and indicates when the display or graphics limits restrict the increase. The browser remembers your choice. An explicit `renderScale` URL parameter or `VITE_RENDER_SCALE` setting takes priority on startup.
 - **Adjustable simulation clock** with pause, reverse, time-warp, and a Now control
 - **6,000 procedural background stars**, rather than catalog proper-motion or survey-sky rendering
 - **Asteroid belt** targeting 50,000 displayed objects from an accepted Phase 1 subset of up to 100,000 source rows, with deterministic procedural fallback. If the catalog takes longer than 10 s, the page starts with the procedural belt and swaps in the catalog when it arrives; the status bar says which is drawn
@@ -209,6 +210,12 @@ curl -X POST http://127.0.0.1:8042/planner/vehicle-check \
   -H 'Content-Type: application/json' \
   -d '{"burns_km_s": [3.71, 2.04], "payload_mass_kg": 6500, "stages": [{"name": "main", "dry_mass_kg": 6500, "propellant_mass_kg": 18000, "isp_s": 360}]}'
 ```
+
+In place of `stages`, the vehicle check takes `"vehicle_id": "starship-block3-ship"`:
+a ship of the flight catalog (`backend/flight/catalog.json`), checked with full
+tanks as one stage. `POST /mission/plan` takes the same field in place of
+`vehicle`. An unknown id, or an id sent together with a typed-in vehicle,
+answers 422.
 
 **Torch ships.** A search can also be flown by a ship that thrusts the whole
 way: it accelerates, flips at about the middle and decelerates, like the drives
@@ -496,7 +503,7 @@ Search and focus the bodies rendered by the page, including all 423 moons while 
 
 ### Planet visuals
 
-- **Earth**: NASA Blue Marble: Next Generation colour (August 2004, 8192 px), relief shading from NOAA ETOPO 2022, sun glint on water from a Natural Earth mask and NASA's cloud map on a thin shell (cleared over polar ice poleward of 60°, where NASA's composite reads ice as cloud), all preloaded at startup; the globe itself stays smooth
+- **Earth**: NASA Blue Marble: Next Generation colour (August 2004, 8192 px), relief shading from NOAA ETOPO 2022, sun glint on water from a Natural Earth mask and NASA's cloud map on a thin shell (cleared over polar ice poleward of 60°, where NASA's composite reads ice as cloud), all preloaded at startup; the default WGS84 ellipsoid uses adaptive patches in the Solar System scene. Append `?earthModel=legacy` to compare the original globe
 - **Earth's Moon**: quadtree terrain from NASA's CGI Moon Kit (LROC colour and LOLA elevation), preloaded at startup and uploaded to the GPU on arrival
 - **Mars**: a NASA/USGS colour map, preloaded the same way; its terrain stays procedural, because no elevation map ships
 - **Named moons**: eight USGS-hosted maps, with generated maps for the rest
@@ -504,13 +511,25 @@ Search and focus the bodies rendered by the page, including all 423 moons while 
 - **Other planets and Pluto**: colored sphere materials
 - Axial tilt and spin use the rendered bodies' orientation metadata
 
-The retained live cloud module is not assembled by this entry; Earth's clouds come from a fixed NASA map. The page also has no Saturn-ring or oblate-body assembly. Repository assets and alternative renderers are not a claim that the page displays them.
+[Install the detailed Earth pack](docs/earth-terrain-setup.md) to load measured terrain, higher resolution imagery, inland water and ice automatically in Solar System. The first frame uses the bundled global maps. The display controls report loading progress and offer a retry if loading fails. Use `?earthTerrain=off` to skip all pack requests.
+
+If the optional GLO-90 pack is installed, zooming in streams finer land elevations near the camera. Coverage and available GPU memory determine which detail can be shown. Use `?earthTiles=off` to keep the base terrain and disable finer streaming. There is no change to imagery resolution.
+
+Choose Earth and **Follow** to descend directly in Solar System. Pause time to inspect the surface. Use the wheel, a two-finger pinch, the canvas plus and minus keys or the camera buttons. Below 1,000 km, drag to move over the ground and use Shift or right drag to tilt. Zoom back out above 1,200 km to return to orbit.
+
+**Free flight** in the camera controls lets you look around by dragging. Use the arrow keys to fly and Page Up or Page Down to change altitude. Hold Shift for speed. Close inspection depends on verified data and depth support. Without a local pack the camera stops 400 km above the reference surface. Terrain sample spacing limits the detail you can see.
+
+The night side uses NASA Black Marble lights. Atmospheric scattering and night lights load independently after the first frame. Use `?earthLighting=off` to isolate the base renderer. See [NOTICE.md](NOTICE.md) for data sources.
+
+The **Earth** tab isolates this same 3D surface and keeps the current simulation time. Choose **Solar System** to return to your previous camera and selection. Open `?tab=earth` for the focused view or use `?earthWorkspace=off` to keep direct navigation only. Both views share the terrain downloads. Surface deformation and impact experiments remain in the separate Earth project.
+
+The retained live cloud module is not assembled by this entry; Earth's clouds come from a fixed NASA map. The page also has no Saturn-ring assembly. Repository assets and alternative renderers are not a claim that the page displays them.
 
 ### Solar model
 
 The Sun combines a synthetic solar-state model with a custom Three.js renderer. The surface uses measured limb-darkening curves, a warm display palette and granulation that adapts to zoom. The chromosphere, corona, magnetic field, Parker spiral and localized flare loops use distinct layers. The animated eruptions remain illustrative. The **Solar radiation** inspector separately models heating and cooling in synthetic magnetic loops and estimates incoming soft X-rays and extreme ultraviolet (EUV) at Earth, the Moon and Mars. It reports direct surface limits and a separate daily EUV reference. The model does not solve magnetic reconnection or predict real flares.
 
-[Inside the new Sun](docs/articles/inside-the-sun/index.html) explains the physics and rendering changes. [Compare seven before-and-after views](records/audits/2026-12-17-sun-model-cf6935d-evidence/compare.html) in a browser.
+[Compare seven before-and-after views of the Sun](docs/articles/inside-the-sun/README.md) directly on GitHub. For the interactive slider, open `docs/articles/inside-the-sun/compare.html` in a browser from a checkout. The illustrated article in the same folder, `index.html`, explains the physics and rendering changes.
 
 Solar forcing is currently synthetic. `hybrid` falls back with `disabled_unvalidated`; `data_driven` is rejected with HTTP 503 (`solar_observed_input_unavailable`). Realtime feeds supply context/source metadata. The AIA proxy supplies raw viewport imagery that is not eligible for Sun-surface rendering. The channel selector does not bypass the validated surface/forcing contracts or enable observation-texture blending.
 

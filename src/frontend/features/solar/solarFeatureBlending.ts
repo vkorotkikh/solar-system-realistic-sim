@@ -1,4 +1,11 @@
+import { captureSolarSlots, type SolarDisplaySlots } from './solarFeatureSlots';
+
 export type SolarArcPoint = [number, number, number];
+
+// Rates multiply the feature speed factor. Line phases are in radians and
+// particle phase is in turns along the arc.
+const phaseRates = { flow: 1.6, wobble: 0.9, flicker: 0.8, particle: 0.08 };
+type Oscillator = keyof typeof phaseRates;
 
 export interface SolarFeature {
   id: string;
@@ -7,6 +14,8 @@ export interface SolarFeature {
   /** Density-weighted display intensity. Separate from brightness-driven motion. */
   emission?: number;
   speedFactor: number;
+  /** Presentation state carried only by an interrupted transition. */
+  phaseOffsets?: Record<Oscillator, number>;
   peakExtent: number;
   arc: SolarArcPoint[];
 }
@@ -14,6 +23,8 @@ export interface SolarFeature {
 export interface SolarFeatureSet {
   features: SolarFeature[];
   featureById: Map<string, SolarFeature>;
+  /** Only the source of a restarted blend has partially faded slots. */
+  displaySlots?: SolarDisplaySlots;
   activityIndex: number | null;
   epochJd: number;
 }
@@ -81,6 +92,30 @@ export function finiteOrNull(value: unknown): number | null {
 
 export function lerpNumber(a: number, b: number, t: number): number {
   return a + (b - a) * t;
+}
+
+// Anchor the shortest turn at blend start. The interpolated speed accounts
+// for elapsed time, but the fractional part of that turn survives a restart.
+function phaseOffset(entry: SolarFeatureBlendEntry, key: Oscillator, alpha: number, startSec: number): number {
+  const { fromFeature: from, toFeature: to } = entry;
+  const origin = from.phaseOffsets?.[key] ?? 0;
+  if (from === to || alpha <= 0) return origin;
+  const target = to.phaseOffsets?.[key] ?? 0;
+  if (alpha >= 1) return target;
+  const period = key === 'particle' ? 1 : Math.PI * 2;
+  const speedChange = (finiteOrNull(to.speedFactor) ?? 0.2) - (finiteOrNull(from.speedFactor) ?? 0.2);
+  const delta = startSec * phaseRates[key] * speedChange + target - origin;
+  const turns = Math.round(delta / period);
+  return lerpNumber(origin, target - period * turns, alpha) % period;
+}
+
+export function solarFeaturePhase(
+  entry: SolarFeatureBlendEntry, key: Oscillator, timeSec: number, alpha: number, startSec: number
+): number {
+  const from = finiteOrNull(entry.fromFeature.speedFactor) ?? 0.2;
+  const to = finiteOrNull(entry.toFeature.speedFactor) ?? 0.2;
+  const speed = lerpNumber(from, to, alpha);
+  return timeSec * phaseRates[key] * speed + phaseOffset(entry, key, alpha, startSec);
 }
 
 /** Smoothstep progress of a blend started at `startMs`; 1 once `durationMs` has passed. */
@@ -497,31 +532,41 @@ export function buildSolarFeatureBlendView({
   };
 }
 
+function materializeArc(entry: SolarFeatureBlendEntry, alpha: number): SolarArcPoint[] {
+  const from = entry.fromFeature.arc, to = entry.toFeature.arc;
+  if (from === to) return from;
+
+  const count = Math.max(from.length, to.length);
+  const arc: SolarArcPoint[] = [];
+  for (let i = 0; i < count; i++) {
+    const sampled = sampleSolarFeatureEntryPoint(entry, i / (count - 1), alpha);
+    if (sampled) arc.push(sampled);
+  }
+  return arc;
+}
+
 export function materializeSolarFeatureSetFromBlendView(
   blendView: SolarFeatureBlendView | null | undefined,
   fallbackEpochJd: number
 ): SolarFeatureSet | null {
   if (!blendView || !Array.isArray(blendView.entries) || blendView.entries.length === 0) return null;
   const blendAlpha = clampUnit(Number(blendView.blendAlpha) || 0);
+  const current = blendView.nextCurrentFeatureSet;
+  if (current && (!blendView.nextTargetFeatureSet || blendAlpha === 0)) {
+    return current.features.length ? current : null;
+  }
+  const { entries, displaySlots } = captureSolarSlots(blendView, blendAlpha);
+  const startSec = blendView.nextBlendStartMs / 1000;
   const features: SolarFeature[] = [];
   const featureById = new Map<string, SolarFeature>();
 
-  for (const entry of blendView.entries) {
-    const fromCount = entry?.fromFeature?.arc?.length ?? 0;
-    const toCount = entry?.toFeature?.arc?.length ?? 0;
-    const pointCount = Math.max(2, fromCount, toCount);
-    const arc: SolarArcPoint[] = [];
-
-    for (let i = 0; i < pointCount; i += 1) {
-      const phase = pointCount <= 1 ? 0 : i / (pointCount - 1);
-      const sampled = sampleSolarFeatureEntryPoint(entry, phase, blendAlpha);
-      if (!sampled) continue;
-      arc.push(sampled);
-    }
-    if (arc.length < 2) continue;
+  // Even a nearly dark path can own markers. Dropping it would redistribute
+  // them and change the brightness of the remaining paths at the restart.
+  for (const entry of entries.values()) {
+    const arc = materializeArc(entry, blendAlpha);
+    if (arc.length < 2) return null;
 
     const brightness = solarFeatureEntryBrightness(entry, blendAlpha);
-    if (brightness <= 0.002) continue;
     const speedFrom = Number(entry?.fromFeature?.speedFactor);
     const speedTo = Number(entry?.toFeature?.speedFactor);
     const speedFactor = Number.isFinite(speedFrom) && Number.isFinite(speedTo)
@@ -539,10 +584,15 @@ export function materializeSolarFeatureSetFromBlendView(
       brightness,
       emission: solarFeatureEntryBrightness(entry, blendAlpha, 'emission'),
       speedFactor,
+      phaseOffsets: {
+        flow: phaseOffset(entry, 'flow', blendAlpha, startSec),
+        wobble: phaseOffset(entry, 'wobble', blendAlpha, startSec),
+        flicker: phaseOffset(entry, 'flicker', blendAlpha, startSec),
+        particle: phaseOffset(entry, 'particle', blendAlpha, startSec)
+      },
       peakExtent,
       arc
     };
-    if (featureById.has(normalized.id)) continue;
     features.push(normalized);
     featureById.set(normalized.id, normalized);
   }
@@ -551,6 +601,7 @@ export function materializeSolarFeatureSetFromBlendView(
   return {
     features,
     featureById,
+    displaySlots,
     activityIndex: finiteOrNull(blendView.activityIndex) === null ? null : clampUnit(blendView.activityIndex as number),
     epochJd: fallbackEpochJd
   };

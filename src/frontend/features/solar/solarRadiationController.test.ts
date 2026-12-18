@@ -16,13 +16,24 @@ const snapshot = (epoch: number, mu: number) => ({ epoch_jd_tdb: epoch, mu } as 
 function mount(open = true) {
   vi.useFakeTimers();
   const doc = Object.assign(new EventTarget(), { hidden: false });
-  const disclosure = Object.assign(new EventTarget(), { open, ownerDocument: doc });
-  const controls = { inert: false };
+  const controls = { inert: false, hidden: false, contains: () => true };
+  const workspace = { ...controls };
+  const disclosure = Object.assign(new EventTarget(), {
+    open, ownerDocument: doc,
+    closest: () => [workspace, controls].find(node => node.hidden || node.inert) ?? null,
+  });
   const disconnect = vi.fn();
-  let inertChanged!: () => void;
+  type Target = { contains(): boolean };
+  let changed!: (target: Target, attribute: 'hidden' | 'inert') => void;
   vi.stubGlobal('MutationObserver', class {
-    constructor(callback: () => void) { inertChanged = callback; }
-    observe() {}
+    constructor(private callback: (changes: { target: Target }[]) => void) {}
+    observe(root: Target, options: MutationObserverInit) {
+      changed = (target, attribute) => {
+        if (root !== target && !options.subtree) return;
+        if (options.attributeFilter && !options.attributeFilter.includes(attribute)) return;
+        this.callback([{ target }]);
+      };
+    }
     disconnect = disconnect;
   });
   const panel = { pending: vi.fn(), show: vi.fn(), unavailable: vi.fn(), dispose: vi.fn() };
@@ -30,10 +41,10 @@ function mount(open = true) {
   read.mockImplementation(async (_, epoch, mu) => snapshot(epoch, mu));
   const getEpoch = vi.fn(() => JD);
   const controller = createSolarRadiationController(
-    disclosure as unknown as HTMLDetailsElement, {} as HTMLElement, controls as HTMLElement, origin, getEpoch,
+    disclosure as unknown as HTMLDetailsElement, {} as HTMLElement, controls as unknown as HTMLElement, origin, getEpoch,
   );
   const angle = vi.mocked(mountSolarRadiationPanel).mock.calls[0][1];
-  return { controller, panel, getEpoch, angle, disclosure, doc, controls, inertChanged, disconnect };
+  return { controller, panel, getEpoch, angle, disclosure, doc, controls, workspace, changed, disconnect };
 }
 
 function stallUntilAbort() {
@@ -49,7 +60,7 @@ afterEach(() => {
 });
 
 it('loads only when readable and cancels a hidden request without showing an error', async () => {
-  const { panel, disclosure, doc, controls, inertChanged, angle } = mount(false);
+  const { panel, disclosure, doc, controls, changed, angle } = mount(false);
   await advance(10_000);
   expect(read).not.toHaveBeenCalled();
   stallUntilAbort();
@@ -68,13 +79,33 @@ it('loads only when readable and cancels a hidden request without showing an err
   expect(read).toHaveBeenCalledOnce();
   expect(panel.unavailable).not.toHaveBeenCalled();
   controls.inert = false;
-  inertChanged();
+  changed(controls, 'inert');
   await advance();
   expect(panel.show).toHaveBeenCalledExactlyOnceWith(snapshot(JD, 1));
   angle(0.2);
   disclosure.open = false;
   disclosure.dispatchEvent(new Event('toggle'));
   expect(vi.getTimerCount()).toBe(0);
+});
+
+it.each(['hidden', 'inert'] as const)('stops polling when the workspace becomes %s and refreshes on return', async attribute => {
+  const { workspace, changed, getEpoch, panel } = mount();
+  stallUntilAbort();
+  await advance();
+  const signal = read.mock.calls[0][3];
+  changed({ contains: () => false }, attribute); // Sibling controls can change independently.
+  expect(signal.aborted).toBe(false);
+  workspace[attribute] = true;
+  changed(workspace, attribute);
+  expect(signal.aborted).toBe(true);
+  getEpoch.mockReturnValue(JD + 1);
+  await advance(20_000);
+  expect(read).toHaveBeenCalledOnce();
+  expect(panel.unavailable).not.toHaveBeenCalled();
+  workspace[attribute] = false;
+  changed(workspace, attribute);
+  await advance();
+  expect(panel.show).toHaveBeenCalledExactlyOnceWith(snapshot(JD + 1, 1));
 });
 
 it('aborts at the deadline and waits ten seconds to retry even while paused', async () => {

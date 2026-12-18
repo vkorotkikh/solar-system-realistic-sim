@@ -22,6 +22,10 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run verify:asteroid-gpu
+      - name: Verify Earth displacement and foreground occlusion on WebGL2
+        env:
+          EARTH_SHADER_WEBGL_TEST: '1'
+        run: npx vitest run --maxWorkers=1 src/frontend/features/earth/sim/glsl/drawnHeight.test.ts src/frontend/features/planetary/satelliteSystem.earthDepth.test.ts
 
   shader-gpu:
     # The production planet shaders on Mesa's software renderer (EGL, llvmpipe), through the
@@ -53,7 +57,8 @@ jobs:
       - name: Run the planet shaders on EGL
         env:
           PLANET_SHADER_GPU_TEST: '1'
-        run: npx vitest run scripts/planetShaderGeometry.test.mjs scripts/planetShaderFragment.test.mjs
+          ATMOSPHERE_GPU_TEST: '1'
+        run: npx vitest run scripts/planetShaderGeometry.test.mjs scripts/planetShaderFragment.test.mjs src/frontend/features/earth/lighting
 
   production-artifact:
     runs-on: ubuntu-24.04
@@ -140,8 +145,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # The one-worker WebGL suite now reaches the 25-minute job limit.
+          # Split files across runners, keeping each runner's GPU tests serial.
           - project: chromium
             browser: chromium
+            shard: '1/2'
+          - project: chromium
+            browser: chromium
+            shard: '2/2'
           - project: chromium-tab-zoom
             browser: chromium
           - project: firefox
@@ -160,11 +171,16 @@ jobs:
       - run: node -e "if(process.version !== 'v22.23.2') process.exit(1)" && test "$(npm --version)" = 10.9.8
       - run: npm ci
       - run: npx playwright install --with-deps ${{ matrix.browser }}
-      - run: npm run test:browser -- --project=${{ matrix.project }}
+      # The terrain test needs Mesa's 16K textures and EXT_texture_norm16.
+      # Playwright refreshes apt above. Either shard can receive the test.
+      - name: Install Mesa for the Chromium terrain test
+        if: matrix.project == 'chromium'
+        run: sudo apt-get install --yes --no-install-recommends libegl1 libegl-mesa0 libgles2 libgl1 libgl1-mesa-dri
+      - run: npm run test:browser -- --project=${{ matrix.project }} --shard=${{ matrix.shard || '1/1' }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
-          name: frontend-browser-${{ matrix.project }}-failures
+          name: frontend-browser-${{ matrix.project }}-${{ strategy.job-index }}-failures
           path: |
             test-results/
             playwright-report/

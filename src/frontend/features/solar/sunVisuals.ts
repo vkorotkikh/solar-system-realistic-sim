@@ -31,9 +31,10 @@ import { FLARE_SLOTS, SOLAR_RADIUS_AU, coronalToDisplay } from './solarDisplaySc
 import { SOLAR_ROTATION_COEFFICIENTS_DEG_DAY, SOLAR_ROTATION_REFERENCE } from './solarRotation';
 import {
   clampUnit, finiteOrNull, lerpNumber, solarFeatureEntryBrightness,
-  sampleSolarFeatureEntryPoint, solarRegionInstance
+  sampleSolarFeatureEntryPoint, solarFeaturePhase, solarRegionInstance
 } from './solarFeatureBlending';
-import type { SolarFeatureBlendEntry, SolarFeatureBlendView, SolarPhysicsStateLike } from './solarFeatureBlending';
+import { CORONAL_LINE_COUNT, ERUPTION_MARKER_COUNT, forEachMarkerSlot, loopSlots, slotTransition } from './solarFeatureSlots';
+import type { SolarFeatureBlendView, SolarPhysicsStateLike } from './solarFeatureBlending';
 
 const TWO_PI = Math.PI * 2;
 const SURFACE_TIME_SCALE = 0.4;
@@ -1336,9 +1337,9 @@ function createSoftDiscAlphaMap(size = 64): DataTexture {
 export function createSunEruptionLayer(sunDisplayRadius: number): Points {
   // About ten particles per admitted feature (at most 220), so each feature
   // reads as a stream of plasma rather than one marker.
-  const burstCount = 2400;
+  const burstCount = ERUPTION_MARKER_COUNT;
   const positions = new Float32Array(burstCount * 3);
-  const colors = new Float32Array(burstCount * 3);
+  const colors = new Float32Array(burstCount * 4);
   const directions = new Float32Array(burstCount * 3);
   const tangents = new Float32Array(burstCount * 3);
   const speeds = new Float32Array(burstCount);
@@ -1390,8 +1391,8 @@ export function createSunEruptionLayer(sunDisplayRadius: number): Points {
   // Particle updates write this array directly; Float32BufferAttribute copies
   // its input, so bind the upload to the same storage before animating it.
   geometry.setAttribute('position', new BufferAttribute(positions, 3));
-  // Per-particle intensity; additive blending turns it into opacity.
-  geometry.setAttribute('color', new BufferAttribute(colors, 3));
+  // RGB carries emission. Vertex alpha controls allocation after color conversion.
+  geometry.setAttribute('color', new BufferAttribute(colors, 4));
 
   const material = new PointsMaterial({
     color: new Color('#ff9949'),
@@ -1556,64 +1557,11 @@ function ensureSunParkerSpiralLine(sunParkerSpiralGroup: Group, index: number): 
   return line;
 }
 
-/** Signed opacity for reusing a bounded slot. Stagger handovers so an entire
- * layer never goes dark just because all of its IDs changed at once. */
-function slotTransition(alpha: number, index: number): number {
-  const midpoint = 0.2 + 0.6 * ((0.5 + index * 0.61803399) % 1);
-  return Math.max(-1, Math.min(1, (alpha - midpoint) / 0.2));
-}
-
-/** Preserve the displayed rank on both sides of a snapshot transition.
- * The blend's union lists new IDs first, which by itself evicts old paths
- * from the limited line and particle pools before their fade has started. */
-function rankedPaths(view: SolarFeatureBlendView | null | undefined, limit: number) {
-  const entries = view?.entries ?? [];
-  const target = entries.filter(e => e.toWeight > 0).slice(0, limit);
-  if (!view?.nextTargetFeatureSet || !view.nextCurrentFeatureSet) {
-    return { source: target, target };
-  }
-  const byId = new Map(entries.map(e => [e.id, e]));
-  const source = view.nextCurrentFeatureSet.features.slice(0, limit)
-    .map(f => byId.get(f.id)).filter((e): e is SolarFeatureBlendEntry => !!e);
-  return { source, target };
-}
-
-function loopSlots(view: SolarFeatureBlendView | null | undefined, limit: number, alpha: number) {
-  const { source, target } = rankedPaths(view, limit);
-  if (source === target) return source.map(entry => ({ entry, gain: 1 }));
-  const old = new Set(source), next = new Set(target);
-  const arrivals = target.filter(entry => !old.has(entry));
-  const spare = limit - source.length;
-  const slots = source.map((entry, i) => {
-    if (next.has(entry)) return { entry, gain: 1 };
-    // With a spare slot both lines can cross-fade for the whole duration.
-    if (arrivals.length <= spare) return { entry, gain: entry.toWeight ? 1 - alpha : 1 };
-    const replacement = arrivals.pop()!;
-    const weight = slotTransition(alpha, i);
-    return { entry: weight < 0 ? entry : replacement, gain: Math.abs(weight) };
-  });
-  for (const entry of arrivals) slots.push({ entry, gain: entry.fromWeight ? alpha : 1 });
-  return slots;
-}
-
-/** Interpolate along the short way around a periodic animation. Choose the
- * number of whole turns once, so it cannot flip halfway through a blend. */
-function blendedPhase(
-  timeSec: number, rate: number, from: number, to: number, alpha: number, period: number, startSec: number
-): number {
-  const origin = timeSec * rate * (Number.isFinite(from) ? from : 0.2);
-  if (from === to || alpha <= 0) return origin;
-  const target = timeSec * rate * (Number.isFinite(to) ? to : 0.2);
-  if (alpha >= 1) return target;
-  const turns = Math.round(startSec * rate * (to - from) / period);
-  return lerpNumber(origin, target - period * turns, alpha);
-}
-
 export function updateSunCoronalLoopsFromBlendView(
   sunCoronalLoopGroup: Group | null | undefined,
   blendView: SolarFeatureBlendView | null | undefined,
   sunRadiusAu: number,
-  maxLoops = 144,
+  maxLoops = CORONAL_LINE_COUNT,
   timeSec = 0,
   activeChannel: string | null = null
 ) {
@@ -1642,14 +1590,12 @@ export function updateSunCoronalLoopsFromBlendView(
 
     const array = positionAttr.array;
     const featureSeed = stableHash01(`${entry?.id ?? `loop-${i}`}`);
-    const oldSpeed = entry.fromFeature.speedFactor;
-    const newSpeed = entry.toFeature.speedFactor;
     const brightness = solarFeatureEntryBrightness(entry, blendAlpha);
     // Blend phases, since multiplying a blended speed by the entire elapsed
     // time would add many spurious revolutions during a late snapshot change.
-    const flowPhase = blendedPhase(timeSec, 1.6, oldSpeed, newSpeed, blendAlpha, TWO_PI, startSec)
+    const flowPhase = solarFeaturePhase(entry, 'flow', timeSec, blendAlpha, startSec)
       + timeSec * (0.42 + featureSeed * 0.55) + featureSeed * TWO_PI;
-    const wobblePhase = blendedPhase(timeSec, 0.9, oldSpeed, newSpeed, blendAlpha, TWO_PI, startSec)
+    const wobblePhase = solarFeaturePhase(entry, 'wobble', timeSec, blendAlpha, startSec)
       + timeSec * (0.29 + featureSeed * 0.35) + featureSeed * TWO_PI * 0.7;
     for (let p = 0; p < pointCount; p += 1) {
       const phase = pointCount <= 1 ? 0 : p / (pointCount - 1);
@@ -1736,9 +1682,9 @@ export function updateSunCoronalLoopsFromBlendView(
     if (loopMaterial?.isLineBasicMaterial) {
       loopMaterial.color.set(color);
       const emission = solarFeatureEntryBrightness(entry, blendAlpha, 'emission');
-      // The moving front carries CME highlights. Keep its underlying trace faint.
-      const traceGain = kind === 'loop' ? 0.32 : 0.09;
-      const brightnessPhase = blendedPhase(timeSec, 0.8, oldSpeed, newSpeed, blendAlpha, TWO_PI, startSec);
+      // Loops and plumes share a gain. Keep CME traces faint beneath moving fronts.
+      const traceGain = kind === 'loop' || kind === 'plume' ? 0.32 : 0.09;
+      const brightnessPhase = solarFeaturePhase(entry, 'flicker', timeSec, blendAlpha, startSec);
       const flicker = 0.84 + 0.16 * Math.sin(timeSec * 0.9 + brightnessPhase + featureSeed * TWO_PI * 1.3);
       loopMaterial.opacity = gain * Math.min(0.55, emission * traceGain * flicker * demOpacityMod);
     }
@@ -2109,24 +2055,14 @@ export function updateSunEruptionLayerFromBlendView({
   const positionAttr = geometry.getAttribute('position');
   if (!positionAttr) return;
 
-  const { source, target } = rankedPaths(blendView, bursts.burstCount);
-  const count = Math.max(source.length, target.length);
   const blendAlpha = clampUnit(finiteOrNull(blendView?.blendAlpha) ?? 1);
-  if (count > 0) {
-    const startSec = (blendView?.nextBlendStartMs ?? 0) / 1000;
-    // A change in rank alone must not shuffle thousands of particles.
-    const byId = (a: SolarFeatureBlendEntry, b: SolarFeatureBlendEntry) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-    source.sort(byId);
-    if (target !== source) target.sort(byId);
-    bursts.baseRadius = sunRadiusAu;
-    for (let i = 0; i < bursts.burstCount; i += 1) {
+  const startSec = (blendView?.nextBlendStartMs ?? 0) / 1000;
+  bursts.baseRadius = sunRadiusAu;
+  const hasPaths = forEachMarkerSlot(blendView, bursts.burstCount, blendAlpha,
+    (i, featureEntry, gain, opacity) => {
       const base = i * 3;
-      const previous = source.length ? source[i % source.length] : null;
-      const next = target.length ? target[i % target.length] : null;
-      const weight = previous && next && previous !== next ? slotTransition(blendAlpha, i) : 1;
-      const featureEntry = weight < 0 ? previous! : (next ?? previous!);
-      const motion = blendedPhase(timeSec, 0.08, featureEntry.fromFeature.speedFactor,
-        featureEntry.toFeature.speedFactor, blendAlpha, 1, startSec);
+      const color = i * 4;
+      const motion = solarFeaturePhase(featureEntry, 'particle', timeSec, blendAlpha, startSec);
       const offset = motion + i * 0.013 + bursts.phases[i] * 0.17;
       const phase = offset - Math.floor(offset);
       const sampled = sampleSolarFeatureEntryPoint(featureEntry, phase, blendAlpha);
@@ -2134,23 +2070,24 @@ export function updateSunEruptionLayerFromBlendView({
         bursts.positions[base] = bursts.directions[base] * sunRadiusAu * 1.03;
         bursts.positions[base + 1] = bursts.directions[base + 1] * sunRadiusAu * 1.03;
         bursts.positions[base + 2] = bursts.directions[base + 2] * sunRadiusAu * 1.03;
-        bursts.colors.fill(0, base, base + 3);
-        continue;
+        bursts.colors.fill(0, color, color + 4);
+        return;
       }
 
       const brightness = solarFeatureEntryBrightness(featureEntry, blendAlpha);
       const emission = solarFeatureEntryBrightness(featureEntry, blendAlpha, 'emission');
       const sampledLen = Math.hypot(sampled[0], sampled[1], sampled[2]) || 1;
       // Let streams fade with height, at both ends and during snapshot changes.
-      const glow = Math.abs(weight) * Math.max(0, Math.sin(Math.PI * phase)) * emission / Math.max(1, sampledLen);
-      bursts.colors.fill(glow, base, base + 3);
+      const glow = gain * Math.max(0, Math.sin(Math.PI * phase)) * emission / Math.max(1, sampledLen);
+      bursts.colors.fill(glow, color, color + 3);
+      bursts.colors[color + 3] = opacity;
       const radialBoost = 1 + brightness * 0.065;
       const displayScale = (coronalToDisplay(sampledLen, sunRadiusAu) / sampledLen) * radialBoost;
       bursts.positions[base] = sampled[0] * displayScale;
       bursts.positions[base + 1] = sampled[1] * displayScale;
       bursts.positions[base + 2] = sampled[2] * displayScale;
-    }
-  } else {
+    });
+  if (!hasPaths) {
     const plumeFactor = 0.45 + activity * 0.95;
     for (let i = 0; i < bursts.burstCount; i += 1) {
       const base = i * 3;
@@ -2164,7 +2101,8 @@ export function updateSunEruptionLayerFromBlendView({
       bursts.positions[base + 1] = bursts.directions[base + 1] * radius + bursts.tangents[base + 1] * tangentOffset;
       bursts.positions[base + 2] = bursts.directions[base + 2] * radius + bursts.tangents[base + 2] * tangentOffset;
       // Dark while resting on the surface, so idle particles do not pile up as a ring.
-      bursts.colors.fill(Math.max(0, wave), base, base + 3);
+      bursts.colors.fill(Math.max(0, wave), i * 4, i * 4 + 3);
+      bursts.colors[i * 4 + 3] = 1;
     }
   }
 
@@ -2174,14 +2112,8 @@ export function updateSunEruptionLayerFromBlendView({
   geometry.computeBoundingSphere();
   const burstMaterial = sunEruptionLayer.material as PointsMaterial | undefined;
   if (burstMaterial?.isPointsMaterial) {
-    // Suppress additive pile-up when only a handful of paths share the pool.
-    const poolGain = source.length && target.length
-      ? lerpNumber(Math.min(1, source.length / 48), Math.min(1, target.length / 48), blendAlpha)
-      : Math.min(1, count / 48);
-    burstMaterial.opacity = count
-      ? (0.12 + 0.12 * activity) * poolGain
-      : 0.055 + 0.04 * activity;
-    burstMaterial.size = bursts.baseRadius * (count ? 0.032 : 0.012);
+    burstMaterial.opacity = hasPaths ? 0.12 + 0.12 * activity : 0.055 + 0.04 * activity;
+    burstMaterial.size = bursts.baseRadius * (hasPaths ? 0.032 : 0.012);
   }
 }
 

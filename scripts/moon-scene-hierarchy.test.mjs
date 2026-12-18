@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { applyMetricDisplayOffsets } from '../src/frontend/features/superluminal-modeling/metricDisplay.ts';
 import * as ts from 'typescript';
-import { test, expect } from 'vitest';
+import { test, expect, vi } from 'vitest';
 import * as THREE from 'three';
 import { createSolarSystemCatalog } from '../src/sim/catalog.ts';
 import { createBodyIdResolver } from '../src/frontend/app/stateStore.ts';
@@ -13,6 +13,8 @@ import { SolarSystemModel } from '../src/sim/solarSystemModel.ts';
 import { propagateKeplerOrbit, sampleOrbitLoop } from '../src/sim/orbitMath.ts';
 import { updateSceneBodiesFromModel } from '../src/frontend/app/bodyManager.ts';
 import { createModelWorkerController } from '../src/frontend/app/modelWorkerController.ts';
+import { currentEarthWorkerState } from '../src/frontend/app/currentEarthWorkerState.ts';
+import { PlanetQuadtree as EarthQuadtree } from '../src/frontend/features/earth/quadtreeLOD.ts';
 import { PlanetQuadtree } from '../src/frontend/features/planetary/quadtreeLOD.ts';
 import { applyBodySpin } from '../src/frontend/features/planetary/bodySpin.ts';
 import { buildModelWorkerCatalog, buildCatalogIndexContract, isValidModelWorkerAvailabilityArray, MODEL_WORKER_RECORD_SIZE, MODEL_WORKER_STATE_SCHEMA_VERSION } from '../src/workers/modelWorkerContract.ts';
@@ -94,7 +96,7 @@ function withScene({showMoons = true} = {}, inspect) {
   };
   const geometryCache = Object.fromEntries(['sun', 'planet', 'moon'].map(key => [key, ownDisposable(new THREE.SphereGeometry(1, 8, 6))]));
   const bindings = {
-    ...THREE, PlanetQuadtree, applyBodySpin, propagateKeplerOrbit, sampleOrbitLoop, updateSceneBodiesFromModel,
+    ...THREE, PlanetQuadtree, EarthQuadtree, earthFeatures: { globe: true }, applyBodySpin, propagateKeplerOrbit, sampleOrbitLoop, updateSceneBodiesFromModel,
     ownDisposable, camera, geometryCache, catalog: runtimeCatalog, sceneCatalog: runtimeCatalog,
     isEarthMoonBody: createBodyIdResolver(catalog).isEarthMoonBody,
     showMoons, simState: {julianDate: JD, useRealisticScale: false, timeScaleDaysPerSec: 120},
@@ -104,6 +106,7 @@ function withScene({showMoons = true} = {}, inspect) {
     createLabelSprite: () => new THREE.Sprite(ownDisposable(new THREE.SpriteMaterial())),
     sunCtrl: {createSunMaterial: () => null, initSunVisuals() {}, updateSurfaceFrame() {}}, sunTexture: null,
     dom: {toggleOrbits: {checked: true}}, modelWorkerController, deliverWorkerState,
+    modelWorkerIndexContract: contract, currentEarthWorkerState, earthMoon,
     modelWorkerBodyCount: contract.idByIndex.length, MODEL_WORKER_RECORD_SIZE,
     modelWorkerSourceIndexByIndex: contract.sourceIndexByIndex, modelWorkerParentIndexByIndex: contract.parentIndexByIndex,
     isValidModelWorkerAvailabilityArray, lastModelWorkerAppliedSequence: -1,
@@ -223,6 +226,58 @@ test('control: stale worker snapshots and unavailable moon records keep existing
     expect(f.bodyNodes.get(earthMoon.id).visible).toBe(false);
     expect(f.orbitLineByBodyId.get(earthMoon.id).visible).toBe(false);
     expect(f.runtime.worker(message)).toBe(false);
+  });
+});
+
+test.each([4, -4])('a delayed 60 Hz tick at %i days/s uses the current Earth system and retains other worker states', speed => {
+  withScene({}, f => {
+    f.simState.timeScaleDaysPerSec = speed;
+    const message = f.pack(JD - speed / 60);
+    const reference = new SolarSystemModel({ bodies: selected });
+    reference.update(JD);
+    const sampler = vi.spyOn(f.model, 'sampleBodyStateAt');
+    const earthIds = ['sun', 'earth', earthMoon.id];
+    const moonIndex = f.contract.idToIndex.get(earthMoon.id);
+    message.availability[moonIndex] = 0;
+    expect(f.runtime.worker(message)).toBe(true);
+    expect(sampler.mock.calls.map(([id]) => id)).toEqual(earthIds);
+    const memo = sampler.mock.calls[0][2];
+    expect(memo).toBeInstanceOf(Map);
+    for (const [, date, cache] of sampler.mock.calls) {
+      expect(date).toBe(JD);
+      expect(cache).toBe(memo);
+    }
+    for (const { id } of selected) {
+      const expected = (earthIds.includes(id) ? reference : f.producer).getState(id);
+      const actual = f.model.getState(id);
+      expect(actual.available).toBe(true);
+      sameVector(f.world(id), expected.worldPosition, id);
+      for (const key of ['worldPosition', 'worldVelocity', 'relativePosition', 'relativeVelocity']) {
+        sameVector(actual[key], expected[key], id + ' ' + key);
+      }
+    }
+    expect(message.availability[moonIndex]).toBe(0);
+  });
+});
+
+test.each(['absent', 'nonfinite'])('a delayed available Moon cannot replace an %s current sample', fault => {
+  withScene({}, f => {
+    const message = f.pack(JD - 1 / 60);
+    expect(message.availability[f.contract.idToIndex.get(earthMoon.id)]).toBe(1);
+    const sample = f.model.sampleBodyStateAt.bind(f.model);
+    vi.spyOn(f.model, 'sampleBodyStateAt').mockImplementation((id, date, memo) => {
+      const result = sample(id, date, memo);
+      if (id === earthMoon.id) {
+        if (fault === 'absent') return null;
+        result.velocity.z = NaN;
+      }
+      return result;
+    });
+    expect(f.runtime.worker(message)).toBe(true);
+    expect(f.model.getState(earthMoon.id).available).toBe(false);
+    expect(f.bodyNodes.get(earthMoon.id).visible).toBe(false);
+    expect(f.orbitLineByBodyId.get(earthMoon.id).visible).toBe(false);
+    expect(f.model.getState('earth').available).toBe(true);
   });
 });
 

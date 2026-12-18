@@ -1,0 +1,546 @@
+{
+ "about": "Named places and their expected texels at N = 512. Face indices and centre coordinates were computed independently from the original Three.js face matrices in Earth commit 61aadae. Run node src/frontend/features/earth/sim/gen_cube_faces.mjs to regenerate cellSteradians, cellKm2 and edgeKm (left, right, bottom, top). Distances and areas use WGS84.",
+ "faceSize": 512,
+ "points": [
+  {
+   "name": "Quito",
+   "latDeg": -0.1807,
+   "lonDeg": -78.4678,
+   "face": 3,
+   "i": 308,
+   "j": 255,
+   "texelCentreLatDeg": -0.1096241897,
+   "texelCentreLonDeg": -78.4105781354,
+   "cellSteradians": 0.000014344288747906672,
+   "cellKm2": 579.6283033603222,
+   "edgeKm": [
+    24.252420188093282,
+    24.233783431007023,
+    23.908862615510714,
+    23.909029226962737
+   ]
+  },
+  {
+   "name": "Nairobi",
+   "latDeg": -1.2864,
+   "lonDeg": 36.8172,
+   "face": 0,
+   "i": 447,
+   "j": 248,
+   "texelCentreLatDeg": -1.3438824044,
+   "texelCentreLonDeg": 36.7982107524,
+   "cellSteradians": 0.00000782803047873551,
+   "cellKm2": 316.3197055623677,
+   "edgeKm": [
+    19.824538106930014,
+    19.787469601055754,
+    15.973055559554957,
+    15.973572961909163
+   ]
+  },
+  {
+   "name": "Honolulu",
+   "latDeg": 21.3069,
+   "lonDeg": -157.8583,
+   "face": 1,
+   "i": 360,
+   "j": 363,
+   "texelCentreLatDeg": 21.2449992349,
+   "texelCentreLonDeg": -157.7945638426,
+   "cellSteradians": 0.000009804444293382009,
+   "cellKm2": 396.8782919131254,
+   "edgeKm": [
+    19.940251029680105,
+    19.920101627967043,
+    20.138062508231936,
+    20.117070367508468
+   ]
+  },
+  {
+   "name": "McMurdo",
+   "latDeg": -77.8419,
+   "lonDeg": 166.6863,
+   "face": 5,
+   "i": 268,
+   "j": 202,
+   "texelCentreLatDeg": -77.8873261427,
+   "texelCentreLonDeg": 166.8490513191,
+   "cellSteradians": 0.000014262137015760845,
+   "cellKm2": 583.7564826527615,
+   "edgeKm": [
+    23.917956563723397,
+    23.913762786983202,
+    24.400387104778112,
+    24.419514593390616
+   ]
+  },
+  {
+   "name": "London",
+   "latDeg": 51.5074,
+   "lonDeg": -0.1278,
+   "face": 4,
+   "i": 255,
+   "j": 52,
+   "texelCentreLatDeg": 51.5179591604,
+   "texelCentreLonDeg": -0.1407755878,
+   "cellSteradians": 0.000007319440524685729,
+   "cellKm2": 298.2077489685698,
+   "edgeKm": [
+    15.258797756618353,
+    15.258823325984187,
+    19.524650506746262,
+    19.561990220305344
+   ]
+  },
+  {
+   "name": "Tokyo",
+   "latDeg": 35.6762,
+   "lonDeg": 139.6503,
+   "face": 1,
+   "i": 38,
+   "j": 497,
+   "texelCentreLatDeg": 35.7131571488,
+   "texelCentreLonDeg": 139.6484593506,
+   "cellSteradians": 0.000003615095428510795,
+   "cellKm2": 146.74856708406088,
+   "edgeKm": [
+    12.472433648302435,
+    12.480202183197363,
+    13.123447473253004,
+    13.112072081256214
+   ]
+  },
+  {
+   "name": "Cape Town",
+   "latDeg": -33.9249,
+   "lonDeg": 18.4241,
+   "face": 0,
+   "i": 341,
+   "j": 74,
+   "texelCentreLatDeg": -33.9196552023,
+   "texelCentreLonDeg": 18.4685140092,
+   "cellSteradians": 0.0000074401591665662625,
+   "cellKm2": 301.90155035161433,
+   "edgeKm": [
+    16.218037531360984,
+    16.2107768033454,
+    18.92203001295898,
+    18.951969534613198
+   ]
+  },
+  {
+   "name": "Buenos Aires",
+   "latDeg": -34.6037,
+   "lonDeg": -58.3816,
+   "face": 3,
+   "i": 413,
+   "j": 48,
+   "texelCentreLatDeg": -34.6194636216,
+   "texelCentreLonDeg": -58.3987418448,
+   "cellSteradians": 0.000005254286710831835,
+   "cellKm2": 213.2372743828859,
+   "edgeKm": [
+    14.325705154303177,
+    14.316745115378758,
+    15.75570902127663,
+    15.774539533889282
+   ]
+  },
+  {
+   "name": "Anchorage",
+   "latDeg": 61.2181,
+   "lonDeg": -149.9003,
+   "face": 4,
+   "i": 185,
+   "j": 377,
+   "texelCentreLatDeg": 61.24552599,
+   "texelCentreLonDeg": -149.8756820016,
+   "cellSteradians": 0.000010281500332887106,
+   "cellKm2": 419.76641903889106,
+   "edgeKm": [
+    19.885026051408325,
+    19.89803488711795,
+    21.258380698140286,
+    21.229867058116056
+   ]
+  },
+  {
+   "name": "Mumbai",
+   "latDeg": 19.076,
+   "lonDeg": 72.8777,
+   "face": 2,
+   "i": 177,
+   "j": 348,
+   "texelCentreLatDeg": 19.057563774,
+   "texelCentreLonDeg": 72.9523328559,
+   "cellSteradians": 0.000011259915793690456,
+   "cellKm2": 455.64418673106854,
+   "edgeKm": [
+    21.151365461003316,
+    21.16963763156712,
+    21.650479987844477,
+    21.627741206021646
+   ]
+  },
+  {
+   "name": "Cairo",
+   "latDeg": 30.0444,
+   "lonDeg": 31.2357,
+   "face": 0,
+   "i": 411,
+   "j": 429,
+   "texelCentreLatDeg": 30.0814464828,
+   "texelCentreLonDeg": 31.2754110051,
+   "cellSteradians": 0.000006172402917781206,
+   "cellKm2": 250.25737368345622,
+   "edgeKm": [
+    15.88449275645856,
+    15.87069655186983,
+    16.47783769854707,
+    16.460104153412125
+   ]
+  },
+  {
+   "name": "Mexico City",
+   "latDeg": 19.4326,
+   "lonDeg": -99.1332,
+   "face": 3,
+   "i": 214,
+   "j": 347,
+   "texelCentreLatDeg": 19.4336586199,
+   "texelCentreLonDeg": -99.2080795302,
+   "cellSteradians": 0.000012308171851473093,
+   "cellKm2": 498.09022047495114,
+   "edgeKm": [
+    21.743526965039997,
+    21.754001943868715,
+    22.948321953327948,
+    22.921380006713427
+   ]
+  },
+  {
+   "name": "Los Angeles",
+   "latDeg": 34.0522,
+   "lonDeg": -118.2437,
+   "face": 3,
+   "i": 118,
+   "j": 452,
+   "texelCentreLatDeg": 34.0670161914,
+   "texelCentreLonDeg": -118.2406623239,
+   "cellSteradians": 0.000005930534870912663,
+   "cellKm2": 240.6527764471541,
+   "edgeKm": [
+    15.00360235128889,
+    15.012810017674873,
+    16.749254615620906,
+    16.72748043605072
+   ]
+  },
+  {
+   "name": "New York",
+   "latDeg": 40.7128,
+   "lonDeg": -74.006,
+   "face": 3,
+   "i": 329,
+   "j": 485,
+   "texelCentreLatDeg": 40.7505857471,
+   "texelCentreLonDeg": -73.9807312938,
+   "cellSteradians": 0.000005890709610795186,
+   "cellKm2": 239.39737256269427,
+   "edgeKm": [
+    13.710835674651303,
+    13.708666350130128,
+    17.779201768827665,
+    17.74785257744969
+   ]
+  },
+  {
+   "name": "Longyearbyen",
+   "latDeg": 78.2232,
+   "lonDeg": 15.6267,
+   "face": 4,
+   "i": 270,
+   "j": 204,
+   "texelCentreLatDeg": 78.195464411,
+   "texelCentreLonDeg": 15.7247457227,
+   "cellSteradians": 0.000014310957026485854,
+   "cellKm2": 585.7719201810679,
+   "edgeKm": [
+    23.98336914644935,
+    23.978463081474736,
+    24.418862686281773,
+    24.43731602770179
+   ]
+  },
+  {
+   "name": "Alert",
+   "latDeg": 82.5018,
+   "lonDeg": -62.3481,
+   "face": 4,
+   "i": 226,
+   "j": 240,
+   "texelCentreLatDeg": 82.5833676298,
+   "texelCentreLonDeg": -62.2814983718,
+   "cellSteradians": 0.00001487895340024619,
+   "cellKm2": 609.2277424849583,
+   "edgeKm": [
+    24.73699960780587,
+    24.74798329851199,
+    24.62043336187402,
+    24.62612012184924
+   ]
+  },
+  {
+   "name": "Everest",
+   "latDeg": 27.9881,
+   "lonDeg": 86.925,
+   "face": 2,
+   "i": 242,
+   "j": 392,
+   "texelCentreLatDeg": 28.0336616901,
+   "texelCentreLonDeg": 86.9813390177,
+   "cellSteradians": 0.000010449798206812327,
+   "cellKm2": 423.51013653797816,
+   "edgeKm": [
+    19.29614208114704,
+    19.2983686303102,
+    21.970923238705097,
+    21.93565944224727
+   ]
+  },
+  {
+   "name": "Antimeridian east, 10 N 179.95 E",
+   "latDeg": 10,
+   "lonDeg": 179.95,
+   "face": 1,
+   "i": 255,
+   "j": 301,
+   "texelCentreLatDeg": 10.0781685322,
+   "texelCentreLonDeg": 179.8880943229,
+   "cellSteradians": 0.000014563166096679368,
+   "cellKm2": 588.7140789060329,
+   "edgeKm": [
+    23.99715695905429,
+    23.997328938149536,
+    24.540716657443074,
+    24.52431330205173
+   ]
+  },
+  {
+   "name": "Antimeridian west, 10 N 179.95 W",
+   "latDeg": 10,
+   "lonDeg": -179.95,
+   "face": 1,
+   "i": 256,
+   "j": 301,
+   "texelCentreLatDeg": 10.0781685322,
+   "texelCentreLonDeg": -179.8880943229,
+   "cellSteradians": 0.000014563166096679368,
+   "cellKm2": 588.7140789060329,
+   "edgeKm": [
+    23.997328938149536,
+    23.99715695905429,
+    24.54071665744307,
+    24.52431330205173
+   ]
+  },
+  {
+   "name": "Near a cube corner, 35.3 N 45.2 E",
+   "latDeg": 35.3,
+   "lonDeg": 45.2,
+   "face": 2,
+   "i": 1,
+   "j": 511,
+   "texelCentreLatDeg": 35.2907183717,
+   "texelCentreLonDeg": 45.1683514631,
+   "cellSteradians": 0.00000295959319662753,
+   "cellKm2": 120.12834561006169,
+   "edgeKm": [
+    11.728288009034124,
+    11.736008711104269,
+    11.798660507957841,
+    11.790932958379491
+   ]
+  },
+  {
+   "name": "Oslo",
+   "latDeg": 59.9139,
+   "lonDeg": 10.7522,
+   "face": 4,
+   "i": 283,
+   "j": 110,
+   "texelCentreLatDeg": 59.9539735056,
+   "texelCentreLonDeg": 10.7028475962,
+   "cellSteradians": 0.000009897070675030095,
+   "cellKm2": 403.966349900931,
+   "edgeKm": [
+    18.794962422444918,
+    18.79095510140476,
+    21.508469330974645,
+    21.54414156234481
+   ]
+  },
+  {
+   "name": "Santiago",
+   "latDeg": -33.4489,
+   "lonDeg": -70.6693,
+   "face": 3,
+   "i": 345,
+   "j": 76,
+   "texelCentreLatDeg": -33.5000776533,
+   "texelCentreLonDeg": -70.7298948849,
+   "cellSteradians": 0.000007442480670943885,
+   "cellKm2": 301.96835580108734,
+   "edgeKm": [
+    16.298321169778383,
+    16.29048884774246,
+    18.856083768887135,
+    18.885349132707013
+   ]
+  },
+  {
+   "name": "Lagos",
+   "latDeg": 6.5244,
+   "lonDeg": 3.3792,
+   "face": 0,
+   "i": 271,
+   "j": 285,
+   "texelCentreLatDeg": 6.5615384906,
+   "texelCentreLonDeg": 3.4648505716,
+   "cellSteradians": 0.00001487895340024619,
+   "cellKm2": 601.3382882871942,
+   "edgeKm": [
+    24.385933653949955,
+    24.380336432760636,
+    24.667982827184275,
+    24.65717751259515
+   ]
+  },
+  {
+   "name": "Dubai",
+   "latDeg": 25.2048,
+   "lonDeg": 55.2708,
+   "face": 2,
+   "i": 78,
+   "j": 402,
+   "texelCentreLatDeg": 25.1866981418,
+   "texelCentreLonDeg": 55.2641327961,
+   "cellSteradians": 0.0000062753479264099354,
+   "cellKm2": 254.19212288205415,
+   "edgeKm": [
+    16.674689978899686,
+    16.694244518680605,
+    15.883911924327762,
+    15.87144492339167
+   ]
+  },
+  {
+   "name": "Seoul",
+   "latDeg": 37.5665,
+   "lonDeg": 126.978,
+   "face": 2,
+   "i": 448,
+   "j": 502,
+   "texelCentreLatDeg": 37.5815354313,
+   "texelCentreLonDeg": 126.9414502524,
+   "cellSteradians": 0.000003877427102672026,
+   "cellKm2": 157.46344865644298,
+   "edgeKm": [
+    12.471916542006594,
+    12.465815466789183,
+    13.890418221469877,
+    13.875691443885763
+   ]
+  },
+  {
+   "name": "Vancouver",
+   "latDeg": 49.2827,
+   "lonDeg": -123.1207,
+   "face": 4,
+   "i": 71,
+   "j": 376,
+   "texelCentreLatDeg": 49.2781727525,
+   "texelCentreLonDeg": -123.1492172016,
+   "cellSteradians": 0.000006642499689679671,
+   "cellKm2": 270.48828657838465,
+   "edgeKm": [
+    17.651879247095714,
+    17.676318896342035,
+    15.826082552924692,
+    15.816547197116332
+   ]
+  },
+  {
+   "name": "Tromso",
+   "latDeg": 69.6492,
+   "lonDeg": 18.9553,
+   "face": 4,
+   "i": 286,
+   "j": 166,
+   "texelCentreLatDeg": 69.7281693776,
+   "texelCentreLonDeg": 18.8181924686,
+   "cellSteradians": 0.000012595344676097353,
+   "cellKm2": 515.0061790992194,
+   "edgeKm": [
+    22.13224392477404,
+    22.124247891878724,
+    23.277971013472328,
+    23.305764556155168
+   ]
+  },
+  {
+   "name": "Ushuaia",
+   "latDeg": -54.8019,
+   "lonDeg": -68.303,
+   "face": 5,
+   "i": 88,
+   "j": 322,
+   "texelCentreLatDeg": -54.8553638085,
+   "texelCentreLonDeg": -68.3461836429,
+   "cellSteradians": 0.000008342654957554929,
+   "cellKm2": 340.15080293940366,
+   "edgeKm": [
+    19.931959688750503,
+    19.964562571862366,
+    17.222684337729916,
+    17.215736025484617
+   ]
+  },
+  {
+   "name": "Near the north pole, 89.9 N 30 E",
+   "latDeg": 89.9,
+   "lonDeg": 30,
+   "face": 4,
+   "i": 256,
+   "j": 255,
+   "texelCentreLatDeg": 89.841741675,
+   "texelCentreLonDeg": 45,
+   "cellSteradians": 0.000015258556236001097,
+   "cellKm2": 624.9110732861814,
+   "edgeKm": [
+    24.99828540364755,
+    24.99809340066912,
+    24.99809340066912,
+    24.99828540364755
+   ]
+  },
+  {
+   "name": "Near the south pole, 89.9 S 120 W",
+   "latDeg": -89.9,
+   "lonDeg": -120,
+   "face": 5,
+   "i": 255,
+   "j": 255,
+   "texelCentreLatDeg": -89.841741675,
+   "texelCentreLonDeg": -135,
+   "cellSteradians": 0.000015258556236001097,
+   "cellKm2": 624.9110732861814,
+   "edgeKm": [
+    24.99809340066912,
+    24.99828540364755,
+    24.99809340066912,
+    24.99828540364755
+   ]
+  }
+ ]
+}

@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "mapping": "gnomonic",
+  "faceSize": 512,
+  "atlas": { "width": 3072, "height": 512, "order": "face f occupies columns f*512 .. f*512+511" },
+  "frame": { "north": "+y", "lon0": "+z", "east": "+x" },
+  "faces": [
+    { "id": 0, "name": "+z", "origin": [0, 0, 0.5],  "u": [1, 0, 0],  "v": [0, 1, 0] },
+    { "id": 1, "name": "-z", "origin": [0, 0, -0.5], "u": [-1, 0, 0], "v": [0, 1, 0] },
+    { "id": 2, "name": "+x", "origin": [0.5, 0, 0],  "u": [0, 0, -1], "v": [0, 1, 0] },
+    { "id": 3, "name": "-x", "origin": [-0.5, 0, 0], "u": [0, 0, 1],  "v": [0, 1, 0] },
+    { "id": 4, "name": "+y", "origin": [0, 0.5, 0],  "u": [1, 0, 0],  "v": [0, 0, -1] },
+    { "id": 5, "name": "-y", "origin": [0, -0.5, 0], "u": [1, 0, 0],  "v": [0, 0, 1] }
+  ]
+}

@@ -105,6 +105,18 @@
           </div>
         </details>
 
+        <div class="graphics-resolution">
+          <div>
+            <label for="graphics-resolution">Resolution</label>
+            <span class="switch-note" id="resolution-size"></span>
+          </div>
+          <select id="graphics-resolution" aria-describedby="resolution-size resolution-help" disabled>
+            <option value="1">Standard</option>
+            <option value="2">Enhanced</option>
+          </select>
+          <span id="resolution-help" class="visually-hidden">Enhanced doubles each dimension when supported. It may reduce frame rate.</span>
+        </div>
+
         <details class="panel-disclosure">
           <summary aria-controls="display-controls" aria-expanded="false">
             <span class="section-heading" role="heading" aria-level="2">
@@ -530,6 +542,13 @@
             courtesy of NASA/SDO and the AIA science team, via Helioviewer; moon
             maps from NASA/USGS; Moon surface and elevation from NASA's
             Scientific Visualization Studio; Mars surface from NASA/USGS.
+          </p>
+          <p>
+            Earth imagery from NASA Earth Observatory. Blue Marble by Reto Stöckli
+            with enhancements by Robert Simmon. Black Marble 2016 by Joshua Stevens
+            using Suomi NPP VIIRS data from Miguel Román, NASA GSFC.
+            The August 2004 surface, clouds and city lights are historical images.
+            Relief from NOAA NCEI and GEBCO. Water mask from Natural Earth.
             <a href="legal/NOTICE.md" target="_blank" rel="noopener noreferrer">All credits and licences</a>
           </p>
         </footer>

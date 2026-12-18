@@ -58,8 +58,9 @@ map appears to derive from the USGS
 but its exact product was not recorded when it was acquired. Confirm it before
 any release. Sizes and SHA-256 values are in `docs/data/distribution-files.json`.
 
-Earth's four maps there are built by `scripts/build_earth_surface_maps.py` from
-pinned downloads:
+The Earth maps are built from pinned downloads by
+`scripts/build_earth_surface_maps.py`. The colour, cloud and night layers show
+historical imagery at every simulation time.
 
 - Colour: NASA Earth Observatory's
   [Blue Marble: Next Generation](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-map/)
@@ -77,8 +78,49 @@ pinned downloads:
   enhancements by Robert Simmon), with cloud cleared over polar ice (white land
   poleward of 60 degrees: Antarctica, Greenland and the Arctic ice caps), where
   the composite reads ice as cloud.
+- Night lights come from NASA Earth Observatory's
+  [Black Marble 2016 global lights-only composite](https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/).
+  NASA Earth Observatory images by Joshua Stevens, using Suomi NPP VIIRS data
+  from Miguel Román, NASA GSFC. The builder resamples the grayscale image from
+  13500 × 6750 to 8192 × 4096. The renderer adds an illustrative warm tint and
+  exposure. See [NASA media usage guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/).
 
 NASA, NOAA and Natural Earth do not endorse this project.
+
+## Earth atmosphere and lighting
+
+The night texture, optical-length table, generators and their tests come from
+[`solar-system-realistic-earth` revision `7757b81`](https://github.com/vkorotkikh/solar-system-realistic-earth/tree/7757b81acc26a4de777f3b4b706ff97d2d3a25ab).
+Its [permission-required notice](https://github.com/vkorotkikh/solar-system-realistic-earth/blob/7757b81acc26a4de777f3b4b706ff97d2d3a25ab/LICENSE)
+applies to its original code. The night builder runs separately with
+`python scripts/build_earth_surface_maps.py --inputs DIR --only night`.
+
+`python scripts/build_atmosphere_table.py` computes the 256 × 128 RG16F
+table and its metadata in `public/data/` from a single-scattering model.
+The equations and parameters follow [Eric Bruneton's atmospheric scattering
+reference](https://ebruneton.github.io/precomputed_atmospheric_scattering/atmosphere/functions.glsl.html),
+its [Earth configuration](https://ebruneton.github.io/precomputed_atmospheric_scattering/atmosphere/demo/demo.cc.html)
+and [Sébastien Hillaire's 2020 paper](https://sebh.github.io/publications/egsr2020.pdf).
+The illustrative model uses normalized white sunlight and omits ozone,
+multiple scattering and changing aerosols. The authors do not endorse this project.
+
+## Optional local Earth terrain
+
+These datasets stay outside the public build. The base terrain uses the
+GEBCO 2026 Grid and its type identifier grid, GEBCO Compilation Group (2026),
+[DOI 10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa](https://doi.org/10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa).
+The grid must not be used for navigation. GEBCO, the IHO and the IOC do not
+endorse this project. The close-up colour layer reprojects and BC1-compresses
+the eight 500 m August 2004 Blue Marble tiles credited above. Local height
+and inland water masks derive from NOAA ETOPO 2022 and Natural Earth.
+
+Optional 90 m land tiles use Copernicus DEM GLO-90 under the Licence for
+Copernicus DEM instance COP-DEM-GLO-90-F Global 90m Full, Free & Open.
+The tile manifest carries these notices from article 6.
+
+> produced using Copernicus WorldDEM™-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved
+>
+> The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM™-90
 
 ## Bundled fonts
 
