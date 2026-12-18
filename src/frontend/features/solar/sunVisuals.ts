@@ -31,7 +31,7 @@ import { FLARE_SLOTS, SOLAR_RADIUS_AU, coronalToDisplay } from './solarDisplaySc
 import { SOLAR_ROTATION_COEFFICIENTS_DEG_DAY, SOLAR_ROTATION_REFERENCE } from './solarRotation';
 import {
   clampUnit, finiteOrNull, lerpNumber, solarFeatureEntryBrightness,
-  sampleSolarFeatureEntryPoint, solarFeaturePhase, solarRegionInstance
+  sampleSolarFeatureEntryPoint, solarBlendProgress, solarFeaturePhase, solarRegionInstance
 } from './solarFeatureBlending';
 import { CORONAL_LINE_COUNT, ERUPTION_MARKER_COUNT, forEachMarkerSlot, loopSlots, slotTransition } from './solarFeatureSlots';
 import type { SolarFeatureBlendView, SolarPhysicsStateLike } from './solarFeatureBlending';
@@ -1485,6 +1485,7 @@ export function clearSunCoronalLoops(sunCoronalLoopGroup: Group | null | undefin
 
 export function clearSunParkerSpiralLines(sunParkerSpiralGroup: Group | null | undefined): void {
   if (!sunParkerSpiralGroup) return;
+  parkerBlends.delete(sunParkerSpiralGroup);
   const lines = Array.isArray(sunParkerSpiralGroup.children)
     ? ([...sunParkerSpiralGroup.children] as Array<Mesh | Line>)
     : [];
@@ -1542,7 +1543,6 @@ function ensureSunParkerSpiralLine(sunParkerSpiralGroup: Group, index: number): 
   if (sunParkerSpiralGroup.children[index]) return sunParkerSpiralGroup.children[index] as Line;
 
   const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new Float32BufferAttribute(new Float32Array(6), 3));
   const material = new LineBasicMaterial({
     color: new Color('#9bd8ff'),
     transparent: true,
@@ -1696,6 +1696,40 @@ export function updateSunCoronalLoopsFromBlendView(
   }
 }
 
+type ParkerArm = { id?: unknown; arc?: unknown; wind_speed_kms?: unknown; polarity?: unknown };
+interface ParkerBlend {
+  from: ParkerArm[] | null;
+  to: ParkerArm[];
+  startSec: number;
+}
+
+const parkerBlends = new WeakMap<Group, ParkerBlend>();
+
+// The arm IDs persist even when a new wind solution changes the spiral by
+// several AU. Fade complete inertial arcs without moving or joining vertices.
+// During a fade the caller continues to supply the latest admitted solution.
+function parkerBlend(group: Group, arms: ParkerArm[], timeSec: number, animate: boolean) {
+  let blend = parkerBlends.get(group);
+  if (!blend || !animate || !arms.length || !blend.to.length) {
+    blend = { from: null, to: arms, startSec: timeSec };
+    parkerBlends.set(group, blend);
+    return { ...blend, alpha: 1 };
+  }
+  let alpha = blend.from ? solarBlendProgress(blend.startSec, timeSec, 1.5) : 1;
+  if (alpha >= 1) blend.from = null;
+  // Once both solutions contribute, finish their handover before starting
+  // another. A target that still has zero weight can be replaced immediately.
+  if (arms !== blend.to && (!blend.from || alpha === 0)) {
+    if (JSON.stringify(arms) !== JSON.stringify(blend.to)) {
+      blend.from ??= blend.to;
+      blend.startSec = timeSec;
+      alpha = 0;
+    }
+    blend.to = arms;
+  }
+  return { ...blend, alpha };
+}
+
 export function updateSunParkerSpiralFromPhysicsState(
   sunParkerSpiralGroup: Group | null | undefined,
   physicsState: SolarPhysicsStateLike | null | undefined,
@@ -1703,13 +1737,13 @@ export function updateSunParkerSpiralFromPhysicsState(
   maxLines = 6,
   maxPoints = 96,
   timeSec = 0,
-  camera: Camera | null = null
+  camera: Camera | null = null,
+  blendSnapshots = false
 ) {
   if (!sunParkerSpiralGroup) return;
   const sourceLines = Array.isArray(physicsState?.heliosphere?.parker_spiral?.lines)
     ? physicsState.heliosphere.parker_spiral.lines
     : [];
-  const spiralLines = sourceLines.slice(0, Math.max(1, maxLines));
   const cameraDistanceAu = camera?.position
     ? Math.hypot(
       Number(camera.position.x) || 0,
@@ -1721,14 +1755,30 @@ export function updateSunParkerSpiralFromPhysicsState(
     ? clampUnit((cameraDistanceAu - 0.5) / 1.5)
     : 1;
 
-  for (let i = 0; i < spiralLines.length; i += 1) {
-    const entry = spiralLines[i];
+  const { from, to, alpha } = parkerBlend(sunParkerSpiralGroup, sourceLines, timeSec, blendSnapshots);
+  const limit = Math.max(1, Math.floor(maxLines));
+  const oldCount = Math.min(from?.length ?? 0, limit);
+  const count = oldCount + Math.min(to.length, limit);
+  for (let i = 0; i < count; i += 1) {
+    const index = i < oldCount ? i : i - oldCount;
+    const entry = i < oldCount ? from?.[index] : to[index];
+    const weight = i < oldCount ? 1 - alpha : alpha;
     const line = ensureSunParkerSpiralLine(sunParkerSpiralGroup, i);
     if (!line) continue;
 
     const arcRaw = Array.isArray(entry?.arc) ? entry.arc : [];
-    const arc = [];
-    for (let p = 0; p < arcRaw.length && arc.length < Math.max(2, maxPoints); p += 1) {
+    // Reserve the unclipped arm once. Zoom and scale redraws then change just
+    // the draw range, without detaching uploaded buffers from either pool.
+    const capacity = Math.max(2, Math.min(arcRaw.length, Math.floor(maxPoints)));
+    const geometry = line.geometry;
+    let positionAttr = geometry.getAttribute('position');
+    if (!positionAttr || positionAttr.count < capacity) {
+      if (positionAttr) geometry.dispose();
+      positionAttr = new Float32BufferAttribute(new Float32Array(capacity * 3), 3);
+      geometry.setAttribute('position', positionAttr);
+    }
+    let pointCount = 0;
+    for (let p = 0; p < arcRaw.length && pointCount < capacity; p += 1) {
       const sample = arcRaw[p];
       if (!Array.isArray(sample) || sample.length !== 3) continue;
       const x = Number(sample[0]);
@@ -1738,33 +1788,18 @@ export function updateSunParkerSpiralFromPhysicsState(
       // The heliosphere is drawn at true distances so the spiral crosses 1 AU at Earth's orbit;
       // the part that would sit inside the enlarged Sun is clipped (owner decision D3).
       if (Math.hypot(x, y, z) * SOLAR_RADIUS_AU < sunRadiusAu * 1.05) continue;
-      arc.push([x, y, z]);
+      positionAttr.setXYZ(pointCount++, x * SOLAR_RADIUS_AU, y * SOLAR_RADIUS_AU, z * SOLAR_RADIUS_AU);
     }
-    if (arc.length < 2) {
+    geometry.setDrawRange(0, pointCount);
+    if (pointCount < 2) {
       line.visible = false;
       continue;
     }
-
-    const pointCount = arc.length;
-    const geometry = line.geometry;
-    let positionAttr = geometry.getAttribute('position');
-    if (!positionAttr || positionAttr.count !== pointCount) {
-      positionAttr = new Float32BufferAttribute(new Float32Array(pointCount * 3), 3);
-      geometry.setAttribute('position', positionAttr);
-    }
-    const array = positionAttr.array;
-    for (let p = 0; p < pointCount; p += 1) {
-      const base = p * 3;
-      array[base] = arc[p][0] * SOLAR_RADIUS_AU;
-      array[base + 1] = arc[p][1] * SOLAR_RADIUS_AU;
-      array[base + 2] = arc[p][2] * SOLAR_RADIUS_AU;
-    }
     positionAttr.needsUpdate = true;
-    geometry.setDrawRange(0, pointCount);
 
     const lineMaterial = line.material as LineBasicMaterial | undefined;
     if (lineMaterial?.isLineBasicMaterial) {
-      const seed = stableHash01(`${entry?.id ?? `spiral-${i}`}`);
+      const seed = stableHash01(`${entry?.id ?? `spiral-${index}`}`);
       const windKmsRaw = Number(entry?.wind_speed_kms);
       const windKms = Number.isFinite(windKmsRaw) ? windKmsRaw : 420;
       const windFactor = clampUnit((windKms - 300) / 560);
@@ -1777,12 +1812,12 @@ export function updateSunParkerSpiralFromPhysicsState(
         lineMaterial.color.setRGB(0.40 + slowWindFactor * 0.08, 0.53 + slowWindFactor * 0.07, 0.73 + slowWindFactor * 0.09);
       }
       const sectorOpacity = 0.06 + slowWindFactor * 0.06;
-      lineMaterial.opacity = Math.max(0.0, Math.min(0.34, sectorOpacity * flicker * cameraFade));
+      lineMaterial.opacity = weight * Math.max(0.0, Math.min(0.34, sectorOpacity * flicker * cameraFade));
     }
-    line.visible = cameraFade > 0.01;
+    line.visible = cameraFade > 0.01 && weight > 0;
   }
 
-  for (let i = spiralLines.length; i < sunParkerSpiralGroup.children.length; i += 1) {
+  for (let i = count; i < sunParkerSpiralGroup.children.length; i += 1) {
     sunParkerSpiralGroup.children[i].visible = false;
   }
 }

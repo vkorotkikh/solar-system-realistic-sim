@@ -654,7 +654,7 @@ export function createSunController({
     node.add(sunParkerSpiralGroup);
     applySolarGeometryFrame(sunParkerSpiralGroup, { inputFrame: 'SOLAR_EQUATORIAL_J2000', jdTdb: simState.julianDate });
     updateSunParkerSpiralFromPhysicsStateImpl(
-      sunParkerSpiralGroup, geometryStateFor('parker'), sunRadiusAu, 6, 120, 0, camera
+      sunParkerSpiralGroup, geometryStateFor('parker'), sunRadiusAu, 6, 120, decorativeTimeSec, camera, !decorativeMotionSuppressed()
     );
 
     // Radial wind shares the Parker data and frozen frame, with independent visibility.
@@ -815,7 +815,9 @@ export function createSunController({
       sunEruptionLayer?.quaternion.setFromRotationMatrix(bodyToEcliptic);
     }
     drawCoronalLoops(solarBlendView, sunRadiusAu, activeObservationChannel);
-    updateSunParkerSpiralFromPhysicsStateImpl(sunParkerSpiralGroup, geometryStateFor('parker'), sunRadiusAu, 6, 120, timeSec, camera);
+    updateSunParkerSpiralFromPhysicsStateImpl(
+      sunParkerSpiralGroup, geometryStateFor('parker'), sunRadiusAu, 6, 120, timeSec, camera, !skipBlend
+    );
     updateSolarWind(sunRadiusAu);
 
     const glowPulse = 1 + Math.sin(timeSec * 1.7) * 0.035 + effectiveActivity * 0.045;
@@ -1058,7 +1060,7 @@ export function createSunController({
     // paths at the same time instead of resetting markers to their origins.
     drawEruptionMarkers(view, r, finiteOrNull(activityEase.shown) ?? fallbackSolarActivityFromJulianDate(simState.julianDate));
     updateSunParkerSpiralFromPhysicsStateImpl(
-      sunParkerSpiralGroup, geometryStateFor('parker'), r, 6, 120, 0, camera
+      sunParkerSpiralGroup, geometryStateFor('parker'), r, 6, 120, decorativeTimeSec, camera, !decorativeMotionSuppressed()
     );
     updateSolarWind(r, true);
   }
