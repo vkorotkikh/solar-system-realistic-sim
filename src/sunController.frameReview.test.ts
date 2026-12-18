@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Group, Matrix4, Mesh, PerspectiveCamera, SphereGeometry, Texture, Vector3 } from 'three';
-import type { BufferGeometry, Line, LineBasicMaterial, ShaderMaterial, TextureLoader } from 'three';
+import type { BufferGeometry, Line, LineBasicMaterial, Points, PointsMaterial, ShaderMaterial, TextureLoader } from 'three';
 import captured from '../backend/tests/fixtures/solar_frames/synthetic_state_2451552.json';
 import reference from '../backend/tests/fixtures/solar_frames/cspice_solar_frame.json';
 import { createSunController, fallbackSolarActivityFromJulianDate } from './sunController';
@@ -78,7 +78,7 @@ function frozenToEcliptic() {
   return new Matrix4().set(...[...rows[0], 0, ...rows[1], 0, ...rows[2], 0, 0, 0, 0, 1] as Parameters<Matrix4['set']>);
 }
 
-async function fixture(initial = payload()) {
+async function fixture(initial = payload(), getSunRadiusAu = () => SOLAR_RADIUS_AU) {
   let nowMs = Date.UTC(2026, 9, 14), realtime = 0, reduced = false, wallOffsetMs = 0;
   let response: ReturnType<typeof payload> | null = initial;
   const statuses: SolarDataSourceStatus[] = [];
@@ -94,7 +94,7 @@ async function fixture(initial = payload()) {
   const state = { julianDate: 2451552, paused: false, timeScaleDaysPerSec: 1 };
   const controller = createSunController({ camera: new PerspectiveCamera(), simState: state,
     backendBaseUrl: () => 'http://backend.test', configureLoadedTexture: () => undefined,
-    observationTextureLoader: {} as TextureLoader, getSunRadiusAu: () => SOLAR_RADIUS_AU,
+    observationTextureLoader: {} as TextureLoader, getSunRadiusAu,
     isMagneticFieldEnabled: () => true, onSolarDataStatus: status => { statuses.push(status); } });
   controllers.push(controller);
   const root = new Group(), spin = new Group(); root.add(spin);
@@ -235,6 +235,26 @@ describe('snapshots blend over a fixed 1.5 s (H2.9)', () => {
     f.tick(0, 0);
     expect(f.blend().blendAlpha).toBe(0);
     expect(visible()).toBe(false);
+  });
+
+  it('reprojects the current marker frame immediately on a scale change', async () => {
+    let radius = SOLAR_RADIUS_AU;
+    const f = await fixture(payload(), () => radius);
+    frames(f, 7);
+    const layer = f.root.children.find(child => child.userData.bodyId === 'sun-eruptions') as Points<BufferGeometry, PointsMaterial>;
+    const positions = layer.geometry.getAttribute('position');
+    const colors = layer.geometry.getAttribute('color').array.slice();
+    const opacity = layer.material.opacity;
+    const direction = () => new Vector3().fromBufferAttribute(positions, 0).normalize();
+    const before = direction();
+    radius = 0.246;
+    f.controller.onScaleChange();
+    expect(direction().distanceTo(before)).toBeLessThan(1e-6);
+    expect(layer.geometry.getAttribute('color').array).toEqual(colors);
+    expect(layer.material.opacity).toBe(opacity);
+    const scaled = positions.array.slice();
+    f.tick(0, 0);
+    expect(positions.array).toEqual(scaled);
   });
 
   it('keeps both disjoint snapshots on scale and when capturing an interrupted blend', async () => {

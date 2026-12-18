@@ -430,6 +430,16 @@ export function createSunController({
     updateSunCoronalLoopsFromBlendViewImpl(sunCoronalLoopGroup, loops, radius, CORONAL_LINE_COUNT, decorativeTimeSec, channel);
   }
 
+  function drawEruptionMarkers(view: SolarFeatureBlendView, radius: number, activity: number) {
+    updateSunEruptionLayerFromBlendView({
+      sunEruptionLayer,
+      blendView: (solarLayerFrames.cme ?? fadingSolarLayerFrames.cme) ? view : null,
+      sunRadiusAu: radius,
+      timeSec: decorativeTimeSec,
+      activity
+    });
+  }
+
   /**
    * What the field group draws (H2.8). Backend lines are keyed on their content and epoch,
    * because a new solution may replace them at the same epoch and solution ids are not part
@@ -812,13 +822,7 @@ export function createSunController({
       sunGlowSprite.material.opacity = Math.max(0.18, Math.min(0.64, baseOpacity * (0.9 + effectiveActivity * 0.16)));
     }
 
-    updateSunEruptionLayerFromBlendView({
-      sunEruptionLayer,
-      blendView: (solarLayerFrames.cme ?? fadingSolarLayerFrames.cme) ? solarBlendView : null,
-      sunRadiusAu,
-      timeSec,
-      activity: effectiveActivity
-    });
+    drawEruptionMarkers(solarBlendView, sunRadiusAu, effectiveActivity);
 
     updateChromosphereLayer(sunChromosphereLayer, timeSec, effectiveActivity, {
       activeChannel: activeObservationChannel ?? undefined,
@@ -1005,7 +1009,6 @@ export function createSunController({
   function onScaleChange() {
     const r = getSunRadiusAu();
     setSunGlowScaleImpl(sunGlowSprite, r);
-    setSunEruptionBaseRadiusImpl(sunEruptionLayer, r);
     // Rescale the corona shell to match the new sun radius
     if (sunCoronaMesh) {
       sunCoronaMesh.scale.setScalar(r * (sunCoronaMesh.userData.surfaceScale ?? 1.15));
@@ -1027,7 +1030,11 @@ export function createSunController({
     // model's after a clear) and the loops a cleared state is still fading out.
     rebuildMagneticFieldLines(true, sunMagneticFieldGroup?.userData.activity);
     observedFieldLayer?.setScale(r);
-    drawCoronalLoops(buildSolarFeatureBlendView(), r);
+    const view = buildSolarFeatureBlendView();
+    drawCoronalLoops(view, r);
+    // Enlarged mode compresses heights above the disc. Reproject the current
+    // paths at the same time instead of resetting markers to their origins.
+    drawEruptionMarkers(view, r, finiteOrNull(activityEase.shown) ?? fallbackSolarActivityFromJulianDate(simState.julianDate));
     updateSunParkerSpiralFromPhysicsStateImpl(
       sunParkerSpiralGroup, geometryStateFor('parker'), r, 6, 120, 0, camera
     );

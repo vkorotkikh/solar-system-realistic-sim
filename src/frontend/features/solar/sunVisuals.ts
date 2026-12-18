@@ -1952,6 +1952,7 @@ export function updateSunEruptionLayerFromBlendView({
 
   const blendAlpha = clampUnit(finiteOrNull(blendView?.blendAlpha) ?? 1);
   const startSec = (blendView?.nextBlendStartMs ?? 0) / 1000;
+  bursts.baseRadius = sunRadiusAu;
   const hasPaths = forEachMarkerSlot(blendView, bursts.burstCount, blendAlpha,
     (i, featureEntry, gain, opacity) => {
       const base = i * 3;
@@ -1981,9 +1982,7 @@ export function updateSunEruptionLayerFromBlendView({
       bursts.positions[base + 1] = sampled[1] * displayScale;
       bursts.positions[base + 2] = sampled[2] * displayScale;
     });
-  if (hasPaths) {
-    bursts.baseRadius = sunRadiusAu;
-  } else {
+  if (!hasPaths) {
     const plumeFactor = 0.45 + activity * 0.95;
     for (let i = 0; i < bursts.burstCount; i += 1) {
       const base = i * 3;
