@@ -1,4 +1,9 @@
 import './style.css';
+import { createSolarThermalClient, type ThermalEvent } from './frontend/features/solar/solarThermalClient';
+import { createSolarThermalStream } from './frontend/features/solar/solarThermalStream';
+import { createSolarThermalLayer } from './frontend/features/solar/solarThermalLayer';
+import { createSolarThermalPanel } from './frontend/features/solar/solarThermalPanel';
+import { thermalViewAtOnset, THERMAL_DEMO_JD_TDB } from './frontend/features/solar/solarThermalView';
 import { createSolarRadiationController } from './frontend/features/solar/solarRadiationController';
 import { createPanelController } from './frontend/app/panelController';
 import { createExplorerController } from './frontend/app/explorerController';
@@ -306,6 +311,12 @@ const simState = createSimulationState({
   currentJulianDate,
   defaultTimeScaleDaysPerSec: DEFAULT_TIME_SCALE_DAYS_PER_SEC
 });
+const thermalDemo = new URLSearchParams(window.location.search).get('view') === 'thermal';
+if (thermalDemo) {
+  simState.julianDate = THERMAL_DEMO_JD_TDB;
+  simState.paused = true;
+  dom.toggleRealisticScale.checked = true;
+}
 const modelWorkerWorldX = new Float64Array(modelWorkerBodyCount);
 const modelWorkerWorldY = new Float64Array(modelWorkerBodyCount);
 const modelWorkerWorldZ = new Float64Array(modelWorkerBodyCount);
@@ -422,19 +433,26 @@ const observedFieldLayer = runtimeUiConfig.observedPfss
 let lastSolarStatus: SolarDataSourceStatus | null = null;
 let observedLinesDrawn = false;
 
+let replayEvent: ThermalEvent | undefined;
+const sunRadiusAu = () => sunBody ? earthApproach?.radiusAu(sunBody) ?? bodyBaseRadiusAu(sunBody) : 0.01;
 const sunCtrl = createSunController({
   camera,
   simState: {
     get julianDate() { return simState.julianDate; },
     get paused() { return simState.paused; },
     get timeScaleDaysPerSec() { return simState.timeScaleDaysPerSec; },
+    get inspectingThermalPulse() {
+      if (!replayEvent || simState.focusedBodyId !== 'sun') return false;
+      const ageDays = simState.julianDate - replayEvent.start_jd_tdb;
+      return ageDays >= 0 && ageDays <= replayEvent.samples[replayEvent.samples.length - 1].age_s / 86_400;
+    },
     get showSolarWind() { return dom.toggleSolarWind.checked; },
     get useRealisticScale() { return simState.useRealisticScale; }
   },
   backendBaseUrl,
   configureLoadedTexture,
   observationTextureLoader: solarObservationTextureLoader,
-  getSunRadiusAu: () => sunBody ? earthApproach?.radiusAu(sunBody) ?? bodyBaseRadiusAu(sunBody) : 0.01,
+  getSunRadiusAu: sunRadiusAu,
   isMagneticFieldEnabled: () => Boolean(dom.toggleMagneticField?.checked),
   observedFieldLayer,
   onSolarWindCount: (count) => {
@@ -1692,6 +1710,47 @@ function selectBody(bodyId: string, follow: boolean) {
   updateCameraMode(follow ? 'follow' : 'focus', bodyId);
 }
 
+const thermalStream = ownDisposable(createSolarThermalStream({
+  client: createSolarThermalClient({ baseUrl: backendBaseUrl }),
+}));
+const thermalLayer = ownDisposable(createSolarThermalLayer());
+const sunNode = bodyNodes.get('sun');
+sunNode.add(thermalLayer.group);
+
+function framePulse(event: ThermalEvent) {
+  replayEvent = event;
+  selectBody('sun', false);
+  const view = thermalViewAtOnset(event, sunNode.getWorldPosition(new Vector3()), sunRadiusAu());
+  controls.target.copy(view.target);
+  camera.position.copy(view.eye);
+  controls.update();
+}
+
+const thermalPanel = ownDisposable(createSolarThermalPanel({
+  container: elementById('solar-thermal-content'),
+  onReplay(event) {
+    if (earthView?.active) return;
+    timeController.replayPulse(event.start_jd_tdb);
+    framePulse(event);
+    setPaused(false);
+    if (window.innerWidth <= 1100) panelController.setOpen(false);
+  },
+}));
+
+let previewPending = thermalDemo;
+function updateThermalEruptions(timestamp: number) {
+  const jd = simState.julianDate;
+  const frame = thermalStream.update(jd, simState.paused ? 0 : simState.timeScaleDaysPerSec, timestamp);
+  thermalLayer.update(frame.active, jd, sunRadiusAu());
+  thermalPanel.update(frame);
+  if (previewPending && frame.status !== 'loading') {
+    previewPending = false;
+    if (frame.replay && jd === THERMAL_DEMO_JD_TDB && simState.focusedBodyId === 'sun' && !earthView?.active) {
+      framePulse(frame.replay);
+    }
+  }
+}
+
 dom.canvas.addEventListener('dblclick', (e) => {
   if (earthView?.active) return;
   const rect = dom.canvas.getBoundingClientRect();
@@ -1829,6 +1888,12 @@ camera.lookAt(controls.target);
 updateCameraClipPlanes();
 updateBodyInfoPanel('sun');
 updatePlayButton();
+if (thermalDemo && !earthView?.active) {
+  const disclosure = elementById<HTMLDetailsElement>('solar-radiation');
+  disclosure.open = true;
+  panelController.setOpen(true);
+  disclosure.scrollIntoView({ block: 'start' });
+}
 
 for (const line of orbitLines) {
   line.visible = Boolean((dom.toggleOrbits as HTMLInputElement | null)?.checked)
@@ -1851,6 +1916,8 @@ const frameLifecycle = createFrameLifecycle({
     { name: 'kuiper', run: () => { kuiperBeltUpdater.update(simState.julianDate); } },
     // Controller gates decorative motion; scientific inputs remain simulation JD.
     { name: 'sun', run: ({ timestamp }) => sunCtrl.update(simState.julianDate, timestamp * 0.001) },
+    // Sample emission at the exact clock epoch even when the inspector is closed.
+    { name: 'solar-thermal', run: ({ timestamp }) => updateThermalEruptions(timestamp) },
     // Ahead of render: picks the label's row and whether the real GONG lines are drawn.
     { name: 'observed-field', run: updateObservedField },
     // Together: the moon offset scales the positions this stage has just rewritten.
