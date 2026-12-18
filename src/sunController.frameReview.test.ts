@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Group, Matrix4, Mesh, PerspectiveCamera, SphereGeometry, Texture, Vector3 } from 'three';
-import type { ShaderMaterial, TextureLoader } from 'three';
+import type { BufferGeometry, Line, LineBasicMaterial, ShaderMaterial, TextureLoader } from 'three';
 import captured from '../backend/tests/fixtures/solar_frames/synthetic_state_2451552.json';
 import reference from '../backend/tests/fixtures/solar_frames/cspice_solar_frame.json';
 import { createSunController, fallbackSolarActivityFromJulianDate } from './sunController';
@@ -13,6 +13,7 @@ import {
 import { solarStateLagLabelDays, type SolarDataSourceStatus } from './frontend/features/solar/solarDataStatus';
 import { readCoronalHoles, readSunspotSeeds, updateSunCoronalLoopsFromBlendView } from './frontend/features/solar/sunVisuals';
 import { SolarFlareManager } from './frontend/features/solar/solarFlares';
+import * as blending from './frontend/features/solar/solarFeatureBlending';
 
 vi.mock('./frontend/features/solar/sunVisuals', async importOriginal => {
   const actual = await importOriginal<typeof import('./frontend/features/solar/sunVisuals')>();
@@ -155,7 +156,8 @@ describe('actual controller snapshot and decorative-clock ownership', () => {
 
   it.each(['pause', 'reverse', 'reduced motion'] as const)('promotes an in-flight feature snapshot during %s without wall-clock catch-up', async mode => {
     const f = await fixture();
-    const next = payload();
+    frames(f, 15); // Settle the first snapshot so the new arc has a visible starting point.
+    const next = atEpoch(payload(), f.state.julianDate);
     next.corona.features[0].arc[0] = [1, 0, 0];
     await f.refresh(next);
     f.tick();
@@ -221,6 +223,41 @@ describe('snapshots blend over a fixed 1.5 s (H2.9)', () => {
     expect(f.blend().blendAlpha).toBeLessThan(1);
     frames(f, 1);
     expect(f.blend().blendAlpha).toBe(1);
+  });
+
+  it('keeps an interrupted first arrival empty before the first visible frame', async () => {
+    const f = await fixture();
+    const group = f.root.children.find(child => child.userData.bodyId === 'sun-coronal-loops')!;
+    const loops = group.children as Line<BufferGeometry, LineBasicMaterial>[];
+    const visible = () => loops.some(line => line.visible && line.material.opacity > 0);
+    expect(visible()).toBe(false);
+    await f.refresh();
+    f.tick(0, 0);
+    expect(f.blend().blendAlpha).toBe(0);
+    expect(visible()).toBe(false);
+  });
+
+  it('keeps both disjoint snapshots on scale and when capturing an interrupted blend', async () => {
+    function snapshot(prefix: string) {
+      const state = payload();
+      state.corona.features = Array.from({ length: 180 }, (_, i) => ({
+        ...state.corona.features[0], id: `${prefix}-${i}`
+      }));
+      return state;
+    }
+    const f = await fixture(snapshot('a'));
+    frames(f, 15);
+    await f.refresh(atEpoch(snapshot('b'), f.state.julianDate));
+    f.tick();
+    const ids = f.blend().entries.map(entry => entry.id);
+    expect(ids).toHaveLength(360);
+
+    f.controller.onScaleChange();
+    expect(f.blend().entries.map(entry => entry.id)).toEqual(ids);
+
+    const capture = vi.spyOn(blending, 'materializeSolarFeatureSetFromBlendView');
+    await f.refresh(atEpoch(snapshot('a'), f.state.julianDate));
+    expect(capture.mock.lastCall?.[0]?.entries.map(entry => entry.id)).toEqual(ids);
   });
 
   it('cross-fades a later arrival over the same 1.5 s', async () => {
