@@ -1,7 +1,7 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, mkdir, writeFile, rm, symlink } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile, rm, symlink } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { verifyDistributionInventory, REQUIRED_LOCAL_DATA_INPUTS } from './distribution-inventory.mjs';
@@ -49,6 +49,25 @@ test('changed and missing source bytes fail the full inventory', () => fixture(a
   await assert.rejects(verifyDistributionInventory(root), /integrity failed/);
   await rm(path.join(root, 'public/data.bin'));
   await assert.rejects(verifyDistributionInventory(root), /missing distribution input/);
+}));
+
+test('a same-length change to the atmosphere table fails and terrain stays external', () => fixture(async ({ root, inventory, save }) => {
+  const relative = 'public/data/atmosphere-table.f16';
+  const bytes = await readFile(new URL(`../${relative}`, import.meta.url));
+  await mkdir(path.join(root, 'public/data'));
+  await writeFile(path.join(root, relative), bytes);
+  inventory.files.push({ path: relative, bytes: bytes.length,
+    sha256: createHash('sha256').update(bytes).digest('hex'), sourceProductIds: ['dataset'] });
+  await save();
+  await verifyDistributionInventory(root);
+  bytes[0] ^= 1;
+  await writeFile(path.join(root, relative), bytes);
+  await assert.rejects(verifyDistributionInventory(root), /integrity failed: public\/data\/atmosphere-table\.f16/);
+  bytes[0] ^= 1;
+  await writeFile(path.join(root, relative), bytes);
+  await mkdir(path.join(root, 'public/terrain/static'), { recursive: true });
+  await writeFile(path.join(root, 'public/terrain/static/heights.f16'), 'external only');
+  await assert.rejects(verifyDistributionInventory(root), /unlisted public asset: public\/terrain\/static\/heights\.f16/);
 }));
 
 test('unknown products and duplicate inventory rows cannot count as provenance', () => fixture(async ({ root, inventory, save }) => {

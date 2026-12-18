@@ -59,6 +59,24 @@
       "releaseClass": "copied-public-asset"
     },
     {
+      "path": "public/data/atmosphere-table.f16",
+      "bytes": 131072,
+      "sha256": "c66c9e1ef1e077b31b88d84e512f24ec9ac00a22acec66eccd486c777fbb2d6f",
+      "sourceProductIds": [
+        "model:earth:single-scattering-atmosphere"
+      ],
+      "releaseClass": "generated-public-asset"
+    },
+    {
+      "path": "public/data/atmosphere-table.json",
+      "bytes": 1521,
+      "sha256": "1bee3c668fb2d7b9cb1d501136a734a83e4e46e9cca1574e486d94913e3c88bb",
+      "sourceProductIds": [
+        "model:earth:single-scattering-atmosphere"
+      ],
+      "releaseClass": "generated-public-asset"
+    },
+    {
       "path": "public/fonts/OFL-ChakraPetch.txt",
       "bytes": 4396,
       "sha256": "13831d02389d917d22fcfa6c79f98f8acbf61d230add0e73a4d4dc5f3bfb9e56",
@@ -8444,6 +8462,15 @@
       "sha256": "d9c4ccbfa9bd62e1c361c847b0e7eedbbda4eb24c859be12d890b46529bad453",
       "sourceProductIds": [
         "surface-map:earth:bluemarble-clouds"
+      ],
+      "releaseClass": "copied-public-asset"
+    },
+    {
+      "path": "public/textures/surfaces/earth_night_blackmarble_8192.jpg",
+      "bytes": 1372202,
+      "sha256": "d403c1a56be1f8d729b20ff558f1aa636ffe6fb947f3dc477bed34cd2b76863e",
+      "sourceProductIds": [
+        "surface-map:earth:blackmarble-2016"
       ],
       "releaseClass": "copied-public-asset"
     },

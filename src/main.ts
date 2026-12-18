@@ -71,6 +71,7 @@ import { MoonTexturePipeline } from './frontend/features/planetary/moonTexturePi
 import { moonPositionStatusText } from './frontend/features/planetary/moonPositionStatus';
 import { OrbitalSatelliteSystem } from './frontend/features/planetary/satelliteSystem';
 import { createPlanetSurfaceMaps } from './frontend/features/planetary/planetSurfaceMaps';
+import { createEarthLighting } from './frontend/features/earth/earthLighting';
 import { createEarthNavigation } from './frontend/features/earth/earthNavigation';
 import { createEarthPicker } from './frontend/features/earth/earthPick';
 import { createEarthApproach } from './frontend/features/earth/earthApproach';
@@ -690,6 +691,7 @@ function applyEarthDepth() {
     earthSatellites?.group.visible ? earthSatellites.nearestForegroundAu : Infinity));
 }
 
+let earthLighting: ReturnType<typeof createEarthLighting> | undefined;
 let terrainSession: ReturnType<typeof startEarthTerrain> | undefined;
 
 function updateEarthSurface() {
@@ -700,6 +702,7 @@ function updateEarthSurface() {
   material.uniforms.uColourSwitchKm.value = colourSwitchKm(focalPixels);
   material.uniforms.uRimGlow.value = rimGlowShare(heightKm);
   earthTree.clouds?.setOpacity(cloudOpacity(heightKm));
+  earthLighting?.update();
   const data = dom.canvas.dataset;
   if (data.earthPatches !== String(selection.count)) data.earthPatches = String(selection.count);
   if (data.earthLevel !== String(selection.deepest)) data.earthLevel = String(selection.deepest);
@@ -1853,6 +1856,9 @@ try {
   updateLabels();
   renderer.render(scene, camera);
   // Network and GPU staging must never hold up the first solar frame.
+  if (earthTree && earthFeatures.lighting) {
+    earthLighting = ownDisposable(createEarthLighting(renderer, earthTree, startup.signal));
+  }
   if (earthTree && earthFeatures.terrain) {
     terrainSession = ownDisposable(startEarthTerrain(renderer, earthTree, dom.canvas, startup.signal));
   }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build Earth's four surface maps from pinned NASA, NOAA and Natural Earth downloads.
+"""Build Earth's surface maps from pinned NASA, NOAA and Natural Earth downloads.
 
 Offline and deterministic. Every input is checked against its byte count and SHA-256
 before anything is written, and two runs give byte-identical files:
@@ -15,10 +15,14 @@ before anything is written, and two runs give byte-identical files:
   earth_clouds_bmng_2048.jpg         NASA Blue Marble clouds as grey, cleared over polar ice,
                                      where NASA's composite reads ice as cloud (clear_ice_clouds)
 
+  earth_night_blackmarble_8192.jpg   NASA Earth Observatory Black Marble 2016 city lights,
+                                     grayscale, built separately with --only night
+
 Needs numpy, SciPy and Pillow, plus h5py to read the ETOPO netCDF-4 file. h5py is not a
 project dependency: run this from a throwaway venv, with the downloads at the paths in INPUTS:
 
   python -I scripts/build_earth_surface_maps.py --inputs DIR [--out public/textures/surfaces]
+  python -I scripts/build_earth_surface_maps.py --inputs DIR --only night
 """
 import argparse
 import hashlib
@@ -44,6 +48,10 @@ _NASA = 'https://assets.science.nasa.gov/content/dam/science/esd/eo/'
 _NE = 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/'
 # name: (path under --inputs, bytes, SHA-256, source URL); pinned on 2026-11-18.
 INPUTS = {
+    # NASA Earth Observatory global grayscale composite, pinned December 14, 2026.
+    'night': ('blackmarble/BlackMarble_2016_3km_gray.jpg', 3_064_569,
+              '3fbc8aae3529dc1ebfcf3aa9361bd3dfc11d19950a6af6d8ed2df61bd8b0134d',
+              _NASA + 'images/imagerecords/144000/144897/BlackMarble_2016_3km_gray.jpg'),
     'colour': ('bmng/world.200408.3x21600x10800.jpg', 21_206_743,
                '926be7253be90a1fd57071a33afbfe7a712a2dfe0d5b5b4602bc5dfbcfdc2c89',
                _NASA + 'images/bmng/bmng-base/august/world.200408.3x21600x10800.jpg'),
@@ -259,7 +267,8 @@ def _write(path, save):
 
 def build(inputs, out=OUT):
     inputs, out = Path(inputs), Path(out)
-    for name, (relative, size, sha256, _url) in INPUTS.items():  # all checks before any write
+    for name in ('colour', 'clouds', 'etopo', 'land', 'lakes', 'shelves'):
+        relative, size, sha256, _url = INPUTS[name]
         check_input(inputs / relative, size, sha256)
     path = lambda name: inputs / INPUTS[name][0]
     out.mkdir(parents=True, exist_ok=True)
@@ -290,12 +299,31 @@ def build(inputs, out=OUT):
     return {name: out / file for name, file in OUTPUTS.items()}
 
 
+def build_night(inputs, out, size=(WIDTH, HEIGHT)):
+    """Lights-only grayscale, north-up and west-first; display intensity, not radiance."""
+    relative, expected_size, sha256, _url = INPUTS['night']
+    source = Path(inputs) / relative
+    check_input(source, expected_size, sha256)
+    with Image.open(source) as image:
+        # The pinned original is 13500 x 6750. Keep the entire equirectangular map.
+        resized = image.convert('L').resize(size, Image.Resampling.LANCZOS)
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    result = out / 'earth_night_blackmarble_8192.jpg'
+    _write(result, lambda p: resized.save(p, 'JPEG', quality=92, optimize=True, progressive=False))
+    return result
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--inputs', required=True, help='directory holding the downloads at the INPUTS paths')
     parser.add_argument('--out', default=str(OUT), help=f'output directory (default {OUT})')
+    parser.add_argument('--only', choices=('maps', 'night'), default='maps',
+                        help='build the four daytime maps (default) or just the night lights')
     args = parser.parse_args(argv)
-    for name, file in build(args.inputs, args.out).items():
+    files = ({'night': build_night(args.inputs, args.out)} if args.only == 'night'
+             else build(args.inputs, args.out))
+    for name, file in files.items():
         print(f'{name}: {file} {file.stat().st_size} bytes {hashlib.sha256(file.read_bytes()).hexdigest()}')
 
 

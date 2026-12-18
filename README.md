@@ -516,6 +516,8 @@ Choose Earth and **Follow** to descend directly in Solar System. Pause time to i
 
 **Free flight** in the camera controls lets you look around by dragging. Use the arrow keys to fly and Page Up or Page Down to change altitude. Hold Shift for speed. Close inspection depends on verified data and depth support. Without a local pack the camera stops 400 km above the reference surface. Terrain sample spacing limits the detail you can see.
 
+The night side uses NASA Black Marble lights. Atmospheric scattering and night lights load independently after the first frame. Use `?earthLighting=off` to isolate the base renderer. See [NOTICE.md](NOTICE.md) for data sources.
+
 The retained live cloud module is not assembled by this entry; Earth's clouds come from a fixed NASA map. The page also has no Saturn-ring assembly. Repository assets and alternative renderers are not a claim that the page displays them.
 
 ### Solar model
