@@ -1571,8 +1571,12 @@ function rankedPaths(view: SolarFeatureBlendView | null | undefined, limit: numb
     return { source: target, target };
   }
   const byId = new Map(entries.map(e => [e.id, e]));
+  // A target-first union can run out of room for the outgoing paths.
+  // Preserve their original ranks and let them finish fading out.
   const source = view.nextCurrentFeatureSet.features.slice(0, limit)
-    .map(f => byId.get(f.id)).filter((e): e is SolarFeatureBlendEntry => !!e);
+    .map(f => byId.get(f.id) ?? {
+      id: f.id, kind: f.kind, fromFeature: f, toFeature: f, fromWeight: 1, toWeight: 0
+    });
   return { source, target };
 }
 

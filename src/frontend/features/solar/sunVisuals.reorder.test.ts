@@ -59,7 +59,11 @@ describe('coronal snapshot changes', () => {
     }
   });
 
-  it.each(['reversed', 'disjoint'])('keeps the drawn frame at blend start for 180 %s IDs', mode => {
+  it.each([
+    { mode: 'reversed', featureLimit: 480 },
+    { mode: 'disjoint', featureLimit: 480 },
+    { mode: 'disjoint', featureLimit: 220 }
+  ])('keeps the drawn frame for 180 $mode IDs with a $featureLimit entry limit', ({ mode, featureLimit }) => {
     const currentFeatureSet = snapshot();
     const target = snapshot(mode === 'disjoint');
     if (mode === 'reversed') target.features.reverse();
@@ -70,7 +74,7 @@ describe('coronal snapshot changes', () => {
     const draw = (targetFeatureSet: SolarFeatureSet | null, elapsedMs: number) => {
       const timeSec = 15 + elapsedMs / 1000;
       const blendView = buildSolarFeatureBlendView({
-        currentFeatureSet, targetFeatureSet, featureLimit: 480,
+        currentFeatureSet, targetFeatureSet, featureLimit,
         blendStartMs: 15000, blendDurationMs: 1500, nowMs: 15000 + elapsedMs
       });
       updateSunCoronalLoopsFromBlendView(group, blendView, SOLAR_RADIUS_AU, 144, timeSec);
