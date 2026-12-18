@@ -47,7 +47,7 @@ export function createModelWorkerController(options: {
   let retry: ReturnType<typeof setTimeout> | undefined;
   let restartTimes: number[] = []; // performance.now() of each restart inside the window
   let sequence = 0;
-  let pending: { sequence: number; jd: number } | null = null;
+  let pending: { sequence: number; jd: number; discard?: boolean } | null = null;
   let latestState: ModelWorkerStateMessage | null = null;
 
   function setStatus(next: ModelWorkerStatus, reason?: string) {
@@ -107,8 +107,8 @@ export function createModelWorkerController(options: {
           if (!hasFiniteAvailableBodyState(message.bodies, message.availability)) {
             fail('nonfinite available state'); return;
           }
+          if (!pending.discard) latestState = message;
           clearDeadline(); pending = null;
-          latestState = message;
         }
       };
       current.onerror = event => { if (worker === current) fail(event.message || 'worker error'); };
@@ -124,6 +124,12 @@ export function createModelWorkerController(options: {
     get ready() { return status === 'ready'; },
     get latestState() { return latestState; },
     start() { if (status === 'idle') boot(); },
+    invalidateSnapshot() {
+      // A seek can even return to the old date. Drain the pre-seek tick under
+      // its original deadline so repeated seeks cannot queue extra work.
+      latestState = null;
+      if (pending) pending.discard = true;
+    },
     tick(deltaSeconds: number) {
       if (status !== 'ready' || !worker || pending) return;
       const jd = options.getJulianDate();

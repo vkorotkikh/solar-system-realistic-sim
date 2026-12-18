@@ -75,7 +75,7 @@ function harness(realistic = false) {
     assert.equal(event, 'change'); assert.equal(options.signal, startup.signal);
     assert.equal(onScaleChange, undefined); onScaleChange = handler;
   } };
-  const bindings = { ...THREE, earthTree: undefined, terrainSession: undefined, updateEarthSurface: noop, updateBodyLabel, labelScreenRect, declutterLabels, updateZoomStatus: noop, ownDisposable, geometryCache, simState, camera, scene, solarSystemGroup,
+  const bindings = { ...THREE, earthTree: undefined, earthApproach: undefined, earthDepth: undefined, applyEarthDepth: noop, terrainSession: undefined, updateEarthSurface: noop, updateBodyLabel, labelScreenRect, declutterLabels, updateZoomStatus: noop, ownDisposable, geometryCache, simState, camera, scene, solarSystemGroup,
     isEarthMoonBody: createBodyIdResolver(catalog).isEarthMoonBody,
     bodyById: new Map(selected.map(b => [b.id,b])),
     document: { createElement: () => ({ width:0, height:0, getContext:() => null }) },

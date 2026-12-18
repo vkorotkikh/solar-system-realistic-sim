@@ -15,7 +15,7 @@ type FocusRuntime = {
 
 const MAIN_BINDINGS = [
   'bodyById', 'bodyNodes', 'model', 'tempVec', 'camera', 'controls',
-  'simState', 'planetViewDistances', 'Vector3',
+  'simState', 'planetViewDistances', 'Vector3', 'earthApproach',
 ] as const;
 
 function productionFocusRuntime(bindings: Record<string, unknown>): FocusRuntime {
