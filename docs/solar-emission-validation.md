@@ -28,7 +28,7 @@ Run [the offline comparison](../scripts/solar-continuum-check.py) from the repos
 python scripts/solar-continuum-check.py
 ```
 
-With `persistent-bipoles-v4`, the Earth X-ray mean during the GOES peak minute is **2.595 × 10⁻¹⁰ W/m²** using one-second midpoint samples. The simulated Sun has no corresponding flare. The EUV means for the two dates are **7.587 × 10⁻⁷ W/m²** at 1 AU and **1.957 × 10⁻⁷ W/m²** at Mars. These use all 2,880 thirty-second midpoints per UTC day. Doubling the interval with `--day-step-s 60` leaves the displayed EUV digits unchanged.
+With `persistent-bipoles-v4`, the Earth X-ray mean during the GOES peak minute is **2.595 × 10⁻¹⁰ W/m²** using one-second midpoint samples. The simulated Sun has no corresponding flare. The EUV means for the two dates are **7.587 × 10⁻⁷ W/m²** at 1 AU and **1.955 × 10⁻⁷ W/m²** at Mars. These use all 2,880 thirty-second midpoints per UTC day. Doubling the interval with `--day-step-s 60` leaves the displayed EUV digits unchanged.
 
 The EVE and MAVEN values are roughly **4,100 and 5,300 times higher**, respectively. The simulator covers a limited set of active regions and omits the rest of the solar disk. Event timing, exposure windows, emitting volume, density and the spectrum all affect this comparison. These ratios cannot be used as calibration factors.
 

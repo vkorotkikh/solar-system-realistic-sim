@@ -134,16 +134,16 @@ function snapshot(mu: number): RadiationSnapshot {
     source: {
       active_regions: 69, temperature_k: 1025442.6905709279, magnetic_j: 2.2671438484777399e24,
       injected_j: 7.803702642273604e22, thermal_excess_j: 1.2930623325092466e20,
-      radiated_j: 2.372634807676482e21, conducted_j: 7.553508538180869e22,
-      xray_w: 4570953711.748337, euv_w: 1.6702248507413498e17,
+      radiated_j: 2.3726262034117616e21, conducted_j: 7.5535093986073405e22,
+      xray_w: 4566987847.294173, euv_w: 1.6686429885603888e17,
     },
     receivers: [
       receiver('earth', 0.983376820815223, 490.7097379003871,
-        1.6831831884029316e-14, 6.141257921882923e-7, 0.002836081497123122),
+        1.681724931664549e-14, 6.135441381223906e-7, 0.002836081497123122),
       receiver('moon', 0.9808416732558434, 489.444687140526,
-        1.691889024129787e-14, 6.173045764339414e-7, 0.0028507610871234697),
+        1.6904232194088258e-14, 6.167199117083662e-7, 0.0028507610871234697),
       receiver('mars', 1.3951372022025912, 696.180138006884,
-        8.367637719721635e-15, 3.0510992133812374e-7, 0.001409044801235512),
+        8.360392715103553e-15, 3.048209402360539e-7, 0.001409044801235512),
     ],
   };
 }
@@ -205,7 +205,7 @@ test('radiation loads on demand, projects both bands and hides failed readings',
   await assertTextContrastReviewed(page, test.info(), 'radiation', audit);
 
   await slider.press('PageDown');
-  await expect(moon.getByRole('cell')).toHaveText([beams[0], '1.35×10⁻¹⁴', beams[1], '4.94×10⁻⁷']);
+  await expect(moon.getByRole('cell')).toHaveText([beams[0], '1.35×10⁻¹⁴', beams[1], '4.93×10⁻⁷']);
   await expect(dailyMoon).toHaveText(['2.9', '2.3']);
   await slider.press('Home');
   await expect(slider).toHaveAttribute('aria-valuetext', /-90°/);
