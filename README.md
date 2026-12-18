@@ -508,7 +508,7 @@ The retained live cloud module is not assembled by this entry; Earth's clouds co
 
 ### Solar model
 
-The Sun combines a synthetic solar-state model with a custom Three.js renderer. The surface uses measured limb-darkening curves, a warm display palette and granulation that adapts to zoom. The chromosphere, corona, magnetic field, Parker spiral and localized flare loops use distinct layers. Eruptions are illustrative. The model does not calculate magnetic reconnection or predict X-ray flux.
+The Sun combines a synthetic solar-state model with a custom Three.js renderer. The surface uses measured limb-darkening curves, a warm display palette and granulation that adapts to zoom. The chromosphere, corona, magnetic field, Parker spiral and localized flare loops use distinct layers. The animated eruptions remain illustrative. The **Solar radiation** inspector separately models heating and cooling in synthetic magnetic loops and estimates incoming soft X-rays and extreme ultraviolet (EUV) at Earth, the Moon and Mars. It reports direct surface limits and a separate daily EUV reference. The model does not solve magnetic reconnection or predict real flares.
 
 [Inside the new Sun](docs/articles/inside-the-sun/index.html) explains the physics and rendering changes. [Compare seven before-and-after views](records/audits/2026-12-17-sun-model-cf6935d-evidence/compare.html) in a browser.
 
@@ -518,7 +518,9 @@ See [solar eruption modeling and rendering](docs/solar-eruption-modeling.md) for
 The [delivery contract](docs/solar-render-delivery.md) explains when an old backend state gives way to procedural fallback and how the Sun chip reports epoch separation.
 Snapshot transitions use a fixed 1.5-second decorative blend; [rotation and display scope](docs/solar-rotation-and-display.md) describes its timing and magnetic-field attachment.
 
-The solar-wind outflow uses illustrative Parker-curve tracers from the source surface, not physical bulk-wind trajectories; near Earth, bulk wind flows [approximately radially](https://www.nasa.gov/solar-system/nasas-parker-solar-probe-sheds-new-light-on-the-sun/). The nearest of the backend's six spiral arms (WSA-inspired where available, otherwise the empirical coronal-hole split) sets each particle's current outward rate and tint: amber for slow wind, cyan-blue for fast. Each particle retains its Parker curvature until it wraps, avoiding jumps on backend polls. It appears only when backend spiral geometry is admitted. Motion follows the decorative clock rather than simulated time, and latitude structure beyond the arms' sector speeds is not modeled. Rendered evidence: [agent-notes/SOLAR_WIND_VISUAL_2026-10-31_EVIDENCE](agent-notes/SOLAR_WIND_VISUAL_2026-10-31_EVIDENCE/README.md).
+**Display → Solar wind tracers** is off by default at both scales. Turn it on with a running solar backend to see the current tracer count. Bulk plasma moves radially at its launch speed in simulated time. The synthetic magnetic field and estimated density determine launch directions and population. Amber indicates slower wind and blue indicates faster wind. For a close look, try one simulated hour per second.
+
+[What leaves the Sun?](docs/articles/solar-wind-and-radiation/index.html) plays both wind views offline and lets you follow a synthetic X-ray pulse and change the angle of sunlight. See the [wind guide](docs/solar-wind-interpretation.md), [radiation calculations](docs/solar-radiation.md), [daily EUV validation](docs/solar-euv-reference.md) and [space weather research priorities](docs/space-weather-priorities.md).
 
 #### Real GONG field lines (opt-in, stage A1)
 
