@@ -1734,8 +1734,8 @@ export function updateSunCoronalLoopsFromBlendView(
     if (loopMaterial?.isLineBasicMaterial) {
       loopMaterial.color.set(color);
       const emission = solarFeatureEntryBrightness(entry, blendAlpha, 'emission');
-      // The moving front carries CME highlights. Keep its underlying trace faint.
-      const traceGain = kind === 'loop' ? 0.32 : 0.09;
+      // Loops and plumes share a gain. Keep CME traces faint beneath moving fronts.
+      const traceGain = kind === 'loop' || kind === 'plume' ? 0.32 : 0.09;
       const brightnessPhase = blendedPhase(timeSec, 0.8, oldSpeed, newSpeed, blendAlpha, TWO_PI, startSec);
       const flicker = 0.84 + 0.16 * Math.sin(timeSec * 0.9 + brightnessPhase + featureSeed * TWO_PI * 1.3);
       loopMaterial.opacity = gain * Math.min(0.55, emission * traceGain * flicker * demOpacityMod);
