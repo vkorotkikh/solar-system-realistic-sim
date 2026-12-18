@@ -22,6 +22,10 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run verify:asteroid-gpu
+      - name: Verify Earth displacement and foreground occlusion on WebGL2
+        env:
+          EARTH_SHADER_WEBGL_TEST: '1'
+        run: npx vitest run --maxWorkers=1 src/frontend/features/earth/sim/glsl/drawnHeight.test.ts src/frontend/features/planetary/satelliteSystem.earthDepth.test.ts
 
   shader-gpu:
     # The production planet shaders on Mesa's software renderer (EGL, llvmpipe), through the
@@ -53,7 +57,8 @@ jobs:
       - name: Run the planet shaders on EGL
         env:
           PLANET_SHADER_GPU_TEST: '1'
-        run: npx vitest run scripts/planetShaderGeometry.test.mjs scripts/planetShaderFragment.test.mjs
+          ATMOSPHERE_GPU_TEST: '1'
+        run: npx vitest run scripts/planetShaderGeometry.test.mjs scripts/planetShaderFragment.test.mjs src/frontend/features/earth/lighting
 
   production-artifact:
     runs-on: ubuntu-24.04
