@@ -1,111 +1,38 @@
 import { describe, expect, it } from 'vitest';
-import { SUN_SURFACE_FRAGMENT_SHADER } from './sunVisuals';
+import { SUN } from '../../../data/planets';
+import { Texture, type Vector4 } from 'three';
+import { FLARE_SLOTS } from './solarDisplayScale';
+import { SUN_SURFACE_FRAGMENT_SHADER, createSunSurfaceMaterial, updateSunFlaresUniforms } from './sunVisuals';
 
-const fract = (value: number) => value - Math.floor(value);
-const glslMod = (value: number, modulus: number) => value - modulus * Math.floor(value / modulus);
-
-function hash22(x: number, y: number): [number, number] {
-  let a = fract(x * 0.1031);
-  let b = fract(y * 0.1030);
-  let c = fract(x * 0.0973);
-  const dot = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33);
-  a += dot;
-  b += dot;
-  c += dot;
-  return [fract((a + b) * c), fract((a + c) * b)];
-}
-
-function smoothstep(edge0: number, edge1: number, value: number): number {
-  const t = Math.max(0, Math.min(1, (value - edge0) / (edge1 - edge0)));
-  return t * t * (3 - 2 * t);
-}
-
-function granulation(u: number, v: number, scale: number, time: number, wrapLongitude: boolean): number {
-  const scaledX = u * scale;
-  const scaledY = v * scale;
-  const cellX = Math.floor(scaledX);
-  const cellY = Math.floor(scaledY);
-  const fractionX = fract(scaledX);
-  const fractionY = fract(scaledY);
-  let nearest = 9;
-  let secondNearest = 9;
-
-  for (let y = -1; y <= 1; y += 1) {
-    for (let x = -1; x <= 1; x += 1) {
-      const drift = time * 0.042;
-      const rawCellX = cellX + x;
-      const hashCellX = wrapLongitude
-        ? glslMod(rawCellX, scale)
-        : rawCellX;
-      const [offsetX, offsetY] = hash22(
-        hashCellX + drift,
-        cellY + y + drift * 0.71
-      ).map(value => value * 0.62 + 0.19) as [number, number];
-      const dx = x + offsetX - fractionX;
-      const dy = y + offsetY - fractionY;
-      const distance = dx * dx + dy * dy;
-      if (distance < nearest) {
-        secondNearest = nearest;
-        nearest = distance;
-      } else if (distance < secondNearest) {
-        secondNearest = distance;
-      }
-    }
-  }
-
-  return smoothstep(0, 0.065, Math.sqrt(secondNearest) - Math.sqrt(nearest));
-}
-
-function seamJumpCount(wrapLongitude: boolean, scale: number): number {
-  let jumps = 0;
-  for (let sample = 1; sample < 200; sample += 1) {
-    const v = sample / 200;
-    const epsilon = 1e-4;
-    const difference = Math.abs(
-      granulation(1 - epsilon, v, scale, 0, wrapLongitude)
-      - granulation(epsilon, v, scale, 0, wrapLongitude)
-    );
-    if (difference > 0.5) jumps += 1;
-  }
-  return jumps;
-}
-
-describe('periodic solar granulation (B062)', () => {
-  it('reproduces and eliminates the reported u=0/1 discontinuities', () => {
-    for (const scale of [48, 7]) {
-      expect(seamJumpCount(false, scale)).toBeGreaterThan(0);
-      expect(seamJumpCount(true, scale)).toBe(0);
-    }
-    expect(glslMod(-1, 48)).toBe(47);
-    expect(glslMod(-1, 7)).toBe(6);
+// tests/browser/solar-disc.spec.ts exercises the actual output, including the
+// longitude seam (B062), both display scales, the pole, time and camera distance.
+describe('solar surface reference scales', () => {
+  it('clears unused highlights when fewer than four surface flashes arrive', () => {
+    const material = createSunSurfaceMaterial(new Texture())!;
+    const slots: Vector4[] = material.uniforms.flarePoints.value;
+    updateSunFlaresUniforms(material, new Array(FLARE_SLOTS * 4).fill(1));
+    expect(slots[3].z).toBe(1);
+    updateSunFlaresUniforms(material, [0, 0.2, 0.4, 1]);
+    expect(slots.map(slot => slot.z)).toEqual([0.4, 0, 0, 0]);
   });
 
-  it('wraps every longitude neighbor before hashing its cell identity', () => {
-    const granulationSource = SUN_SURFACE_FRAGMENT_SHADER
-      .slice(SUN_SURFACE_FRAGMENT_SHADER.indexOf('vec2 voronoiGranulation'))
-      .split('// ─── Phase A4')[0];
-
-    expect(granulationSource).toContain('vec2 wrappedId = vec2(mod(nId.x, scale), nId.y);');
-    expect(granulationSource).toContain(
-      'vec2 centerOffset = hash22(wrappedId + vec2(drift, drift * 0.71))'
-    );
-    expect(granulationSource.match(/hash22\(/g)).toHaveLength(1);
-    expect(granulationSource).not.toContain('hash22(nId');
-    expect(granulationSource).toContain('vec2 r = neighbor + centerOffset - cellFr;');
+  it('sets the fine field scale from one solar radius and a 1,000 km granule', () => {
+    const frequency = /const float cellsPerRadius = ([\d.]+);/.exec(SUN_SURFACE_FRAGMENT_SHADER);
+    expect(SUN.radiusKm / Number(frequency?.[1])).toBeCloseTo(1000, 6);
   });
 
-  it('is exactly periodic at both production lattice scales while drifting', () => {
-    for (const scale of [48, 7]) {
-      for (const time of [0, 3.14, 99]) {
-        for (const v of [0.005, 0.25, 0.5, 0.995]) {
-          for (const baseU of [-2.37, 0.123, 1.75]) {
-            const expected = granulation(baseU, v, scale, time, true);
-            for (const shift of [-2, -1, 1, 3]) {
-              expect(granulation(baseU + shift, v, scale, time, true)).toBeCloseTo(expected, 12);
-            }
-          }
-        }
-      }
+  it('recovers the published mean-to-center intensity ratios from the shader coefficients', () => {
+    // Neckel & Labs (1994) Table I, last column (F/I), at 640.970, 541.760, 457.345 nm.
+    // For a disk seen at infinity F/I = 2 integral_0^1 mu * I(mu)/I(1) dmu.
+    const source = SUN_SURFACE_FRAGMENT_SHADER.split('vec3 limbIntensity(float mu) {')[1].split('}')[0];
+    const coefficients = [...source.matchAll(/vec3\(([^)]+)\)/g)]
+      .map(match => match[1].split(',').map(Number)).reverse();
+    expect(coefficients).toHaveLength(6);
+    for (const [channel, expected] of [0.8290, 0.8002, 0.7651].entries()) {
+      const center = coefficients.reduce((sum, a) => sum + a[channel], 0);
+      const mean = coefficients.reduce((sum, a, k) => sum + 2 * a[channel] / (k + 2), 0);
+      expect(center).toBeCloseTo(1, 5);
+      expect(mean / center).toBeCloseTo(expected, 4);
     }
   });
 });

@@ -1,4 +1,4 @@
-import { Texture } from 'three';
+import { Texture, type Vector4 } from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   SUN_SURFACE_FRAGMENT_SHADER,
@@ -83,8 +83,24 @@ describe('sunspot group pattern identity (B061)', () => {
     const firstPatternSeed = material.uniforms.sunspotPatternSeeds.value[0];
 
     updateSunspotUniforms(material, 0.8, 1_000);
-    expect(material.uniforms.sunspotSeeds.value[0].x).not.toBe(firstLongitude);
+    const moved = material.uniforms.sunspotSeeds.value[0];
+    const sin2 = Math.sin(moved.y) ** 2;
+    const drift = (14.713 - 2.396 * sin2 - 1.787 * sin2 * sin2) * 0.048 * Math.PI / 180;
+    expect(moved.x).toBeCloseTo(firstLongitude - drift, 9);
     expect(material.uniforms.sunspotPatternSeeds.value[0]).toBe(firstPatternSeed);
+  });
+
+  it('keeps fallback regions continuous across activity thresholds', () => {
+    const material = createSunSurfaceMaterial(new Texture())!;
+    for (const activity of [0.652, 4.5 / 7, 5 / 7]) {
+      updateSunspotUniforms(material, activity - 1e-5, 5);
+      const previous = material.uniforms.sunspotSeeds.value.map((s: Vector4) => s.clone());
+      updateSunspotUniforms(material, activity + 1e-5, 5);
+      for (const [i, seed] of material.uniforms.sunspotSeeds.value.entries()) {
+        expect(Math.abs(seed.w - previous[i].w)).toBeLessThan(0.001);
+        if (seed.w > 0.001) expect(Math.abs(seed.y - previous[i].y)).toBeLessThan(0.001);
+      }
+    }
   });
 
   it('continues updating compatible materials without the new parallel uniform', () => {

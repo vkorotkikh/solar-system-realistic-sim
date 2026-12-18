@@ -279,12 +279,23 @@ def test_existing_frontend_jobs_and_five_browser_projects_remain_blocking():
     assert browser["strategy"]["fail-fast"] is False
     matrix = browser["strategy"]["matrix"]
     assert not matrix.get("exclude")
-    assert {entry["project"]: entry["browser"] for entry in matrix["include"]} == {
-        "chromium": "chromium",
-        "chromium-tab-zoom": "chromium",
-        "firefox": "firefox",
-        "webkit": "webkit",
+    # Pin both Chromium shards. A project-name dictionary would silently
+    # collapse duplicate rows and allow an entire shard to go missing.
+    assert sorted((row["project"], row["browser"], row.get("shard", "1/1")) for row in matrix["include"]) == [
+        ("chromium", "chromium", "1/2"),
+        ("chromium", "chromium", "2/2"),
         # The observed-field spec on its flagged dev server (ADR 0009).
-        "chromium-observed": "chromium",
-    }
-    _command_index(browser["steps"], "npm run test:browser -- --project=${{ matrix.project }}")
+        ("chromium-observed", "chromium", "1/1"),
+        ("chromium-tab-zoom", "chromium", "1/1"),
+        ("firefox", "firefox", "1/1"),
+        ("webkit", "webkit", "1/1"),
+    ]
+    test_index = _command_index(
+        browser["steps"],
+        "npm run test:browser -- --project=${{ matrix.project }} --shard=${{ matrix.shard || '1/1' }}",
+    )
+    mesa = next(step for step in browser["steps"][:test_index] if "libgl1-mesa-dri" in step.get("run", ""))
+    assert mesa["if"] == "matrix.project == 'chromium'"
+    assert {"libegl1", "libegl-mesa0", "libgles2", "libgl1", "libgl1-mesa-dri"} <= set(mesa["run"].split())
+    upload = next(step for step in browser["steps"] if step.get("uses", "").startswith("actions/upload-artifact@"))
+    assert "${{ strategy.job-index }}" in upload["with"]["name"]

@@ -59,7 +59,12 @@ test('compiled Solar zoom transfers the same ground location into Earth and back
     await page.getByRole('tab', { name, exact: true }).click();
     await expect(canvas).toHaveAttribute('data-workspace', workspace);
     if (workspace === 'earth') await expect(page.locator('#earth-panel')).toContainText(/° [NS] · .*° [EW]/);
-    await expect.poll(() => centreColours(canvas)).toBeGreaterThan(8);
+    // readPixels waits for all queued ground draws. On four CPU cores
+    // SwiftShader took 10.8 s to return the first valid sample.
+    await expect.poll(() => centreColours(canvas), {
+      message: `Expected a rendered ground view in ${name}`,
+      timeout: process.env.UI_HARDWARE_WEBGL === '1' ? undefined : 30_000,
+    }).toBeGreaterThan(8);
     await expect(canvas).toHaveAttribute('data-earth-camera', 'ground');
     const location = await pose();
     location.forEach((value, i) => expect(value, name).toBeCloseTo(solarPose[i], 4));
