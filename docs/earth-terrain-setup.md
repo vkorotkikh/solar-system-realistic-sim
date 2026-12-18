@@ -68,3 +68,11 @@ The migration retains the old manifest, verifies all 104 source records and adds
 - GEBCO Bathymetric Compilation Group (2026), [GEBCO 2026 Grid](https://doi.org/10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa). The grid is public domain. GEBCO, the IHO and the IOC do not endorse this project. **Do not use these data for navigation.**
 - NASA Earth Observatory, [Blue Marble Next Generation, August 2004](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-map/), by Reto Stöckli, NASA Goddard Space Flight Center. The local build reprojects the imagery and compresses it as BC1. NASA does not endorse this project.
 - NOAA ETOPO 2022 and Natural Earth provide the static 8192 × 4096 water reference at sea level zero, with ice retained. The shoreline grid spans roughly 4.9 km at the equator. Local peaks and coastlines can differ from the finer terrain.
+
+## Optional finer land tiles
+
+To include the complete Copernicus DEM GLO-90 world build, add `--tiles "$SOURCE/tiles"` to both staging commands for a fresh installation. The migration archive named `terrain-base-<sha256>.json` must be present beside the format-2 source manifest. The archive stays private. Setup matches its original 104 records and layout to the migrated base, verifies the exact T20 manifest and every index and bundle hash, and checks tile offsets, lengths, bounds, parent sets and coverage. Local rechecks reconstruct the original digest from the installed base.
+
+Use the prebuilt world dataset produced by the sibling at `261f7dd` or follow its T20 build report and `scripts/build_terrain_tiles.py` with the original format-1 source. Partial and region-only builds cannot satisfy the pinned world manifest. The 2,676 bundles and their indexes add approximately 23.4 GB. With `--hardlink-immutable` the bundles are shared, while the metadata, coverage and indexes add about 31 MB of private copies. Stop the server before adding links, since doing so changes inode timestamps.
+
+The finer land samples improve geometry at roughly 97 m spacing. Imagery and the static water reference keep their original resolutions. See [the data notices](../NOTICE.md) and the staged `tiles/tiles.json` product records for Copernicus WorldDEM-90 attribution and licence information.

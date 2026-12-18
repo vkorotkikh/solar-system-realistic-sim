@@ -32,6 +32,12 @@ function stage(dir) {
   add(colour, Buffer.from([3, 5, 7, 9]));
   add('static/heights.json', '{"schemaVersion":2}');
   add('static/earth_inland_water_8192.png', 'image');
+  add('tiles/tiles.json', '{"format":1}');
+  add('tiles/coverage.bin', Buffer.from([0, 9]));
+  add('tiles/L5-5-31-0.index.json', '[[8,1,2]]');
+  add('tiles/L5-5-31-0.bundle', Buffer.from([2, 4, 6, 8]));
+  add('tiles/L5-5-32-0.bundle', 'private');
+  add('tiles/.build.lock', 'private');
   add('base/backup.json', 'private');
   add('downloads/grid.zip', 'private');
   add('../outside', 'private');
@@ -40,7 +46,7 @@ function stage(dir) {
   symlinkSync(dirname(dir), join(dir, 'base/460'), 'dir');
   writeFileSync(join(dir, '../f0-0-0.u16'), 'private');
   writeFileSync(join(dir, 'colour/f1.bc1'), 'unlisted');
-  const index = JSON.stringify({ format: 1, sourceSha256, schemas: { base: 2, static: 2, colour: 1 }, files });
+  const index = JSON.stringify({ format: 1, sourceSha256, schemas: { base: 2, static: 2, colour: 1, tiles: 1 }, files });
   writeFileSync(join(dir, 'terrain-index.json'), index);
   return sha256(index);
 }
@@ -125,6 +131,19 @@ describe.each([['dev', '/'], ['dev', '/sol/'], ['preview', '/'], ['preview', '/s
       for (const method of ['POST', 'PATCH', 'OPTIONS', 'DELETE']) expect((await get(manifest, { method })).status).toBe(405);
     });
 
+    it('serves only staged L5 tiles, including 206 reads inside small bundles', async () => {
+      expect((await get('tiles/tiles.json', probe)).status).toBe(200);
+      expect((await get('tiles/coverage.bin')).body).toEqual(Buffer.from([0, 9]));
+      expect((await get('tiles/L5-5-31-0.index.json')).headers['content-type']).toBe('application/json');
+      const path = 'tiles/L5-5-31-0.bundle';
+      expect((await get(path)).status).toBe(200);
+      const part = await get(path, { headers: { range: 'bytes=1-2' } });
+      expect(part.status).toBe(206);
+      expect(part.headers['content-range']).toBe('bytes 1-2/4');
+      expect(part.body).toEqual(Buffer.from([4, 6]));
+      expect((await get('tiles/L5-5-32-0.bundle')).status).toBe(404);
+    });
+
     it('serves exactly one bounded range, including for small files', async () => {
       const info = await get(face, { method: 'HEAD' });
       expect(info.status).toBe(200);
@@ -202,6 +221,7 @@ it.each(['dev', 'preview'])('%s without a pack answers discovery quietly and nor
     server = await launch(mode, '/', root, undefined);
     expect((await ask(server, `/terrain/${manifest}`, probe)).status).toBe(204);
     expect((await ask(server, `/terrain/${manifest}`)).status).toBe(404);
+    expect((await ask(server, '/terrain/tiles/tiles.json', probe)).status).toBe(204);
     expect((await ask(server, '/terrain/anything', probe)).status).toBe(404);
   } finally {
     await server?.close();
