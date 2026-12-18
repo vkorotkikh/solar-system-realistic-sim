@@ -60,6 +60,15 @@ describe('per-layer solar geometry admission', () => {
     expect(validatedSolarLayerFrames(state).pfss).toBeUndefined();
   });
 
+  it.each([
+    { id: { toString: null } }, { kind: {} }, { region_id: [] },
+    { expansion_speed_kms: {} }, { arc: [[1e48, 0, 0], [0, 1e48, 0]] }
+  ])('rejects unusable feature data without disabling unrelated layers (%j)', invalid => {
+    const state = payload();
+    Object.assign(state.corona!.features![0], invalid);
+    expect(Object.keys(validatedSolarLayerFrames(state)).sort()).toEqual(['coronal_holes', 'parker', 'pfss']);
+  });
+
   it.each([null, 3, [], {}])('rejects a malformed coronal hole without interrupting other layers: %s', hole => {
     const state = payload();
     state.coronal_holes = { holes: [hole] } as SolarPhysicsStatePayload['coronal_holes'];

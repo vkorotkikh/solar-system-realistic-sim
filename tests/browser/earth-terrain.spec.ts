@@ -5,9 +5,14 @@ import { retireWebGlPage } from './webgl-cleanup';
 // SwiftShader has neither EXT_texture_norm16 nor the 16K capability required
 // by the loader. Mesa software rendering exercises those real WebGL APIs on CI.
 if (process.platform === 'linux' && process.env.UI_HARDWARE_WEBGL !== '1') {
+  // An inherited desktop display can route ANGLE to a window-system EGL
+  // configuration. If that fails, Chromium silently falls back to SwiftShader.
+  const mesa = { ...process.env };
+  delete mesa.DISPLAY;
+  delete mesa.WAYLAND_DISPLAY;
   test.use({ launchOptions: {
-    args: ['--no-sandbox', '--ignore-gpu-blocklist', '--use-angle=gl-egl'],
-    env: { ...process.env, GALLIUM_DRIVER: 'llvmpipe', LIBGL_ALWAYS_SOFTWARE: '1', EGL_PLATFORM: 'surfaceless' },
+    args: ['--no-sandbox', '--ignore-gpu-blocklist', '--use-gl=angle', '--use-angle=gl-egl', '--ozone-platform=headless'],
+    env: { ...mesa, GALLIUM_DRIVER: 'llvmpipe', LIBGL_ALWAYS_SOFTWARE: '1', EGL_PLATFORM: 'surfaceless' },
   } });
 }
 test.skip(({ browserName }) => browserName !== 'chromium' || process.platform !== 'linux', 'Mesa WebGL2 terrain gate');
@@ -96,6 +101,22 @@ test('a pack change below 400 km lifts the eye, then a fresh upload permits grou
   const canvas = page.locator('#space-canvas');
   const clearance = () => canvas.evaluate(node => Number(node.dataset.earthClearanceKm));
   await expect(canvas).toHaveAttribute('data-earth-model', 'wgs84', { timeout: 60_000 });
+  // Diagnose a runner without the required driver immediately, before
+  // waiting for texture uploads that the application correctly refuses.
+  const device = await canvas.evaluate((element: HTMLCanvasElement) => {
+    const gl = element.getContext('webgl2')!;
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    return {
+      renderer: gl.getParameter(info?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER),
+      size: gl.getParameter(gl.MAX_TEXTURE_SIZE),
+      layers: gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS),
+      norm16: Boolean(gl.getExtension('EXT_texture_norm16')),
+    };
+  });
+  const description = JSON.stringify(device);
+  expect(device.size, description).toBeGreaterThanOrEqual(16384);
+  expect(device.layers, description).toBeGreaterThanOrEqual(7);
+  expect(device.norm16, description).toBe(true);
   await page.getByRole('button', { name: 'Pause simulation' }).click();
   await page.locator('#body-list').selectOption('earth');
   await page.locator('#follow-body').click();
