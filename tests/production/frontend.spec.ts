@@ -200,7 +200,10 @@ test('compiled artifact loads real bundles, worker, verified catalog and legal n
     ];
     const delivered = [];
     for (const asset of requiredAssets) {
-      const response = assetResponses.find(candidate => asset.path.test(new URL(candidate.url()).pathname));
+      // Startup can retire a slow worker and recover with a new one. Chromium
+      // drops the retired session's response bodies. Read the current download.
+      const matches = assetResponses.filter(candidate => asset.path.test(new URL(candidate.url()).pathname));
+      const response = matches.at(-1);
       expect(response, `${asset.name} must have an actual local response`).toBeDefined();
       expect(response!.ok(), `${asset.name} response status`).toBe(true);
       expect(await response!.finished(), `${asset.name} download must finish`).toBeNull();
@@ -209,7 +212,7 @@ test('compiled artifact loads real bundles, worker, verified catalog and legal n
       if (asset.javascript) expect(contentType).toMatch(/javascript/);
       const bytes = (await response!.body()).length;
       expect(bytes, `${asset.name} must be nonempty`).toBeGreaterThan(0);
-      delivered.push({ name: asset.name, url: response!.url(), bytes, contentType });
+      delivered.push({ name: asset.name, url: response!.url(), bytes, contentType, downloads: matches.length });
     }
     evidence.deliveredAssets = delivered;
 

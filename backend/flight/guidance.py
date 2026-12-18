@@ -20,7 +20,7 @@ import math
 import numpy as np
 
 from .dynamics import DV_SPENT, LOADS, POSITION, VELOCITY, point_mass_derivative, point_mass_state
-from .integrators import Event, Run, integrate
+from .integrators import BURN_STEP_S, Event, Run, integrate
 from .vehicle import MassModel, Vehicle, net_thrust_n, tank_flow_kg_s
 
 ECLIPTIC_NORTH = np.array([0.0, 0.0, 1.0])
@@ -82,12 +82,17 @@ class DepartureBurn:
     run: Run
 
 
+def departure_speed_change_m_s(mu: float, radius_m: float, v_inf_m_s: float) -> float:
+    """Speed change of an instant burn from a circular orbit onto a hyperbola with this excess speed."""
+    return math.sqrt(v_inf_m_s ** 2 + 2.0 * mu / radius_m) - math.sqrt(mu / radius_m)
+
+
 def _first_guess(vehicle: Vehicle, loads: np.ndarray, mu: float, radius: float, v_inf: float) -> float:
     """Centre the burn on the instant-burn point, which is periapsis of the departure hyperbola."""
     e = 1.0 + radius * v_inf ** 2 / mu
     periapsis_angle = -math.acos(-1.0 / e)
     circular = math.sqrt(mu / radius)
-    dv = math.sqrt(v_inf ** 2 + 2.0 * mu / radius) - circular
+    dv = departure_speed_change_m_s(mu, radius, v_inf)
     flow = float(np.sum(tank_flow_kg_s(vehicle)))
     exhaust = net_thrust_n(vehicle) / flow
     start_mass = MassModel(vehicle).dry_mass + float(np.sum(loads))
@@ -134,7 +139,7 @@ def solve_departure(
     mu: float,
     radius_m: float,
     v_inf_m_s: np.ndarray,
-    step_s: float = 0.1,
+    step_s: float = BURN_STEP_S,
     max_burn_s: float = MAX_BURN_S,
     max_steps: int = MAX_STEPS,
     checkpoint: Callable[[], None] | None = None,

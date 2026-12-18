@@ -55,3 +55,10 @@ observational gates, which remain separately qualified and fail closed.
 The stream alpha map, smaller particles, upload storage, bounds and controller
 texture disposal from the 2026-10-31 eruption repair remain intact; see
 [the eruption-modeling record](solar-eruption-modeling.md).
+
+The [December rendering update](articles/inside-the-sun/index.html) keeps both
+ends of a flare arcade on the rotating surface. The ejected front retains its
+launch direction. Its age and reach set its display position. The reported
+speed in km/s remains model metadata for that front. In the absence of admitted
+features, procedural spots now drift with the same latitude profile and
+decorative time as the underlying texture.
