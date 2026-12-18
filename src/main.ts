@@ -1,4 +1,6 @@
 import './style.css';
+import { createMagnetosphere } from './frontend/features/magnetosphere/magnetosphere';
+import { EARTH_RADIUS_KM } from './frontend/features/magnetosphere/field';
 import { createPanelController } from './frontend/app/panelController';
 import { createExplorerController } from './frontend/app/explorerController';
 import { createPlannerController } from './frontend/app/plannerController';
@@ -1520,6 +1522,7 @@ function selectBody(bodyId: string, follow: boolean) {
 }
 
 dom.canvas.addEventListener('dblclick', (e) => {
+  if (magnetosphere.active) return;
   const rect = dom.canvas.getBoundingClientRect();
   const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
   const ndcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -1663,6 +1666,43 @@ sunCtrl.maybeRefreshPhysics(Date.now(), true);
 
 resizeRenderer();
 
+// Keep the normal explorer selection intact while the local view owns the camera.
+const magnetosphere = ownDisposable(createMagnetosphere({
+  app: dom.app, camera, controls, signal: startup.signal,
+  earth: bodyNodes.get('earth'), globe: bodyMeshes.get('earth'), sun: bodyNodes.get('sun'),
+  radiusAu: EARTH_RADIUS_KM / AU_KM, getSpeed: sunCtrl.getSolarWindSpeedKmS,
+  closeMobilePanel() {
+    if (dom.controlPanel.getAttribute('aria-modal') === 'true') panelController.setOpen(false);
+  },
+  followEarth() {
+    const { focusedBodyId, followBodyId, timeScaleDaysPerSec: rate } = simState;
+    const previousMode = dom.statusFocus.dataset.cameraMode as CameraMode;
+    const restoreRate = Math.abs(rate) > 1 / 24
+      ? timeController.useTemporaryRate(Math.sign(rate) / 24, 'hours') : null;
+    const changes = [
+      [dom.toggleLabels, false], [dom.toggleOrbits, false], [dom.toggleRealisticScale, true]
+    ] as const;
+    const changed = changes.filter(([input, enabled]) => input.checked !== enabled);
+    function applyTemporarySettings(active: boolean) {
+      for (const [input, enabled] of changed) {
+        input.checked = active ? enabled : !enabled;
+        input.dispatchEvent(new Event('change'));
+      }
+    }
+    applyTemporarySettings(true);
+    simState.focusedBodyId = simState.followBodyId = 'earth';
+    updateCameraMode('follow', 'earth');
+    return () => {
+      simState.focusedBodyId = focusedBodyId;
+      simState.followBodyId = followBodyId;
+      applyTemporarySettings(false);
+      restoreRate?.();
+      updateCameraMode(previousMode, focusedBodyId);
+    };
+  }
+}));
+if (new URLSearchParams(location.search).get('view') === 'magnetosphere') magnetosphere.enter();
+
 // ── Animation Loop ───────────────────────────────────────────────────────────
 
 const frameLifecycle = createFrameLifecycle({
@@ -1702,6 +1742,9 @@ const frameLifecycle = createFrameLifecycle({
       };
     }),
     { name: 'earth-surface', run: updateEarthSurface },
+    { name: 'magnetosphere', run: ({ deltaSeconds }) => {
+      magnetosphere.update(simState.paused || !simState.timeScaleDaysPerSec ? 0 : deltaSeconds);
+    } },
     { name: 'moon-orbits', run: refreshMoonOrbitLines },
     { name: 'satellites', run: updateEarthSatellites },
     { name: 'background', run: () => { backgroundStars.position.copy(camera.position); } },
