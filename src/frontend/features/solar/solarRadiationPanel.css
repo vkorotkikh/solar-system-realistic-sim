@@ -123,3 +123,11 @@
   margin-block: var(--space-2);
   line-height: 1.65;
 }
+
+.radiation__comparison caption {
+  text-align: left;
+}
+
+.radiation__comparison p {
+  margin-top: var(--space-2);
+}

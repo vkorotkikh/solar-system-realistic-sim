@@ -2,13 +2,17 @@ import { julianDateToDate } from '../../../constants';
 import type { RadiationSnapshot } from './solarRadiationClient';
 import './solarRadiationPanel.css';
 
-const BANDS = { xray: 'Soft X-ray', euv: 'EUV' };
-
 // The last displayed digit of a bound must never round the ceiling down.
-const digits = { notation: 'scientific', minimumFractionDigits: 2, maximumFractionDigits: 2 } as const;
-const upperDigits = { ...digits, roundingMode: 'ceil' } as const;
-const nearest = new Intl.NumberFormat('en', digits);
-const ceiling = new Intl.NumberFormat('en', upperDigits);
+function scientific(fractionDigits: number) {
+  const digits = {
+    notation: 'scientific', minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits,
+  } as const;
+  const upperDigits = { ...digits, roundingMode: 'ceil' } as const;
+  return { nearest: new Intl.NumberFormat('en', digits), ceiling: new Intl.NumberFormat('en', upperDigits) };
+}
+
+const thermal = scientific(2);
+const reference = scientific(1);
 
 export function mountSolarRadiationPanel(container: HTMLElement, onMu: (mu: number) => void) {
   function element<K extends keyof HTMLElementTagNameMap>(tag: K, text = '', className = '') {
@@ -18,14 +22,14 @@ export function mountSolarRadiationPanel(container: HTMLElement, onMu: (mu: numb
     return node;
   }
 
-  function quantity(tag: 'td' | 'dd', unit = '') {
+  function quantity(tag: 'td' | 'dd', unit = '', format = thermal) {
     const cell = element(tag);
     // Let a narrow cell wrap before ×10, keeping the exponent with its base.
     const coefficient = element('span');
     const scale = element('span');
     cell.append(coefficient, scale);
     function set(value: number, bound = false) {
-      const [mantissa, exponent] = (bound ? ceiling : nearest).format(value).split('E');
+      const [mantissa, exponent] = (bound ? format.ceiling : format.nearest).format(value).split('E');
       const base = value === 0 ? '0' : mantissa;
       const power = exponent.replace(/[-0-9]/g, c => c === '-' ? '⁻' : '⁰¹²³⁴⁵⁶⁷⁸⁹'[Number(c)]);
       const text = (bound ? '≤ ' : '') + base;
@@ -88,35 +92,46 @@ export function mountSolarRadiationPanel(container: HTMLElement, onMu: (mu: numb
   );
   results.append(legend);
 
-  function receiverTable(name: string) {
+  function beamTable(caption: HTMLTableCaptionElement, firstColumn: string, unit: 'W' | 'mW') {
     const table = element('table');
-    const caption = element('caption');
-    const geometry = element('span');
-    const line = element('div', '', 'radiation__caption');
-    line.append(element('strong', name), geometry);
-    caption.append(line);
+    const format = unit === 'mW' ? reference : thermal;
+    const factor = unit === 'mW' ? 1000 : 1;
     const head = element('thead');
     const headers = element('tr');
-    for (const title of ['Band', 'Beam-normal', 'Surface']) {
+    for (const title of [firstColumn, 'Beam-normal', 'Surface']) {
       const header = element('th', title);
       header.scope = 'col';
       headers.append(header);
     }
     head.append(headers);
     const body = element('tbody');
-    const bands = (['xray', 'euv'] as const).map(key => {
-      const row = element('tr');
-      const band = element('th', BANDS[key]);
-      band.scope = 'row';
-      const normal = quantity('td');
-      const surface = quantity('td');
-      row.append(band, normal.cell, surface.cell);
-      body.append(row);
-      return { key, normal, surface };
-    });
     table.append(caption, head, body);
+
+    function addRow(title: string) {
+      const row = element('tr');
+      const header = element('th', title);
+      header.scope = 'row';
+      const normal = quantity('td', '', format);
+      const surface = quantity('td', '', format);
+      row.append(header, normal.cell, surface.cell);
+      body.append(row);
+      return (band: RadiationSnapshot['receivers'][number]['euv']) => {
+        normal.set(band.normal_w_m2 * factor);
+        surface.set(band.upper_w_m2 * factor, band.kind === 'upper_bound' && band.upper_w_m2 > 0);
+      };
+    }
+    return { table, addRow };
+  }
+
+  function receiverTable(name: string) {
+    const caption = element('caption');
+    const geometry = element('span');
+    const line = element('div', '', 'radiation__caption');
+    line.append(element('strong', name), geometry);
+    caption.append(line);
+    const { table, addRow } = beamTable(caption, 'Band', 'W');
     results.append(table);
-    return { geometry, bands };
+    return { geometry, xray: addRow('Soft X-ray'), euv: addRow('EUV') };
   }
 
   const tables = {
@@ -152,6 +167,24 @@ export function mountSolarRadiationPanel(container: HTMLElement, onMu: (mu: numb
     element('p', 'Injected heat equals stored excess plus losses over the lives of the current active regions.'),
   );
   results.append(source);
+
+  const comparison = element('div', '', 'radiation__comparison');
+  const caption = element('caption', 'Full-disk daily EUV', 'eyebrow');
+  caption.append(element('span', ' (mW/m²)'));
+  const daily = beamTable(caption, 'World', 'mW');
+  const dailyRows = {
+    earth: daily.addRow('Earth'),
+    moon: daily.addRow('Moon'),
+    mars: daily.addRow('Mars'),
+  };
+  // See docs/solar-euv-reference.md for the held-out comparison at 1 AU.
+  comparison.append(
+    daily.table,
+    element('p', 'Do not add this reference to the continuum. The FISM2 fit for 10–91.2 nm uses a synthetic '
+      + 'solar cycle with no live data or flare timing. Surface values use the same Sun angle.'),
+    element('p', 'In 2020–25 the mean absolute difference from the FISM2 model at 1 AU was 0.28 mW/m².'),
+  );
+  results.append(comparison);
   panel.append(introduction, controls, status, results);
   container.replaceChildren(panel);
 
@@ -180,14 +213,13 @@ export function mountSolarRadiationPanel(container: HTMLElement, onMu: (mu: numb
       epoch.dateTime = iso;
       epoch.textContent = `Received ${iso.slice(0, 19).replace('T', ' ')} UTC`;
       julian.textContent = `JD ${snapshot.epoch_jd_tdb.toFixed(6)} TDB`;
+      comparison.hidden = snapshot.receivers.some(receiver => !receiver.daily_euv);
       for (const receiver of snapshot.receivers) {
-        const { bands, geometry } = tables[receiver.body];
+        const { xray, euv, geometry } = tables[receiver.body];
         geometry.textContent = `${receiver.distance_au.toFixed(4)} AU · ${receiver.light_time_s.toFixed(1)} s delay`;
-        for (const { key, normal, surface } of bands) {
-          const band = receiver[key];
-          normal.set(band.normal_w_m2);
-          surface.set(band.upper_w_m2, band.kind === 'upper_bound' && band.upper_w_m2 > 0);
-        }
+        xray(receiver.xray);
+        euv(receiver.euv);
+        if (receiver.daily_euv) dailyRows[receiver.body](receiver.daily_euv);
       }
       const sun = snapshot.source;
       const peak = (sun.temperature_k / 1e6).toFixed(2);

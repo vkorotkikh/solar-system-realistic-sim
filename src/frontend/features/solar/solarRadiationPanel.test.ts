@@ -50,6 +50,18 @@ function snapshot(mu: number): RadiationSnapshot {
   };
 }
 
+function withDailyEuv(mu: number) {
+  const day = snapshot(mu);
+  for (const receiver of day.receivers) {
+    const normal = 0.00341 / receiver.distance_au ** 2;
+    receiver.daily_euv = {
+      ...receiver.euv, normal_w_m2: normal,
+      upper_w_m2: normal * Math.max(mu, 0) * receiver.euv.transmission_upper,
+    };
+  }
+  return day;
+}
+
 function mount() {
   const root = new ElementStub('div');
   const onMu = vi.fn();
@@ -123,6 +135,39 @@ describe('solar radiation inspector', () => {
     panel.show(day);
     expect(bound.text()).toBe('0');
     expect(bound.attributes.get('aria-label')).toBe('0');
+  });
+
+  it('keeps the daily EUV fit separate and applies the same projection in milliwatts', () => {
+    const { root, panel } = mount();
+    panel.show(snapshot(0.5));
+    const continuum = root.all('table').map(table => table.text());
+    expect(root.text()).not.toContain('FISM2');
+    panel.show(withDailyEuv(0.5));
+    expect(root.all('table').slice(0, 3).map(table => table.text())).toEqual(continuum);
+    const daily = root.all('table')[3];
+    expect(daily.all('caption')[0].text()).toBe('Full-disk daily EUV (mW/m²)');
+    expect(daily.all('th').map(th => th.text())).toEqual(['World', 'Beam-normal', 'Surface', 'Earth', 'Moon', 'Mars']);
+    expect(daily.all('td').map(td => td.text())).toEqual([
+      '3.4', '≤ 1.8×10⁻³⁰', '3.4', '1.7', '1.5', '≤ 7.6×10⁻³¹',
+    ]);
+    for (const label of ['FISM2', 'Do not add', 'flare timing', '0.28 mW/m²']) expect(root.text()).toContain(label);
+    panel.show(withDailyEuv(-1));
+    expect(daily.all('td').map(td => td.text())).toEqual(['3.4', '0', '3.4', '0', '1.5', '0']);
+  });
+
+  it('drops the daily comparison on incomplete or older responses', () => {
+    const { root, panel } = mount();
+    const day = withDailyEuv(1);
+    panel.show(day);
+    expect(root.all('table')).toHaveLength(4);
+    delete day.receivers[1].daily_euv;
+    panel.show(day);
+    expect(root.all('table')).toHaveLength(3);
+    expect(root.text()).not.toContain('FISM2');
+    panel.show(withDailyEuv(1));
+    panel.show(snapshot(1));
+    expect(root.all('table')).toHaveLength(3);
+    expect(root.text()).not.toContain('FISM2');
   });
 
   it('hides stale readings on input, while waiting and after failure, then recovers', () => {
