@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSolarFlareEvent, SolarFlareManager } from './solarFlares';
 import { SOLAR_RADIUS_AU, coronalToDisplay } from './solarDisplayScale';
 import { solarSurfaceToEclipticMatrix } from './solarFrame';
-import { solarFlareParamsInSurfaceFrame } from './solarGeometryContract';
+import { solarFeaturesInSurfaceFrame, solarFlareParamsInSurfaceFrame, validatedSolarLayerFrames } from './solarGeometryContract';
 import type { SolarPhysicsStatePayload } from './solarPhysicsClient';
 import captured from '../../../../backend/tests/fixtures/solar_frames/synthetic_state_2451552.json';
 import reference from '../../../../backend/tests/fixtures/solar_frames/cspice_solar_frame.json';
@@ -85,6 +85,178 @@ describe('flare and CME lifetime', () => {
     const reachAu = uniforms.uStartRadius.value + uniforms.uVelocityAuPerSec.value * flashDurationSec;
     expect(reachAu).toBeCloseTo(coronalToDisplay(4.74, sunRadiusAu), 9);
     expect(reachAu).toBeLessThanOrEqual(1.6 * sunRadiusAu);
+  });
+
+  it('roots a single depth-tested arcade in both admitted magnetic polarities', () => {
+    const manager = new SolarFlareManager(new Group(), new Group());
+    const feature = captured.corona.features[0];
+    manager.spawnFeatureFlare(feature, SOLAR_RADIUS_AU);
+    const { arcade, surfaceSprite } = manager.events[0];
+    expect(arcade.parent).toBe(manager.surfaceGroup);
+    expect(arcade.material).toMatchObject({
+      depthTest: true, depthWrite: false, transparent: true, blending: AdditiveBlending
+    });
+    expect(surfaceSprite.scale.x).toBeLessThan(0.15 * SOLAR_RADIUS_AU);
+    const position = arcade.geometry.getAttribute('position');
+    const uv = arcade.geometry.getAttribute('uv');
+    const source = new Vector3().fromArray(feature.base_dir).normalize();
+    const sink = new Vector3().fromArray(feature.paired_dir).normalize();
+    const roots = [[], []] as [number[], number[]];
+    let peak = 0;
+    const sample = new Vector3();
+    for (let i = 0; i < position.count; i++) {
+      sample.fromBufferAttribute(position, i);
+      const t = uv.getX(i);
+      if (t === 0 || t === 1) {
+        expect(sample.length()).toBeCloseTo(1, 6);
+        roots[t].push(sample.distanceTo(t === 0 ? source : sink));
+      }
+      peak = Math.max(peak, sample.length());
+    }
+    for (const distances of roots) {
+      expect(Math.min(...distances)).toBeLessThan(1e-6);
+      expect(Math.max(...distances)).toBeLessThan(source.distanceTo(sink) / 3);
+      expect(Math.max(...distances)).toBeGreaterThan(0);
+    }
+    expect(peak).toBeGreaterThan(1.03);
+    expect(peak).toBeLessThan(1.2);
+    manager.dispose();
+  });
+
+  it('keeps a synthetic polar arcade finite and local when no paired direction exists', () => {
+    const { event } = cmeEvent(45, Math.PI / 2);
+    const position = event.arcade.geometry.getAttribute('position');
+    const north = new Vector3(0, 1, 0);
+    let maxAngle = 0;
+    for (let i = 0; i < position.count; i++) {
+      maxAngle = Math.max(maxAngle, north.angleTo(new Vector3().fromBufferAttribute(position, i)));
+    }
+    expect(maxAngle).toBeGreaterThan(0.08);
+    expect(maxAngle).toBeLessThan(0.17);
+    event.dispose();
+  });
+
+  it('rescales a paused event without advancing its light curve, rotation or expansion', () => {
+    const manager = new SolarFlareManager(new Group(), new Group());
+    manager.spawnFeatureFlare(captured.corona.features[0], SOLAR_RADIUS_AU);
+    const event = manager.events[0];
+    const cme = event.group.children[0] as Mesh;
+    const { uniforms } = cme.material as ShaderMaterial;
+    const axis = cme.quaternion.clone();
+    const duration = 15 + event.intensity * 20;
+    manager.update(0.15 * duration, 0, SOLAR_RADIUS_AU);
+    expect(event.getSurfaceEnvelope()).toBeCloseTo(1, 8);
+    for (const r of [0.246, SOLAR_RADIUS_AU]) {
+      manager.update(0, 0, r);
+      expect(event.getSurfaceEnvelope()).toBeCloseTo(1, 8);
+      expect(event.arcade.material.uniforms.uAge.value).toBeCloseTo(0.15);
+      expect(event.arcade.material.uniforms.uHeightScale.value).toBeCloseTo(r === 0.246 ? 0.15 : 1);
+      expect(event.arcade.scale.x).toBeCloseTo(r, 9);
+      expect(event.surfaceSprite.position.length() / r).toBeCloseTo(1.003);
+      expect(cme.quaternion.equals(axis)).toBe(true);
+      expect(uniforms.uStartRadius.value).toBe(r);
+      expect(uniforms.uElapsedSec.value / duration).toBeCloseTo(0.15);
+      expect(uniforms.uStartRadius.value + duration * uniforms.uVelocityAuPerSec.value)
+        .toBeCloseTo(coronalToDisplay(captured.corona.features[0].peak_extent_solar_radii, r), 9);
+    }
+    manager.update(0.85 * duration, 0, SOLAR_RADIUS_AU);
+    expect(event.getSurfaceEnvelope()).toBeCloseTo(0, 8);
+    manager.dispose();
+  });
+
+  it('does not duplicate an active feature after its cooldown or add random flares to a model snapshot', () => {
+    const manager = new SolarFlareManager(new Group(), new Group());
+    const feature = { ...captured.corona.features[0], brightness: 1, emergence: 1, peak_extent_solar_radii: 4.8 };
+    const state = { ...payload(), corona: { features: [feature] } };
+    const random = vi.spyOn(manager, 'spawnRandomFlare').mockImplementation(() => {});
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    manager.update(1, 0.8, SOLAR_RADIUS_AU, state, 0);
+    manager.update(20, 0.8, SOLAR_RADIUS_AU, state, 20);
+    expect(manager.events.map(event => event.featureId)).toEqual([feature.id]);
+    expect(random).not.toHaveBeenCalled();
+    manager.update(1, 0.8, SOLAR_RADIUS_AU, null, 21);
+    expect(random).toHaveBeenCalledOnce();
+    manager.dispose();
+  });
+
+  it('does not replay a completed eruption from the same TDB snapshot, even across a gap', () => {
+    const manager = new SolarFlareManager(new Group(), new Group());
+    const feature = { ...captured.corona.features[0], brightness: 1, emergence: 1 };
+    const state = { ...payload(), corona: { features: [feature] } };
+    manager.update(1, 0.8, SOLAR_RADIUS_AU, state, 1);
+    expect(manager.events).toHaveLength(1);
+    manager.update(60, 0, SOLAR_RADIUS_AU, null, 61);
+    expect(manager.events).toHaveLength(0);
+    manager.update(1, 0.8, SOLAR_RADIUS_AU, structuredClone(state), 62);
+    expect(manager.events).toHaveLength(0);
+    manager.update(1, 0.8, SOLAR_RADIUS_AU, { ...state, epoch_jd_tdb: state.epoch_jd_tdb + 1 }, 63);
+    expect(manager.events.map(event => event.featureId)).toEqual([feature.id]);
+    manager.dispose();
+  });
+
+  it('keeps the feature cooldown across epochs and admits new launches only when motion resumes', () => {
+    const manager = new SolarFlareManager(new Group(), new Group());
+    const feature = { ...captured.corona.features[0], brightness: 0.56, emergence: 0.56, peak_extent_solar_radii: 3.128 };
+    const state = { ...payload(), corona: { features: [feature] } };
+    const next = { ...state, epoch_jd_tdb: state.epoch_jd_tdb + 1 };
+    manager.update(0, 0.8, SOLAR_RADIUS_AU, state, 0);
+    expect(manager.events).toHaveLength(1);
+    // Duration 31.944 s and cooldown 34.48 s. A new epoch cannot bypass either.
+    manager.update(32, 0.8, SOLAR_RADIUS_AU, next, 32);
+    manager.update(1, 0.8, SOLAR_RADIUS_AU, next, 33);
+    expect(manager.events).toHaveLength(0);
+    manager.update(2, 0.8, SOLAR_RADIUS_AU, next, 35);
+    const event = manager.events[0];
+    const age = event.arcade.material.uniforms.uAge.value;
+    const extra = { ...next, corona: { features: [{ ...feature, id: 'other' }] } };
+    for (const dt of [0, -1, NaN]) {
+      manager.update(dt, 0.8, 0.246, extra, 35);
+      expect(manager.events).toHaveLength(1);
+      expect(event.arcade.material.uniforms.uAge.value).toBe(age);
+      expect(event.arcade.scale.x).toBe(0.246);
+    }
+    manager.update(0.1, 0.8, 0.246, extra, 35.1);
+    expect(manager.events.map(e => e.featureId)).toEqual([feature.id, 'other']);
+    manager.dispose();
+  });
+
+  it('keeps four synchronized launches bounded and includes all four flashes on the surface', () => {
+    const manager = new SolarFlareManager(new Group(), new Group());
+    const features = Array.from({ length: 5 }, (_, i) => ({
+      ...captured.corona.features[0], id: String(i), brightness: 1, emergence: 1,
+      base_dir: [Math.cos(i), 0, -Math.sin(i)], paired_dir: [Math.cos(i), 0.1, -Math.sin(i)]
+    }));
+    manager.update(1, 0.8, SOLAR_RADIUS_AU, { ...payload(), corona: { features } }, 1);
+    expect(manager.events).toHaveLength(4);
+    const params = manager.getActiveFlaresParams();
+    expect(params).toHaveLength(16);
+    for (let i = 0; i < 4; i++) {
+      expect(params[i * 4]).toBeCloseTo(i);
+      expect(params[i * 4 + 2]).toBeGreaterThan(0);
+    }
+    manager.dispose();
+  });
+
+  it('keeps explicit zero emergence quiet and ignores malformed model features without inventing a flare', () => {
+    const manager = new SolarFlareManager(new Group(), new Group());
+    const feature = { ...captured.corona.features[0], brightness: 1, emergence: 1 };
+    const features = [
+      { ...feature, brightness: 0.75, emergence: 0, peak_extent_solar_radii: 1.3 },
+      { ...feature, brightness: NaN },
+      { ...feature, emergence: '1' },
+      { ...feature, expansion_speed_kms: Infinity },
+      { ...feature, peak_extent_solar_radii: 'Infinity' },
+      { ...feature, peak_extent_solar_radii: Number.MAX_VALUE },
+      { ...feature, base_dir: [0, 0, 0] },
+      { ...feature, paired_dir: [1, null, 0] }
+    ];
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    manager.update(11, 0.4, SOLAR_RADIUS_AU, { ...payload(), corona: { features } }, 11);
+    expect(manager.events).toHaveLength(0);
+    expect(manager.featureCooldowns.size).toBe(0);
+    manager.update(1, 0.4, SOLAR_RADIUS_AU, { ...payload(), corona: { features: [feature] } }, 12);
+    expect(manager.events.map(e => e.featureId)).toEqual([feature.id]);
+    manager.dispose();
   });
 
   it('centers a 60-degree CME cap on an arbitrary launch normal with a 30-degree rim', () => {
@@ -174,9 +346,9 @@ describe('flare and CME lifetime', () => {
     surface.quaternion.setFromRotationMatrix(solarSurfaceToEclipticMatrix(epoch + launchOffsetDays));
     const feature = captured.corona.features[0];
     const input = new Vector3().fromArray(feature.base_dir);
-    const body = input.clone().applyMatrix4(new Matrix4().makeRotationZ(-(epoch - 2451545) * 14.1844 * Math.PI / 180));
-    const anchor = new Vector3(body.x, body.z, -body.y);
-    const state = { ...payload(), corona: { features: [{ ...feature, base_dir: anchor.toArray(), brightness: 1, emergence: 1 }] } };
+    const paired = new Vector3().fromArray(feature.paired_dir);
+    const raw = { ...payload(), corona: { features: [{ ...feature, brightness: 1, emergence: 1 }] } };
+    const state = solarFeaturesInSurfaceFrame(raw, validatedSolarLayerFrames(raw).cme);
     const manager = new SolarFlareManager(fixed, surface);
     manager.update(1, 0.5, SOLAR_RADIUS_AU, state, 0);
     expect(manager.events).toHaveLength(1);
@@ -187,14 +359,15 @@ describe('flare and CME lifetime', () => {
     const fixedReference = new Matrix4().set(
       ...[...rows[0], 0, ...rows[1], 0, ...rows[2], 0, 0, 0, 0, 1] as Parameters<Matrix4['set']>
     );
-    const expectedWorld = (days: number) => input.clone()
+    const expectedWorld = (days: number, direction = input) => direction.clone()
       .applyMatrix4(new Matrix4().makeRotationZ(days * 14.1844 * Math.PI / 180)).transformDirection(fixedReference);
-    return { root, fixed, surface, epoch, manager, event, cme, expectedWorld };
+    return { root, fixed, surface, epoch, manager, event, cme, expectedWorld, paired };
   }
 
   it.each([0, 3])('co-rotates a physics flare while keeping its CME at the day %s launch orientation', launchOffsetDays => {
-    const { root, fixed, surface, epoch, manager, event, cme, expectedWorld } = physicsEvent(launchOffsetDays);
+    const { root, fixed, surface, epoch, manager, event, cme, expectedWorld, paired } = physicsEvent(launchOffsetDays);
     expect(event.surfaceSprite?.parent).toBe(surface);
+    expect(event.arcade.parent).toBe(surface);
     expect(event.group.parent).toBe(fixed);
     const launchAxis = new Vector3(0, 1, 0).transformDirection(cme.matrixWorld);
     expect(launchAxis.distanceTo(expectedWorld(launchOffsetDays))).toBeLessThan(2e-10);
@@ -207,6 +380,17 @@ describe('flare and CME lifetime', () => {
     root.updateMatrixWorld(true);
     const spriteDirection = event.surfaceSprite.getWorldPosition(new Vector3()).normalize();
     expect(spriteDirection.distanceTo(expectedWorld(launchOffsetDays + 8))).toBeLessThan(2e-10);
+    const points = event.arcade.geometry.getAttribute('position');
+    const uv = event.arcade.geometry.getAttribute('uv');
+    const sinkDirection = expectedWorld(launchOffsetDays + 8, paired);
+    const errors = [Infinity, Infinity];
+    for (let i = 0; i < points.count; i++) {
+      const t = uv.getX(i);
+      if (t !== 0 && t !== 1) continue;
+      const world = new Vector3().fromBufferAttribute(points, i).transformDirection(event.arcade.matrixWorld);
+      errors[t] = Math.min(errors[t], world.distanceTo(t === 0 ? spriteDirection : sinkDirection));
+    }
+    expect(Math.max(...errors)).toBeLessThan(1e-6);
     expect(spriteDirection.angleTo(launchAxis) * 180 / Math.PI).toBeGreaterThan(100);
     expect(new Vector3(0, 1, 0).transformDirection(cme.matrixWorld).distanceTo(launchAxis)).toBeLessThan(2e-10);
     expect([event.longitude, event.latitude]).toEqual(anchor);
@@ -217,10 +401,13 @@ describe('flare and CME lifetime', () => {
     manager.dispose();
   });
 
-  it.each(['expiry', 'dispose'])('removes both event parents and disposes both materials once on %s', cleanup => {
+  it.each(['expiry', 'dispose'])('removes both event parents and disposes owned resources once on %s', cleanup => {
     const { fixed, surface, manager, event, cme } = physicsEvent();
     expect(event.surfaceSprite?.parent).toBe(surface);
     const spriteDisposed = vi.fn(), cmeDisposed = vi.fn();
+    const arcadeMaterialDisposed = vi.fn(), arcadeGeometryDisposed = vi.fn();
+    event.arcade.material.addEventListener('dispose', arcadeMaterialDisposed);
+    event.arcade.geometry.addEventListener('dispose', arcadeGeometryDisposed);
     event.surfaceSprite.material.addEventListener('dispose', spriteDisposed);
     (cme.material as ShaderMaterial).addEventListener('dispose', cmeDisposed);
     if (cleanup === 'expiry') manager.update(60, 0, SOLAR_RADIUS_AU);
@@ -232,5 +419,7 @@ describe('flare and CME lifetime', () => {
     event.dispose();
     expect(spriteDisposed).toHaveBeenCalledTimes(1);
     expect(cmeDisposed).toHaveBeenCalledTimes(1);
+    expect(arcadeMaterialDisposed).toHaveBeenCalledTimes(1);
+    expect(arcadeGeometryDisposed).toHaveBeenCalledTimes(1);
   });
 });

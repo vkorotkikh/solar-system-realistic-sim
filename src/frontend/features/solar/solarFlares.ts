@@ -1,7 +1,7 @@
 import {
     AdditiveBlending,
     Color,
-    FrontSide,
+    DoubleSide,
     Group,
     Mesh,
     Quaternion,
@@ -12,16 +12,13 @@ import {
     CanvasTexture,
     Vector3
 } from 'three';
-import { AU_M } from '../../../constants';
+import { createFlareArcade, setArcadeScale } from './solarFlareArcade';
 import type { SolarPhysicsStatePayload } from './solarPhysicsClient';
-import { coronalToDisplay } from './solarDisplayScale';
+import { FLARE_SLOTS, coronalToDisplay } from './solarDisplayScale';
 
 const CME_SPEED_KMS_MIN = 20;
 const CME_SPEED_KMS_MAX = 3500;
-
-function clampUnit(value: unknown): number {
-    return Math.max(0, Math.min(1, Number(value) || 0));
-}
+const CME_MAX_EXTENT = 4.8; // Solar radii, matching the synthetic model.
 
 interface DirectionSample {
     x: number;
@@ -31,12 +28,10 @@ interface DirectionSample {
 
 function normalizeDirection(sample: unknown): DirectionSample | null {
     if (!Array.isArray(sample) || sample.length !== 3) return null;
-    const x = Number(sample[0]);
-    const y = Number(sample[1]);
-    const z = Number(sample[2]);
+    const [x, y, z] = sample;
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return null;
     const len = Math.hypot(x, y, z);
-    if (len < 1e-6) return null;
+    if (!Number.isFinite(len) || len < 1e-6) return null;
     return { x: x / len, y: y / len, z: z / len };
 }
 
@@ -48,54 +43,63 @@ function directionToLatLon(direction: DirectionSample | null): { latitudeRad: nu
     };
 }
 
+// The ejected front keeps the launch orientation. Its nose reaches the model's
+// peak radius while the flanks lag behind and the front expands laterally.
 const CME_VERTEX_SHADER = `
-uniform float uElapsedSec;
-uniform float uVelocityAuPerSec;
-uniform float uStartRadius;
-
-varying vec3 vNormal;
-varying vec3 vWorldPosition;
+uniform float uElapsedSec, uVelocityAuPerSec, uStartRadius, uAge;
+varying vec3 vEye, vCenter;
+varying vec2 vLocal;
+varying float vRim;
 
 void main() {
-  vNormal = normalize(normalMatrix * normal);
-  
-  // Expand sphere over time based on physical velocity
-  float currentRadius = uStartRadius + uVelocityAuPerSec * uElapsedSec;
-  vec3 expandedPos = position * currentRadius;
-  
-  vec4 worldPos = modelMatrix * vec4(expandedPos, 1.0);
-  vWorldPosition = worldPos.xyz;
-  
-  gl_Position = projectionMatrix * viewMatrix * worldPos;
+  vRim = 1.0 - uv.y;
+  vLocal = position.xz;
+  float opening = 0.08 + 0.92 * smoothstep(0.0, 0.85, uAge);
+  vec3 direction = normalize(vec3(position.x * opening, position.y, position.z * opening));
+  float flank = 1.0 - vRim * vRim * (0.76 + 0.12 * sin(position.x * 6.0 + position.z * 3.0));
+  float radius = uStartRadius + uVelocityAuPerSec * uElapsedSec * flank;
+  vEye = (modelViewMatrix * vec4(direction * radius, 1.0)).xyz;
+  vCenter = modelViewMatrix[3].xyz;
+  gl_Position = projectionMatrix * vec4(vEye, 1.0);
 }
 `;
 
 const CME_FRAGMENT_SHADER = `
-uniform float uElapsedSec;
-uniform float uIntensity;
-uniform vec3 uColor;
+uniform float uAge, uIntensity, uStartRadius;
+varying vec3 vEye, vCenter;
+varying vec2 vLocal;
+varying float vRim;
 
-varying vec3 vNormal;
-varying vec3 vWorldPosition;
+float hash(vec2 p) {
+  vec3 q = fract(p.xyx * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x),
+             mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
 
 void main() {
-  vec3 viewDir = normalize(cameraPosition - vWorldPosition);
-  float ndotv = abs(dot(vNormal, viewDir));
-  
-  // Edge brightening (Fresnel effect) to make shell look hollow
-  float edge = pow(1.0 - ndotv, 2.5);
-  float face = 0.05;
-  
-  // Opacity decay over time as it expands and diffuses
-  float decay = 1.0 / (1.0 + uElapsedSec * 0.08); // Slow fade
-  
-  // Fade out completely after a certain time/expansion
-  float alpha = (edge * 0.9 + face) * uIntensity * decay;
-  
-  // Cutoff at very low alpha to avoid overdraw
-  if (alpha < 0.01) discard;
-  
-  gl_FragColor = vec4(uColor, alpha);
+  // Grazing sight lines through the thin front are brightest. Use the geometry
+  // after expansion, with both the normal and the sight line in view space.
+  vec3 n = normalize(cross(dFdx(vEye), dFdy(vEye)));
+  vec3 ray = normalize(vEye);
+  float edge = pow(max(0.0, 1.0 - abs(dot(n, ray))), 2.0);
+  float impact = length(cross(vCenter, ray)) / uStartRadius;
+  float visibility = mix(0.04, 1.0, smoothstep(0.93, 1.07, impact));
+
+  // Feather the rim and break up the front with co-expanding structure.
+  vec2 p = vLocal * (12.0 - 2.0 * uAge);
+  float density = 0.64 * noise(p) + 0.36 * noise(p * 3.4 + uAge);
+  float plume = smoothstep(0.22, 0.85, density) * (1.0 - smoothstep(0.35, 1.0, vRim));
+  float light = smoothstep(0.0, 0.12, uAge) * (1.0 - smoothstep(0.2, 1.0, uAge));
+  float alpha = (0.09 + 0.71 * edge) * visibility * plume * light * uIntensity;
+  gl_FragColor = vec4(vec3(1.0, 0.29, 0.058), alpha);
+  #include <colorspace_fragment>
 }
 `;
 
@@ -104,7 +108,7 @@ function getCmeGeometry(angularWidthRad = Math.PI * 2): SphereGeometry {
     const key = Math.round(angularWidthRad * 180 / Math.PI / 10) * 10;
     if (!sharedCmeGeometries[key]) {
         const quantizedWidthRad = key * Math.PI / 180;
-        sharedCmeGeometries[key] = new SphereGeometry(1, 32, 16, 0, Math.PI * 2, 0, quantizedWidthRad * 0.5);
+        sharedCmeGeometries[key] = new SphereGeometry(1, 56, 28, 0, Math.PI * 2, 0, quantizedWidthRad * 0.5);
     }
     return sharedCmeGeometries[key];
 }
@@ -149,6 +153,8 @@ export interface CreateSolarFlareEventParams {
     velocityKms?: number;
     intensity?: number;
     angularWidthDeg?: number;
+    /** Opposite magnetic polarity in the rotating surface frame, when admitted. */
+    pairedDirection?: DirectionSample | null;
     /** How far out the CME grows, in solar radii from the Sun's centre. */
     peakExtentSolarRadii?: number;
 }
@@ -156,13 +162,14 @@ export interface CreateSolarFlareEventParams {
 export interface SolarFlareEventHandle {
     group: Group;
     readonly surfaceSprite: Sprite;
+    readonly arcade: ReturnType<typeof createFlareArcade>;
     featureId: string | null;
     readonly longitude: number;
     readonly latitude: number;
     intensity: number;
     velocityKms: number;
     getSurfaceEnvelope(): number;
-    update(dtSec: number): void;
+    update(dtSec: number, displayRadiusAu?: number): void;
     isExpired(): boolean;
     dispose(): void;
 }
@@ -178,18 +185,25 @@ export function createSolarFlareEvent({
     velocityKms = 489,
     intensity = 0.5,
     angularWidthDeg = 60,
+    pairedDirection,
     peakExtentSolarRadii = 4.74
 }: CreateSolarFlareEventParams): SolarFlareEventHandle {
     const group = new Group();
 
-    const r = sunRadiusAu;
-    const y = r * Math.sin(latitudeRad);
-    const xzR = r * Math.cos(latitudeRad);
-    const x = xzR * Math.cos(longitudeRad);
-    const z = -xzR * Math.sin(longitudeRad);
-
-    const position = new Vector3(x, y, z);
-    const normal = position.clone().normalize();
+    const normal = new Vector3(
+        Math.cos(latitudeRad) * Math.cos(longitudeRad),
+        Math.sin(latitudeRad),
+        -Math.cos(latitudeRad) * Math.sin(longitudeRad)
+    );
+    const sink = pairedDirection ? new Vector3().copy(pairedDirection).normalize() : new Vector3();
+    if (sink.lengthSq() === 0 || Math.abs(normal.dot(sink)) > 0.99999) {
+        // Random flares have no second polarity. Give them a nearby footpoint,
+        // including at the poles where a longitude-only offset would collapse.
+        const tangent = new Vector3(Math.sin(longitudeRad), 0, Math.cos(longitudeRad));
+        tangent.applyAxisAngle(normal, 0.48 * Math.sin(13 * latitudeRad + 7 * longitudeRad));
+        sink.copy(normal).addScaledVector(tangent, 0.12).normalize();
+    }
+    const arcade = createFlareArcade(normal, sink, intensity);
 
     const flareMaterial = new SpriteMaterial({
         map: getFlareTexture(),
@@ -201,46 +215,54 @@ export function createSolarFlareEvent({
         depthTest: true
     });
     const flareSprite = new Sprite(flareMaterial);
-    flareSprite.scale.setScalar(sunRadiusAu * 0.8 * (0.5 + intensity));
-    flareSprite.position.copy(position).multiplyScalar(1.02);
 
     const cmeMaterial = new ShaderMaterial({
         vertexShader: CME_VERTEX_SHADER,
         fragmentShader: CME_FRAGMENT_SHADER,
         uniforms: {
             uElapsedSec: { value: 0 },
-            uVelocityAuPerSec: { value: (velocityKms * 1000) / AU_M },
+            uVelocityAuPerSec: { value: 0 },
+            uAge: { value: 0 },
             uStartRadius: { value: sunRadiusAu },
-            uIntensity: { value: intensity },
-            uColor: { value: new Color('#ff9c4a') }
+            uIntensity: { value: intensity }
         },
         transparent: true,
         blending: AdditiveBlending,
         depthWrite: false,
-        side: FrontSide
+        side: DoubleSide
     });
+    cmeMaterial.forceSinglePass = true;
     const angularWidthRadVal = angularWidthDeg * Math.PI / 180;
     const cmeMesh = new Mesh(getCmeGeometry(angularWidthRadVal), cmeMaterial);
     const up = new Vector3(0, 1, 0);
     cmeMesh.quaternion.setFromUnitVectors(up, normal);
+    // The unit cap is displaced in the shader, outside its original bounds.
+    cmeMesh.frustumCulled = false;
     group.add(cmeMesh);
 
     let elapsedSec = 0;
     let _expired = false;
     let disposed = false;
 
+    // The decorative clock maps the modelled reach onto the flash lifetime.
+    // velocityKms remains physical metadata, distinct from this display rate.
     const flashDurationSec = 15.0 + intensity * 20.0;
-    // The CME grows to its peak extent over the flare's flash, a time-lapse: at its real speed it
-    // would barely move on screen for hours and hold one of the manager's four event slots. The
-    // old fixed 0.3 AU limit sat inside the enlarged Sun (0.3755 AU), so every event expired on
-    // its first frame and no flare was ever visible at the default scale.
-    const cmeMaxDistanceAu = coronalToDisplay(Math.max(1, peakExtentSolarRadii), sunRadiusAu);
-    const maxLifeTimeSec = flashDurationSec;
-    cmeMaterial.uniforms.uVelocityAuPerSec.value = (cmeMaxDistanceAu - sunRadiusAu) / flashDurationSec;
+    function setScale(radiusAu: number) {
+        sunRadiusAu = radiusAu;
+        const peak = coronalToDisplay(Math.max(1, peakExtentSolarRadii), radiusAu);
+        cmeMaterial.uniforms.uStartRadius.value = radiusAu;
+        cmeMaterial.uniforms.uVelocityAuPerSec.value = (peak - radiusAu) / flashDurationSec;
+        flareSprite.scale.setScalar(radiusAu * 0.115 * (0.6 + 0.4 * Math.min(1, intensity)));
+        flareSprite.position.copy(normal).multiplyScalar(radiusAu * 1.003);
+        setArcadeScale(arcade, radiusAu);
+    }
+    setScale(sunRadiusAu);
+    let envelope = 0;
 
     return {
         group,
         surfaceSprite: flareSprite,
+        arcade,
         featureId,
         // Keep the surface anchor owned by this event, independent of later payloads.
         get longitude() { return longitudeRad; },
@@ -249,35 +271,27 @@ export function createSolarFlareEvent({
         velocityKms,
 
         getSurfaceEnvelope() {
-            const mat = flareSprite.material as SpriteMaterial;
-            return Math.max(0, Math.min(1, mat.opacity / Math.max(0.001, intensity)));
+            return envelope;
         },
 
-        update(dtSec: number) {
+        update(dtSec: number, displayRadiusAu = sunRadiusAu) {
             if (_expired) return;
+            if (displayRadiusAu !== sunRadiusAu) setScale(displayRadiusAu);
 
-            elapsedSec += dtSec;
-
+            if (!(dtSec > 0 && Number.isFinite(dtSec))) return;
+            elapsedSec = Math.min(flashDurationSec, elapsedSec + dtSec);
+            const age = elapsedSec / flashDurationSec;
             cmeMaterial.uniforms.uElapsedSec.value = elapsedSec;
+            cmeMaterial.uniforms.uAge.value = age;
+            arcade.material.uniforms.uAge.value = age;
 
-            const mat = flareSprite.material as SpriteMaterial;
-            const impulsiveDuration = flashDurationSec * 0.15;
-            const gradualDuration = flashDurationSec * 0.85;
-            if (elapsedSec < flashDurationSec) {
-                if (elapsedSec < impulsiveDuration) {
-                    const t = elapsedSec / impulsiveDuration;
-                    mat.opacity = intensity * (1.0 - Math.exp(-4.0 * t));
-                } else {
-                    const t = (elapsedSec - impulsiveDuration) / gradualDuration;
-                    mat.opacity = intensity * Math.exp(-2.5 * t);
-                }
-            } else {
-                mat.opacity = 0;
-            }
-
-            if (elapsedSec > maxLifeTimeSec) {
-                _expired = true;
-            }
+            // A rapid rise followed by continuous cooling, exactly dark at expiry.
+            const cooling = (age - 0.15) / 0.85;
+            envelope = age < 0.15
+                ? (1 - Math.exp(-4 * age / 0.15)) / (1 - Math.exp(-4))
+                : Math.exp(-2.5 * cooling) * (1 - cooling * cooling);
+            flareMaterial.opacity = intensity * envelope * 0.6;
+            _expired = age >= 1;
         },
 
         isExpired() {
@@ -288,6 +302,9 @@ export function createSolarFlareEvent({
             if (disposed) return;
             disposed = true;
             _expired = true;
+            arcade.removeFromParent();
+            arcade.geometry.dispose();
+            arcade.material.dispose();
             flareSprite.removeFromParent();
             group.removeFromParent();
             flareSprite.material.dispose();
@@ -298,6 +315,27 @@ export function createSolarFlareEvent({
 }
 
 type CoronaFeatureRecord = Record<string, unknown>;
+
+function inRange(value: unknown, min: number, max: number): value is number {
+    return typeof value === 'number' && value >= min && value <= max;
+}
+
+// Geometry is admitted by the controller. Validate the independent inputs to
+// the launch score and shader here, preserving zeroes from the lifetime envelope.
+function flareInputs(feature: CoronaFeatureRecord, fallbackBrightness: number) {
+    const id = feature.id ?? feature.active_region_id;
+    const {
+        brightness = fallbackBrightness,
+        emergence = brightness,
+        peak_extent_solar_radii: peakExtent = 1,
+        expansion_speed_kms: speed
+    } = feature;
+    if (!(typeof id === 'string' && id.trim()) && !Number.isFinite(id)) return null;
+    if (!inRange(brightness, 0, 1) || !inRange(emergence, 0, 1)
+        || !inRange(peakExtent, 1, CME_MAX_EXTENT)
+        || (speed !== undefined && !inRange(speed, 0, CME_SPEED_KMS_MAX))) return null;
+    return { id: String(id), brightness, emergence, peakExtent, speed };
+}
 
 /**
  * Manager class to handle multiple flare events and auto-spawn them
@@ -310,32 +348,37 @@ export class SolarFlareManager {
     timeSinceLastSpawn: number;
     featureCooldowns: Map<string, number>;
     lastPhysicsDrivenSpawnSec: number;
+    private firstFrame = true;
+    private launchEpochJdTdb: number | null = null;
+    private readonly launchedAtEpoch = new Set<string>();
 
     constructor(sunGroup: Group, surfaceGroup: Group) {
         this.sunGroup = sunGroup;
         this.surfaceGroup = surfaceGroup;
         this.events = [];
-        this.maxEvents = 4;
+        this.maxEvents = FLARE_SLOTS;
         this.timeSinceLastSpawn = 0;
         this.featureCooldowns = new Map();
         this.lastPhysicsDrivenSpawnSec = -Infinity;
     }
 
     update(dtSec: number, activity: number, sunRadiusAu: number, physicsState: SolarPhysicsStatePayload | null = null, timeSec = 0) {
+        if (!(dtSec > 0 && Number.isFinite(dtSec))) dtSec = 0;
         this.timeSinceLastSpawn += dtSec;
-        let usedPhysicsDrivers = false;
-
-        if (physicsState && Number.isFinite(timeSec)) {
-            usedPhysicsDrivers = this.syncFromPhysicsState(physicsState, sunRadiusAu, timeSec, activity) > 0;
+        // The controller's first draw has dt=0. Later frozen frames can rescale
+        // existing events, but a refreshed snapshot must wait for motion.
+        if (physicsState && (this.firstFrame || dtSec > 0)) {
+            this.syncFromPhysicsState(physicsState, sunRadiusAu, timeSec, activity);
         }
+        this.firstFrame = false;
 
-        const coronaFeatures = physicsState?.corona?.features;
-        const hasBackendCmes = Array.isArray(coronaFeatures)
-            && coronaFeatures.some((feature: CoronaFeatureRecord) => `${feature?.kind ?? ''}`.toLowerCase() === 'cme');
+        // A quiet snapshot or a feature on cooldown is not a request to invent
+        // an eruption. Automatic random launches belong to the procedural Sun.
         if (
             this.events.length < this.maxEvents
             && activity > 0.1
-            && (!hasBackendCmes || !usedPhysicsDrivers)
+            && dtSec > 0
+            && !physicsState
             && (timeSec - this.lastPhysicsDrivenSpawnSec > 18 || !Number.isFinite(timeSec))
         ) {
             const spawnChance = (activity * activity) * 0.028 * dtSec;
@@ -347,7 +390,7 @@ export class SolarFlareManager {
 
         for (let i = this.events.length - 1; i >= 0; i--) {
             const event = this.events[i];
-            event.update(dtSec);
+            event.update(dtSec, sunRadiusAu);
             if (event.isExpired()) {
                 event.dispose();
                 this.events.splice(i, 1);
@@ -356,31 +399,38 @@ export class SolarFlareManager {
     }
 
     syncFromPhysicsState(physicsState: SolarPhysicsStatePayload, sunRadiusAu: number, timeSec: number, activity = 0.5) {
-        const features = Array.isArray(physicsState?.corona?.features) ? physicsState.corona!.features as CoronaFeatureRecord[] : [];
-        if (features.length === 0 || this.events.length >= this.maxEvents) return 0;
-
-        const candidates = features
-            .filter((feature) => `${feature?.kind ?? ''}`.toLowerCase() === 'cme')
-            .map((feature: CoronaFeatureRecord) => {
-                const brightness = clampUnit(Number(feature?.brightness) || 0);
-                const emergence = clampUnit(Number(feature?.emergence) || brightness);
-                const extent = clampUnit((Number(feature?.peak_extent_solar_radii) - 1.0) / 3.8);
-                return {
-                    feature,
-                    score: brightness * 0.52 + emergence * 0.28 + extent * 0.20
-                };
-            })
-            .filter((candidate) => candidate.score > Math.max(0.38, 0.56 - activity * 0.14))
-            .sort((a, b) => b.score - a.score)
-            .slice(0, 6);
+        const features = physicsState.corona?.features;
+        const epoch = physicsState.epoch_jd_tdb;
+        if (!Number.isFinite(epoch) || !Number.isFinite(timeSec)
+            || !Array.isArray(features) || !features.length || this.events.length >= this.maxEvents) return 0;
+        // The controller converts to fresh surface-local objects every frame.
+        // A repeated TDB sample cannot launch the same tube again after expiry.
+        if (epoch !== this.launchEpochJdTdb) {
+            this.launchEpochJdTdb = epoch;
+            this.launchedAtEpoch.clear();
+        }
+        const candidates = [];
+        const threshold = Math.max(0.38, 0.56 - activity * 0.14);
+        for (const feature of features) {
+            if (typeof feature?.kind !== 'string' || feature.kind.toLowerCase() !== 'cme') continue;
+            const inputs = flareInputs(feature, 0);
+            if (!inputs || inputs.brightness === 0) continue;
+            const { id, brightness, emergence, peakExtent } = inputs;
+            const extent = (peakExtent - 1) / (CME_MAX_EXTENT - 1);
+            const score = brightness * 0.52 + emergence * 0.28 + extent * 0.20;
+            if (score > threshold) candidates.push({ feature, id, score });
+        }
+        candidates.sort((a, b) => b.score - a.score);
 
         let spawned = 0;
-        for (const candidate of candidates) {
+        for (const candidate of candidates.slice(0, 6)) {
             if (this.events.length >= this.maxEvents) break;
-            const id = `${candidate.feature?.id ?? candidate.feature?.active_region_id ?? `cme-${spawned}`}`;
-            const nextEligible = Number(this.featureCooldowns.get(id) ?? -Infinity);
-            if (timeSec < nextEligible) continue;
-            this.spawnFeatureFlare(candidate.feature, sunRadiusAu, activity, candidate.score);
+            const { id } = candidate;
+            if (this.launchedAtEpoch.has(id)) continue;
+            const nextEligible = this.featureCooldowns.get(id) ?? -Infinity;
+            if (timeSec < nextEligible || this.events.some(event => event.featureId === id)) continue;
+            if (!this.spawnFeatureFlare(candidate.feature, sunRadiusAu, activity, candidate.score)) continue;
+            this.launchedAtEpoch.add(id);
             this.featureCooldowns.set(id, timeSec + 16 + (1 - candidate.score) * 42);
             this.lastPhysicsDrivenSpawnSec = timeSec;
             this.timeSinceLastSpawn = 0;
@@ -396,23 +446,22 @@ export class SolarFlareManager {
     }
 
     spawnFeatureFlare(feature: CoronaFeatureRecord, sunRadiusAu: number, activity = 0.5, featureScore = 0.6) {
-        const direction = normalizeDirection(feature?.base_dir) ?? normalizeDirection(Array.isArray(feature?.arc) ? feature.arc[0] : undefined);
+        const inputs = flareInputs(feature, featureScore);
+        if (!inputs) return false;
+        const direction = normalizeDirection(feature.base_dir === undefined && Array.isArray(feature.arc)
+            ? feature.arc[0] : feature.base_dir);
         const latLon = directionToLatLon(direction);
-        if (!latLon) {
-            this.spawnRandomFlare(activity, sunRadiusAu);
-            return;
-        }
+        const pairedDirection = normalizeDirection(feature.paired_dir);
+        if (!latLon || (feature.paired_dir !== undefined && !pairedDirection)) return false;
 
-        const brightness = clampUnit(Number(feature?.brightness) || featureScore);
-        const emergence = clampUnit(Number(feature?.emergence) || brightness);
-        const peakExtent = Math.max(1, Number(feature?.peak_extent_solar_radii) || 1);
+        const { brightness, emergence, peakExtent, speed } = inputs;
         const intensity = Math.max(
             0.22,
             Math.min(1.4, 0.18 + brightness * 0.7 + emergence * 0.32 + activity * 0.12)
         );
         const velocityKms = Math.max(
             CME_SPEED_KMS_MIN,
-            Math.min(CME_SPEED_KMS_MAX, Number(feature?.expansion_speed_kms) || (250 + featureScore * 1_400))
+            Math.min(CME_SPEED_KMS_MAX, speed ?? (250 + featureScore * 1_400))
         );
         const angularWidthDeg = Math.max(
             24,
@@ -420,7 +469,8 @@ export class SolarFlareManager {
         );
 
         const flare = createSolarFlareEvent({
-            featureId: `${feature?.id ?? feature?.active_region_id ?? 'solar-feature'}`,
+            featureId: inputs.id,
+            pairedDirection,
             latitudeRad: latLon.latitudeRad,
             longitudeRad: latLon.longitudeRad,
             sunRadiusAu,
@@ -431,6 +481,7 @@ export class SolarFlareManager {
         });
 
         this.addEvent(flare);
+        return true;
     }
 
     spawnRandomFlare(activity: number, sunRadiusAu: number) {
@@ -457,21 +508,17 @@ export class SolarFlareManager {
     }
 
     private addEvent(flare: SolarFlareEventHandle) {
-        // Capture the surface orientation at launch; only the sprite keeps rotating.
+        // Ejecta keep the launch orientation. Both roots and their arcade keep rotating.
         const fixedWorld = this.sunGroup.getWorldQuaternion(new Quaternion());
         const surfaceWorld = this.surfaceGroup.getWorldQuaternion(new Quaternion());
         flare.group.quaternion.copy(fixedWorld.invert().multiply(surfaceWorld));
         this.sunGroup.add(flare.group);
-        this.surfaceGroup.add(flare.surfaceSprite);
+        this.surfaceGroup.add(flare.surfaceSprite, flare.arcade);
         this.events.push(flare);
     }
 
     getActiveFlaresParams(): number[] {
-        const params = [
-            0, 0, 0, 0,
-            0, 0, 0, 0,
-            0, 0, 0, 0
-        ];
+        const params = new Array<number>(FLARE_SLOTS * 4).fill(0);
         const ranked = this.events
             .slice()
             .sort((a, b) => {
@@ -479,7 +526,7 @@ export class SolarFlareManager {
                 const bScore = (b.getSurfaceEnvelope?.() ?? 1) * (Number(b.intensity) || 0);
                 return bScore - aScore;
             });
-        for (let i = 0; i < Math.min(3, ranked.length); i++) {
+        for (let i = 0; i < Math.min(FLARE_SLOTS, ranked.length); i++) {
             const e = ranked[i];
             const envelope = e.getSurfaceEnvelope?.() ?? 1;
             params[i * 4 + 0] = e.longitude;

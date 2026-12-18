@@ -25,15 +25,27 @@ function frameContract(value: unknown, epoch: number): SolarFrameContext | null 
 }
 
 function vector(value: unknown): value is number[] {
-  return Array.isArray(value) && value.length === 3
-    && value.every(v => typeof v === 'number' && Number.isFinite(v))
-    && Math.hypot(...value) > 1e-12;
+  if (!Array.isArray(value) || value.length !== 3 || !value.every(Number.isFinite)) return false;
+  const length = Math.hypot(...value);
+  return length > 1e-12 && Number.isFinite(Math.fround(length));
+}
+
+// IDs are used as map keys across snapshots. Reject malformed metadata before
+// converting it to strings or uploading coordinates to Float32 attributes.
+function validArcMetadata(line: RecordValue): boolean {
+  return (line.kind == null || typeof line.kind === 'string')
+    && [line.id, line.active_region_id, line.region_id].every(
+      id => id == null || typeof id === 'string' || Number.isFinite(id)
+    )
+    && [line.expansion_speed_kms, line.peak_extent_solar_radii].every(
+      value => value == null || Number.isFinite(value)
+    );
 }
 
 function arcs(value: unknown): boolean {
   return Array.isArray(value) && value.length > 0 && value.every(item => {
     const line = record(item);
-    return line && Array.isArray(line.arc) && line.arc.length >= 2 && line.arc.every(vector)
+    return line && validArcMetadata(line) && Array.isArray(line.arc) && line.arc.length >= 2 && line.arc.every(vector)
       && ['base_dir', 'paired_dir', 'tangent_dir', 'binormal_dir'].every(
         key => line[key] === undefined || vector(line[key])
       );

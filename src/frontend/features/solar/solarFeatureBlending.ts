@@ -4,6 +4,8 @@ export interface SolarFeature {
   id: string;
   kind: string;
   brightness: number;
+  /** Density-weighted display intensity. Separate from brightness-driven motion. */
+  emission?: number;
   speedFactor: number;
   peakExtent: number;
   arc: SolarArcPoint[];
@@ -39,6 +41,7 @@ export interface SolarPhysicsFeatureLike {
   id?: unknown;
   kind?: unknown;
   brightness?: unknown;
+  electron_density_m3?: unknown;
   expansion_speed_kms?: unknown;
   peak_extent_solar_radii?: unknown;
   arc?: unknown[] | null;
@@ -47,6 +50,7 @@ export interface SolarPhysicsFeatureLike {
   emergence?: unknown;
   active_region_id?: unknown;
   region_id?: unknown;
+  region_birth_jd_tdb?: unknown;
 }
 
 export interface SolarPhysicsStateLike {
@@ -55,6 +59,7 @@ export interface SolarPhysicsStateLike {
   } | null;
   activity_index?: unknown;
   epoch_jd?: unknown;
+  epoch_jd_tdb?: unknown;
   heliosphere?: {
     parker_spiral?: { lines?: unknown; omega_sun_rad_day?: unknown; source_surface_radii?: unknown } | null;
   } | null;
@@ -103,6 +108,22 @@ export class SolarEase {
   }
 }
 
+// Optically thin line emission has an n_e² term. Compress its dynamic range
+// around a representative synthetic loop density for display. This is a visual
+// weight, without a temperature response or line-of-sight integration.
+function coronalEmission(brightness: number, electronDensity: unknown): number {
+  const density = finiteOrNull(electronDensity);
+  if (density === null || density <= 0) return brightness;
+  const ratioSquared = (1.5e15 / density) ** 2;
+  return brightness / (1 + ratioSquared);
+}
+
+/** The backend reuses tube and active-region IDs after a region dies. */
+export function solarRegionInstance(id: string, feature: SolarPhysicsFeatureLike): string {
+  const birth = finiteOrNull(feature.region_birth_jd_tdb);
+  return birth === null ? id : `${id}@${birth}`;
+}
+
 export function normalizeSolarFeatureSetFromState(
   physicsState: SolarPhysicsStateLike | null | undefined,
   fallbackEpochJd: number,
@@ -130,10 +151,10 @@ export function normalizeSolarFeatureSetFromState(
     }
     if (arc.length < 2) continue;
 
-    const id = `${feature?.id ?? `feature-${i}`}`;
+    const id = solarRegionInstance(String(feature.id ?? `feature-${i}`), feature);
     if (featureById.has(id)) continue;
     const kind = `${feature?.kind ?? 'loop'}`.toLowerCase();
-    const brightness = Math.max(0.05, Math.min(1, Number(feature?.brightness) || 0.35));
+    const brightness = clampUnit(finiteOrNull(feature?.brightness) ?? 0.35);
     const speedKms = Number(feature?.expansion_speed_kms);
     let speedFactor = 0.2;
     if (Number.isFinite(speedKms)) {
@@ -148,6 +169,7 @@ export function normalizeSolarFeatureSetFromState(
       id,
       kind,
       brightness,
+      emission: coronalEmission(brightness, feature.electron_density_m3),
       speedFactor,
       peakExtent,
       arc
@@ -157,13 +179,13 @@ export function normalizeSolarFeatureSetFromState(
   }
 
   if (features.length === 0) return null;
-  const activityRaw = Number(physicsState?.activity_index);
-  const epochRaw = Number(physicsState?.epoch_jd);
+  const activityRaw = finiteOrNull(physicsState?.activity_index);
+  const epoch = finiteOrNull(physicsState?.epoch_jd_tdb) ?? finiteOrNull(physicsState?.epoch_jd);
   return {
     features,
     featureById,
-    activityIndex: Number.isFinite(activityRaw) ? clampUnit(activityRaw) : null,
-    epochJd: Number.isFinite(epochRaw) ? epochRaw : fallbackEpochJd
+    activityIndex: activityRaw === null ? null : clampUnit(activityRaw),
+    epochJd: epoch ?? fallbackEpochJd
   };
 }
 
@@ -309,10 +331,11 @@ export function sampleSolarFeatureEntryPoint(
 
 export function solarFeatureEntryBrightness(
   entry: SolarFeatureBlendEntry | null | undefined,
-  blendAlpha: number
+  blendAlpha: number,
+  field: 'brightness' | 'emission' = 'brightness'
 ): number {
-  const fromBrightnessRaw = Number(entry?.fromFeature?.brightness);
-  const toBrightnessRaw = Number(entry?.toFeature?.brightness);
+  const fromBrightnessRaw = Number(entry?.fromFeature?.[field] ?? entry?.fromFeature?.brightness);
+  const toBrightnessRaw = Number(entry?.toFeature?.[field] ?? entry?.toFeature?.brightness);
   const fromBrightness = Number.isFinite(fromBrightnessRaw) ? Math.max(0, fromBrightnessRaw) : 0;
   const toBrightness = Number.isFinite(toBrightnessRaw) ? Math.max(0, toBrightnessRaw) : 0;
   const fromWeight = Number(entry?.fromWeight);
@@ -509,6 +532,7 @@ export function materializeSolarFeatureSetFromBlendView(
       id: `${entry?.id ?? `feature-${features.length}`}`,
       kind: `${entry?.kind ?? 'loop'}`.toLowerCase(),
       brightness,
+      emission: solarFeatureEntryBrightness(entry, blendAlpha, 'emission'),
       speedFactor,
       peakExtent,
       arc
