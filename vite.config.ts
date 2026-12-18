@@ -1,6 +1,10 @@
 import { defineConfig } from 'vite';
+import { earthTerrainRoute } from './scripts/earthTerrainRoute';
 
 export default defineConfig({
+  server: { host: '127.0.0.1', cors: false },
+  preview: { host: '127.0.0.1', cors: false },
+  plugins: [earthTerrainRoute()],
   build: {
     // three.js is one ~533 kB minified module even after tree-shaking (the app
     // uses 48 of its exports; the whole library is 715 kB) and cannot be split
