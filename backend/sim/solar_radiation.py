@@ -84,6 +84,12 @@ def radiation_state(jd_tdb: float, mu: float = 1.0) -> dict:
         raise ValueError("Reception epoch outside the TDB simulation interval")
     if isinstance(mu, bool) or not -1 <= mu <= 1:
         raise ValueError("Solar zenith cosine must be in [-1, 1]")
+    # Separate empirical estimate of the full-disk daily background, 10–91.2
+    # nm, W/m² at 1 AU. Fit at UTC noon on 1997–2019 FISM2 daily spectra
+    # (docs/solar-euv-reference.md). Evaluate the slow cycle proxy at the
+    # requested epoch for all three worlds. It has no flare or sub-day timing.
+    # Never add this to the active-region component or charge it to loop heat.
+    reference_1au = 0.0019496647651309968 + 0.0017408914083465203 * _activity(jd_tdb)
     receivers = []
     for body in ("earth", "moon", "mars"):
         distance_au = receiver_distance_au(body, jd_tdb)
@@ -100,6 +106,8 @@ def radiation_state(jd_tdb: float, mu: float = 1.0) -> dict:
         for band, power in (("xray", source.xray_w), ("euv", source.euv_w)):
             normal = power / area
             receiver[band] = {"normal_w_m2": normal, **surface_flux(body, band, normal, mu)}
+        daily = reference_1au / distance_au**2
+        receiver["daily_euv"] = {"normal_w_m2": daily, **surface_flux(body, "euv", daily, mu)}
         receivers.append(receiver)
     return {
         "model": "synthetic-thermal-continuum-v1", "epoch_jd_tdb": jd_tdb,

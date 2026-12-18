@@ -63,3 +63,19 @@ def test_night_is_dark_but_solar_output_is_independent_of_viewer():
 def test_reject_invalid_scenario(jd, mu):
     with pytest.raises(ValueError):
         radiation_state(jd, mu)
+
+
+@pytest.mark.parametrize("jd,expected", [
+    (2455994.0007660356, 0.0032806236656012784),
+    (2458850.0008007395, 0.0021765575916569198),
+])
+def test_daily_reference_is_distinct_from_the_loop_continuum(jd, expected):
+    # Independent OLS calculation on the 1997–2019 FISM2 training partition.
+    snapshot = radiation_state(jd, 0.25)
+    for receiver in snapshot["receivers"]:
+        reference = receiver["daily_euv"]
+        assert reference["normal_w_m2"] * receiver["distance_au"]**2 == pytest.approx(expected, rel=1e-11)
+        assert reference["normal_w_m2"] > 100 * receiver["euv"]["normal_w_m2"]
+        assert reference["transmission_upper"] == receiver["euv"]["transmission_upper"]
+        assert reference["upper_w_m2"] == reference["normal_w_m2"] * 0.25 * reference["transmission_upper"]
+    assert "daily_euv" not in snapshot["source"]  # Outside the loop heat budget.
