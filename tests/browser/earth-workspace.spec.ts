@@ -17,31 +17,35 @@ test('keyboard navigation and history preserve Solar Follow, display and the sha
   const barrier = new Promise<void>(resolve => { release = resolve; });
   let requests = 0;
   await page.route('**/terrain/base/terrain-base.json', async route => {
-    requests++;
-    await barrier;
+    // Let startup finish normally. Hold only the user's retry so slow
+    // software-rendered setup cannot exhaust the 15 s network deadline.
+    if (++requests === 2) await barrier;
     await route.fulfill({ status: 204 });
   });
   await page.goto('/?tab=unknown&renderScale=0.5&maxPixelRatio=1#trip', { waitUntil: 'domcontentloaded' });
   const solar = tab(page, 'Solar System'), earth = tab(page, 'Earth');
   const canvas = page.locator('#space-canvas');
   await expect(canvas).toHaveAttribute('data-workspace', 'solar', { timeout: 60_000 });
-  await expect.poll(() => requests, { timeout: 60_000 }).toBe(1);
+  await expect(canvas).toHaveAttribute('data-terrain', 'none', { timeout: 60_000 });
+  expect(requests).toBe(1);
   const context = await canvas.evaluateHandle((node: HTMLCanvasElement) => node.getContext('webgl2')!);
   const initial = page.url();
   const historyLength = () => page.evaluate(() => history.length);
   const entries = await historyLength();
-  await page.locator('#toggle-play').click();
-  await page.locator('summary[aria-controls="display-controls"]').click();
-  await page.locator('label:has(#toggle-labels)').click();
+  await page.locator('#toggle-play').press('Enter');
+  await page.locator('summary[aria-controls="display-controls"]').press('Enter');
+  await page.locator('#toggle-labels').press('Space');
   await page.locator('#body-list').selectOption('mars');
   const sunRange = await page.locator('#status-zoom').textContent();
-  await page.locator('#follow-body').click();
+  await page.locator('#follow-body').press('Enter');
   await expect(page.locator('#status-focus')).toHaveText('Following · Mars');
   await expect(page.locator('#status-zoom')).not.toHaveText(sunRange!);
   const range = await page.locator('#status-zoom').textContent();
 
   await expect(solar).toHaveAttribute('aria-controls', 'solar-panel');
   await expect(earth).toHaveAttribute('aria-controls', 'earth-panel');
+  await page.getByRole('button', { name: 'Retry Earth terrain' }).press('Enter');
+  await expect.poll(() => requests).toBe(2);
   await solar.press('ArrowRight');
   await expect(earth).toBeFocused();
   await expect(solar).toHaveAttribute('aria-selected', 'true');
@@ -57,13 +61,15 @@ test('keyboard navigation and history preserve Solar Follow, display and the sha
   await expect(canvas).toHaveAccessibleName('Earth visualization');
   await expect(page.locator('#time-controls')).toBeVisible();
   await page.locator('#time-scale').press('Home');
-  await expect(page.locator('#time-scale-value')).toHaveText('-120.0 d/s');
+  await expect(page.locator('#time-scale')).toHaveAttribute('aria-valuetext', '-120.0 d/s');
   const earthUrl = new URL(initial);
   earthUrl.searchParams.set('tab', 'earth');
   await expect(page).toHaveURL(earthUrl.href);
   expect(await historyLength()).toBe(entries + 1);
 
+  await expect(canvas).toHaveAttribute('data-terrain', 'loading');
   await page.goBack();
+  release();
   await expect(page).toHaveURL(initial);
   await expect(canvas).toHaveAttribute('data-workspace', 'solar');
   await expect(page.locator('#status-focus')).toHaveText('Following · Mars');
@@ -75,7 +81,6 @@ test('keyboard navigation and history preserve Solar Follow, display and the sha
   await page.goForward();
   await expect(canvas).toHaveAttribute('data-workspace', 'earth');
   expect(await historyLength()).toBe(entries + 1);
-  release();
   await expect(canvas).toHaveAttribute('data-terrain', 'none');
   await page.getByRole('button', { name: 'Reset view' }).click();
   await earth.press('ArrowLeft');
@@ -91,7 +96,7 @@ test('keyboard navigation and history preserve Solar Follow, display and the sha
     await solar.click();
     await expect(canvas).toHaveAttribute('data-workspace', 'solar');
   }
-  expect(requests).toBe(1);
+  expect(requests).toBe(2); // One startup probe and one explicit retry across all transitions.
   expect(await canvas.evaluate((node: HTMLCanvasElement, gl) => node.getContext('webgl2') === gl && !gl.isContextLost(), context)).toBe(true);
   await expect(page.locator('#time-controls')).toHaveCount(1);
   await expect(page.locator('#status-focus')).toHaveText('Following · Mars');
