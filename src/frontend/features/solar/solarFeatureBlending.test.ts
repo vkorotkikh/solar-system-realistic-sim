@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   buildSolarFeatureBlendView,
   materializeSolarFeatureSetFromBlendView,
+  normalizeSolarFeatureSetFromState,
+  solarFeatureEntryBrightness,
   sampleSolarFeatureEntryPoint,
   SolarEase,
   type SolarArcPoint,
@@ -205,5 +207,31 @@ describe('SolarEase (H2.9)', () => {
     ease.restart(0);
     expect(ease.step(0.8, 0, 1_500, true)).toBe(0.8);
     expect(ease.step(0.8, 100, 1_500)).toBe(0.8);
+  });
+});
+
+describe('density-weighted coronal emission', () => {
+  function state(density: unknown) {
+    return normalizeSolarFeatureSetFromState({ corona: { features: [{
+      id: 'arch', arc: [[1, 0, 0], [1, 1, 0]], brightness: 0.8, electron_density_m3: density
+    }] } }, 2_460_000.5)!;
+  }
+
+  it('blends the two intensities without changing the brightness used for geometry', () => {
+    const faint = state(0.75e15);
+    const bright = state(3e15);
+    expect(faint.features[0].emission).toBeCloseTo(0.16);
+    expect(bright.features[0].emission).toBeCloseTo(0.64);
+    const view = halfway(faint, bright);
+    const entry = view.entries[0];
+    expect(solarFeatureEntryBrightness(entry, view.blendAlpha, 'emission')).toBeCloseTo(0.4);
+    expect(solarFeatureEntryBrightness(entry, view.blendAlpha)).toBeCloseTo(0.8);
+    expect(materializeSolarFeatureSetFromBlendView(view, 2_460_000.5)?.features[0].emission).toBeCloseTo(0.4);
+  });
+
+  it('retains the source brightness for absent or invalid density', () => {
+    for (const invalid of [undefined, null, 0, -1, '1.5e15', NaN, Infinity]) {
+      expect(state(invalid).features[0].emission).toBe(0.8);
+    }
   });
 });

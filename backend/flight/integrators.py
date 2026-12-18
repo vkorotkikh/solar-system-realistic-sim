@@ -15,6 +15,7 @@ from dataclasses import dataclass
 import numpy as np
 
 Derivative = Callable[[float, np.ndarray], np.ndarray]
+BURN_STEP_S = 0.1  # the fixed step a burn is flown at when the caller names no other
 CHECKPOINT_EVERY = 256
 _BISECTIONS = 80
 

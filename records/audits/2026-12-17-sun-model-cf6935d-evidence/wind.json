@@ -1,0 +1,233 @@
+{
+  "2019-12-01": {
+    "jd": 2458818.5,
+    "activity": 0.12757674209426598,
+    "line_count": 120,
+    "holes": 2,
+    "open": 918,
+    "closed": 1674,
+    "unknown": 0,
+    "hole_cells": 864,
+    "common": 862,
+    "grid": [
+      36,
+      72
+    ],
+    "Jaccard": 0.9369565217391305,
+    "coverage": 0.9834104938271605,
+    "speeds": [
+      [
+        391.6,
+        "wsa_inspired_v1"
+      ],
+      [
+        372.7,
+        "wsa_inspired_v1"
+      ],
+      [
+        384.0,
+        "wsa_inspired_v1"
+      ],
+      [
+        393.5,
+        "wsa_inspired_v1"
+      ],
+      [
+        329.9,
+        "wsa_inspired_v1"
+      ],
+      [
+        348.3,
+        "wsa_inspired_v1"
+      ]
+    ],
+    "first_lon": -149.7872340425583,
+    "first_arm_lat_span_deg": 13.400169596598724,
+    "first_arm_speeds_fraction": 1.0
+  },
+  "2024-10-15": {
+    "jd": 2460598.5,
+    "activity": 0.9166739451889034,
+    "line_count": 120,
+    "holes": 5,
+    "open": 460,
+    "closed": 2132,
+    "unknown": 0,
+    "hole_cells": 455,
+    "common": 51,
+    "grid": [
+      36,
+      72
+    ],
+    "Jaccard": 0.059027777777777776,
+    "coverage": 0.8850308641975309,
+    "speeds": [
+      [
+        528.4,
+        "wsa_inspired_v1"
+      ],
+      [
+        360.1,
+        "empirical_ch_bimodal"
+      ],
+      [
+        402.4,
+        "wsa_inspired_v1"
+      ],
+      [
+        441.0,
+        "empirical_ch_bimodal"
+      ],
+      [
+        327.4,
+        "wsa_inspired_v1"
+      ],
+      [
+        537.4,
+        "wsa_inspired_v1"
+      ]
+    ],
+    "first_lon": -101.56028368793326,
+    "first_arm_lat_span_deg": 120.56059751718875,
+    "first_arm_speeds_fraction": 0.6666666666666666
+  },
+  "2026-10-12": {
+    "jd": 2461326.239689611,
+    "activity": 0.6923014808847908,
+    "line_count": 120,
+    "holes": 5,
+    "open": 531,
+    "closed": 2061,
+    "unknown": 0,
+    "hole_cells": 524,
+    "common": 74,
+    "grid": [
+      36,
+      72
+    ],
+    "Jaccard": 0.07543323139653414,
+    "coverage": 0.878858024691358,
+    "speeds": [
+      [
+        336.4,
+        "wsa_inspired_v1"
+      ],
+      [
+        420.6,
+        "wsa_inspired_v1"
+      ],
+      [
+        771.8,
+        "empirical_ch_bimodal"
+      ],
+      [
+        392.5,
+        "wsa_inspired_v1"
+      ],
+      [
+        521.7,
+        "wsa_inspired_v1"
+      ],
+      [
+        778.6,
+        "empirical_ch_bimodal"
+      ]
+    ],
+    "first_lon": 140.98850511911212,
+    "first_arm_lat_span_deg": 83.34308382442813,
+    "first_arm_speeds_fraction": 0.6666666666666666
+  },
+  "2026-12-15": {
+    "jd": 2461389.5,
+    "activity": 0.6869446880971329,
+    "line_count": 120,
+    "holes": 5,
+    "open": 497,
+    "closed": 2095,
+    "unknown": 0,
+    "hole_cells": 528,
+    "common": 80,
+    "grid": [
+      36,
+      72
+    ],
+    "Jaccard": 0.08465608465608465,
+    "coverage": 0.9139660493827161,
+    "speeds": [
+      [
+        572.6,
+        "wsa_inspired_v1"
+      ],
+      [
+        738.1,
+        "empirical_ch_bimodal"
+      ],
+      [
+        345.8,
+        "wsa_inspired_v1"
+      ],
+      [
+        551.3,
+        "wsa_inspired_v1"
+      ],
+      [
+        306.1,
+        "wsa_inspired_v1"
+      ],
+      [
+        310.3,
+        "wsa_inspired_v1"
+      ]
+    ],
+    "first_lon": -41.70212765957212,
+    "first_arm_lat_span_deg": 34.38735276555233,
+    "first_arm_speeds_fraction": 0.8333333333333334
+  },
+  "2026-12-16": {
+    "jd": 2461390.5,
+    "activity": 0.6978206481269573,
+    "line_count": 120,
+    "holes": 5,
+    "open": 492,
+    "closed": 2100,
+    "unknown": 0,
+    "hole_cells": 544,
+    "common": 84,
+    "grid": [
+      36,
+      72
+    ],
+    "Jaccard": 0.08823529411764706,
+    "coverage": 0.9209104938271605,
+    "speeds": [
+      [
+        338.0,
+        "wsa_inspired_v1"
+      ],
+      [
+        764.7,
+        "empirical_ch_bimodal"
+      ],
+      [
+        331.1,
+        "wsa_inspired_v1"
+      ],
+      [
+        375.6,
+        "wsa_inspired_v1"
+      ],
+      [
+        333.5,
+        "wsa_inspired_v1"
+      ],
+      [
+        366.2,
+        "wsa_inspired_v1"
+      ]
+    ],
+    "first_lon": -27.517730496452323,
+    "first_arm_lat_span_deg": 81.27853235117901,
+    "first_arm_speeds_fraction": 0.8333333333333334
+  },
+  "drift_deg_per_day": 14.184397163119797
+}

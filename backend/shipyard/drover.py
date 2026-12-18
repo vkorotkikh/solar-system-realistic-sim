@@ -2195,6 +2195,94 @@ def _hatch(at, into, hinge, open_deg=90.0):
     return _orient(_disc(r + w, -h, h, 48, r), at, into, hinge), _orient((V, F), at, into, hinge)
 
 
+NODE_FRAME_OUT = 1.2  # the node frame's outboard face, this far beyond the node's bumper
+HUB_R = 0.16  # the hub at each of the node frame's joints
+FRAME_KEYS = (  # the parts drawn as anodised tube and fittings
+    "node-frame",
+    "node-fittings",
+    "haven-frame",
+    "pwr-truss",
+    "pwr-adapters",
+    "pair-mount",
+    "tube-cages",
+    "truss",
+    "truss-ring",
+)
+NODE_NOSE_TOP = fig(
+    "highest the docking node frame may stand",
+    35.4,
+    "m",
+    "assumed",
+    "up the Starships from their skirts: the two thrusters in each valley fire across it 1 m higher; the ridge is kept "
+    "under this, and the plates fall away from it faster than the thrusters' plumes spread",
+)
+ARMOR_SLOPE = fig(
+    "docking node armor slope",
+    35.0,
+    "deg",
+    "assumed",
+    "each face's tilt back from square-on to the ship's axis: the owner asked for a V, 2026-12-07; the angle is our choice",
+)
+ARMOR_T = fig(
+    "docking node armor plate",
+    0.006,
+    "m",
+    "assumed",
+    "a Whipple bumper breaks up a particle about four times its own thickness (a rule of thumb, recalled): about "
+    "2.5 cm of aluminium",
+)
+ARMOR_GAP = 0.1  # from the stuffed blanket up to the armor plate over it
+SENSORS = {  # the node's forward bay, one set in each node: (what it does, mass [kg]), all assumed
+    "debris radar": ("a flat phased array under a radome, watching ahead for debris", 120.0),
+    "telescope": ("optical and infrared, for navigation fixes and tracking what the radar finds", 60.0),
+    "lidar": ("ranges and shapes anything close ahead", 25.0),
+    "particle telescope": ("counts and sorts the charged particles coming in: the solar storm warning", 10.0),
+    "neutron spectrometer": ("measures the neutrons the ship's own structure gives off under cosmic rays", 15.0),
+    "electronics": ("two boxes that run the bay and send its data inboard", 80.0),
+    "cameras": ("two on top of the armor, to watch the dock and the approach", 10.0),
+    "dust detectors": ("two impact panels on top of the armor, counting dust hits", 6.0),
+    "magnetometer": ("on a 3 m boom outboard, away from the ship's own fields", 15.0),
+}
+MATERIALS.update(
+    {
+        "radome": (1850.0, "#ece6d8", "assumed: glass-fibre laminate that radar sees through"),
+        "armor plate": (2700.0, "#a9b1bb", "aluminium 6061 (handbook value, recalled), drawn darker than the bumpers"),
+    }
+)
+
+
+def _plate(points, t, out=None):
+    """A flat plate t thick on the convex polygon `points` (3D, in order), grown on the side `out` points to."""
+    P = np.asarray(points, float)
+    n = np.cross(P[1] - P[0], P[2] - P[0])
+    n /= np.linalg.norm(n)
+    if out is not None and np.dot(n, out) < 0:
+        P, n = P[::-1].copy(), -n
+    k = len(P)
+    V = np.vstack([P, P + t * n])
+    F = [(k, k + i, k + i + 1) for i in range(1, k - 1)] + [(0, i + 1, i) for i in range(1, k - 1)]
+    F += [f for i in range(k) for f in ((i, (i + 1) % k, k + (i + 1) % k), (i, k + (i + 1) % k, k + i))]
+    return V, np.array(F)
+
+
+def _clip(poly, n, d):
+    """The part of a convex polygon in the plane (x, y) where n . q >= d."""
+    out = []
+    for a, b in zip(poly, poly[1:] + poly[:1]):
+        fa, fb = n[0] * a[0] + n[1] * a[1] - d, n[0] * b[0] + n[1] * b[1] - d
+        if fa >= 0:
+            out.append(a)
+        if (fa >= 0) != (fb >= 0):
+            s = fa / (fa - fb)
+            out.append((a[0] + s * (b[0] - a[0]), a[1] + s * (b[1] - a[1])))
+    return out
+
+
+def _clip_x(poly, x0, x1):
+    """The part of a convex polygon in the plane (x, y) between x0 and x1."""
+    return _clip(_clip(poly, (1.0, 0.0), x0), (-1.0, 0.0), -x1)
+
+
 def _ladder(x, y, z0, z1):
     """A ladder up z at (x, y): two rails 0.48 m apart along x and a rung every 0.3 m, as the Starships' own."""
     rails = [S.tube((x + dx, y, z0), (x + dx, y, z1), 0.025, None, 8) for dx in (-0.24, 0.24)]
@@ -2566,24 +2654,6 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
     n_stowed, stowed_r, _ = telescope(False)
     n_hatch = S.place(_disc(PASSAGE_R, ri + SHELL_T, ri + SHELL_T + 0.05, 48), (hx, 0.0, z_np), axis=(-1.0, 0.0, 0.0))
     x_port = hx - port_r
-    rc = n_out + 0.33  # the cage: six longerons round the node's outer side, tied to the hull at each edge
-    th = math.degrees(math.atan2(Y_PAIR, -hx))  # the hulls lie this far either side of +x, seen from the node's axis
-    angles = np.linspace(th + 45.0, 360.0 - th - 45.0, 6)
-    zc = np.linspace(zb0, zb1, 4)
-    pt = lambda a, z: (hx + rc * math.cos(math.radians(a)), rc * math.sin(math.radians(a)), z)  # noqa: E731
-    cage = [(pt(a, zb0), pt(a, zb1)) for a in angles]
-    cage += [(pt(a, z), pt(b, z)) for z in zc for a, b in zip(angles, angles[1:])]
-    for k, (za, zb) in enumerate(zip(zc, zc[1:])):
-        for j, (a, b) in enumerate(zip(angles, angles[1:])):
-            if za < z_np < zb and a < 180.0 < b:  # leave the port's bay open
-                continue
-            cage.append((pt(a, za), pt(b, zb)) if (j + k) % 2 else (pt(b, za), pt(a, zb)))
-    for a, y_s in ((angles[0], Y_PAIR), (angles[-1], -Y_PAIR)):
-        for z in zc:
-            p = pt(a, z)
-            vx, vy = p[0], p[1] - y_s
-            n = math.hypot(vx, vy)
-            cage.append((p, (R_HULL * vx / n, y_s + R_HULL * vy / n, z)))
     n_people = [at(S.place(_person(), (0.9, 0.3, levels[len(levels) // 2]), turn_deg=200.0))]
     n_ladder = at(_ladder(0.0, 0.0, levels[0], levels[-1] + 1.0))  # up the node's wells, level to level
 
@@ -2646,6 +2716,215 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
     light = lambda pairs: S.merge([S.tube(a, b, CAGE_R, CAGE_WALL, 8) for a, b in pairs])  # noqa: E731
     both = lambda m: S.merge([m, _mirror_x(m)])  # noqa: E731  the node on -x, and its twin on +x
     cage_tube = ("tube", f"{2000 * CAGE_R:.0f} mm across, {1000 * CAGE_WALL:.0f} mm wall", "assumed", "none")
+
+    # --- the node's frame: a skeleton round its outboard side, its forward end a sensor bay under a V of armor ---
+    xo, yo = hx - n_out - NODE_FRAME_OUT, n_out + 0.5  # the outboard longerons
+    xs, ys = hx - 0.55, n_out + 0.7  # the side ones, between the node and each hull
+    xi, yi = -1.8, Y_PAIR - math.sqrt((R_HULL + 0.4) ** 2 - 1.8**2)  # the bay's inboard corners, 0.4 m off the hull
+    tan_v, cos_v = math.tan(math.radians(ARMOR_SLOPE)), math.cos(math.radians(ARMOR_SLOPE))
+    z_bay = zb1 + 0.1  # the bay's floor frame, just over the node's top; the outboard face comes down to it
+    z_r = z_bay + (hx - xo) * tan_v  # the ridge, across the valley over the node's axis
+    if z_r - z_crew > NODE_NOSE_TOP:
+        raise ValueError("the docking node's ridge stands in the valley thrusters' plumes")
+    roof = lambda x: z_r - abs(x - hx) * tan_v  # noqa: E731  the roof frame's height at x: a V about the node's axis
+    x_cut = (xo + hx) / 2  # a purlin halfway down the outboard face, under the seam between its plates
+    stations = sorted(
+        [z for z in np.arange(z_np - 1.5, zb0 - 0.1, -2.5)]
+        + [z for z in np.arange(z_np + 1.5, z_bay - 0.8, 2.5)]
+        + [z_bay]
+    )
+
+    def O(s, z):  # an outboard longeron; s = 0 is the centre line between the two
+        return (xo, s * yo, z)
+
+    def Sd(s, z):  # a side longeron
+        return (xs, s * ys, z)
+
+    def Rf(x, s):  # a joint of the roof at x: on its edge beside a hull, or on the centre line for s = 0
+        return (x, s * float(np.interp(x, [xo, xs, xi], [yo, ys, yi])), roof(x))
+
+    def to_hull(q, s):  # the nearest point of the hull on that side
+        vx, vy = q[0], q[1] - s * Y_PAIR
+        n = math.hypot(vx, vy)
+        return (R_HULL * vx / n, s * Y_PAIR + R_HULL * vy / n, q[2])
+
+    top = [(xo, -yo), (xs, -ys), (xi, -yi)]
+    top += [(x, -y) for x, y in top[::-1]]  # the bay's outline, round from the outboard corner on -y
+    yp = Y_PAIR - math.sqrt((R_HULL + 0.1) ** 2 - xi**2)  # thin plates reach on past the tubes, to 0.1 m off the hull
+    shield = [(xo - 0.15, -yo), (xs, -ys), (xi, -yp), (xi, yp), (xs, ys), (xo - 0.15, yo)]  # and past the eave
+    nose = [(O(0, z_bay), Rf(x_cut, 0)), (Rf(x_cut, 0), Rf(hx, 0)), (Rf(hx, 0), Rf(xi, 0))]  # the centre rafter
+    nose.append((Rf(hx, 0), (hx, 0.0, zb1 + DNODE_DOME + 0.05)))  # a post from the ridge down to the node's dome
+    for s in (1.0, -1.0):
+        nose += [(O(s, stations[0]), O(s, z_bay)), (Sd(s, stations[0]), Rf(xs, s))]  # the longerons
+        nose += [(O(s, z_bay), Rf(x_cut, s)), (Rf(x_cut, s), Rf(xs, s)), (Rf(xs, s), Rf(hx, s)), (Rf(hx, s), Rf(xi, s))]
+        nose += [(Rf(hx, 0), Rf(hx, s)), (Rf(x_cut, 0), Rf(x_cut, s)), (Rf(xi, 0), Rf(xi, s))]  # ridge, purlin, eave
+        nose += [(Rf(hx, s), Sd(s, z_bay)), (Rf(xi, s), Sd(s, z_bay))]  # braces down to the bay's floor
+        nose += [(Rf(hx, s), to_hull(Rf(hx, s), s)), (Rf(xi, s), to_hull(Rf(xi, s), s))]  # the roof's ties to the hull
+    for k, z in enumerate(stations):
+        if z == z_bay:  # the outboard eave
+            nose += [(O(1, z), O(0, z)), (O(0, z), O(-1, z))]
+        elif abs(z - z_np) > 1.0:  # across the outboard face, clear of the docking tube
+            nose.append((O(1, z), O(-1, z)))
+        for s in (1.0, -1.0):
+            nose += [(O(s, z), Sd(s, z)), (Sd(s, z), to_hull(Sd(s, z), s))]
+            if k % 2 == 0:
+                nose.append((O(s, z), to_hull(O(s, z), s)))
+    for k, (za, zb) in enumerate(zip(stations, stations[1:])):
+        if not za < z_np < zb:  # the docking tube's bay stays open
+            nose.append((O(1, za), O(-1, zb)) if k % 2 else (O(-1, za), O(1, zb)))
+        nose += [(O(s, za), Sd(s, zb)) if k % 2 else (Sd(s, za), O(s, zb)) for s in (1.0, -1.0)]
+    # how the frame is joined: a hub at every joint, rings round the node with struts to them, a pad at every tie's
+    # end on a hull, and a foot on the node's dome under the ridge post
+    key = lambda q: tuple(round(float(c), 4) for c in q)  # noqa: E731
+    on_hull = lambda q: [s for s in (1.0, -1.0) if abs(math.hypot(q[0], q[1] - s * Y_PAIR) - R_HULL) < 1e-6]  # noqa: E731
+    z_foot = zb1 + DNODE_DOME  # the dome's apex
+    joints = sorted({key(q) for m in nose for q in m if not on_hull(q)} - {key((hx, 0.0, z_foot + 0.05))})
+    ball = S.revolve([(HUB_R * math.sin(a), -HUB_R * math.cos(a)) for a in np.linspace(0.0, math.pi, 7)], 10)
+    hubs = [S.place(ball, q) for q in joints]
+    ring_r = n_out + 0.03  # a band round the node's bumper at each station along its barrel
+    ring_z = [float(z) for z in stations if zb0 + 0.3 < z < zb1 - 0.3]
+    rings = [at(_disc(ring_r, z - 0.06, z + 0.06, 64, n_out)) for z in ring_z]
+    links, lugs = [], []
+    for z in ring_z:
+        for s in (1.0, -1.0):
+            for q in (
+                O(s, z),
+                Sd(s, z),
+            ):  # a strut from each longeron to a lug on the ring, straight at the node's axis
+                v = np.array([q[0] - hx, q[1]]) / math.hypot(q[0] - hx, q[1])
+                links.append((q, (hx + (ring_r + 0.1) * v[0], (ring_r + 0.1) * v[1], z)))
+                lugs.append(
+                    _orient(
+                        S.box(-0.09, 0.09, -0.06, 0.06, 0.0, 0.14),
+                        (hx + ring_r * v[0], ring_r * v[1], z),
+                        (*v, 0.0),
+                        (0, 0, 1),
+                    )
+                )
+    pad = S.merge(  # a doubler plate on the hull's skin, a socket the tie runs into, and six bolts
+        [_disc(0.26, -0.002, 0.03, 20), _disc(0.15, 0.03, 0.14, 16)]
+        + [
+            S.place(_disc(0.022, 0.03, 0.045, 8), (0.21 * math.cos(a), 0.21 * math.sin(a), 0.0))
+            for a in np.arange(6) * math.pi / 3
+        ]
+    )
+    hull_ties = [(b, s) for _, b in nose for s in on_hull(b)]
+    pads = [_orient(pad, b, (b[0] / R_HULL, (b[1] - s * Y_PAIR) / R_HULL, 0.0), (0, 0, 1)) for b, s in hull_ties]
+    foot = at(S.merge([_disc(0.3, z_foot - 0.002, z_foot + 0.03, 24), _disc(0.15, z_foot + 0.03, z_foot + 0.12, 16)]))
+    fittings = S.merge(hubs + rings + lugs + pads + [foot])
+    fit_kg = dict(
+        hub=(len(hubs), 6.0), ring=(len(rings), 110.0), lug=(len(lugs), 3.0), pad=(len(pads), 15.0), foot=(1, 15.0)
+    )
+    node_frame = S.merge(
+        [S.tube(a, b, STRUT_R, STRUT_WALL, 12) for a, b in nose] + [S.tube(a, b, 0.06, 0.004, 10) for a, b in links]
+    )
+
+    # armor: two faces in a V over the frame, each in plates with a seam between and a stuffed blanket under it
+    off_b = STRUT_R + 0.01  # square to a face: from the frame's centre lines to the blanket's underside
+    off_a = off_b + WHIPPLE_BLANKET_T + ARMOR_GAP  # and to the armor's
+    lift = lambda poly, off: [(x, y, roof(x) + off / cos_v) for x, y in poly]  # noqa: E731
+    n_o, n_i = (-tan_v * cos_v, 0.0, cos_v), (tan_v * cos_v, 0.0, cos_v)  # the outboard and inboard faces' normals
+    halves = lambda poly: [_clip(poly, (0.0, s), 0.01) for s in (1.0, -1.0)]  # noqa: E731  either side of the centre seam
+    strips = [(_clip_x(shield, xo - 0.15, x_cut - 0.01), n_o), (_clip_x(shield, x_cut + 0.01, hx - 0.02), n_o)]
+    strips.append((_clip_x(shield, hx + 0.02, xi), n_i))
+    panels = [(half, n) for strip, n in strips for half in halves(strip)]
+    z_arm = z_r + (off_a + ARMOR_T) / cos_v  # the armor's ridge
+    y_cap = float(np.interp(hx, [xs, xi], [ys, yp]))
+    armor = S.merge(
+        [_plate(lift(pnl, off_a), ARMOR_T, n) for pnl, n in panels]
+        + [S.tube((hx, -y_cap, z_arm - 0.02), (hx, y_cap, z_arm - 0.02), 0.04, None, 10)]  # a cap along the ridge
+    )
+    armor_blanket = S.merge(
+        [
+            _plate(lift(_clip_x(shield, xo - 0.15, hx - 0.005), off_b), WHIPPLE_BLANKET_T, n_o),
+            _plate(lift(_clip_x(shield, hx + 0.005, xi), off_b), WHIPPLE_BLANKET_T, n_i),
+        ]
+    )
+    shoelace = lambda q: 0.5 * abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(q, q[1:] + q[:1])))  # noqa: E731
+    armor_m2 = sum(shoelace(pnl) for pnl, _ in panels) / cos_v
+    r_dome = ri + SHELL_T  # the least gap between the blanket and the node under it, down the centre line
+    armor_gap = min(
+        roof(x) + off_b / cos_v - zb1 - DNODE_DOME * math.sqrt(max(1.0 - ((x - hx) / r_dome) ** 2, 0.0))
+        for x in np.linspace(hx - r_dome, xi, 60)
+    )
+
+    # the skins the viewer draws: bolted, pitted plate on the armor; bolted panels round the node's own hull
+    def edge(a, b):  # a plate edge beside a hull, mirrored into x > 0: its outward normal and offset, in plan
+        a, b = (-a[0], a[1]), (-b[0], b[1])
+        n = np.array([b[1] - a[1], a[0] - b[0]]) / math.hypot(b[0] - a[0], b[1] - a[1])
+        n = n if n[1] > 0 else -n
+        return float(n[0]), float(n[1]), float(n @ a)
+
+    (n1x, n1y, d1), (n2x, n2y, d2) = edge(shield[-1], shield[-2]), edge(shield[-2], shield[-3])
+    SURFACES["node-armor"] = dict(
+        kind="armor", ridge=-hx, tan=tan_v, bolt=0.25, cut=-x_cut, x_out=-(xo - 0.15), x_in=-xi,
+        n1x=n1x, n1y=n1y, d1=d1, n2x=n2x, n2y=n2y, d2=d2,
+    )  # fmt: skip
+    panels_skin = dict(kind="panels", axis_x=-hx, row=(zb1 - zb0) / 10, around=12, z0=zb0)
+    SURFACES.update({"node-bumper": panels_skin, "node-shell": panels_skin})
+
+    # the sensor bay: a deck over the node's top, the sensors on it looking forward through ports in the armor
+    z_deck = zb1 + DNODE_DOME + 0.12
+    zd = z_deck + 0.04  # the deck's top
+    centre = np.mean(top, axis=0)
+    x_dk = hx - (z_r - 0.2 - zd) / tan_v  # the deck stops where the outboard face comes down to 0.2 m over it
+    deck = _plate(
+        [
+            (x, y, z_deck)
+            for x, y in _clip([tuple(centre + 0.92 * (np.array(q) - centre)) for q in top], (1.0, 0.0), x_dk)
+        ],
+        0.04,
+        (0, 0, 1),
+    )
+    plate_top = lambda x: roof(x) + (off_a + ARMOR_T) / cos_v  # noqa: E731  the armor's outer surface at x
+    xm = (x_cut + hx) / 2  # the middle of the upper outboard plates
+    radar_at, scope_at, lidar_at, ptel_at = (xm, 1.2), (xm, -1.2), (hx - 1.15, -0.45), (hx + 0.75, 0.7)
+    zt = roof(xm - 0.45) - 0.03  # as high as the radar's array may stand under the frame
+    sensors = [
+        S.place(_disc(0.15, zd, zt - 0.12, 16), (*radar_at, 0.0)),  # the radar's pedestal
+        S.place(_disc(0.45, zt - 0.12, zt, 48), (*radar_at, 0.0)),  # and its array
+        S.place(_disc(0.2, zd + 0.1, plate_top(xm + 0.22) + 0.08, 32, 0.17), (*scope_at, 0.0)),  # the telescope's tube
+        S.place(_disc(0.26, zd, zd + 0.1, 32), (*scope_at, 0.0)),  # on its mount
+        S.box(lidar_at[0] - 0.18, lidar_at[0] + 0.18, lidar_at[1] - 0.15, lidar_at[1] + 0.15, zd, zd + 0.3),
+        S.place(_disc(0.09, zd + 0.3, roof(lidar_at[0] - 0.09) + off_a / cos_v - 0.01, 16), (*lidar_at, 0.0)),
+        S.place(
+            _disc(0.1, zd + 0.4, plate_top(ptel_at[0] - 0.12) + 0.05, 16), (*ptel_at, 0.0)
+        ),  # the particle telescope
+        S.place(_disc(0.06, zd, zd + 0.4, 12), (*ptel_at, 0.0)),
+        S.box(hx + 0.52, hx + 0.88, -0.98, -0.62, zd, zd + 0.36),  # the neutron spectrometer
+        S.box(hx - 0.75, hx - 0.2, 0.2, 0.6, zd, zd + 0.3),  # electronics
+        S.box(hx - 0.75, hx - 0.2, -0.6, -0.2, zd, zd + 0.3),
+    ]
+    apertures = [(*radar_at, 0.5), (*scope_at, 0.24), (*lidar_at, 0.11), (*ptel_at, 0.12)]  # (x, y, r): ports
+    radome = _orient(  # a disc in the outboard face, over the port the radar looks through
+        _disc(0.5 / cos_v + 0.03, -0.01, ARMOR_T + 0.01, 48),
+        (*radar_at, roof(xm) + off_a / cos_v),
+        n_o,
+        (0.0, 1.0, 0.0),
+    )
+    x_dust = (xo + x_cut) / 2
+    for s in (1.0, -1.0):
+        cx, cy = xo + 0.3, s * (yo - 0.35)  # a camera at each outboard corner, low on the face, looking out and forward
+        z_cam = plate_top(cx)
+        sensors += [
+            S.place(_disc(0.1, z_cam - 0.08, z_cam + 0.2, 16), (cx, cy, 0.0)),
+            S.place(_disc(0.08, 0.0, 0.3, 16), (cx, cy, z_cam + 0.2), axis=(-1.0, 0.0, 0.6)),
+        ]
+        square = [(x_dust + a, s * 1.3 + b) for a, b in ((-0.25, -0.25), (0.25, -0.25), (0.25, 0.25), (-0.25, 0.25))]
+        sensors.append(_plate([(x, y, plate_top(x)) for x, y in square], 0.03, n_o))  # a dust-impact panel on the face
+    sensors += [  # the magnetometer, on a boom from the outboard eave
+        S.tube((xo, 0.0, z_bay), (xo - 3.0, 0.0, z_bay), 0.035, 0.004, 12),
+        S.box(xo - 3.15, xo - 2.95, -0.1, 0.1, z_bay - 0.1, z_bay + 0.1),
+    ]
+    for x, y, r in apertures:  # the ports through both layers, in each node: cut along the ship's axis
+        for sx in (1.0, -1.0):
+            cut(
+                ["node-armor", "node-armor-blanket"],
+                (sx * x, y, roof(x) + (off_b + off_a + ARMOR_T) / 2 / cos_v),
+                (0.0, 0.0, 1.0),
+                r,
+                r * tan_v + 0.3,
+            )
     port_claims = lambda where: [  # noqa: E731
         ("standard", "the international docking standard (IDSS)", "summary", FIG["docking passage radius"]["source"]),
         ("passage", f"{2000 * PASSAGE_R:.0f} mm", "summary", FIG["docking passage radius"]["source"]),
@@ -3061,22 +3340,194 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
             50.0,
         ),
         Part(
-            "node-cage",
-            "Docking node cages",
+            "node-frame",
+            "Docking node frames",
             "docking",
             "aluminium-lithium 2195",
-            both(light(cage)),
+            both(node_frame),
             "illustrative",
             [
                 (
                     "frame",
-                    "six longerons round the node's outer side, hoops and diagonals, open round the port, tied to each hull",
+                    f"four longerons round the node's outboard side, {NODE_FRAME_OUT} m out from its bumper, a station every "
+                    "2.5 m, braced in every bay, strutted to the node's support rings and tied to both hulls; open round "
+                    "the docking tube",
                     "illustrative",
-                    "the owner's ask, 2026-12-06",
+                    "the owner's ask, 2026-12-07: expand the skeleton frame round the docking modules",
                 ),
-                cage_tube,
+                (
+                    "forward bay",
+                    f"a roof over the node's forward end: a ridge beam across the valley over the node's axis, "
+                    f"{z_r - z_crew:.1f} m up the ships, rafters down to an eave either side, a purlin under the seam between "
+                    "plates, and a post from the ridge down to the node's dome",
+                    "assumed",
+                    FIG["highest the docking node frame may stand"]["source"],
+                ),
+                (
+                    "tube",
+                    f"{2000 * STRUT_R:.0f} mm across, {1000 * STRUT_WALL:.0f} mm wall, as the power module's",
+                    "assumed",
+                    "none",
+                ),
             ],
-            1000 * CAGE_WALL,
+            1000 * STRUT_WALL,
+        ),
+        Part(
+            "node-fittings",
+            "Docking node frame fittings",
+            "docking",
+            "aluminium 7075",
+            both(fittings),
+            "assumed",
+            [
+                (
+                    "joints",
+                    f"a hub at each of the frame's {len(hubs)} joints on each node, {2000 * HUB_R:.0f} mm across; the tubes "
+                    "run into it",
+                    "illustrative",
+                    "the owner's ask, 2026-12-07: show how the frame is connected",
+                ),
+                (
+                    "to the node",
+                    f"{len(rings)} support rings round the node's barrel, one at each frame station along it; a strut from "
+                    f"each of the four longerons runs straight at the node's axis to a lug on the ring: {len(links)} struts",
+                    "illustrative",
+                    "a ring spreads a strut's load round the shell; the ring frame inside the bumper that it would bolt "
+                    "to is not modelled",
+                ),
+                (
+                    "to the hulls",
+                    f"{len(pads)} ties on each node end on a pad on a Starship's skin: a doubler plate "
+                    "520 mm across with six bolts and a socket the tie runs into",
+                    "illustrative",
+                    "the hull's ring frames that the pads would land on are not modelled",
+                ),
+                ("nose", "a foot on the node's forward dome under the post from the ridge", "illustrative", "none"),
+                (
+                    "mass",
+                    ", ".join(
+                        f"{n} {k}s at {kg:.0f} kg" if n > 1 else f"a {k} at {kg:.0f} kg"
+                        for k, (n, kg) in fit_kg.items()
+                    )
+                    + ", on each node",
+                    "assumed",
+                    "none; they are drawn solid",
+                ),
+            ],
+            None,
+            [(0.0, 0.0, 0.0, 0.0)],
+            2 * sum(n * kg for n, kg in fit_kg.values()),
+        ),
+        Part(
+            "node-armor",
+            "Docking node armor plates",
+            "docking",
+            "armor plate",
+            both(armor),
+            "assumed",
+            [
+                (
+                    "where",
+                    f"a V over the node's forward end, on the outside of the frame: two faces that meet at a ridge across the "
+                    f"valley, right over the node's axis, each tilted back {ARMOR_SLOPE:.0f} degrees. The outboard face runs "
+                    f"{(hx - xo + 0.15) / cos_v:.1f} m down to an eave past the node's side, the inboard face "
+                    f"{(xi - hx) / cos_v:.1f} m down toward the gap between the ships",
+                    "illustrative",
+                    "the owner's asks, 2026-12-07: forward-facing armor, angled in a V centred on the docking node",
+                ),
+                (
+                    "why a V",
+                    f"a particle from dead ahead meets each face {ARMOR_SLOPE:.0f} degrees off square, so it has "
+                    f"{1 / cos_v:.2f} times the plate's thickness to get through, and what breaks off is thrown down the "
+                    "slope, away from the ridge",
+                    "derived",
+                    FIG["docking node armor slope"]["source"]
+                    + "; how much a slanted hit helps at these speeds is not calculated",
+                ),
+                (
+                    "why outside",
+                    f"the frame holds the plates off the node: at least {armor_gap:.1f} m, and "
+                    f"{z_r + off_b / cos_v - zb1 - DNODE_DOME:.1f} m over its centre. A particle that hits a plate breaks up and "
+                    "spreads before it reaches the node's own bumper, as in a Whipple shield, and the wider that gap the "
+                    "better. Under the frame the plates would lie almost on the node. The plates cover the sensors too",
+                    "illustrative",
+                    "the Whipple principle",
+                ),
+                (
+                    "plate",
+                    f"{1000 * ARMOR_T:.0f} mm, in {len(panels)} panels on each node with a seam between, and a cap along the ridge",
+                    "assumed",
+                    FIG["docking node armor plate"]["source"],
+                ),
+                ("area", f"{armor_m2:.0f} m2 on each node", "derived", "the plates' outline"),
+                ("ports", "cut through for the radar's radome and the sensors that look out", "illustrative", "none"),
+                (
+                    "surface drawn",
+                    "a blasted finish, a row of bolts round every plate, standoff posts on a 0.6 m grid, and small "
+                    "impact pits",
+                    "illustrative",
+                    "none",
+                ),
+            ],
+            1000 * ARMOR_T,
+        ),
+        Part(
+            "node-armor-blanket",
+            "Docking node armor: stuffed layer",
+            "docking",
+            "shield blanket",
+            both(armor_blanket),
+            "summary",
+            [("where", f"{100 * ARMOR_GAP:.0f} cm under each face of the V, on the frame", "assumed", "none")]
+            + _layer("shield blanket", 0.0)[2],
+            1000 * WHIPPLE_BLANKET_T,
+        ),
+        Part(
+            "node-sensor-deck",
+            "Docking node sensor decks",
+            "docking",
+            "sandwich panel",
+            both(deck),
+            "illustrative",
+            [
+                (
+                    "where",
+                    "across the frame's forward bay, over the node's top, as far out as the roof leaves room",
+                    "illustrative",
+                    "none",
+                )
+            ],
+            40.0,
+        ),
+        Part(
+            "node-sensors",
+            "Docking node sensors and detectors",
+            "docking",
+            "machinery",
+            both(S.merge(sensors)),
+            "illustrative",
+            [(k, f"{what}; {kg:.0f} kg", "assumed", "none") for k, (what, kg) in SENSORS.items()]
+            + [
+                (
+                    "where",
+                    "in the bay under the V of armor, looking forward through ports in it",
+                    "illustrative",
+                    "none",
+                )
+            ],
+            None,
+            [(0.0, 0.0, 0.0, 0.0)],
+            2 * sum(kg for _, kg in SENSORS.values()),
+        ),
+        Part(
+            "node-radome",
+            "Docking node radar radomes",
+            "docking",
+            "radome",
+            both(radome),
+            "illustrative",
+            [("job", "a window in the armor's outboard face that the radar sees through", "illustrative", "none")],
+            1000 * (ARMOR_T + 0.02),
         ),
         Part(
             "node-people",
@@ -3201,6 +3652,14 @@ def crew_links(z_front, z_from, load_n, z_crew, c) -> tuple:
             port_x=x_port,
             port_z=z_np,
             stowed_x=hx - stowed_r,
+            cap=shield,
+            z_ridge=z_r,
+            ring_z=ring_z,
+            ring_r=ring_r,
+            hull_ties=[b for b, _ in hull_ties],
+            joints=joints,
+            z_armor=z_arm,
+            z_deck=z_deck,
         ),
         holes=holes,
         n_hatches=len(doors),
@@ -3453,6 +3912,7 @@ def ship() -> tuple:
     c_parts += link_parts
     c_parts += s_parts + p_parts
     SURFACES.update({f"pair-{k}": _shifted(SS.SURFACES[k], z_crew) for k in ("ring", "nose") if k in SS.SURFACES})
+    SURFACES.update({k: dict(kind="frame") for k in FRAME_KEYS})  # every skeleton frame gets the same anodised finish
 
     # the shadow shield: one plate per engine, just big enough to shade the whole ship from that engine's core
     z_core = sum(e["z_core"]) / 2
@@ -4144,9 +4604,46 @@ def views() -> list:
             target=(d["node"]["x"], 0, sum(d["node"]["z"]) / 2),
             eye=(d["node"]["x"] - 26, 8, sum(d["node"]["z"]) / 2 - 12),
             cut=None,
-            note=f"A three-level node in each valley between the hulls, which both Starships open into at two levels. Each port "
+            note=f"A {len(DNODE_DECKS)}-level node in each valley between the hulls, which both Starships open into at two levels, "
+            "inside a skeleton frame tied to both hulls. Each port "
             f"stands at the end of a telescoping tube, {-d['node']['port_x']:.1f} m from the axis when extended, so visiting craft "
-            "come in from the side, clear of the hulls.",
+            "come in from the side, clear of the hulls. The armor over its forward end faces ahead, so from here you see "
+            "under it.",
+        ),
+        dict(
+            key="node-nose",
+            label="Docking node's armored nose",
+            target=(-3.4, 0, d["node"]["z_ridge"] - 0.8),
+            eye=(-8.0, 3.2, d["node"]["z_ridge"] + 7.5),
+            cut=None,
+            note="A skeleton frame wraps each docking node's outboard side, tied to both hulls. Its forward end is a "
+            f"sensor bay under a V of armor: {1000 * ARMOR_T:.0f} mm plates over a stuffed blanket, in two faces that meet "
+            f"at a ridge across the valley, right over the node's axis, each tilted back {ARMOR_SLOPE:.0f} degrees. The "
+            "plates stand off the node on the frame, so a particle breaks up before it reaches it. Ports in the armor let "
+            "the sensors look forward; cameras and dust panels sit on the outboard face, a magnetometer on a boom from "
+            "its eave.",
+        ),
+        dict(
+            key="node-bay",
+            label="Docking node sensor bay, ridge cut away",
+            target=(-3.6, 0, d["node"]["z"][1] + 1.0),
+            eye=(-8.5, 4.5, d["node"]["z"][1] + 7.5),
+            cut=("across", d["node"]["z"][1] + 1.62),
+            note="Under the armor, on a deck over the node's top: the debris radar's array, the telescope, the lidar, the "
+            "particle telescope and neutron spectrometer for space weather, and the bay's electronics. The ridge "
+            f"stands {SS.Z_NOSE - 2.0 - (d['node']['z_ridge'] - zc0):.1f} m below the two thrusters that fire across "
+            "each valley, and the outboard face falls away under their plumes.",
+        ),
+        dict(
+            key="node-joints",
+            label="Docking node frame: joints, rings and hull pads",
+            target=(d["node"]["x"] - 1.3, 2.2, d["node"]["ring_z"][-2]),
+            eye=(-8.2, 5.0, d["node"]["ring_z"][-2] + 3.0),
+            cut=None,
+            note="How the frame is held. A hub at every joint takes the tubes. At each station along the node a ring goes "
+            "round its barrel, and a strut from each longeron runs straight at the node's axis to a lug on the ring. Each "
+            "tie to a Starship ends in a socket on a pad bolted to the hull's skin. The node's own hull is drawn as its "
+            "debris bumper: bolted panels in staggered rows.",
         ),
         dict(
             key="docking-tube",
