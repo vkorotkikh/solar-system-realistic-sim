@@ -4,6 +4,7 @@ import type { Points, Scene } from 'three';
 import physics from '../../backend/tests/fixtures/solar_frames/synthetic_state_2451552.json' with { type: 'json' };
 import type { RadiationSnapshot } from '../../src/frontend/features/solar/solarRadiationClient';
 import { assertTextContrastReviewed } from './contrast-review';
+import { thermalWindow } from './fixtures/solar-thermal';
 import { retireWebGlPage } from './webgl-cleanup';
 
 test.describe.configure({ timeout: 150_000 });
@@ -34,6 +35,7 @@ async function openApp(page: Page, baseURL: string, radiation?: (route: Route) =
     if (url.origin === origin) return url.pathname.startsWith('/textures/surfaces/') ? route.abort() : route.continue();
     if (url.origin === backend && request.method() === 'GET') {
       if (url.pathname === '/solar/physics') return route.fulfill({ headers, json: physics });
+      if (url.pathname === '/solar/eruptions') return route.fulfill({ headers, json: thermalWindow(url) });
       if (url.pathname === '/solar/realtime') return route.fulfill({ headers, status: 503, json: {} });
       if (url.pathname === '/solar/radiation' && radiation) return radiation(route);
     }
