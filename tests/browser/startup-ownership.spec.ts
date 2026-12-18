@@ -35,8 +35,10 @@ async function instrument(page: Page, mode: Mode = 'healthy') {
       compiles: 0, workers: 0, workerTerminations: 0, images: 0, beltCounts: [],
       asteroidScale: null, quadtreeDisposals: 0, remainingQuadtreeFaces: [], unhandled: [] };
     owned.__startupOwnership = capture;
-    const trees: Array<{ faces: unknown[]; material: { addEventListener(type: string, callback: () => void): void } }> = [];
-    owned.__startupRemainingFaces = () => trees.map(tree => tree.faces.length);
+    const trees: Array<{ faces?: unknown[]; group: Object3D; material: { addEventListener(type: string, callback: () => void): void } }> = [];
+    // Traditional trees own six faces. The Earth tree owns instanced patches
+    // and its cloud shell under the group, all detached during disposal.
+    owned.__startupRemainingFaces = () => trees.map(tree => tree.faces?.length ?? tree.group.children.length);
     const hook = new EventTarget(); owned.__THREE_DEVTOOLS__ = hook;
     hook.addEventListener('observe', event => {
       const renderer = (event as CustomEvent<WebGLRenderer & { isWebGLRenderer: boolean }>).detail;
@@ -46,6 +48,9 @@ async function instrument(page: Page, mode: Mode = 'healthy') {
       renderer.dispose = function () { capture.rendererDisposals++; return dispose.call(this); };
       renderer.render = function (...args) { capture.renders++; return Reflect.apply(render, this, args); };
       renderer.compile = function (...args) {
+        // Count full startup scenes separately from later material warmups
+        // on the Earth subtree. The latter must not register duplicate owners.
+        if (!(args[0] as Object3D & { isScene?: boolean }).isScene) return Reflect.apply(compile, this, args);
         capture.compiles++;
         args[0].traverse((object: Object3D) => {
           if (object.userData.isQuadtree) {
@@ -122,6 +127,8 @@ test('one source-selected full scene uses the latest scale and retires its quadt
     await page.waitForFunction(() => (window as unknown as OwnedWindow).__startupOwnership.renders > 0);
     const active = await capture(page);
     expect(active.renderers).toBe(1); expect(active.compiles).toBe(1);
+    expect(active.remainingQuadtreeFaces).toHaveLength(3);
+    expect(active.remainingQuadtreeFaces.every(count => count > 0)).toBe(true);
     expect(active.beltCounts.filter(count => count === 50_000)).toHaveLength(1);
     expect(active.beltCounts).toContain(5_000);
     expect(active.asteroidScale).toBeCloseTo((939.4 / 2) / 149_597_870.7, 9);
