@@ -150,6 +150,7 @@ const dom = {
   toggleOrbits: elementById<HTMLInputElement>('toggle-orbits'),
   toggleMagneticField: elementById<HTMLInputElement>('toggle-magnetic-field'),
   toggleSolarWind: elementById<HTMLInputElement>('toggle-solar-wind'),
+  solarWindCount: elementById<HTMLElement>('solar-wind-count'),
   toggleLabels: elementById<HTMLInputElement>('toggle-labels'),
   toggleMoons: elementById<HTMLInputElement>('toggle-moons'),
   toggleAsteroids: elementById<HTMLInputElement>('toggle-asteroids'),
@@ -416,6 +417,11 @@ const sunCtrl = createSunController({
   getSunRadiusAu: () => sunBody ? bodyBaseRadiusAu(sunBody) : 0.01,
   isMagneticFieldEnabled: () => Boolean(dom.toggleMagneticField?.checked),
   observedFieldLayer,
+  onSolarWindCount: (count) => {
+    dom.solarWindCount.textContent = count === null ? '' : count === 0
+      ? 'No wind data for this view. Check the Sun status.'
+      : `${count.toLocaleString('en-US')} active tracers across all directions`;
+  },
   onSolarDataStatus: (status) => {
     lastSolarStatus = status;
     // The chip says so while real lines are drawn (G2); its announcer never hears the phrase.

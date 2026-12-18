@@ -137,9 +137,13 @@
                 <span class="switch-copy">Observed field (GONG)<small class="switch-note">Real NSO/GONG map; drawn when the simulation date is inside the map's window.</small></span>
               </label>
               <label class="switch-control">
-                <input id="toggle-solar-wind" type="checkbox" />
+                <input id="toggle-solar-wind" type="checkbox" aria-labelledby="solar-wind-name" aria-describedby="solar-wind-info solar-wind-count" />
                 <span class="switch-track" aria-hidden="true"><span></span></span>
-                <span class="switch-copy">Solar wind tracers<small class="switch-note">Model plasma flow · amber is slower, blue is faster. Requires the solar backend. Try 1 hour/s for close-ups.</small></span>
+                <span class="switch-copy">
+                  <span id="solar-wind-name">Solar wind tracers</span>
+                  <small id="solar-wind-info" class="switch-note">Amber is slower, blue is faster. Try 1 hour/s for close-ups. Requires the solar backend.</small>
+                  <small id="solar-wind-count" class="switch-note"></small>
+                </span>
               </label>
               <label class="switch-control">
                 <input id="toggle-labels" type="checkbox" checked />
