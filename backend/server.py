@@ -48,6 +48,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 from functools import partial
 from pathlib import Path
 from typing import Annotated, Any, Optional
@@ -135,6 +136,7 @@ from planner.vehicle import VehicleCheckRequest, check_vehicle
 from sim import observed_pfss_sidecar
 from sim.base import SimulationEngine
 from sim.contracts import attach_runtime_telemetry, normalize_state_update
+from sim.epoch_contract import SUPPORTED_JD_MAX_TDB, SUPPORTED_JD_MIN_TDB
 from sim.kuiper import KuiperActivationError, KuiperBeltEngine
 from sim.kuiper_subscription import subscription_id_from_command
 from sim.rebound_nbody import REBOUNDEngine
@@ -1005,6 +1007,8 @@ SOLAR_PHYSICS_RATE_WINDOW_SECONDS = _load_bounded_env_float(
     max_value=300.0,
 )
 SOLAR_PHYSICS_HTTP_TIMEOUT_HARD_MAX_SECONDS = 19.0
+SOLAR_RADIATION_CONCURRENT_REQUEST_LIMIT = 2
+SOLAR_RADIATION_REQUEST_TIMEOUT_SECONDS = 4.0
 
 
 def _load_solar_physics_compute_timeout() -> float:
@@ -1503,6 +1507,9 @@ app.add_middleware(
 
 _solar_physics_rate_locks: OrderedDict[str, deque[float]] = OrderedDict()
 _solar_physics_rate_lock = threading.Lock()
+_solar_radiation_rate_locks: OrderedDict[str, deque[float]] = OrderedDict()
+_solar_radiation_rate_lock = threading.Lock()
+_solar_radiation_concurrent_guard = threading.BoundedSemaphore(SOLAR_RADIATION_CONCURRENT_REQUEST_LIMIT)
 _solar_realtime_rate_locks: OrderedDict[str, deque[float]] = OrderedDict()
 _solar_realtime_rate_lock = threading.Lock()
 _solar_realtime_concurrent_guard = threading.BoundedSemaphore(
@@ -1567,6 +1574,10 @@ _aia_tile_executor = ThreadPoolExecutor(
 _solar_realtime_executor = ThreadPoolExecutor(
     max_workers=SOLAR_REALTIME_CONCURRENT_REQUEST_LIMIT,
     thread_name_prefix="solar-realtime-io",
+)
+_solar_radiation_executor = ThreadPoolExecutor(
+    max_workers=SOLAR_RADIATION_CONCURRENT_REQUEST_LIMIT,
+    thread_name_prefix="solar-radiation",
 )
 _solar_physics_runner_lifecycle_lock = threading.Lock()
 
@@ -3467,6 +3478,95 @@ def solar_capabilities():
     capabilities["realtime_data"] = SOLAR_REALTIME_DATA.capabilities()
     capabilities["realtime_data"]["aia_tile_proxy_endpoint"] = "/solar/realtime/aia-tile"
     return capabilities
+
+
+def _radiation_error(code: str, message: str, *, retryable: bool = False) -> HTTPException:
+    return HTTPException(
+        status_code=503 if retryable else 400,
+        detail={"code": code, "message": message, "retryable": retryable},
+        headers={"Retry-After": "2"} if retryable else None,
+    )
+
+
+_RADIATION_NUMBER = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
+
+
+def _radiation_number(raw: str, name: str) -> Decimal:
+    # Check the supplied decimal against the bounds before rounding to float.
+    # Reject values that overflow or would turn a positive incidence into night.
+    if len(raw) <= 64 and _RADIATION_NUMBER.fullmatch(raw):
+        try:
+            exact = Decimal(raw)
+            value = float(exact)
+            if math.isfinite(value) and (value != 0 or exact.is_zero()):
+                return exact
+        except InvalidOperation:
+            pass
+    raise _radiation_error(f"invalid_{name}", f"`{name}` must be a finite decimal number.")
+
+
+def _solar_radiation_response(jd_tdb: float, mu: float) -> JSONResponse:
+    from sim.solar_radiation import radiation_state
+
+    # Serialize inside the worker. JSONResponse rejects NaN and infinity at any depth.
+    return JSONResponse(radiation_state(jd_tdb, mu), headers={"Cache-Control": "no-store"})
+
+
+@app.get("/solar/radiation")
+async def solar_radiation(
+    request: Request,
+    jd_tdb: Annotated[
+        str, Query(description="Reception Julian Date in TDB, 1990-01-01 to 2050-01-01 inclusive."),
+    ],
+    mu: Annotated[str, Query(description="Cosine of solar zenith angle in [-1, 1].")] = "1",
+) -> JSONResponse:
+    """Synthetic direct-beam thermal continuum at Earth, Moon and Mars."""
+    _require_optional_solar_api_key(request)
+    params = request.query_params
+    if params.keys() - {"jd_tdb", "mu"}:
+        raise _radiation_error("unknown_query_parameters", "Unknown query parameters for /solar/radiation.")
+    if len(params.multi_items()) != len(params):
+        raise _radiation_error("duplicate_query_parameters", "Each query parameter must appear only once.")
+    # Starlette drops empty fields, e.g. a second '&' between parameters.
+    if request.scope["query_string"].count(b"&") + 1 != len(params):
+        raise _radiation_error("invalid_query_parameters", "Empty query fields are not allowed.")
+
+    epoch = _radiation_number(jd_tdb, "jd_tdb")
+    if not SUPPORTED_JD_MIN_TDB <= epoch <= SUPPORTED_JD_MAX_TDB:
+        raise _radiation_error(
+            "jd_out_of_range", f"`jd_tdb` must be within [{SUPPORTED_JD_MIN_TDB}, {SUPPORTED_JD_MAX_TDB}].",
+        )
+    incidence = _radiation_number(mu, "mu")
+    if not -1 <= incidence <= 1:
+        raise _radiation_error("invalid_mu", "`mu` must be within [-1, 1].")
+
+    # Match the physics rate policy without consuming its per-client allowance.
+    _enforce_solar_rate_limit(
+        request,
+        store=_solar_radiation_rate_locks,
+        lock=_solar_radiation_rate_lock,
+        window_seconds=SOLAR_PHYSICS_RATE_WINDOW_SECONDS,
+        max_requests=SOLAR_PHYSICS_RATE_LIMIT_PER_WINDOW,
+        message="Solar radiation request rate limit exceeded. Retry later.",
+    )
+    if not _acquire_nonblocking(_solar_radiation_concurrent_guard):
+        raise _radiation_error("solar_radiation_saturated", "Solar radiation capacity is busy.", retryable=True)
+    try:
+        return await _run_owned_thread(
+            _solar_radiation_response, float(epoch), float(incidence),
+            guard=_solar_radiation_concurrent_guard,
+            executor=_solar_radiation_executor,
+            timeout_seconds=SOLAR_RADIATION_REQUEST_TIMEOUT_SECONDS,
+        )
+    except asyncio.TimeoutError as exc:
+        raise _radiation_error(
+            "solar_radiation_timeout", "Solar radiation calculation timed out.", retryable=True,
+        ) from exc
+    except Exception as exc:
+        _log_operational_failure("solar_radiation_unavailable", exc)
+        raise _radiation_error(
+            "solar_radiation_unavailable", "Solar radiation is unavailable.", retryable=True,
+        ) from exc
 
 
 @app.get("/solar/realtime")
