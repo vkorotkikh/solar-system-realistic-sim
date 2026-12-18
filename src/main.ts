@@ -148,6 +148,7 @@ const dom = {
   sessionLabel: elementById<HTMLElement>('session-label'),
   toggleOrbits: elementById<HTMLInputElement>('toggle-orbits'),
   toggleMagneticField: elementById<HTMLInputElement>('toggle-magnetic-field'),
+  toggleSolarWind: elementById<HTMLInputElement>('toggle-solar-wind'),
   toggleLabels: elementById<HTMLInputElement>('toggle-labels'),
   toggleMoons: elementById<HTMLInputElement>('toggle-moons'),
   toggleAsteroids: elementById<HTMLInputElement>('toggle-asteroids'),
@@ -401,6 +402,7 @@ const sunCtrl = createSunController({
     get julianDate() { return simState.julianDate; },
     get paused() { return simState.paused; },
     get timeScaleDaysPerSec() { return simState.timeScaleDaysPerSec; },
+    get showSolarWind() { return dom.toggleSolarWind.checked; },
     get useRealisticScale() { return simState.useRealisticScale; }
   },
   backendBaseUrl,
