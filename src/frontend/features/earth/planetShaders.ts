@@ -2,6 +2,7 @@ import { Color, ShaderMaterial, Vector2, Vector3, Vector4 } from 'three';
 import { cubeFacesGLSL } from './sim/generated/cubeFaces';
 import { drawnHeightGLSL } from './sim/glsl/drawnHeight';
 import { isLandGLSL } from './sim/glsl/isLand';
+import { coastGLSL } from './tiles/coast';
 import { shapeGLSL } from './terrain/shape';
 import { surfaceSamplingGLSL } from './terrain/surfaceSampling';
 
@@ -89,7 +90,6 @@ uniform highp sampler2DArray uHeights;
 uniform vec2 uHeightDecode;   // km = sample * x + y
 uniform vec2 uSeaLevels;      // this draw's texture: finest loaded level, coarsest level
 varying vec3 vHeightUv;       // uv, layer
-varying float vSeaCoverage;
 varying vec2 vSurfaceState; // vertex-selected LOD and fine weight, interpolated over triangles
 varying vec3 vCoarseUv;
 flat varying vec2 vAncestor; // ancestor lod, ancestor uv units per fine uv unit
@@ -106,6 +106,7 @@ uniform vec2 uCoarseLevels;
 #endif
 
 ${surfaceSamplingGLSL}
+${coastGLSL}
 #endif
 
 void main() {
@@ -127,7 +128,6 @@ void main() {
     vHeightUv = vec3(local * aTileRect.xy + aTileRect.zw, aTile.x);
     // Heights at the level whose samples are as far apart as the vertices, and one level coarser at full morph.
     float lod = aTile.y + morph;
-    vec3 surface = sampleSurface(uHeights, vHeightUv, lod, uSeaLevels);
     vSurfaceState = vec2(lod, 1.0);
     vCoarseUv = vec3(0.0);
     vAncestor = vec2(0.0);
@@ -147,17 +147,9 @@ void main() {
             crossFade *= step(1.0 / 512.0, aPatch.z);
         }
         vSurfaceState.y = (1.0 - crossFade) * aTile.w;
-        surface = blendSurface(sampleSurface(uCoarseHeights, vCoarseUv, vAncestor.x, uCoarseLevels), surface, vSurfaceState.y);
     }
 #endif
-    vSeaCoverage = surface.z;
-#ifdef PLANET_EARTH_HEIGHTS
-    vec2 uv = surfaceUv(n);
-    vec4 grid = sampleHeights(uEarthHeights, uv);
-    h = drawnHeightKm(surface, isSea(grid), sampleLake(uInlandWater, uv));
-#else
-    h = surface.y;
-#endif
+    h = drawCoast(n, vHeightUv, vCoarseUv, vSurfaceState, vAncestor.x).x;
     vFaceTexel = vec2(aPatch.w, aPatch.z / (aTileRect.x * float(textureSize(uHeights, 0).x)));
 #endif
     // Relative to the patch centre on the ground; skirts hang straight down along the local vertical.
@@ -210,7 +202,9 @@ vec3 reliefNormal(vec3 up, vec2 slope) {
 }
 
 #ifdef PLANET_EARTH_HEIGHTS
+${globeLandGLSL}
 ${drawnHeightGLSL}
+uniform float uShowCoastDisagreement;
 #endif
 ${cubeFacesGLSL}
 
@@ -221,7 +215,6 @@ uniform vec2 uSeaLevels;
 varying vec3 vHeightUv;
 flat varying vec2 vFaceTexel;
 
-varying float vSeaCoverage;
 varying vec2 vSurfaceState;
 varying vec3 vCoarseUv;
 flat varying vec2 vAncestor; // ancestor lod, ancestor uv units per fine uv unit
@@ -236,19 +229,10 @@ uniform vec2 uCoarseLevels;
 uniform float uUseCoarse;
 #endif
 ${surfaceSamplingGLSL}
-float surfaceHeight(vec2 offsetUv) {
-    vec3 sampledSurface = sampleSurface(uHeights, vHeightUv + vec3(offsetUv, 0.0), vSurfaceState.x, uSeaLevels);
-#ifdef TERRAIN_COARSE
-    if (uUseCoarse > 0.5) {
-        vec3 coarseUv = vCoarseUv + vec3(offsetUv * vAncestor.y, 0.0);
-        sampledSurface = blendSurface(sampleSurface(uCoarseHeights, coarseUv, vAncestor.x, uCoarseLevels), sampledSurface, vSurfaceState.y);
-    }
-#endif
-#ifdef PLANET_EARTH_HEIGHTS
-    return solidHeightKm(sampledSurface);
-#else
-    return sampledSurface.y;
-#endif
+${coastGLSL}
+float surfaceHeight(vec2 offsetUv, vec3 offsetDirection) {
+    return drawCoast(vSpherePosition + offsetDirection, vHeightUv + vec3(offsetUv, 0.0),
+                     vCoarseUv + vec3(offsetUv * vAncestor.y, 0.0), vSurfaceState, vAncestor.x).x;
 }
 
 // Finite differences of the selected geometry contract, using its interpolated vertex sampling state.
@@ -257,21 +241,20 @@ vec3 heightNormal(vec3 up, float lod) {
     float reach = exp2(lod);
     vec2 du = vec2(reach / size.x, 0.0), dv = vec2(0.0, reach / size.y);
     float perFace = 1.0 / (2.0 * reach * vFaceTexel.y);
-    float dhdu = (surfaceHeight(du) - surfaceHeight(-du)) * perFace;
-    float dhdv = (surfaceHeight(dv) - surfaceHeight(-dv)) * perFace;
     int face = int(vFaceTexel.x + 0.5);
     vec3 faceU = FACE_U[face], faceV = FACE_V[face];
-    // A face unit is length(vPosition) * 2 (up . face normal) km on the ground, across the local vertical.
+    // Take the same face step for the static water grid and both height textures.
+    float faceScale = 2.0 * dot(vSpherePosition, cross(faceU, faceV));
+    vec3 stepU = faceU * (faceScale * reach * vFaceTexel.y);
+    vec3 stepV = faceV * (faceScale * reach * vFaceTexel.y);
+    float dhdu = (surfaceHeight(du, stepU) - surfaceHeight(-du, -stepU)) * perFace;
+    float dhdv = (surfaceHeight(dv, stepV) - surfaceHeight(-dv, -stepV)) * perFace;
     float perCube = length(vPosition) * 2.0 * dot(up, cross(faceU, faceV));
     vec3 tu = perCube * (faceU - up * dot(up, faceU)) + up * dhdu;
     vec3 tv = perCube * (faceV - up * dot(up, faceV)) + up * dhdv;
     return normalize(cross(tu, tv));
 }
 
-#endif
-
-#ifdef PLANET_EARTH_HEIGHTS
-${globeLandGLSL}
 #endif
 
 void main() {
@@ -296,22 +279,27 @@ void main() {
     // Sampled outside any per-pixel branch so mip selection keeps its derivatives.
     vec2 slope = decodeSlope(texture2D(uNormalMap, mapCoord).rg);
     float water = texture2D(uWaterMap, mapCoord).r * uWaterReady;
-#ifdef PLANET_EARTH_HEIGHTS
-    vec4 grid = sampleHeights(uEarthHeights, mapCoord);
-    float lake = sampleLake(uInlandWater, mapCoord);
-    bool wet = isWater(grid, lake);
-    water = wet ? 1.0 : 0.0;
-#endif
     vec3 normal = up;
-    if (uNormalReady > 0.5) normal = reliefNormal(up, slope);
 #ifdef TERRAIN_HEIGHTS
+    vec3 coast = drawCoast(vSpherePosition, vHeightUv, vCoarseUv, vSurfaceState, vAncestor.x);
+    water = clamp(coast.y, 0.0, 1.0);
     float lod = clamp(vSurfaceState.x, uSeaLevels.x, uSeaLevels.y);
-#ifndef PLANET_EARTH_HEIGHTS
-    water = clamp(vSeaCoverage, 0.0, 1.0);
-#endif
     normal = water >= 1.0 ? up : normalize(mix(heightNormal(up, lod), up, water));
-#elif defined(PLANET_EARTH_HEIGHTS)
+#ifdef PLANET_EARTH_HEIGHTS
+    // Optional T22 diagnostic: highlight ocean/land changes in either direction.
+    if (uShowCoastDisagreement > 0.5 && uHasTileFlags > 0.5) {
+        bool referenceSea = isSea(sampleHeights(uEarthHeights, mapCoord));
+        if (referenceSea != (coast.z >= 0.5) && mod(gl_FragCoord.x + gl_FragCoord.y, 8.0) < 4.0)
+            baseColor = mix(baseColor, vec3(0.1, 0.6, 1.0), 0.8);
+    }
+#endif
+#else
+    if (uNormalReady > 0.5) normal = reliefNormal(up, slope);
+#ifdef PLANET_EARTH_HEIGHTS
+    bool wet = isWater(sampleHeights(uEarthHeights, mapCoord), sampleLake(uInlandWater, mapCoord));
+    water = wet ? 1.0 : 0.0;
     if (wet) normal = up;
+#endif
 #endif
 
     float diffuse = max(0.0, dot(normal, lightDir));
@@ -370,6 +358,7 @@ export function createPlanetShaderMaterial(): ShaderMaterial {
             uCoarseMap: { value: new Vector4(1, 1, 0, 0) },
             uCoarseLevels: { value: new Vector2() },
             uUseCoarse: { value: 0 },
+            uShowCoastDisagreement: { value: 0 },
             uTileFlags: { value: null },
             uCoarseFlags: { value: null },
             uHasTileFlags: { value: 0 },

@@ -5,6 +5,7 @@ import { LEAF, type PatchSelection } from '../terrain/patches';
 import { geodetic } from '../terrain/shape';
 import { decodeSurface } from '../terrain/surfaceSampling';
 import { FADE_MS, TileCache, nodeId, parentOf, tileId, type Demand, type Resident, type Samples, type TileStore } from './cache';
+import { tileCoast } from './coast';
 import { TILE_SIZE } from './decoder';
 import type { TileKey, TileReader } from './reader';
 
@@ -269,15 +270,16 @@ export class FineHeightSource implements HeightSource {
     const tile = this.ready(face, x, y)!;
     const u = ((s + 0.5) * 512 - x) * INTERIOR + BORDER - 0.5, v = ((t + 0.5) * 512 - y) * INTERIOR + BORDER - 0.5;
     const i = Math.floor(u), j = Math.floor(v);
-    let solidKm = 0, proxyKm = 0, ocean = 0, inland = 0, filled = 0, adjusted = 0;
+    let solidKm = 0, proxyKm = 0, wet = 0, ocean = 0, inland = 0, filled = 0, adjusted = 0;
     for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) {
       const k = (j + dy) * TILE_SIZE + i + dx;
       const weight = (dx ? u - i : 1 - (u - i)) * (dy ? v - j : 1 - (v - j));
-      const [solid, proxy, sea] = decodeSurface(tile.heights[k]), flags = tile.flags[k];
-      solidKm += solid * weight; proxyKm += proxy * weight; ocean += sea * weight;
+      const sample = decodeSurface(tile.heights[k]), flags = tile.flags[k];
+      const [height, water, sea] = tileCoast(sample, flags);
+      solidKm += sample[0] * weight; proxyKm += height * weight; wet += water * weight; ocean += sea * weight;
       inland += (flags & 1) * weight; filled += ((flags >> 1) & 1) * weight; adjusted += ((flags >> 2) & 1) * weight;
     }
-    return { solidKm, proxyKm, ocean, inland, filled, adjusted };
+    return { solidKm, proxyKm, wet, ocean, inland, filled, adjusted };
   }
 
   dispose() {
