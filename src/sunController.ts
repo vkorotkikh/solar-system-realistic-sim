@@ -244,6 +244,7 @@ export function createSunController({
   let currentSolarStateWanted = false;
   let solarPhysicsFeatureSetCurrent: SolarFeatureSet | null = null;
   let solarPhysicsFeatureSetTarget: SolarFeatureSet | null = null;
+  let queuedFeatureSet: SolarFeatureSet | null = null;
   let solarPhysicsBlendStartMs = 0;
   let solarPhysicsRefreshInFlight = false;
   let solarPhysicsRefreshGeneration = 0;
@@ -368,9 +369,16 @@ export function createSunController({
 
   function buildSolarFeatureBlendView() {
     if (solarPhysicsFeatureSetTarget && decorativeMotionSuppressed()) {
-      solarPhysicsFeatureSetCurrent = solarPhysicsFeatureSetTarget;
+      solarPhysicsFeatureSetCurrent = queuedFeatureSet ?? solarPhysicsFeatureSetTarget;
+      queuedFeatureSet = null;
       solarPhysicsFeatureSetTarget = null;
       solarPhysicsBlendStartMs = decorativeTimeSec * 1000;
+    } else if (queuedFeatureSet && decorativeTimeSec * 1000 >= solarPhysicsBlendStartMs + SOLAR_BLEND_MS) {
+      // Advance on the shared endpoint, keeping any elapsed fraction of the next blend.
+      solarPhysicsFeatureSetCurrent = solarPhysicsFeatureSetTarget;
+      solarPhysicsFeatureSetTarget = queuedFeatureSet;
+      queuedFeatureSet = null;
+      solarPhysicsBlendStartMs += SOLAR_BLEND_MS;
     }
     const bv = buildSolarFeatureBlendViewImpl({
       currentFeatureSet: solarPhysicsFeatureSetCurrent,
@@ -893,6 +901,24 @@ export function createSunController({
 
   /** Blend loops and eruptions from what is drawn now to `next` (H2.9). */
   function blendFeatureSetsTo(next: SolarFeatureSet) {
+    queuedFeatureSet = null;
+    const target = solarPhysicsFeatureSetTarget;
+    if (target && next.features.length && !decorativeMotionSuppressed()) {
+      // Forced refreshes can deliver the exact same snapshot before its fade finishes.
+      // Compare normalized display fields only, including rank and region birth IDs.
+      if (target.epochJd === next.epochJd && target.features.length === next.features.length
+          && JSON.stringify(target.features) === JSON.stringify(next.features)) {
+        solarPhysicsFeatureSetTarget = next;
+        return;
+      }
+      // Allow an immediate interruption, then let that captured display finish its
+      // handover. Repeated early restarts otherwise dim the old slots indefinitely
+      // without any new line crossing its handover point. Only the newest set waits.
+      if (solarPhysicsFeatureSetCurrent?.displaySlots && target.features.length) {
+        queuedFeatureSet = next;
+        return;
+      }
+    }
     if (solarPhysicsFeatureSetTarget) {
       const inFlightBlend = buildSolarFeatureBlendView();
       const blendedSnapshot = materializeSolarFeatureSetFromBlendView(inFlightBlend);
@@ -922,6 +948,7 @@ export function createSunController({
     } else {
       solarPhysicsFeatureSetCurrent = null;
       solarPhysicsFeatureSetTarget = null;
+      queuedFeatureSet = null;
     }
     // Rebuilds only when the drawn field changed (see buildMagneticFieldSignature).
     rebuildMagneticFieldLines(false, solarPhysicsState.activity_index);
