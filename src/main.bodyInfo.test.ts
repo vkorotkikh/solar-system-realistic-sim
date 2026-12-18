@@ -19,7 +19,7 @@ const MAIN_BINDINGS = [
   'updateBodyRotations', 'simState', 'syncAsteroidBeltInputs',
   'kuiperBeltUpdater', 'sunCtrl', 'applyMetricDisplayOffsets', 'applyMoonAltitudeDisplay', 'faceMoonTowardEarth', 'updateEarthSatellites', 'refreshMoonOrbitLines', 'updateObservedField', 'bodyNodes',
   'updateFollowTarget', 'viewportCamera', 'bodyMeshes', 'Vector3',
-  'backgroundStars', 'camera', 'controls', 'updateCameraClipPlanes', 'updateEarthSurface',
+  'backgroundStars', 'camera', 'controls', 'updateCameraClipPlanes', 'updateEarthSurface', 'terrainSession',
   'renderer', 'scene', 'AU_KM', 'updateZoomStatus', 'updateLabels', 'refreshMoonStatus',
 ] as const;
 
