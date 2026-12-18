@@ -52,7 +52,7 @@ function scene({ distanceAu = 40, phases, focusedBodyId = 'sun', labelsOn = true
     sprite.visible = !hiddenLastFrame.includes(body.id); // previous frame's final state
     bodyById.set(body.id, body); bodyNodes.set(body.id, node); labels.push({ bodyId: body.id, sprite });
   });
-  const bindings = { Vector3: THREE.Vector3, updateBodyLabel, labelScreenRect, declutterLabels, labels, bodyById, bodyNodes, camera,
+  const bindings = { earthApproach: undefined, Vector3: THREE.Vector3, updateBodyLabel, labelScreenRect, declutterLabels, labels, bodyById, bodyNodes, camera,
     simState: { useRealisticScale: false, focusedBodyId },
     dom: { toggleLabels: { checked: labelsOn } }, renderer: { domElement: { clientHeight: VIEWPORT_HEIGHT } } };
   Function(...Object.keys(bindings), compiled)(...Object.values(bindings))();

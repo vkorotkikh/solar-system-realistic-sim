@@ -14,6 +14,7 @@ import {
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { J2000_JD } from './constants';
+import { currentEarthWorkerState } from './frontend/app/currentEarthWorkerState';
 import { createSolarSystemCatalog } from './sim/catalog';
 import { SolarSystemModel } from './sim/solarSystemModel';
 import {
@@ -162,6 +163,8 @@ describe('a delayed worker snapshot is dropped whichever way time runs (applyLat
       'return { apply: applyLatestWorkerSnapshot, applied: () => lastModelWorkerAppliedSequence };',
       {
         modelWorkerController: { ready: true, latestState: message },
+        currentEarthWorkerState, modelWorkerIndexContract: index,
+        earthMoon: catalog.bodies.find((body) => body.parentId === 'earth'),
         simState, MODEL_WORKER_RECORD_SIZE, isValidModelWorkerAvailabilityArray,
         modelWorkerBodyCount: count,
         modelWorkerPositionsDirty: new Uint8Array(count),
@@ -174,17 +177,18 @@ describe('a delayed worker snapshot is dropped whichever way time runs (applyLat
         dom: { toggleOrbits: { checked: false } }, showMoons: true,
       },
     );
-    return { runtime, bodyNodes };
+    return { runtime, bodyNodes, index, model };
   }
 
   // The contract in main.ts: "at most three animation frames of simulation-time skew are accepted".
   // A snapshot one frame stale is current enough; one ten frames stale must not move the scene.
   for (const [direction, rate] of [['forward', 120], ['reverse', -120]] as const) {
     it(`applies a snapshot one frame behind the clock, running ${direction}`, () => {
-      const { runtime, bodyNodes } = harness(rate, -1);
+      const { runtime, bodyNodes, index, model } = harness(rate, -1);
       expect(runtime.apply()).toBe(true);
       expect(runtime.applied()).toBe(7);
-      expect(bodyNodes.get('earth')!.position.lengthSq()).toBeGreaterThan(0);
+      expect(bodyNodes.get('earth')!.position).toEqual(model.sampleBodyStateAt('earth', J2000_JD)!.position);
+      expect(bodyNodes.get('jupiter')!.position.x).toBe(1 + index.idToIndex.get('jupiter')!);
     });
 
     it(`drops a snapshot ten frames behind the clock, running ${direction}`, () => {

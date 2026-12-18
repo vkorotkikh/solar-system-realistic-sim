@@ -84,6 +84,43 @@ describe('orbital worker ownership and silence recovery', () => {
     controller.dispose();
   });
 
+  it('drops cached and in-flight replies on a seek, even when seeking back to the same JD', () => {
+    const { controller, workers, setJd } = setup();
+    const worker = workers[0];
+    worker.ready();
+    controller.tick(0.016);
+    worker.emit(worker.state());
+    expect(controller.latestState).not.toBeNull();
+    controller.tick(0.016);
+    const pending = worker.state();
+    setJd(2451546);
+    controller.invalidateSnapshot();
+    expect(controller.latestState).toBeNull();
+    setJd(2451545);
+    controller.invalidateSnapshot();
+    controller.tick(0.016);
+    expect(worker.messages.at(-1)?.sequence).toBe(pending.sequence);
+    worker.emit(pending);
+    expect(controller.latestState).toBeNull();
+    controller.tick(0.016);
+    const next = worker.state();
+    expect(next.sequence).toBeGreaterThan(pending.sequence);
+    worker.emit(next);
+    expect(controller.latestState).toBe(next);
+    controller.dispose();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('keeps the worker deadline when a seek discards an unanswered tick', () => {
+    const { controller, workers } = setup();
+    workers[0].ready();
+    controller.tick(0.016);
+    controller.invalidateSnapshot();
+    vi.advanceTimersByTime(50);
+    expect(controller.status).toBe('fallback');
+    controller.dispose();
+  });
+
   it('accepts unavailable bodies but quarantines nonfinite available vectors', () => {
     const { controller, workers } = setup(); const worker = workers[0];
     worker.ready(); controller.tick(0.016);
