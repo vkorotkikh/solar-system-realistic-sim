@@ -33,6 +33,7 @@ from .magnetogram_grid import MagnetogramGrid, equal_area_sine_latitude_grid
 from .pfss_tracing import safe_norm, trace_field, trace_field_batch
 from .pfss_evaluation import StreamingPFSS, schmidt_latitude_design
 from .solar_active_regions import (
+    BIPOLE_FIELD_GAUSS,
     CYCLE_25_START_JD,
     CYCLE_DAYS,
     J2000_JD,
@@ -126,6 +127,32 @@ def carrington_rotation_jd_range(cr: int) -> tuple[float, float]:
 
 # ─── Synthetic Magnetogram ────────────────────────────────────────────────────
 
+def _synthetic_spot(
+    vectors: np.ndarray,
+    direction: tuple[float, float, float],
+    width: float,
+    cell_area_sr: np.ndarray,
+) -> np.ndarray:
+    """Sample one polarity while conserving its solid-angle integral.
+
+    Use exp(-2(1-cos beta)/width²) from Baumann et al. (2004), eqs. 4–5,
+    https://www.aanda.org/articles/aa/pdf/2004/42/aa1024.pdf#page=2.
+    Retain the simulator's own width and nominal field strength.
+    """
+    # Shift the exponent by a constant that cancels in normalization. Even
+    # when all centers miss a narrow spot, its largest sample is then one.
+    profile = np.einsum("ijk,k->ij", vectors, direction)
+    profile -= profile.max()
+    profile *= 2.0 / width**2
+    np.exp(profile, out=profile)
+
+    # Integrate over 2π d(cos beta) analytically. The sampled integral
+    # weights each row's longitude sum by the solid angle of one pixel.
+    target_sr = -math.pi * width**2 * math.expm1(-4.0 / width**2)
+    profile *= target_sr / (profile.sum(axis=1) @ cell_area_sr)
+    return profile
+
+
 def synthetic_magnetogram(
     activity: float,
     jd: float,
@@ -139,6 +166,8 @@ def synthetic_magnetogram(
 
     Produces a dipole + quadrupole + octupole field with activity-dependent
     amplitudes, plus the same persistent active regions used by coronal features.
+    Each bipole contributes zero signed flux on the supplied grid. Opposite
+    spots can cancel where they overlap. The background is sampled unchanged.
     Defaults to equal-area sine-latitude centers. An explicit grid supplies
     both coordinates and dimensions, overriding n_lat and n_lon.
     Activity and JDTDB must be finite; finite activity saturates to [0, 1].
@@ -183,16 +212,18 @@ def synthetic_magnetogram(
     br += g30 * (5.0 * cos_theta**3 - 3.0 * cos_theta) * 0.5
 
     vectors = np.stack((sin_theta * np.cos(phi_grid), sin_theta * np.sin(phi_grid), cos_theta), axis=-1)
+    cell_area_sr = grid.area_weights * (math.tau / phi.size)
     for region in build_active_regions() if active_regions is None else active_regions:
         envelope, _, _ = region_lifetime(region, jd)
         if envelope <= 0 or activity <= 0:
             continue
         _, negative, positive, _, _ = region_polarity_dirs(region, jd)
-        strength = 80.0 * region.strength * activity * envelope
+        strength = BIPOLE_FIELD_GAUSS * region.strength * activity * envelope
         width = max(math.radians(2), region.separation_rad * .7)
-        for direction, sign in ((positive, 1), (negative, -1)):
-            distance = np.arccos(np.clip(np.sum(vectors * direction, axis=-1), -1, 1))
-            br += sign * strength * np.exp(-(distance / width)**2)
+        br += strength * (
+            _synthetic_spot(vectors, positive, width, cell_area_sr)
+            - _synthetic_spot(vectors, negative, width, cell_area_sr)
+        )
 
     return br
 
@@ -958,8 +989,8 @@ def wsa_velocity_at_source_surface(
 PFSS_SOLUTION_KEY_VERSION = "pfss-solution-key-v1"
 PFSS_SOLUTION_CONFIG_VERSION = "pfss-solution-config-v1"
 SYNTHETIC_SNAPSHOT_ID_VERSION = "synthetic-magnetogram-snapshot-v1"
-SYNTHETIC_TRANSFORM_VERSION = "synthetic-persistent-bipoles-v5"
-SYNTHETIC_FLUX_POLICY_VERSION = "synthetic-native-unbalanced-v1"
+SYNTHETIC_TRANSFORM_VERSION = "synthetic-persistent-bipoles-v6"
+SYNTHETIC_FLUX_POLICY_VERSION = "synthetic-balanced-bipoles-v1"
 PFSS_PREPROCESSING_POLICY_VERSION = "pfss-input-preprocessing-none-v1"
 PFSS_SOLVER_VERSION = "pfss-altschuler-newkirk-v1"
 PFSS_TRACER_VERSION = "rk4-three-state-v1"
