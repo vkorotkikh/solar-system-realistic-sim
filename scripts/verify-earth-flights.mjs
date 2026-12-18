@@ -1,17 +1,17 @@
 // Optional PR12 hardware benchmark. See docs/earth-flights.md.
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
-import { closeSync, openSync, readFileSync } from 'node:fs';
-import { createInterface } from 'node:readline';
+import { readFileSync } from 'node:fs';
+import { withGpuLock, monitorMemory } from './earth-gpu-memory.mjs';
 import { parseArgs } from 'node:util';
 import { chromium } from '@playwright/test';
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   runs: { type: 'string' }, seconds: { type: 'string' }, strict: { type: 'boolean' },
-  help: { type: 'boolean', short: 'h' },
+  'gpu-wait': { type: 'string' }, help: { type: 'boolean', short: 'h' },
 } });
 if (values.help) {
-  console.log(`Usage: node scripts/verify-earth-flights.mjs URL [--runs 5] [--seconds 60] [--strict]
+  console.log(`Usage: node scripts/verify-earth-flights.mjs URL [--runs 5] [--seconds 60] [--strict] [--gpu-wait N]
+--gpu-wait N waits up to N whole seconds for the GPU lock (default 0).
 Use a loopback Vite dev server with TERRAIN_DIR including the verified tiles.
 Flies north over the Grand Canyon and Everest at 1 km/s in each run.
 The default profile repeats both 60-second flights five times in one browser.
@@ -36,21 +36,6 @@ const sites = [
   { name: 'Grand Canyon', lat: 36.15, lon: -112.10, heightKm: 4.5, hour: 19 },
   { name: 'Himalayas', lat: 27.98853, lon: 86.92511, heightKm: 10.5, hour: 6 },
 ];
-
-function monitorMemory() {
-  const devices = {};
-  const child = spawn('nvidia-smi', ['--query-gpu=index,name,memory.used,memory.total',
-    '--format=csv,noheader,nounits', '--loop=1'], { stdio: ['ignore', 'pipe', 'ignore'] });
-  child.on('error', () => {});
-  createInterface({ input: child.stdout }).on('line', line => {
-    const [index, name, used, total] = line.split(/,\s*/);
-    if (!Number.isFinite(+used) || !Number.isFinite(+total)) return;
-    const row = devices[index] ??= { name, totalMiB: +total, initialMiB: +used, peakMiB: 0, samples: 0 };
-    row.samples++;
-    row.peakMiB = Math.max(row.peakMiB, +used);
-  });
-  return { devices, stop: () => child.kill() };
-}
 
 async function browserMemory(cdp) {
   const processes = await cdp.send('SystemInfo.getProcessInfo').catch(() => null);
@@ -292,6 +277,7 @@ async function benchmark() {
     const ready = await page.locator('#space-canvas').evaluate(canvas => ({
       pack: canvas.dataset.terrainPack, width: canvas.width, height: canvas.height, readyMs: performance.now(),
     }));
+    await monitor.checkpoint(cdp);
     console.log(JSON.stringify({ ready, browserMemory: await browserMemory(cdp) }));
     for (let run = 1; run <= runs; run++) for (const site of sites) {
       // Matched local daylight, paused clock. Keep the app's wall-clock and
@@ -304,14 +290,15 @@ async function benchmark() {
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       assert.equal(await page.locator('#toggle-play').getAttribute('data-paused'), 'true');
       const row = await page.evaluate(flight, { site, seconds, run });
+      await monitor.checkpoint(cdp);
       row.browserMemory = await browserMemory(cdp);
       rows.push(row);
       console.log(JSON.stringify(row));
       assert.equal(errors.length, 0, 'Application or shader error');
     }
     const memory = monitor.devices;
-    const devices = Object.values(memory).filter(gpu => driver.includes(gpu.name));
-    const peakDeviceBytes = devices.length === 1 ? devices[0].peakMiB * 1024 ** 2 : null;
+    const attribution = monitor.identify(driver);
+    const peakDeviceBytes = attribution.device ? attribution.device.peakMiB * 1024 ** 2 : null;
     const misses = [];
     if (peakDeviceBytes === null) misses.push('Device memory unavailable or ambiguous');
     else if (peakDeviceBytes > 23e9) misses.push('Device-wide peak above 23 GB');
@@ -321,7 +308,7 @@ async function benchmark() {
       worstP99Ms[name] = worst;
       if (worst > 16.7 + 1e-6) misses.push(name + ' warm p99 above 16.7 ms');
     }
-    console.log(JSON.stringify({ summary: { runs, seconds, worstP99Ms, peakDeviceBytes, memory, misses } }));
+    console.log(JSON.stringify({ summary: { runs, seconds, worstP99Ms, peakDeviceBytes, memory, attribution, misses } }));
     if (values.strict && misses.length) process.exitCode = 1;
   } catch (error) {
     const last = await page?.locator('#space-canvas').evaluate(canvas => ({ ...canvas.dataset }), undefined,
@@ -334,10 +321,4 @@ async function benchmark() {
   }
 }
 
-const fd = openSync('/tmp/earth-gpu.lock', 'a');
-try {
-  execFileSync('flock', ['--nonblock', '3'], { stdio: ['ignore', 'ignore', 'inherit', fd] });
-  await benchmark();
-} finally {
-  closeSync(fd);
-}
+await withGpuLock(benchmark, values['gpu-wait']);

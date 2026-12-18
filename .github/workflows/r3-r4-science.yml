@@ -137,6 +137,7 @@ jobs:
           scripts/test_atmosphere_table.py
           scripts/test_catalog_generation.py
           scripts/test_catalog_science_review.py
+          scripts/test_earth_gpu_wsl.py
           scripts/test_earth_surface_maps.py
           scripts/test_moon_candidate_inputs.py
           scripts/test_moon_lazy_ephemerides.py
