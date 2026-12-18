@@ -528,7 +528,7 @@ The retained live cloud module is not assembled by this entry; Earth's clouds co
 
 The Sun combines a synthetic solar-state model with a custom Three.js renderer. The surface uses measured limb-darkening curves, a warm display palette and granulation that adapts to zoom. The chromosphere, corona, magnetic field, Parker spiral and localized flare loops use distinct layers. Eruptions are illustrative. The model does not calculate magnetic reconnection or predict X-ray flux.
 
-[Inside the new Sun](docs/articles/inside-the-sun/index.html) explains the physics and rendering changes. [Compare seven before-and-after views](records/audits/2026-12-17-sun-model-cf6935d-evidence/compare.html) in a browser.
+[Compare seven before-and-after views of the Sun](docs/articles/inside-the-sun/README.md) directly on GitHub. For the interactive slider, open `docs/articles/inside-the-sun/compare.html` in a browser from a checkout. The illustrated article in the same folder, `index.html`, explains the physics and rendering changes.
 
 Solar forcing is currently synthetic. `hybrid` falls back with `disabled_unvalidated`; `data_driven` is rejected with HTTP 503 (`solar_observed_input_unavailable`). Realtime feeds supply context/source metadata. The AIA proxy supplies raw viewport imagery that is not eligible for Sun-surface rendering. The channel selector does not bypass the validated surface/forcing contracts or enable observation-texture blending.
 
