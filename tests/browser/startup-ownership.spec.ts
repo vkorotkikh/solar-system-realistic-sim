@@ -329,7 +329,7 @@ async function ownStartup(page: Page, mode: Mode, baseURL: string) {
         notify.push(() => callback([], this));
       }
       observe(target: Element, options?: ResizeObserverOptions) {
-        this.ownedRecord.targets.push(target.id); return super.observe(target, options);
+        this.ownedRecord.targets.push(target.id || target.className); return super.observe(target, options);
       }
       disconnect() { this.ownedRecord.disconnects++; return super.disconnect(); }
     };
@@ -433,20 +433,33 @@ test('healthy actual startup accepts the shared catalog and unload retires acqui
     owned.releaseCatalog(); await milestone(page, 'healthy');
     const before = await snapshot(page);
     const catalog = await sharedCatalog(page);
-    await page.waitForFunction(() => (window as unknown as OwnedWindow).__startupOwnership.renders > 2);
+    // Cold shader compilation can outlast the worker's ready deadline. Exercise unload
+    // with a live worker, even if the controller had to replace the first one.
+    await page.waitForFunction(() => (window as unknown as OwnedWindow).__startupOwnership.renders > 2
+      && document.getElementById('space-canvas')?.dataset.orbitalWorker === 'ready');
     const active = await snapshot(page);
     await page.evaluate(() => window.dispatchEvent(new Event('beforeunload'))); await page.waitForTimeout(100);
     const closed = await snapshot(page); await attach(testInfo, { before, catalog, active, closed, errors: owned.errors, held: owned.held });
     expect(before.rendererCreated).toBe(1); expect(before.throws).toBe(0);
     expect(before.workersCreated).toBe(1); expect(before.initPosts).toBe(1); expect(before.solarFetches).toBe(1); expect(before.solarSignalPresent).toBe(true);
-    expect(before.observers.map(o => o.targets)).toEqual([['body-list'], ['viewport-shell', 'space-canvas']]);
+    // The workspace starts after shader warmup, which may still be pending at the resize milestone.
+    expect(active.observers).toEqual([
+      { targets: ['body-list'], disconnects: 0 },
+      { targets: ['viewport-shell', 'space-canvas'], disconnects: 0 },
+      { targets: ['space-canvas', 'viewport-toolbar', 'interaction-hint'], disconnects: 0 },
+    ]);
     expect(owned.held).toEqual({ catalog: 1, solar: 1 }); expect(catalog.accepted).toBe(true); expect(catalog.sourceCount).toBe(100000);
     expect(active.phaseFetches).toBe(2); expect(active.phaseAborts).toBe(0); expect(active.catalogStatus).toContain('100,000 stored rows');
     expect(active.recoveryHidden).toBe(true); expect(active.playDisabled).toBe(false); expect(active.range).not.toBe('Range · —');
     expect(active.keyAdds - active.keyRemoves).toBe(2); // viewport and Earth ground controls
     expect(active.renders).toBeGreaterThan(2); expect(owned.errors).toEqual([]); expect(active.unhandled).toEqual([]);
-    expect(closed.rendererDisposed).toBe(1); expect(closed.workerTerminates).toBe(1); expect(closed.solarAborts).toBe(1);
-    expect(closed.observers.map(o => o.disconnects)).toEqual([1, 1]); expect(closed.keyAdds).toBe(closed.keyRemoves);
+    expect(active.workersCreated).toBeLessThanOrEqual(3); // first worker and at most two restarts
+    expect(active.initPosts).toBe(active.workersCreated);
+    expect(active.workersCreated - active.workerTerminates).toBe(1);
+    expect(closed.workerTerminates - active.workerTerminates).toBe(1);
+    expect(closed.workerTerminates).toBe(closed.workersCreated);
+    expect(closed.rendererDisposed).toBe(1); expect(closed.solarAborts).toBe(1);
+    expect(closed.observers.map(o => o.disconnects)).toEqual([1, 1, 1]); expect(closed.keyAdds).toBe(closed.keyRemoves);
   } finally { owned.releaseCatalog(); owned.releaseSolar(); }
 });
 
