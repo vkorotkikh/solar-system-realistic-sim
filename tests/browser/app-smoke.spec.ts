@@ -137,14 +137,14 @@ test('actual app: the hours switch rescales the speed slider, by keyboard and by
   await page.goto('/?uiWidth=500&uiHeight=700&renderScale=0.5&maxPixelRatio=1');
   await expect(page.locator('#status-zoom')).not.toHaveText('Range · —',{timeout:60_000});
   const slider=page.locator('#time-scale'),unit=page.locator('#time-scale-hours'),value=page.locator('#time-scale-value'),ends=page.locator('#time-scale-context');
-  await expect(slider).toHaveAttribute('max','243');await expect(value).toHaveText('+4.0 d/s');await expect(ends).toHaveText(/−120 reverse\s*0\s*\+120 forward/);
+  await expect(slider).toHaveAttribute('max','245');await expect(value).toHaveText('+4.0 d/s');await expect(ends).toHaveText(/−120 reverse\s*0\s*\+120 forward/);
   await unit.focus();await page.keyboard.press('Space');
-  await expect(unit).toBeChecked();await expect(slider).toHaveAttribute('max','49');
+  await expect(unit).toBeChecked();await expect(slider).toHaveAttribute('max','51');
   await expect(value).toHaveText('+24 h/s');await expect(slider).toHaveAttribute('aria-valuetext','+24 h/s');
   await expect(page.locator('#session-label')).toHaveText('Simulation · +24 h/s');await expect(ends).toHaveText(/−24 h reverse\s*0\s*\+24 h forward/);
   await slider.focus();await page.keyboard.press('ArrowLeft');await expect(value).toHaveText('+23 h/s');
   await page.locator('label:has(#time-scale-hours)').click();
-  await expect(unit).not.toBeChecked();await expect(slider).toHaveAttribute('max','243');await expect(value).toHaveText('+1.0 d/s');
+  await expect(unit).not.toBeChecked();await expect(slider).toHaveAttribute('max','245');await expect(value).toHaveText('+1.0 d/s');
 });
 test('no-WebGL constructor failure exposes an accessible reload path and working drawer',async({page})=>{
   await controlExternalRequests(page);await page.addInitScript(()=>{const get=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(this:HTMLCanvasElement,type:string,...args:unknown[]){if(type==='webgl'||type==='webgl2'||type==='experimental-webgl')return null;return Reflect.apply(get,this,[type,...args]);} as typeof get;});
