@@ -15,7 +15,7 @@ const cleanups: Array<() => void> = [];
 afterEach(() => { for (const cleanup of cleanups.splice(0).reverse()) cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 async function flush() { for (let index = 0; index < 100; index++) await Promise.resolve(); }
 
-function fixture({ initialize = true, failRadiusCall = 0 } = {}) {
+function fixture({ initialize = true, failRadiusCall = 0, showSolarWind = false } = {}) {
   vi.stubGlobal('document', { createElement: () => ({ width: 4, height: 4, getContext: () => null }) });
   const records = new Map<Disposable, Observed>();
   const unwatch: Array<() => void> = [];
@@ -31,7 +31,7 @@ function fixture({ initialize = true, failRadiusCall = 0 } = {}) {
   const root = new Group(), spin = new Group(); root.add(spin);
   const geometry = new SphereGeometry(1, 8, 4), baseTexture = new Texture();
   let radiusCalls = 0;
-  const state = { julianDate: 2451552, paused: false, timeScaleDaysPerSec: 1 };
+  const state = { julianDate: 2451552, paused: false, timeScaleDaysPerSec: 1, showSolarWind };
   const controller = createSunController({
     camera: new PerspectiveCamera(), simState: state, backendBaseUrl: () => 'http://owned.invalid',
     configureLoadedTexture() {}, observationTextureLoader: {} as TextureLoader,
@@ -136,7 +136,7 @@ describe('Sun controller private resource lifetime', () => {
   });
 
   it('shows the solar wind from admitted backend spiral data and retires it once', async () => {
-    const f = fixture(); await f.admit();
+    const f = fixture({ showSolarWind: true }); await f.admit();
     const wind = f.find('sun-solar-wind') as Points<BufferGeometry, PointsMaterial>;
     expect(wind.visible).toBe(true);
     const records = [...f.drawable('solar-wind', wind), f.watch('solar-wind:alpha-map', wind.material.alphaMap!)];
