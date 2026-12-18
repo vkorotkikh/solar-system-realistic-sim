@@ -75,12 +75,12 @@ function harness(realistic = false) {
     assert.equal(event, 'change'); assert.equal(options.signal, startup.signal);
     assert.equal(onScaleChange, undefined); onScaleChange = handler;
   } };
-  const bindings = { ...THREE, updateBodyLabel, labelScreenRect, declutterLabels, updateZoomStatus: noop, ownDisposable, geometryCache, simState, camera, scene, solarSystemGroup,
+  const bindings = { ...THREE, earthTree: undefined, updateEarthSurface: noop, updateBodyLabel, labelScreenRect, declutterLabels, updateZoomStatus: noop, ownDisposable, geometryCache, simState, camera, scene, solarSystemGroup,
     isEarthMoonBody: createBodyIdResolver(catalog).isEarthMoonBody,
     bodyById: new Map(selected.map(b => [b.id,b])),
     document: { createElement: () => ({ width:0, height:0, getContext:() => null }) },
     BODY_LOCAL_SPIN_AXIS: new THREE.Vector3(0,1,0), PLANET_COLORS: {}, sunTexture:null,
-    catalog: { bodies:selected }, showMoons:false, PlanetQuadtree:InertQuadtree, startup,
+    catalog: { bodies:selected }, showMoons:false, PlanetQuadtree:InertQuadtree, earthFeatures:{globe:false}, startup,
     sunCtrl: { createSunMaterial:()=>null, initSunVisuals:noop, onScaleChange:()=>calls.push(['sun']), update:noop, getWarpState:()=>null, maybeRefreshPhysics:noop },
     asteroidBeltRenderer: { setScaleMode:v=>calls.push(['asteroids',v]) },
     kuiperBeltRenderer: { setScaleMode:v=>calls.push(['kuiper',v]) },

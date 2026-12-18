@@ -32,7 +32,7 @@ describe('main quadtree acquired-resource ownership', () => {
     const bindings = {
       isEarthMoonBody: createBodyIdResolver(catalog).isEarthMoonBody,
       Group, Vector3, BODY_LOCAL_SPIN_AXIS: new Vector3(0, 1, 0),
-      PlanetQuadtree: TrackedQuadtree, camera: new PerspectiveCamera(),
+      PlanetQuadtree: TrackedQuadtree, EarthQuadtree: TrackedQuadtree, earthFeatures: { globe: true }, camera: new PerspectiveCamera(),
       bodyBaseRadiusAu: () => body.displayRadiusAu,
       ownDisposable: <T extends { dispose(): void }>(value: T) => { owner.defer(() => value.dispose()); return value; },
       bodySpinGroups: new Map(), bodyMeshes: new Map(), bodyNodes: new Map(), labels: [],
