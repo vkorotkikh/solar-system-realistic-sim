@@ -1,5 +1,10 @@
 export type SolarArcPoint = [number, number, number];
 
+// Rates multiply the feature speed factor. Line phases are in radians and
+// particle phase is in turns along the arc.
+const phaseRates = { flow: 1.6, wobble: 0.9, flicker: 0.8, particle: 0.08 };
+type Oscillator = keyof typeof phaseRates;
+
 export interface SolarFeature {
   id: string;
   kind: string;
@@ -7,6 +12,8 @@ export interface SolarFeature {
   /** Density-weighted display intensity. Separate from brightness-driven motion. */
   emission?: number;
   speedFactor: number;
+  /** Presentation state carried only by an interrupted transition. */
+  phaseOffsets?: Record<Oscillator, number>;
   peakExtent: number;
   arc: SolarArcPoint[];
 }
@@ -76,6 +83,30 @@ export function finiteOrNull(value: unknown): number | null {
 
 export function lerpNumber(a: number, b: number, t: number): number {
   return a + (b - a) * t;
+}
+
+// Anchor the shortest turn at blend start. The interpolated speed accounts
+// for elapsed time, but the fractional part of that turn survives a restart.
+function phaseOffset(entry: SolarFeatureBlendEntry, key: Oscillator, alpha: number, startSec: number): number {
+  const { fromFeature: from, toFeature: to } = entry;
+  const origin = from.phaseOffsets?.[key] ?? 0;
+  if (from === to || alpha <= 0) return origin;
+  const target = to.phaseOffsets?.[key] ?? 0;
+  if (alpha >= 1) return target;
+  const period = key === 'particle' ? 1 : Math.PI * 2;
+  const speedChange = (finiteOrNull(to.speedFactor) ?? 0.2) - (finiteOrNull(from.speedFactor) ?? 0.2);
+  const delta = startSec * phaseRates[key] * speedChange + target - origin;
+  const turns = Math.round(delta / period);
+  return lerpNumber(origin, target - period * turns, alpha) % period;
+}
+
+export function solarFeaturePhase(
+  entry: SolarFeatureBlendEntry, key: Oscillator, timeSec: number, alpha: number, startSec: number
+): number {
+  const from = finiteOrNull(entry.fromFeature.speedFactor) ?? 0.2;
+  const to = finiteOrNull(entry.toFeature.speedFactor) ?? 0.2;
+  const speed = lerpNumber(from, to, alpha);
+  return timeSec * phaseRates[key] * speed + phaseOffset(entry, key, alpha, startSec);
 }
 
 /** Smoothstep progress of a blend started at `startMs`; 1 once `durationMs` has passed. */
@@ -498,6 +529,7 @@ export function materializeSolarFeatureSetFromBlendView(
 ): SolarFeatureSet | null {
   if (!blendView || !Array.isArray(blendView.entries) || blendView.entries.length === 0) return null;
   const blendAlpha = clampUnit(Number(blendView.blendAlpha) || 0);
+  const startSec = blendView.nextBlendStartMs / 1000;
   const features: SolarFeature[] = [];
   const featureById = new Map<string, SolarFeature>();
 
@@ -534,6 +566,12 @@ export function materializeSolarFeatureSetFromBlendView(
       brightness,
       emission: solarFeatureEntryBrightness(entry, blendAlpha, 'emission'),
       speedFactor,
+      phaseOffsets: {
+        flow: phaseOffset(entry, 'flow', blendAlpha, startSec),
+        wobble: phaseOffset(entry, 'wobble', blendAlpha, startSec),
+        flicker: phaseOffset(entry, 'flicker', blendAlpha, startSec),
+        particle: phaseOffset(entry, 'particle', blendAlpha, startSec)
+      },
       peakExtent,
       arc
     };

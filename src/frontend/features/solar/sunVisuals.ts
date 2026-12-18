@@ -29,7 +29,7 @@ import { FLARE_SLOTS, SOLAR_RADIUS_AU, coronalToDisplay } from './solarDisplaySc
 import { SOLAR_ROTATION_COEFFICIENTS_DEG_DAY, SOLAR_ROTATION_REFERENCE } from './solarRotation';
 import {
   clampUnit, finiteOrNull, lerpNumber, solarFeatureEntryBrightness,
-  sampleSolarFeatureEntryPoint, solarRegionInstance
+  sampleSolarFeatureEntryPoint, solarFeaturePhase, solarRegionInstance
 } from './solarFeatureBlending';
 import type { SolarFeatureBlendEntry, SolarFeatureBlendView, SolarPhysicsStateLike } from './solarFeatureBlending';
 
@@ -1594,19 +1594,6 @@ function loopSlots(view: SolarFeatureBlendView | null | undefined, limit: number
   return slots;
 }
 
-/** Interpolate along the short way around a periodic animation. Choose the
- * number of whole turns once, so it cannot flip halfway through a blend. */
-function blendedPhase(
-  timeSec: number, rate: number, from: number, to: number, alpha: number, period: number, startSec: number
-): number {
-  const origin = timeSec * rate * (Number.isFinite(from) ? from : 0.2);
-  if (from === to || alpha <= 0) return origin;
-  const target = timeSec * rate * (Number.isFinite(to) ? to : 0.2);
-  if (alpha >= 1) return target;
-  const turns = Math.round(startSec * rate * (to - from) / period);
-  return lerpNumber(origin, target - period * turns, alpha);
-}
-
 export function updateSunCoronalLoopsFromBlendView(
   sunCoronalLoopGroup: Group | null | undefined,
   blendView: SolarFeatureBlendView | null | undefined,
@@ -1640,14 +1627,12 @@ export function updateSunCoronalLoopsFromBlendView(
 
     const array = positionAttr.array;
     const featureSeed = stableHash01(`${entry?.id ?? `loop-${i}`}`);
-    const oldSpeed = entry.fromFeature.speedFactor;
-    const newSpeed = entry.toFeature.speedFactor;
     const brightness = solarFeatureEntryBrightness(entry, blendAlpha);
     // Blend phases, since multiplying a blended speed by the entire elapsed
     // time would add many spurious revolutions during a late snapshot change.
-    const flowPhase = blendedPhase(timeSec, 1.6, oldSpeed, newSpeed, blendAlpha, TWO_PI, startSec)
+    const flowPhase = solarFeaturePhase(entry, 'flow', timeSec, blendAlpha, startSec)
       + timeSec * (0.42 + featureSeed * 0.55) + featureSeed * TWO_PI;
-    const wobblePhase = blendedPhase(timeSec, 0.9, oldSpeed, newSpeed, blendAlpha, TWO_PI, startSec)
+    const wobblePhase = solarFeaturePhase(entry, 'wobble', timeSec, blendAlpha, startSec)
       + timeSec * (0.29 + featureSeed * 0.35) + featureSeed * TWO_PI * 0.7;
     for (let p = 0; p < pointCount; p += 1) {
       const phase = pointCount <= 1 ? 0 : p / (pointCount - 1);
@@ -1736,7 +1721,7 @@ export function updateSunCoronalLoopsFromBlendView(
       const emission = solarFeatureEntryBrightness(entry, blendAlpha, 'emission');
       // Loops and plumes share a gain. Keep CME traces faint beneath moving fronts.
       const traceGain = kind === 'loop' || kind === 'plume' ? 0.32 : 0.09;
-      const brightnessPhase = blendedPhase(timeSec, 0.8, oldSpeed, newSpeed, blendAlpha, TWO_PI, startSec);
+      const brightnessPhase = solarFeaturePhase(entry, 'flicker', timeSec, blendAlpha, startSec);
       const flicker = 0.84 + 0.16 * Math.sin(timeSec * 0.9 + brightnessPhase + featureSeed * TWO_PI * 1.3);
       loopMaterial.opacity = gain * Math.min(0.55, emission * traceGain * flicker * demOpacityMod);
     }
@@ -2020,8 +2005,7 @@ export function updateSunEruptionLayerFromBlendView({
       const next = target.length ? target[i % target.length] : null;
       const weight = previous && next && previous !== next ? slotTransition(blendAlpha, i) : 1;
       const featureEntry = weight < 0 ? previous! : (next ?? previous!);
-      const motion = blendedPhase(timeSec, 0.08, featureEntry.fromFeature.speedFactor,
-        featureEntry.toFeature.speedFactor, blendAlpha, 1, startSec);
+      const motion = solarFeaturePhase(featureEntry, 'particle', timeSec, blendAlpha, startSec);
       const offset = motion + i * 0.013 + bursts.phases[i] * 0.17;
       const phase = offset - Math.floor(offset);
       const sampled = sampleSolarFeatureEntryPoint(featureEntry, phase, blendAlpha);
