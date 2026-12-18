@@ -71,6 +71,7 @@ import { MoonTexturePipeline } from './frontend/features/planetary/moonTexturePi
 import { moonPositionStatusText } from './frontend/features/planetary/moonPositionStatus';
 import { OrbitalSatelliteSystem } from './frontend/features/planetary/satelliteSystem';
 import { createPlanetSurfaceMaps } from './frontend/features/planetary/planetSurfaceMaps';
+import { createEarthView } from './frontend/features/earth/earthView';
 import { createEarthLighting } from './frontend/features/earth/earthLighting';
 import { createEarthNavigation } from './frontend/features/earth/earthNavigation';
 import { createEarthPicker } from './frontend/features/earth/earthPick';
@@ -650,11 +651,14 @@ const earthTree: EarthQuadtree | undefined = earthFeatures.globe
 dom.canvas.dataset.earthModel = earthTree ? 'wgs84' : 'legacy';
 
 const earthBody = bodyById.get('earth')!;
+let earthView: ReturnType<typeof createEarthView> | undefined;
+const earthBaseRadius = () => earthView?.active ? EARTH_RADIUS_KM / AU_KM : bodyBaseRadiusAu(earthBody);
 const earthDepth = earthTree
   ? ownDisposable(createEarthDepth(renderer, scene, camera, backgroundStars, bodyNodes.get('sun'))) : undefined;
 if (earthTree) {
   earthApproach = createEarthApproach({
-    camera, controls, tree: earthTree, bodyNodes, bodyMeshes, catalog, bodyBaseRadiusAu,
+    camera, controls, tree: earthTree, bodyNodes, bodyMeshes, catalog,
+    bodyBaseRadiusAu: body => body === earthBody ? earthBaseRadius() : bodyBaseRadiusAu(body),
     orbitLineByBodyId, simState, terrainNavigation: true, onScaleChange: () => sunCtrl.onScaleChange(),
   });
 }
@@ -665,16 +669,17 @@ const earthNavigation = earthTree && earthApproach && earthDepth
   ? ownDisposable(createEarthNavigation({
     camera, controls, canvas: dom.canvas, earth: earthTree.group,
     heightSource: () => earthTree.heightSource,
-    baseRadiusAu: () => bodyBaseRadiusAu(earthBody),
+    baseRadiusAu: earthBaseRadius,
     available: () => recovery.available && !!bodyNodes.get('earth')?.visible && !!model.getState('earth')?.available,
     focused: () => simState.focusedBodyId === 'earth',
     following: () => simState.followBodyId === 'earth',
     depthSafe: () => earthDepth.safe,
-    blockers: earthApproach.blockers,
+    blockers: scale => earthView?.active ? [] : earthApproach!.blockers(scale),
     pick: (x, y) => {
       const point = earthPicker?.pick(x, y);
       const scale = earthApproach?.scale;
       if (!point || !scale) return null;
+      if (earthView?.active) return point;
       for (const body of earthApproach!.blockers(scale)) {
         if (earthOccludes(camera.position, point, body.centreAu, body.radiusAu)) return null;
       }
@@ -682,13 +687,31 @@ const earthNavigation = earthTree && earthApproach && earthDepth
     },
   })) : undefined;
 
+function startEarthView() {
+  if (!earthTree || !earthNavigation || !earthFeatures.workspace) return;
+  earthView = ownDisposable(createEarthView({
+    camera, controls, canvas: dom.canvas, tree: earthTree, navigation: earthNavigation, simState,
+    baseRadiusAu: () => bodyBaseRadiusAu(earthBody),
+    bodyPosition: id => {
+      const node = bodyNodes.get(id);
+      return node?.visible && model.getState(id)?.available
+        ? node.getWorldPosition(new Vector3()) : undefined;
+    },
+    updateCameraMode: (mode, id) => {
+      earthFollowCentre = id === 'earth' ? earthTree.group.getWorldPosition(new Vector3()) : undefined;
+      updateCameraMode(mode, id);
+    },
+  }));
+  earthView.start();
+}
+
 function applyEarthDepth() {
   if (!earthDepth || !earthApproach) return;
   const scale = earthApproach.scale;
-  const near = scale && scale.distanceKm <= 24 * EARTH_RADIUS_KM
+  const near = !earthView?.active && scale && scale.distanceKm <= 24 * EARTH_RADIUS_KM
     ? earthApproach.nearestForegroundAu() : Infinity;
   earthDepth.update(scale, earthNavigation?.telemetry?.clearanceKm, Math.min(near,
-    earthSatellites?.group.visible ? earthSatellites.nearestForegroundAu : Infinity));
+    !earthView?.active && earthSatellites?.group.visible ? earthSatellites.nearestForegroundAu : Infinity));
 }
 
 let earthLighting: ReturnType<typeof createEarthLighting> | undefined;
@@ -703,6 +726,8 @@ function updateEarthSurface() {
   material.uniforms.uRimGlow.value = rimGlowShare(heightKm);
   earthTree.clouds?.setOpacity(cloudOpacity(heightKm));
   earthLighting?.update();
+  // Async uploads can replace patch meshes and the sky after entering this view.
+  earthView?.update();
   const data = dom.canvas.dataset;
   if (data.earthPatches !== String(selection.count)) data.earthPatches = String(selection.count);
   if (data.earthLevel !== String(selection.deepest)) data.earthLevel = String(selection.deepest);
@@ -1036,6 +1061,10 @@ function updateCameraMode(mode: CameraMode, bodyId = simState.focusedBodyId || '
 }
 
 function updateFollowTarget() {
+  if (earthView?.active) {
+    earthView.follow();
+    return;
+  }
   if (!simState.followBodyId) return;
   const node = bodyNodes.get(simState.followBodyId);
   if (!node || node.visible === false || model.getState(simState.followBodyId)?.available === false) {
@@ -1174,6 +1203,7 @@ function updateSatelliteStatus() {
 void applySatelliteVisibility(); // Browsers may restore the switch on reload.
 
 function updateEarthSatellites() {
+  if (earthView?.active) return;
   if (earthSatellites?.group.visible) {
     earthSatellites.update(simState.julianDate, {
       camera, viewportHeight: renderer.domElement.clientHeight, earthScale: earthApproach?.scale,
@@ -1637,6 +1667,7 @@ function selectBody(bodyId: string, follow: boolean) {
 }
 
 dom.canvas.addEventListener('dblclick', (e) => {
+  if (earthView?.active) return;
   const rect = dom.canvas.getBoundingClientRect();
   const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
   const ndcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -1695,6 +1726,7 @@ const agentLayerToggles: Record<AgentLayer, HTMLInputElement> = {
   kuiper_belt: dom.toggleKuiper, earth_satellites: dom.toggleEarthSatellites,
 };
 function setLayer(layer: AgentLayer, on: boolean) {
+  if (earthView?.active) return;
   const toggle = agentLayerToggles[layer];
   if (toggle.checked === on) return;
   toggle.checked = on;
@@ -1712,6 +1744,7 @@ createPromptBox({
   conversation: createAgentConversation(agentClient),
   app: {
     focus: (bodyId, follow) => {
+      if (earthView?.active) return null;
       const body = bodyById.get(bodyId);
       if (body?.type === 'moon') setLayer('moons', true);
       if (!body || bodyNodes.get(bodyId)?.visible !== true || model.getState(bodyId)?.available === false) return null;
@@ -1862,6 +1895,7 @@ try {
   if (earthTree && earthFeatures.terrain) {
     terrainSession = ownDisposable(startEarthTerrain(renderer, earthTree, dom.canvas, startup.signal));
   }
+  startEarthView();
   frameLifecycle.start();
 } catch (error) {
   if (startup.signal.aborted || !recovery.available) return;
