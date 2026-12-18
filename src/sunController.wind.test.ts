@@ -20,13 +20,14 @@ function fixture(useRealisticScale = true) {
   vi.stubGlobal('document', { createElement: () => ({ getContext: () => null }) });
   vi.stubGlobal('matchMedia', () => ({ matches: state.reduced }));
   const updateWind = vi.spyOn(sunVisuals, 'updateSolarWindLayer');
+  const onSolarWindCount = vi.fn();
   const camera = new PerspectiveCamera();
   camera.position.z = 2;
   const getSunRadiusAu = () => state.useRealisticScale ? SOLAR_RADIUS_AU : 0.246;
   const controller = createSunController({
     camera, simState: state, backendBaseUrl: () => 'http://backend.test',
     configureLoadedTexture() {}, observationTextureLoader: new TextureLoader(),
-    getSunRadiusAu, isMagneticFieldEnabled: () => state.magnetic,
+    getSunRadiusAu, isMagneticFieldEnabled: () => state.magnetic, onSolarWindCount,
   });
   const node = new Group(), spinGroup = new Group(), sunGeometry = new SphereGeometry(1, 8, 4);
   cleanups.push(() => { controller.disposeSolarDelivery(); sunGeometry.dispose(); });
@@ -44,10 +45,31 @@ function fixture(useRealisticScale = true) {
     await vi.waitFor(() => expect(controller.getSolarDeliveryStatus().physics.lastSuccessMs).toBeGreaterThanOrEqual(requestedAt));
     tick();
   }
-  return { state, controller, wind, parker, getSunRadiusAu, updateWind, tick, refresh };
+  return { state, controller, wind, parker, getSunRadiusAu, updateWind, tick, refresh, onSolarWindCount };
 }
 
 describe('opt-in solar wind', () => {
+  it('reports population changes independently of projection and suppresses repeat status updates', async () => {
+    const f = fixture();
+    f.state.showSolarWind = true;
+    f.tick();
+    const snapshot = (density: number) => {
+      const state = structuredClone(captured);
+      Object.assign(state.heliosphere.parker_spiral, {
+        wind_grid: { rows: 1, columns: 2, cells: [[400, density], null] }
+      });
+      return state;
+    };
+    await f.refresh(snapshot(6));
+    f.state.useRealisticScale = false;
+    f.controller.onScaleChange();
+    f.tick();
+    await f.refresh(snapshot(4));
+    f.state.showSolarWind = false;
+    f.tick();
+    expect(f.onSolarWindCount.mock.calls).toEqual([[0], [1536], [1024], [null]]);
+  });
+
   it.each([false, true])('skips wind by default with realistic scale set to %s', async realistic => {
     const f = fixture(realistic);
     expect(f.wind.visible).toBe(false);

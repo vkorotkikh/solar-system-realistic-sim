@@ -101,6 +101,8 @@ export interface CreateSunControllerOptions {
   getSunRadiusAu: () => number;
   isMagneticFieldEnabled: () => boolean;
   onSolarDataStatus?: (status: SolarDataSourceStatus) => void;
+  /** Active samples before projection. Null is off, zero means no admitted wind. */
+  onSolarWindCount?: (count: number | null) => void;
   /** The real GONG field lines (ADR 0009); absent unless VITE_SOLAR_OBSERVED_PFSS=1. */
   observedFieldLayer?: ObservedFieldLayer | null;
 }
@@ -197,6 +199,7 @@ export function createSunController({
   getSunRadiusAu,
   isMagneticFieldEnabled,
   onSolarDataStatus,
+  onSolarWindCount,
   observedFieldLayer = null
 }: CreateSunControllerOptions) {
   let sunSurfaceMaterial: ShaderMaterial | null = null;
@@ -219,6 +222,7 @@ export function createSunController({
   let sunSolarWindLayer: Points | null = null;
   let windFrame: SolarFrameContext | undefined;
   let windJulianDate: number | undefined;
+  let publishedWindCount: number | null = null;
   let sunTransitionRegionMesh: Mesh<BufferGeometry, ShaderMaterial> | null = null;
 
   let gwDisplayer: GwDisplayer | null = null;
@@ -321,6 +325,12 @@ export function createSunController({
       || prefersReducedMotion();
   }
 
+  function publishWindCount(count: number | null) {
+    if (publishedWindCount === count) return;
+    publishedWindCount = count;
+    onSolarWindCount?.(count);
+  }
+
   function updateSolarWind(sunRadiusAu: number, scaleChanged = false) {
     if (!sunSolarWindLayer) return;
     const enabled = simState.showSolarWind === true;
@@ -331,7 +341,7 @@ export function createSunController({
       discardSolarWindFlights(sunSolarWindLayer);
       windFrame = undefined;
     }
-    if (!enabled) return;
+    if (!enabled) return publishWindCount(null);
     // Skip particle uploads at a fixed JD or with reduced motion. Each admitted
     // snapshot has a new Parker frame, so a replacement or withdrawal still draws.
     if (!scaleChanged && sunSolarWindLayer.visible && windFrame === solarLayerFrames.parker
@@ -339,6 +349,7 @@ export function createSunController({
     windFrame = solarLayerFrames.parker;
     windJulianDate = simState.julianDate;
     updateSolarWindLayer(sunSolarWindLayer, geometryStateFor('parker'), sunRadiusAu, decorativeTimeSec, camera, windJulianDate);
+    publishWindCount(sunSolarWindLayer.visible ? sunSolarWindLayer.geometry.drawRange.count : 0);
   }
 
   function updateSurfaceFrame(jdTdb: number) {
@@ -1147,6 +1158,7 @@ export function createSunController({
     }
     sunEruptionLayer = null;
     sunSolarWindLayer = null;
+    publishWindCount(null);
     sunChromosphereLayer = null;
 
     disposeMagneticFieldGroup(sunMagneticFieldGroup);
