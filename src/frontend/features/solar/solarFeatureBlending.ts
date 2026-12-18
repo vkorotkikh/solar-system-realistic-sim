@@ -61,7 +61,12 @@ export interface SolarPhysicsStateLike {
   epoch_jd?: unknown;
   epoch_jd_tdb?: unknown;
   heliosphere?: {
-    parker_spiral?: { lines?: unknown; omega_sun_rad_day?: unknown; source_surface_radii?: unknown } | null;
+    parker_spiral?: {
+      lines?: unknown;
+      omega_sun_rad_day?: unknown;
+      source_surface_radii?: unknown;
+      wind_grid?: unknown;
+    } | null;
   } | null;
 }
 

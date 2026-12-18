@@ -70,3 +70,34 @@ describe('solar wind tracer source', () => {
     expect(createSolarWindSource(state(legacy, ...invalid), 8192)?.count).toBe(3072);
   });
 });
+
+describe('equal-area source-surface wind', () => {
+  const grid = (cells: unknown[]) => ({ heliosphere: { parker_spiral: {
+    lines: [line(400, 6)], wind_grid: { rows: 2, columns: 2, cells },
+  } } });
+  it('draws the covered cells according to their own density and never fills unknown cells', () => {
+    const source = createSolarWindSource(grid([[350, 8], null, null, [650, 2]]), 8192)!;
+    expect(source.count).toBe(1280);
+    let southern = 0;
+    for (let index = 0; index < source.count; index++) {
+      const parcel = source.sample(index, 190);
+      expect(parcel.kms).toBe(source.speedKms(index));
+      if (parcel.kms === 350) {
+        southern++;
+        expect(parcel.sinLat).toBeLessThan(0);
+        expect(parcel.lon).toBeLessThan(Math.PI);
+      } else {
+        expect(parcel.sinLat).toBeGreaterThanOrEqual(0);
+        expect(parcel.lon).toBeGreaterThanOrEqual(Math.PI);
+      }
+    }
+    expect(Math.abs(southern - 1024)).toBeLessThan(4);
+  });
+
+  it('rejects malformed maps without silently drawing the six-arm fallback', () => {
+    for (const cell of [null, [350], [400, -1], [Infinity, 1], [400, NaN], [0, 0]]) {
+      expect(createSolarWindSource(grid([null, null, null, cell]), 8192)).toBeNull();
+    }
+    expect(createSolarWindSource(grid([[350, 5]]), 8192)).toBeNull();
+  });
+});

@@ -47,40 +47,89 @@ export function createSolarWindSource(physicsState: SolarPhysicsStateLike | null
   if (!Array.isArray(lines) || !Number.isSafeInteger(capacity) || capacity < 1) return null;
   const arms: WindArm[] = [];
   let totalDensity = 0;
-  for (const line of lines) {
-    const start = Array.isArray(line?.arc) ? line.arc[0] : null;
-    const kms = finiteOrNull(line?.wind_speed_kms);
-    // Same range as the backend's synthetic and blended Parker arms.
-    if (kms === null || kms < 265 || kms > 900) continue;
-    if (!Array.isArray(start) || start.length !== 3 || !start.every(Number.isFinite)) continue;
-    const [x, y, z] = start;
-    const radius = Math.hypot(x, y, z);
-    if (!Number.isFinite(radius) || radius <= 0) continue;
-    const density = armDensity(line, kms);
-    if (density === null) continue;
-    totalDensity += density;
-    arms.push({
-      lon: Math.atan2(y, x), sinLat: z / radius, cosLat: Math.hypot(x, y) / radius, kms, density,
-      cumulativeDensity: totalDensity
-    });
+  const grid = physicsState?.heliosphere?.parker_spiral?.wind_grid;
+  let rows = 0;
+  let columns = 0;
+  if (grid !== undefined) {
+    if (!grid || typeof grid !== 'object') return null;
+    const spec = grid as Record<string, unknown>;
+    if (typeof spec.rows !== 'number' || typeof spec.columns !== 'number') return null;
+    rows = spec.rows;
+    columns = spec.columns;
+    if (!Number.isSafeInteger(rows) || !Number.isSafeInteger(columns) || rows < 1 || columns < 1
+      || rows * columns > 4096 || !Array.isArray(spec.cells) || spec.cells.length !== rows * columns) return null;
+    for (const [index, cell] of spec.cells.entries()) {
+      if (cell === null) continue; // No supported magnetic trace in this solid angle.
+      if (!Array.isArray(cell) || cell.length !== 2) return null;
+      const [kms, density] = cell;
+      if (!Number.isFinite(kms) || kms < 265 || kms > 850
+        || !Number.isFinite(density) || density <= 0 || density > FULL_BUFFER_DENSITY_CM3) return null;
+      totalDensity += density;
+      arms.push({
+        lon: (index % columns) * 2 * Math.PI / columns,
+        sinLat: -1 + 2 * Math.floor(index / columns) / rows,
+        cosLat: 0, kms, density, cumulativeDensity: totalDensity
+      });
+    }
+  } else {
+    // An older server, or a source with no usable grid, supplies only Parker arms.
+    for (const line of lines) {
+      const start = Array.isArray(line?.arc) ? line.arc[0] : null;
+      const kms = finiteOrNull(line?.wind_speed_kms);
+      // Same range as the backend's synthetic and blended Parker arms.
+      if (kms === null || kms < 265 || kms > 900) continue;
+      if (!Array.isArray(start) || start.length !== 3 || !start.every(Number.isFinite)) continue;
+      const [x, y, z] = start;
+      const radius = Math.hypot(x, y, z);
+      if (!Number.isFinite(radius) || radius <= 0) continue;
+      const density = armDensity(line, kms);
+      if (density === null) continue;
+      totalDensity += density;
+      arms.push({
+        lon: Math.atan2(y, x), sinLat: z / radius, cosLat: Math.hypot(x, y) / radius, kms, density,
+        cumulativeDensity: totalDensity
+      });
+    }
   }
   if (!arms.length || !Number.isFinite(totalDensity)) return null;
-  const fraction = totalDensity / arms.length / FULL_BUFFER_DENSITY_CM3;
+  // Missing grid cells stay unrepresented. Do not redistribute their
+  // statistical weight to the remaining cells.
+  const fraction = totalDensity / (rows ? rows * columns : arms.length) / FULL_BUFFER_DENSITY_CM3;
   const count = Math.max(1, Math.min(capacity, Math.round(capacity * fraction)));
 
   function armFor(index: number): WindArm {
     // Anchor one tracer per arm on its exact axis, then distribute the rest
     // by a low-discrepancy sequence independent of the buffer length.
-    if (index < arms.length) return arms[index];
+    if (!rows && index < arms.length) return arms[index];
     const target = ((index * Math.SQRT1_2) % 1) * totalDensity;
     let i = 0;
-    while (i + 1 < arms.length && target >= arms[i].cumulativeDensity) i++;
+    let high = arms.length - 1;
+    while (i < high) {
+      const mid = (i + high) >>> 1;
+      if (target >= arms[mid].cumulativeDensity) i = mid + 1;
+      else high = mid;
+    }
     return arms[i];
   }
 
   function sample(index: number, launchDay = 0) {
     const arm = armFor(index);
     const key = 4 * index + 1 + Math.imul(launchDay, 0x9e3779b9);
+    const appearance = {
+      kms: arm.kms,
+      // Denser wind gets larger marks (4–7 CSS px). Faster wind gets
+      // brighter tint on the same 300–860 km/s scale as the Parker lines.
+      size: 4 + 1.5 * clampUnit(arm.density / 10) + 1.5 * unitSample(key + 2),
+      brightness: 0.55 + 0.25 * clampUnit((arm.kms - 300) / 560) + 0.2 * unitSample(key + 3)
+    };
+    if (rows) {
+      // Longitude and sin(latitude) are uniform in solid angle, even at poles.
+      return {
+        ...appearance,
+        lon: arm.lon + unitSample(key) * 2 * Math.PI / columns,
+        sinLat: arm.sinLat + unitSample(key + 1) * 2 / rows
+      };
+    }
     // Uniform solid angle in a narrow cone. Rotate in the local tangent
     // plane so high-latitude arms have the same width as equatorial arms.
     const cosAngle = index < arms.length ? 1 : 1 - unitSample(key) * (1 - CONE_COS);
@@ -93,11 +142,7 @@ export function createSolarWindSource(physicsState: SolarPhysicsStateLike | null
     return {
       lon: arm.lon + offset,
       sinLat: Math.max(-1, Math.min(1, sinLat)),
-      kms: arm.kms,
-      // Denser wind gets larger discs (4–7 CSS px). Faster wind gets
-      // brighter tint on the same 300–860 km/s scale as the Parker lines.
-      size: 4 + 1.5 * clampUnit(arm.density / 10) + 1.5 * unitSample(key + 2),
-      brightness: 0.55 + 0.25 * clampUnit((arm.kms - 300) / 560) + 0.2 * unitSample(key + 3)
+      ...appearance
     };
   }
 
