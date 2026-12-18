@@ -4,6 +4,9 @@ import { SUN } from '../../../data/planets';
 /** The Sun's physical radius, matching the catalog's realistic-scale radius. */
 export const SOLAR_RADIUS_AU = SUN.radiusKm / AU_KM;
 
+/** Each simultaneous model eruption gets a corresponding surface highlight. */
+export const FLARE_SLOTS = 4;
+
 /**
  * Share of a structure's height above the surface kept when the Sun is drawn enlarged (owner
  * decision D3). At the default scale the Sun is about 53 times its real size (0.246 AU against

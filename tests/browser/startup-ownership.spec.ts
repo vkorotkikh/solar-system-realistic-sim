@@ -347,14 +347,34 @@ async function ownStartup(page: Page, mode: Mode, baseURL: string) {
       return Reflect.apply(fetch, this, [input, options]);
     };
     window.addEventListener('unhandledrejection', event => c.unhandled.push(event.reason?.message ?? String(event.reason)));
+    // Ground controls use AbortSignal, whose native cleanup bypasses removeEventListener.
+    // Match the canvas, callback and capture flag so either path retires each binding once.
+    type KeyBinding = { canvas: HTMLCanvasElement; listener: EventListenerOrEventListenerObject; capture: boolean };
+    const keys = new Set<KeyBinding>();
+    function trackKey(canvas: HTMLCanvasElement, listener: EventListenerOrEventListenerObject,
+      options: boolean | AddEventListenerOptions | undefined, adding: boolean) {
+      const capture = typeof options === 'boolean' ? options : !!options?.capture;
+      const current = [...keys].find(k => k.canvas === canvas && k.listener === listener && k.capture === capture);
+      if (!adding) {
+        if (current && keys.delete(current)) c.keyRemoves++;
+        return;
+      }
+      const signal = typeof options === 'object' ? options?.signal : undefined;
+      if (current || signal?.aborted) return;
+      const binding = { canvas, listener, capture };
+      keys.add(binding); c.keyAdds++;
+      signal?.addEventListener('abort', () => { if (keys.delete(binding)) c.keyRemoves++; }, { once: true });
+    }
     const add = EventTarget.prototype.addEventListener, remove = EventTarget.prototype.removeEventListener;
     EventTarget.prototype.addEventListener = function (...args: Parameters<typeof add>) {
-      if (this instanceof HTMLCanvasElement && this.id === 'space-canvas' && args[0] === 'keydown') c.keyAdds++;
-      return Reflect.apply(add, this, args);
+      Reflect.apply(add, this, args);
+      if (this instanceof HTMLCanvasElement && this.id === 'space-canvas' && args[0] === 'keydown' && args[1])
+        trackKey(this, args[1], args[2], true);
     };
     EventTarget.prototype.removeEventListener = function (...args: Parameters<typeof remove>) {
-      if (this instanceof HTMLCanvasElement && this.id === 'space-canvas' && args[0] === 'keydown') c.keyRemoves++;
-      return Reflect.apply(remove, this, args);
+      Reflect.apply(remove, this, args);
+      if (this instanceof HTMLCanvasElement && this.id === 'space-canvas' && args[0] === 'keydown' && args[1])
+        trackKey(this, args[1], args[2], false);
     };
   }, { requestedMode: mode, marker });
   return { held, errors, catalogLogs, releaseCatalog, releaseSolar };
@@ -423,6 +443,7 @@ test('healthy actual startup accepts the shared catalog and unload retires acqui
     expect(owned.held).toEqual({ catalog: 1, solar: 1 }); expect(catalog.accepted).toBe(true); expect(catalog.sourceCount).toBe(100000);
     expect(active.phaseFetches).toBe(2); expect(active.phaseAborts).toBe(0); expect(active.catalogStatus).toContain('100,000 stored rows');
     expect(active.recoveryHidden).toBe(true); expect(active.playDisabled).toBe(false); expect(active.range).not.toBe('Range · —');
+    expect(active.keyAdds - active.keyRemoves).toBe(2); // viewport and Earth ground controls
     expect(active.renders).toBeGreaterThan(2); expect(owned.errors).toEqual([]); expect(active.unhandled).toEqual([]);
     expect(closed.rendererDisposed).toBe(1); expect(closed.workerTerminates).toBe(1); expect(closed.solarAborts).toBe(1);
     expect(closed.observers.map(o => o.disconnects)).toEqual([1, 1]); expect(closed.keyAdds).toBe(closed.keyRemoves);
