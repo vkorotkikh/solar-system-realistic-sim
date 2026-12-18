@@ -504,6 +504,8 @@ Search and focus the bodies rendered by the page, including all 423 moons while 
 - **Other planets and Pluto**: colored sphere materials
 - Axial tilt and spin use the rendered bodies' orientation metadata
 
+[Install the detailed Earth pack](docs/earth-terrain-setup.md) to load measured terrain, higher resolution imagery, inland water and ice automatically in Solar System. The first frame uses the bundled global maps. The display controls report loading progress and offer a retry if loading fails. Use `?earthTerrain=off` to skip all pack requests.
+
 The retained live cloud module is not assembled by this entry; Earth's clouds come from a fixed NASA map. The page also has no Saturn-ring assembly. Repository assets and alternative renderers are not a claim that the page displays them.
 
 ### Solar model

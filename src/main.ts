@@ -70,6 +70,7 @@ import { MoonTexturePipeline } from './frontend/features/planetary/moonTexturePi
 import { moonPositionStatusText } from './frontend/features/planetary/moonPositionStatus';
 import { OrbitalSatelliteSystem } from './frontend/features/planetary/satelliteSystem';
 import { createPlanetSurfaceMaps } from './frontend/features/planetary/planetSurfaceMaps';
+import { startEarthTerrain } from './frontend/features/earth/terrainSession';
 import { earthProfile } from './frontend/features/earth/profile';
 import { PlanetQuadtree as EarthQuadtree } from './frontend/features/earth/quadtreeLOD';
 import { cloudOpacity } from './frontend/features/earth/cloudShell';
@@ -631,6 +632,8 @@ for (const body of catalog.bodies) {
 const earthTree: EarthQuadtree | undefined = earthFeatures.globe
   ? bodyMeshes.get('earth')?.userData.quadtree : undefined;
 dom.canvas.dataset.earthModel = earthTree ? 'wgs84' : 'legacy';
+
+let terrainSession: ReturnType<typeof startEarthTerrain> | undefined;
 
 function updateEarthSurface() {
   if (!earthTree) return;
@@ -1679,6 +1682,7 @@ const frameLifecycle = createFrameLifecycle({
     // Together: the moon offset scales the positions this stage has just rewritten.
     { name: 'metric-display', run: () => { applyMetricDisplayOffsets(model, bodyNodes, sunCtrl.getWarpState()); applyMoonAltitudeDisplay(); } },
     { name: 'solar-refresh', run: () => sunCtrl.maybeRefreshPhysics() },
+    { name: 'earth-terrain', run: ({ timestamp }) => terrainSession?.update(timestamp) },
     { name: 'follow', run: updateFollowTarget },
     { name: 'camera-actions', run: () => viewportCamera.applyPendingActions() },
     { name: 'controls', run: () => { controls.update(); } },
@@ -1726,6 +1730,10 @@ try {
   if (startup.signal.aborted || !recovery.available) return;
   updateLabels();
   renderer.render(scene, camera);
+  // Network and GPU staging must never hold up the first solar frame.
+  if (earthTree && earthFeatures.terrain) {
+    terrainSession = ownDisposable(startEarthTerrain(renderer, earthTree, dom.canvas, startup.signal));
+  }
   frameLifecycle.start();
 } catch (error) {
   if (startup.signal.aborted || !recovery.available) return;
