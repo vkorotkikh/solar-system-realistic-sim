@@ -78,6 +78,7 @@ import { createEarthPicker } from './frontend/features/earth/earthPick';
 import { createEarthApproach } from './frontend/features/earth/earthApproach';
 import { createEarthDepth } from './frontend/features/earth/earthDepth';
 import { EARTH_RADIUS_KM, earthLocalKm, earthWorldAu, earthScaleAtKm, earthOccludes } from './frontend/features/earth/earthScale';
+import { startFineTerrain } from './frontend/features/earth/fineTerrain';
 import { startEarthTerrain } from './frontend/features/earth/terrainSession';
 import { earthProfile } from './frontend/features/earth/profile';
 import { PlanetQuadtree as EarthQuadtree } from './frontend/features/earth/quadtreeLOD';
@@ -1893,7 +1894,8 @@ try {
     earthLighting = ownDisposable(createEarthLighting(renderer, earthTree, startup.signal));
   }
   if (earthTree && earthFeatures.terrain) {
-    terrainSession = ownDisposable(startEarthTerrain(renderer, earthTree, dom.canvas, startup.signal));
+    terrainSession = ownDisposable(startEarthTerrain(renderer, earthTree, dom.canvas, startup.signal,
+      earthFeatures.tiles ? startFineTerrain : undefined));
   }
   startEarthView();
   frameLifecycle.start();

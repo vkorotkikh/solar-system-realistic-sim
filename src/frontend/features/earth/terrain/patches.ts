@@ -153,7 +153,8 @@ export class PatchSelection {
     }
     const ratio = nearest / (SPLIT_FACTOR * splitScale * edge);
     node[o + RATIO] = ratio;
-    let state = ratio < 1 && level < source.maxLevel ? SPLIT : KEEP;
+    let state = ratio < 1 && level < source.maxLevel
+      && (source.canSplit?.(face, level, node[o + X], node[o + Y]) ?? true) ? SPLIT : KEEP;
     // The view: a sphere round the centre holding the node's corners, its heights and its skirts.
     if (frustum) {
       this.sphere.center.set(node[o + CENTRE], node[o + CENTRE + 1], node[o + CENTRE + 2]);
@@ -227,18 +228,20 @@ function behindHorizon(camera: ArrayLike<number>, points: Float64Array, k: numbe
 }
 
 /**
- * The instance record, 16 floats a patch, read by the vertex shader as four vec4 attributes:
+ * The instance record, 20 floats a patch, read by the vertex shader as five vec4 attributes:
  *
  *   aPatch     s, t of the patch centre on its face | size (face units) | face id
  *   aCentre    patch centre on the ground in view units (from doubles on the CPU) | morph 0..1
  *   aTileRect  scale u, scale v, offset u, offset v: the patch's own xy (-0.5..0.5) to the height texture's uv
  *   aTile      texture layer | texture level for vertex heights | skirt depth, km | fade over the coarse texture
  *
+ *   aAncestor  streamed tile's fallback rectangle (scale, offset u, offset v) and layer
+ *
  * Writes each drawn patch into the array of the texture it reads (`records[texture]`) and sets
  * `counts[texture]`. `modelView` is the column-major body-frame-to-view matrix (camera.matrixWorldInverse
  * times the tree's matrixWorld), in doubles.
  */
-export const RECORD = 16;
+export const RECORD = 20;
 export function pack(selection: PatchSelection, source: HeightSource, modelView: ArrayLike<number>,
   records: Float32Array[], counts: Int32Array, read: PatchRead) {
   counts.fill(0);
@@ -255,5 +258,8 @@ export function pack(selection: PatchSelection, source: HeightSource, modelView:
     r[k + 7] = leaves[l + 4];
     r[k + 8] = read.scaleU; r[k + 9] = read.scaleV; r[k + 10] = read.offsetU; r[k + 11] = read.offsetV;
     r[k + 12] = read.layer; r[k + 13] = read.level; r[k + 14] = SKIRT_SHARE * leaves[l + 8]; r[k + 15] = read.fade;
+    const ancestor = read.ancestor;
+    r[k + 16] = ancestor?.scaleU ?? 0; r[k + 17] = ancestor?.offsetU ?? 0;
+    r[k + 18] = ancestor?.offsetV ?? 0; r[k + 19] = ancestor?.layer ?? 0;
   }
 }

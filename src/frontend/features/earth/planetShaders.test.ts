@@ -34,10 +34,10 @@ describe('Earth shaders', () => {
     for (const material of [earth, clouds]) {
       for (const stage of [material.vertexShader, material.fragmentShader]) expect(samplers(stage)).toBeLessThanOrEqual(16);
     }
-    // Both stages use the two terrain arrays and the height/inland pair. The fragment stage
+    // Both stages use the terrain and flag arrays and the height/inland pair. The fragment stage
     // also has colour, close-up colour, water and the fallback slope map.
-    expect(samplers(earth.fragmentShader)).toBe(8);
-    expect(samplers(earth.vertexShader)).toBe(4);
+    expect(samplers(earth.fragmentShader)).toBe(10);
+    expect(samplers(earth.vertexShader)).toBe(6);
     expect(samplers('uniform highp sampler2DArray a; uniform sampler2D b[16];')).toBe(17);
   });
 

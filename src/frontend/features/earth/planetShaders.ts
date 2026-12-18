@@ -78,6 +78,7 @@ attribute float aSkirt;
 attribute vec4 aPatch;    // s, t of the patch centre on its face | size | face
 attribute vec4 aCentre;   // patch centre on the ground in view space, AU | morph
 attribute vec4 aTileRect; // the patch's own xy to the height texture's uv: xy * scale + offset
+attribute vec4 aAncestor; // square uv scale, uv offset and layer of a streamed patch's fallback
 attribute vec4 aTile;     // texture layer | texture level for vertex heights | skirt depth, km | fine arrival weight
 
 varying vec3 vSpherePosition; // the local vertical: every map lookup and the light use it
@@ -91,6 +92,11 @@ varying vec3 vHeightUv;       // uv, layer
 varying float vSeaCoverage;
 varying vec2 vSurfaceState; // vertex-selected LOD and fine weight, interpolated over triangles
 varying vec3 vCoarseUv;
+flat varying vec2 vAncestor; // ancestor lod, ancestor uv units per fine uv unit
+uniform highp sampler2DArray uTileFlags;
+uniform highp sampler2DArray uCoarseFlags;
+uniform float uHasTileFlags;
+uniform float uHasCoarseFlags;
 flat varying vec2 vFaceTexel; // face id, face units per texel
 #ifdef TERRAIN_COARSE
 uniform highp sampler2DArray uCoarseHeights; // the whole face under a 460 m layer (T17)
@@ -124,12 +130,24 @@ void main() {
     vec3 surface = sampleSurface(uHeights, vHeightUv, lod, uSeaLevels);
     vSurfaceState = vec2(lod, 1.0);
     vCoarseUv = vec3(0.0);
+    vAncestor = vec2(0.0);
 #ifdef TERRAIN_COARSE
     if (uUseCoarse > 0.5) {
-        vec2 st = aPatch.xy + local * aPatch.z + 0.5;
-        vCoarseUv = vec3(st * uCoarseMap.xy + uCoarseMap.zw, 0.0);
-        vSurfaceState.y = (1.0 - morph) * aTile.w;
-        surface = blendSurface(sampleSurface(uCoarseHeights, vCoarseUv, 0.0, uCoarseLevels), surface, vSurfaceState.y);
+        // Only morph across textures at a change of source resolution. Deeper
+        // children of one tile morph in-place through its own mip chain.
+        float crossFade = morph;
+        if (uHasTileFlags > 0.5) {
+            vCoarseUv = vec3(local * aAncestor.x + aAncestor.yz, aAncestor.w);
+            vAncestor = vec2(uHasCoarseFlags > 0.5 ? max(0.0, lod - 1.0) : 0.0, aAncestor.x / aTileRect.x);
+            crossFade *= step(2.0, aTile.y);
+        } else {
+            vec2 st = aPatch.xy + local * aPatch.z + 0.5;
+            vCoarseUv = vec3(st * uCoarseMap.xy + uCoarseMap.zw, 0.0);
+            vAncestor.y = uCoarseMap.x * aPatch.z / aTileRect.x;
+            crossFade *= step(1.0 / 512.0, aPatch.z);
+        }
+        vSurfaceState.y = (1.0 - crossFade) * aTile.w;
+        surface = blendSurface(sampleSurface(uCoarseHeights, vCoarseUv, vAncestor.x, uCoarseLevels), surface, vSurfaceState.y);
     }
 #endif
     vSeaCoverage = surface.z;
@@ -206,6 +224,11 @@ flat varying vec2 vFaceTexel;
 varying float vSeaCoverage;
 varying vec2 vSurfaceState;
 varying vec3 vCoarseUv;
+flat varying vec2 vAncestor; // ancestor lod, ancestor uv units per fine uv unit
+uniform highp sampler2DArray uTileFlags;
+uniform highp sampler2DArray uCoarseFlags;
+uniform float uHasTileFlags;
+uniform float uHasCoarseFlags;
 #ifdef TERRAIN_COARSE
 uniform highp sampler2DArray uCoarseHeights;
 uniform vec4 uCoarseMap;
@@ -217,9 +240,8 @@ float surfaceHeight(vec2 offsetUv) {
     vec3 sampledSurface = sampleSurface(uHeights, vHeightUv + vec3(offsetUv, 0.0), vSurfaceState.x, uSeaLevels);
 #ifdef TERRAIN_COARSE
     if (uUseCoarse > 0.5) {
-        vec2 faceOffset = offsetUv * vec2(textureSize(uHeights, 0).xy) * vFaceTexel.y;
-        vec3 coarseUv = vCoarseUv + vec3(faceOffset * uCoarseMap.xy, 0.0);
-        sampledSurface = blendSurface(sampleSurface(uCoarseHeights, coarseUv, 0.0, uCoarseLevels), sampledSurface, vSurfaceState.y);
+        vec3 coarseUv = vCoarseUv + vec3(offsetUv * vAncestor.y, 0.0);
+        sampledSurface = blendSurface(sampleSurface(uCoarseHeights, coarseUv, vAncestor.x, uCoarseLevels), sampledSurface, vSurfaceState.y);
     }
 #endif
 #ifdef PLANET_EARTH_HEIGHTS
@@ -348,6 +370,10 @@ export function createPlanetShaderMaterial(): ShaderMaterial {
             uCoarseMap: { value: new Vector4(1, 1, 0, 0) },
             uCoarseLevels: { value: new Vector2() },
             uUseCoarse: { value: 0 },
+            uTileFlags: { value: null },
+            uCoarseFlags: { value: null },
+            uHasTileFlags: { value: 0 },
+            uHasCoarseFlags: { value: 0 },
             uCameraPositionLocal: { value: new Vector3() },
             uRimGlow: { value: 1 },
             uColorBase: { value: new Color('#ffffff') },
