@@ -58,6 +58,7 @@ import {
   updateTransitionRegionShell
 } from './frontend/features/solar/sunVisuals';
 import { SolarFlareManager } from './frontend/features/solar/solarFlares';
+import { CORONAL_LINE_COUNT } from './frontend/features/solar/solarFeatureSlots';
 import { createMagneticFieldLines, disposeMagneticFieldGroup, updateMagneticFieldLines } from './frontend/features/solar/solarMagnetics';
 import {
   clampUnit,
@@ -426,7 +427,7 @@ export function createSunController({
   function drawCoronalLoops(view: SolarFeatureBlendView, radius: number, channel = getActiveObservationChannel()) {
     // A cleared state's loops keep drawing while they fade out (H2.7).
     const loops = (solarLayerFrames.loops ?? fadingSolarLayerFrames.loops) ? view : null;
-    updateSunCoronalLoopsFromBlendViewImpl(sunCoronalLoopGroup, loops, radius, 144, decorativeTimeSec, channel);
+    updateSunCoronalLoopsFromBlendViewImpl(sunCoronalLoopGroup, loops, radius, CORONAL_LINE_COUNT, decorativeTimeSec, channel);
   }
 
   /**

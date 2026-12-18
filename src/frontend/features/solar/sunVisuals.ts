@@ -31,7 +31,7 @@ import {
   clampUnit, finiteOrNull, lerpNumber, solarFeatureEntryBrightness,
   sampleSolarFeatureEntryPoint, solarFeaturePhase, solarRegionInstance
 } from './solarFeatureBlending';
-import { forEachMarkerSlot, loopSlots, slotTransition } from './solarFeatureSlots';
+import { CORONAL_LINE_COUNT, ERUPTION_MARKER_COUNT, forEachMarkerSlot, loopSlots, slotTransition } from './solarFeatureSlots';
 import type { SolarFeatureBlendView, SolarPhysicsStateLike } from './solarFeatureBlending';
 
 const TWO_PI = Math.PI * 2;
@@ -1335,7 +1335,7 @@ function createSoftDiscAlphaMap(size = 64): DataTexture {
 export function createSunEruptionLayer(sunDisplayRadius: number): Points {
   // About ten particles per admitted feature (at most 220), so each feature
   // reads as a stream of plasma rather than one marker.
-  const burstCount = 2400;
+  const burstCount = ERUPTION_MARKER_COUNT;
   const positions = new Float32Array(burstCount * 3);
   const colors = new Float32Array(burstCount * 4);
   const directions = new Float32Array(burstCount * 3);
@@ -1559,7 +1559,7 @@ export function updateSunCoronalLoopsFromBlendView(
   sunCoronalLoopGroup: Group | null | undefined,
   blendView: SolarFeatureBlendView | null | undefined,
   sunRadiusAu: number,
-  maxLoops = 144,
+  maxLoops = CORONAL_LINE_COUNT,
   timeSec = 0,
   activeChannel: string | null = null
 ) {

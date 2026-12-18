@@ -1,3 +1,5 @@
+import { captureSolarSlots, type SolarDisplaySlots } from './solarFeatureSlots';
+
 export type SolarArcPoint = [number, number, number];
 
 // Rates multiply the feature speed factor. Line phases are in radians and
@@ -21,6 +23,8 @@ export interface SolarFeature {
 export interface SolarFeatureSet {
   features: SolarFeature[];
   featureById: Map<string, SolarFeature>;
+  /** Only the source of a restarted blend has partially faded slots. */
+  displaySlots?: SolarDisplaySlots;
   activityIndex: number | null;
   epochJd: number;
 }
@@ -523,32 +527,41 @@ export function buildSolarFeatureBlendView({
   };
 }
 
+function materializeArc(entry: SolarFeatureBlendEntry, alpha: number): SolarArcPoint[] {
+  const from = entry.fromFeature.arc, to = entry.toFeature.arc;
+  if (from === to) return from;
+
+  const count = Math.max(from.length, to.length);
+  const arc: SolarArcPoint[] = [];
+  for (let i = 0; i < count; i++) {
+    const sampled = sampleSolarFeatureEntryPoint(entry, i / (count - 1), alpha);
+    if (sampled) arc.push(sampled);
+  }
+  return arc;
+}
+
 export function materializeSolarFeatureSetFromBlendView(
   blendView: SolarFeatureBlendView | null | undefined,
   fallbackEpochJd: number
 ): SolarFeatureSet | null {
   if (!blendView || !Array.isArray(blendView.entries) || blendView.entries.length === 0) return null;
   const blendAlpha = clampUnit(Number(blendView.blendAlpha) || 0);
+  const current = blendView.nextCurrentFeatureSet;
+  if (current && (!blendView.nextTargetFeatureSet || blendAlpha === 0)) {
+    return current.features.length ? current : null;
+  }
+  const { entries, displaySlots } = captureSolarSlots(blendView, blendAlpha);
   const startSec = blendView.nextBlendStartMs / 1000;
   const features: SolarFeature[] = [];
   const featureById = new Map<string, SolarFeature>();
 
-  for (const entry of blendView.entries) {
-    const fromCount = entry?.fromFeature?.arc?.length ?? 0;
-    const toCount = entry?.toFeature?.arc?.length ?? 0;
-    const pointCount = Math.max(2, fromCount, toCount);
-    const arc: SolarArcPoint[] = [];
-
-    for (let i = 0; i < pointCount; i += 1) {
-      const phase = pointCount <= 1 ? 0 : i / (pointCount - 1);
-      const sampled = sampleSolarFeatureEntryPoint(entry, phase, blendAlpha);
-      if (!sampled) continue;
-      arc.push(sampled);
-    }
-    if (arc.length < 2) continue;
+  // Even a nearly dark path can own markers. Dropping it would redistribute
+  // them and change the brightness of the remaining paths at the restart.
+  for (const entry of entries.values()) {
+    const arc = materializeArc(entry, blendAlpha);
+    if (arc.length < 2) return null;
 
     const brightness = solarFeatureEntryBrightness(entry, blendAlpha);
-    if (brightness <= 0.002) continue;
     const speedFrom = Number(entry?.fromFeature?.speedFactor);
     const speedTo = Number(entry?.toFeature?.speedFactor);
     const speedFactor = Number.isFinite(speedFrom) && Number.isFinite(speedTo)
@@ -575,7 +588,6 @@ export function materializeSolarFeatureSetFromBlendView(
       peakExtent,
       arc
     };
-    if (featureById.has(normalized.id)) continue;
     features.push(normalized);
     featureById.set(normalized.id, normalized);
   }
@@ -584,6 +596,7 @@ export function materializeSolarFeatureSetFromBlendView(
   return {
     features,
     featureById,
+    displaySlots,
     activityIndex: finiteOrNull(blendView.activityIndex) === null ? null : clampUnit(blendView.activityIndex as number),
     epochJd: fallbackEpochJd
   };
