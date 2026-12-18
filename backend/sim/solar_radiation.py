@@ -12,11 +12,11 @@ from functools import lru_cache
 import math
 
 from .epoch_contract import SUPPORTED_JD_MIN_TDB, SUPPORTED_JD_MAX_TDB
-from .solar_active_regions import build_active_regions, region_lifetime
+from .solar_active_regions import ActiveRegionSeed, build_active_regions, region_lifetime
 from .solar_loop_energy import BACKGROUND_K, evolve_loop
 from .solar_physics import AU_KM, synthetic_activity_index
 from .solar_receiver import receiver_distance_au
-from .solar_region_energy import region_budget
+from .solar_region_energy import RegionBudget, region_budget
 from .solar_spectrum import band_powers
 from .solar_transmission import surface_flux
 
@@ -40,6 +40,40 @@ def _activity(jd: float) -> float:
     return synthetic_activity_index(jd)[0]
 
 
+def _emission(region: ActiveRegionSeed, budget: RegionBudget, jd_tdb: float) -> dict:
+    state = evolve_loop(
+        age_s=budget["age_s"], energy_j=budget["energy_j"], volume_m3=budget["volume_m3"],
+        half_length_m=budget["half_length_m"], duration_s=budget["duration_s"],
+        density_m3=budget["density_m3"],
+    )
+    # Turn the equilibrium emission on and off smoothly at emergence
+    # boundaries. Free-free power scales as sqrt(T), so keep all excess
+    # power while weighting only the externally heated 1 MK background.
+    temperature = state["temperature_k"]
+    envelope = region_lifetime(region, jd_tdb)[0]
+    quiet_fraction = math.sqrt(BACKGROUND_K / temperature)
+    weight = (1 - quiet_fraction) + envelope * quiet_fraction
+    bands = band_powers(temperature, state["free_free_w"] * weight)
+    return {**budget, **state, **bands}
+
+
+def region_emission(region: ActiveRegionSeed, jd_tdb: float) -> dict | None:
+    """Return one living region's budget, loop state and weighted band powers."""
+    budget = region_budget(region, jd_tdb, _activity)
+    return None if budget is None else _emission(region, budget, jd_tdb)
+
+
+def emission_at_age(
+    region: ActiveRegionSeed, budget: RegionBudget, start_jd_tdb: float, age_s: float,
+) -> dict:
+    """Sample a known emergence at a signed age from the onset of heating.
+
+    Keep the exact seconds for the thermal solver, especially at shutoff.
+    Only the slow emergence envelope needs a Julian date.
+    """
+    return _emission(region, {**budget, "age_s": age_s}, start_jd_tdb + age_s / 86_400)
+
+
 @lru_cache(maxsize=64)
 def _source(jd: float) -> _Source:
     """Integrate each living region once, including during pre-heating.
@@ -50,31 +84,18 @@ def _source(jd: float) -> _Source:
     count = 0
     hottest = magnetic = injected = thermal = radiated = conducted = xray = euv = 0.0
     for region in build_active_regions():
-        event = region_budget(region, jd, _activity)
-        if event is None:
+        state = region_emission(region, jd)
+        if state is None:
             continue
-        state = evolve_loop(
-            age_s=event["age_s"], energy_j=event["energy_j"], volume_m3=event["volume_m3"],
-            half_length_m=event["half_length_m"], duration_s=event["duration_s"],
-            density_m3=event["density_m3"],
-        )
         count += 1
-        magnetic += event["magnetic_j"]
+        magnetic += state["magnetic_j"]
         injected += state["injected_j"]
         thermal += state["thermal_excess_j"]
         radiated += state["radiated_j"]
         conducted += state["conducted_j"]
-        temperature = state["temperature_k"]
-        hottest = max(hottest, temperature)
-        # Turn the equilibrium emission on and off smoothly at emergence
-        # boundaries. Free-free power scales as sqrt(T), so keep all excess
-        # power while weighting only the externally heated 1 MK background.
-        envelope = region_lifetime(region, jd)[0]
-        quiet_fraction = math.sqrt(BACKGROUND_K / temperature)
-        weight = (1 - quiet_fraction) + envelope * quiet_fraction
-        bands = band_powers(temperature, state["free_free_w"] * weight)
-        xray += bands["xray_w"]
-        euv += bands["euv_w"]
+        hottest = max(hottest, state["temperature_k"])
+        xray += state["xray_w"]
+        euv += state["euv_w"]
     return _Source(count, hottest, magnetic, injected, thermal, radiated, conducted, xray, euv)
 
 
