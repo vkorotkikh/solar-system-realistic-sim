@@ -34,6 +34,19 @@ function snapshot(epoch = JD, mu = MU): RadiationSnapshot {
   };
 }
 
+function dailySnapshot(mu = MU): RadiationSnapshot {
+  const payload = snapshot(JD, mu);
+  for (const receiver of payload.receivers) {
+    const normal = 0.003 / receiver.distance_au ** 2;
+    receiver.daily_euv = {
+      ...receiver.euv,
+      normal_w_m2: normal,
+      upper_w_m2: normal * Math.max(0, mu) * receiver.euv.transmission_upper,
+    };
+  }
+  return payload;
+}
+
 function respond(response: Response) {
   const fetchMock = vi.fn().mockResolvedValueOnce(response);
   vi.stubGlobal('fetch', fetchMock);
@@ -110,6 +123,51 @@ describe('solar radiation client', () => {
   it.each(mutations)('rejects %s', async (_, mutate) => {
     const payload = snapshot();
     mutate(payload);
+    respond(Response.json(payload));
+    await expect(request()).rejects.toThrow();
+  });
+
+  it.each([MU, 0, -1])('keeps the optional daily EUV scenario separate at mu %s', async mu => {
+    const payload = dailySnapshot(mu);
+    payload.receivers.reverse();
+    respond(Response.json(payload));
+    await expect(fetchSolarRadiation(ORIGIN, JD, mu, new AbortController().signal)).resolves.toEqual(payload);
+  });
+
+  it.each([0, 1, 2])('rejects a missing daily EUV receiver at index %s', async index => {
+    const payload = dailySnapshot();
+    delete payload.receivers[index].daily_euv;
+    respond(Response.json(payload));
+    await expect(request()).rejects.toThrow();
+  });
+
+  it('checks the common daily irradiance at 1 AU even at night', async () => {
+    const payload = dailySnapshot(-1);
+    payload.receivers[2].daily_euv!.normal_w_m2 *= 1.001;
+    respond(Response.json(payload));
+    await expect(fetchSolarRadiation(ORIGIN, JD, -1, new AbortController().signal)).rejects.toThrow();
+  });
+
+  it('requires the same atmospheric bounds for both EUV scenarios', async () => {
+    const payload = dailySnapshot();
+    const band = payload.receivers[0].daily_euv!;
+    band.transmission_upper *= 2;
+    band.upper_w_m2 *= 2;
+    respond(Response.json(payload));
+    await expect(request()).rejects.toThrow();
+  });
+
+  it('rejects an unprojected daily lunar beam', async () => {
+    const payload = dailySnapshot();
+    const band = payload.receivers[1].daily_euv!;
+    band.upper_w_m2 = band.normal_w_m2;
+    respond(Response.json(payload));
+    await expect(request()).rejects.toThrow();
+  });
+
+  it('rejects unexpected fields on the optional daily band', async () => {
+    const payload = dailySnapshot();
+    Object.assign(payload.receivers[0].daily_euv!, { measured: true });
     respond(Response.json(payload));
     await expect(request()).rejects.toThrow();
   });

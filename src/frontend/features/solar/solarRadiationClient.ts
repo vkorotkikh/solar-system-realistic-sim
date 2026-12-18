@@ -22,6 +22,8 @@ interface Band {
   transmission_upper: number;
 }
 
+const RECEIVER_FIELDS = ['body', 'distance_au', 'light_time_s', 'emission_jd_tdb', 'xray', 'euv'];
+
 interface Receiver {
   body: 'earth' | 'moon' | 'mars';
   distance_au: number;
@@ -29,6 +31,8 @@ interface Receiver {
   emission_jd_tdb: number;
   xray: Band;
   euv: Band;
+  /** Alternate full-Sun FISM2 daily scenario. Keep separate from the thermal continuum. */
+  daily_euv?: Band;
 }
 
 export interface RadiationSnapshot {
@@ -78,15 +82,27 @@ function validBand(value: unknown, airless: boolean, mu: number): value is Band 
 }
 
 function validReceiver(value: unknown, epoch: number, mu: number): value is Receiver {
-  if (!hasFields(value, ['body', 'distance_au', 'light_time_s', 'emission_jd_tdb', 'xray', 'euv'])) return false;
+  if (!hasFields(value, RECEIVER_FIELDS) && !hasFields(value, [...RECEIVER_FIELDS, 'daily_euv'])) return false;
   const { body, distance_au: distance, light_time_s: delay, emission_jd_tdb: emission } = value;
   if (body !== 'earth' && body !== 'moon' && body !== 'mars') return false;
-  // The source is evaluated at reception. Each beam samples a different, earlier source.
+  // The source is evaluated at reception. Each thermal beam samples an earlier source.
   return nonnegative(distance) && distance > 0 && nonnegative(delay) && delay > 0
     && matches(delay, distance * LIGHT_SECONDS_PER_AU)
     && nonnegative(emission) && emission < epoch
     && Math.abs(emission - (epoch - delay / DAY_SECONDS)) <= Number.EPSILON * epoch
-    && validBand(value.xray, body === 'moon', mu) && validBand(value.euv, body === 'moon', mu);
+    && validBand(value.xray, body === 'moon', mu) && validBand(value.euv, body === 'moon', mu)
+    && (!Object.hasOwn(value, 'daily_euv') || (validBand(value.daily_euv, body === 'moon', mu)
+      && value.daily_euv.transmission_upper === value.euv.transmission_upper));
+}
+
+function validDailyEuv(receivers: Receiver[]): boolean {
+  // The daily scenario has one common epoch. Undo inverse-square dilution for comparison.
+  const atOneAu = receivers.map(({ daily_euv, distance_au }) =>
+    daily_euv && daily_euv.normal_w_m2 * distance_au ** 2);
+  const reference = atOneAu[0];
+  return reference === undefined
+    ? atOneAu.every(value => value === undefined)
+    : atOneAu.every(value => nonnegative(value) && matches(value, reference));
 }
 
 function validate(value: unknown, epoch: number, mu: number): RadiationSnapshot {
@@ -101,7 +117,7 @@ function validate(value: unknown, epoch: number, mu: number): RadiationSnapshot 
   }
   if (!Array.isArray(receivers) || receivers.length !== 3
     || !receivers.every((item): item is Receiver => validReceiver(item, epoch, mu))
-    || new Set(receivers.map(item => item.body)).size !== 3) {
+    || new Set(receivers.map(item => item.body)).size !== 3 || !validDailyEuv(receivers)) {
     throw new Error('Invalid solar radiation receivers');
   }
   return { model: MODEL, epoch_jd_tdb: epoch, mu, source, receivers };
