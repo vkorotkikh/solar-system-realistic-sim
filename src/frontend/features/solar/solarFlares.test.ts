@@ -237,6 +237,22 @@ describe('flare and CME lifetime', () => {
     manager.dispose();
   });
 
+  it('refills expired slots from all remaining ranked CMEs in the same snapshot', () => {
+    const manager = new SolarFlareManager(new Group(), new Group());
+    const features = Array.from({ length: 7 }, (_, i) => ({
+      ...captured.corona.features[0], id: String(i), brightness: 0.7 + i * 0.05, emergence: 1
+    }));
+    const state = { ...payload(), corona: { features: [...features, features[0]] } };
+    manager.update(0, 0.8, SOLAR_RADIUS_AU, state, 0);
+    expect(manager.events.map(event => event.featureId)).toEqual(['6', '5', '4', '3']);
+
+    manager.update(60, 0.8, SOLAR_RADIUS_AU, state, 60);
+    expect(manager.events).toHaveLength(0);
+    manager.update(1, 0.8, SOLAR_RADIUS_AU, state, 61);
+    expect(manager.events.map(event => event.featureId)).toEqual(['2', '1', '0']);
+    manager.dispose();
+  });
+
   it('keeps explicit zero emergence quiet and ignores malformed model features without inventing a flare', () => {
     const manager = new SolarFlareManager(new Group(), new Group());
     const feature = { ...captured.corona.features[0], brightness: 1, emergence: 1 };
