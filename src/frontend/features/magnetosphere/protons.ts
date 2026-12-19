@@ -121,9 +121,13 @@ export function traceProton(input: ProtonInput, stepScale = 1): ProtonTrace {
   for (let i = 1; i < MAX_SEGMENTS; i++) {
     const r = p.length();
     const inside = insideMagnetopause(boundary, p);
-    // Outside, r + x > 2 r₀ (r₀/r)^(1/α − 1). When both r and x
-    // increase along the ray, the field cannot be encountered again.
-    if (!inside && u.x >= 0 && p.dot(u) >= 0) return drift(2 * ESCAPE_RE)!;
+    // Outside, r + x > 2 r₀ (r₀/r)^(1/α − 1). Along a straight ray
+    // dr/ds never decreases. Once both r and r + x are nondecreasing,
+    // this inequality holds for the rest of the flight.
+    if (!inside) {
+      const radial = p.dot(u) / r;
+      if (radial >= 0 && radial + u.x >= 0) return drift(2 * ESCAPE_RE)!;
+    }
     // Resolve the field gradient within 0.8% of r. Outside the field,
     // follow the straight ray in growing steps while checking for reentry.
     let ds = stepScale * (inside ? Math.min(0.008 * r, polarStep * r * r * r) : 0.01 * r);

@@ -13,9 +13,10 @@ const incident: ProtonInput = {
   fieldOn: true,
 };
 const shell = 1 + 100 / EARTH_RADIUS_KM;
+const energies = [0.1, 1, 10, 100, 1000];
 
 describe('energetic proton trajectories', () => {
-  it.each([0.1, 1, 10, 100, 1000])('recovers %s MeV from the ballistic flight speed', energyMeV => {
+  it.each(energies)('recovers %s MeV from the ballistic flight speed', energyMeV => {
     const { timesSec, points, outcome } = traceProton({ ...incident, energyMeV, fieldOn: false });
     expect(outcome).toBe('atmosphere');
     expect(points).toHaveLength(2);
@@ -83,7 +84,7 @@ describe('energetic proton trajectories', () => {
     });
   });
 
-  it.each([0.1, 1, 10, 100, 1000])('reproduces the analytic equatorial turn at %s MeV', energyMeV => {
+  it.each(energies)('reproduces the analytic equatorial turn at %s MeV', energyMeV => {
     const { points, outcome } = traceProton({ ...incident, energyMeV });
     expect(outcome).toBe('escaped');
     // The first magnetic kick is at most half a 0.8%-of-r step past the edge.
@@ -109,17 +110,19 @@ describe('energetic proton trajectories', () => {
     expect(Math.abs(sampled - exact)).toBeLessThan(1e-3);
   });
 
-  it.each([0.1, 1, 10, 100, 1000])('converges on the %s MeV exit as steps are halved', energyMeV => {
-    const exits = [1, 0.5, 0.25].map(scale => {
+  it.each(energies)('converges on the %s MeV exit as steps are halved', energyMeV => {
+    const exits = [1, 0.5, 0.25, 0.125].map(scale => {
       const trace = traceProton({ ...incident, energyMeV }, scale);
       expect(trace.outcome).toBe('escaped');
       return trace.points.at(-1)!;
     });
     const coarse = exits[0].distanceTo(exits[1]);
     const fine = exits[1].distanceTo(exits[2]);
+    const finer = exits[2].distanceTo(exits[3]);
+    expect(coarse).toBeLessThan(0.003);
     expect(fine).toBeLessThan(coarse);
     expect(fine).toBeLessThan(0.001);
-    expect(coarse).toBeLessThan(0.003);
+    expect(finer).toBeLessThan(0.4 * fine);
   });
 
   it('resolves a grazing magnetopause exit without a spurious extra orbit', () => {
@@ -131,20 +134,40 @@ describe('energetic proton trajectories', () => {
       boundary: magnetopause({ speedKmS: 700, densityCm3: 20, bzNt: -15 }),
     };
     const trace = traceProton(grazing);
-    const refined = traceProton(grazing, 1 / 8);
+    const refined = traceProton(grazing, 1 / 16);
     expect(trace.outcome).toBe('escaped');
     expect(refined.outcome).toBe('escaped');
     expect(trace.points.at(-1)!.distanceTo(refined.points.at(-1)!)).toBeLessThan(0.1);
   });
 
-  it('conserves speed across a three-dimensional deflection and field crossings', () => {
+  it.each(energies)('conserves speed across a three-dimensional %s MeV deflection', energyMeV => {
     const north = new Vector3(0.45, 0, 1).normalize();
-    const { points, timesSec } = traceProton({ ...incident, north, energyMeV: 1000 });
+    const { points, timesSec, outcome } = traceProton({ ...incident, north, energyMeV });
+    expect(outcome).toBe('escaped');
     expect(points.some(p => Math.abs(p.z) > 1)).toBe(true);
     expect(points.length).toBe(timesSec.length);
     const speeds = points.slice(1).map((p, i) => p.distanceTo(points[i]) / (timesSec[i + 1] - timesSec[i]));
-    expect(Math.min(...speeds)).toBeCloseTo(41.173733265, 5);
-    expect(Math.max(...speeds)).toBeCloseTo(41.173733265, 5);
+    expect(Math.min(...speeds)).toBeCloseTo(protonSpeedReSec(energyMeV), 5);
+    expect(Math.max(...speeds)).toBeCloseTo(protonSpeedReSec(energyMeV), 5);
+  });
+
+  it('can bend a straight-line miss into the 100 km shell', () => {
+    const tilt = 25 * Math.PI / 180;
+    const input = {
+      ...incident,
+      startRe: new Vector3(LAUNCH_RE, -1.5, 2.5),
+      north: new Vector3(Math.sin(tilt), 0, Math.cos(tilt)),
+      energyMeV: 1000,
+    };
+    expect(traceProton({ ...input, fieldOn: false }).outcome).toBe('escaped');
+    const trace = traceProton(input);
+    const refined = traceProton(input, 0.25);
+    expect(trace.outcome).toBe('atmosphere');
+    expect(refined.outcome).toBe('atmosphere');
+    expect(trace.points.slice(0, -1).every(p => p.length() > shell)).toBe(true);
+    const end = trace.points.at(-1)!;
+    expect(end.length()).toBeCloseTo(shell, 10);
+    expect(end.distanceTo(refined.points.at(-1)!)).toBeLessThan(0.0001);
   });
 
   it.each([0.1, 10])('allows access along the dipole axis even at %s MeV', energyMeV => {
