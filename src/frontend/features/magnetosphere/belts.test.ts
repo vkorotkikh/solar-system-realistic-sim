@@ -10,6 +10,10 @@ const NORTH = new Vector3(0, 0, 1);
 const quiet = magnetopause({ speedKmS: 350, densityCm3: 5, bzNt: 3 });
 const storm = magnetopause({ speedKmS: 900, densityCm3: 30, bzNt: -20 });
 
+function seconds(bounce: number, drift = bounce) {
+  return { innerBounce: bounce, innerDrift: drift, outerBounce: bounce, outerDrift: drift };
+}
+
 // Independent dipole fits, using measured L and mirror latitude on each orbit.
 function expectedMotion(shell: number, mirror: number) {
   const [kinetic, rest, chargePerKg] = shell < 2.5
@@ -75,7 +79,7 @@ describe('radiation belts', () => {
   it('places the two trapped populations on tilted L shells with a clear slot', () => {
     const layer = createBeltLayer();
     const north = new Vector3(0.38, -0.1, 1).normalize();
-    layer.update(north, quiet, 9.5);
+    layer.update(north, quiet, seconds(9.5));
     const { geometry } = layer.group.children[0] as Points;
     const positions = geometry.getAttribute('position');
     const shells = geometry.getAttribute('shell');
@@ -113,7 +117,7 @@ describe('radiation belts', () => {
     const positions = geometry.getAttribute('position');
     const shells = geometry.getAttribute('shell');
     const epoch = 829_786_564.5;
-    layer.update(NORTH, quiet, epoch);
+    layer.update(NORTH, quiet, seconds(epoch));
     const orbits = Array.from({ length: material.uniforms.tracerCount.value }, (_, i) => ({
       start: new Vector3().fromBufferAttribute(positions, i),
       lastZ: positions.getZ(i), crossings: [] as number[], mirror: 0,
@@ -122,7 +126,7 @@ describe('radiation belts', () => {
     let minRadius = Infinity, maxError = 0;
     const dt = 0.005;
     for (let step = 1; step <= 600; step++) {
-      layer.update(NORTH, quiet, epoch + direction * step * dt);
+      layer.update(NORTH, quiet, seconds(epoch + direction * step * dt));
       for (const [i, orbit] of orbits.entries()) {
         p.fromBufferAttribute(positions, i);
         const r = p.length(), shell = shells.getX(i);
@@ -138,7 +142,7 @@ describe('radiation belts', () => {
     }
     expect(maxError).toBeLessThan(1e-6);
     expect(minRadius).toBeGreaterThanOrEqual(BELT_MIN_RADIUS_RE);
-    layer.update(NORTH, quiet, epoch + direction * 20);
+    layer.update(NORTH, quiet, seconds(epoch + direction * 20));
     for (const [i, { start, crossings, mirror }] of orbits.entries()) {
       expect(mirror).toBeLessThanOrEqual(BELT_MAX_LATITUDE_RAD);
       const { period, drift } = expectedMotion(shells.getX(i), mirror);
@@ -156,17 +160,17 @@ describe('radiation belts', () => {
     const { geometry, material } = layer.group.children[0] as Points<BufferGeometry, ShaderMaterial>;
     const positions = geometry.getAttribute('position');
     const epoch = -829_786_564.5;
-    layer.update(NORTH, quiet, epoch, epoch);
+    layer.update(NORTH, quiet, seconds(epoch));
     const state = positions.array.slice();
     const drift = material.uniforms.cloudDrift.value.clone();
     expect(drift.x).toBeGreaterThan(0);
     expect(drift.y).toBeLessThan(0);
     expect(drift.length()).toBeLessThan(2 * Math.PI * Math.SQRT2);
-    layer.update(NORTH, quiet, 0, epoch);
+    layer.update(NORTH, quiet, seconds(0));
     expect(material.uniforms.cloudDrift.value.length()).toBe(0);
-    layer.update(NORTH, storm, 0, -epoch);
+    layer.update(NORTH, storm, seconds(0));
     expect(material.uniforms.cloudDrift.value.length()).toBe(0);
-    layer.update(NORTH, quiet, epoch, epoch);
+    layer.update(NORTH, quiet, seconds(epoch));
     expect(material.uniforms.cloudDrift.value.equals(drift)).toBe(true);
     expect(positions.array.every((value, i) => value === state[i])).toBe(true);
     layer.dispose();
@@ -174,7 +178,7 @@ describe('radiation belts', () => {
 
   it('scales the mean drift by the relativistic speed, charge sign and L shell', () => {
     const layer = createBeltLayer();
-    layer.update(NORTH, quiet, 1);
+    layer.update(NORTH, quiet, seconds(1));
     const { material } = layer.group.children[0] as Points<BufferGeometry, ShaderMaterial>;
     const drift = material.uniforms.cloudDrift.value;
     const mirror = 22 * Math.PI / 180;
@@ -183,19 +187,60 @@ describe('radiation belts', () => {
     layer.dispose();
   });
 
-  it('allows a separate illustrative drift clock without advancing the bounce', () => {
+  it.each([1, -1])('runs inner particles at ½ and outer particles at ¼ speed (direction %d)', direction => {
+    const layer = createBeltLayer();
+    const { geometry, material } = layer.group.children[0] as Points<BufferGeometry, ShaderMaterial>;
+    const positions = geometry.getAttribute('position') as BufferAttribute;
+    const shells = geometry.getAttribute('shell');
+    const cloud = material.uniforms.cloudDrift.value;
+    const count = material.uniforms.tracerCount.value;
+    const inner = direction / 2, outer = direction / 4;
+
+    // Reference each population against its own physical timeline.
+    layer.update(NORTH, quiet, seconds(outer));
+    const quarter = positions.array.slice(0, count * 3);
+    const outerAngle = cloud.y;
+    layer.update(NORTH, quiet, seconds(inner));
+    const half = positions.array.slice(0, count * 3);
+    const innerAngle = cloud.x;
+    expect(Math.sign(innerAngle)).toBe(-direction);
+    expect(Math.sign(outerAngle)).toBe(direction);
+
+    // Vary each outer clock alone while the inner clocks remain paused.
+    layer.update(NORTH, quiet, { ...seconds(inner), outerBounce: outer, outerDrift: inner });
+    expect(cloud.y).toBeCloseTo(2 * outerAngle, 12);
+    for (let i = 0; i < count; i++) {
+      const expected = shells.getX(i) < 2.5 ? half : quarter;
+      expect(positions.getZ(i)).toBe(expected[i * 3 + 2]);
+    }
+    layer.update(NORTH, quiet, { ...seconds(inner), outerBounce: outer, outerDrift: outer });
+    expect(cloud.x).toBe(innerAngle);
+    expect(cloud.y).toBe(outerAngle);
+    for (let i = 0; i < count; i++) {
+      const expected = shells.getX(i) < 2.5 ? half : quarter;
+      expect(positions.getX(i)).toBe(expected[i * 3]);
+      expect(positions.getY(i)).toBe(expected[i * 3 + 1]);
+      expect(positions.getZ(i)).toBe(expected[i * 3 + 2]);
+    }
+    const version = positions.version;
+    layer.update(NORTH, quiet, { ...seconds(inner), outerBounce: outer, outerDrift: outer });
+    expect(positions.version).toBe(version);
+    layer.dispose();
+  });
+
+  it('allows a separate drift clock without advancing the bounce', () => {
     const layer = createBeltLayer();
     const { geometry, material } = layer.group.children[0] as Points<BufferGeometry, ShaderMaterial>;
     const positions = geometry.getAttribute('position');
-    layer.update(NORTH, quiet, 0.1, 3600, 0);
+    layer.update(NORTH, quiet, seconds(0.1, 0));
     const bounced = new Vector3().fromBufferAttribute(positions, 0);
     expect(material.uniforms.cloudDrift.value.length()).toBe(0);
-    layer.update(NORTH, quiet, 0.1, 3600, 4);
+    layer.update(NORTH, quiet, seconds(0.1, 4));
     const drifted = new Vector3().fromBufferAttribute(positions, 0);
     const cloud = material.uniforms.cloudDrift.value.clone();
     expect(drifted.z).toBe(bounced.z);
     expect(drifted.x).not.toBe(bounced.x);
-    layer.update(NORTH, quiet, 4);
+    layer.update(NORTH, quiet, seconds(4));
     expect(material.uniforms.cloudDrift.value.equals(cloud)).toBe(true);
     expect(positions.getZ(0)).not.toBe(bounced.z);
     expect(Math.atan2(positions.getY(0), positions.getX(0))).toBeCloseTo(Math.atan2(drifted.y, drifted.x), 6);
@@ -210,16 +255,16 @@ describe('radiation belts', () => {
     expect(material.depthWrite).toBe(false);
     const positions = geometry.getAttribute('position') as BufferAttribute;
     const initial = positions.array.slice();
-    layer.update(NORTH, quiet, 2);
+    layer.update(NORTH, quiet, seconds(2));
     const version = positions.version;
     expect(positions.array[2]).not.toBe(initial[2]);
     const dynamicEnd = 3 * material.uniforms.tracerCount.value;
     expect(positions.updateRanges).toEqual([{ start: 0, count: dynamicEnd }]);
     expect(positions.array.every((value, i) => i < dynamicEnd || value === initial[i])).toBe(true);
-    layer.update(NORTH, storm, 2);
+    layer.update(NORTH, storm, seconds(2));
     expect(positions.version).toBe(version);
     expect(material.uniforms.noseRe.value).toBe(storm.noseRe);
-    layer.update(NORTH, quiet, 0);
+    layer.update(NORTH, quiet, seconds(0));
     expect(positions.array.every((value, i) => value === initial[i])).toBe(true);
 
     const releaseGeometry = vi.spyOn(geometry, 'dispose');

@@ -5,10 +5,16 @@ import {
 import type { Boundary } from './boundary';
 import { EARTH_RADIUS_KM, EQUATORIAL_FIELD_NT } from './field';
 
+export interface BeltSeconds {
+  innerBounce: number;
+  innerDrift: number;
+  outerBounce: number;
+  outerDrift: number;
+}
+
 export interface BeltLayer {
   group: Group;
-  /** Bounce and drift share motionSec unless an illustrative drift clock is supplied. */
-  update(north: Vector3, boundary: Boundary, motionSec: number, simulationSeconds?: number, driftSec?: number): void;
+  update(north: Vector3, boundary: Boundary, motion: BeltSeconds): void;
   dispose(): void;
 }
 
@@ -245,24 +251,30 @@ export function createBeltLayer(): BeltLayer {
   };
   group.add(points);
 
-  let previousBounce = 0, previousDrift = 0;
+  let previousInnerBounce = 0, previousInnerDrift = 0;
+  let previousOuterBounce = 0, previousOuterDrift = 0;
   return {
     group,
-    update(north, boundary, motionSec, _simulationSeconds, driftSec = motionSec) {
+    update(north, boundary, { innerBounce, innerDrift, outerBounce, outerDrift }) {
       // The epoch still controls north and the wind boundary while reduced
-      // motion freezes both particle clocks.
+      // motion freezes particle motion in both belts.
       group.quaternion.setFromUnitVectors(NORTH, north);
       uniforms.noseRe.value = boundary.noseRe;
-      if (previousBounce === motionSec && previousDrift === driftSec) return;
-      previousBounce = motionSec;
-      previousDrift = driftSec;
+      if (previousInnerBounce === innerBounce && previousInnerDrift === innerDrift
+        && previousOuterBounce === outerBounce && previousOuterDrift === outerDrift) return;
+      previousInnerBounce = innerBounce;
+      previousInnerDrift = innerDrift;
+      previousOuterBounce = outerBounce;
+      previousOuterDrift = outerDrift;
       uniforms.cloudDrift.value.set(
-        driftSec * INNER.driftScale * INNER.peak * cloudDriftFactor % TAU,
-        driftSec * OUTER.driftScale * OUTER.peak * cloudDriftFactor % TAU,
+        innerDrift * INNER.driftScale * INNER.peak * cloudDriftFactor % TAU,
+        outerDrift * OUTER.driftScale * OUTER.peak * cloudDriftFactor % TAU,
       );
       for (let i = 0; i < tracerCount; i++) {
         const { longitude, phase, rate, drift, bounce } = tracers[i];
-        setPosition(positions, i, shells[i], longitude + driftSec * drift, bounce.latitudeAt(phase + motionSec * rate));
+        const bounceSec = i < INNER.tracers ? innerBounce : outerBounce;
+        const driftSec = i < INNER.tracers ? innerDrift : outerDrift;
+        setPosition(positions, i, shells[i], longitude + driftSec * drift, bounce.latitudeAt(phase + bounceSec * rate));
       }
       positions.clearUpdateRanges();
       positions.addUpdateRange(0, 3 * tracerCount);
