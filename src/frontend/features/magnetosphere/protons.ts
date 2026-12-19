@@ -23,8 +23,20 @@ const CHARGE_PER_KG = 9.578833143e7;
 const LIGHT_SPEED_RE_SEC = 299792.458 / EARTH_RADIUS_KM;
 
 const ATMOSPHERE_RE = 1 + 100 / EARTH_RADIUS_KM;
-const ESCAPE_RE = 32;
+// Keep the launch plane and outward cutoff distinct so oblique rays fit too.
+export const LAUNCH_RE = 96;
+export const ESCAPE_RE = 112;
+export const MIN_ENERGY_MEV = 0.1;
+export const MAX_ENERGY_MEV = 1000;
 export const MAX_SEGMENTS = 4096;
+
+/** v/c = pc/(K + mc²), evaluated without subtracting nearly equal terms at low K. */
+export function protonSpeedReSec(energyMeV: number): number {
+  if (!(energyMeV >= MIN_ENERGY_MEV && energyMeV <= MAX_ENERGY_MEV)) {
+    throw new RangeError('Expected 0.1–1000 MeV');
+  }
+  return LIGHT_SPEED_RE_SEC * Math.sqrt(energyMeV * (energyMeV + 2 * REST_MEV)) / (energyMeV + REST_MEV);
+}
 
 /**
  * Follow one positive test charge in a static dipole truncated at the Shue
@@ -34,8 +46,8 @@ export const MAX_SEGMENTS = 4096;
  */
 export function traceProton(input: ProtonInput, stepScale = 1): ProtonTrace {
   const { startRe, direction, energyMeV, north, boundary, fieldOn } = input;
-  if (!(energyMeV >= 10 && energyMeV <= 1000) || !(stepScale > 0 && stepScale <= 1)) {
-    throw new RangeError('Expected 10–1000 MeV and a step scale in (0, 1]');
+  if (!(stepScale > 0 && stepScale <= 1)) {
+    throw new RangeError('Expected a step scale in (0, 1]');
   }
   if (!Number.isFinite(startRe.lengthSq()) || !Number.isFinite(direction.lengthSq()) ||
       direction.lengthSq() === 0 || !(Math.abs(north.lengthSq() - 1) <= 1e-6)) {
@@ -43,7 +55,7 @@ export function traceProton(input: ProtonInput, stepScale = 1): ProtonTrace {
   }
 
   const gamma = 1 + energyMeV / REST_MEV;
-  const speed = LIGHT_SPEED_RE_SEC * Math.sqrt(1 - 1 / (gamma * gamma));
+  const speed = protonSpeedReSec(energyMeV);
   // du/ds = q/(γ m v) u × B with u a unit direction and arc length s in Re.
   const rotationPerNtRe = CHARGE_PER_KG * 1e-9 / (gamma * speed);
   // At most 0.12 rad using the polar field strength at the initial radius.
@@ -62,7 +74,12 @@ export function traceProton(input: ProtonInput, stepScale = 1): ProtonTrace {
   // Exact ray/sphere intersections on each drift, including grazing impacts
   // where both ends of a chord could be outside the absorbing shell.
   const transverse = new Vector3();
-  function drift(ds: number): ProtonTrace | undefined {
+  function drift(ds: number, clearEnd?: Vector3): ProtonTrace | undefined {
+    if (clearEnd) {
+      p.copy(clearEnd);
+      distance += ds;
+      return;
+    }
     const projection = -p.dot(u);
     // |p × u| avoids cancellation of two large squares at tangency.
     const offset2 = transverse.crossVectors(p, u).lengthSq();
@@ -82,7 +99,19 @@ export function traceProton(input: ProtonInput, stepScale = 1): ProtonTrace {
 
   if (p.length() <= ATMOSPHERE_RE) return { points, timesSec, outcome: 'atmosphere' };
   if (p.length() >= ESCAPE_RE) return { points, timesSec, outcome: 'escaped' };
-  if (!fieldOn) return drift(2 * ESCAPE_RE)!;
+  // There is no Lorentz force on a ray exactly along the dipole axis.
+  const axial = transverse.crossVectors(p, north).lengthSq() === 0
+    && transverse.crossVectors(u, north).lengthSq() === 0;
+  if (!fieldOn || axial) return drift(2 * ESCAPE_RE)!;
+
+  // For the supported Shue exponents (0 < α < 1), x never exceeds the
+  // subsolar nose on the surface. Skip the entire upstream vacuum in one
+  // straight drift without using up magnetic steps, even during refinement.
+  if (p.x > boundary.noseRe) {
+    const toNose = u.x < 0 ? (boundary.noseRe - p.x) / u.x : Infinity;
+    const end = drift(toNose);
+    if (end) return end;
+  }
 
   const midpoint = new Vector3();
   const endpoint = new Vector3();
@@ -92,12 +121,23 @@ export function traceProton(input: ProtonInput, stepScale = 1): ProtonTrace {
   for (let i = 1; i < MAX_SEGMENTS; i++) {
     const r = p.length();
     const inside = insideMagnetopause(boundary, p);
-    // Also limit each interior step to 1% of r to resolve the field gradient.
-    let ds = stepScale * (inside ? Math.min(0.01 * r, polarStep * r * r * r) : 0.25);
+    // Outside, r + x > 2 r₀ (r₀/r)^(1/α − 1). When both r and x
+    // increase along the ray, the field cannot be encountered again.
+    if (!inside && u.x >= 0 && p.dot(u) >= 0) return drift(2 * ESCAPE_RE)!;
+    // Resolve the field gradient within 0.8% of r. Outside the field,
+    // follow the straight ray in growing steps while checking for reentry.
+    let ds = stepScale * (inside ? Math.min(0.008 * r, polarStep * r * r * r) : 0.01 * r);
     let magnetic: boolean;
     for (;;) {
       midpoint.copy(p).addScaledVector(u, ds / 2);
       magnetic = insideMagnetopause(boundary, midpoint);
+      // Resolve a discontinuous field edge before accepting the step. Reject
+      // a long vacuum step into the field before computing its rotation.
+      const resolved = ds <= 1e-6 * stepScale;
+      if (inside !== magnetic && !resolved) {
+        ds /= 2;
+        continue;
+      }
       if (magnetic) {
         // Boris-A preserves |u| and uses the exact rotation angle for the
         // sampled field. Zenitani & Umeda, https://arxiv.org/pdf/1809.04378#page=2
@@ -110,18 +150,19 @@ export function traceProton(input: ProtonInput, stepScale = 1): ProtonTrace {
         next.copy(u);
       }
       endpoint.copy(midpoint).addScaledVector(next, ds / 2);
-      // Resolve a discontinuous field edge before accepting the step.
-      if (ds < 1e-5 || (inside === magnetic && inside === insideMagnetopause(boundary, endpoint))) break;
+      if (resolved || inside === insideMagnetopause(boundary, endpoint)) break;
       ds /= 2;
     }
 
-    const before = drift(ds / 2);
+    // Reuse the tested positions when neither sphere is within reach.
+    const clear = r - ds > ATMOSPHERE_RE && r + ds < ESCAPE_RE;
+    const before = drift(ds / 2, clear ? midpoint : undefined);
     if (before) return before;
     // Store the turns of the drift-rotate-drift polygon. Consecutive straight
     // drifts are collinear, so interpolation retains the physical flight speed.
     if (magnetic) record();
     u.copy(next);
-    const after = drift(ds / 2);
+    const after = drift(ds / 2, clear ? endpoint : undefined);
     if (after) return after;
   }
   // A finite integration budget cannot establish permanent trapping.

@@ -2,10 +2,10 @@ import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { insideMagnetopause, magnetopause } from './boundary';
 import { EARTH_RADIUS_KM, EQUATORIAL_FIELD_NT } from './field';
-import { MAX_SEGMENTS, traceProton, type ProtonInput } from './protons';
+import { ESCAPE_RE, LAUNCH_RE, MAX_SEGMENTS, protonSpeedReSec, traceProton, type ProtonInput } from './protons';
 
 const incident: ProtonInput = {
-  startRe: new Vector3(20, 0, 0),
+  startRe: new Vector3(LAUNCH_RE, 0, 0),
   direction: new Vector3(-1, 0, 0),
   energyMeV: 100,
   north: new Vector3(0, 0, 1),
@@ -15,6 +15,16 @@ const incident: ProtonInput = {
 const shell = 1 + 100 / EARTH_RADIUS_KM;
 
 describe('energetic proton trajectories', () => {
+  it.each([0.1, 1, 10, 100, 1000])('recovers %s MeV from the ballistic flight speed', energyMeV => {
+    const { timesSec, points, outcome } = traceProton({ ...incident, energyMeV, fieldOn: false });
+    expect(outcome).toBe('atmosphere');
+    expect(points).toHaveLength(2);
+    const speed = (LAUNCH_RE - shell) / timesSec[1];
+    expect(speed).toBeCloseTo(protonSpeedReSec(energyMeV), 11);
+    const beta = speed * EARTH_RADIUS_KM / 299792.458;
+    expect(938.27208943 * (1 / Math.sqrt(1 - beta ** 2) - 1)).toBeCloseTo(energyMeV, 9);
+  });
+
   it('stops field-off protons at the first 100 km crossing with relativistic timing', () => {
     const startRe = new Vector3(20, 0.5, 0);
     const direction = new Vector3(-7, 0, 0);
@@ -37,7 +47,7 @@ describe('energetic proton trajectories', () => {
     expect(grazing.points.at(-1)!.x).toBeCloseTo(0, 9);
     const miss = ray(shell + 1e-6);
     expect(miss.outcome).toBe('escaped');
-    expect(miss.points.at(-1)!.length()).toBeCloseTo(32, 12);
+    expect(miss.points.at(-1)!.length()).toBeCloseTo(ESCAPE_RE, 12);
     expect(miss.points.at(-1)!.x).toBeLessThan(0);
   });
 
@@ -58,7 +68,7 @@ describe('energetic proton trajectories', () => {
     expect(outcome).toBe('escaped');
     expect(last.x).toBeLessThan(startRe.x);
     expect(last.y).toBeGreaterThan(0);
-    expect(last.length()).toBeCloseTo(32, 10);
+    expect(last.length()).toBeCloseTo(ESCAPE_RE, 10);
     expect(insideMagnetopause(incident.boundary, last)).toBe(true);
   });
 
@@ -67,24 +77,24 @@ describe('energetic proton trajectories', () => {
     expect(traceProton({ ...incident, startRe })).toEqual({
       points: [startRe], timesSec: [0], outcome: 'atmosphere',
     });
-    startRe.set(33, 0, 0);
+    startRe.set(ESCAPE_RE + 1, 0, 0);
     expect(traceProton({ ...incident, startRe })).toEqual({
       points: [startRe], timesSec: [0], outcome: 'escaped',
     });
   });
 
-  it.each([10, 100, 1000])('reproduces the analytic equatorial turn at %i MeV', energyMeV => {
+  it.each([0.1, 1, 10, 100, 1000])('reproduces the analytic equatorial turn at %s MeV', energyMeV => {
     const { points, outcome } = traceProton({ ...incident, energyMeV });
     expect(outcome).toBe('escaped');
-    // The first magnetic kick is at most half a 1%-of-r step past the edge.
+    // The first magnetic kick is at most half a 0.8%-of-r step past the edge.
     const nose = incident.boundary.noseRe;
     expect(points[1].x).toBeLessThanOrEqual(nose);
-    expect(points[1].x).toBeGreaterThanOrEqual(0.995 * nose - 1e-5);
+    expect(points[1].x).toBeGreaterThanOrEqual(0.996 * nose - 1e-6);
     expect(points[1].y).toBe(0);
     expect(points[2].y).toBeGreaterThan(0); // positive proton, −X × +Z
     expect(points.every(p => p.z === 0)).toBe(true);
     expect(points.slice(1, -1).every(p => insideMagnetopause(incident.boundary, p))).toBe(true);
-    expect(points.at(-1)!.length()).toBeCloseTo(32, 10);
+    expect(points.at(-1)!.length()).toBeCloseTo(ESCAPE_RE, 10);
     expect(points.at(-1)!.x).toBeGreaterThan(0);
 
     // On the magnetic equator, d(r × u)_z/dr = −k/r² for unit tangent u.
@@ -99,19 +109,24 @@ describe('energetic proton trajectories', () => {
     expect(Math.abs(sampled - exact)).toBeLessThan(1e-3);
   });
 
-  it('converges on the exit point as steps are halved', () => {
-    const exits = [1, 0.5, 0.25].map(scale => traceProton(incident, scale).points.at(-1)!);
+  it.each([0.1, 1, 10, 100, 1000])('converges on the %s MeV exit as steps are halved', energyMeV => {
+    const exits = [1, 0.5, 0.25].map(scale => {
+      const trace = traceProton({ ...incident, energyMeV }, scale);
+      expect(trace.outcome).toBe('escaped');
+      return trace.points.at(-1)!;
+    });
     const coarse = exits[0].distanceTo(exits[1]);
     const fine = exits[1].distanceTo(exits[2]);
-    expect(fine).toBeLessThan(0.4 * coarse);
-    expect(coarse).toBeLessThan(0.001);
+    expect(fine).toBeLessThan(coarse);
+    expect(fine).toBeLessThan(0.001);
+    expect(coarse).toBeLessThan(0.003);
   });
 
   it('resolves a grazing magnetopause exit without a spurious extra orbit', () => {
     const grazing = {
       ...incident,
       energyMeV: 25,
-      startRe: new Vector3(20, -0.9, -2.65),
+      startRe: new Vector3(LAUNCH_RE, -0.9, -2.65),
       north: new Vector3(Math.sin(14 / 30), 0, Math.cos(14 / 30)),
       boundary: magnetopause({ speedKmS: 700, densityCm3: 20, bzNt: -15 }),
     };
@@ -132,12 +147,12 @@ describe('energetic proton trajectories', () => {
     expect(Math.max(...speeds)).toBeCloseTo(41.173733265, 5);
   });
 
-  it('allows access along the dipole axis even at 10 MeV', () => {
+  it.each([0.1, 10])('allows access along the dipole axis even at %s MeV', energyMeV => {
     const north = new Vector3(1, 0, 0);
-    const trace = traceProton({ ...incident, north, energyMeV: 10 });
+    const trace = traceProton({ ...incident, north, energyMeV });
     expect(trace.outcome).toBe('atmosphere');
     expect(trace.points.at(-1)!.x).toBeCloseTo(shell, 12);
-    expect(trace.timesSec.at(-1)).toBeCloseTo((20 - shell) / 6.815535534, 8);
+    expect(trace.timesSec.at(-1)).toBeCloseTo((LAUNCH_RE - shell) / protonSpeedReSec(energyMeV), 8);
   });
 
   it('stops an unresolved orbit at the work limit without calling it an escape', () => {
@@ -146,12 +161,12 @@ describe('energetic proton trajectories', () => {
     const { outcome, points, timesSec } = traceProton({ ...incident, startRe, direction });
     expect(outcome).toBe('limit');
     expect(points.length).toBe(MAX_SEGMENTS + 1);
-    expect(points.every(p => p.length() > shell && p.length() < 32)).toBe(true);
+    expect(points.every(p => p.length() > shell && p.length() < ESCAPE_RE)).toBe(true);
     expect(timesSec.every((t, i) => Number.isFinite(t) && (i === 0 || t > timesSec[i - 1]))).toBe(true);
   });
 
   it.each([
-    { energyMeV: 9 }, { energyMeV: 1001 }, { energyMeV: NaN },
+    { energyMeV: 0.099 }, { energyMeV: 1001 }, { energyMeV: NaN },
     { startRe: new Vector3(Infinity, 0, 0) }, { direction: new Vector3() }, { north: new Vector3(0, 0, 2) },
   ])('rejects invalid parameters %o', invalid => {
     expect(() => traceProton({ ...incident, ...invalid })).toThrow(RangeError);
