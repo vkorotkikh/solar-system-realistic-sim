@@ -4,6 +4,7 @@ import { magnetopause, radiusAtCos, type Wind } from './boundary';
 import { EARTH_RADIUS_KM } from './field';
 import { createWindLayer } from './windLayer';
 
+const quiet: Wind = { speedKmS: 350, densityCm3: 5, bzNt: 3 };
 const typical: Wind = { speedKmS: 400, densityCm3: 5, bzNt: 0 };
 const storm: Wind = { speedKmS: 700, densityCm3: 20, bzNt: -15 };
 
@@ -54,7 +55,7 @@ describe('solar wind layer', () => {
           const wind = { speedKmS, densityCm3, bzNt };
           const boundary = magnetopause(wind);
           for (let frame = 0; frame < 4; frame++) {
-            time += 0.713;
+            time += 53;
             layer.update(wind, boundary, time, true);
             for (let i = 0; i < geometry.instanceCount; i++) {
               q.fromBufferAttribute(tail, i);
@@ -82,22 +83,51 @@ describe('solar wind layer', () => {
     expect(maxX).toBeLessThanOrEqual(96);
   });
 
-  it('advects along a constant-flux tube at the expected polar speed', () => {
+  it.each([1, 20, -1, -20])('moves straight rays at the stated km/s over a signed %d s interval', dt => {
+    const epoch = 850_765_432.125;
+    for (const wind of [quiet, typical, storm]) {
+      const { layer, geometry, head } = setup();
+      const boundary = magnetopause(wind);
+      layer.update(wind, boundary, epoch, false);
+      const first = head.clone();
+      layer.update(wind, boundary, epoch + dt, false);
+      let measured = 0;
+      let maxErrorKm = 0;
+      const delta = new Vector3(), initial = new Vector3();
+      for (let i = 0; i < geometry.instanceCount; i++) {
+        delta.fromBufferAttribute(head, i).sub(initial.fromBufferAttribute(first, i));
+        if (Math.abs(delta.x) > 90) continue; // recycled at Earth or the tail
+        delta.multiplyScalar(6371.2); // IGRF reference radius in km
+        delta.x += wind.speedKmS * dt; // wind points toward −X
+        maxErrorKm = Math.max(maxErrorKm, delta.length());
+        measured++;
+      }
+      expect(measured).toBeGreaterThan(0.95 * geometry.instanceCount);
+      expect(maxErrorKm).toBeLessThan(0.05); // Float32 positions out to 120 Re
+    }
+  });
+
+  it.each([1, 20, -1, -20])('advects along a constant-flux tube over a signed %d s interval', dt => {
     const { layer, geometry, head } = setup();
     const boundary = magnetopause(typical);
     const style = geometry.getAttribute('style');
-    const dt = 0.01;
-    layer.update(typical, boundary, 0, true);
+    const epoch = 850_765_432.125;
+    layer.update(typical, boundary, epoch, true);
     const first = head.clone();
-    layer.update(typical, boundary, dt, true);
-    const speed = 72 * typical.speedKmS / EARTH_RADIUS_KM;
+    layer.update(typical, boundary, epoch + dt, true);
+    const speed = typical.speedKmS / EARTH_RADIUS_KM;
     const p = new Vector3(), q = new Vector3();
     let maxSpeedError = 0;
     let maxFluxError = 0;
+    let slowestDayside = Infinity;
+    let fastestFlank = 0;
     for (let i = 0; i < geometry.instanceCount; i++) {
       p.fromBufferAttribute(first, i);
       q.fromBufferAttribute(head, i);
-      if (p.x < q.x) continue; // wrapped through the inlet
+      if (Math.abs(q.x - p.x) > 200) continue; // wrapped through the inlet
+      const localSpeed = p.distanceTo(q) / Math.abs(dt);
+      if (p.x > 0) slowestDayside = Math.min(slowestDayside, localSpeed);
+      if (Math.abs(p.x) < 5) fastestFlank = Math.max(fastestFlank, localSpeed);
       const theta0 = Math.acos(p.x / p.length());
       const theta = Math.acos(q.x / q.length());
       const polarSpeed = (theta - theta0) * (p.length() + q.length()) / (2 * dt);
@@ -109,6 +139,9 @@ describe('solar wind layer', () => {
       const tubeArea = (q.lengthSq() - surface ** 2) * Math.sin(theta) ** 2;
       maxFluxError = Math.max(maxFluxError, Math.abs(tubeArea - style.getZ(i) ** 2));
     }
+    // Only the polar component follows U sin θ. Total speed varies along the tube.
+    expect(slowestDayside).toBeLessThan(speed);
+    expect(fastestFlank).toBeGreaterThan(speed);
     expect(maxSpeedError).toBeLessThan(0.02);
     expect(maxFluxError).toBeLessThan(0.08); // equivalent upstream b² in Re²
   });
@@ -151,25 +184,52 @@ describe('solar wind layer', () => {
     layer.update(storm, magnetopause(storm), 1000, false);
     expect(head.getX(1)).toBe(start);
     expect(geometry.instanceCount).toBe(count * 4);
-    layer.update(storm, magnetopause(storm), 1000.01, false);
-    expect(start - head.getX(1)).toBeCloseTo(0.01 * storm.speedKmS * 72 / EARTH_RADIUS_KM, 5);
+    layer.update(storm, magnetopause(storm), 1001, false);
+    expect(start - head.getX(1)).toBeCloseTo(storm.speedKmS / EARTH_RADIUS_KM, 5);
+  });
+
+  it('applies a new speed from the change instant, including for rays hidden by lower density', () => {
+    const { layer, head } = setup();
+    const sparse = { ...storm, densityCm3: 1 };
+    layer.update(storm, magnetopause(storm), 0, false);
+    const first = head.clone();
+    layer.update(sparse, magnetopause(sparse), 10, false);
+    layer.update(quiet, magnetopause(quiet), 20, false);
+    layer.update(storm, magnetopause(storm), 30, false);
+    const expectedKm = 20 * storm.speedKmS + 10 * quiet.speedKmS;
+    for (const i of [1, 101, 1001]) {
+      expect((first.getX(i) - head.getX(i)) * EARTH_RADIUS_KM).toBeCloseTo(expectedKm, 1);
+    }
+  });
+
+  it.each([false, true])('keeps phase while hidden without uploading changed wind, field=%s', fieldOn => {
+    const visible = setup();
+    const hidden = setup();
+    const boundary = magnetopause(typical);
+    for (const { layer } of [visible, hidden]) layer.update(typical, boundary, 0, fieldOn);
+    const version = hidden.head.version;
+    hidden.layer.group.visible = false;
+    for (const { layer } of [visible, hidden]) {
+      layer.update(storm, magnetopause(storm), 20, !fieldOn);
+      layer.update(typical, boundary, 3500, fieldOn);
+    }
+    expect(hidden.head.version).toBe(version);
+    hidden.layer.group.visible = true;
+    hidden.layer.update(typical, boundary, 3500, fieldOn);
+    const count = visible.geometry.instanceCount * 3;
+    expect(hidden.head.array.slice(0, count)).toEqual(visible.head.array.slice(0, count));
   });
 
   it.each([false, true])('replays a steady wind across J2000 and reverse seeks, field=%s', fieldOn => {
-    const { layer, geometry, head } = setup();
+    const { layer, head } = setup();
     const boundary = magnetopause(typical);
-    const epoch = -213_486.5;
-    layer.update(typical, boundary, epoch, fieldOn, epoch * 3600);
+    const epoch = -768_551_400.5;
+    layer.update(typical, boundary, epoch, fieldOn, epoch);
     const start = head.clone();
-    for (const t of [epoch + 0.1, 0, 192_865.1, epoch]) {
-      layer.update(typical, boundary, t, fieldOn, t * 3600);
+    for (const t of [epoch + 0.1, 0, 31_557_600_000, -31_557_600_000, epoch]) {
+      layer.update(typical, boundary, t, fieldOn, t);
     }
-    let error = 0;
-    const p = new Vector3(), q = new Vector3();
-    for (let i = 0; i < geometry.instanceCount; i++) {
-      error = Math.max(error, p.fromBufferAttribute(start, i).distanceTo(q.fromBufferAttribute(head, i)));
-    }
-    expect(error).toBeLessThan(1e-5);
+    expect(head.array.findIndex((value, i) => value !== start.array[i])).toBe(-1);
   });
 
   it('reuses a single bounded mesh across modes and releases both GPU resources', () => {

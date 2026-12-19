@@ -21,7 +21,6 @@ export interface WindLayer {
 // Display limits only. Keep both ends of the stream visible at lunar distance.
 const SUNWARD = 96;
 const TAIL = -120;
-const DISPLAY_RATE = 72;
 const TRACERS_PER_DENSITY_UNIT = 96;
 const MAX_TRACERS = 30 * TRACERS_PER_DENSITY_UNIT;
 const STREAMS = 80;
@@ -50,8 +49,30 @@ class Streamline {
   readonly travel = new Float64Array(grid.length);
   start = 0;
   end = 0;
+  span = 0;
+  private periodSec = 0;
+  private anchorSec = 0;
+  private anchorPhase = 0;
 
   constructor(readonly impact: number) {}
+
+  setFlow(speedKmS: number, fieldOn: boolean, motionSec: number): void {
+    // Finish the previous flow up to this instant. Keep the same fraction
+    // of the journey when the boundary or the speed changes.
+    if (this.periodSec) {
+      this.anchorPhase = this.phaseAt(motionSec);
+      this.anchorSec = motionSec;
+    }
+    const stop = this.impact < 1 ? Math.sqrt(1 - this.impact ** 2) : TAIL;
+    this.span = fieldOn ? this.end - this.start : SUNWARD - stop;
+    this.periodSec = this.span * EARTH_RADIUS_KM / speedKmS;
+  }
+
+  phaseAt(motionSec: number): number {
+    // Reduce signed seconds before adding the seed phase, even on long seeks.
+    const elapsed = (motionSec - this.anchorSec) % this.periodSec;
+    return (this.anchorPhase + elapsed / this.periodSec) % 1;
+  }
 
   build(surfaceRho2: Float64Array): void {
     let lastRadius = 0;
@@ -200,20 +221,18 @@ export function createWindLayer(): WindLayer {
       z: Math.sin(phi),
       phase: random(),
       length: 2.2 + 2.6 * random(),
-      stop: b < 1 ? Math.sqrt(1 - b * b) : TAIL,
     };
   });
 
   let nose = 0;
   let alpha = 0;
-  let previousTime = 0;
+  let speedKmS = 0;
+  let renderedAt: number | undefined;
   let previousField: boolean | undefined;
   return {
     group,
     update(wind, boundary, motionSec, fieldOn) {
       const rebuild = fieldOn && (boundary.noseRe !== nose || boundary.alpha !== alpha);
-      const count = Math.round(wind.densityCm3 * TRACERS_PER_DENSITY_UNIT);
-      if (!rebuild && motionSec === previousTime && count === geometry.instanceCount && fieldOn === previousField) return;
       if (rebuild) {
         // Convert normal clearance to a radial offset on the flanks. For
         // Shue's shape, (dR/dθ)/R = α tan(θ/2). The grid is shared by all tubes.
@@ -227,18 +246,26 @@ export function createWindLayer(): WindLayer {
         alpha = boundary.alpha;
       }
 
-      // Only the signed display clock advects these illustrative tracers.
-      // Integrate increments to preserve phase across speed changes.
-      const travel = (motionSec - previousTime) * DISPLAY_RATE * wind.speedKmS / EARTH_RADIUS_KM;
-      previousTime = motionSec;
-      previousField = fieldOn;
+      // Share timing across all tracers in a tube, including those hidden
+      // by a lower density or by the layer checkbox.
+      const pathChanged = rebuild || fieldOn !== previousField;
+      if (pathChanged || speedKmS !== wind.speedKmS) {
+        speedKmS = wind.speedKmS;
+        previousField = fieldOn;
+        for (const stream of streams) stream.setFlow(speedKmS, fieldOn, motionSec);
+      }
+      if (!group.visible) {
+        renderedAt = undefined;
+        return;
+      }
+      const count = Math.round(wind.densityCm3 * TRACERS_PER_DENSITY_UNIT);
+      if (!pathChanged && motionSec === renderedAt && count === geometry.instanceCount) return;
+      renderedAt = motionSec;
       geometry.instanceCount = count;
       for (let i = 0; i < geometry.instanceCount; i++) {
-        const { stream, phase, length, y, z, stop } = particles[i];
-        const span = fieldOn ? stream.end - stream.start : SUNWARD - stop;
-        const progress = phase + travel / span;
-        particles[i].phase = progress - Math.floor(progress);
-        const front = span * particles[i].phase;
+        const { stream, phase, length, y, z } = particles[i];
+        const progress = phase + stream.phaseAt(motionSec);
+        const front = stream.span * (progress - Math.floor(progress));
         if (fieldOn) {
           stream.write(head, i, front, y, z);
           // Shorten near the nose where a long chord would cut through it.
