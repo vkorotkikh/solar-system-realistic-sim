@@ -5,6 +5,7 @@ import { createBeltLayer } from './belts';
 import { magnetopause } from './boundary';
 import { createMagneticFrame } from './frame';
 import { createFieldLayer } from './fieldLayer';
+import { createParticleClock } from './particleTiming';
 import { createProtonLayer } from './protonLayer';
 import { createLunarGuide } from './lunarGuide';
 import { lunarTransect } from './lunarTransect';
@@ -25,8 +26,9 @@ interface Options {
   moon?: Object3D;
   fittedMoon: () => boolean;
   getSimulationSeconds: () => number;
+  getPlaybackRate: () => number;
   solarWorkspace: () => boolean;
-  prepareOverlay: () => () => void;
+  prepareOverlay: (lunar: boolean) => () => void;
   followEarth: () => void;
   closeMobilePanel: () => void;
   signal: AbortSignal;
@@ -67,11 +69,14 @@ export function createMagnetosphere(options: Options) {
   const km = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
   const lines = input('lines'), clouds = input('belts'), wind = input('flow'), traces = input('traces');
   const measurements = {
+    protonSpeed: byId('proton-speed'), timing: byId('timing-note'), playback: byId('playback'),
     location: byId('location'), distance: byId('distance'), inside: byId('inside'),
     crossings: byId('crossings'), kinetic: byId('kinetic'),
     pressure: byId('pressure'), nose: byId('nose'), hits: byId('hits'), limit: byId('limit'),
     speed: byId('speed'), density: byId('density'), bz: byId('bz'), source: byId('source')
   };
+  const clock = createParticleClock();
+  const physical = panel.querySelector<HTMLInputElement>('input[name=mag-timing][value=physical]')!;
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let layers: ReturnType<typeof createLayers> | undefined;
   let restore: (() => void) | undefined;
@@ -97,18 +102,35 @@ export function createMagnetosphere(options: Options) {
     const spanRe = heightRe * Math.min(1, camera.aspect);
     frame.group.visible = spanRe < 500;
     const simulationSeconds = options.getSimulationSeconds();
-    const motionSec = reduceMotion.matches ? 0 : simulationSeconds / 3600;
+    const timing = reduceMotion.matches ? 'reduced' : physical.checked ? 'physical' : 'illustrative';
+    const motion = clock.sample(simulationSeconds, timing);
     const upstream = resolveWind(mode, mode === 'model' ? options.getSpeed() : null);
     const boundary = magnetopause(upstream);
     field.group.visible = fieldOn && lines.checked;
     belts.group.visible = fieldOn && clouds.checked;
-    flow.group.visible = wind.checked;
+    flow.group.visible = frame.group.visible && wind.checked;
     protons.group.visible = traces.checked;
     if (frame.group.visible && field.group.visible) field.update(frame.north, boundary);
-    if (frame.group.visible && belts.group.visible) belts.update(frame.north, boundary, motionSec, simulationSeconds);
-    if (frame.group.visible && flow.group.visible) flow.update(upstream, boundary, motionSec, fieldOn, simulationSeconds);
+    if (frame.group.visible && belts.group.visible) belts.update(frame.north, boundary, motion.bounce, simulationSeconds, motion.drift);
+    flow.update(upstream, boundary, motion.wind, fieldOn, simulationSeconds);
     // Hiding the tracks only changes the display. Keep the crossing count current.
-    protons.update(frame.north, boundary, motionSec, fieldOn, energy, simulationSeconds);
+    protons.update(frame.north, boundary, motion.proton, fieldOn, energy, simulationSeconds);
+    const { min, max } = protons.speedKmS;
+    const range = min === max ? km.format(min) : km.format(min) + '–' + km.format(max);
+    show(measurements.protonSpeed, range + ' km/s');
+    const rate = options.getPlaybackRate();
+    const badge = timing === 'reduced' ? 'Motion off' : timing === 'illustrative' ? 'Illustrative' : 'Physical';
+    if (measurements.playback.textContent !== badge) {
+      show(measurements.playback, badge);
+      measurements.playback.dataset.slow = String(timing !== 'physical');
+    }
+    show(measurements.timing, timing === 'reduced'
+      ? 'Your reduced motion preference holds tracer animation still. Orbits follow the clock.'
+      : timing === 'illustrative'
+        ? 'Wind runs 50× slower and protons 14,400× slower. Belt motion also slows. Speeds below show the physical values.'
+        : Math.abs(rate) > 1
+          ? 'Fast particles can cross the view between frames. Use Real time to follow them, or Illustrative for slower motion.'
+          : 'Particles follow the simulation clock. Fast protons can cross the view in seconds.');
     const { atmosphere, total, limit } = protons.counts;
     show(measurements.pressure, boundary.pressureNPa.toFixed(2) + ' nPa');
     show(measurements.nose, fieldOn ? boundary.noseRe.toFixed(2) + ' Rₑ' : 'No field');
@@ -214,10 +236,10 @@ export function createMagnetosphere(options: Options) {
   function enter() {
     if (layers) return;
     layers = createLayers(options);
-    restore = options.prepareOverlay();
+    const preset = new URL(location.href).searchParams.get('camera');
+    restore = options.prepareOverlay(preset === 'lunar');
     setActive(true);
     options.closeMobilePanel();
-    const preset = new URL(location.href).searchParams.get('camera');
     aim(preset === 'lunar' || preset === 'belts' ? preset : 'overview');
   }
 

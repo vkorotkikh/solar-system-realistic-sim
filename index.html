@@ -52,6 +52,14 @@
         </button>
         <template id="mag-sidebar">
           <section id="mag-panel" aria-labelledby="mag-heading">
+            <fieldset class="mag-timing" aria-describedby="mag-timing-note">
+              <legend>Particle timing</legend>
+              <div class="mag-choices">
+                <label><input type="radio" name="mag-timing" value="physical" checked>Physical</label>
+                <label><input type="radio" name="mag-timing" value="illustrative">Illustrative</label>
+              </div>
+              <p id="mag-timing-note"></p>
+            </fieldset>
             <h2 id="mag-heading">Earth to Moon</h2>
             <p id="mag-location"></p>
             <dl class="mag-ruler">
@@ -83,7 +91,8 @@
                 <label><input type="radio" name="mag-energy" value="100">100 MeV</label>
                 <label><input type="radio" name="mag-energy" value="1000">1 GeV</label>
               </div>
-              <p>Mixed samples 100 keV to 1 GeV for comparison. Pause and switch the field off to compare the same launches. Crossings count sample paths at 100 km altitude.</p>
+              <p>Proton speed · <strong id="mag-proton-speed"></strong></p>
+              <p>Mixed samples 100 keV to 1 GeV. These test paths approach from the Sun. Pause to compare the same launches with the field on and off.</p>
             </fieldset>
             <fieldset class="mag-layers">
               <legend>Visible layers</legend>
@@ -93,7 +102,7 @@
               <label><input id="mag-flow" type="checkbox" checked>Solar wind</label>
               <label><input id="mag-traces" type="checkbox" checked>Proton paths</label>
             </fieldset>
-            <p>Teal lines trace the dipole. The blue rim estimates where solar wind meets the magnetic field. Particle motion is illustrative. 1 Rₑ ≈ 6,371 km.</p>
+            <p>Teal lines trace the dipole. The blue rim estimates where solar wind meets the magnetic field. The wind bends around an idealized boundary. 1 Rₑ ≈ 6,371 km.</p>
             <button id="mag-exit" type="button">Turn off overlay</button>
           </section>
         </template>
@@ -644,6 +653,7 @@
         <div id="mag-marker" aria-hidden="true" hidden><span>Moon</span></div>
         <div class="mag-display">
           <span>Earth · Magnetosphere</span>
+          <span id="mag-playback"></span>
           <dl class="mag-measurements">
             <div><dt>Wind pressure</dt><dd id="mag-pressure"></dd></div>
             <div><dt>Dayside edge</dt><dd id="mag-nose"></dd></div>

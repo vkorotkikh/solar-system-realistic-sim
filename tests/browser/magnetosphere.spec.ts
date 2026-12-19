@@ -133,7 +133,7 @@ test('Earth magnetosphere compares proton energies and zooms through lunar and s
   await expect(page.locator('#status-zoom')).toContainText('km', { timeout: 60_000 });
   await expect(page.locator('#status-focus')).toHaveText('Following · Earth');
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('#time-scale')).toHaveAttribute('aria-valuetext', '+1 h/s');
+  await expect(page.locator('#time-scale')).toHaveAttribute('aria-valuetext', 'Real time');
   await expect(page.locator('#mag-source')).toContainText('unavailable');
   await expect(page.locator('#mag-nose')).toHaveText('10.90 Rₑ');
   await expect(page.locator('#toggle-realistic-scale')).toBeChecked();

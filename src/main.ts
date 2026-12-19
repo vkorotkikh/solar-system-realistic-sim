@@ -113,7 +113,7 @@ import {
 } from './frontend/app/sceneSetup';
 import { createTextureManager } from './frontend/app/textureManager';
 import { warmupRenderer } from './frontend/app/rendererWarmup';
-import { createTimeController } from './frontend/app/timeController';
+import { createTimeController, PULSE_REPLAY_SECONDS_PER_SEC, REAL_TIME_DAYS_PER_SEC } from './frontend/app/timeController';
 import { createSunController } from './sunController';
 import { generateKuiperBelt } from './sim/kuiperBelt';
 import { createKuiperBeltUpdater } from './frontend/features/asteroids/kuiperBeltUpdater';
@@ -1889,14 +1889,19 @@ const magnetosphere = ownDisposable(createMagnetosphere({
   getSpeed: sunCtrl.getSolarWindSpeedKmS,
   radiusAu: MAGNETIC_RADIUS_KM / AU_KM,
   getSimulationSeconds: () => (simState.julianDate - J2000_JD) * 86400,
+  getPlaybackRate: () => simState.paused ? 0 : simState.timeScaleDaysPerSec * 86400,
   solarWorkspace: () => !earthView?.active,
   closeMobilePanel() {
     if (dom.controlPanel.getAttribute('aria-modal') === 'true') panelController.setOpen(false);
   },
-  prepareOverlay() {
+  prepareOverlay(lunar) {
     const rate = simState.timeScaleDaysPerSec;
+    // At the default planetary rate a proton completes many flights per
+    // frame. Start at real time, or the slowest reverse stop. Only the
+    // dedicated lunar link starts at orbital timescale.
+    const particleRate = rate < 0 ? -PULSE_REPLAY_SECONDS_PER_SEC * REAL_TIME_DAYS_PER_SEC : REAL_TIME_DAYS_PER_SEC;
     const restoreRate = Math.abs(rate) > 1 / 24
-      ? timeController.useTemporaryRate(Math.sign(rate) / 24, 'hours') : null;
+      ? timeController.useTemporaryRate(lunar ? Math.sign(rate) / 24 : particleRate, 'hours') : null;
     const scale = dom.toggleRealisticScale;
     const priorScale = scale.checked;
     const priorMoons = dom.toggleMoons.checked;

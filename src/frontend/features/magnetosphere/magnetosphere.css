@@ -210,3 +210,9 @@
   #mag-hud { position: absolute; inset: 0; pointer-events: none; }
   #mag-hud .mag-actions { pointer-events: auto; }
 }
+
+#mag-panel .mag-timing { margin: 0 0 16px; }
+#mag-proton-speed { color: #ffadbb; font-variant-numeric: tabular-nums; }
+#mag-playback { float: right; color: #a4e9e6; font-size: .77rem; margin-left: 8px; }
+#mag-playback[data-slow=true] { color: #ffca88; }
+.mag-display .mag-measurements { clear: both; }
