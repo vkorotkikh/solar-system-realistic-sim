@@ -14,21 +14,22 @@ import { EARTH_RADIUS_KM } from './field';
 
 export interface WindLayer {
   readonly group: Group;
-  update(wind: Wind, boundary: Boundary, timeSec: number, fieldOn: boolean): void;
+  update(wind: Wind, boundary: Boundary, motionSec: number, fieldOn: boolean, simulationSeconds?: number): void;
   dispose(): void;
 }
 
-const SUNWARD = 28;
-const TAIL = -36;
+// Display limits only. Keep both ends of the stream visible at lunar distance.
+const SUNWARD = 96;
+const TAIL = -120;
 const DISPLAY_RATE = 72;
 const TRACERS_PER_DENSITY_UNIT = 96;
 const MAX_TRACERS = 30 * TRACERS_PER_DENSITY_UNIT;
 const STREAMS = 80;
 const CLEARANCE = 0.18; // Re, covers finite stroke width and chord interpolation
 const DH = 0.025;
-// h = −5.4 … 3.6 brackets the visible X range for the admitted inputs.
-const grid = Array.from({ length: 1 + 9 / DH }, (_, i) => {
-  const h = -5.4 + i * DH;
+// h = −6.25 … 3.75 brackets both limits even on the innermost tube.
+const grid = Array.from({ length: 1 + 10 / DH }, (_, i) => {
+  const h = -6.25 + i * DH;
   return { cosTheta: -Math.tanh(h), cosh: Math.cosh(h), sinh: Math.sinh(h), tanHalf: Math.exp(h) };
 });
 
@@ -124,8 +125,15 @@ function windMaterial(): ShaderMaterial {
 
         vec3 radial = normalize(mat3(modelViewMatrix) * vec3(0.0, head.yz));
         float overlap = abs(dot(radial, view)) * smoothstep(0.0, 0.36, 1.0 - style.z / length(head.yz));
-        float fade = smoothstep(0.0, 3.0, min(${SUNWARD.toFixed(1)} - head.x, head.x - (${TAIL.toFixed(1)})));
-        if (!isOrthographic) fade *= smoothstep(2.5, 9.0, height / unit);
+        // Match the magnetopause taper in the tail. Hide the loop across
+        // both ends and let the stream disappear at interplanetary scales.
+        float fade = smoothstep(${TAIL.toFixed(1)}, -32.0, head.x)
+                   * (1.0 - smoothstep(56.0, ${SUNWARD.toFixed(1)}, head.x));
+        float heightRe = height / unit;
+        if (!isOrthographic) fade *= smoothstep(2.5, 9.0, heightRe);
+        fade *= 1.0 - smoothstep(110.0, 260.0, heightRe);
+        // Nearly end-on trails would read as a cloud of flickering dots.
+        fade *= smoothstep(0.02, 0.3, length(perp) / max(1e-10, length(b.xyz - a.xyz)));
         vLight = style.y * fade * (1.0 - 0.95 * smoothstep(0.25, 0.96, overlap));
         vUv = position.xy;
       }
@@ -135,14 +143,17 @@ function windMaterial(): ShaderMaterial {
       varying float vLight;
       void main() {
         float t = vUv.x;
-        float w = vUv.y / (0.55 + 0.45 * t);
+        // At lunar zoom the bright core can be narrower than one pixel.
+        // Spread its light inside the existing quad to reduce shimmer.
+        float spread = 1.0 + 0.85 * smoothstep(0.5, 1.6, fwidth(vUv.y));
+        float w = vUv.y / ((0.55 + 0.45 * t) * spread);
         float core = exp(-10.0 * w * w);
         float glow = exp(-3.0 * w * w);
         float headGlow = exp(-130.0 * (t - 0.89) * (t - 0.89));
         float alpha = (core + 0.30 * glow) * (0.51 * t * sqrt(t) + 0.43 * headGlow)
                     * (1.0 - smoothstep(0.92, 1.0, t));
         vec3 gold = mix(vec3(1.0, 0.29, 0.036), vec3(1.0, 0.70, 0.27), t * core);
-        gl_FragColor = vec4(gold, min(1.0, alpha * vLight));
+        gl_FragColor = vec4(gold, min(1.0, alpha * vLight / spread));
         #include <colorspace_fragment>
       }
     `,
@@ -187,7 +198,7 @@ export function createWindLayer(): WindLayer {
       y: Math.cos(phi),
       z: Math.sin(phi),
       phase: random(),
-      length: 0.83 + 1.0 * random(),
+      length: 2.2 + 2.6 * random(),
       stop: b < 1 ? Math.sqrt(1 - b * b) : TAIL,
     };
   });
@@ -198,10 +209,10 @@ export function createWindLayer(): WindLayer {
   let previousField: boolean | undefined;
   return {
     group,
-    update(wind, boundary, timeSec, fieldOn) {
+    update(wind, boundary, motionSec, fieldOn) {
       const rebuild = fieldOn && (boundary.noseRe !== nose || boundary.alpha !== alpha);
       const count = Math.round(wind.densityCm3 * TRACERS_PER_DENSITY_UNIT);
-      if (!rebuild && timeSec === previousTime && count === geometry.instanceCount && fieldOn === previousField) return;
+      if (!rebuild && motionSec === previousTime && count === geometry.instanceCount && fieldOn === previousField) return;
       if (rebuild) {
         // Convert normal clearance to a radial offset on the flanks. For
         // Shue's shape, (dR/dθ)/R = α tan(θ/2). The grid is shared by all tubes.
@@ -215,9 +226,10 @@ export function createWindLayer(): WindLayer {
         alpha = boundary.alpha;
       }
 
-      // Integrate increments so a speed change does not re-time the entire animation.
-      const travel = (timeSec - previousTime) * DISPLAY_RATE * wind.speedKmS / EARTH_RADIUS_KM;
-      previousTime = timeSec;
+      // Only the signed display clock advects these illustrative tracers.
+      // Integrate increments to preserve phase across speed changes.
+      const travel = (motionSec - previousTime) * DISPLAY_RATE * wind.speedKmS / EARTH_RADIUS_KM;
+      previousTime = motionSec;
       previousField = fieldOn;
       geometry.instanceCount = count;
       for (let i = 0; i < geometry.instanceCount; i++) {
@@ -226,11 +238,15 @@ export function createWindLayer(): WindLayer {
         const progress = phase + travel / span;
         particles[i].phase = progress - Math.floor(progress);
         const front = span * particles[i].phase;
-        const back = Math.max(0, front - length);
         if (fieldOn) {
           stream.write(head, i, front, y, z);
+          // Shorten near the nose where a long chord would cut through it.
+          const x = head.getX(i);
+          const stretch = Math.min(1, Math.max(0, (Math.abs(x) - 16) / 20));
+          const back = Math.max(0, front - length * (0.38 + 0.62 * stretch));
           stream.write(tail, i, back, y, z);
         } else {
+          const back = Math.max(0, front - length);
           head.setXYZ(i, SUNWARD - front, y * stream.impact, z * stream.impact);
           tail.setXYZ(i, SUNWARD - back, y * stream.impact, z * stream.impact);
         }

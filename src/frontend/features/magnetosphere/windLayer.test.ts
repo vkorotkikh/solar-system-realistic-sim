@@ -27,8 +27,11 @@ describe('solar wind layer', () => {
     let downstream = 0;
     for (let i = 0; i < geometry.instanceCount; i++) {
       const sideways = Math.abs(head.getZ(i) - tail.getZ(i));
-      if (head.getX(i) > 20) incident++;
-      if (head.getX(i) < -20) downstream++;
+      // Long strokes on both sides of lunar distance. Exclude inlet
+      // strokes while they are still growing into the visible volume.
+      const dx = tail.getX(i) - head.getX(i);
+      if (head.getX(i) > 65 && dx > 2) incident++;
+      if (head.getX(i) < -65 && dx > 2) downstream++;
       if (sideways > 0.3) curved++;
     }
     expect(incident).toBeGreaterThan(10);
@@ -73,8 +76,10 @@ describe('solar wind layer', () => {
       }
     }
     expect(minClearance).toBeGreaterThan(0);
-    expect(minX).toBeGreaterThanOrEqual(-36);
-    expect(maxX).toBeLessThanOrEqual(28);
+    expect(minX).toBeGreaterThanOrEqual(-120);
+    expect(minX).toBeLessThan(-119);
+    expect(maxX).toBeGreaterThan(95);
+    expect(maxX).toBeLessThanOrEqual(96);
   });
 
   it('advects along a constant-flux tube at the expected polar speed', () => {
@@ -136,17 +141,35 @@ describe('solar wind layer', () => {
   it('scales speed and particle count independently with no phase jump or paused upload', () => {
     const { layer, geometry, head } = setup();
     const boundary = magnetopause(typical);
-    layer.update(typical, boundary, 1000, false);
+    layer.update(typical, boundary, 1000, false, 3_600_000);
     const count = geometry.instanceCount;
     const version = head.version;
     const start = head.getX(1);
-    layer.update(typical, boundary, 1000, false);
+    // Reduced motion also freezes the display clock while TDB advances.
+    layer.update(typical, boundary, 1000, false, 3_610_000);
     expect(head.version).toBe(version);
     layer.update(storm, magnetopause(storm), 1000, false);
     expect(head.getX(1)).toBe(start);
     expect(geometry.instanceCount).toBe(count * 4);
     layer.update(storm, magnetopause(storm), 1000.01, false);
     expect(start - head.getX(1)).toBeCloseTo(0.01 * storm.speedKmS * 72 / EARTH_RADIUS_KM, 5);
+  });
+
+  it.each([false, true])('replays a steady wind across J2000 and reverse seeks, field=%s', fieldOn => {
+    const { layer, geometry, head } = setup();
+    const boundary = magnetopause(typical);
+    const epoch = -213_486.5;
+    layer.update(typical, boundary, epoch, fieldOn, epoch * 3600);
+    const start = head.clone();
+    for (const t of [epoch + 0.1, 0, 192_865.1, epoch]) {
+      layer.update(typical, boundary, t, fieldOn, t * 3600);
+    }
+    let error = 0;
+    const p = new Vector3(), q = new Vector3();
+    for (let i = 0; i < geometry.instanceCount; i++) {
+      error = Math.max(error, p.fromBufferAttribute(start, i).distanceTo(q.fromBufferAttribute(head, i)));
+    }
+    expect(error).toBeLessThan(1e-5);
   });
 
   it('reuses a single bounded mesh across modes and releases both GPU resources', () => {
