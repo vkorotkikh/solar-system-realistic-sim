@@ -3,56 +3,67 @@ import {
   Points, ShaderMaterial, Vector3,
 } from 'three';
 import type { Boundary } from './boundary';
-import { MAX_SEGMENTS, traceProton, type ProtonTrace } from './protons';
+import { BEAM_COUNT, protonLaunch, type ProtonEnergy } from './protonSpectrum';
+import { ESCAPE_RE, LAUNCH_RE, MAX_SEGMENTS, protonSpeedReSec, traceProton, type ProtonTrace } from './protons';
 
 export interface ProtonLayer {
   readonly group: Group;
   readonly counts: Readonly<{ total: number; atmosphere: number; escaped: number; limit: number }>;
-  update(north: Vector3, boundary: Boundary, timeSec: number, fieldOn: boolean, energyMeV: number): void;
+  update(
+    north: Vector3, boundary: Boundary, motionSec: number, fieldOn: boolean,
+    energy: ProtonEnergy, simulationSeconds?: number,
+  ): void;
   dispose(): void;
 }
 
-// Fixed impact parameters (y,z) in Re. Five rays intersect the atmosphere in the
-// straight-line control. These are illustrative examples, not a flux sample.
-const STARTS = [
-  [1.3, -4.1], [-0.9, -2.65], [0.45, -1.55],
-  [-0.28, -0.83], [0.54, -0.41], [0, 0], [-0.5, 0.42], [0.34, 0.84],
-  [-0.7, 1.55], [1.1, 2.65], [-1.35, 4.1],
-].map(([y, z]) => new Vector3(20, y, z));
-const INCIDENT = new Vector3(-1, 0, 0);
+const SLOT_SECONDS = 4 * 3600;
 const SLOWDOWN = 4;
-const RETRACE_ANGLE_RAD = 0.1 * Math.PI / 180;
+const MARKER_SPACING_RE = 32;
+// Allow two full ballistic chords plus all of the solver's ≤ 0.01 r steps.
+const MAX_MARKERS_PER_RAY = Math.ceil((4 + 0.01 * MAX_SEGMENTS) * ESCAPE_RE / MARKER_SPACING_RE);
+const EXTRA_SEGMENTS_PER_RAY = 512;
 
-function protonMaterial(bead: boolean): ShaderMaterial {
+function protonMaterial(bead: boolean, visibility: Float32Array): ShaderMaterial {
   return new ShaderMaterial({
     transparent: true,
     depthWrite: false,
+    toneMapped: false,
     blending: AdditiveBlending,
-    uniforms: { pixelRatio: { value: 1 } },
+    uniforms: { pixelRatio: { value: 1 }, visibility: { value: visibility } },
     defines: bead ? { BEAD: 1 } : {},
     vertexShader: `
       uniform float pixelRatio;
+      uniform float visibility[${BEAM_COUNT}];
+      attribute float rayIndex;
       varying vec3 localRe;
+      varying float intensity;
       void main() {
         localRe = position;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        float depth = isOrthographic ? 1.0 : length(modelViewMatrix[3].xyz);
+        float heightRe = 2.0 * depth / (projectionMatrix[1][1] * length(modelViewMatrix[0].xyz));
+        intensity = visibility[int(rayIndex)] * (1.0 - smoothstep(180.0, 450.0, heightRe));
         #ifdef BEAD
-          gl_PointSize = 16.0 * pixelRatio;
+          gl_PointSize = mix(16.0, 9.0, smoothstep(30.0, 120.0, heightRe)) * pixelRatio;
         #endif
       }
     `,
     fragmentShader: `
       varying vec3 localRe;
+      varying float intensity;
       void main() {
-        float fade = 1.0 - smoothstep(15.0, 21.0, length(localRe));
-        vec3 coral = vec3(1.0, 0.085, 0.19);
+        // Fade in local Earth radii, independently of the observer's angle.
+        float rRe = length(localRe);
+        float fade = intensity * (1.0 - smoothstep(52.0, ${LAUNCH_RE.toFixed(1)}, rRe));
+        vec3 coral = vec3(1.0, 0.059, 0.19);
         #ifdef BEAD
           float r = length(gl_PointCoord * 2.0 - 1.0);
           float core = 1.0 - smoothstep(0.08, 0.28, r);
           float glow = 0.72 * exp(-5.5 * r * r);
           gl_FragColor = vec4(mix(coral, vec3(1.0, 0.77, 0.68), core), fade * min(1.0, glow + core));
         #else
-          gl_FragColor = vec4(coral, 0.64 * fade);
+          float strength = mix(0.62, 0.32, smoothstep(15.0, 65.0, rRe));
+          gl_FragColor = vec4(coral, strength * fade);
         #endif
         #include <colorspace_fragment>
       }
@@ -75,87 +86,133 @@ function sample(trace: ProtonTrace, ageSec: number, out: Vector3): Vector3 {
   return out.lerpVectors(points[lo], points[hi], t);
 }
 
+function allocateBatch(geometry: BufferGeometry, capacity: number) {
+  const positions = new BufferAttribute(new Float32Array(3 * capacity), 3).setUsage(DynamicDrawUsage);
+  const rayIndices = new BufferAttribute(new Uint8Array(capacity), 1).setUsage(DynamicDrawUsage);
+  geometry.setAttribute('position', positions);
+  geometry.setAttribute('rayIndex', rayIndices);
+  geometry.setDrawRange(0, 0);
+  return {
+    positions,
+    rayIndices,
+    upload(count: number) {
+      geometry.setDrawRange(0, count);
+      for (const attribute of [positions, rayIndices]) {
+        attribute.clearUpdateRanges();
+        attribute.addUpdateRange(0, count * attribute.itemSize);
+        attribute.needsUpdate = true;
+      }
+    },
+  };
+}
+
 export function createProtonLayer(): ProtonLayer {
   const group = new Group();
   group.name = 'energetic-protons';
-  const counts = { total: STARTS.length, atmosphere: 0, escaped: 0, limit: 0 };
-  const paths = new LineSegments(new BufferGeometry(), protonMaterial(false));
-  const beads = new Points(new BufferGeometry(), protonMaterial(true));
-  const vertices = new BufferAttribute(new Float32Array(6 * MAX_SEGMENTS * STARTS.length), 3);
-  const markers = new BufferAttribute(new Float32Array(3 * STARTS.length), 3);
+  const counts = { total: BEAM_COUNT, atmosphere: 0, escaped: 0, limit: 0 };
+  const visibility = new Float32Array(BEAM_COUNT);
+  const paths = new LineSegments(new BufferGeometry(), protonMaterial(false, visibility));
+  const beads = new Points(new BufferGeometry(), protonMaterial(true, visibility));
+  const vertices = allocateBatch(paths.geometry, 2 * (MAX_SEGMENTS + EXTRA_SEGMENTS_PER_RAY) * BEAM_COUNT);
+  const markers = allocateBatch(beads.geometry, MAX_MARKERS_PER_RAY * BEAM_COUNT);
   paths.name = 'Proton paths';
   beads.name = 'Proton markers';
-  paths.geometry.setAttribute('position', vertices.setUsage(DynamicDrawUsage));
-  paths.geometry.setDrawRange(0, 0);
-  beads.geometry.setAttribute('position', markers.setUsage(DynamicDrawUsage));
-  beads.geometry.setDrawRange(0, 0);
   beads.onBeforeRender = renderer => { beads.material.uniforms.pixelRatio.value = renderer.getPixelRatio(); };
   // Both batches follow Earth. Avoid stale culling bounds when changing the field.
   paths.frustumCulled = beads.frustumCulled = false;
   group.add(paths, beads);
 
-  const traces: ProtonTrace[] = [];
-  const ages = new Float64Array(STARTS.length);
+  const rays: { launchSec: number; trace: ProtonTrace; speed: number }[] = [];
   const position = new Vector3();
   const lastNorth = new Vector3();
   let lastNose = 0;
   let lastAlpha = 0;
-  let lastEnergy = NaN;
+  let lastEnergy: ProtonEnergy | undefined;
   let lastField = false;
-  let lastTime = 0;
+  let lastMotion = 0;
+  let lastSimulation = 0;
 
   return {
     group,
     counts,
-    update(north, boundary, timeSec, fieldOn, energyMeV) {
-      const reset = lastField !== fieldOn || lastEnergy !== energyMeV;
-      const retrace = reset || (fieldOn && (
-        lastNose !== boundary.noseRe || lastAlpha !== boundary.alpha
-        || lastNorth.distanceToSquared(north) >= RETRACE_ANGLE_RAD ** 2
+    update(north, boundary, motionSec, fieldOn, energy, simulationSeconds = 0) {
+      const retrace = lastField !== fieldOn || lastEnergy !== energy || (fieldOn && (
+        lastNose !== boundary.noseRe || lastAlpha !== boundary.alpha || !lastNorth.equals(north)
       ));
-      if (!retrace && timeSec === lastTime) return;
+      if (!retrace && motionSec === lastMotion && simulationSeconds === lastSimulation) return;
 
-      if (retrace) {
+      // A ray's incident conditions remain fixed for one staggered slot. Fade
+      // through zero at replacement, so even a different outcome never draws
+      // a fictitious interpolated orbit. Use absolute epochs for reverse/seek.
+      let changed = false;
+      for (let i = 0; i < BEAM_COUNT; i++) {
+        const offset = (i + 0.5) / BEAM_COUNT;
+        const cycle = simulationSeconds / SLOT_SECONDS + offset;
+        const slot = Math.floor(cycle);
+        const phase = cycle - slot;
+        const f = Math.min(1, 8 * Math.min(phase, 1 - phase));
+        visibility[i] = f * f * (3 - 2 * f);
+        const launchSec = (slot - offset) * SLOT_SECONDS;
+        if (!retrace && rays[i].launchSec === launchSec) continue;
+        const launch = protonLaunch(i, energy, launchSec);
+        const trace = traceProton({ ...launch, north, boundary, fieldOn });
+        rays[i] = { launchSec, trace, speed: protonSpeedReSec(launch.energyMeV) };
+        changed = true;
+      }
+      lastSimulation = simulationSeconds;
+
+      if (changed) {
         counts.atmosphere = counts.escaped = counts.limit = 0;
         let n = 0;
-        for (let i = 0; i < STARTS.length; i++) {
-          const trace = traceProton({ startRe: STARTS[i], direction: INCIDENT, energyMeV, north, boundary, fieldOn });
-          traces[i] = trace;
+        for (let i = 0; i < rays.length; i++) {
+          const { trace, speed } = rays[i];
           counts[trace.outcome]++;
-          for (let j = 1; j < trace.points.length; j++) {
-            trace.points[j - 1].toArray(vertices.array, 3 * n++);
-            trace.points[j].toArray(vertices.array, 3 * n++);
+          // A single long drift can extend behind the camera and vanish
+          // entirely on some WebGL drivers. Split collinear spans at ~1 Re.
+          // Bounding the splits by total flight time also covers long turns.
+          const { points, timesSec } = trace;
+          const step = Math.max(1 / speed, timesSec[timesSec.length - 1] / EXTRA_SEGMENTS_PER_RAY);
+          const first = n;
+          for (let j = 1; j < points.length; j++) {
+            const pieces = Math.ceil((timesSec[j] - timesSec[j - 1]) / step);
+            points[j - 1].toArray(vertices.positions.array, 3 * n++);
+            for (let k = 1; k < pieces; k++) {
+              position.lerpVectors(points[j - 1], points[j], k / pieces);
+              position.toArray(vertices.positions.array, 3 * n++);
+              position.toArray(vertices.positions.array, 3 * n++);
+            }
+            points[j].toArray(vertices.positions.array, 3 * n++);
           }
+          vertices.rayIndices.array.fill(i, first, n);
         }
-        paths.geometry.setDrawRange(0, n);
-        vertices.clearUpdateRanges();
-        vertices.addUpdateRange(0, n * 3);
-        vertices.needsUpdate = true;
+        vertices.upload(n);
         lastNorth.copy(north);
         lastNose = boundary.noseRe;
         lastAlpha = boundary.alpha;
         lastField = fieldOn;
-        lastEnergy = energyMeV;
+        lastEnergy = energy;
       }
 
-      // Keep elapsed flight time across retraces. Using absolute time modulo
-      // a changing duration would make the markers jump as Earth rotates.
-      const dt = (timeSec - lastTime) / SLOWDOWN;
-      for (let i = 0; i < traces.length; i++) {
-        const trace = traces[i];
+      if (!changed && motionSec === lastMotion) return;
+      // Repeat time-of-flight markers along each ray for visibility at belt
+      // scale. A common spatial interval keeps incident motion continuous
+      // when the magnetic exit point moves.
+      let count = 0;
+      for (let i = 0; i < rays.length; i++) {
+        const { trace, speed } = rays[i];
         const duration = trace.timesSec[trace.timesSec.length - 1];
-        if (reset) {
-          // Stagger neighboring paths across the bright part of their first pass.
-          const phase = ((i * 7) % STARTS.length + 0.5) / STARTS.length;
-          ages[i] = duration * (0.1 + 0.65 * phase);
+        const interval = MARKER_SPACING_RE / speed;
+        const cycle = motionSec / (SLOWDOWN * interval) + ((i * 7) % BEAM_COUNT + 0.5) / BEAM_COUNT;
+        const phase = cycle - Math.floor(cycle);
+        for (let j = 0; j < MAX_MARKERS_PER_RAY; j++) {
+          const age = (j + phase) * interval;
+          if (age >= duration) break;
+          sample(trace, age, position).toArray(markers.positions.array, 3 * count);
+          markers.rayIndices.setX(count++, i);
         }
-        ages[i] = (ages[i] + dt) % duration;
-        if (ages[i] < 0) ages[i] += duration;
-        sample(trace, ages[i], position).toArray(markers.array, 3 * i);
       }
-      lastTime = timeSec;
-      beads.geometry.setDrawRange(0, traces.length);
-      markers.needsUpdate = true;
+      lastMotion = motionSec;
+      markers.upload(count);
     },
     dispose() {
       group.removeFromParent();
@@ -164,7 +221,7 @@ export function createProtonLayer(): ProtonLayer {
       paths.material.dispose();
       beads.geometry.dispose();
       beads.material.dispose();
-      traces.length = 0;
+      rays.length = 0;
     },
   };
 }
