@@ -162,6 +162,7 @@ export function createMagnetosphere(options: Options) {
     if (!layers) return;
     options.followEarth();
     lunar = view === 'lunar';
+    syncUrl(true, view);
     const { frame } = layers;
     frame.align();
     frame.group.getWorldPosition(controls.target);
@@ -197,9 +198,16 @@ export function createMagnetosphere(options: Options) {
     launch.querySelector('span')!.textContent = active ? 'On' : 'Off';
     hud.hidden = !active;
     launch.parentElement!.scrollTop = 0;
+    if (!active) syncUrl(false);
+  }
+
+  function syncUrl(active: boolean, view?: 'overview' | 'belts' | 'lunar') {
     const url = new URL(location.href);
     if (active && !url.searchParams.has('view')) url.searchParams.set('view', 'magnetosphere');
-    if (!active && url.searchParams.get('view') === 'magnetosphere') url.searchParams.delete('view');
+    if (url.searchParams.get('view') !== 'magnetosphere') return;
+    if (!active) url.searchParams.delete('view');
+    if (view === 'lunar' || view === 'belts') url.searchParams.set('camera', view);
+    else if (['lunar', 'belts'].includes(url.searchParams.get('camera') ?? '')) url.searchParams.delete('camera');
     if (url.href !== location.href) history.replaceState(history.state, '', url);
   }
 
@@ -209,7 +217,8 @@ export function createMagnetosphere(options: Options) {
     restore = options.prepareOverlay();
     setActive(true);
     options.closeMobilePanel();
-    aim('overview');
+    const preset = new URL(location.href).searchParams.get('camera');
+    aim(preset === 'lunar' || preset === 'belts' ? preset : 'overview');
   }
 
   function leave() {
