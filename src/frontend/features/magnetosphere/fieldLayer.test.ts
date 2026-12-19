@@ -1,4 +1,7 @@
-import { Group, Mesh, Vector3, type BufferAttribute, type BufferGeometry, type ShaderMaterial } from 'three';
+import {
+  Group, Mesh, OrthographicCamera, PerspectiveCamera, Scene, Vector3, Vector4,
+  type BufferAttribute, type BufferGeometry, type ShaderMaterial, type WebGLRenderer,
+} from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { insideMagnetopause, magnetopause, radiusAtCos } from './boundary';
 import { dipoleFieldNt } from './field';
@@ -55,19 +58,92 @@ describe('Earth magnetic field geometry', () => {
     const points = surface.geometry.getAttribute('position');
     const normals = surface.geometry.getAttribute('normal');
     const p = new Vector3(), n = new Vector3();
-    let minX = Infinity, maxX = -Infinity, maxError = 0, minDot = Infinity;
+    let minX = Infinity, maxX = -Infinity, maxError = 0, minDot = Infinity, maxGap = 0;
     for (let i = 0; i < points.count; ++i) {
       p.fromBufferAttribute(points, i);
       n.fromBufferAttribute(normals, i).normalize();
+      if (i) maxGap = Math.max(maxGap, Math.abs(points.getX(i - 1) - p.x));
       minX = Math.min(minX, p.x);
       maxX = Math.max(maxX, p.x);
       maxError = Math.max(maxError, Math.abs(p.length() - radiusAtCos(boundary, p.x / p.length())));
       minDot = Math.min(minDot, p.dot(n));
     }
     expect(maxX).toBeCloseTo(boundary.noseRe, 5);
-    expect(minX).toBeCloseTo(-36, 4);
+    expect(minX).toBeCloseTo(-120, 4);
+    expect(maxGap).toBeLessThan(5);
     expect(maxError).toBeLessThan(1e-5);
     expect(minDot).toBeGreaterThan(0);
+    const index = surface.geometry.index!;
+    let capTriangles = 0;
+    for (let i = 0; i < index.count; i += 3) {
+      if ([0, 1, 2].every(j => points.getX(index.getX(i + j)) === minX)) capTriangles++;
+    }
+    expect(capTriangles).toBe(0);
+    layer.dispose();
+  });
+
+  it('tapers the outer dipole and measures clipping as a fraction of the local boundary', () => {
+    const { layer, lines } = fixture();
+    layer.update(new Vector3(-0.55, 0, 1).normalize(), storm);
+    const points = lines.geometry.getAttribute('position');
+    const margins = lines.geometry.getAttribute('aInside');
+    const style = lines.geometry.getAttribute('uv');
+    const p = new Vector3();
+    let faded = 0, maxError = 0;
+    const peaks = [0, 0, 0];
+    for (let i = 0; i < points.count; i += 2) {
+      p.fromBufferAttribute(points, i).applyQuaternion(lines.quaternion);
+      const r = p.length();
+      const clearance = 1 - r / radiusAtCos(storm, p.x / r);
+      if (clearance > 0 && clearance < 0.25) {
+        maxError = Math.max(maxError, Math.abs(margins.getX(i) - clearance));
+        faded++;
+      }
+      if (r <= 10) peaks[0] = Math.max(peaks[0], style.getY(i));
+      if (r >= 21) peaks[1] = Math.max(peaks[1], style.getY(i));
+      if (r >= 30) peaks[2] = Math.max(peaks[2], style.getY(i));
+    }
+    expect(faded).toBeGreaterThan(100);
+    expect(maxError).toBeLessThan(1e-6);
+    expect(peaks[0]).toBe(1);
+    expect(peaks[1]).toBeCloseTo(0.5, 1);
+    expect(peaks[2]).toBeGreaterThan(0);
+    expect(peaks[2]).toBeLessThan(0.03);
+    layer.dispose();
+  });
+
+  it('resolves the lunar view, then fades the lines before the boundary as the camera recedes', () => {
+    const { layer, lines, surface } = fixture();
+    const scene = new Scene().add(layer.group);
+    const re = 4.26e-5;
+    layer.group.scale.setScalar(re);
+    layer.group.position.set(1, 0, 0.1);
+    layer.update(new Vector3(0, 0, 1), quiet);
+    scene.updateMatrixWorld();
+    const renderer = {
+      getPixelRatio: () => 2,
+      getCurrentViewport: (viewport: Vector4) => viewport.set(0, 0, 2400, 1400),
+    } as WebGLRenderer;
+    const camera = new PerspectiveCamera(90, 1, 1e-8, 20);
+    camera.zoom = 2;
+    camera.updateProjectionMatrix();
+    function render(height: number, view: PerspectiveCamera | OrthographicCamera = camera) {
+      view.position.copy(layer.group.position);
+      view.position.z += height * re;
+      view.updateMatrixWorld();
+      return [lines, surface].map(mesh => {
+        mesh.onBeforeRender(renderer, scene, view, mesh.geometry, mesh.material, layer.group);
+        expect(mesh.material.uniforms.uViewportHeight.value).toBe(700);
+        return mesh.material.uniforms.uVisibility.value;
+      });
+    }
+    expect(render(140)).toEqual([1, 1]);
+    const [curve, rim] = render(315);
+    expect(curve).toBeCloseTo(0.5, 10);
+    expect(rim).toBeGreaterThan(curve);
+    expect(rim).toBeLessThan(1);
+    expect(render(500)).toEqual([0, 0]);
+    expect(render(500, new OrthographicCamera(-1, 1, 70 * re, -70 * re))).toEqual([1, 1]);
     layer.dispose();
   });
 

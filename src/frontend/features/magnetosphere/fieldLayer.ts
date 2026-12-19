@@ -1,6 +1,6 @@
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, DynamicDrawUsage,
-  Float32BufferAttribute, Group, Mesh, Quaternion, ShaderMaterial, Sphere, Vector3, Vector4
+  Float32BufferAttribute, Group, MathUtils, Mesh, Quaternion, ShaderMaterial, Sphere, Vector3, Vector4
 } from 'three';
 
 import { radiusAtCos, type Boundary } from './boundary';
@@ -44,19 +44,37 @@ export function createFieldLayer(): FieldLayer {
   };
 }
 
-function luminousMesh(geometry: BufferGeometry, material: ShaderMaterial, name: string) {
+function luminousMesh(
+  geometry: BufferGeometry, material: ShaderMaterial, name: string, fadeStartRe: number, fadeEndRe: number,
+) {
   material.transparent = true;
   material.depthWrite = false;
   material.blending = AdditiveBlending;
   material.side = DoubleSide;
   material.forceSinglePass = true;
+  material.uniforms.uViewportHeight = { value: 1 };
+  material.uniforms.uHeightRe = { value: 0 };
+  material.uniforms.uVisibility = { value: 1 };
   const mesh = new Mesh(geometry, material);
   mesh.name = name;
+  const viewport = new Vector4();
+  const center = new Vector3();
+  mesh.onBeforeRender = (renderer, _scene, camera) => {
+    // Use the height of the frame at Earth in R_E so orbit and FOV zoom agree.
+    const unit = center.setFromMatrixColumn(mesh.matrixWorld, 0).length();
+    center.setFromMatrixPosition(mesh.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+    const projection = camera.projectionMatrix.elements;
+    const depth = projection[15] === 0 ? Math.abs(center.z) : 1; // perspective or orthographic
+    const heightRe = 2 * depth / (unit * projection[5]);
+    material.uniforms.uHeightRe.value = heightRe;
+    material.uniforms.uVisibility.value = 1 - MathUtils.smoothstep(heightRe, fadeStartRe, fadeEndRe);
+    material.uniforms.uViewportHeight.value = Math.max(1, renderer.getCurrentViewport(viewport).w / renderer.getPixelRatio());
+  };
   return mesh;
 }
 
-const SEGMENTS = 160;
-const SHELLS = [1.55, 2.4, 3.5, 4.9, 6.6, 8.65, 11.2, 14.5, 18.6, 24];
+const SEGMENTS = 224;
+const SHELLS = [1.55, 2.4, 3.5, 4.9, 6.6, 8.65, 11.2, 14.5, 18.6, 24, 31];
 
 function dipoleLines() {
   const positions = [], tangents = [], uv = [], indices = [];
@@ -73,12 +91,15 @@ function dipoleLines() {
         const latitude = foot * (2 * j / SEGMENTS - 1);
         const c = Math.cos(latitude), s = Math.sin(latitude);
         const r = L * c * c;
+        // Fade the outer arcs because the centered dipole omits external
+        // currents and cannot trace the actual magnetotail lobes.
+        const light = (primary ? 1 : 0.28) * (1 - MathUtils.smoothstep(r, 10, 32));
         const vertex = positions.length / 3;
         for (const side of [-1, 1]) {
           positions.push(x * r * c, y * r * c, r * s);
           // Derivative with respect to latitude, divided by L cos(latitude).
           tangents.push(-3 * x * c * s, -3 * y * c * s, 1 - 3 * s * s);
-          uv.push(side, primary ? 1 : 0.28);
+          uv.push(side, light);
         }
         if (j) indices.push(vertex - 2, vertex - 1, vertex, vertex, vertex - 1, vertex + 1);
       }
@@ -93,9 +114,8 @@ function dipoleLines() {
   geometry.setAttribute('aInside', inside);
   geometry.setIndex(indices);
   const material = new ShaderMaterial({
-    uniforms: { uViewportHeight: { value: 1 } },
     vertexShader: `
-      uniform float uViewportHeight;
+      uniform float uViewportHeight, uHeightRe, uVisibility;
       attribute vec3 aTangent;
       attribute float aInside;
       varying float vInside, vLight, vSide;
@@ -107,10 +127,13 @@ function dipoleLines() {
         vec2 edge = cross(view, tangent).xy;
         edge /= max(length(edge), 1e-5);
         float pixel = 2.0 * (isOrthographic ? 1.0 : abs(eye.z)) / (uViewportHeight * projectionMatrix[1][1]);
-        eye.xy += uv.x * edge * pixel * 3.6;
+        float distant = smoothstep(45.0, 180.0, uHeightRe);
+        eye.xy += uv.x * edge * pixel * mix(3.6, 2.8, distant);
         vSide = uv.x;
         vInside = aInside;
-        vLight = uv.y * mix(0.26, 1.0, smoothstep(1.0, 2.4, length(position)));
+        // Limit additive overlap of converging lines near the poles at lunar scale.
+        float foot = smoothstep(1.0, mix(2.4, 5.0, distant), length(position));
+        vLight = uv.y * mix(mix(0.26, 0.04, distant), 1.0, foot) * uVisibility;
         gl_Position = projectionMatrix * eye;
       }
     `,
@@ -120,29 +143,27 @@ function dipoleLines() {
         if (vInside <= 0.0) discard;
         float d2 = vSide * vSide;
         float profile = 0.81 * exp(-24.0 * d2) + 0.19 * exp(-4.6 * d2);
-        float fade = smoothstep(0.0, 0.38, vInside);
+        float fade = smoothstep(0.0, 0.25, vInside);
         gl_FragColor = vec4(0.044, 0.91, 0.81, 0.76 * profile * fade * vLight);
         #include <colorspace_fragment>
       }
     `
   });
-  const mesh = luminousMesh(geometry, material, 'Dipole field lines');
-  const viewport = new Vector4();
-  mesh.onBeforeRender = renderer => {
-    material.uniforms.uViewportHeight.value = Math.max(1, renderer.getCurrentViewport(viewport).w / renderer.getPixelRatio());
-  };
+  const mesh = luminousMesh(geometry, material, 'Dipole field lines', 180, 450);
 
   const axis = new Vector3(0, 0, 1), sun = new Vector3(), point = new Vector3();
   const inverse = new Quaternion();
   function update(north: Vector3, boundary: Boundary) {
     mesh.quaternion.setFromUnitVectors(axis, north);
-    // Compute signed radial clearance in dipole coordinates. Interpolate across a
-    // crossing so clipping moves continuously without rebuilding the ribbons.
+    // Signed fractional radial clearance keeps a proportional fade as the
+    // surface compresses. Saturate just past full brightness inside the nose.
     sun.set(1, 0, 0).applyQuaternion(inverse.copy(mesh.quaternion).invert());
     for (let i = 0; i < points.count; i += 2) {
       point.fromBufferAttribute(points, i);
       const r = point.length();
-      const margin = r < boundary.noseRe - 1 ? 1 : radiusAtCos(boundary, point.dot(sun) / r) - r;
+      const margin = r < 0.7 * boundary.noseRe
+        ? 0.3
+        : Math.min(0.3, 1 - r / radiusAtCos(boundary, point.dot(sun) / r));
       inside.setX(i, margin);
       inside.setX(i + 1, margin);
     }
@@ -151,15 +172,23 @@ function dipoleLines() {
   return { mesh, update };
 }
 
-const RINGS = 96;
+const DAY_RINGS = 64;
+const NIGHT_RINGS = 96;
+const RINGS = DAY_RINGS + NIGHT_RINGS;
 const SIDES = 128;
-const TAIL_RE = 36;
+// Match the wind taper. The distant Shue tail is an extrapolation even
+// near the Moon. See https://doi.org/10.1016/j.jastp.2018.11.002
+const TAIL_RE = 120;
+const circle = Array.from({ length: SIDES }, (_, j) => {
+  const phi = j * 2 * Math.PI / SIDES;
+  return { y: Math.cos(phi), z: Math.sin(phi) };
+});
 
 function magnetopauseSurface() {
   const geometry = new BufferGeometry();
   const count = (RINGS + 1) * SIDES;
-  const points = new BufferAttribute(new Float32Array(3 * count), 3);
-  const normals = new BufferAttribute(new Float32Array(3 * count), 3);
+  const points = new BufferAttribute(new Float32Array(3 * count), 3).setUsage(DynamicDrawUsage);
+  const normals = new BufferAttribute(new Float32Array(3 * count), 3).setUsage(DynamicDrawUsage);
   const indices = [];
   for (let i = 0; i < RINGS; ++i) {
     for (let j = 0; j < SIDES; ++j) {
@@ -188,40 +217,47 @@ function magnetopauseSurface() {
       }
     `,
     fragmentShader: `
-      uniform float uTail;
+      uniform float uTail, uViewportHeight, uHeightRe, uVisibility;
       varying vec3 vView, vNormal;
       varying float vX;
       void main() {
         float facing = dot(normalize(vNormal), normalize(vView));
-        // A luminous limb follows the actual silhouette as the observer orbits.
-        float rim = 0.39 * exp(-245.0 * facing * facing) + 0.105 * exp(-21.0 * facing * facing);
-        float tail = smoothstep(-uTail, -0.45 * uTail, vX);
-        gl_FragColor = vec4(0.27, 0.64, 1.0, tail * (rim + 0.008));
+        // Broaden the limb at lunar scale so its core survives pixel sampling.
+        float sharpness = clamp(10.0 * uViewportHeight / max(1.0, uHeightRe), 35.0, 245.0);
+        float rim = 0.39 * exp(-sharpness * facing * facing) + 0.105 * exp(-21.0 * facing * facing);
+        float tail = smoothstep(-uTail, -32.0, vX) * uVisibility;
+        // Keep the cavity transparent. A constant fill quantizes into visible
+        // bands across the whole tail as it fades on an 8-bit framebuffer.
+        gl_FragColor = vec4(0.13, 0.46, 1.0, tail * rim);
         #include <colorspace_fragment>
       }
     `
   });
-  const mesh = luminousMesh(geometry, material, 'Magnetopause');
+  const mesh = luminousMesh(geometry, material, 'Magnetopause', 250, 490);
 
   function update(boundary: Boundary) {
     // The Shue radius diverges at theta = pi. Stop at the downstream extent
     // of the wind tracers, leaving the tail open and fading its last rings.
     let low = Math.PI / 2, high = Math.PI;
-    for (let i = 0; i < 28; ++i) {
+    for (let i = 0; i < 36; ++i) {
       const mid = (low + high) / 2;
       const cos = Math.cos(mid);
       if (radiusAtCos(boundary, cos) * cos > -TAIL_RE) low = mid;
       else high = mid;
     }
+    // Uniform polar angles would span tens of R_E per ring far downstream.
+    // Beyond the terminator sample log tan(theta / 2) as in the wind layer.
+    const dh = Math.log(Math.tan(low / 2)) / NIGHT_RINGS;
     for (let i = 0; i <= RINGS; ++i) {
-      const theta = low * i / RINGS;
+      const theta = i <= DAY_RINGS
+        ? Math.PI / 2 * i / DAY_RINGS
+        : 2 * Math.atan(Math.exp((i - DAY_RINGS) * dh));
       const c = Math.cos(theta), s = Math.sin(theta);
       const r = radiusAtCos(boundary, c);
       // An outward normal to r(theta) is e_r - (d log r/d theta) e_theta.
       const slope = boundary.alpha * s / (1 + c);
       for (let j = 0; j < SIDES; ++j) {
-        const phi = j * 2 * Math.PI / SIDES;
-        const y = Math.cos(phi), z = Math.sin(phi);
+        const { y, z } = circle[j];
         const index = i * SIDES + j;
         points.setXYZ(index, r * c, r * s * y, r * s * z);
         normals.setXYZ(index, c + slope * s, (s - slope * c) * y, (s - slope * c) * z);
