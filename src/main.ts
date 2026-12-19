@@ -1,4 +1,6 @@
 import './style.css';
+import { createMagnetosphere } from './frontend/features/magnetosphere/magnetosphere';
+import { EARTH_RADIUS_KM as MAGNETIC_RADIUS_KM } from './frontend/features/magnetosphere/field';
 import { createSolarThermalClient, type ThermalEvent } from './frontend/features/solar/solarThermalClient';
 import { createSolarThermalStream } from './frontend/features/solar/solarThermalStream';
 import { createSolarThermalLayer } from './frontend/features/solar/solarThermalLayer';
@@ -1873,6 +1875,57 @@ createPromptBox({
 
 const experiment = ownDisposable(createExperimentController({ dom, sun: sunCtrl, resolveSelection: engineSelectionResolver(agnEngine) }));
 
+// Earth science layers share the solar scene, navigation and body selection.
+const magnetosphere = ownDisposable(createMagnetosphere({
+  app: dom.app, camera, controls, signal: startup.signal,
+  earth: bodyNodes.get('earth'), globe: bodyMeshes.get('earth'), sun: bodyNodes.get('sun'),
+  moon: earthMoon && bodyNodes.get(earthMoon.id),
+  getSpeed: sunCtrl.getSolarWindSpeedKmS,
+  radiusAu: MAGNETIC_RADIUS_KM / AU_KM,
+  getSimulationSeconds: () => (simState.julianDate - J2000_JD) * 86400,
+  solarWorkspace: () => !earthView?.active,
+  closeMobilePanel() {
+    if (dom.controlPanel.getAttribute('aria-modal') === 'true') panelController.setOpen(false);
+  },
+  prepareOverlay() {
+    const rate = simState.timeScaleDaysPerSec;
+    const restoreRate = Math.abs(rate) > 1 / 24
+      ? timeController.useTemporaryRate(Math.sign(rate) / 24, 'hours') : null;
+    const scale = dom.toggleRealisticScale;
+    const priorScale = scale.checked;
+    const priorMoons = dom.toggleMoons.checked;
+    function setScale(realistic: boolean) {
+      if (scale.checked === realistic) return;
+      scale.checked = realistic;
+      scale.dispatchEvent(new Event('change'));
+    }
+    setScale(true);
+    scale.disabled = true;
+    return () => {
+      scale.disabled = false;
+      setScale(priorScale);
+      if (!priorMoons && dom.toggleMoons.checked) {
+        dom.toggleMoons.checked = false;
+        applyMoonVisibility();
+      }
+      restoreRate?.();
+    };
+  },
+  followEarth() {
+    earthNavigation?.cancelPending();
+    if (!dom.toggleMoons.checked) {
+      dom.toggleMoons.checked = true;
+      applyMoonVisibility();
+    }
+    selectBody('earth', true);
+  }
+}));
+
+// A programmatic scale change can also come through the assistant layer API.
+dom.toggleRealisticScale.addEventListener('change', () => {
+  if (magnetosphere.active && !dom.toggleRealisticScale.checked) magnetosphere.leave();
+}, { signal: startup.signal });
+
 // ── Initialize ───────────────────────────────────────────────────────────────
 
 refillBodyList();
@@ -1904,6 +1957,7 @@ for (const entry of labels) entry.sprite.visible = Boolean((dom.toggleLabels as 
 sunCtrl.maybeRefreshPhysics(Date.now(), true);
 
 resizeRenderer();
+if (new URLSearchParams(location.search).get('view') === 'magnetosphere') magnetosphere.enter();
 
 // ── Animation Loop ───────────────────────────────────────────────────────────
 
@@ -1922,7 +1976,8 @@ const frameLifecycle = createFrameLifecycle({
     { name: 'observed-field', run: updateObservedField },
     // Together: the moon offset scales the positions this stage has just rewritten.
     { name: 'metric-display', run: () => {
-      applyMetricDisplayOffsets(model, bodyNodes, sunCtrl.getWarpState());
+      // Keep the physical lunar ruler independent of illustrative warp offsets.
+      applyMetricDisplayOffsets(model, bodyNodes, magnetosphere.active ? null : sunCtrl.getWarpState());
       if (earthApproach) earthApproach.apply(true);
       else applyMoonAltitudeDisplay();
     } },
@@ -1958,6 +2013,7 @@ const frameLifecycle = createFrameLifecycle({
       };
     }),
     { name: 'earth-surface', run: updateEarthSurface },
+    { name: 'magnetosphere', run: magnetosphere.update },
     { name: 'background', run: () => { backgroundStars.position.copy(camera.position); } },
     { name: 'labels', run: updateLabels },
     { name: 'render', run: () => earthDepth ? earthDepth.render() : renderer.render(scene, camera) },
