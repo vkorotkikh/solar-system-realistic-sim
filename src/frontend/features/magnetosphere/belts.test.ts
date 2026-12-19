@@ -1,8 +1,10 @@
 import { BufferAttribute, BufferGeometry, Points, ShaderMaterial, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { createBeltLayer, createDipoleBounce } from './belts';
+import {
+  BELT_BANDS, BELT_MAX_LATITUDE_RAD, BELT_MIN_RADIUS_RE, createBeltLayer, createDipoleBounce,
+} from './belts';
 import { magnetopause } from './boundary';
-import { dipoleFieldNt } from './field';
+import { dipoleFieldNt, EARTH_RADIUS_KM, EQUATORIAL_FIELD_NT } from './field';
 
 const NORTH = new Vector3(0, 0, 1);
 const quiet = magnetopause({ speedKmS: 350, densityCm3: 5, bzNt: 3 });
@@ -25,6 +27,10 @@ describe('guiding-center motion', () => {
       return new Vector3(Math.cos(lat), 0, Math.sin(lat)).multiplyScalar(Math.cos(lat) ** 2);
     }
     const mirrorField = dipoleFieldNt(position(0.25), NORTH).length();
+    const pitchSine = Math.sqrt(dipoleFieldNt(position(0), NORTH).length() / mirrorField);
+    // Independent dipole drift fit in Guio et al. (2020), eq. 24.
+    const driftFit = 0.35 + 0.15 * pitchSine;
+    expect(Math.abs(bounce.driftFactor / driftFit - 1)).toBeLessThan(0.004);
     const step = 0.001;
     let worst = 0;
     for (let i = 0; i < 1000; i++) {
@@ -42,6 +48,7 @@ describe('guiding-center motion', () => {
     // B/B_eq ≈ 1 + (9/2)λ², giving a harmonic oscillator with ω = 3/√2.
     const bounce = createDipoleBounce(1e-7);
     expect(bounce.period).toBeCloseTo(2 * Math.PI * Math.SQRT2 / 3, 9);
+    expect(bounce.driftFactor).toBeCloseTo(0.5, 12);
   });
 
   it.each([0, -0.1, Math.PI / 2, NaN])('rejects invalid mirror latitude %s', latitude => {
@@ -59,24 +66,100 @@ describe('radiation belts', () => {
     const shells = geometry.getAttribute('shell');
     const inner: number[] = [], outer: number[] = [];
     const position = new Vector3();
-    let maxError = 0, minRadius = Infinity;
+    let maxError = 0, minRadius = Infinity, maxLatitude = 0;
     for (let i = 0; i < positions.count; i++) {
       position.fromBufferAttribute(positions, i).applyQuaternion(layer.group.quaternion);
       const r = position.length();
       minRadius = Math.min(minRadius, r);
       const shell = r / (1 - (position.dot(north) / r) ** 2);
+      maxLatitude = Math.max(maxLatitude, Math.abs(Math.asin(position.dot(north) / r)));
       maxError = Math.max(maxError, Math.abs(shell - shells.getX(i)));
       (shell < 2.5 ? inner : outer).push(shell);
     }
     expect(maxError).toBeLessThan(1e-6);
-    expect(minRadius).toBeGreaterThan(1.04);
-    expect(Math.max(...inner)).toBeLessThan(2.21);
-    expect(Math.min(...outer)).toBeGreaterThan(2.69);
+    expect(minRadius).toBeGreaterThan(BELT_MIN_RADIUS_RE);
+    expect(maxLatitude).toBeLessThan(BELT_MAX_LATITUDE_RAD);
+    expect(Math.min(...inner)).toBeGreaterThanOrEqual(BELT_BANDS.inner.min);
+    expect(Math.max(...inner)).toBeLessThanOrEqual(BELT_BANDS.inner.max);
+    expect(Math.min(...outer)).toBeGreaterThanOrEqual(BELT_BANDS.outer.min);
+    expect(Math.max(...outer)).toBeLessThanOrEqual(BELT_BANDS.outer.max);
     for (const [population, peak, width] of [[inner, 1.5, 0.22], [outer, 4.5, 0.62]] as const) {
       const mean = population.reduce((sum, x) => sum + x, 0) / population.length;
       const variance = population.reduce((sum, x) => sum + (x - mean) ** 2, 0) / population.length;
       expect(mean).toBeCloseTo(peak, 1);
       expect(Math.sqrt(variance)).toBeCloseTo(width, 1);
+    }
+    layer.dispose();
+  });
+
+  it('drifts west for protons and east for electrons while staying on trapped shells', () => {
+    const layer = createBeltLayer();
+    const { geometry, material } = layer.group.children[0] as Points<BufferGeometry, ShaderMaterial>;
+    const positions = geometry.getAttribute('position');
+    const shells = geometry.getAttribute('shell');
+    const n = material.uniforms.tracerCount.value;
+    const initial = Array.from({ length: n }, (_, i) => new Vector3().fromBufferAttribute(positions, i));
+    const p = new Vector3();
+    let minRadius = Infinity, maxError = 0, maxLatitude = 0;
+    for (let step = 1; step <= 200; step++) {
+      const t = step * 0.1;
+      layer.update(NORTH, quiet, t, t * 3600);
+      for (let i = 0; i < n; i++) {
+        p.fromBufferAttribute(positions, i);
+        const r = p.length(), shell = shells.getX(i);
+        minRadius = Math.min(minRadius, r);
+        maxLatitude = Math.max(maxLatitude, Math.abs(Math.asin(p.z / r)));
+        maxError = Math.max(maxError, Math.abs(r / (1 - (p.z / r) ** 2) - shell));
+        if (step === 10) {
+          const { x, y } = initial[i];
+          const drift = Math.atan2(x * p.y - y * p.x, x * p.x + y * p.y);
+          expect(Math.sign(drift)).toBe(shell < 2.5 ? -1 : 1);
+        }
+      }
+    }
+    expect(maxError).toBeLessThan(1e-6);
+    expect(minRadius).toBeGreaterThanOrEqual(BELT_MIN_RADIUS_RE);
+    expect(maxLatitude).toBeLessThanOrEqual(BELT_MAX_LATITUDE_RAD);
+    layer.dispose();
+  });
+
+  it('replays both cloud and tracer motion at signed dates without depending on frame history', () => {
+    const layer = createBeltLayer();
+    const { geometry, material } = layer.group.children[0] as Points<BufferGeometry, ShaderMaterial>;
+    const positions = geometry.getAttribute('position');
+    const epoch = -829_786_564.5;
+    layer.update(NORTH, quiet, epoch / 3600, epoch);
+    const state = positions.array.slice();
+    const drift = material.uniforms.cloudDrift.value.clone();
+    expect(drift.x).toBeGreaterThan(0);
+    expect(drift.y).toBeLessThan(0);
+    expect(drift.length()).toBeLessThan(2 * Math.PI * Math.SQRT2);
+    layer.update(NORTH, quiet, 0, epoch);
+    expect(material.uniforms.cloudDrift.value.length()).toBe(0);
+    layer.update(NORTH, storm, 0, -epoch);
+    expect(material.uniforms.cloudDrift.value.length()).toBe(0);
+    layer.update(NORTH, quiet, epoch / 3600, epoch);
+    expect(material.uniforms.cloudDrift.value.equals(drift)).toBe(true);
+    expect(positions.array.every((value, i) => value === state[i])).toBe(true);
+    layer.dispose();
+  });
+
+  it('scales the mean drift by the relativistic speed, charge sign and L shell', () => {
+    const layer = createBeltLayer();
+    layer.update(NORTH, quiet, 1);
+    const { material } = layer.group.children[0] as Points<BufferGeometry, ShaderMaterial>;
+    const drift = material.uniforms.cloudDrift.value;
+    // Estimate rates independently via charge/mass and the published drift fit.
+    const mirror = 22 * Math.PI / 180;
+    const pitchSine = Math.cos(mirror) ** 3 / (1 + 3 * Math.sin(mirror) ** 2) ** 0.25;
+    for (const [angle, shell, gamma, chargePerKg] of [
+      [drift.x, 1.5, 1 + 10 / 938.272, 9.57883e7],
+      [drift.y, 4.5, 1 + 2.6 / 0.510999, -1.75882e11],
+    ]) {
+      const speed2 = (299792.458 / EARTH_RADIUS_KM) ** 2 * (1 - 1 / gamma ** 2);
+      const cyclotron = chargePerKg * EQUATORIAL_FIELD_NT * 1e-9 / gamma;
+      const rate = -3 * shell * speed2 / cyclotron * (0.35 + 0.15 * pitchSine);
+      expect(Math.abs(angle / (4 * rate) - 1)).toBeLessThan(0.004);
     }
     layer.dispose();
   });
