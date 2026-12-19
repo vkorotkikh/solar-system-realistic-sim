@@ -7,7 +7,8 @@ import { EARTH_RADIUS_KM, EQUATORIAL_FIELD_NT } from './field';
 
 export interface BeltLayer {
   group: Group;
-  update(north: Vector3, boundary: Boundary, motionSec: number, simulationSeconds?: number): void;
+  /** Bounce and drift share motionSec unless an illustrative drift clock is supplied. */
+  update(north: Vector3, boundary: Boundary, motionSec: number, simulationSeconds?: number, driftSec?: number): void;
   dispose(): void;
 }
 
@@ -28,22 +29,24 @@ const TAU = 2 * Math.PI;
 // Rest energies in MeV, CODATA 2022, https://physics.nist.gov/cuu/pdf/all.pdf
 const INNER = {
   ...BELT_BANDS.inner, peak: 1.5, sigma: 0.22, cloud: 3072, tracers: 48,
-  ...displayMotion(10, 938.27208943, 1),
+  ...particleMotion(10, 938.27208943, 1),
 };
 const OUTER = {
   ...BELT_BANDS.outer, peak: 4.5, sigma: 0.62, cloud: 8192, tracers: 144,
-  ...displayMotion(2.6, 0.51099895069, -1),
+  ...particleMotion(2.6, 0.51099895069, -1),
 };
 
-/** Slow the bounce to 0.1× and advance drift at 4× per animation second. */
-function displayMotion(kineticMeV: number, restMeV: number, charge: 1 | -1) {
+/** Speed in Earth radii per second and signed drift coefficient in radians per second. */
+function particleMotion(kineticMeV: number, restMeV: number, charge: 1 | -1) {
   const gamma = 1 + kineticMeV / restMeV;
   const speed = 299792.458 / EARTH_RADIUS_KM * Math.sqrt(1 - 1 / gamma ** 2);
   // Dipole angular drift = -3 γ m v² L (Γ/Φ) / (q B₀ R_E²). Positive is
   // east about magnetic north. γ m v² / |q| = K (1 + 1/γ) in volts.
+  // For the opposite ion and electron drift directions inferred from
+  // dispersed injections, see https://doi.org/10.3389/fspas.2022.1033546 §3.3.2.
   const volts = kineticMeV * 1e6 * (1 + 1 / gamma);
   const flux = EQUATORIAL_FIELD_NT * 1e-9 * (EARTH_RADIUS_KM * 1e3) ** 2;
-  return { speed: 0.1 * speed, driftScale: -4 * 3 * volts / (charge * flux) };
+  return { speed, driftScale: -3 * volts / (charge * flux) };
 }
 
 // B/B_eq = sqrt(1 + 3 sin² λ) / cos⁶ λ along r = L cos² λ. Logarithms
@@ -242,23 +245,24 @@ export function createBeltLayer(): BeltLayer {
   };
   group.add(points);
 
-  let previousTime = 0;
+  let previousBounce = 0, previousDrift = 0;
   return {
     group,
-    update(north, boundary, motionSec) {
-      // The exact epoch enters through north and the wind boundary. The
-      // separate display clock can remain frozen for reduced motion.
+    update(north, boundary, motionSec, _simulationSeconds, driftSec = motionSec) {
+      // The epoch still controls north and the wind boundary while reduced
+      // motion freezes both particle clocks.
       group.quaternion.setFromUnitVectors(NORTH, north);
       uniforms.noseRe.value = boundary.noseRe;
-      if (previousTime === motionSec) return;
-      previousTime = motionSec;
+      if (previousBounce === motionSec && previousDrift === driftSec) return;
+      previousBounce = motionSec;
+      previousDrift = driftSec;
       uniforms.cloudDrift.value.set(
-        motionSec * INNER.driftScale * INNER.peak * cloudDriftFactor % TAU,
-        motionSec * OUTER.driftScale * OUTER.peak * cloudDriftFactor % TAU,
+        driftSec * INNER.driftScale * INNER.peak * cloudDriftFactor % TAU,
+        driftSec * OUTER.driftScale * OUTER.peak * cloudDriftFactor % TAU,
       );
       for (let i = 0; i < tracerCount; i++) {
         const { longitude, phase, rate, drift, bounce } = tracers[i];
-        setPosition(positions, i, shells[i], longitude + motionSec * drift, bounce.latitudeAt(phase + motionSec * rate));
+        setPosition(positions, i, shells[i], longitude + driftSec * drift, bounce.latitudeAt(phase + motionSec * rate));
       }
       positions.clearUpdateRanges();
       positions.addUpdateRange(0, 3 * tracerCount);
