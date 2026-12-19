@@ -1980,7 +1980,7 @@ if (new URLSearchParams(location.search).get('view') === 'magnetosphere') magnet
 
 const frameLifecycle = createFrameLifecycle({
   stages: [
-    { name: 'time', run: ({ deltaSeconds }) => timeController.advanceLocalTime(deltaSeconds) },
+    { name: 'time', run: ({ elapsedSeconds }) => timeController.advanceLocalTime(elapsedSeconds) },
     { name: 'model', run: ({ deltaSeconds }) => updateModelState(deltaSeconds) },
     { name: 'rotations', run: () => { updateBodyRotations(simState.julianDate); faceMoonTowardEarth(); } },
     { name: 'asteroids', run: syncAsteroidBeltInputs },
