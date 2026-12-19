@@ -2,6 +2,7 @@ import {
   CanvasTexture, Group, Mesh, PerspectiveCamera, RepeatWrapping, Scene, SphereGeometry,
   SRGBColorSpace, WebGLRenderer
 } from 'three';
+import { SUN } from '../../../src/data/planets';
 import { generatePlanetTexture } from '../../../src/textures';
 import { SOLAR_RADIUS_AU } from '../../../src/frontend/features/solar/solarDisplayScale';
 import { SolarFlareManager } from '../../../src/frontend/features/solar/solarFlares';
@@ -57,9 +58,37 @@ export function measureSun() {
     return sum / (128 * 128);
   }
 
+  // A 3D cell grid on a sphere can print visible rings of constant z.
+  // Fold four complete layers onto one cell. Coherent rings survive
+  // averaging over azimuth, unlike individual bright granules.
+  function ringContrast(distance: number) {
+    const pixels = render(distance);
+    const sum = new Float64Array(12), count = new Uint32Array(12);
+    let total = 0, squared = 0, n = 0;
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const r2 = ((x + 0.5 - size / 2) ** 2 + (y + 0.5 - size / 2) ** 2) / (focal * focal);
+      // Front intersection of the perspective ray with the unit Sun.
+      const z = (distance * r2 + Math.sqrt(1 - (distance ** 2 - 1) * r2)) / (1 + r2);
+      const depth = (1 - z) * SUN.radiusKm / 1000;
+      if (depth >= 4) continue;
+      const bin = Math.floor((depth % 1) * count.length);
+      const brightness = pixels[4 * (y * size + x) + 1];
+      sum[bin] += brightness;
+      count[bin]++;
+      total += brightness;
+      squared += brightness * brightness;
+      n++;
+    }
+    const mean = total / n;
+    const variance = squared / n - mean * mean;
+    const folded = sum.reduce((acc, value, i) => acc + (value / count[i] - mean) ** 2, 0);
+    return Math.sqrt(folded / count.length / variance);
+  }
+
   try {
     const distance = 2.5;
     const disc = render(distance);
+    const rings = ringContrast(1.2);
     const near = render(1.1);
     const next = render(1.1, 1 / 60);
     const evolved = render(1.1, 10);
@@ -193,7 +222,7 @@ export function measureSun() {
     const faculae = brightened(tilted, render(tiltedDistance), 4).total;
     material.uniforms.sunspotSeeds.value[0].w = 0;
     return {
-      ratio, spotDepth, faculae, mirrorRatio: diagonal / opposite,
+      ratio, rings, spotDepth, faculae, mirrorRatio: diagonal / opposite,
       near: detail(near), full: detail(disc), drift: detail(near, next),
       evolution: detail(near, evolved), scaleError: detail(near, enlarged),
       seamJump, seamDetail: detail(seam), poleDetail: detail(pole), right, left,
