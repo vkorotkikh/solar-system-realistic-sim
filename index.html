@@ -43,6 +43,60 @@
       </header>
 
       <div class="panel-scroll" id="control-sections">
+        <button id="mag-open" type="button" aria-pressed="false" class="button button--secondary" disabled>
+          <svg aria-hidden="true" viewBox="0 0 28 24" fill="none" stroke="currentColor" stroke-width="1.4">
+            <circle cx="14" cy="12" r="4"/><ellipse cx="14" cy="12" rx="12" ry="7"/>
+            <ellipse cx="14" cy="12" rx="8" ry="10"/>
+          </svg>
+          Earth magnetosphere <span aria-hidden="true">Off</span>
+        </button>
+        <template id="mag-sidebar">
+          <section id="mag-panel" aria-labelledby="mag-heading">
+            <h2 id="mag-heading">Earth to Moon</h2>
+            <p id="mag-location"></p>
+            <dl class="mag-ruler">
+              <div><dt>Surface gap</dt><dd id="mag-distance"></dd></div>
+              <div><dt>Inside boundary</dt><dd id="mag-inside"></dd></div>
+              <div><dt>Inner · outer belt</dt><dd id="mag-crossings"></dd></div>
+            </dl>
+            <p>Instantaneous straight line at physical scale. Both belts are radiation hazards. Distance inside the estimated boundary cannot predict dose.</p>
+            <fieldset>
+              <legend>Solar wind</legend>
+              <div class="mag-choices">
+                <label><input type="radio" name="mag-wind" value="model" checked>Sun model</label>
+                <label><input type="radio" name="mag-wind" value="quiet">Quiet</label>
+                <label><input type="radio" name="mag-wind" value="storm">Storm</label>
+              </div>
+              <p id="mag-source"></p>
+              <dl class="mag-measurements">
+                <div><dt>Speed</dt><dd id="mag-speed"></dd></div>
+                <div><dt>Density</dt><dd id="mag-density"></dd></div>
+                <div><dt>IMF Bz</dt><dd id="mag-bz"></dd></div>
+              </dl>
+              <p>Bulk wind · <span id="mag-kinetic"></span> per proton</p>
+            </fieldset>
+            <fieldset>
+              <legend>Energetic protons</legend>
+              <div class="mag-choices">
+                <label><input type="radio" name="mag-energy" value="mixed" checked>Mixed</label>
+                <label><input type="radio" name="mag-energy" value="10">10 MeV</label>
+                <label><input type="radio" name="mag-energy" value="100">100 MeV</label>
+                <label><input type="radio" name="mag-energy" value="1000">1 GeV</label>
+              </div>
+              <p>Mixed samples 100 keV to 1 GeV for comparison. Pause and switch the field off to compare the same launches. Crossings count sample paths at 100 km altitude.</p>
+            </fieldset>
+            <fieldset class="mag-layers">
+              <legend>Visible layers</legend>
+              <label><input id="mag-lines" type="checkbox" checked>Magnetic lines &amp; boundary</label>
+              <label><input id="mag-belts" type="checkbox" checked>Van Allen belts</label>
+              <p class="mag-key"><span>Amber</span> · inner, mainly protons<br><span>Violet</span> · outer, mainly electrons</p>
+              <label><input id="mag-flow" type="checkbox" checked>Solar wind</label>
+              <label><input id="mag-traces" type="checkbox" checked>Proton paths</label>
+            </fieldset>
+            <p>Teal lines trace the dipole. The blue rim estimates where solar wind meets the magnetic field. Particle motion is illustrative. 1 Rₑ ≈ 6,371 km.</p>
+            <button id="mag-exit" type="button">Turn off overlay</button>
+          </section>
+        </template>
         <details class="panel-disclosure" open>
           <summary aria-controls="time-controls" aria-expanded="true">
             <span class="section-heading" role="heading" aria-level="2">
@@ -586,6 +640,25 @@
         </div>
       </div>
 
+      <div id="mag-hud" hidden>
+        <div id="mag-marker" aria-hidden="true" hidden><span>Moon</span></div>
+        <div class="mag-display">
+          <span>Earth · Magnetosphere</span>
+          <dl class="mag-measurements">
+            <div><dt>Wind pressure</dt><dd id="mag-pressure"></dd></div>
+            <div><dt>Dayside edge</dt><dd id="mag-nose"></dd></div>
+            <div><dt>100 km crossings</dt><dd id="mag-hits"></dd></div>
+          </dl>
+          <span id="mag-limit"></span>
+          <div id="mag-route" hidden></div>
+        </div>
+        <div class="mag-actions" role="group" aria-label="Magnetosphere controls">
+          <button id="mag-overview" type="button">Overview</button>
+          <button id="mag-closeup" type="button">Belt view</button>
+          <button id="mag-lunar" type="button">Earth–Moon</button>
+          <button id="mag-field" type="button" aria-label="Earth magnetic field" aria-pressed="true">Field on</button>
+        </div>
+      </div>
       <details id="camera-tools">
         <summary>Camera controls</summary>
         <fieldset><legend>Orbit</legend><div class="camera-tool-grid">
