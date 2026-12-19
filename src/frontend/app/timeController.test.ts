@@ -216,6 +216,21 @@ describe('speed slider unit switch', () => {
     expect(f.state).toMatchObject({ timeScaleDaysPerSec: 4, timeScaleDirty: false });
   });
 
+  it('restores the rate and unit after a close view unless the user changed speed', () => {
+    const f = bound(-4);
+    const restore = f.time.useTemporaryRate(-1 / 24, 'hours');
+    expect(f.state.timeScaleDaysPerSec).toBe(-1 / 24);
+    expect(f.input.attributes['aria-valuetext']).toBe('-1 h/s');
+    restore();
+    expect(f.state.timeScaleDaysPerSec).toBe(-4);
+    expect(f.input.attributes['aria-valuetext']).toBe('-4.0 d/s');
+    const restoreAgain = f.time.useTemporaryRate(1 / 24, 'hours');
+    f.moveTo(0);
+    restoreAgain();
+    expect(f.state.timeScaleDaysPerSec).toBe(-1);
+    expect(f.input.attributes['aria-valuetext']).toBe('-24 h/s');
+  });
+
   it('offers every whole hour per second up to a day per second, plus real time, in hours mode', () => {
     const f = bound(4); f.setHours(true); const rates: number[] = [];
     for (let i = Number(f.input.min); i <= Number(f.input.max); i++) { f.moveTo(i); rates.push(f.state.timeScaleDaysPerSec); }
