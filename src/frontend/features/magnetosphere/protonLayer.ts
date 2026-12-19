@@ -3,12 +3,14 @@ import {
   Points, ShaderMaterial, Vector3,
 } from 'three';
 import type { Boundary } from './boundary';
+import { EARTH_RADIUS_KM } from './field';
 import { BEAM_COUNT, protonLaunch, type ProtonEnergy } from './protonSpectrum';
 import { ESCAPE_RE, LAUNCH_RE, MAX_SEGMENTS, protonSpeedReSec, traceProton, type ProtonTrace } from './protons';
 
 export interface ProtonLayer {
   readonly group: Group;
   readonly counts: Readonly<{ total: number; atmosphere: number; escaped: number; limit: number }>;
+  readonly speedKmS: Readonly<{ min: number; max: number }>;
   update(
     north: Vector3, boundary: Boundary, motionSec: number, fieldOn: boolean,
     energy: ProtonEnergy, simulationSeconds?: number,
@@ -17,7 +19,6 @@ export interface ProtonLayer {
 }
 
 const SLOT_SECONDS = 4 * 3600;
-const SLOWDOWN = 4;
 const MARKER_SPACING_RE = 32;
 // Allow two full ballistic chords plus all of the solver's ≤ 0.01 r steps.
 const MAX_MARKERS_PER_RAY = Math.ceil((4 + 0.01 * MAX_SEGMENTS) * ESCAPE_RE / MARKER_SPACING_RE);
@@ -111,6 +112,7 @@ export function createProtonLayer(): ProtonLayer {
   const group = new Group();
   group.name = 'energetic-protons';
   const counts = { total: BEAM_COUNT, atmosphere: 0, escaped: 0, limit: 0 };
+  const speedKmS = { min: 0, max: 0 };
   const visibility = new Float32Array(BEAM_COUNT);
   const paths = new LineSegments(new BufferGeometry(), protonMaterial(false, visibility));
   const beads = new Points(new BufferGeometry(), protonMaterial(true, visibility));
@@ -136,6 +138,7 @@ export function createProtonLayer(): ProtonLayer {
   return {
     group,
     counts,
+    speedKmS,
     update(north, boundary, motionSec, fieldOn, energy, simulationSeconds = 0) {
       const retrace = lastField !== fieldOn || lastEnergy !== energy || (fieldOn && (
         lastNose !== boundary.noseRe || lastAlpha !== boundary.alpha || !lastNorth.equals(north)
@@ -164,10 +167,15 @@ export function createProtonLayer(): ProtonLayer {
 
       if (changed) {
         counts.atmosphere = counts.escaped = counts.limit = 0;
+        speedKmS.min = Infinity;
+        speedKmS.max = 0;
         let n = 0;
         for (let i = 0; i < rays.length; i++) {
           const { trace, speed } = rays[i];
           counts[trace.outcome]++;
+          const kmS = speed * EARTH_RADIUS_KM;
+          speedKmS.min = Math.min(speedKmS.min, kmS);
+          speedKmS.max = Math.max(speedKmS.max, kmS);
           // A single long drift can extend behind the camera and vanish
           // entirely on some WebGL drivers. Split collinear spans at ~1 Re.
           // Bounding the splits by total flight time also covers long turns.
@@ -203,7 +211,8 @@ export function createProtonLayer(): ProtonLayer {
         const { trace, speed } = rays[i];
         const duration = trace.timesSec[trace.timesSec.length - 1];
         const interval = MARKER_SPACING_RE / speed;
-        const cycle = motionSec / (SLOWDOWN * interval) + ((i * 7) % BEAM_COUNT + 0.5) / BEAM_COUNT;
+        // Wrap signed flight seconds before adding the stagger at distant epochs.
+        const cycle = (motionSec % interval) / interval + ((i * 7) % BEAM_COUNT + 0.5) / BEAM_COUNT;
         const phase = cycle - Math.floor(cycle);
         for (let j = 0; j < MAX_MARKERS_PER_RAY; j++) {
           const age = (j + phase) * interval;

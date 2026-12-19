@@ -32,6 +32,7 @@ function setup(fieldOn: boolean, energy: ProtonEnergy = 100) {
     markers: markers.array.slice(0, 3 * beads.geometry.drawRange.count),
     visibility: visibility.slice(),
     counts: { ...layer.counts },
+    speedKmS: { ...layer.speedKmS },
   });
   return { layer, paths, beads, vertices, markers, visibility, snapshot, firstVertices };
 }
@@ -108,19 +109,65 @@ describe('energetic proton paths', () => {
     layer.dispose();
   });
 
-  it.each(energies)('animates %s markers at quarter flight speed through adaptive steps', energy => {
+  it.each([0.1, 10, 100, 1000])('moves %s MeV markers at relativistic speed at ±1× and ±20×', energy => {
+    const { layer, markers } = setup(false, energy);
+    const epoch = 836_975_374.536;
+    const at = (second: number) => {
+      layer.update(north, quiet, second, false, energy, second);
+      return new Vector3().fromBufferAttribute(markers, 0);
+    };
+    const start = at(epoch);
+    const direction = new Vector3().fromBufferAttribute(markers, 1).sub(start).normalize();
+    expect(direction.x).toBeLessThan(-0.99);
+    // Invert K = (γ − 1)mc² independently of the trajectory solver.
+    const gamma = 1 + energy / 938.27208943;
+    const speedKmS = 299792.458 * Math.sqrt(1 - 1 / gamma ** 2);
+    expect(layer.speedKmS.min).toBeCloseTo(speedKmS, 6);
+    expect(layer.speedKmS.max).toBe(layer.speedKmS.min);
+    for (const rate of [1, -1, 20, -20]) {
+      const dt = rate / 60;
+      // At 60 fps even 1 GeV travels <16 Re per frame. Unwrap the
+      // first marker's displacement if another enters at the launch plane.
+      const shift = at(epoch + dt).sub(start).dot(direction);
+      const travel = shift - 32 * Math.round(shift / 32);
+      const measuredKmS = travel * EARTH_RADIUS_KM / dt;
+      expect(Math.abs(measuredKmS / speedKmS - 1)).toBeLessThan(0.001);
+    }
+    layer.dispose();
+  });
+
+  it('reports the speed range of the current staggered launches even when motion is frozen', () => {
+    const { layer } = setup(true, 'mixed');
+    const slot = 4 * 3600;
+    for (const second of [0, slot / 2, slot, -slot]) {
+      layer.update(north, quiet, 0, true, 'mixed', second);
+      const speeds = Array.from({ length: BEAM_COUNT }, (_, i) => {
+        const offset = (i + 0.5) / BEAM_COUNT;
+        const launchSec = (Math.floor(second / slot + offset) - offset) * slot;
+        const { energyMeV } = protonLaunch(i, 'mixed', launchSec);
+        return protonSpeedReSec(energyMeV) * EARTH_RADIUS_KM;
+      });
+      expect(layer.speedKmS).toEqual({ min: Math.min(...speeds), max: Math.max(...speeds) });
+    }
+    layer.update(north, quiet, 0, true, 100, -slot);
+    const speed = protonSpeedReSec(100) * EARTH_RADIUS_KM;
+    expect(layer.speedKmS).toEqual({ min: speed, max: speed });
+    layer.dispose();
+  });
+
+  it.each(energies)('animates %s markers at flight speed through adaptive steps', energy => {
     const { layer, beads, markers } = setup(true, energy);
     const launch = protonLaunch(0, energy, -4 * 3600 * 0.5 / BEAM_COUNT);
     const { points, timesSec } = traceProton({ ...launch, north, boundary: quiet, fieldOn: true });
     // Infer a marker age on the straight incoming leg, then advance the
-    // display clock alone to a turn in the independently integrated orbit.
+    // marker clock alone to a turn in the independently integrated orbit.
     const marker = new Vector3().fromBufferAttribute(markers, 0);
     const age = marker.distanceTo(points[0]) / protonSpeedReSec(launch.energyMeV);
     expect(age).toBeGreaterThan(0);
     expect(age).toBeLessThan(timesSec[1]);
     expect(marker.distanceTo(new Vector3().fromBufferAttribute(markers, 1))).toBeCloseTo(32, 4);
     const turn = Math.floor(points.length / 2);
-    layer.update(north, quiet, 4 * (timesSec[turn] - age), true, energy, 0);
+    layer.update(north, quiet, timesSec[turn] - age, true, energy, 0);
     const rayIndices = beads.geometry.getAttribute('rayIndex');
     let error = Infinity;
     for (let i = 0; i < beads.geometry.drawRange.count && rayIndices.getX(i) === 0; i++) {
@@ -150,7 +197,7 @@ describe('energetic proton paths', () => {
       return indices;
     };
     expect(changed()).toEqual([fading]);
-    layer.update(north, quiet, 4, false, energy, 4 * 3600);
+    layer.update(north, quiet, 0, false, energy, 4 * 3600);
     expect(changed()).toHaveLength(BEAM_COUNT);
     expect(layer.counts).toEqual(first.counts);
     layer.dispose();
@@ -159,7 +206,7 @@ describe('energetic proton paths', () => {
   it('replays the same mixed trajectories, markers and fades across negative time, seeks and reversal', () => {
     const { layer, snapshot } = setup(true, 'mixed');
     function at(second: number) {
-      layer.update(north, quiet, second / 3600, true, 'mixed', second);
+      layer.update(north, quiet, second, true, 'mixed', second);
       return snapshot();
     }
     const epoch = 836_975_374.536;
@@ -179,6 +226,7 @@ describe('energetic proton paths', () => {
     const boundary = { ...quiet };
     const v = vertices.version, m = markers.version;
     layer.update(pole, boundary, 0, true, 100);
+    layer.update(pole, boundary, 0, true, 100, 72);
     expect(markers.version).toBe(m);
     layer.update(pole, boundary, 0.02, true, 100, 72);
     expect(markers.version).toBeGreaterThan(m);
