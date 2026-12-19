@@ -13,7 +13,7 @@ export interface ProtonLayer {
   readonly speedKmS: Readonly<{ min: number; max: number }>;
   update(
     north: Vector3, boundary: Boundary, motionSec: number, fieldOn: boolean,
-    energy: ProtonEnergy, simulationSeconds?: number,
+    energy: ProtonEnergy, launchClockSec?: number,
   ): void;
   dispose(): void;
 }
@@ -133,25 +133,25 @@ export function createProtonLayer(): ProtonLayer {
   let lastEnergy: ProtonEnergy | undefined;
   let lastField = false;
   let lastMotion = 0;
-  let lastSimulation = 0;
+  let lastLaunchClock = 0;
 
   return {
     group,
     counts,
     speedKmS,
-    update(north, boundary, motionSec, fieldOn, energy, simulationSeconds = 0) {
+    update(north, boundary, motionSec, fieldOn, energy, launchClockSec = 0) {
       const retrace = lastField !== fieldOn || lastEnergy !== energy || (fieldOn && (
         lastNose !== boundary.noseRe || lastAlpha !== boundary.alpha || !lastNorth.equals(north)
       ));
-      if (!retrace && motionSec === lastMotion && simulationSeconds === lastSimulation) return;
+      if (!retrace && motionSec === lastMotion && launchClockSec === lastLaunchClock) return;
 
       // A ray's incident conditions remain fixed for one staggered slot. Fade
       // through zero at replacement, so even a different outcome never draws
-      // a fictitious interpolated orbit. Use absolute epochs for reverse/seek.
+      // a fictitious interpolated orbit. Use the signed launch clock for reverse and seeks.
       let changed = false;
       for (let i = 0; i < BEAM_COUNT; i++) {
         const offset = (i + 0.5) / BEAM_COUNT;
-        const cycle = simulationSeconds / SLOT_SECONDS + offset;
+        const cycle = launchClockSec / SLOT_SECONDS + offset;
         const slot = Math.floor(cycle);
         const phase = cycle - slot;
         const f = Math.min(1, 8 * Math.min(phase, 1 - phase));
@@ -163,7 +163,7 @@ export function createProtonLayer(): ProtonLayer {
         rays[i] = { launchSec, trace, speed: protonSpeedReSec(launch.energyMeV) };
         changed = true;
       }
-      lastSimulation = simulationSeconds;
+      lastLaunchClock = launchClockSec;
 
       if (changed) {
         counts.atmosphere = counts.escaped = counts.limit = 0;

@@ -111,15 +111,10 @@ export function createMagnetosphere(options: Options) {
     flow.group.visible = frame.group.visible && wind.checked;
     protons.group.visible = traces.checked;
     if (frame.group.visible && field.group.visible) field.update(frame.north, boundary);
-    if (frame.group.visible && belts.group.visible) {
-      belts.update(frame.north, boundary, {
-        innerBounce: motion.bounce, innerDrift: motion.drift,
-        outerBounce: motion.bounce, outerDrift: motion.drift,
-      });
-    }
+    if (frame.group.visible && belts.group.visible) belts.update(frame.north, boundary, motion);
     flow.update(upstream, boundary, motion.wind, fieldOn, simulationSeconds);
     // Hiding the tracks only changes the display. Keep the crossing count current.
-    protons.update(frame.north, boundary, motion.proton, fieldOn, energy, simulationSeconds);
+    protons.update(frame.north, boundary, motion.proton, fieldOn, energy, motion.launch);
     const { min, max } = protons.speedKmS;
     const range = min === max ? km.format(min) : km.format(min) + '–' + km.format(max);
     show(measurements.protonSpeed, range + ' km/s');

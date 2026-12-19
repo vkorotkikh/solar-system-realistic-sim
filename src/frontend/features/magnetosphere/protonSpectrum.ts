@@ -19,13 +19,13 @@ function phase(seconds: number, hours: number): number {
  * https://stereo-ssc.nascom.nasa.gov/publications/stereo_pdmp.pdf#page=18
  * https://arxiv.org/abs/1107.4519 (doi:10.1088/0004-637X/742/2/102)
  *
- * Signed TDB seconds since J2000 select the launch independently of playback
- * history. Directions, offsets and modulation periods are illustrative.
+ * The signed launch clock starts at the simulation epoch. Cinematic playback
+ * advances the sequence faster. Directions, offsets and periods are illustrative.
  */
 export function protonLaunch(
-  index: number, energy: ProtonEnergy, simulationSeconds: number,
+  index: number, energy: ProtonEnergy, launchSeconds: number,
 ): Pick<ProtonInput, 'startRe' | 'direction' | 'energyMeV'> {
-  if (!Number.isInteger(index) || index < 0 || index >= BEAM_COUNT || !Number.isFinite(simulationSeconds)) {
+  if (!Number.isInteger(index) || index < 0 || index >= BEAM_COUNT || !Number.isFinite(launchSeconds)) {
     throw new RangeError('Expected a valid beam index and finite simulation time');
   }
   if (energy !== 'mixed' && !(energy >= MIN_ENERGY_MEV && energy <= MAX_ENERGY_MEV)) {
@@ -33,8 +33,8 @@ export function protonLaunch(
   }
 
   const angle = index * GOLDEN_ANGLE;
-  const fast = phase(simulationSeconds, 13 + 0.57 * index);
-  const slow = phase(simulationSeconds, 38 + 1.3 * index);
+  const fast = phase(launchSeconds, 13 + 0.57 * index);
+  const slow = phase(launchSeconds, 38 + 1.3 * index);
 
   // Select intercepts on x = 0, then project back to the sunward plane.
   // Five rays pass within 0.94 Re in the straight control. The others miss
