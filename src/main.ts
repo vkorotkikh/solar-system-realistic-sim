@@ -1,5 +1,6 @@
 import type { Object3D } from 'three';
 import './style.css';
+import { windMotionLabel } from './frontend/features/solar/solarWindVisibility';
 import { createMagnetosphere } from './frontend/features/magnetosphere/magnetosphere';
 import { EARTH_RADIUS_KM as MAGNETIC_RADIUS_KM } from './frontend/features/magnetosphere/field';
 import { createSolarThermalClient, type ThermalEvent } from './frontend/features/solar/solarThermalClient';
@@ -177,6 +178,7 @@ const dom = {
   toggleMagneticField: elementById<HTMLInputElement>('toggle-magnetic-field'),
   toggleSolarWind: elementById<HTMLInputElement>('toggle-solar-wind'),
   solarWindCount: elementById<HTMLElement>('solar-wind-count'),
+  solarWindMotion: elementById<HTMLElement>('solar-wind-motion'),
   toggleLabels: elementById<HTMLInputElement>('toggle-labels'),
   toggleMoons: elementById<HTMLInputElement>('toggle-moons'),
   toggleAsteroids: elementById<HTMLInputElement>('toggle-asteroids'),
@@ -459,6 +461,7 @@ const sunCtrl = createSunController({
   isMagneticFieldEnabled: () => Boolean(dom.toggleMagneticField?.checked),
   observedFieldLayer,
   onSolarWindCount: (count) => {
+    if (!count) dom.solarWindMotion.textContent = '';
     dom.solarWindCount.textContent = count === null ? '' : count === 0
       ? 'No wind data for this view. Check the Sun status.'
       : `${count.toLocaleString('en-US')} active tracers across all directions`;
@@ -1066,7 +1069,18 @@ function focusBody(bodyId: string, hardSnap = false) {
   earthApproach?.apply();
 }
 
+const windMotionPreference = matchMedia('(prefers-reduced-motion: reduce)');
+function updateWindMotionLabel() {
+  const sun = bodyNodes.get('sun');
+  const depthAu = -sun.getWorldPosition(tempVec).applyMatrix4(camera.matrixWorldInverse).z;
+  const label = windMotionLabel(sunCtrl.getSolarWindSpeedKmS(), depthAu, dom.canvas.clientHeight,
+    camera.getEffectiveFOV(), simState.paused ? 0 : simState.timeScaleDaysPerSec * DAY_SECONDS,
+    windMotionPreference.matches);
+  if (dom.solarWindMotion.textContent !== label) dom.solarWindMotion.textContent = label;
+}
+
 function updateZoomStatus() {
+  if (dom.toggleSolarWind?.checked) updateWindMotionLabel();
   if (!dom.statusZoom) return;
   const local = earthNavigation?.telemetry;
   if (local && earthApproach?.scale) {
