@@ -44,6 +44,35 @@ Try two comparisons in **Overview**.
 The [layer checkboxes](../src/frontend/features/magnetosphere/magnetosphere.ts)
 only change visibility. The **Field** button changes the calculation.
 
+## How fast should the dots move?
+
+Leave **Particle timing** on **Physical**, the default. In **Overview**,
+choose **Quiet**, **10 MeV** and **Field off**. At **Real time** a pink
+dot covers one Earth diameter in 0.29 seconds. An orange streak takes
+36.4 seconds to cover the same distance. Try **+20 s/s** to follow the
+wind, then return to **Real time** to follow a proton. You can also
+[compare playback speeds](articles/particle-motion/index.html) offline.
+
+The table gives the distance a particle would travel in one second of
+playback if the path continued that far. Multiply the speed by the
+simulated seconds elapsed and divide by 6,371.2 km per Earth radius
+(Rₑ). Looking along a path shortens its apparent motion.
+
+| Field off | Speed (km/s) | Real time (Rₑ) | +20 s/s (Rₑ) |
+| --- | ---: | ---: | ---: |
+| Quiet wind | 350 | 0.0549 | 1.10 |
+| Model fallback wind | 400 | 0.0628 | 1.26 |
+| Storm wind | 700 | 0.110 | 2.20 |
+| 10 MeV proton | 43,423 | 6.82 | 136 |
+| 100 MeV proton | 128,370 | 20.1 | 403 |
+| 1 GeV proton | 262,326 | 41.2 | 823 |
+
+Pink markers repeat every 32 Rₑ. At **+20 s/s** and 30 frames per second,
+a 1 GeV marker moves about 27.4 Rₑ between frames. The next marker can
+look like the previous one moving 4.6 Rₑ backward. This is **aliasing**.
+At **+1 h/s**, whole flights can pass between frames. To watch the turns
+at that setting, switch to [**Illustrative** timing](#playback-and-checks).
+
 ## How much of the way to the Moon is inside?
 
 The [distance calculation](../src/frontend/features/magnetosphere/lunarTransect.ts)
@@ -150,8 +179,10 @@ accepts 280–900 km/s, 1–30 protons/cm³ and −20 to +15 nT (positive
 northward). It uses proton momentum flux `P = mₚ nₚ v²`, omitting the
 helium contribution in [NASA OMNI's pressure convention](https://omniweb.gsfc.nasa.gov/omniweb/html/ow_data.html).
 The [Shue et al. (1998) fit, NOAA equation 3](https://www.ngdc.noaa.gov/stp/space-weather/online-publications/stp_sii/spades/algorithm-theoretic-basis-documents/atbds_mag/atbd_mag10_magnetopause-crossing_v1-0.pdf#page=25)
-gives the radius at angle θ from +X using the table's units. The wind
-here points along −X without correcting for Earth's orbital velocity.
+gives the radius at angle θ from +X using the table's units. Incoming
+wind points along −X. We omit the [shift in apparent direction due to
+Earth's orbit](https://ntrs.nasa.gov/api/citations/20000032964/downloads/20000032964.pdf#page=3),
+about `arctan(30/400) = 4.3°` for a radial 400 km/s wind.
 
 ```text
 P  = 1.67262192595 × 10⁻⁶ nₚ v²
@@ -171,7 +202,11 @@ found substantial variation in crossing positions relative to the earlier
 The [wind streams](../src/frontend/features/magnetosphere/windLayer.ts)
 fade in from +96 to +56 Rₑ, with more tracers at higher density. They
 follow a schematic flow around the boundary with about 0.18 Rₑ of
-drawing clearance. The flow omits the bow shock, turbulence and
+drawing clearance. The speed in the panel is the upstream speed. With
+the field on, the flow slows near the sunward nose and can exceed the
+upstream speed on the flanks. [THEMIS observations](https://arxiv.org/pdf/2012.09532#page=11)
+also show faster flow on the flanks. The simulated speeds there depend
+on a simplified, incompressible flow without a bow shock, turbulence or
 self-consistent plasma currents.
 With the field off, tracers travel straight along −X until they reach Earth
 or leave the display. Both the wind and the blue surface fade from
@@ -188,12 +223,19 @@ includes [STEREO/IMPACT proton channels](https://stereo-ssc.nascom.nasa.gov/publ
 and exceptional [GeV events measured by PAMELA](https://doi.org/10.1088/0004-637X/742/2/102).
 This synthetic sample emphasizes rare high energies and carries no flux
 weights. The **10 MeV**, **100 MeV** and **1 GeV** settings give all
-11 paths the same energy.
+11 paths the same energy. The **Mixed** speed range covers the 11
+current launches and changes as they are replaced.
 
 The [paths](../src/frontend/features/magnetosphere/protonLayer.ts) start on
-the sunward plane X = 96 Rₑ. The simulator changes each launch
-direction and offset every four simulated hours, staggering the changes
-across the 11 paths. In Mixed mode the sampled energy also changes.
+the sunward plane X = 96 Rₑ. The generator aims them within 3.65° of −X
+to compare nearby encounters with Earth. Each transverse slope has
+magnitude at most 0.045, giving a tilt of at most `arctan(√2 × 0.045)`.
+[Real arrival directions](solar-wind-interpretation.md#flares-and-energetic-particles)
+depend on the eruption and the interplanetary magnetic field.
+
+The simulator changes each launch direction and offset every four
+simulated hours, staggering the changes across the 11 paths. In Mixed
+mode the sampled energy also changes.
 Each launch depends on the simulation date, so returning to the same
 instant reproduces it. Repeated dots along one path illustrate flight
 time and count as one trial.
@@ -271,19 +313,34 @@ mirror point their velocity along the field reverses. The
 `v∥² / v² = 1 − B/Bmirror`, with selected mirror latitudes from
 10° to 34°. The diffuse clouds drift at representative rates.
 
+For a 22° mirror latitude at the peak of each band, the model gives a
+full bounce every 0.770 s for a 10 MeV proton at L = 1.5 and every
+0.339 s for a 2.6 MeV electron at L = 4.5. One full drift around Earth
+takes about 185 s westward and 405 s eastward, respectively. At **+20 s/s**
+the electron makes about 59 bounces per second of playback, so even at
+60 frames per second it can appear almost stationary.
+
 ## Playback and checks
 
-If playback is faster than one simulated hour per second, opening the
-overlay slows it to that rate and preserves direction. Closing restores
-the previous speed unless you changed it.
+At rates faster than one simulated hour per second, opening **Overview**
+or **Belt view** temporarily selects **Real time** (or **−20 s/s** in
+reverse). Opening directly in **Earth–Moon** selects **+1 h/s** or
+**−1 h/s** instead. Once open, changing cameras leaves the speed alone.
+Closing restores the previous speed unless you changed it.
 
-For each simulated hour, the wind advances 72 seconds, the pink dots
-¼ flight second, and the belt tracers 0.1 second of bounce and 4 seconds
-of drift. These separate rates let you see both fast and slow motion.
-Pause to compare the same instant. Reverse playback runs the animation
-backward. Reduced motion freezes the tracer clock while the orbits, field
-orientation and launch selection still follow the simulation date.
-Individual wind streaks also depend on previous speed changes.
+**Physical** advances every layer by one second per simulated second.
+**Illustrative** restores the [previous display rates](../src/frontend/features/magnetosphere/particleTiming.ts)
+so you can follow several kinds of motion at **+1 h/s**. Per simulated
+hour the wind advances 72 s (1/50 speed), pink dots 0.25 s (1/14,400),
+belt bounces 0.1 s (1/36,000) and belt drift 4 s (1/900). The panel
+always gives physical speeds. Changing timing preserves the current
+marker positions and leaves the simulation date and
+[interplanetary wind](solar-wind-interpretation.md) alone.
+
+Pause to compare the same instant. Reverse playback rewinds the motion.
+Individual marker positions can depend on past timing and wind changes.
+Reduced motion freezes local tracer clocks while orbits, field orientation
+and launch selection still follow the simulation date.
 
 Run the [distance checks](../src/frontend/features/magnetosphere/lunarTransect.test.ts)
 and the other model and rendering tests with
