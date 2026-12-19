@@ -6,6 +6,15 @@ function usableSpeed(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 280 && value <= 900;
 }
 
+/** Upstream bulk kinetic energy per proton. Thermal spread is excluded. */
+export function windProtonEnergyKeV(speedKmS: number): number {
+  if (!usableSpeed(speedKmS)) throw new RangeError('Expected a bulk wind speed of 280–900 km/s');
+  // CODATA 2022, https://physics.nist.gov/cuu/Constants/Table/allascii.txt
+  const protonChargePerKg = 9.578833143e7;
+  // ½ m_p v² / e in eV, with v in m/s. Convert eV to keV.
+  return 0.5 * (speedKmS * 1e3) ** 2 / protonChargePerKg / 1e3;
+}
+
 /**
  * The Sun controller admits the synthetic frame first. Check the separate
  * speed metadata against its arms, including the backend's empirical fallback.

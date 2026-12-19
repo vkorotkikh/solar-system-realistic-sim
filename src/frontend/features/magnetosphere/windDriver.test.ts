@@ -3,9 +3,21 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import captured from '../../../../backend/tests/fixtures/solar_frames/synthetic_state_2451552.json';
 import { createSunController } from '../../../sunController';
 import { magnetopause } from './boundary';
-import { parkerMeanSpeedKmS, resolveWind } from './windDriver';
+import { parkerMeanSpeedKmS, resolveWind, windProtonEnergyKeV } from './windDriver';
 
 const parker = captured.heliosphere.parker_spiral;
+
+describe('upstream bulk kinetic energy per proton', () => {
+  it.each([
+    [280, 0.40924], [350, 0.63943], [400, 0.83517], [700, 2.55772], [900, 4.22807]
+  ])('converts %s km/s to %s keV', (speed, expectedKeV) => {
+    expect(windProtonEnergyKeV(speed)).toBeCloseTo(expectedKeV, 5);
+  });
+
+  it.each([NaN, -Infinity, Infinity, -400, 279, 901])('rejects speeds outside the wind model (%s)', speed => {
+    expect(() => windProtonEnergyKeV(speed)).toThrow(RangeError);
+  });
+});
 
 describe('solar wind scenarios', () => {
   it.each([280, parker.wind_speed_kms, 900])('uses only the modeled speed at %s km/s', speed => {
@@ -35,6 +47,12 @@ describe('solar wind scenarios', () => {
 });
 
 describe('synthetic Parker speed metadata', () => {
+  it('keeps the arm mean separate from the Sun renderer’s optional wind grid', () => {
+    const wind_grid = { rows: 1, columns: 2, cells: [[420, 5.4], null] };
+    expect(parkerMeanSpeedKmS({ ...parker, wind_grid })).toBe(parker.wind_speed_kms);
+    expect(parkerMeanSpeedKmS({ ...parker, wind_grid, lines: [] })).toBeNull();
+  });
+
   it('accepts the captured WSA-inspired mean, empirical fallback and their declared mix', () => {
     expect(parkerMeanSpeedKmS(parker)).toBe(parker.wind_speed_kms);
     const slow = { ...parker.lines[0], wind_speed_kms: 270 };
