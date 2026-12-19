@@ -69,7 +69,7 @@ import {
   parseDateInputToJulian
 } from './constants';
 import { createSolarSystemCatalog } from './sim/catalog';
-import { sampleOrbitLoop } from './sim/orbitMath';
+import { orbitPropagationQualityAt, sampleOrbitLoop } from './sim/orbitMath';
 import { SolarSystemModel } from './sim/solarSystemModel';
 import { applyMetricDisplayOffsets } from './frontend/features/superluminal-modeling/metricDisplay';
 import { resolveAgnSelection, type AgnEventOptions } from './frontend/features/superluminal-modeling/agnShockwaveEngine';
@@ -996,7 +996,10 @@ function refreshMoonOrbitLines() {
     const line = moonOrbitLines[moonOrbitRefreshCursor];
     const body = bodyById.get(line.userData.bodyId);
     if (!body?.orbit) continue;
-    const staleAfterDays = Math.max(body.orbit.periodDays, MOON_ORBIT_MIN_REFRESH_DAYS);
+    // A month-old osculating loop can miss the Moon by thousands of km
+    // after a seek. Keep the ruler's orbit fresh within the same frame budget.
+    const staleAfterDays = magnetosphere.active && body === earthMoon
+      ? 0.5 : Math.max(body.orbit.periodDays, MOON_ORBIT_MIN_REFRESH_DAYS);
     if (Math.abs(simState.julianDate - (line.userData.sampledJd ?? Number.NEGATIVE_INFINITY)) < staleAfterDays) continue;
     if (sampleOrbitLoop(body.orbit, line.userData.trueLoop.length / 3, line.userData.trueLoop, simState.julianDate - body.orbit.epochJd)) {
       writeMoonOrbitLine(line, body);
@@ -1880,6 +1883,8 @@ const magnetosphere = ownDisposable(createMagnetosphere({
   app: dom.app, camera, controls, signal: startup.signal,
   earth: bodyNodes.get('earth'), globe: bodyMeshes.get('earth'), sun: bodyNodes.get('sun'),
   moon: earthMoon && bodyNodes.get(earthMoon.id),
+  fittedMoon: () => Boolean(earthMoon?.orbit &&
+    orbitPropagationQualityAt(earthMoon.orbit, simState.julianDate) === 'jpl-fitted-ephemeris'),
   getSpeed: sunCtrl.getSolarWindSpeedKmS,
   radiusAu: MAGNETIC_RADIUS_KM / AU_KM,
   getSimulationSeconds: () => (simState.julianDate - J2000_JD) * 86400,
@@ -1903,7 +1908,18 @@ const magnetosphere = ownDisposable(createMagnetosphere({
     scale.disabled = true;
     return () => {
       scale.disabled = false;
+      // At planetary distances preserve the inertial view. The usual Earth
+      // scale handoff preserves local km, which would magnify the entire orbit.
+      const distant = camera.position.distanceTo(bodyNodes.get('earth').getWorldPosition(tempVec))
+        > 12 * earthBody.displayRadiusAu;
+      const priorEye = camera.position.clone(), priorTarget = controls.target.clone();
       setScale(priorScale);
+      if (distant && !priorScale) {
+        camera.position.copy(priorEye);
+        controls.target.copy(priorTarget);
+        controls.update();
+        earthApproach?.apply();
+      }
       if (!priorMoons && dom.toggleMoons.checked) {
         dom.toggleMoons.checked = false;
         applyMoonVisibility();

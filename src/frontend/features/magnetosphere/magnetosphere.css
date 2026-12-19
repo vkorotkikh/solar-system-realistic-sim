@@ -205,3 +205,8 @@
   .mag-choices { flex-wrap: wrap; }
   .mag-choices label { flex-basis: 68px; }
 }
+
+@media (min-width: 320px) and (min-height: 480px) {
+  #mag-hud { position: absolute; inset: 0; pointer-events: none; }
+  #mag-hud .mag-actions { pointer-events: auto; }
+}

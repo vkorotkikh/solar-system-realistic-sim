@@ -1,5 +1,6 @@
 import { type Object3D, type PerspectiveCamera, Vector3 } from 'three';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { earthOccludes } from '../earth/earthScale';
 import { createBeltLayer } from './belts';
 import { magnetopause } from './boundary';
 import { createMagneticFrame } from './frame';
@@ -22,6 +23,7 @@ interface Options {
   controls: OrbitControls;
   getSpeed: () => number | null;
   moon?: Object3D;
+  fittedMoon: () => boolean;
   getSimulationSeconds: () => number;
   solarWorkspace: () => boolean;
   prepareOverlay: () => () => void;
@@ -92,7 +94,8 @@ export function createMagnetosphere(options: Options) {
     const heightRe = 2 * camera.position.distanceTo(earthWorld)
       * Math.tan(camera.getEffectiveFOV() * Math.PI / 360) / radiusAu;
     // Each layer fades before culling at interplanetary distances.
-    frame.group.visible = heightRe < 500;
+    const spanRe = heightRe * Math.min(1, camera.aspect);
+    frame.group.visible = spanRe < 500;
     const simulationSeconds = options.getSimulationSeconds();
     const motionSec = reduceMotion.matches ? 0 : simulationSeconds / 3600;
     const upstream = resolveWind(mode, mode === 'model' ? options.getSpeed() : null);
@@ -121,7 +124,7 @@ export function createMagnetosphere(options: Options) {
     const profile = moon?.visible
       ? lunarTransect(frame.group.worldToLocal(moon.getWorldPosition(moonRe)), frame.north, boundary)
       : null;
-    guide.group.visible = lunar && Boolean(profile) && heightRe > 20 && heightRe < 360;
+    guide.group.visible = lunar && Boolean(profile) && heightRe > 20 && spanRe < 360;
     route.hidden = !lunar;
     marker.hidden = true;
     if (!profile || !moon) {
@@ -131,11 +134,13 @@ export function createMagnetosphere(options: Options) {
       for (const node of [measurements.distance, measurements.inside, measurements.crossings]) show(node, '—');
       return;
     }
-    const gap = km.format(profile.distanceKm) + ' km';
+    const fitted = options.fittedMoon();
+    const gap = (fitted ? '' : '≈ ') + km.format(profile.distanceKm) + ' km';
     const percent = Math.round(100 * profile.insideKm / profile.distanceKm) + '%';
-    show(measurements.location, fieldOn
+    const location = fieldOn
       ? (profile.moonInside ? 'Moon center inside estimated tail' : 'Moon center outside magnetopause')
-      : 'Magnetic field off');
+      : 'Magnetic field off';
+    show(measurements.location, fitted ? location : location + ' · Approximate lunar orbit');
     show(measurements.distance, gap);
     show(measurements.inside, fieldOn ? km.format(profile.insideKm) + ' km · ' + percent : '—');
     show(measurements.crossings, fieldOn
@@ -144,7 +149,9 @@ export function createMagnetosphere(options: Options) {
     if (!guide.group.visible) return;
     guide.update(moonRe, profile, fieldOn);
     camera.updateMatrixWorld();
-    moon.getWorldPosition(projected).project(camera);
+    moon.getWorldPosition(projected);
+    if (earthOccludes(camera.position, projected, earthWorld, radiusAu)) return;
+    projected.project(camera);
     if (Math.abs(projected.x) > 0.97 || Math.abs(projected.y) > 0.96 || Math.abs(projected.z) > 1) return;
     marker.style.left = (50 * (1 + projected.x)) + '%';
     marker.style.top = (50 * (1 - projected.y)) + '%';
