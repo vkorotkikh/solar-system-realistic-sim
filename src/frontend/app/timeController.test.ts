@@ -14,6 +14,64 @@ function slider(value = '') {
     setAttribute(name: string, next: string) { attributes[name] = next; } });
 }
 const stopIndex = (rate: number) => String(timeScaleStops(-120, 120).indexOf(rate));
+
+describe('simulation clock precision', () => {
+  const epoch = 2_461_393;
+  function clock(rate: number) {
+    const date = tracked();
+    const state = { julianDate: epoch, timeScaleDaysPerSec: rate, timeScaleDirty: false, paused: false };
+    const time = createTimeController({
+      dom: { timeDate: date.element }, simState: state, minTimeScale: -120, maxTimeScale: 120,
+      currentJulianDate: () => state.julianDate, formatJulianAsDate: jd => String(Math.floor(jd))
+    });
+    return { state, time, date };
+  }
+
+  it.each([1, 20, -20])('keeps %i s/s within half a Julian date step across 144 Hz frames', rate => {
+    const { state, time } = clock(rate / 86_400);
+    let previous = 0;
+    for (let frame = 1; frame <= 144 * 60; frame++) {
+      const timestampMs = Math.round(frame * 10_000 / 144) / 10;
+      time.advanceLocalTime((timestampMs - previous) / 1000);
+      previous = timestampMs;
+    }
+    expect(Math.abs((state.julianDate - epoch) * 86_400 - 60 * rate)).toBeLessThan(0.000021);
+  });
+
+  it.each([1, -1, 120, -120])('lands on the exact HUD date at %i d/s', rate => {
+    const { state, time, date } = clock(rate);
+    for (let i = 0; i < 10; i++) time.advanceLocalTime(0.1);
+    time.updateHud();
+    expect(state.julianDate).toBe(epoch + rate);
+    expect(date.element.dateTime).toBe(String(epoch + rate));
+  });
+
+  it.each(['jumpTo', 'jumpToNow', 'replayPulse', 'external'])('discards sub-frame rounding after %s', seek => {
+    const { state, time } = clock(REAL_TIME_DAYS_PER_SEC);
+    // At this epoch 0.1 s rounds up by 19.6 µs. Even a seek back to the
+    // displayed epoch must discard that fractional correction.
+    time.advanceLocalTime(0.1);
+    if (seek === 'jumpTo') time.jumpTo(state.julianDate);
+    if (seek === 'jumpToNow') time.jumpToNow();
+    if (seek === 'replayPulse') time.replayPulse(state.julianDate);
+    if (seek === 'external') state.julianDate += 1;
+    const start = state.julianDate;
+    time.advanceLocalTime(0.1 / (state.timeScaleDaysPerSec * 86_400));
+    expect(state.julianDate).toBe(start + 0.1 / 86_400);
+  });
+
+  it('retains fractional time across pause, zero speed and a rate change', () => {
+    const { state, time } = clock(REAL_TIME_DAYS_PER_SEC);
+    time.advanceLocalTime(0.1);
+    const paused = state.julianDate;
+    state.paused = true; time.advanceLocalTime(1);
+    state.paused = false; state.timeScaleDaysPerSec = 0; time.advanceLocalTime(1);
+    expect(state.julianDate).toBe(paused);
+    state.timeScaleDaysPerSec = replayRate; time.advanceLocalTime(0.005);
+    expect(state.julianDate).toBe(epoch + 0.2 / 86_400);
+  });
+});
+
 describe('time HUD output', () => {
   it('only writes changed formatted speed/date/dateTime values', () => {
     const speed = tracked(); const date = tracked();
@@ -214,6 +272,21 @@ describe('speed slider unit switch', () => {
     expect(f.input.attributes['aria-valuetext']).toBe('+4.0 d/s');
     expect(f.edges()).toEqual(['−120 reverse', '+120 forward']);
     expect(f.state).toMatchObject({ timeScaleDaysPerSec: 4, timeScaleDirty: false });
+  });
+
+  it('restores the rate and unit after a close view unless the user changed speed', () => {
+    const f = bound(-4);
+    const restore = f.time.useTemporaryRate(-1 / 24, 'hours');
+    expect(f.state.timeScaleDaysPerSec).toBe(-1 / 24);
+    expect(f.input.attributes['aria-valuetext']).toBe('-1 h/s');
+    restore();
+    expect(f.state.timeScaleDaysPerSec).toBe(-4);
+    expect(f.input.attributes['aria-valuetext']).toBe('-4.0 d/s');
+    const restoreAgain = f.time.useTemporaryRate(1 / 24, 'hours');
+    f.moveTo(0);
+    restoreAgain();
+    expect(f.state.timeScaleDaysPerSec).toBe(-1);
+    expect(f.input.attributes['aria-valuetext']).toBe('-24 h/s');
   });
 
   it('offers every whole hour per second up to a day per second, plus real time, in hours mode', () => {

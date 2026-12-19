@@ -25,7 +25,7 @@ describe('frame callback generation ownership', () => {
       expect(stage).not.toHaveBeenCalled();
       expect(pending.size).toBe(1);
       const [id, resumed] = [...pending.entries()][0]; pending.delete(id); resumed(61000);
-      expect(stage).toHaveBeenCalledExactlyOnceWith({ timestamp: 61000, deltaSeconds: 0 });
+      expect(stage).toHaveBeenCalledExactlyOnceWith({ timestamp: 61000, deltaSeconds: 0, elapsedSeconds: 0 });
       expect(pending.size).toBe(1);
     } finally { loop.dispose(); }
     expect(pending.size).toBe(0);
@@ -48,7 +48,7 @@ describe('frame callback generation ownership', () => {
       expect(render).not.toHaveBeenCalled();
       expect(pending.size).toBe(1);
       const [nextId, next] = [...pending.entries()][0]; pending.delete(nextId); next(2000);
-      expect(render).toHaveBeenCalledExactlyOnceWith({ timestamp: 2000, deltaSeconds: 0 });
+      expect(render).toHaveBeenCalledExactlyOnceWith({ timestamp: 2000, deltaSeconds: 0, elapsedSeconds: 0 });
     } finally { loop.dispose(); }
   });
 });

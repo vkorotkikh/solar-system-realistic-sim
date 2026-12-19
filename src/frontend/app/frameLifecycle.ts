@@ -2,6 +2,9 @@ import { MODEL_WORKER_RECORD_SIZE } from '../../workers/modelWorkerContract';
 
 interface FrameContext {
   timestamp: number;
+  /** Full visible frame interval for advancing the simulation clock. */
+  elapsedSeconds: number;
+  /** Bounded step for camera controls and visual updates. */
   deltaSeconds: number;
 }
 
@@ -55,14 +58,16 @@ export function createFrameLifecycle({
       previousTimestamp = null;
       return;
     }
-    const deltaSeconds = previousTimestamp === null
-      ? 0 : Math.min(0.1, Math.max(0, (timestamp - previousTimestamp) / 1000));
-    previousTimestamp = timestamp;
+    // A late frame must neither slow the clock nor count any time twice.
+    const start = previousTimestamp ?? timestamp;
+    previousTimestamp = Math.max(start, timestamp);
+    const elapsedSeconds = (previousTimestamp - start) / 1000;
+    const deltaSeconds = Math.min(0.1, elapsedSeconds);
 
     for (const stage of stages) {
       if (owner !== generation || !running || visibility.hidden) break;
       try {
-        stage.run({ timestamp, deltaSeconds });
+        stage.run({ timestamp, elapsedSeconds, deltaSeconds });
         failingStages.delete(stage);
       } catch (error) {
         // A persistent failure must neither starve later work nor flood logs.

@@ -131,10 +131,28 @@ float snodgrassRotationOffset(float latRad, float timeDays) {
   return radians(degPerDay * timeDays);  // total longitude offset in radians
 }
 
+// Slicing the jittered cell lattice on a sphere produces rings wherever
+// a coordinate is nearly constant. Displace the sampling point smoothly
+// in three independent directions over patches about 14 granules wide.
+// Anchor the warp in the rotating body frame to keep the cells coherent.
+vec3 granuleDisplacement(vec3 p) {
+  vec3 q = p * 0.072 + 43.7;
+  vec3 i = floor(q);
+  vec3 w = smoothstep(0.0, 1.0, fract(q));
+  vec3 low = mix(
+    mix(hash33(i),               hash33(i + vec3(1,0,0)), w.x),
+    mix(hash33(i + vec3(0,1,0)), hash33(i + vec3(1,1,0)), w.x), w.y);
+  vec3 high = mix(
+    mix(hash33(i + vec3(0,0,1)), hash33(i + vec3(1,0,1)), w.x),
+    mix(hash33(i + vec3(0,1,1)), hash33(i + vec3(1,1,1)), w.x), w.y);
+  return 2.4 * (mix(low, high, w.z) - 0.5);
+}
+
 // A slice through a 3D cellular field has no longitude seam or polar singularity.
 // Hash integer sites once per sample. Moving the hash inputs caused whole cells
 // to teleport, even within a single frame of decorative time.
 float granuleContrast(vec3 p, float footprint) {
+  p += granuleDisplacement(p);
   vec3 drift = vec3(time * 0.043, -time * 0.036, time * 0.021);
   float warp = noise3(p * 2.8 + drift);
   float distortion = 0.39 - 0.21 * smoothstep(0.09, 0.3, footprint);

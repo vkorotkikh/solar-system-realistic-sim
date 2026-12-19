@@ -84,6 +84,7 @@ function harness({ realistic = false, axialTiltDeg = 0, type = 'planet', id = 'o
     timeController: { advanceLocalTime: noop, updateHud: noop }, updateModelState: noop, updateBodyRotations: noop,
     syncAsteroidBeltInputs: noop, kuiperBeltUpdater: { update: noop }, applyMetricDisplayOffsets: noop, applyMoonAltitudeDisplay: noop, faceMoonTowardEarth: noop, updateEarthSatellites: noop, refreshMoonOrbitLines: noop, updateObservedField: noop, updateThermalEruptions: noop, thermalDemo: false,
     model: { update: noop }, updateFollowTarget: noop, viewportCamera: { applyPendingActions: noop },
+    magnetosphere: { active: false, update: noop }, location: { search: '' },
     backgroundStars: { position: new THREE.Vector3() }, controls: { target: new THREE.Vector3(), update: () => onControls() },
     updateCameraClipPlanes: noop, renderer, refreshBodyInfoDistance: noop, refreshMoonStatus: noop, dom: { statusZoom: null, toggleLabels: { checked: true }, toggleOrbits: { checked: false } }, AU_KM: 149597870.7,
     refillBodyList: noop, window: {}, modelWorkerController: { start: noop }, updateSceneBodies: noop, focusBody: noop,

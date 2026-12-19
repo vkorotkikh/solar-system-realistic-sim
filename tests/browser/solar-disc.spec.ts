@@ -19,6 +19,8 @@ test('solar contrast survives zoom and four flares stay localized', async ({ pag
   expect.soft(result.faculae).toBeGreaterThan(10);
   expect.soft(result.mirrorRatio).toBeGreaterThan(0.7);
   expect.soft(result.mirrorRatio).toBeLessThan(1.4);
+  // The regular lattice scored 0.114. Leave room for GPU rounding and natural mottling.
+  expect.soft(result.rings).toBeLessThan(0.07);
   expect.soft(result.near).toBeGreaterThan(4);
   expect.soft(result.full).toBeGreaterThan(0.5);
   expect.soft(result.full).toBeLessThan(result.near * 0.6);
