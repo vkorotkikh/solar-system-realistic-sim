@@ -171,6 +171,16 @@ export function createMagnetosphere(options: Options) {
     const direction = lunar ? new Vector3(0.01, -0.09, 1).normalize()
       : (close ? new Vector3(0.46, 1, 0.3) : new Vector3(0.15, 1, 0.09))
         .transformDirection(frame.group.matrixWorld);
+    if (lunar && options.moon?.visible) {
+      // Put the Moon to the right of Earth at selection so the HUD stays
+      // clear. Leave the pose inertial as the Moon continues around Earth.
+      const offset = options.moon.getWorldPosition(new Vector3()).sub(controls.target);
+      if (offset.x || offset.y) {
+        direction.set(offset.y, -offset.x, 0).setLength(0.15);
+        direction.z = 1;
+        direction.normalize();
+      }
+    }
     const height = lunar ? Math.max(172, 155 / camera.aspect)
       : close ? Math.max(12, 16 / camera.aspect) : Math.max(35, 48 / camera.aspect);
     const distance = height * radiusAu / (2 * Math.tan(camera.getEffectiveFOV() * Math.PI / 360));
@@ -233,6 +243,10 @@ export function createMagnetosphere(options: Options) {
   }, { signal });
   return {
     get active() { return Boolean(layers); },
+    hideLabel(node: Object3D) {
+      return Boolean(layers?.frame.group.visible &&
+        (node === options.earth || (node === options.moon && !marker.hidden)));
+    },
     enter,
     leave,
     update,

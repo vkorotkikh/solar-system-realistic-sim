@@ -1,3 +1,4 @@
+import type { Object3D } from 'three';
 import './style.css';
 import { createMagnetosphere } from './frontend/features/magnetosphere/magnetosphere';
 import { EARTH_RADIUS_KM as MAGNETIC_RADIUS_KM } from './frontend/features/magnetosphere/field';
@@ -627,7 +628,7 @@ function createOrbitLine(body: CatalogBody) {
 }
 
 const labelWorldPosition = new Vector3();
-function updateLabels() {
+function updateLabels(hideLabel?: (node: Object3D) => boolean) {
   camera.updateMatrixWorld();
   const viewportHeight = renderer.domElement.clientHeight;
   const placed: ProjectedLabel[] = [];
@@ -638,7 +639,7 @@ function updateLabels() {
     const body = bodyById.get(bodyId);
     const node = bodyNodes.get(bodyId);
     if (!body || !node) continue;
-    if (node.visible === false) { sprite.visible = false; continue; }
+    if (node.visible === false || hideLabel?.(node)) { sprite.visible = false; continue; }
     node.getWorldPosition(labelWorldPosition);
     if (bodyId !== 'earth' && centre && local &&
         earthOccludes(camera.position, labelWorldPosition, centre, local.radiusAu, north)) {
@@ -2031,7 +2032,7 @@ const frameLifecycle = createFrameLifecycle({
     { name: 'earth-surface', run: updateEarthSurface },
     { name: 'magnetosphere', run: magnetosphere.update },
     { name: 'background', run: () => { backgroundStars.position.copy(camera.position); } },
-    { name: 'labels', run: updateLabels },
+    { name: 'labels', run: () => updateLabels(magnetosphere.hideLabel) },
     { name: 'render', run: () => earthDepth ? earthDepth.render() : renderer.render(scene, camera) },
     { name: 'hud', run: () => timeController.updateHud() },
     { name: 'body-info', run: ({ timestamp }) => refreshBodyInfoDistance(timestamp) },
@@ -2051,7 +2052,7 @@ try {
   updateEarthSurface();
   await warmupRenderer(renderer, scene, camera, { signal: startup.signal });
   if (startup.signal.aborted || !recovery.available) return;
-  updateLabels();
+  updateLabels(magnetosphere.hideLabel);
   renderer.render(scene, camera);
   // Network and GPU staging must never hold up the first solar frame.
   if (earthTree && earthFeatures.lighting) {
