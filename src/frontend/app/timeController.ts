@@ -91,6 +91,14 @@ export function createTimeController({
 }: CreateTimeControllerArgs): TimeController {
   let unit: TimeScaleUnit = 'days';
   let stops = timeScaleStops(minTimeScale, maxTimeScale, unit);
+  let lastClockDate = simState.julianDate;
+  let remainderDays = 0;
+
+  function setClockDate(julianDate: number, remainder = 0) {
+    simState.julianDate = julianDate;
+    lastClockDate = julianDate;
+    remainderDays = remainder;
+  }
 
   /** Point the slider at the stop nearest the current speed and label its ends. */
   function showStops(current = simState.timeScaleDaysPerSec): number {
@@ -110,7 +118,7 @@ export function createTimeController({
   }
 
   function jumpTo(julianDate: number) {
-    simState.julianDate = julianDate;
+    setClockDate(julianDate);
     if (dom.plannerDate) {
       dom.plannerDate.value = formatJulianAsDate(simState.julianDate);
     }
@@ -121,13 +129,13 @@ export function createTimeController({
   }
 
   function jumpToNow() {
-    simState.julianDate = currentJulianDate();
+    setClockDate(currentJulianDate());
     onTimeJump?.();
   }
 
   function replayPulse(jdTdb: number) {
     if (!Number.isFinite(jdTdb)) return;
-    simState.julianDate = jdTdb;
+    setClockDate(jdTdb);
     simState.timeScaleDaysPerSec = replayRate;
     simState.timeScaleDirty = true;
     showStops();
@@ -176,9 +184,14 @@ export function createTimeController({
   }
 
   function advanceLocalTime(deltaSeconds: number) {
-    if (!simState.paused) {
-      simState.julianDate += deltaSeconds * simState.timeScaleDaysPerSec;
-    }
+    const start = simState.julianDate;
+    if (start !== lastClockDate) remainderDays = 0; // External epoch change.
+    if (simState.paused || deltaSeconds === 0 || simState.timeScaleDaysPerSec === 0) return;
+    // Near the present, adjacent Julian dates are about 40 µs apart. Carry
+    // the rounding error forward so frame rate cannot bias the clock.
+    const step = deltaSeconds * simState.timeScaleDaysPerSec + remainderDays;
+    const next = start + step;
+    setClockDate(next, step - (next - start));
   }
 
   function updateHud() {
