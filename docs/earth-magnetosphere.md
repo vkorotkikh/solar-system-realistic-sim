@@ -46,7 +46,7 @@ only change visibility. The **Field** button changes the calculation.
 
 ## How fast should the dots move?
 
-Leave **Particle timing** on **Physical**, the default. In **Overview**,
+Leave **Particle timing** on **Realistic**, the default. In **Overview**,
 choose **Quiet**, **10 MeV** and **Field off**. At **Real time** a pink
 dot covers one Earth diameter in 0.29 seconds. An orange streak takes
 36.4 seconds to cover the same distance. Try **+20 s/s** to follow the
@@ -233,12 +233,12 @@ magnitude at most 0.045, giving a tilt of at most `arctan(√2 × 0.045)`.
 [Real arrival directions](solar-wind-interpretation.md#flares-and-energetic-particles)
 depend on the eruption and the interplanetary magnetic field.
 
-The simulator changes each launch direction and offset every four
-simulated hours, staggering the changes across the 11 paths. In Mixed
-mode the sampled energy also changes.
-Each launch depends on the simulation date, so returning to the same
-instant reproduces it. Repeated dots along one path illustrate flight
-time and count as one trial.
+Each of the 11 test paths gets a new launch direction and offset every
+four simulated hours in **Realistic**, or every 24 simulated minutes in
+**Cinematic**. The replacements are staggered and fade through zero.
+In **Mixed** the replacement also samples a new energy. A path can bend
+between replacements as the magnetic field changes. Repeated dots along
+one path illustrate flight time and count as one trial.
 
 **100 km crossings** counts paths that reach 100 km above the reference
 sphere. Five cross by design in the field-off control. The count gives
@@ -328,19 +328,40 @@ reverse). Opening directly in **Earth–Moon** selects **+1 h/s** or
 **−1 h/s** instead. Once open, changing cameras leaves the speed alone.
 Closing restores the previous speed unless you changed it.
 
-**Physical** advances every layer by one second per simulated second.
-**Illustrative** restores the [previous display rates](../src/frontend/features/magnetosphere/particleTiming.ts)
-so you can follow several kinds of motion at **+1 h/s**. Per simulated
-hour the wind advances 72 s (1/50 speed), pink dots 0.25 s (1/14,400),
-belt bounces 0.1 s (1/36,000) and belt drift 4 s (1/900). The panel
-always gives physical speeds. Changing timing preserves the current
-marker positions and leaves the simulation date and
-[interplanetary wind](solar-wind-interpretation.md) alone.
+**Realistic** follows the simulation clock. **Cinematic** uses independent
+[display rates](../src/frontend/features/magnetosphere/particleTiming.ts)
+for the Earth overlay. Open it directly with
+`?view=magnetosphere&timing=cinematic` or add `&camera=belts` for a close-up.
+The current mode appears above the pressure reading.
+
+| Local motion | Realistic | Cinematic |
+| --- | ---: | ---: |
+| Yellow wind streaks | 1× | 3× |
+| Pink proton markers | 1× | ½× |
+| Amber inner belt, bounce and drift | 1× | ½× |
+| Violet outer belt, bounce and drift | 1× | ¼× |
+| New proton launch conditions | 1× | 10× |
+
+At **Real time**, try **Quiet** and **10 MeV**. In **Cinematic** an
+unobstructed wind streak travels 1,050 km per second of playback and a
+pink marker travels about 21,712 km. The speed readouts still give the
+physical 350 km/s and 43,423 km/s. Switch to **+1 h/s** to see the curved
+paths change. All 11 renew in 0.4 seconds, compared with 4 seconds in
+**Realistic**. At that speed individual markers can skip across the view.
+
+**Illustrative** retains the earlier slow display for **+1 h/s**. Per
+simulated hour the wind advances 72 s, pink dots 0.25 s, belt bounces
+0.1 s and belt drift 4 s. New paths follow the Realistic cadence.
+
+Changing modes preserves the current markers and launch sequence. The
+sequence starts at the simulation date. After spending time in Cinematic,
+the next launches can differ from a fresh Realistic run at the same date.
+The clock used for orbits, magnetic orientation, upstream conditions and
+[interplanetary wind](solar-wind-interpretation.md) stays unchanged.
 
 Pause to compare the same instant. Reverse playback rewinds the motion.
-Individual marker positions can depend on past timing and wind changes.
-Reduced motion freezes local tracer clocks while orbits, field orientation
-and launch selection still follow the simulation date.
+Reduced motion freezes the local markers and restores the normal cadence
+for launch changes.
 
 Run the [distance checks](../src/frontend/features/magnetosphere/lunarTransect.test.ts)
 and the other model and rendering tests with
