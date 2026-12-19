@@ -42,6 +42,37 @@ function state(kms: number, start = [2.5, 0, 0]) {
 }
 
 describe('ballistic solar wind in simulation time', () => {
+  it.each([1, 20])('measures radial grid velocities near and far from the Sun at %d simulated s/s', rate => {
+    const wind = layer(1024);
+    // Distinct test speeds by hemisphere let us identify each parcel's source
+    // independently of its assigned slot, launch time and rotating longitude.
+    const grid = { rows: 2, columns: 1, cells: [[400, 8], [750, 8]] };
+    const snapshot = { ...captured, heliosphere: { parker_spiral: { ...spiral, wind_grid: grid } } };
+    const wallSeconds = 30;
+    const elapsed = wallSeconds * rate;
+    updateSolarWindLayer(wind, snapshot, SOLAR_RADIUS_AU, 0, null, JD);
+    const starts = Array.from({ length: wind.geometry.drawRange.count }, (_, i) => sample(wind, i));
+    updateSolarWindLayer(wind, snapshot, SOLAR_RADIUS_AU, wallSeconds, null, JD + elapsed / DAY_SECONDS);
+
+    const near = new Set<number>();
+    const far = new Set<number>();
+    starts.forEach((before, i) => {
+      const kms = before.z < 0 ? 400 : 750;
+      const endRadius = before.length() + kms * elapsed / AU_KM;
+      if (endRadius >= OUTER_AU) return; // A new parcel occupies this slot.
+      if (before.length() < 0.1) near.add(kms);
+      if (before.length() > 2.8) far.add(kms);
+      const velocity = sample(wind, i).sub(before).multiplyScalar(AU_KM / elapsed);
+      const expected = before.clone().setLength(kms);
+      // Two Float32 position reads lose up to one part in 2^23 of the radius.
+      // JD rounding contributes less than 0.02 km over this interval.
+      const tolerance = (endRadius * AU_KM * 2 ** -23 + 0.02) / elapsed;
+      expect(velocity.distanceTo(expected)).toBeLessThan(tolerance);
+    });
+    expect(near).toEqual(new Set([400, 750]));
+    expect(far).toEqual(near);
+  });
+
   it('launches at the source latitude and retarded longitude and moves radially at each arm speed', () => {
     const wind = layer();
     updateSolarWindLayer(wind, captured, SOLAR_RADIUS_AU, 0, null, JD);
