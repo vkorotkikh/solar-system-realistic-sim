@@ -212,7 +212,9 @@
 }
 
 #mag-panel .mag-timing { margin: 0 0 16px; }
+.mag-timing .mag-choices { flex-wrap: wrap; }
+.mag-timing .mag-choices label { font-size: .8rem; }
 #mag-proton-speed { color: #ffadbb; font-variant-numeric: tabular-nums; }
 #mag-playback { float: right; color: #a4e9e6; font-size: .77rem; margin-left: 8px; }
-#mag-playback[data-slow=true] { color: #ffca88; }
+#mag-playback[data-adjusted=true] { color: #ffca88; }
 .mag-display .mag-measurements { clear: both; }

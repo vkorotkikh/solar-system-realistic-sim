@@ -5,7 +5,7 @@ import { createBeltLayer } from './belts';
 import { magnetopause } from './boundary';
 import { createMagneticFrame } from './frame';
 import { createFieldLayer } from './fieldLayer';
-import { createParticleClock } from './particleTiming';
+import { createParticleClock, type ParticleTiming } from './particleTiming';
 import { createProtonLayer } from './protonLayer';
 import { createLunarGuide } from './lunarGuide';
 import { lunarTransect } from './lunarTransect';
@@ -13,6 +13,13 @@ import type { ProtonEnergy } from './protonSpectrum';
 import { resolveWind, windProtonEnergyKeV, type WindMode } from './windDriver';
 import { createWindLayer } from './windLayer';
 import './magnetosphere.css';
+
+const timingLabels: Record<ParticleTiming, string> = {
+  physical: 'Realistic',
+  cinematic: 'Cinematic',
+  illustrative: 'Illustrative',
+  reduced: 'Motion off',
+};
 
 interface Options {
   app: HTMLElement;
@@ -76,7 +83,15 @@ export function createMagnetosphere(options: Options) {
     speed: byId('speed'), density: byId('density'), bz: byId('bz'), source: byId('source')
   };
   const clock = createParticleClock();
-  const physical = panel.querySelector<HTMLInputElement>('input[name=mag-timing][value=physical]')!;
+  const timingInputs = panel.querySelectorAll<HTMLInputElement>('input[name=mag-timing]');
+  const requested = new URL(location.href).searchParams.get('timing');
+  const requestedInput = Array.from(timingInputs).find(input => input.value === requested);
+  if (requestedInput) requestedInput.checked = true;
+  function selectedTiming(): Exclude<ParticleTiming, 'reduced'> {
+    const selected = panel.querySelector<HTMLInputElement>('input[name=mag-timing]:checked')!.value;
+    return selected === 'cinematic' || selected === 'illustrative' ? selected : 'physical';
+  }
+  let playback = selectedTiming();
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let layers: ReturnType<typeof createLayers> | undefined;
   let restore: (() => void) | undefined;
@@ -102,7 +117,7 @@ export function createMagnetosphere(options: Options) {
     const spanRe = heightRe * Math.min(1, camera.aspect);
     frame.group.visible = spanRe < 500;
     const simulationSeconds = options.getSimulationSeconds();
-    const timing = reduceMotion.matches ? 'reduced' : physical.checked ? 'physical' : 'illustrative';
+    const timing = reduceMotion.matches ? 'reduced' : playback;
     const motion = clock.sample(simulationSeconds, timing);
     const upstream = resolveWind(mode, mode === 'model' ? options.getSpeed() : null);
     const boundary = magnetopause(upstream);
@@ -119,18 +134,22 @@ export function createMagnetosphere(options: Options) {
     const range = min === max ? km.format(min) : km.format(min) + '–' + km.format(max);
     show(measurements.protonSpeed, range + ' km/s');
     const rate = options.getPlaybackRate();
-    const badge = timing === 'reduced' ? 'Motion off' : timing === 'illustrative' ? 'Illustrative' : 'Physical';
+    const badge = timingLabels[timing];
     if (measurements.playback.textContent !== badge) {
       show(measurements.playback, badge);
-      measurements.playback.dataset.slow = String(timing !== 'physical');
+      measurements.playback.dataset.adjusted = String(timing !== 'physical');
     }
-    show(measurements.timing, timing === 'reduced'
-      ? 'Your reduced motion preference holds tracer animation still. Orbits follow the clock.'
-      : timing === 'illustrative'
-        ? 'Wind runs 50× slower and protons 14,400× slower. Belt motion also slows. Speeds below show the physical values.'
-        : Math.abs(rate) > 1
-          ? 'Fast particles can cross the view between frames. Use Real time to follow them, or Illustrative for slower motion.'
-          : 'Particles follow the simulation clock. Fast protons can cross the view in seconds.');
+    if (timing === 'reduced') {
+      show(measurements.timing, 'Your reduced motion preference holds tracer animation still. Orbits follow the clock.');
+    } else if (timing === 'cinematic') {
+      show(measurements.timing, 'Wind 3× · Pink protons ½× · Amber belt ½× · Violet belt ¼×. Paths change 10× faster. Speed readings stay physical.');
+    } else if (timing === 'illustrative') {
+      show(measurements.timing, 'Wind runs 50× slower and protons 14,400× slower. Belt motion also slows. Speeds below show the physical values.');
+    } else {
+      show(measurements.timing, Math.abs(rate) > 1
+        ? 'Fast particles can cross the view between frames. Use Real time to follow them, or Illustrative for slower motion.'
+        : 'Particles follow the simulation clock. Fast protons can cross the view in seconds.');
+    }
     const { atmosphere, total, limit } = protons.counts;
     show(measurements.pressure, boundary.pressureNPa.toFixed(2) + ' nPa');
     show(measurements.nose, fieldOn ? boundary.noseRe.toFixed(2) + ' Rₑ' : 'No field');
@@ -228,8 +247,12 @@ export function createMagnetosphere(options: Options) {
     if (active && !url.searchParams.has('view')) url.searchParams.set('view', 'magnetosphere');
     if (url.searchParams.get('view') !== 'magnetosphere') return;
     if (!active) url.searchParams.delete('view');
+    if (active && playback !== 'physical') url.searchParams.set('timing', playback);
+    else url.searchParams.delete('timing');
     if (view === 'lunar' || view === 'belts') url.searchParams.set('camera', view);
-    else if (['lunar', 'belts'].includes(url.searchParams.get('camera') ?? '')) url.searchParams.delete('camera');
+    else if ((!active || view === 'overview') && ['lunar', 'belts'].includes(url.searchParams.get('camera') ?? '')) {
+      url.searchParams.delete('camera');
+    }
     if (url.href !== location.href) history.replaceState(history.state, '', url);
   }
 
@@ -267,6 +290,11 @@ export function createMagnetosphere(options: Options) {
     update();
   }, { signal });
   panel.addEventListener('change', () => {
+    const next = selectedTiming();
+    if (playback !== next) {
+      playback = next;
+      syncUrl(true);
+    }
     mode = panel.querySelector<HTMLInputElement>('input[name=mag-wind]:checked')!.value as WindMode;
     const choice = panel.querySelector<HTMLInputElement>('input[name=mag-energy]:checked')!.value;
     energy = choice === 'mixed' ? 'mixed' : Number(choice);
