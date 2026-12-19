@@ -60,14 +60,16 @@ function luminousMesh(
   const viewport = new Vector4();
   const center = new Vector3();
   mesh.onBeforeRender = (renderer, _scene, camera) => {
-    // Use the height of the frame at Earth in R_E so orbit and FOV zoom agree.
+    // Window height sets stroke widths. Fade by the shorter dimension
+    // so a portrait view framing the Moon keeps the same field contrast.
     const unit = center.setFromMatrixColumn(mesh.matrixWorld, 0).length();
     center.setFromMatrixPosition(mesh.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
     const projection = camera.projectionMatrix.elements;
     const depth = projection[15] === 0 ? Math.abs(center.z) : 1; // perspective or orthographic
     const heightRe = 2 * depth / (unit * projection[5]);
     material.uniforms.uHeightRe.value = heightRe;
-    material.uniforms.uVisibility.value = 1 - MathUtils.smoothstep(heightRe, fadeStartRe, fadeEndRe);
+    const spanRe = heightRe * Math.min(1, projection[5] / projection[0]);
+    material.uniforms.uVisibility.value = 1 - MathUtils.smoothstep(spanRe, fadeStartRe, fadeEndRe);
     material.uniforms.uViewportHeight.value = Math.max(1, renderer.getCurrentViewport(viewport).w / renderer.getPixelRatio());
   };
   return mesh;
@@ -133,7 +135,12 @@ function dipoleLines() {
         vInside = aInside;
         // Limit additive overlap of converging lines near the poles at lunar scale.
         float foot = smoothstep(1.0, mix(2.4, 5.0, distant), length(position));
-        vLight = uv.y * mix(mix(0.26, 0.04, distant), 1.0, foot) * uVisibility;
+        // All shells in a meridian can project onto one stripe when
+        // viewed edge-on. Reduce their additive overlap continuously.
+        vec3 normal = normalize(mat3(modelViewMatrix) * vec3(position.y, -position.x, 0.0));
+        float face = smoothstep(0.0, 0.32, abs(dot(view, normal)));
+        float overlap = mix(mix(0.2, 0.055, distant), 1.0, face);
+        vLight = uv.y * mix(mix(0.26, 0.04, distant), 1.0, foot) * overlap * uVisibility;
         gl_Position = projectionMatrix * eye;
       }
     `,

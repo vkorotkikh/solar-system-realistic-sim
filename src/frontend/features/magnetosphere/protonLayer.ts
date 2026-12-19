@@ -42,7 +42,8 @@ function protonMaterial(bead: boolean, visibility: Float32Array): ShaderMaterial
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         float depth = isOrthographic ? 1.0 : length(modelViewMatrix[3].xyz);
         float heightRe = 2.0 * depth / (projectionMatrix[1][1] * length(modelViewMatrix[0].xyz));
-        intensity = visibility[int(rayIndex)] * (1.0 - smoothstep(180.0, 450.0, heightRe));
+        float spanRe = heightRe * min(1.0, projectionMatrix[1][1] / projectionMatrix[0][0]);
+        intensity = visibility[int(rayIndex)] * (1.0 - smoothstep(180.0, 450.0, spanRe));
         #ifdef BEAD
           gl_PointSize = mix(16.0, 9.0, smoothstep(30.0, 120.0, heightRe)) * pixelRatio;
         #endif

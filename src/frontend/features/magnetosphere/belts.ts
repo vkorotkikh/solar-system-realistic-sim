@@ -146,7 +146,8 @@ const vertexShader = `
     vec3 ray = isOrthographic ? vec3(0., 0., -1.) : normalize(eye.xyz);
     float impact = length(cross(ray, eye.xyz - modelViewMatrix[3].xyz)) / re;
     float visibility = smoothstep(0.97, 1.22, impact);
-    visibility *= 1.0 - smoothstep(180.0, 450.0, screenHeightRe);
+    float spanRe = screenHeightRe * min(1.0, projectionMatrix[1][1] / projectionMatrix[0][0]);
+    visibility *= 1.0 - smoothstep(180.0, 450.0, spanRe);
     // Illustrative shadowing. Fade over the outer third of the guaranteed
     // closed region. The nose is only a geometric bound on dipole shells,
     // not a model of the actual last closed drift shell or loss history.

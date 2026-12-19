@@ -131,7 +131,8 @@ function windMaterial(): ShaderMaterial {
                    * (1.0 - smoothstep(56.0, ${SUNWARD.toFixed(1)}, head.x));
         float heightRe = height / unit;
         if (!isOrthographic) fade *= smoothstep(2.5, 9.0, heightRe);
-        fade *= 1.0 - smoothstep(110.0, 260.0, heightRe);
+        float spanRe = heightRe * min(1.0, projectionMatrix[1][1] / projectionMatrix[0][0]);
+        fade *= 1.0 - smoothstep(110.0, 260.0, spanRe);
         // Nearly end-on trails would read as a cloud of flickering dots.
         fade *= smoothstep(0.02, 0.3, length(perp) / max(1e-10, length(b.xyz - a.xyz)));
         vLight = style.y * fade * (1.0 - 0.95 * smoothstep(0.25, 0.96, overlap));
