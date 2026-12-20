@@ -22,7 +22,7 @@ async function* listFiles(directory, prefix = '') {
 
 /** Vite copies all of public/ into dist/, so every file there must come from a
  * reviewed source: a manifest that pins its hash (moon textures, lazy moon
- * shards, the Phase 1 asteroid binary) or ci/public-asset-allowlist.json.
+ * shards, the asteroid and Kuiper catalog binaries) or ci/public-asset-allowlist.json.
  * Anything else fails the build. Scientific bundle hashes have their own
  * offline gates.
  */
@@ -68,9 +68,11 @@ export async function verifyPublicAssets(root) {
     pin(`moon-ephemerides/${shard.path}`, shard.sha256);
   }
 
-  const asteroidMeta = 'data/asteroid-phase1/asteroid_phase1_main_100000.meta.json';
-  reviewed.add(asteroidMeta);
-  pin(asteroidMeta.replace('.meta.json', '.bin'), (await readJson(`public/${asteroidMeta}`)).checksum_sha256);
+  // Each catalog's metadata pins its binary.
+  for (const catalogMeta of ['data/asteroid-phase1/asteroid_phase1_main_100000.meta.json', 'data/kuiper-catalog/kuiper_sbdb_tno.meta.json']) {
+    reviewed.add(catalogMeta);
+    pin(catalogMeta.replace('.meta.json', '.bin'), (await readJson(`public/${catalogMeta}`)).checksum_sha256);
+  }
 
   const allowlist = await readJson('ci/public-asset-allowlist.json');
   for (const [file, digest] of Object.entries(allowlist.files)) pin(file, digest);

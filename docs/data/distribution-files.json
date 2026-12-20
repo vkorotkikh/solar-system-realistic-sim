@@ -77,6 +77,24 @@
       "releaseClass": "generated-public-asset"
     },
     {
+      "path": "public/data/kuiper-catalog/kuiper_sbdb_tno.bin",
+      "bytes": 523884,
+      "sha256": "7de8d55a38093c3aba957ad1a90a03530ce6e056aeb1343418e87260fdf9daeb",
+      "sourceProductIds": [
+        "sbdb-kuiper"
+      ],
+      "releaseClass": "copied-public-asset"
+    },
+    {
+      "path": "public/data/kuiper-catalog/kuiper_sbdb_tno.meta.json",
+      "bytes": 4041,
+      "sha256": "9c428ded35e5924004dedeb1bd40da76a14db327a9ce8b647f26ea056b0187f5",
+      "sourceProductIds": [
+        "sbdb-kuiper"
+      ],
+      "releaseClass": "copied-public-asset"
+    },
+    {
       "path": "public/fonts/OFL-ChakraPetch.txt",
       "bytes": 4396,
       "sha256": "13831d02389d917d22fcfa6c79f98f8acbf61d230add0e73a4d4dc5f3bfb9e56",

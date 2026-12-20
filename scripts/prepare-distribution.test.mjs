@@ -13,6 +13,8 @@ const SHARD = '{"shard":1}';
 const SHARD_FILE = `moon-ephemerides/${sha256(SHARD)}.json`;
 const BINARY = 'data/asteroid-phase1/asteroid_phase1_main_100000.bin';
 const META = 'data/asteroid-phase1/asteroid_phase1_main_100000.meta.json';
+const KUIPER_BINARY = 'data/kuiper-catalog/kuiper_sbdb_tno.bin';
+const KUIPER_META = 'data/kuiper-catalog/kuiper_sbdb_tno.meta.json';
 const ALLOWLISTED = 'solar-systems/manifests/demo.json';
 
 async function put(root, file, content) {
@@ -21,8 +23,8 @@ async function put(root, file, content) {
 }
 
 // The real curated moon maps and notices, plus a miniature of every other
-// public/ subtree: one lazy moon shard, an asteroid binary pinned by its meta
-// file, and one allowlisted file. The committed tree has its own test below.
+// public/ subtree: one lazy moon shard, an asteroid and a Kuiper binary each
+// pinned by its meta file, and one allowlisted file. The committed tree has its own test below.
 async function fixture(run) {
   const root = await mkdtemp(path.join(tmpdir(), 'solar-distribution-'));
   try {
@@ -38,6 +40,8 @@ async function fixture(run) {
     }));
     await put(root, `public/${BINARY}`, 'binary');
     await put(root, `public/${META}`, JSON.stringify({ checksum_algorithm_sha256: 'sha256', checksum_sha256: sha256('binary') }));
+    await put(root, `public/${KUIPER_BINARY}`, 'kuiper');
+    await put(root, `public/${KUIPER_META}`, JSON.stringify({ checksum_algorithm_sha256: 'sha256', checksum_sha256: sha256('kuiper') }));
     await put(root, `public/${ALLOWLISTED}`, '{"id":"demo"}');
     await put(root, 'ci/public-asset-allowlist.json', JSON.stringify({ files: { [ALLOWLISTED]: sha256('{"id":"demo"}') } }));
     await mkdir(path.join(root, 'docs/data'), { recursive: true });
@@ -55,7 +59,7 @@ async function fixture(run) {
       await writeFile(path.join(root, relative), bytes);
       files.push({ path: relative, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'), sourceProductIds: ['test-maps'] });
     }
-    for (const relative of [SHARD_FILE, 'moon-ephemerides/manifest.json', BINARY, META, ALLOWLISTED]) {
+    for (const relative of [SHARD_FILE, 'moon-ephemerides/manifest.json', BINARY, META, KUIPER_BINARY, KUIPER_META, ALLOWLISTED]) {
       const bytes = await readFile(path.join(root, 'public', relative));
       files.push({ path: `public/${relative}`, bytes: bytes.length, sha256: sha256(bytes), sourceProductIds: ['test-maps'] });
     }
@@ -67,10 +71,10 @@ async function fixture(run) {
 test('build packages notices after verifying the exact approved maps', () => fixture(async root => {
   const result = await prepareDistribution(root);
   assert.equal(result.textureCount, 8);
-  assert.equal(result.publicFileCount, 14);
+  assert.equal(result.publicFileCount, 16);
   assert.equal(result.notices, 6);
   assert.equal(result.unresolvedRights, 1);
-  assert.equal(JSON.parse(await readFile(path.join(root, 'public/legal/DISTRIBUTION-FILES.json'), 'utf8')).files.length, 26);
+  assert.equal(JSON.parse(await readFile(path.join(root, 'public/legal/DISTRIBUTION-FILES.json'), 'utf8')).files.length, 28);
   assert.match(await readFile(path.join(root, 'public/legal/NOTICE.md'), 'utf8'), /CC BY-NC/);
   assert.match(await readFile(path.join(root, 'public/legal/THREE-LICENSE.txt'), 'utf8'), /MIT/);
   const policy = await readFile(path.join(root, 'public/legal/DISTRIBUTION-POLICY.md'), 'utf8');
@@ -110,7 +114,7 @@ test('links cannot carry unreviewed bytes into the build', () => fixture(async r
 }));
 
 test('manifest-pinned and allowlisted files must keep their reviewed bytes', async () => {
-  for (const file of [SHARD_FILE, BINARY, ALLOWLISTED]) {
+  for (const file of [SHARD_FILE, BINARY, KUIPER_BINARY, ALLOWLISTED]) {
     await fixture(async root => {
       await writeFile(path.join(root, 'public', file), 'tampered');
       await assert.rejects(prepareDistribution(root), { message: `public asset integrity failed: ${file}` });

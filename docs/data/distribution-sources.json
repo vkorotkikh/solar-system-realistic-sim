@@ -42,6 +42,24 @@
       ]
     },
     {
+      "id": "sbdb-kuiper",
+      "product": "JPL SBDB Query API, every trans-Neptunian object; the build keeps orbit condition codes 0-7",
+      "use": "offline-generation; derived bytes copied from public/",
+      "sourceUrls": [
+        "https://ssd-api.jpl.nasa.gov/sbdb_query.api?fields=spkid%2Cfull_name%2CH%2Cdiameter%2Calbedo%2Ce%2Ca%2Ci%2Com%2Cw%2Cma%2Cper%2Cepoch%2Cclass%2Ccondition_code%2Csats&full-prec=true&sb-class=TNO&sb-kind=a&sort=spkid"
+      ],
+      "credit": "NASA/JPL Solar System Dynamics / Caltech; retain the named numerical solution, query, capture provenance, reference frame/time scale/units and documented transformations. No endorsement.",
+      "rightsStatus": "review-required",
+      "rightsEvidence": "JPL SSD FAQ requests permission to republish site information. Applicability to these exact derived numerical products needs an owner/provider decision; no permission is recorded.",
+      "evidencePaths": [
+        "public/data/kuiper-catalog/kuiper_sbdb_tno.meta.json",
+        "scripts/build_kuiper_catalog.py"
+      ],
+      "rightsPolicyUrls": [
+        "https://ssd.jpl.nasa.gov/faq.html"
+      ]
+    },
+    {
       "id": "jpl-satellite-elements",
       "product": "JPL SSD satellite mean-element table, 423 catalog records",
       "use": "offline-generation; catalog JSON is imported by entry",
