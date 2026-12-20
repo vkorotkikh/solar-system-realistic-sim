@@ -58,6 +58,49 @@ export function measureSun() {
     return sum / (128 * 128);
   }
 
+  // Isolate convection from the sweep of the photosphere underneath the camera.
+  // The nominal 1,000 km spacing covers ~27 pixels at 1.025 solar radii.
+  function granuleEvolution() {
+    const rotation = material.uniforms.rotationCoefficientsDegDay.value;
+    const saved = rotation.clone();
+    rotation.set(0, 0, 0);
+    try {
+      const sample = (seconds: number) => {
+        const pixels = render(1.025, seconds);
+        const green = new Float64Array(256 * 256);
+        let sum = 0;
+        for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
+          const g = pixels[4 * ((128 + y) * size + x + 128) + 1] / 255;
+          const linear = ((g + 0.055) / 1.055) ** 2.4;
+          green[y * 256 + x] = linear;
+          sum += linear;
+        }
+        const mean = sum / green.length;
+        let variance = 0;
+        for (let i = 0; i < green.length; i++) {
+          green[i] -= mean;
+          variance += green[i] ** 2;
+        }
+        return { green, mean, rms: Math.sqrt(variance / green.length) };
+      };
+      const start = sample(0);
+      function correlation(other: typeof start) {
+        let product = 0;
+        for (let i = 0; i < start.green.length; i++) product += start.green[i] * other.green[i];
+        return product / (start.green.length * start.rms * other.rms);
+      }
+      const step = sample(0.1);
+      const late = sample(300);
+      return {
+        contrast: start.rms / start.mean, lateContrast: late.rms / late.mean,
+        step: correlation(step), persistence: correlation(late), brightness: late.mean / start.mean,
+        unresolved: detail(render(2.5), render(2.5, 300))
+      };
+    } finally {
+      rotation.copy(saved);
+    }
+  }
+
   // A 3D cell grid on a sphere can print visible rings of constant z.
   // Fold four complete layers onto one cell. Coherent rings survive
   // averaging over azimuth, unlike individual bright granules.
@@ -89,6 +132,7 @@ export function measureSun() {
     const distance = 2.5;
     const disc = render(distance);
     const rings = ringContrast(1.2);
+    const granules = granuleEvolution();
     const near = render(1.1);
     const next = render(1.1, 1 / 60);
     const evolved = render(1.1, 10);
@@ -222,7 +266,7 @@ export function measureSun() {
     const faculae = brightened(tilted, render(tiltedDistance), 4).total;
     material.uniforms.sunspotSeeds.value[0].w = 0;
     return {
-      ratio, rings, spotDepth, faculae, mirrorRatio: diagonal / opposite,
+      ratio, rings, granules, spotDepth, faculae, mirrorRatio: diagonal / opposite,
       near: detail(near), full: detail(disc), drift: detail(near, next),
       evolution: detail(near, evolved), scaleError: detail(near, enlarged),
       seamJump, seamDetail: detail(seam), poleDetail: detail(pole), right, left,
