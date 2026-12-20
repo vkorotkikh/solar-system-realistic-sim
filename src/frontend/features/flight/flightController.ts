@@ -12,7 +12,8 @@ import { AU_KM, DAY_SECONDS } from '../../../constants';
 import { PLANETARY_ROTATION } from '../../../data/planetaryRotation';
 import type { BayAction } from './bayDynamics';
 import { MarsFlight, solarField, type Heading } from './marsFlight';
-import { arsia, pavonis, type FlightVehicle } from './vehicles';
+import type { FlightVehicle } from './vehicles';
+import { createFleetPicker, fleet } from './fleetPicker';
 import { loadFlightView, type View } from './flightView';
 import { navigationPanel } from './navigationPanel';
 
@@ -31,7 +32,7 @@ type Options = {
   setPaused: (value: boolean) => void;
   focusMars: () => void;
   earthActive: () => boolean;
-  closeMobilePanel: () => void;
+  setMobilePanel: (open: boolean) => void;
 };
 
 const integer = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
@@ -59,8 +60,7 @@ export function createFlightController(options: Options) {
   const field = solarField(options.model, options.bodies);
   const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   const panel = element<HTMLDetailsElement>('flight-panel');
-  const launch = element<HTMLButtonElement>('flight-launch');
-  const launchPavonis = element<HTMLButtonElement>('flight-launch-pavonis');
+  const picker = createFleetPicker(element('flight-fleet'), signal, ship => void start(ship));
   const board = element<HTMLButtonElement>('flight-board');
   const strip = element('flight-strip');
   const message = element('flight-message');
@@ -68,7 +68,7 @@ export function createFlightController(options: Options) {
   const acceleration = element<HTMLInputElement>('flight-acceleration');
   element<HTMLAnchorElement>('flight-guide').href = physicsGuide;
   element<HTMLAnchorElement>('flight-gunnery').href = rangeGuide;
-  element<HTMLAnchorElement>('flight-precursor').href = precursorGuide;
+  const inspector = element<HTMLAnchorElement>('flight-precursor');
   const rate = element<HTMLSelectElement>('flight-rate');
   const heading = element<HTMLSelectElement>('flight-heading');
   const water = element<HTMLProgressElement>('flight-water');
@@ -84,7 +84,8 @@ export function createFlightController(options: Options) {
   let priorScale = false;
   let savedView: View = 'free';
   let aboard: ReturnType<typeof import('./interior/board').openInterior> | undefined;
-  let boardingError = '';
+  let flightError = '';
+  let pending: { message: string } | undefined;
   const autoHeading = new Option('Autopilot', 'auto');
   autoHeading.disabled = autoHeading.hidden = true;
   heading.add(autoHeading);
@@ -95,18 +96,22 @@ export function createFlightController(options: Options) {
   }, () => burn(0));
 
   function showVehicle(ship?: FlightVehicle) {
-    element('flight-fleet').hidden = !!ship;
+    picker.show(ship);
     element('flight-class').hidden = element('flight-spec').hidden = !ship;
     text('flight-name', ship?.name ?? 'Martian fleet');
     if (!ship) return;
     text('flight-callsign', ship.name.toUpperCase());
-    text('flight-class', 'Martian battlecruiser · ' + (ship.id === 'arsia' ? 'Heavy V3' : 'Precursor'));
+    text('flight-class', ship.id === 'ascraeus' ? 'Martian battleship · Precursor'
+      : 'Martian battlecruiser · ' + (ship.id === 'arsia' ? 'Heavy V3' : 'Precursor'));
+    const heavy = ship.id === 'ascraeus';
+    inspector.href = precursorGuide + (heavy ? '#ascraeus' : '');
+    inspector.textContent = heavy ? 'Inspect Ascraeus in 3D ↗' : 'Inspect Pavonis in 3D ↗';
     text('flight-spec', `${ship.lengthM} m · ${integer.format(ship.dryMassKg / 1000)} t dry · ${integer.format(ship.crew.complement)} crew`);
     text('flight-solar-speed-label', ship.name + ' vs Sun');
     text('flight-trail-label', ship.name + ' trail');
     text('flight-drive-note', ship.id === 'arsia'
       ? 'Arsia can hold 15 g for 24 hours from full tanks.'
-      : 'Pavonis uses estimated mass and drive ratings with a 12 g command limit.');
+      : `${ship.name} uses estimated mass and drive ratings with a ${ship.maxGravityG} g command limit.`);
     element('pilot').setAttribute('aria-label', ship.name + ' flight controls');
     board.hidden = element('flight-bay').hidden = !ship.hasHangar;
     element('flight-gunnery').hidden = element('flight-guide').hidden = ship.id !== 'arsia';
@@ -278,7 +283,7 @@ export function createFlightController(options: Options) {
       const pressed = !guided && Number(b.dataset.burn) === Number(acceleration.value);
       if (b.getAttribute('aria-pressed') !== String(pressed)) b.setAttribute('aria-pressed', String(pressed));
     }
-    text('flight-message', boardingError || (f.impact ? 'Impact with ' + f.impact + '. Reset orbit to fly again.'
+    text('flight-message', pending?.message || flightError || (f.impact ? 'Impact with ' + f.impact + '. Reset orbit to fly again.'
       : !f.water ? 'Water depleted. Coasting under gravity.'
       : f.bay.requiresCoast ? 'Drives locked · ' + f.bay.status + (bayPanel.hidden ? '. Use Rear hangar to operate the bay.' : '')
       : limit === 'thermal' ? 'Drive temperature high · Coast to cool the drives.'
@@ -288,14 +293,14 @@ export function createFlightController(options: Options) {
   }
 
   async function enter(mode?: string, deckNumber?: number) {
-    if (!flight?.vehicle.hasHangar || board.disabled || aboard) return;
+    if (!flight?.vehicle.hasHangar || board.disabled || aboard || pending) return;
     board.disabled = true;
-    boardingError = '';
+    flightError = '';
     const current = flight;
     try {
       const { openInterior } = await import('./interior/board');
       if (current !== flight || signal.aborted) return;
-      options.closeMobilePanel();
+      options.setMobilePanel(false);
       aboard = openInterior({
         flight, isPaused: () => state.paused, pause: options.setPaused, burn,
         rate: Number(rate.value), setRate: time.setFlightRate,
@@ -308,7 +313,7 @@ export function createFlightController(options: Options) {
       }, mode, deckNumber);
     } catch (err) {
       if (current !== flight || signal.aborted) return;
-      boardingError = 'Unable to board. ' + (err instanceof Error ? err.message : 'Try again.');
+      flightError = 'Unable to board. ' + (err instanceof Error ? err.message : 'Try again.');
     } finally {
       if (current === flight && !signal.aborted) board.disabled = false;
     }
@@ -355,7 +360,7 @@ export function createFlightController(options: Options) {
     if (!view) return;
     director.reset();
     board.disabled = false;
-    boardingError = '';
+    flightError = '';
     flight = new MarsFlight(state.julianDate, field, vehicle);
     savedView = 'free';
     acceleration.value = '0';
@@ -365,47 +370,96 @@ export function createFlightController(options: Options) {
     select('ship');
     instruments(flight);
     strip.hidden = element('pilot').hidden = false;
-    options.closeMobilePanel();
+    options.setMobilePanel(false);
     panel.scrollIntoView({block: 'start'});
   }
 
   function startFromUrl(query: URLSearchParams) {
     const id = query.get('flight');
-    if (id === 'arsia' || id === 'pavonis') void start(id === 'arsia' ? arsia : pavonis, query);
+    if (id === 'fleet') {
+      panel.open = true;
+      options.setMobilePanel(true);
+      panel.scrollIntoView({ block: 'start' });
+      return;
+    }
+    const match = fleet.find(({ ship }) => ship.id === id);
+    if (match) void start(match.ship, query);
+  }
+
+  // Keep a reload on the chosen hull without reopening a previous ship's camera or deck.
+  function setFlightUrl(vehicle?: FlightVehicle) {
+    const url = new URL(location.href);
+    if (vehicle) url.searchParams.set('flight', vehicle.id);
+    else url.searchParams.delete('flight');
+    for (const key of ['view', 'aboard', 'deck']) url.searchParams.delete(key);
+    history.replaceState(history.state, '', url);
+  }
+
+  function cancelLoad() {
+    pending = undefined;
+    picker.busy(false);
   }
 
   async function start(vehicle: FlightVehicle, query?: URLSearchParams) {
-    if (launch.disabled || flight || signal.aborted || options.earthActive()) return;
+    if (pending || flight?.vehicle === vehicle || aboard || signal.aborted || options.earthActive()) return;
     panel.open = true;
-    launch.disabled = launchPavonis.disabled = true;
-    message.textContent = `Loading ${vehicle.name} · ${vehicle.lengthM} m…`;
+    picker.busy(true);
+    const request = { message: `Loading ${vehicle.name} · ${vehicle.lengthM} m…` };
+    pending = request;
+    flightError = '';
+    message.textContent = request.message;
+
+    // Continue flying the current ship while its replacement loads. Resetting
+    // or ending the flight invalidates this request, even if the pilot picks
+    // the same hull again before the original GLB arrives.
+    let loaded;
     try {
-      const loaded = await loadFlightView(camera, controls, vehicle);
-      if (signal.aborted || options.earthActive()) {
-        loaded.dispose();
-        message.textContent = welcome;
-        return;
-      }
-      view = loaded;
-      priorScale = scale.checked;
+      loaded = await loadFlightView(camera, controls, vehicle);
+    } catch (e) {
+      if (pending !== request || signal.aborted) return;
+      cancelLoad();
+      flightError = `Unable to start flight. Could not load ${vehicle.name}. Try again.`;
+      message.textContent = flightError;
+      if (!query && document.activeElement === document.body) picker.focus(vehicle);
+      console.warn(flightError, e);
+      return;
+    }
+    if (pending !== request || signal.aborted) {
+      loaded.dispose();
+      return;
+    }
+    cancelLoad();
+    if (options.earthActive() || aboard) {
+      loaded.dispose();
+      if (!flight) message.textContent = welcome;
+      return;
+    }
+
+    if (view) view.dispose();
+    else priorScale = scale.checked;
+    view = loaded;
+    options.parent.add(view.root);
+    try {
       setScale(true);
       scale.disabled = true;
       time.setFlightRate(Number(rate.value));
-      options.parent.add(view.root);
       showVehicle(vehicle);
       reset(vehicle);
+      if (!query) {
+        setFlightUrl(vehicle);
+        picker.focus(vehicle);
+      }
       const cameraMode = query?.get('view');
       if (vehicle.hasHangar && query?.has('aboard')) void enter(query.get('aboard')!, Number(query.get('deck')));
       else if (cameraMode === 'bay' || cameraMode === 'aft' || cameraMode === 'map') select(cameraMode);
     } catch (e) {
       end();
       message.textContent = 'Unable to start flight. ' + (e instanceof Error ? e.message : 'Try again.');
-    } finally {
-      if (!signal.aborted) launch.disabled = launchPavonis.disabled = false;
     }
   }
 
   function end() {
+    cancelLoad();
     if (!view?.root.parent) return;
     aboard?.dispose();
     aboard = undefined;
@@ -419,7 +473,9 @@ export function createFlightController(options: Options) {
     strip.hidden = element('pilot').hidden = true;
     text('flight-frame', 'Heliocentric view');
     showVehicle();
+    flightError = '';
     message.textContent = welcome;
+    setFlightUrl();
     if (!options.earthActive()) options.focusMars();
   }
 
@@ -471,20 +527,21 @@ export function createFlightController(options: Options) {
   function click(target: HTMLElement, fn: () => void) {
     target.addEventListener('click',fn,{signal});
   }
-  click(launch, () => void start(arsia));
-  click(launchPavonis, () => void start(pavonis));
   click(board, () => void enter());
   click(element('flight-telemetry'), () => {
     const diagnostic = element('flight-diagnostics');
     diagnostic.hidden = !diagnostic.hidden;
     element('flight-telemetry').setAttribute('aria-expanded',String(!diagnostic.hidden));
   });
-  click(element('flight-reset'), () => { if (flight) reset(flight.vehicle); });
+  click(element('flight-reset'), () => {
+    cancelLoad();
+    if (flight) reset(flight.vehicle);
+  });
   click(element('flight-end'), () => {
-    const choice = flight?.vehicle.id === 'pavonis' ? launchPavonis : launch;
+    const choice = flight?.vehicle;
     end();
     panel.scrollIntoView({ block: 'start' });
-    choice.focus({ preventScroll: true });
+    if (choice) picker.focus(choice);
   });
   click(element('flight-chase'), () => select('ship'));
   click(element('flight-aft'), () => select('aft'));
@@ -517,7 +574,6 @@ export function createFlightController(options: Options) {
     else return;
     e.preventDefault();
   }, {signal});
-  launch.disabled = launchPavonis.disabled = false;
   return {
     startFromUrl, end, update,
     onTimeJump() { flight?.reanchor(state.julianDate); },

@@ -1733,7 +1733,7 @@ flight = ownDisposable(createFlightController({
   mars: bodyNodes.get('mars'), camera, controls, canvas: dom.canvas,
   time: timeController, scale: dom.toggleRealisticScale, signal: startup.signal,
   setPaused, focusMars: () => selectBody('mars', true), earthActive: () => !!earthView?.active,
-  closeMobilePanel: () => { if (window.innerWidth <= 1100) panelController.setOpen(false); },
+  setMobilePanel: open => { if (window.innerWidth <= 1100) panelController.setOpen(open); },
 }));
 
 // ── Mission Planner ──────────────────────────────────────────────────────────
