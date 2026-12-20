@@ -807,9 +807,11 @@ let asteroidBeltRenderer = ownDisposable(asteroidStartup.renderer);
 if (startup.signal.aborted || !recovery.available) return;
 let asteroidPop = asteroidStartup.population;
 simState.useRealisticScale = dom.toggleRealisticScale.checked;
+const kuiperAwaitStartedMs = performance.now();
 const kuiperStartup = await kuiperCatalogPromise.then(
   population => ({ population, error: null as unknown }),
   (error: unknown) => ({ population: generateKuiperBelt(5_000), error }));
+const kuiperReadyMs = performance.now();
 if (startup.signal.aborted || !recovery.available) return;
 const kuiperPop = kuiperStartup.population;
 const kuiperFromCatalog = kuiperPop.populationModel === 'jpl_sbdb_known_objects';
@@ -818,7 +820,7 @@ dom.kuiperSourceNote.textContent = kuiperFromCatalog
   : 'JPL catalog unavailable: showing a modelled population';
 if (kuiperFromCatalog) {
   console.info(`[kuiper] Loaded ${kuiperPop.count.toLocaleString('en-US')} known objects (${kuiperPop.binaryCount} with a known satellite) `
-    + `${(performance.now() - kuiperCatalogStartedMs).toFixed(0)} ms after the request started.`);
+    + `${(kuiperReadyMs - kuiperCatalogStartedMs).toFixed(0)} ms after the request started; startup waited ${(kuiperReadyMs - kuiperAwaitStartedMs).toFixed(0)} ms for it.`);
 } else {
   console.warn('[kuiper] Using the modelled belt; the JPL catalog did not load:', kuiperStartup.error);
 }

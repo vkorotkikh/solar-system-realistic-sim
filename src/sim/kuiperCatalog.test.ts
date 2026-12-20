@@ -53,6 +53,22 @@ describe('the JPL Kuiper catalog', () => {
     await expect(loadKuiperCatalog('/', fakeFetch(tampered.buffer, meta))).rejects.toThrow(/checksum/);
   });
 
+  it('asks for the metadata and the binary at once, so neither queues behind the other', async () => {
+    const asked: string[] = [];
+    let releaseMeta!: () => void;
+    const metaHeld = new Promise<void>(resolve => { releaseMeta = resolve; });
+    const fetchImpl = (async (url: string) => {
+      asked.push(url);
+      if (url.endsWith('.meta.json')) { await metaHeld; return new Response(JSON.stringify(meta), { status: 200 }); }
+      return new Response(bytes(), { status: 200 });
+    }) as unknown as typeof fetch;
+    const loading = loadKuiperCatalog('/', fetchImpl);
+    await Promise.resolve();
+    expect(asked).toHaveLength(2); // the binary was requested while the metadata was still held
+    releaseMeta();
+    expect((await loading).count).toBe(NAMED_KBOS.length + meta.stored_count);
+  });
+
   it('gives up when the catalog does not arrive in time', async () => {
     const never = ((_url: string, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
       init?.signal?.addEventListener('abort', () => reject(init.signal!.reason));

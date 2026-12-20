@@ -108,8 +108,11 @@ export async function loadKuiperCatalog(
     if (!response.ok) throw new KuiperCatalogError(`Kuiper catalog request failed: ${path} (HTTP ${response.status})`);
     return response;
   };
-  const meta: KuiperCatalogMeta = await (await get(KUIPER_CATALOG_META)).json();
-  const buffer = await (await get(KUIPER_CATALOG_BIN)).arrayBuffer();
+  // Both requests go out at once: asked for after the metadata, the binary would queue behind the page's other preloads.
+  const [meta, buffer] = await Promise.all([
+    get(KUIPER_CATALOG_META).then(response => response.json() as Promise<KuiperCatalogMeta>),
+    get(KUIPER_CATALOG_BIN).then(response => response.arrayBuffer()),
+  ]);
   if (await sha256Hex(buffer) !== meta.checksum_sha256) throw new KuiperCatalogError('Kuiper catalog checksum does not match its metadata');
   return populationFromCatalog(decodeKuiperCatalog(buffer, meta), meta);
 }
