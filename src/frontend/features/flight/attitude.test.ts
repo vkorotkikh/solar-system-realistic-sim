@@ -25,7 +25,7 @@ describe('Arsia rigid-body attitude', () => {
     const target = new Vector3(1, 0, 0);
     a.step(.25, target, wet);
     const expected = a.torque.clone().applyMatrix3(wet.clone().invert());
-    expect(a.torque.y).toBeGreaterThan(3.9e9);
+    expect(a.torque.y).toBeGreaterThan(.975 * 10e6 * ship.rcs.pitchArmM);
     expect(a.torque.z).toBeLessThan(-1e6);
     expect(a.alpha.distanceTo(expected)).toBeLessThan(1e-9);
     expect(a.omega.y).toBeCloseTo(.25 * expected.y, 8);
@@ -53,15 +53,15 @@ describe('Arsia rigid-body attitude', () => {
       if (t === 75) expect(angle).toBeGreaterThan(.2);
       last = angle;
     }
-    // The reversal is about body X. The two jets are 400 m apart, so the
-    // angular impulse to reach peak rate and brake costs 4 Ixx ω / (400 ve).
+    // The reversal is about body X. Accelerating to peak rate and braking
+    // with opposed jets costs 4 Ixx ω / (arm × exhaust speed).
     // At the scheduled braking point, π ≈ ω²/α + 4ω (four-second margin).
-    const alpha = 10e6 * 400 / wet.elements[0];
+    const alpha = 10e6 * ship.rcs.pitchArmM / wet.elements[0];
     const expectedPeak = Math.sqrt(4 * alpha ** 2 + Math.PI * alpha) - 2 * alpha;
     expect(peak).toBeCloseTo(expectedPeak, 4);
-    const impulseWater = 4 * wet.elements[0] * peak / (400 * ship.exhaustMps);
+    const impulseWater = 4 * wet.elements[0] * peak / (ship.rcs.pitchArmM * ship.exhaustMps);
     expect(water).toBeCloseTo(impulseWater, 0);
-    expect(water).toBeCloseTo(4 * wet.elements[0] * expectedPeak / (400 * ship.exhaustMps), 1);
+    expect(water).toBeCloseTo(4 * wet.elements[0] * expectedPeak / (ship.rcs.pitchArmM * ship.exhaustMps), 1);
     expect(last).toBeLessThan(1e-6);
     expect(a.omega.length()).toBeLessThan(1e-8);
     expect(a.rcsFlow).toBeLessThan(1e-5);

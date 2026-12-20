@@ -6,7 +6,7 @@ import { expect, it } from 'vitest';
 import { rigHullEffects } from './hullEffects';
 import { MarsFlight } from './marsFlight';
 
-it('heats only exported emitter surfaces and selects opposing steering banks with the actual torque', async () => {
+async function setup() {
   const file = new URL('../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/models/battlecruiser-heavy-v3.glb', import.meta.url);
   const common = new MeshStandardMaterial();
   const loader = new GLTFLoader().register(() => ({ name: 'skip-images', loadMaterial: async () => common }));
@@ -16,6 +16,11 @@ it('heats only exported emitter surfaces and selects opposing steering banks wit
   flight.steer('manual');
   const find = (key: string) => scene.getObjectsByProperty('type', 'Mesh')
     .filter(o => o.userData.key === key) as Mesh[];
+  return { common, find, flight, rig };
+}
+
+it('heats only exported emitter surfaces and selects opposing steering banks with the actual torque', async () => {
+  const { common, find, flight, rig } = await setup();
   const panels = [...find('radiators'), ...find('pod-radiators')];
   const banks = find('jets-throats');
   expect(panels).toHaveLength(8);
@@ -45,4 +50,46 @@ it('heats only exported emitter surfaces and selects opposing steering banks wit
   rig(flight);
   expect(lit()).toEqual([[], [], [], []]);
   expect(heat()).toBe(0);
+});
+
+it('opposes the aft exhaust with radial shoulder jets for pitch and yaw, leaving roll to the stern', async () => {
+  const { find, flight, rig } = await setup();
+  const fore = find('shoulder-jets-throats');
+  const aft = find('jets-throats');
+  expect(fore).toHaveLength(4);
+  for (const bank of fore) {
+    expect(bank.children).toHaveLength(1);
+    const jet = bank.children[0];
+    expect(jet.position.x).toBeCloseTo(bank.geometry.boundingBox!.max.x);
+    expect(jet.position.y).toBeCloseTo(0);
+    expect(new Vector3(0, -1, 0).applyQuaternion(jet.quaternion).x).toBeCloseTo(1);
+  }
+  const exhaust = (banks: Mesh[]) => {
+    const net = new Vector3();
+    for (const bank of banks) for (const jet of bank.children) {
+      if (!jet.visible) continue;
+      const direction = new Vector3(0, -1, 0).applyQuaternion(jet.quaternion).applyQuaternion(bank.quaternion);
+      net.addScaledVector(direction, jet.scale.y ** 2);
+    }
+    return net.normalize();
+  };
+  for (const [x, y] of [[1, 0], [0, -1], [-1, 1]]) {
+    flight.attitude.torque.set(x, y, 0).multiplyScalar(1e9);
+    rig(flight);
+    const expected = new Vector3(-y, x, 0).normalize();
+    expect(exhaust(fore).distanceTo(expected)).toBeLessThan(1e-6);
+    expect(exhaust(aft).distanceTo(expected.negate())).toBeLessThan(1e-6);
+  }
+  flight.attitude.torque.set(0, 0, 1e9);
+  rig(flight);
+  expect(fore.every(bank => !bank.children[0].visible)).toBe(true);
+  flight.attitude.torque.set(1e9, 0, 0);
+  const allOff = () => [...fore, ...aft].every(bank => bank.children.every(jet => !jet.visible));
+  flight.impact = 'Mars';
+  rig(flight);
+  expect(allOff()).toBe(true);
+  flight.impact = null;
+  flight.water = 0;
+  rig(flight);
+  expect(allOff()).toBe(true);
 });

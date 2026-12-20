@@ -871,6 +871,10 @@ def _bow_services(add, pair, mount, sill_y):
 SHIELD_BACK = (28 + 14) / math.sqrt(2)
 SHIELD_FACE = SHIELD_BACK + .45 / BEAM_SCALE
 SHIELD_OFFSET = 9.25
+AFT_JET_Z = 22.6
+SHOULDER_JET_SLAT = 341
+SLAT_LENGTH = 3.15
+SHOULDER_JET_Z = SHOULDER_JET_SLAT + SLAT_LENGTH / 2
 
 
 def _tower(add):
@@ -996,7 +1000,11 @@ def _tower(add):
                     for y in (-SHIELD_OFFSET, SHIELD_OFFSET)
                     for z, h in ((296, 8), (305, 9), (315, 17), (333, 7), (341, 10))
                 ],
-                *[_plate(30.8, 31.6, 0, 4.7, z, z + 3.15) for z in range(299, 350, 6)],
+                *[
+                    _plate(30.8, 31.6, 0, 4.7, z, z + SLAT_LENGTH)
+                    for z in range(299, 350, 6)
+                    if z != SHOULDER_JET_SLAT
+                ],
             ]
         ),
         corners,
@@ -2948,6 +2956,7 @@ def flight_spec():
         "radiatorAreaM2": RADIATOR_AREA,
         "standardGravity": G0,
         "nozzles": [[x, y] for x, y, *_ in DRIVES],
+        "rcs": {"pitchArmM": float(_station(SHOULDER_JET_Z) - _station(AFT_JET_Z))},
         "decks": deck_schedule(),
     }
 

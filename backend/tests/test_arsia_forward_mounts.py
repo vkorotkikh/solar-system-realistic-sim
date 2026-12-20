@@ -70,10 +70,31 @@ def test_six_new_mounts_are_visible_in_the_bow_elevation():
             assert np.all((forward - center) @ normal < -radius)
 
 
+def test_shoulder_jets_form_an_x_and_define_the_flight_lever_arm():
+    parts = {p.key: p for p in arsia.ship()[0]}
+    jets = parts["shoulder-jets-throats"]
+    assert len(jets.places) == 4
+    assert {angle for *_, angle in jets.places} == {45, 135, 225, 315}
+    for label in ("saddles", "sleeves"):
+        assert parts["shoulder-jets-" + label].places == jets.places
+
+    # The three outlet rings lie on the outboard face of each diagonal strip.
+    v, _ = jets.mesh
+    rim = v[np.isclose(v[:, 0], v[:, 0].max())]
+    mouths = rim.reshape(3, -1, 3).mean(1)
+    assert np.allclose(mouths[:, 2], mouths[0, 2])
+    assert np.allclose(mouths[:, 1], [-mouths[2, 1], 0, mouths[2, 1]])
+    assert mouths[2, 1] > np.ptp(rim[:, 2])
+    assert mouths[0, 2] > parts["pdc-forward"].places[0][2]
+    aft_z = parts["jets-throats"].mesh[0][:, 2]
+    separation = mouths[0, 2] - (aft_z.min() + aft_z.max()) / 2
+    assert np.isclose(arsia.flight_spec()["rcs"]["pitchArmM"], separation)
+
+
 def test_rail_motion_does_not_clip_the_fixed_mounts():
     parts, _ = arsia.ship()
-    mounts = next(p for p in parts if p.key == "pdc-forward")
-    boxes = [(v.min(0), v.max(0)) for v, _ in placed(mounts) if v[0, 0] > 0]
+    mounts = [p for p in parts if p.key == "pdc-forward" or p.key.startswith("shoulder-jets-")]
+    boxes = [(v.min(0), v.max(0)) for p in mounts for v, _ in placed(p) if v[0, 0] > 0]
     # Mirror copies share the same geometry. As in range/mount.mjs, leave
     # the transverse axle on the ship and turn the two exposed pin ends.
     battery = []

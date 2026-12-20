@@ -1,12 +1,12 @@
 import { Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
 import ship from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/flight.json';
 
-// Assumed water-plasma RCS. Opposing jets share 10 MN per side, with 400 m
-// between the fore and aft stations and 135 m across the aft pods for roll.
+// Opposing jets share 10 MN per side. Pitch and yaw use the actual shoulder
+// to nacelle spacing. Roll uses an effective 135 m across the aft banks.
 const JET_N = 10e6;
 const BRAKING_MARGIN_S = 4;
 export const MAX_RCS_FLOW = 2 * JET_N / ship.exhaustMps;
-const PITCH_ARM_M = 400;
+const PITCH_ARM_M = ship.rcs.pitchArmM;
 const ROLL_ARM_M = 135;
 const jetForce = (torque: Vector3) =>
   Math.hypot(torque.x, torque.y) / PITCH_ARM_M + Math.abs(torque.z) / ROLL_ARM_M;

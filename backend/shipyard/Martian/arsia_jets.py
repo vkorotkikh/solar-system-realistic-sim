@@ -1,15 +1,15 @@
-"""Tangential manoeuvring jets on the aft nacelle flanks."""
+"""Attitude jets on the four aft nacelles and four forward shoulder faces."""
 
 from .. import solids as S
 
 
 def add_details(add):
-    from .arsia import POD_SITES, _case, _pod_flank
+    from .arsia import AFT_JET_Z, POD_SITES, SHOULDER_JET_Z, _around, _case, _pod_flank
 
     # Centre the opposed banks on the ceramic band between the raked
     # exhaust collar and the shutter tracks at station 26.
     pods = [(x, y, z, angle + 45) for x, y, z, angle in POD_SITES]
-    level = 22.6
+    level = AFT_JET_Z
     x, width = _pod_flank(level)
 
     def flanks(mesh, offsets=(0,)):
@@ -57,4 +57,46 @@ def add_details(add):
         pods,
         "Three jets per bank exhaust tangentially for attitude control. "
         "The flight model applies the net steering torque and tracks jet water use.",
+    )
+
+    # A compact radial bank replaces one slat on each diagonal longeron.
+    # Turn the saddle across the strip and seat its back on the spine.
+    shoulders = _around(4, 45)
+    scale = .65
+    seat = 30.45 + .72 * scale
+
+    def shoulder(mesh, spacing=(0,)):
+        vertices, faces = mesh
+        return S.merge(
+            S.place((vertices * scale, faces), (seat, dy * scale, SHOULDER_JET_Z), axis=(1, 0, 0), turn_deg=90)
+            for dy in spacing
+        )
+
+    add(
+        "shoulder-jets-saddles",
+        "Shoulder manoeuvring jet saddles",
+        "hull",
+        "carbon",
+        shoulder(saddle),
+        shoulders,
+        "Four radial banks form an X around the armoured waist, forward of both railgun bearings.",
+    )
+    # A continuous taper replaces the stepped aft collar on the smaller mouths.
+    collar = S.revolve([(1.56, .5), (1.98, .5), (1.8, 1.17), (1.56, 1.17)], 8)
+    add(
+        "shoulder-jets-sleeves",
+        "Shoulder jet heat shields",
+        "hull",
+        "titanium",
+        shoulder(collar, offsets),
+        shoulders,
+    )
+    add(
+        "shoulder-jets-throats",
+        "Shoulder jet throats",
+        "hull",
+        "shadow",
+        shoulder(throat, offsets),
+        shoulders,
+        "Three outlets per bank. The forward banks oppose the aft jets in pitch and yaw.",
     )
