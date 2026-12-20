@@ -1,0 +1,435 @@
+import * as T from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { pdcView } from './pdcView.mjs';
+import { starField } from './stars.mjs';
+import { forwardPart, mountLayout } from './layout.mjs';
+import { makeHull } from './model.mjs';
+import { surfaceTextures } from './armour.mjs';
+import { createDriveGlare } from '../../../../src/frontend/features/flight/driveGlare.ts';
+import { bayPreview } from './bayPreview.mjs';
+
+const data = window.shipData;
+const $ = id => document.getElementById(id);
+$('length').textContent = data.length + ' M';
+$('levels').textContent = data.hangar.levels + ' levels · ' + data.hangar.heightM + ' m high';
+$('aperture').textContent = data.hangar.openingWidthM + ' × ' + data.hangar.openingHeightM + ' m';
+const canvas = document.querySelector('canvas');
+const renderer = new T.WebGLRenderer({canvas, antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = T.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = T.PCFShadowMap;
+renderer.shadowMap.autoUpdate = false;
+const scene = new T.Scene();
+const stars = starField();
+scene.add(stars);
+const perspective = new T.PerspectiveCamera(30, 1, .25, 5000);
+let camera = perspective;
+const controls = new OrbitControls(camera, canvas);
+controls.minDistance = 4;
+controls.maxDistance = 3000;
+controls.zoomToCursor = true;
+const ship = makeHull(data, surfaceTextures());
+const frame = new T.Group();
+scene.add(frame);
+frame.add(ship);
+
+const env = new RoomEnvironment();
+const pmrem = new T.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(env, .04).texture;
+env.dispose();
+pmrem.dispose();
+const sky = new T.HemisphereLight(0xc1d7ff, 0x897562, .43);
+const sun = new T.DirectionalLight(0xfff0da, 3.15);
+sun.position.set(-230,540,330);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048,2048);
+sun.shadow.normalBias = .1;
+sun.shadow.bias = -.000065;
+Object.assign(sun.shadow.camera, {left:-290,right:290,top:290,bottom:-290,near:100,far:1200});
+sun.shadow.camera.updateProjectionMatrix();
+const rim = new T.DirectionalLight(0xc6dcff, 2.65);
+rim.position.set(1,.3,-1.2);
+const bounce = new T.DirectionalLight(0xdce6ff);
+bounce.position.set(.8,-.8,.31);
+scene.add(sun, sky, rim, bounce);
+
+const meshes = [];
+// The reactor camera centres the vessel in a ventral elevation. World X
+// points toward the bow and +Z toward the eye. Cut only the machinery bay,
+// retaining the four nacelles and the adjacent hangar as landmarks.
+const depth = new T.Plane(new T.Vector3(0,0,-1),32);
+const reactorCut = [
+  depth,
+  new T.Plane(new T.Vector3(1,0,0),-31), new T.Plane(new T.Vector3(-1,0,0),-31),
+  new T.Plane(new T.Vector3(0,1,0),-32), new T.Plane(new T.Vector3(0,-1,0),-32)
+];
+ship.traverse(m => {
+  if (!m.isMesh) return;
+  m.castShadow = m.receiveShadow = true;
+  // Throttling the nozzles must not dim the reactor's shared plasma finish.
+  if (m.userData.key === 'reactor-core') {
+    m.material = m.material.clone();
+    m.material.color.set(0x75c5ff);
+    m.material.emissive.set(0x146bb0);
+    m.material.emissiveIntensity = .6;
+    m.material.metalness = .2;
+    m.material.roughness = .42;
+  }
+  m.material.clippingPlanes = reactorCut;
+  m.material.clipIntersection = m.material.clipShadows = true;
+  if (m.material.name === 'deck') m.material.color.set(0x57616c);
+  meshes.push(m);
+});
+const reactor = meshes.find(m => m.userData.key==='reactor');
+reactor.geometry.computeBoundingBox();
+const reactorZ = reactor.geometry.boundingBox.getCenter(new T.Vector3()).z + reactor.position.z;
+$('reactor-station').textContent = 'Ventral cutaway · ' + reactorZ.toFixed(1) + ' m from nozzle plane';
+function revealCore(core) {
+  // Stop just short of the 11.5 m core so its entire front face survives.
+  depth.constant = core ? 12 : 32;
+  $('core').setAttribute('aria-pressed',core);
+  $('vessel').setAttribute('aria-pressed',!core);
+  $('picked').hidden = true;
+  renderer.shadowMap.needsUpdate = true;
+  render();
+}
+$('core').onclick = () => revealCore(true);
+$('vessel').onclick = () => revealCore(false);
+const glare = createDriveGlare(data.drives);
+ship.add(glare.root);
+const layout = mountLayout(meshes,$('codes'),data.length,data.pdc);
+ship.add(layout.markers);
+const pdc = pdcView(ship,layout.markers,data.pdc,show,render);
+const highlight = new T.MeshStandardMaterial({color:0xff863a, emissive:0xa4360a});
+const plasma = meshes.find(m=>m.userData.key==='exit').material;
+const deckParts = new Set(['rooms','decks']);
+const bay = bayPreview(ship, meshes, controls, () => { renderer.shadowMap.needsUpdate = true; render(); });
+let interior = false;
+const zones = $('schedule');
+const format = n => n.toString().padStart(2,'0');
+for (const d of data.decks) zones.add(new Option(format(d.number)+'   '+d.use, d.number));
+$('floor').max = data.decks.length;
+
+let mode = 'orbit', current = 16, setting = .38;
+const hullCentre = new T.Vector3();
+let queued = false;
+function render() {
+  if (queued) return;
+  queued = true;
+  requestAnimationFrame(time => {
+    queued = false;
+    if (mode==='pdc-close' && pdc.tick(time)) render();
+    // Keep shallow relief legible at overview range. Base near clipping
+    // on the hull itself so panning off an inspection target stays safe.
+    if (camera === perspective) {
+      ship.localToWorld(hullCentre.set(0, 0, data.length / 2));
+      const distance = camera.position.distanceTo(hullCentre);
+      const near = T.MathUtils.clamp((distance - 300) * .05, .25, 20);
+      if (camera.near !== near) {
+        camera.near = near;
+        camera.updateProjectionMatrix();
+      }
+    }
+    renderer.render(scene,camera);
+  });
+}
+controls.addEventListener('change', render);
+function updatePilot() {
+  const coast = mode==='kite' || (mode==='hangar' && (interior || bay.playing));
+  const g = coast ? 0 : setting;
+  const omit = data.parts.filter(p=>omitted(p.key)).reduce((sum,p)=>sum+p.mass_kg*p.places.length,0);
+  const force = (data.summary.total_solids_kg-omit)*g*data.g0;
+  $('gravity').textContent = g.toFixed(2)+' g';
+  $('force').textContent = (force/1e9).toFixed(2)+' GN';
+  $('flow').textContent = (force/data.ve).toFixed(1)+' kg/s';
+  $('status').textContent = g ? 'Full tanks · Down is toward the engines' : 'Coasting · No thrust gravity';
+  $('detail').textContent = (mode==='stack' ? 'Floor spacing is '+data.pitch+' m. ' : 'Looking aft along the lift trunk. ')
+    + (g ? 'The bow is up. Your feet point toward the drives.' : 'In free fall, use the handrails to move between levels.');
+  for (const b of document.querySelectorAll('[data-g]')) {
+    b.disabled = coast;
+    b.setAttribute('aria-pressed',g===Number(b.dataset.g));
+  }
+  glare.setPower(mode==='stack' || mode==='plan' ? 0 : Math.sqrt(g/(1+g)));
+  plasma.emissiveIntensity = Math.min(8,g*6);
+  plasma.color.set(g ? 0x85c5ff : 0x1e242c);
+  render();
+}
+for (const b of document.querySelectorAll('[data-g]')) b.onclick=()=>{setting=Number(b.dataset.g); updatePilot();};
+
+function omitted(key) {
+  return (key==='pdc-yellow' && !$('variant').checked) || (forwardPart(key) && !$('forward-kit').checked);
+}
+function setDeck(n) {
+  current = n;
+  const deck = data.decks[n-1];
+  $('floor').value = n;
+  zones.value = n;
+  $('drawing').href = 'plans/deck-'+format(n)+'.svg';
+  $('count').textContent = 'Deck '+format(n)+' / '+data.decks.length;
+  $('use').textContent = deck.use;
+  $('level').textContent = deck.floor_m.toFixed(1)+' m';
+  $('level').title = 'Base of the floor above the nozzle plane';
+  $('prev').disabled=n===1;
+  $('next').disabled=n===data.decks.length;
+  for (const m of meshes) {
+    const {key, group} = m.userData;
+    const level = deckParts.has(group);
+    const active = m.position.z===deck.floor_m;
+    if (mode==='plan') m.visible = level && active;
+    else if (mode==='stack') m.visible = level || key==='guides' || key==='lifts';
+    else if (mode==='kite') m.visible = false;
+    else m.visible = !omitted(key);
+    if (key==='floors') {
+      m.userData.standard ??= m.material;
+      m.material = mode==='stack' && active ? highlight : m.userData.standard;
+    }
+  }
+  const total = layout.refresh(mode==='pdc',$('variant').checked,$('forward-kit').checked);
+  $('mount-count').textContent = total+' mounts';
+  if (mode==='plan') ship.position.y = -deck.floor_m;
+  renderer.shadowMap.needsUpdate = true;
+  $('picked').hidden=true;
+  render();
+}
+zones.onchange = ()=>setDeck(Number(zones.value));
+$('floor').oninput = ()=>setDeck(Number($('floor').value));
+$('prev').onclick = ()=>setDeck(current-1);
+$('next').onclick = ()=>setDeck(current+1);
+$('doors').onclick = ()=>{
+  interior = !interior;
+  bay.reset(mode,interior);
+  updatePilot();
+  renderer.shadowMap.needsUpdate = true;
+  $('doors').textContent = interior ? 'Show doors' : 'Show interior';
+};
+$('preview').onclick = ()=>{
+  if (bay.playing) return show('hangar');
+  position();
+  bay.play(interior);
+  $('preview').title = 'Stop the preview and restore the hangar';
+  updatePilot();
+};
+
+// Orientation, look-at station, eye direction, minimum visible height and width in metres.
+const presets = {
+  orbit:  [0, data.length/2, [.59,.36,1], 200, 482],
+  side:   [0, data.length/2, [0,0,1], 2*data.radius, data.length],
+  ventral: [1, data.length/2, [0,0,1], 2*data.radius, data.length],
+  shoulders: [0, 210, [-.1,.22,1], 167, 212],
+  bow:    [0, data.length/2, [1,0,0], 2*data.radius, 2*data.radius],
+  forecastle: [0, 463, [1,.46,.68], 147, 188],
+  instruments: [1, 511, [0,0,1], 50, 107],
+  underbow: [1, 443, [.55,.2,1], 172, 265],
+  stern:  [0,  40, [-1,0,0], 244, 241],
+  reactor:[1, reactorZ, [0,0,1], 98, 116],
+  hangar: [1, data.hangar.centreZM, [.06,.045,1], 112, 100],
+  kite:   [1, data.hangar.centreZM, [.22,.025,1], 77, 42],
+  drives: [0, 104, [-1,.32,.46], 307, 348],
+  stack:  [1, data.decks[15].floor_m, [.38,.14,1], 142, 66],
+  plan:   [1,   0, [0,1,.001], 55, 55]
+};
+function lighting(ventral) {
+  // Raking light on the exterior leaves the radiators and the deep cell
+  // bores dark. Bay and deck inspections keep their brighter work lights.
+  const night = mode==='hangar' && $('night').getAttribute('aria-pressed')==='true';
+  const close = mode==='pdc-close';
+  stars.visible = close;
+  scene.background = close ? new T.Color(0x050b12) : null;
+  sun.color.set(close ? 0xdceaff : 0xfff0da);
+  sun.intensity = close ? 1.48 : night ? .26 : 3.15;
+  rim.intensity = night ? 1.6 : 2.65;
+  const workLights = ['plan', 'stack', 'hangar', 'kite', 'reactor'].includes(mode);
+  renderer.toneMappingExposure = workLights ? 1.05 : .93;
+  scene.environmentIntensity = close ? .16 : night ? .06 : workLights ? .43 : .24;
+  sky.intensity = night ? .11 : workLights ? .43 : .29;
+  bounce.intensity = night ? .19 : mode==='underbow' ? 1.6 : ventral ? 2.8 : workLights ? .91 : .64;
+}
+$('night').onclick = () => {
+  $('night').setAttribute('aria-pressed', $('night').getAttribute('aria-pressed')!=='true');
+  lighting(false);
+  render();
+};
+function position() {
+  const w=canvas.clientWidth, h=canvas.clientHeight;
+  renderer.setSize(w,h,false);
+  const ventral = mode==='ventral' || mode==='instruments' || mode==='reactor';
+  const orthographic = mode==='side' || ventral || mode==='bow';
+  lighting(ventral);
+  camera=mode==='pdc' || orthographic ? layout.camera : perspective;
+  perspective.zoom=1;
+  controls.object=camera;
+  controls.minDistance=mode==='pdc-close' ? .7 : 4;
+  if(mode==='pdc'){
+    frame.rotation.z=0;
+    layout.position(ship,$('angle').value,w,h,innerWidth<=860);
+    updateCamera(300);
+    return;
+  }
+  if (mode==='pdc-close') {
+    frame.rotation.z=0;
+    pdc.position(camera,w,h);
+    updateCamera(7);
+    return;
+  }
+  const [upright,z,eye,height,width]=presets[mode];
+  const small = innerWidth<=860;
+  // The narrow, single-row camera strip ends with Rear hangar and Kite.
+  if (mode==='hangar' && small) $('views').scrollLeft=$('views').scrollWidth;
+  const decks = mode==='plan' || mode==='stack';
+  const margin = decks && !small ? 280 : 0;
+  const bottom = decks && small ? 172 : 0;
+  // Both elevations keep +Z to the right at every aspect ratio. Profile
+  // looks along +X with +Y up. Ventral rolls the hangar doors toward us.
+  frame.rotation.z = mode==='underbow' ? -1.31 : ventral ? -Math.PI/2 : mode==='orbit' ? (w < h ? 1.34 : -.145) : 0;
+  ship.rotation.set(upright?-Math.PI/2:0, upright?0:Math.PI/2, 0);
+  ship.position.set(upright?0:-z, mode==='plan' ? -data.decks[current-1].floor_m : upright?-z:0,0);
+  // Fit the exterior to the actual projection, including perspective at the near fins.
+  // The empty strip at top leaves the view controls and length above the ship.
+  const full = mode==='orbit' || orthographic;
+  const bayView = mode==='hangar' || mode==='kite';
+  const top = full || bayView ? $('views').offsetHeight + (small ? 18 : 28) : 0;
+  // The launch readout stacks above the buttons on narrow screens.
+  const foot = full ? (small ? 44 : 32)
+    : bayView && small ? h - $(mode==='hangar' ? 'bay' : 'kite').offsetTop + 8 : bottom;
+  const availW = Math.max(1,w-margin), availH = Math.max(1,h-foot-top);
+  if (orthographic) {
+    const scale = Math.max(width/(availW*.90), height/(availH*.95));
+    camera.zoom=1;
+    camera.left=-w*scale/2;
+    camera.right=w*scale/2;
+    camera.top=(h+top-foot)*scale/2;
+    camera.bottom=(-h+top-foot)*scale/2;
+    camera.position.set(...eye).setLength(800);
+    camera.updateProjectionMatrix();
+    updateCamera(mode==='reactor' ? 95 : 300);
+    return;
+  }
+  camera.aspect=w/h;
+  const slope = Math.tan(camera.fov*Math.PI/360);
+  camera.setViewOffset(w,h,-margin/2,(foot-top)/2,w,h);
+  camera.position.set(...eye).normalize();
+  camera.lookAt(0,0,0);
+  let distance = Math.max(height/availH,width/availW)*h/(2*slope);
+  if (full) {
+    scene.updateMatrixWorld(true);
+    const inv = new T.Matrix4().makeRotationFromQuaternion(camera.quaternion).transpose();
+    const view = new T.Matrix4(), v = new T.Vector3();
+    const bounds = new T.Box3();
+    const vertices = [];
+    for (const m of meshes) {
+      if (deckParts.has(m.userData.group)) continue;
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      const {min,max}=m.geometry.boundingBox;
+      view.multiplyMatrices(inv,m.matrixWorld);
+      for(const x of [min.x,max.x]) for(const y of [min.y,max.y]) for(const z of [min.z,max.z]) {
+        vertices.push(new T.Vector3(x,y,z).applyMatrix4(view));
+      }
+    }
+    let low=Math.max(...vertices.map(p=>p.z))+1, high=4000;
+    for (let pass=0;pass<16;pass++) {
+      distance=(low+high)/2;
+      bounds.makeEmpty();
+      for (const p of vertices) bounds.expandByPoint(v.copy(p).multiplyScalar(h/(2*slope*(distance-p.z))));
+      const {x,y}=bounds.getSize(v);
+      if (x>availW*.90 || y>availH*.95) low=distance;
+      else high=distance;
+    }
+    const center=bounds.getCenter(v);
+    camera.setViewOffset(w,h,center.x,(foot-top)/2-center.y,w,h);
+  }
+  camera.position.setLength(distance);
+  // Give the deck smaller shadow texels than the full-size cruiser.
+  updateCamera(mode==='plan' ? 28 : mode==='stack' ? 78 : mode==='hangar' ? 105 : mode==='kite' ? 40 : 300);
+}
+function updateCamera(range) {
+  Object.assign(sun.shadow.camera,{left:-range,right:range,top:range,bottom:-range});
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.normalBias = mode==='pdc-close' ? .008 : mode==='plan' ? .018 : .09;
+  controls.target.set(0,0,0);
+  controls.update();
+  renderer.shadowMap.needsUpdate=true;
+  render();
+}
+function show(view) {
+  mode=view==='exterior'?'orbit':view;
+  const exterior=['orbit','side','ventral','shoulders','bow','forecastle','underbow','instruments','stern','reactor','hangar','kite'].includes(mode);
+  for (const b of document.querySelectorAll('[data-view]')) {
+    b.setAttribute('aria-pressed',b.dataset.view===mode || (mode==='pdc-close' && b.dataset.view==='pdc') || (exterior && b.dataset.view==='exterior'));
+  }
+  $('layout').hidden=mode!=='pdc';
+  $('pdc-close').hidden=mode!=='pdc-close';
+  $('views').hidden=!exterior;
+  $('reactor').hidden=mode!=='reactor';
+  renderer.localClippingEnabled=mode==='reactor';
+  $('bay').hidden=mode!=='hangar';
+  $('kite').hidden=mode!=='kite';
+  $('ship-data').hidden=mode==='kite';
+  $('kite-data').hidden=mode!=='kite';
+  document.querySelector('.locator').hidden=mode==='kite' || mode==='pdc-close';
+  bay.reset(mode,interior);
+  $('doors').textContent=interior ? 'Show doors' : 'Show interior';
+  $('preview').title = 'Watch Kite turn in place and fly out through the ventral doors';
+  $('decks').hidden=!['stack','plan'].includes(mode);
+  setDeck(current);
+  pdc.reset(mode==='pdc-close');
+  // The pilot readouts set the footer height. Fit the camera to the remaining space.
+  updatePilot();
+  position();
+}
+for (const b of document.querySelectorAll('[data-view]')) b.onclick = ()=>show(b.dataset.view);
+$('angle').onchange=position;
+$('forward-kit').onchange=$('variant').onchange=()=>{setDeck(current);updatePilot();};
+window.addEventListener('resize',()=>{
+  if (bay.playing) {
+    // Retain the launch camera on rotation, including its displacement from the doors.
+    const w=canvas.clientWidth, h=canvas.clientHeight;
+    const target=controls.target.clone();
+    const offset=camera.position.clone().sub(target);
+    offset.multiplyScalar(Math.min(1,camera.aspect)/Math.min(1,w/h));
+    position();
+    controls.target.copy(target);
+    camera.position.copy(target).add(offset);
+    controls.update();
+  } else position();
+});
+const ray=new T.Raycaster();
+let start;
+canvas.onpointerdown=e=>{start=[e.clientX,e.clientY];};
+canvas.onpointerup=e=>{
+  if (!start || Math.hypot(e.clientX-start[0],e.clientY-start[1])>4) return;
+  const r=canvas.getBoundingClientRect();
+  ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:1-(e.clientY-r.top)/r.height*2},camera);
+  const visible=meshes.filter(m=>m.visible);
+  bay.group.traverseVisible(node=>{ if (node.isMesh) visible.push(node); });
+  if (mode==='pdc-close') pdc.root.traverseVisible(node=>{if (node.isMesh) visible.push(node);});
+  // Raycasting still intersects the faces removed by the cutaway shader.
+  const hit=ray.intersectObjects(visible,false).find(h =>
+    mode!=='reactor' || reactorCut.some(plane => plane.distanceToPoint(h.point) >= 0));
+  if (mode==='pdc' && pdc.pick(ray,hit)) return;
+  const picked=hit?.object;
+  if (picked && mode==='stack' && deckParts.has(picked.userData.group)) {
+    setDeck(data.decks.find(d=>d.floor_m===picked.position.z).number);
+  }
+  $('picked').hidden=!picked;
+  if (picked) {
+    const deck=mode==='kite' ? bay.pickDeck(hit.point) : null;
+    $('picked').textContent=deck || picked.userData.label || picked.name;
+    $('picked').hidden=false;
+  }
+};
+function openLinkedView() {
+  const linked = location.hash.slice(1);
+  interior = linked === 'hangar-interior';
+  const night = linked === 'hangar-night';
+  $('night').setAttribute('aria-pressed', night);
+  const known = Array.from(document.querySelectorAll('[data-view]')).some(b => b.dataset.view === linked);
+  if (['bow-pair','shoulder','forward'].includes(linked)) {
+    $('angle').value=linked;
+    return show('pdc');
+  }
+  show(interior || night ? 'hangar' : known ? linked : 'orbit');
+}
+window.addEventListener('hashchange', openLinkedView);
+openLinkedView();
