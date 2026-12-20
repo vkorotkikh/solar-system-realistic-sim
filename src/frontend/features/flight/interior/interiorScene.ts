@@ -6,6 +6,8 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { ship, type MarsFlight } from '../marsFlight';
 import { KITE } from '../bayDynamics';
 import { Crew } from './crew';
+import { approachY, commandOffset, isCommandDeck } from './commandLayout';
+import { roomSpawn } from './squareRooms';
 import { createDeck } from './deck';
 import { createFittings } from './fittings';
 import { floorZ, levels } from './cutter';
@@ -59,8 +61,12 @@ export function createInteriorScene(canvas: HTMLCanvasElement, flight: MarsFligh
   const fill = new DirectionalLight(0xd9efff,1.1);
   fill.position.set(0,-8,1);
   const torch = new PointLight(0xfff3dc,22,12,1.7);
+  const well = new PointLight(0xbdedff, 0, 7);
+  well.position.set(10.9 + commandOffset, 0, 2.24);
+  const watch = new PointLight(0xcadfff, 0, 5);
+  watch.position.set(16.8 + commandOffset, 0, 2.72);
   const group = new Group();
-  scene.add(group,sky,keyLight,rim,fill,torch);
+  scene.add(group,sky,keyLight,rim,fill,torch,well,watch);
   let mode: InteriorMode = 'stack';
   let number = 16;
   let stack: ReturnType<typeof createStack> | undefined;
@@ -104,6 +110,21 @@ export function createInteriorScene(canvas: HTMLCanvasElement, flight: MarsFligh
     at.set(Math.cos(yaw)*Math.cos(pitch), Math.sin(yaw)*Math.cos(pitch), Math.sin(pitch));
     camera.lookAt(at.add(camera.position));
     torch.position.copy(camera.position);
+    if (isCommandDeck(number)) {
+      const {x, y} = crew.position;
+      const weight = MathUtils.smoothstep(x - commandOffset, 3.2, 6.34)
+        * (1 - MathUtils.smoothstep(Math.abs(y), 11.5, 12.5));
+      sky.intensity = 2 - 1.24 * weight;
+      keyLight.intensity = 2.5 - 2.02 * weight;
+      rim.intensity = 2 - 1.45 * weight;
+      fill.intensity = 1.1 - .94 * weight;
+      torch.intensity = 22 - 20.8 * weight;
+      well.position.set(10.9 + commandOffset, approachY(number), 2.45);
+      well.intensity = 19 * weight;
+      watch.position.x = commandOffset + (number === 15 ? 21.6 : 16.8);
+      watch.position.y = number === 16 ? 0 : number === 15 ? 3.05 : -6.35;
+      watch.intensity = 5.8 * weight;
+    }
   }
 
   function resetView(sector = 0) {
@@ -119,6 +140,8 @@ export function createInteriorScene(canvas: HTMLCanvasElement, flight: MarsFligh
     pressed.clear();
     pointer = undefined;
     crew = undefined;
+    well.visible = watch.visible = mode === 'walk' && isCommandDeck(number);
+    torch.intensity = 22;
     sky.intensity = 2;
     keyLight.intensity = 2.5;
     rim.intensity = 2;
@@ -126,8 +149,14 @@ export function createInteriorScene(canvas: HTMLCanvasElement, flight: MarsFligh
     if (mode === 'hangar') bay?.setCutaway(hangarCutaway);
     if (mode === 'walk') {
       crew = new Crew(floor!.obstacles, sector);
-      yaw = sector * Math.PI/4;
-      crew.position.set(3.85*Math.cos(yaw), 3.85*Math.sin(yaw), 1.65);
+      if (isCommandDeck(number)) {
+        const start = roomSpawn(sector);
+        yaw = start.yaw;
+        crew.position.set(start.x + commandOffset, sector ? start.y : approachY(number), 1.65);
+      } else {
+        yaw = sector * Math.PI / 4;
+        crew.position.set(3.85 * Math.cos(yaw), 3.85 * Math.sin(yaw), 1.65);
+      }
       pitch = -.065;
       lastTime = flight.elapsed;
       look();

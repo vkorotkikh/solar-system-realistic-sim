@@ -4,6 +4,14 @@ import {
   RepeatWrapping, RingGeometry, Shape, SRGBColorSpace, Vector3, type BufferGeometry,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { bridge, hatch, operations } from './cic';
+import { addCicStations } from './cicStations';
+import { addVault } from './cicVault';
+import { addPod } from './cicPods';
+import { addWalks } from './cicWalks';
+import { endWalls, overheadClearance, serviceFloor } from './cicHall';
+import { approachY, commandOffset, isCommandDeck } from './commandLayout';
+import { addRooms } from './squareRooms';
 import type { Obstacle } from './crew';
 
 const height = 3.34, sector = Math.PI / 4, half = sector / 2;
@@ -90,22 +98,22 @@ function panel() {
 function layer(root: Group, obstacles: Obstacle[], map: DataTexture, labels?: ReturnType<typeof signage>) {
   type Kind = 'box' | 'panel' | 'rail' | 'light';
   const parts: Record<Kind, { matrix: Matrix4; tint: number }[]> = { box: [], panel: [], rail: [], light: [] };
-  function at(angle: number) {
+  function at(angle: number, offsetY = 0) {
     const c = Math.cos(angle), s = Math.sin(angle);
     function primitive(kind: Kind) {
-      return (x: number, y: number, z: number, dx: number, dy: number, dz: number, tint: number, tilt = 0) => {
-        const matrix = new Matrix4().makeRotationFromEuler(new Euler(tilt, 0, angle, 'ZYX'));
-        matrix.scale(new Vector3(dx, dy, dz)).setPosition(c * x - s * y, s * x + c * y, z);
+      return (x: number, y: number, z: number, dx: number, dy: number, dz: number, tint: number, tilt = 0, turn = 0) => {
+        const matrix = new Matrix4().makeRotationFromEuler(new Euler(tilt, 0, angle + turn, 'ZYX'));
+        matrix.scale(new Vector3(dx, dy, dz)).setPosition(c * x - s * y, s * x + c * y + offsetY, z);
         parts[kind].push({ matrix, tint });
       };
     }
     return {
       box: primitive('box'), panel: primitive('panel'), light: primitive('light'), rail: primitive('rail'),
       wall(x: number, y: number, dx: number, dy: number, minZ?: number) {
-        obstacles.push({ x: c * x - s * y, y: s * x + c * y, hx: dx / 2, hy: dy / 2, angle, minZ });
+        obstacles.push({ x: c * x - s * y, y: s * x + c * y + offsetY, hx: dx / 2, hy: dy / 2, angle, minZ });
       },
       sign(text: string, w: number, h: number, x: number, y: number, z: number, facing: number) {
-        labels?.add(text, w, h, x, y, z, angle, facing);
+        labels?.add(text, w, h, x, y + offsetY, z, angle, facing);
       },
     };
   }
@@ -131,7 +139,7 @@ function layer(root: Group, obstacles: Obstacle[], map: DataTexture, labels?: Re
   }
   return { at, finish };
 }
-type Station = ReturnType<ReturnType<typeof layer>['at']>;
+export type Station = ReturnType<ReturnType<typeof layer>['at']>;
 
 function floor(root: Group, sheet: DataTexture) {
   const map = sheet.clone();
@@ -341,6 +349,10 @@ export function createDeck(number: number, rooms?: readonly string[]) {
   ceiling.visible = false;
   root.add(ceiling);
   const map = sheet();
+  if (isCommandDeck(number)) {
+    commandBlock(root, ceiling, obstacles, map, number, rooms);
+    return { root, ceiling, obstacles };
+  }
   floor(root, map);
   const structure = layer(root, obstacles, map, signage()), roof = layer(ceiling, obstacles, map);
   const cap = new Mesh(new CylinderGeometry(3.33, 3.33, 3.15, 8).rotateX(Math.PI / 2).rotateZ(half),
@@ -367,4 +379,59 @@ export function createDeck(number: number, rooms?: readonly string[]) {
   structure.finish();
   roof.finish();
   return { root, ceiling, obstacles };
+}
+
+// Keep the active floor at Z=0 for crew physics. In walk mode all levels are
+// present. Removing the overhead for the plan reveals only this level's rooms.
+function commandBlock(root: Group, ceiling: Group, obstacles: Obstacle[], map: DataTexture,
+  number: number, rooms: readonly string[] = []) {
+  const active = new Group();
+  root.add(active);
+  active.position.x = ceiling.position.x = commandOffset;
+  const hall = new Group();
+  hall.position.z = (number - 16) * 3.5;
+  ceiling.add(hall);
+  const enclosure = layer(hall, [], map);
+  addVault(enclosure.at(0));
+  endWalls(enclosure.at(0));
+  serviceFloor(enclosure.at(0));
+  enclosure.finish();
+
+  for (const deck of [14, 15, 16]) {
+    const current = number === deck;
+    const level = new Group(), lid = new Group();
+    level.name = ['Triage gallery', 'Refuge control gallery', 'CIC'][deck - 14];
+    level.position.z = lid.position.z = (number - deck) * 3.5;
+    (current ? active : ceiling).add(level);
+    ceiling.add(lid);
+    const solids = current ? obstacles : [];
+    const body = layer(level, solids, map, signage());
+    const top = layer(lid, solids, map);
+    const p = body.at(0), roof = top.at(0), entry = body.at(0, approachY(deck));
+    if (current) {
+      addRooms(p, roof, deck, rooms);
+      overheadClearance(p, deck);
+    } else {
+      // A recessed closed lift at each of the other two gallery entrances.
+      entry.box(5.75, 0, 1.67, .14, 3.2, 3.34, black);
+      for (const s of sides) {
+        entry.panel(5.84, s * .54, 1.16, .1, 1.04, 2.28, steel);
+        entry.box(6, s * 1.15, 1.2, .66, .12, 2.4, graphite);
+        entry.light(5.91, s * .875, 1.32, .052, .03, 1.35, silver);
+      }
+      entry.box(6, 0, -.08, .68, 2.3, .16, steel);
+    }
+    if (deck === 16) {
+      bridge(p, level);
+      operations(p, roof);
+      addCicStations(level, solids);
+    } else {
+      hatch(entry, 6.34, 1, 2.63, deck === 14 ? '14A   /   TRIAGE' : '15A   /   REFUGE');
+      addWalks(p, deck);
+      addPod(p, roof, deck);
+    }
+    body.finish();
+    top.finish();
+  }
+  for (const solid of obstacles) solid.x += commandOffset;
 }

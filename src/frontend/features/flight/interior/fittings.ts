@@ -5,8 +5,10 @@ import {
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { commandOffset, isCommandDeck } from './commandLayout';
 import { sheet } from './deck';
 import type { Obstacle } from './crew';
+import { roomSpawn } from './squareRooms';
 
 const black = 0x10161e, rubber = 0x222a35, graphite = 0x414d59, steel = 0x687986, silver = 0xb3c1c8;
 const ivory = 0xe0ded4, rust = 0x9f3527, orange = 0xe98142, teal = 0x31767d;
@@ -108,7 +110,8 @@ function contactShadows(obstacles: Obstacle[]) {
 
 // Parts use metre dimensions, Z up, -Y toward the observer. Keep the draw count independent
 // of the number of lockers, straps, controls etc. Only the UVs vary per instrument panel.
-function batches() {
+function batches(deck: number) {
+  const square = isCommandDeck(deck);
   const root = new Group();
   const obstacles: Obstacle[] = [];
   const frame = new Matrix4();
@@ -167,15 +170,17 @@ function batches() {
     if (item === bunks) berths += bunkHeights.length;
     if (sector !== i) suitNumber = 0;
     sector = i;
-    const axis = i * Math.PI / 4;
+    const axis = square ? 0 : i * Math.PI / 4;
     const angle = axis + yaw;
-    const center = new Vector3(x, y, 0).applyMatrix4(new Matrix4().makeRotationZ(axis));
+    const center = new Vector3(x, y, 0);
+    if (square) center.x += commandOffset;
+    else center.applyMatrix4(new Matrix4().makeRotationZ(axis));
     obstacles.push({ x: center.x, y: center.y, hx: item.width / 2, hy: item.depth / 2, angle });
     frame.makeRotationZ(angle).setPosition(center);
     item.draw(kit);
   }
 
-  function build(deck: number, rooms: string[]) {
+  function build(rooms: string[]) {
     finish.forEach(addMesh => addMesh());
     root.add(contactShadows(obstacles));
     if (panels.length) {
@@ -649,12 +654,40 @@ const decks: Record<number, Deck> = {
   ],
 };
 
+// The command hall provides its own equipment. Its neighbouring rooms use the
+// same department fixtures and instrument atlas as the radial decks.
+function furnishRoom(place: ReturnType<typeof batches>['place'], i: number, port: Layout, starboard: Layout) {
+  const { y } = roomSpawn(i);
+  if (i === 1 || i === 7) {
+    // Single bank in each narrow wing, leaving a continuous aisle by the hall.
+    const side = Math.sign(y);
+    const bank = [port[0], starboard[1], port[2], starboard[3], port[4], starboard[4]];
+    bank.forEach((item, j) => {
+      place(item, i, 8.15 + 2.5 * j, side * (15.04 - item.depth / 2), side > 0 ? 0 : Math.PI);
+    });
+    place(port[3], i, 23.77 - port[3].depth / 2, y, -halfPi);
+    return;
+  }
+  for (const side of sides) {
+    const [near, facing, , end, island] = side > 0 ? port : starboard;
+    const yaw = side > 0 ? 0 : Math.PI;
+    place(near, i, .32, y + side * (2.76 - near.depth / 2), yaw);
+    place(facing, i, -2.52, y + side * (2.76 - facing.depth / 2), yaw);
+    const rear = side > 0 ? end : island;
+    place(rear, i, -6.38 + rear.depth / 2, y + side * 1.34, halfPi);
+  }
+}
+
 export function createFittings(number: number) {
   const deck = decks[number];
   if (!deck) throw new RangeError('Arsia has decks 1 through 32');
-  const { place, build } = batches();
+  const { place, build } = batches(number);
   const half = Math.PI / 8, c = Math.cos(half), s = Math.sin(half);
   deck.forEach(([, port, starboard = port], i) => {
+    if (isCommandDeck(number)) {
+      if (i) furnishRoom(place, i, port, starboard);
+      return;
+    }
     for (const side of sides) {
       const [near, facing, far, end, island] = side === 1 ? port : starboard;
       const yaw = side === 1 ? 0 : Math.PI;
@@ -671,5 +704,5 @@ export function createFittings(number: number) {
       place(island, i, 16.45, side * (1.33 + island.depth / 2), yaw);
     }
   });
-  return build(number, deck.map(([name]) => name));
+  return build(deck.map(([name]) => name));
 }

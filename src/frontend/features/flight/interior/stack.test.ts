@@ -6,15 +6,16 @@ import { createStack } from './stack';
 const forward = new Vector3(0, 1, 0);
 
 describe('Arsia longitudinal section', () => {
-  it('centres 32 transverse floor plates on the 352 m station', () => {
+  it('centres the annular floors outside the command hall on the 352 m station', () => {
     const {root, select} = createStack(ship.decks);
     select(16);
     const floors = root.getObjectByName('Transverse floors') as InstancedMesh;
-    expect(floors.count).toBe(32);
+    const annular = ship.decks.filter(d => d.number < 14 || d.number > 16);
+    expect(floors.count).toBe(29);
     const transform = new Matrix4();
     for (let i = 0; i < floors.count; i++) {
       floors.getMatrixAt(i, transform);
-      expect(new Vector3().setFromMatrixPosition(transform).z).toBe(52.5 - 3.5*i);
+      expect(new Vector3().setFromMatrixPosition(transform).z).toBe(annular[i].floor_m - 352);
     }
     floors.geometry.computeBoundingBox();
     expect(floors.geometry.boundingBox!.max.x).toBeCloseTo(22);
@@ -24,6 +25,26 @@ describe('Arsia longitudinal section', () => {
     let calls = 0;
     root.traverseVisible(o => { if (o instanceof Mesh) calls++; });
     expect(calls).toBeLessThan(12);
+  });
+
+  it('leaves a three-deck well beside the staggered bridges in the square section', () => {
+    const {root} = createStack(ship.decks);
+    root.updateMatrixWorld();
+    const structure = root.getObjectByName('Bulkheads and fittings')!;
+    const section = structure.parent!;
+    // Cast down from just below the common ceiling. X and Y are measured
+    // along and into the cut face, Z is relative to the floor of D16.
+    function firstFloor(x: number, y: number) {
+      const origin = section.localToWorld(new Vector3(x, y, 9.5));
+      const ray = new Raycaster(origin, new Vector3(0, 0, -1));
+      return ray.intersectObject(structure)[0]?.point.z;
+    }
+    expect(firstFloor(1, 6)).toBeCloseTo(.06);
+    expect(firstFloor(1, .5)).toBeLessThan(.3);
+    expect(firstFloor(1, 8.4)).toBeCloseTo(3.66);
+    expect(firstFloor(-10, 5)).toBeGreaterThanOrEqual(7);
+    expect(firstFloor(4.15, 7)).toBeCloseTo(7.16);
+    expect(firstFloor(10.08, 7)).toBeCloseTo(3.66);
   });
 
   it('picks every level through the open trunk and moves one highlight between floors', () => {

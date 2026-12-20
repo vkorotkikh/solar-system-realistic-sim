@@ -1,4 +1,5 @@
 import { ship, type MarsFlight } from '../marsFlight';
+import { isCommandDeck, commandSector } from './commandLayout';
 import { levels, pitch } from './cutter';
 import type { BayAction } from '../bayDynamics';
 import { createInteriorScene, type InteriorMode, views } from './interiorScene';
@@ -113,7 +114,7 @@ export function openInterior(options: Options, requested = 'stack', requestedDec
       : view === 'kite' ? `Corvette   ·   ${levels.length} decks`
       : view === 'stack' ? `32 decks   ·   ${ship.crew.complement.toLocaleString('en-US')} crew`
       : walking ? 'Lift lobby   ·   Sector ' + 'ABCDEFGH'[sector] : d.kind === 'cabins'
-        ? `${ship.crew.berthsPerDeck} berths   ·   8 sectors` : '44 m diameter   ·   8 sectors');
+        ? `${ship.crew.berthsPerDeck} berths   ·   8 sectors` : isCommandDeck(n) ? '30.8 m square   ·   8 sectors' : '44 m diameter   ·   8 sectors');
     byId('floors').hidden = inspection;
     byId('rooms').hidden = view === 'stack';
     byId('directory').hidden = view !== 'stack';
@@ -212,7 +213,8 @@ export function openInterior(options: Options, requested = 'stack', requestedDec
     }
     if (scene.crew) {
       const c = scene.crew;
-      const current = (Math.round(Math.atan2(c.position.y,c.position.x) * 4/Math.PI) + 8) % 8;
+      const current = isCommandDeck(n) ? commandSector(c.position.x, c.position.y, sector)
+        : (Math.round(Math.atan2(c.position.y,c.position.x) * 4/Math.PI) + 8) % 8;
       set('contact', (c.grounded ? 'On deck' : 'Floating') + '  ·  ' + c.velocity.length().toFixed(2) + ' m/s  ·  Eye ' + c.position.z.toFixed(2) + ' m');
       set('subtitle', paused ? 'Paused   ·   Resume to move' : 'Sector ' + 'ABCDEFGH'[current] + '   ·   ' + (c.grounded ? 'On deck' : 'Floating'));
     }

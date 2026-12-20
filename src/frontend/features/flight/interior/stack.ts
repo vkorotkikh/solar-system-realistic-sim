@@ -3,6 +3,7 @@ import {
   LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Shape, Vector2, Vector3,
   type BufferGeometry, type Material, type Raycaster,
 } from 'three';
+import { approachY, commandOffset, isCommandDeck } from './commandLayout';
 
 type Deck = { number: number; floor_m: number; use: string; kind: string };
 const pitch = 3.5, halfHeight = 56, cut = Math.PI / 8;
@@ -17,12 +18,12 @@ const zones: Record<string, number> = {
 type Part = { matrix: Matrix4; color: number };
 function fittings() {
   const boxes: Part[] = [], lights: Part[] = [], pipes: Part[] = [];
-  function frame(level = 0, angle = 0) {
+  function frame(level = 0, angle = 0, offsetX = 0) {
     const c = Math.cos(angle), s = Math.sin(angle);
     function place(parts: Part[]) {
       return (color: number, x: number, y: number, z: number, w: number, d: number, h: number) => {
         const matrix = new Matrix4().makeRotationZ(angle)
-          .scale(new Vector3(w, d, h)).setPosition(x*c - y*s, x*s + y*c, z + level);
+          .scale(new Vector3(w, d, h)).setPosition(x*c - y*s + offsetX, x*s + y*c, z + level);
         parts.push({ matrix, color });
       };
     }
@@ -136,6 +137,162 @@ function sector(frame: Frame, level: number, angle: number, kind: string, tint: 
   }
 }
 
+type Station = ReturnType<Frame>;
+const ice = 0xbde9ef;
+
+// A section through the centre aisle exposes one bank of watch stations.
+function tacticalPod(root: Group, {box, light}: Station, level: number) {
+  const profile = [
+    [13.175, .16], [13.175, 2.65], [13.97, 3.44], [19.03, 3.44], [19.82, 2.65], [19.82, .16],
+    [19.49, .16], [19.49, 2.51], [18.9, 3.1], [14.1, 3.1], [13.5, 2.51], [13.5, .16],
+  ];
+  const wall = new Shape(profile.map(([x,z]) => new Vector2(x,z)));
+  const shell = new ExtrudeGeometry(wall, {depth: 4.6, bevelEnabled: false}).rotateX(Math.PI/2);
+  const pod = new Mesh(shell, new MeshStandardMaterial({color: bone, metalness: .2, roughness: .56}));
+  pod.position.set(commandOffset, 4.6, level);
+  pod.name = 'CIC pressure shell';
+  root.add(pod);
+  box(carbon, 16.5, 4.52, 1.63, 6.05, .16, 2.94);
+  box(steel, 16.5, 2.3, .22, 6.64, 4.6, .12);
+  for (const x of [13.5, 19.49]) {
+    box(basalt, x, 2.78, 1.41, .22, 3.55, 2.5);
+    light(ice, x, .97, 1.39, .24, .1, 2.14);
+  }
+  for (const x of [15.35, 17.65]) {
+    box(steel, x, 3.44, .74, 2.15, 1.32, .94);
+    box(black, x, 3.93, 1.66, 2.15, .28, 1.34);
+    light(0xf97844, x, 3.78, 1.73, 1.83, .06, .81);
+    for (const dx of [-.54, .19, .46]) box(copper, x+dx, 3.74, 1.73, .06, .04, .82);
+    box(basalt, x, 2.21, .58, .93, .87, .61);
+    box(titanium, x, 1.85, 1.06, .93, .18, 1.19);
+    box(carbon, x, 1.74, 1.14, .68, .09, .72);
+    light(ice, x, .72, 3.04, 1.87, .23, .13);
+  }
+}
+
+function approach({box, light}: Station, y: number, end: number) {
+  const start = 6.34;
+  const wall = (from: number, to: number) => {
+    if (to > from) box(basalt, start, (from+to)/2, 1.83, .2, to-from, 3.34);
+  };
+  wall(0, y-.85);
+  wall(Math.max(0, y+.85), 11.5);
+  if (y < 0) return;
+  const length = end-start, mid = (start+end)/2, bays = Math.round(length/.77);
+  box(carbon, mid, y === 0 ? .525 : y, .08, length, y === 0 ? 1.05 : 2.1, .16);
+  for (const side of [-1,1]) {
+    const edge = y+side;
+    if (edge < 0) continue;
+    const centre = y+side*.525;
+    box(titanium, start, edge, 1.36, .31, .18, 2.4);
+    box(carbon, start, centre, 2.98, .33, 1.05, 1.04);
+    light(ice, start, centre, 2.53, .35, .88, .12);
+    box(titanium, mid, edge, 1.2, length, .08, .09);
+    box(steel, mid, edge, .67, length, .06, .07);
+    for (let i = 0; i < bays; i++) {
+      const x = start + (i+.5)*length/bays;
+      box(steel, x, edge, .68, .08, .08, 1.04);
+      if (i%5 < 2) box(titanium, x, edge, .59, .64, .1, .74);
+      if (y === 0) {
+        light(ice, x, .45, .16, length/bays-.11, .89, .09);
+        for (const dx of [-.18, 0, .18]) box(basalt, x+dx, .45, .224, .054, .9, .052);
+      } else light(ice, x, edge, .13, length/bays-.11, .13, .09);
+    }
+  }
+}
+
+function bridges(station: Station, number: number) {
+  const {box, light} = station;
+  const crossing = number === 14 ? 12.85 : 18.78, y = approachY(number);
+  approach(station, y, number === 16 ? 13.175 : crossing-.95);
+  if (number === 16) return;
+  box(steel, crossing, 5.75, .08, 1.9, 11.5, .16);
+  box(basalt, crossing, 11.27, -.06, 2.26, .46, .44);
+  box(titanium, crossing, 11.34, 1.2, 1.86, .09, .09);
+  const near = crossing-.9, far = crossing+.9;
+  for (const x of [near, far]) {
+    box(basalt, x, 5.75, -.08, .16, 11.5, .16);
+    box(steel, x, 11.34, .68, .12, .12, 1.04);
+    light(ice, x, 5.75, .07, .13, 11.5, .07);
+  }
+  function rail(x: number, from: number, to: number) {
+    box(titanium, x, (from+to)/2, 1.2, .08, to-from, .09);
+    for (let v = from+.05; v < to; v += .85) box(steel, x, v, .68, .08, .08, 1.04);
+  }
+  if (y > 0) rail(near, 0, y-1.05);
+  rail(near, Math.max(0, y+1.05), 11.5);
+  rail(far, number === 15 ? 6.25 : 0, 11.5);
+}
+
+// In the stack the cut follows the lobby and the CIC approach at Y=0. We
+// retain Refuge Control and the far halves of both crossings. Triage and
+// the opposite wing lie on the removed side of the cut.
+function commandDeck(root: Group, station: Station, level: number, number: number, tint: number) {
+  const {box, light} = station;
+  // Half of the 30.8 m square. Only D16 has a floor under the well.
+  box(steel, -.18, 7.7, .08, 13.04, 15.4, .16);
+  box(steel, 15.12, 13.53, .08, 17.56, 3.74, .16);
+  box(basalt, -6.6, 7.7, 1.83, .2, 15.4, 3.34);
+  box(basalt, 24, 7.7, 1.75, .2, 15.4, pitch);
+  box(basalt, 8.7, 15.3, 1.83, 30.6, .2, 3.34);
+  box(carbon, 15.17, 11.58, 1.75, 17.66, .16, pitch);
+  box(steel, 3.85, 15.1, 1.64, 2.72, .22, 2.96);
+  light(ice, 3.85, 14.98, 2.85, 2.17, .06, .14);
+  box(titanium, 2.25, .94, 1.36, .31, .18, 2.4);
+  box(carbon, 2.25, .54, 2.98, .33, 1.08, 1.04);
+  light(ice, 2.25, .44, 2.53, .35, .88, .12);
+  // Three service bays across the lobby, with the fourth in the side wing.
+  for (const x of [8.15, 10.65, 13.15, 15.65, 18.15, 20.65]) {
+    box(tint, x, 14.41, .74, 2.21, 1.14, 1.16);
+    light(ice, x, 14.97, 3.05, 1.8, .2, .12);
+  }
+  for (const y of [0, 6.1, 12.2]) {
+    box(steel, -2.1, y+3.05, 1.83, 8.7, .16, 3.34);
+    box(basalt, 2.25, y+2, 1.83, .16, 2.17, 3.34);
+    if (y < 12) box(basalt, 2.25, y+4.1, 1.83, .16, 2.17, 3.34);
+    for (const x of [-3.86, -.38]) {
+      if (number === 16) {
+        box(tint, x, y+1.88, .63, 2.1, 1.12, .94);
+        box(carbon, x, y+2.41, 1.55, 2.19, .17, 1.31);
+        light(0x78cbdc, x, y+2.31, 1.69, 1.77, .05, .77);
+        box(basalt, x, y+.83, .54, .72, .78, .72);
+        box(steel, x, y+.47, 1.12, .72, .11, .82);
+      } else {
+        box(basalt, x, y+1.73, .51, 1.46, .84, .7);
+        box(bone, x, y+1.73, .96, 2.25, 1.26, .21);
+        box(tint, x-.84, y+1.73, 1.16, .5, 1.18, .19);
+        box(carbon, x, y+2.75, 1.67, 1.47, .14, .74);
+        light(0x83ede0, x, y+2.66, 1.69, 1.19, .05, .18);
+      }
+      light(0xffedd6, x, y+.47, 3.27, 2.84, .23, .14);
+    }
+  }
+  bridges(station, number);
+  if (number === 16) {
+    box(black, 15.12, 5.75, .03, 17.56, 11.5, .06);
+    tacticalPod(root, station, level);
+  } else if (number === 15) {
+    // Refuge control hangs off the aft wall at the end of the longer bridge.
+    box(steel, 21.79, 3.125, .08, 4.12, 6.25, .16);
+    box(titanium, 21.79, 3.125, 3.31, 4.12, 6.25, .24);
+    box(basalt, 21.79, 6.13, 1.68, 4.12, .24, 3.04);
+    for (const y of [1, 5.1]) box(steel, 19.85, y, 1.68, .24, 2, 3.04);
+    box(tint, 21.79, 5.3, .66, 3.3, 1.12, 1);
+    light(0x9bd6e8, 21.79, 5.92, 1.73, 3.3, .2, .72);
+    light(ice, 21.79, .77, 3.14, 3.43, .22, .12);
+    box(basalt, 21.79, .05, 2.97, 4.12, .1, .42);
+    box(tint, 21.79, -.02, 2.97, 3.61, .05, .19);
+  } else {
+    box(carbon, 15.17, 5.75, 3.42, 17.66, 11.5, .16);
+    for (let i = 0; i <= 5; i++) {
+      const x = 6.52 + i*3.46;
+      box(steel, x, 11.35, -1.9, .34, .31, 9.75);
+      box(steel, x, 5.75, 3.13, .34, 11.5, .43);
+      if (i < 5) for (const y of [1.92, 5.41, 8.75]) light(ice, x+1.73, y, 3.14, 2.73, .38, .16);
+    }
+  }
+}
+
 // Illuminated numerals built with the other lamp instances, independent of fonts or a canvas.
 function panel(frame: Frame, level: number, number: number, tint: number, zoneEnd: boolean) {
   const {box, light} = frame(level);
@@ -160,6 +317,7 @@ function panel(frame: Frame, level: number, number: number, tint: number, zoneEn
       if (segments.includes(key)) light(0xe6f5f5, x+dx, -.32, z, .29, .06, .8);
     }
   }
+  if (isCommandDeck(number)) return;
   for (const sign of [-1, 1]) {
     // Shaft indexing lamps and the exposed service raceway at the edge of each deck.
     box(black, sign*3.17, -.25, 1.75, .48, .09, 1.03);
@@ -245,9 +403,12 @@ function tower(root: Group, frame: Frame) {
 
 function lifts(frame: Frame) {
   for (let i = 0; i <= 4; i++) {
-    const {box} = frame(0, i*Math.PI/4);
-    box(oxide, 3.16, 0, 0, .33, .48, 112);
-    box(steel, 2.89, 0, 0, .18, .29, 112);
+    // The square decks have a lobby beside the well, outside the central trunk.
+    for (const [bottom, top] of [[-halfHeight, 0], [3*pitch, halfHeight]]) {
+      const {box} = frame((bottom+top)/2, i*Math.PI/4);
+      box(oxide, 3.16, 0, 0, .33, .48, top-bottom);
+      box(steel, 2.89, 0, 0, .18, .29, top-bottom);
+    }
   }
   // Place the two lift cars at landings either side of the stack centre.
   for (const [x, z] of [[-1.32, -7 * pitch], [1.32, 4 * pitch]]) {
@@ -295,11 +456,15 @@ export function createStack(decks: Deck[]) {
   const {frame, build} = fittings();
   tower(section, frame);
   lifts(frame);
-  section.add(plates(decks, centre));
+  section.add(plates(decks.filter(d => !isCommandDeck(d.number)), centre));
   for (const deck of decks) {
     const level = deck.floor_m-centre, tint = zones[deck.kind] ?? steel;
     const next = decks.find(d => d.number === deck.number+1);
     panel(frame, level, deck.number, tint, next?.use !== deck.use);
+    if (isCommandDeck(deck.number)) {
+      commandDeck(section, frame(level, 0, commandOffset), level, deck.number, tint);
+      continue;
+    }
     for (let i = 0; i < 4; i++) {
       const angle = i*Math.PI/4;
       sector(frame, level, angle+cut, deck.kind, tint);
