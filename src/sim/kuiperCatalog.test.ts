@@ -53,6 +53,13 @@ describe('the JPL Kuiper catalog', () => {
     await expect(loadKuiperCatalog('/', fakeFetch(tampered.buffer, meta))).rejects.toThrow(/checksum/);
   });
 
+  it('gives up when the catalog does not arrive in time', async () => {
+    const never = ((_url: string, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(init.signal!.reason));
+    })) as unknown as typeof fetch;
+    await expect(loadKuiperCatalog('/', never, 20)).rejects.toThrow(/timed out|Timeout|aborted/i);
+  });
+
   it('refuses a binary whose header or size does not match the metadata', () => {
     expect(() => decodeKuiperCatalog(bytes(), { ...meta, stored_count: meta.stored_count + 1 })).toThrow(KuiperCatalogError);
     const wrongMagic = new Uint8Array(bytes());

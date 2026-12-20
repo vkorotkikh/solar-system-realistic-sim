@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { LineBasicMaterial, RingGeometry } from 'three';
+import { readFileSync } from 'node:fs';
 import { generateKuiperBelt } from '../../../sim/kuiperBelt';
+import { decodeKuiperCatalog, populationFromCatalog } from '../../../sim/kuiperCatalog';
 import { BELT_BAND_GRID, KUIPER_BAND_STYLE, beltSurfaceDensity, createBeltDensityBand } from './beltDensityBand';
 
 const { innerAu, outerAu, radial, azimuthal } = BELT_BAND_GRID;
@@ -92,6 +94,13 @@ describe('createBeltDensityBand', () => {
   });
 });
 
+function catalogPopulation() {
+  const dir = new URL('../../../../public/data/kuiper-catalog/', import.meta.url);
+  const meta = JSON.parse(readFileSync(new URL('kuiper_sbdb_tno.meta.json', dir), 'utf8'));
+  const file = readFileSync(new URL('kuiper_sbdb_tno.bin', dir));
+  return populationFromCatalog(decodeKuiperCatalog(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer, meta), meta);
+}
+
 describe('the Kuiper belt band', () => {
   const kuiper = KUIPER_BAND_STYLE.grid;
   const kuiperCells = (orbits: ReturnType<typeof orbit>[]) => beltSurfaceDensity(orbits, 720, kuiper);
@@ -124,12 +133,15 @@ describe('the Kuiper belt band', () => {
     band.dispose();
   });
 
-  it('draws smooth edges where the README says, for the population the app shows', () => {
-    const orbits = generateKuiperBelt(5_000).kbos.map(({ orbit: elements }) => elements);
+  // The README says the band runs from about 31 to 50 AU for JPL's known objects.
+  // The modelled fallback's inner edge sits about 2 AU further out.
+  it.each([
+    ['the JPL catalog', () => catalogPopulation().kbos, [[30.5, 32.6], [49.5, 51.3]]],
+    ['the modelled fallback', () => generateKuiperBelt(5_000).kbos, [[32, 34.5], [49, 51]]],
+  ] as const)('draws smooth edges where the README says, for %s', (_name, kbos, expectedSpanAu) => {
+    const orbits = kbos().map(({ orbit: elements }) => elements);
     const band = createBeltDensityBand(
       beltSurfaceDensity(orbits, KUIPER_BAND_STYLE.samplesPerOrbit, kuiper), KUIPER_BAND_STYLE);
-    // The README says the band runs from about 33 to 50 AU.
-    const expectedSpanAu = [[32, 34.5], [49, 51]];
     band.outlines.forEach((line, edge) => {
       const position = line.geometry.getAttribute('position');
       const radii = Array.from({ length: position.count }, (_, i) => Math.hypot(position.getX(i), position.getY(i)));

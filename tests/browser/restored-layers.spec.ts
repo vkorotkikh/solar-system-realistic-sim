@@ -44,7 +44,9 @@ test('moons, belts and satellites switches show and hide their layers', async ({
   await expect.poll(() => bodyCount(page)).toBeLessThan(all);
   await flip(page, 'toggle-asteroids');
   await flip(page, 'toggle-kuiper');
-  await expect.poll(() => bodyCount(page)).toBe(all - 5_000);
+  // The eight named objects plus the 5,457 catalog objects with a fair orbit (kuiper_sbdb_tno.meta.json).
+  await expect(page.locator('#kuiper-source-note')).toHaveText("5,465 known objects from JPL's catalog");
+  await expect.poll(() => bodyCount(page)).toBe(all - 5_465);
   await flip(page, 'toggle-kuiper');
   await expect.poll(() => bodyCount(page)).toBe(all);
 

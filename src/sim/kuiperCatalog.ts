@@ -93,9 +93,18 @@ export function populationFromCatalog(records: readonly KuiperCatalogRecord[], m
   };
 }
 
-export async function loadKuiperCatalog(baseUrl: string, fetchImpl: typeof fetch = (...args) => fetch(...args)): Promise<KuiperBeltPopulation> {
+/** The app's base path, with a trailing slash. */
+export const KUIPER_ASSET_BASE_URL = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`;
+/** Half a megabyte from the app's own origin; past this the page starts with the modelled belt instead. */
+export const KUIPER_CATALOG_TIMEOUT_MS = 15_000;
+
+export async function loadKuiperCatalog(
+  baseUrl: string = KUIPER_ASSET_BASE_URL, fetchImpl: typeof fetch = (...args) => fetch(...args),
+  timeoutMs = KUIPER_CATALOG_TIMEOUT_MS,
+): Promise<KuiperBeltPopulation> {
+  const signal = AbortSignal.timeout(timeoutMs);
   const get = async (path: string) => {
-    const response = await fetchImpl(`${baseUrl}${path}`);
+    const response = await fetchImpl(`${baseUrl}${path}`, { signal });
     if (!response.ok) throw new KuiperCatalogError(`Kuiper catalog request failed: ${path} (HTTP ${response.status})`);
     return response;
   };
