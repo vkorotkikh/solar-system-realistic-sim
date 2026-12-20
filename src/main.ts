@@ -1,4 +1,5 @@
 import './style.css';
+import { createFlightController } from './frontend/features/flight/flightController';
 import { createSolarRadiationController } from './frontend/features/solar/solarRadiationController';
 import { createPanelController } from './frontend/app/panelController';
 import { createExplorerController } from './frontend/app/explorerController';
@@ -201,6 +202,7 @@ const dom = {
   plannerEphemeris: elementById<HTMLSelectElement>('planner-ephemeris'),
   plannerPrograde: elementById<HTMLInputElement>('planner-prograde'),
   plannerPayloadMass: elementById<HTMLInputElement>('planner-payload-mass'),
+  plannerVehicle: elementById<HTMLSelectElement>('planner-vehicle'),
   planDirect: elementById<HTMLButtonElement>('plan-direct'),
   planOptimal: elementById<HTMLButtonElement>('plan-optimal'),
   planLambert: elementById<HTMLButtonElement>('plan-lambert'),
@@ -630,10 +632,20 @@ function updateLabels() {
     sprite.visible = dom.toggleLabels.checked && updateBodyLabel(sprite, labelWorldPosition,
       earthApproach?.radiusAu(body) ?? bodyBaseRadiusAu(body), camera, viewportHeight);
     // Declutter ranks by physical size, so the order survives the scale toggle.
-    if (sprite.visible) placed.push({ id: bodyId, rect: labelScreenRect(sprite, camera, viewportHeight),
-      radiusAu: body.realRadiusAu ?? body.displayRadiusAu, wasShown });
+    if (sprite.visible) {
+      const rect = labelScreenRect(sprite, camera, viewportHeight);
+      if (bodyId === flight?.mappedBodyId) {
+        // Reserve the central planet's disk so satellite labels stay clear.
+        const halfSize = viewportHeight / 2 - rect.y1;
+        const center = viewportHeight * camera.aspect / 2;
+        rect.x0 = Math.min(rect.x0, center - halfSize);
+        rect.x1 = Math.max(rect.x1, center + halfSize);
+        rect.y1 = viewportHeight / 2 + halfSize;
+      }
+      placed.push({ id: bodyId, rect, radiusAu: body.realRadiusAu ?? body.displayRadiusAu, wasShown });
+    }
   }
-  const shown = declutterLabels(placed, simState.focusedBodyId);
+  const shown = declutterLabels(placed, flight?.mappedBodyId ?? simState.focusedBodyId);
   for (const { bodyId, sprite } of labels) if (sprite.visible && !shown.has(bodyId)) sprite.visible = false;
 }
 
@@ -669,6 +681,7 @@ dom.canvas.dataset.earthModel = earthTree ? 'wgs84' : 'legacy';
 
 const earthBody = bodyById.get('earth')!;
 let earthView: ReturnType<typeof createEarthView> | undefined;
+let flight: ReturnType<typeof createFlightController> | undefined;
 const earthBaseRadius = () => earthView?.active ? EARTH_RADIUS_KM / AU_KM : bodyBaseRadiusAu(earthBody);
 const earthDepth = earthTree
   ? ownDisposable(createEarthDepth(renderer, scene, camera, backgroundStars, bodyNodes.get('sun'))) : undefined;
@@ -1063,6 +1076,7 @@ function updateZoomStatus() {
 type CameraMode = 'focus' | 'follow' | 'free';
 
 function updateCameraMode(mode: CameraMode, bodyId = simState.focusedBodyId || 'sun') {
+  flight?.release();
   const bodyName = bodyById.get(bodyId)?.name ?? 'Sun';
   const statusText = mode === 'follow'
     ? `Following · ${bodyName}`
@@ -1078,6 +1092,7 @@ function updateCameraMode(mode: CameraMode, bodyId = simState.focusedBodyId || '
 }
 
 function updateFollowTarget() {
+  flight?.update();
   if (earthView?.active) {
     earthView.follow();
     return;
@@ -1446,7 +1461,8 @@ function applyLatestWorkerSnapshot() {
 function updateModelState(deltaSeconds: number) {
   let snapshotApplied = false;
 
-  if (modelWorkerController.ready) {
+  // Even an accepted sub-frame of ephemeris lag is many ship lengths in a close chase view.
+  if (modelWorkerController.ready && !flight?.active) {
     try {
       modelWorkerController.tick(deltaSeconds);
       if (modelWorkerController.latestState) {
@@ -1502,7 +1518,9 @@ function updateCameraClipPlanes() {
   const rangeAu = Math.max(1e-9, camera.position.distanceTo(controls.target));
   let near = 0.0001;
   let far = 20_000;
-  if (simState.useRealisticScale && rangeAu < 0.08) {
+  if (flight?.following) {
+    near = Math.min(5e-5, rangeAu * .08);
+  } else if (simState.useRealisticScale && rangeAu < 0.08) {
     near = Math.max(5e-9, Math.min(5e-5, rangeAu * 0.00035));
     far = Math.max(0.45, Math.min(120, rangeAu * 4_200));
   }
@@ -1570,6 +1588,7 @@ const timeController = createTimeController({
   currentJulianDate,
   formatJulianAsDate,
   onTimeJump: () => {
+    flight?.onTimeJump();
     earthNavigation?.cancelPending();
     modelWorkerController.invalidateSnapshot();
     sunCtrl.maybeRefreshPhysics(Date.now(), true);
@@ -1709,6 +1728,14 @@ dom.canvas.addEventListener('dblclick', (e) => {
   }
 }, { signal: startup.signal });
 
+flight = ownDisposable(createFlightController({
+  state: simState, model, bodies: bodyById, parent: solarSystemGroup,
+  mars: bodyNodes.get('mars'), camera, controls, canvas: dom.canvas,
+  time: timeController, scale: dom.toggleRealisticScale, signal: startup.signal,
+  setPaused, focusMars: () => selectBody('mars', true), earthActive: () => !!earthView?.active,
+  closeMobilePanel: () => { if (window.innerWidth <= 1100) panelController.setOpen(false); },
+}));
+
 // ── Mission Planner ──────────────────────────────────────────────────────────
 
 const routeGroup = new Group();
@@ -1754,7 +1781,7 @@ const agentLayerToggles: Record<AgentLayer, HTMLInputElement> = {
 function setLayer(layer: AgentLayer, on: boolean) {
   if (earthView?.active) return;
   const toggle = agentLayerToggles[layer];
-  if (toggle.checked === on) return;
+  if (toggle.disabled || toggle.checked === on) return;
   toggle.checked = on;
   toggle.dispatchEvent(new Event('change', { bubbles: true })); // the switch's own listeners do the work
 }
@@ -1844,7 +1871,7 @@ resizeRenderer();
 
 const frameLifecycle = createFrameLifecycle({
   stages: [
-    { name: 'time', run: ({ deltaSeconds }) => timeController.advanceLocalTime(deltaSeconds) },
+    { name: 'time', run: ({ deltaSeconds, foregroundSeconds }) => timeController.advanceLocalTime(deltaSeconds, foregroundSeconds) },
     { name: 'model', run: ({ deltaSeconds }) => updateModelState(deltaSeconds) },
     { name: 'rotations', run: () => { updateBodyRotations(simState.julianDate); faceMoonTowardEarth(); } },
     { name: 'asteroids', run: syncAsteroidBeltInputs },
@@ -1893,7 +1920,12 @@ const frameLifecycle = createFrameLifecycle({
     { name: 'earth-surface', run: updateEarthSurface },
     { name: 'background', run: () => { backgroundStars.position.copy(camera.position); } },
     { name: 'labels', run: updateLabels },
-    { name: 'render', run: () => earthDepth ? earthDepth.render() : renderer.render(scene, camera) },
+    { name: 'render', run: () => {
+      if (!flight?.renderInterior()) {
+        if (earthDepth) earthDepth.render();
+        else renderer.render(scene, camera);
+      }
+    } },
     { name: 'hud', run: () => timeController.updateHud() },
     { name: 'body-info', run: ({ timestamp }) => refreshBodyInfoDistance(timestamp) },
     { name: 'moon-status', run: ({ timestamp }) => refreshMoonStatus(timestamp) },
@@ -1924,6 +1956,7 @@ try {
   }
   startEarthView();
   frameLifecycle.start();
+  if (new URLSearchParams(location.search).get('flight') === 'arsia') void flight.start();
 } catch (error) {
   if (startup.signal.aborted || !recovery.available) return;
   console.error('[visualization] shader initialization failed:', error);
