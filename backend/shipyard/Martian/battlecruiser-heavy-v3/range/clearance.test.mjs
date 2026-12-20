@@ -32,6 +32,16 @@ test('every station points out of its seat and clearance ends at the target', ()
   }
 });
 
+test('all six shoulder mounts clear the bow with the batteries at rest', () => {
+  const {stations, check} = setup();
+  const shoulders = stations.filter(s => s.name.startsWith('pdc-forward-'));
+  assert.equal(shoulders.length, 6);
+  const forward = new Vector3(0, 0, 1000);
+  for (const station of shoulders) {
+    assert.equal(check(station, station.pivot.clone().add(forward)), null, station.name);
+  }
+});
+
 test('slewing either battery masks a shoulder PDC until the rail clears in the moving ship frame', () => {
   const {hull, rigs, stations, check} = setup();
   hull.position.set(145, -23, 2);

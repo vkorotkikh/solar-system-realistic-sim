@@ -75,7 +75,7 @@ export function mountLayout(meshes, element, length, spec) {
   function position(ship,angle,w,h,compact) {
     const detail = {
       'bow-pair': {eye:[.14,.37,1],center:[0,13,537],height:40,width:68},
-      shoulder: {eye:[1,.1,.87],center:[40,0,383],height:65,width:65},
+      shoulder: {eye:[1,.1,.87],center:[38,6,383],height:74,width:74},
     }[angle];
     const end=angle==='aft'||angle==='forward'||!!detail;
     const eyes={ventral:[0,0,1],starboard:[-1,0,0],quarter:[-1,0,1],aft:[0,0,-1],forward:[0,0,1]};

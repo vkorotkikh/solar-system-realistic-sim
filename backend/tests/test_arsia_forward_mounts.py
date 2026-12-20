@@ -9,7 +9,7 @@ from shipyard.Martian import arsia
 from shipyard.parts import placed
 
 
-def test_six_sockets_are_flush_on_the_first_shield_above_the_bearing():
+def test_six_sockets_stand_on_separate_shield_plates_above_the_bearings():
     parts = {p.key: p for p in arsia.ship()[0]}
     stations = parts["pdc-forward"]
     assert len(stations.places) == 6
@@ -19,25 +19,34 @@ def test_six_sockets_are_flush_on_the_first_shield_above_the_bearing():
     assert parts["pdc-support-seats"].places == stations.places
     assert "pdc-support-arms" not in parts
 
-    # Find the outer faces of the actual iron plates. There should be one
-    # socket on each of the four diagonal faces, plus a second dorsal pair.
+    # The slats stand higher than the thin side plates. Test each seat
+    # against its own panel, including its position across the slotted strip.
     shields = {a: v for (*_, a), (v, _) in zip(parts["louvres"].places, placed(parts["louvres"]), strict=True)}
     assert set(points[:, 3]) == set(shields)
-    for x, y, z, turn in points:
+    plinths = parts["pdc-support-plinths"]
+    assert plinths.places == stations.places
+    occupied = set()
+    for (x, y, z, turn), (vertices, _) in zip(points, placed(plinths), strict=True):
         local = Rotation.from_euler("z", turn, degrees=True)
         plate = local.inv().apply(shields[turn])
         normal, tangent, _ = local.inv().apply([x, y, z])
-        assert np.isclose(normal, plate[:, 0].max())
-        # Keep the whole pedestal inside the edges of its plate.
-        shields_outer = plate[np.isclose(plate[:, 0], normal)].reshape(-1, 8, 3)
-        r = arsia.PDC["baseRadiusM"]
-        inside = (shields_outer[:, :, 1:].min(1) + r < [tangent, z]) & (
-            shields_outer[:, :, 1:].max(1) - r > [tangent, z]
+        panels = plate.reshape(-1, 16, 3)
+        side = panels[np.abs(panels[:, :, 1].mean(1)) > 1]
+        assert np.allclose(np.ptp(side[:, :, 0], axis=1), .45)
+        foot = local.inv().apply(vertices)
+        assert np.allclose(side[:, :, 0].max(1), foot[:, 0].min())
+        assert np.isclose(foot[:, 0].max(), normal)
+        # Exactly one plate contains the entire foot, including its bevel.
+        inside = (side[:, :, 1:].min(1) < foot[:, 1:].min(0)) & (
+            side[:, :, 1:].max(1) > foot[:, 1:].max(0)
         )
-        assert inside.all(axis=1).sum() == 1
+        (seat,) = side[inside.all(axis=1)]
+        assert np.isclose(tangent, seat[:, 1].mean())
+        occupied.add((turn, np.sign(tangent)))
         ribs = plate[np.isclose(plate[:, 0], 31.6 * arsia.BEAM_SCALE), 2].reshape(-1, 8)
         first = next(rib for rib in ribs if rib.min() > arsia._station(318))
         assert np.isclose(z, first.mean())
+    assert occupied == {(45, -1), (45, 1), (135, -1), (135, 1), (225, -1), (315, 1)}
 
 
 def test_six_new_mounts_are_visible_in_the_bow_elevation():

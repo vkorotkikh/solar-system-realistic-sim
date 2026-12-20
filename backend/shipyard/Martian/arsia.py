@@ -866,6 +866,13 @@ def _bow_services(add, pair, mount, sill_y):
     ]))
 
 
+# The tower's diagonal face runs from (28, 14) to (14, 28) in template units.
+# Both plate rows and the attached sockets share that local coordinate frame.
+SHIELD_BACK = (28 + 14) / math.sqrt(2)
+SHIELD_FACE = SHIELD_BACK + .45 / BEAM_SCALE
+SHIELD_OFFSET = 9.25
+
+
 def _tower(add):
     faces, corners = _around(), _around(4, 45)
     add(
@@ -985,14 +992,15 @@ def _tower(add):
         S.merge(
             [
                 *[
-                    _plate(29.4, 32.2, y, 3.6, z, z + h, 1.2)
-                    for y in (-9.25, 9.25)
+                    _plate(SHIELD_BACK, SHIELD_FACE, y, 3.6, z, z + h, 1.2)
+                    for y in (-SHIELD_OFFSET, SHIELD_OFFSET)
                     for z, h in ((296, 8), (305, 9), (315, 17), (333, 7), (341, 10))
                 ],
                 *[_plate(30.8, 31.6, 0, 4.7, z, z + 3.15) for z in range(299, 350, 6)],
             ]
         ),
         corners,
+        "Two rows of 450 mm panels flank the slotted strip on each 45° face.",
     )
     add(
         "fins",
@@ -2549,12 +2557,15 @@ def _pods(add):
 
 def _forward_defence(add, mount):
     """Fit the six forward stations to the angled shoulder armour."""
-    # The first slat ahead of the battery pivot is at 323..326.15. Use
-    # its neighbouring iron plate on the rail side of each longeron.
-    radius, station = 32.2, 324.575
+    # Centre one socket on each side of the dorsal slats and retain the
+    # rail-side socket below. All three align with the first slat above the pivot.
+    # A low, tapered plinth brings the sights above the forecastle rim
+    # without building up the entire armour panel.
+    lift = 1.2
+    radius, station = SHIELD_FACE + lift, 324.575
     seats = []
     for side in (1, -1):
-        for turn, offset in ((45, 11.35), (45, 7.15), (-45, 9.25)):
+        for turn, offset in ((45, SHIELD_OFFSET), (45, -SHIELD_OFFSET), (-45, SHIELD_OFFSET)):
             angle = turn if side == 1 else 180 - turn
             x, y = (radius + offset) / math.sqrt(2), (radius - offset) / math.sqrt(2)
             seats.append((side * x, y if turn > 0 else -y, station, angle % 360))
@@ -2565,14 +2576,20 @@ def _forward_defence(add, mount):
         "gunmetal",
         mount,
         seats,
-        "Two dorsal and one ventral per side on the first shoulder shielding beside each railgun.",
+        "One mount on each plate flanking the dorsal slots and one below each railgun.",
     )
 
     def fitting(key, name, finish, pieces, note=""):
         add("pdc-support-" + key, name, "hull", finish, S.merge(pieces), seats, note)
 
-    # Each socket sits flush on the shield. Only the rim and the folded
-    # hatch leaves stand proud of the plate around the deployed turret.
+    fitting("plinths", "Shield mounting plinths", "basalt", [
+        S.place(_loft([
+            (-lift, _oct(0, 0, 2.76, 1.86, .53)),
+            (-.98, _oct(0, 0, 2.76, 1.86, .53)),
+            (0, _oct(0, 0, 2.49, 1.44, .42)),
+        ]), axis=(1, 0, 0)),
+    ])
+
     opening = _oct(0, 0, 1.45, 1.22, .32)
     pair = (-1, 1)
     fitting("seats", "Armoured hatch rims", "iron", [
