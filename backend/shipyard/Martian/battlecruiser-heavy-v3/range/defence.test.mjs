@@ -3,14 +3,14 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Raycaster, Vector3 } from 'three';
 import { makeHull } from '../model.mjs';
+import { readOfflineShip } from './offlineShip.mjs';
 import { makeClearance } from './clearance.mjs';
 import { damageModel, hullContact } from './damage.mjs';
 import { DefenceDrill } from './defence.mjs';
 import { Exercise } from './exercise.mjs';
 import { rigBattery } from './mount.mjs';
 
-const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-const data = JSON.parse(page.match(/window\.shipData=(.*?);<\/script>/)[1]);
+const data = readOfflineShip();
 const spec = JSON.parse(readFileSync(new URL('../flight.json', import.meta.url), 'utf8'));
 const model = makeHull(data);
 

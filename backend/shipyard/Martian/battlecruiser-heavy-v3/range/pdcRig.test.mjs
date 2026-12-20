@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Vector3 } from 'three';
 import { makeHull } from '../model.mjs';
+import { readOfflineShip } from './offlineShip.mjs';
 import { makeClearance } from './clearance.mjs';
 import { damageModel } from './damage.mjs';
 import { aimStation } from './pdcRig.mjs';
 
-const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-const data = JSON.parse(page.match(/window\.shipData=(.*?);<\/script>/)[1]);
+const data = readOfflineShip();
 const spec = data.pdc;
 const hull = makeHull({ ...data, parts: data.parts.filter(p => p.group === 'defence') });
 const { stations } = makeClearance(hull, [], spec);

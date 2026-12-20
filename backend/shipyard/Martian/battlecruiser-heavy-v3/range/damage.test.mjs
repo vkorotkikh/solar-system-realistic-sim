@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as T from 'three';
 import { makeHull } from '../model.mjs';
+import { readOfflineShip } from './offlineShip.mjs';
 import { damageModel, hullContact } from './damage.mjs';
 
 function ship() {
-  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  const hull = makeHull(JSON.parse(html.match(/window\.shipData=(.*?);<\/script>/)[1]));
+  const hull = makeHull(readOfflineShip());
   hull.rotation.x = 0;
   return hull;
 }

@@ -4,10 +4,10 @@ import test from 'node:test';
 import { Color, Raycaster, Vector3 } from 'three';
 import { headFrame } from '../pdcFinish.mjs';
 import { makeHull } from '../model.mjs';
+import { readOfflineShip } from './offlineShip.mjs';
 import { surfaceTextures } from '../armour.mjs';
 
-const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-const data = JSON.parse(page.match(/window\.shipData=(.*?);<\/script>/)[1]);
+const data = readOfflineShip();
 const hull = makeHull(data, surfaceTextures());
 const bytes = readFileSync(new URL('../models/battlecruiser-heavy-v3.glb', import.meta.url));
 const doc = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)));

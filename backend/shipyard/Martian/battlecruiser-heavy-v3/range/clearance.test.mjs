@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Vector3 } from 'three';
 import { makeHull } from '../model.mjs';
+import { readOfflineShip } from './offlineShip.mjs';
 import { makeClearance } from './clearance.mjs';
 import { rigBattery } from './mount.mjs';
 
-const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-const data = JSON.parse(page.match(/window\.shipData=(.*?);<\/script>/)[1]);
+const data = readOfflineShip();
 const model = makeHull(data);
 
 function setup() {
