@@ -21,6 +21,7 @@ test('launch, burn, coast, steer, swap cameras and leave flight on the shared cl
   await expect(byId('flight-state')).toHaveText('Coasting');
   await expect(byId('flight-guide')).toHaveAttribute('href', /flight-physics.*[.]html$/);
   await expect(byId('flight-gunnery')).toHaveAttribute('href', /range.*[.]html$/);
+  await expect(byId('flight-precursor')).toHaveAttribute('href', /index(?:-[\w-]+)?[.]html$/);
   const orbitSummary = byId('flight-orbit-data').locator(':scope > summary');
   await orbitSummary.press('Enter');
   await expect(byId('flight-range')).toBeVisible();
