@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { loadShell } from './helpers';
+import { expandPanelDisclosures, loadShell } from './helpers';
 for (const desktopOpen of [false,true]) for (const mobileOpen of [false,true]) {
   test(`remembers desktop=${desktopOpen}, mobile=${mobileOpen} across both breakpoint directions`, async ({page})=>{
     await loadShell(page); await expect(page.locator('body')).toBeFocused();
@@ -173,4 +173,18 @@ test('synchronous panel writes never hide the active focus owner',async({page})=
   });
   await page.locator('#panel-toggle').click();await page.locator('#body-search').focus();await page.keyboard.press('Escape');
   expect(await page.evaluate(()=>(window as unknown as {__focusFailures:string[]}).__focusFailures)).toEqual([]);
+});
+
+test('opening the control sections preserves the pilot’s orbit readout preference', async ({ page }) => {
+  await loadShell(page);
+  await page.locator('#pilot').evaluate(node => { (node as HTMLElement).hidden = false; });
+  const orbit = page.locator('#flight-orbit-data');
+  await expandPanelDisclosures(page);
+  await expect(orbit).toBeVisible();
+  await expect(orbit).toHaveJSProperty('open', false);
+  await orbit.locator(':scope > summary').click();
+  await page.locator('#flight-panel > summary').click();
+  await expect(orbit).toBeHidden();
+  await expandPanelDisclosures(page);
+  await expect(page.locator('#flight-orbit')).toBeVisible();
 });
