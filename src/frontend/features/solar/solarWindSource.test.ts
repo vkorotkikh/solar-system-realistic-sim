@@ -46,6 +46,29 @@ describe('solar wind tracer source', () => {
     }
   });
 
+  it.each([[1, 0], [0, 1], [0, -1]])('samples equal solid angles in a fallback cone about (%i, 0, %i)', (x, z) => {
+    const source = createSolarWindSource(state(line(400, 16, [x, 0, z])), 8192)!;
+    const rim = Math.cos(Math.PI / 18);
+    let inner = 0;
+    let minAlignment = 1;
+    const quadrants = [0, 0, 0, 0];
+    // Slot zero marks the axis. The rest should fill a 10° cap uniformly.
+    for (let i = 1; i < source.count; i++) {
+      const { lon, sinLat } = source.sample(i, 190);
+      const cosLat = Math.sqrt(1 - sinLat ** 2);
+      const px = cosLat * Math.cos(lon);
+      const py = cosLat * Math.sin(lon);
+      const alignment = x * px + z * sinLat;
+      minAlignment = Math.min(minAlignment, alignment);
+      // The area of a cap is proportional to 1 - cos(half-angle).
+      if (alignment >= (1 + rim) / 2) inner++;
+      quadrants[(py > 0 ? 2 : 0) + (x * sinLat - z * px > 0 ? 1 : 0)]++;
+    }
+    expect(minAlignment).toBeGreaterThanOrEqual(rim);
+    expect(Math.abs(inner / (source.count - 1) - 0.5)).toBeLessThan(0.02);
+    for (const n of quadrants) expect(Math.abs(n / (source.count - 1) - 0.25)).toBeLessThan(0.02);
+  });
+
   it('uses density for population and size, speed for brightness', () => {
     const sparse = createSolarWindSource(state(line(400, 3)), 8192)!;
     const dense = createSolarWindSource(state(line(400, 6)), 8192)!;
@@ -72,9 +95,59 @@ describe('solar wind tracer source', () => {
 });
 
 describe('equal-area source-surface wind', () => {
-  const grid = (cells: unknown[]) => ({ heliosphere: { parker_spiral: {
-    lines: [line(400, 6)], wind_grid: { rows: 2, columns: 2, cells },
+  const grid = (cells: unknown[], rows = 2, columns = 2) => ({ heliosphere: { parker_spiral: {
+    lines: [line(400, 6)], wind_grid: { rows, columns, cells },
   } } });
+
+  it('samples a constant-density 12 × 24 map in proportion to spherical area, including within polar cells', () => {
+    // Tag each cell with a distinct speed in the backend's south-to-north row order.
+    const cells = Array.from({ length: 12 * 24 }, (_, i) => [300 + i, 16]);
+    const source = createSolarWindSource(grid(cells, 12, 24), 8192)!;
+    expect(source.count).toBe(8192);
+    // Cut through cells so that sampling only their centers would fail.
+    const belt = Math.sin(10 * Math.PI / 180);
+    const caps = Math.sin(60 * Math.PI / 180);
+    let mismatches = 0;
+    let equatorial = 0;
+    let polar = 0;
+    let sector = 0;
+    for (let i = 0; i < source.count; i++) {
+      const { lon, sinLat, kms } = source.sample(i, 190);
+      const row = Math.floor((sinLat + 1) * 6);
+      const column = Math.floor(lon * 24 / (2 * Math.PI));
+      if (kms !== cells[row * 24 + column][0]) mismatches++;
+      if (Math.abs(sinLat) < belt) equatorial++;
+      if (Math.abs(sinLat) > caps) polar++;
+      if (lon < 100 * Math.PI / 180) sector++;
+    }
+    expect(mismatches).toBe(0);
+    expect(Math.abs(equatorial / source.count - belt)).toBeLessThan(0.01);
+    expect(Math.abs(polar / source.count - (1 - caps))).toBeLessThan(0.01);
+    expect(Math.abs(sector / source.count - 100 / 360)).toBeLessThan(0.01);
+  });
+
+  it('preserves the supplied speeds, densities and proton flux ratio across equal-area latitude bands', () => {
+    // Controlled inputs from backend/tests/test_solar_wind_flux.py at minimum activity.
+    // The belt within ±30° and both caps combined each cover half the sphere.
+    const slow = [400, 5.85143];
+    const fast = [750, 1.79017];
+    const cells = Array.from({ length: 12 * 24 }, (_, i) => i < 3 * 24 || i >= 9 * 24 ? fast : slow);
+    const source = createSolarWindSource(grid(cells, 12, 24), 8192)!;
+    let equatorial = 0;
+    let polar = 0;
+    for (let i = 0; i < source.count; i++) {
+      const { sinLat, kms } = source.sample(i, 190);
+      if (Math.abs(sinLat) < 0.5 && kms === slow[0]) equatorial++;
+      if (Math.abs(sinLat) >= 0.5 && kms === fast[0]) polar++;
+    }
+    expect(polar + equatorial).toBe(source.count);
+    expect(Math.abs(polar - 8192 / 2 * fast[1] / 16)).toBeLessThan(3);
+    expect(Math.abs(equatorial - 8192 / 2 * slow[1] / 16)).toBeLessThan(3);
+    // For equal travel distances the crossing rate is population times speed.
+    const crossingRatio = polar * fast[0] / (equatorial * slow[0]);
+    expect(crossingRatio).toBeCloseTo(fast[1] * fast[0] / (slow[1] * slow[0]), 2);
+  });
+
   it('draws the covered cells according to their own density and never fills unknown cells', () => {
     const source = createSolarWindSource(grid([[350, 8], null, null, [650, 2]]), 8192)!;
     expect(source.count).toBe(1280);

@@ -1,4 +1,8 @@
+import type { Object3D } from 'three';
 import './style.css';
+import { windMotionLabel } from './frontend/features/solar/solarWindVisibility';
+import { createMagnetosphere } from './frontend/features/magnetosphere/magnetosphere';
+import { EARTH_RADIUS_KM as MAGNETIC_RADIUS_KM } from './frontend/features/magnetosphere/field';
 import { createSolarThermalClient, type ThermalEvent } from './frontend/features/solar/solarThermalClient';
 import { createSolarThermalStream } from './frontend/features/solar/solarThermalStream';
 import { createSolarThermalLayer } from './frontend/features/solar/solarThermalLayer';
@@ -67,7 +71,7 @@ import {
   parseDateInputToJulian
 } from './constants';
 import { createSolarSystemCatalog } from './sim/catalog';
-import { sampleOrbitLoop } from './sim/orbitMath';
+import { orbitPropagationQualityAt, sampleOrbitLoop } from './sim/orbitMath';
 import { SolarSystemModel } from './sim/solarSystemModel';
 import { applyMetricDisplayOffsets } from './frontend/features/superluminal-modeling/metricDisplay';
 import { resolveAgnSelection, type AgnEventOptions } from './frontend/features/superluminal-modeling/agnShockwaveEngine';
@@ -110,7 +114,7 @@ import {
 } from './frontend/app/sceneSetup';
 import { createTextureManager } from './frontend/app/textureManager';
 import { warmupRenderer } from './frontend/app/rendererWarmup';
-import { createTimeController } from './frontend/app/timeController';
+import { createTimeController, PULSE_REPLAY_SECONDS_PER_SEC, REAL_TIME_DAYS_PER_SEC } from './frontend/app/timeController';
 import { createSunController } from './sunController';
 import { generateKuiperBelt } from './sim/kuiperBelt';
 import { createKuiperBeltUpdater } from './frontend/features/asteroids/kuiperBeltUpdater';
@@ -174,6 +178,7 @@ const dom = {
   toggleMagneticField: elementById<HTMLInputElement>('toggle-magnetic-field'),
   toggleSolarWind: elementById<HTMLInputElement>('toggle-solar-wind'),
   solarWindCount: elementById<HTMLElement>('solar-wind-count'),
+  solarWindMotion: elementById<HTMLElement>('solar-wind-motion'),
   toggleLabels: elementById<HTMLInputElement>('toggle-labels'),
   toggleMoons: elementById<HTMLInputElement>('toggle-moons'),
   toggleAsteroids: elementById<HTMLInputElement>('toggle-asteroids'),
@@ -456,6 +461,7 @@ const sunCtrl = createSunController({
   isMagneticFieldEnabled: () => Boolean(dom.toggleMagneticField?.checked),
   observedFieldLayer,
   onSolarWindCount: (count) => {
+    if (!count) dom.solarWindMotion.textContent = '';
     dom.solarWindCount.textContent = count === null ? '' : count === 0
       ? 'No wind data for this view. Check the Sun status.'
       : `${count.toLocaleString('en-US')} active tracers across all directions`;
@@ -625,7 +631,7 @@ function createOrbitLine(body: CatalogBody) {
 }
 
 const labelWorldPosition = new Vector3();
-function updateLabels() {
+function updateLabels(hideLabel?: (node: Object3D) => boolean) {
   camera.updateMatrixWorld();
   const viewportHeight = renderer.domElement.clientHeight;
   const placed: ProjectedLabel[] = [];
@@ -636,7 +642,7 @@ function updateLabels() {
     const body = bodyById.get(bodyId);
     const node = bodyNodes.get(bodyId);
     if (!body || !node) continue;
-    if (node.visible === false) { sprite.visible = false; continue; }
+    if (node.visible === false || hideLabel?.(node)) { sprite.visible = false; continue; }
     node.getWorldPosition(labelWorldPosition);
     if (bodyId !== 'earth' && centre && local &&
         earthOccludes(camera.position, labelWorldPosition, centre, local.radiusAu, north)) {
@@ -994,7 +1000,10 @@ function refreshMoonOrbitLines() {
     const line = moonOrbitLines[moonOrbitRefreshCursor];
     const body = bodyById.get(line.userData.bodyId);
     if (!body?.orbit) continue;
-    const staleAfterDays = Math.max(body.orbit.periodDays, MOON_ORBIT_MIN_REFRESH_DAYS);
+    // A month-old osculating loop can miss the Moon by thousands of km
+    // after a seek. Keep the ruler's orbit fresh within the same frame budget.
+    const staleAfterDays = magnetosphere.active && body === earthMoon
+      ? 0.5 : Math.max(body.orbit.periodDays, MOON_ORBIT_MIN_REFRESH_DAYS);
     if (Math.abs(simState.julianDate - (line.userData.sampledJd ?? Number.NEGATIVE_INFINITY)) < staleAfterDays) continue;
     if (sampleOrbitLoop(body.orbit, line.userData.trueLoop.length / 3, line.userData.trueLoop, simState.julianDate - body.orbit.epochJd)) {
       writeMoonOrbitLine(line, body);
@@ -1060,7 +1069,18 @@ function focusBody(bodyId: string, hardSnap = false) {
   earthApproach?.apply();
 }
 
+const windMotionPreference = matchMedia('(prefers-reduced-motion: reduce)');
+function updateWindMotionLabel() {
+  const sun = bodyNodes.get('sun');
+  const depthAu = -sun.getWorldPosition(tempVec).applyMatrix4(camera.matrixWorldInverse).z;
+  const label = windMotionLabel(sunCtrl.getSolarWindSpeedKmS(), depthAu, dom.canvas.clientHeight,
+    camera.getEffectiveFOV(), simState.paused ? 0 : simState.timeScaleDaysPerSec * DAY_SECONDS,
+    windMotionPreference.matches);
+  if (dom.solarWindMotion.textContent !== label) dom.solarWindMotion.textContent = label;
+}
+
 function updateZoomStatus() {
+  if (dom.toggleSolarWind?.checked) updateWindMotionLabel();
   if (!dom.statusZoom) return;
   const local = earthNavigation?.telemetry;
   if (local && earthApproach?.scale) {
@@ -1873,6 +1893,75 @@ createPromptBox({
 
 const experiment = ownDisposable(createExperimentController({ dom, sun: sunCtrl, resolveSelection: engineSelectionResolver(agnEngine) }));
 
+// Earth science layers share the solar scene, navigation and body selection.
+const magnetosphere = ownDisposable(createMagnetosphere({
+  app: dom.app, camera, controls, signal: startup.signal,
+  earth: bodyNodes.get('earth'), globe: bodyMeshes.get('earth'), sun: bodyNodes.get('sun'),
+  moon: earthMoon && bodyNodes.get(earthMoon.id),
+  fittedMoon: () => Boolean(earthMoon?.orbit &&
+    orbitPropagationQualityAt(earthMoon.orbit, simState.julianDate) === 'jpl-fitted-ephemeris'),
+  getSpeed: sunCtrl.getSolarWindSpeedKmS,
+  radiusAu: MAGNETIC_RADIUS_KM / AU_KM,
+  getSimulationSeconds: () => (simState.julianDate - J2000_JD) * 86400,
+  getPlaybackRate: () => simState.paused ? 0 : simState.timeScaleDaysPerSec * 86400,
+  solarWorkspace: () => !earthView?.active,
+  closeMobilePanel() {
+    if (dom.controlPanel.getAttribute('aria-modal') === 'true') panelController.setOpen(false);
+  },
+  prepareOverlay(lunar) {
+    const rate = simState.timeScaleDaysPerSec;
+    // At the default planetary rate a proton completes many flights per
+    // frame. Start at real time, or the slowest reverse stop. Only the
+    // dedicated lunar link starts at orbital timescale.
+    const particleRate = rate < 0 ? -PULSE_REPLAY_SECONDS_PER_SEC * REAL_TIME_DAYS_PER_SEC : REAL_TIME_DAYS_PER_SEC;
+    const restoreRate = Math.abs(rate) > 1 / 24
+      ? timeController.useTemporaryRate(lunar ? Math.sign(rate) / 24 : particleRate, 'hours') : null;
+    const scale = dom.toggleRealisticScale;
+    const priorScale = scale.checked;
+    const priorMoons = dom.toggleMoons.checked;
+    function setScale(realistic: boolean) {
+      if (scale.checked === realistic) return;
+      scale.checked = realistic;
+      scale.dispatchEvent(new Event('change'));
+    }
+    setScale(true);
+    scale.disabled = true;
+    return () => {
+      scale.disabled = false;
+      // At planetary distances preserve the inertial view. The usual Earth
+      // scale handoff preserves local km, which would magnify the entire orbit.
+      const distant = camera.position.distanceTo(bodyNodes.get('earth').getWorldPosition(tempVec))
+        > 12 * earthBody.displayRadiusAu;
+      const priorEye = camera.position.clone(), priorTarget = controls.target.clone();
+      setScale(priorScale);
+      if (distant && !priorScale) {
+        camera.position.copy(priorEye);
+        controls.target.copy(priorTarget);
+        controls.update();
+        earthApproach?.apply();
+      }
+      if (!priorMoons && dom.toggleMoons.checked) {
+        dom.toggleMoons.checked = false;
+        applyMoonVisibility();
+      }
+      restoreRate?.();
+    };
+  },
+  followEarth() {
+    earthNavigation?.cancelPending();
+    if (!dom.toggleMoons.checked) {
+      dom.toggleMoons.checked = true;
+      applyMoonVisibility();
+    }
+    selectBody('earth', true);
+  }
+}));
+
+// A programmatic scale change can also come through the assistant layer API.
+dom.toggleRealisticScale.addEventListener('change', () => {
+  if (magnetosphere.active && !dom.toggleRealisticScale.checked) magnetosphere.leave();
+}, { signal: startup.signal });
+
 // ── Initialize ───────────────────────────────────────────────────────────────
 
 refillBodyList();
@@ -1904,12 +1993,13 @@ for (const entry of labels) entry.sprite.visible = Boolean((dom.toggleLabels as 
 sunCtrl.maybeRefreshPhysics(Date.now(), true);
 
 resizeRenderer();
+if (new URLSearchParams(location.search).get('view') === 'magnetosphere') magnetosphere.enter();
 
 // ── Animation Loop ───────────────────────────────────────────────────────────
 
 const frameLifecycle = createFrameLifecycle({
   stages: [
-    { name: 'time', run: ({ deltaSeconds }) => timeController.advanceLocalTime(deltaSeconds) },
+    { name: 'time', run: ({ elapsedSeconds }) => timeController.advanceLocalTime(elapsedSeconds) },
     { name: 'model', run: ({ deltaSeconds }) => updateModelState(deltaSeconds) },
     { name: 'rotations', run: () => { updateBodyRotations(simState.julianDate); faceMoonTowardEarth(); } },
     { name: 'asteroids', run: syncAsteroidBeltInputs },
@@ -1922,7 +2012,8 @@ const frameLifecycle = createFrameLifecycle({
     { name: 'observed-field', run: updateObservedField },
     // Together: the moon offset scales the positions this stage has just rewritten.
     { name: 'metric-display', run: () => {
-      applyMetricDisplayOffsets(model, bodyNodes, sunCtrl.getWarpState());
+      // Keep the physical lunar ruler independent of illustrative warp offsets.
+      applyMetricDisplayOffsets(model, bodyNodes, magnetosphere.active ? null : sunCtrl.getWarpState());
       if (earthApproach) earthApproach.apply(true);
       else applyMoonAltitudeDisplay();
     } },
@@ -1958,8 +2049,9 @@ const frameLifecycle = createFrameLifecycle({
       };
     }),
     { name: 'earth-surface', run: updateEarthSurface },
+    { name: 'magnetosphere', run: magnetosphere.update },
     { name: 'background', run: () => { backgroundStars.position.copy(camera.position); } },
-    { name: 'labels', run: updateLabels },
+    { name: 'labels', run: () => updateLabels(magnetosphere.hideLabel) },
     { name: 'render', run: () => earthDepth ? earthDepth.render() : renderer.render(scene, camera) },
     { name: 'hud', run: () => timeController.updateHud() },
     { name: 'body-info', run: ({ timestamp }) => refreshBodyInfoDistance(timestamp) },
@@ -1979,7 +2071,7 @@ try {
   updateEarthSurface();
   await warmupRenderer(renderer, scene, camera, { signal: startup.signal });
   if (startup.signal.aborted || !recovery.available) return;
-  updateLabels();
+  updateLabels(magnetosphere.hideLabel);
   renderer.render(scene, camera);
   // Network and GPU staging must never hold up the first solar frame.
   if (earthTree && earthFeatures.lighting) {

@@ -131,37 +131,112 @@ float snodgrassRotationOffset(float latRad, float timeDays) {
   return radians(degPerDay * timeDays);  // total longitude offset in radians
 }
 
-// A slice through a 3D cellular field has no longitude seam or polar singularity.
-// Hash integer sites once per sample. Moving the hash inputs caused whole cells
-// to teleport, even within a single frame of decorative time.
+// Slicing the jittered cell lattice on a sphere produces rings wherever
+// a coordinate is nearly constant. Displace the sampling point smoothly
+// in three independent directions over patches about 14 granules wide.
+// Anchor the warp in the rotating body frame to keep the cells coherent.
+vec3 granuleDisplacement(vec3 p) {
+  vec3 q = p * 0.072 + 43.7;
+  vec3 i = floor(q);
+  vec3 w = smoothstep(0.0, 1.0, fract(q));
+  vec3 low = mix(
+    mix(hash33(i),               hash33(i + vec3(1,0,0)), w.x),
+    mix(hash33(i + vec3(0,1,0)), hash33(i + vec3(1,1,0)), w.x), w.y);
+  vec3 high = mix(
+    mix(hash33(i + vec3(0,0,1)), hash33(i + vec3(1,0,1)), w.x),
+    mix(hash33(i + vec3(0,1,1)), hash33(i + vec3(1,1,1)), w.x), w.y);
+  return 2.4 * (mix(low, high, w.z) - 0.5);
+}
+
+struct GranuleSite {
+  vec3 jitter;
+  vec3 delta;
+  float size;
+  float phase;
+};
+
+// Use stable site values to stagger the cycles. Broader cells evolve
+// more slowly (5–13 minutes on the same visual clock as rotation).
+GranuleSite granuleSite(vec3 cell, vec3 fraction, vec3 neighbor, float seconds) {
+  vec3 jitter = hash33(cell + neighbor) - 0.5;
+  vec3 delta = neighbor + 0.5 + 0.78 * jitter - fraction;
+  float size = fract(dot(jitter, vec3(3.1, 7.3, 4.7)));
+  float phase = fract(dot(jitter, vec3(2.7, -1.3, 5.9)) + seconds / (300.0 + 480.0 * size));
+  return GranuleSite(jitter, delta, size, phase);
+}
+
+// Some large granules develop a dark core that grows into a downflow lane.
+// Ellwarth et al. (2021), Figs. 3–5: https://doi.org/10.1051/0004-6361/202038252
+float granuleCleft(GranuleSite site, vec3 normal, float bend) {
+  float large = smoothstep(0.48, 0.77, site.size);
+  float age = site.phase;
+  float split = smoothstep(0.35, 0.51, age) * (1.0 - smoothstep(0.65, 0.80, age));
+  // Orient the split in the local tangent plane without a privileged pole.
+  vec3 axis = cross(normal, site.jitter);
+  axis *= inversesqrt(max(dot(axis, axis), 1e-6));
+  float across = dot(site.delta, axis) + 0.17 * bend;
+  float along = dot(site.delta, cross(axis, normal));
+  float reach = 0.24 + 0.60 * smoothstep(0.46, 0.66, age);
+  float core = 1.0 - smoothstep(0.01, 0.19, abs(across));
+  return large * split * core * (1.0 - smoothstep(0.0, reach, abs(along)));
+}
+
+// A weighted Voronoi slice through the rotating Sun avoids poles and seams.
+// Keep the integer site hashes fixed. Vary the area each upflow occupies
+// by changing its weight smoothly, with a different phase at every site.
 float granuleContrast(vec3 p, float footprint) {
-  vec3 drift = vec3(time * 0.043, -time * 0.036, time * 0.021);
-  float warp = noise3(p * 2.8 + drift);
-  float distortion = 0.39 - 0.21 * smoothstep(0.09, 0.3, footprint);
-  p += distortion * (vec3(warp, noise3(p * 2.4 - drift), noise3(p * 2.2 + 57.0)) - 0.5);
+  // Use the same illustrative clock as differential rotation. Its bounded
+  // updates keep the evolution continuous even at high simulation speeds.
+  float seconds = time * ${ROTATION_DAYS_PER_SHADER_SECOND * DAY_SECONDS};
+  vec3 normal = normalize(p);
+  p += granuleDisplacement(p + vec3(0.0015, -0.0017, 0.0020) * seconds);
+  vec3 drift = vec3(0.004, -0.0035, 0.002) * seconds;
+  // Filter the ~160 and ~80 km structure separately. These octaves
+  // must disappear before the main cell network at low magnification.
+  float fine = 1.0 - smoothstep(0.045, 0.15, footprint);
+  float micro = 1.0 - smoothstep(0.025, 0.075, footprint);
+  float strand = 0.0, ripple = 0.0;
+  if (fine > 0.0) strand = noise3(p * 6.1 + drift) - 0.5;
+  if (micro > 0.0) ripple = noise3(p * 12.9 - drift) - 0.5;
+  float distortion = 0.36 - 0.18 * smoothstep(0.09, 0.3, footprint);
+  vec3 flow = vec3(noise3(p * 2.8 + drift), noise3(p * 2.4 - drift), noise3(p * 2.2 + 57.0)) - 0.5;
+  p += (distortion + 0.20 * fine * strand) * flow;
   vec3 cell = floor(p);
   vec3 fraction = fract(p);
-  vec3 motion = 0.09 * sin(vec3(0.27, 0.31, 0.23) * time);
+  vec3 closest = vec3(0.0);
   float first = 9.0, second = 9.0;
   for (int z = -1; z <= 1; z++) {
     for (int y = -1; y <= 1; y++) {
       for (int x = -1; x <= 1; x++) {
         vec3 neighbor = vec3(float(x), float(y), float(z));
-        vec3 jitter = hash33(cell + neighbor) - 0.5;
-        vec3 offset = 0.5 + 0.78 * jitter + motion * jitter.yzx;
-        vec3 delta = neighbor + offset - fraction;
-        float d = dot(delta, delta);
+        GranuleSite site = granuleSite(cell, fraction, neighbor, seconds);
+        // The weight and its slope match across the phase wrap.
+        float growth = 1.0 - smoothstep(0.0, 0.5, abs(site.phase - 0.5));
+        float d = dot(site.delta, site.delta) + 0.39 - (0.17 + 0.22 * site.size) * growth;
+        closest = d < first ? neighbor : closest;
         second = min(second, max(first, d));
         first = min(first, d);
       }
     }
   }
-  float distanceToCenter = sqrt(first);
-  float gap = sqrt(second) - distanceToCenter;
-  // Broaden and attenuate intergranular lanes as they approach pixel size.
-  float lane = 1.0 - smoothstep(0.0, 0.16 + 0.65 * footprint, gap);
-  return 0.38 * (0.53 - distanceToCenter) + 0.22 * (warp - 0.5)
-       + 0.34 * (0.25 + 0.77 * footprint - lane);
+  // Recompute one site instead of carrying its attributes through all 27 iterations.
+  GranuleSite nearest = granuleSite(cell, fraction, closest, seconds);
+  float gap = sqrt(second) - sqrt(first);
+  // Fade cell features to zero at the lane center, where the nearest site changes.
+  float width = 0.194 + 0.51 * footprint + 0.13 * flow.y + 0.11 * fine * strand;
+  float upflow = smoothstep(0.0, width, gap);
+  float brightness = fract(dot(nearest.jitter, vec3(3.7, 1.7, 7.1))) - 0.5;
+  float contrast = 0.20 * (0.68 - sqrt(first)) + 0.25 * flow.x
+                 + 0.34 * (upflow - 0.60 + 0.66 * footprint)
+                 + 0.17 * upflow * brightness;
+  if (fine > 0.0) {
+    float core = granuleCleft(nearest, normal, flow.z);
+    // Illustrative bright points in downflow lanes, independent of the magnetic solver.
+    float points = smoothstep(0.02, 0.27, flow.z) * smoothstep(0.09, 0.41, strand + 0.56 * ripple);
+    contrast += fine * (0.16 * strand - 0.47 * upflow * core)
+              + micro * (0.10 * ripple + 0.48 * (1.0 - upflow) * points);
+  }
+  return contrast;
 }
 
 // The Sun's radius and the typical ~1,000 km granule set a fixed spatial
