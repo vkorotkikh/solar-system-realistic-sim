@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { useMesaWebGl } from './mesa-webgl';
 import { retireWebGlPage } from './webgl-cleanup';
 
+useMesaWebGl();
 test.describe.configure({ timeout: 150_000 });
 test.afterEach(async ({ page }) => retireWebGlPage(page));
 

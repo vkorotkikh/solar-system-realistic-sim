@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { useMesaWebGl } from './mesa-webgl';
 import { retireWebGlPage } from './webgl-cleanup';
 
+useMesaWebGl();
 test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
 test.afterEach(async ({ page }) => retireWebGlPage(page));
 

@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { useMesaWebGl } from './mesa-webgl';
 import { retireWebGlPage } from './webgl-cleanup';
 
+useMesaWebGl();
 test.describe.configure({ timeout: 210_000 });
 test.use({ viewport: { width: 1152, height: 720 } });
 test.beforeEach(() => test.skip(test.info().project.name !== 'chromium', 'This test needs the real WebGL scene'));

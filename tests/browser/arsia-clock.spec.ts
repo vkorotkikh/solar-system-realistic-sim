@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { useMesaWebGl } from './mesa-webgl';
 import { retireWebGlPage } from './webgl-cleanup';
 
+useMesaWebGl();
 test.afterEach(async ({ page }) => retireWebGlPage(page));
 
 test('Jump to now keeps the current flight, map and burn, then resumes from the new date', async ({ page }) => {

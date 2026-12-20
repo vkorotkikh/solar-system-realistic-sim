@@ -1,6 +1,9 @@
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { expect, test } from '@playwright/test';
+import { useMesaWebGl } from './mesa-webgl';
+
+useMesaWebGl();
 
 test('inspect the near turret and hangar doors from matching side and ventral elevations', async ({ page }) => {
   test.skip(test.info().project.name !== 'chromium', 'Uses the WebGL shipyard');

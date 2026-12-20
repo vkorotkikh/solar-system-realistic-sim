@@ -1,6 +1,9 @@
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { expect, test } from '@playwright/test';
+import { useMesaWebGl } from './mesa-webgl';
+
+useMesaWebGl();
 
 test.use({ hasTouch: true });
 
