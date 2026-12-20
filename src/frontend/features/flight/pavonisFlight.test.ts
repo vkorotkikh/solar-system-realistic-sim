@@ -6,17 +6,43 @@ import { SolarSystemModel } from '../../../sim/solarSystemModel';
 import { KITE } from './bayDynamics';
 import { MarsFlight, solarField } from './marsFlight';
 import { massProperties } from './massProperties';
-import { arsia, pavonis } from './vehicles';
+import { arsia, ascraeus, pavonis } from './vehicles';
 
 const free = () => [{ name: 'Mars', centre: new Vector3(), mu: 0, radius: 3_389_500 }];
 
-describe('Pavonis in the main simulation', () => {
+it('still launches Arsia with Kite attached by default', () => {
+  const f = new MarsFlight(J2000_JD, free);
+  expect(f.vehicle).toBe(arsia);
+  expect(f.bay.attached).toBe(true);
+  expect(f.water).toBe(arsia.waterKg);
+});
+
+it('turns more slowly and carries less delta-v on Ascraeus with the same drives and tanks as Pavonis', () => {
+  expect(ascraeus.lengthM).toBe(463);
+  expect(ascraeus.nozzles).toEqual(pavonis.nozzles);
+  expect(ascraeus.thrustN).toBe(pavonis.thrustN);
+  expect(ascraeus.waterKg).toBe(pavonis.waterKg);
+  expect(ascraeus.dryMassKg / pavonis.dryMassKg).toBeCloseTo(1.2);
+  const light = new MarsFlight(J2000_JD, free, pavonis);
+  const heavy = new MarsFlight(J2000_JD, free, ascraeus);
+  expect(heavy.remainingDv).toBeLessThan(light.remainingDv);
+  for (const f of [light, heavy]) {
+    f.nudge(0, Math.PI / 2);
+    f.advance(.5);
+  }
+  expect(heavy.attitude.omega.length()).toBeLessThan(light.attitude.omega.length());
+});
+
+describe.each([
+  { vehicle: pavonis, maxG: 12 },
+  { vehicle: ascraeus, maxG: 10 },
+])('$vehicle.name in the main simulation', ({ vehicle, maxG }) => {
   it('carries its own crew and tanks with no attached Kite or bay operations', () => {
-    const f = new MarsFlight(J2000_JD, free, pavonis);
-    const empty = pavonis.dryMassKg + pavonis.crew.complement * pavonis.crew.kgPerPerson;
-    expect(f.mass).toBeCloseTo(empty + pavonis.waterKg, 5);
+    const f = new MarsFlight(J2000_JD, free, vehicle);
+    const empty = vehicle.dryMassKg + vehicle.crew.complement * vehicle.crew.kgPerPerson;
+    expect(f.mass).toBeCloseTo(empty + vehicle.waterKg, 5);
     expect(f.properties.mass).toBeCloseTo(f.mass, 5);
-    expect(f.remainingDv).toBeCloseTo(pavonis.exhaustMps * Math.log(f.mass / empty), 6);
+    expect(f.remainingDv).toBeCloseTo(vehicle.exhaustMps * Math.log(f.mass / empty), 6);
     expect(f.baySafe).toBe(false);
     expect(f.bay.attached).toBe(false);
     expect(f.bay.locked).toBe(false);
@@ -24,56 +50,55 @@ describe('Pavonis in the main simulation', () => {
     expect(f.operateBay('vent')).toMatch(/no rear hangar/);
     expect(f.operateBay('launch')).toMatch(/no rear hangar/);
     expect(f.kite).toBeUndefined();
-    expect(() => massProperties(f.water, KITE.massKg, 0, true, pavonis)).toThrow(RangeError);
-
-    const other = new MarsFlight(J2000_JD, free);
-    expect(other.vehicle).toBe(arsia);
-    expect(other.bay.attached).toBe(true);
-    expect(other.water).toBe(arsia.waterKg);
+    expect(() => massProperties(f.water, KITE.massKg, 0, true, vehicle)).toThrow(RangeError);
   });
 
   it('limits the drive to its own plant and follows the rocket equation', () => {
-    const f = new MarsFlight(J2000_JD, free, pavonis);
+    const f = new MarsFlight(J2000_JD, free, vehicle);
     f.steer('manual');
     f.demand = 15;
-    expect(f.gravity).toBeCloseTo(12, 6);
-    expect(f.thermal.limit(1e12, 5)).toBeCloseTo(pavonis.thrustN, 2);
-    const radiation = .9 * 5.670374419e-8 * pavonis.radiatorAreaM2;
+    expect(f.gravity).toBeCloseTo(maxG, 6);
+    expect(f.thermal.limit(1e12, 5)).toBeCloseTo(vehicle.thrustN, 2);
+    const radiation = .9 * 5.670374419e-8 * vehicle.radiatorAreaM2;
     expect(radiation * (f.thermal.temperature ** 4 - 3 ** 4)).toBeCloseTo(f.thermal.heatInput, 2);
     const mass = f.mass;
     f.demand = .38;
     f.advance(600);
-    const dv = 600 * .38 * pavonis.standardGravity;
+    const dv = 600 * .38 * vehicle.standardGravity;
     expect(f.velocity.x).toBeCloseTo(dv, 7);
-    expect(f.mass).toBeCloseTo(mass * Math.exp(-dv / pavonis.exhaustMps), 5);
-    expect(f.properties).toEqual(massProperties(f.water, 0, 0, true, pavonis));
+    expect(f.mass).toBeCloseTo(mass * Math.exp(-dv / vehicle.exhaustMps), 5);
+    expect(f.properties).toEqual(massProperties(f.water, 0, 0, true, vehicle));
   });
 
   it.each([
-    ['pitch', 'x', pavonis.rcs.pitchArmM],
-    ['roll', 'z', pavonis.rcs.rollArmM],
+    ['pitch', 'x', vehicle.rcs.pitchArmM],
+    ['roll', 'z', vehicle.rcs.rollArmM],
   ] as const)('turns in %s with the smaller jet pair and lever arm', (_, axis, arm) => {
-    const f = new MarsFlight(J2000_JD, free, pavonis);
+    const f = new MarsFlight(J2000_JD, free, vehicle);
     f.nudge(0, axis === 'x' ? Math.PI / 2 : 0, axis === 'z' ? Math.PI / 2 : 0);
     f.advance(.5);
-    expect(Math.abs(f.attitude.torque[axis])).toBeCloseTo(pavonis.rcs.jetN * arm, 2);
-    expect(f.attitude.rcsFlow).toBeCloseTo(2 * pavonis.rcs.jetN / pavonis.exhaustMps, 8);
+    expect(Math.abs(f.attitude.torque[axis])).toBeCloseTo(vehicle.rcs.jetN * arm, 2);
+    expect(f.attitude.rcsFlow).toBeCloseTo(2 * vehicle.rcs.jetN / vehicle.exhaustMps, 8);
     f.advance(210);
     expect(f.turnRemaining).toBeLessThan(.001);
-    expect(pavonis.waterKg - f.water).toBeCloseTo(f.rcsWater, 5);
+    expect(vehicle.waterKg - f.water).toBeCloseTo(f.rcsWater, 5);
   });
 
   it('navigates from Mars parking orbit to Earth under its own power', () => {
     const catalog = createSolarSystemCatalog();
     const field = solarField(new SolarSystemModel(catalog), new Map(catalog.bodies.map(b => [b.id, b])));
-    const f = new MarsFlight(J2000_JD, field, pavonis);
+    const f = new MarsFlight(J2000_JD, field, vehicle);
     f.startNavigation('Earth');
     for (let day = 0; day < 6 && f.pilot?.active; day++) f.advance(DAY_SECONDS);
     expect(f.impact).toBeNull();
     expect(f.pilot).toMatchObject({ active: false, complete: true });
-    expect(f.navigation.name).toBe('Earth');
+    const orbit = f.navigation;
+    expect(orbit.name).toBe('Earth');
+    expect(orbit.speed).toBeLessThan(orbit.escapeSpeed);
+    expect(orbit.periapsisAltitude).toBeGreaterThan(0);
+    expect(f.demand).toBe(0);
     expect(f.water).toBeGreaterThan(0);
-    expect(f.water).toBeLessThan(pavonis.waterKg);
+    expect(f.water).toBeLessThan(vehicle.waterKg);
     expect(f.rcsWater).toBeGreaterThan(0);
   }, 30_000);
 });

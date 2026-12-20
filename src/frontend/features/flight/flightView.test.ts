@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
-import { Group, Line, Mesh, MeshStandardMaterial, PerspectiveCamera, Vector3 } from 'three';
+import { Box3, Group, Line, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, Vector3 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -8,24 +8,36 @@ import { AU_M, J2000_JD } from '../../../constants';
 import { KITE } from './bayDynamics';
 import { loadFlightView } from './flightView';
 import { MarsFlight } from './marsFlight';
-import { pavonis } from './vehicles';
+import { ascraeus, pavonis } from './vehicles';
 
 afterEach(() => vi.restoreAllMocks());
 
-it('frames the real Pavonis hull and keeps its four active plumes on the exported nozzle axes', async () => {
-  const bytes = readFileSync(new URL('../../../../backend/shipyard/Martian/battlecruiser-precursor/pavonis.glb', import.meta.url));
+it.each([pavonis, ascraeus])('frames $name and keeps its four active plumes on the exported nozzle axes', async vehicle => {
+  const bytes = readFileSync(new URL(`../../../../backend/shipyard/Martian/battlecruiser-precursor/${vehicle.id}.glb`, import.meta.url));
   const model = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
   const loader = vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue(model);
   const mars = new Group();
   mars.position.set(1.42, -.52, .03);
   const flight = new MarsFlight(J2000_JD, () => [
     { name: 'Mars', centre: new Vector3(), mu: 4.28284e13, radius: 3389500 },
-  ], pavonis);
+  ], vehicle);
   const camera = new PerspectiveCamera(58, 1.42, .08e-9, 20000);
   camera.up.set(0, 0, 1);
   const controls = new OrbitControls(camera);
-  const view = await loadFlightView(camera, controls, pavonis);
-  expect(loader).toHaveBeenCalledWith(expect.stringContaining('pavonis.glb'));
+  const view = await loadFlightView(camera, controls, vehicle);
+  expect(loader).toHaveBeenCalledWith(expect.stringContaining(`${vehicle.id}.glb`));
+  function expectHullInFrame(aspect: number) {
+    camera.aspect = aspect;
+    camera.updateProjectionMatrix();
+    view.update(flight, mars);
+    controls.update();
+    camera.updateMatrixWorld();
+    view.root.updateMatrixWorld();
+    // Include the pods and mast in the projected silhouette.
+    const projection = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    const { min, max } = new Box3().setFromObject(model.scene).applyMatrix4(projection);
+    expect(Math.max(-min.x, -min.y, max.x, max.y)).toBeLessThan(.9);
+  }
   const jets = view.root.getObjectByName('Main drive plumes')!;
   const glare = view.root.getObjectByName('Main drive glare')!;
   const drive = model.scene.getObjectByName('Drive_1')!;
@@ -41,7 +53,10 @@ it('frames the real Pavonis hull and keeps its four active plumes on the exporte
   expect(camera.position.distanceTo(controls.target) * AU_M).toBeCloseTo(463 * 1.5);
   expect(view.root.getObjectByName('Kite trail')).toBeUndefined();
   view.select('bay', flight);
+  view.select('kite', flight);
   expect(view.mode).toBe('ship');
+  expectHullInFrame(1.42);
+  expectHullInFrame(390 / 844);
 
   flight.demand = .38;
   flight.advance(10);
@@ -52,11 +67,8 @@ it('frames the real Pavonis hull and keeps its four active plumes on the exporte
   expect(finish('ion').emissiveIntensity).toBeGreaterThan(0);
   expect(jets.children).toHaveLength(8);
   expect(glare.children).toHaveLength(4);
-  camera.aspect = 390 / 844;
-  camera.updateProjectionMatrix();
-  view.update(flight, mars);
-  controls.update();
-  camera.updateMatrixWorld();
+  expectHullInFrame(1.42);
+  expectHullInFrame(390 / 844);
   for (let i = 0; i < 4; i++) {
     const mouth = model.scene.getObjectByName('Drive_' + (i + 1))!.getWorldPosition(new Vector3());
     const beam = jets.children[2 * i].getWorldPosition(new Vector3());
@@ -68,8 +80,8 @@ it('frames the real Pavonis hull and keeps its four active plumes on the exporte
   }
   view.select('map', flight);
   view.update(flight, mars);
-  expect(view.root.getObjectByName('Pavonis velocity')?.visible).toBe(true);
-  expect(view.root.getObjectByName('Pavonis position')?.visible).toBe(true);
+  expect(view.root.getObjectByName(vehicle.name + ' velocity')?.visible).toBe(true);
+  expect(view.root.getObjectByName(vehicle.name + ' position')?.visible).toBe(true);
   view.dispose();
   expect(release).toHaveBeenCalledOnce();
 });
