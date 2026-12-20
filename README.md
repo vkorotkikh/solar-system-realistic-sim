@@ -194,7 +194,7 @@ A refusal is an answer with `"status": "refused"`, a `code` and a plain
 on one date axis; a trip can be tied to leave no sooner than `gap_days` after
 another trip `departs` or `arrives`, and the plan reports its first departure,
 its last arrival and any problems (a loop of ties, a tie to a missing trip, a
-tie that cannot be met). The vehicle check says whether a staged chemical
+tie that cannot be met). The vehicle check says whether a staged
 vehicle can fly a list of burns, and how much fuel each burn uses.
 
 ```bash
@@ -211,11 +211,12 @@ curl -X POST http://127.0.0.1:8042/planner/vehicle-check \
   -d '{"burns_km_s": [3.71, 2.04], "payload_mass_kg": 6500, "stages": [{"name": "main", "dry_mass_kg": 6500, "propellant_mass_kg": 18000, "isp_s": 360}]}'
 ```
 
-In place of `stages`, the vehicle check takes `"vehicle_id": "starship-block3-ship"`:
-a ship of the flight catalog (`backend/flight/catalog.json`), checked with full
-tanks as one stage. `POST /mission/plan` takes the same field in place of
-`vehicle`. An unknown id, or an id sent together with a typed-in vehicle,
-answers 422.
+In place of `stages`, the vehicle check takes a `vehicle_id`, such as
+`starship-block3-ship` from the flight catalog or `battlecruiser-heavy-v3` from
+the [Martian shipyard](backend/shipyard/Martian/battlecruiser-heavy-v3/README.md).
+Both start with full tanks as one stage. `POST /mission/plan` takes the same field
+in place of `vehicle`. An unknown ID or an ID sent together with a typed-in
+vehicle returns 422.
 
 **Torch ships.** A search can also be flown by a ship that thrusts the whole
 way: it accelerates, flips at about the middle and decelerates, like the drives
@@ -479,6 +480,87 @@ records the runtime owners.
 Pause/resume, reverse/forward time, adjustable warp speed, and jump to present date.
 The header shows the configured rate, such as "Simulation · +4.0 d/s", or "Paused".
 
+### Fly Arsia
+
+Start `npm run dev:full` and open [Arsia in Mars orbit](http://127.0.0.1:5173/?flight=arsia)
+or choose **Solar System → Spacecraft flight → Fly Arsia**. The 563 m ship
+starts coasting 1,000 km above Mars at about 3.124 km/s. Live flight also works
+with the frontend alone.
+
+**Try the railguns.** Open **Railgun practice range** from flight or select
+**Range** in the [offline shipyard](backend/shipyard/Martian/battlecruiser-heavy-v3/index.html).
+Select [**Rails**](backend/shipyard/Martian/battlecruiser-heavy-v3/range.html#rails) and press **Fire** to watch the two-second charge, launch and recoil.
+Choose **Show inner face** to inspect the opposite row of ribs. Select **Feed** for the reload cutaway.
+Each turret holds 12 rounds. A cassette from its own shipboard reserve refills the empty rack.
+Use **Overview** to tap a hull plate, then try **Kinetic hit** or **Missile blast**.
+The [range](backend/shipyard/Martian/battlecruiser-heavy-v3/range.html) runs its own clock and ship state.
+
+**Fly to a planet.** Select a destination on the flight display and press **Autopilot**.
+The ship turns, accelerates, flips to brake, then circularizes. The green ring on **Orbit map**
+shows the target orbit. Earth uses geostationary orbit and Mars uses areostationary orbit.
+**Take control**, a steering input, a thrust change or **X** returns control to you.
+**Resume autopilot** recalculates from your current motion. The ship coasts after insertion.
+
+**Brake now.** Choose **Auto turn** to turn and brake relative to the selected body.
+It preserves a local orbit when possible. If you have already passed the planet,
+use **Autopilot** for the return and insertion. See the [braking calculations](backend/shipyard/Martian/battlecruiser-heavy-v3/flight-physics.html#autopilot).
+
+**Manual flight**
+
+1. Keep **Prograde** selected and choose **0.38 g**. Watch speed, altitude and water flow.
+2. Choose [**Orbit map**](http://127.0.0.1:5173/?flight=arsia&view=map) to see the orange track relative to Mars. The cyan arrow shows the direction of travel. **Follow ship** returns to the hull.
+3. Select **Coast**, choose **Retrograde** and wait for **Turn remaining** to reach zero before burning to slow down. Thrust follows the bow even during a turn.
+4. For manual aim, focus the 3D scene and use **WASD** for pitch and yaw and **Q/E** for roll in 5° steps. **X** cuts thrust. The panel has the same controls for touch.
+5. Open **Orbit & solar motion** for escape speed, coast periapsis, and both heliocentric speeds. **Engineering telemetry** shows the requested force, sustained acceleration limit, mass, power and cooling.
+
+Watch **Closing** (negative range rate) and **Receding** (positive) when
+turning back toward Mars. Inward thrust first cancels outward velocity.
+**Speed vs Mars** also includes sideways motion. The [flight equations and
+worked return burn](backend/shipyard/Martian/battlecruiser-heavy-v3/flight-physics.html)
+cover the moving reference frame, orbital capture and the difference between
+requested acceleration and delivered thrust. The standalone HTML guide includes
+a burn calculator and the reactor and nozzle cooling curves. With full tanks
+Arsia can hold 15 g for 24 simulation hours under the fictional drive assumptions.
+
+Flight uses true scale and the simulator clock, initially at 60×. Hidden tabs
+skip elapsed time. A long foreground stall contributes at most one real
+second per frame before the time multiplier. Pause freezes
+the orbit and propellant use. **Reset orbit** refills the ship at the current
+date. **End flight** restores the previous speed and scale. **Jump to now** changes the
+solar date and recalculates the surrounding gravity field. Each craft keeps
+its position and velocity relative to Mars, or to the destination during local
+approach and orbit. The local track and flight clock stay intact. Skipped dates consume
+no water and add no motion. The [shipyard notes](backend/shipyard/Martian/battlecruiser-heavy-v3/README.md#simulator-flight)
+describe the fictional drive and physics assumptions.
+
+#### Launch the corvette
+
+Select **Rear hangar** in the flight strip or [start at the bay doors](http://127.0.0.1:5173/?flight=arsia&view=bay).
+Coast and finish any turn, then select **Recover air → Open doors → Turn Kite**.
+The bridge and clamps withdraw. Kite pitches 90° in the bay under its own jets.
+Choose **Retrieve Kite** to turn back and dock or **Launch Kite** to fly out nose-first.
+Launching is one-way for this flight. Wait for stern clearance before closing the doors.
+
+Use **Follow Kite** to track its independent coast or **Rear hangar** to return to
+Arsia, **Close doors** and **Refill bay**. **Follow ship** restores the normal
+clock speed. **Orbit map** shows both tracks. Steering and thrust control Arsia.
+**Reset orbit** starts over with Kite docked.
+
+#### Board the ship
+
+Select **Board Arsia** during flight. These local links start a new flight in the indicated view.
+
+| View | What to try |
+| --- | --- |
+| [Deck stack](http://127.0.0.1:5173/?flight=arsia&aboard=stack) | Click a numbered floor or use the selector. Deck 01 is toward the bow. |
+| [Command deck](http://127.0.0.1:5173/?flight=arsia&aboard=deck&deck=16) | Orbit the plan or enter any of its eight sectors. |
+| [EVA suit lockers](http://127.0.0.1:5173/?flight=arsia&aboard=walk&deck=32) | Drag to look and use WASD to move. Try drifting, then burn at 0.38 g to feel down toward the engines. Space jumps or pulls up. C pulls down. Walk uses real time. |
+| [Rear hangar](http://127.0.0.1:5173/?flight=arsia&aboard=hangar) | Inspect all 12 service levels or operate the doors, clamps and launch from inside. |
+| [Catwalk](http://127.0.0.1:5173/?flight=arsia&aboard=catwalk) | Look across the level boarding bridge from gallery 08 to Kite’s airlock on Deck 03. |
+| [Kite](http://127.0.0.1:5173/?flight=arsia&aboard=kite) | Explore the [65 m corvette](backend/shipyard/Martian/battlecruiser-heavy-v3/views/kite.png). Select one of ten decks to preview the central lift there or switch to the intact hull. |
+
+**Return to flight** or **Esc** restores the outside view of the same ship. Time, position, water, heat and hangar state carry through.
+
 ### Display options
 
 - Orbit lines and labels
@@ -616,7 +698,11 @@ The generated population and binary assumptions are visualization models, not a 
 
 ### Trajectory APIs and the mission planner panel
 
-The backend provides direct-transfer and multi-leg gravity-assist planning, including `POST /trajectory/lambert` and `POST /trajectory/porkchop`. The page's Mission planner panel calls these, falling back to the local patched-conic planner for route planning when the backend is unreachable. Porkchop best searches 220 days of departures and flight times from 70 days up to 1.6 Hohmann flight times (900 days at least, 3,720 at most, and no arrival after 2050); it prints the window it searched and says when the best point lies on the longest flight time. Plotted arcs are illustrative curves between the computed departure and arrival positions, not propagated conics. Mission plan uses the backend's default vehicle, which currently closes no round trip.
+The backend provides direct-transfer and multi-leg gravity-assist planning, including `POST /trajectory/lambert` and `POST /trajectory/porkchop`. The page's Mission planner panel calls these, falling back to the local patched-conic planner for route planning when the backend is unreachable. Porkchop best searches 220 days of departures and flight times from 70 days up to 1.6 Hohmann flight times (900 days at least, 3,720 at most, and no arrival after 2050). It prints the window it searched and says when the best point lies on the longest flight time. The plotted arcs illustrate the computed departure and arrival positions.
+
+**Mission vehicle** selects the backend's default stages, Starship or Arsia for
+**Mission plan**. Planning estimates an impulsive burn budget from full tanks.
+It leaves live flight and its current water supply unchanged.
 
 ### Mission planner API
 

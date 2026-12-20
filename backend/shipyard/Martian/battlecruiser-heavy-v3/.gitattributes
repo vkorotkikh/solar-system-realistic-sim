@@ -1,0 +1,7 @@
+# Generated offline bundles and text meshes have corresponding editable sources.
+index.html -diff linguist-generated=true
+range.html -diff linguist-generated=true
+views/shipyard.html -diff linguist-generated=true
+models/*.obj -diff linguist-generated=true
+models/*.glb binary linguist-generated=true
+plans/*.svg linguist-generated=true

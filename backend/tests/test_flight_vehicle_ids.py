@@ -107,6 +107,24 @@ def test_a_mission_without_a_vehicle_still_uses_the_planners_default(mission) ->
     assert "vehicle" not in received[0]
 
 
+def test_fictional_catalog_vehicle_uses_the_shipyard_stage_in_both_planners(mission):
+    from flight.catalog import full_stage, get_vehicle
+    from shipyard.Martian import arsia
+
+    client, received = mission
+    ship_id = "battlecruiser-heavy-v3"
+    assert get_vehicle(ship_id) is arsia.vehicle()
+    stage = full_stage(ship_id)
+    assert stage.isp_s * arsia.G0 == pytest.approx(arsia.EXHAUST_SPEED)
+    result = client.post("/planner/vehicle-check", json={**CHECK, "vehicle_id": ship_id})
+    assert result.status_code == 200 and result.json()["feasible"]
+    assert result.json()["totalPropellantInitialKg"] == pytest.approx(arsia.flight_spec()["waterKg"])
+    # The catalog-only performance envelope must not change validation of typed stages.
+    assert client.post("/planner/vehicle-check", json={**CHECK, "stages": [vars(stage)]}).status_code == 422
+    assert client.post("/mission/plan", json={**MISSION, "vehicle_id": ship_id}).status_code == 200
+    assert received[0]["vehicle"]["stages"] == [pytest.approx(vars(stage))]
+
+
 @pytest.mark.parametrize(
     "extra",
     [

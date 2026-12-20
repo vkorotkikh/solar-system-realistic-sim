@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Arsia · Gunnery range</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 48 48" width="43" fill="none" aria-hidden="true"><circle cx="24" cy="24" r="21" stroke="#b56543"/><path d="M6 34 24 5 42 34 24 23Z" fill="#ff8049"/><path d="M14 37 24 29 34 37 24 34Z" fill="#e8eff5"/></svg>
+    <div><b>ARSIA</b><small>Heavy V3</small></div>
+  </div>
+  <h1>Gunnery range</h1>
+  <time id="clock">00:00:00</time>
+  <button id="pause">Pause</button><button id="reset">Reset</button>
+  <a href="index.html" id="yard">Shipyard ↗</a>
+</header>
+<main>
+  <section id="window" aria-label="Three-dimensional practice range">
+    <canvas tabindex="0" aria-label="Arsia and virtual targets. Drag to orbit and scroll to zoom."></canvas>
+    <nav aria-label="Camera">
+      <button data-view="sight" aria-pressed="true">Battery</button>
+      <button data-view="profile">Profile</button>
+      <button data-view="rails" title="Inspect both rail faces and watch a two-second charge at normal speed">Rails</button>
+      <button data-view="feed">Feed</button>
+      <button data-view="muzzle">Muzzle</button>
+      <button data-view="chase">Target</button>
+      <button data-view="damage">Hull</button>
+      <button data-view="overview">Overview</button>
+    </nav>
+    <div id="marks" aria-hidden="true">
+      <div id="reticle"><i></i><i></i><i></i><i></i><span id="tag"></span></div>
+      <div class="contact" id="contact0"></div><div class="contact" id="contact1"></div>
+      <div id="lead"></div><div id="pin" hidden></div>
+    </div>
+    <div id="caption">
+      <small id="mode">Starboard</small>
+      <strong id="message" role="status">Tracking Echo</strong>
+      <div id="setback" hidden></div>
+      <div id="hint">Drag to orbit · Scroll to zoom</div>
+    </div>
+    <button id="flip-rail" hidden>Show inner face</button>
+    <div id="rate"><button data-rate=".25">¼×</button><button data-rate="1" aria-pressed="true">1×</button></div>
+    <div id="error" hidden role="alert">The range could not start. Enable WebGL 2 and reload.</div>
+  </section>
+  <aside>
+    <div id="weapons" aria-label="Select training exercise" class="fields">
+      <button id="rails-tab" aria-pressed="true">Railguns</button>
+      <button id="pd-tab" aria-pressed="false">Point defence</button>
+    </div>
+    <div id="pd-panel" hidden>
+      <section>
+        <div class="line"><h2>40 mm PDCs</h2><span id="pd-state"></span></div>
+        <label>Practice contacts
+          <select id="wave">
+            <option value="mixed">Missile + small ship</option>
+            <option value="missile">Head-on missile</option>
+            <option value="skiff">Crossing skiff</option>
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" id="pd-auto" checked>Automatic defence</label>
+        <button id="send-wave">Start exercise</button>
+        <div class="line tally"><span id="pd-result" role="status"></span><span id="pd-hits"></span></div>
+      </section>
+      <section>
+        <div class="line"><h2>Engagement</h2><span id="pd-total"></span></div>
+        <dl>
+          <div><dt>Assigned</dt><dd id="pd-active"></dd></div>
+          <div><dt>Rail hold</dt><dd id="pd-rail"></dd></div>
+          <div><dt>Hull hold</dt><dd id="pd-hull"></dd></div>
+        </dl>
+        <div id="pd-contacts"></div>
+        <p id="pd-hint"></p>
+        <div class="fields">
+          <button id="pd-overview">Bow view</button>
+          <button id="pd-follow" disabled>Follow target</button>
+        </div>
+      </section>
+    </div>
+    <div id="rails-panel">
+    <section>
+      <div class="line"><h2>Fire control</h2><span id="lock">Acquiring</span></div>
+      <div class="fields">
+        <label>Battery<select id="mount"><option value="1">Starboard</option><option value="-1">Port</option></select></label>
+        <label>Target<select id="target"><option value="0">01 · Echo</option><option value="1">02 · Talon</option><option value="2">03 · Vega</option></select></label>
+      </div>
+      <dl>
+        <div><dt>Range</dt><dd id="distance">—</dd></div>
+        <div><dt>Intercept</dt><dd id="eta">—</dd></div>
+        <div><dt>Integrity</dt><dd id="integrity">—</dd></div>
+      </dl>
+      <label class="check"><input type="checkbox" id="predict" checked>Predict target motion <i></i></label>
+      <button id="replace" hidden>Replace disabled drone</button>
+      <div class="line tally"><label class="check"><input type="checkbox" id="auto-fire">Automatic fire</label><span id="auto-state"></span></div>
+      <details id="envelope">
+        <summary>Range &amp; accuracy <b id="speed"></b></summary>
+        <div class="line"><label for="offset">Move targets farther</label><output id="shift"></output></div>
+        <input id="offset" type="range" min="0" max="500" step="1" value="0">
+        <div id="ruler" aria-hidden="true"><i></i><i></i><b></b></div>
+        <dl class="readings">
+          <div><dt>Effective</dt><dd id="effective"></dd></div>
+          <div><dt>Travel cap</dt><dd id="reach"></dd></div>
+          <div><dt>Tracking</dt><dd id="tracking"></dd></div>
+          <div><dt>Hit chance</dt><dd id="chance"></dd></div>
+          <div><dt>50% radius</dt><dd id="spread"></dd></div>
+          <div><dt>In flight</dt><dd id="flight-time"></dd></div>
+        </dl>
+        <p id="limit-note"></p>
+        <button id="compare">Compare 2126 scenarios ↗</button>
+      </details>
+    </section>
+    <section>
+      <div class="line"><h2>Main railgun</h2><span id="phase">Ready</span></div>
+      <div class="line" id="mag"><div id="cells" aria-hidden="true"></div><output id="count" aria-label="Turret rounds">—</output></div>
+      <div class="line tally" id="supply"><div>Turret rack</div><div>Ship reserve · <b id="reserve">—</b></div></div>
+      <div id="progress"><i></i></div>
+      <button id="fire" disabled>
+        <svg width="20" height="20" viewBox="0 0 22 22" stroke="currentColor" stroke-width="1.8" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><path d="M11 0v7m0 8v7M0 11h7m8 0h7"/></svg>
+        <span id="trigger">Fire</span><kbd>Space</kbd>
+      </button>
+      <div class="line tally"><div>Hits <b id="hits">0</b> / <span id="shots">0</span></div><div>Drift <b id="drift">0.00</b> mm/s</div></div>
+    </section>
+    </div>
+    <section>
+      <div class="line"><h2>Hull response</h2><span><b id="strikes">0</b> impacts</span></div>
+      <p id="report" role="status">Use the starboard presets or tap a plate in Hull or Overview.</p>
+      <div class="fields"><button id="kinetic">Kinetic hit</button><button id="blast">Missile blast</button></div>
+      <button id="repeat" disabled>Repeat at last impact</button>
+    </section>
+    <p class="footnote">Training simulation · Isolated from flight<br><a href="index.html#pdc-close">40 mm PDC preview ↗</a></p>
+  </aside>
+</main>
+<dialog id="scenarios" aria-labelledby="comparison">
+  <form method="dialog"><button aria-label="Close comparison">×</button></form>
+  <small>Arsia &nbsp; / &nbsp; 2126 projections</small>
+  <h2 id="comparison">Speed, energy and effective range</h2>
+  <p id="conditions"></p>
+  <label class="line" for="sensitivity">Angular scatter per axis <output id="scatter-label"></output></label>
+  <input type="range" id="sensitivity" min="5" max="100" step="5" value="20">
+  <table>
+    <thead><tr><th>Release</th><th>Energy</th><th>100 km</th><th>80% range</th></tr></thead>
+    <tbody id="comparison-rows"></tbody>
+  </table>
+  <p>Time starts at release. The 20 s crossing exceeds the trainer’s 10 s travel window. A free round in vacuum has no fixed stopping range.</p>
+  <p>The <a target="_blank" rel="noopener" href="https://www.navsea.navy.mil/Media/Images/igphoto/2002572121/">2008 Navy test</a> recorded 2.52 km/s. The three speeds above are fictional scenarios. Arsia uses 25 km/s and 20 µrad. The comparison slider leaves the running exercise unchanged.</p>
+  <p id="uncertainty"></p>
+  <a id="study" href="arsia-2126.html" target="_blank" rel="noopener">View accuracy curves and research ↗</a>
+</dialog>
+<script>window.shipData=/*SHIP*/;</script>
+<script type="module">import './range/scene.mjs';</script>
+</body>
+</html>

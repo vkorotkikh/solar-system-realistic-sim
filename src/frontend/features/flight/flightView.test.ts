@@ -1,0 +1,249 @@
+import { Group, Line, PerspectiveCamera, Vector3 } from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { afterEach, expect, it, vi } from 'vitest';
+import { AU_M, J2000_JD } from '../../../constants';
+import { KITE } from './bayDynamics';
+import { loadFlightView } from './flightView';
+import { MarsFlight } from './marsFlight';
+
+afterEach(() => vi.restoreAllMocks());
+
+it('shows radial displacement on a stable map scale while Mars moves around the Sun', async () => {
+  vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue({ scene: new Group() } as GLTF);
+  const mars = new Group();
+  mars.position.set(1.42, -.52, .03);
+  const flight = new MarsFlight(J2000_JD, () => [
+    { name: 'Mars', centre: new Vector3(), mu: 4.28284e13, radius: 3389500 },
+  ]);
+  flight.position.set(159830700, 0, 0);
+  flight.velocity.set(2196, 0, 0);
+  const camera = new PerspectiveCamera(58, 1.42, 1e-9, 20000);
+  camera.up.set(0, 0, 1);
+  const controls = new OrbitControls(camera);
+  const view = await loadFlightView(camera, controls);
+  function frame() {
+    view.update(flight, mars);
+    controls.update();
+    camera.updateMatrixWorld();
+    if (view.mode === 'map') expect(controls.target.equals(mars.position)).toBe(true);
+    const p = flight.position.clone().divideScalar(AU_M).add(mars.position).project(camera);
+    return Math.hypot(p.x, p.y);
+  }
+  frame();
+  view.select('map', flight);
+  const initial = frame();
+  const eye = camera.position.distanceTo(controls.target);
+  flight.position.multiplyScalar(1.08);
+  mars.position.y += .001;
+  expect(frame()).toBeCloseTo(initial * 1.08, 6);
+  expect(camera.position.distanceTo(controls.target)).toBeCloseTo(eye, 12);
+  flight.position.multiplyScalar(2);
+  expect(frame()).toBeLessThan(.9);
+  expect(camera.position.distanceTo(controls.target)).toBeGreaterThan(eye);
+  flight.velocity.negate();
+  const atTurn = frame();
+  flight.position.multiplyScalar(.9);
+  expect(frame()).toBeCloseTo(atTurn * .9, 6);
+  const symbol = view.root.getObjectByName('Arsia position')!;
+  expect(symbol.position.distanceTo(flight.position.clone().divideScalar(AU_M)) * AU_M).toBeLessThan(.001);
+  const arrow = view.root.getObjectByName('Arsia velocity')!;
+  expect(arrow.visible).toBe(true);
+  expect(new Vector3(0, 1, 0).applyQuaternion(arrow.quaternion).x).toBeCloseTo(-1);
+  view.select('ship', flight);
+  frame();
+  expect(arrow.visible).toBe(false);
+
+  flight.position.set(3.671816 * AU_M, -.33 * AU_M, 1.12345 * AU_M);
+  frame();
+  camera.position.sub(controls.target).setLength(32_000 / AU_M).add(controls.target);
+  frame();
+  const line = view.root.children.find(c => c instanceof Line) as Line;
+  expect(line.visible).toBe(true);
+  const end = new Vector3().fromBufferAttribute(line.geometry.attributes.position, line.geometry.drawRange.count - 1);
+  expect(line.localToWorld(end).distanceTo(symbol.getWorldPosition(new Vector3())) * AU_M).toBeLessThan(.001);
+  view.select('map', flight);
+  expect(controls.minDistance).toBeGreaterThan(1);
+  view.select('free', flight);
+  expect(controls.minDistance * AU_M).toBeCloseTo(1.1 * flight.marsRadius);
+  view.dispose();
+});
+
+it('keeps the same true-scale Kite and camera through separation, closure and camera changes', async () => {
+  // The exported carrier geometry is covered by doorClearance.test.ts.
+  vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue({ scene: new Group() } as GLTF);
+  const mars = new Group();
+  mars.position.set(-1.42, .52, .03);
+  const flight = new MarsFlight(J2000_JD, () => [
+    { name: 'Mars', centre: new Vector3(), mu: 4.28284e13, radius: 3389500 },
+    { name: 'Earth', centre: new Vector3(AU_M, 0, 0), velocity: new Vector3(), mu: 3.986e14, radius: 6371000 },
+  ]);
+  const camera = new PerspectiveCamera(58, 1.42, .08e-9, 20000);
+  camera.up.set(0, 0, 1);
+  const controls = new OrbitControls(camera);
+  const view = await loadFlightView(camera, controls);
+  function frame() {
+    view.update(flight, mars);
+    controls.update();
+    camera.updateMatrixWorld();
+  }
+  frame();
+  view.select('bay', flight);
+  for (const action of ['vent', 'open'] as const) {
+    expect(flight.operateBay(action)).toBeNull();
+    flight.advance(400);
+    frame();
+  }
+  const kite = view.root.getObjectByName('Kite')!;
+  expect(kite.scale.x * AU_M).toBeCloseTo(1);
+  expect(kite.visible).toBe(true);
+  expect(view.root.getObjectByName('Retrieval cables')).toBeUndefined();
+  const bow = () => new Vector3(0, 0, 1).applyQuaternion(kite.quaternion)
+    .applyQuaternion(flight.attitude.orientation.clone().invert());
+  const dockedShot = camera.quaternion.clone();
+  expect(bow().z).toBeCloseTo(1);
+  expect(flight.operateBay('deploy')).toBeNull();
+  flight.advance(flight.bay.secondsToEvent + 20);
+  frame();
+  expect(bow().y).toBeCloseTo(-Math.SQRT1_2);
+  expect(camera.quaternion.angleTo(dockedShot)).toBeLessThan(.001);
+  expect(kite.getObjectByName('Kite pitch jets')!.visible).toBe(true);
+  flight.advance(20);
+  frame();
+  expect(bow().y).toBeCloseTo(-1);
+  const aligned = kite.position.clone();
+  const attitude = kite.quaternion.clone();
+  const eye = camera.position.clone();
+  expect(flight.operateBay('launch')).toBeNull();
+  frame();
+  expect(kite.getObjectByName('Kite pitch jets')!.visible).toBe(false);
+  expect(kite.getObjectByName('Kite departure jets')!.visible).toBe(true);
+  expect(kite.position.distanceTo(aligned) * AU_M).toBeLessThan(.001);
+  expect(kite.quaternion.angleTo(attitude)).toBeLessThan(1e-7);
+  expect(camera.position.distanceTo(eye) * AU_M).toBeLessThan(.001);
+  function inFrame(seconds: number) {
+    flight.advance(seconds);
+    frame();
+    expect(kite.visible).toBe(true);
+    for (const z of [-KITE.lengthM / 2, KITE.lengthM / 2]) {
+      const tip = kite.localToWorld(new Vector3(0, 0, z)).project(camera);
+      expect(Math.max(Math.abs(tip.x), Math.abs(tip.y), Math.abs(tip.z))).toBeLessThan(1);
+    }
+  }
+  for (let i = 0; i < 45; i++) {
+    if (i === 15) {
+      camera.aspect = 390 / 844;
+      camera.updateProjectionMatrix();
+    }
+    inFrame(1);
+  }
+  expect(kite.getObjectByName('Kite departure jets')!.visible).toBe(false);
+  expect(flight.operateBay('close')).toBeNull();
+  for (const seconds of [6, 6, 50]) inFrame(seconds);
+  expect(flight.bay.doors).toBe(0);
+  camera.aspect = 1.42;
+  camera.updateProjectionMatrix();
+  view.select('kite', flight);
+  flight.advance(30);
+  frame();
+  expect(controls.target.distanceTo(kite.getWorldPosition(new Vector3())) * AU_M).toBeLessThan(.001);
+  view.select('bay', flight);
+  frame();
+  expect(controls.target.distanceTo(kite.getWorldPosition(new Vector3())) * AU_M).toBeGreaterThan(200);
+  view.select('map', flight);
+  frame();
+  expect(kite.visible).toBe(false);
+  expect(view.root.children.filter(object => object instanceof Line && object.visible)).toHaveLength(2);
+  // Kite still orbits Mars when Arsia arrives at Earth. Fit the destination
+  // and use only the Kite samples recorded in its new frame of reference.
+  flight.startNavigation('Earth');
+  const { orbit, target, kiteTrail } = flight.pilot!;
+  flight.position.copy(target.centre).add(new Vector3(orbit.radius, 0, 0));
+  kiteTrail.push(flight.kite!.position.clone().sub(target.centre).add(new Vector3(1000, 0, 0)));
+  frame();
+  expect(camera.position.distanceTo(controls.target) * AU_M).toBeLessThan(6 * orbit.radius);
+  const path = view.root.getObjectByName('Kite trail') as Line;
+  expect(path.geometry.drawRange.count).toBe(2);
+  expect(path.geometry.attributes.position.getX(0) * AU_M).toBeCloseTo(1000, 3);
+  view.dispose();
+});
+
+it('follows the moving target and its equatorial orbit through approach, capture and reset', async () => {
+  vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue({ scene: new Group() } as GLTF);
+  const mars = new Group();
+  mars.position.set(1.42, -.52, .03);
+  const target = {
+    name: 'Earth', centre: new Vector3(-2 * AU_M, .53 * AU_M, 0), velocity: new Vector3(34_000, 0, 0),
+    radius: 6371000, mu: 3.986e14,
+  };
+  const field = () => [{ name: 'Mars', centre: new Vector3(), mu: 4.28284e13, radius: 3389500 }, target];
+  let flight = new MarsFlight(J2000_JD, field);
+  const camera = new PerspectiveCamera(58, 1.42, 1e-9, 20000);
+  camera.up.set(0, 0, 1);
+  const controls = new OrbitControls(camera);
+  const view = await loadFlightView(camera, controls);
+  function frame() {
+    view.update(flight, mars);
+    controls.update();
+    camera.updateMatrixWorld();
+    return camera.position.distanceTo(controls.target) * AU_M;
+  }
+  frame();
+  view.select('map', flight);
+  const initial = frame();
+
+  flight.startNavigation('Earth');
+  const pilot = flight.pilot!;
+  const { orbit } = pilot;
+  expect(frame()).toBeGreaterThan(2 * AU_M);
+  const worldTarget = () => mars.position.clone().addScaledVector(target.centre, 1 / AU_M);
+  expect(controls.target.distanceTo(worldTarget()) * AU_M).toBeLessThan(.001);
+  const ring = view.root.getObjectByName('Target orbit') as Line;
+  const arrow = view.root.getObjectByName('Arsia velocity')!;
+  const trail = view.root.getObjectByName('Arsia trail') as Line;
+  expect(ring.visible).toBe(true);
+  expect(ring.getWorldPosition(new Vector3()).distanceTo(worldTarget()) * AU_M).toBeLessThan(.001);
+  expect(new Vector3(0, 0, 1).applyQuaternion(ring.quaternion).distanceTo(orbit.normal)).toBeLessThan(1e-8);
+  expect(ring.scale.x * AU_M).toBeCloseTo(orbit.radius);
+
+  const radial = new Vector3(orbit.radius, 0, 0).projectOnPlane(orbit.normal).setLength(orbit.radius);
+  const tangent = orbit.normal.clone().cross(radial).setLength(3075);
+  flight.position.copy(target.centre).add(radial);
+  flight.velocity.copy(target.velocity).add(tangent);
+  pilot.trail.push(radial.clone().addScaledVector(tangent, -15));
+  const approach = frame();
+  expect(approach).toBeLessThan(6 * orbit.radius);
+  expect(new Vector3(0, 1, 0).applyQuaternion(arrow.quaternion).distanceTo(tangent.clone().normalize())).toBeLessThan(1e-8);
+  expect(trail.geometry.drawRange.count).toBe(2);
+  const prior = new Vector3().fromBufferAttribute(trail.geometry.attributes.position, 0).multiplyScalar(AU_M);
+  expect(prior.distanceTo(tangent.clone().multiplyScalar(-15))).toBeLessThan(.01);
+
+  pilot.stop('In orbit', true);
+  target.centre.y -= 4e7;
+  flight.position.copy(target.centre).add(radial);
+  mars.position.x += .002;
+  expect(frame()).toBeCloseTo(approach, 2);
+  expect(controls.target.distanceTo(worldTarget()) * AU_M).toBeLessThan(.001);
+  expect(ring.visible).toBe(true);
+  expect(arrow.visible).toBe(true);
+  expect(flight.velocity.equals(target.velocity.clone().add(tangent))).toBe(true);
+
+  flight.velocity.copy(target.velocity);
+  flight.startNavigation('Earth', 'brake');
+  frame();
+  expect(ring.visible).toBe(false);
+  expect(arrow.visible).toBe(false);
+  flight.startNavigation('Earth');
+  flight.stopNavigation();
+  frame();
+  expect(ring.visible).toBe(true);
+  flight.startNavigation('Earth');
+  frame();
+  expect(ring.visible).toBe(true);
+  expect(trail.geometry.drawRange.count).toBe(2);
+  flight = new MarsFlight(J2000_JD, field);
+  expect(frame()).toBeCloseTo(initial, 2);
+  expect(controls.target.distanceTo(mars.position) * AU_M).toBeLessThan(.001);
+  expect(ring.visible).toBe(false);
+  view.dispose();
+});

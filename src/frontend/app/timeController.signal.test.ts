@@ -30,6 +30,22 @@ function fixture(signal?: AbortSignal) {
 }
 
 describe('time controller runtime listener ownership', () => {
+  it('flight advances only the shared clock and restores the original time controls', () => {
+    const { time, state, timeScale, timeScaleValue } = fixture();
+    time.setFlightRate(10);
+    expect(timeScale).toHaveProperty('disabled', true);
+    time.advanceLocalTime(1);
+    expect(state.julianDate).toBe(10);
+    time.setFlightRate(600);
+    state.paused = false;
+    time.advanceLocalTime(1);
+    expect(state.julianDate).toBeCloseTo(10 + 600 / 86400, 10);
+    expect(timeScaleValue.textContent).toBe('Flight 600×');
+    expect(() => time.setFlightRate(-1)).toThrow();
+    time.setFlightRate(null);
+    expect(state.timeScaleDaysPerSec).toBe(2);
+    expect(timeScale).toHaveProperty('disabled', false);
+  });
   it('legacy omitted signal preserves Now state/date/callback order and default arrival offset', () => {
     const f = fixture(); f.nowTime.dispatchEvent(new Event('click'));
     expect(f.jumps).toEqual([{ julianDate: 25, timeScaleDaysPerSec: 2, timeScaleDirty: false,

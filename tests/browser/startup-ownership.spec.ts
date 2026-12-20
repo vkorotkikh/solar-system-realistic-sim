@@ -347,7 +347,7 @@ async function ownStartup(page: Page, mode: Mode, baseURL: string) {
       return Reflect.apply(fetch, this, [input, options]);
     };
     window.addEventListener('unhandledrejection', event => c.unhandled.push(event.reason?.message ?? String(event.reason)));
-    // Ground controls use AbortSignal, whose native cleanup bypasses removeEventListener.
+    // Ground and flight controls use AbortSignal, whose native cleanup bypasses removeEventListener.
     // Match the canvas, callback and capture flag so either path retires each binding once.
     type KeyBinding = { canvas: HTMLCanvasElement; listener: EventListenerOrEventListenerObject; capture: boolean };
     const keys = new Set<KeyBinding>();
@@ -451,7 +451,7 @@ test('healthy actual startup accepts the shared catalog and unload retires acqui
     expect(owned.held).toEqual({ catalog: 1, solar: 1 }); expect(catalog.accepted).toBe(true); expect(catalog.sourceCount).toBe(100000);
     expect(active.phaseFetches).toBe(2); expect(active.phaseAborts).toBe(0); expect(active.catalogStatus).toContain('100,000 stored rows');
     expect(active.recoveryHidden).toBe(true); expect(active.playDisabled).toBe(false); expect(active.range).not.toBe('Range · —');
-    expect(active.keyAdds - active.keyRemoves).toBe(2); // viewport and Earth ground controls
+    expect(active.keyAdds - active.keyRemoves).toBe(3); // viewport, Earth ground and flight controls
     expect(active.renders).toBeGreaterThan(2); expect(owned.errors).toEqual([]); expect(active.unhandled).toEqual([]);
     expect(active.workersCreated).toBeLessThanOrEqual(3); // first worker and at most two restarts
     expect(active.initPosts).toBe(active.workersCreated);

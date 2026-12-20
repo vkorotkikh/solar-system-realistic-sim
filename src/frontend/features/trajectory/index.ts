@@ -119,6 +119,7 @@ interface MissionOptions {
   maxAssists?: number;
   ephemerisProvider?: string;
   payloadMassKg?: number;
+  vehicleId?: string;
   prograde?: boolean;
 }
 
@@ -339,6 +340,7 @@ export function createTrajectoryClient({
         max_assists: options.maxAssists,
         ephemeris_provider: options.ephemerisProvider ?? 'auto',
         payload_mass_kg: options.payloadMassKg,
+        vehicle_id: options.vehicleId,
         prograde: options.prograde ?? true
       }),
       signal: controller.signal

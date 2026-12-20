@@ -63,7 +63,8 @@ test.describe('native Chromium tab zoom', () => {
         await expect(panel).toHaveAttribute('role', 'dialog');
         await expect(panel).toHaveAttribute('aria-modal', 'true');
         expect(await canvas.evaluate((element) => Boolean(element.closest('[inert]')))).toBe(true);
-        for (const summary of await panel.locator('details > summary').all()) {
+        // Enter on the hidden pilot's nested summary would toggle the still-focused flight panel.
+        for (const summary of await panel.locator('.panel-disclosure > summary').all()) {
           if (!await summary.evaluate((element) => element.parentElement instanceof HTMLDetailsElement && element.parentElement.open)) {
             await summary.focus();
             await summary.press('Enter');
@@ -79,6 +80,7 @@ test.describe('native Chromium tab zoom', () => {
             && !element.matches(':disabled') && element.getClientRects().length > 0
             && getComputedStyle(element).visibility !== 'hidden')
           .map((element) => element.id || `${element.tagName}:${element.textContent?.trim()}`));
+        expect(stops).toContain('flight-launch');
         expect(stops).toContain('trigger-agn-shockwave');
         expect(new Set(stops).size).toBe(stops.length);
         await panel.locator('#panel-close').focus();

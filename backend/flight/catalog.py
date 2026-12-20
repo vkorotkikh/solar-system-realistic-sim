@@ -130,7 +130,13 @@ def _shipped_catalog() -> dict[str, Vehicle]:
 
 
 def get_vehicle(vehicle_id: str) -> Vehicle:
-    """A vehicle from the shipped catalog, which is loaded and checked once per process."""
+    """Load a catalog entry or an explicitly registered, geometry-derived vehicle."""
+    if vehicle_id == "battlecruiser-heavy-v3":
+        # Build the fictional ship only when requested. The shipyard owns its
+        # mass properties, tank geometry and thrust, so no second catalog can drift.
+        from shipyard.Martian import arsia
+
+        return arsia.vehicle()
     try:
         return _shipped_catalog()[vehicle_id]
     except KeyError:

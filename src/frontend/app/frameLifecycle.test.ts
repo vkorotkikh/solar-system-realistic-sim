@@ -32,23 +32,51 @@ function harness(stages: FrameStage[], initiallyHidden = false) {
   };
 }
 
-function clockStage() {
+function clockStage(flight = false) {
   const simState = { julianDate: 2451545, timeScaleDaysPerSec: 120, timeScaleDirty: false, paused: false };
   const time = createTimeController({
     dom: {}, simState, minTimeScale: -120, maxTimeScale: 120,
     currentJulianDate: () => 2451545, formatJulianAsDate: String
   });
   const deltas: number[] = [];
+  if (flight) time.setFlightRate(10);
   const stage: FrameStage = {
-    name: 'time', run: ({ deltaSeconds }) => {
+    name: 'time', run: ({ deltaSeconds, foregroundSeconds }) => {
       deltas.push(deltaSeconds);
-      time.advanceLocalTime(deltaSeconds);
+      time.advanceLocalTime(deltaSeconds, foregroundSeconds);
     }
   };
   return { stage, simState, deltas };
 }
 
 describe('active frame lifecycle', () => {
+  it('accumulates one minute at 60 fps to within a Julian date tick in flight', () => {
+    const { stage, simState } = clockStage(true);
+    const app = harness([stage]); app.loop.start();
+    for (let i = 0; i <= 3600; i++) app.frame(i * 1000 / 60);
+    expect(Math.abs((simState.julianDate - 2451545) * 86400 - 600)).toBeLessThan(.000041);
+    app.loop.dispose();
+  });
+
+  it('keeps a 10× flight on time at 4 fps, without catching up a hidden tab or a long stall', () => {
+    const { stage, simState, deltas } = clockStage(true);
+    const app = harness([stage]); app.loop.start();
+    const elapsed = () => (simState.julianDate - 2451545) * 86400;
+    for (let i = 0; i <= 20; i++) app.frame(250 * i);
+    expect(elapsed()).toBeCloseTo(50, 3);
+    expect(Math.max(...deltas)).toBe(.1);
+    app.visibility.setHidden(true);
+    app.visibility.setHidden(false);
+    app.frame(65000);
+    expect(elapsed()).toBeCloseTo(50, 3);
+    app.frame(125000);
+    expect(elapsed()).toBeCloseTo(60, 3);
+    simState.paused = true;
+    app.frame(125250);
+    expect(elapsed()).toBeCloseTo(60, 3);
+    app.loop.dispose();
+  });
+
   it('bounds a 60-second foreground stall to 100 ms, without later catch-up', () => {
     const { stage, simState, deltas } = clockStage();
     const app = harness([stage]); app.loop.start();

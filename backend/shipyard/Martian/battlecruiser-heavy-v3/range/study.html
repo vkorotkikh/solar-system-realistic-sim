@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Arsia · Railgun range in 2126</title>
+<style>
+:root{color-scheme:dark;--muted:#a3b5c6;--line:#2a3b4a;--hot:#ff995f;--cyan:#82dedb;--mono:ui-monospace,Consolas,"Liberation Mono",monospace}
+*{box-sizing:border-box}
+body{background:#080e15;color:#e8eff5;margin:0;font:16px/1.6 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main,nav{width:min(860px,92%);margin:auto}
+nav,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+nav{padding:19px 0;border-bottom:1px solid var(--line);font-size:14px}
+nav strong{letter-spacing:.22em}
+nav a:first-of-type{margin-left:auto}
+nav a{margin-left:10px;text-decoration:none}
+main{padding:42px 0 64px}
+small,figcaption{font:12px/1.5 var(--mono);color:var(--hot);text-transform:uppercase;letter-spacing:.11em}
+h1,h2,h3{line-height:1.17;letter-spacing:-.03em;text-wrap:balance}
+h1{font-size:clamp(32px,5vw,50px);margin:.18em 0 .42em}
+h2{font-size:28px;margin:8px 0 20px}
+h3{font-size:20px;margin-top:1.5em}
+p{max-width:78ch;color:#c0cfdd}
+strong{color:#f2f7fb}
+a{color:var(--cyan);text-underline-offset:3px}
+a:hover{color:#fff}
+section{border-top:1px solid var(--line);margin-top:36px;padding-top:28px}
+figure{margin:25px 0 18px;padding:24px;border:1px solid #304352;border-radius:9px;background:#0d1722}
+figure .row{color:var(--muted);font-size:14px}
+canvas,input{width:100%;display:block;touch-action:pan-y}
+canvas{height:236px;cursor:crosshair;margin:12px 0 6px}
+input{accent-color:var(--hot);margin:0;height:34px;cursor:pointer}
+label{color:var(--muted)}
+output{color:white;font-family:var(--mono)}
+table{width:100%;border-collapse:collapse;text-align:right;font-size:15px}
+th,td{padding:9px 6px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:500;font-size:14px}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+th:last-child,td:last-child{padding-right:0}
+td{font-family:var(--mono)}
+figure th[scope=row]{font-weight:650}
+.note{font-size:14px;color:var(--muted)}
+figure .note{margin-bottom:0}
+.choices{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+select{border:1px solid #405967;background:#121f2c;color:white;padding:6px;font:inherit;border-radius:5px}
+code{font-family:var(--mono);color:var(--cyan);font-size:.95em}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:4px}
+@media(max-width:560px){
+  body{font-size:15px}main{padding-top:26px}figure{padding:14px}canvas{height:190px}
+  th,td{font-size:12px;padding:8px 3px}nav{font-size:12px;gap:4px}nav a{margin-left:5px}
+  figure .row{font-size:13px}.choices{gap:6px}
+}
+@media(max-width:410px){
+  .choices{display:grid;grid-template-columns:1fr 1fr;width:100%;gap:4px 12px}
+  .choices label{grid-row:1}
+  small{letter-spacing:.06em;font-size:11px}
+}
+@media(max-width:365px){th,td{font-size:11px}figure{padding:10px}}
+</style>
+</head>
+<body>
+<nav><strong>ARSIA</strong><a href="range.html#accuracy">Gunnery range ↗</a><a href="range.html#defence">Point defence ↗</a></nav>
+<main>
+<small>Heavy V3 &nbsp; / &nbsp; 2126 simulation study</small>
+<h1>How far can Arsia hit a moving target?</h1>
+<p>At <strong>25 km/s</strong>, a round covers 100 km in four seconds. With an 11 m target radius and an 80% threshold for automatic fire, the estimated effective range is <strong>152 km for Echo, 99 km for Talon and 57 km for Vega</strong>. The difference comes from uncertainty in how each target will move.</p>
+<figure>
+  <div class="row">
+    <figcaption>Hit probability by distance</figcaption>
+    <div class="choices">
+      <label for="speed">Speed</label>
+      <select id="speed"><option value="5000">5 km/s</option><option value="12000">12 km/s</option><option selected value="25000">25 km/s</option></select>
+      <label for="scatter">Scatter</label>
+      <select id="scatter"><option value="5">5 µrad</option><option value="10">10 µrad</option><option selected value="20">20 µrad</option><option value="50">50 µrad</option><option value="100">100 µrad</option></select>
+    </div>
+  </div>
+  <canvas id="plot" role="img" aria-label="Probability falls with distance. The dashed line marks 80 percent. The table gives each crossing and the values at the selected distance."></canvas>
+  <div class="row"><label for="distance">Distance from release</label><output id="flight" for="speed distance"></output></div>
+  <input id="distance" type="range" min="1" max="250" value="100">
+  <table aria-label="Predicted outcomes at the selected distance">
+    <thead><tr><th>Drone</th><th>Hit chance</th><th>50% radius</th><th>80% range</th></tr></thead>
+    <tbody id="estimates"></tbody>
+  </table>
+  <p class="note">Move the distance slider to inspect the curves. Each ends after ten seconds of flight. The 50% radius encloses half the modelled impacts. Changing these settings leaves the exercise alone.</p>
+</figure>
+<p>Three limits matter in the <a href="range.html#accuracy">training range</a>. The ship can <strong>track to 500 km</strong>. It follows a free round for ten seconds, which gives a <strong>250 km travel cap</strong> at 25 km/s in the launch frame. <strong>Effective range</strong> ends earlier, where the hit estimate drops below 80%. In an ideal vacuum without external forces, a missed round would coast indefinitely.</p>
+<section>
+<small>01 &nbsp; / &nbsp; Measurements</small>
+<h2>What present experiments tell us</h2>
+<p>The old 290 m/s setting slowed the short practice scene. Actual tests already reach kilometres per second. On 31 January 2008, <a href="https://www.navsea.navy.mil/Media/Images/igphoto/2002572121/">the US Navy recorded 2.52 km/s and 10.64 MJ</a> for one shot at Dahlgren. A <a href="https://www.onr.navy.mil/media-center/news-releases/navy-sets-new-world-record-latest-electromagnetic-railgun-demo">separate demonstration in 2010</a> reached 33 MJ. That report gives no speed specific to the 33 MJ shot.</p>
+<p>Japan’s <a href="https://www.mod.go.jp/atla/research/ats2025/pdf_oral_matl/1111_1545_s11.pdf#page=7">ATLA review in 2025</a> lists a speed of at least 2.3 km/s and endurance of at least 200 shots as separate milestones in earlier 40 mm research. The sea trial images show hits but give no statistical distribution of misses. Arsia’s 40 mm point defence cannons are separate fictional weapons.</p>
+<p>Payload matters. In <a href="https://arxiv.org/pdf/1612.04143#page=3">ISL experiments</a>, two roughly 1.3 kg launch packages reached 1,230 and 1,225 m/s. A different 450 g package reached 2,450 m/s. Two similar shots give too little information to establish a speed tolerance.</p>
+<h3>What counts as an accuracy measurement?</h3>
+<p>In <a href="https://www.govinfo.gov/content/pkg/GOVPUB-D101-PURL-gpo822/pdf/GOVPUB-D101-PURL-gpo822.pdf#page=14">US Army report ARL-TR-2392, section 1.5</a>, a target at 40 m showed 0.64 mil of horizontal and 2.73 mil of vertical dispersion. With the report’s 1-in-1,000 convention, those correspond to 25.6 mm and 109.2 mm. The vertical component was dominated by aerodynamic effects. Extrapolating that group to a vacuum would carry an atmospheric error into space.</p>
+<p>A <a href="https://www.mdpi.com/2073-8994/17/3/404">2025 small-scale study</a> used a target at 1 m, with three shots per condition. Its average radial distance from a group centre measures a different quantity from the per-axis standard deviation used here. The US Navy’s <a href="https://www.onr.navy.mil/media-center/news-releases/navy-targets-new-world-record-electromagnetic-railgun-demonstration">5 m circular error probable</a> was a goal for a guided projectile.</p>
+<p>Optical pointing is a separate measurement too. <a href="https://www.jpl.nasa.gov/missions/arcsecond-space-telescope-enabling-research-in-astrophysics-asteria/">JPL’s ASTERIA</a> held its image steadier than 0.5 arcsecond RMS over 20 minutes, equivalent to about 2.4 µrad at that threshold. Image stability alone cannot tell us the release angle or where a moving target will be seconds later.</p>
+</section>
+<section>
+<small>02 &nbsp; / &nbsp; A century of change</small>
+<h2>Three scenarios for 2126</h2>
+<p>Take 2.52 km/s as a demonstrated benchmark available in 2026. What constant annual increase would bring it to each scenario by 2126? The rates below use <code>(speed / 2.52)<sup>1/100</sup> − 1</code>, with speed in km/s. They express the size of the advance. The published trials use different masses and conditions, so they cannot establish a historical growth rate.</p>
+<table aria-label="Century scenarios at 20 microradians">
+<thead><tr><th>Speed</th><th>Annual gain</th><th>Energy</th><th>100 km</th><th>Echo at 80%</th></tr></thead>
+<tbody>
+<tr><td>5 km/s</td><td>0.69%</td><td>30 GJ</td><td>20 s</td><td>33.4 km</td></tr>
+<tr><td>12 km/s</td><td>1.57%</td><td>172.8 GJ</td><td>8.33 s</td><td>78.6 km</td></tr>
+<tr><td>25 km/s</td><td>2.32%</td><td>750 GJ</td><td>4 s</td><td>152.4 km</td></tr>
+</tbody>
+</table>
+<p class="note">All three use Arsia’s 2,400 kg practice round and 20 µrad scatter per axis. Ideal transit times start at release. The 5 km/s scenario would need twice the simulated lifetime to cover 100 km.</p>
+<p><strong>The biggest leap is energy.</strong> With a mass of 2,400 kg and a speed of 25,000 m/s in the ship’s pre-release frame, kinetic energy ½mv² is 750 GJ. That is about 22,700 times the 2010 demonstration. Momentum is 60 million kg·m/s. For perspective, <a href="https://ntrs.nasa.gov/citations/20230000707">NASA’s DART</a> struck Dimorphos with 10.94 GJ after spaceflight. Its 6.1449 km/s was an encounter speed.</p>
+<p>Arsia uses the most ambitious scenario to keep a 100 km crossing to four seconds. The range applies recoil and removes the departing mass. It assumes the launch energy is available and omits electrical losses, heat rejection, wear and structural loads. The 2.00 s violet charge and separate 0.05 s launch stroke are <a href="views/range-discharge.webm">animation timings</a>. They add 2.05 s to the target’s motion time. At 100 km, 6.05 seconds elapse between pressing Fire and the round reaching the target distance.</p>
+<h3>How much would precision need to improve?</h3>
+<p>As a sensitivity test, suppose a fictional starting system had 100 µrad of scatter per axis. Reaching 20 µrad in 100 years would require a fivefold improvement, about a 1.60% reduction per year. Neither endpoint is a measured present-day vacuum tolerance. At 25 km/s this change moves Echo’s 80% range from 59.2 to 152.4 km. Tightening it another fourfold to 5 µrad only reaches 166.4 km. Vega gains less than 1 km in that last step because uncertainty in its motion dominates.</p>
+</section>
+<section>
+<small>03 &nbsp; / &nbsp; Model and checks</small>
+<h2>Where the shots land</h2>
+<p>The range knows each drone’s scripted path. It adds an assumed error on two axes across the line of sight. Each axis combines 0.35 m of position noise, angular scatter and residual uncertainty about the drone’s motion. For distance <i>d</i> in metres, free flight time <i>t</i> in seconds, angular scatter <i>θ</i> in radians and motion uncertainty <i>a</i> in m/s², the model uses</p>
+<p><code>σ² = 0.35² + (θ d)² + [½ a (t + 2.05)²]²</code></p>
+<p>The three values of <i>a</i> are 0.16 for Echo, 0.32 for Talon and 0.64 for Vega. At 100 km, each microradian contributes 0.10 m of lateral shift. Echo’s independent error terms at 25 km/s are 0.35 m, 2.00 m and 2.928 m. Together they give <strong>σ = 3.56 m</strong> per axis.</p>
+<p>With independent, centred Gaussian errors of equal size on both axes, the radial distance follows a Rayleigh distribution. Half the shots fall within <code>σ √(2 ln 2)</code>. An 11 m target radius gives a hit estimate of <code>1 − exp(−11² / (2σ²))</code>. The 80% threshold corresponds to σ of about 6.13 m. The model omits systematic sight offsets, changes in release speed and correlated errors.</p>
+<p>The simulation applies a repeatable pattern of angular offsets to the rendered mount. A round inherits motion at release and coasts. The game tests each travelled segment against the moving drone. The probability display never directly awards a hit. A deterministic check near the threshold gave 204 hits in 255 trials on each track, as expected for this sampling pattern. That checks agreement with the model only.</p>
+<p>In the <a href="range.html#accuracy">range</a>, enable <strong>Automatic fire</strong> to use the 80% rule. The selected battery needs a lock and a clear result from any previous shot at that drone. Sustained fire on one side can rotate the hull past the mount’s ±8° travel. Switch batteries early or reset the exercise. These controls affect only the trainer.</p>
+</section>
+</main>
+<script type="module">import './range/study.mjs';</script>
+</body>
+</html>
