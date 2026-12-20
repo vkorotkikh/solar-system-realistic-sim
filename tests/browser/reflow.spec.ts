@@ -6,6 +6,10 @@ for(const [width,height] of [[195,422],[320,568],[390,844],[844,390],[1100,800],
     await page.evaluate(()=>window.__uiFixture.setSolarStatus('Sun: procedural fallback (solar server not reachable at https://very-long-solar-backend-name.example:9443/'+ 'longsegment'.repeat(20)+')'));
     if(width<=1100)await page.locator('#panel-toggle').click();
     await page.locator('.panel-disclosure').evaluateAll(nodes=>nodes.forEach(node=>(node as HTMLDetailsElement).open=true));
+    // The fixture has no WebGL ship. Exercise the launch controls and all
+    // conditional pilot controls together so none drops out of the reach audit.
+    await page.locator('#pilot, #flight-steer, #flight-diagnostics')
+      .evaluateAll(nodes => nodes.forEach(node => (node as HTMLElement).hidden = false));
     const geometry=await page.evaluate(()=>{const panel=document.getElementById('control-panel')!;const rect=panel.getBoundingClientRect();return {root:document.documentElement.scrollWidth-innerWidth,panel:panel.scrollWidth-panel.clientWidth,right:rect.right};});
     expect(geometry.root).toBeLessThanOrEqual(1);expect(geometry.panel).toBeLessThanOrEqual(1);
     if(width>=320 && width<=1100)expect(width-geometry.right).toBeGreaterThanOrEqual(24);

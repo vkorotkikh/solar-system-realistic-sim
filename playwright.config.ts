@@ -41,11 +41,11 @@ export default defineConfig({
     command: vite(port),
     url: `http://127.0.0.1:${port}`,
     reuseExistingServer: false,
-    env: { VITE_BACKEND_ORIGIN: 'http://127.0.0.1:9142' },
+    env: { VITE_BACKEND_ORIGIN: 'http://127.0.0.1:9142', E2E_CACHE_PORT: String(port) },
   }, {
     command: vite(observedPort),
     url: `http://127.0.0.1:${observedPort}`,
     reuseExistingServer: false,
-    env: { VITE_BACKEND_ORIGIN: 'http://127.0.0.1:9142', VITE_SOLAR_OBSERVED_PFSS: '1' },
+    env: { VITE_BACKEND_ORIGIN: 'http://127.0.0.1:9142', VITE_SOLAR_OBSERVED_PFSS: '1', E2E_CACHE_PORT: String(observedPort) },
   }],
 });
