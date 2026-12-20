@@ -10,7 +10,7 @@
 - [GLB](models/battlecruiser-heavy-v3.glb) includes materials and named components. Its root turns the keel upright for glTF.
 - [OBJ](models/battlecruiser-heavy-v3.obj) has one group per part copy in the simulator's body frame. Coordinates are in metres, with the nozzle plane at zero and the bow at +Z.
 - [Parts inspector](views/shipyard.html) shows the solids, mass estimates and adjustable sections. Press P to hide or restore the panels.
-- [Deck 16](plans/deck-16.svg) shows command and control. All 32 sheets use the same geometry as the 3D model.
+- [Deck 16](plans/deck-16.svg) shows command and control. The 32 offline sheets describe the original circular layout. See the [command hall](#command-hall) for the flight model.
 - [Aft view at 1 g](views/flight-exhaust.png) shows all four drives from behind. Open [Stern](index.html#stern) and switch between **Coast** and a burn to compare the exhaust at different settings.
 - Compare [one hour at 15 g](views/flight-burn.png) with [190 seconds on coast](views/flight-coast.png). Both views use the flight renderer with fixed inspection lights. The emitter panels cool gradually after cutoff, while the steering jets respond to the direction of the commanded torque.
 - [Bow](index.html#bow) looks into the six ports on the upper trapezoidal face. [Forecastle](index.html#forecastle) shows their depth, the sheltered sensor trunk and lower section.
@@ -58,7 +58,7 @@ The hull finish uses keyed joints, recessed fasteners, removable service covers 
 
 The [four casings](index.html#stern) fit the engine cores and water tanks. Across either transverse axis, each casing is about 45 m wide near its aft end and 23 m wide where it joins the diagonal rib. The outboard edges of the angled collars project farther aft. About 16 to 19.5 m of each nozzle remains exposed. The four engine axes stay parallel.
 
-The pressure vessel holds 32 circular floors, each 44 m across. The stack runs from 296 m to 408 m above the nozzle plane, with 3.5 m between floors and a 0.16 m slab. Deck 01 is forward, Deck 32 aft. The floors are perpendicular to the thrust axis. Two lift cars share Arsia’s central trunk. A ring corridor connects eight sectors. Each of the ten quarters decks has 68 triple bunks, giving 2,040 berths including Marines and reconnaissance personnel.
+The offline plans show 32 circular floors inside a 44 m pressure vessel. The stack runs from 296 m to 408 m above the nozzle plane, with 3.5 m between floors and a 0.16 m slab. Deck 01 is forward, Deck 32 aft. The floors are perpendicular to the thrust axis. Two lift cars share Arsia’s central trunk. A ring corridor connects eight sectors. Each of the ten quarters decks has 68 triple bunks, giving 2,040 berths including Marines and reconnaissance personnel.
 
 | Decks | Use |
 | --- | --- |
@@ -73,7 +73,17 @@ The pressure vessel holds 32 circular floors, each 44 m across. The stack runs f
 | 27–29 | Fabrication and repair |
 | 30–32 | Hangar support |
 
-For the next deck pass the intended footprint is rectangular, with one three-level command information centre suspended inside an open volume. The current deck views still show the circular layout.
+## Command hall
+
+Run `npm run dev:full` from the repository root and [board Deck 16](http://127.0.0.1:5173/?flight=arsia&aboard=walk&deck=16). Walk forward from the lift with **W**, then drag to look up as you clear the first hatch. A grated bridge leads into the enclosed combat information center (CIC). The hall is 23.3 m wide, about 2½ times the width of the 9.2 m CIC.
+
+[![Looking up at both crossings from the entrance](views/cic-axis.jpg)](views/cic-axis.jpg)
+
+The near crossing leads to [Deck 14 triage](http://127.0.0.1:5173/?flight=arsia&aboard=walk&deck=14) on the upper right. The far crossing leads to [Deck 15 refuge control](http://127.0.0.1:5173/?flight=arsia&aboard=walk&deck=15) on the left. Select a deck to start at its lift. Each level uses the same open hall with a square outer floor plan and seven side rooms.
+
+[Bridge approach](views/cic-entry.jpg) · [View down from Deck 15](views/cic-atrium.jpg) · [Inside the CIC](views/cic-watch.jpg)
+
+The flight deck stack, floor plans and walk view include the new layout. The console graphics are illustrative. The 1.2 m service recess under the bridge is a visual estimate. Its clearance above Deck 17 still needs to be reconciled with the offline engineering plans.
 
 ## Rear hangar
 
