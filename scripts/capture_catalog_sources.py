@@ -16,17 +16,18 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from catalog_sources import SOURCE_DIR, SourceStore, json_bytes, publish_directory, request_url
-from fetch_jpl_sbdb import SBDB_API_URL, phase1_query_params
+from fetch_jpl_sbdb import SBDB_API_URL, kuiper_query_params, phase1_query_params
 import generate_moon_ephemeris as moon
 
 
 def requests():
-    yield SBDB_API_URL, phase1_query_params()
+    yield "asteroids", SBDB_API_URL, phase1_query_params()
+    yield "kuiper", SBDB_API_URL, kuiper_query_params()
     for target in moon.TARGETS:
         for start in (moon.COVERAGE_START_JD, moon.COVERAGE_START_JD + target.source_step_days / 2):
             while start <= moon.COVERAGE_END_JD:
                 stop = min(start + target.source_step_days * 19_999, moon.COVERAGE_END_JD)
-                yield moon.HORIZONS_API_URL, moon._query_params(target, start, stop, target.source_step_days)
+                yield "moons", moon.HORIZONS_API_URL, moon._query_params(target, start, stop, target.source_step_days)
                 start += target.source_step_days * 20_000
 
 
@@ -35,10 +36,8 @@ def capture(directory: Path, kind: str) -> None:
     manifest = json.loads(manifest_path.read_bytes()) if manifest_path.exists() else {
         "schemaVersion": 1, "responses": {},
     }
-    for endpoint, params in requests():
-        if kind == "asteroids" and endpoint != SBDB_API_URL:
-            continue
-        if kind == "moons" and endpoint == SBDB_API_URL:
+    for request_kind, endpoint, params in requests():
+        if kind not in ("all", request_kind):
             continue
         url = request_url(endpoint, params)
         key = hashlib.sha256(url.encode("ascii")).hexdigest()
@@ -61,7 +60,9 @@ def capture(directory: Path, kind: str) -> None:
         if endpoint == SBDB_API_URL:
             if payload.get("signature", {}).get("source") != "NASA/JPL SBDB (Small-Body DataBase) Query API":
                 raise ValueError(f"unexpected SBDB signature: {payload.get('signature')}")
-            if len(payload.get("data", [])) != int(params["limit"]):
+            # A query without a row limit must return every row the database matched.
+            expected_rows = int(params["limit"]) if "limit" in params else int(payload.get("count", -1))
+            if len(payload.get("data", [])) != expected_rows:
                 raise ValueError("incomplete SBDB source population")
         elif payload.get("signature", {}).get("source") != "NASA/JPL Horizons API" or "$$EOE" not in payload.get("result", ""):
             raise ValueError("incomplete Horizons source response")
@@ -81,6 +82,6 @@ def capture(directory: Path, kind: str) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-dir", type=Path, default=SOURCE_DIR)
-    parser.add_argument("--kind", choices=("all", "asteroids", "moons"), default="all")
+    parser.add_argument("--kind", choices=("all", "asteroids", "kuiper", "moons"), default="all")
     args = parser.parse_args()
     capture(args.source_dir, args.kind)

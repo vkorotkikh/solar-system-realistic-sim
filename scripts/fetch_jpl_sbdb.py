@@ -24,6 +24,14 @@ def phase1_query_params() -> dict[str, str]:
     }
 
 
+KUIPER_SBDB_FIELDS = "spkid,full_name,H,diameter,albedo,e,a,i,om,w,ma,per,epoch,class,condition_code,sats"
+
+
+def kuiper_query_params() -> dict[str, str]:
+    """Every trans-Neptunian object JPL lists; build_kuiper_catalog.py does the selecting."""
+    return {"fields": KUIPER_SBDB_FIELDS, "sb-kind": "a", "sb-class": "TNO", "sort": "spkid", "full-prec": "true"}
+
+
 if __name__ == "__main__":
     sys.exit("The legacy SBDB preview is retired. Use: "
              "python3 scripts/build_asteroid_phase1_dataset.py --offline --check")
