@@ -129,13 +129,22 @@
           </summary>
           <div class="section-content" id="flight-controls">
             <div class="flight-title">
-              <strong>Arsia</strong><span class="type-badge">Fiction</span>
-              <p>Martian battlecruiser · Heavy V3</p>
-              <small id="flight-spec"></small>
+              <strong id="flight-name">Martian fleet</strong><span class="type-badge">Fiction</span>
+              <p id="flight-class" hidden></p>
+              <small id="flight-spec" hidden></small>
             </div>
             <p id="flight-message" class="control-help" role="status">Start in a circular orbit 1,000 km above Mars. Flight uses true scale and a forward clock.</p>
-            <button class="button button--primary" id="flight-launch" type="button" disabled>Fly Arsia</button>
-            <section id="pilot" hidden aria-label="Arsia flight controls">
+            <div id="flight-fleet" role="group" aria-label="Choose a battlecruiser">
+              <button class="button" id="flight-launch" type="button" disabled>
+                <span>Fly Arsia<small>563 m · Heavy V3</small></span>
+                <img src="/src/frontend/features/flight/arsia.webp" alt="" loading="lazy" width="400" height="132"/>
+              </button>
+              <button class="button" id="flight-launch-pavonis" type="button" disabled>
+                <span>Fly Pavonis<small>463 m · Precursor</small></span>
+                <img src="/src/frontend/features/flight/pavonis.webp" alt="" loading="lazy" width="400" height="132"/>
+              </button>
+            </div>
+            <section id="pilot" hidden aria-label="Flight controls">
               <button class="button button--primary" id="flight-board" type="button">Board Arsia · Decks &amp; hangar</button>
               <div class="flight-cameras" role="group" aria-label="Flight camera">
                 <button class="button" id="flight-chase" type="button">Follow ship</button>
@@ -174,7 +183,7 @@
                   <button class="button" type="button" data-burn="0.3">0.3 g</button>
                   <button class="button" type="button" data-burn="0.38">0.38 g</button>
                   <button class="button" type="button" data-burn="1">1 g</button>
-                  <button class="button" type="button" data-burn="15">15 g</button>
+                  <button class="button" type="button" id="flight-max-burn" data-burn="15">15 g</button>
                 </div>
                 <div class="flight-delivery">
                   <span>Deck gravity</span><small id="flight-limit"></small><strong id="flight-g">0.00 g</strong>
@@ -214,7 +223,7 @@
                   <div><dt>Circular speed</dt><dd id="flight-circular"></dd></div>
                   <div><dt>Escape speed</dt><dd id="flight-escape"></dd></div>
                   <div><dt>Coast periapsis</dt><dd id="flight-periapsis"></dd></div>
-                  <div><dt>Arsia vs Sun</dt><dd id="flight-solar-speed"></dd></div>
+                  <div><dt id="flight-solar-speed-label">Ship vs Sun</dt><dd id="flight-solar-speed"></dd></div>
                   <div><dt id="flight-mars-speed-label">Mars vs Sun</dt><dd id="flight-mars-speed"></dd></div>
                   <div><dt id="flight-orbit-rate-label">Mars around Sun</dt><dd id="flight-orbit-rate"></dd></div>
                   <div><dt id="flight-mars-spin-label">Mars axial spin</dt><dd id="flight-mars-spin"></dd></div>
@@ -240,12 +249,12 @@
                   <div><dt>Heat input</dt><dd id="flight-heat"></dd></div>
                   <div><dt>Radiated</dt><dd id="flight-radiated"></dd></div>
                 </dl>
-                <p class="control-help">Arsia can hold 15 g for 24 hours from full tanks. Remaining burn time assumes constant acceleration without steering. The reactor and nozzle loops each have a 1,250 K limit.</p>
+                <p class="control-help"><span id="flight-drive-note"></span> Remaining burn time assumes constant acceleration without steering. The reactor and nozzle loops each have a 1,250 K limit.</p>
                 </div>
               </div>
               <a id="flight-gunnery" target="_blank" rel="noopener">Railgun practice range ↗</a>
               <a id="flight-guide" target="_blank" rel="noopener">Flight physics &amp; burn calculator ↗</a>
-              <a id="flight-precursor" target="_blank" rel="noopener">Pavonis · Arsia’s predecessor ↗</a>
+              <a id="flight-precursor" target="_blank" rel="noopener">Inspect Pavonis in 3D ↗</a>
               <p class="control-help">Use Auto turn to point retrograde and brake relative to the destination. Autopilot flies to the indicated orbit. Steering or changing thrust returns manual control.</p>
               <p class="control-help">The drives push along the bow, even during turns. Focus the scene to steer. Q/E roll, A/D yaw, W/S pitch and X cuts thrust.</p>
               <div class="flight-pair">
@@ -761,7 +770,7 @@
 
       <div id="flight-strip" hidden role="group" aria-label="Flight instruments">
         <div class="flight-row">
-          <div class="flight-id"><strong>ARSIA</strong><span id="flight-elapsed"></span></div>
+          <div class="flight-id"><strong id="flight-callsign"></strong><span id="flight-elapsed"></span></div>
           <div><small id="flight-state">Coasting</small><strong id="flight-live-g"></strong></div>
           <div id="flight-speed-readout"><small id="flight-live-speed-label">Speed vs Mars</small><strong id="flight-live-speed"></strong></div>
           <div id="flight-kite-readout" hidden>
@@ -781,7 +790,7 @@
           <span><span id="flight-live-direction"></span> <strong id="flight-live-radial"></strong></span>
           <span id="flight-binding"></span>
           <div id="flight-map-key" hidden>
-            <span>Arsia trail</span>
+            <span id="flight-trail-label">Ship trail</span>
             <span>Velocity</span>
             <span id="flight-target-key" hidden>Orbit</span>
             <span id="flight-scale" title="Map scale at the center of the view"></span>

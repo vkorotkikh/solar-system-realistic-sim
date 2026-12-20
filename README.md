@@ -480,16 +480,21 @@ records the runtime owners.
 Pause/resume, reverse/forward time, adjustable warp speed, and jump to present date.
 The header shows the configured rate, such as "Simulation · +4.0 d/s", or "Paused".
 
-### Fly Arsia
+### Fly Arsia or Pavonis
 
-Start `npm run dev:full` and open [Arsia in Mars orbit](http://127.0.0.1:5173/?flight=arsia)
-or choose **Solar System → Spacecraft flight → Fly Arsia**. The 563 m ship
-starts coasting 1,000 km above Mars at about 3.124 km/s. Live flight also works
-with the frontend alone.
+Start `npm run dev:full` and open [Fly Arsia](http://127.0.0.1:5173/?flight=arsia)
+or [Fly Pavonis](http://127.0.0.1:5173/?flight=pavonis). You can also choose a
+ship under **Solar System → Spacecraft flight**. Both start coasting 1,000 km
+above Mars at about 3.124 km/s. Choose **End flight** to switch ships.
+Live flight also works with the frontend alone.
 
-**Compare the two generations.** Choose **Pavonis · Arsia’s predecessor** in
-the flight panel to inspect the [463 m shipyard model](backend/shipyard/Martian/battlecruiser-precursor/README.md).
-Select **Compare Arsia** for both ships at the same scale.
+The 463 m [Pavonis](backend/shipyard/Martian/battlecruiser-precursor/README.md)
+uses the same steering, flight cameras and autopilot as the 563 m Arsia.
+Pavonis has an estimated 12 g limit. Boarding, the Kite hangar and the
+railgun practice range are available on Arsia.
+
+**Compare the two generations.** Choose **Inspect Pavonis in 3D** during
+either flight, then **Compare Arsia** to see both ships at the same scale.
 
 **Try the railguns.** Open **Railgun practice range** from flight or select
 **Range** in the [offline shipyard](backend/shipyard/Martian/battlecruiser-heavy-v3/index.html).

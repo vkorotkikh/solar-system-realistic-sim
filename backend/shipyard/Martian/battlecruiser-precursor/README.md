@@ -8,11 +8,27 @@ back over 12 m from the nose.
 
 ![Pavonis with four short drive pods and an armored forebody](views/quarter.jpg)
 
+## Fly Pavonis
+
+Run `npm run dev:full` from the repository root and open
+[Pavonis in Mars orbit](http://127.0.0.1:5173/?flight=pavonis) or choose
+**Solar System → Spacecraft flight → Fly Pavonis**. Select **0.38 g** to start
+a burn and **Aft view** to see all four drives. **Reset orbit** keeps Pavonis
+selected. **End flight** returns to the ship selector.
+
+![Pavonis firing its four drives over Mars at 0.38 g](views/flight.jpg)
+
+The flight model uses the hull length and four nozzle positions from the
+shipyard. The other ratings are fictional estimates. At equal average density,
+scaling Arsia’s dry mass and water capacity by (463/563)³ gives about 150,169 t
+dry and 84,933 t of water. The model assumes 1,224 crew and 20% less thrust
+and reactor power per tonne of dry mass, with a 12 g command limit.
+Boarding and the Kite hangar are exclusive to Arsia.
+
 ## Inspect the ship
 
-Choose **Fly Arsia → Pavonis · Arsia’s predecessor** or open the local
+Choose **Inspect Pavonis in 3D** during either flight or open the local
 [index.html](index.html) directly in a WebGL 2 browser. The file works offline.
-Pavonis is a shipyard model. Flight and crew controls stay with Arsia.
 
 Drag to orbit, scroll to zoom, or click an assembly to identify it. **Reset**
 returns to the selected view. **Rail bays** looks down into the two channels,

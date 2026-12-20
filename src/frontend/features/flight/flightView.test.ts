@@ -1,4 +1,6 @@
-import { Group, Line, PerspectiveCamera, Vector3 } from 'three';
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
+import { Group, Line, Mesh, MeshStandardMaterial, PerspectiveCamera, Vector3 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -6,8 +8,71 @@ import { AU_M, J2000_JD } from '../../../constants';
 import { KITE } from './bayDynamics';
 import { loadFlightView } from './flightView';
 import { MarsFlight } from './marsFlight';
+import { pavonis } from './vehicles';
 
 afterEach(() => vi.restoreAllMocks());
+
+it('frames the real Pavonis hull and keeps its four active plumes on the exported nozzle axes', async () => {
+  const bytes = readFileSync(new URL('../../../../backend/shipyard/Martian/battlecruiser-precursor/pavonis.glb', import.meta.url));
+  const model = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+  const loader = vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue(model);
+  const mars = new Group();
+  mars.position.set(1.42, -.52, .03);
+  const flight = new MarsFlight(J2000_JD, () => [
+    { name: 'Mars', centre: new Vector3(), mu: 4.28284e13, radius: 3389500 },
+  ], pavonis);
+  const camera = new PerspectiveCamera(58, 1.42, .08e-9, 20000);
+  camera.up.set(0, 0, 1);
+  const controls = new OrbitControls(camera);
+  const view = await loadFlightView(camera, controls, pavonis);
+  expect(loader).toHaveBeenCalledWith(expect.stringContaining('pavonis.glb'));
+  const jets = view.root.getObjectByName('Main drive plumes')!;
+  const glare = view.root.getObjectByName('Main drive glare')!;
+  const drive = model.scene.getObjectByName('Drive_1')!;
+  const finish = (name: string) => (drive.children.find(part => part instanceof Mesh && part.material.name === name) as Mesh).material as MeshStandardMaterial;
+  const plate = finish('plate');
+  expect(plate.normalMap).toBeTruthy();
+  const release = vi.spyOn(plate.normalMap!, 'dispose');
+  view.update(flight, mars);
+  view.select('ship', flight);
+  expect(jets.visible).toBe(false);
+  expect(glare.visible).toBe(false);
+  expect(finish('ion').emissiveIntensity).toBe(0);
+  expect(camera.position.distanceTo(controls.target) * AU_M).toBeCloseTo(463 * 1.5);
+  expect(view.root.getObjectByName('Kite trail')).toBeUndefined();
+  view.select('bay', flight);
+  expect(view.mode).toBe('ship');
+
+  flight.demand = .38;
+  flight.advance(10);
+  view.update(flight, mars);
+  view.select('aft', flight);
+  expect(jets.visible).toBe(true);
+  expect(glare.visible).toBe(true);
+  expect(finish('ion').emissiveIntensity).toBeGreaterThan(0);
+  expect(jets.children).toHaveLength(8);
+  expect(glare.children).toHaveLength(4);
+  camera.aspect = 390 / 844;
+  camera.updateProjectionMatrix();
+  view.update(flight, mars);
+  controls.update();
+  camera.updateMatrixWorld();
+  for (let i = 0; i < 4; i++) {
+    const mouth = model.scene.getObjectByName('Drive_' + (i + 1))!.getWorldPosition(new Vector3());
+    const beam = jets.children[2 * i].getWorldPosition(new Vector3());
+    const flare = glare.children[i].getWorldPosition(new Vector3());
+    expect(mouth.distanceTo(beam) * AU_M).toBeLessThan(.001);
+    expect(mouth.addScaledVector(flight.bow, -6 / AU_M).distanceTo(flare) * AU_M).toBeLessThan(.001);
+    const screen = beam.project(camera);
+    expect(Math.max(Math.abs(screen.x), Math.abs(screen.y))).toBeLessThan(.8);
+  }
+  view.select('map', flight);
+  view.update(flight, mars);
+  expect(view.root.getObjectByName('Pavonis velocity')?.visible).toBe(true);
+  expect(view.root.getObjectByName('Pavonis position')?.visible).toBe(true);
+  view.dispose();
+  expect(release).toHaveBeenCalledOnce();
+});
 
 it('shows radial displacement on a stable map scale while Mars moves around the Sun', async () => {
   vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue({ scene: new Group() } as GLTF);

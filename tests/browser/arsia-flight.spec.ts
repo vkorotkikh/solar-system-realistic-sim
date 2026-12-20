@@ -97,6 +97,50 @@ test('launch, burn, coast, steer, swap cameras and leave flight on the shared cl
   expect(errors).toEqual([]);
 });
 
+test('fly Pavonis from a deep link, reset its orbit and switch ships without reloading', async ({ page }) => {
+  test.skip(test.info().project.name !== 'chromium', 'This test needs the real WebGL scene');
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const byId = (id: string) => page.locator('#flight-' + id);
+  const name = byId('strip').locator('.flight-id strong');
+  const fuel = () => byId('water').evaluate((e: HTMLProgressElement) => e.value);
+  await page.goto('/?flight=pavonis&aboard=walk');
+  await expect(name).toBeVisible({ timeout: 80_000 });
+  await expect(name).toHaveText('PAVONIS');
+  await expect(byId('spec')).toContainText('463 m');
+  await expect(byId('max-burn')).toHaveText('12 g');
+  await expect(byId('acceleration')).toHaveAttribute('max', '12');
+  await expect(page.locator('#aboard')).toHaveCount(0);
+  await expect(byId('board')).toBeHidden();
+  await expect(byId('bay')).toBeHidden();
+  await expect(byId('precursor')).toBeVisible();
+  await page.locator('[data-burn="0.38"]').click();
+  await expect(byId('live-g')).toHaveText('0.38 g');
+  await expect.poll(fuel).toBeLessThan(1);
+  await byId('reset').click();
+  await expect(byId('state')).toHaveText('Coasting');
+  expect(await fuel()).toBeCloseTo(1, 5);
+  await expect(name).toHaveText('PAVONIS');
+
+  await byId('map').click();
+  await expect(byId('trail-label')).toHaveText('Pavonis trail');
+  await byId('end').click();
+  await expect(byId('launch-pavonis')).toBeFocused();
+  await expect(byId('launch-pavonis')).toBeInViewport();
+  await byId('launch').click();
+  await expect(name).toBeVisible({ timeout: 40_000 });
+  await expect(name).toHaveText('ARSIA');
+  await expect(byId('max-burn')).toHaveText('15 g');
+  await expect(byId('board')).toBeVisible();
+  await expect(byId('bay')).toBeVisible();
+  await byId('end').click();
+  await byId('launch-pavonis').click();
+  await expect(name).toBeVisible({ timeout: 40_000 });
+  await expect(name).toHaveText('PAVONIS');
+  await expect(byId('bay')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
 test('board, walk in free fall and under thrust, and cycle the rear hangar', async ({ page }) => {
   test.skip(test.info().project.name !== 'chromium', 'This test needs the real WebGL scene');
   test.setTimeout(210_000);
