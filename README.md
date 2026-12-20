@@ -487,6 +487,10 @@ or choose **Solar System → Spacecraft flight → Fly Arsia**. The 563 m ship
 starts coasting 1,000 km above Mars at about 3.124 km/s. Live flight also works
 with the frontend alone.
 
+**Compare the two generations.** Choose **Pavonis · Arsia’s predecessor** in
+the flight panel to inspect the [463 m shipyard model](backend/shipyard/Martian/battlecruiser-precursor/README.md).
+Select **Compare Arsia** for both ships at the same scale.
+
 **Try the railguns.** Open **Railgun practice range** from flight or select
 **Range** in the [offline shipyard](backend/shipyard/Martian/battlecruiser-heavy-v3/index.html).
 Select [**Rails**](backend/shipyard/Martian/battlecruiser-heavy-v3/range.html#rails) and press **Fire** to watch the two-second charge, launch and recoil.
