@@ -5,11 +5,14 @@ import { useMesaWebGl } from './mesa-webgl';
 
 useMesaWebGl();
 
-test.use({ hasTouch: true });
+// Keep the desktop and phone layout sizes. The software renderer on Linux
+// only needs a half-resolution drawing buffer for these interaction checks.
+const software = process.platform === 'linux' && process.env.UI_HARDWARE_WEBGL !== '1';
+test.use({ hasTouch: true, deviceScaleFactor: software ? .5 : 1 });
 
 test('track a drone, cycle the battery and repair hull strikes in the offline Arsia range', async ({ page }) => {
   test.skip(test.info().project.name !== 'chromium', 'Uses the WebGL shipyard');
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', entry => {
@@ -88,6 +91,11 @@ test('track a drone, cycle the battery and repair hull strikes in the offline Ar
     const message = page.locator('#message');
     await expect(message).toHaveText('Ribbed channel');
     await fire.click();
+    await expect(message).toHaveText('Charging');
+    await expect(shots).toHaveText('0');
+    // The muzzle camera opens in slow motion. Return to real time for
+    // the release so a busy software renderer needn't draw 41 frames first.
+    await page.locator('[data-rate="1"]').click();
     await expect(message).toHaveText('Round in flight', { timeout: 30_000 });
     await pause.click();
     await expect(message).toHaveText('Paused');
