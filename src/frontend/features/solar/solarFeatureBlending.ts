@@ -36,6 +36,8 @@ export interface SolarFeatureBlendEntry {
   toFeature: SolarFeature;
   fromWeight: number;
   toWeight: number;
+  /** Interpolated vertices shared by lines, markers and interruption capture. */
+  blendedArc?: { alpha: number; points: SolarArcPoint[] };
 }
 
 export interface SolarFeatureBlendView {
@@ -360,6 +362,10 @@ export function sampleSolarFeatureEntryPoint(
     return sampleCoronalArcPoint(entry?.toFeature?.arc, phase);
   }
 
+  if (entry?.blendedArc?.alpha === alpha) {
+    return sampleCoronalArcPoint(entry.blendedArc.points, phase);
+  }
+
   const fromPoint = hasFrom ? sampleCoronalArcPoint(entry?.fromFeature?.arc, phase) : null;
   const toPoint = hasTo ? sampleCoronalArcPoint(entry?.toFeature?.arc, phase) : null;
 
@@ -469,14 +475,21 @@ export function buildSolarFeatureBlendView({
 
   for (const targetFeature of nextTargetFeatureSet.features) {
     const fromFeature = nextCurrentFeatureSet.featureById.get(targetFeature.id) ?? targetFeature;
-    entries.push({
+    const entry: SolarFeatureBlendEntry = {
       id: targetFeature.id,
       kind: targetFeature.kind,
       fromFeature,
       toFeature: targetFeature,
       fromWeight: nextCurrentFeatureSet.featureById.has(targetFeature.id) ? 1 : 0,
       toWeight: 1
-    });
+    };
+    // The high-fidelity feed supplies a common grid. Blend vertices first
+    // so particles travel along the same segments that a restart captures.
+    if (blendAlpha > 0 && blendAlpha < 1 && fromFeature !== targetFeature
+        && fromFeature.arc.length === targetFeature.arc.length) {
+      entry.blendedArc = { alpha: blendAlpha, points: materializeArc(entry, blendAlpha) };
+    }
+    entries.push(entry);
     seen.add(targetFeature.id);
     if (entries.length >= safeLimit) break;
   }
@@ -535,6 +548,12 @@ export function buildSolarFeatureBlendView({
 function materializeArc(entry: SolarFeatureBlendEntry, alpha: number): SolarArcPoint[] {
   const from = entry.fromFeature.arc, to = entry.toFeature.arc;
   if (from === to) return from;
+  if (entry.blendedArc?.alpha === alpha) return entry.blendedArc.points;
+  // Capture the raw last vertex too. Sampling the end phase here and again
+  // on the next draw would shorten the path on every interruption.
+  if (from.length === to.length) {
+    return from.map((point, i) => sphericalInterpolateArcPoint(point, to[i], alpha));
+  }
 
   const count = Math.max(from.length, to.length);
   const arc: SolarArcPoint[] = [];
