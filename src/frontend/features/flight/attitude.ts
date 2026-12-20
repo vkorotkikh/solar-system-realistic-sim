@@ -1,0 +1,144 @@
+import { Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
+import ship from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/flight.json';
+
+// Assumed water-plasma RCS. Opposing jets share 10 MN per side, with 400 m
+// between the fore and aft stations and 135 m across the aft pods for roll.
+const JET_N = 10e6;
+const BRAKING_MARGIN_S = 4;
+export const MAX_RCS_FLOW = 2 * JET_N / ship.exhaustMps;
+const PITCH_ARM_M = 400;
+const ROLL_ARM_M = 135;
+const jetForce = (torque: Vector3) =>
+  Math.hypot(torque.x, torque.y) / PITCH_ARM_M + Math.abs(torque.z) / ROLL_ARM_M;
+
+/** Signed aft bank activity for the renderer. The opposed tangential jets
+ * produce pitch/yaw along the nacelle radius and roll about the keel.
+ * Net torque and water use remain governed by the paired-jet budget. */
+export function steeringFraction(torque: Vector3, radial: Vector3) {
+  return (torque.dot(radial) / PITCH_ARM_M + torque.z / ROLL_ARM_M) / JET_N;
+}
+
+/** Body (+Z bow, +Y dorsal, +X starboard) to inertial orientation. Vectors are body-frame SI. */
+export class Attitude {
+  readonly orientation = new Quaternion();
+  readonly omega = new Vector3();
+  readonly alpha = new Vector3();
+  readonly torque = new Vector3();
+  readonly angularMomentum = new Vector3();
+  rcsFlow = 0; // Mean water consumption (kg/s) over the last step.
+
+  private readonly lastTarget = new Vector3();
+  private lastDt = 0;
+  private readonly inverse = new Matrix3();
+  private readonly half = new Quaternion();
+  private readonly midpoint = new Vector3();
+  private readonly next = new Vector3();
+  private readonly average = new Vector3();
+
+  constructor(bow: Vector3) {
+    const forward = bow.clone().normalize();
+    const north = Math.abs(forward.z) < 1 - 1e-12 ? new Vector3(0, 0, 1) : new Vector3(0, 1, 0);
+    this.orientation.setFromRotationMatrix(new Matrix4().lookAt(forward, new Vector3(), north));
+  }
+
+  /** Track an inertial direction or hold a full body orientation. Inertia is about the current COM. */
+  step(dt: number, target: Vector3 | Quaternion, inertia: Matrix3, control = true) {
+    if (!Number.isFinite(dt) || dt < 0) throw new Error('Attitude requires forward time.');
+    if (!dt) return;
+    this.inverse.copy(inertia).invert();
+    this.angularMomentum.copy(this.omega).applyMatrix3(inertia);
+
+    // Only extrapolate slow orbital motion between consecutive pointing samples.
+    const aim = target instanceof Vector3 ? target.clone().normalize() : target;
+    const axis = new Vector3();
+    let rate = 0;
+    if (aim instanceof Vector3) {
+      axis.crossVectors(this.lastTarget, aim);
+      const drift = this.lastDt ? Math.atan2(axis.length(), this.lastTarget.dot(aim)) / this.lastDt : 0;
+      if (drift < .01) rate = drift;
+      axis.normalize();
+      this.lastTarget.copy(aim);
+      this.lastDt = dt;
+    } else this.lastDt = 0;
+
+    const body = new Quaternion();
+    const desiredRate = new Vector3();
+    const turn = new Vector3();
+    const gyro = new Vector3();
+    let water = 0;
+    this.torque.set(0, 0, 0);
+    for (let time = 0; time < dt;) {
+      // Bound the rotation per substep for convergence even during a fast tumble.
+      const h = Math.min(dt - time, control ? .5 : 5, .025 / this.omega.length());
+      gyro.crossVectors(this.omega, this.angularMomentum);
+      if (control) {
+        body.copy(this.orientation).conjugate();
+        let angle: number;
+        if (aim instanceof Quaternion) {
+          // q and -q encode the same orientation. Choose the shorter rotation
+          // in the current body frame, including twist around the bow.
+          desiredRate.set(0, 0, 0);
+          const error = body.multiply(aim);
+          turn.set(error.x, error.y, error.z);
+          const sine = turn.length();
+          angle = 2 * Math.atan2(sine, Math.abs(error.w));
+          if (sine > 1e-12) turn.multiplyScalar((error.w < 0 ? -1 : 1) / sine);
+          else turn.set(0, 0, 0);
+        } else {
+          const direction = desiredRate.copy(aim).applyQuaternion(body);
+          turn.set(-direction.y, direction.x, 0); // +Z cross target
+          const sine = turn.length();
+          angle = Math.atan2(sine, direction.z);
+          if (sine > 1e-12) turn.divideScalar(sine);
+          else if (direction.z < 0) turn.set(1, 0, 0); // Deterministic plane for an exact reversal.
+          else turn.set(0, 0, 0);
+
+          desiredRate.copy(axis).multiplyScalar(rate).applyQuaternion(body);
+          desiredRate.z = 0; // Track the moving target without commanding roll.
+          if (rate) aim.applyAxisAngle(axis, rate * h);
+        }
+
+        // Reserve 4 seconds of travel beyond the stopping distance. Solve
+        // angle = speed² / (2 * accel) + 4 * speed for the desired rate.
+        // Coupled with 1/s rate feedback this gives critical damping near zero.
+        const inverseAccel = jetForce(this.torque.copy(turn).applyMatrix3(inertia)) / JET_N;
+        const speed = 2 * angle / (BRAKING_MARGIN_S + Math.sqrt(BRAKING_MARGIN_S ** 2 + 2 * inverseAccel * angle));
+        desiredRate.addScaledVector(turn, speed);
+        this.torque.subVectors(desiredRate, this.omega).applyMatrix3(inertia).add(gyro);
+        const force = jetForce(this.torque);
+        if (force > JET_N) this.torque.multiplyScalar(JET_N / force);
+        water += 2 * Math.min(force, JET_N) * h / ship.exhaustMps;
+      }
+      // Euler's equation I α = τ − ω × (I ω).
+      this.alpha.subVectors(this.torque, gyro).applyMatrix3(this.inverse);
+      if (!rate && !this.omega.lengthSq() && !this.torque.lengthSq()) break;
+      this.integrate(h);
+      time += h;
+    }
+    this.rcsFlow = Math.min(water / dt, MAX_RCS_FLOW);
+    gyro.crossVectors(this.omega, this.angularMomentum);
+    this.alpha.subVectors(this.torque, gyro).applyMatrix3(this.inverse);
+  }
+
+  private integrate(h: number) {
+    // Rotate inertial angular momentum into the evolving body axes, applying
+    // the torque impulse at half time. Iterate the midpoint rate so a free
+    // tumble also conserves kinetic energy for a non-diagonal inertia tensor.
+    const { half, midpoint, average, next, angularMomentum } = this;
+    midpoint.copy(this.omega).addScaledVector(this.alpha, h / 2);
+    for (let i = 0; i < 8; i++) {
+      const speed = midpoint.length();
+      const angle = -speed * h / 4;
+      const scale = speed ? Math.sin(angle) / speed : 0;
+      half.set(midpoint.x * scale, midpoint.y * scale, midpoint.z * scale, Math.cos(angle));
+      next.copy(angularMomentum).applyQuaternion(half).addScaledVector(this.torque, h).applyQuaternion(half);
+      average.addVectors(angularMomentum, next).multiplyScalar(.5).applyMatrix3(this.inverse);
+      if (average.distanceToSquared(midpoint) < 1e-30) break;
+      midpoint.copy(average);
+    }
+    half.conjugate();
+    this.orientation.multiply(half).multiply(half).normalize();
+    angularMomentum.copy(next);
+    this.omega.copy(angularMomentum).applyMatrix3(this.inverse);
+  }
+}
