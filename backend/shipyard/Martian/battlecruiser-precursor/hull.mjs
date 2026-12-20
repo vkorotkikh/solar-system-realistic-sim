@@ -3,23 +3,29 @@ import { block, drum, loft, material } from './forms.mjs';
 
 const sides = [-1, 1];
 
-// Seven cut-metal letters. Narrow bridges support the counters when the
-// marking is stencilled. Turn the whole inscription on the opposite flank.
-function stencil(root, s) {
-  const letters = [
-    '0,0 1.5,0 1.5,10 0,10|1.9,10 5.6,10 7,8.6 7,5.5 5.6,4.1 1.9,4.1 1.9,5.6 5,5.6 5.5,6.1 5.5,8 5,8.5 1.9,8.5',
-    '0,0 2.6,10 3.3,10 3.3,7.3 1.5,0|3.7,10 4.4,10 7,0 5.5,0 3.7,7.3|2.5,2.7 4.5,2.7 4.2,4 2.8,4',
-    '0,10 1.7,10 3.5,2.3 5.3,10 7,10 4.4,0 2.6,0',
-    '0,1.4 0,8.6 1.4,10 3.3,10 3.3,8.5 2,8.5 1.5,8 1.5,2 2,1.5 3.3,1.5 3.3,0 1.4,0|7,1.4 7,8.6 5.6,10 3.7,10 3.7,8.5 5,8.5 5.5,8 5.5,2 5,1.5 3.7,1.5 3.7,0 5.6,0',
-    '0,0 1.5,0 1.5,10 0,10|1.9,10 5.1,3.7 5.1,0 1.9,6.3|5.5,0 7,0 7,10 5.5,10',
-    '2,0 5,0 5,1.4 4.25,1.4 4.25,8.6 5,8.6 5,10 2,10 2,8.6 2.75,8.6 2.75,1.4 2,1.4',
-    '0,9 1,10 6,10 7,9 7,8.5 0,8.5|0,8.1 1.5,8.1 1.5,5.75 5.6,5.75 7,4.35 7,1.9 5.5,1.9 5.5,4.25 1.4,4.25 0,5.65|0,1.5 7,1.5 7,1 6,0 1,0 0,1',
-  ];
-  const shapes = letters.flatMap((letter, i) => letter.split('|').map(outline => {
+// Narrow bridges support the counters in each cut-metal stencil.
+const glyphs = {
+  A: '0,0 2.6,10 3.3,10 3.3,7.3 1.5,0|3.7,10 4.4,10 7,0 5.5,0 3.7,7.3|2.5,2.7 4.5,2.7 4.2,4 2.8,4',
+  C: '0,1.4 0,8.6 1.4,10 3.3,10 3.3,8.5 2,8.5 1.5,8 1.5,2 2,1.5 3.3,1.5 3.3,0 1.4,0|3.7,10 5.6,10 7,8.6 7,7 5.5,7 5.5,8 5,8.5 3.7,8.5|3.7,0 5.6,0 7,1.4 7,3 5.5,3 5.5,2 5,1.5 3.7,1.5',
+  E: '0,0 1.5,0 1.5,10 0,10|1.9,10 6,10 7,9 7,8.5 1.9,8.5|1.9,5.75 6,5.75 6,4.25 1.9,4.25|1.9,1.5 7,1.5 7,1 6,0 1.9,0',
+  I: '2,0 5,0 5,1.4 4.25,1.4 4.25,8.6 5,8.6 5,10 2,10 2,8.6 2.75,8.6 2.75,1.4 2,1.4',
+  N: '0,0 1.5,0 1.5,10 0,10|1.9,10 5.1,3.7 5.1,0 1.9,6.3|5.5,0 7,0 7,10 5.5,10',
+  O: '0,1.4 0,8.6 1.4,10 3.3,10 3.3,8.5 2,8.5 1.5,8 1.5,2 2,1.5 3.3,1.5 3.3,0 1.4,0|7,1.4 7,8.6 5.6,10 3.7,10 3.7,8.5 5,8.5 5.5,8 5.5,2 5,1.5 3.7,1.5 3.7,0 5.6,0',
+  P: '0,0 1.5,0 1.5,10 0,10|1.9,10 5.6,10 7,8.6 7,5.5 5.6,4.1 1.9,4.1 1.9,5.6 5,5.6 5.5,6.1 5.5,8 5,8.5 1.9,8.5',
+  R: '0,0 1.5,0 1.5,10 0,10|1.9,10 5.6,10 7,8.6 7,5.5 5.6,4.1 1.9,4.1 1.9,5.6 5,5.6 5.5,6.1 5.5,8 5,8.5 1.9,8.5|3,3.7 4.8,3.7 7,0 5.2,0',
+  S: '0,9 1,10 6,10 7,9 7,8.5 0,8.5|0,8.1 1.5,8.1 1.5,5.75 5.6,5.75 7,4.35 7,1.9 5.5,1.9 5.5,4.25 1.4,4.25 0,5.65|0,1.5 7,1.5 7,1 6,0 1,0 0,1',
+  U: '0,1.4 0,10 1.5,10 1.5,2 2,1.5 3.3,1.5 3.3,0 1.4,0|7,1.4 7,10 5.5,10 5.5,2 5,1.5 3.7,1.5 3.7,0 5.6,0',
+  V: '0,10 1.7,10 3.5,2.3 5.3,10 7,10 4.4,0 2.6,0',
+};
+
+// Keep the first and last letter centres 56.4 m apart on the same nameplate.
+function stencil(root, s, word) {
+  const pitch = 56.4 / (word.length - 1);
+  const shapes = [...word].flatMap((letter, i) => glyphs[letter].split('|').map(outline => {
+    const left = (i - (word.length - 1)/2)*pitch - 3.5;
     const shape = new Shape();
     outline.split(' ').forEach((point, j) => {
       const [x,y] = point.split(',').map(Number);
-      const left = (i-3)*9.4 - 3.5;
       if (j) shape.lineTo(left+x,y-5);
       else shape.moveTo(left+x,y-5);
     });
@@ -34,7 +40,7 @@ function stencil(root, s) {
 
 // Flat-faced service bays between the four drive roots. In this frame the
 // casings are mirror images, but the ship name reads forward on both flanks.
-function flank(root, s) {
+function flank(root, s, word) {
   const skin = (name, x, y, z, w, h, l) => block(root, name, x*s, y, z, w, h, l);
   skin('black', 28.2, 0, 140, .68, 31, 197);
   for (let i = 0; i < 11; i++) {
@@ -56,7 +62,7 @@ function flank(root, s) {
   for (let i = 0; i < 9; i++) skin('slate', 30, 0, 105.6 + i*8.1, .26, 19, 7.98);
   skin('oxide', 30.05, 0, 175.4, .34, 20.6, 1.6);
 
-  stencil(root, s);
+  stencil(root, s, word);
 
   // Louvered airlock, sill lights, and a sliding door ahead of the casings.
   skin('black', 29, 0, 210, 1.5, 22, 26);
@@ -154,7 +160,7 @@ function shoulders(parent) {
   }
 }
 
-export function addHull(root) {
+export function addHull(root, heavy = false) {
   const core = new Group();
   core.name = 'Armored keel';
   root.add(core);
@@ -172,7 +178,7 @@ export function addHull(root) {
     block(core, i % 3 ? 'plate' : 'oxide', Math.cos(a)*16, Math.sin(a)*16, 33, 4.36,1.51,3.04,a);
   }
   for (const s of sides) {
-    flank(core,s);
+    flank(core, s, heavy ? 'ASCRAEUS' : 'PAVONIS');
     spine(core,s);
   }
   const mantles = new Group();

@@ -4,6 +4,10 @@ import { plateUV } from '../battlecruiser-heavy-v3/armour.mjs';
 import { addBow } from './bow.mjs';
 import { addDrives } from './drives.mjs';
 import { addHull } from './hull.mjs';
+import { addPods } from './pods.mjs';
+import { addHeavyBow } from './heavyBow.mjs';
+import { addSuperstructure } from './superstructure.mjs';
+import { addBattery } from './battery.mjs';
 
 export const lengthM = 463;
 export const panelled = ['plate', 'slate', 'steel', 'oxide', 'cream'];
@@ -34,31 +38,54 @@ function batch(group) {
   }
 }
 
-export function makePavonis() {
+function makeHull(name) {
   const ship = new Group();
-  ship.name = 'Pavonis';
+  ship.name = name;
   ship.userData = { lengthM, yearsBeforeArsia: 20 };
-  addHull(ship);
+  addHull(ship, name === 'Ascraeus');
+  addDrives(ship);
+  addPods(ship);
+  return ship;
+}
+
+// Repeated assemblies keep independent placement and selection, but share
+// their local mesh buffers in both the inspector and the exported GLB.
+function finish(ship) {
+  const templates = new Map();
+  for (const group of ship.children) {
+    const family = group.name.startsWith('Drive ') ? 'drive'
+      : group.name.endsWith(' pod') ? 'pod'
+      : /^(Dorsal|Ventral) /.test(group.name) ? 'turret' : null;
+    const original = templates.get(family);
+    if (!original) {
+      batch(group);
+      if (family) templates.set(family, group);
+      continue;
+    }
+    group.clear();
+    for (const mesh of original.children) {
+      const copy = mesh.clone();
+      copy.name = group.name + ' · ' + mesh.material.name;
+      group.add(copy);
+    }
+  }
+  return ship;
+}
+
+export function makePavonis() {
+  const ship = makeHull('Pavonis');
   const bow = new Group();
   bow.name = 'Forecastle';
   addBow(bow);
   ship.add(bow);
   for (const rail of ['Port rail', 'Starboard rail']) ship.add(bow.getObjectByName(rail));
-  addDrives(ship);
-  const drive = ship.getObjectByName('Drive 1');
-  batch(drive);
-  for (const group of ship.children) {
-    if (group === drive) continue;
-    if (group.name.startsWith('Drive ')) {
-      group.clear();
-      for (const mesh of drive.children) {
-        const copy = mesh.clone();
-        copy.name = group.name + ' · ' + mesh.material.name;
-        group.add(copy);
-      }
-    } else {
-      batch(group);
-    }
-  }
-  return ship;
+  return finish(ship);
+}
+
+export function makeAscraeus() {
+  const ship = makeHull('Ascraeus');
+  addHeavyBow(ship);
+  addSuperstructure(ship);
+  addBattery(ship);
+  return finish(ship);
 }
