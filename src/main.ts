@@ -1956,7 +1956,7 @@ try {
   }
   startEarthView();
   frameLifecycle.start();
-  if (new URLSearchParams(location.search).get('flight') === 'arsia') void flight.start();
+  flight?.startFromUrl(new URLSearchParams(location.search));
 } catch (error) {
   if (startup.signal.aborted || !recovery.available) return;
   console.error('[visualization] shader initialization failed:', error);

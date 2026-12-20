@@ -11,7 +11,8 @@ import type { TimeController } from '../../app/timeController';
 import { AU_KM, DAY_SECONDS } from '../../../constants';
 import { PLANETARY_ROTATION } from '../../../data/planetaryRotation';
 import type { BayAction } from './bayDynamics';
-import { MarsFlight, ship, solarField, type Heading } from './marsFlight';
+import { MarsFlight, solarField, type Heading } from './marsFlight';
+import { arsia, pavonis, type FlightVehicle } from './vehicles';
 import { loadFlightView, type View } from './flightView';
 import { navigationPanel } from './navigationPanel';
 
@@ -59,12 +60,12 @@ export function createFlightController(options: Options) {
   const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   const panel = element<HTMLDetailsElement>('flight-panel');
   const launch = element<HTMLButtonElement>('flight-launch');
+  const launchPavonis = element<HTMLButtonElement>('flight-launch-pavonis');
   const board = element<HTMLButtonElement>('flight-board');
   const strip = element('flight-strip');
   const message = element('flight-message');
   const welcome = message.textContent;
   const acceleration = element<HTMLInputElement>('flight-acceleration');
-  acceleration.max = String(ship.maxGravityG);
   element<HTMLAnchorElement>('flight-guide').href = physicsGuide;
   element<HTMLAnchorElement>('flight-gunnery').href = rangeGuide;
   element<HTMLAnchorElement>('flight-precursor').href = precursorGuide;
@@ -93,7 +94,25 @@ export function createFlightController(options: Options) {
     instruments(flight);
   }, () => burn(0));
 
-  text('flight-spec', `${ship.lengthM} m · ${integer.format(ship.dryMassKg / 1000)} t dry · ${integer.format(ship.crew.complement)} crew`);
+  function showVehicle(ship?: FlightVehicle) {
+    element('flight-fleet').hidden = !!ship;
+    element('flight-class').hidden = element('flight-spec').hidden = !ship;
+    text('flight-name', ship?.name ?? 'Martian fleet');
+    if (!ship) return;
+    text('flight-callsign', ship.name.toUpperCase());
+    text('flight-class', 'Martian battlecruiser · ' + (ship.id === 'arsia' ? 'Heavy V3' : 'Precursor'));
+    text('flight-spec', `${ship.lengthM} m · ${integer.format(ship.dryMassKg / 1000)} t dry · ${integer.format(ship.crew.complement)} crew`);
+    text('flight-solar-speed-label', ship.name + ' vs Sun');
+    text('flight-trail-label', ship.name + ' trail');
+    text('flight-drive-note', ship.id === 'arsia'
+      ? 'Arsia can hold 15 g for 24 hours from full tanks.'
+      : 'Pavonis uses estimated mass and drive ratings with a 12 g command limit.');
+    element('pilot').setAttribute('aria-label', ship.name + ' flight controls');
+    board.hidden = element('flight-bay').hidden = !ship.hasHangar;
+    element('flight-gunnery').hidden = element('flight-guide').hidden = ship.id !== 'arsia';
+    acceleration.max = element('flight-max-burn').dataset.burn = String(ship.maxGravityG);
+    text('flight-max-burn', ship.maxGravityG + ' g');
+  }
 
   function text(id: string, value: string) {
     const node = element(id);
@@ -199,6 +218,7 @@ export function createFlightController(options: Options) {
   }
 
   function instruments(f: MarsFlight) {
+    const ship = f.vehicle;
     bayInstruments(f);
     navigation(f);
     const limit = f.driveLimit;
@@ -268,7 +288,7 @@ export function createFlightController(options: Options) {
   }
 
   async function enter(mode?: string, deckNumber?: number) {
-    if (!flight || board.disabled || aboard) return;
+    if (!flight?.vehicle.hasHangar || board.disabled || aboard) return;
     board.disabled = true;
     boardingError = '';
     const current = flight;
@@ -287,9 +307,10 @@ export function createFlightController(options: Options) {
         }
       }, mode, deckNumber);
     } catch (err) {
+      if (current !== flight || signal.aborted) return;
       boardingError = 'Unable to board. ' + (err instanceof Error ? err.message : 'Try again.');
     } finally {
-      board.disabled = false;
+      if (current === flight && !signal.aborted) board.disabled = false;
     }
   }
 
@@ -301,11 +322,13 @@ export function createFlightController(options: Options) {
 
   function select(mode: View) {
     if (!flight || !view || (mode === 'kite' && !flight.kite)) return;
+    const { vehicle } = flight;
+    if ((mode === 'bay' || mode === 'kite') && !vehicle.hasHangar) return;
     const body = flight.pilot?.target.name ?? 'Mars';
     if (mode !== 'free') {
       if (view.mode === 'free' || state.focusedBodyId !== 'mars') options.focusMars();
       state.followBodyId = null;
-      text('status-focus', mode === 'ship' ? 'Following · Arsia' : mode === 'aft' ? 'Aft view · Arsia'
+      text('status-focus', mode === 'ship' ? 'Following · ' + vehicle.name : mode === 'aft' ? 'Aft view · ' + vehicle.name
         : mode === 'bay' ? 'Rear hangar · Arsia'
         : mode === 'kite' ? 'Following · Kite' : 'Orbit map · ' + body);
     }
@@ -328,11 +351,12 @@ export function createFlightController(options: Options) {
     element('flight-kite').setAttribute('aria-pressed', String(mode === 'kite'));
   }
 
-  function reset() {
+  function reset(vehicle: FlightVehicle) {
     if (!view) return;
     director.reset();
+    board.disabled = false;
     boardingError = '';
-    flight = new MarsFlight(state.julianDate, field);
+    flight = new MarsFlight(state.julianDate, field, vehicle);
     savedView = 'free';
     acceleration.value = '0';
     heading.value = 'prograde';
@@ -341,36 +365,43 @@ export function createFlightController(options: Options) {
     select('ship');
     instruments(flight);
     strip.hidden = element('pilot').hidden = false;
-    launch.hidden = true;
     options.closeMobilePanel();
     panel.scrollIntoView({block: 'start'});
   }
 
-  async function start() {
-    if (launch.disabled || flight || options.earthActive()) return;
+  function startFromUrl(query: URLSearchParams) {
+    const id = query.get('flight');
+    if (id === 'arsia' || id === 'pavonis') void start(id === 'arsia' ? arsia : pavonis, query);
+  }
+
+  async function start(vehicle: FlightVehicle, query?: URLSearchParams) {
+    if (launch.disabled || flight || signal.aborted || options.earthActive()) return;
     panel.open = true;
-    launch.disabled = true;
-    message.textContent = `Loading the ${ship.lengthM} m hull…`;
+    launch.disabled = launchPavonis.disabled = true;
+    message.textContent = `Loading ${vehicle.name} · ${vehicle.lengthM} m…`;
     try {
-      view ??= await loadFlightView(camera, controls);
-      if (signal.aborted) { view.dispose(); return; }
-      if (options.earthActive()) { message.textContent = welcome; return; }
+      const loaded = await loadFlightView(camera, controls, vehicle);
+      if (signal.aborted || options.earthActive()) {
+        loaded.dispose();
+        message.textContent = welcome;
+        return;
+      }
+      view = loaded;
       priorScale = scale.checked;
       setScale(true);
       scale.disabled = true;
       time.setFlightRate(Number(rate.value));
       options.parent.add(view.root);
-      reset();
-      const query = new URLSearchParams(location.search);
-      if (query.has('aboard')) void enter(query.get('aboard')!, Number(query.get('deck')));
-      else if (query.get('view') === 'bay') select('bay');
-      else if (query.get('view') === 'aft') select('aft');
-      else if (query.get('view') === 'map') select('map');
+      showVehicle(vehicle);
+      reset(vehicle);
+      const cameraMode = query?.get('view');
+      if (vehicle.hasHangar && query?.has('aboard')) void enter(query.get('aboard')!, Number(query.get('deck')));
+      else if (cameraMode === 'bay' || cameraMode === 'aft' || cameraMode === 'map') select(cameraMode);
     } catch (e) {
       end();
       message.textContent = 'Unable to start flight. ' + (e instanceof Error ? e.message : 'Try again.');
     } finally {
-      if (!signal.aborted) launch.disabled = false;
+      if (!signal.aborted) launch.disabled = launchPavonis.disabled = false;
     }
   }
 
@@ -380,13 +411,14 @@ export function createFlightController(options: Options) {
     aboard = undefined;
     flight = undefined;
     director.reset();
-    view.root.removeFromParent();
+    view.dispose();
+    view = undefined;
     time.setFlightRate(null);
     scale.disabled = false;
     setScale(priorScale);
     strip.hidden = element('pilot').hidden = true;
     text('flight-frame', 'Heliocentric view');
-    launch.hidden = false;
+    showVehicle();
     message.textContent = welcome;
     if (!options.earthActive()) options.focusMars();
   }
@@ -439,15 +471,21 @@ export function createFlightController(options: Options) {
   function click(target: HTMLElement, fn: () => void) {
     target.addEventListener('click',fn,{signal});
   }
-  click(launch, start);
+  click(launch, () => void start(arsia));
+  click(launchPavonis, () => void start(pavonis));
   click(board, () => void enter());
   click(element('flight-telemetry'), () => {
     const diagnostic = element('flight-diagnostics');
     diagnostic.hidden = !diagnostic.hidden;
     element('flight-telemetry').setAttribute('aria-expanded',String(!diagnostic.hidden));
   });
-  click(element('flight-reset'), reset);
-  click(element('flight-end'), end);
+  click(element('flight-reset'), () => { if (flight) reset(flight.vehicle); });
+  click(element('flight-end'), () => {
+    const choice = flight?.vehicle.id === 'pavonis' ? launchPavonis : launch;
+    end();
+    panel.scrollIntoView({ block: 'start' });
+    choice.focus({ preventScroll: true });
+  });
   click(element('flight-chase'), () => select('ship'));
   click(element('flight-aft'), () => select('aft'));
   click(element('flight-map'), () => select('map'));
@@ -479,9 +517,9 @@ export function createFlightController(options: Options) {
     else return;
     e.preventDefault();
   }, {signal});
-  launch.disabled = false;
+  launch.disabled = launchPavonis.disabled = false;
   return {
-    start, end, update,
+    startFromUrl, end, update,
     onTimeJump() { flight?.reanchor(state.julianDate); },
     get active() { return !!flight; },
     get mapping() { return !!flight && !options.earthActive() && view?.mode === 'map'; },
