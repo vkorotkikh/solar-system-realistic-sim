@@ -365,7 +365,12 @@
               <label class="switch-control">
                 <input id="toggle-moons" type="checkbox" checked />
                 <span class="switch-track" aria-hidden="true"><span></span></span>
-                <span class="switch-copy">Moons<small class="switch-note">At enlarged scale each moon keeps its true altitude above the enlarged planet</small></span>
+                <span class="switch-copy">Moons<small class="switch-note">Enlarged view keeps moons proportional to their planet and compresses distant orbits. Earth’s Moon uses local zoom.</small></span>
+              </label>
+              <label class="switch-control">
+                <input id="toggle-minor-moon-orbits" type="checkbox" />
+                <span class="switch-track" aria-hidden="true"><span></span></span>
+                <span class="switch-copy">Minor moon orbits<small class="switch-note">Show every path alongside the major moons and the focused moon.</small></span>
               </label>
               <label class="switch-control">
                 <input id="toggle-asteroids" type="checkbox" checked />
@@ -549,6 +554,7 @@
                   <dd id="body-info-period">—</dd>
                 </div>
               </dl>
+              <p id="body-info-surface" class="control-help" hidden></p>
             </section>
           </div>
         </details>
@@ -751,6 +757,13 @@
             courtesy of NASA/SDO and the AIA science team, via Helioviewer; moon
             maps from NASA/USGS; Moon surface and elevation from NASA's
             Scientific Visualization Studio; Mars surface from NASA/USGS.
+          </p>
+          <p>
+            Jupiter map from NASA's Goddard Space Flight Center. Saturn, Uranus and
+            Neptune maps from Solar System Scope / INOVE (CC BY 4.0), unchanged.
+            Pluto and selected moon maps from NASA Visualization Technology
+            Applications and Development (VTAD). Mimas map from
+            NASA/JPL-Caltech/Space Science Institute.
           </p>
           <p>
             Earth imagery from NASA Earth Observatory. Blue Marble by Reto Stöckli

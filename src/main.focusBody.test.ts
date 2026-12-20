@@ -6,16 +6,19 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import * as ts from 'typescript';
 import { afterEach, describe, expect, it } from 'vitest';
 import { applyCameraAction } from './frontend/app/viewportCameraController';
-import { planetViewDistances } from './frontend/features/planetary/planetView';
+import { moonRadiusAu } from './frontend/features/planetary/moonScale';
+import { outerViewDirection, planetViewDistances } from './frontend/features/planetary/planetView';
 import { createSolarSystemCatalog, type CatalogBody } from './sim/catalog';
 
 type FocusRuntime = {
   focusBody: (bodyId: string, hardSnap?: boolean) => void;
+  updateCameraClipPlanes: () => void;
 };
 
 const MAIN_BINDINGS = [
   'bodyById', 'bodyNodes', 'model', 'tempVec', 'camera', 'controls',
-  'simState', 'planetViewDistances', 'Vector3', 'earthApproach', 'earthNavigation',
+  'simState', 'planetViewDistances', 'outerViewDirection', 'moonRadiusAu', 'prepareMoon', 'flight', 'Vector3',
+  'earthApproach', 'earthNavigation', 'asteroidDensityBand', 'kuiperDensityBand',
 ] as const;
 
 function productionFocusRuntime(bindings: Record<string, unknown>): FocusRuntime {
@@ -23,7 +26,7 @@ function productionFocusRuntime(bindings: Record<string, unknown>): FocusRuntime
   const sourceFile = ts.createSourceFile(
     'main.ts', source, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS,
   );
-  const wanted = new Set(['bodyBaseRadiusAu', 'focusBody']);
+  const wanted = new Set(['bodyBaseRadiusAu', 'focusBody', 'updateCameraClipPlanes']);
   const declarations: ts.FunctionDeclaration[] = [];
   const visit = (node: ts.Node) => {
     if (ts.isFunctionDeclaration(node) && node.name && wanted.has(node.name.text)) {
@@ -44,7 +47,7 @@ function productionFocusRuntime(bindings: Record<string, unknown>): FocusRuntime
   }).outputText;
   const instantiate = Function(
     ...MAIN_BINDINGS,
-    `${javascript}\nreturn { focusBody };`,
+    `${javascript}\nreturn { focusBody, updateCameraClipPlanes };`,
   ) as (...values: unknown[]) => FocusRuntime;
   return instantiate(...MAIN_BINDINGS.map(name => bindings[name]));
 }
@@ -73,7 +76,7 @@ function orbitControlsElement(): HTMLElement {
   } as unknown as HTMLElement;
 }
 
-function makeHarness() {
+function makeHarness(earthApproach?: { apply(): void }) {
   const catalog = createSolarSystemCatalog();
   const bodyById = new Map(catalog.bodies.map(body => [body.id, body]));
   const sceneRoot = new Group();
@@ -83,6 +86,9 @@ function makeHarness() {
     ['earth', new Vector3(-3, 1.5, 4)],
     ['moon-earth-moon', new Vector3(0.4, -0.2, 0.1)],
     ['moon-jupiter-callirrhoe', new Vector3(0.3, 0.4, 0.5)],
+    ['moon-jupiter-io', new Vector3(0.2, 0.3, 0.4)],
+    ['pluto', new Vector3(30, -7, 5)],
+    ['moon-pluto-charon', new Vector3(30.01, -7, 5)],
   ]);
   const bodyNodes = new Map<string, Group>();
   for (const [id, position] of positions) {
@@ -126,6 +132,12 @@ function makeHarness() {
     controls,
     simState,
     planetViewDistances,
+    outerViewDirection,
+    moonRadiusAu,
+    prepareMoon: () => {},
+    earthApproach,
+    asteroidDensityBand: { updateView: () => {} },
+    kuiperDensityBand: { updateView: () => {} },
     Vector3,
   });
 
@@ -197,12 +209,16 @@ describe('production body focus distance contract (B021)', () => {
     const harness = makeHarness();
     harnesses.push(harness);
 
-    for (const id of ['earth', 'moon-earth-moon', 'moon-jupiter-callirrhoe']) {
+    for (const id of ['earth', 'moon-earth-moon', 'moon-jupiter-callirrhoe', 'moon-jupiter-io', 'pluto', 'moon-pluto-charon']) {
       const body = harness.bodyById.get(id)!;
       for (const realistic of [false, true]) {
         harness.simState.useRealisticScale = realistic;
         harness.runtime.focusBody(id, true);
-        const distances = planetViewDistances(radiusFor(body, realistic));
+        const parent = body.parentId && harness.bodyById.get(body.parentId);
+        const radius = body.type === 'moon' && parent && parent.id !== 'earth'
+          ? radiusFor(parent, realistic) * ((body.radiusKm ?? body.displayRadiusEstimateKm!) / parent.radiusKm!)
+          : radiusFor(body, realistic);
+        const distances = planetViewDistances(radius, body, harness.camera.aspect);
         expect(harness.controls.minDistance, `${id} minimum`).toBeCloseTo(distances.minimum, 14);
         expect(
           harness.camera.position.distanceTo(harness.worldPosition(id)),
@@ -210,6 +226,41 @@ describe('production body focus distance contract (B021)', () => {
         ).toBeCloseTo(distances.focus, 12);
       }
     }
+  });
+
+  it('keeps the near plane clear of a tiny moon at closest approach in either scale', () => {
+    const harness = makeHarness();
+    harnesses.push(harness);
+    const moon = harness.bodyById.get('moon-jupiter-callirrhoe')!;
+    const parent = harness.bodyById.get('jupiter')!;
+    for (const realistic of [false, true]) {
+      harness.simState.useRealisticScale = realistic;
+      harness.runtime.focusBody(moon.id, true);
+      const radius = moonRadiusAu(moon, parent, radiusFor(parent, realistic));
+      const { controls, camera } = harness;
+      camera.position.copy(controls.target);
+      camera.position.z += controls.minDistance;
+      harness.runtime.updateCameraClipPlanes();
+      expect(camera.near).toBeGreaterThan(0);
+      expect(camera.near).toBeLessThan(controls.minDistance - radius);
+      expect(camera.far).toBeGreaterThan(controls.minDistance + radius);
+    }
+  });
+
+  it('retains the new moon centre when leaving Earth terrain restores its enlarged orbit', () => {
+    const id = 'moon-pluto-charon';
+    const harness = makeHarness({
+      apply() {
+        harness.bodyNodes.get(id)!.position.add(new Vector3(0.1, -0.02, 0.05));
+      },
+    });
+    harnesses.push(harness);
+    const towardSun = harness.worldPosition('sun').sub(harness.worldPosition(id)).normalize();
+    harness.runtime.focusBody(id, true);
+    const centre = harness.worldPosition(id);
+    expectVectorClose(harness.controls.target, centre);
+    const direction = harness.camera.position.clone().sub(centre).normalize();
+    expect(direction.dot(towardSun)).toBeGreaterThan(0.85);
   });
 
   it('focuses the node world center beneath an offset parent', () => {
