@@ -13,34 +13,61 @@ try {
   page.on('console', entry => {
     if (entry.type() === 'error') errors.push(entry.text());
   });
-  await page.goto(new URL('./index.html', import.meta.url).href);
+  const url = new URL('./index.html', import.meta.url);
   const button = name => page.locator('[data-view="' + name + '"]');
   async function selected(name) {
     await page.locator('[data-view="' + name + '"][aria-pressed=true]').waitFor();
   }
-  for (const name of ['quarter', 'rails', 'bow', 'stern', 'profile']) {
+  async function view(name, still, part) {
     await button(name).click();
     await selected(name);
-    if (['quarter', 'rails', 'stern'].includes(name)) {
-      const path = fileURLToPath(new URL('./views/' + name + '.jpg', import.meta.url));
+    if (still) {
+      const path = fileURLToPath(new URL('./views/' + still + '.jpg', import.meta.url));
+      await page.mouse.move(0, 0);
       await page.screenshot({ path, quality: 92 });
     }
+    if (part) {
+      await page.locator('canvas').click();
+      assert.equal(await page.locator('output').textContent(), part);
+    }
   }
-  await page.locator('canvas').click();
-  assert.equal(await page.locator('output').textContent(), 'Armored keel');
-  await button('compare').click();
-  await selected('compare');
+
+  await page.goto(url.href);
+  await view('quarter', 'quarter', 'Armored keel');
+  await view('rails', 'rails');
+  await view('bow');
+  await view('stern', 'stern');
+  await view('profile');
+  await view('pods', 'pods', 'Port pod');
+  await view('compare');
   await page.locator('figure img').waitFor();
   assert.equal(await page.locator('figure img').evaluate(img => img.naturalWidth), 2000);
   await page.locator('#reset').click();
   await selected('quarter');
+
+  await page.goto(url.href + '#ascraeus');
+  await page.locator('[data-ship=ascraeus][aria-pressed=true]').waitFor();
+  assert.equal(await button('rails').isVisible(), false);
+  await view('quarter', 'ascraeus');
+  await view('profile');
+  await view('pods', null, 'Port pod');
+  await view('bow', null, 'Missile bank');
+  await view('ventral', null, 'Ventral 1');
+  await view('battery', 'battery', 'Dorsal 2');
+  assert.equal(new URL(page.url()).hash, '#ascraeus/battery');
+  await page.reload();
+  await selected('battery');
+
   for (const [width, height] of [[375, 700], [320, 480], [740, 370]]) {
     await page.setViewportSize({ width, height });
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
-    await button('stern').click();
-    await selected('stern');
-    await button('quarter').click();
-    await selected('quarter');
+    for (const id of ['pavonis', 'ascraeus']) {
+      await page.locator('[data-ship=' + id + ']').click();
+      await page.locator('[data-ship=' + id + '][aria-pressed=true]').waitFor();
+      await selected('quarter');
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      await view('stern');
+      await view('quarter');
+    }
   }
   assert.deepEqual(errors, []);
 } finally {
