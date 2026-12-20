@@ -1,0 +1,109 @@
+<header class="aboard-head">
+  <div class="aboard-id">
+    <svg width="28" height="36" viewBox="0 0 28 36" aria-hidden="true" fill="#ff8a51">
+      <path d="M14 0 27 32 14 24 1 32Zm0 8L7 24l7-4 7 4Z" fill-rule="evenodd"/>
+      <path d="m14 27 7 5-7-2-7 2Z"/>
+    </svg>
+    <div><strong>ARSIA</strong><small>Martian battlecruiser</small></div>
+  </div>
+  <nav aria-label="Onboard views">
+    <button data-view="stack">Deck stack</button>
+    <button data-view="deck">Deck plan</button>
+    <button data-view="walk">Walk</button>
+    <button data-view="hangar">Rear hangar</button>
+    <button data-view="kite">Kite</button>
+  </nav>
+  <button id="aboard-exit" class="button">Return to flight <span aria-hidden="true">↗</span></button>
+</header>
+<main class="aboard-scene">
+  <canvas tabindex="0" id="aboard-canvas" aria-label="Interactive ship interior" aria-describedby="aboard-hint"></canvas>
+  <div class="aboard-stamp">
+    <span id="aboard-group"></span>
+    <h2 id="aboard-title"></h2>
+    <span id="aboard-subtitle"></span>
+  </div>
+  <button id="aboard-frame" class="button" title="Restore camera or return to lift">Recenter</button>
+  <p id="aboard-hint"></p>
+  <div class="aboard-keys" id="aboard-keys" hidden>
+    <button data-code="KeyW" aria-label="Forward">↑</button>
+    <button data-code="KeyA" aria-label="Strafe left">←</button>
+    <button data-code="KeyS" aria-label="Back">↓</button>
+    <button data-code="KeyD" aria-label="Strafe right">→</button>
+    <button data-code="Space">Up</button><button data-code="KeyC">Down</button>
+  </div>
+</main>
+<aside class="aboard-menu" aria-label="Ship controls">
+  <div class="aboard-section" id="aboard-floors">
+    <label for="aboard-deck">Deck selector</label>
+    <div class="aboard-floor-controls">
+      <button class="button" id="aboard-up" aria-label="Toward bow">↑</button>
+      <select id="aboard-deck"></select>
+      <button class="button" id="aboard-down" aria-label="Toward stern">↓</button>
+    </div>
+    <p id="aboard-height"></p>
+    <div id="aboard-directory"></div>
+    <div id="aboard-rooms" hidden>
+      <label>Enter a sector</label>
+      <div id="aboard-sectors"></div>
+    </div>
+  </div>
+  <div class="aboard-section" id="aboard-berth" hidden>
+    <label>Ventral bay</label>
+    <p id="aboard-bay-size"></p>
+    <button id="aboard-catwalk" class="button" aria-pressed="false">Catwalk view</button>
+    <h3 id="aboard-status" role="status"></h3>
+    <dl class="aboard-stats">
+      <div><dt>Bay pressure</dt><dd id="aboard-air"></dd></div>
+      <div><dt>Air bank</dt><dd id="aboard-bank"></dd></div>
+      <div><dt>Door travel</dt><dd id="aboard-doors"></dd></div>
+      <div><dt>Berth clamps</dt><dd id="aboard-clamps"></dd></div>
+      <div id="aboard-pitch-row"><dt>Kite pitch</dt><dd id="aboard-pitch"></dd></div>
+      <div id="aboard-turn-row"><dt>Pitch rate</dt><dd id="aboard-turn"></dd></div>
+      <div id="aboard-travel-row" hidden><dt>From berth</dt><dd id="aboard-travel"></dd></div>
+      <div id="aboard-speed-row" hidden><dt>Exit speed</dt><dd id="aboard-speed"></dd></div>
+      <div id="aboard-range-row" hidden><dt>Kite range</dt><dd id="aboard-range"></dd></div>
+    </dl>
+    <div class="aboard-actions">
+      <button class="button" data-bay="vent">Recover air</button>
+      <button class="button" data-bay="open">Open doors</button>
+      <button class="button" data-bay="deploy">Turn Kite</button>
+      <button class="button" data-bay="recover">Retrieve Kite</button>
+      <button class="button" data-bay="close">Close doors</button>
+      <button class="button" data-bay="pressurize">Refill bay</button>
+    </div>
+    <button id="aboard-launch" class="button" data-bay="launch">Launch Kite</button>
+    <p id="aboard-advice"></p>
+  </div>
+  <div class="aboard-section" id="aboard-cutter" hidden>
+    <label>Corvette · Kite</label>
+    <p id="aboard-kite-size"></p>
+    <div id="aboard-levels" aria-label="Corvette decks"></div>
+    <p id="aboard-kite-note"></p>
+  </div>
+  <div class="aboard-section" id="aboard-cut-controls" hidden>
+    <button id="aboard-cutaway" class="button">Show exterior</button>
+  </div>
+  <div class="aboard-section aboard-instruments">
+    <label>Live instruments</label>
+    <dl class="aboard-stats">
+      <div><dt id="aboard-gravity-label">Local gravity</dt><dd id="aboard-g"></dd></div>
+      <div><dt>Side load</dt><dd id="aboard-lateral"></dd></div>
+      <div><dt>Drive loop</dt><dd id="aboard-temperature"></dd></div>
+      <div><dt>Hull rotation</dt><dd id="aboard-rotation"></dd></div>
+    </dl>
+    <div id="aboard-walker" hidden>
+      <p id="aboard-contact"></p>
+      <p>Use WASD to move and drag to look. Space jumps or pulls up. C pulls down. Counter your drift when weightless.</p>
+    </div>
+    <p id="aboard-interlock"></p>
+  </div>
+</aside>
+<footer class="aboard-bottom">
+  <div class="aboard-clock"><span id="aboard-running"></span><span id="aboard-time"></span></div>
+  <select id="aboard-rate" aria-label="Simulation speed">
+    <option value="1">Real time</option><option value="10">10×</option>
+    <option value="60">60×</option><option value="600">600×</option><option value="3600">3,600×</option>
+  </select>
+  <button class="button" id="aboard-pause">Pause</button>
+  <button class="button button--primary" id="aboard-thrust">Burn 0.38 g</button>
+</footer>

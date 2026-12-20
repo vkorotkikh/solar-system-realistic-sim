@@ -117,6 +117,143 @@
           <span id="resolution-help" class="visually-hidden">Enhanced doubles each dimension when supported. It may reduce frame rate.</span>
         </div>
 
+        <details class="panel-disclosure" id="flight-panel">
+          <summary aria-controls="flight-controls" aria-expanded="false">
+            <span class="section-heading" role="heading" aria-level="2">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 2 20 20l-8-4-8 4L12 2Zm0 14V9M9 20l3 2 3-2"/>
+              </svg>
+              Spacecraft flight
+            </span>
+            <svg class="disclosure-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg>
+          </summary>
+          <div class="section-content" id="flight-controls">
+            <div class="flight-title">
+              <strong>Arsia</strong><span class="type-badge">Fiction</span>
+              <p>Martian battlecruiser · Heavy V3</p>
+              <small id="flight-spec"></small>
+            </div>
+            <p id="flight-message" class="control-help" role="status">Start in a circular orbit 1,000 km above Mars. Flight uses true scale and a forward clock.</p>
+            <button class="button button--primary" id="flight-launch" type="button" disabled>Fly Arsia</button>
+            <section id="pilot" hidden aria-label="Arsia flight controls">
+              <button class="button button--primary" id="flight-board" type="button">Board Arsia · Decks &amp; hangar</button>
+              <div class="flight-cameras" role="group" aria-label="Flight camera">
+                <button class="button" id="flight-chase" type="button">Follow ship</button>
+                <button class="button" id="flight-aft" type="button">Aft view</button>
+                <button class="button" id="flight-map" type="button">Orbit map</button>
+              </div>
+              <div class="flight-field">
+                <label for="flight-heading">Steering</label>
+                <select id="flight-heading" aria-describedby="flight-aim-help">
+                  <option value="prograde">Prograde</option>
+                  <option value="retrograde">Retrograde</option>
+                  <option id="flight-outward-label" value="outward">Away from Mars</option>
+                  <option id="flight-inward-label" value="inward">Toward Mars</option>
+                  <option value="normal">Orbit normal</option>
+                  <option value="antinormal">Anti-normal</option>
+                  <option value="manual">Manual control</option>
+                </select>
+              </div>
+              <p class="control-help" id="flight-aim-help"></p>
+              <div id="flight-steer" hidden>
+                <div class="flight-buttons" role="group" aria-label="Steer by 5 degrees">
+                  <button class="button" data-steer="q" type="button"><kbd>Q</kbd>Roll left</button>
+                  <button class="button" data-steer="w" type="button"><kbd>W</kbd>Pitch up</button>
+                  <button class="button" data-steer="e" type="button"><kbd>E</kbd>Roll right</button>
+                  <button class="button" data-steer="a" type="button"><kbd>A</kbd>Yaw left</button>
+                  <button class="button" data-steer="s" type="button"><kbd>S</kbd>Pitch down</button>
+                  <button class="button" data-steer="d" type="button"><kbd>D</kbd>Yaw right</button>
+                </div>
+                <p class="control-help">Roll remaining <output id="flight-roll">0.0°</output></p>
+              </div>
+              <div>
+                <div class="control-heading"><label for="flight-acceleration">Requested acceleration</label><output id="flight-demand" for="flight-acceleration">0.00 g</output></div>
+                <input class="range-control" id="flight-acceleration" type="range" min="0" max="15" step=".01" value="0"/>
+                <div class="flight-buttons flight-presets" role="group" aria-label="Thrust presets">
+                  <button class="button" type="button" data-burn="0">Coast</button>
+                  <button class="button" type="button" data-burn="0.3">0.3 g</button>
+                  <button class="button" type="button" data-burn="0.38">0.38 g</button>
+                  <button class="button" type="button" data-burn="1">1 g</button>
+                  <button class="button" type="button" data-burn="15">15 g</button>
+                </div>
+                <div class="flight-delivery">
+                  <span>Deck gravity</span><small id="flight-limit"></small><strong id="flight-g">0.00 g</strong>
+                  <div class="flight-gauge" aria-hidden="true"><div id="flight-delivered"></div></div>
+                </div>
+              </div>
+              <div class="flight-field" id="flight-rate-field">
+                <label for="flight-rate">Time scale</label>
+                <select id="flight-rate">
+                  <option value="1">Real time</option>
+                  <option value="10">10×</option>
+                  <option value="60" selected>60×</option>
+                  <option value="600">600×</option>
+                  <option value="3600">3,600×</option>
+                </select>
+              </div>
+              <div class="flight-water">
+                <label for="flight-water">Water remaining</label><span id="flight-water-mass"></span>
+                <progress id="flight-water" max="1" value="1"></progress>
+              </div>
+              <dl id="flight-numbers">
+                <div><dt id="flight-altitude-label">Mars altitude</dt><dd id="flight-altitude"></dd></div>
+                <div><dt id="flight-speed-label">Speed vs Mars</dt><dd id="flight-speed"></dd></div>
+                <div><dt id="flight-direction">Range rate</dt><dd id="flight-radial"></dd></div>
+                <div><dt>Transverse speed</dt><dd id="flight-transverse"></dd></div>
+                <div><dt>Thrust</dt><dd id="flight-thrust"></dd></div>
+                <div><dt>Main drive flow</dt><dd id="flight-flow"></dd></div>
+                <div><dt>Δv remaining</dt><dd id="flight-dv"></dd></div>
+                <div><dt>Turn remaining</dt><dd id="flight-turn"></dd></div>
+              </dl>
+              <details class="flight-engineering" id="flight-orbit-data">
+                <summary>Orbit &amp; solar motion</summary>
+                <dl id="flight-orbit">
+                  <div><dt id="flight-range-label">From Mars center</dt><dd id="flight-range"></dd></div>
+                  <div><dt>Range acceleration</dt><dd id="flight-radial-a"></dd></div>
+                  <div><dt id="flight-mars-g-label">Mars gravity</dt><dd id="flight-mars-g"></dd></div>
+                  <div><dt>Circular speed</dt><dd id="flight-circular"></dd></div>
+                  <div><dt>Escape speed</dt><dd id="flight-escape"></dd></div>
+                  <div><dt>Coast periapsis</dt><dd id="flight-periapsis"></dd></div>
+                  <div><dt>Arsia vs Sun</dt><dd id="flight-solar-speed"></dd></div>
+                  <div><dt id="flight-mars-speed-label">Mars vs Sun</dt><dd id="flight-mars-speed"></dd></div>
+                  <div><dt id="flight-orbit-rate-label">Mars around Sun</dt><dd id="flight-orbit-rate"></dd></div>
+                  <div><dt id="flight-mars-spin-label">Mars axial spin</dt><dd id="flight-mars-spin"></dd></div>
+                </dl>
+                <p class="control-help">Positive range rate means moving out. Negative means closing. Range acceleration includes the turn of the radial direction. Escape speed and periapsis use only the reference body’s gravity. Periapsis is the closest altitude on the current coast trajectory.</p>
+              </details>
+              <div class="flight-engineering">
+                <button id="flight-telemetry" type="button" class="button button--ghost" aria-controls="flight-diagnostics" aria-expanded="false">Engineering telemetry</button>
+                <div id="flight-diagnostics" hidden>
+                <dl id="flight-systems">
+                  <div><dt>Loaded mass</dt><dd id="flight-mass"></dd></div>
+                  <div><dt>Mass center from aft</dt><dd id="flight-com"></dd></div>
+                  <div><dt>Turn rate</dt><dd id="flight-spin"></dd></div>
+                  <div><dt>Steering jet flow</dt><dd id="flight-rcs"></dd></div>
+                  <div><dt>Requested thrust</dt><dd id="flight-request-n"></dd></div>
+                  <div><dt>Sustained limit</dt><dd id="flight-sustained"></dd></div>
+                  <div><dt>Burn time left</dt><dd id="flight-endurance"></dd></div>
+                  <div><dt>Reactor load</dt><dd id="flight-load"></dd></div>
+                  <div><dt>Reactor output</dt><dd id="flight-generation"></dd></div>
+                  <div><dt>Jet power</dt><dd id="flight-power"></dd></div>
+                  <div><dt>Reactor coolant</dt><dd id="flight-reactor-temp"></dd></div>
+                  <div><dt>Nozzle coolant</dt><dd id="flight-temp"></dd></div>
+                  <div><dt>Heat input</dt><dd id="flight-heat"></dd></div>
+                  <div><dt>Radiated</dt><dd id="flight-radiated"></dd></div>
+                </dl>
+                <p class="control-help">Arsia can hold 15 g for 24 hours from full tanks. Remaining burn time assumes constant acceleration without steering. The reactor and nozzle loops each have a 1,250 K limit.</p>
+                </div>
+              </div>
+              <a id="flight-gunnery" target="_blank" rel="noopener">Railgun practice range ↗</a>
+              <a id="flight-guide" target="_blank" rel="noopener">Flight physics &amp; burn calculator ↗</a>
+              <p class="control-help">Use Auto turn to point retrograde and brake relative to the destination. Autopilot flies to the indicated orbit. Steering or changing thrust returns manual control.</p>
+              <p class="control-help">The drives push along the bow, even during turns. Focus the scene to steer. Q/E roll, A/D yaw, W/S pitch and X cuts thrust.</p>
+              <div class="flight-pair">
+                <button class="button" id="flight-reset" type="button">Reset orbit</button>
+                <button class="button button--ghost" id="flight-end" type="button">End flight</button>
+              </div>
+            </section>
+          </div>
+        </details>
         <details class="panel-disclosure">
           <summary aria-controls="display-controls" aria-expanded="false">
             <span class="section-heading" role="heading" aria-level="2">
@@ -448,6 +585,15 @@
               <input id="planner-arrival-date" type="date" />
             </div>
             <div class="field-stack">
+              <label for="planner-vehicle">Mission vehicle</label>
+              <select id="planner-vehicle">
+                <option value="">Default stages</option>
+                <option value="starship-block3-ship">Starship · Block 3</option>
+                <option value="battlecruiser-heavy-v3">Arsia · Heavy V3 (fiction)</option>
+              </select>
+              <p class="control-help">Mission plan checks the full-tank burn budget. Fly the ship in Spacecraft flight.</p>
+            </div>
+            <div class="field-stack">
               <label for="planner-payload-mass">Mission payload mass (kg)</label>
               <input id="planner-payload-mass" type="number" min="100" step="100" value="6500" />
             </div>
@@ -581,7 +727,7 @@
         </button>
         <div class="frame-indicator" aria-hidden="true">
           <span></span>
-          Heliocentric view
+          <b id="flight-frame">Heliocentric view</b>
         </div>
       </div>
 
@@ -612,6 +758,70 @@
         <button id="renderer-retry" type="button" class="button button--primary">Reload visualization</button>
       </section>
 
+      <div id="flight-strip" hidden role="group" aria-label="Flight instruments">
+        <div class="flight-row">
+          <div class="flight-id"><strong>ARSIA</strong><span id="flight-elapsed"></span></div>
+          <div><small id="flight-state">Coasting</small><strong id="flight-live-g"></strong></div>
+          <div id="flight-speed-readout"><small id="flight-live-speed-label">Speed vs Mars</small><strong id="flight-live-speed"></strong></div>
+          <div id="flight-kite-readout" hidden>
+            <small id="flight-kite-state" role="status"></small>
+            <strong id="flight-kite-range" title="Distance between the centres of mass of Arsia and Kite"></strong>
+          </div>
+          <div class="flight-nav">
+            <button class="button" type="button" id="flight-ship" hidden>Follow ship</button>
+            <button class="button" type="button" id="flight-bay" aria-controls="flight-bay-controls" title="Watch the bay doors and launch Kite from outside Arsia">Rear hangar</button>
+            <button class="button" type="button" id="flight-kite" hidden>Follow Kite</button>
+            <button class="button" type="button" id="flight-pause">Pause</button>
+            <button class="button button--primary" type="button" id="flight-cut">Cut thrust</button>
+          </div>
+        </div>
+        <div id="flight-motion" hidden>
+          <span><span id="flight-live-altitude-label">Mars altitude</span> <strong id="flight-live-altitude"></strong></span>
+          <span><span id="flight-live-direction"></span> <strong id="flight-live-radial"></strong></span>
+          <span id="flight-binding"></span>
+          <div id="flight-map-key" hidden>
+            <span>Arsia trail</span>
+            <span>Velocity</span>
+            <span id="flight-target-key" hidden>Orbit</span>
+            <span id="flight-scale" title="Map scale at the center of the view"></span>
+          </div>
+          <div id="flight-navigation" role="group" aria-label="Flight navigation">
+            <select id="flight-target" aria-label="Destination" aria-describedby="flight-nav-orbit flight-nav-range"></select>
+            <div class="flight-guidance">
+              <strong id="flight-nav-phase" role="status">Manual control</strong><span id="flight-nav-turn"></span>
+              <div><span id="flight-nav-orbit"></span> · <span id="flight-nav-range" title="Distance from the center of the destination"></span></div>
+            </div>
+            <button class="button" type="button" id="flight-auto-turn" title="Turn retrograde and brake relative to the destination">
+              <svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 20v-9a7 7 0 0 0-14 0v7m-4-4 4 4 4-4"/></svg>
+              <span>Auto turn</span>
+            </button>
+            <button class="button" type="button" id="flight-autopilot" title="Fly to the destination and enter orbit">
+              <svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/></svg>
+              <span>Autopilot</span>
+            </button>
+            <button class="button" type="button" id="flight-take-control" hidden>Take control</button>
+            <span id="flight-nav-warning" role="alert" hidden></span>
+          </div>
+        </div>
+        <div id="flight-bay-controls" class="flight-row" hidden role="group" aria-label="Rear hangar">
+          <div>
+            <strong id="flight-bay-status" role="status"></strong>
+            <small id="flight-bay-detail"></small>
+          </div>
+          <select id="flight-bay-rate" aria-label="Flight speed in hangar view">
+            <option value="auto">Auto</option>
+          </select>
+          <div class="flight-nav">
+            <button class="button" type="button" data-flight-bay="pressurize">Refill bay</button>
+            <button class="button" type="button" data-flight-bay="close">Close doors</button>
+            <button class="button" type="button" data-flight-bay="recover" title="Turn Kite back and lock the berth clamps">Retrieve Kite</button>
+            <button class="button button--primary" type="button" data-flight-bay="vent" title="Pump the bay air into storage before opening the doors">Recover air</button>
+            <button class="button button--primary" type="button" data-flight-bay="open">Open doors</button>
+            <button class="button button--primary" type="button" data-flight-bay="deploy" title="Release the clamps and use Kite’s thrusters to turn 90° in place">Turn Kite</button>
+            <button class="button button--primary" type="button" data-flight-bay="launch" title="Fly bow first through the ventral doors. Retrieval ends at launch.">Launch Kite</button>
+          </div>
+        </div>
+      </div>
       <div class="viewport-footer">
         <p class="interaction-hint">
           <span class="pointer-hint">Drag to orbit · Scroll to zoom · Double-click to follow a body</span>
