@@ -5,7 +5,7 @@ const BRAKING_MARGIN_S = 4;
 const maxFlow = ({ rcs, exhaustMps }: FlightVehicle) => 2 * rcs.jetN / exhaustMps;
 export const MAX_RCS_FLOW = maxFlow(arsia);
 
-// Opposed pairs use the shoulder-to-nacelle spacing for pitch and yaw,
+// Opposed pairs use the forward banks’ effective distance from the nacelles for pitch and yaw,
 // and the distance across the aft banks for roll.
 const jetForce = (torque: Vector3, rcs: FlightVehicle['rcs']) =>
   Math.hypot(torque.x, torque.y) / rcs.pitchArmM + Math.abs(torque.z) / rcs.rollArmM;

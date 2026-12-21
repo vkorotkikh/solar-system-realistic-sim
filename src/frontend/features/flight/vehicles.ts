@@ -1,6 +1,7 @@
 import hull from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/flight.json';
 
-export type FlightVehicle = Omit<typeof hull, 'hangar' | 'corvette' | 'decks' | 'rcs'> & {
+export type FlightVehicle = Omit<typeof hull, 'hangar' | 'corvette' | 'decks' | 'rcs' | 'brakes'> & {
+  brakes?: typeof hull.brakes;
   id: 'arsia' | 'pavonis' | 'ascraeus';
   name: string;
   hasHangar: boolean;
@@ -16,7 +17,7 @@ export function mainDriveImpulsePerKg(vehicle: FlightVehicle) {
 }
 
 export const arsia: FlightVehicle = {
-  ...hull, id: 'arsia', name: 'Arsia', hasHangar: true,
+  ...hull, id: 'arsia', name: 'Hyperion', hasHangar: true,
   quartersM: hull.decks.filter(deck => deck.kind === 'cabins').map(deck => deck.floor_m),
   rcs: { ...hull.rcs, rollArmM: 135, jetN: 10e6 },
 };
@@ -35,7 +36,7 @@ const tanks = arsia.tanks.map((tank, i) => ({
   aftEndM: [...nozzles[i], tank.aftEndM[2] * scale],
 }));
 const quartersM = Array.from({ length: 6 }, (_, i) => 256 + 3.5 * i);
-// The earlier plant has 80% of Arsia's thrust and power per tonne.
+// The earlier plant has 80% of Hyperion's thrust and power per tonne.
 const rating = volume * .8;
 
 export const pavonis: FlightVehicle = {
@@ -55,19 +56,19 @@ export const pavonis: FlightVehicle = {
   radiatorAreaM2: arsia.radiatorAreaM2 * scale ** 2,
   standardGravity: arsia.standardGravity,
   rcs: {
-    pitchArmM: arsia.rcs.pitchArmM * scale,
+    pitchArmM: 292.28, // Retain the original single forward ring estimate on both 455 m hulls.
     rollArmM: 2 * Math.hypot(...nozzles[0]),
     jetN: arsia.rcs.jetN * volume,
   },
 };
 
-// Provisional estimate for Ascraeus's armor, batteries and reinforcement.
+// Provisional estimate for Acheron's armor, batteries and reinforcement.
 // Distribute the extra dry mass like the hull, retaining its balance and
 // scaling its inertia. The drive plant, tanks and steering jets are unchanged.
 const heavyMassFactor = 1.2;
 export const ascraeus: FlightVehicle = {
   ...pavonis,
-  id: 'ascraeus', name: 'Ascraeus', vehicleId: 'battlecruiser-ascraeus',
+  id: 'ascraeus', name: 'Acheron', vehicleId: 'battlecruiser-ascraeus',
   dryMassKg: pavonis.dryMassKg * heavyMassFactor,
   dryInertiaKgM2: pavonis.dryInertiaKgM2.map(row => row.map(moment => moment * heavyMassFactor)),
   maxGravityG: 10,

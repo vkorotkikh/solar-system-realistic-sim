@@ -11,7 +11,50 @@ const mars = { name: 'Mars', centre: new Vector3(), mu: 4.28284e13, radius: 3_38
 const free = () => new MarsFlight(J2000_JD, () => [{...mars, mu: 0}]);
 const impulsePerKg = 10 * ship.exhaustMps;
 
-describe('Arsia in the main simulation', () => {
+describe('Hyperion in the main simulation', () => {
+  it('opens the shoulder armor before braking and charges for off-axis exhaust', () => {
+    const f = free();
+    f.velocity.copy(f.bow).multiplyScalar(1000);
+    const initial = f.mass;
+    const { travelSeconds, axialFraction, maxG } = ship.brakes;
+    f.setBrakes(true);
+    expect(f.baySafe).toBe(false);
+    f.advance(travelSeconds / 2);
+    expect(f.brakeDoors).toBeCloseTo(.5);
+    expect(f.waterFlow).toBe(0);
+    expect(f.velocity.length()).toBeCloseTo(1000);
+    // A single warp step crosses full deployment.
+    f.advance(travelSeconds / 2 + 10);
+    const dv = maxG * ship.standardGravity * 10;
+    expect(f.brakingG).toBeCloseTo(maxG);
+    expect(f.gravity).toBe(0);
+    expect(f.velocity.dot(f.bow)).toBeCloseTo(1000 - dv, 7);
+    expect(f.spentDv).toBeCloseTo(dv);
+    expect(f.mass).toBeCloseTo(initial * Math.exp(-dv / (impulsePerKg * axialFraction)), 5);
+    f.setBrakes(false);
+    expect(f.waterFlow).toBe(0);
+    f.advance(travelSeconds);
+    expect(f.brakeDoors).toBe(0);
+    expect(f.baySafe).toBe(true);
+  });
+
+  it('cuts thrust immediately when an unfolding brake is cancelled or main thrust resumes', () => {
+    const f = free();
+    f.setBrakes(true);
+    f.advance(.6);
+    f.setBrakes(false);
+    f.advance(.3);
+    expect(f.brakeDoors).toBeCloseTo(.25);
+    expect(f.water).toBe(ship.waterKg);
+    f.setBrakes(true);
+    f.advance(2);
+    f.demand = 1;
+    expect(f.brakingG).toBe(0);
+    expect(f.gravity).toBeCloseTo(1);
+    f.advance(2);
+    expect(f.brakeDoors).toBe(0);
+  });
+
   it('carries crew and Kite in addition to the specified dry mass and water load', () => {
     const f = free();
     const atBurnout = 270_000_000 + 2040 * 100 + 2_500_000;
@@ -492,7 +535,7 @@ describe('Kite launch', () => {
     expect(k.position.distanceTo(start.addScaledVector(k.velocity, f.elapsed - time))).toBeLessThan(1e-8);
   });
 
-  it('stops Kite at impact while Arsia continues flying', () => {
+  it('stops Kite at impact while Hyperion continues flying', () => {
     const f = free();
     f.velocity.set(10, 0, 0);
     deploy(f);

@@ -120,7 +120,25 @@ export class MarsFlight {
   water: number;
   spentDv = 0;
   heading: Heading = 'prograde';
+  /** Signed axial command in g. A negative value selects the shoulder brakes. */
   demand = 0;
+  brakeDoors = 0;
+
+  get brakeMaxG() { return this.vehicle.brakes?.maxG ?? 0; }
+  get brakesSelected() { return this.demand < 0 && this.brakeMaxG > 0; }
+
+  setBrakes(enabled: boolean) {
+    if (!this.brakeMaxG || this.impact || !this.water || this.bay.requiresCoast) return;
+    this.stopNavigation();
+    this.demand = enabled ? -this.brakeMaxG : 0;
+    // Hold the bow steady instead of tracking the velocity through zero.
+    if (enabled) this.holdAttitude();
+  }
+
+  private get axialFraction() {
+    return this.brakesSelected ? -this.vehicle.brakes!.axialFraction : 1;
+  }
+
   private cruise = 1;
 
   get cruiseG() { return this.cruise; }
@@ -209,7 +227,7 @@ export class MarsFlight {
     const speed = velocity.length();
     const radialSpeed = velocity.dot(outward);
     const transverseSpeed = outward.clone().cross(velocity).length();
-    const net = acceleration(this.position, this.sources).addScaledVector(this.bow, this.thrust(0) / this.mass);
+    const net = acceleration(this.position, this.sources).addScaledVector(this.bow, this.axialFraction * this.thrust(0) / this.mass);
     if (centre.lengthSq()) net.sub(acceleration(centre, this.sources));
     // The unit radial vector also turns. In a circular orbit these two terms cancel.
     const radialAcceleration = net.dot(outward) + transverseSpeed ** 2 / range;
@@ -232,11 +250,18 @@ export class MarsFlight {
   }
 
   get requestedThrust() {
-    return this.impact || this.water <= 0 || this.bay.requiresCoast ? 0
-      : this.mass * this.vehicle.standardGravity * Math.min(this.vehicle.maxGravityG, Math.max(0, this.demand));
+    if (this.impact || this.water <= 0 || this.bay.requiresCoast) return 0;
+    // Transverse components cancel, but the full nozzle impulse costs water and heat.
+    const g = this.brakesSelected ? Math.min(this.brakeMaxG, -this.demand) / -this.axialFraction
+      : Math.min(this.vehicle.maxGravityG, Math.max(0, this.demand));
+    return this.mass * this.vehicle.standardGravity * g;
   }
-  private thrust(dt: number) { return this.thermal.limit(this.requestedThrust, dt); }
+  private thrust(dt: number) {
+    if (this.brakesSelected && this.brakeDoors < 1) return 0;
+    return this.thermal.limit(this.requestedThrust, dt);
+  }
   get driveLimit() {
+    if (this.brakesSelected && this.brakeDoors < 1) return null;
     if (this.thrust(0) >= this.requestedThrust) return null;
     return this.thermal.limited ? 'thermal' : 'rated';
   }
@@ -244,7 +269,10 @@ export class MarsFlight {
     const { maxGravityG, standardGravity } = this.vehicle;
     return Math.min(maxGravityG, this.thermal.sustainableN / this.mass / standardGravity);
   }
-  get gravity() { return this.thrust(0) / this.mass / this.vehicle.standardGravity; }
+  get nozzleThrust() { return this.thrust(0); }
+  get axialG() { return this.nozzleThrust * this.axialFraction / this.mass / this.vehicle.standardGravity; }
+  get gravity() { return Math.max(0, this.axialG); }
+  get brakingG() { return Math.max(0, -this.axialG); }
   get waterFlow() { return this.thrust(0) / mainDriveImpulsePerKg(this.vehicle); }
   get remainingDv() { return mainDriveImpulsePerKg(this.vehicle) * Math.log1p(this.water / this.emptyKg); }
 
@@ -329,7 +357,7 @@ export class MarsFlight {
   localGravity(point: Vector3, velocity = new Vector3(), onKite = false): Vector3 {
     const free = onKite ? this.kite : undefined;
     if (onKite && !free && this.bay.pitch) {
-      // Include the pivot's motion in Arsia's frame, then add the apparent
+      // Include the pivot's motion in Hyperion's frame, then add the apparent
       // forces of the independently turning corvette in its own axes.
       const { pitch, pitchRate, pitchAcceleration } = this.bay;
       const omega = new Vector3(pitchRate, 0, 0);
@@ -340,7 +368,7 @@ export class MarsFlight {
       return g.add(apparentGravity(local, velocity, new Vector3(), omega, new Vector3(pitchAcceleration, 0, 0)));
     }
     const relative = free ? point.clone().sub(BERTH).sub(KITE_COM) : point.clone().sub(this.properties.com);
-    const thrust = new Vector3(0, 0, free ? -this.bay.acceleration : this.gravity * this.vehicle.standardGravity);
+    const thrust = new Vector3(0, 0, free ? -this.bay.acceleration : this.axialG * this.vehicle.standardGravity);
     const { attitude, position } = free ?? this;
     const { omega, alpha, orientation } = attitude;
     const g = apparentGravity(relative, velocity, thrust, omega, alpha);
@@ -458,7 +486,12 @@ export class MarsFlight {
       const accel = this.requestedThrust / this.mass;
       const relativeSpeed = this.pilot ? this.velocity.distanceTo(this.pilot.target.velocity) : this.velocity.length();
       const bearingStep = tracking && accel ? Math.max(.05, .005 * relativeSpeed / accel) : Infinity;
-      const interval = Math.min(seconds, bearingStep, this.bay.secondsToEvent,
+      const brakes = this.vehicle.brakes;
+      const opening = this.brakesSelected;
+      // Split even a fast-forward step at full travel. No impulse through closed armor.
+      const toOpen = brakes && opening && this.brakeDoors < 1
+        ? (1 - this.brakeDoors) * brakes.travelSeconds : Infinity;
+      const interval = Math.min(seconds, toOpen, bearingStep, this.bay.secondsToEvent,
         angle > .01 || this.attitude.omega.length() > .01 ? .5 : 5);
       const a = this.thrust(interval) / this.mass;
       const untilDry = a > 0 ? this.remainingDv / a : Infinity;
@@ -469,11 +502,17 @@ export class MarsFlight {
       const target = this.heading === 'manual' && !this.pilot?.active ? this.manualTarget : this.aim;
       this.attitude.step(dt, target, this.properties.inertia, canSteer);
       const middle = before.clone().slerp(this.attitude.orientation, .5);
-      const thrust = new Vector3(0,0,a).applyQuaternion(middle);
+      const axial = a * this.axialFraction;
+      const thrust = new Vector3(0,0,axial).applyQuaternion(middle);
       const sinceEpoch = this.elapsed - this.elapsedAtEpoch;
       const bodies = this.field(this.epoch + (sinceEpoch + dt) / DAY_SECONDS);
       const fraction = advanceOrbit(this, dt, this.sources, bodies, thrust);
       const flown = fraction * dt;
+      if (brakes) {
+        const travel = flown / brakes.travelSeconds;
+        this.brakeDoors = opening ? (flown >= toOpen ? 1 : Math.min(1, this.brakeDoors + travel))
+          : Math.max(0, this.brakeDoors - travel);
+      }
       if (this.impact) {
         this.attitude.orientation.copy(before.slerp(this.attitude.orientation, fraction));
         this.demand = 0;
@@ -497,7 +536,7 @@ export class MarsFlight {
       this.bay.step(flown, this.departure());
       if (total || carried !== this.carriedKg) this.updateMass(carried);
       if (!this.water) this.demand = 0;
-      this.spentDv += a * flown;
+      this.spentDv += Math.abs(axial) * flown;
       this.sources = end;
       if (this.pilot) {
         const next = this.navBody(this.pilot.target.name);
