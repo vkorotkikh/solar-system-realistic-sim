@@ -1741,7 +1741,6 @@ flight = ownDisposable(createFlightController({
 const routeGroup = new Group();
 solarSystemGroup.add(routeGroup);
 const routeTarget = { routeGroup, simState, statusRouteElement: dom.statusRoute };
-const curvePoints = (leg: unknown, segments: number) => buildTransferCurvePoints(leg as Parameters<typeof buildTransferCurvePoints>[0], segments);
 function clearPlottedRoute() {
   clearRouteVisualization(routeTarget);
   dom.statusRoute.hidden = true;
@@ -1759,7 +1758,7 @@ const planner = createPlannerController({
       if (startup.signal.aborted) return; // A reply that lands after shutdown has nothing to draw into.
       plotRoute({
         ...routeTarget, route, bodyById,
-        buildTransferCurvePoints: curvePoints, // the trajectory client hydrates both endpoints of every leg
+        buildTransferCurvePoints,
       });
       dom.statusRoute.hidden = false;
     },
@@ -1829,8 +1828,8 @@ createPromptBox({
     const { route, label, undrawn } = routeFor(shown, (bodyId, julianDate) => model.sampleBodyStateAt(bodyId, julianDate)?.position ?? null);
     clearPlottedRoute();
     if (route.legs.length) {
-      plotRoute({ ...routeTarget, route, bodyById, buildTransferCurvePoints: curvePoints });
-      if (label) dom.statusRoute.textContent = label;
+      const suffix = plotRoute({ ...routeTarget, route, bodyById, buildTransferCurvePoints });
+      if (label) dom.statusRoute.textContent = label + suffix;
       dom.statusRoute.hidden = false;
     }
     return undrawn;

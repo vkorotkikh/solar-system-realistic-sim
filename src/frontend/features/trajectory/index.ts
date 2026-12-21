@@ -159,38 +159,25 @@ function isOfflineConnectionFailure(error: unknown): boolean {
   return error instanceof TrajectoryConnectionError;
 }
 
-function asFiniteNumber(value: unknown, fallback = 0): number {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : fallback;
-}
-
 function vec3FromArray(value: unknown): Vector3 {
-  if (!Array.isArray(value) || value.length !== 3) {
+  // A zero vector marks missing state. Repairing individual components can
+  // turn a malformed response into a seemingly flyable leg.
+  if (!Array.isArray(value) || value.length !== 3
+    || !Number.isFinite(value[0]) || !Number.isFinite(value[1]) || !Number.isFinite(value[2])) {
     return new Vector3();
   }
-  return new Vector3(
-    asFiniteNumber(value[0], 0),
-    asFiniteNumber(value[1], 0),
-    asFiniteNumber(value[2], 0)
-  );
+  return new Vector3().fromArray(value);
 }
 
 function hydrateRoute(route: Route | null) {
   if (!route) return null;
   return {
     ...route,
-    legs: (route.legs ?? []).map((leg: RouteLeg) => ({
-      ...leg,
-      startPosition: vec3FromArray(leg.startPosition),
-      endPosition: vec3FromArray(leg.endPosition),
-      departureVelocityApprox: vec3FromArray(leg.departureVelocityApprox),
-      arrivalVelocityApprox: vec3FromArray(leg.arrivalVelocityApprox)
-    }))
+    legs: (route.legs ?? []).map(hydrateLeg)
   };
 }
 
-function hydrateLeg(leg: RouteLeg | null) {
-  if (!leg) return null;
+function hydrateLeg(leg: RouteLeg) {
   return {
     ...leg,
     startPosition: vec3FromArray(leg.startPosition),
@@ -280,7 +267,7 @@ export function createTrajectoryClient({
     return {
       ...payload,
       source: 'backend',
-      solution: hydrateLeg(payload.solution)
+      solution: payload.solution ? hydrateLeg(payload.solution) : null
     };
   } finally {
     window.clearTimeout(timeoutId);

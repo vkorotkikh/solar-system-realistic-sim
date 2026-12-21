@@ -60,7 +60,7 @@ test('a conversation asks which place, shows the trip, draws it and drives the a
   const { errors, seen } = await openApp(page, {
     capabilities: [{ enabled: true }],
     answers: [
-      replies.question, replies.mars, replies.actions, replies.moon,
+      replies.question, replies.mars, replies.actions, replies.moon, replies.plan,
       { status: 429, detail: { message: 'The planner agent has answered its 200 prompts for today.' } },
     ],
   });
@@ -91,7 +91,7 @@ test('a conversation asks which place, shows the trip, draws it and drives the a
     '2027-09-12: burn 2.05 km/s at Low Mars orbit, 400 km',
   ]);
   await expect(card.locator('summary')).toHaveText('Approximations and limits (3)');
-  await expect(page.locator('#status-route')).toHaveText('Route: Earth -> Mars');
+  await expect(page.locator('#status-route')).toHaveText('Route: Earth -> Mars · Illustrative path');
   expect(seen.prompts[1].messages).toEqual([
     { role: 'user', text: 'Earth to Europa' },
     { role: 'assistant', text: 'Which Europa do you mean?' },
@@ -127,6 +127,10 @@ test('a conversation asks which place, shows the trip, draws it and drives the a
   await card.locator('summary').click();
   await expect(card.locator('details li').last()).toHaveText('Legs around a planet are not drawn yet.');
   await expect(page.locator('#status-route')).toBeHidden();
+
+  // Value: protects=plan status; fails_when=the assistant overwrites the sketch warning; why_new=custom plan label; seam=none; no_claim=solved flight
+  await ask(page, 'Show the complete plan');
+  await expect(page.locator('#status-route')).toHaveText('Route: plan of 2 trips · Illustrative path');
 
   // A refused prompt shows the backend's reason, keeps the text to send again, and is not remembered.
   await ask(page, 'And back again');
