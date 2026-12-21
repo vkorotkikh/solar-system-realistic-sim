@@ -3,6 +3,7 @@
 import json
 import math
 from pathlib import Path
+from xml.etree import ElementTree
 
 import numpy as np
 import pytest
@@ -314,18 +315,94 @@ def test_drive_shoulders_fill_the_gap_to_each_pod():
             assert tip < min(hits(internals, z), default=math.inf), (i, z)
 
 
-def test_decks_are_transverse_and_share_an_open_lift_trunk():
+def test_decks_are_transverse_and_the_central_lift_stops_at_the_command_block():
     parts, dims = arsia.ship()
-    floors = next(p for p in parts if p.key == "floors")
-    # 32 floors at a 3.5 m pitch occupy 112 m. Deck 01 is nearest the bow.
+    parts = {p.key: p for p in parts}
     decks = dims["decks"]
     assert [d["number"] for d in decks] == list(range(1, 33))
     assert [d["floor_m"] for d in decks] == [408 - n * 3.5 for n in range(1, 33)]
-    assert len(floors.places) == len(decks)
-    for deck, (v, _) in zip(decks, placed(floors)):
-        assert np.unique(v[:, 2]) == pytest.approx([deck["floor_m"], deck["floor_m"] + 0.16])
-        assert np.linalg.norm(v[:, :2], axis=1).min() >= 3
-    assert len({d["use"] for d in decks}) >= 5
+    assert [(d["use"], d["kind"]) for d in decks[13:17]] == [
+        ("Intelligence", "ops"), ("Gunnery & GNC", "ops"),
+        ("Combat information center", "ops"), ("Medical & triage", "medical"),
+    ]
+    assert parts["medical"].places == [(0, 0, decks[16]["floor_m"], 0)]
+    for key, levels in (("floors", decks[:13] + decks[16:]), ("command-floors", decks[13:16])):
+        for deck, (v, _) in zip(levels, placed(parts[key]), strict=True):
+            assert np.unique(v[:, 2]) == pytest.approx([deck["floor_m"], deck["floor_m"] + 0.16])
+            if key == "floors":
+                assert np.linalg.norm(v[:, :2], axis=1).min() >= 3
+            else:
+                assert np.ptp(v[:, :2], axis=0) == pytest.approx([30.8, 30.8])
+    sump = placed(parts["command-sump"])[0][0][:, 2].min()
+    assert sump - decks[16]["floor_m"] - arsia.FLOOR_T == pytest.approx(2.84)
+    for key in ("lifts", "guides"):
+        mesh, = placed(parts[key])
+        assert arsia.HAB_BASE <= mesh[0][:, 2].min() < sump
+        assert decks[12]["floor_m"] < mesh[0][:, 2].max() <= arsia.HAB_TOP
+        for deck in decks[13:16]:
+            assert not len(_section(mesh, 2, deck["floor_m"] + 1.5))
+
+
+def test_command_hall_lobby_pods_and_two_ended_cic():
+    parts = {p.key: p for p in arsia.ship()[0]}
+    for key, deck, front, rear, y, width in (
+        ("gunnery", 15, 12.55, 17.55, -6.35, 5.6),
+        ("gnc", 15, 19.65, 23.6, 3.05, 5.6),
+        ("cic", 16, 11.9, 21.8, 0, 9.2),
+    ):
+        mesh, = placed(parts[key])
+        v = mesh[0]
+        assert v[:, 2].min() == pytest.approx(408 - deck * 3.5 + .16)
+        assert [v[:, 0].min(), v[:, 0].max()] == pytest.approx([front - 8.7, rear - 8.7])
+        assert [v[:, 1].min(), v[:, 1].max()] == pytest.approx([y - width / 2, y + width / 2])
+        # At torso height the pod centreline hits only the rear wall.
+        # The CIC has a through aisle, with both hatches open.
+        for dy in (-.9, .9):
+            cut = _section(mesh, 1, y + dy)
+            if key == "cic":
+                assert not len(cut)
+            else:
+                assert cut[:, :, 0].min() > rear - 8.7 - .4
+        for suffix in ("-seats", "-consoles"):
+            assert not len(_section(parts[key + suffix].mesh, 1, y + .9))
+    for deck, y in ((14, -8.4), (15, 8.4), (16, 0)):
+        frame = parts[f"command-entry-{deck}"].mesh
+        assert not len(_section(frame, 1, y))
+        assert len(_section(frame, 1, y + 1.1))
+    doors = parts["command-doors"].mesh
+    for side in (-1, 1):
+        lift = _section(doors, 1, side * 14.98)
+        assert [lift[:, :, 0].min(), lift[:, :, 0].max()] == pytest.approx([-5.45, -3.36])
+        assert np.ptp(lift[:, :, 2]) == pytest.approx(2.386)
+
+
+def test_grating_spans_the_two_crossings_and_both_sides_of_the_cic():
+    parts = {p.key: p for p in arsia.ship()[0]}
+    gallery, crossings, loop = (parts[f"command-bridges-{n}"].mesh for n in (14, 15, 16))
+    assert not len(_section(gallery, 1, 0))
+    assert len(_section(gallery, 1, -8.4))
+    for y in (-10, 0, 10):
+        x = _section(crossings, 1, y)[:, :, 0] + 8.7
+        # Exactly two isolated transverse walks at each of the three stations.
+        assert np.all(np.minimum(abs(x - 11.6), abs(x - 18.7)) <= .951)
+        assert [x.min(), x.max()] == pytest.approx([10.65, 19.65], abs=.03)
+    for y in (-5.75, 5.75):
+        x = _section(loop, 1, y)[:, :, 0] + 8.7
+        assert [x.min(), x.max()] == pytest.approx([9.5, 23.75])
+    assert not len(_section(loop, 1, 7.1))
+
+
+def test_offline_hall_drawings_identify_the_visible_compartments_and_lifts():
+    plans = Path(arsia.__file__).parent / "battlecruiser-heavy-v3/plans"
+    expected = ({"GALLERY"}, {"GUNNERY", "GNC"}, {"CIC"}, {"TRIAGE"})
+    for deck, labels in zip(arsia.deck_schedule()[13:17], expected, strict=True):
+        number = deck["number"]
+        sheet = ElementTree.parse(plans / f"deck-{number}.svg")
+        assert sheet.findtext("{*}title") == f"Arsia • Deck {number} • {deck['use']}"
+        text = [el.text for el in sheet.findall("{*}text")]
+        assert set(text) & set.union(*expected) == labels
+        assert text.count("LIFT") == (0 if number == 17 else 2)
+        assert ("LIFTS" in text) == (number == 17)
 
 
 def test_gravity_matches_the_flight_integrator_even_as_water_is_used():
