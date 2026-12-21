@@ -91,7 +91,7 @@ test('launch, burn, coast, steer, swap cameras and leave flight on the shared cl
   await byId('space-canvas').click();
   await page.keyboard.press('w');
   await expect(byId('flight-heading')).toHaveValue('manual');
-  expect(await propellant()).toEqual(initial);
+  expect(await propellant()).toEqual(1);
   await page.keyboard.press('x');
   await expect(byId('flight-flow')).toHaveText('0.00 kg/s');
   await expect(byId('flight-generation')).toHaveText('10.0 MW');
@@ -100,14 +100,14 @@ test('launch, burn, coast, steer, swap cameras and leave flight on the shared cl
   await byId('flight-pause').click();
   await expect(byId('flight-elapsed')).not.toHaveText(paused!);
   // Steering jets draw from the same CO₂ tanks with the main drives off.
-  await expect.poll(propellant).toBeLessThan(initial);
+  await expect.poll(propellant).toBeLessThan(1);
   await expect(byId('flight-flow')).toHaveText('0.00 kg/s');
   await byId('flight-reset').click();
-  expect(await propellant()).toBeCloseTo(initial, 5);
+  expect(await propellant()).toBeCloseTo(1, 5);
   await byId('flight-brakes').click();
   await expect(byId('flight-live-g')).toHaveText('-3.00 g');
   await expect(byId('flight-state')).toHaveText('Braking');
-  await expect.poll(propellant).toBeLessThan(initial);
+  await expect.poll(propellant).toBeLessThan(1);
   await byId('space-canvas').press('x');
   await expect(byId('flight-flow')).toHaveText('0.00 kg/s');
   await byId('flight-end').click();

@@ -504,7 +504,9 @@ to the full fleet.
 The fleet uses **CO₂ collected from the Martian atmosphere** as propellant.
 Hyperion’s four tanks hold about 162,169 t in total. Pavonis and Acheron
 each carry about 85,600 t. Select **Refill** next to **CO₂ propellant** to
-top up the tanks during flight without resetting the orbit. The fusion
+top up the tanks during flight without resetting the orbit. When the tanks
+run dry, **Refill CO₂** also appears in the bottom flight bar. The ship
+keeps coasting until you command a burn or resume autopilot. The fusion
 reactors use deuterium extracted from water. The simulation omits reactor
 fuel consumption.
 
