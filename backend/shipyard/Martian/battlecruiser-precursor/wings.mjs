@@ -1,75 +1,108 @@
 import { Group, LatheGeometry, Mesh, Vector2 } from 'three';
 import { block, drum, loft, material } from './forms.mjs';
+import { bay } from './stations.mjs';
 
 const sides = [-1, 1];
 
-// Build across the hull. In this frame +Z runs outboard and +X points aft.
-// Every armor panel follows both the sweep and the taper of the spars.
-const leading = r => 276.5 + (60-r)*1.75;
-const trailing = r => 250 - (60-r)*.5;
-const height = r => 6 + (60-r)*.21;
-const section = (r, y, h, inset, c) =>
-  [r, -(leading(r)+trailing(r))/2, y, (leading(r)-trailing(r))/2-inset, h, c];
+// Half-plan, in keel coordinates. The aft sweep blends into the drive yoke,
+// the long chine runs straight, then the leading edge cuts back to the hull.
+const aft = z => 51 + (z - 140) * 19 / 58;
+const rake = 35.5 / 34;
+const fore = z => 70 - (z - 274) * rake;
+const frame = (z, inside, outside, h, c, y = 0) =>
+  [z, (inside + outside)/2, y, (outside - inside)/2, h, Math.min(c, (outside - inside)*.4)];
 
-// Lift-out magazine covers sit inboard of the four launch cells.
-function magazines(span, s) {
-  const lid = (finish, z, width, start, end, offset, h) =>
-    loft(span, finish, [start, end].map(r => [r, -z, s*(height(r)+offset), width, h, .13]));
-  lid('black', 273.25, 11.7, 35.7, 46.5, .06, .23);
-  for (const z of [265, 270.5, 276, 281.5]) {
-    lid('steel', z, 2.58, 36, 46.15, .39, .31);
-    lid('cream', z, 2.31, 37, 38.14, .64, .18);
-    lid('slate', z, 1.94, 39, 45.37, .68, .21);
-    for (const r of [40, 41.4, 42.8, 44.2]) lid('plate', z, 1.69, r, r+.52, .9, .17);
+function structure(wing) {
+  // Leave room at the keel for the louvered airlock and name plate.
+  loft(wing, 'slate', [
+    frame(140,35,51,5,2), frame(166,34,aft(166),6,2),
+    frame(174,27,aft(174),6,2), frame(188,27,aft(188),6,2),
+    frame(196,33.5,aft(196),6,2), frame(198,33.5,70,6,2),
+    frame(224,33.5,70,6,2), frame(231,27,70,6,2),
+    frame(274,27,70,6,2), frame(bay.throat,27,fore(bay.throat),6,2),
+  ]);
+  // The leading edge is hollow between the two spars. Keep the top and
+  // bottom skins continuous across the recessed, bow-facing launch mouths.
+  loft(wing, 'steel', [275,294].map(z => frame(z,46.6,fore(z),6,1.25)));
+  loft(wing, 'steel', [275,308].map(z => frame(z,27,33.9,6,1.2)));
+  for (const s of sides) {
+    loft(wing, 'steel', [275,308].map(z => frame(z,28,fore(z),.64,.48,s*6.1)));
+
+    // Fork the root into the upper and lower drive frames.
+    loft(wing, 'steel', [
+      frame(139,36,48,10,2,s*16), frame(146,36,49,11,2,s*16),
+      frame(159,37,48,7,1.8,s*12), frame(169,38,47,2,1.4,s*7),
+    ]);
+    for (const x of [37, 46]) {
+      block(wing,'oxide',x,s*16,144,1.5,21,4);
+      block(wing,'plate',x,s*14,155,2,22,2).rotation.x = -s*.59;
+    }
+    covers(wing, s);
+    magazines(wing, s);
   }
 }
 
-function structure(span) {
-  // Stop the central web seven metres behind the launcher rims. Continue
-  // the leading and trailing spars all the way to the clipped tip.
-  loft(span, 'black', [27, 51].map(r => section(r, 0, height(r)-1, 1.8, 1)));
-  for (const s of sides) {
-    const edge = r => s > 0 ? -leading(r) : -trailing(r);
-    loft(span, 'steel', [27, 60].map(r => [r, edge(r)+s*1.35, 0, 1.25, 4.7, .68]));
-    loft(span, 'slate', [30, 59].map(r => [r, edge(r)+s*.22, 0, .48, 2.2, .32]));
-    for (const r of [32, 37, 42, 47, 52, 57]) {
-      loft(span, r === 32 || r === 57 ? 'oxide' : 'plate',
-        [r, r+1.16].map(at => [at, edge(at)+s*.36, 0, 1.01, 4.5, .56]));
-      if (r < 57) {
-        loft(span, 'black', [r+1.42, r+4.74].map(at => [at, edge(at)-s*.24, 0, .24, 1.32, .15]));
-        loft(span, r === 37 || r === 52 ? 'lamp' : 'steel',
-          [r+2, r+4.1].map(at => [at, edge(at)-s*.48, 0, .14, .24, .1]));
-      }
-    }
-
-    // Continuous backing under individually removable upper and lower plates.
-    const skin = (finish, start, end, rim, inset, base = 3.41) => {
-      loft(span, finish, [start, end].map(r => {
-        const h = (height(r)+rim-base)/2;
-        return section(r, s*(base+h), h, inset, .9);
-      }));
-    };
-    skin('slate', 27, 60, -.58, .25, 2.9);
-    skin('steel', 27, 33.2, 1.14, -.31);
-    skin('oxide', 33.4, 34.9, .64, -.19);
-    for (const r of [35.2, 41.4, 47.6, 53.8]) {
-      skin('plate', r, r+5.91, 0, 0);
-      // Swept ceramic stripe, split at the panel joints.
-      loft(span, r === 41.4 ? 'cream' : 'oxide', [r, r+5.91].map(at =>
-        [at, -leading(at)+5.3, s*height(at), 3.55, .22, .14]));
-      loft(span, 'steel', [r+.21, r+5.7].map(at =>
-        [at, -trailing(at)-4, s*height(at), 2.3, .38, .21]));
-    }
-    magazines(span, s);
-
-    // Two flared roots transfer the load into the existing shoulder frames.
-    for (const [root, tip] of [[248, 256], [316, 294]]) {
-      const rib = (r, z, w, h) => [r, -z, s*height(r), w, h, .8];
-      loft(span, 'steel', [rib(28,root,7,3.4), rib(34,root,6,2.7), rib(46,tip,3,.91)]);
-      loft(span, 'black', [[31,-root,s*15,3.8,.68,.47], [34,-root,s*14.25,3.8,.68,.47]]);
-      for (const d of [-2, 0, 2]) block(span, 'edge', -root+d, s*15.36, 32.1, .68, .54, 2.1);
+function covers(wing, s) {
+  // Laid-up outer armor. Each course follows its own part of the sweep.
+  const panel = (finish, a, b, inner, outer, y, h) =>
+    loft(wing, finish, [a,b].map(z => frame(z,inner(z),outer(z),h,Math.min(h*.72,.45),s*y)));
+  for (const [edge, cuts] of [
+    [aft, [141,163,181,198]], [() => 70, [198,217,236,255,274]], [fore, [274,284,293]],
+  ]) {
+    for (let i = 1; i < cuts.length; i++) {
+      const a = cuts[i-1]+.21, b = cuts[i]-.21;
+      const inner = z => a < 198 ? 35 : Math.min(47.15, edge(z)-4.6);
+      panel(i === 2 ? 'steel' : 'plate', a,b,inner,z => edge(z)-.82,6.06,.87);
+      panel(a < 198 ? 'steel' : 'oxide', a,b,z => edge(z)-4.43,z => edge(z)-1.47,6.97,.19);
+      panel('steel', a,b,z => edge(z)-1.28,edge,4.64,.88);
     }
   }
+  panel('oxide',293,307.5,z => fore(z)-4.43,z => fore(z)-1.47,6.78,.18);
+  // Segmented deflector plates wrap the exposed edge beside the bay.
+  for (const at of [275,281,287]) {
+    panel('slate',at,at+5.6,z => fore(z)-.62,z => fore(z)+.38,1.96,1.85);
+    panel('steel',at+.42,at+5.18,z => fore(z)+.14,z => fore(z)+.52,2.03,1.37);
+    panel(at === 287 ? 'oxide' : 'black',at+1,at+4.6,z => fore(z)+.38,z => fore(z)+.6,2.2,.38);
+  }
+  // Load paths from the drive yoke into the straight spar.
+  for (const x of [41, 48]) {
+    const line = z => x + (z-157)*.31;
+    panel('slate',156,198,z => line(z)-1.59,z => line(z)+1.59,7.04,.55);
+    panel('edge',159,197,z => line(z)-.35,z => line(z)+.35,7.58,.13);
+  }
+  for (const z of [209, 229]) {
+    block(wing,'slate',56,s*6.97,z,12,.45,16.7);
+    for (let j = -3; j <= 3; j++) block(wing,'steel',56,s*7.29,z+j*2,10.64,.61,1.03);
+    block(wing,'cream',63.3,s*7,z,1.46,.34,16.69);
+  }
+  for (const z of [182, 245, 273, 298]) {
+    const rib = (at, rise, x) => frame(at,28,x,rise,.61,s*(5.6+rise*.87));
+    loft(wing,'steel',[rib(z-5,1,33),rib(z-2,2,34.3),rib(z+2,2,34.3),rib(z+5,1,33)]);
+    block(wing,'plate',31.5,s*9.34,z,3.4,.46,3.37);
+    block(wing,'cream',31.5,s*9.59,z,1.94,.13,.54);
+  }
+  for (const z of [204,222,240,258,268]) {
+    block(wing,'black',69.88,2.4*s,z,.47,1.6,8);
+    block(wing,z === 268 ? 'lamp' : 'steel',70.12,2.4*s,z,.21,.6,5.7);
+  }
+}
+
+// Long armored access lids directly over the two tiers of launch cells.
+function magazines(wing, s) {
+  const x = (bay.columns[0]+bay.columns[1])/2;
+  const pitch = (bay.rim - bay.aft)/4;
+  loft(wing, 'black', [bay.aft,bay.rim].map(z => frame(z,x-6.65,x+6.65,1.24,.68,s*6.39)));
+  for (let i = 0; i < 4; i++) {
+    const z = bay.aft + (i+.5)*pitch;
+    block(wing,'steel',x,s*7.64,z,12.32,.68,pitch-.9);
+    block(wing,'plate',x,s*8,z,9.8,.36,pitch-2.15);
+    block(wing,'slate',x,s*8.2,z+.81,1.6,.14,pitch-6.26);
+    block(wing,i === 3 ? 'oxide' : 'cream',x,s*8.2,z-8,9.7,.21,1.51);
+    for (const d of sides) {
+      for (const off of [-4, 5.5]) block(wing,'edge',x+d*5.61,s*8,z+off,.87,.46,2.87);
+    }
+  }
+  for (const dx of [-6.21,6.21]) block(wing,'oxide',x+dx,s*7.77,280,.74,.65,6);
 }
 
 // A turned profile can continue down the inside wall to leave a real opening.
@@ -80,19 +113,27 @@ function turn(parent, finish, x, y, profile, segments = 16) {
   parent.add(part);
 }
 
-function launchers(span) {
-  for (const z of [255, 260.5, 266, 271.5]) {
-    turn(span, 'steel', -z, 0, [[2.3,50.8], [2.3,56.7], [2.61,57], [2.61,57.7]]);
-    turn(span, 'edge', -z, 0, [[2.61,57.7], [2.4,58], [1.96,58]]);
-    turn(span, 'black', -z, 0, [[1.96,58], [1.8,57.46], [1.8,50.9]]);
-    for (const s of sides) {
-      block(span, 'oxide', -z, s*3.28, 59.71, 5.16, .74, .72);
-      block(span, 'hot', -z, s*3.31, 60.1, 1.11, .22, .16);
-    }
+function launchers(wing) {
+  const z = bay.rim;
+  for (const x of [34.05,46.45]) {
+    block(wing,'slate',x,0,z-.57,.63,10.84,2.54);
+    for (const s of sides) block(wing,'lamp',x,s*2.8,z+.72,.22,1.67,.13);
   }
-  for (const z of [251.35, 275.15]) {
-    block(span, 'steel', -z, 0, 59.8, 1.55, 8.2, .74);
-    block(span, 'lamp', -z, 0, 60.18, .34, 3.67, .17);
+  for (const x of bay.columns) {
+    for (const s of sides) {
+      const y = s*bay.row;
+      turn(wing,'steel',x,y,[[2.31,bay.throat-.2],[2.31,z-1.3],[2.6,z-.9],[2.6,z-.33]]);
+      turn(wing,'edge',x,y,[[2.6,z-.33],[2.41,z],[1.96,z]]);
+      turn(wing,'black',x,y,[[1.96,z],[1.8,z-.55],[1.8,bay.throat-.1]]);
+      drum(wing,'black',x,y,bay.throat-.19,1.86,.39,16);
+      // The inboard and outboard tracks end at different stations on the rake.
+      const end = 274 + (70-x-1.7)/rake;
+      block(wing,'slate',x,s*5.41,(end+z)/2,4.45,.34,end-z);
+      block(wing,'edge',x,s*5.27,(end+z)/2,.39,.14,end-z);
+      block(wing,'oxide',x,s*5.93,end,4.91,1.48,.73);
+      const lip = end + 1.7 / rake;
+      loft(wing,'hot',[lip-.74,lip+.74].map(at => frame(at,fore(at)-.14,fore(at)+.12,.19,.05,s*5.95)));
+    }
   }
 }
 
@@ -100,7 +141,7 @@ function launchers(span) {
 // parked bearings are canted outboard to clear either bow.
 function pointDefense(wing, side) {
   const mount = new Group();
-  mount.position.set(52, side*8, 266);
+  mount.position.set(56, side*8, 263);
   mount.rotation.set(0, .35, side < 0 ? Math.PI : 0, 'YXZ');
   wing.add(mount);
   const ring = (finish, y, h, r, top = r) =>
@@ -140,11 +181,8 @@ function pointDefense(wing, side) {
 export function addWings(ship) {
   const wing = new Group();
   wing.name = 'Starboard wing';
-  const span = new Group();
-  span.rotation.y = Math.PI/2;
-  wing.add(span);
-  structure(span);
-  launchers(span);
+  structure(wing);
+  launchers(wing);
   for (const side of sides) pointDefense(wing, side);
 
   const port = wing.clone();

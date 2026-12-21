@@ -3,6 +3,8 @@ import { ExtrudeGeometry, Group, Mesh, Shape } from 'three';
 import { block, drum, loft, material } from './forms.mjs';
 
 const sides = [-1, 1];
+// Keep the name between the drive casings, aft of the wing roots.
+const nameplateZ = 85;
 
 // Narrow bridges support the counters in each cut-metal stencil.
 const glyphs = {
@@ -34,7 +36,7 @@ function stencil(root, s, word) {
     return shape;
   }));
   const name = new Mesh(new ExtrudeGeometry(shapes, { depth: .065, bevelEnabled: false }), material('cream'));
-  name.position.set(30.13*s, 0, 137);
+  name.position.set(30.13*s, 0, nameplateZ);
   name.rotation.y = s*Math.PI/2;
   root.add(name);
 }
@@ -59,9 +61,9 @@ function flank(root, s, word) {
     skin('black', 29.1, t*15.35, 139, 1.13, 1.12, 194);
     skin('steel', 29.72, t*15.35, 139, .35, .55, 192);
   }
-  skin('black', 29.45, 0, 138, 1.02, 21, 75);
-  for (let i = 0; i < 9; i++) skin('slate', 30, 0, 105.6 + i*8.1, .26, 19, 7.98);
-  skin('oxide', 30.05, 0, 175.4, .34, 20.6, 1.6);
+  skin('black', 29.45, 0, nameplateZ, 1.02, 21, 75);
+  for (let i = 0; i < 9; i++) skin('slate', 30, 0, nameplateZ + (i-4)*8.1, .26, 19, 7.98);
+  skin('oxide', 30.05, 0, nameplateZ + 37.4, .34, 20.6, 1.6);
 
   stencil(root, s, word);
 
