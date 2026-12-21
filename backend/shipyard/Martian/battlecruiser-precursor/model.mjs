@@ -4,12 +4,15 @@ import { plateUV } from '../battlecruiser-heavy-v3/armour.mjs';
 import { addBow } from './bow.mjs';
 import { addDrives } from './drives.mjs';
 import { addHull } from './hull.mjs';
-import { addPods } from './pods.mjs';
+import { addWings } from './wings.mjs';
 import { addHeavyBow } from './heavyBow.mjs';
 import { addSuperstructure } from './superstructure.mjs';
 import { addBattery } from './battery.mjs';
 
-export const lengthM = 463;
+export const lengthM = 455;
+// Stations use the original 463-unit loft. Shorten only the longitudinal
+// axis so tank offsets, drive radii and the z=0 nozzle plane stay fixed.
+export const axialScale = lengthM / 463;
 export const panelled = ['plate', 'slate', 'steel', 'oxide', 'cream'];
 
 // Keep the local origin of each selectable assembly. Bake the smaller
@@ -44,7 +47,7 @@ function makeHull(name) {
   ship.userData = { lengthM, yearsBeforeArsia: 20 };
   addHull(ship, name === 'Ascraeus');
   addDrives(ship);
-  addPods(ship);
+  addWings(ship);
   return ship;
 }
 
@@ -54,7 +57,7 @@ function finish(ship) {
   const templates = new Map();
   for (const group of ship.children) {
     const family = group.name.startsWith('Drive ') ? 'drive'
-      : group.name.endsWith(' pod') ? 'pod'
+      : group.name.endsWith(' wing') ? 'wing'
       : /^(Dorsal|Ventral) /.test(group.name) ? 'turret' : null;
     const original = templates.get(family);
     if (!original) {
@@ -69,6 +72,7 @@ function finish(ship) {
       group.add(copy);
     }
   }
+  ship.scale.z = axialScale;
   return ship;
 }
 

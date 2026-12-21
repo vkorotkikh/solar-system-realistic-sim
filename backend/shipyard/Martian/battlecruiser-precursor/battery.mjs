@@ -1,95 +1,113 @@
-import { Group, LatheGeometry, Mesh, Vector2 } from 'three';
-import { block, drum, loft, material } from './forms.mjs';
+import { Group } from 'three';
+import { block, drum, loft } from './forms.mjs';
 
 const sides = [-1, 1];
 
-function barrel(turret, x) {
-  const tube = new Group();
-  tube.position.set(x, 9, 0);
-  turret.add(tube);
+function railgun(turret, x) {
+  const gun = new Group();
+  gun.position.set(x, 6.5, 0);
+  turret.add(gun);
 
-  // A dark, rounded mantlet fills the slot in the sloping face.
-  loft(tube, 'black', [[10.5,0,0,3.47,4.48,.95], [13.75,0,0,3.28,3.74,.8]]);
-  drum(tube, 'steel', 0, 0, 12, 3.48, 5.86, 16).rotation.y = Math.PI/2;
-  drum(tube, 'black', 0, 0, 15.1, 2.82, 3.12, 12, 2.28);
-  loft(tube, 'plate', [
-    [16,0,0,2.28,2.28,1.34], [16.6,0,0,2.44,2.44,1.43],
-    [21,0,0,2.44,2.44,1.43], [23.3,0,0,1.77,1.77,1.04],
+  // Armored mantlet, sliding breech and the insulating block at the root
+  // of the blades. The open channel starts at the face of this block.
+  loft(gun, 'black', [
+    [6, 0, 0, 3.8, 3.8, 1.1], [9, 0, 0, 3.67, 3.6, 1],
+    [10, 0, 0, 3.3, 3.2, .9],
   ]);
+  loft(gun, 'steel', [
+    [9.6, 0, 0, 3.12, 3, .93], [11.6, 0, 0, 3.12, 3, .93],
+    [14.8, 0, 0, 2.17, 2.34, .68],
+  ]);
+  loft(gun, 'black', [[14.6, 0, 0, 2.13, 2.3, .64], [15.6, 0, 0, 2, 2.17, .55]]);
   for (const s of sides) {
-    block(tube, 'oxide', 0, s*2.44, 18.8, 1.97, .16, 4.32);
-    block(tube, 'black', s*2.44, 0, 18.8, .16, 1.68, 4.32);
-  }
+    block(gun, 'oxide', s * 3.09, 0, 10.77, .18, 3.9, 1.52);
 
-  // Turn the rim back down the bore, leaving a deep opening between the
-  // long metal rails. The last surface runs aft so its normals face inward.
-  function turn(finish, ...profile) {
-    const points = profile.map(([r,z]) => new Vector2(r, z));
-    const part = new LatheGeometry(points, 12).rotateX(Math.PI/2);
-    tube.add(new Mesh(part, material(finish)));
+    // The upper and lower shoes are mirror images. Each has a bright
+    // contact surface, a separate power bus and a replaceable nose cap.
+    block(gun, 'edge', 0, s * .84, 27, 2.12, .38, 23.6);
+    loft(gun, 'slate', [
+      [15.2, 0, s * 1.47, 1.69, .6, .24], [18, 0, s * 1.44, 1.69, .57, .24],
+      [21, 0, s * 1.35, 1.4, .48, .2], [38.6, 0, s * 1.35, 1.4, .48, .2],
+    ]);
+    block(gun, 'cream', 0, s * 2.03, 16.8, 2.8, .22, .75);
+    block(gun, 'steel', 0, s * 1.84, 27.65, 1.84, .25, 13.5);
+    for (const side of sides) {
+      block(gun, 'edge', side * 1.39, s * 1.34, 27.65, .14, .19, 13.5);
+    }
+    loft(gun, 'oxide', [
+      [34, 0, s * 1.4, 1.36, .46, .16], [34.6, 0, s * 1.4, 1.6, .61, .2],
+      [36.1, 0, s * 1.4, 1.6, .61, .2],
+    ]);
+    loft(gun, 'steel', [
+      [36.04, 0, s * 1.39, 1.54, .57, .18], [38.4, 0, s * 1.31, 1.51, .54, .18],
+    ]);
+    loft(gun, 'edge', [
+      [38.35, 0, s * 1.27, 1.47, .62, .21], [39, 0, s * 1.21, 1.28, .56, .18],
+    ]);
   }
-  turn('steel', [1.55,23.25], [1.55,43]);
-  for (const s of sides) {
-    block(tube, 'slate', s*1.5, 0, 33.1, .4, 1.66, 20);
-    block(tube, 'edge', s*1.7, 0, 33.1, .18, .77, 20);
+}
+
+function barbette(turret) {
+  // The lower flange beds into the deck. A dark race leaves a shadow
+  // line under the rotating armor even when the sun is low.
+  function ring(finish, y, radius, height, top = radius) {
+    drum(turret, finish, 0, y, 0, radius, height, 24, top).rotation.x = -Math.PI / 2;
   }
-  turn('black', [1.39,23.31], [1.92,23.42], [1.92,25], [1.5,25.3]);
-  turn('cream', [1.92,23.77], [1.96,23.82], [1.96,24.6], [1.92,24.65]);
-  turn('oxide', [1.5,42.23], [1.94,42.62], [1.94,43.85], [1.82,44]);
-  turn('slate', [1.82,44], [1.82,46.6]);
-  turn('edge', [1.82,46.6], [1.62,47], [.95,47]);
-  turn('black', [.95,47], [.95,23.5]);
-  drum(tube, 'black', 0, 0, 23.32, 1, .36, 12);
+  ring('steel', .37, 10, 1.06, 9.56);
+  ring('oxide', .94, 9.6, .36, 9.48);
+  ring('black', 1.5, 8.88, .98);
+  ring('plate', 2.19, 9.33, .64, 9.82);
 }
 
 function housing(turret) {
-  // The mounting flange sinks 15 cm into each deck. A recessed bearing
-  // separates the circular barbette from the overhanging angular armor.
-  function ring(finish, y, radius, depth, top = radius) {
-    drum(turret, finish, 0, y, 0, radius, depth, 24, top).rotation.x = -Math.PI/2;
-  }
-  ring('steel', .64, 13.9, 1.58, 13.2);
-  ring('oxide', 1.52, 13.2, .48);
-  ring('black', 2.18, 12.42, 1.08);
-  ring('steel', 3.07, 13, .96, 13.46);
-
   loft(turret, 'plate', [
-    [-14.3,0,8.66,9.9,4.72,1.7], [-10.8,0,9,13.15,5.85,2.2],
-    [5,0,9,13.15,5.85,2.2], [13.4,0,8.8,11.8,3.85,1.6],
+    [-11, 0, 6.2, 7.5, 3.1, 1.5], [-8, 0, 6.5, 10, 4.25, 1.9],
+    [2, 0, 6.5, 10, 4.25, 1.9], [8.2, 0, 6.5, 8.3, 3.15, 1],
   ]);
-  // A red armored brow follows the angle of the forward glacis.
-  loft(turret, 'oxide', [
-    [5,0,13.62,11.31,1.19,.65], [5.45,0,13.7,11.36,1.42,.68],
-    [9.82,0,12.72,10.83,1.26,.64], [10.17,0,12.4,10.68,1,.55],
-  ]);
+  // Both recoil packs sit under separate plated lids. The forward ends
+  // slope down over the mantlets, leaving the center seam exposed.
   for (const s of sides) {
-    // Armored rooftop covers, offset viewfinders and side inspection plates.
-    block(turret, 'slate', s*5.34, 14.86, -2.98, 10.38, .32, 15.56);
-    block(turret, 'steel', s*5.34, 15.08, -2.98, 9.7, .29, 14.88);
-    for (const z of [-8.6, -6.65]) block(turret, 'cream', s*4.4, 15.24, z, 6.3, .17, .87);
-    loft(turret, 'plate', [
-      [-11.6,s*11.4,12.8,2.1,1.65,.85], [-9,s*11.4,13.4,3.35,2.74,1.04],
-      [-5,s*11.4,13.4,3.35,2.74,1.04], [-3.5,s*11.4,13.4,2.83,1.93,.77],
+    loft(turret, 'oxide', [
+      [1, s * 4.38, 10.4, 3.7, .6, .34], [2, s * 4.38, 10.4, 3.72, .85, .39],
+      [8.6, s * 4.38, 9.47, 3.35, .73, .39], [9.3, s * 4.38, 9.31, 3.15, .45, .25],
     ]);
-    block(turret, 'black', s*11.67, 14.12, -3.49, 4.33, 1.46, .38);
-    block(turret, 'lamp', s*11.67, 14.24, -3.29, 2.8, .32, .17);
-    block(turret, 'black', s*13.15, 8.76, -3, .46, 6.13, 14.97);
-    for (let i = 0; i < 4; i++) {
-      block(turret, 'steel', s*13.44, 8.65, -9.59+i*1.22, .52, 5.14, .74);
+    block(turret, 'slate', s * 4.4, 10.75, -3.29, 7.35, .42, 9.13);
+    block(turret, 'steel', s * 4.4, 10.99, -3.29, 6.83, .29, 8.62);
+    for (const z of [-6.45, -5.32]) block(turret, 'cream', s * 5.6, 11.15, z, 3.45, .12, .49);
+
+    // A cooling grille aft of each trunnion, with an armored end cap
+    // centered on the transverse elevation axis.
+    block(turret, 'black', s * 10, 6.5, -4.78, .65, 4.65, 6.18);
+    for (let i = 0; i < 5; i++) {
+      block(turret, 'steel', s * 10.35, 6.5, -7.14 + i * 1.16, .63, 4.2, .63);
     }
-    block(turret, 'slate', s*13.43, 8.76, -.65, .56, 5.65, 9.65);
-    block(turret, 'oxide', s*13.76, 8.76, 2.5, .22, 5.49, 2.06);
+    for (const [finish, x, r] of [['slate', 10, 2.72], ['oxide', 10.52, 2.16], ['steel', 10.84, 1.57]]) {
+      drum(turret, finish, s * x, 6.5, 1.77, r, .72, 12).rotation.y = s * Math.PI / 2;
+    }
+    block(turret, 'edge', s * 11.2, 6.5, 1.77, .18, .39, 2.4);
   }
-  block(turret, 'black', 0, 8.8, -14.28, 15.8, 5.81, .46);
-  for (let i = 0; i < 4; i++) block(turret, 'steel', 0, 6.8+i*1.31, -14.5, 15.3, .6, .69);
+  block(turret, 'black', 0, 6.24, -11, 11.74, 5.2, .44);
+  for (let i = 0; i < 4; i++) {
+    block(turret, 'steel', 0, 4.44 + i * 1.19, -11.31, 11.18, .61, .68);
+  }
+
+  // Offset sight with a shielded lens and a smaller ranging aperture.
+  loft(turret, 'plate', [
+    [-4.6, -4, 11.1, 1.6, .27, .18], [-2.2, -4, 11.72, 1.86, 1.05, .49],
+    [1.68, -4, 11.72, 1.86, 1.05, .49],
+  ]);
+  block(turret, 'black', -4, 11.9, 1.67, 2.68, 1.27, .33);
+  block(turret, 'lamp', -4.46, 11.9, 1.86, 1.3, .44, .14);
+  block(turret, 'hot', -3.13, 11.9, 1.86, .4, .44, .14);
 }
 
 export function addBattery(root) {
   const mount = new Group();
+  barbette(mount);
   housing(mount);
-  for (const x of [-7.6, 0, 7.6]) barrel(mount, x);
+  for (const x of [-4.5, 4.5]) railgun(mount, x);
 
-  const stations = [['Dorsal 1',30,410], ['Dorsal 2',50,367], ['Dorsal 3',70,324], ['Ventral 1',-26,401]];
+  const stations = [['Dorsal 1', 30, 395], ['Dorsal 2', 50, 348], ['Ventral 1', -26, 401]];
   for (const [name, y, z] of stations) {
     const turret = mount.clone();
     turret.name = name;

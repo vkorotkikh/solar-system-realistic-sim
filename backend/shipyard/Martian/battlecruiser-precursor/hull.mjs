@@ -71,7 +71,7 @@ function flank(root, s, word) {
     skin('slate', 30.16, t*5.24, 210, .34, 8.87, 23.3);
     for (let i = 0; i < 12; i++) skin('steel', 30.43, t*5, 200 + i*1.85, .47, 7.3, .75);
     skin('oxide', 30, 0, 210+t*12.5, .73, 21, .63);
-    for (let i = 0; i < 4; i++) skin('lamp', 30.4, t*10.02, 207+i*2, .17, .29, 1.36);
+    for (let i = 0; i < 4; i++) skin('lamp', 30.16, t*10.02, 207+i*2, .17, .29, 1.36);
   }
 }
 
