@@ -125,6 +125,8 @@ test('each stern nozzle blooms when firing and goes dark on coast', async ({ pag
   test.skip(test.info().project.name !== 'chromium', 'Uses the WebGL shipyard');
   const file = resolve('backend/shipyard/Martian/battlecruiser-heavy-v3/index.html');
   await page.goto(pathToFileURL(file).href + '#stern');
+  // The inspector excludes the 204 t crew and 2,500 t Kite included in live flight.
+  await expect(page.locator('#flow')).toHaveText('4.92 kg/s');
   // Read the same frame as the yard draw, before WebGL releases the back
   // buffer. Each quadrant should contain a broad white core when the drives fire.
   const brightPixels = (g: number) => page.locator('[data-g="' + g + '"]').evaluate(button => {
@@ -151,6 +153,9 @@ test('each stern nozzle blooms when firing and goes dark on coast', async ({ pag
   });
   for (const n of await brightPixels(1)) expect(n).toBeGreaterThan(150);
   for (const n of await brightPixels(0)) expect(n).toBeLessThan(40);
+  await expect(page.locator('#flow')).toHaveText('0.00 kg/s');
+  await page.locator('#brakes').click();
+  await expect(page.locator('#flow')).toHaveText('40.58 kg/s');
 });
 
 test('inspect the bow and rail PDCs and restore both original layouts offline', async ({ page }) => {

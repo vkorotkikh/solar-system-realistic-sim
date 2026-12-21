@@ -14,7 +14,7 @@ it('still launches Hyperion with Kite attached by default', () => {
   const f = new MarsFlight(J2000_JD, free);
   expect(f.vehicle).toBe(arsia);
   expect(f.bay.attached).toBe(true);
-  expect(f.water).toBe(arsia.waterKg);
+  expect(f.propellant).toBe(arsia.propellantKg);
 });
 
 it('turns more slowly and carries less delta-v on Acheron with the same drives and tanks as Pavonis', () => {
@@ -22,7 +22,7 @@ it('turns more slowly and carries less delta-v on Acheron with the same drives a
   expect(pavonis.lengthM).toBe(455);
   expect(ascraeus.nozzles).toEqual(pavonis.nozzles);
   expect(ascraeus.thrustN).toBe(pavonis.thrustN);
-  expect(ascraeus.waterKg).toBe(pavonis.waterKg);
+  expect(ascraeus.propellantKg).toBe(pavonis.propellantKg);
   expect(ascraeus.dryMassKg / pavonis.dryMassKg).toBeCloseTo(1.2);
   const light = new MarsFlight(J2000_JD, free, pavonis);
   const heavy = new MarsFlight(J2000_JD, free, ascraeus);
@@ -43,7 +43,7 @@ describe.each([
   it('carries its own crew and tanks with no attached Kite or bay operations', () => {
     const f = new MarsFlight(J2000_JD, free, vehicle);
     const empty = vehicle.dryMassKg + vehicle.crew.complement * vehicle.crew.kgPerPerson;
-    expect(f.mass).toBeCloseTo(empty + vehicle.waterKg, 5);
+    expect(f.mass).toBeCloseTo(empty + vehicle.propellantKg, 5);
     expect(f.properties.mass).toBeCloseTo(f.mass, 5);
     expect(f.remainingDv).toBeCloseTo(impulsePerKg * Math.log(f.mass / empty), 6);
     expect(f.baySafe).toBe(false);
@@ -53,7 +53,7 @@ describe.each([
     expect(f.operateBay('vent')).toMatch(/no rear hangar/);
     expect(f.operateBay('launch')).toMatch(/no rear hangar/);
     expect(f.kite).toBeUndefined();
-    expect(() => massProperties(f.water, KITE.massKg, 0, true, vehicle)).toThrow(RangeError);
+    expect(() => massProperties(f.propellant, KITE.massKg, 0, true, vehicle)).toThrow(RangeError);
   });
 
   it('limits the drive to its own plant and follows the rocket equation', () => {
@@ -66,12 +66,12 @@ describe.each([
     expect(radiation * (f.thermal.temperature ** 4 - 3 ** 4)).toBeCloseTo(f.thermal.heatInput, 2);
     const mass = f.mass;
     f.demand = .38;
-    expect(f.waterFlow).toBeCloseTo(f.requestedThrust / impulsePerKg, 8);
+    expect(f.propellantFlow).toBeCloseTo(f.requestedThrust / impulsePerKg, 8);
     f.advance(600);
     const dv = 600 * .38 * vehicle.standardGravity;
     expect(f.velocity.x).toBeCloseTo(dv, 7);
     expect(f.mass).toBeCloseTo(mass * Math.exp(-dv / impulsePerKg), 5);
-    expect(f.properties).toEqual(massProperties(f.water, 0, 0, true, vehicle));
+    expect(f.properties).toEqual(massProperties(f.propellant, 0, 0, true, vehicle));
   });
 
   it.each([
@@ -82,10 +82,10 @@ describe.each([
     f.nudge(0, axis === 'x' ? Math.PI / 2 : 0, axis === 'z' ? Math.PI / 2 : 0);
     f.advance(.5);
     expect(Math.abs(f.attitude.torque[axis])).toBeCloseTo(vehicle.rcs.jetN * arm, 2);
-    expect(f.attitude.rcsFlow).toBeCloseTo(2 * vehicle.rcs.jetN / vehicle.exhaustMps, 8);
+    expect(f.attitude.rcsFlow).toBeCloseTo(2 * vehicle.rcs.jetN / impulsePerKg, 8);
     f.advance(210);
     expect(f.turnRemaining).toBeLessThan(.001);
-    expect(vehicle.waterKg - f.water).toBeCloseTo(f.rcsWater, 5);
+    expect(vehicle.propellantKg - f.propellant).toBeCloseTo(f.rcsPropellant, 5);
   });
 
   it('navigates from Mars parking orbit to Earth under its own power', () => {
@@ -101,8 +101,8 @@ describe.each([
     expect(orbit.speed).toBeLessThan(orbit.escapeSpeed);
     expect(orbit.periapsisAltitude).toBeGreaterThan(0);
     expect(f.demand).toBe(0);
-    expect(f.water).toBeGreaterThan(0);
-    expect(f.water).toBeLessThan(vehicle.waterKg);
-    expect(f.rcsWater).toBeGreaterThan(0);
+    expect(f.propellant).toBeGreaterThan(0);
+    expect(f.propellant).toBeLessThan(vehicle.propellantKg);
+    expect(f.rcsPropellant).toBeGreaterThan(0);
   }, 30_000);
 });
