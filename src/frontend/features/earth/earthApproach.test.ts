@@ -55,6 +55,19 @@ function scene(terrainNavigation = true, cameraOwned?: () => boolean) {
 }
 
 describe('Earth scene presentation', () => {
+  it('drops enlarged Saturn markers in flight and restores them on return to the map', () => {
+    const s = scene();
+    const satellite = catalog.bodies.find(body => body.parentId === 'saturn' && body.realRadiusAu === null)!;
+    s.physical.active = true;
+    s.eyeAt(1e6);
+    s.approach.apply(true);
+    expect(s.approach.radiusAu(satellite) * AU_KM).toBeCloseTo(satellite.displayRadiusEstimateKm!, 8);
+    s.physical.active = false;
+    s.eyeAt(1e6);
+    s.approach.apply(true);
+    expect(s.approach.radiusAu(satellite)).toBe(satellite.displayRadiusAu);
+  });
+
   it('leaves zoom limits to the ship while following it near Earth', () => {
     let flying = true;
     const s = scene(true, () => flying);

@@ -65,7 +65,7 @@ export function createEarthApproach(options: EarthApproachOptions) {
     if (!frame) return bodyBaseRadiusAu(body);
     if (body === earth) return frame.radiusAu;
     if (body === lunar?.body) return earthMoonRadiusAu(frame, body.displayRadiusAu);
-    return earthBodyRadiusAu(frame, body.displayRadiusAu, body.realRadiusAu);
+    return earthBodyRadiusAu(frame, body.displayRadiusAu, body.realRadiusAu ?? body.estimatedRadiusAu);
   }
 
   function rangeAu(moon: Moon, rawAu: number, frame: EarthScale | undefined): number {

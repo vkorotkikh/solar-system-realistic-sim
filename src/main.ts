@@ -333,8 +333,8 @@ const ASTEROID_BELT_PHASE1_SOURCE_LIMIT = 100_000;
 const TWO_PI = Math.PI * 2;
 const BODY_LOCAL_SPIN_AXIS = new Vector3(0, 1, 0);
 function bodyBaseRadiusAu(body: CatalogBody) {
-  // Unknown physical size retains an illustrative marker in either scale mode.
-  return simState.useRealisticScale ? (body.realRadiusAu ?? body.displayRadiusAu) : body.displayRadiusAu;
+  // Enlarged map markers can exceed Saturn’s radius. Keep them out of true-scale flight.
+  return simState.useRealisticScale ? (body.realRadiusAu ?? body.estimatedRadiusAu ?? body.displayRadiusAu) : body.displayRadiusAu;
 }
 
 function computePlanetMuAu3Day2(massKg: number | null | undefined): number {
@@ -642,7 +642,7 @@ function updateLabels() {
         rect.x1 = Math.max(rect.x1, center + halfSize);
         rect.y1 = viewportHeight / 2 + halfSize;
       }
-      placed.push({ id: bodyId, rect, radiusAu: body.realRadiusAu ?? body.displayRadiusAu, wasShown });
+      placed.push({ id: bodyId, rect, radiusAu: body.realRadiusAu ?? body.estimatedRadiusAu ?? body.displayRadiusAu, wasShown });
     }
   }
   const shown = declutterLabels(placed, flight?.mappedBodyId ?? simState.focusedBodyId);
