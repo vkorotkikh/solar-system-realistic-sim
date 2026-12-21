@@ -26,8 +26,8 @@ export interface GuidanceInput {
   bow: Vector3;
   omega: number;
   gravity: Vector3;
-  maxAccel: number;
-  cruiseAccel: number;
+  maxAccel: number; // Sustainable drive acceleration at the current mass.
+  cruiseAccel: number; // Requested net cruise acceleration. Safety manoeuvres can exceed it.
   remainingDv?: number;
   turnSeconds: number;
   elapsed: number;
@@ -55,6 +55,7 @@ export class FlightDirector {
   phase = 'Planning';
   warning?: string;
   private approach = false;
+  private brakingAt?: number;
 
   constructor(public target: NavBody, readonly mode: PilotMode) {
     this.orbit = orbitTarget(target);
@@ -67,6 +68,14 @@ export class FlightDirector {
     this.warning = warning;
   }
 
+  private guideTransfer(state: GuidanceInput) {
+    // As water is consumed a thrust-limited ship gains acceleration. Keep
+    // the braking leg stable while still replanning on a new cruise setting.
+    const order = transfer(state, this.brakingAt === state.cruiseAccel);
+    this.brakingAt = order.braking ? state.cruiseAccel : undefined;
+    return order;
+  }
+
   update(vehicle: Omit<GuidanceInput, 'target' | 'orbit'>): Command | null {
     if (!this.active) return null;
     const { target, orbit } = this;
@@ -77,7 +86,7 @@ export class FlightDirector {
         && vehicle.velocity.distanceTo(target.velocity) < Math.max(22e3, 1.6 * Math.sqrt(target.mu / orbit.radius))) {
       this.approach = true;
     }
-    const order = this.mode === 'brake' ? autoTurn(state) : this.approach ? capture(state) : transfer(state);
+    const order = this.mode === 'brake' ? autoTurn(state) : this.approach ? capture(state) : this.guideTransfer(state);
     if (order.complete) {
       this.stop(order.phase, true, order.warning);
       return null;

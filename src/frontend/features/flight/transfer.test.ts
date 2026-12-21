@@ -37,6 +37,42 @@ describe('Transfer guidance', () => {
     expect(transfer(input).direction.y).toBeLessThan(0);
   });
 
+  it('uses sustained thrust to plan a full-power flip and counts only the remaining turn for impact risk', () => {
+    const input = flight();
+    input.cruiseAccel = 147;
+    input.maxAccel = 50;
+    const closing = 4e6;
+    input.velocity.x += closing;
+    // More than a flip remains before a full-power stop, but less than
+    // the planned margin for steering and gravity at the sustained limit.
+    const stop = closing ** 2 / (2 * input.maxAccel);
+    input.position.x = input.target.centre.x - stop - closing * 300;
+    expect(transfer(input)).toMatchObject({ phase: 'Flip to brake', warning: undefined });
+    input.position.x += closing * 200;
+    input.bow.negate();
+    const order = transfer(input);
+    expect(order).toMatchObject({ phase: 'Braking', warning: undefined });
+    expect(order.acceleration).toBeGreaterThan(.95 * input.maxAccel);
+    expect(order.acceleration).toBeLessThanOrEqual(input.maxAccel);
+  });
+
+  it('keeps enough braking for capture when cruise is reduced late in the burn', () => {
+    const input = flight();
+    const distance = 34e6;
+    const closing = 100e3;
+    input.position.x = input.target.centre.x - approachRadius(input.orbit) - distance;
+    input.velocity.x += closing;
+    input.bow.negate();
+    input.cruiseAccel = 1;
+    const order = transfer(input);
+    expect(order.phase).toBe('Braking');
+    expect(order.direction.x).toBeCloseTo(-1);
+    expect(order.acceleration).toBeLessThanOrEqual(input.maxAccel);
+    const arrivalSq = closing ** 2 - 2 * order.acceleration * distance;
+    expect(arrivalSq).toBeGreaterThan(0);
+    expect(arrivalSq).toBeLessThanOrEqual(10_000 ** 2);
+  });
+
   it('budgets both powered legs on distant routes', () => {
     const input = flight();
     input.remainingDv = 14e6;
@@ -77,6 +113,23 @@ describe('Transfer guidance', () => {
     const order = transfer(input);
     expect(order.direction.y).toBeCloseTo(-1);
     expect(order.acceleration).toBe(input.maxAccel);
+  });
+
+  it('damps a fast sideways pass just outside handoff without repeatedly reversing thrust', () => {
+    const f = new MarsFlight(J2000_JD, () => [mars, earth]);
+    f.position.copy(earth.centre).add(new Vector3(-129e6, 0, 0));
+    f.velocity.set(10_000, 100_000, 0);
+    f.setCruiseG(15);
+    f.startNavigation('Earth');
+    let flips = 0;
+    for (let t = 0; t < 7200 && f.pilot?.active; t += 10) {
+      const previous = f.pilot.phase;
+      f.advance(10);
+      if (f.pilot.phase === 'Flip to brake' && f.pilot.phase !== previous) flips++;
+    }
+    expect(flips).toBeLessThanOrEqual(1);
+    expect(f.impact).toBeNull();
+    expect(f.pilot?.complete).toBe(true);
   });
 
   it('warns and steers around Earth when there is too little room for a head-on stop', () => {

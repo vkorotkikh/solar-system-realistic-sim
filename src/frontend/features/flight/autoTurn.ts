@@ -4,6 +4,11 @@ import { approachRadius } from './orbitTarget';
 
 const STOP_SPEED = 3; // m/s relative to the selected planet
 
+/** Rest-to-rest slew time for the same angular acceleration as a full flip. */
+export function slewSeconds({ bow, turnSeconds }: GuidanceInput, direction: Vector3) {
+  return turnSeconds * Math.sqrt(bow.angleTo(direction) / Math.PI);
+}
+
 // At periapsis all speed is transverse. Compare the angular momentum
 // required to graze the surface with the actual value at this energy.
 function clears(body: NavBody, offset: Vector3, velocity: Vector3, radius = body.radius) {
@@ -67,7 +72,7 @@ export function autoTurn(input: GuidanceInput): Command {
     }
   }
 
-  const slew = input.turnSeconds * Math.sqrt(bow.angleTo(direction) / Math.PI);
+  const slew = slewSeconds(input, direction);
   const risk = !safe && closing > 0 && closing * (slew + closing / (2 * maxAccel)) >= range - target.radius;
   const warning = risk ? 'Impact risk during turn and braking' : undefined;
   // Wait for actual alignment, even if inertia delayed the turn. Taper
