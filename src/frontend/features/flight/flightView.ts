@@ -13,6 +13,7 @@ import { arsia, type FlightVehicle } from './vehicles';
 import { KITE } from './bayDynamics';
 import { createDriveGlare, createPlumeMaterial } from './driveGlare';
 import { rigBrakes } from './brakingRig';
+import { attachHullLights } from './hullLights';
 import { rigHullEffects } from './hullEffects';
 import { isDoorPart, rigDoors } from './doorRig';
 import { createFlyingKite, placeKiteAtBay } from './interior/kitePose';
@@ -94,7 +95,7 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
     if (mat.name === 'plasma' || mat.name === 'ion') {
       exits.push(mat);
       mat.color.setHex(0x18242f);
-    } else if (!['lamp','beacon','hot'].includes(mat.name)) {
+    } else if (mat.emissive.getHex() === 0) {
       if (plating && part.geometry.hasAttribute('uv')) Object.assign(mat, plating);
       // Preserve panel contrast under the fill light on the night side, too.
       for (const map of [mat.map, mat.normalMap, mat.roughnessMap]) if (map) map.anisotropy = 4;
@@ -102,11 +103,13 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
       if (mat.normalMap) mat.normalScale.y = 1;
       mat.emissiveMap = mat.map;
       mat.emissive.copy(mat.color);
-      // The PDC multiplies its atlas by vertex colours. Emission ignores
-      // those colours, so a white atlas swatch would wash out the bores.
-      mat.emissiveIntensity = mat.name === 'gunmetal' ? .006 : .19;
+      // Both the PDC and fixture housings use vertex colours. Emission ignores
+      // those colours, so a white base would wash out the dark recesses.
+      mat.emissiveIntensity = mat.vertexColors ? .006 : .19;
     }
   });
+
+  if (!precursor) attachHullLights(model);
 
   // Fade down the length and at grazing angles so the transparent exhaust has soft edges.
   const jets = new Group();

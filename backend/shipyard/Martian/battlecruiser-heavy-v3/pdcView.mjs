@@ -77,7 +77,8 @@ export function pdcView(ship, markers, spec, show, render) {
     const [base,width,height] = cameras[angle.value];
     const key = sites[station.selectedIndex].userData.key;
     const wide = angle.value==='wide';
-    const limit = wide ? Infinity : 7;
+    // Keep narrow screens inside the clearance to the adjacent cowl and bell.
+    const limit = wide ? 22 : 6;
     let eye = [...base];
     if (key==='pdc-forward') {
       // Look from the free side of each pair. Camera Z is the opposite

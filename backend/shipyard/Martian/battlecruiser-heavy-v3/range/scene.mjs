@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { starField } from '../stars.mjs';
 import { makeHull } from '../model.mjs';
-import { surfaceTextures } from '../armour.mjs';
+import { hyperionTextures } from '../armour.mjs';
 import spec from '../flight.json';
 import { makeClearance } from './clearance.mjs';
 import { DefenceDrill } from './defence.mjs';
@@ -96,7 +96,7 @@ function start() {
   const canvas = document.querySelector('canvas');
   const {renderer, scene, camera, lighting, render} = stage(canvas);
   let orbit = controls(camera, canvas, false);
-  const textures = surfaceTextures();
+  const textures = hyperionTextures();
   const hull = makeHull(window.shipData, textures);
   // Use the metre-scale body frame from the generator, with the bow at +Z.
   hull.rotation.set(0, 0, 0);

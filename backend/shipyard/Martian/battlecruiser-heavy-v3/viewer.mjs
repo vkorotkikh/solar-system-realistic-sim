@@ -5,7 +5,8 @@ import { pdcView } from './pdcView.mjs';
 import { starField } from './stars.mjs';
 import { forwardPart, mountLayout } from './layout.mjs';
 import { makeHull } from './model.mjs';
-import { surfaceTextures } from './armour.mjs';
+import { hyperionTextures } from './armour.mjs';
+import { attachHullLights } from '../../../../src/frontend/features/flight/hullLights.ts';
 import { createDriveGlare } from '../../../../src/frontend/features/flight/driveGlare.ts';
 import { rigBrakes } from '../../../../src/frontend/features/flight/brakingRig.ts';
 import { brakes } from './flight.json';
@@ -13,6 +14,7 @@ import { bayPreview } from './bayPreview.mjs';
 
 const data = window.shipData;
 const $ = id => document.getElementById(id);
+const nightButton = $('night');
 $('length').textContent = data.length + ' M';
 $('levels').textContent = data.hangar.levels + ' levels · ' + data.hangar.heightM + ' m high';
 $('aperture').textContent = data.hangar.openingWidthM + ' × ' + data.hangar.openingHeightM + ' m';
@@ -32,7 +34,7 @@ const controls = new OrbitControls(camera, canvas);
 controls.minDistance = 4;
 controls.maxDistance = 3000;
 controls.zoomToCursor = true;
-const ship = makeHull(data, surfaceTextures());
+const ship = makeHull(data, hyperionTextures());
 const frame = new T.Group();
 scene.add(frame);
 frame.add(ship);
@@ -44,7 +46,6 @@ env.dispose();
 pmrem.dispose();
 const sky = new T.HemisphereLight(0xc1d7ff, 0x897562, .43);
 const sun = new T.DirectionalLight(0xfff0da, 3.15);
-sun.position.set(-230,540,330);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048,2048);
 sun.shadow.normalBias = .1;
@@ -84,6 +85,7 @@ ship.traverse(m => {
   if (m.material.name === 'deck') m.material.color.set(0x57616c);
   meshes.push(m);
 });
+attachHullLights(ship);
 const reactor = meshes.find(m => m.userData.key==='reactor');
 reactor.geometry.computeBoundingBox();
 const reactorZ = reactor.geometry.boundingBox.getCenter(new T.Vector3()).z + reactor.position.z;
@@ -147,6 +149,8 @@ function render() {
         camera.updateProjectionMatrix();
       }
     }
+    // Keep the distant stars inside the far plane at every orbit distance.
+    if (stars.visible) stars.position.copy(camera.position);
     renderer.render(scene,camera);
   });
 }
@@ -253,12 +257,14 @@ const presets = {
   orbit:  [0, data.length/2, [.59,.36,1], 200, 482],
   side:   [0, data.length/2, [0,0,1], 2*data.radius, data.length],
   ventral: [1, data.length/2, [0,0,1], 2*data.radius, data.length],
+  ports:  [1, 322, [1.1,.24,1], 109, 164],
   shoulders: [0, 263, [1,.1,.65], 120, 140],
   bow:    [0, data.length/2, [1,0,0], 2*data.radius, 2*data.radius],
   forecastle: [0, 463, [1,.46,.68], 147, 188],
   instruments: [1, 511, [0,0,1], 50, 107],
   underbow: [1, 443, [.55,.2,1], 172, 265],
   stern:  [0,  40, [-1,0,0], 244, 241],
+  nacelle: [0, 78, [-1,.36,.85], 114, 186],
   reactor:[1, reactorZ, [0,0,1], 98, 116],
   hangar: [1, data.hangar.centreZM, [.06,.045,1], 112, 100],
   kite:   [1, data.hangar.centreZM, [.22,.025,1], 77, 42],
@@ -266,34 +272,42 @@ const presets = {
   stack:  [1, data.decks[15].floor_m, [.38,.14,1], 142, 66],
   plan:   [1,   0, [0,1,.001], 55, 55]
 };
-function lighting(ventral) {
-  // Raking light on the exterior leaves the radiators and the deep cell
-  // bores dark. Bay and deck inspections keep their brighter work lights.
-  const night = mode==='hangar' && $('night').getAttribute('aria-pressed')==='true';
+const ventralViews = ['ventral', 'instruments', 'reactor'];
+function lighting() {
+  // Keep a cool grazing rim on the armour. With exposure held steady
+  // the running lights retain their white cores as the fill dims.
+  const night = !nightButton.hidden && nightButton.getAttribute('aria-pressed')==='true';
   const close = mode==='pdc-close';
-  stars.visible = close;
-  scene.background = close ? new T.Color(0x050b12) : null;
-  sun.color.set(close ? 0xdceaff : 0xfff0da);
-  sun.intensity = close ? 1.48 : night ? .26 : 3.15;
-  rim.intensity = night ? 1.6 : 2.65;
+  stars.visible = close || (night && camera === perspective);
+  stars.material.opacity = night ? .24 : .65;
+  scene.background = close || night ? new T.Color(0x050b12) : null;
+  // Light the aft face across its bevels when looking straight into the bells.
+  if (mode==='stern') sun.position.set(-510,370,210);
+  else sun.position.set(-230,540,330);
+  sun.color.set(close ? 0xdceaff : night ? 0xbfdbff : 0xfff0da);
+  sun.intensity = close ? 1.48 : night ? 1.24 : 3.15;
+  rim.color.set(night ? 0x91bfff : 0xc6dcff);
+  rim.intensity = night ? 2.1 : 2.65;
   const workLights = ['plan', 'stack', 'hangar', 'kite', 'reactor'].includes(mode);
   renderer.toneMappingExposure = workLights ? 1.05 : .93;
-  scene.environmentIntensity = close ? .16 : night ? .06 : workLights ? .43 : .24;
-  sky.intensity = night ? .11 : workLights ? .43 : .29;
-  bounce.intensity = night ? .19 : mode==='underbow' ? 1.6 : ventral ? 2.8 : workLights ? .91 : .64;
+  scene.environmentIntensity = close ? .16 : night ? .11 : workLights ? .43 : .24;
+  sky.intensity = night ? .13 : workLights ? .43 : .29;
+  bounce.position.set(mode==='stern' ? -1 : .8,-.8,.31);
+  bounce.color.set(night ? 0x9ac4ff : 0xdce6ff);
+  bounce.intensity = night ? .72 : mode==='stern' ? 1.35 : mode==='underbow' ? 1.6 : ventralViews.includes(mode) ? 2.8 : workLights ? .91 : .64;
 }
-$('night').onclick = () => {
-  $('night').setAttribute('aria-pressed', $('night').getAttribute('aria-pressed')!=='true');
-  lighting(false);
+nightButton.onclick = () => {
+  nightButton.setAttribute('aria-pressed', nightButton.getAttribute('aria-pressed')!=='true');
+  lighting();
   render();
 };
 function position() {
   const w=canvas.clientWidth, h=canvas.clientHeight;
   renderer.setSize(w,h,false);
-  const ventral = mode==='ventral' || mode==='instruments' || mode==='reactor';
+  const ventral = ventralViews.includes(mode);
   const orthographic = mode==='side' || ventral || mode==='bow';
-  lighting(ventral);
   camera=mode==='pdc' || orthographic ? layout.camera : perspective;
+  lighting();
   perspective.zoom=1;
   controls.object=camera;
   controls.minDistance=mode==='pdc-close' ? .7 : 4;
@@ -318,16 +332,23 @@ function position() {
   const bottom = decks && small ? 172 : 0;
   // Both elevations keep +Z to the right at every aspect ratio. Profile
   // looks along +X with +Y up. Ventral rolls the hangar doors toward us.
-  frame.rotation.z = mode==='underbow' ? -1.31 : ventral ? -Math.PI/2 : mode==='orbit' ? (w < h ? 1.34 : -.145) : 0;
+  frame.rotation.z = ventral ? -Math.PI/2 : 0;
+  if (mode==='orbit') frame.rotation.z = w < h ? 1.34 : -.145;
+  if (mode==='underbow') frame.rotation.z = -1.31;
+  if (mode==='ports') frame.rotation.z = -1.24;
   ship.rotation.set(upright?-Math.PI/2:0, upright?0:Math.PI/2, 0);
   ship.position.set(upright?0:-z, mode==='plan' ? -data.decks[current-1].floor_m : upright?-z:0,0);
+  // Centre the near plating between the docking ring and the two shoulder banks.
+  if (mode==='ports') ship.position.z = -32;
+  if (mode==='nacelle') ship.position.set(-z,-52,-53);
   // Fit the exterior to the actual projection, including perspective at the near fins.
   // The empty strip at top leaves the view controls and length above the ship.
   const full = mode==='orbit' || orthographic;
   const bayView = mode==='hangar' || mode==='kite';
-  const top = full || bayView ? $('views').offsetHeight + (small ? 18 : 28) : 0;
+  const inspect = ['nacelle','stern','shoulders'].includes(mode);
+  const top = full || bayView || inspect ? $('views').offsetHeight + (small ? 18 : 28) : 0;
   // The launch readout stacks above the buttons on narrow screens.
-  const foot = full ? (small ? 44 : 32)
+  const foot = full || inspect ? (small ? 44 : 32)
     : bayView && small ? h - $(mode==='hangar' ? 'bay' : 'kite').offsetTop + 8 : bottom;
   const availW = Math.max(1,w-margin), availH = Math.max(1,h-foot-top);
   if (orthographic) {
@@ -355,7 +376,7 @@ function position() {
     const bounds = new T.Box3();
     const vertices = [];
     for (const m of meshes) {
-      if (deckParts.has(m.userData.group)) continue;
+      if (deckParts.has(m.userData.group) || m.userData.key.startsWith('running-')) continue;
       if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
       const {min,max}=m.geometry.boundingBox;
       view.multiplyMatrices(inv,m.matrixWorld);
@@ -377,7 +398,7 @@ function position() {
   }
   camera.position.setLength(distance);
   // Give the deck smaller shadow texels than the full-size cruiser.
-  updateCamera(mode==='plan' ? 28 : mode==='stack' ? 78 : mode==='hangar' ? 105 : mode==='kite' ? 40 : mode==='shoulders' ? 120 : 300);
+  updateCamera(mode==='plan' ? 28 : mode==='stack' ? 78 : mode==='hangar' ? 105 : mode==='kite' ? 40 : mode==='shoulders' || mode==='nacelle' ? 120 : 300);
 }
 function updateCamera(range) {
   Object.assign(sun.shadow.camera,{left:-range,right:range,top:range,bottom:-range});
@@ -390,13 +411,14 @@ function updateCamera(range) {
 }
 function show(view) {
   mode=view==='exterior'?'orbit':view;
-  const exterior=['orbit','side','ventral','shoulders','bow','forecastle','underbow','instruments','stern','reactor','hangar','kite'].includes(mode);
+  const exterior=['orbit','side','ventral','ports','shoulders','bow','forecastle','underbow','instruments','stern','nacelle','reactor','hangar','kite'].includes(mode);
   for (const b of document.querySelectorAll('[data-view]')) {
     b.setAttribute('aria-pressed',b.dataset.view===mode || (mode==='pdc-close' && b.dataset.view==='pdc') || (exterior && b.dataset.view==='exterior'));
   }
   $('layout').hidden=mode!=='pdc';
   $('pdc-close').hidden=mode!=='pdc-close';
   $('views').hidden=!exterior;
+  nightButton.hidden = !(exterior || mode==='drives') || mode==='kite';
   $('brakes').hidden = !(exterior || mode === 'drives') || ['kite', 'hangar', 'reactor'].includes(mode);
   if ($('brakes').hidden) {
     braking = false;
@@ -461,16 +483,21 @@ canvas.onpointerup=e=>{
   }
 };
 function openLinkedView() {
-  const linked = location.hash.slice(1);
+  const fragment = location.hash.slice(1);
+  const dayView = fragment.replace(/-night$/, '');
+  const linked = dayView === 'stern-coast' ? 'stern' : dayView;
+  if (dayView === 'stern-coast') {
+    setting = 0;
+    braking = false;
+  }
   interior = linked === 'hangar-interior';
-  const night = linked === 'hangar-night';
-  $('night').setAttribute('aria-pressed', night);
   const known = Array.from(document.querySelectorAll('[data-view]')).some(b => b.dataset.view === linked);
+  nightButton.setAttribute('aria-pressed', fragment !== dayView && (known || interior));
   if (['bow-pair','shoulder','forward'].includes(linked)) {
     $('angle').value=linked;
     return show('pdc');
   }
-  show(interior || night ? 'hangar' : known ? linked : 'orbit');
+  show(interior ? 'hangar' : known ? linked : 'orbit');
 }
 window.addEventListener('hashchange', openLinkedView);
 openLinkedView();
