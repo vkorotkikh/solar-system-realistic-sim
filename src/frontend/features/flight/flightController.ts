@@ -62,6 +62,7 @@ export function createFlightController(options: Options) {
   const strip = element('flight-strip');
   const message = element('flight-message');
   const welcome = message.textContent;
+  const brakes = element<HTMLButtonElement>('flight-brakes');
   const cruise = element<HTMLSelectElement>('flight-cruise');
   const customCruise = new Option();
   customCruise.hidden = true;
@@ -116,6 +117,7 @@ export function createFlightController(options: Options) {
       ? 'The four main drives support up to 15 g.'
       : `${ship.name} uses estimated mass and drive ratings with a ${ship.maxGravityG} g command limit.`);
     element('pilot').setAttribute('aria-label', ship.name + ' flight controls');
+    brakes.hidden = !ship.brakes;
     board.hidden = element('flight-bay').hidden = !ship.hasHangar;
     element('flight-gunnery').hidden = element('flight-guide').hidden = ship.id !== 'arsia';
     acceleration.max = element('flight-max-burn').dataset.burn = String(ship.maxGravityG);
@@ -237,11 +239,12 @@ export function createFlightController(options: Options) {
     bayInstruments(f);
     navigation(f);
     const limit = f.driveLimit;
-    const g = f.gravity.toFixed(limit === 'rated' ? 3 : 2) + ' g';
+    const opening = f.brakesSelected && f.brakeDoors < 1;
+    const g = f.axialG.toFixed(limit === 'rated' ? 3 : 2) + ' g';
     const limitLabel = limit === 'thermal' ? 'Heat limited' : limit === 'rated' ? 'Rated thrust' : '';
     const angle = f.turnRemaining * 180 / Math.PI;
     const cruising = f.pilot?.active && f.pilot.mode === 'orbit';
-    const requested = cruising ? f.cruiseG : f.demand;
+    const requested = cruising ? f.cruiseG : Math.max(0, f.demand);
     cruise.hidden = !cruising;
     if (cruising && cruise.value !== String(requested)) {
       cruise.value = String(requested);
@@ -255,17 +258,17 @@ export function createFlightController(options: Options) {
     text('flight-demand', requested.toFixed(2) + ' g');
     text('flight-g', g);
     text('flight-limit', limitLabel);
-    element('flight-delivered').style.width = (f.gravity / ship.maxGravityG * 100).toFixed(2) + '%';
+    element('flight-delivered').style.width = (Math.abs(f.axialG) / ship.maxGravityG * 100).toFixed(2) + '%';
     text('flight-live-g', g);
     text('flight-elapsed', clock(f.elapsed));
     text('flight-state', f.impact ? 'Impact' : state.paused ? 'Paused' : !f.water ? 'Tanks empty'
-      : limitLabel || (f.gravity ? 'Thrust' : 'Coasting'));
+      : opening ? 'Opening brakes' : limitLabel || (f.brakingG ? 'Braking' : f.gravity ? 'Thrust' : 'Coasting'));
     text('flight-turn', angle.toFixed(1) + '°');
     if (f.heading === 'manual' && !f.pilot?.active) {
       const roll = f.rollRemaining * 180 / Math.PI;
       text('flight-roll', Math.abs(roll) < .05 ? '0.0°' : Math.abs(roll).toFixed(1) + (roll < 0 ? '° left' : '° right'));
     }
-    const thrust = f.gravity * f.mass * ship.standardGravity;
+    const thrust = f.nozzleThrust;
     text('flight-thrust', (thrust / 1e6).toFixed(1) + ' MN');
     text('flight-flow', f.waterFlow.toFixed(1) + ' kg/s');
     text('flight-dv', (f.remainingDv / 1000).toFixed(1) + ' km/s');
@@ -292,6 +295,9 @@ export function createFlightController(options: Options) {
     const guided = !!f.pilot?.active;
     text('flight-cut', f.demand ? 'Cut thrust' : guided ? 'Disengage' : 'Burn 0.38 g');
     const stopped = !!f.impact || !f.water || f.bay.requiresCoast;
+    brakes.disabled = stopped;
+    brakes.setAttribute('aria-pressed', String(f.brakesSelected));
+    text('flight-brakes', f.brakesSelected ? 'Cut shoulder brakes' : 'Shoulder brakes · ' + f.brakeMaxG + ' g');
     heading.disabled = stopped;
     const mode = guided ? 'auto' : f.heading;
     if (heading.value !== mode) heading.value = mode;
@@ -304,12 +310,14 @@ export function createFlightController(options: Options) {
     if (stopped || f.pilot) acceleration.value = String(requested);
     for (const b of presets) {
       b.disabled = stopped;
-      const pressed = (!guided || cruising) && Number(b.dataset.burn) === Number(acceleration.value);
+      const pressed = !f.brakesSelected && (!guided || cruising) && Number(b.dataset.burn) === Number(acceleration.value);
       if (b.getAttribute('aria-pressed') !== String(pressed)) b.setAttribute('aria-pressed', String(pressed));
     }
     text('flight-message', pending?.message || flightError || (f.impact ? 'Impact with ' + f.impact + '. Reset orbit to fly again.'
       : !f.water ? 'Water depleted. Coasting under gravity.'
       : f.bay.requiresCoast ? 'Drives locked · ' + f.bay.status + (bayPanel.hidden ? '. Use Rear hangar to operate the bay.' : '')
+      : opening ? 'Opening shoulder armor · ' + Math.floor(f.brakeDoors * 100) + '%'
+      : f.brakingG ? 'Shoulder brakes · Thrust opposite the bow · X to cut'
       : limit === 'thermal' ? 'Drive temperature high · Coast to cool the drives.'
       : limit === 'rated' ? 'Full thrust · Current mass limits acceleration.'
       : !bayPanel.hidden && !f.kite ? 'Recover the bay air, open the doors and turn Kite to face the ventral exit.'
@@ -358,7 +366,7 @@ export function createFlightController(options: Options) {
       if (view.mode === 'free' || state.focusedBodyId !== 'mars') options.focusMars();
       state.followBodyId = null;
       text('status-focus', mode === 'ship' ? 'Following · ' + vehicle.name : mode === 'aft' ? 'Aft view · ' + vehicle.name
-        : mode === 'bay' ? 'Rear hangar · Arsia'
+        : mode === 'bay' ? 'Rear hangar · Hyperion'
         : mode === 'kite' ? 'Following · Kite' : 'Orbit map · ' + body);
     }
     view.select(mode, flight);
@@ -406,14 +414,14 @@ export function createFlightController(options: Options) {
       panel.scrollIntoView({ block: 'start' });
       return;
     }
-    const match = fleet.find(({ ship }) => ship.id === id);
+    const match = fleet.find(({ ship }) => ship.id === id || ship.name.toLowerCase() === id);
     if (match) void start(match.ship, query);
   }
 
   // Keep a reload on the chosen hull without reopening a previous ship's camera or deck.
   function setFlightUrl(vehicle?: FlightVehicle) {
     const url = new URL(location.href);
-    if (vehicle) url.searchParams.set('flight', vehicle.id);
+    if (vehicle) url.searchParams.set('flight', vehicle.name.toLowerCase());
     else url.searchParams.delete('flight');
     for (const key of ['view', 'aboard', 'deck']) url.searchParams.delete(key);
     history.replaceState(history.state, '', url);
@@ -580,6 +588,12 @@ export function createFlightController(options: Options) {
   for (const button of bayActions) click(button, () => {
     if (!flight || state.paused) return;
     flight.operateBay(button.dataset.flightBay as BayAction);
+    instruments(flight);
+  });
+  click(brakes, () => {
+    if (!flight) return;
+    flight.setBrakes(!flight.brakesSelected);
+    acceleration.value = '0';
     instruments(flight);
   });
   click(cut, () => burn(flight?.demand || flight?.pilot?.active ? 0 : .38));

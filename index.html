@@ -152,7 +152,7 @@
                 <output class="visually-hidden" for="flight-fleet-search"></output>
                 <div id="flight-fleet-ships">
                   <button class="button" id="flight-launch" type="button" disabled>
-                    <span><span>Fly Arsia</span><small>563 m · Heavy V3</small></span>
+                    <span><span>Fly Hyperion</span><small>563 m · Heavy V3</small></span>
                     <img src="/src/frontend/features/flight/arsia.webp" alt="" loading="lazy" width="480" height="180"/>
                   </button>
                   <button class="button" id="flight-launch-pavonis" type="button" disabled>
@@ -160,7 +160,7 @@
                     <img src="/src/frontend/features/flight/pavonis.webp" alt="" loading="lazy" width="480" height="180"/>
                   </button>
                   <button class="button" id="flight-launch-ascraeus" type="button" disabled>
-                    <span><span>Fly Ascraeus</span><small>455 m · Battlecruiser</small></span>
+                    <span><span>Fly Acheron</span><small>455 m · Battlecruiser</small></span>
                     <img src="/src/frontend/features/flight/ascraeus.webp" alt="" loading="lazy" width="480" height="180"/>
                   </button>
                   <p hidden id="flight-fleet-empty" aria-hidden="true">No matching ships</p>
@@ -173,7 +173,7 @@
                 <a id="flight-precursor" target="_blank" rel="noopener">3D explorer ↗</a>
                 <a id="flight-section" target="_blank" rel="noopener">Cutaway ↗</a>
               </div>
-              <button class="button button--primary" id="flight-board" type="button">Board Arsia · Decks &amp; hangar</button>
+              <button class="button button--primary" id="flight-board" type="button">Board Hyperion · Decks &amp; hangar</button>
               <div class="flight-cameras" role="group" aria-label="Flight camera">
                 <button class="button" id="flight-chase" type="button">Follow ship</button>
                 <button class="button" id="flight-aft" type="button">Aft view</button>
@@ -219,6 +219,7 @@
                   <div class="flight-gauge" aria-hidden="true"><div id="flight-delivered"></div></div>
                 </div>
               </div>
+              <button class="button" id="flight-brakes" type="button" hidden aria-pressed="false" title="Takes manual control and thrusts opposite the bow. Cut thrust with X.">Shoulder brakes</button>
               <div class="flight-field" id="flight-rate-field">
                 <label for="flight-rate">Time scale</label>
                 <select id="flight-rate">
@@ -284,7 +285,7 @@
               </div>
               <a id="flight-gunnery" target="_blank" rel="noopener">Railgun practice range ↗</a>
               <a id="flight-guide" target="_blank" rel="noopener">Flight physics &amp; burn calculator ↗</a>
-              <p class="control-help">Use Auto turn to point retrograde and brake relative to the destination. Autopilot flies to the indicated orbit. Steering or changing thrust returns manual control.</p>
+              <p class="control-help">Use Auto turn to point retrograde and brake relative to the destination. Autopilot flies to the indicated orbit. Adjust cruise during autopilot. Steering, Coast or X returns manual control.</p>
               <p class="control-help">The drives push along the bow, even during turns. Focus the scene to steer. Q/E roll, A/D yaw, W/S pitch and X cuts thrust.</p>
               <div class="flight-pair">
                 <button class="button" id="flight-reset" type="button">Reset orbit</button>
@@ -628,7 +629,7 @@
               <select id="planner-vehicle">
                 <option value="">Default stages</option>
                 <option value="starship-block3-ship">Starship · Block 3</option>
-                <option value="battlecruiser-heavy-v3">Arsia · Heavy V3 (fiction)</option>
+                <option value="battlecruiser-heavy-v3">Hyperion · Heavy V3 (fiction)</option>
               </select>
               <p class="control-help">Mission plan checks the full-tank burn budget. Fly the ship in Spacecraft flight.</p>
             </div>
@@ -804,11 +805,11 @@
           <div id="flight-speed-readout"><small id="flight-live-speed-label">Speed vs Mars</small><strong id="flight-live-speed"></strong></div>
           <div id="flight-kite-readout" hidden>
             <small id="flight-kite-state" role="status"></small>
-            <strong id="flight-kite-range" title="Distance between the centres of mass of Arsia and Kite"></strong>
+            <strong id="flight-kite-range" title="Distance between the centres of mass of Hyperion and Kite"></strong>
           </div>
           <div class="flight-nav">
             <button class="button" type="button" id="flight-ship" hidden>Follow ship</button>
-            <button class="button" type="button" id="flight-bay" aria-controls="flight-bay-controls" title="Watch the bay doors and launch Kite from outside Arsia">Rear hangar</button>
+            <button class="button" type="button" id="flight-bay" aria-controls="flight-bay-controls" title="Watch the bay doors and launch Kite from outside Hyperion">Rear hangar</button>
             <button class="button" type="button" id="flight-kite" hidden>Follow Kite</button>
             <button class="button" type="button" id="flight-pause">Pause</button>
             <button class="button button--primary" type="button" id="flight-cut">Cut thrust</button>

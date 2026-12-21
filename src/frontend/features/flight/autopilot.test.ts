@@ -31,7 +31,7 @@ function expectGeostationary(f: MarsFlight, epoch: number) {
   return position;
 }
 
-describe('Arsia autopilot in the solar system', () => {
+describe('Hyperion autopilot in the solar system', () => {
   it.each([1, 5, 15])('turns and brakes on a %i g Mars–Earth transfer, then coasts in GEO', cruiseG => {
     const epoch = utcJulianDateToTdb(julianDateFromUnixMs(Date.UTC(2026, 11, 19)));
     const f = new MarsFlight(epoch, field);

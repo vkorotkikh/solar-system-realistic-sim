@@ -36,6 +36,7 @@
 .flight-field { grid-template-columns: 1fr minmax(0, 1.6fr); }
 .flight-field select { padding-right: 6px; }
 .flight-buttons { grid-template-columns: repeat(4, minmax(0,1fr)); gap: 4px; }
+#flight-brakes[aria-pressed=true] { background: #45281d; border-color: #e89058; color: #ffc395; }
 .flight-presets { grid-template-columns: repeat(3, minmax(0,1fr)); }
 .flight-explore { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .flight-explore a {

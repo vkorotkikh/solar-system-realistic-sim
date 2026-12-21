@@ -36,7 +36,7 @@ export function createFleetPicker(host: HTMLElement, signal: AbortSignal, onPick
     link.textContent = ship.name + ' ↗';
     link.setAttribute('aria-label', `Explore ${ship.name} in section (opens in a new tab)`);
     guides.append(link);
-    return { ship, button, title, link, keywords: `${ship.name} ${type} ${ship.lengthM} m`.toLowerCase() };
+    return { ship, button, title, link, keywords: `${ship.name} ${ship.id} ${type} ${ship.lengthM} m`.toLowerCase() };
   });
 
   function filter() {

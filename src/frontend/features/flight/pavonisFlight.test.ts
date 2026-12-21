@@ -10,14 +10,14 @@ import { arsia, ascraeus, pavonis } from './vehicles';
 
 const free = () => [{ name: 'Mars', centre: new Vector3(), mu: 0, radius: 3_389_500 }];
 
-it('still launches Arsia with Kite attached by default', () => {
+it('still launches Hyperion with Kite attached by default', () => {
   const f = new MarsFlight(J2000_JD, free);
   expect(f.vehicle).toBe(arsia);
   expect(f.bay.attached).toBe(true);
   expect(f.water).toBe(arsia.waterKg);
 });
 
-it('turns more slowly and carries less delta-v on Ascraeus with the same drives and tanks as Pavonis', () => {
+it('turns more slowly and carries less delta-v on Acheron with the same drives and tanks as Pavonis', () => {
   expect(ascraeus.lengthM).toBe(455);
   expect(pavonis.lengthM).toBe(455);
   expect(ascraeus.nozzles).toEqual(pavonis.nozzles);
