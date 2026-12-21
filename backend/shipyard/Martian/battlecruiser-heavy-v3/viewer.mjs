@@ -145,8 +145,7 @@ function updatePilot() {
   $('force').textContent = (force/1e9).toFixed(2)+' GN';
   $('flow').textContent = (force/data.ve).toFixed(1)+' kg/s';
   $('status').textContent = g ? 'Full tanks · Down is toward the engines' : 'Coasting · No thrust gravity';
-  $('detail').textContent = (mode==='stack' ? 'Floor spacing is '+data.pitch+' m. ' : 'Looking aft along the lift trunk. ')
-    + (g ? 'The bow is up. Your feet point toward the drives.' : 'In free fall, use the handrails to move between levels.');
+  deckDetail(g);
   for (const b of document.querySelectorAll('[data-g]')) {
     b.disabled = coast;
     b.setAttribute('aria-pressed',g===Number(b.dataset.g));
@@ -161,9 +160,17 @@ for (const b of document.querySelectorAll('[data-g]')) b.onclick=()=>{setting=Nu
 function omitted(key) {
   return (key==='pdc-yellow' && !$('variant').checked) || (forwardPart(key) && !$('forward-kit').checked);
 }
+function deckDetail(g) {
+  const route = current >= 14 && current <= 16
+    ? 'Armored command hall · Outboard lifts. '
+    : mode==='stack' ? 'Floor spacing is '+data.pitch+' m. ' : 'Looking aft along the lift trunk. ';
+  $('detail').textContent = route + (g ? 'The bow is up. Your feet point toward the drives.'
+    : 'In free fall, use the handrails to move between levels.');
+}
 function setDeck(n) {
   current = n;
   const deck = data.decks[n-1];
+  deckDetail(setting);
   $('floor').value = n;
   zones.value = n;
   $('drawing').href = 'plans/deck-'+format(n)+'.svg';
@@ -178,10 +185,10 @@ function setDeck(n) {
     const level = deckParts.has(group);
     const active = m.position.z===deck.floor_m;
     if (mode==='plan') m.visible = level && active;
-    else if (mode==='stack') m.visible = level || key==='guides' || key==='lifts';
+    else if (mode==='stack') m.visible = level || ['guides', 'lifts', 'command-roofs', 'command-sump'].includes(key);
     else if (mode==='kite') m.visible = false;
     else m.visible = !omitted(key);
-    if (key==='floors') {
+    if (key==='floors' || key==='command-floors' || key.startsWith('command-bridges-')) {
       m.userData.standard ??= m.material;
       m.material = mode==='stack' && active ? highlight : m.userData.standard;
     }

@@ -1,4 +1,6 @@
 import { ship, type MarsFlight } from '../marsFlight';
+import { pods } from './cicPods';
+import { isCommandDeck, commandLevels, commandOffset, commandSector } from './commandLayout';
 import { levels, pitch } from './cutter';
 import type { BayAction } from '../bayDynamics';
 import { createInteriorScene, type InteriorMode, views } from './interiorScene';
@@ -66,13 +68,17 @@ export function openInterior(options: Options, requested = 'stack', requestedDec
   const zoneButtons = new Map<number, HTMLButtonElement>();
   let normalRate = options.rate;
   let sector = 0;
+  let hatch: typeof pods[number] | undefined;
   for (const d of ship.decks) {
-    deck.add(new Option(pad(d.number) + ' · ' + d.use, String(d.number)));
+    // Keep the full department name in the directory and heading.
+    const shortName = d.number === 16 ? 'CIC' : d.use;
+    deck.add(new Option(pad(d.number) + ' · ' + shortName, String(d.number)));
     if (d.use === ship.decks[d.number - 2]?.use) continue;
     const end = ship.decks.find(a => a.number > d.number && a.use !== d.use);
     const btn = document.createElement('button');
     const range = document.createElement('span');
-    range.textContent = pad(d.number) + '–' + pad((end?.number ?? 33)-1);
+    const last = (end?.number ?? 33) - 1;
+    range.textContent = d.number === last ? pad(d.number) : pad(d.number) + '–' + pad(last);
     btn.append(range,d.use);
     btn.onclick = () => activate('stack',d.number);
     zoneButtons.set(d.number,btn);
@@ -92,12 +98,13 @@ export function openInterior(options: Options, requested = 'stack', requestedDec
   }
   const onCatwalk = () => button('catwalk').getAttribute('aria-pressed') === 'true';
 
-  function activate(view: InteriorMode, number = n, section = 0) {
+  function activate(view: InteriorMode, number = n, section = 0, pod?: typeof pods[number]) {
     if (!ship.decks[number-1]) return;
     if (onCatwalk()) setCatwalk(false);
     mode = view;
     n = number;
     sector = section;
+    hatch = pod;
     dlg.dataset.view = view;
     const d = ship.decks[n-1];
     const walking = view === 'walk';
@@ -113,9 +120,12 @@ export function openInterior(options: Options, requested = 'stack', requestedDec
       : view === 'kite' ? `Corvette   ·   ${levels.length} decks`
       : view === 'stack' ? `32 decks   ·   ${ship.crew.complement.toLocaleString('en-US')} crew`
       : walking ? 'Lift lobby   ·   Sector ' + 'ABCDEFGH'[sector] : d.kind === 'cabins'
-        ? `${ship.crew.berthsPerDeck} berths   ·   8 sectors` : '44 m diameter   ·   8 sectors');
+        ? `${ship.crew.berthsPerDeck} berths   ·   8 sectors` : isCommandDeck(n) ? '30.8 m square   ·   8 sectors' : '44 m diameter   ·   8 sectors');
     byId('floors').hidden = inspection;
     byId('rooms').hidden = view === 'stack';
+    byId('approach').hidden = view === 'stack' || !isCommandDeck(n);
+    set('route', isCommandDeck(n) ? commandLevels[n].route : '');
+    byId('pods').hidden = n !== 15;
     byId('directory').hidden = view !== 'stack';
     byId('berth').hidden = view !== 'hangar';
     byId('cutter').hidden = view !== 'kite';
@@ -133,7 +143,7 @@ export function openInterior(options: Options, requested = 'stack', requestedDec
     rate.disabled = walking;
     rate.value = String(walking ? 1 : normalRate);
     options.setRate(Number(rate.value));
-    const rooms = scene.show(view,n,open,sector);
+    const rooms = scene.show(view,n,open,sector,pod);
     if (view === 'kite') {
       const active = open ? selected : null;
       scene.selectKite(active);
@@ -212,9 +222,15 @@ export function openInterior(options: Options, requested = 'stack', requestedDec
     }
     if (scene.crew) {
       const c = scene.crew;
-      const current = (Math.round(Math.atan2(c.position.y,c.position.x) * 4/Math.PI) + 8) % 8;
+      const current = isCommandDeck(n) ? commandSector(c.position.x, c.position.y, sector)
+        : (Math.round(Math.atan2(c.position.y,c.position.x) * 4/Math.PI) + 8) % 8;
       set('contact', (c.grounded ? 'On deck' : 'Floating') + '  ·  ' + c.velocity.length().toFixed(2) + ' m/s  ·  Eye ' + c.position.z.toFixed(2) + ' m');
-      set('subtitle', paused ? 'Paused   ·   Resume to move' : 'Sector ' + 'ABCDEFGH'[current] + '   ·   ' + (c.grounded ? 'On deck' : 'Floating'));
+      const pod = n === 15 && pods.find(p => {
+        const x = c.position.x - commandOffset;
+        return x >= p.front && x <= p.back && Math.abs(c.position.y - p.y) < 2.8;
+      });
+      const location = pod ? (pod.name === 'GNC' ? 'GNC' : 'Gunnery') : 'Sector ' + 'ABCDEFGH'[current];
+      set('subtitle', paused ? 'Paused   ·   Resume to move' : location + '   ·   ' + (c.grounded ? 'On deck' : 'Floating'));
     }
   }
 
@@ -226,6 +242,7 @@ export function openInterior(options: Options, requested = 'stack', requestedDec
     options.burn(f.demand ? 0 : .38);
     if (scene.crew) canvas.focus({preventScroll:true});
   };
+  for (const pod of pods) button(pod.name.toLowerCase()).onclick = () => activate('walk', 15, 0, pod);
   button('exit').onclick = options.close;
   // Let the modal's native cancel event handle Escape before the document's
   // panel shortcuts can collapse the simulator behind it.
@@ -234,7 +251,7 @@ export function openInterior(options: Options, requested = 'stack', requestedDec
   button('up').onclick = () => activate(mode,n-1);
   button('down').onclick = () => activate(mode,n+1);
   button('catwalk').onclick = () => setCatwalk(!onCatwalk());
-  button('frame').onclick = () => onCatwalk() ? setCatwalk(false) : scene.resetView(sector);
+  button('frame').onclick = () => onCatwalk() ? setCatwalk(false) : scene.resetView(sector,hatch);
   button('cutaway').onclick = () => {
     if (mode === 'hangar' || mode === 'kite') cut[mode] = !cut[mode];
     activate(mode);
