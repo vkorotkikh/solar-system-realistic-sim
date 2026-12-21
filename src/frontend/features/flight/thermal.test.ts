@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import ship from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/flight.json';
 import { DriveThermal } from './thermal';
 
-describe('Arsia reactor and nozzle circuits', () => {
+describe('Hyperion reactor and nozzle circuits', () => {
   it('rejects auxiliary heat at equilibrium with the main drive off', () => {
     const drive = new DriveThermal();
     const idle = drive.temperature;

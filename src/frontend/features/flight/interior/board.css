@@ -123,6 +123,7 @@
 @media(max-width:760px) {
   #aboard[open] {grid-template-columns:minmax(0,1fr);grid-template-rows:94px minmax(0,1fr) min(33vh,280px) 60px}
   .aboard-head {display:grid;grid-template-columns:1fr auto;gap:0;grid-template-rows:52px 42px}
+  #aboard-exit {grid-area:1/2}
   .aboard-head nav {grid-column:1/-1;justify-content:space-between;gap:0}
   .aboard-head nav button {font-size:12px;padding:0 3px}
   .aboard-menu {border-left:none;border-top:1px solid var(--line)}
@@ -136,6 +137,11 @@
   #aboard-rate {width:75px}
   .aboard-clock{font-size:14px}
   #aboard-hint {font-size:10px;bottom:5px;max-width:98%;white-space:normal;width:max-content}
+}
+@media(max-width:359px) {
+  .aboard-id {gap:8px}
+  .aboard-id strong {font-size:1rem}
+  #aboard-exit span {display:none}
 }
 @media(max-height:520px) {
   #aboard[open]{grid-template-columns:minmax(0,1fr) 255px;grid-template-rows:47px minmax(0,1fr) 48px}

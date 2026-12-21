@@ -20,7 +20,7 @@ function prepare(...actions: BayAction[]) {
   return bay;
 }
 
-describe('Arsia rear hangar', () => {
+describe('Hyperion rear hangar', () => {
   it('conserves gas during pump-down and a closed refill, and vents only the residual on opening', () => {
     const bay = new BayDynamics();
     const volume = emptyVolume - KITE.displacementM3;

@@ -4,7 +4,7 @@ import { block, drum, loft, material } from './forms.mjs';
 const sides = [-1, 1];
 
 // The shared instrument rack bolts to the flat forecastle of Pavonis.
-// Ascraeus carries it farther forward on the rising face of the lower jaw.
+// Acheron carries it farther forward on the rising face of the lower jaw.
 export function addHarness(root) {
   const tray = instrumentRack();
   tray.position.set(0, -4, 414);

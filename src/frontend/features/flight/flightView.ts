@@ -1,16 +1,18 @@
 import {
-  AdditiveBlending, ArrowHelper, BufferGeometry, CircleGeometry, CylinderGeometry, DoubleSide, EllipseCurve, Float32BufferAttribute,
+  ArrowHelper, BufferGeometry, CircleGeometry, CylinderGeometry, EllipseCurve, Float32BufferAttribute,
   Group, Line, LineBasicMaterial, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial, PointLight,
-  Quaternion, ShaderMaterial, Vector3, type Object3D, type PerspectiveCamera
+  Quaternion, Vector3, type Object3D, type PerspectiveCamera
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { AU_M } from '../../../constants';
+import { flushOrbitDamping } from '../earth/groundCamera';
 import { planetViewDistances } from '../planetary/planetView';
 import { ship, type MarsFlight } from './marsFlight';
 import { arsia, type FlightVehicle } from './vehicles';
 import { KITE } from './bayDynamics';
-import { createDriveGlare } from './driveGlare';
+import { createDriveGlare, createPlumeMaterial } from './driveGlare';
+import { rigBrakes } from './brakingRig';
 import { rigHullEffects } from './hullEffects';
 import { isDoorPart, rigDoors } from './doorRig';
 import { createFlyingKite, placeKiteAtBay } from './interior/kitePose';
@@ -110,29 +112,8 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
   const jets = new Group();
   jets.name = 'Main drive plumes';
   craft.add(jets);
-  const plume = new ShaderMaterial({
-    transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide,
-    uniforms: { power: { value: 0 } },
-    vertexShader: `
-      varying float fade;
-      varying float distanceFromExit;
-      void main(){
-        vec4 eye = modelViewMatrix * vec4(position,1.);
-        fade = abs(dot(normalize(normalMatrix * normal), normalize(eye.xyz)));
-        distanceFromExit = 1. - uv.y;
-        gl_Position = projectionMatrix * eye;
-      }`,
-    fragmentShader: `
-      varying float fade;
-      varying float distanceFromExit;
-      uniform float power;
-      void main(){
-        float d = distanceFromExit;
-        float heat = exp(-5.*d);
-        vec3 blue = mix(vec3(.14,.39,1.),vec3(.82,.97,1.),heat);
-        gl_FragColor = vec4(blue, power * .62 * pow(fade,1.6) * pow(1.-d,2.3));
-      }`,
-  });
+  const plume = createPlumeMaterial();
+  const updateBrakes = vehicle.brakes ? rigBrakes(model, vehicle.brakes) : undefined;
   const updateHull = rigHullEffects(model, plume);
   // The inner edge of the precursor nozzle lip sits at 16.8 m, inside its 18.5 m rim.
   const stream = new CylinderGeometry(precursor ? 16.8 : 18, 26, 48, 32, 1, true).translate(0,-24,0);
@@ -329,6 +310,7 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
     jets.scale.y = 7 * power;
     plume.uniforms.power.value = power;
     updateHull(flight);
+    updateBrakes?.(flight.brakeDoors, flight.brakingG);
     const map = view === 'map' ? mapFrame(flight) : undefined;
     follow(flight, map);
     const pilot = map?.pilot;
@@ -359,11 +341,13 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
     }
     view = next;
     if (next === 'free') return;
+    // A few pixels of residual map pan can move a chase camera by kilometres.
+    if (controls.enableDamping) flushOrbitDamping(camera, controls);
     let target: Vector3, frame: number, minimum: number;
     const offset = new Vector3();
     framedAspect = Math.min(1, camera.aspect);
     if (next === 'bay' || next === 'kite') {
-      // Re-selecting the bay after separation returns to Arsia for door closure.
+      // Re-selecting the bay after separation returns to Hyperion for door closure.
       trackLaunch = !flight.bay.launched || flight.bay.operation === 'launch';
       bayShot(flight);
       previous.copy(direction);

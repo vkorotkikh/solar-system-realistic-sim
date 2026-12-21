@@ -337,7 +337,7 @@ function start() {
     const modes = {
       rails: mount + ' channel', profile: mount + ' profile', muzzle: mount + ' muzzle', sight: mount + ' battery', feed: mount + ' cutaway', damage: inspection ? 'Hull inspection' : 'Starboard armour',
       defence: 'Point defence · Bow', follow: nextContact()?.site ? 'Missile' : 'Skiff',
-      chase: drone.name + ' · Practice drone', overview: 'Arsia · ' + spec.lengthM + ' m',
+      chase: drone.name + ' · Practice drone', overview: 'Hyperion · ' + spec.lengthM + ' m',
     };
     write('mode', modes[view]);
     const pdStatus = !drill.threats.length ? 'Awaiting exercise' : !drill.active ?

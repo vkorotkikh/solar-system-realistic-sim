@@ -10,6 +10,7 @@ import {
 } from './earthScale';
 
 interface EarthApproachOptions {
+  cameraOwned?(): boolean;
   camera: Pick<PerspectiveCamera, 'position'>;
   controls: Pick<OrbitControls, 'target' | 'minDistance'>;
   tree: { setRadius(radiusAu: number): void };
@@ -64,7 +65,7 @@ export function createEarthApproach(options: EarthApproachOptions) {
     if (!frame) return bodyBaseRadiusAu(body);
     if (body === earth) return frame.radiusAu;
     if (body === lunar?.body) return earthMoonRadiusAu(frame, body.displayRadiusAu);
-    return earthBodyRadiusAu(frame, body.displayRadiusAu, body.realRadiusAu);
+    return earthBodyRadiusAu(frame, body.displayRadiusAu, body.realRadiusAu ?? body.estimatedRadiusAu);
   }
 
   function rangeAu(moon: Moon, rawAu: number, frame: EarthScale | undefined): number {
@@ -117,6 +118,10 @@ export function createEarthApproach(options: EarthApproachOptions) {
   }
 
   function updateMinimum() {
+    if (options.cameraOwned?.()) {
+      heldMinimum = undefined;
+      return;
+    }
     // Another target or a low lunar preset can install its own limit at any time.
     if (heldMinimum && controls.minDistance !== heldMinimum.applied) heldMinimum = undefined;
     const target = simState.followBodyId ?? simState.focusedBodyId;

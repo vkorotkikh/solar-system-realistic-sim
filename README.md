@@ -489,28 +489,36 @@ with the frontend alone.
 
 | Ship | Length | Dry mass | Command limit | Configuration |
 | --- | ---: | ---: | ---: | --- |
-| [Fly Arsia](http://127.0.0.1:5173/?flight=arsia) | 563 m | 270,000 t | 15 g | Heavy V3 with boarding, Kite hangar and railgun practice range |
+| [Fly Hyperion](http://127.0.0.1:5173/?flight=hyperion) | 563 m | 270,000 t | 15 g | Heavy V3 with boarding, Kite hangar and railgun practice range |
 | [Fly Pavonis](http://127.0.0.1:5173/?flight=pavonis) | 455 m | 142,519 t | 12 g | Battlecruiser with two fixed rails recessed into the bow |
-| [Fly Ascraeus](http://127.0.0.1:5173/?flight=ascraeus) | 455 m | 171,023 t | 10 g | Battlecruiser with three twin light railgun turrets and four forward missile tubes in the split bow |
+| [Fly Acheron](http://127.0.0.1:5173/?flight=acheron) | 455 m | 171,023 t | 10 g | Battlecruiser with three twin light railgun turrets and four forward missile tubes in the split bow |
 
-Pavonis and Ascraeus share four drives and [swept wings](backend/shipyard/Martian/battlecruiser-precursor/views/wing-plan.jpg) spanning 140 m.
+Pavonis and Acheron share four drives and [swept wings](backend/shipyard/Martian/battlecruiser-precursor/views/wing-plan.jpg) spanning 140 m.
 Each wing carries four forward-facing launchers and six rotary point-defense cannons, three on each face.
 
 Each ship starts coasting 1,000 km above Mars at about 3.124 km/s.
 **Switch ship** opens the selector during flight. Choosing another ship starts
 a fresh orbit. **Reset orbit** keeps your current ship. **End flight** returns
-to the full fleet. The water gauge tracks propellant expelled for thrust.
-The simulation models fusion as a power source without tracking reactor fuel.
+to the full fleet.
+
+The fleet uses **CO₂ collected from the Martian atmosphere** as propellant.
+Hyperion’s four tanks hold about 162,169 t in total. Pavonis and Acheron
+each carry about 85,600 t. Select **Refill** next to **CO₂ propellant** to
+top up the tanks during flight without resetting the orbit. When the tanks
+run dry, **Refill CO₂** also appears in the bottom flight bar. The ship
+keeps coasting until you command a burn or resume autopilot. The fusion
+reactors use deuterium extracted from water. The simulation omits reactor
+fuel consumption.
 
 **Inspect the ships.** Choose a ship under **3D cutaways** in the fleet list,
 or use **3D explorer** and **Cutaway** during flight. Each opens a new tab.
 In the [Pavonis](backend/shipyard/Martian/battlecruiser-precursor/index.html#section)
-or [Ascraeus](backend/shipyard/Martian/battlecruiser-precursor/index.html#ascraeus/section)
+or [Acheron](backend/shipyard/Martian/battlecruiser-precursor/index.html#acheron/section)
 cutaway, move the **Longitudinal** slice across the hull or select **Crew decks**
 to see a furnished **Transverse** section. The [precursor shipyard](backend/shipyard/Martian/battlecruiser-precursor/README.md)
-includes an offline viewer and a same-scale comparison with Arsia.
+includes an offline viewer and a same-scale comparison with Hyperion.
 
-**Try the railguns.** Open **Railgun practice range** while flying Arsia or select
+**Try the railguns.** Open **Railgun practice range** while flying Hyperion or select
 **Range** in the [offline shipyard](backend/shipyard/Martian/battlecruiser-heavy-v3/index.html).
 Select [**Rails**](backend/shipyard/Martian/battlecruiser-heavy-v3/range.html#rails) and press **Fire** to watch the two-second charge, launch and recoil.
 Choose **Show inner face** to inspect the opposite row of ribs. Select **Feed** for the reload cutaway.
@@ -521,17 +529,25 @@ The [range](backend/shipyard/Martian/battlecruiser-heavy-v3/range.html) runs its
 **Fly to a planet.** Select a destination on the flight display and press **Autopilot**.
 The ship turns, accelerates, flips to brake, then circularizes. The green ring on **Orbit map**
 shows the target orbit. Earth uses geostationary orbit and Mars uses areostationary orbit.
-**Take control**, a steering input, a thrust change or **X** returns control to you.
+Choose a cruise acceleration on the flight strip or use the slider for a custom value.
+Any positive setting keeps transfer guidance engaged. Changes update the flip point using
+closing speed, remaining turn time and available thrust. Braking may exceed the requested
+cruise setting if you reduce it late. **Take control**, steering, **Coast** or **X** overrides guidance.
 **Resume autopilot** recalculates from your current motion. The ship coasts after insertion.
 
 **Brake now.** Choose **Auto turn** to turn and brake relative to the selected body.
 It preserves a local orbit when possible. If you have already passed the planet,
 use **Autopilot** for the return and insertion. See the [braking calculations](backend/shipyard/Martian/battlecruiser-heavy-v3/flight-physics.html#autopilot).
 
+**Reverse thrust.** On Hyperion, **Shoulder brakes** takes manual control. Four shutters
+open over 1.2 simulated seconds, then the [braking engines](backend/shipyard/Martian/battlecruiser-heavy-v3/views/shoulder-brakes.png)
+push toward the stern at up to 3 g. Press **X** to cut thrust. The burn continues through
+zero speed if left on. Autopilot uses a flip and the main drives for planned stops.
+
 **Manual flight**
 
-1. Keep **Prograde** selected and choose **0.38 g**. Watch speed, altitude and water flow.
-2. Choose [**Orbit map**](http://127.0.0.1:5173/?flight=arsia&view=map) to see the orange track relative to Mars. The cyan arrow shows the direction of travel. **Follow ship** returns to the hull.
+1. Keep **Prograde** selected and choose **0.38 g**. Watch speed, altitude and CO₂ flow.
+2. Choose [**Orbit map**](http://127.0.0.1:5173/?flight=hyperion&view=map) to see the orange track relative to Mars. The cyan arrow shows the direction of travel. **Follow ship** returns to the hull.
 3. Select **Coast**, choose **Retrograde** and wait for **Turn remaining** to reach zero before burning to slow down. Thrust follows the bow even during a turn.
 4. For manual aim, focus the 3D scene and use **WASD** for pitch and yaw and **Q/E** for roll in 5° steps. **X** cuts thrust. The panel has the same controls for touch.
 5. Open **Orbit & solar motion** for escape speed, coast periapsis, and both heliocentric speeds. **Engineering telemetry** shows the requested force, sustained acceleration limit, mass, power and cooling.
@@ -543,7 +559,14 @@ worked return burn](backend/shipyard/Martian/battlecruiser-heavy-v3/flight-physi
 cover the moving reference frame, orbital capture and the difference between
 requested acceleration and delivered thrust. The standalone HTML guide includes
 a burn calculator and the reactor and nozzle cooling curves. With full tanks
-Arsia can hold 15 g for 24 simulation hours under the fictional drive assumptions.
+Hyperion can hold 15 g for 24 simulation hours under the fictional drive assumptions.
+
+The fleet uses a fictional **10× propellant economy**. For a given impulse,
+the main drives, Hyperion’s shoulder brakes and the reaction control system
+(RCS) use one tenth of the CO₂ implied by the 32,000 km/s jet speed. The
+shipyard, burn calculator and Hyperion mission planner use the same rule.
+Power and cooling calculations still use the jet speed. At departure,
+Hyperion’s main drives use about 5.06 kg/s at 0.38 g.
 
 Flight uses true scale and the simulator clock, initially at 60×. Hidden tabs
 skip elapsed time. A long foreground stall contributes at most one real
@@ -553,36 +576,39 @@ date. **End flight** restores the previous speed and scale. **Jump to now** chan
 solar date and recalculates the surrounding gravity field. Each craft keeps
 its position and velocity relative to Mars, or to the destination during local
 approach and orbit. The local track and flight clock stay intact. Skipped dates consume
-no water and add no motion. The [shipyard notes](backend/shipyard/Martian/battlecruiser-heavy-v3/README.md#simulator-flight)
+no propellant and add no motion. The [shipyard notes](backend/shipyard/Martian/battlecruiser-heavy-v3/README.md#simulator-flight)
 describe the fictional drive and physics assumptions.
 
 #### Launch the corvette
 
-Select **Rear hangar** in the flight strip or [start at the bay doors](http://127.0.0.1:5173/?flight=arsia&view=bay).
+Select **Rear hangar** in the flight strip or [start at the bay doors](http://127.0.0.1:5173/?flight=hyperion&view=bay).
 Coast and finish any turn, then select **Recover air → Open doors → Turn Kite**.
 The bridge and clamps withdraw. Kite pitches 90° in the bay under its own jets.
 Choose **Retrieve Kite** to turn back and dock or **Launch Kite** to fly out nose-first.
 Launching is one-way for this flight. Wait for stern clearance before closing the doors.
 
 Use **Follow Kite** to track its independent coast or **Rear hangar** to return to
-Arsia, **Close doors** and **Refill bay**. **Follow ship** restores the normal
-clock speed. **Orbit map** shows both tracks. Steering and thrust control Arsia.
+Hyperion, **Close doors** and **Refill bay**. **Follow ship** restores the normal
+clock speed. **Orbit map** shows both tracks. Steering and thrust control Hyperion.
 **Reset orbit** starts over with Kite docked.
 
 #### Board the ship
 
-Select **Board Arsia** during flight. These local links start a new flight in the indicated view.
+Select **Board Hyperion · Decks & hangar** during flight. In **Deck stack**, select a floor, then choose **Deck plan** to see its layout or **Walk** to enter it. The links below start a new flight in the indicated view.
 
 | View | What to try |
 | --- | --- |
-| [Deck stack](http://127.0.0.1:5173/?flight=arsia&aboard=stack) | Click a numbered floor or use the selector. Deck 01 is toward the bow. |
-| [Command deck](http://127.0.0.1:5173/?flight=arsia&aboard=deck&deck=16) | Orbit the plan or enter any of its eight sectors. |
-| [EVA suit lockers](http://127.0.0.1:5173/?flight=arsia&aboard=walk&deck=32) | Drag to look and use WASD to move. Try drifting, then burn at 0.38 g to feel down toward the engines. Space jumps or pulls up. C pulls down. Walk uses real time. |
-| [Rear hangar](http://127.0.0.1:5173/?flight=arsia&aboard=hangar) | Inspect all 12 service levels or operate the doors, clamps and launch from inside. |
-| [Catwalk](http://127.0.0.1:5173/?flight=arsia&aboard=catwalk) | Look across the level boarding bridge from gallery 08 to Kite’s airlock on Deck 03. |
-| [Kite](http://127.0.0.1:5173/?flight=arsia&aboard=kite) | Explore the [65 m corvette](backend/shipyard/Martian/battlecruiser-heavy-v3/views/kite.png). Select one of ten decks to preview the central lift there or switch to the intact hull. |
+| [Deck stack](http://127.0.0.1:5173/?flight=hyperion&aboard=stack) | Zoom in on Decks 14–16. The stepped cutaway exposes all three levels of the [armored command hall](backend/shipyard/Martian/battlecruiser-heavy-v3/README.md#command-hall). |
+| [Intelligence gallery](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=14) | Follow the bridge to the balcony and turn left to look down into the hall. |
+| [Gunnery and GNC](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=15) | Turn right at the first crossing for Gunnery or the second for guidance, navigation and control. The two hatch buttons take you directly to the doors. |
+| [Command deck](http://127.0.0.1:5173/?flight=hyperion&aboard=deck&deck=16) | Enter sector A, walk through the combat information center (CIC) and take either side catwalk back from the rear hatch. |
+| [Medical and triage](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=17) | Explore triage in sector A on the first circular deck below the hall. |
+| [EVA suit lockers](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=32) | Drag to look and use WASD to move. Try drifting, then burn at 0.38 g to feel down toward the engines. Space jumps or pulls up. C pulls down. Walk uses real time. |
+| [Rear hangar](http://127.0.0.1:5173/?flight=hyperion&aboard=hangar) | Inspect all 12 service levels or operate the doors, clamps and launch from inside. |
+| [Catwalk](http://127.0.0.1:5173/?flight=hyperion&aboard=catwalk) | Look across the level boarding bridge from gallery 08 to Kite’s airlock on Deck 03. |
+| [Kite](http://127.0.0.1:5173/?flight=hyperion&aboard=kite) | Explore the [65 m corvette](backend/shipyard/Martian/battlecruiser-heavy-v3/views/kite.png). Select one of ten decks to preview the central lift there or switch to the intact hull. |
 
-**Return to flight** or **Esc** restores the outside view of the same ship. Time, position, water, heat and hangar state carry through.
+**Return to flight** or **Esc** restores the outside view of the same ship. Time, position, remaining CO₂, heat and hangar state carry through.
 
 ### Display options
 
@@ -590,7 +616,7 @@ Select **Board Arsia** during flight. These local links start a new flight in th
 - Solar magnetic-field visualization
 - Visual versus realistic body scale
 - Camera focus, orbit, zoom and reset controls
-- **Moons** (on by default): all 423 moons and their orbits
+- **Moons** (on by default) shows all 423 moons. When following a ship, only major moons have orbit lines to keep the approach clear. **Orbit map** shows all available tracks when orbits are enabled.
 - **Asteroid belt** (on by default): the asteroids and a band shaded by their orbit-averaged density
 - **Kuiper belt** (on by default): a modelled population, apart from eight named objects
 - **Earth satellites** (off by default): downloads current orbits from CelesTrak when switched on
@@ -723,9 +749,10 @@ The generated population and binary assumptions are visualization models, not a 
 
 The backend provides direct-transfer and multi-leg gravity-assist planning, including `POST /trajectory/lambert` and `POST /trajectory/porkchop`. The page's Mission planner panel calls these, falling back to the local patched-conic planner for route planning when the backend is unreachable. Porkchop best searches 220 days of departures and flight times from 70 days up to 1.6 Hohmann flight times (900 days at least, 3,720 at most, and no arrival after 2050). It prints the window it searched and says when the best point lies on the longest flight time. The plotted arcs illustrate the computed departure and arrival positions.
 
-**Mission vehicle** selects the backend's default stages, Starship or Arsia for
+**Mission vehicle** selects the backend's default stages, Starship or Hyperion for
 **Mission plan**. Planning estimates an impulsive burn budget from full tanks.
-It leaves live flight and its current water supply unchanged.
+Hyperion uses the same 10× propellant economy as in flight. The plan leaves
+the ship’s current propellant supply unchanged.
 
 ### Mission planner API
 

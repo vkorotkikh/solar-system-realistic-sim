@@ -31,14 +31,17 @@ function expectGeostationary(f: MarsFlight, epoch: number) {
   return position;
 }
 
-describe('Arsia autopilot in the solar system', () => {
-  it('turns and brakes on a Mars–Earth transfer, then coasts in a geostationary orbit', () => {
+describe('Hyperion autopilot in the solar system', () => {
+  it.each([1, 5, 15])('turns and brakes on a %i g Mars–Earth transfer, then coasts in GEO', cruiseG => {
     const epoch = utcJulianDateToTdb(julianDateFromUnixMs(Date.UTC(2026, 11, 19)));
     const f = new MarsFlight(epoch, field);
+    if (cruiseG !== 1) f.setCruiseG(cruiseG);
     f.startNavigation('Earth');
     let accelerating = false, braking = false;
     for (let t = 1800; t <= 6 * DAY_SECONDS && f.pilot?.active; t += 1800) {
       f.advanceTo(epoch + t / DAY_SECONDS);
+      expect(f.pilot.warning).toBeUndefined();
+      if (t === 18_000) expect(f.gravity).toBeCloseTo(cruiseG, 2);
       const relative = f.velocity.clone().sub(f.pilot.target.velocity);
       if (f.gravity && relative.length() > 500_000) {
         const alongTrack = f.bow.dot(relative.normalize());
@@ -49,9 +52,9 @@ describe('Arsia autopilot in the solar system', () => {
     expect(f.impact).toBeNull();
     expect(braking).toBe(true);
     expect(f.pilot).toMatchObject({ active: false, complete: true });
-    expect(f.water).toBeGreaterThan(0);
-    expect(f.water).toBeLessThan(ship.waterKg);
-    expect(f.rcsWater).toBeGreaterThan(0);
+    expect(f.propellant).toBeGreaterThan(0);
+    expect(f.propellant).toBeLessThan(ship.propellantKg);
+    expect(f.rcsPropellant).toBeGreaterThan(0);
     expect(f.demand).toBe(0);
     const inserted = expectGeostationary(f, epoch);
 
@@ -64,6 +67,28 @@ describe('Arsia autopilot in the solar system', () => {
     // Stay over the same rotating longitude through a quarter of Earth's turn.
     expect(after.distanceTo(inserted.applyAxisAngle(pole, spin * coast))).toBeLessThan(40_000);
   }, 30_000);
+
+  it('replans and captures after a 15 to 5 g reduction too late for a 5 g stop', () => {
+    const epoch = utcJulianDateToTdb(julianDateFromUnixMs(Date.UTC(2026, 11, 19)));
+    const f = new MarsFlight(epoch, field);
+    f.setCruiseG(15);
+    f.startNavigation('Earth');
+    f.advance(25_000);
+    expect(f.pilot?.phase).toBe('Accelerating');
+    const pilot = f.pilot;
+    f.setCruiseG(5);
+    expect(f.pilot).toBe(pilot);
+    expect(f.pilot?.phase).toBe('Flip to brake');
+    expect(f.demand).toBe(0);
+    f.advance(600);
+    expect(f.pilot?.phase).toBe('Braking');
+    expect(f.gravity).toBeGreaterThan(5);
+    expect(f.gravity).toBeLessThan(15);
+    for (let i = 0; i < 48 && f.pilot?.active; i++) f.advance(1800);
+    expect(f.impact).toBeNull();
+    expect(f.pilot?.complete).toBe(true);
+    expectGeostationary(f, epoch);
+  }, 15_000);
 
   it('replans after manual control while receding from Earth above escape speed', () => {
     const f = new MarsFlight(J2000_JD, field);

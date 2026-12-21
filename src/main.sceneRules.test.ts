@@ -1,6 +1,6 @@
 /// <reference types="node" />
 
-// Three rules that live only in src/main.ts and that no other test could fail:
+// Scene rules that live only in src/main.ts and that no other test could fail:
 //   1. at enlarged scale each moon keeps its true altitude above its planet's drawn surface,
 //   2. a delayed worker snapshot is dropped in either time direction,
 //   3. a double-click never picks a body whose scene node is hidden.
@@ -60,6 +60,26 @@ function instantiate<T>(source: string, tail: string, bindings: Record<string, u
   const names = Object.keys(bindings);
   return Function(...names, `${javascript}\n${tail}`)(...names.map((name) => bindings[name])) as T;
 }
+
+it('keeps the full moon orbit overlay for map view and respects unavailable states and the orbit switch', () => {
+  const minor = new Line(), missing = new Line(), major = new Line();
+  missing.userData.stateAvailable = false;
+  const flight = { following: true };
+  const dom = { toggleOrbits: { checked: true } };
+  const refresh = instantiate<() => void>(
+    functionSource(['refreshMoonOrbitLines']), 'return refreshMoonOrbitLines;',
+    { minorMoonOrbits: [minor, missing], moonOrbitLines: [major, minor, missing],
+      flight, dom, showMoons: true, MOON_ORBIT_REFRESHES_PER_FRAME: 0 },
+  );
+  refresh();
+  expect([major.visible, minor.visible, missing.visible]).toEqual([true, false, false]);
+  flight.following = false;
+  refresh();
+  expect([minor.visible, missing.visible]).toEqual([true, false]);
+  dom.toggleOrbits.checked = false;
+  refresh();
+  expect(minor.visible).toBe(false);
+});
 
 describe('enlarged scale: each moon keeps its true altitude above its planet (README, Moons switch note)', () => {
   const catalog = createSolarSystemCatalog();

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Arsia • Heavy V3 • Martian battlecruiser</title>
+<title>Hyperion • Heavy V3 • Martian battlecruiser</title>
 <style>
 :root{color-scheme:dark;--ember:#ff8049;--text:#edf0f1;--muted:#a3b2bf;--line:#303942;--mono:ui-monospace,"SFMono-Regular",Consolas,"Liberation Mono",monospace}
 *{box-sizing:border-box}
@@ -68,7 +68,7 @@ dl{display:flex;gap:3vw;margin:0}
 dd{font:20px/1.4 var(--mono);margin:2px 0 0;white-space:nowrap}
 #gravity{color:var(--ember)}
 [hidden]{display:none!important}
-@media(max-width:1120px){
+@media(max-width:1200px){
 header,footer{gap:12px}
 header{flex-wrap:wrap}
 small{letter-spacing:.07em}
@@ -211,6 +211,7 @@ nav button{font-size:12px}
   .brand{gap:6px}
   .brand svg{width:24px}
   .brand h1{font-size:16px}
+  #pilot button{font-size:11px;padding-inline:4px}
 }
 #layout .options{border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:10px}
 #layout .options .sets{display:grid;gap:8px}
@@ -239,7 +240,7 @@ nav button{font-size:12px}
 <header>
   <div class="brand">
     <svg viewBox="0 0 48 48" fill="none" aria-hidden="true"><circle cx="24" cy="24" r="21" stroke="#a95635"/><path d="M6 34 24 5 42 34 24 23Z" fill="#ff8049"/><path d="M14 37 24 29 34 37 24 34Z" fill="#e8eff5"/></svg>
-    <div><h1>ARSIA</h1><small>Martian battlecruiser · Heavy V3</small></div>
+    <div><h1>HYPERION</h1><small>Martian battlecruiser · Heavy V3</small></div>
   </div>
   <nav aria-label="Ship views">
     <button data-view="exterior">Exterior</button>
@@ -250,11 +251,11 @@ nav button{font-size:12px}
   </nav>
   <div class="row tools">
     <a href="range.html" title="Railgun practice range">Range ↗</a>
-    <a href="views/shipyard.html" target="_blank" rel="noopener">Inspect parts ↗</a>
+    <a href="views/shipyard.html#stack" target="_blank" rel="noopener" title="Inspect parts and adjust lengthwise or transverse sections">Cutaway ↗</a>
   </div>
 </header>
 <main id="viewport">
-  <canvas aria-label="Rotate and zoom the model of the Arsia battlecruiser"></canvas>
+  <canvas aria-label="Rotate and zoom the model of the Hyperion battlecruiser"></canvas>
   <div id="views" aria-label="Exterior camera">
     <button data-view="orbit">Overview</button>
     <button data-view="side">Profile</button>
@@ -343,11 +344,12 @@ nav button{font-size:12px}
     <button data-g="0.38">0.38 g</button>
     <button data-g="1">1 g</button>
     <button data-g="15">15 g</button>
+    <button id="brakes" aria-pressed="false" aria-label="Braking thrusters" title="Open the shoulder shutters and preview reverse thrust">Brakes</button>
   </div>
   <dl>
     <div><dt>Deck gravity</dt><dd id="gravity"></dd></div>
-    <div><dt>Total thrust</dt><dd id="force"></dd></div>
-    <div><dt>Water flow</dt><dd id="flow"></dd></div>
+    <div><dt>Axial thrust</dt><dd id="force"></dd></div>
+    <div><dt>CO₂ flow</dt><dd id="flow"></dd></div>
   </dl>
 </footer>
 <footer id="kite-data" hidden>

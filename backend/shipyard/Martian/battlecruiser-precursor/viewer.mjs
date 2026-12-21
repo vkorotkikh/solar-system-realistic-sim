@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { surfaceTextures } from '../battlecruiser-heavy-v3/armour.mjs';
-import { axialScale, lengthM, makeAscraeus, makePavonis, panelled } from './model.mjs';
+import { axialScale, lengthM, makeAcheron, makePavonis, panelled } from './model.mjs';
 import { bay, forwardZ, raisedZ, ventralZ } from './stations.mjs';
 import { sections } from './sections.mjs';
 
@@ -68,10 +68,10 @@ const pavonis = {
     title:'Bow ports', note:'Split shutters slide clear of the recessed rails.' },
   stern, plant,
   section: cutaway,
-  compare: { title:'Same scale', note:'Pavonis is 108 m shorter than Arsia.' },
+  compare: { title:'Same scale', note:'Pavonis is 108 m shorter than Hyperion.' },
 };
 const ascraeus = {
-  quarter: { ...quarter, center:[0,15,222 * axialScale], title:'Ascraeus', note:'Three twin light railgun turrets cover the split bow.' },
+  quarter: { ...quarter, center:[0,15,222 * axialScale], title:'Acheron', note:'Three twin light railgun turrets cover the split bow.' },
   profile: { ...profile, note:'The aft turret fires over the forward pair of rails from a raised armored deck.' },
   wings, span, launchers,
   bow: { dir:[0,0,1], center:[0,0,449 * axialScale], w:152, h:145,
@@ -149,7 +149,7 @@ shutters.onclick = () => setPorts(!portsOpen, true);
 
 function showShip(id) {
   if (!models.has(id)) {
-    const model = id === 'ascraeus' ? makeAscraeus() : makePavonis();
+    const model = id === 'ascraeus' ? makeAcheron() : makePavonis();
     model.traverse(mesh => {
       if (!mesh.isMesh) return;
       if (panelled.includes(mesh.material.name)) Object.assign(mesh.material, finish);
@@ -192,10 +192,10 @@ function frame() {
   draw();
 }
 
-// Keep the original Pavonis links (#stern, #rails, …) alongside #ascraeus/stern.
+// Keep original #ascraeus and unprefixed Pavonis links working.
 function select() {
   const [first, second] = location.hash.slice(1).split('/');
-  const heavy = first === 'ascraeus';
+  const heavy = first === 'acheron' || first === 'ascraeus';
   const views = heavy ? ascraeus : pavonis;
   showShip(heavy ? 'ascraeus' : 'pavonis');
   let name = heavy ? second : first;
@@ -254,24 +254,25 @@ new ResizeObserver(() => {
   if ((overview && vertical) || (view === portrait && !vertical)) select();
   else frame();
 }).observe(canvas);
+function viewHash(name, heavy = ship === models.get('ascraeus')) {
+  if (!heavy) return name;
+  return name === 'quarter' ? 'acheron' : 'acheron/' + name;
+}
 for (const button of shipButtons) button.onclick = () => {
-  const heavy = button.dataset.ship === 'ascraeus';
   const shared = sharedViews.find(name => pavonis[name] === view || ascraeus[name] === view);
-  if (shared) location.hash = heavy ? 'ascraeus/' + shared : shared;
-  else location.hash = heavy ? 'ascraeus' : 'quarter';
+  location.hash = viewHash(shared ?? 'quarter', button.dataset.ship === 'ascraeus');
 };
 underbowAngle.onclick = () => {
-  location.hash = ship.name === 'Ascraeus' ? 'ascraeus/underbow' : 'underbow';
+  location.hash = viewHash('underbow');
 };
 bayAngle.onclick = () => {
-  location.hash = (ship.name === 'Ascraeus' ? 'ascraeus/' : '') + (view === launchers ? 'wings' : 'launchers');
+  location.hash = viewHash(view === launchers ? 'wings' : 'launchers');
 };
 angle.onclick = () => {
-  location.hash = (ship.name === 'Ascraeus' ? 'ascraeus/' : '') + alternates.get(view)[0];
+  location.hash = viewHash(alternates.get(view)[0]);
 };
 for (const button of buttons) button.onclick = () => {
-  const name = button.dataset.view;
-  const hash = ship.name === 'Ascraeus' ? (name === 'quarter' ? 'ascraeus' : 'ascraeus/' + name) : name;
+  const hash = viewHash(button.dataset.view);
   if (location.hash === '#' + hash) select();
   else location.hash = hash;
 };

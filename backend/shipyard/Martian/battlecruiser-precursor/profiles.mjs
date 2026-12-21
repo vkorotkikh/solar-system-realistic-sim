@@ -10,7 +10,7 @@ const bundle = buildSync({
       export * as T from 'three';
       export { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
       export { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-      export { makePavonis, makeAscraeus, panelled } from './model.mjs';
+      export { makePavonis, makeAcheron, panelled } from './model.mjs';
       export { surfaceTextures } from '../battlecruiser-heavy-v3/armour.mjs';
     `,
   },
@@ -18,10 +18,10 @@ const bundle = buildSync({
 }).outputFiles[0].text;
 
 async function profiles(arsiaURL) {
-  const { T, GLTFLoader, RoomEnvironment, makePavonis, makeAscraeus, panelled, surfaceTextures } = shipyard;
+  const { T, GLTFLoader, RoomEnvironment, makePavonis, makeAcheron, panelled, surfaceTextures } = shipyard;
   const { scene: arsia } = await new GLTFLoader().loadAsync(arsiaURL);
   arsia.rotation.x = Math.PI / 2; // Undo the bow-up glTF export.
-  const ships = { arsia, pavonis: makePavonis(), ascraeus: makeAscraeus() };
+  const ships = { arsia, pavonis: makePavonis(), ascraeus: makeAcheron() };
   const maps = surfaceTextures();
 
   // Look down from the port bow to separate the wings and keep the stepped

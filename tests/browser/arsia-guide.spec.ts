@@ -14,23 +14,42 @@ test('standalone engineering guide agrees with the flight manifest and fits smal
       els => els.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent?.trim().slice(0, 40)));
     expect(overflow).toEqual([]);
   }
+  const tank = ship.tanks[0];
+  await expect(page.locator('#burn')).toContainText(`radius of ${tank.radiusM} m and a length of ${tank.lengthM} m`);
+  await expect(page.locator('#burn')).toContainText(`station ${tank.aftEndM[2]} m`);
   const empty = ship.dryMassKg + ship.crew.complement * ship.crew.kgPerPerson + ship.corvette.massKg;
-  const full = empty + ship.waterKg;
+  const full = empty + ship.propellantKg;
+  expect(ship.propellantEfficiency).toBe(10);
+  const impulsePerKg = ship.exhaustMps * ship.propellantEfficiency;
   const whole = new Intl.NumberFormat('en-US', {maximumFractionDigits: 0});
-  for (const g of [0, 1, 15]) {
-    await page.locator('[data-g="' + g + '"]').click();
+  function burn(g: number, hours: number) {
     const acceleration = g * ship.standardGravity;
-    const dv = acceleration * 86400;
-    const mass = full * Math.exp(-dv / ship.exhaustMps);
+    const dv = acceleration * 3600 * hours;
+    const mass = full * Math.exp(-dv / impulsePerKg);
     const force = mass * acceleration;
     const power = 10e6 + force * ship.exhaustMps / (2 * ship.jetEfficiency);
+    return { acceleration, dv, mass, force, power };
+  }
+  for (const g of [0, .38, 1, 15]) {
+    await page.locator('[data-g="' + g + '"]').click();
+    const { acceleration, dv, mass, force, power } = burn(g, 24);
     await expect(page.locator('.reading span')).toHaveText([
       (force / 1e9).toFixed(2), whole.format((mass - empty) / 1000), whole.format(dv / 1000),
-      whole.format(force / ship.exhaustMps), (100 * power / ship.reactorPowerW).toFixed(1),
-      g ? (ship.exhaustMps * Math.log(mass / empty) / acceleration / 3600).toFixed(2) : '—',
+      (force / impulsePerKg).toFixed(2), (100 * power / ship.reactorPowerW).toFixed(1),
+      g ? (impulsePerKg * Math.log(mass / empty) / acceleration / 3600).toFixed(2) : '—',
+    ]);
+  }
+  // Compare the static trial table with the burn model, including unscaled jet power.
+  for (const [index, hours] of [0, 12, 24].entries()) {
+    const { mass, force, power } = burn(15, hours);
+    await expect(page.locator(`#burn tbody td:nth-child(${index + 2})`)).toHaveText([
+      (force / 1e9).toFixed(2), whole.format((mass - empty) / 1000), (force / impulsePerKg).toFixed(2),
+      (power / 1e15).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}),
     ]);
   }
   await page.locator('#hours').press('Home');
-  await expect(page.locator('#force')).toHaveText('62.58');
+  const ignition = burn(15, 0);
+  expect(ignition.force).toBeLessThanOrEqual(ship.thrustN);
+  await expect(page.locator('#force')).toHaveText((ignition.force / 1e9).toFixed(2));
   await expect(page.locator('#dv')).toHaveText('0');
 });

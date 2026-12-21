@@ -123,7 +123,7 @@ function drawSheet() {
     </g>
     ${text(180, 104, 'KITE', 82, 'white', 'start', 'font-weight:700;letter-spacing:14px')}
     ${line(456, 38, 456, 112, '#445567', 2)}
-    ${text(496, 65, 'ARSIA  /  MARTIAN CORVETTE', 24, orange, 'start', mono)}
+    ${text(496, 65, 'HYPERION  /  MARTIAN CORVETTE', 24, orange, 'start', mono)}
     ${text(496, 110, 'General arrangement', 36, 'white')}
     ${datum(1120, 'OVERALL LENGTH', KITE.lengthM + ' m')}
     ${datum(1470, 'BEAM WITH MOUNTS', KITE.beamM + ' m')}

@@ -102,7 +102,7 @@ describe('Auto turn', () => {
     f.velocity.copy(target.velocity).addScaledVector(f.bow, 50_000);
     f.startNavigation('Earth', 'brake');
     f.advance(30);
-    expect(f.rcsWater).toBeGreaterThan(0);
+    expect(f.rcsPropellant).toBeGreaterThan(0);
     expect(f.spentDv).toBe(0);
     expect(f.turnRemaining).toBeGreaterThan(1);
     f.advance(240);

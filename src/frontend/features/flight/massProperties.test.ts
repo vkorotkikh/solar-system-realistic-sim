@@ -6,46 +6,46 @@ import { massProperties } from './massProperties';
 // xx, xy, xz, yy, yz, zz order. Carried cases add Kite's tapered hull as one Structure.
 const snapshots = [
   {
-    fraction: 0, carriedKg: 0, carriedYM: 0, crewed: false, mass: 269999999.99999994,
-    com: [-0.0006291695555596865, 0.0017981426882850253, 218.96062867301376],
-    tensor: [6521563222668.24, 930501.122517772, 51825337.6292168,
-      6515560951802.344, -6096488079.216971, 684095047982.7946],
+    fraction: 0, carriedKg: 0, carriedYM: 0, crewed: false, mass: 270000000.0,
+    com: [-0.007293311753982314, 0.0013104331563208464, 218.57612978885317],
+    tensor: [6605850620915.65, 1140970.8906784707, 303082157.2993766,
+      6599778785156.443, -6163559850.439845, 694501164299.7355],
   },
   {
-    fraction: 0.25, carriedKg: 0, carriedYM: 0, crewed: false, mass: 308176633.9264231,
-    com: [-0.0005512286179414661, 0.0015753904494682394, 201.34370865502063],
-    tensor: [7294175086323.139, 930538.962728088, 54818025.658490635,
-      7288172815362.338, -6105041067.915495, 874920952785.4073],
+    fraction: 0.25, carriedKg: 0, carriedYM: 0, crewed: false, mass: 310542127.53087014,
+    com: [-0.006341149876290046, 0.0011393525091743198, 200.0929772618063],
+    tensor: [7414626360618.801, 1141307.7816920432, 339479073.5649395,
+      7408554526674.055, -6170099503.134135, 897265319497.9514],
   },
   {
-    fraction: 0.5, carriedKg: 0, carriedYM: 0, crewed: false, mass: 346353267.85284626,
-    com: [-0.0004904696902507348, 0.0014017437422973256, 189.31890344726932],
-    tensor: [7794627904120.176, 930568.4610979133, 56860748.82251887,
-      7788625633085.391, -6110879093.117334, 1065746857561.2585],
+    fraction: 0.5, carriedKg: 0, carriedYM: 0, crewed: false, mass: 351084255.0617403,
+    com: [-0.005608893435648176, 0.001007783593554794, 187.7262103697815],
+    tensor: [7928153430931.035, 1141566.8664341047, 363831638.8746777,
+      7922081598381.691, -6174475074.904521, 1100029474249.1492],
   },
   {
-    fraction: 1, carriedKg: 0, carriedYM: 0, crewed: false, mass: 422706535.7056925,
-    com: [-0.00040187639804885946, 0.0011485474787524526, 175.98503223540567],
-    tensor: [8332481097800.672, 930611.4730106763, 59125850.59506862,
-      8326478826658.008, -6117352667.934394, 1447398667061.6895],
+    fraction: 1, carriedKg: 0, carriedYM: 0, crewed: false, mass: 432168510.1234805,
+    com: [-0.00455654247694396, 0.0008187013720771439, 174.45642798898032],
+    tensor: [8467336867705.35, 1141939.2060429652, 389962417.0235626,
+      8461265037161.389, -6179170148.862942, 1505557782913.717],
   },
   {
-    fraction: 0.5, carriedKg: 2_500_000, carriedYM: 0, crewed: false, mass: 348853267.85284626,
-    com: [-0.0004869548192759729, 0.0013916983745777905, 189.00663785701582],
-    tensor: [7799703820736.877, 930570.1675625901, 56913795.18323068,
-      7793709527137.244, -6111030697.601072, 1065805505437.4398],
+    fraction: 0.5, carriedKg: 2_500_000, carriedYM: 0, crewed: false, mass: 353584255.0617403,
+    com: [-0.005569236031823245, 0.0010006581094648788, 187.42938397719823],
+    tensor: [7932891553342.057, 1141580.8978958584, 364416147.6775161,
+      7926827698307.719, -6174580097.114079, 1100088122200.4639],
   },
   {
-    fraction: 1, carriedKg: 2_500_000, carriedYM: 0, crewed: true, mass: 425410535.7056925,
-    com: [-0.00039932198604182844, 0.001141247066275844, 175.892067212622],
-    tensor: [8341598658399.592, 930612.7131739402, 59141643.100826815,
-      8335604364693.254, -6117397802.315909, 1447502019496.3557],
+    fraction: 1, carriedKg: 2_500_000, carriedYM: 0, crewed: true, mass: 434872510.1234805,
+    com: [-0.004528210286311451, 0.0008136107571070966, 174.37499043328864],
+    tensor: [8476340631654.828, 1141949.230452304, 390122783.38374084,
+      8470276778604.293, -6179198962.850692, 1505661135401.9963],
   },
 ];
 
-describe('Arsia mass distribution', () => {
+describe('Hyperion mass distribution', () => {
   it.each(snapshots)('matches Python at fill $fraction with $carriedKg kg at y = $carriedYM m', expected => {
-    const { mass, com, inertia } = massProperties(ship.waterKg * expected.fraction, expected.carriedKg, expected.carriedYM, expected.crewed);
+    const { mass, com, inertia } = massProperties(ship.propellantKg * expected.fraction, expected.carriedKg, expected.carriedYM, expected.crewed);
     expect(mass).toBeCloseTo(expected.mass, 6);
     com.toArray().forEach((v, i) => expect(v).toBeCloseTo(expected.com[i], 11));
     expect(inertia.equals(inertia.clone().transpose())).toBe(true);
@@ -57,19 +57,19 @@ describe('Arsia mass distribution', () => {
   });
 
   it('allows an attitude step to invert its tensor without changing the next state', () => {
-    const step = massProperties(ship.waterKg);
+    const step = massProperties(ship.propellantKg);
     const tensor = step.inertia.toArray();
     const centre = step.com.toArray();
     step.inertia.invert();
     step.com.negate();
-    const next = massProperties(ship.waterKg);
+    const next = massProperties(ship.propellantKg);
     expect(next.inertia.toArray()).toEqual(tensor);
     expect(next.com.toArray()).toEqual(centre);
   });
 
   it('rejects impossible loads', () => {
-    for (const water of [-1, ship.waterKg + 1, NaN]) {
-      expect(() => massProperties(water)).toThrow(RangeError);
+    for (const propellant of [-1, ship.propellantKg + 1, NaN]) {
+      expect(() => massProperties(propellant)).toThrow(RangeError);
     }
     expect(() => massProperties(0, 2_500_000, NaN)).toThrow(RangeError);
     for (const carried of [-1, Infinity, NaN]) {

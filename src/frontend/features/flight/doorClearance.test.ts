@@ -53,7 +53,7 @@ function checkClear(model: Object3D, passage: Box3, phase: string) {
   });
 }
 
-it('clears Kite’s full turn and bow-first departure through Arsia’s exported doors', async () => {
+it('clears Kite’s full turn and bow-first departure through Hyperion’s exported doors', async () => {
   const arsia = await loadModel(ship.vehicleId);
   const kite = await loadModel('kite-corvette');
   arsia.updateMatrixWorld();

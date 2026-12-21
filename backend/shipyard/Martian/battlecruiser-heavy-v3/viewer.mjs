@@ -7,6 +7,8 @@ import { forwardPart, mountLayout } from './layout.mjs';
 import { makeHull } from './model.mjs';
 import { surfaceTextures } from './armour.mjs';
 import { createDriveGlare } from '../../../../src/frontend/features/flight/driveGlare.ts';
+import { rigBrakes } from '../../../../src/frontend/features/flight/brakingRig.ts';
+import { brakes } from './flight.json';
 import { bayPreview } from './bayPreview.mjs';
 
 const data = window.shipData;
@@ -99,6 +101,7 @@ $('core').onclick = () => revealCore(true);
 $('vessel').onclick = () => revealCore(false);
 const glare = createDriveGlare(data.drives);
 ship.add(glare.root);
+const updateBrakes = rigBrakes(ship, brakes);
 const layout = mountLayout(meshes,$('codes'),data.length,data.pdc);
 ship.add(layout.markers);
 const pdc = pdcView(ship,layout.markers,data.pdc,show,render);
@@ -113,6 +116,7 @@ for (const d of data.decks) zones.add(new Option(format(d.number)+'   '+d.use, d
 $('floor').max = data.decks.length;
 
 let mode = 'orbit', current = 16, setting = .38;
+let braking = false, doors = 0, previous = 0;
 const hullCentre = new T.Vector3();
 let queued = false;
 function render() {
@@ -121,6 +125,17 @@ function render() {
   requestAnimationFrame(time => {
     queued = false;
     if (mode==='pdc-close' && pdc.tick(time)) render();
+    if (doors !== Number(braking)) {
+      const step = Math.max(0, time - previous) / (1000 * brakes.travelSeconds);
+      previous = time;
+      doors = T.MathUtils.clamp(doors + (braking ? step : -step), 0, 1);
+      renderer.shadowMap.needsUpdate = true;
+      if (doors === Number(braking)) updatePilot();
+      else {
+        updateBrakes(doors, 0);
+        render();
+      }
+    }
     // Keep shallow relief legible at overview range. Base near clipping
     // on the hull itself so panning off an inspection target stays safe.
     if (camera === perspective) {
@@ -138,32 +153,53 @@ function render() {
 controls.addEventListener('change', render);
 function updatePilot() {
   const coast = mode==='kite' || (mode==='hangar' && (interior || bay.playing));
-  const g = coast ? 0 : setting;
+  const g = coast || braking ? 0 : setting;
+  const reverse = braking && doors === 1 ? brakes.maxG : 0;
+  updateBrakes(doors, reverse);
+  $('brakes').setAttribute('aria-pressed', braking);
   const omit = data.parts.filter(p=>omitted(p.key)).reduce((sum,p)=>sum+p.mass_kg*p.places.length,0);
-  const force = (data.summary.total_solids_kg-omit)*g*data.g0;
-  $('gravity').textContent = g.toFixed(2)+' g';
+  const force = (data.summary.total_solids_kg-omit)*(g+reverse)*data.g0;
+  // The transverse components cancel, but all four nozzles consume propellant.
+  const flow = force / data.impulsePerKg / (reverse ? brakes.axialFraction : 1);
+  $('gravity').textContent = (g-reverse).toFixed(2)+' g';
   $('force').textContent = (force/1e9).toFixed(2)+' GN';
-  $('flow').textContent = (force/data.ve).toFixed(1)+' kg/s';
-  $('status').textContent = g ? 'Full tanks · Down is toward the engines' : 'Coasting · No thrust gravity';
-  $('detail').textContent = (mode==='stack' ? 'Floor spacing is '+data.pitch+' m. ' : 'Looking aft along the lift trunk. ')
-    + (g ? 'The bow is up. Your feet point toward the drives.' : 'In free fall, use the handrails to move between levels.');
+  $('flow').textContent = flow.toFixed(2)+' kg/s';
+  $('status').textContent = reverse ? 'Braking · Down is toward the bow'
+    : braking ? 'Opening shoulder shutters…'
+    : g ? 'Full tanks · Down is toward the engines' : doors ? 'Closing shoulder shutters…' : 'Coasting · No thrust gravity';
+  deckDetail(g);
   for (const b of document.querySelectorAll('[data-g]')) {
     b.disabled = coast;
-    b.setAttribute('aria-pressed',g===Number(b.dataset.g));
+    b.setAttribute('aria-pressed',!braking && g===Number(b.dataset.g));
   }
   glare.setPower(mode==='stack' || mode==='plan' ? 0 : Math.sqrt(g/(1+g)));
   plasma.emissiveIntensity = Math.min(8,g*6);
   plasma.color.set(g ? 0x85c5ff : 0x1e242c);
   render();
 }
-for (const b of document.querySelectorAll('[data-g]')) b.onclick=()=>{setting=Number(b.dataset.g); updatePilot();};
+function thrust(g, reverse) {
+  setting = g;
+  braking = reverse;
+  previous = performance.now();
+  updatePilot();
+}
+for (const b of document.querySelectorAll('[data-g]')) b.onclick = () => thrust(Number(b.dataset.g), false);
+$('brakes').onclick = () => thrust(0, !braking);
 
 function omitted(key) {
   return (key==='pdc-yellow' && !$('variant').checked) || (forwardPart(key) && !$('forward-kit').checked);
 }
+function deckDetail(g) {
+  const route = current >= 14 && current <= 16
+    ? 'Armored command hall · Outboard lifts. '
+    : mode==='stack' ? 'Floor spacing is '+data.pitch+' m. ' : 'Looking aft along the lift trunk. ';
+  $('detail').textContent = route + (g ? 'The bow is up. Your feet point toward the drives.'
+    : 'In free fall, use the handrails to move between levels.');
+}
 function setDeck(n) {
   current = n;
   const deck = data.decks[n-1];
+  deckDetail(setting);
   $('floor').value = n;
   zones.value = n;
   $('drawing').href = 'plans/deck-'+format(n)+'.svg';
@@ -178,10 +214,10 @@ function setDeck(n) {
     const level = deckParts.has(group);
     const active = m.position.z===deck.floor_m;
     if (mode==='plan') m.visible = level && active;
-    else if (mode==='stack') m.visible = level || key==='guides' || key==='lifts';
+    else if (mode==='stack') m.visible = level || ['guides', 'lifts', 'command-roofs', 'command-sump'].includes(key);
     else if (mode==='kite') m.visible = false;
     else m.visible = !omitted(key);
-    if (key==='floors') {
+    if (key==='floors' || key==='command-floors' || key.startsWith('command-bridges-')) {
       m.userData.standard ??= m.material;
       m.material = mode==='stack' && active ? highlight : m.userData.standard;
     }
@@ -217,7 +253,7 @@ const presets = {
   orbit:  [0, data.length/2, [.59,.36,1], 200, 482],
   side:   [0, data.length/2, [0,0,1], 2*data.radius, data.length],
   ventral: [1, data.length/2, [0,0,1], 2*data.radius, data.length],
-  shoulders: [0, 210, [-.1,.22,1], 167, 212],
+  shoulders: [0, 263, [1,.1,.65], 120, 140],
   bow:    [0, data.length/2, [1,0,0], 2*data.radius, 2*data.radius],
   forecastle: [0, 463, [1,.46,.68], 147, 188],
   instruments: [1, 511, [0,0,1], 50, 107],
@@ -341,7 +377,7 @@ function position() {
   }
   camera.position.setLength(distance);
   // Give the deck smaller shadow texels than the full-size cruiser.
-  updateCamera(mode==='plan' ? 28 : mode==='stack' ? 78 : mode==='hangar' ? 105 : mode==='kite' ? 40 : 300);
+  updateCamera(mode==='plan' ? 28 : mode==='stack' ? 78 : mode==='hangar' ? 105 : mode==='kite' ? 40 : mode==='shoulders' ? 120 : 300);
 }
 function updateCamera(range) {
   Object.assign(sun.shadow.camera,{left:-range,right:range,top:range,bottom:-range});
@@ -361,6 +397,11 @@ function show(view) {
   $('layout').hidden=mode!=='pdc';
   $('pdc-close').hidden=mode!=='pdc-close';
   $('views').hidden=!exterior;
+  $('brakes').hidden = !(exterior || mode === 'drives') || ['kite', 'hangar', 'reactor'].includes(mode);
+  if ($('brakes').hidden) {
+    braking = false;
+    doors = 0;
+  }
   $('reactor').hidden=mode!=='reactor';
   renderer.localClippingEnabled=mode==='reactor';
   $('bay').hidden=mode!=='hangar';

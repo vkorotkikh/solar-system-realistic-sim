@@ -20,7 +20,7 @@ async function openFleet(page: Page, query = '') {
   return { flight, search, toggle, errors };
 }
 
-test('filter and launch Ascraeus by keyboard, switch to a fresh Arsia orbit and leave flight', async ({ page }) => {
+test('filter and launch Acheron by keyboard, switch to a fresh Hyperion orbit and leave flight', async ({ page }) => {
   const { flight, search, toggle, errors } = await openFleet(page);
   const arsia = flight('launch');
   const pavonis = flight('launch-pavonis');
@@ -30,7 +30,7 @@ test('filter and launch Ascraeus by keyboard, switch to a fresh Arsia orbit and 
   await expect(search).toBeVisible();
   for (const ship of [arsia, pavonis, ascraeus]) await expect(ship).toBeVisible();
   const guides = flight('fleet-guides');
-  await expect(guides.getByRole('link', { name: /Arsia/ })).toHaveAttribute('href', /shipyard\.html#stack$/);
+  await expect(guides.getByRole('link', { name: /Hyperion/ })).toHaveAttribute('href', /shipyard\.html#stack$/);
   await expect(guides.getByRole('link', { name: /Pavonis/ })).toHaveAttribute('href', /\.html#section$/);
   await search.fill('455');
   await expect(arsia).toBeHidden();
@@ -38,20 +38,20 @@ test('filter and launch Ascraeus by keyboard, switch to a fresh Arsia orbit and 
   await search.fill('unknown');
   await expect(flight('fleet-empty')).toBeVisible();
   for (const ship of [arsia, pavonis, ascraeus]) await expect(ship).toBeHidden();
-  await search.fill('sCrAe');
+  await search.fill('cHeRo');
   await expect(flight('fleet-empty')).toBeHidden();
   await expect(pavonis).toBeHidden();
   await expect(arsia).toBeHidden();
-  await expect(ascraeus).toHaveAccessibleName(/Fly Ascraeus/);
-  await expect(guides.getByRole('link', { name: /Ascraeus/ })).toHaveAttribute('href', /\.html#ascraeus\/section$/);
+  await expect(ascraeus).toHaveAccessibleName(/Fly Acheron/);
+  await expect(guides.getByRole('link', { name: /Acheron/ })).toHaveAttribute('href', /\.html#ascraeus\/section$/);
   await expect(guides.getByRole('link', { name: /Pavonis/ })).toBeHidden();
   await search.press('ArrowDown');
   await expect(ascraeus).toBeFocused();
   await expect(flight('strip')).toBeHidden();
   await page.keyboard.press('Enter');
 
-  await expect(flight('callsign')).toHaveText('ASCRAEUS', { timeout: 40_000 });
-  await expect(page).toHaveURL(url => url.searchParams.get('flight') === 'ascraeus');
+  await expect(flight('callsign')).toHaveText('ACHERON', { timeout: 40_000 });
+  await expect(page).toHaveURL(url => url.searchParams.get('flight') === 'acheron');
   await expect(flight('spec')).toContainText('455 m');
   await expect(flight('max-burn')).toHaveText('10 g');
   await expect(flight('acceleration')).toHaveAttribute('max', '10');
@@ -80,13 +80,13 @@ test('filter and launch Ascraeus by keyboard, switch to a fresh Arsia orbit and 
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 
   await toggle.press('Enter');
-  await search.fill('arsia');
+  await search.fill('hyperion');
   await search.press('ArrowDown');
   await expect(arsia).toBeFocused();
-  await expect(flight('callsign')).toHaveText('ASCRAEUS');
+  await expect(flight('callsign')).toHaveText('ACHERON');
   await page.keyboard.press('Enter');
-  await expect(flight('callsign')).toHaveText('ARSIA', { timeout: 40_000 });
-  await expect(page).toHaveURL(url => url.searchParams.get('flight') === 'arsia');
+  await expect(flight('callsign')).toHaveText('HYPERION', { timeout: 40_000 });
+  await expect(page).toHaveURL(url => url.searchParams.get('flight') === 'hyperion');
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await expect(flight('speed')).toHaveText('3.124 km/s');
   await expect(flight('state')).toHaveText('Coasting');
@@ -108,10 +108,10 @@ test('filter and launch Ascraeus by keyboard, switch to a fresh Arsia orbit and 
 test.describe('phone', () => {
   test.use({ hasTouch: true, viewport: { width: 360, height: 740 } });
 
-  test('open Ascraeus directly and switch to Pavonis by touch', async ({ page }) => {
+  test('open Acheron directly and switch to Pavonis by touch', async ({ page }) => {
     const { flight, search, toggle, errors } = await openFleet(page, '&flight=ascraeus&aboard=walk&view=bay');
     const panel = page.locator('#panel-toggle');
-    await expect(flight('callsign')).toHaveText('ASCRAEUS', { timeout: 80_000 });
+    await expect(flight('callsign')).toHaveText('ACHERON', { timeout: 80_000 });
     await expect(page.locator('#aboard')).toHaveCount(0);
     await expect(flight('bay-controls')).toBeHidden();
     await expect(panel).toHaveAttribute('aria-expanded', 'false');
@@ -156,10 +156,10 @@ test('a failed model load keeps Pavonis flying and allows a retry', async ({ pag
   await expect(ascraeus).toBeFocused();
 
   await ascraeus.click();
-  await expect(flight('callsign')).toHaveText('ASCRAEUS', { timeout: 40_000 });
+  await expect(flight('callsign')).toHaveText('ACHERON', { timeout: 40_000 });
   await expect(flight('message')).not.toContainText('Unable');
   await expect(flight('state')).toHaveText('Coasting');
-  await expect(page).toHaveURL(url => url.searchParams.get('flight') === 'ascraeus');
+  await expect(page).toHaveURL(url => url.searchParams.get('flight') === 'acheron');
   expect(errors).toEqual([]);
 });
 
@@ -183,7 +183,7 @@ test('end flight cancels a slow ship switch and immediately restores the fleet',
   const request = page.waitForRequest(slowModel);
   await ascraeus.click();
   await request;
-  await expect(flight('message')).toContainText('Loading Ascraeus');
+  await expect(flight('message')).toContainText('Loading Acheron');
   await flight('end').click();
   await expect(pavonis).toBeFocused();
   await expect(ascraeus).toBeEnabled();
@@ -194,7 +194,7 @@ test('end flight cancels a slow ship switch and immediately restores the fleet',
   release();
   await (await response).finished();
   await flight('launch').click();
-  await expect(flight('callsign')).toHaveText('ARSIA', { timeout: 40_000 });
+  await expect(flight('callsign')).toHaveText('HYPERION', { timeout: 40_000 });
   await expect(flight('board')).toBeVisible();
   expect(errors).toEqual([]);
 });
