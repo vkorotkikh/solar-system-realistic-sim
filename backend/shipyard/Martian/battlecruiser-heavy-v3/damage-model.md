@@ -1,4 +1,4 @@
-# Arsia hull damage and deformation
+# Hyperion hull damage and deformation
 
 ## What the practice range models
 

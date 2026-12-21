@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Arsia · Railgun range in 2126</title>
+<title>Hyperion · Railgun range in 2126</title>
 <style>
 :root{color-scheme:dark;--muted:#a3b5c6;--line:#2a3b4a;--hot:#ff995f;--cyan:#82dedb;--mono:ui-monospace,Consolas,"Liberation Mono",monospace}
 *{box-sizing:border-box}
@@ -59,10 +59,10 @@ code{font-family:var(--mono);color:var(--cyan);font-size:.95em}
 </style>
 </head>
 <body>
-<nav><strong>ARSIA</strong><a href="range.html#accuracy">Gunnery range ↗</a><a href="range.html#defence">Point defence ↗</a></nav>
+<nav><strong>HYPERION</strong><a href="range.html#accuracy">Gunnery range ↗</a><a href="range.html#defence">Point defence ↗</a></nav>
 <main>
 <small>Heavy V3 &nbsp; / &nbsp; 2126 simulation study</small>
-<h1>How far can Arsia hit a moving target?</h1>
+<h1>How far can Hyperion hit a moving target?</h1>
 <p>At <strong>25 km/s</strong>, a round covers 100 km in four seconds. With an 11 m target radius and an 80% threshold for automatic fire, the estimated effective range is <strong>152 km for Echo, 99 km for Talon and 57 km for Vega</strong>. The difference comes from uncertainty in how each target will move.</p>
 <figure>
   <div class="row">
@@ -88,7 +88,7 @@ code{font-family:var(--mono);color:var(--cyan);font-size:.95em}
 <small>01 &nbsp; / &nbsp; Measurements</small>
 <h2>What present experiments tell us</h2>
 <p>The old 290 m/s setting slowed the short practice scene. Actual tests already reach kilometres per second. On 31 January 2008, <a href="https://www.navsea.navy.mil/Media/Images/igphoto/2002572121/">the US Navy recorded 2.52 km/s and 10.64 MJ</a> for one shot at Dahlgren. A <a href="https://www.onr.navy.mil/media-center/news-releases/navy-sets-new-world-record-latest-electromagnetic-railgun-demo">separate demonstration in 2010</a> reached 33 MJ. That report gives no speed specific to the 33 MJ shot.</p>
-<p>Japan’s <a href="https://www.mod.go.jp/atla/research/ats2025/pdf_oral_matl/1111_1545_s11.pdf#page=7">ATLA review in 2025</a> lists a speed of at least 2.3 km/s and endurance of at least 200 shots as separate milestones in earlier 40 mm research. The sea trial images show hits but give no statistical distribution of misses. Arsia’s 40 mm point defence cannons are separate fictional weapons.</p>
+<p>Japan’s <a href="https://www.mod.go.jp/atla/research/ats2025/pdf_oral_matl/1111_1545_s11.pdf#page=7">ATLA review in 2025</a> lists a speed of at least 2.3 km/s and endurance of at least 200 shots as separate milestones in earlier 40 mm research. The sea trial images show hits but give no statistical distribution of misses. Hyperion’s 40 mm point defence cannons are separate fictional weapons.</p>
 <p>Payload matters. In <a href="https://arxiv.org/pdf/1612.04143#page=3">ISL experiments</a>, two roughly 1.3 kg launch packages reached 1,230 and 1,225 m/s. A different 450 g package reached 2,450 m/s. Two similar shots give too little information to establish a speed tolerance.</p>
 <h3>What counts as an accuracy measurement?</h3>
 <p>In <a href="https://www.govinfo.gov/content/pkg/GOVPUB-D101-PURL-gpo822/pdf/GOVPUB-D101-PURL-gpo822.pdf#page=14">US Army report ARL-TR-2392, section 1.5</a>, a target at 40 m showed 0.64 mil of horizontal and 2.73 mil of vertical dispersion. With the report’s 1-in-1,000 convention, those correspond to 25.6 mm and 109.2 mm. The vertical component was dominated by aerodynamic effects. Extrapolating that group to a vacuum would carry an atmospheric error into space.</p>
@@ -107,9 +107,9 @@ code{font-family:var(--mono);color:var(--cyan);font-size:.95em}
 <tr><td>25 km/s</td><td>2.32%</td><td>750 GJ</td><td>4 s</td><td>152.4 km</td></tr>
 </tbody>
 </table>
-<p class="note">All three use Arsia’s 2,400 kg practice round and 20 µrad scatter per axis. Ideal transit times start at release. The 5 km/s scenario would need twice the simulated lifetime to cover 100 km.</p>
+<p class="note">All three use Hyperion’s 2,400 kg practice round and 20 µrad scatter per axis. Ideal transit times start at release. The 5 km/s scenario would need twice the simulated lifetime to cover 100 km.</p>
 <p><strong>The biggest leap is energy.</strong> With a mass of 2,400 kg and a speed of 25,000 m/s in the ship’s pre-release frame, kinetic energy ½mv² is 750 GJ. That is about 22,700 times the 2010 demonstration. Momentum is 60 million kg·m/s. For perspective, <a href="https://ntrs.nasa.gov/citations/20230000707">NASA’s DART</a> struck Dimorphos with 10.94 GJ after spaceflight. Its 6.1449 km/s was an encounter speed.</p>
-<p>Arsia uses the most ambitious scenario to keep a 100 km crossing to four seconds. The range applies recoil and removes the departing mass. It assumes the launch energy is available and omits electrical losses, heat rejection, wear and structural loads. The 2.00 s violet charge and separate 0.05 s launch stroke are <a href="views/range-discharge.webm">animation timings</a>. They add 2.05 s to the target’s motion time. At 100 km, 6.05 seconds elapse between pressing Fire and the round reaching the target distance.</p>
+<p>Hyperion uses the most ambitious scenario to keep a 100 km crossing to four seconds. The range applies recoil and removes the departing mass. It assumes the launch energy is available and omits electrical losses, heat rejection, wear and structural loads. The 2.00 s violet charge and separate 0.05 s launch stroke are <a href="views/range-discharge.webm">animation timings</a>. They add 2.05 s to the target’s motion time. At 100 km, 6.05 seconds elapse between pressing Fire and the round reaching the target distance.</p>
 <h3>How much would precision need to improve?</h3>
 <p>As a sensitivity test, suppose a fictional starting system had 100 µrad of scatter per axis. Reaching 20 µrad in 100 years would require a fivefold improvement, about a 1.60% reduction per year. Neither endpoint is a measured present-day vacuum tolerance. At 25 km/s this change moves Echo’s 80% range from 59.2 to 152.4 km. Tightening it another fourfold to 5 µrad only reaches 166.4 km. Vega gains less than 1 km in that last step because uncertainty in its motion dominates.</p>
 </section>

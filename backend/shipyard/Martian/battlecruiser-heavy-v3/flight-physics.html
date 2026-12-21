@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#102531">
-<title>Arsia · Flight physics and engineering</title>
+<title>Hyperion · Flight physics and engineering</title>
 <style>
 :root{--paper:#f8f7f2;--ink:#112933;--teal:#087674;--rust:#b44820;--muted:#506670;--line:#cad4ce;--mono:ui-monospace,"Liberation Mono",monospace}
 *{box-sizing:border-box}
@@ -110,10 +110,10 @@ section+section{margin-top:24px;padding-top:20px}
 <header><div class="wrap">
 <div class="overline"><span>Martian fleet &nbsp;/&nbsp; Engineering</span><span>Heavy V3 &nbsp; · &nbsp; 563 m</span></div>
 <div class="hero">
-<div><h1>Arsia<span>Flight physics</span></h1>
+<div><h1>Hyperion<span>Flight physics</span></h1>
 <p>How a 425,411-tonne battlecruiser holds 15 g for a day, sheds heat, and finds its way back to Mars.</p></div>
 <svg viewBox="0 0 600 314" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="hull-title hull-desc">
-<title id="hull-title">Arsia in ventral profile</title>
+<title id="hull-title">Hyperion in ventral profile</title>
 <desc id="hull-desc">Two of four drives flank the hangar. The distance between nozzle plane and central stern is 45 meters. The thrust vector points toward the bow.</desc>
 <defs>
 <pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M25 0H0V25" fill="none" stroke="#32505b" stroke-width=".75"/></pattern>
@@ -177,7 +177,8 @@ section+section{margin-top:24px;padding-top:20px}
 <article>
 <section id="burn">
 <h2>Burn calculator</h2>
-<p>Set the acceleration and burn duration for a fully loaded Arsia. During a steady burn the ship gets lighter, so the engines can ease off while the crew feels the same weight.</p>
+<p class="note"><strong>Engineering baseline.</strong> The calculator, trial and cooling curves below use the original water budget. Live flight grants ten times as much drive impulse per kilogram of water. At 0.38 g a fully loaded Hyperion starts at about 4.95 kg/s in flight. The multiplier leaves the steering jets and the power and heat models unchanged.</p>
+<p>Set the acceleration and burn duration for a fully loaded Hyperion. During a steady burn the ship gets lighter, so the engines can ease off while the crew feels the same weight.</p>
 <div class="lab">
 <div class="tag">Constant acceleration <span>Full tanks · Kite docked</span></div>
 <label for="g">Deck gravity <output id="gravity" for="g">15.00 g</output></label>
@@ -198,7 +199,7 @@ section+section{margin-top:24px;padding-top:20px}
 <p>Ideal straight flight without gravity or steering. All times are simulation hours. This calculator runs independently of your flight.</p>
 </div>
 <h3>Force and reaction mass</h3>
-<p>Arsia carries 152,706.536 t of water in four pods. The 270,000 t hull, 204 t crew allowance and 2,500 t corvette bring the departure mass to <strong>425,410.536 t</strong>. With Kite docked, the mass after draining the tanks is 272,704 t.</p>
+<p>Hyperion carries 152,706.536 t of water in four pods. The 270,000 t hull, 204 t crew allowance and 2,500 t corvette bring the departure mass to <strong>425,410.536 t</strong>. With Kite docked, the mass after draining the tanks is 272,704 t.</p>
 <p>The pilot requests <i>u</i> multiples of standard gravity, <i>g</i>₀ = 9.80665 m/s². The four engines deliver up to 16 GN each. The available power and both coolant circuits can also limit thrust. Divide the delivered force by instantaneous mass to find the acceleration the decks impart to the crew.</p>
 <div class="equation">
 <math display="block"><msub><mi>F</mi><mtext>req</mtext></msub><mo>=</mo><mi>m</mi><mi>u</mi><msub><mi>g</mi><mn>0</mn></msub></math>
@@ -278,11 +279,11 @@ section+section{margin-top:24px;padding-top:20px}
 </section>
 <section id="return">
   <h2>Reading a return burn</h2>
-  <p>Watch the <strong>range rate</strong> as you turn back toward Mars. A positive reading means Arsia is still receding. An inward burn first slows that climb. When the rate turns negative, Arsia starts closing without a second turn.</p>
+  <p>Watch the <strong>range rate</strong> as you turn back toward Mars. A positive reading means Hyperion is still receding. An inward burn first slows that climb. When the rate turns negative, Hyperion starts closing without a second turn.</p>
   <p><strong>Toward Mars</strong> aims at the moving planet’s center. <strong>Away from Mars</strong> aims directly outward. <strong>Prograde</strong> follows the ship’s velocity relative to Mars and <strong>Retrograde</strong> opposes it. If you leave the drive on, thrust follows the actual bow throughout the turn. Select <strong>Coast</strong> until <strong>Turn remaining</strong> is near zero to avoid pushing sideways.</p>
   <figure><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 430" role="img" aria-labelledby="orbit-title orbit-desc" font-family="system-ui, sans-serif" text-anchor="middle" fill="#112933">
-  <title id="orbit-title">Arsia braking while still moving away from Mars</title>
-  <desc id="orbit-desc">The range vector points from the center of Mars to Arsia. The ship’s bow and thrust point back toward Mars. Relative velocity is the vector sum of a positive outward range rate and a perpendicular transverse component. The drawing is schematic.</desc>
+  <title id="orbit-title">Hyperion braking while still moving away from Mars</title>
+  <desc id="orbit-desc">The range vector points from the center of Mars to Hyperion. The ship’s bow and thrust point back toward Mars. Relative velocity is the vector sum of a positive outward range rate and a perpendicular transverse component. The drawing is schematic.</desc>
   <defs>
     <radialGradient id="orbit-mars" cx=".29" cy=".26" r=".8">
       <stop stop-color="#f8d4aa"/>
@@ -360,17 +361,17 @@ section+section{margin-top:24px;padding-top:20px}
   </g>
   <g font-size="24" font-weight="700">
     <text x="105" y="34">Mars</text>
-    <text x="317" y="125">Arsia</text>
+    <text x="317" y="125">Hyperion</text>
   </g>
   <path d="M317 135v32l19 35" fill="none" stroke="#60727a" stroke-width="1.7"/>
 </svg>
 <figcaption><b>Fig. 02</b> &nbsp; An inward burn can coexist with outward motion</figcaption></figure>
   <h3>Reading the map</h3>
-  <p>The orange dot marks Arsia’s center of mass. Its line traces past positions relative to Mars. The cyan arrow points along relative velocity and has a symbolic length. The scale bar measures distances in the plane through Mars facing the camera. Tilting foreshortens that plane. Select <strong>Orbit map</strong> again to fit both craft in a fresh overhead view.</p>
+  <p>The orange dot marks Hyperion’s center of mass. Its line traces past positions relative to Mars. The cyan arrow points along relative velocity and has a symbolic length. The scale bar measures distances in the plane through Mars facing the camera. Tilting foreshortens that plane. Select <strong>Orbit map</strong> again to fit both craft in a fresh overhead view.</p>
   <p><strong>Jump to now</strong> changes the solar date while keeping ship positions and velocities relative to Mars. The flight clock, fuel and trails stay intact. The simulator samples gravity at the new date and skips flight integration over the calendar gap.</p>
 
   <h3>The velocity triangle</h3>
-  <p>Start with the positions and velocities of Arsia and Mars relative to the Sun. Subtract Mars’s vectors from the ship’s to get the range vector <math><mi>𝐫</mi></math> and relative velocity <math><mi>𝐯</mi></math>. A hat marks a unit vector.</p>
+  <p>Start with the positions and velocities of Hyperion and Mars relative to the Sun. Subtract Mars’s vectors from the ship’s to get the range vector <math><mi>𝐫</mi></math> and relative velocity <math><mi>𝐯</mi></math>. A hat marks a unit vector.</p>
   <div class="equation">
     <math display="block">
       <mi>𝐫</mi><mo>=</mo><msub><mi>𝐑</mi><mi>s</mi></msub><mo>−</mo><msub><mi>𝐑</mi><mi>M</mi></msub>
@@ -397,10 +398,10 @@ section+section{margin-top:24px;padding-top:20px}
       <msup><mrow><mo>|</mo><mi>𝐯</mi><mo>|</mo></mrow><mn>2</mn></msup><mo>=</mo><msup><mover><mi>h</mi><mo>˙</mo></mover><mn>2</mn></msup><mo>+</mo><msubsup><mi>v</mi><mi>t</mi><mn>2</mn></msubsup>
     </math>
   </div>
-  <p>For <strong>Arsia vs Sun</strong>, add the velocity vectors before taking the magnitude, <math><mo>|</mo><msub><mi>𝐕</mi><mi>M</mi></msub><mo>+</mo><mi>𝐯</mi><mo>|</mo></math>. The angle between them matters.</p>
+  <p>For <strong>Hyperion vs Sun</strong>, add the velocity vectors before taking the magnitude, <math><mo>|</mo><msub><mi>𝐕</mi><mi>M</mi></msub><mo>+</mo><mi>𝐯</mi><mo>|</mo></math>. The angle between them matters.</p>
 
   <h3>How the solver advances the ship</h3>
-  <p>The flight solver uses nonrotating axes centered on Mars. Each external body pulls on both Mars and Arsia. Subtracting the pull on Mars leaves the difference that changes their separation.</p>
+  <p>The flight solver uses nonrotating axes centered on Mars. Each external body pulls on both Mars and Hyperion. Subtracting the pull on Mars leaves the difference that changes their separation.</p>
   <p>For each body, <math><msub><mi>𝐝</mi><mi>i</mi></msub></math> points from Mars to the body and <math><mi mathvariant="normal">μ</mi><mo>=</mo><mi>G</mi><mi>M</mi></math> is its gravitational parameter. Outside each body, this gives a differential acceleration.</p>
   <div class="equation">
     <math display="block">
@@ -461,12 +462,12 @@ section+section{margin-top:24px;padding-top:20px}
       <msub><mi>t</mi><mtext>turn</mtext></msub><mo>=</mo><mfrac><mn>2196</mn><mn>4.756</mn></mfrac><mspace width="0.25em"/><mtext>s</mtext><mo>≈</mo><mn>462</mn><mspace width="0.25em"/><mtext>s</mtext>
     </math>
   </div>
-  <p>Arsia would climb another <strong>507 km</strong> before closing. At 10× speed that takes about 46 real seconds. If the initial range spans 500 pixels, the extra climb moves the marker only 1.6 pixels.</p>
+  <p>Hyperion would climb another <strong>507 km</strong> before closing. At 10× speed that takes about 46 real seconds. If the initial range spans 500 pixels, the extra climb moves the marker only 1.6 pixels.</p>
 </section>
 
 <section id="capture">
   <h2>Escape and capture</h2>
-  <p>At the second historical reading, escape speed was only <strong>0.746 km/s</strong>. At 5.699 km/s, Arsia was unbound even if it was closing. To enter orbit, brake <strong>Retrograde</strong> and watch <strong>Coast periapsis</strong> under <strong>Orbit &amp; solar motion</strong>. Aiming straight at the planet risks impact.</p>
+  <p>At the second historical reading, escape speed was only <strong>0.746 km/s</strong>. At 5.699 km/s, Hyperion was unbound even if it was closing. To enter orbit, brake <strong>Retrograde</strong> and watch <strong>Coast periapsis</strong> under <strong>Orbit &amp; solar motion</strong>. Aiming straight at the planet risks impact.</p>
   <p>The instruments estimate a coast under Mars’s gravity alone at the current range. Use kilometers and seconds with <a href="https://ssd.jpl.nasa.gov/sats/phys_par/">JPL’s MAR097 value</a> of <math><msub><mi mathvariant="normal">μ</mi><mi>M</mi></msub><mo>=</mo><mn>42,828.37362</mn></math> km³/s². These equations give circular speed, escape speed and orbital energy per unit mass.</p>
   <div class="equation">
     <math display="block">
@@ -496,7 +497,7 @@ section+section{margin-top:24px;padding-top:20px}
   <p><strong>Impact if coasting</strong> means the predicted periapsis is still ahead and <math><msub><mi>h</mi><mi>p</mi></msub><mo>≤</mo><mn>0</mn></math>. An unbound ship moving outward has already passed periapsis. Every burn changes the estimate.</p>
   <p>To circularize above the surface, bring range rate close to zero and transverse speed close to <math><msub><mi>v</mi><mi>c</mi></msub></math>. At the starting altitude of 1,000 km that takes <strong>3.124 km/s</strong> of transverse speed.</p>
   <h3 id="autopilot">When to turn and brake</h3>
-  <p>Choose a destination in flight. <strong>Auto turn</strong> turns the bow against motion relative to that body and brakes now. Close to a planet it protects orbital speed. <strong>Autopilot</strong> plans a transfer, allows time for the turn, brakes, then flies a circular equatorial approach. Take control and resume to plan again from your current position and velocity.</p>
+  <p>Choose a destination in flight. <strong>Auto turn</strong> turns the bow against motion relative to that body and brakes now. Close to a planet it protects orbital speed. <strong>Autopilot</strong> plans a transfer, allows time for the turn, brakes, then flies a circular equatorial approach. Set a positive cruise acceleration from the flight strip or the slider. The controller replans as you change the setting. If you reduce it late, braking can exceed your cruise setting. Steering, Coast or X returns manual control.</p>
   <p>Subtract the moving destination’s position and velocity before calculating range or speed. Let <i>u</i> be the positive closing speed along the line of sight and <i>a</i> the available braking acceleration. The ship coasts during the turn. A straight-line estimate of the distance needed to stop is</p>
   <div class="equation">
     <math display="block" aria-label="Stopping distance equals closing speed times turn time plus closing speed squared over twice braking acceleration">
@@ -505,7 +506,8 @@ section+section{margin-top:24px;padding-top:20px}
       <mfrac><msup><mi>u</mi><mn>2</mn></msup><mrow><mn>2</mn><mi>a</mi></mrow></mfrac>
     </math>
   </div>
-  <p>At 50 km/s, Arsia travels 11,000 km during the 220 seconds reserved for a flip. At 1 g it then needs about 127,465 km to stop. The controller recalculates throughout the flight as gravity, sideways velocity, and available acceleration change. For an ordinary transfer it aims to enter the approach at 10 km/s, so it subtracts the distance needed to brake from that speed. A late command may leave too little room to avoid impact.</p>
+  <p>For example, if a flip takes 220 seconds at 50 km/s, Hyperion travels 11,000 km before ignition. At 1 g it then needs about 127,465 km to stop. The controller recalculates throughout the flight as turn time, closing speed, gravity, sideways velocity and available acceleration change. For an ordinary transfer it aims to enter the approach at 10 km/s, so it subtracts the distance needed to brake from that speed. A late command may leave too little room to avoid impact.</p>
+  <p>For a manual reverse burn, <strong>Shoulder brakes</strong> holds attitude and opens four shutters in 1.2 seconds. The angled engines deliver up to 3 g opposite the bow. Press X to stop thrust. A continuous reverse burn can carry the ship through zero speed.</p>
   <h3>Orbit insertion</h3>
   <p>The guidance system uses the planet’s gravitational parameter <i>μ</i> and spin rate <i>ω</i> to set the synchronous radius. It brings the ship into the equatorial plane, removes radial velocity and builds the sideways speed in the direction of rotation.</p>
   <div class="equation">
@@ -555,7 +557,7 @@ section+section{margin-top:24px;padding-top:20px}
       </msup>
     </math>
   </div>
-  <p>That puts Arsia about 17,038 km above the simulator’s mean surface or 17,031 km above the 3,396.2 km equatorial radius. To check for escape at that altitude, compare your speed with the local escape speed.</p>
+  <p>That puts Hyperion about 17,038 km above the simulator’s mean surface or 17,031 km above the 3,396.2 km equatorial radius. To check for escape at that altitude, compare your speed with the local escape speed.</p>
 </section>
 <section id="handling">
 <h2>Turning and launching</h2>
@@ -565,7 +567,7 @@ section+section{margin-top:24px;padding-top:20px}
 <math display="block"><mi>I</mi><mo>=</mo><munder><mo>∑</mo><mi>i</mi></munder><mo>[</mo><msub><mi>I</mi><mi>i</mi></msub><mo>+</mo><msub><mi>m</mi><mi>i</mi></msub><mo>(</mo><msubsup><mi>d</mi><mi>i</mi><mn>2</mn></msubsup><mn>𝟙</mn><mo>−</mo><msub><mi>𝐝</mi><mi>i</mi></msub><msubsup><mi>𝐝</mi><mi>i</mi><mi>T</mi></msubsup><mo>)</mo><mo>]</mo></math>
 <math display="block"><mi>𝛕</mi><mo>=</mo><mi>I</mi><mi>𝛂</mi><mo>+</mo><mi>𝛚</mi><mo>×</mo><mo>(</mo><mi>I</mi><mi>𝛚</mi><mo>)</mo></math>
 </div>
-<p>Euler’s equation relates body torque 𝛕 to angular velocity 𝛚 and angular acceleration 𝛂 during each step. Pitch and yaw use a 400 m moment arm. Roll uses 135 m. The model limits steering force to 10 MN on each side. Divide twice the force per side by exhaust speed to get water use, up to 0.625 kg/s.</p>
+<p>Euler’s equation relates body torque 𝛕 to angular velocity 𝛚 and angular acceleration 𝛂 during each step. Pitch and yaw use a 349.2 m moment arm. Roll uses 135 m. The model limits steering force to 10 MN on each side. Divide twice the force per side by exhaust speed to get water use, up to 0.625 kg/s.</p>
 <div class="equation">
 <math display="block"><msub><mi>F</mi><mtext>side</mtext></msub><mo>=</mo><mfrac><msqrt><msubsup><mi>τ</mi><mi>x</mi><mn>2</mn></msubsup><mo>+</mo><msubsup><mi>τ</mi><mi>y</mi><mn>2</mn></msubsup></msqrt><mrow><mn>400</mn><mtext> m</mtext></mrow></mfrac><mo>+</mo><mfrac><mrow><mo>|</mo><msub><mi>τ</mi><mi>z</mi></msub><mo>|</mo></mrow><mrow><mn>135</mn><mtext> m</mtext></mrow></mfrac></math>
 </div>
@@ -575,12 +577,12 @@ section+section{margin-top:24px;padding-top:20px}
 <math display="block"><msub><mi>𝐚</mi><mtext>rot</mtext></msub><mo>=</mo><mo>−</mo><mi>𝛂</mi><mo>×</mo><mi>𝐱</mi><mo>−</mo><mi>𝛚</mi><mo>×</mo><mo>(</mo><mi>𝛚</mi><mo>×</mo><mi>𝐱</mi><mo>+</mo><mn>2</mn><mi>𝐰</mi><mo>)</mo></math>
 </div>
 <h3>Pressure and hangar clearance</h3>
-<p>Four clamps secure the 65 m corvette along Arsia’s thrust axis. The new bay spans 72 m, with twelve service galleries at a 6 m pitch. Gallery 08 meets Kite’s airlock at station 156.5 m. The <a href="index.html#reactor">48 m spherical reactor</a> sits behind the bay at station 81 m. Distances start at the extended nozzle plane.</p>
+<p>Four clamps secure the 65 m corvette along Hyperion’s thrust axis. The new bay spans 72 m, with twelve service galleries at a 6 m pitch. Gallery 08 meets Kite’s airlock at station 156.5 m. The <a href="index.html#reactor">48 m spherical reactor</a> sits behind the bay at station 81 m. Distances start at the extended nozzle plane.</p>
 <p>The door is shorter than Kite. Its 63 m height leaves room for a nose-first departure after a 90° turn inside. The swept radius in the pitch plane is 32.96 m. The distance to either end of the bay is 36 m. At the door, the 38.25 m width clears Kite’s 24.2 m beam by 7.025 m per side.</p>
 <figure>
 <svg viewBox="0 0 660 271" role="img" aria-labelledby="turn-title turn-desc" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif">
 <title id="turn-title">Kite launch sequence in side section</title>
-<desc id="turn-desc">Kite starts parallel to the carrier, turns through a quarter circle, then exits through the ventral doors under its own power. The bow of Arsia points right.</desc>
+<desc id="turn-desc">Kite starts parallel to the carrier, turns through a quarter circle, then exits through the ventral doors under its own power. The bow of Hyperion points right.</desc>
 <defs>
 <g id="berth"><path d="M-63 76H-72V-86H72V76H63" stroke="#244550" fill="#e3edeb" stroke-width="6" stroke-linejoin="round"/>
 <path d="M-63 71V84M63 71V84" stroke="#b44820" stroke-width="6"/></g>
@@ -629,7 +631,7 @@ section+section{margin-top:24px;padding-top:20px}
 </div>
 <p>The door interlock also checks actual separation and outward motion. Orbital gravity and relative drift can change the clearance time. The model assumes ideal station keeping during the turn, constant corvette mass and no plume force on the carrier. It tracks air separately from flight mass.</p>
 </section>
-<footer>Arsia · Heavy V3 &nbsp; / &nbsp; Flight engineering &nbsp; · &nbsp; <a href="#top">Back to top ↑</a></footer>
+<footer>Hyperion · Heavy V3 &nbsp; / &nbsp; Flight engineering &nbsp; · &nbsp; <a href="#top">Back to top ↑</a></footer>
 </article>
 </main>
 <script>

@@ -90,6 +90,11 @@ test('launch, burn, coast, steer, swap cameras and leave flight on the shared cl
   await expect(byId('flight-flow')).toHaveText('0.0 kg/s');
   await byId('flight-reset').click();
   expect(await fuel()).toBeCloseTo(initial, 5);
+  await byId('flight-brakes').click();
+  await expect(byId('flight-live-g')).toHaveText('-3.00 g');
+  await expect(byId('flight-state')).toHaveText('Braking');
+  await byId('space-canvas').press('x');
+  await expect(byId('flight-flow')).toHaveText('0.0 kg/s');
   await byId('flight-end').click();
   await expect(byId('flight-strip')).toBeHidden();
   await expect(byId('time-scale')).toBeEnabled();
@@ -129,7 +134,7 @@ test('fly Pavonis from a deep link, reset its orbit and switch ships without rel
   await expect(byId('launch-pavonis')).toBeInViewport();
   await byId('launch').click();
   await expect(name).toBeVisible({ timeout: 40_000 });
-  await expect(name).toHaveText('ARSIA');
+  await expect(name).toHaveText('HYPERION');
   await expect(byId('max-burn')).toHaveText('15 g');
   await expect(byId('board')).toBeVisible();
   await expect(byId('bay')).toBeVisible();

@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 1020" width="1500" height="1020" font-family="Arial, sans-serif">
-<title>Arsia • Deck 16 • Combat information center</title>
+<title>Hyperion • Deck 16 • Combat information center</title>
 <rect width="1500" height="1020" fill="#0b1119"/>
 <path d="M50 138H1450 M50 938H1450 M850 165V912" stroke="#394651"/>
-<text x="52" y="50" font-size="17" text-anchor="start" fill="#ff9156" font-weight="700">ARSIA    /    MARTIAN BATTLECRUISER    •    HEAVY V3</text>
+<text x="52" y="50" font-size="17" text-anchor="start" fill="#ff9156" font-weight="700">HYPERION    /    MARTIAN BATTLECRUISER    •    HEAVY V3</text>
 <text x="50" y="108" font-size="42" text-anchor="start" fill="#eef3f5" font-weight="700">Deck 16    /    Combat information center</text>
 <text x="1448" y="55" font-size="21" text-anchor="end" fill="#eef3f5" font-weight="400">352.0 m above nozzle plane</text>
 <text x="1448" y="97" font-size="19" text-anchor="end" fill="#b3c4d0" font-weight="400">44 m diameter    •    3.5 m floor spacing</text>
