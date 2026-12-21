@@ -43,9 +43,13 @@ export const pavonis: FlightVehicle = {
   lengthM, nozzles, tanks, quartersM, hasHangar: false,
   crew: { ...arsia.crew, complement: quartersM.length * arsia.crew.berthsPerDeck },
   dryMassKg: arsia.dryMassKg * volume,
-  dryComM: [0, 0, arsia.dryComM[2] * scale],
-  dryInertiaKgM2: arsia.dryInertiaKgM2.map((row, i) =>
-    row.map((moment, j) => i === j ? moment * scale ** 5 : 0)),
+  // Hold the original 455 m estimate fixed when Hyperion-only fittings change.
+  dryComM: [0, 0, 177.26128114430986],
+  dryInertiaKgM2: [
+    [2246496651644.285, 0, 0],
+    [0, 2244437759811.0713, 0],
+    [0, 0, 238638665951.75198],
+  ],
   propellantName: arsia.propellantName,
   propellantEfficiency: arsia.propellantEfficiency,
   propellantKg: tanks.reduce((sum, tank) => sum + tank.capacityKg, 0),

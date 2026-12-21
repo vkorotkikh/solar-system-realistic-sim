@@ -67,19 +67,46 @@ describe('Hyperion in the main simulation', () => {
 
   it('cuts thrust immediately when an unfolding brake is cancelled or main thrust resumes', () => {
     const f = free();
+    const { travelSeconds, maxG } = ship.brakes;
     f.setBrakes(true);
-    f.advance(.6);
+    f.advance(travelSeconds / 2);
     f.setBrakes(false);
-    f.advance(.3);
+    f.advance(travelSeconds / 4);
     expect(f.brakeDoors).toBeCloseTo(.25);
     expect(f.propellant).toBe(ship.propellantKg);
     f.setBrakes(true);
-    f.advance(2);
+    f.advance(3 * travelSeconds / 4 + 1);
+    expect(f.spentDv).toBeCloseTo(maxG * ship.standardGravity, 9);
     f.demand = 1;
     expect(f.brakingG).toBe(0);
     expect(f.gravity).toBeCloseTo(1);
     f.advance(2);
     expect(f.brakeDoors).toBe(0);
+  });
+
+  it('holds the bow through a manual braking reversal and closes the armor at fuel cutoff', () => {
+    const f = free();
+    const { travelSeconds, maxG, axialFraction } = ship.brakes;
+    const bow = f.bow.clone();
+    f.velocity.copy(bow).multiplyScalar(10);
+    f.propellant = 45;
+    f.properties = massProperties(f.propellant, KITE.massKg, 0, true);
+    const dv = f.remainingDv * axialFraction;
+    const burnSeconds = dv / (maxG * ship.standardGravity);
+
+    f.setBrakes(true);
+    f.advance(travelSeconds + burnSeconds + travelSeconds / 2);
+    expect(f.bow.distanceTo(bow)).toBeLessThan(1e-10);
+    expect(f.velocity.dot(bow)).toBeCloseTo(10 - dv, 9);
+    expect(f.spentDv).toBeCloseTo(dv, 9);
+    expect(f.propellant).toBe(0);
+    expect(f.brakesSelected).toBe(false);
+    expect(f.brakeDoors).toBeCloseTo(.5, 9);
+
+    f.refillPropellant();
+    f.advance(travelSeconds);
+    expect(f.brakeDoors).toBe(0);
+    expect(f.propellant).toBe(ship.propellantKg);
   });
 
   it('carries crew and Kite in addition to the specified dry mass and propellant load', () => {

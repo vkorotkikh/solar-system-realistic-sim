@@ -68,7 +68,7 @@ POD_KNEE, POD_SOCKET = 122, 144
 # Register the 45 m stern setback in the template used by the shell and pod armour.
 STERN = _template(45)
 # Flat radii in the plating template. Deeper corner cuts leave the four
-# diagonal thrust frames and the buried ends of their brake saddles clear.
+# diagonal thrust frames clear.
 TRUNK_R, TRUNK_BEVEL = 30, 18.5
 TRUNK_STEP_R, TRUNK_STEP_BEVEL = 35, 17.5
 TRUNK_STEP_END, TRUNK_FLAT = 164, 167
@@ -1841,7 +1841,9 @@ def _drive_shoulders(add, corners, radius, crown):
         (190, 27.5, radius(190) + 4, 10.3, 3),
         (212, 27.5, radius(212) + 4, 9.25, 2.5),
         (232, 27.5, radius(232) + 4, 8.25, 2.5),
-        (235, 27.5, radius(235) + 4, 8, 2.5),
+        # Step the web in behind the canted brake wells inside the sockets.
+        (235, 27.5, 36, 8, 2.5),
+        (236, 27.2, 35.6, 7.6, 2.3),
         (240, 26, 33, 6, 1.5),
     ]
     body = _case(*[(z, (a + b) / 2, 0, (b - a) / 2, w, c) for z, a, b, w, c in stations])
@@ -2427,8 +2429,9 @@ def _stern(add):
         "Armoured shoulder sockets",
         "arms",
         "basalt",
-        _case((230, 35, 0, 7.7, 8.2, 4.2), (235, 34.2, 0, 8.2, 8.3, 4.1), (240, 30.5, 0, 4.2, 6.5, 2.7)),
+        arsia_brakes.shoulder_cap(),
         corners,
+        in_metres=True,
     )
     add(
         "arm-bracket",

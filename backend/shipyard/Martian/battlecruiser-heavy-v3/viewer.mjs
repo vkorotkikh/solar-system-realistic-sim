@@ -253,7 +253,7 @@ const presets = {
   orbit:  [0, data.length/2, [.59,.36,1], 200, 482],
   side:   [0, data.length/2, [0,0,1], 2*data.radius, data.length],
   ventral: [1, data.length/2, [0,0,1], 2*data.radius, data.length],
-  shoulders: [0, 263, [.76,.13,1], 171, 212],
+  shoulders: [0, 263, [1,.1,.65], 120, 140],
   bow:    [0, data.length/2, [1,0,0], 2*data.radius, 2*data.radius],
   forecastle: [0, 463, [1,.46,.68], 147, 188],
   instruments: [1, 511, [0,0,1], 50, 107],
@@ -377,7 +377,7 @@ function position() {
   }
   camera.position.setLength(distance);
   // Give the deck smaller shadow texels than the full-size cruiser.
-  updateCamera(mode==='plan' ? 28 : mode==='stack' ? 78 : mode==='hangar' ? 105 : mode==='kite' ? 40 : 300);
+  updateCamera(mode==='plan' ? 28 : mode==='stack' ? 78 : mode==='hangar' ? 105 : mode==='kite' ? 40 : mode==='shoulders' ? 120 : 300);
 }
 function updateCamera(range) {
   Object.assign(sun.shadow.camera,{left:-range,right:range,top:range,bottom:-range});

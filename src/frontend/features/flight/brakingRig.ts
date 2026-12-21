@@ -33,6 +33,9 @@ export function rigBrakes(model: Object3D, brakes: Brakes) {
     exit.add(jet);
     const glare = createDriveGlare([[0, 0]]);
     glare.root.name = 'Brake glare';
+    // The lip is inside the sloping shutter pocket. Put the halo on the
+    // emerging jet so the surrounding armour cannot slice the glare in half.
+    glare.root.position.z = radius * 1.3;
     glare.root.rotation.y = Math.PI;
     glare.root.scale.setScalar(radius / 18);
     const outer = new Mesh(stream, plume);
