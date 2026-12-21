@@ -2,20 +2,21 @@
 
 These Martian battlecruisers predate [Arsia](../battlecruiser-heavy-v3/README.md)
 by 20 years. Both measure **455 m** from exhaust rims to bow, 108 m shorter
-than Arsia. Four drives form an X around the keel. Each [triangular wing](views/wings.jpg)
-carries four recessed launchers and two rotary point-defense cannons.
+than Arsia. Four drives form an X around the keel. The [swept wings](views/wings.jpg)
+span 140 m. Each carries two rotary point-defense cannons and a
+[recessed bank of four launchers](views/launchers.jpg) facing the bow.
 
-Choose **Wings** for a close-up and **Both wings** to see the planform.
+Choose **Wings** and then **Both wings** for a dorsal view or **Launch bay** to look into the tubes.
 Switch ships to compare them from the same angle.
 
-[![Triangular wings seen from above with the bow to the right](views/wing-plan.jpg)](index.html#ascraeus/span)
+[![Pavonis seen from above with the bow to the right](views/wing-plan.jpg)](index.html#span)
 
 ## Pavonis
 
 Two fixed rails run in channels under the bow armor. The muzzles sit
 more than 12 m behind the nose.
 
-![Pavonis with triangular wings and recessed rails](views/quarter.jpg)
+![Pavonis with swept wings and recessed rails](views/quarter.jpg)
 
 [3D explorer](index.html) · [Cutaway](index.html#section) · [Rail recesses](views/rails.jpg) · [Stern](views/stern.jpg) · [Pavonis GLB](pavonis.glb)
 
@@ -28,11 +29,12 @@ pipes run between the broad upper bow and the narrower lower jaw. Choose
 [![Four recessed tubes, sensors and exposed pipes](views/bow-detail.jpg)](index.html#ascraeus/sensors)
 
 The forward and ventral twin railgun turrets sit near the shoulder joint.
-Low covers leave both sides of the forward mount clear. A second dorsal
-turret sits 20 m higher on the armored slope that runs back toward the
-docking collar. Weapons on both ships are modeled for inspection only.
+Low covers leave both sides of the forward mount clear. The second dorsal
+turret sits 16 m higher, centered on the flat top of the armored shoulder.
+The two mounts are 62.1 m apart along the keel. See the
+[Ascraeus dorsal view](views/ascraeus-plan.jpg). Weapons on both ships are modeled for inspection only.
 
-![Ascraeus with a raised dorsal battery, split bow and triangular wings](views/ascraeus.jpg)
+![Ascraeus with a raised dorsal battery, split bow and swept wings](views/ascraeus.jpg)
 
 [3D explorer](index.html#ascraeus) · [Cutaway](index.html#ascraeus/section) · [Dorsal battery](views/battery.jpg) · [Ventral turret](index.html#ascraeus/ventral) · [Ascraeus GLB](ascraeus.glb)
 

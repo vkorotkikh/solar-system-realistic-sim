@@ -2,7 +2,7 @@ import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { surfaceTextures } from '../battlecruiser-heavy-v3/armour.mjs';
 import { axialScale, lengthM, makeAscraeus, makePavonis, panelled } from './model.mjs';
-import { raisedZ, ventralZ } from './stations.mjs';
+import { bay, raisedZ, ventralZ } from './stations.mjs';
 import { sections } from './sections.mjs';
 
 const canvas = document.querySelector('canvas');
@@ -43,16 +43,18 @@ const cutaway = { title:'Cutaway', note:'Move the slice or choose a compartment.
 const quarter = { dir:[-1,.58,.66], center:[0,25,211 * axialScale], w:501, h:269 };
 const portrait = { dir:[-.49,.95,1], center:[0,10,206 * axialScale], w:337, h:450 };
 const profile = { dir:[-1,0,0], center:[0,0,lengthM/2], w:527, h:196, title:'Port profile' };
-const wings = { dir:[-1,.57,.27], center:[-47,0,271 * axialScale], w:119, h:73,
-  title:'Port wing', note:'Each wing carries four recessed launchers and two rotary point-defense cannons.' };
-const span = { dir:[-.12,1,.03], center:[0,0,271 * axialScale], w:231, h:141,
-  title:'Both wings', note:'The bow points right. The swept armor carries a recessed launcher bank on each flank.' };
+const wings = { dir:[-.55,.36,1], center:[-48,0,255 * axialScale], w:154, h:91,
+  title:'Port wing', note:'The launcher bank sits inboard of the two rotary cannons.' };
+const launchers = { dir:[-.09,.012,1], center:[-40.25,0,bay.rim * axialScale], w:38, h:22,
+  title:'Port launch bay', note:'All four tubes open toward the bow, parallel to the keel.' };
+const span = { dir:[-.00001,1,0], center:[0,0,lengthM/2], w:490, h:165,
+  title:'Both wings', note:'Dorsal view, bow to the right. The launch bays run parallel to the keel.' };
 const stern = { dir:[0,0,-1], center:[0,0,63], w:222, h:168,
   title:'Stern', note:'Four parallel exhausts frame the central pressure plug.' };
 const pavonis = {
   quarter: { ...quarter, title:'Pavonis', note:'Four drive casings taper into a common armored keel.' },
   profile: { ...profile, note:'The forebody carries the main battery within the hull.' },
-  wings, span,
+  wings, span, launchers,
   bow: { dir:[0,0,1], center:[0,0,407 * axialScale], w:222, h:166,
     title:'Bow', note:'The two recessed openings flank the central spine.' },
   rails: { dir:[-.52,.92,1], center:[0,5,409 * axialScale], w:155, h:135,
@@ -64,13 +66,13 @@ const pavonis = {
 const ascraeus = {
   quarter: { ...quarter, center:[0,15,222 * axialScale], title:'Ascraeus', note:'Three twin light railgun turrets cover the split bow.' },
   profile: { ...profile, note:'The aft turret fires over the forward pair of rails from a raised armored deck.' },
-  wings, span,
+  wings, span, launchers,
   bow: { dir:[0,0,1], center:[0,0,449 * axialScale], w:152, h:145,
     title:'Split bow', note:'Four forward tubes flank a sensor array between the armored jaws.' },
   sensors: { dir:[-.48,.06,1], center:[0,0,451 * axialScale], w:87, h:40,
     title:'Bow detail', note:'Two sensor heads sit between the tubes. Exposed pipes wrap around the sides.' },
-  battery: { dir:[-1,.42,.54], center:[0,49,(raisedZ + 21) * axialScale], w:153, h:88,
-    title:'Dorsal battery', note:'The aft mount sits 20 m above the forward mount.' },
+  battery: { dir:[-1,.42,.54], center:[0,45,(raisedZ + 28) * axialScale], w:153, h:88,
+    title:'Dorsal battery', note:'The aft mount sits 16 m above the forward mount.' },
   stern,
   ventral: { dir:[-1,-.5,.6], center:[0,-34,(ventralZ + 9) * axialScale], w:85, h:56,
     title:'Ventral turret', note:'A third twin mount covers the underside of the bow.' },
@@ -78,12 +80,15 @@ const ascraeus = {
 };
 
 const angle = document.querySelector('#detail-angle');
+const bayAngle = document.querySelector('#bay-angle');
 const alternates = new Map([
   [wings, ['span', 'Both wings']],
   [span, ['wings', 'Port close-up']],
+  [launchers, ['span', 'Both wings']],
   [ascraeus.bow, ['sensors', 'Bow detail']],
   [ascraeus.sensors, ['bow', 'Head-on view']],
 ]);
+const sharedViews = new Map([[wings, 'wings'], [span, 'span'], [launchers, 'launchers'], [cutaway, 'section']]);
 const label = document.querySelector('output');
 const buttons = document.querySelectorAll('[data-view]');
 const shipButtons = document.querySelectorAll('[data-ship]');
@@ -158,7 +163,9 @@ function select() {
   const alternate = alternates.get(view);
   angle.hidden = !alternate;
   if (alternate) angle.textContent = alternate[1];
-  const tab = name === 'span' ? 'wings' : name === 'sensors' ? 'bow' : name;
+  bayAngle.hidden = view !== wings && view !== span && view !== launchers;
+  bayAngle.textContent = view === launchers ? 'Port close-up' : 'Launch bay';
+  const tab = view === span || view === launchers ? 'wings' : name === 'sensors' ? 'bow' : name;
   for (const b of buttons) {
     b.hidden = !Object.hasOwn(views, b.dataset.view);
     b.setAttribute('aria-pressed', String(b.dataset.view === tab));
@@ -196,11 +203,12 @@ new ResizeObserver(() => {
 }).observe(canvas);
 for (const button of shipButtons) button.onclick = () => {
   const heavy = button.dataset.ship === 'ascraeus';
-  if (view === wings || view === span || view === cutaway) {
-    const name = view === cutaway ? 'section' : view === span ? 'span' : 'wings';
-    location.hash = heavy ? 'ascraeus/' + name : name;
-  }
+  const shared = sharedViews.get(view);
+  if (shared) location.hash = heavy ? 'ascraeus/' + shared : shared;
   else location.hash = heavy ? 'ascraeus' : 'quarter';
+};
+bayAngle.onclick = () => {
+  location.hash = (ship.name === 'Ascraeus' ? 'ascraeus/' : '') + (view === launchers ? 'wings' : 'launchers');
 };
 angle.onclick = () => {
   location.hash = (ship.name === 'Ascraeus' ? 'ascraeus/' : '') + alternates.get(view)[0];

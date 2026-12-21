@@ -493,8 +493,8 @@ with the frontend alone.
 | [Fly Pavonis](http://127.0.0.1:5173/?flight=pavonis) | 455 m | 142,519 t | 12 g | Battlecruiser with two fixed rails recessed into the bow |
 | [Fly Ascraeus](http://127.0.0.1:5173/?flight=ascraeus) | 455 m | 171,023 t | 10 g | Battlecruiser with three twin light railgun turrets and four forward missile tubes in the split bow |
 
-Pavonis and Ascraeus share four drives and a pair of triangular wings. Each
-wing carries four recessed launchers and two point-defense cannons.
+Pavonis and Ascraeus share four drives and [swept wings](backend/shipyard/Martian/battlecruiser-precursor/views/wing-plan.jpg) spanning 140 m.
+Each wing carries four forward-facing launchers and two point-defense cannons.
 
 Each ship starts coasting 1,000 km above Mars at about 3.124 km/s.
 **Switch ship** opens the selector during flight. Choosing another ship starts
