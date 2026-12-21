@@ -62,6 +62,9 @@ export function createFlightController(options: Options) {
   const strip = element('flight-strip');
   const message = element('flight-message');
   const welcome = message.textContent;
+  const cruise = element<HTMLSelectElement>('flight-cruise');
+  const customCruise = new Option();
+  customCruise.hidden = true;
   const acceleration = element<HTMLInputElement>('flight-acceleration');
   element<HTMLAnchorElement>('flight-guide').href = arsiaYard + 'flight-physics.html';
   element<HTMLAnchorElement>('flight-gunnery').href = arsiaYard + 'range.html';
@@ -89,6 +92,7 @@ export function createFlightController(options: Options) {
   heading.add(autoHeading);
   const director = navigationPanel(signal, (name, mode) => {
     if (!flight) return;
+    if (mode === 'orbit' && !flight.pilot?.active && flight.demand > 0) flight.setCruiseG(flight.demand);
     flight.startNavigation(name, mode);
     instruments(flight);
   }, () => burn(0));
@@ -109,13 +113,18 @@ export function createFlightController(options: Options) {
     text('flight-solar-speed-label', ship.name + ' vs Sun');
     text('flight-trail-label', ship.name + ' trail');
     text('flight-drive-note', ship.id === 'arsia'
-      ? 'Arsia can hold 15 g for 24 hours from full tanks.'
+      ? 'The four main drives support up to 15 g.'
       : `${ship.name} uses estimated mass and drive ratings with a ${ship.maxGravityG} g command limit.`);
     element('pilot').setAttribute('aria-label', ship.name + ' flight controls');
     board.hidden = element('flight-bay').hidden = !ship.hasHangar;
     element('flight-gunnery').hidden = element('flight-guide').hidden = ship.id !== 'arsia';
     acceleration.max = element('flight-max-burn').dataset.burn = String(ship.maxGravityG);
     text('flight-max-burn', ship.maxGravityG + ' g');
+    customCruise.value = '';
+    cruise.replaceChildren(customCruise);
+    for (const g of new Set([.3, .38, 1, 2, 5, 10, ship.maxGravityG])) {
+      if (g <= ship.maxGravityG) cruise.add(new Option(g + ' g', String(g)));
+    }
   }
 
   function text(id: string, value: string) {
@@ -180,7 +189,9 @@ export function createFlightController(options: Options) {
     const crossing = n.periapsisAltitude !== null && n.periapsisAltitude <= 0 && !passed;
     const altitude = km(n.altitude);
     const relative = speed(n.speed);
-    text('flight-aim-help', f.pilot?.active ? 'Change heading or thrust to take manual control.'
+    text('flight-aim-help', f.pilot?.active && f.pilot.mode === 'orbit'
+      ? 'Adjust cruise acceleration during flight. Autopilot times the flip and can brake harder. Coast returns to manual control.'
+      : f.pilot?.active ? 'Change heading or thrust to take manual control.'
       : headingHelp[f.heading].replace('Mars', body));
     text('flight-altitude', altitude);
     text('flight-live-altitude', altitude);
@@ -229,7 +240,19 @@ export function createFlightController(options: Options) {
     const g = f.gravity.toFixed(limit === 'rated' ? 3 : 2) + ' g';
     const limitLabel = limit === 'thermal' ? 'Heat limited' : limit === 'rated' ? 'Rated thrust' : '';
     const angle = f.turnRemaining * 180 / Math.PI;
-    text('flight-demand', f.demand.toFixed(2) + ' g');
+    const cruising = f.pilot?.active && f.pilot.mode === 'orbit';
+    const requested = cruising ? f.cruiseG : f.demand;
+    cruise.hidden = !cruising;
+    if (cruising && cruise.value !== String(requested)) {
+      cruise.value = String(requested);
+      if (cruise.selectedIndex < 0) {
+        customCruise.value = String(requested);
+        customCruise.text = requested + ' g';
+        customCruise.selected = true;
+      }
+    }
+    text('flight-demand-label', cruising ? 'Autopilot cruise' : 'Requested acceleration');
+    text('flight-demand', requested.toFixed(2) + ' g');
     text('flight-g', g);
     text('flight-limit', limitLabel);
     element('flight-delivered').style.width = (f.gravity / ship.maxGravityG * 100).toFixed(2) + '%';
@@ -276,10 +299,12 @@ export function createFlightController(options: Options) {
     if (guided && autoHeading.text !== label) autoHeading.text = label;
     element('flight-steer').hidden = stopped || f.heading !== 'manual';
     cut.disabled = acceleration.disabled = stopped;
-    if (stopped || f.pilot) acceleration.value = String(f.demand);
+    const minimum = cruising ? '0.05' : '0';
+    if (acceleration.min !== minimum) acceleration.min = minimum;
+    if (stopped || f.pilot) acceleration.value = String(requested);
     for (const b of presets) {
       b.disabled = stopped;
-      const pressed = !guided && Number(b.dataset.burn) === Number(acceleration.value);
+      const pressed = (!guided || cruising) && Number(b.dataset.burn) === Number(acceleration.value);
       if (b.getAttribute('aria-pressed') !== String(pressed)) b.setAttribute('aria-pressed', String(pressed));
     }
     text('flight-message', pending?.message || flightError || (f.impact ? 'Impact with ' + f.impact + '. Reset orbit to fly again.'
@@ -504,8 +529,12 @@ export function createFlightController(options: Options) {
 
   function burn(g: number) {
     if (!flight || flight.impact || !flight.water || flight.bay.requiresCoast) return;
-    flight.stopNavigation();
-    flight.demand = g;
+    if (g > 0 && flight.pilot?.active && flight.pilot.mode === 'orbit') {
+      flight.setCruiseG(g);
+    } else {
+      flight.stopNavigation();
+      flight.demand = g;
+    }
     acceleration.value = String(g);
     instruments(flight);
   }
@@ -557,6 +586,7 @@ export function createFlightController(options: Options) {
   click(pause, () => options.setPaused(!state.paused));
   for (const b of presets) click(b, () => burn(Number(b.dataset.burn)));
   panel.querySelectorAll<HTMLButtonElement>('[data-steer]').forEach(b => click(b, () => aim(b.dataset.steer!)));
+  cruise.addEventListener('change', () => burn(Number(cruise.value)), {signal});
   acceleration.addEventListener('input', () => burn(Number(acceleration.value)), {signal});
   rate.addEventListener('change', () => { if (flight) time.setFlightRate(Number(rate.value)); }, {signal});
   bayRate.addEventListener('change', () => { if (flight) bayInstruments(flight); }, {signal});

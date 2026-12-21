@@ -39,6 +39,13 @@ test('fly toward Earth, take control on the orbit map, resume and cut thrust', a
   await button('Autopilot').click();
   await expect(target).toBeDisabled();
   await expect(phase).toContainText('Autopilot');
+  const cruise = strip.getByRole('combobox', { name: 'Autopilot cruise acceleration' });
+  await expect(cruise).toHaveValue('1');
+  await cruise.selectOption('5');
+  await expect(page.locator('#flight-acceleration')).toHaveValue('5');
+  await page.locator('[data-burn="15"]').click();
+  await expect(cruise).toHaveValue('15');
+  await expect(phase).toContainText('Autopilot');
   await page.locator('#flight-rate').selectOption('600');
   await expect(strip.locator('#flight-live-g')).toHaveText(/[1-9]/, { timeout: 30_000 });
 
@@ -56,6 +63,7 @@ test('fly toward Earth, take control on the orbit map, resume and cut thrust', a
   await expect(strip.locator('#flight-live-g')).toHaveText('0.00 g');
   await button('Resume autopilot').click();
   await expect(phase).toContainText('Autopilot');
+  await expect(cruise).toHaveValue('15');
   await expect(strip.locator('#flight-elapsed')).toHaveText(elapsed);
   expect(await water()).toBe(remaining);
 
