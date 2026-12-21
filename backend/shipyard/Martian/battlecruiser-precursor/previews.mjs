@@ -86,7 +86,7 @@ try {
   await view('quarter', 'ascraeus');
   await view('profile');
   await view('wings', 'wings', 'Port wing');
-  const angle = page.locator('#wing-angle');
+  const angle = page.locator('#detail-angle');
   await angle.click();
   await page.waitForURL('**#ascraeus/span');
   await page.getByRole('button', {name: 'Port close-up'}).waitFor();
@@ -98,8 +98,14 @@ try {
   await page.goto(url.href + '#ascraeus/pods');
   await selected('wings');
   await view('bow', null, 'Missile bank');
+  await page.getByRole('button', {name: 'Bow detail'}).click();
+  await page.waitForURL('**#ascraeus/sensors');
+  await selected('bow');
+  await capture('bow-detail');
+  await page.getByRole('button', {name: 'Head-on view'}).click();
+  await page.waitForURL('**#ascraeus/bow');
   await view('ventral', null, 'Ventral 1');
-  await view('battery', 'battery', 'Dorsal 2');
+  await view('battery', 'battery', 'Superstructure');
   assert.equal(new URL(page.url()).hash, '#ascraeus/battery');
   await page.reload();
   await selected('battery');

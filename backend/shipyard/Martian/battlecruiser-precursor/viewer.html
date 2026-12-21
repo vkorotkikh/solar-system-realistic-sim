@@ -31,8 +31,8 @@ canvas{touch-action:none;cursor:grab;min-height:0}
 canvas:active{cursor:grabbing}
 .readout,output{position:absolute;top:20px;pointer-events:none}
 .readout{left:var(--pad)}
-#wing-angle{position:absolute;top:14px;left:var(--pad);padding:6px 12px;background:#08111ce6}
-#wing-angle:hover{border-color:var(--accent)}
+#detail-angle{position:absolute;top:14px;left:var(--pad);padding:6px 12px;background:#08111ce6}
+#detail-angle:hover{border-color:var(--accent)}
 output{right:var(--pad);color:var(--accent)}
 output:not(:empty){padding:4px 8px;background:#08111ce6;border-radius:4px}
 #section{display:flex;gap:clamp(12px,2vw,34px);align-items:center;padding:10px var(--pad);background:#0e1720;border-bottom:1px solid var(--line);font-size:14px}
@@ -161,7 +161,7 @@ strong{color:var(--ink);font-weight:600}
     </div>
   </section>
   <canvas tabindex="0" aria-label="Pavonis model. Drag to orbit, scroll to zoom or select a view above."></canvas>
-  <button id="wing-angle" class="detail" hidden>Both wings</button>
+  <button id="detail-angle" class="detail" hidden>Both wings</button>
   <div class="readout">Martian shipyard &nbsp; / &nbsp; 20 years before Arsia</div>
   <small id="scale" hidden></small>
   <output></output>

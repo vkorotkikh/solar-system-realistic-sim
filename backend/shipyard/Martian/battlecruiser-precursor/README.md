@@ -21,11 +21,16 @@ more than 12 m behind the nose.
 
 ## Ascraeus
 
-Eight recessed missile tubes occupy the gap between the broad upper bow
-and the narrower lower jaw. Three twin light railgun turrets cover the bow.
-The aft dorsal turret fires over the forward mount from a sloping armored
-deck 20 m higher. The third turret sits under the lower jaw. The weapons
-on both ships are modeled for inspection only.
+Four forward missile tubes sit in pairs around two sensor heads. Exposed
+pipes run between the broad upper bow and the narrower lower jaw. Choose
+**Bow** and then **Bow detail** to inspect the fittings.
+
+[![Four recessed tubes, sensors and exposed pipes](views/bow-detail.jpg)](index.html#ascraeus/sensors)
+
+The forward and ventral twin railgun turrets sit near the shoulder joint.
+Low covers leave both sides of the forward mount clear. A second dorsal
+turret sits 20 m higher on the armored slope that runs back toward the
+docking collar. Weapons on both ships are modeled for inspection only.
 
 ![Ascraeus with a raised dorsal battery, split bow and triangular wings](views/ascraeus.jpg)
 

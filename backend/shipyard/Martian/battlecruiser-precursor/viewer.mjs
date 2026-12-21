@@ -2,6 +2,7 @@ import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { surfaceTextures } from '../battlecruiser-heavy-v3/armour.mjs';
 import { axialScale, lengthM, makeAscraeus, makePavonis, panelled } from './model.mjs';
+import { raisedZ, ventralZ } from './stations.mjs';
 import { sections } from './sections.mjs';
 
 const canvas = document.querySelector('canvas');
@@ -64,17 +65,25 @@ const ascraeus = {
   quarter: { ...quarter, center:[0,15,222 * axialScale], title:'Ascraeus', note:'Three twin light railgun turrets cover the split bow.' },
   profile: { ...profile, note:'The aft turret fires over the forward pair of rails from a raised armored deck.' },
   wings, span,
-  bow: { dir:[0,0,1], center:[0,0,449 * axialScale], w:124, h:138,
-    title:'Split bow', note:'Eight missile tubes sit between the upper and lower armor.' },
-  battery: { dir:[-1,.42,.69], center:[0,54,370 * axialScale], w:134, h:86,
+  bow: { dir:[0,0,1], center:[0,0,449 * axialScale], w:152, h:145,
+    title:'Split bow', note:'Four forward tubes flank a sensor array between the armored jaws.' },
+  sensors: { dir:[-.48,.06,1], center:[0,0,451 * axialScale], w:87, h:40,
+    title:'Bow detail', note:'Two sensor heads sit between the tubes. Exposed pipes wrap around the sides.' },
+  battery: { dir:[-1,.42,.54], center:[0,49,(raisedZ + 21) * axialScale], w:153, h:88,
     title:'Dorsal battery', note:'The aft mount sits 20 m above the forward mount.' },
   stern,
-  ventral: { dir:[-1,-.5,.6], center:[0,-33,410 * axialScale], w:74, h:53,
+  ventral: { dir:[-1,-.5,.6], center:[0,-34,(ventralZ + 9) * axialScale], w:85, h:56,
     title:'Ventral turret', note:'A third twin mount covers the underside of the bow.' },
   section: cutaway,
 };
 
-const wingAngle = document.querySelector('#wing-angle');
+const angle = document.querySelector('#detail-angle');
+const alternates = new Map([
+  [wings, ['span', 'Both wings']],
+  [span, ['wings', 'Port close-up']],
+  [ascraeus.bow, ['sensors', 'Bow detail']],
+  [ascraeus.sensors, ['bow', 'Head-on view']],
+]);
 const label = document.querySelector('output');
 const buttons = document.querySelectorAll('[data-view]');
 const shipButtons = document.querySelectorAll('[data-ship]');
@@ -146,11 +155,13 @@ function select() {
   canvas.tabIndex = orbit.enabled ? 0 : -1;
   document.querySelector('.controls span').hidden = !orbit.enabled;
   document.querySelector('#reset').textContent = orbit.enabled ? 'Reset' : 'Back to model';
-  wingAngle.hidden = view !== wings && view !== span;
-  wingAngle.textContent = view === span ? 'Port close-up' : 'Both wings';
+  const alternate = alternates.get(view);
+  angle.hidden = !alternate;
+  if (alternate) angle.textContent = alternate[1];
+  const tab = name === 'span' ? 'wings' : name === 'sensors' ? 'bow' : name;
   for (const b of buttons) {
     b.hidden = !Object.hasOwn(views, b.dataset.view);
-    b.setAttribute('aria-pressed', String(b.dataset.view === (view === span ? 'wings' : name)));
+    b.setAttribute('aria-pressed', String(b.dataset.view === tab));
   }
   document.querySelector('footer strong').textContent = title + '  /  ';
   document.querySelector('#note').textContent = note;
@@ -191,8 +202,8 @@ for (const button of shipButtons) button.onclick = () => {
   }
   else location.hash = heavy ? 'ascraeus' : 'quarter';
 };
-wingAngle.onclick = () => {
-  location.hash = (ship.name === 'Ascraeus' ? 'ascraeus/' : '') + (view === span ? 'wings' : 'span');
+angle.onclick = () => {
+  location.hash = (ship.name === 'Ascraeus' ? 'ascraeus/' : '') + alternates.get(view)[0];
 };
 for (const button of buttons) button.onclick = () => {
   const name = button.dataset.view;

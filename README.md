@@ -491,7 +491,7 @@ with the frontend alone.
 | --- | ---: | ---: | ---: | --- |
 | [Fly Arsia](http://127.0.0.1:5173/?flight=arsia) | 563 m | 270,000 t | 15 g | Heavy V3 with boarding, Kite hangar and railgun practice range |
 | [Fly Pavonis](http://127.0.0.1:5173/?flight=pavonis) | 455 m | 142,519 t | 12 g | Battlecruiser with two fixed rails recessed into the bow |
-| [Fly Ascraeus](http://127.0.0.1:5173/?flight=ascraeus) | 455 m | 171,023 t | 10 g | Battlecruiser with three twin light railgun turrets and eight missile tubes in the split bow |
+| [Fly Ascraeus](http://127.0.0.1:5173/?flight=ascraeus) | 455 m | 171,023 t | 10 g | Battlecruiser with three twin light railgun turrets and four forward missile tubes in the split bow |
 
 Pavonis and Ascraeus share four drives and a pair of triangular wings. Each
 wing carries four recessed launchers and two point-defense cannons.
