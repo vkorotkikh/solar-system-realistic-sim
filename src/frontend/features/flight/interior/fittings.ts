@@ -5,7 +5,7 @@ import {
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { commandOffset, isCommandDeck } from './commandLayout';
+import { commandLevels, commandOffset, isCommandDeck } from './commandLayout';
 import { sheet } from './deck';
 import type { Obstacle } from './crew';
 import { roomSpawn } from './squareRooms';
@@ -42,7 +42,7 @@ function instruments(deck: number, rooms: string[]) {
     ctx.font = 'bold 16px monospace';
     ctx.fillStyle = '#ffad53';
     ctx.fillText(`ARSIA / ${String(deck).padStart(2, '0')}.${'ABCDEFGH'[i]}`, 361, 33);
-    const medical = deck === 14 || deck === 15;
+    const medical = deck === 17;
     ctx.lineWidth = 2;
     ctx.strokeStyle = '#73cdda';
     if (medical || deck >= 24) {
@@ -522,7 +522,6 @@ const tactical: Layout = [display, plot, display, consoleSeat, bench];
 const comms: Layout = [servers, consoleSeat, servers, display, consoleSeat];
 const briefing: Layout = [display, bench, display, lockers, mess];
 const ready: Layout = [lockers, suits, suits, lockers, bench];
-const cabins: Layout = [lockers, bunks, bunks, bunks, bench];
 const ward: Layout = [cot, lockers, cot, cot, bench];
 const triage: Layout = [display, cot, lockers, consoleSeat, cot];
 const kitchen: Layout = [galley, lockers, galley, galley, pallet];
@@ -595,20 +594,20 @@ const decks: Record<number, Deck> = {
     ['Wardroom', dining, briefing], ['Watch lounge', briefing], ['Mess annex', dining], ['Tray return', kitchen, dining],
   ],
   14: [
-    ['Triage', triage], ['Surgery', triage, ward], ['Intensive care', ward], ['Recovery', ward, triage],
-    ['Diagnostics', triage, watch], ['Medical stores', storage], ['Pharmacy', storage, triage], ['Sickbay', ward],
+    [commandLevels[14].room, watch], ['Signals watch', comms], ['Imagery analysis', watch], ['Contact library', comms, watch],
+    ['Intelligence fusion', command, comms], ['Secure archive', comms], ['Analysts', watch, command], ['Intel briefing', briefing],
   ],
   15: [
-    ['Refuge control', watch, triage], ['Refuge Alpha', ward, cabins], ['Refuge Bravo', cabins], ['Relief stores', storage],
-    ['Isolation', ward], ['Casualty intake', triage], ['Air reserve', plant], ['Rescue crew', ward, ready],
+    [commandLevels[15].room, command], ['Helm', command], ['Trajectory plot', command, watch], ['Inertial guidance', watch],
+    ['Fire control', tactical, command], ['Rail batteries', watch, comms], ['Missile control', command], ['Weapons links', comms],
   ],
   16: [
-    ['CIC · Tactical plot', command, tactical], ['Threat tracking', watch], ['Point defence', watch, command], ['Targeting', watch],
-    ['CIC · Intelligence', command, comms], ['Fleet links', comms], ['Damage control', watch, service], ['CIC briefing', briefing, command],
+    [commandLevels[16].room, command, tactical], ['Threat tracking', watch], ['Point defence', watch, command], ['Targeting', watch],
+    ['Fleet command', command, comms], ['Fleet links', comms], ['Damage control', watch, service], ['CIC briefing', briefing, command],
   ],
   17: [
-    ['Command bridge', command, watch], ['Helm', command], ['Flight director', watch], ['Captain’s station', briefing, command],
-    ['Fleet command', command], ['Command signals', comms], ['Executive watch', watch], ['Strategy room', command, briefing],
+    ['Triage', triage], ['Surgery', triage, ward], ['Intensive care', ward], ['Recovery', ward, triage],
+    ['Diagnostics', triage, watch], ['Medical stores', storage], ['Pharmacy', storage, triage], ['Sickbay', ward],
   ],
   18: quarters('Command', 5, 1),
   19: quarters('Medical', 7, 6),

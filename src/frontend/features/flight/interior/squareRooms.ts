@@ -1,4 +1,4 @@
-import { approachY } from './commandLayout';
+import { approachY, commandLevels } from './commandLayout';
 import type { Station } from './deck';
 
 const black = 0x0b131c, coal = 0x1c2834, slate = 0x344453, blue = 0x556b7b;
@@ -135,39 +135,36 @@ function lights({ box, light }: Station, x: number, y: number, count: number, st
   }
 }
 
-// The upper gallery hatches share their pressure frames with the hall. Mark
-// their lobby faces with the medical cross or the refuge life ring.
-function gallerySign({ box, light, panel, rail }: Station, y: number, medical: boolean, accent: number) {
+// Keep the crossing numbers readable from the entrance. The first bridge
+// leads to Gunnery and the second to Guidance, Navigation and Control.
+function gallerySign({ box, light, panel, sign }: Station, y: number, station: string, id: string, accent: number) {
   panel(6.181, y, 1.67, .14, 1.166, 3.185, blue);
   panel(6.112, y, 1.794, .063, 1.028, 1.13, coal);
-  if (medical) {
-    panel(6.081, y, 1.794, .029, .804, .847, accent);
-    light(6.061, y, 1.794, .017, .613, .194, white);
-    light(6.061, y, 1.794, .017, .194, .613, white);
-  } else {
-    rail(6.076, y, 1.794, .713, .034, .713, accent, 0, right);
-    for (const s of sides) box(6.055, y, 1.794, .016, .676, .122, silver, s * right / 2);
-    rail(6.043, y, 1.794, .376, .027, .376, coal, 0, right);
-  }
+  panel(6.081, y, 1.947, .029, .831, .539, accent);
+  sign(id, .65, .575, 6.061, y, 1.947, -1);
+  sign(station, .86, .264, 6.067, y, 1.484, -1);
+  for (let i = 0; i < 5; i++) box(6.102, y, .676 + i * .069, .046, .789, .037, coal);
   box(6.102, y, .479, .046, 1.123, .241, accent);
   light(6.107, y, 2.717, .042, .831, .055, ice);
 }
 
-export function addRooms(p: Station, roof: Station, deck: number, rooms: readonly string[]) {
+export function addRooms(p: Station, roof: Station, deck: keyof typeof commandLevels, rooms: readonly string[]) {
   const accent = deck === 14 ? 0x328c91 : deck === 15 ? 0xc17d3b : 0xa93b2e;
-  const destination = deck === 14 ? '14A  TRIAGE' : deck === 15 ? '15A  REFUGE' : '16A  CIC';
+  const destination = commandLevels[deck].plate;
   const entry = approachY(deck);
   tiles(p, roof, -6.7, -15.4, 13.04, 30.8, 10, 22);
   bulkhead(p, -6.56, 0, 30.8, false, accent);
   for (const s of sides) {
-    const toward = (name: string) => s > 0 ? name + '  →' : '←  ' + name;
     tiles(p, roof, hall, s > 0 ? 11.65 : -15.4, 17.76, 3.75, 12, 3);
     bulkhead(p, 8.7, s * 15.26, 30.8, true, accent);
     bulkhead(p, 23.96, s * 13.525, 3.75, false, accent);
-    bulkhead(p, 15.22, s * 11.79, 17.76, true, accent, s, toward('LIFTS'));
+    bulkhead(p, 15.22, s * 11.79, 17.76, true, accent, s, s > 0 ? '←  LIFTS' : 'LIFTS  →');
     const width = 11.65 - 2.63 - s * entry;
-    bulkhead(p, 6.16, entry + s * (2.63 + width / 2), width, false, accent, -1, toward(destination));
-    if (deck !== 16) gallerySign(p, entry + s * 1.979, deck === 14, accent);
+    bulkhead(p, 6.16, entry + s * (2.63 + width / 2), width, false, accent, -1,
+      s > 0 ? destination + '  →' : '←  ' + destination);
+    const signY = entry + s * 1.979;
+    if (deck === 14) gallerySign(p, signY, 'INTEL', '14A', accent);
+    if (deck === 15) gallerySign(p, signY, s < 0 ? 'GUNNERY' : 'GNC', s < 0 ? '01' : '02', accent);
     for (const y of [.5, 1.5]) bulkhead(p, -2.225, s * y * pitch, 8.95, true, accent);
     lift(p, s, accent);
     lights(roof, lobby + s * 1.04, -13.65, 14, 2.1, true);

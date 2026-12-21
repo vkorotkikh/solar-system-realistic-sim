@@ -6,6 +6,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { ship, type MarsFlight } from '../marsFlight';
 import { KITE } from '../bayDynamics';
 import { Crew } from './crew';
+import { pods } from './cicPods';
 import { approachY, commandOffset, isCommandDeck } from './commandLayout';
 import { roomSpawn } from './squareRooms';
 import { createDeck } from './deck';
@@ -62,9 +63,7 @@ export function createInteriorScene(canvas: HTMLCanvasElement, flight: MarsFligh
   fill.position.set(0,-8,1);
   const torch = new PointLight(0xfff3dc,22,12,1.7);
   const well = new PointLight(0xbdedff, 0, 7);
-  well.position.set(10.9 + commandOffset, 0, 2.24);
   const watch = new PointLight(0xcadfff, 0, 5);
-  watch.position.set(16.8 + commandOffset, 0, 2.72);
   const group = new Group();
   scene.add(group,sky,keyLight,rim,fill,torch,well,watch);
   let mode: InteriorMode = 'stack';
@@ -119,22 +118,19 @@ export function createInteriorScene(canvas: HTMLCanvasElement, flight: MarsFligh
       rim.intensity = 2 - 1.45 * weight;
       fill.intensity = 1.1 - .94 * weight;
       torch.intensity = 22 - 20.8 * weight;
-      well.position.set(10.9 + commandOffset, approachY(number), 2.45);
-      well.intensity = 19 * weight;
-      watch.position.x = commandOffset + (number === 15 ? 21.6 : 16.8);
-      watch.position.y = number === 16 ? 0 : number === 15 ? 3.05 : -6.35;
-      watch.intensity = 5.8 * weight;
+      well.intensity = (number === 15 ? 12 : 19) * weight;
+      watch.intensity = (number === 15 ? 12 : 5.8) * weight;
     }
   }
 
-  function resetView(sector = 0) {
+  function resetView(sector = 0, pod?: typeof pods[number]) {
     size();
     controls.target.set(0,0,0);
     controls.enabled = mode !== 'walk';
     controls.minDistance = mode === 'deck' ? 4 : 10;
     controls.maxDistance = 1200;
     controls.maxPolarAngle = mode === 'deck' ? Math.PI*.485 : Math.PI;
-    camera.fov = mode === 'walk' ? 72 : 36;
+    camera.fov = mode === 'walk' ? (isCommandDeck(number) && !sector ? 86 : 72) : 36;
     camera.updateProjectionMatrix();
     torch.visible = mode === 'walk';
     pressed.clear();
@@ -149,15 +145,32 @@ export function createInteriorScene(canvas: HTMLCanvasElement, flight: MarsFligh
     if (mode === 'hangar') bay?.setCutaway(hangarCutaway);
     if (mode === 'walk') {
       crew = new Crew(floor!.obstacles, sector);
+      pitch = -.065;
       if (isCommandDeck(number)) {
         const start = roomSpawn(sector);
         yaw = start.yaw;
-        crew.position.set(start.x + commandOffset, sector ? start.y : approachY(number), 1.65);
+        if (sector) {
+          crew.position.set(start.x + commandOffset, start.y, 1.65);
+        } else if (pod && number === 15) {
+          // Start on the crossing facing the open doorway, clear of the rails.
+          pitch = .155;
+          crew.position.set(pod.front - 1.47 + commandOffset, pod.y, 1.65);
+        } else {
+          // Just clear of the hatch so the other decks are in view immediately.
+          crew.position.set(7 + commandOffset, approachY(number), 1.65);
+          pitch = number === 16 ? .18 : number === 14 ? -.39 : -.21;
+        }
+        const [gunnery, gnc] = pods;
+        well.position.set(10.9 + commandOffset, approachY(number), 2.45);
+        watch.position.set(commandOffset + 16.8, 0, 2.72);
+        if (number === 15) {
+          well.position.set((gunnery.front + gunnery.back) / 2 + commandOffset, gunnery.y, 2.6);
+          watch.position.set((gnc.front + gnc.back) / 2 + commandOffset, gnc.y, 2.6);
+        }
       } else {
         yaw = sector * Math.PI / 4;
         crew.position.set(3.85 * Math.cos(yaw), 3.85 * Math.sin(yaw), 1.65);
       }
-      pitch = -.065;
       lastTime = flight.elapsed;
       look();
       canvas.focus({preventScroll:true});
@@ -189,7 +202,7 @@ export function createInteriorScene(canvas: HTMLCanvasElement, flight: MarsFligh
     controls.update();
   }
 
-  function show(next: InteriorMode, n: number, cutaway: boolean, sector = 0) {
+  function show(next: InteriorMode, n: number, cutaway: boolean, sector = 0, pod?: typeof pods[number]) {
     const keepCamera = mode === next && next !== 'walk' && group.children.length > 0;
     mode = next;
     number = n;
@@ -218,7 +231,7 @@ export function createInteriorScene(canvas: HTMLCanvasElement, flight: MarsFligh
       }
       group.add(cutter.root);
     }
-    if (!keepCamera) resetView(sector);
+    if (!keepCamera) resetView(sector, pod);
     return floor?.rooms ?? [];
   }
 

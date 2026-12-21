@@ -2,6 +2,7 @@ import { Box3, Mesh, Raycaster, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Crew } from './crew';
 import { createDeck } from './deck';
+import { createFittings } from './fittings';
 
 const { root, ceiling, obstacles } = createDeck(17);
 const sectors = Array.from({ length: 8 }, (_, i) => i * Math.PI / 4);
@@ -69,6 +70,18 @@ describe('Arsia pressure deck', () => {
     }
   });
 
+  it('keeps floating crew below the D16 sump in the D17 triage aisle', () => {
+    root.updateMatrixWorld();
+    const person = new Crew(obstacles);
+    person.position.set(9, .2, 1.65);
+    const up = new Vector3(0, 0, 1);
+    const overhead = new Raycaster(person.position, up).intersectObject(ceiling)[0];
+    expect(overhead.point.z).toBeCloseTo(3.5 - .5 - .16);
+    person.step(2, up, () => new Vector3());
+    expect(person.position.z).toBeCloseTo(overhead.point.z - .2);
+    expect(person.velocity.z).toBe(0);
+  });
+
   it('has actual openings in the visible structure all the way to the hull', () => {
     root.updateMatrixWorld();
     for (const angle of sectors) {
@@ -83,26 +96,34 @@ describe('Arsia pressure deck', () => {
 
 describe('Arsia command decks', () => {
   function walkView(number: number, approach: number) {
-    const deck = createDeck(number);
-    const cutaway = !deck.ceiling.visible;
-    deck.ceiling.visible = true;
+    const fittings = createFittings(number);
+    const deck = createDeck(number, fittings.rooms);
+    // Furniture shadows extend past the hull and have no physical thickness.
+    const hull = new Box3().setFromObject(deck.root);
+    deck.root.add(fittings.root);
+    deck.obstacles.push(...fittings.obstacles);
     deck.root.updateMatrixWorld();
-    const meshes: Mesh[] = [];
-    deck.root.traverseVisible(o => { if (o instanceof Mesh) meshes.push(o); });
-    const hit = (start: Vector3, direction: Vector3, far = Infinity) =>
-      new Raycaster(start, direction, 0, far).intersectObjects(meshes, false)[0];
-    return { ...deck, number, approach, cutaway, hit };
+    function visibleGeometry() {
+      const meshes: Mesh[] = [];
+      deck.root.traverseVisible(o => { if (o instanceof Mesh) meshes.push(o); });
+      return (start: Vector3, direction: Vector3, far = Infinity) =>
+        new Raycaster(start, direction, 0, far).intersectObjects(meshes, false)[0];
+    }
+    const cutaway = !deck.ceiling.visible;
+    const plan = visibleGeometry();
+    deck.ceiling.visible = true;
+    return { ...deck, number, approach, cutaway, hull, plan, hit: visibleGeometry() };
   }
 
-  const cic = walkView(16, 0), refuge = walkView(15, 8.4), triage = walkView(14, -8.4);
+  const cic = walkView(16, 0), gunneryAndGnc = walkView(15, 8.4), intelligence = walkView(14, -8.4);
   const decks = [
-    { deck: cic, height: 0, limit: .7925 },
-    { deck: refuge, height: 3.5, limit: .7 },
-    { deck: triage, height: 7, limit: .7 },
+    { deck: cic, height: 0, limit: .75 },
+    { deck: gunneryAndGnc, height: 3.5, limit: .7 },
+    { deck: intelligence, height: 7, limit: .7 },
   ];
-  const galleries = [
-    { room: 'Refuge control', deck: refuge, crossing: 18.78, door: 3.05, inside: 22 },
-    { room: 'Triage', deck: triage, crossing: 12.85, door: -6.35, inside: 17 },
+  const pods = [
+    { room: 'Gunnery', crossing: 11.6, front: 12.55, back: 17.55, door: -6.35 },
+    { room: 'GNC', crossing: 18.7, front: 19.65, back: 23.6, door: 3.05 },
   ];
   const down = new Vector3(0, 0, -1), up = new Vector3(0, 0, 1);
   const zero = new Vector3(), thrust = new Vector3(0, 0, -9.81);
@@ -123,7 +144,12 @@ describe('Arsia command decks', () => {
       const leg = target.clone().sub(person.position);
       const length = leg.length();
       const forward = leg.normalize();
-      expect(deck.hit(person.position, forward, length)?.distance, `Clear route to ${x}, ${y}`).toBeUndefined();
+      // Look at both eye and handrail height. A missing opening can have
+      // a passable collision map while still drawing a rail across a door.
+      for (const z of [1.65, 1.035]) {
+        const start = person.position.clone().setZ(z);
+        expect(deck.hit(start, forward, length)?.distance, `D${deck.number} clear route to ${x}, ${y} at ${z}`).toBeUndefined();
+      }
       person.step(length / 2.5, forward, burn);
       person.step(.5, zero, burn);
       expect(person.position.distanceTo(target), `Walking to ${x}, ${y}`).toBeLessThan(.05);
@@ -134,12 +160,12 @@ describe('Arsia command decks', () => {
   it.each(decks)('fits D$deck.number in the square hull with an open drop from vault to sump', ({ deck, height }) => {
     expect(deck.ceiling.parent).toBe(deck.root);
     expect(deck.cutaway).toBe(true);
-    const { min, max } = new Box3().setFromObject(deck.root);
+    const { min, max } = deck.hull;
     expect(Math.max(-min.x, -min.y, max.x, max.y)).toBeLessThanOrEqual(15.4 + 1e-5);
     for (const s of [-1, 1]) {
       for (const [x, y] of [[9, 6.5], [16, 9.9]]) {
         const start = eye(x, s * y);
-        expect(deck.hit(start, down).point.z + height).toBeCloseTo(-1.2, 1);
+        expect(deck.hit(start, down).point.z + height).toBeCloseTo(-.5, 1);
         const roof = deck.hit(start, up).point.z + height;
         expect(roof).toBeGreaterThan(9.7);
         expect(roof).toBeLessThan(10.35);
@@ -147,19 +173,50 @@ describe('Arsia command decks', () => {
     }
   });
 
-  it.each(decks)('shows the same three walkways at the correct heights from D$deck.number', ({ deck, height }) => {
-    for (const [x, y, z] of [[9, 0, 0], [9, 8.4, 3.5], [9, -8.4, 7], [18.78, 0, 3.5], [12.85, 0, 7]]) {
+  it.each(decks)('shows the same three walkway levels from D$deck.number', ({ deck, height }) => {
+    const floors = [
+      [9, 0, 0], [10.7, 3.5, 0], [17, -5.75, 0], [17, 5.75, 0], [22.775, 0, 0],
+      [9, 8.4, 3.5], [11.6, 0, 3.5], [18.7, 0, 3.5], [15, 8.4, 3.5],
+      [9, -8.4, 7], [11.95, -5, 7],
+    ];
+    for (const [x, y, z] of floors) {
       const start = eye(x, y).setZ(z + 1.65 - height);
       const floor = deck.hit(start, down).point.z;
-      expect(Math.abs(floor + height - z)).toBeLessThan(.1);
+      expect(Math.abs(floor + height - z), `Floor at ${x}, ${y}, ${z}`).toBeLessThan(.1);
+    }
+  });
+
+  it('reveals only the active floor in each overhead deck plan', () => {
+    const floor = (deck: typeof cic, x: number, y: number) => deck.plan(eye(x, y).setZ(12), down)?.point.z;
+    expect(floor(cic, 17, 0)).toBeCloseTo(0, 1);
+    for (const { front, door } of pods) {
+      expect(floor(gunneryAndGnc, front + 1, door)).toBeCloseTo(0, 1);
+      expect(floor(intelligence, front + 1, door)).toBeUndefined();
+    }
+    expect(floor(intelligence, 11.95, -5)).toBeCloseTo(0, 1);
+  });
+
+  it.each(decks)('connects the D$deck.number hall lobby to both peripheral lifts', ({ deck }) => {
+    for (const side of [-1, 1]) {
+      const person = walk(deck, [[3.85, side * 14]]);
+      const towardLift = new Vector3(0, side, 0);
+      const door = deck.hit(person.position, towardLift);
+      expect(door.point.y * side).toBeCloseTo(14.9, 1);
+      person.step(1, towardLift, burn);
+      expect(person.position.y * side).toBeCloseTo(14.54);
     }
   });
 
   it.each(decks)('holds crew between the D$deck.number approach rails under thrust and in free fall', ({ deck, limit }) => {
-    for (const s of [-1, 1]) for (const field of [burn, coast]) {
-      const person = crewAt(deck, 9, deck.approach);
-      person.step(2, new Vector3(0, s, 0), field);
-      expect(s * (person.position.y - deck.approach)).toBeCloseTo(limit);
+    for (const s of [-1, 1]) {
+      const direction = new Vector3(0, s, 0);
+      const rail = deck.hit(eye(9, deck.approach).setZ(1.035), direction);
+      expect(rail.distance).toBeCloseTo(limit + .25, 1);
+      for (const field of [burn, coast]) {
+        const person = crewAt(deck, 9, deck.approach);
+        person.step(2, direction, field);
+        expect(s * (person.position.y - deck.approach)).toBeCloseTo(limit);
+      }
     }
   });
 
@@ -170,9 +227,27 @@ describe('Arsia command decks', () => {
     expect(person.velocity.z).toBe(0);
   });
 
+  it.each([
+    { deck: cic, name: 'CIC front', x: 11.9, y: 0 },
+    { deck: cic, name: 'CIC rear', x: 21.8, y: 0 },
+    ...pods.map(pod => ({ deck: gunneryAndGnc, name: pod.room, x: pod.front + .25, y: pod.door })),
+  ])('matches the visible $name hatch to its lintel and jambs', ({ deck, x, y }) => {
+    const person = crewAt(deck, x, y);
+    expect(deck.hit(person.position, up).point.z).toBeCloseTo(2.34);
+    person.step(2, up, coast);
+    expect(person.position.z).toBeCloseTo(2.34 - .2);
+    for (const side of [-1, 1]) {
+      const motion = new Vector3(0, side, 0);
+      const crew = crewAt(deck, x, y);
+      expect(deck.hit(crew.position, motion).distance).toBeCloseTo(1, 1);
+      crew.step(1, motion, burn);
+      expect((crew.position.y - y) * side).toBeCloseTo(1 - .25);
+    }
+  });
+
   it('keeps both upper approaches clear of the view overhead from the CIC bridge', () => {
     expect(cic.hit(eye(9, 0), up).point.z).toBeGreaterThan(9.7);
-    for (const deck of [cic, refuge]) {
+    for (const deck of [cic, gunneryAndGnc]) {
       const person = crewAt(deck, 9, deck.approach);
       person.step(2, up, coast);
       expect(person.position.z).toBeCloseTo(3.14);
@@ -182,8 +257,10 @@ describe('Arsia command decks', () => {
 
   it.each([
     { deck: cic, x: 16.8, y: 0, overhead: 3.04 },
-    { deck: refuge, x: 12.85, y: 8.4, overhead: 3 },
-    { deck: triage, x: 9, y: -8.4, overhead: 2.78 },
+    { deck: cic, x: 11.6, y: 5.75, overhead: 3 },
+    { deck: cic, x: 18.7, y: -5.75, overhead: 3 },
+    { deck: gunneryAndGnc, x: 11.6, y: -4, overhead: 3 },
+    { deck: intelligence, x: 9, y: -8.4, overhead: 2.78 },
   ])('stops rising crew below the D$deck.number overhead', ({ deck, x, y, overhead }) => {
     const person = crewAt(deck, x, y);
     person.step(2, up, coast);
@@ -191,24 +268,46 @@ describe('Arsia command decks', () => {
     expect(person.velocity.z).toBe(0);
   });
 
-  it('leaves a clear bridge and central aisle through both hatches up to the closed CIC rear wall', () => {
-    const person = walk(cic, [[19, 0]]);
-    const forward = new Vector3(1, 0, 0);
-    const rear = cic.hit(person.position, forward);
-    expect(rear.distance).toBeGreaterThan(.45);
-    expect(rear.distance).toBeLessThan(.85);
-    person.step(2, forward, burn);
-    expect(person.position.x).toBeCloseTo(eye(19.3, 0).x);
+  it('connects both CIC hatches along the central aisle and guards the rear landing', () => {
+    const person = walk(cic, [[22.75, 0]]);
+    person.step(1, new Vector3(1, 0, 0), burn);
+    expect(person.position.x).toBeCloseTo(eye(23.4, 0).x);
+  });
+
+  it('completes a full exterior circuit of the CIC from the lobby and back', () => {
+    walk(cic, [[10.7, 0], [10.7, 5.75], [22.75, 5.75], [22.75, -5.75],
+      [10.7, -5.75], [10.7, 0], [3.85, 0]]);
+    for (const side of [-1, 1]) for (const field of [burn, coast]) {
+      const person = crewAt(cic, 17, side * 5.75);
+      person.step(2, new Vector3(0, side, 0), field);
+      expect(person.position.y * side).toBeCloseTo(6.55);
+      const landing = crewAt(cic, 10.7, side * 3.5);
+      landing.step(2, new Vector3(-1, 0, 0), field);
+      expect(landing.position.x).toBeCloseTo(eye(9.85, 0).x);
+    }
   });
 
   it('encloses the CIC with side walls and its own low overhead', () => {
     const roof = cic.hit(eye(16.8, 0), up);
     expect(roof.point.z).toBeCloseTo(3.06, 1);
     for (const s of [-1, 1]) {
-      const wall = cic.hit(eye(14.7, 0), new Vector3(0, s, 0));
+      const wall = cic.hit(eye(13.6, 0), new Vector3(0, s, 0));
       expect(wall.distance).toBeGreaterThan(4.3);
       expect(wall.distance).toBeLessThan(4.6);
     }
+  });
+
+  it.each([
+    { end: 'front racks', x: 13.6, direction: -1, stop: 12.86 + .25 },
+    { end: 'rear displays', x: 20.1, direction: 1, stop: 20.74 - .25 },
+  ])('leaves a cross aisle to the CIC $end', ({ x, direction, stop }) => {
+    const person = walk(cic, [[x, 0], [x, -2.97], [x, 2.97]]);
+    const towardPanel = new Vector3(direction, 0, 0);
+    const panel = cic.hit(person.position, towardPanel);
+    expect(panel.distance).toBeGreaterThan(.5);
+    expect(panel.distance).toBeLessThan(1);
+    person.step(1, towardPanel, burn);
+    expect(person.position.x).toBeCloseTo(eye(stop, 0).x);
   });
 
   it('places a plot desk and two crash couches on each side of the CIC aisle', () => {
@@ -222,22 +321,58 @@ describe('Arsia command decks', () => {
     }
   });
 
-  it.each(galleries)('connects the lift to $room via the transverse gallery and back', ({ deck, crossing, door, inside }) => {
-    const y = deck.approach;
-    walk(deck, [[crossing, y], [crossing, door], [inside, door], [crossing, door], [crossing, y], [3.85, y]]);
+  it.each(pods)('connects the D15 lobby to $room and back', ({ crossing, door, back }) => {
+    const y = gunneryAndGnc.approach;
+    walk(gunneryAndGnc, [
+      [crossing, y], [crossing, door], [back - 1, door], [crossing, door], [crossing, y], [3.85, y],
+    ]);
   });
 
-  it.each(galleries)('guards both sides and ends of the $room gallery', ({ deck, crossing }) => {
+  it.each(pods)('encloses and furnishes both sides of the $room aisle', ({ front, back, door }) => {
+    const x = (front + back) / 2;
+    const person = crewAt(gunneryAndGnc, x, door);
+    const roof = gunneryAndGnc.hit(person.position, up);
+    expect(roof.point.z).toBeCloseTo(2.98);
+    person.step(2, up, coast);
+    expect(person.position.z).toBeCloseTo(2.98 - .2);
+    const towardDisplay = new Vector3(1, 0, 0);
+    const display = gunneryAndGnc.hit(eye(x, door), towardDisplay);
+    expect(display.point.x).toBeCloseTo(eye(back - .36, door).x, 1);
+    const visitor = crewAt(gunneryAndGnc, x, door);
+    visitor.step(2, towardDisplay, burn);
+    expect(visitor.position.x).toBeCloseTo(display.point.x - .25, 1);
+    for (const side of [-1, 1]) {
+      const consoleTop = gunneryAndGnc.hit(eye(x, door + side * 2.05), down);
+      expect(consoleTop.point.z).toBeGreaterThan(.8);
+      const towardSeat = new Vector3(0, side, 0);
+      const backrest = gunneryAndGnc.hit(eye(x, door).setZ(1.05), towardSeat);
+      expect(backrest.distance).toBeCloseTo(.95, 1);
+      const crew = crewAt(gunneryAndGnc, x, door);
+      crew.step(2, towardSeat, burn);
+      expect((crew.position.y - door) * side).toBeCloseTo(backrest.distance - .25, 1);
+    }
+  });
+
+  it.each(pods)('guards both sides and ends of the $room crossing', ({ crossing }) => {
     for (const s of [-1, 1]) for (const field of [burn, coast]) {
-      const person = crewAt(deck, crossing, 0);
+      const person = crewAt(gunneryAndGnc, crossing, 0);
       person.step(7, new Vector3(0, s, 0), field);
       expect(s * person.position.y).toBeCloseTo(11.05);
       for (const t of [-1, 1]) {
-        const crossingCrew = crewAt(deck, crossing, 10 * s);
+        const crossingCrew = crewAt(gunneryAndGnc, crossing, 10 * s);
         const start = crossingCrew.position.x;
         crossingCrew.step(2, new Vector3(t, 0, 0), field);
         expect(t * (crossingCrew.position.x - start)).toBeCloseTo(.6);
       }
     }
+  });
+
+  it('connects the D14 Intelligence balcony to the lobby and guards its open end', () => {
+    const person = walk(intelligence, [[11.95, -8.4], [11.95, -4]]);
+    const towardHall = new Vector3(0, 1, 0);
+    expect(intelligence.hit(person.position, towardHall).distance).toBeGreaterThan(10);
+    expect(intelligence.hit(person.position.clone().setZ(1.035), towardHall).distance).toBeCloseTo(.93, 1);
+    person.step(2, towardHall, burn);
+    expect(person.position.y).toBeCloseTo(-3.35);
   });
 });

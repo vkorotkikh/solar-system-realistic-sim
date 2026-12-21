@@ -1,4 +1,4 @@
-import { Box3, InstancedMesh, Matrix4, Mesh, Vector3 } from 'three';
+import { Box3, InstancedMesh, Matrix4, Mesh, Raycaster, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import ship from '../../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/flight.json';
 import { commandOffset, commandSector, isCommandDeck } from './commandLayout';
@@ -47,7 +47,7 @@ function insideBay(item: Footprint, deck: number) {
 }
 
 describe('Arsia deck fittings', () => {
-  it('fits the full crew in the ten quarters decks without counting refuge beds', () => {
+  it('fits the full crew in the ten quarters decks without counting medical beds', () => {
     let berths = 0;
     for (const d of ship.decks.filter(deck => deck.kind === 'cabins')) {
       const fitted = createFittings(d.number);
@@ -68,15 +68,37 @@ describe('Arsia deck fittings', () => {
       expect(root.children.length).toBeLessThanOrEqual(8);
       expect(obstacles.length).toBeGreaterThan(0);
       layouts.add(JSON.stringify(obstacles));
+      if (isCommandDeck(n)) expect(rooms.join(' ')).not.toMatch(/triage|medical|refuge|sickbay/i);
+      if (n === 14) expect(rooms[0]).toMatch(/Intelligence/);
+      if (n === 15) expect(rooms[0]).toMatch(/Gunnery.*GNC/);
       if (n === 16) expect(rooms[0]).toMatch(/CIC/);
-      if (n === 17) expect(rooms[0]).toMatch(/Command/);
       if (n === 32) expect(rooms[0]).toMatch(/EVA/);
     }
     expect(layouts.size).toBe(32);
     for (const n of [0, 1.5, 33]) expect(() => createFittings(n)).toThrow(RangeError);
   });
 
-  it.each([14, 15, 16])('connects the lift to all seven side rooms on deck %i', n => {
+  it('reaches the D17 triage beds from the radial lobby', () => {
+    const { rooms, root, obstacles } = createFittings(17);
+    expect(rooms[0]).toMatch(/Triage/);
+    expect(rooms.join(' ')).not.toMatch(/command|CIC/i);
+    root.updateMatrixWorld();
+    const gravity = new Vector3(0, 0, -9.81);
+    const solids = [...createDeck(17, rooms).obstacles, ...obstacles];
+    for (const side of [-1, 1]) {
+      const person = new Crew(solids);
+      person.step((16.45 - person.position.x) / 2.5, new Vector3(1, 0, 0), () => gravity);
+      person.step(.5, new Vector3(), () => gravity);
+      expect(person.position.x).toBeCloseTo(16.45, 1);
+      person.step(1, new Vector3(0, side, 0), () => gravity);
+      expect(person.position.y * side).toBeCloseTo(1.33 - .25);
+      const above = new Vector3(16.45, side * 1.86, 1.65);
+      const bed = new Raycaster(above, new Vector3(0, 0, -1)).intersectObject(root)[0];
+      expect(bed.point.z).toBeCloseTo(.8, 1);
+    }
+  });
+
+  it.each([14, 15, 16])('connects the lobby to all seven side rooms on deck %i', n => {
     const obstacles = [...createDeck(n).obstacles, ...createFittings(n).obstacles];
     for (let sector = 1; sector < 8; sector++) {
       const start = roomSpawn(sector);
@@ -106,7 +128,7 @@ describe('Arsia deck fittings', () => {
       const { root, obstacles } = createFittings(n);
       const { min, max } = new Box3().setFromObject(root);
       expect(min.z).toBeCloseTo(0);
-      expect(max.z).toBeLessThan(3.34);
+      expect(max.z).toBeLessThan(n === 17 ? 2.84 : 3.34);
       const bounds = obstacles.map(o => ({
         inverse: new Matrix4().makeRotationZ(o.angle).setPosition(o.x, o.y, 0).invert(),
         hx: o.hx + 1e-5, hy: o.hy + 1e-5,
