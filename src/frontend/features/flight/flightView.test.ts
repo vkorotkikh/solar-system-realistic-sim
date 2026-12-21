@@ -216,9 +216,9 @@ it('shows radial displacement on a stable map scale while Mars moves around the 
   const atTurn = frame();
   flight.position.multiplyScalar(.9);
   expect(frame()).toBeCloseTo(atTurn * .9, 6);
-  const symbol = view.root.getObjectByName('Arsia position')!;
+  const symbol = view.root.getObjectByName('Hyperion position')!;
   expect(symbol.position.distanceTo(flight.position.clone().divideScalar(AU_M)) * AU_M).toBeLessThan(.001);
-  const arrow = view.root.getObjectByName('Arsia velocity')!;
+  const arrow = view.root.getObjectByName('Hyperion velocity')!;
   expect(arrow.visible).toBe(true);
   expect(new Vector3(0, 1, 0).applyQuaternion(arrow.quaternion).x).toBeCloseTo(-1);
   view.select('ship', flight);
@@ -325,7 +325,7 @@ it('keeps the same true-scale Kite and camera through separation, closure and ca
   frame();
   expect(kite.visible).toBe(false);
   expect(view.root.children.filter(object => object instanceof Line && object.visible)).toHaveLength(2);
-  // Kite still orbits Mars when Arsia arrives at Earth. Fit the destination
+  // Kite still orbits Mars when Hyperion arrives at Earth. Fit the destination
   // and use only the Kite samples recorded in its new frame of reference.
   flight.startNavigation('Earth');
   const { orbit, target, kiteTrail } = flight.pilot!;
@@ -370,8 +370,8 @@ it('follows the moving target and its equatorial orbit through approach, capture
   const worldTarget = () => mars.position.clone().addScaledVector(target.centre, 1 / AU_M);
   expect(controls.target.distanceTo(worldTarget()) * AU_M).toBeLessThan(.001);
   const ring = view.root.getObjectByName('Target orbit') as Line;
-  const arrow = view.root.getObjectByName('Arsia velocity')!;
-  const trail = view.root.getObjectByName('Arsia trail') as Line;
+  const arrow = view.root.getObjectByName('Hyperion velocity')!;
+  const trail = view.root.getObjectByName('Hyperion trail') as Line;
   expect(ring.visible).toBe(true);
   expect(ring.getWorldPosition(new Vector3()).distanceTo(worldTarget()) * AU_M).toBeLessThan(.001);
   expect(new Vector3(0, 0, 1).applyQuaternion(ring.quaternion).distanceTo(orbit.normal)).toBeLessThan(1e-8);

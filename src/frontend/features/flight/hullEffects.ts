@@ -10,7 +10,7 @@ export function rigHullEffects(model: Object3D, exhaust: ShaderMaterial) {
   model.traverse(part => {
     if (!(part instanceof Mesh)) return;
     const key = part.userData.key;
-    if (key === 'jets-throats' || key === 'shoulder-jets-throats') throats.push(part);
+    if (key === 'jets-throats' || key === 'waist-jets-throats' || key === 'fork-jets-throats') throats.push(part);
     if (key !== 'radiators' && key !== 'pod-radiators') return;
     // The same carbon finish covers armour and radiator cores. Only the latter glow.
     const base = part.material;
@@ -19,16 +19,19 @@ export function rigHullEffects(model: Object3D, exhaust: ShaderMaterial) {
     part.material = emitters.get(base)!;
   });
 
-  // Paired nacelle banks exhaust along local ±Y. Each shoulder exhausts along +X.
+  // Nacelle banks exhaust along local ±Y. Waist and fin banks exhaust along +X.
   // Derive the pitch and lip station from the exported mouths, including scale.
   const banks = throats.flatMap(part => {
-    const fore = part.userData.key === 'shoulder-jets-throats';
+    const fore = part.userData.key !== 'jets-throats';
+    const longitudinal = part.userData.key === 'fork-jets-throats';
     const geom = part.geometry;
     if (!geom.boundingBox) geom.computeBoundingBox();
     const box = geom.boundingBox!;
     const centre = box.getCenter(new Vector3());
-    const radius = (box.max.z - box.min.z) / 2;
-    const pitch = (fore ? box.max.y - centre.y : box.max.x - centre.x) - radius;
+    const row = longitudinal ? 'z' : fore ? 'y' : 'x';
+    const width = longitudinal ? 'y' : 'z';
+    const radius = box.max[width] - centre[width];
+    const pitch = box.max[row] - centre[row] - radius;
     const ports = mergeGeometries([-pitch, 0, pitch].map(x =>
       new CylinderGeometry(radius * .76, radius, 18, 12, 1, true).translate(x, -9, 0)));
     // A forward radial exhaust gives a torque along local −Y. Aft jets
@@ -38,7 +41,8 @@ export function rigHullEffects(model: Object3D, exhaust: ShaderMaterial) {
       const jet = new Mesh(ports, exhaust.clone());
       if (fore) {
         jet.position.set(box.max.x, centre.y, centre.z);
-        jet.rotation.z = Math.PI / 2;
+        // Rotate the row across the waist or along the narrow bow fin.
+        jet.rotation.set(longitudinal ? Math.PI / 2 : 0, 0, Math.PI / 2);
       } else {
         jet.position.set(centre.x, side * box.max.y, centre.z);
         if (side > 0) jet.rotation.x = Math.PI;
