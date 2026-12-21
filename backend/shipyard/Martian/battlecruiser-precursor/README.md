@@ -1,33 +1,35 @@
 # Pavonis and Ascraeus
 
-These two Martian designs predate [Arsia](../battlecruiser-heavy-v3/README.md)
-by 20 years. Both measure 463 m from exhaust rims to bow, 100 m shorter than
-Arsia. Four drives form an X around the keel. Two struts on each shoulder
-carry a long armored [side pod](views/pods.jpg) clear of the hull. The pods
-have no launchers.
+These Martian battlecruisers predate [Arsia](../battlecruiser-heavy-v3/README.md)
+by 20 years. Both measure **455 m** from exhaust rims to bow, 108 m shorter
+than Arsia. Four drives form an X around the keel. Each [triangular wing](views/wings.jpg)
+carries four recessed launchers and two rotary point-defense cannons.
+
+Choose **Wings** for a close-up and **Both wings** to see the planform.
+Switch ships to compare them from the same angle.
+
+[![Triangular wings seen from above with the bow to the right](views/wing-plan.jpg)](index.html#ascraeus/span)
 
 ## Pavonis
 
-The battlecruiser keeps its original forebody. A pair of fixed rails sit
-in channels under the bow armor, with the muzzles set back over 12 m from
-the nose.
+Two fixed rails run in channels under the bow armor. The muzzles sit
+more than 12 m behind the nose.
 
-![Pavonis with two armored side pods and recessed rails](views/quarter.jpg)
+![Pavonis with triangular wings and recessed rails](views/quarter.jpg)
 
-[Rail recesses](views/rails.jpg) · [Stern](views/stern.jpg) · [Pavonis GLB](pavonis.glb)
+[3D explorer](index.html) · [Cutaway](index.html#section) · [Rail recesses](views/rails.jpg) · [Stern](views/stern.jpg) · [Pavonis GLB](pavonis.glb)
 
 ## Ascraeus
 
-The battleship shares the keel, drive layout and pods. Eight recessed
-missile tubes occupy the gap between a broad upper bow and a narrower
-lower jaw. Three triple light railgun turrets step up toward the bridge,
-each 20 m higher than the one ahead. A fourth triple mount covers the
-underside. A 30 × 16 m section of deck behind the upper battery stays
-clear for future changes. The weapons are modeled for inspection only.
+Eight recessed missile tubes occupy the gap between the broad upper bow
+and the narrower lower jaw. Three twin light railgun turrets cover the bow.
+The aft dorsal turret fires over the forward mount from a sloping armored
+deck 20 m higher. The third turret sits under the lower jaw. The weapons
+on both ships are modeled for inspection only.
 
-![Ascraeus showing the stepped battery, bow and side pods](views/ascraeus.jpg)
+![Ascraeus with a raised dorsal battery, split bow and triangular wings](views/ascraeus.jpg)
 
-[Dorsal battery](views/battery.jpg) · [Ascraeus GLB](ascraeus.glb)
+[3D explorer](index.html#ascraeus) · [Cutaway](index.html#ascraeus/section) · [Dorsal battery](views/battery.jpg) · [Ventral turret](index.html#ascraeus/ventral) · [Ascraeus GLB](ascraeus.glb)
 
 ## Fly either ship
 
@@ -47,15 +49,15 @@ starts a fresh Mars orbit. **End flight** returns to the full list.
 
 The flight model uses the hull length and nozzle positions from the shipyard.
 Other ratings are fictional estimates. Pavonis scales Arsia’s dry mass and
-water capacity by (463/563)³, with 20% less thrust and reactor power per
+water capacity by (455/563)³, with 20% less thrust and reactor power per
 tonne of dry mass. Ascraeus retains the same plant and tankage as Pavonis.
 Its extra armor and turrets add an estimated 20% to dry mass and inertia,
 with unchanged balance.
 
 | Ship | Dry mass | Water propellant | Crew | Command limit |
 | --- | ---: | ---: | ---: | ---: |
-| Pavonis | 150,169 t | 84,933 t | 1,224 | 12 g |
-| Ascraeus | 180,203 t | 84,933 t | 1,224 | 10 g |
+| Pavonis | 142,519 t | 80,606 t | 1,224 | 12 g |
+| Ascraeus | 171,023 t | 80,606 t | 1,224 | 10 g |
 
 The drives and steering jets consume water as reaction mass. Reactor
 power is modeled separately. Boarding, the Kite hangar and the firing
@@ -63,20 +65,48 @@ range are exclusive to Arsia.
 
 ## Inspect the ships
 
-Open the matching **Inspect in 3D** link from the fleet or open
-[index.html](index.html) directly in a WebGL 2 browser. The page works
-offline. Switch hulls at the top, drag to orbit, scroll to zoom or
-click an assembly to identify it. **Reset** restores the selected view.
+Choose a ship under **3D cutaways** in the fleet list. During flight,
+**3D explorer** opens the exterior and **Cutaway** goes straight to the
+interior. Each link opens a new tab. For offline use, open [index.html](index.html)
+in a WebGL 2 browser. Drag to orbit, scroll or pinch to zoom, and select
+an assembly to identify it.
 
+### Explore a cutaway
+
+Open [Pavonis](index.html#section) or [Ascraeus](index.html#ascraeus/section).
+**Longitudinal** starts on the centerline. Move the slider toward port or
+starboard to cut through the drive casings and wings. Switch ships at the
+top to compare them at the same slice.
+
+![Longitudinal section of Pavonis from the reactor to the bow rails](views/section.jpg)
+
+**Transverse** looks aft from the bow. Move the slider along the hull in
+0.5 m steps or choose **Plant**, **Tankage**, **Crew decks** or **Operations**
+to jump to a compartment. **Reset** restores the centerline in the
+longitudinal view or the crew deck in the transverse view.
+
+![Transverse section of Pavonis showing cabins, twin lifts and wing magazines](views/transverse.jpg)
+
+The 28 pressure decks sit perpendicular to the thrust axis, spaced 3.5 m
+apart. The six quarters decks start 256 m from the stern. Each has 16
+twelve-person cabins and two six-person cabins, giving 204 berths per deck.
+The quarters positions and four drive tanks match the flight model. The
+remaining compartment layouts are design estimates.
+
+### Inspect the exterior
+
+Choose **Wings** on either ship to inspect the launchers and cannons.
 On Pavonis, choose **Rail bays** to look down the channels or **Compare
-Arsia** for a same-scale view aligned at the exhaust rims. On Ascraeus,
-choose **Battery**, **Ventral turret** or **Bow** to inspect the armament.
+Arsia** to align the exhaust rims at the same scale. On Ascraeus, choose
+**Battery**, **Ventral turret** or **Bow** to inspect the armament.
 
 ![Pavonis and Arsia at the same scale](views/comparison.jpg)
 
-The GLBs store the named assemblies, material colors and armor UVs in metres
-with the bow along +Y. The viewer adds procedural plating, lights and shadows.
-In the source model +Z points to the bow and Z = 0 runs through the nozzle rims.
+The GLBs store the exterior assemblies, material colors and armor UVs in
+metres with the bow along +Y. The viewer adds the interiors, procedural
+plating, lights and shadows. In the source model, +Z points toward the
+bow and Z = 0 runs through the nozzle rims. The builder scales the original
+463 longitudinal units to 455 m while keeping the drive spacing fixed.
 
 ## Regenerate and check
 

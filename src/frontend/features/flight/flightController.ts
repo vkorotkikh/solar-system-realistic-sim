@@ -1,7 +1,4 @@
 import './flight.css';
-import precursorGuide from '../../../../backend/shipyard/Martian/battlecruiser-precursor/index.html?url';
-import rangeGuide from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/range.html?url';
-import physicsGuide from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/flight-physics.html?url';
 import type { Group, Object3D, PerspectiveCamera } from 'three';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { CatalogBody } from '../../../sim/catalog';
@@ -13,7 +10,7 @@ import { PLANETARY_ROTATION } from '../../../data/planetaryRotation';
 import type { BayAction } from './bayDynamics';
 import { MarsFlight, solarField, type Heading } from './marsFlight';
 import type { FlightVehicle } from './vehicles';
-import { createFleetPicker, fleet } from './fleetPicker';
+import { arsiaYard, createFleetPicker, fleet } from './fleetPicker';
 import { loadFlightView, type View } from './flightView';
 import { navigationPanel } from './navigationPanel';
 
@@ -66,9 +63,10 @@ export function createFlightController(options: Options) {
   const message = element('flight-message');
   const welcome = message.textContent;
   const acceleration = element<HTMLInputElement>('flight-acceleration');
-  element<HTMLAnchorElement>('flight-guide').href = physicsGuide;
-  element<HTMLAnchorElement>('flight-gunnery').href = rangeGuide;
+  element<HTMLAnchorElement>('flight-guide').href = arsiaYard + 'flight-physics.html';
+  element<HTMLAnchorElement>('flight-gunnery').href = arsiaYard + 'range.html';
   const inspector = element<HTMLAnchorElement>('flight-precursor');
+  const section = element<HTMLAnchorElement>('flight-section');
   const rate = element<HTMLSelectElement>('flight-rate');
   const heading = element<HTMLSelectElement>('flight-heading');
   const water = element<HTMLProgressElement>('flight-water');
@@ -101,11 +99,12 @@ export function createFlightController(options: Options) {
     text('flight-name', ship?.name ?? 'Martian fleet');
     if (!ship) return;
     text('flight-callsign', ship.name.toUpperCase());
-    text('flight-class', ship.id === 'ascraeus' ? 'Martian battleship · Precursor'
-      : 'Martian battlecruiser · ' + (ship.id === 'arsia' ? 'Heavy V3' : 'Precursor'));
-    const heavy = ship.id === 'ascraeus';
-    inspector.href = precursorGuide + (heavy ? '#ascraeus' : '');
-    inspector.textContent = heavy ? 'Inspect Ascraeus in 3D ↗' : 'Inspect Pavonis in 3D ↗';
+    const entry = fleet.find(item => item.ship.id === ship.id)!;
+    text('flight-class', 'Martian battlecruiser · ' + (ship.id === 'arsia' ? 'Heavy V3' : 'Precursor'));
+    inspector.href = entry.guide;
+    section.href = entry.section;
+    inspector.setAttribute('aria-label', `Explore ${ship.name} in 3D (opens in a new tab)`);
+    section.setAttribute('aria-label', `${ship.name} cutaway (opens in a new tab)`);
     text('flight-spec', `${ship.lengthM} m · ${integer.format(ship.dryMassKg / 1000)} t dry · ${integer.format(ship.crew.complement)} crew`);
     text('flight-solar-speed-label', ship.name + ' vs Sun');
     text('flight-trail-label', ship.name + ' trail');

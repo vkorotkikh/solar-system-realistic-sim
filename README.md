@@ -487,11 +487,14 @@ or expand **Solar System → Spacecraft flight**. Search by ship name, class or
 length. Choose a launch card or press **↓** and **Enter**. Flight also works
 with the frontend alone.
 
-| Ship | Length | Command limit | Configuration |
-| --- | ---: | ---: | --- |
-| [Fly Arsia](http://127.0.0.1:5173/?flight=arsia) | 563 m | 15 g | Heavy V3 with boarding, Kite hangar and railgun practice range |
-| [Fly Pavonis](http://127.0.0.1:5173/?flight=pavonis) | 463 m | 12 g | Precursor with paired side pods and recessed bow rails |
-| [Fly Ascraeus](http://127.0.0.1:5173/?flight=ascraeus) | 463 m | 10 g | Heavier sister ship with four triple turrets and a split bow |
+| Ship | Length | Dry mass | Command limit | Configuration |
+| --- | ---: | ---: | ---: | --- |
+| [Fly Arsia](http://127.0.0.1:5173/?flight=arsia) | 563 m | 270,000 t | 15 g | Heavy V3 with boarding, Kite hangar and railgun practice range |
+| [Fly Pavonis](http://127.0.0.1:5173/?flight=pavonis) | 455 m | 142,519 t | 12 g | Battlecruiser with two fixed rails recessed into the bow |
+| [Fly Ascraeus](http://127.0.0.1:5173/?flight=ascraeus) | 455 m | 171,023 t | 10 g | Battlecruiser with three twin light railgun turrets and eight missile tubes in the split bow |
+
+Pavonis and Ascraeus share four drives and a pair of triangular wings. Each
+wing carries four recessed launchers and two point-defense cannons.
 
 Each ship starts coasting 1,000 km above Mars at about 3.124 km/s.
 **Switch ship** opens the selector during flight. Choosing another ship starts
@@ -499,9 +502,13 @@ a fresh orbit. **Reset orbit** keeps your current ship. **End flight** returns
 to the full fleet. The water gauge tracks propellant expelled for thrust.
 The simulation models fusion as a power source without tracking reactor fuel.
 
-**Inspect the ships.** Open the [precursor shipyard](backend/shipyard/Martian/battlecruiser-precursor/README.md)
-for close-ups of both designs. On Pavonis, choose **Compare Arsia** to see the
-two generations at the same scale.
+**Inspect the ships.** Choose a ship under **3D cutaways** in the fleet list,
+or use **3D explorer** and **Cutaway** during flight. Each opens a new tab.
+In the [Pavonis](backend/shipyard/Martian/battlecruiser-precursor/index.html#section)
+or [Ascraeus](backend/shipyard/Martian/battlecruiser-precursor/index.html#ascraeus/section)
+cutaway, move the **Longitudinal** slice across the hull or select **Crew decks**
+to see a furnished **Transverse** section. The [precursor shipyard](backend/shipyard/Martian/battlecruiser-precursor/README.md)
+includes an offline viewer and a same-scale comparison with Arsia.
 
 **Try the railguns.** Open **Railgun practice range** while flying Arsia or select
 **Range** in the [offline shipyard](backend/shipyard/Martian/battlecruiser-heavy-v3/index.html).

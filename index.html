@@ -156,19 +156,23 @@
                     <img src="/src/frontend/features/flight/arsia.webp" alt="" loading="lazy" width="480" height="180"/>
                   </button>
                   <button class="button" id="flight-launch-pavonis" type="button" disabled>
-                    <span><span>Fly Pavonis</span><small>463 m · Precursor</small></span>
+                    <span><span>Fly Pavonis</span><small>455 m · Precursor</small></span>
                     <img src="/src/frontend/features/flight/pavonis.webp" alt="" loading="lazy" width="480" height="180"/>
                   </button>
                   <button class="button" id="flight-launch-ascraeus" type="button" disabled>
-                    <span><span>Fly Ascraeus</span><small>463 m · Battleship</small></span>
+                    <span><span>Fly Ascraeus</span><small>455 m · Battlecruiser</small></span>
                     <img src="/src/frontend/features/flight/ascraeus.webp" alt="" loading="lazy" width="480" height="180"/>
                   </button>
                   <p hidden id="flight-fleet-empty" aria-hidden="true">No matching ships</p>
                 </div>
-                <div id="flight-fleet-guides" hidden><span>Inspect in 3D</span></div>
+                <div id="flight-fleet-guides" hidden><span>3D cutaways</span></div>
               </div>
             </div>
             <section id="pilot" hidden aria-label="Flight controls">
+              <div class="flight-explore">
+                <a id="flight-precursor" target="_blank" rel="noopener">3D explorer ↗</a>
+                <a id="flight-section" target="_blank" rel="noopener">Cutaway ↗</a>
+              </div>
               <button class="button button--primary" id="flight-board" type="button">Board Arsia · Decks &amp; hangar</button>
               <div class="flight-cameras" role="group" aria-label="Flight camera">
                 <button class="button" id="flight-chase" type="button">Follow ship</button>
@@ -279,7 +283,6 @@
               </div>
               <a id="flight-gunnery" target="_blank" rel="noopener">Railgun practice range ↗</a>
               <a id="flight-guide" target="_blank" rel="noopener">Flight physics &amp; burn calculator ↗</a>
-              <a id="flight-precursor" target="_blank" rel="noopener">Inspect Pavonis in 3D ↗</a>
               <p class="control-help">Use Auto turn to point retrograde and brake relative to the destination. Autopilot flies to the indicated orbit. Steering or changing thrust returns manual control.</p>
               <p class="control-help">The drives push along the bow, even during turns. Focus the scene to steer. Q/E roll, A/D yaw, W/S pitch and X cuts thrust.</p>
               <div class="flight-pair">

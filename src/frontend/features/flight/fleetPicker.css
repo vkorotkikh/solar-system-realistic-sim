@@ -49,9 +49,11 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  column-gap: 10px;
+  column-gap: 7px;
+  padding-inline: 4px;
 }
 
+#flight-fleet-guides span { flex-basis: 100%; }
 #flight-fleet-guides a {
   display: inline-flex;
   align-items: center;

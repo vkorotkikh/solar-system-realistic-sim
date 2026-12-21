@@ -1,10 +1,16 @@
 import precursorGuide from '../../../../backend/shipyard/Martian/battlecruiser-precursor/index.html?url';
 import { arsia, pavonis, ascraeus, type FlightVehicle } from './vehicles';
 
+export const arsiaYard = import.meta.env.DEV
+  ? '/backend/shipyard/Martian/battlecruiser-heavy-v3/'
+  : import.meta.env.BASE_URL + 'shipyard/arsia/';
+
 export const fleet = [
-  { ship: arsia, type: 'Heavy V3' },
-  { ship: pavonis, type: 'Precursor', guide: precursorGuide },
-  { ship: ascraeus, type: 'Battleship', guide: precursorGuide + '#ascraeus' },
+  { ship: arsia, type: 'Heavy V3', guide: arsiaYard + 'index.html',
+    section: arsiaYard + 'views/shipyard.html#stack' },
+  { ship: pavonis, type: 'Precursor', guide: precursorGuide, section: precursorGuide + '#section' },
+  { ship: ascraeus, type: 'Battlecruiser', guide: precursorGuide + '#ascraeus',
+    section: precursorGuide + '#ascraeus/section' },
 ];
 
 export function createFleetPicker(host: HTMLElement, signal: AbortSignal, onPick: (ship: FlightVehicle) => void) {
@@ -17,22 +23,19 @@ export function createFleetPicker(host: HTMLElement, signal: AbortSignal, onPick
   const guides = host.querySelector<HTMLElement>('#flight-fleet-guides')!;
 
   // Retain the launch cards and image URLs that ship in the initial HTML.
-  const choices = fleet.map(({ ship, type, guide }) => {
+  const choices = fleet.map(({ ship, type, section }) => {
     const id = ship.id === 'arsia' ? 'flight-launch' : 'flight-launch-' + ship.id;
     const button = host.querySelector<HTMLButtonElement>('#' + id)!;
     const title = button.querySelector('span span')!;
     button.addEventListener('click', () => onPick(ship), { signal });
 
-    let link: HTMLAnchorElement | undefined;
-    if (guide) {
-      link = document.createElement('a');
-      link.href = guide;
-      link.target = '_blank';
-      link.rel = 'noopener';
-      link.textContent = ship.name + ' ↗';
-      link.setAttribute('aria-label', `Inspect ${ship.name} in 3D (opens in a new tab)`);
-      guides.append(link);
-    }
+    const link = document.createElement('a');
+    link.href = section;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    link.textContent = ship.name + ' ↗';
+    link.setAttribute('aria-label', `Explore ${ship.name} in section (opens in a new tab)`);
+    guides.append(link);
     return { ship, button, title, link, keywords: `${ship.name} ${type} ${ship.lengthM} m`.toLowerCase() };
   });
 
@@ -41,10 +44,10 @@ export function createFleetPicker(host: HTMLElement, signal: AbortSignal, onPick
     let count = 0;
     for (const { button, link, keywords } of choices) {
       button.hidden = !keywords.includes(query);
-      if (link) link.hidden = button.hidden;
+      link.hidden = button.hidden;
       if (!button.hidden) count++;
     }
-    guides.hidden = !toggle.hidden || !choices.some(({ link }) => link && !link.hidden);
+    guides.hidden = count === 0;
     empty.hidden = count > 0;
     status.textContent = count ? `${count} ${count === 1 ? 'ship' : 'ships'}` : empty.textContent;
   }

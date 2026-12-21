@@ -29,6 +29,12 @@ test('filter and launch Ascraeus by keyboard, switch to a fresh Arsia orbit and 
   await flight('panel').locator(':scope > summary').click();
   await expect(search).toBeVisible();
   for (const ship of [arsia, pavonis, ascraeus]) await expect(ship).toBeVisible();
+  const guides = flight('fleet-guides');
+  await expect(guides.getByRole('link', { name: /Arsia/ })).toHaveAttribute('href', /shipyard\.html#stack$/);
+  await expect(guides.getByRole('link', { name: /Pavonis/ })).toHaveAttribute('href', /\.html#section$/);
+  await search.fill('455');
+  await expect(arsia).toBeHidden();
+  await expect(guides.getByRole('link')).toHaveCount(2);
   await search.fill('unknown');
   await expect(flight('fleet-empty')).toBeVisible();
   for (const ship of [arsia, pavonis, ascraeus]) await expect(ship).toBeHidden();
@@ -37,8 +43,7 @@ test('filter and launch Ascraeus by keyboard, switch to a fresh Arsia orbit and 
   await expect(pavonis).toBeHidden();
   await expect(arsia).toBeHidden();
   await expect(ascraeus).toHaveAccessibleName(/Fly Ascraeus/);
-  const guides = flight('fleet-guides');
-  await expect(guides.getByRole('link', { name: /Ascraeus/ })).toHaveAttribute('href', /\.html#ascraeus$/);
+  await expect(guides.getByRole('link', { name: /Ascraeus/ })).toHaveAttribute('href', /\.html#ascraeus\/section$/);
   await expect(guides.getByRole('link', { name: /Pavonis/ })).toBeHidden();
   await search.press('ArrowDown');
   await expect(ascraeus).toBeFocused();
@@ -47,10 +52,12 @@ test('filter and launch Ascraeus by keyboard, switch to a fresh Arsia orbit and 
 
   await expect(flight('callsign')).toHaveText('ASCRAEUS', { timeout: 40_000 });
   await expect(page).toHaveURL(url => url.searchParams.get('flight') === 'ascraeus');
-  await expect(flight('spec')).toContainText('463 m');
+  await expect(flight('spec')).toContainText('455 m');
   await expect(flight('max-burn')).toHaveText('10 g');
   await expect(flight('acceleration')).toHaveAttribute('max', '10');
   await expect(flight('precursor')).toHaveAttribute('href', /\.html#ascraeus$/);
+  await expect(flight('class')).toContainText('battlecruiser');
+  await expect(flight('section')).toHaveAttribute('href', /\.html#ascraeus\/section$/);
   await expect(flight('board')).toBeHidden();
   await expect(flight('bay')).toBeHidden();
   await page.locator('[data-burn="0.38"]').click();
@@ -83,6 +90,7 @@ test('filter and launch Ascraeus by keyboard, switch to a fresh Arsia orbit and 
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await expect(flight('speed')).toHaveText('3.124 km/s');
   await expect(flight('state')).toHaveText('Coasting');
+  await expect(flight('section')).toHaveAttribute('href', /shipyard\.html#stack$/);
   await expect(flight('board')).toBeVisible();
   await expect(flight('bay')).toBeVisible();
 
@@ -121,6 +129,7 @@ test.describe('phone', () => {
     await panel.tap();
     await expect(flight('max-burn')).toHaveText('12 g');
     await expect(flight('precursor')).toHaveAttribute('href', /\.html$/);
+    await expect(flight('section')).toHaveAttribute('href', /\.html#section$/);
     await expect(toggle).toBeVisible();
     expect(errors).toEqual([]);
   });
