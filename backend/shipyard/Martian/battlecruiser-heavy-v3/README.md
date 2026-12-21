@@ -50,7 +50,7 @@ The ship uses the dry centre and inertia tensor from [flight.json](flight.json),
 
 Hyperion measures **563 m** from the nozzle exits to the highest mast. The supplied elevations informed the split bow, paired broadside mounts, recessed aft hangar and four corner nacelles. The [armoured shoulders](views/shoulders.png) fill the space from each nacelle to the keel. Surface colour, normal and roughness maps give the plates, vents and orange bands their finish. The layout and machinery are design estimates.
 
-The extra 10 m are in the upper forecastle ahead of the shorter recovery lip. The solid sensor trunk carries three axial and two transverse coolant vessels, their return lines and the instrument spars. Only the downward-facing service area is exposed. The paired battery housings have recessed pivot faces and finned cooling bands. These parts are fixed in the flight model. The [flight manifest](flight.json) places the dry centre of mass 219.45 m forward of the nozzle plane and 7.3 mm from the drive axis.
+The extra 10 m are in the upper forecastle ahead of the shorter recovery lip. The solid sensor trunk carries three axial and two transverse coolant vessels, their return lines and the instrument spars. Only the downward-facing service area is exposed. The paired battery housings have recessed pivot faces and finned cooling bands. These parts are fixed in the flight model. The [flight manifest](flight.json) places the dry centre of mass 219.34 m forward of the nozzle plane and 7.3 mm from the drive axis.
 
 Moving aft from the octagonal belt, the hull grows from 63 m across the flats to 67.5 m at the reactor trunk. A short 78.75 m section steps out to meet the 92.25 m hangar shell. These dimensions apply to both height and width and exclude surface fittings. Compare the longitudinal cutaway [before](views/trunk-before.png) and [after](views/trunk-after.png) at the same scale.
 
@@ -135,9 +135,9 @@ This is a short visual drill with scripted traffic, four-shot bursts, a 430 m li
 
 The four fictional Budker–Tsander drives accelerate the ship toward the bow. Under power, the crew feels down toward the drives. Coasting removes this effect. After an unpowered half-turn, firing the same engines slows the ship while keeping the floors underfoot.
 
-Hyperion expels **CO₂ collected from the Martian atmosphere** as reaction mass. The four tanks hold 152,706.536 t at an assumed effective loading of 1,000 kg/m³. The fusion reactor uses deuterium extracted from water. The model tracks the CO₂ supply and omits reactor fuel consumption.
+Hyperion expels **CO₂ collected from the Martian atmosphere** as reaction mass. Each of the four cylindrical tanks has a radius of 14.2 m and a length of 64 m. The tanks extend from 69 m to 133 m forward of the nozzle plane. Together they hold 162,168.510 t at an assumed effective loading of 1,000 kg/m³. The fusion reactor uses deuterium extracted from water. The model tracks the CO₂ supply and omits reactor fuel consumption.
 
-The shipyard adds full tanks to **270,000 metric tonnes dry**, giving 422,706.536 t. Live flight and the burn calculator include 204 t of crew at 100 kg per person and 2,500 t for Kite, giving **425,410.536 t** at departure. Stores and ammunition have no separate mass model.
+The shipyard adds full tanks to **270,000 metric tonnes dry**, giving 432,168.510 t. Live flight and the burn calculator include 204 t of crew at 100 kg per person and 2,500 t for Kite, giving **434,872.510 t** at departure. The centre of mass sits 174.93 m forward of the nozzle plane with full tanks alone and 174.85 m forward with crew and Kite aboard. Stores and ammunition have no separate mass model.
 
 ### Propellant use
 
@@ -145,12 +145,14 @@ The main drives, shoulder brakes and reaction control system (RCS) share a ficti
 
 | Starting condition | Acceleration | Total nozzle thrust | CO₂ flow |
 | --- | ---: | ---: | ---: |
-| Shipyard, full tanks | 0.38 g | 1.575 GN | 4.92 kg/s |
-| Flight or burn calculator, full tanks with crew and Kite | 0.38 g | 1.585 GN | 4.95 kg/s |
-| Flight, shoulder brakes at departure mass | 3 g toward the stern | 13.07 GN | 40.84 kg/s |
-| Flight or burn calculator, full tanks with crew and Kite | 15 g | 62.58 GN | 195.56 kg/s |
+| Shipyard, full tanks | 0.38 g | 1.610 GN | 5.03 kg/s |
+| Flight or burn calculator, full tanks with crew and Kite | 0.38 g | 1.621 GN | 5.06 kg/s |
+| Flight, shoulder brakes at departure mass | 3 g toward the stern | 13.36 GN | 41.75 kg/s |
+| Flight or burn calculator, full tanks with crew and Kite | 15 g | 63.97 GN | 199.91 kg/s |
 
 These figures exclude steering. The brake calculation counts all four nozzles’ thrust, including the lateral components that cancel. The main drives can deliver 64 GN together. As the ship loses mass, thrust and flow fall together to maintain constant deck gravity.
+
+Select **Refill** next to **CO₂ propellant** to fill all four tanks instantly. This simulation shortcut preserves position, velocity and spin. If the tanks ran dry, choose a thrust setting to resume the burn. The extra mass increases the thrust and flow needed for the same acceleration.
 
 ## Simulator flight
 
@@ -187,7 +189,7 @@ Kite flies independently after departure. Steering and thrust controls remain wi
 - **Attitude.** A quaternion and Euler's equations evolve the hull about a changing centre of mass. The dry tensor comes from the modelled parts. Four equally fed cylindrical tanks settle aft. Kite’s displacement changes the inertia tensor. Two X-shaped rings of 12 outlets bracket the railgun mounts at 346.2 m and 433.2 m from the stern. They work against 24 aft nacelle outlets during pitch and yaw, with an effective separation of 349.2 m and a 10 MN force budget per side. Roll uses the aft pairs alone with an effective 135 m separation. The paired steering jets can consume up to 0.0625 kg/s of CO₂, even while the main drives coast.
 - **Transfer.** Both centres inherit velocity from carrier motion and rotation when the clamps open. The model assumes ideal station keeping during the pitch manoeuvre and holds Kite’s mass constant. Its jets produce no direct impulse on Hyperion. The model omits plume impingement and tracks bay air separately from flight mass.
 - **Crew.** The local field includes drive acceleration, the gravity gradient, centrifugal, Coriolis and angular acceleration terms. Walking uses limited traction, with handrail assistance at low apparent weight. A simplified body collides with bulkheads, equipment, lintels, deck plates and the pressure shell.
-- **Drive.** The four engines convert 95% of drive input to directed exhaust, up to 1,024 PW of jet power. The fictional 1.10 EW reactor also supplies 10 MW of auxiliary power. The model assigns 0.9 and 1.4 billionths of drive input to the reactor and nozzle coolant circuits respectively. Other losses leave in the exhaust. The circuits split 23,986 m² of effective radiator area at emissivity 0.9, 3 GJ/K of storage and auxiliary heat in a 40/60 ratio. Each circuit has a 1,250 K ceiling. A full-load 24-hour 15 g burn without steering leaves about 136,142 t of CO₂ and peaks at 1,180.4 K and 1,191.2 K respectively. This assumes fictional heat confinement and crew protection. The model omits relativity, RCS heat, sunlight, reactor fuel consumption, tank slosh, structural deformation, human tolerance, detailed life support and combat.
+- **Drive.** The four engines convert 95% of drive input to directed exhaust, up to 1,024 PW of jet power. The fictional 1.10 EW reactor also supplies 10 MW of auxiliary power. The model assigns 0.9 and 1.4 billionths of drive input to the reactor and nozzle coolant circuits respectively. Other losses leave in the exhaust. The circuits split 23,986 m² of effective radiator area at emissivity 0.9, 3 GJ/K of storage and auxiliary heat in a 40/60 ratio. Each circuit has a 1,250 K ceiling. A full-load 24-hour 15 g burn without steering leaves about 145,235 t of CO₂ and peaks at 1,186.9 K and 1,197.7 K respectively. This assumes fictional heat confinement and crew protection. The model omits relativity, RCS heat, sunlight, reactor fuel consumption, tank slosh, structural deformation, human tolerance, detailed life support and combat.
 
 For an independent full-tank impulse budget, select **Hyperion** under **Mission vehicle** or use `"vehicle_id": "battlecruiser-heavy-v3"` with `/mission/plan` or `/planner/vehicle-check`. Include 2,704,000 kg in the planner payload to account for Kite and the crew. The planner uses the same 10× propellant economy for impulsive burns and omits thermal throttling and steering losses. The pilot flies the maneuvers manually.
 

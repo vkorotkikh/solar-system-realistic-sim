@@ -502,9 +502,11 @@ a fresh orbit. **Reset orbit** keeps your current ship. **End flight** returns
 to the full fleet.
 
 The fleet uses **CO₂ collected from the Martian atmosphere** as propellant.
-The gauge tracks the supply for the main drives, braking engines and steering
-jets. The fusion reactors use deuterium extracted from water. The simulation
-omits reactor fuel consumption.
+Hyperion’s four tanks hold about 162,169 t in total. Pavonis and Acheron
+each carry about 85,600 t. Select **Refill** next to **CO₂ propellant** to
+top up the tanks during flight without resetting the orbit. The fusion
+reactors use deuterium extracted from water. The simulation omits reactor
+fuel consumption.
 
 **Inspect the ships.** Choose a ship under **3D cutaways** in the fleet list,
 or use **3D explorer** and **Cutaway** during flight. Each opens a new tab.
@@ -562,7 +564,7 @@ the main drives, Hyperion’s shoulder brakes and the reaction control system
 (RCS) use one tenth of the CO₂ implied by the 32,000 km/s jet speed. The
 shipyard, burn calculator and Hyperion mission planner use the same rule.
 Power and cooling calculations still use the jet speed. At departure,
-Hyperion’s main drives use about 4.95 kg/s at 0.38 g.
+Hyperion’s main drives use about 5.06 kg/s at 0.38 g.
 
 Flight uses true scale and the simulator clock, initially at 60×. Hidden tabs
 skip elapsed time. A long foreground stall contributes at most one real

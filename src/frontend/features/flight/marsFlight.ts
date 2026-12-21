@@ -176,6 +176,15 @@ export class MarsFlight {
   get mass() { return this.emptyKg + this.propellant; }
   get altitude() { return this.position.length() - this.marsRadius; }
 
+  /** Sandbox refill at the current position, velocity and spin. A dry ship stays on coast. */
+  refillPropellant() {
+    if (this.impact || this.propellant >= this.vehicle.propellantKg) return;
+    this.propellant = this.vehicle.propellantKg;
+    this.updateMass(this.carriedKg);
+    const { angularMomentum, omega } = this.attitude;
+    angularMomentum.copy(omega).applyMatrix3(this.properties.inertia);
+  }
+
   navBody(name: string): NavBody | undefined {
     const body = this.sources.find(b => b.name === name);
     if (body) return body.velocity ? body as NavBody : { ...body, velocity: new Vector3() };

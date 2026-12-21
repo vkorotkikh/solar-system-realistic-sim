@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createSolarSystemCatalog } from '../../../sim/catalog';
 import { SolarSystemModel } from '../../../sim/solarSystemModel';
 import { J2000_JD } from '../../../constants';
+import { arsia, pavonis, ascraeus } from './vehicles';
 import { KITE } from './bayDynamics';
 import { massProperties } from './massProperties';
 import { MarsFlight, PARKING_ALTITUDE_M, ship, solarField } from './marsFlight';
@@ -12,6 +13,32 @@ const free = () => new MarsFlight(J2000_JD, () => [{...mars, mu: 0}]);
 const impulsePerKg = 10 * ship.exhaustMps;
 
 describe('Hyperion in the main simulation', () => {
+  it.each([arsia, pavonis, ascraeus])('refills a depleted $name in place and leaves it coasting', vehicle => {
+    const f = new MarsFlight(J2000_JD, () => [{ ...mars, mu: 0 }], vehicle);
+    f.steer('manual');
+    const fullDv = f.remainingDv;
+    f.propellant = 5;
+    f.demand = 1;
+    f.advance(10);
+    expect(f.propellant).toBe(0);
+    const snapshot = () => ({
+      position: f.position.clone(), velocity: f.velocity.clone(), elapsed: f.elapsed,
+      spin: f.attitude.omega.clone(), orientation: f.attitude.orientation.clone(),
+      spentDv: f.spentDv, temperature: f.thermal.temperature,
+    });
+    const before = snapshot();
+    f.refillPropellant();
+    expect(snapshot()).toEqual(before);
+    expect(f.propellant).toBe(vehicle.propellantKg);
+    expect(f.properties.mass).toBeCloseTo(f.mass, 5);
+    expect(f.remainingDv).toBeCloseTo(fullDv);
+    expect(f.demand).toBe(0);
+    f.demand = .38;
+    f.advance(1);
+    expect(f.propellant).toBeLessThan(vehicle.propellantKg);
+    expect(f.spentDv).toBeGreaterThan(before.spentDv);
+  });
+
   it('opens the shoulder armor before braking and charges for off-axis exhaust', () => {
     const f = free();
     f.velocity.copy(f.bow).multiplyScalar(1000);
@@ -64,7 +91,7 @@ describe('Hyperion in the main simulation', () => {
     expect(f.properties.mass).toBe(f.mass);
     expect(f.remainingDv).toBeCloseTo(impulsePerKg * Math.log(f.mass / atBurnout), 6);
     f.demand = .38;
-    expect(f.propellantFlow).toBeCloseTo(4.9541, 4);
+    expect(f.propellantFlow).toBeCloseTo(5.0643, 4);
     f.advance(4 * 3600);
     expect(f.properties.mass).toBeCloseTo(f.mass, 6);
     expect(f.gravity).toBeCloseTo(.38, 6);
@@ -272,7 +299,7 @@ describe('Hyperion in the main simulation', () => {
     const start = f.position.clone();
     const m0 = f.mass;
     const a = 15 * ship.standardGravity;
-    expect(f.remainingDv / a / 3600).toBeCloseTo(268.702, 3);
+    expect(f.remainingDv / a / 3600).toBeCloseTo(281.995, 3);
     let hottestReactor = 0, hottestNozzle = 0;
     for (let minute = 1; minute <= 1440; minute++) {
       f.advance(60);
@@ -284,19 +311,19 @@ describe('Hyperion in the main simulation', () => {
     }
     expect(f.sustainedGravity).toBe(15);
     expect(f.elapsed).toBe(86400);
-    expect(f.propellant).toBeCloseTo(136_141_664.552, 2);
+    expect(f.propellant).toBeCloseTo(145_235_203.367, 2);
     expect(f.mass).toBeCloseTo(m0 * Math.exp(-a * 86400 / impulsePerKg), 3);
     expect(f.spentDv).toBeCloseTo(a * 86400, 4);
     expect(f.velocity.length()).toBeCloseTo(f.spentDv, 4);
     expect(f.position.distanceTo(start)).toBeCloseTo(a * 86400 ** 2 / 2, 0);
     // Independent 1 s RK4 reference, with peaks sampled at minute resolution.
-    expect(hottestReactor).toBeCloseTo(1180.44, 1);
-    expect(hottestNozzle).toBeCloseTo(1191.19, 1);
-    expect(f.thermal.reactor.temperature).toBeCloseTo(1169.44, 1);
-    expect(f.thermal.nozzle.temperature).toBeCloseTo(1180.08, 1);
+    expect(hottestReactor).toBeCloseTo(1186.93, 1);
+    expect(hottestNozzle).toBeCloseTo(1197.74, 1);
+    expect(f.thermal.reactor.temperature).toBeCloseTo(1175.86, 1);
+    expect(f.thermal.nozzle.temperature).toBeCloseTo(1186.56, 1);
     f.demand = 0;
     f.advance(600);
-    expect(f.thermal.temperature).toBeCloseTo(907.70, 1);
+    expect(f.thermal.temperature).toBeCloseTo(909.94, 1);
   });
 
   it('holds one g, caps higher commands and applies apparent weight toward the engines', () => {

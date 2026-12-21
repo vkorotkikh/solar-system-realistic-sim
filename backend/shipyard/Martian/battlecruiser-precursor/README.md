@@ -70,17 +70,20 @@ with unchanged balance.
 
 | Ship | Dry mass | CO₂ propellant | Crew | Command limit |
 | --- | ---: | ---: | ---: | ---: |
-| Pavonis | 142,519 t | 80,606 t | 1,224 | 12 g |
-| Acheron | 171,023 t | 80,606 t | 1,224 | 10 g |
+| Pavonis | 142,519 t | 85,600 t | 1,224 | 12 g |
+| Acheron | 171,023 t | 85,600 t | 1,224 | 10 g |
 
 Both ships use CO₂ collected from the Martian atmosphere as reaction mass.
-The tanks assume an effective loading of 1,000 kg/m³. The fusion reactors
-use deuterium extracted from water. The model omits reactor fuel use.
+Their four tanks follow Hyperion’s design at a smaller scale. Each tank is
+about 51.72 m long with a radius of 11.48 m. The model assumes an effective
+loading of 1,000 kg/m³. Choose **Refill** next to **CO₂ propellant** to top up all
+four tanks without resetting the orbit. The fusion reactors use deuterium
+extracted from water. The model omits reactor fuel use.
 
 The fleet’s fictional [10× propellant economy](../battlecruiser-heavy-v3/README.md#propellant-use)
 applies to both the main drives and steering jets. At 0.38 g with full
-tanks and crew, the main drives draw about 2.60 kg/s on Pavonis and
-2.93 kg/s on Acheron. Power and cooling calculations use the physical
+tanks and crew, the main drives draw about 2.66 kg/s on Pavonis and
+2.99 kg/s on Acheron. Power and cooling calculations use the physical
 jet speed of 32,000 km/s.
 
 Boarding, the Kite hangar and the firing range are exclusive to Hyperion.

@@ -37,7 +37,7 @@ test('launch, burn, coast, steer, swap cameras and leave flight on the shared cl
   const propellant = () => gauge.evaluate((e: HTMLProgressElement) => e.value);
   const initial = await propellant();
   await page.locator('[data-burn="0.38"]').click();
-  await expect(byId('flight-flow')).toHaveText('4.95 kg/s');
+  await expect(byId('flight-flow')).toHaveText('5.06 kg/s');
   await expect(byId('flight-speed')).not.toHaveText('3.124 km/s');
   await byId('flight-pause').click();
   await expect(byId('flight-state')).toHaveText('Paused');
@@ -51,13 +51,24 @@ test('launch, burn, coast, steer, swap cameras and leave flight on the shared cl
   await expect(byId('flight-elapsed')).toHaveText(flightTime);
   await expect(byId('flight-live-g')).toHaveText('0.38 g');
   expect(await propellant()).toEqual(afterBurn);
+  await test.step('Refill CO₂ while paused without resetting the flight', async () => {
+    const speed = await byId('flight-speed').innerText();
+    const timeOrigin = await page.evaluate(() => performance.timeOrigin);
+    await byId('flight-refill').click();
+    await expect(gauge).toHaveJSProperty('value', 1);
+    await expect(byId('flight-state')).toHaveText('Paused');
+    await expect(byId('flight-elapsed')).toHaveText(flightTime);
+    await expect(byId('flight-speed')).toHaveText(speed);
+    await expect(byId('flight-live-g')).toHaveText('0.38 g');
+    expect(await page.evaluate(() => performance.timeOrigin)).toBe(timeOrigin);
+  });
   await page.locator('[data-burn="15"]').click();
   await expect(byId('flight-live-g')).toHaveText('15.00 g');
   await expect(byId('flight-acceleration')).toHaveValue('15');
   await byId('flight-telemetry').click();
   await expect(byId('flight-diagnostics')).toContainText('Deuterium fuels the fusion reactor');
-  await expect(byId('flight-generation')).toHaveText(/105[23]\.\d+ PW/);
-  await expect(byId('flight-endurance')).toHaveText(/^268:/);
+  await expect(byId('flight-generation')).toHaveText(/1077\.\d+ PW/);
+  await expect(byId('flight-endurance')).toHaveText(/^281:/);
   await byId('flight-map').click();
   await expect(byId('flight-map')).toHaveAttribute('aria-pressed', 'true');
   await byId('flight-aft').click();
@@ -80,7 +91,7 @@ test('launch, burn, coast, steer, swap cameras and leave flight on the shared cl
   await byId('space-canvas').click();
   await page.keyboard.press('w');
   await expect(byId('flight-heading')).toHaveValue('manual');
-  expect(await propellant()).toEqual(afterBurn);
+  expect(await propellant()).toEqual(initial);
   await page.keyboard.press('x');
   await expect(byId('flight-flow')).toHaveText('0.00 kg/s');
   await expect(byId('flight-generation')).toHaveText('10.0 MW');
@@ -89,7 +100,7 @@ test('launch, burn, coast, steer, swap cameras and leave flight on the shared cl
   await byId('flight-pause').click();
   await expect(byId('flight-elapsed')).not.toHaveText(paused!);
   // Steering jets draw from the same CO₂ tanks with the main drives off.
-  await expect.poll(propellant).toBeLessThan(afterBurn);
+  await expect.poll(propellant).toBeLessThan(initial);
   await expect(byId('flight-flow')).toHaveText('0.00 kg/s');
   await byId('flight-reset').click();
   expect(await propellant()).toBeCloseTo(initial, 5);

@@ -74,6 +74,7 @@ export function createFlightController(options: Options) {
   const rate = element<HTMLSelectElement>('flight-rate');
   const heading = element<HTMLSelectElement>('flight-heading');
   const propellant = element<HTMLProgressElement>('flight-propellant');
+  const refill = element<HTMLButtonElement>('flight-refill');
   const pause = element<HTMLButtonElement>('flight-pause');
   const cut = element<HTMLButtonElement>('flight-cut');
   const bayPanel = element('flight-bay-controls');
@@ -291,9 +292,11 @@ export function createFlightController(options: Options) {
     text('flight-heat', (power.absorbed / 1e6).toFixed(1) + ' MW');
     text('flight-radiated', (power.radiated / 1e6).toFixed(1) + ' MW');
     propellant.value = f.propellant / ship.propellantKg;
+    refill.disabled = !!f.impact || f.propellant >= ship.propellantKg;
     text('flight-pause', state.paused ? 'Resume' : 'Pause');
     const guided = !!f.pilot?.active;
-    text('flight-cut', f.demand ? 'Cut thrust' : guided ? 'Disengage' : 'Burn 0.38 g');
+    const canRefillDry = !f.propellant && !f.impact;
+    text('flight-cut', canRefillDry ? 'Refill CO₂' : f.demand ? 'Cut thrust' : guided ? 'Disengage' : 'Burn 0.38 g');
     const stopped = !!f.impact || !f.propellant || f.bay.requiresCoast;
     brakes.disabled = stopped;
     brakes.setAttribute('aria-pressed', String(f.brakesSelected));
@@ -304,7 +307,8 @@ export function createFlightController(options: Options) {
     const label = f.pilot?.mode === 'brake' ? 'Auto turn' : 'Autopilot';
     if (guided && autoHeading.text !== label) autoHeading.text = label;
     element('flight-steer').hidden = stopped || f.heading !== 'manual';
-    cut.disabled = acceleration.disabled = stopped;
+    acceleration.disabled = stopped;
+    cut.disabled = stopped && !canRefillDry;
     const minimum = cruising ? '0.05' : '0';
     if (acceleration.min !== minimum) acceleration.min = minimum;
     if (stopped || f.pilot) acceleration.value = String(requested);
@@ -314,7 +318,7 @@ export function createFlightController(options: Options) {
       if (b.getAttribute('aria-pressed') !== String(pressed)) b.setAttribute('aria-pressed', String(pressed));
     }
     text('flight-message', pending?.message || flightError || (f.impact ? 'Impact with ' + f.impact + '. Reset orbit to fly again.'
-      : !f.propellant ? 'CO₂ depleted. Coasting under gravity.'
+      : !f.propellant ? 'CO₂ depleted. Coasting under gravity. Select Refill to restore thrust.'
       : f.bay.requiresCoast ? 'Drives locked · ' + f.bay.status + (bayPanel.hidden ? '. Use Rear hangar to operate the bay.' : '')
       : opening ? 'Opening shoulder armor · ' + Math.floor(f.brakeDoors * 100) + '%'
       : f.brakingG ? 'Shoulder brakes · Thrust opposite the bow · X to cut'
@@ -564,6 +568,12 @@ export function createFlightController(options: Options) {
     target.addEventListener('click',fn,{signal});
   }
   click(board, () => void enter());
+  function refillTanks() {
+    if (!flight) return;
+    flight.refillPropellant();
+    instruments(flight);
+  }
+  click(refill, refillTanks);
   click(element('flight-telemetry'), () => {
     const diagnostic = element('flight-diagnostics');
     diagnostic.hidden = !diagnostic.hidden;
@@ -596,7 +606,10 @@ export function createFlightController(options: Options) {
     acceleration.value = '0';
     instruments(flight);
   });
-  click(cut, () => burn(flight?.demand || flight?.pilot?.active ? 0 : .38));
+  click(cut, () => {
+    if (flight && !flight.propellant) refillTanks();
+    else burn(flight?.demand || flight?.pilot?.active ? 0 : .38);
+  });
   click(pause, () => options.setPaused(!state.paused));
   for (const b of presets) click(b, () => burn(Number(b.dataset.burn)));
   panel.querySelectorAll<HTMLButtonElement>('[data-steer]').forEach(b => click(b, () => aim(b.dataset.steer!)));
