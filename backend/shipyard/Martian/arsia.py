@@ -125,9 +125,12 @@ PDC = {
     "bracketOffsetM": 0.31,
 }
 TANK_R, TANK_AFT, TANK_LEN = 14, 69, 62
-# Fictional rating. The full departure mass includes crew and a docked Kite.
-# v_e exceeds a*t/log(m_wet/m_empty) for a 24-hour, 15 g burn.
-EXHAUST_SPEED = 32_000_000
+# Average loading of chilled Martian CO₂ including tank headspace, in kg/m³.
+PROPELLANT_LOADING = 1000
+EXHAUST_SPEED = 32_000_000  # m/s for jet power and heat
+# Fictional consumption bonus. Keep this separate from physical exhaust speed.
+PROPELLANT_EFFICIENCY = 10
+IMPULSE_PER_KG = EXHAUST_SPEED * PROPELLANT_EFFICIENCY
 DESIGN_G = 15
 DRIVE_THRUST_N = 16e9
 REACTOR_POWER_W = 1.1e18
@@ -173,7 +176,7 @@ FIG = {
     },
     "Deck pitch": {"value": PITCH, "unit": "m", "tag": "assumed", "source": "Floor to floor, along the thrust axis"},
     "Deck stack": {"value": HAB_TOP - HAB_BASE, "unit": "m", "tag": "derived", "source": "32 levels × 3.5 m"},
-    "Water per pod": {
+    "CO₂ tank volume per pod": {
         "value": math.pi * TANK_R**2 * TANK_LEN,
         "unit": "m³",
         "tag": "derived",
@@ -183,7 +186,13 @@ FIG = {
         "value": EXHAUST_SPEED,
         "unit": "m/s",
         "tag": "assumed",
-        "source": "Fictional Budker–Tsander performance",
+        "source": "Fictional Budker–Tsander jet speed for power and cooling",
+    },
+    "Propellant efficiency": {
+        "value": PROPELLANT_EFFICIENCY,
+        "unit": "×",
+        "tag": "assumed",
+        "source": "Gameplay multiplier for impulse per kilogram of CO₂, including steering and braking",
     },
     "Rated acceleration, full": {
         "value": DESIGN_G,
@@ -204,7 +213,7 @@ GROUPS = [
     ("bay", "Aft hangar"),
     ("arms", "Armoured drive shoulders"),
     ("pods", "Drive nacelles"),
-    ("tanks", "Water tanks"),
+    ("tanks", "CO₂ tanks"),
     ("engines", "Budker–Tsander drives"),
 ]
 
@@ -230,7 +239,7 @@ FINISHES = {
     "plasma": (1, "#a6eaff"),
     "brake": (1, "#151927"),
     "steel": (7800, "#798697"),
-    "water": (1000, "#3279a1"),
+    "propellant": (PROPELLANT_LOADING, "#3279a1"),
     "deck": (540, "#8c9ca7"),
     "partition": (420, "#becbd1"),
     "ops": (300, "#5f9faf"),
@@ -242,7 +251,7 @@ FINISHES = {
 }
 MATERIALS.update(
     {
-        "Hyperion " + k: (rho, colour, "assumed density" if k in ("steel", "water") else "bulk estimate including voids")
+        "Hyperion " + k: (rho, colour, "assumed density" if k in ("steel", "propellant") else "bulk estimate including voids")
         for k, (rho, colour) in FINISHES.items()
     }
 )
@@ -1814,7 +1823,7 @@ def _drive_shoulders(add, corners, radius, crown):
     """
     # Z, inboard radius, outboard radius, tangential half width, corner bevel.
     # Hold the outer edge under the inboard nacelle plate until clear of the
-    # drive core and water tank, then flare out into the thrust struts.
+    # drive core and CO₂ tank, then flare out into the thrust struts.
     stations = [
         (STERN, 41.5, 47.5, 8.5, 1.7),
         (44, 43, 47.5, 9.5, 1.8),
@@ -2758,7 +2767,7 @@ def _pods(add):
     )
     add(
         "tank",
-        "Water tank liners",
+        "CO₂ tank liners",
         "tanks",
         "steel",
         S.merge(
@@ -2771,16 +2780,16 @@ def _pods(add):
             ]
         ),
         pods,
-        "Each nacelle houses one replaceable water tank.",
+        "Each nacelle houses one replaceable CO₂ tank.",
     )
     add(
-        "water",
-        "Water reaction mass",
+        "propellant",
+        "Martian CO₂ reaction mass",
         "tanks",
-        "water",
+        "propellant",
         _ring(TANK_R, TANK_R, TANK_AFT, TANK_AFT + TANK_LEN, 64),
         pods,
-        "Water is reaction mass. The thermal model uses effective radiator area. Fusion fuel is unbudgeted.",
+        "Chilled CO₂ collected on Mars supplies the drives and steering jets. Fusion fuel is outside the propellant budget.",
     )
     # Match each chamfered winding to the bell in metres, including across
     # the change of station scale under the forward end of the skirt.
@@ -3087,18 +3096,18 @@ def ship():
     for module in (arsia_brakes, arsia_cooling, arsia_jets, arsia_access, arsia_plumbing, arsia_markings):
         module.add_details(add)
 
-    # The design brief constrains total dry mass. Keep known steel and water
+    # The design brief constrains total dry mass. Keep steel and propellant
     # densities fixed. Scale only the effective densities of packaged equipment
     # and armour, using the original weights so rebuilding is idempotent.
     steel = sum(p.total_kg for p in parts if p.material == "Hyperion steel")
     bulk = math.fsum(
         S.volume(p.mesh) * len(p.places) * FINISHES[p.material.split()[1]][0]
-        for p in parts if p.material not in ("Hyperion steel", "Hyperion water")
+        for p in parts if p.material not in ("Hyperion steel", "Hyperion propellant")
     )
     scale = (DRY_MASS_KG - steel) / bulk
     MATERIALS.update({
         "Hyperion " + key: (rho * scale, colour, "bulk density fitted to the dry mass budget")
-        for key, (rho, colour) in FINISHES.items() if key not in ("steel", "water")
+        for key, (rho, colour) in FINISHES.items() if key not in ("steel", "propellant")
     })
     return parts, {
         "length": LENGTH,
@@ -3137,10 +3146,10 @@ def _structure(part):
 def vehicle():
     """Build a flight.vehicle.Vehicle directly from the shipyard solids."""
     parts, _ = ship()
-    dry = tuple(s for p in parts if p.key != "water" for s in _structure(p))
-    load = next(p.copy_kg for p in parts if p.key == "water")
+    dry = tuple(s for p in parts if p.key != "propellant" for s in _structure(p))
+    load = next(p.copy_kg for p in parts if p.key == "propellant")
     tanks = [
-        Tank(f"water-{i + 1}", load, TANK_R, TANK_LEN, np.array([x, y, TANK_AFT]))
+        Tank(f"co2-{i + 1}", load, TANK_R, TANK_LEN, np.array([x, y, TANK_AFT]))
         for i, (x, y, *_) in enumerate(DRIVES)
     ]
     engines = [
@@ -3149,7 +3158,7 @@ def vehicle():
             np.array([x, y, _station(30)]),
             np.array([0.0, 0.0, 1.0]),
             DRIVE_THRUST_N,
-            EXHAUST_SPEED / G0,
+            IMPULSE_PER_KG / G0,
             0.0,
             1.0,
             None,
@@ -3218,7 +3227,9 @@ def flight_spec():
         "corvette": corvette_spec(),
         "dryComM": dry.com_m.tolist(),
         "dryInertiaKgM2": inertia.tolist(),
-        "waterKg": float(model.capacity.sum()),
+        "propellantName": "CO₂",
+        "propellantKg": float(model.capacity.sum()),
+        "propellantEfficiency": PROPELLANT_EFFICIENCY,
         "tanks": [
             {
                 "capacityKg": tank.capacity_kg,
@@ -3243,19 +3254,19 @@ def flight_spec():
     }
 
 
-def burn(g: float, water_fraction: float):
+def burn(g: float, propellant_fraction: float):
     """Constant proper acceleration until dry, no gravity losses or thermal limits."""
-    if not 0 <= g <= DESIGN_G or not 0 <= water_fraction <= 1:
+    if not 0 <= g <= DESIGN_G or not 0 <= propellant_fraction <= 1:
         raise ValueError("Acceleration or tank fraction outside the design envelope")
     model = MassModel(vehicle())
-    water = float(model.capacity.sum()) * water_fraction
-    mass = model.dry_mass + water
-    accel = g * G0 if water > 0 else 0.0
+    propellant = float(model.capacity.sum()) * propellant_fraction
+    mass = model.dry_mass + propellant
+    accel = g * G0 if propellant > 0 else 0.0
     thrust = mass * accel
-    dv = EXHAUST_SPEED * math.log1p(water / model.dry_mass)
+    dv = IMPULSE_PER_KG * math.log1p(propellant / model.dry_mass)
     return {
         "thrust_n": thrust,
-        "flow_kg_s": thrust / EXHAUST_SPEED,
+        "flow_kg_s": thrust / IMPULSE_PER_KG,
         "gravity_g": accel / G0,
         "throttle": thrust / sum(e.thrust_n for e in vehicle().engines),
         "duration_s": dv / accel if accel else None,
@@ -3274,7 +3285,7 @@ def summary():
             {
                 "label": label,
                 "solids_kg": sum(p.total_kg for p in members),
-                "budget_kg": sum(p.total_kg for p in members if p.key != "water"),
+                "budget_kg": sum(p.total_kg for p in members if p.key != "propellant"),
             }
         )
     return {
@@ -3291,7 +3302,7 @@ def summary():
             "Deck 01 is nearest the bow. Under thrust the crew stands with their feet toward the drives.",
             "The four drives can sustain 15 g for 24 hours from full tanks. Coasting removes thrust gravity.",
             (
-                "Dry mass excludes water, payload and crew. The bulk densities fit the 270,000 t design budget. "
+                "Dry mass excludes propellant, payload and crew. The bulk densities fit the 270,000 t design budget. "
                 "Bulk densities approximate structure and packaged equipment."
             ),
         ],

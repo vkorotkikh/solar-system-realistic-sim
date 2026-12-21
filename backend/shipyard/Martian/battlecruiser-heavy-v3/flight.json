@@ -168,7 +168,9 @@
       691283699764.0396
     ]
   ],
-  "waterKg": 152706535.70569262,
+  "propellantName": "CO\u2082",
+  "propellantKg": 152706535.70569262,
+  "propellantEfficiency": 10,
   "tanks": [
     {
       "capacityKg": 38176633.926423155,

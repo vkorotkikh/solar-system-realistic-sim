@@ -160,10 +160,10 @@ function updatePilot() {
   const omit = data.parts.filter(p=>omitted(p.key)).reduce((sum,p)=>sum+p.mass_kg*p.places.length,0);
   const force = (data.summary.total_solids_kg-omit)*(g+reverse)*data.g0;
   // The transverse components cancel, but all four nozzles consume propellant.
-  const flow = force / data.ve / (reverse ? brakes.axialFraction : 1);
+  const flow = force / data.impulsePerKg / (reverse ? brakes.axialFraction : 1);
   $('gravity').textContent = (g-reverse).toFixed(2)+' g';
   $('force').textContent = (force/1e9).toFixed(2)+' GN';
-  $('flow').textContent = flow.toFixed(1)+' kg/s';
+  $('flow').textContent = flow.toFixed(2)+' kg/s';
   $('status').textContent = reverse ? 'Braking · Down is toward the bow'
     : braking ? 'Opening shoulder shutters…'
     : g ? 'Full tanks · Down is toward the engines' : doors ? 'Closing shoulder shutters…' : 'Coasting · No thrust gravity';

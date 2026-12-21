@@ -56,7 +56,7 @@ def add_details(add):
         flanks(throat, offsets),
         pods,
         "Three jets per bank exhaust tangentially for attitude control. "
-        "The flight model applies the net steering torque and tracks jet water use.",
+        "The flight model applies the net steering torque and tracks CO₂ consumption.",
     )
 
     # The diagonal straps have room for a transverse row. On the narrower

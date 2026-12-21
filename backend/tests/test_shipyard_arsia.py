@@ -53,11 +53,13 @@ def test_browser_flight_inputs_come_from_current_ship():
     assert spec["decks"] == arsia.deck_schedule()
     crew = spec["crew"]["complement"] * spec["crew"]["kgPerPerson"]
     empty = spec["dryMassKg"] + crew + spec["corvette"]["massKg"]
-    full = empty + spec["waterKg"]
+    full = empty + spec["propellantKg"]
     assert spec["maxGravityG"] == 15
     assert full * 15 * G0 <= spec["thrustN"]
     assert spec["thrustN"] * spec["exhaustMps"] / 2 < spec["reactorPowerW"] * spec["jetEfficiency"]
-    assert spec["exhaustMps"] * math.log(full / empty) > 86400 * 15 * G0
+    assert spec["propellantName"] == "CO₂"
+    assert spec["propellantEfficiency"] == 10
+    assert spec["propellantEfficiency"] * spec["exhaustMps"] * math.log(full / empty) > 86400 * 15 * G0
 
 
 def test_closed_parts_and_overall_envelope():
@@ -428,7 +430,7 @@ def test_offline_hall_drawings_identify_the_visible_compartments_and_lifts():
         assert ("LIFTS" in text) == (number == 17)
 
 
-def test_gravity_matches_the_flight_integrator_even_as_water_is_used():
+def test_gravity_matches_the_flight_integrator_even_as_propellant_is_used():
     ship = arsia.vehicle()
     model = MassModel(ship)
     assert ship.tier == "fiction" and len(ship.engines) == len(ship.tanks) == 4
@@ -448,11 +450,11 @@ def test_gravity_matches_the_flight_integrator_even_as_water_is_used():
             derivative = rhs(0, state)
             assert derivative[3:6] == pytest.approx([0, 0, g * G0])
             assert -sum(derivative[7:]) == pytest.approx(burn["flow_kg_s"])
-            assert burn["flow_kg_s"] == pytest.approx(g * G0 * model.at(loads).mass_kg / arsia.EXHAUST_SPEED)
+            assert burn["flow_kg_s"] == pytest.approx(g * G0 * model.at(loads).mass_kg / (10 * arsia.EXHAUST_SPEED))
     assert arsia.burn(1, 0)["thrust_n"] == 0
     assert arsia.burn(0, 1)["flow_kg_s"] == 0
     assert arsia.burn(1, 1)["duration_s"] == pytest.approx(
-        arsia.EXHAUST_SPEED / G0 * math.log(1 + model.capacity.sum() / model.dry_mass)
+        10 * arsia.EXHAUST_SPEED / G0 * math.log(1 + model.capacity.sum() / model.dry_mass)
     )
 
 
@@ -467,7 +469,7 @@ def test_standard_shipyard_page(tmp_path):
 def test_mass_tensor_of_offset_rotated_test_box():
     # A box 2 by 4 by 6 m rotated a quarter turn has Ixx = m(2²+6²)/12 about its centre.
     part = arsia.Part(
-        "box", "box", "test", "Hyperion water", S.box(0, 2, 0, 4, 0, 6), "derived", [], places=[(3, 5, 7, 90)]
+        "box", "box", "test", "Hyperion propellant", S.box(0, 2, 0, 4, 0, 6), "derived", [], places=[(3, 5, 7, 90)]
     )
     (box,) = arsia._structure(part)
     assert box.mass_kg == pytest.approx(48_000)
@@ -475,16 +477,16 @@ def test_mass_tensor_of_offset_rotated_test_box():
     assert box.inertia_kg_m2 == pytest.approx(np.diag([160_000, 208_000, 80_000]), abs=1e-8)
 
 
-def test_crew_racks_match_the_manifest_and_are_separate_from_water_and_dry_steel():
+def test_crew_racks_match_the_manifest_and_are_separate_from_propellant_and_dry_steel():
     parts, _ = arsia.ship()
     quarters = next(p for p in parts if p.key == "cabins")
     rack_count = len(quarters.mesh[0]) // 8
     assert len(quarters.places) == 10
     assert rack_count == 68
     assert rack_count * 3 * len(quarters.places) == arsia.flight_spec()["crew"]["complement"]
-    assert arsia.MATERIALS["Hyperion water"][0] == 1000
+    assert arsia.MATERIALS["Hyperion propellant"][0] == 1000
     assert arsia.MATERIALS["Hyperion steel"][0] == 7800
-    assert sum(p.total_kg for p in parts if p.key != "water") == pytest.approx(270_000_000, abs=1e-5)
+    assert sum(p.total_kg for p in parts if p.key != "propellant") == pytest.approx(270_000_000, abs=1e-5)
 
 
 def test_pdc_positions_match_the_six_sets_in_the_layout():
