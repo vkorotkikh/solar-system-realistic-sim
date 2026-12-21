@@ -94,7 +94,8 @@ try {
     assert.equal(await slice.inputValue(), station);
   }
   await page.locator('[data-ship=ascraeus]').click();
-  await page.waitForURL('**#ascraeus/section');
+  await page.waitForURL('**#acheron/section');
+  assert.equal(await page.title(), 'Acheron · Martian Shipyard');
   assert.equal(await axis('transverse').getAttribute('aria-pressed'), 'true');
   await page.reload();
   await selected('section');
@@ -108,15 +109,17 @@ try {
   await page.locator('#reset').click();
   await selected('quarter');
 
+  // Historical bookmarks open the renamed ship. New links use #acheron.
   await page.goto(url.href + '#ascraeus');
   await page.locator('[data-ship=ascraeus][aria-pressed=true]').waitFor();
+  assert.equal(await page.title(), 'Acheron · Martian Shipyard');
   assert.equal(await button('rails').isVisible(), false);
   await view('quarter', 'ascraeus');
   await view('profile');
   await view('wings', 'wings', 'Port wing');
   const angle = page.locator('#detail-angle');
   await angle.click();
-  await page.waitForURL('**#ascraeus/span');
+  await page.waitForURL('**#acheron/span');
   await page.getByRole('button', {name: 'Port close-up'}).waitFor();
   await capture('ascraeus-plan');
   await page.locator('[data-ship=pavonis]').click();
@@ -126,10 +129,10 @@ try {
   await page.waitForURL('**#launchers');
   await capture('launchers');
   await page.locator('[data-ship=ascraeus]').click();
-  await page.waitForURL('**#ascraeus/launchers');
+  await page.waitForURL('**#acheron/launchers');
   await selected('wings');
   await page.getByRole('button', {name: 'Port close-up'}).click();
-  await page.waitForURL('**#ascraeus/wings');
+  await page.waitForURL('**#acheron/wings');
   await page.locator('[data-ship=pavonis]').click();
   await page.waitForURL('**#wings');
   await angle.click();
@@ -140,17 +143,17 @@ try {
   await selected('wings');
   await view('bow', null, 'Missile bank');
   await page.getByRole('button', {name: 'Bow detail'}).click();
-  await page.waitForURL('**#ascraeus/sensors');
+  await page.waitForURL('**#acheron/sensors');
   await selected('bow');
   await capture('bow-detail');
   await page.getByRole('button', {name: 'Head-on view'}).click();
-  await page.waitForURL('**#ascraeus/bow');
+  await page.waitForURL('**#acheron/bow');
   await view('ventral', null, 'Ventral 1');
   await view('battery', 'battery', 'Superstructure');
-  assert.equal(new URL(page.url()).hash, '#ascraeus/battery');
+  assert.equal(new URL(page.url()).hash, '#acheron/battery');
   await page.reload();
   await selected('battery');
-  await checkPorts('ascraeus/ports', 'battery', 'ascraeus-ports');
+  await checkPorts('acheron/ports', 'battery', 'ascraeus-ports');
   await page.locator('#shutters').click();
   await page.locator('[data-ship=pavonis]').click();
   await page.waitForURL('**#ports');
@@ -171,7 +174,7 @@ try {
       assert.ok(await page.locator('canvas').evaluate(canvas => canvas.clientHeight) > 120);
       await view('bow');
       await page.locator('#underbow-angle').click();
-      await page.waitForURL('**#' + (id === 'pavonis' ? '' : 'ascraeus/') + 'underbow');
+      await page.waitForURL('**#' + (id === 'pavonis' ? '' : 'acheron/') + 'underbow');
       await view('stern');
       await view('quarter');
     }
