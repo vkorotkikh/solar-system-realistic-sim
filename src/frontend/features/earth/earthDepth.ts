@@ -117,8 +117,10 @@ export function createEarthDepth(
       orbitalClip = undefined;
     }
 
+    // Ship-scale clipping at GEO needs logarithmic depth to keep the terrain and clouds distinct.
     active = !failed && scale?.kmPerAu === AU_KM &&
-      (scale.distanceKm <= 2 * EARTH_RADIUS_KM || (active && scale.distanceKm < 2.5 * EARTH_RADIUS_KM));
+      ((approaching && Number.isFinite(nearLimitAu)) || scale.distanceKm <= 2 * EARTH_RADIUS_KM ||
+        (active && scale.distanceKm < 2.5 * EARTH_RADIUS_KM));
     if (!active && variants.size) restoreMaterials();
     const state = failed ? 'fallback' : active ? 'log' : 'orbital';
     if (canvas.dataset.earthDepth !== state) canvas.dataset.earthDepth = state;

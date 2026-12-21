@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { J2000_JD } from '../../../constants';
-import type { GuidanceInput, NavBody } from './guidance';
+import { FlightDirector, type GuidanceInput, type NavBody } from './guidance';
 import { MarsFlight } from './marsFlight';
 import { approachRadius, orbitTarget } from './orbitTarget';
 import { transfer } from './transfer';
@@ -71,6 +71,24 @@ describe('Transfer guidance', () => {
     const arrivalSq = closing ** 2 - 2 * order.acceleration * distance;
     expect(arrivalSq).toBeGreaterThan(0);
     expect(arrivalSq).toBeLessThanOrEqual(10_000 ** 2);
+  });
+
+  it('holds the braking leg as mass falls, but replans when the pilot requests a faster cruise', () => {
+    const input = flight();
+    const director = new FlightDirector(input.target, 'orbit');
+    input.position.x = input.target.centre.x - approachRadius(input.orbit) - 165e9;
+    input.velocity.x += 4e6;
+    input.bow.negate();
+    input.cruiseAccel = 50;
+    input.maxAccel = 49;
+    expect(director.update(input)?.phase).toBe('Braking');
+    input.maxAccel = 55;
+    expect(director.update(input)?.phase).toBe('Braking');
+    input.cruiseAccel = 55;
+    const order = director.update(input);
+    expect(order?.direction.x).toBeCloseTo(1);
+    expect(order?.acceleration).toBe(0);
+    expect(director.phase).toBe('Aligning');
   });
 
   it('budgets both powered legs on distant routes', () => {

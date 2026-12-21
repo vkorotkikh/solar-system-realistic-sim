@@ -51,6 +51,18 @@ describe('shared Earth depth', () => {
     expect(camera.projectionMatrix).toEqual(initialProjection);
   });
 
+  it('keeps depth precision across the hull, clouds and surface at GEO', () => {
+    const { camera, depth } = setup();
+    const geo = earthScaleAtKm(42164, R / AU_KM);
+    const shipNear = .068 / AU_KM;
+    depth.update(geo, undefined, Infinity, shipNear);
+    expect(camera.near).toBe(shipNear);
+    expect(depth.active).toBe(true);
+    depth.update(geo);
+    expect(depth.active).toBe(false);
+    expect(camera.near).toBeGreaterThan(shipNear);
+  });
+
   it('sets the near plane from clearance in displayed km, preserving closer satellites and the Sun', () => {
     const { camera, depth } = setup();
     const orbital = earthScaleAtKm(20 * R, 0.0335);
