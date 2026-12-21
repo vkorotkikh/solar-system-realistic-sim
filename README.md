@@ -499,8 +499,12 @@ Each wing carries four forward-facing launchers and six rotary point-defense can
 Each ship starts coasting 1,000 km above Mars at about 3.124 km/s.
 **Switch ship** opens the selector during flight. Choosing another ship starts
 a fresh orbit. **Reset orbit** keeps your current ship. **End flight** returns
-to the full fleet. The water gauge tracks propellant expelled for thrust.
-The simulation models fusion as a power source without tracking reactor fuel.
+to the full fleet.
+
+The fleet uses **CO₂ collected from the Martian atmosphere** as propellant.
+The gauge tracks the supply for the main drives, braking engines and steering
+jets. The fusion reactors use deuterium extracted from water. The simulation
+omits reactor fuel consumption.
 
 **Inspect the ships.** Choose a ship under **3D cutaways** in the fleet list,
 or use **3D explorer** and **Cutaway** during flight. Each opens a new tab.
@@ -538,7 +542,7 @@ zero speed if left on. Autopilot uses a flip and the main drives for planned sto
 
 **Manual flight**
 
-1. Keep **Prograde** selected and choose **0.38 g**. Watch speed, altitude and water flow.
+1. Keep **Prograde** selected and choose **0.38 g**. Watch speed, altitude and CO₂ flow.
 2. Choose [**Orbit map**](http://127.0.0.1:5173/?flight=hyperion&view=map) to see the orange track relative to Mars. The cyan arrow shows the direction of travel. **Follow ship** returns to the hull.
 3. Select **Coast**, choose **Retrograde** and wait for **Turn remaining** to reach zero before burning to slow down. Thrust follows the bow even during a turn.
 4. For manual aim, focus the 3D scene and use **WASD** for pitch and yaw and **Q/E** for roll in 5° steps. **X** cuts thrust. The panel has the same controls for touch.
@@ -552,9 +556,13 @@ cover the moving reference frame, orbital capture and the difference between
 requested acceleration and delivered thrust. The standalone HTML guide includes
 a burn calculator and the reactor and nozzle cooling curves. With full tanks
 Hyperion can hold 15 g for 24 simulation hours under the fictional drive assumptions.
-In live flight the fleet gets ten times the drive impulse per kilogram of water used
-by the baseline calculator. At departure, Hyperion uses about 4.95 kg/s at 0.38 g.
-Steering jets, drive power and cooling keep their original ratings.
+
+The fleet uses a fictional **10× propellant economy**. For a given impulse,
+the main drives, Hyperion’s shoulder brakes and the reaction control system
+(RCS) use one tenth of the CO₂ implied by the 32,000 km/s jet speed. The
+shipyard, burn calculator and Hyperion mission planner use the same rule.
+Power and cooling calculations still use the jet speed. At departure,
+Hyperion’s main drives use about 4.95 kg/s at 0.38 g.
 
 Flight uses true scale and the simulator clock, initially at 60×. Hidden tabs
 skip elapsed time. A long foreground stall contributes at most one real
@@ -564,7 +572,7 @@ date. **End flight** restores the previous speed and scale. **Jump to now** chan
 solar date and recalculates the surrounding gravity field. Each craft keeps
 its position and velocity relative to Mars, or to the destination during local
 approach and orbit. The local track and flight clock stay intact. Skipped dates consume
-no water and add no motion. The [shipyard notes](backend/shipyard/Martian/battlecruiser-heavy-v3/README.md#simulator-flight)
+no propellant and add no motion. The [shipyard notes](backend/shipyard/Martian/battlecruiser-heavy-v3/README.md#simulator-flight)
 describe the fictional drive and physics assumptions.
 
 #### Launch the corvette
@@ -596,7 +604,7 @@ Select **Board Hyperion · Decks & hangar** during flight. In **Deck stack**, se
 | [Catwalk](http://127.0.0.1:5173/?flight=hyperion&aboard=catwalk) | Look across the level boarding bridge from gallery 08 to Kite’s airlock on Deck 03. |
 | [Kite](http://127.0.0.1:5173/?flight=hyperion&aboard=kite) | Explore the [65 m corvette](backend/shipyard/Martian/battlecruiser-heavy-v3/views/kite.png). Select one of ten decks to preview the central lift there or switch to the intact hull. |
 
-**Return to flight** or **Esc** restores the outside view of the same ship. Time, position, water, heat and hangar state carry through.
+**Return to flight** or **Esc** restores the outside view of the same ship. Time, position, remaining CO₂, heat and hangar state carry through.
 
 ### Display options
 
@@ -739,7 +747,8 @@ The backend provides direct-transfer and multi-leg gravity-assist planning, incl
 
 **Mission vehicle** selects the backend's default stages, Starship or Hyperion for
 **Mission plan**. Planning estimates an impulsive burn budget from full tanks.
-It leaves live flight and its current water supply unchanged.
+Hyperion uses the same 10× propellant economy as in flight. The plan leaves
+the ship’s current propellant supply unchanged.
 
 ### Mission planner API
 

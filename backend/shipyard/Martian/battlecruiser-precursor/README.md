@@ -63,20 +63,27 @@ starts a fresh Mars orbit. **End flight** returns to the full list.
 
 The flight model uses the hull length and nozzle positions from the shipyard.
 Other ratings are fictional estimates. Pavonis scales Hyperion’s dry mass and
-water capacity by (455/563)³, with 20% less thrust and reactor power per
+CO₂ capacity by (455/563)³, with 20% less thrust and reactor power per
 tonne of dry mass. Acheron retains the same plant and tankage as Pavonis.
 Its extra armor and turrets add an estimated 20% to dry mass and inertia,
 with unchanged balance.
 
-| Ship | Dry mass | Water propellant | Crew | Command limit |
+| Ship | Dry mass | CO₂ propellant | Crew | Command limit |
 | --- | ---: | ---: | ---: | ---: |
 | Pavonis | 142,519 t | 80,606 t | 1,224 | 12 g |
 | Acheron | 171,023 t | 80,606 t | 1,224 | 10 g |
 
-The drives and steering jets consume water as reaction mass. Live flight
-gives the main drives ten times the impulse per kilogram of water while
-keeping steering, reactor and cooling limits unchanged. Boarding, the Kite hangar and the firing
-range are exclusive to Hyperion.
+Both ships use CO₂ collected from the Martian atmosphere as reaction mass.
+The tanks assume an effective loading of 1,000 kg/m³. The fusion reactors
+use deuterium extracted from water. The model omits reactor fuel use.
+
+The fleet’s fictional [10× propellant economy](../battlecruiser-heavy-v3/README.md#propellant-use)
+applies to both the main drives and steering jets. At 0.38 g with full
+tanks and crew, the main drives draw about 2.60 kg/s on Pavonis and
+2.93 kg/s on Acheron. Power and cooling calculations use the physical
+jet speed of 32,000 km/s.
+
+Boarding, the Kite hangar and the firing range are exclusive to Hyperion.
 
 ## Inspect the ships
 
