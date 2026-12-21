@@ -1,3 +1,4 @@
+import { collarZ } from './stations.mjs';
 import { ExtrudeGeometry, Group, Mesh, Shape } from 'three';
 import { block, drum, loft, material } from './forms.mjs';
 
@@ -75,7 +76,7 @@ function flank(root, s, word) {
   }
 }
 
-function spine(parent, side) {
+function spine(parent, side, heavy) {
   const deck = new Group();
   if (side < 0) deck.rotation.z = Math.PI;
   parent.add(deck);
@@ -104,16 +105,17 @@ function spine(parent, side) {
     }
   } else {
     // A low dorsal docking collar over the approach trunk.
-    box('black', 0, 26, 187, 20, 1.1, 31);
+    const z = collarZ(heavy);
+    box('black', 0, 26, z, 20, 1.1, 31);
     for (const [y, r, f] of [[27,9,'plate'], [28,8,'oxide'], [29,7.5,'steel'], [29.3,6.4,'black'], [29.4,5.1,'plate']]) {
-      const ring = drum(deck, f, 0, y, 187, r, 1.1);
+      const ring = drum(deck, f, 0, y, z, r, 1.1);
       ring.rotation.x = -Math.PI/2;
     }
-    for (const t of sides) box('lamp', 0, 26.61, 187+t*12, 6, .19, .45);
+    for (const t of sides) box('lamp', 0, 26.61, z+t*12, 6, .19, .45);
   }
 }
 
-function shoulders(parent) {
+function shoulders(parent, heavy) {
   // A recessed central equipment belt under overlapping removable covers.
   for (const s of sides) {
     for (const t of sides) {
@@ -151,6 +153,8 @@ function shoulders(parent) {
       }
     }
   }
+  // The raised battery replaces the dorsal equipment ridge on Ascraeus.
+  if (heavy) return;
   loft(parent,'slate',[[250,0,25,8,1.5,1],[259,0,26.5,10,4.5,2],[307,0,26.5,10,4.5,2],[322,0,25,8,1.5,1]]);
   for (let i = 0; i < 4; i++) {
     const z = 265+i*12;
@@ -179,10 +183,10 @@ export function addHull(root, heavy = false) {
   }
   for (const s of sides) {
     flank(core, s, heavy ? 'ASCRAEUS' : 'PAVONIS');
-    spine(core,s);
+    spine(core, s, heavy);
   }
   const mantles = new Group();
   mantles.name = 'Forward shoulders';
   root.add(mantles);
-  shoulders(mantles);
+  shoulders(mantles, heavy);
 }

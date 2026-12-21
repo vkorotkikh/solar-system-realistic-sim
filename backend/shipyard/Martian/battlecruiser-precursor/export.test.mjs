@@ -126,28 +126,54 @@ test('both Pavonis rail bays open through the bow', () => {
   }
 });
 
-test('Ascraeus carries eight recessed tubes between the two halves of the bow', () => {
+test('Ascraeus carries four recessed tubes and two sensor heads between the two halves of the bow', () => {
   const upper = bounds(ascraeus.getObjectByName('Upper bow'));
   const lower = bounds(ascraeus.getObjectByName('Lower bow'));
   assert.ok(upper.max.x - upper.min.x >= 95);
   assert.ok(lower.max.x - lower.min.x < upper.max.x - upper.min.x);
-  for (const x of [-21, -15, -9, -3, 3, 9, 15, 21]) {
-    const lip = bowDepth(ascraeus, 'Missile bank', x + 2.45, 0);
+  for (const x of [-16, -6.5, 6.5, 16]) {
+    const lip = bowDepth(ascraeus, 'Missile bank', x + 3.65, 0);
     assert.ok(lip < Math.min(upper.max.z, lower.max.z));
     assert.ok(lip - bowDepth(ascraeus, 'Missile bank', x, 0) > 6);
   }
+  for (const y of [2.92, -2.12]) {
+    assert.ok(bowDepth(ascraeus, 'Missile bank', 0, y) > 456 * axialScale);
+  }
 });
 
-test('the second tier sits on the armored hump with no exposed bridge', () => {
+test('the raised battery extends to the former docking collar and clears the first turret', () => {
   const hump = ascraeus.getObjectByName('Superstructure');
-  assert.equal(fromAbove(hump, 0, 348)?.point.y, 50);
+  assert.equal(fromAbove(hump, 0, 297)?.point.y, 50);
   assert.equal(bounds(hump).max.y, 50);
-  assert.ok(bounds(ascraeus.getObjectByName('Dorsal 1')).max.z < lengthM - 25);
+  assert.equal(bounds(hump).min.z, 187 * axialScale);
+  assert.ok(bounds(hump).max.z < bounds(ascraeus.getObjectByName('Dorsal 1')).min.z);
+  for (const [ship, z] of [[ascraeus, 157], [pavonis, 187]]) {
+    const collar = fromAbove(ship, 0, z);
+    assert.equal(collar.object.parent.name, 'Armored keel');
+    assert.ok(collar.point.y > 29);
+  }
+  // The old side walls stood above the lower rails. Check the whole
+  // upper jaw, including both flanks, against the undersides of the guns.
+  assert.ok(bounds(ascraeus.getObjectByName('Upper bow')).max.y < 34);
+  for (const [name, support, y, z] of [
+    ['Dorsal 1', 'Upper bow', 30, 348],
+    ['Dorsal 2', 'Superstructure', 50, 297],
+    ['Ventral 1', 'Lower bow', -27, 352],
+  ]) {
+    const turret = ascraeus.getObjectByName(name);
+    assert.deepEqual(turret.position.toArray(), [0, y, z]);
+    for (const [dx, dz] of [[0,-9], [0,9], [-9,0], [9,0]]) {
+      const sign = Math.sign(y);
+      const ray = new Raycaster(new Vector3(dx, y + sign, (z + dz) * axialScale), new Vector3(0, -sign, 0));
+      const [seat] = ray.intersectObject(ascraeus.getObjectByName(support));
+      assert.equal(seat?.point.y, y, name + ' requires a flat seat');
+    }
+  }
 });
 
 test('three compact Ascraeus turrets each have two unobstructed rail channels', () => {
   for (const [part, y, muzzle] of [
-    ['Dorsal 1', 36.5, 434], ['Dorsal 2', 56.5, 387], ['Ventral 1', -32.5, 440],
+    ['Dorsal 1', 36.5, 387], ['Dorsal 2', 56.5, 336], ['Ventral 1', -33.5, 391],
   ]) {
     for (const x of [-4.5, 4.5]) {
       const gap = bowDepth(ascraeus, part, x, y);

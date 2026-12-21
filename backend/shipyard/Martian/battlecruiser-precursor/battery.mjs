@@ -1,3 +1,4 @@
+import { forwardZ, raisedZ, ventralZ } from './stations.mjs';
 import { Group } from 'three';
 import { block, drum, loft } from './forms.mjs';
 
@@ -107,7 +108,7 @@ export function addBattery(root) {
   housing(mount);
   for (const x of [-4.5, 4.5]) railgun(mount, x);
 
-  const stations = [['Dorsal 1', 30, 395], ['Dorsal 2', 50, 348], ['Ventral 1', -26, 401]];
+  const stations = [['Dorsal 1', 30, forwardZ], ['Dorsal 2', 50, raisedZ], ['Ventral 1', -27, ventralZ]];
   for (const [name, y, z] of stations) {
     const turret = mount.clone();
     turret.name = name;

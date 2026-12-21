@@ -2,6 +2,7 @@ import {
   BoxGeometry, Color, CylinderGeometry, DoubleSide, Group, InstancedMesh,
   Matrix4, MeshStandardMaterial, SphereGeometry, TorusGeometry,
 } from 'three';
+import { bowTubes, collarZ, forwardZ, shoulderOffset, ventralZ } from './stations.mjs';
 import { axialScale, lengthM } from './model.mjs';
 
 // Viewer only. Work in the same 463-unit space as the keel. Convert the flight
@@ -47,6 +48,7 @@ function assemble(parent, name, draw) {
     group.add(mesh);
   }
   parent.add(group);
+  return group;
 }
 
 // A clear passage around the twin lift connects both cross-corridors. Deck
@@ -302,9 +304,8 @@ function coolant({ can, hoop, ball }) {
   for (let z = 100; z <= 172; z += 9) can(copper, 0, 0, z, 4.65, 2.4);
 }
 
-function transfer({ box, can }) {
-  // Between the dorsal docking collar at 187 and the paired flank locks at
-  // 210, provide a cargo trunk with staging galleries clear of the doors.
+function transfer({ box, can }, heavy) {
+  // Staging galleries flank the two cargo locks at station 210.
   can(dark, 0, 0, 201, 4, 50);
   for (const s of sides) {
     box(iron, s * 15, 0, 210, 23, 17, 18);
@@ -320,8 +321,17 @@ function transfer({ box, can }) {
       }
     }
   }
-  box(steel, 0, 12.5, 187, 5.9, 21, 9);
-  for (let y = 5; y < 24; y += 3) box(copper, 0, y, 187, 6, .8, 9.2);
+  const z = collarZ(heavy);
+  // On Ascraeus, pass between the coolant tanks above the axial conduit
+  // and turn forward into the cargo bay behind the docking collar.
+  if (heavy) {
+    box(steel, 0, 8, (z + 187) / 2, 5.9, 6, 187 - z);
+    box(steel, 0, 5, 187, 5.9, 12, 6);
+    box(steel, 0, 15, z, 5.9, 20, 9);
+  } else {
+    box(steel, 0, 12.5, z, 5.9, 21, 9);
+  }
+  for (let y = 5; y < 24; y += 3) box(copper, 0, y, z, 6, .8, 9.2);
 }
 
 function framing({ box }) {
@@ -389,19 +399,16 @@ function upperBattery({ box, can }) {
 
 function weapons({ can, box, hoop }, heavy) {
   if (heavy) {
-    // The eight feed paths occupy the waist between the two armored jaws.
-    for (let i = -3.5; i <= 3.5; i++) {
-      const x = i * 5.5;
-      can(iron, x, 0, 391, 2.42, 112);
-      for (let z = 339; z <= 443; z += 13) hoop(copper, x, 0, z, 2.47);
+    for (const x of bowTubes) {
+      can(iron, x, 0, 391.5, 3.1, 113);
+      for (let z = 339; z <= 443; z += 13) hoop(copper, x, 0, z, 3.17);
     }
     for (const y of [17, -15]) {
-      const stations = y > 0 ? [348, 395] : [401];
-      for (const z of stations) {
-        // Turret trunks run across the thrust axis.
-        box(iron, 0, y, z, 15, 14, 14);
-        for (const d of [-5, -2, 2, 5]) box(copper, 0, y, z + d, 15.8, 11, 1.75);
-      }
+      // The raised turret has its own trunk above the pressure decks.
+      const seat = y > 0 ? forwardZ : ventralZ;
+      box(iron, 0, y, seat, 15, 14, 14);
+      box(steel, 0, y > 0 ? 26.5 : -24, seat, 14, 5, 13);
+      for (const d of [-5, -2, 2, 5]) box(copper, 0, y, seat + d, 15.8, 11, 1.75);
       for (const x of [-17, -11, 11, 17]) {
         can(steel, x, y, 392, 2.6, 112);
         for (let z = 343; z < 446; z += 12) hoop(iron, x, y, z, 2.68);
@@ -424,21 +431,21 @@ function weapons({ can, box, hoop }, heavy) {
 }
 
 export function makeInterior(shipName) {
+  const heavy = shipName === 'Ascraeus';
   const interior = new Group();
   interior.name = shipName + ' interior';
   assemble(interior, 'Keel frames', framing);
   assemble(interior, 'Reactor and containment', reactor);
   assemble(interior, 'Drive plant and water tanks', drives);
   assemble(interior, 'Coolant reservoirs', coolant);
-  assemble(interior, 'Docking and cargo transfer', transfer);
+  assemble(interior, 'Docking and cargo transfer', parts => transfer(parts, heavy));
   assemble(interior, 'Wing magazines and launcher feeds', wingBays);
   assemble(interior, 'Pressure decks and twin lifts', pressureShell);
   assemble(interior, 'Crew quarters · 204 berths per deck', quarters);
   assemble(interior, 'Galley and mess', mess);
   assemble(interior, 'Operations', operations);
   assemble(interior, 'Stores and equipment', stores);
-  const heavy = shipName === 'Ascraeus';
-  if (heavy) assemble(interior, 'Elevated turret trunk and cooling bus', upperBattery);
+  if (heavy) assemble(interior, 'Elevated turret trunk and cooling bus', upperBattery).position.z = shoulderOffset;
   assemble(interior, heavy ? 'Bow magazines and turret feeds' : 'Forward rail feeds', parts => weapons(parts, heavy));
   return interior;
 }

@@ -1,5 +1,8 @@
-import { ExtrudeGeometry, Group, LatheGeometry, Mesh, Shape, Vector2 } from 'three';
-import { block, loft, material } from './forms.mjs';
+import {
+  CubicBezierCurve3, ExtrudeGeometry, Group, LatheGeometry, Mesh, Shape, TubeGeometry, Vector2, Vector3,
+} from 'three';
+import { block, drum, loft, material } from './forms.mjs';
+import { bowTubes } from './stations.mjs';
 
 const sides = [-1, 1];
 
@@ -16,52 +19,35 @@ function pennant(parent) {
   plate('edge', [[0, -4.7], [2.9, -5.9], [-2.9, -5.9]]);
 }
 
-// A horseshoe of sloped armor protects the front ring. The side walls rise
-// almost to the turret roof, but the center lip drops below both rail pairs.
-function hood(upper) {
-  loft(upper, 'plate', [
-    [411, 0, 29.5, 20, 1.3, .8], [416, 0, 30.6, 22, 2, 1.1],
-    [424, 0, 30.6, 22, 2, 1.1], [452, 0, 25.1, 24, 1.5, 1],
-  ]);
+// Low removable covers along the foredeck leave both sides of the first
+// ring open. The two banks meet at a recessed centerline service chase.
+function foredeck(upper) {
   for (const s of sides) {
-    loft(upper, 'slate', [
-      [366, s*20.5, 33.4, 2.5, 5.3, 2],
-      [379, s*21.5, 34.3, 3.5, 6, 2.8],
-      [400, s*24, 33.7, 6, 5.4, 3.8],
-      [422, s*24, 31.3, 6, 3.4, 2.4],
-      [448, s*23, 27, 5, 1.5, 1],
-    ]);
-    // Three separate glacis plates step down toward the bow.
-    loft(upper, 'plate', [
-      [368, s*21, 37.5, 2, 1.5, .95],
-      [379, s*21.5, 38.7, 3.4, 2.4, 1.98],
-      [389, s*22.7, 38, 4.6, 2.47, 2.19],
-    ]);
-    loft(upper, 'steel', [
-      [389.4, s*22.7, 38, 4.6, 2.47, 2.19],
-      [400, s*24, 37.5, 5.9, 2.44, 2.12],
-      [413, s*24, 34.4, 5.9, 2.76, 2.25],
-    ]);
-    loft(upper, 'plate', [
-      [413.4, s*24, 34.3, 5.9, 2.76, 2.25],
-      [422, s*24, 32.5, 5.9, 2.9, 2.35],
-      [444, s*23, 28.4, 5, 1.45, 1.14],
-    ]);
-    // Retaining pins and a paired warning band at the break in the armor.
-    for (const z of [394, 396]) {
-      block(upper, 'oxide', s*23.5, 39.95+(400-z)*.05, z, 5.5, .26, 1.34).rotation.x = .05;
+    for (const [index, z] of [371, 391, 411, 431].entries()) {
+      const x = s*11.5;
+      block(upper, 'black', x, 29.96, z, 19.8, .4, 19.64);
+      loft(upper, index === 1 || index === 2 ? 'plate' : 'steel', [
+        [z-9.56, x, 30.1, 9.64, .22, .17],
+        [z-7.86, x, 30.46, 9.64, .61, .56],
+        [z+7.86, x, 30.46, 9.64, .61, .56],
+        [z+9.56, x, 30.1, 9.64, .22, .17],
+      ]);
+      const vent = s < 0 ? index === 2 : index === 1;
+      if (vent) {
+        block(upper, 'black', x, 31.1, z, 14, .26, 13);
+        for (let i = -3; i <= 3; i++) {
+          block(upper, 'steel', x, 31.42, z+i*1.69, 13.12, .57, 1.13).rotation.x = -.36;
+        }
+      } else {
+        block(upper, 'slate', s*16, 31.08, z, 6.38, .23, 13.4);
+        block(upper, 'steel', s*16, 31.22, z, 5.85, .23, 12.77);
+        for (const k of [-1, 1]) block(upper, 'edge', s*16, 31.39, z+k*4.5, 3, .17, .61);
+      }
+      if (index === 0 || index === 3) {
+        block(upper, index === 0 ? 'oxide' : 'cream', s*6, 31.1, z, 6, .18, 2.17);
+      }
     }
-    for (const z of [403, 407, 411]) {
-      block(upper, 'black', s*30, 33.5-(z-403)*.18, z, .55, 2.02, 3);
-      block(upper, 'edge', s*30.3, 33.5-(z-403)*.18, z, .19, 1.13, 1.5);
-    }
-    block(upper, 'slate', s*4.5, 32.59, 420, 5.4, .33, 7.86);
-    for (let n = -2; n <= 2; n++) {
-      block(upper, 'steel', s*4.5, 32.77, 420+n*1.52, 4.8, .29, .92);
-    }
-    loft(upper, 'steel', [
-      [424, s*13, 32.5, 3.5, .5, .3], [445, s*13, 28, 3.5, .5, .3],
-    ]);
+    block(upper, 'slate', s*.7, 30.16, 400, .96, .48, 79);
   }
 }
 
@@ -75,14 +61,16 @@ function upperBow(upper) {
     [451, 0, 16, 46, 10, 5],
     [461, 0, 14, 38, 8, 4],
   ]);
-  // Continuous flat bed for the upper works and the leading turret.
+  // Slope back into the keel aft of the ring. Keep the full seat flat
+  // across the joint between the armored shoulders and the split bow.
   loft(upper, 'slate', [
-    [345, 0, 26.5, 23, 1, .7], [348, 0, 29, 23, 1, .7],
-    [438, 0, 29, 23, 1, .7], [443, 0, 27, 23, 1, .7],
+    [326, 0, 24.5, 16, 1.5, 1], [336, 0, 26, 19, 4, 2],
+    [360, 0, 26, 23, 4, 2], [437, 0, 28, 23, 2, 1],
+    [442, 0, 27, 23, 2, 1],
   ]);
   loft(upper, 'black', [[460, 0, 14, 8, 7.6, 2], [462.85, 0, 14, 7, 7, 2]]);
   pennant(upper);
-  hood(upper);
+  foredeck(upper);
 
   for (const s of sides) {
     const panel = (finish, x, y, z, w, h, l) => block(upper, finish, s*x, y, z, w, h, l);
@@ -157,7 +145,8 @@ function lowerBow(lower) {
     [428, 0, -15.5, 30, 9.5, 5], [457, 0, -13, 27, 7, 3],
   ]);
   loft(lower, 'plate', [
-    [362, 0, -24, 18, 1.1, .8], [370, 0, -25, 18, 1, .8],
+    [328, 0, -24, 15, 1.7, 1], [339, 0, -24.5, 18, 2.5, 1.5],
+    [365, 0, -24.5, 18, 2.5, 1.5], [370, 0, -25, 18, 1, .8],
     [428, 0, -25, 18, 1, .8], [435, 0, -22.8, 18, 1, .8],
   ]);
   for (const s of sides) {
@@ -186,36 +175,120 @@ function lowerBow(lower) {
 function missileBank(bank) {
   loft(bank, 'black', [
     [335, 0, 0, 28, 15, 1], [348, 0, 0, 22, 8, 1],
-    [428, 0, 0, 22, 8, 1], [448, 0, 0, 25.5, 7, 1],
+    [428, 0, 0, 22, 8, 1], [448, 0, 0, 23, 7, 1],
   ]);
   for (const s of sides) {
-    for (let i = 0; i < 5; i++) {
-      const z = 356 + i*16;
-      block(bank, 'steel', s*22.5, 0, z, 1.9, 12.5, 15.55);
-      block(bank, 'black', s*23.4, 0, z, .7, 9.5, 14.8);
-      block(bank, 'plate', s*23.7, 0, z-7.5, 3.2, 13, 1.4);
-      for (const y of [-2.4, 0, 2.4]) block(bank, 'slate', s*23.8, y, z, .6, 1.45, 13.5);
-    }
-    block(bank, 'steel', s*25, 0, 451, 2, 12.3, 9.5);
-    for (const y of [-4, 4]) {
-      block(bank, 'slate', s*12.2, y, 450.7, 24.2, 2.3, 5.8);
-      for (const x of [3, 9, 15, 21]) block(bank, 'hot', s*x, y, 453.6, 1.1, .27, .23);
-    }
+    gallery(bank, s);
+    manifold(bank, s);
   }
+  optics(bank);
 
-  // Turn the collar, rim and inner wall separately for a sharp edge at each lip.
+  // Turn each barrel back down its bore, leaving the black bulkhead visible.
   function sleeves(finish, profile) {
-    const shape = new LatheGeometry(profile.map(([r, z]) => new Vector2(r, z)), 16, Math.PI/16);
+    const shape = new LatheGeometry(profile.map(([r, z]) => new Vector2(r, z)), 20, Math.PI/20);
     shape.rotateX(Math.PI/2);
-    for (let x = -21; x <= 21; x += 6) {
+    for (const x of bowTubes) {
       const mesh = new Mesh(shape, material(finish));
       mesh.position.x = x;
       bank.add(mesh);
     }
   }
-  sleeves('steel', [[2.74, 448], [2.74, 453], [2.95, 453.5], [2.95, 454.6]]);
-  sleeves('edge', [[2.95, 454.6], [2.64, 455], [2.25, 455]]);
-  sleeves('black', [[2.25, 455], [2.05, 454.3], [2.05, 448]]);
+  sleeves('plate', [[4, 448], [4, 450.2], [3.8, 450.5], [3.8, 453]]);
+  sleeves('oxide', [[3.8, 452.6], [4.21, 453], [4.21, 454.2]]);
+  sleeves('edge', [[4.21, 454.2], [3.95, 455], [3.31, 455]]);
+  sleeves('black', [[3.31, 455], [3.1, 454.4], [3.1, 448]]);
+}
+
+// Exposed frames bridge the armor. The paired pipes stand off the bulkhead
+// on split clamps so the diagonal webs and the cable trays show behind them.
+function gallery(bank, s) {
+  for (let i = 0; i < 6; i++) {
+    const z = 351 + 16*i;
+    block(bank, 'slate', s*23, 0, z+7.8, 2.5, 11.7, 15.3);
+    block(bank, 'steel', s*24.5, 0, z+8, 1.6, 1.56, 18).rotation.x = (i%2 ? 1 : -1)*.61;
+    block(bank, 'plate', s*24.8, 0, z, 6, 13.4, 1.15);
+    block(bank, 'black', s*27.5, 0, z, 1.4, 9.5, 2.1);
+    block(bank, 'edge', s*28, 0, z, 1.2, 8, .86);
+    for (const t of sides) {
+      block(bank, 'steel', s*25, t*5.11, z+7.3, 2.8, 1.35, 15.66);
+      block(bank, 'edge', s*26.4, t*5.11, z+7.3, .36, .41, 14.8);
+    }
+    if (i%2 === 0) {
+      block(bank, 'slate', s*26.7, 0, z+8, 4.6, 9.8, 4.3);
+      block(bank, 'plate', s*29, 0, z+8, .7, 8.75, 3.59);
+      for (const y of [-2, 0, 2]) block(bank, 'black', s*29.36, y, z+8, .25, 1, 2.62);
+      block(bank, 'lamp', s*29.45, 3.58, z+8, .26, .35, 1.9);
+    }
+  }
+  // A smaller return line runs from the aft junction back into the riser.
+  block(bank, 'steel', s*25, 0, 345, 5, 5.3, 3.8);
+  drum(bank, 'oxide', s*26.3, 0, 395, .55, 100, 8);
+  drum(bank, 'steel', s*26.3, 0, 445, .85, 1.12, 8);
+  elbow(bank, 'oxide', s*26.3, 0, 449.5, .55);
+  for (const t of sides) {
+    const x = s*27.6, y = t*2.43;
+    const finish = t > 0 ? 'edge' : 'plate';
+    drum(bank, finish, x, y, 395, 1.16, 100, 10);
+    loft(bank, 'steel', [
+      [339, s*24, y, 2, 2, .7], [345, x, y, 1.8, 1.8, .7], [348, x, y, 1.8, 1.8, .7],
+    ]);
+    for (let i = 0; i < 6; i++) {
+      const z = 351 + 16*i;
+      drum(bank, 'steel', x, y, z, 1.57, 2.77, 10);
+      drum(bank, i%2 ? 'cream' : 'oxide', x, y, z, 1.61, 1.23, 10);
+    }
+    elbow(bank, finish, x, y, 452.8, 1.16);
+    drum(bank, 'steel', x, y, 445, 1.48, 1.4, 10);
+    drum(bank, 'oxide', s*24.3, y, 452.46, 1.54, 1.16, 10).rotation.y = s*1.33;
+  }
+}
+
+// The tangent at each end meets the adjoining straight pipe or its socket.
+function elbow(bank, finish, x, y, z, radius) {
+  const s = Math.sign(x);
+  const bend = new CubicBezierCurve3(
+    new Vector3(x, y, 445), new Vector3(x, y, z-1.8),
+    new Vector3(x-s*1.6, y, z), new Vector3(s*21, y, z),
+  );
+  bank.add(new Mesh(new TubeGeometry(bend, 8, radius, 10), material(finish)));
+}
+
+function manifold(bank, s) {
+  // Forward risers feed two transverse pipes above and below the four mouths.
+  loft(bank, 'steel', [
+    [447, s*21.9, 0, 1.57, 6.3, .75], [455, s*21.9, 0, 1.57, 5.8, .75],
+  ]);
+  block(bank, 'slate', s*21.9, 0, 455, 2.45, 9.9, .56);
+  block(bank, 'edge', s*21.9, 0, 455.26, .83, 6.2, .34);
+  for (const t of sides) {
+    const y = t*5.12;
+    drum(bank, 'plate', s*11.7, y, 453.21, .68, 20, 10).rotation.y = Math.PI/2;
+    for (const x of [3.6, 18.9]) {
+      drum(bank, 'cream', s*x, y, 453.21, .86, .87, 10).rotation.y = Math.PI/2;
+    }
+    block(bank, 'plate', s*11.25, t*4.34, 451.5, 2.62, 3.64, 7.12);
+    block(bank, 'black', s*11.25, t*4.37, 455, 2.13, 2.61, .57);
+    for (const offset of [-.47, .47]) {
+      block(bank, t > 0 ? 'lamp' : 'hot', s*11.25, t*4.37+offset, 455.29, 1.56, .31, .18);
+    }
+    block(bank, 'oxide', s*21.9, t*3.86, 455.28, 1.87, .84, .33);
+  }
+}
+
+// Two stepped sensor heads occupy the central gap between the inner pair.
+// The smaller lower aperture has a separate horizontal detector array.
+function optics(bank) {
+  loft(bank, 'slate', [[447, 0, 0, 2.33, 6.31, .67], [455, 0, 0, 2.15, 5.77, .64]]);
+  block(bank, 'black', 0, 0, 455, 3.85, 10.47, .59);
+  for (const [y, radius] of [[2.92, 1.88], [-2.12, 1.42]]) {
+    drum(bank, 'plate', 0, y, 455.32, radius, .8, 16);
+    drum(bank, 'edge', 0, y, 455.85, radius*.87, .46, 16);
+    drum(bank, 'black', 0, y, 456.09, radius*.72, .34, 16);
+    drum(bank, y > 0 ? 'ion' : 'hot', 0, y, 456.28, radius*.36, .23, 12, radius*.26);
+  }
+  block(bank, 'plate', 0, .25, 455.52, 3.67, .76, .89);
+  block(bank, 'oxide', 0, .25, 456, 2.3, .36, .29);
+  for (const x of [-1, 0, 1]) block(bank, 'edge', x, -4.37, 455.34, .64, .97, .48);
 }
 
 export function addHeavyBow(root) {

@@ -1,3 +1,4 @@
+import { shoulderOffset } from './stations.mjs';
 import { Group } from 'three';
 import { block, drum, loft } from './forms.mjs';
 
@@ -125,6 +126,8 @@ function cheek(root, s) {
 export function addSuperstructure(root) {
   const hump = new Group();
   hump.name = 'Superstructure';
+  // The aft slope starts at the former docking collar.
+  hump.position.z = shoulderOffset;
   root.add(hump);
   shoulder(hump);
   endCaps(hump);
