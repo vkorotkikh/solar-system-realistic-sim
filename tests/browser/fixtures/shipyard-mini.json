@@ -1,0 +1,85 @@
+{
+  "name": "Mini",
+  "subtitle": "Two-part ship for viewer tests",
+  "length": 12,
+  "radius": 2,
+  "tags": { "illustrative": "a shape for display; not sized" },
+  "groups": [["structure", "Structure"], ["engines", "Engines"]],
+  "materials": {
+    "steel": { "density": 7900, "colour": "#c9ced6", "note": "Illustrative" },
+    "carbon": { "density": 1800, "colour": "#71747a", "note": "Illustrative" }
+  },
+  "parts": [
+    {
+      "key": "hull",
+      "label": "Hull",
+      "group": "structure",
+      "material": "steel",
+      "tag": "illustrative",
+      "claims": [],
+      "thickness_mm": null,
+      "mass_kg": 1100,
+      "places": [[0, 0, 0, 0]],
+      "shown": true,
+      "opacity": 1,
+      "v": [
+        0.6, 0, 1,  0, 0.6, 1,  -0.6, 0, 1,  0, -0.6, 1,
+        2, 0, 2,  0, 2, 2,  -2, 0, 2,  0, -2, 2,
+        2, 0, 11,  0, 2, 11,  -2, 0, 11,  0, -2, 11,
+        0.6, 0, 12,  0, 0.6, 12,  -0.6, 0, 12,  0, -0.6, 12
+      ],
+      "f": [
+        0, 2, 1,  0, 3, 2,
+        0, 1, 5,  0, 5, 4,  1, 2, 6,  1, 6, 5,
+        2, 3, 7,  2, 7, 6,  3, 0, 4,  3, 4, 7,
+        4, 5, 9,  4, 9, 8,  5, 6, 10,  5, 10, 9,
+        6, 7, 11,  6, 11, 10,  7, 4, 8,  7, 8, 11,
+        8, 9, 13,  8, 13, 12,  9, 10, 14,  9, 14, 13,
+        10, 11, 15,  10, 15, 14,  11, 8, 12,  11, 12, 15,
+        12, 13, 14,  12, 14, 15
+      ]
+    },
+    {
+      "key": "nozzle-skirt",
+      "label": "Nozzle skirt",
+      "group": "engines",
+      "material": "carbon",
+      "tag": "illustrative",
+      "claims": [],
+      "thickness_mm": null,
+      "mass_kg": 100,
+      "places": [[0, 0, 0, 0]],
+      "shown": true,
+      "opacity": 1,
+      "v": [
+        0.5, 0, 0,  0, 0.5, 0,  -0.5, 0, 0,  0, -0.5, 0,
+        0.25, 0, 1,  0, 0.25, 1,  -0.25, 0, 1,  0, -0.25, 1
+      ],
+      "f": [
+        0, 2, 1,  0, 3, 2,
+        0, 1, 5,  0, 5, 4,  1, 2, 6,  1, 6, 5,
+        2, 3, 7,  2, 7, 6,  3, 0, 4,  3, 4, 7,
+        4, 5, 6,  4, 6, 7
+      ]
+    }
+  ],
+  "summary": {
+    "rows": [
+      { "group": "structure", "label": "Structure", "solids_kg": 1100, "budget_kg": 1100 },
+      { "group": "engines", "label": "Engines", "solids_kg": 100, "budget_kg": 100 }
+    ],
+    "length_m": 12,
+    "fleet_length_m": 12,
+    "com_m": 6,
+    "fleet_com_m": 6,
+    "total_solids_kg": 1200,
+    "total_budget_kg": 1200,
+    "findings": []
+  },
+  "figures": [],
+  "views": [
+    { "key": "ship", "label": "Whole ship", "target": [0, 0, 6], "eye": [-26, 6, 0], "cut": null, "note": "Hull and nozzle" }
+  ],
+  "surfaces": { "hull": { "kind": "panels", "axis_x": 0, "row": 1, "around": 8, "z0": 1 } },
+  "holes": {}
+}

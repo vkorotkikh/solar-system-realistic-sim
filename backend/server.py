@@ -422,7 +422,7 @@ class _RequestBodyLimitMiddleware:
 
 
 class _TrajectoryRateLimitMiddleware:
-    """Bound trajectory ingress by authenticated subject or validated peer."""
+    """Bound requests to a set of paths by authenticated subject or validated peer."""
 
     IDENTITY_MAX_BYTES = 255
 
@@ -432,9 +432,11 @@ class _TrajectoryRateLimitMiddleware:
         *,
         max_requests: int,
         window_seconds: float,
-        paths: set[str],
+        paths: set[str] | frozenset[str],
         max_identities: int = 4_096,
         clock=time.monotonic,
+        code: str = "trajectory_rate_limit_exceeded",
+        message: str = "Trajectory request rate limit exceeded; retry later.",
     ) -> None:
         self.app = app
         self.max_requests = max(1, int(max_requests))
@@ -442,6 +444,8 @@ class _TrajectoryRateLimitMiddleware:
         self.max_identities = max(1, int(max_identities))
         self.paths = frozenset(paths)
         self.clock = clock
+        self.code = code
+        self.message = message
         self._requests: OrderedDict[str, deque[float]] = OrderedDict()
         self._lock = threading.Lock()
 
@@ -498,8 +502,8 @@ class _TrajectoryRateLimitMiddleware:
                 headers={"Retry-After": str(retry_after)},
                 content={
                     "detail": {
-                        "code": "trajectory_rate_limit_exceeded",
-                        "message": "Trajectory request rate limit exceeded; retry later.",
+                        "code": self.code,
+                        "message": self.message,
                         "retryable": True,
                         "context": {
                             "maximumRequests": self.max_requests,
@@ -1427,6 +1431,7 @@ TRAJECTORY_INGRESS_PATHS = {
     "/planner/vehicle-check",
     "/planner/agent",
 }
+SHIPYARD_PAGE_PATHS = frozenset({"/shipyard/starship", "/shipyard/drover"})
 
 
 @app.exception_handler(Exception)
@@ -1485,6 +1490,14 @@ app.add_middleware(
     window_seconds=TRAJECTORY_RATE_LIMIT_WINDOW_SECONDS,
     max_identities=TRAJECTORY_RATE_LIMIT_MAX_IDENTITIES,
     paths=TRAJECTORY_INGRESS_PATHS,
+)
+app.add_middleware(
+    _TrajectoryRateLimitMiddleware,
+    max_requests=30,
+    window_seconds=60.0,
+    paths=SHIPYARD_PAGE_PATHS,
+    code="shipyard_rate_limit_exceeded",
+    message="Ship page request limit exceeded; retry later.",
 )
 app.add_middleware(
     NetworkSafeMethodBodyMiddleware,
@@ -3487,6 +3500,49 @@ def bodies():
         "type_counts": type_counts,
         "bodies": catalog,
     }
+
+
+_SHIPYARD_LOGGER = logging.getLogger("uvicorn.error").getChild("shipyard")
+# D16 keeps cold builds unlocked. Concurrent misses build identical pages independently,
+# and the last successful write wins. Fresh builds measured 2026-12-08 took 0.85 s and
+# about 245 MB extra for Starship, 2.5 s and 465 MB for Drover Heavy. A client's entire
+# 30-request allowance spent on simultaneous cold Drover builds could peak near 14 GB.
+_shipyard_page_cache: dict[str, tuple[int, bytes]] = {}
+
+
+@app.get("/shipyard/{ship}")
+def shipyard_page(ship: str) -> Response:
+    """Serve a standalone ship cutaway with scripts confined to an opaque origin."""
+    from shipyard import viewer
+
+    model = viewer.SHIPS.get(ship)
+    if model is None:
+        raise HTTPException(status_code=404, detail={
+            "code": "shipyard_unknown_ship",
+            "retryable": False,
+            "message": f"no ship named '{ship[:64]}'; ships: {', '.join(sorted(viewer.SHIPS))}",
+        })
+
+    try:
+        mtime = viewer.TEMPLATE.stat().st_mtime_ns
+        cached = _shipyard_page_cache.get(ship)
+        if cached is None or cached[0] != mtime:
+            started = time.perf_counter()
+            content = viewer.page(model).encode("utf-8")
+            _shipyard_page_cache[ship] = (mtime, content)
+            _SHIPYARD_LOGGER.info(
+                "shipyard: built the %s page (%d bytes in %.3f s)", ship, len(content), time.perf_counter() - started
+            )
+        else:
+            content = cached[1]
+    except Exception:
+        _SHIPYARD_LOGGER.exception("shipyard: building the %s page failed", ship)
+        raise
+    return Response(
+        content=content,
+        media_type="text/html; charset=utf-8",
+        headers={"Content-Security-Policy": "sandbox allow-scripts"},
+    )
 
 
 @app.get("/solar/capabilities")
