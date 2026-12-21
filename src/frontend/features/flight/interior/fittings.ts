@@ -5,6 +5,7 @@ import {
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { arsia } from '../vehicles';
 import { commandLevels, commandOffset, isCommandDeck } from './commandLayout';
 import { sheet } from './deck';
 import type { Obstacle } from './crew';
@@ -41,7 +42,7 @@ function instruments(deck: number, rooms: string[]) {
     ctx.fillText(room.toUpperCase(), 18, 35, 324);
     ctx.font = 'bold 16px monospace';
     ctx.fillStyle = '#ffad53';
-    ctx.fillText(`ARSIA / ${String(deck).padStart(2, '0')}.${'ABCDEFGH'[i]}`, 361, 33);
+    ctx.fillText(`${arsia.name.toUpperCase()} / ${String(deck).padStart(2, '0')}.${'ABCDEFGH'[i]}`, 350, 33, 144);
     const medical = deck === 17;
     ctx.lineWidth = 2;
     ctx.strokeStyle = '#73cdda';
@@ -189,7 +190,7 @@ function batches(deck: number) {
         map, color: map ? 0xffffff : 0x4592af, toneMapped: false,
       })));
     }
-    root.name = `Arsia deck ${deck} fittings`;
+    root.name = `${arsia.name} deck ${deck} fittings`;
     return { root, rooms, obstacles, berths };
   }
   return { kit, place, build };
@@ -679,7 +680,7 @@ function furnishRoom(place: ReturnType<typeof batches>['place'], i: number, port
 
 export function createFittings(number: number) {
   const deck = decks[number];
-  if (!deck) throw new RangeError('Arsia has decks 1 through 32');
+  if (!deck) throw new RangeError(arsia.name + ' has decks 1 through 32');
   const { place, build } = batches(number);
   const half = Math.PI / 8, c = Math.cos(half), s = Math.sin(half);
   deck.forEach(([, port, starboard = port], i) => {

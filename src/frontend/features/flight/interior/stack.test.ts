@@ -5,7 +5,7 @@ import { createStack } from './stack';
 
 const forward = new Vector3(0, 1, 0);
 
-describe('Arsia longitudinal section', () => {
+describe('Hyperion longitudinal section', () => {
   it('centres the annular floors outside the command hall on the 352 m station', () => {
     const {root, select} = createStack(ship.decks);
     select(16);

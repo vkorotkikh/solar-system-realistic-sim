@@ -6,6 +6,7 @@ import {
 import { cladding } from '../../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/cladding.mjs';
 
 import ship from '../../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/flight.json';
+import { arsia } from '../vehicles';
 import { AIRLOCK, PAD_Z } from './kiteSection';
 
 // Match the transverse plating template in arsia.py. Vertical and crew-scale
@@ -572,7 +573,7 @@ export function createBerth() {
 
 export function createHangar() {
   const root = new Group();
-  root.name = 'Arsia ventral hangar';
+  root.name = arsia.name + ' ventral hangar';
   const ceiling = roof();
   const far = sideWall();
   far.rotation.z = Math.PI / 2;
