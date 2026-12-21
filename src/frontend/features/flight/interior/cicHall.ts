@@ -1,15 +1,17 @@
+import { pods } from './cicPods';
+import { trussFootprints, walkFootprints } from './cicWalks';
 import { approachY } from './commandLayout';
 import type { Station } from './deck';
 
-// Local coordinates, looking from the lift along +X into the command hall.
-// The overhead, both crossings and all three pods share this one volume.
+// Local coordinates, looking from the lobby along +X into the command hall.
+// The overhead, both crossings, both pods and the CIC share this one volume.
 const sides = [-1, 1];
 const coal = 0x111a23, black = 0x080e14, navy = 0x1a252e, slate = 0x334654;
 const steel = 0x63808c, ice = 0xa7e0ee, oxide = 0xad3927;
 
 export function endWalls({ box, panel, rail, light }: Station) {
   // The three hatches are built separately at their respective floor heights.
-  box(6.34, 0, -.6, .2, 23.3, 1.2, coal);
+  box(6.34, 0, -.25, .2, 23.3, .5, coal);
   for (const deck of [14, 15, 16]) {
     const z = (16 - deck) * 3.5, entry = approachY(deck);
     if (z) box(6.34, 0, z - .08, .21, 23.3, .16, slate);
@@ -27,7 +29,7 @@ export function endWalls({ box, panel, rail, light }: Station) {
     }
   }
 
-  box(24, 0, 4.57, .18, 23.3, 11.54, black);
+  box(24, 0, 4.92, .18, 23.3, 10.84, black);
   for (let i = -5; i <= 5; i++) {
     const y = i * 2.06;
     for (let j = 0; j < 3; j++) {
@@ -38,27 +40,38 @@ export function endWalls({ box, panel, rail, light }: Station) {
       if ((i + j) % 3 === 0) light(23.78, y, z + 2.76, .035, .93, .041, ice);
       if (i % 2) box(23.82, y + .79, z + 1.44, .05, .056, .31, oxide);
     }
-    rail(23.82, y + .985, 4.54, .081, 11.2, .081, slate, Math.PI / 2);
+    rail(23.82, y + .985, 4.89, .081, 10.5, .081, slate, Math.PI / 2);
   }
 }
 
 // A low service space under the entrance grating. Leave the drop visible
 // between the beams, with unobtrusive guides along either side of the bridge.
 export function serviceFloor({ box, rail, light }: Station) {
-  box(15.17, 0, -1.285, 17.66, 23.3, .16, black);
+  box(15.17, 0, -.58, 17.66, 23.3, .16, black);
   for (let i = 0; i < 10; i++) {
     const x = 7.223 + 1.766 * i;
     for (let j = -6; j <= 6; j++) {
-      box(x, j * 1.78, -1.21, 1.74, 1.76, .02, (i + j) % 3 ? coal : navy);
+      box(x, j * 1.78, -.506, 1.74, 1.76, .02, (i + j) % 3 ? coal : navy);
     }
     for (const s of sides) {
-      box(x, s * 2.86, -1.027, .15, 1, .348, slate);
-      light(x, s * 2.86, -.84, .075, .186, .026, i % 3 ? ice : oxide);
+      box(x, s * 2.86, -.409, .15, 1, .182, slate);
+      light(x, s * 2.86, -.305, .075, .186, .026, i % 3 ? ice : oxide);
+    }
+  }
+  // Short bolted pedestals support the loop over the pressure floor.
+  for (const { x, y, dx, dy } of walkFootprints(16)) {
+    const bays = Math.ceil(Math.max(dx, dy) / 3.5);
+    for (let i = 0; i <= bays; i++) for (const side of sides) {
+      const t = i / bays - .5;
+      const px = x + (dx > dy ? t * (dx - .4) : side * (dx / 2 - .1));
+      const py = y + (dx > dy ? side * (dy / 2 - .1) : t * (dy - .4));
+      box(px, py, -.33, .122, .122, .29, steel);
+      box(px, py, -.47, .216, .216, .06, slate);
     }
   }
   for (const s of sides) {
     for (let j = 0; j < 4; j++) {
-      rail(15.15, s * (2.56 + .19 * j), -1.03, .162, 17.45, .162, j === 1 ? steel : slate, 0, Math.PI / 2);
+      rail(15.15, s * (2.56 + .19 * j), -.402, .162, 17.45, .162, j === 1 ? steel : slate, 0, Math.PI / 2);
     }
   }
 }
@@ -70,9 +83,11 @@ export function overheadClearance({ wall }: Station, deck: number) {
     wall(15.17, 0, 17.66, 23, 2.78);
     for (const side of sides) wall(15.17, 10.75 * side, 17.66, 1.7, 2.1);
   } else {
-    const above = deck === 16 ? 18.78 : 12.85;
-    wall((6.34 + above) / 2, approachY(deck - 1), above - 6.34, 2.1, 3);
-    wall(above, 0, 1.9, 22.8, 3);
+    for (const { x, y, dx, dy } of walkFootprints(deck - 1)) wall(x, y, dx, dy, 3.3);
+    for (const { x, y, dx, dy } of trussFootprints(deck - 1)) wall(x, y, dx, dy, 3);
+    if (deck === 16) for (const { front, back, y } of pods) {
+      wall((front + back) / 2, y, back - front, 5.6, 3.34);
+    }
   }
   const entry = approachY(deck);
   for (const s of sides) {

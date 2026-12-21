@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { front, landing, lobby, rear } from './cic';
 import { commandOffset } from './commandLayout';
 import type { Obstacle } from './crew';
 import { roomSpawn } from './squareRooms';
@@ -22,7 +23,7 @@ function deckChart(ctx: CanvasRenderingContext2D, [white, gold, red, peach]: str
   ctx.lineWidth = .24;
   ctx.strokeStyle = wall;
   ctx.strokeRect(-6.7, -15.4, 30.8, 30.8);
-  ctx.strokeRect(6.34, -11.65, 17.76, 23.3);
+  ctx.strokeRect(lobby, -11.65, 24.1 - lobby, 23.3);
 
   function room(i: number, x: number, width: number, height: number, color: string) {
     const { y } = roomSpawn(i);
@@ -36,11 +37,11 @@ function deckChart(ctx: CanvasRenderingContext2D, [white, gold, red, peach]: str
   }
   // Signed widths put each hatch on the lobby side of the room.
   for (let i = 2; i <= 6; i++) room(i, 2.25, -8.95, 6.1, i === 4 ? gold : wall);
-  for (const i of [1, 7]) room(i, 6.34, 17.76, 3.75, wall);
-  room(0, 13.175, 6.645, 9.2, white);
-  ctx.strokeStyle = ctx.fillStyle = white;
-  ctx.strokeRect(6.34, -1.105, 6.835, 2.21);
-  ctx.fillRect(6.1, -1, .48, 2);
+  for (const i of [1, 7]) room(i, lobby, 24.1 - lobby, 3.75, wall);
+  room(0, front, rear - front, 9.2, white);
+  ctx.strokeRect(landing, -6.9, 23.75 - landing, 13.8);
+  ctx.strokeRect(lobby, -1.1, landing - lobby, 2.2);
+  for (const x of [lobby, rear]) ctx.fillRect(x - .24, -1, .48, 2);
   for (const s of sides) {
     ctx.fillStyle = s > 0 ? red : peach;
     ctx.fillRect(2.75, -s * 14.4 - .7, 3.09, 1.4);
@@ -61,7 +62,7 @@ function charts() {
   const titles = ['RANGE  /  CONTACTS', 'COMMAND  /  DECK 16', 'MARS  /  PHOBOS', 'MARS  /  DEIMOS'];
   // MAR099 semi-major axes and rounded periods from src/data/moons.json.
   const legends = [
-    ['Arsia', 'Echo', 'Talon', 'Vega'], ['Tactical plot', 'Intelligence', 'Lift A', 'Lift B'],
+    ['Arsia', 'Echo', 'Talon', 'Vega'], ['Tactical plot', 'Fleet command', 'Lift A', 'Lift B'],
     ['Mars', 'Phobos', '9 375 km', '7 h 39 min'], ['Mars', 'Deimos', '23 457 km', '30 h 18 min'],
   ];
   titles.forEach((title, i) => {
@@ -178,10 +179,9 @@ export function addCicStations(root: Group, obstacles: Obstacle[]): void {
   }
 
   // Local +Y points outboard. The two banks face each other across a clear axial aisle.
-  function mount(side: number, x: number, y: number, hx: number, hy: number) {
-    const angle = side > 0 ? 0 : Math.PI;
-    obstacles.push({ x, y: side * y, angle, hx, hy });
-    frame.makeRotationZ(angle).setPosition(x, side * y, 0);
+  function mount(x: number, y: number, angle: number, hx: number, hy: number) {
+    obstacles.push({ x, y, angle, hx, hy });
+    frame.makeRotationZ(angle).setPosition(x, y, 0);
   }
   function watch(i: number) {
     // Raised sill around a recessed seat track, gimballed cradle and segmented back.
@@ -263,13 +263,61 @@ export function addCicStations(root: Group, obstacles: Obstacle[]): void {
     box(leather, 0, -.437, .936, 1.814, .091, .112, .483);
   }
 
+  // Standing repeaters face the entrance. The lower ledge carries illuminated
+  // switches and a restraint rail, leaving the centerline and both turns clear.
+  function repeater(i: number) {
+    box(carbon, 0, .184, 1.179, 2.406, .431, 2.358);
+    shell(edge, 0, -.015, 1.779, 2.366, .167, 1.213);
+    shell(carbon, 0, -.086, 1.779, 2.322, .105, 1.175);
+    screen(i, 0, -.144, 1.779, 2.145, Math.PI / 2);
+    lamp(ice, 0, .012, 2.39, 1.728, .055, .021);
+    shell(slate, 0, -.15, 1.018, 2.366, .444, .172, .184);
+    pin(alloy, 0, -.44, .884, .045, .045, 2.064, 0, Math.PI / 2);
+    for (const s of sides) {
+      box(edge, s * .998, -.36, .913, .065, .214, .089);
+      shell(slate, s * .563, -.042, .475, 1.1, .16, .827);
+      box(carbon, s * .563, -.122, .719, .594, .033, .105);
+      box(edge, s * .563, -.147, .719, .426, .051, .048);
+      for (let j = 0; j < 8; j++) {
+        const x = s * (.092 + .132 * j);
+        box(carbon, x, -.216, 1.098, .111, .183, .043, .184);
+        lamp(j === 7 ? amber : ice, x, -.177, 1.13, .065, .026, .009, .184);
+      }
+    }
+  }
+
+  // Secured avionics bays opposite the standing displays.
+  function racks() {
+    box(slate, 0, 0, 1.18, 2.42, .63, 2.36);
+    for (const s of sides) {
+      const x = s * .58;
+      shell(carbon, x, -.303, 1.18, 1.126, .113, 2.216);
+      for (let i = 0; i < 6; i++) {
+        const z = .301 + i * .354;
+        box(i === 4 ? edge : slate, x, -.364, z, 1.026, .083, .32);
+        for (const t of sides) {
+          pin(alloy, x + t * .434, -.441, z, .024, .024, .213);
+          for (const h of sides) box(carbon, x + t * .434, -.418, z + h * .097, .042, .064, .044);
+        }
+        for (let j = -2; j <= 2; j++) box(carbon, x - .106, -.404, z + j * .043, .452, .019, .025);
+        box(carbon, x + .26, -.404, z, .146, .032, .223);
+        lamp(i === 4 ? amber : ice, x + .26, -.426, z + .043, .079, .017, .034);
+      }
+    }
+  }
+
   for (const s of sides) {
-    mount(s, 17 - s * .34, 1.444, .966, .522);
+    const angle = s > 0 ? 0 : Math.PI;
+    mount(17 - s * .34, s * 1.444, angle, .966, .522);
     plot(s > 0 ? 0 : 1);
     for (const t of sides) {
-      mount(s, 17 + t * 1.22, 3.445, .895, .975);
+      mount(17 + t * 1.22, s * 3.445, angle, .895, .975);
       watch((s > 0 ? 1 : 0) + (t > 0 ? 2 : 0));
     }
+    mount(rear - .59, s * 2.97, -Math.PI / 2, 1.21, .47);
+    repeater(s > 0 ? 0 : 1);
+    mount(front + .5, s * 2.97, Math.PI / 2, 1.21, .46);
+    racks();
   }
   finish.forEach(build => build());
   const map = charts();

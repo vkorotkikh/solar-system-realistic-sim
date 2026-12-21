@@ -3,17 +3,19 @@ import {
   type Group, type BufferGeometry,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { commandLevels } from './commandLayout';
 import type { Station } from './deck';
 
 const black = 0x0a1015, coal = 0x182129, slate = 0x303f4b, blue = 0x556876;
 const grey = 0x8da3af, silver = 0xb8cbd2, white = 0xe2f7ff, ice = 0xaddcee, red = 0xa52a21;
 const sides = [-1, 1], right = Math.PI / 2;
-const lobby = 6.34, landing = 11.95, front = 13.175, rear = 19.82;
+export const lobby = 6.34, landing = 9.5, front = 11.9, rear = 21.8;
 const centre = (front + rear) / 2, length = rear - front;
 
 // The jambs and two stepped head clearances also stop a floating crew member.
 export function hatch(
-  { box, panel, light, wall, sign }: Station, x: number, gap: number, width: number, id: string, height = 3.34,
+  { box, panel, light, wall, sign }: Station, x: number, gap: number, width: number,
+  id: string, height = 3.34, reverse = 'LOBBY',
 ) {
   wall(x, 0, .54, 2 * gap, 2.34);
   box(x, 0, (height + 2.353) / 2, .21, gap * 2, height - 2.353, coal);
@@ -32,69 +34,9 @@ export function hatch(
     panel(x, s * (gap + .239), 1.44, .58, .169, .341, black);
     light(x, s * (gap + .239), 1.56, .594, .079, .023, red);
     light(x, s * (gap + .239), 1.39, .594, .098, .057, ice);
-    sign(s > 0 ? 'LIFTS' : id, 1.14, .195, x + s * .271, 0, 2.662, s);
+    const label = s > 0 ? reverse : id;
+    if (label) sign(label, 1.14, .195, x + s * .271, 0, 2.662, s);
   }
-}
-
-// Trace the guards around both shoulders of the wider landing. Each straight
-// section uses the same endpoints for its handrail, kick plate and collision.
-function guards({ box, panel, rail, wall }: Station) {
-  for (const s of sides) {
-    function run(x: number, y: number, dx: number, dy: number, bays: number) {
-      const span = dx + dy, turn = dy ? right : 0;
-      const cx = x + dx / 2, cy = s * (y + dy / 2);
-      wall(cx, cy, dx || .125, dy || .125);
-      box(cx, cy, .084, span - (dy ? .118 : 0), .118, .168, grey, 0, turn);
-      for (const z of [.36, .96]) box(cx, cy, z, span - (dy ? .041 : 0), .041, .044, silver, 0, turn);
-      rail(cx, cy, 1.073, .065, span, .065, silver, 0, right - turn);
-      for (let i = 0; i < bays; i++) {
-        rail(x + dx * i / bays, s * (y + dy * i / bays), .566, .054, 1.018, .054, silver, right);
-        if (dy || bays < 3 || i % 4 === 0 || i % 4 === 3) continue;
-        const post = x + dx * (i + .5) / bays;
-        panel(post, cy, .499, .06, span / bays - .05, .76, grey, 0, right);
-        box(post, cy, .823, .217, .068, .046, slate);
-      }
-    }
-    run(6.57, 1.105, landing - 6.57, 0, 7);
-    run(landing, 1.105, 0, 2.42 - 1.105, 2);
-    run(landing, 2.42, front - .14 - landing, 0, 2);
-    box(front - .161, s * 2.42, .562, .089, .099, 1.09, blue);
-  }
-}
-
-function grating(p: Station) {
-  const { box, light } = p;
-  const mid = (lobby + front) / 2, span = front - lobby;
-  box(mid - .0575, 0, -.075, span - .115, 2.34, .15, coal);
-  box(mid, 0, .016, 6.39, 1.64, .026, coal);
-  for (let i = 0; i < 6; i++) {
-    const x = 7.101 + i * 1.064;
-    box(x, 0, .042, 1.061, 1.56, .027, slate);
-    light(x, 0, .057, .813, .64, .009, ice);
-    box(x, 0, -.195, .094, 2.38, .105, blue);
-    for (const s of sides) {
-      // Alternating web members tie the lower chords to the cross beams.
-      box(x, s * 1.075, -.334, .061, 1.127, .064, blue, (i % 2 ? 1 : -1) * .304, right);
-    }
-  }
-  for (let j = -18; j <= 18; j++) box(mid, j * .043, .071, 6.38, .012, .018, silver);
-  for (let i = 0; i <= 72; i++) box(6.56 + .0885 * i, 0, .067, i % 12 ? .009 : .045, 1.58, .014, blue);
-  for (const s of sides) {
-    box(mid, .943 * s, .039, 6.42, .24, .064, blue);
-    light(mid, .808 * s, .061, 6.3, .027, .021, ice);
-    box(mid, s * 1.075, -.498, span, .109, .08, slate);
-    for (const x of [6.78, landing]) {
-      box(x, s * 1.075, -.819, .19, .15, .653, slate);
-      box(x, s * 1.075, -1.14, .325, .31, .12, blue);
-    }
-    const edge = landing - .0625;
-    const deckEnd = front - .115, shoulder = (deckEnd + edge) / 2;
-    box(shoulder, s * 1.83, -.075, deckEnd - edge, 1.32, .15, coal);
-    box(shoulder, s * 1.79, .016, deckEnd - edge - .095, 1.19, .032, blue);
-    box(landing, s * 1.83, -.213, .125, 1.32, .15, grey);
-    box(landing, s * 1.699, -.528, .095, 1.41, .087, blue, s * .45);
-  }
-  guards(p);
 }
 
 // Cut armour plates in the lateral / vertical plane. Batch the fitted parts
@@ -124,10 +66,11 @@ function bulkheads({ box, wall, panel, light }: Station, root: Group) {
     plate(at(.244), .039, red, [[-.82, 2.92], [-.69, 3.1], [.69, 3.1], [.82, 2.92]]);
     for (let i = -11; i <= 11; i++) box(at(.268), i * .057, 3.01, .021, .026, .157, coal, -.41);
     for (const s of sides) {
-      if (face < 0) wall(x, s * 2.96, .54, 3.28);
+      wall(x, s * 2.96, .54, 3.28);
       plate(x, .23, grey, [[1.32, 0], [4.6, 0], [4.6, 2.54], [3.84, 3.3], [1.32, 3.3]]
         .map(([y,z]) => [s * y,z]));
-      panel(at(.125), s * 2.32, 1.35, .054, 1.83, 2.351, black);
+      panel(at(.125), s * 2.32, 1.35, .054, 1.83, 2.351, slate);
+      panel(at(.149), s * 2.32, 1.35, .025, 1.637, 2.167, blue);
       for (const t of sides) box(at(.181 + t * .007), s * 2.32, 1.35, .086, .119, 2.668, grey, t * .651);
       box(at(.182), s * 2.32, 1.35, .111, 1.78, .152, blue);
       panel(at(.242), s * 2.32, 1.35, .04, .27, .262, slate);
@@ -135,7 +78,9 @@ function bulkheads({ box, wall, panel, light }: Station, root: Group) {
       light(at(.194), s * 3.405, 1.36, .019, .088, 2.065, ice);
       panel(at(.119), s * 4.04, 1.357, .057, .798, 2.284, slate);
       panel(at(.156), s * 4.04, 1.357, .047, .583, 1.97, black);
-      for (let i = 0; i < 14; i++) box(at(.19), s * 4.04, .586 + i * .119, .082, .514, .072, red);
+      for (let i = 0; i < 14; i++) {
+        box(at(.19), s * 4.04, .586 + i * .119, .082, .514, .072, i % 8 < 3 ? red : blue);
+      }
     }
   }
   const skin = new Mesh(mergeGeometries(parts), new MeshStandardMaterial({ vertexColors: true, metalness: .23, roughness: .58 }));
@@ -145,7 +90,7 @@ function bulkheads({ box, wall, panel, light }: Station, root: Group) {
 
 export function bridge(p: Station, root: Group) {
   const { box, light, panel } = p;
-  hatch(p, lobby, .85, 2.63, '16A   /   CIC');
+  hatch(p, lobby, .85, 2.63, commandLevels[16].plate);
   for (const s of sides) {
     panel(6.216, s * 1.911, 1.67, .201, 1.37, 3.325, blue);
     box(6.16, s * 1.119, 1.09, .168, .156, .7, black);
@@ -153,77 +98,102 @@ export function bridge(p: Station, root: Group) {
     box(6.161, s * .706, 2.66, .198, .13, .13, silver);
     box(6.052, s * .706, 2.66, .022, .042, .17, coal, -.78);
   }
-  grating(p);
-  hatch(p, front, 1, 1.32, 'TACTICAL', 3.3);
+  hatch(p, front, 1, 1.32, commandLevels[16].plate, 3.3, '');
+  hatch(p, rear, 1, 1.32, '', 3.3, commandLevels[16].plate);
   bulkheads(p, root);
 }
 
 // The pod rests on two transverse saddles above the bottom of the hall.
 function foundation({ box, light }: Station) {
-  box(centre, 0, -.08, length + .23, 9.2, .16, slate);
+  box(centre, 0, -.08, length, 9.2, .16, slate);
   for (const s of sides) {
-    for (const y of [1.43, 4.21]) box(centre, s * y, -.246, length + .23, .129, .174, coal);
-    const x = centre + s * 2.253;
-    box(x, 0, -.414, .409, 8.745, .182, blue);
+    for (const y of [1.43, 4.21]) box(centre, s * y, -.246, length, .129, .174, coal);
+    const x = centre + s * 3.3;
+    box(x, 0, -.37, .409, 8.745, .128, blue);
     for (const t of sides) {
-      box(x, t * 3.773, -.804, .315, .371, .712, slate);
-      box(x, t * 3.773, -1.123, .693, .779, .154, blue);
-      box(x, t * 4.044, -.776, .143, .882, .154, grey, t * .797);
+      box(x, t * 3.773, -.46, .693, .779, .08, slate);
+      box(x, t * 4.044, -.25, .143, .42, .082, grey, t * .65);
     }
   }
-  for (let i = 0; i < 7; i++) {
-    const x = centre + (i - 3) * .98;
+  const step = length / 10;
+  for (let i = 0; i < 10; i++) {
+    const x = front + (i + .5) * step;
     box(x, 0, -.205, .079, 9.137, .112, blue);
     if (i % 2 === 1) light(x, 0, -.267, .058, 2.09, .021, ice);
-    box(x, 0, .007, .957, 1.549, .014, blue);
+    box(x, 0, .007, step - .024, 1.549, .014, blue);
     for (const s of sides) {
-      box(x, s * 2.647, .007, .957, 3.51, .014, coal);
-      box(x, s * .823, .008, .951, .047, .016, grey);
+      box(x, s * 2.647, .007, step - .024, 3.51, .014, coal);
+      box(x, s * .823, .008, step - .03, .047, .016, grey);
       if (i % 2 === 0) light(x, s * .823, .017, .578, .029, .006, ice);
     }
   }
 }
 
 function sidesAndRoof(p: Station, roof: Station) {
-  const { box, wall, panel, light } = p;
+  const { box, wall, panel, light, rail } = p;
   const inside = length - .23;
   wall(centre, 0, length, 9.2, 3.04);
   roof.box(centre, 0, 3.199, inside, 7.704, .154, slate);
   for (const s of sides) {
     wall(centre, 4.52 * s, length, .16);
     wall(centre, 4.22 * s, length, .76, 2.39);
-    wall(17.1, 2.11 * s, 5.26, .414, 2.85);
+    wall(centre, 2.11 * s, inside, .414, 2.85);
     box(centre, 4.499 * s, 1.272, inside, .076, 2.544, black);
-    roof.box(centre, s * 4.154, 2.874, inside, 1.033, .179, grey, -s * right / 2);
+    roof.box(centre, s * 4.154, 2.87, inside, 1.033, .179, grey, -s * right / 2);
 
     // Braced side panels and the lower sill follow the pitch of the saddles.
     for (const z of [.11, 2.433]) box(centre, s * 4.545, z, inside, .11, .214, grey);
-    for (let i = -1; i <= 1; i++) {
-      const x = centre + i * inside / 3;
-      panel(x, s * 4.548, 1.274, .049, 2.084, 2.165, grey, 0, right);
-      panel(x, s * 4.569, 1.274, .031, 1.849, 1.984, coal, 0, right);
-      for (const t of sides) box(x, s * (4.581 + .003 * t), 1.274, .038, .107, 2.475, silver, t * .744, right);
+    for (let i = -2; i <= 2; i++) {
+      const x = centre + i * inside / 5;
+      panel(x, s * 4.548, 1.274, .049, 1.893, 2.165, grey, 0, right);
+      panel(x, s * 4.569, 1.274, .031, 1.692, 1.984, coal, 0, right);
+      if (Math.abs(i) === 2) {
+        panel(x, s * 4.587, 1.274, .048, 1.54, 1.789, blue, 0, right);
+        panel(x, s * 4.609, 1.61, .023, 1.376, .767, slate, 0, right);
+        for (let j = -2; j <= 2; j++) box(x, s * 4.62, 1.61 + j * .112, 1.096, .039, .065, coal);
+        light(x, s * 4.619, 2.102, 1.314, .021, .035, ice);
+        for (const t of sides) box(x + t * .534, s * 4.616, .778, .088, .028, .449, red);
+        continue;
+      }
+      for (const t of sides) box(x, s * (4.581 + .003 * t), 1.274, .038, .107, 2.439, silver, t * .673, right);
       box(x, s * 4.589, 1.274, 1.889, .047, .122, slate);
       for (let j = -3; j <= 3; j++) box(x + j * .096, s * 4.598, 1.274, .057, .041, .079, red);
     }
 
-    for (let i = 0; i < 7; i++) {
-      const x = 13.773 + i * .905;
-      for (const z of [.632, 1.829]) box(x, 4.456 * s, z, .878, .024, 1.17, coal);
-      box(x, 4.442 * s, 2.271, .815, .022, .055, red);
-      if (i % 2 === 0) light(x, 4.434 * s, 1.338, .044, .037, 1.654, ice);
-      panel(19.665, (1.538 + i * .443) * s, 1.263, .094, .421, 2.384, slate);
-      panel(13.33, (1.638 + i * .42) * s, 1.263, .092, .398, 2.384, slate);
+    const pitch = inside / 10;
+    for (let i = 0; i < 10; i++) {
+      const x = front + .115 + (i + .5) * pitch;
+      for (const z of [.632, 1.829]) box(x, 4.456 * s, z, pitch - .028, .024, 1.17, coal);
+      box(x, 4.442 * s, 2.271, pitch - .11, .022, .055, red);
+      if (i % 3 === 0) light(x, 4.434 * s, 1.338, .044, .037, 1.654, ice);
     }
-    light(19.685, s * 2.624, 2.647, .052, 2.584, .028, red);
+    for (const face of sides) {
+      // Handholds let a floating crew member turn from the end stations into
+      // the cross aisle without pulling on the display or a rack handle.
+      const cx = centre + face * 3.2;
+      wall(cx, s * 4.371, 1.36, .142);
+      rail(cx, s * 4.327, 1.05, .054, 1.36, .054, silver, 0, right);
+      for (const t of sides) box(cx + t * .622, s * 4.382, 1.05, .079, .14, .083, blue);
+      panel(cx, s * 4.422, 1.685, .072, 1.465, .734, slate, 0, right);
+      panel(cx, s * 4.387, 1.685, .028, 1.339, .618, blue, 0, right);
+      box(cx, s * 4.366, 1.65, .578, .029, .111, black);
+      box(cx, s * 4.345, 1.65, .404, .044, .05, grey);
+      box(cx, s * 4.425, 2.103, 1.031, .071, .086, black);
+      light(cx, s * 4.388, 2.103, .934, .029, .036, ice);
+      const x = face < 0 ? front + .16 : rear - .16;
+      for (let i = 0; i < 7; i++) panel(x, (1.548 + i * .441) * s, 1.263, .094, .421, 2.384, slate);
+      box(x, s * 2.624, 2.647, .1, 2.601, .074, slate);
+      light(x - face * .052, s * 2.624, 2.647, .036, 2.584, .028, red);
+    }
   }
-  for (let i = 0; i < 6; i++) {
-    const x = 14.914 + .87 * i;
-    for (let j = -3; j <= 3; j++) roof.box(x, j, 3.101, .842, .958, .079, slate);
+  const bay = inside / 11;
+  for (let i = -5; i <= 5; i++) {
+    const x = centre + bay * i;
+    for (let j = -3; j <= 3; j++) roof.box(x, j, 3.101, bay - .027, .958, .079, slate);
     for (const s of sides) {
-      roof.box(x, 2.11 * s, 2.97, .868, .414, .179, coal);
-      roof.light(x, 2.11 * s, 2.872, .695, .129, .036, white);
-      roof.light(x, .395 * s, 3.049, .151, .147, .023, ice);
+      roof.box(x, 2.11 * s, 2.97, bay - .006, .414, .179, coal);
+      roof.light(x, 2.11 * s, 2.872, bay - .17, .129, .036, white);
+      roof.light(x, .395 * s, 3.049, .151, .147, .018, ice);
     }
   }
   for (let i = 0; i < 5; i++) {
@@ -236,58 +206,43 @@ function sidesAndRoof(p: Station, roof: Station) {
   }
 }
 
-function airlock(p: Station, roof: Station) {
-  const { box, wall, light } = p;
+// Recessed pressure seals and handholds at each end of the through aisle.
+function vestibule(p: Station, roof: Station, door: number, inward: number) {
+  const { box, wall, light, rail } = p;
+  const at = (d: number) => door + inward * d;
   for (const s of sides) {
-    wall(13.894, 1.197 * s, 1.15, .394);
-    wall(13.894, .81 * s, 1.15, .38, 2.02);
-    box(13.894, 1.198 * s, 1.122, 1.15, .392, 2.244, slate);
+    wall(at(.745), 1.255 * s, 1.2, .51);
+    wall(at(.72), .81 * s, 1.15, .38, 2.02);
+    box(at(.72), 1.198 * s, 1.122, 1.15, .392, 2.244, slate);
     for (let i = 0; i < 4; i++) {
-      const x = 13.522 + .258 * i;
+      const x = at(.347 + .258 * i);
       box(x, s * 1.002, 1.23, .236, .037, 1.356, blue);
       light(x, s * .974, .224, .22, .047, .175, white, -.37 * s);
       roof.box(x, s * .956, 2.318, .242, .27, .569, black, -.82 * s);
       for (let j = -1; j <= 1; j++) roof.rail(x, s * (.856 - j * .082), 2.156 + j * .082, .09, .221, .09, grey, 0, right);
     }
-    light(14.46, s * 1.012, 1.141, .054, .068, 1.797, white);
-    roof.box(14.46, s * .865, 2.255, .089, .565, .078, blue, -s * .703);
-    box(14.484, s * 1.143, 1.133, .069, .255, 2.248, blue);
-    roof.box(14.505, s * 1.143, 2.828, .092, .136, .84, slate, s * .627);
+    light(at(1.285), s * 1.012, 1.141, .054, .068, 1.797, white);
+    roof.box(at(1.285), s * .865, 2.255, .089, .565, .078, blue, -s * .703);
+    box(at(1.309), s * 1.143, 1.194, .069, .255, 2.371, blue);
+    roof.box(at(1.33), s * 1.143, 2.828, .092, .136, .84, slate, s * .627);
+    rail(at(.74), s * 1.48, 1.07, .053, 1.02, .053, silver, 0, right);
+    for (const d of [.29, 1.18]) box(at(d), s * 1.43, 1.07, .066, .12, .066, coal);
     for (let j = 0; j < 6; j++) {
-      const x = 13.61 + j * .147;
-      light(x, s * .99, .655, .046, .057, .012, j % 2 ? red : ice);
+      light(at(.435 + j * .147), s * .99, .655, .046, .057, .012, j % 2 ? red : ice);
     }
   }
-  wall(13.79, 0, 1.35, 2, 2.34);
-  roof.box(13.85, 0, 2.717, 1.3, 2.75, .731, coal);
-  for (let i = 0; i < 4; i++) roof.box(13.522 + .258 * i, 0, 2.352, .236, 1.38, .017, slate);
-  roof.light(14.416, 0, 2.352, .058, 1.221, .023, white);
-}
-
-function sealedDoor({ box, wall, panel, light }: Station) {
-  wall(rear, 0, .54, 9.2);
-  box(rear, 0, 1.65, .23, 2.64, 3.3, black);
-  for (const face of sides) {
-    const at = (d: number) => rear + face * d;
-    panel(at(.139), 0, 2.646, .076, 2.494, .311, slate);
-    light(at(.184), 0, 2.646, .027, .571, .064, red);
-    box(at(.161), 0, 1.217, .076, .052, 2.358, blue);
-    for (const s of sides) {
-      const y = s * .554;
-      box(at(.128), y, 1.216, .042, 1.041, 2.347, blue);
-      panel(at(.16), y, 1.217, .05, .949, 2.192, coal);
-      for (const t of sides) box(at(.198 + t * .005), y, 1.217, .058, .084, 2.202, silver, t * .411);
-      panel(at(.228), y, 1.217, .041, .303, .332, slate);
-      box(at(.258), y, 1.217, .027, .163, .063, red);
-      box(at(.145), s * 1.177, 1.216, .125, .173, 2.407, grey);
-      light(at(.207), s * 1.177, 1.216, .024, .034, 1.762, red);
-    }
-  }
+  wall(at(.68), 0, 1.36, 2, 2.34);
+  roof.box(at(.625), 0, 2.717, 1.2, 2.75, .731, coal);
+  box(at(1.275), 0, 2.717, .1, 2.75, .731, coal);
+  for (let i = 0; i < 4; i++) roof.box(at(.347 + .258 * i), 0, 2.352, .236, 1.38, .017, slate);
+  roof.light(at(1.241), 0, 2.352, .058, 1.221, .023, white);
+  box(at(1.333), 0, 2.681, .042, 1.556, .345, black);
+  p.sign(inward > 0 ? 'LOBBY' : 'WALKWAY', 1.274, .255, at(1.358), 0, 2.681, inward);
 }
 
 export function operations(p: Station, roof: Station) {
   foundation(p);
   sidesAndRoof(p, roof);
-  airlock(p, roof);
-  sealedDoor(p);
+  vestibule(p, roof, front, 1);
+  vestibule(p, roof, rear, -1);
 }
