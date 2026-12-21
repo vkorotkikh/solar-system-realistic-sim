@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="shipyard-protocol" content="1">
 <title>__TITLE__</title>
 <style>
 /* Layout: a full-window canvas with a panel each side. The left panel drives the view (places, cut, colours,
@@ -49,6 +50,40 @@ ul { margin: 6px 0; padding-left: 16px; } li { margin-bottom: 6px; }
 details { margin-top: 12px; } summary { cursor: pointer; font-weight: 600; }
 #legend .row { margin: 2px 0; }
 @media (max-width: 900px) { aside { width: 46vw !important; font-size: 12px; } }
+#viewer-failed {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 3;
+  background: var(--panel); color: var(--text); border: 1px solid var(--line); padding: 1rem;
+  width: max-content; max-width: 90%; text-align: center;
+}
+</style>
+<style>
+/* The host can supply theme colours and embedded fonts. */
+:root:has(body[data-embed]) { color-scheme: dark; }
+body[data-embed] {
+  --bg: var(--app-bg, #05080b); --panel: var(--app-panel, #090e12);
+  --line: var(--app-line, #26343a); --text: var(--app-text, #f1eee7);
+  font-family: 'Chakra Petch', ui-sans-serif, system-ui, sans-serif; font-weight: 500;
+}
+body[data-embed] :is(h1, h2, summary) { font-family: 'Oxanium', ui-sans-serif, system-ui, sans-serif; }
+body[data-embed] #left {
+  transform: translateX(-100%); opacity: 0;
+  transition: transform 240ms cubic-bezier(0.2, 0, 0, 1), opacity 150ms;
+}
+body[data-embed].viewer-visible #left { transform: translateX(0); opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  body[data-embed] #left { transition: none; }
+}
+@media (max-width: 680px) {
+  body[data-embed] aside { width: 100% !important; bottom: 50%; }
+  body[data-embed] #right { top: 50%; bottom: 0; padding-bottom: 60px; }
+  body[data-embed] .seg { flex-wrap: wrap; }
+}
+</style>
+<style>
+/* In flight the host draws the sky behind the frame. */
+html:has(body[data-embed][data-flight]), body[data-embed][data-flight] { background: transparent; }
+body[data-embed][data-flight] :is(aside, #bare) { display: none; }
+body[data-embed][data-flight] canvas:focus-visible { outline: 3px solid var(--accent); outline-offset: -4px; }
 </style>
 </head>
 <body>
@@ -69,6 +104,10 @@ details { margin-top: 12px; } summary { cursor: pointer; font-weight: 600; }
   </div>
   <label for="cut-at" id="cut-label" class="dim">Where</label>
   <input id="cut-at" type="range" min="0" max="1000" value="500">
+  <div id="exposure-control" hidden>
+    <output for="exposure" id="exposure-value" style="float: right">0.95</output>
+    <label>Exposure <input id="exposure" type="range" min="0.4" max="1.6" step="0.05" value="0.95"></label>
+  </div>
   <h2>Colour by</h2>
   <div class="seg" id="colour-mode">
     <button type="button" data-colour="material">Material</button>
@@ -95,16 +134,250 @@ details { margin-top: 12px; } summary { cursor: pointer; font-weight: 600; }
   </details>
 </aside>
 
+<div id="viewer-failed" role="alert" hidden>The 3D viewer could not load three.js from cdn.jsdelivr.net</div>
+<script>
+// Protocol 1 with src/frontend/app/spacecraftView.ts. The sandbox gives the frame an opaque origin.
+// Parent → page: shipyard:visible {visible}, shipyard:flight {on: true, sun, throttle, fovDeg, look?} or {on: false}.
+// Page → parent: shipyard:ready, shipyard:failed {reason}, shipyard:close, shipyard:camera {position, quaternion, at}.
+const shipyard = (() => {
+  const embedded = document.body.hasAttribute('data-embed');
+  let ready = false, failed = false;
+  function fail(reason) {
+    if (embedded && !failed) parent.postMessage({ type: 'shipyard:failed', reason }, '*');
+    failed = true;
+  }
+  function dependencyFailed() {
+    if (window.__shipyardStarted) return;
+    document.getElementById('viewer-failed').hidden = false;
+    fail('three.js did not load from cdn.jsdelivr.net');
+  }
+  const timer = setTimeout(dependencyFailed, 15000);
+  addEventListener('error', (event) => {
+    if (event.target instanceof HTMLScriptElement && event.target.type === 'module') dependencyFailed();
+  }, true);
+  if (embedded) {
+    function startupError(error) {
+      const message = String(error?.message ?? error);
+      if (!ready && !message.startsWith('ResizeObserver loop')) fail(message);
+    }
+    addEventListener('error', (event) => startupError(event.message));
+    addEventListener('unhandledrejection', (event) => startupError(event.reason));
+    addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !event.repeat) parent.postMessage({ type: 'shipyard:close' }, '*');
+    });
+  }
+  return {
+    embedded, fail,
+    started() { clearTimeout(timer); },
+    listen(receive) {
+      if (failed) return;
+      addEventListener('message', (event) => {
+        if (!failed && event.source === parent && event.data) receive(event.data);
+      });
+      ready = true;
+      parent.postMessage({ type: 'shipyard:ready' }, '*');
+    },
+  };
+})();
+</script>
 <script>/*__DATA__*/</script>
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.182.0/build/three.module.js",
                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.182.0/examples/jsm/" } }
+</script>
+<script>
+// Flight uses the same viewer and OrbitControls. Keep root fixed for the skin and clipping planes.
+function createShipyardFlight(THREE, root, controls, sun, applyColour) {
+  const { renderer, scene, camera, state, parts, applyCut } = window.shipViewer;
+  const canvas = renderer.domElement;
+  const sky = scene.children.find(child => child.isHemisphereLight);
+  const lamp = camera.children.find(child => child.isPointLight);
+  const D = window.DATA;
+  const middle = new THREE.Vector3(0, 0, D.length / 2).applyQuaternion(root.quaternion);
+  const worldToShip = root.quaternion.clone().invert();
+  let inside = null;
+
+  // All copies share an open cone in units of the exit radius. UV.y runs from 1 at the nozzle to 0 aft.
+  const NOZZLES = ['raptor-3', 'raptor-vacuum', 'nozzle-skirt'];
+  const flames = new THREE.Group();
+  flames.visible = false;
+  root.add(flames);
+  const cone = new THREE.CylinderGeometry(1, 4.5, 26, 40, 1, true).rotateX(Math.PI / 2).translate(0, 0, -13);
+  const flame = new THREE.ShaderMaterial({
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { throttle: { value: 0 } },
+    vertexShader: `
+      varying float heat;
+      varying vec3 surface, eye;
+      void main() {
+        vec4 point = modelViewMatrix * vec4(position, 1.0);
+        heat = uv.y;
+        surface = normalMatrix * normal;
+        eye = -point.xyz;
+        gl_Position = projectionMatrix * point;
+      }`,
+    fragmentShader: `
+      uniform float throttle;
+      varying float heat;
+      varying vec3 surface, eye;
+      void main() {
+        float edge = abs(dot(normalize(surface), normalize(eye)));
+        float alpha = 0.5 * throttle * pow(edge, 1.6) * pow(heat, 2.2);
+        vec3 colour = mix(vec3(0.45, 0.60, 1.0), vec3(1.0, 0.82, 0.62), pow(heat, 9.0));
+        gl_FragColor = vec4(colour, alpha);
+      }`,
+  });
+  for (const part of D.parts) {
+    if (!NOZZLES.includes(part.key)) continue;
+    const v = part.v;
+    let exit = Infinity, radius = 0;
+    for (let i = 2; i < v.length; i += 3) exit = Math.min(exit, v[i]);
+    // Both rims of the sloping wall belong to the exit ring. Its outer edge can be a few mm higher.
+    const rim = exit + (part.thickness_mm ?? 0) / 1000;
+    for (let i = 0; i < v.length; i += 3) {
+      if (v[i + 2] <= rim) radius = Math.max(radius, Math.hypot(v[i], v[i + 1]));
+    }
+    for (const [x, y, z] of part.places) {
+      const jet = new THREE.Mesh(cone, flame);
+      jet.scale.setScalar(radius);
+      jet.position.set(x, y, z + exit);
+      jet.renderOrder = 30000;
+      flames.add(jet);
+    }
+  }
+
+  // Drain residual drag/pan before replacing the camera, so inertia cannot cross modes or undo a reset.
+  function stopMotion() {
+    const damping = controls.enableDamping;
+    controls.enableDamping = false;
+    controls.update();
+    controls.enableDamping = damping;
+  }
+  function enter() {
+    const { zoomToCursor, enablePan, minDistance, maxDistance } = controls;
+    controls.saveState();
+    inside = {
+      controls: { zoomToCursor, enablePan, minDistance, maxDistance },
+      cut: state.cut, at: state.at, fov: camera.fov,
+      colour: state.colour, picked: state.picked, visible: parts.map(part => part.visible),
+      background: scene.background, clearAlpha: renderer.getClearAlpha(),
+      direction: sun.position.clone(), sun: sun.intensity, sky: sky.intensity, lamp: lamp.intensity,
+      environment: scene.environmentIntensity,
+    };
+    document.body.dataset.flight = '';
+    canvas.tabIndex = 0;
+    canvas.setAttribute('aria-description', 'Use the arrow keys to orbit, plus and minus to zoom.');
+    // The cutaway can hide entire groups or highlight a selection. Always fly the complete model.
+    state.cut = 'none';
+    state.colour = 'material';
+    state.picked = -1;
+    for (const part of parts) part.visible = part.shown;
+    applyColour();
+    applyCut();
+    scene.background = null;
+    renderer.setClearAlpha(0);
+    sun.intensity = 4;
+    sky.intensity = 0.12;
+    lamp.intensity = 0.05;
+    scene.environmentIntensity = 0.08;
+    stopMotion();
+    controls.target.copy(middle);
+    controls.zoomToCursor = controls.enablePan = false;
+    controls.minDistance = 0.6 * D.length;
+    controls.maxDistance = 30 * D.length;
+  }
+  function leave() {
+    delete document.body.dataset.flight;
+    canvas.removeAttribute('tabindex');
+    canvas.removeAttribute('aria-description');
+    flames.visible = false;
+    scene.background = inside.background;
+    renderer.setClearAlpha(inside.clearAlpha);
+    sun.position.copy(inside.direction);
+    sun.intensity = inside.sun;
+    sky.intensity = inside.sky;
+    lamp.intensity = inside.lamp;
+    scene.environmentIntensity = inside.environment;
+    state.colour = inside.colour;
+    state.picked = inside.picked;
+    for (const part of parts) part.visible = inside.visible[part.index];
+    applyColour();  // restore paint before the cut, so the outline is computed just once
+    state.cut = inside.cut;
+    state.at = inside.at;
+    applyCut();
+    stopMotion();
+    camera.fov = inside.fov;
+    Object.assign(controls, inside.controls);
+    controls.reset();
+    inside = null;
+  }
+  function direction(v) {
+    if (!Array.isArray(v) || v.length !== 3 || !Number.isFinite(v[0]) || !Number.isFinite(v[1]) || !Number.isFinite(v[2])) return null;
+    const length = Math.hypot(...v);
+    if (!length || !Number.isFinite(length)) return null;
+    return new THREE.Vector3(v[0] / length, v[1] / length, v[2] / length).applyQuaternion(root.quaternion);
+  }
+  function update({ on, sun: light, throttle, fovDeg, look }) {
+    if (typeof on !== 'boolean') return;
+    // Check the complete message before changing modes, including any fields sent on exit.
+    const sunlight = direction(light);
+    const view = direction(look);
+    if ((on || light !== undefined) && !sunlight) return;
+    if (look !== undefined && !view) return;
+    if ((on || throttle !== undefined) && (!Number.isFinite(throttle) || throttle < 0 || throttle > 1)) return;
+    if ((on || fovDeg !== undefined) && (!Number.isFinite(fovDeg) || fovDeg < 10 || fovDeg > 120)) return;
+    if (!on) {
+      if (inside) leave();
+      return;
+    }
+    if (!inside) enter();
+    sun.position.copy(sunlight);
+    flames.visible = throttle > 0;
+    flame.uniforms.throttle.value = throttle;
+    camera.fov = fovDeg;
+    if (view) {
+      stopMotion();
+      camera.position.copy(middle).addScaledVector(view, 1.9 * D.length);
+    }
+  }
+  canvas.addEventListener('keydown', (event) => {
+    if (!inside || event.ctrlKey || event.altKey || event.metaKey) return;
+    const orbit = new THREE.Spherical().setFromVector3(camera.position.clone().sub(middle));
+    const step = THREE.MathUtils.degToRad(5);
+    switch (event.key) {
+      case 'ArrowLeft': orbit.theta -= step; break;
+      case 'ArrowRight': orbit.theta += step; break;
+      case 'ArrowUp': orbit.phi -= step; break;
+      case 'ArrowDown': orbit.phi += step; break;
+      case '+': orbit.radius *= 0.9; break;
+      case '-': orbit.radius *= 1.1; break;
+      default: return;
+    }
+    event.preventDefault();
+    stopMotion();
+    camera.position.setFromSpherical(orbit.makeSafe()).add(middle);
+    controls.update();
+  });
+  const position = new THREE.Vector3(), quaternion = new THREE.Quaternion();
+  const pose = { type: 'shipyard:camera', position: [], quaternion: [], at: 0 };
+  function afterRender() {
+    if (!inside) return;
+    position.copy(camera.position).applyQuaternion(worldToShip).toArray(pose.position);
+    quaternion.multiplyQuaternions(worldToShip, camera.quaternion).toArray(pose.quaternion);
+    pose.at = performance.timeOrigin + performance.now();
+    parent.postMessage(pose, '*');
+  }
+  return { update, afterRender };
+}
 </script>
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+window.__shipyardStarted = true;
+shipyard.started();
 
 const D = window.DATA;
 const $ = (id) => document.getElementById(id);
@@ -122,7 +395,11 @@ const TAG_COLOUR = Object.fromEntries(Object.keys(D.tags).map(t => [t, getComput
 for (const chunk of ['clipping_planes_pars_vertex', 'clipping_planes_pars_fragment'])
   THREE.ShaderChunk[chunk] = THREE.ShaderChunk[chunk].replace('varying vec3 vClipPosition', 'centroid varying vec3 vClipPosition');
 const canvas = $('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, alpha: true, powerPreference: 'high-performance' });
+if (shipyard.embedded) canvas.addEventListener('webglcontextlost', () => {
+  renderer.setAnimationLoop(null);
+  shipyard.fail('WebGL context lost');
+});
 renderer.localClippingEnabled = true;
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 const scene = new THREE.Scene();
@@ -156,6 +433,11 @@ if (Object.keys(SURF).length) {
   scene.environmentIntensity = 0.45;                          // reflections, not a second sun
   renderer.toneMapping = THREE.ACESFilmicToneMapping;         // so bright steel rolls off instead of clipping to white
   renderer.toneMappingExposure = 0.95;
+  $('exposure-control').hidden = false;
+  $('exposure').addEventListener('input', (event) => {
+    renderer.toneMappingExposure = event.target.valueAsNumber;
+    $('exposure-value').value = event.target.value;
+  });
 }
 const bodyFromWorld = root.matrixWorld.clone().invert();
 const SKIN_KINDS = { hull: 1, flap: 2, tiles: 3, 'tile-panel': 4, steel: 5, solar: 6, armor: 7, panels: 8, frame: 9 };
@@ -594,6 +876,7 @@ const ray = new THREE.Raycaster();
 let downAt = null;
 canvas.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; });
 canvas.addEventListener('pointerup', (e) => {
+  if (document.body.hasAttribute('data-flight')) return;
   if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4) return;      // a drag, not a click
   const box = canvas.getBoundingClientRect();
   ray.setFromCamera(new THREE.Vector2(2 * (e.clientX - box.left) / box.width - 1, 1 - 2 * (e.clientY - box.top) / box.height), camera);
@@ -647,15 +930,19 @@ function show(view) {
 for (const view of D.views) {
   const b = el('button', { type: 'button', textContent: view.label });
   b.dataset.key = view.key;
-  b.addEventListener('click', () => { history.replaceState(null, '', '#' + view.key); show(view); });
+  b.addEventListener('click', () => {
+    if (!shipyard.embedded) history.replaceState(null, '', '#' + view.key);
+    show(view);
+  });
   $('views').append(b);
 }
 const fromHash = () => show(D.views.find(v => '#' + v.key === location.hash) || D.views[0]);
 addEventListener('hashchange', fromHash);
 
 const togglePanels = () => $('bare').setAttribute('aria-pressed', document.body.classList.toggle('bare'));
+if (shipyard.embedded && matchMedia('(max-width: 900px)').matches) togglePanels();
 $('bare').addEventListener('click', togglePanels);
-addEventListener('keydown', (e) => { if (e.key === 'p' && !e.target.matches('input')) togglePanels(); });
+addEventListener('keydown', (e) => { if (e.key === 'p' && !e.target.matches('input') && !document.body.hasAttribute('data-flight')) togglePanels(); });
 
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
@@ -666,7 +953,7 @@ addEventListener('resize', resize);
 resize();
 applyColour();
 fromHash();
-renderer.setAnimationLoop(() => {
+function renderFrame() {
   controls.update();
   // The near plane follows the viewer in and out, so the depth buffer can tell a 1 mm bumper from the blanket
   // behind it both from 300 m and from an arm's length.
@@ -675,8 +962,24 @@ renderer.setAnimationLoop(() => {
   camera.far = reach + 3 * D.length;
   camera.updateProjectionMatrix();
   renderer.render(scene, camera);
-});
+  flight?.afterRender();
+}
 window.shipViewer = { renderer, scene, camera, parts, state, show, pick, applyCut };     // for checks run from outside the page
+const flight = shipyard.embedded ? createShipyardFlight(THREE, root, controls, sun, applyColour) : null;
+if (shipyard.embedded) {
+  renderFrame();
+  shipyard.listen((message) => {
+    if (message.type === 'shipyard:visible' && typeof message.visible === 'boolean') {
+      document.body.classList.toggle('viewer-visible', message.visible);
+      if (message.visible) resize();
+      renderer.setAnimationLoop(message.visible ? renderFrame : null);
+    } else if (message.type === 'shipyard:flight') {
+      flight.update(message);
+    }
+  });
+} else {
+  renderer.setAnimationLoop(renderFrame);
+}
 </script>
 </body>
 </html>
