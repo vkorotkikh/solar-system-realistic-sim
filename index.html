@@ -230,9 +230,9 @@
                   <option value="3600">3,600×</option>
                 </select>
               </div>
-              <div class="flight-water">
-                <label for="flight-water">Water propellant</label><span id="flight-water-mass"></span>
-                <progress id="flight-water" max="1" value="1"></progress>
+              <div class="flight-propellant">
+                <label for="flight-propellant">CO₂ propellant</label><span id="flight-propellant-mass"></span>
+                <progress id="flight-propellant" aria-describedby="flight-propellant-mass" max="1" value="1"></progress>
               </div>
               <dl id="flight-numbers">
                 <div><dt id="flight-altitude-label">Mars altitude</dt><dd id="flight-altitude"></dd></div>
@@ -240,7 +240,7 @@
                 <div><dt id="flight-direction">Range rate</dt><dd id="flight-radial"></dd></div>
                 <div><dt>Transverse speed</dt><dd id="flight-transverse"></dd></div>
                 <div><dt>Thrust</dt><dd id="flight-thrust"></dd></div>
-                <div><dt>Main drive flow</dt><dd id="flight-flow"></dd></div>
+                <div><dt>Drive CO₂ flow</dt><dd id="flight-flow"></dd></div>
                 <div><dt>Δv remaining</dt><dd id="flight-dv"></dd></div>
                 <div><dt>Turn remaining</dt><dd id="flight-turn"></dd></div>
               </dl>
@@ -279,8 +279,8 @@
                   <div><dt>Heat input</dt><dd id="flight-heat"></dd></div>
                   <div><dt>Radiated</dt><dd id="flight-radiated"></dd></div>
                 </dl>
-                <p class="control-help">Fusion powers the drives. The main engines and steering jets expel water as reaction mass. The gauge tracks that water supply. Reactor fuel use is not simulated.</p>
-                <p class="control-help"><span id="flight-drive-note"></span> Flight uses 10× main-drive water efficiency. Remaining burn time assumes constant acceleration without steering. The reactor and nozzle loops each have a 1,250 K limit.</p>
+                <p class="control-help">Deuterium fuels the fusion reactor. The gauge tracks Martian carbon dioxide (CO₂) expelled by the main drives, steering jets and braking thrusters. Reactor fuel use is not simulated.</p>
+                <p class="control-help"><span id="flight-drive-note"></span> At 10× propellant efficiency, all thrusters use one tenth of the baseline mass for the same impulse. Remaining burn time assumes constant acceleration without steering. The reactor and nozzle loops each have a 1,250 K limit.</p>
                 </div>
               </div>
               <a id="flight-gunnery" target="_blank" rel="noopener">Railgun practice range ↗</a>

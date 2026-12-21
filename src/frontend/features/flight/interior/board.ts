@@ -166,7 +166,7 @@ export function openInterior(options: Options, requested = 'stack', requestedDec
 
   function update() {
     const { bay, attitude, thermal } = f;
-    const interaction = !!f.impact || bay.requiresCoast || f.water <= 0;
+    const interaction = !!f.impact || bay.requiresCoast || f.propellant <= 0;
     const paused = options.isPaused();
     const g = scene.gravity().multiplyScalar(1 / ship.standardGravity);
     set('g', g.length().toFixed(4) + ' g');
@@ -174,14 +174,15 @@ export function openInterior(options: Options, requested = 'stack', requestedDec
     set('temperature', thermal.temperature.toFixed(1) + ' K');
     const localAttitude = mode === 'kite' && f.kite ? f.kite.attitude : attitude;
     set('rotation', (localAttitude.omega.length()*180/Math.PI).toFixed(3) + '°/s');
-    set('running', f.impact ? 'Impact' : paused ? 'Paused' : f.gravity ? 'Under thrust' : 'Coasting');
+    set('running', f.impact ? 'Impact' : paused ? 'Paused' : f.brakingG ? 'Braking'
+      : f.brakesSelected && f.brakeDoors < 1 ? 'Opening brakes' : f.gravity ? 'Under thrust' : 'Coasting');
     const t = Math.floor(f.elapsed + 1e-8);
     set('time', [Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(pad).join(':'));
     set('pause', paused ? 'Resume' : 'Pause');
     set('thrust', interaction ? 'Drive locked' : f.demand ? 'Cut thrust' : 'Burn 0.38 g');
     button('thrust').disabled = interaction;
     set('interlock', f.impact ? 'Impact with ' + f.impact + '. Return to flight to reset.'
-      : !f.water ? 'Water depleted.' : bay.requiresCoast ? 'Drive interlock active. Finish bay operations and close the doors to burn.'
+      : !f.propellant ? 'CO₂ propellant depleted.' : bay.requiresCoast ? 'Drive interlock active. Finish bay operations and close the doors to burn.'
       : thermal.limited ? 'Thermal limit active. The drives are reducing thrust.' : '');
     if (mode === 'hangar') {
       if (onCatwalk() && !bay.locked) setCatwalk(false);

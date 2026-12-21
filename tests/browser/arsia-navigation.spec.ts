@@ -28,14 +28,14 @@ async function launch(page: Page, view: 'map' | 'ship') {
 test('fly toward Earth, take control on the orbit map, resume and cut thrust', async ({ page }) => {
   const { strip, button, target, phase, errors } = await launch(page, 'map');
   const orbit = strip.locator('#flight-nav-orbit');
-  const water = () => page.locator('#flight-water').evaluate((bar: HTMLProgressElement) => bar.value);
+  const propellant = () => page.locator('#flight-propellant').evaluate((bar: HTMLProgressElement) => bar.value);
   await target.selectOption({ label: 'Venus' });
   await expect(orbit).toContainText('Parking');
   await target.selectOption({ label: 'Earth' });
   await expect(orbit).toContainText('Geostationary');
   await expect(strip.locator('#flight-nav-range')).toHaveText(/\d/);
   await expect(page.locator('#flight-frame')).toHaveText('Mars orbit map');
-  const startWater = await water();
+  const startPropellant = await propellant();
   await button('Autopilot').click();
   await expect(target).toBeDisabled();
   await expect(phase).toContainText('Autopilot');
@@ -53,8 +53,8 @@ test('fly toward Earth, take control on the orbit map, resume and cut thrust', a
   await button('Pause').click();
   await expect(strip.locator('#flight-state')).toHaveText('Paused');
   const elapsed = await strip.locator('#flight-elapsed').innerText();
-  const remaining = await water();
-  expect(remaining).toBeLessThan(startWater);
+  const remaining = await propellant();
+  expect(remaining).toBeLessThan(startPropellant);
   await expect(page.locator('#flight-frame')).toHaveText('Earth orbit map');
   await expect(strip.locator('#flight-target-key')).toBeVisible();
   await button('Take control').click();
@@ -65,7 +65,7 @@ test('fly toward Earth, take control on the orbit map, resume and cut thrust', a
   await expect(phase).toContainText('Autopilot');
   await expect(cruise).toHaveValue('15');
   await expect(strip.locator('#flight-elapsed')).toHaveText(elapsed);
-  expect(await water()).toBe(remaining);
+  expect(await propellant()).toBe(remaining);
 
   await button('Resume').click();
   await expect(strip.locator('#flight-elapsed')).not.toHaveText(elapsed);

@@ -73,7 +73,7 @@ export function createFlightController(options: Options) {
   const section = element<HTMLAnchorElement>('flight-section');
   const rate = element<HTMLSelectElement>('flight-rate');
   const heading = element<HTMLSelectElement>('flight-heading');
-  const water = element<HTMLProgressElement>('flight-water');
+  const propellant = element<HTMLProgressElement>('flight-propellant');
   const pause = element<HTMLButtonElement>('flight-pause');
   const cut = element<HTMLButtonElement>('flight-cut');
   const bayPanel = element('flight-bay-controls');
@@ -261,7 +261,7 @@ export function createFlightController(options: Options) {
     element('flight-delivered').style.width = (Math.abs(f.axialG) / ship.maxGravityG * 100).toFixed(2) + '%';
     text('flight-live-g', g);
     text('flight-elapsed', clock(f.elapsed));
-    text('flight-state', f.impact ? 'Impact' : state.paused ? 'Paused' : !f.water ? 'Tanks empty'
+    text('flight-state', f.impact ? 'Impact' : state.paused ? 'Paused' : !f.propellant ? 'Tanks empty'
       : opening ? 'Opening brakes' : limitLabel || (f.brakingG ? 'Braking' : f.gravity ? 'Thrust' : 'Coasting'));
     text('flight-turn', angle.toFixed(1) + '°');
     if (f.heading === 'manual' && !f.pilot?.active) {
@@ -270,9 +270,9 @@ export function createFlightController(options: Options) {
     }
     const thrust = f.nozzleThrust;
     text('flight-thrust', (thrust / 1e6).toFixed(1) + ' MN');
-    text('flight-flow', f.waterFlow.toFixed(1) + ' kg/s');
+    text('flight-flow', f.propellantFlow.toFixed(2) + ' kg/s');
     text('flight-dv', (f.remainingDv / 1000).toFixed(1) + ' km/s');
-    text('flight-water-mass', integer.format(f.water / 1000) + ' t');
+    text('flight-propellant-mass', integer.format(f.propellant / 1000) + ' t');
     text('flight-mass', integer.format(f.mass / 1000) + ' t');
     text('flight-com', f.properties.com.z.toFixed(2) + ' m');
     text('flight-spin', (f.attitude.omega.length() * 180 / Math.PI).toFixed(3) + '°/s');
@@ -290,11 +290,11 @@ export function createFlightController(options: Options) {
     text('flight-temp', f.thermal.nozzle.temperature.toFixed(1) + ' K');
     text('flight-heat', (power.absorbed / 1e6).toFixed(1) + ' MW');
     text('flight-radiated', (power.radiated / 1e6).toFixed(1) + ' MW');
-    water.value = f.water / ship.waterKg;
+    propellant.value = f.propellant / ship.propellantKg;
     text('flight-pause', state.paused ? 'Resume' : 'Pause');
     const guided = !!f.pilot?.active;
     text('flight-cut', f.demand ? 'Cut thrust' : guided ? 'Disengage' : 'Burn 0.38 g');
-    const stopped = !!f.impact || !f.water || f.bay.requiresCoast;
+    const stopped = !!f.impact || !f.propellant || f.bay.requiresCoast;
     brakes.disabled = stopped;
     brakes.setAttribute('aria-pressed', String(f.brakesSelected));
     text('flight-brakes', f.brakesSelected ? 'Cut shoulder brakes' : 'Shoulder brakes · ' + f.brakeMaxG + ' g');
@@ -314,7 +314,7 @@ export function createFlightController(options: Options) {
       if (b.getAttribute('aria-pressed') !== String(pressed)) b.setAttribute('aria-pressed', String(pressed));
     }
     text('flight-message', pending?.message || flightError || (f.impact ? 'Impact with ' + f.impact + '. Reset orbit to fly again.'
-      : !f.water ? 'Water depleted. Coasting under gravity.'
+      : !f.propellant ? 'CO₂ depleted. Coasting under gravity.'
       : f.bay.requiresCoast ? 'Drives locked · ' + f.bay.status + (bayPanel.hidden ? '. Use Rear hangar to operate the bay.' : '')
       : opening ? 'Opening shoulder armor · ' + Math.floor(f.brakeDoors * 100) + '%'
       : f.brakingG ? 'Shoulder brakes · Thrust opposite the bow · X to cut'
@@ -536,7 +536,7 @@ export function createFlightController(options: Options) {
   }
 
   function burn(g: number) {
-    if (!flight || flight.impact || !flight.water || flight.bay.requiresCoast) return;
+    if (!flight || flight.impact || !flight.propellant || flight.bay.requiresCoast) return;
     if (g > 0 && flight.pilot?.active && flight.pilot.mode === 'orbit') {
       flight.setCruiseG(g);
     } else {
@@ -555,7 +555,7 @@ export function createFlightController(options: Options) {
     a: [step, 0, 0], s: [0, -step, 0], d: [-step, 0, 0],
   };
   function aim(key: string) {
-    if (!flight || flight.impact || !flight.water || flight.bay.requiresCoast) return;
+    if (!flight || flight.impact || !flight.propellant || flight.bay.requiresCoast) return;
     flight.nudge(...steering[key]);
     instruments(flight);
   }

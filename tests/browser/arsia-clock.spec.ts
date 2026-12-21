@@ -19,7 +19,7 @@ test('Jump to now keeps the current flight, map and burn, then resumes from the 
   await expect(flight('live-speed')).not.toHaveText('3.124 km/s');
   await flight('pause').press('Enter');
   await expect(flight('state')).toHaveText('Paused');
-  const readings = ['elapsed', 'live-g', 'live-altitude', 'live-speed', 'live-radial', 'binding', 'water-mass', 'scale'];
+  const readings = ['elapsed', 'live-g', 'live-altitude', 'live-speed', 'live-radial', 'binding', 'propellant-mass', 'scale'];
   const snapshot = async () => Object.fromEntries(
     await Promise.all(readings.map(async id => [id, await flight(id).textContent()] as const))
   );
