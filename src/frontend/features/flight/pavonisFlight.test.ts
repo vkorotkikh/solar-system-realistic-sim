@@ -18,7 +18,8 @@ it('still launches Arsia with Kite attached by default', () => {
 });
 
 it('turns more slowly and carries less delta-v on Ascraeus with the same drives and tanks as Pavonis', () => {
-  expect(ascraeus.lengthM).toBe(463);
+  expect(ascraeus.lengthM).toBe(455);
+  expect(pavonis.lengthM).toBe(455);
   expect(ascraeus.nozzles).toEqual(pavonis.nozzles);
   expect(ascraeus.thrustN).toBe(pavonis.thrustN);
   expect(ascraeus.waterKg).toBe(pavonis.waterKg);

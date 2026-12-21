@@ -17,7 +17,7 @@ export const arsia: FlightVehicle = {
 // Provisional sister-ship estimate. At comparable density mass scales with
 // volume, principal inertia with mass × length² and radiator area with length².
 // The real model fixes the drive/tank axes. The shorter hull carries no cutter.
-const lengthM = 463;
+const lengthM = 455;
 const scale = lengthM / arsia.lengthM;
 const volume = scale ** 3;
 const nozzles = [[39, 36], [-39, 36], [-39, -36], [39, -36]];

@@ -33,7 +33,7 @@ it.each([pavonis, ascraeus])('frames $name and keeps its four active plumes on t
     controls.update();
     camera.updateMatrixWorld();
     view.root.updateMatrixWorld();
-    // Include the pods and mast in the projected silhouette.
+    // Include the wings and turrets in the projected silhouette.
     const projection = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     const { min, max } = new Box3().setFromObject(model.scene).applyMatrix4(projection);
     expect(Math.max(-min.x, -min.y, max.x, max.y)).toBeLessThan(.9);
@@ -50,7 +50,7 @@ it.each([pavonis, ascraeus])('frames $name and keeps its four active plumes on t
   expect(jets.visible).toBe(false);
   expect(glare.visible).toBe(false);
   expect(finish('ion').emissiveIntensity).toBe(0);
-  expect(camera.position.distanceTo(controls.target) * AU_M).toBeCloseTo(463 * 1.5);
+  expect(camera.position.distanceTo(controls.target) * AU_M).toBeCloseTo(vehicle.lengthM * 1.5);
   expect(view.root.getObjectByName('Kite trail')).toBeUndefined();
   view.select('bay', flight);
   view.select('kite', flight);

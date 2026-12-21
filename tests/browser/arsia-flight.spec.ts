@@ -107,7 +107,7 @@ test('fly Pavonis from a deep link, reset its orbit and switch ships without rel
   await page.goto('/?flight=pavonis&aboard=walk');
   await expect(name).toBeVisible({ timeout: 80_000 });
   await expect(name).toHaveText('PAVONIS');
-  await expect(byId('spec')).toContainText('463 m');
+  await expect(byId('spec')).toContainText('455 m');
   await expect(byId('max-burn')).toHaveText('12 g');
   await expect(byId('acceleration')).toHaveAttribute('max', '12');
   await expect(page.locator('#aboard')).toHaveCount(0);

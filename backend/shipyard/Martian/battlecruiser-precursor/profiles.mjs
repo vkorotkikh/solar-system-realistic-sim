@@ -24,7 +24,7 @@ async function profiles(arsiaURL) {
   const ships = { arsia, pavonis: makePavonis(), ascraeus: makeAscraeus() };
   const maps = surfaceTextures();
 
-  // Look down from the port bow to separate the pods and keep the stepped
+  // Look down from the port bow to separate the wings and keep the stepped
   // gun mounts above the silhouette. Fit all three hulls at one metre scale.
   const width = 480, height = 180, deg = Math.PI / 180;
   const models = Object.entries(ships).map(([name, ship]) => {
