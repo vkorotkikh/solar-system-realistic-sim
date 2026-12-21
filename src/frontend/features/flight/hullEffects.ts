@@ -54,7 +54,7 @@ export function rigHullEffects(model: Object3D, exhaust: ShaderMaterial) {
   });
 
   const turn = new Vector3();
-  return ({ thermal, attitude, impact, water }: MarsFlight) => {
+  return ({ thermal, attitude, impact, propellant }: MarsFlight) => {
     // Show a gradual dull-red incandescence above 800 K. Keep fading on coast.
     const glow = Math.max(0, (thermal.temperature - 800) / 450) ** 3;
     for (const [base, panel] of emitters) {
@@ -65,7 +65,7 @@ export function rigHullEffects(model: Object3D, exhaust: ShaderMaterial) {
     turn.set(attitude.torque.x, attitude.torque.y, 0);
     for (const { jet, side, axis, fore } of banks) {
       const duty = fore ? steeringFraction(turn, axis) : -side * steeringFraction(attitude.torque, axis);
-      jet.visible = !impact && water > 0 && duty > .001;
+      jet.visible = !impact && propellant > 0 && duty > .001;
       if (!jet.visible) continue;
       jet.scale.y = jet.material.uniforms.power.value = Math.sqrt(duty);
     }

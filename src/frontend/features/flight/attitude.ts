@@ -1,8 +1,8 @@
 import { Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
-import { arsia, type FlightVehicle } from './vehicles';
+import { arsia, driveImpulsePerKg, type FlightVehicle } from './vehicles';
 
 const BRAKING_MARGIN_S = 4;
-const maxFlow = ({ rcs, exhaustMps }: FlightVehicle) => 2 * rcs.jetN / exhaustMps;
+const maxFlow = (vehicle: FlightVehicle) => 2 * vehicle.rcs.jetN / driveImpulsePerKg(vehicle);
 export const MAX_RCS_FLOW = maxFlow(arsia);
 
 // Opposed pairs use the forward banks’ effective distance from the nacelles for pitch and yaw,
@@ -12,7 +12,7 @@ const jetForce = (torque: Vector3, rcs: FlightVehicle['rcs']) =>
 
 /** Signed aft bank activity for the renderer. The opposed tangential jets
  * produce pitch/yaw along the nacelle radius and roll about the keel.
- * Net torque and water use remain governed by the paired-jet budget. */
+ * Net torque and propellant use remain governed by the paired-jet budget. */
 export function steeringFraction(torque: Vector3, radial: Vector3, rcs = arsia.rcs) {
   return (torque.dot(radial) / rcs.pitchArmM + torque.z / rcs.rollArmM) / rcs.jetN;
 }
@@ -25,7 +25,7 @@ export class Attitude {
   readonly torque = new Vector3();
   readonly angularMomentum = new Vector3();
   readonly maxFlow: number;
-  rcsFlow = 0; // Mean water consumption (kg/s) over the last step.
+  rcsFlow = 0; // Mean propellant consumption (kg/s) over the last step.
 
   private readonly lastTarget = new Vector3();
   private lastDt = 0;
@@ -66,8 +66,9 @@ export class Attitude {
     const desiredRate = new Vector3();
     const turn = new Vector3();
     const gyro = new Vector3();
-    const { rcs, exhaustMps } = this.vehicle;
-    let water = 0;
+    const { rcs } = this.vehicle;
+    const impulsePerKg = driveImpulsePerKg(this.vehicle);
+    let propellant = 0;
     this.torque.set(0, 0, 0);
     for (let time = 0; time < dt;) {
       // Bound the rotation per substep for convergence even during a fast tumble.
@@ -109,7 +110,7 @@ export class Attitude {
         this.torque.subVectors(desiredRate, this.omega).applyMatrix3(inertia).add(gyro);
         const force = jetForce(this.torque, rcs);
         if (force > rcs.jetN) this.torque.multiplyScalar(rcs.jetN / force);
-        water += 2 * Math.min(force, rcs.jetN) * h / exhaustMps;
+        propellant += 2 * Math.min(force, rcs.jetN) * h / impulsePerKg;
       }
       // Euler's equation I α = τ − ω × (I ω).
       this.alpha.subVectors(this.torque, gyro).applyMatrix3(this.inverse);
@@ -117,7 +118,7 @@ export class Attitude {
       this.integrate(h);
       time += h;
     }
-    this.rcsFlow = Math.min(water / dt, this.maxFlow);
+    this.rcsFlow = Math.min(propellant / dt, this.maxFlow);
     gyro.crossVectors(this.omega, this.angularMomentum);
     this.alpha.subVectors(this.torque, gyro).applyMatrix3(this.inverse);
   }

@@ -9,11 +9,10 @@ export type FlightVehicle = Omit<typeof hull, 'hangar' | 'corvette' | 'decks' | 
   rcs: { pitchArmM: number; rollArmM: number; jetN: number };
 };
 
-/** Main-drive impulse per kg of water (N·s/kg) in playable flight.
- * The fictional 10× economy applies only to the main drive's water budget.
- * Power, cooling and steering jets still use the design exhaust speed. */
-export function mainDriveImpulsePerKg(vehicle: FlightVehicle) {
-  return 10 * vehicle.exhaustMps;
+/** Shared CO₂ budget for propulsion, braking and attitude jets (N·s/kg).
+ * The fictional multiplier only changes consumables. Power and cooling use exhaustMps. */
+export function driveImpulsePerKg(vehicle: FlightVehicle) {
+  return vehicle.propellantEfficiency * vehicle.exhaustMps;
 }
 
 export const arsia: FlightVehicle = {
@@ -47,7 +46,9 @@ export const pavonis: FlightVehicle = {
   dryComM: [0, 0, arsia.dryComM[2] * scale],
   dryInertiaKgM2: arsia.dryInertiaKgM2.map((row, i) =>
     row.map((moment, j) => i === j ? moment * scale ** 5 : 0)),
-  waterKg: tanks.reduce((sum, tank) => sum + tank.capacityKg, 0),
+  propellantName: arsia.propellantName,
+  propellantEfficiency: arsia.propellantEfficiency,
+  propellantKg: tanks.reduce((sum, tank) => sum + tank.capacityKg, 0),
   thrustN: arsia.thrustN * rating,
   maxGravityG: 12,
   exhaustMps: arsia.exhaustMps,

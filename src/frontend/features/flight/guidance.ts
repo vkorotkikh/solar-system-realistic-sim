@@ -69,7 +69,7 @@ export class FlightDirector {
   }
 
   private guideTransfer(state: GuidanceInput) {
-    // As water is consumed a thrust-limited ship gains acceleration. Keep
+    // As propellant is consumed a thrust-limited ship gains acceleration. Keep
     // the braking leg stable while still replanning on a new cruise setting.
     const order = transfer(state, this.brakingAt === state.cruiseAccel);
     this.brakingAt = order.braking ? state.cruiseAccel : undefined;

@@ -8,18 +8,18 @@ export function crewMassKg({ crew }: FlightVehicle) {
 export const CREW_KG = crewMassKg(arsia);
 
 /** Body frame (+z toward the bow). SI inertia is about the current centre of mass. */
-export function massProperties(waterKg: number, carriedKg = 0, carriedYM = 0, crewed = false, ship: FlightVehicle = arsia): {
+export function massProperties(propellantKg: number, carriedKg = 0, carriedYM = 0, crewed = false, ship: FlightVehicle = arsia): {
   mass: number; com: Vector3; inertia: Matrix3;
 } {
-  if (!Number.isFinite(waterKg) || waterKg < 0 || waterKg > ship.waterKg) {
-    throw new RangeError(ship.name + ' water load must be between zero and full capacity.');
+  if (!Number.isFinite(propellantKg) || propellantKg < 0 || propellantKg > ship.propellantKg) {
+    throw new RangeError(ship.name + ' propellant load must be between zero and full capacity.');
   }
   if (carriedKg && !ship.hasHangar) throw new RangeError(ship.name + ' cannot carry Kite.');
   if (!Number.isFinite(carriedKg) || carriedKg < 0 || !Number.isFinite(carriedYM)) {
     throw new RangeError('Invalid carried mass or hangar position.');
   }
   const crewKg = crewed ? crewMassKg(ship) : 0;
-  const mass = ship.dryMassKg + waterKg + carriedKg + crewKg;
+  const mass = ship.dryMassKg + propellantKg + carriedKg + crewKg;
   const com = new Vector3();
   let [[xx, xy, xz], [, yy, yz], [, , zz]] = ship.dryInertiaKgM2;
 
@@ -45,8 +45,8 @@ export function massProperties(waterKg: number, carriedKg = 0, carriedYM = 0, cr
     zz += m * radius ** 2 / 2;
   }
 
-  // Equal feed. Each water column settles against its aft face as in flight.vehicle.MassModel.
-  const fill = waterKg / ship.waterKg;
+  // Equal feed. Each propellant column settles against its aft face as in flight.vehicle.MassModel.
+  const fill = propellantKg / ship.propellantKg;
   for (const { capacityKg, radiusM, lengthM, aftEndM } of ship.tanks) {
     const [x, y, z] = aftEndM;
     const height = fill * lengthM;

@@ -4,7 +4,7 @@ import type { CatalogBody } from '../../../sim/catalog';
 import type { SolarSystemModel } from '../../../sim/solarSystemModel';
 import ship from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/flight.json';
 import { Attitude } from './attitude';
-import { arsia, mainDriveImpulsePerKg, type FlightVehicle } from './vehicles';
+import { arsia, driveImpulsePerKg, type FlightVehicle } from './vehicles';
 import { DriveThermal } from './thermal';
 import { BayDynamics, KITE, type BayAction } from './bayDynamics';
 import { crewMassKg, massProperties } from './massProperties';
@@ -110,14 +110,14 @@ export class MarsFlight {
   readonly bay: BayDynamics;
   kite?: KiteFlight;
   properties: ReturnType<typeof massProperties>;
-  rcsWater = 0;
+  rcsPropellant = 0;
   readonly marsRadius: number;
   pilot: (FlightDirector & { trail: Vector3[]; kiteTrail: Vector3[] }) | null = null;
   readonly trail: Vector3[] = [];
   private nextSample = 0;
   private sources: Source[];
   elapsed = 0;
-  water: number;
+  propellant: number;
   spentDv = 0;
   heading: Heading = 'prograde';
   /** Signed axial command in g. A negative value selects the shoulder brakes. */
@@ -128,7 +128,7 @@ export class MarsFlight {
   get brakesSelected() { return this.demand < 0 && this.brakeMaxG > 0; }
 
   setBrakes(enabled: boolean) {
-    if (!this.brakeMaxG || this.impact || !this.water || this.bay.requiresCoast) return;
+    if (!this.brakeMaxG || this.impact || !this.propellant || this.bay.requiresCoast) return;
     this.stopNavigation();
     this.demand = enabled ? -this.brakeMaxG : 0;
     // Hold the bow steady instead of tracking the velocity through zero.
@@ -156,8 +156,8 @@ export class MarsFlight {
   constructor(private epoch: number, private readonly field: Field, readonly vehicle: FlightVehicle = arsia) {
     this.thermal = new DriveThermal(vehicle);
     this.bay = new BayDynamics(vehicle.hasHangar);
-    this.water = vehicle.waterKg;
-    this.properties = massProperties(this.water, this.carriedKg, 0, true, vehicle);
+    this.propellant = vehicle.propellantKg;
+    this.properties = massProperties(this.propellant, this.carriedKg, 0, true, vehicle);
     this.sources = field(epoch);
     const mars = this.sources.find(s => !s.centre.lengthSq())!;
     this.marsRadius = mars.radius;
@@ -173,7 +173,7 @@ export class MarsFlight {
 
   private get carriedKg() { return this.bay.attached ? KITE.massKg : 0; }
   private get emptyKg() { return this.vehicle.dryMassKg + crewMassKg(this.vehicle) + this.carriedKg; }
-  get mass() { return this.emptyKg + this.water; }
+  get mass() { return this.emptyKg + this.propellant; }
   get altitude() { return this.position.length() - this.marsRadius; }
 
   navBody(name: string): NavBody | undefined {
@@ -183,7 +183,7 @@ export class MarsFlight {
 
   startNavigation(name: string, mode: PilotMode = 'orbit') {
     const target = this.navBody(name);
-    if (!target || name === 'Sun' || !(target.mu > 0) || this.impact || !this.water || this.bay.requiresCoast) return;
+    if (!target || name === 'Sun' || !(target.mu > 0) || this.impact || !this.propellant || this.bay.requiresCoast) return;
     const same = this.pilot?.target.name === name ? this.pilot : null;
     this.pilot = Object.assign(new FlightDirector(target, mode), {
       trail: same?.trail ?? [], kiteTrail: same?.kiteTrail ?? [],
@@ -250,8 +250,8 @@ export class MarsFlight {
   }
 
   get requestedThrust() {
-    if (this.impact || this.water <= 0 || this.bay.requiresCoast) return 0;
-    // Transverse components cancel, but the full nozzle impulse costs water and heat.
+    if (this.impact || this.propellant <= 0 || this.bay.requiresCoast) return 0;
+    // Transverse components cancel, but the full nozzle impulse costs propellant and heat.
     const g = this.brakesSelected ? Math.min(this.brakeMaxG, -this.demand) / -this.axialFraction
       : Math.min(this.vehicle.maxGravityG, Math.max(0, this.demand));
     return this.mass * this.vehicle.standardGravity * g;
@@ -273,8 +273,8 @@ export class MarsFlight {
   get axialG() { return this.nozzleThrust * this.axialFraction / this.mass / this.vehicle.standardGravity; }
   get gravity() { return Math.max(0, this.axialG); }
   get brakingG() { return Math.max(0, -this.axialG); }
-  get waterFlow() { return this.thrust(0) / mainDriveImpulsePerKg(this.vehicle); }
-  get remainingDv() { return mainDriveImpulsePerKg(this.vehicle) * Math.log1p(this.water / this.emptyKg); }
+  get propellantFlow() { return this.thrust(0) / driveImpulsePerKg(this.vehicle); }
+  get remainingDv() { return driveImpulsePerKg(this.vehicle) * Math.log1p(this.propellant / this.emptyKg); }
 
   /** Shortest requested rotation, including roll for manual attitude holds (radians). */
   get turnRemaining() {
@@ -307,7 +307,7 @@ export class MarsFlight {
   }
 
   private updateMass(carriedBefore: number) {
-    const next = massProperties(this.water, this.carriedKg, 0, true, this.vehicle);
+    const next = massProperties(this.propellant, this.carriedKg, 0, true, this.vehicle);
     if (carriedBefore !== this.carriedKg) {
       // On release and recapture the reference COM changes, but neither hull
       // jumps. Preserve the nozzle datum and its velocity, including ω × r.
@@ -476,7 +476,7 @@ export class MarsFlight {
 
   advance(seconds: number) {
     if (!Number.isFinite(seconds) || seconds < 0) throw new Error('Flight requires forward time.');
-    const impulsePerKg = mainDriveImpulsePerKg(this.vehicle);
+    const impulsePerKg = driveImpulsePerKg(this.vehicle);
     while (seconds > 1e-8 && !this.impact) {
       this.target();
       const angle = this.turnRemaining;
@@ -497,8 +497,8 @@ export class MarsFlight {
       const untilDry = a > 0 ? this.remainingDv / a : Infinity;
       const dt = Math.min(interval, untilDry);
       const before = this.attitude.orientation.clone();
-      // Reserve the last partial burn for the main drive. No angular impulse without water.
-      const canSteer = this.water > dt * (this.attitude.maxFlow + this.mass * a / impulsePerKg);
+      // Reserve the last partial burn for the main drive. No angular impulse without propellant.
+      const canSteer = this.propellant > dt * (this.attitude.maxFlow + this.mass * a / impulsePerKg);
       const target = this.heading === 'manual' && !this.pilot?.active ? this.manualTarget : this.aim;
       this.attitude.step(dt, target, this.properties.inertia, canSteer);
       const middle = before.clone().slerp(this.attitude.orientation, .5);
@@ -530,18 +530,18 @@ export class MarsFlight {
       const jets = this.attitude.rcsFlow * flown;
       const total = this.mass * loss + jets * (x > 0 ? loss / x : 1);
       this.thermal.step(flown > 0 ? Math.max(0, total - jets) * impulsePerKg / flown : 0, flown);
-      this.water = flown >= untilDry ? 0 : Math.max(0, this.water - total);
-      this.rcsWater += jets;
+      this.propellant = flown >= untilDry ? 0 : Math.max(0, this.propellant - total);
+      this.rcsPropellant += jets;
       const carried = this.carriedKg;
       this.bay.step(flown, this.departure());
       if (total || carried !== this.carriedKg) this.updateMass(carried);
-      if (!this.water) this.demand = 0;
+      if (!this.propellant) this.demand = 0;
       this.spentDv += Math.abs(axial) * flown;
       this.sources = end;
       if (this.pilot) {
         const next = this.navBody(this.pilot.target.name);
         if (next) this.pilot.target = next;
-        if (!next || this.impact || !this.water || this.bay.requiresCoast) this.stopNavigation();
+        if (!next || this.impact || !this.propellant || this.bay.requiresCoast) this.stopNavigation();
       }
       this.elapsed += flown;
       seconds -= dt;
