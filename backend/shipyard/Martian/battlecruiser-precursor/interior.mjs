@@ -232,8 +232,8 @@ function drives({ can, hoop }) {
   // Same four equal cylindrical CO₂ tanks as the flight model. The heater
   // stacks sit aft of the tanks in the straight part of each drive casing.
   const scale = lengthM / 563;
-  const rear = 69 * scale / axialScale, length = 62 * scale / axialScale;
-  const radius = 14 * scale;
+  const rear = 69 * scale / axialScale, length = 64 * scale / axialScale;
+  const radius = 14.2 * scale;
   for (const x of [-39, 39]) {
     for (const y of [-36, 36]) {
       can(blue, x, y, rear + length / 2, radius, length);

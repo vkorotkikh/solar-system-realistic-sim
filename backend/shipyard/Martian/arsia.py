@@ -124,7 +124,7 @@ PDC = {
     "baseTopM": 1.30,
     "bracketOffsetM": 0.31,
 }
-TANK_R, TANK_AFT, TANK_LEN = 14, 69, 62
+TANK_R, TANK_AFT, TANK_LEN = 14.2, 69, 64
 # Average loading of chilled Martian CO₂ including tank headspace, in kg/m³.
 PROPELLANT_LOADING = 1000
 EXHAUST_SPEED = 32_000_000  # m/s for jet power and heat
@@ -180,7 +180,7 @@ FIG = {
         "value": math.pi * TANK_R**2 * TANK_LEN,
         "unit": "m³",
         "tag": "derived",
-        "source": "14 m radius by 62 m long cylinder",
+        "source": f"{TANK_R} m radius by {TANK_LEN} m long cylinder",
     },
     "Effective exhaust speed": {
         "value": EXHAUST_SPEED,

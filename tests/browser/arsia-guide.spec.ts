@@ -14,6 +14,9 @@ test('standalone engineering guide agrees with the flight manifest and fits smal
       els => els.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent?.trim().slice(0, 40)));
     expect(overflow).toEqual([]);
   }
+  const tank = ship.tanks[0];
+  await expect(page.locator('#burn')).toContainText(`radius of ${tank.radiusM} m and a length of ${tank.lengthM} m`);
+  await expect(page.locator('#burn')).toContainText(`station ${tank.aftEndM[2]} m`);
   const empty = ship.dryMassKg + ship.crew.complement * ship.crew.kgPerPerson + ship.corvette.massKg;
   const full = empty + ship.propellantKg;
   expect(ship.propellantEfficiency).toBe(10);
@@ -45,6 +48,8 @@ test('standalone engineering guide agrees with the flight manifest and fits smal
     ]);
   }
   await page.locator('#hours').press('Home');
-  await expect(page.locator('#force')).toHaveText('62.58');
+  const ignition = burn(15, 0);
+  expect(ignition.force).toBeLessThanOrEqual(ship.thrustN);
+  await expect(page.locator('#force')).toHaveText((ignition.force / 1e9).toFixed(2));
   await expect(page.locator('#dv')).toHaveText('0');
 });
