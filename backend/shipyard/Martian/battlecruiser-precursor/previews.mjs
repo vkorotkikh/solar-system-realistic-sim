@@ -95,6 +95,8 @@ try {
   }
   await page.locator('[data-ship=ascraeus]').click();
   await page.waitForURL('**#acheron/section');
+  // The hash changes before the viewer has finished constructing the new ship.
+  await page.locator('[data-ship=ascraeus][aria-pressed=true]').waitFor();
   assert.equal(await page.title(), 'Acheron · Martian Shipyard');
   assert.equal(await axis('transverse').getAttribute('aria-pressed'), 'true');
   await page.reload();
@@ -102,6 +104,7 @@ try {
   assert.equal(await axis('longitudinal').getAttribute('aria-pressed'), 'true');
   await page.locator('[data-ship=pavonis]').click();
   await page.waitForURL('**#section');
+  await page.locator('[data-ship=pavonis][aria-pressed=true]').waitFor();
   await view('compare');
   assert.equal(await slice.isVisible(), false);
   await page.locator('figure img').waitFor();
@@ -124,12 +127,14 @@ try {
   await capture('ascraeus-plan');
   await page.locator('[data-ship=pavonis]').click();
   await page.waitForURL('**#span');
+  await page.locator('[data-ship=pavonis][aria-pressed=true]').waitFor();
   await capture('wing-plan');
   await page.getByRole('button', {name: 'Launch bay'}).click();
   await page.waitForURL('**#launchers');
   await capture('launchers');
   await page.locator('[data-ship=ascraeus]').click();
   await page.waitForURL('**#acheron/launchers');
+  await page.locator('[data-ship=ascraeus][aria-pressed=true]').waitFor();
   await selected('wings');
   await page.getByRole('button', {name: 'Port close-up'}).click();
   await page.waitForURL('**#acheron/wings');
@@ -137,6 +142,7 @@ try {
   await page.waitForURL('**#wings');
   await angle.click();
   await page.waitForURL('**#span');
+  await page.locator('[data-ship=pavonis][aria-pressed=true]').waitFor();
   await angle.click();
   await page.waitForURL('**#wings');
   await page.goto(url.href + '#ascraeus/pods');
