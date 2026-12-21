@@ -981,11 +981,18 @@ function applyMoonOrbitLineDisplay() {
 applyMoonOrbitLineDisplay();
 
 const moonOrbitLines = orbitLines.filter((line) => line.userData.bodyType === 'moon');
+const minorMoonOrbits = moonOrbitLines.filter(line => !bodyById.get(line.userData.bodyId)?.isMajor);
 const MOON_ORBIT_REFRESHES_PER_FRAME = 6;
 const MOON_ORBIT_MIN_REFRESH_DAYS = 30;
 let moonOrbitRefreshCursor = 0;
 /** Keeps drawn orbits on the moons as they precess, with a fixed cost per frame. */
 function refreshMoonOrbitLines() {
+  // Hundreds of small-moon paths can obscure a ship on approach to the outer planets.
+  // Reapply after worker snapshots and on paused camera switches. Keep all bodies in motion.
+  const showMinor = showMoons && dom.toggleOrbits.checked && !flight?.following;
+  for (const line of minorMoonOrbits) {
+    line.visible = showMinor && line.userData.stateAvailable !== false;
+  }
   if (!showMoons || !dom.toggleOrbits.checked) return;
   let refreshed = 0;
   for (let visited = 0; visited < moonOrbitLines.length && refreshed < MOON_ORBIT_REFRESHES_PER_FRAME; visited++) {

@@ -616,7 +616,7 @@ Select **Board Hyperion · Decks & hangar** during flight. In **Deck stack**, se
 - Solar magnetic-field visualization
 - Visual versus realistic body scale
 - Camera focus, orbit, zoom and reset controls
-- **Moons** (on by default): all 423 moons and their orbits
+- **Moons** (on by default) shows all 423 moons. When following a ship, only major moons have orbit lines to keep the approach clear. **Orbit map** shows all available tracks when orbits are enabled.
 - **Asteroid belt** (on by default): the asteroids and a band shaded by their orbit-averaged density
 - **Kuiper belt** (on by default): a modelled population, apart from eight named objects
 - **Earth satellites** (off by default): downloads current orbits from CelesTrak when switched on
