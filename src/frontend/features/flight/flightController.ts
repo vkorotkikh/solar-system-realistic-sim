@@ -28,6 +28,7 @@ type Options = {
   signal: AbortSignal;
   setPaused: (value: boolean) => void;
   focusMars: () => void;
+  focusSun: () => void;
   earthActive: () => boolean;
   setMobilePanel: (open: boolean) => void;
 };
@@ -58,6 +59,7 @@ export function createFlightController(options: Options) {
   const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   const panel = element<HTMLDetailsElement>('flight-panel');
   const picker = createFleetPicker(element('flight-fleet'), signal, ship => void start(ship));
+  const inspectSun = element<HTMLButtonElement>('flight-inspect-sun');
   const board = element<HTMLButtonElement>('flight-board');
   const strip = element('flight-strip');
   const message = element('flight-message');
@@ -83,6 +85,7 @@ export function createFlightController(options: Options) {
   const bayActions = Array.from(bayPanel.querySelectorAll<HTMLButtonElement>('[data-flight-bay]'));
   const presets = Array.from(panel.querySelectorAll<HTMLButtonElement>('[data-burn]'));
   let flight: MarsFlight | undefined;
+  let held: { craft: MarsFlight; jd: number; paused: boolean; mode: View } | undefined;
   let view: Awaited<ReturnType<typeof loadFlightView>> | undefined;
   let priorScale = false;
   let savedView: View = 'free';
@@ -103,6 +106,7 @@ export function createFlightController(options: Options) {
     picker.show(ship);
     element('flight-class').hidden = element('flight-spec').hidden = !ship;
     text('flight-name', ship?.name ?? 'Martian fleet');
+    inspectSun.hidden = !ship;
     if (!ship) return;
     text('flight-callsign', ship.name.toUpperCase());
     const entry = fleet.find(item => item.ship.id === ship.id)!;
@@ -437,7 +441,7 @@ export function createFlightController(options: Options) {
   }
 
   async function start(vehicle: FlightVehicle, query?: URLSearchParams) {
-    if (pending || flight?.vehicle === vehicle || aboard || signal.aborted || options.earthActive()) return;
+    if (held || pending || flight?.vehicle === vehicle || aboard || signal.aborted || options.earthActive()) return;
     panel.open = true;
     picker.busy(true);
     const request = { message: `Loading ${vehicle.name} · ${vehicle.lengthM} m…` };
@@ -499,7 +503,8 @@ export function createFlightController(options: Options) {
     if (!view?.root.parent) return;
     aboard?.dispose();
     aboard = undefined;
-    flight = undefined;
+    flight = held = undefined;
+    element('flight-fleet').hidden = false;
     director.reset();
     view.dispose();
     view = undefined;
@@ -515,16 +520,52 @@ export function createFlightController(options: Options) {
     if (!options.earthActive()) options.focusMars();
   }
 
-  function update() {
-    if (!flight || !view) return;
-    if (options.earthActive()) {
-      if (savedView === 'free') savedView = view.mode;
-      if (flight.demand || flight.pilot?.active) burn(0);
+  // A solar inspection can run backwards or days per second. Detach the
+  // whole flight, including the pilot and Kite, before releasing the clock.
+  // No flight commands, date jumps or physics ticks reach it while held.
+  function inspect() {
+    if (!view || aboard || options.earthActive()) return;
+    if (held) {
+      priorScale = scale.checked;
+      scale.disabled = true;
+      setScale(true);
+      options.setPaused(held.paused);
+      time.setFlightRate(Number(rate.value));
+      // Restore the scene first. Its jump handler must not reanchor the
+      // original trajectory, discard a trail or restart active guidance.
+      time.jumpTo(held.jd, { keepPlannerDates: true });
+      flight = held.craft;
+      savedView = held.mode === 'free' ? 'ship' : held.mode;
+      held = undefined;
+      view.root.visible = true;
+      strip.hidden = element('pilot').hidden = element('flight-fleet').hidden = false;
+      inspectSun.textContent = 'Hold flight & explore Sun';
+      instruments(flight);
+    } else if (flight) {
+      cancelLoad();
+      held = { craft: flight, jd: state.julianDate, paused: state.paused, mode: view.mode };
+      view.select('free', flight);
+      flight = undefined;
+      view.root.visible = false;
+      strip.hidden = element('pilot').hidden = element('flight-fleet').hidden = true;
+      text('flight-frame', 'Heliocentric view');
+      time.setFlightRate(null);
+      scale.disabled = false;
+      setScale(priorScale);
+      options.focusSun();
+      inspectSun.textContent = 'Return to ' + held.craft.vehicle.name;
+      message.textContent = 'Flight held. Explore at any speed. Returning restores the flight date and controls.';
     }
-    // Use the shared absolute clock. Repeated frames at the same JD cost no fuel.
+  }
+
+  // Advance once on the same epoch as the planets, independent of camera
+  // updates, solar data requests and the currently selected display.
+  function advance(julianDate: number) {
+    if (!flight) return;
+    if (options.earthActive() && (flight.demand || flight.pilot?.active)) burn(0);
     if (!flight.impact) {
       try {
-        flight.advanceTo(state.julianDate);
+        flight.advanceTo(julianDate);
       } catch (error) {
         end();
         message.textContent = error instanceof Error ? error.message : 'Flight data unavailable.';
@@ -532,7 +573,13 @@ export function createFlightController(options: Options) {
       }
       if (flight.impact) options.setPaused(true);
     }
-    if (!options.earthActive()) {
+  }
+
+  function update() {
+    if (!flight || !view) return;
+    if (options.earthActive()) {
+      if (savedView === 'free') savedView = view.mode;
+    } else {
       view.update(flight, options.mars);
       if (savedView !== 'free') { select(savedView); savedView = 'free'; }
     }
@@ -567,6 +614,7 @@ export function createFlightController(options: Options) {
   function click(target: HTMLElement, fn: () => void) {
     target.addEventListener('click',fn,{signal});
   }
+  click(inspectSun, inspect);
   click(board, () => void enter());
   function refillTanks() {
     if (!flight) return;
@@ -631,7 +679,7 @@ export function createFlightController(options: Options) {
     e.preventDefault();
   }, {signal});
   return {
-    startFromUrl, end, update,
+    startFromUrl, end, advance, update,
     onTimeJump() { flight?.reanchor(state.julianDate); },
     get active() { return !!flight; },
     get mapping() { return !!flight && !options.earthActive() && view?.mode === 'map'; },

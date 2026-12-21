@@ -170,6 +170,8 @@ Focus the scene and use **Q/E** to roll left/right, **A/D** to yaw left/right an
 
 Request deck gravity from zero to 15 g. **X** cuts the main drives. Coast during a flip to avoid thrusting sideways. At full load a half-turn settles in about 200 simulated seconds. The angular rate depends on the current inertia. Flight starts at 60× and shares the simulator's pause control. **Jump to now** preserves local position and velocity relative to Mars or, on final approach and in orbit, the selected destination. It refreshes gravity and replans active guidance. It skips the intervening dates without consuming propellant or advancing either craft.
 
+[**Hold flight & explore Sun**](../../../../docs/flight-timing.md) freezes the ship and Kite at the current flight date and restores the solar speed slider. You can run the solar model forwards or backwards and jump to other dates. **Return to Hyperion** restores the flight date, controls and previous pause setting. No time elapses aboard during inspection. A burn that was running resumes when you return. The held flight lives in this browser tab and ends if you reload it.
+
 **Board Hyperion · Decks & hangar** opens the live interior. Select a floor in **Deck stack**, inspect its eight furnished sectors in **Deck plan** and enter a sector to **Walk**. Drag to look around. WASD moves the crew member, Space jumps or pulls up, and C pulls down. Release the controls during free fall to drift. Apply reverse input to brake. The walk view runs at real time, with an eye height of 1.65 m when standing. Choose **Recenter** to return to the current entry point. The deck selector moves you between floors instantly. The lifts, ladders and display artwork are static.
 
 ### Rear hangar operations

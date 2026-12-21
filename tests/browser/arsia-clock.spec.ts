@@ -43,3 +43,55 @@ test('Jump to now keeps the current flight, map and burn, then resumes from the 
   await expect(flight('live-g')).toHaveText('0.38 g');
   expect(errors).toEqual([]);
 });
+
+test('solar inspection restores the full slider without advancing or reanchoring a held burn', async ({ page }) => {
+  test.skip(test.info().project.name !== 'chromium', 'This test needs the real WebGL scene');
+  test.setTimeout(150_000);
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.clock.setFixedTime(new Date('2026-12-19T12:00:00Z'));
+  await page.goto('/?flight=hyperion&view=map&renderScale=0.5&maxPixelRatio=1');
+  const f = (id: string) => page.locator('#flight-' + id);
+  const slider = page.locator('#time-scale');
+  const date = page.locator('#time-date');
+  const inspect = f('inspect-sun');
+  await expect(f('map-key')).toBeVisible({ timeout: 80_000 });
+  await f('rate').selectOption('10');
+  await f('brakes').click();
+  await expect(f('state')).toHaveText('Braking');
+  await f('pause').press('Enter');
+  await expect(f('state')).toHaveText('Paused');
+  const snapshot = () => page.evaluate(() => ({
+    date: document.querySelector('#time-date')!.textContent,
+    propellant: document.querySelector<HTMLProgressElement>('#flight-propellant')!.value,
+    readings: ['elapsed', 'live-g', 'live-altitude', 'live-speed', 'live-radial', 'scale']
+      .map(id => document.querySelector('#flight-' + id)!.textContent),
+  }));
+  const before = await snapshot();
+  await inspect.click();
+  await expect(slider).toBeEnabled();
+  await expect(f('strip')).toBeHidden();
+  await expect(f('fleet')).toBeHidden();
+  await expect(inspect).toHaveText('Return to Hyperion');
+  await expect(page.locator('#status-focus')).toContainText('Sun');
+  await page.clock.setFixedTime(new Date('2026-09-21T12:00:00Z'));
+  await page.locator('#now-time').click();
+  await expect(date).toHaveText('2026-09-21');
+  await slider.press('Home');
+  await page.locator('#toggle-play').click();
+  await expect(date).not.toHaveText('2026-09-21');
+  await inspect.click();
+  await expect(f('map')).toHaveAttribute('aria-pressed', 'true');
+  await expect(f('state')).toHaveText('Paused');
+  await expect(f('brakes')).toHaveAttribute('aria-pressed', 'true');
+  await expect(f('rate')).toHaveValue('10');
+  await expect(slider).toBeDisabled();
+  expect(await snapshot()).toEqual(before);
+  await f('pause').press('Enter');
+  await expect(f('state')).toHaveText('Braking');
+  await expect.poll(async () => (await snapshot()).propellant).toBeLessThan(before.propellant);
+  await f('end').click();
+  await expect(slider).toBeEnabled();
+  await expect(slider).toHaveValue('0');
+  expect(errors).toEqual([]);
+});

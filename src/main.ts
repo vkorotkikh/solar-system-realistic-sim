@@ -1743,7 +1743,8 @@ flight = ownDisposable(createFlightController({
   state: simState, model, bodies: bodyById, parent: solarSystemGroup,
   mars: bodyNodes.get('mars'), camera, controls, canvas: dom.canvas,
   time: timeController, scale: dom.toggleRealisticScale, signal: startup.signal,
-  setPaused, focusMars: () => selectBody('mars', true), earthActive: () => !!earthView?.active,
+  setPaused, focusMars: () => selectBody('mars', true), focusSun: () => selectBody('sun', true),
+  earthActive: () => !!earthView?.active,
   setMobilePanel: open => { if (window.innerWidth <= 1100) panelController.setOpen(open); },
 }));
 
@@ -1884,6 +1885,7 @@ const frameLifecycle = createFrameLifecycle({
   stages: [
     { name: 'time', run: ({ deltaSeconds, foregroundSeconds }) => timeController.advanceLocalTime(deltaSeconds, foregroundSeconds) },
     { name: 'model', run: ({ deltaSeconds }) => updateModelState(deltaSeconds) },
+    { name: 'flight', run: () => flight?.advance(simState.julianDate) },
     { name: 'rotations', run: () => { updateBodyRotations(simState.julianDate); faceMoonTowardEarth(); } },
     { name: 'asteroids', run: syncAsteroidBeltInputs },
     { name: 'kuiper', run: () => { kuiperBeltUpdater.update(simState.julianDate); } },
