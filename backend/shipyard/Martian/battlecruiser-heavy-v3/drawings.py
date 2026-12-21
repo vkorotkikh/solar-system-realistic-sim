@@ -63,10 +63,10 @@ def draw(folder, model):
                 '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 1020" width="1500" height="1020" '
                 'font-family="Arial, sans-serif">'
             ),
-            f"<title>Arsia • Deck {number:02d} • {escape(deck['use'])}</title>",
+            f"<title>Hyperion • Deck {number:02d} • {escape(deck['use'])}</title>",
             '<rect width="1500" height="1020" fill="#0b1119"/>',
             '<path d="M50 138H1450 M50 938H1450 M850 165V912" stroke="#394651"/>',
-            _label(52, 50, "ARSIA    /    MARTIAN BATTLECRUISER    •    HEAVY V3", 17, "#ff9156", weight=700),
+            _label(52, 50, "HYPERION    /    MARTIAN BATTLECRUISER    •    HEAVY V3", 17, "#ff9156", weight=700),
             _label(50, 108, f"Deck {number:02d}    /    {deck['use']}", 42, weight=700),
             _label(1448, 55, f"{deck['floor_m']:.1f} m above nozzle plane", 21, align="end"),
             _label(1448, 97, "44 m diameter    •    3.5 m floor spacing", 19, "#b3c4d0", "end"),
