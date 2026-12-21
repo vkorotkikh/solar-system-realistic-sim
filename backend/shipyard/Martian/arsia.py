@@ -1,4 +1,4 @@
-"""Arsia, a Martian battlecruiser. Fictional concept in the shipyard's +z-forward frame.
+"""Hyperion, a Martian battlecruiser. Fictional concept in the shipyard's +z-forward frame.
 
 Metres from the nozzle plane. The silhouette follows the supplied elevations. The internal
 arrangement is a proposal. Machinery and armour envelopes use *bulk* densities including
@@ -15,8 +15,9 @@ from flight.vehicle import G0, Engine, MassModel, Structure, Tank, build_vehicle
 
 from .. import solids as S
 from ..parts import MATERIALS, Part
+from . import arsia_brakes
 
-NAME = "Arsia class · Martian battlecruiser"
+NAME = "Hyperion class · Martian battlecruiser"
 LENGTH, R_HULL = 563, 108
 DRY_MASS_KG = 270_000_000
 # The plating templates use stations from the original 475.5 m elevation.
@@ -222,6 +223,7 @@ FINISHES = {
     "signal": (140, "#ff0018"),
     "anodized": (320, "#633522"),
     "plasma": (1, "#a6eaff"),
+    "brake": (1, "#151927"),
     "steel": (7800, "#798697"),
     "water": (1000, "#3279a1"),
     "deck": (540, "#8c9ca7"),
@@ -235,7 +237,7 @@ FINISHES = {
 }
 MATERIALS.update(
     {
-        "Arsia " + k: (rho, colour, "assumed density" if k in ("steel", "water") else "bulk estimate including voids")
+        "Hyperion " + k: (rho, colour, "assumed density" if k in ("steel", "water") else "bulk estimate including voids")
         for k, (rho, colour) in FINISHES.items()
     }
 )
@@ -398,13 +400,13 @@ def _habitat(add, decks):
         floors,
     )
     # Keep both markings aligned to the eight sectors. The shorter inner
-    # aisle needs only four segments per sector to follow its curvature.
+    # aisle needs only three segments per sector to follow its curvature.
     add(
         "walkway",
         "Outer circulation aisle",
         "decks",
         "carbon",
-        S.merge([_ring(21.78, 1.38, FLOOR_T, FLOOR_T + 0.015, 48), _ring(5.65, 1.55, FLOOR_T, FLOOR_T + 0.015, 32)]),
+        S.merge([_ring(21.78, 1.38, FLOOR_T, FLOOR_T + 0.015, 40), _ring(5.65, 1.55, FLOOR_T, FLOOR_T + 0.015, 24)]),
         floors,
     )
     add(
@@ -414,8 +416,8 @@ def _habitat(add, decks):
         "brass",
         S.merge(
             [
-                _ring(20.53, 0.13, FLOOR_T + 0.015, FLOOR_T + 0.02, 48),
-                _ring(5.56, 0.1, FLOOR_T + 0.015, FLOOR_T + 0.02, 32),
+                _ring(20.53, 0.13, FLOOR_T + 0.015, FLOOR_T + 0.02, 40),
+                _ring(5.56, 0.1, FLOOR_T + 0.015, FLOOR_T + 0.02, 24),
             ]
         ),
         floors,
@@ -1113,9 +1115,11 @@ SHIELD_BACK = (28 + 14) / math.sqrt(2)
 SHIELD_FACE = SHIELD_BACK + .45 / BEAM_SCALE
 SHIELD_OFFSET = 9.25
 AFT_JET_Z = 22.6
-SHOULDER_JET_SLAT = 341
+# Place the rear ring between consecutive longeron straps and the forward
+# ring on the tapered fins, beyond the shoulder armour and the PDC row.
+WAIST_JET_Z = (290.73 + 295) / 2
+FORK_JET_Z = 370
 SLAT_LENGTH = 3.15
-SHOULDER_JET_Z = SHOULDER_JET_SLAT + SLAT_LENGTH / 2
 
 
 def _tower(add):
@@ -1244,7 +1248,6 @@ def _tower(add):
                 *[
                     _plate(30.8, 31.6, 0, 4.7, z, z + SLAT_LENGTH)
                     for z in range(299, 350, 6)
-                    if z != SHOULDER_JET_SLAT
                 ],
             ]
         ),
@@ -3015,7 +3018,7 @@ def ship():
                 v[:, 2] = _station(z0 + v[:, 2]) - _station(z0)
                 mesh = v, faces
             places = [(x * BEAM_SCALE, y * BEAM_SCALE, float(_station(z)), a) for x, y, z, a in places]
-        material = "Arsia " + finish
+        material = "Hyperion " + finish
         claims = [
             ("Geometry", label, "illustrative", note or f"Concept geometry within the {LENGTH} m envelope."),
             ("Mass", "Volume × density", "derived", "Bulk densities include packaging voids."),
@@ -3045,20 +3048,20 @@ def ship():
 
     from . import arsia_access, arsia_cooling, arsia_jets, arsia_markings, arsia_plumbing
 
-    for module in (arsia_cooling, arsia_jets, arsia_access, arsia_plumbing, arsia_markings):
+    for module in (arsia_brakes, arsia_cooling, arsia_jets, arsia_access, arsia_plumbing, arsia_markings):
         module.add_details(add)
 
     # The design brief constrains total dry mass. Keep known steel and water
     # densities fixed. Scale only the effective densities of packaged equipment
     # and armour, using the original weights so rebuilding is idempotent.
-    steel = sum(p.total_kg for p in parts if p.material == "Arsia steel")
+    steel = sum(p.total_kg for p in parts if p.material == "Hyperion steel")
     bulk = math.fsum(
         S.volume(p.mesh) * len(p.places) * FINISHES[p.material.split()[1]][0]
-        for p in parts if p.material not in ("Arsia steel", "Arsia water")
+        for p in parts if p.material not in ("Hyperion steel", "Hyperion water")
     )
     scale = (DRY_MASS_KG - steel) / bulk
     MATERIALS.update({
-        "Arsia " + key: (rho * scale, colour, "bulk density fitted to the dry mass budget")
+        "Hyperion " + key: (rho * scale, colour, "bulk density fitted to the dry mass budget")
         for key, (rho, colour) in FINISHES.items() if key not in ("steel", "water")
     })
     return parts, {
@@ -3197,7 +3200,9 @@ def flight_spec():
         "radiatorAreaM2": RADIATOR_AREA,
         "standardGravity": G0,
         "nozzles": [[x, y] for x, y, *_ in DRIVES],
-        "rcs": {"pitchArmM": float(_station(SHOULDER_JET_Z) - _station(AFT_JET_Z))},
+        "brakes": arsia_brakes.BRAKES,
+        # Equal thrust at the two radial stations acts at their midpoint.
+        "rcs": {"pitchArmM": float((_station(WAIST_JET_Z) + _station(FORK_JET_Z)) / 2 - _station(AFT_JET_Z))},
         "decks": deck_schedule(),
     }
 
@@ -3261,7 +3266,7 @@ def views():
     return [
         {
             "key": "ship",
-            "label": "Arsia",
+            "label": "Hyperion",
             "eye": [-675, 320, 670],
             "target": [0, 0, 281.5],
             "note": "From the four corner drives to the split bow and sensor masts.",

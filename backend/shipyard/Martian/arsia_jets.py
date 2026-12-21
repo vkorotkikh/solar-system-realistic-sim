@@ -1,10 +1,10 @@
-"""Attitude jets on the four aft nacelles and four forward shoulder faces."""
+"""Attitude jets on the four aft nacelles and two rings bracketing the main batteries."""
 
 from .. import solids as S
 
 
 def add_details(add):
-    from .arsia import AFT_JET_Z, POD_SITES, SHOULDER_JET_Z, _around, _case, _pod_flank
+    from .arsia import AFT_JET_Z, FORK_JET_Z, POD_SITES, WAIST_JET_Z, _around, _case, _pod_flank
 
     # Centre the opposed banks on the ceramic band between the raked
     # exhaust collar and the shutter tracks at station 26.
@@ -59,44 +59,33 @@ def add_details(add):
         "The flight model applies the net steering torque and tracks jet water use.",
     )
 
-    # A compact radial bank replaces one slat on each diagonal longeron.
-    # Turn the saddle across the strip and seat its back on the spine.
-    shoulders = _around(4, 45)
+    # The diagonal straps have room for a transverse row. On the narrower
+    # nose fins turn the row lengthwise and deepen its foot into the taper.
+    corners = _around(4, 45)
     scale = .65
-    seat = 30.45 + .72 * scale
-
-    def shoulder(mesh, spacing=(0,)):
-        vertices, faces = mesh
-        return S.merge(
-            S.place((vertices * scale, faces), (seat, dy * scale, SHOULDER_JET_Z), axis=(1, 0, 0), turn_deg=90)
-            for dy in spacing
-        )
-
-    add(
-        "shoulder-jets-saddles",
-        "Shoulder manoeuvring jet saddles",
-        "hull",
-        "carbon",
-        shoulder(saddle),
-        shoulders,
-        "Four radial banks form an X around the armoured waist, forward of both railgun bearings.",
-    )
-    # A continuous taper replaces the stepped aft collar on the smaller mouths.
     collar = S.revolve([(1.56, .5), (1.98, .5), (1.8, 1.17), (1.56, 1.17)], 8)
-    add(
-        "shoulder-jets-sleeves",
-        "Shoulder jet heat shields",
-        "hull",
-        "titanium",
-        shoulder(collar, offsets),
-        shoulders,
+    fin_saddle = _case(
+        (-3.6, 0, 0, 6.7, 2.4, .88),
+        (.35, 0, 0, 7.1, 2.8, .96),
+        (.53, 0, 0, 6.87, 2.57, .83),
     )
-    add(
-        "shoulder-jets-throats",
-        "Shoulder jet throats",
-        "hull",
-        "shadow",
-        shoulder(throat, offsets),
-        shoulders,
-        "Three outlets per bank. The forward banks oppose the aft jets in pitch and yaw.",
-    )
+
+    def bank(name, label, station, radius, base, turn, note):
+        def radial(mesh, spacing=(0,)):
+            v, f = mesh
+            return S.merge(
+                S.place((v * scale, f),
+                        (radius, dy * scale, station) if turn else (radius, 0, station + dy * scale),
+                        axis=(1, 0, 0), turn_deg=turn)
+                for dy in spacing
+            )
+
+        add(name + "-saddles", label + " jet saddles", "hull", "carbon", radial(base), corners, note)
+        add(name + "-sleeves", label + " jet heat shields", "hull", "titanium", radial(collar, offsets), corners)
+        add(name + "-throats", label + " jet throats", "hull", "shadow", radial(throat, offsets), corners,
+            "Two rings share the pitch and yaw load equally, opposing the aft nacelle jets.")
+
+    bank("waist-jets", "Waist", WAIST_JET_Z, 30.45 + .72 * scale, saddle, 90,
+         "Four radial triples sit between the straps on the diagonal longerons behind the railgun bearings.")
+    bank("fork-jets", "Bow fin", FORK_JET_Z, 30, fin_saddle, 0,
+         "Four lengthwise triples form a second X on the fork fins beyond the shoulder shielding.")
