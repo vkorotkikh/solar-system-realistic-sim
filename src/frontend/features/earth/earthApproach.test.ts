@@ -16,7 +16,7 @@ const io = catalog.bodies.find(body => body.name === 'Io')!;
 const centre = new Vector3(-0.73, 0.67, 0.04);
 const raw = new Vector3(0, 0, 384_400 / AU_KM);
 
-function scene(terrainNavigation = true) {
+function scene(terrainNavigation = true, cameraOwned?: () => boolean) {
   const bodies = [sun, earth, moon, jupiter, io];
   const bodyNodes = new Map(bodies.map(body => [body.id, new Group()]));
   const bodyMeshes = new Map(bodies.map(body => [body.id, new Group()]));
@@ -40,7 +40,7 @@ function scene(terrainNavigation = true) {
   const onScaleChange = vi.fn();
   const approach = createEarthApproach({
     camera, controls, tree, bodyNodes, bodyMeshes, catalog: { bodies }, bodyBaseRadiusAu,
-    orbitLineByBodyId: new Map([[moon.id, orbit]]), simState, terrainNavigation, onScaleChange,
+    orbitLineByBodyId: new Map([[moon.id, orbit]]), simState, terrainNavigation, cameraOwned, onScaleChange,
   });
   function eyeAt(r: number) {
     const scale = earthScaleAtKm(r * R, bodyBaseRadiusAu(earth));
@@ -55,6 +55,19 @@ function scene(terrainNavigation = true) {
 }
 
 describe('Earth scene presentation', () => {
+  it('leaves zoom limits to the ship while following it near Earth', () => {
+    let flying = true;
+    const s = scene(true, () => flying);
+    s.physical.active = true;
+    s.eyeAt(6.6);
+    s.controls.minDistance = .4 / AU_KM;
+    s.approach.apply(true);
+    expect(s.controls.minDistance).toBe(.4 / AU_KM);
+    flying = false;
+    s.approach.apply(true);
+    expect(s.controls.minDistance).toBe(1e-12);
+  });
+
   it('uses the final scale for every radius, bearing and orbit point without accumulating offsets', () => {
     const s = scene();
     const eventRelative = raw.clone().setX(0.00003);

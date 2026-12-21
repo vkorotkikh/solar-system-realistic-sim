@@ -682,6 +682,7 @@ dom.canvas.dataset.earthModel = earthTree ? 'wgs84' : 'legacy';
 const earthBody = bodyById.get('earth')!;
 let earthView: ReturnType<typeof createEarthView> | undefined;
 let flight: ReturnType<typeof createFlightController> | undefined;
+const flightOwnsCamera = () => !!(flight?.following || flight?.mapping);
 const earthBaseRadius = () => earthView?.active ? EARTH_RADIUS_KM / AU_KM : bodyBaseRadiusAu(earthBody);
 const earthDepth = earthTree
   ? ownDisposable(createEarthDepth(renderer, scene, camera, backgroundStars, bodyNodes.get('sun'))) : undefined;
@@ -689,7 +690,8 @@ if (earthTree) {
   earthApproach = createEarthApproach({
     camera, controls, tree: earthTree, bodyNodes, bodyMeshes, catalog,
     bodyBaseRadiusAu: body => body === earthBody ? earthBaseRadius() : bodyBaseRadiusAu(body),
-    orbitLineByBodyId, simState, terrainNavigation: true, onScaleChange: () => sunCtrl.onScaleChange(),
+    orbitLineByBodyId, simState, terrainNavigation: true, cameraOwned: flightOwnsCamera,
+    onScaleChange: () => sunCtrl.onScaleChange(),
   });
 }
 
@@ -700,7 +702,7 @@ const earthNavigation = earthTree && earthApproach && earthDepth
     camera, controls, canvas: dom.canvas, earth: earthTree.group,
     heightSource: () => earthTree.heightSource,
     baseRadiusAu: earthBaseRadius,
-    available: () => recovery.available && !!bodyNodes.get('earth')?.visible && !!model.getState('earth')?.available,
+    available: () => recovery.available && !flightOwnsCamera() && !!bodyNodes.get('earth')?.visible && !!model.getState('earth')?.available,
     focused: () => simState.focusedBodyId === 'earth',
     following: () => simState.followBodyId === 'earth',
     depthSafe: () => earthDepth.safe,
@@ -740,8 +742,10 @@ function applyEarthDepth() {
   const scale = earthApproach.scale;
   const near = !earthView?.active && scale && scale.distanceKm <= 24 * EARTH_RADIUS_KM
     ? earthApproach.nearestForegroundAu() : Infinity;
+  // The flight near plane keeps the hull visible even with Earth thousands of km away.
   earthDepth.update(scale, earthNavigation?.telemetry?.clearanceKm, Math.min(near,
-    !earthView?.active && earthSatellites?.group.visible ? earthSatellites.nearestForegroundAu : Infinity));
+    !earthView?.active && earthSatellites?.group.visible ? earthSatellites.nearestForegroundAu : Infinity),
+    flight?.following ? camera.near : Infinity);
 }
 
 let earthLighting: ReturnType<typeof createEarthLighting> | undefined;

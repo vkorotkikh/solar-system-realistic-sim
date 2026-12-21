@@ -6,6 +6,7 @@ import {
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { AU_M } from '../../../constants';
+import { flushOrbitDamping } from '../earth/groundCamera';
 import { planetViewDistances } from '../planetary/planetView';
 import { ship, type MarsFlight } from './marsFlight';
 import { arsia, type FlightVehicle } from './vehicles';
@@ -359,6 +360,8 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
     }
     view = next;
     if (next === 'free') return;
+    // A few pixels of residual map pan can move a chase camera by kilometres.
+    if (controls.enableDamping) flushOrbitDamping(camera, controls);
     let target: Vector3, frame: number, minimum: number;
     const offset = new Vector3();
     framedAspect = Math.min(1, camera.aspect);

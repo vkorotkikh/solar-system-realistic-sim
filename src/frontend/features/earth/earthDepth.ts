@@ -96,7 +96,7 @@ export function createEarthDepth(
     camera.updateProjectionMatrix();
   }
 
-  function update(scale?: EarthScale, clearanceKm?: number, nearestForegroundAu = Infinity) {
+  function update(scale?: EarthScale, clearanceKm?: number, nearestForegroundAu = Infinity, nearLimitAu = Infinity) {
     const approaching = scale && scale.distanceKm <= ORBITAL_LIMIT_KM;
     if (glow) glow.material.depthTest = Boolean(approaching);
     if (approaching) {
@@ -108,6 +108,7 @@ export function createEarthDepth(
       const clearance = clearanceKm ?? scale.distanceKm - WGS84.equatorialKm - CLOUD_LIFT_KM;
       earthNear = Math.max(0.01, clearance * 0.01) / scale.kmPerAu;
       if (nearestForegroundAu > 0) earthNear = Math.min(earthNear, nearestForegroundAu * 0.5);
+      earthNear = Math.min(earthNear, nearLimitAu);
       setClip(earthNear, SYSTEM_FAR_AU);
     } else if (orbitalClip) {
       if (camera.near === earthNear && camera.far === SYSTEM_FAR_AU) {
