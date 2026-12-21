@@ -3,6 +3,10 @@ import {
   LatheGeometry, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Shape, Vector2, Vector3,
   type BufferGeometry, type Material, type Raycaster,
 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { front, rear } from './cic';
+import { pods } from './cicPods';
+import { guardFootprints, walkFootprints } from './cicWalks';
 import { approachY, commandOffset, isCommandDeck } from './commandLayout';
 
 type Deck = { number: number; floor_m: number; use: string; kind: string };
@@ -63,21 +67,37 @@ function fittings() {
 }
 
 type Frame = ReturnType<typeof fittings>['frame'];
+type Station = ReturnType<Frame>;
+
+// Cut through the backs of the wall racks to expose all three berths.
+// The two retained even-numbered sectors also have an island rack each.
+function rack({box, light}: Station, x: number, y: number) {
+  box(carbon, x, y, 1.72, 2.28, .1, 3.12);
+  for (const sign of [-1,1]) box(steel, x+sign*1.08, y, 1.72, .12, 1.08, 3.12);
+  for (const z of [.31, 1.29, 2.27]) {
+    box(bone, x, y, z+.12, 2.04, 1.06, .23);
+    box(zones.cabins, x+.23, y, z+.23, 1.5, 1.08, .18);
+    light(0xffc787, x-.52, y, z+.82, .83, .37, .06);
+  }
+}
 
 // The cut follows two opposite radial bulkheads, leaving four complete sectors.
-function sector(frame: Frame, level: number, angle: number, kind: string, tint: number) {
+function sector(frame: Frame, level: number, i: number, deck: Deck, tint: number) {
+  const angle = i*Math.PI/4 + cut, {kind} = deck;
   const {box, light, pipe} = frame(level, angle);
+  const ceiling = deck.number === 17 && i < 2 ? pitch-.5 : pitch;
+  if (kind === 'cabins' && i%2) rack(frame(level, angle), 16.45, 1.87);
   for (const side of [-1, 1]) {
     // Leave an open hatch between each pair of wall panels.
-    box(steel, 6.34, side*1.75, 1.83, .18, 1.8, 3.34);
+    box(steel, 6.34, side*1.75, ceiling/2+.08, .18, 1.8, ceiling-.16);
     box(carbon, 6.34, side*1.73, 1.6, .2, 1.41, 2.42);
     box(tint, 6.34, side*1.73, 2.43, .22, 1.41, .36);
     light(0x92e6df, 6.34, side*1.31, 1.53, .23, .11, .37);
-    box(basalt, 13.18, side*3.16, 1.83, .16, 4.32, 3.34);
+    box(basalt, 13.18, side*3.16, ceiling/2+.08, .16, 4.32, ceiling-.16);
     box(tint, 13.18, side*3.16, 2.43, .19, 4.32, .36);
     box(oxide, 3.55, side*.94, .63, .09, .09, .94);
     for (const r of [4.9, 10, 16.5, 21]) {
-      light(0xfff4d6, r, side*.78, 3.34, r > 7 && r < 20 ? 3.15 : 1.2, .13, .1);
+      light(0xfff4d6, r, side*.78, ceiling-.16, r > 7 && r < 20 ? 3.15 : 1.2, .13, .1);
     }
 
     if (kind === 'ops') {
@@ -91,14 +111,9 @@ function sector(frame: Frame, level: number, angle: number, kind: string, tint: 
         light(0x78cbdc, x+.84, y, 1.72, .04, 1.78, .43);
       }
     } else if (kind === 'cabins') {
-      for (const [x, y] of [[7.7, 2.2], [10.3, 2.8], [14.5, 4.4], [17, 5.3]]) {
-        box(tint, x+1.05, side*y, 1.31, 2.1, 1.2, 2.3);
-        for (const z of [.8, 1.86]) {
-          box(carbon, x+1.05, side*(y+.6), z, 1.84, .04, .87);
-          box(bone, x+1.05, side*(y+.63), z-.3, 1.84, .04, .21);
-          light(0xffc787, x+1.55, side*(y+.63), z+.33, .66, .04, .08);
-        }
-      }
+      const wall = frame(level, angle+side*cut);
+      for (const x of [8.5, 15.8, 18.48]) rack(wall, x, -side*.86);
+      rack(frame(level, angle-Math.PI/2), -side*2.5, 12.07);
     } else if (kind === 'medical') {
       for (const [x, y] of [[8, 2], [14.4, 3.6], [17.6, 3.6]]) {
         box(tint, x+1.12, side*y, .54, 1.64, .84, .76);
@@ -132,160 +147,190 @@ function sector(frame: Frame, level: number, angle: number, kind: string, tint: 
   box(oxide, 3.55, 0, 1.14, .09, 2, .08);
   for (const x of [6.34, 13.18]) {
     box(oxide, x, 0, .18, .53, 2, .04);
-    box(carbon, x, 0, 3.03, .22, 2, .94);
+    box(carbon, x, 0, (ceiling+2.56)/2, .22, 2, ceiling-2.56);
     light(0xbde9ef, x, 0, 2.78, .24, 1.7, .11);
   }
 }
 
-type Station = ReturnType<Frame>;
 const ice = 0xbde9ef;
 
-// A section through the centre aisle exposes one bank of watch stations.
-function tacticalPod(root: Group, {box, light}: Station, level: number) {
-  const profile = [
-    [13.175, .16], [13.175, 2.65], [13.97, 3.44], [19.03, 3.44], [19.82, 2.65], [19.82, .16],
-    [19.49, .16], [19.49, 2.51], [18.9, 3.1], [14.1, 3.1], [13.5, 2.51], [13.5, .16],
-  ];
-  const wall = new Shape(profile.map(([x,z]) => new Vector2(x,z)));
-  const shell = new ExtrudeGeometry(wall, {depth: 4.6, bevelEnabled: false}).rotateX(Math.PI/2);
-  const pod = new Mesh(shell, new MeshStandardMaterial({color: bone, metalness: .2, roughness: .56}));
-  pod.position.set(commandOffset, 4.6, level);
-  pod.name = 'CIC pressure shell';
-  root.add(pod);
-  box(carbon, 16.5, 4.52, 1.63, 6.05, .16, 2.94);
-  box(steel, 16.5, 2.3, .22, 6.64, 4.6, .12);
-  for (const x of [13.5, 19.49]) {
-    box(basalt, x, 2.78, 1.41, .22, 3.55, 2.5);
-    light(ice, x, .97, 1.39, .24, .1, 2.14);
-  }
-  for (const x of [15.35, 17.65]) {
-    box(steel, x, 3.44, .74, 2.15, 1.32, .94);
-    box(black, x, 3.93, 1.66, 2.15, .28, 1.34);
-    light(0xf97844, x, 3.78, 1.73, 1.83, .06, .81);
-    for (const dx of [-.54, .19, .46]) box(copper, x+dx, 3.74, 1.73, .06, .04, .82);
-    box(basalt, x, 2.21, .58, .93, .87, .61);
-    box(titanium, x, 1.85, 1.06, .93, .18, 1.19);
-    box(carbon, x, 1.74, 1.14, .68, .09, .72);
-    light(ice, x, .72, 3.04, 1.87, .23, .13);
-  }
-}
+// Jog the section at each level so that it passes through each occupied
+// aisle. Keep the far half of each pod, including its open hatch and console bank.
+const cic = {front, back: rear, y: 0};
+const [gunnery, guidance] = pods;
+const red = 0xb1382f;
 
-function approach({box, light}: Station, y: number, end: number) {
-  const start = 6.34;
-  const wall = (from: number, to: number) => {
-    if (to > from) box(basalt, start, (from+to)/2, 1.83, .2, to-from, 3.34);
-  };
-  wall(0, y-.85);
-  wall(Math.max(0, y+.85), 11.5);
-  if (y < 0) return;
-  const length = end-start, mid = (start+end)/2, bays = Math.round(length/.77);
-  box(carbon, mid, y === 0 ? .525 : y, .08, length, y === 0 ? 1.05 : 2.1, .16);
-  for (const side of [-1,1]) {
-    const edge = y+side;
-    if (edge < 0) continue;
-    const centre = y+side*.525;
-    box(titanium, start, edge, 1.36, .31, .18, 2.4);
-    box(carbon, start, centre, 2.98, .33, 1.05, 1.04);
-    light(ice, start, centre, 2.53, .35, .88, .12);
-    box(titanium, mid, edge, 1.2, length, .08, .09);
-    box(steel, mid, edge, .67, length, .06, .07);
-    for (let i = 0; i < bays; i++) {
-      const x = start + (i+.5)*length/bays;
-      box(steel, x, edge, .68, .08, .08, 1.04);
-      if (i%5 < 2) box(titanium, x, edge, .59, .64, .1, .74);
-      if (y === 0) {
-        light(ice, x, .45, .16, length/bays-.11, .89, .09);
-        for (const dx of [-.18, 0, .18]) box(basalt, x+dx, .45, .224, .054, .9, .052);
-      } else light(ice, x, edge, .13, length/bays-.11, .13, .09);
+function commandPods(root: Group, frame: Frame) {
+  // Extrude the chamfered roof and side along X. The stepped ends leave
+  // the centreline clear between the front landing and the return walk.
+  const profile = [
+    [0, 3.29], [3.86, 3.29], [4.6, 2.55], [4.6, 0],
+    [4.32, 0], [4.32, 2.43], [3.71, 3.04], [0, 3.04],
+  ];
+  const wall = new Shape(profile.map(([y,z]) => new Vector2(-z,y)));
+  const shell = new ExtrudeGeometry(wall, {depth: 1, bevelEnabled: false}).rotateY(Math.PI/2);
+  const shells = new InstancedMesh(shell, new MeshStandardMaterial({color: 0xd4e4ed, metalness: .2, roughness: .56}), 3);
+  shells.name = 'Command pressure shells';
+  root.add(shells);
+  for (const [i, pod] of [cic, gunnery, guidance].entries()) {
+    const {front, back: rear, y: aisle} = pod, length = rear-front, mid = (front+rear)/2;
+    const half = pod === cic ? 4.6 : 2.8;
+    const level = pod === cic ? 0 : pitch;
+    const {box, light} = frame(level, 0, commandOffset);
+    shells.setMatrixAt(i, new Matrix4().makeScale(length, half/4.6, 1)
+      .setPosition(front+commandOffset, aisle, level+.16));
+    box(steel, mid, aisle+half/2, .08, length, half, .16);
+    box(carbon, mid, aisle+half*.93, 1.37, length-.4, .15, 2.4);
+    for (const x of [front+.12, rear-.12]) {
+      box(titanium, x, aisle+(half+1)/2, 1.36, .24, half-1, 2.4);
+      if (x > mid && pod !== cic) {
+        box(titanium, x, aisle+.5, 1.36, .24, 1, 2.4);
+      } else light(ice, x, aisle+1, 1.33, .26, .07, 2.34);
+      box(basalt, x, aisle+half*.4, 2.88, .24, half*.8, .64);
+      box(red, x, aisle+.04, 2.87, .26, .09, .35);
+    }
+    const count = pod === cic ? 4 : 2, step = (length-.9)/count;
+    for (let j = 0; j < count; j++) {
+      const x = front+.45+(j+.5)*step;
+      const screen = pod === cic ? 0xf27848 : pod === gunnery ? 0xffb063 : 0x78d6f1;
+      box(basalt, x, aisle+half-.59, .7, step-.07, .49, 1.08);
+      box(black, x, aisle+half-.5, 1.71, step-.05, .24, 1.27);
+      light(screen, x, aisle+half-.63, 1.79, step-.28, .04, .74);
+      for (const dx of [-.23, .12]) box(carbon, x+dx*step, aisle+half-.66, 1.79, .06, .04, .78);
+      box(black, x, aisle+half-.93, 1.24, step-.04, .84, .12);
+      light(ice, x-.21, aisle+half-1.31, 1.28, .42, .09, .06);
+      box(carbon, x, aisle+half-.66, 1.59, step-.28, .04, .06);
+      light(ice, x, aisle+.65, 3.15, step-.27, .19, .1);
+    }
+    const chairs = pod === cic ? [15.78, 18.22] : [mid];
+    for (const x of chairs) {
+      const y = aisle + (pod === cic ? 3.44 : 1.35);
+      box(steel, x, y, .52, .74, .63, .72);
+      box(titanium, x, y-.33, 1.12, .79, .16, 1.28);
+      box(carbon, x, y-.44, 1.17, .62, .08, .82);
+    }
+    if (pod === cic) {
+      box(basalt, 17, 1.44, .6, 2.3, .75, .88);
+      box(black, 17, 1.44, 1.09, 2.47, .89, .12);
+      light(ice, 17, 1.44, 1.16, 2.25, .75, .04);
     }
   }
 }
 
-function bridges(station: Station, number: number) {
-  const {box, light} = station;
-  const crossing = number === 14 ? 12.85 : 18.78, y = approachY(number);
-  approach(station, y, number === 16 ? 13.175 : crossing-.95);
-  if (number === 16) return;
-  box(steel, crossing, 5.75, .08, 1.9, 11.5, .16);
-  box(basalt, crossing, 11.27, -.06, 2.26, .46, .44);
-  box(titanium, crossing, 11.34, 1.2, 1.86, .09, .09);
-  const near = crossing-.9, far = crossing+.9;
-  for (const x of [near, far]) {
-    box(basalt, x, 5.75, -.08, .16, 11.5, .16);
-    box(steel, x, 11.34, .68, .12, .12, 1.04);
-    light(ice, x, 5.75, .07, .13, 11.5, .07);
+function bridges({box, light}: Station, number: number) {
+  const entry = approachY(number);
+  function clip(rect: { x: number; y: number; dx: number; dy: number }) {
+    const cutY = number === 15 ? (rect.x > gunnery.back ? guidance.y : gunnery.y) : entry;
+    const start = Math.max(cutY, rect.y-rect.dy/2), end = rect.y+rect.dy/2;
+    return {x: rect.x, dx: rect.dx, y: (start+end)/2, dy: end-start};
   }
-  function rail(x: number, from: number, to: number) {
-    box(titanium, x, (from+to)/2, 1.2, .08, to-from, .09);
-    for (let v = from+.05; v < to; v += .85) box(steel, x, v, .68, .08, .08, 1.04);
+  // Use the walkable model's footprints, clipping at the cut face. Simplify
+  // the grating to crossbars and edge beams at this scale.
+  for (const walk of walkFootprints(number)) {
+    const {x, dx, y, dy} = clip(walk);
+    if (dy <= 0) continue;
+    const alongX = dx > dy;
+    for (let k = -3; k <= 3; k++) {
+      if (alongX) box(carbon, x, y+k*(dy-.11)/6, .05, dx, .11, .1);
+      else box(carbon, x+k*(dx-.11)/6, y, .05, .11, dy, .1);
+    }
+    const bays = Math.ceil(Math.max(dx,dy)/.27);
+    for (let i = 0; i < bays; i++) {
+      const t = (i+.5)/bays-.5;
+      if (alongX) box(steel, x+t*dx, y, .13, .11, dy, .06);
+      else box(steel, x, y+t*dy, .13, dx, .11, .06);
+    }
+    for (const sign of [-1,1]) {
+      if (alongX) light(ice, x, y+sign*(dy/2-.06), .16, dx-.08, .06, .04);
+      else light(ice, x+sign*(dx/2-.06), y, .16, .06, dy-.08, .04);
+    }
   }
-  if (y > 0) rail(near, 0, y-1.05);
-  rail(near, Math.max(0, y+1.05), 11.5);
-  rail(far, number === 15 ? 6.25 : 0, 11.5);
+  for (const guard of guardFootprints(number)) {
+    const {x, dx, y, dy} = clip(guard);
+    if (dy <= 0) continue;
+    box(titanium, x, y, 1.2, dx, dy, .08);
+    box(steel, x, y, .7, dx, dy, .05);
+    const bays = Math.ceil(Math.max(dx,dy)/.75);
+    for (let i = 0; i < bays; i++) {
+      const t = (i+.5)/bays-.5, solid = i%5 < 2;
+      const width = solid ? Math.max(dx,dy)/bays-.04 : .06;
+      box(solid ? titanium : steel, dx>dy ? x+t*dx : x, dx>dy ? y : y+t*dy, .66,
+        dx>dy ? width : .08, dx>dy ? .08 : width, solid ? .77 : 1.04);
+    }
+  }
+
+  // The lobby and its pressure wall follow the offset down to the D14 hatch.
+  const low = Math.min(entry, 0);
+  if (low < 0) box(steel, 4.295, low/2, .08, 4.09, -low, .16);
+  const gap = number === 16 ? .85 : 1;
+  for (const [a,b] of [[low,entry-gap], [entry+gap,11.65]]) {
+    if (b > a) box(basalt, 6.34, (a+b)/2, 1.83, .2, b-a, 3.34);
+  }
+  for (const sign of [-1,1]) {
+    if (entry+sign < low) continue;
+    box(titanium, 6.34, entry+sign, 1.36, .31, .18, 2.4);
+    box(carbon, 6.34, entry+sign*.525, 2.98, .33, 1.05, 1.04);
+    light(ice, 6.34, entry+sign*.525, 2.53, .35, .88, .12);
+  }
 }
 
-// In the stack the cut follows the lobby and the CIC approach at Y=0. We
-// retain Refuge Control and the far halves of both crossings. Triage and
-// the opposite wing lie on the removed side of the cut.
-function commandDeck(root: Group, station: Station, level: number, number: number, tint: number) {
+function commandDeck(station: Station, number: number, tint: number) {
   const {box, light} = station;
-  // Half of the 30.8 m square. Only D16 has a floor under the well.
+  const lobby = 4.295;
+  // Half of the 30.8 m square, with a continuous armoured perimeter.
   box(steel, -.18, 7.7, .08, 13.04, 15.4, .16);
-  box(steel, 15.12, 13.53, .08, 17.56, 3.74, .16);
-  box(basalt, -6.6, 7.7, 1.83, .2, 15.4, 3.34);
-  box(basalt, 24, 7.7, 1.75, .2, 15.4, pitch);
-  box(basalt, 8.7, 15.3, 1.83, 30.6, .2, 3.34);
-  box(carbon, 15.17, 11.58, 1.75, 17.66, .16, pitch);
-  box(steel, 3.85, 15.1, 1.64, 2.72, .22, 2.96);
-  light(ice, 3.85, 14.98, 2.85, 2.17, .06, .14);
+  box(steel, 15.22, 13.525, .08, 17.76, 3.75, .16);
+  for (const x of [-6.56, 23.96]) {
+    box(basalt, x, 7.7, 1.75, .28, 15.4, pitch);
+    box(titanium, x, .05, 1.75, .29, .12, pitch-.08);
+    box(carbon, x, -.03, 1.75, .14, .08, pitch-.39);
+    for (const z of [.39, 3.11]) box(red, x, -.09, z, .23, .05, .27);
+  }
+  for (const [a,b] of [[-6.42,lobby-1.045], [lobby+1.045,23.82]]) {
+    box(basalt, (a+b)/2, 15.26, 1.75, b-a, .28, pitch);
+  }
+  box(carbon, 15.17, 11.58, 1.75, 17.66, .14, pitch);
+  // Lift A is on the retained side, beyond the square and facing the lobby.
+  for (const sign of [-1,1]) {
+    box(steel, lobby+sign*.527, 14.99, 1.353, 1.04, .11, 2.386);
+    light(ice, lobby+sign*1.134, 14.84, 1.4, .06, .04, 2.2);
+  }
+  box(tint, lobby, 15.12, 3.023, 2.24, .4, .954);
   box(titanium, 2.25, .94, 1.36, .31, .18, 2.4);
   box(carbon, 2.25, .54, 2.98, .33, 1.08, 1.04);
   light(ice, 2.25, .44, 2.53, .35, .88, .12);
-  // Three service bays across the lobby, with the fourth in the side wing.
+  for (const [a,b] of [[11.65,12.55], [14.45,15.12]]) {
+    box(basalt, 6.34, (a+b)/2, 1.83, .2, b-a, 3.34);
+  }
   for (const x of [8.15, 10.65, 13.15, 15.65, 18.15, 20.65]) {
     box(tint, x, 14.41, .74, 2.21, 1.14, 1.16);
     light(ice, x, 14.97, 3.05, 1.8, .2, .12);
   }
   for (const y of [0, 6.1, 12.2]) {
-    box(steel, -2.1, y+3.05, 1.83, 8.7, .16, 3.34);
-    box(basalt, 2.25, y+2, 1.83, .16, 2.17, 3.34);
-    if (y < 12) box(basalt, 2.25, y+4.1, 1.83, .16, 2.17, 3.34);
-    for (const x of [-3.86, -.38]) {
-      if (number === 16) {
-        box(tint, x, y+1.88, .63, 2.1, 1.12, .94);
-        box(carbon, x, y+2.41, 1.55, 2.19, .17, 1.31);
-        light(0x78cbdc, x, y+2.31, 1.69, 1.77, .05, .77);
-        box(basalt, x, y+.83, .54, .72, .78, .72);
-        box(steel, x, y+.47, 1.12, .72, .11, .82);
-      } else {
-        box(basalt, x, y+1.73, .51, 1.46, .84, .7);
-        box(bone, x, y+1.73, .96, 2.25, 1.26, .21);
-        box(tint, x-.84, y+1.73, 1.16, .5, 1.18, .19);
-        box(carbon, x, y+2.75, 1.67, 1.47, .14, .74);
-        light(0x83ede0, x, y+2.66, 1.69, 1.19, .05, .18);
-      }
-      light(0xffedd6, x, y+.47, 3.27, 2.84, .23, .14);
+    if (y < 12) box(steel, -2.1, y+3.05, 1.83, 8.7, .16, 3.34);
+    box(basalt, 2.25, y+2, 1.83, .16, 2.1, 3.34);
+    if (y < 12) box(basalt, 2.25, y+4.1, 1.83, .16, 2.1, 3.34);
+    for (const x of [-2.52, .32]) {
+      box(tint, x, y+1.88, .63, 2.1, 1.12, .94);
+      box(carbon, x, y+2.41, 1.55, 2.19, .17, 1.31);
+      light(0x78cbdc, x, y+2.31, 1.69, 1.77, .05, .77);
+      box(basalt, x, y+.83, .54, .72, .78, .72);
+      box(steel, x, y+.47, 1.12, .72, .11, .82);
+      light(0xffedd6, x, y+.47, 3.27, 2.39, .23, .14);
     }
   }
   bridges(station, number);
   if (number === 16) {
-    box(black, 15.12, 5.75, .03, 17.56, 11.5, .06);
-    tacticalPod(root, station, level);
-  } else if (number === 15) {
-    // Refuge control hangs off the aft wall at the end of the longer bridge.
-    box(steel, 21.79, 3.125, .08, 4.12, 6.25, .16);
-    box(titanium, 21.79, 3.125, 3.31, 4.12, 6.25, .24);
-    box(basalt, 21.79, 6.13, 1.68, 4.12, .24, 3.04);
-    for (const y of [1, 5.1]) box(steel, 19.85, y, 1.68, .24, 2, 3.04);
-    box(tint, 21.79, 5.3, .66, 3.3, 1.12, 1);
-    light(0x9bd6e8, 21.79, 5.92, 1.73, 3.3, .2, .72);
-    light(ice, 21.79, .77, 3.14, 3.43, .22, .12);
-    box(basalt, 21.79, .05, 2.97, 4.12, .1, .42);
-    box(tint, 21.79, -.02, 2.97, 3.61, .05, .19);
-  } else {
-    box(carbon, 15.17, 5.75, 3.42, 17.66, 11.5, .16);
+    // Recessed service sump under the entry grating and return walk.
+    box(black, 15.17, 5.825, -.42, 17.66, 11.65, .16);
+    for (const x of [8, 11, 14, 17, 20, 23]) {
+      box(basalt, x, 2.86, -.17, .35, 1, .34);
+      light(ice, x, 2.86, .01, .15, .74, .04);
+    }
+  } else if (number === 14) {
+    box(carbon, 8.7, 7.7, 3.42, 30.8, 15.4, .16);
     for (let i = 0; i <= 5; i++) {
-      const x = 6.52 + i*3.46;
+      const x = 6.52+i*3.46;
       box(steel, x, 11.35, -1.9, .34, .31, 9.75);
       box(steel, x, 5.75, 3.13, .34, 11.5, .43);
       if (i < 5) for (const y of [1.92, 5.41, 8.75]) light(ice, x+1.73, y, 3.14, 2.73, .38, .16);
@@ -323,10 +368,11 @@ function panel(frame: Frame, level: number, number: number, tint: number, zoneEn
     box(black, sign*3.17, -.25, 1.75, .48, .09, 1.03);
     light(tint, sign*3.17, -.32, 1.75, .22, .06, .69);
     box(titanium, sign*12.7, .04, .08, 18.6, .08, .16);
-    box(carbon, sign*12.7, .21, 3.28, 18.6, .48, .44);
-    box(tint, sign*12.7, -.04, 3.28, 18.6, .05, .21);
+    const ceiling = number === 17 && sign > 0 ? pitch-.5 : pitch;
+    box(carbon, sign*12.7, .21, ceiling-.22, 18.6, .48, .44);
+    box(tint, sign*12.7, -.04, ceiling-.22, 18.6, .05, .21);
     for (const r of [5, 9.8, 16.6, 21]) {
-      light(0xffedd6, sign*r, .04, 3, r > 6 && r < 20 ? 2.9 : 1.3, .25, .12);
+      light(0xffedd6, sign*r, .04, ceiling-.5, r > 6 && r < 20 ? 2.9 : 1.3, .25, .12);
     }
   }
 }
@@ -342,8 +388,14 @@ function tower(root: Group, frame: Frame) {
   const wall = new Shape([...outline(28), ...outline(25.6).reverse()]);
   const shell = new ExtrudeGeometry(wall, {depth: 112, bevelEnabled: false}).translate(0, 0, -56);
   root.add(new Mesh(shell, new MeshStandardMaterial({color: basalt, metalness: .3, roughness: .63})));
-  const vessel = new CylinderGeometry(22.03, 22.03, 112, 32, 1, true, Math.PI/2, Math.PI).rotateX(Math.PI/2);
-  root.add(new Mesh(vessel, new MeshStandardMaterial({color: carbon, side: DoubleSide})));
+  const vessel = new CylinderGeometry(22.03, 22.03, 112, 32, 1, true, Math.PI/2, Math.PI);
+  // Close the upper trunk with a matching semicircle flush with the annular D13 floor.
+  const cap = new CylinderGeometry(3.4, 3.4, .16, 32, 1, false, Math.PI/2, Math.PI)
+    .translate(0, 3*pitch+.08, 0);
+  const pressureHull = new Mesh(mergeGeometries([vessel, cap]).rotateX(Math.PI/2),
+    new MeshStandardMaterial({color: carbon, side: DoubleSide}));
+  pressureHull.name = 'Pressure vessel';
+  root.add(pressureHull);
 
   // Armour, longerons and strap ties on the uncut side.
   for (let i = 1; i <= 4; i++) {
@@ -391,6 +443,7 @@ function tower(root: Group, frame: Frame) {
     for (let z = -52.5; z < 56; z += 7) pipe(carbon, x, .43, z, d+.16, d+.16, .53);
   }
   for (const side of [-1, 1]) {
+    box(titanium, side*22.015, .03, 0, .03, .06, 112);
     box(carbon, side*28.93, .33, 0, 2.74, .83, 112);
     box(steel, side*29.01, -.16, 0, 1.8, .27, 112);
     box(oxide, side*29.51, -.36, 0, .59, .23, 112);
@@ -404,12 +457,21 @@ function tower(root: Group, frame: Frame) {
 function lifts(frame: Frame) {
   for (let i = 0; i <= 4; i++) {
     // The square decks have a lobby beside the well, outside the central trunk.
-    for (const [bottom, top] of [[-halfHeight, 0], [3*pitch, halfHeight]]) {
+    for (const [bottom, top] of [[-halfHeight, -.5], [3*pitch+.16, halfHeight]]) {
       const {box} = frame((bottom+top)/2, i*Math.PI/4);
       box(oxide, 3.16, 0, 0, .33, .48, top-bottom);
       box(steel, 2.89, 0, 0, .18, .29, top-bottom);
     }
   }
+  // Lift A and its tracks run outside the armour. Its twin is on the
+  // removed side of the cut.
+  const {box} = frame();
+  const x = 4.295+commandOffset;
+  for (const sign of [-1,1]) {
+    box(basalt, x+sign*1.45, 16.95, 1.5*pitch, .2, 3.1, 3*pitch);
+    box(oxide, x+sign*1.24, 17, 1.5*pitch, .2, .33, 3*pitch);
+  }
+  box(basalt, x, 18.6, 1.5*pitch, 3.1, .2, 3*pitch);
   // Place the two lift cars at landings either side of the stack centre.
   for (const [x, z] of [[-1.32, -7 * pitch], [1.32, 4 * pitch]]) {
     const {box, light} = frame(z, -cut);
@@ -456,24 +518,26 @@ export function createStack(decks: Deck[]) {
   const {frame, build} = fittings();
   tower(section, frame);
   lifts(frame);
+  commandPods(section, frame);
   section.add(plates(decks.filter(d => !isCommandDeck(d.number)), centre));
   for (const deck of decks) {
     const level = deck.floor_m-centre, tint = zones[deck.kind] ?? steel;
     const next = decks.find(d => d.number === deck.number+1);
     panel(frame, level, deck.number, tint, next?.use !== deck.use);
     if (isCommandDeck(deck.number)) {
-      commandDeck(section, frame(level, 0, commandOffset), level, deck.number, tint);
+      commandDeck(frame(level, 0, commandOffset), deck.number, tint);
       continue;
     }
     for (let i = 0; i < 4; i++) {
       const angle = i*Math.PI/4;
-      sector(frame, level, angle+cut, deck.kind, tint);
-      if (i) frame(level, angle).box(steel, 13.45, 0, 1.83, 13.5, .16, 3.34);
+      sector(frame, level, i, deck, tint);
+      const height = deck.number === 17 && i < 3 ? 2.84 : 3.34;
+      if (i) frame(level, angle).box(steel, 13.45, 0, .16+height/2, 13.5, .16, height);
     }
   }
   build(section);
 
-  // One convex target spans every floor, including the gaps in the lift trunk and the signs.
+  // The main target spans every floor, including the gaps in the lift trunk and the signs.
   // Its shape also defines the illuminated bands around the active compartment.
   const shape = new ExtrudeGeometry(new Shape(outline(30)), {depth: 1, bevelEnabled: false})
     .translate(0, -.89, 0);
@@ -482,12 +546,30 @@ export function createStack(decks: Deck[]) {
   target.visible = false;
   target.position.z = -halfHeight;
   target.scale.z = 2*halfHeight;
+  // These two approaches project forward of the normal cut. An oblique
+  // click on either would otherwise pass through it and select the deck behind.
+  const extension = new BoxGeometry();
+  const balconyEdge = Math.max(...walkFootprints(14).map(r => r.x+r.dx/2));
+  const firstCrossing = Math.min(...walkFootprints(15).filter(r => r.y === 0).map(r => r.x-r.dx/2));
+  const steps = [
+    {number: 14, start: 2.25, end: balconyEdge, y: approachY(14)},
+    {number: 15, start: firstCrossing, end: gunnery.back, y: gunnery.y},
+  ].map(({number, start, end, y}) => {
+    const mesh = new Mesh(extension, target.material);
+    mesh.visible = false;
+    mesh.scale.set(end-start, -.89-y, pitch);
+    mesh.position.set(commandOffset+(start+end)/2, (y-.89)/2, (16.5-number)*pitch);
+    section.add(mesh);
+    return {number, mesh};
+  });
+  const targets = [target, ...steps.map(s => s.mesh)];
   const marker = new Group();
   marker.name = 'Selected deck';
   marker.visible = false;
   const fill = new Mesh(shape, wash);
   fill.scale.z = pitch;
-  marker.add(fill);
+  const stepFill = new Mesh(extension, wash);
+  marker.add(fill, stepFill);
   const border = new Shape(outline(30));
   border.holes.push(new Shape(outline(29.52).map(p => p.setY(p.y + .44))));
   const ring = new ExtrudeGeometry(border, {depth: 1, bevelEnabled: false}).translate(0, -.89, 0);
@@ -504,12 +586,21 @@ export function createStack(decks: Deck[]) {
     const deck = decks.find(d => d.number === number);
     marker.visible = !!deck;
     if (deck) marker.position.z = deck.floor_m-centre;
+    const step = steps.find(s => s.number === number);
+    stepFill.visible = !!step;
+    if (step) {
+      stepFill.position.copy(step.mesh.position).setZ(pitch/2);
+      stepFill.scale.copy(step.mesh.scale);
+    }
   }
 
   function pick(ray: Raycaster) {
-    target.updateWorldMatrix(true, false);
-    const hit = ray.intersectObject(target, false)[0];
+    section.updateWorldMatrix(true, true);
+    const hit = ray.intersectObjects(targets, false)[0];
     if (!hit) return null;
+    // The upper face of a projecting step still belongs to that same deck.
+    const step = steps.find(s => s.mesh === hit.object);
+    if (step) return step.number;
     // End caps belong to the outermost deck. Clamp round-off at either boundary.
     const z = Math.max(-halfHeight, Math.min(halfHeight - 1e-6, section.worldToLocal(hit.point).z)) + centre;
     return decks.find(d => z >= d.floor_m && z < d.floor_m+pitch)?.number ?? null;

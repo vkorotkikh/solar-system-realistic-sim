@@ -9,8 +9,8 @@
 - [Engine covers before and after](views/nacelle-comparison.png) shows how the plated front of each nacelle closes the opening beside the shoulder.
 - [GLB](models/battlecruiser-heavy-v3.glb) includes materials and named components. Its root turns the keel upright for glTF.
 - [OBJ](models/battlecruiser-heavy-v3.obj) has one group per part copy in the simulator's body frame. Coordinates are in metres, with the nozzle plane at zero and the bow at +Z.
-- [Parts inspector](views/shipyard.html) shows the solids, mass estimates and adjustable sections. Press P to hide or restore the panels.
-- [Deck 16](plans/deck-16.svg) shows command and control. The 32 offline sheets describe the original circular layout. See the [command hall](#command-hall) for the flight model.
+- [Parts inspector](views/shipyard.html) shows the solids and mass estimates. Open [Cutaway](views/shipyard.html#stack), choose **Lengthwise** or **Across** and drag the slider to move the section plane. Press P to hide or restore the panels.
+- [Deck stack](index.html#stack) shows all 32 levels. Choose a floor in [Deck plan](index.html#plan) and select **Open deck drawing** for its labelled sheet. [Deck 16](plans/deck-16.svg) shows the catwalks around the CIC in the [command hall](#command-hall).
 - [Aft view at 1 g](views/flight-exhaust.png) shows all four drives from behind. Open [Stern](index.html#stern) and switch between **Coast** and a burn to compare the exhaust at different settings.
 - Compare [one hour at 15 g](views/flight-burn.png) with [190 seconds on coast](views/flight-coast.png). Both views use the flight renderer with fixed inspection lights. The emitter panels cool gradually after cutoff, while the steering jets respond to the direction of the commanded torque.
 - [Bow](index.html#bow) looks into the six ports on the upper trapezoidal face. [Forecastle](index.html#forecastle) shows their depth, the sheltered sensor trunk and lower section.
@@ -50,7 +50,7 @@ The ship uses the dry centre and inertia tensor from [flight.json](flight.json),
 
 Arsia measures **563 m** from the nozzle exits to the highest mast. The supplied elevations informed the split bow, paired broadside mounts, recessed aft hangar and four corner nacelles. The [armoured shoulders](views/shoulders.png) fill the space from each nacelle to the keel. Surface colour, normal and roughness maps give the plates, vents and orange bands their finish. The layout and machinery are design estimates.
 
-The extra 10 m are in the upper forecastle ahead of the shorter recovery lip. The solid sensor trunk carries three axial and two transverse coolant vessels, their return lines and the instrument spars. Only the downward-facing service area is exposed. The paired battery housings have recessed pivot faces and finned cooling bands. These parts are fixed in the flight model. The revised mass estimate adjusts the lower recovery bay’s bulk density to keep the dry centre of mass within a millimetre of the drive axis.
+The extra 10 m are in the upper forecastle ahead of the shorter recovery lip. The solid sensor trunk carries three axial and two transverse coolant vessels, their return lines and the instrument spars. Only the downward-facing service area is exposed. The paired battery housings have recessed pivot faces and finned cooling bands. These parts are fixed in the flight model. The [flight manifest](flight.json) places the dry centre of mass 218.81 m forward of the nozzle plane and 7.3 mm from the drive axis.
 
 In the supplied three-view drawing the nozzle-to-mast distance spans about 1,150 pixels. The central strip between the nacelles spans about 116 pixels, or about 54 m at the original 538 m scale. The model has **54 m wide flats** and **54.45 m between the inner edges of the nacelle shells** along their straight run. Extending the four drives 15 m aft places the central stern face **45 m** forward of the nozzle plane. The railguns and lower bow retain their positions relative to that face.
 
@@ -58,7 +58,9 @@ The hull finish uses keyed joints, recessed fasteners, removable service covers 
 
 The [four casings](index.html#stern) fit the engine cores and water tanks. Across either transverse axis, each casing is about 45 m wide near its aft end and 23 m wide where it joins the diagonal rib. The outboard edges of the angled collars project farther aft. About 16 to 19.5 m of each nozzle remains exposed. The four engine axes stay parallel.
 
-The offline plans show 32 circular floors inside a 44 m pressure vessel. The stack runs from 296 m to 408 m above the nozzle plane, with 3.5 m between floors and a 0.16 m slab. Deck 01 is forward, Deck 32 aft. The floors are perpendicular to the thrust axis. Two lift cars share Arsia’s central trunk. A ring corridor connects eight sectors. Each of the ten quarters decks has 68 triple bunks, giving 2,040 berths including Marines and reconnaissance personnel.
+The 44 m diameter pressure vessel contains 32 decks between 296 m and 408 m above the nozzle plane. Deck 01 is forward and Deck 32 aft. The floors run perpendicular to the thrust axis at 3.5 m spacing. The offline drawings give the base of each 0.16 m slab. The flight display gives the height of its walking surface.
+
+A ring corridor connects eight sectors on each of the 29 circular decks. The central lift trunk stops on either side of the armoured command block. Decks 14–16 have a 30.8 m square plan with a lift at each end of the lobby. Sector A opens into the shared hall and sectors B–H occupy the seven adjoining rooms. Each of the ten quarters decks has 68 triple bunks, giving 2,040 berths including Marines and reconnaissance personnel.
 
 | Decks | Use |
 | --- | --- |
@@ -66,8 +68,10 @@ The offline plans show 32 circular floors inside a 44 m pressure vessel. The sta
 | 04–07 | Flight operations |
 | 08–11 | Crew quarters |
 | 12–13 | Galley and mess |
-| 14–15 | Medical and refuge |
-| 16–17 | Command and control |
+| [14](plans/deck-14.svg) | Intelligence gallery |
+| [15](plans/deck-15.svg) | Gunnery and GNC (guidance, navigation and control) |
+| [16](plans/deck-16.svg) | Combat information center (CIC) |
+| [17](plans/deck-17.svg) | Medical and triage |
 | 18–23 | Crew quarters |
 | 24–26 | Life support |
 | 27–29 | Fabrication and repair |
@@ -75,15 +79,17 @@ The offline plans show 32 circular floors inside a 44 m pressure vessel. The sta
 
 ## Command hall
 
-Run `npm run dev:full` from the repository root and [board Deck 16](http://127.0.0.1:5173/?flight=arsia&aboard=walk&deck=16). Walk forward from the lift with **W**, then drag to look up as you clear the first hatch. A grated bridge leads into the enclosed combat information center (CIC). The hall is 23.3 m wide, about 2½ times the width of the 9.2 m CIC.
+Run `npm run dev:full` from the repository root and [board Deck 16](http://127.0.0.1:5173/?flight=arsia&aboard=walk&deck=16). You start on the grated bridge just inside the hall. Drag to look up at the two crossings overhead. Press **W** to enter the 9.2 m wide CIC, pass the tactical plot and leave through the rear hatch. Follow either side catwalk back to the entrance.
 
 [![Looking up at both crossings from the entrance](views/cic-axis.jpg)](views/cic-axis.jpg)
 
-The near crossing leads to [Deck 14 triage](http://127.0.0.1:5173/?flight=arsia&aboard=walk&deck=14) on the upper right. The far crossing leads to [Deck 15 refuge control](http://127.0.0.1:5173/?flight=arsia&aboard=walk&deck=15) on the left. Select a deck to start at its lift. Each level uses the same open hall with a square outer floor plan and seven side rooms.
+Both crossings span the 23.3 m wide hall on [Deck 15](http://127.0.0.1:5173/?flight=arsia&aboard=walk&deck=15). From the CIC approach, Gunnery is overhead on the right and GNC is farther away on the left. From the Deck 15 entrance, turn right at the first crossing for Gunnery or continue to the second and turn right for GNC. Each door opens on your left as you cross. You can also select **Gunnery hatch** or **GNC hatch** to start at the door.
+
+On [Deck 14](http://127.0.0.1:5173/?flight=arsia&aboard=walk&deck=14), follow the bridge to the Intelligence balcony and turn left to look down into the hall. The [live deck stack](http://127.0.0.1:5173/?flight=arsia&aboard=stack&deck=15) uses a stepped cutaway through the gallery, both upper rooms and the CIC aisle. Switch to **Deck plan** to see their positions from above.
 
 [Bridge approach](views/cic-entry.jpg) · [View down from Deck 15](views/cic-atrium.jpg) · [Inside the CIC](views/cic-watch.jpg)
 
-The flight deck stack, floor plans and walk view include the new layout. The console graphics are illustrative. The 1.2 m service recess under the bridge is a visual estimate. Its clearance above Deck 17 still needs to be reconciled with the offline engineering plans.
+[Deck 17](http://127.0.0.1:5173/?flight=arsia&aboard=walk&deck=17) returns to the circular layout with triage in sector A. The service floor sits 0.5 m below the Deck 16 grating. Its 0.16 m slab leaves 2.84 m of headroom on Deck 17. The offline models simplify the grating and furnishings. The walk view adds detailed consoles, seats and handrails.
 
 ## Rear hangar
 
@@ -145,7 +151,7 @@ Focus the scene and use **Q/E** to roll left/right, **A/D** to yaw left/right an
 
 Request deck gravity from zero to 15 g. **X** cuts the main drives. Coast during a flip to avoid thrusting sideways. At full load a half-turn settles in about 200 simulated seconds. The angular rate depends on the current inertia. Flight starts at 60× and shares the simulator's pause control. **Jump to now** preserves local position and velocity relative to Mars or, on final approach and in orbit, the selected destination. It refreshes gravity and replans active guidance. It skips the intervening dates without consuming fuel or advancing either craft.
 
-**Board Arsia** opens the live interior. Select a floor in **Deck stack**, inspect its eight furnished sectors in **Deck plan** and enter a sector to **Walk**. Drag to look around. WASD moves the crew member, Space jumps or pulls up, and C pulls down. Release the controls during free fall to drift. Apply reverse input to brake. The walk view runs at real time, with an eye height of 1.65 m when standing. Changing deck or sector places you by the corresponding lift exit. The lifts, ladders and display artwork are static.
+**Board Arsia · Decks & hangar** opens the live interior. Select a floor in **Deck stack**, inspect its eight furnished sectors in **Deck plan** and enter a sector to **Walk**. Drag to look around. WASD moves the crew member, Space jumps or pulls up, and C pulls down. Release the controls during free fall to drift. Apply reverse input to brake. The walk view runs at real time, with an eye height of 1.65 m when standing. Choose **Recenter** to return to the current entry point. The deck selector moves you between floors instantly. The lifts, ladders and display artwork are static.
 
 ### Rear hangar operations
 
