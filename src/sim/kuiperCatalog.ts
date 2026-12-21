@@ -95,24 +95,36 @@ export function populationFromCatalog(records: readonly KuiperCatalogRecord[], m
 
 /** The app's base path, with a trailing slash. */
 export const KUIPER_ASSET_BASE_URL = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`;
-/** Half a megabyte from the app's own origin; past this the page starts with the modelled belt instead. */
-export const KUIPER_CATALOG_TIMEOUT_MS = 15_000;
+/**
+ * Startup waits for this catalog, so the limit is the asteroid catalog's startup deadline: the two
+ * download side by side, and this one never holds the page longer than that one may. Past it the
+ * page starts with the modelled belt.
+ */
+export const KUIPER_CATALOG_TIMEOUT_MS = 10_000;
 
 export async function loadKuiperCatalog(
   baseUrl: string = KUIPER_ASSET_BASE_URL, fetchImpl: typeof fetch = (...args) => fetch(...args),
   timeoutMs = KUIPER_CATALOG_TIMEOUT_MS,
 ): Promise<KuiperBeltPopulation> {
-  const signal = AbortSignal.timeout(timeoutMs);
+  // Not AbortSignal.timeout: browsers without it would always fall back to the modelled belt.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new KuiperCatalogError(`Kuiper catalog timed out after ${timeoutMs} ms`)), timeoutMs);
+  const { signal } = controller;
   const get = async (path: string) => {
     const response = await fetchImpl(`${baseUrl}${path}`, { signal });
     if (!response.ok) throw new KuiperCatalogError(`Kuiper catalog request failed: ${path} (HTTP ${response.status})`);
     return response;
   };
-  // Both requests go out at once: asked for after the metadata, the binary would queue behind the page's other preloads.
-  const [meta, buffer] = await Promise.all([
-    get(KUIPER_CATALOG_META).then(response => response.json() as Promise<KuiperCatalogMeta>),
-    get(KUIPER_CATALOG_BIN).then(response => response.arrayBuffer()),
-  ]);
-  if (await sha256Hex(buffer) !== meta.checksum_sha256) throw new KuiperCatalogError('Kuiper catalog checksum does not match its metadata');
-  return populationFromCatalog(decodeKuiperCatalog(buffer, meta), meta);
+  try {
+    // Both requests go out at once: asked for after the metadata, the binary would queue behind the page's other preloads.
+    const [meta, buffer] = await Promise.all([
+      get(KUIPER_CATALOG_META).then(response => response.json() as Promise<KuiperCatalogMeta>),
+      get(KUIPER_CATALOG_BIN).then(response => response.arrayBuffer()),
+    ]);
+    if (await sha256Hex(buffer) !== meta.checksum_sha256) throw new KuiperCatalogError('Kuiper catalog checksum does not match its metadata');
+    return populationFromCatalog(decodeKuiperCatalog(buffer, meta), meta);
+  } finally {
+    clearTimeout(timer);
+    controller.abort(); // Stops the other request when one has failed; nothing is left to stop after success.
+  }
 }

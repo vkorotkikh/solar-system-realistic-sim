@@ -73,7 +73,18 @@ describe('the JPL Kuiper catalog', () => {
     const never = ((_url: string, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
       init?.signal?.addEventListener('abort', () => reject(init.signal!.reason));
     })) as unknown as typeof fetch;
-    await expect(loadKuiperCatalog('/', never, 20)).rejects.toThrow(/timed out|Timeout|aborted/i);
+    await expect(loadKuiperCatalog('/', never, 20)).rejects.toThrow('Kuiper catalog timed out after 20 ms');
+  });
+
+  it('stops the other request when one fails', async () => {
+    let binarySignal: AbortSignal | undefined;
+    const fetchImpl = ((url: string, init?: RequestInit) => {
+      if (url.endsWith('.meta.json')) return Promise.resolve(new Response('missing', { status: 404 }));
+      binarySignal = init?.signal ?? undefined;
+      return new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal!.reason)));
+    }) as unknown as typeof fetch;
+    await expect(loadKuiperCatalog('/', fetchImpl)).rejects.toThrow(/HTTP 404/);
+    expect(binarySignal?.aborted).toBe(true);
   });
 
   it('refuses a binary whose header or size does not match the metadata', () => {

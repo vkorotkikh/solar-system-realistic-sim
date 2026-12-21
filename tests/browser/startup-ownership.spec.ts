@@ -1,5 +1,6 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import type { InstancedMesh, Object3D, WebGLRenderer } from 'three';
+import { KUIPER_CATALOG_OBJECTS } from './helpers';
 
 type Mode = 'healthy' | 'early' | 'compile-failure';
 interface Capture {
@@ -130,7 +131,7 @@ test('one source-selected full scene uses the latest scale and retires its quadt
     expect(active.remainingQuadtreeFaces).toHaveLength(3);
     expect(active.remainingQuadtreeFaces.every(count => count > 0)).toBe(true);
     expect(active.beltCounts.filter(count => count === 50_000)).toHaveLength(1);
-    expect(active.beltCounts).toContain(5_000);
+    expect(active.beltCounts).toContain(KUIPER_CATALOG_OBJECTS);
     expect(active.asteroidScale).toBeCloseTo((939.4 / 2) / 149_597_870.7, 9);
     await expect(page.locator('#status-catalog')).toHaveAttribute('data-catalog-state', 'verified');
     await expect(page.locator('#status-catalog')).toContainText('100,000 stored rows');
@@ -151,7 +152,7 @@ test('rejected catalog builds a single visible procedural fallback scene', async
   await expect(page.locator('#status-catalog')).toHaveAttribute('data-catalog-state', 'fallback');
   const active = await capture(page);
   expect(active.beltCounts.filter(count => count === 50_000)).toHaveLength(1);
-  expect(active.beltCounts).toContain(5_000); expect(active.compiles).toBe(1);
+  expect(active.beltCounts).toContain(KUIPER_CATALOG_OBJECTS); expect(active.compiles).toBe(1); // only the asteroid catalog is refused
   expect(observed.catalogLogs.some(log => log.includes('Acceptance gates failed'))).toBe(true);
   expect(observed.errors).toEqual([]); expect(active.unhandled).toEqual([]);
   await unload(page);

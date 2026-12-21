@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { retireWebGlPage } from './webgl-cleanup';
+import { KUIPER_CATALOG_OBJECTS, KUIPER_FALLBACK_OBJECTS } from './helpers';
 
 // These layers vanished without a test noticing in the 2026-02-23 refactor (04e99a4).
 // Report: agent-notes/MAIN_JS_REMOVAL_REPORT_04e99a4_2026-11-08.md
@@ -14,7 +15,7 @@ async function openApp(page: Page) {
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
     if (url.origin !== origin || url.pathname.startsWith('/textures/surfaces/')) return route.abort();
-    return route.continue();
+    return route.fallback(); // A route a test set up before opening the app still gets the request.
   });
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -44,9 +45,8 @@ test('moons, belts and satellites switches show and hide their layers', async ({
   await expect.poll(() => bodyCount(page)).toBeLessThan(all);
   await flip(page, 'toggle-asteroids');
   await flip(page, 'toggle-kuiper');
-  // The eight named objects plus the 5,457 catalog objects with a fair orbit (kuiper_sbdb_tno.meta.json).
-  await expect(page.locator('#kuiper-source-note')).toHaveText("5,465 known objects from JPL's catalog");
-  await expect.poll(() => bodyCount(page)).toBe(all - 5_465);
+  await expect(page.locator('#kuiper-source-note')).toHaveText(`${KUIPER_CATALOG_OBJECTS.toLocaleString('en-US')} known objects from JPL's catalog`);
+  await expect.poll(() => bodyCount(page)).toBe(all - KUIPER_CATALOG_OBJECTS);
   await flip(page, 'toggle-kuiper');
   await expect.poll(() => bodyCount(page)).toBe(all);
 
@@ -64,6 +64,17 @@ test('moons, belts and satellites switches show and hide their layers', async ({
   expect(errors).toEqual([]);
   await flip(page, 'toggle-earth-satellites');
   await expect(page.locator('#status-satellites')).toBeHidden();
+});
+
+test('without its catalog the Kuiper belt is the modelled one, and the switch says so', async ({ page }) => {
+  await page.route('**/kuiper_sbdb_tno.bin', route => route.fulfill({ status: 503, body: 'unavailable' }));
+  const errors = await openApp(page);
+  await page.locator('summary[aria-controls="display-controls"]').click();
+  await expect(page.locator('#kuiper-source-note')).toHaveText('JPL catalog unavailable: showing a modelled population');
+  const all = await bodyCount(page);
+  await flip(page, 'toggle-kuiper');
+  await expect.poll(() => bodyCount(page)).toBe(all - KUIPER_FALLBACK_OBJECTS);
+  expect(errors).toEqual([]);
 });
 
 test('moons outside the fitted years say so in the status bar', async ({ page }) => {
