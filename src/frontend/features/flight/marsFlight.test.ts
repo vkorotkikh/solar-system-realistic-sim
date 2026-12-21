@@ -21,7 +21,7 @@ describe('Hyperion in the main simulation', () => {
     expect(f.baySafe).toBe(false);
     f.advance(travelSeconds / 2);
     expect(f.brakeDoors).toBeCloseTo(.5);
-    expect(f.waterFlow).toBe(0);
+    expect(f.propellantFlow).toBe(0);
     expect(f.velocity.length()).toBeCloseTo(1000);
     // A single warp step crosses full deployment.
     f.advance(travelSeconds / 2 + 10);
@@ -32,7 +32,7 @@ describe('Hyperion in the main simulation', () => {
     expect(f.spentDv).toBeCloseTo(dv);
     expect(f.mass).toBeCloseTo(initial * Math.exp(-dv / (impulsePerKg * axialFraction)), 5);
     f.setBrakes(false);
-    expect(f.waterFlow).toBe(0);
+    expect(f.propellantFlow).toBe(0);
     f.advance(travelSeconds);
     expect(f.brakeDoors).toBe(0);
     expect(f.baySafe).toBe(true);
@@ -45,7 +45,7 @@ describe('Hyperion in the main simulation', () => {
     f.setBrakes(false);
     f.advance(.3);
     expect(f.brakeDoors).toBeCloseTo(.25);
-    expect(f.water).toBe(ship.waterKg);
+    expect(f.propellant).toBe(ship.propellantKg);
     f.setBrakes(true);
     f.advance(2);
     f.demand = 1;
@@ -55,21 +55,23 @@ describe('Hyperion in the main simulation', () => {
     expect(f.brakeDoors).toBe(0);
   });
 
-  it('carries crew and Kite in addition to the specified dry mass and water load', () => {
+  it('carries crew and Kite in addition to the specified dry mass and propellant load', () => {
     const f = free();
+    expect(ship.propellantName).toBe('CO₂');
+    expect(ship.propellantEfficiency).toBe(10);
     const atBurnout = 270_000_000 + 2040 * 100 + 2_500_000;
-    expect(f.mass).toBe(atBurnout + ship.waterKg);
+    expect(f.mass).toBe(atBurnout + ship.propellantKg);
     expect(f.properties.mass).toBe(f.mass);
     expect(f.remainingDv).toBeCloseTo(impulsePerKg * Math.log(f.mass / atBurnout), 6);
     f.demand = .38;
-    expect(f.waterFlow).toBeCloseTo(4.9541, 4);
+    expect(f.propellantFlow).toBeCloseTo(4.9541, 4);
     f.advance(4 * 3600);
     expect(f.properties.mass).toBeCloseTo(f.mass, 6);
     expect(f.gravity).toBeCloseTo(.38, 6);
     expect(f.thermal.limited).toBe(false);
   });
 
-  it('coasts for one circular orbit without spending water', () => {
+  it('coasts for one circular orbit without spending propellant', () => {
     const f = new MarsFlight(J2000_JD, () => [mars]);
     f.steer('manual'); // hold an inertial heading, no RCS jets tracking the curved orbit
     const start = f.position.clone();
@@ -77,7 +79,7 @@ describe('Hyperion in the main simulation', () => {
     f.advance(period);
     expect(f.position.distanceTo(start)).toBeLessThan(200);
     expect(Math.abs(f.altitude - PARKING_ALTITUDE_M)).toBeLessThan(1);
-    expect(f.water).toBe(ship.waterKg);
+    expect(f.propellant).toBe(ship.propellantKg);
     expect(f.spentDv).toBe(0);
     expect(f.impact).toBeNull();
   });
@@ -111,33 +113,33 @@ describe('Hyperion in the main simulation', () => {
     expect(f.mass).toBeCloseTo(mass * Math.exp(-dv / impulsePerKg), 5);
     expect(f.remainingDv + f.spentDv).toBeCloseTo(available, 5);
     expect(f.position.x - start).toBeCloseTo(300 * dv, 5);
-    const water = f.water;
+    const propellant = f.propellant;
     f.demand = 0;
     f.advance(1200);
     expect(f.velocity.x).toBeCloseTo(dv,7);
-    expect(f.water).toBe(water);
-    expect(f.waterFlow).toBe(0);
+    expect(f.propellant).toBe(propellant);
+    expect(f.propellantFlow).toBe(0);
   });
 
-  it('counts steering water once at the original rate during a main-drive burn', () => {
+  it('applies the 10× CO₂ economy once to both steering and the main drive', () => {
     const f = free();
-    const water = 5; // Enough for one powered half-second with steering, then a partial burn.
-    f.water = water;
-    f.properties = massProperties(water, KITE.massKg, 0, true);
+    const propellant = 5; // Enough for one powered half-second with steering, then a partial burn.
+    f.propellant = propellant;
+    f.properties = massProperties(propellant, KITE.massKg, 0, true);
     f.demand = 1;
     f.nudge(0, Math.PI / 2);
     const dt = .5;
     const thrust = f.requestedThrust;
-    expect(f.waterFlow).toBeCloseTo(thrust / ship.exhaustMps / 10, 8);
+    expect(f.propellantFlow).toBeCloseTo(thrust / ship.exhaustMps / 10, 8);
     f.advance(dt);
-    const steering = 2 * f.vehicle.rcs.jetN * dt / ship.exhaustMps;
-    expect(f.rcsWater).toBeCloseTo(steering, 8);
+    const steering = 2 * f.vehicle.rcs.jetN * dt / impulsePerKg;
+    expect(f.rcsPropellant).toBeCloseTo(steering, 8);
     const meanThrust = f.thermal.jetPower * 2 / ship.exhaustMps;
     expect(meanThrust / thrust).toBeCloseTo(1, 7);
-    expect(water - f.water).toBeCloseTo(steering + meanThrust * dt / impulsePerKg, 8);
+    expect(propellant - f.propellant).toBeCloseTo(steering + meanThrust * dt / impulsePerKg, 8);
     f.advance(dt);
-    expect(f.water).toBe(0);
-    expect(f.rcsWater).toBeCloseTo(steering, 8);
+    expect(f.propellant).toBe(0);
+    expect(f.rcsPropellant).toBeCloseTo(steering, 8);
   });
 
   it('turns before a retrograde burn and admits manual aim at zero thrust', () => {
@@ -147,11 +149,11 @@ describe('Hyperion in the main simulation', () => {
     f.advance(30);
     expect(f.bow.x).toBeGreaterThan(0);
     expect(f.attitude.omega.length()).toBeGreaterThan(.01);
-    const water = f.water;
+    const propellant = f.propellant;
     f.advance(190);
     expect(f.bow.x).toBeCloseTo(-1, 5);
-    expect(f.water).toBeLessThan(water);
-    expect(f.rcsWater).toBeCloseTo(ship.waterKg - f.water, 4);
+    expect(f.propellant).toBeLessThan(propellant);
+    expect(f.rcsPropellant).toBeCloseTo(ship.propellantKg - f.propellant, 4);
     f.demand = 1;
     f.advance(10);
     expect(f.velocity.x).toBeCloseTo(1000 - f.spentDv, 4);
@@ -189,8 +191,8 @@ describe('Hyperion in the main simulation', () => {
     expect(f.bow.distanceTo(bow)).toBeLessThan(1e-6);
     expect(f.turnRemaining).toBeLessThan(1e-6);
     expect(f.attitude.omega.length()).toBeLessThan(1e-8);
-    expect(f.rcsWater).toBeGreaterThan(0);
-    expect(f.rcsWater).toBeCloseTo(ship.waterKg - f.water, 4);
+    expect(f.rcsPropellant).toBeGreaterThan(0);
+    expect(f.rcsPropellant).toBeCloseTo(ship.propellantKg - f.propellant, 4);
     expect(f.position.distanceTo(position)).toBeLessThan(1e-6);
     expect(f.spentDv).toBe(0);
 
@@ -223,9 +225,9 @@ describe('Hyperion in the main simulation', () => {
     expect(f.bow.x).toBeCloseTo(1, 6);
   });
 
-  it('takes the short rotation across a full turn and cannot turn without water', () => {
+  it('takes the short rotation across a full turn and cannot turn without propellant', () => {
     const f = free();
-    f.water = 0;
+    f.propellant = 0;
     const start = f.attitude.orientation.clone();
     f.nudge(0, 0, 2 * Math.PI - .3);
     f.advance(90);
@@ -233,22 +235,22 @@ describe('Hyperion in the main simulation', () => {
     expect(f.turnRemaining).toBeCloseTo(.3);
     expect(f.attitude.orientation.equals(start)).toBe(true);
     expect(f.attitude.torque.length()).toBe(0);
-    expect(f.rcsWater).toBe(0);
+    expect(f.rcsPropellant).toBe(0);
   });
 
   it('splits the final powered step at depletion and continues ballistically', () => {
     const f = free();
-    f.water = 45;
+    f.propellant = 45;
     f.bow.set(1,0,0);
     f.steer('manual');
     f.demand = 1;
     const available = f.remainingDv;
     f.advance(60);
-    expect(f.water).toBe(0);
+    expect(f.propellant).toBe(0);
     expect(f.spentDv).toBeCloseTo(available, 10);
     expect(f.velocity.x).toBeCloseTo(available, 10);
     expect(f.gravity).toBe(0);
-    expect(f.waterFlow).toBe(0);
+    expect(f.propellantFlow).toBe(0);
   });
 
   it('detects an impact even when a single step would cross the entire planet', () => {
@@ -282,7 +284,7 @@ describe('Hyperion in the main simulation', () => {
     }
     expect(f.sustainedGravity).toBe(15);
     expect(f.elapsed).toBe(86400);
-    expect(f.water).toBeCloseTo(136_141_664.552, 2);
+    expect(f.propellant).toBeCloseTo(136_141_664.552, 2);
     expect(f.mass).toBeCloseTo(m0 * Math.exp(-a * 86400 / impulsePerKg), 3);
     expect(f.spentDv).toBeCloseTo(a * 86400, 4);
     expect(f.velocity.length()).toBeCloseTo(f.spentDv, 4);
@@ -332,7 +334,7 @@ describe('Hyperion in the main simulation', () => {
     expect(f.mass).toBe(initial);
     f.advance(8);
     expect(f.mass).toBe(initial - KITE.massKg);
-    expect(f.properties).toEqual(massProperties(f.water, 0, 0, true));
+    expect(f.properties).toEqual(massProperties(f.propellant, 0, 0, true));
     expect(origin().distanceTo(datum)).toBeLessThan(1e-8);
     f.advance(10);
     const pivot = new Vector3(0, 0, KITE.centreZ);
@@ -350,10 +352,10 @@ describe('Hyperion in the main simulation', () => {
     expect(f.mass).toBe(initial);
     expect(f.position.distanceTo(start)).toBeLessThan(1e-8);
     expect(origin().distanceTo(datum)).toBeLessThan(1e-8);
-    expect(f.properties).toEqual(massProperties(f.water, KITE.massKg, 0, true));
+    expect(f.properties).toEqual(massProperties(f.propellant, KITE.massKg, 0, true));
     f.advance(16);
     expect(f.bay.locked).toBe(true);
-    expect(f.water).toBe(ship.waterKg);
+    expect(f.propellant).toBe(ship.propellantKg);
   });
 });
 
@@ -368,7 +370,7 @@ describe('Kite launch', () => {
 
   it('conserves momentum at clamp release on a slowly rotating carrier', () => {
     const f = free();
-    f.water = 0; // Isolate the split from carrier attitude-control torques.
+    f.propellant = 0; // Isolate the split from carrier attitude-control torques.
     f.properties = massProperties(0, KITE.massKg, 0, true);
     for (const action of ['vent', 'open'] as const) {
       expect(f.operateBay(action)).toBeNull();
@@ -425,9 +427,9 @@ describe('Kite launch', () => {
     expect(f.position).toEqual(start);
     expect(f.velocity.length()).toBe(0);
     expect(f.attitude.omega.length()).toBe(0);
-    expect(f.water).toBe(ship.waterKg);
+    expect(f.propellant).toBe(ship.propellantKg);
     expect(f.mass).toBe(total);
-    expect(f.remainingDv).toBeCloseTo(impulsePerKg * Math.log(f.mass / (f.mass - f.water)), 6);
+    expect(f.remainingDv).toBeCloseTo(impulsePerKg * Math.log(f.mass / (f.mass - f.propellant)), 6);
   });
 
   it('keeps the drive locked and doors open until the actual hull clears', () => {

@@ -52,9 +52,9 @@ describe('Hyperion autopilot in the solar system', () => {
     expect(f.impact).toBeNull();
     expect(braking).toBe(true);
     expect(f.pilot).toMatchObject({ active: false, complete: true });
-    expect(f.water).toBeGreaterThan(0);
-    expect(f.water).toBeLessThan(ship.waterKg);
-    expect(f.rcsWater).toBeGreaterThan(0);
+    expect(f.propellant).toBeGreaterThan(0);
+    expect(f.propellant).toBeLessThan(ship.propellantKg);
+    expect(f.rcsPropellant).toBeGreaterThan(0);
     expect(f.demand).toBe(0);
     const inserted = expectGeostationary(f, epoch);
 

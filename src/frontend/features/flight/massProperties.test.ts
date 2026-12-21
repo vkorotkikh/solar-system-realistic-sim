@@ -45,7 +45,7 @@ const snapshots = [
 
 describe('Hyperion mass distribution', () => {
   it.each(snapshots)('matches Python at fill $fraction with $carriedKg kg at y = $carriedYM m', expected => {
-    const { mass, com, inertia } = massProperties(ship.waterKg * expected.fraction, expected.carriedKg, expected.carriedYM, expected.crewed);
+    const { mass, com, inertia } = massProperties(ship.propellantKg * expected.fraction, expected.carriedKg, expected.carriedYM, expected.crewed);
     expect(mass).toBeCloseTo(expected.mass, 6);
     com.toArray().forEach((v, i) => expect(v).toBeCloseTo(expected.com[i], 11));
     expect(inertia.equals(inertia.clone().transpose())).toBe(true);
@@ -57,19 +57,19 @@ describe('Hyperion mass distribution', () => {
   });
 
   it('allows an attitude step to invert its tensor without changing the next state', () => {
-    const step = massProperties(ship.waterKg);
+    const step = massProperties(ship.propellantKg);
     const tensor = step.inertia.toArray();
     const centre = step.com.toArray();
     step.inertia.invert();
     step.com.negate();
-    const next = massProperties(ship.waterKg);
+    const next = massProperties(ship.propellantKg);
     expect(next.inertia.toArray()).toEqual(tensor);
     expect(next.com.toArray()).toEqual(centre);
   });
 
   it('rejects impossible loads', () => {
-    for (const water of [-1, ship.waterKg + 1, NaN]) {
-      expect(() => massProperties(water)).toThrow(RangeError);
+    for (const propellant of [-1, ship.propellantKg + 1, NaN]) {
+      expect(() => massProperties(propellant)).toThrow(RangeError);
     }
     expect(() => massProperties(0, 2_500_000, NaN)).toThrow(RangeError);
     for (const carried of [-1, Infinity, NaN]) {

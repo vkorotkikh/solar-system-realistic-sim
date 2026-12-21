@@ -97,7 +97,7 @@ it('balances both radial rings against the aft exhaust for pitch and yaw, leavin
   rig(flight);
   expect(allOff()).toBe(true);
   flight.impact = null;
-  flight.water = 0;
+  flight.propellant = 0;
   rig(flight);
   expect(allOff()).toBe(true);
 });

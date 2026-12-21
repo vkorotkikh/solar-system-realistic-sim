@@ -6,10 +6,11 @@ import { massProperties } from './massProperties';
 
 const z = new Vector3(0, 0, 1);
 const bow = (ship: Attitude) => z.clone().applyQuaternion(ship.orientation);
-const wet = massProperties(ship.waterKg).inertia;
+const impulsePerKg = 10 * ship.exhaustMps;
+const wet = massProperties(ship.propellantKg).inertia;
 
 describe('Hyperion rigid-body attitude', () => {
-  it('starts dorsal side north and holds a fixed heading without spending water', () => {
+  it('starts dorsal side north and holds a fixed heading without spending propellant', () => {
     const heading = new Vector3(-1, 3, 5).normalize();
     const a = new Attitude(heading);
     const dorsal = new Vector3(0, 1, 0).applyQuaternion(a.orientation);
@@ -30,9 +31,9 @@ describe('Hyperion rigid-body attitude', () => {
     expect(a.alpha.distanceTo(expected)).toBeLessThan(1e-9);
     expect(a.omega.y).toBeCloseTo(.25 * expected.y, 8);
     expect(bow(a).x).toBeCloseTo(.5 * expected.y * .25 ** 2, 8);
-    expect(a.rcsFlow).toBeCloseTo(20e6 / ship.exhaustMps);
+    expect(a.rcsFlow).toBeCloseTo(20e6 / impulsePerKg);
     const light = new Attitude(z);
-    light.step(.25, target, massProperties(ship.waterKg * .1).inertia);
+    light.step(.25, target, massProperties(ship.propellantKg * .1).inertia);
     expect(light.omega.y).toBeGreaterThan(a.omega.y);
   });
 
@@ -40,13 +41,13 @@ describe('Hyperion rigid-body attitude', () => {
     const start = new Vector3(-1, 3, 5).normalize();
     const target = start.clone().negate();
     const a = new Attitude(start);
-    let water = 0;
+    let propellant = 0;
     let peak = 0;
     let last = Math.PI;
     for (let t = .5; t <= 215; t += .5) {
       a.step(.5, target, wet);
       peak = Math.max(peak, a.omega.length());
-      water += a.rcsFlow * .5;
+      propellant += a.rcsFlow * .5;
       const angle = bow(a).angleTo(target);
       expect(angle).toBeLessThanOrEqual(last + 1e-7);
       expect(a.rcsFlow).toBeLessThanOrEqual(MAX_RCS_FLOW);
@@ -59,9 +60,9 @@ describe('Hyperion rigid-body attitude', () => {
     const alpha = 10e6 * ship.rcs.pitchArmM / wet.elements[0];
     const expectedPeak = Math.sqrt(4 * alpha ** 2 + Math.PI * alpha) - 2 * alpha;
     expect(peak).toBeCloseTo(expectedPeak, 4);
-    const impulseWater = 4 * wet.elements[0] * peak / (ship.rcs.pitchArmM * ship.exhaustMps);
-    expect(water).toBeCloseTo(impulseWater, 0);
-    expect(water).toBeCloseTo(4 * wet.elements[0] * expectedPeak / (ship.rcs.pitchArmM * ship.exhaustMps), 1);
+    const impulsePropellant = 4 * wet.elements[0] * peak / (ship.rcs.pitchArmM * impulsePerKg);
+    expect(propellant).toBeCloseTo(impulsePropellant, 1);
+    expect(propellant).toBeCloseTo(4 * wet.elements[0] * expectedPeak / (ship.rcs.pitchArmM * impulsePerKg), 2);
     expect(last).toBeLessThan(1e-6);
     expect(a.omega.length()).toBeLessThan(1e-8);
     expect(a.rcsFlow).toBeLessThan(1e-5);
@@ -114,13 +115,13 @@ describe('Hyperion rigid-body attitude', () => {
     const a = new Attitude(z);
     const rate = .00071;
     const target = (t: number) => new Vector3(Math.sin(t * rate), 0, Math.cos(t * rate));
-    let water = 0;
+    let propellant = 0;
     for (let t = 0; t < 9000; t += 5) {
       a.step(5, target(t), wet);
-      water += 5 * a.rcsFlow;
+      propellant += 5 * a.rcsFlow;
     }
     expect(a.omega.y).toBeCloseTo(rate, 8);
     expect(bow(a).distanceTo(target(9000))).toBeLessThan(1e-7);
-    expect(water).toBeLessThan(30);
+    expect(propellant).toBeLessThan(3);
   });
 });
