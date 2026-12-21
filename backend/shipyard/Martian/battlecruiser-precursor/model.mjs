@@ -1,13 +1,13 @@
 import { Group, Mesh, Matrix4 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { plateUV } from '../battlecruiser-heavy-v3/armour.mjs';
-import { addBow } from './bow.mjs';
+import { addBow, shutterTravel as bowTravel } from './bow.mjs';
 import { addDrives } from './drives.mjs';
 import { addHull } from './hull.mjs';
 import { addWings } from './wings.mjs';
 import { addHeavyBow } from './heavyBow.mjs';
 import { addSuperstructure } from './superstructure.mjs';
-import { addBattery } from './battery.mjs';
+import { addBattery, shutterTravel as turretTravel } from './battery.mjs';
 import { axialScale, lengthM } from './stations.mjs';
 
 export { axialScale, lengthM };
@@ -74,11 +74,23 @@ function finish(ship) {
   return ship;
 }
 
+// Keep the doors outside the static assemblies so they can slide without
+// moving a barrel. Their travel is along the ship's local Y axis.
+function shutters(ship, travel) {
+  return [1, -1].map(sign => {
+    const bank = new Group();
+    bank.name = sign > 0 ? 'Upper shutters' : 'Lower shutters';
+    bank.userData.travel = sign * travel;
+    ship.add(bank);
+    return bank;
+  });
+}
+
 export function makePavonis() {
   const ship = makeHull('Pavonis');
   const bow = new Group();
   bow.name = 'Forecastle';
-  addBow(bow);
+  addBow(bow, ...shutters(ship, bowTravel));
   ship.add(bow);
   for (const rail of ['Port rail', 'Starboard rail']) ship.add(bow.getObjectByName(rail));
   return finish(ship);
@@ -88,6 +100,6 @@ export function makeAscraeus() {
   const ship = makeHull('Ascraeus');
   addHeavyBow(ship);
   addSuperstructure(ship);
-  addBattery(ship);
+  addBattery(ship, ...shutters(ship, turretTravel));
   return finish(ship);
 }

@@ -2,6 +2,7 @@ import {
   CubicBezierCurve3, ExtrudeGeometry, Group, LatheGeometry, Mesh, Shape, TubeGeometry, Vector2, Vector3,
 } from 'three';
 import { block, drum, loft, material } from './forms.mjs';
+import { addInclinedHarness } from './harness.mjs';
 import { bowTubes, forwardZ } from './stations.mjs';
 
 const sides = [-1, 1];
@@ -19,42 +20,71 @@ function pennant(parent) {
   plate('edge', [[0, -4.7], [2.9, -5.9], [-2.9, -5.9]]);
 }
 
-// Low removable covers along the foredeck leave both sides of the first
-// ring open. The two banks meet at a recessed centerline service chase.
+// The third layer rises from the stem to the forward turret. Keep a low
+// channel between its shoulders, below both blades all the way to the ring.
 function foredeck(upper) {
-  // Leave 2.5 units beyond the ten-unit mounting flange. End all four
-  // covers where the deck starts to slope down toward the stem.
   const start = forwardZ + 12.5;
-  const end = 437;
+  const end = 438;
   const pitch = (end - start) / 4;
-  const half = pitch / 2 - .44;
+  const slope = 2.35 / (end - start);
+  const height = z => 33.28 - (z - start) * slope;
+  loft(upper, 'steel', [
+    [start, 0, 29.88, 20, .51, .38],
+    [start+2, 0, 30.05, 21, .78, .55],
+    [end, 0, 29.48, 21, .96, .7],
+    [451, 0, 26.12, 19, 1.18, .8],
+    [459, 0, 22.85, 17, .94, .65],
+  ]);
+
   for (const s of sides) {
+    // The support runs continuously beneath the joints in the sloped plates.
+    loft(upper, 'slate', [
+      [start, s*15.6, 30.26, 6.54, 1, .76],
+      [start+2, s*15.6, 30.78, 6.54, 1.65, 1.25],
+      [end, s*15.6, 29.51, 6.54, 1, .7],
+      [451, s*14, 26.22, 6.52, .91, .65],
+    ]);
     for (let index = 0; index < 4; index++) {
       const z = start + (index + .5) * pitch;
-      const x = s*11.5;
-      block(upper, 'black', x, 29.96, z, 19.8, .4, pitch - .36);
+      const half = pitch / 2 - .24;
+      const section = (at, drop) => {
+        const roof = height(at) - drop;
+        return [at, s*15.6, roof-1, 6.18, 1, .83];
+      };
       loft(upper, index === 1 || index === 2 ? 'plate' : 'steel', [
-        [z-half, x, 30.1, 9.64, .22, .17],
-        [z-half+1.2, x, 30.46, 9.64, .61, .56],
-        [z+half-1.2, x, 30.46, 9.64, .61, .56],
-        [z+half, x, 30.1, 9.64, .22, .17],
+        section(z-half, .49), section(z-half+.94, 0),
+        section(z+half-.94, 0), section(z+half, .49),
       ]);
-      const vent = s < 0 ? index === 2 : index === 1;
-      if (vent) {
-        block(upper, 'black', x, 31.1, z, 14, .26, 13);
-        for (let i = -3; i <= 3; i++) {
-          block(upper, 'steel', x, 31.42, z+i*1.69, 13.12, .57, 1.13).rotation.x = -.36;
-        }
+
+      // Attach fittings in the local plane of the armor.
+      const cover = (paint, x, dz, rise, w, h, l) => {
+        const at = z + dz;
+        block(upper, paint, s*x, height(at)+rise, at, w, h, l).rotation.x = Math.atan(slope);
+      };
+      if (index === (s < 0 ? 2 : 1)) {
+        cover('black', 15.6, 0, .03, 8.7, .31, 13);
+        for (let i = -3; i <= 3; i++) cover('steel', 15.6, i*1.69, .26, 7.75, .39, 1.01);
       } else {
-        block(upper, 'slate', s*16, 31.08, z, 6.38, .23, 13.4);
-        block(upper, 'steel', s*16, 31.22, z, 5.85, .23, 12.77);
-        for (const k of [-1, 1]) block(upper, 'edge', s*16, 31.39, z+k*4.5, 3, .17, .61);
+        cover('slate', 15.6, 0, .05, 8.71, .23, 13.4);
+        cover('plate', 15.6, 0, .2, 8.07, .24, 12.72);
+        for (const k of sides) cover('edge', 17.8, k*4.5, .37, 2.4, .18, .52);
       }
-      if (index === 0 || index === 3) {
-        block(upper, index === 0 ? 'oxide' : 'cream', s*6, 31.1, z, 6, .18, 2.17);
-      }
+      if (index === 0 || index === 3) cover('oxide', 13, 0, .32, 2.18, .23, 12.36);
     }
-    block(upper, 'slate', s*.7, 30.16, (start + end) / 2, .96, .48, end - start);
+    // A tapered cap carries the orange strip around the forward break.
+    loft(upper, 'plate', [
+      [438.12, s*15.6, 29.97, 6.11, .83, .65],
+      [451, s*14, 26.97, 5.91, .91, .71],
+      [458, s*12, 23.73, 4.61, .74, .57],
+    ]);
+    loft(upper, 'oxide', [
+      [438.16, s*13, 30.71, 1.08, .39, .28],
+      [451, s*11.4, 27.8, 1.08, .39, .28],
+      [456, s*10.2, 25.38, 1.08, .37, .27],
+    ]);
+    for (const z of [407, 420, 433]) {
+      block(upper, 'slate', s*4.54, 30.53-(z-420)*.006, z, 7.56, .31, 12.53).rotation.x = .006;
+    }
   }
 }
 
@@ -147,6 +177,7 @@ function upperBow(upper) {
 }
 
 function lowerBow(lower) {
+  addInclinedHarness(lower);
   loft(lower, 'slate', [
     [335, 0, -15, 28, 9, 8], [348, 0, -15.5, 30, 9.5, 5],
     [428, 0, -15.5, 30, 9.5, 5], [457, 0, -13, 27, 7, 3],
