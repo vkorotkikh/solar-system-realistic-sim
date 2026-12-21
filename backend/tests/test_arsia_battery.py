@@ -1,4 +1,4 @@
-"""Broadside mounts on Arsia, in the same body frame as the rest of the ship."""
+"""Broadside mounts on Hyperion, in the same body frame as the rest of the ship."""
 
 import numpy as np
 import pytest

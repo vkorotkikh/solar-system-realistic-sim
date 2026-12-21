@@ -398,7 +398,7 @@ def test_offline_hall_drawings_identify_the_visible_compartments_and_lifts():
     for deck, labels in zip(arsia.deck_schedule()[13:17], expected, strict=True):
         number = deck["number"]
         sheet = ElementTree.parse(plans / f"deck-{number}.svg")
-        assert sheet.findtext("{*}title") == f"Arsia • Deck {number} • {deck['use']}"
+        assert sheet.findtext("{*}title") == f"Hyperion • Deck {number} • {deck['use']}"
         text = [el.text for el in sheet.findall("{*}text")]
         assert set(text) & set.union(*expected) == labels
         assert text.count("LIFT") == (0 if number == 17 else 2)
@@ -444,7 +444,7 @@ def test_standard_shipyard_page(tmp_path):
 def test_mass_tensor_of_offset_rotated_test_box():
     # A box 2 by 4 by 6 m rotated a quarter turn has Ixx = m(2²+6²)/12 about its centre.
     part = arsia.Part(
-        "box", "box", "test", "Arsia water", S.box(0, 2, 0, 4, 0, 6), "derived", [], places=[(3, 5, 7, 90)]
+        "box", "box", "test", "Hyperion water", S.box(0, 2, 0, 4, 0, 6), "derived", [], places=[(3, 5, 7, 90)]
     )
     (box,) = arsia._structure(part)
     assert box.mass_kg == pytest.approx(48_000)
@@ -459,8 +459,8 @@ def test_crew_racks_match_the_manifest_and_are_separate_from_water_and_dry_steel
     assert len(quarters.places) == 10
     assert rack_count == 68
     assert rack_count * 3 * len(quarters.places) == arsia.flight_spec()["crew"]["complement"]
-    assert arsia.MATERIALS["Arsia water"][0] == 1000
-    assert arsia.MATERIALS["Arsia steel"][0] == 7800
+    assert arsia.MATERIALS["Hyperion water"][0] == 1000
+    assert arsia.MATERIALS["Hyperion steel"][0] == 7800
     assert sum(p.total_kg for p in parts if p.key != "water") == pytest.approx(270_000_000, abs=1e-5)
 
 
@@ -481,6 +481,22 @@ def test_pdc_positions_match_the_six_sets_in_the_layout():
     assert len({tuple(np.round(site[:3], 4)) for p in mounts.values() for site in p.places}) == 67
     assert mounts["pdc-yellow"].places[0][1] < 0
     assert np.allclose(np.sum(np.array(mounts["pdc-red"].places)[:, :2], axis=0), 0)
+
+
+def test_hyperion_stencils_fit_both_hangar_plates():
+    parts = {p.key: p for p in arsia.ship()[0]}
+    stencil = parts["markings-arsia"]  # Keep the existing mesh key.
+    assert "HYPERION" in stencil.label
+    ((vertices, _),) = placed(stencil)
+    for plate, _ in placed(parts["markings-plate"]):
+        side = np.sign(plate[0, 0])
+        lettering = vertices[side * vertices[:, 0] > 0]
+        assert len(lettering) * 2 == len(vertices)
+        # Each raised letter must meet the plate and clear its bevelled edge.
+        depth = side * lettering[:, 0]
+        assert depth.min() < (side * plate[:, 0]).max() < depth.max()
+        assert (lettering[:, 1:].min(axis=0) > plate[:, 1:].min(axis=0) + 1).all()
+        assert (lettering[:, 1:].max(axis=0) < plate[:, 1:].max(axis=0) - 1).all()
 
 
 def test_rear_hangar_has_clear_ventral_access_when_doors_are_hidden():

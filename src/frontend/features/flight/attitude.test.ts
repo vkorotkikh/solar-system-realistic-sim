@@ -8,7 +8,7 @@ const z = new Vector3(0, 0, 1);
 const bow = (ship: Attitude) => z.clone().applyQuaternion(ship.orientation);
 const wet = massProperties(ship.waterKg).inertia;
 
-describe('Arsia rigid-body attitude', () => {
+describe('Hyperion rigid-body attitude', () => {
   it('starts dorsal side north and holds a fixed heading without spending water', () => {
     const heading = new Vector3(-1, 3, 5).normalize();
     const a = new Attitude(heading);
