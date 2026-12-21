@@ -34,7 +34,7 @@ test('launch, burn, coast, steer, swap cameras and leave flight on the shared cl
   await expect(byId('toggle-realistic-scale')).toBeChecked();
   const initial = await byId('flight-water').evaluate((e: HTMLProgressElement) => e.value);
   await page.locator('[data-burn="0.38"]').click();
-  await expect(byId('flight-flow')).toHaveText(/49\.\d kg\/s/);
+  await expect(byId('flight-flow')).toHaveText(/5\.0 kg\/s/);
   await expect(byId('flight-speed')).not.toHaveText('3.124 km/s');
   await byId('flight-pause').click();
   await expect(byId('flight-state')).toHaveText('Paused');
@@ -54,7 +54,7 @@ test('launch, burn, coast, steer, swap cameras and leave flight on the shared cl
   await expect(byId('flight-acceleration')).toHaveValue('15');
   await byId('flight-telemetry').click();
   await expect(byId('flight-generation')).toHaveText(/105[23]\.\d+ PW/);
-  await expect(byId('flight-endurance')).toHaveText(/^26:/);
+  await expect(byId('flight-endurance')).toHaveText(/^268:/);
   await byId('flight-map').click();
   await expect(byId('flight-map')).toHaveAttribute('aria-pressed', 'true');
   await byId('flight-aft').click();

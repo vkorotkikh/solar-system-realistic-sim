@@ -4,7 +4,7 @@ import type { CatalogBody } from '../../../sim/catalog';
 import type { SolarSystemModel } from '../../../sim/solarSystemModel';
 import ship from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/flight.json';
 import { Attitude } from './attitude';
-import { arsia, type FlightVehicle } from './vehicles';
+import { arsia, mainDriveImpulsePerKg, type FlightVehicle } from './vehicles';
 import { DriveThermal } from './thermal';
 import { BayDynamics, KITE, type BayAction } from './bayDynamics';
 import { crewMassKg, massProperties } from './massProperties';
@@ -121,6 +121,16 @@ export class MarsFlight {
   spentDv = 0;
   heading: Heading = 'prograde';
   demand = 0;
+  private cruise = 1;
+
+  get cruiseG() { return this.cruise; }
+
+  setCruiseG(g: number) {
+    if (!Number.isFinite(g)) return;
+    this.cruise = Math.min(this.vehicle.maxGravityG, Math.max(.05, g));
+    if (this.pilot?.active && this.pilot.mode === 'orbit') this.guide();
+  }
+
   impact: string | null = null;
 
   private elapsedAtEpoch = 0;
@@ -178,7 +188,7 @@ export class MarsFlight {
     const command = this.pilot.update({
       position: this.position, velocity: this.velocity, bow: this.bow, omega: this.attitude.omega.length(),
       gravity: acceleration(this.position, this.sources), elapsed: this.elapsed,
-      maxAccel: this.sustainedGravity * standardGravity, cruiseAccel: standardGravity,
+      maxAccel: this.sustainedGravity * standardGravity, cruiseAccel: this.cruiseG * standardGravity,
       remainingDv: this.remainingDv, turnSeconds: 220,
       bodies: this.sources.map(b => b.velocity ? b as NavBody : { ...b, velocity: new Vector3() }),
     });
@@ -235,8 +245,8 @@ export class MarsFlight {
     return Math.min(maxGravityG, this.thermal.sustainableN / this.mass / standardGravity);
   }
   get gravity() { return this.thrust(0) / this.mass / this.vehicle.standardGravity; }
-  get waterFlow() { return this.thrust(0) / this.vehicle.exhaustMps; }
-  get remainingDv() { return this.vehicle.exhaustMps * Math.log1p(this.water / this.emptyKg); }
+  get waterFlow() { return this.thrust(0) / mainDriveImpulsePerKg(this.vehicle); }
+  get remainingDv() { return mainDriveImpulsePerKg(this.vehicle) * Math.log1p(this.water / this.emptyKg); }
 
   /** Shortest requested rotation, including roll for manual attitude holds (radians). */
   get turnRemaining() {
@@ -438,7 +448,7 @@ export class MarsFlight {
 
   advance(seconds: number) {
     if (!Number.isFinite(seconds) || seconds < 0) throw new Error('Flight requires forward time.');
-    const { exhaustMps } = this.vehicle;
+    const impulsePerKg = mainDriveImpulsePerKg(this.vehicle);
     while (seconds > 1e-8 && !this.impact) {
       this.target();
       const angle = this.turnRemaining;
@@ -455,7 +465,7 @@ export class MarsFlight {
       const dt = Math.min(interval, untilDry);
       const before = this.attitude.orientation.clone();
       // Reserve the last partial burn for the main drive. No angular impulse without water.
-      const canSteer = this.water > dt * (this.attitude.maxFlow + this.mass * a / exhaustMps);
+      const canSteer = this.water > dt * (this.attitude.maxFlow + this.mass * a / impulsePerKg);
       const target = this.heading === 'manual' && !this.pilot?.active ? this.manualTarget : this.aim;
       this.attitude.step(dt, target, this.properties.inertia, canSteer);
       const middle = before.clone().slerp(this.attitude.orientation, .5);
@@ -475,12 +485,12 @@ export class MarsFlight {
         const kiteFraction = advanceOrbit(this.kite, flown, this.sources, end, kiteThrust);
         this.kite.attitude.step(flown * kiteFraction, this.bow, KITE_INERTIA, false);
       }
-      // Solve dm/dt = -ma/ve - R for constant deck acceleration and mean RCS flow R.
-      const x = a * flown / exhaustMps;
+      // Solve dm/dt = -ma/(impulse per kg) - R for constant deck acceleration and mean RCS flow R.
+      const x = a * flown / impulsePerKg;
       const loss = -Math.expm1(-x);
       const jets = this.attitude.rcsFlow * flown;
       const total = this.mass * loss + jets * (x > 0 ? loss / x : 1);
-      this.thermal.step(flown > 0 ? Math.max(0, total - jets) * exhaustMps / flown : 0, flown);
+      this.thermal.step(flown > 0 ? Math.max(0, total - jets) * impulsePerKg / flown : 0, flown);
       this.water = flown >= untilDry ? 0 : Math.max(0, this.water - total);
       this.rcsWater += jets;
       const carried = this.carriedKg;

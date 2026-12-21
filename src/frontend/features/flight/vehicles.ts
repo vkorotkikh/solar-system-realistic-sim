@@ -8,6 +8,13 @@ export type FlightVehicle = Omit<typeof hull, 'hangar' | 'corvette' | 'decks' | 
   rcs: { pitchArmM: number; rollArmM: number; jetN: number };
 };
 
+/** Main-drive impulse per kg of water (N·s/kg) in playable flight.
+ * The fictional 10× economy applies only to the main drive's water budget.
+ * Power, cooling and steering jets still use the design exhaust speed. */
+export function mainDriveImpulsePerKg(vehicle: FlightVehicle) {
+  return 10 * vehicle.exhaustMps;
+}
+
 export const arsia: FlightVehicle = {
   ...hull, id: 'arsia', name: 'Arsia', hasHangar: true,
   quartersM: hull.decks.filter(deck => deck.kind === 'cabins').map(deck => deck.floor_m),

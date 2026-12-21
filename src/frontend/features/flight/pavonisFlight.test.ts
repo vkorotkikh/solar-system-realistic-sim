@@ -38,12 +38,14 @@ describe.each([
   { vehicle: pavonis, maxG: 12 },
   { vehicle: ascraeus, maxG: 10 },
 ])('$vehicle.name in the main simulation', ({ vehicle, maxG }) => {
+  const impulsePerKg = 10 * vehicle.exhaustMps;
+
   it('carries its own crew and tanks with no attached Kite or bay operations', () => {
     const f = new MarsFlight(J2000_JD, free, vehicle);
     const empty = vehicle.dryMassKg + vehicle.crew.complement * vehicle.crew.kgPerPerson;
     expect(f.mass).toBeCloseTo(empty + vehicle.waterKg, 5);
     expect(f.properties.mass).toBeCloseTo(f.mass, 5);
-    expect(f.remainingDv).toBeCloseTo(vehicle.exhaustMps * Math.log(f.mass / empty), 6);
+    expect(f.remainingDv).toBeCloseTo(impulsePerKg * Math.log(f.mass / empty), 6);
     expect(f.baySafe).toBe(false);
     expect(f.bay.attached).toBe(false);
     expect(f.bay.locked).toBe(false);
@@ -64,10 +66,11 @@ describe.each([
     expect(radiation * (f.thermal.temperature ** 4 - 3 ** 4)).toBeCloseTo(f.thermal.heatInput, 2);
     const mass = f.mass;
     f.demand = .38;
+    expect(f.waterFlow).toBeCloseTo(f.requestedThrust / impulsePerKg, 8);
     f.advance(600);
     const dv = 600 * .38 * vehicle.standardGravity;
     expect(f.velocity.x).toBeCloseTo(dv, 7);
-    expect(f.mass).toBeCloseTo(mass * Math.exp(-dv / vehicle.exhaustMps), 5);
+    expect(f.mass).toBeCloseTo(mass * Math.exp(-dv / impulsePerKg), 5);
     expect(f.properties).toEqual(massProperties(f.water, 0, 0, true, vehicle));
   });
 
