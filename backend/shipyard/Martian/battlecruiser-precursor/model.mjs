@@ -8,11 +8,9 @@ import { addWings } from './wings.mjs';
 import { addHeavyBow } from './heavyBow.mjs';
 import { addSuperstructure } from './superstructure.mjs';
 import { addBattery } from './battery.mjs';
+import { axialScale, lengthM } from './stations.mjs';
 
-export const lengthM = 455;
-// Stations use the original 463-unit loft. Shorten only the longitudinal
-// axis so tank offsets, drive radii and the z=0 nozzle plane stay fixed.
-export const axialScale = lengthM / 463;
+export { axialScale, lengthM };
 export const panelled = ['plate', 'slate', 'steel', 'oxide', 'cream'];
 
 // Keep the local origin of each selectable assembly. Bake the smaller

@@ -2,8 +2,7 @@ import {
   BoxGeometry, Color, CylinderGeometry, DoubleSide, Group, InstancedMesh,
   Matrix4, MeshStandardMaterial, SphereGeometry, TorusGeometry,
 } from 'three';
-import { bowTubes, collarZ, forwardZ, shoulderOffset, ventralZ } from './stations.mjs';
-import { axialScale, lengthM } from './model.mjs';
+import { axialScale, bay, bowTubes, collarZ, forwardZ, lengthM, raisedY, raisedZ, ventralZ } from './stations.mjs';
 
 // Viewer only. Work in the same 463-unit space as the keel. Convert the flight
 // model's tank and deck stations back to that space before scaling the ship.
@@ -14,7 +13,6 @@ const iron = 0x536576, steel = 0x8d9daa, dark = 0x1d2c39, ivory = 0xe7e1ce;
 const ice = 0x99efff, bronze = 0x965536, teal = 0x27776f;
 const cube = new BoxGeometry();
 const barrel = new CylinderGeometry(1, 1, 1, 20).rotateX(Math.PI / 2);
-const tube = barrel.clone().rotateY(Math.PI / 2);
 const sphere = new SphereGeometry(1, 32, 20);
 const ring = new TorusGeometry(1, .065, 6, 24);
 
@@ -29,7 +27,6 @@ function assemble(parent, name, draw) {
   draw({
     box: (...args) => add(cube, ...args),
     can: (c, x, y, z, r, length) => add(barrel, c, x, y, z, r, r, length),
-    feed: (c, x, y, z, r, length) => add(tube, c, x, y, z, length, r, r),
     ball: (c, x, y, z, r, depth = r) => add(sphere, c, x, y, z, r, r, depth),
     hoop: (c, x, y, z, r) => add(ring, c, x, y, z, r, r, r),
   });
@@ -350,47 +347,44 @@ function framing({ box }) {
   }
 }
 
-function wingBays({ box, feed }) {
-  // The launchers in wings.mjs stop at |x| = 51. Each four-cell rack
-  // continues inboard under the magazines between the two swept spars.
+function wingBays({ box, can }) {
+  // Two tiers of longitudinal cells end at the four sockets in each wing.
+  const length = bay.throat - bay.aft;
+  const center = bay.aft + length / 2;
   for (const s of sides) {
-    for (const z of [255, 260.5, 266, 271.5]) {
-      feed(iron, 41 * s, 0, z, 2.36, 20);
-      for (const x of [33, 40, 47]) feed(steel, x * s, 0, z, 2.66, 1.12);
-    }
     for (const t of sides) {
-      for (const z of [265, 270.5, 276, 281.5]) {
-        box(iron, s * 41, t * 5, z, 10.6, 4.22, 5.24);
-        box(bronze, s * 41, t * 5, z, 10.77, 2.82, 4.82);
-        for (const x of [37, 44]) box(steel, s * x, t * 5, z, .85, 4.47, 5.34);
+      for (const x of bay.columns) {
+        const y = t * bay.row;
+        can(iron, s * x, y, center, 2.37, length);
+        for (let i = 0; i < 5; i++) {
+          const z = bay.aft + (i + .5) * length / 5;
+          can(steel, s * x, y, z, 2.6, 1.1);
+          can(bronze, s * x, y, z + 1, 2.47, .85);
+        }
       }
-      for (const x of [32, 38, 44]) {
-        const length = (47 - x) * 1.78 + 9;
-        box(iron, x * s, t * 4, 286 + length / 2, 4, 6.3, length);
-        box(steel, x * s, t * 4, 286 + length / 2, 4.3, 3.4, length - 2);
-      }
+      box(steel, 40.25 * s, t * 5.6, center, 11.3, .5, length);
     }
   }
 }
 
 function upperBattery({ box, can }) {
-  // Ribbed magazine under the raised ring and stepped bus bars that follow
-  // the two dorsal slopes. The aft-most frame is inside the narrow shoulder.
-  box(iron, 0, 36.5, 348, 18, 25, 18);
-  for (const y of [25.5, 31, 36, 41, 46]) {
-    box(steel, 0, y, 348, 20, 1.14, 19.5);
-    box(copper, 0, y + 1.44, 348, 17, .89, 19);
+  // Ribbed magazine under the raised ring. Its local origin is the turret axis.
+  box(iron, 0, (raisedY + 23) / 2, 0, 18, raisedY - 25, 18);
+  for (let y = 25.5; y < raisedY - 2; y += 4.4) {
+    box(steel, 0, y, 0, 20, 1.14, 19.5);
+    box(copper, 0, y + 1.44, 0, 17, .89, 19);
   }
   for (const s of sides) {
-    can(iron, s * 5, 26.5, 308, 1.78, 114);
-    for (const z of [263, 275, 287, 299, 311, 323, 335]) {
-      const h = (z - 251) / 4;
+    can(iron, s * 5, 26.5, -30, 1.78, 114);
+    for (let i = 0; i < 7; i++) {
+      const z = -79 + 11 * i;
+      const h = 3 + 2.5 * i;
       box(steel, s * 9, 25 + h / 2, z, 14, h, 1);
       box(iron, s * 7, 25 + h / 2, z - 5, 10.5, h - 1.36, 8.2);
       box(s < 0 ? blue : copper, s * 7, 24.8 + h, z - 4.9, 11, .97, 8.24);
     }
-    for (const z of [361, 366, 371]) {
-      const h = 17 - (z - 361);
+    for (const z of [13, 18, 23, 28, 33]) {
+      const h = Math.min(15, 37 - z);
       box(iron, 8 * s, 28 + h / 2, z, 12, h, 4.13);
       box(steel, 7 * s, 28 + h, z, 11, .81, 4.5);
     }
@@ -445,7 +439,7 @@ export function makeInterior(shipName) {
   assemble(interior, 'Galley and mess', mess);
   assemble(interior, 'Operations', operations);
   assemble(interior, 'Stores and equipment', stores);
-  if (heavy) assemble(interior, 'Elevated turret trunk and cooling bus', upperBattery).position.z = shoulderOffset;
+  if (heavy) assemble(interior, 'Elevated turret trunk and cooling bus', upperBattery).position.z = raisedZ;
   assemble(interior, heavy ? 'Bow magazines and turret feeds' : 'Forward rail feeds', parts => weapons(parts, heavy));
   return interior;
 }

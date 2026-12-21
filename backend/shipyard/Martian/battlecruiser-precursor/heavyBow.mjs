@@ -2,7 +2,7 @@ import {
   CubicBezierCurve3, ExtrudeGeometry, Group, LatheGeometry, Mesh, Shape, TubeGeometry, Vector2, Vector3,
 } from 'three';
 import { block, drum, loft, material } from './forms.mjs';
-import { bowTubes } from './stations.mjs';
+import { bowTubes, forwardZ } from './stations.mjs';
 
 const sides = [-1, 1];
 
@@ -22,15 +22,22 @@ function pennant(parent) {
 // Low removable covers along the foredeck leave both sides of the first
 // ring open. The two banks meet at a recessed centerline service chase.
 function foredeck(upper) {
+  // Leave 2.5 units beyond the ten-unit mounting flange. End all four
+  // covers where the deck starts to slope down toward the stem.
+  const start = forwardZ + 12.5;
+  const end = 437;
+  const pitch = (end - start) / 4;
+  const half = pitch / 2 - .44;
   for (const s of sides) {
-    for (const [index, z] of [371, 391, 411, 431].entries()) {
+    for (let index = 0; index < 4; index++) {
+      const z = start + (index + .5) * pitch;
       const x = s*11.5;
-      block(upper, 'black', x, 29.96, z, 19.8, .4, 19.64);
+      block(upper, 'black', x, 29.96, z, 19.8, .4, pitch - .36);
       loft(upper, index === 1 || index === 2 ? 'plate' : 'steel', [
-        [z-9.56, x, 30.1, 9.64, .22, .17],
-        [z-7.86, x, 30.46, 9.64, .61, .56],
-        [z+7.86, x, 30.46, 9.64, .61, .56],
-        [z+9.56, x, 30.1, 9.64, .22, .17],
+        [z-half, x, 30.1, 9.64, .22, .17],
+        [z-half+1.2, x, 30.46, 9.64, .61, .56],
+        [z+half-1.2, x, 30.46, 9.64, .61, .56],
+        [z+half, x, 30.1, 9.64, .22, .17],
       ]);
       const vent = s < 0 ? index === 2 : index === 1;
       if (vent) {
@@ -47,7 +54,7 @@ function foredeck(upper) {
         block(upper, index === 0 ? 'oxide' : 'cream', s*6, 31.1, z, 6, .18, 2.17);
       }
     }
-    block(upper, 'slate', s*.7, 30.16, 400, .96, .48, 79);
+    block(upper, 'slate', s*.7, 30.16, (start + end) / 2, .96, .48, end - start);
   }
 }
 
