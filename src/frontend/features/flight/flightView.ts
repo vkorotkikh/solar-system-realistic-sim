@@ -17,9 +17,12 @@ import { createFlyingKite, placeKiteAtBay } from './interior/kitePose';
 import { createBerth } from './interior/hangar';
 import arsiaGlb from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/models/battlecruiser-heavy-v3.glb?url';
 import pavonisGlb from '../../../../backend/shipyard/Martian/battlecruiser-precursor/pavonis.glb?url';
+import ascraeusGlb from '../../../../backend/shipyard/Martian/battlecruiser-precursor/ascraeus.glb?url';
 import { surfaceTextures } from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/armour.mjs';
 
 export type View = 'ship' | 'aft' | 'bay' | 'kite' | 'map' | 'free';
+
+const hulls = { arsia: arsiaGlb, pavonis: pavonisGlb, ascraeus: ascraeusGlb };
 
 // At planetary distances replace each hull independently with its map symbol and wake.
 function orbitDisplay(root: Group, name: string, color: number, size: number) {
@@ -59,9 +62,9 @@ function orbitDisplay(root: Group, name: string, color: number, size: number) {
 }
 
 export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitControls, vehicle: FlightVehicle = arsia) {
-  const precursor = vehicle.id === 'pavonis';
-  const { scene: model } = await new GLTFLoader().loadAsync(precursor ? pavonisGlb : arsiaGlb);
-  // Pavonis exports UVs only on plated panels. Reuse the shipyard's relief maps.
+  const precursor = vehicle.id !== 'arsia';
+  const { scene: model } = await new GLTFLoader().loadAsync(hulls[vehicle.id]);
+  // Both precursors export UVs only on plated panels. Reuse the shipyard's relief maps.
   const plating = precursor ? surfaceTextures() : undefined;
   const halfLength = vehicle.lengthM / 2;
   const root = new Group();
@@ -131,7 +134,7 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
       }`,
   });
   const updateHull = rigHullEffects(model, plume);
-  // The inner edge of the Pavonis nozzle lip sits at 16.8 m, inside its 18.5 m rim.
+  // The inner edge of the precursor nozzle lip sits at 16.8 m, inside its 18.5 m rim.
   const stream = new CylinderGeometry(precursor ? 16.8 : 18, 26, 48, 32, 1, true).translate(0,-24,0);
   jets.position.y = -halfLength;
   for (const [x, y] of vehicle.nozzles) {

@@ -1,7 +1,7 @@
 import hull from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/flight.json';
 
 export type FlightVehicle = Omit<typeof hull, 'hangar' | 'corvette' | 'decks' | 'rcs'> & {
-  id: 'arsia' | 'pavonis';
+  id: 'arsia' | 'pavonis' | 'ascraeus';
   name: string;
   hasHangar: boolean;
   quartersM: number[];
@@ -17,7 +17,7 @@ export const arsia: FlightVehicle = {
 // Provisional sister-ship estimate. At comparable density mass scales with
 // volume, principal inertia with mass × length² and radiator area with length².
 // The real model fixes the drive/tank axes. The shorter hull carries no cutter.
-const lengthM = 463;
+const lengthM = 455;
 const scale = lengthM / arsia.lengthM;
 const volume = scale ** 3;
 const nozzles = [[39, 36], [-39, 36], [-39, -36], [39, -36]];
@@ -52,4 +52,16 @@ export const pavonis: FlightVehicle = {
     rollArmM: 2 * Math.hypot(...nozzles[0]),
     jetN: arsia.rcs.jetN * volume,
   },
+};
+
+// Provisional estimate for Ascraeus's armor, batteries and reinforcement.
+// Distribute the extra dry mass like the hull, retaining its balance and
+// scaling its inertia. The drive plant, tanks and steering jets are unchanged.
+const heavyMassFactor = 1.2;
+export const ascraeus: FlightVehicle = {
+  ...pavonis,
+  id: 'ascraeus', name: 'Ascraeus', vehicleId: 'battlecruiser-ascraeus',
+  dryMassKg: pavonis.dryMassKg * heavyMassFactor,
+  dryInertiaKgM2: pavonis.dryInertiaKgM2.map(row => row.map(moment => moment * heavyMassFactor)),
+  maxGravityG: 10,
 };
