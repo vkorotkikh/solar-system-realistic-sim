@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { buildSync } from 'esbuild';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
-import { makePavonis, makeAscraeus } from './model.mjs';
+import { makePavonis, makeAcheron } from './model.mjs';
 
 const page = readFileSync(new URL('./viewer.html', import.meta.url), 'utf8');
 const license = readFileSync(new URL('../LICENSE', import.meta.resolve('three')), 'utf8');
@@ -26,10 +26,11 @@ globalThis.FileReader = class {
   }
 };
 
-for (const make of [makePavonis, makeAscraeus]) {
+// Preserve asset paths used by installed clients and older bookmarks.
+for (const [id, make] of [['pavonis', makePavonis], ['ascraeus', makeAcheron]]) {
   const ship = make();
   ship.rotation.x = -Math.PI / 2; // Stand the bow along glTF's positive Y axis.
   const glb = await new GLTFExporter().parseAsync(ship, { binary: true });
-  writeFileSync(new URL('./' + ship.name.toLowerCase() + '.glb', import.meta.url), Buffer.from(glb));
+  writeFileSync(new URL('./' + id + '.glb', import.meta.url), Buffer.from(glb));
 }
 writeFileSync(new URL('./index.html', import.meta.url), offline);

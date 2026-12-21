@@ -375,7 +375,7 @@ function transfer({ box, can }, heavy) {
     }
   }
   const z = collarZ(heavy);
-  // On Ascraeus, pass between the coolant tanks above the axial conduit
+  // On Acheron, pass between the coolant tanks above the axial conduit
   // and turn forward into the cargo bay behind the docking collar.
   if (heavy) {
     box(steel, 0, 8, (z + 187) / 2, 5.9, 6, 187 - z);
@@ -490,7 +490,7 @@ function weapons({ can, box, hoop, shaft }, heavy) {
 }
 
 export function makeInterior(shipName) {
-  const heavy = shipName === 'Ascraeus';
+  const heavy = shipName === 'Acheron';
   const interior = new Group();
   interior.name = shipName + ' interior';
   assemble(interior, 'Keel frames', framing);
