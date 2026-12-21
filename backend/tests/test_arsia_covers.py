@@ -1,4 +1,4 @@
-"""Exterior coverage of the tank compartments, viewed from the bow."""
+"""Sightlines and clearances at the stern and nacelles."""
 
 import numpy as np
 
@@ -45,3 +45,97 @@ def test_forward_nacelle_frames_cover_the_tanks():
         # The opposite face of the bulkhead seats directly against the liner.
         flush = (np.abs(height) < 1e-8).all(axis=1)
         assert _covers(vertices[faces[flush, ::-1], :2], samples)
+
+
+def _visible_z(parts, samples, *, aft=False):
+    """First surface on each axial ray, interpolating the station on sloping faces."""
+    triangles = np.vstack([v[f] for p in parts for v, f in placed(p)])
+    return _surface_z(triangles, samples, aft=aft)
+
+
+def _surface_z(triangles, samples, *, aft=False):
+    low, high = triangles.min(1), triangles.max(1)
+    stations = []
+    for x, y in samples:
+        near = (low[:, 0] <= x) & (x <= high[:, 0]) & (low[:, 1] <= y) & (y <= high[:, 1])
+        faces = triangles[near]
+        # The signed area opposite each vertex gives its barycentric weight.
+        offsets = faces[:, :, :2] - [x, y]
+        a, b = np.roll(offsets, -1, axis=1), np.roll(offsets, 1, axis=1)
+        weights = a[:, :, 0] * b[:, :, 1] - a[:, :, 1] * b[:, :, 0]
+        if aft:
+            weights = -weights
+        area = weights.sum(1)
+        hit = (weights >= -1e-8).all(1) & (area > 1e-8)
+        assert hit.any(), (x, y)
+        z = (weights[hit] * faces[hit, :, 2]).sum(1) / area[hit]
+        stations.append(z.min() if aft else z.max())
+    return np.array(stations)
+
+
+def test_stern_hoop_wraps_the_cover_and_shows_between_the_engines():
+    parts, _ = arsia.ship()
+    hoop = next(p for p in parts if p.key == "stern-hoop")
+    ((vertices, faces),) = placed(hoop)
+    # Check both edges of a continuous metre-wide band, even under the clamps.
+    angles = np.radians(np.arange(360))
+    radial = np.column_stack((np.cos(angles), np.sin(angles)))
+    assert np.linalg.norm(vertices[:, :2], axis=1).min() > 43
+    assert _covers(vertices[faces[:, ::-1], :2], np.vstack([46 * radial, 47 * radial]))
+
+    # The hoop shows ahead of the 45 m end plate on all four cardinal axes.
+    # Each diagonal clamp stands proud of it between the plate and an engine.
+    sites = 46.5 * radial[::45]
+    rim = _visible_z([hoop], sites, aft=True)
+    front = _visible_z(parts, sites, aft=True)
+    assert np.all(rim < 45)
+    assert np.allclose(front[::2], rim[::2])
+    assert np.all(front[1::2] < rim[1::2] - .1)
+
+
+def test_bow_view_shows_deep_recesses_between_the_arms_and_nacelle_lips():
+    parts, _ = arsia.ship()
+    # In each drive's radial and tangential frame, sight the arm and lip,
+    # then a 5 × 8 m patch of floor and both returns around the coupling.
+    samples = np.array([
+        (0, 0), (16, 0),
+        (8, -4), (8, 4), (10, 0), (13, -4), (13, 4),
+        (4, -12), (4, 12),
+    ])
+    sites = []
+    for x, y, *_ in arsia.DRIVES:
+        frame = np.array([[x, y], [-y, x]]) / np.hypot(x, y)
+        sites.append([x, y] + samples @ frame)
+    z = _visible_z(parts, np.vstack(sites)).reshape(4, -1)
+    arm, lip, gap = z[:, 0], z[:, 1], z[:, 2:]
+    assert np.all(lip > 175)
+    assert np.all(arm > lip)
+    assert np.all(gap > arsia.TANK_AFT + arsia.TANK_LEN)
+    assert np.all(lip - gap.max(1) > 15)
+
+
+def test_each_nacelle_has_a_spaced_v_mantle_clear_of_the_bell():
+    parts = {p.key: placed(p) for p in arsia.ship()[0] if p.key in ("cowling", "pod-mantle", "bell")}
+    mantles = parts["pod-mantle"]
+    assert len(mantles) == 4
+    samples = np.array([(offset, z) for z in range(50, 139) for offset in (-3, 0, 3)])
+    for (x, y, *_), (v, f), (c, g), (bell, _) in zip(
+        arsia.DRIVES, mantles, parts["cowling"], parts["bell"], strict=True
+    ):
+        mantle = v[f] - [x, y, 0]
+        cowl = c[g] - [x, y, 0]
+        # Each V straddles a diagonal. Its two outward normals align with the
+        # ship's X and Y axes. Sight along each normal from both sides of the gap.
+        for axis, sign in enumerate(np.sign([x, y])):
+            normal = sign * np.eye(3)[axis]
+            frame = np.column_stack((np.cross([0, 0, 1], normal), [0, 0, 1], normal))
+            inside = _surface_z(mantle @ frame, samples, aft=True)
+            outside = _surface_z(cowl @ frame, samples)
+            assert np.all(inside - outside >= 3), (x, y, axis)
+
+        # Bound each triangle over the bell's length, including its edges.
+        skirt = mantle[mantle[:, :, 2].min(1) <= bell[:, 2].max(), :, :2]
+        assert len(skirt)
+        nearest = np.maximum(0, np.maximum(skirt.min(1), -skirt.max(1)))
+        radius = np.linalg.norm(bell[:, :2] - [x, y], axis=1).max()
+        assert np.all(np.linalg.norm(nearest, axis=1) > radius)

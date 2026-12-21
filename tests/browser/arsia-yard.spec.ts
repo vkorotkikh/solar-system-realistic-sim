@@ -52,6 +52,29 @@ test('inspect the near turret and hangar doors from matching side and ventral el
   await inspectBay();
 });
 
+test('running lights and stern inspection work offline with the drives off', async ({ page }) => {
+  test.skip(test.info().project.name !== 'chromium', 'Uses the WebGL shipyard');
+  await page.context().setOffline(true);
+  const url = pathToFileURL(resolve('backend/shipyard/Martian/battlecruiser-heavy-v3/index.html')).href;
+  const night = page.getByRole('button', { name: 'Night' });
+  await page.goto(url + '#ports-night');
+  await expect(page.locator('[data-view=ports]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(night).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('[data-view=bow]').click();
+  await expect(night).toHaveAttribute('aria-pressed', 'true');
+  await page.goto(url + '#stern-coast');
+  await expect(page.locator('[data-view=stern]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(night).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#flow')).toHaveText('0.00 kg/s');
+  await page.goto(url + '#stern-coast-night');
+  await expect(night).toHaveAttribute('aria-pressed', 'true');
+  const nacelle = page.getByRole('button', { name: 'Nacelle', exact: true });
+  await nacelle.click();
+  await expect(nacelle).toHaveAttribute('aria-pressed', 'true');
+  await expect(night).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#flow')).toHaveText('0.00 kg/s');
+});
+
 test('open the spherical reactor and pick the exposed core from below', async ({ page }) => {
   test.skip(test.info().project.name !== 'chromium', 'Uses the WebGL shipyard');
   await page.context().setOffline(true);

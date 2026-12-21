@@ -232,13 +232,13 @@ def test_nacelle_armour_tapers_around_a_straight_core_opening():
         clearance = (aft @ normals).max(axis=0) - (coils[:, :2] @ normals).max(axis=0)
         assert 0 < clearance.min() <= clearance.max() < 3.5
         for z in range(22, 153, 5):
-            # The 15 m extension is straight. The outer facets taper from
-            # there while the inner edges keep the central opening clear.
+            # Keep the inner edges clear of the central opening. The outer
+            # facets step in behind the lip and flare back out at the socket.
             xy = np.abs(_section(mesh, 2, z).reshape(-1, 3)[:, :2])
             assert len(xy), z
             assert xy.min(axis=0) == pytest.approx([27.5, 27.5], abs=0.5)
-            edge = 72.4 - max(0, z - 37) * math.tan(math.radians(2.7))
-            assert xy.max(axis=0) == pytest.approx([edge, edge], abs=1)
+            edge = np.interp(z, [37.55, 44.32, 150.88, 153.16], [72.41, 69.83, 65.35, 67.0])
+            assert xy.max(axis=0) == pytest.approx([edge, edge], abs=0.1)
         # Past the tank the armour sweeps in to meet the diagonal arm.
         end = mesh[0][:, 2].max()
         assert 177 <= end <= 183
