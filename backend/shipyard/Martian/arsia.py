@@ -67,6 +67,11 @@ POD_LIP, LIP_RAKE = _template([17.8, 0.075 * BEAM_SCALE])
 POD_KNEE, POD_SOCKET = 122, 144
 # Register the 45 m stern setback in the template used by the shell and pod armour.
 STERN = _template(45)
+# Flat radii in the plating template. Deeper corner cuts leave the four
+# diagonal thrust frames and the buried ends of their brake saddles clear.
+TRUNK_R, TRUNK_BEVEL = 30, 18.5
+TRUNK_STEP_R, TRUNK_STEP_BEVEL = 35, 17.5
+TRUNK_STEP_END, TRUNK_FLAT = 164, 167
 BAY_FLAT = 24  # Half of a 54 m wide flat after the transverse scale is applied.
 # Ventral aperture, in metres along the thrust axis. Both vessels travel bow up.
 DRIVES = [(x * BEAM_SCALE, y * BEAM_SCALE, z, a) for x, y, z, a in POD_SITES]
@@ -1130,7 +1135,6 @@ def _tower(add):
         "hull",
         "basalt",
         _case(
-            (233, 0, 0, 25.2, 25.2, 12),
             (243, 0, 0, 28, 28, 14),
             (353, 0, 0, 28, 28, 14),
             (359, 0, 0, 26, 26, 13),
@@ -1546,7 +1550,7 @@ def _rear_hangar(add):
     walls = [
         _case((STERN, 0, 0, 39, 39, 16.5), (44, 0, 0, 41, 41, corner), (FRAME_AFT, 0, 0, 41, 41, corner), wall=3),
         _case((FRAME_FORE, 0, 0, 41, 41, corner), (top, 0, 0, 41, 41, corner),
-              (top + 6, 0, 0, 31, 31, 13), wall=3),
+              (top + 6, 0, 0, TRUNK_STEP_R, TRUNK_STEP_R, TRUNK_STEP_BEVEL), wall=3),
     ]
     for i in range(8):
         j = (i + 1) % 8
@@ -1822,11 +1826,13 @@ def _drive_shoulders(add, corners, radius, crown):
         # Stay outboard of the gallery walls up to the new hangar overhead.
         # The web and its flank plates then rake in to meet the reactor trunk.
         (POD_SOCKET, 40.5, radius(POD_SOCKET) + 4, 12, 3.4),
-        (169, 24, radius(169) + 4, 10.8, 3),
-        (190, 24, radius(190) + 4, 10.3, 3),
-        (212, 24, radius(212) + 4, 9.25, 2.5),
-        (232, 24, radius(232) + 4, 8.25, 2.5),
-        (235, 25, radius(235) + 4, 8, 2.5),
+        (156, 35, radius(156) + 4, 11.4, 3),
+        (TRUNK_STEP_END, 35, radius(TRUNK_STEP_END) + 4, 11, 3),
+        (TRUNK_FLAT, 27.5, radius(TRUNK_FLAT) + 4, 10.8, 3),
+        (190, 27.5, radius(190) + 4, 10.3, 3),
+        (212, 27.5, radius(212) + 4, 9.25, 2.5),
+        (232, 27.5, radius(232) + 4, 8.25, 2.5),
+        (235, 27.5, radius(235) + 4, 8, 2.5),
         (240, 26, 33, 6, 1.5),
     ]
     body = _case(*[(z, (a + b) / 2, 0, (b - a) / 2, w, c) for z, a, b, w, c in stations])
@@ -1868,7 +1874,8 @@ def _drive_shoulders(add, corners, radius, crown):
     shields = [
         (0.05, 0.55, 144, 158, 0.72),
         (0.61, 1.00, 144, 164, 1.1),
-        (0.07, 0.55, 159, 168, 0.82),
+        (0.07, 0.55, 159, TRUNK_STEP_END, 0.82),
+        (0.07, 0.55, TRUNK_STEP_END + .15, TRUNK_FLAT, 0.82),
         (0.28, 0.98, 169, 179, 0.68),
         (0.28, 0.61, 180, 188, 0.88),
         (0.64, 1.02, 180, 189, 1.25),
@@ -1904,7 +1911,9 @@ def _drive_shoulders(add, corners, radius, crown):
         both(
             S.tube(flank(u + shift, a, 0.44), flank(v + shift, b, 0.44), 0.31, n_around=8)
             for shift in (0, 0.062, 0.124)
-            for a, b, u, v in [(158, 163, 0.01, 0.01), (163, 169, 0.01, 0.06), (169, 181, 0.06, 0.06),
+            for a, b, u, v in [(158, TRUNK_STEP_END, 0.01, 0.01),
+                              (TRUNK_STEP_END, TRUNK_FLAT, 0.01, 0.06),
+                              (TRUNK_FLAT, 181, 0.06, 0.06),
                               (181, 185, 0.06, 0.01), (185, 190, 0.01, 0.01)]
         ),
         corners,
@@ -2092,15 +2101,26 @@ def _stern(add):
         "Reactor trunk",
         "keel",
         "carbon",
-        _case((trunk, 0, 0, 32, 32, 12), (170, 0, 0, 23, 23, 9), (232, 0, 0, 23, 23, 9), (238, 0, 0, 25, 25, 11), wall=3),
+        _case(
+            (trunk + 6, 0, 0, TRUNK_STEP_R, TRUNK_STEP_R, TRUNK_STEP_BEVEL),
+            (TRUNK_STEP_END, 0, 0, TRUNK_STEP_R, TRUNK_STEP_R, TRUNK_STEP_BEVEL),
+            (TRUNK_FLAT, 0, 0, TRUNK_R, TRUNK_R, TRUNK_BEVEL),
+            (232, 0, 0, TRUNK_R, TRUNK_R, TRUNK_BEVEL),
+            (243, 0, 0, 28, 28, 14),
+            wall=3,
+        ),
+        note="The service flats step out from the armour belt into the hangar overhead.",
     )
     arsia_reactor.add_details(add)
+    r = TRUNK_R
+    # Keep the collars clear of the diagonal engine saddles.
+    collar = (0, 0, r + 2, r + 2, TRUNK_BEVEL + 3)
     add(
         "brace",
         "Keel collars",
         "keel",
         "iron",
-        S.merge(_case((z, 0, 0, 25, 25, 9), (z + 3, 0, 0, 25, 25, 9), wall=3) for z in (171, 187, 231)),
+        S.merge(_case((z, *collar), (z + 3, *collar), wall=3) for z in (171, 187, 231)),
     )
     add(
         "service",
@@ -2109,9 +2129,9 @@ def _stern(add):
         "basalt",
         S.merge(
             [
-                _plate(22.9, 24.6, 0, 11.8, 190, 230, 2),
-                _plate(24.55, 24.9, 0, 8.8, 192, 228, 1),
-                *[_plate(23.7, 27.5, y, 1.65, 167, 229) for y in (-12, 12)],
+                _plate(r - .1, r + 1.6, 0, 9.4, 190, 230, 2),
+                _plate(r + 1.55, r + 1.9, 0, 8.8, 192, 228, 1),
+                *[_plate(r - .1, r + 3, y, 1.25, TRUNK_FLAT, 229) for y in (-10.5, 10.5)],
             ]
         ),
         faces,
@@ -2123,8 +2143,8 @@ def _stern(add):
         "brass",
         S.merge(
             [
-                *[S.tube((24, y, 168), (24, y, 232), 0.48, n_around=10) for y in (-9.6, 9.6)],
-                _plate(25, 25.31, 0, 12.2, 232, 233.3),
+                *[S.tube((r + .3, y, 168), (r + .3, y, 232), 0.48, n_around=10) for y in (-8.6, 8.6)],
+                _plate(r + 2, r + 2.31, 0, 10.5, 232, 233.3),
             ]
         ),
         faces,
@@ -2135,7 +2155,7 @@ def _stern(add):
         "Recessed registry plate",
         "keel",
         "carbon",
-        _plate(24.82, 25.14, 0, 6.75, 198.5, 222.6, 1.4),
+        _plate(r + 1.82, r + 2.14, 0, 6.75, 198.5, 222.6, 1.4),
         faces,
     )
     add(
@@ -2144,9 +2164,9 @@ def _stern(add):
         "keel",
         "iron",
         S.merge([
-            *[_plate(24.8, 25.7, s * 7.2, 0.44, 198, 223) for s in (-1, 1)],
-            *[_plate(24.87, 25.7, 0, 6.1, z, z + 0.76) for z in (197.9, 222.92)],
-            *[_plate(24.81, 25.59, s * 10.33, 0.94, z, z + 1.3)
+            *[_plate(r + 1.8, r + 2.7, s * 7.2, 0.44, 198, 223) for s in (-1, 1)],
+            *[_plate(r + 1.87, r + 2.7, 0, 6.1, z, z + 0.76) for z in (197.9, 222.92)],
+            *[S.box(r + 2.9, r + 3.38, s * 10.5 - .94, s * 10.5 + .94, z, z + 1.3)
               for s in (-1, 1) for z in (177, 184, 205, 216, 224)],
         ]),
         faces,
@@ -2156,7 +2176,7 @@ def _stern(add):
         "Registry marker lights",
         "keel",
         "beacon",
-        S.merge(S.box(25.66, 25.84, y - 0.14, y + 0.14, z, z + 0.34)
+        S.merge(S.box(r + 2.66, r + 2.84, y - 0.14, y + 0.14, z, z + 0.34)
                 for y in (-7.2, 7.2) for z in (201.7, 211, 220)),
         faces,
     )
@@ -2170,45 +2190,61 @@ def _stern(add):
         (-0.5, 0.5, 11, 17),
         (3, 4, 10, 17),
     ]
+
+    def registry(turn):
+        # Read 03 from either broadside. The bow points left when seen from +X.
+        strokes = []
+        for y0, y1, z0, z1 in bars:
+            start, end = (219 - z1, 219 - z0) if turn == 0 else (201 + z0, 201 + z1)
+            strokes.append(S.box(r + 2.13, r + 2.21, y0, y1, start, end))
+        return S.place(S.merge(strokes), turn_deg=turn)
+
     add(
         "number",
         "Hull number 03",
         "keel",
         "bone",
-        S.merge(S.box(25.13, 25.21, y0, y1, 201 + z0, 201 + z1) for y0, y1, z0, z1 in bars),
-        faces,
+        S.merge(registry(turn) for *_, turn in faces),
     )
     add(
         "vents",
         "Service vanes",
         "keel",
         "titanium",
-        S.merge(S.box(22.9, 25.15, -6.5, 6.5, z, z + 0.38) for z in range(174, 187)),
+        S.merge(S.box(r - .1, r + 2.15, -6.5, 6.5, z, z + 0.38) for z in range(174, 187)),
         faces,
     )
 
     _rear_hangar(add)
     _stern_panels(add, faces)
 
-    # A stepped cable chase continues the door's centre rail up the sloped trunk.
-    def ramp(mesh):
+    # Mount the service package on the upper step. Split the long conduits
+    # at each change of slope so no chord cuts through a raised corner.
+    def shelf(mesh):
         v, f = mesh
-        # Shorten the chase with the trunk. Keep the tower joint fixed.
-        v[:, 2] = np.interp(v[:, 2], [139, 170], [trunk, 170])
-        v[:, 0] += 32 - (v[:, 2] - trunk) * 9 / (170 - trunk)
+        v[:, 2] = np.interp(v[:, 2], [139, 170], [trunk + 6, TRUNK_STEP_END])
+        v[:, 0] += TRUNK_STEP_R
         return v, f
+
+    def chase(x0, x1, y, width):
+        return _loft([
+            (z, np.array([(radius + x0, y - width), (radius + x1, y - width),
+                          (radius + x1, y + width), (radius + x0, y + width)]))
+            for z, radius in ((trunk, 41), (trunk + 6, TRUNK_STEP_R),
+                              (TRUNK_STEP_END, TRUNK_STEP_R), (TRUNK_FLAT, r))
+        ])
 
     add(
         "keel-chase",
         "Reactor feed trunk",
         "keel",
         "basalt",
-        ramp(S.merge([
-            _plate(-0.5, 1.3, 0, 7.5, 142, 166, 1.8),
-            _plate(1, 2, 0, 5.4, 144, 153, 1.1),
-            _plate(1, 2.2, 0, 4.7, 154, 164, 1.4),
-            *[_plate(0, 2.4, y, 0.78, 142, 167, 0.52) for y in (-8, 8)],
-        ])),
+        S.merge([
+            chase(-.5, 1.3, 0, 7.5),
+            *[chase(0, 2.4, y, .78) for y in (-8, 8)],
+            shelf(_plate(1, 2, 0, 5.4, 144, 153, 1.1)),
+            shelf(_plate(1, 2.2, 0, 4.7, 154, 164, 1.4)),
+        ]),
         faces,
     )
     add(
@@ -2216,12 +2252,12 @@ def _stern(add):
         "Exposed return manifolds",
         "keel",
         "iron",
-        ramp(S.merge([
-            *[S.tube((0.66, s * y, 142), (0.66, s * y, 168), 0.44, n_around=8)
+        shelf(S.merge([
+            *[S.tube((0.66, s * y, 139), (0.66, s * y, 170), 0.44, n_around=8)
               for s in (-1, 1) for y in (9.4, 10.6, 11.8, 13)],
             *[_plate(-0.3, 1.5, s * 11.2, 2.62, z, z + 0.75)
               for z in (146, 155, 162) for s in (-1, 1)],
-            *[_plate(2.13, 2.51, 0, 3.05, z, z + 0.37) for z in range(156, 163)],
+            *[S.box(2.13, 2.51, -3.05, 3.05, z, z + .37) for z in range(156, 163)],
         ])),
         faces,
     )
@@ -2230,7 +2266,7 @@ def _stern(add):
         "Reactor service bands",
         "keel",
         "copper",
-        ramp(S.merge([
+        shelf(S.merge([
             _plate(1.85, 2.34, 0, 4.6, 145, 148),
             *[_plate(2.27, 2.59, y, 0.47, 147, 161) for y in (-8, 8)],
         ])),
@@ -2986,7 +3022,7 @@ def _defence(add):
         "defence",
         "gunmetal",
         mount,
-        [(25, 0, 196, 0), (-25, 0, 196, 180)],
+        [(TRUNK_R + 1.9, 0, 196, 0), (-TRUNK_R - 1.9, 0, 196, 180)],
         "One each to port and starboard.",
     )
     add(
@@ -2995,7 +3031,7 @@ def _defence(add):
         "defence",
         "gunmetal",
         mount,
-        [(0, -25, 196, 270)],
+        [(0, -TRUNK_R - 1.9, 196, 270)],
         "Optional ventral station. Omitting this and the eight forward additions restores the 58-mount layout.",
     )
     _forward_defence(add, mount)

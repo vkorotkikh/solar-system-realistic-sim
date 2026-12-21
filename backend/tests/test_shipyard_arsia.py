@@ -194,6 +194,29 @@ def test_aft_core_position_and_ventral_width():
     assert np.ptp(x[np.isclose(y, y.min())]) == pytest.approx(54, abs=2)
 
 
+def test_reactor_trunk_steps_out_on_all_four_faces_near_the_hangar():
+    parts = {p.key: p for p in arsia.ship()[0]}
+    (trunk,) = placed(parts["spine"])
+    # Measure the shell itself, without the service rails or keel collars.
+    for z, radius in ((195, 39.375), (210, 33.75), (240, 33.75), (270, 33.75)):
+        xy = _section(trunk, 2, z).reshape(-1, 3)[:, :2]
+        assert xy.min(axis=0) == pytest.approx([-radius, -radius]), z
+        assert xy.max(axis=0) == pytest.approx([radius, radius]), z
+
+
+def test_reactor_trunk_never_pinches_inward_from_the_belt_to_the_hangar():
+    parts = {p.key: p for p in arsia.ship()[0]}
+    hull = S.merge(placed(parts[key])[0] for key in ("tower", "spine", "hangar"))
+    # Walk aft from the first end frame, tracking each side independently.
+    belt_aft = placed(parts["belt"])[0][0][:, 2].min()
+    previous = np.full(4, 31.5)  # Half beam and half height of the armour belt.
+    for z in np.arange(belt_aft, arsia.BAY_CEILING, -0.5):
+        xy = _section(hull, 2, z).reshape(-1, 3)[:, :2]
+        extent = np.r_[xy.max(axis=0), -xy.min(axis=0)]
+        assert np.all(extent >= previous - 1e-9), (z, extent, previous)
+        previous = extent
+
+
 def test_nacelle_armour_tapers_around_a_straight_core_opening():
     parts = {p.key: p for p in arsia.ship()[0]}
     cowlings = placed(parts["cowling"])
