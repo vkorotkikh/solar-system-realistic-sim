@@ -34,7 +34,7 @@ async function comparison(arsiaURL) {
   function alignStern(model) {
     const { min, max } = new T.Box3().setFromObject(model, true);
     model.position.z -= min.z;
-    return max.z - min.z;
+    return Math.round(max.z - min.z);
   }
   const short = alignStern(pavonis), long = alignStern(arsia);
   const stern = 100, scale = (w - stern * 2) / long;

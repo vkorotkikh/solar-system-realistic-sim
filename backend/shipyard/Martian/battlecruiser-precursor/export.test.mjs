@@ -2,20 +2,20 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Script } from 'node:vm';
-import { Box3, Raycaster, Vector3 } from 'three';
+import { Box3, Matrix4, Raycaster, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { makeAscraeus, makePavonis } from './model.mjs';
+import { axialScale, lengthM, makeAscraeus, makePavonis } from './model.mjs';
 
 const pavonis = makePavonis();
 const ascraeus = makeAscraeus();
 const common = [
-  'Armored keel', 'Forward shoulders', 'Port pod', 'Starboard pod',
+  'Armored keel', 'Forward shoulders', 'Port wing', 'Starboard wing',
   'Drive 1', 'Drive 2', 'Drive 3', 'Drive 4',
 ];
 const bounds = node => new Box3().setFromObject(node, true);
 
 function fromAbove(ship, x, z) {
-  const ray = new Raycaster(new Vector3(x, 120, z), new Vector3(0, -1, 0));
+  const ray = new Raycaster(new Vector3(x, 120, z * axialScale), new Vector3(0, -1, 0));
   return ray.intersectObject(ship)[0];
 }
 
@@ -39,7 +39,7 @@ for (const [name, ship, assemblies] of [
   ['Pavonis', pavonis, ['Forecastle', 'Port rail', 'Starboard rail']],
   ['Ascraeus', ascraeus, [
     'Upper bow', 'Lower bow', 'Missile bank', 'Superstructure',
-    'Dorsal 1', 'Dorsal 2', 'Dorsal 3', 'Ventral 1',
+    'Dorsal 1', 'Dorsal 2', 'Ventral 1',
   ]],
 ]) {
   ship.updateMatrixWorld(true);
@@ -48,7 +48,7 @@ for (const [name, ship, assemblies] of [
     const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(data).buffer, '');
     const [root] = scene.children;
     assert.equal(root.name, name);
-    assert.equal(Math.round(bounds(scene).getSize(new Vector3()).y), 463);
+    assert.equal(Math.round(bounds(scene).getSize(new Vector3()).y), lengthM);
     assert.ok(root.getWorldDirection(new Vector3()).y > 0.99999);
     const expected = [...common, ...assemblies].sort();
     assert.deepEqual(ship.children.map(group => group.name).sort(), expected);
@@ -57,20 +57,20 @@ for (const [name, ship, assemblies] of [
       const part = group.userData.name;
       const source = ship.getObjectByName(part);
       checkGeometry(source, group);
-      const rotated = bounds(source).applyMatrix4(root.matrixWorld);
+      const rotated = bounds(source).applyMatrix4(new Matrix4().makeRotationX(-Math.PI / 2));
       const exported = bounds(group);
       assert.ok(exported.min.distanceTo(rotated.min) < 1e-4, part + ' minimum');
       assert.ok(exported.max.distanceTo(rotated.max) < 1e-4, part + ' maximum');
     }
   });
 
-  test(`${name} is 463 m long with four exhausts in the stern plane`, () => {
+  test(`${name} is 455 m long with four exhausts in the stern plane`, () => {
     assert.equal(ship.name, name);
-    assert.equal(ship.userData.lengthM, 463);
+    assert.equal(ship.userData.lengthM, 455);
     assert.equal(ship.userData.yearsBeforeArsia, 20);
     const hull = bounds(ship);
     assert.equal(hull.min.z, 0);
-    assert.equal(hull.max.z, 463);
+    assert.equal(hull.max.z, 455);
     const drives = ship.children.filter(group => group.name.startsWith('Drive '));
     const axes = drives.map(group => {
       assert.equal(bounds(group).min.z, 0);
@@ -79,17 +79,29 @@ for (const [name, ship, assemblies] of [
     assert.deepEqual(axes.sort(), [[39,36,0], [-39,36,0], [-39,-36,0], [39,-36,0]].sort());
   });
 
-  test(`${name} has two outboard pods separated from the hull between their struts`, () => {
-    for (const [part, side] of [['Port pod', -1], ['Starboard pod', 1]]) {
-      const pod = bounds(ship.getObjectByName(part));
-      const reach = side < 0 ? -pod.min.x : pod.max.x;
-      assert.ok(reach > 85 && reach <= 100, part);
-      assert.ok(pod.min.y >= -14 && pod.max.y <= 14, part);
-      assert.ok(pod.min.z >= 175 && pod.max.z <= 360 && pod.max.z - pod.min.z > 165, part);
-      for (const z of [240, 305]) {
-        assert.equal(fromAbove(ship, side * 44, z)?.object.parent.name, part, `${part} strut at z=${z}`);
+  test(`${name} has compact wings with defense mounts on both faces and recessed launchers`, () => {
+    for (const [part, side] of [['Port wing', -1], ['Starboard wing', 1]]) {
+      const wing = bounds(ship.getObjectByName(part));
+      const reach = side < 0 ? -wing.min.x : wing.max.x;
+      assert.ok(reach > 59 && reach < 61, part);
+      assert.ok(wing.min.y > -17 && wing.max.y < 17, part);
+      assert.ok(wing.min.z >= 229 && wing.max.z <= 329, part);
+      for (const sign of [-1, 1]) {
+        const start = new Vector3(side * 52, sign * 100, 266 * axialScale);
+        const ray = new Raycaster(start, new Vector3(0, -sign, 0));
+        const [mount] = ray.intersectObject(ship);
+        assert.equal(mount.object.parent.name, part);
+        assert.ok(sign * mount.point.y > 12, part);
       }
-      assert.equal(fromAbove(ship, side * 44, 272), undefined, part + ' gap');
+      for (const z of [255, 260.5, 266, 271.5]) {
+        for (const [height, depth] of [[0, 51], [2.1, 58]]) {
+          const start = new Vector3(side * 100, height, z * axialScale);
+          const ray = new Raycaster(start, new Vector3(-side, 0, 0));
+          const [tube] = ray.intersectObject(ship);
+          assert.equal(tube.object.parent.name, part);
+          assert.ok(Math.abs(side * tube.point.x - depth) < .01, `${part} tube at ${z}`);
+        }
+      }
     }
   });
 }
@@ -110,7 +122,7 @@ test('both Pavonis rail bays open through the bow', () => {
     const bay = bounds(rail);
     assert.ok(forecastle.containsBox(bay));
     assert.ok(forecastle.max.z - bay.max.z > 12);
-    assert.equal(bowDepth(pavonis, name, rail.position.x, 8), 371);
+    assert.ok(Math.abs(bowDepth(pavonis, name, rail.position.x, 8) - 371 * axialScale) < .001);
   }
 });
 
@@ -126,25 +138,24 @@ test('Ascraeus carries eight recessed tubes between the two halves of the bow', 
   }
 });
 
-test('Ascraeus has two raised turret decks and a clear reserve behind them', () => {
-  const tower = ascraeus.getObjectByName('Superstructure');
-  assert.equal(fromAbove(tower, 0, 367)?.point.y, 50);
-  assert.equal(fromAbove(tower, 0, 324)?.point.y, 70);
-  for (const x of [-12, 0, 12]) {
-    for (const z of [288, 294, 300]) {
-      assert.equal(fromAbove(ascraeus, x, z)?.point.y, 70, `reserve at x=${x}, z=${z}`);
-    }
-  }
+test('the second tier sits on the armored hump with no exposed bridge', () => {
+  const hump = ascraeus.getObjectByName('Superstructure');
+  assert.equal(fromAbove(hump, 0, 348)?.point.y, 50);
+  assert.equal(bounds(hump).max.y, 50);
+  assert.ok(bounds(ascraeus.getObjectByName('Dorsal 1')).max.z < lengthM - 25);
 });
 
-test('all four Ascraeus turrets have three open, forward-facing barrels', () => {
+test('three compact Ascraeus turrets each have two unobstructed rail channels', () => {
   for (const [part, y, muzzle] of [
-    ['Dorsal 1', 39, 457], ['Dorsal 2', 59, 414], ['Dorsal 3', 79, 371], ['Ventral 1', -35, 448],
+    ['Dorsal 1', 36.5, 434], ['Dorsal 2', 56.5, 387], ['Ventral 1', -32.5, 440],
   ]) {
-    for (const x of [-7.6, 0, 7.6]) {
-      const lip = bowDepth(ascraeus, part, x, y + 1.28);
-      assert.ok(Math.abs(lip - muzzle) < .01, `${part} muzzle at x=${x}`);
-      assert.ok(lip - bowDepth(ascraeus, part, x, y) > 20, `${part} bore at x=${x}`);
+    for (const x of [-4.5, 4.5]) {
+      const gap = bowDepth(ascraeus, part, x, y);
+      for (const offset of [-1.28, 1.28]) {
+        const lip = bowDepth(ascraeus, part, x, y + offset);
+        assert.ok(Math.abs(lip - muzzle * axialScale) < .01, `${part} muzzle at x=${x}`);
+        assert.ok(lip - gap > 20, `${part} channel at x=${x}`);
+      }
     }
   }
 });

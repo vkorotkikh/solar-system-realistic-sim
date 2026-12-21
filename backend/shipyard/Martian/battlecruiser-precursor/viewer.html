@@ -21,26 +21,47 @@ h1,.readout{color:var(--muted)}
 nav{gap:3px}
 button{font:inherit;cursor:pointer;background:transparent;border:1px solid transparent;border-radius:5px;color:var(--muted);white-space:nowrap;padding:9px clamp(10px,1vw,20px)}
 button:hover{color:var(--ink);background:#202c37}
-button:focus-visible,canvas:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+input:focus-visible,button:focus-visible,canvas:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
 button[aria-pressed=true]{color:var(--accent);background:#31221f;border-color:#7e4833}
 .detail{border-color:#566572;color:var(--ink)}
 .detail[aria-pressed=true]{color:var(--accent)}
-main{position:relative;background:radial-gradient(ellipse at 50% 48%,#203344 0,#121e2a 45%,#080d13 87%)}
+main{position:relative;display:flex;flex-direction:column;background:radial-gradient(ellipse at 50% 48%,#203344 0,#121e2a 45%,#080d13 87%)}
 canvas,figure,img{display:block;width:100%;height:100%;margin:0}
-canvas{touch-action:none;cursor:grab}
+canvas{touch-action:none;cursor:grab;min-height:0}
 canvas:active{cursor:grabbing}
 .readout,output{position:absolute;top:20px;pointer-events:none}
 .readout{left:var(--pad)}
+#wing-angle{position:absolute;top:14px;left:var(--pad);padding:6px 12px;background:#08111ce6}
+#wing-angle:hover{border-color:var(--accent)}
 output{right:var(--pad);color:var(--accent)}
+output:not(:empty){padding:4px 8px;background:#08111ce6;border-radius:4px}
+#section{display:flex;gap:clamp(12px,2vw,34px);align-items:center;padding:10px var(--pad);background:#0e1720;border-bottom:1px solid var(--line);font-size:14px}
+#axes,#key,.station{display:flex;align-items:center;gap:4px}
+#axes{border:1px solid var(--line);padding:2px;border-radius:7px}
+#section button{padding:6px 9px}
+#key button::before{content:"";display:inline-block;background:var(--color);width:9px;height:9px;margin-right:7px;border-radius:2px}
+#key button{color:var(--ink)}
+#key button[aria-pressed=true]{background:#202c37;border-color:var(--line)}
+.station{flex:1;gap:10px;color:var(--muted)}
+.station small{font-size:11px}
+#slice{flex:1;width:100%;min-width:60px;margin:0;height:28px;cursor:ew-resize;accent-color:var(--accent)}
+#sliceValue{color:var(--accent);text-align:right;min-width:18ch;letter-spacing:0;font-size:12px}
+#scale{position:absolute;bottom:16px;left:var(--pad);text-align:center;border:1px solid currentColor;border-top:0;line-height:1;padding-bottom:4px;pointer-events:none;text-shadow:0 1px 3px #000}
+#section:not([hidden])~output{top:auto;bottom:16px;max-width:63%}
 figure{position:absolute;inset:0;background:#091017;overflow:auto}
-[hidden]{display:none}
+#section[hidden],[hidden]{display:none}
 img{object-fit:contain}
 footer{min-height:85px;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
 strong{color:var(--ink);font-weight:600}
 .controls{gap:10px}
 .controls button{border:1px solid var(--line);padding:5px 12px}
 #readings{color:var(--accent);white-space:nowrap}
-@media(max-width:1100px){
+@media(max-width:1200px){
+  #section{display:grid;grid-template-columns:auto 1fr;gap:5px 18px;padding-block:7px}
+  #key{grid-column:1/-1;justify-content:center;gap:12px}
+  #key button{padding-block:2px}
+}
+@media(max-width:1150px){
   header{display:grid;grid-template-columns:1fr auto;gap:9px;padding-block:12px}
   nav{grid-row:2;grid-column:1/-1;justify-content:center}
   footer{gap:12px;min-height:75px;padding-block:10px}
@@ -58,6 +79,15 @@ strong{color:var(--ink);font-weight:600}
   nav{justify-content:space-between;gap:0}
   button{font-size:13px;padding:7px 6px}
   .detail{font-size:12px}
+  #section{grid-template-columns:1fr;font-size:12px;gap:4px}
+  #axes{justify-self:center}
+  #section button{padding:4px 6px}
+  #key{justify-content:space-between;gap:0}
+  #key button{padding:3px 1px}
+  #key button::before{width:7px;height:7px;margin-right:4px}
+  #sliceValue{font-size:11px}
+  .station{gap:6px}
+  nav button{padding-inline:3px}
   footer{display:grid;grid-template-columns:1fr auto;font-size:13px}
   footer p{grid-column:1/-1}
   h1{letter-spacing:.04em}
@@ -65,6 +95,10 @@ strong{color:var(--ink);font-weight:600}
 @media(max-height:520px){
   header{gap:3px;min-height:44px;padding-block:4px}
   h1,.brand svg,.controls span,.readout{display:none}
+  #section{font-size:12px;padding-block:3px;gap:2px 10px}
+  #section button{padding:3px 6px}
+  #key button{padding:3px 1px}
+  #scale{bottom:6px}
   button{padding:4px;font-size:12px}
   footer{font-size:12px;min-height:44px;padding-block:5px;gap:5px}
 }
@@ -73,6 +107,8 @@ strong{color:var(--ink);font-weight:600}
   .ships button{font-size:13px}
   button{padding-inline:3px;font-size:12px}
   .detail{padding-inline:5px}
+  #key button,nav button{font-size:11px;padding-inline:1px}
+  .station small{font-size:10px}
 }
 </style>
 </head>
@@ -95,26 +131,47 @@ strong{color:var(--ink);font-weight:600}
   <nav aria-label="Ship views">
     <button data-view="quarter">Overview</button>
     <button data-view="profile">Profile</button>
-    <button data-view="pods">Pods</button>
+    <button data-view="wings">Wings</button>
     <button data-view="bow">Bow</button>
     <button data-view="rails">Rail bays</button>
     <button data-view="battery" hidden>Battery</button>
     <button data-view="stern">Stern</button>
+    <button data-view="section">Cutaway</button>
   </nav>
   <button class="detail" id="compare" data-view="compare">Compare Arsia</button>
   <button class="detail" data-view="ventral" hidden>Ventral turret</button>
 </header>
 <main>
+  <section id="section" aria-label="Cutaway controls" hidden>
+    <div id="axes" role="group" aria-label="Section plane">
+      <button data-axis="longitudinal">Longitudinal</button>
+      <button data-axis="transverse">Transverse</button>
+    </div>
+    <label class="station">
+      <small id="from"></small>
+      <input id="slice" type="range" step="0.5">
+      <small id="to"></small>
+      <small id="sliceValue"></small>
+    </label>
+    <div id="key" role="group" aria-label="Go to compartment">
+      <button data-zone="plant" style="--color:#e46945">Plant</button>
+      <button data-zone="tanks" style="--color:#5aa6e1">Tankage</button>
+      <button data-zone="crew" style="--color:#e9b76c">Crew decks</button>
+      <button data-zone="ops" style="--color:#62ddbc">Operations</button>
+    </div>
+  </section>
   <canvas tabindex="0" aria-label="Pavonis model. Drag to orbit, scroll to zoom or select a view above."></canvas>
+  <button id="wing-angle" class="detail" hidden>Both wings</button>
   <div class="readout">Martian shipyard &nbsp; / &nbsp; 20 years before Arsia</div>
+  <small id="scale" hidden></small>
   <output></output>
   <figure hidden>
-    <img src="views/comparison.jpg" alt="Pavonis at 463 metres and Arsia at 563 metres, aligned at the nozzle plane at the same scale.">
+    <img src="views/comparison.jpg" alt="Pavonis at 455 metres and Arsia at 563 metres, aligned at the nozzle plane at the same scale.">
   </figure>
 </main>
 <footer>
   <p aria-live="polite"><strong></strong> <span id="note"></span></p>
-  <small id="readings">463 m &nbsp; / &nbsp; 4 drives</small>
+  <small id="readings">455 m &nbsp; / &nbsp; 4 drives</small>
   <div class="controls"><span>Drag to orbit &nbsp;·&nbsp; Scroll to zoom</span><button id="reset">Reset</button></div>
 </footer>
 <script type="module">

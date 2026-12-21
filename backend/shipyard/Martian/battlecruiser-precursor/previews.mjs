@@ -18,14 +18,17 @@ try {
   async function selected(name) {
     await page.locator('[data-view="' + name + '"][aria-pressed=true]').waitFor();
   }
+  const axis = name => page.locator('[data-axis="' + name + '"]');
+  const slice = page.locator('#slice');
+  async function capture(still) {
+    const path = fileURLToPath(new URL('./views/' + still + '.jpg', import.meta.url));
+    await page.mouse.move(0, 0);
+    await page.screenshot({ path, quality: 92 });
+  }
   async function view(name, still, part) {
     await button(name).click();
     await selected(name);
-    if (still) {
-      const path = fileURLToPath(new URL('./views/' + still + '.jpg', import.meta.url));
-      await page.mouse.move(0, 0);
-      await page.screenshot({ path, quality: 92 });
-    }
+    if (still) await capture(still);
     if (part) {
       await page.locator('canvas').click();
       assert.equal(await page.locator('output').textContent(), part);
@@ -38,8 +41,40 @@ try {
   await view('bow');
   await view('stern', 'stern');
   await view('profile');
-  await view('pods', 'pods', 'Port pod');
+  await page.goto(url.href + '#pods');
+  await selected('wings');
+  await view('wings', null, 'Port wing');
+  await view('section', 'section', 'Pressure decks and twin lifts');
+  assert.equal(new URL(page.url()).hash, '#section');
+  assert.equal(await axis('longitudinal').getAttribute('aria-pressed'), 'true');
+  await slice.press('ArrowRight');
+  assert.equal(await slice.inputValue(), '0.5');
+  await page.locator('#reset').click();
+  assert.equal(await slice.inputValue(), '0');
+  await axis('transverse').click();
+  await capture('transverse');
+  // A cabin visible through the cut must win over the clipped bow and hull.
+  const canvas = page.locator('canvas');
+  const { width, height } = await canvas.boundingBox();
+  await canvas.click({ position: { x: width / 2 - height * .135, y: height * .395 } });
+  assert.match(await page.locator('output').textContent(), /Crew quarters/);
+  assert.equal(await slice.inputValue(), '261.5');
+  await slice.press('ArrowLeft');
+  assert.equal(await slice.inputValue(), '261');
+  for (const [zone, station] of [['plant','66'], ['tanks','82'], ['ops','293'], ['crew','261.5']]) {
+    await page.locator('[data-zone=' + zone + ']').click();
+    assert.equal(await slice.inputValue(), station);
+  }
+  await page.locator('[data-ship=ascraeus]').click();
+  await page.waitForURL('**#ascraeus/section');
+  assert.equal(await axis('transverse').getAttribute('aria-pressed'), 'true');
+  await page.reload();
+  await selected('section');
+  assert.equal(await axis('longitudinal').getAttribute('aria-pressed'), 'true');
+  await page.locator('[data-ship=pavonis]').click();
+  await page.waitForURL('**#section');
   await view('compare');
+  assert.equal(await slice.isVisible(), false);
   await page.locator('figure img').waitFor();
   assert.equal(await page.locator('figure img').evaluate(img => img.naturalWidth), 2000);
   await page.locator('#reset').click();
@@ -50,7 +85,18 @@ try {
   assert.equal(await button('rails').isVisible(), false);
   await view('quarter', 'ascraeus');
   await view('profile');
-  await view('pods', null, 'Port pod');
+  await view('wings', 'wings', 'Port wing');
+  const angle = page.locator('#wing-angle');
+  await angle.click();
+  await page.waitForURL('**#ascraeus/span');
+  await page.getByRole('button', {name: 'Port close-up'}).waitFor();
+  await capture('wing-plan');
+  await page.locator('[data-ship=pavonis]').click();
+  await page.waitForURL('**#span');
+  await angle.click();
+  await page.waitForURL('**#wings');
+  await page.goto(url.href + '#ascraeus/pods');
+  await selected('wings');
   await view('bow', null, 'Missile bank');
   await view('ventral', null, 'Ventral 1');
   await view('battery', 'battery', 'Dorsal 2');
@@ -65,6 +111,10 @@ try {
       await page.locator('[data-ship=' + id + '][aria-pressed=true]').waitFor();
       await selected('quarter');
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      await view('section');
+      await axis('transverse').click();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      assert.ok(await page.locator('canvas').evaluate(canvas => canvas.clientHeight) > 120);
       await view('stern');
       await view('quarter');
     }
