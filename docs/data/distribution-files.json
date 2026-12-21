@@ -79,7 +79,7 @@
     {
       "path": "public/data/kuiper-catalog/kuiper_sbdb_tno.bin",
       "bytes": 523884,
-      "sha256": "7de8d55a38093c3aba957ad1a90a03530ce6e056aeb1343418e87260fdf9daeb",
+      "sha256": "ac9bc1d32c6a4eca7b34b62ec1dd2874476176eb510278e0b12bfc0ffc854db7",
       "sourceProductIds": [
         "sbdb-kuiper"
       ],
@@ -87,8 +87,8 @@
     },
     {
       "path": "public/data/kuiper-catalog/kuiper_sbdb_tno.meta.json",
-      "bytes": 4041,
-      "sha256": "9c428ded35e5924004dedeb1bd40da76a14db327a9ce8b647f26ea056b0187f5",
+      "bytes": 4078,
+      "sha256": "d8d8baef740bfeb0b0599fa329214c668187a56fcfc0e684e93be76bef04f2df",
       "sourceProductIds": [
         "sbdb-kuiper"
       ],

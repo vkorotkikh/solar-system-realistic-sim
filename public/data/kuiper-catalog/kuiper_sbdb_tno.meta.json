@@ -7,10 +7,10 @@
     "scattered": 0.05
   },
   "checksum_algorithm_sha256": "sha256",
-  "checksum_sha256": "7de8d55a38093c3aba957ad1a90a03530ce6e056aeb1343418e87260fdf9daeb",
+  "checksum_sha256": "ac9bc1d32c6a4eca7b34b62ec1dd2874476176eb510278e0b12bfc0ffc854db7",
   "counts": {
     "albedo_measured": 11,
-    "cold_classical": 1180,
+    "cold_classical": 933,
     "condition_code": {
       "0": 15,
       "1": 90,
@@ -23,9 +23,9 @@
     },
     "diameter_measured": 11,
     "orbit_bin": {
-      "classical": 2948,
+      "classical": 2950,
       "detached": 132,
-      "resonance_candidate": 828,
+      "resonance_candidate": 826,
       "scattered": 1549
     },
     "with_satellites": 111
@@ -36,7 +36,7 @@
     "appearance": "colours and shapes are illustrative",
     "condition_code": "JPL orbit uncertainty parameter U (0 best, 9 worst); codes 6-7 can be degrees off along the orbit",
     "diameter": "SBDB value where measured, else 1329 km / sqrt(albedo) * 10^(-H/5)",
-    "orbit_bin": "illustrative bins from a, e and i (3:2 and 2:1 bands of +-0.4 AU, cold = 42-48 AU and i < 5 deg); not a dynamical classification",
+    "orbit_bin": "illustrative bins from a, e and i (cold classical = 42-48 AU, i < 5 deg and e < 0.1, tested first; then 3:2 and 2:1 bands of +-0.4 AU); not a dynamical classification",
     "orbits": "SBDB osculating elements at each object's own epoch, full precision; two-body propagation, no planetary perturbations",
     "satellites": "SBDB count of known satellites; the app draws one modelled partner per object with any"
   },

@@ -22,7 +22,10 @@ def row(**overrides):
 def test_orbit_bins_follow_the_documented_rules():
     assert kc.orbit_bin(39.4, 0.25, 15.0) == (kc.RESONANCE_CANDIDATE, False)
     assert kc.orbit_bin(47.8, 0.30, 10.0) == (kc.RESONANCE_CANDIDATE, False)
-    assert kc.orbit_bin(44.0, 0.05, 2.0) == (kc.CLASSICAL, True)      # cold: 42-48 AU, i < 5
+    assert kc.orbit_bin(44.0, 0.05, 2.0) == (kc.CLASSICAL, True)      # cold: 42-48 AU, i < 5, e < 0.1
+    assert kc.orbit_bin(47.6, 0.05, 2.0) == (kc.CLASSICAL, True)      # the belt's outer edge, inside the 2:1 band
+    assert kc.orbit_bin(47.8, 0.20, 2.0) == (kc.RESONANCE_CANDIDATE, False)  # flat but eccentric: not cold
+    assert kc.orbit_bin(44.0, 0.15, 2.0) == (kc.CLASSICAL, False)     # flat but eccentric, outside the bands
     assert kc.orbit_bin(44.0, 0.05, 12.0) == (kc.CLASSICAL, False)    # hot
     assert kc.orbit_bin(37.0, 0.05, 2.0) == (kc.CLASSICAL, False)     # inner belt is never cold
     assert kc.orbit_bin(80.0, 0.40, 20.0) == (kc.DETACHED, False)     # q = 48 AU

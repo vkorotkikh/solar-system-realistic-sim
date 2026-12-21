@@ -46,6 +46,7 @@ NAMED_SPKIDS = (20136199, 20136472, 20136108, 20090377, 20050000, 20090482, 2022
 CLASSICAL, RESONANCE_CANDIDATE, SCATTERED, DETACHED = 0, 1, 2, 3
 RESONANCES_AU = (39.4, 47.8)   # 3:2 and 2:1 with Neptune
 RESONANCE_HALF_WIDTH_AU = 0.4
+COLD_MAX_INCLINATION_DEG, COLD_MAX_ECCENTRICITY = 5.0, 0.1
 # Median geometric albedos, Lacerda et al. 2014 (ApJ 793 L2), table 1: cold classicals 0.15,
 # hot classicals 0.08, plutinos 0.09 (used for every resonance candidate), scattered disc 0.05,
 # detached 0.17.
@@ -72,10 +73,14 @@ def _required(row: dict, name: str, lo: float = -math.inf, hi: float = math.inf)
 def orbit_bin(a_au: float, e: float, i_deg: float) -> tuple[int, bool]:
     """(bin, cold classical) from the orbit alone."""
     perihelion_au = a_au * (1 - e)
+    # Cold classicals come first: the belt's outer edge at 47.4-48 AU lies inside the 2:1 band,
+    # and a flat, near-circular orbit there is a classical one.
+    if 42.0 <= a_au <= 48.0 and i_deg < COLD_MAX_INCLINATION_DEG and e < COLD_MAX_ECCENTRICITY:
+        return CLASSICAL, True
     if any(abs(a_au - r) <= RESONANCE_HALF_WIDTH_AU for r in RESONANCES_AU):
         return RESONANCE_CANDIDATE, False
     if a_au <= 48.0 and perihelion_au >= 30.0:
-        return CLASSICAL, 42.0 <= a_au <= 48.0 and i_deg < 5.0
+        return CLASSICAL, False
     if a_au > 48.0 and perihelion_au >= 40.0:
         return DETACHED, False
     return SCATTERED, False
@@ -199,7 +204,7 @@ def dataset_artifacts(source_dir: Path = SOURCE_DIR) -> dict[str, bytes]:
         "fidelity": {
             "orbits": "SBDB osculating elements at each object's own epoch, full precision; two-body propagation, no planetary perturbations",
             "condition_code": "JPL orbit uncertainty parameter U (0 best, 9 worst); codes 6-7 can be degrees off along the orbit",
-            "orbit_bin": "illustrative bins from a, e and i (3:2 and 2:1 bands of +-0.4 AU, cold = 42-48 AU and i < 5 deg); not a dynamical classification",
+            "orbit_bin": "illustrative bins from a, e and i (cold classical = 42-48 AU, i < 5 deg and e < 0.1, tested first; then 3:2 and 2:1 bands of +-0.4 AU); not a dynamical classification",
             "albedo": "SBDB value where measured, else the bin's median from Lacerda et al. 2014",
             "diameter": "SBDB value where measured, else 1329 km / sqrt(albedo) * 10^(-H/5)",
             "satellites": "SBDB count of known satellites; the app draws one modelled partner per object with any",
