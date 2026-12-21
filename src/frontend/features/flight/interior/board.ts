@@ -26,7 +26,7 @@ export function openInterior(options: Options, requested = 'stack', requestedDec
   const { flight: f } = options;
   const dlg = document.createElement('dialog');
   dlg.id = 'aboard';
-  dlg.setAttribute('aria-label','Aboard Arsia');
+  dlg.setAttribute('aria-label', 'Aboard ' + f.vehicle.name);
   dlg.innerHTML = panel;
   document.body.append(dlg);
   const byId = <T extends HTMLElement = HTMLElement>(name: string) => dlg.querySelector<T>('#aboard-' + name)!;
@@ -35,6 +35,7 @@ export function openInterior(options: Options, requested = 'stack', requestedDec
     const el = byId(id);
     if (el.textContent !== text) el.textContent = text;
   };
+  set('name', f.vehicle.name.toUpperCase());
   const canvas = byId<HTMLCanvasElement>('canvas');
   const rate = byId<HTMLSelectElement>('rate');
   const deck = byId<HTMLSelectElement>('deck');
@@ -114,7 +115,7 @@ export function openInterior(options: Options, requested = 'stack', requestedDec
     for (const [start,b] of zoneButtons) {
       b.setAttribute('aria-pressed', String(start <= n && ship.decks.slice(start-1,n).every(a => a.use === d.use)));
     }
-    set('group', inspection ? 'Arsia   /   Flight operations' : 'Arsia   /   ' + labels[view]);
+    set('group', f.vehicle.name + '   /   ' + (inspection ? 'Flight operations' : labels[view]));
     set('title', inspection ? labels[view] : 'D' + pad(n) + '   ' + d.use);
     set('subtitle', view === 'hangar' ? 'Ventral entrance   ·   ' + aperture
       : view === 'kite' ? `Corvette   ·   ${levels.length} decks`
@@ -210,7 +211,7 @@ export function openInterior(options: Options, requested = 'stack', requestedDec
       for (const b of actions) b.disabled = paused || !bay.can(b.dataset.bay as BayAction, f.baySafe);
       set('advice', paused ? 'Resume the simulation to continue bay operations.'
         : !f.baySafe ? 'Cut thrust and let the ship finish turning before operating the bay.'
-        : bay.operation === 'launch' ? 'Kite is flying out bow first. The doors stay open until the stern clears Arsia.'
+        : bay.operation === 'launch' ? `Kite is flying out bow first. The doors stay open until the stern clears ${f.vehicle.name}.`
         : bay.launched && bay.can('close',true) ? 'Kite is in free flight. Close the empty bay to release the drive interlock.'
         : bay.launched && bay.can('pressurize',true) ? 'Doors closed. Refill the empty bay to restore pressure.'
         : bay.launched && bay.can('vent',true) ? 'Kite is in free flight. Return to flight to follow the corvette.'

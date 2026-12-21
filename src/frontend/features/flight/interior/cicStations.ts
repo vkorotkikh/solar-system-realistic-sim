@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { arsia } from '../vehicles';
 import { front, landing, lobby, rear } from './cic';
 import { commandOffset } from './commandLayout';
 import type { Obstacle } from './crew';
@@ -62,7 +63,7 @@ function charts() {
   const titles = ['RANGE  /  CONTACTS', 'COMMAND  /  DECK 16', 'MARS  /  PHOBOS', 'MARS  /  DEIMOS'];
   // MAR099 semi-major axes and rounded periods from src/data/moons.json.
   const legends = [
-    ['Arsia', 'Echo', 'Talon', 'Vega'], ['Tactical plot', 'Fleet command', 'Lift A', 'Lift B'],
+    [arsia.name, 'Echo', 'Talon', 'Vega'], ['Tactical plot', 'Fleet command', 'Lift A', 'Lift B'],
     ['Mars', 'Phobos', '9 375 km', '7 h 39 min'], ['Mars', 'Deimos', '23 457 km', '30 h 18 min'],
   ];
   titles.forEach((title, i) => {
@@ -79,7 +80,7 @@ function charts() {
     ctx.font = 'bold 21px monospace';
     ctx.fillStyle = red;
     ctx.fillText(title, 24, 34);
-    ctx.fillText('ARSIA   /   16 A', 540, 34);
+    ctx.fillText(arsia.name.toUpperCase() + ' / 16 A', 540, 34, 204);
     legends[i].forEach((label, j) => {
       ctx.fillStyle = legendColors[j];
       ctx.fillRect(545, 95 + j * 66, 9, 9);
