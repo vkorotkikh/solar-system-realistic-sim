@@ -3,8 +3,15 @@
 These Martian battlecruisers predate [Arsia](../battlecruiser-heavy-v3/README.md)
 by 20 years. Both measure **455 m** from exhaust rims to bow, 108 m shorter
 than Arsia. Four drives form an X around the keel. The [swept wings](views/wings.jpg)
-span 140 m. Each carries two rotary point-defense cannons and a
+span 140 m and meet the hull along their full roots, clear of the drive struts.
+Each wing has three rotary point-defense cannons on each face and a
 [recessed bank of four launchers](views/launchers.jpg) facing the bow.
+That gives each ship twelve wing mounts.
+
+Armor protects the bow, magazines and mounting points. Between them, open
+frames expose cable runs, pipe couplings and machinery. The main hull deepens
+from 48 m amidships to 84 m [between the drives](views/aft-hull.jpg) at the
+same beam, measured before external fittings.
 
 Choose **Wings** and then **Both wings** for a dorsal view or **Launch bay** to look into the tubes.
 Switch ships to compare them from the same angle.
@@ -103,9 +110,15 @@ remaining compartment layouts are design estimates.
 ### Inspect the exterior
 
 Choose **Wings** on either ship to inspect the launchers and cannons.
-On Pavonis, choose **Rail bays** to look down the channels or **Compare
-Arsia** to align the exhaust rims at the same scale. On Ascraeus, choose
-**Battery**, **Ventral turret** or **Bow** to inspect the armament.
+Choose **Bow → Underbow** for the [wiring and service rack](views/underbow.jpg),
+or **Stern → Aft hull** for the machinery between the drives.
+
+From **Rail bays** on Pavonis or **Battery** on Ascraeus, choose **Gun close-up**
+and **Open gun ports**. The shutters slide clear of the
+[fixed rails](views/ports.jpg) or the [twin mounts](views/ascraeus-ports.jpg).
+Use **Close gun ports**, **Reset** or switch ships to close them.
+
+On Pavonis, **Compare Arsia** aligns the exhaust rims at the same scale.
 
 ![Pavonis and Arsia at the same scale](views/comparison.jpg)
 

@@ -2,7 +2,7 @@ import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { surfaceTextures } from '../battlecruiser-heavy-v3/armour.mjs';
 import { axialScale, lengthM, makeAscraeus, makePavonis, panelled } from './model.mjs';
-import { bay, raisedZ, ventralZ } from './stations.mjs';
+import { bay, forwardZ, raisedZ, ventralZ } from './stations.mjs';
 import { sections } from './sections.mjs';
 
 const canvas = document.querySelector('canvas');
@@ -30,7 +30,7 @@ key.shadow.camera.updateProjectionMatrix();
 key.shadow.normalBias = .18;
 key.shadow.bias = -.00012;
 sun(0xaccfff, 2.2, 120, 140, -260);
-sun(0xffc4a1, 1.52, 150, -320, 130);
+sun(0xffe3ce, 2.05, 150, -320, 130);
 
 const camera = new T.OrthographicCamera(-1, 1, 1, -1, .1, 2100);
 const orbit = new OrbitControls(camera, canvas);
@@ -43,23 +43,30 @@ const cutaway = { title:'Cutaway', note:'Move the slice or choose a compartment.
 const quarter = { dir:[-1,.58,.66], center:[0,25,211 * axialScale], w:501, h:269 };
 const portrait = { dir:[-.49,.95,1], center:[0,10,206 * axialScale], w:337, h:450 };
 const profile = { dir:[-1,0,0], center:[0,0,lengthM/2], w:527, h:196, title:'Port profile' };
-const wings = { dir:[-.55,.36,1], center:[-48,0,255 * axialScale], w:154, h:91,
-  title:'Port wing', note:'The launcher bank sits inboard of the two rotary cannons.' };
+const wings = { dir:[-.74,.52,1], center:[-48,5,238 * axialScale], w:173, h:101,
+  title:'Port wing', note:'Three rotary cannons guard each face of the wing. The four launchers sit closer to the hull.' };
 const launchers = { dir:[-.09,.012,1], center:[-40.25,0,bay.rim * axialScale], w:38, h:22,
   title:'Port launch bay', note:'All four tubes open toward the bow, parallel to the keel.' };
 const span = { dir:[-.00001,1,0], center:[0,0,lengthM/2], w:490, h:165,
   title:'Both wings', note:'Dorsal view, bow to the right. The launch bays run parallel to the keel.' };
 const stern = { dir:[0,0,-1], center:[0,0,63], w:222, h:168,
   title:'Stern', note:'Four parallel exhausts frame the central pressure plug.' };
+const plant = { dir:[-.69,.93,-.34], center:[0,22,103 * axialScale], w:260, h:174,
+  title:'Aft hull', note:'The hull rises between the four drives. Open trusses protect the lines running down the spine.' };
+const underbow = { dir:[-.23,-1,.07], w:74, h:56,
+  title:'Underbow', note:'Clamps and junction boxes secure the instrument lines between two orange guards.' };
 const pavonis = {
-  quarter: { ...quarter, title:'Pavonis', note:'Four drive casings taper into a common armored keel.' },
+  quarter: { ...quarter, title:'Pavonis', note:'The keel deepens aft between the four drives.' },
   profile: { ...profile, note:'The forebody carries the main battery within the hull.' },
   wings, span, launchers,
   bow: { dir:[0,0,1], center:[0,0,407 * axialScale], w:222, h:166,
-    title:'Bow', note:'The two recessed openings flank the central spine.' },
-  rails: { dir:[-.52,.92,1], center:[0,5,409 * axialScale], w:155, h:135,
-    title:'Rail bays', note:'Two fixed rails sit beneath the edges of the armored cheeks.' },
-  stern,
+    title:'Bow', note:'Two shuttered ports flank the central sensor.' },
+  underbow: { ...underbow, center:[0,-6,432 * axialScale] },
+  rails: { dir:[-.71,.63,1], center:[0,7,405 * axialScale], w:143, h:100,
+    title:'Rail bays', note:'A sloped armored brow shields the two fixed rails.' },
+  ports: { dir:[-.12,.05,1], center:[0,8,448 * axialScale], w:48, h:28,
+    title:'Bow ports', note:'Split shutters slide clear of the recessed rails.' },
+  stern, plant,
   section: cutaway,
   compare: { title:'Same scale', note:'Pavonis is 108 m shorter than Arsia.' },
 };
@@ -71,9 +78,12 @@ const ascraeus = {
     title:'Split bow', note:'Four forward tubes flank a sensor array between the armored jaws.' },
   sensors: { dir:[-.48,.06,1], center:[0,0,451 * axialScale], w:87, h:40,
     title:'Bow detail', note:'Two sensor heads sit between the tubes. Exposed pipes wrap around the sides.' },
+  underbow: { ...underbow, center:[0,-26,436 * axialScale] },
+  ports: { dir:[-.24,.1,1], center:[0,35.2,(forwardZ+17) * axialScale], w:30, h:19,
+    title:'Forward turret', note:'All three twin mounts have separate port covers for each railgun.' },
   battery: { dir:[-1,.42,.54], center:[0,45,(raisedZ + 28) * axialScale], w:153, h:88,
     title:'Dorsal battery', note:'The aft mount sits 16 m above the forward mount.' },
-  stern,
+  stern, plant,
   ventral: { dir:[-1,-.5,.6], center:[0,-34,(ventralZ + 9) * axialScale], w:85, h:56,
     title:'Ventral turret', note:'A third twin mount covers the underside of the bow.' },
   section: cutaway,
@@ -81,14 +91,24 @@ const ascraeus = {
 
 const angle = document.querySelector('#detail-angle');
 const bayAngle = document.querySelector('#bay-angle');
+const underbowAngle = document.querySelector('#underbow-angle');
+const shutters = document.querySelector('#shutters');
 const alternates = new Map([
+  [stern, ['plant', 'Aft hull']],
+  [plant, ['stern', 'Exhausts']],
+  [pavonis.rails, ['ports', 'Gun close-up']],
+  [pavonis.ports, ['rails', 'Bow armor']],
+  [ascraeus.battery, ['ports', 'Gun close-up']],
+  [ascraeus.ports, ['battery', 'Dorsal battery']],
+  [pavonis.underbow, ['bow', 'Head-on view']],
+  [ascraeus.underbow, ['bow', 'Head-on view']],
   [wings, ['span', 'Both wings']],
   [span, ['wings', 'Port close-up']],
   [launchers, ['span', 'Both wings']],
   [ascraeus.bow, ['sensors', 'Bow detail']],
   [ascraeus.sensors, ['bow', 'Head-on view']],
 ]);
-const sharedViews = new Map([[wings, 'wings'], [span, 'span'], [launchers, 'launchers'], [cutaway, 'section']]);
+const sharedViews = ['wings', 'span', 'launchers', 'section', 'ports', 'underbow', 'plant'];
 const label = document.querySelector('output');
 const buttons = document.querySelectorAll('[data-view]');
 const shipButtons = document.querySelectorAll('[data-ship]');
@@ -98,6 +118,34 @@ const assembly = new T.Group();
 scene.add(assembly);
 const section = sections({ renderer, assembly, camera, orbit, canvas, label, frame });
 let ship, view;
+let travel = 0, portsOpen = false, animation;
+
+function slidePorts(fraction) {
+  travel = fraction;
+  for (const group of ship.children) {
+    if (group.userData.travel) group.position.y = fraction * group.userData.travel;
+  }
+  renderer.shadowMap.needsUpdate = true;
+  draw();
+}
+
+function setPorts(open, animate = false) {
+  cancelAnimationFrame(animation);
+  portsOpen = open;
+  shutters.textContent = open ? 'Close gun ports' : 'Open gun ports';
+  const from = travel, target = Number(open), start = performance.now();
+  if (!animate || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    slidePorts(target);
+    return;
+  }
+  function step(now) {
+    const t = T.MathUtils.smoothstep(now - start, 0, 420);
+    slidePorts(from + t * (target - from));
+    if (t < 1) animation = requestAnimationFrame(step);
+  }
+  animation = requestAnimationFrame(step);
+}
+shutters.onclick = () => setPorts(!portsOpen, true);
 
 function showShip(id) {
   if (!models.has(id)) {
@@ -110,6 +158,7 @@ function showShip(id) {
     models.set(id, model);
   }
   if (ship === models.get(id)) return;
+  if (ship && (portsOpen || travel)) setPorts(false);
   ship?.removeFromParent();
   ship = models.get(id);
   assembly.add(ship);
@@ -154,7 +203,7 @@ function select() {
   if (!Object.hasOwn(views, name)) name = 'quarter';
   const { title, note } = views[name];
   view = name === 'quarter' && canvas.clientWidth < canvas.clientHeight ? portrait : views[name];
-  document.querySelector('.readout').hidden = !['quarter', 'profile', 'stern'].includes(name);
+  document.querySelector('.readout').hidden = !['quarter', 'profile'].includes(name);
   orbit.enabled = name !== 'compare';
   picture.hidden = orbit.enabled;
   canvas.tabIndex = orbit.enabled ? 0 : -1;
@@ -165,7 +214,11 @@ function select() {
   if (alternate) angle.textContent = alternate[1];
   bayAngle.hidden = view !== wings && view !== span && view !== launchers;
   bayAngle.textContent = view === launchers ? 'Port close-up' : 'Launch bay';
-  const tab = view === span || view === launchers ? 'wings' : name === 'sensors' ? 'bow' : name;
+  underbowAngle.hidden = name !== 'bow' && name !== 'sensors';
+  shutters.hidden = !['rails', 'battery', 'ventral', 'ports'].includes(name) && (heavy || name !== 'bow');
+  const tabs = { span:'wings', launchers:'wings', sensors:'bow', underbow:'bow',
+    plant:'stern', ports:heavy ? 'battery' : 'rails' };
+  const tab = tabs[name] ?? name;
   for (const b of buttons) {
     b.hidden = !Object.hasOwn(views, b.dataset.view);
     b.setAttribute('aria-pressed', String(b.dataset.view === tab));
@@ -203,9 +256,12 @@ new ResizeObserver(() => {
 }).observe(canvas);
 for (const button of shipButtons) button.onclick = () => {
   const heavy = button.dataset.ship === 'ascraeus';
-  const shared = sharedViews.get(view);
+  const shared = sharedViews.find(name => pavonis[name] === view || ascraeus[name] === view);
   if (shared) location.hash = heavy ? 'ascraeus/' + shared : shared;
   else location.hash = heavy ? 'ascraeus' : 'quarter';
+};
+underbowAngle.onclick = () => {
+  location.hash = ship.name === 'Ascraeus' ? 'ascraeus/underbow' : 'underbow';
 };
 bayAngle.onclick = () => {
   location.hash = (ship.name === 'Ascraeus' ? 'ascraeus/' : '') + (view === launchers ? 'wings' : 'launchers');
@@ -222,7 +278,10 @@ for (const button of buttons) button.onclick = () => {
 document.querySelector('#reset').onclick = () => {
   if (view === cutaway) section.reset();
   else if (!orbit.enabled) location.hash = 'quarter';
-  else select();
+  else {
+    setPorts(false);
+    select();
+  }
 };
 window.addEventListener('hashchange', select);
 select();

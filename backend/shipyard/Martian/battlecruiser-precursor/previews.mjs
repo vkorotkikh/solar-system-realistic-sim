@@ -35,11 +35,39 @@ try {
     }
   }
 
+  async function checkPorts(hash, tab, still) {
+    await page.getByRole('button', { name: 'Gun close-up' }).click();
+    await page.waitForURL('**#' + hash);
+    await selected(tab);
+    const ports = page.locator('#shutters');
+    assert.equal(await ports.textContent(), 'Open gun ports');
+    // Keep the changing button label outside the sample of the gun itself.
+    const {x, y, width, height} = await page.locator('canvas').boundingBox();
+    const sample = () => page.screenshot({clip: {x, y: y+80, width, height: height-80}});
+    await page.mouse.move(0, 0);
+    const closed = await sample();
+    await ports.click();
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(500);
+    assert.equal(await ports.textContent(), 'Close gun ports');
+    assert.ok(!closed.equals(await sample()), 'The shutters should visibly move');
+    if (still) await capture(still);
+    await page.locator('#reset').click();
+    assert.equal(await ports.textContent(), 'Open gun ports');
+  }
+
   await page.goto(url.href);
   await view('quarter', 'quarter', 'Armored keel');
   await view('rails', 'rails');
+  await checkPorts('ports', 'rails', 'ports');
   await view('bow');
+  await page.locator('#underbow-angle').click();
+  await page.waitForURL('**#underbow');
+  await capture('underbow');
   await view('stern', 'stern');
+  await page.getByRole('button', {name: 'Aft hull'}).click();
+  await page.waitForURL('**#plant');
+  await capture('aft-hull');
   await view('profile');
   await page.goto(url.href + '#pods');
   await selected('wings');
@@ -122,6 +150,13 @@ try {
   assert.equal(new URL(page.url()).hash, '#ascraeus/battery');
   await page.reload();
   await selected('battery');
+  await checkPorts('ascraeus/ports', 'battery', 'ascraeus-ports');
+  await page.locator('#shutters').click();
+  await page.locator('[data-ship=pavonis]').click();
+  await page.waitForURL('**#ports');
+  await selected('rails');
+  assert.equal(await page.locator('#shutters').textContent(), 'Open gun ports');
+  await view('quarter');
 
   for (const [width, height] of [[375, 700], [320, 480], [740, 370]]) {
     await page.setViewportSize({ width, height });
@@ -134,6 +169,9 @@ try {
       await axis('transverse').click();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
       assert.ok(await page.locator('canvas').evaluate(canvas => canvas.clientHeight) > 120);
+      await view('bow');
+      await page.locator('#underbow-angle').click();
+      await page.waitForURL('**#' + (id === 'pavonis' ? '' : 'ascraeus/') + 'underbow');
       await view('stern');
       await view('quarter');
     }

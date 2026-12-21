@@ -13,6 +13,7 @@ const iron = 0x536576, steel = 0x8d9daa, dark = 0x1d2c39, ivory = 0xe7e1ce;
 const ice = 0x99efff, bronze = 0x965536, teal = 0x27776f;
 const cube = new BoxGeometry();
 const barrel = new CylinderGeometry(1, 1, 1, 20).rotateX(Math.PI / 2);
+const riser = new CylinderGeometry(1, 1, 1, 20);
 const sphere = new SphereGeometry(1, 32, 20);
 const ring = new TorusGeometry(1, .065, 6, 24);
 
@@ -27,6 +28,7 @@ function assemble(parent, name, draw) {
   draw({
     box: (...args) => add(cube, ...args),
     can: (c, x, y, z, r, length) => add(barrel, c, x, y, z, r, r, length),
+    shaft: (c, x, y, z, r, height) => add(riser, c, x, y, z, r, height, r),
     ball: (c, x, y, z, r, depth = r) => add(sphere, c, x, y, z, r, r, depth),
     hoop: (c, x, y, z, r) => add(ring, c, x, y, z, r, r, r),
   });
@@ -279,6 +281,39 @@ function reactor({ can, ball, hoop, box }) {
   }
 }
 
+// Two independent exchanger banks above and below the containment sphere.
+// The open center aisles run past the pumps into the tapering forward bays.
+function reactorService({ box, can, hoop }) {
+  const roof = z => 38 - Math.max(0, z - 89) * 13 / 46;
+  for (const side of sides) {
+    box(iron, 0, side * 25.3, 87.5, 27.6, .6, 85);
+    for (const z of [46, 67, 88, 100, 112, 124]) {
+      const top = roof(z + .8);
+      box(steel, 0, side * (top - .5), z, 27.6, 1, 1.5);
+      for (const x of [-13.2, 13.2]) {
+        box(iron, x, side * (25 + top) / 2, z, 1, top - 25, 1.32);
+      }
+    }
+    for (const s of sides) {
+      const x = s * 6.8, y = side * 31.4;
+      can(steel, x, y, 67, 3.7, 33);
+      can(iron, x, y, 67, 2.35, 39);
+      for (const z of [52, 58, 64, 70, 76, 82]) hoop(copper, x, y, z, 3.79);
+      for (const z of [55, 79]) box(dark, x, side * 27.1, z, 5.5, 3.2, 3);
+      // Supply and return lines run outboard of the removable casings.
+      for (const dy of [-2, 2]) {
+        can(dy < 0 ? copper : steel, s * 11.65, y + dy, 70, .68, 47);
+      }
+      for (const z of [94, 104, 114, 124]) {
+        const h = roof(z + 4) - 26.4;
+        box(iron, x, side * (25.6 + h / 2), z, 10.4, h, 7.9);
+        box(steel, x, side * (25.8 + h), z, 10.8, .44, 8);
+        box(copper, s * 1.5, side * (25.6 + h / 2), z, .24, h * .55, 6.5);
+      }
+    }
+  }
+}
+
 function coolant({ can, hoop, ball }) {
   for (const x of [-12, 12]) {
     for (const y of [-10, 10]) {
@@ -302,12 +337,33 @@ function coolant({ can, hoop, ball }) {
 }
 
 function transfer({ box, can }, heavy) {
-  // Staging galleries flank the two cargo locks at station 210.
   can(dark, 0, 0, 201, 4, 50);
+  // The locks share a clear cross-passage above the wing supply tracks.
+  // Flank frames match the 6 m high, 11 m long openings in the armor.
+  box(steel, 0, 14.83, 210, 55.8, .34, 10.2);
   for (const s of sides) {
-    box(iron, s * 15, 0, 210, 23, 17, 18);
-    box(steel, s * 15, 0, 210, 22, 11, 12);
+    box(iron, 0, 12, 210 + s * 5.3, 55.8, 6, .4);
+    // The 4.8 m opening in the lower wall joins the axial cargo trunk.
+    box(steel, s * 15.15, 9.17, 210, 25.5, .34, 10.2);
+    box(iron, s * 2.6, 6, 210, .4, 6, 7);
+    box(steel, 0, 6, 210 + s * 3.3, 4.8, 6, .4);
+    box(gold, 0, 12 + s * 2.12, 204.95, 55.8, .14, .1);
+    for (const x of [20.5, 27.5]) {
+      for (const t of sides) {
+        box(copper, s * x, 12 + t * 2.42, 210, .8, .5, 10.15);
+        box(iron, s * x, 12, 210 + t * 4.8, .8, 4.4, .58);
+      }
+      box(ice, s * x, 12, 214.44, .66, 2.12, .16);
+    }
+    // Guide rails and a loaded carriage reach the inboard launcher cells.
+    for (const t of sides) {
+      box(steel, s * 19, t * 2.4, 210, 30.8, .58, 9.6);
+      box(copper, s * 19, t * 2, 210, 30.8, .24, 1.1);
+    }
+    box(iron, s * 15, 0, 210, 8.2, 3.8, 7.6);
+    for (const d of [-2.8, 2.8]) box(bronze, s * 15, 0, 210 + d, 8.5, 3.9, .52);
     for (let j = 0; j < 6; j++) {
+      if (s > 0 && (j === 3 || j === 4)) continue; // Leave the airlock corridor clear.
       const z = 184 + 7.6 * j;
       for (const t of sides) {
         box(iron, t * 12, s * 15, z - .4, 18, 11.5, .8);
@@ -343,6 +399,8 @@ function framing({ box }) {
   for (const s of sides) {
     for (const t of sides) {
       box(iron, s * 23.25, t * 17, 188, 2.3, 2.4, 288);
+      // Tie the two service galleries to the frames around containment.
+      for (const z of [46, 93]) box(steel, s * 12, t * 24.3, z, 3, 1.7, 1.8);
     }
   }
 }
@@ -367,15 +425,25 @@ function wingBays({ box, can }) {
   }
 }
 
-function upperBattery({ box, can }) {
-  // Ribbed magazine under the raised ring. Its local origin is the turret axis.
-  box(iron, 0, (raisedY + 23) / 2, 0, 18, raisedY - 25, 18);
-  for (let y = 25.5; y < raisedY - 2; y += 4.4) {
-    box(steel, 0, y, 0, 20, 1.14, 19.5);
-    box(copper, 0, y + 1.44, 0, 17, .89, 19);
+// A pair of hoists inside the rotating trunk. The reinforcement rings
+// fit within the 7.1 m bearing, just below the lip of each mounting flange.
+function turretFeed(shaft, z, base, deck) {
+  const sign = Math.sign(deck - base);
+  const height = Math.abs(deck - base) - .15;
+  const y = base + sign * height / 2;
+  shaft(iron, 0, y, z, 5.92, height);
+  for (const x of [-3.6, 3.6]) shaft(copper, x, y, z, 1.7, height);
+  for (let offset = 1; offset < height - 1; offset += 4.4) {
+    shaft(steel, 0, base + sign * offset, z, 6.7, 1.14);
+    shaft(copper, 0, base + sign * (offset + .76), z, 6.46, .31);
   }
+}
+
+function upperBattery({ box, can, shaft }) {
+  // Local origin at the raised turret axis.
+  turretFeed(shaft, 0, 24, raisedY);
   for (const s of sides) {
-    can(iron, s * 5, 26.5, -30, 1.78, 114);
+    can(iron, s * 8.6, 26.5, -30, 1.78, 114);
     for (let i = 0; i < 7; i++) {
       const z = -79 + 11 * i;
       const h = 3 + 2.5 * i;
@@ -391,18 +459,15 @@ function upperBattery({ box, can }) {
   }
 }
 
-function weapons({ can, box, hoop }, heavy) {
+function weapons({ can, box, hoop, shaft }, heavy) {
   if (heavy) {
     for (const x of bowTubes) {
       can(iron, x, 0, 391.5, 3.1, 113);
       for (let z = 339; z <= 443; z += 13) hoop(copper, x, 0, z, 3.17);
     }
+    turretFeed(shaft, forwardZ, 10, 30);
+    turretFeed(shaft, ventralZ, -8, -27);
     for (const y of [17, -15]) {
-      // The raised turret has its own trunk above the pressure decks.
-      const seat = y > 0 ? forwardZ : ventralZ;
-      box(iron, 0, y, seat, 15, 14, 14);
-      box(steel, 0, y > 0 ? 26.5 : -24, seat, 14, 5, 13);
-      for (const d of [-5, -2, 2, 5]) box(copper, 0, y, seat + d, 15.8, 11, 1.75);
       for (const x of [-17, -11, 11, 17]) {
         can(steel, x, y, 392, 2.6, 112);
         for (let z = 343; z < 446; z += 12) hoop(iron, x, y, z, 2.68);
@@ -414,12 +479,12 @@ function weapons({ can, box, hoop }, heavy) {
     }
   } else {
     for (const s of sides) {
-      can(iron, s * 10, 8, 351, 7.5, 34);
-      for (let z = 337; z <= 365; z += 4) hoop(copper, s * 10, 8, z, 7.6);
+      can(iron, s * 10, 8, 352, 3.38, 34);
+      for (let z = 337; z <= 365; z += 4) hoop(copper, s * 10, 8, z, 3.55);
     }
     for (const x of [-12, -4, 4, 12]) {
-      can(steel, x, -15, 380, 3.64, 87);
-      for (let z = 338; z < 423; z += 7) hoop(iron, x, -15, z, 3.8);
+      can(steel, x, -15, 374, 3.64, 75);
+      for (let z = 338; z < 411; z += 7) hoop(iron, x, -15, z, 3.8);
     }
   }
 }
@@ -430,6 +495,7 @@ export function makeInterior(shipName) {
   interior.name = shipName + ' interior';
   assemble(interior, 'Keel frames', framing);
   assemble(interior, 'Reactor and containment', reactor);
+  assemble(interior, 'Reactor service galleries', reactorService);
   assemble(interior, 'Drive plant and water tanks', drives);
   assemble(interior, 'Coolant reservoirs', coolant);
   assemble(interior, 'Docking and cargo transfer', parts => transfer(parts, heavy));
