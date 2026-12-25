@@ -164,7 +164,19 @@ Select **Refill** next to **CO₂ propellant** to fill all four tanks instantly.
 
 ### Shoulder brake design
 
-The brakes are an advanced design with a stated set of assumptions. Each engine needs 1.10 GN for 1 g on full tanks with the crew and Kite aboard. The [section](views/shoulder-brakes-section.png) shows the magnet, shield and frame inside one shoulder. The [comparison](views/shoulder-brakes-comparison.png) shows the earlier 3.1 m nozzle beside it.
+The brakes are an advanced design with a stated set of assumptions. Each engine needs 1.10 GN for 1 g on full tanks with the crew and Kite aboard.
+
+![Hyperion with its four shoulder brakes firing past the bow](views/shoulder-brakes-ship.webp)
+
+![Three of the four open brakes at the forward ends of the shoulders](views/shoulder-brakes-positions.webp)
+
+![The exhaust leaves 14° off straight ahead and clears the railguns and bow](views/shoulder-brakes-angle.webp)
+
+![The earlier 3.1 m nozzle and the new 4.2 m nozzle from the same angles](views/shoulder-brakes-comparison.png)
+
+![Section through one shoulder showing the nozzle, shield, magnet, hoop and thrust frame](views/shoulder-brakes-section.png)
+
+These are plain renders of the shipyard parts. The exhaust is drawn at a 3° spread.
 
 | Item | Design | Compared with today |
 | --- | --- | --- |
@@ -193,7 +205,7 @@ Run `npm run dev:full` from the repository root and [launch Hyperion](http://127
 
 Select a destination in the flight display. **Auto turn** initiates immediate braking. **Autopilot** steers and controls the main drives through departure, transfer, braking and orbit insertion. The map follows the selected body. **Take control** cuts thrust and holds the current attitude. Use the cruise selector or any positive thrust setting to adjust acceleration without leaving autopilot. The controller replans the flip and may brake harder if you lower cruise late. Steering, **Coast** and **X** return manual control. **Resume autopilot** starts a fresh calculation. The controller hands back control on insertion and the ship then coasts. See [turn distance and orbit selection](flight-physics.html#autopilot) for the assumptions and limits.
 
-Choose **Shoulder brakes** for manual reverse thrust at up to 1 g. This holds the current attitude and cuts the main drives. Each shoulder houses a nozzle with a 4.2 m opening, recessed about a metre below the sloping armour. The two shutters slide 2.45 m each into covered pockets within the shoulder. All four engines fire after 1.2 simulated seconds of opening. Select **Real time** to watch the full stroke. Each points forward and outward at 10° in profile, about 14° from the keel in three dimensions. The side forces cancel. Press **X** to stop the burn before reversing direction. The hangar coast lock also disables the brakes. To preview, open [Shoulders](index.html#shoulders) and select **Brakes** or see the [open shutters](views/shoulder-brakes.png). See [Shoulder brake design](#shoulder-brake-design) for the assumptions behind the rating and the firing angle.
+Choose **Shoulder brakes** for manual reverse thrust at up to 1 g. This holds the current attitude and cuts the main drives. Each shoulder houses a nozzle with a 4.2 m opening, recessed about a metre below the sloping armour. The two shutters slide 2.45 m each into covered pockets within the shoulder. All four engines fire after 1.2 simulated seconds of opening. Select **Real time** to watch the full stroke. Each points forward and outward at 10° in profile, about 14° from the keel in three dimensions. The side forces cancel. Press **X** to stop the burn before reversing direction. The hangar coast lock also disables the brakes. To preview, open [Shoulders](index.html#shoulders) and select **Brakes** or see the [open shutters](views/shoulder-brakes-positions.webp). See [Shoulder brake design](#shoulder-brake-design) for the assumptions behind the rating and the firing angle.
 
 Select **Aft view** to look directly into the drives. The camera follows changes in heading and lets you see the hull roll. The white cores and blue halos brighten as you look down the exhaust and fade off axis. They respond to delivered thrust and go dark on coast.
 
