@@ -540,7 +540,7 @@ It preserves a local orbit when possible. If you have already passed the planet,
 use **Autopilot** for the return and insertion. See the [braking calculations](backend/shipyard/Martian/battlecruiser-heavy-v3/flight-physics.html#autopilot).
 
 **Reverse thrust.** On Hyperion, **Shoulder brakes** takes manual control. Four shutters
-open over 1.2 simulated seconds, then the [braking engines](backend/shipyard/Martian/battlecruiser-heavy-v3/views/shoulder-brakes-positions.webp)
+open over 1.2 simulated seconds, then the [braking engines](backend/shipyard/Martian/battlecruiser-heavy-v3/views/shoulder-brakes-positions.png)
 push toward the stern at up to 1 g. Press **X** to cut thrust. The burn continues through
 zero speed if left on. Autopilot uses a flip and the main drives for planned stops.
 
