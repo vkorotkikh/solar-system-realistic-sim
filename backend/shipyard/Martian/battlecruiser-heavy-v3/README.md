@@ -145,7 +145,7 @@ The four fictional Budker–Tsander drives accelerate the ship toward the bow. U
 
 Hyperion expels **CO₂ collected from the Martian atmosphere** as reaction mass. Each of the four cylindrical tanks has a radius of 14.2 m and a length of 64 m. The tanks extend from 69 m to 133 m forward of the nozzle plane. Together they hold 162,168.510 t at an assumed effective loading of 1,000 kg/m³. The fusion reactor uses deuterium extracted from water. The model tracks the CO₂ supply and omits reactor fuel consumption.
 
-The shipyard adds full tanks to **270,000 metric tonnes dry**, giving 432,168.510 t. Live flight and the burn calculator include 204 t of crew at 100 kg per person and 2,500 t for Kite, giving **434,872.510 t** at departure. The centre of mass sits 172.43 m forward of the nozzle plane with full tanks alone and 172.36 m forward with crew and Kite aboard. Stores and ammunition have no separate mass model.
+The shipyard adds full tanks to **270,000 metric tonnes dry**, giving 432,168.510 t. Live flight and the burn calculator include 204 t of crew at 100 kg per person and 2,500 t for Kite, giving **434,872.510 t** at departure. The centre of mass sits 172.48 m forward of the nozzle plane with full tanks alone and 172.41 m forward with crew and Kite aboard. Stores and ammunition have no separate mass model.
 
 ### Propellant use
 
@@ -155,12 +155,35 @@ The main drives, shoulder brakes and reaction control system (RCS) share a ficti
 | --- | ---: | ---: | ---: |
 | Shipyard, full tanks | 0.38 g | 1.610 GN | 5.03 kg/s |
 | Flight or burn calculator, full tanks with crew and Kite | 0.38 g | 1.621 GN | 5.06 kg/s |
-| Flight, shoulder brakes at departure mass | 3 g toward the stern | 13.36 GN | 41.75 kg/s |
+| Flight, shoulder brakes at departure mass | 1 g toward the stern | 4.40 GN | 13.74 kg/s |
 | Flight or burn calculator, full tanks with crew and Kite | 15 g | 63.97 GN | 199.91 kg/s |
 
 These figures exclude steering. The brake calculation counts all four nozzles’ thrust, including the lateral components that cancel. The main drives can deliver 64 GN together. As the ship loses mass, thrust and flow fall together to maintain constant deck gravity.
 
 Select **Refill** next to **CO₂ propellant** to fill all four tanks instantly. This simulation shortcut preserves position, velocity and spin. If the tanks ran dry, choose a thrust setting to resume the burn. The extra mass increases the thrust and flow needed for the same acceleration.
+
+### Shoulder brake design
+
+The brakes are an advanced design with a stated set of assumptions. Each engine needs 1.10 GN for 1 g on full tanks with the crew and Kite aboard. The [section](views/shoulder-brakes-section.png) shows the magnet, shield and frame inside one shoulder. The [comparison](views/shoulder-brakes-comparison.png) shows the earlier 3.1 m nozzle beside it.
+
+| Item | Design | Compared with today |
+| --- | --- | --- |
+| Throat field | 26 T in a 3.7 m bore, which holds 269 MPa of plasma. 1 g needs 25.6 T | [SPARC’s test coil](https://arxiv.org/abs/2308.12301) reached 20 T |
+| Throat winding | About 91 MA-turns at 153 A/mm² | The same coil ran at 153 A/mm² |
+| Hoop structure | 0.54 m thick, stressed to about 1 GPa | The same coil reached about 1 GPa |
+| Shield | 0.85 m between the plasma and the winding | About the depth in the [ARC reactor study](https://arxiv.org/abs/1409.3540) |
+| Bell cooling | 26 MW per engine at the model’s fictional nozzle share, about 1.3 MW/m² | ITER’s divertor is built for 10 MW/m² |
+
+Real plasma would radiate far more than the model’s share. A rough estimate gives 0.8 GW of X-rays per engine and about 75 MW/m² at the throat, seven times ITER’s steady limit. All four engines together would then need everything the ship’s radiators can shed. The design assumes that a future wall or a cleaner plasma solves this.
+
+The firing angle follows from clearance. Two rules set it:
+
+- **Direct exhaust.** With 95% of the jet inside a 3° half-angle, the hull must stay 8.3° outside each lip to receive less than 10 kW/m². Bare armour can radiate that away at about 400 °C. At 14° the nearest hull is 15.5° away, the railguns 14.4° at full sweep and the point defence barrels 15°. The limit still holds if the jet spreads to 5°, which needs 13.8°. The hull and guns alone would allow a 7.8° cant.
+- **Steering jets.** The waist jets fire outwards just ahead of the brakes. At 14° their 18 m plumes pass 0.2 m inboard of the brake exhaust with both at full power. A smaller angle would cross them.
+
+The cant costs 3.0% of the thrust, against 4.2% at the earlier 16.7°. The armoured sockets are 0.5 m wider on each side at the last strut coupling, which still encloses them, and 1.1 m wider at the tip. The diagonal beams keep their full section up to the brakes and step in by up to 8% beside the wells.
+
+The model leaves out the power feed from the main reactor, a separate brake cooling circuit, the link from the shoulder coolant runs aft to the nacelle radiators, the stray field of the four magnets, the loss of one engine and the structural loads of braking. Autopilot still flips the ship and uses the main drives.
 
 ## Simulator flight
 
@@ -170,7 +193,7 @@ Run `npm run dev:full` from the repository root and [launch Hyperion](http://127
 
 Select a destination in the flight display. **Auto turn** initiates immediate braking. **Autopilot** steers and controls the main drives through departure, transfer, braking and orbit insertion. The map follows the selected body. **Take control** cuts thrust and holds the current attitude. Use the cruise selector or any positive thrust setting to adjust acceleration without leaving autopilot. The controller replans the flip and may brake harder if you lower cruise late. Steering, **Coast** and **X** return manual control. **Resume autopilot** starts a fresh calculation. The controller hands back control on insertion and the ship then coasts. See [turn distance and orbit selection](flight-physics.html#autopilot) for the assumptions and limits.
 
-Choose **Shoulder brakes** for manual reverse thrust at up to 3 g. This holds the current attitude and cuts the main drives. Each shoulder houses a 3.1 m nozzle recessed about a metre below the sloping armour. The two shutters slide 1.94 m each into covered pockets within the shoulder. All four engines fire after 1.2 simulated seconds of opening. Select **Real time** to watch the full stroke. Each points forward and outward at 12° in profile, about 16.7° from the keel in three dimensions. The side forces cancel. Press **X** to stop the burn before reversing direction. The hangar coast lock also disables the brakes. To preview, open [Shoulders](index.html#shoulders) and select **Brakes** or see the [open shutters](views/shoulder-brakes.png).
+Choose **Shoulder brakes** for manual reverse thrust at up to 1 g. This holds the current attitude and cuts the main drives. Each shoulder houses a nozzle with a 4.2 m opening, recessed about a metre below the sloping armour. The two shutters slide 2.45 m each into covered pockets within the shoulder. All four engines fire after 1.2 simulated seconds of opening. Select **Real time** to watch the full stroke. Each points forward and outward at 10° in profile, about 14° from the keel in three dimensions. The side forces cancel. Press **X** to stop the burn before reversing direction. The hangar coast lock also disables the brakes. To preview, open [Shoulders](index.html#shoulders) and select **Brakes** or see the [open shutters](views/shoulder-brakes.png). See [Shoulder brake design](#shoulder-brake-design) for the assumptions behind the rating and the firing angle.
 
 Select **Aft view** to look directly into the drives. The camera follows changes in heading and lets you see the hull roll. The white cores and blue halos brighten as you look down the exhaust and fade off axis. They respond to delivered thrust and go dark on coast.
 
