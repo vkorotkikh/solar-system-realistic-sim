@@ -27,6 +27,7 @@ import {
   utcJulianDateToTdb
 } from '../../../constants';
 import { EARTH_RADIUS_KM, earthOrbitRadiusAu, type EarthScale } from '../earth/earthScale';
+import { brouwerFromKozaiMeanMotion } from '../satellites/physics/elements';
 import {
   PRIMARY_MODELS,
   meanMotionFromSemimajorAxis,
@@ -301,7 +302,11 @@ function parseTleElements(
   const epochJd = tleEpochToJulian(epochYear, epochDay);
   if (epochJd === null) return null;
   const meanMotionRadSec = (meanMotionRevDay * TWO_PI) / DAY_SECONDS;
-  const aKm = Math.cbrt(primaryModel.muKm3S2 / (meanMotionRadSec * meanMotionRadSec));
+  // A TLE's mean motion is Kozai's: the whole mean anomaly rate, J2's share
+  // included. Kepler's third law on it gives a semi-major axis that is too
+  // small (0.5 km for the ISS); SGP4's first step recovers Brouwer's.
+  const { aKm } = brouwerFromKozaiMeanMotion(meanMotionRadSec, e, iDeg * DEG_TO_RAD, primaryModel);
+  if (!Number.isFinite(aKm) || aKm <= 0) return null;
 
   return {
     // Feed-local counters and display names are not physical identities. TLE
@@ -318,6 +323,7 @@ function parseTleElements(
     meanAnomalyRad: meanAnomalyDeg * DEG_TO_RAD,
     meanMotionRevDay,
     meanMotionRadSec,
+    meanMotionIncludesJ2: true,
     frame: 'equatorial'
   };
 }
