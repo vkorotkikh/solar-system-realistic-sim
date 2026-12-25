@@ -144,6 +144,50 @@ check of 2026-12-02 and the originals' SHA-1 values are in `photo-credits.json`
 in that folder, and each caption carries its credit. Keep those records with
 the photographs.
 
+## Satellite physics models
+
+No third-party 3D model, texture or other binary was added for the satellite
+layer. Each spacecraft is built in code from published masses and dimensions;
+the pages they were read from are listed beside each model in
+`src/frontend/features/satellites/models/spacecraftCatalog.ts` (retrieved
+2026-12-25). Spacecraft and operator names identify what a model stands for and
+do not imply endorsement.
+
+- **NRLMSISE-00 atmosphere.** `physics/nrlmsise00.ts` and
+  `physics/nrlmsise00Data.ts` in that folder are a TypeScript port of Dominik
+  Brodowski's C translation (release 20041227) of the NRLMSISE-00 Fortran model
+  by Picone, Hedin, Drob and Aikin of the US Naval Research Laboratory. The C
+  files were read from the unofficial mirror
+  [`magnific0/nrlmsise-00`](https://github.com/magnific0/nrlmsise-00); their
+  SHA-256 values are in the header of `nrlmsise00.ts`. **Rights not confirmed
+  at first hand:** the mirrored files carry no licence text beyond a warranty
+  disclaimer. The statement that the C code is in the public domain, contingent
+  on the Fortran not being subject to US copyright, and the NRL notice placing
+  the Fortran in the public domain, were read only as quoted in
+  `COPYING.NRLMSISE-00` of
+  [`st-bender/pynrlmsise00`](https://github.com/st-bender/pynrlmsise00); the C
+  author's own page could not be reached on 2026-12-25. Confirm both notices
+  before redistributing the port. NRL does not endorse this project.
+- **EGM96 gravity coefficients.** Twelve fully normalized coefficient pairs
+  (degree and order 2 to 4) from Lemoine et al., NASA/TP-1998-206861, a NASA
+  GSFC and NIMA product. Digits were checked against the file mirrored at
+  [`emericg/EGM96`](https://github.com/emericg/EGM96); its SHA-256 is beside
+  the table in `physics/gravity.ts`.
+- **Exponential atmosphere table.** CIRA-72 base densities and scale heights
+  as tabulated in Vallado's *Fundamentals of Astrodynamics and Applications*,
+  checked against the copy in Kumar et al., arXiv:1610.02156, table 1. One
+  digit differs between the two; `physics/atmosphere.ts` says which and why.
+- **Orbit elements.** CelesTrak general perturbations element sets are
+  downloaded by the page when the Earth satellites switch is turned on. None
+  are stored in this repository.
+- **SGP4 reference positions** in
+  `src/frontend/features/planetary/satelliteSystem.kozai.test.ts` are numbers
+  computed with python-sgp4 2.27 (Brandon Rhodes, MIT licence), which wraps
+  Vallado's reference code. No SGP4 code is included.
+- Space-weather levels, the Sun and Moon series and the standard constants
+  were written from the cited references without a first-hand digit check on
+  2026-12-25; each file names its reference.
+
 ## Other scientific sources
 
 The application uses or offers data from JPL SSD/SBDB/Horizons, NASA/ESA missions,

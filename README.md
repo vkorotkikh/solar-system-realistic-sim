@@ -17,6 +17,7 @@ backend configuration.
 - **6,000 procedural background stars**, rather than catalog proper-motion or survey-sky rendering
 - **Asteroid belt** targeting 50,000 displayed objects from an accepted Phase 1 subset of up to 100,000 source rows, with deterministic procedural fallback. If the catalog takes longer than 10 s, the page starts with the procedural belt and swaps in the catalog when it arrives; the status bar says which is drawn
 - **5,000-object Kuiper field** including binary companions
+- **Earth satellites** (off by default): several hundred current orbits from CelesTrak, 46 spacecraft models built from published sizes and masses, a follow camera, and drag, gravity-field, Sun, Moon and sunlight-pressure forces; see [Satellite physics](#satellite-physics)
 
 Catalog-star proper motion, nearby-system navigation, live Earth clouds and Oort-related UI/update hooks remain repository modules/assets, not enabled features of this entry. Backend APIs are described separately below.
 
@@ -417,6 +418,8 @@ records the runtime owners.
 │   │   │   ├── planetary/                     # Planet views, shaders, quadtree terrain, spin, Moon/Mars
 │   │   │   │   │                              #   surface maps, satellites and moon textures; cloud and
 │   │   │   │   │                              #   terrain-synthesis modules are retained, not wired
+│   │   │   ├── satellites/                    # Spacecraft models, force model, NRLMSISE-00, orbit drift,
+│   │   │   │   │                              #   3D model layer, follow camera and the satellite panel
 │   │   │   ├── solar/                         # Sun visuals, flares, magnetics, corona, GW visualization,
 │   │   │   │   │                              #   observation textures, feature blending, solar physics client;
 │   │   │   │   │                              #   solarProminences.ts and solarWind.ts are retained, not wired
@@ -570,7 +573,7 @@ Select **Board Arsia** during flight. These local links start a new flight in th
 - **Moons** (on by default): all 423 moons and their orbits
 - **Asteroid belt** (on by default): the asteroids and a band shaded by their orbit-averaged density
 - **Kuiper belt** (on by default): a modelled population, apart from eight named objects
-- **Earth satellites** (off by default): downloads current orbits from CelesTrak when switched on
+- **Earth satellites** (off by default): downloads current orbits from CelesTrak when switched on: the stations, a geostationary sample, the 100 brightest, and the navigation, weather, science and geodetic groups
 
 ### Moon quick views
 
@@ -589,7 +592,7 @@ Search and focus the bodies rendered by the page, including all 423 moons while 
 - **Earth's Moon**: quadtree terrain from NASA's CGI Moon Kit (LROC colour and LOLA elevation), preloaded at startup and uploaded to the GPU on arrival
 - **Mars**: a NASA/USGS colour map, preloaded the same way; its terrain stays procedural, because no elevation map ships
 - **Named moons**: eight USGS-hosted maps, with generated maps for the rest
-- **Earth satellites**: current CelesTrak orbits when switched on. If the download fails or is incomplete, three built-in sample orbits (or the part that arrived) are drawn and the status bar says so
+- **Earth satellites**: current CelesTrak orbits when switched on, drawn as dots coloured by orbit until a spacecraft's 3D model would cover a few pixels. If the download fails or is incomplete, three built-in sample orbits (or the part that arrived) are drawn and the status bar says so
 - **Other planets and Pluto**: colored sphere materials
 - Axial tilt and spin use the rendered bodies' orientation metadata
 
@@ -606,6 +609,17 @@ The night side uses NASA Black Marble lights. Atmospheric scattering and night l
 The **Earth** tab isolates this same 3D surface and keeps the current simulation time. Choose **Solar System** to return to your previous camera and selection. Open `?tab=earth` for the focused view or use `?earthWorkspace=off` to keep direct navigation only. Both views share the terrain downloads. Surface deformation and impact experiments remain in the separate Earth project.
 
 The retained live cloud module is not assembled by this entry; Earth's clouds come from a fixed NASA map. The page also has no Saturn-ring assembly. Repository assets and alternative renderers are not a claim that the page displays them.
+
+### Satellite physics
+
+With **Earth satellites** switched on, the **Satellite physics** panel lists every loaded object by orbit.
+
+- **Follow 3D model** holds the camera on the selected satellite at true scale with a forward clock of 1× to 3,600×. Each of the 46 models is built in code from published dimensions and mass, keeps its steering law (Earth-pointing, yaw-steering, inertial, spinning or tumbling), turns its arrays to the Sun and goes dark in Earth's shadow. **3D model size** can enlarge every model 1,000× or 10,000× so that many are visible at once from orbit
+- **Orbits** chooses between *Catalogue orbits* (published elements with J2 precession, the default) and *Free drift from now*, where every satellite coasts from the current date under Earth's gravity field to degree and order 4, the Sun and Moon, sunlight pressure with Earth's shadow, and drag in the NRLMSISE-00 atmosphere. Nothing thrusts: low orbits decay and re-enter, and the geostationary belt tilts and drifts in longitude
+- **Solar activity** sets the upper-air density (low, moderate or high F10.7 and Ap)
+- The readout gives altitude, speed, period, sunlight, air density, ballistic coefficient, every acceleration by source in m/s², and the modelled change of the semi-major axis beside the change the tracking data shows
+
+The equations, the checks against known results and the limits are in [docs/satellite-physics.md](docs/satellite-physics.md).
 
 ### Solar model
 
@@ -872,7 +886,7 @@ non-publishing validation mode.
 
 - Frontend orbital propagation uses Keplerian two-body elements (parent-body centered), not a full N-body integrator.
 - Optional backend REBOUND/TudatPy modes provide higher-fidelity integrations for major bodies. REBOUND's `high` designation is scoped to the default, accuracy-gated IAS15 integrator; WHFast and Mercurius are reported as `normal`. REBOUND remains a reduced Newtonian model, not a replacement for DE441: relativity, most asteroids, outer-system satellites, and extended-body terms are outside its present force model.
-- Earth satellite propagation uses TLE-derived Kepler elements with J2 terms; it runs only while the satellites switch is on.
+- Earth satellite propagation uses TLE-derived mean elements with J2 terms (not SGP4: positions are good to 10 or 20 km in low orbit); it runs only while the satellites switch is on. Free drift adds drag and the other forces as orbit averages with no thrust, three fixed levels of solar activity, and steering laws in place of attitude dynamics; see [docs/satellite-physics.md](docs/satellite-physics.md).
 - The retained NASA GIBS cloud pipeline is not connected to the page and is not numerical weather-prediction assimilation.
 - Retained gravity-vector UI/update hooks do not imply a shipped gravity-vector display.
 - The fitted moon ephemerides are validated only inside their declared 2000–2050 JDTDB
@@ -903,6 +917,7 @@ Provenance does not itself establish redistribution permission; see `NOTICE.md`.
 | Planet appearance | Procedural maps elsewhere and Mars quadtree terrain; former unused photographic files retired |
 | Catalog stars and Gaia enrichment | Retained offline/dormant modules; no default catalog-star rendering |
 | Earth clouds / satellite elements | Fixed NASA Blue Marble cloud map; the retained live GIBS pipeline is not activated; CelesTrak fetched when the satellites switch is on |
+| Satellite forces and models | EGM96 coefficients to degree 4 (NASA/NIMA); NRLMSISE-00 atmosphere ported from the public C translation; spacecraft built in code from published dimensions, no third-party 3D assets |
 | Solar observation context | SDO/AIA via Helioviewer, NOAA SWPC and SILSO; source-specific terms apply |
 
 The [distribution policy](docs/distribution-policy.md) covers noncommercial
