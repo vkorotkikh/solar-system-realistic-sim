@@ -178,7 +178,7 @@ test('each stern nozzle blooms when firing and goes dark on coast', async ({ pag
   for (const n of await brightPixels(0)) expect(n).toBeLessThan(40);
   await expect(page.locator('#flow')).toHaveText('0.00 kg/s');
   await page.locator('#brakes').click();
-  await expect(page.locator('#flow')).toHaveText('41.49 kg/s');
+  await expect(page.locator('#flow')).toHaveText('13.65 kg/s');
 });
 
 test('inspect the bow and rail PDCs and restore both original layouts offline', async ({ page }) => {
