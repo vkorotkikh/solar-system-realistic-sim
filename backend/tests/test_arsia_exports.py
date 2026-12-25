@@ -1,6 +1,7 @@
 """Check the downloadable shipyard models in glTF's Y-up, metre-based frame."""
 
 import json
+import re
 import struct
 from io import BytesIO
 from pathlib import Path
@@ -101,3 +102,21 @@ def test_kite_upright_envelope_and_cutaway_groups():
     lift = next(node for node in decks if node["name"] == "Central lift car")
     assert lift["children"]
     assert "Selected compartment" not in groups
+
+
+@pytest.mark.parametrize("page", ["index.html", "range.html"])
+def test_offline_pages_bundle_the_current_flight_manifest(page):
+    # The pages carry a minified copy of flight.json. A partial rebuild can
+    # refresh the drawn parts and leave the old mass properties behind.
+    spec = json.loads((MODELS.parent / "flight.json").read_text())
+    text = (MODELS.parent / page).read_text(encoding="utf-8")
+
+    def numbers(source):
+        return [float(n) for n in re.findall(r"-?[\d.]+(?:e-?\d+)?", source)]
+
+    bundled = [numbers(centre) + numbers(tensor) for centre, tensor in
+               re.findall(r"dryComM:\[(.*?)\],dryInertiaKgM2:\[(\[.*?\])\]", text)]
+    assert [*spec["dryComM"], *np.ravel(spec["dryInertiaKgM2"])] in bundled
+    (brakes,) = re.findall(r"projectedCantDeg:(.*?)}", text)
+    values = [part.split(":")[-1] for part in ("projectedCantDeg:" + brakes).split(",")]
+    assert [float(value) for value in values] == list(spec["brakes"].values())
