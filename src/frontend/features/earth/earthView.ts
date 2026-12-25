@@ -19,6 +19,8 @@ export interface EarthViewOptions {
   baseRadiusAu(): number;
   bodyPosition(id: string): Vector3 | undefined;
   updateCameraMode(mode: CameraMode, id: string): void;
+  /** Before the outside view's pose is saved: lets a temporary camera owner, such as a satellite close-up, let go first. */
+  releaseCamera?(): void;
 }
 
 interface CameraPose {
@@ -81,6 +83,7 @@ export function createEarthViewAdapter(options: EarthViewOptions) {
   }
 
   function captureSolar(): SolarPose {
+    options.releaseCamera?.();
     const mode = focusStatus?.dataset.cameraMode;
     saved = {
       ...capture(),

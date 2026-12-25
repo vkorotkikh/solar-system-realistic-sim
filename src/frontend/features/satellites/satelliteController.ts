@@ -1,0 +1,458 @@
+import './satellites.css';
+import { Vector3, type PerspectiveCamera } from 'three';
+import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { formatJulianAsDate } from '../../../constants';
+import type { SimulationState } from '../../app/stateStore';
+import type { TimeController } from '../../app/timeController';
+import type { NormalizedSatellite, OrbitalSatelliteSystem } from '../planetary/satelliteSystem';
+import { spacecraftProperties, type SpacecraftModel } from './models/spacecraftModel';
+import { SPACE_WEATHER_HIGH, SPACE_WEATHER_LOW, SPACE_WEATHER_MODERATE, type SpaceWeather } from './physics/atmosphere';
+import { SatelliteDriftEngine } from './satelliteDrift';
+import { createSatelliteModelLayer, type SatelliteModelLayer } from './satelliteModelLayer';
+import {
+  formatAcceleration, formatAxisRate, observedAxisRateKmPerDay, SatelliteTelemetryModel
+} from './satelliteTelemetry';
+
+type Options = {
+  state: SimulationState;
+  time: TimeController;
+  camera: PerspectiveCamera;
+  controls: OrbitControls;
+  /** The realistic-scale switch: a close-up needs the Earth and its orbits at true scale. */
+  scale: HTMLInputElement;
+  signal: AbortSignal;
+  /** The Earth satellite system once it exists, whether or not it is switched on. */
+  system: () => OrbitalSatelliteSystem | null;
+  /** Why a close-up cannot start now (another view owns the camera or the clock), or null. */
+  blocked: () => string | null;
+  /** True once the flight has taken the clock and the scale switch for itself: a release then leaves both alone. */
+  flightOwnsClock: () => boolean;
+  /** Called when the camera starts following a satellite: the host lets go of whatever it followed. */
+  onFollow: (name: string) => void;
+  /** Called whenever a close-up ends, before any refocus: the host's camera status is free again. */
+  onRelease: () => void;
+  /** Called when the Release button ends a close-up: the host returns the camera to the Earth. */
+  focusEarth: () => void;
+};
+
+const WEATHER: Record<string, SpaceWeather> = {
+  low: SPACE_WEATHER_LOW, moderate: SPACE_WEATHER_MODERATE, high: SPACE_WEATHER_HIGH
+};
+const GROUPS: ReadonlyArray<readonly [category: string, label: string]> = [
+  ['leo', 'Low orbit'], ['meo', 'Medium orbit'], ['geo', 'Geosynchronous orbit'], ['heo', 'Eccentric orbit']
+];
+/** Milliseconds of each frame spent carrying free-drift orbits forward. */
+const DRIFT_BUDGET_MS = 3;
+const READOUT_EVERY_MS = 250;
+const whole = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+const tenth = new Intl.NumberFormat('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+function kilometres(km: number): string {
+  return (Math.abs(km) < 1_000 ? tenth.format(km) : whole.format(km)) + ' km';
+}
+
+function density(kgM3: number): string {
+  return kgM3 > 0 ? formatAcceleration(kgM3) + ' kg/m³' : 'none modelled';
+}
+
+/**
+ * The satellite panel: pick a satellite, follow its 3D model, read the forces
+ * on it, and choose whether orbits hold to the catalogue or drift freely.
+ */
+export function createSatelliteController(options: Options) {
+  const { state, time, camera, controls, scale, signal } = options;
+  const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+  const message = element('satellite-message');
+  const select = element<HTMLSelectElement>('satellite-select');
+  const followButton = element<HTMLButtonElement>('satellite-follow');
+  const releaseButton = element<HTMLButtonElement>('satellite-release');
+  const rate = element<HTMLSelectElement>('satellite-rate');
+  const orbitModel = element<HTMLSelectElement>('satellite-orbit-model');
+  const activity = element<HTMLSelectElement>('satellite-activity');
+  const size = element<HTMLSelectElement>('satellite-model-size');
+  const readout = element('satellite-readout');
+  const welcome = message.textContent ?? '';
+
+  let system: OrbitalSatelliteSystem | null = null;
+  let layer: SatelliteModelLayer | null = null;
+  let engine: SatelliteDriftEngine | null = null;
+  /** The catalogue's own records, kept while free drift has replaced them. */
+  let catalogue: NormalizedSatellite[] | null = null;
+  const decayed = new Set<number>();
+  let listed = '';
+  let selected = -1;
+  let followed = -1;
+  let framePending = false;
+  let priorScale = false;
+  /** The host's closest camera distance while this view has lowered it, and the value put in its place. */
+  let priorMinimum: number | null = null;
+  let appliedMinimum = Number.NaN;
+  let lastReadoutMs = Number.NEGATIVE_INFINITY;
+  let notice = '';
+  const telemetry = new SatelliteTelemetryModel(WEATHER[activity.value] ?? SPACE_WEATHER_MODERATE);
+  const place = new Vector3();
+  const lastPlace = new Vector3();
+  const centre = new Vector3();
+  const offset = new Vector3();
+  const side = new Vector3();
+
+  function text(id: string, value: string) {
+    const node = element(id);
+    if (node.textContent !== value) node.textContent = value;
+  }
+
+  function say(value: string) {
+    if (message.textContent !== value) message.textContent = value;
+  }
+
+  function weather(): SpaceWeather {
+    return WEATHER[activity.value] ?? SPACE_WEATHER_MODERATE;
+  }
+
+  function setScale(real: boolean) {
+    if (scale.checked === real) return;
+    scale.checked = real;
+    scale.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  // ── The list ───────────────────────────────────────────────────────────────
+
+  function fillList(current: OrbitalSatelliteSystem) {
+    // The catalogue is loaded once; free drift swaps records but never their order or identity.
+    const count = current.satellites.length;
+    const signature = `${count}:${current.satellites[0]?.id}:${current.satellites[count - 1]?.id}`;
+    if (signature === listed) return;
+    listed = signature;
+    const keep = current.satellites[selected]?.id ?? select.value;
+    select.replaceChildren();
+    const byCategory = new Map<string, NormalizedSatellite[]>();
+    for (const satellite of current.satellites) {
+      const members = byCategory.get(satellite.category) ?? [];
+      members.push(satellite);
+      byCategory.set(satellite.category, members);
+    }
+    const known = new Set(GROUPS.map(([category]) => category));
+    const groups = [...GROUPS, ...[...byCategory.keys()].filter((category) => !known.has(category))
+      .map((category) => [category, 'Other'] as const)];
+    for (const [category, label] of groups) {
+      const members = byCategory.get(category);
+      if (!members?.length) continue;
+      const group = document.createElement('optgroup');
+      group.label = `${label} · ${members.length}`;
+      for (const satellite of [...members].sort((a, b) => a.name.localeCompare(b.name))) {
+        group.append(new Option(satellite.name, satellite.id));
+      }
+      select.append(group);
+    }
+    const preferred = current.satellites.find((satellite) => satellite.id === keep)
+      ?? current.satellites.find((satellite) => /^ISS\b/.test(satellite.name)) ?? current.satellites[0];
+    if (preferred) select.value = preferred.id;
+    selected = preferred ? current.satellites.indexOf(preferred) : -1;
+    current.highlightOrbit(selected);
+    lastReadoutMs = Number.NEGATIVE_INFINITY;
+  }
+
+  // ── Free drift ─────────────────────────────────────────────────────────────
+
+  function startDrift(current: OrbitalSatelliteSystem, models: SatelliteModelLayer) {
+    const jd = state.julianDate;
+    catalogue = current.satellites.slice();
+    engine = new SatelliteDriftEngine(jd, current.satellites.map((_, index) => ({
+      elements: current.meanElementsAt(index, jd),
+      spacecraft: spacecraftProperties(models.modelOf(index))
+    })), { weather: weather() });
+    notice = `Free drift began on ${formatJulianAsDate(jd)}.`;
+  }
+
+  function stopDrift() {
+    if (system && catalogue && catalogue.length === system.satellites.length) {
+      catalogue.forEach((record, index) => {
+        system!.restoreRecord(index, record);
+        if (decayed.has(index)) system!.setRetired(index, false);
+      });
+    }
+    engine = null;
+    catalogue = null;
+    decayed.clear();
+    notice = '';
+  }
+
+  function stepDrift(current: OrbitalSatelliteSystem, jd: number) {
+    if (!engine) return;
+    for (const index of engine.advance(jd, DRIFT_BUDGET_MS, followed >= 0 ? followed : selected)) {
+      const status = engine.status(index, jd);
+      if (status.decayed) {
+        decayed.add(index);
+        current.setRetired(index, true);
+        if (index === followed) release(true, `${current.satellites[index].name} re-entered on ${formatJulianAsDate(status.elements.epochJd)}.`);
+      } else {
+        if (decayed.delete(index)) current.setRetired(index, false);
+        current.replaceElements(index, status.elements);
+      }
+    }
+  }
+
+  // ── The follow camera ──────────────────────────────────────────────────────
+
+  function worldPlace(current: OrbitalSatelliteSystem, index: number, out: Vector3): Vector3 {
+    return current.group.localToWorld(out.fromArray(current.currentPositionsAu, index * 3));
+  }
+
+  function follow() {
+    const current = system;
+    if (!current || selected < 0 || !current.group.visible) return;
+    const reason = options.blocked() ?? (decayed.has(selected)
+      ? `${current.satellites[selected].name} has re-entered. Pick another satellite or go back to catalogue orbits.` : null);
+    if (reason) {
+      notice = reason;
+      lastReadoutMs = Number.NEGATIVE_INFINITY;
+      return;
+    }
+    if (followed < 0) {
+      priorScale = scale.checked;
+      setScale(true);
+      scale.disabled = true;
+      time.setFlightRate(Number(rate.value));
+    }
+    followed = selected;
+    framePending = true;
+    notice = engine ? notice : '';
+    state.followBodyId = null;
+    options.onFollow(current.satellites[followed].name);
+    sync();
+  }
+
+  /** Let go of the camera and the clock. `refocus` returns the view to the Earth. */
+  function release(refocus = false, because = '') {
+    if (followed < 0) return;
+    followed = -1;
+    framePending = false;
+    if (priorMinimum !== null && controls.minDistance === appliedMinimum) controls.minDistance = priorMinimum;
+    priorMinimum = null;
+    // A flight that began meanwhile set the clock and the scale switch for itself.
+    if (!options.flightOwnsClock()) {
+      time.setFlightRate(null);
+      scale.disabled = false;
+      setScale(priorScale);
+    }
+    if (because) notice = because;
+    lastReadoutMs = Number.NEGATIVE_INFINITY;
+    sync();
+    options.onRelease();
+    if (refocus) options.focusEarth();
+  }
+
+  /** Closest the eye may come to the followed satellite: just clear of its bounding sphere. */
+  function closestRangeAu(): number {
+    return layer && followed >= 0 ? layer.displayRadiusAu(followed) * 1.15 : 0;
+  }
+
+  /**
+   * The host's limits are set for planets; a close-up needs to come within
+   * metres. Called ahead of the camera controls each frame, because the host
+   * may restore its own limit at any time.
+   */
+  function holdCameraLimits() {
+    const minimum = closestRangeAu();
+    if (!(minimum > 0) || controls.minDistance <= minimum) return;
+    priorMinimum ??= controls.minDistance;
+    controls.minDistance = appliedMinimum = minimum;
+  }
+
+  function trackCamera(current: OrbitalSatelliteSystem, models: SatelliteModelLayer) {
+    worldPlace(current, followed, place);
+    const radiusAu = models.displayRadiusAu(followed);
+    const minimum = closestRangeAu();
+    if (framePending) {
+      // Look down on the sunward side, so the lit spacecraft has the Earth behind it.
+      current.group.getWorldPosition(centre);
+      offset.copy(place).sub(centre).normalize();
+      side.copy(place).negate().normalize(); // Toward the Sun, at the scene's origin.
+      offset.multiplyScalar(0.5).addScaledVector(side, 0.7);
+      if (offset.lengthSq() < 1e-6) offset.set(0, 0, 1);
+      camera.position.copy(place).addScaledVector(offset.normalize(), (radiusAu * 2.8) / Math.min(1, camera.aspect));
+      controls.target.copy(place);
+      // The controls have already run this frame: aim the camera here.
+      camera.lookAt(place);
+      framePending = false;
+    } else {
+      // Carry the whole view along with the satellite; the pilot's own orbiting and zoom are kept.
+      offset.copy(place).sub(lastPlace);
+      camera.position.add(offset);
+      controls.target.copy(place);
+      offset.copy(camera.position).sub(place);
+      const range = offset.length();
+      if (range < minimum) {
+        if (range > 0) offset.multiplyScalar(1 / range);
+        else offset.set(0, 0, 1);
+        camera.position.copy(place).addScaledVector(offset, minimum);
+      }
+    }
+    lastPlace.copy(place);
+    holdCameraLimits();
+    camera.updateMatrixWorld();
+  }
+
+  // ── Readouts ───────────────────────────────────────────────────────────────
+
+  function describeModel(model: SpacecraftModel, record: NormalizedSatellite) {
+    const properties = spacecraftProperties(model);
+    text('satellite-model-name', model.name);
+    text('satellite-mass', whole.format(model.massKg) + ' kg');
+    text('satellite-drag-area', tenth.format(properties.dragAreaM2) + ' m² · Cd ' + model.cd.toFixed(1));
+    text('satellite-assumptions', `${record.name} is drawn and weighed as: ${model.name}. ${model.massBasis}. ${model.assumptions}`);
+  }
+
+  function writeReadout(current: OrbitalSatelliteSystem, models: SatelliteModelLayer, jd: number) {
+    const record = current.satellites[selected];
+    if (!record) {
+      readout.hidden = true;
+      return;
+    }
+    readout.hidden = false;
+    const model = models.modelOf(selected);
+    describeModel(model, record);
+    if (decayed.has(selected)) {
+      for (const id of ['altitude', 'speed', 'period', 'apsides', 'inclination', 'light', 'density', 'decay']) text('satellite-' + id, 'Re-entered');
+      return;
+    }
+    const figures = telemetry.at(current.meanElementsAt(selected, jd), spacecraftProperties(model));
+    const { budget } = figures;
+    text('satellite-altitude', kilometres(figures.altitudeKm));
+    text('satellite-speed', figures.speedKmS.toFixed(3) + ' km/s');
+    text('satellite-period', figures.periodMin < 600 ? tenth.format(figures.periodMin) + ' min' : (figures.periodMin / 60).toFixed(2) + ' h');
+    text('satellite-apsides', `${whole.format(figures.perigeeAltitudeKm)} × ${whole.format(figures.apogeeAltitudeKm)} km`);
+    text('satellite-inclination', figures.inclinationDeg.toFixed(2) + '°');
+    text('satellite-light', budget.illumination >= 0.999 ? 'Sunlit' : budget.illumination <= 0.001 ? 'In Earth’s shadow' : 'Partial shadow');
+    text('satellite-density', density(budget.densityKgM3));
+    text('satellite-ballistic', tenth.format(figures.ballisticCoefficientKgM2) + ' kg/m²');
+    text('satellite-decay', formatAxisRate(figures.axisRateKmPerDay));
+    const source = catalogue?.[selected] ?? record;
+    text('satellite-decay-observed', source.meanMotionDotRevDay2 === undefined ? 'Not in this record'
+      : formatAxisRate(observedAxisRateKmPerDay(source.aKm, source.meanMotionRevDay, source.meanMotionDotRevDay2)));
+    text('satellite-force-central', formatAcceleration(budget.centralMS2));
+    text('satellite-force-j2', formatAcceleration(budget.j2MS2));
+    text('satellite-force-harmonics', formatAcceleration(budget.higherHarmonicsMS2));
+    text('satellite-force-moon', formatAcceleration(budget.moonMS2));
+    text('satellite-force-sun', formatAcceleration(budget.sunMS2));
+    text('satellite-force-srp', formatAcceleration(budget.radiationPressureMS2));
+    text('satellite-force-drag', formatAcceleration(budget.dragMS2));
+  }
+
+  function writeStatus(current: OrbitalSatelliteSystem, models: SatelliteModelLayer, jd: number) {
+    const parts = [`${whole.format(current.satellites.length)} satellites · ${models.shownCount} drawn as 3D models.`];
+    if (engine) {
+      const lagDays = engine.worstLagDays(jd);
+      if (lagDays > 0.02) parts.push(`Drift is up to ${lagDays < 2 ? tenth.format(lagDays * 24) + ' hours' : tenth.format(lagDays) + ' days'} behind the clock.`);
+      if (decayed.size) parts.push(`${decayed.size} re-entered.`);
+    }
+    if (notice) parts.push(notice);
+    say(parts.join(' '));
+  }
+
+  function sync() {
+    const ready = !!system?.initialized && system.group.visible && system.satellites.length > 0;
+    select.disabled = orbitModel.disabled = !ready;
+    followButton.disabled = !ready || selected < 0;
+    releaseButton.disabled = followed < 0;
+    followButton.setAttribute('aria-pressed', String(followed >= 0));
+    if (!ready) {
+      readout.hidden = true;
+      say(welcome);
+    }
+  }
+
+  // ── Wiring ─────────────────────────────────────────────────────────────────
+
+  function bind(next: OrbitalSatelliteSystem | null) {
+    if (next === system) return;
+    release();
+    layer?.dispose();
+    layer = next ? createSatelliteModelLayer(next) : null;
+    if (layer) layer.sizeFactor = Number(size.value) || 1;
+    engine = null;
+    catalogue = null;
+    decayed.clear();
+    listed = '';
+    selected = -1;
+    system = next;
+    orbitModel.value = 'catalogue';
+  }
+
+  select.addEventListener('change', () => {
+    if (!system) return;
+    selected = system.satellites.findIndex((satellite) => satellite.id === select.value);
+    system.highlightOrbit(selected);
+    if (!engine) notice = '';
+    lastReadoutMs = Number.NEGATIVE_INFINITY;
+    if (followed >= 0 && selected >= 0) follow();
+  }, { signal });
+  followButton.addEventListener('click', follow, { signal });
+  releaseButton.addEventListener('click', () => release(true), { signal });
+  rate.addEventListener('change', () => { if (followed >= 0) time.setFlightRate(Number(rate.value)); }, { signal });
+  orbitModel.addEventListener('change', () => {
+    if (!system || !layer) return;
+    if (orbitModel.value === 'drift') startDrift(system, layer);
+    else stopDrift();
+    lastReadoutMs = Number.NEGATIVE_INFINITY;
+  }, { signal });
+  activity.addEventListener('change', () => {
+    telemetry.setWeather(weather());
+    engine?.setWeather(weather());
+    lastReadoutMs = Number.NEGATIVE_INFINITY;
+  }, { signal });
+  size.addEventListener('change', () => {
+    if (layer) layer.sizeFactor = Number(size.value) || 1;
+    if (followed >= 0) framePending = true;
+  }, { signal });
+  sync();
+
+  return {
+    /** True while the camera is held on a satellite. */
+    get following() { return followed >= 0; },
+    /** Distance from the eye to the nearest drawn model's surface, AU. */
+    get nearestForegroundAu() { return layer?.group.visible ? layer.nearestForegroundAu : Infinity; },
+    /** Once a frame, after the satellite system has placed its markers. */
+    update(viewportHeight: number, timestampMs = performance.now()) {
+      bind(options.system());
+      const current = system;
+      const models = layer;
+      if (!current?.initialized || !models) {
+        sync();
+        return;
+      }
+      if (!current.group.visible) {
+        release();
+        models.update(state.julianDate, camera, viewportHeight, -1);
+        sync();
+        return;
+      }
+      const jd = state.julianDate;
+      fillList(current);
+      stepDrift(current, jd);
+      if (followed >= current.satellites.length) release();
+      // The eye moves with the satellite first, so the models are placed and the
+      // foreground is measured from where this frame is drawn.
+      if (followed >= 0) trackCamera(current, models);
+      models.update(jd, camera, viewportHeight, followed);
+      if (timestampMs - lastReadoutMs >= READOUT_EVERY_MS) {
+        lastReadoutMs = timestampMs;
+        sync();
+        writeReadout(current, models, jd);
+        writeStatus(current, models, jd);
+      }
+    },
+    /** Ahead of the camera controls each frame: keeps the close-up's camera limit in force. */
+    holdCameraLimits,
+    /** The host calls this when another view takes the camera. */
+    release: () => release(),
+    dispose() {
+      release();
+      engine = null;
+      catalogue = null;
+      layer?.dispose();
+      layer = null;
+      system = null;
+    }
+  };
+}

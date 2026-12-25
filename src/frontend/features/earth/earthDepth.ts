@@ -96,7 +96,8 @@ export function createEarthDepth(
     camera.updateProjectionMatrix();
   }
 
-  function update(scale?: EarthScale, clearanceKm?: number, nearestForegroundAu = Infinity) {
+  /** `closeUp`: the eye is metres from a foreground object, at any distance from the Earth. */
+  function update(scale?: EarthScale, clearanceKm?: number, nearestForegroundAu = Infinity, closeUp = false) {
     const approaching = scale && scale.distanceKm <= ORBITAL_LIMIT_KM;
     if (glow) glow.material.depthTest = Boolean(approaching);
     if (approaching) {
@@ -117,7 +118,7 @@ export function createEarthDepth(
     }
 
     active = !failed && scale?.kmPerAu === AU_KM &&
-      (scale.distanceKm <= 2 * EARTH_RADIUS_KM || (active && scale.distanceKm < 2.5 * EARTH_RADIUS_KM));
+      (closeUp || scale.distanceKm <= 2 * EARTH_RADIUS_KM || (active && scale.distanceKm < 2.5 * EARTH_RADIUS_KM));
     if (!active && variants.size) restoreMaterials();
     const state = failed ? 'fallback' : active ? 'log' : 'orbital';
     if (canvas.dataset.earthDepth !== state) canvas.dataset.earthDepth = state;
