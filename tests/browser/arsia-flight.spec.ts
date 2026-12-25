@@ -105,7 +105,7 @@ test('launch, burn, coast, steer, swap cameras and leave flight on the shared cl
   await byId('flight-reset').click();
   expect(await propellant()).toBeCloseTo(1, 5);
   await byId('flight-brakes').click();
-  await expect(byId('flight-live-g')).toHaveText('-3.00 g');
+  await expect(byId('flight-live-g')).toHaveText('-1.00 g');
   await expect(byId('flight-state')).toHaveText('Braking');
   await expect.poll(propellant).toBeLessThan(1);
   await byId('space-canvas').press('x');

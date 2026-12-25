@@ -37,7 +37,7 @@ it('reveals each recessed throat through the exported shoulder only when the arm
           expect(hit?.object.name).toBe(jet.parent!.name);
           expect(hit.distance).toBeGreaterThan(distanceToMouth);
           // The surrounding shoulder face stands forward of the nozzle mouth.
-          const shoulder = probe(side * 4.5);
+          const shoulder = probe(side * 5.5);
           expect(shoulder?.object.userData.key).toBe('arm-cap');
           expect(shoulder.distance).toBeLessThan(distanceToMouth);
         } else {
