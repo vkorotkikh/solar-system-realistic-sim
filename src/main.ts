@@ -747,8 +747,9 @@ function applyEarthDepth() {
     ? earthApproach.nearestForegroundAu() : Infinity;
   const satellites = !earthView?.active && earthSatellites?.group.visible
     ? Math.min(earthSatellites.nearestForegroundAu, satelliteView?.nearestForegroundAu ?? Infinity) : Infinity;
-  // Metres from a spacecraft with the Earth behind it: only the log depth buffer spans both.
-  earthDepth.update(scale, earthNavigation?.telemetry?.clearanceKm, Math.min(near, satellites), !!satelliteView?.following);
+  // Metres from a spacecraft with the Earth behind it: a finite near limit asks for the log depth buffer.
+  earthDepth.update(scale, earthNavigation?.telemetry?.clearanceKm, Math.min(near, satellites),
+    satelliteView?.following ? satelliteView.nearestForegroundAu * 0.5 : Infinity);
 }
 
 let earthLighting: ReturnType<typeof createEarthLighting> | undefined;
