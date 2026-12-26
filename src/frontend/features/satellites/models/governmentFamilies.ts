@@ -196,7 +196,7 @@ function insat3d(): SpacecraftModel {
 
 function noaaPoes(): SpacecraftModel {
   return craft({
-    id: 'noaa-poes', name: 'NOAA polar weather satellite (TIROS-N class)', kind: 'weather', massKg: 1_420,
+    id: 'noaa-poes', name: 'NOAA polar satellites (TIROS-N class)', kind: 'weather', massKg: 1_420,
     massBasis: 'at lift-off (NOAA-19)',
     sources: [FAMILY_PAGE.noaaNPrime],
     assumptions: 'Published: a body 4.19 m long and 1.88 m across, one array of 2.73 × 6.14 m, 1,419.8 kg at lift-off for '
