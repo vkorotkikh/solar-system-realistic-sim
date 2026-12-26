@@ -21,11 +21,16 @@ import { createBerth } from './interior/hangar';
 import arsiaGlb from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/models/battlecruiser-heavy-v3.glb?url';
 import pavonisGlb from '../../../../backend/shipyard/Martian/battlecruiser-precursor/pavonis.glb?url';
 import ascraeusGlb from '../../../../backend/shipyard/Martian/battlecruiser-precursor/ascraeus.glb?url';
+import sciroccoGlb from '../../../../backend/shipyard/Martian/assault-carrier/scirocco.glb?url';
+import { addNavigationLights } from '../../../../backend/shipyard/Martian/assault-carrier/lights.mjs';
+import kiteGlb from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/models/kite-corvette.glb?url';
+import tharsisGlb from '../../../../backend/shipyard/Martian/tharsis/tharsis.glb?url';
 import { surfaceTextures } from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/armour.mjs';
 
 export type View = 'ship' | 'aft' | 'bay' | 'kite' | 'map' | 'free';
 
-const hulls = { arsia: arsiaGlb, pavonis: pavonisGlb, ascraeus: ascraeusGlb };
+const hulls = { arsia: arsiaGlb, pavonis: pavonisGlb, ascraeus: ascraeusGlb, scirocco: sciroccoGlb,
+  kite: kiteGlb, tharsis: tharsisGlb };
 
 // At planetary distances replace each hull independently with its map symbol and wake.
 function orbitDisplay(root: Group, name: string, color: number, size: number) {
@@ -65,10 +70,11 @@ function orbitDisplay(root: Group, name: string, color: number, size: number) {
 }
 
 export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitControls, vehicle: FlightVehicle = arsia) {
-  const precursor = vehicle.id !== 'arsia';
+  const heavy = vehicle.id === 'arsia';
   const { scene: model } = await new GLTFLoader().loadAsync(hulls[vehicle.id]);
-  // Both precursors export UVs only on plated panels. Reuse the shipyard's relief maps.
-  const plating = precursor ? surfaceTextures() : undefined;
+  // Hyperion embeds its maps and Kite uses vertex colors. The other GLBs
+  // have texture coordinates only on plated panels.
+  const plating = heavy || vehicle.id === 'kite' ? undefined : surfaceTextures();
   const halfLength = vehicle.lengthM / 2;
   const root = new Group();
   const craft = new Group();
@@ -76,8 +82,9 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
   craft.add(model);
   root.name = vehicle.name + ' flight';
   craft.scale.setScalar(1 / AU_M);
-  // The GLB stands on the nozzle plane, +Y towards the bow. Centre the orbit camera on the hull.
-  model.position.y = -halfLength;
+  // The GLBs stand on their stern, +Y toward the bow. Kite's existing
+  // hangar export is already centered around its geometric midpoint.
+  model.position.y = vehicle.id === 'kite' ? 0 : -halfLength;
   const materials = new Set<MeshStandardMaterial>();
   const exits: MeshStandardMaterial[] = [];
   const doorParts: ReturnType<typeof rigDoors>[] = [];
@@ -109,7 +116,8 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
     }
   });
 
-  if (!precursor) attachHullLights(model);
+  if (heavy) attachHullLights(model);
+  if (vehicle.id === 'scirocco') addNavigationLights(model.getObjectByName('Scirocco')!);
 
   // Fade down the length and at grazing angles so the transparent exhaust has soft edges.
   const jets = new Group();
@@ -118,9 +126,12 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
   const plume = createPlumeMaterial();
   const updateBrakes = vehicle.brakes ? rigBrakes(model, vehicle.brakes) : undefined;
   const updateHull = rigHullEffects(model, plume);
-  // The inner edge of the precursor nozzle lip sits at 16.8 m, inside its 18.5 m rim.
-  const stream = new CylinderGeometry(precursor ? 16.8 : 18, 26, 48, 32, 1, true).translate(0,-24,0);
-  jets.position.y = -halfLength;
+  // The precursors retain the original plume length and flare. Scale other
+  // ships' plumes around each aperture, leaving the engine spacing unchanged.
+  const scale = vehicle.id === 'pavonis' || vehicle.id === 'ascraeus' ? 1 : vehicle.nozzleRadiusM / arsia.nozzleRadiusM;
+  const stream = new CylinderGeometry(vehicle.nozzleRadiusM, 26*scale, 48*scale, 32, 1, true)
+    .translate(0, -24*scale, 0);
+  jets.position.y = (vehicle.nozzleStationM ?? 0) - halfLength;
   for (const [x, y] of vehicle.nozzles) {
     const outer = new Mesh(stream, plume);
     const inner = new Mesh(stream, plume);
@@ -131,7 +142,7 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
   }
 
   // Keep the aperture fixed when the exhaust column stretches with thrust.
-  const glare = createDriveGlare(vehicle.nozzles);
+  const glare = createDriveGlare(vehicle.nozzles, scale);
   glare.root.rotation.x = -Math.PI / 2;
   glare.root.position.y = jets.position.y;
   craft.add(glare.root);

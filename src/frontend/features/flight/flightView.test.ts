@@ -11,17 +11,33 @@ import { EARTH_RADIUS_KM, earthScaleAtAu } from '../earth/earthScale';
 import { KITE } from './bayDynamics';
 import { loadFlightView } from './flightView';
 import { MarsFlight } from './marsFlight';
-import { ascraeus, pavonis, type FlightVehicle } from './vehicles';
+import { ascraeus, kite, pavonis, scirocco, tharsis } from './vehicles';
 
 afterEach(() => vi.restoreAllMocks());
 
-function precursorModel(vehicle: FlightVehicle) {
-  const bytes = readFileSync(new URL(`../../../../backend/shipyard/Martian/battlecruiser-precursor/${vehicle.id}.glb`, import.meta.url));
+const pavonisFile = 'battlecruiser-precursor/pavonis.glb';
+
+function exportedModel(file: string) {
+  const bytes = readFileSync(new URL('../../../../backend/shipyard/Martian/' + file, import.meta.url));
   return new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
 }
 
-it.each([pavonis, ascraeus])('frames $name and keeps its four active plumes on the exported nozzle axes', async vehicle => {
-  const model = await precursorModel(vehicle);
+function platedDrive(scene: Group) {
+  const drive = scene.getObjectByName('Drive_1')!;
+  const finish = (name: string) => (drive.children.find(part => part instanceof Mesh && part.material.name === name) as Mesh).material as MeshStandardMaterial;
+  const plate = finish('plate');
+  expect(plate.normalMap).toBeTruthy();
+  return { ion: finish('ion'), release: vi.spyOn(plate.normalMap!, 'dispose') };
+}
+
+it.each([
+  { vehicle: pavonis, file: pavonisFile, glareScale: 1 },
+  { vehicle: ascraeus, file: 'battlecruiser-precursor/ascraeus.glb', glareScale: 1 },
+  { vehicle: scirocco, file: 'assault-carrier/scirocco.glb', glareScale: 7 / 18 },
+  { vehicle: kite, file: 'battlecruiser-heavy-v3/models/kite-corvette.glb', glareScale: 5.2 / 18 },
+  { vehicle: tharsis, file: 'tharsis/tharsis.glb', glareScale: 16.85 / 18 },
+])('frames $vehicle.name and aligns active plumes with the exported nozzles', async ({ vehicle, file, glareScale }) => {
+  const model = await exportedModel(file);
   const loader = vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue(model);
   const mars = new Group();
   mars.position.set(1.42, -.52, .03);
@@ -32,7 +48,7 @@ it.each([pavonis, ascraeus])('frames $name and keeps its four active plumes on t
   camera.up.set(0, 0, 1);
   const controls = new OrbitControls(camera);
   const view = await loadFlightView(camera, controls, vehicle);
-  expect(loader).toHaveBeenCalledWith(expect.stringContaining(`${vehicle.id}.glb`));
+  expect(loader).toHaveBeenCalledWith(expect.stringContaining(file.split('/').at(-1)!));
   function expectHullInFrame(aspect: number) {
     camera.aspect = aspect;
     camera.updateProjectionMatrix();
@@ -40,25 +56,22 @@ it.each([pavonis, ascraeus])('frames $name and keeps its four active plumes on t
     controls.update();
     camera.updateMatrixWorld();
     view.root.updateMatrixWorld();
-    // Include the wings and turrets in the projected silhouette.
+    // Include the wings, carried craft and turrets in the projected silhouette.
     const projection = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     const { min, max } = new Box3().setFromObject(model.scene).applyMatrix4(projection);
     expect(Math.max(-min.x, -min.y, max.x, max.y)).toBeLessThan(.9);
   }
   const jets = view.root.getObjectByName('Main drive plumes')!;
   const glare = view.root.getObjectByName('Main drive glare')!;
-  const drive = model.scene.getObjectByName('Drive_1')!;
-  const finish = (name: string) => (drive.children.find(part => part instanceof Mesh && part.material.name === name) as Mesh).material as MeshStandardMaterial;
-  const plate = finish('plate');
-  expect(plate.normalMap).toBeTruthy();
-  const release = vi.spyOn(plate.normalMap!, 'dispose');
+  const drive = vehicle === kite || vehicle === tharsis ? undefined : platedDrive(model.scene);
   view.update(flight, mars);
   view.select('ship', flight);
   expect(jets.visible).toBe(false);
   expect(glare.visible).toBe(false);
-  expect(finish('ion').emissiveIntensity).toBe(0);
+  if (drive) expect(drive.ion.emissiveIntensity).toBe(0);
   expect(camera.position.distanceTo(controls.target) * AU_M).toBeCloseTo(vehicle.lengthM * 1.5);
-  expect(view.root.getObjectByName('Kite trail')).toBeUndefined();
+  const trails = view.root.children.filter(o => o instanceof Line && o.name.endsWith(' trail'));
+  expect(trails.map(o => o.name)).toEqual([vehicle.name + ' trail']);
   view.select('bay', flight);
   view.select('kite', flight);
   expect(view.mode).toBe('ship');
@@ -71,17 +84,26 @@ it.each([pavonis, ascraeus])('frames $name and keeps its four active plumes on t
   view.select('aft', flight);
   expect(jets.visible).toBe(true);
   expect(glare.visible).toBe(true);
-  expect(finish('ion').emissiveIntensity).toBeGreaterThan(0);
-  expect(jets.children).toHaveLength(8);
-  expect(glare.children).toHaveLength(4);
+  if (drive) expect(drive.ion.emissiveIntensity).toBeGreaterThan(0);
+  const engines = vehicle === kite ? 1 : 4;
+  expect(jets.children).toHaveLength(2 * engines);
+  expect(glare.children).toHaveLength(engines);
   expectHullInFrame(1.42);
   expectHullInFrame(390 / 844);
-  for (let i = 0; i < 4; i++) {
-    const mouth = model.scene.getObjectByName('Drive_' + (i + 1))!.getWorldPosition(new Vector3());
-    const beam = jets.children[2 * i].getWorldPosition(new Vector3());
+  for (let i = 0; i < engines; i++) {
+    // Kite is exported about its midpoint. Its bell ends 1.11 m above the feet.
+    const mouth = vehicle === kite
+      ? model.scene.getObjectByName('Kite')!.localToWorld(new Vector3(0, 0, -31.39))
+      : model.scene.getObjectByName((vehicle === tharsis ? 'drive-' : 'Drive_') + (i + 1))!.getWorldPosition(new Vector3());
+    const plume = jets.children[2 * i] as Mesh;
+    const beam = plume.getWorldPosition(new Vector3());
+    // The first ring stays on the lip as the exhaust stretches with thrust.
+    const lip = plume.localToWorld(new Vector3().fromBufferAttribute(plume.geometry.getAttribute('position'), 0));
     const flare = glare.children[i].getWorldPosition(new Vector3());
     expect(mouth.distanceTo(beam) * AU_M).toBeLessThan(.001);
-    expect(mouth.addScaledVector(flight.bow, -6 / AU_M).distanceTo(flare) * AU_M).toBeLessThan(.001);
+    expect(lip.distanceTo(mouth) * AU_M).toBeCloseTo(vehicle.nozzleRadiusM, 2);
+    expect(glare.children[i].scale.x).toBeCloseTo(glareScale);
+    expect(mouth.addScaledVector(flight.bow, -6 * glareScale / AU_M).distanceTo(flare) * AU_M).toBeLessThan(.001);
     const screen = beam.project(camera);
     expect(Math.max(Math.abs(screen.x), Math.abs(screen.y))).toBeLessThan(.8);
   }
@@ -90,11 +112,11 @@ it.each([pavonis, ascraeus])('frames $name and keeps its four active plumes on t
   expect(view.root.getObjectByName(vehicle.name + ' velocity')?.visible).toBe(true);
   expect(view.root.getObjectByName(vehicle.name + ' position')?.visible).toBe(true);
   view.dispose();
-  expect(release).toHaveBeenCalledOnce();
+  if (drive) expect(drive.release).toHaveBeenCalledOnce();
 });
 
 it('keeps Pavonis in the frustum across Earth approach, a zoom and a fast-forward at GEO', async () => {
-  const model = await precursorModel(pavonis);
+  const model = await exportedModel(pavonisFile);
   vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue(model);
   const mars = new Group();
   mars.position.set(1.42, -.52, .03);

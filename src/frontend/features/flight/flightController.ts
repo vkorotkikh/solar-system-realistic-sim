@@ -73,6 +73,7 @@ export function createFlightController(options: Options) {
   element<HTMLAnchorElement>('flight-gunnery').href = arsiaYard + 'range.html';
   const inspector = element<HTMLAnchorElement>('flight-precursor');
   const section = element<HTMLAnchorElement>('flight-section');
+  const dropships = element<HTMLAnchorElement>('flight-dropships');
   const rate = element<HTMLSelectElement>('flight-rate');
   const heading = element<HTMLSelectElement>('flight-heading');
   const propellant = element<HTMLProgressElement>('flight-propellant');
@@ -110,12 +111,15 @@ export function createFlightController(options: Options) {
     if (!ship) return;
     text('flight-callsign', ship.name.toUpperCase());
     const entry = fleet.find(item => item.ship.id === ship.id)!;
-    text('flight-class', 'Martian battlecruiser · ' + (ship.id === 'arsia' ? 'Heavy V3' : 'Precursor'));
+    text('flight-class', 'Martian ' + entry.type);
     inspector.href = entry.guide;
     section.href = entry.section;
+    dropships.hidden = ship.id !== 'scirocco';
+    if (!dropships.hidden) dropships.href = entry.guide + '#bay';
     inspector.setAttribute('aria-label', `Explore ${ship.name} in 3D (opens in a new tab)`);
     section.setAttribute('aria-label', `${ship.name} cutaway (opens in a new tab)`);
-    text('flight-spec', `${ship.lengthM} m · ${integer.format(ship.dryMassKg / 1000)} t dry · ${integer.format(ship.crew.complement)} crew`);
+    const troops = ship.marines ? ` · ${integer.format(ship.marines)} marines` : '';
+    text('flight-spec', `${ship.lengthM} m · ${integer.format(ship.dryMassKg / 1000)} t dry · ${integer.format(ship.crew.complement)} crew${troops}`);
     text('flight-solar-speed-label', ship.name + ' vs Sun');
     text('flight-trail-label', ship.name + ' trail');
     text('flight-drive-note', ship.id === 'arsia'
@@ -127,6 +131,7 @@ export function createFlightController(options: Options) {
     element('flight-gunnery').hidden = element('flight-guide').hidden = ship.id !== 'arsia';
     acceleration.max = element('flight-max-burn').dataset.burn = String(ship.maxGravityG);
     text('flight-max-burn', ship.maxGravityG + ' g');
+    for (const b of presets) b.hidden = Number(b.dataset.burn) > ship.maxGravityG;
     customCruise.value = '';
     cruise.replaceChildren(customCruise);
     for (const g of new Set([.3, .38, 1, 2, 5, 10, ship.maxGravityG])) {
@@ -403,6 +408,7 @@ export function createFlightController(options: Options) {
     flightError = '';
     flight = new MarsFlight(state.julianDate, field, vehicle);
     savedView = 'free';
+    acceleration.min = '0';
     acceleration.value = '0';
     heading.value = 'prograde';
     element('flight-steer').hidden = true;

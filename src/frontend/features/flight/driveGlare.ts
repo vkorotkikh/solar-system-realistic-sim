@@ -5,7 +5,7 @@ import { AdditiveBlending, DoubleSide, Group, Mesh, PlaneGeometry, ShaderMateria
  * to the bow, with the origin at the centre of the nozzle plane (metres).
  * The flight scene and stand-alone shipyard use different world scales.
  */
-export function createDriveGlare(nozzles: readonly (readonly number[])[]) {
+export function createDriveGlare(nozzles: readonly (readonly number[])[], scale = 1) {
   const root = new Group();
   root.name = 'Main drive glare';
   root.visible = false;
@@ -55,7 +55,8 @@ export function createDriveGlare(nozzles: readonly (readonly number[])[]) {
     const glare = new Mesh(plane, material);
     // Leave the glare just outside the lip so the rim cannot slice
     // through the hot centre as the camera moves off axis.
-    glare.position.set(x, y, -6);
+    glare.scale.setScalar(scale);
+    glare.position.set(x, y, -6 * scale);
     root.add(glare);
   }
   return {

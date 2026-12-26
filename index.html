@@ -164,6 +164,18 @@
                     <span><span>Fly Acheron</span><small>455 m · Battlecruiser</small></span>
                     <img src="/src/frontend/features/flight/ascraeus.webp" alt="" loading="lazy" width="480" height="180"/>
                   </button>
+                  <button class="button" id="flight-launch-scirocco" type="button" disabled>
+                    <span><span>Fly Scirocco</span><small>200 m · Assault ship</small></span>
+                    <img src="/src/frontend/features/flight/scirocco.webp" alt="" loading="lazy" width="480" height="180"/>
+                  </button>
+                  <button class="button" id="flight-launch-kite" type="button" disabled>
+                    <span><span>Fly Kite</span><small>65 m · Corvette</small></span>
+                    <img src="/src/frontend/features/flight/kite.webp" alt="" loading="lazy" width="480" height="180"/>
+                  </button>
+                  <button class="button" id="flight-launch-tharsis" type="button" disabled>
+                    <span><span>Fly Tharsis</span><small>480 m · Battleship</small></span>
+                    <img src="/src/frontend/features/flight/tharsis.webp" alt="" loading="lazy" width="480" height="180"/>
+                  </button>
                   <p hidden id="flight-fleet-empty" aria-hidden="true">No matching ships</p>
                 </div>
                 <div id="flight-fleet-guides" hidden><span>3D cutaways</span></div>
@@ -173,6 +185,7 @@
               <div class="flight-explore">
                 <a id="flight-precursor" target="_blank" rel="noopener">3D explorer ↗</a>
                 <a id="flight-section" target="_blank" rel="noopener">Cutaway ↗</a>
+                <a id="flight-dropships" target="_blank" rel="noopener" hidden>Inspect the three dropship bays ↗</a>
               </div>
               <button class="button button--primary" id="flight-board" type="button">Board Hyperion · Decks &amp; hangar</button>
               <div class="flight-cameras" role="group" aria-label="Flight camera">
