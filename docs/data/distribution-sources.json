@@ -532,6 +532,55 @@
       ]
     },
     {
+      "id": "gfz-kp",
+      "product": "Planetary geomagnetic index Kp, three-hourly, 1957-10-01 to 2026-12-06",
+      "use": "browser storm record, fetched when the Space weather section opens",
+      "sourceUrls": [
+        "https://kp.gfz.de/en/data",
+        "https://doi.org/10.5880/Kp.0001",
+        "https://doi.org/10.1029/2020SW002641",
+        "https://celestrak.org/SpaceData/SW-All.txt"
+      ],
+      "credit": "Kp: Geomagnetic Observatory Niemegk, GFZ Helmholtz Centre for Geosciences, CC BY 4.0. Cite Matzka et al. 2021, doi 10.1029/2020SW002641. Modified: packed as thirds, with ap derived from Kp by the published table.",
+      "rightsStatus": "CC-BY-4.0",
+      "rightsEvidence": "Built from CelesTrak's SW-All.txt, updated 2026-12-08 15:34:07 UTC, SHA-256 ffcff3f2216de9b14a4205f63fc3776b93a7ec40e8a10f990959864199f6ca5a. That copy came from the public repository 0h3xn4/basilisk-SpaceMissionStudio at commit f84b35b, where line endings and trailing spaces were changed. GFZ states CC BY 4.0 for Kp, ap and Ap on its data page and in its files. All 202,152 values equal GFZ's own, as republished under CC BY 4.0 by github.com/datasets/kp-index at commit b1dde8d. GFZ marks values from 2026-11-01 on as preliminary.",
+      "evidencePaths": [
+        "scripts/build_space_weather.py",
+        "src/frontend/features/spaceWeather/timeline.ts",
+        "docs/space-weather-and-magnetic-field.md",
+        "NOTICE.md"
+      ],
+      "rightsPolicyUrls": [
+        "https://creativecommons.org/licenses/by/4.0/",
+        "https://kp.gfz.de/en/data"
+      ]
+    },
+    {
+      "id": "penticton-f107",
+      "product": "10.7 cm solar radio flux (F10.7), daily observed values, 1957-10-01 to 2026-12-06",
+      "use": "browser storm record, fetched when the Space weather section opens",
+      "sourceUrls": [
+        "https://spaceweather.gc.ca/solarflux/sx-en.php",
+        "https://doi.org/10.1002/swe.20064",
+        "https://celestrak.org/SpaceData/SW-All.txt",
+        "https://celestrak.org/SpaceData/SpaceWx-format.php"
+      ],
+      "credit": "10.7 cm solar radio flux: Dominion Radio Astrophysical Observatory, National Research Council Canada, and Natural Resources Canada. Compiled by CelesTrak, https://celestrak.org. Modified: packed as tenths. A copy of the version at the source, not an official one.",
+      "rightsStatus": "noncommercial-only",
+      "rightsEvidence": "Built from CelesTrak's SW-All.txt, updated 2026-12-08 15:34:07 UTC, SHA-256 ffcff3f2216de9b14a4205f63fc3776b93a7ec40e8a10f990959864199f6ca5a. That copy came from the public repository 0h3xn4/basilisk-SpaceMissionStudio at commit f84b35b, where line endings and trailing spaces were changed. The Penticton data page carries no terms of its own and links the Government of Canada terms, which allow noncommercial copies with the title, source and URL and require permission for commercial redistribution. GFZ republishes the same flux values in a file it labels CC BY 4.0 except for sunspot numbers. CelesTrak's author told the spaceweather Python package that there are no licensing requirements beyond giving the URL. The strictest reading is recorded here. Terms read 2026-12-26. No sunspot numbers are included.",
+      "evidencePaths": [
+        "scripts/build_space_weather.py",
+        "src/frontend/features/spaceWeather/timeline.ts",
+        "docs/space-weather-and-magnetic-field.md",
+        "NOTICE.md"
+      ],
+      "rightsPolicyUrls": [
+        "https://www.canada.ca/en/transparency/terms.html",
+        "https://kp.gfz.de/app/files/Kp_ap_Ap_SN_F107_nowcast.txt",
+        "https://github.com/st-bender/pyspaceweather/blob/master/COPYING.data"
+      ]
+    },
+    {
       "id": "noaa-wind",
       "product": "NOAA SWPC RTSW 1-minute wind",
       "use": "backend runtime live context",

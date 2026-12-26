@@ -113,6 +113,27 @@ International Association of Geomagnetism and Aeronomy (IAGA), version 2,
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The app evaluates it
 on its own; IAGA does not endorse this project.
 
+## Space weather record
+
+`python3 scripts/build_space_weather.py SOURCE --through 2026-12-06` packs
+`public/data/space-weather.bin` and its description from one downloaded file.
+
+- The Kp index is from the Geomagnetic Observatory Niemegk, GFZ Helmholtz Centre
+  for Geosciences, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+  Cite Matzka and others, 2021, [DOI 10.1029/2020SW002641](https://doi.org/10.1029/2020SW002641),
+  and the data, [DOI 10.5880/Kp.0001](https://doi.org/10.5880/Kp.0001).
+- The 10.7 cm solar radio flux is from the Dominion Radio Astrophysical
+  Observatory, National Research Council Canada, and Natural Resources Canada.
+  [Government of Canada terms](https://www.canada.ca/en/transparency/terms.html)
+  allow noncommercial copies with credit. This is a copy of the
+  [published daily values](https://spaceweather.gc.ca/solarflux/sx-en.php), not an
+  official version. Commercial use needs its own review.
+- [CelesTrak](https://celestrak.org/SpaceData/) compiled both into the source file.
+
+The packed file stores Kp in thirds and the observed flux in tenths. It leaves out
+sunspot numbers, which have noncommercial terms of their own. None of these
+providers endorses this project.
+
 ## Optional local Earth terrain
 
 These datasets stay outside the public build. The base terrain uses the

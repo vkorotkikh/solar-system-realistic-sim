@@ -77,6 +77,26 @@
       "releaseClass": "generated-public-asset"
     },
     {
+      "path": "public/data/space-weather.bin",
+      "bytes": 252690,
+      "sha256": "2ee0b6de1d9611b0d9eea6637f2c8b320247f8a7da19bc51ba792ab3f033c789",
+      "sourceProductIds": [
+        "gfz-kp",
+        "penticton-f107"
+      ],
+      "releaseClass": "generated-public-asset"
+    },
+    {
+      "path": "public/data/space-weather.json",
+      "bytes": 1744,
+      "sha256": "9435f8dadafeb08b3f571abb266b2b14be7737cbdb0886a42a309215fdf0ccad",
+      "sourceProductIds": [
+        "gfz-kp",
+        "penticton-f107"
+      ],
+      "releaseClass": "generated-public-asset"
+    },
+    {
       "path": "public/fonts/OFL-ChakraPetch.txt",
       "bytes": 4396,
       "sha256": "13831d02389d917d22fcfa6c79f98f8acbf61d230add0e73a4d4dc5f3bfb9e56",
