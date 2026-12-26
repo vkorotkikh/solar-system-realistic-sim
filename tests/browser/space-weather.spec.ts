@@ -103,7 +103,9 @@ test('goes to a measured storm and draws the field around Earth', async ({ page,
   await lines.click();
   await expect.poll(changed, { message: 'and the lines are gone when switched off' }).toBeGreaterThan(0.005);
   await expect(section.locator('.space-weather__legend').last()).toBeHidden();
-  expect(loaded()).toHaveLength(new Set(loaded()).size);
+  // The worker loads its own copy of the field coefficients, but no data file is fetched twice.
+  expect(loaded().filter(path => path.startsWith('/data/')).sort())
+    .toEqual(['/data/solar-wind-2024-05.json', '/data/space-weather.bin', '/data/space-weather.json']);
   expect(errors).toEqual([]);
 });
 
