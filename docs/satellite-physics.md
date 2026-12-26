@@ -6,16 +6,24 @@ how each part was checked, and what it leaves out. Code lives in
 
 ## What you get
 
-- **Orbits** for several hundred objects from seven CelesTrak groups (stations, a
-  geostationary sample, the 100 brightest, navigation, weather, science and
-  geodetic satellites), loaded when the Earth satellites switch is turned on.
-- **45 spacecraft models** built in code from published masses and dimensions:
+- **Orbits** from eight CelesTrak groups (stations, the whole geostationary
+  belt, the 100 brightest, navigation, weather, science, geodetic and
+  Earth-resources satellites), loaded when the Earth satellites switch is
+  turned on.
+- **Government satellites by default**: of what is loaded, the panel lists and
+  draws the satellites of space agencies, weather services, navigation systems
+  and armed forces of any country, a few hundred in all. A switch adds the
+  commercial satellites, rocket bodies and debris. See
+  [Government fleet](#government-fleet).
+- **81 spacecraft models** built in code from published masses and dimensions:
   stations, observatories, navigation, weather, Earth-observation, geodesy,
-  constellation and relay satellites, CubeSats, rocket bodies and debris. A
-  catalogue name picks its model (`ISS`, `HST`, `NAVSTAR`, `GOES`, `LAGEOS`,
-  `R/B` and so on); an unrecognized name gets a generic satellite sized by its
-  orbit. The panel says which model stands for the selected object and what
-  was assumed where no source gave a figure.
+  constellation, relay and military satellites, CubeSats, rocket bodies and
+  debris. 36 of them are [design families](#design-families) of government
+  satellites with solar wings that fold. A catalogue name picks its model
+  (`ISS`, `HST`, `NAVSTAR`, `GOES`, `LAGEOS`, `R/B` and so on); an
+  unrecognized name gets a generic satellite sized by its orbit. The panel
+  says which model stands for the selected object and what was assumed where
+  no source gave a figure.
 - **Three space stations in detail**: the International Space Station, Mir as
   it stood from 1996 to 2001, and Tiangong, module by module, with arrays that
   turn on two axes, radiators, docked ships and folding masts. See
@@ -128,6 +136,120 @@ Each assembly has a mount and may have a drive: a turn toward the Sun, a turn
 edge-on to it (radiators), a hinge, or a mast that draws out. Drives nest, so
 a station's wing turns on its alpha joint and again on its own beta joint.
 The mass properties are recomputed as the drives move.
+
+## Government fleet
+
+The download holds every kind of object. By default the panel lists and draws
+only government satellites; **Show commercial and unlisted objects** adds the
+rest. The commercial models (Starlink, OneWeb, Iridium, the generic
+communications satellite) are still in the catalogue and draw as before once
+the switch is on.
+
+Who counts is decided by a table of 98 programmes,
+[`fleet/governmentPrograms.ts`](../src/frontend/features/satellites/fleet/governmentPrograms.ts).
+Each row gives the owner or operator as a published page states it, that
+page's address, the catalogue names the programme goes by, and the model that
+draws it. The owner comes from the page and never from the name. The pages
+were read on 2026-12-26: 39 rows rest on Gunter's Space Page (its Nation and
+Operator fields), 17 on the WMO's OSCAR database (its Space agency field), 6
+on Wikipedia, and the rest on the agencies' own pages. The panel shows the
+selected satellite's owner, class and programme.
+
+The mixed cases:
+
+- **Agencies of several governments** (ESA, EUMETSAT, the European Union, the
+  International Space Station's partners) count as government, class
+  *intergovernmental*.
+- **Military** means the page names armed forces or a defence ministry as
+  owner, operator or only user; everything else is *civil*.
+- **Government payloads on commercial satellites** stay out with their host.
+  So do satellites a company owns and leases to a government (Spain's
+  Spainsat and XTAR, Japan's DSN satellites, the European data relay
+  satellites) and the fleets of state-owned companies (ChinaSat, Russia's
+  Ekspress).
+- **Retired satellites still in orbit** (Landsat 7, Envisat, NOAA-15, -18 and
+  -19) stay in: the download decides what is listed.
+- **Two rows go by designation alone**, because the catalogue gives such
+  objects no other name: `USA n`, a number the United States Air Force
+  assigns, and `COSMOS n`, the designation of Soviet and Russian state
+  satellites. They are matched last, after every named programme.
+- **Rocket bodies and debris** match no row, whatever name they carry.
+
+Left out for want of a page that names an owner: China's Tianlian relay
+satellites (the page found names a state-owned company), Russia's Raduga and
+Meridian, and the Luch satellite that is not of the Luch-5 series. Satellites
+whose orbits are not published, such as those of the US National
+Reconnaissance Office, are not in the download at all. The table is
+hand-built: a government satellite it does not name is hidden until the switch
+is on.
+
+The geostationary download is kept whole, with government satellites first so
+that the orbit lines go to them.
+
+## Design families
+
+One model stands for every satellite built to the same design
+([`models/governmentFamilies.ts`](../src/frontend/features/satellites/models/governmentFamilies.ts)).
+Each lists the pages its figures were read from and says in the panel which
+sizes are published and which are representative.
+
+| Family | Mass | Size drawn, m (flight × across × Earthward) | Parts | Folding | Steering hardware |
+|---|---|---|---|---|---|
+| GOES-N series (GOES-13 to 15) | 3,133 kg | 2.6 × 18.8 × 5.2 | 10 | 3 hinges | counts and thrusts published |
+| Himawari-8 and -9 | 3,500 kg | 2.5 × 8.0 × 4.3 | 9 | 3 hinges | sized for the body |
+| Meteosat Third Generation | 3,800 kg | 2.3 × 11.6 × 6.4 | 12 | 6 hinges | counts and thrusts published |
+| Fengyun-2 | 680 kg | 2.1 × 2.1 × 4.5 | 3 | spins | none: spin-stabilised |
+| Fengyun-4 | 5,300 kg | 2.6 × 11.8 × 4.7 | 9 | 4 hinges | sized for the body |
+| Elektro-L | 1,740 kg | 2.3 × 10.3 × 3.2 | 14 | 8 hinges | sized for the body |
+| INSAT-3D series | 2,060 kg | 1.8 × 14.6 × 2.9 | 9 | 3 hinges | counts and thrusts published |
+| NOAA polar satellites (TIROS-N class) | 1,420 kg | 4.2 × 9.4 × 3.0 | 10 | 5 hinges | sized for the body |
+| MetOp | 4,085 kg | 17.6 × 6.6 × 5.0 | 14 | 7 hinges | sized for the body |
+| DMSP Block 5D-3 | 1,236 kg | 7.6 × 3.0 × 1.8 | 10 | 5 hinges | sized for the body |
+| Fengyun-3 | 2,300 kg | 4.4 × 10.0 × 2.8 | 10 | 5 hinges | sized for the body |
+| Meteor-M | 2,700 kg | 5.0 × 14.0 × 3.1 | 18 | 12 hinges | sized for the body |
+| GLONASS-K | 935 kg | 1.5 × 9.8 × 2.3 | 13 | 8 hinges | sized for the body |
+| BeiDou-3 (geostationary and inclined) | 4,600 kg | 2.6 × 18.0 × 3.4 | 15 | 8 hinges | sized for the body |
+| Quasi-Zenith Satellite (Michibiki) | 4,000 kg | 2.4 × 17.0 × 5.9 | 13 | 8 hinges | sized for the body |
+| NavIC (IRNSS) | 1,425 kg | 1.5 × 7.3 × 1.9 | 9 | 4 hinges | counts and thrusts published |
+| TDRS, first generation | 2,268 kg | 13.4 × 17.4 × 2.0 | 15 | 6 hinges | sized for the body |
+| Wideband Global SATCOM | 5,987 kg | 6.0 × 41.0 × 5.7 | 23 | 14 hinges | sized for the body |
+| Advanced EHF | 6,168 kg | 9.4 × 29.9 × 5.2 | 22 | 12 hinges | sized for the body |
+| Mobile User Objective System | 6,740 kg | 22.1 × 27.4 × 7.9 | 20 | 12 hinges | sized for the body |
+| Milstar | 4,536 kg | 15.8 × 35.4 × 2.4 | 19 | 10 hinges | sized for the body |
+| SBIRS (geosynchronous) | 4,500 kg | 6.7 × 14.9 × 6.1 | 16 | 6 hinges | sized for the body |
+| Defense Support Program | 2,386 kg | 6.7 × 6.7 × 10.0 | 8 | spins | none: spin-stabilised |
+| Skynet 5 | 4,700 kg | 5.2 × 32.9 × 6.0 | 18 | 10 hinges | sized for the body |
+| Luch-5 | 1,148 kg | 10.0 × 11.1 × 2.6 | 16 | 8 hinges | sized for the body |
+| Landsat 7 | 2,200 kg | 4.3 × 11.5 × 3.9 | 11 | 5 hinges | counts and thrusts published |
+| Sentinel-3 | 1,250 kg | 2.2 × 9.5 × 3.7 | 9 | 4 hinges | counts and thrusts published |
+| ICESat-2 | 1,580 kg | 2.5 × 10.0 × 3.8 | 9 | 5 hinges | counts and thrusts published |
+| GPM Core Observatory | 3,850 kg | 4.3 × 11.6 × 4.5 | 20 | 10 hinges | sized for the body |
+| SWOT | 2,200 kg | 10.2 × 14.9 × 5.0 | 15 | 8 hinges | counts and thrusts published |
+| Fermi | 4,303 kg | 2.2 × 15.0 × 2.9 | 14 | 8 hinges | sized for the body |
+| NuSTAR | 350 kg | 11.2 × 4.1 × 1.2 | 10 | 4 hinges | sized for the body |
+| TESS | 362 kg | 1.2 × 3.9 × 1.6 | 12 | 6 hinges | counts and thrusts published |
+| XMM-Newton | 3,800 kg | 10.0 × 16.0 × 4.2 | 14 | 8 hinges | sized for the body |
+| RADARSAT Constellation | 1,400 kg | 6.8 × 1.7 × 1.9 | 4 | fixed array | sized for the body |
+| ALOS-2 | 2,120 kg | 9.9 × 16.5 × 3.7 | 14 | 8 hinges | counts and thrusts published |
+
+The masses are the sources' own, at launch, dry or in orbit as each gave it.
+Where a source gave an overall span, length or height, the model is built to
+it and a test holds it there (24 families). Where a source gave no size at
+all (Fengyun-4, Elektro-L, GLONASS-K, the Quasi-Zenith satellites, Luch-5)
+the whole shape is representative and the panel says so. Instrument
+layouts and antenna sizes are representative throughout. These are simple
+shapes of 3 to 23 parts, far short of the stations' detail.
+
+**Folding wings.** A wing is a yoke and a row of rigid panels on a
+Sun-tracking drive, hinged like a concertina
+([`models/familyBuilders.ts`](../src/frontend/features/satellites/models/familyBuilders.ts)).
+Stowed, it lies flat against the body's side. On deployment the yoke swings
+out over the first three tenths, the panels open together up to nine tenths,
+and the drive then turns the wing to the Sun. The panels are weighed by area,
+4 kg for each square metre, a representative figure (MetOp's published 255 kg
+array is used for MetOp); the rest of the published mass is shared among the
+other parts by volume. Opening the wings of a Wideband Global SATCOM
+satellite raises its inertia about the flight axis more than threefold.
 
 ## Stations
 
@@ -243,16 +365,19 @@ and in the panel:
 | Galileo | 8 thrusters of 1 N | wheels, torquers, propellant |
 | GOES-R | 6 reaction wheels; 22 N thrusters and sixteen of 0.08 N; masses | wheel momentum and torque; thruster positions; propellant left on station |
 | Suomi NPP, Sentinel-2, Landsat 8 | wheel, torquer and thruster counts, thruster sizes, propellant for the last two | wheel momentum and torque; torquer moments; thruster positions |
+| GOES-N, Meteosat Third Generation, Landsat 7, Sentinel-3, SWOT, TESS, ALOS-2 | the number of reaction wheels; thruster counts and thrusts, except for ALOS-2; propellant for Landsat 7 and Sentinel-3 | wheel momentum and torque, sized to turn the body at half a degree a second; torquer moments; thruster positions |
+| INSAT-3D, NavIC, ICESat-2 | thruster counts and thrusts | the wheels, sized the same way; thruster positions; propellant |
 | Every other steered model | nothing | wheels and thrusters sized to its inertia |
 
 Galileo, Suomi NPP, Sentinel-2 and Landsat 8 carry eight thrusters, canted so
 that every turn has a couple. Twelve uncanted positions are modelled here to
 the same end.
 
-**Deployment.** The ISS and Tiangong fold their wing masts. The slider holds
-them part-way; **Run the deployment** draws them out over ten minutes of the
-simulation's clock while the control system holds the station. The momentum
-of the moving masts themselves is left out.
+**Deployment.** The ISS and Tiangong fold their wing masts, and the 33 design
+families with solar wings fold them panel by panel. The slider holds them part-way;
+**Run the deployment** opens them over ten minutes of the simulation's clock
+while the control system holds the spacecraft. The momentum of the moving
+masts and panels themselves is left out.
 
 **Cost.** In Node on one core, flying 24 models of 24 designs takes 0.2 ms a
 frame at up to 60 times real time and 1.6 ms at 3,600 times; the ISS alone
@@ -286,6 +411,10 @@ Unit tests under `src/frontend/features/satellites/` (run by `npm test`):
 | Hubble turning 90° | 19 minutes at the published 6° a minute; about 15 minutes published |
 | ISS knocked with 8,700 N·m·s | gyros take it up within four minutes; the lean returns it to the gravity gradient in three orbits, no propellant |
 | ISS gyros past four fifths full | Zvezda's thrusters bring them to a fifth for 3 to 4 kg of propellant |
+| Published spans, lengths and heights of the design families | 24 families are built to them |
+| A folded wing | every part within 0.25 m of the body's side; the reach grows all through the deployment |
+| A geostationary satellite opening both wings in ten minutes | attitude held within 0.01° on its wheels, no propellant, angular momentum kept |
+| Every steered model, ten minutes on its own hardware | all 64 hold their steering law within 0.05° |
 
 ## Limits
 
@@ -310,6 +439,13 @@ Unit tests under `src/frontend/features/satellites/` (run by `npm test`):
   which misplaces the rise by about a part in a thousand.
 - Unpublished shapes are labelled "representative" in the panel. Masses are
   launch, dry or mid-life figures as the source gave them; the panel says which.
+- The government list is hand-built from pages read on one day, through a
+  reader that returns a page's text. It names programmes, not single
+  satellites, so a satellite sold or handed over since keeps its programme's
+  owner. No bulk register of owners was used.
+- The catalogue names in the table's patterns follow two listings of the
+  catalogue; a name CelesTrak spells another way is not recognized and stays
+  hidden until the switch is on.
 - Element sets are read in CelesTrak's CSV form, which holds catalogue numbers
   above 99,999. Two-line sets are still read where a source serves them.
 - Each group's download is kept in the browser's local storage and reused for
@@ -333,8 +469,10 @@ Unit tests under `src/frontend/features/satellites/` (run by `npm test`):
   Mechanics* 5, 1972.
 - CelesTrak general perturbations element sets, https://celestrak.org/NORAD/elements/.
 - Spacecraft masses and dimensions: operator and agency pages listed beside each
-  model in `models/spacecraftCatalog.ts` and `models/stations/`, retrieved
-  2026-12-25 and 2026-12-26.
+  model in `models/spacecraftCatalog.ts`, `models/governmentFamilies.ts` and
+  `models/stations/`, retrieved 2026-12-25 and 2026-12-26.
+- Owners and operators: the page listed beside each programme in
+  `fleet/governmentPrograms.ts`, retrieved 2026-12-26.
 - Control hardware: the pages listed beside each spacecraft in
   `control/controlHardware.ts`, retrieved 2026-12-26.
 - Wie, *Space Vehicle Dynamics and Control* (momentum management of a space
