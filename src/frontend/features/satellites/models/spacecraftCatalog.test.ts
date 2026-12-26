@@ -13,7 +13,7 @@ describe('spacecraft catalogue', () => {
   it('holds only models with usable physics', () => {
     const models = allSpacecraftModels();
     // The README and docs/satellite-physics.md give this count: change them with it.
-    expect(models.length).toBe(44);
+    expect(models.length).toBe(45);
     expect(new Set(models.map((m) => m.id)).size).toBe(models.length);
     for (const model of models) {
       const properties = spacecraftProperties(model);
@@ -96,6 +96,8 @@ describe('matching catalogue names to models', () => {
     ['ISS (fallback)', 'iss'],
     ['ISS DEB', 'debris-fragment'],
     ['CSS (TIANHE)', 'tiangong'],
+    ['MIR', 'mir'],
+    ['MIR DEB', 'debris-fragment'],
     ['HST', 'hubble'],
     ['STARLINK-1007', 'starlink-v1.5'],
     ['STARLINK-30123', 'starlink-v2-mini'],

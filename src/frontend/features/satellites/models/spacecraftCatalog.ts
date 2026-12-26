@@ -2,13 +2,14 @@ import type { ReadonlyVec3 } from '../physics/vec';
 import { PANEL_DENSITY, PANEL_THICKNESS_M, box, cylinder, dish, sphere } from './partBuilders';
 import type { ArrayJoint, AttitudeMode, Part, SpacecraftKind, SpacecraftModel, Surface } from './spacecraftModel';
 import { internationalSpaceStation } from './stations/iss';
+import { mir } from './stations/mir';
 
 /**
  * Spacecraft models built from published sizes and masses. Each entry lists
  * the pages its published figures were read from (retrieved 2026-12-25) and
  * says in `assumptions` which shapes and sizes are representative choices,
  * because no page gave them. Layouts are simplified to axis-aligned solids;
- * the International Space Station, in `stations/`, is built in more detail.
+ * the International Space Station and Mir, in `stations/`, are built in more detail.
  */
 
 interface WingOptions {
@@ -657,6 +658,7 @@ function debrisFragment(): SpacecraftModel {
 
 const BUILDERS: readonly (() => SpacecraftModel)[] = [
   internationalSpaceStation,
+  mir,
   tiangong,
   hubble,
   chandra,
@@ -826,6 +828,7 @@ const NAME_RULES: readonly (readonly [RegExp, string])[] = [
   [/DELTA 2 R\/B/, 'delta-k'],
   [/R\/B/, 'rocket-body'],
   [/^ISS\b/, 'iss'],
+  [/^MIR\b/, 'mir'],
   [/^CSS\b|TIANHE|WENTIAN|MENGTIAN/, 'tiangong'],
   [/^HST\b|HUBBLE/, 'hubble'],
   [/^CXO\b|CHANDRA/, 'chandra'],

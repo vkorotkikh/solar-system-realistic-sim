@@ -75,7 +75,7 @@ function cost(model: SpacecraftModel): { parts: number; drives: number; pieces: 
 }
 
 describe('the stations', () => {
-  it.each(['iss'])('%s is whole: no part hangs loose, every kilogram is placed, its sources are named', (id) => {
+  it.each(['iss', 'mir'])('%s is whole: no part hangs loose, every kilogram is placed, its sources are named', (id) => {
     const model = spacecraftModelById(id);
     expect(model.kind).toBe('station');
     expect(detachedParts(model).map((part) => part.label)).toEqual([]);
@@ -188,5 +188,57 @@ describe('International Space Station', () => {
 
   it('is drawn in about a hundred pieces, not one for each of its 655 parts', () => {
     expect(cost(iss)).toEqual({ parts: 655, drives: 32, pieces: 102, triangles: 50_284 });
+  });
+});
+
+describe('Mir', () => {
+  const mir = spacecraftModelById('mir');
+  const placed = placeParts(mir);
+
+  it('carries each module at its published mass, and 129,700 kg in all', () => {
+    expect(mir.massKg).toBe(129_700);
+    expect(massOf(mir, 'Mir core')).toBeCloseTo(20_400, 6);
+    expect(massOf(mir, 'Kvant-1') - massOf(mir, 'Sofora girder') - massOf(mir, 'Rapana girder')).toBeCloseTo(11_000, 6);
+    expect(massOf(mir, 'Kvant-2')).toBeCloseTo(19_565, 6);
+    expect(massOf(mir, 'Spektr')).toBeCloseTo(19_640, 6);
+    expect(massOf(mir, 'Kristall')).toBeCloseTo(19_640, 6);
+    expect(massOf(mir, 'Priroda')).toBeCloseTo(19_700, 6);
+    expect(massOf(mir, 'docking module')).toBeCloseTo(4_090, 6);
+    expect(massOf(mir, 'Soyuz-TM')).toBeCloseTo(7_070, 6);
+    expect(massOf(mir, 'Progress-M')).toBeCloseTo(7_130, 6);
+  });
+
+  it('measures what is published along its three lines of modules', () => {
+    // Core and Kvant-1 together 19 m; 33 m with the Soyuz and the Progress on the ends.
+    expect(span(placed, /^(Mir core|Kvant-1)( |$)/, 0)).toBeCloseTo(18.9, 0);
+    expect(span(placed, /^(Mir core|Kvant-1|Soyuz-TM|Progress-M)( |$)/, 0)).toBeCloseTo(33.1, 0);
+    // Kvant-2 to Spektr across the docking ball: 31 m.
+    expect(span(placed, /^(Kvant-2|Spektr)( |$)/, 1)).toBeCloseTo(31, 0);
+    // The main arrays of the core span 29.73 m.
+    expect(span(placed, /^core array/, 1)).toBeCloseTo(29.73, 0);
+    expect(span(placed, /^Sofora girder$/, 2)).toBeGreaterThan(13.5);
+  });
+
+  it('flies held against the stars, eleven wings each on its own drive', () => {
+    expect(mir.attitude).toBe('inertial');
+    const drives = driveList(mir);
+    expect(drives).toHaveLength(11);
+    for (const drive of drives) expect(drive.drive?.kind).toBe('sun');
+    // One drive each: a wing faces the Sun as far as a turn about its own length allows.
+    for (const sun of SUNS) {
+      const turned = placeParts(mir, articulate([], mir, { sunBody: sun }));
+      const wing = turned.filter((part) => part.source.label === 'Kvant-2 array panel');
+      expect(wing).toHaveLength(8);
+      for (const panel of wing) {
+        const along = dot(rotate(panel.rotation, [1, 0, 0]), sun);
+        expect(dot(rotate(panel.rotation, [0, 0, 1]), sun)).toBeCloseTo(Math.sqrt(1 - along * along), 9);
+      }
+    }
+    // Six of the twelve gyrodynes ride outside, on Kvant-2.
+    expect(everyPart(mir).filter((part) => part.label === 'gyrodyne')).toHaveLength(6);
+  });
+
+  it('is drawn in 32 pieces', () => {
+    expect(cost(mir)).toEqual({ parts: 172, drives: 11, pieces: 32, triangles: 17_112 });
   });
 });
