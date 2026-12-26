@@ -1,5 +1,7 @@
-import { Box3, Mesh, type BufferGeometry } from 'three';
+import { Box3, Mesh, Vector3, type BufferGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
+import { controlHardwareFor } from '../control/controlHardware';
+import { plumeLengthM } from '../control/plumes';
 import { articulate } from './assembly';
 import { drawPlan, posedTriangles } from './drawPlan';
 import { box, cylinder, heading, sphere, truss } from './partBuilders';
@@ -143,6 +145,52 @@ describe('spacecraft meshes', () => {
     dark.forEach((material, index) => expect(material).not.toBe(lit[index]));
     built.setSunlit(true);
     expect(meshesOf(built).map((mesh) => mesh.material)).toEqual(lit);
+    built.dispose();
+    materials.dispose();
+  });
+
+  it('draws a plume at each thruster that fires, from the nozzle along the jet, and none at the others', () => {
+    const materials = createSpacecraftMaterials();
+    const model = spacecraftModelById('iss');
+    const built = buildSpacecraftMesh(model, materials);
+    const pieces = meshesOf(built).length;
+    const { thrusters } = controlHardwareFor(model)!;
+    const levels = thrusters.map(() => 0);
+    levels[3] = 1;
+    levels[5] = 0.5;
+    levels[7] = 0.001;
+    built.setThrusters(thrusters, levels);
+    const plumes = meshesOf(built).filter((mesh) => mesh.name.startsWith('plume: '));
+    expect(plumes).toHaveLength(thrusters.length);
+    expect(meshesOf(built)).toHaveLength(pieces + thrusters.length);
+    expect(plumes.filter((mesh) => mesh.visible).map((mesh) => plumes.indexOf(mesh))).toEqual([3, 5]);
+    expect(plumes[3].material).toBe(materials.plume());
+
+    // The cone's tip is at the nozzle and its far end a plume's length down the jet.
+    built.root.updateMatrixWorld(true);
+    const tip = new Vector3(0, 0, 0).applyMatrix4(plumes[3].matrixWorld);
+    const end = new Vector3(0, 0, 1).applyMatrix4(plumes[3].matrixWorld);
+    const thruster = thrusters[3];
+    const length = plumeLengthM(thruster.thrustN);
+    for (let k = 0; k < 3; k += 1) {
+      expect(tip.getComponent(k)).toBeCloseTo(thruster.positionM[k], 5);
+      expect(end.getComponent(k)).toBeCloseTo(thruster.positionM[k] - thruster.direction[k] * length, 5);
+    }
+    // Half throttle draws a shorter cone.
+    const shorter = new Vector3(0, 0, 1).applyMatrix4(plumes[5].matrixWorld).distanceTo(new Vector3(0, 0, 0).applyMatrix4(plumes[5].matrixWorld));
+    expect(shorter / plumeLengthM(thrusters[5].thrustN)).toBeCloseTo(0.7, 5);
+
+    // The same list again moves the plumes without building new ones; no list hides them all.
+    built.setThrusters(thrusters, thrusters.map(() => 0));
+    expect(meshesOf(built).filter((mesh) => mesh.name.startsWith('plume: '))[0]).toBe(plumes[0]);
+    expect(plumes.some((mesh) => mesh.visible)).toBe(false);
+    built.setThrusters(thrusters, levels);
+    built.setThrusters(null);
+    expect(plumes.some((mesh) => mesh.visible)).toBe(false);
+
+    // Lighting the craft for shadow leaves the plumes' own material alone.
+    built.setSunlit(false);
+    expect(plumes[3].material).toBe(materials.plume());
     built.dispose();
     materials.dispose();
   });

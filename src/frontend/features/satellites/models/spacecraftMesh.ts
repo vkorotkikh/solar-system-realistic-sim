@@ -1,6 +1,9 @@
 import {
-  BufferAttribute, BufferGeometry, DoubleSide, Group, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Material
+  AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, Group, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  type Material
 } from 'three';
+import type { Thruster } from '../control/actuators';
+import { plumeDrawnLengthM, thrusterPlumes, type ThrusterPlume } from '../control/plumes';
 import { driveMotion, type Mat3 } from './assembly';
 import { drawPlan, type DrawPlan, type PlanNode, type SurfaceBatch } from './drawPlan';
 import { axisIndex, boundingRadiusM, type JointDrive, type SpacecraftModel, type Surface } from './spacecraftModel';
@@ -32,6 +35,8 @@ const SHADOW_BRIGHTNESS = 0.035;
 export interface SpacecraftMaterials {
   sunlit(surface: Surface): MeshStandardMaterial;
   shadowed(surface: Surface): MeshBasicMaterial;
+  /** The glow of a firing thruster: it adds its light to what is behind it and hides nothing. */
+  plume(): MeshBasicMaterial;
   dispose(): void;
 }
 
@@ -39,6 +44,7 @@ export interface SpacecraftMaterials {
 export function createSpacecraftMaterials(): SpacecraftMaterials {
   const lit = new Map<Surface, MeshStandardMaterial>();
   const dark = new Map<Surface, MeshBasicMaterial>();
+  let glow: MeshBasicMaterial | null = null;
   return {
     sunlit(surface) {
       let material = lit.get(surface);
@@ -63,12 +69,38 @@ export function createSpacecraftMaterials(): SpacecraftMaterials {
       }
       return material;
     },
+    plume() {
+      if (!glow) {
+        glow = new MeshBasicMaterial({
+          color: 0xbcd6ff, transparent: true, opacity: 0.6, blending: AdditiveBlending, depthWrite: false, side: DoubleSide
+        });
+        glow.name = 'thruster plume';
+      }
+      return glow;
+    },
     dispose() {
       for (const material of [...lit.values(), ...dark.values()]) material.dispose();
       lit.clear();
       dark.clear();
+      glow?.dispose();
+      glow = null;
     }
   };
+}
+
+const PLUME_SIDES = 10;
+
+/** A cone with its tip at the origin, opening along +Z to a base of radius one at z = 1, without a cap. */
+function unitCone(): BufferGeometry {
+  const positions = new Float32Array(PLUME_SIDES * 9);
+  for (let side = 0; side < PLUME_SIDES; side += 1) {
+    const from = (side / PLUME_SIDES) * 2 * Math.PI;
+    const to = ((side + 1) / PLUME_SIDES) * 2 * Math.PI;
+    positions.set([0, 0, 0, Math.cos(from), Math.sin(from), 1, Math.cos(to), Math.sin(to), 1], side * 9);
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(positions, 3));
+  return geometry;
 }
 
 /**
@@ -127,6 +159,11 @@ export interface SpacecraftMesh {
   setDriveStates(states: readonly number[]): void;
   /** Light the spacecraft as in sunlight (true) or as in Earth's shadow. */
   setSunlit(sunlit: boolean): void;
+  /**
+   * Draw a plume at each thruster that fires: `levels` are throttles from 0
+   * to 1 in the order of `thrusters`. Null or an empty list draws none.
+   */
+  setThrusters(thrusters: readonly Thruster[] | null, levels?: readonly number[]): void;
   dispose(): void;
 }
 
@@ -193,6 +230,49 @@ export function buildSpacecraftMesh(model: SpacecraftModel, materials: Spacecraf
   };
   setDriveStates([]);
 
+  // Plumes are built the first time a thruster list is given, one cone for each thruster.
+  let plumesFor: readonly Thruster[] | null = null;
+  let plumes: { shape: ThrusterPlume; mesh: Mesh }[] = [];
+  let cone: BufferGeometry | null = null;
+  const plumeGroup = new Group();
+  plumeGroup.name = 'thruster plumes';
+
+  const setThrusters = (thrusters: readonly Thruster[] | null, levels: readonly number[] = []): void => {
+    if (!thrusters?.length) {
+      for (const { mesh } of plumes) mesh.visible = false;
+      return;
+    }
+    if (thrusters !== plumesFor) {
+      plumeGroup.clear();
+      cone ??= unitCone();
+      plumes = thrusterPlumes(thrusters).map((shape, index) => {
+        const mesh = new Mesh<BufferGeometry, Material>(cone!, materials.plume());
+        mesh.name = `plume: ${thrusters[index].label}`;
+        mesh.matrixAutoUpdate = false;
+        mesh.visible = false;
+        plumeGroup.add(mesh);
+        return { shape, mesh };
+      });
+      plumesFor = thrusters;
+      if (!plumeGroup.parent) root.add(plumeGroup);
+    }
+    for (let index = 0; index < plumes.length; index += 1) {
+      const { shape, mesh } = plumes[index];
+      const length = plumeDrawnLengthM(shape, levels[index] ?? 0);
+      mesh.visible = length > 0;
+      if (!mesh.visible) continue;
+      const radius = (shape.radiusM * length) / shape.lengthM;
+      // Columns: the base's two directions at its radius, the axis at the drawn length, the nozzle.
+      mesh.matrix.set(
+        shape.across[0] * radius, shape.over[0] * radius, shape.axis[0] * length, shape.apexM[0],
+        shape.across[1] * radius, shape.over[1] * radius, shape.axis[1] * length, shape.apexM[1],
+        shape.across[2] * radius, shape.over[2] * radius, shape.axis[2] * length, shape.apexM[2],
+        0, 0, 0, 1
+      );
+      mesh.matrixWorldNeedsUpdate = true;
+    }
+  };
+
   return {
     root,
     model,
@@ -207,10 +287,13 @@ export function buildSpacecraftMesh(model: SpacecraftModel, materials: Spacecraf
         mesh.material = sunlit ? materials.sunlit(surface) : materials.shadowed(surface);
       }
     },
+    setThrusters,
     dispose() {
       if (disposed) return;
       disposed = true;
       root.parent?.remove(root);
+      cone?.dispose();
+      cone = null;
       geometry.users -= 1;
       if (geometry.users > 0) return;
       for (const built of geometry.geometries.values()) built.dispose();

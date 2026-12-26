@@ -1,3 +1,4 @@
+import { rotateByQuaternion } from './control/quaternion';
 import { articulate } from './models/assembly';
 import type { SpacecraftModel } from './models/spacecraftModel';
 import { bodyAxes, createBodyAxes, toBodyFrame, tumbleAxisFromSeed, type BodyAxes } from './physics/attitude';
@@ -42,6 +43,9 @@ export function createSpacecraftPose(): SpacecraftPose {
 const towardSun: Vec3 = [0, 0, 0];
 const towardSunBody: Vec3 = [0, 0, 0];
 const flowBody: Vec3 = [0, 0, 0];
+const UNIT_X: Vec3 = [1, 0, 0];
+const UNIT_Y: Vec3 = [0, 1, 0];
+const UNIT_Z: Vec3 = [0, 0, 1];
 
 /**
  * Pose of a spacecraft model on an orbit. `elements` are the orbit's elements
@@ -69,7 +73,14 @@ export function spacecraftPose(
   eciToEcliptic(out.yEcliptic, out.axes.y);
   eciToEcliptic(out.zEcliptic, out.axes.z);
   out.illumination = sunlitFraction(out.rKm, out.sunKm);
+  return articulatePose(out, model, deployment);
+}
 
+/**
+ * Turn the model's drives for the pose's body axes: arrays toward the Sun as
+ * seen from the body, radiators edge-on. Call again after the axes change.
+ */
+export function articulatePose(out: SpacecraftPose, model: SpacecraftModel, deployment = 1): SpacecraftPose {
   sub(towardSun, out.sunKm, out.rKm);
   toBodyFrame(towardSunBody, out.axes, towardSun);
   toBodyFrame(flowBody, out.axes, out.vKmS);
@@ -80,6 +91,22 @@ export function spacecraftPose(
     deployment
   });
   return out;
+}
+
+/**
+ * Face the pose the way a simulated attitude says: `q` turns body components
+ * into equatorial J2000, [w, x, y, z]. The drives are turned to suit.
+ */
+export function setPoseAttitude(
+  out: SpacecraftPose, model: SpacecraftModel, q: readonly [number, number, number, number], deployment = 1
+): SpacecraftPose {
+  rotateByQuaternion(out.axes.x, q, UNIT_X);
+  rotateByQuaternion(out.axes.y, q, UNIT_Y);
+  rotateByQuaternion(out.axes.z, q, UNIT_Z);
+  eciToEcliptic(out.xEcliptic, out.axes.x);
+  eciToEcliptic(out.yEcliptic, out.axes.y);
+  eciToEcliptic(out.zEcliptic, out.axes.z);
+  return articulatePose(out, model, deployment);
 }
 
 /** One candidate for a close-up model: a satellite and how large it looks. */
