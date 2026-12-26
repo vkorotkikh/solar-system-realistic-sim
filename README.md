@@ -886,7 +886,7 @@ non-publishing validation mode.
 
 - Frontend orbital propagation uses Keplerian two-body elements (parent-body centered), not a full N-body integrator.
 - Optional backend REBOUND/TudatPy modes provide higher-fidelity integrations for major bodies. REBOUND's `high` designation is scoped to the default, accuracy-gated IAS15 integrator; WHFast and Mercurius are reported as `normal`. REBOUND remains a reduced Newtonian model, not a replacement for DE441: relativity, most asteroids, outer-system satellites, and extended-body terms are outside its present force model.
-- Earth satellite propagation uses TLE-derived mean elements with J2 terms (not SGP4: positions are good to 10 or 20 km in low orbit); it runs only while the satellites switch is on. Free drift adds drag and the other forces as orbit averages with no thrust, three fixed levels of solar activity, and steering laws in place of attitude dynamics; see [docs/satellite-physics.md](docs/satellite-physics.md).
+- Earth satellite propagation uses the mean elements of CelesTrak's element sets with J2 terms (not SGP4: positions are good to 10 or 20 km in low orbit); it runs only while the satellites switch is on. Free drift adds drag and the other forces as orbit averages with no thrust, three fixed levels of solar activity, and steering laws in place of attitude dynamics; see [docs/satellite-physics.md](docs/satellite-physics.md).
 - The retained NASA GIBS cloud pipeline is not connected to the page and is not numerical weather-prediction assimilation.
 - Retained gravity-vector UI/update hooks do not imply a shipped gravity-vector display.
 - The fitted moon ephemerides are validated only inside their declared 2000–2050 JDTDB

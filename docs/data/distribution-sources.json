@@ -666,31 +666,99 @@
     },
     {
       "id": "celestrak-stations",
-      "product": "CelesTrak GP stations TLE group",
+      "product": "CelesTrak GP stations group, CSV element sets",
       "use": "browser fetch when the user switches on Earth satellites; not bundled or cached by the app",
       "sourceUrls": [
-        "https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=tle"
+        "https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=csv"
       ],
-      "credit": "Preserve CelesTrak/group, TLE epoch and retrieval time; exact provider terms and required notice remain unknown.",
+      "credit": "Preserve CelesTrak/group, element set epoch and retrieval time; exact provider terms and required notice remain unknown.",
       "rightsStatus": "review-required",
       "rightsEvidence": "Product-specific redistribution rights have not been established. Retaining source, bytes and credit does not grant permission.",
       "evidencePaths": [
-        "src/frontend/features/planetary/visualProfiles.ts",
         "src/frontend/features/planetary/satelliteSystem.ts"
       ]
     },
     {
       "id": "celestrak-geo",
-      "product": "CelesTrak GP geo TLE group",
+      "product": "CelesTrak GP geo group, CSV element sets",
       "use": "browser fetch when the user switches on Earth satellites; not bundled or cached by the app",
       "sourceUrls": [
-        "https://celestrak.org/NORAD/elements/gp.php?GROUP=geo&FORMAT=tle"
+        "https://celestrak.org/NORAD/elements/gp.php?GROUP=geo&FORMAT=csv"
       ],
-      "credit": "Preserve CelesTrak/group, TLE epoch and retrieval time; exact provider terms and required notice remain unknown.",
+      "credit": "Preserve CelesTrak/group, element set epoch and retrieval time; exact provider terms and required notice remain unknown.",
       "rightsStatus": "review-required",
       "rightsEvidence": "Product-specific redistribution rights have not been established. Retaining source, bytes and credit does not grant permission.",
       "evidencePaths": [
-        "src/frontend/features/planetary/visualProfiles.ts",
+        "src/frontend/features/planetary/satelliteSystem.ts"
+      ]
+    },
+    {
+      "id": "celestrak-visual",
+      "product": "CelesTrak GP visual (100 brightest) group, CSV element sets",
+      "use": "browser fetch when the user switches on Earth satellites; not bundled or cached by the app",
+      "sourceUrls": [
+        "https://celestrak.org/NORAD/elements/gp.php?GROUP=visual&FORMAT=csv"
+      ],
+      "credit": "Preserve CelesTrak/group, element set epoch and retrieval time; exact provider terms and required notice remain unknown.",
+      "rightsStatus": "review-required",
+      "rightsEvidence": "Product-specific redistribution rights have not been established. Retaining source, bytes and credit does not grant permission.",
+      "evidencePaths": [
+        "src/frontend/features/planetary/satelliteSystem.ts"
+      ]
+    },
+    {
+      "id": "celestrak-gnss",
+      "product": "CelesTrak GP gnss group, CSV element sets",
+      "use": "browser fetch when the user switches on Earth satellites; not bundled or cached by the app",
+      "sourceUrls": [
+        "https://celestrak.org/NORAD/elements/gp.php?GROUP=gnss&FORMAT=csv"
+      ],
+      "credit": "Preserve CelesTrak/group, element set epoch and retrieval time; exact provider terms and required notice remain unknown.",
+      "rightsStatus": "review-required",
+      "rightsEvidence": "Product-specific redistribution rights have not been established. Retaining source, bytes and credit does not grant permission.",
+      "evidencePaths": [
+        "src/frontend/features/planetary/satelliteSystem.ts"
+      ]
+    },
+    {
+      "id": "celestrak-weather",
+      "product": "CelesTrak GP weather group, CSV element sets",
+      "use": "browser fetch when the user switches on Earth satellites; not bundled or cached by the app",
+      "sourceUrls": [
+        "https://celestrak.org/NORAD/elements/gp.php?GROUP=weather&FORMAT=csv"
+      ],
+      "credit": "Preserve CelesTrak/group, element set epoch and retrieval time; exact provider terms and required notice remain unknown.",
+      "rightsStatus": "review-required",
+      "rightsEvidence": "Product-specific redistribution rights have not been established. Retaining source, bytes and credit does not grant permission.",
+      "evidencePaths": [
+        "src/frontend/features/planetary/satelliteSystem.ts"
+      ]
+    },
+    {
+      "id": "celestrak-science",
+      "product": "CelesTrak GP science group, CSV element sets",
+      "use": "browser fetch when the user switches on Earth satellites; not bundled or cached by the app",
+      "sourceUrls": [
+        "https://celestrak.org/NORAD/elements/gp.php?GROUP=science&FORMAT=csv"
+      ],
+      "credit": "Preserve CelesTrak/group, element set epoch and retrieval time; exact provider terms and required notice remain unknown.",
+      "rightsStatus": "review-required",
+      "rightsEvidence": "Product-specific redistribution rights have not been established. Retaining source, bytes and credit does not grant permission.",
+      "evidencePaths": [
+        "src/frontend/features/planetary/satelliteSystem.ts"
+      ]
+    },
+    {
+      "id": "celestrak-geodetic",
+      "product": "CelesTrak GP geodetic group, CSV element sets",
+      "use": "browser fetch when the user switches on Earth satellites; not bundled or cached by the app",
+      "sourceUrls": [
+        "https://celestrak.org/NORAD/elements/gp.php?GROUP=geodetic&FORMAT=csv"
+      ],
+      "credit": "Preserve CelesTrak/group, element set epoch and retrieval time; exact provider terms and required notice remain unknown.",
+      "rightsStatus": "review-required",
+      "rightsEvidence": "Product-specific redistribution rights have not been established. Retaining source, bytes and credit does not grant permission.",
+      "evidencePaths": [
         "src/frontend/features/planetary/satelliteSystem.ts"
       ]
     },

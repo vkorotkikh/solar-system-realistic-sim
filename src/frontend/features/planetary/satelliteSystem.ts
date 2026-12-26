@@ -42,13 +42,16 @@ const TWO_PI = Math.PI * 2;
 const DEG_TO_RAD = Math.PI / 180;
 const DAY_SECONDS = 86_400;
 
-const celestrakGroup = (group: string) => `https://celestrak.org/NORAD/elements/gp.php?GROUP=${group}&FORMAT=tle`;
+// CSV, not two-line sets: a two-line set has five columns for the catalogue number, the numbers passed
+// 99999 in July 2026, and CelesTrak serves newer objects only in its other formats.
+// https://celestrak.org/NORAD/documentation/gp-data-formats.php
+const celestrakGroup = (group: string) => `https://celestrak.org/NORAD/elements/gp.php?GROUP=${group}&FORMAT=csv`;
 /**
  * CelesTrak groups drawn around the Earth. From `stations` only the two space
  * stations are kept and from `geo` the most nearly stationary few (see
  * pickEarthSatellites); every record of the other groups is drawn.
  */
-const DEFAULT_TLE_SOURCES_EARTH = {
+export const EARTH_ORBIT_SOURCES: Readonly<Record<string, string>> = {
   stations: celestrakGroup('stations'),
   geo: celestrakGroup('geo'),
   visual: celestrakGroup('visual'),
@@ -155,7 +158,8 @@ interface OrbitalSatelliteSystemOptions {
   maxGeoCount?: number;
   showOrbits?: boolean;
   useJ2?: boolean;
-  tleSources?: Record<string, string> | null;
+  /** Group name to URL. A download may be two-line element sets or CelesTrak's CSV; see parseOrbitText. */
+  tleSources?: Readonly<Record<string, string>> | null;
   catalogSatellites?: SatelliteCatalogEntry[];
   useInstancing?: boolean;
   useWorkerPropagation?: boolean;
@@ -335,18 +339,44 @@ function parseTleElements(
 
   const epochJd = tleEpochToJulian(epochYear, epochDay);
   if (epochJd === null) return null;
+  const meanMotionDotHalf = Number(line1.slice(33, 43));
+  return meanElementRecord({
+    catalogId, name, category, epochJd, iDeg, raanDeg, e, argPerigeeDeg, meanAnomalyDeg, meanMotionRevDay,
+    bstar: parseAssumedDecimal(line1.slice(53, 61)),
+    meanMotionDotHalf: Number.isFinite(meanMotionDotHalf) ? meanMotionDotHalf : undefined
+  }, primaryModel);
+}
+
+interface MeanElementFields {
+  catalogId: string;
+  name: string;
+  category: string;
+  epochJd: number;
+  iDeg: number;
+  raanDeg: number;
+  e: number;
+  argPerigeeDeg: number;
+  meanAnomalyDeg: number;
+  meanMotionRevDay: number;
+  /** The drag term B*, per Earth radius. */
+  bstar?: number;
+  /** Half the rate of change of the mean motion, rev/day²: the figure both forms print. */
+  meanMotionDotHalf?: number;
+}
+
+/** One record from the fields that a two-line element set and its CSV form share. */
+function meanElementRecord(fields: MeanElementFields, primaryModel: PrimaryModel): NormalizedSatellite | null {
+  const { catalogId, name, category, epochJd, iDeg, raanDeg, e, argPerigeeDeg, meanAnomalyDeg, meanMotionRevDay } = fields;
   const meanMotionRadSec = (meanMotionRevDay * TWO_PI) / DAY_SECONDS;
-  // A TLE's mean motion is Kozai's: the whole mean anomaly rate, J2's share
-  // included. Kepler's third law on it gives a semi-major axis that is too
-  // small (0.5 km for the ISS); SGP4's first step recovers Brouwer's.
+  // The mean motion of an element set is Kozai's: the whole mean anomaly rate,
+  // J2's share included. Kepler's third law on it gives a semi-major axis that is
+  // too small (0.5 km for the ISS); SGP4's first step recovers Brouwer's.
   const { aKm } = brouwerFromKozaiMeanMotion(meanMotionRadSec, e, iDeg * DEG_TO_RAD, primaryModel);
   if (!Number.isFinite(aKm) || aKm <= 0) return null;
-  const meanMotionDotHalf = Number(line1.slice(33, 43));
-  const bstar = parseAssumedDecimal(line1.slice(53, 61));
 
   return {
-    // Feed-local counters and display names are not physical identities. TLE
-    // IDs intentionally migrate to catalog identity for named records as well.
+    // Feed-local counters and display names are not physical identities. Element
+    // set IDs intentionally migrate to catalog identity for named records as well.
     id: `sat-norad-${catalogId}`,
     name,
     category,
@@ -361,8 +391,8 @@ function parseTleElements(
     meanMotionRadSec,
     meanMotionIncludesJ2: true,
     frame: 'equatorial',
-    ...(bstar === undefined ? {} : { bstarPerEarthRadius: bstar }),
-    ...(Number.isFinite(meanMotionDotHalf) ? { meanMotionDotRevDay2: 2 * meanMotionDotHalf } : {})
+    ...(fields.bstar === undefined ? {} : { bstarPerEarthRadius: fields.bstar }),
+    ...(fields.meanMotionDotHalf === undefined ? {} : { meanMotionDotRevDay2: 2 * fields.meanMotionDotHalf })
   };
 }
 
@@ -394,6 +424,90 @@ export function parseTleBlock(tleText: string, category: string, primaryModel: P
   }
 
   return satellites;
+}
+
+/** "2026-12-25T06:00:00.5" in UTC, as the CSV form prints an epoch, to a Julian date in TDB; null if it is no such time. */
+function isoUtcEpochToJulian(text: string): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2}(?:\.\d+)?)Z?$/.exec(text);
+  if (!match) return null;
+  const [year, month, day, hour, minute] = match.slice(1, 6).map(Number);
+  const second = Number(match[6]);
+  if (hour > 23 || minute > 59 || second >= 61) return null;
+  const midnight = new Date(Date.UTC(year, month - 1, day));
+  // Date.UTC rolls 30 February over into March: such a date is not a date.
+  if (midnight.getUTCFullYear() !== year || midnight.getUTCMonth() !== month - 1 || midnight.getUTCDate() !== day) return null;
+  const unixMs = midnight.getTime() + (hour * 3_600 + minute * 60 + second) * 1_000;
+  return utcJulianDateToTdb(julianDateFromUnixMs(unixMs));
+}
+
+/** The cells of one CSV line; a cell in double quotes may hold commas, and "" inside it is one quote. */
+function splitCsvLine(line: string): string[] {
+  const cells: string[] = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const char = line[i];
+    if (quoted) {
+      if (char !== '"') cell += char;
+      else if (line[i + 1] === '"') { cell += '"'; i += 1; } else quoted = false;
+    } else if (char === '"') quoted = true;
+    else if (char === ',') { cells.push(cell.trim()); cell = ''; } else cell += char;
+  }
+  cells.push(cell.trim());
+  return cells;
+}
+
+const OMM_NUMBER_COLUMNS = [
+  'MEAN_MOTION', 'ECCENTRICITY', 'INCLINATION', 'RA_OF_ASC_NODE', 'ARG_OF_PERICENTER', 'MEAN_ANOMALY'
+] as const;
+const OMM_NEEDED_COLUMNS = ['NORAD_CAT_ID', 'EPOCH', ...OMM_NUMBER_COLUMNS] as const;
+
+/**
+ * CelesTrak's CSV form of its element sets: one header line, then one line per
+ * object, under the names of the CCSDS Orbit Mean-Elements Message. The numbers
+ * are the two-line set's own (mean motion in rev/day, angles in degrees, epoch in
+ * UTC); only the catalogue number is free to pass 99999. Columns are found by
+ * name. A line that is not a usable record is skipped.
+ */
+export function parseOmmCsv(csvText: string, category: string, primaryModel: PrimaryModel): NormalizedSatellite[] {
+  const lines = csvText.split('\n').map((line) => line.trim()).filter((line) => line.length > 0);
+  if (lines.length === 0) return [];
+  const columns = new Map(splitCsvLine(lines[0]).map((name, index) => [name.toUpperCase(), index]));
+  if (!OMM_NEEDED_COLUMNS.every((name) => columns.has(name))) return [];
+
+  const satellites: NormalizedSatellite[] = [];
+  for (const line of lines.slice(1)) {
+    const cells = splitCsvLine(line);
+    const cell = (name: string): string => cells[columns.get(name) ?? -1] ?? '';
+    const number = (name: string): number => (cell(name) === '' ? Number.NaN : Number(cell(name)));
+    const optional = (name: string): number | undefined => (Number.isFinite(number(name)) ? number(name) : undefined);
+
+    const catalogNumber = cell('NORAD_CAT_ID');
+    if (!/^\d{1,9}$/.test(catalogNumber)) continue;
+    const epochJd = isoUtcEpochToJulian(cell('EPOCH'));
+    if (epochJd === null) continue;
+    const [meanMotionRevDay, e, iDeg, raanDeg, argPerigeeDeg, meanAnomalyDeg] = OMM_NUMBER_COLUMNS.map(number);
+    if (![meanMotionRevDay, e, iDeg, raanDeg, argPerigeeDeg, meanAnomalyDeg].every(Number.isFinite)) continue;
+    if (meanMotionRevDay <= 0 || e < 0 || e >= 1) continue;
+
+    const parsed = meanElementRecord({
+      catalogId: String(Number(catalogNumber)),
+      name: cell('OBJECT_NAME') || `Satellite ${satellites.length + 1}`,
+      category, epochJd, iDeg, raanDeg, e, argPerigeeDeg, meanAnomalyDeg, meanMotionRevDay,
+      bstar: optional('BSTAR'),
+      meanMotionDotHalf: optional('MEAN_MOTION_DOT')
+    }, primaryModel);
+    if (parsed) satellites.push(parsed);
+  }
+  return satellites;
+}
+
+/** A download in either form: the CSV form starts with its header line, a two-line set does not. */
+export function parseOrbitText(text: string, category: string, primaryModel: PrimaryModel): NormalizedSatellite[] {
+  const firstLine = text.trimStart().split('\n', 1)[0];
+  return /(^|,)\s*"?NORAD_CAT_ID"?\s*(,|$)/i.test(firstLine)
+    ? parseOmmCsv(text, category, primaryModel)
+    : parseTleBlock(text, category, primaryModel);
 }
 
 function fallbackByPrimary(primaryId: string): SatelliteCatalogEntry[] {
@@ -604,7 +718,7 @@ export class OrbitalSatelliteSystem {
   maxGeoCount: number;
   showOrbits: boolean;
   useJ2: boolean;
-  tleSources: Record<string, string> | null;
+  tleSources: Readonly<Record<string, string>> | null;
   catalogSatellites: SatelliteCatalogEntry[];
   group: Group;
   markerGeometry: SphereGeometry;
@@ -685,7 +799,7 @@ export class OrbitalSatelliteSystem {
     this.maxGeoCount = maxGeoCount;
     this.showOrbits = showOrbits;
     this.useJ2 = useJ2;
-    this.tleSources = tleSources ?? (primaryId === 'earth' ? DEFAULT_TLE_SOURCES_EARTH : null);
+    this.tleSources = tleSources ?? (primaryId === 'earth' ? EARTH_ORBIT_SOURCES : null);
     this.catalogSatellites = Array.isArray(catalogSatellites) ? catalogSatellites : [];
 
     this.group = new Group();
@@ -769,7 +883,7 @@ export class OrbitalSatelliteSystem {
           ? [reply.reason instanceof Error ? reply.reason.message : String(reply.reason)] : []);
         if (failures.length === entries.length) throw new Error(failures[0]);
         const parsedByGroup = replies.map((reply, i) => reply.status === 'fulfilled'
-          ? parseTleBlock(reply.value, entries[i][0], this.primaryModel) : []);
+          ? parseOrbitText(reply.value, entries[i][0], this.primaryModel) : []);
         // CelesTrak answers rate limits and bad queries with HTTP 200 and a text body.
         const emptyGroups = entries.filter((_, i) => parsedByGroup[i].length === 0).map(([group]) => group);
         if (emptyGroups.length > 0) {

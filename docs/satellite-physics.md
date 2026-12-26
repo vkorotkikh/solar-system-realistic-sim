@@ -150,8 +150,8 @@ Unit tests under `src/frontend/features/satellites/` (run by `npm test`):
   thermospheric winds, thermal recoil (the LAGEOS drag), attitude dynamics.
 - Unpublished shapes are labelled "representative" in the panel. Masses are
   launch, dry or mid-life figures as the source gave them; the panel says which.
-- Only two-line element sets are read. Catalogue numbers above 99,999 need the
-  OMM format, which is not read yet.
+- Element sets are read in CelesTrak's CSV form, which holds catalogue numbers
+  above 99,999. Two-line sets are still read where a source serves them.
 
 ## Sources
 
