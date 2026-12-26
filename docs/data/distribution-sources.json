@@ -763,6 +763,20 @@
       ]
     },
     {
+      "id": "celestrak-resource",
+      "product": "CelesTrak GP Earth resources group, CSV element sets",
+      "use": "browser fetch when the user switches on Earth satellites; each download is kept in the browser's local storage and reused for two hours, the interval at which CelesTrak looks for new data; not bundled",
+      "sourceUrls": [
+        "https://celestrak.org/NORAD/elements/gp.php?GROUP=resource&FORMAT=csv"
+      ],
+      "credit": "Preserve CelesTrak/group, element set epoch and retrieval time; exact provider terms and required notice remain unknown.",
+      "rightsStatus": "review-required",
+      "rightsEvidence": "Product-specific redistribution rights have not been established. Retaining source, bytes and credit does not grant permission.",
+      "evidencePaths": [
+        "src/frontend/features/planetary/satelliteSystem.ts"
+      ]
+    },
+    {
       "id": "gong-zqs",
       "product": "NSO/GONG Zero Point Corrected QuickReduce zqs synoptic FITS",
       "use": "retained archive acquisition capability; /solar/physics reports disabled_unvalidated, attempted=false. Opt-in stage A1 (ADR 0009): scripts/observed_pfss_probe.py fetches the newest map and writes a local sidecar of field lines, GET /solar/observed/pfss serves it only when SOLAR_OBSERVED_PFSS_SIDECAR is set, and the frontend layer that draws it (the next stage) needs a build made with VITE_SOLAR_OBSERVED_PFSS=1. The built app ships no observation; test fixtures hold the retained 2026-10-12 map and a golden sidecar derived from it",

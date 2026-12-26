@@ -49,7 +49,7 @@ const DAY_SECONDS = 86_400;
 const celestrakGroup = (group: string) => `https://celestrak.org/NORAD/elements/gp.php?GROUP=${group}&FORMAT=csv`;
 /**
  * CelesTrak groups drawn around the Earth. From `stations` only the two space
- * stations are kept and from `geo` the most nearly stationary few (see
+ * stations are kept and from `geo` as many as `maxGeoCount` allows (see
  * pickEarthSatellites); every record of the other groups is drawn.
  */
 export const EARTH_ORBIT_SOURCES: Readonly<Record<string, string>> = {
@@ -59,7 +59,8 @@ export const EARTH_ORBIT_SOURCES: Readonly<Record<string, string>> = {
   gnss: celestrakGroup('gnss'),
   weather: celestrakGroup('weather'),
   science: celestrakGroup('science'),
-  geodetic: celestrakGroup('geodetic')
+  geodetic: celestrakGroup('geodetic'),
+  resource: celestrakGroup('resource')
 };
 const SATELLITE_ICON_TEXTURES = new Map<string, CanvasTexture>();
 
@@ -156,7 +157,15 @@ interface TrailSamples {
 
 interface OrbitalSatelliteSystemOptions {
   primaryId?: string;
+  /** Of the `geo` download, how many records are kept. Default 28; `Infinity` keeps the whole belt. */
   maxGeoCount?: number;
+  /**
+   * Records the host wants first. Within the `geo` download they come ahead of
+   * the rest, so they are the ones kept and the ones the orbit-line budget
+   * reaches; among themselves and among the rest, the most nearly stationary
+   * come first.
+   */
+  preferred?: ((name: string) => boolean) | null;
   showOrbits?: boolean;
   useJ2?: boolean;
   /** Group name to URL. A download may be two-line element sets or CelesTrak's CSV; see parseOrbitText. */
@@ -612,7 +621,8 @@ function orbitRegime(satellite: NormalizedSatellite): string {
 function pickEarthSatellites(
   stationSatellites: NormalizedSatellite[],
   geoSatellites: NormalizedSatellite[],
-  maxGeoCount: number
+  maxGeoCount: number,
+  preferred: ((name: string) => boolean) | null = null
 ): NormalizedSatellite[] {
   const iss = stationSatellites.find((sat: NormalizedSatellite) => sat.name.toLowerCase().includes('iss')) ?? stationSatellites[0] ?? null;
   // The stations feed lists every docked module and visiting craft; one record stands for each station.
@@ -621,6 +631,8 @@ function pickEarthSatellites(
   const geo = geoSatellites
     .filter((sat: NormalizedSatellite) => sat.meanMotionRevDay > 0.95 && sat.meanMotionRevDay < 1.05)
     .sort((a: NormalizedSatellite, b: NormalizedSatellite) => {
+      const first = preferred ? Number(preferred(b.name)) - Number(preferred(a.name)) : 0;
+      if (first !== 0) return first;
       const ecc = a.e - b.e;
       if (Math.abs(ecc) > 1e-9) return ecc;
       return a.iRad - b.iRad;
@@ -726,6 +738,7 @@ export class OrbitalSatelliteSystem {
   primaryId: string;
   primaryModel: PrimaryModel;
   maxGeoCount: number;
+  preferred: ((name: string) => boolean) | null;
   showOrbits: boolean;
   useJ2: boolean;
   tleSources: Readonly<Record<string, string>> | null;
@@ -791,6 +804,7 @@ export class OrbitalSatelliteSystem {
   constructor({
     primaryId = 'earth',
     maxGeoCount = 28,
+    preferred = null,
     showOrbits = true,
     useJ2 = true,
     tleSources = null,
@@ -811,6 +825,7 @@ export class OrbitalSatelliteSystem {
     this.primaryModel = (Object.prototype.hasOwnProperty.call(PRIMARY_MODELS, primaryId)
       ? PRIMARY_MODELS[primaryId] : undefined) ?? PRIMARY_MODELS.earth;
     this.maxGeoCount = maxGeoCount;
+    this.preferred = preferred;
     this.showOrbits = showOrbits;
     this.useJ2 = useJ2;
     this.tleSources = tleSources ?? (primaryId === 'earth' ? EARTH_ORBIT_SOURCES : null);
@@ -924,7 +939,7 @@ export class OrbitalSatelliteSystem {
           // Every other group is drawn whole, coloured by the kind of orbit.
           const others = parsedByGroup.filter((_, i) => entries[i][0] !== 'stations' && entries[i][0] !== 'geo')
             .flat().map((sat) => ({ ...sat, category: orbitRegime(sat) }));
-          loaded = [...pickEarthSatellites(stations, geo, this.maxGeoCount), ...others];
+          loaded = [...pickEarthSatellites(stations, geo, this.maxGeoCount, this.preferred), ...others];
         } else {
           loaded = parsedByGroup.flat();
         }
