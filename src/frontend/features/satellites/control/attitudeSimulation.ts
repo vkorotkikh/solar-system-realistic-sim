@@ -10,7 +10,7 @@ import {
 import type { ControlHardware } from './controlHardware';
 import {
   angleBetween, multiplyQuaternions, quaternionFromAxes, quaternionFromAxisAngle, rotateByInverse, rotateByQuaternion,
-  rotationVectorBetween, type Quaternion
+  rotationVectorBetween, slerp, type Quaternion
 } from './quaternion';
 import {
   applyTensor, bodyRate, createAttitudeState, gravityGradientTorque, inertiaTensor, invertTensor, principalAxesOffset, setBodyRate,
@@ -57,6 +57,11 @@ const UNLOAD_TIME_S = 120;
 /** Rate at which torquers work the stored momentum down, 1/s. */
 const MAGNETIC_GAIN_PER_S = 1 / 3_000;
 const DAMPING = 1;
+/** The momentum-seeking lean: its loop's rate as a share of the orbit's, its damping, and the most it leans. */
+const SEEK_RATE_SHARE = 1 / 3;
+const SEEK_DAMPING = 0.7;
+const SEEK_MOST_RAD = (3 * Math.PI) / 180;
+const PITCH_AXIS: Vec3 = [0, 1, 0];
 /** Share of the store's torque a slew counts on for stopping; the rest is margin for disturbances. */
 const BRAKING_SHARE = 0.6;
 /** Most steps taken in one call: beyond this the caller should fall back on the steering law. */
@@ -98,7 +103,7 @@ export class AttitudeSimulation {
   coarse = false;
 
   private readonly controlled: boolean;
-  private controlOn = true;
+  private controlSwitch = true;
   private started = false;
   private unloading = false;
   private unloadAsked = false;
@@ -107,6 +112,11 @@ export class AttitudeSimulation {
   /** The turn asked for with `slew`, and the turn that sets the principal axes on the law's frame. */
   private readonly slewOffset: Quaternion = [1, 0, 0, 0];
   private readonly balance: Quaternion = [1, 0, 0, 0];
+  /** Where the principal axes stand now. `balance` follows it slowly: see `settleBalance`. */
+  private readonly balanceGoal: Quaternion = [1, 0, 0, 0];
+  /** The lean about the pitch axis that bleeds stored pitch momentum, radians, and the running sum behind it, N m s². */
+  private seekAngleRad = 0;
+  private seekSum = 0;
   private readonly offset: Quaternion = [1, 0, 0, 0];
   /** Throttle settings kept from one step to the next while the demand has not moved. */
   private readonly lastDemand = [Number.NaN, 0, 0, 0, 0, 0];
@@ -150,7 +160,7 @@ export class AttitudeSimulation {
 
   /** True while the hardware is steering. */
   get steering(): boolean {
-    return this.controlled && this.controlOn;
+    return this.controlled && this.controlSwitch;
   }
 
   get reboosting(): boolean {
@@ -159,18 +169,38 @@ export class AttitudeSimulation {
 
   /** Switch the control system off (the body then turns freely) or back on. */
   setControl(on: boolean): void {
-    this.controlOn = on;
+    this.controlSwitch = on;
   }
 
   /** Aim away from the steering law by a turn of `angleRad` about a body axis. Zero angle returns to the law. */
   slew(axis: ReadonlyVec3, angleRad: number): void {
     quaternionFromAxisAngle(this.slewOffset, axis, angleRad);
+    if (angleRad === 0) {
+      this.slewOffset[0] = 1;
+      this.slewOffset[1] = this.slewOffset[2] = this.slewOffset[3] = 0;
+    }
     multiplyQuaternions(this.offset, this.balance, this.slewOffset);
+  }
+
+  /** True while a turn asked for with `slew` stands. */
+  get slewed(): boolean {
+    return this.slewOffset[0] !== 1;
+  }
+
+  /** True when the control system is switched on, whether or not there is hardware for it to use. */
+  get controlOn(): boolean {
+    return this.controlSwitch;
   }
 
   /** Radians between the steering law's frame and where this spacecraft aims with no slew asked: its balance attitude. */
   get balanceAngleRad(): number {
     return 2 * Math.acos(Math.min(1, Math.abs(this.balance[0])));
+  }
+
+  /** Moment of inertia about a unit body axis, kg m². */
+  inertiaAbout(axis: ReadonlyVec3): number {
+    const turned = applyTensor([0, 0, 0], this.inertia, axis);
+    return turned[0] * axis[0] + turned[1] * axis[1] + turned[2] * axis[2];
   }
 
   /** Give the body an extra angular velocity, rad/s, body components: a knock. */
@@ -184,9 +214,19 @@ export class AttitudeSimulation {
     this.unloadAsked = true;
   }
 
+  /** True when the spacecraft has thrusters that push it along body +X. */
+  get canReboost(): boolean {
+    return this.controlled && this.thrusters.length > 0 && this.reboostThrustN() > 0;
+  }
+
+  /** True when thrusters can take momentum off the store. */
+  get canUnload(): boolean {
+    return this.controlled && this.store !== null && this.thrusters.some((thruster) => thruster.role === 'attitude');
+  }
+
   /** Fire the orbit thrusters along body +X until the velocity has changed by `deltaVMS`. Zero stops a burn. */
   reboost(deltaVMS: number): void {
-    this.reboostLeftMS = Math.max(0, deltaVMS);
+    this.reboostLeftMS = this.canReboost ? Math.max(0, deltaVMS) : 0;
   }
 
   /** The velocity change the thrusters have given since this was last asked, m/s, equatorial J2000. */
@@ -206,6 +246,12 @@ export class AttitudeSimulation {
   /** Put the spacecraft on its steering law, turning with it, its store empty. */
   start(context: AttitudeContext): void {
     this.refreshMass(context.driveStates, true);
+    this.balance[0] = this.balanceGoal[0];
+    this.balance[1] = this.balanceGoal[1];
+    this.balance[2] = this.balanceGoal[2];
+    this.balance[3] = this.balanceGoal[3];
+    this.seekAngleRad = 0;
+    this.seekSum = 0;
     targetAttitude(this.state.q, this.model, context, this.seed, 0);
     const turning: Vec3 = [0, 0, 0];
     if (this.model.attitude === 'spin' || this.model.attitude === 'tumbling') {
@@ -251,6 +297,8 @@ export class AttitudeSimulation {
     if (!this.started) this.start(context);
     if (!(dtS > 0)) return true;
     this.refreshMass(context.driveStates, false);
+    const rLength = Math.hypot(context.rKm[0], context.rKm[1], context.rKm[2]);
+    this.settleBalance(context, dtS, rLength);
     const steps = this.stepsFor(dtS);
     if (steps > MAX_STEPS_PER_ADVANCE) {
       // Too long a jump to follow. A steered craft is taken to have held its target; a free one keeps its state.
@@ -269,7 +317,6 @@ export class AttitudeSimulation {
     }
     this.coarse = false;
     const h = dtS / steps;
-    const rLength = Math.hypot(context.rKm[0], context.rKm[1], context.rKm[2]);
     const targetTurning = targetRate(scratchRate, this.model, context, this.seed);
     const fieldBody = this.fieldInBody(context);
     this.magneticUnloading = !this.hardware?.torquerAm2 ? 'none' : fieldBody ? 'field' : 'assumed';
@@ -460,9 +507,70 @@ export class AttitudeSimulation {
     this.effects = this.thrusters.length ? thrusterEffects(this.thrusters, properties.centreOfMassM) : null;
     this.lastDemand[0] = Number.NaN;
     // An Earth-pointing craft with a momentum store sets its principal axes on the orbit frame, as stations do.
-    if (this.controlled && this.model.attitude === 'nadir') principalAxesOffset(this.balance, this.inertia);
-    multiplyQuaternions(this.offset, this.balance, this.slewOffset);
+    if (this.controlled && this.model.attitude === 'nadir') principalAxesOffset(this.balanceGoal, this.inertia);
     this.tune();
+  }
+
+  /**
+   * Where a nadir-pointing craft with a momentum store aims, as a station's
+   * momentum manager would set it.
+   *
+   * The balance attitude follows the principal axes slowly, over about an
+   * orbit. The axes swing a degree or two each orbit as the arrays turn, and
+   * jump when the arrays feather at the edge of the Earth's shadow. Chasing
+   * them would cost more momentum than the gravity gradient does: the craft
+   * holds an average attitude and lets its store take the swing.
+   *
+   * What the store gathers about the pitch axis does not average out, so the
+   * craft leans a little about that axis for the gravity gradient to take it
+   * back: a lean of -(kp h + ki ∫h dt) / G, with h the pitch momentum the
+   * store would hold with the body on target and G the gravity-gradient
+   * torque gained for each radian of lean. The loop is set slower than the
+   * orbit, at a third of its rate.
+   */
+  private settleBalance(context: AttitudeContext, dtS: number, rKm: number): void {
+    const orbitRate = Math.sqrt(EARTH_MU_KM3_S2 / rKm ** 3);
+    slerp(this.balance, this.balance, this.balanceGoal, 1 - Math.exp((-dtS * orbitRate) / (2 * Math.PI)));
+    const seeking = this.steering && this.store !== null && this.model.attitude === 'nadir' && this.slewOffset[0] === 1;
+    // While thrusters are at work they see to the momentum: the lean is held as it is.
+    const thrusting = this.unloading || this.unloadAsked || this.reboostLeftMS > 0;
+    if (seeking && !thrusting && dtS * orbitRate < 0.5) {
+      const stiffness = this.pitchStiffness(context, rKm);
+      if (Math.abs(stiffness) > 1e-9) {
+        // What the store would hold with the body on target: the whole momentum less the body's share there.
+        // Momentum the body borrows while it follows the lean is then no part of the reckoning.
+        rotateByInverse(scratchLean, this.offset, targetRate(scratchRate, this.model, context, this.seed));
+        const stored = this.state.momentumBody[1] - applyTensor(scratchExternal, this.inertia, scratchLean)[1];
+        const rate = orbitRate * SEEK_RATE_SHARE;
+        const most = Math.abs((SEEK_MOST_RAD * stiffness) / (rate * rate));
+        this.seekSum = Math.min(most, Math.max(-most, this.seekSum + stored * dtS));
+        const lean = Math.min(SEEK_MOST_RAD, Math.max(-SEEK_MOST_RAD, -(2 * SEEK_DAMPING * rate * stored + rate * rate * this.seekSum) / stiffness));
+        // No faster than the whole of its range in most of an orbit: a knock is leaned into, not jumped at,
+        // and the body keeps up with the lean to a tenth of a degree.
+        const reach = (SEEK_MOST_RAD * orbitRate * dtS) / 5;
+        this.seekAngleRad += Math.min(reach, Math.max(-reach, lean - this.seekAngleRad));
+      }
+    } else if (!seeking) {
+      this.seekAngleRad = 0;
+      this.seekSum = 0;
+    }
+    quaternionFromAxisAngle(scratchSeek, PITCH_AXIS, this.seekAngleRad);
+    multiplyQuaternions(this.offset, this.balance, scratchSeek);
+    multiplyQuaternions(this.offset, this.offset, this.slewOffset);
+  }
+
+  /** Gravity-gradient torque about the body's pitch axis gained for each radian the body leans about it, N m. */
+  private pitchStiffness(context: AttitudeContext, rKm: number): number {
+    const toCraft = rotateByInverse(scratchToCraft, this.state.q, context.rKm);
+    const step = 1e-3;
+    let slope = 0;
+    for (const side of [1, -1]) {
+      // Leaning the body by an angle turns the Earth's direction, seen from the body, the other way.
+      quaternionFromAxisAngle(scratchSeek, PITCH_AXIS, -side * step);
+      rotateByQuaternion(scratchLean, scratchSeek, toCraft);
+      slope += side * gravityGradientTorque(scratchExternal, this.inertia, scratchLean, rKm, EARTH_MU_KM3_S2)[1];
+    }
+    return slope / (2 * step);
   }
 
   /** Controller settings from the hardware and the inertia. */
@@ -486,6 +594,8 @@ export class AttitudeSimulation {
 
 const axes = createBodyAxes();
 const scratchRate: Vec3 = [0, 0, 0];
+const scratchSeek: Quaternion = [1, 0, 0, 0];
+const scratchLean: Vec3 = [0, 0, 0];
 const scratchStored: Vec3 = [0, 0, 0];
 const scratchToCraft: Vec3 = [0, 0, 0];
 const scratchExternal: Vec3 = [0, 0, 0];

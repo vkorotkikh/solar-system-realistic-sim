@@ -66,20 +66,43 @@ describe('the International Space Station on its gyros', () => {
     expect(offLawAngle(simulation, at(end))).toBeCloseTo(simulation.balanceAngleRad, 3);
   });
 
-  it('takes a knock into its gyros: the body comes back and the gyros keep the momentum', () => {
+  it('takes a knock into its gyros: the body comes back and the gyros hold the momentum', () => {
     const simulation = fresh();
     const tensor = inertiaTensor(massProperties(model));
     // One ten-thousandth of a radian a second about the pitch axis: 8,700 N m s, under half the gyros' capacity.
     simulation.disturb([0, 1e-4, 0]);
     let worst = 0;
-    run(simulation, at, 0, 1_200, 5, () => { worst = Math.max(worst, simulation.pointingErrorRad); });
+    run(simulation, at, 0, 240, 2, () => { worst = Math.max(worst, simulation.pointingErrorRad); });
     expect(worst / DEG).toBeGreaterThan(0.05);
     expect(worst / DEG).toBeLessThan(1);
-    expect(simulation.pointingErrorRad / DEG).toBeLessThan(0.01);
+    expect(simulation.pointingErrorRad / DEG).toBeLessThan(0.15);
     expect(simulation.propellantUsedKg).toBe(0);
     const stored = simulation.store!.stored([0, 0, 0]);
     expect(Math.hypot(...stored) / (tensor[4] * 1e-4)).toBeGreaterThan(0.85);
-    expect(Math.hypot(...stored) / (tensor[4] * 1e-4)).toBeLessThan(1.25);
+    expect(Math.hypot(...stored) / (tensor[4] * 1e-4)).toBeLessThan(1.15);
+  });
+
+  it('leans a degree or so for the gravity gradient to take that momentum back, with no propellant', () => {
+    const simulation = fresh();
+    simulation.disturb([0, 1e-4, 0]);
+    run(simulation, at, 0, 240, 2);
+    const taken = simulation.storeFill;
+    expect(taken).toBeGreaterThan(0.4);
+    let mostLean = 0;
+    let worst = 0;
+    const leanFrom = simulation.balanceAngleRad;
+    const end = run(simulation, at, 240, 3 * 5_560, 5, (t) => {
+      mostLean = Math.max(mostLean, Math.abs(offLawAngle(simulation, at(t)) - leanFrom));
+      worst = Math.max(worst, simulation.pointingErrorRad);
+    });
+    expect(simulation.storeFill).toBeLessThan(0.1);
+    expect(mostLean / DEG).toBeGreaterThan(0.3);
+    expect(mostLean / DEG).toBeLessThan(3.01);
+    expect(worst / DEG).toBeLessThan(0.15);
+    expect(simulation.propellantUsedKg).toBe(0);
+    expect(simulation.mode).toBe('holding');
+    // And it has come back upright.
+    expect(Math.abs(offLawAngle(simulation, at(end)) - leanFrom) / DEG).toBeLessThan(0.1);
   });
 
   it('fires Zvezda\'s thrusters in couples when the gyros pass four fifths full, and stops at one fifth', () => {
@@ -108,10 +131,10 @@ describe('the International Space Station on its gyros', () => {
   it('unloads on request', () => {
     const simulation = fresh();
     simulation.disturb([0, 1e-4, 0]);
-    run(simulation, at, 0, 900, 5);
+    run(simulation, at, 0, 240, 2);
     expect(simulation.storeFill).toBeGreaterThan(0.4);
     simulation.unloadNow();
-    run(simulation, at, 900, 900, 5);
+    run(simulation, at, 240, 600, 5);
     expect(simulation.storeFill).toBeLessThan(0.25);
     expect(simulation.propellantUsedKg).toBeGreaterThan(0.5);
   });
