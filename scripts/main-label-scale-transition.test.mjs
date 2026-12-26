@@ -87,7 +87,7 @@ function harness(realistic = false) {
     applyBeltVisibility:()=>calls.push(['belts']),
     focusBody:(id,immediate)=>calls.push(['focus',id,immediate]),
     timeController: { advanceLocalTime:noop, updateHud:noop }, updateModelState:noop, updateBodyRotations:noop,
-    syncAsteroidBeltInputs:noop, kuiperBeltUpdater:{update:noop}, applyMetricDisplayOffsets:noop, applyMoonAltitudeDisplay:noop, applyMoonOrbitLineDisplay:noop, faceMoonTowardEarth:noop, updateEarthSatellites:noop, refreshMoonOrbitLines:noop, updateObservedField:noop,
+    syncAsteroidBeltInputs:noop, kuiperBeltUpdater:{update:noop}, applyMetricDisplayOffsets:noop, applyMoonAltitudeDisplay:noop, applyMoonOrbitLineDisplay:noop, faceMoonTowardEarth:noop, updateEarthSatellites:noop, refreshMoonOrbitLines:noop, updateObservedField:noop, spaceWeather:{update:noop},
     model:{update:noop}, updateFollowTarget:noop, flight: undefined, viewportCamera:{applyPendingActions:noop},
     backgroundStars:{position:new THREE.Vector3()}, controls:{ target:new THREE.Vector3(), update:()=>onControls() },
     updateCameraClipPlanes:noop, refreshBodyInfoDistance:noop, refreshMoonStatus:noop, AU_KM:149597870.7,

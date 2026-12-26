@@ -1,6 +1,7 @@
 import './style.css';
 import { createFlightController } from './frontend/features/flight/flightController';
 import { createSolarRadiationController } from './frontend/features/solar/solarRadiationController';
+import { createSpaceWeather } from './frontend/features/spaceWeather/spaceWeather';
 import { createPanelController } from './frontend/app/panelController';
 import { createExplorerController } from './frontend/app/explorerController';
 import { createPlannerController } from './frontend/app/plannerController';
@@ -1618,6 +1619,13 @@ dom.togglePlay.addEventListener('click', () => {
   setPaused(!simState.paused);
 }, { signal: startup.signal });
 
+const spaceWeather = ownDisposable(createSpaceWeather({
+  disclosure: elementById<HTMLDetailsElement>('space-weather'), content: elementById('space-weather-content'),
+  earth: earthTree?.group,
+  // A running clock would leave the storm at once.
+  goTo: julianDate => { timeController.jumpTo(julianDate); setPaused(true); },
+}));
+
 const observedPfssClient = observedFieldLayer ? createObservedPfssClient({ baseUrl: backendBaseUrl }) : null;
 const observedLabelRenderer = observedFieldLayer
   ? createObservedLabelRenderer(dom.observedFieldLabel, dom.observedFieldAnnouncer, () => {
@@ -1887,6 +1895,7 @@ const frameLifecycle = createFrameLifecycle({
       else applyMoonAltitudeDisplay();
     } },
     { name: 'solar-refresh', run: () => sunCtrl.maybeRefreshPhysics() },
+    { name: 'space-weather', run: ({ timestamp }) => spaceWeather.update(simState.julianDate, timestamp) },
     { name: 'earth-terrain', run: ({ timestamp }) => terrainSession?.update(timestamp) },
     { name: 'follow', run: updateFollowTarget },
     { name: 'camera-actions', run: () => viewportCamera.applyPendingActions() },
