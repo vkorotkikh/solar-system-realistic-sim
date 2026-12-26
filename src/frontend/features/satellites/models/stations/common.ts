@@ -1,6 +1,6 @@
 import type { ReadonlyVec3 } from '../../physics/vec';
 import { box, cylinder, dish, heading, moved, sharingMass, sphere, type Heading } from '../partBuilders';
-import type { Assembly, Part, Surface } from '../spacecraftModel';
+import type { Assembly, BoxPart, Part, Surface } from '../spacecraftModel';
 
 /**
  * Pieces that more than one station uses. Everything here is written along
@@ -17,7 +17,7 @@ import type { Assembly, Part, Surface } from '../spacecraftModel';
 export const BLANKET_THICKNESS_M = 0.02;
 
 /** A thin solar panel in the plane of local X and Y, cells toward +Z. */
-export function panel(label: string, centreM: ReadonlyVec3, lengthXM: number, widthYM: number, surface: Surface = 'solar-cell'): Part {
+export function panel(label: string, centreM: ReadonlyVec3, lengthXM: number, widthYM: number, surface: Surface = 'solar-cell'): BoxPart {
   return box(label, surface, centreM, [lengthXM, widthYM, BLANKET_THICKNESS_M], { densityFactor: 0.5 });
 }
 
@@ -222,6 +222,108 @@ export function arm(label: string, boomM: number, radiusM: number, elbowDeg: num
       mount: [{ axis: 'y', deg: elbowDeg }],
       parts: [...boom('lower boom'), cylinder(`${label} hand`, 'bare-metal', 'x', [boomM + 0.5, 0, 0], 1.0, radiusM * 1.3)]
     }]
+  };
+}
+
+export interface ArmSpec {
+  /** Length of each of the two booms, m. */
+  boomM: number;
+  boomRadiusM: number;
+  /** Radius and length of a joint housing, m. */
+  jointRadiusM: number;
+  jointLengthM: number;
+  /** Radius and length of an end effector, m. */
+  effectorRadiusM: number;
+  effectorLengthM: number;
+  /** False for a limb bolted on at its shoulder, with a hand at the far end only. */
+  baseEffector?: boolean;
+  /** Joint angles of the pose it is frozen in, degrees. */
+  pose: { shoulderYaw: number; shoulderPitch: number; elbow: number; wristPitch: number; wristYaw: number };
+  surface?: Surface;
+}
+
+/** Length of an arm laid out straight, m. */
+export function armLengthM(spec: ArmSpec): number {
+  return (spec.baseEffector === false ? 1 : 2) * spec.effectorLengthM + 2 * spec.jointLengthM + 2 * spec.boomM + 10 * spec.jointRadiusM;
+}
+
+/**
+ * A robot arm of the kind the stations carry, from its base at the origin
+ * along +X: an end effector, three shoulder joints (roll, yaw, pitch), a
+ * boom, an elbow, a second boom beside the first, three wrist joints and the
+ * other end effector. Each joint is a drum across the axis it turns about;
+ * the two booms sit either side of the elbow so the arm can fold flat. It
+ * is frozen in `pose`: no joint is driven.
+ */
+export function roboticArm(label: string, spec: ArmSpec): Assembly {
+  const { boomM, boomRadiusM: b, jointRadiusM: j, jointLengthM: jl, effectorRadiusM: e, effectorLengthM: el, pose } = spec;
+  const surface = spec.surface ?? 'white-paint';
+  const offset = b + 0.02;
+  const drum = (name: string, axis: 'y' | 'z', lengthM = jl * 1.4): Part => (
+    cylinder(`${label} ${name} joint`, 'bare-metal', axis, [0, 0, 0], lengthM, j)
+  );
+  const effector = (name: string, fromX: number, way: 1 | -1): Part[] => [
+    cylinder(`${label} ${name} end effector`, surface, 'x', [fromX + (way * el) / 2, 0, 0], el, e),
+    // The open end that closes on a grapple fixture, and the camera beside it.
+    cylinder(`${label} ${name} end effector rim`, 'dark', 'x', [fromX + way * (el - 0.04), 0, 0], 0.08, e * 1.08, { areaFactor: 0 }),
+    box(`${label} ${name} camera`, 'bare-metal', [fromX + (way * el) / 2, 0, -e - 0.09], [el * 0.4, 0.16, 0.18])
+  ];
+  const boom = (name: string, side: 1 | -1): Part[] => [
+    cylinder(`${label} ${name} boom`, surface, 'x', [j + boomM / 2, side * offset, 0], boomM, b),
+    cylinder(`${label} ${name} boom collar`, 'bare-metal', 'x', [j + 0.12, side * offset, 0], 0.24, b * 1.15, { areaFactor: 0 }),
+    cylinder(`${label} ${name} boom collar`, 'bare-metal', 'x', [j + boomM - 0.12, side * offset, 0], 0.24, b * 1.15, { areaFactor: 0 })
+  ];
+  const base = spec.baseEffector === false ? 0 : el;
+  const hand: Assembly = {
+    label: `${label} wrist yaw`,
+    originM: [2 * j, 0, 0],
+    mount: [{ axis: 'z', deg: pose.wristYaw }],
+    parts: [
+      drum('wrist yaw', 'z'),
+      cylinder(`${label} wrist roll joint`, 'bare-metal', 'x', [j + jl / 2, 0, 0], jl, j),
+      ...effector('tip', j + jl, 1)
+    ]
+  };
+  const wrist: Assembly = {
+    label: `${label} wrist pitch`,
+    originM: [2 * j + boomM, 0, 0],
+    mount: [{ axis: 'y', deg: pose.wristPitch }],
+    parts: [drum('wrist pitch', 'y')],
+    children: [hand]
+  };
+  const forearm: Assembly = {
+    label: `${label} elbow`,
+    originM: [2 * j + boomM, 0, 0],
+    mount: [{ axis: 'y', deg: pose.elbow }],
+    parts: [
+      drum('elbow', 'y', 2 * offset + 2 * b),
+      box(`${label} elbow camera`, 'bare-metal', [0, 0, -j - 0.12], [0.3, 0.2, 0.24]),
+      ...boom('lower', -1)
+    ],
+    children: [wrist]
+  };
+  const upper: Assembly = {
+    label: `${label} shoulder pitch`,
+    originM: [2 * j, 0, 0],
+    mount: [{ axis: 'y', deg: pose.shoulderPitch }],
+    parts: [drum('shoulder pitch', 'y'), ...boom('upper', 1)],
+    children: [forearm]
+  };
+  const shoulder: Assembly = {
+    label: `${label} shoulder yaw`,
+    originM: [base + jl + j, 0, 0],
+    mount: [{ axis: 'z', deg: pose.shoulderYaw }],
+    parts: [drum('shoulder yaw', 'z')],
+    children: [upper]
+  };
+  return {
+    label,
+    originM: [0, 0, 0],
+    parts: [
+      ...(base > 0 ? effector('base', base, -1) : []),
+      cylinder(`${label} shoulder roll joint`, 'bare-metal', 'x', [base + jl / 2, 0, 0], jl, j)
+    ],
+    children: [shoulder]
   };
 }
 

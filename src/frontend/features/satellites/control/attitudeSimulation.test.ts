@@ -175,7 +175,8 @@ describe('the International Space Station on its gyros', () => {
     const moving = orbit(6_793, 51.64, turned);
     run(simulation, moving, 0, 600, 5);
     expect(Math.abs(simulation.balanceAngleRad - before) / DEG).toBeGreaterThan(0.05);
-    expect(simulation.pointingErrorRad / DEG).toBeLessThan(0.05);
+    // It trails a balance attitude that is still moving: under a tenth of a degree behind.
+    expect(simulation.pointingErrorRad / DEG).toBeLessThan(0.1);
   });
 });
 

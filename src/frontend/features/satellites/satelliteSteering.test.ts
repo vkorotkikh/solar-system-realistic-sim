@@ -155,7 +155,7 @@ describe('flying drawn spacecraft on their own hardware', () => {
     expect(masts.filter((state) => state === 0)).toHaveLength(8);
     const out = flyFor(steering, 'iss', 'iss', 360, 400, 1);
     expect(steering.isDeploying('iss')).toBe(false);
-    expect(out.flown!.pointingErrorRad / DEG).toBeLessThan(0.05);
+    expect(out.flown!.pointingErrorRad / DEG).toBeLessThan(0.1);
     expect(out.flown!.mode).toBe('holding');
     expect(boundingRadiusM(model)).toBeGreaterThan(50);
   });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  IDENTITY, articulate, axisRotation, driveList, everyPart, multiply, placeParts, rotate, rotateBack, trackingAngleAbout, type Mat3
+  IDENTITY, REWIND_BAND_RAD, articulate, axisRotation, driveList, edgeOnAngle, everyPart, multiply, placeParts, rotate, rotateBack,
+  trackingAngleAbout, type Mat3
 } from './assembly';
 import { assembly, box, cylinder, heading, pointed, sphere, truss } from './partBuilders';
 import {
@@ -125,12 +126,35 @@ describe('two drives in a chain', () => {
       parts: [box('radiator', 'radiator', [-5, 0, 0], [10, 3, 0.05])]
     }]);
     for (const sun of SUNS) {
+      // Within 20° of a quarter turn it swings back instead: tested below.
+      if (Math.atan2(Math.abs(sun[0]), Math.abs(sun[2])) <= REWIND_BAND_RAD) continue;
       const placed = placeParts(radiator, articulate([], radiator, { sunBody: sun }));
       const normal = facing(placed[1].rotation, 'z');
       // Square to the Sun as far as one axis allows: no component of the Sun line left in the plane the drive sweeps.
       const inPlane = normal[0] * sun[0] + normal[2] * sun[2];
       expect(Math.abs(inPlane)).toBeLessThan(1e-9);
     }
+  });
+
+  it('keeps an edge-on drive within a quarter turn of rest, swinging back through rest where it would have to flip', () => {
+    const limit = Math.PI / 2 - REWIND_BAND_RAD;
+    let last = edgeOnAngle(-Math.PI);
+    let largestStep = 0;
+    for (let i = 1; i <= 3600; i += 1) {
+      const tracking = -Math.PI + (i / 3600) * 2 * Math.PI;
+      const turn = edgeOnAngle(tracking);
+      // Never past the limit, so what it carries stays on its own side of the mount.
+      expect(Math.abs(turn)).toBeLessThanOrEqual(limit + 1e-12);
+      // And never a jump: at most a few times as fast as the Sun moves.
+      largestStep = Math.max(largestStep, Math.abs(turn - last));
+      last = turn;
+      // Outside the band it is exactly edge-on: a quarter turn from where a Sun-tracking drive would be, either way up.
+      const edge = ((tracking + Math.PI / 2) % Math.PI + Math.PI) % Math.PI;
+      const fromQuarter = Math.abs(edge - Math.PI / 2);
+      if (fromQuarter > REWIND_BAND_RAD + 1e-9) expect(Math.abs(Math.sin(turn - tracking - Math.PI / 2))).toBeLessThan(1e-9);
+    }
+    expect(largestStep).toBeLessThan(6 * ((2 * Math.PI) / 3600));
+    expect(edgeOnAngle(0)).toBeCloseTo(0, 12);
   });
 });
 
@@ -195,6 +219,8 @@ describe('deployment', () => {
     const stub = placeParts(model, [0, 0]).find((placed) => placed.source.label === 'blanket');
     expect(stub && stub.shape.shape === 'box' && stub.shape.sizeM[0]).toBeCloseTo(0.3, 12);
     expect(envelopeM(model)[0]).toBeCloseTo(13.1, 6);
+    // Measured with its drives as they stand, it is shorter by the half of the mast still stowed.
+    expect(envelopeM(model, [0, 0.5])[0]).toBeCloseTo(8.1, 6);
   });
 
   it('keeps the mass and moves the centre of mass and the inertia as the parts move', () => {
