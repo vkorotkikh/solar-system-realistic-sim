@@ -1,0 +1,101 @@
+{
+ "fieldAgainstNoaa": {
+  "reference": "NOAA geomagnetic calculator grid, January 1, 2010, 5 km above WGS84, printed to 0.1 nT, as kept by IAGA ppigrf at commit 136afe8",
+  "points": 57960,
+  "components": "north, east, down",
+  "maxDifferenceNt": 0.05,
+  "rmsDifferenceNt": 0.0289
+ },
+ "fieldAgainstPpigrf": {
+  "reference": "IAGA ppigrf at commit 136afe8 with the same IGRF14.shc: 15 places from the ground to geostationary height on 6 dates, 1957 to 2029",
+  "points": 90,
+  "maxDifferenceNt": 0.154
+ },
+ "shellMinimum": {
+  "date": "2026-12-24",
+  "heightKm": 415,
+  "igrf14": {
+   "nT": 18850,
+   "latitudeDeg": -23,
+   "longitudeDeg": -60
+  },
+  "grid": "0.25 degrees"
+ },
+ "kpAgainstGfz": {
+  "reference": "github.com/datasets/kp-index at commit b1dde8d, built from GFZ Kp_ap_since_1932.txt",
+  "intervals": 202152,
+  "different": 0
+ },
+ "fluxAgainstGfz": {
+  "reference": "GFZ nowcast file read 2026-12-26, November 27 to December 6, 2026",
+  "days": 10,
+  "different": 0
+ },
+ "fluxAgainstOlderCopies": {
+  "reference": "CelesTrak files updated 2025-07-21 and 2026-07-01",
+  "through": "2026-06-30",
+  "different": 0
+ },
+ "estimateOutsideTheRecord": {
+  "unit": "mean absolute error of daily observed F10.7, solar flux units",
+  "cuts": "every 61 days from January 1990",
+  "rows": [
+   {
+    "lead": 7,
+    "n": 222,
+    "estimate": 16,
+    "holdLast81Days": 14.6,
+    "recordMean": 41.2
+   },
+   {
+    "lead": 30,
+    "n": 221,
+    "estimate": 17.9,
+    "holdLast81Days": 16.3,
+    "recordMean": 40.9
+   },
+   {
+    "lead": 90,
+    "n": 220,
+    "estimate": 20,
+    "holdLast81Days": 18.3,
+    "recordMean": 40.9
+   },
+   {
+    "lead": 180,
+    "n": 219,
+    "estimate": 23.2,
+    "holdLast81Days": 22.8,
+    "recordMean": 43.8
+   },
+   {
+    "lead": 365,
+    "n": 216,
+    "estimate": 23.1,
+    "holdLast81Days": 25.9,
+    "recordMean": 40.5
+   },
+   {
+    "lead": 730,
+    "n": 210,
+    "estimate": 25.1,
+    "holdLast81Days": 38.7,
+    "recordMean": 40
+   },
+   {
+    "lead": 1460,
+    "n": 198,
+    "estimate": 24.9,
+    "holdLast81Days": 61.1,
+    "recordMean": 40.5
+   },
+   {
+    "lead": 3650,
+    "n": 162,
+    "estimate": 26,
+    "holdLast81Days": 31.8,
+    "recordMean": 40.5
+   }
+  ]
+ }
+}

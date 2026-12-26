@@ -1,6 +1,6 @@
 ---
 title: records index
-updated: 2026-12-18
+updated: 2026-12-26
 target: bbfbb27
 status: final
 ---
@@ -9,6 +9,7 @@ status: final
 
 One line per record, newest first. Format: `- YYYY-MM-DD · kind · [title](path) · target <sha>`.
 
+- 2026-12-26 · audits · [Measured storms and the IGRF-14 field](audits/2026-12-26-space-weather-and-igrf-14.md) · target a9509b3
 - 2026-12-17 · audits · [Solar surface and eruption review](audits/2026-12-17-sun-model-cf6935d.md) · target cf6935d
 
 ## Archive pointers

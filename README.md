@@ -420,6 +420,8 @@ records the runtime owners.
 │   │   │   ├── solar/                         # Sun visuals, flares, magnetics, corona, GW visualization,
 │   │   │   │   │                              #   observation textures, feature blending, solar physics client;
 │   │   │   │   │                              #   solarProminences.ts and solarWind.ts are retained, not wired
+│   │   │   ├── geomagnetism/                  # IGRF-14 field evaluator and the field strength shell
+│   │   │   ├── spaceWeather/                  # Measured storm record since 1957 and its panel
 │   │   │   ├── superluminal-modeling/         # SMBH/AGN shockwave engine,
 │   │   │   │   │                              #   propagation, warp slipstream visuals
 │   │   │   ├── planner/                       # Trip assistant: prompt box, agent client, action
@@ -571,6 +573,10 @@ Select **Board Arsia** during flight. These local links start a new flight in th
 - **Asteroid belt** (on by default): the asteroids and a band shaded by their orbit-averaged density
 - **Kuiper belt** (on by default): a modelled population, apart from eight named objects
 - **Earth satellites** (off by default): downloads current orbits from CelesTrak when switched on
+
+### Space weather
+
+Pick a storm to jump to it, with Kp, ap and solar radio flux measured on every day from October 1957 to December 6, 2026. Later dates show typical values and say so. **Field strength around Earth** draws the IGRF-14 magnetic field 415 km up, with its weak spot over South America. The readings do not drive the Sun or the satellites yet. See [space weather and Earth's magnetic field](docs/space-weather-and-magnetic-field.md) for accuracy, sources and how other features can read both.
 
 ### Moon quick views
 
@@ -903,6 +909,8 @@ Provenance does not itself establish redistribution permission; see `NOTICE.md`.
 | Planet appearance | Procedural maps elsewhere and Mars quadtree terrain; former unused photographic files retired |
 | Catalog stars and Gaia enrichment | Retained offline/dormant modules; no default catalog-star rendering |
 | Earth clouds / satellite elements | Fixed NASA Blue Marble cloud map; the retained live GIBS pipeline is not activated; CelesTrak fetched when the satellites switch is on |
+| Storm record | Kp from GFZ Potsdam (CC BY 4.0) and 10.7 cm flux from Penticton, compiled by CelesTrak; packed by `scripts/build_space_weather.py` |
+| Earth's magnetic field | IGRF-14 coefficients from IAGA (CC BY 4.0), 1900–2030 |
 | Solar observation context | SDO/AIA via Helioviewer, NOAA SWPC and SILSO; source-specific terms apply |
 
 The [distribution policy](docs/distribution-policy.md) covers noncommercial
