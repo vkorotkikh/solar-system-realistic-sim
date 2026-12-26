@@ -5,7 +5,7 @@ import { spacecraftModelFor } from './models/spacecraftCatalog';
 import { buildSpacecraftMesh, createSpacecraftMaterials, type SpacecraftMesh } from './models/spacecraftMesh';
 import { boundingRadiusM, type SpacecraftModel } from './models/spacecraftModel';
 import { SatelliteSteering } from './satelliteSteering';
-import { createSpacecraftPose, pickModelsToShow, spacecraftPose, type ModelCandidate } from './spacecraftPose';
+import { createSpacecraftPose, driveStatesFor, pickModelsToShow, spacecraftPose, type ModelCandidate } from './spacecraftPose';
 
 /** A model is drawn once the sphere around it is at least this many pixels in radius. */
 const MIN_RADIUS_PX = 4;
@@ -13,10 +13,30 @@ const MIN_RADIUS_PX = 4;
 const MAX_MODELS = 24;
 /** Built models kept for reuse while out of view. */
 const MAX_CACHED = 48;
+/**
+ * Three levels of detail, by the radius on screen of the sphere round the
+ * spacecraft, pixels. A model that has a plain stand-in is drawn as the
+ * stand-in while it is small, and as itself from `FULL_FROM_PX`; its fine
+ * parts are added from `FINE_FROM_PX`. Each step back happens a little
+ * lower than the step up, so a model on the line does not flicker.
+ */
+const FULL_FROM_PX = 80;
+const STAND_IN_BELOW_PX = 60;
+const FINE_FROM_PX = 320;
+const FINE_BELOW_PX = 260;
+
+/** How a spacecraft is being drawn. */
+export type DrawnDetail = 'stand-in' | 'model' | 'fine';
 
 interface Shown {
   id: string;
-  mesh: SpacecraftMesh;
+  /** The model itself, built the first time it is wanted. */
+  mesh: SpacecraftMesh | null;
+  /** Its plain stand-in, for a model that has one. */
+  standIn: SpacecraftMesh | null;
+  detail: DrawnDetail;
+  /** The drive states it was last drawn with, in the full model's drive order. */
+  driveStates: number[];
 }
 
 interface Described {
@@ -39,8 +59,14 @@ export interface SatelliteModelLayer {
    * keeps to its steering law.
    */
   readonly steering: SatelliteSteering;
+  /** The record whose hull is drawn open, its outer skin left off to show what is inside; -1 for none. */
+  openIndex: number;
   /** The spacecraft model that stands for a record of the system. */
   modelOf(index: number): SpacecraftModel;
+  /** How a record is drawn now, or null while it is a dot. */
+  detailOf(index: number): DrawnDetail | null;
+  /** The drive states a record's model was last drawn with, or null while it is a dot. */
+  driveStatesOf(index: number): readonly number[] | null;
   /** Radius, in the layer's AU, of the sphere that bounds a record's model as drawn. */
   displayRadiusAu(index: number): number;
   /** Place, turn and light the models near the eye. Call after the system's own update. */
@@ -79,6 +105,9 @@ export function createSatelliteModelLayer(system: OrbitalSatelliteSystem): Satel
   let visibleNow = new Set<number>();
   let nearestForegroundAu = Infinity;
   let sizeFactor = 1;
+  let openIndex = -1;
+  const standInStates: number[] = [];
+  const apparent = new Map<number, number>();
 
   function describe(index: number): Described {
     const record = system.satellites[index];
@@ -99,18 +128,20 @@ export function createSatelliteModelLayer(system: OrbitalSatelliteSystem): Satel
 
   function hide(index: number): void {
     const shown = built.get(index);
-    if (shown) shown.mesh.root.visible = false;
+    if (shown?.mesh) shown.mesh.root.visible = false;
+    if (shown?.standIn) shown.standIn.root.visible = false;
     system.setMarkerHidden(index, false);
   }
 
   function discard(index: number): void {
     const shown = built.get(index);
     if (!shown) return;
-    shown.mesh.dispose();
+    shown.mesh?.dispose();
+    shown.standIn?.dispose();
     built.delete(index);
   }
 
-  function meshFor(index: number): SpacecraftMesh {
+  function shownFor(index: number): Shown {
     const record = system.satellites[index];
     let shown = built.get(index);
     if (shown && shown.id !== record.id) {
@@ -118,10 +149,31 @@ export function createSatelliteModelLayer(system: OrbitalSatelliteSystem): Satel
       shown = undefined;
     }
     if (!shown) {
-      shown = { id: record.id, mesh: buildSpacecraftMesh(describe(index).model, materials) };
-      group.add(shown.mesh.root);
+      shown = { id: record.id, mesh: null, standIn: null, detail: 'model', driveStates: [] };
       built.set(index, shown);
     }
+    return shown;
+  }
+
+  /** Pick the level of detail for a radius on screen, and return the mesh to draw, building it if this is its first use. */
+  function meshAt(shown: Shown, model: SpacecraftModel, radiusPx: number, first: boolean): SpacecraftMesh {
+    const wasStandIn = shown.detail === 'stand-in';
+    const standIn = Boolean(model.distant) && radiusPx < (first || wasStandIn ? FULL_FROM_PX : STAND_IN_BELOW_PX);
+    const fine = !standIn && radiusPx >= (shown.detail === 'fine' ? FINE_BELOW_PX : FINE_FROM_PX);
+    shown.detail = standIn ? 'stand-in' : fine ? 'fine' : 'model';
+    if (standIn) {
+      if (!shown.standIn) {
+        shown.standIn = buildSpacecraftMesh(model.distant as SpacecraftModel, materials);
+        group.add(shown.standIn.root);
+      }
+      if (shown.mesh) shown.mesh.root.visible = false;
+      return shown.standIn;
+    }
+    if (!shown.mesh) {
+      shown.mesh = buildSpacecraftMesh(model, materials);
+      group.add(shown.mesh.root);
+    }
+    if (shown.standIn) shown.standIn.root.visible = false;
     return shown.mesh;
   }
 
@@ -143,7 +195,11 @@ export function createSatelliteModelLayer(system: OrbitalSatelliteSystem): Satel
       sizeFactor = value;
     },
     steering,
+    get openIndex() { return openIndex; },
+    set openIndex(value: number) { openIndex = value; },
     modelOf: (index) => describe(index).model,
+    detailOf: (index) => (visibleNow.has(index) ? built.get(index)?.detail ?? null : null),
+    driveStatesOf: (index) => (visibleNow.has(index) ? built.get(index)?.driveStates ?? null : null),
     displayRadiusAu: (index) => describe(index).radiusM * metresToAu(),
 
     update(jd, camera, viewportHeight, followedIndex) {
@@ -162,12 +218,16 @@ export function createSatelliteModelLayer(system: OrbitalSatelliteSystem): Satel
       const positions = system.currentPositionsAu;
 
       const candidates: ModelCandidate[] = [];
+      apparent.clear();
       for (let index = 0; index < count; index += 1) {
         if (system.isRetired(index)) continue;
         const base = index * 3;
         const distance = Math.hypot(positions[base] - eye.x, positions[base + 1] - eye.y, positions[base + 2] - eye.z);
         const apparentRadiusPx = (describe(index).radiusM * toAu * focalPx) / Math.max(distance, 1e-30);
-        if (apparentRadiusPx >= MIN_RADIUS_PX || index === followedIndex) candidates.push({ index, apparentRadiusPx });
+        if (apparentRadiusPx >= MIN_RADIUS_PX || index === followedIndex) {
+          candidates.push({ index, apparentRadiusPx });
+          apparent.set(index, apparentRadiusPx);
+        }
       }
       const followable = followedIndex >= 0 && followedIndex < count && !system.isRetired(followedIndex);
       const chosen = pickModelsToShow(candidates, followable ? followedIndex : -1, MAX_MODELS, MIN_RADIUS_PX);
@@ -178,10 +238,12 @@ export function createSatelliteModelLayer(system: OrbitalSatelliteSystem): Satel
       flownNow.clear();
       for (const index of chosen) {
         const { model, radiusM, seed } = describe(index);
-        const mesh = meshFor(index);
+        const shown = shownFor(index);
+        const mesh = meshAt(shown, model, apparent.get(index) ?? 0, !visibleNow.has(index));
         const base = index * 3;
         const { id } = system.satellites[index];
-        spacecraftPose(pose, model, system.meanElementsAt(index, jd), jd, seed, steering.deployment(id, jd));
+        const deployment = steering.deployment(id, jd);
+        spacecraftPose(pose, model, system.meanElementsAt(index, jd), jd, seed, deployment);
         // Its own hardware turns it from here; a clock moving too fast to follow leaves it on the steering law.
         const flown = steering.fly(id, model, seed, pose, jd);
         flownNow.add(id);
@@ -190,7 +252,11 @@ export function createSatelliteModelLayer(system: OrbitalSatelliteSystem): Satel
         mesh.root.scale.setScalar(toAu);
         basis.makeBasis(x.fromArray(pose.xEcliptic), y.fromArray(pose.yEcliptic), z.fromArray(pose.zEcliptic));
         mesh.root.quaternion.setFromRotationMatrix(basis);
-        mesh.setDriveStates(pose.driveStates);
+        shown.driveStates.length = 0;
+        for (const state of pose.driveStates) shown.driveStates.push(state);
+        mesh.setDriveStates(shown.detail === 'stand-in'
+          ? driveStatesFor(standInStates, pose, model.distant as SpacecraftModel, deployment) : pose.driveStates);
+        mesh.setDetail({ fine: shown.detail === 'fine', open: index === openIndex });
         mesh.setSunlit(pose.illumination >= 0.5);
         mesh.setThrusters(flown ? flown.thrusters : null, flown?.thrusterDuty);
         system.setMarkerHidden(index, true);

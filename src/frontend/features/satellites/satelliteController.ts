@@ -9,12 +9,13 @@ import { controlHardwareFor } from './control/controlHardware';
 import { elementsAfterDeltaV } from './control/maneuver';
 import { governmentProgramFor, ownerLine } from './fleet/governmentPrograms';
 import { MIR_ID, mirOrbitAt } from './mirOrbit';
-import { spacecraftProperties, type SpacecraftModel } from './models/spacecraftModel';
+import { everyPart } from './models/assembly';
+import { envelopeM, spacecraftProperties, type SpacecraftModel } from './models/spacecraftModel';
 import { SPACE_WEATHER_HIGH, SPACE_WEATHER_LOW, SPACE_WEATHER_MODERATE, type SpaceWeather } from './physics/atmosphere';
 import type { Vec3 } from './physics/vec';
 import { canDeploy, controlReadout } from './satelliteControlReadout';
 import { SatelliteDriftEngine } from './satelliteDrift';
-import { createSatelliteModelLayer, type SatelliteModelLayer } from './satelliteModelLayer';
+import { createSatelliteModelLayer, type DrawnDetail, type SatelliteModelLayer } from './satelliteModelLayer';
 import {
   formatAcceleration, formatAxisRate, observedAxisRateKmPerDay, SatelliteTelemetryModel
 } from './satelliteTelemetry';
@@ -83,6 +84,7 @@ export function createSatelliteController(options: Options) {
   const size = element<HTMLSelectElement>('satellite-model-size');
   const showMir = element<HTMLInputElement>('satellite-show-mir');
   const showAll = element<HTMLInputElement>('satellite-show-all');
+  const openHull = element<HTMLInputElement>('satellite-open-hull');
   const knockButton = element<HTMLButtonElement>('satellite-knock');
   const turnButton = element<HTMLButtonElement>('satellite-turn');
   const unloadButton = element<HTMLButtonElement>('satellite-unload');
@@ -457,15 +459,48 @@ export function createSatelliteController(options: Options) {
     text('satellite-assumptions', `${record.name} is drawn and weighed as: ${model.name}. ${model.massBasis}. ${model.assumptions}${orbitNote}`);
   }
 
+  /** Models that have an outer skin to leave off: the hull of the rest cannot be opened. */
+  const hasSkin = new WeakMap<SpacecraftModel, boolean>();
+
+  const DRAWN_AS: Record<DrawnDetail, string> = {
+    'stand-in': 'A plain stand-in, while it is small on screen',
+    model: 'The full model',
+    fine: 'The full model with its fine detail'
+  };
+
+  /** The size of the model as its drives stand now, how it is being drawn, and whether its hull can be opened. */
+  function describeDrawing(models: SatelliteModelLayer, model: SpacecraftModel) {
+    const states = models.driveStatesOf(selected);
+    const [x, y, z] = envelopeM(model, states ?? []);
+    const metres = (value: number) => (value >= 10 ? whole.format(value) : tenth.format(value));
+    text('satellite-size', `${metres(x)} × ${metres(y)} × ${metres(z)} m along its own x, y and z`
+      + (states?.length ? ', as its arrays stand now' : ''));
+    const detail = models.detailOf(selected);
+    text('satellite-detail', detail ? DRAWN_AS[detail] : 'A dot: too small on screen for its model');
+    let skinned = hasSkin.get(model);
+    if (skinned === undefined) {
+      skinned = everyPart(model).some((part) => part.skin);
+      hasSkin.set(model, skinned);
+    }
+    openHull.disabled = !skinned;
+    if (!skinned && openHull.checked) openHull.checked = false;
+    text('satellite-open-hull-note', skinned
+      ? 'Leaves off the outer panels and blankets to show the tanks, wheels and equipment inside.'
+      : 'This model is not built down to what is inside its hull.');
+    models.openIndex = openHull.checked ? selected : -1;
+  }
+
   function writeReadout(current: OrbitalSatelliteSystem, models: SatelliteModelLayer, jd: number) {
     const record = current.satellites[selected];
     if (!record) {
       readout.hidden = true;
+      models.openIndex = -1;
       return;
     }
     readout.hidden = false;
     const model = models.modelOf(selected);
     describeModel(model, record, jd);
+    describeDrawing(models, model);
     if (decayed.has(selected)) {
       for (const id of ['altitude', 'speed', 'period', 'apsides', 'inclination', 'light', 'density', 'decay']) text('satellite-' + id, 'Re-entered');
       return;
@@ -565,6 +600,7 @@ export function createSatelliteController(options: Options) {
   }, { signal });
   showMir.addEventListener('change', () => { lastReadoutMs = Number.NEGATIVE_INFINITY; }, { signal });
   showAll.addEventListener('change', () => { lastReadoutMs = Number.NEGATIVE_INFINITY; }, { signal });
+  openHull.addEventListener('change', () => { lastReadoutMs = Number.NEGATIVE_INFINITY; }, { signal });
   knockButton.addEventListener('click', () => {
     const { id } = steered();
     if (id) layer?.steering.knock(id);

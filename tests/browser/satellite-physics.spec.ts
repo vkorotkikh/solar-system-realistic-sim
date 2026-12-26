@@ -76,6 +76,12 @@ test('the satellite panel reads out the forces, follows a 3D model and hands the
   await expect(page.locator('#satellite-knock')).toBeDisabled();
   await expect(page.locator('#satellite-deployment')).toBeEnabled();
 
+  // Its size is measured from the model. As a dot it has no level of detail, and the station has no hull to open.
+  await expect(page.locator('#satellite-size')).toHaveText('59 × 109 × 73 m along its own x, y and z');
+  await expect(page.locator('#satellite-detail')).toHaveText('A dot: too small on screen for its model');
+  await expect(page.locator('#satellite-open-hull')).toBeDisabled();
+  await expect(page.locator('#satellite-open-hull-note')).toHaveText('This model is not built down to what is inside its hull.');
+
   // The geostationary belt: no air at all.
   await page.locator('#satellite-select').selectOption({ label: 'GOES-16 (fallback)' });
   await expect(page.locator('#satellite-owner')).toHaveText('Owner: NOAA, with NASA (United States) · civil government · GOES-R series');
@@ -110,6 +116,10 @@ test('the satellite panel reads out the forces, follows a 3D model and hands the
   // The model drawn is flown by its gyros, unless a slow frame has carried the clock too far for them to follow.
   await expect(page.locator('#satellite-control-mode'))
     .toHaveText(/^(Holding its attitude|On its steering law: the clock is too fast to follow its dynamics)$/, slow);
+  // Drawn, it says at which level of detail, and its size follows its arrays and radiators as they turn.
+  await expect(page.locator('#satellite-detail'))
+    .toHaveText(/^(A plain stand-in, while it is small on screen|The full model|The full model with its fine detail)$/, slow);
+  await expect(page.locator('#satellite-size')).toHaveText(/^\d+ × \d+ × \d+ m along its own x, y and z, as its arrays stand now$/, slow);
 
   await page.locator('#satellite-orbit-model').selectOption('drift');
   await expectMessage(page, errors, 'Free drift began on ');
