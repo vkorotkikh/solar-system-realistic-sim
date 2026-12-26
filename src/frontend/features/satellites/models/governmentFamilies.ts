@@ -75,26 +75,6 @@ const deckDish = (label: string, xM: number, yM: number, deckZM: number, radiusM
 
 // ── Weather, in the geostationary belt ──────────────────────────────────────
 
-function goesN(): SpacecraftModel {
-  return craft({
-    id: 'goes-n', name: 'GOES-N series (GOES-13 to 15)', kind: 'weather', massKg: 3_133, massBasis: 'at launch',
-    sources: [FAMILY_PAGE.goesNKit, FAMILY_PAGE.goesNSheet],
-    assumptions: 'Published: 3,133 kg at launch, a body 4.2 m by 1.88 m, one solar wing reaching 8.4 m from the body, and an '
-      + '8.5 m magnetometer boom. The same sheet gives the panel as 8.2 m on a yoke of 2.3 × 1.8 m, which does not add up to '
-      + '8.4 m; the 8.4 m is kept. The wing is drawn as a yoke and two hinged panels so that it can fold; its 2.6 m breadth, '
-      + 'where the boom points and the instrument layout are representative.',
-    parts: [
-      box('body', 'gold-foil', [0, 0, 0], [1.88, 1.88, 4.2]),
-      box('imager', 'silver-foil', [0.35, 0, 2.4], [0.9, 1.3, 0.6]),
-      box('sounder', 'silver-foil', [-0.55, 0, 2.35], [0.7, 1.2, 0.5]),
-      deckDish('downlink antenna', 0, -0.6, 2.1, 0.35),
-      cylinder('apogee engine nozzle', 'dark', 'z', [0, 0, -2.3], 0.4, 0.18, { endRadiusM: 0.32, hollow: true, openEnded: true }),
-      cylinder('magnetometer boom', 'bare-metal', 'y', [0, 5.19, -1.6], 8.5, 0.03)
-    ],
-    halfWidthM: 0.94, wing: { lengthM: 8.4, widthM: 2.6, panels: 2, yokeM: 1.8 }, wingSides: [-1]
-  });
-}
-
 function himawari(): SpacecraftModel {
   return craft({
     id: 'himawari', name: 'Himawari-8 and -9', kind: 'weather', massKg: 3_500, massBasis: 'at launch (about 1,300 kg dry)',
@@ -705,7 +685,7 @@ function alos2(): SpacecraftModel {
 
 /** Catalogue builders for the government design families, in the order they are listed. */
 export const GOVERNMENT_FAMILY_BUILDERS: readonly (() => SpacecraftModel)[] = [
-  goesN, himawari, meteosatThirdGeneration, fengyun2, fengyun4, elektroL, insat3d,
+  himawari, meteosatThirdGeneration, fengyun2, fengyun4, elektroL, insat3d,
   noaaPoes, metop, dmsp, fengyun3, meteorM,
   glonassK, beidou3Geo, qzss, navic,
   tdrsFirstGeneration, widebandGlobalSatcom, advancedEhf, mobileUserObjectiveSystem, milstar, sbirsGeo, defenseSupportProgram,

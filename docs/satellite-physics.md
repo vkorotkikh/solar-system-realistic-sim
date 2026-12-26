@@ -213,7 +213,7 @@ sizes are published and which are representative.
 
 | Family | Mass | Size drawn, m (flight × across × Earthward) | Parts | Folding | Steering hardware |
 |---|---|---|---|---|---|
-| GOES-N series (GOES-13 to 15) | 3,133 kg | 2.6 × 18.8 × 5.2 | 10 | 3 hinges | counts and thrusts published |
+| GOES-N series (GOES-13 to 15) | 1,546 kg dry | 2.9 × 15.0 × 9.1 | 220 | 2 hinges | published; [built down to its inside](#satellites-built-down-to-their-inside) |
 | Himawari-8 and -9 | 3,500 kg | 2.5 × 8.0 × 4.3 | 9 | 3 hinges | sized for the body |
 | Meteosat Third Generation | 3,800 kg | 2.3 × 11.6 × 6.4 | 12 | 6 hinges | counts and thrusts published |
 | Fengyun-2 | 680 kg | 2.1 × 2.1 × 4.5 | 3 | spins | none: spin-stabilised |
@@ -379,6 +379,7 @@ from where it sits.
 |---|---|---|---|---|---|---|
 | GOES-R series | 346 | 7 | 28 | 16,280 | 31 | 6 |
 | Hubble Space Telescope | 263 | 1 | 19 | 14,148 | none | 4 |
+| GOES-N series | 220 | 3 | 25 | 13,312 | 13 | 4 |
 
 - **GOES-R series** (GOES-16 to GOES-19). Body axes as in the GOES-R Series
   Data Book: +X east, +Y south, +Z to the Earth. Published and modelled: 6.13 m
@@ -467,6 +468,54 @@ from where it sits.
   the model within 2 % of each; before that it was 8 to 9 % high across the
   line of sight.
 
+- **GOES-N series** (GOES-13, 14 and 15). Body axes as the simulator flies a
+  geostationary satellite: +X east, +Y south, +Z to the Earth. The GOES N
+  Data Book has +X west and +Y north; its figures are turned half a turn
+  about Z. Published and modelled: 1,545.7 kg dry; 2.9 m deep, 9.1 m from the
+  Imager's port to the tip of the magnetometer boom, and 8.4 m from the tip
+  of the solar array to the far radiator, of which 6.0 m is array; a box of
+  panels on corner posts with a cruciform and a thrust tube; radiator panels
+  north and south under mirror tiles; four spherical tanks of 367.8 litres,
+  two of fuel and two of oxidiser, and two helium tanks of 42.6 litres; one
+  490 N engine at the aft centre and twelve 9.25 N thrusters at the corner
+  posts the propulsion schematic names for them, four firing north, four
+  aft, two east and two west; four reaction wheels of 75 N·m·s and 0.2 N·m
+  outside the aft corners; the optical bench on the Earth-facing panel with
+  the Imager and the Sounder (apertures of 31.1 cm), three star trackers
+  and the inertial unit; one wing on the south side, a yoke panel of 2.311
+  by 1.832 m and a main panel of 2.705 by 3.868 m, the yoke swinging out a
+  quarter turn and the main panel opening half a turn; the solar X-ray
+  imager on a platform on the yoke; the battery in three packs aft of the
+  bus; the 8.5 m boom with two sensors 0.8 m apart; the antennas on the
+  Earth-facing panel and the omni antenna on two tubes aft. Representative:
+  the bus's north-south width (2.4 m: the 8.4 m less the 6.0 m of array) and
+  how the published 4.2 m of length is shared between engine, box and
+  instruments; where the tanks stand and which are fuel; each thruster's
+  height on its post; the wheels' cant; the instruments' shapes; the way the
+  boom leans (aft and north, at the angle that gives the 9.1 m); the boxes.
+
+  **No thruster fires south or toward the Earth**, where the wing and the
+  instruments are. So the east and west thrusters turn the satellite about Z
+  as a couple, but about its other two axes any thruster torque comes with a
+  push. Taking a knock of 120 N·m·s about one of those axes back off the
+  wheels costs 30 to 55 g of propellant and changes the speed by 3.5 to
+  6 cm/s; about Z it changes it by under 3 mm/s.
+
+  | Subsystem | kg |
+  |---|---|
+  | Structure | 300 |
+  | Propulsion, dry | 130 |
+  | Attitude control | 90 |
+  | Power | 215 |
+  | Thermal | 70 |
+  | Payload | 420 |
+  | Communications | 110 |
+  | Data handling and other electronics | 210.7 |
+  | Dry total (published) | 1,545.7 |
+
+  The split between subsystems is representative; only the total is
+  published.
+
 ## Attitude control
 
 Code: [`control/`](../src/frontend/features/satellites/control/).
@@ -537,8 +586,9 @@ and in the panel:
 | GPS III | thrusters of 22 N and 0.9 N; masses | how many of each thruster; wheels; propellant left on station |
 | Galileo | 8 thrusters of 1 N | wheels, torquers, propellant |
 | GOES-R | 6 reaction wheels of up to 75 N·m·s at the base in two clusters (another NASA paper gives 160); a 450 N engine, ten 22 N thrusters, sixteen of 90 mN on the north, east and west panels, four arcjets of 225 mN on the north; masses | wheel torque (0.4 N·m) and cant; where the 22 N thrusters sit and every cant angle; specific impulses but the arcjets'; propellant left on station; the push east of 0.35 N |
+| GOES-N | 4 reaction wheels of 75 N·m·s and 0.2 N·m outside the aft corners; a 490 N engine and twelve 9.25 N thrusters named by corner post (four fire north, four aft, two east, two west); no magnetic torquers; 1,545.7 kg dry | wheel cant; the height of each thruster on its post; specific impulses; propellant left on station (250 kg) |
 | Suomi NPP, Sentinel-2, Landsat 8 | wheel, torquer and thruster counts, thruster sizes, propellant for the last two | wheel momentum and torque; torquer moments; thruster positions |
-| GOES-N, Meteosat Third Generation, Landsat 7, Sentinel-3, SWOT, TESS, ALOS-2 | the number of reaction wheels; thruster counts and thrusts, except for ALOS-2; propellant for Landsat 7 and Sentinel-3 | wheel momentum and torque, sized to turn the body at half a degree a second; torquer moments; thruster positions |
+| Meteosat Third Generation, Landsat 7, Sentinel-3, SWOT, TESS, ALOS-2 | the number of reaction wheels; thruster counts and thrusts, except for ALOS-2; propellant for Landsat 7 and Sentinel-3 | wheel momentum and torque, sized to turn the body at half a degree a second; torquer moments; thruster positions |
 | INSAT-3D, NavIC, ICESat-2 | thruster counts and thrusts | the wheels, sized the same way; thruster positions; propellant |
 | Every other steered model | nothing | wheels and thrusters sized to its inertia |
 

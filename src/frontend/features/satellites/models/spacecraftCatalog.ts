@@ -6,6 +6,7 @@ import type { ArrayJoint, AttitudeMode, Part, SpacecraftKind, SpacecraftModel, S
 import { internationalSpaceStation } from './stations/iss';
 import { mir } from './stations/mir';
 import { tiangong } from './stations/tiangong';
+import { goesNSeries } from './detailed/goesN';
 import { goesRSeries } from './detailed/goesR';
 import { hubbleSpaceTelescope } from './detailed/hubble';
 
@@ -612,6 +613,7 @@ const BUILDERS: readonly (() => SpacecraftModel)[] = [
   }),
   geostationaryComsat,
   goesRSeries,
+  goesNSeries,
   geostationaryWeather,
   meteosatSecondGeneration,
   trackingAndDataRelay,

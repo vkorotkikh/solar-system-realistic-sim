@@ -81,7 +81,9 @@ describe('spacecraft catalogue', () => {
   // The figures below are the published ones cited in governmentFamilies.ts, in x, y, z order.
   it('reproduces the published sizes of the government families', () => {
     const size = (id: string) => envelopeM(spacecraftModelById(id));
-    expect(size('goes-n')[1]).toBeCloseTo(1.88 + 8.4 + 8.5, 6); // body, wing to its tip, magnetometer boom
+    // GOES N Data Book: 2.9 m deep, and 9.1 m from the Imager's port to the tip of the magnetometer boom.
+    expect(size('goes-n')[0]).toBeCloseTo(2.9, 6);
+    expect(size('goes-n')[2]).toBeCloseTo(9.1, 2);
     expect(size('himawari')[1]).toBeCloseTo(8, 6); // JMA: about 8 m with its solar panel
     expect(size('fengyun-2').map((v) => Number(v.toFixed(2)))).toEqual([2.1, 2.1, 4.5]);
     expect(size('noaa-poes')[0]).toBeCloseTo(4.19, 6);

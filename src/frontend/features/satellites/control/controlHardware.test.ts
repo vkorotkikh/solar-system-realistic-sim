@@ -105,7 +105,10 @@ describe('steering hardware', () => {
     expect(Math.max(...goes.thrusters.map((thruster) => Math.abs(thruster.positionM[1])))).toBeLessThan(3);
   });
 
-  it('can turn every steered body about any axis without pushing it', () => {
+  it('can turn every steered body about any axis without pushing it, but for GOES-N about two of its axes', () => {
+    // GOES-N's twelve thrusters are published by the way they fire: north, aft, east and west. None fires south or to the
+    // Earth, so about its east-west and north-south axes no two of them make a couple, and a turn comes with a push.
+    const pushed: Record<string, readonly number[]> = { 'goes-n': [0, 1] };
     for (const model of allSpacecraftModels()) {
       const hardware = controlHardwareFor(model);
       if (!hardware || hardware.thrusters.length === 0) continue;
@@ -119,6 +122,13 @@ describe('steering hardware', () => {
         const torque: Vec3 = [0, 0, 0];
         thrusterOutput(force, torque, effects, levels);
         const along = torque[0] * axis[0] + torque[1] * axis[1] + torque[2] * axis[2];
+        if (pushed[model.id]?.includes(axis.findIndex((value) => value !== 0))) {
+          // It still turns the right way, weighed against the push that comes with it.
+          expect(along / (largest * 0.05)).toBeGreaterThan(0.05);
+          expect(along / (largest * 0.05)).toBeLessThan(0.5);
+          expect(Math.hypot(...force)).toBeGreaterThan(0.05);
+          continue;
+        }
         expect(`${model.id} ${axis}: ${(along / (largest * 0.05)).toFixed(1)}`).toBe(`${model.id} ${axis}: 1.0`);
       }
     }

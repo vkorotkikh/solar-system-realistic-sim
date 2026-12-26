@@ -79,6 +79,7 @@ const SOURCE = {
   galileo: 'https://www.eoportal.org/satellite-missions/galileo-foc',
   goesR: 'https://www.eoportal.org/satellite-missions/goes-r',
   goesRDataBook: 'https://www.ospo.noaa.gov/resources/documents/GOES-RSeriesDataBook.pdf',
+  goesNDataBook: 'https://cimss.ssec.wisc.edu/goes/databooks/148080main_GOES-N_Databook_with_Copyright.pdf',
   goesRThrusters: 'https://ntrs.nasa.gov/citations/20170004851',
   goesRWheels: 'https://ntrs.nasa.gov/citations/20150023580',
   suomiNpp: 'https://www.eoportal.org/satellite-missions/suomi-npp',
@@ -354,10 +355,20 @@ const BY_MODEL: Record<string, Builder> = {
     torquerAm2: estimated(300),
     propellantKg: published(386)
   }),
-  'goes-n': (model) => familyHardware(model, {
-    sources: [FAMILY_PAGE.goesNKit],
-    published: 'four reaction wheels, twelve thrusters of 2 lb (8.9 N) and a 490 N apogee engine',
-    wheels: 4, wheelsPublished: true, thrustN: 8.9, thrustPublished: true
+  'goes-n': () => ({
+    sources: [SOURCE.goesNDataBook, FAMILY_PAGE.goesNKit],
+    basis: 'Published: four reaction wheels of 75 N m s and 0.2 N m outside the aft corners, all four in use; one 490 N '
+      + 'apogee engine and twelve 9.25 N thrusters named by corner post, four firing north, four aft, two east and two '
+      + 'west; no magnetic torquers; 1,545.7 kg dry and about 1,800 kg at the start of life on station. Estimated: the '
+      + 'wheels\' cant, the height of each thruster on its post, each specific impulse (285 s, and 312 s for the engine), '
+      + 'and the propellant left on station (250 kg, the difference of those two masses). The thrusters and wheels act '
+      + 'from where the model draws them. No thruster fires south or toward the Earth, so unloading the wheels about '
+      + 'the east-west or north-south axis always leaves a small push.',
+    momentum: { kind: 'wheels', count: 4, layout: 'pyramid', momentumNms: published(75), torqueNm: published(0.2) },
+    // Taken from the model's fittings: each fires from its drawn nozzle. The two that fire west push it east.
+    thrusters: [],
+    reboostThrustN: published(18.5),
+    propellantKg: estimated(250)
   }),
   'meteosat-third-generation': (model) => familyHardware(model, {
     sources: [FAMILY_PAGE.mtgFlight],
