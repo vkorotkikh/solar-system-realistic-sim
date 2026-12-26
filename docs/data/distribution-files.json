@@ -8600,6 +8600,15 @@
         "d3-celestial-stars"
       ],
       "releaseClass": "retained-local-data-input; see source register"
+    },
+    {
+      "path": "src/frontend/features/geomagnetism/igrf14.shc",
+      "bytes": 42115,
+      "sha256": "717f6dce821a8f2bfcc6a77f79cc227ba91f61aeb458d5433e8c72450d48f8e0",
+      "sourceProductIds": [
+        "igrf-14"
+      ],
+      "releaseClass": "retained-local-data-input; see source register"
     }
   ],
   "derivedRefresh": {

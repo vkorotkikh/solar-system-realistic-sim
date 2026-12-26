@@ -49,8 +49,8 @@ writing notices. The six generated files under `public/legal` are regenerated;
 any other file in that directory is rejected. Vite copies the public directory,
 including opt-in moon ephemerides;
 being dormant at runtime does not exclude an asset from distribution.
-The register currently covers 441 public files and 12 retained scientific data
-inputs. The [source register](data/distribution-sources.json) records 54 products,
+The register currently covers 441 public files and 13 retained scientific data
+inputs. The [source register](data/distribution-sources.json) records 55 products,
 including configured remote/optional providers whose response bytes are outside
 this static inventory. Both JSON registers accompany the build as
 `legal/DISTRIBUTION-FILES.json` and `legal/DISTRIBUTION-SOURCES.json`.

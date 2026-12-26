@@ -104,6 +104,15 @@ and [Sébastien Hillaire's 2020 paper](https://sebh.github.io/publications/egsr2
 The illustrative model uses normalized white sunlight and omits ozone,
 multiple scattering and changing aerosols. The authors do not endorse this project.
 
+## Earth's magnetic field
+
+`src/frontend/features/geomagnetism/igrf14.shc` is the unmodified coefficient
+file of the 14th generation International Geomagnetic Reference Field, from the
+International Association of Geomagnetism and Aeronomy (IAGA), version 2,
+[DOI 10.5281/zenodo.14012302](https://doi.org/10.5281/zenodo.14012302), under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The app evaluates it
+on its own; IAGA does not endorse this project.
+
 ## Optional local Earth terrain
 
 These datasets stay outside the public build. The base terrain uses the

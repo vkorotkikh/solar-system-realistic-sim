@@ -511,6 +511,27 @@
       ]
     },
     {
+      "id": "igrf-14",
+      "product": "International Geomagnetic Reference Field, 14th generation (IGRF-14), spherical harmonic coefficients 1900 to 2030, Zenodo record version 2",
+      "use": "browser field evaluator and field strength shell; bundled as text in a chunk that loads when the shell is switched on",
+      "sourceUrls": [
+        "https://zenodo.org/records/14218973",
+        "https://doi.org/10.5281/zenodo.14012302",
+        "https://www.ncei.noaa.gov/products/international-geomagnetic-reference-field"
+      ],
+      "credit": "IGRF-14, International Association of Geomagnetism and Aeronomy (IAGA) working group V-MOD, CC BY 4.0, doi 10.5281/zenodo.14012302.",
+      "rightsStatus": "CC-BY-4.0",
+      "rightsEvidence": "Zenodo record 14218973, read 2026-12-26 from a stored copy of 2026-12-21, states Creative Commons Attribution 4.0 International. The file is the unmodified IGRF14.shc, 42,115 bytes, taken from IAGA's ppigrf repository at commit 136afe8. Its MD5 12ca20c847385c9114103f301b898949 equals the one Zenodo lists for version 2, which corrects the header of version 1.",
+      "evidencePaths": [
+        "src/frontend/features/geomagnetism/igrf14.ts",
+        "src/frontend/features/geomagnetism/igrf.test.ts",
+        "NOTICE.md"
+      ],
+      "rightsPolicyUrls": [
+        "https://creativecommons.org/licenses/by/4.0/"
+      ]
+    },
+    {
       "id": "noaa-wind",
       "product": "NOAA SWPC RTSW 1-minute wind",
       "use": "backend runtime live context",
