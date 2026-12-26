@@ -135,6 +135,9 @@ function expectSame(model: SpacecraftModel, state: readonly number[], skip: read
   }
 }
 
+/** Every model of the catalogue under its id, for the tests that take one model each. */
+const EVERY_MODEL = allSpacecraftModels().map((model) => [model.id, model] as const);
+
 describe('the draw plan of a model', () => {
   it('holds every triangle of every part, once', () => {
     for (const model of allSpacecraftModels()) {
@@ -146,12 +149,11 @@ describe('the draw plan of a model', () => {
     }
   });
 
-  it('puts every triangle where the parts are, for every model as it flies', () => {
-    for (const model of allSpacecraftModels()) {
-      expectSame(model, []);
-      expectSame(model, articulate([], model, { sunBody: [0.3, -0.5, -0.81] }));
-      expectSame(model, articulate([], model, { sunBody: [-0.45, 0.8, 0.25], flowBody: [7.6, 0.1, 0], feathered: true }));
-    }
+  // One model to a test: together they are more triangles than one test's time limit allows on a busy machine.
+  it.each(EVERY_MODEL)('puts every triangle where the parts are, for every model as it flies: %s', (_id, model) => {
+    expectSame(model, []);
+    expectSame(model, articulate([], model, { sunBody: [0.3, -0.5, -0.81] }));
+    expectSame(model, articulate([], model, { sunBody: [-0.45, 0.8, 0.25], flowBody: [7.6, 0.1, 0], feathered: true }));
   });
 
   it('follows a hinge, a chain of drives and a mast through deployment', () => {
