@@ -145,7 +145,7 @@ describe('GOES-N series, built down to what is inside its hull', () => {
     }
     // The two that fire west are the push east the hardware lists.
     expect(hardware.reboostThrustN).toEqual({ value: 18.5, estimated: false });
-    expect(called('W1').thrustN + called('W2').thrustN).toBe(18.5);
+    expect((called('W1').thrustN ?? NaN) + (called('W2').thrustN ?? NaN)).toBe(18.5);
   });
 
   it('takes a knock back off its wheels with its thrusters: for a push about X or Y, for next to none about Z', () => {

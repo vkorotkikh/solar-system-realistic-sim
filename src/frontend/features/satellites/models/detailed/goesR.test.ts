@@ -50,7 +50,7 @@ describe('GOES-R series, built down to what is inside its hull', () => {
 
   it('carries every published thruster as a fitting: one engine, ten of 22 N, sixteen of 90 mN, four arcjets', () => {
     const fittings = model.fittings!.thrusters;
-    const count = (test: (thrustN: number) => boolean) => fittings.filter((one) => test(one.thrustN)).length;
+    const count = (test: (thrustN: number) => boolean) => fittings.filter((one) => test(one.thrustN ?? NaN)).length;
     expect(fittings).toHaveLength(31);
     expect(count((thrust) => thrust === 450)).toBe(1);
     expect(count((thrust) => thrust === 22)).toBe(10);
