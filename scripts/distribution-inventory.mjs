@@ -22,10 +22,11 @@ export const REQUIRED_LOCAL_DATA_INPUTS = Object.freeze([
   'src/data/moonPhysicalRadii.json',
   'src/data/moons.json',
   'src/data/stars_catalog.json',
+  'src/frontend/features/geomagnetism/igrf14.shc',
 ]);
 const RIGHTS_STATUSES = new Set([
   'review-required', 'owner-permission-required', 'provider-declared-public-domain',
-  'noncommercial-only', 'MIT', 'OFL-1.1',
+  'noncommercial-only', 'CC-BY-4.0', 'MIT', 'OFL-1.1',
 ]);
 
 function safePath(value) {
@@ -123,7 +124,7 @@ export async function verifyDistributionInventory(root, { requireReleaseRights =
     if (!expectedPublic.has(name)) throw new Error(`unlisted public asset: ${name}`);
   }
   const unresolvedProductIds = catalog.products
-    .filter(product => !['MIT', 'OFL-1.1', 'noncommercial-only'].includes(product.rightsStatus))
+    .filter(product => !['MIT', 'OFL-1.1', 'CC-BY-4.0', 'noncommercial-only'].includes(product.rightsStatus))
     .map(product => product.id).sort();
   if (requireReleaseRights && unresolvedProductIds.length) {
     throw new Error(`distribution rights review incomplete: ${unresolvedProductIds.join(', ')}`);

@@ -1,0 +1,107 @@
+.space-weather,
+.space-weather__record,
+.space-weather__field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.space-weather {
+  color: var(--color-muted);
+  font-size: 0.77rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* `display` above would otherwise win over the hidden attribute. */
+.space-weather [hidden] {
+  display: none;
+}
+
+.space-weather p,
+.space-weather dl,
+.space-weather dd,
+.space-weather figure {
+  margin: 0;
+}
+
+.space-weather .space-weather__now {
+  margin-bottom: calc(-1 * var(--space-2));
+  color: var(--color-text);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.space-weather__now:not([data-storm='0']) {
+  color: var(--color-amber-strong);
+}
+
+.space-weather dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: var(--space-2);
+  line-height: 1.65;
+}
+
+.space-weather dd {
+  color: var(--color-text);
+}
+
+.space-weather__chart {
+  display: block;
+  width: 100%;
+  height: 76px;
+}
+
+.space-weather__marker {
+  fill: rgba(241, 238, 231, 0.16);
+}
+
+.space-weather__threshold {
+  stroke: var(--color-muted);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+  vector-effect: non-scaling-stroke;
+}
+
+/* One hue, stronger with the storm. The height carries the value. */
+.space-weather__bar { fill: #5d6f76; }
+.space-weather__bar--1 { fill: #a87a3b; }
+.space-weather__bar--2 { fill: #e6a64b; }
+.space-weather__bar--3 { fill: #ffe0a3; }
+
+.space-weather__ticks {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-top: 2px;
+  font-size: 0.7rem;
+}
+
+.space-weather figcaption {
+  margin-top: var(--space-1);
+  font-size: 0.72rem;
+}
+
+.space-weather__field {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-line);
+}
+
+.space-weather__ramp {
+  height: 10px;
+  margin-bottom: var(--space-1);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+}
+
+.space-weather .range-context {
+  margin: 0 0 var(--space-2);
+  color: var(--color-muted);
+  font-size: 0.72rem;
+}
+
+@media (forced-colors: active) {
+  .space-weather__bar { fill: CanvasText; }
+  .space-weather__marker { fill: GrayText; }
+}
