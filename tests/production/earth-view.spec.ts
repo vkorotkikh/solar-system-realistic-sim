@@ -34,6 +34,10 @@ test('compiled Solar zoom transfers the same ground location into Earth and back
       discovery.push(response.status());
     }
   });
+  // The camera comes down on whatever the turning Earth has under it. At this
+  // hour that is West Africa. By 17:38 UTC it is open Pacific, where even a
+  // well drawn view has too few colours for the check below.
+  await page.clock.setFixedTime(new Date('2026-12-26T12:05:00Z'));
   await page.goto('/?renderScale=0.5&maxPixelRatio=1');
   const canvas = page.locator('#space-canvas');
   await expect(canvas).toHaveAttribute('data-earth-model', 'wgs84', { timeout: 60_000 });
