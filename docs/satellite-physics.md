@@ -378,6 +378,7 @@ from where it sits.
 | | Parts | Drives | Draw calls | Triangles | Thrusters | Wheels |
 |---|---|---|---|---|---|---|
 | GOES-R series | 346 | 7 | 28 | 16,280 | 31 | 6 |
+| Hubble Space Telescope | 263 | 1 | 19 | 14,148 | none | 4 |
 
 - **GOES-R series** (GOES-16 to GOES-19). Body axes as in the GOES-R Series
   Data Book: +X east, +Y south, +Z to the Earth. Published and modelled: 6.13 m
@@ -413,6 +414,58 @@ from where it sits.
 
   The split between subsystems is representative; only the total, the
   platform and the core structure are published.
+
+- **Hubble Space Telescope.** Body axes as Hubble's own: +X along the line of
+  sight (V1), +Y along the wings' masts (V2), +Z to one high-gain antenna
+  (V3). Published and modelled: the four sections, 13.02 m from the aft
+  bulkhead to the rim of the light shield (aft shroud 3.5 m long and 4.27 m
+  across, equipment section 1.56 m, forward shell 3.96 m and 3.08 m, light
+  shield 4.0 m and 3.05 m) and 11,110 kg at launch; the 2.4 m primary mirror
+  of 818 kg with its 0.6 m hole, held in a titanium main ring 2.9 m across
+  and 544 kg; the 0.3 m secondary 4.907 m in front of it on a truss of 48
+  tubes; the main, central and secondary baffles; the focal plane structure
+  of 2.1 by 3.04 m behind the ring with four instruments of 0.9 by 0.9 by
+  2.2 m from the focus aft, and three fine guidance sensors of 220 kg and
+  one camera round it; twelve bays round the equipment section with what
+  each holds (computer in bay 1, six batteries in bays 2 and 3, power control
+  in 4, communications in 5, mechanism control in 7, pointing electronics in
+  8, instrument data handling in 10, and a trunnion bay between 4 and 5 and
+  between 10 and 1); **four reaction wheels of 59 cm and 45 kg, two each in
+  bays 6 and 9, each spinning about a line out through its bay's door and
+  leaning 20° fore or aft**; four magnetic torquer bars of 2.5 m and 45 kg
+  round the forward shell; three rate sensor units and three star trackers
+  on the −V3 side of the aft shroud; nine more equipment bays on the forward
+  shell; two wings of 7.1 by 2.6 m and 290 kg in four panels each; two 1.3 m
+  dishes on masts; the aperture door open at 105°. It has no thrusters and no
+  propellant, as published, so its fittings list wheels only: it turns on
+  them and sheds their momentum through the torquer bars. With one wheel
+  lost, the other three still reach every direction. Representative: which
+  way round the bays are numbered, the size and place of each box, where in
+  their bays the wheels sit, the order of the instruments round the axis and
+  the masses of three of them, the mast lengths, the radiators on the aft
+  shroud and the handrails. The main baffle is drawn 2.6 m across, not the
+  published 2.7 m, to sit inside the truss.
+
+  | Subsystem | kg |
+  |---|---|
+  | Structure: shells, equipment section, frames, doors | 3,400 |
+  | Propulsion | none |
+  | Pointing: wheels, torquer bars, guidance sensors, gyros, trackers | 1,200 |
+  | Power: wings, batteries, power control | 1,250 |
+  | Thermal: radiators, cooler | 120 |
+  | Telescope and instruments (mirror 818 kg, main ring 544 kg, two instruments published) | 4,170 |
+  | Communications | 250 |
+  | Data handling and other electronics | 720 |
+  | Total at launch (published) | 11,110 |
+
+  The split is representative. Check: with the wings a quarter turn from
+  where the model rests them, its moments of inertia are 36,606, 85,254 and
+  91,715 kg·m² about V1, V2 and V3. The mass properties report that followed
+  the 2002 servicing mission gives 37,058, 86,955 and 93,524 kg·m²
+  ([Clapp 2007, NTRS 20070032890](https://ntrs.nasa.gov/citations/20070032890)).
+  The shells' wall thicknesses, which are not published, were set to bring
+  the model within 2 % of each; before that it was 8 to 9 % high across the
+  line of sight.
 
 ## Attitude control
 
@@ -478,7 +531,7 @@ and in the panel:
 | ISS | 4 gyros of 4,760 N·m·s and 258 N·m; 32 Zvezda thrusters of 130 N; 860 kg of propellant in Zvezda | thruster positions; reboost thrust of 364 N, from the published burn |
 | Mir | gyrodynes of up to 1,000 N·m·s, nine in use, saturating at about 5,700 N·m·s; 32 core thrusters of 137 N; a roll thruster block on the Sofora girder | gyrodyne torque (200 N·m); the roll block's thrust; thruster positions; propellant; reboost thrust |
 | Tiangong | 6 gyros of 1,500 N·m·s; 4 orbit engines, 22 attitude thrusters, 4 Hall thrusters of 80 mN | gyro torque (100 N·m); thrust of the orbit engines (490 N, Tianzhou's published figure) and of the attitude thrusters (150 N); positions; propellant |
-| Hubble | 4 reaction wheels, 4 magnetic torquers, no thrusters; 90° in about 15 minutes | wheel momentum (264 N·m·s) and torque (0.8 N·m), from the wheel's mass, size and speed; torquer moment |
+| Hubble | 4 reaction wheels of 0.82 N·m and nominally 250 N·m·s, in equipment bays 6 and 9, 20° off the plane across the line of sight; 4 magnetic torquer bars of 3,500 A·m²; no thrusters; 90° in about 15 minutes | nothing: the wheels spin about the axes the model draws them on |
 | Chandra | 6 wheels of 67.8 N·m·s and 0.14 N·m; thrusters of 1.16 N | that there are twelve thrusters; their positions; propellant |
 | GPS IIF | 12 thrusters of 4.5 N and 4 of 22.2 N; 145 kg of hydrazine | wheels and torquers; thruster positions |
 | GPS III | thrusters of 22 N and 0.9 N; masses | how many of each thruster; wheels; propellant left on station |
@@ -528,7 +581,8 @@ Unit tests under `src/frontend/features/satellites/` (run by `npm test`):
 | Pitch swing of an Earth-pointing body under the gravity gradient | period within three digits of `2π / (n √(3 (I_roll − I_yaw) / I_pitch))` |
 | ISS reboost of 0.25 m/s (a Progress burn of 4 min 48 s) | 290 s, about 40 kg of propellant, attitude held within 0.5° |
 | 1.35 m/s along the flight direction (Cygnus NG-19, 2023) | orbit raised 2.36 km, as published |
-| Hubble turning 90° | 19 minutes at the published 6° a minute; about 15 minutes published |
+| Hubble turning 90° | 17 minutes at the published 6° a minute, on wheels of the published torque; about 15 minutes published |
+| Hubble's moments of inertia | within 2 % of its mass properties report about each axis |
 | ISS knocked with 8,700 N·m·s | gyros take it up within four minutes; the lean returns it to the gravity gradient in three orbits, no propellant |
 | ISS gyros past four fifths full | Zvezda's thrusters bring them to a fifth for 3 to 4 kg of propellant |
 | Published spans, lengths and heights of the design families | 24 families are built to them |

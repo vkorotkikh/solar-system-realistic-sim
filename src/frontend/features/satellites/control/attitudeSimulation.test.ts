@@ -210,9 +210,9 @@ describe('Hubble on its reaction wheels', () => {
       fastest = Math.max(fastest, Math.hypot(...simulation.rate));
       if (arrived < 0 && simulation.pointingErrorRad < 0.5 * DEG) arrived = t;
     });
-    // Published: 90 degrees in about 15 minutes. With wheels of the estimated size it takes about 19.
-    expect(arrived / 60).toBeGreaterThan(14);
-    expect(arrived / 60).toBeLessThan(20);
+    // Published: 90 degrees in about 15 minutes. With the published wheel torque and the model's inertia it takes about 17.
+    expect(arrived / 60).toBeGreaterThan(15);
+    expect(arrived / 60).toBeLessThan(18.5);
     expect(fastest / DEG).toBeGreaterThan(0.095);
     expect(fastest / DEG).toBeLessThan(0.105);
     expect(fullest).toBeLessThan(0.9);

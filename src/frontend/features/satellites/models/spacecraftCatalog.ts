@@ -7,6 +7,7 @@ import { internationalSpaceStation } from './stations/iss';
 import { mir } from './stations/mir';
 import { tiangong } from './stations/tiangong';
 import { goesRSeries } from './detailed/goesR';
+import { hubbleSpaceTelescope } from './detailed/hubble';
 
 /**
  * Spacecraft models built from published sizes and masses. Each entry lists
@@ -117,38 +118,6 @@ const SOURCE = {
 } as const;
 
 // ── Observatories ───────────────────────────────────────────────────────────
-
-function hubble(): SpacecraftModel {
-  return model({
-    id: 'hubble',
-    name: 'Hubble Space Telescope',
-    kind: 'observatory',
-    massKg: 11_110,
-    massBasis: 'at launch (no propellant on board)',
-    sources: [SOURCE.hubble],
-    assumptions: 'Published: 13.2 m long, 4.2 m across, two solar panels of 2.45 × 7.56 m. The split into a wide '
-      + 'aft section and a narrower tube, the open door, the antennas on their booms and the pointing direction are '
-      + 'representative.',
-    attitude: 'inertial',
-    parts: [
-      cylinder('aft shroud', 'silver-foil', 'x', [-3.95, 0, 0], 5.3, 2.1),
-      cylinder('light shield', 'silver-foil', 'x', [2.65, 0, 0], 7.9, 1.55, { hollow: true, openEnded: true }),
-      // Open, hinged on the rim of the tube.
-      dish('aperture door', 'z', -1, [8.1, 0, -1.6], 1.5, 0.1),
-      box('antenna boom', 'bare-metal', [-1.5, 0, 2.8], [0.08, 0.08, 1.5]),
-      box('antenna boom', 'bare-metal', [-1.5, 0, -2.8], [0.08, 0.08, 1.5]),
-      dish('high-gain antenna', 'z', 1, [-1.5, 0, 3.6], 0.65),
-      dish('high-gain antenna', 'z', -1, [-1.5, 0, -3.6], 0.65)
-    ],
-    joints: [{
-      label: 'solar arrays', axis: 'y', cellNormal: 'z', pivotM: [0.5, 0, 0],
-      parts: [1, -1].flatMap((side) => [
-        box('array mast', 'bare-metal', [0.5, side * 2.3, 0], [0.1, 1.6, 0.1]),
-        box('solar panel', 'solar-cell', [0.5, side * 4.325, 0], [7.56, 2.45, PANEL_THICKNESS_M], { densityFactor: PANEL_DENSITY })
-      ])
-    }]
-  });
-}
 
 function chandra(): SpacecraftModel {
   return model({
@@ -609,7 +578,7 @@ const BUILDERS: readonly (() => SpacecraftModel)[] = [
   internationalSpaceStation,
   mir,
   tiangong,
-  hubble,
+  hubbleSpaceTelescope,
   chandra,
   starlinkV15,
   starlinkV2Mini,

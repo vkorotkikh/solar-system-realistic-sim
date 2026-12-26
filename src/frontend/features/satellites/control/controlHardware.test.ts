@@ -57,7 +57,8 @@ describe('steering hardware', () => {
     const hubble = controlHardwareFor(spacecraftModelById('hubble'))!;
     expect(hubble.thrusters).toHaveLength(0);
     expect(hubble.momentum?.count).toBe(4);
-    expect(hubble.torquerAm2?.estimated).toBe(true);
+    expect(hubble.momentum?.torqueNm).toEqual({ value: 0.82, estimated: false });
+    expect(hubble.torquerAm2).toEqual({ value: 3_500, estimated: false });
     // 90 degrees in 15 minutes.
     expect(hubble.slewRateDegS).toEqual({ value: 0.1, estimated: false });
     const chandra = controlHardwareFor(spacecraftModelById('chandra'))!;

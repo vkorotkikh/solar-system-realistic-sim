@@ -71,6 +71,8 @@ const SOURCE = {
   cssHandbook: 'https://www.unoosa.org/documents/doc/psa/hsti/CSS_1stAO/CSS_1stAO_Handbook_2018.pdf',
   tianzhou: 'https://en.wikipedia.org/wiki/Tianzhou_(spacecraft)',
   hubble: 'https://esahubble.org/about/general/fact_sheet/',
+  hubbleWheels: 'https://ntrs.nasa.gov/citations/20080023343',
+  hubblePointing: 'https://ntrs.nasa.gov/citations/19870020440',
   chandra: 'https://en.wikipedia.org/wiki/Chandra_X-ray_Observatory',
   gpsIif: 'https://spaceflight101.com/spacecraft/gps-iif/',
   gpsIii: 'https://spaceflight101.com/spacecraft/gps-iii/',
@@ -261,13 +263,14 @@ const BY_MODEL: Record<string, Builder> = {
   mir: mirHardware,
   tiangong: tiangongHardware,
   hubble: () => ({
-    sources: [SOURCE.hubble],
-    basis: 'Published: four reaction wheels (45 kg, 59 cm across, up to 3,000 rpm), four magnetic torquers, no thrusters, '
-      + 'and a slew of 90 degrees in about 15 minutes. Estimated: the momentum (264 N m s) and torque (0.8 N m) of a wheel, '
-      + 'from its mass, size and speed, and the moment of a torquer (3,600 A m²).',
-    momentum: { kind: 'wheels', count: 4, layout: 'pyramid', momentumNms: estimated(264), torqueNm: estimated(0.8) },
+    sources: [SOURCE.hubble, SOURCE.hubbleWheels, SOURCE.hubblePointing],
+    basis: 'Published: four reaction wheels (45 kg, 59 cm across) of 0.82 N m and nominally 250 N m s, two each in '
+      + 'equipment bays 6 and 9, their axes 20 degrees off the plane across the line of sight; four magnetic torquer '
+      + 'bars of 3,500 A m² each; no thrusters; and a slew of 90 degrees in about 15 minutes. The wheels spin about the '
+      + 'axes the model draws them on, and the field is leaned on with one bar\'s moment.',
+    momentum: { kind: 'wheels', count: 4, layout: 'pyramid', momentumNms: published(250), torqueNm: published(0.82) },
     thrusters: [],
-    torquerAm2: estimated(3_600),
+    torquerAm2: published(3_500),
     slewRateDegS: published(0.1)
   }),
   chandra: (model) => ({
