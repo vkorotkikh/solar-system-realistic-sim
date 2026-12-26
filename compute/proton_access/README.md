@@ -70,6 +70,8 @@ Packed files are one byte a cell and shrink further when compressed.
 
 **Expected time.** One core of a 2026 cloud CPU follows 184 protons a second, measured. An RTX 5090 should be 2,500 to 10,000 times as fast, from its 104.8 trillion single precision operations a second, about 3,000 operations a step and 15 to 50% of the peak. That puts `quick` at a few minutes, `full` at 1.5 to 5 hours on one card, and `fleet` at one to four days, each a quarter of that on four cards. This has not run on a card yet, so trust `bench` over these numbers. Memory use is under 1 GB a card.
 
+**A first look.** Two coarse maps for 30 MeV and 500 km, made on a CPU (2.5° × 10°, 24 directions). Along an orbit tilted like the space station's, the half-open part of the sky covered 1% of the way at noon on May 10 and 10% at 04:10 on May 11. Along a polar orbit it went from 28% to 38%.
+
 ## How it works
 
 A proton that arrives leaves the way it came if its charge is reversed. So the job launches one from the satellite in each direction and follows it until it leaves the magnetosphere (that direction is open), meets the air at 20 km or stays trapped (closed).

@@ -73,7 +73,7 @@ def grid(size):
 
 def map_access(tracer, size, batch=2_000_000):
     """Share of directions from which protons arrive: [height, latitude, longitude, energy], 0 to 1.
-    Directions blocked by Earth count as closed, so an open sky in low orbit gives about 0.65."""
+    Directions blocked by Earth count as closed, so an open sky at 500 km gives about 0.7."""
     latitude, longitude = grid(size)
     gv, directions = tr.rigidity(np.array(size['energies']) / 1000), tr.sphere(size['directions'])
     lat, lon = (axis.ravel() for axis in np.meshgrid(latitude, longitude, indexing='ij'))
