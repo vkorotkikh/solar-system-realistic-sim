@@ -121,7 +121,9 @@ short-period terms mean elements leave out.
 
 ## Spacecraft
 
-Each model is a set of boxes, cylinders, spheres and dishes in a body frame
+Each model is a set of solids (boxes, cylinders, spheres, dishes, lattice
+girders, sections lofted between outlines, profiles turned about an axis, and
+rods) in a body frame
 (+X along the flight direction, +Z to the Earth, +Y against the orbit normal),
 with array joints that turn about one axis
 ([`models/spacecraftCatalog.ts`](../src/frontend/features/satellites/models/spacecraftCatalog.ts)).
@@ -255,7 +257,7 @@ satellite raises its inertia about the flight axis more than threefold.
 
 | | Parts | Drives | Draw calls | Triangles | Published size and mass |
 |---|---|---|---|---|---|
-| International Space Station | 655 | 32 | 102 | 50,284 | 109 m by 73 m, 419,725 kg |
+| International Space Station | 856 | 32 | 149 | 93,348 | 109 m by 73 m, 419,725 kg |
 | Mir, 1996 to 2001 | 172 | 11 | 32 | 17,112 | 19 by 31 by 27.5 m, 129,700 kg |
 | Tiangong | 145 | 12 | 27 | 16,720 | modules of 16.6 and 17.9 m, wings spanning over 55 m; 90,000 kg with a Shenzhou and a Tianzhou docked |
 
@@ -263,15 +265,29 @@ Everything that moves rigidly together is joined into one mesh for each
 surface, so a station costs tens of draw calls, not hundreds
 ([`models/drawPlan.ts`](../src/frontend/features/satellites/models/drawPlan.ts)).
 
-- **ISS.** Every pressurised module, the truss segment by segment, eight wings
-  on two alpha joints with a beta joint each, the six roll-out arrays, the
-  radiators turned edge-on to the Sun, the Russian segment's arrays, and a
-  docked Soyuz, two Progress, a Crew Dragon and a Cygnus. The truss segments'
-  published lengths add up to 102 m, where NASA gives 94 m for the truss as
-  built and 109 m for the station end to end. The model keeps the published
-  109 m. Its inertia comes out within 0.7 to 1.6 times NASA's flight
-  simulation check case on each axis; that case is an idealised 400,000 kg
-  station.
+- **ISS.** Every pressurised module, and the truss as an open hexagonal
+  lattice in its eleven segments and Z1, with the tanks, pumps, switching
+  units and gyros each segment carries, the transporter's rails on the
+  forward face and the mobile base on them. Eight wings turn on two alpha
+  joints, drawn with their race rings, twelve bearings and two drives, and on
+  a beta gimbal each at the outboard end of its equipment assembly; a blanket
+  is 82 pleated panels, and the eight roll-out arrays stand in front. Each heat
+  rejection radiator is three units of eight hinged panels on scissor beams,
+  turned edge-on to the Sun. Canadarm2 (17.6 m), Dextre, the European arm
+  (11.3 m) and the Japanese arm (10 m) are jointed, at their published
+  lengths. The craft docked are the six of 21 December 2026: the Crew-13
+  Dragon on Harmony's space-facing port, a Cygnus XL, Soyuz MS-29 and
+  Progress 95, 96 and 97. Each is a separate object at a named port, so
+  another line-up can be attached
+  ([`models/stations/iss.ts`](../src/frontend/features/satellites/models/stations/iss.ts));
+  the mass follows the craft attached. The truss segments' published lengths
+  add up to 102 m, where NASA gives 94 m for the truss as built and 109 m for
+  the station end to end. The model keeps the published 109 m, so the long
+  spacer segment is drawn 6.2 m long where 8.5 m is published. Member sizes
+  and bay counts of the lattice, and where each box sits in its bay, are
+  representative. Its inertia comes out at 1.5, 1.0 and 1.2 times NASA's
+  flight simulation check case on the three axes; that case is an idealised
+  400,000 kg station.
 - **Mir.** The core, Kvant-1, Kvant-2, Kristall, Spektr, Priroda and the
   Shuttle docking module, with the Sofora girder and its thruster block and a
   docked Soyuz-TM and Progress-M. All four of Spektr's wings are whole, as
@@ -285,6 +301,33 @@ surface, so a station costs tens of draw calls, not hundreds
   of 1986 to 1995.
 - **Tiangong.** Tianhe, Wentian and Mengtian, with the two large wings on each
   laboratory turning on two axes, and docked Shenzhou and Tianzhou.
+
+**Size as it stands.** NASA's 109 m is across the truss and its wings, 73 m is
+the length of a pair of wings tip to tip, and 67 m is the line of modules end
+to end, which the model reaches with a craft on the forward port. Those are three different measures, not the sides
+of one box. The panel's **Size now** row is the box round the model as its
+arrays and radiators stand at that moment, along its own axes: 59 by 109 by
+73 m with the December 2026 craft and every drive at rest.
+
+**Three levels of detail.** A model that names a plain stand-in is drawn as
+the stand-in while the sphere round it is under 80 pixels in radius on screen,
+as itself from there, and with its parts marked as fine detail from 320
+pixels. Each step back comes a little lower (60 and 260 pixels), so a model on
+the line does not flicker
+([`satelliteModelLayer.ts`](../src/frontend/features/satellites/satelliteModelLayer.ts)).
+The ISS's stand-in is 28 parts and 1,836 triangles. Its fine detail is 149
+parts and about a tenth of its triangles: the alpha joints' bearings, the
+arms' collars and cameras, hoses, coolant lines, guide wires and the
+radiators' scissor beams. Mass, inertia and areas always come from the full
+model. The panel's **Drawn as** row says which level is on screen.
+
+**Radiators behind the truss.** A radiator held edge-on to the Sun has two
+answers half a turn apart. The drive takes the one within a quarter turn of
+the radiator's rest position, and within 20° of a quarter turn it rewinds
+through rest instead of flipping at once
+([`models/assembly.ts`](../src/frontend/features/satellites/models/assembly.ts)).
+Before this, a radiator behind the truss swung forward through it for half of
+all Sun directions.
 
 No NASA or other third-party 3D file is used. NASA's 3D resources list a
 high-resolution ISS model as a 35.5 MB Lightwave archive, free to use under
