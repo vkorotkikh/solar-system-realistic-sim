@@ -446,6 +446,35 @@ export function envelopeM(model: SpacecraftModel): Vec3 {
 }
 
 /**
+ * Parts that hang in space: with every drive at zero, each part's bounding
+ * box has to come within `toleranceM` of another part, in a chain that leads
+ * back to the first fixed part. Bounding boxes are generous for round parts,
+ * so this finds a part left clear of the body, not a hairline gap.
+ */
+export function detachedParts(model: SpacecraftModel, toleranceM = 0.02): Part[] {
+  const parts = allParts(model);
+  const halves = parts.map(halfExtentM);
+  const reached = parts.map((_, index) => index === 0);
+  const queue = [0];
+  while (queue.length > 0) {
+    const from = queue.pop() as number;
+    for (let to = 0; to < parts.length; to += 1) {
+      if (reached[to]) continue;
+      let gapSquared = 0;
+      for (let k = 0; k < 3; k += 1) {
+        const apart = Math.abs(parts[from].centreM[k] - parts[to].centreM[k]) - halves[from][k] - halves[to][k];
+        if (apart > 0) gapSquared += apart * apart;
+      }
+      if (gapSquared <= toleranceM * toleranceM) {
+        reached[to] = true;
+        queue.push(to);
+      }
+    }
+  }
+  return parts.filter((_, index) => !reached[index]);
+}
+
+/**
  * Largest gravity-gradient torque the Earth can put on the body at a
  * geocentric distance, N m: (3μ / 2r³) · (largest − smallest principal
  * moment), reached with those two axes at 45° to the local vertical.

@@ -166,6 +166,8 @@ function internationalSpaceStation(): SpacecraftModel {
       cylinder('Harmony node', 'silver-foil', 'x', [17, 0, 0], 7.2, 2.2),
       cylinder('Destiny laboratory', 'silver-foil', 'x', [9.15, 0, 0], 8.5, 2.15),
       cylinder('Unity node', 'silver-foil', 'x', [2.15, 0, 0], 5.5, 2.3),
+      // Pressurized Mating Adapter 1: 1.9 m across at Unity, 1.37 m at Zarya.
+      cylinder('PMA-1', 'dark', 'x', [-1.1, 0, 0], 1.0, 0.685, { endRadiusM: 0.95 }),
       cylinder('Zarya', 'white-paint', 'x', [-7.9, 0, 0], 12.6, 2.05),
       cylinder('Zvezda', 'white-paint', 'x', [-20.75, 0, 0], 13.1, 2.07),
       cylinder('aft visiting vehicle', 'dark', 'x', [-30.9, 0, 0], 7.2, 1.35),
@@ -175,12 +177,12 @@ function internationalSpaceStation(): SpacecraftModel {
       box('Kibo exposed facility', 'gold-foil', [17, -16.2, 0.5], [5, 5.6, 3.8], { densityFactor: 0.3 }),
       cylinder('Tranquility node', 'silver-foil', 'y', [2.15, -5.65, 0], 6.7, 2.24),
       cylinder('Quest airlock', 'silver-foil', 'y', [2.15, 5.05, 0], 5.5, 2.0),
-      cylinder('Nauka', 'white-paint', 'z', [-18.5, 0, 8.6], 13, 2.1),
+      cylinder('Nauka', 'white-paint', 'z', [-18.5, 0, 8.57], 13, 2.1),
       cylinder('Rassvet', 'white-paint', 'z', [-4, 0, 5.05], 6, 1.2),
-      cylinder('Poisk', 'white-paint', 'z', [-18.5, 0, -4.1], 4, 1.3),
+      cylinder('Poisk', 'white-paint', 'z', [-18.5, 0, -4.07], 4, 1.3),
       box('Zvezda solar arrays', 'solar-cell', [-20.75, 0, 0], [3, 29.7, PANEL_THICKNESS_M], { densityFactor: PANEL_DENSITY }),
-      box('starboard radiators', 'radiator', [trussX - 13.5, 15, trussZ], [23, 10.2, 0.08], { densityFactor: PANEL_DENSITY }),
-      box('port radiators', 'radiator', [trussX - 13.5, -15, trussZ], [23, 10.2, 0.08], { densityFactor: PANEL_DENSITY })
+      box('starboard radiators', 'radiator', [trussX - 13.25, 15, trussZ], [23, 10.2, 0.08], { densityFactor: PANEL_DENSITY }),
+      box('port radiators', 'radiator', [trussX - 13.25, -15, trussZ], [23, 10.2, 0.08], { densityFactor: PANEL_DENSITY })
     ],
     joints: [arrays('starboard arrays', 1), arrays('port arrays', -1)]
   });
@@ -227,19 +229,23 @@ function hubble(): SpacecraftModel {
     massBasis: 'at launch (no propellant on board)',
     sources: [SOURCE.hubble],
     assumptions: 'Published: 13.2 m long, 4.2 m across, two solar panels of 2.45 × 7.56 m. The split into a wide '
-      + 'aft section and a narrower tube, the antennas and the pointing direction are representative.',
+      + 'aft section and a narrower tube, the open door, the antennas on their booms and the pointing direction are '
+      + 'representative.',
     attitude: 'inertial',
     parts: [
       cylinder('aft shroud', 'silver-foil', 'x', [-3.95, 0, 0], 5.3, 2.1),
       cylinder('light shield', 'silver-foil', 'x', [2.65, 0, 0], 7.9, 1.55, { hollow: true, openEnded: true }),
-      dish('aperture door', 'x', 1, [6.9, 0, -1.6], 1.5, 0.1),
+      // Open, hinged on the rim of the tube.
+      dish('aperture door', 'z', -1, [8.1, 0, -1.6], 1.5, 0.1),
+      box('antenna boom', 'bare-metal', [-1.5, 0, 2.8], [0.08, 0.08, 1.5]),
+      box('antenna boom', 'bare-metal', [-1.5, 0, -2.8], [0.08, 0.08, 1.5]),
       dish('high-gain antenna', 'z', 1, [-1.5, 0, 3.6], 0.65),
       dish('high-gain antenna', 'z', -1, [-1.5, 0, -3.6], 0.65)
     ],
     joints: [{
       label: 'solar arrays', axis: 'y', cellNormal: 'z', pivotM: [0.5, 0, 0],
       parts: [1, -1].flatMap((side) => [
-        box('array mast', 'bare-metal', [0.5, side * 2.6, 0], [0.1, 1.0, 0.1]),
+        box('array mast', 'bare-metal', [0.5, side * 2.3, 0], [0.1, 1.6, 0.1]),
         box('solar panel', 'solar-cell', [0.5, side * 4.325, 0], [7.56, 2.45, PANEL_THICKNESS_M], { densityFactor: PANEL_DENSITY })
       ])
     }]
@@ -319,8 +325,8 @@ function oneweb(): SpacecraftModel {
     assumptions: 'Published: a box of about 1 × 1 × 1.3 m and about 150 kg. The two array wings are representative.',
     parts: [
       box('body', 'gold-foil', [0, 0, 0], [1, 1, 1.3]),
-      dish('user antenna', 'z', 1, [0.25, 0, 0.72], 0.3, 0.08),
-      dish('gateway antenna', 'z', 1, [-0.25, 0, 0.72], 0.2, 0.06)
+      dish('user antenna', 'z', 1, [0.25, 0, 0.69], 0.3, 0.08),
+      dish('gateway antenna', 'z', 1, [-0.25, 0, 0.68], 0.2, 0.06)
     ],
     joints: [wingsAlongY('solar arrays', { rootM: 0.5, lengthM: 2.2, widthM: 0.9, yokeM: 0.3 })]
   });
@@ -338,7 +344,7 @@ function iridium(): SpacecraftModel {
       + 'for either generation; the body and wings are representative and are used for both.',
     parts: [
       box('body', 'gold-foil', [0, 0, 0], [1.2, 1.2, 3.2]),
-      box('main antenna panel', 'bare-metal', [0, 0, 1.7], [2.03, 1.0, 0.1], { densityFactor: 0.4 })
+      box('main antenna panel', 'bare-metal', [0, 0, 1.65], [2.03, 1.0, 0.1], { densityFactor: 0.4 })
     ],
     joints: [wingsAlongY('solar arrays', { rootM: 0.6, lengthM: 3.6, widthM: 1.3, zM: -1.2 })]
   });
@@ -395,8 +401,8 @@ function geostationaryComsat(): SpacecraftModel {
       box('body', 'gold-foil', [0, 0, 0], [2.4, 2.2, 5.0]),
       dish('east reflector', 'z', 1, [2.6, 0, 1.6], 1.2),
       dish('west reflector', 'z', 1, [-2.6, 0, 1.6], 1.2),
-      box('east reflector arm', 'bare-metal', [1.6, 0, 1.2], [0.9, 0.08, 0.08]),
-      box('west reflector arm', 'bare-metal', [-1.6, 0, 1.2], [0.9, 0.08, 0.08]),
+      box('east reflector arm', 'bare-metal', [1.6, 0, 1.4], [0.9, 0.08, 0.08]),
+      box('west reflector arm', 'bare-metal', [-1.6, 0, 1.4], [0.9, 0.08, 0.08]),
       cylinder('apogee engine', 'dark', 'z', [0, 0, -2.75], 0.5, 0.35, { endRadiusM: 0.2, hollow: true, openEnded: true })
     ],
     joints: [wingsAlongY('solar arrays', { rootM: 1.1, lengthM: 13.4, widthM: 2.4, yokeM: 1.0 })]
@@ -479,7 +485,7 @@ function trackingAndDataRelay(): SpacecraftModel {
       dish('single-access antenna', 'z', 1, [-4.2, 0, 1.2], 2.3),
       box('antenna arm', 'bare-metal', [2.2, 0, 0.9], [1.8, 0.1, 0.1]),
       box('antenna arm', 'bare-metal', [-2.2, 0, 0.9], [1.8, 0.1, 0.1]),
-      dish('space-to-ground antenna', 'z', 1, [0, 0, 1.9], 1.0)
+      dish('space-to-ground antenna', 'z', 1, [0, 0, 1.75], 1.0)
     ],
     joints: [wingsAlongY('solar arrays', { rootM: 1.3, lengthM: 8.2, widthM: 2.6, yokeM: 1.0 })]
   });
@@ -550,7 +556,7 @@ function sentinel1(): SpacecraftModel {
       + 'The wing width and where the antenna sits are representative.',
     parts: [
       box('body', 'gold-foil', [0, 0, 0], [3.4, 1.3, 1.3]),
-      box('radar antenna', 'bare-metal', [0, 0.35, 0.9], [12.3, 0.821, 0.12], { densityFactor: 0.6 })
+      box('radar antenna', 'bare-metal', [0, 0.35, 0.71], [12.3, 0.821, 0.12], { densityFactor: 0.6 })
     ],
     joints: [wingsAlongY('solar arrays', { rootM: 0.65, lengthM: 10, widthM: 1.6 })]
   });
@@ -570,7 +576,7 @@ function envisat(): SpacecraftModel {
     spinPeriodS: 200,
     parts: [
       box('body', 'gold-foil', [0, 0, 0], [10, 2.8, 2.6]),
-      box('radar antenna', 'bare-metal', [0, 0, 1.5], [10, 1.3, 0.2], { densityFactor: 0.6 }),
+      box('radar antenna', 'bare-metal', [0, 0, 1.4], [10, 1.3, 0.2], { densityFactor: 0.6 }),
       box('instrument deck', 'silver-foil', [1.5, 0, -1.6], [6, 2.4, 0.6], { densityFactor: 0.6 }),
       box('array boom', 'bare-metal', [-6, 0, 0], [2, 0.1, 0.1])
     ],
@@ -796,7 +802,7 @@ const BUILDERS: readonly (() => SpacecraftModel)[] = [
     parts: [
       box('body', 'gold-foil', [0, 0, 0.2], [5.13, 2.34, 1.9]),
       box('roof arrays', 'solar-cell', [0, 0, -0.85], [5.13, 4.17, 0.2], { densityFactor: PANEL_DENSITY }),
-      dish('altimeter antenna', 'z', 1, [1.2, 0, 1.3], 0.6)
+      dish('altimeter antenna', 'z', 1, [1.2, 0, 1.24], 0.6)
     ]
   }),
   () => model({

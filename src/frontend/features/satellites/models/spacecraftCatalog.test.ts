@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { allSpacecraftModels, spacecraftModelById, spacecraftModelFor } from './spacecraftCatalog';
 import {
-  ballisticCoefficientKgM2, boundingRadiusM, dragAreaM2, envelopeM, massProperties, partMassesKg, principalMomentsKgM2,
+  ballisticCoefficientKgM2, boundingRadiusM, detachedParts, dragAreaM2, envelopeM, massProperties, partMassesKg,
+  principalMomentsKgM2,
   spacecraftProperties
 } from './spacecraftModel';
 
@@ -45,6 +46,12 @@ describe('spacecraft catalogue', () => {
       const model = spacecraftModelById(id);
       expect(model.attitude).toBe('nadir');
       expect(dragAreaM2(model)).toBe(dragAreaM2({ ...model, attitude: 'nadir' }));
+    }
+  });
+
+  it('leaves no part hanging clear of the rest of its spacecraft', () => {
+    for (const model of allSpacecraftModels()) {
+      expect(`${model.id}: ${detachedParts(model).map((part) => part.label).join(', ')}`).toBe(`${model.id}: `);
     }
   });
 

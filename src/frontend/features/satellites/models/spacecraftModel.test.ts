@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EARTH_MU_KM3_S2 } from '../physics/constants';
 import {
-  ballisticCoefficientKgM2, boundingRadiusM, dragAreaM2, envelopeM, gravityGradientTorqueLimitNm, massProperties,
+  ballisticCoefficientKgM2, boundingRadiusM, detachedParts, dragAreaM2, envelopeM, gravityGradientTorqueLimitNm, massProperties,
   meanProjectedAreaM2, partMassesKg, partProjectedAreaM2, principalMomentsKgM2, projectedAreaM2, spacecraftProperties,
   sunlitAreaM2, trackingAngleRad, type ArrayJoint, type Part, type SpacecraftModel
 } from './spacecraftModel';
@@ -140,6 +140,21 @@ describe('size', () => {
     const model = craft([brick], [wing]);
     expect(envelopeM(model)).toEqual([1, 5.5, 3]);
     expect(boundingRadiusM(model)).toBeCloseTo(Math.hypot(0.5, 4.5, 0), 12);
+  });
+
+  it('finds a part that touches nothing, through a chain of touching parts', () => {
+    const boom: Part = { shape: 'box', label: 'boom', surface: 'bare-metal', centreM: [1.5, 0, 0], sizeM: [2, 0.1, 0.1] };
+    const dishAt = (x: number): Part => (
+      { shape: 'dish', label: 'dish', surface: 'white-paint', axis: 'x', facing: 1, centreM: [x, 0, 0], radiusM: 0.5, depthM: 0.2 }
+    );
+    // The boom runs from the cube's face (x = 0.5) to x = 2.5; a dish 0.2 m deep centred on 2.6 starts there.
+    expect(detachedParts(craft([cube, boom, dishAt(2.6)]))).toEqual([]);
+    expect(detachedParts(craft([cube, boom, dishAt(2.9)])).map((part) => part.label)).toEqual(['dish']);
+    // Without the boom the dish hangs 2 m off the cube; a panel on a drive counts like any other part.
+    expect(detachedParts(craft([cube, dishAt(2.6)])).map((part) => part.label)).toEqual(['dish']);
+    expect(detachedParts(craft([cube], [wing]))).toEqual([]);
+    const far: ArrayJoint = { ...wing, parts: [{ ...wing.parts[0], centreM: [0, 3.5, 0] }] };
+    expect(detachedParts(craft([cube], [far])).map((part) => part.label)).toEqual(['panel']);
   });
 
   it('derives the force-model numbers and the ballistic coefficient', () => {
