@@ -142,7 +142,7 @@ function arrayWing(label: string, yM: number, direction: '+z' | '-z'): Assembly 
     // The amber backing shows between the pleats and from behind.
     blankets.push({ ...panel(`${label} blanket backing`, [mastM / 2, side * 3.5, -0.01], mastM, 4.6, 'array-back'), areaFactor: 0 });
     // The cables that hold a blanket taut run from its box to the tip beam along its outer edge.
-    blankets.push(box(`${label} guide wire`, 'bare-metal', [mastM / 2, side * 5.78, 0.02], [mastM, 0.02, 0.02], { areaFactor: 0 }));
+    blankets.push(box(`${label} guide wire`, 'bare-metal', [mastM / 2, side * 5.78, 0.02], [mastM, 0.02, 0.02], { areaFactor: 0, fine: true }));
   }
   const drawnOut = sharingMass([
     truss(`${label} mast`, 'x', [mastM / 2, 0, 0], mastM, [0.8, 0.8], mastM / 20),
@@ -186,7 +186,7 @@ function radiatorPanels(label: string, panels: number, panelXM: number, widthYM:
   const scissor = (side: 1 | -1): Part => ({
     ...latticeGirder(
       `${label} scissor beam`, 'x', [-baseM - length / 2, yM + side * (widthYM / 2 + 0.015), 0], length, [[0, -0.16], [0, 0.16]], panelXM,
-      { memberM: 0.05 }
+      { memberM: 0.05, fine: true }
     ),
     surface: 'bare-metal'
   });
@@ -207,7 +207,7 @@ function powerEquipment(segment: string, yCentre: number): Part[] {
     for (const [index, offset] of [-1.45, 0, 1.45].entries()) {
       parts.push(
         box(`${segment} battery`, 'white-paint', [face * (IEA_HALF - 0.32), yCentre + offset, 1.05], [0.5, 1.05, 0.95]),
-        box(`${segment} battery adapter plate`, 'bare-metal', [face * (IEA_HALF - 0.12), yCentre + offset, -0.2], [0.14, 1.05, 0.95], { areaFactor: 0 })
+        box(`${segment} battery adapter plate`, 'bare-metal', [face * (IEA_HALF - 0.12), yCentre + offset, -0.2], [0.14, 1.05, 0.95], { areaFactor: 0, fine: true })
       );
       if (index !== 1) parts.push(box(`${segment} charge unit`, 'silver-foil', [face * (IEA_HALF - 0.36), yCentre + offset, -1.35], [0.6, 1.0, 0.8]));
     }
@@ -218,7 +218,7 @@ function powerEquipment(segment: string, yCentre: number): Part[] {
     box(`${segment} converter unit`, 'gold-foil', [0, yCentre - 1.2, -IEA_HALF + 0.5], [1.2, 0.9, 0.7]),
     // The pump that sends ammonia through the module's own radiator.
     box(`${segment} coolant pump`, 'white-paint', [-IEA_HALF + 0.55, yCentre, 0.2], [0.8, 1.0, 0.6]),
-    cylinder(`${segment} coolant line`, 'bare-metal', 'y', [-IEA_HALF + 0.15, yCentre, 0.75], 3.6, 0.04, { areaFactor: 0 })
+    cylinder(`${segment} coolant line`, 'bare-metal', 'y', [-IEA_HALF + 0.15, yCentre, 0.75], 3.6, 0.04, { areaFactor: 0, fine: true })
   );
   return parts;
 }
@@ -303,7 +303,7 @@ function heatRejectionRadiator(side: 1 | -1): Assembly {
       ...sharingMass([
         box(`${name} radiator beam`, 'bare-metal', [-0.15, 0, 0], [0.5, 11.2, 0.5]),
         // Flexible hoses carry the ammonia across the joint to each unit.
-        ...[-3.6, 0, 3.6].map((offset) => cylinder(`${name} radiator hose`, 'silver-foil', 'x', [-0.5, offset + 1.2, 0.3], 0.6, 0.06, { areaFactor: 0 }))
+        ...[-3.6, 0, 3.6].map((offset) => cylinder(`${name} radiator hose`, 'silver-foil', 'x', [-0.5, offset + 1.2, 0.3], 0.6, 0.06, { areaFactor: 0, fine: true }))
       ], 500),
       ...moved(units, [-0.4, 0, 0])
     ]
@@ -338,13 +338,13 @@ function coolingLoopEquipment(side: 1 | -1): Part[] {
     box(`${name} pump module`, 'white-paint', [TRUSS_X - 0.9, y(13.6), TRUSS_Z + 1.3], [1.3, 1.75, 0.9]),
     // The rotary joint that turns the radiator beam: 1.7 by 1.4 by 1.3 m (published).
     box(`${name} radiator rotary joint`, 'bare-metal', [TRUSS_X - TRUSS_A + 0.55, y(13.55), TRUSS_Z + 0.4], [1.4, 1.7, 1.3]),
-    cylinder(`${name} coolant line`, 'bare-metal', 'y', [TRUSS_X - TRUSS_A + 0.3, y(13.55), TRUSS_Z - 0.9], 12.6, 0.05, { areaFactor: 0 }),
-    cylinder(`${name} coolant line`, 'bare-metal', 'y', [TRUSS_X - TRUSS_A + 0.3, y(13.55), TRUSS_Z - 1.05], 12.6, 0.05, { areaFactor: 0 }),
+    cylinder(`${name} coolant line`, 'bare-metal', 'y', [TRUSS_X - TRUSS_A + 0.3, y(13.55), TRUSS_Z - 0.9], 12.6, 0.05, { areaFactor: 0, fine: true }),
+    cylinder(`${name} coolant line`, 'bare-metal', 'y', [TRUSS_X - TRUSS_A + 0.3, y(13.55), TRUSS_Z - 1.05], 12.6, 0.05, { areaFactor: 0, fine: true }),
     // An S-band antenna on a short mast, and a camera on a stanchion at the outboard lower corner.
     cylinder(`${name} S-band antenna mast`, 'bare-metal', 'z', [TRUSS_X + 0.9, y(8.2), TRUSS_Z - TRUSS_C - 0.45], 0.9, 0.05),
     cylinder(`${name} S-band antenna`, 'white-paint', 'z', [TRUSS_X + 0.9, y(8.2), TRUSS_Z - TRUSS_C - 1.15], 0.5, 0.16),
-    cylinder(`${name} camera stanchion`, 'bare-metal', 'z', [TRUSS_X + TRUSS_A - 0.2, y(19.6), TRUSS_Z + TRUSS_B + 0.75], 1.5, 0.05),
-    box(`${name} camera`, 'white-paint', [TRUSS_X + TRUSS_A - 0.2, y(19.6), TRUSS_Z + TRUSS_B + 1.6], [0.5, 0.3, 0.3])
+    cylinder(`${name} camera stanchion`, 'bare-metal', 'z', [TRUSS_X + TRUSS_A - 0.2, y(19.6), TRUSS_Z + TRUSS_B + 0.75], 1.5, 0.05, { fine: true }),
+    box(`${name} camera`, 'white-paint', [TRUSS_X + TRUSS_A - 0.2, y(19.6), TRUSS_Z + TRUSS_B + 1.6], [0.5, 0.3, 0.3], { fine: true })
   ];
 }
 
@@ -361,7 +361,7 @@ function alphaJointInboard(side: 1 | -1): Part[] {
   return sharingMass([
     revolve(`${name} alpha joint inboard race`, 'ring', 'y', [TRUSS_X, y(27.5), TRUSS_Z], [[-0.12, 1.42], [0.12, 1.42], [0.12, 1.6], [-0.12, 1.6], [-0.12, 1.42]], { sides: 36 }),
     // Twelve trundle bearings hold the two rings together; two drives turn the outboard one (published counts).
-    ...around(12, 1.72, (x, z) => box(`${name} alpha joint bearing`, 'bare-metal', [TRUSS_X + x, y(27.82), TRUSS_Z + z], [0.28, 0.42, 0.28])),
+    ...around(12, 1.72, (x, z) => box(`${name} alpha joint bearing`, 'bare-metal', [TRUSS_X + x, y(27.82), TRUSS_Z + z], [0.28, 0.42, 0.28], { fine: true })),
     box(`${name} alpha joint drive`, 'gold-foil', [TRUSS_X, y(27.75), TRUSS_Z - 2.05], [0.7, 0.5, 0.5]),
     box(`${name} alpha joint drive`, 'gold-foil', [TRUSS_X, y(27.75), TRUSS_Z + 2.05], [0.7, 0.5, 0.5]),
     // Cables and coolant cross the joint through its hub.
@@ -443,10 +443,10 @@ function fixedTruss(): Part[] {
       ]),
       // Four grapple fixtures for the arm to stand on, and the latch that holds a payload.
       ...[[-1.9, -1.45], [1.9, -1.45], [-1.9, 1.45], [1.9, 1.45]].map(([yAt, zAt]) => (
-        cylinder('mobile base grapple fixture', 'bare-metal', 'x', [deck + 0.75, baseY + yAt, TRUSS_Z + zAt], 0.3, 0.42)
+        cylinder('mobile base grapple fixture', 'bare-metal', 'x', [deck + 0.75, baseY + yAt, TRUSS_Z + zAt], 0.3, 0.42, { fine: true })
       )),
       cylinder('mobile base payload latch', 'white-paint', 'x', [deck + 1.05, baseY, TRUSS_Z + 1.3], 0.9, 0.3),
-      box('mobile base camera', 'bare-metal', [deck + 0.9, baseY - 2.4, TRUSS_Z - 1.9], [0.5, 0.3, 0.3]),
+      box('mobile base camera', 'bare-metal', [deck + 0.9, baseY - 2.4, TRUSS_Z - 1.9], [0.5, 0.3, 0.3], { fine: true }),
       box('mobile base stowage frame', 'bare-metal', [deck + 0.9, baseY, TRUSS_Z - 0.2], [0.6, 1.6, 1.2], { densityFactor: 0.3 })
     ], 1_450),
     // The two carts that crew and equipment ride along the rails, either side of the transporter.
@@ -660,7 +660,7 @@ function dextre(): Assembly {
       box('Dextre stowage platform', 'bare-metal', [1.5, 0, 0.45], [0.9, 1.0, 0.1]),
       box('Dextre upper body', 'white-paint', [2.6, 0, 0], [0.6, 0.9, 0.7]),
       cylinder('Dextre shoulders', 'white-paint', 'y', [2.75, 0, 0], 2.37, 0.2),
-      box('Dextre camera and lights', 'bare-metal', [2.75, 0, -0.45], [0.3, 1.2, 0.25]),
+      box('Dextre camera and lights', 'bare-metal', [2.75, 0, -0.45], [0.3, 1.2, 0.25], { fine: true }),
       cylinder('Dextre grapple fixture', 'bare-metal', 'x', [3.325, 0, 0], 0.75, 0.3)
     ],
     children: [side(1), side(-1)]

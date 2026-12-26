@@ -265,13 +265,13 @@ export function roboticArm(label: string, spec: ArmSpec): Assembly {
   const effector = (name: string, fromX: number, way: 1 | -1): Part[] => [
     cylinder(`${label} ${name} end effector`, surface, 'x', [fromX + (way * el) / 2, 0, 0], el, e),
     // The open end that closes on a grapple fixture, and the camera beside it.
-    cylinder(`${label} ${name} end effector rim`, 'dark', 'x', [fromX + way * (el - 0.04), 0, 0], 0.08, e * 1.08, { areaFactor: 0 }),
-    box(`${label} ${name} camera`, 'bare-metal', [fromX + (way * el) / 2, 0, -e - 0.09], [el * 0.4, 0.16, 0.18])
+    cylinder(`${label} ${name} end effector rim`, 'dark', 'x', [fromX + way * (el - 0.04), 0, 0], 0.08, e * 1.08, { areaFactor: 0, fine: true }),
+    box(`${label} ${name} camera`, 'bare-metal', [fromX + (way * el) / 2, 0, -e - 0.09], [el * 0.4, 0.16, 0.18], { fine: true })
   ];
   const boom = (name: string, side: 1 | -1): Part[] => [
     cylinder(`${label} ${name} boom`, surface, 'x', [j + boomM / 2, side * offset, 0], boomM, b),
-    cylinder(`${label} ${name} boom collar`, 'bare-metal', 'x', [j + 0.12, side * offset, 0], 0.24, b * 1.15, { areaFactor: 0 }),
-    cylinder(`${label} ${name} boom collar`, 'bare-metal', 'x', [j + boomM - 0.12, side * offset, 0], 0.24, b * 1.15, { areaFactor: 0 })
+    cylinder(`${label} ${name} boom collar`, 'bare-metal', 'x', [j + 0.12, side * offset, 0], 0.24, b * 1.15, { areaFactor: 0, fine: true }),
+    cylinder(`${label} ${name} boom collar`, 'bare-metal', 'x', [j + boomM - 0.12, side * offset, 0], 0.24, b * 1.15, { areaFactor: 0, fine: true })
   ];
   const base = spec.baseEffector === false ? 0 : el;
   const hand: Assembly = {
@@ -297,7 +297,7 @@ export function roboticArm(label: string, spec: ArmSpec): Assembly {
     mount: [{ axis: 'y', deg: pose.elbow }],
     parts: [
       drum('elbow', 'y', 2 * offset + 2 * b),
-      box(`${label} elbow camera`, 'bare-metal', [0, 0, -j - 0.12], [0.3, 0.2, 0.24]),
+      box(`${label} elbow camera`, 'bare-metal', [0, 0, -j - 0.12], [0.3, 0.2, 0.24], { fine: true }),
       ...boom('lower', -1)
     ],
     children: [wrist]

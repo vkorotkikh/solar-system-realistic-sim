@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { REWIND_BAND_RAD, articulate, bodyAssemblies, driveList, everyPart, placeParts, rotate, type PlacedPart } from '../assembly';
 import { drawPlan } from '../drawPlan';
+import { partTriangleCount } from '../partGeometry';
 import { spacecraftModelById } from '../spacecraftCatalog';
 import {
   ballisticCoefficientKgM2, detachedParts, envelopeM, massProperties, partHalfExtentM, partMassesKg, spacecraftProperties,
@@ -350,8 +351,26 @@ describe('International Space Station', () => {
     expect(ballistic).toBeLessThan(200);
   });
 
-  it('is drawn in about a hundred and thirty pieces, not one for each of its 856 parts', () => {
-    expect(cost(iss)).toEqual({ parts: 856, drives: 32, pieces: 134, triangles: 93_348 });
+  it('is drawn in about a hundred and fifty pieces, not one for each of its 856 parts', () => {
+    expect(cost(iss)).toEqual({ parts: 856, drives: 32, pieces: 149, triangles: 93_348 });
+  });
+
+  it('keeps its small fittings for a close look: bearings, collars, hoses, cameras and scissor beams', () => {
+    const fine = everyPart(iss).filter((part) => part.fine);
+    expect(fine.length).toBe(149);
+    const kinds = new Set(fine.map((part) => part.label.split(' ').slice(-2).join(' ')));
+    for (const kind of ['joint bearing', 'boom collar', 'radiator hose', 'scissor beam', 'guide wire', 'grapple fixture']) {
+      expect([...kinds]).toContain(kind);
+    }
+    // Left off, they take about a tenth of the triangles with them and nothing the eye misses from afar.
+    const triangles = fine.reduce((sum, part) => sum + partTriangleCount(part), 0);
+    expect(triangles).toBe(9_932);
+    // None of them is longer than a truss segment or thicker than half a metre, bar the flat adapter plates.
+    for (const part of fine) {
+      const [least, middle] = [...partHalfExtentM(part)].sort((a, b) => a - b);
+      expect(`${part.label}: ${2 * least <= 0.5}`).toBe(`${part.label}: true`);
+      if (!/adapter plate|camera and lights/.test(part.label)) expect(`${part.label}: ${2 * middle <= 0.9}`).toBe(`${part.label}: true`);
+    }
   });
 });
 
