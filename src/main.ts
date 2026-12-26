@@ -74,6 +74,8 @@ import { MoonTexturePipeline } from './frontend/features/planetary/moonTexturePi
 import { moonPositionStatusText } from './frontend/features/planetary/moonPositionStatus';
 import { OrbitalSatelliteSystem } from './frontend/features/planetary/satelliteSystem';
 import { browserOrbitDataStore } from './frontend/features/planetary/orbitDataCache';
+import { governmentProgramFor } from './frontend/features/satellites/fleet/governmentPrograms';
+import { mirRecordEntry } from './frontend/features/satellites/mirOrbit';
 import { createSatelliteController } from './frontend/features/satellites/satelliteController';
 import { createPlanetSurfaceMaps } from './frontend/features/planetary/planetSurfaceMaps';
 import { createEarthView } from './frontend/features/earth/earthView';
@@ -1221,10 +1223,15 @@ async function applySatelliteVisibility() {
   if (dom.toggleEarthSatellites.checked && !earthSatellites) {
     const system = new OrbitalSatelliteSystem({
       primaryId: 'earth', useInstancing: Boolean(earthTree), markerPixelSize: { preferred: 3, min: 2, max: 5 },
-      // The stations and the geostationary sample keep their orbit lines; the picked satellite adds its own.
+      // The whole geostationary belt is kept, government satellites first: the satellite panel shows those by default.
+      maxGeoCount: Number.POSITIVE_INFINITY,
+      preferred: (name) => governmentProgramFor(name) !== null,
+      // The stations and the first of the belt keep their orbit lines; the picked satellite adds its own.
       maxOrbitLines: 30,
       // CelesTrak allows one download per update, about every two hours: a reload reuses the last one.
       orbitDataStore: browserOrbitDataStore(),
+      // No download lists Mir: it is added here and shown for its own years, or on request.
+      historicSatellites: [mirRecordEntry()],
     });
     earthSatellites = system;
     startup.defer(() => system.dispose());

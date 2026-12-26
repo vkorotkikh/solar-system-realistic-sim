@@ -363,6 +363,16 @@
               <label for="satellite-select">Satellite</label>
               <select id="satellite-select" disabled></select>
             </div>
+            <label class="switch-control">
+              <input id="satellite-show-mir" type="checkbox" disabled />
+              <span class="switch-track" aria-hidden="true"><span></span></span>
+              <span class="switch-copy">Show Mir at any date<small class="switch-note">Mir flew from 19 February 1986 to 23 March 2001 and joins the list by itself when the clock is in those years. Its orbit is a representative one, at its published heights and 51.6° inclination.</small></span>
+            </label>
+            <label class="switch-control">
+              <input id="satellite-show-all" type="checkbox" disabled />
+              <span class="switch-track" aria-hidden="true"><span></span></span>
+              <span class="switch-copy">Show commercial and unlisted objects<small class="switch-note">Government satellites are shown by default: those of space agencies, weather services, navigation systems and armed forces of any country, each owner taken from a published page. Switch this on to add commercial satellites, rocket bodies, debris and whatever else the download holds.</small></span>
+            </label>
             <div class="button-row button-row--two" role="group" aria-label="Satellite camera">
               <button class="button button--secondary" id="satellite-follow" type="button" aria-pressed="false" disabled>Follow 3D model</button>
               <button class="button button--secondary" id="satellite-release" type="button" disabled>Release camera</button>
@@ -428,12 +438,40 @@
                 <div><dt>Air drag</dt><dd id="satellite-force-drag"></dd></div>
               </dl>
               <h3>Spacecraft model</h3>
+              <p class="control-help" id="satellite-owner"></p>
               <dl class="satellite-numbers">
                 <div><dt>Model</dt><dd id="satellite-model-name"></dd></div>
                 <div><dt>Mass</dt><dd id="satellite-mass"></dd></div>
                 <div><dt>Drag area</dt><dd id="satellite-drag-area"></dd></div>
               </dl>
               <p class="control-help" id="satellite-assumptions"></p>
+              <h3>Attitude control</h3>
+              <dl class="satellite-numbers">
+                <div><dt>Hardware</dt><dd id="satellite-control-hardware"></dd></div>
+                <div><dt>Control</dt><dd id="satellite-control-mode"></dd></div>
+                <div><dt>Pointing error</dt><dd id="satellite-pointing"></dd></div>
+                <div><dt>Momentum store</dt><dd id="satellite-store"></dd></div>
+                <div><dt>Propellant</dt><dd id="satellite-propellant"></dd></div>
+                <div><dt>Thrusters</dt><dd id="satellite-thrusters"></dd></div>
+              </dl>
+              <div class="button-row button-row--two" role="group" aria-label="Attitude commands">
+                <button class="button button--secondary" id="satellite-knock" type="button" disabled>Knock it</button>
+                <button class="button button--secondary" id="satellite-turn" type="button" aria-pressed="false" disabled>Turn 30°</button>
+                <button class="button button--secondary" id="satellite-unload" type="button" disabled>Unload momentum</button>
+                <button class="button button--secondary" id="satellite-reboost" type="button" disabled>Reboost 0.25 m/s</button>
+              </div>
+              <label class="switch-control">
+                <input id="satellite-control-on" type="checkbox" checked disabled />
+                <span class="switch-track" aria-hidden="true"><span></span></span>
+                <span class="switch-copy">Control system on<small class="switch-note">Switched off, the spacecraft turns freely under the knocks it is given and the pull of the Earth’s gravity along its length.</small></span>
+              </label>
+              <div class="field-stack">
+                <div class="control-heading"><label for="satellite-deployment">Arrays and masts out</label><output id="satellite-deployment-value" for="satellite-deployment">100 %</output></div>
+                <input class="range-control" id="satellite-deployment" type="range" min="0" max="100" step="1" value="100" aria-describedby="satellite-deployment-help" disabled />
+                <button class="button button--secondary" id="satellite-deploy" type="button" disabled>Run the deployment</button>
+                <p class="control-help" id="satellite-deployment-help">Folds the model as it was launched. Running the deployment takes ten minutes of the simulation’s clock.</p>
+              </div>
+              <p class="control-help" id="satellite-control-basis"></p>
             </section>
           </div>
         </details>

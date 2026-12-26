@@ -17,7 +17,7 @@ backend configuration.
 - **6,000 procedural background stars**, rather than catalog proper-motion or survey-sky rendering
 - **Asteroid belt** targeting 50,000 displayed objects from an accepted Phase 1 subset of up to 100,000 source rows, with deterministic procedural fallback. If the catalog takes longer than 10 s, the page starts with the procedural belt and swaps in the catalog when it arrives; the status bar says which is drawn
 - **5,000-object Kuiper field** including binary companions
-- **Earth satellites** (off by default): several hundred current orbits from CelesTrak, 44 spacecraft models built from published sizes and masses, a follow camera, and drag, gravity-field, Sun, Moon and sunlight-pressure forces; see [Satellite physics](#satellite-physics)
+- **Earth satellites** (off by default): current orbits from CelesTrak with government satellites shown by default, 81 spacecraft models built from published sizes and masses (the ISS, Mir and Tiangong in detail; 36 design families of weather, navigation, relay, military and science satellites with folding solar wings), a follow camera, attitude control with wheels, gyros and thrusters, and drag, gravity-field, Sun, Moon and sunlight-pressure forces; see [Satellite physics](#satellite-physics)
 
 Catalog-star proper motion, nearby-system navigation, live Earth clouds and Oort-related UI/update hooks remain repository modules/assets, not enabled features of this entry. Backend APIs are described separately below.
 
@@ -573,7 +573,7 @@ Select **Board Arsia** during flight. These local links start a new flight in th
 - **Moons** (on by default): all 423 moons and their orbits
 - **Asteroid belt** (on by default): the asteroids and a band shaded by their orbit-averaged density
 - **Kuiper belt** (on by default): a modelled population, apart from eight named objects
-- **Earth satellites** (off by default): downloads current orbits from CelesTrak when switched on: the stations, a geostationary sample, the 100 brightest, and the navigation, weather, science and geodetic groups
+- **Earth satellites** (off by default): downloads current orbits from CelesTrak when switched on: the stations, the geostationary belt, the 100 brightest, and the navigation, weather, science, geodetic and Earth-resources groups. The Satellite physics panel shows the government satellites among them by default
 
 ### Moon quick views
 
@@ -612,9 +612,13 @@ The retained live cloud module is not assembled by this entry; Earth's clouds co
 
 ### Satellite physics
 
-With **Earth satellites** switched on, the **Satellite physics** panel lists every loaded object by orbit.
+With **Earth satellites** switched on, the **Satellite physics** panel lists the loaded government satellites by orbit: those of space agencies, weather services, navigation systems and armed forces of any country, each owner taken from a published page.
 
-- **Follow 3D model** holds the camera on the selected satellite at true scale with a forward clock of 1× to 3,600×. Each of the 44 models is built in code from published dimensions and mass, keeps its steering law (Earth-pointing, yaw-steering, inertial, spinning or tumbling), turns its arrays to the Sun and goes dark in Earth's shadow. **3D model size** can enlarge every model 1,000× or 10,000× so that many are visible at once from orbit
+- **Show commercial and unlisted objects** adds the rest of the download: commercial satellites, rocket bodies, debris and anything the government list does not name. The panel's message says how many are hidden
+
+- **Follow 3D model** holds the camera on the selected satellite at true scale with a forward clock of 1× to 3,600×. Each of the 81 models is built in code from published dimensions and mass, turns its arrays to the Sun and goes dark in Earth's shadow. The ISS, Mir and Tiangong are modelled module by module, and 36 design families of government satellites fold and unfold their solar wings. **3D model size** can enlarge every model 1,000× or 10,000× so that many are visible at once from orbit
+- **Show Mir at any date** brings Mir into the list outside its years, 1986 to 2001, on a representative orbit that the panel labels as such
+- **Attitude control**: a model that is drawn is turned by its own reaction wheels or control moment gyros and thrusters, as a rigid body under the Earth's gravity gradient. The panel shows the pointing error, how full the momentum store is, the propellant left and which thrusters fire, and can knock the spacecraft, turn it 30°, unload its momentum, reboost it by 0.25 m/s, switch its control off, and fold or run out the arrays of the ISS and Tiangong. Published hardware figures are used where they exist; the rest are estimates and are marked
 - **Orbits** chooses between *Catalogue orbits* (published elements with J2 precession, the default) and *Free drift from now*, where every satellite coasts from the current date under Earth's gravity field to degree and order 4, the Sun and Moon, sunlight pressure with Earth's shadow, and drag in the NRLMSISE-00 atmosphere. Nothing thrusts: low orbits decay and re-enter, and the geostationary belt tilts and drifts in longitude
 - **Solar activity** sets the upper-air density (low, moderate or high F10.7 and Ap)
 - The readout gives altitude, speed, period, sunlight, air density, ballistic coefficient, every acceleration by source in m/s², and the modelled change of the semi-major axis beside the change the tracking data shows
@@ -886,7 +890,7 @@ non-publishing validation mode.
 
 - Frontend orbital propagation uses Keplerian two-body elements (parent-body centered), not a full N-body integrator.
 - Optional backend REBOUND/TudatPy modes provide higher-fidelity integrations for major bodies. REBOUND's `high` designation is scoped to the default, accuracy-gated IAS15 integrator; WHFast and Mercurius are reported as `normal`. REBOUND remains a reduced Newtonian model, not a replacement for DE441: relativity, most asteroids, outer-system satellites, and extended-body terms are outside its present force model.
-- Earth satellite propagation uses the mean elements of CelesTrak's element sets with J2 terms (not SGP4: positions are good to 10 or 20 km in low orbit); it runs only while the satellites switch is on. Free drift adds drag and the other forces as orbit averages with no thrust, three fixed levels of solar activity, and steering laws in place of attitude dynamics; see [docs/satellite-physics.md](docs/satellite-physics.md).
+- Earth satellite propagation uses the mean elements of CelesTrak's element sets with J2 terms (not SGP4: positions are good to 10 or 20 km in low orbit); it runs only while the satellites switch is on. Free drift adds drag and the other forces as orbit averages, three fixed levels of solar activity, and no thrust but a reboost asked for in the panel. Attitude dynamics run for the models drawn, with gravity-gradient torque only; see [docs/satellite-physics.md](docs/satellite-physics.md).
 - The retained NASA GIBS cloud pipeline is not connected to the page and is not numerical weather-prediction assimilation.
 - Retained gravity-vector UI/update hooks do not imply a shipped gravity-vector display.
 - The fitted moon ephemerides are validated only inside their declared 2000–2050 JDTDB

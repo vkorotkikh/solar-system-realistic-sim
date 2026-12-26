@@ -4,6 +4,7 @@ import type { OrbitalSatelliteSystem } from '../planetary/satelliteSystem';
 import { spacecraftModelFor } from './models/spacecraftCatalog';
 import { buildSpacecraftMesh, createSpacecraftMaterials, type SpacecraftMesh } from './models/spacecraftMesh';
 import { boundingRadiusM, type SpacecraftModel } from './models/spacecraftModel';
+import { SatelliteSteering } from './satelliteSteering';
 import { createSpacecraftPose, pickModelsToShow, spacecraftPose, type ModelCandidate } from './spacecraftPose';
 
 /** A model is drawn once the sphere around it is at least this many pixels in radius. */
@@ -32,6 +33,12 @@ export interface SatelliteModelLayer {
   readonly shownCount: number;
   /** How many times larger than life the models are drawn. One is true size. */
   sizeFactor: number;
+  /**
+   * The attitude of every model drawn, flown by its own wheels, gyros and
+   * thrusters, and how far each has deployed. A satellite drawn as a dot
+   * keeps to its steering law.
+   */
+  readonly steering: SatelliteSteering;
   /** The spacecraft model that stands for a record of the system. */
   modelOf(index: number): SpacecraftModel;
   /** Radius, in the layer's AU, of the sphere that bounds a record's model as drawn. */
@@ -46,6 +53,11 @@ export interface SatelliteModelLayer {
  * until its model would cover a few pixels; then the dot is hidden and the
  * model drawn in its place at its real size, turned by its steering law, its
  * arrays tracking the Sun, and dimmed while it is in Earth's shadow.
+ *
+ * Each model drawn is turned by its own control hardware: a rigid body under
+ * the gravity gradient, held on its steering law by its momentum store and
+ * thrusters (satelliteSteering.ts). A plume is drawn at each thruster that
+ * fires.
  */
 export function createSatelliteModelLayer(system: OrbitalSatelliteSystem): SatelliteModelLayer {
   const group = new Group();
@@ -53,6 +65,8 @@ export function createSatelliteModelLayer(system: OrbitalSatelliteSystem): Satel
   system.group.parent?.add(group);
 
   const materials = createSpacecraftMaterials();
+  const steering = new SatelliteSteering(MAX_MODELS);
+  const flownNow = new Set<string>();
   const described = new Map<string, Described>();
   const built = new Map<number, Shown>();
   const pose = createSpacecraftPose();
@@ -115,6 +129,8 @@ export function createSatelliteModelLayer(system: OrbitalSatelliteSystem): Satel
     for (const index of visibleNow) hide(index);
     visibleNow = new Set();
     nearestForegroundAu = Infinity;
+    flownNow.clear();
+    steering.release(flownNow);
   }
 
   return {
@@ -126,6 +142,7 @@ export function createSatelliteModelLayer(system: OrbitalSatelliteSystem): Satel
       if (!(value >= 1) || !Number.isFinite(value)) throw new RangeError('Model size factor must be one or more');
       sizeFactor = value;
     },
+    steering,
     modelOf: (index) => describe(index).model,
     displayRadiusAu: (index) => describe(index).radiusM * metresToAu(),
 
@@ -158,18 +175,24 @@ export function createSatelliteModelLayer(system: OrbitalSatelliteSystem): Satel
       const next = new Set(chosen);
       for (const index of visibleNow) if (!next.has(index)) hide(index);
       nearestForegroundAu = Infinity;
+      flownNow.clear();
       for (const index of chosen) {
         const { model, radiusM, seed } = describe(index);
         const mesh = meshFor(index);
         const base = index * 3;
-        spacecraftPose(pose, model, system.meanElementsAt(index, jd), jd, seed);
+        const { id } = system.satellites[index];
+        spacecraftPose(pose, model, system.meanElementsAt(index, jd), jd, seed, steering.deployment(id, jd));
+        // Its own hardware turns it from here; a clock moving too fast to follow leaves it on the steering law.
+        const flown = steering.fly(id, model, seed, pose, jd);
+        flownNow.add(id);
         mesh.root.visible = true;
         mesh.root.position.set(positions[base], positions[base + 1], positions[base + 2]);
         mesh.root.scale.setScalar(toAu);
         basis.makeBasis(x.fromArray(pose.xEcliptic), y.fromArray(pose.yEcliptic), z.fromArray(pose.zEcliptic));
         mesh.root.quaternion.setFromRotationMatrix(basis);
-        mesh.setJointAngles(pose.jointAnglesRad);
+        mesh.setDriveStates(pose.driveStates);
         mesh.setSunlit(pose.illumination >= 0.5);
+        mesh.setThrusters(flown ? flown.thrusters : null, flown?.thrusterDuty);
         system.setMarkerHidden(index, true);
 
         const radiusAu = radiusM * toAu;
@@ -177,6 +200,8 @@ export function createSatelliteModelLayer(system: OrbitalSatelliteSystem): Satel
         nearestForegroundAu = Math.min(nearestForegroundAu, Math.max(range - radiusAu, radiusAu * 0.05) * unitsToAu);
       }
       visibleNow = next;
+      // A model that is no longer drawn goes back to its steering law.
+      steering.release(flownNow);
 
       // Keep the cache bounded: drop built models that are out of view, oldest first.
       if (built.size > MAX_CACHED) {
@@ -189,6 +214,7 @@ export function createSatelliteModelLayer(system: OrbitalSatelliteSystem): Satel
 
     dispose() {
       hideAll();
+      steering.clear();
       for (const index of [...built.keys()]) discard(index);
       materials.dispose();
       group.parent?.remove(group);

@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { GOVERNMENT_PROGRAMS } from '../fleet/governmentPrograms';
+import { everyPart } from './assembly';
+import { GOVERNMENT_FAMILY_BUILDERS } from './governmentFamilies';
 import { allSpacecraftModels, spacecraftModelById, spacecraftModelFor } from './spacecraftCatalog';
 import {
   ballisticCoefficientKgM2, boundingRadiusM, detachedParts, dragAreaM2, envelopeM, massProperties, partMassesKg,
@@ -13,7 +16,7 @@ describe('spacecraft catalogue', () => {
   it('holds only models with usable physics', () => {
     const models = allSpacecraftModels();
     // The README and docs/satellite-physics.md give this count: change them with it.
-    expect(models.length).toBe(44);
+    expect(models.length).toBe(81);
     expect(new Set(models.map((m) => m.id)).size).toBe(models.length);
     for (const model of models) {
       const properties = spacecraftProperties(model);
@@ -75,6 +78,39 @@ describe('spacecraft catalogue', () => {
     expect(wingArea).toBeLessThan(120);
   });
 
+  // The figures below are the published ones cited in governmentFamilies.ts, in x, y, z order.
+  it('reproduces the published sizes of the government families', () => {
+    const size = (id: string) => envelopeM(spacecraftModelById(id));
+    expect(size('goes-n')[1]).toBeCloseTo(1.88 + 8.4 + 8.5, 6); // body, wing to its tip, magnetometer boom
+    expect(size('himawari')[1]).toBeCloseTo(8, 6); // JMA: about 8 m with its solar panel
+    expect(size('fengyun-2').map((v) => Number(v.toFixed(2)))).toEqual([2.1, 2.1, 4.5]);
+    expect(size('noaa-poes')[0]).toBeCloseTo(4.19, 6);
+    expect(size('metop').map((v) => Number(v.toFixed(2)))).toEqual([17.6, 6.6, 5]); // ESA: in orbit
+    expect(size('dmsp')[0]).toBeCloseTo(7.62, 6);
+    expect(size('fengyun-3')[1]).toBeCloseTo(10, 6);
+    expect(size('meteor-m')[1]).toBeCloseTo(14, 6);
+    expect(size('tdrs-first-generation').slice(0, 2).map((v) => Number(v.toFixed(2)))).toEqual([13.4, 17.4]);
+    expect(size('wgs')[1]).toBeCloseTo(41, 6);
+    expect(size('aehf').slice(0, 2).map((v) => Number(v.toFixed(2)))).toEqual([9.4, 29.9]);
+    expect(size('muos')[1]).toBeCloseTo(27.4, 6);
+    expect(size('milstar')[1]).toBeCloseTo(35.4, 6);
+    expect(size('sbirs-geo').map((v) => Number(v.toFixed(2)))).toEqual([6.7, 14.9, 6.1]);
+    expect(size('dsp').map((v) => Number(v.toFixed(2)))).toEqual([6.7, 6.7, 10]);
+    expect(size('sentinel-3')[2]).toBeCloseTo(3.71, 6);
+    expect(size('icesat-2').map((v) => Number(v.toFixed(2)))).toEqual([2.5, 10, 3.8]);
+    expect(size('gpm')[1]).toBeCloseTo(11.6, 6);
+    expect(size('swot').slice(1).map((v) => Number(v.toFixed(3)))).toEqual([14.875, 5]);
+    expect(size('fermi').slice(1).map((v) => Number(v.toFixed(2)))).toEqual([15, 2.9]);
+    expect(size('tess')[1]).toBeCloseTo(3.9, 6);
+    expect(size('xmm-newton').slice(0, 2).map((v) => Number(v.toFixed(2)))).toEqual([10, 16]);
+    expect(size('rcm')[0]).toBeCloseTo(6.75, 6);
+    expect(size('alos-2').slice(0, 2).map((v) => Number(v.toFixed(2)))).toEqual([9.9, 16.5]);
+    // Fengyun-3: one wing of four panels with 22.5 m² in all.
+    const cells = everyPart(spacecraftModelById('fengyun-3')).filter((part) => part.surface === 'solar-cell')
+      .reduce((sum, part) => sum + (part.shape === 'box' ? part.sizeM[0] * part.sizeM[1] : 0), 0);
+    expect(cells).toBeCloseTo(22.4, 1);
+  });
+
   it('matches the published frontal area of Swarm and the area-to-mass ratio of LAGEOS', () => {
     // eoPortal: "ram surface ~0.7 m2".
     expect(spacecraftProperties(spacecraftModelById('swarm')).dragAreaM2).toBeCloseTo(0.7, 1);
@@ -96,6 +132,8 @@ describe('matching catalogue names to models', () => {
     ['ISS (fallback)', 'iss'],
     ['ISS DEB', 'debris-fragment'],
     ['CSS (TIANHE)', 'tiangong'],
+    ['MIR', 'mir'],
+    ['MIR DEB', 'debris-fragment'],
     ['HST', 'hubble'],
     ['STARLINK-1007', 'starlink-v1.5'],
     ['STARLINK-30123', 'starlink-v2-mini'],
@@ -109,10 +147,52 @@ describe('matching catalogue names to models', () => {
     ['BEIDOU-3 M1 (C19)', 'beidou-3-meo'],
     ['GOES 16', 'goes-r'],
     ['GOES-18 (fallback)', 'goes-r'],
-    ['GOES 15', 'geo-weather'],
+    ['GOES 15', 'goes-n'],
+    ['EWS-G1 (GOES 13)', 'goes-n'],
+    ['GOES 12', 'geo-weather'],
     ['METEOSAT-10 (MSG-3)', 'meteosat-second-generation'],
-    ['HIMAWARI-9', 'geo-weather'],
+    ['METEOSAT-12 (MTG-I1)', 'meteosat-third-generation'],
+    ['HIMAWARI-9', 'himawari'],
+    ['FENGYUN 2H', 'fengyun-2'],
+    ['FY-4B', 'fengyun-4'],
+    ['ELEKTRO-L 3', 'elektro-l'],
+    ['INSAT-3DR', 'insat-3d'],
+    ['GEO-KOMPSAT-2A', 'geo-weather'],
+    ['NOAA 19', 'noaa-poes'],
+    ['METOP-C', 'metop'],
+    ['DMSP 5D-3 F18 (USA 210)', 'dmsp'],
+    ['FENGYUN 3E', 'fengyun-3'],
+    ['METEOR-M2 3', 'meteor-m'],
+    ['COSMOS 2501 (802)', 'glonass-k'],
+    ['BEIDOU-3 G1 (C59)', 'beidou-3-geo'],
+    ['BEIDOU-3 IGSO-1 (C38)', 'beidou-3-geo'],
+    ['BEIDOU 3M3', 'beidou-3-meo'],
+    ['QZS-2 (MICHIBIKI-2)', 'qzss'],
+    ['IRNSS-1B', 'navic'],
+    ['TDRS 3', 'tdrs-first-generation'],
     ['TDRS 13', 'tdrs'],
+    ['TDRS 11', 'tdrs'],
+    ['WGS F5 (USA 243)', 'wgs'],
+    ['AEHF-3 (USA 246)', 'aehf'],
+    ['MUOS 5', 'muos'],
+    ['MILSTAR-2 2 (USA 164)', 'milstar'],
+    ['SBIRS GEO 1 (USA 230)', 'sbirs-geo'],
+    ['SKYNET 5A', 'skynet-5'],
+    ['LUCH 5A', 'luch-5'],
+    ['LANDSAT 7', 'landsat-7'],
+    ['SENTINEL-3A', 'sentinel-3'],
+    ['SENTINEL 3B', 'sentinel-3'],
+    ['S6 MICHAEL FREILICH (SENTINEL-6)', 'sentinel-6'],
+    ['ICESAT-2', 'icesat-2'],
+    ['GPM-CORE', 'gpm'],
+    ['SWOT', 'swot'],
+    ['FGRST (GLAST)', 'fermi'],
+    ['NUSTAR', 'nustar'],
+    ['TESS', 'tess'],
+    ['XMM-NEWTON', 'xmm-newton'],
+    ['RCM-1', 'rcm'],
+    ['ALOS-2', 'alos-2'],
+    ['TERRASAR-X', 'small-satellite'],
     ['TERRA', 'terra'],
     ['AQUA', 'aqua'],
     ['SUOMI NPP', 'suomi-npp'],
@@ -131,6 +211,14 @@ describe('matching catalogue names to models', () => {
     ['FLOCK 4Q-12', 'cubesat-3u']
   ])('%s is drawn as %s', (name, id) => {
     expect(pick(name)).toBe(id);
+  });
+
+  it('has the model every government programme asks for', () => {
+    const ids = new Set(allSpacecraftModels().map((model) => model.id));
+    for (const program of GOVERNMENT_PROGRAMS) if (program.modelId) expect(`${program.id}: ${ids.has(program.modelId)}`).toBe(`${program.id}: true`);
+    // Every design family is asked for by at least one programme.
+    const asked = new Set(GOVERNMENT_PROGRAMS.map((program) => program.modelId));
+    for (const build of GOVERNMENT_FAMILY_BUILDERS) expect(`${build().id}: ${asked.has(build().id)}`).toBe(`${build().id}: true`);
   });
 
   it('falls back on the orbit when the name says nothing', () => {

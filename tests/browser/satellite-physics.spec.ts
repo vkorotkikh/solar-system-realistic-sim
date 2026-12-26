@@ -45,10 +45,22 @@ test('the satellite panel reads out the forces, follows a 3D model and hands the
   await page.locator('summary[aria-controls="display-controls"]').click();
   await page.locator('label:has(#toggle-earth-satellites)').click();
   await expect(page.locator('#status-satellites')).toHaveText(/^Earth satellites · sample orbits, not current data \(/);
-  await expect(page.locator('#satellite-select')).toBeEnabled();
+  // The first frame with the satellites in it builds their markers and lines, which a software renderer does
+  // slowly. A frame stage that failed meanwhile is reported in place of a bare timeout.
+  await expect(async () => {
+    expect(errors).toEqual([]);
+    await expect(page.locator('#satellite-select')).toBeEnabled({ timeout: 1_000 });
+  }).toPass({ timeout: CLOSE_UP_FRAME_MS });
   await expect(page.locator('#satellite-select option')).toHaveCount(3);
   await expect(page.locator('#satellite-select option:checked')).toHaveText('ISS (fallback)');
   await expect(page.locator('#satellite-message')).toContainText('3 satellites · 0 drawn as 3D models.');
+  // Government satellites are the default picture; the three samples are all government ones, so none is hidden.
+  await expect(page.locator('#satellite-show-all')).toBeEnabled();
+  await expect(page.locator('#satellite-show-all')).not.toBeChecked();
+  await expect(page.locator('#satellite-message')).not.toContainText('hidden');
+  await expect(page.locator('#satellite-owner')).toHaveText(
+    'Owner: NASA, Roscosmos, ESA, JAXA and CSA · intergovernmental · International Space Station'
+  );
 
   // A low orbit: gravity near 8.6 m/s², drag some ten-millionths of that, and a decaying orbit.
   await expect(page.locator('#satellite-model-name')).toHaveText('International Space Station');
@@ -57,12 +69,34 @@ test('the satellite panel reads out the forces, follows a 3D model and hands the
   await expect(page.locator('#satellite-force-drag')).toHaveText(/^\d\.\d × 10⁻[⁶⁷]$/);
   await expect(page.locator('#satellite-decay')).toHaveText(/^−\d+(\.\d+)? m\/day$/);
 
+  // Its control hardware is listed. Drawn as a dot it keeps to its steering law and takes no commands.
+  await expect(page.locator('#satellite-control-hardware')).toHaveText('4 control moment gyros · 36 thrusters');
+  await expect(page.locator('#satellite-control-mode')).toHaveText('On its steering law: follow it to fly its control system');
+  await expect(page.locator('#satellite-propellant')).toHaveText('860.0 kg');
+  await expect(page.locator('#satellite-knock')).toBeDisabled();
+  await expect(page.locator('#satellite-deployment')).toBeEnabled();
+
   // The geostationary belt: no air at all.
   await page.locator('#satellite-select').selectOption({ label: 'GOES-16 (fallback)' });
+  await expect(page.locator('#satellite-owner')).toHaveText('Owner: NOAA, with NASA (United States) · civil government · GOES-R series');
   await expect(page.locator('#satellite-force-drag')).toHaveText('0');
   await expect(page.locator('#satellite-density')).toHaveText('none modelled');
   await expect(page.locator('#satellite-force-central')).toHaveText(/^0\.22\d$/);
   await page.locator('#satellite-select').selectOption({ label: 'ISS (fallback)' });
+
+  // Mir left orbit in 2001: at today's date it is not listed until its switch is on, and then on a labelled orbit.
+  await page.locator('label:has(#satellite-show-mir)').click();
+  await expect(page.locator('#satellite-select option')).toHaveCount(4);
+  await expect(page.locator('#satellite-message')).toContainText('4 satellites · 0 drawn as 3D models.');
+  await page.locator('#satellite-select').selectOption({ label: 'MIR (representative orbit)' });
+  await expect(page.locator('#satellite-model-name')).toHaveText('Mir');
+  await expect(page.locator('#satellite-mass')).toHaveText('129,700 kg');
+  await expect(page.locator('#satellite-altitude')).toHaveText(/^(39|40)\d\.\d km$/);
+  await expect(page.locator('#satellite-assumptions')).toContainText('Mir was not in orbit on this date');
+  await page.locator('label:has(#satellite-show-mir)').click();
+  await expect(page.locator('#satellite-select option')).toHaveCount(3);
+  await expect(page.locator('#satellite-select option:checked')).toHaveText('ISS (fallback)');
+  await expect(page.locator('#satellite-message')).toContainText('3 satellites · 0 drawn as 3D models.');
 
   // From here the page may be busy drawing the close-up, so every check allows for a slow frame.
   const slow = { timeout: CLOSE_UP_FRAME_MS };
@@ -73,6 +107,9 @@ test('the satellite panel reads out the forces, follows a 3D model and hands the
   await expect(page.locator('#toggle-realistic-scale')).toBeDisabled(slow);
   await expectMessage(page, errors, '3 satellites · 1 drawn as 3D models.');
   await expect(page.locator('#status-focus')).toHaveText('Following · ISS (fallback)', slow);
+  // The model drawn is flown by its gyros, unless a slow frame has carried the clock too far for them to follow.
+  await expect(page.locator('#satellite-control-mode'))
+    .toHaveText(/^(Holding its attitude|On its steering law: the clock is too fast to follow its dynamics)$/, slow);
 
   await page.locator('#satellite-orbit-model').selectOption('drift');
   await expectMessage(page, errors, 'Free drift began on ');

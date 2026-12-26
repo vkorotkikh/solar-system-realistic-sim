@@ -11,7 +11,9 @@ for(const [width,height] of [[195,422],[320,568],[390,844],[844,390],[1100,800],
     await page.locator('.panel-disclosure').evaluateAll(nodes=>nodes.forEach(node=>(node as HTMLDetailsElement).open=true));
     // The fixture has no WebGL ship. Exercise the launch controls and all
     // conditional pilot controls together so none drops out of the reach audit.
-    await page.locator('#pilot, #flight-steer, #flight-diagnostics')
+    // The same goes for the satellite readout, which holds the attitude
+    // commands and stays hidden until a satellite is picked.
+    await page.locator('#pilot, #flight-steer, #flight-diagnostics, #satellite-readout')
       .evaluateAll(nodes => nodes.forEach(node => (node as HTMLElement).hidden = false));
     await page.locator('#flight-orbit-data > summary').click();
     await expect(page.locator('#flight-orbit')).toBeVisible();

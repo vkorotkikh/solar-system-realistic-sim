@@ -108,7 +108,7 @@ describe('telling the two forms apart', () => {
 
   it('asks CelesTrak for the form that holds every catalogue number', () => {
     const urls = Object.values(EARTH_ORBIT_SOURCES);
-    expect(urls).toHaveLength(7);
+    expect(urls).toHaveLength(8);
     for (const url of urls) {
       expect(url).toMatch(/^https:\/\/celestrak\.org\/NORAD\/elements\/gp\.php\?GROUP=[a-z]+&FORMAT=csv$/);
     }
