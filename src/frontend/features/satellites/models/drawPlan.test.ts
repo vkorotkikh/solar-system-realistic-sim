@@ -203,11 +203,12 @@ describe('the draw plan of a model', () => {
     expect(plan.triangleCount).toBe(48);
   });
 
-  it('draws one piece for each surface of each group that moves as one, not one for each part', () => {
+  it('draws one piece for each surface of each group that moves as one, in each of its layers, not one for each part', () => {
     for (const model of allSpacecraftModels()) {
       const groups = 1 + driveList(model).length;
-      const surfaces = new Set(everyPart(model).map((part) => part.surface)).size;
-      expect(drawPlan(model).pieceCount).toBeLessThanOrEqual(Math.min(groups * surfaces, everyPart(model).length));
+      // A surface is drawn apart for the skin and for the fine detail it has, so that either can be left out.
+      const layered = new Set(everyPart(model).map((part) => `${part.surface}:${part.skin ? 'skin' : ''}${part.fine ? 'fine' : ''}`)).size;
+      expect(drawPlan(model).pieceCount).toBeLessThanOrEqual(Math.min(groups * layered, everyPart(model).length));
     }
   });
 });

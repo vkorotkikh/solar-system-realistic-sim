@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { allSpacecraftModels, spacecraftModelById } from '../models/spacecraftCatalog';
 import { boundingRadiusM, massProperties } from '../models/spacecraftModel';
 import type { Vec3 } from '../physics/vec';
-import { allocateThrusters, thrusterEffects, thrusterOutput } from './actuators';
+import { WHEEL_LAYOUT, allocateThrusters, thrusterEffects, thrusterOutput } from './actuators';
 import { bodyBox, controlHardwareFor, modelsWithListedHardware, type ControlHardware, type Rated } from './controlHardware';
 
 const rated = (hardware: ControlHardware): Rated[] => [
@@ -62,9 +62,14 @@ describe('steering hardware', () => {
     // 90 degrees in 15 minutes.
     expect(hubble.slewRateDegS).toEqual({ value: 0.1, estimated: false });
     const chandra = controlHardwareFor(spacecraftModelById('chandra'))!;
-    expect(chandra.momentum).toEqual({
+    // The six wheels are drawn in the bus on the axes of the hexagonal layout, and spin about those.
+    const { axes, ...wheels } = chandra.momentum!;
+    expect(wheels).toEqual({
       kind: 'wheels', count: 6, layout: 'hexagonal', momentumNms: { value: 67.8, estimated: false }, torqueNm: { value: 0.14, estimated: false }
     });
+    expect(axes).toHaveLength(6);
+    WHEEL_LAYOUT.hexagonal().forEach((axis, index) => axis.forEach((value, k) => expect(axes![index][k]).toBeCloseTo(value, 12)));
+    expect(chandra.thrusters).toHaveLength(12);
     expect(chandra.thrusters.every((thruster) => thruster.thrustN === 1.16)).toBe(true);
   });
 

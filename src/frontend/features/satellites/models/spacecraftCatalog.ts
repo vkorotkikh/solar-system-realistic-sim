@@ -1,6 +1,7 @@
 import type { ReadonlyVec3 } from '../physics/vec';
 import { governmentProgramFor } from '../fleet/governmentPrograms';
 import { GOVERNMENT_FAMILY_BUILDERS } from './governmentFamilies';
+import { fittedOut, hasBusBody, type BusOptions } from './bus';
 import { PANEL_DENSITY, PANEL_THICKNESS_M, box, cylinder, dish, sphere } from './partBuilders';
 import type { ArrayJoint, AttitudeMode, Part, SpacecraftKind, SpacecraftModel, Surface } from './spacecraftModel';
 import { internationalSpaceStation } from './stations/iss';
@@ -694,13 +695,31 @@ const BUILDERS: readonly (() => SpacecraftModel)[] = [
   ...GOVERNMENT_FAMILY_BUILDERS
 ];
 
+/** Kinds of spacecraft whose body, where it is one box or one cylinder, is built as a bus with its equipment inside. */
+const BUS_KINDS = new Set<SpacecraftKind>([
+  'observatory', 'navigation', 'earth-observation', 'weather', 'relay', 'communications', 'science', 'generic'
+]);
+/** Private constellations and the stand-in for commercial satellites keep their plain bodies. */
+const PLAIN_BODIES = new Set(['starlink-v1.5', 'starlink-v2-mini', 'oneweb', 'iridium', 'geo-comsat']);
+/** What a bus needs to know that its plain model does not say: `controlHardware.ts` gives these six wheels and these orbit thrusters. */
+const BUS_OPTIONS: Readonly<Record<string, BusOptions>> = {
+  chandra: { wheels: 6 },
+  'landsat-8': { wheels: 6 },
+  'gps-iif': { orbitThrusters: 4 },
+  'gps-iii': { orbitThrusters: 4 }
+};
+
+function withBus(model: SpacecraftModel): SpacecraftModel {
+  return BUS_KINDS.has(model.kind) && !PLAIN_BODIES.has(model.id) && hasBusBody(model) ? fittedOut(model, BUS_OPTIONS[model.id]) : model;
+}
+
 let cache: Map<string, SpacecraftModel> | null = null;
 
 function models(): Map<string, SpacecraftModel> {
   if (!cache) {
     cache = new Map();
     for (const build of BUILDERS) {
-      const built = build();
+      const built = withBus(build());
       if (cache.has(built.id)) throw new Error(`Duplicate spacecraft model ${built.id}`);
       cache.set(built.id, built);
     }

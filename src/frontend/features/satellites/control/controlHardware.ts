@@ -130,6 +130,13 @@ export function bodyBox(model: SpacecraftModel): { centreM: Vec3; halfM: Vec3 } 
   };
 }
 
+/** The thrusters of one role that a model draws on its body, rated at a thrust and specific impulse. */
+function fittedJets(model: SpacecraftModel, role: ThrusterRole, thrustN: number, ispS: number): Thruster[] {
+  return (model.fittings?.thrusters ?? []).filter((fitting) => fitting.role === role).map(({ label, positionM, exhaust }) => (
+    jet(label, positionM, [-exhaust[0], -exhaust[1], -exhaust[2]], thrustN, ispS, role)
+  ));
+}
+
 /**
  * Twelve small thrusters on the body, set where they have the longest arm:
  * at each end of its longest axis, pairs firing either way along the other
@@ -137,6 +144,9 @@ export function bodyBox(model: SpacecraftModel): { centreM: Vec3; halfM: Vec3 } 
  * third. Fired in couples they turn the body about any axis without pushing it.
  */
 function faceJets(model: SpacecraftModel, thrustN: number, ispS: number, name = 'attitude thruster'): Thruster[] {
+  // A model whose bus is fitted out draws its attitude thrusters: they fire from there, at the thrust given here.
+  const drawn = fittedJets(model, 'attitude', thrustN, ispS);
+  if (drawn.length > 0) return drawn;
   const { centreM, halfM } = bodyBox(model);
   const [a, b, c] = [0, 1, 2].sort((p, q) => halfM[q] - halfM[p]);
   const jets: Thruster[] = [];
@@ -156,6 +166,8 @@ function faceJets(model: SpacecraftModel, thrustN: number, ispS: number, name = 
 
 /** `count` larger thrusters on the -X face pushing the body along +X, spread about its centre line. */
 function aftJets(model: SpacecraftModel, count: number, thrustN: number, ispS: number, name: string, role: ThrusterRole = 'translation'): Thruster[] {
+  const drawn = fittedJets(model, role, thrustN, ispS);
+  if (drawn.length === count) return drawn;
   const { centreM, halfM } = bodyBox(model);
   const spread = Math.min(halfM[1], halfM[2]) * 0.5;
   return Array.from({ length: count }, (_, i) => {
@@ -533,12 +545,16 @@ export function controlHardwareFor(model: SpacecraftModel): ControlHardware | nu
 /**
  * The hardware of a model that carries its thrusters and wheels as fittings:
  * the thrusters fire from the drawn nozzles' exits, each pushing against its
- * jet, and the wheels spin about the drawn wheels' axes.
+ * jet, and the wheels spin about the drawn wheels' axes. Where the table
+ * above lists no thrusters, every fitting is one, with the thrust the model
+ * gives it; where it lists some, it has already set them at the fittings.
  */
 function asFitted(hardware: ControlHardware, fittings: Fittings): ControlHardware {
-  const thrusters = fittings.thrusters.map(({ label, positionM, exhaust, thrustN, ispS, role }) => (
-    jet(label, positionM, [-exhaust[0], -exhaust[1], -exhaust[2]], thrustN, ispS, role)
-  ));
+  const thrusters = hardware.thrusters.length > 0 ? hardware.thrusters
+    : fittings.thrusters.map(({ label, positionM, exhaust, thrustN, ispS, role }) => {
+      if (thrustN === undefined || ispS === undefined) throw new RangeError(`Nothing gives the thrust of the ${label}`);
+      return jet(label, positionM, [-exhaust[0], -exhaust[1], -exhaust[2]], thrustN, ispS, role);
+    });
   const momentum = hardware.momentum && hardware.momentum.kind === 'wheels' && fittings.wheels.length > 0
     ? {
       ...hardware.momentum,

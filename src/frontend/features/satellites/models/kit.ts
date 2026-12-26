@@ -135,8 +135,9 @@ export interface ThrusterSpec {
   exitM: ReadonlyVec3;
   /** The way the jet leaves. The spacecraft is pushed the other way. */
   exhaust: ReadonlyVec3;
-  thrustN: number;
-  ispS: number;
+  /** Thrust, N, and specific impulse, s. Left out where the hardware table rates the thruster. */
+  thrustN?: number;
+  ispS?: number;
   role: ThrusterRole;
   /** Radius of the nozzle's exit and length of its bell, m. */
   exitRadiusM: number;
@@ -179,7 +180,10 @@ export function thruster(spec: ThrusterSpec): FittedThruster {
   const weighed = parts.map((part, index) => ({ ...part, massKg: (massKg * volumes[index]) / total }));
   return {
     assembly: assembly(label, exitM, weighed, { mount: aim(exhaust) }),
-    fitting: { label, positionM: [exitM[0], exitM[1], exitM[2]], exhaust, thrustN, ispS, role }
+    fitting: {
+      label, positionM: [exitM[0], exitM[1], exitM[2]], exhaust, role,
+      ...(thrustN === undefined ? {} : { thrustN }), ...(ispS === undefined ? {} : { ispS })
+    }
   };
 }
 
@@ -230,13 +234,17 @@ export interface TrackerSpec {
   /** The way it looks. */
   boresight: ReadonlyVec3;
   massKg: number;
+  /** Size against the usual head, which is 0.32 m long and 0.2 m across its baffle. Default 1. */
+  scale?: number;
 }
 
 /** A star tracker's optical head: a short body and a flared baffle that keeps stray light out. */
-export function starTracker({ label, baseM, boresight, massKg }: TrackerSpec): Assembly {
+export function starTracker({ label, baseM, boresight, massKg, scale: k = 1 }: TrackerSpec): Assembly {
   const parts: Part[] = [
-    cylinder(`${label} body`, 'black-blanket', 'x', [0.06, 0, 0], 0.12, 0.06, { massKg: massKg * 0.7 }),
-    revolve(`${label} baffle`, 'dark', 'x', [0.12, 0, 0], [[0, 0.055], [0.1, 0.075], [0.2, 0.1]], { sides: 14, massKg: massKg * 0.3, shellM: 0.001 })
+    cylinder(`${label} body`, 'black-blanket', 'x', [0.06 * k, 0, 0], 0.12 * k, 0.06 * k, { massKg: massKg * 0.7 }),
+    revolve(`${label} baffle`, 'dark', 'x', [0.12 * k, 0, 0], [[0, 0.055 * k], [0.1 * k, 0.075 * k], [0.2 * k, 0.1 * k]], {
+      sides: 14, massKg: massKg * 0.3, shellM: 0.001
+    })
   ];
   return assembly(label, baseM, grouped('attitude', parts), { mount: aim(boresight) });
 }

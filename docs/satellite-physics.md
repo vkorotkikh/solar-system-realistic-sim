@@ -143,10 +143,23 @@ fills, and parts on one cell combine as independent screens, so a cell behind
 two solid parts counts once and a lattice stops only what its members stop.
 For the detailed ISS the plain sum was 2,951 m², which made the orbit decay
 about 170 m a day at moderate activity. The shadow is 1,912 m². Mir's mean
-area falls from 740 to 387 m², Tiangong's from 683 to 478 m². The 42 simple
-models without assemblies are still plain sums; their parts overlap little.
-The areas take a shadow for every step round the orbit, so they are worked out
-once for each model and kept.
+area falls from 740 to 387 m², Tiangong's from 683 to 478 m². The 19 models
+without assemblies (the private constellations, one spinning drum, the laser
+spheres, the CubeSats, the spent stages and the fragment) are still plain
+sums; their parts overlap little. The areas take a shadow for every step
+round the orbit, so they are worked out once for each model and kept.
+
+Twenty satellites of the first set had no assemblies until their bodies were
+built as buses ([below](#a-bus-for-every-plain-body)), and are measured by
+their shadow since. For thirteen of them the drag area moved by 1.2 % or
+less. It fell by 4 to 7 % for the five navigation satellites, whose wings and body
+hide one another as the flow swings round them, by 12 % for Chandra and by
+19 % for Envisat, which present every side in turn. Their sunlit areas fell
+by 4 to 20 %, and by 33 % for Sentinel-6 and 49 % for CryoSat-2: for a
+spacecraft that keeps one face to the Earth the Sun is now taken once round
+the orbit plane, as it already was for the design families, where the plain
+sum took it from every side, and those two carry their cells on a roof that
+the Sun leaves for half of each orbit.
 
 A model's moving structure is a tree of assemblies
 ([`models/assembly.ts`](../src/frontend/features/satellites/models/assembly.ts)).
@@ -214,49 +227,53 @@ sizes are published and which are representative.
 | Family | Mass | Size drawn, m (flight × across × Earthward) | Parts | Folding | Steering hardware |
 |---|---|---|---|---|---|
 | GOES-N series (GOES-13 to 15) | 1,546 kg dry | 2.9 × 15.0 × 9.1 | 220 | 2 hinges | published; [built down to its inside](#satellites-built-down-to-their-inside) |
-| Himawari-8 and -9 | 3,500 kg | 2.5 × 8.0 × 4.3 | 9 | 3 hinges | sized for the body |
-| Meteosat Third Generation | 3,800 kg | 2.3 × 11.6 × 6.4 | 12 | 6 hinges | counts and thrusts published |
+| Himawari-8 and -9 | 3,500 kg | 2.5 × 8.0 × 4.3 | 133 | 3 hinges | sized for the body |
+| Meteosat Third Generation | 3,800 kg | 2.3 × 11.6 × 6.4 | 196 | 6 hinges | counts and thrusts published |
 | Fengyun-2 | 680 kg | 2.1 × 2.1 × 4.5 | 3 | spins | none: spin-stabilised |
-| Fengyun-4 | 5,300 kg | 2.6 × 11.8 × 4.7 | 9 | 4 hinges | sized for the body |
-| Elektro-L | 1,740 kg | 2.3 × 10.3 × 3.2 | 14 | 8 hinges | sized for the body |
-| INSAT-3D series | 2,060 kg | 1.8 × 14.6 × 2.9 | 9 | 3 hinges | counts and thrusts published |
-| NOAA polar satellites (TIROS-N class) | 1,420 kg | 4.2 × 9.4 × 3.0 | 10 | 5 hinges | sized for the body |
-| MetOp | 4,085 kg | 17.6 × 6.6 × 5.0 | 14 | 7 hinges | sized for the body |
-| DMSP Block 5D-3 | 1,236 kg | 7.6 × 3.0 × 1.8 | 10 | 5 hinges | sized for the body |
-| Fengyun-3 | 2,300 kg | 4.4 × 10.0 × 2.8 | 10 | 5 hinges | sized for the body |
-| Meteor-M | 2,700 kg | 5.0 × 14.0 × 3.1 | 18 | 12 hinges | sized for the body |
-| GLONASS-K | 935 kg | 1.5 × 9.8 × 2.3 | 13 | 8 hinges | sized for the body |
-| BeiDou-3 (geostationary and inclined) | 4,600 kg | 2.6 × 18.0 × 3.4 | 15 | 8 hinges | sized for the body |
-| Quasi-Zenith Satellite (Michibiki) | 4,000 kg | 2.4 × 17.0 × 5.9 | 13 | 8 hinges | sized for the body |
-| NavIC (IRNSS) | 1,425 kg | 1.5 × 7.3 × 1.9 | 9 | 4 hinges | counts and thrusts published |
-| TDRS, first generation | 2,268 kg | 13.4 × 17.4 × 2.0 | 15 | 6 hinges | sized for the body |
-| Wideband Global SATCOM | 5,987 kg | 6.0 × 41.0 × 5.7 | 23 | 14 hinges | sized for the body |
-| Advanced EHF | 6,168 kg | 9.4 × 29.9 × 5.2 | 22 | 12 hinges | sized for the body |
-| Mobile User Objective System | 6,740 kg | 22.1 × 27.4 × 7.9 | 20 | 12 hinges | sized for the body |
-| Milstar | 4,536 kg | 15.8 × 35.4 × 2.4 | 19 | 10 hinges | sized for the body |
-| SBIRS (geosynchronous) | 4,500 kg | 6.7 × 14.9 × 6.1 | 16 | 6 hinges | sized for the body |
+| Fengyun-4 | 5,300 kg | 2.6 × 11.8 × 4.7 | 148 | 4 hinges | sized for the body |
+| Elektro-L | 1,740 kg | 2.3 × 10.3 × 3.2 | 104 | 8 hinges | sized for the body |
+| INSAT-3D series | 2,060 kg | 1.8 × 14.6 × 2.9 | 148 | 3 hinges | counts and thrusts published |
+| NOAA polar satellites (TIROS-N class) | 1,420 kg | 4.2 × 9.4 × 3.0 | 154 | 5 hinges | sized for the body |
+| MetOp | 4,085 kg | 17.6 × 6.6 × 5.0 | 193 | 7 hinges | sized for the body |
+| DMSP Block 5D-3 | 1,236 kg | 7.6 × 3.0 × 1.8 | 189 | 5 hinges | sized for the body |
+| Fengyun-3 | 2,300 kg | 4.4 × 10.0 × 2.8 | 169 | 5 hinges | sized for the body |
+| Meteor-M | 2,700 kg | 5.0 × 14.0 × 3.1 | 162 | 12 hinges | sized for the body |
+| GLONASS-K | 935 kg | 1.5 × 9.8 × 2.3 | 132 | 8 hinges | sized for the body |
+| BeiDou-3 (geostationary and inclined) | 4,600 kg | 2.6 × 18.0 × 3.4 | 146 | 8 hinges | sized for the body |
+| Quasi-Zenith Satellite (Michibiki) | 4,000 kg | 2.4 × 17.0 × 5.9 | 172 | 8 hinges | sized for the body |
+| NavIC (IRNSS) | 1,425 kg | 1.5 × 7.3 × 1.9 | 119 | 4 hinges | counts and thrusts published |
+| TDRS, first generation | 2,268 kg | 13.4 × 17.4 × 2.0 | 105 | 6 hinges | sized for the body |
+| Wideband Global SATCOM | 5,987 kg | 6.0 × 41.0 × 5.7 | 182 | 14 hinges | sized for the body |
+| Advanced EHF | 6,168 kg | 9.4 × 29.9 × 5.2 | 181 | 12 hinges | sized for the body |
+| Mobile User Objective System | 6,740 kg | 22.1 × 27.4 × 7.9 | 199 | 12 hinges | sized for the body |
+| Milstar | 4,536 kg | 15.8 × 35.4 × 2.4 | 158 | 10 hinges | sized for the body |
+| SBIRS (geosynchronous) | 4,500 kg | 6.7 × 14.9 × 6.1 | 155 | 6 hinges | sized for the body |
 | Defense Support Program | 2,386 kg | 6.7 × 6.7 × 10.0 | 8 | spins | none: spin-stabilised |
-| Skynet 5 | 4,700 kg | 5.2 × 32.9 × 6.0 | 18 | 10 hinges | sized for the body |
-| Luch-5 | 1,148 kg | 10.0 × 11.1 × 2.6 | 16 | 8 hinges | sized for the body |
-| Landsat 7 | 2,200 kg | 4.3 × 11.5 × 3.9 | 11 | 5 hinges | counts and thrusts published |
-| Sentinel-3 | 1,250 kg | 2.2 × 9.5 × 3.7 | 9 | 4 hinges | counts and thrusts published |
-| ICESat-2 | 1,580 kg | 2.5 × 10.0 × 3.8 | 9 | 5 hinges | counts and thrusts published |
-| GPM Core Observatory | 3,850 kg | 4.3 × 11.6 × 4.5 | 20 | 10 hinges | sized for the body |
-| SWOT | 2,200 kg | 10.2 × 14.9 × 5.0 | 15 | 8 hinges | counts and thrusts published |
-| Fermi | 4,303 kg | 2.2 × 15.0 × 2.9 | 14 | 8 hinges | sized for the body |
-| NuSTAR | 350 kg | 11.2 × 4.1 × 1.2 | 10 | 4 hinges | sized for the body |
-| TESS | 362 kg | 1.2 × 3.9 × 1.6 | 12 | 6 hinges | counts and thrusts published |
+| Skynet 5 | 4,700 kg | 5.2 × 32.9 × 6.0 | 157 | 10 hinges | sized for the body |
+| Luch-5 | 1,148 kg | 10.0 × 11.1 × 2.6 | 135 | 8 hinges | sized for the body |
+| Landsat 7 | 2,200 kg | 4.3 × 11.5 × 3.9 | 137 | 5 hinges | counts and thrusts published |
+| Sentinel-3 | 1,250 kg | 2.2 × 9.5 × 3.7 | 148 | 4 hinges | counts and thrusts published |
+| ICESat-2 | 1,580 kg | 2.5 × 10.0 × 3.8 | 148 | 5 hinges | counts and thrusts published |
+| GPM Core Observatory | 3,850 kg | 4.3 × 11.6 × 4.5 | 139 | 10 hinges | sized for the body |
+| SWOT | 2,200 kg | 10.2 × 14.9 × 5.0 | 154 | 8 hinges | counts and thrusts published |
+| Fermi | 4,303 kg | 2.2 × 15.0 × 2.9 | 124 | 8 hinges | sized for the body |
+| NuSTAR | 350 kg | 11.2 × 4.1 × 1.2 | 129 | 4 hinges | sized for the body |
+| TESS | 362 kg | 1.2 × 3.9 × 1.6 | 111 | 6 hinges | counts and thrusts published |
 | XMM-Newton | 3,800 kg | 10.0 × 16.0 × 4.2 | 14 | 8 hinges | sized for the body |
-| RADARSAT Constellation | 1,400 kg | 6.8 × 1.7 × 1.9 | 4 | fixed array | sized for the body |
-| ALOS-2 | 2,120 kg | 9.9 × 16.5 × 3.7 | 14 | 8 hinges | counts and thrusts published |
+| RADARSAT Constellation | 1,400 kg | 6.8 × 1.7 × 1.9 | 203 | fixed array | sized for the body |
+| ALOS-2 | 2,120 kg | 9.9 × 16.5 × 3.7 | 132 | 8 hinges | counts and thrusts published |
 
 The masses are the sources' own, at launch, dry or in orbit as each gave it.
 Where a source gave an overall span, length or height, the model is built to
 it and a test holds it there (24 families). Where a source gave no size at
 all (Fengyun-4, Elektro-L, GLONASS-K, the Quasi-Zenith satellites, Luch-5)
 the whole shape is representative and the panel says so. Instrument
-layouts and antenna sizes are representative throughout. These are simple
-shapes of 3 to 23 parts, far short of the stations' detail.
+layouts and antenna sizes are representative throughout. The instruments,
+antennas and wings are simple shapes, 3 to 23 to a family. GOES-N is laid out
+from its own data book. Every other family but the two spinning drums and
+XMM-Newton has its body built as a
+[bus with its equipment inside](#a-bus-for-every-plain-body), which is where
+the rest of the parts counted here are.
 
 **Folding wings.** A wing is a yoke and a row of rigid panels on a
 Sun-tracking drive, hinged like a concertina
@@ -561,6 +578,111 @@ from where it sits.
 
   Nothing in this table is published.
 
+### A bus for every plain body
+
+Code: [`models/bus.ts`](../src/frontend/features/satellites/models/bus.ts).
+
+The four satellites above are laid out from their own published drawings and
+tables. For most of the others no such layout was found, and their bodies
+were one box or one cylinder each. Those bodies are now built as a bus by one
+shared builder: 52 models, which is every three-axis satellite in the
+catalogue with a plain body but for the private constellations (the two
+Starlinks, OneWeb, Iridium and the stand-in for commercial geostationary
+satellites). The two spinning drums and XMM-Newton, whose first part is its
+telescope tube, keep their plain shapes.
+
+**None of it is the spacecraft's own layout.** It is how a three-axis
+satellite is usually put together, scaled to the body the model had, and the
+panel's note on each model says so. What a source gave for the spacecraft is
+kept exactly:
+
+- **Size.** The bus fills the box the body filled and nothing stands out of
+  it, so every published length still holds to the millimetre. The four long
+  corners are cut back by 9 % of the body's width (6 cm at least, 20 cm at
+  most), and the thrusters and star trackers sit in the cuts. A round body keeps its round skin, and its
+  thrusters stand in the corners of the box round it. The launch adapter ring
+  is in a recess at the foot of the stack; where another part of the model
+  stands on that face, the deck is flush and no ring is drawn.
+- **Mass.** The bus weighs what the box weighed, and every other part weighs
+  what it did.
+- **Steering hardware.** The wheels are as many as the hardware table lists
+  (six for Landsat 8 and Chandra, four for the rest) and spin about the axes
+  the control physics already used. The thrusters fire at the thrust and
+  specific impulse the table gives.
+
+What the builder draws:
+
+- **Frame and skin.** Two decks, four corner posts, a shelf over the
+  propulsion bay and one under it, shear webs, and shelves for equipment.
+  Over them eight closure panels: the two that face along Y are radiators in
+  mirror tiles, the other two and the four cut corners are blanket. A round
+  body has one tube of skin. **Open the hull** leaves the skin off.
+- **Stack.** The bus is stacked along Z, or along the body's longest axis
+  where that is a quarter longer. The propulsion bay, with the wheels on the
+  shelf over it, sits at the middle of the stack where there is room for
+  equipment both over and under it; in a short body it stands on the lower
+  deck.
+- **Tanks.** A body with an apogee engine carries fuel and oxidiser in four
+  tanks round a thrust tube, with two helium tanks; any other carries
+  hydrazine in one tank on the centre line. The propellant is what the
+  model's mass includes: the figure its mass basis names (Sentinel-1's 154 kg,
+  Envisat's 319 kg), or half a launch mass with an apogee engine and a tenth
+  without, or none for a dry mass. The tanks are drawn large enough for that
+  at nine tenths full, and for no less than 30 % of the mass with an engine
+  or 8 % without. Fuel and oxidiser take equal volumes, so the oxidiser tanks
+  are the heavier by 1,440 to 880.
+- **Wheels.** One in each quarter of the equipment bay's floor, each a housing
+  about its spin axis on a bracket. A fifth and sixth hang under that floor.
+- **Boxes.** Shelves of electronics boxes over and under the tanks, named for
+  what the satellite is for, with each subsystem's boxes shared between the
+  two ends of the stack. Batteries stand round a single tank, or take two
+  places on a shelf.
+- **Thrusters.** Twelve: one at each of the body's eight corners firing along
+  +X or -X, and four firing along +Z or -Z. Fired in pairs they turn the body
+  about any axis without pushing it. None fires along Y, where the solar
+  arrays are. The two GPS designs also carry their four larger thrusters,
+  drawn on the aft side, which push them forward.
+- **Star trackers.** Two small heads looking out of two cut corners, away
+  from the Earth.
+
+**Mass by subsystem.** The bus's dry mass is shared as below, and its
+propellant is added to the propulsion. These shares are representative of a
+three-axis satellite with its solar arrays and instruments left out, which
+the models carry as parts of their own.
+
+| Subsystem | Share of the bus's dry mass |
+|---|---|
+| Structure | 24 % |
+| Propulsion, dry | 7 % |
+| Attitude control | 7 % |
+| Power, without the arrays | 16 % |
+| Thermal | 5 % |
+| Payload electronics | 20 % |
+| Communications | 8 % |
+| Data handling and other electronics | 13 % |
+
+**What changed in the physics.**
+
+- *Thruster arms.* The twelve thrusters used to be set at the middle of the
+  faces of the box round everything fixed to the body, antennas included.
+  They now fire from the body's own corners.
+- *Balance.* For 49 of the 52 the centre of mass is within 3 % of the body's
+  length of where the plain box had it. NavIC, Fermi and TESS are too short
+  for the propulsion bay to sit at the middle and move by 7 to 11 %.
+- *Inertia.* It stays within 25 % of the plain body's for all but two. Full
+  tanks at the middle of a long body bring its mass in: Meteosat Third
+  Generation, half of whose launch mass is taken as propellant, loses 29 %
+  about one axis. GRACE Follow-On gains 28 % about one, its boxes standing
+  toward the corners of a flat body. Swarm, with 99 kg of its 468 kg in one
+  tank, loses 21 %.
+- *Areas.* A fitted-out design family presents the flow the area its plain
+  body did to within 3 %. The first set's areas changed more, because they
+  are now measured by their shadow: see [Spacecraft](#spacecraft).
+
+**Cost.** A model with a bus has 104 to 224 parts and 4,800 to 8,600
+triangles, in 14 to 32 draw calls. The plain model each was built from is
+kept as the stand-in that is drawn while the satellite is small on screen.
+
 ## Attitude control
 
 Code: [`control/`](../src/frontend/features/satellites/control/).
@@ -638,6 +760,11 @@ and in the panel:
 | INSAT-3D, NavIC, ICESat-2 | thruster counts and thrusts | the wheels, sized the same way; thruster positions; propellant |
 | Every other steered model | nothing | wheels and thrusters sized to its inertia |
 
+Where a model's body is built as a [bus](#a-bus-for-every-plain-body), the
+thrusters in this table fire from the nozzles drawn in its corners and the
+wheels spin where they are drawn. Those places are a usual layout, so
+"thruster positions" stays in the estimated column.
+
 Galileo, Suomi NPP, Sentinel-2 and Landsat 8 carry eight thrusters, canted so
 that every turn has a couple. Twelve uncanted positions are modelled here to
 the same end.
@@ -693,9 +820,13 @@ Unit tests under `src/frontend/features/satellites/` (run by `npm test`):
 - The element set's frame (TEME of date) is treated as J2000; the difference,
   precession since 2000, is about 0.4°.
 - Solar activity is one of three fixed levels, not the day's measured indices.
-- Drag and sunlight areas are orbit averages. Parts do not shade each other,
-  there is no lift, and `C_D` is a constant 2.2 (2.1 for the laser-ranging
-  spheres).
+- Drag and sunlight areas are orbit averages. Parts shade one another only in
+  the models built from assemblies, there is no lift, and `C_D` is a constant
+  2.2 (2.1 for the laser-ranging spheres).
+- The inside of 52 satellites is a usual layout scaled to the body, not the
+  spacecraft's own: the frame, the tanks, the wheels' and thrusters' places,
+  the boxes and each subsystem's share of the mass. Only GOES-R, GOES-N,
+  Hubble and TDRS are laid out from their own published drawings.
 - Starlink arrays are held edge-on to the flight direction, as in orbit raising
   and low-drag flight. Operational Starlinks also thrust, which nothing here
   models: in free drift every satellite is dead.

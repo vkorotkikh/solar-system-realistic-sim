@@ -195,8 +195,13 @@ export interface ThrusterFitting {
   positionM: ReadonlyVec3;
   /** The way the jet leaves, unit vector. The spacecraft is pushed the other way. */
   exhaust: ReadonlyVec3;
-  thrustN: number;
-  ispS: number;
+  /**
+   * Thrust, N, and specific impulse, s, where the model knows them. A bus
+   * fitted out to a usual layout leaves them to the hardware table, which
+   * rates the thrusters it finds here.
+   */
+  thrustN?: number;
+  ispS?: number;
   role: ThrusterRole;
 }
 
