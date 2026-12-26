@@ -625,6 +625,8 @@ With **Earth satellites** switched on, the **Satellite physics** panel lists the
 
 The equations, the checks against known results and the limits are in [docs/satellite-physics.md](docs/satellite-physics.md).
 
+A separate library, not yet used by the page, works out meteoroid and debris hits on any spacecraft's hull, with the ISS and Drover Heavy plugged in; see [docs/spacecraft-impact-physics.md](docs/spacecraft-impact-physics.md).
+
 ### Solar model
 
 The Sun combines a synthetic solar-state model with a custom Three.js renderer. The surface uses measured limb-darkening curves, a warm display palette and granulation that adapts to zoom. The chromosphere, corona, magnetic field, Parker spiral and localized flare loops use distinct layers. The animated eruptions remain illustrative. The **Solar radiation** inspector separately models heating and cooling in synthetic magnetic loops and estimates incoming soft X-rays and extreme ultraviolet (EUV) at Earth, the Moon and Mars. It reports direct surface limits and a separate daily EUV reference. The model does not solve magnetic reconnection or predict real flares.
