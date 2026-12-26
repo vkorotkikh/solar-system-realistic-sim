@@ -45,7 +45,12 @@ test('the satellite panel reads out the forces, follows a 3D model and hands the
   await page.locator('summary[aria-controls="display-controls"]').click();
   await page.locator('label:has(#toggle-earth-satellites)').click();
   await expect(page.locator('#status-satellites')).toHaveText(/^Earth satellites · sample orbits, not current data \(/);
-  await expect(page.locator('#satellite-select')).toBeEnabled();
+  // The first frame with the satellites in it builds their markers and lines, which a software renderer does
+  // slowly. A frame stage that failed meanwhile is reported in place of a bare timeout.
+  await expect(async () => {
+    expect(errors).toEqual([]);
+    await expect(page.locator('#satellite-select')).toBeEnabled({ timeout: 1_000 });
+  }).toPass({ timeout: CLOSE_UP_FRAME_MS });
   await expect(page.locator('#satellite-select option')).toHaveCount(3);
   await expect(page.locator('#satellite-select option:checked')).toHaveText('ISS (fallback)');
   await expect(page.locator('#satellite-message')).toContainText('3 satellites · 0 drawn as 3D models.');
