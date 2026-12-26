@@ -1,6 +1,6 @@
 import { placeParts } from '../models/assembly';
 import { FAMILY_PAGE } from '../models/governmentFamilies';
-import { massProperties, type SpacecraftModel } from '../models/spacecraftModel';
+import { massProperties, partHalfExtentM, type SpacecraftModel } from '../models/spacecraftModel';
 import type { ReadonlyVec3, Vec3 } from '../physics/vec';
 import type { Thruster, ThrusterRole } from './actuators';
 
@@ -100,10 +100,12 @@ export function bodyBox(model: SpacecraftModel): { centreM: Vec3; halfM: Vec3 } 
     if (!fixed.has(placed.source)) continue;
     const shape = placed.shape;
     if (shape.shape === 'cylinder' && Math.max(shape.radiusM, shape.endRadiusM ?? 0) * 2 < shape.lengthM / 20) continue;
+    if (shape.shape === 'rod') continue;
     const half: Vec3 = shape.shape === 'box' ? [shape.sizeM[0] / 2, shape.sizeM[1] / 2, shape.sizeM[2] / 2]
       : shape.shape === 'cylinder' ? [0, 1, 2].map((k) => ('xyz'[k] === shape.axis ? shape.lengthM / 2 : Math.max(shape.radiusM, shape.endRadiusM ?? 0))) as Vec3
         : shape.shape === 'truss' ? [0, 1, 2].map((k) => ('xyz'[k] === shape.axis ? shape.lengthM / 2 : Math.max(...shape.sectionM) / 2)) as Vec3
-          : [shape.radiusM, shape.radiusM, shape.radiusM];
+          : shape.shape === 'loft' || shape.shape === 'revolve' ? partHalfExtentM(shape)
+            : [shape.radiusM, shape.radiusM, shape.radiusM];
     for (let k = 0; k < 3; k += 1) {
       min[k] = Math.min(min[k], placed.centreM[k] - half[k]);
       max[k] = Math.max(max[k], placed.centreM[k] + half[k]);

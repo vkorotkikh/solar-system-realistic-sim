@@ -1,4 +1,5 @@
 import type { ReadonlyVec3, Vec3 } from '../physics/vec';
+import { solidMesh } from './solids';
 import { TRUSS_MEMBER_M, trussMembers, type Axis, type Part } from './spacecraftModel';
 
 /**
@@ -220,6 +221,14 @@ export function partTriangles(part: Part, out: Triangles = { positions: [], norm
     case 'truss':
       for (const [from, to] of trussMembers(part)) bar(out, from, to, part.memberM ?? TRUSS_MEMBER_M);
       break;
+    case 'loft':
+    case 'revolve':
+    case 'rod': {
+      const mesh = solidMesh(part);
+      for (const value of mesh.positions) out.positions.push(value);
+      for (const value of mesh.normals) out.normals.push(value);
+      break;
+    }
   }
   return out;
 }

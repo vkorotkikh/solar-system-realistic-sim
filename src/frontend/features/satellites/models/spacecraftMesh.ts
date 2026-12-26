@@ -26,7 +26,12 @@ const SURFACES: Record<Surface, { color: number; metalness: number; roughness: n
   mirror: { color: 0xd9dde2, metalness: 0.5, roughness: 0.2 },
   'array-back': { color: 0xa8742c, metalness: 0.15, roughness: 0.55 },
   'blanket-grey': { color: 0x5f6460, metalness: 0.05, roughness: 0.8 },
-  ring: { color: 0x6e737b, metalness: 0.45, roughness: 0.4 }
+  ring: { color: 0x6e737b, metalness: 0.45, roughness: 0.4 },
+  'black-box': { color: 0x2b2e35, metalness: 0.25, roughness: 0.55 },
+  titanium: { color: 0x8d8f8c, metalness: 0.45, roughness: 0.38 },
+  composite: { color: 0x3a3d42, metalness: 0.1, roughness: 0.65 },
+  'black-blanket': { color: 0x18191c, metalness: 0.05, roughness: 0.85 },
+  copper: { color: 0xa9683a, metalness: 0.45, roughness: 0.4 }
 };
 
 /** Share of a surface's colour that shows in Earth's shadow, where only earthshine and starlight reach it. */
