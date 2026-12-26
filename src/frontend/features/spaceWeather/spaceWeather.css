@@ -105,3 +105,15 @@
   .space-weather__bar { fill: CanvasText; }
   .space-weather__marker { fill: GrayText; }
 }
+
+.space-weather__key {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.space-weather__swatch {
+  width: 18px;
+  height: 2px;
+  border-radius: 1px;
+}

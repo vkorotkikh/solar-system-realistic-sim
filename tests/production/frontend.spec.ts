@@ -468,6 +468,35 @@ test('compiled space weather replays a storm and draws the field from shipped da
   }
 });
 
+test('compiled field lines follow the measured solar wind', async ({ page, browser, baseURL }, info) => {
+  await page.addInitScript(() => { Date.now = () => Date.UTC(2024, 4, 10, 12); });
+  const record = await captureBrowserEvidence(page, baseURL!, browser.version());
+  try {
+    await loadCompiledApp(page);
+    await page.getByRole('button', { name: 'Pause simulation' }).click();
+    await page.locator('#now-time').click(); // Noon, before the storm.
+    const section = page.locator('#space-weather'), canvas = page.locator('#space-canvas');
+    await section.locator('summary').click();
+    await page.locator('#body-list').selectOption('earth');
+    await page.locator('#follow-body').click();
+    await expect(canvas).toHaveAttribute('data-surface-maps', 'ready', { timeout: 60_000 });
+    await canvas.hover();
+    await page.mouse.wheel(0, 500);
+    await section.locator('label:has(#toggle-field-lines)').click();
+    await expect(section).toContainText(/1 nPa of pressure and −2 nT .+ TS05 model\./, { timeout: 30_000 });
+    await page.waitForTimeout(5_000); // The lines arrive from a worker.
+    await info.attach('compiled-lines-quiet', { body: await page.screenshot(), contentType: 'image/png' });
+    await section.getByLabel('Storms on record').selectOption({ label: 'May 11, 2024 · first Kp 9 since 2003' });
+    await section.getByRole('button', { name: 'Go to this storm' }).click();
+    await expect(section).toContainText('39 nPa of pressure and −35 nT north to south.', { timeout: 30_000 });
+    await page.waitForTimeout(5_000);
+    await info.attach('compiled-lines-storm', { body: await page.screenshot(), contentType: 'image/png' });
+    assertBrowserHealth(record);
+  } finally {
+    await info.attach('compiled-field-lines-evidence', { body: JSON.stringify(record.evidence, null, 2), contentType: 'application/json' });
+  }
+});
+
 // Only the native graphics API is denied; startup, recovery and the drawer are
 // the real compiled app. Expected caught diagnostics are recorded separately.
 test('compiled no-WebGL recovery exposes reload and an operable accessible drawer', async ({ page, browser, baseURL }, info) => {
