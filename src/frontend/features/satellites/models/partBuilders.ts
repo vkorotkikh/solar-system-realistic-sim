@@ -5,6 +5,8 @@ import {
   type LoftSection, type Part, type Point2, type RevolvePart, type RodPart, type SpherePart, type Surface, type TrussPart, type Turn
 } from './spacecraftModel';
 
+const DEG = Math.PI / 180;
+
 /** Short ways to write parts and assemblies, shared by every model file. */
 
 export const PANEL_THICKNESS_M = 0.04;
@@ -171,6 +173,24 @@ export function heading(direction: Heading): Turn[] {
     case '+z': return [{ axis: 'y', deg: -90 }];
     case '-z': return [{ axis: 'y', deg: 90 }];
   }
+}
+
+/**
+ * The turns that carry an assembly's own +X onto any direction of its
+ * parent's frame: a turn about Z to the direction's bearing, then a tilt
+ * about the turned Y. For a thruster canted off the axes, or a wheel leaning
+ * in from a corner.
+ */
+export function aim(direction: ReadonlyVec3): Turn[] {
+  const length = Math.hypot(direction[0], direction[1], direction[2]);
+  if (!(length > 0)) throw new RangeError('A direction to aim along has no length');
+  const [x, y, z] = [direction[0] / length, direction[1] / length, direction[2] / length];
+  const turns: Turn[] = [];
+  const bearing = Math.atan2(y, x) / DEG;
+  const tilt = -Math.asin(Math.max(-1, Math.min(1, z))) / DEG;
+  if (Math.hypot(x, y) > 1e-12 && Math.abs(bearing) > 1e-12) turns.push({ axis: 'z', deg: bearing });
+  if (Math.abs(tilt) > 1e-12) turns.push({ axis: 'y', deg: tilt });
+  return turns;
 }
 
 export interface AssemblyOptions {

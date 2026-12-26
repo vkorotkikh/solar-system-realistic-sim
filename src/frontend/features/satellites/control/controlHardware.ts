@@ -1,6 +1,6 @@
 import { placeParts } from '../models/assembly';
 import { FAMILY_PAGE } from '../models/governmentFamilies';
-import { massProperties, partHalfExtentM, type SpacecraftModel } from '../models/spacecraftModel';
+import { massProperties, partHalfExtentM, type Fittings, type SpacecraftModel } from '../models/spacecraftModel';
 import type { ReadonlyVec3, Vec3 } from '../physics/vec';
 import type { Thruster, ThrusterRole } from './actuators';
 
@@ -32,6 +32,8 @@ export interface MomentumHardware {
   count: number;
   /** For wheels: how their axes are set. */
   layout?: 'orthogonal' | 'pyramid' | 'hexagonal';
+  /** For wheels whose places are modelled: the spin axis of each, unit vectors in the body frame. Used in place of `layout`. */
+  axes?: readonly Vec3[];
   /** Momentum each can hold, N m s. For gyros, see `clusterNms`. */
   momentumNms: Rated;
   /** Torque each can give, N m. */
@@ -477,9 +479,32 @@ export function controlHardwareFor(model: SpacecraftModel): ControlHardware | nu
     const build = BY_MODEL[model.id];
     hardware = build ? build(model)
       : STEERED.has(model.kind) && model.attitude !== 'spin' && model.attitude !== 'tumbling' ? sizedForBody(model) : null;
+    if (hardware && model.fittings) hardware = asFitted(hardware, model.fittings);
     BUILT.set(model, hardware);
   }
   return hardware;
+}
+
+/**
+ * The hardware of a model that carries its thrusters and wheels as fittings:
+ * the thrusters fire from the drawn nozzles' exits, each pushing against its
+ * jet, and the wheels spin about the drawn wheels' axes.
+ */
+function asFitted(hardware: ControlHardware, fittings: Fittings): ControlHardware {
+  const thrusters = fittings.thrusters.map(({ label, positionM, exhaust, thrustN, ispS, role }) => (
+    jet(label, positionM, [-exhaust[0], -exhaust[1], -exhaust[2]], thrustN, ispS, role)
+  ));
+  const momentum = hardware.momentum && hardware.momentum.kind === 'wheels' && fittings.wheels.length > 0
+    ? {
+      ...hardware.momentum,
+      count: fittings.wheels.length,
+      axes: fittings.wheels.map(({ axis }): Vec3 => {
+        const length = Math.hypot(axis[0], axis[1], axis[2]);
+        return [axis[0] / length, axis[1] / length, axis[2] / length];
+      })
+    }
+    : hardware.momentum;
+  return { ...hardware, thrusters, ...(momentum ? { momentum } : {}) };
 }
 
 /** Model ids with hardware written from sources rather than sized for the body. */
