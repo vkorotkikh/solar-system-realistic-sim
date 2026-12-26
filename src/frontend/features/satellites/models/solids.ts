@@ -298,9 +298,10 @@ export function rodMesh(part: RodPart): SolidMesh {
   ];
   const tail: Vec3 = [-sx / 2, -sy / 2, -sz / 2];
   const head: Vec3 = [sx / 2, sy / 2, sz / 2];
-  for (let i = 0; i < ROD_SIDES; i += 1) {
-    const n0 = around((i / ROD_SIDES) * 2 * Math.PI);
-    const n1 = around(((i + 1) / ROD_SIDES) * 2 * Math.PI);
+  const sides = Math.max(3, Math.round(part.sides ?? ROD_SIDES));
+  for (let i = 0; i < sides; i += 1) {
+    const n0 = around((i / sides) * 2 * Math.PI);
+    const n1 = around(((i + 1) / sides) * 2 * Math.PI);
     triangle(mesh, at(-1, n0), at(-1, n1), at(1, n1), n0, n1, n1);
     triangle(mesh, at(-1, n0), at(1, n1), at(1, n0), n0, n1, n0);
     triangle(mesh, tail, at(-1, n1), at(-1, n0));
