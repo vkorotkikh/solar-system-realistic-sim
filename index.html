@@ -368,6 +368,11 @@
               <span class="switch-track" aria-hidden="true"><span></span></span>
               <span class="switch-copy">Show Mir at any date<small class="switch-note">Mir flew from 19 February 1986 to 23 March 2001 and joins the list by itself when the clock is in those years. Its orbit is a representative one, at its published heights and 51.6° inclination.</small></span>
             </label>
+            <label class="switch-control">
+              <input id="satellite-show-all" type="checkbox" disabled />
+              <span class="switch-track" aria-hidden="true"><span></span></span>
+              <span class="switch-copy">Show commercial and unlisted objects<small class="switch-note">Government satellites are shown by default: those of space agencies, weather services, navigation systems and armed forces of any country, each owner taken from a published page. Switch this on to add commercial satellites, rocket bodies, debris and whatever else the download holds.</small></span>
+            </label>
             <div class="button-row button-row--two" role="group" aria-label="Satellite camera">
               <button class="button button--secondary" id="satellite-follow" type="button" aria-pressed="false" disabled>Follow 3D model</button>
               <button class="button button--secondary" id="satellite-release" type="button" disabled>Release camera</button>
@@ -433,6 +438,7 @@
                 <div><dt>Air drag</dt><dd id="satellite-force-drag"></dd></div>
               </dl>
               <h3>Spacecraft model</h3>
+              <p class="control-help" id="satellite-owner"></p>
               <dl class="satellite-numbers">
                 <div><dt>Model</dt><dd id="satellite-model-name"></dd></div>
                 <div><dt>Mass</dt><dd id="satellite-mass"></dd></div>

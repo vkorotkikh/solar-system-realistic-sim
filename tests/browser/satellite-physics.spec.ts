@@ -54,6 +54,13 @@ test('the satellite panel reads out the forces, follows a 3D model and hands the
   await expect(page.locator('#satellite-select option')).toHaveCount(3);
   await expect(page.locator('#satellite-select option:checked')).toHaveText('ISS (fallback)');
   await expect(page.locator('#satellite-message')).toContainText('3 satellites · 0 drawn as 3D models.');
+  // Government satellites are the default picture; the three samples are all government ones, so none is hidden.
+  await expect(page.locator('#satellite-show-all')).toBeEnabled();
+  await expect(page.locator('#satellite-show-all')).not.toBeChecked();
+  await expect(page.locator('#satellite-message')).not.toContainText('hidden');
+  await expect(page.locator('#satellite-owner')).toHaveText(
+    'Owner: NASA, Roscosmos, ESA, JAXA and CSA · intergovernmental · International Space Station'
+  );
 
   // A low orbit: gravity near 8.6 m/s², drag some ten-millionths of that, and a decaying orbit.
   await expect(page.locator('#satellite-model-name')).toHaveText('International Space Station');
@@ -71,6 +78,7 @@ test('the satellite panel reads out the forces, follows a 3D model and hands the
 
   // The geostationary belt: no air at all.
   await page.locator('#satellite-select').selectOption({ label: 'GOES-16 (fallback)' });
+  await expect(page.locator('#satellite-owner')).toHaveText('Owner: NOAA, with NASA (United States) · civil government · GOES-R series');
   await expect(page.locator('#satellite-force-drag')).toHaveText('0');
   await expect(page.locator('#satellite-density')).toHaveText('none modelled');
   await expect(page.locator('#satellite-force-central')).toHaveText(/^0\.22\d$/);
