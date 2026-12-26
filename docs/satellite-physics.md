@@ -9,7 +9,7 @@ how each part was checked, and what it leaves out. Code lives in
 - **Orbits** for several hundred objects from seven CelesTrak groups (stations, a
   geostationary sample, the 100 brightest, navigation, weather, science and
   geodetic satellites), loaded when the Earth satellites switch is turned on.
-- **46 spacecraft models** built in code from published masses and dimensions:
+- **44 spacecraft models** built in code from published masses and dimensions:
   stations, observatories, navigation, weather, Earth-observation, geodesy,
   constellation and relay satellites, CubeSats, rocket bodies and debris. A
   catalogue name picks its model (`ISS`, `HST`, `NAVSTAR`, `GOES`, `LAGEOS`,

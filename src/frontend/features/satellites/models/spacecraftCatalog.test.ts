@@ -12,7 +12,8 @@ const pick = (name: string, meanMotionRevDay = 15, category?: string) =>
 describe('spacecraft catalogue', () => {
   it('holds only models with usable physics', () => {
     const models = allSpacecraftModels();
-    expect(models.length).toBeGreaterThanOrEqual(40);
+    // The README and docs/satellite-physics.md give this count: change them with it.
+    expect(models.length).toBe(44);
     expect(new Set(models.map((m) => m.id)).size).toBe(models.length);
     for (const model of models) {
       const properties = spacecraftProperties(model);
