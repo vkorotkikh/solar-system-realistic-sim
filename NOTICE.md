@@ -179,7 +179,9 @@ do not imply endorsement.
   digit differs between the two; `physics/atmosphere.ts` says which and why.
 - **Orbit elements.** CelesTrak general perturbations element sets are
   downloaded by the page when the Earth satellites switch is turned on. None
-  are stored in this repository.
+  are stored in this repository. The page keeps each download in the browser's
+  local storage for two hours, the interval at which CelesTrak looks for new
+  data, and reuses it on a reload.
 - **SGP4 reference positions** in
   `src/frontend/features/planetary/satelliteSystem.kozai.test.ts` are numbers
   computed with python-sgp4 2.27 (Brandon Rhodes, MIT licence), which wraps

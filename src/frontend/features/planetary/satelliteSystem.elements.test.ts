@@ -205,4 +205,49 @@ describe('Earth catalogue groups', () => {
     expect(system.dataNote).toBeNull();
     system.dispose();
   });
+
+  it('reuses a download inside two hours, and says so when only an older one can be had', async () => {
+    const items = new Map<string, string>();
+    const orbitDataStore = {
+      getItem: (key: string) => items.get(key) ?? null,
+      setItem: (key: string, value: string) => { items.set(key, value); }
+    };
+    let requests = 0;
+    vi.stubGlobal('fetch', async (url: string) => {
+      requests += 1;
+      return { ok: true, status: 200, text: async () => feeds[url] };
+    });
+    const options = { useInstancing: false, tleSources: { stations: '/stations', geo: '/geo' }, orbitDataStore };
+    const names = (system: OrbitalSatelliteSystem) => system.satellites.map((satellite) => satellite.name);
+
+    const first = new OrbitalSatelliteSystem(options);
+    await first.initialize();
+    expect(requests).toBe(2);
+    const reload = new OrbitalSatelliteSystem(options);
+    await reload.initialize();
+    expect(requests).toBe(2);
+    expect(names(reload)).toEqual(['ISS (ZARYA)', 'Comsat']);
+    expect(reload.dataNote).toBeNull();
+
+    // Five hours on CelesTrak has nothing newer and refuses: the kept orbits are drawn, with their age.
+    for (const [key, value] of items) {
+      items.set(key, JSON.stringify({ ...JSON.parse(value), fetchedAtMs: Date.now() - 5 * 3_600_000 }));
+    }
+    vi.stubGlobal('fetch', async () => {
+      requests += 1;
+      return { ok: false, status: 403, text: async () => '' };
+    });
+    const later = new OrbitalSatelliteSystem(options);
+    await later.initialize();
+    expect(requests).toBe(4);
+    expect(names(later)).toEqual(['ISS (ZARYA)', 'Comsat']);
+    expect(later.dataNote).toBe('orbits downloaded 5 h ago, newer ones could not be had');
+
+    // The refusal is remembered: another reload sends nothing.
+    const again = new OrbitalSatelliteSystem(options);
+    await again.initialize();
+    expect(requests).toBe(4);
+    expect(names(again)).toEqual(['ISS (ZARYA)', 'Comsat']);
+    for (const system of [first, reload, later, again]) system.dispose();
+  });
 });

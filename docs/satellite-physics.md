@@ -152,6 +152,10 @@ Unit tests under `src/frontend/features/satellites/` (run by `npm test`):
   launch, dry or mid-life figures as the source gave them; the panel says which.
 - Element sets are read in CelesTrak's CSV form, which holds catalogue numbers
   above 99,999. Two-line sets are still read where a source serves them.
+- Each group's download is kept in the browser's local storage and reused for
+  two hours, because CelesTrak looks for new data that often and refuses a
+  second download of the same data. After a refusal the page waits two hours
+  before it asks again and draws the copy it has; the status bar gives its age.
 
 ## Sources
 

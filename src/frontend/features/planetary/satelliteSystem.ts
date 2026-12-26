@@ -28,6 +28,7 @@ import {
 } from '../../../constants';
 import { EARTH_RADIUS_KM, earthOrbitRadiusAu, type EarthScale } from '../earth/earthScale';
 import { brouwerFromKozaiMeanMotion } from '../satellites/physics/elements';
+import { OrbitDownloadError, loadOrbitRecords, type OrbitDataStore } from './orbitDataCache';
 import {
   PRIMARY_MODELS,
   meanMotionFromSemimajorAxis,
@@ -160,6 +161,8 @@ interface OrbitalSatelliteSystemOptions {
   useJ2?: boolean;
   /** Group name to URL. A download may be two-line element sets or CelesTrak's CSV; see parseOrbitText. */
   tleSources?: Readonly<Record<string, string>> | null;
+  /** Where downloads are kept between the provider's updates. Default: nowhere, every load downloads. */
+  orbitDataStore?: OrbitDataStore | null;
   catalogSatellites?: SatelliteCatalogEntry[];
   useInstancing?: boolean;
   useWorkerPropagation?: boolean;
@@ -584,10 +587,11 @@ function fallbackByPrimary(primaryId: string): SatelliteCatalogEntry[] {
   ];
 }
 
+/** The server's own answer, never the browser's copy: orbitDataCache decides when to ask. */
 async function fetchTleText(url: string): Promise<string> {
   const response = await fetch(url, { cache: 'no-store' });
   if (!response.ok) {
-    throw new Error(`Failed TLE fetch (${response.status})`);
+    throw new OrbitDownloadError(`Failed TLE fetch (${response.status})`, response.status);
   }
   return response.text();
 }
@@ -719,6 +723,7 @@ export class OrbitalSatelliteSystem {
   showOrbits: boolean;
   useJ2: boolean;
   tleSources: Readonly<Record<string, string>> | null;
+  orbitDataStore: OrbitDataStore | null;
   catalogSatellites: SatelliteCatalogEntry[];
   group: Group;
   markerGeometry: SphereGeometry;
@@ -782,6 +787,7 @@ export class OrbitalSatelliteSystem {
     showOrbits = true,
     useJ2 = true,
     tleSources = null,
+    orbitDataStore = null,
     catalogSatellites = [],
     useInstancing = primaryId === 'earth',
     useWorkerPropagation = false,
@@ -800,6 +806,7 @@ export class OrbitalSatelliteSystem {
     this.showOrbits = showOrbits;
     this.useJ2 = useJ2;
     this.tleSources = tleSources ?? (primaryId === 'earth' ? EARTH_ORBIT_SOURCES : null);
+    this.orbitDataStore = orbitDataStore;
     this.catalogSatellites = Array.isArray(catalogSatellites) ? catalogSatellites : [];
 
     this.group = new Group();
@@ -874,16 +881,28 @@ export class OrbitalSatelliteSystem {
     if (this.initialized) return;
 
     let loaded: NormalizedSatellite[] = [];
+    let staleNote: string | null = null;
     try {
       if (this.tleSources && Object.keys(this.tleSources).length > 0) {
         const entries = Object.entries(this.tleSources);
+        const wallClockMs = Date.now();
         // One group that fails must not cost the others: each download stands alone.
-        const replies = await Promise.allSettled(entries.map(([, url]) => fetchTleText(url)));
+        const replies = await Promise.allSettled(entries.map(([group, url]) => loadOrbitRecords(url, {
+          download: fetchTleText,
+          parse: (text) => parseOrbitText(text, group, this.primaryModel),
+          store: this.orbitDataStore,
+          nowMs: wallClockMs
+        })));
         const failures = replies.flatMap((reply) => reply.status === 'rejected'
           ? [reply.reason instanceof Error ? reply.reason.message : String(reply.reason)] : []);
         if (failures.length === entries.length) throw new Error(failures[0]);
-        const parsedByGroup = replies.map((reply, i) => reply.status === 'fulfilled'
-          ? parseOrbitText(reply.value, entries[i][0], this.primaryModel) : []);
+        const parsedByGroup = replies.map((reply) => (reply.status === 'fulfilled' ? reply.value.records : []));
+        const staleSinceMs = Math.min(...replies.flatMap((reply) => (
+          reply.status === 'fulfilled' && reply.value.origin === 'kept-stale' ? [reply.value.fetchedAtMs] : [])));
+        if (Number.isFinite(staleSinceMs)) {
+          const hours = Math.max(1, Math.round((wallClockMs - staleSinceMs) / 3_600_000));
+          staleNote = `orbits downloaded ${hours} h ago, newer ones could not be had`;
+        }
         // CelesTrak answers rate limits and bad queries with HTTP 200 and a text body.
         const emptyGroups = entries.filter((_, i) => parsedByGroup[i].length === 0).map(([group]) => group);
         if (emptyGroups.length > 0) {
@@ -932,6 +951,8 @@ export class OrbitalSatelliteSystem {
       this.dataNote = `sample orbits, not current data (${this.lastError ?? 'no orbit source'})`;
     } else if (this.lastError) {
       this.dataNote = `incomplete (${this.lastError})`;
+    } else if (staleNote) {
+      this.dataNote = staleNote;
     }
 
     this.buildSceneObjects();

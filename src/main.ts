@@ -73,6 +73,7 @@ import { createBodyIdResolver, createSimulationState } from './frontend/app/stat
 import { MoonTexturePipeline } from './frontend/features/planetary/moonTexturePipeline';
 import { moonPositionStatusText } from './frontend/features/planetary/moonPositionStatus';
 import { OrbitalSatelliteSystem } from './frontend/features/planetary/satelliteSystem';
+import { browserOrbitDataStore } from './frontend/features/planetary/orbitDataCache';
 import { createSatelliteController } from './frontend/features/satellites/satelliteController';
 import { createPlanetSurfaceMaps } from './frontend/features/planetary/planetSurfaceMaps';
 import { createEarthView } from './frontend/features/earth/earthView';
@@ -1222,6 +1223,8 @@ async function applySatelliteVisibility() {
       primaryId: 'earth', useInstancing: Boolean(earthTree), markerPixelSize: { preferred: 3, min: 2, max: 5 },
       // The stations and the geostationary sample keep their orbit lines; the picked satellite adds its own.
       maxOrbitLines: 30,
+      // CelesTrak allows one download per update, about every two hours: a reload reuses the last one.
+      orbitDataStore: browserOrbitDataStore(),
     });
     earthSatellites = system;
     startup.defer(() => system.dispose());

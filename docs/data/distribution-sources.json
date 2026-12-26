@@ -667,7 +667,7 @@
     {
       "id": "celestrak-stations",
       "product": "CelesTrak GP stations group, CSV element sets",
-      "use": "browser fetch when the user switches on Earth satellites; not bundled or cached by the app",
+      "use": "browser fetch when the user switches on Earth satellites; each download is kept in the browser's local storage and reused for two hours, the interval at which CelesTrak looks for new data; not bundled",
       "sourceUrls": [
         "https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=csv"
       ],
@@ -681,7 +681,7 @@
     {
       "id": "celestrak-geo",
       "product": "CelesTrak GP geo group, CSV element sets",
-      "use": "browser fetch when the user switches on Earth satellites; not bundled or cached by the app",
+      "use": "browser fetch when the user switches on Earth satellites; each download is kept in the browser's local storage and reused for two hours, the interval at which CelesTrak looks for new data; not bundled",
       "sourceUrls": [
         "https://celestrak.org/NORAD/elements/gp.php?GROUP=geo&FORMAT=csv"
       ],
@@ -695,7 +695,7 @@
     {
       "id": "celestrak-visual",
       "product": "CelesTrak GP visual (100 brightest) group, CSV element sets",
-      "use": "browser fetch when the user switches on Earth satellites; not bundled or cached by the app",
+      "use": "browser fetch when the user switches on Earth satellites; each download is kept in the browser's local storage and reused for two hours, the interval at which CelesTrak looks for new data; not bundled",
       "sourceUrls": [
         "https://celestrak.org/NORAD/elements/gp.php?GROUP=visual&FORMAT=csv"
       ],
@@ -709,7 +709,7 @@
     {
       "id": "celestrak-gnss",
       "product": "CelesTrak GP gnss group, CSV element sets",
-      "use": "browser fetch when the user switches on Earth satellites; not bundled or cached by the app",
+      "use": "browser fetch when the user switches on Earth satellites; each download is kept in the browser's local storage and reused for two hours, the interval at which CelesTrak looks for new data; not bundled",
       "sourceUrls": [
         "https://celestrak.org/NORAD/elements/gp.php?GROUP=gnss&FORMAT=csv"
       ],
@@ -723,7 +723,7 @@
     {
       "id": "celestrak-weather",
       "product": "CelesTrak GP weather group, CSV element sets",
-      "use": "browser fetch when the user switches on Earth satellites; not bundled or cached by the app",
+      "use": "browser fetch when the user switches on Earth satellites; each download is kept in the browser's local storage and reused for two hours, the interval at which CelesTrak looks for new data; not bundled",
       "sourceUrls": [
         "https://celestrak.org/NORAD/elements/gp.php?GROUP=weather&FORMAT=csv"
       ],
@@ -737,7 +737,7 @@
     {
       "id": "celestrak-science",
       "product": "CelesTrak GP science group, CSV element sets",
-      "use": "browser fetch when the user switches on Earth satellites; not bundled or cached by the app",
+      "use": "browser fetch when the user switches on Earth satellites; each download is kept in the browser's local storage and reused for two hours, the interval at which CelesTrak looks for new data; not bundled",
       "sourceUrls": [
         "https://celestrak.org/NORAD/elements/gp.php?GROUP=science&FORMAT=csv"
       ],
@@ -751,7 +751,7 @@
     {
       "id": "celestrak-geodetic",
       "product": "CelesTrak GP geodetic group, CSV element sets",
-      "use": "browser fetch when the user switches on Earth satellites; not bundled or cached by the app",
+      "use": "browser fetch when the user switches on Earth satellites; each download is kept in the browser's local storage and reused for two hours, the interval at which CelesTrak looks for new data; not bundled",
       "sourceUrls": [
         "https://celestrak.org/NORAD/elements/gp.php?GROUP=geodetic&FORMAT=csv"
       ],
