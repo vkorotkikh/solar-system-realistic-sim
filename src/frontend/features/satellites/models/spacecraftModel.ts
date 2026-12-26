@@ -4,6 +4,7 @@ import type { ReadonlyVec3, Vec3 } from '../physics/vec';
 import {
   articulate, bodyAssemblies, everyPart, placeParts, rotate, rotateBack, trackingAngleAbout, type PlacedPart
 } from './assembly';
+import { shadedAreaM2 } from './shading';
 import { solidMeasure, solidShadowM2 } from './solids';
 
 /**
@@ -492,6 +493,23 @@ export function projectedAreaM2(model: SpacecraftModel, direction: ReadonlyVec3,
   return placedProjectedAreaM2(placeParts(model, driveStates), direction);
 }
 
+/**
+ * Shadow area of the whole spacecraft along a body-frame unit direction with
+ * its parts hiding one another: what the air flow or the sunlight meets. See
+ * `shading.ts`. `projectedAreaM2` is the plain sum of the parts' own shadows.
+ */
+export function shadowAreaM2(model: SpacecraftModel, direction: ReadonlyVec3, driveStates: readonly number[] = []): number {
+  return shadedAreaM2(placeParts(model, driveStates), direction);
+}
+
+/** Shadow area with parts hiding one another, averaged over every viewing direction, the drives at rest. */
+function meanShadowAreaM2(model: SpacecraftModel): number {
+  const placed = placeParts(model);
+  let total = 0;
+  for (const direction of SPHERE_DIRECTIONS) total += shadedAreaM2(placed, direction);
+  return total / SPHERE_DIRECTIONS.length;
+}
+
 /** Drive angle that turns a joint's cells as far toward a body-frame direction as its one axis allows. */
 export function trackingAngleRad(joint: ArrayJoint, towardBody: ReadonlyVec3): number {
   return trackingAngleAbout(joint.axis, joint.cellNormal, towardBody);
@@ -548,8 +566,8 @@ const FLOW_AHEAD: ReadonlyVec3 = [1, 0, 0];
 
 /**
  * Drag area of a model with assemblies, m²: the mean over one orbit of the
- * shadow it casts along the flow, each drive where its law puts it as the Sun
- * goes round. An array that feathers in shadow is edge-on to the flow for the
+ * shadow it casts along the flow, parts hiding one another, each drive where
+ * its law puts it as the Sun goes round. An array that feathers in shadow is edge-on to the flow for the
  * half of the orbit with the Sun on the Earth's side. For `yaw-steering` and
  * `spin` the flow also swings around body +Z.
  */
@@ -566,7 +584,7 @@ function dragAreaOverOrbitM2(model: SpacecraftModel): number {
     // Body +Z points at the Earth: the Sun is behind it while its direction has a +Z part.
     const feathered = Boolean(model.feathersInShadow) && sunBody[2] > 1e-9;
     const placed = placeParts(model, articulate(state, model, { sunBody, flowBody: FLOW_AHEAD, feathered }));
-    for (const flow of flows) total += placedProjectedAreaM2(placed, flow);
+    for (const flow of flows) total += shadedAreaM2(placed, flow);
   }
   return total / (SUN_AROUND_ORBIT.length * flows.length);
 }
@@ -581,7 +599,7 @@ function sunlitAreaOverOrbitM2(model: SpacecraftModel): number {
   const suns = model.attitude === 'nadir' || model.attitude === 'yaw-steering' ? SUN_AROUND_ORBIT : SPHERE_DIRECTIONS;
   const state: number[] = [];
   let total = 0;
-  for (const sunBody of suns) total += placedProjectedAreaM2(placeParts(model, articulate(state, model, { sunBody })), sunBody);
+  for (const sunBody of suns) total += shadedAreaM2(placeParts(model, articulate(state, model, { sunBody })), sunBody);
   return total / suns.length;
 }
 
@@ -596,7 +614,9 @@ function sunlitAreaOverOrbitM2(model: SpacecraftModel): number {
  * average over all directions.
  */
 export function dragAreaM2(model: SpacecraftModel): number {
-  if (model.attitude === 'inertial' || model.attitude === 'tumbling') return meanProjectedAreaM2(allParts(model));
+  if (model.attitude === 'inertial' || model.attitude === 'tumbling') {
+    return model.assemblies ? meanShadowAreaM2(model) : meanProjectedAreaM2(allParts(model));
+  }
   if (model.assemblies) return dragAreaOverOrbitM2(model);
   const flows: Vec3[] = [];
   if (model.attitude === 'nadir') flows.push([1, 0, 0]);
@@ -630,7 +650,7 @@ export function dragAreaM2(model: SpacecraftModel): number {
 
 /** Area sunlight falls on, m²: Sun-tracking arrays face-on, everything else averaged over all directions. */
 export function sunlitAreaM2(model: SpacecraftModel): number {
-  if (model.attitude === 'tumbling') return meanProjectedAreaM2(allParts(model));
+  if (model.attitude === 'tumbling') return model.assemblies ? meanShadowAreaM2(model) : meanProjectedAreaM2(allParts(model));
   if (model.assemblies) return sunlitAreaOverOrbitM2(model);
   let area = meanProjectedAreaM2(model.parts);
   for (const joint of model.joints) {
@@ -639,14 +659,22 @@ export function sunlitAreaM2(model: SpacecraftModel): number {
   return area;
 }
 
+const PROPERTIES = new WeakMap<SpacecraftModel, SpacecraftProperties>();
+
+/** What the forces need of a model. Worked out once for each model: the areas take a shadow for every step round the orbit. */
 export function spacecraftProperties(model: SpacecraftModel): SpacecraftProperties {
-  return {
-    massKg: model.massKg,
-    dragAreaM2: dragAreaM2(model),
-    cd: model.cd,
-    srpAreaM2: sunlitAreaM2(model),
-    cr: model.cr
-  };
+  let properties = PROPERTIES.get(model);
+  if (!properties) {
+    properties = Object.freeze({
+      massKg: model.massKg,
+      dragAreaM2: dragAreaM2(model),
+      cd: model.cd,
+      srpAreaM2: sunlitAreaM2(model),
+      cr: model.cr
+    });
+    PROPERTIES.set(model, properties);
+  }
+  return properties;
 }
 
 /** Mass over drag area times drag coefficient, kg/m²: the higher, the slower the decay. */

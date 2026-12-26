@@ -68,12 +68,12 @@ averaged around the orbit, in m/s²:
 | Higher terms to 4 × 4 | 1.7 × 10⁻⁴ | 1.0 × 10⁻⁴ | 3.7 × 10⁻⁷ | 7.1 × 10⁻⁸ |
 | Moon | 1.0 × 10⁻⁶ | 8.6 × 10⁻⁷ | 4.0 × 10⁻⁶ | 6.6 × 10⁻⁶ |
 | Sun | 4.3 × 10⁻⁷ | 4.1 × 10⁻⁷ | 1.7 × 10⁻⁶ | 2.6 × 10⁻⁶ |
-| Sunlight pressure | 4.0 × 10⁻⁸ | 5.8 × 10⁻⁸ | 1.1 × 10⁻⁷ | 1.9 × 10⁻⁷ |
-| Drag | 6.5 × 10⁻⁷ | 8.1 × 10⁻⁹ | 0 | 0 |
+| Sunlight pressure | 3.2 × 10⁻⁸ | 5.8 × 10⁻⁸ | 1.1 × 10⁻⁷ | 1.9 × 10⁻⁷ |
+| Drag | 7.2 × 10⁻⁷ | 8.1 × 10⁻⁹ | 0 | 0 |
 
 **Low orbit.** Drag is a millionth of gravity or less, but it is the only force
 that removes energy, so it sets the lifetime. The modelled ISS loses about
-14, 100 and 370 m of semi-major axis a day at low, moderate and high solar
+15, 110 and 400 m of semi-major axis a day at low, moderate and high solar
 activity; density at 400 km changes about twentyfold between those levels. J2
 turns the orbit plane (−5.0° a day for the ISS) and is why Sun-synchronous
 orbits exist (+0.9856° a day).
@@ -130,7 +130,23 @@ with array joints that turn about one axis
 From the parts the code derives the mass properties (centre of mass and inertia
 tensor, mass spread by volume), the area facing the air averaged over an orbit
 for the model's steering law, the sunlit area, and so `C_D A/m` and `C_R A/m`.
-For the ISS that gives 1,817 m² and a ballistic coefficient of 105 kg/m².
+For the ISS that gives 1,912 m² and a ballistic coefficient of 100 kg/m².
+
+**Parts hide one another.** A model built from assemblies is measured by the
+shadow it casts as a whole, not by adding up each part's own shadow
+([`models/shading.ts`](../src/frontend/features/satellites/models/shading.ts)).
+The sum counts a tank inside a truss, a module behind a module and a wing
+behind a wing once each, although the flow or the sunlight meets only the
+first. Each part's shadow is laid on a grid across the direction as the shadow
+of the box round it, screening each cell by the share of that box the part
+fills, and parts on one cell combine as independent screens, so a cell behind
+two solid parts counts once and a lattice stops only what its members stop.
+For the detailed ISS the plain sum was 2,951 m², which made the orbit decay
+about 170 m a day at moderate activity. The shadow is 1,912 m². Mir's mean
+area falls from 740 to 387 m², Tiangong's from 683 to 478 m². The 42 simple
+models without assemblies are still plain sums; their parts overlap little.
+The areas take a shadow for every step round the orbit, so they are worked out
+once for each model and kept.
 
 A model's moving structure is a tree of assemblies
 ([`models/assembly.ts`](../src/frontend/features/satellites/models/assembly.ts)).

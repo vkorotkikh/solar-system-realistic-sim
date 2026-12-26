@@ -345,10 +345,10 @@ describe('International Space Station', () => {
     expect(Math.abs(turned[0] - ixx)).toBeGreaterThan(1e5);
   });
 
-  it('keeps a ballistic coefficient of the order of 100 kg/m²', () => {
+  it('keeps a ballistic coefficient near 100 kg/m², its parts hiding one another from the flow', () => {
     const ballistic = ballisticCoefficientKgM2(spacecraftProperties(iss));
-    expect(ballistic).toBeGreaterThan(55);
-    expect(ballistic).toBeLessThan(200);
+    expect(ballistic).toBeGreaterThan(90);
+    expect(ballistic).toBeLessThan(110);
   });
 
   it('is drawn in about a hundred and fifty pieces, not one for each of its 856 parts', () => {
