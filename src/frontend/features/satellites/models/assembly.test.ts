@@ -210,6 +210,24 @@ describe('deployment', () => {
     expect(Math.abs(deployed.inertiaKgM2[0] / stowed.inertiaKgM2[0] - 1)).toBeLessThan(0.2);
   });
 
+  it('holds a Sun-tracking drive at rest while its array is folded, when the drive says so', () => {
+    const wing = (from?: number) => craft([assembly('wing', [0.5, 0, 0], [box('panel', 'solar-cell', [1, 0, 0], [2, 1, 0.02])], {
+      drive: { kind: 'sun', axis: 'x', normal: 'z', ...(from === undefined ? {} : { from }) }
+    })]);
+    const sun = unit(0, 1, -1);
+    const at = (model: SpacecraftModel, deployment: number) => articulate([], model, { sunBody: sun, deployment })[0];
+    const tracking = at(wing(), 1);
+    expect(Math.abs(tracking)).toBeGreaterThan(1);
+    // Without a `from` the drive tracks whatever the deployment: the stations' arrays turn while their masts are drawn out.
+    expect(at(wing(), 0)).toBe(tracking);
+    expect(at(wing(), 0.5)).toBe(tracking);
+    // With one it waits, then swings to the Sun over what is left.
+    expect(at(wing(0.9), 0)).toBeCloseTo(0, 12);
+    expect(at(wing(0.9), 0.9)).toBeCloseTo(0, 12);
+    expect(at(wing(0.9), 0.95)).toBeCloseTo(tracking / 2, 9);
+    expect(at(wing(0.9), 1)).toBe(tracking);
+  });
+
   it('counts every part once, fixed parts first', () => {
     expect(everyPart(model).map((part) => part.label)).toEqual(['bus', 'panel', 'mast', 'blanket', 'tip mass', 'cross beam']);
     expect(placeParts(model)).toHaveLength(6);

@@ -167,7 +167,9 @@ function driveState(drive: JointDrive, frame: Mat3, inputs: ArticulationInputs):
         return Math.hypot(edge[0], edge[1], edge[2]) > 1e-9 ? trackingAngleAbout(drive.axis, drive.normal, edge) : 0;
       }
       const angle = trackingAngleAbout(drive.axis, drive.normal, rotateBack(frame, inputs.sunBody));
-      return drive.kind === 'sun' ? angle : angle + Math.PI / 2;
+      const tracking = drive.kind === 'sun' ? angle : angle + Math.PI / 2;
+      // A drive with a `from` holds at rest while its array is folded, then swings to the Sun as the deployment ends.
+      return drive.from !== undefined && deployment < 1 ? tracking * smooth((deployment - drive.from) / (1 - drive.from)) : tracking;
     }
   }
 }

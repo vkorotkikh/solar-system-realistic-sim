@@ -120,7 +120,8 @@ export interface Turn {
  * the inner one's axis, point a wing fully at the Sun: the alpha and beta
  * joints of the International Space Station.
  * `edge-on`: the same drive a quarter turn on, for a radiator that keeps its
- * faces away from the Sun.
+ * faces away from the Sun. With a `from`, either holds at rest until the
+ * spacecraft's deployment reaches it and turns to the Sun over the rest.
  * `hinge`: unfolds from `stowedDeg` to `deployedDeg` (default 0) while the
  * spacecraft's deployment runs from `from` to `to` (default 0 to 1).
  * `extend`: draws out along `axis` from nothing to full length over the same
@@ -128,7 +129,7 @@ export interface Turn {
  * `held`: able to turn, kept at zero.
  */
 export type JointDrive =
-  | { kind: 'sun' | 'edge-on'; axis: Axis; normal: Axis }
+  | { kind: 'sun' | 'edge-on'; axis: Axis; normal: Axis; from?: number }
   | { kind: 'hinge'; axis: Axis; stowedDeg: number; deployedDeg?: number; from?: number; to?: number }
   | { kind: 'extend'; axis: Axis; from?: number; to?: number }
   | { kind: 'held'; axis: Axis };
