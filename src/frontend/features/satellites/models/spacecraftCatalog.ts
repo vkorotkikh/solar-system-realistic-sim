@@ -1,4 +1,6 @@
 import type { ReadonlyVec3 } from '../physics/vec';
+import { governmentProgramFor } from '../fleet/governmentPrograms';
+import { GOVERNMENT_FAMILY_BUILDERS } from './governmentFamilies';
 import { PANEL_DENSITY, PANEL_THICKNESS_M, box, cylinder, dish, sphere } from './partBuilders';
 import type { ArrayJoint, AttitudeMode, Part, SpacecraftKind, SpacecraftModel, Surface } from './spacecraftModel';
 import { internationalSpaceStation } from './stations/iss';
@@ -758,7 +760,8 @@ const BUILDERS: readonly (() => SpacecraftModel)[] = [
     massBasis: 'representative', sources: [],
     assumptions: 'No published figures: a representative spent upper stage, used when the catalogue name gives no type.'
   }),
-  debrisFragment
+  debrisFragment,
+  ...GOVERNMENT_FAMILY_BUILDERS
 ];
 
 let cache: Map<string, SpacecraftModel> | null = null;
@@ -845,6 +848,9 @@ function starlinkModel(name: string): string {
 export function spacecraftModelFor(record: CatalogueRecord): SpacecraftModel {
   const name = record.name.toUpperCase().replace(/\s*\(FALLBACK\)\s*$/, '').trim();
   if (/^STARLINK/.test(name)) return spacecraftModelById(starlinkModel(name));
+  // A government programme with a design family of its own comes first; the table knows debris and stages are neither.
+  const family = governmentProgramFor(name)?.modelId;
+  if (family) return spacecraftModelById(family);
   for (const [pattern, id] of NAME_RULES) if (pattern.test(name)) return spacecraftModelById(id);
   // Revolutions a day: near 1 is the geostationary belt, below about 6 is a high orbit.
   if (record.category === 'geo' || (record.meanMotionRevDay > 0.9 && record.meanMotionRevDay < 1.1)) {
