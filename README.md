@@ -420,7 +420,7 @@ records the runtime owners.
 │   │   │   ├── solar/                         # Sun visuals, flares, magnetics, corona, GW visualization,
 │   │   │   │   │                              #   observation textures, feature blending, solar physics client;
 │   │   │   │   │                              #   solarProminences.ts and solarWind.ts are retained, not wired
-│   │   │   ├── geomagnetism/                  # IGRF-14 field evaluator and the field strength shell
+│   │   │   ├── geomagnetism/                  # IGRF-14, the storm currents around it, the field strength shell and field lines
 │   │   │   ├── spaceWeather/                  # Measured storm record since 1957 and its panel
 │   │   │   ├── superluminal-modeling/         # SMBH/AGN shockwave engine,
 │   │   │   │   │                              #   propagation, warp slipstream visuals
@@ -576,7 +576,7 @@ Select **Board Arsia** during flight. These local links start a new flight in th
 
 ### Space weather
 
-Pick a storm to jump to it, with Kp, ap and solar radio flux measured on every day from October 1957 to December 6, 2026. Later dates show typical values and say so. **Field strength around Earth** draws the IGRF-14 magnetic field 415 km up, with its weak spot over South America. The readings do not drive the Sun or the satellites yet. See [space weather and Earth's magnetic field](docs/space-weather-and-magnetic-field.md) for accuracy, sources and how other features can read both.
+Pick a storm to jump to it, with Kp, ap and solar radio flux measured on every day from October 1957 to December 6, 2026. Later dates show typical values and say so. **Field strength around Earth** draws the IGRF-14 magnetic field 415 km up, with its weak spot over South America. **Field lines in the solar wind** adds the currents around Earth: during the storm of May 2024 they follow the measured solar wind, squeezed on the day side and drawn out into a tail, and on other dates they follow Kp. The readings do not drive the Sun or the satellites yet. See [space weather and Earth's magnetic field](docs/space-weather-and-magnetic-field.md) and [the magnetosphere in a storm](docs/storm-magnetosphere.md) for accuracy, sources and how other features can read them.
 
 ### Moon quick views
 
@@ -911,6 +911,7 @@ Provenance does not itself establish redistribution permission; see `NOTICE.md`.
 | Earth clouds / satellite elements | Fixed NASA Blue Marble cloud map; the retained live GIBS pipeline is not activated; CelesTrak fetched when the satellites switch is on |
 | Storm record | Kp from GFZ Potsdam (CC BY 4.0) and 10.7 cm flux from Penticton, compiled by CelesTrak; packed by `scripts/build_space_weather.py` |
 | Earth's magnetic field | IGRF-14 coefficients from IAGA (CC BY 4.0), 1900–2030 |
+| Magnetosphere in a storm | T89c by Kp and TS05 by the solar wind (coefficients from geopack, MIT); NASA Wind data for May 10 to 12, 2024, packed by `scripts/build_storm_wind.py` |
 | Solar observation context | SDO/AIA via Helioviewer, NOAA SWPC and SILSO; source-specific terms apply |
 
 The [distribution policy](docs/distribution-policy.md) covers noncommercial

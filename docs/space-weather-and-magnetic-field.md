@@ -1,6 +1,6 @@
 # Space weather and Earth's magnetic field
 
-Open **Space weather** in the control panel to replay a measured geomagnetic storm or draw the strength of Earth's magnetic field. Both download on first use. Neither changes the Sun, the solar wind or any orbit yet. Other features can read the same data through the two modules described here.
+Open **Space weather** in the control panel to replay a measured geomagnetic storm or draw the strength of Earth's magnetic field. A third switch draws [field lines in the solar wind](storm-magnetosphere.md). Each downloads on first use. None changes the Sun, the solar wind or any orbit yet. Other features can read the same data through the two modules described here.
 
 [Before and after pictures](../records/audits/2026-12-26-space-weather-and-igrf-14.md) show the field against a centered dipole and two storms against a fixed activity level.
 
@@ -62,7 +62,7 @@ The coefficients are linear in time between five-year columns, and from 2025 to 
 
 The evaluator agrees with NOAA's calculator to the last digit it prints, 0.05 nT, at 57,960 points for January 2010, and with IAGA's own Python code within 0.2 nT from 1957 to 2029. The remaining error is the model's. It leaves out:
 
-- **Currents in space.** They add tens of nT on a quiet day and hundreds in a storm. That is 1 to 2% in low orbit. At geostationary height the main field is only about 100 nT, so IGRF alone is not enough there in a storm.
+- **Currents in space.** They add tens of nT on a quiet day and hundreds in a storm. That is 1 to 2% in low orbit. At geostationary height the main field is only about 100 nT, so IGRF alone is not enough there in a storm. [`stormField.ts`](storm-magnetosphere.md) adds them.
 - **Magnetized rock**, typically up to a few hundred nT at the ground and a few nT in low orbit.
 
 ## The storm record
@@ -107,5 +107,5 @@ Then update the hashes and sizes in `ci/public-asset-allowlist.json` and `docs/d
 ## Limits
 
 - Kp is one number for the whole planet every three hours. It cannot place a storm in longitude or time it to minutes.
-- The record holds no solar wind, flare or energetic proton data.
+- The record holds no flare or energetic proton data, and solar wind only for [May 10 to 12, 2024](storm-magnetosphere.md).
 - The shell shows strength, not direction, and is hidden from a camera below 415 km.
