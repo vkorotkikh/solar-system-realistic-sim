@@ -7,7 +7,7 @@ Open [index.html](index.html) locally in a WebGL 2 browser. The viewer, inspecto
 - [Point defence exercise](range.html#defence) sends a missile and a small ship toward the bow. Watch the shield mounts wait for a clear line past the main battery.
 - [Stern refit at the same scale](views/drive-refit.png) compares the new drive length, casing taper and hangar placement.
 - [Stern and bow at the same scale](views/hyperion-ends.webp) show the four V-shaped covers and their recessed arm sockets. Open [Stern on coast](index.html#stern-coast) to see the retaining ring around the reactor cover.
-- [Nacelle](index.html#nacelle) looks between the outer armour and inner casing. Select **Coast** to see the bell. Compare the [aft quarter](views/hyperion-quarter.webp) and [ventral quarter](views/hyperion-ventral.webp).
+- [Nacelle](index.html#nacelle) shows the recessed panels that close the gap between the V-shaped armour and the engine casing. Select **Coast** to see the bell. Compare the [aft quarter](views/hyperion-quarter.webp) and [ventral quarter](views/hyperion-ventral.webp).
 - [Ports at night](index.html#ports-night) frames the docking lights and shoulder banks. **Night** stays on as you change exterior views. Use [Nacelle at night](index.html#nacelle-night) to follow the lights along the orange strips.
 - [GLB](models/battlecruiser-heavy-v3.glb) includes materials and named components. Its root turns the keel upright for glTF.
 - [OBJ](models/battlecruiser-heavy-v3.obj) has one group per part copy in the simulator's body frame. Coordinates are in metres, with the nozzle plane at zero and the bow at +Z.
@@ -52,7 +52,7 @@ The ship uses the dry centre and inertia tensor from [flight.json](flight.json),
 
 Hyperion measures **563 m** from the nozzle exits to the highest mast. The supplied elevations informed the split bow, paired broadside mounts, recessed aft hangar and four corner nacelles. The [armoured shoulders](views/shoulders.png) fill the space from each nacelle to the keel. Surface colour, normal and roughness maps give the plates, vents and orange bands their finish. The layout and machinery are design estimates.
 
-The extra 10 m are in the upper forecastle ahead of the shorter recovery lip. The solid sensor trunk carries three axial and two transverse coolant vessels, their return lines and the instrument spars. Only the downward-facing service area is exposed. The paired battery housings have recessed pivot faces and finned cooling bands. These parts are fixed in the flight model. The [flight manifest](flight.json) places the dry centre of mass 215.34 m forward of the nozzle plane and 7.2 mm from the drive axis.
+The extra 10 m are in the upper forecastle ahead of the shorter recovery lip. The solid sensor trunk carries three axial and two transverse coolant vessels, their return lines and the instrument spars. Only the downward-facing service area is exposed. The paired battery housings have recessed pivot faces and finned cooling bands. These parts are fixed in the flight model. The [flight manifest](flight.json) places the dry centre of mass 214.99 m forward of the nozzle plane and 7.2 mm from the drive axis.
 
 Moving aft from the octagonal belt, the hull grows from 63 m across the flats to 67.5 m at the reactor trunk. A short 78.75 m section steps out to meet the 92.25 m hangar shell. These dimensions apply to both height and width and exclude surface fittings. Compare the longitudinal cutaway [before](views/trunk-before.png) and [after](views/trunk-after.png) at the same scale.
 
@@ -62,7 +62,7 @@ The hull finish uses keyed joints, recessed fasteners, removable service covers 
 
 Each [nacelle](views/nacelle.png) has a tapered inner casing and a separate V-shaped outer cover. From 44.3 to 150.9 m forward of the nozzle plane, the outer faces of the inner casing sit 10% closer to the engine axis. The aft collar keeps its original width around the coil. The inner flats, tank bores and four parallel drive axes stay fixed.
 
-The two faces of the V meet at a short flat ridge carrying a pair of radiator fins. Four open frames on each face hold the plates about 8.5–9 m above the casing along the main run. The aft lip starts 21.3 m forward of the nozzle plane. At the other end, a narrow bearing leaves a 23.6 m recess around the arm. Bonded plates conduct heat from the carbon radiator beds. The thermal model uses their projected area once.
+The two faces of the V meet at a short flat ridge carrying a pair of radiator fins. The plates sit about 8.5–9 m above the casing along the main run. Recessed carbon panels run under both rolled edges and close the space at each end. The enclosed volume adds no usable tank capacity. The aft lip starts 21.3 m forward of the nozzle plane. At the other end, a narrow bearing leaves a 23.6 m recess around the arm. Bonded plates conduct heat from the carbon radiator beds. The thermal model uses their projected area once.
 
 The [stern](views/stern-coast.png) has a continuous titanium hoop around the octagonal plate, with diagonal anchors, paired straps and eight probes. The armour, hoop and supports contribute to the flight inertia. The [314 exterior lights](views/ports-night.png) and their fittings are visual details in the GLB, yard and range. Flight and the yard also render a glow that the hull can block.
 
@@ -145,7 +145,7 @@ The four fictional Budker–Tsander drives accelerate the ship toward the bow. U
 
 Hyperion expels **CO₂ collected from the Martian atmosphere** as reaction mass. Each of the four cylindrical tanks has a radius of 14.2 m and a length of 64 m. The tanks extend from 69 m to 133 m forward of the nozzle plane. Together they hold 162,168.510 t at an assumed effective loading of 1,000 kg/m³. The fusion reactor uses deuterium extracted from water. The model tracks the CO₂ supply and omits reactor fuel consumption.
 
-The shipyard adds full tanks to **270,000 metric tonnes dry**, giving 432,168.510 t. Live flight and the burn calculator include 204 t of crew at 100 kg per person and 2,500 t for Kite, giving **434,872.510 t** at departure. The centre of mass sits 172.48 m forward of the nozzle plane with full tanks alone and 172.41 m forward with crew and Kite aboard. Stores and ammunition have no separate mass model.
+The shipyard adds full tanks to **270,000 metric tonnes dry**, giving 432,168.510 t. Live flight and the burn calculator include 204 t of crew at 100 kg per person and 2,500 t for Kite, giving **434,872.510 t** at departure. The centre of mass sits 172.22 m forward of the nozzle plane with full tanks alone and 172.15 m forward with crew and Kite aboard. Stores and ammunition have no separate mass model.
 
 ### Propellant use
 

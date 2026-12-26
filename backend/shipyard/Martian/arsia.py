@@ -2569,6 +2569,11 @@ def _mantle_edge(z):
     return np.interp(_station(z), _station([12, POD_KNEE, 125, 127.5]), [39, 33, 31.5, 28.5])
 
 
+def _mantle_fold(edge):
+    """Where the broad face rolls down towards the casing."""
+    return max(8, edge / 2 - 7.5)
+
+
 def _radiator_facet(mesh):
     """Seat the bank one unit towards the rolled edge of the outer armour."""
     v, f = S.place(mesh, turn_deg=45)
@@ -2584,12 +2589,12 @@ def _mantle(zs, outer, inner):
     """
     def outline(z, depth):
         edge = _mantle_edge(z) + depth * math.sqrt(2)
-        reach = min(7.5, edge / 2 - 8)
+        fold = _mantle_fold(edge)
         side = np.array([
             (edge - 4, 3.55), (edge - 5.4, 5.4),
-            (edge / 2 - reach, edge / 2 + reach),
-            (edge / 2 - reach - 1.5, edge / 2 + reach - .1),
-            (edge / 2 - reach - 3.4, edge / 2 + reach - 1.35),
+            (fold, edge - fold),
+            (fold - 1.5, edge - fold - .1),
+            (fold - 3.4, edge - fold - 1.35),
         ])
         return np.vstack((side[::-1] * [1, -1], side))
 
@@ -2797,8 +2802,8 @@ def _pods(add):
         pods,
     )
 
-    # Each side of the mantle is a separate skin above the narrowed engine
-    # casing. Four frames bridge the gap without closing either end of it.
+    # The V sits above the narrowed engine casing. Recess the side walls
+    # behind its rolled edges and close the ends clear of the bell and arm.
     add("pod-mantle", "V-shaped nacelle armour", "pods", "basalt",
         _mantle([12, POD_KNEE, 125, 127.5], 0, -1.25), pods)
     add("mantle-rails", "Rolled armour lips", "pods", "iron", S.merge([
@@ -2807,15 +2812,36 @@ def _pods(add):
     add("mantle-band", "Forward ceramic wrap", "pods", "oxide",
         _mantle([POD_KNEE, 125, 126.5], .25, -.5), pods)
 
-    def bracket(z):
-        edge = _pod_profile(z)[2] / math.sqrt(2)
-        face = _mantle_edge(z) / math.sqrt(2)
-        return S.place(_case((z, (edge + face - 1.25) / 2, 0, (face - edge - .8) / 2, 6.2, 1.5),
-                             (z + 1, (edge + face - 1.25) / 2, 0, (face - edge - .8) / 2, 6.2, 1.5),
-                             wall=.95), turn_deg=45)
+    def skirt_seats(z):
+        # Sink the foot into the cowl bevel and the head into the rolled lip.
+        _, width, bevel, *_ = _pod_profile(z)
+        edge = _mantle_edge(z)
+        fold = _mantle_fold(edge)
+        foot = np.array([bevel - width + 1.05, width - 1.35])
+        head = np.array([fold - .7, edge - fold - .42])
+        return foot, head
 
-    add("mantle-frames", "Spaced armour frames", "pods", "carbon",
-        both(S.merge(bracket(z) for z in (22, 41, 72, 118))), pods)
+    def side_wall(z):
+        foot, head = skirt_seats(z)
+        return z, np.array([foot + [-.35, .35], foot + [.35, -.35], head + [.35, 0], head - [.35, 0]])
+
+    def end_wall(z):
+        # Follow both profiles across the ridge, landing midway into each
+        # side wall. Start the end fan on the ridge so every triangle
+        # stays inside this concave outline.
+        foot, head = skirt_seats(z)
+        radius, _, bevel, *_ = _pod_profile(z)
+        edge = _mantle_edge(z)
+        side = np.array([(edge - 4.5, 3.55), (edge - 5.9, 5.4), head, foot, (radius - .3, bevel - radius)])
+        return z, np.vstack(([(edge - 4.4, 0)], side, side[::-1] * [1, -1]))
+
+    # Match every break in the cowl taper and in the outer V.
+    levels = (12, 20, 26, 120, POD_KNEE, 125, 127.2)
+    add("mantle-skirts", "V-armour side and end panels", "pods", "carbon", S.merge([
+        both(_loft([side_wall(z) for z in levels])),
+        _loft([end_wall(12.2), end_wall(12.6)]),
+        _loft([end_wall(126.55), end_wall(127.05)]),
+    ]), pods)
 
     # Sweep the blades and their stiffeners together from the outer corners
     # of the crown. Each web retains more than 1,000 m² per exposed face.
