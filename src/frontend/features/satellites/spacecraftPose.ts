@@ -81,16 +81,25 @@ export function spacecraftPose(
  * seen from the body, radiators edge-on. Call again after the axes change.
  */
 export function articulatePose(out: SpacecraftPose, model: SpacecraftModel, deployment = 1): SpacecraftPose {
-  sub(towardSun, out.sunKm, out.rKm);
-  toBodyFrame(towardSunBody, out.axes, towardSun);
-  toBodyFrame(flowBody, out.axes, out.vKmS);
-  articulate(out.driveStates, model, {
+  driveStatesFor(out.driveStates, out, model, deployment);
+  return out;
+}
+
+/**
+ * The drive states of a model for a pose's body axes. With the pose's own
+ * model this is what `articulatePose` stores; with another it turns a
+ * stand-in drawn in its place the same way.
+ */
+export function driveStatesFor(out: number[], pose: SpacecraftPose, model: SpacecraftModel, deployment = 1): number[] {
+  sub(towardSun, pose.sunKm, pose.rKm);
+  toBodyFrame(towardSunBody, pose.axes, towardSun);
+  toBodyFrame(flowBody, pose.axes, pose.vKmS);
+  return articulate(out, model, {
     sunBody: towardSunBody,
     flowBody,
-    feathered: Boolean(model.feathersInShadow) && out.illumination < 0.5,
+    feathered: Boolean(model.feathersInShadow) && pose.illumination < 0.5,
     deployment
   });
-  return out;
 }
 
 /**

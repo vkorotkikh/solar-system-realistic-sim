@@ -1,11 +1,18 @@
 import type { ReadonlyVec3 } from '../physics/vec';
 import { governmentProgramFor } from '../fleet/governmentPrograms';
-import { GOVERNMENT_FAMILY_BUILDERS } from './governmentFamilies';
+import { GOVERNMENT_FAMILY_BUILDERS, XMM_MIRROR_MODULE_KG } from './governmentFamilies';
+import { fittedOut, hasBusBody, type BusOptions } from './bus';
+import { drumFittedOut, hasDrumBody } from './drum';
+import { hasRingModule, ringModuleFittedOut, type RingModuleOptions } from './ringModule';
 import { PANEL_DENSITY, PANEL_THICKNESS_M, box, cylinder, dish, sphere } from './partBuilders';
 import type { ArrayJoint, AttitudeMode, Part, SpacecraftKind, SpacecraftModel, Surface } from './spacecraftModel';
 import { internationalSpaceStation } from './stations/iss';
 import { mir } from './stations/mir';
 import { tiangong } from './stations/tiangong';
+import { goesNSeries } from './detailed/goesN';
+import { goesRSeries } from './detailed/goesR';
+import { hubbleSpaceTelescope } from './detailed/hubble';
+import { trackingAndDataRelaySatellite } from './detailed/tdrs';
 
 /**
  * Spacecraft models built from published sizes and masses. Each entry lists
@@ -116,38 +123,6 @@ const SOURCE = {
 } as const;
 
 // ── Observatories ───────────────────────────────────────────────────────────
-
-function hubble(): SpacecraftModel {
-  return model({
-    id: 'hubble',
-    name: 'Hubble Space Telescope',
-    kind: 'observatory',
-    massKg: 11_110,
-    massBasis: 'at launch (no propellant on board)',
-    sources: [SOURCE.hubble],
-    assumptions: 'Published: 13.2 m long, 4.2 m across, two solar panels of 2.45 × 7.56 m. The split into a wide '
-      + 'aft section and a narrower tube, the open door, the antennas on their booms and the pointing direction are '
-      + 'representative.',
-    attitude: 'inertial',
-    parts: [
-      cylinder('aft shroud', 'silver-foil', 'x', [-3.95, 0, 0], 5.3, 2.1),
-      cylinder('light shield', 'silver-foil', 'x', [2.65, 0, 0], 7.9, 1.55, { hollow: true, openEnded: true }),
-      // Open, hinged on the rim of the tube.
-      dish('aperture door', 'z', -1, [8.1, 0, -1.6], 1.5, 0.1),
-      box('antenna boom', 'bare-metal', [-1.5, 0, 2.8], [0.08, 0.08, 1.5]),
-      box('antenna boom', 'bare-metal', [-1.5, 0, -2.8], [0.08, 0.08, 1.5]),
-      dish('high-gain antenna', 'z', 1, [-1.5, 0, 3.6], 0.65),
-      dish('high-gain antenna', 'z', -1, [-1.5, 0, -3.6], 0.65)
-    ],
-    joints: [{
-      label: 'solar arrays', axis: 'y', cellNormal: 'z', pivotM: [0.5, 0, 0],
-      parts: [1, -1].flatMap((side) => [
-        box('array mast', 'bare-metal', [0.5, side * 2.3, 0], [0.1, 1.6, 0.1]),
-        box('solar panel', 'solar-cell', [0.5, side * 4.325, 0], [7.56, 2.45, PANEL_THICKNESS_M], { densityFactor: PANEL_DENSITY })
-      ])
-    }]
-  });
-}
 
 function chandra(): SpacecraftModel {
   return model({
@@ -306,27 +281,6 @@ function geostationaryComsat(): SpacecraftModel {
   });
 }
 
-function goesR(): SpacecraftModel {
-  return model({
-    id: 'goes-r',
-    name: 'GOES-R series weather satellite',
-    kind: 'weather',
-    massKg: 2_857,
-    massBasis: 'dry',
-    sources: [SOURCE.goesR],
-    assumptions: 'Published: 6.1 × 5.6 × 3.9 m and 2,857 kg dry. That size is taken as the spacecraft without its '
-      + 'array; the single wing, the boom and the instrument layout are representative.',
-    parts: [
-      box('body', 'gold-foil', [0, 0, 0], [3.9, 3.0, 6.1]),
-      box('imager', 'silver-foil', [0.9, 0, 3.35], [1.4, 1.6, 0.6]),
-      box('lightning mapper', 'dark', [-1.0, 0, 3.3], [0.8, 0.8, 0.5]),
-      dish('downlink antenna', 'z', 1, [0, 2.1, 2.4], 0.6),
-      cylinder('magnetometer boom', 'bare-metal', 'y', [0, 5.75, -2.4], 8.5, 0.04)
-    ],
-    joints: [wingsAlongY('solar array', { rootM: 1.5, lengthM: 9.0, widthM: 3.0, yokeM: 1.3, sides: [-1] })]
-  });
-}
-
 function geostationaryWeather(): SpacecraftModel {
   return model({
     id: 'geo-weather',
@@ -363,28 +317,6 @@ function meteosatSecondGeneration(): SpacecraftModel {
       cylinder('antenna stack', 'bare-metal', 'z', [0, 0, -1.7], 1.0, 0.6),
       cylinder('apogee motor nozzle', 'dark', 'z', [0, 0, 1.35], 0.3, 0.35, { endRadiusM: 0.5, hollow: true, openEnded: true })
     ]
-  });
-}
-
-function trackingAndDataRelay(): SpacecraftModel {
-  return model({
-    id: 'tdrs',
-    name: 'Tracking and Data Relay Satellite',
-    kind: 'relay',
-    massKg: 3_454,
-    massBasis: 'at launch (third generation)',
-    sources: [SOURCE.tdrs],
-    assumptions: 'Published: 3,454 kg at launch, two array wings and two steerable antennas. No size was found; '
-      + 'the body, the 4.6 m antennas and the 21 m span are representative.',
-    parts: [
-      box('body', 'gold-foil', [0, 0, 0], [2.6, 2.6, 3.2]),
-      dish('single-access antenna', 'z', 1, [4.2, 0, 1.2], 2.3),
-      dish('single-access antenna', 'z', 1, [-4.2, 0, 1.2], 2.3),
-      box('antenna arm', 'bare-metal', [2.2, 0, 0.9], [1.8, 0.1, 0.1]),
-      box('antenna arm', 'bare-metal', [-2.2, 0, 0.9], [1.8, 0.1, 0.1]),
-      dish('space-to-ground antenna', 'z', 1, [0, 0, 1.75], 1.0)
-    ],
-    joints: [wingsAlongY('solar arrays', { rootM: 1.3, lengthM: 8.2, widthM: 2.6, yokeM: 1.0 })]
   });
 }
 
@@ -629,7 +561,7 @@ const BUILDERS: readonly (() => SpacecraftModel)[] = [
   internationalSpaceStation,
   mir,
   tiangong,
-  hubble,
+  hubbleSpaceTelescope,
   chandra,
   starlinkV15,
   starlinkV2Mini,
@@ -662,10 +594,11 @@ const BUILDERS: readonly (() => SpacecraftModel)[] = [
     bodyM: [1.5, 1.2, 2.2], wingLengthM: 4.2, wingWidthM: 1.6
   }),
   geostationaryComsat,
-  goesR,
+  goesRSeries,
+  goesNSeries,
   geostationaryWeather,
   meteosatSecondGeneration,
-  trackingAndDataRelay,
+  trackingAndDataRelaySatellite,
   terra,
   () => busWithWings({
     id: 'aqua', name: 'Aqua', kind: 'earth-observation', massKg: 2_934, massBasis: 'at launch', sources: [SOURCE.aqua],
@@ -764,13 +697,40 @@ const BUILDERS: readonly (() => SpacecraftModel)[] = [
   ...GOVERNMENT_FAMILY_BUILDERS
 ];
 
+/** Kinds of spacecraft whose body, where it is one box or one cylinder, is built as a bus with its equipment inside. */
+const BUS_KINDS = new Set<SpacecraftKind>([
+  'observatory', 'navigation', 'earth-observation', 'weather', 'relay', 'communications', 'science', 'generic'
+]);
+/** Private constellations and the stand-in for commercial satellites keep their plain bodies. */
+const PLAIN_BODIES = new Set(['starlink-v1.5', 'starlink-v2-mini', 'oneweb', 'iridium', 'geo-comsat']);
+/** What a bus needs to know that its plain model does not say: `controlHardware.ts` gives these six wheels and these orbit thrusters. */
+const BUS_OPTIONS: Readonly<Record<string, BusOptions>> = {
+  chandra: { wheels: 6 },
+  'landsat-8': { wheels: 6 },
+  'gps-iif': { orbitThrusters: 4 },
+  'gps-iii': { orbitThrusters: 4 }
+};
+
+/** What a ring module needs to know that its plain model does not say. */
+const RING_OPTIONS: Readonly<Record<string, RingModuleOptions>> = {
+  'xmm-newton': { mirrorModuleKg: XMM_MIRROR_MODULE_KG }
+};
+
+/** A plain body built out: a three-axis satellite's as a bus, a spinning satellite's drum as a drum, a telescope's service module as a ring. */
+function withBus(model: SpacecraftModel): SpacecraftModel {
+  if (!BUS_KINDS.has(model.kind) || PLAIN_BODIES.has(model.id)) return model;
+  if (hasBusBody(model)) return fittedOut(model, BUS_OPTIONS[model.id]);
+  if (hasDrumBody(model)) return drumFittedOut(model);
+  return hasRingModule(model) ? ringModuleFittedOut(model, RING_OPTIONS[model.id]) : model;
+}
+
 let cache: Map<string, SpacecraftModel> | null = null;
 
 function models(): Map<string, SpacecraftModel> {
   if (!cache) {
     cache = new Map();
     for (const build of BUILDERS) {
-      const built = build();
+      const built = withBus(build());
       if (cache.has(built.id)) throw new Error(`Duplicate spacecraft model ${built.id}`);
       cache.set(built.id, built);
     }

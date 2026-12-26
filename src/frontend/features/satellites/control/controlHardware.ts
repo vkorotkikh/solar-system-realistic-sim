@@ -1,6 +1,6 @@
 import { placeParts } from '../models/assembly';
 import { FAMILY_PAGE } from '../models/governmentFamilies';
-import { massProperties, type SpacecraftModel } from '../models/spacecraftModel';
+import { massProperties, partHalfExtentM, type Fittings, type SpacecraftModel } from '../models/spacecraftModel';
 import type { ReadonlyVec3, Vec3 } from '../physics/vec';
 import type { Thruster, ThrusterRole } from './actuators';
 
@@ -32,12 +32,16 @@ export interface MomentumHardware {
   count: number;
   /** For wheels: how their axes are set. */
   layout?: 'orthogonal' | 'pyramid' | 'hexagonal';
+  /** For wheels whose places are modelled: the spin axis of each, unit vectors in the body frame. Used in place of `layout`. */
+  axes?: readonly Vec3[];
   /** Momentum each can hold, N m s. For gyros, see `clusterNms`. */
   momentumNms: Rated;
   /** Torque each can give, N m. */
   torqueNm: Rated;
   /** For gyros: what the cluster as a whole can hold, where that is published apart from the sum. */
   clusterNms?: Rated;
+  /** What the panel calls one and several, where it is neither a reaction wheel nor a control moment gyro. */
+  called?: readonly [string, string];
 }
 
 export interface ControlHardware {
@@ -69,11 +73,19 @@ const SOURCE = {
   cssHandbook: 'https://www.unoosa.org/documents/doc/psa/hsti/CSS_1stAO/CSS_1stAO_Handbook_2018.pdf',
   tianzhou: 'https://en.wikipedia.org/wiki/Tianzhou_(spacecraft)',
   hubble: 'https://esahubble.org/about/general/fact_sheet/',
+  hubbleWheels: 'https://ntrs.nasa.gov/citations/20080023343',
+  hubblePointing: 'https://ntrs.nasa.gov/citations/19870020440',
   chandra: 'https://en.wikipedia.org/wiki/Chandra_X-ray_Observatory',
   gpsIif: 'https://spaceflight101.com/spacecraft/gps-iif/',
   gpsIii: 'https://spaceflight101.com/spacecraft/gps-iii/',
   galileo: 'https://www.eoportal.org/satellite-missions/galileo-foc',
   goesR: 'https://www.eoportal.org/satellite-missions/goes-r',
+  goesRDataBook: 'https://www.ospo.noaa.gov/resources/documents/GOES-RSeriesDataBook.pdf',
+  goesNDataBook: 'https://cimss.ssec.wisc.edu/goes/databooks/148080main_GOES-N_Databook_with_Copyright.pdf',
+  tdrsCommissioning: 'https://ntrs.nasa.gov/citations/20180003337',
+  tdrsEngine: 'https://spaceflight101.com/atlas-v-tdrs-m/tdrs-m/',
+  goesRThrusters: 'https://ntrs.nasa.gov/citations/20170004851',
+  goesRWheels: 'https://ntrs.nasa.gov/citations/20150023580',
   suomiNpp: 'https://www.eoportal.org/satellite-missions/suomi-npp',
   sentinel2: 'https://www.eoportal.org/satellite-missions/copernicus-sentinel-2',
   landsat8: 'https://www.eoportal.org/satellite-missions/landsat-8-ldcm',
@@ -100,10 +112,12 @@ export function bodyBox(model: SpacecraftModel): { centreM: Vec3; halfM: Vec3 } 
     if (!fixed.has(placed.source)) continue;
     const shape = placed.shape;
     if (shape.shape === 'cylinder' && Math.max(shape.radiusM, shape.endRadiusM ?? 0) * 2 < shape.lengthM / 20) continue;
+    if (shape.shape === 'rod') continue;
     const half: Vec3 = shape.shape === 'box' ? [shape.sizeM[0] / 2, shape.sizeM[1] / 2, shape.sizeM[2] / 2]
       : shape.shape === 'cylinder' ? [0, 1, 2].map((k) => ('xyz'[k] === shape.axis ? shape.lengthM / 2 : Math.max(shape.radiusM, shape.endRadiusM ?? 0))) as Vec3
         : shape.shape === 'truss' ? [0, 1, 2].map((k) => ('xyz'[k] === shape.axis ? shape.lengthM / 2 : Math.max(...shape.sectionM) / 2)) as Vec3
-          : [shape.radiusM, shape.radiusM, shape.radiusM];
+          : shape.shape === 'loft' || shape.shape === 'revolve' ? partHalfExtentM(shape)
+            : [shape.radiusM, shape.radiusM, shape.radiusM];
     for (let k = 0; k < 3; k += 1) {
       min[k] = Math.min(min[k], placed.centreM[k] - half[k]);
       max[k] = Math.max(max[k], placed.centreM[k] + half[k]);
@@ -116,6 +130,13 @@ export function bodyBox(model: SpacecraftModel): { centreM: Vec3; halfM: Vec3 } 
   };
 }
 
+/** The thrusters of one role that a model draws on its body, rated at a thrust and specific impulse. */
+function fittedJets(model: SpacecraftModel, role: ThrusterRole, thrustN: number, ispS: number): Thruster[] {
+  return (model.fittings?.thrusters ?? []).filter((fitting) => fitting.role === role).map(({ label, positionM, exhaust }) => (
+    jet(label, positionM, [-exhaust[0], -exhaust[1], -exhaust[2]], thrustN, ispS, role)
+  ));
+}
+
 /**
  * Twelve small thrusters on the body, set where they have the longest arm:
  * at each end of its longest axis, pairs firing either way along the other
@@ -123,6 +144,9 @@ export function bodyBox(model: SpacecraftModel): { centreM: Vec3; halfM: Vec3 } 
  * third. Fired in couples they turn the body about any axis without pushing it.
  */
 function faceJets(model: SpacecraftModel, thrustN: number, ispS: number, name = 'attitude thruster'): Thruster[] {
+  // A model whose bus is fitted out draws its attitude thrusters: they fire from there, at the thrust given here.
+  const drawn = fittedJets(model, 'attitude', thrustN, ispS);
+  if (drawn.length > 0) return drawn;
   const { centreM, halfM } = bodyBox(model);
   const [a, b, c] = [0, 1, 2].sort((p, q) => halfM[q] - halfM[p]);
   const jets: Thruster[] = [];
@@ -142,6 +166,8 @@ function faceJets(model: SpacecraftModel, thrustN: number, ispS: number, name = 
 
 /** `count` larger thrusters on the -X face pushing the body along +X, spread about its centre line. */
 function aftJets(model: SpacecraftModel, count: number, thrustN: number, ispS: number, name: string, role: ThrusterRole = 'translation'): Thruster[] {
+  const drawn = fittedJets(model, role, thrustN, ispS);
+  if (drawn.length === count) return drawn;
   const { centreM, halfM } = bodyBox(model);
   const spread = Math.min(halfM[1], halfM[2]) * 0.5;
   return Array.from({ length: count }, (_, i) => {
@@ -254,13 +280,14 @@ const BY_MODEL: Record<string, Builder> = {
   mir: mirHardware,
   tiangong: tiangongHardware,
   hubble: () => ({
-    sources: [SOURCE.hubble],
-    basis: 'Published: four reaction wheels (45 kg, 59 cm across, up to 3,000 rpm), four magnetic torquers, no thrusters, '
-      + 'and a slew of 90 degrees in about 15 minutes. Estimated: the momentum (264 N m s) and torque (0.8 N m) of a wheel, '
-      + 'from its mass, size and speed, and the moment of a torquer (3,600 A m²).',
-    momentum: { kind: 'wheels', count: 4, layout: 'pyramid', momentumNms: estimated(264), torqueNm: estimated(0.8) },
+    sources: [SOURCE.hubble, SOURCE.hubbleWheels, SOURCE.hubblePointing],
+    basis: 'Published: four reaction wheels (45 kg, 59 cm across) of 0.82 N m and nominally 250 N m s, two each in '
+      + 'equipment bays 6 and 9, their axes 20 degrees off the plane across the line of sight; four magnetic torquer '
+      + 'bars of 3,500 A m² each; no thrusters; and a slew of 90 degrees in about 15 minutes. The wheels spin about the '
+      + 'axes the model draws them on, and the field is leaned on with one bar\'s moment.',
+    momentum: { kind: 'wheels', count: 4, layout: 'pyramid', momentumNms: published(250), torqueNm: published(0.82) },
     thrusters: [],
-    torquerAm2: estimated(3_600),
+    torquerAm2: published(3_500),
     slewRateDegS: published(0.1)
   }),
   chandra: (model) => ({
@@ -299,13 +326,19 @@ const BY_MODEL: Record<string, Builder> = {
     torquerAm2: estimated(100),
     propellantKg: estimated(70)
   }),
-  'goes-r': (model) => ({
-    sources: [SOURCE.goesR, SOURCE.wheelSurvey],
-    basis: 'Published: six reaction wheels; a 458 N apogee engine, 22 N thrusters, sixteen 0.08 N thrusters and four '
-      + 'arcjets; 5,192 kg at launch and 2,857 kg dry. Estimated: the wheels\' momentum (100 N m s) and torque (0.4 N m), '
-      + 'four 22 N thrusters, where every thruster sits, each specific impulse, and the propellant left on station (700 kg).',
-    momentum: { kind: 'wheels', count: 6, layout: 'hexagonal', momentumNms: estimated(100), torqueNm: estimated(0.4) },
-    thrusters: [...faceJets(model, 0.08, 220, 'low-thrust thruster'), ...aftJets(model, 4, 22, 228, 'station-keeping thruster')],
+  'goes-r': () => ({
+    sources: [SOURCE.goesRDataBook, SOURCE.goesRThrusters, SOURCE.goesRWheels],
+    basis: 'Published: six reaction wheels at the base in two clusters of three, of up to 75 N m s each (another NASA '
+      + 'paper gives 160); one 450 N apogee engine on the base; two 22 N bipropellant and eight 22 N hydrazine '
+      + 'thrusters; sixteen 90 mN thrusters, eight on the north panel and four each on the east and west; four '
+      + 'arcjets of 225 mN at about 570 s on the north panel; 5,192 kg at launch and 2,857 kg dry. Estimated: the '
+      + 'wheels\' torque (0.4 N m) and cant, where the 22 N thrusters sit, every cant angle, each specific impulse '
+      + 'but the arcjets\', the propellant left on station (700 kg), and the push east of 0.35 N, which is the four '
+      + 'west-panel thrusters together. The thrusters and wheels act from where the model draws them.',
+    momentum: { kind: 'wheels', count: 6, layout: 'hexagonal', momentumNms: published(75), torqueNm: estimated(0.4) },
+    // Taken from the model's fittings: each fires from its drawn nozzle.
+    thrusters: [],
+    reboostThrustN: estimated(0.35),
     propellantKg: estimated(700)
   }),
   'suomi-npp': (model) => ({
@@ -338,10 +371,38 @@ const BY_MODEL: Record<string, Builder> = {
     torquerAm2: estimated(300),
     propellantKg: published(386)
   }),
-  'goes-n': (model) => familyHardware(model, {
-    sources: [FAMILY_PAGE.goesNKit],
-    published: 'four reaction wheels, twelve thrusters of 2 lb (8.9 N) and a 490 N apogee engine',
-    wheels: 4, wheelsPublished: true, thrustN: 8.9, thrustPublished: true
+  tdrs: () => ({
+    sources: [SOURCE.tdrsCommissioning, SOURCE.tdrsEngine],
+    basis: 'Published: a two-axis gimballed momentum wheel with a second in reserve; twelve 10 N thrusters, eight near the '
+      + 'corners of the north and zenith faces and two each on the east and west faces near the centre of mass; a 490 N '
+      + 'apogee engine, shut down on station (312 s, from an unofficial page); momentum about roll and yaw shed by '
+      + 'offsetting the solar arrays, and about pitch by thrusters. Estimated: what the wheel can take up about any axis '
+      + '(10 N m s) and its torque (0.1 N m); each thruster\'s exact place and specific impulse (285 s); the propellant '
+      + 'left on station (150 kg). The wheel\'s standing momentum along the pitch axis is not modelled, nor the array '
+      + 'offsets: thrusters do all the unloading here. The thrusters act from where the model draws them.',
+    momentum: {
+      kind: 'gyros', count: 1, called: ['gimballed momentum wheel', 'gimballed momentum wheels'],
+      momentumNms: estimated(10), torqueNm: estimated(0.1)
+    },
+    // Taken from the model's fittings. The two that fire west push it east.
+    thrusters: [],
+    reboostThrustN: published(20),
+    propellantKg: estimated(150)
+  }),
+  'goes-n': () => ({
+    sources: [SOURCE.goesNDataBook, FAMILY_PAGE.goesNKit],
+    basis: 'Published: four reaction wheels of 75 N m s and 0.2 N m outside the aft corners, all four in use; one 490 N '
+      + 'apogee engine and twelve 9.25 N thrusters named by corner post, four firing north, four aft, two east and two '
+      + 'west; no magnetic torquers; 1,545.7 kg dry and about 1,800 kg at the start of life on station. Estimated: the '
+      + 'wheels\' cant, the height of each thruster on its post, each specific impulse (285 s, and 312 s for the engine), '
+      + 'and the propellant left on station (250 kg, the difference of those two masses). The thrusters and wheels act '
+      + 'from where the model draws them. No thruster fires south or toward the Earth, so unloading the wheels about '
+      + 'the east-west or north-south axis always leaves a small push.',
+    momentum: { kind: 'wheels', count: 4, layout: 'pyramid', momentumNms: published(75), torqueNm: published(0.2) },
+    // Taken from the model's fittings: each fires from its drawn nozzle. The two that fire west push it east.
+    thrusters: [],
+    reboostThrustN: published(18.5),
+    propellantKg: estimated(250)
   }),
   'meteosat-third-generation': (model) => familyHardware(model, {
     sources: [FAMILY_PAGE.mtgFlight],
@@ -475,9 +536,36 @@ export function controlHardwareFor(model: SpacecraftModel): ControlHardware | nu
     const build = BY_MODEL[model.id];
     hardware = build ? build(model)
       : STEERED.has(model.kind) && model.attitude !== 'spin' && model.attitude !== 'tumbling' ? sizedForBody(model) : null;
+    if (hardware && model.fittings) hardware = asFitted(hardware, model.fittings);
     BUILT.set(model, hardware);
   }
   return hardware;
+}
+
+/**
+ * The hardware of a model that carries its thrusters and wheels as fittings:
+ * the thrusters fire from the drawn nozzles' exits, each pushing against its
+ * jet, and the wheels spin about the drawn wheels' axes. Where the table
+ * above lists no thrusters, every fitting is one, with the thrust the model
+ * gives it; where it lists some, it has already set them at the fittings.
+ */
+function asFitted(hardware: ControlHardware, fittings: Fittings): ControlHardware {
+  const thrusters = hardware.thrusters.length > 0 ? hardware.thrusters
+    : fittings.thrusters.map(({ label, positionM, exhaust, thrustN, ispS, role }) => {
+      if (thrustN === undefined || ispS === undefined) throw new RangeError(`Nothing gives the thrust of the ${label}`);
+      return jet(label, positionM, [-exhaust[0], -exhaust[1], -exhaust[2]], thrustN, ispS, role);
+    });
+  const momentum = hardware.momentum && hardware.momentum.kind === 'wheels' && fittings.wheels.length > 0
+    ? {
+      ...hardware.momentum,
+      count: fittings.wheels.length,
+      axes: fittings.wheels.map(({ axis }): Vec3 => {
+        const length = Math.hypot(axis[0], axis[1], axis[2]);
+        return [axis[0] / length, axis[1] / length, axis[2] / length];
+      })
+    }
+    : hardware.momentum;
+  return { ...hardware, thrusters, ...(momentum ? { momentum } : {}) };
 }
 
 /** Model ids with hardware written from sources rather than sized for the body. */

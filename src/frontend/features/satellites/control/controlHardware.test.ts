@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { allSpacecraftModels, spacecraftModelById } from '../models/spacecraftCatalog';
 import { boundingRadiusM, massProperties } from '../models/spacecraftModel';
 import type { Vec3 } from '../physics/vec';
-import { allocateThrusters, thrusterEffects, thrusterOutput } from './actuators';
+import { WHEEL_LAYOUT, allocateThrusters, thrusterEffects, thrusterOutput } from './actuators';
 import { bodyBox, controlHardwareFor, modelsWithListedHardware, type ControlHardware, type Rated } from './controlHardware';
 
 const rated = (hardware: ControlHardware): Rated[] => [
@@ -57,13 +57,19 @@ describe('steering hardware', () => {
     const hubble = controlHardwareFor(spacecraftModelById('hubble'))!;
     expect(hubble.thrusters).toHaveLength(0);
     expect(hubble.momentum?.count).toBe(4);
-    expect(hubble.torquerAm2?.estimated).toBe(true);
+    expect(hubble.momentum?.torqueNm).toEqual({ value: 0.82, estimated: false });
+    expect(hubble.torquerAm2).toEqual({ value: 3_500, estimated: false });
     // 90 degrees in 15 minutes.
     expect(hubble.slewRateDegS).toEqual({ value: 0.1, estimated: false });
     const chandra = controlHardwareFor(spacecraftModelById('chandra'))!;
-    expect(chandra.momentum).toEqual({
+    // The six wheels are drawn in the bus on the axes of the hexagonal layout, and spin about those.
+    const { axes, ...wheels } = chandra.momentum!;
+    expect(wheels).toEqual({
       kind: 'wheels', count: 6, layout: 'hexagonal', momentumNms: { value: 67.8, estimated: false }, torqueNm: { value: 0.14, estimated: false }
     });
+    expect(axes).toHaveLength(6);
+    WHEEL_LAYOUT.hexagonal().forEach((axis, index) => axis.forEach((value, k) => expect(axes![index][k]).toBeCloseTo(value, 12)));
+    expect(chandra.thrusters).toHaveLength(12);
     expect(chandra.thrusters.every((thruster) => thruster.thrustN === 1.16)).toBe(true);
   });
 
@@ -104,7 +110,11 @@ describe('steering hardware', () => {
     expect(Math.max(...goes.thrusters.map((thruster) => Math.abs(thruster.positionM[1])))).toBeLessThan(3);
   });
 
-  it('can turn every steered body about any axis without pushing it', () => {
+  it('can turn every steered body about any axis without pushing it, but for GOES-N and TDRS about two of their axes', () => {
+    // GOES-N's twelve thrusters are published by the way they fire: north, aft, east and west. None fires south or to the
+    // Earth, so about its east-west and north-south axes no two of them make a couple, and a turn comes with a push.
+    // The relay satellites on the same bus carry the same set: north, zenith, east and west.
+    const pushed: Record<string, readonly number[]> = { 'goes-n': [0, 1], tdrs: [0, 1] };
     for (const model of allSpacecraftModels()) {
       const hardware = controlHardwareFor(model);
       if (!hardware || hardware.thrusters.length === 0) continue;
@@ -118,6 +128,13 @@ describe('steering hardware', () => {
         const torque: Vec3 = [0, 0, 0];
         thrusterOutput(force, torque, effects, levels);
         const along = torque[0] * axis[0] + torque[1] * axis[1] + torque[2] * axis[2];
+        if (pushed[model.id]?.includes(axis.findIndex((value) => value !== 0))) {
+          // It still turns the right way, weighed against the push that comes with it.
+          expect(along / (largest * 0.05)).toBeGreaterThan(0.05);
+          expect(along / (largest * 0.05)).toBeLessThan(0.5);
+          expect(Math.hypot(...force)).toBeGreaterThan(0.05);
+          continue;
+        }
         expect(`${model.id} ${axis}: ${(along / (largest * 0.05)).toFixed(1)}`).toBe(`${model.id} ${axis}: 1.0`);
       }
     }

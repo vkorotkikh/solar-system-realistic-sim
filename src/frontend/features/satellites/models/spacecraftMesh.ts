@@ -12,22 +12,31 @@ import { axisIndex, boundingRadiusM, type JointDrive, type SpacecraftModel, type
  * Colour, metalness and roughness of each surface. No environment map is
  * loaded, so metals are kept only mildly metallic or they would render black.
  */
-const SURFACES: Record<Surface, { color: number; metalness: number; roughness: number }> = {
+const SURFACES: Record<Surface, { color: number; metalness: number; roughness: number; glow?: number }> = {
   'gold-foil': { color: 0xc8922e, metalness: 0.3, roughness: 0.5 },
   'silver-foil': { color: 0xc4c9d1, metalness: 0.35, roughness: 0.4 },
-  'white-paint': { color: 0xeeeeea, metalness: 0, roughness: 0.75 },
+  'white-paint': { color: 0xeeeeea, metalness: 0, roughness: 0.75, glow: 0.08 },
   'bare-metal': { color: 0x9a9fa6, metalness: 0.4, roughness: 0.45 },
   // Cells glint only close to the mirror direction; elsewhere they stay a deep blue.
   'solar-cell': { color: 0x13245a, metalness: 0.4, roughness: 0.32 },
-  radiator: { color: 0xf4f6f8, metalness: 0, roughness: 0.6 },
+  // A radiator is kept edge-on to the Sun, so earthshine is all that lights its white faces: it gets more of it.
+  radiator: { color: 0xfafcff, metalness: 0, roughness: 0.6, glow: 0.24 },
   dark: { color: 0x1c1d21, metalness: 0.1, roughness: 0.7 },
   truss: { color: 0xa3a8ae, metalness: 0.3, roughness: 0.6 },
   'orange-foam': { color: 0xb5622a, metalness: 0, roughness: 0.9 },
   mirror: { color: 0xd9dde2, metalness: 0.5, roughness: 0.2 },
   'array-back': { color: 0xa8742c, metalness: 0.15, roughness: 0.55 },
   'blanket-grey': { color: 0x5f6460, metalness: 0.05, roughness: 0.8 },
-  ring: { color: 0x6e737b, metalness: 0.45, roughness: 0.4 }
+  ring: { color: 0x6e737b, metalness: 0.45, roughness: 0.4 },
+  'black-box': { color: 0x2b2e35, metalness: 0.25, roughness: 0.55 },
+  titanium: { color: 0x8d8f8c, metalness: 0.45, roughness: 0.38 },
+  composite: { color: 0x3a3d42, metalness: 0.1, roughness: 0.65 },
+  'black-blanket': { color: 0x18191c, metalness: 0.05, roughness: 0.85 },
+  copper: { color: 0xa9683a, metalness: 0.45, roughness: 0.4 }
 };
+
+/** Self-light of a surface as a share of its colour, standing in for earthshine, unless the surface sets its own. */
+const EARTHSHINE = 0.04;
 
 /** Share of a surface's colour that shows in Earth's shadow, where only earthshine and starlight reach it. */
 const SHADOW_BRIGHTNESS = 0.035;
@@ -49,11 +58,11 @@ export function createSpacecraftMaterials(): SpacecraftMaterials {
     sunlit(surface) {
       let material = lit.get(surface);
       if (!material) {
-        const look = SURFACES[surface];
+        const { glow = EARTHSHINE, ...look } = SURFACES[surface];
         material = new MeshStandardMaterial({ ...look, side: DoubleSide });
         // A little self-light stands in for earthshine on the side away from the Sun.
         material.emissive.setHex(look.color);
-        material.emissiveIntensity = 0.04;
+        material.emissiveIntensity = glow;
         material.name = surface;
         lit.set(surface, material);
       }
@@ -160,6 +169,11 @@ export interface SpacecraftMesh {
   /** Light the spacecraft as in sunlight (true) or as in Earth's shadow. */
   setSunlit(sunlit: boolean): void;
   /**
+   * What to leave out: fine detail while the spacecraft is small on screen,
+   * the outer skin when the hull is opened to show what is inside.
+   */
+  setDetail(detail: { fine: boolean; open: boolean }): void;
+  /**
    * Draw a plume at each thruster that fires: `levels` are throttles from 0
    * to 1 in the order of `thrusters`. Null or an empty list draws none.
    */
@@ -180,7 +194,9 @@ export function buildSpacecraftMesh(model: SpacecraftModel, materials: Spacecraf
 
   const root = new Group();
   root.name = `spacecraft:${model.id}`;
-  const meshes: { mesh: Mesh; surface: Surface }[] = [];
+  const meshes: { mesh: Mesh; surface: Surface; skin: boolean; fine: boolean }[] = [];
+  let showFine = true;
+  let opened = false;
   const driven: Driven[] = [];
   let sunlit = true;
   let disposed = false;
@@ -189,7 +205,7 @@ export function buildSpacecraftMesh(model: SpacecraftModel, materials: Spacecraf
     const mesh = new Mesh<BufferGeometry, Material>(geometryOf(geometry, batch), materials.sunlit(batch.surface));
     mesh.name = name;
     parent.add(mesh);
-    meshes.push({ mesh, surface: batch.surface });
+    meshes.push({ mesh, surface: batch.surface, skin: batch.skin, fine: batch.fine });
     return mesh;
   };
 
@@ -286,6 +302,12 @@ export function buildSpacecraftMesh(model: SpacecraftModel, materials: Spacecraf
       for (const { mesh, surface } of meshes) {
         mesh.material = sunlit ? materials.sunlit(surface) : materials.shadowed(surface);
       }
+    },
+    setDetail(detail) {
+      if (detail.fine === showFine && detail.open === opened) return;
+      showFine = detail.fine;
+      opened = detail.open;
+      for (const { mesh, skin, fine } of meshes) mesh.visible = (showFine || !fine) && !(opened && skin);
     },
     setThrusters,
     dispose() {

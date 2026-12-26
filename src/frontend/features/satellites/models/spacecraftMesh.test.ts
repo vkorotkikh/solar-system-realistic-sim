@@ -68,6 +68,9 @@ function plannedBox(model: SpacecraftModel, state: readonly number[]): number[] 
   return [...min, ...max];
 }
 
+/** Every model of the catalogue and the deploying test craft under their ids, for the test that takes one model each. */
+const EVERY_MODEL = [...allSpacecraftModels(), deployingCraft()].map((model) => [model.id, model] as const);
+
 describe('spacecraft meshes', () => {
   it('builds one mesh for each piece of the plan, with all its triangles', () => {
     const materials = createSpacecraftMaterials();
@@ -85,29 +88,28 @@ describe('spacecraft meshes', () => {
     materials.dispose();
   });
 
-  it('places every piece where the plan says, deployed, tracking the Sun, feathered and part deployed', () => {
+  // One model to a test: together they are more triangles than one test's time limit allows on a busy machine.
+  it.each(EVERY_MODEL)('places every piece where the plan says, deployed, tracking the Sun, feathered and part deployed: %s', (_id, model) => {
     const materials = createSpacecraftMaterials();
-    for (const model of [...allSpacecraftModels(), deployingCraft()]) {
-      const built = buildSpacecraftMesh(model, materials);
-      const states = [
-        [],
-        articulate([], model, { sunBody: [0.3, -0.5, -0.81] }),
-        articulate([], model, { sunBody: [-0.45, 0.8, 0.25], flowBody: [7.6, 0.1, 0], feathered: true }),
-        articulate([], model, { sunBody: [0.2, 0.6, -0.77], deployment: 0.3 }),
-        articulate([], model, { sunBody: [0.2, 0.6, -0.77], deployment: 0 })
-      ];
-      for (const state of states) {
-        built.setDriveStates(state);
-        const drawn = drawnBox(built);
-        const planned = plannedBox(model, state);
-        for (let k = 0; k < 6; k += 1) expect(`${model.id} ${k}: ${drawn[k].toFixed(2)}`).toBe(`${model.id} ${k}: ${planned[k].toFixed(2)}`);
-      }
-      // Back to no state: everything deployed again.
-      built.setDriveStates([]);
-      const deployed = plannedBox(model, []);
-      drawnBox(built).forEach((value, k) => expect(Math.abs(value - deployed[k])).toBeLessThan(1e-3));
-      built.dispose();
+    const built = buildSpacecraftMesh(model, materials);
+    const states = [
+      [],
+      articulate([], model, { sunBody: [0.3, -0.5, -0.81] }),
+      articulate([], model, { sunBody: [-0.45, 0.8, 0.25], flowBody: [7.6, 0.1, 0], feathered: true }),
+      articulate([], model, { sunBody: [0.2, 0.6, -0.77], deployment: 0.3 }),
+      articulate([], model, { sunBody: [0.2, 0.6, -0.77], deployment: 0 })
+    ];
+    for (const state of states) {
+      built.setDriveStates(state);
+      const drawn = drawnBox(built);
+      const planned = plannedBox(model, state);
+      for (let k = 0; k < 6; k += 1) expect(`${model.id} ${k}: ${drawn[k].toFixed(2)}`).toBe(`${model.id} ${k}: ${planned[k].toFixed(2)}`);
     }
+    // Back to no state: everything deployed again.
+    built.setDriveStates([]);
+    const deployed = plannedBox(model, []);
+    drawnBox(built).forEach((value, k) => expect(Math.abs(value - deployed[k])).toBeLessThan(1e-3));
+    built.dispose();
     materials.dispose();
   });
 
@@ -133,6 +135,30 @@ describe('spacecraft meshes', () => {
     const third = buildSpacecraftMesh(model, materials);
     expect(meshesOf(third)[0].geometry).not.toBe(firstGeometries[0]);
     third.dispose();
+    materials.dispose();
+  });
+
+  it('leaves out fine detail and the outer skin when told to, and shows them again', () => {
+    const materials = createSpacecraftMaterials();
+    const model: SpacecraftModel = {
+      id: 'layered', name: 'layered craft', kind: 'generic', massKg: 100, massBasis: 'representative', sources: [],
+      assumptions: 'a test body', attitude: 'nadir', cd: 2.2, cr: 1.3, joints: [],
+      parts: [
+        box('frame', 'bare-metal', [0, 0, 0], [1, 1, 1]),
+        box('panel', 'white-paint', [0.55, 0, 0], [0.1, 1, 1], { skin: true }),
+        box('bolt', 'dark', [0, 0.55, 0], [0.1, 0.1, 0.1], { fine: true })
+      ]
+    };
+    const built = buildSpacecraftMesh(model, materials);
+    const shown = () => meshesOf(built).filter((mesh) => mesh.visible).map((mesh) => mesh.name).sort();
+    expect(shown()).toEqual(['body: bare-metal', 'body: dark', 'body: white-paint']);
+    built.setDetail({ fine: false, open: false });
+    expect(shown()).toEqual(['body: bare-metal', 'body: white-paint']);
+    built.setDetail({ fine: true, open: true });
+    expect(shown()).toEqual(['body: bare-metal', 'body: dark']);
+    built.setDetail({ fine: true, open: false });
+    expect(shown()).toEqual(['body: bare-metal', 'body: dark', 'body: white-paint']);
+    built.dispose();
     materials.dispose();
   });
 

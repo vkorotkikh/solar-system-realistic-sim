@@ -14,9 +14,15 @@ import { axisIndex, type Assembly, type JointDrive, type Part, type SpacecraftMo
  * numbers only; `spacecraftMesh.ts` hands them to three.js.
  */
 
-/** Triangles of one surface in one frame: nine numbers a triangle, each corner with its normal. */
+/**
+ * Triangles of one surface in one frame: nine numbers a triangle, each corner
+ * with its normal. Outer skin and fine detail are kept in pieces of their
+ * own, so that the hull can be opened and detail left out at a distance.
+ */
 export interface SurfaceBatch {
   surface: Surface;
+  skin: boolean;
+  fine: boolean;
   positions: Float32Array;
   normals: Float32Array;
 }
@@ -56,15 +62,23 @@ export interface DrawPlan {
   pieceCount: number;
 }
 
-/** Triangles gathering in one frame, by surface. */
-type Gathering = Map<Surface, Triangles>;
+/** Triangles gathering in one frame, by surface and by whether they are skin or fine detail. */
+interface Gathered extends Triangles {
+  surface: Surface;
+  skin: boolean;
+  fine: boolean;
+}
+type Gathering = Map<string, Gathered>;
 
 /** Add a part's triangles to a gathering, placed by `frame` and `origin`; with `centred` false, about the part's own centre. */
 function gather(into: Gathering, part: Part, frame: Mat3, origin: ReadonlyVec3, centred = true): void {
-  let triangles = into.get(part.surface);
+  const skin = Boolean(part.skin);
+  const fine = Boolean(part.fine);
+  const key = `${part.surface}|${skin ? 1 : 0}${fine ? 1 : 0}`;
+  let triangles = into.get(key);
   if (!triangles) {
-    triangles = { positions: [], normals: [] };
-    into.set(part.surface, triangles);
+    triangles = { surface: part.surface, skin, fine, positions: [], normals: [] };
+    into.set(key, triangles);
   }
   const start = triangles.positions.length;
   partTriangles(part, triangles);
@@ -98,8 +112,8 @@ function gather(into: Gathering, part: Part, frame: Mat3, origin: ReadonlyVec3, 
 }
 
 function batches(gathering: Gathering): SurfaceBatch[] {
-  return [...gathering].map(([surface, triangles]) => ({
-    surface, positions: Float32Array.from(triangles.positions), normals: Float32Array.from(triangles.normals)
+  return [...gathering.values()].map(({ surface, skin, fine, positions, normals }) => ({
+    surface, skin, fine, positions: Float32Array.from(positions), normals: Float32Array.from(normals)
   }));
 }
 

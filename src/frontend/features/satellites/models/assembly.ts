@@ -146,6 +146,25 @@ function stage(drive: { from?: number; to?: number }, deployment: number): numbe
 
 const AXIS_UNIT: Record<Axis, ReadonlyVec3> = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
 
+/** How far from a quarter turn an edge-on drive starts to swing back, radians. */
+export const REWIND_BAND_RAD = (20 * Math.PI) / 180;
+
+/**
+ * The turn of an edge-on drive for the angle a Sun-tracking drive would take.
+ * Edge-on is the same to the Sun either way up, so the turn is kept within a
+ * quarter turn of rest: a radiator stays on its own side of its mount and is
+ * never swung through what it is mounted on. Where it would have to flip
+ * over, within `REWIND_BAND_RAD` of a quarter turn, it swings back through
+ * rest to the other side instead, and is off edge-on while it does.
+ */
+export function edgeOnAngle(trackingAngle: number): number {
+  let turn = trackingAngle + Math.PI / 2;
+  if (turn > Math.PI / 2) turn -= Math.PI;
+  const limit = Math.PI / 2 - REWIND_BAND_RAD;
+  if (Math.abs(turn) <= limit) return turn;
+  return Math.sign(turn) * limit * (1 - smooth((Math.abs(turn) - limit) / REWIND_BAND_RAD));
+}
+
 function driveState(drive: JointDrive, frame: Mat3, inputs: ArticulationInputs): number {
   const deployment = inputs.deployment ?? 1;
   switch (drive.kind) {
@@ -167,7 +186,7 @@ function driveState(drive: JointDrive, frame: Mat3, inputs: ArticulationInputs):
         return Math.hypot(edge[0], edge[1], edge[2]) > 1e-9 ? trackingAngleAbout(drive.axis, drive.normal, edge) : 0;
       }
       const angle = trackingAngleAbout(drive.axis, drive.normal, rotateBack(frame, inputs.sunBody));
-      const tracking = drive.kind === 'sun' ? angle : angle + Math.PI / 2;
+      const tracking = drive.kind === 'sun' ? angle : edgeOnAngle(angle);
       // A drive with a `from` holds at rest while its array is folded, then swings to the Sun as the deployment ends.
       return drive.from !== undefined && deployment < 1 ? tracking * smooth((deployment - drive.from) / (1 - drive.from)) : tracking;
     }
