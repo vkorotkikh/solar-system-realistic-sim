@@ -53,7 +53,7 @@ Diameters and thicknesses in cm, speed in km/s, density in g/cm³, yield stress 
 
 - **NASA's own evaluation of these equations** (NTRS 20090032052), three cases each for the station's stuffed and plain shields: within 5 %. This checks the code, not nature.
 - **The published rating** of the NASA and Japanese shields, 1.3 cm at 7 km/s: 1.33 cm here. Columbus: 1.42 cm against a tested 1.5.
-- **NASA's 1997 assessment**: 0.55 chance of no penetration of the station in ten years, 0.60 for the Russian segment. Here 0.60 and 0.64 without visiting craft. The 1997 station, shields and debris model were different, so this only shows the right size.
+- **NASA's 1997 assessment**: 0.55 chance of no penetration of the station in ten years, 0.60 for the Russian segment. Here 0.60 and 0.65 without visiting craft. The 1997 station, shields and debris model were different, so this only shows the right size.
 - **The 2018 Soyuz hole**, about 2 mm: 1.7 mmHg an hour here; 0.8 rising to about 4 was reported.
 - Rates against exact answers for a ball; random strikes against the rates.
 

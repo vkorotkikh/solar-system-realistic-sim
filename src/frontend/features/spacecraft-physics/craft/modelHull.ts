@@ -46,9 +46,11 @@ function isWall(part: Part): boolean {
   return (part.shape === 'cylinder' || part.shape === 'sphere') && part.radiusM >= MIN_WALL_RADIUS_M;
 }
 
-/** Volume inside a wall part, m³. A raised band round a barrel is part of the barrel. */
+/** A raised trim band round a barrel is drawing only: the barrel under it is the wall. */
+const isTrim = (part: Part): boolean => / band$/.test(part.label);
+
+/** Volume inside a wall part, m³. */
 function enclosedM3(part: Part): number {
-  if (/ band$/.test(part.label)) return 0;
   if (part.shape === 'sphere') return (4 / 3) * Math.PI * part.radiusM ** 3;
   if (part.shape !== 'cylinder') return 0;
   const a = part.radiusM;
@@ -63,7 +65,7 @@ const letsParticlesThrough = (part: Part): boolean => (
 
 export function hullFromModel(model: SpacecraftModel, modules: readonly ModuleRule[], options: ModelHullOptions): Hull {
   const builder = new HullBuilder(model.id, model.name, '+X forward, +Y starboard, +Z toward the Earth', options.maxEdgeM);
-  const pieces = placeParts(model).map((placed) => {
+  const pieces = placeParts(model).filter((placed) => !isTrim(placed.shape)).map((placed) => {
     const local = partTriangles(placed.shape).positions;
     const triangles = new Float64Array(local.length);
     for (let k = 0; k < local.length; k += 3) {
