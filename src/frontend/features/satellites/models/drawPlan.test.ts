@@ -185,6 +185,24 @@ describe('the draw plan of a model', () => {
     }
   });
 
+  it('keeps outer skin and fine detail in pieces of their own, so either can be left out', () => {
+    const model: SpacecraftModel = {
+      id: 'layers', name: 'Layers', kind: 'generic', massKg: 100, massBasis: 'test', sources: [], assumptions: '', attitude: 'nadir',
+      cd: 2.2, cr: 1.3, joints: [],
+      parts: [
+        box('frame', 'bare-metal', [0, 0, 0], [1, 1, 1]),
+        box('panel', 'bare-metal', [0.55, 0, 0], [0.1, 1, 1], { skin: true }),
+        box('bolt', 'bare-metal', [0, 0.55, 0], [0.1, 0.1, 0.1], { fine: true }),
+        box('second panel', 'bare-metal', [-0.55, 0, 0], [0.1, 1, 1], { skin: true })
+      ]
+    };
+    const plan = drawPlan(model);
+    expect(plan.body.map((batch) => `${batch.surface}:${batch.skin ? 'skin' : ''}${batch.fine ? 'fine' : ''}:${batch.positions.length / 9}`).sort())
+      .toEqual(['bare-metal::12', 'bare-metal:fine:12', 'bare-metal:skin:24']);
+    expect(plan.pieceCount).toBe(3);
+    expect(plan.triangleCount).toBe(48);
+  });
+
   it('draws one piece for each surface of each group that moves as one, not one for each part', () => {
     for (const model of allSpacecraftModels()) {
       const groups = 1 + driveList(model).length;

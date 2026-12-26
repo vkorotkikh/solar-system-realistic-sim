@@ -136,6 +136,30 @@ describe('spacecraft meshes', () => {
     materials.dispose();
   });
 
+  it('leaves out fine detail and the outer skin when told to, and shows them again', () => {
+    const materials = createSpacecraftMaterials();
+    const model: SpacecraftModel = {
+      id: 'layered', name: 'layered craft', kind: 'generic', massKg: 100, massBasis: 'representative', sources: [],
+      assumptions: 'a test body', attitude: 'nadir', cd: 2.2, cr: 1.3, joints: [],
+      parts: [
+        box('frame', 'bare-metal', [0, 0, 0], [1, 1, 1]),
+        box('panel', 'white-paint', [0.55, 0, 0], [0.1, 1, 1], { skin: true }),
+        box('bolt', 'dark', [0, 0.55, 0], [0.1, 0.1, 0.1], { fine: true })
+      ]
+    };
+    const built = buildSpacecraftMesh(model, materials);
+    const shown = () => meshesOf(built).filter((mesh) => mesh.visible).map((mesh) => mesh.name).sort();
+    expect(shown()).toEqual(['body: bare-metal', 'body: dark', 'body: white-paint']);
+    built.setDetail({ fine: false, open: false });
+    expect(shown()).toEqual(['body: bare-metal', 'body: white-paint']);
+    built.setDetail({ fine: true, open: true });
+    expect(shown()).toEqual(['body: bare-metal', 'body: dark']);
+    built.setDetail({ fine: true, open: false });
+    expect(shown()).toEqual(['body: bare-metal', 'body: dark', 'body: white-paint']);
+    built.dispose();
+    materials.dispose();
+  });
+
   it('swaps every piece to its shadow material and back', () => {
     const materials = createSpacecraftMaterials();
     const built = buildSpacecraftMesh(spacecraftModelById('hubble'), materials);
