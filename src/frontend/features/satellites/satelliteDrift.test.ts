@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { axisGainKm } from './control/maneuver';
 import { spacecraftModelById } from './models/spacecraftCatalog';
 import { spacecraftProperties } from './models/spacecraftModel';
 import { type MeanElements } from './physics/averaged';
 import { SPACE_WEATHER_HIGH, SPACE_WEATHER_LOW, SPACE_WEATHER_MODERATE } from './physics/atmosphere';
+import { classicalToCartesian } from './physics/elements';
 import { SatelliteDriftEngine, type DriftSatellite } from './satelliteDrift';
 
 const DEG = Math.PI / 180;
@@ -113,5 +115,33 @@ describe('SatelliteDriftEngine', () => {
     expect(engine.status(0, START_JD + 5).elements.aKm).toBeCloseTo(before.aKm, 9);
     expect(engine.axisRateKmPerDay(0) / quietRate).toBeGreaterThan(4);
     expect(engine.weather).toBe(SPACE_WEATHER_HIGH);
+  });
+
+  it('takes a push from a satellite\'s thrusters and carries the raised orbit on', () => {
+    const engine = new SatelliteDriftEngine(START_JD, [station, geostationary], { weather: SPACE_WEATHER_MODERATE });
+    run(engine, START_JD + 1);
+    const before = engine.status(0, START_JD + 1).elements;
+    const rKm: [number, number, number] = [0, 0, 0];
+    const vKmS: [number, number, number] = [0, 0, 0];
+    classicalToCartesian(before, rKm, vKmS);
+    const speed = Math.hypot(...vKmS);
+    // 1.35 m/s along the flight direction: the published 2.36 km.
+    engine.applyDeltaV(0, [(vKmS[0] / speed) * 1.35, (vKmS[1] / speed) * 1.35, (vKmS[2] / speed) * 1.35]);
+    const after = engine.status(0, START_JD + 1).elements;
+    expect(after.epochJd).toBe(before.epochJd);
+    expect(after.aKm - before.aKm).toBeCloseTo(axisGainKm(before.aKm, 1.35), 2);
+    expect(after.iRad).toBeCloseTo(before.iRad, 10);
+    // The other satellite is untouched, and the engine tells of the new orbit on its next turn.
+    expect(engine.status(1, START_JD + 1).elements.aKm).toBeCloseTo(42_164.2, 0);
+    expect(engine.advance(START_JD + 1 + 1e-4, Infinity)).toContain(0);
+    run(engine, START_JD + 2);
+    const later = engine.status(0, START_JD + 2).elements;
+    expect(later.aKm).toBeLessThan(after.aKm);
+    expect(later.aKm).toBeGreaterThan(before.aKm + 2);
+    // A satellite that has come down takes no push.
+    const down = new SatelliteDriftEngine(START_JD, [lowFragment], { weather: SPACE_WEATHER_MODERATE });
+    for (let guard = 0; guard < 10_000 && !down.status(0, START_JD + 30).decayed; guard += 1) down.advance(START_JD + 30, Infinity);
+    down.applyDeltaV(0, [1, 0, 0]);
+    expect(down.status(0, START_JD + 30).decayed).toBe(true);
   });
 });

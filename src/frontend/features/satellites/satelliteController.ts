@@ -5,9 +5,13 @@ import { formatJulianAsDate } from '../../../constants';
 import type { SimulationState } from '../../app/stateStore';
 import type { TimeController } from '../../app/timeController';
 import type { NormalizedSatellite, OrbitalSatelliteSystem } from '../planetary/satelliteSystem';
+import { controlHardwareFor } from './control/controlHardware';
+import { elementsAfterDeltaV } from './control/maneuver';
 import { MIR_ID, mirOrbitAt } from './mirOrbit';
 import { spacecraftProperties, type SpacecraftModel } from './models/spacecraftModel';
 import { SPACE_WEATHER_HIGH, SPACE_WEATHER_LOW, SPACE_WEATHER_MODERATE, type SpaceWeather } from './physics/atmosphere';
+import type { Vec3 } from './physics/vec';
+import { canDeploy, controlReadout } from './satelliteControlReadout';
 import { SatelliteDriftEngine } from './satelliteDrift';
 import { createSatelliteModelLayer, type SatelliteModelLayer } from './satelliteModelLayer';
 import {
@@ -45,6 +49,11 @@ const GROUPS: ReadonlyArray<readonly [category: string, label: string]> = [
 /** Milliseconds of each frame spent carrying free-drift orbits forward. */
 const DRIFT_BUDGET_MS = 3;
 const READOUT_EVERY_MS = 250;
+/** The turn the Turn button asks for, about the axis that points at the Earth, and the push of one reboost. */
+const TURN_RAD = (30 * Math.PI) / 180;
+const REBOOST_MS = 0.25;
+/** Simulated time a deployment takes, seconds. */
+const DEPLOYMENT_S = 600;
 const whole = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 const tenth = new Intl.NumberFormat('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
@@ -72,6 +81,13 @@ export function createSatelliteController(options: Options) {
   const activity = element<HTMLSelectElement>('satellite-activity');
   const size = element<HTMLSelectElement>('satellite-model-size');
   const showMir = element<HTMLInputElement>('satellite-show-mir');
+  const knockButton = element<HTMLButtonElement>('satellite-knock');
+  const turnButton = element<HTMLButtonElement>('satellite-turn');
+  const unloadButton = element<HTMLButtonElement>('satellite-unload');
+  const reboostButton = element<HTMLButtonElement>('satellite-reboost');
+  const controlOn = element<HTMLInputElement>('satellite-control-on');
+  const deployment = element<HTMLInputElement>('satellite-deployment');
+  const deployButton = element<HTMLButtonElement>('satellite-deploy');
   const readout = element('satellite-readout');
   const welcome = message.textContent ?? '';
 
@@ -84,6 +100,8 @@ export function createSatelliteController(options: Options) {
   /** Where Mir's record is, and whether it is in the picture at this date. */
   let mirIndex = -1;
   let mirShown = false;
+  /** The published size and shape last given to Mir's record. A reboost since then is left alone. */
+  let mirGiven: { aKm: number; e: number } | null = null;
   let listed = '';
   let selected = -1;
   let followed = -1;
@@ -95,6 +113,7 @@ export function createSatelliteController(options: Options) {
   let lastReadoutMs = Number.NEGATIVE_INFINITY;
   let notice = '';
   const telemetry = new SatelliteTelemetryModel(WEATHER[activity.value] ?? SPACE_WEATHER_MODERATE);
+  const thrustPush: Vec3 = [0, 0, 0];
   const place = new Vector3();
   const lastPlace = new Vector3();
   const centre = new Vector3();
@@ -186,10 +205,66 @@ export function createSatelliteController(options: Options) {
     }
     // Free drift owns every orbit once it has begun.
     if (engine) return;
-    const record = current.satellites[mirIndex];
-    if (Math.abs(record.aKm - orbit.aKm) > 0.2 || Math.abs(record.e - orbit.e) > 2e-5) {
+    const given = mirGiven ?? current.satellites[mirIndex];
+    if (Math.abs(given.aKm - orbit.aKm) > 0.2 || Math.abs(given.e - orbit.e) > 2e-5) {
       current.replaceElements(mirIndex, { ...current.meanElementsAt(mirIndex, jd), aKm: orbit.aKm, e: orbit.e });
     }
+    mirGiven = { aKm: orbit.aKm, e: orbit.e };
+  }
+
+  // ── Attitude control ───────────────────────────────────────────────────────
+
+  /** The selected satellite's id and the simulation flying it, if it is drawn as a model. */
+  function steered() {
+    const id = system?.satellites[selected]?.id;
+    return { id, simulation: id && layer ? layer.steering.simulationOf(id) : null };
+  }
+
+  /**
+   * Hand the orbit what the thrusters of the flown craft have given: a reboost,
+   * or the small push left over when thrusters unload a momentum store.
+   */
+  function applyThrust(current: OrbitalSatelliteSystem, models: SatelliteModelLayer, jd: number) {
+    for (const id of models.steering.flownIds()) {
+      const push = models.steering.takeDeltaV(id, thrustPush);
+      if (!push) continue;
+      const index = current.satellites.findIndex((satellite) => satellite.id === id);
+      if (index < 0 || decayed.has(index)) continue;
+      if (engine) engine.applyDeltaV(index, push);
+      else current.replaceElements(index, { ...elementsAfterDeltaV(current.meanElementsAt(index, jd), push), epochJd: jd });
+      lastReadoutMs = Number.NEGATIVE_INFINITY;
+    }
+  }
+
+  function writeControl(models: SatelliteModelLayer, model: SpacecraftModel, id: string, jd: number) {
+    const simulation = models.steering.simulationOf(id);
+    const figures = controlReadout(controlHardwareFor(model), simulation, simulation?.coarse);
+    text('satellite-control-hardware', figures.hardware);
+    text('satellite-control-mode', figures.mode);
+    text('satellite-pointing', figures.pointing);
+    text('satellite-store', figures.store);
+    text('satellite-propellant', figures.propellant);
+    text('satellite-thrusters', figures.thrusters);
+    text('satellite-control-basis', figures.basis);
+    knockButton.disabled = !figures.flown;
+    turnButton.disabled = !figures.steering;
+    unloadButton.disabled = !figures.canUnload;
+    reboostButton.disabled = !figures.canReboost;
+    controlOn.disabled = !figures.flown || !controlHardwareFor(model);
+    if (controlOn.checked !== figures.controlOn) controlOn.checked = figures.controlOn;
+    turnButton.setAttribute('aria-pressed', String(figures.turned));
+    const turnLabel = figures.turned ? 'Turn back' : 'Turn 30°';
+    if (turnButton.textContent !== turnLabel) turnButton.textContent = turnLabel;
+
+    const folds = canDeploy(model);
+    deployment.disabled = deployButton.disabled = !folds;
+    const out = Math.round(models.steering.deployment(id, jd) * 100);
+    // While the slider is being dragged it is left alone.
+    if (document.activeElement !== deployment && deployment.value !== String(out)) deployment.value = String(out);
+    text('satellite-deployment-value', `${out} %`);
+    text('satellite-deployment-help', folds
+      ? 'Folds the model as it was launched. Running the deployment takes ten minutes of the simulation’s clock.'
+      : 'This model has no arrays or masts that fold.');
   }
 
   // ── Free drift ─────────────────────────────────────────────────────────────
@@ -382,6 +457,7 @@ export function createSatelliteController(options: Options) {
     text('satellite-force-sun', formatAcceleration(budget.sunMS2));
     text('satellite-force-srp', formatAcceleration(budget.radiationPressureMS2));
     text('satellite-force-drag', formatAcceleration(budget.dragMS2));
+    writeControl(models, model, record.id, jd);
   }
 
   function writeStatus(current: OrbitalSatelliteSystem, models: SatelliteModelLayer, jd: number) {
@@ -421,6 +497,7 @@ export function createSatelliteController(options: Options) {
     decayed.clear();
     mirIndex = -1;
     mirShown = false;
+    mirGiven = null;
     listed = '';
     selected = -1;
     system = next;
@@ -450,6 +527,42 @@ export function createSatelliteController(options: Options) {
     lastReadoutMs = Number.NEGATIVE_INFINITY;
   }, { signal });
   showMir.addEventListener('change', () => { lastReadoutMs = Number.NEGATIVE_INFINITY; }, { signal });
+  knockButton.addEventListener('click', () => {
+    const { id } = steered();
+    if (id) layer?.steering.knock(id);
+    lastReadoutMs = Number.NEGATIVE_INFINITY;
+  }, { signal });
+  turnButton.addEventListener('click', () => {
+    const { simulation } = steered();
+    // About the axis that points at the Earth, so the instruments keep their view.
+    simulation?.slew([0, 0, 1], simulation.slewed ? 0 : TURN_RAD);
+    lastReadoutMs = Number.NEGATIVE_INFINITY;
+  }, { signal });
+  unloadButton.addEventListener('click', () => {
+    steered().simulation?.unloadNow();
+    lastReadoutMs = Number.NEGATIVE_INFINITY;
+  }, { signal });
+  reboostButton.addEventListener('click', () => {
+    steered().simulation?.reboost(REBOOST_MS);
+    lastReadoutMs = Number.NEGATIVE_INFINITY;
+  }, { signal });
+  controlOn.addEventListener('change', () => {
+    steered().simulation?.setControl(controlOn.checked);
+    lastReadoutMs = Number.NEGATIVE_INFINITY;
+  }, { signal });
+  deployment.addEventListener('input', () => {
+    const { id } = steered();
+    if (id) layer?.steering.setDeployment(id, Number(deployment.value) / 100);
+    lastReadoutMs = Number.NEGATIVE_INFINITY;
+  }, { signal });
+  deployButton.addEventListener('click', () => {
+    const { id } = steered();
+    if (!id || !layer) return;
+    // From fully out there is nothing to run: fold it first.
+    if (layer.steering.deployment(id, state.julianDate) >= 1) layer.steering.setDeployment(id, 0);
+    layer.steering.deploy(id, state.julianDate, DEPLOYMENT_S);
+    lastReadoutMs = Number.NEGATIVE_INFINITY;
+  }, { signal });
   size.addEventListener('change', () => {
     if (layer) layer.sizeFactor = Number(size.value) || 1;
     if (followed >= 0) framePending = true;
@@ -485,6 +598,7 @@ export function createSatelliteController(options: Options) {
       // foreground is measured from where this frame is drawn.
       if (followed >= 0) trackCamera(current, models);
       models.update(jd, camera, viewportHeight, followed);
+      applyThrust(current, models, jd);
       if (timestampMs - lastReadoutMs >= READOUT_EVERY_MS) {
         lastReadoutMs = timestampMs;
         sync();

@@ -57,6 +57,13 @@ test('the satellite panel reads out the forces, follows a 3D model and hands the
   await expect(page.locator('#satellite-force-drag')).toHaveText(/^\d\.\d × 10⁻[⁶⁷]$/);
   await expect(page.locator('#satellite-decay')).toHaveText(/^−\d+(\.\d+)? m\/day$/);
 
+  // Its control hardware is listed. Drawn as a dot it keeps to its steering law and takes no commands.
+  await expect(page.locator('#satellite-control-hardware')).toHaveText('4 control moment gyros · 36 thrusters');
+  await expect(page.locator('#satellite-control-mode')).toHaveText('On its steering law: follow it to fly its control system');
+  await expect(page.locator('#satellite-propellant')).toHaveText('860.0 kg');
+  await expect(page.locator('#satellite-knock')).toBeDisabled();
+  await expect(page.locator('#satellite-deployment')).toBeEnabled();
+
   // The geostationary belt: no air at all.
   await page.locator('#satellite-select').selectOption({ label: 'GOES-16 (fallback)' });
   await expect(page.locator('#satellite-force-drag')).toHaveText('0');
@@ -87,6 +94,9 @@ test('the satellite panel reads out the forces, follows a 3D model and hands the
   await expect(page.locator('#toggle-realistic-scale')).toBeDisabled(slow);
   await expectMessage(page, errors, '3 satellites · 1 drawn as 3D models.');
   await expect(page.locator('#status-focus')).toHaveText('Following · ISS (fallback)', slow);
+  // The model drawn is flown by its gyros, unless a slow frame has carried the clock too far for them to follow.
+  await expect(page.locator('#satellite-control-mode'))
+    .toHaveText(/^(Holding its attitude|On its steering law: the clock is too fast to follow its dynamics)$/, slow);
 
   await page.locator('#satellite-orbit-model').selectOption('drift');
   await expectMessage(page, errors, 'Free drift began on ');
