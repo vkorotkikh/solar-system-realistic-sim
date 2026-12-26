@@ -74,8 +74,8 @@ function cost(model: SpacecraftModel): { parts: number; drives: number; pieces: 
   return { parts: everyPart(model).length, drives: plan.driveCount, pieces: plan.pieceCount, triangles: plan.triangleCount };
 }
 
-describe('the stations', () => {
-  it.each(['iss', 'mir'])('%s is whole: no part hangs loose, every kilogram is placed, its sources are named', (id) => {
+describe('the three stations', () => {
+  it.each(['iss', 'mir', 'tiangong'])('%s is whole: no part hangs loose, every kilogram is placed, its sources are named', (id) => {
     const model = spacecraftModelById(id);
     expect(model.kind).toBe('station');
     expect(detachedParts(model).map((part) => part.label)).toEqual([]);
@@ -240,5 +240,47 @@ describe('Mir', () => {
 
   it('is drawn in 32 pieces', () => {
     expect(cost(mir)).toEqual({ parts: 172, drives: 11, pieces: 32, triangles: 17_112 });
+  });
+});
+
+describe('Tiangong', () => {
+  const tiangong = spacecraftModelById('tiangong');
+  const placed = placeParts(tiangong);
+
+  it('carries each module and vehicle at its published mass', () => {
+    expect(tiangong.massKg).toBe(90_000);
+    expect(massOf(tiangong, 'Wentian')).toBeCloseTo(23_000, 6);
+    expect(massOf(tiangong, 'Mengtian')).toBeCloseTo(23_000, 6);
+    expect(massOf(tiangong, 'Shenzhou')).toBeCloseTo(8_000, 6);
+    expect(massOf(tiangong, 'Tianzhou')).toBeCloseTo(13_500, 6);
+    // What is left is Tianhe with its wings and arm: 22,500 kg.
+    expect(total(tiangong) - 2 * 23_000 - 8_000 - 13_500).toBeCloseTo(22_500, 6);
+  });
+
+  it('measures what is published: modules of 16.6 and 17.9 m, laboratory wings spanning over 55 m', () => {
+    expect(span(placed, /^Tianhe (?!wing|arm)/, 0)).toBeCloseTo(16.6, 0);
+    expect(span(placed, /^(Shenzhou |Tianzhou |Tianhe (?!wing|arm))/, 0)).toBeCloseTo(9.25 + 16.6 + 10.6, 0);
+    expect(span(placed, /^Wentian wing/, 0)).toBeGreaterThan(55);
+    expect(span(placed, /^Wentian wing/, 0)).toBeLessThan(56);
+    // Tianhe's own wings: 12.6 m each, out from a hull 2.8 m across.
+    expect(span(placed, /^Tianhe wing/, 1)).toBeCloseTo(2 * 12.6 + 2.8, 0);
+    expect(everyPart(tiangong).filter((part) => part.label === 'control moment gyro')).toHaveLength(6);
+  });
+
+  it('turns the laboratory wings square to the Sun on two axes, and the core wings as far as one allows', () => {
+    for (const sun of SUNS) {
+      const turned = placeParts(tiangong, articulate([], tiangong, { sunBody: sun }));
+      const big = faces(turned, /^(Wentian|Mengtian) wing panel$/);
+      expect(big).toHaveLength(40);
+      for (const face of big) expect(dot(face, sun)).toBeGreaterThan(1 - 1e-9);
+      // The core wings run along Y and turn about it.
+      for (const face of faces(turned, /^Tianhe wing panel$/)) {
+        expect(dot(face, sun)).toBeCloseTo(Math.sqrt(1 - sun[1] * sun[1]), 9);
+      }
+    }
+  });
+
+  it('is drawn in 27 pieces', () => {
+    expect(cost(tiangong)).toEqual({ parts: 145, drives: 12, pieces: 27, triangles: 16_720 });
   });
 });

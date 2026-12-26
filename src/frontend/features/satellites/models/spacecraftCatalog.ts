@@ -3,13 +3,14 @@ import { PANEL_DENSITY, PANEL_THICKNESS_M, box, cylinder, dish, sphere } from '.
 import type { ArrayJoint, AttitudeMode, Part, SpacecraftKind, SpacecraftModel, Surface } from './spacecraftModel';
 import { internationalSpaceStation } from './stations/iss';
 import { mir } from './stations/mir';
+import { tiangong } from './stations/tiangong';
 
 /**
  * Spacecraft models built from published sizes and masses. Each entry lists
  * the pages its published figures were read from (retrieved 2026-12-25) and
  * says in `assumptions` which shapes and sizes are representative choices,
  * because no page gave them. Layouts are simplified to axis-aligned solids;
- * the International Space Station and Mir, in `stations/`, are built in more detail.
+ * the three space stations, in `stations/`, are built in more detail.
  */
 
 interface WingOptions {
@@ -73,8 +74,6 @@ function model(fields: ModelFields): SpacecraftModel {
 
 const SOURCE = {
   hubble: 'https://esahubble.org/about/general/fact_sheet/',
-  tiangong: 'https://en.wikipedia.org/wiki/Tiangong_space_station',
-  wentian: 'https://en.wikipedia.org/wiki/Wentian_module',
   starlinkV15: 'https://space.skyrocket.de/doc_sdat/starlink-v1-5.htm',
   starlinkV2: 'https://spaceflightnow.com/2023/02/26/spacex-unveils-first-batch-of-larger-upgraded-starlink-satellites/',
   gpsIif: 'https://en.wikipedia.org/wiki/GPS_Block_IIF',
@@ -113,38 +112,6 @@ const SOURCE = {
   swarm: 'https://www.eoportal.org/satellite-missions/swarm',
   chandra: 'https://en.wikipedia.org/wiki/Chandra_X-ray_Observatory'
 } as const;
-
-// ── Stations ────────────────────────────────────────────────────────────────
-
-function tiangong(): SpacecraftModel {
-  const labArrays = (label: string, side: 1 | -1): ArrayJoint => ({
-    label, axis: 'y', cellNormal: 'z', pivotM: [1.4, side * 18.5, 0],
-    parts: [1, -1].map((end) => box(`${label} wing`, 'solar-cell', [1.4 + end * 14.9, side * 18.5, 0],
-      [26.8, 4.1, PANEL_THICKNESS_M], { densityFactor: PANEL_DENSITY }))
-  });
-  return model({
-    id: 'tiangong',
-    name: 'Tiangong space station',
-    kind: 'station',
-    massKg: 100_000,
-    massBasis: 'on orbit, approximate',
-    sources: [SOURCE.tiangong, SOURCE.wentian],
-    assumptions: 'Published: three modules of 16.6 m and 17.9 m by 4.2 m, and laboratory array pairs spanning over '
-      + '55 m with 110 m² a wing. The core module arrays and the two docked craft are representative.',
-    parts: [
-      cylinder('Tianhe core module', 'white-paint', 'x', [-8.3, 0, 0], 16.6, 2.1),
-      sphere('docking hub', 'white-paint', [1.4, 0, 0], 1.6),
-      cylinder('Wentian laboratory', 'white-paint', 'y', [1.4, 10.55, 0], 17.9, 2.1),
-      cylinder('Mengtian laboratory', 'white-paint', 'y', [1.4, -10.55, 0], 17.9, 2.1),
-      cylinder('crew craft', 'silver-foil', 'x', [7.5, 0, 0], 9, 1.25),
-      cylinder('cargo craft', 'silver-foil', 'x', [-21.9, 0, 0], 10.6, 1.675)
-    ],
-    joints: [
-      labArrays('Wentian arrays', 1), labArrays('Mengtian arrays', -1),
-      wingsAlongY('Tianhe arrays', { rootM: 2.1, lengthM: 12.6, widthM: 3.2, xM: -12 })
-    ]
-  });
-}
 
 // ── Observatories ───────────────────────────────────────────────────────────
 
