@@ -76,6 +76,9 @@ const SOURCE = {
   gpsIii: 'https://spaceflight101.com/spacecraft/gps-iii/',
   galileo: 'https://www.eoportal.org/satellite-missions/galileo-foc',
   goesR: 'https://www.eoportal.org/satellite-missions/goes-r',
+  goesRDataBook: 'https://www.ospo.noaa.gov/resources/documents/GOES-RSeriesDataBook.pdf',
+  goesRThrusters: 'https://ntrs.nasa.gov/citations/20170004851',
+  goesRWheels: 'https://ntrs.nasa.gov/citations/20150023580',
   suomiNpp: 'https://www.eoportal.org/satellite-missions/suomi-npp',
   sentinel2: 'https://www.eoportal.org/satellite-missions/copernicus-sentinel-2',
   landsat8: 'https://www.eoportal.org/satellite-missions/landsat-8-ldcm',
@@ -303,13 +306,19 @@ const BY_MODEL: Record<string, Builder> = {
     torquerAm2: estimated(100),
     propellantKg: estimated(70)
   }),
-  'goes-r': (model) => ({
-    sources: [SOURCE.goesR, SOURCE.wheelSurvey],
-    basis: 'Published: six reaction wheels; a 458 N apogee engine, 22 N thrusters, sixteen 0.08 N thrusters and four '
-      + 'arcjets; 5,192 kg at launch and 2,857 kg dry. Estimated: the wheels\' momentum (100 N m s) and torque (0.4 N m), '
-      + 'four 22 N thrusters, where every thruster sits, each specific impulse, and the propellant left on station (700 kg).',
-    momentum: { kind: 'wheels', count: 6, layout: 'hexagonal', momentumNms: estimated(100), torqueNm: estimated(0.4) },
-    thrusters: [...faceJets(model, 0.08, 220, 'low-thrust thruster'), ...aftJets(model, 4, 22, 228, 'station-keeping thruster')],
+  'goes-r': () => ({
+    sources: [SOURCE.goesRDataBook, SOURCE.goesRThrusters, SOURCE.goesRWheels],
+    basis: 'Published: six reaction wheels at the base in two clusters of three, of up to 75 N m s each (another NASA '
+      + 'paper gives 160); one 450 N apogee engine on the base; two 22 N bipropellant and eight 22 N hydrazine '
+      + 'thrusters; sixteen 90 mN thrusters, eight on the north panel and four each on the east and west; four '
+      + 'arcjets of 225 mN at about 570 s on the north panel; 5,192 kg at launch and 2,857 kg dry. Estimated: the '
+      + 'wheels\' torque (0.4 N m) and cant, where the 22 N thrusters sit, every cant angle, each specific impulse '
+      + 'but the arcjets\', the propellant left on station (700 kg), and the push east of 0.35 N, which is the four '
+      + 'west-panel thrusters together. The thrusters and wheels act from where the model draws them.',
+    momentum: { kind: 'wheels', count: 6, layout: 'hexagonal', momentumNms: published(75), torqueNm: estimated(0.4) },
+    // Taken from the model's fittings: each fires from its drawn nozzle.
+    thrusters: [],
+    reboostThrustN: estimated(0.35),
     propellantKg: estimated(700)
   }),
   'suomi-npp': (model) => ({

@@ -6,6 +6,7 @@ import type { ArrayJoint, AttitudeMode, Part, SpacecraftKind, SpacecraftModel, S
 import { internationalSpaceStation } from './stations/iss';
 import { mir } from './stations/mir';
 import { tiangong } from './stations/tiangong';
+import { goesRSeries } from './detailed/goesR';
 
 /**
  * Spacecraft models built from published sizes and masses. Each entry lists
@@ -303,27 +304,6 @@ function geostationaryComsat(): SpacecraftModel {
       cylinder('apogee engine', 'dark', 'z', [0, 0, -2.75], 0.5, 0.35, { endRadiusM: 0.2, hollow: true, openEnded: true })
     ],
     joints: [wingsAlongY('solar arrays', { rootM: 1.1, lengthM: 13.4, widthM: 2.4, yokeM: 1.0 })]
-  });
-}
-
-function goesR(): SpacecraftModel {
-  return model({
-    id: 'goes-r',
-    name: 'GOES-R series weather satellite',
-    kind: 'weather',
-    massKg: 2_857,
-    massBasis: 'dry',
-    sources: [SOURCE.goesR],
-    assumptions: 'Published: 6.1 × 5.6 × 3.9 m and 2,857 kg dry. That size is taken as the spacecraft without its '
-      + 'array; the single wing, the boom and the instrument layout are representative.',
-    parts: [
-      box('body', 'gold-foil', [0, 0, 0], [3.9, 3.0, 6.1]),
-      box('imager', 'silver-foil', [0.9, 0, 3.35], [1.4, 1.6, 0.6]),
-      box('lightning mapper', 'dark', [-1.0, 0, 3.3], [0.8, 0.8, 0.5]),
-      dish('downlink antenna', 'z', 1, [0, 2.1, 2.4], 0.6),
-      cylinder('magnetometer boom', 'bare-metal', 'y', [0, 5.75, -2.4], 8.5, 0.04)
-    ],
-    joints: [wingsAlongY('solar array', { rootM: 1.5, lengthM: 9.0, widthM: 3.0, yokeM: 1.3, sides: [-1] })]
   });
 }
 
@@ -662,7 +642,7 @@ const BUILDERS: readonly (() => SpacecraftModel)[] = [
     bodyM: [1.5, 1.2, 2.2], wingLengthM: 4.2, wingWidthM: 1.6
   }),
   geostationaryComsat,
-  goesR,
+  goesRSeries,
   geostationaryWeather,
   meteosatSecondGeneration,
   trackingAndDataRelay,

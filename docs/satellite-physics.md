@@ -353,6 +353,67 @@ trusses can. It would also be a 35 MB binary to convert, register under the
 distribution policy and ship, and its arrays would need joints added before
 they could track the Sun, which the parts built in code have from the start.
 
+## Satellites built down to their inside
+
+Code: [`models/kit.ts`](../src/frontend/features/satellites/models/kit.ts),
+[`models/detailed/`](../src/frontend/features/satellites/models/detailed/).
+
+A model of this kind has a hull of closure panels over a structure, and inside
+it the tanks, wheels, batteries, boxes and pipes as parts of their own. Each
+part belongs to a subsystem and has a mass, so the model carries a mass budget.
+The panels are marked as skin: the panel's **Open the hull** switch leaves
+them off. What is inside casts no shadow of its own on the flow or the
+sunlight.
+
+**What is drawn is what acts.** A thruster is a bell, a chamber and a valve
+drawn back along its jet from the exit of its nozzle, and it comes with a
+fitting: that exit point, the way the jet leaves, the thrust and the specific
+impulse. A reaction wheel is a housing drawn about its spin axis, with a
+fitting that gives its place and that axis. The control physics takes a
+model's fittings as its thrusters and its wheel axes
+([`control/controlHardware.ts`](../src/frontend/features/satellites/control/controlHardware.ts)),
+so a plume leaves the nozzle that fired and the torque a thruster gives comes
+from where it sits.
+
+| | Parts | Drives | Draw calls | Triangles | Thrusters | Wheels |
+|---|---|---|---|---|---|---|
+| GOES-R series | 346 | 7 | 28 | 16,280 | 31 | 6 |
+
+- **GOES-R series** (GOES-16 to GOES-19). Body axes as in the GOES-R Series
+  Data Book: +X east, +Y south, +Z to the Earth. Published and modelled: 6.13 m
+  from the engine to the top of the instruments and 2,857 kg dry; one wing of
+  five panels of 1.357 by 3.923 m on the south side, with the Sun-pointing
+  platform on its yoke; one hydrazine tank of 1,705 litres on the centre line,
+  two oxidiser tanks of 657 litres 0.768 m either side and two helium tanks;
+  one 450 N engine on the base, two 22 N bipropellant and eight 22 N hydrazine
+  thrusters, sixteen 90 mN thrusters (eight on the north panel, four each on
+  the east and west) and four arcjets on the north panel; six reaction wheels
+  at the base in two clusters of three; the instrument platform of 1.88 by
+  2.18 m and 145 kg with the imager, the lightning mapper, three star tracker
+  heads and two inertial units; mirror-tiled radiator panels north and south;
+  the 8.5 m magnetometer boom on the east side; the antenna wing on the west.
+  Representative: the bus's width and depth (2.5 by 2.3 m), where the tanks
+  stand along its length, where the 22 N thrusters sit and every cant angle,
+  the wheels' size and cant, each instrument's shape, the surface colours, and
+  the 40 electronics boxes that stand for the "more than 70" published. The
+  centre of mass comes out 0.34 m toward the wing, where 0.32 m is published
+  for the deployed spacecraft.
+
+  | Subsystem | kg |
+  |---|---|
+  | Structure (core of 181 kg published) | 470 |
+  | Propulsion, dry | 175 |
+  | Attitude control | 115 |
+  | Power | 395 |
+  | Thermal | 95 |
+  | Payload (platform of 145 kg published) | 800 |
+  | Communications | 190 |
+  | Data handling and other electronics | 617 |
+  | Dry total (published) | 2,857 |
+
+  The split between subsystems is representative; only the total, the
+  platform and the core structure are published.
+
 ## Attitude control
 
 Code: [`control/`](../src/frontend/features/satellites/control/).
@@ -422,7 +483,7 @@ and in the panel:
 | GPS IIF | 12 thrusters of 4.5 N and 4 of 22.2 N; 145 kg of hydrazine | wheels and torquers; thruster positions |
 | GPS III | thrusters of 22 N and 0.9 N; masses | how many of each thruster; wheels; propellant left on station |
 | Galileo | 8 thrusters of 1 N | wheels, torquers, propellant |
-| GOES-R | 6 reaction wheels; 22 N thrusters and sixteen of 0.08 N; masses | wheel momentum and torque; thruster positions; propellant left on station |
+| GOES-R | 6 reaction wheels of up to 75 N·m·s at the base in two clusters (another NASA paper gives 160); a 450 N engine, ten 22 N thrusters, sixteen of 90 mN on the north, east and west panels, four arcjets of 225 mN on the north; masses | wheel torque (0.4 N·m) and cant; where the 22 N thrusters sit and every cant angle; specific impulses but the arcjets'; propellant left on station; the push east of 0.35 N |
 | Suomi NPP, Sentinel-2, Landsat 8 | wheel, torquer and thruster counts, thruster sizes, propellant for the last two | wheel momentum and torque; torquer moments; thruster positions |
 | GOES-N, Meteosat Third Generation, Landsat 7, Sentinel-3, SWOT, TESS, ALOS-2 | the number of reaction wheels; thruster counts and thrusts, except for ALOS-2; propellant for Landsat 7 and Sentinel-3 | wheel momentum and torque, sized to turn the body at half a degree a second; torquer moments; thruster positions |
 | INSAT-3D, NavIC, ICESat-2 | thruster counts and thrusts | the wheels, sized the same way; thruster positions; propellant |

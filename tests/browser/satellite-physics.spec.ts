@@ -87,6 +87,12 @@ test('the satellite panel reads out the forces, follows a 3D model and hands the
   await expect(page.locator('#satellite-owner')).toHaveText('Owner: NOAA, with NASA (United States) · civil government · GOES-R series');
   await expect(page.locator('#satellite-force-drag')).toHaveText('0');
   await expect(page.locator('#satellite-density')).toHaveText('none modelled');
+  // GOES-R is built down to what is inside it: its hull can be opened, and its size is the model's own.
+  await expect(page.locator('#satellite-size')).toHaveText('13 × 11 × 6.1 m along its own x, y and z');
+  await expect(page.locator('#satellite-control-hardware')).toHaveText('6 reaction wheels · 31 thrusters');
+  await expect(page.locator('#satellite-open-hull')).toBeEnabled();
+  await expect(page.locator('#satellite-open-hull-note'))
+    .toHaveText('Leaves off the outer panels and blankets to show the tanks, wheels and equipment inside.');
   await expect(page.locator('#satellite-force-central')).toHaveText(/^0\.22\d$/);
   await page.locator('#satellite-select').selectOption({ label: 'ISS (fallback)' });
 
