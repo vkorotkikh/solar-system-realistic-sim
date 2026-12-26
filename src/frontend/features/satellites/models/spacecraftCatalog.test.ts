@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { allSpacecraftModels, spacecraftModelById, spacecraftModelFor } from './spacecraftCatalog';
 import {
-  ballisticCoefficientKgM2, boundingRadiusM, envelopeM, massProperties, partMassesKg, principalMomentsKgM2,
+  ballisticCoefficientKgM2, boundingRadiusM, dragAreaM2, envelopeM, massProperties, partMassesKg, principalMomentsKgM2,
   spacecraftProperties
 } from './spacecraftModel';
 
@@ -34,6 +34,17 @@ describe('spacecraft catalogue', () => {
       expect(model.assumptions.length).toBeGreaterThan(20);
       // Whatever is not labelled representative names where its figures were read.
       if (!/representative/.test(model.massBasis)) expect(model.sources.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('gives every model a pointing law, so its drag area follows the way it flies', () => {
+    const laws = ['nadir', 'yaw-steering', 'inertial', 'spin', 'tumbling'];
+    for (const model of allSpacecraftModels()) expect(laws).toContain(model.attitude);
+    // Buses built without a stated law fly one face forward, like the other Earth-pointing models.
+    for (const id of ['aqua', 'suomi-npp', 'landsat-8', 'sentinel-2', 'small-satellite', 'large-satellite']) {
+      const model = spacecraftModelById(id);
+      expect(model.attitude).toBe('nadir');
+      expect(dragAreaM2(model)).toBe(dragAreaM2({ ...model, attitude: 'nadir' }));
     }
   });
 

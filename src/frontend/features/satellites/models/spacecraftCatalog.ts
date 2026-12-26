@@ -81,14 +81,16 @@ interface ModelFields {
 }
 
 function model(fields: ModelFields): SpacecraftModel {
+  // Each default is applied by value: a builder that passes a field through as undefined still gets it.
   return {
-    sources: [],
-    attitude: 'nadir',
+    ...fields,
+    sources: fields.sources ?? [],
+    // Earth-pointing unless stated: one face forward, one face down.
+    attitude: fields.attitude ?? 'nadir',
     // Free-molecular drag on a compact body, and a mostly absorbing surface with some reflection.
-    cd: 2.2,
-    cr: 1.3,
-    joints: [],
-    ...fields
+    cd: fields.cd ?? 2.2,
+    cr: fields.cr ?? 1.3,
+    joints: fields.joints ?? []
   };
 }
 
