@@ -345,6 +345,99 @@
           </div>
         </details>
 
+        <details class="panel-disclosure" id="satellite-panel">
+          <summary aria-controls="satellite-controls" aria-expanded="false">
+            <span class="section-heading" role="heading" aria-level="2">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m9 9 6 6M7 11 3 7l4-4 4 4-4 4Zm10 10-4-4 4-4 4 4-4 4ZM12.5 7.5l4 4M5 16a3 3 0 0 0 3 3" />
+              </svg>
+              Satellite physics
+            </span>
+            <svg class="disclosure-chevron" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m8 10 4 4 4-4" />
+            </svg>
+          </summary>
+          <div class="section-content" id="satellite-controls">
+            <p id="satellite-message" class="control-help">Switch on Earth satellites under Display to load current orbits, then pick a satellite here.</p>
+            <div class="field-stack">
+              <label for="satellite-select">Satellite</label>
+              <select id="satellite-select" disabled></select>
+            </div>
+            <div class="button-row button-row--two" role="group" aria-label="Satellite camera">
+              <button class="button button--secondary" id="satellite-follow" type="button" aria-pressed="false" disabled>Follow 3D model</button>
+              <button class="button button--secondary" id="satellite-release" type="button" disabled>Release camera</button>
+            </div>
+            <div class="field-stack">
+              <label for="satellite-rate">Clock while following</label>
+              <select id="satellite-rate">
+                <option value="1">Real time</option>
+                <option value="10">10×</option>
+                <option value="60" selected>60×</option>
+                <option value="600">600×</option>
+                <option value="3600">3,600×</option>
+              </select>
+            </div>
+            <div class="field-stack">
+              <label for="satellite-model-size">3D model size</label>
+              <select id="satellite-model-size" aria-describedby="satellite-size-help">
+                <option value="1" selected>True size</option>
+                <option value="1000">1,000× · visible from orbit</option>
+                <option value="10000">10,000× · visible from afar</option>
+              </select>
+              <p class="control-help" id="satellite-size-help">A satellite is drawn as a dot until its model would cover a few pixels. Following one uses true scale and a forward clock.</p>
+            </div>
+            <div class="field-stack">
+              <label for="satellite-orbit-model">Orbits</label>
+              <select id="satellite-orbit-model" aria-describedby="satellite-orbit-help" disabled>
+                <option value="catalogue" selected>Catalogue orbits · held in place</option>
+                <option value="drift">Free drift from now · all forces</option>
+              </select>
+              <p class="control-help" id="satellite-orbit-help">Catalogue orbits follow the published elements with Earth’s oblateness, so reboosts and station-keeping are already in them. Free drift lets every satellite coast from the current date under gravity, the Sun and Moon, sunlight pressure and drag: low orbits decay and the geostationary belt wanders.</p>
+            </div>
+            <div class="field-stack">
+              <label for="satellite-activity">Solar activity</label>
+              <select id="satellite-activity" aria-describedby="satellite-activity-help">
+                <option value="low">Low · F10.7 65, Ap 0</option>
+                <option value="moderate" selected>Moderate · F10.7 140, Ap 15</option>
+                <option value="high">High · F10.7 250, Ap 45</option>
+              </select>
+              <p class="control-help" id="satellite-activity-help">Sets the upper-air density in the NRLMSISE-00 model. Between low and high the air at 400 km thickens about twentyfold.</p>
+            </div>
+            <section id="satellite-readout" aria-label="Selected satellite" hidden>
+              <h3>Orbit now</h3>
+              <dl class="satellite-numbers">
+                <div><dt>Altitude</dt><dd id="satellite-altitude"></dd></div>
+                <div><dt>Speed</dt><dd id="satellite-speed"></dd></div>
+                <div><dt>Period</dt><dd id="satellite-period"></dd></div>
+                <div><dt>Perigee × apogee</dt><dd id="satellite-apsides"></dd></div>
+                <div><dt>Inclination</dt><dd id="satellite-inclination"></dd></div>
+                <div><dt>Sunlight</dt><dd id="satellite-light"></dd></div>
+                <div><dt>Air density</dt><dd id="satellite-density"></dd></div>
+                <div><dt>Ballistic coefficient</dt><dd id="satellite-ballistic"></dd></div>
+                <div><dt>Semi-major axis, modelled</dt><dd id="satellite-decay"></dd></div>
+                <div><dt>Semi-major axis, tracked</dt><dd id="satellite-decay-observed"></dd></div>
+              </dl>
+              <h3>Accelerations, m/s²</h3>
+              <dl class="satellite-numbers satellite-forces">
+                <div><dt>Earth, point mass</dt><dd id="satellite-force-central"></dd></div>
+                <div><dt>Earth’s oblateness, J2</dt><dd id="satellite-force-j2"></dd></div>
+                <div><dt>Higher gravity terms</dt><dd id="satellite-force-harmonics"></dd></div>
+                <div><dt>Moon</dt><dd id="satellite-force-moon"></dd></div>
+                <div><dt>Sun</dt><dd id="satellite-force-sun"></dd></div>
+                <div><dt>Sunlight pressure</dt><dd id="satellite-force-srp"></dd></div>
+                <div><dt>Air drag</dt><dd id="satellite-force-drag"></dd></div>
+              </dl>
+              <h3>Spacecraft model</h3>
+              <dl class="satellite-numbers">
+                <div><dt>Model</dt><dd id="satellite-model-name"></dd></div>
+                <div><dt>Mass</dt><dd id="satellite-mass"></dd></div>
+                <div><dt>Drag area</dt><dd id="satellite-drag-area"></dd></div>
+              </dl>
+              <p class="control-help" id="satellite-assumptions"></p>
+            </section>
+          </div>
+        </details>
+
         <details class="panel-disclosure" id="solar-radiation">
           <summary aria-controls="solar-radiation-content" aria-expanded="false">
             <span class="section-heading" role="heading" aria-level="2">
@@ -688,6 +781,9 @@
             courtesy of NASA/SDO and the AIA science team, via Helioviewer; moon
             maps from NASA/USGS; Moon surface and elevation from NASA's
             Scientific Visualization Studio; Mars surface from NASA/USGS.
+            Satellite orbits from CelesTrak; upper-air density from the
+            NRLMSISE-00 model of the US Naval Research Laboratory; Earth's
+            gravity field from NASA and NIMA's EGM96.
           </p>
           <p>
             Earth imagery from NASA Earth Observatory. Blue Marble by Reto Stöckli

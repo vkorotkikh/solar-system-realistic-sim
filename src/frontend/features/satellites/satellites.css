@@ -1,0 +1,14 @@
+#satellite-readout:not([hidden]) { display: grid; gap: 12px; min-width: 0; }
+.satellite-numbers {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px;
+  border-block: 1px solid var(--color-line); padding: 11px 0; margin: 0;
+}
+.satellite-numbers dt { color: var(--color-muted); font-size: .69rem; letter-spacing: .035em; }
+.satellite-numbers dd {
+  margin: 3px 0 0; font: 600 .9rem 'Oxanium', sans-serif; font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+.satellite-forces { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 7px 11px; }
+.satellite-forces > div { display: contents; }
+.satellite-forces dd { margin: 0; text-align: right; }
+.satellite-forces dt { align-self: center; font-size: .77rem; }
+#satellite-readout h3 { margin: 0; color: var(--color-muted); font-size: .72rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }

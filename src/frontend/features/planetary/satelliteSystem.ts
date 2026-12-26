@@ -27,10 +27,13 @@ import {
   utcJulianDateToTdb
 } from '../../../constants';
 import { EARTH_RADIUS_KM, earthOrbitRadiusAu, type EarthScale } from '../earth/earthScale';
+import { brouwerFromKozaiMeanMotion } from '../satellites/physics/elements';
+import { OrbitDownloadError, loadOrbitRecords, type OrbitDataStore } from './orbitDataCache';
 import {
   PRIMARY_MODELS,
   meanMotionFromSemimajorAxis,
   propagateAroundPrimary,
+  secularAnglesAt,
   semimajorAxisFromMeanMotion,
   type PrimaryModel,
   type PropagatedSatellite
@@ -40,9 +43,23 @@ const TWO_PI = Math.PI * 2;
 const DEG_TO_RAD = Math.PI / 180;
 const DAY_SECONDS = 86_400;
 
-const DEFAULT_TLE_SOURCES_EARTH = {
-  stations: 'https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=tle',
-  geo: 'https://celestrak.org/NORAD/elements/gp.php?GROUP=geo&FORMAT=tle'
+// CSV, not two-line sets: a two-line set has five columns for the catalogue number, the numbers passed
+// 99999 in July 2026, and CelesTrak serves newer objects only in its other formats.
+// https://celestrak.org/NORAD/documentation/gp-data-formats.php
+const celestrakGroup = (group: string) => `https://celestrak.org/NORAD/elements/gp.php?GROUP=${group}&FORMAT=csv`;
+/**
+ * CelesTrak groups drawn around the Earth. From `stations` only the two space
+ * stations are kept and from `geo` the most nearly stationary few (see
+ * pickEarthSatellites); every record of the other groups is drawn.
+ */
+export const EARTH_ORBIT_SOURCES: Readonly<Record<string, string>> = {
+  stations: celestrakGroup('stations'),
+  geo: celestrakGroup('geo'),
+  visual: celestrakGroup('visual'),
+  gnss: celestrakGroup('gnss'),
+  weather: celestrakGroup('weather'),
+  science: celestrakGroup('science'),
+  geodetic: celestrakGroup('geodetic')
 };
 const SATELLITE_ICON_TEXTURES = new Map<string, CanvasTexture>();
 
@@ -75,11 +92,26 @@ interface MarkerColorOverrides {
   [category: string]: string | undefined;
 }
 
-interface NormalizedSatellite extends PropagatedSatellite {
+export interface NormalizedSatellite extends PropagatedSatellite {
   id: string;
   name: string;
   category: string;
   meanMotionRevDay: number;
+  /** A two-line element set's drag term B*, per Earth radius, when the record came from one. */
+  bstarPerEarthRadius?: number;
+  /** Its first derivative of mean motion (the printed figure doubled), rev/day². */
+  meanMotionDotRevDay2?: number;
+}
+
+/** The orbit a record describes at some time, as mean elements in its own frame. */
+export interface SatelliteMeanElements {
+  epochJd: number;
+  aKm: number;
+  e: number;
+  iRad: number;
+  raanRad: number;
+  argPeriapsisRad: number;
+  meanAnomalyRad: number;
 }
 
 interface SatelliteWorkerSnapshot {
@@ -127,7 +159,10 @@ interface OrbitalSatelliteSystemOptions {
   maxGeoCount?: number;
   showOrbits?: boolean;
   useJ2?: boolean;
-  tleSources?: Record<string, string> | null;
+  /** Group name to URL. A download may be two-line element sets or CelesTrak's CSV; see parseOrbitText. */
+  tleSources?: Readonly<Record<string, string>> | null;
+  /** Where downloads are kept between the provider's updates. Default: nowhere, every load downloads. */
+  orbitDataStore?: OrbitDataStore | null;
   catalogSatellites?: SatelliteCatalogEntry[];
   useInstancing?: boolean;
   useWorkerPropagation?: boolean;
@@ -262,6 +297,13 @@ function normalizeCatalogSatellite(entry: SatelliteCatalogEntry, primaryModel: P
   };
 }
 
+/** A TLE field like " 36258-4": five digits with the decimal point assumed in front, then a power of ten. */
+function parseAssumedDecimal(field: string): number | undefined {
+  const match = /^([ +-])(\d{5})([+-]\d)$/.exec(field);
+  if (!match) return undefined;
+  return (match[1] === '-' ? -1 : 1) * Number(`0.${match[2]}`) * 10 ** Number(match[3]);
+}
+
 function parseTleElements(
   name: string,
   line1: string,
@@ -300,12 +342,44 @@ function parseTleElements(
 
   const epochJd = tleEpochToJulian(epochYear, epochDay);
   if (epochJd === null) return null;
+  const meanMotionDotHalf = Number(line1.slice(33, 43));
+  return meanElementRecord({
+    catalogId, name, category, epochJd, iDeg, raanDeg, e, argPerigeeDeg, meanAnomalyDeg, meanMotionRevDay,
+    bstar: parseAssumedDecimal(line1.slice(53, 61)),
+    meanMotionDotHalf: Number.isFinite(meanMotionDotHalf) ? meanMotionDotHalf : undefined
+  }, primaryModel);
+}
+
+interface MeanElementFields {
+  catalogId: string;
+  name: string;
+  category: string;
+  epochJd: number;
+  iDeg: number;
+  raanDeg: number;
+  e: number;
+  argPerigeeDeg: number;
+  meanAnomalyDeg: number;
+  meanMotionRevDay: number;
+  /** The drag term B*, per Earth radius. */
+  bstar?: number;
+  /** Half the rate of change of the mean motion, rev/day²: the figure both forms print. */
+  meanMotionDotHalf?: number;
+}
+
+/** One record from the fields that a two-line element set and its CSV form share. */
+function meanElementRecord(fields: MeanElementFields, primaryModel: PrimaryModel): NormalizedSatellite | null {
+  const { catalogId, name, category, epochJd, iDeg, raanDeg, e, argPerigeeDeg, meanAnomalyDeg, meanMotionRevDay } = fields;
   const meanMotionRadSec = (meanMotionRevDay * TWO_PI) / DAY_SECONDS;
-  const aKm = Math.cbrt(primaryModel.muKm3S2 / (meanMotionRadSec * meanMotionRadSec));
+  // The mean motion of an element set is Kozai's: the whole mean anomaly rate,
+  // J2's share included. Kepler's third law on it gives a semi-major axis that is
+  // too small (0.5 km for the ISS); SGP4's first step recovers Brouwer's.
+  const { aKm } = brouwerFromKozaiMeanMotion(meanMotionRadSec, e, iDeg * DEG_TO_RAD, primaryModel);
+  if (!Number.isFinite(aKm) || aKm <= 0) return null;
 
   return {
-    // Feed-local counters and display names are not physical identities. TLE
-    // IDs intentionally migrate to catalog identity for named records as well.
+    // Feed-local counters and display names are not physical identities. Element
+    // set IDs intentionally migrate to catalog identity for named records as well.
     id: `sat-norad-${catalogId}`,
     name,
     category,
@@ -318,7 +392,10 @@ function parseTleElements(
     meanAnomalyRad: meanAnomalyDeg * DEG_TO_RAD,
     meanMotionRevDay,
     meanMotionRadSec,
-    frame: 'equatorial'
+    meanMotionIncludesJ2: true,
+    frame: 'equatorial',
+    ...(fields.bstar === undefined ? {} : { bstarPerEarthRadius: fields.bstar }),
+    ...(fields.meanMotionDotHalf === undefined ? {} : { meanMotionDotRevDay2: 2 * fields.meanMotionDotHalf })
   };
 }
 
@@ -350,6 +427,90 @@ export function parseTleBlock(tleText: string, category: string, primaryModel: P
   }
 
   return satellites;
+}
+
+/** "2026-12-25T06:00:00.5" in UTC, as the CSV form prints an epoch, to a Julian date in TDB; null if it is no such time. */
+function isoUtcEpochToJulian(text: string): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2}(?:\.\d+)?)Z?$/.exec(text);
+  if (!match) return null;
+  const [year, month, day, hour, minute] = match.slice(1, 6).map(Number);
+  const second = Number(match[6]);
+  if (hour > 23 || minute > 59 || second >= 61) return null;
+  const midnight = new Date(Date.UTC(year, month - 1, day));
+  // Date.UTC rolls 30 February over into March: such a date is not a date.
+  if (midnight.getUTCFullYear() !== year || midnight.getUTCMonth() !== month - 1 || midnight.getUTCDate() !== day) return null;
+  const unixMs = midnight.getTime() + (hour * 3_600 + minute * 60 + second) * 1_000;
+  return utcJulianDateToTdb(julianDateFromUnixMs(unixMs));
+}
+
+/** The cells of one CSV line; a cell in double quotes may hold commas, and "" inside it is one quote. */
+function splitCsvLine(line: string): string[] {
+  const cells: string[] = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const char = line[i];
+    if (quoted) {
+      if (char !== '"') cell += char;
+      else if (line[i + 1] === '"') { cell += '"'; i += 1; } else quoted = false;
+    } else if (char === '"') quoted = true;
+    else if (char === ',') { cells.push(cell.trim()); cell = ''; } else cell += char;
+  }
+  cells.push(cell.trim());
+  return cells;
+}
+
+const OMM_NUMBER_COLUMNS = [
+  'MEAN_MOTION', 'ECCENTRICITY', 'INCLINATION', 'RA_OF_ASC_NODE', 'ARG_OF_PERICENTER', 'MEAN_ANOMALY'
+] as const;
+const OMM_NEEDED_COLUMNS = ['NORAD_CAT_ID', 'EPOCH', ...OMM_NUMBER_COLUMNS] as const;
+
+/**
+ * CelesTrak's CSV form of its element sets: one header line, then one line per
+ * object, under the names of the CCSDS Orbit Mean-Elements Message. The numbers
+ * are the two-line set's own (mean motion in rev/day, angles in degrees, epoch in
+ * UTC); only the catalogue number is free to pass 99999. Columns are found by
+ * name. A line that is not a usable record is skipped.
+ */
+export function parseOmmCsv(csvText: string, category: string, primaryModel: PrimaryModel): NormalizedSatellite[] {
+  const lines = csvText.split('\n').map((line) => line.trim()).filter((line) => line.length > 0);
+  if (lines.length === 0) return [];
+  const columns = new Map(splitCsvLine(lines[0]).map((name, index) => [name.toUpperCase(), index]));
+  if (!OMM_NEEDED_COLUMNS.every((name) => columns.has(name))) return [];
+
+  const satellites: NormalizedSatellite[] = [];
+  for (const line of lines.slice(1)) {
+    const cells = splitCsvLine(line);
+    const cell = (name: string): string => cells[columns.get(name) ?? -1] ?? '';
+    const number = (name: string): number => (cell(name) === '' ? Number.NaN : Number(cell(name)));
+    const optional = (name: string): number | undefined => (Number.isFinite(number(name)) ? number(name) : undefined);
+
+    const catalogNumber = cell('NORAD_CAT_ID');
+    if (!/^\d{1,9}$/.test(catalogNumber)) continue;
+    const epochJd = isoUtcEpochToJulian(cell('EPOCH'));
+    if (epochJd === null) continue;
+    const [meanMotionRevDay, e, iDeg, raanDeg, argPerigeeDeg, meanAnomalyDeg] = OMM_NUMBER_COLUMNS.map(number);
+    if (![meanMotionRevDay, e, iDeg, raanDeg, argPerigeeDeg, meanAnomalyDeg].every(Number.isFinite)) continue;
+    if (meanMotionRevDay <= 0 || e < 0 || e >= 1) continue;
+
+    const parsed = meanElementRecord({
+      catalogId: String(Number(catalogNumber)),
+      name: cell('OBJECT_NAME') || `Satellite ${satellites.length + 1}`,
+      category, epochJd, iDeg, raanDeg, e, argPerigeeDeg, meanAnomalyDeg, meanMotionRevDay,
+      bstar: optional('BSTAR'),
+      meanMotionDotHalf: optional('MEAN_MOTION_DOT')
+    }, primaryModel);
+    if (parsed) satellites.push(parsed);
+  }
+  return satellites;
+}
+
+/** A download in either form: the CSV form starts with its header line, a two-line set does not. */
+export function parseOrbitText(text: string, category: string, primaryModel: PrimaryModel): NormalizedSatellite[] {
+  const firstLine = text.trimStart().split('\n', 1)[0];
+  return /(^|,)\s*"?NORAD_CAT_ID"?\s*(,|$)/i.test(firstLine)
+    ? parseOmmCsv(text, category, primaryModel)
+    : parseTleBlock(text, category, primaryModel);
 }
 
 function fallbackByPrimary(primaryId: string): SatelliteCatalogEntry[] {
@@ -426,12 +587,20 @@ function fallbackByPrimary(primaryId: string): SatelliteCatalogEntry[] {
   ];
 }
 
+/** The server's own answer, never the browser's copy: orbitDataCache decides when to ask. */
 async function fetchTleText(url: string): Promise<string> {
   const response = await fetch(url, { cache: 'no-store' });
   if (!response.ok) {
-    throw new Error(`Failed TLE fetch (${response.status})`);
+    throw new OrbitDownloadError(`Failed TLE fetch (${response.status})`, response.status);
   }
   return response.text();
+}
+
+/** Low, medium, geostationary or high orbit, from revolutions a day and eccentricity. */
+function orbitRegime(satellite: NormalizedSatellite): string {
+  if (satellite.e > 0.25) return 'heo';
+  if (satellite.meanMotionRevDay > 0.95 && satellite.meanMotionRevDay < 1.05) return 'geo';
+  return satellite.meanMotionRevDay > 11.25 ? 'leo' : 'meo';
 }
 
 function pickEarthSatellites(
@@ -440,6 +609,8 @@ function pickEarthSatellites(
   maxGeoCount: number
 ): NormalizedSatellite[] {
   const iss = stationSatellites.find((sat: NormalizedSatellite) => sat.name.toLowerCase().includes('iss')) ?? stationSatellites[0] ?? null;
+  // The stations feed lists every docked module and visiting craft; one record stands for each station.
+  const tiangong = stationSatellites.find((sat) => sat !== iss && /TIANHE/i.test(sat.name)) ?? null;
 
   const geo = geoSatellites
     .filter((sat: NormalizedSatellite) => sat.meanMotionRevDay > 0.95 && sat.meanMotionRevDay < 1.05)
@@ -452,6 +623,7 @@ function pickEarthSatellites(
 
   return [
     ...(iss ? [{ ...iss, category: 'leo' }] : []),
+    ...(tiangong ? [{ ...tiangong, category: 'leo' }] : []),
     ...geo.map((sat: NormalizedSatellite) => ({ ...sat, category: 'geo' }))
   ];
 }
@@ -463,6 +635,8 @@ function markerColor(category: string, colorOverrides: MarkerColorOverrides | nu
   }
   if (category === 'leo') return '#9ce7ff';
   if (category === 'geo') return '#ffc488';
+  if (category === 'meo') return '#b9f0a8';
+  if (category === 'heo') return '#f2b6e6';
   if (category === 'nrho') return '#b9a2ff';
   if (category === 'relay') return '#ffde98';
   return '#d8dde6';
@@ -548,7 +722,8 @@ export class OrbitalSatelliteSystem {
   maxGeoCount: number;
   showOrbits: boolean;
   useJ2: boolean;
-  tleSources: Record<string, string> | null;
+  tleSources: Readonly<Record<string, string>> | null;
+  orbitDataStore: OrbitDataStore | null;
   catalogSatellites: SatelliteCatalogEntry[];
   group: Group;
   markerGeometry: SphereGeometry;
@@ -592,6 +767,14 @@ export class OrbitalSatelliteSystem {
   /** Positive view depth in AU for the closest marker inside the camera frustum. */
   nearestForegroundAu = Infinity;
   private earthScale: EarthScale | null = null;
+  /** Markers not drawn: a close-up model stands in for them, or the satellite has re-entered. */
+  /** Markers something else is standing in for, by index. Their orbit lines stay. */
+  private readonly hiddenMarkers = new Set<number>();
+  /** Records no longer in orbit, by index: neither marker nor orbit line is drawn. */
+  private readonly retired = new Set<number>();
+  private readonly hiddenScale = new Vector3(0, 0, 0);
+  /** The record whose orbit line was added by `highlightOrbit`, if any. */
+  private extraOrbitLineId: string | null = null;
   private readonly trails = new Map<Line, TrailSamples>();
   private readonly disc = new CircleGeometry(1, 16);
   private readonly facing = new Quaternion();
@@ -604,6 +787,7 @@ export class OrbitalSatelliteSystem {
     showOrbits = true,
     useJ2 = true,
     tleSources = null,
+    orbitDataStore = null,
     catalogSatellites = [],
     useInstancing = primaryId === 'earth',
     useWorkerPropagation = false,
@@ -621,7 +805,8 @@ export class OrbitalSatelliteSystem {
     this.maxGeoCount = maxGeoCount;
     this.showOrbits = showOrbits;
     this.useJ2 = useJ2;
-    this.tleSources = tleSources ?? (primaryId === 'earth' ? DEFAULT_TLE_SOURCES_EARTH : null);
+    this.tleSources = tleSources ?? (primaryId === 'earth' ? EARTH_ORBIT_SOURCES : null);
+    this.orbitDataStore = orbitDataStore;
     this.catalogSatellites = Array.isArray(catalogSatellites) ? catalogSatellites : [];
 
     this.group = new Group();
@@ -696,11 +881,28 @@ export class OrbitalSatelliteSystem {
     if (this.initialized) return;
 
     let loaded: NormalizedSatellite[] = [];
+    let staleNote: string | null = null;
     try {
       if (this.tleSources && Object.keys(this.tleSources).length > 0) {
         const entries = Object.entries(this.tleSources);
-        const texts = await Promise.all(entries.map(([, url]) => fetchTleText(url)));
-        const parsedByGroup = texts.map((text, i) => parseTleBlock(text, entries[i][0], this.primaryModel));
+        const wallClockMs = Date.now();
+        // One group that fails must not cost the others: each download stands alone.
+        const replies = await Promise.allSettled(entries.map(([group, url]) => loadOrbitRecords(url, {
+          download: fetchTleText,
+          parse: (text) => parseOrbitText(text, group, this.primaryModel),
+          store: this.orbitDataStore,
+          nowMs: wallClockMs
+        })));
+        const failures = replies.flatMap((reply) => reply.status === 'rejected'
+          ? [reply.reason instanceof Error ? reply.reason.message : String(reply.reason)] : []);
+        if (failures.length === entries.length) throw new Error(failures[0]);
+        const parsedByGroup = replies.map((reply) => (reply.status === 'fulfilled' ? reply.value.records : []));
+        const staleSinceMs = Math.min(...replies.flatMap((reply) => (
+          reply.status === 'fulfilled' && reply.value.origin === 'kept-stale' ? [reply.value.fetchedAtMs] : [])));
+        if (Number.isFinite(staleSinceMs)) {
+          const hours = Math.max(1, Math.round((wallClockMs - staleSinceMs) / 3_600_000));
+          staleNote = `orbits downloaded ${hours} h ago, newer ones could not be had`;
+        }
         // CelesTrak answers rate limits and bad queries with HTTP 200 and a text body.
         const emptyGroups = entries.filter((_, i) => parsedByGroup[i].length === 0).map(([group]) => group);
         if (emptyGroups.length > 0) {
@@ -710,7 +912,10 @@ export class OrbitalSatelliteSystem {
         if (this.primaryId === 'earth') {
           const stations = parsedByGroup.find((_, i) => entries[i][0] === 'stations') ?? [];
           const geo = parsedByGroup.find((_, i) => entries[i][0] === 'geo') ?? [];
-          loaded = pickEarthSatellites(stations, geo, this.maxGeoCount);
+          // Every other group is drawn whole, coloured by the kind of orbit.
+          const others = parsedByGroup.filter((_, i) => entries[i][0] !== 'stations' && entries[i][0] !== 'geo')
+            .flat().map((sat) => ({ ...sat, category: orbitRegime(sat) }));
+          loaded = [...pickEarthSatellites(stations, geo, this.maxGeoCount), ...others];
         } else {
           loaded = parsedByGroup.flat();
         }
@@ -746,6 +951,8 @@ export class OrbitalSatelliteSystem {
       this.dataNote = `sample orbits, not current data (${this.lastError ?? 'no orbit source'})`;
     } else if (this.lastError) {
       this.dataNote = `incomplete (${this.lastError})`;
+    } else if (staleNote) {
+      this.dataNote = staleNote;
     }
 
     this.buildSceneObjects();
@@ -831,6 +1038,9 @@ export class OrbitalSatelliteSystem {
   buildSceneObjects(): void {
     this.group.clear();
     this.trails.clear();
+    this.hiddenMarkers.clear();
+    this.retired.clear();
+    this.extraOrbitLineId = null;
     this.meshById.clear();
     this.meshByIndex.length = 0;
     this.orbitLineById.clear();
@@ -921,16 +1131,11 @@ export class OrbitalSatelliteSystem {
     }
   }
 
-  createOrbitLine(satellite: NormalizedSatellite): Line {
-    // A 256-segment circle sags 0.48 km between vertices at cloud height. Allow
-    // for faster sweep at perigee, with a bounded budget for eccentric catalogues.
-    const segments = this.primaryId === 'earth'
-      ? Math.min(4096, 2 * Math.ceil(128 * Math.sqrt(1 + satellite.e) / (1 - satellite.e) ** 1.5))
-      : satellite.category === 'geo' ? 220 : satellite.category === 'nrho' ? 280 : 180;
-    const positions = new Float32Array((segments + 1) * 3);
-    const point = new Vector3();
+  /** One revolution from the record's epoch, without J2: the sketch drawn away from the Earth view. */
+  private epochLoop(satellite: NormalizedSatellite, vertexCount: number, positions = new Float32Array(vertexCount * 3)): Float32Array {
+    const segments = vertexCount - 1;
+    const point = this.positionScratch;
     const periodDays = satellite.meanMotionRevDay > 0 ? 1 / satellite.meanMotionRevDay : 1;
-
     for (let i = 0; i <= segments; i += 1) {
       const tJd = satellite.epochJd + (periodDays * i) / segments;
       propagateAroundPrimary(satellite, tJd, false, this.primaryModel, point);
@@ -938,6 +1143,30 @@ export class OrbitalSatelliteSystem {
       positions[i * 3 + 1] = point.y;
       positions[i * 3 + 2] = point.z;
     }
+    return positions;
+  }
+
+  /** Redraw an existing orbit line for its record's current elements, keeping any radial offset. */
+  private writeEpochLoop(line: Line, satellite: NormalizedSatellite): void {
+    const attribute = line.geometry.getAttribute('position');
+    const loop = this.epochLoop(satellite, attribute.count);
+    line.userData.trueLoop = loop;
+    for (let i = 0; i < attribute.count; i += 1) {
+      const x = loop[i * 3], y = loop[i * 3 + 1], z = loop[i * 3 + 2];
+      const scale = 1 + this.radialOffsetAu / (Math.hypot(x, y, z) || 1);
+      attribute.setXYZ(i, x * scale, y * scale, z * scale);
+    }
+    attribute.needsUpdate = true;
+    line.geometry.computeBoundingSphere();
+  }
+
+  createOrbitLine(satellite: NormalizedSatellite): Line {
+    // A 256-segment circle sags 0.48 km between vertices at cloud height. Allow
+    // for faster sweep at perigee, with a bounded budget for eccentric catalogues.
+    const segments = this.primaryId === 'earth'
+      ? Math.min(4096, 2 * Math.ceil(128 * Math.sqrt(1 + satellite.e) / (1 - satellite.e) ** 1.5))
+      : satellite.category === 'geo' ? 220 : satellite.category === 'nrho' ? 280 : 180;
+    const positions = this.epochLoop(satellite, segments + 1);
 
     const geometry = new BufferGeometry();
     const attribute = new Float32BufferAttribute(positions, 3);
@@ -958,10 +1187,154 @@ export class OrbitalSatelliteSystem {
     this.group.visible = Boolean(visible);
   }
 
+  /** The Earth display conversion of the last update: null away from Earth or for another primary. */
+  get displayScale(): EarthScale | null {
+    return this.earthScale;
+  }
+
+  /** Mean elements of a record carried to a time by the same model that places its marker. */
+  meanElementsAt(index: number, jd: number): SatelliteMeanElements {
+    const satellite = this.satellites[index];
+    const angles = secularAnglesAt(satellite, jd, this.useJ2, this.primaryModel,
+      { raanRad: 0, argPeriapsisRad: 0, meanAnomalyRad: 0 });
+    return {
+      epochJd: jd, aKm: satellite.aKm, e: satellite.e, iRad: satellite.iRad,
+      raanRad: angles.raanRad % TWO_PI, argPeriapsisRad: angles.argPeriapsisRad % TWO_PI,
+      meanAnomalyRad: angles.meanAnomalyRad % TWO_PI
+    };
+  }
+
+  /**
+   * Put a record on a new orbit: mean elements at their own epoch, with a
+   * semi-major axis that J2's drift is added to (Brouwer's). The marker, the
+   * orbit line and the propagation worker follow from the next update.
+   */
+  replaceElements(index: number, elements: SatelliteMeanElements): void {
+    const satellite = this.satellites[index];
+    if (!satellite) throw new RangeError(`No satellite at index ${index}`);
+    const values = [elements.epochJd, elements.aKm, elements.e, elements.iRad, elements.raanRad,
+      elements.argPeriapsisRad, elements.meanAnomalyRad];
+    if (!values.every(Number.isFinite) || !(elements.aKm > 0) || !(elements.e >= 0 && elements.e < 1)) {
+      throw new RangeError('Replacement elements must be finite, with a positive axis and an eccentricity below one');
+    }
+    const meanMotionRadSec = Math.sqrt(this.primaryModel.muKm3S2 / elements.aKm ** 3);
+    const { meanMotionIncludesJ2: _dropped, ...rest } = satellite;
+    this.putRecord(index, {
+      ...rest,
+      epochJd: elements.epochJd, aKm: elements.aKm, e: elements.e, iRad: elements.iRad,
+      raanRad: elements.raanRad, argPeriapsisRad: elements.argPeriapsisRad, meanAnomalyRad: elements.meanAnomalyRad,
+      meanMotionRadSec, meanMotionRevDay: (meanMotionRadSec * DAY_SECONDS) / TWO_PI
+    });
+  }
+
+  /**
+   * Put back a record taken from `satellites` earlier, undoing `replaceElements`.
+   * It must be the same object the slot held: the marker, colour and orbit line stay as they are.
+   */
+  restoreRecord(index: number, record: NormalizedSatellite): void {
+    const satellite = this.satellites[index];
+    if (!satellite) throw new RangeError(`No satellite at index ${index}`);
+    if (record.id !== satellite.id) throw new RangeError(`Record ${record.id} does not belong at index ${index}`);
+    if (record !== satellite) this.putRecord(index, record);
+  }
+
+  private putRecord(index: number, record: NormalizedSatellite): void {
+    this.satellites[index] = record;
+    const line = this.orbitLineById.get(record.id);
+    if (line) {
+      this.trails.delete(line);
+      // Near the Earth the drawn line is a projected trail that the next update rebuilds from
+      // the record. Writing the raw loop over it would flash the orbit at its unprojected size.
+      if (this.earthScale) line.userData.trueLoop = this.epochLoop(record, line.geometry.getAttribute('position').count);
+      else this.writeEpochLoop(line, record);
+    }
+    if (this.worker) {
+      this.workerReady = false;
+      this.workerSnapshot = null;
+      this.worker.postMessage({ type: 'init', primaryId: this.primaryModel.id, satellites: this.satellites });
+    }
+  }
+
+  /**
+   * Stop or resume drawing one marker because something else stands in for it.
+   * Its position is still computed, and its orbit line stays.
+   */
+  setMarkerHidden(index: number, hidden: boolean): void {
+    if (!this.satellites[index]) return;
+    if (hidden) this.hiddenMarkers.add(index);
+    else this.hiddenMarkers.delete(index);
+    this.showMarker(index);
+  }
+
+  isMarkerHidden(index: number): boolean {
+    return this.hiddenMarkers.has(index);
+  }
+
+  /**
+   * Take a record out of the picture, marker and orbit line both, or bring it
+   * back: for a satellite that has re-entered. Independent of `setMarkerHidden`.
+   */
+  setRetired(index: number, retired: boolean): void {
+    const satellite = this.satellites[index];
+    if (!satellite) return;
+    if (retired) this.retired.add(index);
+    else this.retired.delete(index);
+    this.showMarker(index);
+    const line = this.orbitLineById.get(satellite.id);
+    if (line) line.visible = this.orbitLineShown(satellite.id);
+  }
+
+  isRetired(index: number): boolean {
+    return this.retired.has(index);
+  }
+
+  private markerDrawn(index: number): boolean {
+    return !this.hiddenMarkers.has(index) && !this.retired.has(index);
+  }
+
+  /** Individual markers take the flag at once; instanced ones at the next update. */
+  private showMarker(index: number): void {
+    const marker = this.meshByIndex[index];
+    if (marker) marker.visible = this.markerDrawn(index);
+  }
+
+  private orbitLineShown(id: string): boolean {
+    const index = this.markerIndexById.get(id);
+    return this.showOrbits && !(index !== undefined && this.retired.has(index));
+  }
+
+  /**
+   * Draw the orbit of one record beyond the line budget: the one a reader has
+   * picked. Another call moves the extra line; an index with no record removes it.
+   */
+  highlightOrbit(index: number): void {
+    const satellite = this.satellites[index];
+    const id = satellite?.id ?? null;
+    if (id === this.extraOrbitLineId) return;
+    if (this.extraOrbitLineId !== null) {
+      const line = this.orbitLineById.get(this.extraOrbitLineId);
+      if (line) {
+        this.trails.delete(line);
+        this.group.remove(line);
+        line.geometry.dispose();
+        (line.material as LineBasicMaterial).dispose();
+        this.orbitLineById.delete(this.extraOrbitLineId);
+      }
+      this.extraOrbitLineId = null;
+    }
+    if (!satellite || id === null || this.orbitLineById.has(id)) return;
+    const line = this.createOrbitLine(satellite);
+    this.writeEpochLoop(line, satellite);
+    line.visible = this.orbitLineShown(id);
+    this.group.add(line);
+    this.orbitLineById.set(id, line);
+    this.extraOrbitLineId = id;
+  }
+
   setOrbitVisibility(visible: boolean): void {
     this.showOrbits = Boolean(visible);
-    for (const orbitLine of this.orbitLineById.values()) {
-      orbitLine.visible = this.showOrbits;
+    for (const [id, orbitLine] of this.orbitLineById) {
+      orbitLine.visible = this.orbitLineShown(id);
     }
   }
 
@@ -1020,7 +1393,8 @@ export class OrbitalSatelliteSystem {
 
     for (let i = 0; i < this.satellites.length; i += 1) {
       const base = i * 3;
-      this.matrixScratch.makeScale(this.currentMarkerScaleAu, this.currentMarkerScaleAu, this.currentMarkerScaleAu);
+      const scale = this.markerDrawn(i) ? this.currentMarkerScaleAu : 0;
+      this.matrixScratch.makeScale(scale, scale, scale);
       this.matrixScratch.setPosition(
         this.currentPositionsAu[base],
         this.currentPositionsAu[base + 1],
@@ -1156,7 +1530,8 @@ export class OrbitalSatelliteSystem {
     this.currentPositionsAu[base + 2] = z;
 
     if (this.markerInstancedMesh) {
-      this.matrixScratch.makeScale(this.currentMarkerScaleAu, this.currentMarkerScaleAu, this.currentMarkerScaleAu);
+      const scale = this.markerDrawn(index) ? this.currentMarkerScaleAu : 0;
+      this.matrixScratch.makeScale(scale, scale, scale);
       this.matrixScratch.setPosition(x, y, z);
       this.markerInstancedMesh.setMatrixAt(index, this.matrixScratch);
       return;
@@ -1254,7 +1629,8 @@ export class OrbitalSatelliteSystem {
       }
       if (instances) {
         this.markerScale.setScalar(radius);
-        instances.setMatrixAt(index, this.matrixScratch.compose(position, this.facing, this.markerScale));
+        instances.setMatrixAt(index, this.matrixScratch.compose(position, this.facing,
+          this.markerDrawn(index) ? this.markerScale : this.hiddenScale));
       } else if (marker) {
         if (marker instanceof Mesh) {
           marker.geometry = this.disc;

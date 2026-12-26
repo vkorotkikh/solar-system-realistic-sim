@@ -23,6 +23,20 @@ export interface PropagatedSatellite {
   meanAnomalyRad: number;
   meanMotionRadSec: number;
   frame: string;
+  /**
+   * True when meanMotionRadSec is a two-line element set's mean motion. That
+   * figure (Kozai's) is the whole mean anomaly rate, J2's share included, so
+   * J2 must not be added to it again; aKm is then Brouwer's mean semi-major
+   * axis, a little larger than Kepler's third law gives for that mean motion.
+   */
+  meanMotionIncludesJ2?: boolean;
+}
+
+/** Node, perigee and mean anomaly of a record at some time. */
+export interface SecularAngles {
+  raanRad: number;
+  argPeriapsisRad: number;
+  meanAnomalyRad: number;
 }
 
 export interface MutableVec3Like {
@@ -107,6 +121,44 @@ export function toEcliptic(
   return out;
 }
 
+/**
+ * Where the node, the perigee and the mean anomaly have got to at a time: the
+ * mean motion alone, or with J2's steady drift of all three when asked for.
+ * The mean anomaly is not wrapped.
+ */
+export function secularAnglesAt(
+  satellite: PropagatedSatellite,
+  jd: number,
+  applyJ2: boolean,
+  primaryModel: PrimaryModel,
+  out: SecularAngles
+): SecularAngles {
+  const dtSec = (jd - satellite.epochJd) * DAY_SECONDS;
+  const e = satellite.e;
+  const n = satellite.meanMotionRadSec;
+
+  out.raanRad = satellite.raanRad;
+  out.argPeriapsisRad = satellite.argPeriapsisRad;
+  out.meanAnomalyRad = satellite.meanAnomalyRad + n * dtSec;
+
+  if (applyJ2 && Number.isFinite(primaryModel.j2) && primaryModel.j2 > 0) {
+    const p = satellite.aKm * (1 - e * e);
+    const pRatio2 = (primaryModel.equatorialRadiusKm * primaryModel.equatorialRadiusKm) / (p * p);
+    const j2Factor = 1.5 * primaryModel.j2 * pRatio2 * n;
+    const cosI = Math.cos(satellite.iRad);
+    const cosI2 = cosI * cosI;
+
+    out.raanRad += -j2Factor * cosI * dtSec;
+    out.argPeriapsisRad += 0.5 * j2Factor * (5 * cosI2 - 1) * dtSec;
+    if (!satellite.meanMotionIncludesJ2) {
+      out.meanAnomalyRad += 0.5 * j2Factor * Math.sqrt(Math.max(1e-9, 1 - e * e)) * (3 * cosI2 - 1) * dtSec;
+    }
+  }
+  return out;
+}
+
+const anglesScratch: SecularAngles = { raanRad: 0, argPeriapsisRad: 0, meanAnomalyRad: 0 };
+
 export function propagateAroundPrimary(
   satellite: PropagatedSatellite,
   jd: number,
@@ -114,32 +166,11 @@ export function propagateAroundPrimary(
   primaryModel: PrimaryModel,
   outPositionAu: MutableVec3Like
 ): MutableVec3Like {
-  const dtSec = (jd - satellite.epochJd) * DAY_SECONDS;
-
   const e = satellite.e;
   const i = satellite.iRad;
   const a = satellite.aKm;
-  const n = satellite.meanMotionRadSec;
-
-  let raan = satellite.raanRad;
-  let argPeriapsis = satellite.argPeriapsisRad;
-  let meanAnomaly = satellite.meanAnomalyRad + n * dtSec;
-
-  if (applyJ2 && Number.isFinite(primaryModel.j2) && primaryModel.j2 > 0) {
-    const p = a * (1 - e * e);
-    const pRatio2 = (primaryModel.equatorialRadiusKm * primaryModel.equatorialRadiusKm) / (p * p);
-    const j2Factor = 1.5 * primaryModel.j2 * pRatio2 * n;
-    const cosI = Math.cos(i);
-    const cosI2 = cosI * cosI;
-
-    const raanDot = -j2Factor * cosI;
-    const argDot = 0.5 * j2Factor * (5 * cosI2 - 1);
-    const mDotJ2 = 0.5 * j2Factor * Math.sqrt(Math.max(1e-9, 1 - e * e)) * (3 * cosI2 - 1);
-
-    raan += raanDot * dtSec;
-    argPeriapsis += argDot * dtSec;
-    meanAnomaly += mDotJ2 * dtSec;
-  }
+  const { raanRad: raan, argPeriapsisRad: argPeriapsis, meanAnomalyRad: meanAnomaly } =
+    secularAnglesAt(satellite, jd, applyJ2, primaryModel, anglesScratch);
 
   const eccentricAnomaly = solveKepler(normalizeRadians(meanAnomaly), e, 1e-9, 24);
   const cosE = Math.cos(eccentricAnomaly);

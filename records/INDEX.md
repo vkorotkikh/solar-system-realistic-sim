@@ -1,6 +1,6 @@
 ---
 title: records index
-updated: 2026-12-18
+updated: 2026-12-26
 target: bbfbb27
 status: final
 ---
@@ -9,6 +9,8 @@ status: final
 
 One line per record, newest first. Format: `- YYYY-MM-DD · kind · [title](path) · target <sha>`.
 
+- 2026-12-26 · issues · [Earth satellite downloads asked for a retired format and repeated on every load](issues/2026-12-26-orbit-download-format-and-reuse.md) · target f8d2c4e
+- 2026-12-25 · issues · [Two-line element sets ran ahead along their orbits (J2 counted twice)](issues/2026-12-25-tle-kozai-mean-motion.md) · target f8d2c4e
 - 2026-12-17 · audits · [Solar surface and eruption review](audits/2026-12-17-sun-model-cf6935d.md) · target cf6935d
 
 ## Archive pointers
