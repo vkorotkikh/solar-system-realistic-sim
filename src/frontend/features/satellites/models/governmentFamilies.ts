@@ -636,15 +636,22 @@ function tess(): SpacecraftModel {
   });
 }
 
+/** ESA's factsheet gives each of XMM-Newton's three mirror modules 500 kg. */
+export const XMM_MIRROR_MODULE_KG = 500;
+/** The service module with them: the mirrors, 380 kg of hydrazine and 700 kg of structure and systems (the last two representative). */
+const XMM_SERVICE_MODULE_KG = 3 * XMM_MIRROR_MODULE_KG + 380 + 700;
+
 function xmmNewton(): SpacecraftModel {
   return craft({
     id: 'xmm-newton', name: 'XMM-Newton', kind: 'observatory', massKg: 3_800, massBasis: 'at launch', attitude: 'inertial',
     sources: [FAMILY_PAGE.xmm, FAMILY_PAGE.xmmGunter],
-    assumptions: 'Published: 3.8 tonnes, 10 m long, 16 m across the solar wings, a telescope tube about 7 m long. The '
-      + 'diameters and the wings\' breadth are representative.',
+    assumptions: 'Published: 3.8 tonnes, 10 m long, 16 m across the solar wings, a telescope tube about 7 m long, and in '
+      + 'the service module three mirror modules of 500 kg each. The diameters and the wings\' breadth are representative. '
+      + 'The service module is weighed at 2,580 kg: the mirror modules, hydrazine for a tenth of the launch mass, and 700 kg '
+      + 'of structure and systems, the last two representative.',
     parts: [
       cylinder('telescope tube', 'dark', 'x', [0, 0, 0], 7.0, 1.0, { hollow: true }),
-      cylinder('service module with mirrors', 'gold-foil', 'x', [4.25, 0, 0], 1.5, 2.0),
+      cylinder('service module with mirrors', 'gold-foil', 'x', [4.25, 0, 0], 1.5, 2.0, { massKg: XMM_SERVICE_MODULE_KG }),
       cylinder('mirror doors and sunshield', 'silver-foil', 'x', [5.2, 0, 0], 0.4, 2.1, { hollow: true }),
       box('focal plane instruments', 'silver-foil', [-4.05, 0, 0], [1.1, 2.2, 2.2])
     ],

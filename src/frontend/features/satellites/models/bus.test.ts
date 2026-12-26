@@ -252,8 +252,14 @@ function busDry(model: SpacecraftModel, propellantKg: number): number {
 describe('the buses of the catalogue', () => {
   it('are built for 52 models: every three-axis satellite with a plain body but the private constellations', () => {
     expect(fitted).toHaveLength(52);
-    for (const id of ['starlink-v1.5', 'starlink-v2-mini', 'oneweb', 'iridium', 'geo-comsat', 'meteosat-second-generation', 'fengyun-2', 'dsp', 'xmm-newton']) {
+    for (const id of ['starlink-v1.5', 'starlink-v2-mini', 'oneweb', 'iridium', 'geo-comsat']) {
       expect(spacecraftModelById(id).fittings).toBeUndefined();
+      expect(spacecraftModelById(id).distant).toBeUndefined();
+    }
+    // The spinning drums and XMM-Newton are built out by builders of their own.
+    for (const id of ['meteosat-second-generation', 'fengyun-2', 'dsp', 'xmm-newton']) {
+      expect(fitted.map((model) => model.id)).not.toContain(id);
+      expect(spacecraftModelById(id).distant).toBeDefined();
     }
     for (const id of ['himawari', 'gps-iii', 'galileo', 'landsat-8', 'noaa-poes', 'metop', 'wgs', 'sentinel-1', 'envisat', 'chandra', 'tess']) {
       expect(fitted.map((model) => model.id)).toContain(id);

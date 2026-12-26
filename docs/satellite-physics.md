@@ -143,8 +143,8 @@ fills, and parts on one cell combine as independent screens, so a cell behind
 two solid parts counts once and a lattice stops only what its members stop.
 For the detailed ISS the plain sum was 2,951 m², which made the orbit decay
 about 170 m a day at moderate activity. The shadow is 1,912 m². Mir's mean
-area falls from 740 to 387 m², Tiangong's from 683 to 478 m². The 19 models
-without assemblies (the private constellations, one spinning drum, the laser
+area falls from 740 to 387 m², Tiangong's from 683 to 478 m². The 18 models
+without assemblies (the private constellations, the laser
 spheres, the CubeSats, the spent stages and the fragment) are still plain
 sums; their parts overlap little. The areas take a shadow for every step
 round the orbit, so they are worked out once for each model and kept.
@@ -229,7 +229,7 @@ sizes are published and which are representative.
 | GOES-N series (GOES-13 to 15) | 1,546 kg dry | 2.9 × 15.0 × 9.1 | 220 | 2 hinges | published; [built down to its inside](#satellites-built-down-to-their-inside) |
 | Himawari-8 and -9 | 3,500 kg | 2.5 × 8.0 × 4.3 | 133 | 3 hinges | sized for the body |
 | Meteosat Third Generation | 3,800 kg | 2.3 × 11.6 × 6.4 | 196 | 6 hinges | counts and thrusts published |
-| Fengyun-2 | 680 kg | 2.1 × 2.1 × 4.5 | 3 | spins | none: spin-stabilised |
+| Fengyun-2 | 680 kg | 2.1 × 2.1 × 4.5 | 64 | spins | none: spin-stabilised |
 | Fengyun-4 | 5,300 kg | 2.6 × 11.8 × 4.7 | 148 | 4 hinges | sized for the body |
 | Elektro-L | 1,740 kg | 2.3 × 10.3 × 3.2 | 104 | 8 hinges | sized for the body |
 | INSAT-3D series | 2,060 kg | 1.8 × 14.6 × 2.9 | 148 | 3 hinges | counts and thrusts published |
@@ -248,7 +248,7 @@ sizes are published and which are representative.
 | Mobile User Objective System | 6,740 kg | 22.1 × 27.4 × 7.9 | 199 | 12 hinges | sized for the body |
 | Milstar | 4,536 kg | 15.8 × 35.4 × 2.4 | 158 | 10 hinges | sized for the body |
 | SBIRS (geosynchronous) | 4,500 kg | 6.7 × 14.9 × 6.1 | 155 | 6 hinges | sized for the body |
-| Defense Support Program | 2,386 kg | 6.7 × 6.7 × 10.0 | 8 | spins | none: spin-stabilised |
+| Defense Support Program | 2,386 kg | 6.7 × 6.7 × 10.0 | 68 | spins | none: spin-stabilised |
 | Skynet 5 | 4,700 kg | 5.2 × 32.9 × 6.0 | 157 | 10 hinges | sized for the body |
 | Luch-5 | 1,148 kg | 10.0 × 11.1 × 2.6 | 135 | 8 hinges | sized for the body |
 | Landsat 7 | 2,200 kg | 4.3 × 11.5 × 3.9 | 137 | 5 hinges | counts and thrusts published |
@@ -259,7 +259,7 @@ sizes are published and which are representative.
 | Fermi | 4,303 kg | 2.2 × 15.0 × 2.9 | 124 | 8 hinges | sized for the body |
 | NuSTAR | 350 kg | 11.2 × 4.1 × 1.2 | 129 | 4 hinges | sized for the body |
 | TESS | 362 kg | 1.2 × 3.9 × 1.6 | 111 | 6 hinges | counts and thrusts published |
-| XMM-Newton | 3,800 kg | 10.0 × 16.0 × 4.2 | 14 | 8 hinges | sized for the body |
+| XMM-Newton | 3,800 kg | 10.0 × 16.0 × 4.2 | 127 | 8 hinges | sized for the body |
 | RADARSAT Constellation | 1,400 kg | 6.8 × 1.7 × 1.9 | 203 | fixed array | sized for the body |
 | ALOS-2 | 2,120 kg | 9.9 × 16.5 × 3.7 | 132 | 8 hinges | counts and thrusts published |
 
@@ -270,10 +270,11 @@ all (Fengyun-4, Elektro-L, GLONASS-K, the Quasi-Zenith satellites, Luch-5)
 the whole shape is representative and the panel says so. Instrument
 layouts and antenna sizes are representative throughout. The instruments,
 antennas and wings are simple shapes, 3 to 23 to a family. GOES-N is laid out
-from its own data book. Every other family but the two spinning drums and
-XMM-Newton has its body built as a
-[bus with its equipment inside](#a-bus-for-every-plain-body), which is where
-the rest of the parts counted here are.
+from its own data book. Every other family has its body built out, which is
+where the rest of the parts counted here are: as a
+[bus with its equipment inside](#a-bus-for-every-plain-body), or, for the two
+spinning drums and XMM-Newton, as a
+[drum or a ring](#two-drums-more-and-a-ring).
 
 **Folding wings.** A wing is a yoke and a row of rigid panels on a
 Sun-tracking drive, hinged like a concertina
@@ -588,8 +589,9 @@ were one box or one cylinder each. Those bodies are now built as a bus by one
 shared builder: 52 models, which is every three-axis satellite in the
 catalogue with a plain body but for the private constellations (the two
 Starlinks, OneWeb, Iridium and the stand-in for commercial geostationary
-satellites). The two spinning drums and XMM-Newton, whose first part is its
-telescope tube, keep their plain shapes.
+satellites). The three spinning drums and XMM-Newton, whose first part is its
+telescope tube, are built out in ways of their own
+([below](#two-drums-more-and-a-ring)).
 
 **None of it is the spacecraft's own layout.** It is how a three-axis
 satellite is usually put together, scaled to the body the model had, and the
@@ -682,6 +684,84 @@ the models carry as parts of their own.
 **Cost.** A model with a bus has 104 to 224 parts and 4,800 to 8,600
 triangles, in 14 to 32 draw calls. The plain model each was built from is
 kept as the stand-in that is drawn while the satellite is small on screen.
+
+### Two drums more and a ring
+
+Code: [`models/drum.ts`](../src/frontend/features/satellites/models/drum.ts),
+[`models/ringModule.ts`](../src/frontend/features/satellites/models/ringModule.ts).
+
+Four government satellites have bodies a bus does not fit. They are built
+out on the same terms: a usual or representative layout, said so in the
+panel, that fills exactly the cylinder the plain body filled and weighs what
+it weighed, with the plain model kept as the stand-in.
+
+**Spinning drums** (Fengyun-2, the Defense Support Program, Meteosat Second
+Generation). The solid cylinder becomes:
+
+- a skin of solar cells the size of the drum, which **Open the hull** leaves
+  off, between two end decks;
+- a central tube and an equipment platform across the middle, braced by
+  eight struts;
+- four hydrazine tanks through the platform, close round the tube, with room
+  for 8 % of the spacecraft's mass at nine tenths full. Propellant worth 5 %
+  of the mass is weighed in them, which is what the hardware table takes
+  where nothing is published;
+- sixteen electronics boxes, eight on each face of the platform, and for the
+  two weather satellites a radiometer telescope in the tube;
+- two Sun sensors and two Earth sensors at the rim, and two nutation dampers;
+- six thrusters: two firing out through the rim at the platform and two
+  along the spin axis at each end.
+
+Every box, tank and sensor has its like opposite it across the axis, with the
+same mass. So the centre of mass stays on the spin axis and the axis stays a
+principal axis of inertia: a test holds both products of inertia with the
+axis under a millionth of the transverse moment. The dry mass is shared by
+the table above; with no thermal part drawn, that share is carried in the
+structure. A spinner has no reaction wheels and the control physics gives it
+no steering, so the thrusters are drawn and weighed and fire nothing.
+
+What changed in the physics: the mass now sits out by the rim, so each drum
+turns 16 to 17 % harder about its spin axis and 2 to 8 % more easily across
+it. Meteosat Second Generation now spins about its axis of greatest inertia
+(1.23 times the transverse or more), as a spinner has to in order to stay
+steady; as solid cylinders it fell 1 % short of that. The drag area is within
+0.3 % of the plain drum's. The sunlit area is unchanged for Fengyun-2 and the Defense
+Support Program and 10.7 % lower for Meteosat Second Generation, which used
+to be a plain sum: seen end on, its antenna stack and nozzle are in front of
+the drum and are now counted once. A drum has 64 to 68 parts and about 3,900
+triangles, in 11 or 12 draw calls.
+
+**XMM-Newton.** Its telescope's light passes through its service module, so
+the module is a ring round the light path:
+
+- a blanket the size of the module, which **Open the hull** leaves off, two
+  ring decks, a wall round the light path and eight longerons;
+- three mirror modules of nested shells in the light path, a third of a turn
+  apart, on a support platform. ESA's factsheet gives three modules of 58
+  nested mirrors and 500 kg each, and each is weighed at that; a module is
+  drawn as three shells;
+- four hydrazine tanks on the diagonals of the ring, for a tenth of the
+  3,800 kg at launch (380 kg);
+- four reaction wheels on the aft deck, spinning about the axes the control
+  physics gives four wheels;
+- twelve electronics boxes in the forward half, each with its like opposite
+  it, joined by heat pipes;
+- twelve thrusters at the rim, set as a bus's are (eight along X, four along
+  Z, none along Y) and rated by the hardware table;
+- two star trackers on the forward deck inside the sunshield, looking the way
+  the telescope looks.
+
+Nothing else in the ring is XMM-Newton's own layout. To hold the mirrors, the
+plain model now states the module's mass instead of sharing the 3,800 kg by
+volume: 2,580 kg, which is the three mirror modules, the hydrazine and 700 kg
+of structure and systems (the last two representative). That moves the whole
+spacecraft's centre of mass 1.3 m toward the module, in the stand-in as in the
+full model. Between the two, the centre of mass differs by 10 cm and the
+moments across the line of sight by under 2 %. About the line of sight the
+full model turns 22 % more easily: the mirrors are 1,500 kg inside the light
+path's radius, where the solid cylinder spread them over the module's 2 m.
+Drag and sunlit areas move by under 0.4 %. The model has 127 parts and 7,000
+triangles in 24 draw calls.
 
 ## Attitude control
 
@@ -823,6 +903,9 @@ Unit tests under `src/frontend/features/satellites/` (run by `npm test`):
 - Drag and sunlight areas are orbit averages. Parts shade one another only in
   the models built from assemblies, there is no lift, and `C_D` is a constant
   2.2 (2.1 for the laser-ranging spheres).
+- The inside of the three spinning drums and of XMM-Newton's service module
+  is likewise a usual layout, not the spacecraft's own; only the mirror
+  modules' number and mass are published.
 - The inside of 52 satellites is a usual layout scaled to the body, not the
   spacecraft's own: the frame, the tanks, the wheels' and thrusters' places,
   the boxes and each subsystem's share of the mass. Only GOES-R, GOES-N,

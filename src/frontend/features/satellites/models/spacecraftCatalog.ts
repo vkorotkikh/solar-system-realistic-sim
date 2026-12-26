@@ -1,7 +1,9 @@
 import type { ReadonlyVec3 } from '../physics/vec';
 import { governmentProgramFor } from '../fleet/governmentPrograms';
-import { GOVERNMENT_FAMILY_BUILDERS } from './governmentFamilies';
+import { GOVERNMENT_FAMILY_BUILDERS, XMM_MIRROR_MODULE_KG } from './governmentFamilies';
 import { fittedOut, hasBusBody, type BusOptions } from './bus';
+import { drumFittedOut, hasDrumBody } from './drum';
+import { hasRingModule, ringModuleFittedOut, type RingModuleOptions } from './ringModule';
 import { PANEL_DENSITY, PANEL_THICKNESS_M, box, cylinder, dish, sphere } from './partBuilders';
 import type { ArrayJoint, AttitudeMode, Part, SpacecraftKind, SpacecraftModel, Surface } from './spacecraftModel';
 import { internationalSpaceStation } from './stations/iss';
@@ -709,8 +711,17 @@ const BUS_OPTIONS: Readonly<Record<string, BusOptions>> = {
   'gps-iii': { orbitThrusters: 4 }
 };
 
+/** What a ring module needs to know that its plain model does not say. */
+const RING_OPTIONS: Readonly<Record<string, RingModuleOptions>> = {
+  'xmm-newton': { mirrorModuleKg: XMM_MIRROR_MODULE_KG }
+};
+
+/** A plain body built out: a three-axis satellite's as a bus, a spinning satellite's drum as a drum, a telescope's service module as a ring. */
 function withBus(model: SpacecraftModel): SpacecraftModel {
-  return BUS_KINDS.has(model.kind) && !PLAIN_BODIES.has(model.id) && hasBusBody(model) ? fittedOut(model, BUS_OPTIONS[model.id]) : model;
+  if (!BUS_KINDS.has(model.kind) || PLAIN_BODIES.has(model.id)) return model;
+  if (hasBusBody(model)) return fittedOut(model, BUS_OPTIONS[model.id]);
+  if (hasDrumBody(model)) return drumFittedOut(model);
+  return hasRingModule(model) ? ringModuleFittedOut(model, RING_OPTIONS[model.id]) : model;
 }
 
 let cache: Map<string, SpacecraftModel> | null = null;
