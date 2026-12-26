@@ -77,6 +77,15 @@
       "releaseClass": "generated-public-asset"
     },
     {
+      "path": "public/data/solar-wind-2024-05.json",
+      "bytes": 10971,
+      "sha256": "6f2720c77fdc2db3d1616315225383ee7ea1e4b76ec17a78c555b5df5b45efb8",
+      "sourceProductIds": [
+        "wind-may-2024"
+      ],
+      "releaseClass": "generated-public-asset"
+    },
+    {
       "path": "public/data/space-weather.bin",
       "bytes": 252690,
       "sha256": "2ee0b6de1d9611b0d9eea6637f2c8b320247f8a7da19bc51ba792ab3f033c789",

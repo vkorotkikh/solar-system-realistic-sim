@@ -26,6 +26,7 @@ test('the control panel credits the scientific data providers', () => {
     'Dominion Radio Astrophysical Observatory and Natural Resources Canada',
     'CelesTrak',
     'IGRF-14 magnetic field from IAGA (CC BY 4.0)',
+    'solar wind from NASA\'s Wind spacecraft',
   ]) {
     assert.ok(credits.replace(/\s+/g, ' ').includes(provider), provider);
   }
