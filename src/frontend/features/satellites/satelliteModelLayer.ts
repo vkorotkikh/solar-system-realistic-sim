@@ -168,7 +168,7 @@ export function createSatelliteModelLayer(system: OrbitalSatelliteSystem): Satel
         mesh.root.scale.setScalar(toAu);
         basis.makeBasis(x.fromArray(pose.xEcliptic), y.fromArray(pose.yEcliptic), z.fromArray(pose.zEcliptic));
         mesh.root.quaternion.setFromRotationMatrix(basis);
-        mesh.setJointAngles(pose.jointAnglesRad);
+        mesh.setDriveStates(pose.driveStates);
         mesh.setSunlit(pose.illumination >= 0.5);
         system.setMarkerHidden(index, true);
 

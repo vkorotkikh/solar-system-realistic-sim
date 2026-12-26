@@ -1,11 +1,12 @@
-import { trackingAngleRad, type SpacecraftModel } from './models/spacecraftModel';
+import { articulate } from './models/assembly';
+import type { SpacecraftModel } from './models/spacecraftModel';
 import { bodyAxes, createBodyAxes, toBodyFrame, tumbleAxisFromSeed, type BodyAxes } from './physics/attitude';
 import { DAY_SECONDS } from './physics/constants';
 import { classicalToCartesian, type ClassicalElements } from './physics/elements';
 import { eciToEcliptic } from './physics/frames';
 import { sunlitFraction } from './physics/shadow';
 import { sunPositionEciKm } from './physics/sunMoon';
-import { cross, norm, sub, type Vec3 } from './physics/vec';
+import { sub, type Vec3 } from './physics/vec';
 
 const J2000_JD = 2_451_545;
 
@@ -22,8 +23,11 @@ export interface SpacecraftPose {
   xEcliptic: Vec3;
   yEcliptic: Vec3;
   zEcliptic: Vec3;
-  /** Drive angle of each array joint, radians, in the model's joint order. */
-  jointAnglesRad: number[];
+  /**
+   * State of each drive in the model's drive order: an angle in radians, or
+   * for a mast the share drawn out.
+   */
+  driveStates: number[];
   /** Sunlit fraction of the solar disc: 1 in sunlight, 0 in Earth's umbra. */
   illumination: number;
 }
@@ -31,27 +35,27 @@ export interface SpacecraftPose {
 export function createSpacecraftPose(): SpacecraftPose {
   return {
     rKm: [0, 0, 0], vKmS: [0, 0, 0], sunKm: [0, 0, 0], axes: createBodyAxes(),
-    xEcliptic: [1, 0, 0], yEcliptic: [0, 1, 0], zEcliptic: [0, 0, 1], jointAnglesRad: [], illumination: 1
+    xEcliptic: [1, 0, 0], yEcliptic: [0, 1, 0], zEcliptic: [0, 0, 1], driveStates: [], illumination: 1
   };
 }
 
 const towardSun: Vec3 = [0, 0, 0];
 const towardSunBody: Vec3 = [0, 0, 0];
 const flowBody: Vec3 = [0, 0, 0];
-const edgeOn: Vec3 = [0, 0, 0];
-const AXIS_UNIT: Record<'x' | 'y' | 'z', Vec3> = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
 
 /**
  * Pose of a spacecraft model on an orbit. `elements` are the orbit's elements
  * at `jd` in the equatorial frame; `seed` fixes the turning axis of a tumbling
- * body so the same object always tumbles the same way.
+ * body so the same object always tumbles the same way. `deployment` runs from
+ * 0, folded as launched, to 1, fully deployed.
  *
- * Sun-tracking arrays are turned as far toward the Sun as their one drive axis
- * allows. An array that feathers in shadow is turned edge-on to the flight
- * direction while the Sun is more than half covered by the Earth.
+ * Sun-tracking arrays are turned as far toward the Sun as their drives allow:
+ * one axis for most spacecraft, two in a chain for a station's wings. An array
+ * that feathers in shadow is turned edge-on to the flight direction while the
+ * Sun is more than half covered by the Earth.
  */
 export function spacecraftPose(
-  out: SpacecraftPose, model: SpacecraftModel, elements: ClassicalElements, jd: number, seed = 0
+  out: SpacecraftPose, model: SpacecraftModel, elements: ClassicalElements, jd: number, seed = 0, deployment = 1
 ): SpacecraftPose {
   classicalToCartesian(elements, out.rKm, out.vKmS);
   sunPositionEciKm(out.sunKm, jd);
@@ -69,18 +73,11 @@ export function spacecraftPose(
   sub(towardSun, out.sunKm, out.rKm);
   toBodyFrame(towardSunBody, out.axes, towardSun);
   toBodyFrame(flowBody, out.axes, out.vKmS);
-  const feathered = Boolean(model.feathersInShadow) && out.illumination < 0.5;
-  out.jointAnglesRad.length = model.joints.length;
-  model.joints.forEach((joint, index) => {
-    if (joint.tracksSun === false) {
-      out.jointAnglesRad[index] = 0;
-    } else if (feathered) {
-      // The cells' normal goes square to both the drive axis and the flight direction.
-      cross(edgeOn, AXIS_UNIT[joint.axis], flowBody);
-      out.jointAnglesRad[index] = norm(edgeOn) > 1e-9 ? trackingAngleRad(joint, edgeOn) : 0;
-    } else {
-      out.jointAnglesRad[index] = trackingAngleRad(joint, towardSunBody);
-    }
+  articulate(out.driveStates, model, {
+    sunBody: towardSunBody,
+    flowBody,
+    feathered: Boolean(model.feathersInShadow) && out.illumination < 0.5,
+    deployment
   });
   return out;
 }

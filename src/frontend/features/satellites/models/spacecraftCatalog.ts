@@ -1,8 +1,6 @@
 import type { ReadonlyVec3 } from '../physics/vec';
-import type {
-  ArrayJoint, AttitudeMode, Axis, BoxPart, CylinderPart, DishPart, Part, SpacecraftKind, SpacecraftModel,
-  SpherePart, Surface
-} from './spacecraftModel';
+import { PANEL_DENSITY, PANEL_THICKNESS_M, box, cylinder, dish, sphere } from './partBuilders';
+import type { ArrayJoint, AttitudeMode, Part, SpacecraftKind, SpacecraftModel, Surface } from './spacecraftModel';
 
 /**
  * Spacecraft models built from published sizes and masses. Each entry lists
@@ -10,30 +8,6 @@ import type {
  * says in `assumptions` which shapes and sizes are representative choices,
  * because no page gave them. Layouts are simplified to axis-aligned solids.
  */
-
-const PANEL_THICKNESS_M = 0.04;
-const PANEL_DENSITY = 0.5;
-
-type Extra<T> = Partial<Omit<T, 'shape' | 'label' | 'surface' | 'centreM'>>;
-
-function box(label: string, surface: Surface, centreM: ReadonlyVec3, sizeM: ReadonlyVec3, extra: Extra<BoxPart> = {}): BoxPart {
-  return { shape: 'box', label, surface, centreM, sizeM, ...extra };
-}
-
-function cylinder(
-  label: string, surface: Surface, axis: Axis, centreM: ReadonlyVec3, lengthM: number, radiusM: number,
-  extra: Extra<CylinderPart> = {}
-): CylinderPart {
-  return { shape: 'cylinder', label, surface, axis, centreM, lengthM, radiusM, ...extra };
-}
-
-function sphere(label: string, surface: Surface, centreM: ReadonlyVec3, radiusM: number, extra: Extra<SpherePart> = {}): SpherePart {
-  return { shape: 'sphere', label, surface, centreM, radiusM, ...extra };
-}
-
-function dish(label: string, axis: Axis, facing: 1 | -1, centreM: ReadonlyVec3, radiusM: number, depthM = radiusM * 0.3): DishPart {
-  return { shape: 'dish', label, surface: 'white-paint', axis, facing, centreM, radiusM, depthM, densityFactor: 0.3 };
-}
 
 interface WingOptions {
   /** Distance from the drive axis origin to where the yoke leaves the body, m. */

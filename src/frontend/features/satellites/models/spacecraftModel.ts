@@ -1,5 +1,8 @@
 import type { SpacecraftProperties } from '../physics/forceModel';
 import type { ReadonlyVec3, Vec3 } from '../physics/vec';
+import {
+  articulate, bodyAssemblies, everyPart, placeParts, rotateBack, trackingAngleAbout, type PlacedPart
+} from './assembly';
 
 /**
  * A spacecraft as a handful of axis-aligned solids, in metres, in its body
@@ -16,7 +19,9 @@ export type Axis = 'x' | 'y' | 'z';
 
 export type Surface =
   | 'gold-foil' | 'silver-foil' | 'white-paint' | 'bare-metal' | 'solar-cell'
-  | 'radiator' | 'dark' | 'truss' | 'orange-foam' | 'mirror';
+  | 'radiator' | 'dark' | 'truss' | 'orange-foam' | 'mirror'
+  // The amber back of a flexible array blanket, the grey-green blankets of Soyuz and Progress, a docking ring.
+  | 'array-back' | 'blanket-grey' | 'ring';
 
 interface PartCommon {
   label: string;
@@ -27,6 +32,12 @@ interface PartCommon {
   massKg?: number;
   /** Mass per volume relative to a filled equipment box (1). Thin panels and open truss are lighter. */
   densityFactor?: number;
+  /**
+   * Share of this part's shadow that counts toward the drag and sunlight
+   * areas. Zero for a layer that lies against another part, such as the
+   * backing of a blanket, which would otherwise be counted twice. Default 1.
+   */
+  areaFactor?: number;
 }
 
 export interface BoxPart extends PartCommon {
@@ -46,6 +57,23 @@ export interface CylinderPart extends PartCommon {
   hollow?: boolean;
   /** Drawn without end caps: a nozzle or a telescope tube. */
   openEnded?: boolean;
+  /** Flat sides around the axis, for a six- or eight-sided structure. Default: round. */
+  sides?: number;
+  /** Turn of those sides about the axis, degrees. At zero a corner lies on the first of the two cross axes. */
+  phaseDeg?: number;
+}
+
+/** An open lattice girder: four longerons with battens and diagonals. */
+export interface TrussPart extends PartCommon {
+  shape: 'truss';
+  axis: Axis;
+  lengthM: number;
+  /** Cross-section, m, along the other two body axes in x, y, z order. */
+  sectionM: readonly [number, number];
+  /** Length of one bay, m. */
+  bayM: number;
+  /** Thickness of a member, m. Default 0.06. */
+  memberM?: number;
 }
 
 export interface SpherePart extends PartCommon {
@@ -62,7 +90,7 @@ export interface DishPart extends PartCommon {
   depthM: number;
 }
 
-export type Part = BoxPart | CylinderPart | SpherePart | DishPart;
+export type Part = BoxPart | CylinderPart | SpherePart | DishPart | TrussPart;
 
 /** Parts that turn together about one body axis: a solar array on its drive. */
 export interface ArrayJoint {
@@ -76,6 +104,50 @@ export interface ArrayJoint {
   /** False for an array held at angle zero instead of following the Sun. Default true. */
   tracksSun?: boolean;
   parts: readonly Part[];
+}
+
+/** A fixed turn about one axis of the frame it is applied in, right-handed, degrees. */
+export interface Turn {
+  axis: Axis;
+  deg: number;
+}
+
+/**
+ * What moves an assembly about its origin.
+ *
+ * `sun`: turns about `axis` until the face `normal` looks at the Sun as far as
+ * one axis allows. Two of them in a chain, the outer one's `normal` square to
+ * the inner one's axis, point a wing fully at the Sun: the alpha and beta
+ * joints of the International Space Station.
+ * `edge-on`: the same drive a quarter turn on, for a radiator that keeps its
+ * faces away from the Sun.
+ * `hinge`: unfolds from `stowedDeg` to `deployedDeg` (default 0) while the
+ * spacecraft's deployment runs from `from` to `to` (default 0 to 1).
+ * `extend`: draws out along `axis` from nothing to full length over the same
+ * span: a mast with its blanket. It can hold parts but no further assemblies.
+ * `held`: able to turn, kept at zero.
+ */
+export type JointDrive =
+  | { kind: 'sun' | 'edge-on'; axis: Axis; normal: Axis }
+  | { kind: 'hinge'; axis: Axis; stowedDeg: number; deployedDeg?: number; from?: number; to?: number }
+  | { kind: 'extend'; axis: Axis; from?: number; to?: number }
+  | { kind: 'held'; axis: Axis };
+
+/**
+ * Parts that move together, in a frame of their own: an origin in the parent's
+ * frame, fixed mounting turns, then the drive's motion about the origin.
+ * Assemblies nest, so a wing can sit on a gimbal that sits on a rotating truss.
+ */
+export interface Assembly {
+  label: string;
+  /** Origin in the parent's frame, m. */
+  originM: ReadonlyVec3;
+  /** Fixed turns from the parent's frame, applied in order, each about the axes as already turned. */
+  mount?: readonly Turn[];
+  drive?: JointDrive;
+  /** Parts, centred in this assembly's frame. */
+  parts: readonly Part[];
+  children?: readonly Assembly[];
 }
 
 /**
@@ -113,6 +185,8 @@ export interface SpacecraftModel {
   cr: number;
   parts: readonly Part[];
   joints: readonly ArrayJoint[];
+  /** Moving or tilted groups of parts beyond the simple array drives of `joints`. */
+  assemblies?: readonly Assembly[];
 }
 
 const AXIS_INDEX: Record<Axis, 0 | 1 | 2> = { x: 0, y: 1, z: 2 };
@@ -125,6 +199,44 @@ export function axisIndex(axis: Axis): 0 | 1 | 2 {
 function meanRadiusM(part: CylinderPart): number {
   return (part.radiusM + (part.endRadiusM ?? part.radiusM)) / 2;
 }
+
+/** The two axes across a part's own axis, in x, y, z order. */
+function crossAxes(axis: Axis): [0 | 1 | 2, 0 | 1 | 2] {
+  return axis === 'x' ? [1, 2] : axis === 'y' ? [0, 2] : [0, 1];
+}
+
+/**
+ * The members of a lattice girder as line segments about its centre, m: four
+ * longerons, a ring of four battens at every bay boundary, and one diagonal
+ * across each face of each bay, leaning the other way in the next bay.
+ */
+export function trussMembers(part: TrussPart): Array<[Vec3, Vec3]> {
+  const a = AXIS_INDEX[part.axis];
+  const [u, v] = crossAxes(part.axis);
+  const bays = Math.max(1, Math.round(part.lengthM / part.bayM));
+  const corners: Array<[number, number]> = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  const at = (corner: number, station: number): Vec3 => {
+    const point: Vec3 = [0, 0, 0];
+    point[a] = -part.lengthM / 2 + (station * part.lengthM) / bays;
+    point[u] = (corners[corner % 4][0] * part.sectionM[0]) / 2;
+    point[v] = (corners[corner % 4][1] * part.sectionM[1]) / 2;
+    return point;
+  };
+  const members: Array<[Vec3, Vec3]> = [];
+  for (let corner = 0; corner < 4; corner += 1) members.push([at(corner, 0), at(corner, bays)]);
+  for (let station = 0; station <= bays; station += 1) {
+    for (let corner = 0; corner < 4; corner += 1) members.push([at(corner, station), at(corner + 1, station)]);
+  }
+  for (let bay = 0; bay < bays; bay += 1) {
+    for (let corner = 0; corner < 4; corner += 1) {
+      members.push(bay % 2 === 0 ? [at(corner, bay), at(corner + 1, bay + 1)] : [at(corner + 1, bay), at(corner, bay + 1)]);
+    }
+  }
+  return members;
+}
+
+/** Default thickness of a lattice member, m. */
+export const TRUSS_MEMBER_M = 0.06;
 
 export function partVolumeM3(part: Part): number {
   switch (part.shape) {
@@ -140,11 +252,22 @@ export function partVolumeM3(part: Part): number {
     case 'dish':
       // A thin shell: its face area times a nominal 2 cm.
       return Math.PI * part.radiusM * part.radiusM * 0.02;
+    case 'truss': {
+      const thickness = part.memberM ?? TRUSS_MEMBER_M;
+      let length = 0;
+      for (const [from, to] of trussMembers(part)) length += Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
+      return length * thickness * thickness;
+    }
   }
 }
 
-/** Shadow area of one part seen along a unit direction, m². */
+/** Shadow area of one part seen along a unit direction, m², times its `areaFactor`. */
 export function partProjectedAreaM2(part: Part, direction: ReadonlyVec3): number {
+  const factor = part.areaFactor ?? 1;
+  return factor === 0 ? 0 : factor * shapeProjectedAreaM2(part, direction);
+}
+
+function shapeProjectedAreaM2(part: Part, direction: ReadonlyVec3): number {
   switch (part.shape) {
     case 'box': {
       const [sx, sy, sz] = part.sizeM;
@@ -164,6 +287,19 @@ export function partProjectedAreaM2(part: Part, direction: ReadonlyVec3): number
       // Face-on it is a disc; edge-on, the bowl's side profile (a parabolic segment).
       return Math.PI * part.radiusM * part.radiusM * along + (4 / 3) * part.radiusM * part.depthM * across;
     }
+    case 'truss': {
+      // Each member is a thin rod; members do not shade each other.
+      const thickness = part.memberM ?? TRUSS_MEMBER_M;
+      let area = 0;
+      for (const [from, to] of trussMembers(part)) {
+        const dx = to[0] - from[0];
+        const dy = to[1] - from[1];
+        const dz = to[2] - from[2];
+        const along = dx * direction[0] + dy * direction[1] + dz * direction[2];
+        area += thickness * Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - along * along));
+      }
+      return area;
+    }
   }
 }
 
@@ -182,27 +318,25 @@ function rotateAbout(axis: Axis, angleRad: number, v: ReadonlyVec3): Vec3 {
   return [c * v[0] - s * v[1], s * v[0] + c * v[1], v[2]];
 }
 
+/** Shadow area of parts placed in the body frame, along a body-frame unit direction, m². */
+function placedProjectedAreaM2(placed: readonly PlacedPart[], direction: ReadonlyVec3): number {
+  let area = 0;
+  for (const { shape, rotation } of placed) area += partProjectedAreaM2(shape, rotateBack(rotation, direction));
+  return area;
+}
+
 /**
  * Shadow area of the whole spacecraft along a body-frame unit direction, with
- * each array drive at the given angle (radians, in joint order; default zero).
+ * each drive in the given state (radians, in drive order: the array joints
+ * first; default zero, masts out and hinges open).
  */
-export function projectedAreaM2(model: SpacecraftModel, direction: ReadonlyVec3, jointAnglesRad: readonly number[] = []): number {
-  let area = sumProjected(model.parts, direction);
-  model.joints.forEach((joint, index) => {
-    // Turning the array by +angle is the same as viewing it from a direction turned by -angle.
-    area += sumProjected(joint.parts, rotateAbout(joint.axis, -(jointAnglesRad[index] ?? 0), direction));
-  });
-  return area;
+export function projectedAreaM2(model: SpacecraftModel, direction: ReadonlyVec3, driveStates: readonly number[] = []): number {
+  return placedProjectedAreaM2(placeParts(model, driveStates), direction);
 }
 
 /** Drive angle that turns a joint's cells as far toward a body-frame direction as its one axis allows. */
 export function trackingAngleRad(joint: ArrayJoint, towardBody: ReadonlyVec3): number {
-  const a = AXIS_INDEX[joint.axis];
-  const n = AXIS_INDEX[joint.cellNormal];
-  // The third axis, signed so that (axis, normal, third) is right-handed.
-  const t = 3 - a - n;
-  const sign = (n - a + 3) % 3 === 1 ? 1 : -1;
-  return Math.atan2(sign * towardBody[t], towardBody[n]);
+  return trackingAngleAbout(joint.axis, joint.cellNormal, towardBody);
 }
 
 /** Evenly spread unit directions over the sphere (a Fibonacci spiral). */
@@ -226,8 +360,9 @@ export function meanProjectedAreaM2(parts: readonly Part[]): number {
   return total / SPHERE_DIRECTIONS.length;
 }
 
+/** Every part as written. Good for what does not depend on where a part sits or how it is turned. */
 function allParts(model: SpacecraftModel): Part[] {
-  return [...model.parts, ...model.joints.flatMap((joint) => joint.parts)];
+  return everyPart(model);
 }
 
 /** Cell-side face area of a joint's parts, m². */
@@ -246,6 +381,52 @@ function jointAreaAveragedOverDriveM2(joint: ArrayJoint, direction: ReadonlyVec3
   return total / SAMPLES_AROUND;
 }
 
+/** Where the Sun stands in the body frame through one orbit of an Earth-pointing spacecraft, the Sun in the orbit plane. */
+const SUN_AROUND_ORBIT: ReadonlyVec3[] = Array.from({ length: SAMPLES_AROUND }, (_, i) => {
+  const angle = (2 * Math.PI * i) / SAMPLES_AROUND;
+  return [Math.cos(angle), 0, Math.sin(angle)] as const;
+});
+const FLOW_AHEAD: ReadonlyVec3 = [1, 0, 0];
+
+/**
+ * Drag area of a model with assemblies, m²: the mean over one orbit of the
+ * shadow it casts along the flow, each drive where its law puts it as the Sun
+ * goes round. An array that feathers in shadow is edge-on to the flow for the
+ * half of the orbit with the Sun on the Earth's side. For `yaw-steering` and
+ * `spin` the flow also swings around body +Z.
+ */
+function dragAreaOverOrbitM2(model: SpacecraftModel): number {
+  const flows: ReadonlyVec3[] = model.attitude === 'nadir'
+    ? [FLOW_AHEAD]
+    : Array.from({ length: SAMPLES_AROUND }, (_, i) => {
+      const angle = (2 * Math.PI * i) / SAMPLES_AROUND;
+      return [Math.cos(angle), Math.sin(angle), 0] as const;
+    });
+  const state: number[] = [];
+  let total = 0;
+  for (const sunBody of SUN_AROUND_ORBIT) {
+    // Body +Z points at the Earth: the Sun is behind it while its direction has a +Z part.
+    const feathered = Boolean(model.feathersInShadow) && sunBody[2] > 1e-9;
+    const placed = placeParts(model, articulate(state, model, { sunBody, flowBody: FLOW_AHEAD, feathered }));
+    for (const flow of flows) total += placedProjectedAreaM2(placed, flow);
+  }
+  return total / (SUN_AROUND_ORBIT.length * flows.length);
+}
+
+/**
+ * Sunlit area of a model with assemblies, m²: the mean of the shadow it casts
+ * along the Sun line, the drives following the Sun. An Earth-pointing
+ * spacecraft sees the Sun go once round it per orbit; one that holds itself
+ * against the stars, or spins, is averaged over every Sun direction.
+ */
+function sunlitAreaOverOrbitM2(model: SpacecraftModel): number {
+  const suns = model.attitude === 'nadir' || model.attitude === 'yaw-steering' ? SUN_AROUND_ORBIT : SPHERE_DIRECTIONS;
+  const state: number[] = [];
+  let total = 0;
+  for (const sunBody of suns) total += placedProjectedAreaM2(placeParts(model, articulate(state, model, { sunBody })), sunBody);
+  return total / suns.length;
+}
+
 /**
  * Area the air flow sees, averaged over an orbit, m².
  *
@@ -258,6 +439,7 @@ function jointAreaAveragedOverDriveM2(joint: ArrayJoint, direction: ReadonlyVec3
  */
 export function dragAreaM2(model: SpacecraftModel): number {
   if (model.attitude === 'inertial' || model.attitude === 'tumbling') return meanProjectedAreaM2(allParts(model));
+  if (model.assemblies) return dragAreaOverOrbitM2(model);
   const flows: Vec3[] = [];
   if (model.attitude === 'nadir') flows.push([1, 0, 0]);
   else for (let i = 0; i < SAMPLES_AROUND; i += 1) {
@@ -291,6 +473,7 @@ export function dragAreaM2(model: SpacecraftModel): number {
 /** Area sunlight falls on, m²: Sun-tracking arrays face-on, everything else averaged over all directions. */
 export function sunlitAreaM2(model: SpacecraftModel): number {
   if (model.attitude === 'tumbling') return meanProjectedAreaM2(allParts(model));
+  if (model.assemblies) return sunlitAreaOverOrbitM2(model);
   let area = meanProjectedAreaM2(model.parts);
   for (const joint of model.joints) {
     area += joint.tracksSun === false ? meanProjectedAreaM2(joint.parts) : faceAreaM2(joint);
@@ -333,7 +516,9 @@ export function partMassesKg(model: SpacecraftModel): Map<Part, number> {
     if (part.massKg !== undefined) stated += part.massKg;
     else weight += partVolumeM3(part) * (part.densityFactor ?? 1);
   }
-  const rest = model.massKg - stated;
+  // Stated masses that are shares of a total add up to it only to rounding.
+  const slack = 1e-9 * model.massKg;
+  const rest = Math.abs(model.massKg - stated) <= slack ? 0 : model.massKg - stated;
   if (rest < 0 || (rest > 0 && weight <= 0)) {
     throw new RangeError(`${model.id}: part masses (${stated} kg) do not fit the total (${model.massKg} kg)`);
   }
@@ -368,32 +553,54 @@ function unitInertia(part: Part): Vec3 {
       out[AXIS_INDEX[part.axis]] = part.radiusM ** 2 / 2;
       return out;
     }
+    case 'truss': {
+      // Mass on the four longerons: a thin-walled box section.
+      const [u, v] = crossAxes(part.axis);
+      const out: Vec3 = [0, 0, 0];
+      const along = (part.sectionM[0] ** 2 + part.sectionM[1] ** 2) / 4;
+      out[AXIS_INDEX[part.axis]] = along;
+      out[u] = part.lengthM ** 2 / 12 + part.sectionM[1] ** 2 / 4;
+      out[v] = part.lengthM ** 2 / 12 + part.sectionM[0] ** 2 / 4;
+      return out;
+    }
   }
 }
 
-/** Mass, centre of mass and inertia with every array drive at zero. */
-export function massProperties(model: SpacecraftModel): MassProperties {
+/**
+ * Mass, centre of mass and inertia for a state of the drives (default: rotary
+ * drives at zero, masts out, hinges open). A part turned by its assembly
+ * brings its own inertia turned with it.
+ */
+export function massProperties(model: SpacecraftModel, driveStates: readonly number[] = []): MassProperties {
   const masses = partMassesKg(model);
+  const placed = placeParts(model, driveStates);
   let mass = 0;
   const com: Vec3 = [0, 0, 0];
-  for (const [part, m] of masses) {
+  for (const { source, centreM } of placed) {
+    const m = masses.get(source) as number;
     mass += m;
-    for (let k = 0; k < 3; k += 1) com[k] += m * part.centreM[k];
+    for (let k = 0; k < 3; k += 1) com[k] += m * centreM[k];
   }
   for (let k = 0; k < 3; k += 1) com[k] /= mass;
 
   const inertia: MassProperties['inertiaKgM2'] = [0, 0, 0, 0, 0, 0];
-  for (const [part, m] of masses) {
-    const own = unitInertia(part);
-    const x = part.centreM[0] - com[0];
-    const y = part.centreM[1] - com[1];
-    const z = part.centreM[2] - com[2];
-    inertia[0] += m * (own[0] + y * y + z * z);
-    inertia[1] += m * (own[1] + x * x + z * z);
-    inertia[2] += m * (own[2] + x * x + y * y);
-    inertia[3] += m * x * y;
-    inertia[4] += m * x * z;
-    inertia[5] += m * y * z;
+  for (const { source, shape, centreM, rotation: r } of placed) {
+    const m = masses.get(source) as number;
+    const own = unitInertia(shape);
+    const x = centreM[0] - com[0];
+    const y = centreM[1] - com[1];
+    const z = centreM[2] - com[2];
+    // The part's own tensor in the body frame is R · diag(own) · Rᵀ.
+    const tensor = (i: number, j: number): number => (
+      r[i * 3] * own[0] * r[j * 3] + r[i * 3 + 1] * own[1] * r[j * 3 + 1] + r[i * 3 + 2] * own[2] * r[j * 3 + 2]
+    );
+    inertia[0] += m * (tensor(0, 0) + y * y + z * z);
+    inertia[1] += m * (tensor(1, 1) + x * x + z * z);
+    inertia[2] += m * (tensor(2, 2) + x * x + y * y);
+    // Products of inertia are minus the tensor's off-diagonal entries.
+    inertia[3] += m * (x * y - tensor(0, 1));
+    inertia[4] += m * (x * z - tensor(0, 2));
+    inertia[5] += m * (y * z - tensor(1, 2));
   }
   return { massKg: mass, centreOfMassM: com, inertiaKgM2: inertia };
 }
@@ -416,53 +623,103 @@ function halfExtentM(part: Part): Vec3 {
       out[AXIS_INDEX[part.axis]] = part.depthM / 2;
       return out;
     }
+    case 'truss': {
+      const [u, v] = crossAxes(part.axis);
+      const out: Vec3 = [0, 0, 0];
+      out[AXIS_INDEX[part.axis]] = part.lengthM / 2;
+      out[u] = part.sectionM[0] / 2;
+      out[v] = part.sectionM[1] / 2;
+      return out;
+    }
   }
+}
+
+/** Half-extent along each body axis of a part as placed: the box around it after its assembly's turn. */
+function placedHalfExtentM({ shape, rotation: r }: PlacedPart): Vec3 {
+  const half = halfExtentM(shape);
+  return [
+    Math.abs(r[0]) * half[0] + Math.abs(r[1]) * half[1] + Math.abs(r[2]) * half[2],
+    Math.abs(r[3]) * half[0] + Math.abs(r[4]) * half[1] + Math.abs(r[5]) * half[2],
+    Math.abs(r[6]) * half[0] + Math.abs(r[7]) * half[1] + Math.abs(r[8]) * half[2]
+  ];
+}
+
+/** Largest distance from a frame's origin that a part can reach however the frame is turned, m. */
+function partReachM(part: Part): number {
+  const half = halfExtentM(part);
+  return Math.hypot(part.centreM[0], part.centreM[1], part.centreM[2]) + Math.hypot(half[0], half[1], half[2]);
+}
+
+function assemblyReachM(assembly: Assembly): number {
+  let reach = 0;
+  for (const part of assembly.parts) reach = Math.max(reach, partReachM(part));
+  for (const child of assembly.children ?? []) {
+    reach = Math.max(reach, Math.hypot(child.originM[0], child.originM[1], child.originM[2]) + assemblyReachM(child));
+  }
+  return reach;
 }
 
 /** Radius of a sphere about the body origin that holds every part at any drive angle, m. */
 export function boundingRadiusM(model: SpacecraftModel): number {
   let radius = 0;
-  for (const part of allParts(model)) {
+  for (const part of model.parts) {
     const half = halfExtentM(part);
     radius = Math.max(radius, Math.hypot(
       Math.abs(part.centreM[0]) + half[0], Math.abs(part.centreM[1]) + half[1], Math.abs(part.centreM[2]) + half[2]
     ));
   }
+  if (!model.assemblies) {
+    for (const joint of model.joints) {
+      for (const part of joint.parts) {
+        const half = halfExtentM(part);
+        radius = Math.max(radius, Math.hypot(
+          Math.abs(part.centreM[0]) + half[0], Math.abs(part.centreM[1]) + half[1], Math.abs(part.centreM[2]) + half[2]
+        ));
+      }
+    }
+    return radius;
+  }
+  // Nested drives: bound each assembly by its origin's distance plus whatever it can reach about that origin.
+  for (const assembly of bodyAssemblies(model)) {
+    const [x, y, z] = assembly.originM;
+    radius = Math.max(radius, Math.hypot(x, y, z) + assemblyReachM(assembly));
+  }
   return radius;
 }
 
-/** Full extent along body x, y, z with every drive at zero, m. */
+/** Full extent along body x, y, z with every rotary drive at zero, masts out and hinges open, m. */
 export function envelopeM(model: SpacecraftModel): Vec3 {
   const low: Vec3 = [Infinity, Infinity, Infinity];
   const high: Vec3 = [-Infinity, -Infinity, -Infinity];
-  for (const part of allParts(model)) {
-    const half = halfExtentM(part);
+  for (const placed of placeParts(model)) {
+    const half = placedHalfExtentM(placed);
     for (let k = 0; k < 3; k += 1) {
-      low[k] = Math.min(low[k], part.centreM[k] - half[k]);
-      high[k] = Math.max(high[k], part.centreM[k] + half[k]);
+      low[k] = Math.min(low[k], placed.centreM[k] - half[k]);
+      high[k] = Math.max(high[k], placed.centreM[k] + half[k]);
     }
   }
   return [high[0] - low[0], high[1] - low[1], high[2] - low[2]];
 }
 
 /**
- * Parts that hang in space: with every drive at zero, each part's bounding
+ * Parts that hang in space: with every drive at rest, each part's bounding
  * box has to come within `toleranceM` of another part, in a chain that leads
- * back to the first fixed part. Bounding boxes are generous for round parts,
- * so this finds a part left clear of the body, not a hairline gap.
+ * back to the first fixed part. Bounding boxes are generous for round parts
+ * and for parts turned off the body axes, so this finds a part left clear of
+ * the body, not a hairline gap.
  */
 export function detachedParts(model: SpacecraftModel, toleranceM = 0.02): Part[] {
-  const parts = allParts(model);
-  const halves = parts.map(halfExtentM);
-  const reached = parts.map((_, index) => index === 0);
+  const placed = placeParts(model);
+  const halves = placed.map(placedHalfExtentM);
+  const reached = placed.map((_, index) => index === 0);
   const queue = [0];
   while (queue.length > 0) {
     const from = queue.pop() as number;
-    for (let to = 0; to < parts.length; to += 1) {
+    for (let to = 0; to < placed.length; to += 1) {
       if (reached[to]) continue;
       let gapSquared = 0;
       for (let k = 0; k < 3; k += 1) {
-        const apart = Math.abs(parts[from].centreM[k] - parts[to].centreM[k]) - halves[from][k] - halves[to][k];
+        const apart = Math.abs(placed[from].centreM[k] - placed[to].centreM[k]) - halves[from][k] - halves[to][k];
         if (apart > 0) gapSquared += apart * apart;
       }
       if (gapSquared <= toleranceM * toleranceM) {
@@ -471,7 +728,7 @@ export function detachedParts(model: SpacecraftModel, toleranceM = 0.02): Part[]
       }
     }
   }
-  return parts.filter((_, index) => !reached[index]);
+  return placed.filter((_, index) => !reached[index]).map((entry) => entry.source);
 }
 
 /**
