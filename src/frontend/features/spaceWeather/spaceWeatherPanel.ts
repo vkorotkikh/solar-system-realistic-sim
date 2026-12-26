@@ -1,5 +1,8 @@
 import { DAY_MILLISECONDS } from '../../../constants';
 import { FIELD_COLORS, FIELD_RAMP, SHELL_HEIGHT_KM, fieldOpacity, type FieldRange } from '../geomagnetism/fieldShell';
+import { LINE_COLORS } from '../geomagnetism/fieldLineLayer';
+import { magnetopauseNose } from '../geomagnetism/magnetopause';
+import type { Ts05Drivers } from '../geomagnetism/tsyganenko05';
 import { STORMS, kpLabel, stormLevel } from './storms';
 import type { SpaceWeatherSample, SpaceWeatherTimeline } from './timeline';
 import './spaceWeather.css';
@@ -33,6 +36,7 @@ const thousands = new Intl.NumberFormat('en', { maximumFractionDigits: 0 });
 export interface SpaceWeatherPanelActions {
   onStorm(unixMs: number): void;
   onShell(shown: boolean): void;
+  onLines(shown: boolean): void;
 }
 
 export function mountSpaceWeatherPanel(container: HTMLElement, actions: SpaceWeatherPanelActions, hasShell: boolean) {
@@ -95,12 +99,32 @@ export function mountSpaceWeatherPanel(container: HTMLElement, actions: SpaceWea
     element('div', 'field-stack', label, storms, go));
   const coverage = element('p');
 
-  const shell = element('input');
-  shell.id = 'toggle-field-shell';
-  shell.type = 'checkbox';
-  shell.addEventListener('change', () => actions.onShell(shell.checked));
-  const track = element('span', 'switch-track', element('span'));
-  track.setAttribute('aria-hidden', 'true');
+  function toggle(id: string, title: string, note: string, changed: (shown: boolean) => void) {
+    const input = element('input');
+    input.id = id;
+    input.type = 'checkbox';
+    input.addEventListener('change', () => changed(input.checked));
+    const track = element('span', 'switch-track', element('span'));
+    track.setAttribute('aria-hidden', 'true');
+    return { input, control: element('label', 'switch-control', input, track, element('span', 'switch-copy', title, element('small', 'switch-note', note))) };
+  }
+  const { input: shell, control: shellControl } = toggle('toggle-field-shell', 'Field strength around Earth',
+    `The IGRF-14 field ${SHELL_HEIGHT_KM} km up, where low satellites fly. Lines are ${thousands.format(FIELD_RAMP.contour)} nT apart. Storms are not added to it.`,
+    shown => actions.onShell(shown));
+  const { input: lines, control: linesControl } = toggle('toggle-field-lines', 'Field lines in the solar wind',
+    'The same field with the currents around Earth, squeezed on the day side and stretched into a tail. Zoom out to about 30 Earth radii.',
+    shown => { linesLegend.hidden = true; actions.onLines(shown); });
+  const key = (name: string, color: readonly number[]) => {
+    const swatch = element('span', 'space-weather__swatch');
+    swatch.style.background = `rgb(${color.join(', ')})`;
+    return element('span', 'space-weather__key', swatch, name);
+  };
+  const linesText = element('p');
+  const linesLegend = element('div', 'space-weather__legend',
+    element('div', 'range-context', key('Both ends on Earth', LINE_COLORS.closed), key('Open to space', LINE_COLORS.open)), linesText);
+  linesLegend.hidden = true;
+  const linesStatus = element('p');
+  linesStatus.setAttribute('role', 'status');
   const ramp = element('div', 'space-weather__ramp');
   // The shader's own ramp, sampled at its contours.
   ramp.style.background = `linear-gradient(90deg, ${Array.from({ length: 10 }, (_, i) => {
@@ -116,9 +140,8 @@ export function mountSpaceWeatherPanel(container: HTMLElement, actions: SpaceWea
   const fieldStatus = element('p');
   fieldStatus.setAttribute('role', 'status');
   const field = element('div', 'space-weather__field', element('h3', 'eyebrow', 'Earth’s magnetic field'),
-    element('label', 'switch-control', shell, track, element('span', 'switch-copy', 'Field strength around Earth',
-      element('small', 'switch-note', `The IGRF-14 field ${SHELL_HEIGHT_KM} km up, where low satellites fly. Lines are ${thousands.format(FIELD_RAMP.contour)} nT apart. Storms are not added to it.`))),
-    fieldStatus, legend);
+    shellControl,
+    fieldStatus, legend, linesControl, linesStatus, linesLegend);
   field.hidden = !hasShell;
 
   container.replaceChildren(element('div', 'space-weather', status, record, coverage, field));
@@ -168,6 +191,20 @@ export function mountSpaceWeatherPanel(container: HTMLElement, actions: SpaceWea
         + (peak < 0 ? 'No measurements.' : `Highest: ${kpLabel(peak)}.`));
     },
     get shellShown() { return shell.checked; },
+    get linesShown() { return lines.checked; },
+    linesUnavailable() {
+      lines.checked = false;
+      linesLegend.hidden = true;
+      linesStatus.textContent = 'The field lines could not be drawn. Switch them on again to retry.';
+    },
+    /** `wind` is the measured solar wind, or undefined where only Kp is known. */
+    showLines(wind: Ts05Drivers | undefined, kp: number) {
+      linesStatus.textContent = '';
+      linesLegend.hidden = false;
+      write(linesText, wind
+        ? `From the solar wind that NASA’s Wind spacecraft measured: ${wind.pressure.toFixed(0)} nPa of pressure and ${wind.bz.toFixed(0).replace('-', '−')} nT north to south. The sunward edge is ${magnetopauseNose(wind.pressure).toFixed(1)} Earth radii out. TS05 model.`
+        : `From Kp alone, so every storm above Kp 6− looks the same. T89 model, level ${kpLabel(Math.min(6, Math.round(kp)))}. May 10 to 12, 2024 uses measured solar wind.`);
+    },
     fieldUnavailable() {
       shell.checked = false;
       fieldStatus.textContent = 'The field model could not be loaded. Switch it on again to retry.';

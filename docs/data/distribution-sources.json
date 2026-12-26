@@ -581,6 +581,49 @@
       ]
     },
     {
+      "id": "wind-may-2024",
+      "product": "Solar wind of May 10 to 12, 2024, five-minute means from the MFI and SWE instruments on NASA's Wind spacecraft",
+      "use": "browser storm field, fetched when the field lines are switched on; input of compute/proton_access",
+      "sourceUrls": [
+        "https://github.com/spacecataz/swmf_runfiles/blob/f7c46b2fd23c544970b4019a00e52814adf3ca34/May2024/IMF_wind_propagated.dat",
+        "https://cdaweb.gsfc.nasa.gov/"
+      ],
+      "credit": "NASA Wind: Magnetic Field Investigation and Solar Wind Experiment, through CDAWeb. Carried from L1 to 32 Earth radii by swmf_runfiles, MIT License, copyright 2020 spacecataz. Modified: shifted to 10 Earth radii and averaged to five minutes.",
+      "rightsStatus": "MIT",
+      "rightsEvidence": "Built from IMF_wind_propagated.dat at swmf_runfiles commit f7c46b2, SHA-256 f3ec2ed2528645035fc90ef7f8dbea9ae897a704514791ccd145418d551c85ec. That repository's LICENSE is MIT. The measurements in it come from NASA's Space Physics Data Facility, whose data use policy dedicates NASA data to the public domain with CC0. Read 2026-12-26.",
+      "evidencePaths": [
+        "scripts/build_storm_wind.py",
+        "src/frontend/features/spaceWeather/solarWind.ts",
+        "docs/storm-magnetosphere.md",
+        "NOTICE.md"
+      ],
+      "rightsPolicyUrls": [
+        "https://github.com/spacecataz/swmf_runfiles/blob/main/LICENSE",
+        "https://spdf.gsfc.nasa.gov/data_use_policy.html"
+      ]
+    },
+    {
+      "id": "tsyganenko-coefficients",
+      "product": "Fitted coefficients of the T89c and TS05 models of Earth's outer magnetic field",
+      "use": "constants in tsyganenko89.ts and tsyganenko05Data.ts, bundled in the field line worker",
+      "sourceUrls": [
+        "https://github.com/tsssss/geopack/tree/ab7efdc824b6613036648e21c18ee2ea413cf080/geopack",
+        "https://doi.org/10.1029/2004JA010798"
+      ],
+      "credit": "N. A. Tsyganenko (1989), doi 10.1016/0032-0633(89)90066-4, and N. A. Tsyganenko and M. I. Sitnov (2005), doi 10.1029/2004JA010798. Coefficients from geopack, MIT License, copyright 2018 Sheng Tian.",
+      "rightsStatus": "MIT",
+      "rightsEvidence": "Copied unchanged from geopack commit ab7efdc, whose LICENSE is MIT. The formulas are written again in TypeScript and checked against the values that geopack publishes. Read 2026-12-26.",
+      "evidencePaths": [
+        "src/frontend/features/geomagnetism/tsyganenko89.ts",
+        "src/frontend/features/geomagnetism/tsyganenko05Data.ts",
+        "src/frontend/features/geomagnetism/stormField.test.ts",
+        "NOTICE.md"
+      ],
+      "rightsPolicyUrls": [
+        "https://github.com/tsssss/geopack/blob/master/LICENSE"
+      ]
+    },
+    {
       "id": "noaa-wind",
       "product": "NOAA SWPC RTSW 1-minute wind",
       "use": "backend runtime live context",

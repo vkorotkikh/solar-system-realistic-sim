@@ -206,3 +206,42 @@ reviewed manifests and
 [`ci/public-asset-allowlist.json`](ci/public-asset-allowlist.json), then validates
 all inventoried input bytes and packages six notices/registers. This current byte inventory is not legal
 clearance; new products require their own source and rights review.
+
+## Storm magnetosphere
+
+The currents around Earth follow N. A. Tsyganenko's T89c model (1989,
+[DOI 10.1016/0032-0633(89)90066-4](https://doi.org/10.1016/0032-0633(89)90066-4))
+and the TS05 model of N. A. Tsyganenko and M. I. Sitnov (2005,
+[DOI 10.1029/2004JA010798](https://doi.org/10.1029/2004JA010798)). Their fitted
+coefficients, in `tsyganenko89.ts` and `tsyganenko05Data.ts` under
+`src/frontend/features/geomagnetism/`, are copied unchanged from
+[geopack for Python](https://github.com/tsssss/geopack) at commit `ab7efdc`,
+copyright (c) 2018 Sheng Tian, MIT License. The rest of the code is this project's own.
+
+`python3 scripts/build_storm_wind.py` packs `public/data/solar-wind-2024-05.json`
+from the solar wind that the Magnetic Field Investigation and the Solar Wind
+Experiment measured on NASA's Wind spacecraft, provided through CDAWeb. The input
+file, already carried from the spacecraft to 32 Earth radii, is
+`May2024/IMF_wind_propagated.dat` of
+[swmf_runfiles](https://github.com/spacecataz/swmf_runfiles) at commit `f7c46b2`,
+copyright (c) 2020 spacecataz, MIT License.
+
+None of these authors or NASA endorses this project. The MIT License of both reads:
+
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all
+> copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+> SOFTWARE.

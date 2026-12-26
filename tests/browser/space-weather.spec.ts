@@ -22,6 +22,23 @@ function centerColor(canvas: Locator) {
   }));
 }
 
+/** Share of the frame's pixels that changed since the last call with `remember`. */
+function changedShare(canvas: Locator, remember = false) {
+  return canvas.evaluate((node: HTMLCanvasElement & { remembered?: Uint8Array }, remember) => new Promise<number>(resolve => {
+    const gl = node.getContext('webgl2')!;
+    requestAnimationFrame(() => {
+      const width = gl.drawingBufferWidth, height = gl.drawingBufferHeight, pixels = new Uint8Array(width * height * 4);
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      const before = remember || !node.remembered ? node.remembered = pixels : node.remembered;
+      let changed = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        if ([0, 1, 2].some(c => Math.abs(pixels[i + c] - before[i + c]) > 12)) changed++;
+      }
+      resolve(changed / (width * height));
+    });
+  }), remember);
+}
+
 test('goes to a measured storm and draws the field around Earth', async ({ page, baseURL }) => {
   const errors: string[] = [];
   const requests: string[] = [];
@@ -34,7 +51,7 @@ test('goes to a measured storm and draws the field around Earth', async ({ page,
   const canvas = page.locator('#space-canvas');
   await expect(canvas).toHaveAttribute('data-earth-model', 'wgs84', { timeout: 120_000 });
   await expect(page.locator('#status-zoom')).not.toHaveText('Range · —', { timeout: 120_000 });
-  const loaded = () => requests.filter(path => /space-weather\.(json|bin)$|igrf14/.test(path));
+  const loaded = () => requests.filter(path => /space-weather\.(json|bin)$|igrf14|solar-wind/.test(path));
   expect(loaded(), 'nothing downloads before the section opens').toEqual([]);
 
   const section = page.locator('#space-weather');
@@ -68,8 +85,27 @@ test('goes to a measured storm and draws the field around Earth', async ({ page,
   expect(audit.violations).toEqual([]);
 
   await toggle.click();
-  await expect(section.locator('.space-weather__legend')).toBeHidden();
+  await expect(section.locator('.space-weather__legend').first()).toBeHidden();
   await expect.poll(change, { message: 'and is gone when switched off' }).toBeLessThan(1);
+
+  await changedShare(canvas, true);
+  const lines = section.locator('label:has(#toggle-field-lines)');
+  await lines.click();
+  await expect(section).toContainText('39 nPa of pressure and −35 nT north to south. The sunward edge is 6.5 Earth radii out. TS05 model.');
+  const changed = () => changedShare(canvas);
+  await expect.poll(changed, { message: 'field lines are drawn' }).toBeGreaterThan(0.005);
+  const secondAudit = await new AxeBuilder({ page }).include('#space-weather').analyze();
+  expect(secondAudit.violations).toEqual([]);
+  await section.getByLabel('Storms on record').selectOption({ label: 'October 29, 2003 · Halloween storms' });
+  await section.getByRole('button', { name: 'Go to this storm' }).click();
+  await expect(section).toContainText('T89 model, level 6.');
+  await expect.poll(async () => { await changedShare(canvas, true); return changed(); }, { message: 'the picture settles' }).toBe(0);
+  await lines.click();
+  await expect.poll(changed, { message: 'and the lines are gone when switched off' }).toBeGreaterThan(0.005);
+  await expect(section.locator('.space-weather__legend').last()).toBeHidden();
+  // The worker loads its own copy of the field coefficients, but no data file is fetched twice.
+  expect(loaded().filter(path => path.startsWith('/data/')).sort())
+    .toEqual(['/data/solar-wind-2024-05.json', '/data/space-weather.bin', '/data/space-weather.json']);
   expect(errors).toEqual([]);
 });
 
