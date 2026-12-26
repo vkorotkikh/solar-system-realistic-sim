@@ -2,7 +2,7 @@
 
 Open **Space weather** and switch on **Field lines in the solar wind**. The lines follow Earth's own field plus the currents that the solar wind drives around it. On a quiet day they reach about 9 Earth radii toward the Sun. On May 11, 2024 they are pressed in to about 6, and the night side is drawn out into a tail.
 
-[Before and after pictures](../records/audits/2026-12-26-storm-magnetosphere.md) compare a quiet hour with the peak of that storm. Earth's own field is described in [space weather and Earth's magnetic field](space-weather-and-magnetic-field.md).
+[Pictures and diagrams](../records/audits/2026-12-26-storm-magnetosphere.md) compare a quiet hour with that storm and show how the parts connect. Earth's own field is described in [space weather and Earth's magnetic field](space-weather-and-magnetic-field.md).
 
 ## What drives it
 
