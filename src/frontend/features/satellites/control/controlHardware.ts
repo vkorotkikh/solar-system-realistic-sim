@@ -1,4 +1,5 @@
 import { placeParts } from '../models/assembly';
+import { FAMILY_PAGE } from '../models/governmentFamilies';
 import { massProperties, type SpacecraftModel } from '../models/spacecraftModel';
 import type { ReadonlyVec3, Vec3 } from '../physics/vec';
 import type { Thruster, ThrusterRole } from './actuators';
@@ -336,8 +337,108 @@ const BY_MODEL: Record<string, Builder> = {
     thrusters: faceJets(model, 22, 225),
     torquerAm2: estimated(300),
     propellantKg: published(386)
+  }),
+  'goes-n': (model) => familyHardware(model, {
+    sources: [FAMILY_PAGE.goesNKit],
+    published: 'four reaction wheels, twelve thrusters of 2 lb (8.9 N) and a 490 N apogee engine',
+    wheels: 4, wheelsPublished: true, thrustN: 8.9, thrustPublished: true
+  }),
+  'meteosat-third-generation': (model) => familyHardware(model, {
+    sources: [FAMILY_PAGE.mtgFlight],
+    published: 'five reaction wheels, of which four are modelled and the fifth taken as a spare; sixteen thrusters of 10 N '
+      + 'and a 400 N apogee engine',
+    wheels: 4, wheelsPublished: true, thrustN: 10, thrustPublished: true
+  }),
+  'insat-3d': (model) => familyHardware(model, {
+    sources: [FAMILY_PAGE.insat3d],
+    published: 'twelve thrusters of 22 N and a 440 N apogee motor',
+    wheels: 4, wheelsPublished: false, thrustN: 22, thrustPublished: true
+  }),
+  navic: (model) => familyHardware(model, {
+    sources: [FAMILY_PAGE.navic],
+    published: 'twelve thrusters of 22 N and a 440 N apogee motor',
+    wheels: 4, wheelsPublished: false, thrustN: 22, thrustPublished: true
+  }),
+  'landsat-7': (model) => familyHardware(model, {
+    sources: [FAMILY_PAGE.landsat7, FAMILY_PAGE.landsat7Eo],
+    published: 'four reaction wheels, two torque rods, twelve thrusters of 1 lbf (4.45 N), 122 kg of hydrazine',
+    wheels: 4, wheelsPublished: true, thrustN: 4.45, thrustPublished: true, torquerAm2: 300, propellantKg: published(122)
+  }),
+  'sentinel-3': (model) => familyHardware(model, {
+    sources: [FAMILY_PAGE.sentinel3, FAMILY_PAGE.sentinel3Esa],
+    published: 'four reaction wheels, eight thrusters of 1 N, 130 kg of fuel',
+    wheels: 4, wheelsPublished: true, thrustN: 1, thrustPublished: true, propellantKg: published(130)
+  }),
+  'icesat-2': (model) => familyHardware(model, {
+    sources: [FAMILY_PAGE.icesat2Gunter],
+    published: 'four thrusters of 22 N and eight of 4.5 N, of which the twelve modelled are all taken at 4.5 N',
+    wheels: 4, wheelsPublished: false, thrustN: 4.5, thrustPublished: true
+  }),
+  swot: (model) => familyHardware(model, {
+    sources: [FAMILY_PAGE.swot, FAMILY_PAGE.swotCraft],
+    published: 'four reaction wheels, magnetic torquer bars, eight thrusters of 22 N',
+    wheels: 4, wheelsPublished: true, thrustN: 22, thrustPublished: true, torquerAm2: 300
+  }),
+  tess: (model) => familyHardware(model, {
+    sources: [FAMILY_PAGE.tess],
+    published: 'four reaction wheels, four thrusters of 5 N and one of 22 N',
+    wheels: 4, wheelsPublished: true, thrustN: 5, thrustPublished: true
+  }),
+  'alos-2': (model) => familyHardware(model, {
+    sources: [FAMILY_PAGE.alos2],
+    published: 'five reaction wheels, of which four are modelled and the fifth taken as a spare',
+    wheels: 4, wheelsPublished: true, thrustN: 4, thrustPublished: false
   })
 };
+
+/** Momentum for each of four wheels that could turn the body at half a degree a second, N m s. */
+function sizedWheelNms(model: SpacecraftModel): number {
+  const [ixx, iyy, izz] = massProperties(model).inertiaKgM2;
+  return Math.max(0.05, Number((Math.max(ixx, iyy, izz) * ((0.5 * Math.PI) / 180) / 1.6).toPrecision(2)));
+}
+
+interface FamilyFields {
+  sources: readonly string[];
+  /** What the pages give, as a clause: counts and thrusts. */
+  published: string;
+  /** Wheels modelled, and whether the pages give their number. */
+  wheels: 3 | 4;
+  wheelsPublished: boolean;
+  /** Thrust of the attitude thrusters, N, and whether the pages give it. */
+  thrustN: number;
+  thrustPublished: boolean;
+  torquerAm2?: number;
+  propellantKg?: Rated;
+}
+
+/**
+ * Hardware for a design family whose pages give counts and thrusts but not
+ * what a wheel can hold: the wheels are sized for the body.
+ */
+function familyHardware(model: SpacecraftModel, fields: FamilyFields): ControlHardware {
+  const momentum = sizedWheelNms(model);
+  const guessed = [
+    ...(fields.wheelsPublished ? [] : [`the number of wheels (${fields.wheels})`]),
+    `the wheels' momentum (${momentum} N m s each, sized to turn the body at half a degree a second) and torque`,
+    ...(fields.thrustPublished ? [] : [`the thrusters' thrust (${fields.thrustN} N)`]),
+    ...(fields.torquerAm2 === undefined ? [] : [`the torquers (${fields.torquerAm2} A m²)`]),
+    'where the thrusters sit and their specific impulse',
+    ...(fields.propellantKg?.estimated === false ? [] : ['the propellant'])
+  ];
+  const propellant = fields.propellantKg ?? estimated(Number((model.massKg * 0.05).toPrecision(2)));
+  return {
+    sources: fields.sources,
+    basis: `Published: ${fields.published}. Estimated: ${guessed.join(', ')}. Twelve thruster positions are modelled so every `
+      + 'turn has a couple.',
+    momentum: {
+      kind: 'wheels', count: fields.wheels, layout: fields.wheels === 3 ? 'orthogonal' : 'pyramid',
+      momentumNms: estimated(momentum), torqueNm: estimated(Number((momentum / 100).toPrecision(2)))
+    },
+    thrusters: faceJets(model, fields.thrustN, 220),
+    ...(fields.torquerAm2 === undefined ? {} : { torquerAm2: estimated(fields.torquerAm2) }),
+    propellantKg: propellant
+  };
+}
 
 /** Kinds of object that steer themselves. The rest (rocket bodies, debris, passive spheres) turn freely. */
 const STEERED = new Set(['station', 'observatory', 'communications', 'navigation', 'earth-observation', 'weather', 'relay', 'science', 'generic']);
@@ -347,9 +448,7 @@ const STEERED = new Set(['station', 'observatory', 'communications', 'navigation
  * that could turn it at half a degree a second, and twelve small thrusters.
  */
 function sizedForBody(model: SpacecraftModel): ControlHardware {
-  const [ixx, iyy, izz] = massProperties(model).inertiaKgM2;
-  const largest = Math.max(ixx, iyy, izz);
-  const momentum = Math.max(0.05, Number((largest * ((0.5 * Math.PI) / 180) / 1.6).toPrecision(2)));
+  const momentum = sizedWheelNms(model);
   const thrust = model.massKg > 1_500 ? 10 : 1;
   return {
     sources: [],

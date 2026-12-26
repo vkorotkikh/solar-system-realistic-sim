@@ -336,6 +336,34 @@ describe('a jump too long to follow', () => {
   });
 });
 
+describe('a geostationary satellite opening its folded solar wings', () => {
+  it('holds its attitude on its wheels while the wings unfold, with no propellant and its momentum kept', () => {
+    const model = spacecraftModelById('wgs');
+    const at = orbit(42_164, 0.05);
+    const states = (deployment: number) => articulate([], model, { sunBody: [0.6, 0, -0.8], deployment });
+    const simulation = new AttitudeSimulation(model, controlHardwareFor(model));
+    simulation.start({ ...at(0), driveStates: states(0) });
+    const before = inertialMomentum([0, 0, 0], simulation.state);
+    let worst = 0;
+    // Ten minutes to unfold, five more to settle.
+    for (let t = 1; t <= 900; t += 1) {
+      simulation.advance({ ...at(t), driveStates: states(Math.min(1, t / 600)) }, 1);
+      worst = Math.max(worst, simulation.pointingErrorRad);
+    }
+    expect(simulation.mode).toBe('holding');
+    expect(worst / DEG).toBeLessThan(0.01);
+    expect(simulation.propellantUsedKg).toBe(0);
+    // Two wings of 18.8 m swing out: more than three times the inertia about the flight axis.
+    const folded = massProperties(model, states(0)).inertiaKgM2;
+    const open = massProperties(model, states(1)).inertiaKgM2;
+    expect(open[0] / folded[0]).toBeGreaterThan(3);
+    expect(open[1] / folded[1]).toBeLessThan(1.05);
+    // Nothing outside pushed on it but a gravity gradient of under a thousandth of a newton metre.
+    const after = inertialMomentum([0, 0, 0], simulation.state);
+    for (let k = 0; k < 3; k += 1) expect(Math.abs(after[k] - before[k])).toBeLessThan(0.05);
+  });
+});
+
 describe('every steered model', () => {
   it('holds its steering law for ten minutes on its own hardware', () => {
     for (const model of allSpacecraftModels()) {
