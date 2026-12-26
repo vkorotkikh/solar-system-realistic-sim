@@ -74,6 +74,7 @@ import { MoonTexturePipeline } from './frontend/features/planetary/moonTexturePi
 import { moonPositionStatusText } from './frontend/features/planetary/moonPositionStatus';
 import { OrbitalSatelliteSystem } from './frontend/features/planetary/satelliteSystem';
 import { browserOrbitDataStore } from './frontend/features/planetary/orbitDataCache';
+import { mirRecordEntry } from './frontend/features/satellites/mirOrbit';
 import { createSatelliteController } from './frontend/features/satellites/satelliteController';
 import { createPlanetSurfaceMaps } from './frontend/features/planetary/planetSurfaceMaps';
 import { createEarthView } from './frontend/features/earth/earthView';
@@ -1225,6 +1226,8 @@ async function applySatelliteVisibility() {
       maxOrbitLines: 30,
       // CelesTrak allows one download per update, about every two hours: a reload reuses the last one.
       orbitDataStore: browserOrbitDataStore(),
+      // No download lists Mir: it is added here and shown for its own years, or on request.
+      historicSatellites: [mirRecordEntry()],
     });
     earthSatellites = system;
     startup.defer(() => system.dispose());

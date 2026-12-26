@@ -64,6 +64,20 @@ test('the satellite panel reads out the forces, follows a 3D model and hands the
   await expect(page.locator('#satellite-force-central')).toHaveText(/^0\.22\d$/);
   await page.locator('#satellite-select').selectOption({ label: 'ISS (fallback)' });
 
+  // Mir left orbit in 2001: at today's date it is not listed until its switch is on, and then on a labelled orbit.
+  await page.locator('label:has(#satellite-show-mir)').click();
+  await expect(page.locator('#satellite-select option')).toHaveCount(4);
+  await expect(page.locator('#satellite-message')).toContainText('4 satellites · 0 drawn as 3D models.');
+  await page.locator('#satellite-select').selectOption({ label: 'MIR (representative orbit)' });
+  await expect(page.locator('#satellite-model-name')).toHaveText('Mir');
+  await expect(page.locator('#satellite-mass')).toHaveText('129,700 kg');
+  await expect(page.locator('#satellite-altitude')).toHaveText(/^(39|40)\d\.\d km$/);
+  await expect(page.locator('#satellite-assumptions')).toContainText('Mir was not in orbit on this date');
+  await page.locator('label:has(#satellite-show-mir)').click();
+  await expect(page.locator('#satellite-select option')).toHaveCount(3);
+  await expect(page.locator('#satellite-select option:checked')).toHaveText('ISS (fallback)');
+  await expect(page.locator('#satellite-message')).toContainText('3 satellites · 0 drawn as 3D models.');
+
   // From here the page may be busy drawing the close-up, so every check allows for a slow frame.
   const slow = { timeout: CLOSE_UP_FRAME_MS };
   await page.locator('#satellite-follow').click();

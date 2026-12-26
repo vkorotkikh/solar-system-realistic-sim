@@ -63,7 +63,7 @@ export const EARTH_ORBIT_SOURCES: Readonly<Record<string, string>> = {
 };
 const SATELLITE_ICON_TEXTURES = new Map<string, CanvasTexture>();
 
-interface SatelliteCatalogEntry {
+export interface SatelliteCatalogEntry {
   id?: string;
   name?: string;
   category?: string;
@@ -164,6 +164,12 @@ interface OrbitalSatelliteSystemOptions {
   /** Where downloads are kept between the provider's updates. Default: nowhere, every load downloads. */
   orbitDataStore?: OrbitDataStore | null;
   catalogSatellites?: SatelliteCatalogEntry[];
+  /**
+   * Objects no longer in orbit, which no download lists. They are added after
+   * everything else, whatever was loaded, and start out of the picture
+   * (retired): whoever knows the date brings them in with `setRetired`.
+   */
+  historicSatellites?: SatelliteCatalogEntry[];
   useInstancing?: boolean;
   useWorkerPropagation?: boolean;
   workerLeadSeconds?: number;
@@ -725,6 +731,7 @@ export class OrbitalSatelliteSystem {
   tleSources: Readonly<Record<string, string>> | null;
   orbitDataStore: OrbitDataStore | null;
   catalogSatellites: SatelliteCatalogEntry[];
+  historicSatellites: SatelliteCatalogEntry[];
   group: Group;
   markerGeometry: SphereGeometry;
   markerStyle: string;
@@ -789,6 +796,7 @@ export class OrbitalSatelliteSystem {
     tleSources = null,
     orbitDataStore = null,
     catalogSatellites = [],
+    historicSatellites = [],
     useInstancing = primaryId === 'earth',
     useWorkerPropagation = false,
     workerLeadSeconds = 0.4,
@@ -808,6 +816,7 @@ export class OrbitalSatelliteSystem {
     this.tleSources = tleSources ?? (primaryId === 'earth' ? EARTH_ORBIT_SOURCES : null);
     this.orbitDataStore = orbitDataStore;
     this.catalogSatellites = Array.isArray(catalogSatellites) ? catalogSatellites : [];
+    this.historicSatellites = Array.isArray(historicSatellites) ? historicSatellites : [];
 
     this.group = new Group();
     this.group.name = `satellite-layer-${primaryId}`;
@@ -955,7 +964,17 @@ export class OrbitalSatelliteSystem {
       this.dataNote = staleNote;
     }
 
+    // Historic records come last, so the loaded ones keep their places and their orbit lines.
+    const present = new Set(this.satellites.map((satellite) => satellite.id));
+    const historic = this.historicSatellites
+      .map((entry) => normalizeCatalogSatellite(entry, this.primaryModel))
+      .filter((satellite): satellite is NormalizedSatellite => satellite !== null && !present.has(satellite.id));
+    this.satellites = [...this.satellites, ...historic];
+
     this.buildSceneObjects();
+    for (let index = this.satellites.length - historic.length; index < this.satellites.length; index += 1) {
+      this.setRetired(index, true);
+    }
     if (this.useWorkerPropagation) {
       this.initializeWorker();
     }
