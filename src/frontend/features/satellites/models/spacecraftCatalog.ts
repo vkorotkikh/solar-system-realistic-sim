@@ -9,6 +9,7 @@ import { tiangong } from './stations/tiangong';
 import { goesNSeries } from './detailed/goesN';
 import { goesRSeries } from './detailed/goesR';
 import { hubbleSpaceTelescope } from './detailed/hubble';
+import { trackingAndDataRelaySatellite } from './detailed/tdrs';
 
 /**
  * Spacecraft models built from published sizes and masses. Each entry lists
@@ -316,28 +317,6 @@ function meteosatSecondGeneration(): SpacecraftModel {
   });
 }
 
-function trackingAndDataRelay(): SpacecraftModel {
-  return model({
-    id: 'tdrs',
-    name: 'Tracking and Data Relay Satellite',
-    kind: 'relay',
-    massKg: 3_454,
-    massBasis: 'at launch (third generation)',
-    sources: [SOURCE.tdrs],
-    assumptions: 'Published: 3,454 kg at launch, two array wings and two steerable antennas. No size was found; '
-      + 'the body, the 4.6 m antennas and the 21 m span are representative.',
-    parts: [
-      box('body', 'gold-foil', [0, 0, 0], [2.6, 2.6, 3.2]),
-      dish('single-access antenna', 'z', 1, [4.2, 0, 1.2], 2.3),
-      dish('single-access antenna', 'z', 1, [-4.2, 0, 1.2], 2.3),
-      box('antenna arm', 'bare-metal', [2.2, 0, 0.9], [1.8, 0.1, 0.1]),
-      box('antenna arm', 'bare-metal', [-2.2, 0, 0.9], [1.8, 0.1, 0.1]),
-      dish('space-to-ground antenna', 'z', 1, [0, 0, 1.75], 1.0)
-    ],
-    joints: [wingsAlongY('solar arrays', { rootM: 1.3, lengthM: 8.2, widthM: 2.6, yokeM: 1.0 })]
-  });
-}
-
 // ── Earth observation and science ───────────────────────────────────────────
 
 interface BusAndWingFields {
@@ -616,7 +595,7 @@ const BUILDERS: readonly (() => SpacecraftModel)[] = [
   goesNSeries,
   geostationaryWeather,
   meteosatSecondGeneration,
-  trackingAndDataRelay,
+  trackingAndDataRelaySatellite,
   terra,
   () => busWithWings({
     id: 'aqua', name: 'Aqua', kind: 'earth-observation', massKg: 2_934, massBasis: 'at launch', sources: [SOURCE.aqua],

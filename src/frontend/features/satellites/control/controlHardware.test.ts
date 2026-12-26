@@ -105,10 +105,11 @@ describe('steering hardware', () => {
     expect(Math.max(...goes.thrusters.map((thruster) => Math.abs(thruster.positionM[1])))).toBeLessThan(3);
   });
 
-  it('can turn every steered body about any axis without pushing it, but for GOES-N about two of its axes', () => {
+  it('can turn every steered body about any axis without pushing it, but for GOES-N and TDRS about two of their axes', () => {
     // GOES-N's twelve thrusters are published by the way they fire: north, aft, east and west. None fires south or to the
     // Earth, so about its east-west and north-south axes no two of them make a couple, and a turn comes with a push.
-    const pushed: Record<string, readonly number[]> = { 'goes-n': [0, 1] };
+    // The relay satellites on the same bus carry the same set: north, zenith, east and west.
+    const pushed: Record<string, readonly number[]> = { 'goes-n': [0, 1], tdrs: [0, 1] };
     for (const model of allSpacecraftModels()) {
       const hardware = controlHardwareFor(model);
       if (!hardware || hardware.thrusters.length === 0) continue;

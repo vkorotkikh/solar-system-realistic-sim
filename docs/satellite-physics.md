@@ -380,6 +380,7 @@ from where it sits.
 | GOES-R series | 346 | 7 | 28 | 16,280 | 31 | 6 |
 | Hubble Space Telescope | 263 | 1 | 19 | 14,148 | none | 4 |
 | GOES-N series | 220 | 3 | 25 | 13,312 | 13 | 4 |
+| TDRS (Boeing 601) | 241 | 10 | 26 | 12,656 | 13 | 1 gimballed, 1 spare |
 
 - **GOES-R series** (GOES-16 to GOES-19). Body axes as in the GOES-R Series
   Data Book: +X east, +Y south, +Z to the Earth. Published and modelled: 6.13 m
@@ -516,6 +517,50 @@ from where it sits.
   The split between subsystems is representative; only the total is
   published.
 
+- **TDRS** (TDRS-8 to 13, described from the third generation, TDRS-K, L and
+  M). Body axes as in NASA's commissioning paper: +X east, +Y south, +Z to
+  the Earth. Published and modelled: a bus that is a 2.5 m cube, 13.6 m
+  across its two single-access antennas and 21 m across its wings; two 4.6 m
+  mesh dishes on booms east and west, each a Cassegrain with its feed at the
+  hub and an electronics compartment behind it; the multiple-access array on
+  the Earth-facing side, 32 elements that receive and 15 that transmit; a
+  1.8 m dish to the ground station; an omni antenna on a mast toward the
+  Earth and one on the far side; a wing north and a wing south of three
+  panels each, with cells on the outermost panel and a third of the middle
+  one; two fuel, two oxidiser and two helium tanks; a 490 N engine, shut
+  down on station, and twelve 10 N thrusters, four at the corners of the
+  north face, four at the corners of the zenith face and two each on the
+  east and west faces near the centre of mass, under plume shields; a
+  two-axis gimballed momentum wheel with a second in reserve; inertial
+  units, Earth and Sun sensors; one battery; a bus module with the
+  propulsion and a payload module with shelves and heat pipes. Much less is
+  published for this satellite than for the GOES. Representative: every
+  exact place; the tanks' size, taken from GOES-N on the same bus; the wings'
+  breadth; the booms; how the 47 elements are set out; which faces are
+  radiators; the wheel's size and place; the boxes; and the dry mass of
+  1,770 kg, which is the launch mass less the propellant as news reports
+  give them.
+
+  The control physics has one store for the wheel: what it can take up about
+  any axis (10 N·m·s, estimated) at 0.1 N·m. The wheel's standing momentum
+  along the pitch axis is not modelled, nor the solar array offsets the
+  satellite sheds roll and yaw momentum with; thrusters do all the unloading
+  here. As on GOES-N, no thruster fires south or toward the Earth.
+
+  | Subsystem | kg |
+  |---|---|
+  | Structure | 390 |
+  | Propulsion, dry | 135 |
+  | Attitude control | 70 |
+  | Power | 260 |
+  | Thermal | 80 |
+  | Payload: antennas and their electronics | 600 |
+  | Communications | 85 |
+  | Data handling and other electronics | 150 |
+  | Dry total (derived) | 1,770 |
+
+  Nothing in this table is published.
+
 ## Attitude control
 
 Code: [`control/`](../src/frontend/features/satellites/control/).
@@ -587,6 +632,7 @@ and in the panel:
 | Galileo | 8 thrusters of 1 N | wheels, torquers, propellant |
 | GOES-R | 6 reaction wheels of up to 75 N·m·s at the base in two clusters (another NASA paper gives 160); a 450 N engine, ten 22 N thrusters, sixteen of 90 mN on the north, east and west panels, four arcjets of 225 mN on the north; masses | wheel torque (0.4 N·m) and cant; where the 22 N thrusters sit and every cant angle; specific impulses but the arcjets'; propellant left on station; the push east of 0.35 N |
 | GOES-N | 4 reaction wheels of 75 N·m·s and 0.2 N·m outside the aft corners; a 490 N engine and twelve 9.25 N thrusters named by corner post (four fire north, four aft, two east, two west); no magnetic torquers; 1,545.7 kg dry | wheel cant; the height of each thruster on its post; specific impulses; propellant left on station (250 kg) |
+| TDRS | a two-axis gimballed momentum wheel with a spare; a 490 N engine and twelve 10 N thrusters by face; momentum shed by array offsets and thrusters | what the wheel can take up (10 N·m·s) and its torque (0.1 N·m); thruster places and specific impulses; propellant left on station (150 kg) |
 | Suomi NPP, Sentinel-2, Landsat 8 | wheel, torquer and thruster counts, thruster sizes, propellant for the last two | wheel momentum and torque; torquer moments; thruster positions |
 | Meteosat Third Generation, Landsat 7, Sentinel-3, SWOT, TESS, ALOS-2 | the number of reaction wheels; thruster counts and thrusts, except for ALOS-2; propellant for Landsat 7 and Sentinel-3 | wheel momentum and torque, sized to turn the body at half a degree a second; torquer moments; thruster positions |
 | INSAT-3D, NavIC, ICESat-2 | thruster counts and thrusts | the wheels, sized the same way; thruster positions; propellant |

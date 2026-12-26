@@ -40,6 +40,8 @@ export interface MomentumHardware {
   torqueNm: Rated;
   /** For gyros: what the cluster as a whole can hold, where that is published apart from the sum. */
   clusterNms?: Rated;
+  /** What the panel calls one and several, where it is neither a reaction wheel nor a control moment gyro. */
+  called?: readonly [string, string];
 }
 
 export interface ControlHardware {
@@ -80,6 +82,8 @@ const SOURCE = {
   goesR: 'https://www.eoportal.org/satellite-missions/goes-r',
   goesRDataBook: 'https://www.ospo.noaa.gov/resources/documents/GOES-RSeriesDataBook.pdf',
   goesNDataBook: 'https://cimss.ssec.wisc.edu/goes/databooks/148080main_GOES-N_Databook_with_Copyright.pdf',
+  tdrsCommissioning: 'https://ntrs.nasa.gov/citations/20180003337',
+  tdrsEngine: 'https://spaceflight101.com/atlas-v-tdrs-m/tdrs-m/',
   goesRThrusters: 'https://ntrs.nasa.gov/citations/20170004851',
   goesRWheels: 'https://ntrs.nasa.gov/citations/20150023580',
   suomiNpp: 'https://www.eoportal.org/satellite-missions/suomi-npp',
@@ -354,6 +358,24 @@ const BY_MODEL: Record<string, Builder> = {
     thrusters: faceJets(model, 22, 225),
     torquerAm2: estimated(300),
     propellantKg: published(386)
+  }),
+  tdrs: () => ({
+    sources: [SOURCE.tdrsCommissioning, SOURCE.tdrsEngine],
+    basis: 'Published: a two-axis gimballed momentum wheel with a second in reserve; twelve 10 N thrusters, eight near the '
+      + 'corners of the north and zenith faces and two each on the east and west faces near the centre of mass; a 490 N '
+      + 'apogee engine, shut down on station (312 s, from an unofficial page); momentum about roll and yaw shed by '
+      + 'offsetting the solar arrays, and about pitch by thrusters. Estimated: what the wheel can take up about any axis '
+      + '(10 N m s) and its torque (0.1 N m); each thruster\'s exact place and specific impulse (285 s); the propellant '
+      + 'left on station (150 kg). The wheel\'s standing momentum along the pitch axis is not modelled, nor the array '
+      + 'offsets: thrusters do all the unloading here. The thrusters act from where the model draws them.',
+    momentum: {
+      kind: 'gyros', count: 1, called: ['gimballed momentum wheel', 'gimballed momentum wheels'],
+      momentumNms: estimated(10), torqueNm: estimated(0.1)
+    },
+    // Taken from the model's fittings. The two that fire west push it east.
+    thrusters: [],
+    reboostThrustN: published(20),
+    propellantKg: estimated(150)
   }),
   'goes-n': () => ({
     sources: [SOURCE.goesNDataBook, FAMILY_PAGE.goesNKit],
