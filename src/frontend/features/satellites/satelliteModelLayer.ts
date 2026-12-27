@@ -253,7 +253,6 @@ export function createSatelliteModelLayer(system: OrbitalSatelliteSystem): Satel
         const flown = steering.fly(id, model, seed, pose, jd);
         flownNow.add(id);
         mesh.root.visible = true;
-        drawn.set(index, mesh.root);
         mesh.root.position.set(positions[base], positions[base + 1], positions[base + 2]);
         mesh.root.scale.setScalar(toAu);
         basis.makeBasis(x.fromArray(pose.xEcliptic), y.fromArray(pose.yEcliptic), z.fromArray(pose.zEcliptic));
@@ -264,6 +263,7 @@ export function createSatelliteModelLayer(system: OrbitalSatelliteSystem): Satel
           ? driveStatesFor(standInStates, pose, model.distant as SpacecraftModel, deployment) : pose.driveStates);
         mesh.setDetail({ fine: shown.detail === 'fine', open: index === openIndex });
         mesh.setSunlit(pose.illumination >= 0.5);
+        drawn.set(index, mesh.root);
         mesh.setThrusters(flown ? flown.thrusters : null, flown?.thrusterDuty);
         system.setMarkerHidden(index, true);
 
