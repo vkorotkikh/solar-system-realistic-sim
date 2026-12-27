@@ -1,0 +1,87 @@
+// Run after node physics.mjs. Exercise the generated file with the network disabled.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from '@playwright/test';
+
+test('the standalone guide works offline from phone to desktop', async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ offline: true });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('request', request => {
+    if (!request.url().startsWith('file:')) errors.push(request.url());
+  });
+  await page.goto(new URL('./flight-physics.html', import.meta.url).href);
+  const read = id => page.locator('#' + id).textContent();
+  const number = async id => Number((await read(id)).replaceAll(',', ''));
+  const trace = () => page.locator('#nozzle').getAttribute('points');
+  const original = await trace();
+  assert.ok(original);
+  assert.equal(await number('dv'), 6778.36);
+  for (const width of [1440, 940, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 720 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+  }
+  const initial = await number('startMass');
+  for (let i = 1; i <= 3; i++) {
+    await page.click('[data-drop="' + i + '"]');
+    assert.equal(await number('startMass'), initial - 300 * i);
+    assert.equal(await page.getAttribute('#lander' + i, 'opacity'), '.12');
+  }
+  await page.click('[data-g="0"]');
+  assert.equal(await number('dv'), 0);
+  assert.equal(await number('used'), 0);
+  await page.click('[data-g="8"]');
+  await page.fill('#fuel', '0.1');
+  assert.equal(await number('propellant'), 0);
+  assert.match(await read('status'), /Tanks empty after/);
+  assert.notEqual(await trace(), original);
+  await page.fill('#fuel', '0');
+  assert.equal(await number('dv'), 0);
+  await page.click('#reset');
+  assert.equal(await number('startMass'), initial);
+  assert.equal(await trace(), original);
+
+  // Scirocco applies 1 MN on each side of a 150 m arm for ten seconds.
+  assert.equal(await number('pulseForce'), 2000);
+  assert.equal(await number('pulseTorque'), 150);
+  assert.equal(await number('pulseImpulse'), 20000);
+  assert.equal(await number('pulseBaseline'), 62.5);
+  assert.equal(await number('pulseFlow'), 6.25);
+  assert.equal(await number('pulseUsed'), 62.5);
+  assert.equal(await number('pulsePower'), 32);
+  assert.equal(await number('pulseInput'), 33.684);
+  assert.equal(await read('sampleLight'), '47.6%');
+  await page.fill('#sampleRange', '0');
+  assert.equal(await read('sampleLight'), '100.0%');
+  await page.fill('#sampleRange', '3');
+  assert.equal(await read('sampleLight'), '16.0%');
+  assert.equal(await number('pulseEnergy'), 320);
+  await page.selectOption('#pulseAxis', 'Roll');
+  assert.equal(await number('pulseTorque'), 55.5);
+  await page.fill('#pulseFraction', '50');
+  await page.fill('#pulseSeconds', '20');
+  assert.equal(await number('pulseTorque'), 27.75);
+  assert.equal(await number('pulsePower'), 16);
+  assert.equal(await number('pulseEnergy'), 320);
+  assert.equal(await number('pulseUsed'), 62.5);
+  for (const [name, arm] of [['Hyperion', 135], ['Pavonis', 106.15], ['Acheron', 106.15], ['Kite', 13]]) {
+    await page.selectOption('#pulseShip', { label: name });
+    assert.equal(await read('pulseArm'), arm + ' m');
+    assert.match(await read('pulseSummary'), new RegExp(name));
+  }
+  await page.selectOption('#pulseAxis', 'Yaw');
+  assert.equal(await read('pulseArm'), '45.96 m');
+  await page.fill('#pulseFraction', '1');
+  await page.fill('#pulseSeconds', '0.1');
+  assert.ok(await number('pulseUsed') > 0);
+  await page.fill('#pulseFraction', '0');
+  assert.equal(await number('pulseUsed'), 0);
+  assert.equal(await number('pulseEnergy'), 0);
+  await page.click('#pulseReset');
+  assert.equal(await number('pulseTorque'), 150);
+  assert.equal(await number('pulseEnergy'), 320);
+  assert.equal(await trace(), original);
+  assert.deepEqual(errors, []);
+});

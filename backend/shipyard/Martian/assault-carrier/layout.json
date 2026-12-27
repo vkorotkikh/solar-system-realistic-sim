@@ -1,0 +1,15 @@
+{
+  "lengthM": 200,
+  "nozzles": [[18.5, 0], [0, 18.5], [-18.5, 0], [0, -18.5]],
+  "nozzleRadiusM": 7,
+  "driveCaseRadiusM": 9.25,
+  "tankRadiusM": 6.25,
+  "tankAftM": 56,
+  "tankLengthM": 28,
+  "tankAxes": [[9, 8], [-9, 8], [-9, -8], [9, -8]],
+  "dropshipStations": [96, 108, 120],
+  "podStations": [93, 102, 111, 120, 129, 138],
+  "troopDecks": [94, 98, 102, 106, 110, 114, 118, 122],
+  "crewDecks": [150, 154],
+  "berthsPerDeck": 48
+}

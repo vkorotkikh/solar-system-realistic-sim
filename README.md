@@ -492,6 +492,8 @@ with the frontend alone.
 | [Fly Hyperion](http://127.0.0.1:5173/?flight=hyperion) | 563 m | 270,000 t | 15 g | Heavy V3 with boarding, Kite hangar and railgun practice range |
 | [Fly Pavonis](http://127.0.0.1:5173/?flight=pavonis) | 455 m | 142,519 t | 12 g | Battlecruiser with two fixed rails recessed into the bow |
 | [Fly Acheron](http://127.0.0.1:5173/?flight=acheron) | 455 m | 171,023 t | 10 g | Battlecruiser with three twin light railgun turrets and four forward missile tubes in the split bow |
+| [Fly Scirocco](http://127.0.0.1:5173/?flight=scirocco) | 200 m | 26,000 t | 8 g | Assault ship carrying 384 marines, three dropships and twelve breaching pods |
+| [Fly Kite](http://127.0.0.1:5173/?flight=kite) | 65 m | 2,299.4 t | 10 g | Six-person corvette, also carried aboard Hyperion |
 
 Pavonis and Acheron share four drives and [swept wings](backend/shipyard/Martian/battlecruiser-precursor/views/wing-plan.jpg) spanning 140 m.
 Each wing carries four forward-facing launchers and six rotary point-defense cannons, three on each face.
@@ -503,12 +505,12 @@ to the full fleet.
 
 The fleet uses **CO₂ collected from the Martian atmosphere** as propellant.
 Hyperion’s four tanks hold about 162,169 t in total. Pavonis and Acheron
-each carry about 85,600 t. Select **Refill** next to **CO₂ propellant** to
-top up the tanks during flight without resetting the orbit. When the tanks
-run dry, **Refill CO₂** also appears in the bottom flight bar. The ship
-keeps coasting until you command a burn or resume autopilot. The fusion
-reactors use deuterium extracted from water. The simulation omits reactor
-fuel consumption.
+each carry about 85,600 t. Scirocco carries about 13,744 t and Kite carries 200 t.
+Select **Refill** next to **CO₂ propellant** to top up the tanks during flight
+without resetting the orbit. When the tanks run dry, **Refill CO₂** also appears
+in the bottom flight bar. The ship keeps coasting until you command a burn or
+resume autopilot. The fusion reactors use deuterium extracted from water. The
+simulation omits reactor fuel consumption.
 
 **Inspect the ships.** Choose a ship under **3D cutaways** in the fleet list,
 or use **3D explorer** and **Cutaway** during flight. Each opens a new tab.
@@ -517,6 +519,15 @@ or [Acheron](backend/shipyard/Martian/battlecruiser-precursor/index.html#acheron
 cutaway, move the **Longitudinal** slice across the hull or select **Crew decks**
 to see a furnished **Transverse** section. The [precursor shipyard](backend/shipyard/Martian/battlecruiser-precursor/README.md)
 includes an offline viewer and a same-scale comparison with Hyperion.
+
+The [Scirocco shipyard](backend/shipyard/Martian/assault-carrier/README.md)
+includes a [gallery](backend/shipyard/Martian/assault-carrier/gallery.html),
+a [flight physics calculator](backend/shipyard/Martian/assault-carrier/flight-physics.html)
+and 16 exterior views. Try **Dropships → Separate dropships** to expose the docking
+collars or **Cutaway → Troop decks** to inspect a 48-seat deck.
+In [Kite](backend/shipyard/Martian/battlecruiser-heavy-v3/index.html#kite),
+toggle **Show hull** to see the interior. These are fictional flight models.
+Kite's estimated tank load and crew are included in its 2,500 t launch mass.
 
 **Try the railguns.** Open **Railgun practice range** while flying Hyperion or select
 **Range** in the [offline shipyard](backend/shipyard/Martian/battlecruiser-heavy-v3/index.html).
@@ -592,7 +603,21 @@ Hyperion, **Close doors** and **Refill bay**. **Follow ship** restores the norma
 clock speed. **Orbit map** shows both tracks. Steering and thrust control Hyperion.
 **Reset orbit** starts over with Kite docked.
 
+#### Launch a Scirocco dropship
+
+Open [Scirocco’s ventral bays](http://127.0.0.1:5173/?flight=scirocco&view=dropships)
+or press **Dropships** in flight. Disengage autopilot, cut thrust and finish the turn.
+Choose a bay and launch. **Follow dropship** tracks that boat. **View bays** returns
+to the cradles. Each release takes 300 t off the carrier and changes its balance.
+Steering and thrust unlock once the boat is clear, at least ten simulation seconds
+after release. **Reset orbit** restores the original three boats.
+
 #### Board the ship
+
+Use **Board Scirocco** or [enter the bridge](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=2).
+Choose a floor from the [deck stack](http://127.0.0.1:5173/?flight=scirocco&aboard=stack&deck=11),
+then **Deck plan** or **Walk**. The bridge displays the current acceleration,
+propellant and docked boats. Try **Burn 0.38 g** to settle on the deck and **Cut thrust** to drift.
 
 Select **Board Hyperion · Decks & hangar** during flight. In **Deck stack**, select a floor, then choose **Deck plan** to see its layout or **Walk** to enter it. The links below start a new flight in the indicated view.
 
@@ -602,7 +627,7 @@ Select **Board Hyperion · Decks & hangar** during flight. In **Deck stack**, se
 | [Intelligence gallery](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=14) | Follow the bridge to the balcony and turn left to look down into the hall. |
 | [Gunnery and GNC](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=15) | Turn right at the first crossing for Gunnery or the second for guidance, navigation and control. The two hatch buttons take you directly to the doors. |
 | [Command deck](http://127.0.0.1:5173/?flight=hyperion&aboard=deck&deck=16) | Enter sector A, walk through the combat information center (CIC) and take either side catwalk back from the rear hatch. |
-| [Medical and triage](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=17) | Explore triage in sector A on the first circular deck below the hall. |
+| [Medical and triage](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=17) | Explore triage in sector A on the first octagonal deck below the hall. |
 | [EVA suit lockers](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=32) | Drag to look and use WASD to move. Try drifting, then burn at 0.38 g to feel down toward the engines. Space jumps or pulls up. C pulls down. Walk uses real time. |
 | [Rear hangar](http://127.0.0.1:5173/?flight=hyperion&aboard=hangar) | Inspect all 12 service levels or operate the doors, clamps and launch from inside. |
 | [Catwalk](http://127.0.0.1:5173/?flight=hyperion&aboard=catwalk) | Look across the level boarding bridge from gallery 08 to Kite’s airlock on Deck 03. |

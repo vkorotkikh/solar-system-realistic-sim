@@ -229,3 +229,30 @@ test('inspect the bow and rail PDCs and restore both original layouts offline', 
   await expect(page.locator('#pdc-close')).toBeHidden();
   expect(errors).toEqual([]);
 });
+
+test('inspect the pressure hull and peel back the protected command levels', async ({ page }) => {
+  test.skip(test.info().project.name !== 'chromium', 'Uses the WebGL shipyard');
+  await page.context().setOffline(true);
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const file = resolve('backend/shipyard/Martian/battlecruiser-heavy-v3/index.html');
+  await page.goto(pathToFileURL(file).href + '#command');
+  const directory = page.locator('#schedule');
+  const view = (name: string) => page.locator('[data-view="' + name + '"]');
+  await expect(directory).toHaveValue('14');
+  await expect(view('command')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#next').click();
+  await expect(directory).toHaveValue('15');
+  await page.locator('#next').click();
+  await expect(page.locator('#drawing')).toHaveAttribute('href', 'plans/deck-16.svg');
+  await view('cic').click();
+  await expect(page.locator('#detail')).toContainText('through aisle');
+  await directory.selectOption('17');
+  await expect(view('plan')).toHaveAttribute('aria-pressed', 'true');
+  await view('stack').click();
+  await expect(page.locator('#detail')).toContainText('44 m across flats');
+  await expect(directory.locator('option')).toHaveCount(32);
+  await view('exterior').click();
+  await expect(directory).toBeHidden();
+  expect(errors).toEqual([]);
+});

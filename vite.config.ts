@@ -16,7 +16,7 @@ export default defineConfig({
     ],
   },
   plugins: [earthTerrainRoute(), {
-    name: 'arsia-shipyard',
+    name: 'martian-shipyards',
     apply: 'build',
     // Keep the offline pages together. Their links work in the production
     // viewer, in Vite development and directly from the shipyard directory.
@@ -29,6 +29,11 @@ export default defineConfig({
         ...plans.map(name => 'plans/' + name),
       ]) {
         this.emitFile({ type: 'asset', fileName: 'shipyard/arsia/' + file, source: readFileSync(new URL(file, yard)) });
+      }
+      const carrier = new URL('./backend/shipyard/Martian/assault-carrier/', import.meta.url);
+      const views = readdirSync(new URL('views/', carrier)).filter(name => name.endsWith('.jpg'));
+      for (const file of ['index.html', 'flight-physics.html', 'gallery.html', ...views.map(name => 'views/' + name)]) {
+        this.emitFile({ type: 'asset', fileName: 'shipyard/scirocco/' + file, source: readFileSync(new URL(file, carrier)) });
       }
     },
   }],

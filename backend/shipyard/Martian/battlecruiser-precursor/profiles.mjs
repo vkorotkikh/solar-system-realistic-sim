@@ -1,7 +1,25 @@
-// node profiles.mjs — render the flight selector from the shipyard models.
+// node profiles.mjs — render the three battlecruisers at the same scale.
+// node profiles.mjs kite scirocco — render any subset by asset ID.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 import { buildSync } from 'esbuild';
+
+const battlecruisers = ['arsia', 'pavonis', 'ascraeus'];
+const files = {
+  arsia: '../battlecruiser-heavy-v3/models/battlecruiser-heavy-v3.glb',
+  kite: '../battlecruiser-heavy-v3/models/kite-corvette.glb',
+  scirocco: '../assault-carrier/scirocco.glb',
+};
+const selected = process.argv.length > 2 ? process.argv.slice(2) : battlecruisers;
+const sources = {};
+for (const id of selected) {
+  // All three battlecruisers contribute to the same framing, even when
+  // writing just one. Pavonis and Acheron are built in the browser.
+  const key = battlecruisers.includes(id) ? 'arsia' : id;
+  if (!Object.hasOwn(files, key)) throw Error('Unknown fleet asset ' + id);
+  const model = new URL(files[key], import.meta.url);
+  sources[key] ??= 'data:model/gltf-binary;base64,' + readFileSync(model, 'base64');
+}
 
 const bundle = buildSync({
   stdin: {
@@ -10,27 +28,37 @@ const bundle = buildSync({
       export * as T from 'three';
       export { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
       export { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-      export { makePavonis, makeAcheron, panelled } from './model.mjs';
+      export { makePavonis, makeAcheron } from './model.mjs';
       export { surfaceTextures } from '../battlecruiser-heavy-v3/armour.mjs';
     `,
   },
   bundle: true, write: false, globalName: 'shipyard', format: 'iife',
 }).outputFiles[0].text;
 
-async function profiles(arsiaURL) {
-  const { T, GLTFLoader, RoomEnvironment, makePavonis, makeAcheron, panelled, surfaceTextures } = shipyard;
-  const { scene: arsia } = await new GLTFLoader().loadAsync(arsiaURL);
-  arsia.rotation.x = Math.PI / 2; // Undo the bow-up glTF export.
-  const ships = { arsia, pavonis: makePavonis(), ascraeus: makeAcheron() };
+async function profiles({ sources, selected, battlecruisers }) {
+  const { T, GLTFLoader, RoomEnvironment, makePavonis, makeAcheron, surfaceTextures } = shipyard;
+  const loader = new GLTFLoader();
+  const ships = {};
+  for (const [name, url] of Object.entries(sources)) {
+    const { scene } = await loader.loadAsync(url);
+    scene.rotation.x = Math.PI / 2; // Undo the bow-up glTF export.
+    ships[name] = scene;
+  }
+  if (ships.arsia) Object.assign(ships, { pavonis: makePavonis(), ascraeus: makeAcheron() });
   const maps = surfaceTextures();
 
   // Look down from the port bow to separate the wings and keep the stepped
-  // gun mounts above the silhouette. Fit all three hulls at one metre scale.
+  // gun mounts above the silhouette. Frame each non-battlecruiser separately
+  // so the 65 m Kite stays legible even in the small Switch ship button.
   const width = 480, height = 180, deg = Math.PI / 180;
+  let sharedScale = Infinity;
   const models = Object.entries(ships).map(([name, ship]) => {
+    // Hyperion embeds its maps and Kite uses vertex colours. The remaining
+    // hulls carry UVs only on panels that take the shipyard's armour maps.
+    const plated = name !== 'arsia' && name !== 'kite';
     ship.traverse(mesh => {
       if (!mesh.isMesh) return;
-      if (ship !== arsia && panelled.includes(mesh.material.name)) Object.assign(mesh.material, maps);
+      if (plated && mesh.geometry.hasAttribute('uv')) Object.assign(mesh.material, maps);
       mesh.castShadow = mesh.receiveShadow = true;
     });
     const frame = new T.Group();
@@ -40,12 +68,11 @@ async function profiles(arsiaURL) {
     const bounds = new T.Box3().setFromObject(frame, true);
     frame.position.sub(bounds.getCenter(new T.Vector3()));
     const { x, y } = bounds.getSize(new T.Vector3());
-    return { name, frame, scale: Math.min((width - 8) / x, (height - 8) / y) };
+    const shared = battlecruisers.includes(name);
+    const scale = Math.min((shared ? width - 8 : 350) / x, (height - 8) / y);
+    if (shared) sharedScale = Math.min(sharedScale, scale);
+    return { name, frame, shared, scale };
   });
-  const scale = Math.min(...models.map(model => model.scale));
-  const halfW = width / (2 * scale), halfH = height / (2 * scale);
-  const camera = new T.OrthographicCamera(-halfW, halfW, halfH, -halfH, 1, 1200);
-  camera.position.z = 600;
 
   const renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
   renderer.setSize(width * 4, height * 4);
@@ -75,7 +102,12 @@ async function profiles(arsiaURL) {
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingQuality = 'high';
   const images = {};
-  for (const { name, frame } of models) {
+  for (const { name, frame, shared, scale } of models) {
+    if (!selected.includes(name)) continue;
+    const fit = shared ? sharedScale : scale;
+    const halfW = width / (2 * fit), halfH = height / (2 * fit);
+    const camera = new T.OrthographicCamera(-halfW, halfW, halfH, -halfH, 1, 1200);
+    camera.position.z = 600;
     scene.add(frame);
     renderer.render(scene, camera);
     ctx.clearRect(0, 0, width, height);
@@ -86,7 +118,6 @@ async function profiles(arsiaURL) {
   return images;
 }
 
-const model = new URL('../battlecruiser-heavy-v3/models/battlecruiser-heavy-v3.glb', import.meta.url);
 const output = new URL('../../../../src/frontend/features/flight/', import.meta.url);
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_BINARY, args: ['--enable-unsafe-swiftshader'],
@@ -94,7 +125,7 @@ const browser = await chromium.launch({
 try {
   const page = await browser.newPage({ offline: true });
   await page.addScriptTag({ content: bundle });
-  const shots = await page.evaluate(profiles, 'data:model/gltf-binary;base64,' + readFileSync(model, 'base64'));
+  const shots = await page.evaluate(profiles, { sources, selected, battlecruisers });
   for (const [name, data] of Object.entries(shots)) {
     if (!data.startsWith('data:image/webp;base64,')) throw Error('WebP encoding failed');
     writeFileSync(new URL(name + '.webp', output), Buffer.from(data.split(',')[1], 'base64'));

@@ -12,12 +12,20 @@ import { approachY, commandOffset, isCommandDeck } from './commandLayout';
 
 type Deck = { number: number; floor_m: number; use: string; kind: string };
 const pitch = 3.5, halfHeight = 56, cut = Math.PI / 8;
+const innerFlat = 22, skin = innerFlat + .03, cutEdge = innerFlat / Math.cos(cut);
 const black = 0x10151d, carbon = 0x232e39, basalt = 0x414d5c, steel = 0x788b9d;
 const titanium = 0xb6c4cc, bone = 0xe5e1d7, oxide = 0xe96020, copper = 0x9f5232;
 const zones: Record<string, number> = {
   ops: 0x5f9faf, cabins: 0x83aa98, mess: 0xdaba78,
   medical: 0xb497ba, plant: 0xdd9952, stores: 0xb58161,
 };
+
+// The section's X axis joins opposite corners. The closest flat has its
+// normal 22.5° from the larger of the two local coordinates.
+function apothem(x: number, y: number) {
+  const a = Math.abs(x), b = Math.abs(y);
+  return Math.max(a,b)*Math.cos(cut) + Math.min(a,b)*Math.sin(cut);
+}
 
 // Each frame places parts in metres along a sector's radial, tangential and thrust axes.
 type Part = { matrix: Matrix4; color: number };
@@ -54,7 +62,7 @@ function fittings() {
       parts.forEach(({matrix, color}, i) => {
         mesh.setMatrixAt(i, matrix);
         const x = matrix.elements[12], y = matrix.elements[13];
-        const interior = Math.hypot(x,y) < 22;
+        const interior = apothem(x,y) < innerFlat;
         const exposure = interior && lit ? 3 / (3 + Math.max(y, 0)) : 1;
         mesh.setColorAt(i, tint.setHex(color).multiplyScalar(exposure));
       });
@@ -186,6 +194,11 @@ function commandPods(root: Group, frame: Frame) {
       box(titanium, x, aisle+(half+1)/2, 1.36, .24, half-1, 2.4);
       if (x > mid && pod !== cic) {
         box(titanium, x, aisle+.5, 1.36, .24, 1, 2.4);
+      } else if (pod === cic) {
+        const sign = x > mid ? 1 : -1;
+        box(oxide, x+sign*.36, 1.38, 1.33, .48, .76, 2.34);
+        box(titanium, x+sign*.36, 3.16, 1.38, .32, 2.8, 2.36);
+        light(ice, x+sign*.62, 1.08, 1.29, .04, .08, 1.9);
       } else light(ice, x, aisle+1, 1.33, .26, .07, 2.34);
       box(basalt, x, aisle+half*.4, 2.88, .24, half*.8, .64);
       box(red, x, aisle+.04, 2.87, .26, .09, .35);
@@ -211,6 +224,10 @@ function commandPods(root: Group, frame: Frame) {
       box(carbon, x, y-.44, 1.17, .62, .08, .82);
     }
     if (pod === cic) {
+      box(carbon, mid, 4.645, 1.44, length, .09, 2.48);
+      for (let i = 0; i < 4; i++) {
+        box(titanium, front+(i+.5)*length/4, 4.765, 1.44, 2.4, .15, 2.4);
+      }
       box(basalt, 17, 1.44, .6, 2.3, .75, .88);
       box(black, 17, 1.44, 1.09, 2.47, .89, .12);
       light(ice, 17, 1.44, 1.16, 2.25, .75, .04);
@@ -346,21 +363,22 @@ function panel(frame: Frame, level: number, number: number, tint: number, zoneEn
   box(black, -27.88, -.52, 1.75, .95, .25, pitch);
   light(tint, -27.88, -.68, zoneEnd ? 2 : 1.75, .66, .1, zoneEnd ? 3 : pitch);
   if (zoneEnd) {
-    box(carbon, -24.85, -.47, .34, 5.33, .21, .68);
-    for (const x of [-26.8, -24, -22.8]) box(steel, x, -.62, .34, .52, .18, .68);
-    light(tint, -25.54, -.61, .34, 1.3, .18, .27);
+    box(carbon, -26.28, -.47, .34, 2.23, .21, .68);
+    for (const x of [-27.11, -26.58, -25.42]) box(steel, x, -.62, .34, .3, .18, .68);
+    light(tint, -25.99, -.61, .34, .59, .18, .27);
   }
-  box(steel, 24.82, .37, 1.75, 4.88, 1.05, 3.44);
-  box(black, 24.82, -.21, 1.75, 4.64, .14, 3.24);
-  light(tint, 22.73, -.3, 1.75, .23, .05, 2.97);
+  // Keep the directory outside the command belt even at its 25.07 m corners.
+  box(steel, 26.42, .37, 1.75, 2.5, 1.05, 3.44);
+  box(black, 26.42, -.21, 1.75, 2.36, .14, 3.24);
+  light(tint, 25.39, -.3, 1.75, .14, .05, 2.97);
   const digits = ['abcdef', 'bc', 'abdeg', 'abcdg', 'bcfg', 'acdfg', 'acdefg', 'abc', 'abcdefg', 'abcdfg'];
   for (const [i, digit] of String(number).padStart(2, '0').split('').entries()) {
-    const x = 24.12 + i*1.68, segments = digits[Number(digit)];
+    const x = 26.01 + i*1.05, segments = digits[Number(digit)];
     for (const [key, z] of [['a', 2.72], ['g', 1.75], ['d', .78]] as const) {
-      if (segments.includes(key)) light(0xe6f5f5, x, -.32, z, 1.27, .06, .29);
+      if (segments.includes(key)) light(0xe6f5f5, x, -.32, z, .86, .06, .25);
     }
-    for (const [key, dx, z] of [['f', -.49, 2.23], ['b', .49, 2.23], ['e', -.49, 1.27], ['c', .49, 1.27]] as const) {
-      if (segments.includes(key)) light(0xe6f5f5, x+dx, -.32, z, .29, .06, .8);
+    for (const [key, dx, z] of [['f', -.32, 2.23], ['b', .32, 2.23], ['e', -.32, 1.27], ['c', .32, 1.27]] as const) {
+      if (segments.includes(key)) light(0xe6f5f5, x+dx, -.32, z, .22, .06, .8);
     }
   }
   if (isCommandDeck(number)) return;
@@ -368,14 +386,104 @@ function panel(frame: Frame, level: number, number: number, tint: number, zoneEn
     // Shaft indexing lamps and the exposed service raceway at the edge of each deck.
     box(black, sign*3.17, -.25, 1.75, .48, .09, 1.03);
     light(tint, sign*3.17, -.32, 1.75, .22, .06, .69);
-    box(titanium, sign*12.7, .04, .08, 18.6, .08, .16);
+    const edge = cutEdge - .08*Math.tan(cut);
+    box(titanium, sign*(3.4+edge)/2, .04, .08, edge-3.4, .08, .16);
     const ceiling = number === 17 && sign > 0 ? pitch-.5 : pitch;
-    box(carbon, sign*12.7, .21, ceiling-.22, 18.6, .48, .44);
-    box(tint, sign*12.7, -.04, ceiling-.22, 18.6, .05, .21);
-    for (const r of [5, 9.8, 16.6, 21]) {
+    const end = cutEdge - .45*Math.tan(cut);
+    box(carbon, sign*(3.4+end)/2, .21, ceiling-.22, end-3.4, .48, .44);
+    box(tint, sign*(3.4+end)/2, -.04, ceiling-.22, end-3.4, .05, .21);
+    for (const r of [5, 9.8, 16.6, 21/Math.cos(cut)]) {
       light(0xffedd6, sign*r, .04, ceiling-.5, r > 6 && r < 20 ? 2.9 : 1.3, .25, .12);
     }
   }
+}
+
+// The cut follows opposite corners. A command plan keeps all eight flats
+// and just the selected row, using the same dimensions as the cutaway.
+function pressureVessel(deck?: number) {
+  const parts: BufferGeometry[] = [];
+  const fullRing = deck !== undefined;
+  const first = fullRing ? 16-deck : 0, last = fullRing ? first : 2;
+  const bottom = first*pitch, top = (last+1)*pitch;
+  function corners(flat: number) {
+    const r = flat / Math.cos(cut);
+    return Array.from({length: fullRing ? 8 : 5}, (_, i) => new Vector2(r*Math.cos(i*2*cut), r*Math.sin(i*2*cut)));
+  }
+  function paint(geometry: BufferGeometry, color: number) {
+    const colors = new Float32Array(geometry.attributes.position.count * 3);
+    const tint = new Color(color);
+    for (let i = 0; i < colors.length; i += 3) tint.toArray(colors, i);
+    geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
+    parts.push(geometry);
+  }
+  function plate(shape: Shape, z: number, height: number, color: number) {
+    paint(new ExtrudeGeometry(shape, {depth: height, bevelEnabled: false, curveSegments: 16}).translate(0,0,z), color);
+  }
+  function band(inner: number, outer: number, z: number, height: number, color: number) {
+    const rim = corners(outer), bore = corners(inner).reverse();
+    const shape = new Shape(fullRing ? rim : [...rim, ...bore]);
+    if (fullRing) shape.holes.push(new Shape(bore));
+    plate(shape, z, height, color);
+  }
+  if (fullRing) {
+    band(innerFlat, skin, bottom, pitch, steel);
+    // The armoured square is isolated from the outer skin by service bays.
+    // Cut the apron around both lift wells as well as the command rooms.
+    const inShipAxes = (x: number, y: number) => new Vector2(x,y).rotateAround(new Vector2(), cut);
+    const apron = new Shape(corners(innerFlat));
+    const outline = [
+      [-15.4,-15.4], [-5.955,-15.4], [-5.955,-18.7], [-2.855,-18.7], [-2.855,-15.4], [15.4,-15.4],
+      [15.4,15.4], [-2.855,15.4], [-2.855,18.7], [-5.955,18.7], [-5.955,15.4], [-15.4,15.4],
+    ];
+    apron.holes.push(new Shape(outline.reverse().map(([x,y]) => inShipAxes(x,y))));
+    plate(apron, bottom, .16, carbon);
+    for (let face = 0; face < 4; face++) {
+      for (const y of [-8, -2, 2, 8]) {
+        const shape = new Shape([[15.4,y-.11], [22,y-.11], [22,y+.11], [15.4,y+.11]]
+          .map(([x,v]) => inShipAxes(x,v).rotateAround(new Vector2(), face*Math.PI/2)));
+        plate(shape, bottom+.16, pitch-.16, basalt);
+      }
+    }
+  } else {
+    band(innerFlat, skin, -halfHeight, 2*halfHeight, steel);
+    for (const z of [-halfHeight-.04, halfHeight]) plate(new Shape(corners(skin)), z, .04, steel);
+    // Close the circular lift trunk flush with the D13 floor.
+    const cap = new Shape();
+    cap.absarc(0, 0, 3.4, 0, Math.PI, false);
+    plate(cap, 3*pitch, .16, carbon);
+  }
+
+  // Continuous laminate behind three rows of replaceable strike plates.
+  band(22.04, 22.35, bottom, top-bottom, carbon);
+  band(22.35, 22.88, bottom, top-bottom, basalt);
+  if (first === 0) band(22.88, 23.16, 0, .36, oxide);
+  if (last === 2) band(22.88, 23.16, top-.36, .36, oxide);
+  // Match the shipyard's clipped corners and 70 mm expansion seams.
+  const span = 22.88*Math.tan(cut), w = span/4-.035;
+  for (let row = first; row <= last; row++) {
+    const lo = Math.max(row*pitch, .36) + .035;
+    const hi = Math.min((row+1)*pitch, 3*pitch-.36) - .035;
+    const profile = [[-w+.3, lo], [w-.3, lo], [w, lo+.3], [w, hi-.3],
+      [w-.3, hi], [-w+.3, hi], [-w, hi-.3], [-w, lo+.3]];
+    const shape = new Shape(profile.map(([y,z]) => new Vector2(y,z)));
+    const panel = new ExtrudeGeometry(shape, {depth: .22, bevelEnabled: false}).rotateX(Math.PI/2).rotateZ(Math.PI/2);
+    for (let face = 0; face < (fullRing ? 8 : 4); face++) {
+      for (let col = 0; col < 4; col++) {
+        paint(panel.clone().translate(22.88, (col-1.5)*span/2, 0).rotateZ((2*face+1)*cut), titanium);
+      }
+    }
+  }
+  const geometry = mergeGeometries(parts);
+  // Plans use ship axes and measure height from the top of the deck slab.
+  if (fullRing) geometry.rotateZ(-cut).translate(0,0,-bottom-.16);
+  const hull = new Mesh(geometry, new MeshStandardMaterial({vertexColors: true, metalness: .24, roughness: .61}));
+  hull.name = 'Pressure vessel';
+  return hull;
+}
+
+export function commandPressureSlice(number: number) {
+  if (!isCommandDeck(number)) throw new RangeError('Command pressure slices cover decks 14 to 16');
+  return pressureVessel(number);
 }
 
 // Half of the octagonal tower in the frame of the longitudinal cut.
@@ -389,18 +497,11 @@ function tower(root: Group, frame: Frame) {
   const wall = new Shape([...outline(28), ...outline(25.6).reverse()]);
   const shell = new ExtrudeGeometry(wall, {depth: 112, bevelEnabled: false}).translate(0, 0, -56);
   root.add(new Mesh(shell, new MeshStandardMaterial({color: basalt, metalness: .3, roughness: .63})));
-  const vessel = new CylinderGeometry(22.03, 22.03, 112, 32, 1, true, Math.PI/2, Math.PI);
-  // Close the upper trunk with a matching semicircle flush with the annular D13 floor.
-  const cap = new CylinderGeometry(3.4, 3.4, .16, 32, 1, false, Math.PI/2, Math.PI)
-    .translate(0, 3*pitch+.08, 0);
-  const pressureHull = new Mesh(mergeGeometries([vessel, cap]).rotateX(Math.PI/2),
-    new MeshStandardMaterial({color: carbon, side: DoubleSide}));
-  pressureHull.name = 'Pressure vessel';
-  root.add(pressureHull);
+  root.add(pressureVessel());
 
   // Armour, longerons and strap ties on the uncut side.
   for (let i = 1; i <= 4; i++) {
-    const {box, light} = frame(0, i*Math.PI/4 - cut);
+    const {box, light, pipe} = frame(0, i*Math.PI/4 - cut);
     const corner = i % 2 === 1;
     const r = corner ? 29.7 : 28, width = corner ? 19.6 : 23.4;
     for (let z = -49; z < 56; z += 14) {
@@ -418,38 +519,33 @@ function tower(root: Group, frame: Frame) {
       box(carbon, r+1.17, 0, z, .43, 11.24, .73);
       light(0xffce86, r+1.4, 0, z, .07, 1.42, .19);
     }
-  }
 
-  // Anchor the pressure vessel to the armour at the ends and every four decks.
-  for (let i = 1; i < 8; i++) {
-    const {box, pipe} = frame(0, i*cut);
-    // Stop at the first flat or chamfer of the 25.6 m half-width inner octagon.
-    const angle = (i+1)*cut;
-    const x = Math.abs(Math.cos(angle)), y = Math.abs(Math.sin(angle));
-    const depth = Math.min(25.6 / Math.max(x,y), 38.4 / (x+y)) - 22;
-    pipe(i % 2 ? copper : steel, 23.42, 0, 0, 1.86, 1.86, 112);
-    for (let z = -56; z <= 56; z += 14) {
-      const centreZ = Math.max(-55.5, Math.min(55.5, z));
-      box(basalt, 22+depth/2, 0, centreZ, depth, 4.7, .96);
-      for (const side of [-1, 1]) box(steel, 22+depth/2, side*1.8, centreZ, depth, .5, .98);
+    // Run the service lines over flats, away from the projecting corners.
+    // Paired struts flank each line, with the middle pair just below D16.
+    const depth = (corner ? 38.4/Math.SQRT2 : 25.6) - skin;
+    for (const y of [-4, 4]) {
+      pipe(corner ? copper : steel, 24.38, y, 0, 1.86, 1.86, 112);
+      for (let z = -56; z <= 56; z += 14) {
+        const centreZ = z === 0 ? -.5 : Math.max(-55.5, Math.min(55.5, z));
+        for (const side of [-1, 1]) box(steel, skin+depth/2, y+side*1.28, centreZ, depth, .56, .98);
+      }
     }
   }
 
   const {box, pipe} = frame();
   // Exposed service risers opposite the illuminated deck directory.
-  box(black, -25, 1.22, 0, 5.8, .4, 112);
-  for (const x of [-26.8, -25.54, -24, -22.8]) {
-    const d = x === -25.54 ? 1.5 : .77;
-    pipe(x === -25.54 ? oxide : titanium, x, .43, 0, d, d, 112);
-    for (let z = -52.5; z < 56; z += 7) pipe(carbon, x, .43, z, d+.16, d+.16, .53);
+  box(black, -26.28, .83, 0, 2.23, .24, 112);
+  for (const x of [-27.11, -26.58, -25.99, -25.42]) {
+    const d = x === -25.99 ? .56 : .34;
+    pipe(x === -25.99 ? oxide : titanium, x, .32, 0, d, d, 112);
+    for (let z = -52.5; z < 56; z += 7) pipe(carbon, x, .32, z, d+.1, d+.1, .53);
   }
   for (const side of [-1, 1]) {
-    box(titanium, side*22.015, .03, 0, .03, .06, 112);
-    box(carbon, side*28.93, .33, 0, 2.74, .83, 112);
+    box(carbon, side*29.13, .33, 0, 2.34, .83, 112);
     box(steel, side*29.01, -.16, 0, 1.8, .27, 112);
     box(oxide, side*29.51, -.36, 0, .59, .23, 112);
     for (let z = -55.5; z < 56; z += 7) {
-      box(black, side*28.93, -.48, z, 2.74, .49, .92);
+      box(black, side*29.13, -.48, z, 2.34, .49, .92);
       box(titanium, side*28.93, -.74, z, 1.48, .1, .34);
     }
   }
@@ -487,8 +583,8 @@ function plates(decks: Deck[], centre: number) {
   // Step up onto the ring aisles and trace their inner edges in brass.
   const brass = 0xd5934b;
   const profile = [
-    [3.4, 0, black], [22, 0, carbon], [22, .16, steel], [21.78, .16, steel],
-    [21.78, .175, carbon], [20.55, .175, carbon], [20.53, .18, brass], [20.4, .18, brass],
+    [3.4, 0, black], [innerFlat, 0, carbon], [innerFlat, .16, steel], [21.78, .16, steel],
+    [21.78, .175, carbon], [20.53, .175, carbon], [20.53, .18, brass], [20.4, .18, brass],
     [20.4, .16, basalt], [13.25, .16, steel], [5.65, .16, basalt], [5.65, .175, carbon],
     [5.56, .18, brass], [5.46, .18, brass], [5.44, .175, carbon], [4.1, .175, carbon],
     [4.1, .16, steel], [3.4, .16, steel], [3.4, 0, carbon],
@@ -499,8 +595,14 @@ function plates(decks: Deck[], centre: number) {
   const colors = new Float32Array(positions.count*3);
   const tint = new Color();
   for (let i = 0; i < positions.count; i++) {
-    const y = positions.getY(i);
-    tint.setHex(profile[i % profile.length][2]).multiplyScalar(3 / (3 + y)).toArray(colors, i*3);
+    const [r,,color] = profile[i % profile.length];
+    // Project the outer aisle and its marking onto the flats, leaving the
+    // trunk and central lobby round. Every eighth slice is a corner.
+    if (r >= 20.4) {
+      const x = positions.getX(i), y = positions.getY(i), scale = r / apothem(x,y);
+      positions.setXY(i, x*scale, y*scale);
+    }
+    tint.setHex(color).multiplyScalar(3 / (3 + positions.getY(i))).toArray(colors, i*3);
   }
   shape.setAttribute('color', new Float32BufferAttribute(colors, 3));
   const mesh = new InstancedMesh(shape, new MeshStandardMaterial({vertexColors: true, flatShading: true}), decks.length);
@@ -533,7 +635,8 @@ export function createStack(decks: Deck[]) {
       const angle = i*Math.PI/4;
       sector(frame, level, i, deck, tint);
       const height = deck.number === 17 && i < 3 ? 2.84 : 3.34;
-      if (i) frame(level, angle).box(steel, 13.45, 0, .16+height/2, 13.5, .16, height);
+      const wallEnd = 20.2 / Math.cos(cut);
+      if (i) frame(level, angle).box(steel, (6.7+wallEnd)/2, 0, .16+height/2, wallEnd-6.7, .16, height);
     }
   }
   build(section);

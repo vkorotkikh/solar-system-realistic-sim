@@ -5,7 +5,7 @@ import {
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { arsia } from '../vehicles';
-import { front, landing, lobby, rear } from './cic';
+import { cheek, endPlate, front, landing, lobby, rear } from './cic';
 import { commandOffset } from './commandLayout';
 import type { Obstacle } from './crew';
 import { roomSpawn } from './squareRooms';
@@ -16,7 +16,18 @@ const oxide = 0xa3402b, ice = 0xc4edfc, amber = 0xff733c, sides = [-1, 1];
 // D16 in the same local metres as the pod and lift lobby. Ship +Y points up.
 function deckChart(ctx: CanvasRenderingContext2D, [white, gold, red, peach]: string[]) {
   const wall = '#7ba1ae';
-  ctx.scale(9.4, 9.4);
+  ctx.scale(6.25, 6.25);
+  // Centre the belt on the ship axis before switching to lobby coordinates.
+  ctx.beginPath();
+  const radius = 22.57 / Math.cos(Math.PI / 8);
+  for (let i = 0; i < 8; i++) {
+    const a = (i + .5) * Math.PI / 4;
+    ctx.lineTo(radius * Math.cos(a), radius * Math.sin(a));
+  }
+  ctx.closePath();
+  ctx.strokeStyle = red;
+  ctx.lineWidth = 1.06;
+  ctx.stroke();
   ctx.translate(commandOffset, 0);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -39,13 +50,13 @@ function deckChart(ctx: CanvasRenderingContext2D, [white, gold, red, peach]: str
   // Signed widths put each hatch on the lobby side of the room.
   for (let i = 2; i <= 6; i++) room(i, 2.25, -8.95, 6.1, i === 4 ? gold : wall);
   for (const i of [1, 7]) room(i, lobby, 24.1 - lobby, 3.75, wall);
-  room(0, front, rear - front, 9.2, white);
+  room(0, front - endPlate, rear - front + 2 * endPlate, 2 * cheek, white);
   ctx.strokeRect(landing, -6.9, 23.75 - landing, 13.8);
   ctx.strokeRect(lobby, -1.1, landing - lobby, 2.2);
-  for (const x of [lobby, rear]) ctx.fillRect(x - .24, -1, .48, 2);
+  for (const x of [lobby, rear + endPlate]) ctx.fillRect(x - .24, -1, .48, 2);
   for (const s of sides) {
     ctx.fillStyle = s > 0 ? red : peach;
-    ctx.fillRect(2.75, -s * 14.4 - .7, 3.09, 1.4);
+    ctx.fillRect(2.745, -s * 17.05 - 1.65, 3.1, 3.3);
   }
 }
 

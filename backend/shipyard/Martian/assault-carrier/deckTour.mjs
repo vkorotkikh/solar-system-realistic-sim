@@ -1,0 +1,157 @@
+import {
+  BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, Plane, Vector3,
+} from 'three';
+import layout from './layout.json' with { type: 'json' };
+
+// Number the walking surfaces from bow to stern. The forward cap at 172 m
+// is the avionics ceiling. The in-flight lift uses this directory too.
+const levels = [
+  { name: 'Avionics', stations: [165], note: 'Twelve equipment columns sit above flight control.' },
+  { name: 'Bridge', stations: [158], note: 'Two situation tables serve 36 flight consoles.' },
+  { name: 'Crew quarters', stations: layout.crewDecks, note: '24 twin cabins per deck, each with a desk, lockers and a private washroom.' },
+  { name: 'R&R lounge', stations: [146], note: 'Off-duty spaces include a cinema, games, quiet reading and six private call booths.' },
+  { name: 'Chow hall', stations: [142], note: 'Two serving lines feed 240 people per sitting. Two sittings serve all 480 aboard.' },
+  { name: 'Infirmary', stations: [138], note: 'Two imaging stations and 16 beds serve triage, treatment and recovery.' },
+  { name: 'Life support', stations: [134], note: 'Water reclamation, air filtration, laundry and showers flank the lift.' },
+  { name: 'Briefing', stations: [130], note: 'Two briefing rooms face tactical displays. Paired simulators support squad drills.' },
+  { name: 'Training', stations: [126], note: 'Harness treadmills, resistance stations and padded courts support training under thrust or in free fall.' },
+  { name: 'Troop decks', stations: layout.troopDecks, note: 'Four squads share this deck. Each marine has a crash couch, a sleeping berth and a kit locker.' },
+  { name: 'Stores', stations: [90], note: 'Refrigerated provisions, cargo and repair benches sit above engineering.' },
+  { name: 'Engineering', stations: [86], note: 'Four valve stations overlook sealed CO₂ tanks. Separate outboard vessels store deuterium for the reactor.' },
+].flatMap(({ name, stations, note }) => stations.map(z => ({ name, z, note })))
+  .sort((a, b) => b.z - a.z);
+
+export const carrierDecks = levels.map((level, index) => ({
+  ...level,
+  id: 'D' + String(index + 1).padStart(2, '0'),
+  height: (levels[index - 1]?.z ?? 172) - level.z,
+}));
+
+const floorThickness = .24;
+const tankRooms = ['CO₂ tanks and power trunk', 'Deuterium · reactor fuel'];
+const rooms = ['Pressure decks and lift', 'Flight control and avionics', 'Crew quarters',
+  'Troop decks', 'Training and briefing', 'Recreation and mess', 'Medical, services and engineering'];
+
+// The same port-side cut and selected floor are used in the yard and on board.
+export function deckSection(decks, assembly) {
+  const walls = decks.getObjectByName('Pressure decks and lift · Interior · plate');
+  const hidden = [];
+  const port = -14.75, starboard = 20.05;
+  const side = new Plane(new Vector3(1, 0, 0), -port + .01);
+  const band = new Mesh(new BoxGeometry(starboard - port, 30, 1),
+    new MeshBasicMaterial({ color:0xff844a, transparent:true, opacity:.28, depthWrite:false }));
+  const edge = new LineSegments(new EdgesGeometry(band.geometry), new LineBasicMaterial({ color:0xffb88b }));
+  band.add(edge);
+  band.visible = false;
+  band.position.x = (port + starboard) / 2;
+  assembly.add(band);
+
+  function hide() {
+    for (const part of hidden) part.visible = true;
+    hidden.length = 0;
+    band.visible = false;
+  }
+  function show(stack) {
+    hide();
+    for (const group of decks.children) {
+      if (stack && tankRooms.includes(group.name)) continue;
+      if (group.visible && !rooms.some(room => group.name.startsWith(room))) hidden.push(group);
+    }
+    if (stack && walls?.visible) hidden.push(walls);
+    for (const part of hidden) part.visible = false;
+    band.visible = stack;
+  }
+  function highlight({z,height}) {
+    band.position.z = z + height / 2 - floorThickness;
+    band.scale.z = height;
+  }
+  function dispose() {
+    hide();
+    assembly.remove(band);
+    for (const part of [band,edge]) {
+      part.geometry.dispose();
+      part.material.dispose();
+    }
+  }
+  return { side, x:band.position.x, show, hide, highlight, dispose };
+}
+
+export function createDeckTour({ assembly, decks, controls, renderer, aim }) {
+  controls.innerHTML = `
+    <style>
+      #schedule{min-width:0;max-width:100%;flex:0 1 220px}
+      #floor{accent-color:var(--accent);flex:0 1 260px;min-width:80px}
+      #level{color:var(--accent);font-variant-numeric:tabular-nums;white-space:nowrap}
+      @media(max-width:740px){#floor{display:none}#level{font-size:12px}}
+      @media(max-width:520px){#level{display:none}}
+    </style>
+    <button id="prev" title="One deck toward the bow">↑ Bow</button>
+    <select id="schedule" aria-label="Deck directory"></select>
+    <button id="next" title="One deck toward the stern">Aft ↓</button>
+    <input id="floor" type="range" min="1" max="${carrierDecks.length}" aria-label="Deck number">
+    <span id="level"></span>`;
+  const prev = controls.querySelector('#prev');
+  const next = controls.querySelector('#next');
+  const schedule = controls.querySelector('#schedule');
+  const floor = controls.querySelector('#floor');
+  const level = controls.querySelector('#level');
+  for (const deck of carrierDecks) schedule.add(new Option(deck.id + ' · ' + deck.name, deck.id));
+
+  const section = deckSection(decks, assembly);
+  const lower = new Plane(new Vector3(0, 0, 1));
+  const upper = new Plane(new Vector3(0, 0, -1));
+  let mode, current = carrierDecks.findIndex(deck => layout.troopDecks.includes(deck.z));
+
+  function select(index, preserve = true) {
+    const deck = carrierDecks[index];
+    if (!deck || !mode) return;
+    current = index;
+    const { id, name, z, height, note } = deck;
+    const title = id + ' · ' + name;
+    prev.disabled = index === 0;
+    next.disabled = index === carrierDecks.length - 1;
+    floor.value = index + 1;
+    floor.setAttribute('aria-valuetext', title);
+    schedule.value = id;
+    level.textContent = `${z} m from stern · ${height} m deck spacing`;
+    section.highlight(deck);
+    // Keep the selected floor and remove the full slab above it.
+    lower.constant = floorThickness - z + .001;
+    upper.constant = z + height - floorThickness - .001;
+    const frame = mode === 'stack'
+      ? { dir:[-1,.28,.22], at:[section.x,0,114], w:134, h:54, portrait:true }
+      : { dir:[-.075,.12,1], at:[0,0,z + height/2], w:45, h:35 };
+    aim({ ...frame, title, note }, preserve);
+  }
+  prev.onclick = () => select(current - 1);
+  next.onclick = () => select(current + 1);
+  floor.oninput = () => select(floor.valueAsNumber - 1);
+  schedule.onchange = () => select(schedule.selectedIndex);
+
+  function show(name, floorId) {
+    if (mode) hide();
+    if (name !== 'stack' && name !== 'plan') return;
+    mode = name;
+    const stack = mode === 'stack';
+    section.show(stack);
+    renderer.clippingPlanes = stack ? [section.side] : [lower, upper];
+    const requested = carrierDecks.findIndex(deck => deck.id === floorId);
+    select(requested < 0 ? current : requested, false);
+  }
+
+  function hide() {
+    mode = undefined;
+    section.hide();
+    renderer.clippingPlanes = [];
+  }
+
+  function pick(hit) {
+    if (mode !== 'stack' || !hit) return;
+    const z = decks.worldToLocal(hit.point.clone()).z;
+    const index = carrierDecks.findIndex(deck => z >= deck.z - floorThickness - .001);
+    // Selecting the tank farm takes you to the valve stations above it.
+    select(index < 0 ? carrierDecks.length - 1 : index);
+  }
+
+  return { show, hide, pick };
+}

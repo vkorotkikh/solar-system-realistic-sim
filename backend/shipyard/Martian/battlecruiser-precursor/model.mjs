@@ -15,7 +15,7 @@ export const panelled = ['plate', 'slate', 'steel', 'oxide', 'cream'];
 
 // Keep the local origin of each selectable assembly. Bake the smaller
 // fittings into one mesh per paint finish to limit draw calls and GLB size.
-function batch(group) {
+export function batch(group, width = 26, height = 32) {
   group.updateWorldMatrix(true, true);
   const local = group.matrixWorld.clone().invert();
   const transform = new Matrix4();
@@ -32,7 +32,7 @@ function batch(group) {
   group.clear();
   for (const [material, pieces] of byMaterial) {
     const geometry = mergeGeometries(pieces);
-    if (panelled.includes(material.name)) plateUV(geometry, 26, 32);
+    if (panelled.includes(material.name)) plateUV(geometry, width, height);
     const mesh = new Mesh(geometry, material);
     mesh.name = group.name + ' · ' + material.name;
     group.add(mesh);

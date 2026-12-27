@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
-import { Mesh, MeshStandardMaterial, ShaderMaterial, Vector3 } from 'three';
+import { Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { expect, it } from 'vitest';
 import { rigHullEffects } from './hullEffects';
@@ -11,7 +11,7 @@ async function setup() {
   const common = new MeshStandardMaterial();
   const loader = new GLTFLoader().register(() => ({ name: 'skip-images', loadMaterial: async () => common }));
   const { scene } = await loader.parseAsync(Uint8Array.from(readFileSync(file)).buffer, '');
-  const rig = rigHullEffects(scene, new ShaderMaterial({ uniforms: { power: { value: 0 } } }));
+  const rig = rigHullEffects(scene);
   const flight = new MarsFlight(2451545, () => [{ name: 'Mars', centre: new Vector3(), mu: 0, radius: 3389500 }]);
   flight.steer('manual');
   const find = (key: string) => scene.getObjectsByProperty('type', 'Mesh')
