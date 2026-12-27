@@ -69,7 +69,18 @@ const groups = [
   ['Systems and decks', [
     ['propulsion','Propulsion · 8 g','propulsion/8'],['reactor','Reactor section'],['pdc','PDC layout'],
     ['stack','Deck stack'],['plan','Deck plan · Troop deck'],['bridge','Bridge','plan/D02'],
-    ['section','Longitudinal cutaway'],['troops','Transverse cutaway','section/troops'],['wireframe','Wireframe','overview/wireframe']
+    ['section','Longitudinal cutaway'],['troops','Transverse cutaway','section/troops'],
+    ['tankage','CO₂ and reactor fuel','section/tanks'],['wireframe','Wireframe','overview/wireframe']
+  ]],
+  ['Life aboard Scirocco', [
+    ['quarters','D03 · Crew quarters',3],['lounge','D05 · R&R lounge',5],
+    ['chow','D06 · Chow hall',6],['medical','D07 · Infirmary',7],
+    ['life-support','D08 · Life support',8],['briefing','D09 · Briefing',9],
+    ['training','D10 · Training',10],['stores','D19 · Stores',19],
+    ['engineering','D20 · Engineering',20]
+  ].map(([file,title,deck]) => [file,title,flight+'&aboard=walk&deck='+deck])],
+  ['Steering', [
+    ['turn','Maneuvering over Mars',flight],['pulse','Steering pulse calculator','flight-physics.html#steering']
   ]],
   ['Flight and launch operations', [
     ['flight','Burn over Mars',flight],['bays','Dropship departure',flight+'&view=dropships'],
@@ -90,7 +101,7 @@ function show(i) {
   $('full').src = $('download').href = 'views/' + file + '.jpg';
   $('full').alt = title;
   $('caption').textContent = number(index) + ' / ' + photos.length + '　' + title;
-  $('inspect').href = target.startsWith(flight) || target.endsWith('.html') ? target : 'index.html#' + target;
+  $('inspect').href = target.startsWith(flight) || target.startsWith('flight-physics.html') ? target : 'index.html#' + target;
   $('inspect').textContent = target.startsWith(flight) ? 'Fly' : 'Explore';
   if (!dialog.open) dialog.showModal();
 }

@@ -51,6 +51,21 @@ test('board Scirocco, walk under thrust and return to the same flight', async ({
   await page.keyboard.down('w');
   await expect(aboard('contact')).not.toContainText('0.00 m/s');
   await page.keyboard.up('w');
+
+  await test.step('Engineering shows four CO₂ tanks feeding the drive and separate reactor fuel', async () => {
+    await expect(aboard('tanks')).toBeHidden();
+    await aboard('deck').selectOption('20');
+    const tanks = aboard('tanks');
+    await expect(tanks).toContainText('deuterium');
+    await expect(tanks.getByRole('link')).toHaveAttribute('href', /#section\/tanks$/);
+    const levels = await tanks.locator('meter').evaluateAll(meters => meters.map(m => Number(m.getAttribute('value'))));
+    expect(levels).toHaveLength(4);
+    expect(levels[0]).toBeLessThan(1);
+    expect(levels.every(fill => fill === levels[0])).toBe(true);
+    expect(parseFloat(await aboard('co2-flow').innerText())).toBeGreaterThan(0);
+    const mass = await aboard('co2-mass').innerText();
+    await expect(aboard('co2-mass')).not.toHaveText(mass);
+  });
   await aboard('pause').click();
   await expect(aboard('running')).toHaveText('Paused');
   const time = await aboard('time').innerText();
@@ -101,6 +116,7 @@ test('launch a dropship from Scirocco, follow it and reset the flight', async ({
   await expect(flight('turn')).toHaveText('0.0°');
   await flight('board').click();
   await expect(aboard('thrust')).toBeDisabled({ timeout: 25_000 });
+  await expect(aboard('rate')).toHaveValue('1');
   await expect(aboard('boats')).toHaveText('2 / 3');
   await aboard('close').click();
   await follow.click();

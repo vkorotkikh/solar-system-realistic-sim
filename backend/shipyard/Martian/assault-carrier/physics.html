@@ -42,6 +42,9 @@ article p{margin-top:14px}
 button{padding:9px 14px;font:600 15px/1.45 var(--mono);color:#d6e8ed;border:1px solid #688996;background:transparent;border-radius:3px;cursor:pointer}
 button:hover{background:#243f51}
 button[aria-pressed=true]{color:white;background:#75351c;border-color:var(--orange)}
+select{display:block;width:100%;padding:9px;margin-top:5px;font:600 16px var(--mono);background:#183140;color:white;border:1px solid #688996;border-radius:3px;cursor:pointer}
+#couple{max-width:540px;margin:16px auto 0;font:600 18px var(--mono)}
+#pulseSummary{font-size:.92em;color:var(--blue)}
 .buttons{justify-content:flex-start;gap:6px}
 .row{font-weight:550}
 output{color:var(--blue);font:600 20px var(--mono)}
@@ -76,7 +79,7 @@ button{font-size:14px;padding:9px 10px}
 dt{font-size:11px}
 .tag{font-size:12px}
 }
-@media(max-width:520px){figure svg{font-size:19px}}
+@media(max-width:520px){figure svg{font-size:19px}#couple{font-size:23px}}
 @media(max-width:380px){dd{font-size:15px}.tag{font-size:11px}.bar a{font-size:14px}button{padding-inline:7px}.buttons:has([data-g]){gap:4px}button[data-g]{padding-inline:5px;font-size:13px}}
 @media print{nav,button,input,.actions{display:none}main{display:block}header,.lab{print-color-adjust:exact}figure,.lab{break-inside:avoid}}
 </style>
@@ -133,6 +136,7 @@ dt{font-size:11px}
   <a href="#cooling"><b>03</b>Reactor and cooling</a>
   <a href="#launch"><b>04</b>Launching</a>
   <a href="#return"><b>05</b>Turning for orbit</a>
+  <a href="#steering"><b>06</b>Steering pulses</a>
 </nav>
 <article>
 <section id="burn">
@@ -211,11 +215,76 @@ dt{font-size:11px}
 </section>
 <section id="return">
   <h2><small>05 /</small>Turning for orbit</h2>
-  <p>Scirocco turns to brake. Opposed reaction control system (RCS) jets draw up to <strong><span id="rcs"></span> g of CO₂ per second</strong> from the same tanks. Each 1 MN jet in a pair acts across a 150 m separation for pitch and yaw or 61 m for roll. A minute of full steering consumes 375 grams even with the main drives off.</p>
+  <p>Scirocco turns to brake. Opposed reaction control system (RCS) jets draw up to <strong><span id="rcs"></span> g of CO₂ per second</strong> from the same tanks. The two 1 MN banks act across an effective separation of <span id="pitchArm"></span> m for pitch and yaw or <span id="rollArm"></span> m for roll. A minute of full steering consumes 375 grams even with the main drives off.</p>
   <p>Use <strong>Auto turn</strong> to brake relative to the selected body. The pilot coasts through the turn until the bow is within 0.03 radians of the target direction and angular speed is at most 0.01 rad/s. Leave room for this coast.</p>
   <div class="equation"><span>Stopping distance ≈ u t<sub>turn</sub> + u² / (2 a)</span></div>
   <p>At a closing speed <i>u</i> of 10 km/s, each second spent turning adds 10 km. Braking at 8 g then takes about 637 km in a straight line. Gravity and changing geometry alter the real path.</p>
   <p>Check <strong>range rate</strong> as well as speed. A positive rate means you are still moving away. For a circular orbit, bring the rate near zero and keep transverse speed near the local circular speed. At 1,000 km above Mars that is about 3.12 km/s. Check that periapsis clears the surface.</p>
+</section>
+<section id="steering">
+  <h2><small>06 /</small>Steering pulses</h2>
+  <p>Compare one constant steering pulse across the fleet. The two banks push in opposite directions, so the ship turns without changing its center-of-mass velocity. Switch from pitch to roll to see how the shorter lever arm changes torque at the same fuel cost.</p>
+  <div class="lab">
+    <div class="tag">Fleet · Reaction control <button id="pulseReset">Reset pulse</button></div>
+    <div class="pair">
+      <label>Ship<select id="pulseShip"></select></label>
+      <label>Rotation<select id="pulseAxis"><option>Pitch</option><option>Yaw</option><option>Roll</option></select></label>
+    </div>
+    <div class="pair">
+      <div><label class="row" for="pulseFraction">Bank thrust <output id="pulsePercent" for="pulseFraction"></output></label>
+        <input type="range" id="pulseFraction" min="0" max="100" value="100" step="1"></div>
+      <div><label class="row" for="pulseSeconds">Duration <output id="pulseTime" for="pulseSeconds"></output></label>
+        <input type="range" id="pulseSeconds" min=".1" max="60" value="10" step=".1"></div>
+    </div>
+    <svg id="couple" viewBox="0 0 480 142" role="img" aria-label="Opposing forces on the hull, with the effective distance between the banks. Diagram is schematic.">
+      <path d="M36 55H444V87H36Z" fill="#2b4c60" stroke="#afcad3"/>
+      <path d="M66 42V101M414 42V101M66 71H172M308 71H414" stroke="#9de2e0" stroke-dasharray="4 4"/>
+      <g fill="#ffae7c">
+        <defs><path id="pulseArrow" d="M-3 0V-36H-10L0-50L10-36H3V0Z"/></defs>
+        <use href="#pulseArrow" id="pulseUp" x="0" y="0"/>
+        <use href="#pulseArrow" id="pulseDown" x="0" y="0"/>
+      </g>
+      <g fill="#9de2e0" text-anchor="middle">
+        <text id="pulseArm" x="240" y="77"></text>
+        <text id="pulseLeft" x="92" y="35" text-anchor="start" fill="#ffae7c"></text>
+        <text id="pulseRight" x="388" y="120" text-anchor="end" fill="#ffae7c"></text>
+      </g>
+    </svg>
+    <dl>
+      <div><dt>Combined thrust</dt><dd><span id="pulseForce"></span> <small>kN</small></dd></div>
+      <div><dt>Torque</dt><dd><span id="pulseTorque"></span> <small>MN·m</small></dd></div>
+      <div><dt>Jet impulse</dt><dd><span id="pulseImpulse"></span> <small>kN·s</small></dd></div>
+      <div><dt>Baseline flow</dt><dd><span id="pulseBaseline"></span> <small>g/s</small></dd></div>
+      <div><dt>Tank flow</dt><dd><span id="pulseFlow"></span> <small>g/s</small></dd></div>
+      <div><dt>CO₂ used</dt><dd><span id="pulseUsed"></span> <small>g</small></dd></div>
+      <div><dt>Jet power</dt><dd><span id="pulsePower"></span> <small>TW</small></dd></div>
+      <div><dt>Power input</dt><dd><span id="pulseInput"></span> <small>TW</small></dd></div>
+      <div><dt>Jet energy</dt><dd><span id="pulseEnergy"></span> <small>TJ</small></dd></div>
+    </dl>
+    <p id="pulseSummary" role="status"></p>
+  </div>
+  <p>The model treats each bank as a single force <i>F</i>. With effective separation <i>d</i>, the two forces make a turning moment of <i>F d</i>. Combined thrust and jet impulse count both banks by magnitude. The net linear impulse is zero. A second, reverse pulse to stop the rotation costs extra.</p>
+  <div class="equation"><span>Torque = F d</span><span>Baseline flow = 2 F / v</span><span>Jet power = F v</span></div>
+  <p>Using <a href="https://descanso.jpl.nasa.gov/SciTechBook/series4/Electric_Propulsion_2nd_edition.pdf#page=44">JPL’s thrust equations</a>, the baseline assumes an exhaust speed <i>v</i> of 32,000 km/s. The fleet’s fictional 10× economy cuts tank flow to one tenth of that baseline. Power input assumes 95% efficiency. These estimates are independent of the main-drive burn and cooling calculation above.</p>
+  <h3>How much of the plume is visible?</h3>
+  <p>Most of the energy leaves as motion. The visible fraction depends on the gas, its excitation and the camera. In <a href="https://www.esa.int/ESA_Multimedia/Images/2018/11/Twin_ion_thrusters_firing">ESA’s ion thruster test</a>, residual chamber gas made the plume easier to see. These fictional CO₂ jets have no measured brightness or color.</p>
+  <div class="lab">
+    <div class="tag">Scirocco · 1 m bow outlet</div>
+    <svg viewBox="0 0 480 182" role="img" aria-label="Side view of the estimated fall in light along a fully active nozzle">
+      <defs><linearGradient id="falloff"></linearGradient></defs>
+      <path d="M4 69H30L64 50H76V130H64L30 111H4Z" fill="#496174" stroke="#91aab8"/>
+      <path d="M4 80H32L72 61V119L32 100H4Z" fill="#142737"/>
+      <path id="cone" fill="url(#falloff)" stroke="#59869a" stroke-dasharray="4 4"/>
+      <rect x="73" y="60" width="4" height="60" fill="#c2ecff"/>
+      <path id="sampleLine" stroke="#ffad76" stroke-width="2"/>
+      <g fill="#bbd4e3" text-anchor="middle"><text x="76" y="173">0</text><text x="256" y="173">3 m</text><text x="436" y="173">6 m</text></g>
+    </svg>
+    <label class="row" for="sampleRange">From exit <output id="sampleAt" for="sampleRange"></output></label>
+    <input id="sampleRange" min="0" max="6" step=".1" value="1" type="range">
+    <div class="row">Relative light <output id="sampleLight" for="sampleRange"></output></div>
+  </div>
+  <p>For a steady jet expanding at an assumed 8° half-angle, density falls with the inverse square of the radius. We model light from collisions as proportional to density squared. Looking across the plume adds one factor of radius, so brightness falls as radius⁻³.</p>
+  <p class="note">The diagram compares side-on emission with the exit at full duty. In flight the effect also scales with the share of thrust at each outlet, time firing and viewing angle. We fade the last third of the cone and stop drawing it at six diameters or 18 m, whichever comes first. Gas continues beyond this display limit.</p>
 </section>
 </article>
 </main>

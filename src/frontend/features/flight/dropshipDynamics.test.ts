@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { expect, it } from 'vitest';
-import { J2000_JD } from '../../../constants';
+import { DAY_SECONDS, J2000_JD } from '../../../constants';
 import { MarsFlight } from './marsFlight';
 import { scirocco } from './vehicles';
 
@@ -186,6 +186,32 @@ it('stops a lander at swept contact without grounding the carrier', () => {
   const landed = craft.position.clone();
   flight.advance(60);
   expect(craft.position).toEqual(landed);
+});
+
+it('keeps the contact point on a moving body through impact, coast and a date jump', () => {
+  const flight = new MarsFlight(J2000_JD, field, scirocco);
+  const earth = flight.navBody('Earth')!;
+  const radius = earth.radius + 60;
+  flight.position.copy(earth.centre).add(new Vector3(0, 0, radius));
+  // Match the test field's linear ephemeris, plus circular orbital speed.
+  flight.velocity.subVectors(field(J2000_JD + 1)[1].centre, earth.centre).divideScalar(DAY_SECONDS);
+  flight.velocity.y += Math.sqrt(earth.mu / radius);
+  expect(flight.launchDrop(0)).toBeUndefined();
+  const craft = flight.dropships[0]!;
+  const contact = () => craft.position.clone().sub(flight.navBody('Earth')!.centre);
+
+  // The lander strikes Earth partway through the final 4 s coast step.
+  flight.advance(10);
+  expect(craft.impact).toBe('Earth');
+  expect(flight.driveLocked).toBe(false);
+  const offset = contact();
+  expect(offset.length()).toBeCloseTo(earth.radius, 4);
+  flight.advance(40);
+  expect(flight.impact).toBeNull();
+  expect(contact().distanceTo(offset)).toBeLessThan(.001);
+  flight.reanchor(J2000_JD + 1);
+  expect(craft.velocity).toEqual(flight.navBody('Earth')!.velocity);
+  expect(contact().distanceTo(offset)).toBeLessThan(.001);
 });
 
 it('preserves the paused launch and each local orbit across a date jump', () => {

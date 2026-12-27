@@ -1,6 +1,6 @@
 import { Matrix3, Quaternion, Vector3 } from 'three';
 import { Attitude } from './attitude';
-import type { MarsFlight } from './marsFlight';
+import type { MarsFlight, Source } from './marsFlight';
 import { DROPSHIP_BERTH_Y_M, DROPSHIP_MASS_KG, DROPSHIP_SIZE_M, DROPSHIP_STATIONS } from './vehicles';
 
 // As in bay.mjs, the lander's +Z bow points ventral and +Y toward the carrier's bow.
@@ -26,6 +26,7 @@ export class Dropship {
   readonly attitude: Attitude;
   impact: string | null = null;
   private elapsed = 0;
+  private impactOffset?: Vector3;
 
   constructor(carrier: MarsFlight, index: number) {
     const { orientation, omega } = carrier.attitude;
@@ -60,6 +61,22 @@ export class Dropship {
     if (Math.abs(this.elapsed - BURN_SECONDS) < 1e-9) this.elapsed = BURN_SECONDS;
     if (Math.abs(this.elapsed - EGRESS_SECONDS) < 1e-9) this.elapsed = EGRESS_SECONDS;
     if (this.attitude.omega.lengthSq()) this.attitude.step(dt, this.orientation, INERTIA, false);
+  }
+
+  // Contact uses a swept, translating sphere. Retain the hit point in
+  // that body's frame even when the hit occurs partway through a step.
+  followImpact(sources: Source[], previous = sources, fraction = 1) {
+    if (!this.impact) return;
+    const i = sources.findIndex(source => source.name === this.impact);
+    if (i < 0) return;
+    const body = sources[i];
+    if (!this.impactOffset) {
+      const centre = new Vector3().lerpVectors(previous[i].centre, body.centre, fraction);
+      this.impactOffset = this.position.clone().sub(centre);
+    }
+    this.position.addVectors(body.centre, this.impactOffset);
+    if (body.velocity) this.velocity.copy(body.velocity);
+    else this.velocity.set(0, 0, 0);
   }
 
   clearOf(carrier: MarsFlight) {

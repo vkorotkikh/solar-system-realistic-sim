@@ -280,18 +280,27 @@
                   <div><dt>Loaded mass</dt><dd id="flight-mass"></dd></div>
                   <div><dt>Mass center from aft</dt><dd id="flight-com"></dd></div>
                   <div><dt>Turn rate</dt><dd id="flight-spin"></dd></div>
-                  <div><dt>Steering jet flow</dt><dd id="flight-rcs"></dd></div>
                   <div><dt>Requested thrust</dt><dd id="flight-request-n"></dd></div>
                   <div><dt>Sustained limit</dt><dd id="flight-sustained"></dd></div>
                   <div><dt>Burn time left</dt><dd id="flight-endurance"></dd></div>
                   <div><dt>Reactor load</dt><dd id="flight-load"></dd></div>
                   <div><dt>Reactor output</dt><dd id="flight-generation"></dd></div>
-                  <div><dt>Jet power</dt><dd id="flight-power"></dd></div>
+                  <div><dt>Drive jet power</dt><dd id="flight-power"></dd></div>
                   <div><dt>Reactor coolant</dt><dd id="flight-reactor-temp"></dd></div>
                   <div><dt>Nozzle coolant</dt><dd id="flight-temp"></dd></div>
                   <div><dt>Heat input</dt><dd id="flight-heat"></dd></div>
                   <div><dt>Radiated</dt><dd id="flight-radiated"></dd></div>
                 </dl>
+                <strong>Steering jets</strong>
+                <dl>
+                  <div><dt>Opposed force</dt><dd id="flight-rcs-force"></dd></div>
+                  <div><dt>Jet power</dt><dd id="flight-rcs-power"></dd></div>
+                  <div><dt>Baseline flow</dt><dd id="flight-rcs-baseline"></dd></div>
+                  <div><dt>Tank draw</dt><dd id="flight-rcs"></dd></div>
+                  <div><dt>Input estimate</dt><dd id="flight-rcs-input"></dd></div>
+                  <div><dt>Energy since start</dt><dd id="flight-rcs-energy"></dd></div>
+                </dl>
+                <p class="control-help">Opposing banks turn the ship with zero net thrust. Readings average over the last frame. Energy totals the steering exhaust kinetic energy for this flight. Drive gauges exclude steering power and heat.</p>
                 <p class="control-help">Deuterium fuels the fusion reactor. The gauge tracks Martian carbon dioxide (CO₂) expelled by the main drives, steering jets and braking thrusters. Reactor fuel use is not simulated.</p>
                 <p class="control-help"><span id="flight-drive-note"></span> At 10× propellant efficiency, all thrusters use one tenth of the baseline mass for the same impulse. Remaining burn time assumes constant acceleration without steering. The reactor and nozzle loops each have a 1,250 K limit.</p>
                 </div>

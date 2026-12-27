@@ -8,11 +8,16 @@ import layout from './layout.json' with { type: 'json' };
 const levels = [
   { name: 'Avionics', stations: [165], note: 'Twelve equipment columns sit above flight control.' },
   { name: 'Bridge', stations: [158], note: 'Two situation tables serve 36 flight consoles.' },
-  { name: 'Crew quarters', stations: layout.crewDecks, note: `${layout.berthsPerDeck} berths in double bunks flank the central lift.` },
-  { name: 'Mess', stations: [142, 146], note: 'Four dining areas each have eight tables.' },
-  { name: 'Stores', stations: [86, 90, 134, 138], note: 'Two rows of cargo racks fill each of four bays.' },
-  { name: 'Ready rooms', stations: [126, 130], note: 'Briefing benches face the screens along the outer walls.' },
-  { name: 'Troop decks', stations: layout.troopDecks, note: `${layout.berthsPerDeck} couches serve four squads around the central passage.` },
+  { name: 'Crew quarters', stations: layout.crewDecks, note: '24 twin cabins per deck, each with a desk, lockers and a private washroom.' },
+  { name: 'R&R lounge', stations: [146], note: 'Off-duty spaces include a cinema, games, quiet reading and six private call booths.' },
+  { name: 'Chow hall', stations: [142], note: 'Two serving lines feed 240 people per sitting. Two sittings serve all 480 aboard.' },
+  { name: 'Infirmary', stations: [138], note: 'Two imaging stations and 16 beds serve triage, treatment and recovery.' },
+  { name: 'Life support', stations: [134], note: 'Water reclamation, air filtration, laundry and showers flank the lift.' },
+  { name: 'Briefing', stations: [130], note: 'Two briefing rooms face tactical displays. Paired simulators support squad drills.' },
+  { name: 'Training', stations: [126], note: 'Harness treadmills, resistance stations and padded courts support training under thrust or in free fall.' },
+  { name: 'Troop decks', stations: layout.troopDecks, note: 'Four squads share this deck. Each marine has a crash couch, a sleeping berth and a kit locker.' },
+  { name: 'Stores', stations: [90], note: 'Refrigerated provisions, cargo and repair benches sit above engineering.' },
+  { name: 'Engineering', stations: [86], note: 'Four valve stations overlook sealed CO₂ tanks. Separate outboard vessels store deuterium for the reactor.' },
 ].flatMap(({ name, stations, note }) => stations.map(z => ({ name, z, note })))
   .sort((a, b) => b.z - a.z);
 
@@ -23,8 +28,9 @@ export const carrierDecks = levels.map((level, index) => ({
 }));
 
 const floorThickness = .24;
+const tankRooms = ['CO₂ tanks and power trunk', 'Deuterium · reactor fuel'];
 const rooms = ['Pressure decks and lift', 'Flight control and avionics', 'Crew quarters',
-  'Troop decks', 'Ready rooms', 'Stores and mess'];
+  'Troop decks', 'Training and briefing', 'Recreation and mess', 'Medical, services and engineering'];
 
 // The same port-side cut and selected floor are used in the yard and on board.
 export function deckSection(decks, assembly) {
@@ -48,6 +54,7 @@ export function deckSection(decks, assembly) {
   function show(stack) {
     hide();
     for (const group of decks.children) {
+      if (stack && tankRooms.includes(group.name)) continue;
       if (group.visible && !rooms.some(room => group.name.startsWith(room))) hidden.push(group);
     }
     if (stack && walls?.visible) hidden.push(walls);
@@ -108,12 +115,11 @@ export function createDeckTour({ assembly, decks, controls, renderer, aim }) {
     schedule.value = id;
     level.textContent = `${z} m from stern · ${height} m deck spacing`;
     section.highlight(deck);
-    // Keep the selected floor, remove the full slab above it. The ready
-    // room screens finish just 1 cm below that slab.
+    // Keep the selected floor and remove the full slab above it.
     lower.constant = floorThickness - z + .001;
     upper.constant = z + height - floorThickness - .001;
     const frame = mode === 'stack'
-      ? { dir:[-1,.28,.22], at:[section.x,0,129], w:104, h:50, portrait:true }
+      ? { dir:[-1,.28,.22], at:[section.x,0,114], w:134, h:54, portrait:true }
       : { dir:[-.075,.12,1], at:[0,0,z + height/2], w:45, h:35 };
     aim({ ...frame, title, note }, preserve);
   }
@@ -142,7 +148,9 @@ export function createDeckTour({ assembly, decks, controls, renderer, aim }) {
   function pick(hit) {
     if (mode !== 'stack' || !hit) return;
     const z = decks.worldToLocal(hit.point.clone()).z;
-    select(carrierDecks.findIndex(deck => z >= deck.z - floorThickness - .001));
+    const index = carrierDecks.findIndex(deck => z >= deck.z - floorThickness - .001);
+    // Selecting the tank farm takes you to the valve stations above it.
+    select(index < 0 ? carrierDecks.length - 1 : index);
   }
 
   return { show, hide, pick };

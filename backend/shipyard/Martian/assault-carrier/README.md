@@ -23,6 +23,30 @@ the interior and restores the exterior clock rate.
 | --- | --- |
 | ![Bridge console under thrust](views/aboard.jpg) | ![Row of troop couches](views/aboard-troops.jpg) |
 
+### Twenty decks under thrust
+
+The bow is overhead. D01 holds avionics, D02 is the bridge, and the lift runs aft to the D20 valve stations.
+
+| Decks | Spaces and capacity |
+| --- | --- |
+| D03–04 | [Crew quarters](views/quarters.jpg) with 24 twin cabins per deck, each with a desk, lockers and washroom |
+| D05 | [R&R lounge](views/lounge.jpg) with a cinema, games, reading areas and six private call booths |
+| D06 | [Chow hall](views/chow.jpg) with 240 seats, two serving lines and two sittings for 480 people |
+| D07–08 | [Infirmary](views/medical.jpg) with 16 beds and imaging, plus [life support](views/life-support.jpg), showers and laundry |
+| D09–10 | [Briefing rooms and simulators](views/briefing.jpg), [harness treadmills, resistance stations and drill courts](views/training.jpg) |
+| D11–18 | [Four squads per deck](views/plan.jpg), with separate crash couches, sleeping berths and lockers for all 384 marines |
+| D19–20 | [Cold stores and workshops](views/stores.jpg), then [engineering](views/engineering.jpg) with live readings for four equal-feed tanks |
+
+The [tank cutaway](index.html#section/tanks) shows four large blue CO₂ vessels around the power trunk.
+The four smaller outboard vessels with orange bands store deuterium. Reactor fuel is included in the fixed ship mass.
+Only CO₂ draw changes tank mass and balance during flight.
+
+| [D05 · Cinema](views/lounge.jpg) | [D10 · Training](views/training.jpg) |
+| --- | --- |
+| ![Off-duty cinema on the lounge deck](views/lounge.jpg) | ![Training harnesses and resistance stations](views/training.jpg) |
+
+### Deploying dropships
+
 Open **Dropships** in the flight strip or [start at the three bays](http://127.0.0.1:5173/?flight=scirocco&view=dropships).
 Disengage autopilot, coast and hold steady. Pick a bay, launch, then use **Follow dropship**
 to track the departing boat. **View bays** returns to the cradles. **Follow ship**
@@ -93,6 +117,28 @@ The pods, railguns, launchers and point defenses are visual fittings.
 Use the [burn calculator](flight-physics.html#burn) to compare loads after releasing
 any combination of boats. It estimates a straight burn from idle, excluding orbital
 gravity and steering fuel. The calculator has its own controls and leaves the live flight alone.
+
+### Steering exhaust
+
+Open **Engineering telemetry** during a turn, or try the [steering pulse calculator](flight-physics.html#steering)
+for any of the five ships. The readings use the same torque commands as the flight integrator.
+The ideal opposed banks cancel linear thrust. Their magnitudes add for propellant and power accounting.
+The model omits the extra effort needed to compensate for angled outlets.
+
+At full pitch Scirocco commands two 1 MN banks across 150 m, producing 150 MN·m.
+Roll uses a 55.5 m separation. At the fictional exhaust speed of 32,000 km/s, a one-second
+pulse puts 32 TJ into directed exhaust and implies 62.5 g of baseline flow over that second.
+The game's 10× economy deducts 6.25 g from the tanks. A counter-pulse costs additional propellant.
+The estimate uses [NASA’s thrust relation](https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/rocket-thrust-equation/)
+without a pressure term and [JPL’s nonrelativistic jet power equation](https://descanso.jpl.nasa.gov/SciTechBook/series4/Electric_Propulsion_2nd_edition.pdf#page=44).
+Steering input power assumes 95% efficiency. It does not drive the main thermal loop.
+
+The [flight view](views/turn.jpg) shows faint emission near the active outlets. Exhaust kinetic
+power alone cannot predict visible brightness. A thin expanding gas with density proportional
+to radius⁻² and emission proportional to density² gives a side-on brightness proportional to
+radius⁻³. The 8° half-angle, blue tint, camera exposure and fade by six exit diameters are
+display assumptions. The [JPL plume measurements](https://ntrs.nasa.gov/citations/19750006754)
+illustrate why emission depends on the species and wavelength. They concern mercury ions.
 
 The exterior is a procedural model built from the supplied MCRN Scirocco 32 references,
 including North Front Studio's turnaround drawings for Alcon Entertainment and

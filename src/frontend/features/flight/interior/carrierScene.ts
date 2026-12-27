@@ -62,7 +62,7 @@ function bridgeDisplays(positions: Vector3[], flight: MarsFlight) {
 export type CarrierView = 'stack' | 'deck' | 'walk';
 
 export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick: (number: number) => void) {
-  const { root, screens, enter } = carrierInterior();
+  const { root, screens, enter, obstacles } = carrierInterior();
   const display = bridgeDisplays(screens, flight);
   const lining = carrierLining();
   const renderer = new WebGLRenderer({canvas, alpha:true, antialias:true});
@@ -103,7 +103,7 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
   let w = 0, h = 0;
 
   function distance() {
-    if (stack) return Math.max(163, 96 / camera.aspect);
+    if (stack) return Math.max(226, 104 / camera.aspect);
     return Math.max(72, 86 / camera.aspect);
   }
   function size() {
@@ -135,15 +135,19 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
     doors.scale.z = deck.height - slab;
     doors.position.z = deck.z + doors.scale.z/2;
     doors.visible = walk;
-    lining.show(deck,walk);
+    lining.show(deck,walk,obstacles.get(deck)!);
     const bridge = deck.name === 'Bridge';
+    const lounge = deck.name === 'R&R lounge';
+    const warm = lounge || deck.name === 'Crew quarters' || deck.name === 'Chow hall';
     display.screens.visible = bridge && !stack;
     reds.forEach(light => light.visible = bridge && walk);
-    ambient.intensity = walk ? bridge ? .79 : 1.32 : 2.1;
-    key.intensity = walk ? bridge ? .65 : 1.38 : 2.7;
+    ambient.color.setHex(walk && warm ? 0xffe5d0 : 0xe6eeff);
+    ambient.intensity = walk ? bridge || lounge ? .79 : 1.32 : 2.1;
+    key.color.setHex(walk && warm ? 0xffd39e : 0xffefdb);
+    key.intensity = walk ? bridge || lounge ? .65 : 1.38 : 2.7;
     rim.intensity = walk ? .84 : 1.7;
     torch.visible = walk;
-    torch.intensity = bridge ? 4 : 12;
+    torch.intensity = bridge ? 4 : lounge ? 6 : 10;
     controls.enabled = !walk;
     camera.fov = walk ? 75 : 37;
     camera.updateProjectionMatrix();
@@ -157,7 +161,7 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
       crew = undefined;
       if (stack) {
         if (!keep) {
-          controls.target.set(section.x,0,129);
+          controls.target.set(section.x,0,114);
           camera.position.set(-1,.4,.15).setLength(distance()).add(controls.target);
         }
       } else if (keep) {
@@ -215,7 +219,7 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
     const hit = ray.intersectObjects(parts,false).find(({point}) => section.side.distanceToPoint(point) >= 0);
     if (hit) {
       const i = carrierDecks.findIndex(d => hit.point.z >= d.z - slab - .001);
-      if (i >= 0) pick(i + 1);
+      pick(i < 0 ? carrierDecks.length : i + 1);
     }
   },{signal});
 

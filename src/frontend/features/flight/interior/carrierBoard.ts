@@ -1,3 +1,4 @@
+import { carrierYard } from '../fleetPicker';
 import type { openInterior } from './board';
 import { boardingDeck, carrierDecks } from './carrierDeck';
 import { carrierScene, type CarrierView } from './carrierScene';
@@ -23,6 +24,21 @@ export const openCarrierInterior: typeof openInterior = (options, requested, req
   const canvas = byId<HTMLCanvasElement>('canvas');
   const rate = byId<HTMLSelectElement>('rate');
   const selector = byId<HTMLSelectElement>('deck');
+  const tanks = document.createElement('section');
+  tanks.id = 'aboard-tanks';
+  tanks.setAttribute('aria-label','Engineering tank levels');
+  tanks.innerHTML = `
+    <div class="tank-heading"><strong>CO₂ propellant</strong><span id="aboard-co2-mass"></span></div>
+    <div class="tank-bank">${flight.vehicle.tanks.map(({aftEndM:[x,y]},i) => {
+      const position = (x < 0 ? 'Port' : 'Starboard') + (y < 0 ? ' ventral' : ' dorsal');
+      return `<label title="${position}">T${pad(i + 1)}<meter aria-label="${position} CO₂ tank" value="0"></meter></label>`;
+    }).join('')}</div>
+    <div class="tank-heading"><span>Equal feed</span><span>Main drive <b id="aboard-co2-flow"></b></span></div>
+    <p><strong>D₂</strong> · Four outboard vessels store deuterium for fusion. Only CO₂ consumption is simulated.</p>
+    <a target="_blank" rel="noopener" href="${carrierYard}index.html#section/tanks">View tank cutaway ↗</a>`;
+  byId('note').after(tanks);
+  const gauges = tanks.querySelectorAll('meter');
+  const tonnes = new Intl.NumberFormat('en-US',{ minimumFractionDigits:3, maximumFractionDigits:3 });
   const views = Array.from(dlg.querySelectorAll<HTMLButtonElement>('[data-view]'));
   let scene: ReturnType<typeof carrierScene>;
   let normalRate = Array.from(rate.options).some(o => Number(o.value) === options.rate) ? options.rate : 1;
@@ -54,7 +70,8 @@ export const openCarrierInterior: typeof openInterior = (options, requested, req
     set('group',walk ? 'Scirocco / Crew view' : view === 'stack' ? 'Scirocco / Deck stack' : 'Scirocco / Deck plan');
     set('title',deck.id + '  ' + deck.name);
     set('height',deck.z + ' m from stern   ·   ' + deck.height + ' m pitch');
-    set('note',deck.note);
+    tanks.hidden = !walk || deck.name !== 'Engineering';
+    set('note',tanks.hidden ? deck.note : 'Each valve station sits above a sealed CO₂ tank.');
     set('hint',walk ? 'WASD to move   ·   Drag to look   ·   Real time'
       : view === 'stack' ? 'Select a floor   ·   Drag to orbit   ·   Scroll or pinch to zoom'
       : 'Drag to orbit   ·   Scroll or pinch to zoom   ·   Right-drag to pan');
@@ -62,6 +79,7 @@ export const openCarrierInterior: typeof openInterior = (options, requested, req
     rate.disabled = walk;
     rate.value = String(walk ? 1 : normalRate);
     options.setRate(Number(rate.value));
+    if (!tanks.hidden) dlg.querySelector('.aboard-menu')!.scrollTop = 0;
     scene.show(deck,view);
     update();
   }
@@ -77,7 +95,14 @@ export const openCarrierInterior: typeof openInterior = (options, requested, req
     set('temperature',thermal.temperature.toFixed(1) + ' K');
     set('rotation',(attitude.omega.length()*180/Math.PI).toFixed(3) + '°/s');
     set('boats',dropships.filter(ship => !ship).length + ' / ' + dropships.length);
-    set('fuel',(100*propellant/vehicle.propellantKg).toFixed(1) + '%');
+    const fill = propellant / vehicle.propellantKg;
+    set('fuel',(100*fill).toFixed(1) + '%');
+    if (!tanks.hidden) {
+      // The mass model draws from each tank in proportion to its capacity.
+      for (const gauge of gauges) if (gauge.value !== fill) gauge.value = fill;
+      set('co2-mass',tonnes.format(propellant / 1000) + ' t');
+      set('co2-flow',flight.propellantFlow.toFixed(2) + ' kg/s');
+    }
     set('running',impact ? 'Impact' : paused ? 'Paused' : flight.gravity ? 'Under thrust' : 'Coasting');
     const t = Math.floor(flight.elapsed + 1e-8);
     set('time',[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(pad).join(':'));

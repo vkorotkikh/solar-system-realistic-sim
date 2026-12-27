@@ -29,7 +29,7 @@ export function carrierInterior() {
       box.setFromObject(part, true);
       const { min, max } = box;
       if (min.x >= 19.99 || max.x <= -19.99 || min.y >= 14.89 || max.y <= -14.89) return;
-      if (part.material.name === 'Interior · lamp' && part.scale.z === .86) screens.push(part.position.clone());
+      if (part.position.z > 158 && part.material.name === 'Interior · lamp' && part.scale.z === .86) screens.push(part.position.clone());
       // Keep the local axes of sloping bulkheads for wall slides.
       const angle = part.geometry.type === 'BoxGeometry' ? part.rotation.z : 0;
       for (const [deck, solids] of obstacles) {
@@ -50,13 +50,19 @@ export function carrierInterior() {
     let x = 2.7, y = 0, yaw = .36, pitch = -.12;
     switch (deck.name) {
       case 'Bridge': x = 4; y = 1.35; yaw = 1.26; pitch = .02; break;
-      case 'Troop decks': x = 2.55; y = 3.1; yaw = .65; pitch = -.2; break;
-      case 'Crew quarters': x = 3.93; y = 8.1; yaw = -.9; break;
-      case 'Ready rooms': x = 6.55; y = 2; yaw = .74; break;
-      case 'Mess': x = 2.8; y = 2.5; yaw = .62; break;
+      case 'Troop decks': x = 4.48; y = 2.29; yaw = .84; pitch = -.25; break;
+      case 'Crew quarters': x = 4.44; y = 6.4; yaw = -.89; break;
+      case 'R&R lounge': x = 7.05; y = -5.9; yaw = -1.27; pitch = -.16; break;
+      case 'Chow hall': x = 7.3; y = -2.35; yaw = -1.32; pitch = -.2; break;
+      case 'Infirmary': x = 5; y = -5.6; yaw = -.8; pitch = -.14; break;
+      case 'Life support': x = 2.8; y = 4.5; yaw = .62; pitch = -.08; break;
+      case 'Briefing': x = 10.7; y = -7.6; yaw = -1.57; break;
+      case 'Training': x = 8.25; y = -3.35; yaw = -1.13; pitch = -.17; break;
+      case 'Stores': x = 3; y = -7.8; yaw = -.25; pitch = -.1; break;
+      case 'Engineering': x = 4.2; y = 3.1; yaw = .79; pitch = -.08; break;
     }
     crew.position.set(x,y,1.65);
     return { crew, yaw, pitch };
   }
-  return { root, screens, enter };
+  return { root, screens, enter, obstacles };
 }

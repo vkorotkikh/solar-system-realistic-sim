@@ -1,5 +1,6 @@
 import { calculateBurn, maxRcsFlow } from './physicsBurn.ts';
-import { scirocco } from '../../../../src/frontend/features/flight/vehicles.ts';
+import { arsia, ascraeus, kite, pavonis, scirocco } from '../../../../src/frontend/features/flight/vehicles.ts';
+import { jetDiameters, jetSpread, steeringOutput } from '../../../../src/frontend/features/flight/rcsPhysics.ts';
 
 const byId = id => document.getElementById(id);
 const set = (id, value) => { byId(id).textContent = value; };
@@ -50,7 +51,6 @@ function update() {
   set('left', burn.remainingHours === null ? '—' : format(burn.remainingHours, 1));
   set('used', format((burn.initialFuel - burn.fuel) / 1000, 2));
   set('peak', format(burn.peak));
-  set('rcs', format(maxRcsFlow * 1000, 2));
   set('status', !burn.fuel
     ? (burn.initialFuel ? 'Tanks empty after ' + format(burn.powered / 60, 2) + ' min. The remaining time is spent coasting.' : 'Tanks empty. Main drive and steering jets are off.')
     : !plan.gravity ? 'Coasting. The ship keeps its velocity and uses no CO₂ here.'
@@ -74,3 +74,73 @@ byId('reset').addEventListener('click', () => {
   update();
 });
 update();
+
+set('rcs', format(maxRcsFlow * 1000, 2));
+set('pitchArm', scirocco.rcs.pitchArmM);
+set('rollArm', scirocco.rcs.rollArmM);
+
+const fleet = [scirocco, arsia, pavonis, ascraeus, kite];
+const ship = byId('pulseShip'), axis = byId('pulseAxis');
+const fraction = byId('pulseFraction'), duration = byId('pulseSeconds');
+for (const vehicle of fleet) ship.add(new Option(vehicle.name, vehicle.id));
+// Keep even a short pulse at 1% on Kite visible in grams.
+const reading = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 5 });
+
+function updatePulse() {
+  const vehicle = fleet[ship.selectedIndex];
+  const { jetN, pitchArmM, rollArmM } = vehicle.rcs;
+  const arm = axis.value === 'Roll' ? rollArmM : pitchArmM;
+  const share = fraction.valueAsNumber / 100;
+  const force = jetN * share;
+  const seconds = duration.valueAsNumber;
+  const pulse = steeringOutput(vehicle, 2 * force, 2 * force * seconds);
+  set('pulsePercent', fraction.value + '%');
+  set('pulseTime', duration.value + ' s');
+  set('pulseArm', reading.format(arm) + ' m');
+  const label = reading.format(force / 1000) + ' kN';
+  set('pulseLeft', label);
+  set('pulseRight', label);
+  byId('pulseUp').setAttribute('transform', 'translate(66 55) scale(1 ' + share + ')');
+  byId('pulseDown').setAttribute('transform', 'translate(414 87) scale(1 ' + -share + ')');
+  set('pulseForce', reading.format(pulse.forceN / 1000));
+  set('pulseTorque', reading.format(force * arm / 1e6));
+  set('pulseImpulse', reading.format(pulse.impulseNs / 1000));
+  set('pulseBaseline', reading.format(pulse.baselineKgS * 1000));
+  set('pulseFlow', reading.format(pulse.tankKgS * 1000));
+  set('pulseUsed', reading.format(pulse.tankKgS * seconds * 1000));
+  set('pulsePower', reading.format(pulse.powerW / 1e12));
+  set('pulseInput', reading.format(pulse.inputW / 1e12));
+  set('pulseEnergy', reading.format(pulse.energyJ / 1e12));
+  set('pulseSummary', vehicle.name + ' · ' + axis.value + ' · ' + label + ' per bank across '
+    + reading.format(arm) + ' m. Net force on the hull is zero.');
+}
+
+for (const control of [ship, axis, fraction, duration]) control.addEventListener('input', updatePulse);
+byId('pulseReset').addEventListener('click', () => {
+  ship.selectedIndex = axis.selectedIndex = 0;
+  for (const control of [fraction, duration]) control.value = control.defaultValue;
+  updatePulse();
+});
+updatePulse();
+
+// One diameter occupies 60 SVG units. Sample the same side-on brightness
+// law as the flight shader before the artistic fade at the end of the mesh.
+const sample = byId('sampleRange');
+const relativeLight = d => (1 + 2 * d * jetSpread) ** -3;
+const radius = d => 30 + d * 60 * jetSpread;
+byId('cone').setAttribute('d', `M76 60L436 ${90-radius(jetDiameters)}V${90+radius(jetDiameters)}L76 120Z`);
+for (let i = 0; i <= 24; i++) {
+  const stop = document.createElementNS('http://www.w3.org/2000/svg','stop');
+  stop.setAttribute('offset', String(i / 24));
+  stop.setAttribute('stop-color','#91d7ff');
+  stop.setAttribute('stop-opacity',String(relativeLight(jetDiameters * i / 24)));
+  byId('falloff').append(stop);
+}
+function sampleLight() {
+  const d = sample.valueAsNumber;
+  set('sampleAt', format(d, 1) + ' m');
+  set('sampleLight', format(100 * relativeLight(d), 1) + '%');
+  byId('sampleLine').setAttribute('d', `M${76 + 60*d} ${90-radius(d)}v${2*radius(d)}`);
+}
+sample.oninput = sampleLight;
+sampleLight();

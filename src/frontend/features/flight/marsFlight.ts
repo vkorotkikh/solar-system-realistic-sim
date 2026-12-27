@@ -3,7 +3,8 @@ import { AU_M, DAY_SECONDS, G_SI, MAJOR_BODY_IDS } from '../../../constants';
 import type { CatalogBody } from '../../../sim/catalog';
 import type { SolarSystemModel } from '../../../sim/solarSystemModel';
 import ship from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/flight.json';
-import { Attitude } from './attitude';
+import { Attitude, type SteeringObserver } from './attitude';
+import { steeringOutput } from './rcsPhysics';
 import { arsia, carrierStructure, driveImpulsePerKg, DROPSHIP_STATIONS, type FlightVehicle } from './vehicles';
 import { Dropship } from './dropshipDynamics';
 import { DriveThermal } from './thermal';
@@ -116,6 +117,14 @@ export class MarsFlight {
   private massModel: FlightVehicle;
   properties: ReturnType<typeof massProperties>;
   rcsPropellant = 0;
+  private steeringFlow = 0;
+
+  /** Average over every substep since the preceding advance, including coast. */
+  get steering() {
+    const impulse = driveImpulsePerKg(this.vehicle);
+    const flow = this.impact || !this.propellant ? 0 : this.steeringFlow;
+    return steeringOutput(this.vehicle, flow * impulse, this.rcsPropellant * impulse);
+  }
   readonly marsRadius: number;
   pilot: (FlightDirector & { trail: Vector3[]; kiteTrail: Vector3[]; dropTrails: Vector3[][] }) | null = null;
   readonly trail: Vector3[] = [];
@@ -518,18 +527,22 @@ export class MarsFlight {
         }
       }
     }
+    for (const craft of this.dropships) craft?.followImpact(this.sources);
     this.epoch = julianDate;
     // Keep seconds separate from the large Julian date so a paused jump is exactly zero dt.
     this.elapsedAtEpoch = this.elapsed;
   }
 
-  advanceTo(julianDate: number) {
+  advanceTo(julianDate: number, observe?: SteeringObserver) {
     const dt = (julianDate - this.epoch) * DAY_SECONDS - (this.elapsed - this.elapsedAtEpoch);
-    if (dt > 0) this.advance(dt);
+    if (dt > 0) this.advance(dt, observe);
   }
 
-  advance(seconds: number) {
+  advance(seconds: number, observe?: SteeringObserver) {
     if (!Number.isFinite(seconds) || seconds < 0) throw new Error('Flight requires forward time.');
+    if (seconds <= 1e-8) return;
+    const duration = seconds;
+    let expelled = 0;
     const impulsePerKg = driveImpulsePerKg(this.vehicle);
     while (seconds > 1e-8 && !this.impact) {
       this.target();
@@ -555,7 +568,7 @@ export class MarsFlight {
       // Reserve the last partial burn for the main drive. No angular impulse without propellant.
       const canSteer = !departing && this.propellant > dt * (this.attitude.maxFlow + this.mass * a / impulsePerKg);
       const target = this.heading === 'manual' && !this.pilot?.active ? this.manualTarget : this.aim;
-      this.attitude.step(dt, target, this.properties.inertia, canSteer);
+      this.attitude.step(dt, target, this.properties.inertia, canSteer, observe);
       const middle = before.clone().slerp(this.attitude.orientation, .5);
       const axial = a * this.axialFraction;
       const thrust = new Vector3(0,0,axial).applyQuaternion(middle);
@@ -580,9 +593,14 @@ export class MarsFlight {
         this.kite.attitude.step(flown * kiteFraction, this.bow, KITE_INERTIA, false);
       }
       for (const craft of this.dropships) {
-        if (!craft || craft.impact) continue;
+        if (!craft) continue;
+        if (craft.impact) {
+          craft.followImpact(end);
+          continue;
+        }
         const dropFraction = advanceOrbit(craft, flown, this.sources, end, craft.driveAcceleration(flown));
         craft.step(flown * dropFraction);
+        craft.followImpact(end, this.sources, dropFraction);
         if (craft === departing && craft.clearOf(this)) this.departing = null;
       }
       // Solve dm/dt = -ma/(impulse per kg) - R for constant deck acceleration and mean RCS flow R.
@@ -593,6 +611,7 @@ export class MarsFlight {
       this.thermal.step(flown > 0 ? Math.max(0, total - jets) * impulsePerKg / flown : 0, flown);
       this.propellant = flown >= untilDry ? 0 : Math.max(0, this.propellant - total);
       this.rcsPropellant += jets;
+      expelled += jets;
       const carried = this.carriedKg;
       this.bay.step(flown, this.departure());
       const payloadChanged = carried !== this.carriedKg;
@@ -609,5 +628,6 @@ export class MarsFlight {
       seconds -= dt;
       this.record();
     }
+    this.steeringFlow = expelled / duration;
   }
 }

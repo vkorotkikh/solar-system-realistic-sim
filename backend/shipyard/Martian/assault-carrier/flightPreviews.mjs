@@ -45,7 +45,25 @@ try {
   await capture('aboard-stack');
   await onboard('Walk');
   await capture('aboard-troops');
+  for (const [deck, name] of [[3,'quarters'],[5,'lounge'],[6,'chow'],[7,'medical'],
+      [8,'life-support'],[9,'briefing'],[10,'training'],[19,'stores'],[20,'engineering']]) {
+    await page.selectOption('#aboard-deck',String(deck));
+    await expect(page.locator('#aboard-title')).toContainText('D' + String(deck).padStart(2,'0'));
+    await capture(name);
+  }
   await page.locator('#aboard-close').click();
+  await flight('reset').click();
+  await flight('rate').selectOption('1');
+  await page.evaluate(() => {
+    for (let i = 0; i < 5; i++) for (const key of 'aw') document.querySelector('[data-steer='+key+']').click();
+  });
+  await page.waitForFunction(() => {
+    if (!document.querySelector('#flight-rcs-force').textContent.includes('MN')) return false;
+    document.querySelector('#flight-pause').click();
+    return true;
+  });
+  await capture('turn');
+  await flight('pause').click();
   await flight('reset').click();
   await flight('carrier-bay').click();
   await flight('drop-select').selectOption('2');
@@ -64,6 +82,8 @@ try {
   await page.goto(guide);
   await expect(page.locator('#g')).toHaveAttribute('max','8');
   await capture('physics');
+  await page.locator('a[href="#steering"]').click();
+  await capture('pulse');
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

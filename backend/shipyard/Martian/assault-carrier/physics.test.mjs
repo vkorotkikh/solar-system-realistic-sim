@@ -42,5 +42,46 @@ test('the standalone guide works offline from phone to desktop', async t => {
   await page.click('#reset');
   assert.equal(await number('startMass'), initial);
   assert.equal(await trace(), original);
+
+  // Scirocco applies 1 MN on each side of a 150 m arm for ten seconds.
+  assert.equal(await number('pulseForce'), 2000);
+  assert.equal(await number('pulseTorque'), 150);
+  assert.equal(await number('pulseImpulse'), 20000);
+  assert.equal(await number('pulseBaseline'), 62.5);
+  assert.equal(await number('pulseFlow'), 6.25);
+  assert.equal(await number('pulseUsed'), 62.5);
+  assert.equal(await number('pulsePower'), 32);
+  assert.equal(await number('pulseInput'), 33.684);
+  assert.equal(await read('sampleLight'), '47.6%');
+  await page.fill('#sampleRange', '0');
+  assert.equal(await read('sampleLight'), '100.0%');
+  await page.fill('#sampleRange', '3');
+  assert.equal(await read('sampleLight'), '16.0%');
+  assert.equal(await number('pulseEnergy'), 320);
+  await page.selectOption('#pulseAxis', 'Roll');
+  assert.equal(await number('pulseTorque'), 55.5);
+  await page.fill('#pulseFraction', '50');
+  await page.fill('#pulseSeconds', '20');
+  assert.equal(await number('pulseTorque'), 27.75);
+  assert.equal(await number('pulsePower'), 16);
+  assert.equal(await number('pulseEnergy'), 320);
+  assert.equal(await number('pulseUsed'), 62.5);
+  for (const [name, arm] of [['Hyperion', 135], ['Pavonis', 106.15], ['Acheron', 106.15], ['Kite', 13]]) {
+    await page.selectOption('#pulseShip', { label: name });
+    assert.equal(await read('pulseArm'), arm + ' m');
+    assert.match(await read('pulseSummary'), new RegExp(name));
+  }
+  await page.selectOption('#pulseAxis', 'Yaw');
+  assert.equal(await read('pulseArm'), '45.96 m');
+  await page.fill('#pulseFraction', '1');
+  await page.fill('#pulseSeconds', '0.1');
+  assert.ok(await number('pulseUsed') > 0);
+  await page.fill('#pulseFraction', '0');
+  assert.equal(await number('pulseUsed'), 0);
+  assert.equal(await number('pulseEnergy'), 0);
+  await page.click('#pulseReset');
+  assert.equal(await number('pulseTorque'), 150);
+  assert.equal(await number('pulseEnergy'), 320);
+  assert.equal(await trace(), original);
   assert.deepEqual(errors, []);
 });

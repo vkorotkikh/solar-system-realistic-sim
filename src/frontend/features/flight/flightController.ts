@@ -47,6 +47,14 @@ const headingHelp: Record<Heading, string> = {
   antinormal: 'Aim opposite the orbit normal. Burning tilts the orbit the other way.',
   manual: 'Steer in 5° steps around the ship’s axes. The steering jets hold the new orientation.',
 };
+// Keep short pulses legible even on Kite, whose peak tank draw is below 1 g/s.
+function metric(value: number, unit: string) {
+  if (!value) return '0 ' + unit;
+  const scale = Math.max(-3, Math.min(6, Math.floor(Math.log10(value) / 3)));
+  const prefix = ['n','µ','m','','k','M','G','T','P','E'][scale + 3];
+  return Number((value / 1000 ** scale).toPrecision(4)) + ' ' + prefix + unit;
+}
+
 function clock(seconds: number) {
   seconds = Math.floor(seconds + 1e-8);
   return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, Math.floor(seconds % 60)]
@@ -331,7 +339,13 @@ export function createFlightController(options: Options) {
     text('flight-mass', integer.format(f.mass / 1000) + ' t');
     text('flight-com', f.properties.com.z.toFixed(2) + ' m');
     text('flight-spin', (f.attitude.omega.length() * 180 / Math.PI).toFixed(3) + '°/s');
-    text('flight-rcs', f.attitude.rcsFlow.toFixed(3) + ' kg/s');
+    const jets = f.steering;
+    text('flight-rcs-force', metric(jets.forceN, 'N'));
+    text('flight-rcs-power', metric(jets.powerW, 'W'));
+    text('flight-rcs-input', metric(jets.inputW, 'W'));
+    text('flight-rcs-energy', metric(jets.energyJ, 'J'));
+    text('flight-rcs-baseline', metric(jets.baselineKgS * 1000, 'g/s'));
+    text('flight-rcs', metric(jets.tankKgS * 1000, 'g/s'));
     text('flight-request-n', (f.requestedThrust / 1e6).toFixed(1) + ' MN');
     text('flight-sustained', f.sustainedGravity.toFixed(3) + ' g');
     const power = f.thermal.instruments(thrust);
@@ -396,7 +410,7 @@ export function createFlightController(options: Options) {
       options.setMobilePanel(false);
       aboard = openInterior({
         flight, isPaused: () => state.paused, pause: options.setPaused, burn,
-        rate: Number(rate.value), setRate: time.setFlightRate,
+        rate: Number(dropPanel.hidden ? rate.value : dropRate.value), setRate: time.setFlightRate,
         close() {
           aboard?.dispose();
           aboard = undefined;
@@ -630,7 +644,7 @@ export function createFlightController(options: Options) {
     if (options.earthActive() && (flight.demand || flight.pilot?.active)) burn(0);
     if (!flight.impact) {
       try {
-        flight.advanceTo(julianDate);
+        flight.advanceTo(julianDate, view?.observeJets);
       } catch (error) {
         end();
         message.textContent = error instanceof Error ? error.message : 'Flight data unavailable.';

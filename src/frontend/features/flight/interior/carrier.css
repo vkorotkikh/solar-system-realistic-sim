@@ -5,6 +5,22 @@
 #aboard.carrier #aboard-interlock {color:var(--accent)}
 #aboard.carrier .aboard-stamp {background:#081017dc;border-radius:8px;padding:10px 14px}
 #aboard.carrier[data-view="walk"] .aboard-scene::before {display:none}
+#aboard-tanks {margin-top:12px;font-size:12px;color:var(--muted)}
+#aboard-tanks .tank-heading {display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px}
+#aboard-tanks .tank-heading strong, #aboard-tanks b {color:#e3eef2}
+#aboard-co2-mass {font:600 16px var(--type);color:#91dcf4}
+#aboard-tanks .tank-bank {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:7px 0}
+#aboard-tanks label {margin:0;text-align:center;font-size:10px;letter-spacing:.06em}
+#aboard-tanks meter {
+  display:block;width:100%;height:10px;margin-top:4px;appearance:none;
+  background:#182b35;border:1px solid #49616d;border-radius:5px;overflow:hidden;
+}
+#aboard-tanks meter::-webkit-meter-bar {height:100%;background:none;border:none}
+#aboard-tanks meter::-webkit-meter-optimum-value {background:#65bdd8}
+#aboard-tanks meter::-moz-meter-bar {background:#65bdd8}
+#aboard-tanks p {margin:8px 0 4px}
+#aboard-tanks p strong {color:var(--accent)}
+#aboard-tanks a {color:#91dcf4;text-underline-offset:3px}
 @media(max-width:760px) {
   #aboard-close {grid-area:1 / 2}
   #aboard.carrier .aboard-head nav {justify-content:center;gap:10px}

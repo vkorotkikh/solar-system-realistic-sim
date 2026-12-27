@@ -100,6 +100,7 @@ try {
     await button.click();
     await expect(button).toHaveAttribute('aria-pressed', 'true');
     await expect(slice).toHaveValue(String(metres));
+    if (zone === 'tanks') await capture('tankage');
   }
   await capture('troops');
   await slice.press('ArrowLeft');
@@ -156,7 +157,7 @@ try {
   }
   await page.goto(new URL('./gallery.html', import.meta.url).href);
   const tiles = page.locator('.tile');
-  await expect(tiles).toHaveCount(33);
+  await expect(tiles).toHaveCount(45);
   await tiles.locator('img').evaluateAll(images => Promise.all(images.map(image => {
     image.loading = 'eager';
     return image.decode();
@@ -166,7 +167,7 @@ try {
     await tiles.first().click();
     await expect(page.locator('#inspect')).toHaveAttribute('href','index.html#overview');
     await page.keyboard.press('ArrowLeft');
-    await expect(page.locator('#caption')).toContainText('33 / 33');
+    await expect(page.locator('#caption')).toContainText('45 / 45');
     await page.click('#next');
     await expect(page.locator('#download')).toHaveAttribute('href','views/carrier.jpg');
     assert.equal(await page.locator('html').evaluate(el => el.scrollWidth),width);

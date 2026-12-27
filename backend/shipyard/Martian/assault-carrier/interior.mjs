@@ -1,5 +1,9 @@
 import { DoubleSide, ExtrudeGeometry, Group, Mesh, Path, RingGeometry, Shape, Vector2 } from 'three';
 import { block, drum, material } from '../battlecruiser-precursor/forms.mjs';
+import { marines, quarters } from './habitation.mjs';
+import { training } from './training.mjs';
+import { commons } from './commons.mjs';
+import { support } from './support.mjs';
 import { angle, flankPoint, podSlot, podT } from './section.mjs';
 import layout from './layout.json' with { type: 'json' };
 
@@ -23,20 +27,13 @@ function ring(group, finish, x, y, z, inner, outer) {
 
 // A cut exposes both faces of a floor or pressure shell. Keep the cabin
 // finishes separate so the exterior stays single-sided and weathered.
-function compartment(ship, name, build, narrowBays = false) {
+function compartment(ship, name, build) {
   const group = new Group();
   group.name = name;
   group.userData.interior = true;
   build(group);
   const finishes = new Map();
   for (const part of group.children) {
-    // The two dorsal bays have narrower equipment rows. Keep the common
-    // passage, lift and full-length couches clear of the sloping walls.
-    if (narrowBays && part.position.y > 0) {
-      const firstRow = Math.sign(part.position.x) * 6;
-      part.position.x = firstRow + (part.position.x - firstRow) * .73;
-      part.scale.x *= .73;
-    }
     const source = part.material;
     if (!finishes.has(source)) {
       const paint = source.clone();
@@ -80,6 +77,31 @@ function tankage(g) {
     drum(g, 'oxide', 0, 0, z, 5.48, 1.9);
     drum(g, 'hot', 0, 0, z, 5.5, .16);
     for (const side of sides) block(g, 'steel', side * 12, 0, z, 13, 1.4, 1.15);
+  }
+}
+
+// Keep the fusion fuel in independent insulated vessels in the unoccupied
+// service spaces, outboard of the four CO₂ tanks and clear of their risers.
+// Amber end bands distinguish these vessels in the transverse cutaway.
+function reactorFuel(g) {
+  const mid = layout.tankAftM + layout.tankLengthM / 2;
+  for (const side of sides) for (const face of sides) {
+    const x = side * 20, y = face * 3.6;
+    drum(g, 'slate', x, y, mid, 1.78, 17, 24, 1.78, true);
+    drum(g, 'oxide', x, y, mid, 1.45, 17, 24);
+    for (const dz of [-8, -4, 0, 4, 8]) {
+      ring(g, 'steel', x, y, mid + dz, 1.45, 1.8);
+      drum(g, 'edge', x, y, mid + dz, 1.86, .25, 24, 1.86, true);
+      block(g, 'plate', x, y / 4, mid + dz, .54, 1.84, .32);
+    }
+    for (const end of sides) {
+      const z = mid + end * 8.5;
+      drum(g, 'steel', x, y, z, 1.76, .28, 24);
+      drum(g, 'hot', x, y, z + end * .2, 1.42, .14, 24, 1.42, true);
+      drum(g, 'slate', x, y, z + end * .42, 1.24, .74, 24);
+      drum(g, 'edge', x, y, z + end * .92, .6, .32, 12);
+    }
+    drum(g, 'oxide', x, y, mid - 12, .26, 5, 12);
   }
 }
 
@@ -206,113 +228,6 @@ function locks(g) {
   }
 }
 
-function marines(g) {
-  // Four squads on each deck. The couches recline across the thrust axis.
-  // The aisles on the centreline lead directly from the lift to the boats.
-  for (const z of layout.troopDecks) {
-    for (const flank of sides) for (const face of sides) {
-      block(g, 'black', flank * 11, face * 8, z + .05, 14.6, 11.5, .1);
-      block(g, 'oxide', flank * 3.72, face * 8, z + .12, .21, 11.5, .08);
-      block(g, 'cream', flank * 11, face * 2.4, z + .13, 14, .14, .07);
-      block(g, 'plate', flank * 11, face * 2.4, z + 3.14, 14.6, .28, 1.05);
-      block(g, 'lamp', flank * 11, face * 2.4, z + 2.65, 8, .3, .1);
-      block(g, 'edge', flank * 18.95, face * 8, z + 1.5, 1.24, 11.6, 3);
-      for (const a of [6, 9.5, 13, 16.5]) {
-        const x = flank * a;
-        block(g, 'slate', x, face * 7.8, z + .12, 2.74, 9.74, .04);
-        block(g, 'plate', x, face * 13.54, z + 1.35, 3.16, 1.4, 2.68);
-        block(g, 'oxide', x, face * 12.78, z + 1.8, 2.87, .14, .29);
-        block(g, 'cream', x, face * 13.54, z + 2.72, 1.34, .26, .06);
-        for (const b of [4.5, 7.8, 11.1]) {
-          const y = face * b;
-          block(g, 'steel', x, y, z + .45, 1.37, 2.45, .7);
-          block(g, 'edge', x, y - face * .61, z + .9, 1.25, 1.22, .21);
-          block(g, 'oxide', x, y + face * .56, z + 1.1, 1.25, 1.32, .27).rotation.x = face * .37;
-          block(g, 'cream', x, y + face * 1.04, z + 1.43, .78, .34, .25).rotation.x = face * .37;
-          for (const s of sides) {
-            block(g, 'black', x + .32 * s, y + face * .34, z + 1.19, .14, .98, .08).rotation.x = face * .37;
-          }
-        }
-      }
-    }
-  }
-}
-
-function quarters(g) {
-  for (const z of layout.crewDecks) {
-    for (const side of sides) for (const face of sides) {
-      block(g, 'plate', side * 11.25, face * 8.1, z + .04, 16, 11.8, .08);
-      for (const a of [6, 11.25, 16.5]) {
-        const x = side * a;
-        // A passage separates each pair of double bunks. The low inboard
-        // rails keep the approaches to the lift clear.
-        const wall = x - side * 2.55;
-        for (const y of [4.65, 11.55]) {
-          const h = a === 6 ? 1.04 : 3.64;
-          block(g, 'cream', wall, face * y, z + h / 2, .17, 4.9, h);
-          block(g, 'oxide', wall, face * y, z + h, .24, 4.9, .1);
-        }
-        block(g, 'black', x, face * 8.1, z + .12, 4.96, 1.86, .08);
-        for (const b of [5.1, 11.1]) {
-          const y = face * b;
-          block(g, 'black', x, y + face * 1.23, z + 1.36, 1.22, .18, 2.72);
-          block(g, 'black', x, y - face * 1.23, z + 1.36, 1.22, .18, 2.72);
-          for (const h of [.48, 1.83]) {
-            block(g, 'edge', x, y, z + h, 1.22, 2.34, .23);
-            block(g, 'cream', x, y + face * .87, z + h + .17, .9, .5, .15);
-          }
-          block(g, 'slate', x + side * 1.83, y, z + 1.22, .91, 2.34, 2.44);
-          block(g, 'lamp', x + side * 1.34, y, z + 2.05, .09, 1.8, .11);
-        }
-      }
-    }
-  }
-}
-
-function readyRooms(g) {
-  // Briefing benches face the outboard displays. Equipment racks back
-  // onto the common passage for the squad on the opposite side.
-  for (const z of [126, 130]) {
-    for (const side of sides) for (const face of sides) {
-      const y = 8 * face;
-      block(g, 'slate', 11.5 * side, y, z + .04, 15, 11.4, .08);
-      block(g, 'black', 18.85 * side, y, z + 1.99, .68, 11.34, 3.52);
-      for (const dy of [-3.5, 0, 3.5]) {
-        block(g, 'lamp', 18.4 * side, y + dy, z + 2.15, .28, 3.16, 2.4);
-      }
-      for (const x of [8, 11, 14]) {
-        block(g, 'steel', x * side, y, z + .42, .9, 8.4, .82);
-        block(g, 'cream', x * side, y, z + .85, 1.18, 8.5, .12);
-        block(g, 'oxide', (x - .54) * side, y, z + 1.24, .21, 8.5, .85);
-      }
-      for (let i = 0; i < 6; i++) {
-        block(g, 'plate', 5 * side, y + (i - 2.5) * 1.84, z + 1.46, 1.65, 1.73, 2.92);
-        block(g, 'oxide', 4.16 * side, y + (i - 2.5) * 1.84, z + 2.1, .11, 1.56, .48);
-      }
-    }
-  }
-}
-
-function support(g) {
-  for (const side of sides) for (const face of sides) {
-    for (const a of [6, 10, 14, 18]) {
-      const x = side * a;
-      for (const b of [5, 11]) {
-        const y = face * b;
-        for (const z of [86, 90, 134, 138]) {
-          block(g, 'plate', x, y, z + 1.52, 3.12, 4.7, 3.04);
-          block(g, z < 94 ? 'edge' : 'oxide', x, y, z + 2.22, 3.2, 4.79, .42);
-        }
-        for (const z of [142, 146]) {
-          block(g, 'slate', x, y, z + .55, 1.85, .68, 1.1);
-          block(g, 'cream', x, y, z + 1.12, 3.06, 1.2, .16);
-          for (const s of sides) block(g, 'oxide', x, y + s * 1.28, z + .32, 3, .58, .64);
-        }
-      }
-    }
-  }
-}
-
 function operations(g) {
   for (const side of sides) {
     // Twin situation tables forward of the crew spaces, with a dais and
@@ -349,13 +264,15 @@ function operations(g) {
 
 export function addInterior(ship) {
   compartment(ship, 'CO₂ tanks and power trunk', tankage);
+  compartment(ship, 'Deuterium · reactor fuel', reactorFuel);
   compartment(ship, 'Dorsal services and air treatment', dorsalServices);
   compartment(ship, 'Hull framing and service lines', framing);
   compartment(ship, 'Pressure decks and lift', pressureHull);
   compartment(ship, 'Boarding locks', locks);
-  compartment(ship, 'Troop decks · 48 couches each', marines, true);
-  compartment(ship, 'Crew quarters · 48 berths each', quarters, true);
-  compartment(ship, 'Ready rooms', readyRooms, true);
-  compartment(ship, 'Stores and mess', support, true);
+  compartment(ship, 'Troop decks · 48 couches and bunks each', marines);
+  compartment(ship, 'Crew quarters · 24 twin cabins each', quarters);
+  compartment(ship, 'Training and briefing', training);
+  compartment(ship, 'Recreation and mess', commons);
+  compartment(ship, 'Medical, services and engineering', support);
   compartment(ship, 'Flight control and avionics', operations);
 }

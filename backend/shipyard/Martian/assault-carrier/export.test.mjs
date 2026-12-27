@@ -5,8 +5,47 @@ import { Box3, Matrix4, Raycaster, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import layout from './layout.json' with { type: 'json' };
 import { makeDecks, makeScirocco } from './model.mjs';
+import { pressureRoom } from './interior.mjs';
+import { carrierDecks } from './deckTour.mjs';
 
-const ship = makeScirocco(), decks = makeDecks();
+// Inspect individual fittings before the material batches erase their outlines.
+// A whole component must fit between the same two slabs and clear the lift.
+const inventory = new Map(), occupied = new Set(), misplaced = [];
+const ship = makeScirocco(), decks = makeDecks(root => {
+  const [bottomLeft, , chine, shoulder] = pressureRoom;
+  const slope = (chine.x - shoulder.x) / (shoulder.y - chine.y);
+  const p = new Vector3(), box = new Box3();
+  root.updateMatrixWorld(true);
+  for (const name of ['Troop decks', 'Crew quarters', 'Training and briefing', 'Recreation and mess',
+    'Medical, services and engineering', 'Flight control and avionics']) {
+    const rooms = root.children.find(group => group.name.startsWith(name));
+    assert.ok(rooms, name);
+    for (const part of rooms.children) {
+      box.makeEmpty();
+      let outside = false;
+      const vertices = part.geometry.attributes.position;
+      for (let i = 0; i < vertices.count; i++) {
+        p.fromBufferAttribute(vertices, i).applyMatrix4(part.matrixWorld);
+        box.expandByPoint(p);
+        const wall = chine.x - slope * Math.max(0, p.y - chine.y);
+        if (Math.abs(p.x) > wall + 1e-4 || p.y < bottomLeft.y || p.y > shoulder.y) outside = true;
+      }
+      const { min, max } = box;
+      const deck = carrierDecks.find(d => min.z >= d.z - 1e-4);
+      const inLift = min.x < 2 && max.x > -2 && min.y < 2 && max.y > -2;
+      if (!deck || max.z > deck.z + deck.height - .24 + 1e-4 || outside || inLift) {
+        misplaced.push(name + ' at ' + part.position.toArray());
+        continue;
+      }
+      if (max.z > deck.z + .5) occupied.add(deck.id);
+      if (part.geometry.type !== 'BoxGeometry') continue;
+      // Orient transverse bunks lengthwise for the same measurement in both layouts.
+      const { x, y, z } = part.scale;
+      const key = [deck.z, Math.max(x, y), Math.min(x, y), z].join();
+      inventory.set(key, (inventory.get(key) ?? 0) + 1);
+    }
+  }
+});
 ship.updateMatrixWorld(true);
 decks.updateMatrixWorld(true);
 const bounds = node => new Box3().setFromObject(node, true);
@@ -258,5 +297,49 @@ test('the cutaway fits the tanks aft of the pressure hull and outfits every occu
       assert.ok(floors.some(hit => Math.abs(hit.point.z - z) < 1e-4), 'floor at ' + z);
       assert.ok(hits.some(hit => hit.point.z > z + .5 && hit.point.z < z + 3), name + ' at ' + z);
     }
+  }
+});
+
+test('the crew and marines have dedicated berths, washrooms and enough dining places', () => {
+  function count(z, length, width, height) {
+    return inventory.get([z, length, width, height].join()) ?? 0;
+  }
+  for (const z of [...layout.crewDecks, ...layout.troopDecks]) {
+    const troop = layout.troopDecks.includes(z);
+    assert.equal(count(z, 2.12, .96, .14), layout.berthsPerDeck, 'full-length mattresses at ' + z);
+    assert.equal(count(z, 2, 2, .14), troop ? 8 : 24, 'wet head floors at ' + z);
+    if (troop) {
+      const couches = count(z, 1.86, 1.37, .22) + count(z, 1.86, 1, .22);
+      assert.equal(couches, layout.berthsPerDeck, 'crash couch bases at ' + z);
+      assert.equal(count(z, .71, .09, 1.27), layout.berthsPerDeck, 'kit lockers at ' + z);
+    }
+  }
+  const complement = (layout.troopDecks.length + layout.crewDecks.length) * layout.berthsPerDeck;
+  assert.equal(count(142, .72, .44, .095) * 2, complement, 'two sittings on the mess benches');
+  assert.equal(count(138, 2.19, 1.04, .16), 16, 'ward mattresses');
+});
+
+test('all occupied deck fittings clear the lift, sloping shoulders and overhead slabs', () => {
+  assert.deepEqual(misplaced, []);
+  assert.deepEqual(occupied, new Set(carrierDecks.map(d => d.id)));
+});
+
+test('four insulated reactor fuel tanks stay separate from the CO₂ plant and living spaces', () => {
+  const fuel = decks.getObjectByName('Deuterium · reactor fuel');
+  const plant = decks.getObjectByName('CO₂ tanks and power trunk');
+  assert.ok(bounds(fuel).max.z < bounds(decks.getObjectByName('Pressure decks and lift')).min.z);
+  const z = layout.tankAftM + layout.tankLengthM / 2 + 2;
+  for (const side of [-1, 1]) for (const y of [-3.6, 3.6]) {
+    // Between the reinforcing bands, the jacket and the inner vessel are distinct.
+    const hits = ray([side * 30, y, z], [-side, 0, 0]).intersectObject(fuel);
+    const vessel = hits.find(hit => hit.object.material.name === 'Interior · oxide');
+    compare([side * hits[0]?.point.x, side * vessel?.point.x], [21.78, 21.45], 'fuel tank at ' + [side, y]);
+  }
+  // Only the lateral supports of the power trunk extend as far as the fuel tanks.
+  const faces = [...faceBoxes(fuel)];
+  const inboard = Math.min(...faces.map(box => Math.min(Math.abs(box.min.x), Math.abs(box.max.x))));
+  for (const part of faceBoxes(plant)) {
+    if (part.min.x > -inboard && part.max.x < inboard) continue;
+    assert.ok(!faces.some(face => face.intersectsBox(part)), 'fuel system intersects the CO₂ plant');
   }
 });
