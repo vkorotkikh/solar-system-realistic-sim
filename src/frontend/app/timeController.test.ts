@@ -14,6 +14,25 @@ function slider(value = '') {
 }
 const stopIndex = (rate: number) => String(timeScaleStops(-120, 120).indexOf(rate));
 describe('time HUD output', () => {
+  it('updates a paused calendar jump immediately, even before the next rendered frame', () => {
+    const date = tracked();
+    const now = new EventTarget();
+    const state = { julianDate: 12, timeScaleDaysPerSec: 4, timeScaleDirty: false, paused: true };
+    const time = createTimeController({
+      dom: { timeDate: date.element, nowTime: now as HTMLElement }, simState: state,
+      minTimeScale: -120, maxTimeScale: 120, currentJulianDate: () => 10, formatJulianAsDate: String,
+    });
+    time.bindUi();
+    time.setFlightRate(10);
+    now.dispatchEvent(new Event('click'));
+    expect(date.element.textContent).toBe('10');
+    time.jumpTo(40);
+    expect(date.element.dateTime).toBe('40');
+    time.jumpToNow();
+    expect(date.element.dateTime).toBe('10');
+    expect(state.paused).toBe(true);
+  });
+
   it('only writes changed formatted speed/date/dateTime values', () => {
     const speed = tracked(); const date = tracked();
     const state = { julianDate: 10.1, timeScaleDaysPerSec: 4, timeScaleDirty: false, paused: false };

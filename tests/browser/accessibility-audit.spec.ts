@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { loadShell } from './helpers';
+import { expandPanelDisclosures, loadShell } from './helpers';
 import { assertTextContrastReviewed } from './contrast-review';
 
 const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
@@ -11,15 +11,6 @@ async function loadAuditShell(page: Page) {
     window.__uiFixture.setAutoFrame(false);
     await document.fonts.ready;
   });
-}
-
-async function expandPanelDisclosures(page: Page) {
-  for (const disclosure of await page.locator('#control-panel .panel-disclosure').all()) {
-    if (!(await disclosure.evaluate(node => (node as HTMLDetailsElement).open))) {
-      await disclosure.locator('summary').click();
-    }
-  }
-  await expect(page.locator('#trigger-agn-shockwave')).toBeVisible();
 }
 
 async function auditDocument(page: Page, info: TestInfo, state: string) {

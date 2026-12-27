@@ -25,7 +25,8 @@ export interface TimeController {
   jumpTo: (julianDate: number) => void;
   /** Set the clock to now and notify, as Now does, without rewriting the planner's dates. */
   jumpToNow: () => void;
-  advanceLocalTime: (deltaSeconds: number) => void;
+  setFlightRate: (multiple: number | null) => void;
+  advanceLocalTime: (deltaSeconds: number, foregroundSeconds?: number) => void;
   updateHud: () => void;
 }
 
@@ -84,6 +85,26 @@ export function createTimeController({
 }: CreateTimeControllerArgs): TimeController {
   let unit: TimeScaleUnit = 'days';
   let stops = timeScaleStops(minTimeScale, maxTimeScale, unit);
+  let priorRate: number | undefined;
+  let flightRate: number | null = null;
+  let flightRemainderDays = 0;
+
+  /** One simulation clock drives the ship, planets, HUD and worker. Preserve the user's slider. */
+  function setFlightRate(multiple: number | null) {
+    if (multiple !== null && (!Number.isFinite(multiple) || multiple < 1 || multiple > 3600)) {
+      throw new RangeError('Flight clock outside 1× to 3,600×');
+    }
+    if (multiple === flightRate) return;
+    flightRemainderDays = 0;
+    priorRate ??= simState.timeScaleDaysPerSec;
+    flightRate = multiple;
+    simState.timeScaleDaysPerSec = multiple === null ? priorRate : multiple * REAL_TIME_DAYS_PER_SEC;
+    if (multiple === null) priorRate = undefined;
+    simState.timeScaleDirty = true;
+    if (dom.timeScale) dom.timeScale.disabled = multiple !== null;
+    if (dom.timeScaleUnit) dom.timeScaleUnit.disabled = multiple !== null;
+    updateHud();
+  }
 
   /** Point the slider at the stop nearest the current speed and label its ends. */
   function showStops(): number {
@@ -111,11 +132,15 @@ export function createTimeController({
     if (dom.plannerArrivalDate) {
       dom.plannerArrivalDate.value = formatJulianAsDate(simState.julianDate + plannerArrivalOffsetDays);
     }
+    flightRemainderDays = 0;
+    updateHud();
     onTimeJump?.();
   }
 
   function jumpToNow() {
     simState.julianDate = currentJulianDate();
+    flightRemainderDays = 0;
+    updateHud();
     onTimeJump?.();
   }
 
@@ -130,6 +155,7 @@ export function createTimeController({
     showStops();
     const slider = dom.timeScale;
     slider?.addEventListener('input', () => {
+      if (flightRate !== null) return;
       const nextTimeScale = stops[Number(slider.value)];
       if (nextTimeScale === undefined) return;
       slider.setAttribute('aria-valuetext', rateLabel(nextTimeScale, unit));
@@ -138,6 +164,7 @@ export function createTimeController({
 
     const unitSwitch = dom.timeScaleUnit;
     unitSwitch?.addEventListener('change', () => {
+      if (flightRate !== null) return;
       unit = unitSwitch.checked ? 'hours' : 'days';
       stops = timeScaleStops(minTimeScale, maxTimeScale, unit);
       // The slider can only sit on a stop, so the speed moves to the nearest one the new unit has.
@@ -145,14 +172,24 @@ export function createTimeController({
     }, { signal });
   }
 
-  function advanceLocalTime(deltaSeconds: number) {
-    if (!simState.paused) {
+  function advanceLocalTime(deltaSeconds: number, foregroundSeconds = deltaSeconds) {
+    if (simState.paused) return;
+    if (flightRate === null) {
       simState.julianDate += deltaSeconds * simState.timeScaleDaysPerSec;
+      return;
     }
+    // Flight substeps the shared simulation time. Keep ordinary slow frames
+    // intact, but bound work after a debugger stop or foreground stall.
+    const step = Math.min(1, foregroundSeconds) * simState.timeScaleDaysPerSec + flightRemainderDays;
+    // A modern Julian date has ~40 microseconds between representable values.
+    // Carry the lost fraction so repeated 1× and 10× steps don't bias the clock.
+    const before = simState.julianDate;
+    simState.julianDate += step;
+    flightRemainderDays = step - (simState.julianDate - before);
   }
 
   function updateHud() {
-    const rate = rateLabel(simState.timeScaleDaysPerSec, unit);
+    const rate = flightRate === null ? rateLabel(simState.timeScaleDaysPerSec, unit) : 'Flight ' + flightRate + '×';
     if (dom.timeScaleValue && dom.timeScaleValue.textContent !== rate) dom.timeScaleValue.textContent = rate;
     // The header says what the clock is doing instead of calling the simulation live (H2.10).
     const session = simState.paused ? 'Paused' : `Simulation · ${rate}`;
@@ -170,6 +207,7 @@ export function createTimeController({
     bindUi,
     jumpTo,
     jumpToNow,
+    setFlightRate,
     advanceLocalTime,
     updateHud
   };

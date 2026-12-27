@@ -3,6 +3,7 @@ import { MODEL_WORKER_RECORD_SIZE } from '../../workers/modelWorkerContract';
 interface FrameContext {
   timestamp: number;
   deltaSeconds: number;
+  foregroundSeconds: number;
 }
 
 export interface FrameStage {
@@ -55,14 +56,15 @@ export function createFrameLifecycle({
       previousTimestamp = null;
       return;
     }
-    const deltaSeconds = previousTimestamp === null
-      ? 0 : Math.min(0.1, Math.max(0, (timestamp - previousTimestamp) / 1000));
+    const foregroundSeconds = previousTimestamp === null
+      ? 0 : Math.max(0, (timestamp - previousTimestamp) / 1000);
+    const deltaSeconds = Math.min(.1, foregroundSeconds);
     previousTimestamp = timestamp;
 
     for (const stage of stages) {
       if (owner !== generation || !running || visibility.hidden) break;
       try {
-        stage.run({ timestamp, deltaSeconds });
+        stage.run({ timestamp, deltaSeconds, foregroundSeconds });
         failingStages.delete(stage);
       } catch (error) {
         // A persistent failure must neither starve later work nor flood logs.

@@ -1,4 +1,4 @@
-"""Vehicle check: can a staged chemical vehicle fly a list of burns (spec section 7.5).
+"""Vehicle check: can a staged vehicle fly a list of burns (spec section 7.5).
 
 A stateless wrapper over the existing staged rocket-equation budget, without
 the mining mission's cargo inputs.
@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, StrictStr, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, StrictStr, model_validator
 
 from flight.catalog import UnknownVehicle, full_stage
 from mission.vehicle_service import StageDefinition, VehicleDefinition, VehicleService
@@ -40,6 +40,7 @@ class VehicleCheckRequest(BaseModel):
     reserve_fraction: float = Field(0.05, ge=0.0, le=0.4)
     stages: list[Stage] | None = Field(None, min_length=1, max_length=MAX_STAGES)
     vehicle_id: StrictStr | None = Field(None, min_length=1, max_length=64)
+    _catalog_stage: StageDefinition | None = PrivateAttr(default=None)
 
     @model_validator(mode="after")
     def _one_vehicle(self) -> "VehicleCheckRequest":
@@ -47,7 +48,9 @@ class VehicleCheckRequest(BaseModel):
             raise ValueError("give exactly one of `stages` and `vehicle_id`")
         if self.vehicle_id is not None:
             try:
-                self.stages = [Stage(**vars(full_stage(self.vehicle_id)))]
+                # The 10,000 s input bound applies to custom chemical stages.
+                # Catalog entries already passed the flight vehicle checks.
+                self._catalog_stage = full_stage(self.vehicle_id)
             except UnknownVehicle as exc:
                 raise ValueError(str(exc)) from None
         return self
@@ -57,7 +60,9 @@ def check_vehicle(request: VehicleCheckRequest) -> dict:
     """Burn the stages in order; report each burn's fuel, any shortfall and the margin left."""
     vehicle = VehicleDefinition(
         name="vehicle",
-        stages=[StageDefinition(**stage.model_dump()) for stage in request.stages],
+        stages=[request._catalog_stage] if request._catalog_stage is not None else [
+            StageDefinition(**stage.model_dump()) for stage in request.stages or []
+        ],
     )
     return VehicleService().evaluate_burn_budget(
         vehicle,

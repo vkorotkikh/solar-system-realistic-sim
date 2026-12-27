@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page, type Response, type TestInfo } from '@playwright/test';
+import { expandPanelDisclosures } from '../browser/helpers';
 import { retireWebGlPage } from '../browser/webgl-cleanup';
 
 test.afterEach(async ({ page }) => { await retireWebGlPage(page); });
@@ -96,12 +97,6 @@ async function auditDocument(page: Page, info: TestInfo, state: string) {
   for (const rule of ['document-title', 'html-has-lang', 'button-name', 'color-contrast']) expect(evaluated).toContain(rule);
   expect(results.violations, `${state}: automatically detected WCAG violations`).toEqual([]);
   expect(results.incomplete.filter(rule => rule.id === 'aria-prohibited-attr')).toEqual([]);
-}
-
-async function expandPanelDisclosures(page: Page) {
-  for (const disclosure of await page.locator('#control-panel .panel-disclosure').all()) {
-    if (!(await disclosure.evaluate(node => (node as HTMLDetailsElement).open))) await disclosure.locator('summary').click();
-  }
 }
 
 async function setViewportAndAwaitNativeResize(page: Page, size: { width: number; height: number }) {

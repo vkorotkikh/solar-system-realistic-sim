@@ -1,0 +1,491 @@
+import { Euler, Matrix3, Quaternion, Vector3 } from 'three';
+import { AU_M, DAY_SECONDS, G_SI, MAJOR_BODY_IDS } from '../../../constants';
+import type { CatalogBody } from '../../../sim/catalog';
+import type { SolarSystemModel } from '../../../sim/solarSystemModel';
+import ship from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/flight.json';
+import { Attitude, MAX_RCS_FLOW } from './attitude';
+import { DriveThermal } from './thermal';
+import { BayDynamics, KITE, type BayAction } from './bayDynamics';
+import { CREW_KG, massProperties } from './massProperties';
+import { apparentGravity } from './interior/crew';
+import { FlightDirector, type NavBody, type PilotMode } from './guidance';
+import { approachRadius } from './orbitTarget';
+
+export { ship };
+export type Heading = 'prograde' | 'retrograde' | 'outward' | 'inward' | 'normal' | 'antinormal' | 'manual';
+export type Source = { name: string; centre: Vector3; mu: number; radius: number; velocity?: Vector3 };
+export type Field = (jd: number) => Source[];
+export const PARKING_ALTITUDE_M = 1_000_000;
+// JPL MAR097, Mars alone, km³/s² converted to SI. The catalog mass is rounded.
+// https://ssd.jpl.nasa.gov/sats/phys_par/
+const MARS_MU = 42828.37362e9;
+const POLE = new Vector3(0, 0, 1);
+const STARBOARD = new Vector3(1, 0, 0);
+const BERTH = new Vector3(0, 0, KITE.centreZ);
+const KITE_COM = new Vector3(0, 0, KITE.comOffsetZM);
+const [ix, iy, iz] = KITE.specificInertiaM2;
+const KITE_INERTIA = new Matrix3(ix, 0, 0, 0, iy, 0, 0, 0, iz).multiplyScalar(KITE.massKg);
+
+type Orbiter = { position: Vector3; velocity: Vector3; impact: string | null; trail: Vector3[] };
+type KiteFlight = Orbiter & { attitude: Attitude; orientation: Quaternion };
+
+/** The same positions as the solar view, expressed in metres from Mars, never display radii. */
+export function solarField(model: SolarSystemModel, catalog: Map<string, CatalogBody>): Field {
+  const bodies = MAJOR_BODY_IDS.map(id => {
+    const b = catalog.get(id);
+    if (!b?.radiusKm || !b.massKg) throw new Error('Missing flight data for ' + id);
+    return { id, name: b.name, mu: id === 'mars' ? MARS_MU : b.massKg * G_SI, radius: b.radiusKm * 1000 };
+  });
+  return jd => {
+    const memo = new Map();
+    const mars = model.sampleBodyStateAt('mars', jd, memo);
+    if (!mars) throw new Error('Mars is unavailable on this date.');
+    return bodies.map(b => {
+      const body = model.sampleBodyStateAt(b.id, jd, memo);
+      if (!body) throw new Error(b.name + ' is unavailable on this date.');
+      const centre = body.position.clone().sub(mars.position).multiplyScalar(AU_M);
+      const velocity = body.velocity.clone().sub(mars.velocity).multiplyScalar(AU_M / DAY_SECONDS);
+      return { ...b, centre, velocity };
+    });
+  };
+}
+
+function acceleration(position: Vector3, sources: Source[]) {
+  const result = new Vector3();
+  const d = new Vector3();
+  for (const { centre, mu, radius } of sources) {
+    d.subVectors(centre, position);
+    result.addScaledVector(d, mu / Math.max(d.length(), radius) ** 3);
+    // The origin moves with Mars. Subtract the acceleration of that origin.
+    if (centre.lengthSq()) result.addScaledVector(centre, -mu / centre.length() ** 3);
+  }
+  return result;
+}
+
+// Intersect a whole relative step. A fast crossing can have both endpoints above the surface.
+function contact(start: Vector3, end: Vector3, radius: number) {
+  const delta = end.sub(start);
+  const c = start.lengthSq() - radius * radius;
+  if (c <= 0) return 0;
+  const b = start.dot(delta);
+  const discriminant = b * b - delta.lengthSq() * c;
+  if (b >= 0 || discriminant < 0) return Infinity;
+  return c / (Math.sqrt(discriminant) - b);
+}
+
+// Velocity Verlet, using the same moving gravity sources and swept contact test for each hull.
+function advanceOrbit(craft: Orbiter, dt: number, from: Source[], to: Source[], thrust = new Vector3()) {
+  const { position, velocity } = craft;
+  const vHalf = velocity.clone().addScaledVector(acceleration(position, from).add(thrust), dt / 2);
+  const next = position.clone().addScaledVector(vHalf, dt);
+  let fraction = 1;
+  for (let i = 0; i < to.length; i++) {
+    const hit = contact(position.clone().sub(from[i].centre), next.clone().sub(to[i].centre), to[i].radius);
+    if (hit <= fraction) {
+      fraction = hit;
+      craft.impact = to[i].name;
+    }
+  }
+  position.lerp(next, fraction);
+  if (craft.impact) velocity.addScaledVector(vHalf.sub(velocity), 2 * fraction);
+  else velocity.copy(vHalf).addScaledVector(acceleration(next, to).add(thrust), dt / 2);
+  return fraction;
+}
+
+function sample({ trail, position }: Pick<Orbiter, 'trail' | 'position'>) {
+  trail.push(position.clone());
+  if (trail.length > 720) trail.shift();
+}
+
+/** Translate the centre of mass in a non-rotating Mars frame. Rotate the hull about it. */
+export class MarsFlight {
+  readonly position: Vector3;
+  readonly velocity: Vector3;
+  readonly bow: Vector3;
+  readonly aim: Vector3;
+  readonly attitude: Attitude;
+  private readonly manualTarget = new Quaternion();
+  readonly thermal = new DriveThermal();
+  readonly bay = new BayDynamics();
+  kite?: KiteFlight;
+  properties = massProperties(ship.waterKg, KITE.massKg, 0, true);
+  rcsWater = 0;
+  readonly marsRadius: number;
+  pilot: (FlightDirector & { trail: Vector3[]; kiteTrail: Vector3[] }) | null = null;
+  readonly trail: Vector3[] = [];
+  private nextSample = 0;
+  private sources: Source[];
+  elapsed = 0;
+  water = ship.waterKg;
+  spentDv = 0;
+  heading: Heading = 'prograde';
+  demand = 0;
+  impact: string | null = null;
+
+  private elapsedAtEpoch = 0;
+
+  constructor(private epoch: number, private readonly field: Field) {
+    this.sources = field(epoch);
+    const mars = this.sources.find(s => !s.centre.lengthSq())!;
+    this.marsRadius = mars.radius;
+    const sun = this.sources.find(s => s.name === 'Sun');
+    const radius = mars.radius + PARKING_ALTITUDE_M;
+    this.position = (sun?.centre.clone() ?? new Vector3(1,0,0)).setLength(radius);
+    this.velocity = new Vector3().crossVectors(POLE, this.position).setLength(Math.sqrt(mars.mu / radius));
+    this.bow = this.velocity.lengthSq() ? this.velocity.clone().normalize() : new Vector3(1,0,0);
+    this.attitude = new Attitude(this.bow);
+    this.aim = this.bow.clone();
+    this.record();
+  }
+
+  private get carriedKg() { return this.bay.attached ? KITE.massKg : 0; }
+  private get emptyKg() { return ship.dryMassKg + CREW_KG + this.carriedKg; }
+  get mass() { return this.emptyKg + this.water; }
+  get altitude() { return this.position.length() - this.marsRadius; }
+
+  navBody(name: string): NavBody | undefined {
+    const body = this.sources.find(b => b.name === name);
+    if (body) return body.velocity ? body as NavBody : { ...body, velocity: new Vector3() };
+  }
+
+  startNavigation(name: string, mode: PilotMode = 'orbit') {
+    const target = this.navBody(name);
+    if (!target || name === 'Sun' || !(target.mu > 0) || this.impact || !this.water || this.bay.requiresCoast) return;
+    const same = this.pilot?.target.name === name ? this.pilot : null;
+    this.pilot = Object.assign(new FlightDirector(target, mode), {
+      trail: same?.trail ?? [], kiteTrail: same?.kiteTrail ?? [],
+    });
+    this.holdAttitude();
+    this.guide();
+  }
+
+  stopNavigation() {
+    if (this.pilot?.complete) this.pilot.stop();
+    if (!this.pilot?.active) return;
+    this.pilot.stop();
+    this.demand = 0;
+    this.holdAttitude();
+  }
+
+  private guide() {
+    if (!this.pilot?.active) return;
+    const command = this.pilot.update({
+      position: this.position, velocity: this.velocity, bow: this.bow, omega: this.attitude.omega.length(),
+      gravity: acceleration(this.position, this.sources), elapsed: this.elapsed,
+      maxAccel: this.sustainedGravity * ship.standardGravity, cruiseAccel: ship.standardGravity,
+      remainingDv: this.remainingDv, turnSeconds: 220,
+      bodies: this.sources.map(b => b.velocity ? b as NavBody : { ...b, velocity: new Vector3() }),
+    });
+    if (command) this.aim.copy(command.direction);
+    else this.holdAttitude();
+    this.demand = command ? command.acceleration / ship.standardGravity : 0;
+  }
+
+  /** Instantaneous COM motion in SI relative to the selected moving body. */
+  get navigation() {
+    const target = this.pilot?.target ?? this.sources.find(s => !s.centre.lengthSq())!;
+    const { mu, radius, centre } = target;
+    const position = this.position.clone().sub(centre);
+    const velocity = this.velocity.clone();
+    if (target.velocity) velocity.sub(target.velocity);
+    const range = position.length();
+    const outward = position.clone().divideScalar(range);
+    const speed = velocity.length();
+    const radialSpeed = velocity.dot(outward);
+    const transverseSpeed = outward.clone().cross(velocity).length();
+    const net = acceleration(this.position, this.sources).addScaledVector(this.bow, this.thrust(0) / this.mass);
+    if (centre.lengthSq()) net.sub(acceleration(centre, this.sources));
+    // The unit radial vector also turns. In a circular orbit these two terms cancel.
+    const radialAcceleration = net.dot(outward) + transverseSpeed ** 2 / range;
+    const circularSpeed = Math.sqrt(mu / range);
+    const escapeSpeed = Math.SQRT2 * circularSpeed;
+    // Osculating two-body periapsis. The eccentricity vector remains well behaved at escape speed.
+    const h = position.clone().cross(velocity);
+    const eccentricity = mu ? velocity.clone().cross(h).divideScalar(mu).sub(outward).length() : 0;
+    const periapsisAltitude = mu ? h.lengthSq() / (mu * (1 + eccentricity)) - radius : null;
+    const sun = this.sources.find(s => s.name === 'Sun');
+    const solarPosition = sun && centre.clone().sub(sun.centre);
+    const solarVelocity = sun?.velocity && (target.velocity?.clone() ?? new Vector3()).sub(sun.velocity);
+    const solar = sun?.velocity && solarPosition && solarVelocity && {
+      bodySpeed: solarVelocity.length(),
+      shipSpeed: this.velocity.distanceTo(sun.velocity),
+      bodyAngularSpeed: solarPosition.clone().cross(solarVelocity).length() / solarPosition.lengthSq(),
+    };
+    return { name: target.name, altitude: range - radius, range, speed, radialSpeed, transverseSpeed, radialAcceleration,
+      bodyGravity: mu / range ** 2, circularSpeed, escapeSpeed, periapsisAltitude, solar };
+  }
+
+  get requestedThrust() {
+    return this.impact || this.water <= 0 || this.bay.requiresCoast ? 0
+      : this.mass * ship.standardGravity * Math.min(ship.maxGravityG, Math.max(0, this.demand));
+  }
+  private thrust(dt: number) { return this.thermal.limit(this.requestedThrust, dt); }
+  get driveLimit() {
+    if (this.thrust(0) >= this.requestedThrust) return null;
+    return this.thermal.limited ? 'thermal' : 'rated';
+  }
+  get sustainedGravity() { return Math.min(ship.maxGravityG, this.thermal.sustainableN / this.mass / ship.standardGravity); }
+  get gravity() { return this.thrust(0) / this.mass / ship.standardGravity; }
+  get waterFlow() { return this.thrust(0) / ship.exhaustMps; }
+  get remainingDv() { return ship.exhaustMps * Math.log1p(this.water / this.emptyKg); }
+
+  /** Shortest requested rotation, including roll for manual attitude holds (radians). */
+  get turnRemaining() {
+    return this.heading === 'manual' && !this.pilot?.active
+      ? this.attitude.orientation.angleTo(this.manualTarget) : this.bow.angleTo(this.aim);
+  }
+
+  /** Signed twist about the bow (radians). Twist is ambiguous at a bow reversal. */
+  get rollRemaining() {
+    if (this.heading !== 'manual' || this.pilot?.active) return 0;
+    const { z, w } = this.attitude.orientation.clone().conjugate().multiply(this.manualTarget);
+    if (Math.hypot(z, w) < 1e-12) return 0;
+    return 2 * (w < 0 ? Math.atan2(-z, -w) : Math.atan2(z, w));
+  }
+
+  get baySafe() {
+    return !this.impact && !this.demand && this.attitude.omega.length() < .0015 && this.turnRemaining < .035;
+  }
+
+  operateBay(action: BayAction) {
+    const result = this.bay.command(action, this.baySafe);
+    if (!result) {
+      this.stopNavigation();
+      if (action === 'launch') this.launchKite();
+      this.demand = 0;
+      this.holdAttitude();
+    }
+    return result;
+  }
+
+  private updateMass(carriedBefore: number) {
+    const next = massProperties(this.water, this.carriedKg, 0, true);
+    if (carriedBefore !== this.carriedKg) {
+      // On release and recapture the reference COM changes, but neither hull
+      // jumps. Preserve the nozzle datum and its velocity, including ω × r.
+      const { orientation, omega, angularMomentum } = this.attitude;
+      const shift = next.com.clone().sub(this.properties.com);
+      this.velocity.add(new Vector3().crossVectors(omega, shift).applyQuaternion(orientation));
+      this.position.add(shift.applyQuaternion(orientation));
+      angularMomentum.copy(omega).applyMatrix3(next.inertia);
+    }
+    this.properties = next;
+  }
+
+  private launchKite() {
+    // Kite's attitude control holds the model centre at the berth throughout
+    // the turn. Transfer its actual COM and body rates to free flight at rest
+    // relative to the bay. The only departure impulse comes from Kite's jets.
+    const { orientation, omega } = this.attitude;
+    const pitch = new Quaternion().setFromAxisAngle(STARBOARD, this.bay.pitch);
+    const arm = KITE_COM.clone().applyQuaternion(pitch).add(BERTH).sub(this.properties.com);
+    const dv = new Vector3().crossVectors(omega, arm).applyQuaternion(orientation);
+    const attitude = new Attitude(this.bow);
+    attitude.orientation.multiplyQuaternions(orientation, pitch);
+    attitude.omega.copy(omega).applyQuaternion(pitch.invert());
+    attitude.angularMomentum.copy(attitude.omega).applyMatrix3(KITE_INERTIA);
+    this.kite = {
+      position: this.position.clone().add(arm.applyQuaternion(orientation)),
+      velocity: this.velocity.clone().add(dv),
+      orientation: attitude.orientation, attitude, trail: [], impact: null,
+    };
+    sample(this.kite);
+  }
+
+  private departure() {
+    if (this.bay.operation !== 'launch' || !this.kite) return;
+    // Project the model centre and its velocity into the rotating bay axes.
+    const k = this.kite;
+    const inverse = this.attitude.orientation.clone().invert();
+    const arm = k.position.clone().sub(this.position)
+      .sub(KITE_COM.clone().applyQuaternion(k.orientation)).applyQuaternion(inverse);
+    const relative = k.velocity.clone().sub(this.velocity)
+      .sub(new Vector3().crossVectors(k.attitude.omega, KITE_COM).applyQuaternion(k.orientation))
+      .applyQuaternion(inverse).sub(new Vector3().crossVectors(this.attitude.omega, arm));
+    return { y: arm.y + this.properties.com.y, speed: relative.y };
+  }
+
+  /** Free-fall acceleration in local axes. Kite points use its upright berth coordinates. */
+  localGravity(point: Vector3, velocity = new Vector3(), onKite = false): Vector3 {
+    const free = onKite ? this.kite : undefined;
+    if (onKite && !free && this.bay.pitch) {
+      // Include the pivot's motion in Arsia's frame, then add the apparent
+      // forces of the independently turning corvette in its own axes.
+      const { pitch, pitchRate, pitchAcceleration } = this.bay;
+      const omega = new Vector3(pitchRate, 0, 0);
+      const local = point.clone().sub(BERTH);
+      const v = new Vector3().crossVectors(omega, local).add(velocity).applyAxisAngle(STARBOARD, pitch);
+      const p = local.clone().applyAxisAngle(STARBOARD, pitch).add(BERTH);
+      const g = this.localGravity(p, v).applyAxisAngle(STARBOARD, -pitch);
+      return g.add(apparentGravity(local, velocity, new Vector3(), omega, new Vector3(pitchAcceleration, 0, 0)));
+    }
+    const relative = free ? point.clone().sub(BERTH).sub(KITE_COM) : point.clone().sub(this.properties.com);
+    const thrust = new Vector3(0, 0, free ? -this.bay.acceleration : this.gravity * ship.standardGravity);
+    const { attitude, position } = free ?? this;
+    const { omega, alpha, orientation } = attitude;
+    const g = apparentGravity(relative, velocity, thrust, omega, alpha);
+    // Uniform orbital gravity cancels in free fall. Retain the gradient across the ship.
+    const offset = relative.clone().applyQuaternion(orientation);
+    const tide = acceleration(offset.add(position), this.sources)
+      .sub(acceleration(position, this.sources));
+    return g.add(tide.applyQuaternion(orientation.clone().invert()));
+  }
+
+  private holdAttitude() {
+    this.heading = 'manual';
+    this.manualTarget.copy(this.attitude.orientation);
+    this.aim.copy(this.bow);
+  }
+
+  steer(mode: Heading) {
+    if (this.bay.requiresCoast) return;
+    this.stopNavigation();
+    if (mode === 'manual') return this.holdAttitude();
+    this.heading = mode;
+    this.target();
+  }
+
+  /** Body-relative radians. Positive yaw aims starboard, pitch dorsal, roll about +Z. */
+  nudge(yaw: number, pitch: number, roll = 0) {
+    if (this.bay.requiresCoast || ![yaw, pitch, roll].every(Number.isFinite)) return;
+    this.stopNavigation();
+    if (this.heading !== 'manual') this.holdAttitude();
+    // Postmultiply the commanded orientation, so queued inputs use the new
+    // body axes even while the hull is still slewing or the clock is paused.
+    const delta = new Quaternion().setFromEuler(new Euler(-pitch, yaw, roll, 'YXZ'));
+    this.manualTarget.multiply(delta).normalize();
+    this.aim.set(0, 0, 1).applyQuaternion(this.manualTarget);
+  }
+
+  private target() {
+    if (this.pilot?.active) return this.guide();
+    const mode = this.heading;
+    if (mode === 'manual') return;
+    const reference = this.pilot?.target;
+    const r = reference ? this.position.clone().sub(reference.centre) : this.position;
+    const v = reference ? this.velocity.clone().sub(reference.velocity) : this.velocity;
+    const target = new Vector3();
+    if (mode === 'normal' || mode === 'antinormal') target.crossVectors(r, v);
+    else target.copy(mode === 'prograde' || mode === 'retrograde' ? v : r);
+    if (mode === 'retrograde' || mode === 'inward' || mode === 'antinormal') target.negate();
+    if (target.lengthSq() > 1e-12) this.aim.copy(target.normalize());
+  }
+
+  private record() {
+    if (this.elapsed < this.nextSample) return;
+    sample(this);
+    if (this.kite && !this.kite.impact) sample(this.kite);
+    if (this.pilot) {
+      const { trail, kiteTrail, target } = this.pilot;
+      sample({ trail, position: this.position.clone().sub(target.centre) });
+      if (this.kite && !this.kite.impact) sample({ trail: kiteTrail, position: this.kite.position.clone().sub(target.centre) });
+    }
+    this.nextSample = this.elapsed + 15;
+  }
+
+  /** Skip the calendar gap. Preserve each vehicle's local orbit during terminal approach and after capture. */
+  reanchor(julianDate: number) {
+    this.sources = this.field(julianDate);
+    if (this.pilot) {
+      const { target, active, mode, orbit, trail, kiteTrail } = this.pilot;
+      const next = this.navBody(target.name);
+      if (!next) {
+        this.stopNavigation();
+        this.pilot = null;
+      } else {
+        this.pilot.target = next;
+        if (next.centre.lengthSq()) {
+          // A ship still near Mars must stay there when a distant destination
+          // moves. A corvette left at Mars also retains its own reference.
+          const preserve = (craft: Orbiter, relativeTrail: Vector3[]) => {
+            if (craft.position.distanceTo(target.centre) > approachRadius(orbit)) {
+              relativeTrail.length = 0;
+              return false;
+            }
+            craft.position.sub(target.centre).add(next.centre);
+            craft.velocity.sub(target.velocity).add(next.velocity);
+            // This trail is in the old Mars frame. Keep the local track intact.
+            craft.trail.length = 0;
+            sample(craft);
+            return true;
+          };
+          const local = preserve(this, trail);
+          if (this.kite) preserve(this.kite, kiteTrail);
+          if (active) this.startNavigation(next.name, mode);
+          else if (!local) this.pilot.stop();
+        }
+      }
+    }
+    this.epoch = julianDate;
+    // Keep seconds separate from the large Julian date so a paused jump is exactly zero dt.
+    this.elapsedAtEpoch = this.elapsed;
+  }
+
+  advanceTo(julianDate: number) {
+    const dt = (julianDate - this.epoch) * DAY_SECONDS - (this.elapsed - this.elapsedAtEpoch);
+    if (dt > 0) this.advance(dt);
+  }
+
+  advance(seconds: number) {
+    if (!Number.isFinite(seconds) || seconds < 0) throw new Error('Flight requires forward time.');
+    while (seconds > 1e-8 && !this.impact) {
+      this.target();
+      const angle = this.turnRemaining;
+      // The velocity bearing for prograde and retrograde changes fastest near
+      // departure and reversal. Re-sample after at most 0.5% of current speed.
+      const tracking = this.heading === 'prograde' || this.heading === 'retrograde';
+      const accel = this.requestedThrust / this.mass;
+      const relativeSpeed = this.pilot ? this.velocity.distanceTo(this.pilot.target.velocity) : this.velocity.length();
+      const bearingStep = tracking && accel ? Math.max(.05, .005 * relativeSpeed / accel) : Infinity;
+      const interval = Math.min(seconds, bearingStep, this.bay.secondsToEvent,
+        angle > .01 || this.attitude.omega.length() > .01 ? .5 : 5);
+      const a = this.thrust(interval) / this.mass;
+      const untilDry = a > 0 ? this.remainingDv / a : Infinity;
+      const dt = Math.min(interval, untilDry);
+      const before = this.attitude.orientation.clone();
+      // Reserve the last partial burn for the main drive. No angular impulse without water.
+      const canSteer = this.water > dt * (MAX_RCS_FLOW + this.mass * a / ship.exhaustMps);
+      const target = this.heading === 'manual' && !this.pilot?.active ? this.manualTarget : this.aim;
+      this.attitude.step(dt, target, this.properties.inertia, canSteer);
+      const middle = before.clone().slerp(this.attitude.orientation, .5);
+      const thrust = new Vector3(0,0,a).applyQuaternion(middle);
+      const sinceEpoch = this.elapsed - this.elapsedAtEpoch;
+      const bodies = this.field(this.epoch + (sinceEpoch + dt) / DAY_SECONDS);
+      const fraction = advanceOrbit(this, dt, this.sources, bodies, thrust);
+      const flown = fraction * dt;
+      if (this.impact) {
+        this.attitude.orientation.copy(before.slerp(this.attitude.orientation, fraction));
+        this.demand = 0;
+      }
+      this.bow.set(0,0,1).applyQuaternion(this.attitude.orientation);
+      const end = fraction === 1 ? bodies : this.field(this.epoch + (sinceEpoch + flown) / DAY_SECONDS);
+      if (this.kite && !this.kite.impact) {
+        const kiteThrust = new Vector3(0, 0, -this.bay.acceleration).applyQuaternion(this.kite.orientation);
+        const kiteFraction = advanceOrbit(this.kite, flown, this.sources, end, kiteThrust);
+        this.kite.attitude.step(flown * kiteFraction, this.bow, KITE_INERTIA, false);
+      }
+      // Solve dm/dt = -ma/ve - R for constant deck acceleration and mean RCS flow R.
+      const x = a * flown / ship.exhaustMps;
+      const loss = -Math.expm1(-x);
+      const jets = this.attitude.rcsFlow * flown;
+      const total = this.mass * loss + jets * (x > 0 ? loss / x : 1);
+      this.thermal.step(flown > 0 ? Math.max(0, total - jets) * ship.exhaustMps / flown : 0, flown);
+      this.water = flown >= untilDry ? 0 : Math.max(0, this.water - total);
+      this.rcsWater += jets;
+      const carried = this.carriedKg;
+      this.bay.step(flown, this.departure());
+      if (total || carried !== this.carriedKg) this.updateMass(carried);
+      if (!this.water) this.demand = 0;
+      this.spentDv += a * flown;
+      this.sources = end;
+      if (this.pilot) {
+        const next = this.navBody(this.pilot.target.name);
+        if (next) this.pilot.target = next;
+        if (!next || this.impact || !this.water || this.bay.requiresCoast) this.stopNavigation();
+      }
+      this.elapsed += flown;
+      seconds -= dt;
+      this.record();
+    }
+  }
+}

@@ -18,7 +18,7 @@ const MAIN_BINDINGS = [
   'bodyById', 'model', 'dom', 'timeController', 'updateModelState',
   'updateBodyRotations', 'simState', 'syncAsteroidBeltInputs',
   'kuiperBeltUpdater', 'sunCtrl', 'applyMetricDisplayOffsets', 'applyMoonAltitudeDisplay', 'faceMoonTowardEarth', 'updateEarthSatellites', 'refreshMoonOrbitLines', 'updateObservedField', 'bodyNodes',
-  'updateFollowTarget', 'viewportCamera', 'bodyMeshes', 'Vector3',
+  'updateFollowTarget', 'flight', 'viewportCamera', 'bodyMeshes', 'Vector3',
   'backgroundStars', 'camera', 'controls', 'updateCameraClipPlanes', 'updateEarthSurface', 'terrainSession', 'earthNavigation', 'earthApproach', 'earthDepth', 'applyEarthDepth',
   'renderer', 'scene', 'AU_KM', 'updateZoomStatus', 'updateLabels', 'refreshMoonStatus',
 ] as const;
@@ -167,6 +167,7 @@ function makeHarness() {
     updateObservedField: () => undefined,
     bodyNodes: new Map(),
     updateFollowTarget: () => undefined,
+    flight: { renderInterior: () => false },
     viewportCamera: { applyPendingActions: () => undefined },
     bodyMeshes: new Map(),
     Vector3,

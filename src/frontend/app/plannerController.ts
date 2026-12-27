@@ -130,6 +130,7 @@ interface PlannerDomBindings {
   plannerArrivalDate: HTMLInputElement;
   plannerEphemeris: HTMLSelectElement;
   plannerPayloadMass: HTMLInputElement;
+  plannerVehicle: HTMLSelectElement;
   plannerPrograde: HTMLInputElement;
   plannerAssists: HTMLInputElement | HTMLSelectElement;
   plannerObjective: HTMLSelectElement;
@@ -175,6 +176,7 @@ interface PlannerServices {
     ephemerisProvider: string;
     prograde: boolean;
     payloadMassKg: number;
+    vehicleId?: string;
   }) => Promise<MissionPlannerResult>;
   scanPorkchopWindow: (options: {
     fromId: string;
@@ -642,7 +644,8 @@ export function createPlannerController({
         maxAssists,
         ephemerisProvider,
         prograde,
-        payloadMassKg
+        payloadMassKg,
+        vehicleId: dom.plannerVehicle.value || undefined
       });
       if (!ownsPlannerRequest(requestSequence)) return;
 

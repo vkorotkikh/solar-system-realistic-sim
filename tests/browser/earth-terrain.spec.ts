@@ -1,20 +1,11 @@
 import { createHash } from 'node:crypto';
 import { expect, test } from '@playwright/test';
+import { useMesaWebGl } from './mesa-webgl';
 import { retireWebGlPage } from './webgl-cleanup';
 
 // SwiftShader has neither EXT_texture_norm16 nor the 16K capability required
 // by the loader. Mesa software rendering exercises those real WebGL APIs on CI.
-if (process.platform === 'linux' && process.env.UI_HARDWARE_WEBGL !== '1') {
-  // An inherited desktop display can route ANGLE to a window-system EGL
-  // configuration. If that fails, Chromium silently falls back to SwiftShader.
-  const mesa = { ...process.env };
-  delete mesa.DISPLAY;
-  delete mesa.WAYLAND_DISPLAY;
-  test.use({ launchOptions: {
-    args: ['--no-sandbox', '--ignore-gpu-blocklist', '--use-gl=angle', '--use-angle=gl-egl', '--ozone-platform=headless'],
-    env: { ...mesa, GALLIUM_DRIVER: 'llvmpipe', LIBGL_ALWAYS_SOFTWARE: '1', EGL_PLATFORM: 'surfaceless' },
-  } });
-}
+useMesaWebGl();
 test.skip(({ browserName }) => browserName !== 'chromium' || process.platform !== 'linux', 'Mesa WebGL2 terrain gate');
 test.describe.configure({ timeout: 180_000 });
 test.afterEach(async ({ page }) => { await retireWebGlPage(page); });

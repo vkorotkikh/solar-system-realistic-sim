@@ -6,6 +6,10 @@ test('mobile drawer isolates the viewport and restores focus', async ({ page }) 
   await expect(page.locator('#control-panel')).toHaveAttribute('aria-modal', 'true');
   await expect(page.locator('#panel-close')).toBeFocused();
   await expect(page.locator('#viewport-shell')).toHaveAttribute('inert', '');
+  const flight = page.locator('#flight-panel > summary');
+  await flight.press('Enter');
+  await expect(page.locator('#flight-launch')).toBeVisible();
+  await expect(page.locator('#flight-orbit-data > summary')).toBeHidden();
   await page.keyboard.press('Escape'); await expect(page.locator('#panel-toggle')).toBeFocused();
 });
 test('195px viewport reflows the production page', async ({ page }) => {

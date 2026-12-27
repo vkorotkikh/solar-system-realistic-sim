@@ -396,7 +396,7 @@ const stencilBase = { depthWrite: false, depthTest: false, colorWrite: false, st
 const ops = (op) => ({ stencilFail: op, stencilZFail: op, stencilZPass: op });
 const stencilBack = new THREE.MeshBasicMaterial({ ...stencilBase, side: THREE.BackSide, ...ops(THREE.IncrementWrapStencilOp) });
 const stencilFront = new THREE.MeshBasicMaterial({ ...stencilBase, side: THREE.FrontSide, ...ops(THREE.DecrementWrapStencilOp) });
-const capGeometry = new THREE.PlaneGeometry(1200, 1200);
+const capGeometry = new THREE.PlaneGeometry(1, 1);
 // A wall a few millimetres thick is thinner than a pixel from any distance that shows the ship, so each cut face
 // also gets its outline: where the part's triangles cross the plane, as line segments, which never go thinner than a pixel.
 const outlineMaterial = new THREE.LineBasicMaterial({ vertexColors: true });
@@ -498,14 +498,20 @@ function applyCut() {
   else if (state.cut === 'across') { clip.normal.set(-1, 0, 0); clip.constant = state.at; }       // keeps body z <= at
   else { clip.normal.set(0, 0, -1); clip.constant = 1e6; }
   const cutting = state.cut !== 'none';
-  const spot = clip.coplanarPoint(new THREE.Vector3());
+  // A copy wholly on either side has no cut face. Restrict the stencil and its fill
+  // to crossed copies, otherwise each deck draws another full-screen plane.
+  const bounds = new THREE.Box3(), centre = new THREE.Vector3(), size = new THREE.Vector3();
   for (const p of parts) for (const c of p.copies) {
     c.group.visible = p.visible;
-    for (const s of c.stencil) s.visible = cutting;
-    if (c.cap) {
-      c.cap.visible = cutting && p.visible;
-      c.cap.position.copy(spot);
-      c.cap.lookAt(spot.x - clip.normal.x, spot.y - clip.normal.y, spot.z - clip.normal.z);
+    if (!c.cap) continue;
+    const crossed = cutting && p.visible && bounds.setFromObject(c.mesh).intersectsPlane(clip);
+    for (const s of c.stencil) s.visible = crossed;
+    c.cap.visible = crossed;
+    if (crossed) {
+      // The box diagonal covers its projection in any orientation.
+      clip.projectPoint(bounds.getCenter(centre), c.cap.position);
+      c.cap.scale.setScalar(bounds.getSize(size).length() + 0.001);
+      c.cap.lookAt(centre.copy(c.cap.position).sub(clip.normal));
     }
   }
   drawOutline();

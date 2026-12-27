@@ -33,6 +33,18 @@ function localModel() {
 }
 
 describe('configured trajectory backend origin', () => {
+  it('transmits the optional full-tank vehicle ID only when selected', async () => {
+    stubWindow();
+    const post = vi.fn(async (_url: string, _request: RequestInit) => new Response('{}'));
+    vi.stubGlobal('fetch', post);
+    const client = createTrajectoryClient({ backendBaseUrl: () => '' });
+    const request = { ...BASE_OPTIONS, targetId: 'mars', returnId: 'earth' };
+    await client.planMissionProfile(request);
+    await client.planMissionProfile({ ...request, vehicleId: 'battlecruiser-heavy-v3' });
+    const bodies = post.mock.calls.map(([, init]) => JSON.parse(String(init.body)));
+    expect(bodies[0]).not.toHaveProperty('vehicle_id');
+    expect(bodies[1].vehicle_id).toBe('battlecruiser-heavy-v3');
+  });
   const operations = [
     {
       path: '/trajectory/plan',

@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arsia • Heavy V3 • Martian battlecruiser</title>
+<style>
+:root{color-scheme:dark;--ember:#ff8049;--text:#edf0f1;--muted:#a3b2bf;--line:#303942;--mono:ui-monospace,"SFMono-Regular",Consolas,"Liberation Mono",monospace}
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:#090e14;color:var(--text);font:14px/1.5 system-ui,sans-serif;overflow:hidden}
+header,footer,.row,nav,.brand,#pilot,#views{display:flex;align-items:center}
+header,footer{padding:18px 3.1vw;gap:24px;justify-content:space-between;background:#0b1016}
+header{border-bottom:1px solid var(--line)}
+.brand{gap:14px}
+.brand svg{width:42px}
+h1,h2,p{margin:0}
+h1{font-size:22px;line-height:1.2;letter-spacing:.18em;font-weight:650}
+small,.key,.locator,dt,#count{font:11px/1.45 var(--mono);letter-spacing:.1em;color:var(--muted);text-transform:uppercase}
+small{display:block;margin-top:4px;letter-spacing:.13em}
+button,a,select{color:var(--muted);text-decoration:none;background:none;cursor:pointer;font:inherit;border:1px solid transparent;border-radius:5px;padding:8px 13px;transition:color .1s}
+button:hover,a:hover,select:hover{color:white;background:#232c35}
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--ember);outline-offset:2px}
+button[aria-pressed=true]{color:#f3f5f6;background:#24303a;border-color:#384753}
+nav{gap:4px;font-weight:520}
+nav button[aria-pressed=true]{background:#30201c;border-color:#79432f;color:#ff996a}
+a{border-color:#414a54;white-space:nowrap}
+#viewport{position:relative;isolation:isolate;min-height:0;background:radial-gradient(ellipse at 49% 47%,#1b2937 0%,#101922 46%,#070b10 86%)}
+canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none}
+canvas:active{cursor:grabbing}
+#views,.locator,.hint,#picked{position:absolute;left:3.1vw}
+#views{top:21px;background:#0b1119c9;border:1px solid var(--line);gap:2px;padding:3px;border-radius:7px;max-width:93.8vw;flex-wrap:wrap}
+#views button{font-size:13px;padding:5px 12px}
+.bay{position:absolute;left:3.1vw;top:80px;border-radius:7px;padding:12px 15px;background:#0b1119e6;border:1px solid var(--line)}
+.bay p{font-size:12px;color:var(--muted);margin-bottom:10px}
+.bay button,.bay select{padding:5px 9px;border-color:#465564;color:var(--text)}
+.bay select{display:block;background:#131d27;width:100%;margin-bottom:8px}
+.bay a{font-size:13px;padding:6px 9px}
+#night{float:right;padding:2px 7px;font-size:12px;margin-left:6px}
+#night[aria-pressed=true]{background:#253e55;border-color:#7397bd;color:#edf8ff}
+#preview{color:#ffb384;border-color:#995737}
+select:disabled{opacity:.45;cursor:default}
+.locator{top:29px;left:auto;right:3.1vw;color:#bdcbd6}
+.locator b{color:var(--ember);font-weight:normal}
+#picked{bottom:55px;padding:5px 12px;background:#0b1119e6;border-left:2px solid var(--ember)}
+.hint{bottom:18px;font-size:12px;color:#9baebc}
+#decks{position:absolute;left:3.1vw;top:50%;transform:translateY(-50%);width:280px;padding:19px;background:#0c131bef;border:1px solid var(--line);border-radius:8px}
+#decks h2{font-size:20px;line-height:1.3;margin:4px 0 14px}
+#decks p,#drive p{color:#b5c4d0;font-size:13px}
+select{border:1px solid #44505b;color:white;width:100%;background:#141e27;padding:8px;font-size:13px}
+#decks .row{gap:10px;justify-content:space-between;margin:10px 0}
+#decks button{padding:4px 10px;border-color:var(--line)}
+button:disabled{opacity:.35;cursor:default}
+input{accent-color:var(--ember);cursor:pointer;min-width:0}
+#floor{width:100%}
+#drawing{display:inline-block;margin-top:14px;padding:5px 10px;font-size:13px;color:#f2eee6}
+@media(max-width:860px){#drawing{position:absolute;top:-38px;right:0;margin:0;background:#131b24} #picked{max-width:70vw} }
+#count{color:var(--ember)}
+footer{border-top:1px solid var(--line);gap:30px;padding-block:17px}
+#drive{max-width:350px}
+#drive h2{font-size:17px;font-weight:550}
+#drive h2 a{display:inline-block;padding:0;border:0;color:var(--text)}
+#drive h2 a:hover{color:var(--ember)}
+#drive p{margin-top:1px}
+#pilot{gap:4px;flex-wrap:wrap}
+#pilot button{font:13px var(--mono);padding:9px 12px;border-color:var(--line)}
+#pilot button[aria-pressed=true]{color:#ffd5bf;border-color:#9c5336;background:#31221c}
+dl{display:flex;gap:3vw;margin:0}
+dd{font:20px/1.4 var(--mono);margin:2px 0 0;white-space:nowrap}
+#gravity{color:var(--ember)}
+[hidden]{display:none!important}
+@media(max-width:1120px){
+header,footer{gap:12px}
+header{flex-wrap:wrap}
+small{letter-spacing:.07em}
+nav button,a{padding:7px 9px;font-size:13px}
+#drive{max-width:240px}
+#drive h2{font-size:15px}
+#drive p{font-size:12px}
+dd{font-size:17px}
+#pilot button{padding:8px 9px}
+dl{gap:2vw}
+}
+@media(max-width:860px){
+header,footer{padding:10px 4vw;flex-wrap:wrap}
+nav{order:3;width:100%;justify-content:space-between;gap:1px}
+nav button{padding:6px 8px}
+h1{font-size:18px}
+small{font-size:10px}
+.brand{gap:9px}
+.brand svg{width:32px}
+#drive{max-width:none}
+#drive p{display:none}
+#drive h2 a{padding:4px 0}
+dl{width:100%;justify-content:space-between}
+.hint{display:none}
+#decks{top:auto;bottom:8px;transform:none;width:92%;left:4vw;padding:8px 12px}
+#decks h2,#decks p{display:none}
+#decks .row{margin:5px 0 0}
+#views{left:4vw;top:10px}
+.bay{top:auto;bottom:38px;left:4vw;padding:4px}
+.bay strong,.bay p,.bay a{display:none}
+#bay-state{display:block;font-size:12px;margin:0 4px 4px;font-variant-numeric:tabular-nums}
+.bay button,.bay select{font-size:12px}
+.bay select{display:inline-block;max-width:45vw;margin:0}
+.locator{top:auto;bottom:12px;right:4vw}
+#picked{bottom:auto;top:62px}
+#decks:not([hidden])~.locator{display:none}
+}
+@media(max-width:550px){
+header{gap:8px}
+.brand small{max-width:175px}
+#drive h2{font-size:12px}
+#pilot button{padding:7px 8px;font-size:12px}
+#drive{max-width:110px}
+dt{font-size:10px}
+dd{font-size:15px}
+nav button{font-size:12px}
+}
+#layout{position:absolute;left:3.1vw;top:50%;transform:translateY(-50%);width:258px;background:#0b121bde;border:1px solid var(--line);border-radius:8px;padding:18px}
+#layout .row{justify-content:space-between;margin-bottom:12px}
+#layout h2{font-size:20px;font-weight:550}
+#layout a{font-size:12px;padding:3px 7px}
+#layout ul{padding:0;margin:16px 0;list-style:none}
+#layout li{display:flex;align-items:center;gap:10px;padding:4px 0;color:#adbfcc}
+#layout b{margin-left:auto;font:14px var(--mono);color:#fff}
+#layout i{width:9px;height:9px;background:var(--dot);border-radius:50%}
+#layout label{display:flex;align-items:center;gap:7px;border-top:1px solid var(--line);padding-top:13px}
+#layout input{margin:0}
+@media(max-width:1390px){
+  #views button{padding-inline:7px}
+}
+@media(max-width:1000px){
+  nav button{font-size:12px;padding:6px 7px}
+  #views button{font-size:12px;padding:5px 6px}
+}
+@media(min-width:861px) and (max-width:1200px){
+  .locator{top:auto;bottom:18px}
+}
+@media(min-width:861px) and (max-width:1050px){
+  #pilot,#ship-data dl{flex-shrink:0}
+  #pilot button{padding-inline:7px}
+  #drive{max-width:19vw}
+}
+@media(max-width:860px){
+  #layout{width:92%;top:auto;left:4vw;bottom:12px;transform:none;padding:10px}
+  #layout .row{display:inline-flex;width:45%;vertical-align:middle;margin:0}
+  #layout h2{font-size:14px}
+  #layout a{font-size:11px;padding:2px 4px;margin-right:6px}
+  #layout select{width:53%}
+  #layout .row{flex-wrap:wrap}
+  #layout ul{display:grid;grid-template-columns:1fr 1fr;column-gap:16px;margin:8px 0}
+  #layout li{font-size:12px;padding:1px 0}
+  #layout label{font-size:12px;padding-top:6px}
+  #layout:not([hidden])~.locator{display:none}
+}
+@media(max-width:790px){
+  #views{width:92%;flex-wrap:wrap;justify-content:space-evenly}
+  #views:not([hidden])~#picked{top:94px}
+}
+@media(max-width:640px){
+  nav{gap:0} nav button{font-size:11px;padding:6px 3px}
+  #views{width:92%;justify-content:space-between;gap:0;flex-wrap:wrap}
+  #views button{font-size:11px;padding:6px 2px}
+}
+@media(max-width:460px){
+  #views button{width:33.33%;padding-inline:1px}
+  #views:not([hidden])~#picked{top:150px}
+}
+@media(max-width:375px){
+  .brand small{display:none}
+  header,footer{gap:6px}
+  #views button{padding-block:4px}
+}
+@media(min-width:461px) and (max-width:860px) and (max-height:480px){
+  header,footer{padding-block:5px;gap:5px}
+  .brand small,#drive{display:none}
+  #bay{display:flex;align-items:center;gap:6px;bottom:8px}
+  #bay-state{width:min(210px,32vw);margin-bottom:0} #bay button{white-space:nowrap}
+  #pilot button{font-size:12px;padding:7px 8px}
+  #ship-data dl{width:auto}
+  #ship-data dt{font-size:10px}
+  #ship-data dd{font-size:15px}
+}
+@media(min-width:461px) and (max-width:639px) and (max-height:480px){
+  #bay{gap:3px} #bay button{padding:4px} #pilot button{padding:6px 4px;font-size:11px}
+  #ship-data dl{gap:6px}
+  #ship-data dt{font-size:9px}
+  #ship-data dd{font-size:12px}
+}
+.tools{gap:7px}
+.tools a:first-child{color:#ffa477;border-color:#884830}
+@media(max-width:1080px){
+  header{padding-block:10px;flex-wrap:wrap;gap:8px}
+  nav{order:3;width:100%;justify-content:space-between}
+}
+@media(max-width:460px){
+  .brand small{display:none}
+  .tools a{padding:6px;font-size:12px}
+}
+@media(max-width:860px){
+  #bay{bottom:8px}
+  #bay:not([hidden])~.locator{display:none}
+  #bay-state{min-height:24px}
+}
+@media(max-width:860px) and (max-height:700px){
+  #viewport:has(#bay:not([hidden])) #views{width:92%;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;scrollbar-width:thin}
+  #viewport:has(#bay:not([hidden])) #views button{width:auto;flex:none;padding:5px 7px;white-space:nowrap}
+  #viewport:has(#bay:not([hidden])) #picked{top:56px}
+}
+@media(max-width:375px){
+  .brand{gap:6px}
+  .brand svg{width:24px}
+  .brand h1{font-size:16px}
+}
+#layout .options{border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:10px}
+#layout .options .sets{display:grid;gap:8px}
+@media(min-width:861px){#layout .options{display:grid;grid-template-columns:1fr}}
+#layout .options label{border:0;padding:0;font-size:12px}
+#layout button,#pdc-close button,#pdc-close select{width:auto;border-color:#465564;color:var(--text);font-size:13px;padding:6px 9px;white-space:nowrap}
+#layout button,#pdc-close #burst{color:#ffb387;border-color:#995737;background:#342019}
+#layout button:hover,#pdc-close #burst:hover{background:#512b1d}
+#pdc-close{position:absolute;top:16px;left:3.1vw;display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:6px;border:1px solid var(--line);border-radius:7px;background:#0b1119e6;max-width:94vw}
+#pdc-close #slow[aria-pressed=true]{background:#314860;border-color:#658eb3}
+#pdc-close #burst{min-width:92px}
+#caliber{padding-inline:6px;font:13px var(--mono);color:#cfdae5}
+@media(max-width:815px){#caliber{display:none}}
+@media(max-width:660px){
+ #pdc-close{width:94vw;top:6px;gap:5px}
+ #pdc-close select,#pdc-close button{font-size:12px;padding-inline:6px}
+ #pdc-close #station{width:calc(100% - 96px);flex-grow:1}
+ #pdc-close #mount-view{flex-grow:1}
+ #layout .options{padding-top:6px}
+ #layout button{padding:4px 7px;font-size:12px}
+}
+@media(max-height:630px){#layout{max-height:calc(100% - 24px);overflow:auto}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 48 48" fill="none" aria-hidden="true"><circle cx="24" cy="24" r="21" stroke="#a95635"/><path d="M6 34 24 5 42 34 24 23Z" fill="#ff8049"/><path d="M14 37 24 29 34 37 24 34Z" fill="#e8eff5"/></svg>
+    <div><h1>ARSIA</h1><small>Martian battlecruiser · Heavy V3</small></div>
+  </div>
+  <nav aria-label="Ship views">
+    <button data-view="exterior">Exterior</button>
+    <button data-view="stack">Deck stack</button>
+    <button data-view="plan">Deck plan</button>
+    <button data-view="drives">Propulsion</button>
+    <button data-view="pdc" title="Point defence layout">PDC layout</button>
+  </nav>
+  <div class="row tools">
+    <a href="range.html" title="Railgun practice range">Range ↗</a>
+    <a href="views/shipyard.html" target="_blank" rel="noopener">Inspect parts ↗</a>
+  </div>
+</header>
+<main id="viewport">
+  <canvas aria-label="Rotate and zoom the model of the Arsia battlecruiser"></canvas>
+  <div id="views" aria-label="Exterior camera">
+    <button data-view="orbit">Overview</button>
+    <button data-view="side">Profile</button>
+    <button data-view="ventral" title="Orthographic view from below">Ventral</button>
+    <button data-view="shoulders">Shoulders</button>
+    <button data-view="bow" title="Orthographic view from the bow">Bow</button>
+    <button data-view="forecastle">Forecastle</button>
+    <button data-view="underbow" title="Sensor trunk and main batteries from below">Underbow</button>
+    <button data-view="instruments" title="Look directly up at the instrument bay">Sensors</button>
+    <button data-view="stern">Stern</button>
+    <button data-view="reactor" title="Ventral cutaway of the spherical reactor">Reactor</button>
+    <button data-view="hangar" title="Look into the ventral bay from below">Rear hangar</button>
+    <button data-view="kite">Kite</button>
+  </div>
+  <section class="bay" id="reactor" hidden aria-label="Reactor cutaway">
+    <strong>Spherical reactor</strong>
+    <p id="reactor-station"></p>
+    <button id="vessel" aria-pressed="true">Vessel</button>
+    <button id="core" aria-pressed="false">Core</button>
+  </section>
+  <section class="bay" id="bay" hidden>
+    <button id="night" aria-pressed="false" title="Dim the exterior lighting to check the approach lamps">Night</button>
+    <strong id="bay-state">Rear hangar</strong>
+    <p><span id="levels"></span><br>Ventral opening · <span id="aperture"></span></p>
+    <button id="doors">Show interior</button>
+    <button id="preview">Preview launch</button>
+  </section>
+  <section class="bay" id="kite" hidden>
+    <strong>Kite · Martian corvette</strong>
+    <p>65 m · 10 decks · 3.25 m floor spacing</p>
+    <select id="kite-stop" aria-label="Preview central lift at deck"><option value="">All decks</option></select>
+    <button id="section">Show hull</button>
+    <a href="views/kite.png" target="_blank" rel="noopener">Deck key ↗</a>
+  </section>
+  <section id="layout" hidden>
+    <div class="row"><h2 id="mount-count"></h2><a href="views/pdc-layout.png" target="_blank" rel="noopener" aria-label="Open five-view point defence diagram">Map ↗</a></div>
+    <select id="angle" aria-label="Point defence camera">
+      <option value="ventral">Ventral</option>
+      <option value="quarter">Ventral–starboard</option>
+      <option value="starboard">Starboard</option>
+      <option value="aft">Stern</option>
+      <option value="forward">Bow</option>
+      <option value="bow-pair">Bow pair</option>
+      <option value="shoulder">Shoulder shielding</option>
+    </select>
+    <ul id="codes"></ul>
+    <div class="options">
+      <div class="sets">
+        <label><input type="checkbox" id="forward-kit" checked>Bow and shield mounts</label>
+        <label><input type="checkbox" id="variant" checked>Single ventral mount</label>
+      </div>
+      <button data-view="pdc-close">Inspect PDC</button>
+    </div>
+  </section>
+  <section id="pdc-close" aria-label="Point defence preview" hidden>
+    <button id="map-back">← Layout</button>
+    <b id="caliber"></b>
+    <select id="station" aria-label="Point defence mount"></select>
+    <select id="mount-view" aria-label="Mount camera">
+      <option value="front">Muzzle</option>
+      <option value="profile">Profile</option>
+      <option value="rear">Rear vent</option>
+      <option value="wide">Wide</option>
+    </select>
+    <button id="slow" aria-label="Quarter speed" aria-pressed="false">¼×</button>
+    <button id="burst">Fire burst</button>
+  </section>
+  <section id="decks" hidden>
+    <div id="count"></div>
+    <h2 id="use"></h2>
+    <select id="schedule" aria-label="Deck directory"></select>
+    <div class="row"><button id="prev" title="One deck toward the bow">↑ Bow</button><span class="key" id="level"></span><button id="next" title="One deck toward the engines">Aft ↓</button></div>
+    <input id="floor" type="range" min="1" max="32" value="16" aria-label="Deck number">
+    <p id="detail"></p>
+    <a id="drawing" href="plans/deck-16.svg" target="_blank" rel="noopener">Open deck drawing ↗</a>
+  </section>
+  <div class="locator"><b id="length"></b> &nbsp;/&nbsp; 32 DECKS &nbsp;/&nbsp; 4 DRIVES</div>
+  <div id="picked" hidden></div>
+  <div class="hint">Drag to orbit &nbsp; · &nbsp; Scroll to zoom &nbsp; · &nbsp; Click a part to identify it</div>
+</main>
+<footer id="ship-data">
+  <div id="drive"><h2><a href="flight-physics.html" target="_blank" rel="noopener">Flight physics ↗</a></h2><p id="status"></p></div>
+  <div id="pilot" aria-label="Set deck gravity">
+    <button data-g="0">Coast</button>
+    <button data-g="0.3">0.3 g</button>
+    <button data-g="0.38">0.38 g</button>
+    <button data-g="1">1 g</button>
+    <button data-g="15">15 g</button>
+  </div>
+  <dl>
+    <div><dt>Deck gravity</dt><dd id="gravity"></dd></div>
+    <div><dt>Total thrust</dt><dd id="force"></dd></div>
+    <div><dt>Water flow</dt><dd id="flow"></dd></div>
+  </dl>
+</footer>
+<footer id="kite-data" hidden>
+  <div><h2>Kite · Martian corvette</h2><p>Select a deck to position the central lift.</p></div>
+  <dl>
+    <div><dt>Length</dt><dd id="kite-length"></dd></div>
+    <div><dt>Beam</dt><dd id="kite-beam"></dd></div>
+    <div><dt>Mass</dt><dd id="kite-mass"></dd></div>
+  </dl>
+</footer>
+<script>window.shipData=/*SHIP*/;</script>
+<script type="module">import './viewer.mjs';</script>
+</body>
+</html>

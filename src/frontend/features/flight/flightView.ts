@@ -1,0 +1,407 @@
+import {
+  AdditiveBlending, ArrowHelper, BufferGeometry, CircleGeometry, CylinderGeometry, DoubleSide, EllipseCurve, Float32BufferAttribute,
+  Group, Line, LineBasicMaterial, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial, PointLight,
+  Quaternion, ShaderMaterial, Vector3, type Object3D, type PerspectiveCamera
+} from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { AU_M } from '../../../constants';
+import { planetViewDistances } from '../planetary/planetView';
+import { ship, type MarsFlight } from './marsFlight';
+import { KITE } from './bayDynamics';
+import { createDriveGlare } from './driveGlare';
+import { rigHullEffects } from './hullEffects';
+import { isDoorPart, rigDoors } from './doorRig';
+import { createFlyingKite, placeKiteAtBay } from './interior/kitePose';
+import { createBerth } from './interior/hangar';
+import glb from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/models/battlecruiser-heavy-v3.glb?url';
+
+export type View = 'ship' | 'aft' | 'bay' | 'kite' | 'map' | 'free';
+
+// At planetary distances replace each hull independently with its map symbol and wake.
+function orbitDisplay(root: Group, name: string, color: number, size: number) {
+  const marker = new Mesh(new CircleGeometry(1, 32), new MeshBasicMaterial({ color }));
+  marker.name = name + ' position';
+  const trail = new Line(new BufferGeometry(), new LineBasicMaterial({ color, transparent: true, opacity: .85 }));
+  trail.name = name + ' trail';
+  const track = new Float32BufferAttribute(new Float32Array(721 * 3), 3);
+  const tip = new Vector3();
+  trail.geometry.setAttribute('position', track);
+  trail.frustumCulled = false;
+  root.add(marker, trail);
+
+  return (camera: PerspectiveCamera, centre: Vector3, hull: Group | undefined,
+    orbiter?: Pick<MarsFlight, 'position' | 'trail'>, wake?: { origin: Vector3; trail: readonly Vector3[] }) => {
+    const distance = camera.position.distanceTo(centre);
+    const far = distance > 30_000 / AU_M;
+    if (hull) hull.visible = !!orbiter && !far;
+    marker.visible = trail.visible = !!orbiter && far;
+    if (!orbiter || !far) return marker;
+    // Keep both end points on the trajectory of the COM, even when the hull flips.
+    marker.position.copy(orbiter.position).divideScalar(AU_M);
+    marker.scale.setScalar(distance * size);
+    marker.quaternion.copy(camera.quaternion);
+    let i = 0;
+    // Keep the Float32 wake local. At several AU, absolute coordinates can
+    // separate its tip from the marker by kilometres during a close zoom.
+    trail.position.copy(marker.position);
+    // A navigation wake was sampled relative to the moving planet at each instant.
+    const { x, y, z } = wake ? tip.subVectors(orbiter.position, wake.origin) : orbiter.position;
+    for (const p of wake?.trail ?? orbiter.trail) track.setXYZ(i++, (p.x - x) / AU_M, (p.y - y) / AU_M, (p.z - z) / AU_M);
+    track.setXYZ(i++, 0, 0, 0);
+    track.needsUpdate = true;
+    trail.geometry.setDrawRange(0, i);
+    return marker;
+  };
+}
+
+export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitControls) {
+  const { scene: model } = await new GLTFLoader().loadAsync(glb);
+  const root = new Group();
+  const craft = new Group();
+  root.add(craft);
+  craft.add(model);
+  root.name = 'Arsia flight';
+  craft.scale.setScalar(1 / AU_M);
+  // The GLB stands on the nozzle plane, +Y towards the bow. Centre the orbit camera on the hull.
+  model.position.y = -ship.lengthM / 2;
+  const materials = new Set<MeshStandardMaterial>();
+  const exits: MeshStandardMaterial[] = [];
+  const doorParts: ReturnType<typeof rigDoors>[] = [];
+  let opening = 0;
+  let cutter: ReturnType<typeof createFlyingKite> | undefined;
+  let berth: ReturnType<typeof createBerth> | undefined;
+  model.traverse(part => {
+    if (!(part instanceof Mesh)) return;
+    if (isDoorPart(part)) doorParts.push(rigDoors(part));
+    // The pressure vessel, tanks and fittings are enclosed behind opaque armour.
+    if (['rooms','decks','habitat','tanks'].includes(part.userData.group)) part.visible = false;
+    const mat = part.material;
+    if (!(mat instanceof MeshStandardMaterial) || materials.has(mat)) return;
+    materials.add(mat);
+    if (mat.name === 'plasma') {
+      exits.push(mat);
+      mat.color.setHex(0x18242f);
+    } else if (!['lamp','beacon'].includes(mat.name)) {
+      // The GLB carries the same plate maps as the yard. Preserve their
+      // contrast under the fill light on the night side, too.
+      for (const map of [mat.map, mat.normalMap, mat.roughnessMap]) if (map) map.anisotropy = 4;
+      // Like the yard DataTexture, the embedded normal map already follows our UV axes.
+      if (mat.normalMap) mat.normalScale.y = 1;
+      mat.emissiveMap = mat.map;
+      mat.emissive.copy(mat.color);
+      // The PDC multiplies its atlas by vertex colours. Emission ignores
+      // those colours, so a white atlas swatch would wash out the bores.
+      mat.emissiveIntensity = mat.name === 'gunmetal' ? .006 : .19;
+    }
+  });
+
+  // Fade down the length and at grazing angles so the transparent exhaust has soft edges.
+  const jets = new Group();
+  craft.add(jets);
+  const plume = new ShaderMaterial({
+    transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide,
+    uniforms: { power: { value: 0 } },
+    vertexShader: `
+      varying float fade;
+      varying float distanceFromExit;
+      void main(){
+        vec4 eye = modelViewMatrix * vec4(position,1.);
+        fade = abs(dot(normalize(normalMatrix * normal), normalize(eye.xyz)));
+        distanceFromExit = 1. - uv.y;
+        gl_Position = projectionMatrix * eye;
+      }`,
+    fragmentShader: `
+      varying float fade;
+      varying float distanceFromExit;
+      uniform float power;
+      void main(){
+        float d = distanceFromExit;
+        float heat = exp(-5.*d);
+        vec3 blue = mix(vec3(.14,.39,1.),vec3(.82,.97,1.),heat);
+        gl_FragColor = vec4(blue, power * .62 * pow(fade,1.6) * pow(1.-d,2.3));
+      }`,
+  });
+  const updateHull = rigHullEffects(model, plume);
+  const stream = new CylinderGeometry(18, 26, 48, 32, 1, true).translate(0,-24,0);
+  jets.position.y = -ship.lengthM / 2;
+  for (const [x, y] of ship.nozzles) {
+    const outer = new Mesh(stream, plume);
+    const inner = new Mesh(stream, plume);
+    inner.scale.set(.55,.65,.55);
+    outer.position.set(x,0,-y);
+    inner.position.copy(outer.position);
+    jets.add(outer, inner);
+  }
+
+  // Keep the aperture fixed when the exhaust column stretches with thrust.
+  const glare = createDriveGlare(ship.nozzles);
+  glare.root.rotation.x = -Math.PI / 2;
+  glare.root.position.y = jets.position.y;
+  craft.add(glare.root);
+
+  const arsiaOrbit = orbitDisplay(root, 'Arsia', 0xffa34c, .007);
+  const kiteOrbit = orbitDisplay(root, 'Kite', 0x89e5ed, .005);
+  // Symbol length in marker radii. Direction is relative to the map centre, independent of the bow.
+  const velocity = new ArrowHelper(new Vector3(0,1,0), new Vector3(), 6, 0x89e5ed, 1.7, 1.5);
+  velocity.name = 'Arsia velocity';
+  const pole = new Vector3(0, 0, 1);
+  const targetOrbit = new Line(new BufferGeometry().setFromPoints(new EllipseCurve(0, 0, 1, 1).getPoints(192)),
+    new LineBasicMaterial({ color: 0x85edaf, transparent: true, opacity: .85 }));
+  targetOrbit.name = 'Target orbit';
+  targetOrbit.visible = false;
+  root.add(velocity, targetOrbit);
+  // Local inspection light for the ventral face, often in shadow. The cutoff
+  // is in AU like the solar scene, so it cannot light the rest of the system.
+  const fill = new PointLight(0xd2e8ff, 2.6, 165 / AU_M, 0);
+  const rim = new PointLight(0xffdbb0, 1.35, 120 / AU_M, 0);
+  root.add(fill, rim);
+  const bodyFromGLTF = new Quaternion().setFromAxisAngle(new Vector3(1,0,0), Math.PI / 2);
+  const up = new Vector3(0,0,1);
+  const shipCentre = new Vector3();
+  const bayCentre = new Vector3();
+  const kiteCentre = new Vector3();
+  const aim = new Vector3();
+  const direction = new Vector3();
+  const previous = new Vector3();
+  const swing = new Quaternion();
+  let view: View = 'free';
+  let mapMinimum = 0;
+  let mappedPilot: MarsFlight['pilot'] = null;
+  let mappedComplete = false;
+  let framedEdge = 0;
+  let trackLaunch = false;
+  let framedAspect = 1;
+
+  function mapFrame(flight: MarsFlight) {
+    const pilot = flight.pilot;
+    const centre = root.position.clone();
+    const position = flight.position.clone();
+    const velocity = flight.velocity.clone();
+    if (pilot) {
+      centre.addScaledVector(pilot.target.centre, 1 / AU_M);
+      position.sub(pilot.target.centre);
+      velocity.sub(pilot.target.velocity);
+    }
+    // A distant Kite left behind at Mars must not keep the arrival map zoomed out.
+    const radius = Math.max(position.length(), pilot
+      ? (pilot.mode === 'orbit' ? pilot.orbit.radius : pilot.target.radius)
+      : flight.kite?.position.length() ?? 0);
+    // Leave vertical room for the flight strip, especially when receding straight down-screen.
+    const halfAngle = Math.atan(Math.tan(MathUtils.degToRad(camera.getEffectiveFOV() / 2)) * Math.min(.74, camera.aspect));
+    const edge = radius / Math.sin(halfAngle);
+    return { pilot, centre, position, velocity, edge };
+  }
+
+  // Keep the line of sight between the nacelles while the bow turns out.
+  // Move alongside only as the ship clears the sill. In Kite's axes the
+  // same viewing direction is (x,z,-y) after its quarter-turn.
+  function bayShot(flight: MarsFlight) {
+    const { bay, kite } = flight;
+    aim.copy(bayCentre);
+    if ((trackLaunch || view === 'kite') && kite) {
+      const sill = ship.hangar.depthM / 2;
+      const pan = MathUtils.smoothstep(-bay.y, 5, sill + KITE.lengthM / 2);
+      aim.lerp(kiteCentre, MathUtils.smoothstep(-bay.y, 0, sill));
+      // A constant azimuth avoids rolling the image when the opening faces
+      // the orbit pole, as it does in the initial Mars parking orbit.
+      const lateral = .2 + .8 * pan;
+      direction.set(-.4 * lateral, lateral, 1 - .64 * pan).applyQuaternion(kite.orientation);
+    } else {
+      direction.set(-.08, -1, .2).applyQuaternion(flight.attitude.orientation);
+    }
+    direction.normalize();
+  }
+
+  function follow(flight: MarsFlight, map?: ReturnType<typeof mapFrame>) {
+    if (view === 'free') return;
+    if (map && (map.pilot !== mappedPilot || !!map.pilot?.complete !== mappedComplete)) return select('map', flight);
+    camera.position.sub(controls.target);
+    if (view === 'bay' || view === 'kite' || view === 'aft') {
+      if (view === 'aft') direction.copy(flight.bow).negate();
+      else bayShot(flight);
+      // Follow changes in heading without copying roll. The hull rolls in
+      // the frame and the pilot keeps any extra camera orbit and zoom.
+      camera.position.applyQuaternion(swing.setFromUnitVectors(previous, direction));
+      previous.copy(direction);
+    }
+    const target = view === 'bay' ? aim : view === 'kite' ? kiteCentre : map?.centre ?? shipCentre;
+    // Preserve the pilot's zoom relative to the shorter edge when the viewport rotates.
+    const aspect = Math.min(1, camera.aspect);
+    if (aspect !== framedAspect) {
+      // The stern spans the short edge at the exit plane, half a hull length aft of the target.
+      const station = view === 'aft' ? ship.lengthM / (2 * AU_M) : 0;
+      camera.position.setLength(station + (camera.position.length() - station) * framedAspect / aspect);
+    }
+    framedAspect = aspect;
+    if (map) {
+      // Continuous fitting cancels apparent radial motion. During a transfer
+      // also step in as the range halves, keeping the arrival visible.
+      const { edge, pilot } = map;
+      if (camera.position.length() < edge * 1.08 / AU_M || (pilot && edge < framedEdge / 2)) {
+        camera.position.setLength(edge * 1.55 / AU_M);
+        framedEdge = edge;
+      }
+      controls.minDistance = mapMinimum = edge * 1.08 / AU_M;
+    }
+    camera.position.add(target);
+    controls.target.copy(target);
+  }
+
+  function update(flight: MarsFlight, centre: Object3D) {
+    centre.getWorldPosition(root.position);
+    const q = flight.attitude.orientation;
+    // The orbit follows the changing mass centre, not the middle of the hull.
+    craft.position.set(0,0,ship.lengthM / 2).sub(flight.properties.com).applyQuaternion(q)
+      .add(flight.position).multiplyScalar(1 / AU_M);
+    shipCentre.copy(root.position).add(craft.position);
+    craft.quaternion.copy(q).multiply(bodyFromGLTF);
+    up.set(0,1,0).applyQuaternion(q);
+    bayCentre.set(0, -ship.hangar.depthM / 2, KITE.centreZ - ship.lengthM / 2)
+      .applyQuaternion(q).multiplyScalar(1 / AU_M).add(shipCentre);
+    if (opening !== flight.bay.doors) {
+      opening = flight.bay.doors;
+      for (const slide of doorParts) slide(opening);
+    }
+    const free = flight.kite;
+    if (opening && !berth) {
+      berth = createBerth();
+      berth.root.rotation.x = -Math.PI / 2;
+      berth.root.position.y = KITE.centreZ - ship.lengthM / 2;
+      craft.add(berth.root);
+    }
+    if (berth) {
+      berth.root.visible = opening > 0;
+      if (opening) berth.update(flight.bay.release, flight.bay.y, !!free);
+    }
+    // Keep the same mesh in the Mars frame throughout the transfer. Both
+    // trajectories refer to mass centres, but Kite's model origin is geometric.
+    if ((opening || free) && !cutter) {
+      cutter = createFlyingKite();
+      cutter.root.scale.setScalar(1 / AU_M);
+      root.add(cutter.root);
+    }
+    const kite = cutter?.root;
+    cutter?.updateJets(flight);
+    if (kite) {
+      if (free) {
+        kite.quaternion.copy(free.orientation);
+        kite.position.set(0, 0, -KITE.comOffsetZM).applyQuaternion(free.orientation)
+          .add(free.position).multiplyScalar(1 / AU_M);
+      } else {
+        placeKiteAtBay(kite, flight);
+        kite.quaternion.premultiply(q);
+        kite.position.z += KITE.centreZ - ship.lengthM / 2;
+        kite.position.applyQuaternion(q).multiplyScalar(1 / AU_M).add(craft.position);
+      }
+      kiteCentre.copy(root.position).add(kite.position);
+    }
+    if (free) {
+      const inside = Math.max(0, ship.hangar.depthM / 2 + flight.bay.y);
+      fill.position.set(-38, 26, 78 + inside).applyQuaternion(free.orientation).divideScalar(AU_M).add(kiteCentre);
+    } else {
+      fill.position.set(-38, -78, 26).applyQuaternion(q).divideScalar(AU_M).add(bayCentre);
+    }
+    fill.position.sub(root.position);
+    rim.position.set(31, -25, -36).applyQuaternion(q).multiplyScalar(1 / AU_M).add(bayCentre).sub(root.position);
+    const power = Math.sqrt(flight.gravity / (1 + flight.gravity));
+    for (const exit of exits) exit.emissiveIntensity = power * 4;
+    glare.setPower(power);
+    jets.visible = power > 0;
+    jets.scale.y = 7 * power;
+    plume.uniforms.power.value = power;
+    updateHull(flight);
+    const map = view === 'map' ? mapFrame(flight) : undefined;
+    follow(flight, map);
+    const pilot = map?.pilot;
+    const marker = arsiaOrbit(camera, shipCentre, craft, flight,
+      pilot ? { origin: pilot.target.centre, trail: pilot.trail } : undefined);
+    kiteOrbit(camera, kiteCentre, kite, free,
+      pilot ? { origin: pilot.target.centre, trail: pilot.kiteTrail } : undefined);
+    targetOrbit.visible = pilot?.mode === 'orbit';
+    if (pilot && targetOrbit.visible) {
+      targetOrbit.position.copy(pilot.target.centre).divideScalar(AU_M);
+      targetOrbit.scale.setScalar(pilot.orbit.radius / AU_M);
+      targetOrbit.quaternion.setFromUnitVectors(pole, pilot.orbit.normal);
+    }
+    velocity.visible = !!map && marker.visible && !flight.impact && map.velocity.lengthSq() > .01;
+    if (map && velocity.visible) {
+      velocity.position.copy(marker.position);
+      velocity.scale.copy(marker.scale);
+      velocity.setDirection(map.velocity.normalize());
+    }
+    if (kite && !free) kite.visible = opening > 0 && craft.visible;
+  }
+
+  function select(next: View, flight: MarsFlight) {
+    // A separate focus action may already have set a different body's zoom.
+    if (view === 'map' && next === 'free' && controls.minDistance === mapMinimum) {
+      controls.minDistance = planetViewDistances((flight.pilot?.target.radius ?? flight.marsRadius) / AU_M).minimum;
+    }
+    view = next;
+    if (next === 'free') return;
+    let target: Vector3, frame: number, minimum: number;
+    const offset = new Vector3();
+    framedAspect = Math.min(1, camera.aspect);
+    if (next === 'bay' || next === 'kite') {
+      // Re-selecting the bay after separation returns to Arsia for door closure.
+      trackLaunch = !flight.bay.launched || flight.bay.operation === 'launch';
+      bayShot(flight);
+      previous.copy(direction);
+      target = next === 'bay' ? aim : kiteCentre;
+      offset.copy(direction);
+      frame = (next === 'bay' ? ship.hangar.openingHeightM * 1.4 : KITE.lengthM * 1.32) / framedAspect;
+      minimum = next === 'bay' ? 60 : KITE.lengthM * .7;
+    } else if (next === 'ship' || next === 'aft') {
+      target = shipCentre;
+      if (next === 'aft') {
+        offset.copy(flight.bow).negate();
+        previous.copy(offset);
+      } else {
+        offset.copy(flight.position).setLength(.58).addScaledVector(flight.bow, -.66).addScaledVector(up, .62);
+      }
+      frame = next === 'aft' ? ship.lengthM * (.5 + .6 / framedAspect) : ship.lengthM * 1.5 / framedAspect;
+      minimum = ship.lengthM * .71;
+    } else {
+      const { pilot, centre, position, velocity, edge } = mapFrame(flight);
+      target = centre;
+      mappedPilot = pilot;
+      mappedComplete = !!pilot?.complete;
+      framedEdge = edge;
+      // Look down the destination pole unless that would hide a polar approach.
+      if (pilot?.mode === 'orbit' && Math.abs(position.dot(pilot.orbit.normal)) < .9 * position.length()) {
+        offset.copy(pilot.orbit.normal);
+      } else {
+        offset.crossVectors(position, velocity);
+        if (offset.lengthSq() < 1) {
+          offset.set(Math.abs(position.z) < .9 * position.length() ? 0 : 1, 0, 1).projectOnPlane(position);
+        }
+      }
+      frame = edge * 1.55;
+      minimum = edge * 1.08;
+    }
+    controls.minDistance = minimum / AU_M;
+    if (view === 'map') mapMinimum = controls.minDistance;
+    controls.target.copy(target);
+    camera.position.copy(target).add(offset.setLength(frame / AU_M));
+    controls.update();
+  }
+
+  return {
+    root, update, select,
+    get mode() { return view; },
+    dispose() {
+      root.removeFromParent();
+      const textures = new Set([...materials].flatMap(m => [m.map, m.normalMap, m.metalnessMap, m.roughnessMap]));
+      for (const texture of textures) {
+        texture?.dispose();
+        if (typeof ImageBitmap !== 'undefined' && texture?.image instanceof ImageBitmap) texture.image.close();
+      }
+      root.traverse(o => {
+        if (!(o instanceof Mesh || o instanceof Line)) return;
+        o.geometry.dispose();
+        for (const mat of Array.isArray(o.material) ? o.material : [o.material]) mat.dispose();
+      });
+    },
+  };
+}

@@ -24,6 +24,7 @@ function makeHarness(
     plannerArrivalDate: { value: '2030-08-01' },
     plannerEphemeris: { value: 'auto' },
     plannerPayloadMass: { value: '6500' },
+    plannerVehicle: { value: '' },
     plannerPrograde: { checked: true },
     plannerAssists: { value: '1' },
     plannerObjective: { value: 'min_distance' },
@@ -61,6 +62,13 @@ function makeHarness(
 }
 
 describe('planner UI trajectory outcomes', () => {
+  it('supplies the selected catalog ship to mission planning', async () => {
+    const plan = vi.fn().mockResolvedValue({});
+    const { controller, dom } = makeHarness(vi.fn(), plan);
+    dom.plannerVehicle.value = 'battlecruiser-heavy-v3';
+    await controller.runMissionPlanner();
+    expect(plan).toHaveBeenCalledWith(expect.objectContaining({ vehicleId: 'battlecruiser-heavy-v3' }));
+  });
   it.each([
     'trajectory_no_lambert_solution',
     'mission_no_feasible_recommendation'

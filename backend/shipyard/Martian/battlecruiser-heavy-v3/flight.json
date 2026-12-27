@@ -1,0 +1,436 @@
+{
+  "vehicleId": "battlecruiser-heavy-v3",
+  "tier": "fiction",
+  "lengthM": 563,
+  "dryMassKg": 270000000,
+  "crew": {
+    "complement": 2040,
+    "kgPerPerson": 100,
+    "berthsPerDeck": 204
+  },
+  "hangar": {
+    "centreZM": 147.5,
+    "openingHeightM": 63.0,
+    "openingWidthM": 38.25,
+    "heightM": 72.0,
+    "widthM": 40.5,
+    "depthM": 86.4,
+    "levels": 12,
+    "levelPitchM": 6.0,
+    "boardingLevel": 8
+  },
+  "corvette": {
+    "lengthM": 65,
+    "beamM": 24.2,
+    "deckBaseM": -13.75,
+    "padOffsetM": 7.1,
+    "massKg": 2500000,
+    "pitchM": 3.25,
+    "halfSection": [
+      [
+        1,
+        0
+      ],
+      [
+        1,
+        0.32
+      ],
+      [
+        0.41,
+        0.865
+      ],
+      [
+        0.16,
+        0.865
+      ],
+      [
+        -0.16,
+        0.865
+      ],
+      [
+        -0.41,
+        0.865
+      ],
+      [
+        -1,
+        0.32
+      ],
+      [
+        -1,
+        0
+      ]
+    ],
+    "stations": [
+      [
+        -23.6,
+        5.95
+      ],
+      [
+        -22.9,
+        6.23
+      ],
+      [
+        -18.8,
+        6.75
+      ],
+      [
+        -17.4,
+        6.75
+      ],
+      [
+        -17.15,
+        6.36
+      ],
+      [
+        -11.0,
+        6.36
+      ],
+      [
+        -10.7,
+        6.62
+      ],
+      [
+        -6.65,
+        6.62
+      ],
+      [
+        -3.5,
+        8.04
+      ],
+      [
+        -1.05,
+        8.69
+      ],
+      [
+        5.25,
+        8.69
+      ],
+      [
+        6.6,
+        8.01
+      ],
+      [
+        7.48,
+        5.96
+      ],
+      [
+        13.35,
+        5.96
+      ],
+      [
+        15.2,
+        5.61
+      ],
+      [
+        20.9,
+        4.12
+      ],
+      [
+        22.65,
+        3.4
+      ],
+      [
+        24.2,
+        2.12
+      ],
+      [
+        25.55,
+        1.08
+      ]
+    ],
+    "displacementM3": 5953.414807328666,
+    "comOffsetZM": -1.7550451919030579,
+    "specificInertiaM2": [
+      145.28428950822973,
+      148.4752652814345,
+      23.45914828017922
+    ]
+  },
+  "dryComM": [
+    -0.0006291695555596865,
+    0.0017981426882850253,
+    218.96062867301376
+  ],
+  "dryInertiaKgM2": [
+    [
+      6521563222668.24,
+      930501.1225149848,
+      51825337.6292204
+    ],
+    [
+      930501.1225149848,
+      6515560951802.344,
+      -6096488079.216986
+    ],
+    [
+      51825337.6292204,
+      -6096488079.216986,
+      684095047982.7946
+    ]
+  ],
+  "waterKg": 152706535.70569262,
+  "tanks": [
+    {
+      "capacityKg": 38176633.926423155,
+      "radiusM": 14,
+      "lengthM": 62,
+      "aftEndM": [
+        49.5,
+        49.5,
+        69.0
+      ]
+    },
+    {
+      "capacityKg": 38176633.926423155,
+      "radiusM": 14,
+      "lengthM": 62,
+      "aftEndM": [
+        -49.5,
+        49.5,
+        69.0
+      ]
+    },
+    {
+      "capacityKg": 38176633.926423155,
+      "radiusM": 14,
+      "lengthM": 62,
+      "aftEndM": [
+        -49.5,
+        -49.5,
+        69.0
+      ]
+    },
+    {
+      "capacityKg": 38176633.926423155,
+      "radiusM": 14,
+      "lengthM": 62,
+      "aftEndM": [
+        49.5,
+        -49.5,
+        69.0
+      ]
+    }
+  ],
+  "thrustN": 64000000000.0,
+  "maxGravityG": 15,
+  "exhaustMps": 32000000,
+  "reactorPowerW": 1.1e+18,
+  "jetEfficiency": 0.95,
+  "radiatorAreaM2": 23985.98712686567,
+  "standardGravity": 9.80665,
+  "nozzles": [
+    [
+      49.5,
+      49.5
+    ],
+    [
+      -49.5,
+      49.5
+    ],
+    [
+      -49.5,
+      -49.5
+    ],
+    [
+      49.5,
+      -49.5
+    ]
+  ],
+  "rcs": {
+    "pitchArmM": 361.660971185738
+  },
+  "decks": [
+    {
+      "number": 1,
+      "floor_m": 404.5,
+      "use": "Sensors & navigation",
+      "kind": "ops"
+    },
+    {
+      "number": 2,
+      "floor_m": 401.0,
+      "use": "Sensors & navigation",
+      "kind": "ops"
+    },
+    {
+      "number": 3,
+      "floor_m": 397.5,
+      "use": "Sensors & navigation",
+      "kind": "ops"
+    },
+    {
+      "number": 4,
+      "floor_m": 394.0,
+      "use": "Flight operations",
+      "kind": "ops"
+    },
+    {
+      "number": 5,
+      "floor_m": 390.5,
+      "use": "Flight operations",
+      "kind": "ops"
+    },
+    {
+      "number": 6,
+      "floor_m": 387.0,
+      "use": "Flight operations",
+      "kind": "ops"
+    },
+    {
+      "number": 7,
+      "floor_m": 383.5,
+      "use": "Flight operations",
+      "kind": "ops"
+    },
+    {
+      "number": 8,
+      "floor_m": 380.0,
+      "use": "Crew quarters",
+      "kind": "cabins"
+    },
+    {
+      "number": 9,
+      "floor_m": 376.5,
+      "use": "Crew quarters",
+      "kind": "cabins"
+    },
+    {
+      "number": 10,
+      "floor_m": 373.0,
+      "use": "Crew quarters",
+      "kind": "cabins"
+    },
+    {
+      "number": 11,
+      "floor_m": 369.5,
+      "use": "Crew quarters",
+      "kind": "cabins"
+    },
+    {
+      "number": 12,
+      "floor_m": 366.0,
+      "use": "Galley & mess",
+      "kind": "mess"
+    },
+    {
+      "number": 13,
+      "floor_m": 362.5,
+      "use": "Galley & mess",
+      "kind": "mess"
+    },
+    {
+      "number": 14,
+      "floor_m": 359.0,
+      "use": "Medical & refuge",
+      "kind": "medical"
+    },
+    {
+      "number": 15,
+      "floor_m": 355.5,
+      "use": "Medical & refuge",
+      "kind": "medical"
+    },
+    {
+      "number": 16,
+      "floor_m": 352.0,
+      "use": "Command & control",
+      "kind": "ops"
+    },
+    {
+      "number": 17,
+      "floor_m": 348.5,
+      "use": "Command & control",
+      "kind": "ops"
+    },
+    {
+      "number": 18,
+      "floor_m": 345.0,
+      "use": "Crew quarters",
+      "kind": "cabins"
+    },
+    {
+      "number": 19,
+      "floor_m": 341.5,
+      "use": "Crew quarters",
+      "kind": "cabins"
+    },
+    {
+      "number": 20,
+      "floor_m": 338.0,
+      "use": "Crew quarters",
+      "kind": "cabins"
+    },
+    {
+      "number": 21,
+      "floor_m": 334.5,
+      "use": "Crew quarters",
+      "kind": "cabins"
+    },
+    {
+      "number": 22,
+      "floor_m": 331.0,
+      "use": "Crew quarters",
+      "kind": "cabins"
+    },
+    {
+      "number": 23,
+      "floor_m": 327.5,
+      "use": "Crew quarters",
+      "kind": "cabins"
+    },
+    {
+      "number": 24,
+      "floor_m": 324.0,
+      "use": "Life support",
+      "kind": "plant"
+    },
+    {
+      "number": 25,
+      "floor_m": 320.5,
+      "use": "Life support",
+      "kind": "plant"
+    },
+    {
+      "number": 26,
+      "floor_m": 317.0,
+      "use": "Life support",
+      "kind": "plant"
+    },
+    {
+      "number": 27,
+      "floor_m": 313.5,
+      "use": "Fabrication & repair",
+      "kind": "plant"
+    },
+    {
+      "number": 28,
+      "floor_m": 310.0,
+      "use": "Fabrication & repair",
+      "kind": "plant"
+    },
+    {
+      "number": 29,
+      "floor_m": 306.5,
+      "use": "Fabrication & repair",
+      "kind": "plant"
+    },
+    {
+      "number": 30,
+      "floor_m": 303.0,
+      "use": "Hangar support",
+      "kind": "stores"
+    },
+    {
+      "number": 31,
+      "floor_m": 299.5,
+      "use": "Hangar support",
+      "kind": "stores"
+    },
+    {
+      "number": 32,
+      "floor_m": 296.0,
+      "use": "Hangar support",
+      "kind": "stores"
+    }
+  ]
+}

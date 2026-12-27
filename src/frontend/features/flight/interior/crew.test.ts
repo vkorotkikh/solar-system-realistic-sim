@@ -1,0 +1,198 @@
+import { Vector3 } from 'three';
+import { describe, expect, it } from 'vitest';
+import { apparentGravity, Crew } from './crew';
+
+const zero = new Vector3();
+const coast = () => zero;
+const burn = () => new Vector3(0, 0, -9.81);
+
+describe('ship-frame acceleration', () => {
+  it('combines thrust, centrifugal, Euler and Coriolis terms without changing the inputs', () => {
+    const r = new Vector3(3, 4, 5);
+    const v = new Vector3(2, 3, 4);
+    const thrust = new Vector3(1, 2, 3);
+    const spin = new Vector3(0, 0, 2);
+    const alpha = new Vector3(0, 0, .5);
+    const inputs = [r, v, thrust, spin, alpha];
+    const before = inputs.map(v => v.clone());
+    expect(apparentGravity(r, v, thrust, spin, alpha)).toEqual(new Vector3(25, 4.5, -3));
+    expect(inputs).toEqual(before);
+  });
+
+  it('uses the full lever arm from the mass centre during a pitch manoeuvre', () => {
+    const g = apparentGravity(new Vector3(0, 0, 200), zero, zero,
+      new Vector3(0, .1, 0), new Vector3(0, .01, 0));
+    expect(g).toEqual(new Vector3(-2, 0, 2));
+  });
+
+  it('keeps a free inertially stationary crew member still as the ship rotates beneath them', () => {
+    const crew = new Crew([]);
+    const spin = new Vector3(0, 0, .5);
+    crew.velocity.y = -spin.z * crew.position.x;
+    crew.step(2, zero, (p, v) => apparentGravity(p, v, zero, spin, zero));
+    expect(crew.position.x).toBeCloseTo(4.8 * Math.cos(1), 4);
+    expect(crew.position.y).toBeCloseTo(-4.8 * Math.sin(1), 4);
+    expect(crew.velocity.length()).toBeCloseTo(2.4, 4);
+  });
+});
+
+describe('movement on a deck', () => {
+  it('starts at the selected sector and walks with bounded traction and braking', () => {
+    const crew = new Crew([], 2);
+    expect(crew.position.x).toBeCloseTo(0);
+    expect(crew.position.y).toBeCloseTo(4.8);
+    expect(crew.position.z).toBe(1.65);
+    crew.step(.1, new Vector3(1, 0, 0), burn);
+    expect(crew.velocity.x).toBeCloseTo(.981);
+    crew.step(1, new Vector3(1, 0, 0), burn);
+    expect(crew.velocity.x).toBeCloseTo(2.5);
+    crew.step(.5, zero, burn);
+    expect(crew.velocity.length()).toBeCloseTo(0);
+    expect(crew.position.z).toBe(1.65);
+    expect(crew.grounded).toBe(true);
+  });
+
+  it('jumps ballistically and lands once per press, even with a long frame', () => {
+    const crew = new Crew([]);
+    const up = new Vector3(0, 0, 1);
+    crew.step(.25, up, burn);
+    expect(crew.grounded).toBe(false);
+    expect(crew.position.z).toBeCloseTo(1.65 + 2.6 * .25 - 9.81 * .25 ** 2 / 2);
+    crew.step(1, up, burn);
+    expect(crew.grounded).toBe(true);
+    expect(crew.position.z).toBe(1.65);
+    expect(crew.velocity.z).toBe(0);
+    crew.step(.1, zero, burn);
+    crew.step(.1, up, burn);
+    expect(crew.velocity.z).toBeGreaterThan(0);
+  });
+
+  it('coasts after releasing a handrail, stops at the ceiling and drops when thrust resumes', () => {
+    const crew = new Crew([]);
+    crew.step(.3, new Vector3(0, 0, 1), coast);
+    const height = crew.position.z;
+    const speed = crew.velocity.z;
+    expect(speed).toBeGreaterThan(0);
+    expect(crew.grounded).toBe(false);
+    crew.step(.5, zero, coast);
+    expect(crew.position.z).toBeCloseTo(height + .5 * speed);
+    crew.step(1, zero, coast);
+    expect(crew.position.z).toBeCloseTo(3.14);
+    expect(crew.velocity.z).toBe(0);
+    crew.step(.2, zero, burn);
+    expect(crew.position.z).toBeCloseTo(3.14 - .5 * 9.81 * .2 ** 2);
+    crew.step(.5, zero, burn);
+    expect(crew.grounded).toBe(true);
+  });
+
+  it('retains walking momentum at engine cutoff and can brake on a handrail', () => {
+    const crew = new Crew([]);
+    crew.step(1, new Vector3(1, 0, 0), burn);
+    const x = crew.position.x;
+    const speed = crew.velocity.x;
+    crew.step(.5, zero, coast);
+    expect(crew.grounded).toBe(false);
+    expect(crew.position.x).toBeCloseTo(x + .5 * speed);
+    crew.step(.5, new Vector3(-1, 0, 0), coast);
+    expect(crew.velocity.x).toBeGreaterThan(0);
+    expect(crew.velocity.x).toBeLessThan(speed);
+  });
+
+  it('slides when lateral acceleration exceeds available traction', () => {
+    const crew = new Crew([]);
+    crew.step(.5, zero, () => new Vector3(3, 0, -1));
+    expect(crew.position.x).toBeCloseTo(4.8 + .25);
+    expect(crew.velocity.x).toBeCloseTo(1);
+  });
+
+  it('stops at a thin oblique wall without losing tangential drift during a frame hitch', () => {
+    const angle = Math.PI / 4;
+    const normal = new Vector3(Math.cos(angle), Math.sin(angle), 0);
+    const tangent = new Vector3(-normal.y, normal.x, 0);
+    const crew = new Crew([{ x: 4.8 + normal.x, y: normal.y, hx: .01, hy: 3, angle }]);
+    const start = crew.position.clone();
+    crew.velocity.addScaledVector(normal, 80).add(tangent);
+    crew.step(.75, zero, coast);
+    const delta = crew.position.clone().sub(start);
+    expect(delta.dot(normal)).toBeCloseTo(1 - .01 - .25);
+    expect(delta.dot(tangent)).toBeCloseTo(.75);
+    expect(crew.velocity.distanceTo(tangent)).toBeCloseTo(0);
+  });
+
+  it('resolves both contacts when walking into a corner', () => {
+    const crew = new Crew([
+      { x: 6, y: 0, hx: .05, hy: 2, angle: 0 },
+      { x: 5, y: 1.2, hx: 2, hy: .05, angle: 0 },
+    ]);
+    crew.step(2, new Vector3(1, 1, 0).normalize(), burn);
+    expect(crew.position.x).toBeCloseTo(5.7);
+    expect(crew.position.y).toBeCloseTo(.9);
+    expect(crew.velocity.length()).toBeCloseTo(0);
+  });
+
+  it('keeps a drifting body inside the circular hull', () => {
+    const crew = new Crew([], 1);
+    crew.velocity.set(30, 30, 0);
+    crew.step(1, zero, coast);
+    expect(Math.hypot(crew.position.x, crew.position.y)).toBeCloseTo(21.95 - .25);
+    expect(crew.velocity.length()).toBeCloseTo(0);
+  });
+});
+
+describe('doorway clearance', () => {
+  const lintel = { x: 6.34, y: 0, hx: .27, hy: .85, angle: 0, minZ: 2.34 };
+  const forward = new Vector3(1, 0, 0);
+  const up = new Vector3(0, 0, 1);
+
+  it('walks through a doorway even beneath its lower edges', () => {
+    const crew = new Crew([{ ...lintel, minZ: 2.02 }]);
+    crew.step(1.5, forward, burn);
+    expect(crew.position.x).toBeGreaterThan(lintel.x + lintel.hx + .25);
+    expect(crew.grounded).toBe(true);
+  });
+
+  it('hits the underside when jumping, then falls back without being ejected sideways', () => {
+    const crew = new Crew([{ ...lintel, minZ: 2.02 }]);
+    crew.position.x = lintel.x;
+    crew.step(.1, up, burn);
+    expect(crew.position.z).toBeCloseTo(2.02 - .2, 2);
+    expect(crew.velocity.z).toBeLessThan(0);
+    crew.step(.5, up, burn);
+    expect(crew.grounded).toBe(true);
+    expect(crew.position.x).toBe(lintel.x);
+  });
+
+  it('floats up to the lintel and can slide along its underside', () => {
+    const crew = new Crew([lintel]);
+    crew.position.x = lintel.x;
+    crew.step(1, up, coast);
+    expect(crew.position.z).toBeCloseTo(lintel.minZ - .2);
+    expect(crew.velocity.z).toBe(0);
+    expect(crew.position.x).toBe(lintel.x);
+    crew.step(.75, forward, coast);
+    expect(crew.position.x).toBeGreaterThan(lintel.x + lintel.hx + .25);
+    crew.step(.25, up, coast);
+    expect(crew.position.z).toBeGreaterThan(lintel.minZ - .2);
+  });
+
+  it('allows a grazing drift at exactly the available clearance', () => {
+    const crew = new Crew([lintel]);
+    crew.position.z = 2.14;
+    crew.velocity.x = 2;
+    crew.step(2, zero, coast);
+    expect(crew.position.x).toBeCloseTo(8.8);
+  });
+
+  it('blocks a high-speed drift at head height until the crew descends below the lintel', () => {
+    const crew = new Crew([lintel]);
+    crew.position.z = lintel.minZ - .1;
+    crew.velocity.set(60, 0, 0);
+    crew.step(.5, zero, coast);
+    expect(crew.position.x).toBeCloseTo(lintel.x - lintel.hx - .25);
+    expect(crew.velocity.x).toBe(0);
+    crew.step(.5, new Vector3(1, 0, -1).normalize(), coast);
+    expect(crew.position.z).toBeLessThan(lintel.minZ - .2);
+    crew.step(1, forward, coast);
+    expect(crew.position.x).toBeGreaterThan(lintel.x + lintel.hx + .25);
+  });
+});
