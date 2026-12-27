@@ -7,7 +7,7 @@ Open [index.html](index.html) locally in a WebGL 2 browser. The viewer, inspecto
 - [Point defence exercise](range.html#defence) sends a missile and a small ship toward the bow. Watch the shield mounts wait for a clear line past the main battery.
 - [Stern refit at the same scale](views/drive-refit.png) compares the new drive length, casing taper and hangar placement.
 - [Stern and bow at the same scale](views/hyperion-ends.webp) show the four wraparound covers and their sealed arm sockets. Open [Stern on coast](index.html#stern-coast) to see the retaining ring around the reactor cover.
-- [Nacelle](index.html#nacelle) looks along the thrust arm at the sealed plate behind the paired lights. Follow the rolled edges in the [aft quarter](views/hyperion-quarter.webp) and [ventral quarter](views/hyperion-ventral.webp).
+- [Nacelle](index.html#nacelle) shows how the outer cheek plates return over the sealed casing. Select **Coast** to see the bell. Compare the [aft quarter](views/hyperion-quarter.webp) and [ventral quarter](views/hyperion-ventral.webp).
 - [Ports at night](index.html#ports-night) frames the docking lights and shoulder banks. **Night** stays on as you change exterior views. Use [Nacelle at night](index.html#nacelle-night) to follow the lights along the orange strips.
 - [GLB](models/battlecruiser-heavy-v3.glb) includes materials and named components. Its root turns the keel upright for glTF.
 - [OBJ](models/battlecruiser-heavy-v3.obj) has one group per part copy in the simulator's body frame. Coordinates are in metres, with the nozzle plane at zero and the bow at +Z.
@@ -52,7 +52,7 @@ The ship uses the dry centre and inertia tensor from [flight.json](flight.json),
 
 Hyperion measures **563 m** from the nozzle exits to the highest mast. The supplied elevations informed the split bow, paired broadside mounts, recessed aft hangar and four corner nacelles. The [armoured shoulders](views/shoulders.png) fill the space from each nacelle to the keel. Surface colour, normal and roughness maps give the plates, vents and orange bands their finish. The layout and machinery are design estimates.
 
-The extra 10 m are in the upper forecastle ahead of the shorter recovery lip. The solid sensor trunk carries three axial and two transverse coolant vessels, their return lines and the instrument spars. Only the downward-facing service area is exposed. The paired battery housings have recessed pivot faces and finned cooling bands. These parts are fixed in the flight model. The [flight manifest](flight.json) places the dry centre of mass 212.40 m forward of the nozzle plane and 7.0 mm from the drive axis.
+The extra 10 m are in the upper forecastle ahead of the shorter recovery lip. The solid sensor trunk carries three axial and two transverse coolant vessels, their return lines and the instrument spars. Only the downward-facing service area is exposed. The paired battery housings have recessed pivot faces and finned cooling bands. These parts are fixed in the flight model. The [flight manifest](flight.json) places the dry centre of mass 212.95 m forward of the nozzle plane and 6.4 mm from the drive axis.
 
 Moving aft from the octagonal belt, the hull grows from 63 m across the flats to 67.5 m at the reactor trunk. A short 78.75 m section steps out to meet the 92.25 m hangar shell. These dimensions apply to both height and width and exclude surface fittings. Compare the longitudinal cutaway [before](views/trunk-before.png) and [after](views/trunk-after.png) at the same scale.
 
@@ -60,21 +60,19 @@ In the supplied three-view drawing the nozzle-to-mast distance spans about 1,150
 
 The hull finish uses keyed joints, recessed fasteners, removable service covers and edge wear. The four nacelles carry radiator headers with feed and return lines, isolation fittings and 24 lateral jet throats in eight opposing banks. The shoulders protect CO₂ transfer lines. The ventral hatch has fixed jamb seals, access covers and approach markings. Two HYPERION stencils identify the ship from either flank. The simulation tracks total steering torque, propellant use and heat for these systems. Individual valves and latches are fixed fittings.
 
-Each [nacelle](views/nacelle.png) has a tapered casing under a V-shaped armour shell. From 44.3 to 150.9 m forward of the nozzle plane, the outer faces of the casing sit 10% closer to the engine axis than in the original profile. The aft collar keeps its full width around the coil. The inner flats, tank bores and four parallel drive axes stay fixed.
+Each [nacelle](views/nacelle.png) has two layers. The tapered inner casing closes all the way around the engine. The V-shaped outer armour rolls past both shoulders and wraps most of the way around the casing. It leaves the nozzle exposed aft. At the other end, the arm passes through a stepped collar with two white lights on each side. The bulkhead behind the lights closes the recess.
 
-The outer shell starts 21.3 m forward of the nozzle plane. Its broad faces stand about 8.7–9.5 m above the casing. Beyond the aft jets, the armour rolls past the recessed vents, covers both lower flanks and folds onto the inboard bevels. The inner casing wraps all the way around the engine. The bell stays exposed at the rear.
-
-At the shoulder, the outer shell narrows onto a smaller octagonal rim. The paired white markers sit on a solid end plate about 3.3 m behind that rim. Two stepped rings seat the thrust arm against the plate. The enclosed space adds no tank capacity.
-
-Two short radiator fins sweep aft from the ridge where the faces of the V meet. On each face, a segmented orange strip with four white lights runs above a dark band of carbon covers. Below it, staggered plates surround four recessed access hatches and conduct heat from the carbon radiator beds. The thermal model counts each bed’s projected area once. Each fin contributes another 2,000 m², split equally between its two faces.
+Two radiator fins rise from the outer ridge. Staggered cheek plates and separate orange vent covers follow the taper. The thermal model counts the projected radiator area once. The enclosure adds no tank capacity.
 
 The [stern](views/stern-coast.png) has a continuous titanium hoop around the octagonal plate, with diagonal anchors, paired straps and eight probes. The armour, hoop and supports contribute to the flight inertia. The [314 exterior lights](views/ports-night.png) and their fittings are visual details in the GLB, yard and range. Flight and the yard also render a glow that the hull can block.
 
+The [Donnager end-view diagram](views/donnager-launch-layout.svg) shows the likely launch openings in the reference. Six face forward above the bow split. Eight face aft in four pairs around the centre cover. The exterior views do not establish the magazine layout. On Hyperion the six bow cells are modelled and the four aft pairs remain service sockets.
+
 The supplied views, [Gautam Singh’s Season 1 model](https://gautamsingh.artstation.com/projects/ZyEXR) and [SYFY’s concept gallery](https://www.syfy.com/the-expanse/season-1/blogs/the-expanse-concept-art-gallery) informed the layered profile. Dimensions and lighting placement are estimates fitted to Hyperion.
 
-The 44 m diameter pressure vessel contains 32 decks between 296 m and 408 m above the nozzle plane. Deck 01 is forward and Deck 32 aft. The floors run perpendicular to the thrust axis at 3.5 m spacing. The offline drawings give the base of each 0.16 m slab. The flight display gives the height of its walking surface.
+The octagonal pressure vessel measures 44 m between opposite inner flats. Its 30 mm skin encloses 32 decks between 296 m and 408 m above the nozzle plane. Deck 01 is forward and Deck 32 aft. The floors run perpendicular to the thrust axis at 3.5 m spacing. The offline drawings give the base of each 0.16 m slab. The flight display gives the height of its walking surface.
 
-A ring corridor connects eight sectors on each of the 29 circular decks. The central lift trunk stops on either side of the armoured command block. Decks 14–16 have a 30.8 m square plan with a lift at each end of the lobby. Sector A opens into the shared hall and sectors B–H occupy the seven adjoining rooms. Each of the ten quarters decks has 68 triple bunks, giving 2,040 berths including Marines and reconnaissance personnel.
+An octagonal perimeter walk connects eight sectors on each of the 29 regular decks. The central lift trunk stops on either side of the armoured command block. Decks 14–16 have a 30.8 m square plan with a lift at each end of the lobby. Sector A opens into the shared hall and sectors B–H occupy the seven adjoining rooms. Each of the ten quarters decks has 68 triple bunks, giving 2,040 berths including Marines and reconnaissance personnel.
 
 | Decks | Use |
 | --- | --- |
@@ -93,9 +91,13 @@ A ring corridor connects eight sectors on each of the 29 circular decks. The cen
 
 ## Command hall
 
+Open [Command block](index.html#command) to see the three protected levels together. Select Deck 15 and then 16 to lift away the crossings. [CIC](index.html#cic) isolates the room with its roof removed. Selecting any other level from this view returns to the deck plan.
+
+The belt runs from 352 to 362.5 m above the nozzles. It has a continuous liner and backing, four replaceable plates on each of eight flats per deck and a frame at each end. The plates measure 46.2 m across opposite faces. Transverse webs bridge the service spaces between the hull and the square command rooms. The Deck 16 CIC has a second set of cheek plates and two reinforced hatches with 2 m clear openings. The layout is a Hyperion design choice.
+
 Run `npm run dev:full` from the repository root and [board Deck 16](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=16). You start on the grated bridge just inside the hall. Drag to look up at the two crossings overhead. Press **W** to enter the 9.2 m wide CIC, pass the tactical plot and leave through the rear hatch. Follow either side catwalk back to the entrance.
 
-[![Looking up at both crossings from the entrance](views/cic-axis.jpg)](views/cic-axis.jpg)
+[![Deck 16 hatch from the grated approach](views/cic-axis.jpg)](views/cic-axis.jpg)
 
 Both crossings span the 23.3 m wide hall on [Deck 15](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=15). From the CIC approach, Gunnery is overhead on the right and GNC is farther away on the left. From the Deck 15 entrance, turn right at the first crossing for Gunnery or continue to the second and turn right for GNC. Each door opens on your left as you cross. You can also select **Gunnery hatch** or **GNC hatch** to start at the door.
 
@@ -103,7 +105,7 @@ On [Deck 14](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=14), follow
 
 [Bridge approach](views/cic-entry.jpg) · [View down from Deck 15](views/cic-atrium.jpg) · [Inside the CIC](views/cic-watch.jpg)
 
-[Deck 17](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=17) returns to the circular layout with triage in sector A. The service floor sits 0.5 m below the Deck 16 grating. Its 0.16 m slab leaves 2.84 m of headroom on Deck 17. The offline models simplify the grating and furnishings. The walk view adds detailed consoles, seats and handrails.
+[Deck 17](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=17) returns to the eight-sector layout with triage in sector A. The service floor sits 0.5 m below the Deck 16 grating. Its 0.16 m slab leaves 2.84 m of headroom on Deck 17. The offline models simplify the grating and furnishings. The walk view adds detailed consoles, seats and handrails.
 
 ## Rear hangar
 
@@ -149,7 +151,7 @@ The four fictional Budker–Tsander drives accelerate the ship toward the bow. U
 
 Hyperion expels **CO₂ collected from the Martian atmosphere** as reaction mass. Each of the four cylindrical tanks has a radius of 14.2 m and a length of 64 m. The tanks extend from 69 m to 133 m forward of the nozzle plane. Together they hold 162,168.510 t at an assumed effective loading of 1,000 kg/m³. The fusion reactor uses deuterium extracted from water. The model tracks the CO₂ supply and omits reactor fuel consumption.
 
-The shipyard adds full tanks to **270,000 metric tonnes dry**, giving 432,168.510 t. Live flight and the burn calculator include 204 t of crew at 100 kg per person and 2,500 t for Kite, giving **434,872.510 t** at departure. The centre of mass sits 170.60 m forward of the nozzle plane with full tanks alone and 170.54 m forward with crew and Kite aboard. Stores and ammunition have no separate mass model.
+The shipyard adds full tanks to **270,000 metric tonnes dry**, giving 432,168.510 t. Live flight and the burn calculator include 204 t of crew at 100 kg per person and 2,500 t for Kite, giving **434,872.510 t** at departure. The centre of mass sits 170.94 m forward of the nozzle plane with full tanks alone and 170.88 m forward with crew and Kite aboard. Stores and ammunition have no separate mass model.
 
 ### Propellant use
 

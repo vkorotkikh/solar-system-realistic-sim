@@ -94,155 +94,131 @@ def test_stern_hoop_wraps_the_cover_and_shows_between_the_engines():
 
 
 def test_shoulder_plates_seal_the_full_socket_behind_the_marker_lights():
-    parts, _ = arsia.ship()
-    plates = next(p for p in parts if p.key == "pod-bulkheads")
+    plates = next(p for p in arsia.ship()[0] if p.key == "pod-bulkheads")
     assert len(plates.places) == 4
-    # Check the entire forward flat, including the area between the lights.
-    # Use the plate alone so an arm, lamp or distant tank cannot mask a hole.
-    grid = np.arange(-19, 20, .5)
-    x, y = np.meshgrid(grid, grid)
-    inside = (x >= -19) & (x <= 15) & (abs(y) <= 16)
-    inside &= (x + abs(y) <= 21) & (abs(y) - x <= 26)
+    # Sight the whole octagonal flat, including the area between the lights.
+    # Isolate the plate so an arm, lamp or distant tank cannot mask a hole.
+    x, y = np.mgrid[-21:17:.5, -17.5:18:.5]
+    inside = (x + abs(y) <= 23) & (abs(y) - x <= 28)
     samples = np.column_stack((x[inside], y[inside]))
     for (cx, cy, *_), (v, f) in zip(arsia.DRIVES, placed(plates), strict=True):
         frame = np.array([[cx, cy], [-cy, cx]]) / np.hypot(cx, cy)
         face = v[f][np.all(v[f, 2] == v[:, 2].max(), axis=1)]
-        assert 175 < v[:, 2].max() < 176
+        assert 177.8 < v[:, 2].max() < 177.9
         assert _covers(face[:, :, :2], [cx, cy] + samples @ frame)
 
 
-def test_bearing_and_rim_step_forward_of_the_sealed_face():
+def test_arm_and_raised_rim_frame_a_shallow_sealed_recess():
     parts, _ = arsia.ship()
-    samples = np.array([(0, 0), (4.9, 0), (11.75, 0), (16.5, 0)])
+    # In each drive's radial and tangential frame, sight the arm and lip,
+    # then a 5 × 8 m patch of the bulkhead and both sides of the coupling.
+    samples = np.array([
+        (0, 0), (16, 0),
+        (8, -4), (8, 4), (10, 0), (13, -4), (13, 4),
+        (4, -12), (4, 12),
+    ])
     sites = []
     for x, y, *_ in arsia.DRIVES:
         frame = np.array([[x, y], [-y, x]]) / np.hypot(x, y)
         sites.append([x, y] + samples @ frame)
-    arm, bearing, plate, rim = _visible_z(parts, np.vstack(sites)).reshape(4, -1).T
-    assert np.all(arm > bearing)
-    assert np.all(bearing > plate + .5)
-    assert np.all((rim - plate > 1) & (rim - plate < 4))
-    assert np.all(plate > 175)
+    z = _visible_z(parts, np.vstack(sites)).reshape(4, -1)
+    arm, lip, plate = z[:, 0], z[:, 1], z[:, 2:]
+    assert np.all(arm > lip)
+    assert np.allclose(plate, arsia._station(143.8))
+    depth = lip[:, None] - plate
+    assert np.all((depth > 1) & (depth < 2))
 
 
-def test_each_nacelle_has_a_spaced_v_mantle_clear_of_the_bell():
-    parts = {p.key: placed(p) for p in arsia.ship()[0] if p.key in ("cowling", "pod-mantle", "bell")}
-    mantles = parts["pod-mantle"]
-    assert len(mantles) == 4
-    samples = np.array([(offset, z) for z in range(50, 139) for offset in (-3, 0, 3)])
-    for (x, y, *_), (v, f), (c, g), (bell, _) in zip(
-        arsia.DRIVES, mantles, parts["cowling"], parts["bell"], strict=True
+def test_each_nacelle_has_a_spaced_mantle_clear_of_the_bell():
+    keys = ("cowling", "pod-mantle", "mantle-rails", "bell")
+    parts = {p.key: placed(p) for p in arsia.ship()[0] if p.key in keys}
+    assert len(parts["pod-mantle"]) == 4
+    samples = [(offset, z) for z in range(32, 162) for offset in (-3, 0, 3)]
+    for (x, y, *_), (c, g), (v, f), rails, (bell, _) in zip(
+        arsia.DRIVES, *(parts[key] for key in keys), strict=True
     ):
         mantle = v[f] - [x, y, 0]
         cowl = c[g] - [x, y, 0]
-        # Each V straddles a diagonal. Its two outward normals align with the
-        # ship's X and Y axes. Sight along each normal from both sides of the gap.
+        # The armour now wraps behind the drive. Sight from the axis towards
+        # each cheek, excluding the return on the opposite side of the bell.
         for axis, sign in enumerate(np.sign([x, y])):
             normal = sign * np.eye(3)[axis]
             frame = np.column_stack((np.cross([0, 0, 1], normal), [0, 0, 1], normal))
-            inside = _surface_z(mantle @ frame, samples, aft=True)
+            near = mantle @ frame
+            inside = _surface_z(near[near[:, :, 2].min(1) > 0], samples, aft=True)
             outside = _surface_z(cowl @ frame, samples)
-            assert np.all(inside - outside >= 3), (x, y, axis)
+            assert np.all(inside - outside > 10), (x, y, axis)
 
-        # Bound each triangle over the bell's length, including its edges.
-        skirt = mantle[mantle[:, :, 2].min(1) <= bell[:, 2].max(), :, :2]
+        # For each triangle over the bell, find a plane separating all three
+        # vertices from its bounding cylinder. This protects the edges and
+        # interior even where the curved return cuts across a diagonal.
+        shell, faces = S.merge([(v, f), rails])
+        over_bell = shell[faces, 2].min(1) <= bell[:, 2].max()
+        skirt = shell[faces[over_bell], :2] - [x, y]
         assert len(skirt)
-        nearest = np.maximum(0, np.maximum(skirt.min(1), -skirt.max(1)))
         radius = np.linalg.norm(bell[:, :2] - [x, y], axis=1).max()
-        assert np.all(np.linalg.norm(nearest, axis=1) > radius)
+        angles = np.radians(np.arange(0, 360, 5))
+        distances = skirt @ np.vstack((np.cos(angles), np.sin(angles)))
+        assert np.all(distances.min(1).max(1) > radius + 2), (x, y)
 
 
-def _mantle_faces(*, include_returns=True):
-    """Each placed shell in its pod frame, with axial distances still in metres."""
-    mantles = [placed(p) for p in arsia.ship()[0]
-               if "mantle" in p.key and (include_returns or p.key != "mantle-returns")]
-    for (x, y, _, angle), *pieces in zip(arsia.DRIVES, *mantles, strict=True):
-        v, f = S.merge(pieces)
-        v, _ = S.place((v - [x, y, 0], f), turn_deg=-45 - angle)
-        v[:, :2] /= arsia.BEAM_SCALE
-        yield x, y, v[f]
+def _nacelle_faces():
+    """Check all four mounts before testing their shared geometry in pod coordinates."""
+    parts = {p.key: p for p in arsia.ship()[0]}
+    sites = [(x, y, z, angle + 45) for x, y, z, angle in arsia.DRIVES]
+    assert parts["pod-mantle"].places == parts["cowling"].places == sites
+    v, f = parts["pod-mantle"].mesh
+    c, g = parts["cowling"].mesh
+    return v[f], c[g]
 
 
-def test_v_mantles_close_both_flanks_and_ends():
-    # Check the underlying shell joint independently of the added skirt.
-    # Look radially out through the gap from just above each cowl flat to
-    # the rolled edge, following the taper for the length of the mantle.
-    stations = np.arange(13, 142)
+def test_mantle_wraps_both_flanks_and_overlaps_the_inboard_bevels():
+    mantle, cowl = _nacelle_faces()
+    stations = np.arange(13, 138)
     widths = arsia._pod_profile(stations)[1]
-    reach = np.interp(stations, [125, 141], [6, 1])
     sides = [
-        (sign * (width + d), z)
-        for width, z, height in zip(widths, arsia._station(stations), reach, strict=True)
-        for sign in (-1, 1) for d in np.linspace(.25, height, 7)
+        (sign * (width + d) * arsia.BEAM_SCALE, z)
+        for width, z in zip(widths, arsia._station(stations), strict=True)
+        for sign in (-1, 1) for d in np.linspace(.25, 6, 7)
     ]
-    for x, y, faces in _mantle_faces(include_returns=False):
-        # A ray past the widest fold at x = 12 can see the back of the cheek.
-        wall = _surface_z(faces[:, :, [1, 2, 0]], sides, aft=True)
-        assert np.all((wall > 0) & (wall < 12)), (x, y)
+    # Looking out from the keel, the returns cover the full gap along both
+    # flanks before reaching the drive axis at x = 0.
+    wall = _surface_z(mantle[:, :, [1, 2, 0]], sides, aft=True)
+    assert np.all((-20 < wall) & (wall < -10))
 
-        # At each end the first axial hit must be near that end, across
-        # the ridge (constant x) and both cheeks (constant x + |y|).
-        for aft, station, ridge, cheek in (
-            (True, 12, (22, 27, 32), (30, 33, 36)),
-            (False, 142.8, (16, 17, 18), (21.4, 22.2, 22.8)),
-        ):
-            sites = [(r, 0) for r in ridge]
-            sites += [(r - abs(t), t) for r in cheek for t in (-15, -13, -8, 8, 13, 15)]
-            cap = _surface_z(faces, sites, aft=aft)
-            assert np.all(np.abs(cap - arsia._station(station)) < 3), (x, y, station)
-
-
-def test_outer_skirts_wrap_both_flanks_and_turn_onto_the_inboard_bevel():
-    parts, _ = arsia.ship()
-    returns = next(p for p in parts if p.key == "mantle-returns")
-    # Follow the casing from the outboard flat to the inboard turn. Both
-    # layers must continue past that bend without narrowing the hangar.
-    stations = np.arange(27, 142)
-    _, width, _, _, gap = arsia._pod_profile(stations)
-    levels = arsia._station(stations)
-    for (x, y, _, angle), (v, f) in zip(arsia.DRIVES, placed(returns), strict=True):
-        assert np.abs(v[:, :2]).min() > arsia.HANGAR["widthM"] / 2
-        v, _ = S.place((v - [x, y, 0], f), turn_deg=-45 - angle)
-        v[:, :2] /= arsia.BEAM_SCALE
-        for offset in (0, -4):
-            sites = np.column_stack((levels, width - gap + offset))
-            for side in (-1, 1):
-                lip = _surface_z(v[f][:, :, [2, 0, 1]], sites, aft=side < 0)
-                assert np.all(side * lip > width + offset + 1)
+    # Sight tangentially along the joints. The skin must straddle the casing
+    # from one end plate to the other, including each break in the taper.
+    aft, fore = mantle[:, :, 2].min(), mantle[:, :, 2].max()
+    levels = np.unique(np.r_[np.arange(aft, fore), mantle[:, :, 2].ravel(), cowl[:, :, 2].ravel()])
+    levels = levels[(aft <= levels) & (levels <= fore)]
+    sites = [(z, -18 * arsia.BEAM_SCALE) for z in levels]
+    for side in (-1, 1):
+        near = mantle[(side * mantle[:, :, 1]).min(1) > 0][:, :, [2, 0, 1]]
+        base = side * _surface_z(cowl[:, :, [2, 0, 1]], sites, aft=side < 0)
+        inside = side * _surface_z(near, sites, aft=side > 0)
+        outside = side * _surface_z(near, sites, aft=side < 0)
+        assert np.all(inside < base - 1)
+        assert np.all(outside > base + 1)
 
 
-def test_mantle_cheeks_roll_back_under_the_radiators():
-    # Locate the return just above the cowl on each side of the drive.
-    stations = np.arange(36, 117, 20)
-    levels = arsia._station(stations)
-    widths = arsia._pod_profile(stations)[1]
-    for x, y, faces in _mantle_faces():
-        for side in (-1, 1):
-            sites = np.column_stack((side * (widths + 4), levels))
-            wall = _surface_z(faces[:, :, [1, 2, 0]], sites, aft=True)
-            assert np.all((wall > 0) & (wall < 4)), (x, y, side)
-
-            # Sight tangentially. The skin widens from the cheek to the lip,
-            # then curls back to the casing over the last few metres.
-            samples = [
-                (z, base + offset) for z, base in zip(levels, wall, strict=True)
-                for offset in (8, 2.6, 1.4, .2)
-            ]
-            hits = _surface_z(faces[:, :, [2, 0, 1]], samples, aft=side < 0)
-            cheek, lip, bend, foot = side * hits.reshape(-1, 4).T
-            assert np.all(lip - cheek > 3), (x, y, side)
-            assert np.all(lip - foot > 1), (x, y, side)
-            # The halfway point stands proud of a straight chamfer.
-            assert np.all(bend > (lip + foot) / 2 + .25), (x, y, side)
-
-
-def test_forward_mantle_rounds_into_the_arm_socket():
-    # Equally spaced sections from the radiator banks to the coupling.
-    # The ridge and both cheeks turn in more sharply near the socket.
-    levels = np.linspace(*arsia._station([123, 141]), 3)
-    samples = [(t, z) for z in levels for t in (-8, 0, 8)]
-    for x, y, faces in _mantle_faces():
-        radius = _surface_z(faces[:, :, [1, 2, 0]], samples)
-        shoulder, middle, nose = radius.reshape(3, 3)
-        assert np.all(shoulder - middle > .5), (x, y)
-        assert np.all(middle - nose > 2 * (shoulder - middle)), (x, y)
+def test_mantle_end_plates_span_the_full_arc_from_casing_to_armour():
+    mantle, cowl = _nacelle_faces()
+    ends = arsia._station([12, 138])
+    angles = np.radians(np.arange(-150, 151, 2))
+    radial = np.column_stack((np.cos(angles), np.sin(angles)))
+    # Measure both actual contours at each end, including the rolled flanks.
+    inner, outer = [], []
+    sites = [(0, z) for z in ends]
+    for x, y in radial:
+        frame = np.array([[-y, 0, x], [x, 0, y], [0, 1, 0]])
+        inner.append(_surface_z(cowl @ frame, sites))
+        outer.append(_surface_z(mantle @ frame, sites))
+    inner, outer = np.array(inner), np.array(outer)
+    assert np.all(outer > inner + .5)
+    # Only count outward-facing triangles on the end itself. Both plates lap
+    # into the cowling, preventing an axial sightline through the chamber.
+    for i, z in enumerate(ends):
+        cap = mantle[(mantle[:, :, 2] == z).all(1), :, :2]
+        distances = np.linspace(inner[:, i] - .25, outer[:, i] - .25, 13)
+        samples = (distances[:, :, None] * radial).reshape(-1, 2)
+        assert _covers(cap if i else cap[:, ::-1], samples), z

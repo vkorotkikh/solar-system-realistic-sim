@@ -59,6 +59,14 @@ bounce.position.set(.8,-.8,.31);
 scene.add(sun, sky, rim, bounce);
 
 const meshes = [];
+const deckViews = ['stack','plan','command','cic'];
+const stackCut = [new T.Plane(new T.Vector3(0,0,-1),0)];
+const floorCut = [
+  new T.Plane(new T.Vector3(0,1,0),0),
+  new T.Plane(new T.Vector3(0,-1,0),data.pitch)
+];
+const pressureParts = new Set(['shell','ends']);
+const isPressurePart = key => pressureParts.has(key) || key.startsWith('citadel-');
 // The reactor camera centres the vessel in a ventral elevation. World X
 // points toward the bow and +Z toward the eye. Cut only the machinery bay,
 // retaining the four nacelles and the adjacent hangar as landmarks.
@@ -80,6 +88,8 @@ ship.traverse(m => {
     m.material.metalness = .2;
     m.material.roughness = .42;
   }
+  // Only the vessel and belt are cut back to expose the selected decks.
+  if (isPressurePart(m.userData.key)) m.material = m.material.clone();
   m.material.clippingPlanes = reactorCut;
   m.material.clipIntersection = m.material.clipShadows = true;
   if (m.material.name === 'deck') m.material.color.set(0x57616c);
@@ -176,7 +186,7 @@ function updatePilot() {
     b.disabled = coast;
     b.setAttribute('aria-pressed',!braking && g===Number(b.dataset.g));
   }
-  glare.setPower(mode==='stack' || mode==='plan' ? 0 : Math.sqrt(g/(1+g)));
+  glare.setPower(deckViews.includes(mode) ? 0 : Math.sqrt(g/(1+g)));
   plasma.emissiveIntensity = Math.min(8,g*6);
   plasma.color.set(g ? 0x85c5ff : 0x1e242c);
   render();
@@ -194,14 +204,27 @@ function omitted(key) {
   return (key==='pdc-yellow' && !$('variant').checked) || (forwardPart(key) && !$('forward-kit').checked);
 }
 function deckDetail(g) {
+  if (mode==='command' || mode==='cic') {
+    $('detail').textContent = mode==='cic'
+      ? 'Deck 16 · Armoured CIC with a through aisle and a reinforced hatch at each end.'
+      : 'Armoured decks 14–16 · Select a lower level to lift away the decks above it.';
+    return;
+  }
   const route = current >= 14 && current <= 16
     ? 'Armored command hall · Outboard lifts. '
-    : mode==='stack' ? 'Floor spacing is '+data.pitch+' m. ' : 'Looking aft along the lift trunk. ';
+    : mode==='stack' ? 'Octagonal hull · 44 m across flats. ' : 'Looking aft along the lift trunk. ';
   $('detail').textContent = route + (g ? 'The bow is up. Your feet point toward the drives.'
     : 'In free fall, use the handrails to move between levels.');
 }
 function setDeck(n) {
   current = n;
+  if ((mode==='cic' && n!==16) || (mode==='command' && (n<14 || n>16))) return show('plan');
+  const commandBase = data.decks[15].floor_m;
+  const commandTop = data.decks[13].floor_m + data.pitch;
+  const cut = mode==='stack' ? stackCut : floorCut;
+  floorCut[0].constant = mode==='command' ? (commandTop-commandBase)/2 : 0;
+  floorCut[1].constant = mode==='command'
+    ? data.decks[n-1].floor_m + data.pitch - (commandBase+commandTop)/2 : data.pitch;
   const deck = data.decks[n-1];
   deckDetail(setting);
   $('floor').value = n;
@@ -217,8 +240,18 @@ function setDeck(n) {
     const {key, group} = m.userData;
     const level = deckParts.has(group);
     const active = m.position.z===deck.floor_m;
-    if (mode==='plan') m.visible = level && active;
-    else if (mode==='stack') m.visible = level || ['guides', 'lifts', 'command-roofs', 'command-sump'].includes(key);
+    const shell = isPressurePart(key);
+    if (shell) {
+      m.material.clippingPlanes = deckViews.includes(mode) ? cut : reactorCut;
+      m.material.clipIntersection = !deckViews.includes(mode);
+    }
+    if (mode==='cic') m.visible = key==='cic' || key.startsWith('cic-');
+    else if (mode==='command') {
+      m.visible = shell || key==='command-sump' ||
+        (level && m.position.z>=commandBase && m.position.z<=deck.floor_m);
+    } else if (mode==='plan') {
+      m.visible = key==='shell' || (n>=14 && n<=16 && key.startsWith('citadel-')) || (level && active);
+    } else if (mode==='stack') m.visible = shell || level || ['guides', 'lifts', 'command-roofs', 'command-sump'].includes(key);
     else if (mode==='kite') m.visible = false;
     else m.visible = !omitted(key);
     if (key==='floors' || key==='command-floors' || key.startsWith('command-bridges-')) {
@@ -269,7 +302,9 @@ const presets = {
   hangar: [1, data.hangar.centreZM, [.06,.045,1], 112, 100],
   kite:   [1, data.hangar.centreZM, [.22,.025,1], 77, 42],
   drives: [0, 104, [-1,.32,.46], 307, 348],
-  stack:  [1, data.decks[15].floor_m, [.38,.14,1], 142, 66],
+  stack:  [1, data.decks[15].floor_m, [.50,.26,1], 142, 66],
+  command:[1, data.decks[15].floor_m+1.5*data.pitch, [-.42,1,.65], 57, 59],
+  cic:    [1, data.decks[15].floor_m+1.55, [-.87,1,.58], 15, 18],
   plan:   [1,   0, [0,1,.001], 55, 55]
 };
 const ventralViews = ['ventral', 'instruments', 'reactor'];
@@ -289,7 +324,7 @@ function lighting() {
   sun.intensity = close ? 1.48 : night ? 1.24 : 3.15;
   rim.color.set(night ? 0x91bfff : 0xc6dcff);
   rim.intensity = night ? 2.1 : 2.65;
-  const workLights = ['plan', 'stack', 'hangar', 'kite', 'reactor', 'nacelle'].includes(mode);
+  const workLights = [...deckViews, 'hangar', 'kite', 'reactor', 'nacelle'].includes(mode);
   renderer.toneMappingExposure = workLights ? 1.05 : .93;
   scene.environmentIntensity = close ? .16 : night ? .11 : workLights ? .43 : .24;
   sky.intensity = night ? .13 : workLights ? .43 : .29;
@@ -328,9 +363,9 @@ function position() {
   const small = innerWidth<=860;
   // The narrow, single-row camera strip ends with Rear hangar and Kite.
   if (mode==='hangar' && small) $('views').scrollLeft=$('views').scrollWidth;
-  const decks = mode==='plan' || mode==='stack';
+  const decks = deckViews.includes(mode);
   const margin = decks && !small ? 280 : 0;
-  const bottom = decks && small ? 172 : 0;
+  const bottom = decks && small ? 215 : 0;
   // Both elevations keep +Z to the right at every aspect ratio. Profile
   // looks along +X with +Y up. Ventral rolls the hangar doors toward us.
   frame.rotation.z = ventral ? -Math.PI/2 : 0;
@@ -341,6 +376,7 @@ function position() {
   ship.position.set(upright?0:-z, mode==='plan' ? -data.decks[current-1].floor_m : upright?-z:0,0);
   // Centre the near plating between the docking ring and the two shoulder banks.
   if (mode==='ports') ship.position.z = -32;
+  if (mode==='cic') ship.position.x = -8.15;
   // Sight along the arm to the paired lights and the return under the casing.
   if (mode==='nacelle') ship.position.set(-z,-60,51);
   // Fit the exterior to the actual projection, including perspective at the near fins.
@@ -400,12 +436,12 @@ function position() {
   }
   camera.position.setLength(distance);
   // Give the deck smaller shadow texels than the full-size cruiser.
-  updateCamera(mode==='plan' ? 28 : mode==='stack' ? 78 : mode==='hangar' ? 105 : mode==='kite' ? 40 : mode==='shoulders' || mode==='nacelle' ? 120 : 300);
+  updateCamera(mode==='cic' ? 10 : mode==='command' ? 32 : mode==='plan' ? 28 : mode==='stack' ? 78 : mode==='hangar' ? 105 : mode==='kite' ? 40 : mode==='shoulders' || mode==='nacelle' ? 120 : 300);
 }
 function updateCamera(range) {
   Object.assign(sun.shadow.camera,{left:-range,right:range,top:range,bottom:-range});
   sun.shadow.camera.updateProjectionMatrix();
-  sun.shadow.normalBias = mode==='pdc-close' ? .008 : mode==='plan' ? .018 : .09;
+  sun.shadow.normalBias = mode==='pdc-close' ? .008 : deckViews.includes(mode) ? .018 : .09;
   controls.target.set(0,0,0);
   controls.update();
   renderer.shadowMap.needsUpdate=true;
@@ -427,7 +463,9 @@ function show(view) {
     doors = 0;
   }
   $('reactor').hidden=mode!=='reactor';
-  renderer.localClippingEnabled=mode==='reactor';
+  renderer.localClippingEnabled=mode==='reactor' || deckViews.includes(mode);
+  if (mode==='cic') current=16;
+  if (mode==='command') current=14;
   $('bay').hidden=mode!=='hangar';
   $('kite').hidden=mode!=='kite';
   $('ship-data').hidden=mode==='kite';
@@ -436,7 +474,7 @@ function show(view) {
   bay.reset(mode,interior);
   $('doors').textContent=interior ? 'Show doors' : 'Show interior';
   $('preview').title = 'Watch Kite turn in place and fly out through the ventral doors';
-  $('decks').hidden=!['stack','plan'].includes(mode);
+  $('decks').hidden=!deckViews.includes(mode);
   setDeck(current);
   pdc.reset(mode==='pdc-close');
   // The pilot readouts set the footer height. Fit the camera to the remaining space.
@@ -470,8 +508,11 @@ canvas.onpointerup=e=>{
   bay.group.traverseVisible(node=>{ if (node.isMesh) visible.push(node); });
   if (mode==='pdc-close') pdc.root.traverseVisible(node=>{if (node.isMesh) visible.push(node);});
   // Raycasting still intersects the faces removed by the cutaway shader.
-  const hit=ray.intersectObjects(visible,false).find(h =>
-    mode!=='reactor' || reactorCut.some(plane => plane.distanceToPoint(h.point) >= 0));
+  const hit=ray.intersectObjects(visible,false).find(h => {
+    if (mode==='reactor') return reactorCut.some(plane => plane.distanceToPoint(h.point) >= 0);
+    return !deckViews.includes(mode) || !isPressurePart(h.object.userData.key)
+      || h.object.material.clippingPlanes.every(plane => plane.distanceToPoint(h.point) >= 0);
+  });
   if (mode==='pdc' && pdc.pick(ray,hit)) return;
   const picked=hit?.object;
   if (picked && mode==='stack' && deckParts.has(picked.userData.group)) {

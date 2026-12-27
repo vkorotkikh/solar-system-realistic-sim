@@ -49,42 +49,51 @@ test('the flight GLB batches four emissive finishes separately from the painted 
   assert.ok(red.r > 2 * red.g && red.r > 2 * red.b);
 });
 
-function checkDriveFace(lenses, pods, name) {
-  function bank(finish, aft, fore, count, seat) {
+function checkDriveFace(lenses, name) {
+  const distance = 650;
+  function bank(finish, aft, fore, count, seat, axis = 'depth') {
     const row = lenses.filter(({key, centre: {z}}) => key === 'running-' + finish && z > aft && z < fore);
     const label = name + ' ' + finish + ' at ' + aft + '–' + fore + ' m';
     assert.equal(row.length, count, label);
-    // Cast through each lens back to the plate carrying it.
-    for (const {centre, depth} of row) {
-      const direction = depth.normalize().negate();
-      const [hit] = new Raycaster(centre, direction, 0, 1).intersectObjects(pods, false);
-      assert.equal(hit?.object.userData.key, seat, label + ' at ' + centre.toArray());
+    for (const lens of row) {
+      // Sight back through the lens to its trim and supporting plate. Start
+      // outside the hull, just off the diagonal shared by the face triangles.
+      const normal = lens[axis].clone().normalize();
+      const origin = lens.centre.clone().addScaledVector(normal, distance).addScaledVector(lens.across, .01);
+      const hits = new Raycaster(origin, normal.negate(), 0, distance + 1).intersectObjects(meshes, false);
+      const [front, trim] = hits;
+      assert.equal(front?.object.userData.key, lens.key, label + ' obstructed');
+      assert.equal(Math.floor(front.faceIndex / 12), lens.index, label + ' obscured by another lens');
+      assert.equal(trim?.object.userData.key, 'running-armour', label + ' missing trim');
+      assert.ok(trim.distance - front.distance <= lens[axis].length(), label + ' detached lens');
+      const mount = hits.find(h => !h.object.userData.key?.startsWith('running-'));
+      assert.equal(mount?.object.userData.key, seat, label + ' at ' + lens.centre.toArray());
     }
     return row;
   }
   assert.equal(lenses.length, 18, name);
-  const slits = bank('ice', 30, 115, 4, 'pod-mantle').sort((a, b) => a.centre.z - b.centre.z);
+  const slits = bank('ice', 29, 108, 4, 'pod-mantle').sort((a, b) => a.centre.z - b.centre.z);
   for (const [i, {centre, across, along}] of slits.entries()) {
     assert.ok(across.length() > 3 * along.length() && Math.abs(across.z) < .01, name + ' transverse slit');
     if (i) assert.ok(centre.z - slits[i - 1].centre.z > 20, name + ' slit spacing');
   }
-  bank('ice', 115, 130, 5, 'pod-tracks');
-  bank('ice', 174, 177, 2, 'pod-bulkheads');
-  bank('port', 75, 83, 1, 'stab');
-  bank('port', 158, 168, 3, 'pod-mantle');
+  bank('ice', 115, 126, 5, 'pod-mantle');
+  // The shoulder markers shine along +Z, perpendicular to the bulkhead.
+  bank('ice', 178, 179, 2, 'pod-bulkheads', 'along');
+  bank('port', 88, 90, 1, 'radiators');
+  bank('port', 155, 156, 3, 'pod-ribs');
   bank('red', 14, 18, 2, 'pod-lips');
   bank('warm', 18, 21, 1, 'pod-lips');
 }
 
-test('each nacelle carries a full set of lights on both cheeks, fins and shoulder plates', () => {
-  const pods = meshes.filter(m => m.parent.userData.key === 'pods');
+test('each nacelle carries a full set of exposed lights on both cheeks, fins and shoulder plates', () => {
   const aft = lamps.flatMap(lensBoxes).filter(({centre}) => centre.z < 180);
   for (const side of [-1, 1]) for (const face of [-1, 1]) {
     const corner = aft.filter(({centre: p}) => p.x * side > 20 && p.y * face > 20);
     // The nozzle axis lies on the diagonal. Check both sides of it independently.
     for (const sign of [-1, 1]) {
       const row = corner.filter(({centre: p}) => (p.x * side - p.y * face) * sign > 0);
-      checkDriveFace(row, pods, 'drive ' + [side, face, sign]);
+      checkDriveFace(row, 'drive ' + [side, face, sign]);
     }
   }
 });

@@ -130,12 +130,19 @@ describe('movement on a deck', () => {
     expect(crew.velocity.length()).toBeCloseTo(0);
   });
 
-  it('keeps a drifting body inside the circular hull', () => {
-    const crew = new Crew([], 1);
-    crew.velocity.set(30, 30, 0);
-    crew.step(1, zero, coast);
-    expect(Math.hypot(crew.position.x, crew.position.y)).toBeCloseTo(21.95 - .25);
-    expect(crew.velocity.length()).toBeCloseTo(0);
+  it('lets a drifting body slide into the corners along all eight hull flats', () => {
+    for (let i = 0; i < 8; i++) {
+      const angle = i * Math.PI / 4;
+      const normal = new Vector3(Math.cos(angle), Math.sin(angle), 0);
+      const tangent = new Vector3(-normal.y, normal.x, 0);
+      const crew = new Crew([], i);
+      crew.position.addScaledVector(tangent, 7);
+      crew.velocity.copy(normal).multiplyScalar(30).add(tangent);
+      crew.step(1, zero, coast);
+      expect(crew.position.dot(normal)).toBeCloseTo(21.95 - .25);
+      expect(crew.position.dot(tangent)).toBeCloseTo(8);
+      expect(crew.velocity.distanceTo(tangent)).toBeCloseTo(0);
+    }
   });
 });
 

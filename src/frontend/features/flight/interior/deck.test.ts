@@ -37,18 +37,63 @@ describe('Hyperion pressure deck', () => {
     expect(createDeck(32).root.name).toBe('D32');
   });
 
-  it('leaves room for a walker on both ring aisles and through all sixteen doors', () => {
-    for (let i = 0; i < 360; i++) {
-      for (const r of [4.8, 21]) expect(clearance(r, i * Math.PI / 180)).toBeGreaterThan(.3);
-    }
+  it('leaves room for a walker on the inner ring, all eight flats and through all sixteen doors', () => {
     for (const angle of sectors) {
+      for (let i = 0; i <= 45; i++) {
+        expect(clearance(4.8, angle + i * Math.PI / 180)).toBeGreaterThan(.3);
+        expect(clearance(21, angle, (2 * i / 45 - 1) * 21 * Math.tan(Math.PI / 8))).toBeGreaterThan(.3);
+      }
       expect(clearance(6.34, angle)).toBeCloseTo(.85);
       expect(clearance(13.175, angle)).toBeCloseTo(1);
       expect(clearance(6.34, angle, 1.2)).toBe(0);
       expect(clearance(13.175, angle, 1.2)).toBe(0);
       expect(clearance(10, angle + Math.PI / 8)).toBe(0);
+      expect(clearance(20.19 / Math.cos(Math.PI / 8), angle + Math.PI / 8)).toBe(0);
       expect(clearance(3, angle)).toBe(0);
       expect(clearance(21.8, angle)).toBe(0);
+      expect(clearance(21.8, angle, 8.5)).toBe(0);
+    }
+  });
+
+  it('closes the floor, marked aisle, overhead and hull at each corner', () => {
+    root.updateMatrixWorld();
+    const up = new Vector3(0, 0, 1), down = new Vector3(0, 0, -1);
+    for (const angle of sectors) {
+      const point = (x: number, y: number, z = 1.65) => new Vector3(x, y, z).applyAxisAngle(up, angle);
+      const hit = (start: Vector3, direction: Vector3) => new Raycaster(start, direction).intersectObject(root)[0];
+      expect(hit(point(21.99, 9, -1), up).point.z).toBeCloseTo(-.16);
+      expect(hit(point(22.01, 9, -1), up)).toBeUndefined();
+      expect(hit(point(20.39, 8.1), down).point.z).toBeCloseTo(0, 3);
+      expect(hit(point(20.41, 8.1), down).point.z).toBeCloseTo(.02, 3);
+      expect(hit(point(20.52, 8.1), down).point.z).toBeCloseTo(.02, 3);
+      expect(hit(point(20.54, 8.1), down).point.z).toBeCloseTo(.015, 3);
+      const corner = point(21, 21 * Math.tan(Math.PI / 8));
+      expect(hit(corner, down).point.z).toBeCloseTo(.015, 3);
+      expect(hit(corner, up).point.z).toBeCloseTo(3.34);
+      const outward = corner.clone().setZ(0).normalize();
+      const hull = hit(corner, outward).point.dot(outward) * Math.cos(Math.PI / 8);
+      expect(hull).toBeGreaterThan(21.5);
+      expect(hull).toBeLessThanOrEqual(22);
+    }
+  });
+
+  const regularDecks = Array.from({ length: 32 }, (_, i) => i + 1).filter(n => n < 14 || n > 16);
+  it.each(regularDecks)('walks the full octagonal perimeter of furnished deck %i', n => {
+    const gravity = new Vector3(0, 0, -9.81);
+    const fittings = createFittings(n), deck = createDeck(n, fittings.rooms);
+    deck.root.add(fittings.root);
+    deck.root.updateMatrixWorld();
+    const person = new Crew([...deck.obstacles, ...fittings.obstacles]);
+    const halfSide = 21 * Math.tan(Math.PI / 8);
+    person.position.set(21, -halfSide, 1.65);
+    for (const angle of sectors) {
+      const tangent = new Vector3(-Math.sin(angle), Math.cos(angle), 0);
+      const corner = new Vector3(21, halfSide, 1.65).applyAxisAngle(new Vector3(0, 0, 1), angle);
+      const sightline = new Raycaster(person.position, tangent, 0, 2 * halfSide);
+      expect(sightline.intersectObject(deck.root)).toHaveLength(0);
+      person.step(2 * halfSide / 2.5, tangent, () => gravity);
+      person.step(.5, new Vector3(), () => gravity);
+      expect(person.position.distanceTo(corner)).toBeLessThan(.05);
     }
   });
 

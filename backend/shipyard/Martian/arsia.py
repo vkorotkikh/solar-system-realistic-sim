@@ -39,7 +39,9 @@ def _template(metres):
 
 
 SUBTITLE = f"{LENGTH} m • {DRY_MASS_KG / 1000:,.0f} t dry • Four Budker–Tsander fusion drives"
-PITCH, FLOOR_T, DECK_RADIUS = 3.5, 0.16, 22
+PITCH, FLOOR_T, DECK_APOTHEM = 3.5, 0.16, 22
+SKIN_OUTER = DECK_APOTHEM + .03
+BELT_PLATE, BELT_OUTER = 23.10, 23.16
 HAB_TOP = 408
 ZONES = (
     (3, "Sensors & navigation", "ops"),
@@ -345,6 +347,77 @@ def _radial(mesh, n=4, angle=0):
     return S.merge(S.place(mesh, turn_deg=a) for *_, a in _around(n, angle))
 
 
+def pressure_outline(apothem):
+    """Eight wall normals line up with the sector aisles, including both diagonals."""
+    return _oct(0, 0, apothem, apothem, apothem * (2 - math.sqrt(2)))
+
+
+def _pressure_band(outer, inner, z0, z1):
+    # _loft insets a vertex along its radius. Our thicknesses are normal to a flat.
+    outline = pressure_outline(outer)
+    wall = (outer - inner) / math.cos(math.pi / 8) if inner else 0
+    return _loft([(z0, outline), (z1, outline)], wall=wall)
+
+
+def _pressure_floor():
+    # Keep a round lift bore. The 64 rays include all eight corners of the
+    # pressure shell, so the straight outer edges land flush against its flats.
+    vertices, faces = _ring(DECK_APOTHEM, DECK_APOTHEM - 3.4, 0, FLOOR_T, 64)
+    xy = vertices[:, :2]
+    rim = np.linalg.norm(xy, axis=1) > 4
+    x, y = np.abs(xy[rim]).T
+    distance = np.maximum(np.maximum(x, y), (x + y) / math.sqrt(2))
+    xy[rim] *= (DECK_APOTHEM / distance)[:, None]
+    return vertices, faces
+
+
+def _citadel(add, command):
+    """Continuous backing under three courses of individually replaceable armour."""
+    bottom, top = command[16], command[14] + PITCH
+    add("citadel-liner", "Command isolation liner", "habitat", "carbon",
+        _pressure_band(22.35, 22.04, bottom, top))
+    add("citadel-belt", "Command armour backing", "habitat", "basalt",
+        _pressure_band(22.88, 22.35, bottom, top))
+    add("citadel-ends", "Command belt end frames", "habitat", "oxide", S.merge([
+        _pressure_band(BELT_OUTER, 22.88, z, z + .36) for z in (bottom, top - .36)
+    ]))
+    span = 22.88 * math.tan(math.pi / 8)
+    plates = []
+    for z in command.values():
+        lo, hi = max(bottom + .36, z), min(top - .36, z + PITCH)
+        for i in range(4):
+            centre = (i - 1.5) * span / 2
+            plates.append(_plate(22.88, BELT_PLATE, centre, span / 4 - .035, lo + .035, hi - .035, .30))
+    add("citadel-plates", "Command armour panels", "habitat", "titanium", S.merge(plates), _around(8))
+
+
+def _command_frames(add, command):
+    """Transfer load between the square command box and the eight pressure flats."""
+    # Four sponsons meet along the corner bisectors. Keep the two lobby
+    # lift shafts open through the dorsal and ventral aprons.
+    decks, ribs = [], []
+    half = 15.4
+    corner = DECK_APOTHEM / math.sqrt(2)
+    shoulder = DECK_APOTHEM * math.tan(math.pi / 8)
+    for turn in (0, 90, 180, 270):
+        for side in (-1, 1):
+            points = np.array([[half, half], [corner, corner], [DECK_APOTHEM, shoulder], [half, shoulder]])
+            if side == -1:
+                points = points[::-1] * [1, -1]
+            decks.append(S.place(_loft([(0, points), (FLOOR_T, points)]), turn_deg=turn))
+        field = [(half, -shoulder, shoulder)]
+        if turn in (90, 270):
+            a, b = (2.855, 5.955) if turn == 90 else (-5.955, -2.855)
+            field = [(half, -shoulder, a), (18.7, a, b), (half, b, shoulder)]
+        for start, low, high in field:
+            decks.append(S.place(S.box(start, DECK_APOTHEM, low, high, 0, FLOOR_T), turn_deg=turn))
+        for y in (-8, -2, 2, 8):
+            ribs.append(S.place(S.box(half, DECK_APOTHEM, y - .11, y + .11, FLOOR_T, PITCH), turn_deg=turn))
+    levels = [(0, 0, z, 0) for z in command.values()]
+    add("command-aprons", "Isolated service decks", "decks", "carbon", S.merge(decks), levels)
+    add("command-frames", "Command transverse webs", "decks", "iron", S.merge(ribs), levels)
+
+
 def _habitat(add, decks):
     """The central lift trunk terminates at either side of the command block."""
     command = {d["number"]: d["floor_m"] for d in decks if 14 <= d["number"] <= 16}
@@ -355,18 +428,21 @@ def _habitat(add, decks):
         "Transverse floors",
         "decks",
         "deck",
-        _ring(DECK_RADIUS, DECK_RADIUS - 3.4, 0, FLOOR_T, 64),
+        _pressure_floor(),
         floors,
         "Top face is the walking surface. Under thrust down is toward the nozzle plane.",
         FLOOR_T,
     )
-    add("shell", "Pressure vessel", "habitat", "steel", _ring(22.03, 0.03, HAB_BASE, HAB_TOP, 64), thickness=0.03)
+    add("shell", "Octagonal pressure vessel", "habitat", "steel",
+        _pressure_band(SKIN_OUTER, DECK_APOTHEM, HAB_BASE, HAB_TOP), thickness=.03)
+    _citadel(add, command)
+    _command_frames(add, command)
     add(
         "ends",
         "Pressure bulkheads",
         "habitat",
         "steel",
-        _ring(22.03, 22.03, 0, 0.04, 64),
+        _pressure_band(SKIN_OUTER, 0, 0, .04),
         [(0, 0, z, 0) for z in (HAB_BASE - 0.04, HAB_TOP)],
         thickness=0.04,
     )
@@ -388,12 +464,18 @@ def _habitat(add, decks):
     a = math.tan(math.pi / 8)
     walls = S.merge(
         [
-            S.place(S.box(6.7, 20.2, -0.08, 0.08, FLOOR_T, PITCH), turn_deg=22.5),
+            S.place(S.box(6.7, 20.2 / math.cos(math.pi / 8), -0.08, 0.08, FLOOR_T, PITCH), turn_deg=22.5),
             *[S.box(6.25, 6.43, y0, y1, FLOOR_T, PITCH) for y0, y1 in ((-6.4 * a, -0.85), (0.85, 6.4 * a))],
             *[S.box(13.1, 13.25, y0, y1, FLOOR_T, PITCH) for y0, y1 in ((-5.32, -1), (1, 5.32))],
         ]
     )
-    add("walls", "Radial bulkheads & doors", "decks", "partition", _radial(walls, 8), floors)
+    # Medical sits just under the service deck of the command well.
+    walls = _radial(walls, 8)
+    regular = [p for p, d in zip(floors, decks) if d["number"] != 17]
+    add("walls", "Radial bulkheads & doors", "decks", "partition", walls, regular)
+    v, f = walls
+    add("medical-walls", "Triage bulkheads below the sump", "decks", "partition",
+        (np.minimum(v, [np.inf, np.inf, PITCH - .5]), f), [(0, 0, command[16] - PITCH, 0)])
     add(
         "rails",
         "Handrails & hatch sills",
@@ -420,7 +502,7 @@ def _habitat(add, decks):
         "Outer circulation aisle",
         "decks",
         "carbon",
-        S.merge([_ring(21.78, 1.38, FLOOR_T, FLOOR_T + 0.015, 40), _ring(5.65, 1.55, FLOOR_T, FLOOR_T + 0.015, 24)]),
+        S.merge([_pressure_band(21.78, 20.4, FLOOR_T, FLOOR_T + 0.015), _ring(5.65, 1.55, FLOOR_T, FLOOR_T + 0.015, 24)]),
         floors,
     )
     add(
@@ -430,7 +512,7 @@ def _habitat(add, decks):
         "brass",
         S.merge(
             [
-                _ring(20.53, 0.13, FLOOR_T + 0.015, FLOOR_T + 0.02, 40),
+                _pressure_band(20.53, 20.4, FLOOR_T + 0.015, FLOOR_T + 0.02),
                 _ring(5.56, 0.1, FLOOR_T + 0.015, FLOOR_T + 0.02, 24),
             ]
         ),
@@ -587,7 +669,7 @@ def _command_hall(add, levels):
     def wall(x0, x1, y0, y1):
         return S.box(x0, x1, y0, y1, FLOOR_T, PITCH)
 
-    # The pressure vessel is circular. A 30.8 m square fits between its walls,
+    # The 30.8 m square sits inside the four diagonal pressure walls,
     # leaving two side pockets beyond the armoured lobby for local lift shafts.
     floors = [plate(-6.7, hall, -15.4, 15.4), plate(end, 24.1, -11.65, 11.65)]
     armour = [wall(-6.7, -6.42, -15.4, 15.4), wall(end, 24.1, -15.4, 15.4)]
@@ -637,6 +719,24 @@ def _command_hall(add, levels):
     fit("command-doors", "Lift doors and hatch sills", "oxide", doors)
     fit("command-desks", "Watch stations", "ops", desks, group="rooms")
     fit("command-seats", "Watch seats", "iron", seats, group="rooms")
+
+    # Keep the recessed lamps and the clear centre aisle visible from both
+    # hatches. Each long cheek has a continuous liner behind its four panels.
+    liners, panels, jambs = [], [], []
+    for side in sides:
+        liners.append(S.box(11.9, 21.8, *span(4.60, 4.69, side), FLOOR_T + .04, FLOOR_T + 2.52))
+        for i in range(4):
+            x = 11.9 + (i + .5) * 9.9 / 4
+            panels.append(S.place(_plate(*span(4.69, 4.84, side), -x, 1.20,
+                                         FLOOR_T + .08, FLOOR_T + 2.48, .22), turn_deg=90))
+        for a, b in ((11.42, 11.9), (21.8, 22.28)):
+            jambs.append(_plate(a, b, side * 1.38, .38, FLOOR_T, FLOOR_T + 2.34, .13))
+            panels.append(_plate(a + .08, b - .08, side * 3.16, 1.4, FLOOR_T + .04, FLOOR_T + 2.40, .25))
+    for side in sides:
+        panels.append(S.box(12.28, 21.42, *span(4.20, 4.30, side), FLOOR_T, .53))
+    fit("cic-liner", "CIC side liners", "carbon", liners, [16])
+    fit("cic-armour", "CIC cheek and end plates", "titanium", panels, [16])
+    fit("cic-jambs", "CIC blast door returns", "oxide", jambs, [16])
 
     # The pressure structure stays in the stack, while isolating a deck in
     # plan view exposes the cabins beneath the roofs. Close the D13 trunk.
@@ -708,16 +808,43 @@ def _command_hall(add, levels):
                     # slats identify the opening below the armoured brow.
                     face = x0 - .04 if x == x0 else x1
                     jamb = y + side * 1.08
-                    lamps.append(S.box(face, face + .04, jamb - .04, jamb + .04, .34, 2.24))
+                    light_face = face + ((-.48 if x == x0 else .48) if through else 0)
+                    lamps.append(S.box(light_face, light_face + .04, jamb - .04, jamb + .04, .34, 2.24))
                     for i in range(5):
                         vane = y + side * (1.26 + i * .105)
-                        marks.append(S.box(face, face + .04, vane - .027, vane + .027, 2.45, 2.93))
-            x = 17 if through else (x0 + x1) / 2
-            yc = y + side * (1.44 if through else 2.05)
+                        marks.append(S.box(face, face + .04, vane - .027, vane + .027, 2.50, 2.93))
+            if through:
+                # A pair of raked plotting tables and four crash couches,
+                # with repeaters opposite the entry-side equipment lockers.
+                x, yc = 17 - side * .34, side * 1.444
+                chairs.append(S.box(x - .54, x + .54, yc - .27, yc + .27, FLOOR_T, 1.18))
+                for w, h, a, b, group in ((.96, .44, 1.17, 1.33, chairs), (.80, .405, 1.33, 1.36, consoles)):
+                    v, f = S.box(x - w, x + w, yc - h, yc + h, a, b)
+                    v[:, 2] += side * (yc - v[:, 1]) * .42
+                    group.append((v, f))
+                for cx in (15.78, 18.22):
+                    yc = side * 3.44
+                    chairs.extend([
+                        S.box(cx - .34, cx + .34, yc - .34, yc + .34, FLOOR_T, .68),
+                        S.box(cx - .34, cx + .34, *span(3.70, 3.85, side), .68, 1.70),
+                        S.box(cx - .22, cx + .22, *span(3.65, 3.83, side), 1.70, 1.95),
+                        S.box(cx - .82, cx + .82, *span(2.50, 2.82, side), FLOOR_T, 1.20),
+                    ])
+                    consoles.append(S.box(cx - .72, cx + .72, *span(2.53, 2.79, side), 1.20, 1.25))
+                chairs.extend([
+                    _plate(x0 + .38, x0 + .94, side * 2.97, 1.19, FLOOR_T, 2.44, .1),
+                    _plate(x1 - .70, x1 - .38, side * 2.97, 1.19, FLOOR_T, 2.44, .1),
+                ])
+                consoles.append(_plate(x1 - .74, x1 - .70, side * 2.97, 1.03, 1.08, 2.28, .10))
+                for i in range(6):
+                    h = .39 + .32 * i
+                    marks.append(S.box(x0 + .94, x0 + .96, *span(2.08, 3.86, side), h, h + .055))
+                continue
+            x = (x0 + x1) / 2
+            yc = y + side * 2.05
             consoles.append(S.box(x - 1.28, x + 1.28, yc - .39, yc + .39, FLOOR_T, 1.24))
-            yc = y + side * (3.44 if through else 1.35)
-            for cx in ((15.78, 18.22) if through else (x,)):
-                chairs.append(S.box(cx - .37, cx + .37, yc - .29, yc + .29, FLOOR_T, 1.04))
+            yc = y + side * 1.35
+            chairs.append(S.box(x - .37, x + .37, yc - .29, yc + .29, FLOOR_T, 1.04))
         fit(key + "-floor", label + " deck", "deck", [plate(x0, x1, low, high)], [n])
         fit(key, label + " enclosure", "partition", cabin, [n])
         fit(key + "-markers", label + " hatch grilles", "oxide", marks, [n])
@@ -2557,117 +2684,21 @@ def _pod_profile(z, *, taper_start=20):
     )
 
 
-def _pod_flank(z):
-    # Keep the jet saddles on the full-width collar. The access panels
-    # start at station 26, where the mount and casing tapers coincide.
-    _, width, edge, _, gap = _pod_profile(z, taper_start=AFT_JET_Z)
-    return (edge - gap) / 2, width
-
-
-# Turn the outer shell back onto the continuous inner casing at the shoulder.
-HOOD_TIP = 142.8
-HOOD_STATIONS = (12, 20, 26, 30.1, 32, 120, POD_KNEE, 127, 134, 139, 141.4, HOOD_TIP)
-
-
 def _mantle_edge(z):
-    """Supporting plane x + |y| on the faces of one drive's outer armour."""
-    return np.interp(_station(z), _station([12, POD_KNEE, 127, 134, 139, 141.4, HOOD_TIP]),
-                     [39, 33, 32.6, 31.1, 27.6, 25.4, 23.7])
+    """Supporting plane x + |y| on the two flats, before the turn under the pod."""
+    return np.interp(_station(z), _station([12, 130, 135, 138]), [45.4, 41, 40.5, 39.4])
+
+
+def _pod_flank(z):
+    """Centre of the jet saddle and depth of its seat on the long return."""
+    return -.72, _mantle_edge(z) / 2 + arsia_mantle.FLANK_OFFSET
 
 
 def _radiator_facet(mesh):
-    """Seat the bank one unit towards the rolled edge of the outer armour."""
+    """The radiator bed occupies the flat above the rolled armour course."""
     v, f = S.place(mesh, turn_deg=45)
-    v[:, :2] += _mantle_edge(v[:, 2])[:, None] / 2 + np.array([-1, 1]) / math.sqrt(2)
+    v[:, :2] += _mantle_edge(v[:, 2])[:, None] / 2 + np.array([1, -1]) * (7.25 / math.sqrt(2))
     return v, f
-
-
-def _hood_outline(z):
-    """One half section, from the ridge across the vent bed and back to the casing."""
-    edge = _mantle_edge(z)
-    width = _pod_profile(z)[1]
-    # Narrow the broad cheeks beyond the radiator beds. The diagonal plane
-    # continues through the neck markers, then rounds off over the socket.
-    nose = np.interp(z, [POD_KNEE, 134, 139, HOOD_TIP], [0, .18, .56, 1])
-
-    def face(v, depth):
-        across = (v + 1) * (1 - .466 * nose)
-        return (edge / 2 + (depth - across) / math.sqrt(2),
-                edge / 2 + (depth + across) / math.sqrt(2))
-
-    u, v = face(14.6, -.25)
-    # Tuck up around the aft jets and leave the whole bell unobstructed.
-    # Farther forward the plates roll over the edge of the service covers.
-    flare = np.interp(z, [26, 30.1, 32], [0, .2, 1])
-    toe = max(1.8, _pod_flank(z)[0] + 4.8)
-    toe += (3.2 - toe) * nose
-    x = 7.65 + (toe - 7.65) * flare
-    run = u - x
-    rise = v - width
-    return np.array([
-        (edge - 4, 3.48), (edge - 4.38, 4.16), (edge - 5.55, 5.55),
-        face(10.55, 0), face(12.4, -.25), (u, v),
-        (u - .32 * run, v + .12 * run), (u - .68 * run, v + .09 * run),
-        (u - .93 * run, v - .06 * rise), (x, v - .27 * rise),
-        (x, v - .75 * rise), (x + .42 * flare, width - (.75 if z >= POD_KNEE else .9)),
-    ])
-
-
-def _mantle(zs, outer, inner):
-    """Close the bent sheet by stitching corresponding folds across its thickness."""
-    def ring(z):
-        half = _hood_outline(z)
-        face = np.vstack((half[::-1] * [1, -1], half))
-        # Nest the two skins about a point inside the engine. A common
-        # centre keeps the tight return at the jet cutback free of folds.
-        inset = (face - [14, 0]) * .065
-        return z, np.vstack((face + outer * inset, (face + inner * inset)[::-1]))
-
-    return _folded_loft([ring(z) for z in zs])
-
-
-def _folded_loft(stations):
-    # Both outlines have the same number of points in opposite order.
-    # Join them in pairs so an end fan cannot cut across the folds.
-    v, f = _loft(stations)
-    count = len(stations[0][1])
-    ends = []
-    for i in range(count // 2 - 1):
-        j = count - 1 - i
-        ends.extend([(i, j, j - 1), (i, j - 1, i + 1)])
-    end = np.array(ends)
-    return v, np.vstack((f[:2 * count * (len(stations) - 1)], end, end[:, ::-1] + len(v) - count))
-
-
-def _hood_cap(z, outer, seat):
-    """Seal the space between the V and the drive, just inside each end rim."""
-    side = np.array(outer + seat[::-1])
-    n = len(outer)
-    face = np.vstack((side[:n][::-1] * [1, -1], side, side[n:][::-1] * [1, -1]))
-    return _folded_loft([(z, face), (z + .36, face)])
-
-
-# The two returns carry the long banks of flank panels. Each turns under the
-# engine to land on the inboard bevel. Only the flat against the keel is bare.
-FLANK_RISE = 3.2
-
-
-def _wrap_section(z, relief=0):
-    """One side of the outer skirt, from the rolled hood to the inboard bevel."""
-    _, width, _, _, gap = _pod_profile(z)
-    edge = width - gap
-    toe = _hood_outline(z)[-1, 0]
-    # Step down at the forward collar. The eight-sided casing continues
-    # underneath the lip all the way to the arm seal.
-    rise = np.interp(z, [134, 139, HOOD_TIP], [FLANK_RISE, 2.75, 1.4]) + relief
-    high = width + rise
-    return z, np.array([
-        # Fan the end caps from the outer corner, clear of the inside bend.
-        (edge + 1, high),
-        (edge - .45, high - .5), (edge - 4.9, high - 4.95),
-        (edge - 5.2, width - 5.8), (edge, width - .6),
-        (toe + 1, width - .6), (toe + 1, high),
-    ])
 
 
 def _pods(add):
@@ -2693,38 +2724,50 @@ def _pods(add):
         v[:, 2] -= LIP_RAKE * v[:, 0] * np.interp(v[:, 2], [11, 19], [1, 0])
         return v, f
 
-    def both(mesh):
-        v, f = mesh
-        return S.merge([mesh, (v * [1, -1, 1], f[:, ::-1])])
-
-    def bearing(z, radius):
+    def bearing(z):
         # The load-bearing sleeve follows the arm, offset from the drive
         # axis. Start at the inboard aft corner to match the casing vertices.
         centre = _shoulder_radius(z) - POD_RADIUS
-        return z, np.roll(_oct(centre, 0, radius, radius, .53 * radius), 4, axis=0)
+        return z, np.roll(_oct(centre, 0, 10, 10, 5.3), 4, axis=0)
 
-    # The second skin runs all the way round each drive. The end plate
-    # overlaps its wall, so there is no line of sight past the thrust arm.
+    # The casing stays full size all the way up to the last frame. The solid
+    # transverse head takes the arm load before the profile necks down.
+    seat = 143.8
     add(
-        "cowling", "Continuous inner nacelle armour", "pods", "basalt",
+        "cowling",
+        "Continuous inner nacelle casing",
+        "pods",
+        "basalt",
+        rake(_loft([casing(POD_LIP + 0.5), casing(20), casing(26), casing(120),
+                    casing(POD_KNEE), casing(142), bearing(POD_SOCKET)], wall=2)),
+        pods,
+    )
+    add(
+        "pod-bulkheads",
+        "Sealed thrust arm bulkheads",
+        "pods",
+        "iron",
+        _loft([casing(141.6, .15), casing(seat, .18)]),
+        pods,
+        "A solid head closes the casing behind each pair of white markers.",
+    )
+    add(
+        "pod-sockets",
+        "Stepped shoulder castings",
+        "pods",
+        "basalt",
         S.merge([
-            rake(_loft([casing(POD_LIP + .5), casing(20), casing(26), casing(120),
-                        casing(POD_KNEE), casing(HOOD_TIP + .2)], wall=2)),
-            _loft([bearing(142, 11.1), bearing(144.8, 11.1), bearing(145.4, 10.15)], wall=1.1),
-        ]), pods,
+            # The smaller ledge projects beyond the end of the outer shell.
+            _loft([(z, _oct(x, 0, r, h, cut)) for z, x, r, h, cut in (
+                (137.1, 3.4, 24.2, 22.4, 12.1), (139.1, 3.4, 24.2, 22.4, 12.1),
+                (141, 2.8, 22.5, 21.2, 11.8),
+            )], wall=8.9),
+            _loft([casing(140.1, 4.2), casing(142, 4.1), casing(143.4, 3.45)], wall=4.8),
+            _loft([casing(143.1, 1.46), casing(144.55, 1.43), casing(145, 1.03)], wall=1.94),
+        ]),
+        pods,
     )
-    add(
-        "pod-bulkheads", "Sealed shoulder end plates", "pods", "basalt",
-        _loft([casing(140.8, -.9), casing(141.6, -.75), casing(142.1, -1.1)]), pods,
-        "A continuous plate closes the drive behind the paired white markers. "
-        "The arm bearing seats against its forward face.",
-    )
-    add(
-        "pod-sockets", "Stepped thrust bearings", "pods", "iron",
-        _loft([bearing(141.9, 12.5), bearing(142.8, 12.5), bearing(143.3, 12)], wall=1.3), pods,
-    )
-    # A second bulkhead supports the tank liner behind the shoulder.
-    tank_end = _template(TANK_AFT + TANK_LEN + .05)
+    tank_end = _template(TANK_AFT + TANK_LEN + 0.05)
     add(
         "pod-lips",
         "Nacelle frames & thrust collars",
@@ -2737,24 +2780,21 @@ def _pods(add):
                 # Match the 40-sided, radius-14 core and seat it against the inboard wall.
                 _ring(17.35, 3.35, 38, 40, 40),
                 _loft([casing(tank_end, -1), casing(tank_end + 0.8, -1)]),
-                _loft([casing(129, 0.36), casing(133, 0.42)], wall=1.05),
-                _loft([casing(141.6, .4), casing(POD_SOCKET + 1, .61)], wall=1.35),
+                _loft([casing(141.2, 4.33), casing(142.05, 4.34)], wall=.94),
+                _loft([casing(144.45, 1.51), casing(145.25, 1.19)], wall=1.1),
             ]
         ),
         pods,
     )
 
+    def both(mesh):
+        v, f = mesh
+        return S.merge([mesh, (v * [1, -1, 1], f[:, ::-1])])
+
     def crown(mesh):
         v, f = mesh
         v[:, 0] += _mantle_edge(v[:, 2]) - 4
         return v, f
-
-    def flank(pieces):
-        v, f = S.place(S.merge(pieces), turn_deg=90)
-        x, w = _pod_flank(v[:, 2])
-        v[:, 0] += x
-        v[:, 1] += w + FLANK_RISE
-        return both((v, f))
 
     def skirt(mesh):
         # Seat a removable shutter on each of the eight unequal flats between
@@ -2775,68 +2815,20 @@ def _pods(add):
         S.merge(
             [
                 _loft([casing(20.2, 0.29), casing(21.8, 0.32)], wall=0.7),
-                _loft([casing(125, 0.32), casing(129, 0.32)], wall=0.7),
-                _loft([casing(POD_SOCKET - .3, -.45), casing(POD_SOCKET + .8, -.72)], wall=.88),
+                _loft([casing(142.28, 4.12), casing(143, 3.85)], wall=.78),
                 crown(_case((20.2, 0, 0, 1.32, 7.5, 1), (POD_KNEE, 0, 0, 1.32, 5.4, 1))),
             ]
         ),
         pods,
     )
-    # Seat the service covers on the skirt. The fourth carries
-    # the flank lights. End the last at the change of taper so its shutters
-    # stay above the plate all the way to the forward collar.
-    add(
-        "pod-tracks",
-        "Nacelle axial panels",
-        "pods",
-        "basalt",
-        S.merge([
-            flank([
-                _plate(-.16, .68, .9, 4.4, 27, 40, .9),
-                _plate(-.16, .54, 1.5, 4.1, 41, 72, 1.35),
-                _plate(-.16, .42, 1, 3.65, 73, 85, 1.6),
-                _plate(-.16, 1.18, 1.25, 4.2, 86, 105, 1.2),
-                _plate(-.16, .68, 1.5, 4.2, 106, 120, .85),
-            ]),
-            skirt(S.merge([
-                _plate(0.3, 0.63, 0, 4.8, 11.6, 18.4, 0.85),
-                *[_plate(0.25, 0.95, y, 0.5, 11.7, 18.3, 0.32) for y in (-5.9, 5.9)],
-            ])),
-        ]),
-        pods,
-    )
-    add(
-        "pod-codes",
-        "Pod recognition bars",
-        "pods",
-        "bone",
-        flank(S.box(.48, .68, -1.6, 4.6, z, z + 1.15) for z in (46, 49.5, 53)),
-        pods,
-    )
-    add(
-        "panel-backs",
-        "Nacelle access seams",
-        "pods",
-        "carbon",
-        S.merge([
-            flank(S.box(-.12, .34, -3.6, 6.1, z, z + 1) for z in (26, 40, 72, 85, 105, 120)),
-            skirt(_plate(-0.22, 0.42, 0, 7.1, 11.1, 18.8, 1.32)),
-        ]),
-        pods,
-    )
-
     arsia_mantle.add_panels(add, pods)
     add(
-        "pod-vents",
-        "Engine access shutters",
-        "pods",
-        "carbon",
-        S.merge([
-            flank(S.box(.58, .85, y - 3, y + 3, z, z + .56)
-                  for y, rows in ((.9, range(28, 37)), (1.5, range(108, 120))) for z in rows),
-            skirt(S.merge(S.box(0.52, 0.92, -4.1, 4.1, z, z + 0.5) for z in np.arange(12.2, 17.7, 0.9))),
-        ]),
-        pods,
+        "pod-tracks", "Exhaust collar shutters", "pods", "iron",
+        skirt(_plate(-.09, .68, 0, 5.55, 11.6, 18.4, .87)), pods,
+    )
+    add(
+        "pod-vents", "Exhaust shutter louvres", "pods", "carbon",
+        skirt(S.merge(S.box(.61, .92, -4.3, 4.3, z, z + .46) for z in (12.5, 13.9, 15.3, 16.7))), pods,
     )
     add(
         "pod-plating",
@@ -2858,66 +2850,24 @@ def _pods(add):
         pods,
     )
 
-    # Broad cheeks, vent returns and the inward-facing walls form one skin.
-    add("pod-mantle", "Wraparound nacelle armour", "pods", "basalt",
-        _mantle(HOOD_STATIONS, 0, -1), pods)
-    # Continue the armour down the flanks just forward of the aft jets.
-    # Each return overlaps the rolled edge and the full inner skin.
-    add("mantle-returns", "Inboard armour returns", "pods", "basalt",
-        both(_loft([_wrap_section(z) for z in HOOD_STATIONS if z >= 26])), pods)
-    add("mantle-rails", "Rolled armour lips", "pods", "iron", S.merge([
-        # Project the rim beyond the underlying ends to avoid coplanar caps.
-        both(_loft([_wrap_section(z, .24) for z in (141.4, HOOD_TIP + .1)])),
-        _mantle([11.35, 12.8], .22, -1.16), _mantle([141.4, HOOD_TIP + .1], .28, -1.14),
-    ]), pods)
-    add("mantle-band", "Forward ceramic wrap", "pods", "oxide",
-        _mantle([139, 141.25], .19, -.28), pods)
-    add("mantle-skirts", "Nacelle end closures", "pods", "carbon", S.merge([
-        _hood_cap(12.2, [(34.48, 3.48), (32.9, 5.55), (7.91, 29.86)],
-                  [(20.56, 3.48), (20.56, 7.58), (7.91, 19.96)]),
-        _hood_cap(142.36, [(19.63, 3.48), (17.9, 5.55), (6.42, 16.9), (3.65, 17.06)],
-                  [(14.3, 3.48), (14.3, 5.58), (5, 14.9), (3.65, 14.9)]),
-    ]), pods)
-
-    # Split the comb at the service joint. Each louvre has a transverse
-    # crest and a fore-aft foot sunk into the carbon bed.
-    def louvre(z):
-        corners = np.array([
-            (-.025, 12.58, z), (-.025, 14.42, z),
-            (-.30, 13.5, z - .92), (-.30, 13.5, z + .59),
-        ])
-        return corners, np.array([(0, 2, 1), (0, 1, 3), (0, 3, 2), (1, 2, 3)])
-
-    runs = ((21, 59), (60, 118))
-    beds = S.merge(S.box(-.32, -.18, 12.45, 14.55, a, b) for a, b in runs)
-    louvres = S.merge(louvre(z) for a, b in runs for z in range(a + 1, b, 2))
-    add("mantle-vents", "Recessed vent beds", "pods", "carbon", both(_radiator_facet(beds)), pods)
-    add("mantle-louvres", "Rolled lip baffles", "pods", "iron", both(_radiator_facet(louvres)), pods)
-    # Short double-sided blades sweep aft from the corners of the crown.
-    # The outboard cap turns down along the leading edge into the root.
+    # Sweep the blades and their stiffeners together from the outer corners
+    # of the crown. Each web retains more than 1,000 m² per exposed face.
     def blades(mesh):
         v, f = S.place(mesh, turn_deg=18)
         v[:, 1] += 3.95
         return both(crown((v, f)))
-
-    def rib(z):
-        v, f = S.box(2, 20.1, -.34, .34, z - .13, z + .13)
-        v[:, 2] += .4 * (20.1 - v[:, 0])
-        return v, f
 
     add(
         "stab",
         "Paired radiator fins",
         "pods",
         "basalt",
-        blades(S.merge([
-            _case(
-                (16.1, 19.95, 0, .65, .38, .13),
-                (63, 20.1, 0, .5, .42, .13),
-                (77, 2.2, 0, .85, .44, .16),
-            ),
-            *[rib(z) for z in (25, 27, 39, 54)],
-        ])),
+        blades(_case(
+            (19.2, 1, 0, 1.85, .61, .29),
+            (23, 14, 0, .85, .57, .26),
+            (73, 14, 0, .85, .57, .26),
+            (82.8, 2, 0, 1.65, .6, .28),
+        )),
         pods,
     )
     add(
@@ -2926,28 +2876,19 @@ def _pods(add):
         "pods",
         "carbon",
         blades(_case(
-            (16.35, 18.65, 0, 1.35, .24, .12),
-            (22.5, 10.75, 0, 9.25, .24, .12),
-            (63, 10.75, 0, 9.25, .24, .12),
-            (76.8, 1.95, 0, .65, .24, .12),
+            (19.5, 6, 0, 6.5, .34, .18),
+            (23, 8.8, 0, 9.4, .37, .19),
+            (73, 8.8, 0, 9.4, .37, .19),
+            (83, 2.4, 0, 3, .35, .18),
         )),
         pods,
     )
     add(
         "fin-root",
-        "Radiator roots and tip pins",
+        "Radiator roots",
         "pods",
         "iron",
-        blades(S.merge([
-            _case(
-                (20, .3, 0, .9, .57, .29),
-                (23, .9, 0, 1.55, .75, .35),
-                (76.8, .9, 0, 1.55, .68, .34),
-                (78, .45, 0, 1, .52, .26),
-            ),
-            S.tube((20.1, 0, 25), (24.1, 0, 23.4), .14, n_around=5),
-            S.tube((20.1, 0, 27), (22.6, 0, 26), .14, n_around=5),
-        ])),
+        both(crown(_case((20, 0.9, 3.95, 2.6, 1.5, 0.75), (83.25, 0.9, 3.95, 2.6, 1.15, 0.62)))),
         pods,
     )
     add(
@@ -2955,7 +2896,7 @@ def _pods(add):
         "Outboard position lights",
         "pods",
         "beacon",
-        blades(S.box(19.4, 20.82, -.52, .52, 16, 17.25)),
+        blades(S.box(17.1, 18.43, -.52, .52, 23, 24)),
         pods,
     )
     add(
@@ -2963,12 +2904,15 @@ def _pods(add):
         "CO₂ tank liners",
         "tanks",
         "steel",
-        S.revolve([
-            (0, TANK_AFT - .05), (TANK_R + .036, TANK_AFT - .05),
-            (TANK_R + .036, TANK_AFT + TANK_LEN + .05), (0, TANK_AFT + TANK_LEN + .05),
-            (0, TANK_AFT + TANK_LEN), (TANK_R, TANK_AFT + TANK_LEN),
-            (TANK_R, TANK_AFT), (0, TANK_AFT),
-        ], 64),
+        S.merge(
+            [
+                _ring(TANK_R + 0.036, 0.036, TANK_AFT, TANK_AFT + TANK_LEN, 64),
+                *[
+                    _ring(TANK_R + 0.036, TANK_R + 0.036, z, z + 0.05, 64)
+                    for z in (TANK_AFT - 0.05, TANK_AFT + TANK_LEN)
+                ],
+            ]
+        ),
         pods,
         "Each nacelle houses one replaceable CO₂ tank.",
     )
@@ -2986,13 +2930,12 @@ def _pods(add):
     bell = [(17.2, 0), (17.2, 3), (15.9, 12), (9.5, 26), (6, 30)]
     radii, levels = np.array(bell).T
 
-    # Only the rings aft of the collar are exposed to view.
     def winding(a, b, depth):
         r0, r1 = np.interp(_station([a, b]), _station(levels), radii)
         return S.revolve([
             (r0 - 0.18, a), (r0 + depth - 0.18, a), (r0 + depth, a + 0.12),
             (r1 + depth, b - 0.12), (r1 + depth - 0.18, b), (r1 - 0.18, b),
-        ], 48 if a < POD_LIP else 24)
+        ], 48)
 
     add(
         "bell",
@@ -3185,7 +3128,7 @@ def _defence(add):
             (30.9, 0, 253, 45),
             (29, 0, 249, 0),
             (51.8, 0, 196, 45),
-            (POD_RADIUS + _mantle_edge(137) - 4 + .5, 0, 137, 45),
+            (POD_RADIUS + _mantle_edge(132) - 3.93, 0, 132, 45),
             (POD_RADIUS + _mantle_edge(101) - 4 + 3.1, 0, 101, 45),
             (45, -7.5, 54, 0),
             (45, 7.5, 54, 0),

@@ -21,6 +21,9 @@ const EYE_HEIGHT = 1.65;
 const HEAD_CLEARANCE = .2;
 const CONTACT_EPSILON = 1e-9;
 const BODY_RADIUS = .25;
+const DECK_LIMIT = 21.95 - BODY_RADIUS;
+const HULL_NORMALS = Array.from({ length: 8 }, (_, i) =>
+  new Vector3(Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4), 0));
 const WALK_SPEED = 2.5;
 const RAIL_SPEED = 2;
 const JUMP_SPEED = 2.6;
@@ -38,11 +41,11 @@ export class Crew {
   private readonly scratch = new Vector3();
 
   private readonly maxEyeHeight: number;
-  private readonly deckRadius: number;
+  private readonly deckRadius?: number;
 
   constructor(obstacles: Obstacle[], sector = 0, bounds: { ceiling?: number; radius?: number } = {}) {
     this.maxEyeHeight = (bounds.ceiling ?? 3.34) - HEAD_CLEARANCE;
-    this.deckRadius = (bounds.radius ?? 21.95) - BODY_RADIUS;
+    if (bounds.radius !== undefined) this.deckRadius = bounds.radius - BODY_RADIUS;
     const angle = sector * Math.PI / 4;
     this.position = new Vector3(4.8 * Math.cos(angle), 4.8 * Math.sin(angle), EYE_HEIGHT);
     this.obstacles = obstacles.map(o => ({ ...o, c: Math.cos(o.angle), s: Math.sin(o.angle) }));
@@ -127,10 +130,21 @@ export class Crew {
         }
         contact = true;
       }
-      const r = Math.hypot(p.x, p.y);
-      if (r > this.deckRadius) {
-        this.push(-p.x / r, -p.y / r, r - this.deckRadius);
-        contact = true;
+      if (this.deckRadius === undefined) {
+        // The backup boundary follows the eight flats, including the corner aisles.
+        for (const normal of HULL_NORMALS) {
+          const overlap = p.dot(normal) - DECK_LIMIT;
+          if (overlap > 0) {
+            this.push(-normal.x, -normal.y, overlap);
+            contact = true;
+          }
+        }
+      } else {
+        const r = Math.hypot(p.x, p.y);
+        if (r > this.deckRadius) {
+          this.push(-p.x / r, -p.y / r, r - this.deckRadius);
+          contact = true;
+        }
       }
       if (!contact) break;
     }
