@@ -3,6 +3,7 @@ import math
 import gzip
 import hashlib
 import json
+import shutil
 import sys
 import struct
 from pathlib import Path
@@ -12,6 +13,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_asteroid_phase1_dataset as asteroid
+import build_kuiper_catalog as kuiper
 import catalog_sources as sources
 import generate_moon_ephemeris as moon
 
@@ -223,3 +225,94 @@ def test_moon_subset_cannot_silently_replace_full_population(tmp_path):
             moon.main()
     assert failure.value.code == 2
     assert path.read_bytes() == original
+
+
+# ── Kuiper catalog (build_kuiper_catalog.py) ─────────────────────────────────
+
+def kuiper_row(**overrides):
+    base = {
+        "spkid": "3000001", "full_name": "  (2001 AB)", "h": "6.0", "diameter": None, "albedo": None,
+        "e": "0.05", "a": "44.0", "i": "2.0", "om": "10", "w": "20", "ma": "30", "per": "106000",
+        "epoch": "2461200.5", "class": "TNO", "condition_code": "3", "sats": "0",
+    }
+    return {**base, **overrides}
+
+
+def test_kuiper_orbit_bins_follow_the_documented_rules():
+    assert kuiper.orbit_bin(39.4, 0.25, 15.0) == (kuiper.RESONANCE_CANDIDATE, False)
+    assert kuiper.orbit_bin(47.8, 0.30, 10.0) == (kuiper.RESONANCE_CANDIDATE, False)
+    assert kuiper.orbit_bin(44.0, 0.05, 2.0) == (kuiper.CLASSICAL, True)      # cold: 42-48 AU, i < 5, e < 0.1
+    assert kuiper.orbit_bin(47.6, 0.05, 2.0) == (kuiper.CLASSICAL, True)      # the belt's outer edge, inside the 2:1 band
+    assert kuiper.orbit_bin(47.8, 0.20, 2.0) == (kuiper.RESONANCE_CANDIDATE, False)  # flat but eccentric: not cold
+    assert kuiper.orbit_bin(44.0, 0.15, 2.0) == (kuiper.CLASSICAL, False)     # flat but eccentric, outside the bands
+    assert kuiper.orbit_bin(44.0, 0.05, 12.0) == (kuiper.CLASSICAL, False)    # hot
+    assert kuiper.orbit_bin(37.0, 0.05, 2.0) == (kuiper.CLASSICAL, False)     # inner belt is never cold
+    assert kuiper.orbit_bin(80.0, 0.40, 20.0) == (kuiper.DETACHED, False)     # q = 48 AU
+    assert kuiper.orbit_bin(80.0, 0.60, 20.0) == (kuiper.SCATTERED, False)    # q = 32 AU
+    assert kuiper.orbit_bin(44.0, 0.40, 5.0) == (kuiper.SCATTERED, False)     # q = 26 AU
+
+
+def test_kuiper_albedo_comes_from_the_class_median_unless_jpl_measured_it():
+    record = kuiper.build_records([kuiper_row()])[0]
+    assert record["albedo"] == 0.15 and not record["albedo_measured"]
+    measured = kuiper.build_records([kuiper_row(albedo="0.31", diameter="250")])[0]
+    assert measured["albedo"] == 0.31 and measured["albedo_measured"]
+    assert measured["diameter_km"] == 250.0 and measured["diameter_measured"]
+
+
+def test_kuiper_size_is_estimated_from_brightness_at_the_assumed_albedo():
+    record = kuiper.build_records([kuiper_row(h="6.0", a="44.0", e="0.05", i="12.0")])[0]   # hot classical, p = 0.08
+    assert record["diameter_km"] == pytest.approx(1329.0 / math.sqrt(0.08) * 10 ** (-6.0 / 5.0), rel=1e-12)
+    assert not record["diameter_measured"]
+
+
+def test_kuiper_selection_keeps_fair_orbits_and_drops_pluto_the_named_and_unusable_rows():
+    rows = [
+        kuiper_row(spkid="3000001", condition_code="7"),
+        kuiper_row(spkid="3000002", condition_code="8"),
+        kuiper_row(spkid="3000003", condition_code=None),
+        kuiper_row(spkid=str(kuiper.PLUTO_SPKID)),
+        kuiper_row(spkid=str(next(iter(kuiper.NAMED_SPKIDS)))),
+        kuiper_row(spkid="3000004", h=None),
+        kuiper_row(spkid="3000005", **{"class": "CEN"}),
+    ]
+    records, excluded = kuiper.select(rows)
+    assert [r["source_id"] for r in records] == [3000001]
+    assert excluded == {"condition_code_above_7": 1, "no_condition_code": 1, "pluto_is_a_planet_catalog_body": 1,
+                        "named_objects_kept_from_horizons": 1, "no_brightness_or_diameter": 1, "not_tno": 1}
+
+
+def test_kuiper_records_round_trip_through_the_binary_layout():
+    records = kuiper.build_records([kuiper_row(spkid="3000009", sats="2", condition_code="5"), kuiper_row(spkid="3000008")])
+    binary = kuiper.pack(records)
+    magic, version, _, stride, _, count = struct.unpack_from("<4sBBBBI", binary)
+    assert (magic, version, stride, count) == (b"KBOC", 1, kuiper.STRIDE_BYTES, 2)
+    assert len(binary) == kuiper.HEADER_BYTES + 2 * kuiper.STRIDE_BYTES
+    first = struct.unpack_from(kuiper.RECORD_FORMAT, binary, kuiper.HEADER_BYTES)
+    assert first[0] == 3000008                                     # sorted by source id
+    second = struct.unpack_from(kuiper.RECORD_FORMAT, binary, kuiper.HEADER_BYTES + kuiper.STRIDE_BYTES)
+    assert second[0] == 3000009 and second[12] == 5 and second[13] == 2
+
+
+def test_kuiper_pinned_snapshot_builds_the_same_bytes_every_time():
+    first = kuiper.dataset_artifacts()
+    second = kuiper.dataset_artifacts()
+    assert first == second
+    meta = json.loads(first[kuiper.META_NAME])
+    assert meta["stored_count"] * kuiper.STRIDE_BYTES + kuiper.HEADER_BYTES == len(first[kuiper.BIN_NAME])
+    assert meta["selection"]["condition_code_max"] == 7
+    kept = meta["stored_count"] + sum(meta["selection"]["excluded"].values())
+    assert kept == meta["source_rows"] == 9220
+    assert meta["counts"]["with_satellites"] > 50
+
+
+def test_committed_kuiper_catalog_is_byte_identical_to_an_offline_rebuild(tmp_path):
+    # What `build_kuiper_catalog.py --offline --check` does, run here so CI's script tests cover it.
+    kuiper.build(kuiper.DEFAULT_OUTPUT_DIR, check=True)
+    changed = tmp_path / "kuiper-catalog"
+    shutil.copytree(kuiper.DEFAULT_OUTPUT_DIR, changed)
+    binary = bytearray((changed / kuiper.BIN_NAME).read_bytes())
+    binary[-1] ^= 1
+    (changed / kuiper.BIN_NAME).write_bytes(bytes(binary))
+    with pytest.raises(ValueError, match="artifact differs"):
+        kuiper.build(changed, check=True)
