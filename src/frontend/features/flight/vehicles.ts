@@ -11,7 +11,8 @@ export type FlightVehicle = Omit<typeof hull, 'hangar' | 'corvette' | 'decks' | 
   nozzleRadiusM: number;
   nozzleStationM?: number; // Exit plane ahead of the stern, e.g. Kite's landing feet.
   crew: Omit<typeof hull.crew, 'berthsPerDeck'> & { berthsPerDeck: number | number[] };
-  marines?: number;
+  marines?: number; // Includes Force Recon, when embarked.
+  forceRecon?: number;
   quartersM: number[];
   quartersSizeM?: [number, number]; // Width and depth for rectangular pressure decks.
   rcs: { pitchArmM: number; rollArmM: number; jetN: number };
@@ -140,16 +141,31 @@ const carrierTanks = carrier.tankAxes.map(([x, y]) => ({
   radiusM: carrier.tankRadiusM, lengthM: carrier.tankLengthM, aftEndM: [x, y, carrier.tankAftM],
 }));
 
+// Flight uses the same bow-to-stern order as the lift. Only occupied
+// berths contribute to mass. Force Recon shares D13 with 24 marines.
+const watchCrew = carrier.crew - carrier.crewDecks.length * carrier.berthsPerDeck;
+const watchCount = carrier.watchDecks.length;
+const embarkedMarines = carrier.marines + carrier.forceRecon;
+const bowToStern = (stations: number[]) => [...stations].sort((a, b) => b - a);
+const carrierQuarters = [
+  ...bowToStern(carrier.crewDecks).map(z => ({ z, people: carrier.berthsPerDeck })),
+  ...bowToStern(carrier.troopDecks).map((z, i) => ({
+    z, people: Math.min(carrier.berthsPerDeck, Math.max(0, embarkedMarines - i * carrier.berthsPerDeck)),
+  })),
+  ...bowToStern(carrier.watchDecks).map((z, i) => ({
+    z, people: Math.floor(watchCrew / watchCount) + Number(i < watchCrew % watchCount),
+  })),
+];
+
 export const scirocco: FlightVehicle = {
   id: 'scirocco', name: 'Scirocco', vehicleId: 'assault-carrier', tier: 'fiction',
   lengthM: carrier.lengthM, nozzles: carrier.nozzles, nozzleRadiusM: carrier.nozzleRadiusM,
   hasHangar: false, // No Hyperion-style rear bay or Kite launch mechanism.
   crew: {
-    complement: carrier.crewDecks.length * carrier.berthsPerDeck,
-    berthsPerDeck: carrier.berthsPerDeck, kgPerPerson: hull.crew.kgPerPerson,
+    complement: carrier.crew, berthsPerDeck: carrierQuarters.map(deck => deck.people), kgPerPerson: hull.crew.kgPerPerson,
   },
-  marines: carrier.troopDecks.length * carrier.berthsPerDeck,
-  quartersM: [...carrier.crewDecks, ...carrier.troopDecks],
+  marines: embarkedMarines, forceRecon: carrier.forceRecon,
+  quartersM: carrierQuarters.map(deck => deck.z),
   quartersSizeM: [40, 29],
   ...carrierStructure(),
   tanks: carrierTanks,

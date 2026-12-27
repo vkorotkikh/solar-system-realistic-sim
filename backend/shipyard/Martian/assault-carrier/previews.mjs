@@ -95,7 +95,7 @@ try {
   await expect(slice).toHaveValue('0');
   await axis('transverse').click();
   await expect(axis('transverse')).toHaveAttribute('aria-pressed', 'true');
-  for (const [zone, metres] of [['tanks', 72], ['crew', 153], ['bridge', 163], ['troops', 109]]) {
+  for (const [zone, metres] of [['tanks', 72], ['crew', 153], ['bridge', 163], ['troops', 117]]) {
     const button = page.locator(`[data-zone="${zone}"]`);
     await button.click();
     await expect(button).toHaveAttribute('aria-pressed', 'true');
@@ -104,7 +104,7 @@ try {
   }
   await capture('troops');
   await slice.press('ArrowLeft');
-  await expect(slice).toHaveValue('108.5');
+  await expect(slice).toHaveValue('116.5');
   await axis('longitudinal').click();
   await expect(slice).toHaveValue('0');
 
@@ -135,7 +135,7 @@ try {
   await page.goto(url.href + '#plan/D02');
   await expect(page.locator('#floor')).toHaveValue('2');
   await page.goto(url.href + '#section/troops');
-  await expect(slice).toHaveValue('109');
+  await expect(slice).toHaveValue('117');
   await page.goto(url.href + '#propulsion/8');
   await expect(page.locator('#burn-g')).toHaveValue('8');
   await page.goto(url.href + '#bay/separated');
@@ -157,7 +157,7 @@ try {
   }
   await page.goto(new URL('./gallery.html', import.meta.url).href);
   const tiles = page.locator('.tile');
-  await expect(tiles).toHaveCount(45);
+  await expect(tiles).toHaveCount(53);
   await tiles.locator('img').evaluateAll(images => Promise.all(images.map(image => {
     image.loading = 'eager';
     return image.decode();
@@ -167,7 +167,7 @@ try {
     await tiles.first().click();
     await expect(page.locator('#inspect')).toHaveAttribute('href','index.html#overview');
     await page.keyboard.press('ArrowLeft');
-    await expect(page.locator('#caption')).toContainText('45 / 45');
+    await expect(page.locator('#caption')).toContainText('53 / 53');
     await page.click('#next');
     await expect(page.locator('#download')).toHaveAttribute('href','views/carrier.jpg');
     assert.equal(await page.locator('html').evaluate(el => el.scrollWidth),width);

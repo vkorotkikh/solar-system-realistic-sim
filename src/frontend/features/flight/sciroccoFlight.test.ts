@@ -12,11 +12,14 @@ const free = () => [{ name: 'Mars', centre: new Vector3(), mu: 0, radius: 3_389_
 
 it('loads the carrier with crew and marines on their own decks and no additional corvette', () => {
   const flight = new MarsFlight(J2000_JD, free, scirocco);
-  expect(scirocco.crew.complement).toBe(96);
-  expect(scirocco.marines).toBe(384);
-  expect(crewMassKg(scirocco)).toBe(48_000);
+  expect(scirocco.crew.complement).toBe(430);
+  expect(scirocco.marines).toBe(132);
+  expect(scirocco.forceRecon).toBe(12);
+  expect(scirocco.quartersM).toEqual([154, 150, 122, 118, 114, 110, 106, 102, 98, 94]);
+  expect(scirocco.crew.berthsPerDeck).toEqual([48, 48, 48, 48, 36, 67, 67, 67, 67, 66]);
+  expect(crewMassKg(scirocco)).toBe(56_200);
   expect(scirocco.dryMassKg).toBe(26_000_000);
-  expect(flight.mass).toBeCloseTo(26_048_000 + scirocco.propellantKg, 6);
+  expect(flight.mass).toBeCloseTo(26_056_200 + scirocco.propellantKg, 6);
   expect(flight.properties.mass).toBe(flight.mass);
   expect(flight.bay.attached).toBe(false);
   expect(flight.operateBay('launch')).toMatch(/no rear hangar/);
@@ -25,12 +28,15 @@ it('loads the carrier with crew and marines on their own decks and no additional
   const empty = massProperties(0, 0, 0, false, scirocco);
   const boarded = massProperties(0, 0, 0, true, scirocco);
   const firstMoment = boarded.mass * boarded.com.z - empty.mass * empty.com.z;
-  // Mean troop deck at 108 m, ship's company at 152 m.
-  expect(firstMoment / 48_000).toBeCloseTo((384 * 108 + 96 * 152) / 480 + 1, 7);
+  // Occupants are one metre above the floor. Only the final watch and
+  // assault decks have fewer people than the preceding decks in their block.
+  const crewMoment = 96 * 152 + 67 * (110 + 106 + 102 + 98) + 66 * 94;
+  const marineMoment = 48 * (122 + 118) + 36 * 114;
+  expect(firstMoment / 56_200).toBeCloseTo((crewMoment + marineMoment) / 562 + 1, 7);
   const rollMoment = boarded.inertia.elements[8] - empty.inertia.elements[8];
   // Boarding moves the roll axis from the dry centre toward the centreline.
   const offset = empty.mass / boarded.mass * (empty.com.x ** 2 + empty.com.y ** 2);
-  expect(rollMoment / 48_000).toBeCloseTo((40 ** 2 + 29 ** 2) / 12 + offset, 7);
+  expect(rollMoment / 56_200).toBeCloseTo((40 ** 2 + 29 ** 2) / 12 + offset, 7);
 });
 
 it('balances the dry carrier with outboard railguns and six pairs of recessed pods', () => {

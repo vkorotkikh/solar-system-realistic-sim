@@ -1,5 +1,6 @@
 import { calculateBurn, maxRcsFlow } from './physicsBurn.ts';
 import { arsia, ascraeus, kite, pavonis, scirocco } from '../../../../src/frontend/features/flight/vehicles.ts';
+import { crewMassKg } from '../../../../src/frontend/features/flight/massProperties.ts';
 import { jetDiameters, jetSpread, steeringOutput } from '../../../../src/frontend/features/flight/rcsPhysics.ts';
 
 const byId = id => document.getElementById(id);
@@ -75,6 +76,8 @@ byId('reset').addEventListener('click', () => {
 });
 update();
 
+set('manifest', `${scirocco.crew.complement} crew, ${scirocco.marines - scirocco.forceRecon} marines and ${scirocco.forceRecon} Force Recon marines`);
+set('personnel', format(crewMassKg(scirocco) / 1000, 1));
 set('rcs', format(maxRcsFlow * 1000, 2));
 set('pitchArm', scirocco.rcs.pitchArmM);
 set('rollArm', scirocco.rcs.rollArmM);

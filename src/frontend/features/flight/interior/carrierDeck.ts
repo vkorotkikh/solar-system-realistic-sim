@@ -7,6 +7,31 @@ export { carrierDecks };
 export type CarrierDeck = typeof carrierDecks[number];
 export const slab = .24;
 
+// Place the observer at standing eye height on either side of the lift.
+// All stations use the same gravity and collision model as the normal entry.
+type Station = { name:string; x:number; y:number; yaw:number; pitch:number };
+export const walkStations: Partial<Record<string, Station[]>> = {
+  D05: [
+    { name:'Cinema', x:7.05, y:-5.9, yaw:-1.27, pitch:-.16 },
+    { name:'Games', x:-9.3, y:-8.21, yaw:2.65, pitch:-.22 },
+  ],
+  D07: [
+    { name:'Trauma', x:11.64, y:-5.49, yaw:-1.21, pitch:-.06 },
+    { name:'Imaging', x:7.95, y:-5.56, yaw:-1.88, pitch:-.1 },
+    { name:'Ward', x:3.84, y:7.86, yaw:.02, pitch:-.08 },
+  ],
+  D08: [
+    { name:'Air', x:6.21, y:2.56, yaw:1.29, pitch:-.025 },
+    { name:'Water', x:11.68, y:-2.51, yaw:-1.92, pitch:-.03 },
+    { name:'Controls', x:4.37, y:4.12, yaw:1.67, pitch:-.08 },
+  ],
+  D10: [
+    { name:'Run', x:9.05, y:-3.55, yaw:-1.03, pitch:-.32 },
+    { name:'Strength', x:8.65, y:-8.49, yaw:-1.07, pitch:-.19 },
+    { name:'Drills', x:6.02, y:3.37, yaw:1.32, pitch:-.16 },
+  ],
+};
+
 export function boardingDeck(number: number) {
   return carrierDecks[number - 1] ?? carrierDecks[1];
 }
@@ -44,22 +69,21 @@ export function carrierInterior() {
     });
   });
 
-  function enter(deck: CarrierDeck) {
+  function enter(deck: CarrierDeck, station = 0) {
     // The modeled bulkheads bound the deck, including both bevels.
     const crew = new Crew(obstacles.get(deck)!, 0, { radius: Infinity, ceiling: deck.height - slab });
     let x = 2.7, y = 0, yaw = .36, pitch = -.12;
-    switch (deck.name) {
-      case 'Bridge': x = 4; y = 1.35; yaw = 1.26; pitch = .02; break;
-      case 'Troop decks': x = 4.48; y = 2.29; yaw = .84; pitch = -.25; break;
+    const stops = walkStations[deck.id];
+    if (stops) ({ x,y,yaw,pitch } = stops[station] ?? stops[0]);
+    else switch (deck.name) {
+      case 'Bridge': x = 3; y = 3.6; yaw = 2.08; pitch = .055; break;
+      case 'Troop decks': x = 5.48; y = 2.48; yaw = 1.27; pitch = -.27; break;
+      case 'Watch quarters': x = 4.44; y = 6.4; yaw = -.89; pitch = .02; break;
       case 'Crew quarters': x = 4.44; y = 6.4; yaw = -.89; break;
-      case 'R&R lounge': x = 7.05; y = -5.9; yaw = -1.27; pitch = -.16; break;
       case 'Chow hall': x = 7.3; y = -2.35; yaw = -1.32; pitch = -.2; break;
-      case 'Infirmary': x = 5; y = -5.6; yaw = -.8; pitch = -.14; break;
-      case 'Life support': x = 2.8; y = 4.5; yaw = .62; pitch = -.08; break;
-      case 'Briefing': x = 10.7; y = -7.6; yaw = -1.57; break;
-      case 'Training': x = 8.25; y = -3.35; yaw = -1.13; pitch = -.17; break;
-      case 'Stores': x = 3; y = -7.8; yaw = -.25; pitch = -.1; break;
-      case 'Engineering': x = 4.2; y = 3.1; yaw = .79; pitch = -.08; break;
+      case 'Briefing': x = 10.7; y = -4.58; yaw = -1.57; pitch = -.08; break;
+      case 'Stores': x = 3.05; y = -8; yaw = .015; pitch = -.07; break;
+      case 'Engineering': x = -3.29; y = 2.71; yaw = 1.46; pitch = -.019; break;
     }
     crew.position.set(x,y,1.65);
     return { crew, yaw, pitch };

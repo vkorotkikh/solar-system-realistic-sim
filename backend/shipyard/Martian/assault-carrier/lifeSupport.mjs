@@ -1,0 +1,278 @@
+import { CurvePath, LineCurve3, Mesh, QuadraticBezierCurve3, TorusGeometry, TubeGeometry, Vector3 } from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { block, drum, material } from '../battlecruiser-precursor/forms.mjs';
+
+// D08. Mirrored machinery trains on opposite sides of the lift. Local +Y is
+// the dorsal air plant, -Y is the wet side. Leave both cross aisles open.
+const floor = 134;
+const casework = new RoundedBoxGeometry(1,1,1,1,.068);
+const finishes = { air:0x167f7f, water:0x2372b0, ceramic:0xbbccd1, reject:0xcf872b };
+for (const [name,rgb] of Object.entries(finishes)) {
+  const paint = material('plate').clone();
+  paint.name = 'ECLSS ' + name;
+  paint.color.setHex(rgb);
+  paint.roughness = .45;
+  finishes[name] = paint;
+}
+const paint = name => finishes[name] ?? material(name);
+
+// Radius elbows keep flexible lines tangent to the straight runs.
+function conduit(g, name, radius, points) {
+  const path = new CurvePath();
+  let from = points[0];
+  for (let i=1; i<points.length-1; i++) {
+    const b = points[i], c = points[i+1];
+    const r = Math.min(.33, from.distanceTo(b)*.48, b.distanceTo(c)*.48);
+    const start = b.clone().lerp(from,r/from.distanceTo(b));
+    const end = b.clone().lerp(c,r/b.distanceTo(c));
+    path.add(new LineCurve3(from,start));
+    path.add(new QuadraticBezierCurve3(start,b,end));
+    from = end;
+  }
+  path.add(new LineCurve3(from,points.at(-1)));
+  g.add(new Mesh(new TubeGeometry(path,path.curves.length*5,radius,8),paint(name)));
+}
+
+function train(g,s) {
+  function box(name,x,y,z,w,d,h,rounded=false) {
+    const part = block(g,'slate',s*x,y,floor+z,w,d,h);
+    part.material = paint(name);
+    if (rounded) part.geometry = casework;
+    return part;
+  }
+  function cylinder(name,x,y,z,r,h,axis='z',end=r) {
+    const part = drum(g,'steel',s*x,y,floor+z,r,h,24,end);
+    part.material = paint(name);
+    if (axis === 'y') part.rotation.x = -Math.PI/2;
+    if (axis === 'x') part.rotation.y = s*Math.PI/2;
+    return part;
+  }
+  function pipe(name,r,...points) {
+    conduit(g,name,r,points.map(([x,y,z])=>new Vector3(s*x,y,floor+z)));
+  }
+
+  // A common skid with independent service disconnects at each end.
+  function rack(x,y,w,code) {
+    const f = Math.sign(y);
+    box('black',x,y,.11,w,2.28,.22);
+    box('slate',x,y+f*.88,1.51,w-.12,.42,2.82,true);
+    for (const sign of [-1,1]) {
+      const u = x+sign*(w*.5-.096);
+      box('steel',u,y,1.59,.19,2.31,2.98);
+      box('edge',u,y-f*1.17,1.63,.13,.075,2.93);
+      for (const z of [.48,2.33]) box(code,u,y-f*1.215,z,.136,.022,.18);
+    }
+    box('slate',x,y,3.04,w,2.4,.34,true);
+    box(code,x,y-f*1.19,3.04,w-.28,.06,.29);
+    box('lamp',x,y-f*1.12,2.855,w*.8,.09,.038);
+    box('steel',x,y-f*1.15,.245,w,.16,.19);
+    for (let i=0;i<5;i++) box(i===0?'hot':'edge',x-w*.37+i*.17,y-f*1.242,.24,.094,.027,.088);
+  }
+  // Quick-release bands and threaded caps on upright service vessels.
+  function tank(x,y,r,code) {
+    const base = y < -12 ? 0 : .22;
+    cylinder('steel',x,y,(.565+base)/2,r*.82,.565-base,'z',r*.75);
+    cylinder('slate',x,y,base+.04,r*.93,.08);
+    cylinder('edge',x,y,.633,r*.77,.19,'z',r);
+    cylinder('ceramic',x,y,1.48,r,1.51);
+    cylinder(code,x,y,1.71,r+.006,.46);
+    for (const z of [.76,1.09,2.16]) {
+      cylinder('slate',x,y,z,r+.028,.109);
+      cylinder('edge',x,y,z,r+.039,.052);
+      box('steel',x,y-Math.sign(y)*(r+.045),z,.125,.062,.099);
+    }
+    cylinder('edge',x,y,2.34,r,.21,'z',r*.64);
+    cylinder('black',x,y,2.51,r*.67,.135);
+    cylinder(code,x,y,2.615,r*.34,.09);
+    cylinder('steel',x,y,2.755,.098,.21);
+  }
+  function blower(x,y,z) {
+    cylinder('slate',x,y,z,.99,1.39,'y');
+    cylinder('edge',x,y-.74,z,.96,.14,'y');
+    cylinder('black',x,y-.84,z,.86,.11,'y');
+    for (let i=0;i<12;i++) {
+      const a = i*Math.PI/6;
+      const blade = box('steel',x+.53*Math.cos(a),y-.926,z+.53*Math.sin(a),.61,.061,.163);
+      blade.rotation.y = -s*(a+.26);
+      cylinder('black',x+.913*Math.cos(a),y-.82,z+.913*Math.sin(a),.028,.038,'y');
+    }
+    for (let i=-5;i<=5;i++) {
+      box('plate',x+.145*i,y-1,z,.029,.038,2*Math.sqrt(.85**2-(i*.145)**2));
+    }
+    cylinder('air',x,y-1.027,z,.264,.131,'y');
+    cylinder('edge',x,y-1.106,z,.165,.061,'y');
+  }
+  // Return duct, blower and prefilter, condensate separator, alternating
+  // molecular sieve beds and final trace-contaminant filters.
+  const airY = 10.34, wetY = -10.34;
+  rack(4.28,airY,3.88,'air');
+  blower(3.78,airY,1.66);
+  for (let i=0;i<10;i++) {
+    box('ceramic',5.39,airY-.49,.57+.222*i,.94,1.16,.185,true);
+    box('black',5.39,airY-1.089,.57+.222*i,.44,.055,.06);
+  }
+  rack(8.68,airY,4.68,'air');
+  for (const x of [7.55,9.81]) {
+    tank(x,airY,.833,'air');
+    pipe('steel',.098,[x,airY,.51],[x,8.87,.51],[x,8.87,2.58],[x,airY,2.58]);
+    for (const z of [.91,2.21]) cylinder('slate',x,8.87,z,.142,.13);
+    const wheel = new Mesh(new TorusGeometry(.206,.021,8,28),material('oxide'));
+    wheel.position.set(s*x,8.726,floor+1.21);
+    wheel.rotation.x = Math.PI/2;
+    g.add(wheel);
+    for (let i=0; i<3; i++) box('oxide',x,8.726,1.21,.393,.038,.024).rotation.y=i*Math.PI/3;
+    // Inspection hatch with captive fasteners, feedback line and latch.
+    const hatch = x+.516;
+    cylinder('steel',hatch,9.63,1.403,.218,.228,'y');
+    cylinder('edge',hatch,9.5,1.403,.197,.045,'y');
+    cylinder('slate',hatch,9.469,1.403,.142,.03,'y');
+    for (let i=0; i<8; i++) {
+      const a=i*Math.PI/4;
+      cylinder('black',hatch+.171*Math.cos(a),9.46,1.403+.171*Math.sin(a),.018,.032,'y');
+    }
+    box('edge',hatch,9.44,1.403,.037,.044,.195);
+    pipe('edge',.026,[hatch,9.56,1.4],[hatch,9.258,1.4],[hatch,9.258,2.29],[x+.24,9.258,2.29],[x+.24,9.258,2.69],[x+.24,10.34,2.69]);
+    for (const h of [.545,2.51]) {
+      cylinder('steel',x,8.87,h,.141,.055);
+      cylinder('edge',x,8.87,h+.057,.137,.056);
+    }
+    cylinder('steel',x,8.78,1.21,.058,.241,'y');
+    cylinder('edge',x,8.657,1.21,.081,.05,'y');
+    box('slate',x,8.809,1.73,.46,.31,.34,true);
+    box('black',x,8.647,1.75,.388,.021,.211);
+    for (let i=0; i<8; i++) box(i<6?'ion':'plate',x-.14+.04*i,8.627,1.762,.029,.019,.062);
+    for (let i=0; i<3; i++) box(i===0?'hot':'edge',x-.14+.05*i,8.627,1.689,.03,.02,.019);
+    box('air',x+.108,8.627,1.689,.1,.02,.019);
+  }
+  rack(13.48,airY,4.68,'air');
+  for (const x of [11.94,12.97,14,15.03]) tank(x,airY,.399,'slate');
+  // Low return air enters the blower. The supply duct rises behind the
+  // trace filters and crosses above the return to reach the clean riser.
+  box('steel',6.2,13.7,1.03,1.16,1.68,1.78);
+  box('slate',5,12.68,1.29,3.34,1.04,1.02);
+  box('steel',3.78,11.79,1.29,1.01,1.56,.96);
+  box('air',4.6,13.74,2.9,1.12,1.52,.9);
+  box('steel',9.04,12.85,2.86,9.99,1,.83);
+  box('air',13.48,11.89,2.17,1.1,1.93,1.96);
+  box('steel',8.94,11.87,1.28,9.95,.76,.68);
+  for (const x of [3.78,7.55,9.81,13.48]) box('plate',x,11.38,1.32,1.02,1.51,1.02);
+  for (const y of [airY,wetY]) {
+    const code = y>0?'air':'water';
+    cylinder(code,9.11,y,3.415,.157,13.32,'x');
+    for (let x=3;x<=15;x+=2) {
+      cylinder('steel',x,y,3.415,.19,.103,'x');
+      box('edge',x,y,3.62,.116,.19,.266);
+    }
+  }
+
+  // Condensate and distillate join upstream of filtration. Grey water and
+  // brine use a separate return. Product water feeds storage and electrolysis.
+  rack(4.28,wetY,3.88,'reject');
+  for (const x of [3.42,5.11]) tank(x,wetY,.688,'reject');
+  rack(8.68,wetY,4.68,'water');
+  for (let i=0;i<6;i++) {
+    const z = .63+i*.385;
+    cylinder('ceramic',8.67,wetY-.39,z,.158,3.73,'x');
+    for (const x of [6.83,10.51]) cylinder('water',x,wetY-.39,z,.179,.204,'x');
+    if (i===5) continue;
+    const x = i%2 ? 10.51 : 6.83;
+    const u = x+(i%2?.23:-.23);
+    pipe('edge',.084,[x,wetY-.39,z],[u,wetY-.39,z],[u,wetY-.39,z+.385],[x,wetY-.39,z+.385]);
+  }
+  rack(13.48,wetY,4.68,'water');
+  for (const x of [11.97,12.96]) tank(x,wetY,.406,'water');
+  box('slate',14.42,wetY,1.58,2.07,1.51,2.44,true);
+  for (let i=0;i<17;i++) box('edge',13.61+i*.1,wetY+.65,1.51,.056,.54,1.55);
+  for (const z of [.61,2.43]) box('water',14.42,wetY+.94,z,1.94,.16,.19);
+
+  // Reject and distillate leave the vapor separator on independent headers.
+  // The brine connection goes out through a separate wet-side penetration.
+  pipe('reject',.084,[3.42,-10.34,2.62],[3.42,-10.34,3.11],[3.42,-14.46,3.11]);
+  pipe('edge',.079,[5.11,-10.34,2.62],[5.11,-10.34,3.04],[5.11,-11.42,3.04],[10.51,-11.42,3.04],[10.51,-11.42,2.555],[10.51,-10.73,2.555]);
+  pipe('water',.08,[10.51,-10.73,.63],[10.87,-10.73,.63],[10.87,-10.73,.44],[11.97,-10.73,.44],[11.97,-10.34,.44]);
+  // Hydrogen leaves via a dedicated line to the external service space.
+  // Keep it apart from the oxygen and potable water headers.
+  pipe('reject',.063,[14.89,-10.47,2.6],[14.89,-10.47,2.96],[14.89,-11.61,2.96],
+    [14.89,-11.61,3.57],[14.89,-14.49,3.57]);
+  cylinder('steel',14.89,-14.41,3.57,.157,.21,'y');
+  for (const f of [-1,1]) {
+    // Mark the service clearance on deck. No raised sill across the aisle.
+    const stripe = f>0?'air':'water';
+    for (const y of [8.08,8.19]) box(stripe,9.09,f*y,.011,13.55,.044,.022);
+    for (const x of [2.42,6.22,11.08,15.73]) {
+      for (let i=0;i<5;i++) box('cream',x,f*(8.36+i*.13),.014,.216,.059,.027).rotation.z=s*f*.39;
+    }
+    for (const x of [6.24,11.08,15.77]) {
+      for (const h of [.713,2.28]) {
+        box('steel',x,f*9.12,h,.128,.215,.183);
+        cylinder('edge',x,f*9.007,h,.052,.109,'y');
+      }
+      pipe('edge',.04,[x,f*9.142,.713],[x,f*8.795,.713],[x,f*8.795,2.28],[x,f*9.142,2.28]);
+      cylinder('slate',x,f*8.795,1.5,.054,.742);
+      for (const h of [1.115,1.887]) cylinder('reject',x,f*8.795,h,.056,.064);
+    }
+  }
+
+  // Cross-aisle overhead lines and supports. Atmospheric regeneration stays
+  // physically separate from the main propellant circuit aft of engineering.
+  for (const [x,name] of [[5.39,'water'],[14.42,'air'],[14.84,'water']]) {
+    pipe(name,.086,[x,9.9,2.64],[x,9.9,3.36],[x,8.6,3.36],[x,8.6,3.21],[x,-9.87,3.21],[x,-9.87,2.66]);
+    for (const y of [-7,-3,3,7]) {
+      cylinder('steel',x,y,3.21,.122,.112,'y');
+      box('edge',x,y,3.481,.081,.091,.511);
+    }
+  }
+  // Potable buffer vessels against the wet bulkhead, and a pair of
+  // dedicated emergency gas racks with guards and independent regulators.
+  for (const x of [7.5,10.28,13.06,15.84]) {
+    tank(x,-13.03,1.16,'water');
+    cylinder('water',x,-13.03,3.04,.102,.64);
+  }
+  cylinder('water',11.65,-13.03,3.29,.118,8.66,'x');
+  pipe('water',.118,[12,-13.03,3.29],[12,-10.34,3.29],[12,-10.34,2.66]);
+  for (const f of [-1,1]) {
+    const x = 18.27;
+    box('steel',x,f*5.18,.17,1.26,6.31,.34);
+    box('slate',x+.56,f*5.18,1.52,.16,6.31,2.93);
+    for (let i=0;i<8;i++) {
+      const y = f*(2.56+i*.748);
+      cylinder('ceramic',x,y,1.32,.306,1.97);
+      cylinder(f>0?'air':'plate',x,y,2.15,.317,.26);
+      cylinder('edge',x,y,2.415,.31,.22,'z',.13);
+      cylinder('oxide',x,y,2.61,.102,.18);
+      cylinder('steel',x,y,2.775,.052,.181);
+    }
+    cylinder('edge',x,f*5.18,2.856,.082,6.23,'y');
+    cylinder('plate',x,f*5.18,3.123,.16,.413);
+    cylinder('edge',x-.14,f*5.18,3.142,.123,.144,'x');
+    cylinder('cream',x-.219,f*5.18,3.142,.093,.02,'x');
+    const u = f > 0 ? 16.52 : 16.86;
+    pipe('edge',.054,[x,f*5.18,3.28],[x,f*5.18,3.484],[u,f*5.18,3.484],
+      [u,f*5.18,3.08],[u,10.34,3.08],[u,10.34,3.415],[f>0?15.73:16.5,10.34,3.415]);
+    for (const z of [.89,1.85,2.99]) box('slate',x-.51,f*5.18,z,.12,6.31,.11);
+    for (const y of [2.09,5.18,8.27]) box('edge',x-.51,f*y,1.68,.13,.14,2.76);
+  }
+  // Cable ladder and maintenance lighting across the service bays.
+  for (const f of [-1,1]) {
+    for (const y of [6.84,7.37]) box('steel',9.12,f*y,3.573,13.42,.078,.256);
+    for (let i=0;i<25;i++) box('plate',2.64+i*.542,f*7.105,3.481,.062,.511,.069);
+    for (const x of [4.28,8.68,13.48]) {
+      box('black',x,f*7.105,3.416,3.24,.336,.093,true);
+      box('lamp',x,f*7.105,3.361,2.88,.146,.036);
+    }
+  }
+  // Service station with recessed process board, interlock and stowage.
+  box('slate',4.14,6.62,1.099,2.76,.76,2.16,true);
+  box('air',4.14,6.2,.91,2.58,.096,.11);
+  box('black',4.14,6.174,1.613,2.54,.12,.929,true);
+  box('edge',4.14,6.13,1.016,2.85,.69,.11,true);
+  for (let i=0;i<6;i++) {
+    box('plate',3.16+.391*i,6.161,.561,.366,.18,.497,true);
+    box('black',3.16+.391*i,6.048,.71,.202,.052,.041);
+  }
+  for (let i=0;i<8;i++) box(i===7?'oxide':'slate',3.27+.243*i,6.002,1.09,.195,.186,.037);
+}
+
+export function lifeSupport(g) {
+  for (const side of [-1,1]) train(g,side);
+}

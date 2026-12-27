@@ -1,0 +1,135 @@
+import {
+  CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace,
+} from 'three';
+import type { CarrierDeck } from './carrierDeck';
+
+// Full-complement design loads. NASA's baseline human activity model gives
+// daily gas exchange, not cabin concentrations or measured tank draw.
+export function cabinLoads(people: number) {
+  return { people, oxygenKg: people*.84, carbonKg: people };
+}
+
+export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
+  const root = new Group();
+  const plane = new PlaneGeometry();
+  const materials: MeshBasicMaterial[] = [];
+  function clear() {
+    root.clear();
+    for (const material of materials) {
+      material.map?.dispose();
+      material.dispose();
+    }
+    materials.length = 0;
+  }
+
+  // Decals face -Y before rotation about the ship's thrust axis.
+  function face(x:number,y:number,z:number,w:number,h:number,angle:number) {
+    const paper = document.createElement('canvas');
+    paper.width = 1024;
+    paper.height = Math.round(1024*h/w);
+    const map = new CanvasTexture(paper);
+    map.colorSpace = SRGBColorSpace;
+    map.anisotropy = 8;
+    const material = new MeshBasicMaterial({ map });
+    materials.push(material);
+    const mesh = new Mesh(plane,material);
+    mesh.scale.set(w,h,1);
+    mesh.position.set(x,y,z);
+    mesh.rotateZ(angle);
+    mesh.rotateX(Math.PI/2);
+    root.add(mesh);
+    const p = paper.getContext('2d')!;
+    p.fillStyle = '#0c1921';
+    p.fillRect(0,0,paper.width,paper.height);
+    p.textBaseline = 'middle';
+    return p;
+  }
+  function label(text:string,code:string,x:number,y:number,z:number,w:number,h:number,angle=0,accent='#e26737') {
+    const p = face(x,y,z,w,h,angle);
+    const height = p.canvas.height;
+    p.fillStyle = accent;
+    p.fillRect(0,0,170,height);
+    p.fillStyle = '#0e1d28';
+    p.font = 'bold ' + Math.round(height*.66) + 'px monospace';
+    p.textAlign = 'center';
+    p.fillText(code,85,height*.55,144);
+    p.textAlign = 'left';
+    p.fillStyle = '#e1eef3';
+    p.font = 'bold ' + Math.round(height*.66) + 'px sans-serif';
+    p.fillText(text,204,height*.55,741);
+    p.fillStyle = accent;
+    for (let i=0;i<3;i++) p.fillRect(968+i*19,height*.18,10,height*.64);
+  }
+  function processPanel(s:number,line:string) {
+    const p = face(s*4.14,6.102,135.613,2.38,.813,0);
+    p.fillStyle = '#163b40';
+    p.fillRect(0,0,1024,67);
+    p.fillStyle = '#acf2d9';
+    p.font = 'bold 33px monospace';
+    p.fillText('ECLSS   /   TRAIN  ' + line,25,36);
+    p.fillText('NOMINAL   ·   ' + load.people + '  ABOARD',519,36,472);
+    p.font = '24px monospace';
+    for (const [row,steps] of [
+      ['RETURN','SEPARATOR','CO₂ BEDS','SUPPLY'],
+      ['RECOVERY','FILTERS','POTABLE','O₂ CELL'],
+    ].entries()) {
+      const y = 128+row*92;
+      p.fillStyle = row ? '#60b5ef' : '#60d8ba';
+      p.fillRect(96,y-3,810,6);
+      steps.forEach((step,i) => {
+        const x = 27+i*255;
+        p.fillRect(x,y-29,202,58);
+        p.fillStyle = '#0c1921';
+        p.fillRect(x+3,y-26,196,52);
+        p.fillStyle = row ? '#60b5ef' : '#60d8ba';
+        p.fillText(step,x+28,y+2);
+      });
+    }
+    p.font = 'bold 26px monospace';
+    p.fillStyle = '#d0e9ed';
+    p.fillText('SHIP TOTAL / DAY    O₂  ' + load.oxygenKg.toFixed(1) + ' kg     CO₂  ' + load.carbonKg + ' kg',28,305);
+  }
+  function show(deck:CarrierDeck,walk:boolean) {
+    clear();
+    if (!walk) return;
+    const back = Math.PI, teal = '#6adeca', blue = '#72b5eb';
+    for (const s of [-1,1]) {
+      const line = s>0 ? 'A' : 'B';
+      const bank = s>0 ? '01' : '02';
+      switch (deck.id) {
+        case 'D06':
+          label('GALLEY     /     MESS   •   3   SITTINGS',bank,s*9.4,-9.975,144.7,11.44,.36,back);
+          break;
+        case 'D07':
+          if (s>0) for (let i=0; i<4; i++) {
+            label('ISOLATION','0'+(i+1),4.65+i*3.3,9.702,140.703,2.6,.281,0,teal);
+          }
+          label('IMAGING',bank,s*6.35,-12.98,141.28,3.3,.37,back,teal);
+          label('TRAUMA',bank,s*13.55,-12.98,141.28,3.3,.37,back,teal);
+          label('TRIAGE',bank,s*5.73,-3.067,141.15,3,.26,back,teal);
+          label('PATHOLOGY',bank,s*15.66,-3.067,141.15,3,.26,back,teal);
+          break;
+        case 'D08':
+          label('AIR RETURN',line+'1',s*4.28,9.105,137.04,3.47,.26,0,teal);
+          label('CO₂   SCRUBBERS',line+'2',s*8.68,9.105,137.04,4.28,.26,0,teal);
+          label('TRACE FILTERS',line+'3',s*13.48,9.105,137.04,4.28,.26,0,teal);
+          label('DISTILLATION',line+'4',s*4.28,-9.105,137.04,3.47,.26,back,'#f6ae4d');
+          label('WATER RECOVERY',line+'5',s*8.68,-9.105,137.04,4.28,.26,back,blue);
+          label('O₂   ELECTROLYSIS',line+'6',s*13.48,-9.105,137.04,4.28,.26,back,blue);
+          processPanel(s,line);
+          break;
+        case 'D10':
+          label('STRENGTH    /    FLYWHEEL',bank,s*10.5,-14.5,129.23,5.6,.38,back);
+          label('DRILL COURT',bank,s*10.4,14.5,129.27,4.7,.38);
+          break;
+      }
+      if (deck.name === 'Troop decks') {
+        for (const f of [-1,1]) for (let i=0;i<12;i++) {
+          const id = (s>0?1:13)+(f>0?0:24)+i;
+          label('KIT  '+String(id).padStart(2,'0'),line,s*4.021,f*(6.35+i%6*.75),deck.z+(i<6?1.19:2.51),.44,.093,s*Math.PI/2);
+        }
+      }
+    }
+  }
+  return { root, show, dispose() { clear(); plane.dispose(); } };
+}

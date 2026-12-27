@@ -40,3 +40,14 @@
   #aboard.carrier[open] {grid-template-columns:minmax(0,1fr) 190px}
   #aboard.carrier #aboard-directory, #aboard.carrier .aboard-stats {grid-template-columns:1fr}
 }
+#aboard-air {margin-top:10px;color:#bdced6;font-size:12px;line-height:1.65}
+#aboard-air strong {color:#79dcc9}
+#aboard-air div {display:flex;justify-content:space-between;flex-wrap:wrap}
+#aboard-air b {color:#eff8fc;font-variant-numeric:tabular-nums}
+#aboard-air small {color:var(--muted)}
+#aboard-stations:not([hidden]) {display:flex;gap:5px;margin-top:10px;flex-wrap:wrap}
+#aboard-stations button {
+  flex:1;padding:8px 5px;font:600 12px var(--type);cursor:pointer;
+  color:#bfdae4;border:1px solid #37515e;background:#101e29;border-radius:5px;
+}
+#aboard-stations button[aria-pressed=true] {color:#ffaf79;border-color:#b26b46;background:#281e19}

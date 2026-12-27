@@ -1,69 +1,30 @@
 import {
-  BoxGeometry, CanvasTexture, DirectionalLight, HemisphereLight, InstancedMesh, Matrix4, Mesh,
-  MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, Plane, PlaneGeometry, PointLight,
-  Raycaster, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
+  BoxGeometry, DirectionalLight, HemisphereLight, Mesh,
+  MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, Plane, PointLight,
+  Raycaster, Scene, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { MarsFlight } from '../marsFlight';
 import { carrierDecks, carrierInterior, slab, type CarrierDeck } from './carrierDeck';
 import { deckSection } from '../../../../../backend/shipyard/Martian/assault-carrier/deckTour.mjs';
 import type { Crew } from './crew';
+import { carrierFinishes } from './carrierFinishes';
 import { carrierLining } from './carrierLining';
 
-// One live readout, shared by the 36 screens on the bridge.
-function bridgeDisplays(positions: Vector3[], flight: MarsFlight) {
-  const panel = document.createElement('canvas');
-  panel.width = 576;
-  panel.height = 160;
-  const pen = panel.getContext('2d')!;
-  const map = new CanvasTexture(panel);
-  map.colorSpace = SRGBColorSpace;
-  map.anisotropy = 4;
-  const material = new MeshBasicMaterial({ map });
-  const geometry = new PlaneGeometry(3.13,.88);
-  const screens = new InstancedMesh(geometry, material, positions.length);
-  positions.forEach(({x,y,z}, i) => {
-    const side = Math.sign(y);
-    const m = new Matrix4().makeRotationX(Math.PI / 2);
-    if (side < 0) m.premultiply(new Matrix4().makeRotationZ(Math.PI));
-    screens.setMatrixAt(i,m.setPosition(x,y - side*.058,z));
-  });
-  let previous = '';
-  function update() {
-    const g = flight.gravity.toFixed(3);
-    const remaining = Math.floor(1000 * flight.propellant / flight.vehicle.propellantKg);
-    const berths = flight.dropships.map(ship => ship ? 'AWAY' : 'DOCKED');
-    const key = [g, remaining, ...berths].join();
-    if (key === previous) return;
-    previous = key;
-    pen.fillStyle = '#081420';
-    pen.fillRect(0,0,576,160);
-    pen.fillStyle = '#9edbe3';
-    pen.font = 'bold 21px monospace';
-    pen.fillText('MCRN   /   SCIROCCO',16,30);
-    pen.fillText('PROPELLANT',364,30);
-    pen.fillStyle = '#365466';
-    pen.fillRect(364,48,192,16);
-    pen.fillStyle = '#ff7748';
-    pen.fillRect(364,48,192*remaining/1000,16);
-    pen.font = 'bold 48px monospace';
-    pen.fillStyle = '#d2fbff';
-    pen.fillText(g + ' g',16,90);
-    pen.font = 'bold 19px monospace';
-    berths.forEach((state,i) => {
-      pen.fillStyle = state === 'AWAY' ? '#ff9461' : '#82e8d3';
-      pen.fillText('0' + (i+1) + '  ' + state,16+188*i,137);
-    });
-    map.needsUpdate = true;
-  }
-  return { screens, update, dispose() { screens.dispose(); geometry.dispose(); material.dispose(); map.dispose(); } };
-}
+import { bridgeDisplays } from './carrierInstruments';
+import { manifoldDisplays } from './carrierManifold';
+import { carrierMarkings, cabinLoads } from './carrierMarkings';
+import { cinemaScreen } from './carrierCinema';
 
 export type CarrierView = 'stack' | 'deck' | 'walk';
 
 export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick: (number: number) => void) {
   const { root, screens, enter, obstacles } = carrierInterior();
+  const finishes = carrierFinishes(root);
   const display = bridgeDisplays(screens, flight);
+  const manifold = manifoldDisplays(flight);
+  const markings = carrierMarkings(cabinLoads(flight.vehicle.crew.complement + (flight.vehicle.marines ?? 0)));
+  let cinema: ReturnType<typeof cinemaScreen> | undefined;
   const lining = carrierLining();
   const renderer = new WebGLRenderer({canvas, alpha:true, antialias:true});
   renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));
@@ -81,18 +42,27 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
   ambient.position.set(0,0,1);
   const key = new DirectionalLight(0xffefdb,2.7);
   key.position.set(3,-4,7);
+  // Static luminaires and fittings need one depth pass per deck change.
+  // The pressure shell never casts, so light can enter from the overheads.
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  key.shadow.mapSize.set(2048,2048);
+  Object.assign(key.shadow.camera,{left:-26,right:26,bottom:-26,top:26,near:1,far:72});
+  key.shadow.camera.updateProjectionMatrix();
+  key.shadow.normalBias = .022;
+  key.shadow.bias = -.00018;
+  key.shadow.radius = 2.5;
+  scene.add(key.target);
   const rim = new DirectionalLight(0xa3ceff,1.7);
   rim.position.set(-5,3,4);
   const torch = new PointLight(0xfff1df,12,10);
-  const reds = [-8,8].map(y => {
-    const light = new PointLight(0xff2510,85,11);
-    light.position.set(0,y,161.5);
-    return light;
-  });
+  // Four task lights stay in the shader when changing rooms.
+  const lamps = Array.from({length:4}, () => new PointLight(0xffffff,0,8));
   // The lift is closed at this landing. Its two doorways otherwise look
   // straight through the clipped shaft and into the sky behind the deck.
   const doors = new Mesh(new BoxGeometry(3.54,3.85,1), new MeshStandardMaterial({color:0x652d24}));
-  scene.add(root, lining.root, display.screens, doors, ambient, key, rim, torch, ...reds);
+  scene.add(root, markings.root, lining.root, display.screens, manifold.screens, doors, ambient, key, rim, torch, ...lamps);
   const pressed = new Set<string>();
   let deck: CarrierDeck;
   let stack = false;
@@ -117,7 +87,7 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
     if (!crew) camera.position.sub(controls.target).multiplyScalar(distance()/old).add(controls.target);
   }
 
-  function show(next: CarrierDeck, view: CarrierView, reset = false) {
+  function show(next: CarrierDeck, view: CarrierView, reset = false, station = 0) {
     size();
     const previous = deck;
     const walk = view === 'walk';
@@ -135,19 +105,52 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
     doors.scale.z = deck.height - slab;
     doors.position.z = deck.z + doors.scale.z/2;
     doors.visible = walk;
-    lining.show(deck,walk,obstacles.get(deck)!);
+    const changeRoom = previous !== deck || Boolean(crew) !== walk;
+    if (changeRoom) {
+      markings.show(deck,walk);
+      lining.show(deck,walk,obstacles.get(deck)!);
+    }
     const bridge = deck.name === 'Bridge';
     const lounge = deck.name === 'R&R lounge';
-    const warm = lounge || deck.name === 'Crew quarters' || deck.name === 'Chow hall';
+    const warm = lounge || deck.name.endsWith('quarters') || deck.name === 'Chow hall';
     display.screens.visible = bridge && !stack;
-    reds.forEach(light => light.visible = bridge && walk);
+    manifold.screens.visible = deck.id === 'D20' && walk;
+    if (lounge && walk && !cinema) {
+      cinema = cinemaScreen();
+      scene.add(cinema);
+    }
+    if (cinema) cinema.visible = lounge && walk;
+    lamps.forEach((light,i) => {
+      const s = i%2 ? 1 : -1;
+      light.visible = walk;
+      light.color.setHex(warm ? 0xffbe81 : 0xb8e0ff);
+      light.intensity = 21;
+      light.distance = 8;
+      light.position.set(s*9,i < 2 ? -8 : 8,deck.z+3.28);
+      if (bridge) {
+        light.position.set(0,s*(i < 2 ? 9.25 : 11.8),i < 2 ? 160.82 : 163.94);
+        light.color.setHex(i < 2 ? 0xff2510 : 0xa2dfff);
+        light.intensity = i < 2 ? 60 : 17;
+        light.distance = i < 2 ? 10 : 6;
+      } else if (lounge && i < 2) {
+        light.position.set(i ? 10 : 7.8,i ? -11 : -5.8,149);
+        light.color.setHex(i ? 0xff9a66 : 0xffbe81);
+      } else if (deck.id === 'D08') {
+        light.position.x = s*8.68;
+        light.color.setHex(i < 2 ? 0x89c7ff : 0x91ffef);
+      }
+    });
     ambient.color.setHex(walk && warm ? 0xffe5d0 : 0xe6eeff);
-    ambient.intensity = walk ? bridge || lounge ? .79 : 1.32 : 2.1;
+    ambient.intensity = walk ? bridge || lounge ? .68 : 1.06 : 2.1;
     key.color.setHex(walk && warm ? 0xffd39e : 0xffefdb);
-    key.intensity = walk ? bridge || lounge ? .65 : 1.38 : 2.7;
-    rim.intensity = walk ? .84 : 1.7;
+    key.castShadow = walk;
+    if (walk && changeRoom) renderer.shadowMap.needsUpdate = true;
+    key.target.position.z = walk ? deck.z : 0;
+    key.position.set(3,-4,7).multiplyScalar(4.2).add(key.target.position);
+    key.intensity = walk ? bridge || lounge ? 1.1 : 2.18 : 2.7;
+    rim.intensity = walk ? .64 : 1.7;
     torch.visible = walk;
-    torch.intensity = bridge ? 4 : lounge ? 6 : 10;
+    torch.intensity = bridge ? 3 : lounge ? 5 : 7;
     controls.enabled = !walk;
     camera.fov = walk ? 75 : 37;
     camera.updateProjectionMatrix();
@@ -155,7 +158,7 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
     drag = undefined;
     then = flight.elapsed;
     if (walk) {
-      ({ crew, yaw, pitch } = enter(deck));
+      ({ crew, yaw, pitch } = enter(deck,station));
       crew.grounded = field(crew.position,crew.velocity).z <= -.5;
     } else {
       crew = undefined;
@@ -249,6 +252,7 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
     previousFrame = now;
     then = flight.elapsed;
     if (display.screens.visible) display.update();
+    if (manifold.screens.visible) manifold.update();
     renderer.render(scene,camera);
   }
 
@@ -261,7 +265,14 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
       listeners.abort();
       controls.dispose();
       section.dispose();
+      key.shadow.dispose();
+      finishes.dispose();
       display.dispose();
+      manifold.dispose();
+      markings.dispose();
+      cinema?.geometry.dispose();
+      cinema?.material.map?.dispose();
+      cinema?.material.dispose();
       lining.dispose();
       doors.geometry.dispose();
       doors.material.dispose();

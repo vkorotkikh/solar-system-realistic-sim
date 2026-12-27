@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { boardingDeck, carrierDecks, carrierInterior } from './carrierDeck';
+import { boardingDeck, carrierDecks, carrierInterior, walkStations } from './carrierDeck';
 
 const { enter, screens } = carrierInterior();
 const coast = () => new Vector3();
@@ -21,6 +21,19 @@ describe('Scirocco boarding', () => {
     expect(crew.position).toEqual(start);
     crew.step(.4,new Vector3(Math.cos(yaw),Math.sin(yaw),0),coast);
     expect(crew.position.distanceTo(start)).toBeGreaterThan(.27);
+  });
+
+  it('keeps every alternate walk entry clear of the surrounding equipment', () => {
+    for (const deck of carrierDecks) {
+      walkStations[deck.id]?.forEach(({name}, i) => {
+        const { crew, yaw } = enter(deck,i);
+        const start = crew.position.clone();
+        crew.step(.1,new Vector3(),coast);
+        expect(crew.position,name).toEqual(start);
+        crew.step(.4,new Vector3(Math.cos(yaw),Math.sin(yaw),0),coast);
+        expect(crew.position.distanceTo(start),name).toBeGreaterThan(.27);
+      });
+    }
   });
 
   it('keeps the crew inside the pressure hull and clear of the lift', () => {

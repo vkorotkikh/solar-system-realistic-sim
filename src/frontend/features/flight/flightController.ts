@@ -125,8 +125,10 @@ export function createFlightController(options: Options) {
   }, () => burn(0));
 
   function showSpecs(ship: FlightVehicle, dryKg = ship.dryMassKg) {
-    const troops = ship.marines ? ` · ${integer.format(ship.marines)} marines` : '';
-    text('flight-spec', `${ship.lengthM} m · ${integer.format(dryKg / 1000)} t dry · ${integer.format(ship.crew.complement)} crew${troops}`);
+    const recon = ship.forceRecon ?? 0;
+    const troops = ship.marines ? ` · ${integer.format(ship.marines - recon)} marines` : '';
+    const detachment = recon ? ` + ${integer.format(recon)} Force Recon` : '';
+    text('flight-spec', `${ship.lengthM} m · ${integer.format(dryKg / 1000)} t dry · ${integer.format(ship.crew.complement)} crew${troops}${detachment}`);
   }
 
   function showVehicle(ship?: FlightVehicle) {
@@ -397,7 +399,7 @@ export function createFlightController(options: Options) {
       : (f.pilot?.target.name ?? 'Mars') + ' reference frame · True scale'));
   }
 
-  async function enter(mode?: string, deckNumber?: number) {
+  async function enter(mode?: string, deckNumber?: number, station?: string) {
     if (!flight || board.hidden || board.disabled || aboard || pending) return;
     board.disabled = true;
     flightError = '';
@@ -417,7 +419,7 @@ export function createFlightController(options: Options) {
           if (bayPanel.hidden && dropPanel.hidden) time.setFlightRate(Number(rate.value));
           else bayInstruments(current);
         }
-      }, mode, deckNumber);
+      }, mode, deckNumber, station);
     } catch (err) {
       if (current !== flight || signal.aborted) return;
       flightError = 'Unable to board. ' + (err instanceof Error ? err.message : 'Try again.');
@@ -509,7 +511,7 @@ export function createFlightController(options: Options) {
     const url = new URL(location.href);
     if (vehicle) url.searchParams.set('flight', vehicle.name.toLowerCase());
     else url.searchParams.delete('flight');
-    for (const key of ['view', 'aboard', 'deck']) url.searchParams.delete(key);
+    for (const key of ['view', 'aboard', 'deck', 'station']) url.searchParams.delete(key);
     history.replaceState(history.state, '', url);
   }
 
@@ -568,7 +570,7 @@ export function createFlightController(options: Options) {
         picker.focus(vehicle);
       }
       const cameraMode = query?.get('view');
-      if (!board.hidden && query?.has('aboard')) void enter(query.get('aboard')!, Number(query.get('deck')));
+      if (!board.hidden && query?.has('aboard')) void enter(query.get('aboard')!, Number(query.get('deck')), query.get('station') ?? undefined);
       else if (vehicle.id === 'scirocco' && (cameraMode === 'dropships' || cameraMode === 'bay')) select('dropships');
       else if (cameraMode === 'bay' || cameraMode === 'aft' || cameraMode === 'map') select(cameraMode);
     } catch (e) {

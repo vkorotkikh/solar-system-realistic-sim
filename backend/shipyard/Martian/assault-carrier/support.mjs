@@ -1,12 +1,11 @@
-import { Mesh, TorusGeometry } from 'three';
-import { block, drum, material } from '../battlecruiser-precursor/forms.mjs';
+import { CatmullRomCurve3, Mesh, TorusGeometry, TubeGeometry, Vector3 } from 'three';
+import { block, drum, loft, material } from '../battlecruiser-precursor/forms.mjs';
 import layout from './layout.json' with { type: 'json' };
 
 const sides = [-1, 1];
 const quarter = Math.PI / 2;
 
-// Share finishes within each batch. Service colours distinguish clean water,
-// breathable air and medical equipment from the ship's orange structure.
+// A small shared palette keeps the trim and pipework batched by finish.
 function finish(name, hex) {
   const paint = material('cream').clone();
   paint.name = name;
@@ -14,9 +13,9 @@ function finish(name, hex) {
   return paint;
 }
 const white = finish('Enamel', 0xdce5e7);
-const teal = finish('Medical and air', 0x2d978e);
 const blue = finish('Water and refrigeration', 0x3978ae);
-const red = finish('Emergency', 0xd33228);
+const amber = finish('Valve identification', 0xffb740);
+const jacket = finish('CO₂ insulation', 0x40888f);
 
 function panel(g, paint, ...dimensions) {
   const mesh = block(g, 'cream', ...dimensions);
@@ -24,233 +23,67 @@ function panel(g, paint, ...dimensions) {
   return mesh;
 }
 
-function hoop(g, paint, x, y, z, radius, tube, upright = false) {
-  const mesh = new Mesh(new TorusGeometry(radius, tube, 8, 32), paint);
+// Extrude a clipped metal face in Y. Local up is deck +Z.
+function fascia(g, paint, x, y, z, w, depth, h, clip) {
+  const section = [-depth/2, depth/2].map(d => [d, 0, 0, w/2, h/2, clip]);
+  const mesh = loft(g, paint, section);
   mesh.position.set(x, y, z);
-  if (upright) mesh.rotation.x = quarter;
-  g.add(mesh);
+  mesh.rotation.x = quarter;
+  return mesh;
 }
 
-// Red cross on the vertical face of a cabinet or counter.
-function aid(g, x, y, z, size) {
-  panel(g, red, x, y, z, size, .035, size / 3);
-  panel(g, red, x, y, z, size / 3, .04, size);
+function pipe(g, paint, r, points) {
+  const path = new CatmullRomCurve3(points.map(p => new Vector3(...p)));
+  g.add(new Mesh(new TubeGeometry(path, points.length * 2, r, 10), paint));
 }
 
-function vitals(g, x, head, face) {
-  block(g, 'black', x, head - face * .34, 139.67, 1, .21, .62);
-  const y = head - face * .45;
-  const trace = [[-.4,0],[-.19,0],[-.12,.17],[-.035,-.13],[.04,.05],[.13,0],[.39,0]];
-  for (let i = 1; i < trace.length; i++) {
-    const [a,b] = trace[i - 1], [c,d] = trace[i];
-    block(g, 'ion', x + (a + c) / 2, y, 139.69 + (b + d) / 2,
-      Math.hypot(c - a, d - b) + .012, .024, .024).rotation.y = Math.atan2(b - d, c - a);
-  }
-  panel(g, teal, x, y, 139.47, .79, .028, .055);
-}
-
-function ward(g, side, face) {
-  // Both headwalls face the same stretcher aisle.
-  const head = 8.2 + face * 4.78;
-  const center = side * 9.6;
-  block(g, 'slate', center, head, 139.15, 13.2, .46, 2.3);
-  panel(g, white, center, head, 140.38, 13.25, .52, .16);
-  panel(g, teal, center, head - face * .24, 139.28, 13.2, .05, .29);
-  for (let i = 0; i < 4; i++) {
-    const x = side * (4.65 + i * 3.3), y = head - face * 1.62;
-    if (i) {
-      panel(g, white, x - side * 1.65, head - face * 1.59, 138.96, .09, 2.72, 1.84);
-      panel(g, teal, x - side * 1.65, head - face * 1.59, 139.92, .105, 2.72, .08);
-    }
-    // Lift column, mattress, bolsters and two safety rails.
-    block(g, 'steel', x, y, 138.37, .72, 1.38, .67);
-    panel(g, white, x, y, 138.77, 1.15, 2.31, .18);
-    panel(g, teal, x, y, 138.94, 1.04, 2.19, .16);
-    panel(g, white, x, y + face * .76, 139.09, .81, .48, .16).rotation.x = face * .16;
-    for (const s of sides) block(g, 'edge', x + s * .55, y, 139, .08, 1.44, .34);
-
-    vitals(g, x + side * .8, head, face);
-    block(g, 'lamp', x, head - face * .25, 140.17, 2.4, .08, .07);
-  }
-}
-
-function infirmary(g) {
+function container(g, x, y, z, face, row, level) {
+  // Twist-lock corners carry the stack load past the removable cargo door.
+  const front = y - face * 1.49, trim = level ? 'plate' : 'cream';
+  fascia(g, 'steel', x, y, z, 3.12, 2.94, .92, .13);
+  fascia(g, 'black', x, front, z, 2.92, .08, .8, .12);
+  fascia(g, trim, x, front - face*.05, z, 2.56, .06, .63, .08);
   for (const side of sides) {
-    const x = side * 9.6;
-    block(g, 'plate', x, 8.2, 138.03, 13.4, 11.3, .06);
-    for (const face of sides) {
-      ward(g, side, face);
-      panel(g, white, x, 8.2 + face * 1.68, 138.073, 13.4, .1, .026);
+    for (const end of sides) {
+      block(g, 'edge', x + side*1.41, y + end*1.35, z, .21, .26, .98);
+      block(g, 'black', x + side*1.41, y + end*1.485, z, .11, .02, .23);
     }
-    // A large deck marking is visible between the beds from above.
-    panel(g, white, x, 8.2, 138.077, 2.58, 2.58, .034);
-    panel(g, red, x, 8.2, 138.105, 1.92, .64, .022);
-    panel(g, red, x, 8.2, 138.11, .64, 1.92, .032);
-
-    // Open triage desk and instrument cart beside the scanner.
-    block(g, 'slate', x, -4.25, 138.52, 5.1, 1.27, 1.04);
-    panel(g, white, x, -4.25, 139.08, 5.32, 1.47, .12);
-    for (const s of sides) {
-      panel(g, white, x, -4.25 + s * .64, 138.6, 4.9, .07, .83);
-      aid(g, x, -4.25 + s * .685, 138.6, .68);
-      block(g, 'black', x + s * 1.56, -4.25, 139.42, 1.16, .18, .64);
-      panel(g, teal, x + s * 1.56, -4.15, 139.45, 1.02, .03, .45);
-    }
-    const cart = side * 6;
-    panel(g, white, cart, -9.58, 138.55, 1.34, .91, 1.1);
-    for (const h of [.27,.6,.93]) block(g, 'steel', cart, -9.11, 138 + h, .97, .06, .06);
-    block(g, 'edge', cart, -9.58, 139.14, 1.46, 1.01, .1);
-    panel(g, red, cart, -9.58, 139.35, .74, .53, .32);
-    block(g, 'cream', cart, -9.58, 139.52, .11, .55, .04);
-
-    // Imaging gantry and a narrow sliding bed extending out of the bore.
-    block(g, 'slate', x, -10.47, 138.045, 4.55, 6.52, .09);
-    panel(g, teal, x, -11.46, 138.45, 3.53, 1.32, .8);
-    hoop(g, white, x, -11.46, 139.72, 1.21, .39, true);
-    hoop(g, teal, x, -11.12, 139.72, 1.22, .115, true);
-    hoop(g, material('lamp'), x, -11.22, 139.72, .91, .055, true);
-    block(g, 'steel', x, -9.16, 138.56, .67, 1.97, .98);
-    panel(g, white, x, -9.83, 139.12, .94, 4.1, .16);
-    panel(g, teal, x, -9.83, 139.25, .84, 3.94, .1);
-
-    // Swing-arm examination lamp parked just beyond the sliding bed.
-    const lamp = x + side * .82;
-    drum(g, 'steel', lamp + side * 1.54, -8.91, 141.35, .13, .79, 12);
-    panel(g, white, lamp + side * .77, -8.91, 140.96, 1.78, .24, .16);
-    drum(g, 'steel', lamp, -8.91, 140.75, .14, .42, 12);
-    drum(g, 'cream', lamp, -8.91, 140.51, .61, .21, 16, .29).material = white;
-    drum(g, 'lamp', lamp, -8.91, 140.39, .53, .05, 16);
-
-    // Medical stores sit aft of the open pod approach.
-    for (const offset of [13.2,15.4,17.6]) {
-      const rack = side * offset;
-      panel(g, white, rack, -13.16, 139.42, 2.08, 2, 2.84);
-      panel(g, teal, rack, -12.14, 140.42, 2.09, .08, .24);
-      aid(g, rack, -12.14, 139.54, .82);
-      block(g, 'steel', rack, -12.09, 138.63, 1.75, .18, .08);
+    block(g, row % 2 ? 'oxide' : 'edge', x + side*1.04, y, z, .14, 3.12, .96);
+    block(g, 'slate', x + side*1.04, front - face*.09, z, .21, .06, .22);
+    block(g, 'edge', x + side*1.04, front - face*.13, z, .12, .04, .14);
+    for (let r=0; r<3; r++) {
+      block(g, 'steel', x + side*(.5 + .14*r), front-face*.09, z, .07, .027, .47);
     }
   }
-}
-
-// Banks of air handlers draw through serviceable fans. The neighbouring
-// water plant has two stages of pressure vessels with common headers.
-function treatment(g) {
-  for (const side of sides) {
-    const x = side * 9.75;
-    block(g, 'slate', x, 11.62, 134.06, 13.4, 4.95, .12);
-    panel(g, side > 0 ? blue : teal, x, 9.27, 134.14, 13.4, .19, .04);
-    for (const h of [.56, 2.66]) {
-      drum(g, 'edge', x, 13.55, 134 + h, .23, 12.2, 12).rotation.y = quarter;
-    }
-    for (const u of [5.25,9.75,14.25]) {
-      const a = side * u;
-      if (side < 0) {
-        block(g, 'plate', a, 11.78, 135.66, 4.02, 3.16, 3.08);
-        panel(g, teal, a, 11.78, 137.23, 4.05, 3.21, .12);
-        drum(g, 'black', a, 10.15, 135.65, 1.27, .14, 24).rotation.x = quarter;
-        hoop(g, teal, a, 10.06, 135.65, 1.22, .09, true);
-        for (let blade = 0; blade < 4; blade++) {
-          block(g, 'edge', a, 10.03, 135.65, 2.22, .12, .25).rotation.y = blade * Math.PI / 4;
-        }
-        drum(g, 'steel', a, 9.97, 135.65, .36, .21, 12).rotation.x = quarter;
-        for (const t of [-1,0,1]) block(g, 'slate', a, 11.78 + t * .74, 137.31, 3.32, .33, .07);
-      } else {
-        drum(g, 'steel', a, 11.56, 134.33, 1.53, .42, 16);
-        drum(g, 'edge', a, 11.56, 135.68, 1.28, 2.32, 24);
-        drum(g, 'edge', a, 11.56, 137.03, 1.28, .38, 24, .75);
-        for (const h of [.74, 2.61]) {
-          drum(g, 'plate', a, 11.56, 134 + h, 1.32, .31, 24).material = blue;
-          drum(g, 'steel', a, 13.04, 134 + h, .16, 1.07, 10).rotation.x = quarter;
-        }
-        drum(g, 'black', a, 11.56, 137.25, .62, .1, 16);
-        drum(g, 'plate', a, 11.56, 137.35, .48, .15, 16).material = blue;
-        block(g, 'slate', a, 10.25, 135.62, .53, .16, 1.27);
-        block(g, 'ion', a, 10.16, 135.54, .17, .04, .83);
-      }
-    }
-  }
-
-  // Exchange cartridges in low frames clear of the fan intakes.
-  for (const side of sides) for (const u of [6.5, 13]) {
-    const x = side * u;
-    block(g, 'steel', x, 5.4, 134.17, 4.83, 1.82, .34);
-    for (const dx of [-1.48,0,1.48]) {
-      drum(g, 'plate', x + dx, 5.4, 135.24, .6, 1.82, 12).material = side > 0 ? blue : teal;
-      for (const h of [.54,1.94]) drum(g, 'edge', x + dx, 5.4, 134 + h, .64, .16, 12);
-      drum(g, 'steel', x + dx, 5.4, 136.31, .22, .35, 10);
-    }
-    drum(g, 'edge', x, 5.4, 136.51, .17, 4.32, 10).rotation.y = quarter;
-  }
-}
-
-function laundry(g) {
-  // Stacked drums against the ventral wall, folding tables and linen carts.
-  for (let i = 0; i < 8; i++) {
-    const x = 4 + 1.95 * i;
-    panel(g, white, x, -13.08, 135.58, 1.87, 2.14, 3.16);
-    for (const h of [.76, 2.27]) {
-      drum(g, 'steel', x, -11.98, 134 + h, .61, .16, 20).rotation.x = quarter;
-      drum(g, 'black', x, -11.88, 134 + h, .49, .08, 20).rotation.x = quarter;
-      block(g, 'edge', x + .48, -11.78, 134 + h, .12, .16, .4);
-      block(g, 'slate', x, -11.98, 134.68 + h, 1.74, .09, .16);
-      block(g, 'ion', x - .43, -11.92, 134.68 + h, .49, .04, .08);
-    }
-    panel(g, blue, x, -13.08, 137.19, 1.88, 2.16, .09);
-  }
-  for (const x of [6,12.6]) {
-    block(g, 'plate', x, -6, 134.5, 4.46, 1.43, 1);
-    panel(g, white, x, -6, 135.04, 4.7, 1.62, .14);
-    for (const s of sides) {
-      for (let i = 0; i < (s < 0 ? 3 : 5); i++) {
-        panel(g, i % 2 ? white : blue, x + s * 1.36, -6, 135.17 + i * .12, 1.03, .78, .12);
-      }
-    }
-    block(g, 'black', x + 1, -8.72, 134.2, 1.21, .91, .4);
-    block(g, 'edge', x + 1, -8.72, 134.71, 1.53, 1.13, .81);
-    block(g, 'slate', x + 1, -8.72, 135.13, 1.32, .92, .045);
-  }
-}
-
-function washrooms(g) {
-  // Stagger the entrances behind a privacy wall with basins on its wet side.
-  block(g, 'slate', -10.7, -9.24, 134.04, 15.6, 10.24, .08);
-  block(g, 'plate', -9.28, -4.19, 135.62, 12.7, .21, 3.24);
-  panel(g, blue, -9.28, -4.19, 136.62, 12.78, .26, .34);
-  panel(g, white, -9.28, -4.85, 134.96, 11.9, 1.21, .17);
-  for (let i = 0; i < 6; i++) {
-    const x = -4.28 - 2 * i;
-    panel(g, white, x, -4.26, 135.85, 1.78, .22, 1.23);
-    block(g, 'edge', x, -4.39, 135.85, 1.61, .06, 1.09);
-    block(g, 'lamp', x, -4.43, 136.34, 1.6, .05, .07);
-    block(g, 'steel', x, -4.85, 134.53, 1.76, 1.01, .9);
-    drum(g, 'slate', x, -4.96, 135.06, .38, .05, 16);
-    block(g, 'edge', x, -4.49, 135.18, .09, .1, .31);
-    block(g, 'edge', x, -4.62, 135.32, .09, .34, .08);
-  }
-  for (let i = 0; i <= 7; i++) {
-    const wall = -3 - i * 2.16;
-    panel(g, white, wall, -12.22, 135.45, .12, 4.22, 2.83);
-    if (i === 7) break;
-    const x = wall - 1.08;
-    panel(g, blue, x, -14.25, 135.47, 2.04, .16, 2.8);
-    panel(g, teal, x + .48, -10.19, 135.43, 1.1, .13, 2.54);
-    block(g, 'edge', x, -10.1, 135.33, .07, .12, .47);
-    if (i < 4) {
-      block(g, 'edge', x, -13.75, 136.41, .09, .9, .09);
-      drum(g, 'edge', x, -13.39, 136.32, .31, .12, 12);
-      drum(g, 'edge', x, -13.39, 134.1, .21, .06, 12);
-      block(g, 'steel', x, -14.09, 135.22, .53, .2, .17);
-    } else {
-      panel(g, white, x, -13.87, 134.69, .95, .61, 1.23);
-      drum(g, 'cream', x, -13.26, 134.37, .28, .58, 12, .42).material = white;
-      drum(g, 'slate', x, -13.26, 134.67, .29, .045, 12);
-    }
-  }
+  block(g, 'black', x, front-face*.09, z, .66, .065, .31);
+  block(g, 'cream', x, front-face*.13, z, .46, .025, .16);
+  for (let r=0; r<8; r++) block(g, 'slate', x-.19+.042*r, front-face*.145, z, r % 3 ? .024 : .012, .012, .12);
+  block(g, level ? 'hot' : 'ion', x+.26, front-face*.13, z+.08, .034, .03, .055);
 }
 
 function freight(g) {
   for (const side of sides) {
     const center = side * 9.65;
+    // The outboard bulkhead carries spare cargo restraints and a roller stop.
+    const wall = side * 19.38;
+    block(g, 'slate', wall, -8, 91.86, .54, 6.32, 3.72);
+    block(g, 'black', wall-side*.29, -8, 91.65, .16, 3.73, 3.22);
+    for (let i=0; i<9; i++) {
+      block(g, 'plate', wall-side*.4, -8, 90.46+i*.278, .14, 3.22, .245);
+    }
+    block(g, 'oxide', wall-side*.48, -8, 91.67, .13, .56, 2.78);
+    block(g, 'lamp', wall-side*.47, -8, 93.21, .16, 3.17, .078);
+    for (const s of sides) {
+      block(g, 'black', wall-side*.49, -8+s*2.34, 91.51, .53, .86, 2.91);
+      for (let i=0; i<5; i++) {
+        const z=90.42+.52*i;
+        block(g, 'steel', wall-side*.77, -8+s*2.34, z, .27, .73, .45);
+        block(g, 'edge', wall-side*.92, -8+s*2.34, z, .08, .37, .074);
+      }
+      block(g, 'steel', wall-side*.64, -8+s*.83, 90.43, .46, .69, .86);
+      drum(g, 'black', wall-side*.98, -8+s*.83, 90.53, .27, .35, 12).rotation.y=quarter;
+      panel(g, amber, wall-side*1.16, -8+s*.83, 90.53, .05, .36, .066);
+    }
     block(g, 'slate', center, -8.2, 90.035, 13.7, 11.37, .07);
     for (const y of [-6.54,-9.44]) {
       block(g, 'oxide', center, y, 90.09, 13.7, .17, .04);
@@ -258,8 +91,36 @@ function freight(g) {
       block(g, 'steel', center, y, 93.52, 13.7, .22, .43);
       block(g, 'edge', center, y, 93.31, 13.7, .38, .09);
     }
+    // Removable tread plates give a secure footing between the roller tracks.
+    for (let i=0; i<14; i++) {
+      const x = side * (3.28 + i * .98);
+      block(g, 'black', x, -8, 90.085, .94, 1.13, .04);
+      for (let k=-2; k<=2; k++) {
+        block(g, 'steel', x+k*.17, -8, 90.112, .086, .9, .019);
+      }
+    }
+    // Recessed cargo rollers and inset low light along the transfer aisle.
+    for (const s of sides) {
+      block(g, 'black', center, -8+s*.8, 90.077, 13.66, .38, .038);
+      for (let i=0; i<28; i++) {
+        const x = side*(3.06+i*.49);
+        drum(g, 'edge', x, -8+s*.8, 90.095, .045, .31, 8).rotation.x=quarter;
+        if (i%3 === 0) block(g, 'ion', x, -8+s*1.28, 90.094, .35, .043, .03);
+      }
+      block(g, 'black', center, -8+s*1.12, 93.64, 13.7, .24, .19);
+      for (let i=0; i<5; i++) {
+        block(g, 'lamp', side*(4.52+2.56*i), -8+s*1.12, 93.53, 2.34, .1, .025);
+      }
+    }
     const crane = side * (side > 0 ? 12 : 6);
     block(g, 'oxide', crane, -8, 93.1, 1.32, 3.38, .34);
+    for (const s of sides) {
+      block(g, 'steel', crane+s*.52, -8, 92.93, .18, 3.27, .16);
+      for (const k of sides) {
+        block(g, 'edge', crane+s*.34, -8+k*1.39, 92.74, .19, .28, .49);
+        block(g, 'black', crane+s*.34, -8+k*1.27, 92.53, .22, .39, .12);
+      }
+    }
     block(g, 'black', crane, -8, 92.84, .88, .9, .22);
     block(g, 'hot', crane, -8, 92.71, .52, .26, .06);
     for (const face of sides) {
@@ -269,14 +130,7 @@ function freight(g) {
         const count = 1 + ((i + (face === side ? 1 : 0)) % 3);
         for (let j = 0; j < count; j++) {
           const z = 90.56 + .98 * j;
-          block(g, 'plate', x, y, z, 3.13, 2.96, .92);
-          block(g, 'black', x, y - face * 1.49, z, 2.87, .04, .73);
-          block(g, j ? 'steel' : 'cream', x, y - face * 1.52, z, 2.56, .04, .55);
-          for (const s of sides) {
-            block(g, i % 2 ? 'oxide' : 'edge', x + s * 1.02, y, z, .19, 3.13, .98);
-          }
-          block(g, 'slate', x, y - face * 1.56, z, .66, .08, .21);
-          block(g, 'cream', x, y - face * 1.61, z, .41, .025, .1);
+          container(g, x, y, z, face, i, j);
         }
       }
     }
@@ -292,6 +146,11 @@ function coldStores(g) {
       panel(g, white, x, y, 91.65, 2.5, 3.31, 3.12);
       block(g, 'black', x, y - 1.66, 91.48, 2.32, .11, 2.46);
       panel(g, blue, x, y - 1.74, 91.48, 2.18, .12, 2.32);
+      for (const s of sides) {
+        block(g, 'steel', x-.98, y-1.81, 91.47+s*.78, .26, .12, .19);
+        block(g, 'slate', x, y+s*.95, 90.29, 2.48, .14, .18);
+      }
+      for (let n=0; n<4; n++) block(g, 'black', x, y-1.66, 92.8+n*.084, 2.06, .08, .042);
       block(g, 'edge', x + .81, y - 1.89, 91.41, .12, .23, .84);
       block(g, 'ion', x, y - 1.69, 92.93, 1.85, .09, .09);
       for (let j = 0; j < 3; j++) {
@@ -326,6 +185,11 @@ function workshop(g) {
     block(g, 'slate', x, 6.21, 90.52, 4.6, 3.13, 1.04);
     for (let j = -2; j <= 2; j++) block(g, 'edge', x, 6.21 + .52 * j, 91.1, 4.27, .37, .12);
     for (const s of sides) {
+      for (const t of [-1.3,1.3]) {
+        drum(g,'steel',x+s*1.79,6.21+t,91.1,.11,.45,12);
+        drum(g,'edge',x+s*1.79,6.21+t,91.34,.18,.05,12);
+      }
+      drum(g,'edge',x+s*1.72,6.21,92,.074,1.7,12);
       block(g, 'plate', x + s * 2.08, 6.21, 92, .38, .94, 2.05);
       block(g, 'oxide', x + s * 2.08, 6.21, 92.34, .43, 1, .34);
     }
@@ -337,82 +201,277 @@ function workshop(g) {
   }
 }
 
-function telemetry(g, x, y) {
-  const face = Math.sign(y);
-  block(g, 'slate', x, y, 86.52, 2.37, 1.52, 1.04);
-  block(g, 'edge', x, y, 87.06, 2.55, 1.65, .14);
-  block(g, 'black', x, y - face * .4, 87.14, 2.27, .59, .06);
-  block(g, 'plate', x, y + face * .41, 87.8, 2.54, .43, 1.42);
-  block(g, 'black', x, y + face * .18, 87.8, 2.31, .1, 1.21);
-  for (const [i, level] of [.66,.43,.91,.73,.49,.36].entries()) {
-    const a = x - .9 + i * .36;
-    block(g, i < 4 ? 'ion' : 'hot', a, y + face * .11, 87.34 + level / 2, .22, .05, level);
-    block(g, i < 4 ? 'edge' : 'oxide', a, y - face * .41, 87.19, .24, .27, .06);
+// Engineering is a control room and a set of feed skids. The single reactor
+// is at the 30 m station in the central thrust frame, outside this room.
+function propulsionControl(g) {
+  // A single wide panel spans the console. Live telemetry overlays the
+  // recessed dark face in the walk view. The aft service aisle stays clear.
+  fascia(g, 'slate', 0, 10.56, 87.82, 7.7, .83, 3.64, .39);
+  fascia(g, 'edge', 0, 10.12, 88.18, 7.13, .12, 2.39, .15);
+  fascia(g, 'black', 0, 10.055, 88.18, 6.96, .11, 2.28, .1);
+  block(g, 'steel', 0, 10.22, 89.52, 6.87, .88, .27);
+  block(g, 'lamp', 0, 9.76, 89.48, 5.69, .06, .075);
+  for (const side of sides) {
+    const x=side*1.76;
+    // Hinged underfloor access to the console harness.
+    block(g,'slate',x,8.35,86.04,3.43,3.45,.08);
+    block(g,'edge',x,6.79,86.081,3.19,.051,.015);
+    for (const s of sides) {
+      block(g,'black',x+s*1.05,7.68,86.082,.69,1.37,.017);
+      for (let i=0; i<12; i++) {
+        block(g,'steel',x+s*1.05,7.12+i*.1,86.096,.57,.055,.016);
+      }
+    }
+    for (const h of [86.49,87.65,88.86]) {
+      fascia(g, 'plate', 3.72*side, 10.13, h+.09, .37, .33, 1.1, .088);
+      block(g, 'oxide', 3.72*side, 9.95, h+.09, .21, .065, .69);
+    }
+    // Recessed knee well and angled input shelf beneath each half of the display.
+    for (const s of sides) {
+      block(g, 'slate', x+s*1.37, 9.67, 86.48, .38, 1.4, .96);
+      fascia(g, 'plate', x+s*1.37, 8.94, 86.46, .32, .09, .8, .05);
+      for (let i=0; i<6; i++) block(g, 'black', x+s*1.37, 8.89, 86.28+i*.056, .24, .03, .023);
+    }
+    block(g, 'black', x, 9.45, 86.95, 3.43, 1.24, .22);
+    block(g, 'edge', x, 8.84, 86.96, 3.44, .09, .14);
+    block(g, 'oxide', x, 8.78, 86.96, 2.85, .04, .046);
+    block(g, 'plate', x, 9.54, 87.09, 3.14, .85, .07).rotation.x=.14;
+    for (const s of sides) {
+      block(g, 'black', x+s*.58, 9.56, 87.145, 1.01, .64, .04).rotation.x=.14;
+      for (let i=0; i<6; i++) {
+        const xx=x+s*(.19+i*.151);
+        const yy=9.49+.16*Math.sin(i*2+side);
+        block(g,'edge',xx,9.53,87.173,.033,.51,.012).rotation.x=.14;
+        block(g, i%3 ? 'plate' : 'hot', xx, yy, 87.2+(yy-9.53)*.14, .108, .104, .068);
+        block(g,'ion',xx,9.78,87.216,.078,.022,.014);
+      }
+      for (let i=0; i<3; i++) {
+        drum(g, i === 2 ? 'oxide' : 'steel', x+s*1.31, 9.3+i*.22, 87.16+i*.033, .079, .14, 12);
+        block(g,'cream',x+s*1.31,9.26+i*.22,87.235+i*.033,.022,.047,.009);
+      }
+    }
+    // Braced pedestal seats with a captive foot bar and split shoulder pads.
+    drum(g, 'slate', x, 8.05, 86.1, .51, .2, 12, .35);
+    drum(g, 'edge', x, 8.05, 86.35, .13, .47, 12);
+    fascia(g, 'steel', x, 8.05, 86.58, .91, .85, .19, .065);
+    fascia(g, 'black', x, 8.05, 86.72, .84, .78, .18, .072);
+    fascia(g, 'plate', x, 7.64, 87.02, .83, .15, .92, .15).rotation.x += .12;
+    fascia(g, 'black', x, 7.54, 87.11, .59, .13, .53, .085).rotation.x += .12;
+    block(g,'oxide',x,7.46,87.12,.44,.045,.081).rotation.x=.12;
+    for (let i=0; i<4; i++) {
+      block(g,'steel',x,7.482-.007*i,86.948+.043*i,.35,.045,.022);
+    }
+    for (const s of sides) {
+      block(g,'edge',x+s*.324,7.55,87.01,.042,.068,.61).rotation.x=.12;
+      drum(g,'black',x+s*.419,7.66,86.68,.093,.086,12).rotation.y=quarter;
+      drum(g,'edge',x+s*.463,7.66,86.68,.054,.026,8).rotation.y=quarter;
+      block(g, 'steel', x+s*.42, 7.96, 86.8, .097, .12, .47);
+      block(g, 'black', x+s*.42, 8, 87.05, .14, .59, .09);
+      block(g, 'steel', x+s*.3, 8.38, 86.34, .075, .075, .36);
+    }
+    drum(g, 'edge', x, 8.38, 86.18, .047, .69, 10).rotation.y=quarter;
+  }
+}
+
+// Pressure indication at the valve itself still works if the board is dark.
+function isolationValve(g, x, y, face, z) {
+  function shaft(finish, offset, r, depth) {
+    drum(g,finish,x,y-face*offset,z,r,depth,16).rotation.x=quarter;
+  }
+  shaft('black', .23, .221, .28);
+  shaft('edge', .42, .147, .22);
+  shaft('steel', .55, .079, .15);
+  const wheel = new Mesh(new TorusGeometry(.29,.036,6,24), material('oxide'));
+  wheel.position.set(x,y-face*.62,z);
+  wheel.rotation.x=quarter;
+  g.add(wheel);
+  for (let i=0; i<3; i++) {
+    block(g,'oxide',x,y-face*.62,z,.57,.044,.038).rotation.y=i*Math.PI/3;
+  }
+  shaft('edge', .64, .081, .08);
+  drum(g,'steel',x,y,z+.36,.048,.35,10);
+  z+=.66;
+  shaft('slate',.083,.213,.23);
+  shaft('edge',.21,.191,.054);
+  shaft('cream',.244,.166,.021);
+  for (let i=-4; i<=4; i++) {
+    const a=i*Math.PI/6;
+    block(g,i===4?'oxide':'black',x+.136*Math.sin(a),y-.26*face,z+.136*Math.cos(a),
+      .014,.013,.036).rotation.y=a;
+  }
+  block(g,'oxide',x+.04,y-face*.275,z+.047,.015,.024,.158).rotation.y=.7;
+}
+
+// Each CO₂ vessel is below the deck on its own axis. Distinct jacketed
+// supply and smaller return paths run through the pumps to the outer risers.
+function manifold(g, x, y) {
+  const side=Math.sign(x), face=Math.sign(y);
+  const valveY=y;
+  block(g, 'slate', side*9.61, y, 86.066, 10.46, 2.52, .132);
+  // The inboard service frame carries the gauge cluster, nameplate and manual isolation.
+  for (const end of [4.42,7.48]) {
+    block(g, 'black', side*end, y, 87.62, .24, 1.04, 3.24);
+    block(g, 'edge', side*end, y-face*.55, 87.66, .16, .091, 3.06);
+    for (const h of [86.26,88.19,89.05]) block(g, 'oxide', side*end, y-face*.58, h, .24, .12, .23);
+  }
+  // The skid's inboard edge doubles as a zero-g handhold in the cross aisle.
+  const rim=side*4.29;
+  block(g, 'steel', rim, y, 87.64, .068, .93, 2.99);
+  for (const z of [86.79,88.51]) {
+    block(g, 'black', rim-side*.04, y, z, .041, .71, .78);
+    for (let i=-3; i<=3; i++) block(g, 'plate', rim-side*.073, y, z+i*.09, .048, .66, .036);
+  }
+  for (const z of [87.28,88.02]) block(g,'edge',rim-side*.1,y,z,.21,.095,.096);
+  drum(g,'oxide',rim-side*.19,y,87.65,.045,.82,10);
+  fascia(g, 'plate', side*5.95, y+face*.4, 87.65, 3.05, .35, 3.09, .17);
+  fascia(g, 'black', side*5.95, y+face*.205, 87.68, 2.8, .08, 2.81, .12);
+  for (const z of [86.36,87.03]) {
+    drum(g, 'edge', side*6.8, valveY, z, .114, 4.6, 12).rotation.y=quarter;
+    for (const xx of [4.95,6.31,7.27,8.08]) {
+      drum(g,'slate',side*xx,valveY,z,.157,.14,12).rotation.y=quarter;
+    }
+  }
+  for (const xx of [5.36,6.54]) {
+    drum(g, 'steel', side*xx, valveY, 86.82, .154, 1.21, 12);
+    drum(g, 'edge', side*xx, valveY, 87.19, .249, .38, 10);
+    isolationValve(g, side*xx, valveY, face, 87.19);
+    for (const h of [86.48,86.88]) drum(g,'oxide',side*xx,valveY,h,.17,.084,12);
+  }
+  fascia(g, 'edge', side*5.95, face*7.83, 88.55, 2.88, .49, .62, .07);
+  fascia(g, 'black', side*5.95, face*7.58, 88.55, 2.79, .095, .55, .042);
+  block(g, 'lamp', side*5.95, face*7.74, 88.21, 2.51, .11, .036);
+  // Tank penetrations and quick-disconnect flanges.
+  for (const [dy,h,r] of [[0,87.2,.29],[.68,88.52,.18]]) {
+    const line=y+face*dy;
+    drum(g,'black',x,line,86.2,r+.13,.29,16);
+    drum(g,'steel',x,line,(h+86.19)/2,r,h-86.19,16).material=jacket;
+    drum(g,'edge',x,line,h,r+.04,.4,12);
+    for (const offset of [.49,h-86.35]) drum(g,'edge',x,line,86+offset,r+.05,.094,16);
+    const end=side*14.31;
+    drum(g,'steel',side*11.69,line,h,r,5.38,16).rotation.y=quarter;
+    for (const xx of [9.51,10.09,13.09,13.59]) {
+      drum(g,'slate',side*xx,line,h,r+.057,.126,16).rotation.y=quarter;
+      drum(g,'edge',side*(xx+.058),line,h,r+.065,.054,16).rotation.y=quarter;
+    }
+    drum(g,'steel',end,line,(h+86.13)/2,r,h-86.13,16);
+    drum(g,'edge',end,line,h,r+.038,.38,12);
+    drum(g,'black',end,line,86.21,r+.11,.32,16);
+    drum(g,'oxide',end,line,86.61,r+.015,.2,16);
+  }
+  // Radial pump and motor ribs. Cables stay within the protected equipment bay.
+  drum(g,'plate',side*11.66,y,87.2,.54,2.44,16).rotation.y=quarter;
+  for (let i=0; i<10; i++) {
+    drum(g,i===1?'oxide':'edge',side*(10.68+.214*i),y,87.2,.602,.083,16).rotation.y=quarter;
+  }
+  for (const xx of [10.72,12.6]) {
+    block(g,'steel',side*xx,y,86.43,.33,.94,.65);
+    block(g,'edge',side*xx,y,86.23,.66,1.14,.18);
+  }
+  for (const offset of [0,.12]) {
+    pipe(g, material('black'),.051,[
+      [side*(11.45+offset),y,87.72], [side*(11.45+offset),y,88.06],
+      [side*10.27, y-face*(.55+offset), 88.17], [side*8.95,y-face*(.65+offset),88.85],
+      [side*7.46,y,89.08],
+    ]);
+  }
+  block(g,'black',side*9.68,y,89.29,10.82,1.65,.23);
+  block(g,'lamp',side*9.65,y-face*.74,89.15,10.5,.085,.048);
+  // Protective guard with a gap for the two manual shutoffs.
+  for (const yy of [y-face*1.24,y+face*1.24]) {
+    for (const xx of [8.14,11.34,14.54]) drum(g,'steel',side*xx,yy,86.56,.061,1.09,10);
+    for (const z of [86.58,87.08]) drum(g,'edge',side*11.34,yy,z,.053,6.43,10).rotation.y=quarter;
+    for (const xx of [8.35,11.34,14.33]) drum(g,'oxide',side*xx,yy,87.08,.059,.46,10).rotation.y=quarter;
+  }
+}
+
+function switchgear(g, x, face) {
+  const at = offset => face*(12.2+offset);
+  fascia(g,'slate',x,at(1.11),87.78,2.75,2.17,3.56,.18);
+  fascia(g,'black',x,at(.019),87.82,2.55,.096,3.19,.16);
+  for (const sign of sides) {
+    const a=x+sign*.62;
+    fascia(g,'plate',a,at(-.055),87.82,1.15,.12,2.98,.084);
+    block(g,'black',a,at(-.13),87.91,.97,.047,1.82);
+    for (let i=0; i<6; i++) {
+      const z=87.17+i*.29;
+      block(g,'steel',a,at(-.17),z,.91,.08,.26);
+      block(g,'edge',a+sign*.2,at(-.24),z,.22,.093,.056);
+      block(g,i === 0 ? 'hot' : 'ion',a-sign*.28,at(-.22),z,.066,.025,.044);
+    }
+    for (let i=0; i<4; i++) block(g,'black',a,at(-.126),86.47+i*.09,.8,.045,.037);
+    block(g,'edge',a,at(-.14),89.06,.74,.04,.16);
   }
 }
 
 function engineering(g) {
-  // Sealed risers on the tank axes. All fittings start at the D20 walking
-  // surface. The actual CO₂ vessels are separate solids behind the end cap.
-  for (const [x, y] of layout.tankAxes) {
-    const side = Math.sign(x), face = Math.sign(y);
-    drum(g, 'slate', x, y, 86.0625, 3.28, .125, 32);
-    hoop(g, material('oxide'), x, y, 86.13, 3, .054);
-    drum(g, 'steel', x, y, 86.35, 2.32, .48, 24);
-    drum(g, 'edge', x, y, 86.63, 2.42, .16, 24);
-    for (let i = 0; i < 12; i++) {
-      const angle = Math.PI / 6 * i;
-      drum(g, 'slate', x + 2.13 * Math.cos(angle), y + 2.13 * Math.sin(angle), 86.78, .128, .16, 6);
+  propulsionControl(g);
+  for (const [x,y] of layout.tankAxes) manifold(g,x,y);
+  for (const face of sides) for (const side of sides) {
+    for (const offset of [5.73,8.53,11.33,14.13]) switchgear(g,side*offset,face);
+    // Conduits at the overhead visibly link each skid with the switchgear.
+    // Route in pairs to leave open headroom over the central access path.
+    for (const sign of sides) {
+      const x = side*(8.95+sign*.22);
+      drum(g,sign>0?'oxide':'steel',x,10.12*face,89.51,.138,5.78,10).rotation.x=quarter;
+      for (const d of [7.4,8.6,9.8,11,12.2]) drum(g,'edge',x,d*face,89.51,.165,.12,10).rotation.x=quarter;
     }
-    drum(g, 'plate', x, y, 87.11, 1.86, .83, 24, 1.61).material = blue;
-    drum(g, 'steel', x, y, 87.6, 1.67, .23, 24);
-    drum(g, 'edge', x, y, 87.88, 1.47, .37, 24, .86);
-    drum(g, 'black', x, y, 88.12, .67, .24, 16);
-    // Orange handwheel on top and an aisle-facing pressure gauge.
-    hoop(g, material('oxide'), x, y, 88.29, 1.23, .117);
-    for (let i = 0; i < 3; i++) {
-      block(g, 'oxide', x, y, 88.29, 2.41, .13, .11, i * Math.PI / 3);
-    }
-    drum(g, 'edge', x, y, 88.35, .34, .28, 8);
-    const front = y - face * 1.76;
-    drum(g, 'black', x, front, 87.26, .46, .35, 20).rotation.x = quarter;
-    drum(g, 'cream', x, front - face * .19, 87.26, .39, .04, 20).rotation.x = quarter;
-    block(g, 'oxide', x + .08, front - face * .22, 87.36, .07, .04, .39).rotation.y = .65;
-    telemetry(g, side * 4.43, y + face * 1.7);
-
-    // Feed and return run separately to the outboard isolation valves.
-    for (const s of sides) {
-      const line = y + s * .96, end = side * 14.55;
-      const paint = s > 0 ? 'oxide' : 'edge';
-      drum(g, paint, side * 12.25, line, 87.17, .34, 4.63, 14).rotation.y = quarter;
-      for (const a of [11.32,13.58]) {
-        drum(g, 'steel', side * a, line, 87.17, .46, .27, 14).rotation.y = quarter;
+    block(g,'black',side*9.65,face*4.21,89.6,12.58,.49,.24);
+    for (const i of [0,1,2,3]) {
+      const x=side*(5.02+3.07*i);
+      block(g,'lamp',x,face*4.21,89.46,2.64,.19,.05);
+      block(g,'plate',x,face*4.21,86.028,2.99,1.37,.048);
+      for (const sign of sides) {
+        block(g,'steel',x,face*4.21+sign*.56,86.055,2.79,.038,.015);
+        block(g,'ion',x-1.23,face*4.21+sign*.56,86.07,.25,.04,.021);
       }
-      drum(g, 'slate', end, line, 87.5625, .76, 3.125, 12);
-      drum(g, paint, end, line, 87.97, .79, .93, 12);
-      for (const h of [.39,2.65]) drum(g, 'edge', end, line, 86 + h, .83, .19, 12);
-      drum(g, paint, end, line, 89.36, .43, .75, 12);
     }
-
-    // Pump cabinets along the outer wall, with individual status strips.
-    for (const u of [5,8.2,11.4,14.6]) {
-      const a = side * u;
-      block(g, 'black', a, face * 13.37, 87.44, 3, 1.75, 2.88);
-      block(g, 'plate', a, face * 12.5, 87.39, 2.83, .16, 2.42);
-      block(g, 'hot', a, face * 12.38, 88.37, 1.78, .09, .07);
-      for (const h of [.64,.93,1.22,1.51]) {
-        block(g, 'steel', a, face * 12.38, 86 + h, 2.23, .21, .13);
+    // Amber diagonal bands identify the equipment-side limit of the aisle.
+    for (let i=0; i<28; i++) {
+      panel(g,amber,side*(4.39+i*.39),face*6.55,86.025,.125,.35,.034,.53);
+    }
+    for (const i of [-1,1]) {
+      const x=side*(17.34+i*.25);
+      drum(g,i>0?'slate':'steel',x,face*4,89.27,.225,8,12).rotation.x=quarter;
+      for (const d of [1,3,5,7]) drum(g,'edge',x,face*d,89.27,.247,.21,12).rotation.x=quarter;
+    }
+    block(g,'steel',side*17.35,face*7.93,87.72,1.08,.41,3.42);
+    block(g,'oxide',side*17.35,face*7.68,88.84,.92,.14,.33);
+    // Full-height electrical bus distribution housed along the wall.
+    for (const y of [1.19,3.61,6.03]) {
+      block(g,'slate',side*18.83,face*y,87.84,1.63,2.31,3.68);
+      block(g,'plate',side*17.99,face*y,87.9,.14,2.19,3.18);
+      for (const z of [86.62,88.74]) {
+        block(g,'black',side*17.9,face*y,z,.08,1.96,.54);
+        for (const dh of [-.15,0,.15]) block(g,'steel',side*17.84,face*y,z+dh,.09,1.82,.069);
       }
-      block(g, 'oxide', a, face * 13.37, 88.94, 3, .4, .12);
+      block(g,'hot',side*17.9,face*y,88.27,.08,1.26,.038);
+    }
+  }
+  // Stowed diagnostic tools opposite the main console.
+  for (const side of sides) {
+    const x=side*1.96;
+    fascia(g,'black',x,-13.51,87.64,3.67,1.79,3.28,.27);
+    fascia(g,'plate',x,-12.6,87.84,3.35,.18,2.59,.19);
+    block(g,'edge',x,-12.06,87.03,3.63,1.17,.11);
+    block(g,'lamp',x,-12.41,88.94,2.91,.12,.084);
+    for (const offset of [-1,0,1]) {
+      block(g,'steel',x+offset*1.08,-12.24,86.45,1.01,1.17,.9);
+      for (let j=0;j<3;j++) block(g,'edge',x+offset*1.08,-11.59,86.24+j*.26,.72,.14,.062);
+      const a=x+offset*.89;
+      fascia(g,'black',a,-12.42,87.96,.72,.17,1.19,.089);
+      block(g,'ion',a,-12.32,88.26,.53,.05,.21);
+      for (const s of sides) {
+        drum(g,'steel',a+s*.15,-12.31,87.92,.094,.12,10).rotation.x=quarter;
+        pipe(g,material(s>0?'oxide':'black'),.032,[
+          [a+s*.15,-12.26,87.92],[a+s*.15,-12.06,87.72],[a+s*.29,-12.04,87.39],
+          [a+s*.38,-12.26,87.55],[a+s*.38,-12.45,88.1],
+        ]);
+      }
     }
   }
 }
 
 export function support(g) {
-  infirmary(g);
-  treatment(g);
-  laundry(g);
-  washrooms(g);
   freight(g);
   coldStores(g);
   workshop(g);

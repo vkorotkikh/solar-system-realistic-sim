@@ -23,6 +23,7 @@ function treadPlates() {
   const material = new MeshStandardMaterial({ map, roughness:.78, metalness:.12 });
   const mesh = new Mesh(new ShapeGeometry(new Shape(pressureRoom)), material);
   mesh.position.z = .004;
+  mesh.receiveShadow = true;
   function paint(solids: Obstacle[]) {
     pen.fillStyle = '#1e2630';
     pen.fillRect(0,0,floor.width,floor.height);

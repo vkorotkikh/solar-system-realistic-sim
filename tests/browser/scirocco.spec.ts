@@ -52,12 +52,26 @@ test('board Scirocco, walk under thrust and return to the same flight', async ({
   await expect(aboard('contact')).not.toContainText('0.00 m/s');
   await page.keyboard.up('w');
 
+  await test.step('Distinguish assigned berths, reserve couches and air treatment', async () => {
+    await aboard('deck').selectOption('13');
+    await expect(aboard('note')).toContainText('24 Marines and 12 Recon');
+    await aboard('deck').selectOption('14');
+    await expect(aboard('title')).toContainText('Watch quarters');
+    await aboard('deck').selectOption('8');
+    await expect(aboard('air')).toContainText('562 aboard');
+    await expect(aboard('air')).toContainText('472.1 kg');
+    await expect(aboard('air')).toContainText('562 kg');
+  });
+
   await test.step('Engineering shows four CO₂ tanks feeding the drive and separate reactor fuel', async () => {
     await expect(aboard('tanks')).toBeHidden();
     await aboard('deck').selectOption('20');
     const tanks = aboard('tanks');
     await expect(tanks).toContainText('deuterium');
-    await expect(tanks.getByRole('link')).toHaveAttribute('href', /#section\/tanks$/);
+    await expect(aboard('air')).toBeHidden();
+    await expect(aboard('note')).toContainText('One fusion reactor');
+    await expect(tanks.getByRole('link', { name: /See reactor/ })).toHaveAttribute('href', /#reactor$/);
+    await expect(tanks.getByRole('link', { name: /View tank cutaway/ })).toHaveAttribute('href', /#section\/tanks$/);
     const levels = await tanks.locator('meter').evaluateAll(meters => meters.map(m => Number(m.getAttribute('value'))));
     expect(levels).toHaveLength(4);
     expect(levels[0]).toBeLessThan(1);

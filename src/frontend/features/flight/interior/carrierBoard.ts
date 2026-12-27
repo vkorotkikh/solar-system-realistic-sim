@@ -1,6 +1,7 @@
 import { carrierYard } from '../fleetPicker';
 import type { openInterior } from './board';
-import { boardingDeck, carrierDecks } from './carrierDeck';
+import { boardingDeck, carrierDecks, walkStations } from './carrierDeck';
+import { cabinLoads } from './carrierMarkings';
 import { carrierScene, type CarrierView } from './carrierScene';
 import panel from './carrier.html?raw';
 import './board.css';
@@ -8,7 +9,9 @@ import './carrier.css';
 
 const pad = (value:number) => String(value).padStart(2,'0');
 
-export const openCarrierInterior: typeof openInterior = (options, requested, requestedDeck = 2) => {
+export function openCarrierInterior(
+  options: Parameters<typeof openInterior>[0], requested?: string, requestedDeck = 2, initialStation?: string,
+) {
   const { flight } = options;
   const dlg = document.createElement('dialog');
   dlg.id = 'aboard';
@@ -35,8 +38,23 @@ export const openCarrierInterior: typeof openInterior = (options, requested, req
     }).join('')}</div>
     <div class="tank-heading"><span>Equal feed</span><span>Main drive <b id="aboard-co2-flow"></b></span></div>
     <p><strong>D₂</strong> · Four outboard vessels store deuterium for fusion. Only CO₂ consumption is simulated.</p>
-    <a target="_blank" rel="noopener" href="${carrierYard}index.html#section/tanks">View tank cutaway ↗</a>`;
+    <a target="_blank" rel="noopener" href="${carrierYard}index.html#section/tanks">View tank cutaway ↗</a> · <a target="_blank" rel="noopener" href="${carrierYard}index.html#reactor">See reactor ↗</a>`;
   byId('note').after(tanks);
+  const loads = cabinLoads(flight.vehicle.crew.complement + (flight.vehicle.marines ?? 0));
+  const air = document.createElement('section');
+  air.id = 'aboard-air';
+  air.setAttribute('aria-label','Life support design loads');
+  air.innerHTML = `
+    <strong>Daily estimate · ${loads.people} aboard</strong>
+    <div>O₂ demand <b>${loads.oxygenKg.toFixed(1)} kg</b></div>
+    <div>CO₂ to remove <b>${loads.carbonKg} kg</b></div>
+    <small>Full complement at average activity</small>`;
+  byId('note').after(air);
+  const stations = document.createElement('div');
+  stations.id = 'aboard-stations';
+  stations.setAttribute('role','group');
+  stations.setAttribute('aria-label','Walk starting point');
+  byId('note').after(stations);
   const gauges = tanks.querySelectorAll('meter');
   const tonnes = new Intl.NumberFormat('en-US',{ minimumFractionDigits:3, maximumFractionDigits:3 });
   const views = Array.from(dlg.querySelectorAll<HTMLButtonElement>('[data-view]'));
@@ -57,7 +75,15 @@ export const openCarrierInterior: typeof openInterior = (options, requested, req
     byId('directory').append(item);
   });
 
-  function activate(number:number, mode:CarrierView = view) {
+  let station = 0;
+  function setStation(index:number) {
+    station = index;
+    Array.from(stations.children).forEach((button,i) => button.setAttribute('aria-pressed',String(i === station)));
+    scene.show(deck,view,true,station);
+    update();
+  }
+
+  function activate(number:number, mode:CarrierView = view, start?:string) {
     deck = boardingDeck(number);
     view = mode;
     const walk = view === 'walk';
@@ -71,7 +97,19 @@ export const openCarrierInterior: typeof openInterior = (options, requested, req
     set('title',deck.id + '  ' + deck.name);
     set('height',deck.z + ' m from stern   ·   ' + deck.height + ' m pitch');
     tanks.hidden = !walk || deck.name !== 'Engineering';
-    set('note',tanks.hidden ? deck.note : 'Each valve station sits above a sealed CO₂ tank.');
+    const stops = walk && walkStations[deck.id];
+    station = stops && start ? Math.max(0, stops.findIndex(stop => stop.name.toLowerCase() === start)) : 0;
+    stations.replaceChildren();
+    stations.hidden = !stops;
+    if (stops) stops.forEach(({ name },i) => {
+      const b = document.createElement('button');
+      b.textContent = name;
+      b.setAttribute('aria-pressed',String(i===station));
+      b.onclick = () => setStation(i);
+      stations.append(b);
+    });
+    air.hidden = !walk || deck.id !== 'D08';
+    set('note',deck.note);
     set('hint',walk ? 'WASD to move   ·   Drag to look   ·   Real time'
       : view === 'stack' ? 'Select a floor   ·   Drag to orbit   ·   Scroll or pinch to zoom'
       : 'Drag to orbit   ·   Scroll or pinch to zoom   ·   Right-drag to pan');
@@ -79,8 +117,8 @@ export const openCarrierInterior: typeof openInterior = (options, requested, req
     rate.disabled = walk;
     rate.value = String(walk ? 1 : normalRate);
     options.setRate(Number(rate.value));
-    if (!tanks.hidden) dlg.querySelector('.aboard-menu')!.scrollTop = 0;
-    scene.show(deck,view);
+    if (!tanks.hidden || stops) dlg.querySelector('.aboard-menu')!.scrollTop = 0;
+    scene.show(deck,view,false,station);
     update();
   }
 
@@ -130,7 +168,7 @@ export const openCarrierInterior: typeof openInterior = (options, requested, req
     options.burn(flight.demand ? 0 : .38);
     canvas.focus({preventScroll:true});
   };
-  button('frame').onclick = () => scene.show(deck,view,true);
+  button('frame').onclick = () => setStation(station);
   button('up').onclick = () => activate(Number(selector.value)-1);
   button('down').onclick = () => activate(Number(selector.value)+1);
   selector.onchange = () => activate(Number(selector.value));
@@ -149,7 +187,7 @@ export const openCarrierInterior: typeof openInterior = (options, requested, req
   try {
     dlg.showModal();
     scene = carrierScene(canvas,flight,activate);
-    activate(carrierDecks.indexOf(deck) + 1);
+    activate(carrierDecks.indexOf(deck) + 1,view,initialStation);
   } catch (err) {
     scene!?.dispose();
     dlg.remove();
@@ -161,4 +199,4 @@ export const openCarrierInterior: typeof openInterior = (options, requested, req
     render() { scene.render(); update(); },
     dispose() { dlg.close(); scene.dispose(); dlg.remove(); },
   };
-};
+}
