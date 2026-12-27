@@ -606,13 +606,18 @@ Nearby-system catalogs, JSON manifests, proper-motion utilities and renderer/nav
 
 ### Kuiper belt
 
-- A 5,000-object field with named entries and a procedural remainder, using element-driven orbits
-- Binary companions propagated with the field when the simulation date changes
+- 5,465 known objects: eight named ones (Eris, Makemake, Haumea, Sedna, Quaoar, Orcus, Gonggong, Varuna) with orbits checked against JPL Horizons, and 5,457 from JPL's Small-Body Database, captured 2026-12-20
+- The catalog keeps JPL orbit condition codes 0 to 7 of 9 (3,739 rougher orbits and 15 without a code are left out) and moves each object on its own fixed ellipse around the Sun. Codes 6 and 7 can be degrees off along the orbit
+- JPL's class is every orbit larger than Neptune's, so 669 of the objects dip inside Neptune's orbit and 119 come within 10 AU of the Sun
+- Sizes are JPL's measured diameters for 11 objects; the rest are estimated from brightness at the median albedo of the object's orbit type (Lacerda et al. 2014). Colours and shapes are illustrative
+- A partner is drawn for the 117 objects JPL lists with a known satellite. JPL gives no satellite orbits, so each partner's size and separation are modelled
+- The known objects are the ones surveys could find, which favours bright and nearby ones; they are not a sample of the true population
+- If the catalog does not load, the page draws a modelled belt of 5,000 objects and says so under the Kuiper switch
 - Drawn enlarged with the rest of the scene; with Realistic scale on, every object and companion is sized to its true radius, as the asteroids are. Their positions are 32-bit floats, whose step is about 570 km for coordinates between 32 and 64 AU, and nearly every object is smaller than that, so in Realistic scale almost none of them can be seen
-- In Realistic scale a semi-transparent blue band marks the belt instead, from about 33 to 50 AU. It is shaded from where the 5,000 orbits spend their time, so it shows the model population, not a measured density like the asteroid band
+- In Realistic scale a semi-transparent blue band marks the belt instead, from about 31 to 50 AU. It is shaded from where the drawn objects' orbits spend their time, so it shows the known objects, not the density of the true population
 - The separate backend Kuiper engine is not connected to this page
 
-The generated population and binary assumptions are visualization models, not a complete measured catalog or a validation of every mutual orbit.
+The catalog is rebuilt byte for byte from the pinned JPL response by `scripts/build_kuiper_catalog.py --offline --check`. The fallback population and every binary partner are visualization models, not measurements.
 
 ### Trajectory APIs and the mission planner panel
 
