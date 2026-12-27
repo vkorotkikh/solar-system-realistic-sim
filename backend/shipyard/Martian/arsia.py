@@ -1842,8 +1842,8 @@ def _drive_shoulders(add, corners, radius, crown):
         (212, 27.5, radius(212) + 4, 9.25, 2.5),
         (232, 27.5, radius(232) + 4, 8.25, 2.5),
         # Step the web in behind the canted brake wells inside the sockets.
-        (235, 27.5, 36, 8, 2.5),
-        (236, 27.2, 35.6, 7.6, 2.3),
+        (234.2, 27.5, 35.5, 8.06, 2.5),
+        (236, 27.2, 35.4, 7.6, 2.3),
         (240, 26, 33, 6, 1.5),
     ]
     body = _case(*[(z, (a + b) / 2, 0, (b - a) / 2, w, c) for z, a, b, w, c in stations])
@@ -1925,7 +1925,7 @@ def _drive_shoulders(add, corners, radius, crown):
             for a, b, u, v in [(158, TRUNK_STEP_END, 0.01, 0.01),
                               (TRUNK_STEP_END, TRUNK_FLAT, 0.01, 0.06),
                               (TRUNK_FLAT, 181, 0.06, 0.06),
-                              (181, 185, 0.06, 0.01), (185, 190, 0.01, 0.01)]
+                              (181, 185, 0.06, 0.01), (185, 190, 0.01, 0.01), (190, 232, 0.01, 0.01)]
         ),
         corners,
     )
@@ -2442,8 +2442,9 @@ def _stern(add):
         "Diagonal thrust struts",
         "arms",
         "iron",
+        # End under the brake thrust frames.
         crown(
-            S.tube((x, y, 129), (x, y, 235), 2.25, 0.17, 16) for x in (-5, 0, 5) for y in (-4.8, 4.8)
+            S.tube((x, y, 129), (x, y, 232.8), 2.25, 0.17, 16) for x in (-5, 0, 5) for y in (-4.8, 4.8)
         ),
         corners,
     )

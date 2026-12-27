@@ -29,7 +29,7 @@ try {
   await p.locator('[data-view=exterior]').click();
   await p.locator('[data-view=shoulders]').click();
   await p.locator('#brakes').click();
-  await p.waitForFunction(() => document.getElementById('gravity').textContent === '-3.00 g');
+  await p.waitForFunction(() => document.getElementById('gravity').textContent === '-1.00 g');
   await afterPaint();
   await p.screenshot({path: output('shoulder-brakes')});
 
