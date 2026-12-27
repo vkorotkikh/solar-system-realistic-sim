@@ -1,11 +1,10 @@
 import hull from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/flight.json';
 import carrier from '../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
-import battleship from '../../../../backend/shipyard/Martian/tharsis/layout.json';
 export { kite } from './kiteVehicle';
 
 export type FlightVehicle = Omit<typeof hull, 'hangar' | 'corvette' | 'decks' | 'rcs' | 'brakes' | 'crew'> & {
   brakes?: typeof hull.brakes;
-  id: 'arsia' | 'pavonis' | 'ascraeus' | 'scirocco' | 'tharsis' | 'kite';
+  id: 'arsia' | 'pavonis' | 'ascraeus' | 'scirocco' | 'kite';
   name: string;
   hasHangar: boolean;
   nozzleRadiusM: number;
@@ -14,7 +13,6 @@ export type FlightVehicle = Omit<typeof hull, 'hangar' | 'corvette' | 'decks' | 
   marines?: number;
   quartersM: number[];
   quartersSizeM?: [number, number]; // Width and depth for rectangular pressure decks.
-  quartersRing?: { innerM: number; outerM: number; plateM: number };
   rcs: { pitchArmM: number; rollArmM: number; jetN: number };
 };
 
@@ -153,24 +151,4 @@ export const scirocco: FlightVehicle = {
   // five exposed 8 × 32 m flats per nacelle for heat rejection.
   thrustN: 3.2e9, maxGravityG: 8, reactorPowerW: 55e15, radiatorAreaM2: 4 * 5 * 8 * 32 / 2,
   rcs: { pitchArmM: 166 - 16, rollArmM: 2 * 30.5, jetN: 1e6 },
-};
-
-// Keep the prototype's exhaust and 3 g sprint rating. The thirty tank volumes
-// now carry the fleet's chilled CO₂ with the same fictional impulse multiplier.
-const { berthsPerDeck, ...tharsisHull } = battleship;
-const tharsisThrustN = 300e6 * 3 * hull.standardGravity;
-const tharsisExhaustMps = 3e6;
-export const tharsis: FlightVehicle = {
-  ...tharsisHull,
-  id: 'tharsis', name: 'Tharsis', vehicleId: 'tharsis-battleship', tier: 'fiction',
-  hasHangar: false, // Six radial berths, no rear launch mechanism.
-  crew: { berthsPerDeck, complement: tharsisHull.quartersM.length * berthsPerDeck, kgPerPerson: hull.crew.kgPerPerson },
-  quartersRing: { innerM: 2.5, outerM: 20, plateM: .02 },
-  propellantKg: tharsisHull.tanks.reduce((sum, tank) => sum + tank.capacityKg, 0),
-  propellantName: hull.propellantName, propellantEfficiency: hull.propellantEfficiency,
-  standardGravity: hull.standardGravity, jetEfficiency: hull.jetEfficiency,
-  thrustN: tharsisThrustN, exhaustMps: tharsisExhaustMps, maxGravityG: 3,
-  // Allow 2% plant headroom above the ideal sprint requirement.
-  reactorPowerW: 1.02 * tharsisThrustN * tharsisExhaustMps / (2 * hull.jetEfficiency),
-  rcs: { pitchArmM: 430 - 90, rollArmM: 2 * 35, jetN: 20e6 },
 };

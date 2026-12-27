@@ -69,10 +69,9 @@ export function massProperties(propellantKg: number, carriedKg = 0, carriedYM = 
       zz += crewKg * (width ** 2 + depth ** 2) / 12;
     } else {
       // An annulus has the moments of a solid cylinder with R² = Router² + Rinner².
-      const { innerM, outerM, plateM } = ship.quartersRing ?? { innerM: 6.8, outerM: 19.8, plateM: .16 };
-      const radius = Math.hypot(innerM, outerM);
+      const radius = Math.hypot(6.8, 19.8);
       for (let i = 0; i < ship.quartersM.length; i++) {
-        addBody(deckKg(i), 0, 0, ship.quartersM[i] + plateM + .9, radius, 1.8);
+        addBody(deckKg(i), 0, 0, ship.quartersM[i] + .16 + .9, radius, 1.8);
       }
     }
   }

@@ -25,13 +25,11 @@ import ascraeusGlb from '../../../../backend/shipyard/Martian/battlecruiser-prec
 import sciroccoGlb from '../../../../backend/shipyard/Martian/assault-carrier/scirocco.glb?url';
 import { addNavigationLights } from '../../../../backend/shipyard/Martian/assault-carrier/lights.mjs';
 import kiteGlb from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/models/kite-corvette.glb?url';
-import tharsisGlb from '../../../../backend/shipyard/Martian/tharsis/tharsis.glb?url';
 import { surfaceTextures } from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/armour.mjs';
 
 export type View = 'ship' | 'aft' | 'bay' | 'kite' | 'dropships' | 'drop' | 'map' | 'free';
 
-const hulls = { arsia: arsiaGlb, pavonis: pavonisGlb, ascraeus: ascraeusGlb, scirocco: sciroccoGlb,
-  kite: kiteGlb, tharsis: tharsisGlb };
+const hulls = { arsia: arsiaGlb, pavonis: pavonisGlb, ascraeus: ascraeusGlb, scirocco: sciroccoGlb, kite: kiteGlb };
 
 // At planetary distances replace each hull independently with its map symbol and wake.
 function orbitDisplay(root: Group, name: string, color: number, size: number) {

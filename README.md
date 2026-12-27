@@ -494,7 +494,6 @@ with the frontend alone.
 | [Fly Acheron](http://127.0.0.1:5173/?flight=acheron) | 455 m | 171,023 t | 10 g | Battlecruiser with three twin light railgun turrets and four forward missile tubes in the split bow |
 | [Fly Scirocco](http://127.0.0.1:5173/?flight=scirocco) | 200 m | 26,000 t | 8 g | Assault ship carrying 384 marines, three dropships and twelve breaching pods |
 | [Fly Kite](http://127.0.0.1:5173/?flight=kite) | 65 m | 2,299.4 t | 10 g | Six-person corvette, also carried aboard Hyperion |
-| [Fly Tharsis](http://127.0.0.1:5173/?flight=tharsis) | 480 m | 149,920 t | 3 g | Battleship with three deployed radiator wings, four drives and six empty berths |
 
 Pavonis and Acheron share four drives and [swept wings](backend/shipyard/Martian/battlecruiser-precursor/views/wing-plan.jpg) spanning 140 m.
 Each wing carries four forward-facing launchers and six rotary point-defense cannons, three on each face.
@@ -506,13 +505,12 @@ to the full fleet.
 
 The fleet uses **CO₂ collected from the Martian atmosphere** as propellant.
 Hyperion’s four tanks hold about 162,169 t in total. Pavonis and Acheron
-each carry about 85,600 t. Scirocco carries about 13,744 t, Kite carries 200 t
-and Tharsis carries 150,000 t. Select **Refill** next to **CO₂ propellant** to
-top up the tanks during flight without resetting the orbit. When the tanks
-run dry, **Refill CO₂** also appears in the bottom flight bar. The ship
-keeps coasting until you command a burn or resume autopilot. The fusion
-reactors use deuterium extracted from water. The simulation omits reactor
-fuel consumption.
+each carry about 85,600 t. Scirocco carries about 13,744 t and Kite carries 200 t.
+Select **Refill** next to **CO₂ propellant** to top up the tanks during flight
+without resetting the orbit. When the tanks run dry, **Refill CO₂** also appears
+in the bottom flight bar. The ship keeps coasting until you command a burn or
+resume autopilot. The fusion reactors use deuterium extracted from water. The
+simulation omits reactor fuel consumption.
 
 **Inspect the ships.** Choose a ship under **3D cutaways** in the fleet list,
 or use **3D explorer** and **Cutaway** during flight. Each opens a new tab.
@@ -528,10 +526,8 @@ a [flight physics calculator](backend/shipyard/Martian/assault-carrier/flight-ph
 and 16 exterior views. Try **Dropships → Separate dropships** to expose the docking
 collars or **Cutaway → Troop decks** to inspect a 48-seat deck.
 In [Kite](backend/shipyard/Martian/battlecruiser-heavy-v3/index.html#kite),
-toggle **Show hull** to see the interior. The [Tharsis cutaway](backend/shipyard/Martian/tharsis/index.html#citadel)
-shows the tank cradles and crew citadel. These are fictional flight models.
+toggle **Show hull** to see the interior. These are fictional flight models.
 Kite's estimated tank load and crew are included in its 2,500 t launch mass.
-Tharsis uses the existing prototype's tank volumes with the fleet's CO₂ propellant.
 
 **Try the railguns.** Open **Railgun practice range** while flying Hyperion or select
 **Range** in the [offline shipyard](backend/shipyard/Martian/battlecruiser-heavy-v3/index.html).

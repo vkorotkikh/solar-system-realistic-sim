@@ -1,6 +1,5 @@
 import precursorGuide from '../../../../backend/shipyard/Martian/battlecruiser-precursor/index.html?url';
-import battleshipGuide from '../../../../backend/shipyard/Martian/tharsis/index.html?url';
-import { arsia, pavonis, ascraeus, scirocco, kite, tharsis, type FlightVehicle } from './vehicles';
+import { arsia, pavonis, ascraeus, scirocco, kite, type FlightVehicle } from './vehicles';
 
 export const arsiaYard = import.meta.env.DEV
   ? '/backend/shipyard/Martian/battlecruiser-heavy-v3/'
@@ -20,7 +19,6 @@ export const fleet = [
     section: precursorGuide + '#ascraeus/section' },
   { ship: scirocco, type: 'assault ship · troop carrier', guide: carrierGuide, section: carrierGuide + '#section' },
   { ship: kite, type: 'corvette', guide: kiteGuide, section: kiteGuide },
-  { ship: tharsis, type: 'battleship', guide: battleshipGuide, section: battleshipGuide + '#citadel' },
 ];
 
 export function createFleetPicker(host: HTMLElement, signal: AbortSignal, onPick: (ship: FlightVehicle) => void) {

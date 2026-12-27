@@ -11,7 +11,7 @@ import { EARTH_RADIUS_KM, earthScaleAtAu } from '../earth/earthScale';
 import { KITE } from './bayDynamics';
 import { loadFlightView } from './flightView';
 import { MarsFlight } from './marsFlight';
-import { ascraeus, kite, pavonis, scirocco, tharsis } from './vehicles';
+import { ascraeus, kite, pavonis, scirocco } from './vehicles';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -35,7 +35,6 @@ it.each([
   { vehicle: ascraeus, file: 'battlecruiser-precursor/ascraeus.glb', glareScale: 1 },
   { vehicle: scirocco, file: 'assault-carrier/scirocco.glb', glareScale: 7 / 18 },
   { vehicle: kite, file: 'battlecruiser-heavy-v3/models/kite-corvette.glb', glareScale: 5.2 / 18 },
-  { vehicle: tharsis, file: 'tharsis/tharsis.glb', glareScale: 16.85 / 18 },
 ])('frames $vehicle.name and aligns active plumes with the exported nozzles', async ({ vehicle, file, glareScale }) => {
   const model = await exportedModel(file);
   const loader = vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue(model);
@@ -63,7 +62,7 @@ it.each([
   }
   const jets = view.root.getObjectByName('Main drive plumes')!;
   const glare = view.root.getObjectByName('Main drive glare')!;
-  const drive = vehicle === kite || vehicle === tharsis ? undefined : platedDrive(model.scene);
+  const drive = vehicle === kite ? undefined : platedDrive(model.scene);
   view.update(flight, mars);
   view.select('ship', flight);
   expect(jets.visible).toBe(false);
@@ -94,7 +93,7 @@ it.each([
     // Kite is exported about its midpoint. Its bell ends 1.11 m above the feet.
     const mouth = vehicle === kite
       ? model.scene.getObjectByName('Kite')!.localToWorld(new Vector3(0, 0, -31.39))
-      : model.scene.getObjectByName((vehicle === tharsis ? 'drive-' : 'Drive_') + (i + 1))!.getWorldPosition(new Vector3());
+      : model.scene.getObjectByName('Drive_' + (i + 1))!.getWorldPosition(new Vector3());
     const plume = jets.children[2 * i] as Mesh;
     const beam = plume.getWorldPosition(new Vector3());
     // The first ring stays on the lip as the exhaust stretches with thrust.

@@ -153,26 +153,12 @@ test('fly Scirocco directly and find the troop carrier again after switching shi
   expect(errors).toEqual([]);
 });
 
-test('switch from the Tharsis battleship to an independently piloted Kite', async ({ page }) => {
-  const { flight, search, toggle, errors } = await openFleet(page, '&flight=fleet');
+test('launch an independently piloted Kite from the fleet', async ({ page }) => {
+  const { flight, search, errors } = await openFleet(page, '&flight=fleet');
   await expect(search).toBeEnabled({ timeout: 80_000 });
   const guide = flight('fleet-guides').getByRole('link');
   const fiveG = page.locator('[data-burn="5"]');
-  await search.fill('battleship');
-  await expect(guide).toHaveAttribute('href', /#citadel$/);
-  await flight('launch-tharsis').click();
-  await expect(flight('callsign')).toHaveText('THARSIS', { timeout: 40_000 });
-  await expect(page).toHaveURL(url => url.searchParams.get('flight') === 'tharsis');
-  await expect(flight('spec')).toContainText('800 crew');
-  await expect(flight('section')).toHaveAttribute('href', /#citadel$/);
-  await checkInspector(page, 'section', '#views [data-key="citadel"]');
-  await expect(flight('max-burn')).toHaveText('3 g');
-  await expect(flight('acceleration')).toHaveAttribute('max', '3');
-  await expect(fiveG).toBeHidden();
-  await flight('max-burn').click();
-  await expect(flight('live-g')).toHaveText('3.00 g');
-
-  await toggle.click();
+  await expect(guide).toHaveCount(5);
   await search.fill('corvette');
   await expect(guide).toHaveAttribute('href', /#kite$/);
   await flight('launch-kite').click();

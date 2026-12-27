@@ -1,5 +1,5 @@
 // node profiles.mjs — render the three battlecruisers at the same scale.
-// node profiles.mjs kite scirocco tharsis — render any subset by asset ID.
+// node profiles.mjs kite scirocco — render any subset by asset ID.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 import { buildSync } from 'esbuild';
@@ -9,7 +9,6 @@ const files = {
   arsia: '../battlecruiser-heavy-v3/models/battlecruiser-heavy-v3.glb',
   kite: '../battlecruiser-heavy-v3/models/kite-corvette.glb',
   scirocco: '../assault-carrier/scirocco.glb',
-  tharsis: '../tharsis/tharsis.glb',
 };
 const selected = process.argv.length > 2 ? process.argv.slice(2) : battlecruisers;
 const sources = {};
