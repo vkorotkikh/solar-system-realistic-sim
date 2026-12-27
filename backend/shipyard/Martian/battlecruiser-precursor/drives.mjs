@@ -143,30 +143,31 @@ function shoulder(drive) {
     [43, -19, 0, 7.5, 8, 2],
     [111, -19, 0, 7.5, 8, 2],
     [136, -15, 0, 11.5, 9, 2],
-    [211, -21, 0, 5.5, 7, 2],
-    [223, -23, 0, 4, 6, 1],
+    [183, -22, 0, 5, 6.5, 2],
+    [190, -26.5, 0, 4, 5, 1.5],
   ]);
   for (const z of [43, 76, 109]) {
     block(drive, 'plate', -19, 0, z, 11, 17.8, 4);
     block(drive, 'steel', -19, 0, z, 10.8, 18.5, 1.8);
   }
 
-  // The shoulder tapers as it sweeps inboard. Sample the same two slopes
-  // for the panels, collars and exposed feed lines so they follow the shell.
-  const centre = z => -.2375 * (z - 136);
-  const radius = z => 12.75 - .0625 * (z - 136);
+  // Seen from above, the outer flat runs from x≈51 at station 140 to
+  // x≈35 at 187. The short final bend seats the tip inside the keel.
+  const sweep = .32, taper = .1;
+  const centre = z => -sweep * (z - 136);
+  const radius = z => 12.75 - taper * (z - 136);
   function section(z, extra = 0) {
     const r = radius(z) + extra;
     return [z, centre(z), 0, r, r, .586 * r];
   }
-  loft(drive, 'steel', [section(135), section(216), [227,-23,0,4,5,2]]);
-  for (const z of [138, 174, 208]) {
+  loft(drive, 'steel', [section(135), section(187), [194,-31,0,3,3,1.9]]);
+  for (const z of [138, 160, 182]) {
     loft(drive, 'plate', [section(z-2,.2), section(z-1,1), section(z+1,1), section(z+2,.2)]);
-    loft(drive, z === 174 ? 'edge' : 'oxide', [section(z-.5,1.2), section(z+.5,1.2)]);
+    loft(drive, z === 160 ? 'edge' : 'oxide', [section(z-.5,1.2), section(z+.5,1.2)]);
   }
 
   for (const side of [-1, 1]) {
-    for (const [start, end] of [[141,155], [156,171], [177,198], [199,205]]) {
+    for (const [start, end] of [[141,149], [150,157], [163,174], [175,179]]) {
       loft(drive, 'plate', [start, end].map(z =>
         [z, centre(z), side * radius(z), radius(z) * .39, .78, .44]));
     }
@@ -178,22 +179,23 @@ function shoulder(drive) {
         return [z, shift + radius(z) + depth - .5, -side * shift, .5, width/2, .28];
       }));
     }
-    plate('black', 141, 171, .37, 8.3);
-    plate('plate', 142, 152, .86, 7.2);
-    plate('oxide', 146, 148, 1, 6.7);
-    plate('steel', 153, 170, .77, 7.1);
-    plate('black', 155, 168, .91, 5.6);
-    for (let z = 156; z <= 167; z += 1.5) plate('plate', z, z+.65, 1.2, 5.6);
-    plate('slate', 177, 205, .58, 6.2);
-    plate('plate', 178, 190, .95, 5.4);
-    plate('plate', 191, 204, .95, 5.4);
-    for (const z of [181, 183]) plate('cream', z, z+.75, 1.08, 4.5);
+    plate('black', 141, 157, .37, 8.3);
+    plate('plate', 142, 148, .86, 7.2);
+    plate('oxide', 144, 145.5, 1, 6.7);
+    plate('steel', 149, 156.7, .77, 7.1);
+    plate('black', 149.5, 156.2, .91, 5.6);
+    for (let i = 0; i < 8; i++) plate('plate', 150+i*.78, 150.35+i*.78, 1.2, 5.6);
+    plate('slate', 163, 179, .58, 6.2);
+    plate('plate', 163.5, 170, .95, 5.4);
+    plate('plate', 171, 178.5, .95, 5.4);
+    for (const z of [165, 166.5]) plate('cream', z, z+.6, 1.08, 4.5);
+
     const track = facet(drive, 0);
     track.position.set(13, 2.4 * side, 136);
-    track.rotation.y = -Math.atan(.3);
-    block(track, 'black', 0, 0, 39, .9, 2.7, 76);
-    drum(track, 'steel', .72, 0, 39, .76, 75, 8);
-    for (const z of [10, 26, 51, 67]) block(track, 'oxide', .91, 0, z, 1.44, 2.2, .9);
+    track.rotation.y = -Math.atan(sweep + taper);
+    block(track, 'black', 0, 0, 27, .9, 2.7, 52);
+    drum(track, 'steel', .72, 0, 27, .76, 51, 8);
+    for (const z of [7, 18, 35, 46]) block(track, 'oxide', .91, 0, z, 1.44, 2.2, .9);
   }
 }
 

@@ -1,3 +1,5 @@
+@import './fleetPicker.css';
+
 .flight-title {
   border-left: 2px solid #f48850;
   padding-left: 12px;
@@ -5,17 +7,6 @@
 }
 .flight-title strong { font: 600 1.3rem 'Oxanium', sans-serif; letter-spacing: .08em; text-transform: uppercase; }
 .flight-title .type-badge { margin-left: 10px; vertical-align: 3px; }
-#flight-fleet { display: grid; gap: 8px; min-width: 0; }
-#flight-fleet .button {
-  min-width: 0; justify-content: space-between; text-align: left;
-  color: var(--color-amber-strong); font-size: .95rem;
-}
-#flight-fleet .button:hover:not(:disabled) { border-color: var(--color-amber); }
-#flight-fleet small {
-  display: block; color: var(--color-muted); font-weight: 400; font-size: .74rem; margin-top: 5px;
-}
-#flight-fleet img { width: 44%; height: auto; min-width: 0; }
-@media (max-width: 310px) { #flight-fleet img { display: none; } }
 .flight-engineering { font-size: .83rem; }
 #flight-telemetry { width:100%; justify-content:space-between; }
 #flight-telemetry::after { content:'+'; }
@@ -46,7 +37,13 @@
 .flight-field select { padding-right: 6px; }
 .flight-buttons { grid-template-columns: repeat(4, minmax(0,1fr)); gap: 4px; }
 .flight-presets { grid-template-columns: repeat(5, minmax(0,1fr)); }
-#flight-guide, #flight-gunnery, #flight-precursor { display: block; color: var(--color-cyan); font-size: .83rem; text-underline-offset: .22em; }
+.flight-explore { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.flight-explore a {
+  align-content: center; min-height: 44px; text-align: center; text-decoration: none;
+  border: 1px solid var(--color-line-strong); border-radius: 9px;
+}
+.flight-explore a:hover { background: var(--color-cyan-soft); border-color: var(--color-cyan); }
+#flight-guide, #flight-gunnery, .flight-explore a { display: block; color: var(--color-cyan); font-size: .83rem; text-underline-offset: .22em; }
 .flight-buttons .button { padding: 6px 2px; }
 .flight-delivery {
   display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px;

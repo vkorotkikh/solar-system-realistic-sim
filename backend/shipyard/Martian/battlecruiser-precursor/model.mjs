@@ -1,11 +1,16 @@
 import { Group, Mesh, Matrix4 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { plateUV } from '../battlecruiser-heavy-v3/armour.mjs';
-import { addBow } from './bow.mjs';
+import { addBow, shutterTravel as bowTravel } from './bow.mjs';
 import { addDrives } from './drives.mjs';
 import { addHull } from './hull.mjs';
+import { addWings } from './wings.mjs';
+import { addHeavyBow } from './heavyBow.mjs';
+import { addSuperstructure } from './superstructure.mjs';
+import { addBattery, shutterTravel as turretTravel } from './battery.mjs';
+import { axialScale, lengthM } from './stations.mjs';
 
-export const lengthM = 463;
+export { axialScale, lengthM };
 export const panelled = ['plate', 'slate', 'steel', 'oxide', 'cream'];
 
 // Keep the local origin of each selectable assembly. Bake the smaller
@@ -34,31 +39,67 @@ function batch(group) {
   }
 }
 
-export function makePavonis() {
+function makeHull(name) {
   const ship = new Group();
-  ship.name = 'Pavonis';
+  ship.name = name;
   ship.userData = { lengthM, yearsBeforeArsia: 20 };
-  addHull(ship);
-  const bow = new Group();
-  bow.name = 'Forecastle';
-  addBow(bow);
-  ship.add(bow);
-  for (const rail of ['Port rail', 'Starboard rail']) ship.add(bow.getObjectByName(rail));
+  addHull(ship, name === 'Ascraeus');
   addDrives(ship);
-  const drive = ship.getObjectByName('Drive 1');
-  batch(drive);
+  addWings(ship);
+  return ship;
+}
+
+// Repeated assemblies keep independent placement and selection, but share
+// their local mesh buffers in both the inspector and the exported GLB.
+function finish(ship) {
+  const templates = new Map();
   for (const group of ship.children) {
-    if (group === drive) continue;
-    if (group.name.startsWith('Drive ')) {
-      group.clear();
-      for (const mesh of drive.children) {
-        const copy = mesh.clone();
-        copy.name = group.name + ' · ' + mesh.material.name;
-        group.add(copy);
-      }
-    } else {
+    const family = group.name.startsWith('Drive ') ? 'drive'
+      : group.name.endsWith(' wing') ? 'wing'
+      : /^(Dorsal|Ventral) /.test(group.name) ? 'turret' : null;
+    const original = templates.get(family);
+    if (!original) {
       batch(group);
+      if (family) templates.set(family, group);
+      continue;
+    }
+    group.clear();
+    for (const mesh of original.children) {
+      const copy = mesh.clone();
+      copy.name = group.name + ' · ' + mesh.material.name;
+      group.add(copy);
     }
   }
+  ship.scale.z = axialScale;
   return ship;
+}
+
+// Keep the doors outside the static assemblies so they can slide without
+// moving a barrel. Their travel is along the ship's local Y axis.
+function shutters(ship, travel) {
+  return [1, -1].map(sign => {
+    const bank = new Group();
+    bank.name = sign > 0 ? 'Upper shutters' : 'Lower shutters';
+    bank.userData.travel = sign * travel;
+    ship.add(bank);
+    return bank;
+  });
+}
+
+export function makePavonis() {
+  const ship = makeHull('Pavonis');
+  const bow = new Group();
+  bow.name = 'Forecastle';
+  addBow(bow, ...shutters(ship, bowTravel));
+  ship.add(bow);
+  for (const rail of ['Port rail', 'Starboard rail']) ship.add(bow.getObjectByName(rail));
+  return finish(ship);
+}
+
+export function makeAscraeus() {
+  const ship = makeHull('Ascraeus');
+  addHeavyBow(ship);
+  addSuperstructure(ship);
+  addBattery(ship, ...shutters(ship, turretTravel));
+  return finish(ship);
 }
