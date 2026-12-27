@@ -2,7 +2,7 @@ import { BufferGeometry, CylinderGeometry, Group, Line, LineBasicMaterial, Spher
 import { KITE } from '../bayDynamics';
 import { fitHull } from './kiteHull';
 import {
-  Section, halfWidth, airlockDeck, pitch, floorZ, sides,
+  Section, halfWidth, AIRLOCK, airlockDeck, pitch, floorZ, sides,
   carbon, iron, slate, steel, silver, ivory, rust, red, ochre, blue, teal, glass, ice, warm,
 } from './kiteSection';
 export { pitch, floorZ } from './kiteSection';
@@ -11,55 +11,139 @@ const plum = 0x452867, violet = 0xa05bdc, lilac = 0xdaacff;
 const bronze = 0x995126, brass = 0xffae43, copper = 0xca361f;
 const moss = 0x48642e, lime = 0xa8d844;
 
-// One centreline shaft. The cutaway removes the near wall of the shaft with
-// the outer shell, exposing the car, the guide rails and all ten far landings.
-function liftCar() {
-  const car = new Section(true);
-  car.box(iron, 0, 0, -.09, 2.18, 2.22, .18);
-  car.box(violet, 0, 0, 2.42, 2.18, 2.22, .15);
-  for (const s of sides) {
-    car.box(violet, s*1.02, 0, 1.18, .14, 2.22, 2.36);
-    car.box(plum, s*.47, .97, 1.17, .9, .12, 2.34);
-    car.box(glass, s*.47, .89, 1.46, .56, .08, .99);
-    car.box(lilac, s*.47, .81, .87, .9, .06, .08);
-    car.box(silver, s*.92, 0, .89, .07, 1.97, .055);
-    car.box(slate, s*.92, -.99, 1.32, .23, .14, .53);
-    car.box(ochre, s*.92, -1.07, 1.32, .126, .08, .15);
-  }
-  car.box(silver, 0, -.98, 2.31, 1.23, .12, .066);
-  return car.build('Central lift car');
+// Directory indices run from the bow down. The lift terminates at the medbay.
+export const liftTopIndex = 3;
+export function liftLanding(index: number | null) {
+  return Math.max(index ?? liftTopIndex, liftTopIndex);
 }
 
-function landing(decks: Section, deck: number, z: number) {
-  const mid = z + pitch/2;
+const liftX = 1.1, ladderX = -1.1;
+
+function liftCar() {
+  const car = new Section(true);
+  // Flush, ribbed tread over a shallow tray. Both flanks and the front stay open.
+  car.box(violet, 0, 0, -.077, 1.2, 1.48, .086);
+  car.box(lilac, 0, 0, -.027, 1.2, 1.48, .014);
+  car.box(iron, 0, 0, -.014, 1.16, 1.44, .012);
+  for (let i = -4; i <= 4; i++) car.box(slate, 0, i * .15, -.004, .93, .065, .008);
   for (const s of sides) {
-    decks.box(plum, s*1.53, 0, mid, .62, 2.39, pitch);
-    decks.box(lilac, s*1.16, 0, mid, .1, .15, pitch);
-    decks.box(lilac, s*1.25, -1.21, mid, .092, .04, pitch-.09);
-    decks.box(violet, s*1.65, -1.21, mid, .18, .09, pitch);
-    decks.box(violet, s*.54, 1.23, z+1.15, 1.05, .12, 2.3);
-    decks.box(glass, s*.54, 1.15, z+1.45, .46, .055, .83);
-    decks.box(lilac, s*.54, 1.14, z+.58, .61, .074, .055);
-    decks.box(lilac, s*1.48, -1.22, z+.16, .29, .08, .18);
+    const x = s * .54;
+    car.box(lilac, x, 0, -.004, .034, 1.4, .008);
+    car.box(violet, x, .63, 1.12, .08, .11, 2.26);
+    car.box(lilac, x, .57, 1.13, .032, .02, 2.24);
+    for (const h of [.12, 2.14]) car.box(plum, x, .63, h, .12, .16, .19);
+    car.box(silver, x, .54, 1, .048, .22, .05);
   }
-  // The landing wraps behind the shaft and meets the airlock's outer sill on D03.
-  const depth = deck === airlockDeck ? 4.55 : 1.64;
-  decks.box(slate, 0, 1.3+depth/2, z-.11, 3.74, depth, .22);
-  decks.box(plum, 0, 1.24, z+2.72, 2.29, .15, .85);
-  // Number each landing from bow to stern using the seven segments of a floor indicator.
+  car.box(silver, 0, .44, 1, 1.12, .05, .05);
+  // Rear console and cantilevered half canopy, all carried on the two uprights.
+  car.box(plum, .4, .56, 1.38, .3, .11, .55);
+  car.box(glass, .4, .495, 1.48, .23, .035, .19);
+  car.box(lilac, .4, .47, 1.5, .15, .022, .052);
+  for (const s of sides) car.drum(s > 0 ? ochre : silver, .4 + s * .06, .49, 1.26, .043, .045, true);
+  car.box(violet, 0, .38, 2.3, 1.2, .72, .1);
+  car.box(lilac, 0, .02, 2.3, 1.06, .03, .062);
+  car.box(plum, 0, .37, 2.23, 1.04, .57, .04);
+  car.box(lilac, 0, .2, 2.2, .77, .09, .035);
+  return car.build('Compact lift car');
+}
+
+function liftGuides(decks: Section, top: number) {
+  const bottom = floorZ(0) - .12, end = top + 2.54;
+  for (const side of sides) {
+    const x = liftX + side * .69;
+    decks.box(plum, x, .67, (bottom + end) / 2, .092, .13, end - bottom);
+    decks.box(lilac, x, .595, (bottom + end) / 2, .048, .03, end - bottom);
+    decks.box(violet, x, .65, top + 2.48, .16, .22, .17);
+    decks.box(silver, x, .62, top + 2.39, .13, .19, .06);
+  }
+  // Overhead brake and stops tuck under the intact airlock deck.
+  decks.box(plum, liftX, .69, top + 2.72, 1.57, .45, .38);
+  decks.box(violet, liftX, .44, top + 2.72, 1.51, .09, .22);
+  decks.box(lilac, liftX, .38, top + 2.72, .86, .05, .074);
+}
+
+function accessLadder(decks: Section, bottom: number) {
+  const end = floorZ(levels.length - 1) + 1.06;
+  for (const side of sides) {
+    const x = ladderX + side * .34;
+    decks.box(steel, x, .35, (bottom + end) / 2, .074, .09, end - bottom);
+    for (let i = 0; i <= liftTopIndex; i++) {
+      const z = bottom + i * pitch;
+      decks.box(ochre, x, .35, z + .69, .093, .11, .74);
+      decks.box(iron, x + side * .08, .35, z - .1, .19, .14, .15);
+    }
+  }
+  for (let i = 1; i <= liftTopIndex * 11; i++) {
+    decks.box(i % 11 ? silver : brass, ladderX, .35, bottom + i * pitch / 11, .68, .105, .056);
+  }
+}
+
+// Each slab has just one opening, with 8 cm of clearance around the moving tray.
+// Above the medbay the whole starboard side is reclaimed for the passage.
+function landing(decks: Section, deck: number, z: number) {
+  const index = levels.length - 1 - deck;
+  const served = index >= liftTopIndex;
+  const left = served ? liftX - .68 : ladderX - .48;
+  const right = served ? liftX + .68 : ladderX + .48;
+  const front = served ? -.82 : -.2, back = served ? .82 : .9;
+  const rear = deck === airlockDeck ? AIRLOCK.y : 2.145;
+  function slab(x0: number, x1: number, y0: number, y1: number) {
+    decks.box(slate, (x0 + x1) / 2, (y0 + y1) / 2, z - .11, x1 - x0, y1 - y0, .22);
+  }
+  slab(-1.88, left, -.97, rear);
+  slab(right, 1.88, -.97, rear);
+  slab(left, right, -.97, front);
+  slab(left, right, back, rear);
+  decks.box(iron, 0, -1, z - .11, 3.76, .06, .22);
+  decks.box(served ? violet : ochre, (left + right) / 2, -1.04, z - .11, right - left, .04, .125);
+  for (const side of sides) {
+    const x = side < 0 ? left : right;
+    decks.box(served ? lilac : brass, x + side * .035, (front + back) / 2, z, .062, back - front, .024);
+  }
+  if (served) {
+    decks.box(iron, liftX - .88, .66, z + 1.22, .32, .13, .42);
+    decks.box(violet, liftX - .88, .58, z + 1.22, .24, .06, .34);
+    for (const h of [1.15, 1.29]) decks.box(lilac, liftX - .88, .54, z + h, .12, .035, .065);
+  }
+  if (deck !== airlockDeck) {
+    decks.box(iron, 0, 2.08, z + 1.515, 3.7, .18, 3.03);
+    decks.box(steel, 0, 1.94, z + 2.54, 3.7, .16, .14);
+    decks.box(ice, -.14, 1.84, z + 2.54, .81, .065, .051);
+  }
+  // Shallow stowage and work panels stay against the rear bulkhead, clear of the aisle.
+  if (index > liftTopIndex) {
+    const accent = [lime, red, teal, blue, blue, ivory][deck];
+    decks.box(slate, -.8, 1.8, z + .58, 1.76, .42, 1.16);
+    decks.box(steel, -.8, 1.75, z + 1.16, 1.86, .56, .1);
+    for (const x of [-1.22, -.38]) {
+      decks.box(iron, x, 1.55, z + .58, .78, .11, .94);
+      decks.box(accent, x, 1.48, z + .91, .67, .06, .11);
+      decks.box(silver, x, 1.45, z + .71, .27, .07, .059);
+    }
+  } else if (deck > airlockDeck) {
+    decks.box(steel, .73, 1.89, z + 1.55, 1.86, .21, 1.03);
+    decks.box(glass, .73, 1.75, z + 1.55, 1.7, .09, .89);
+    for (let i = 0; i < 4; i++) decks.box(i ? teal : ice, .38, 1.69, z + 1.82 - i * .14, .69, .05, .054);
+    decks.ring(ice, 1.15, 1.69, z + 1.55, .25, .026, true);
+  }
+  deckSign(decks, index, z);
+}
+
+// The room number hangs from the forward edge of the ceiling on every deck.
+function deckSign(decks: Section, index: number, z: number) {
   const digits = ['abcdef', 'bc', 'abdeg', 'abcdg', 'bcfg', 'acdfg', 'acdefg', 'abc', 'abcdefg', 'abcdfg'];
   const segments = [
     [0, 1, 1, .18], [.51, .5, .18, .86], [.51, -.5, .18, .86], [0, -1, 1, .18],
     [-.51, -.5, .18, .86], [-.51, .5, .18, .86], [0, 0, 1, .18],
   ];
   const height = z + 2.64;
-  decks.box(violet, 0, -1.32, height, 2.71, .12, .17);
-  decks.box(carbon, 0, -1.41, height, .99, .13, .57);
-  const label = String(levels.length - deck);
+  decks.box(iron, 0, -.91, z + 2.96, 3.76, .18, .14);
+  decks.box(carbon, 0, -.99, height, .76, .14, .58);
+  const label = String(index + 1).padStart(2, '0');
   [...label].forEach((digit, col) => {
     const cx = (col - (label.length - 1) / 2) * .31;
     segments.forEach(([x, h, w, d], i) => {
-      if (digits[Number(digit)].includes('abcdefg'[i])) decks.box(warm, cx + x * .21, -1.5, height + h * .2, w * .21, .06, d * .2);
+      if (digits[Number(digit)].includes('abcdefg'[i])) decks.box(warm, cx + x * .21, -1.08, height + h * .2, w * .21, .06, d * .2);
     });
   });
 }
@@ -93,8 +177,9 @@ function cabin(decks: Section, deck: number, z: number) {
       return [side * (1.85 + span / 2) + span * (u - .5), 1.99 + v * .18, z + t * 3.03];
     });
     decks.box(trim, x, 1.94, z + 2.54, ceiling - 1.95, .16, .14);
-    decks.box(trim, side * 1.89, 1.04, z + 1.515, .14, 2.34, 3.03);
-    decks.box(red, side * 1.89, -.17, z + 1.78, .15, .08, .39);
+    // Keep the room thresholds open below the header.
+    decks.box(trim, side * 1.89, 1.92, z + 1.515, .14, .25, 3.03);
+    decks.box(trim, side * 1.89, .56, z + 2.81, .14, 2.97, .24);
     decks.box(trim, x, .72, z + 2.95, ceiling - 1.96, 1.92, .16);
     decks.box(warm, x, .01, z + 2.84, ceiling - 2.7, .31, .09);
     decks.beam(trim, [side * floor, .82, z], [side * ceiling, .82, z + pitch], .14, 2.2);
@@ -119,7 +204,15 @@ function engineRoom(decks: Section, z: number) {
 }
 
 function airlock(decks: Section, z: number) {
-  const x = -3.5, h = z + 1.25; // The vestibule turns port around the lift.
+  // The centre aisle now runs straight to the dorsal pressure door.
+  for (const side of sides) {
+    decks.box(steel, side * 1.7, 3.42, z + 1.51, .18, 2.9, 3.02);
+    decks.box(warm, side * 1.59, 1.98, z + 1.49, .064, .07, 1.7);
+    decks.box(slate, side * .72, 4.81, z + 1.24, 1.4, .14, 2.48);
+    decks.box(ochre, side * .09, 4.72, z + 1.24, .084, .07, 2.33);
+    decks.box(ice, side * .75, 4.71, z + 2.15, .58, .07, .07);
+  }
+  const x = -3.5, h = z + 1.25;
   decks.box(iron, x, 1.7, h, 2.89, .32, 2.46);
   decks.drum(steel, x, 1.4, h, 1.13, .32, true);
   decks.ring(ochre, x, 1.17, h, 1.03, .074, true);
@@ -421,6 +514,9 @@ export function createCutter() {
   avionics(decks);
   flankSystems(decks);
   reactor(decks);
+  const medbay = floorZ(levels.length - 1 - liftLanding(null));
+  liftGuides(decks, medbay);
+  accessLadder(decks, medbay);
   levels.forEach(([, furnish], index) => {
     const deck = levels.length - 1 - index;
     const floor = floorZ(deck);
@@ -432,7 +528,7 @@ export function createCutter() {
   const ventral = cover.build('Ventral armour');
   const interior = decks.build('Ten pressure decks');
   const car = liftCar();
-  car.position.z = floorZ(airlockDeck);
+  car.position.set(liftX, 0, medbay);
   interior.add(car);
   root.add(frame.build('Airframe and drive'), ventral, interior);
   // Trace the selected compartment along the actual seam of the open armour.
@@ -447,8 +543,7 @@ export function createCutter() {
   return {
     root,
     select(index: number | null) {
-      // Preview the car at the selected landing, or at the boarding level by default.
-      car.position.z = floorZ(index === null ? airlockDeck : levels.length - 1 - index);
+      car.position.z = floorZ(levels.length - 1 - liftLanding(index));
       trace.visible = index !== null;
       if (index === null) return;
       const deck = levels.length - 1 - index;
