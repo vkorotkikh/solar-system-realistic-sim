@@ -1,4 +1,4 @@
-"""Feed and return circuits beside the flush radiators on each Arsia drive."""
+"""Feed and return circuits beside the flush radiators on each Hyperion drive."""
 
 from .. import solids as S
 

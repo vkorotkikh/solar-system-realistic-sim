@@ -1,8 +1,8 @@
-# Pavonis and Ascraeus
+# Pavonis and Acheron
 
-These Martian battlecruisers predate [Arsia](../battlecruiser-heavy-v3/README.md)
+These Martian battlecruisers predate [Hyperion](../battlecruiser-heavy-v3/README.md)
 by 20 years. Both measure **455 m** from exhaust rims to bow, 108 m shorter
-than Arsia. Four drives form an X around the keel. The [swept wings](views/wings.jpg)
+than Hyperion. Four drives form an X around the keel. The [swept wings](views/wings.jpg)
 span 140 m and meet the hull along their full roots, clear of the drive struts.
 Each wing has three rotary point-defense cannons on each face and a
 [recessed bank of four launchers](views/launchers.jpg) facing the bow.
@@ -27,55 +27,66 @@ more than 12 m behind the nose.
 
 [3D explorer](index.html) · [Cutaway](index.html#section) · [Rail recesses](views/rails.jpg) · [Stern](views/stern.jpg) · [Pavonis GLB](pavonis.glb)
 
-## Ascraeus
+## Acheron
 
 Four forward missile tubes sit in pairs around two sensor heads. Exposed
 pipes run between the broad upper bow and the narrower lower jaw. Choose
 **Bow** and then **Bow detail** to inspect the fittings.
 
-[![Four recessed tubes, sensors and exposed pipes](views/bow-detail.jpg)](index.html#ascraeus/sensors)
+[![Four recessed tubes, sensors and exposed pipes](views/bow-detail.jpg)](index.html#acheron/sensors)
 
 The forward and ventral twin railgun turrets sit near the shoulder joint.
 Low covers leave both sides of the forward mount clear. The second dorsal
 turret sits 16 m higher, centered on the flat top of the armored shoulder.
 The two mounts are 62.1 m apart along the keel. See the
-[Ascraeus dorsal view](views/ascraeus-plan.jpg). Weapons on both ships are modeled for inspection only.
+[Acheron dorsal view](views/ascraeus-plan.jpg). Weapons on both ships are modeled for inspection only.
 
-![Ascraeus with a raised dorsal battery, split bow and swept wings](views/ascraeus.jpg)
+![Acheron with a raised dorsal battery, split bow and swept wings](views/ascraeus.jpg)
 
-[3D explorer](index.html#ascraeus) · [Cutaway](index.html#ascraeus/section) · [Dorsal battery](views/battery.jpg) · [Ventral turret](index.html#ascraeus/ventral) · [Ascraeus GLB](ascraeus.glb)
+[3D explorer](index.html#acheron) · [Cutaway](index.html#acheron/section) · [Dorsal battery](views/battery.jpg) · [Ventral turret](index.html#acheron/ventral) · [Acheron GLB](ascraeus.glb)
 
 ## Fly either ship
 
 Run `npm run dev:full` from the repository root. Open the
 [Martian fleet](http://127.0.0.1:5173/?flight=fleet) to search, or launch
 [Pavonis](http://127.0.0.1:5173/?flight=pavonis) or
-[Ascraeus](http://127.0.0.1:5173/?flight=ascraeus) directly. Choose **0.38 g**
+[Acheron](http://127.0.0.1:5173/?flight=acheron) directly. Choose **0.38 g**
 to start a burn and **Aft view** to see all four drives.
 **Switch ship** opens the fleet while you fly. Selecting a different hull
 starts a fresh Mars orbit. **End flight** returns to the full list.
 
-![Ascraeus in flight with the ship selector open](views/fleet.jpg)
+![Acheron in flight with the ship selector open](views/fleet.jpg)
 
 [Pavonis over Mars at 0.38 g](views/flight.jpg)
 
 ### Flight assumptions
 
 The flight model uses the hull length and nozzle positions from the shipyard.
-Other ratings are fictional estimates. Pavonis scales Arsia’s dry mass and
-water capacity by (455/563)³, with 20% less thrust and reactor power per
-tonne of dry mass. Ascraeus retains the same plant and tankage as Pavonis.
+Other ratings are fictional estimates. Pavonis scales Hyperion’s dry mass and
+CO₂ capacity by (455/563)³, with 20% less thrust and reactor power per
+tonne of dry mass. Acheron retains the same plant and tankage as Pavonis.
 Its extra armor and turrets add an estimated 20% to dry mass and inertia,
 with unchanged balance.
 
-| Ship | Dry mass | Water propellant | Crew | Command limit |
+| Ship | Dry mass | CO₂ propellant | Crew | Command limit |
 | --- | ---: | ---: | ---: | ---: |
-| Pavonis | 142,519 t | 80,606 t | 1,224 | 12 g |
-| Ascraeus | 171,023 t | 80,606 t | 1,224 | 10 g |
+| Pavonis | 142,519 t | 85,600 t | 1,224 | 12 g |
+| Acheron | 171,023 t | 85,600 t | 1,224 | 10 g |
 
-The drives and steering jets consume water as reaction mass. Reactor
-power is modeled separately. Boarding, the Kite hangar and the firing
-range are exclusive to Arsia.
+Both ships use CO₂ collected from the Martian atmosphere as reaction mass.
+Their four tanks follow Hyperion’s design at a smaller scale. Each tank is
+about 51.72 m long with a radius of 11.48 m. The model assumes an effective
+loading of 1,000 kg/m³. Choose **Refill** next to **CO₂ propellant** to top up all
+four tanks without resetting the orbit. The fusion reactors use deuterium
+extracted from water. The model omits reactor fuel use.
+
+The fleet’s fictional [10× propellant economy](../battlecruiser-heavy-v3/README.md#propellant-use)
+applies to both the main drives and steering jets. At 0.38 g with full
+tanks and crew, the main drives draw about 2.66 kg/s on Pavonis and
+2.99 kg/s on Acheron. Power and cooling calculations use the physical
+jet speed of 32,000 km/s.
+
+Boarding, the Kite hangar and the firing range are exclusive to Hyperion.
 
 ## Inspect the ships
 
@@ -87,7 +98,7 @@ an assembly to identify it.
 
 ### Explore a cutaway
 
-Open [Pavonis](index.html#section) or [Ascraeus](index.html#ascraeus/section).
+Open [Pavonis](index.html#section) or [Acheron](index.html#acheron/section).
 **Longitudinal** starts on the centerline. Move the slider toward port or
 starboard to cut through the drive casings and wings. Switch ships at the
 top to compare them at the same slice.
@@ -113,14 +124,14 @@ Choose **Wings** on either ship to inspect the launchers and cannons.
 Choose **Bow → Underbow** for the [wiring and service rack](views/underbow.jpg),
 or **Stern → Aft hull** for the machinery between the drives.
 
-From **Rail bays** on Pavonis or **Battery** on Ascraeus, choose **Gun close-up**
+From **Rail bays** on Pavonis or **Battery** on Acheron, choose **Gun close-up**
 and **Open gun ports**. The shutters slide clear of the
 [fixed rails](views/ports.jpg) or the [twin mounts](views/ascraeus-ports.jpg).
 Use **Close gun ports**, **Reset** or switch ships to close them.
 
-On Pavonis, **Compare Arsia** aligns the exhaust rims at the same scale.
+On Pavonis, **Compare Hyperion** aligns the exhaust rims at the same scale.
 
-![Pavonis and Arsia at the same scale](views/comparison.jpg)
+![Pavonis and Hyperion at the same scale](views/comparison.jpg)
 
 The GLBs store the exterior assemblies, material colors and armor UVs in
 metres with the bow along +Y. The viewer adds the interiors, procedural

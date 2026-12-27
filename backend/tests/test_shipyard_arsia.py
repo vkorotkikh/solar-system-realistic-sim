@@ -53,11 +53,13 @@ def test_browser_flight_inputs_come_from_current_ship():
     assert spec["decks"] == arsia.deck_schedule()
     crew = spec["crew"]["complement"] * spec["crew"]["kgPerPerson"]
     empty = spec["dryMassKg"] + crew + spec["corvette"]["massKg"]
-    full = empty + spec["waterKg"]
+    full = empty + spec["propellantKg"]
     assert spec["maxGravityG"] == 15
     assert full * 15 * G0 <= spec["thrustN"]
     assert spec["thrustN"] * spec["exhaustMps"] / 2 < spec["reactorPowerW"] * spec["jetEfficiency"]
-    assert spec["exhaustMps"] * math.log(full / empty) > 86400 * 15 * G0
+    assert spec["propellantName"] == "CO₂"
+    assert spec["propellantEfficiency"] == 10
+    assert spec["propellantEfficiency"] * spec["exhaustMps"] * math.log(full / empty) > 86400 * 15 * G0
 
 
 def test_closed_parts_and_overall_envelope():
@@ -192,6 +194,29 @@ def test_aft_core_position_and_ventral_width():
     # Measure the flat between the two chamfers just aft of the bay doors.
     x, y, _ = _section(hangar, 2, 75).reshape(-1, 3).T
     assert np.ptp(x[np.isclose(y, y.min())]) == pytest.approx(54, abs=2)
+
+
+def test_reactor_trunk_steps_out_on_all_four_faces_near_the_hangar():
+    parts = {p.key: p for p in arsia.ship()[0]}
+    (trunk,) = placed(parts["spine"])
+    # Measure the shell itself, without the service rails or keel collars.
+    for z, radius in ((195, 39.375), (210, 33.75), (240, 33.75), (270, 33.75)):
+        xy = _section(trunk, 2, z).reshape(-1, 3)[:, :2]
+        assert xy.min(axis=0) == pytest.approx([-radius, -radius]), z
+        assert xy.max(axis=0) == pytest.approx([radius, radius]), z
+
+
+def test_reactor_trunk_never_pinches_inward_from_the_belt_to_the_hangar():
+    parts = {p.key: p for p in arsia.ship()[0]}
+    hull = S.merge(placed(parts[key])[0] for key in ("tower", "spine", "hangar"))
+    # Walk aft from the first end frame, tracking each side independently.
+    belt_aft = placed(parts["belt"])[0][0][:, 2].min()
+    previous = np.full(4, 31.5)  # Half beam and half height of the armour belt.
+    for z in np.arange(belt_aft, arsia.BAY_CEILING, -0.5):
+        xy = _section(hull, 2, z).reshape(-1, 3)[:, :2]
+        extent = np.r_[xy.max(axis=0), -xy.min(axis=0)]
+        assert np.all(extent >= previous - 1e-9), (z, extent, previous)
+        previous = extent
 
 
 def test_nacelle_armour_tapers_around_a_straight_core_opening():
@@ -398,14 +423,14 @@ def test_offline_hall_drawings_identify_the_visible_compartments_and_lifts():
     for deck, labels in zip(arsia.deck_schedule()[13:17], expected, strict=True):
         number = deck["number"]
         sheet = ElementTree.parse(plans / f"deck-{number}.svg")
-        assert sheet.findtext("{*}title") == f"Arsia • Deck {number} • {deck['use']}"
+        assert sheet.findtext("{*}title") == f"Hyperion • Deck {number} • {deck['use']}"
         text = [el.text for el in sheet.findall("{*}text")]
         assert set(text) & set.union(*expected) == labels
         assert text.count("LIFT") == (0 if number == 17 else 2)
         assert ("LIFTS" in text) == (number == 17)
 
 
-def test_gravity_matches_the_flight_integrator_even_as_water_is_used():
+def test_gravity_matches_the_flight_integrator_even_as_propellant_is_used():
     ship = arsia.vehicle()
     model = MassModel(ship)
     assert ship.tier == "fiction" and len(ship.engines) == len(ship.tanks) == 4
@@ -425,11 +450,11 @@ def test_gravity_matches_the_flight_integrator_even_as_water_is_used():
             derivative = rhs(0, state)
             assert derivative[3:6] == pytest.approx([0, 0, g * G0])
             assert -sum(derivative[7:]) == pytest.approx(burn["flow_kg_s"])
-            assert burn["flow_kg_s"] == pytest.approx(g * G0 * model.at(loads).mass_kg / arsia.EXHAUST_SPEED)
+            assert burn["flow_kg_s"] == pytest.approx(g * G0 * model.at(loads).mass_kg / (10 * arsia.EXHAUST_SPEED))
     assert arsia.burn(1, 0)["thrust_n"] == 0
     assert arsia.burn(0, 1)["flow_kg_s"] == 0
     assert arsia.burn(1, 1)["duration_s"] == pytest.approx(
-        arsia.EXHAUST_SPEED / G0 * math.log(1 + model.capacity.sum() / model.dry_mass)
+        10 * arsia.EXHAUST_SPEED / G0 * math.log(1 + model.capacity.sum() / model.dry_mass)
     )
 
 
@@ -444,7 +469,7 @@ def test_standard_shipyard_page(tmp_path):
 def test_mass_tensor_of_offset_rotated_test_box():
     # A box 2 by 4 by 6 m rotated a quarter turn has Ixx = m(2²+6²)/12 about its centre.
     part = arsia.Part(
-        "box", "box", "test", "Arsia water", S.box(0, 2, 0, 4, 0, 6), "derived", [], places=[(3, 5, 7, 90)]
+        "box", "box", "test", "Hyperion propellant", S.box(0, 2, 0, 4, 0, 6), "derived", [], places=[(3, 5, 7, 90)]
     )
     (box,) = arsia._structure(part)
     assert box.mass_kg == pytest.approx(48_000)
@@ -452,16 +477,16 @@ def test_mass_tensor_of_offset_rotated_test_box():
     assert box.inertia_kg_m2 == pytest.approx(np.diag([160_000, 208_000, 80_000]), abs=1e-8)
 
 
-def test_crew_racks_match_the_manifest_and_are_separate_from_water_and_dry_steel():
+def test_crew_racks_match_the_manifest_and_are_separate_from_propellant_and_dry_steel():
     parts, _ = arsia.ship()
     quarters = next(p for p in parts if p.key == "cabins")
     rack_count = len(quarters.mesh[0]) // 8
     assert len(quarters.places) == 10
     assert rack_count == 68
     assert rack_count * 3 * len(quarters.places) == arsia.flight_spec()["crew"]["complement"]
-    assert arsia.MATERIALS["Arsia water"][0] == 1000
-    assert arsia.MATERIALS["Arsia steel"][0] == 7800
-    assert sum(p.total_kg for p in parts if p.key != "water") == pytest.approx(270_000_000, abs=1e-5)
+    assert arsia.MATERIALS["Hyperion propellant"][0] == 1000
+    assert arsia.MATERIALS["Hyperion steel"][0] == 7800
+    assert sum(p.total_kg for p in parts if p.key != "propellant") == pytest.approx(270_000_000, abs=1e-5)
 
 
 def test_pdc_positions_match_the_six_sets_in_the_layout():
@@ -481,6 +506,22 @@ def test_pdc_positions_match_the_six_sets_in_the_layout():
     assert len({tuple(np.round(site[:3], 4)) for p in mounts.values() for site in p.places}) == 67
     assert mounts["pdc-yellow"].places[0][1] < 0
     assert np.allclose(np.sum(np.array(mounts["pdc-red"].places)[:, :2], axis=0), 0)
+
+
+def test_hyperion_stencils_fit_both_hangar_plates():
+    parts = {p.key: p for p in arsia.ship()[0]}
+    stencil = parts["markings-arsia"]  # Keep the existing mesh key.
+    assert "HYPERION" in stencil.label
+    ((vertices, _),) = placed(stencil)
+    for plate, _ in placed(parts["markings-plate"]):
+        side = np.sign(plate[0, 0])
+        lettering = vertices[side * vertices[:, 0] > 0]
+        assert len(lettering) * 2 == len(vertices)
+        # Each raised letter must meet the plate and clear its bevelled edge.
+        depth = side * lettering[:, 0]
+        assert depth.min() < (side * plate[:, 0]).max() < depth.max()
+        assert (lettering[:, 1:].min(axis=0) > plate[:, 1:].min(axis=0) + 1).all()
+        assert (lettering[:, 1:].max(axis=0) < plate[:, 1:].max(axis=0) - 1).all()
 
 
 def test_rear_hangar_has_clear_ventral_access_when_doors_are_hidden():

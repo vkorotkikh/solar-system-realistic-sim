@@ -1,4 +1,4 @@
-"""Arsia, a Martian battlecruiser. Fictional concept in the shipyard's +z-forward frame.
+"""Hyperion, a Martian battlecruiser. Fictional concept in the shipyard's +z-forward frame.
 
 Metres from the nozzle plane. The silhouette follows the supplied elevations. The internal
 arrangement is a proposal. Machinery and armour envelopes use *bulk* densities including
@@ -15,8 +15,9 @@ from flight.vehicle import G0, Engine, MassModel, Structure, Tank, build_vehicle
 
 from .. import solids as S
 from ..parts import MATERIALS, Part
+from . import arsia_brakes
 
-NAME = "Arsia class · Martian battlecruiser"
+NAME = "Hyperion class · Martian battlecruiser"
 LENGTH, R_HULL = 563, 108
 DRY_MASS_KG = 270_000_000
 # The plating templates use stations from the original 475.5 m elevation.
@@ -66,6 +67,11 @@ POD_LIP, LIP_RAKE = _template([17.8, 0.075 * BEAM_SCALE])
 POD_KNEE, POD_SOCKET = 122, 144
 # Register the 45 m stern setback in the template used by the shell and pod armour.
 STERN = _template(45)
+# Flat radii in the plating template. Deeper corner cuts leave the four
+# diagonal thrust frames clear.
+TRUNK_R, TRUNK_BEVEL = 30, 18.5
+TRUNK_STEP_R, TRUNK_STEP_BEVEL = 35, 17.5
+TRUNK_STEP_END, TRUNK_FLAT = 164, 167
 BAY_FLAT = 24  # Half of a 54 m wide flat after the transverse scale is applied.
 # Ventral aperture, in metres along the thrust axis. Both vessels travel bow up.
 DRIVES = [(x * BEAM_SCALE, y * BEAM_SCALE, z, a) for x, y, z, a in POD_SITES]
@@ -118,10 +124,13 @@ PDC = {
     "baseTopM": 1.30,
     "bracketOffsetM": 0.31,
 }
-TANK_R, TANK_AFT, TANK_LEN = 14, 69, 62
-# Fictional rating. The full departure mass includes crew and a docked Kite.
-# v_e exceeds a*t/log(m_wet/m_empty) for a 24-hour, 15 g burn.
-EXHAUST_SPEED = 32_000_000
+TANK_R, TANK_AFT, TANK_LEN = 14.2, 69, 64
+# Average loading of chilled Martian CO₂ including tank headspace, in kg/m³.
+PROPELLANT_LOADING = 1000
+EXHAUST_SPEED = 32_000_000  # m/s for jet power and heat
+# Fictional consumption bonus. Keep this separate from physical exhaust speed.
+PROPELLANT_EFFICIENCY = 10
+IMPULSE_PER_KG = EXHAUST_SPEED * PROPELLANT_EFFICIENCY
 DESIGN_G = 15
 DRIVE_THRUST_N = 16e9
 REACTOR_POWER_W = 1.1e18
@@ -167,17 +176,23 @@ FIG = {
     },
     "Deck pitch": {"value": PITCH, "unit": "m", "tag": "assumed", "source": "Floor to floor, along the thrust axis"},
     "Deck stack": {"value": HAB_TOP - HAB_BASE, "unit": "m", "tag": "derived", "source": "32 levels × 3.5 m"},
-    "Water per pod": {
+    "CO₂ tank volume per pod": {
         "value": math.pi * TANK_R**2 * TANK_LEN,
         "unit": "m³",
         "tag": "derived",
-        "source": "14 m radius by 62 m long cylinder",
+        "source": f"{TANK_R} m radius by {TANK_LEN} m long cylinder",
     },
     "Effective exhaust speed": {
         "value": EXHAUST_SPEED,
         "unit": "m/s",
         "tag": "assumed",
-        "source": "Fictional Budker–Tsander performance",
+        "source": "Fictional Budker–Tsander jet speed for power and cooling",
+    },
+    "Propellant efficiency": {
+        "value": PROPELLANT_EFFICIENCY,
+        "unit": "×",
+        "tag": "assumed",
+        "source": "Gameplay multiplier for impulse per kilogram of CO₂, including steering and braking",
     },
     "Rated acceleration, full": {
         "value": DESIGN_G,
@@ -198,7 +213,7 @@ GROUPS = [
     ("bay", "Aft hangar"),
     ("arms", "Armoured drive shoulders"),
     ("pods", "Drive nacelles"),
-    ("tanks", "Water tanks"),
+    ("tanks", "CO₂ tanks"),
     ("engines", "Budker–Tsander drives"),
 ]
 
@@ -222,8 +237,9 @@ FINISHES = {
     "signal": (140, "#ff0018"),
     "anodized": (320, "#633522"),
     "plasma": (1, "#a6eaff"),
+    "brake": (1, "#151927"),
     "steel": (7800, "#798697"),
-    "water": (1000, "#3279a1"),
+    "propellant": (PROPELLANT_LOADING, "#3279a1"),
     "deck": (540, "#8c9ca7"),
     "partition": (420, "#becbd1"),
     "ops": (300, "#5f9faf"),
@@ -235,7 +251,7 @@ FINISHES = {
 }
 MATERIALS.update(
     {
-        "Arsia " + k: (rho, colour, "assumed density" if k in ("steel", "water") else "bulk estimate including voids")
+        "Hyperion " + k: (rho, colour, "assumed density" if k in ("steel", "propellant") else "bulk estimate including voids")
         for k, (rho, colour) in FINISHES.items()
     }
 )
@@ -398,13 +414,13 @@ def _habitat(add, decks):
         floors,
     )
     # Keep both markings aligned to the eight sectors. The shorter inner
-    # aisle needs only four segments per sector to follow its curvature.
+    # aisle needs only three segments per sector to follow its curvature.
     add(
         "walkway",
         "Outer circulation aisle",
         "decks",
         "carbon",
-        S.merge([_ring(21.78, 1.38, FLOOR_T, FLOOR_T + 0.015, 48), _ring(5.65, 1.55, FLOOR_T, FLOOR_T + 0.015, 32)]),
+        S.merge([_ring(21.78, 1.38, FLOOR_T, FLOOR_T + 0.015, 40), _ring(5.65, 1.55, FLOOR_T, FLOOR_T + 0.015, 24)]),
         floors,
     )
     add(
@@ -414,8 +430,8 @@ def _habitat(add, decks):
         "brass",
         S.merge(
             [
-                _ring(20.53, 0.13, FLOOR_T + 0.015, FLOOR_T + 0.02, 48),
-                _ring(5.56, 0.1, FLOOR_T + 0.015, FLOOR_T + 0.02, 32),
+                _ring(20.53, 0.13, FLOOR_T + 0.015, FLOOR_T + 0.02, 40),
+                _ring(5.56, 0.1, FLOOR_T + 0.015, FLOOR_T + 0.02, 24),
             ]
         ),
         floors,
@@ -1113,9 +1129,11 @@ SHIELD_BACK = (28 + 14) / math.sqrt(2)
 SHIELD_FACE = SHIELD_BACK + .45 / BEAM_SCALE
 SHIELD_OFFSET = 9.25
 AFT_JET_Z = 22.6
-SHOULDER_JET_SLAT = 341
+# Place the rear ring between consecutive longeron straps and the forward
+# ring on the tapered fins, beyond the shoulder armour and the PDC row.
+WAIST_JET_Z = (290.73 + 295) / 2
+FORK_JET_Z = 370
 SLAT_LENGTH = 3.15
-SHOULDER_JET_Z = SHOULDER_JET_SLAT + SLAT_LENGTH / 2
 
 
 def _tower(add):
@@ -1126,7 +1144,6 @@ def _tower(add):
         "hull",
         "basalt",
         _case(
-            (233, 0, 0, 25.2, 25.2, 12),
             (243, 0, 0, 28, 28, 14),
             (353, 0, 0, 28, 28, 14),
             (359, 0, 0, 26, 26, 13),
@@ -1244,7 +1261,6 @@ def _tower(add):
                 *[
                     _plate(30.8, 31.6, 0, 4.7, z, z + SLAT_LENGTH)
                     for z in range(299, 350, 6)
-                    if z != SHOULDER_JET_SLAT
                 ],
             ]
         ),
@@ -1543,7 +1559,7 @@ def _rear_hangar(add):
     walls = [
         _case((STERN, 0, 0, 39, 39, 16.5), (44, 0, 0, 41, 41, corner), (FRAME_AFT, 0, 0, 41, 41, corner), wall=3),
         _case((FRAME_FORE, 0, 0, 41, 41, corner), (top, 0, 0, 41, 41, corner),
-              (top + 6, 0, 0, 31, 31, 13), wall=3),
+              (top + 6, 0, 0, TRUNK_STEP_R, TRUNK_STEP_R, TRUNK_STEP_BEVEL), wall=3),
     ]
     for i in range(8):
         j = (i + 1) % 8
@@ -1807,7 +1823,7 @@ def _drive_shoulders(add, corners, radius, crown):
     """
     # Z, inboard radius, outboard radius, tangential half width, corner bevel.
     # Hold the outer edge under the inboard nacelle plate until clear of the
-    # drive core and water tank, then flare out into the thrust struts.
+    # drive core and CO₂ tank, then flare out into the thrust struts.
     stations = [
         (STERN, 41.5, 47.5, 8.5, 1.7),
         (44, 43, 47.5, 9.5, 1.8),
@@ -1819,11 +1835,15 @@ def _drive_shoulders(add, corners, radius, crown):
         # Stay outboard of the gallery walls up to the new hangar overhead.
         # The web and its flank plates then rake in to meet the reactor trunk.
         (POD_SOCKET, 40.5, radius(POD_SOCKET) + 4, 12, 3.4),
-        (169, 24, radius(169) + 4, 10.8, 3),
-        (190, 24, radius(190) + 4, 10.3, 3),
-        (212, 24, radius(212) + 4, 9.25, 2.5),
-        (232, 24, radius(232) + 4, 8.25, 2.5),
-        (235, 25, radius(235) + 4, 8, 2.5),
+        (156, 35, radius(156) + 4, 11.4, 3),
+        (TRUNK_STEP_END, 35, radius(TRUNK_STEP_END) + 4, 11, 3),
+        (TRUNK_FLAT, 27.5, radius(TRUNK_FLAT) + 4, 10.8, 3),
+        (190, 27.5, radius(190) + 4, 10.3, 3),
+        (212, 27.5, radius(212) + 4, 9.25, 2.5),
+        (232, 27.5, radius(232) + 4, 8.25, 2.5),
+        # Step the web in behind the canted brake wells inside the sockets.
+        (235, 27.5, 36, 8, 2.5),
+        (236, 27.2, 35.6, 7.6, 2.3),
         (240, 26, 33, 6, 1.5),
     ]
     body = _case(*[(z, (a + b) / 2, 0, (b - a) / 2, w, c) for z, a, b, w, c in stations])
@@ -1865,7 +1885,8 @@ def _drive_shoulders(add, corners, radius, crown):
     shields = [
         (0.05, 0.55, 144, 158, 0.72),
         (0.61, 1.00, 144, 164, 1.1),
-        (0.07, 0.55, 159, 168, 0.82),
+        (0.07, 0.55, 159, TRUNK_STEP_END, 0.82),
+        (0.07, 0.55, TRUNK_STEP_END + .15, TRUNK_FLAT, 0.82),
         (0.28, 0.98, 169, 179, 0.68),
         (0.28, 0.61, 180, 188, 0.88),
         (0.64, 1.02, 180, 189, 1.25),
@@ -1901,7 +1922,9 @@ def _drive_shoulders(add, corners, radius, crown):
         both(
             S.tube(flank(u + shift, a, 0.44), flank(v + shift, b, 0.44), 0.31, n_around=8)
             for shift in (0, 0.062, 0.124)
-            for a, b, u, v in [(158, 163, 0.01, 0.01), (163, 169, 0.01, 0.06), (169, 181, 0.06, 0.06),
+            for a, b, u, v in [(158, TRUNK_STEP_END, 0.01, 0.01),
+                              (TRUNK_STEP_END, TRUNK_FLAT, 0.01, 0.06),
+                              (TRUNK_FLAT, 181, 0.06, 0.06),
                               (181, 185, 0.06, 0.01), (185, 190, 0.01, 0.01)]
         ),
         corners,
@@ -2089,15 +2112,26 @@ def _stern(add):
         "Reactor trunk",
         "keel",
         "carbon",
-        _case((trunk, 0, 0, 32, 32, 12), (170, 0, 0, 23, 23, 9), (232, 0, 0, 23, 23, 9), (238, 0, 0, 25, 25, 11), wall=3),
+        _case(
+            (trunk + 6, 0, 0, TRUNK_STEP_R, TRUNK_STEP_R, TRUNK_STEP_BEVEL),
+            (TRUNK_STEP_END, 0, 0, TRUNK_STEP_R, TRUNK_STEP_R, TRUNK_STEP_BEVEL),
+            (TRUNK_FLAT, 0, 0, TRUNK_R, TRUNK_R, TRUNK_BEVEL),
+            (232, 0, 0, TRUNK_R, TRUNK_R, TRUNK_BEVEL),
+            (243, 0, 0, 28, 28, 14),
+            wall=3,
+        ),
+        note="The service flats step out from the armour belt into the hangar overhead.",
     )
     arsia_reactor.add_details(add)
+    r = TRUNK_R
+    # Keep the collars clear of the diagonal engine saddles.
+    collar = (0, 0, r + 2, r + 2, TRUNK_BEVEL + 3)
     add(
         "brace",
         "Keel collars",
         "keel",
         "iron",
-        S.merge(_case((z, 0, 0, 25, 25, 9), (z + 3, 0, 0, 25, 25, 9), wall=3) for z in (171, 187, 231)),
+        S.merge(_case((z, *collar), (z + 3, *collar), wall=3) for z in (171, 187, 231)),
     )
     add(
         "service",
@@ -2106,9 +2140,9 @@ def _stern(add):
         "basalt",
         S.merge(
             [
-                _plate(22.9, 24.6, 0, 11.8, 190, 230, 2),
-                _plate(24.55, 24.9, 0, 8.8, 192, 228, 1),
-                *[_plate(23.7, 27.5, y, 1.65, 167, 229) for y in (-12, 12)],
+                _plate(r - .1, r + 1.6, 0, 9.4, 190, 230, 2),
+                _plate(r + 1.55, r + 1.9, 0, 8.8, 192, 228, 1),
+                *[_plate(r - .1, r + 3, y, 1.25, TRUNK_FLAT, 229) for y in (-10.5, 10.5)],
             ]
         ),
         faces,
@@ -2120,8 +2154,8 @@ def _stern(add):
         "brass",
         S.merge(
             [
-                *[S.tube((24, y, 168), (24, y, 232), 0.48, n_around=10) for y in (-9.6, 9.6)],
-                _plate(25, 25.31, 0, 12.2, 232, 233.3),
+                *[S.tube((r + .3, y, 168), (r + .3, y, 232), 0.48, n_around=10) for y in (-8.6, 8.6)],
+                _plate(r + 2, r + 2.31, 0, 10.5, 232, 233.3),
             ]
         ),
         faces,
@@ -2132,7 +2166,7 @@ def _stern(add):
         "Recessed registry plate",
         "keel",
         "carbon",
-        _plate(24.82, 25.14, 0, 6.75, 198.5, 222.6, 1.4),
+        _plate(r + 1.82, r + 2.14, 0, 6.75, 198.5, 222.6, 1.4),
         faces,
     )
     add(
@@ -2141,9 +2175,9 @@ def _stern(add):
         "keel",
         "iron",
         S.merge([
-            *[_plate(24.8, 25.7, s * 7.2, 0.44, 198, 223) for s in (-1, 1)],
-            *[_plate(24.87, 25.7, 0, 6.1, z, z + 0.76) for z in (197.9, 222.92)],
-            *[_plate(24.81, 25.59, s * 10.33, 0.94, z, z + 1.3)
+            *[_plate(r + 1.8, r + 2.7, s * 7.2, 0.44, 198, 223) for s in (-1, 1)],
+            *[_plate(r + 1.87, r + 2.7, 0, 6.1, z, z + 0.76) for z in (197.9, 222.92)],
+            *[S.box(r + 2.9, r + 3.38, s * 10.5 - .94, s * 10.5 + .94, z, z + 1.3)
               for s in (-1, 1) for z in (177, 184, 205, 216, 224)],
         ]),
         faces,
@@ -2153,7 +2187,7 @@ def _stern(add):
         "Registry marker lights",
         "keel",
         "beacon",
-        S.merge(S.box(25.66, 25.84, y - 0.14, y + 0.14, z, z + 0.34)
+        S.merge(S.box(r + 2.66, r + 2.84, y - 0.14, y + 0.14, z, z + 0.34)
                 for y in (-7.2, 7.2) for z in (201.7, 211, 220)),
         faces,
     )
@@ -2167,45 +2201,61 @@ def _stern(add):
         (-0.5, 0.5, 11, 17),
         (3, 4, 10, 17),
     ]
+
+    def registry(turn):
+        # Read 03 from either broadside. The bow points left when seen from +X.
+        strokes = []
+        for y0, y1, z0, z1 in bars:
+            start, end = (219 - z1, 219 - z0) if turn == 0 else (201 + z0, 201 + z1)
+            strokes.append(S.box(r + 2.13, r + 2.21, y0, y1, start, end))
+        return S.place(S.merge(strokes), turn_deg=turn)
+
     add(
         "number",
         "Hull number 03",
         "keel",
         "bone",
-        S.merge(S.box(25.13, 25.21, y0, y1, 201 + z0, 201 + z1) for y0, y1, z0, z1 in bars),
-        faces,
+        S.merge(registry(turn) for *_, turn in faces),
     )
     add(
         "vents",
         "Service vanes",
         "keel",
         "titanium",
-        S.merge(S.box(22.9, 25.15, -6.5, 6.5, z, z + 0.38) for z in range(174, 187)),
+        S.merge(S.box(r - .1, r + 2.15, -6.5, 6.5, z, z + 0.38) for z in range(174, 187)),
         faces,
     )
 
     _rear_hangar(add)
     _stern_panels(add, faces)
 
-    # A stepped cable chase continues the door's centre rail up the sloped trunk.
-    def ramp(mesh):
+    # Mount the service package on the upper step. Split the long conduits
+    # at each change of slope so no chord cuts through a raised corner.
+    def shelf(mesh):
         v, f = mesh
-        # Shorten the chase with the trunk. Keep the tower joint fixed.
-        v[:, 2] = np.interp(v[:, 2], [139, 170], [trunk, 170])
-        v[:, 0] += 32 - (v[:, 2] - trunk) * 9 / (170 - trunk)
+        v[:, 2] = np.interp(v[:, 2], [139, 170], [trunk + 6, TRUNK_STEP_END])
+        v[:, 0] += TRUNK_STEP_R
         return v, f
+
+    def chase(x0, x1, y, width):
+        return _loft([
+            (z, np.array([(radius + x0, y - width), (radius + x1, y - width),
+                          (radius + x1, y + width), (radius + x0, y + width)]))
+            for z, radius in ((trunk, 41), (trunk + 6, TRUNK_STEP_R),
+                              (TRUNK_STEP_END, TRUNK_STEP_R), (TRUNK_FLAT, r))
+        ])
 
     add(
         "keel-chase",
         "Reactor feed trunk",
         "keel",
         "basalt",
-        ramp(S.merge([
-            _plate(-0.5, 1.3, 0, 7.5, 142, 166, 1.8),
-            _plate(1, 2, 0, 5.4, 144, 153, 1.1),
-            _plate(1, 2.2, 0, 4.7, 154, 164, 1.4),
-            *[_plate(0, 2.4, y, 0.78, 142, 167, 0.52) for y in (-8, 8)],
-        ])),
+        S.merge([
+            chase(-.5, 1.3, 0, 7.5),
+            *[chase(0, 2.4, y, .78) for y in (-8, 8)],
+            shelf(_plate(1, 2, 0, 5.4, 144, 153, 1.1)),
+            shelf(_plate(1, 2.2, 0, 4.7, 154, 164, 1.4)),
+        ]),
         faces,
     )
     add(
@@ -2213,12 +2263,12 @@ def _stern(add):
         "Exposed return manifolds",
         "keel",
         "iron",
-        ramp(S.merge([
-            *[S.tube((0.66, s * y, 142), (0.66, s * y, 168), 0.44, n_around=8)
+        shelf(S.merge([
+            *[S.tube((0.66, s * y, 139), (0.66, s * y, 170), 0.44, n_around=8)
               for s in (-1, 1) for y in (9.4, 10.6, 11.8, 13)],
             *[_plate(-0.3, 1.5, s * 11.2, 2.62, z, z + 0.75)
               for z in (146, 155, 162) for s in (-1, 1)],
-            *[_plate(2.13, 2.51, 0, 3.05, z, z + 0.37) for z in range(156, 163)],
+            *[S.box(2.13, 2.51, -3.05, 3.05, z, z + .37) for z in range(156, 163)],
         ])),
         faces,
     )
@@ -2227,7 +2277,7 @@ def _stern(add):
         "Reactor service bands",
         "keel",
         "copper",
-        ramp(S.merge([
+        shelf(S.merge([
             _plate(1.85, 2.34, 0, 4.6, 145, 148),
             *[_plate(2.27, 2.59, y, 0.47, 147, 161) for y in (-8, 8)],
         ])),
@@ -2379,8 +2429,9 @@ def _stern(add):
         "Armoured shoulder sockets",
         "arms",
         "basalt",
-        _case((230, 35, 0, 7.7, 8.2, 4.2), (235, 34.2, 0, 8.2, 8.3, 4.1), (240, 30.5, 0, 4.2, 6.5, 2.7)),
+        arsia_brakes.shoulder_cap(),
         corners,
+        in_metres=True,
     )
     add(
         "arm-bracket",
@@ -2719,7 +2770,7 @@ def _pods(add):
     )
     add(
         "tank",
-        "Water tank liners",
+        "CO₂ tank liners",
         "tanks",
         "steel",
         S.merge(
@@ -2732,16 +2783,16 @@ def _pods(add):
             ]
         ),
         pods,
-        "Each nacelle houses one replaceable water tank.",
+        "Each nacelle houses one replaceable CO₂ tank.",
     )
     add(
-        "water",
-        "Water reaction mass",
+        "propellant",
+        "Martian CO₂ reaction mass",
         "tanks",
-        "water",
+        "propellant",
         _ring(TANK_R, TANK_R, TANK_AFT, TANK_AFT + TANK_LEN, 64),
         pods,
-        "Water is reaction mass. The thermal model uses effective radiator area. Fusion fuel is unbudgeted.",
+        "Chilled CO₂ collected on Mars supplies the drives and steering jets. Fusion fuel is outside the propellant budget.",
     )
     # Match each chamfered winding to the bell in metres, including across
     # the change of station scale under the forward end of the skirt.
@@ -2983,7 +3034,7 @@ def _defence(add):
         "defence",
         "gunmetal",
         mount,
-        [(25, 0, 196, 0), (-25, 0, 196, 180)],
+        [(TRUNK_R + 1.9, 0, 196, 0), (-TRUNK_R - 1.9, 0, 196, 180)],
         "One each to port and starboard.",
     )
     add(
@@ -2992,7 +3043,7 @@ def _defence(add):
         "defence",
         "gunmetal",
         mount,
-        [(0, -25, 196, 270)],
+        [(0, -TRUNK_R - 1.9, 196, 270)],
         "Optional ventral station. Omitting this and the eight forward additions restores the 58-mount layout.",
     )
     _forward_defence(add, mount)
@@ -3015,7 +3066,7 @@ def ship():
                 v[:, 2] = _station(z0 + v[:, 2]) - _station(z0)
                 mesh = v, faces
             places = [(x * BEAM_SCALE, y * BEAM_SCALE, float(_station(z)), a) for x, y, z, a in places]
-        material = "Arsia " + finish
+        material = "Hyperion " + finish
         claims = [
             ("Geometry", label, "illustrative", note or f"Concept geometry within the {LENGTH} m envelope."),
             ("Mass", "Volume × density", "derived", "Bulk densities include packaging voids."),
@@ -3045,21 +3096,21 @@ def ship():
 
     from . import arsia_access, arsia_cooling, arsia_jets, arsia_markings, arsia_plumbing
 
-    for module in (arsia_cooling, arsia_jets, arsia_access, arsia_plumbing, arsia_markings):
+    for module in (arsia_brakes, arsia_cooling, arsia_jets, arsia_access, arsia_plumbing, arsia_markings):
         module.add_details(add)
 
-    # The design brief constrains total dry mass. Keep known steel and water
+    # The design brief constrains total dry mass. Keep steel and propellant
     # densities fixed. Scale only the effective densities of packaged equipment
     # and armour, using the original weights so rebuilding is idempotent.
-    steel = sum(p.total_kg for p in parts if p.material == "Arsia steel")
+    steel = sum(p.total_kg for p in parts if p.material == "Hyperion steel")
     bulk = math.fsum(
         S.volume(p.mesh) * len(p.places) * FINISHES[p.material.split()[1]][0]
-        for p in parts if p.material not in ("Arsia steel", "Arsia water")
+        for p in parts if p.material not in ("Hyperion steel", "Hyperion propellant")
     )
     scale = (DRY_MASS_KG - steel) / bulk
     MATERIALS.update({
-        "Arsia " + key: (rho * scale, colour, "bulk density fitted to the dry mass budget")
-        for key, (rho, colour) in FINISHES.items() if key not in ("steel", "water")
+        "Hyperion " + key: (rho * scale, colour, "bulk density fitted to the dry mass budget")
+        for key, (rho, colour) in FINISHES.items() if key not in ("steel", "propellant")
     })
     return parts, {
         "length": LENGTH,
@@ -3098,10 +3149,10 @@ def _structure(part):
 def vehicle():
     """Build a flight.vehicle.Vehicle directly from the shipyard solids."""
     parts, _ = ship()
-    dry = tuple(s for p in parts if p.key != "water" for s in _structure(p))
-    load = next(p.copy_kg for p in parts if p.key == "water")
+    dry = tuple(s for p in parts if p.key != "propellant" for s in _structure(p))
+    load = next(p.copy_kg for p in parts if p.key == "propellant")
     tanks = [
-        Tank(f"water-{i + 1}", load, TANK_R, TANK_LEN, np.array([x, y, TANK_AFT]))
+        Tank(f"co2-{i + 1}", load, TANK_R, TANK_LEN, np.array([x, y, TANK_AFT]))
         for i, (x, y, *_) in enumerate(DRIVES)
     ]
     engines = [
@@ -3110,7 +3161,7 @@ def vehicle():
             np.array([x, y, _station(30)]),
             np.array([0.0, 0.0, 1.0]),
             DRIVE_THRUST_N,
-            EXHAUST_SPEED / G0,
+            IMPULSE_PER_KG / G0,
             0.0,
             1.0,
             None,
@@ -3179,7 +3230,9 @@ def flight_spec():
         "corvette": corvette_spec(),
         "dryComM": dry.com_m.tolist(),
         "dryInertiaKgM2": inertia.tolist(),
-        "waterKg": float(model.capacity.sum()),
+        "propellantName": "CO₂",
+        "propellantKg": float(model.capacity.sum()),
+        "propellantEfficiency": PROPELLANT_EFFICIENCY,
         "tanks": [
             {
                 "capacityKg": tank.capacity_kg,
@@ -3197,24 +3250,26 @@ def flight_spec():
         "radiatorAreaM2": RADIATOR_AREA,
         "standardGravity": G0,
         "nozzles": [[x, y] for x, y, *_ in DRIVES],
-        "rcs": {"pitchArmM": float(_station(SHOULDER_JET_Z) - _station(AFT_JET_Z))},
+        "brakes": arsia_brakes.BRAKES,
+        # Equal thrust at the two radial stations acts at their midpoint.
+        "rcs": {"pitchArmM": float((_station(WAIST_JET_Z) + _station(FORK_JET_Z)) / 2 - _station(AFT_JET_Z))},
         "decks": deck_schedule(),
     }
 
 
-def burn(g: float, water_fraction: float):
+def burn(g: float, propellant_fraction: float):
     """Constant proper acceleration until dry, no gravity losses or thermal limits."""
-    if not 0 <= g <= DESIGN_G or not 0 <= water_fraction <= 1:
+    if not 0 <= g <= DESIGN_G or not 0 <= propellant_fraction <= 1:
         raise ValueError("Acceleration or tank fraction outside the design envelope")
     model = MassModel(vehicle())
-    water = float(model.capacity.sum()) * water_fraction
-    mass = model.dry_mass + water
-    accel = g * G0 if water > 0 else 0.0
+    propellant = float(model.capacity.sum()) * propellant_fraction
+    mass = model.dry_mass + propellant
+    accel = g * G0 if propellant > 0 else 0.0
     thrust = mass * accel
-    dv = EXHAUST_SPEED * math.log1p(water / model.dry_mass)
+    dv = IMPULSE_PER_KG * math.log1p(propellant / model.dry_mass)
     return {
         "thrust_n": thrust,
-        "flow_kg_s": thrust / EXHAUST_SPEED,
+        "flow_kg_s": thrust / IMPULSE_PER_KG,
         "gravity_g": accel / G0,
         "throttle": thrust / sum(e.thrust_n for e in vehicle().engines),
         "duration_s": dv / accel if accel else None,
@@ -3233,7 +3288,7 @@ def summary():
             {
                 "label": label,
                 "solids_kg": sum(p.total_kg for p in members),
-                "budget_kg": sum(p.total_kg for p in members if p.key != "water"),
+                "budget_kg": sum(p.total_kg for p in members if p.key != "propellant"),
             }
         )
     return {
@@ -3250,7 +3305,7 @@ def summary():
             "Deck 01 is nearest the bow. Under thrust the crew stands with their feet toward the drives.",
             "The four drives can sustain 15 g for 24 hours from full tanks. Coasting removes thrust gravity.",
             (
-                "Dry mass excludes water, payload and crew. The bulk densities fit the 270,000 t design budget. "
+                "Dry mass excludes propellant, payload and crew. The bulk densities fit the 270,000 t design budget. "
                 "Bulk densities approximate structure and packaged equipment."
             ),
         ],
@@ -3261,7 +3316,7 @@ def views():
     return [
         {
             "key": "ship",
-            "label": "Arsia",
+            "label": "Hyperion",
             "eye": [-675, 320, 670],
             "target": [0, 0, 281.5],
             "note": "From the four corner drives to the split bow and sensor masts.",

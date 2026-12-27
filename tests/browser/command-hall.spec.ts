@@ -18,6 +18,8 @@ test('walk through both D15 hatches and change decks across the command hall and
   await page.goto('/?flight=arsia&aboard=deck&deck=15');
   const hud = (id: string) => page.locator('#aboard-' + id);
   await expect(hud('canvas')).toBeVisible({ timeout: 80_000 });
+  await expect(page.getByRole('dialog', { name: 'Aboard Hyperion' })).toBeVisible();
+  await expect(hud('name')).toHaveText('HYPERION');
   await expect(hud('title')).toHaveText('D15 Gunnery & GNC');
   for (const name of ['Gunnery', 'GNC']) {
     await hud(name.toLowerCase()).click();

@@ -46,7 +46,7 @@ function insideBay(item: Footprint, deck: number) {
   return true;
 }
 
-describe('Arsia deck fittings', () => {
+describe('Hyperion deck fittings', () => {
   it('fits the full crew in the ten quarters decks without counting medical beds', () => {
     let berths = 0;
     for (const d of ship.decks.filter(deck => deck.kind === 'cabins')) {

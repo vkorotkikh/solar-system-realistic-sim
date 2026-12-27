@@ -113,7 +113,7 @@ async function comparison(arsiaURL) {
   ctx.imageSmoothingQuality = 'high';
   for (const [model, name, metres, y, labelY] of [
     [pavonis, 'PAVONIS', short, top, 90],
-    [arsia, 'ARSIA', long, bottom, 611],
+    [arsia, 'HYPERION', long, bottom, 611],
   ]) {
     model.traverse(node => {
       if (node.isMesh) node.castShadow = node.receiveShadow = true;

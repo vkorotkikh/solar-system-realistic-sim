@@ -4,6 +4,7 @@ import {
   type BufferGeometry, type Material, type Raycaster,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { arsia } from '../vehicles';
 import { front, rear } from './cic';
 import { pods } from './cicPods';
 import { guardFootprints, walkFootprints } from './cicWalks';
@@ -511,7 +512,7 @@ function plates(decks: Deck[], centre: number) {
 export function createStack(decks: Deck[]) {
   const centre = Math.min(...decks.map(deck => deck.floor_m)) + halfHeight;
   const root = new Group();
-  root.name = 'Arsia deck stack';
+  root.name = arsia.name + ' deck stack';
   const section = new Group();
   section.rotation.z = cut;
   root.add(section);

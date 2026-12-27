@@ -30,7 +30,7 @@ const PITCH_ACCEL = 4 * VENTRAL_RAD / TURN_S ** 2;
 const BURN_S = 30;
 const RCS_ACCEL = 250_000 / KITE.massKg;
 // Coast to 87 m under nominal conditions. Require physical clearance even
-// if relative drift delays the stern crossing Arsia's outer ventral skin.
+// if relative drift delays the stern crossing Hyperion's outer ventral skin.
 const CLEARANCE_M = 48 + Math.hypot(KITE.lengthM / 2, KITE.radiusM) + 1;
 const DURATION_S = {
   open: DOOR_S, close: DOOR_S,
@@ -41,7 +41,7 @@ function smooth(u: number) {
   return u * u * (3 - 2 * u);
 }
 
-/** Ventral transfer in Arsia's body frame. Both y and speed are negative outbound. */
+/** Ventral transfer in Hyperion's body frame. Both y and speed are negative outbound. */
 export class BayDynamics {
   doors = 0;
   release = 0;

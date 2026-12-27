@@ -4,6 +4,7 @@ import {
   RepeatWrapping, RingGeometry, Shape, SRGBColorSpace, Vector3, type BufferGeometry,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { arsia } from '../vehicles';
 import { bridge, hatch, operations } from './cic';
 import { addCicStations } from './cicStations';
 import { addVault } from './cicVault';
@@ -358,7 +359,7 @@ function sumpLiner({ box, light, wall }: Station) {
 
 /** Metres in the shipyard's XY plane. +Z points to the bow and the finished floor is at zero. */
 export function createDeck(number: number, rooms?: readonly string[]) {
-  if (!Number.isInteger(number) || number < 1 || number > 32) throw new RangeError('Arsia has decks 1 through 32');
+  if (!Number.isInteger(number) || number < 1 || number > 32) throw new RangeError(arsia.name + ' has decks 1 through 32');
   const root = new Group(), ceiling = new Group();
   const obstacles: Obstacle[] = [];
   const deck = 'D' + String(number).padStart(2, '0');

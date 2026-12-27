@@ -333,8 +333,8 @@ const ASTEROID_BELT_PHASE1_SOURCE_LIMIT = 100_000;
 const TWO_PI = Math.PI * 2;
 const BODY_LOCAL_SPIN_AXIS = new Vector3(0, 1, 0);
 function bodyBaseRadiusAu(body: CatalogBody) {
-  // Unknown physical size retains an illustrative marker in either scale mode.
-  return simState.useRealisticScale ? (body.realRadiusAu ?? body.displayRadiusAu) : body.displayRadiusAu;
+  // Enlarged map markers can exceed Saturn’s radius. Keep them out of true-scale flight.
+  return simState.useRealisticScale ? (body.realRadiusAu ?? body.estimatedRadiusAu ?? body.displayRadiusAu) : body.displayRadiusAu;
 }
 
 function computePlanetMuAu3Day2(massKg: number | null | undefined): number {
@@ -642,7 +642,7 @@ function updateLabels() {
         rect.x1 = Math.max(rect.x1, center + halfSize);
         rect.y1 = viewportHeight / 2 + halfSize;
       }
-      placed.push({ id: bodyId, rect, radiusAu: body.realRadiusAu ?? body.displayRadiusAu, wasShown });
+      placed.push({ id: bodyId, rect, radiusAu: body.realRadiusAu ?? body.estimatedRadiusAu ?? body.displayRadiusAu, wasShown });
     }
   }
   const shown = declutterLabels(placed, flight?.mappedBodyId ?? simState.focusedBodyId);
@@ -682,6 +682,7 @@ dom.canvas.dataset.earthModel = earthTree ? 'wgs84' : 'legacy';
 const earthBody = bodyById.get('earth')!;
 let earthView: ReturnType<typeof createEarthView> | undefined;
 let flight: ReturnType<typeof createFlightController> | undefined;
+const flightOwnsCamera = () => !!(flight?.following || flight?.mapping);
 const earthBaseRadius = () => earthView?.active ? EARTH_RADIUS_KM / AU_KM : bodyBaseRadiusAu(earthBody);
 const earthDepth = earthTree
   ? ownDisposable(createEarthDepth(renderer, scene, camera, backgroundStars, bodyNodes.get('sun'))) : undefined;
@@ -689,7 +690,8 @@ if (earthTree) {
   earthApproach = createEarthApproach({
     camera, controls, tree: earthTree, bodyNodes, bodyMeshes, catalog,
     bodyBaseRadiusAu: body => body === earthBody ? earthBaseRadius() : bodyBaseRadiusAu(body),
-    orbitLineByBodyId, simState, terrainNavigation: true, onScaleChange: () => sunCtrl.onScaleChange(),
+    orbitLineByBodyId, simState, terrainNavigation: true, cameraOwned: flightOwnsCamera,
+    onScaleChange: () => sunCtrl.onScaleChange(),
   });
 }
 
@@ -700,7 +702,7 @@ const earthNavigation = earthTree && earthApproach && earthDepth
     camera, controls, canvas: dom.canvas, earth: earthTree.group,
     heightSource: () => earthTree.heightSource,
     baseRadiusAu: earthBaseRadius,
-    available: () => recovery.available && !!bodyNodes.get('earth')?.visible && !!model.getState('earth')?.available,
+    available: () => recovery.available && !flightOwnsCamera() && !!bodyNodes.get('earth')?.visible && !!model.getState('earth')?.available,
     focused: () => simState.focusedBodyId === 'earth',
     following: () => simState.followBodyId === 'earth',
     depthSafe: () => earthDepth.safe,
@@ -740,8 +742,10 @@ function applyEarthDepth() {
   const scale = earthApproach.scale;
   const near = !earthView?.active && scale && scale.distanceKm <= 24 * EARTH_RADIUS_KM
     ? earthApproach.nearestForegroundAu() : Infinity;
+  // The flight near plane keeps the hull visible even with Earth thousands of km away.
   earthDepth.update(scale, earthNavigation?.telemetry?.clearanceKm, Math.min(near,
-    !earthView?.active && earthSatellites?.group.visible ? earthSatellites.nearestForegroundAu : Infinity));
+    !earthView?.active && earthSatellites?.group.visible ? earthSatellites.nearestForegroundAu : Infinity),
+    flight?.following ? camera.near : Infinity);
 }
 
 let earthLighting: ReturnType<typeof createEarthLighting> | undefined;
@@ -977,11 +981,18 @@ function applyMoonOrbitLineDisplay() {
 applyMoonOrbitLineDisplay();
 
 const moonOrbitLines = orbitLines.filter((line) => line.userData.bodyType === 'moon');
+const minorMoonOrbits = moonOrbitLines.filter(line => !bodyById.get(line.userData.bodyId)?.isMajor);
 const MOON_ORBIT_REFRESHES_PER_FRAME = 6;
 const MOON_ORBIT_MIN_REFRESH_DAYS = 30;
 let moonOrbitRefreshCursor = 0;
 /** Keeps drawn orbits on the moons as they precess, with a fixed cost per frame. */
 function refreshMoonOrbitLines() {
+  // Hundreds of small-moon paths can obscure a ship on approach to the outer planets.
+  // Reapply after worker snapshots and on paused camera switches. Keep all bodies in motion.
+  const showMinor = showMoons && dom.toggleOrbits.checked && !flight?.following;
+  for (const line of minorMoonOrbits) {
+    line.visible = showMinor && line.userData.stateAvailable !== false;
+  }
   if (!showMoons || !dom.toggleOrbits.checked) return;
   let refreshed = 0;
   for (let visited = 0; visited < moonOrbitLines.length && refreshed < MOON_ORBIT_REFRESHES_PER_FRAME; visited++) {
@@ -1732,7 +1743,8 @@ flight = ownDisposable(createFlightController({
   state: simState, model, bodies: bodyById, parent: solarSystemGroup,
   mars: bodyNodes.get('mars'), camera, controls, canvas: dom.canvas,
   time: timeController, scale: dom.toggleRealisticScale, signal: startup.signal,
-  setPaused, focusMars: () => selectBody('mars', true), earthActive: () => !!earthView?.active,
+  setPaused, focusMars: () => selectBody('mars', true), focusSun: () => selectBody('sun', true),
+  earthActive: () => !!earthView?.active,
   setMobilePanel: open => { if (window.innerWidth <= 1100) panelController.setOpen(open); },
 }));
 
@@ -1873,6 +1885,7 @@ const frameLifecycle = createFrameLifecycle({
   stages: [
     { name: 'time', run: ({ deltaSeconds, foregroundSeconds }) => timeController.advanceLocalTime(deltaSeconds, foregroundSeconds) },
     { name: 'model', run: ({ deltaSeconds }) => updateModelState(deltaSeconds) },
+    { name: 'flight', run: () => flight?.advance(simState.julianDate) },
     { name: 'rotations', run: () => { updateBodyRotations(simState.julianDate); faceMoonTowardEarth(); } },
     { name: 'asteroids', run: syncAsteroidBeltInputs },
     { name: 'kuiper', run: () => { kuiperBeltUpdater.update(simState.julianDate); } },

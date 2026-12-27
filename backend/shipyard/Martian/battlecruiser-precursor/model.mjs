@@ -42,8 +42,8 @@ function batch(group) {
 function makeHull(name) {
   const ship = new Group();
   ship.name = name;
-  ship.userData = { lengthM, yearsBeforeArsia: 20 };
-  addHull(ship, name === 'Ascraeus');
+  ship.userData = { lengthM, yearsBeforeHyperion: 20 };
+  addHull(ship, name === 'Acheron');
   addDrives(ship);
   addWings(ship);
   return ship;
@@ -96,8 +96,8 @@ export function makePavonis() {
   return finish(ship);
 }
 
-export function makeAscraeus() {
-  const ship = makeHull('Ascraeus');
+export function makeAcheron() {
+  const ship = makeHull('Acheron');
   addHeavyBow(ship);
   addSuperstructure(ship);
   addBattery(ship, ...shutters(ship, turretTravel));

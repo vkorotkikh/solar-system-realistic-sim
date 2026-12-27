@@ -20,7 +20,7 @@ function clearance(radius: number, angle: number, offset = 0, head = 1.85) {
   }));
 }
 
-describe('Arsia pressure deck', () => {
+describe('Hyperion pressure deck', () => {
   it('fits the pressure vessel, with the finished floor at zero and removable overhead', () => {
     expect(ceiling.parent).toBe(root);
     expect(ceiling.visible).toBe(false);
@@ -31,7 +31,7 @@ describe('Arsia pressure deck', () => {
     expect(max.z).toBeCloseTo(3.34);
   });
 
-  it('accepts only numbered Arsia decks', () => {
+  it('accepts only numbered Hyperion decks', () => {
     for (const n of [0, 1.5, 33]) expect(() => createDeck(n)).toThrow(RangeError);
     expect(createDeck(1).root.name).toBe('D01');
     expect(createDeck(32).root.name).toBe('D32');
@@ -94,7 +94,7 @@ describe('Arsia pressure deck', () => {
   });
 });
 
-describe('Arsia command decks', () => {
+describe('Hyperion command decks', () => {
   function walkView(number: number, approach: number) {
     const fittings = createFittings(number);
     const deck = createDeck(number, fittings.rooms);

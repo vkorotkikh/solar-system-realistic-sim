@@ -44,7 +44,7 @@ export function finishInspector(parts) {
 // Both the GLB and the interactive viewer use the actual solids and share repeated meshes.
 export function makeHull(data, textures = {}) {
   const root = new T.Group();
-  root.name = 'Arsia · Battlecruiser Heavy V3';
+  root.name = 'Hyperion · Battlecruiser Heavy V3';
   const groups = new Map();
   const materials = new Map();
   const prepare = surfaceFinishes(textures);

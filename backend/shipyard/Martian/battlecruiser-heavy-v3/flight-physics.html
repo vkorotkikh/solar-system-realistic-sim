@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#102531">
-<title>Arsia · Flight physics and engineering</title>
+<title>Hyperion · Flight physics and engineering</title>
 <style>
 :root{--paper:#f8f7f2;--ink:#112933;--teal:#087674;--rust:#b44820;--muted:#506670;--line:#cad4ce;--mono:ui-monospace,"Liberation Mono",monospace}
 *{box-sizing:border-box}
@@ -110,10 +110,10 @@ section+section{margin-top:24px;padding-top:20px}
 <header><div class="wrap">
 <div class="overline"><span>Martian fleet &nbsp;/&nbsp; Engineering</span><span>Heavy V3 &nbsp; · &nbsp; 563 m</span></div>
 <div class="hero">
-<div><h1>Arsia<span>Flight physics</span></h1>
-<p>How a 425,411-tonne battlecruiser holds 15 g for a day, sheds heat, and finds its way back to Mars.</p></div>
+<div><h1>Hyperion<span>Flight physics</span></h1>
+<p>How a 434,873-tonne battlecruiser holds 15 g for a day, sheds heat, and finds its way back to Mars.</p></div>
 <svg viewBox="0 0 600 314" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="hull-title hull-desc">
-<title id="hull-title">Arsia in ventral profile</title>
+<title id="hull-title">Hyperion in ventral profile</title>
 <desc id="hull-desc">Two of four drives flank the hangar. The distance between nozzle plane and central stern is 45 meters. The thrust vector points toward the bow.</desc>
 <defs>
 <pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M25 0H0V25" fill="none" stroke="#32505b" stroke-width=".75"/></pattern>
@@ -177,7 +177,8 @@ section+section{margin-top:24px;padding-top:20px}
 <article>
 <section id="burn">
 <h2>Burn calculator</h2>
-<p>Set the acceleration and burn duration for a fully loaded Arsia. During a steady burn the ship gets lighter, so the engines can ease off while the crew feels the same weight.</p>
+<p class="note"><strong>Propellant in flight.</strong> Hyperion expels CO₂ collected on Mars. Its fusion reactor uses a separate fuel supply that includes deuterium extracted from water. For gameplay, the main drives, shoulder brakes and steering jets all draw one tenth of the propellant their impulse would normally require. At 0.38 g the main drives start at 5.06 kg/s with full tanks.</p>
+<p>Set the acceleration and burn duration for a fully loaded Hyperion. During a steady burn the ship gets lighter, so the engines can ease off while the crew feels the same weight.</p>
 <div class="lab">
 <div class="tag">Constant acceleration <span>Full tanks · Kite docked</span></div>
 <label for="g">Deck gravity <output id="gravity" for="g">15.00 g</output></label>
@@ -188,55 +189,55 @@ section+section{margin-top:24px;padding-top:20px}
 <label for="hours">Time under thrust <output id="time" for="hours">24 h</output></label>
 <input id="hours" type="range" min="0" max="24" step=".25" value="24">
 <dl class="reading" aria-live="polite" aria-atomic="true">
-<div><dt>Thrust at end</dt><dd><span id="force">42.07</span> <small>GN</small></dd></div>
-<div><dt>Water left</dt><dd><span id="water">13,266</span> <small>t</small></dd></div>
+<div><dt>Thrust at end</dt><dd><span id="force">61.48</span> <small>GN</small></dd></div>
+<div><dt>CO₂ left</dt><dd><span id="propellant">145,235</span> <small>t</small></dd></div>
 <div><dt>Speed gained</dt><dd><span id="dv">12,709</span> <small>km/s</small></dd></div>
-<div><dt>Water flow</dt><dd><span id="flow">1,315</span> <small>kg/s</small></dd></div>
-<div><dt>Reactor load</dt><dd><span id="load">64.4</span> <small>%</small></dd></div>
-<div><dt>Endurance left</dt><dd><span id="left">2.87</span> <small>h</small></dd></div>
+<div><dt>CO₂ flow</dt><dd><span id="flow">192.12</span> <small>kg/s</small></dd></div>
+<div><dt>Reactor load</dt><dd><span id="load">94.1</span> <small>%</small></dd></div>
+<div><dt>Endurance left</dt><dd><span id="left">258.00</span> <small>h</small></dd></div>
 </dl>
 <p>Ideal straight flight without gravity or steering. All times are simulation hours. This calculator runs independently of your flight.</p>
 </div>
 <h3>Force and reaction mass</h3>
-<p>Arsia carries 152,706.536 t of water in four pods. The 270,000 t hull, 204 t crew allowance and 2,500 t corvette bring the departure mass to <strong>425,410.536 t</strong>. With Kite docked, the mass after draining the tanks is 272,704 t.</p>
+<p>Each of the four cylindrical tanks has a radius of 14.2 m and a length of 64 m. Their aft ends sit at station 69 m. At an assumed average density of 1,000 kg/m³, they carry 162,168.510 t of CO₂ in total. The 270,000 t hull, 204 t crew allowance and 2,500 t corvette bring the departure mass to <strong>434,872.510 t</strong>. With Kite docked, the mass after draining the tanks is 272,704 t.</p>
 <p>The pilot requests <i>u</i> multiples of standard gravity, <i>g</i>₀ = 9.80665 m/s². The four engines deliver up to 16 GN each. The available power and both coolant circuits can also limit thrust. Divide the delivered force by instantaneous mass to find the acceleration the decks impart to the crew.</p>
 <div class="equation">
 <math display="block"><msub><mi>F</mi><mtext>req</mtext></msub><mo>=</mo><mi>m</mi><mi>u</mi><msub><mi>g</mi><mn>0</mn></msub></math>
 <math display="block"><mi>F</mi><mo>=</mo><mi>min</mi><mo>(</mo><msub><mi>F</mi><mtext>req</mtext></msub><mo>,</mo><msub><mi>F</mi><mtext>rated</mtext></msub><mo>,</mo><msub><mi>F</mi><mtext>power</mtext></msub><mo>,</mo><msub><mi>F</mi><mtext>heat</mtext></msub><mo>)</mo></math>
 <math display="block"><mfrac><msub><mi>g</mi><mtext>deck</mtext></msub><msub><mi>g</mi><mn>0</mn></msub></mfrac><mo>=</mo><mfrac><mi>F</mi><mrow><mi>m</mi><msub><mi>g</mi><mn>0</mn></msub></mrow></mfrac></math>
 </div>
-<p class="note"><strong>Why did 1 g give 0.49 g?</strong> The old hot drive capped thrust at 1,985.7 MN. At 416,399 t that delivered 4.77 m/s², or 0.486 g. A 2 g command would have hit the same cap. The refitted ship needs about 4.17 GN to deliver 1 g on departure.</p>
-<p>Use kilograms, meters and seconds. The equivalent exhaust speed <i>v</i>ₑ is 32,000 km/s. Holding acceleration <i>a</i> constant makes thrust and mass flow fall together. Integrating the flow gives mass at time <i>t</i>, velocity gained and time to drain the tanks at that setting.</p>
+<p class="note"><strong>Why did 1 g give 0.49 g?</strong> The old hot drive capped thrust at 1,985.7 MN. At 416,399 t that delivered 4.77 m/s², or 0.486 g. A 2 g command would have hit the same cap. The refitted ship needs about 4.26 GN to deliver 1 g on departure.</p>
+<p>The exhaust speed <i>v</i>ₑ is 32,000 km/s. The simulator credits each kilogram of CO₂ with an impulse <i>B</i> = 10<i>v</i>ₑ = 320 million N·s/kg. This fictional multiplier affects tank depletion only. At constant acceleration <i>a</i>, thrust and flow fall together. Use kilograms, meters and seconds in the equations below.</p>
 <div class="equation">
-<math display="block"><mo>−</mo><mover><mi>m</mi><mo>˙</mo></mover><mo>=</mo><mfrac><mi>F</mi><msub><mi>v</mi><mi>e</mi></msub></mfrac><mo>=</mo><mfrac><mrow><mi>m</mi><mi>a</mi></mrow><msub><mi>v</mi><mi>e</mi></msub></mfrac></math>
-<math display="block"><mi>m</mi><mo>(</mo><mi>t</mi><mo>)</mo><mo>=</mo><msub><mi>m</mi><mn>0</mn></msub><msup><mi mathvariant="normal">e</mi><mrow><mo>−</mo><mi>a</mi><mi>t</mi><mo>/</mo><msub><mi>v</mi><mi>e</mi></msub></mrow></msup></math>
-<math display="block"><mi mathvariant="normal">Δ</mi><mi>v</mi><mo>=</mo><msub><mi>v</mi><mi>e</mi></msub><mi>ln</mi><mo>(</mo><mfrac><msub><mi>m</mi><mn>0</mn></msub><mi>m</mi></mfrac><mo>)</mo><mo>=</mo><mi>a</mi><mi>t</mi></math>
-<math display="block"><msub><mi>t</mi><mtext>left</mtext></msub><mo>=</mo><mfrac><msub><mi>v</mi><mi>e</mi></msub><mi>a</mi></mfrac><mi>ln</mi><mo>(</mo><mfrac><mi>m</mi><msub><mi>m</mi><mtext>empty</mtext></msub></mfrac><mo>)</mo></math>
+<math display="block"><mo>−</mo><mover><mi>m</mi><mo>˙</mo></mover><mo>=</mo><mfrac><mi>F</mi><mi>B</mi></mfrac><mo>=</mo><mfrac><mrow><mi>m</mi><mi>a</mi></mrow><mi>B</mi></mfrac></math>
+<math display="block"><mi>m</mi><mo>(</mo><mi>t</mi><mo>)</mo><mo>=</mo><msub><mi>m</mi><mn>0</mn></msub><msup><mi mathvariant="normal">e</mi><mrow><mo>−</mo><mi>a</mi><mi>t</mi><mo>/</mo><mi>B</mi></mrow></msup></math>
+<math display="block"><mi mathvariant="normal">Δ</mi><mi>v</mi><mo>=</mo><mi>B</mi><mi>ln</mi><mo>(</mo><mfrac><msub><mi>m</mi><mn>0</mn></msub><mi>m</mi></mfrac><mo>)</mo><mo>=</mo><mi>a</mi><mi>t</mi></math>
+<math display="block"><msub><mi>t</mi><mtext>left</mtext></msub><mo>=</mo><mfrac><mi>B</mi><mi>a</mi></mfrac><mi>ln</mi><mo>(</mo><mfrac><mi>m</mi><msub><mi>m</mi><mtext>empty</mtext></msub></mfrac><mo>)</mo></math>
 </div>
 <h3>Full-load trial at 15 g</h3>
 <table>
 <thead><tr><th scope="col">Reading</th><th scope="col">Ignition</th><th scope="col">12 h</th><th scope="col">24 h</th></tr></thead>
 <tbody>
-<tr><th scope="row">Thrust (GN)</th><td>62.58</td><td>51.31</td><td>42.07</td></tr>
-<tr><th scope="row">Water (t)</th><td>152,707</td><td>76,086</td><td>13,266</td></tr>
-<tr><th scope="row">Flow (kg/s)</th><td>1,956</td><td>1,603</td><td>1,315</td></tr>
-<tr><th scope="row">Power (PW)</th><td>1,053.94</td><td>864.12</td><td>708.48</td></tr>
+<tr><th scope="row">Thrust (GN)</th><td>63.97</td><td>62.71</td><td>61.48</td></tr>
+<tr><th scope="row">CO₂ (t)</th><td>162,169</td><td>153,618</td><td>145,235</td></tr>
+<tr><th scope="row">Flow (kg/s)</th><td>199.91</td><td>195.97</td><td>192.12</td></tr>
+<tr><th scope="row">Power (PW)</th><td>1,077.38</td><td>1,056.20</td><td>1,035.43</td></tr>
 </tbody></table>
-<p>At 15 g the tanks last <strong>26.87 hours</strong> in the ideal case. For a straight line with no other forces, displacement follows the equation below. Starting from rest, the first 24 hours cover about 549 million km. A burn that long leaves too little water to brake by the same amount. Budget for the return before departure.</p>
+<p>At 15 g the tanks last <strong>282.00 hours</strong> in the ideal model. Starting from rest in a straight line with no other forces, Hyperion covers about 549 million km in the first 24 hours. That leaves enough CO₂ for a matching 24-hour braking burn after turning the ship around.</p>
 <div class="equation"><math display="block"><mi mathvariant="normal">Δ</mi><mi>x</mi><mo>=</mo><msub><mi>v</mi><mn>0</mn></msub><mi>t</mi><mo>+</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mi>a</mi><msup><mi>t</mi><mn>2</mn></msup></math></div>
 </section>
 <section id="cooling">
 <h2>Reactor and cooling</h2>
-<p>The fictional 1.10 EW reactor starts the full-load trial at 95.8% output. The directed jet receives 95% of drive power. The hot exhaust carries almost all remaining drive energy away. Two coolant circuits collect the small share deposited inside the ship.</p>
+<p>The fictional 1.10 EW reactor starts the full-load trial at 97.9% output. The directed jet receives 95% of drive power. The hot exhaust carries almost all remaining drive energy away. Two coolant circuits collect the small share deposited inside the ship.</p>
 <h3>Following the power</h3>
-<p>Jet power is the kinetic energy given to the exhaust per second. With efficiency η = 0.95 and 10 MW of auxiliary demand, reactor generation and the power-limited force follow directly.</p>
+<p>Jet power is the kinetic energy given to the exhaust per second. The power and heat calculations use the original exhaust speed of 32,000 km/s. With efficiency η = 0.95 and 10 MW of auxiliary demand, reactor generation and the power-limited force follow directly.</p>
 <div class="equation">
 <math display="block"><msub><mi>P</mi><mtext>jet</mtext></msub><mo>=</mo><mfrac><mrow><mi>F</mi><msub><mi>v</mi><mi>e</mi></msub></mrow><mn>2</mn></mfrac></math>
 <math display="block"><msub><mi>P</mi><mtext>drive</mtext></msub><mo>=</mo><mfrac><msub><mi>P</mi><mtext>jet</mtext></msub><mi mathvariant="normal">η</mi></mfrac></math>
 <math display="block"><msub><mi>P</mi><mtext>gen</mtext></msub><mo>=</mo><msub><mi>P</mi><mtext>drive</mtext></msub><mo>+</mo><msub><mi>P</mi><mtext>aux</mtext></msub></math>
 <math display="block"><msub><mi>F</mi><mtext>power</mtext></msub><mo>=</mo><mfrac><mrow><mn>2</mn><mi mathvariant="normal">η</mi><mo>(</mo><msub><mi>P</mi><mtext>max</mtext></msub><mo>−</mo><msub><mi>P</mi><mtext>aux</mtext></msub><mo>)</mo></mrow><msub><mi>v</mi><mi>e</mi></msub></mfrac></math>
 </div>
-<p>At ignition the jets receive 1,001.24 PW. About 52.70 PW exits as other plume energy. At this scale, retaining only 2.3 billionths of drive power still adds 2.42 GW of heat aboard.</p>
+<p>At ignition the jets receive 1,023.51 PW. About 53.87 PW exits as other plume energy. At this scale, retaining only 2.3 billionths of drive power still adds 2.48 GW of heat aboard.</p>
 <h3>Two independent coolant loops</h3>
 <p>The reactor loop takes 40% of radiator area, storage capacity and auxiliary heat. The nozzle loop takes 60%. Their shares <i>s</i> and retained fractions <i>f</i> determine how each warms and cools.</p>
 <table>
@@ -252,7 +253,7 @@ section+section{margin-top:24px;padding-top:20px}
 <figure>
 <svg viewBox="0 0 660 312" role="img" aria-labelledby="temp-title temp-desc" font-family="system-ui,sans-serif" fill="#112933" font-size="15">
 <title id="temp-title">Temperature during 24 hours at 15 g and 2 hours coasting</title>
-<desc id="temp-desc">From idle at 301 K the nozzle loop peaks at 1187 K and the reactor at 1176 K. Both remain below the 1250 K limit. After two hours coasting they reach about 481 K.</desc>
+<desc id="temp-desc">From idle at 301 K the nozzle loop peaks at 1198 K and the reactor at 1187 K. Both remain below the 1250 K limit. After two hours coasting they reach about 484 K.</desc>
 <path fill="#e6ede9" d="M572 55H615V280H572Z"/>
 <path d="M55 100H615M55 145H615M55 190H615M55 235H615M55 280H615M55 55V280M184.2 55V280M313.5 55V280M442.7 55V280M572 55V280" stroke="#bccac6" fill="none"/>
 <path d="M55 55H615" stroke="#904225" stroke-width="1.5" stroke-dasharray="6 4"/>
@@ -262,27 +263,27 @@ section+section{margin-top:24px;padding-top:20px}
 <text x="10" y="25">Kelvin</text><text x="190" y="25" fill="#b44820">Nozzles</text><text x="325" y="25" fill="#087674">Reactor</text>
 <text x="615" y="40" text-anchor="end" fill="#904225">Thermal limit</text>
 <g fill="none" stroke-width="1.8" stroke-linejoin="round">
-<polyline stroke="#087674" points="55.00,225.88 55.90,204.65 56.79,183.83 57.69,163.80 58.59,145.06 59.49,128.19 60.38,113.62 61.28,101.62 62.18,92.16 63.08,85.01 63.97,79.77 64.87,76.04 65.77,73.44 66.67,71.65 67.56,70.44 68.46,69.63 69.36,69.09 70.26,68.74 71.15,68.51 72.05,68.38 72.95,68.30 73.85,68.25 74.74,68.24 75.64,68.24 76.54,68.25 87.31,68.64 98.08,69.07 108.85,69.50 119.62,69.94 130.38,70.37 141.15,70.80 151.92,71.23 162.69,71.66 173.46,72.09 184.23,72.51 195.00,72.94 205.77,73.36 216.54,73.79 227.31,74.21 238.08,74.63 248.85,75.06 259.62,75.48 270.38,75.90 281.15,76.32 291.92,76.73 302.69,77.15 313.46,77.57 324.23,77.98 335.00,78.40 345.77,78.81 356.54,79.23 367.31,79.64 378.08,80.05 388.85,80.46 399.62,80.87 410.38,81.28 421.15,81.68 431.92,82.09 442.69,82.50 453.46,82.90 464.23,83.31 475.00,83.71 485.77,84.11 496.54,84.51 507.31,84.92 518.08,85.32 528.85,85.72 539.62,86.11 550.38,86.51 561.15,86.91 571.92,87.30 572.82,99.84 573.72,109.63 574.62,117.57 575.51,124.20 576.41,129.85 577.31,134.75 578.21,139.05 579.10,142.88 580.00,146.32 580.90,149.43 581.79,152.25 582.69,154.85 583.59,157.23 584.49,159.44 585.38,161.49 586.28,163.41 587.18,165.20 588.08,166.88 588.97,168.46 589.87,169.95 590.77,171.36 591.67,172.70 592.56,173.96 593.46,175.17 594.36,176.32 595.26,177.42 596.15,178.47 597.05,179.47 597.95,180.43 598.85,181.35 599.74,182.24 600.64,183.09 601.54,183.91 602.44,184.70 603.33,185.46 604.23,186.20 605.13,186.91 606.03,187.59 606.92,188.26 607.82,188.90 608.72,189.52 609.62,190.13 610.51,190.71 611.41,191.28 612.31,191.83 613.21,192.37 614.10,192.89 615.00,193.40"/>
-<polyline stroke="#b44820" points="55.00,225.88 55.90,203.87 56.79,182.29 57.69,161.57 58.59,142.27 59.49,124.99 60.38,110.22 61.28,98.19 62.18,88.85 63.08,81.88 63.97,76.86 64.87,73.34 65.77,70.92 66.67,69.28 67.56,68.18 68.46,67.46 69.36,66.99 70.26,66.69 71.15,66.50 72.05,66.39 72.95,66.33 73.85,66.30 74.74,66.29 75.64,66.30 76.54,66.32 87.31,66.72 98.08,67.15 108.85,67.59 119.62,68.03 130.38,68.46 141.15,68.90 151.92,69.33 162.69,69.77 173.46,70.20 184.23,70.63 195.00,71.06 205.77,71.49 216.54,71.92 227.31,72.34 238.08,72.77 248.85,73.20 259.62,73.62 270.38,74.04 281.15,74.47 291.92,74.89 302.69,75.31 313.46,75.73 324.23,76.15 335.00,76.57 345.77,76.99 356.54,77.40 367.31,77.82 378.08,78.23 388.85,78.65 399.62,79.06 410.38,79.47 421.15,79.89 431.92,80.30 442.69,80.71 453.46,81.12 464.23,81.52 475.00,81.93 485.77,82.34 496.54,82.74 507.31,83.15 518.08,83.55 528.85,83.95 539.62,84.36 550.38,84.76 561.15,85.16 571.92,85.56 572.82,98.51 573.72,108.57 574.62,116.70 575.51,123.46 576.41,129.22 577.31,134.20 578.21,138.57 579.10,142.45 580.00,145.93 580.90,149.07 581.79,151.93 582.69,154.55 583.59,156.96 584.49,159.19 585.38,161.26 586.28,163.19 587.18,164.99 588.08,166.68 588.97,168.27 589.87,169.78 590.77,171.20 591.67,172.54 592.56,173.82 593.46,175.03 594.36,176.19 595.26,177.29 596.15,178.34 597.05,179.35 597.95,180.32 598.85,181.24 599.74,182.14 600.64,182.99 601.54,183.81 602.44,184.61 603.33,185.37 604.23,186.11 605.13,186.82 606.03,187.51 606.92,188.18 607.82,188.83 608.72,189.45 609.62,190.06 610.51,190.65 611.41,191.22 612.31,191.77 613.21,192.31 614.10,192.83 615.00,193.34"/>
-<path stroke="#526b70" d="M572 87V280" stroke-dasharray="4 5"/>
+<polyline stroke="#087674" points="55.00,225.88 55.90,204.18 56.79,182.88 57.69,162.40 58.59,143.28 59.49,126.12 60.38,111.38 61.28,99.32 62.18,89.90 63.08,82.82 63.97,77.69 64.87,74.06 65.77,71.54 66.67,69.82 67.56,68.66 68.46,67.88 69.36,67.35 70.26,67.00 71.15,66.77 72.05,66.62 72.95,66.52 73.85,66.46 74.74,66.41 75.64,66.39 76.54,66.37 77.44,66.36 78.33,66.35 79.23,66.35 80.13,66.35 81.03,66.35 81.92,66.36 82.82,66.36 83.72,66.36 84.62,66.36 85.51,66.37 86.41,66.37 87.31,66.37 88.21,66.38 89.10,66.38 90.00,66.38 90.90,66.39 91.79,66.39 92.69,66.40 93.59,66.40 94.49,66.40 95.38,66.41 96.28,66.41 97.18,66.41 98.08,66.42 108.85,66.46 119.62,66.51 130.38,66.55 141.15,66.59 151.92,66.64 162.69,66.68 173.46,66.73 184.23,66.77 195.00,66.81 205.77,66.86 216.54,66.90 227.31,66.95 238.08,66.99 248.85,67.03 259.62,67.08 270.38,67.12 281.15,67.16 291.92,67.21 302.69,67.25 313.46,67.30 324.23,67.34 335.00,67.38 345.77,67.43 356.54,67.47 367.31,67.51 378.08,67.56 388.85,67.60 399.62,67.65 410.38,67.69 421.15,67.73 431.92,67.78 442.69,67.82 453.46,67.86 464.23,67.91 475.00,67.95 485.77,68.00 496.54,68.04 507.31,68.08 518.08,68.13 528.85,68.17 539.62,68.21 550.38,68.26 561.15,68.30 571.92,68.34 572.82,85.92 573.72,98.79 574.62,108.79 575.51,116.88 576.41,123.61 577.31,129.35 578.21,134.31 579.10,138.67 580.00,142.54 580.90,146.01 581.79,149.14 582.69,152.00 583.59,154.61 584.49,157.01 585.38,159.24 586.28,161.31 587.18,163.23 588.08,165.03 588.97,166.72 589.87,168.31 590.77,169.81 591.67,171.23 592.56,172.57 593.46,173.85 594.36,175.06 595.26,176.21 596.15,177.32 597.05,178.37 597.95,179.38 598.85,180.34 599.74,181.27 600.64,182.16 601.54,183.01 602.44,183.83 603.33,184.63 604.23,185.39 605.13,186.13 606.03,186.84 606.92,187.53 607.82,188.20 608.72,188.84 609.62,189.47 610.51,190.07 611.41,190.66 612.31,191.23 613.21,191.78 614.10,192.32 615.00,192.84"/>
+<polyline stroke="#b44820" points="55.00,225.88 55.90,203.37 56.79,181.30 57.69,160.12 58.59,140.43 59.49,122.87 60.38,107.94 61.28,95.88 62.18,86.58 63.08,79.70 63.97,74.79 64.87,71.37 65.77,69.04 66.67,67.46 67.56,66.41 68.46,65.71 69.36,65.25 70.26,64.95 71.15,64.75 72.05,64.62 72.95,64.54 73.85,64.49 74.74,64.45 75.64,64.43 76.54,64.42 77.44,64.41 78.33,64.41 79.23,64.41 80.13,64.41 81.03,64.41 81.92,64.41 82.82,64.41 83.72,64.42 84.62,64.42 85.51,64.42 86.41,64.43 87.31,64.43 88.21,64.43 89.10,64.44 90.00,64.44 90.90,64.45 91.79,64.45 92.69,64.45 93.59,64.46 94.49,64.46 95.38,64.46 96.28,64.47 97.18,64.47 98.08,64.48 108.85,64.52 119.62,64.56 130.38,64.61 141.15,64.65 151.92,64.70 162.69,64.74 173.46,64.79 184.23,64.83 195.00,64.87 205.77,64.92 216.54,64.96 227.31,65.01 238.08,65.05 248.85,65.10 259.62,65.14 270.38,65.18 281.15,65.23 291.92,65.27 302.69,65.32 313.46,65.36 324.23,65.41 335.00,65.45 345.77,65.49 356.54,65.54 367.31,65.58 378.08,65.63 388.85,65.67 399.62,65.71 410.38,65.76 421.15,65.80 431.92,65.85 442.69,65.89 453.46,65.94 464.23,65.98 475.00,66.02 485.77,66.07 496.54,66.11 507.31,66.16 518.08,66.20 528.85,66.24 539.62,66.29 550.38,66.33 561.15,66.38 571.92,66.42 572.82,84.57 573.72,97.76 574.62,107.98 575.51,116.21 576.41,123.05 577.31,128.86 578.21,133.89 579.10,138.30 580.00,142.21 580.90,145.71 581.79,148.87 582.69,151.75 583.59,154.38 584.49,156.81 585.38,159.05 586.28,161.13 587.18,163.06 588.08,164.87 588.97,166.57 589.87,168.17 590.77,169.68 591.67,171.10 592.56,172.45 593.46,173.73 594.36,174.95 595.26,176.11 596.15,177.22 597.05,178.28 597.95,179.29 598.85,180.26 599.74,181.19 600.64,182.08 601.54,182.94 602.44,183.76 603.33,184.56 604.23,185.32 605.13,186.06 606.03,186.78 606.92,187.47 607.82,188.14 608.72,188.78 609.62,189.41 610.51,190.02 611.41,190.61 612.31,191.18 613.21,191.73 614.10,192.27 615.00,192.80"/>
+<path stroke="#526b70" d="M572 70V280" stroke-dasharray="4 5"/>
 <path stroke="#526b70" d="M489 162H553L572 132"/>
 </g>
 <text x="480" y="167" text-anchor="end">Drive cutoff at 24 h</text>
 </svg>
 <figcaption><b>Fig. 01</b> &nbsp; Full-load trial · 24 hours at 15 g followed by two hours of coast</figcaption>
 </figure>
-<p>The nozzle loop peaks at <strong>1,187.3 K</strong> and the reactor at <strong>1,176.5 K</strong> during the first hour. As mass falls, heat input eases. At 24 hours the loops reach 1,080.2 and 1,070.5 K respectively. With the engines off, they cool toward the 301 K auxiliary equilibrium.</p>
+<p>About 70 minutes into the burn, the nozzle loop peaks at <strong>1,197.7 K</strong> and the reactor at <strong>1,186.9 K</strong>. As mass falls, heat input eases. At 24 hours the loops reach 1,186.6 and 1,175.9 K respectively. With the engines off, they cool toward the 301 K auxiliary equilibrium.</p>
 <p>To find the steady thrust limit of each circuit, set its input equal to its radiation at 1,250 K. The lower limit governs. Both circuits can sustain rated thrust under the stated assumptions. A circuit above the ceiling cuts the main drive until it cools.</p>
 <div class="equation"><math display="block"><msub><mi>F</mi><mtext>steady</mtext></msub><mo>=</mo><mfrac><mrow><mn>2</mn><mi mathvariant="normal">η</mi><mo>[</mo><msub><mi>Q</mi><mtext>out</mtext></msub><mo>(</mo><msub><mi>T</mi><mtext>max</mtext></msub><mo>)</mo><mo>−</mo><mi>s</mi><msub><mi>P</mi><mtext>aux</mtext></msub><mo>]</mo></mrow><mrow><mi>f</mi><msub><mi>v</mi><mi>e</mi></msub></mrow></mfrac></math></div>
-<p class="note"><strong>Scope of the model.</strong> The 24-hour rating assumes fictional heat confinement, power generation, structural strength and crew protection. Flight uses Newtonian mechanics even at high speeds. It charges steering jets for water separately and omits their heat, sunlight, reactor fuel depletion, life support loads beyond the auxiliary allowance and human tolerance.</p>
+<p class="note"><strong>Scope of the model.</strong> The 24-hour rating assumes fictional heat confinement, power generation, structural strength and crew protection. Flight uses Newtonian mechanics even at high speeds. It accounts for steering propellant separately and omits their heat, sunlight, reactor fuel depletion, life support loads beyond the auxiliary allowance and human tolerance.</p>
 </section>
 <section id="return">
   <h2>Reading a return burn</h2>
-  <p>Watch the <strong>range rate</strong> as you turn back toward Mars. A positive reading means Arsia is still receding. An inward burn first slows that climb. When the rate turns negative, Arsia starts closing without a second turn.</p>
+  <p>Watch the <strong>range rate</strong> as you turn back toward Mars. A positive reading means Hyperion is still receding. An inward burn first slows that climb. When the rate turns negative, Hyperion starts closing without a second turn.</p>
   <p><strong>Toward Mars</strong> aims at the moving planet’s center. <strong>Away from Mars</strong> aims directly outward. <strong>Prograde</strong> follows the ship’s velocity relative to Mars and <strong>Retrograde</strong> opposes it. If you leave the drive on, thrust follows the actual bow throughout the turn. Select <strong>Coast</strong> until <strong>Turn remaining</strong> is near zero to avoid pushing sideways.</p>
   <figure><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 430" role="img" aria-labelledby="orbit-title orbit-desc" font-family="system-ui, sans-serif" text-anchor="middle" fill="#112933">
-  <title id="orbit-title">Arsia braking while still moving away from Mars</title>
-  <desc id="orbit-desc">The range vector points from the center of Mars to Arsia. The ship’s bow and thrust point back toward Mars. Relative velocity is the vector sum of a positive outward range rate and a perpendicular transverse component. The drawing is schematic.</desc>
+  <title id="orbit-title">Hyperion braking while still moving away from Mars</title>
+  <desc id="orbit-desc">The range vector points from the center of Mars to Hyperion. The ship’s bow and thrust point back toward Mars. Relative velocity is the vector sum of a positive outward range rate and a perpendicular transverse component. The drawing is schematic.</desc>
   <defs>
     <radialGradient id="orbit-mars" cx=".29" cy=".26" r=".8">
       <stop stop-color="#f8d4aa"/>
@@ -360,17 +361,17 @@ section+section{margin-top:24px;padding-top:20px}
   </g>
   <g font-size="24" font-weight="700">
     <text x="105" y="34">Mars</text>
-    <text x="317" y="125">Arsia</text>
+    <text x="317" y="125">Hyperion</text>
   </g>
   <path d="M317 135v32l19 35" fill="none" stroke="#60727a" stroke-width="1.7"/>
 </svg>
 <figcaption><b>Fig. 02</b> &nbsp; An inward burn can coexist with outward motion</figcaption></figure>
   <h3>Reading the map</h3>
-  <p>The orange dot marks Arsia’s center of mass. Its line traces past positions relative to Mars. The cyan arrow points along relative velocity and has a symbolic length. The scale bar measures distances in the plane through Mars facing the camera. Tilting foreshortens that plane. Select <strong>Orbit map</strong> again to fit both craft in a fresh overhead view.</p>
-  <p><strong>Jump to now</strong> changes the solar date while keeping ship positions and velocities relative to Mars. The flight clock, fuel and trails stay intact. The simulator samples gravity at the new date and skips flight integration over the calendar gap.</p>
+  <p>The orange dot marks Hyperion’s center of mass. Its line traces past positions relative to Mars. The cyan arrow points along relative velocity and has a symbolic length. The scale bar measures distances in the plane through Mars facing the camera. Tilting foreshortens that plane. Select <strong>Orbit map</strong> again to fit both craft in a fresh overhead view.</p>
+  <p><strong>Jump to now</strong> changes the solar date while keeping ship positions and velocities relative to Mars. The flight clock, propellant and trails stay intact. The simulator samples gravity at the new date and skips flight integration over the calendar gap.</p>
 
   <h3>The velocity triangle</h3>
-  <p>Start with the positions and velocities of Arsia and Mars relative to the Sun. Subtract Mars’s vectors from the ship’s to get the range vector <math><mi>𝐫</mi></math> and relative velocity <math><mi>𝐯</mi></math>. A hat marks a unit vector.</p>
+  <p>Start with the positions and velocities of Hyperion and Mars relative to the Sun. Subtract Mars’s vectors from the ship’s to get the range vector <math><mi>𝐫</mi></math> and relative velocity <math><mi>𝐯</mi></math>. A hat marks a unit vector.</p>
   <div class="equation">
     <math display="block">
       <mi>𝐫</mi><mo>=</mo><msub><mi>𝐑</mi><mi>s</mi></msub><mo>−</mo><msub><mi>𝐑</mi><mi>M</mi></msub>
@@ -397,10 +398,10 @@ section+section{margin-top:24px;padding-top:20px}
       <msup><mrow><mo>|</mo><mi>𝐯</mi><mo>|</mo></mrow><mn>2</mn></msup><mo>=</mo><msup><mover><mi>h</mi><mo>˙</mo></mover><mn>2</mn></msup><mo>+</mo><msubsup><mi>v</mi><mi>t</mi><mn>2</mn></msubsup>
     </math>
   </div>
-  <p>For <strong>Arsia vs Sun</strong>, add the velocity vectors before taking the magnitude, <math><mo>|</mo><msub><mi>𝐕</mi><mi>M</mi></msub><mo>+</mo><mi>𝐯</mi><mo>|</mo></math>. The angle between them matters.</p>
+  <p>For <strong>Hyperion vs Sun</strong>, add the velocity vectors before taking the magnitude, <math><mo>|</mo><msub><mi>𝐕</mi><mi>M</mi></msub><mo>+</mo><mi>𝐯</mi><mo>|</mo></math>. The angle between them matters.</p>
 
   <h3>How the solver advances the ship</h3>
-  <p>The flight solver uses nonrotating axes centered on Mars. Each external body pulls on both Mars and Arsia. Subtracting the pull on Mars leaves the difference that changes their separation.</p>
+  <p>The flight solver uses nonrotating axes centered on Mars. Each external body pulls on both Mars and Hyperion. Subtracting the pull on Mars leaves the difference that changes their separation.</p>
   <p>For each body, <math><msub><mi>𝐝</mi><mi>i</mi></msub></math> points from Mars to the body and <math><mi mathvariant="normal">μ</mi><mo>=</mo><mi>G</mi><mi>M</mi></math> is its gravitational parameter. Outside each body, this gives a differential acceleration.</p>
   <div class="equation">
     <math display="block">
@@ -461,12 +462,12 @@ section+section{margin-top:24px;padding-top:20px}
       <msub><mi>t</mi><mtext>turn</mtext></msub><mo>=</mo><mfrac><mn>2196</mn><mn>4.756</mn></mfrac><mspace width="0.25em"/><mtext>s</mtext><mo>≈</mo><mn>462</mn><mspace width="0.25em"/><mtext>s</mtext>
     </math>
   </div>
-  <p>Arsia would climb another <strong>507 km</strong> before closing. At 10× speed that takes about 46 real seconds. If the initial range spans 500 pixels, the extra climb moves the marker only 1.6 pixels.</p>
+  <p>Hyperion would climb another <strong>507 km</strong> before closing. At 10× speed that takes about 46 real seconds. If the initial range spans 500 pixels, the extra climb moves the marker only 1.6 pixels.</p>
 </section>
 
 <section id="capture">
   <h2>Escape and capture</h2>
-  <p>At the second historical reading, escape speed was only <strong>0.746 km/s</strong>. At 5.699 km/s, Arsia was unbound even if it was closing. To enter orbit, brake <strong>Retrograde</strong> and watch <strong>Coast periapsis</strong> under <strong>Orbit &amp; solar motion</strong>. Aiming straight at the planet risks impact.</p>
+  <p>At the second historical reading, escape speed was only <strong>0.746 km/s</strong>. At 5.699 km/s, Hyperion was unbound even if it was closing. To enter orbit, brake <strong>Retrograde</strong> and watch <strong>Coast periapsis</strong> under <strong>Orbit &amp; solar motion</strong>. Aiming straight at the planet risks impact.</p>
   <p>The instruments estimate a coast under Mars’s gravity alone at the current range. Use kilometers and seconds with <a href="https://ssd.jpl.nasa.gov/sats/phys_par/">JPL’s MAR097 value</a> of <math><msub><mi mathvariant="normal">μ</mi><mi>M</mi></msub><mo>=</mo><mn>42,828.37362</mn></math> km³/s². These equations give circular speed, escape speed and orbital energy per unit mass.</p>
   <div class="equation">
     <math display="block">
@@ -496,7 +497,7 @@ section+section{margin-top:24px;padding-top:20px}
   <p><strong>Impact if coasting</strong> means the predicted periapsis is still ahead and <math><msub><mi>h</mi><mi>p</mi></msub><mo>≤</mo><mn>0</mn></math>. An unbound ship moving outward has already passed periapsis. Every burn changes the estimate.</p>
   <p>To circularize above the surface, bring range rate close to zero and transverse speed close to <math><msub><mi>v</mi><mi>c</mi></msub></math>. At the starting altitude of 1,000 km that takes <strong>3.124 km/s</strong> of transverse speed.</p>
   <h3 id="autopilot">When to turn and brake</h3>
-  <p>Choose a destination in flight. <strong>Auto turn</strong> turns the bow against motion relative to that body and brakes now. Close to a planet it protects orbital speed. <strong>Autopilot</strong> plans a transfer, allows time for the turn, brakes, then flies a circular equatorial approach. Take control and resume to plan again from your current position and velocity.</p>
+  <p>Choose a destination in flight. <strong>Auto turn</strong> turns the bow against motion relative to that body and brakes now. Close to a planet it protects orbital speed. <strong>Autopilot</strong> plans a transfer, allows time for the turn, brakes, then flies a circular equatorial approach. Set a positive cruise acceleration from the flight strip or the slider. The controller replans as you change the setting. If you reduce it late, braking can exceed your cruise setting. Steering, Coast or X returns manual control.</p>
   <p>Subtract the moving destination’s position and velocity before calculating range or speed. Let <i>u</i> be the positive closing speed along the line of sight and <i>a</i> the available braking acceleration. The ship coasts during the turn. A straight-line estimate of the distance needed to stop is</p>
   <div class="equation">
     <math display="block" aria-label="Stopping distance equals closing speed times turn time plus closing speed squared over twice braking acceleration">
@@ -505,7 +506,8 @@ section+section{margin-top:24px;padding-top:20px}
       <mfrac><msup><mi>u</mi><mn>2</mn></msup><mrow><mn>2</mn><mi>a</mi></mrow></mfrac>
     </math>
   </div>
-  <p>At 50 km/s, Arsia travels 11,000 km during the 220 seconds reserved for a flip. At 1 g it then needs about 127,465 km to stop. The controller recalculates throughout the flight as gravity, sideways velocity, and available acceleration change. For an ordinary transfer it aims to enter the approach at 10 km/s, so it subtracts the distance needed to brake from that speed. A late command may leave too little room to avoid impact.</p>
+  <p>For example, if a flip takes 220 seconds at 50 km/s, Hyperion travels 11,000 km before ignition. At 1 g it then needs about 127,465 km to stop. The controller recalculates throughout the flight as turn time, closing speed, gravity, sideways velocity and available acceleration change. For an ordinary transfer it aims to enter the approach at 10 km/s, so it subtracts the distance needed to brake from that speed. A late command may leave too little room to avoid impact.</p>
+  <p>For a manual reverse burn, <strong>Shoulder brakes</strong> holds attitude and opens four shutters in 1.2 seconds. The angled engines deliver up to 3 g opposite the bow. About 95.77% of their combined thrust acts along the spine. The full nozzle thrust counts toward propellant use, so 3 g of braking draws 41.75 kg/s with full tanks and Kite docked. Press X to stop thrust. A continuous reverse burn can carry the ship through zero speed.</p>
   <h3>Orbit insertion</h3>
   <p>The guidance system uses the planet’s gravitational parameter <i>μ</i> and spin rate <i>ω</i> to set the synchronous radius. It brings the ship into the equatorial plane, removes radial velocity and builds the sideways speed in the direction of rotation.</p>
   <div class="equation">
@@ -555,19 +557,20 @@ section+section{margin-top:24px;padding-top:20px}
       </msup>
     </math>
   </div>
-  <p>That puts Arsia about 17,038 km above the simulator’s mean surface or 17,031 km above the 3,396.2 km equatorial radius. To check for escape at that altitude, compare your speed with the local escape speed.</p>
+  <p>That puts Hyperion about 17,038 km above the simulator’s mean surface or 17,031 km above the 3,396.2 km equatorial radius. To check for escape at that altitude, compare your speed with the local escape speed.</p>
 </section>
 <section id="handling">
 <h2>Turning and launching</h2>
 <h3>Steering jets and local gravity</h3>
-<p>The four water pods drain together. Each change in water mass or berth position moves the center of mass and changes the inertia tensor <i>I</i>. For each part, the solver adds its own inertia and the contribution from its offset <b>d</b> from the combined center. Here 𝟙 is the identity matrix.</p>
+<p>The four CO₂ pods drain together. Each change in propellant mass or berth position moves the center of mass and changes the inertia tensor <i>I</i>. For each part, the solver adds its own inertia and the contribution from its offset <b>d</b> from the combined center. Here 𝟙 is the identity matrix.</p>
 <div class="equation">
 <math display="block"><mi>I</mi><mo>=</mo><munder><mo>∑</mo><mi>i</mi></munder><mo>[</mo><msub><mi>I</mi><mi>i</mi></msub><mo>+</mo><msub><mi>m</mi><mi>i</mi></msub><mo>(</mo><msubsup><mi>d</mi><mi>i</mi><mn>2</mn></msubsup><mn>𝟙</mn><mo>−</mo><msub><mi>𝐝</mi><mi>i</mi></msub><msubsup><mi>𝐝</mi><mi>i</mi><mi>T</mi></msubsup><mo>)</mo><mo>]</mo></math>
 <math display="block"><mi>𝛕</mi><mo>=</mo><mi>I</mi><mi>𝛂</mi><mo>+</mo><mi>𝛚</mi><mo>×</mo><mo>(</mo><mi>I</mi><mi>𝛚</mi><mo>)</mo></math>
 </div>
-<p>Euler’s equation relates body torque 𝛕 to angular velocity 𝛚 and angular acceleration 𝛂 during each step. Pitch and yaw use a 400 m moment arm. Roll uses 135 m. The model limits steering force to 10 MN on each side. Divide twice the force per side by exhaust speed to get water use, up to 0.625 kg/s.</p>
+<p>Euler’s equation relates body torque 𝛕 to angular velocity 𝛚 and angular acceleration 𝛂 during each step. Pitch and yaw use a 349.2 m moment arm. Roll uses 135 m. The model limits steering force to 10 MN on each side. The two sides together draw up to 0.0625 kg/s of CO₂.</p>
 <div class="equation">
-<math display="block"><msub><mi>F</mi><mtext>side</mtext></msub><mo>=</mo><mfrac><msqrt><msubsup><mi>τ</mi><mi>x</mi><mn>2</mn></msubsup><mo>+</mo><msubsup><mi>τ</mi><mi>y</mi><mn>2</mn></msubsup></msqrt><mrow><mn>400</mn><mtext> m</mtext></mrow></mfrac><mo>+</mo><mfrac><mrow><mo>|</mo><msub><mi>τ</mi><mi>z</mi></msub><mo>|</mo></mrow><mrow><mn>135</mn><mtext> m</mtext></mrow></mfrac></math>
+<math display="block"><msub><mi>F</mi><mtext>side</mtext></msub><mo>=</mo><mfrac><msqrt><msubsup><mi>τ</mi><mi>x</mi><mn>2</mn></msubsup><mo>+</mo><msubsup><mi>τ</mi><mi>y</mi><mn>2</mn></msubsup></msqrt><mrow><mn>349.2</mn><mtext> m</mtext></mrow></mfrac><mo>+</mo><mfrac><mrow><mo>|</mo><msub><mi>τ</mi><mi>z</mi></msub><mo>|</mo></mrow><mrow><mn>135</mn><mtext> m</mtext></mrow></mfrac></math>
+<math display="block"><msub><mover><mi>m</mi><mo>˙</mo></mover><mtext>jets</mtext></msub><mo>=</mo><mfrac><mrow><mn>2</mn><msub><mi>F</mi><mtext>side</mtext></msub></mrow><mi>B</mi></mfrac></math>
 </div>
 <p>On board, uniform orbital gravity cancels in free fall. An object at offset <b>x</b> moving at velocity <b>w</b> relative to the deck feels the opposite of the ship’s driven acceleration, the local gravity difference and the effects of rotation. These terms explain why the walk view can differ from the main drive gauge during a turn.</p>
 <div class="equation">
@@ -575,12 +578,12 @@ section+section{margin-top:24px;padding-top:20px}
 <math display="block"><msub><mi>𝐚</mi><mtext>rot</mtext></msub><mo>=</mo><mo>−</mo><mi>𝛂</mi><mo>×</mo><mi>𝐱</mi><mo>−</mo><mi>𝛚</mi><mo>×</mo><mo>(</mo><mi>𝛚</mi><mo>×</mo><mi>𝐱</mi><mo>+</mo><mn>2</mn><mi>𝐰</mi><mo>)</mo></math>
 </div>
 <h3>Pressure and hangar clearance</h3>
-<p>Four clamps secure the 65 m corvette along Arsia’s thrust axis. The new bay spans 72 m, with twelve service galleries at a 6 m pitch. Gallery 08 meets Kite’s airlock at station 156.5 m. The <a href="index.html#reactor">48 m spherical reactor</a> sits behind the bay at station 81 m. Distances start at the extended nozzle plane.</p>
+<p>Four clamps secure the 65 m corvette along Hyperion’s thrust axis. The new bay spans 72 m, with twelve service galleries at a 6 m pitch. Gallery 08 meets Kite’s airlock at station 156.5 m. The <a href="index.html#reactor">48 m spherical reactor</a> sits behind the bay at station 81 m. Distances start at the extended nozzle plane.</p>
 <p>The door is shorter than Kite. Its 63 m height leaves room for a nose-first departure after a 90° turn inside. The swept radius in the pitch plane is 32.96 m. The distance to either end of the bay is 36 m. At the door, the 38.25 m width clears Kite’s 24.2 m beam by 7.025 m per side.</p>
 <figure>
 <svg viewBox="0 0 660 271" role="img" aria-labelledby="turn-title turn-desc" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif">
 <title id="turn-title">Kite launch sequence in side section</title>
-<desc id="turn-desc">Kite starts parallel to the carrier, turns through a quarter circle, then exits through the ventral doors under its own power. The bow of Arsia points right.</desc>
+<desc id="turn-desc">Kite starts parallel to the carrier, turns through a quarter circle, then exits through the ventral doors under its own power. The bow of Hyperion points right.</desc>
 <defs>
 <g id="berth"><path d="M-63 76H-72V-86H72V76H63" stroke="#244550" fill="#e3edeb" stroke-width="6" stroke-linejoin="round"/>
 <path d="M-63 71V84M63 71V84" stroke="#b44820" stroke-width="6"/></g>
@@ -629,7 +632,7 @@ section+section{margin-top:24px;padding-top:20px}
 </div>
 <p>The door interlock also checks actual separation and outward motion. Orbital gravity and relative drift can change the clearance time. The model assumes ideal station keeping during the turn, constant corvette mass and no plume force on the carrier. It tracks air separately from flight mass.</p>
 </section>
-<footer>Arsia · Heavy V3 &nbsp; / &nbsp; Flight engineering &nbsp; · &nbsp; <a href="#top">Back to top ↑</a></footer>
+<footer>Hyperion · Heavy V3 &nbsp; / &nbsp; Flight engineering &nbsp; · &nbsp; <a href="#top">Back to top ↑</a></footer>
 </article>
 </main>
 <script>
@@ -640,24 +643,25 @@ const presets = document.querySelectorAll('button[data-g]');
 const integer = new Intl.NumberFormat('en-US', {maximumFractionDigits: 0});
 // A standalone copy of the Heavy V3 departure manifest, in SI units.
 const empty = 270000000 + 2040 * 100 + 2500000;
-const full = empty + 152706535.70569262;
+const full = empty + 4 * Math.PI * 14.2 ** 2 * 64 * 1000;
 const exhaust = 32000000;
+const impulsePerKg = 10 * exhaust; // Gameplay allowance for tank draw only.
 function update() {
   const g = acceleration.valueAsNumber;
   const a = 9.80665 * g;
   const hours = duration.valueAsNumber;
   const gain = a * hours * 3600;
-  const mass = full * Math.exp(-gain / exhaust);
+  const mass = full * Math.exp(-gain / impulsePerKg);
   const thrust = mass * a;
   const watts = thrust * exhaust / (2 * .95) + 10e6;
   byId('gravity').value = g.toFixed(2) + ' g';
   byId('time').value = hours + ' h';
   byId('force').textContent = (thrust / 1e9).toFixed(2);
-  byId('water').textContent = integer.format((mass - empty) / 1000);
+  byId('propellant').textContent = integer.format((mass - empty) / 1000);
   byId('dv').textContent = integer.format(gain / 1000);
-  byId('flow').textContent = integer.format(thrust / exhaust);
+  byId('flow').textContent = (thrust / impulsePerKg).toFixed(2);
   byId('load').textContent = (100 * watts / 1.1e18).toFixed(1);
-  byId('left').textContent = a ? (exhaust * Math.log(mass / empty) / a / 3600).toFixed(2) : '—';
+  byId('left').textContent = a ? (impulsePerKg * Math.log(mass / empty) / a / 3600).toFixed(2) : '—';
   for (const button of presets) button.setAttribute('aria-pressed', String(Number(button.dataset.g) === g));
 }
 acceleration.addEventListener('input', update);

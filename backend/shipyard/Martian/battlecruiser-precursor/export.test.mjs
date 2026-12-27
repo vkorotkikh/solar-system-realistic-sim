@@ -4,11 +4,11 @@ import test from 'node:test';
 import { Script } from 'node:vm';
 import { Box3, Matrix4, Raycaster, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { axialScale, lengthM, makeAscraeus, makePavonis } from './model.mjs';
+import { axialScale, lengthM, makeAcheron, makePavonis } from './model.mjs';
 import { plateauHalf, raisedZ } from './stations.mjs';
 
 const pavonis = makePavonis();
-const ascraeus = makeAscraeus();
+const ascraeus = makeAcheron();
 const wings = [['Port wing', -1], ['Starboard wing', 1]];
 const shutters = [['Upper shutters', 1], ['Lower shutters', -1]];
 const common = [
@@ -39,16 +39,16 @@ function checkGeometry(source, exported) {
   }
 }
 
-for (const [name, ship, assemblies] of [
-  ['Pavonis', pavonis, ['Forecastle', 'Port rail', 'Starboard rail']],
-  ['Ascraeus', ascraeus, [
+for (const [id, name, ship, assemblies] of [
+  ['pavonis', 'Pavonis', pavonis, ['Forecastle', 'Port rail', 'Starboard rail']],
+  ['ascraeus', 'Acheron', ascraeus, [
     'Upper bow', 'Lower bow', 'Missile bank', 'Superstructure',
     'Dorsal 1', 'Dorsal 2', 'Ventral 1',
   ]],
 ]) {
   ship.updateMatrixWorld(true);
   test(`${name} exports bow up with all named assemblies at model scale`, async () => {
-    const data = readFileSync(new URL(`./${name.toLowerCase()}.glb`, import.meta.url));
+    const data = readFileSync(new URL(`./${id}.glb`, import.meta.url));
     const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(data).buffer, '');
     const [root] = scene.children;
     assert.equal(root.name, name);
@@ -74,7 +74,7 @@ for (const [name, ship, assemblies] of [
   test(`${name} is 455 m long with four exhausts in the stern plane`, () => {
     assert.equal(ship.name, name);
     assert.equal(ship.userData.lengthM, 455);
-    assert.equal(ship.userData.yearsBeforeArsia, 20);
+    assert.equal(ship.userData.yearsBeforeHyperion, 20);
     const hull = bounds(ship);
     assert.equal(hull.min.z, 0);
     assert.equal(hull.max.z, 455);
@@ -221,7 +221,7 @@ test('Pavonis shutters cover both recessed rails and slide clear of the channels
   }
 });
 
-test('Ascraeus carries four recessed tubes and two sensor heads between the two halves of the bow', () => {
+test('Acheron carries four recessed tubes and two sensor heads between the two halves of the bow', () => {
   const upper = bounds(ascraeus.getObjectByName('Upper bow'));
   const lower = bounds(ascraeus.getObjectByName('Lower bow'));
   assert.ok(upper.max.x - upper.min.x >= 95);
@@ -274,7 +274,7 @@ test('the raised battery extends to the former docking collar and clears the fir
   }
 });
 
-test('Ascraeus shutters cover all six shortened guns and reveal both rails when open', () => {
+test('Acheron shutters cover all six shortened guns and reveal both rails when open', () => {
   const open = withOpenShutters(ascraeus);
   for (const part of ['Dorsal 1', 'Dorsal 2', 'Ventral 1']) {
     const turret = ascraeus.getObjectByName(part);

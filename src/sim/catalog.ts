@@ -70,6 +70,8 @@ export interface CatalogBody {
   radiusKm: number | null;
   /** Illustrative sizing only; never a physical measurement. */
   displayRadiusEstimateKm?: number;
+  /** Render-only fallback in realistic mode, without the map's minimum marker size. */
+  estimatedRadiusAu?: number;
   sourceId?: string;
   radiusProvenance?: { sourceUrl: string; sourceSha256: string; capturedUtc: string; reference: string; definition: string; uncertaintyKm: number | null };
   color: string;
@@ -830,6 +832,7 @@ export function createSolarSystemCatalog(
       radiusKm,
       sourceId: moon.iauCode,
       displayRadiusEstimateKm,
+      estimatedRadiusAu: radiusKm === null ? displayRadiusEstimateKm / AU_KM : undefined,
       radiusProvenance: physical ? {
         sourceUrl: physicalMoonRadii.source.sourceUrl, sourceSha256: physicalMoonRadii.source.sha256,
         capturedUtc: physicalMoonRadii.source.capturedUtc, definition: physicalMoonRadii.definition,

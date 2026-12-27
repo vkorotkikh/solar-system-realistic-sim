@@ -146,7 +146,7 @@ function makeHarness() {
 }
 
 function radiusFor(body: CatalogBody, realistic: boolean): number {
-  return realistic ? (body.realRadiusAu ?? body.displayRadiusAu) : body.displayRadiusAu;
+  return realistic ? (body.realRadiusAu ?? body.estimatedRadiusAu ?? body.displayRadiusAu) : body.displayRadiusAu;
 }
 
 function expectVectorClose(actual: Vector3, expected: Vector3): void {

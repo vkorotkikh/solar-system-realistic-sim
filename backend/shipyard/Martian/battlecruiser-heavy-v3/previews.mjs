@@ -20,6 +20,13 @@ try {
     await p.screenshot({path: output(name)});
   }
 
+  await p.locator('[data-view=exterior]').click();
+  await p.locator('[data-view=shoulders]').click();
+  await p.locator('#brakes').click();
+  await p.waitForFunction(() => document.getElementById('gravity').textContent === '-3.00 g');
+  await afterPaint();
+  await p.screenshot({path: output('shoulder-brakes')});
+
   await p.locator('[data-g="0.38"]').click();
   await p.locator('[data-view=exterior]').click();
   await p.locator('[data-view=reactor]').click();
@@ -81,7 +88,7 @@ try {
   header b{font:38px monospace}figure{margin:0}img{display:block}figcaption{text-align:center;color:#c3d1da;margin-top:-10px}
   div{border-bottom:1px solid #34404b;padding-bottom:30px}
   footer{margin:44px 0 28px}span{display:flex;align-items:center;gap:16px}i{width:19px;height:19px;border-radius:50%}p{font-size:21px;color:#abbcc7}
-  </style><header><section><small>ARSIA   /   MARTIAN BATTLECRUISER    •    HEAVY V3</small><h1>Point defence layout</h1></section><b>${count}</b></header>
+  </style><header><section><small>HYPERION   /   MARTIAN BATTLECRUISER    •    HEAVY V3</small><h1>Point defence layout</h1></section><b>${count}</b></header>
   <div>${pics.slice(0,3).join('')}</div><div>${pics.slice(3).join('')}</div>
   <footer><span><i style="background:#0ff5f7"></i>44 four-sided</span><span><i style="background:#ff25d2"></i>12 aft</span><span><i style="background:#ff4235"></i>2 bilateral</span><span><i style="background:#ffed27"></i>1 ventral</span><span><i style="background:#73f696"></i>6 shoulder shields</span><span><i style="background:#ad8cff"></i>2 bow</span></footer>
   <p>The original layout omits the eight forward additions. Removing the yellow station as well leaves 58. All five projections show the same ${length} m model.</p></html>`)

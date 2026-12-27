@@ -229,15 +229,15 @@ function stores({ box }) {
 }
 
 function drives({ can, hoop }) {
-  // Same four equal cylindrical water tanks as the flight model. The heater
+  // Same four equal cylindrical CO₂ tanks as the flight model. The heater
   // stacks sit aft of the tanks in the straight part of each drive casing.
   const scale = lengthM / 563;
-  const rear = 69 * scale / axialScale, length = 62 * scale / axialScale;
-  const radius = 14 * scale;
+  const rear = 69 * scale / axialScale, length = 64 * scale / axialScale;
+  const radius = 14.2 * scale;
   for (const x of [-39, 39]) {
     for (const y of [-36, 36]) {
       can(blue, x, y, rear + length / 2, radius, length);
-      // Annular baffles and a central standpipe inside the water jacket.
+      // Annular baffles and a central standpipe inside the tank liner.
       for (let i = 1; i < 8; i++) {
         const z = rear + i * length / 8;
         can(0x3e88c2, x, y, z, radius - .2, .15);
@@ -375,7 +375,7 @@ function transfer({ box, can }, heavy) {
     }
   }
   const z = collarZ(heavy);
-  // On Ascraeus, pass between the coolant tanks above the axial conduit
+  // On Acheron, pass between the coolant tanks above the axial conduit
   // and turn forward into the cargo bay behind the docking collar.
   if (heavy) {
     box(steel, 0, 8, (z + 187) / 2, 5.9, 6, 187 - z);
@@ -490,13 +490,13 @@ function weapons({ can, box, hoop, shaft }, heavy) {
 }
 
 export function makeInterior(shipName) {
-  const heavy = shipName === 'Ascraeus';
+  const heavy = shipName === 'Acheron';
   const interior = new Group();
   interior.name = shipName + ' interior';
   assemble(interior, 'Keel frames', framing);
   assemble(interior, 'Reactor and containment', reactor);
   assemble(interior, 'Reactor service galleries', reactorService);
-  assemble(interior, 'Drive plant and water tanks', drives);
+  assemble(interior, 'Drive plant and CO₂ tanks', drives);
   assemble(interior, 'Coolant reservoirs', coolant);
   assemble(interior, 'Docking and cargo transfer', parts => transfer(parts, heavy));
   assemble(interior, 'Wing magazines and launcher feeds', wingBays);

@@ -22,7 +22,7 @@ interface TimeControllerState {
 export interface TimeController {
   bindUi: () => void;
   /** Sets the simulation to a date, as the Now button does for the present. */
-  jumpTo: (julianDate: number) => void;
+  jumpTo: (julianDate: number, options?: { keepPlannerDates: boolean }) => void;
   /** Set the clock to now and notify, as Now does, without rewriting the planner's dates. */
   jumpToNow: () => void;
   setFlightRate: (multiple: number | null) => void;
@@ -124,12 +124,12 @@ export function createTimeController({
     return stops[nearest];
   }
 
-  function jumpTo(julianDate: number) {
+  function jumpTo(julianDate: number, { keepPlannerDates = false } = {}) {
     simState.julianDate = julianDate;
-    if (dom.plannerDate) {
+    if (!keepPlannerDates && dom.plannerDate) {
       dom.plannerDate.value = formatJulianAsDate(simState.julianDate);
     }
-    if (dom.plannerArrivalDate) {
+    if (!keepPlannerDates && dom.plannerArrivalDate) {
       dom.plannerArrivalDate.value = formatJulianAsDate(simState.julianDate + plannerArrivalOffsetDays);
     }
     flightRemainderDays = 0;
@@ -138,10 +138,7 @@ export function createTimeController({
   }
 
   function jumpToNow() {
-    simState.julianDate = currentJulianDate();
-    flightRemainderDays = 0;
-    updateHud();
-    onTimeJump?.();
+    jumpTo(currentJulianDate(), { keepPlannerDates: true });
   }
 
   function bindUi() {
