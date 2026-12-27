@@ -7,15 +7,8 @@ export const MAX_RCS_FLOW = maxFlow(arsia);
 
 // Opposed pairs use the forward banks’ effective distance from the nacelles for pitch and yaw,
 // and the distance across the aft banks for roll.
-const jetForce = (torque: Vector3, rcs: FlightVehicle['rcs']) =>
+export const jetForce = (torque: Vector3, rcs: FlightVehicle['rcs']) =>
   Math.hypot(torque.x, torque.y) / rcs.pitchArmM + Math.abs(torque.z) / rcs.rollArmM;
-
-/** Signed aft bank activity for the renderer. The opposed tangential jets
- * produce pitch/yaw along the nacelle radius and roll about the keel.
- * Net torque and propellant use remain governed by the paired-jet budget. */
-export function steeringFraction(torque: Vector3, radial: Vector3, rcs = arsia.rcs) {
-  return (torque.dot(radial) / rcs.pitchArmM + torque.z / rcs.rollArmM) / rcs.jetN;
-}
 
 /** Body (+Z bow, +Y dorsal, +X starboard) to inertial orientation. Vectors are body-frame SI. */
 export class Attitude {
@@ -43,7 +36,8 @@ export class Attitude {
   }
 
   /** Track an inertial direction or hold a full body orientation. Inertia is about the current COM. */
-  step(dt: number, target: Vector3 | Quaternion, inertia: Matrix3, control = true) {
+  step(dt: number, target: Vector3 | Quaternion, inertia: Matrix3, control = true,
+    pulse?: { force: number; torque: Vector3 }) {
     if (!Number.isFinite(dt) || dt < 0) throw new Error('Attitude requires forward time.');
     if (!dt) return;
     this.inverse.copy(inertia).invert();
@@ -110,7 +104,12 @@ export class Attitude {
         this.torque.subVectors(desiredRate, this.omega).applyMatrix3(inertia).add(gyro);
         const force = jetForce(this.torque, rcs);
         if (force > rcs.jetN) this.torque.multiplyScalar(rcs.jetN / force);
-        propellant += 2 * Math.min(force, rcs.jetN) * h / impulsePerKg;
+        const delivered = Math.min(force, rcs.jetN);
+        if (pulse && delivered > pulse.force) {
+          pulse.force = delivered;
+          pulse.torque.copy(this.torque);
+        }
+        propellant += 2 * delivered * h / impulsePerKg;
       }
       // Euler's equation I α = τ − ω × (I ω).
       this.alpha.subVectors(this.torque, gyro).applyMatrix3(this.inverse);

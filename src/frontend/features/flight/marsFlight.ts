@@ -106,6 +106,9 @@ export class MarsFlight {
   readonly bow: Vector3;
   readonly aim: Vector3;
   readonly attitude: Attitude;
+  // At high time scales an entire maneuver can fit between two renders.
+  // Keep its strongest actual firing sample separate from the final torque.
+  readonly steeringPulse = { force: 0, torque: new Vector3() };
   private readonly manualTarget = new Quaternion();
   readonly thermal: DriveThermal;
   readonly bay: BayDynamics;
@@ -530,6 +533,8 @@ export class MarsFlight {
 
   advance(seconds: number) {
     if (!Number.isFinite(seconds) || seconds < 0) throw new Error('Flight requires forward time.');
+    this.steeringPulse.force = 0;
+    this.steeringPulse.torque.set(0, 0, 0);
     const impulsePerKg = driveImpulsePerKg(this.vehicle);
     while (seconds > 1e-8 && !this.impact) {
       this.target();
@@ -555,7 +560,7 @@ export class MarsFlight {
       // Reserve the last partial burn for the main drive. No angular impulse without propellant.
       const canSteer = !departing && this.propellant > dt * (this.attitude.maxFlow + this.mass * a / impulsePerKg);
       const target = this.heading === 'manual' && !this.pilot?.active ? this.manualTarget : this.aim;
-      this.attitude.step(dt, target, this.properties.inertia, canSteer);
+      this.attitude.step(dt, target, this.properties.inertia, canSteer, this.steeringPulse);
       const middle = before.clone().slerp(this.attitude.orientation, .5);
       const axial = a * this.axialFraction;
       const thrust = new Vector3(0,0,axial).applyQuaternion(middle);
