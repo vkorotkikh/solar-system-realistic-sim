@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { Box3, Texture, Vector3 } from 'three';
+import { Box3, Raycaster, Texture, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 // Keep the flight materials, including emissive strength. Only image decoding needs a browser.
@@ -15,6 +15,19 @@ hull.rotation.set(0, 0, 0);
 hull.updateMatrixWorld();
 const meshes = hull.getObjectsByProperty('isMesh', true);
 const batches = meshes.filter(m => m.userData.key?.startsWith('running-'));
+const lamps = batches.filter(m => m.userData.key !== 'running-armour');
+
+function lensBoxes({userData: {key}, geometry, matrixWorld}) {
+  const {position} = geometry.attributes;
+  const vertex = i => new Vector3().fromBufferAttribute(position, i).applyMatrix4(matrixWorld);
+  return Array.from({length: position.count / 24}, (_, index) => {
+    // BoxGeometry puts +++ at 0, its three neighbours at 5, 2, 1 and --- at 6.
+    const i = index * 24, corner = vertex(i);
+    const edge = j => new Vector3().subVectors(corner, vertex(i + j));
+    const centre = vertex(i + 6).lerp(corner, .5);
+    return {key, index, centre, depth: edge(5), across: edge(2), along: edge(1)};
+  });
+}
 
 test('the flight GLB batches four emissive finishes separately from the painted fittings', () => {
   assert.deepEqual(batches.map(m => m.userData.key).sort(),
@@ -36,22 +49,57 @@ test('the flight GLB batches four emissive finishes separately from the painted 
   assert.ok(red.r > 2 * red.g && red.r > 2 * red.b);
 });
 
+function checkDriveFace(lenses, pods, name) {
+  function bank(finish, aft, fore, count, seat) {
+    const row = lenses.filter(({key, centre: {z}}) => key === 'running-' + finish && z > aft && z < fore);
+    const label = name + ' ' + finish + ' at ' + aft + '–' + fore + ' m';
+    assert.equal(row.length, count, label);
+    // Cast through each lens back to the plate carrying it.
+    for (const {centre, depth} of row) {
+      const direction = depth.normalize().negate();
+      const [hit] = new Raycaster(centre, direction, 0, 1).intersectObjects(pods, false);
+      assert.equal(hit?.object.userData.key, seat, label + ' at ' + centre.toArray());
+    }
+    return row;
+  }
+  assert.equal(lenses.length, 18, name);
+  const slits = bank('ice', 30, 115, 4, 'pod-mantle').sort((a, b) => a.centre.z - b.centre.z);
+  for (const [i, {centre, across, along}] of slits.entries()) {
+    assert.ok(across.length() > 3 * along.length() && Math.abs(across.z) < .01, name + ' transverse slit');
+    if (i) assert.ok(centre.z - slits[i - 1].centre.z > 20, name + ' slit spacing');
+  }
+  bank('ice', 115, 130, 5, 'pod-tracks');
+  bank('ice', 174, 177, 2, 'pod-bulkheads');
+  bank('port', 75, 83, 1, 'stab');
+  bank('port', 158, 168, 3, 'pod-mantle');
+  bank('red', 14, 18, 2, 'pod-lips');
+  bank('warm', 18, 21, 1, 'pod-lips');
+}
+
+test('each nacelle carries a full set of lights on both cheeks, fins and shoulder plates', () => {
+  const pods = meshes.filter(m => m.parent.userData.key === 'pods');
+  const aft = lamps.flatMap(lensBoxes).filter(({centre}) => centre.z < 180);
+  for (const side of [-1, 1]) for (const face of [-1, 1]) {
+    const corner = aft.filter(({centre: p}) => p.x * side > 20 && p.y * face > 20);
+    // The nozzle axis lies on the diagonal. Check both sides of it independently.
+    for (const sign of [-1, 1]) {
+      const row = corner.filter(({centre: p}) => (p.x * side - p.y * face) * sign > 0);
+      checkDriveFace(row, pods, 'drive ' + [side, face, sign]);
+    }
+  }
+});
+
 test('the glow pass can recover distinct, right-handed lens boxes across the hull', () => {
   const centres = [], floods = [];
-  for (const {userData: {key}, geometry, matrixWorld} of batches) {
-    if (key === 'running-armour') continue;
+  for (const batch of lamps) {
+    const {userData: {key}, geometry} = batch;
     const {index, attributes: {position}} = geometry;
-    const vertex = i => new Vector3().fromBufferAttribute(position, i).applyMatrix4(matrixWorld);
     assert.equal(position.count % 24, 0, key);
     assert.ok(centres.length + position.count / 24 <= 600, 'lens budget exceeded');
     assert.equal(index?.count, position.count / 24 * 36, key);
     assert.ok(index.array.every((v, i) => Math.floor(v / 24) === Math.floor(i / 36)), key);
-    for (let i = 0; i < position.count; i += 24) {
-      // BoxGeometry puts +++ at 0, its three neighbours at 5, 2, 1 and --- at 6.
-      const corner = vertex(i);
-      const edge = j => new Vector3().subVectors(corner, vertex(i + j));
-      assert.ok(edge(5).cross(edge(2)).dot(edge(1)) > 0, key + ' lens ' + i / 24);
-      const centre = corner.lerp(vertex(i + 6), .5);
+    for (const {index: i, centre, depth, across, along} of lensBoxes(batch)) {
+      assert.ok(depth.cross(across).dot(along) > 0, key + ' lens ' + i);
       assert.ok(!centres.some(p => p.distanceTo(centre) < .1), 'coincident lenses at ' + centre.toArray());
       centres.push(centre);
       if (key === 'running-ice') floods.push(centre);

@@ -264,7 +264,7 @@ const presets = {
   instruments: [1, 511, [0,0,1], 50, 107],
   underbow: [1, 443, [.55,.2,1], 172, 265],
   stern:  [0,  40, [-1,0,0], 244, 241],
-  nacelle: [0, 78, [-1,.36,.85], 114, 186],
+  nacelle: [0, 131, [1,-.18,-.75], 112, 185],
   reactor:[1, reactorZ, [0,0,1], 98, 116],
   hangar: [1, data.hangar.centreZM, [.06,.045,1], 112, 100],
   kite:   [1, data.hangar.centreZM, [.22,.025,1], 77, 42],
@@ -283,12 +283,13 @@ function lighting() {
   scene.background = close || night ? new T.Color(0x050b12) : null;
   // Light the aft face across its bevels when looking straight into the bells.
   if (mode==='stern') sun.position.set(-510,370,210);
+  else if (mode==='nacelle') sun.position.set(210,310,-440);
   else sun.position.set(-230,540,330);
   sun.color.set(close ? 0xdceaff : night ? 0xbfdbff : 0xfff0da);
   sun.intensity = close ? 1.48 : night ? 1.24 : 3.15;
   rim.color.set(night ? 0x91bfff : 0xc6dcff);
   rim.intensity = night ? 2.1 : 2.65;
-  const workLights = ['plan', 'stack', 'hangar', 'kite', 'reactor'].includes(mode);
+  const workLights = ['plan', 'stack', 'hangar', 'kite', 'reactor', 'nacelle'].includes(mode);
   renderer.toneMappingExposure = workLights ? 1.05 : .93;
   scene.environmentIntensity = close ? .16 : night ? .11 : workLights ? .43 : .24;
   sky.intensity = night ? .13 : workLights ? .43 : .29;
@@ -340,7 +341,8 @@ function position() {
   ship.position.set(upright?0:-z, mode==='plan' ? -data.decks[current-1].floor_m : upright?-z:0,0);
   // Centre the near plating between the docking ring and the two shoulder banks.
   if (mode==='ports') ship.position.z = -32;
-  if (mode==='nacelle') ship.position.set(-z,-52,-53);
+  // Sight along the arm to the paired lights and the return under the casing.
+  if (mode==='nacelle') ship.position.set(-z,-60,51);
   // Fit the exterior to the actual projection, including perspective at the near fins.
   // The empty strip at top leaves the view controls and length above the ship.
   const full = mode==='orbit' || orthographic;
