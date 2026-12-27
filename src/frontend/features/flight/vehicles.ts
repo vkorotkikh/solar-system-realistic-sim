@@ -1,0 +1,55 @@
+import hull from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/flight.json';
+
+export type FlightVehicle = Omit<typeof hull, 'hangar' | 'corvette' | 'decks' | 'rcs'> & {
+  id: 'arsia' | 'pavonis';
+  name: string;
+  hasHangar: boolean;
+  quartersM: number[];
+  rcs: { pitchArmM: number; rollArmM: number; jetN: number };
+};
+
+export const arsia: FlightVehicle = {
+  ...hull, id: 'arsia', name: 'Arsia', hasHangar: true,
+  quartersM: hull.decks.filter(deck => deck.kind === 'cabins').map(deck => deck.floor_m),
+  rcs: { ...hull.rcs, rollArmM: 135, jetN: 10e6 },
+};
+
+// Provisional sister-ship estimate. At comparable density mass scales with
+// volume, principal inertia with mass × length² and radiator area with length².
+// The real model fixes the drive/tank axes. The shorter hull carries no cutter.
+const lengthM = 463;
+const scale = lengthM / arsia.lengthM;
+const volume = scale ** 3;
+const nozzles = [[39, 36], [-39, 36], [-39, -36], [39, -36]];
+const tanks = arsia.tanks.map((tank, i) => ({
+  capacityKg: tank.capacityKg * volume,
+  lengthM: tank.lengthM * scale,
+  radiusM: tank.radiusM * scale,
+  aftEndM: [...nozzles[i], tank.aftEndM[2] * scale],
+}));
+const quartersM = Array.from({ length: 6 }, (_, i) => 256 + 3.5 * i);
+// The earlier plant has 80% of Arsia's thrust and power per tonne.
+const rating = volume * .8;
+
+export const pavonis: FlightVehicle = {
+  id: 'pavonis', name: 'Pavonis', vehicleId: 'battlecruiser-precursor', tier: 'fiction',
+  lengthM, nozzles, tanks, quartersM, hasHangar: false,
+  crew: { ...arsia.crew, complement: quartersM.length * arsia.crew.berthsPerDeck },
+  dryMassKg: arsia.dryMassKg * volume,
+  dryComM: [0, 0, arsia.dryComM[2] * scale],
+  dryInertiaKgM2: arsia.dryInertiaKgM2.map((row, i) =>
+    row.map((moment, j) => i === j ? moment * scale ** 5 : 0)),
+  waterKg: tanks.reduce((sum, tank) => sum + tank.capacityKg, 0),
+  thrustN: arsia.thrustN * rating,
+  maxGravityG: 12,
+  exhaustMps: arsia.exhaustMps,
+  reactorPowerW: arsia.reactorPowerW * rating,
+  jetEfficiency: arsia.jetEfficiency,
+  radiatorAreaM2: arsia.radiatorAreaM2 * scale ** 2,
+  standardGravity: arsia.standardGravity,
+  rcs: {
+    pitchArmM: arsia.rcs.pitchArmM * scale,
+    rollArmM: 2 * Math.hypot(...nozzles[0]),
+    jetN: arsia.rcs.jetN * volume,
+  },
+};
