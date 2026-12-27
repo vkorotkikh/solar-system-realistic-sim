@@ -479,6 +479,77 @@
                 <p class="control-help" id="satellite-deployment-help">Folds the model as it was launched. Running the deployment takes ten minutes of the simulation’s clock.</p>
               </div>
               <p class="control-help" id="satellite-control-basis"></p>
+              <section class="impact-section" id="impact-section" aria-label="Particle impacts" hidden>
+                <h3>Particle impacts</h3>
+                <p class="control-help" id="impact-message" role="status">Fire a meteoroid or a piece of debris at a module and see what its shield does.</p>
+                <div class="field-stack">
+                  <label for="impact-module">Module to hit</label>
+                  <select id="impact-module"></select>
+                </div>
+                <div class="field-stack">
+                  <label for="impact-from">Comes from</label>
+                  <select id="impact-from" aria-describedby="impact-from-help">
+                    <option value="forward">Ahead</option>
+                    <option value="starboard" selected>Starboard side</option>
+                    <option value="port">Port side</option>
+                    <option value="aft">Behind</option>
+                    <option value="zenith">Above, from space</option>
+                    <option value="nadir">Below, from the Earth’s side</option>
+                  </select>
+                  <p class="control-help" id="impact-from-help">Most real debris comes from ahead and the sides.</p>
+                </div>
+                <div class="field-stack">
+                  <label for="impact-kind">Particle</label>
+                  <select id="impact-kind">
+                    <option value="aluminium" selected>Aluminium debris</option>
+                    <option value="steel">Steel debris</option>
+                    <option value="meteoroid">Meteoroid, 1 g/cm³</option>
+                  </select>
+                </div>
+                <div class="field-stack">
+                  <div class="control-heading"><label for="impact-size">Size across</label><output id="impact-size-value" for="impact-size">10 mm</output></div>
+                  <input class="range-control" id="impact-size" type="range" min="0" max="11" step="1" value="6" />
+                </div>
+                <div class="field-stack">
+                  <label for="impact-speed">Speed</label>
+                  <select id="impact-speed">
+                    <option value="3">3 km/s</option>
+                    <option value="7">7 km/s · as in gun tests</option>
+                    <option value="10" selected>10 km/s · usual for debris</option>
+                    <option value="15">15 km/s</option>
+                    <option value="20">20 km/s · usual for meteoroids</option>
+                    <option value="40">40 km/s</option>
+                  </select>
+                </div>
+                <div class="button-row button-row--two" role="group" aria-label="Impact commands">
+                  <button class="button button--secondary" id="impact-fire" type="button">Fire</button>
+                  <button class="button button--secondary" id="impact-look" type="button" disabled>Look at the hit</button>
+                  <button class="button button--secondary" id="impact-hatches" type="button" aria-pressed="false" disabled>Shut its hatches</button>
+                  <button class="button button--secondary" id="impact-patch" type="button" disabled>Patch its holes</button>
+                </div>
+                <div class="impact-section" id="impact-last" hidden>
+                  <h3>The last hit</h3>
+                  <dl class="satellite-numbers">
+                    <div><dt>Shield it met</dt><dd id="impact-shield"></dd></div>
+                    <div><dt>Outer plate</dt><dd id="impact-bumper"></dd></div>
+                    <div><dt>Inner wall</dt><dd id="impact-wall"></dd></div>
+                    <div><dt>Smallest that gets through</dt><dd id="impact-limit"></dd></div>
+                    <div><dt>Push on the craft</dt><dd id="impact-push"></dd></div>
+                  </dl>
+                </div>
+                <h3>The module now</h3>
+                <dl class="satellite-numbers">
+                  <div><dt>Hits</dt><dd id="impact-hits"></dd></div>
+                  <div><dt>Holes in its wall</dt><dd id="impact-holes"></dd></div>
+                  <div><dt>Air pressure</dt><dd id="impact-pressure"></dd></div>
+                  <div><dt>Falling by</dt><dd id="impact-falling"></dd></div>
+                  <div><dt>Time until the crew must leave</dt><dd id="impact-reserve"></dd></div>
+                  <div><dt>Real risk, by NASA in 2025</dt><dd id="impact-risk"></dd></div>
+                </dl>
+                <button class="button button--secondary" id="impact-clear" type="button" disabled>Clear all damage</button>
+                <p class="control-help">Whether a shield holds comes from NASA’s published equations, tested in guns up to about 8 km/s. How big a hole is left in the inner wall is assumed, so the leak and the time are too. Steel does more harm in tests than this shows. Most Russian and visiting craft shields are not published and are filled with the nearest known. Marks are drawn far larger than the holes: a ring where the shield held, a filled ring where it did not, a pale cone where air escapes.</p>
+                <p class="control-help" id="impact-risk-source"></p>
+              </section>
             </section>
           </div>
         </details>

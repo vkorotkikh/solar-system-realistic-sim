@@ -1,6 +1,7 @@
 import type { GeomagneticField } from './control/actuators';
 import { AttitudeSimulation } from './control/attitudeSimulation';
 import { controlHardwareFor } from './control/controlHardware';
+import { rotateByQuaternion } from './control/quaternion';
 import type { SpacecraftModel } from './models/spacecraftModel';
 import { DAY_SECONDS } from './physics/constants';
 import type { ReadonlyVec3, Vec3 } from './physics/vec';
@@ -13,6 +14,8 @@ interface Steered {
   jd: number;
   /** Velocity from thrusters not yet handed to the orbit, m/s, equatorial J2000. */
   owedDeltaV: Vec3;
+  /** True while something outside keeps pushing it, so its small pushes are saved up as a burn's are. */
+  pushed: boolean;
   /** Set each time the craft is flown; the pool drops what has not been flown for longest. */
   touched: number;
 }
@@ -105,7 +108,7 @@ export class SatelliteSteering {
     const context = { jd, rKm: pose.rKm, vKmS: pose.vKmS, sunKm: pose.sunKm, driveStates: pose.driveStates, field: this.field };
     this.clock += 1;
     if (!craft) {
-      craft = { simulation: new AttitudeSimulation(model, controlHardwareFor(model), seed), jd, owedDeltaV: [0, 0, 0], touched: this.clock };
+      craft = { simulation: new AttitudeSimulation(model, controlHardwareFor(model), seed), jd, owedDeltaV: [0, 0, 0], pushed: false, touched: this.clock };
       craft.simulation.start(context);
       this.steered.set(id, craft);
       this.trim();
@@ -134,13 +137,30 @@ export class SatelliteSteering {
     if (!craft) return null;
     const owed = craft.owedDeltaV;
     const size = Math.hypot(owed[0], owed[1], owed[2]);
-    const firing = craft.simulation.reboosting || craft.simulation.mode === 'unloading';
+    const firing = craft.simulation.reboosting || craft.simulation.mode === 'unloading' || craft.pushed;
+    craft.pushed = false;
     if (size === 0 || (size < DELTA_V_PIECE_MS && firing)) return null;
     out[0] = owed[0];
     out[1] = owed[1];
     out[2] = owed[2];
     owed.fill(0);
     return out;
+  }
+
+  /**
+   * A push from outside the craft's own hardware, such as a particle's hit or
+   * air leaving through a hole: what it adds to the velocity, m/s, and to the
+   * turning rate, rad/s, both in body axes. `goesOn` says more of it follows
+   * in the next frame. False when the craft is not being flown.
+   */
+  push(id: string, velocityMS: ReadonlyVec3, rateRadS: ReadonlyVec3, goesOn = false): boolean {
+    const craft = this.steered.get(id);
+    if (!craft || craft.simulation.coarse) return false;
+    craft.simulation.disturb(rateRadS);
+    rotateByQuaternion(scratch, craft.simulation.state.q, velocityMS);
+    for (let k = 0; k < 3; k += 1) craft.owedDeltaV[k] += scratch[k];
+    craft.pushed = goesOn;
+    return true;
   }
 
   /**

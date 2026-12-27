@@ -53,6 +53,20 @@ describe('flying drawn spacecraft on their own hardware', () => {
     expect(pose.driveStates.some((state, index) => Math.abs(state - law.driveStates[index]) > 0.01)).toBe(true);
   });
 
+  it('takes a push from outside: it turns the craft, and saves small pushes up while they go on', () => {
+    const steering = new SatelliteSteering();
+    const { flown } = flyFor(steering, 'iss', 'iss', 0, 60, 1);
+    const before = [...flown!.state.momentumBody];
+    expect(steering.push('iss', [0.002, 0, 0], [0, 1e-6, 0], true)).toBe(true);
+    expect(Math.hypot(...before.map((value, k) => flown!.state.momentumBody[k] - value))).toBeGreaterThan(0);
+    const out: Vec3 = [0, 0, 0];
+    // Two millimetres a second with more to come waits; once it has stopped it is handed over, turned to the inertial frame.
+    expect(steering.takeDeltaV('iss', out)).toBeNull();
+    expect(steering.takeDeltaV('iss', out)).not.toBeNull();
+    expect(Math.hypot(...out)).toBeCloseTo(0.002, 9);
+    expect(steering.push('nothing', [1, 0, 0], [0, 0, 0])).toBe(false);
+  });
+
   it('draws the steering law for a frame when the clock jumps too far, then carries on from it', () => {
     const steering = new SatelliteSteering();
     const { model, t } = flyFor(steering, 'iss', 'iss', 0, 60, 1);

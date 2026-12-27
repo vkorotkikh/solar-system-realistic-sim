@@ -82,8 +82,40 @@ test('the satellite panel reads out the forces, follows a 3D model and hands the
   await expect(page.locator('#satellite-open-hull')).toBeDisabled();
   await expect(page.locator('#satellite-open-hull-note')).toHaveText('This model is not built down to what is inside its hull.');
 
-  // The geostationary belt: no air at all.
+  // Particles can be fired at its modules, drawn as a model or not. Destiny's stuffed shield stops what holes Zvezda.
+  await expect(page.locator('#impact-section')).toBeVisible();
+  await expect(page.locator('#impact-module option')).toHaveCount(25);
+  await expect(page.locator('#impact-size-value')).toHaveText('10 mm');
+  await expect(page.locator('#impact-hatches')).toBeDisabled();
+  // At the opening clock speed a holed station would be empty within a frame.
+  await page.getByRole('button', { name: 'Pause simulation', exact: true }).click();
+  await page.locator('#impact-module').selectOption({ label: 'Destiny' });
+  await page.locator('#impact-fire').click();
+  await expect(page.locator('#impact-message')).toHaveText(
+    'Destiny held. A 10 mm particle at 10 km/s went through the outer plate and was stopped behind it.'
+  );
+  await expect(page.locator('#impact-shield')).toHaveText('NASA stuffed Whipple');
+  await page.locator('#impact-module').selectOption({ label: 'Zvezda' });
+  await page.locator('#impact-fire').click();
+  await expect(page.locator('#impact-message')).toHaveText(
+    'Zvezda is holed. A 10 mm particle at 10 km/s went through its shield. Follow the 3D model to slow the clock and watch the leak.'
+  );
+  await expect(page.locator('#impact-holes')).toHaveText('1 open');
+  await expect(page.locator('#impact-falling')).toHaveText(/^\d+ mmHg an hour$/);
+  await expect(page.locator('#impact-risk')).toHaveText('One beaten shield in about 120 years');
+  // Its hatches shut, the rest of the station keeps its air.
+  await page.locator('#impact-hatches').click();
+  await expect(page.locator('#impact-hatches')).toHaveText('Open its hatches');
+  await page.locator('#impact-module').selectOption({ label: 'Destiny' });
+  await expect(page.locator('#impact-falling')).toHaveText('Not falling');
+  await page.locator('#impact-clear').click();
+  await expect(page.locator('#impact-hits')).toHaveText('0 here · 0 in all');
+  await expect(page.locator('#impact-look')).toBeDisabled();
+  await page.getByRole('button', { name: 'Resume simulation', exact: true }).click();
+
+  // The geostationary belt: no air at all, and no hull to hit yet.
   await page.locator('#satellite-select').selectOption({ label: 'GOES-16 (fallback)' });
+  await expect(page.locator('#impact-section')).toBeHidden();
   await expect(page.locator('#satellite-owner')).toHaveText('Owner: NOAA, with NASA (United States) · civil government · GOES-R series');
   await expect(page.locator('#satellite-force-drag')).toHaveText('0');
   await expect(page.locator('#satellite-density')).toHaveText('none modelled');
@@ -126,6 +158,13 @@ test('the satellite panel reads out the forces, follows a 3D model and hands the
   await expect(page.locator('#satellite-detail'))
     .toHaveText(/^(A plain stand-in, while it is small on screen|The full model|The full model with its fine detail)$/, slow);
   await expect(page.locator('#satellite-size')).toHaveText(/^\d+ × \d+ × \d+ m along its own x, y and z, as its arrays stand now$/, slow);
+
+  // A hit on the followed station is marked on its model, and the camera can be turned to it.
+  await page.locator('#impact-module').selectOption({ label: 'Columbus' });
+  await page.locator('#impact-fire').click();
+  await expect(page.locator('#impact-look')).toBeEnabled(slow);
+  await page.locator('#impact-look').click();
+  await page.locator('#impact-clear').click();
 
   await page.locator('#satellite-orbit-model').selectOption('drift');
   await expectMessage(page, errors, 'Free drift began on ');

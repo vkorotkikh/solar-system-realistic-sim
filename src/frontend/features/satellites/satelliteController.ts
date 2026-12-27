@@ -5,6 +5,7 @@ import { formatJulianAsDate } from '../../../constants';
 import type { SimulationState } from '../../app/stateStore';
 import type { TimeController } from '../../app/timeController';
 import type { NormalizedSatellite, OrbitalSatelliteSystem } from '../planetary/satelliteSystem';
+import { createImpactPanel } from '../spacecraft-physics/hits/impactPanel';
 import { controlHardwareFor } from './control/controlHardware';
 import { elementsAfterDeltaV } from './control/maneuver';
 import { governmentProgramFor, ownerLine } from './fleet/governmentPrograms';
@@ -114,6 +115,8 @@ export function createSatelliteController(options: Options) {
   let selected = -1;
   let followed = -1;
   let framePending = false;
+  /** A body direction to look at the followed craft from, set when its last hit is to be shown. */
+  let lookFrom: Vec3 | null = null;
   let priorScale = false;
   /** The host's closest camera distance while this view has lowered it, and the value put in its place. */
   let priorMinimum: number | null = null;
@@ -122,6 +125,11 @@ export function createSatelliteController(options: Options) {
   let notice = '';
   const telemetry = new SatelliteTelemetryModel(WEATHER[activity.value] ?? SPACE_WEATHER_MODERATE);
   const thrustPush: Vec3 = [0, 0, 0];
+  const impacts = createImpactPanel({
+    signal,
+    changed: () => { lastReadoutMs = Number.NEGATIVE_INFINITY; },
+    lookFrom: (normal) => { lookFrom = normal; }
+  });
   const place = new Vector3();
   const lastPlace = new Vector3();
   const centre = new Vector3();
@@ -377,6 +385,7 @@ export function createSatelliteController(options: Options) {
     if (followed < 0) return;
     followed = -1;
     framePending = false;
+    lookFrom = null;
     if (priorMinimum !== null && controls.minDistance === appliedMinimum) controls.minDistance = priorMinimum;
     priorMinimum = null;
     // A flight that began meanwhile set the clock and the scale switch for itself.
@@ -425,6 +434,17 @@ export function createSatelliteController(options: Options) {
       // The controls have already run this frame: aim the camera here.
       camera.lookAt(place);
       framePending = false;
+    } else if (lookFrom) {
+      const body = models.bodyOf(followed);
+      if (body) {
+        // From outside the wall that was hit, a little off its normal, at the range the view already has.
+        offset.fromArray(lookFrom).transformDirection(body.matrixWorld).addScaledVector(camera.up, 0.3).normalize();
+        const range = Math.max(minimum, Math.min(radiusAu * 2.8, camera.position.distanceTo(lastPlace)));
+        camera.position.copy(place).addScaledVector(offset, range);
+        controls.target.copy(place);
+        camera.lookAt(place);
+      }
+      lookFrom = null;
     } else {
       // Carry the whole view along with the satellite; the pilot's own orbiting and zoom are kept.
       offset.copy(place).sub(lastPlace);
@@ -527,6 +547,7 @@ export function createSatelliteController(options: Options) {
     text('satellite-force-srp', formatAcceleration(budget.radiationPressureMS2));
     text('satellite-force-drag', formatAcceleration(budget.dragMS2));
     writeControl(models, model, record.id, jd);
+    impacts.show(record.id, model, jd, followed === selected);
   }
 
   function writeStatus(current: OrbitalSatelliteSystem, models: SatelliteModelLayer, jd: number) {
@@ -559,6 +580,7 @@ export function createSatelliteController(options: Options) {
   function bind(next: OrbitalSatelliteSystem | null) {
     if (next === system) return;
     release();
+    impacts.reset();
     layer?.dispose();
     layer = next ? createSatelliteModelLayer(next) : null;
     if (layer) layer.sizeFactor = Number(size.value) || 1;
@@ -673,6 +695,11 @@ export function createSatelliteController(options: Options) {
       // foreground is measured from where this frame is drawn.
       if (followed >= 0) trackCamera(current, models);
       models.update(jd, camera, viewportHeight, followed);
+      impacts.update(
+        jd,
+        (id, change, goesOn) => models.steering.push(id, change.velocityMS, change.rateRadS, goesOn),
+        (id) => models.bodyOf(current.satellites.findIndex((satellite) => satellite.id === id))
+      );
       applyThrust(current, models, jd);
       if (timestampMs - lastReadoutMs >= READOUT_EVERY_MS) {
         lastReadoutMs = timestampMs;
@@ -687,6 +714,7 @@ export function createSatelliteController(options: Options) {
     release: () => release(),
     dispose() {
       release();
+      impacts.reset();
       engine = null;
       catalogue = null;
       layer?.dispose();
