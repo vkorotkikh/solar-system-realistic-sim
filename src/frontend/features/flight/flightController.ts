@@ -1,4 +1,5 @@
 import './flight.css';
+import precursorGuide from '../../../../backend/shipyard/Martian/battlecruiser-precursor/index.html?url';
 import rangeGuide from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/range.html?url';
 import physicsGuide from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/flight-physics.html?url';
 import type { Group, Object3D, PerspectiveCamera } from 'three';
@@ -66,6 +67,7 @@ export function createFlightController(options: Options) {
   acceleration.max = String(ship.maxGravityG);
   element<HTMLAnchorElement>('flight-guide').href = physicsGuide;
   element<HTMLAnchorElement>('flight-gunnery').href = rangeGuide;
+  element<HTMLAnchorElement>('flight-precursor').href = precursorGuide;
   const rate = element<HTMLSelectElement>('flight-rate');
   const heading = element<HTMLSelectElement>('flight-heading');
   const water = element<HTMLProgressElement>('flight-water');

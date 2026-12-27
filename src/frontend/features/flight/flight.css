@@ -35,7 +35,7 @@
 .flight-field select { padding-right: 6px; }
 .flight-buttons { grid-template-columns: repeat(4, minmax(0,1fr)); gap: 4px; }
 .flight-presets { grid-template-columns: repeat(5, minmax(0,1fr)); }
-#flight-guide, #flight-gunnery { display: block; color: var(--color-cyan); font-size: .83rem; text-underline-offset: .22em; }
+#flight-guide, #flight-gunnery, #flight-precursor { display: block; color: var(--color-cyan); font-size: .83rem; text-underline-offset: .22em; }
 .flight-buttons .button { padding: 6px 2px; }
 .flight-delivery {
   display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px;
