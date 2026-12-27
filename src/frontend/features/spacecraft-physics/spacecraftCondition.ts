@@ -8,8 +8,10 @@ export interface CompartmentCondition {
   name: string;
   kind: 'cabin' | 'tank' | 'equipment';
   strikes: number;
-  /** Strikes that holed the last wall. */
+  /** Strikes that holed the last wall and are still open. */
   holes: Strike[];
+  /** Holes that have been closed since. */
+  patched: number;
   /** Area of its open holes, m². */
   openAreaM2: number;
   /** Cabins only: pressure now, Pa. */
@@ -45,7 +47,7 @@ export class SpacecraftCondition {
     for (const { id, name, kind, volumeM3 } of hull.compartments) {
       this.volume.set(id, volumeM3);
       this.state.set(id, {
-        id, name, kind, strikes: 0, holes: [], openAreaM2: 0, sealedOff: false,
+        id, name, kind, strikes: 0, holes: [], patched: 0, openAreaM2: 0, sealedOff: false,
         pressurePa: kind === 'cabin' ? STANDARD_CABIN_PRESSURE_PA : null
       });
     }
@@ -71,6 +73,19 @@ export class SpacecraftCondition {
 
   sealOff(id: string): void {
     this.compartment(id).sealedOff = true;
+  }
+
+  /** Opens its hatches again: its air evens out with the rest the next time anything leaks or is read. */
+  openHatches(id: string): void {
+    this.compartment(id).sealedOff = false;
+  }
+
+  /** Closes every hole in a compartment, as a crew's patch does. The air already lost stays lost. */
+  patch(id: string): void {
+    const target = this.compartment(id);
+    target.patched += target.holes.length;
+    target.holes = [];
+    target.openAreaM2 = 0;
   }
 
   /** Bodies of air that share one pressure: the open cabins together, and each sealed one alone. */
@@ -108,13 +123,29 @@ export class SpacecraftCondition {
     }
   }
 
+  private groupOf(id: string): CompartmentCondition[] {
+    const group = this.airGroups().find((entries) => entries.some((entry) => entry.id === id));
+    if (!group) throw new Error(`${id} is not a cabin.`);
+    return group;
+  }
+
+  /** Pressure in a cabin, Pa, with every cabin it is open to. */
+  cabinPressurePa(id: string): number {
+    return this.groupPressure(this.groupOf(id));
+  }
+
+  /** How fast the pressure in a cabin is falling, Pa/s; 0 when it holds. */
+  pressureFallPaS(id: string): number {
+    const group = this.groupOf(id);
+    return this.groupLeak(group, this.groupPressure(group))?.pressureFallPaS ?? 0;
+  }
+
   /**
    * Time until a cabin is down to the pressure a crew may not stay under, s:
    * the crew's "reserve time". Infinity when it holds.
    */
   reserveTimeS(id: string, minimumPa = MINIMUM_CABIN_PRESSURE_PA): number {
-    const group = this.airGroups().find((entries) => entries.some((entry) => entry.id === id));
-    if (!group) throw new Error(`${id} is not a cabin.`);
+    const group = this.groupOf(id);
     const pressure = this.groupPressure(group);
     if (pressure <= minimumPa) return 0;
     return this.groupLeak(group, pressure)?.timeToPressureS(minimumPa) ?? Infinity;

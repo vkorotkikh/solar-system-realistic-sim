@@ -7,7 +7,7 @@ import { deepSpaceThreat, lowEarthOrbitThreat } from '../impact/threat';
 import { SpacecraftCondition } from '../spacecraftCondition';
 import { motionChange } from '../spacecraftMotion';
 import { HEAVY_LAYOUT, droverHeavyHull } from './droverHeavy';
-import { ISS_MODULES, ISS_ORBIT, ISS_PRESSURISED_VOLUME_M3, issHull } from './internationalSpaceStation';
+import { ISS_MODULES, ISS_ORBIT, ISS_PRESSURISED_VOLUME_M3, issHull, nasaRiskPerYr } from './internationalSpaceStation';
 
 /** A whole-spacecraft assessment takes seconds; these use coarse pieces and few directions. */
 const SLOW_MS = 60_000;
@@ -78,7 +78,7 @@ describe('the International Space Station', () => {
     expect(Math.hypot(...change.rateRadS)).toBeLessThan(1e-5);
   });
 
-  it('runs its greatest risk in the visiting craft and the Russian segment, and its totals sit near NASA\'s old assessment', () => {
+  it('runs its greatest risk in the visiting craft and the Russian segment, and its total sits between NASA\'s old and new assessments', () => {
     const risk = assessHull(hull, lowEarthOrbitThreat({ ...ISS_ORBIT, skyDirections: 60 }), { countFromCm: 0.1 });
     const station = ISS_MODULES.reduce((sum, rule) => sum + perCompartment(risk, rule.id), 0);
     const russian = ['zarya', 'zvezda', 'nauka', 'prichal', 'poisk', 'rassvet'].reduce((sum, id) => sum + perCompartment(risk, id), 0);
@@ -88,6 +88,10 @@ describe('the International Space Station', () => {
     const tenYears = Math.exp(-10 * station);
     expect(tenYears).toBeGreaterThan(0.4);
     expect(tenYears).toBeLessThan(0.8);
+    // 2025, with newer debris counts: about a third of this model's rate. Kibo's two parts share one row there.
+    const nasa = ISS_MODULES.filter((rule) => rule.id !== 'kibo-logistics').reduce((sum, rule) => sum + nasaRiskPerYr(rule.id)!, 0);
+    expect(station / nasa).toBeGreaterThan(1);
+    expect(station / nasa).toBeLessThan(4);
   }, SLOW_MS);
 
   it('takes another line-up of visitors', () => {

@@ -58,9 +58,10 @@ export const ISS_MODULES: readonly ModuleRule[] = [
   { id: 'zvezda', name: 'Zvezda', walls: /^Zvezda/, shieldOf: screen },
   // Built from Zarya's back-up hull.
   { id: 'nauka', name: 'Nauka', walls: /^Nauka/, shieldOf: honeycomb },
-  { id: 'prichal', name: 'Prichal', walls: /^Prichal/, shieldOf: compartment },
+  // Neither layup is published. NASA's 2025 figures give both a lower risk than Zarya, so they get its shield, not Poisk's.
+  { id: 'prichal', name: 'Prichal', walls: /^Prichal/, shieldOf: honeycomb },
   { id: 'poisk', name: 'Poisk', walls: /^Poisk/, shieldOf: compartment, volume: guide(14.8) },
-  { id: 'rassvet', name: 'Rassvet', walls: /^Rassvet/, shieldOf: compartment, volume: guide(17.4) }
+  { id: 'rassvet', name: 'Rassvet', walls: /^Rassvet/, shieldOf: honeycomb, volume: guide(17.4) }
 ];
 
 /** The pressurised parts of the craft that visit, by the words the model puts after the craft's name. */
@@ -110,11 +111,39 @@ function visitorRules(model: SpacecraftModel): ModuleRule[] {
   return rules;
 }
 
+export const ISS_RISK_SOURCE = 'Hyde, Lear and Cline, "MMOD Risk to the International Space Station and its Sensitivity to Particle Size", '
+  + '9th European Conference on Space Debris (2025), paper 63, Table 6';
+
+/**
+ * NASA's own assessment of each module, with its present debris and meteoroid
+ * models (ORDEM 3.2 and MEM 3): beaten shields expected over the module's time
+ * in orbit up to 2030, and that time in years. Kibo's two parts share a row.
+ * The visiting craft are given only as fleets, so they have none here.
+ */
+const NASA_2025: Readonly<Record<string, readonly [expected: number, years: number]>> = {
+  unity: [2.60e-3, 32.07], destiny: [2.68e-3, 29.89], harmony: [5.89e-3, 24.18], tranquility: [3.77e-3, 20.89],
+  quest: [4.23e-3, 29.47], cupola: [8.26e-3, 20.89], bishop: [1.09e-4, 10.00], adapters: [1.04e-2, 32.07],
+  columbus: [1.11e-2, 23.89], kibo: [2.28e-2, 23.80], 'kibo-logistics': [2.28e-2, 23.80], leonardo: [1.95e-2, 19.84],
+  beam: [2.96e-4, 14.71], zarya: [1.52e-2, 32.11], zvezda: [2.50e-1, 30.43], nauka: [1.70e-2, 9.42],
+  prichal: [1.51e-3, 9.10], poisk: [1.80e-2, 21.13], rassvet: [1.34e-3, 20.63]
+};
+
+/** Beaten shields a year NASA expects on a module, or null where it gives no figure for it alone. */
+export function nasaRiskPerYr(moduleId: string): number | null {
+  const row = NASA_2025[moduleId];
+  return row ? row[0] / row[1] : null;
+}
+
 /** NASA's published total for the station, m³, for a check on the volumes estimated here. */
 export const ISS_PRESSURISED_VOLUME_M3 = 1_005;
 
+/** The station's modules and the craft docked to it in `model`, in the order they are listed. */
+export function issRules(model: SpacecraftModel): ModuleRule[] {
+  return [...ISS_MODULES, ...visitorRules(model)];
+}
+
 export function issHull(model: SpacecraftModel = internationalSpaceStation(), maxEdgeM?: number): Hull {
-  return hullFromModel(model, [...ISS_MODULES, ...visitorRules(model)], {
+  return hullFromModel(model, issRules(model), {
     maxEdgeM,
     volumeShare: {
       share: 0.74, evidence: 'derived',

@@ -1,4 +1,4 @@
-import { Group, Matrix4, Vector3, type PerspectiveCamera } from 'three';
+import { Group, Matrix4, Vector3, type Object3D, type PerspectiveCamera } from 'three';
 import { AU_KM } from '../../../constants';
 import type { OrbitalSatelliteSystem } from '../planetary/satelliteSystem';
 import { spacecraftModelFor } from './models/spacecraftCatalog';
@@ -67,6 +67,8 @@ export interface SatelliteModelLayer {
   detailOf(index: number): DrawnDetail | null;
   /** The drive states a record's model was last drawn with, or null while it is a dot. */
   driveStatesOf(index: number): readonly number[] | null;
+  /** A record's model as it is drawn now, in metres in its body frame, or null while it is a dot. What is added to it turns with it. */
+  bodyOf(index: number): Object3D | null;
   /** Radius, in the layer's AU, of the sphere that bounds a record's model as drawn. */
   displayRadiusAu(index: number): number;
   /** Place, turn and light the models near the eye. Call after the system's own update. */
@@ -103,6 +105,8 @@ export function createSatelliteModelLayer(system: OrbitalSatelliteSystem): Satel
   const y = new Vector3();
   const z = new Vector3();
   let visibleNow = new Set<number>();
+  /** What each model was last drawn as, whichever of its meshes that is. Read only for models in view. */
+  const drawn = new Map<number, Object3D>();
   let nearestForegroundAu = Infinity;
   let sizeFactor = 1;
   let openIndex = -1;
@@ -200,6 +204,7 @@ export function createSatelliteModelLayer(system: OrbitalSatelliteSystem): Satel
     modelOf: (index) => describe(index).model,
     detailOf: (index) => (visibleNow.has(index) ? built.get(index)?.detail ?? null : null),
     driveStatesOf: (index) => (visibleNow.has(index) ? built.get(index)?.driveStates ?? null : null),
+    bodyOf: (index) => (visibleNow.has(index) ? drawn.get(index) ?? null : null),
     displayRadiusAu: (index) => describe(index).radiusM * metresToAu(),
 
     update(jd, camera, viewportHeight, followedIndex) {
@@ -258,6 +263,7 @@ export function createSatelliteModelLayer(system: OrbitalSatelliteSystem): Satel
           ? driveStatesFor(standInStates, pose, model.distant as SpacecraftModel, deployment) : pose.driveStates);
         mesh.setDetail({ fine: shown.detail === 'fine', open: index === openIndex });
         mesh.setSunlit(pose.illumination >= 0.5);
+        drawn.set(index, mesh.root);
         mesh.setThrusters(flown ? flown.thrusters : null, flown?.thrusterDuty);
         system.setMarkerHidden(index, true);
 

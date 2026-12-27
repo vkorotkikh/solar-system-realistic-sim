@@ -11,4 +11,5 @@
 .satellite-forces > div { display: contents; }
 .satellite-forces dd { margin: 0; text-align: right; }
 .satellite-forces dt { align-self: center; font-size: .77rem; }
+.impact-section:not([hidden]) { display: grid; gap: 12px; min-width: 0; }
 #satellite-readout h3 { margin: 0; color: var(--color-muted); font-size: .72rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
