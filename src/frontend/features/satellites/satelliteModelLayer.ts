@@ -105,7 +105,7 @@ export function createSatelliteModelLayer(system: OrbitalSatelliteSystem): Satel
   const y = new Vector3();
   const z = new Vector3();
   let visibleNow = new Set<number>();
-  /** What each model in view is drawn as, whichever of its meshes that is. */
+  /** What each model was last drawn as, whichever of its meshes that is. Read only for models in view. */
   const drawn = new Map<number, Object3D>();
   let nearestForegroundAu = Infinity;
   let sizeFactor = 1;
@@ -135,7 +135,6 @@ export function createSatelliteModelLayer(system: OrbitalSatelliteSystem): Satel
     if (shown?.mesh) shown.mesh.root.visible = false;
     if (shown?.standIn) shown.standIn.root.visible = false;
     system.setMarkerHidden(index, false);
-    drawn.delete(index);
   }
 
   function discard(index: number): void {
