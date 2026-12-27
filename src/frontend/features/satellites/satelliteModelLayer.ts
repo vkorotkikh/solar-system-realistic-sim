@@ -105,6 +105,8 @@ export function createSatelliteModelLayer(system: OrbitalSatelliteSystem): Satel
   const y = new Vector3();
   const z = new Vector3();
   let visibleNow = new Set<number>();
+  /** What each model in view is drawn as, whichever of its meshes that is. */
+  const drawn = new Map<number, Object3D>();
   let nearestForegroundAu = Infinity;
   let sizeFactor = 1;
   let openIndex = -1;
@@ -133,6 +135,7 @@ export function createSatelliteModelLayer(system: OrbitalSatelliteSystem): Satel
     if (shown?.mesh) shown.mesh.root.visible = false;
     if (shown?.standIn) shown.standIn.root.visible = false;
     system.setMarkerHidden(index, false);
+    drawn.delete(index);
   }
 
   function discard(index: number): void {
@@ -202,10 +205,7 @@ export function createSatelliteModelLayer(system: OrbitalSatelliteSystem): Satel
     modelOf: (index) => describe(index).model,
     detailOf: (index) => (visibleNow.has(index) ? built.get(index)?.detail ?? null : null),
     driveStatesOf: (index) => (visibleNow.has(index) ? built.get(index)?.driveStates ?? null : null),
-    bodyOf(index) {
-      const shown = visibleNow.has(index) ? built.get(index) : undefined;
-      return (shown?.detail === 'stand-in' ? shown.standIn : shown?.mesh)?.root ?? null;
-    },
+    bodyOf: (index) => (visibleNow.has(index) ? drawn.get(index) ?? null : null),
     displayRadiusAu: (index) => describe(index).radiusM * metresToAu(),
 
     update(jd, camera, viewportHeight, followedIndex) {
@@ -254,6 +254,7 @@ export function createSatelliteModelLayer(system: OrbitalSatelliteSystem): Satel
         const flown = steering.fly(id, model, seed, pose, jd);
         flownNow.add(id);
         mesh.root.visible = true;
+        drawn.set(index, mesh.root);
         mesh.root.position.set(positions[base], positions[base + 1], positions[base + 2]);
         mesh.root.scale.setScalar(toAu);
         basis.makeBasis(x.fromArray(pose.xEcliptic), y.fromArray(pose.yEcliptic), z.fromArray(pose.zEcliptic));
