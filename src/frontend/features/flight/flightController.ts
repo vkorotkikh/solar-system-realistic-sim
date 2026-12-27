@@ -331,8 +331,7 @@ export function createFlightController(options: Options) {
     text('flight-mass', integer.format(f.mass / 1000) + ' t');
     text('flight-com', f.properties.com.z.toFixed(2) + ' m');
     text('flight-spin', (f.attitude.omega.length() * 180 / Math.PI).toFixed(3) + '°/s');
-    const flow = f.attitude.rcsFlow;
-    text('flight-rcs', flow > 0 && flow < .001 ? (flow * 1000).toFixed(3) + ' g/s' : flow.toFixed(3) + ' kg/s');
+    text('flight-rcs', f.attitude.rcsFlow.toFixed(3) + ' kg/s');
     text('flight-request-n', (f.requestedThrust / 1e6).toFixed(1) + ' MN');
     text('flight-sustained', f.sustainedGravity.toFixed(3) + ' g');
     const power = f.thermal.instruments(thrust);

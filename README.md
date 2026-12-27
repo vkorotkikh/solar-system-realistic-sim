@@ -560,7 +560,7 @@ zero speed if left on. Autopilot uses a flip and the main drives for planned sto
 1. Keep **Prograde** selected and choose **0.38 g**. Watch speed, altitude and CO₂ flow.
 2. Choose [**Orbit map**](http://127.0.0.1:5173/?flight=hyperion&view=map) to see the orange track relative to Mars. The cyan arrow shows the direction of travel. **Follow ship** returns to the hull.
 3. Select **Coast**, choose **Retrograde** and wait for **Turn remaining** to reach zero before burning to slow down. Thrust follows the bow even during a turn.
-4. For manual aim, focus the 3D scene and use **W/S** for pitch, **A/D** for yaw and **Q/E** for roll in 5° steps. **X** cuts thrust. The panel has the same controls for touch. Set **Time scale** to **Real time** to watch opposing jets start and brake a turn, even while the main drives are off.
+4. For manual aim, focus the 3D scene and use **WASD** for pitch and yaw and **Q/E** for roll in 5° steps. **X** cuts thrust. The panel has the same controls for touch.
 5. Open **Orbit & solar motion** for escape speed, coast periapsis, and both heliocentric speeds. **Engineering telemetry** shows the requested force, sustained acceleration limit, mass, power and cooling.
 
 Watch **Closing** (negative range rate) and **Receding** (positive) when

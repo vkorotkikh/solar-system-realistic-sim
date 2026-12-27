@@ -127,7 +127,7 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
   craft.add(jets);
   const plume = createPlumeMaterial();
   const updateBrakes = vehicle.brakes ? rigBrakes(model, vehicle.brakes) : undefined;
-  const updateHull = rigHullEffects(model, plume, vehicle);
+  const updateHull = rigHullEffects(model, plume);
   // The precursors retain the original plume length and flare. Scale other
   // ships' plumes around each aperture, leaving the engine spacing unchanged.
   const scale = vehicle.id === 'pavonis' || vehicle.id === 'ascraeus' ? 1 : vehicle.nozzleRadiusM / arsia.nozzleRadiusM;

@@ -76,15 +76,8 @@ export function createPlumeMaterial() {
     vertexShader: `
       varying float fade;
       varying float distanceFromExit;
-      uniform float power;
       void main(){
-        vec3 pos = position;
-        #ifdef STEERING_JET
-          // Keep short correction pulses legible at fleet viewing distance.
-          // The nozzle lip stays fixed as the stream changes length.
-          pos.y *= (.18 + .82 * sqrt(power)) / max(.001, power);
-        #endif
-        vec4 eye = modelViewMatrix * vec4(pos,1.);
+        vec4 eye = modelViewMatrix * vec4(position,1.);
         vec3 ray = isOrthographic ? vec3(0.,0.,-1.) : normalize(eye.xyz);
         fade = abs(dot(normalize(normalMatrix * normal), ray));
         distanceFromExit = 1. - uv.y;
@@ -98,12 +91,7 @@ export function createPlumeMaterial() {
         float d = distanceFromExit;
         float heat = exp(-5.*d);
         vec3 blue = mix(vec3(.14,.39,1.),vec3(.82,.97,1.),heat);
-        #ifdef STEERING_JET
-          float intensity = min(1., .22 + .88 * sqrt(power));
-          gl_FragColor = vec4(blue, intensity * pow(fade,1.3) * pow(1.-d,1.65));
-        #else
-          gl_FragColor = vec4(blue, power * .62 * pow(fade,1.6) * pow(1.-d,2.3));
-        #endif
+        gl_FragColor = vec4(blue, power * .62 * pow(fade,1.6) * pow(1.-d,2.3));
       }`,
   });
 }
