@@ -1,9 +1,11 @@
 import { ExtrudeGeometry, Group, Mesh, Path, Shape } from 'three';
 import { block, drum, loft, material } from '../battlecruiser-precursor/forms.mjs';
-import { strip } from './panels.mjs';
+import { shell, strip } from './panels.mjs';
+import { angle, bowBeacon, chine, keel, rake, shoulder } from './section.mjs';
 
 const sides = [-1, 1];
-const rake = y => 184 + .32 * y;
+const sill = { x: 21.2, y: 5.65 }, lintel = { x: 15.6, y: 15.1 };
+const flankX = y => chine.x - (y - chine.y) * Math.tan(angle);
 
 // A flat across the top and bottom lets each hatch sit just above the sill.
 // The six apertures expose the dark seal behind the silver face.
@@ -34,23 +36,34 @@ function launchers(ship) {
   const bank = new Group();
   bank.name = 'Recessed bow launchers';
   ship.add(bank);
-  block(bank, 'black', 0, 9.1, 181, 37, 10.6, 1);
-  block(bank, 'slate', 0, 3.83, 183.17, 37.2, 1.18, 6);
-  block(bank, 'steel', 0, 4.5, 183.3, 35.95, .2, 5.7);
+  // Clockwise winding exposes the inside of the well. Each return runs
+  // from the flat rear bulkhead to the same raked plane as the bow armor.
+  const opening = [
+    [-sill.x, sill.y], [-lintel.x, lintel.y], [lintel.x, lintel.y], [sill.x, sill.y],
+  ];
+  const back = opening.map(([x, y]) => [x, y, 180.9]);
+  const lip = opening.map(([x, y]) => [x, y, rake(y) + .16]);
+  // Run the bulkhead under the cheek and sill seams at all four corners.
+  const bulkhead = back.map(([x, y, z]) => [
+    x + Math.sign(x) * .32, y + (y === sill.y ? -.25 : .25), z,
+  ]);
+  strip(bank, 'black', ...bulkhead.reverse(), [0, 0, .9]);
+  shell(bank, [back, lip], ['slate', 'black', 'slate', 'steel'], .36);
+
   for (const side of sides) {
-    // The two lights straddle the upper corners of the trapezoidal opening.
-    const x = side * 14.8;
-    loft(bank, 'slate', [[186, x, 13.1, 1.75, 1.32, .65], [188.72, x, 13.1, 1.37, 1, .52]]);
-    drum(bank, 'black', x, 13.1, 188.79, .88, .31, 10);
-    drum(bank, 'edge', x, 13.1, 188.99, .72, .21, 10, .64);
-    drum(bank, 'lamp', x, 13.1, 189.16, .52, .25, 10, .42);
+    const { y, z } = bowBeacon;
+    const x = side * bowBeacon.x;
+    loft(bank, 'slate', [[z-3.6, x, y, 1.65, 1.26, .65], [z-.57, x, y, 1.31, .99, .52]]);
+    drum(bank, 'black', x, y, z-.48, .88, .31, 10);
+    drum(bank, 'edge', x, y, z-.28, .72, .21, 10, .64);
+    drum(bank, 'lamp', x, y, z-.125, .52, .25, 10, .42);
   }
 
   const face = hatchFace();
   for (let i = -2; i <= 2; i++) {
-    const x = i * 6.08, y = 7.7;
+    const x = i * 6.5, y = 8.9;
     loft(bank, 'steel', [
-      [181.3, x, y, 2.96, 2.96, 1.73], [183.75, x, y, 2.96, 2.96, 1.73],
+      [180.8, x, y, 2.96, 2.96, 1.73], [183.75, x, y, 2.96, 2.96, 1.73],
       [184.07, x, y, 2.72, 2.72, 1.59],
     ]);
     drum(bank, 'black', x, y, 184.06, 2.77, .22, 8).rotation.z = Math.PI / 8;
@@ -59,12 +72,12 @@ function launchers(ship) {
     bank.add(lid);
     drum(bank, 'steel', x, y, 184.36, .42, .14, 6);
 
-    const u = i * 4.72;
-    loft(bank, 'plate', [[181.4, u, 12.38, 1.32, 1.48, .38], [183.67, u, 12.38, 1.12, 1.39, .3]]);
-    block(bank, 'black', u, 12.38, 183.7, 1.59, 2.39, .14);
-    block(bank, 'steel', u, 12.38, 183.8, 1.14, 2.04, .16);
-    block(bank, 'edge', u, 12.52, 183.92, .43, 1.44, .1);
-    block(bank, 'hot', u, 11.62, 183.92, .49, .18, .1);
+    const u = i * 5.26, v = 13.48;
+    loft(bank, 'plate', [[180.8, u, v, 1.32, 1.48, .38], [184.67, u, v, 1.12, 1.39, .3]]);
+    block(bank, 'black', u, v, 184.7, 1.59, 2.39, .14);
+    block(bank, 'steel', u, v, 184.8, 1.14, 2.04, .16);
+    block(bank, 'edge', u, v+.14, 184.92, .43, 1.44, .1);
+    block(bank, 'hot', u, v-.76, 184.92, .49, .18, .1);
   }
 }
 
@@ -107,24 +120,44 @@ export function addBow(ship) {
   ship.add(nose);
   const ramp = new Group();
   ramp.position.z = rake(0);
-  ramp.rotation.x = Math.atan(.32);
+  ramp.rotation.x = Math.atan(rake(1) - rake(0));
   nose.add(ramp);
 
-  // Match the last hull ring. Deep returns on the cheeks line the recess.
-  strip(nose, 'slate', [-21, -20, rake(-20)], [21, -20, rake(-20)],
-    [21, 4, rake(4)], [-21, 4, rake(4)], [0, 0, 2]);
+  // Leave a tenth of a metre under the raised rim for the well lining.
+  const bottom = sill.y - .1, top = lintel.y + .1;
+  const lowX = sill.x + .1, highX = lintel.x + .1;
+  const point = (x, y) => [x, y, rake(y)];
+  strip(nose, 'slate', point(-keel.x, keel.y), point(keel.x, keel.y),
+    point(lowX, bottom), point(-lowX, bottom), [0, -.05, 1]);
+  strip(nose, 'black', point(-flankX(top), top), point(flankX(top), top),
+    point(shoulder.x, shoulder.y), point(-shoulder.x, shoulder.y), [0, .05, 1]);
   for (const side of sides) {
     const wing = (finish, offset, depth, ...points) => {
       const corners = points.map(([x, y]) => [x * side, y, rake(y) + offset]);
       if (side < 0) corners.reverse();
-      strip(nose, finish, ...corners, [0, 0, depth]);
+      strip(nose, finish, ...corners, [side * .03 * depth, 0, depth]);
     };
-    wing('steel', 0, 3, [21, -20], [30, -8], [30, 4], [21, 4]);
-    wing('steel', 0, 8, [18, 4], [30, 4], [21, 15], [14, 15]);
-    wing('plate', .21, .45, [18, 4], [19.3, 4], [15.3, 15], [14, 15]);
-    wing('oxide', .12, .2, [28.3, 4], [29.35, 4], [20.35, 15], [19.3, 15]);
-    wing('oxide', .12, .2, [28.3, -8], [29.35, -8], [29.35, 4], [28.3, 4]);
-    wing('oxide', .12, .2, [19.3, -20], [20.35, -20], [29.35, -8], [28.3, -8]);
+    wing('slate', 0, 1, [keel.x, keel.y], [chine.x, chine.y], [flankX(bottom), bottom], [lowX, bottom]);
+    wing('steel', 0, 1, [lowX, bottom], [flankX(bottom), bottom], [flankX(top), top], [highX, top]);
+
+    // Miter both stripes continuously from the shutter notch, around
+    // the two bevels at the chine and up to the beacons.
+    const slope = (chine.x - keel.x) / (chine.y - keel.y);
+    const border = inset => {
+      const dx = inset * Math.hypot(1, slope);
+      return [
+        [9.12 + inset * .86, keel.y + inset],
+        [keel.x + inset * slope - dx, keel.y + inset],
+        [chine.x - dx, chine.y], [flankX(top) - dx, top],
+      ];
+    };
+    for (const [paint, start, end] of [['edge', .1, .25], ['oxide', .32, 1.45]]) {
+      const outer = border(start), inner = border(end);
+      for (let i = 1; i < outer.length; i++) {
+        wing(paint, .14, .22, outer[i-1], outer[i], inner[i], inner[i-1]);
+      }
+    }
+    wing('plate', .21, .45, [lowX+.35, bottom], [lowX+1.24, bottom], [highX+.29, top], [highX+.1, top]);
 
     // The access panel joints turn inward to meet the shutter frame.
     block(ramp, 'black', side * 10.8, -2.13, .025, .16, 11.1, .09);
@@ -135,8 +168,6 @@ export function addBow(ship) {
       drum(ramp, 'steel', side * 10.08, y, .21, .32, .19, 6, .24);
       block(ramp, 'edge', side * 10.08, y, .32, .25, .078, .06);
     }
-    block(ramp, 'plate', side * 19.01, -8.35, .17, 2.05, 24.94, .46);
-    block(ramp, 'oxide', side * 18.72, -8.35, .42, .68, 24.94, .11);
     loft(ramp, 'steel', [[-.1, side * 13.91, -15.69, 3.51, 3.29, 1.08],
       [.67, side * 13.91, -15.69, 3.19, 2.97, .91]]);
     for (const x of [12.51, 15.31]) {

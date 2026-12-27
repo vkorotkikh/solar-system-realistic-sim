@@ -1,13 +1,19 @@
 import { ExtrudeGeometry, Group, Mesh, Path, Shape, Vector2 } from 'three';
 import { block, drum, loft, material } from '../battlecruiser-precursor/forms.mjs';
-import { shell, stencil, strip } from './panels.mjs';
+import { stencil, strip } from './panels.mjs';
+import { rake, shoulder } from './section.mjs';
 
 const sides = [-1, 1];
+const foot = { x: 16.6, y: 17.7 };
+const roofHalfWidth = 7.9;
+export const crownHeight = 30.4;
+const run = foot.x - roofHalfWidth, rise = crownHeight - foot.y;
+const cheekWidth = Math.hypot(run, rise);
 
 function insignia(deck) {
   // Viewed from +Y with the bow at the top, page right points along -X.
   const mark = new Group();
-  mark.position.y = 29.99;
+  mark.position.y = -.01;
   mark.rotation.set(Math.PI / 2, Math.PI, 0);
   deck.add(mark);
   const white = material('cream').clone();
@@ -51,47 +57,49 @@ function insignia(deck) {
 
 function utilityBox(deck) {
   // The service covers step down toward the forward end of the trunk.
-  block(deck, 'black', 0, 30.08, 78, 7, .37, 36);
+  block(deck, 'black', 0, .08, 78, 7, .37, 36);
   loft(deck, 'slate', [
-    [60.4,0,30.15,2.9,.45,.35], [62,0,30.52,3.32,.76,.51],
-    [93.8,0,30.52,3.32,.76,.51], [95.6,0,30.15,2.9,.45,.35],
+    [60.4,0,.15,2.9,.45,.35], [62,0,.52,3.32,.76,.51],
+    [93.8,0,.52,3.32,.76,.51], [95.6,0,.15,2.9,.45,.35],
   ]);
   loft(deck, 'cream', [
-    [62,0,31.25,2.5,.41,.33], [63.2,0,31.42,2.93,.86,.61],
-    [82,0,31.42,2.93,.86,.61], [83,0,31.22,2.65,.58,.44],
-    [92,0,31.22,2.65,.58,.44], [94,0,31.08,2.37,.38,.31],
+    [62,0,1.25,2.5,.41,.33], [63.2,0,1.42,2.93,.86,.61],
+    [82,0,1.42,2.93,.86,.61], [83,0,1.22,2.65,.58,.44],
+    [92,0,1.22,2.65,.58,.44], [94,0,1.08,2.37,.38,.31],
   ]);
   for (const z of [64, 70, 76, 81.3, 84, 91]) {
     const aft = z < 82;
-    block(deck, 'steel', 0, aft ? 32.28 : 31.8, z, aft ? 4.6 : 4.35, .14, .21);
+    block(deck, 'steel', 0, aft ? 2.28 : 1.8, z, aft ? 4.6 : 4.35, .14, .21);
     for (const side of sides) {
-      block(deck, 'steel', side * (aft ? 2.93 : 2.65), 31.45, z, .2, .38, .42);
+      block(deck, 'steel', side * (aft ? 2.93 : 2.65), 1.45, z, .2, .38, .42);
     }
   }
-  block(deck, 'slate', 0, 31.8, 87.5, 3.1, .16, 4.2);
-  for (let i = -2; i <= 2; i++) block(deck, 'edge', 0, 31.9, 87.5 + i * .74, 2.7, .16, .32);
+  block(deck, 'slate', 0, 1.8, 87.5, 3.1, .16, 4.2);
+  for (let i = -2; i <= 2; i++) block(deck, 'edge', 0, 1.9, 87.5 + i * .74, 2.7, .16, .32);
   for (const side of sides) {
-    drum(deck, 'steel', side * 4.5, 30.34, 77, .42, 31, 10);
-    for (const z of [63, 72, 81, 90]) block(deck, 'slate', side * 4.5, 30.34, z, 1.24, .91, .58);
+    drum(deck, 'steel', side * 4.5, .34, 77, .42, 31, 10);
+    for (const z of [63, 72, 81, 90]) block(deck, 'slate', side * 4.5, .34, z, 1.24, .91, .58);
   }
 }
 
-function cheekPanels(deck, side) {
-  // Keep the longitudinal trim between the tapers at stations 54 and 178.
-  block(deck, 'black', side * 14.03, 16.94, 116, .24, 3.76, 123.6);
-  block(deck, 'oxide', side * 14.19, 18.45, 116, .16, .45, 122);
-  for (let z = 61; z <= 171; z += 11) {
-    block(deck, 'steel', side * 14.27, 16.8, z, .35, 2.3, 9.8);
-    block(deck, 'edge', side * 14.47, 16.8, z, .09, .9, .18);
-  }
+function cheekPanels(deck, roof, side) {
   const cheek = new Group();
   deck.add(cheek);
-  cheek.position.set(11 * side, 24.5, 0);
-  cheek.rotation.z = Math.atan2(-11 * side, 6);
+  cheek.position.set(side * (foot.x + roofHalfWidth) / 2, (foot.y + crownHeight) / 2, 0);
+  cheek.rotation.z = Math.atan2(-rise * side, run);
+
+  // Cheek X follows the slope down toward the neck, Y is normal to the plate.
+  const rail = side * (cheekWidth / 2 - 1.32);
+  block(cheek, 'black', rail, .04, 103, 2.45, .15, 86);
+  block(cheek, 'oxide', rail - side, .12, 103, .32, .12, 85);
+  for (let z = 65; z < 146; z += 10.8) {
+    block(cheek, 'steel', rail + side * .2, .14, z, 1.74, .14, 9.7);
+    block(cheek, 'edge', rail + side * .2, .23, z, .67, .09, .18);
+  }
   for (const z of [56, 58, 148, 176]) {
     const length = z === 176 ? 3 : 1.1;
-    block(cheek, 'oxide', 0, .075, z, 12.46, .2, length);
-    block(deck, 'oxide', side * 6.86, 30.07, z, 2.24, .19, length);
+    block(cheek, 'oxide', 0, .075, z, cheekWidth, .2, length);
+    block(roof, 'oxide', side * (roofHalfWidth - 1.12), .07, z, 2.24, .19, length);
   }
   block(cheek, 'slate', 0, .08, 104, 4.6, .24, 75);
   block(cheek, 'black', 0, .22, 104, 3.4, .18, 73);
@@ -110,48 +118,74 @@ function cheekPanels(deck, side) {
   cheek.add(number);
   stencil(number, '32', 6.6, 0, 0, 0, side);
 
-  block(deck, 'slate', side * 6.75, 30.04, 103, .56, .13, 86);
+  block(roof, 'slate', side * 6.75, .04, 103, .56, .13, 86);
   for (const z of [66, 84, 98, 110, 122, 134, 144]) {
-    block(deck, 'edge', side * 6.75, 30.11, z, .81, .13, .35);
+    block(roof, 'edge', side * 6.75, .11, z, .81, .13, .35);
   }
   for (const z of [155, 163, 171]) {
-    block(deck, 'steel', side * 5.24, 30.04, z, 4, .15, 7.64);
-    block(deck, 'slate', side * 5.24, 30.11, z, 2.55, .12, 4.42);
-    block(deck, 'plate', side * 5.24, 30.18, z, 2.23, .11, 4.1);
+    block(roof, 'steel', side * 5.24, .04, z, 4, .15, 7.64);
+    block(roof, 'slate', side * 5.24, .11, z, 2.55, .12, 4.42);
+    block(roof, 'plate', side * 5.24, .18, z, 2.23, .11, 4.1);
   }
+}
+
+// Each ring is one trapezoid. Return the cheeks horizontally so their
+// thickness stays clear of the narrow shadow between the two hulls.
+function crown(z, width = foot.x, top = roofHalfWidth, height = crownHeight, base = foot.y) {
+  return [[-width,base,z], [width,base,z], [top,height,z], [-top,height,z]];
+}
+
+// Mirror the diagonal of each cheek panel across the centreline. Inset
+// the floor inside its edges so it cannot project through the sloped sides.
+function join(deck, a, b, nose = false) {
+  const paint = nose ? 'oxide' : 'plate';
+  const dx = nose ? .7 : .96, dz = nose ? .8 : 0;
+  const floor = ([x,y,z]) => [x - Math.sign(x)*.62, y+.02, z];
+  strip(deck, 'black', floor(a[0]), floor(a[1]), floor(b[1]), floor(b[0]), [0,-.78,dz]);
+  strip(deck, paint, a[1], a[2], b[2], b[1], [dx,0,dz]);
+  strip(deck, paint, a[2], a[3], b[3], b[2], [0,.8,dz]);
+  strip(deck, paint, a[0], b[0], b[3], a[3], [-dx,0,dz]);
+}
+
+function neck(deck) {
+  const x = 15.4, low = shoulder.y - .1, high = foot.y + .1;
+  // Extend into the deck and tuck the forward end behind the launcher lintel.
+  strip(deck, 'black', [x,low,59], [x,high,59],
+    [x,high,rake(high) - .04], [x,low,rake(low) - .04], [2*x,0,0]);
+  loft(deck, 'black', [
+    [51,0,14.5,12,.78,.2], [54,0,16.35,x,1.45,.25], [59,0,17.35,x,.45,.15],
+  ]);
 }
 
 export function addSpine(ship) {
   const deck = new Group();
   deck.name = 'Dorsal command spine';
   ship.add(deck);
+  neck(deck);
 
-  // Lower the aft skirt to meet the sloping engine bulkhead.
-  const crown = (z, w, h, r, base = 15) => [
-    [-w,base,z], [w,base,z], [w,19,z], [r,h,z], [-r,h,z], [-w,19,z],
-  ];
-  const aft = crown(47, 10, 27, 6, 11.8);
-  const brow = crown(190, 12, 29, 6);
-  shell(deck, [
-    aft, crown(54,14,30,8,13), crown(59,14,30,8,14.95),
-    crown(178,14,30,8,14.95), crown(186,13,30,7), brow,
-  ], ['black','slate','plate','plate','plate','slate'], .8);
-  strip(deck, 'slate', aft[1], aft[0], aft[5], aft[2], [0,0,-.8]);
-  strip(deck, 'steel', aft[2], aft[5], aft[4], aft[3], [0,0,-.8]);
+  const aft = crown(47, 10, 5.5, 27, 11.8);
+  const brow = crown(190, 15.8, 7.45, 29.9);
+  const rings = [aft, crown(54), crown(178), brow];
+  for (let i = 1; i < rings.length; i++) join(deck, rings[i-1], rings[i]);
+  strip(deck, 'steel', aft[0], aft[3], aft[2], aft[1], [0,0,-.8]);
   loft(deck, 'slate', [[46,0,19.4,7,5.6,2],[48,0,19.4,8.2,6,2.9]]);
 
-  // The leading knuckle sweeps back over the launcher recess. Return each
-  // edge aft as well as inward so it stays behind the sloping end plates.
-  const lip = [[-6,16,200],[6,16,200],[9,19,198],[4,24,194],[-4,24,194],[-9,19,198]];
-  const returns = [[0,-.8], [.7,-.3], [.68,.42], [0,.8], [-.68,.42], [-.7,-.3]];
-  for (let i = 0; i < lip.length; i++) {
-    const j = (i + 1) % lip.length;
-    strip(deck, i === 0 ? 'black' : 'oxide', brow[i], brow[j], lip[j], lip[i], [...returns[i], .8]);
-  }
-  strip(deck, 'slate', lip[0], lip[1], lip[2], lip[5], [0,0,.7]);
-  strip(deck, 'steel', lip[5], lip[2], lip[3], lip[4], [0,0,.7]);
+  // Sweep the leading edge back over the launcher well. Both edges of the
+  // lip must lie in the same plane as the brow's bevel on each side.
+  const [x,y,z] = brow[1];
+  const slope = (x - brow[2][0]) / (brow[2][1] - y);
+  const lip = (side, t) => {
+    const h = y + 8*t, station = 200 - 4.6*t;
+    return [side * (x - slope*(h-y) - .72*(station-z)), h, station];
+  };
+  join(deck, brow, [lip(-1,0), lip(1,0), lip(1,1), lip(-1,1)], true);
+  strip(deck, 'slate', lip(-1,0), lip(1,0), lip(1,.4), lip(-1,.4), [0,0,.7]);
+  strip(deck, 'steel', lip(-1,.4), lip(1,.4), lip(1,1), lip(-1,1), [0,0,.7]);
 
-  for (const side of sides) cheekPanels(deck, side);
-  utilityBox(deck);
-  insignia(deck);
+  const roof = new Group();
+  roof.position.y = crownHeight;
+  deck.add(roof);
+  for (const side of sides) cheekPanels(deck, roof, side);
+  utilityBox(roof);
+  insignia(roof);
 }

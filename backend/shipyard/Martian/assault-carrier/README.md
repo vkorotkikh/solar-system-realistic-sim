@@ -40,9 +40,12 @@ returns to the carrier. Use **Reset orbit** to start again with three boats.
 | Systems and decks | [Deck stack](views/stack.jpg) · [Deck plan](views/plan.jpg) · [Propulsion](views/propulsion.jpg) · [PDC layout](views/pdc.jpg) · [Flight physics](views/physics.jpg) |
 
 - [Bow](views/bow.jpg) shows five large hatches and five smaller cells beneath the armored brow.
-  The dorsal spine carries the ship's markings and two point-defense mounts.
+  The main hull tapers from a 62 m beam at the chine to 33 m beneath the command spine.
+  The sloping sides of the spine continue that taper to a 15.8 m roof.
 - [Pods](index.html#pods) follows the row of six breaching pods on the port flank.
-  The same arrangement runs down the starboard side.
+  A matching row runs along the starboard side. Both banks sit in 1.45 m deep wells.
+  The hatches face 34.6° above horizontal, aligned with the boarding locks behind them.
+  Open the [troop section](index.html#section/troops) to see the slope across the ship.
 - [Dropships](index.html#bay) looks up into the numbered cradles below the troop decks.
   Choose **Separate dropships** to move all three craft clear of the collars.
   **Return to bay** brings them home. [See the separated craft](views/bay.jpg).
@@ -59,7 +62,7 @@ returns to the carrier. Use **Reset orbit** to start again with three boats.
 
 ![Scirocco burning at 0.38 g above Mars in the flight simulator](views/flight.jpg)
 
-The simulation uses a fictional 200 m ship, 71.1 m wide and 70.0 m high with its craft docked.
+The simulation uses a fictional 200 m ship, 68.6 m wide and 69.9 m high with its craft docked.
 [layout.json](layout.json) defines the stations used by the viewer and flight model.
 Distances are in metres from the stern, with +Z toward the bow, +X starboard and +Y dorsal.
 The [flight GLB](scirocco.glb) rotates the bow to +Y for the renderer.

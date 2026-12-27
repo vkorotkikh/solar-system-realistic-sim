@@ -1,8 +1,19 @@
-import { DoubleSide, Group, Mesh, RingGeometry } from 'three';
+import { DoubleSide, ExtrudeGeometry, Group, Mesh, Path, RingGeometry, Shape, Vector2 } from 'three';
 import { block, drum, material } from '../battlecruiser-precursor/forms.mjs';
+import { angle, flankPoint, podSlot, podT } from './section.mjs';
 import layout from './layout.json' with { type: 'json' };
 
 const sides = [-1, 1];
+
+// Inner faces in deck coordinates, shared with the cabin lining. Leave a
+// service gap between the bevels and the outer armor at both shoulders.
+const halfWidth = 19.68, halfHeight = 14.57, topWidth = 16.2, wall = .32;
+const knuckle = halfHeight - (halfWidth - topWidth) / Math.tan(angle);
+export const pressureRoom = [
+  [-halfWidth, -halfHeight], [halfWidth, -halfHeight],
+  [halfWidth, knuckle], [topWidth, halfHeight],
+  [-topWidth, halfHeight], [-halfWidth, knuckle],
+].map(([x, y]) => new Vector2(x, y));
 
 function ring(group, finish, x, y, z, inner, outer) {
   const mesh = new Mesh(new RingGeometry(inner, outer, 32), material(finish));
@@ -12,13 +23,20 @@ function ring(group, finish, x, y, z, inner, outer) {
 
 // A cut exposes both faces of a floor or pressure shell. Keep the cabin
 // finishes separate so the exterior stays single-sided and weathered.
-function compartment(ship, name, build) {
+function compartment(ship, name, build, narrowBays = false) {
   const group = new Group();
   group.name = name;
   group.userData.interior = true;
   build(group);
   const finishes = new Map();
   for (const part of group.children) {
+    // The two dorsal bays have narrower equipment rows. Keep the common
+    // passage, lift and full-length couches clear of the sloping walls.
+    if (narrowBays && part.position.y > 0) {
+      const firstRow = Math.sign(part.position.x) * 6;
+      part.position.x = firstRow + (part.position.x - firstRow) * .73;
+      part.scale.x *= .73;
+    }
     const source = part.material;
     if (!finishes.has(source)) {
       const paint = source.clone();
@@ -66,20 +84,20 @@ function tankage(g) {
 }
 
 function framing(g) {
-  // The pressure box bears on saddles at the chines. Feed and return lines
+  // The pressure hull bears on saddles at the chines. Feed and return lines
   // run outside the quarters, clear of the radial pod transfer passages.
   for (const side of sides) {
-    for (const [x, y] of [[22.6, 6.8], [22.6, -10.1], [13.6, -16.8]]) {
+    for (const [x, y, pitch] of [[21.75, 5, .75], [23, -10.55, 1], [13.6, -16.8, 1]]) {
       for (const i of sides) {
-        drum(g, i < 0 ? 'oxide' : 'edge', (x + i) * side, y, 129, .73, 86, 12);
+        drum(g, i < 0 ? 'oxide' : 'edge', (x + i * pitch) * side, y, 129, .73, 86, 12);
       }
     }
     for (const z of [86, 94, 106, 118, 130, 142, 154, 166, 171]) {
-      block(g, 'plate', side * 23.3, 5.25, z, 6.6, 1.09, .88);
-      block(g, 'plate', side * 23.65, -8.51, z, 7.3, 1.24, .88);
-      block(g, 'slate', side * 12.7, -16.99, z, 16.1, 4.32, .88);
-      block(g, 'edge', side * 21.92, -14.85, z, 6.59, .94, .88, side * .87);
-      block(g, 'steel', side * 21.95, 10.54, z, 6.36, .92, .88, -side * .93);
+      block(g, 'plate', side * 22, 3.55, z, 4, .97, .88);
+      block(g, 'plate', side * 23.1, -9.05, z, 6.2, .97, .88);
+      block(g, 'slate', side * 12.45, -16.94, z, 15.6, 4.1, .88);
+      block(g, 'edge', side * 21.73, -14.77, z, 5.72, .83, .88, side * 1.01);
+      block(g, 'steel', side * 21.45, 7.2, z, 3.9, .73, .88, -side * (Math.PI / 2 - angle));
     }
   }
 }
@@ -87,9 +105,13 @@ function framing(g) {
 function pressureHull(g) {
   const start = 86, end = 172;
   const mid = (start + end) / 2;
+  for (const [i, a] of pressureRoom.entries()) {
+    const b = pressureRoom[(i + 1) % pressureRoom.length];
+    const along = b.clone().sub(a).normalize();
+    const center = a.clone().lerp(b, .5).addScaledVector(new Vector2(along.y, -along.x), wall / 2);
+    block(g, 'plate', center.x, center.y, mid, a.distanceTo(b) + wall, wall, end - start, along.angle());
+  }
   for (const side of sides) {
-    block(g, 'plate', side * 19.84, 0, mid, .32, 29.6, end - start);
-    block(g, 'plate', 0, side * 14.7, mid, 39.4, .26, end - start);
     // Paired vertical guides and one car berthed at the middle assault lock.
     block(g, 'slate', side * 1.86, 0, mid, .28, 3.8, end - start);
     for (const face of sides) {
@@ -101,17 +123,21 @@ function pressureHull(g) {
 
   // The lift passes through a 4 × 4 m opening. Each station denotes the
   // walking surface, with the structure below it toward the engines.
+  const floor = new Shape(pressureRoom);
+  floor.holes.push(new Path([[-2,-2], [-2,2], [2,2], [2,-2]].map(([x,y]) => new Vector2(x,y))));
+  const slab = new ExtrudeGeometry(floor, { depth: .24, bevelEnabled: false });
   const decks = [86, 90, ...layout.troopDecks, 126, 130, 134, 138, 142, 146, ...layout.crewDecks, 158, 165, 172];
   for (const z of decks) {
+    const deck = new Mesh(slab, material('steel'));
+    deck.position.z = z - .24;
+    g.add(deck);
+    if (z === end) continue;
     for (const side of sides) {
-      block(g, 'steel', side * 10.85, 0, z - .12, 17.7, 29.2, .24);
-      block(g, 'steel', 0, side * 8.3, z - .12, 4, 12.6, .24);
-      if (z === end) continue;
       block(g, 'black', 0, side * 1.97, z + 3.1, 3.72, .2, 1.2);
       block(g, 'lamp', 0, side * 1.97, z + 2.64, 2.6, .34, .16);
       for (const face of sides) {
-        block(g, 'oxide', side * 1.45, face * 8.3, z + .03, .14, 12.6, .06);
-        block(g, 'edge', side * 11, face * 1.6, z + .03, 17.6, .12, .06);
+        block(g, 'oxide', side * 1.45, face * 8.28, z + .03, .14, 12.56, .06);
+        block(g, 'edge', side * 10.85, face * 1.6, z + .03, 17.66, .12, .06);
       }
     }
   }
@@ -120,29 +146,29 @@ function pressureHull(g) {
 }
 
 function dorsalServices(g) {
-  // The crown carries long distribution lines above the pressure box.
+  // The crown carries long distribution lines above the pressure hull.
   // The inboard filters, like the tanks, can be seen in both section planes.
   const scrubber = material('plate').clone();
   scrubber.name = 'Air treatment';
   scrubber.color.setHex(0x388881);
   for (const side of sides) {
     const x = 4.6 * side;
-    block(g, 'slate', x, 16.3, 120, 8.6, .5, 120);
-    for (const y of [18.1, 26.8]) {
-      drum(g, 'edge', x, y, 120, 1.02, 120, 12);
+    block(g, 'slate', x, 18.8, 120, 8.6, .5, 120);
+    for (const y of [20, 28.2]) {
+      drum(g, 'edge', x, y, 120, .9, 120, 12);
       drum(g, 'oxide', x - 2.4 * side, y, 120, .56, 120, 10);
     }
     for (let z = 60; z <= 180; z += 12) {
-      block(g, 'steel', x, 22.3, z, 8.5, 11.7, .47);
+      block(g, 'steel', x, 24.1, z, 5.3, 10.1, .47);
       if (z === 180) break;
       if (z >= 84 && z < 156) {
-        drum(g, 'plate', x, 22.5, z + 6, 2.91, 11.45, 16).material = scrubber;
-        for (const t of [1.1, 5.9, 10.9]) drum(g, 'edge', x, 22.5, z + t, 3.12, .42, 16, 3.12, true);
+        drum(g, 'plate', x, 24.1, z + 6, 2.91, 11.45, 16).material = scrubber;
+        for (const t of [1.1, 5.9, 10.9]) drum(g, 'edge', x, 24.1, z + t, 3.12, .42, 16, 3.12, true);
       } else {
-        block(g, 'black', x, 22.45, z + 6, 7.56, 5.84, 11.46);
+        block(g, 'black', x, 24.1, z + 6, 7.56, 5.84, 11.46);
         for (let t = 1; t < 12; t += 2) {
-          block(g, 'plate', side * .71, 22.45, z + t, .71, 5.62, 1.65);
-          block(g, z < 84 ? 'hot' : 'lamp', side * .3, 23.6, z + t, .18, 1.02, .18);
+          block(g, 'plate', side * .71, 24.1, z + t, .71, 5.62, 1.65);
+          block(g, z < 84 ? 'hot' : 'lamp', side * .3, 25.25, z + t, .18, 1.02, .18);
         }
       }
     }
@@ -160,10 +186,21 @@ function locks(g) {
     block(g, 'lamp', 0, -14.5, z + 1.3, 2.76, .28, .12);
   }
   for (const side of sides) {
+    // Terminate flush at the recessed pod seats. The inboard end of a
+    // round lock is cut obliquely where it meets the vertical bulkhead.
+    const [x, y] = flankPoint(side, podT, -podSlot.depth);
+    const run = (Math.abs(x) - halfWidth - wall) / Math.cos(angle);
     for (const z of layout.podStations) {
-      drum(g, 'slate', side * 24.9, -3, z, 3.05, 9.8, 12).rotation.y = Math.PI / 2;
-      for (const x of [21, 25, 29]) {
-        drum(g, x === 25 ? 'oxide' : 'edge', side * x, -3, z, 3.24, .42, 12, 3.24, true).rotation.y = Math.PI / 2;
+      const tunnel = drum(g, 'slate', x, y, z, 3.05, run, 20);
+      tunnel.rotation.set(0, side * Math.PI / 2, side * angle, 'ZYX');
+      const p = tunnel.geometry.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        p.setZ(i, p.getZ(i) < 0 ? -run + p.getY(i) * Math.tan(angle) : 0);
+      }
+      tunnel.geometry.computeVertexNormals();
+      for (const back of [.41, 3, 5.6]) {
+        const [u, v] = flankPoint(side, podT, -podSlot.depth - back);
+        drum(g, back === 3 ? 'oxide' : 'edge', u, v, z, 3.24, .42, 20, 3.24, true).rotation.copy(tunnel.rotation);
       }
     }
   }
@@ -288,9 +325,9 @@ function operations(g) {
     for (const a of [0, Math.PI / 2]) block(g, 'edge', 0, y, 159.585, 6.4, .08, .015, a);
     for (const flank of sides) {
       for (const b of [4.5, 8.5, 12.5]) {
-        block(g, 'plate', 11 * flank, b * side, 158.05, 14.6, 3.65, .1);
+        block(g, 'plate', (side > 0 ? 9.9 : 11) * flank, b * side, 158.05, side > 0 ? 12.2 : 14.6, 3.65, .1);
       }
-      for (const x of [6, 11, 16]) for (const b of [4.5, 8.5, 12.5]) {
+      for (const x of (side > 0 ? [6, 10.1, 14.2] : [6, 11, 16])) for (const b of [4.5, 8.5, 12.5]) {
         const a = x * flank, station = b * side;
         block(g, 'black', a, station, 158.63, 3.45, 1.13, 1.26);
         block(g, 'edge', a, station, 159.29, 3.62, 1.26, .17);
@@ -301,7 +338,7 @@ function operations(g) {
         block(g, 'oxide', a, station - side * 1.32, 158.45, 1.18, 1.1, .9);
         block(g, 'slate', a, station - side * 1.78, 159.19, 1.18, .24, 1.66);
       }
-      for (const x of [5, 11, 17]) {
+      for (const x of [5, 11, 16.9]) {
         const a = x * flank;
         drum(g, 'slate', a, y, 168.29, 2.45, 6.58, 12);
         for (const z of [166, 168, 170]) drum(g, 'edge', a, y, z, 2.67, .41, 12, 2.67, true);
@@ -316,9 +353,9 @@ export function addInterior(ship) {
   compartment(ship, 'Hull framing and service lines', framing);
   compartment(ship, 'Pressure decks and lift', pressureHull);
   compartment(ship, 'Boarding locks', locks);
-  compartment(ship, 'Troop decks · 48 couches each', marines);
-  compartment(ship, 'Crew quarters · 48 berths each', quarters);
-  compartment(ship, 'Ready rooms', readyRooms);
-  compartment(ship, 'Stores and mess', support);
+  compartment(ship, 'Troop decks · 48 couches each', marines, true);
+  compartment(ship, 'Crew quarters · 48 berths each', quarters, true);
+  compartment(ship, 'Ready rooms', readyRooms, true);
+  compartment(ship, 'Stores and mess', support, true);
   compartment(ship, 'Flight control and avionics', operations);
 }

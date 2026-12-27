@@ -77,11 +77,6 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
   const base = new Plane(new Vector3(0,0,1));
   const top = new Plane(new Vector3(0,0,-1));
   const section = deckSection(root, scene);
-  const roomPlanes = [
-    base, top, new Plane(new Vector3(1,0,0),20.005), new Plane(new Vector3(-1,0,0),20.005),
-    new Plane(new Vector3(0,1,0),14.85), new Plane(new Vector3(0,-1,0),14.85),
-  ];
-
   const ambient = new HemisphereLight(0xe6eeff,0x556277,2.1);
   ambient.position.set(0,0,1);
   const key = new DirectionalLight(0xffefdb,2.7);
@@ -131,7 +126,7 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
     stack = view === 'stack';
     section.show(stack);
     section.highlight(deck);
-    renderer.clippingPlanes = stack ? [section.side] : roomPlanes;
+    renderer.clippingPlanes = stack ? [section.side] : [base, top];
     controls.maxDistance = stack ? 290 : 190;
     controls.maxPolarAngle = stack ? Math.PI : 1.44;
     base.constant = -deck.z + slab + .001;

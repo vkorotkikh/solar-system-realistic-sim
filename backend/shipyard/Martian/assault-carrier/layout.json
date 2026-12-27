@@ -1,7 +1,8 @@
 {
   "lengthM": 200,
-  "nozzles": [[20, 0], [0, 20], [-20, 0], [0, -20]],
+  "nozzles": [[18.5, 0], [0, 18.5], [-18.5, 0], [0, -18.5]],
   "nozzleRadiusM": 7,
+  "driveCaseRadiusM": 9.25,
   "tankRadiusM": 6.25,
   "tankAftM": 56,
   "tankLengthM": 28,

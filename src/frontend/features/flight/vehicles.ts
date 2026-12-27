@@ -1,5 +1,6 @@
 import hull from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/flight.json';
 import carrier from '../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
+import { angle, flankPoint, podT } from '../../../../backend/shipyard/Martian/assault-carrier/section.mjs';
 export { kite } from './kiteVehicle';
 
 export type FlightVehicle = Omit<typeof hull, 'hangar' | 'corvette' | 'decks' | 'rcs' | 'brakes' | 'crew'> & {
@@ -92,10 +93,11 @@ export const DROPSHIP_BERTH_Y_M = -29;
 export const DROPSHIP_COM_Z_M = -22.2 - DROPSHIP_BERTH_Y_M; // From the docking seal toward the lander's bow.
 export const DROPSHIP_SIZE_M = [17, 14, 8.5] as const; // In carrier axes.
 
-// Each uniform box gives tonnes, centre (x,y,z), beam, height and length.
+// Each uniform box gives tonnes, centre (x,y,z), local dimensions and optional roll.
 // The nominal dry manifest includes all three landers and twelve pods.
 // Recompute the actual dry tensor only when a berth is vacated.
 export function carrierStructure(released: readonly boolean[] = []) {
+  const podDepthM = 10; // Inward from the flush hatch along the flank normal.
   const boxes = [
     ...carrier.nozzles.map(([x, y]) => [1_300, x, y, 22, 19, 19, 44]),
     [3_800, 0, 0, 30, 18, 18, 46], // reactor and thrust frame
@@ -105,17 +107,20 @@ export function carrierStructure(released: readonly boolean[] = []) {
     ...[-1, 1].map(side => [500, side * 29, 20, 72, 10, 10, 20]), // shoulder batteries
     ...DROPSHIP_STATIONS.filter((_, i) => !released[i])
       .map(z => [DROPSHIP_MASS_KG / 1_000, 0, DROPSHIP_BERTH_Y_M, z, ...DROPSHIP_SIZE_M]),
-    ...carrier.podStations.flatMap(z => [-1, 1].map(side => [40, side * 26, -3, z, 10, 6, 6])),
+    ...carrier.podStations.flatMap(z => [-1, 1].map(side => [
+      40, ...flankPoint(side, podT, -podDepthM / 2), z, podDepthM, 6, 6, side * angle,
+    ])),
   ];
   const tonnes = boxes.reduce((sum, [mass]) => sum + mass, 0);
   const dryComM = [1, 2, 3].map(axis => boxes.reduce((sum, box) => sum + box[0] * box[axis], 0) / tonnes);
-  // Port/starboard symmetry cancels xy and xz. Ventral loads contribute yz.
+  // Port/starboard symmetry cancels xy and xz, including the mirrored pod rotations.
   let xx = 0, yy = 0, zz = 0, yz = 0;
-  for (const [mass, x, y, z, width, height, length] of boxes) {
+  for (const [mass, x, y, z, width, height, length, roll = 0] of boxes) {
     const kg = mass * 1_000;
     const dx = x - dryComM[0], dy = y - dryComM[1], dz = z - dryComM[2];
-    const sx = dx ** 2 + width ** 2 / 12;
-    const sy = dy ** 2 + height ** 2 / 12;
+    const sin2 = Math.sin(roll) ** 2, cos2 = 1 - sin2;
+    const sx = dx ** 2 + (width ** 2 * cos2 + height ** 2 * sin2) / 12;
+    const sy = dy ** 2 + (width ** 2 * sin2 + height ** 2 * cos2) / 12;
     const sz = dz ** 2 + length ** 2 / 12;
     xx += kg * (sy + sz);
     yy += kg * (sx + sz);
@@ -150,5 +155,5 @@ export const scirocco: FlightVehicle = {
   // Four estimated 800 MN drives cover 8 g at departure. Allow half of the
   // five exposed 8 × 32 m flats per nacelle for heat rejection.
   thrustN: 3.2e9, maxGravityG: 8, reactorPowerW: 55e15, radiatorAreaM2: 4 * 5 * 8 * 32 / 2,
-  rcs: { pitchArmM: 166 - 16, rollArmM: 2 * 30.5, jetN: 1e6 },
+  rcs: { pitchArmM: 166 - 16, rollArmM: 2 * (carrier.nozzles[0][0] + carrier.driveCaseRadiusM), jetN: 1e6 },
 };

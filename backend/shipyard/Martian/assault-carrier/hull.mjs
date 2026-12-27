@@ -1,16 +1,56 @@
 import { Group } from 'three';
-import { block, drum, loft } from '../battlecruiser-precursor/forms.mjs';
+import { block, drum } from '../battlecruiser-precursor/forms.mjs';
 import { addBow } from './bow.mjs';
+import { addShoulders } from './shoulders.mjs';
 import { addSpine } from './spine.mjs';
-import { shell, stencil } from './panels.mjs';
+import { shell, stencil, strip } from './panels.mjs';
+import { angle, chine, flankPoint, keel, podSlot, rake, shoulder } from './section.mjs';
 
 const sides = [-1, 1];
+const thickness = .9;
+const lowerLength = Math.hypot(chine.x - keel.x, chine.y - keel.y);
+const upperLength = Math.hypot(chine.x - shoulder.x, shoulder.y - chine.y);
+
+// Run a single straight chine from the thrust frame to the bow. The two
+// sloping faces meet there without a vertical belt between them.
+function armor(hull) {
+  const end = [[-17,-17],[17,-17],[25,-4],[14,14],[-14,14],[-25,-4]].map(p => [...p,51]);
+  const ring = [
+    [-keel.x,keel.y],[keel.x,keel.y],[chine.x,chine.y],
+    [shoulder.x,shoulder.y],[-shoulder.x,shoulder.y],[-chine.x,chine.y],
+  ];
+  const aft = ring.map(p => [...p,59]);
+  const forward = ring.map(([x,y]) => [x,y,rake(y)]);
+  shell(hull, [end,aft], ['slate','plate','plate','steel','plate','plate'], thickness);
+  // Close the two trapezoids of the aft bulkhead around the coupling struts.
+  strip(hull,'black',end[0],end[5],end[2],end[1],[0,0,-thickness]);
+  strip(hull,'black',end[5],end[4],end[3],end[2],[0,0,-thickness]);
+  shell(hull, [aft,forward], ['slate','plate',null,'steel',null,'plate'], thickness);
+
+  // Leave an actual opening for each recessed pod bank. The floor and
+  // returns belong to the bank, so there is no skin across a hatch.
+  const { t0,t1,z0,z1 } = podSlot;
+  for (const side of sides) {
+    const normal = [side*Math.cos(angle)*thickness,Math.sin(angle)*thickness,0];
+    function panel(low,high,start,finish) {
+      const a = flankPoint(side, side > 0 ? low : high);
+      const b = flankPoint(side, side > 0 ? high : low);
+      strip(hull,'plate',[...a,start],[...b,start],
+        [...b,finish ?? rake(b[1])],[...a,finish ?? rake(a[1])],normal);
+    }
+    panel(0,upperLength,59,z0);
+    panel(0,t0,z0,z1);
+    panel(t1,upperLength,z0,z1);
+    panel(0,upperLength,z1);
+  }
+}
 
 function flanks(hull, side) {
-  // Long external trunks along each lower chine.
+  // The lower trunks lie against the armor all the way from the shoulder
+  // to the forward jet bank. Local +Y on both faces points up the slope.
   const bevel = new Group();
-  bevel.position.set(25.5*side,-14,0);
-  bevel.rotation.z = -side*Math.atan2(9,12);
+  bevel.position.set(side*(keel.x+chine.x)/2,(keel.y+chine.y)/2,0);
+  bevel.rotation.z = -side*Math.atan2(chine.x-keel.x,chine.y-keel.y);
   hull.add(bevel);
   block(bevel,'black',.06*side,0,123,.28,6.4,103);
   block(bevel,'slate',.22*side,0,123,.3,5.7,102);
@@ -24,76 +64,51 @@ function flanks(hull, side) {
   }
 
   const upper = new Group();
-  upper.position.set(25.5*side,9.5,0);
-  upper.rotation.z = side*Math.atan2(9,11);
+  upper.position.set(...flankPoint(side,0),0);
+  upper.rotation.z = side*angle;
   hull.add(upper);
-  block(upper,'slate',side*.1,-1.6,121,.5,7.4,85);
+  // Four service hatches and their guide rails, above the pod aperture.
+  block(upper,'slate',side*.04,15.7,125,.26,8.4,76);
   for (const z of [92.5,103,113.5,124]) {
-    block(upper,'black',.4*side,-1.6,z,.5,6.6,7.7);
-    block(upper,'steel',.72*side,-1.6,z,.4,5.8,7.1);
-    block(upper,'plate',side,-1.6,z,.18,5.2,6.5);
+    block(upper,'black',.2*side,15.7,z,.23,6.6,7.7);
+    block(upper,'steel',.32*side,15.7,z,.2,5.8,7.1);
+    block(upper,'plate',.44*side,15.7,z,.12,5.2,6.5);
     for (const s of sides) {
-      block(upper,'edge',1.12*side,-1.6+s*1.95,z,.12,.42,4.5);
-      block(upper,'hot',1.11*side,-1.6,z+s*2,.08,.26,.76);
+      block(upper,'edge',.53*side,15.7+s*1.95,z,.1,.42,4.5);
+      block(upper,'hot',.53*side,15.7,z+s*2,.08,.26,.76);
     }
   }
   for (const z of [139,148,157]) {
-    block(upper,'plate',side*.42,-1.6,z,.3,6.8,8.7);
-    block(upper,'slate',side*.6,-1.6,z,.23,3.5,6.8);
+    block(upper,'plate',side*.2,15.7,z,.24,6.8,8.7);
+    block(upper,'slate',side*.35,15.7,z,.18,3.5,6.8);
   }
-  for (const z of [91,99,105,119,129,137,147,155,169]) {
-    block(upper,'slate',.25*side,4,z,.6,2,5);
-    block(upper,'black',.57*side,4,z,.3,1.26,4.6);
-    block(upper,'lamp',.74*side,4,z,.1,.36,2);
+  for (const z of [91,99,105,119,129,137,147,155,166]) {
+    block(upper,'slate',.1*side,21.3,z,.32,2,5);
+    block(upper,'black',.28*side,21.3,z,.15,1.26,4.6);
+    block(upper,'lamp',.37*side,21.3,z,.1,.36,2);
   }
-  for (const z of [85.85,87.6,173,175]) {
-    block(upper,'oxide',.21*side,0,z,.47,14.1,1.55);
-    block(bevel,'oxide',.18*side,0,z,.47,14.9,1.55);
-    block(hull,'oxide',30.23*side,-2,z,.51,12,1.55);
+  for (const z of [85.3,86.95,173,174.65]) {
+    block(upper,'oxide',.06*side,upperLength/2,z,.21,upperLength,1.55);
+    block(bevel,'oxide',.06*side,0,z,.21,lowerLength,1.55);
   }
   // Forward reaction jets pair with the outlets at station 16 on the four drives.
-  for (const bank of [bevel,upper]) {
-    block(bank,'black',side*.53,0,166,1.16,4.4,5.6);
+  for (const [bank,t] of [[bevel,0],[upper,12]]) {
+    block(bank,'black',side*.53,t,166,1.16,4.4,5.6);
     for (const z of [164.35,166,167.65]) {
-      drum(bank,'edge',side*1.08,0,z,.68,.53,12).rotation.y = Math.PI/2;
-      drum(bank,'black',side*1.34,0,z,.5,.2,12).rotation.y = Math.PI/2;
+      drum(bank,'edge',side*1.08,t,z,.68,.53,12).rotation.y = Math.PI/2;
+      drum(bank,'black',side*1.34,t,z,.5,.2,12).rotation.y = Math.PI/2;
     }
   }
-  // External sponsons support the trainable mounts on both sides of the plant.
-  loft(hull,'slate',[
-    [50,21*side,-2,3,11,2],[56,25*side,-2,7,17,4],
-    [78,25.75*side,-2,7.75,18,5],[85,24*side,-2,6,16,4],
-  ]);
-  loft(hull,'plate',[
-    [58,29*side,-2,3.35,12,3],[62,29*side,-2,5,13,3.7],
-    [75,29*side,-2,5,13,3.7],[79,29*side,-2,4.35,12,3],
-  ]);
-  block(hull,'oxide',34*side,-2,64,.28,18,2.7);
-  stencil(hull,'32',4.15,side*34.015,-1,70.3,side);
-  for (const z of [61,76]) {
-    block(hull,'black',33.8*side,0,z,.6,9.3,1.3);
-    for (let y = -4; y < 5; y++) block(hull,'steel',34.12*side,y,z,.32,.58,1.27);
-  }
-  // Inner chassis and supply pipes bridge the shoulder and the crown.
-  for (const x of [16,18,20]) {
-    drum(hull,'steel',side*x,15.8,70,.76,27,10);
-    for (const z of [58,62,72,79]) drum(hull,'edge',side*x,15.8,z,.94,.67,10);
-  }
-  for (const z of [59,75]) block(hull,'oxide',side*18,16.7,z,7.5,.64,1.5);
 }
 
 export function addHull(ship) {
   const hull = new Group();
   hull.name = 'Armored troop hull';
   ship.add(hull);
-  const section = (z,w,h,slope = 0) => [
-    [-w+9,-h-5],[w-9,-h-5],[w,-8],[w,4],[w-9,h],[-w+9,h],[-w,4],[-w,-8],
-  ].map(([x,y]) => [x,y,z + y*slope]);
-  const paints = ['slate','plate','slate','plate','steel','plate','slate','plate'];
-  shell(hull, [section(51,25,12),section(59,30,15),section(184,30,15,.32)], paints, .9);
-  loft(hull,'black',[[51.2,0,-2.4,24.5,14,8.2],[54,0,-2.5,26.4,15.2,9.3]]);
+  armor(hull);
   for (const side of sides) {
     flanks(hull,side);
+    addShoulders(hull,side);
     block(hull,'oxide',side*18.9,-20.06,117.75,1.36,.24,117.5);
     block(hull,'edge',side*17.8,-20.06,117.75,.34,.27,117.5);
     for (const z of [63,82,94,106,118,130,142,154,171]) {

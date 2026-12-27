@@ -1,7 +1,12 @@
 import { Group } from 'three';
 import { block, drum, loft } from '../battlecruiser-precursor/forms.mjs';
+import { angle as flankAngle, flankPoint, keel } from './section.mjs';
+import { railgunSeat } from './shoulders.mjs';
+import { crownHeight } from './spine.mjs';
 
 const sides = [-1, 1];
+// Rotate a mount's local +Y onto the outward normal of the upper armor.
+const flankTilt = side => side * (flankAngle - Math.PI / 2);
 
 function assembly(ship, name) {
   const part = new Group();
@@ -17,12 +22,13 @@ function race(mount, finish, y, radius, height, top = radius) {
 
 function railgun(gun, side) {
   // A canted seat on the shoulder carries a single rail clear of the pod rack.
-  gun.position.set(27.5 * side, 16.2, 69);
-  gun.rotation.z = -side * .48;
-  race(gun, 'steel', -1.2, 5.8, 3.4, 5.4);
-  race(gun, 'oxide', .53, 5.38, .32);
-  race(gun, 'black', .98, 4.82, .68);
-  race(gun, 'plate', 1.49, 4.95, .55, 5.22);
+  const { x, y, z, angle } = railgunSeat;
+  gun.position.set(x * side, y, z);
+  gun.rotation.z = -side * angle;
+  race(gun, 'steel', .12, 5.05, .76, 4.65);
+  race(gun, 'oxide', .53, 4.63, .32);
+  race(gun, 'black', .98, 4.07, .68);
+  race(gun, 'plate', 1.49, 4.2, .55, 4.47);
 
   loft(gun, 'slate', [
     [-7, 0, 4.6, 3.55, 2, 1], [-5, 0, 5.1, 4.88, 3.6, 1.24],
@@ -98,10 +104,9 @@ export function pointDefense() {
 }
 
 function sensors(pod, side) {
-  // Cant the blister along the upper chine. Even the inboard objective
-  // sits beyond the sloping bow plates when seen down the keel.
-  pod.position.set(side * 23.5, 15, 177);
-  pod.rotation.z = -side * Math.atan2(9, 11);
+  // The foot keys into the slope while the larger 1.23 m lens clears it.
+  pod.position.set(...flankPoint(side, 19, 1.4), 177);
+  pod.rotation.z = flankTilt(side);
   loft(pod, 'steel', [
     [-6, 0, -1.2, 2.82, 1.72, .69], [-3, 0, -.5, 3.22, 2.51, .85],
     [1.8, 0, -.5, 3.22, 2.51, .85], [2.84, 0, -.5, 2.65, 1.82, .58],
@@ -125,12 +130,17 @@ function sensors(pod, side) {
   drum(pod, 'edge', 0, 1.86, 8.6, .12, 6.6, 8, .062);
 }
 
+function flankPair(side) {
+  const foot = flankPoint(side, 4);
+  return { angle: flankTilt(side), positions: [[...foot, 153], [...foot, 168]] };
+}
+
 // Keep the mount coordinates available to the inspector after batching.
 export const pdcPairs = {
-  Dorsal: {angle: 0, positions: [[0, 30, 162], [0, 30, 172]]},
-  Ventral: {angle: Math.PI, positions: [[-15, -20, 164], [15, -20, 164]]},
-  Port: {angle: Math.PI / 2, positions: [[-30, -4, 153], [-30, -4, 168]]},
-  Starboard: {angle: -Math.PI / 2, positions: [[30, -4, 153], [30, -4, 168]]},
+  Dorsal: {angle: 0, positions: [[0, crownHeight, 162], [0, crownHeight, 172]]},
+  Ventral: {angle: Math.PI, positions: [[-15, keel.y, 164], [15, keel.y, 164]]},
+  Port: flankPair(-1),
+  Starboard: flankPair(1),
 };
 
 export function addBattery(ship) {

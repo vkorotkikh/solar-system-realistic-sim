@@ -59,7 +59,11 @@ try {
   for (const name of ['profile','dorsal','ventral','port','shoulders','pods','bow','forecastle',
     'underbow','sensors','cells','stern','reactor','night']) {
     await view(name);
+    // Give end-on stills room for the full width and height of the ship.
+    const endOn = name === 'bow' || name === 'stern';
+    if (endOn) await page.setViewportSize({ width: 1600, height: 1740 });
     await render(name);
+    if (endOn) await page.setViewportSize({ width: 1440, height: 900 });
   }
   await view('bay');
   await render('docked');

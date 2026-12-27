@@ -2,6 +2,7 @@ import {
   AdditiveBlending, BufferGeometry, Float32BufferAttribute, Mesh, ShaderMaterial, Vector2,
 } from 'three';
 import layout from './layout.json' with { type: 'json' };
+import { angle, bowBeacon, flankPoint, podGuide } from './section.mjs';
 
 // The lenses themselves are opaque emissive fittings in the GLB. Keep their
 // optical scatter in one depth-tested draw, independent of the moving landers.
@@ -20,14 +21,16 @@ export function addNavigationLights(ship) {
 
   // Centres on the outer glass of the three bow beacons and bay fittings.
   const down = [0, -1, 0];
-  lamp(0, -12, 182.2, [0, -.32, 1], 1.3, 1.25);
+  lamp(0, -11.985, 182.144, [0, -.32, 1], 1.3, 1.25);
   for (const side of [-1, 1]) {
-    lamp(side*14.8, 13.1, 189.3, [0, 0, 1], 1.05, 1);
+    lamp(side*bowBeacon.x, bowBeacon.y, bowBeacon.z, [0, 0, 1], 1.05, 1);
+    const [x, y] = flankPoint(side, podGuide.t, podGuide.depth);
+    const normal = [side*Math.cos(angle), Math.sin(angle), 0];
+    for (const z of layout.podStations) lamp(x, y, z, normal, .46, .68);
     const outboard = [side, 0, 0];
-    for (const z of layout.podStations) lamp(side*31.56, 1.55, z, outboard, .46, .68);
     for (const z of layout.dropshipStations) {
       lamp(side*11.9, -30, z-3.5, outboard, .38, .5);
-      lamp(side*10.46, -25.15, z+3.5, down, .51, .48);
+      lamp(side*10.46, -25.145, z+3.5, down, .51, .48);
     }
     lamp(side*3.15, -36.9, 142.55, down, .76, .62);
   }

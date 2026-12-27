@@ -16,14 +16,18 @@ export function strip(parent, paint, a, b, c, d, depth) {
   parent.add(new Mesh(box, material(paint)));
 }
 
-export function shell(parent, rings, paint, thickness) {
+// Skip open faces. For a mirrored ring reverse the winding about the
+// same diagonal, so the facets of a twisted taper also mirror exactly.
+export function shell(parent, rings, paint, thickness, mirrored = false) {
   for (let i = 1; i < rings.length; i++) {
     const a = rings[i - 1], b = rings[i];
     for (let j = 0; j < a.length; j++) {
+      if (paint[j] == null) continue;
       const k = (j + 1) % a.length;
       const dx = a[k][0] - a[j][0], dy = a[k][1] - a[j][1];
       const t = thickness / Math.hypot(dx, dy);
-      strip(parent, paint[j], a[j], a[k], b[k], b[j], [dy*t, -dx*t, 0]);
+      if (mirrored) strip(parent, paint[j], a[j], b[j], b[k], a[k], [-dy*t, dx*t, 0]);
+      else strip(parent, paint[j], a[j], a[k], b[k], b[j], [dy*t, -dx*t, 0]);
     }
   }
 }

@@ -1,11 +1,12 @@
 import { Group } from 'three';
 import { block, drum, loft } from '../battlecruiser-precursor/forms.mjs';
 import layout from './layout.json' with { type: 'json' };
-import { stencil } from './panels.mjs';
+import { stencil, strip } from './panels.mjs';
+import { angle, flankPoint, podGuide, podRadius, podSlot, podT } from './section.mjs';
 
 const sides = [-1, 1];
 const { dropshipStations: berths, podStations } = layout;
-const podCentre = (podStations[0] + podStations.at(-1)) / 2;
+const podCentre = (podSlot.z0 + podSlot.z1) / 2;
 
 // In a berth, local +Z points out of the belly, +Y toward the carrier's bow.
 // The umbilical and the side saddles stay behind when a lander moves clear.
@@ -176,38 +177,60 @@ function fairings(bay) {
   for (let i = -4; i <= 4; i++) block(frame, 'plate', i*1.3, 86, 15.11, .83, 3.76, .33);
 }
 
-// Each pod has a circular split hatch inside a keyed octagonal collar.
-// Build each bank with its hatches facing local +Z and rotate it outboard.
+// Local +Z is normal to the upper flank. The four bevels meet the cut
+// edges of the hull at Z = 0 and the boarding locks at the back of the well.
+function podWell(bank) {
+  const { t0, t1, z0, z1, depth } = podSlot;
+  const w = (z1-z0)/2, h = (t1-t0)/2;
+  block(bank, 'black', 0, 0, -depth-.09, 2*w, 2*h, .18);
+  const corners = [[-1,-1], [1,-1], [1,1], [-1,1]];
+  const rim = corners.map(([x,y]) => [x*w, y*h, 0]);
+  const seat = corners.map(([x,y]) => [x*(w-.59), y*(h-.59), -depth]);
+  for (let i = 0; i < corners.length; i++) {
+    const j = (i+1) % corners.length;
+    strip(bank, 'slate', rim[i], rim[j], seat[j], seat[i], [0,0,.18]);
+  }
+}
+
 function podBank(side) {
   const bank = new Group();
-  block(bank, 'black', 0, 0, .28, 54, 9.49, .94);
-  for (const s of sides) {
-    block(bank, 'slate', 0, s*4.55, .68, 54.3, .81, 1.08);
-    block(bank, 'steel', 0, s*4.55, 1.29, 54.3, .52, .31);
-  }
-  for (const station of podStations) {
+  bank.position.set(...flankPoint(side, podT), podCentre);
+  bank.rotation.set(0, side*Math.PI/2, side*angle, 'ZYX');
+  podWell(bank);
+
+  for (const [index, station] of podStations.entries()) {
     const x = -side * (station - podCentre);
-    block(bank, 'lamp', x, 4.55, 1.5, 1.1, .25, .12);
-    drum(bank, 'steel', x, 0, 1.07, 4.25, 1.15, 8).rotation.z = Math.PI/8;
-    drum(bank, 'black', x, 0, 1.63, 3.66, .45, 24);
-    drum(bank, 'edge', x, 0, 1.99, 3.25, .72, 24, 3.04);
-    drum(bank, 'slate', x, 0, 2.4, 2.81, .22, 24);
+    const guide = podGuide.t - podT;
+    block(bank, 'steel', x, guide, -.52, 2.02, .61, .98);
+    block(bank, 'lamp', x, guide, podGuide.depth-.06, 1.1, .25, .12);
+
+    // The tapered octagonal housing and seal sit behind a bright wear ring.
+    const section = (z, r) => [z,x,0,r,r,r*(2-Math.SQRT2)];
+    loft(bank, 'steel', [section(-podSlot.depth, 3.45), section(-.48, podRadius)]);
+    loft(bank, 'black', [section(-.5, 3.08), section(-.28, 3.01)]);
+    loft(bank, 'edge', [section(-.3, 2.96), section(-.04, 2.78)]);
+    loft(bank, 'slate', [section(-.07, 2.51), section(0, 2.51)]);
+
+    // One amber mark on the six-position strip identifies the boarding lock.
+    for (let i = 0; i < podStations.length; i++) {
+      const mark = -side * (i - (podStations.length-1)/2);
+      block(bank, i === index ? 'hot' : 'steel', x+mark*.34, 2.23, .02, .25, .23, .06);
+    }
     for (const s of sides) {
-      // A vertical seam splits the two leaves. The latch ears cross the rim.
-      loft(bank, 'plate', [2.49,2.68].map(z => [z,x+s*1.08,0,.99,2.04,.69]));
-      block(bank, 'oxide', x+s*3.31, 0, 2.15, 1.16, 1.37, .53);
-      block(bank, 'steel', x+s*2.07, 0, 2.54, 1.1, .83, .41);
-      block(bank, 'cream', x+s*1.08, .36, 2.72, 1.97, .31, .1);
-      block(bank, 'slate', x+s*.64, -.86, 2.71, .44, 1.21, .11);
-      block(bank, 'edge', x+s*.64, -.86, 2.77, .15, .68, .09);
-      drum(bank, 'steel', x+s*3.3, 0, 2.43, .37, .18, 8);
+      // Keep a dark seam between the two doors and their painted bands.
+      loft(bank, 'plate', [-.02,.1].map(z => [z,x+s*1.08,0,.99,2.04,.69]));
+      block(bank, 'cream', x+s*1.08, .36, .11, 1.97, .31, .04);
+      block(bank, 'slate', x+s*.64, -.86, .12, .44, 1.21, .06);
+      block(bank, 'edge', x+s*.64, -.86, .15, .15, .68, .06);
+      // Locking dogs bridge the collar. Paired guides run into the well.
+      loft(bank, 'oxide', [-.64,.02].map(z => [z,x+s*3.08,0,.66,.64,.17]));
+      drum(bank, 'black', x+s*3.2, 0, .05, .35, .11, 8);
+      drum(bank, 'steel', x+s*3.2, 0, .12, .2, .12, 8);
       for (const t of sides) {
-        drum(bank, 'black', x+s*2.53, t*2.53, 1.86, .32, .33, 8);
-        block(bank, 'edge', x+s*1.97, t*1.97, 2.53, .48, .27, .23, -s*t*Math.PI/4);
-        block(bank, 'steel', x+s*4.07, t*2.69, 1.07, .51, 2.11, .94);
+        block(bank, 'steel', x+s*4, t*2.18, -.97, .49, 1.95, 1);
+        block(bank, 'edge', x+s*1.76, t*1.76, .02, .55, .22, .11, -s*t*Math.PI/4);
       }
     }
-    block(bank, 'hot', x, 3.52, 1.87, 1.47, .24, .16);
   }
   return bank;
 }
@@ -229,8 +252,6 @@ export function addBay(ship) {
   for (const s of sides) {
     const sockets = podBank(s);
     sockets.name = (s < 0 ? 'Port' : 'Starboard') + ' breaching pods';
-    sockets.position.set(s*30, -3, podCentre);
-    sockets.rotation.y = s*Math.PI/2;
     ship.add(sockets);
   }
 }

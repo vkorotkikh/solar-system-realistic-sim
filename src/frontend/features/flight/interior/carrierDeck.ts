@@ -24,23 +24,28 @@ export function carrierInterior() {
     const box = new Box3();
     decks.traverse(part => {
       if (!(part instanceof Mesh)) return;
-      box.setFromObject(part);
+      // The lock cylinders are cut obliquely against the outer wall.
+      // Transform the vertices to avoid projecting their bounds into the room.
+      box.setFromObject(part, true);
       const { min, max } = box;
-      if (min.x >= 20 || max.x <= -20 || min.y >= 14.85 || max.y <= -14.85) return;
+      if (min.x >= 19.99 || max.x <= -19.99 || min.y >= 14.89 || max.y <= -14.89) return;
       if (part.material.name === 'Interior · lamp' && part.scale.z === .86) screens.push(part.position.clone());
+      // Keep the local axes of sloping bulkheads for wall slides.
+      const angle = part.geometry.type === 'BoxGeometry' ? part.rotation.z : 0;
       for (const [deck, solids] of obstacles) {
         // Ignore floor stripes, step-height platforms and the ceiling slab.
         if (max.z <= deck.z + .2 || min.z >= deck.z + deck.height - slab - .001) continue;
         solids.push({
           x:(min.x + max.x)/2, y:(min.y + max.y)/2,
-          hx:(max.x - min.x)/2, hy:(max.y - min.y)/2, angle:0, minZ:min.z - deck.z,
+          hx:(angle ? part.scale.x : max.x - min.x)/2, hy:(angle ? part.scale.y : max.y - min.y)/2,
+          angle, minZ:min.z - deck.z,
         });
       }
     });
   });
 
   function enter(deck: CarrierDeck) {
-    // The four modeled bulkheads bound this rectangular hull.
+    // The modeled bulkheads bound the deck, including both bevels.
     const crew = new Crew(obstacles.get(deck)!, 0, { radius: Infinity, ceiling: deck.height - slab });
     let x = 2.7, y = 0, yaw = .36, pitch = -.12;
     switch (deck.name) {

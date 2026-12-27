@@ -1,7 +1,11 @@
-import { CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, RepeatWrapping, SRGBColorSpace } from 'three';
+import {
+  BackSide, CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, RepeatWrapping,
+  Shape, ShapeGeometry, SRGBColorSpace,
+} from 'three';
+import { pressureRoom } from '../../../../../backend/shipyard/Martian/assault-carrier/interior.mjs';
 import { slab, type CarrierDeck } from './carrierDeck';
 
-// Service panels and wayfinding on the inside faces of the pressure box.
+// Service panels and wayfinding on the inside faces of the pressure hull.
 // Two tiled maps keep the fixtures legible up close without individual meshes.
 export function carrierLining() {
   const root = new Group();
@@ -18,11 +22,11 @@ export function carrierLining() {
     const material = new MeshBasicMaterial({map});
     return { pen:paper.getContext('2d')!, map, material };
   }
-  const ceiling = finish(256,256,8,6);
+  // ShapeGeometry uses deck coordinates as UVs. Repeat once per 5 m.
+  const ceiling = finish(256,256,.2,.2);
+  ceiling.material.side = BackSide;
   const wall = finish(1024,256,2,1);
-  const roof = new Mesh(plane,ceiling.material);
-  roof.rotation.x = Math.PI;
-  roof.scale.set(39.4,29.2,1);
+  const roof = new Mesh(new ShapeGeometry(new Shape(pressureRoom)),ceiling.material);
   root.add(roof);
   const c = ceiling.pen;
   c.fillStyle = '#0c131c';
@@ -42,12 +46,18 @@ export function carrierLining() {
   c.fillRect(118,44,20,168);
   c.fillStyle = '#effbff';
   c.fillRect(122,44,12,168);
-  const faces = [0,1,2,3].map(i => {
-    const side = new Mesh(plane,wall.material);
-    side.rotateZ(i*Math.PI/2);
+  // Only the MCRN panel fits the short bevels at a legible scale.
+  const bevel = new PlaneGeometry();
+  const uv = bevel.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setX(i,uv.getX(i) / 8);
+  const faces = pressureRoom.map((a, i) => {
+    const b = pressureRoom[(i + 1) % pressureRoom.length];
+    const side = new Mesh(a.x !== b.x && a.y !== b.y ? bevel : plane,wall.material);
+    side.position.set((a.x + b.x) / 2, (a.y + b.y) / 2, 0);
+    side.rotateZ(a.clone().sub(b).angle());
     side.rotateX(Math.PI/2);
-    side.translateZ(i % 2 ? -19.67 : -14.56);
-    side.scale.x = i % 2 ? 29.16 : 39.4;
+    side.translateZ(.01);
+    side.scale.x = a.distanceTo(b);
     root.add(side);
     return side;
   });
@@ -99,6 +109,8 @@ export function carrierLining() {
     dispose() {
       for (const {map,material} of [wall,ceiling]) { map.dispose(); material.dispose(); }
       plane.dispose();
+      bevel.dispose();
+      roof.geometry.dispose();
     }
   };
 }

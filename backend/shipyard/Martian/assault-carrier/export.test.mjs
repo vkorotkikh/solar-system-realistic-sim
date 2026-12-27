@@ -26,6 +26,7 @@ test('Scirocco exports the 200 m hull bow up with each assembly in place', async
   assert.equal(root.userData.lengthM, 200);
   const hull = bounds(scene);
   compare([hull.min.y, hull.max.y], [0, 200], 'stern and bow stations');
+  assert.ok(hull.max.x - hull.min.x <= 72, 'overall beam');
   const groups = new Map(root.children.map(g => [g.userData.name, g]));
   assert.deepEqual([...groups.keys()].sort(), ship.children.map(g => g.name).sort());
   for (const name of ['Armored troop hull', 'Dorsal command spine', 'Bow armor',
@@ -45,7 +46,45 @@ test('Scirocco exports the 200 m hull bow up with each assembly in place', async
       const copy = exported.children.find(m => m.material.name === mesh.material.name);
       assert.ok(copy?.isMesh, label);
       compare(copy.matrixWorld.elements, bowUp.clone().multiply(mesh.matrixWorld).elements, label);
-      compare(copy.geometry.attributes.position.array, mesh.geometry.attributes.position.array, label);
+      assert.equal(copy.geometry.index, null, label);
+      for (const key of ['position', 'normal']) {
+        compare(copy.geometry.attributes[key].array, mesh.geometry.attributes[key].array, label + ' ' + key);
+      }
+    }
+  }
+});
+
+test('the bow and troop hull taper from a single chine into the dorsal spine', () => {
+  // Sample bare armor clear of the flank fittings. The bow follows the
+  // same section as the hull even though its front plate is raked.
+  for (const sign of [-1, 1]) {
+    function checkWidth(name, y, z, halfWidth) {
+      const [hit] = ray([sign * 50, y, z], [-sign, 0, 0]).intersectObject(ship.getObjectByName(name));
+      assert.ok(Math.abs(hit?.point.x - sign * halfWidth) < .05,
+        `${name} at y=${y}, z=${z}: expected x=${sign * halfWidth}, got ${hit?.point.x}`);
+    }
+    for (const y of [-18, -12, -4.1, 0, 4, 10, 16]) {
+      const halfWidth = 31 - Math.abs(y + 4) * (y < -4 ? 10 / 16 : 14.5 / 21);
+      checkWidth('Armored troop hull', y, 177, halfWidth);
+      checkWidth('Bow armor', y, 184 + .32 * y - .1, halfWidth);
+    }
+    for (const y of [19, 24, 30]) {
+      checkWidth('Dorsal command spine', y, 151, 16.6 - (y - 17.7) * 8.7 / 12.7);
+    }
+  }
+});
+
+test('the bow view shows high shoulders and a launcher recess narrowing toward the brow', () => {
+  for (const [side, sign] of [['Port', -1], ['Starboard', 1]]) {
+    const fromBow = (x, y) => ray([sign * x, y, 210], [0, 0, -1]).intersectObject(ship)[0];
+    // The railguns project beyond the chine, with clear space below them.
+    assert.equal(fromBow(33, 19)?.object.parent.name, side + ' railgun');
+    assert.ok(!fromBow(33, 2), side + ' shoulder');
+    for (const [y, inside, outside] of [[7, 19.4, 21.5], [12, 16.55, 18.45]]) {
+      const recess = fromBow(inside, y), cheek = fromBow(outside, y);
+      assert.equal(recess?.object.parent.name, 'Recessed bow launchers');
+      assert.equal(cheek?.object.parent.name, 'Bow armor');
+      assert.ok(cheek.point.z - recess.point.z > 1, 'recess depth at y=' + y);
     }
   }
 });
@@ -61,19 +100,44 @@ test('four open drive bells meet the stern plane on the flight axes', () => {
   });
 });
 
-test('six separate breaching pods on each flank line up with boarding locks', () => {
+test('six recessed pods on each flank meet the boarding locks normal to the sloped armor', () => {
   assert.equal(layout.podStations.length, 6);
+  const locks = decks.getObjectByName('Boarding locks');
+  const armor = ship.getObjectByName('Armored troop hull');
   for (const [side, sign] of [['Port', -1], ['Starboard', 1]]) {
     const bank = ship.getObjectByName(side + ' breaching pods');
-    const across = z => ray([sign * 50, bank.position.y, z], [-sign, 0, 0]);
+    // Measure from the chine, independently of the pod group's placement.
+    const up = new Vector3(-sign * 14.5, 21, 0).normalize();
+    const out = new Vector3(sign * 21, 14.5, 0).normalize();
+    const toArmor = 20, toFloor = toArmor + 1.45;
+    const across = (z, offset = 0) => new Raycaster(new Vector3(sign * 31, -4, z)
+      .addScaledVector(up, 5.5 + offset).addScaledVector(out, toArmor), out.clone().negate());
+    const facesOut = hit => hit.face.normal.clone().transformDirection(hit.object.matrixWorld).dot(out) > .9999;
     for (const [i, z] of layout.podStations.entries()) {
-      const [hatch] = across(z).intersectObject(ship);
-      const [lock] = across(z).intersectObject(decks.getObjectByName('Boarding locks'));
-      assert.equal(hatch?.object.parent.name, bank.name, side + ' hatch at ' + z);
-      assert.ok(Math.abs(lock?.point.x - bank.position.x) < .5, side + ' lock at ' + z);
+      const label = side + ' at ' + z;
+      const axis = across(z);
+      const [hatch] = axis.intersectObject(ship);
+      assert.equal(hatch?.object.parent.name, bank.name, label);
+      assert.ok(facesOut(hatch) && Math.abs(hatch.distance - toArmor) < .2, 'flush hatch ' + label);
+      for (const edge of [-1, 1]) {
+        const [collar] = across(z, edge * 2.65).intersectObject(ship);
+        const [skin] = across(z, edge * 4.3).intersectObject(armor);
+        assert.equal(collar?.object.parent.name, bank.name, label);
+        assert.ok(facesOut(collar) && collar.distance > hatch.distance && collar.distance < toArmor + .2,
+          'recessed collar ' + label);
+        assert.ok(skin && facesOut(skin) && Math.abs(skin.distance - toArmor) < 1e-4, 'slot edge ' + label);
+      }
+      // Check both sides of each lock cap so an offset tube cannot pass
+      // merely by crossing the center ray. No hull plate spans the socket.
+      for (const probe of [axis, across(z, -2.9), across(z, 2.9), across(z - 2.9), across(z + 2.9)]) {
+        const [lock] = probe.intersectObject(locks);
+        assert.ok(lock && facesOut(lock) && Math.abs(lock.distance - toFloor) < 1e-4, 'lock ' + label);
+        assert.ok(!probe.intersectObject(armor).some(hit => hit.distance < lock.distance - 1e-4), 'socket ' + label);
+      }
       if (i === 0) continue;
       const [gap] = across((z + layout.podStations[i - 1]) / 2).intersectObject(ship);
-      assert.ok(gap.distance > hatch.distance + 1, side + ' separation at ' + z);
+      assert.equal(gap?.object.parent.name, bank.name, 'recess floor ' + label);
+      assert.ok(Math.abs(gap.distance - toFloor) < 1e-4 && gap.distance > hatch.distance + 1, 'separation ' + label);
     }
   }
 });

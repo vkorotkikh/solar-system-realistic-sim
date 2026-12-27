@@ -198,7 +198,8 @@ export function createSystems(ctx) {
     marks.hidden = !!mount;
     controls.querySelector('#pdc-all').textContent = mount ? 'All mounts' : 'Recenter';
     if (!mount) {
-      aim({dir:[-1,.55,-.08],at:[0,0,100],w:226,h:103,portrait:true, title:'PDC layout',
+      // Separate the projected markers on the inclined flanks and keel.
+      aim({dir:[-1,.65,-.08],at:[0,0,100],w:226,h:103,portrait:true, title:'PDC layout',
         note:'Blue mounts face forward. Orange mounts face aft. Outlines mark the far side.'});
       return;
     }

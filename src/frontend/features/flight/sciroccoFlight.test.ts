@@ -31,6 +31,21 @@ it('loads the carrier with crew and marines on their own decks and no additional
   expect(rollMoment / 48_000).toBeCloseTo((40 ** 2 + 29 ** 2) / 12, 3);
 });
 
+it('balances the dry carrier with six pairs of pods recessed along the flank normals', () => {
+  // Independent two-point Gauss quadrature per box axis, with each 10 × 6 × 6 m
+  // pod extending 10 m inward from its hatch and weighing 40 t.
+  const { dryComM: [x, y, z], dryInertiaKgM2: tensor } = scirocco;
+  expect(x).toBe(0);
+  expect(y).toBeCloseTo(.015722696, 8);
+  expect(z).toBeCloseTo(86.735384615, 8);
+  const expected = [
+    [85_495_087_382, 0, 0],
+    [0, 86_404_272_081, 597_721_310],
+    [0, 597_721_310, 9_963_709_737],
+  ];
+  tensor.forEach((row, i) => row.forEach((value, j) => expect(value).toBeCloseTo(expected[i][j], 0)));
+});
+
 it('balances four CO₂ tanks between the drive axes as the load settles aft', () => {
   const capacity = 1_000 * Math.PI * 6.25 ** 2 * 28;
   expect(scirocco.propellantKg).toBeCloseTo(4 * capacity, 6);

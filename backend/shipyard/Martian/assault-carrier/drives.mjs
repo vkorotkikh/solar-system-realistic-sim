@@ -4,7 +4,7 @@ import { pointDefense } from './battery.mjs';
 import layout from './layout.json' with { type: 'json' };
 
 // Local position before the nacelle rotates into its place in the cross.
-export const aftPdc = [10.5, 0, 6.1];
+export const aftPdc = [layout.driveCaseRadiusM, 0, 6.1];
 const sides = [-1, 1];
 const forward = new Vector3(0, 0, 1);
 
@@ -60,8 +60,7 @@ function bell(pod) {
   }
 }
 
-// Two tangential banks on the shoulders. Opposite nacelles give the
-// steering couple a 61 m lever arm about the keel.
+// The roll couple acts at the outer flats of two opposite nacelles.
 function steeringJets(pod) {
   for (const side of sides) {
     loft(pod, 'steel', [
@@ -119,11 +118,14 @@ function casing(pod) {
   // Aft-facing navigation light recessed into the flat below the mount.
   block(pod,'black', 9.48,0,1.5, 1.04,2.14,.22);
   block(pod,'lamp', 9.48,0,1.36, .46,1.54,.13);
+  steeringJets(pod);
+}
+
+function aftGun(pod) {
   const gun = pointDefense();
   gun.position.set(...aftPdc);
   gun.rotation.set(0,Math.PI,-Math.PI/2, 'ZYX');
   pod.add(gun);
-  steeringJets(pod);
 }
 
 function coupling(pod) {
@@ -185,7 +187,14 @@ function thrustFrame(ship) {
 export function addDrives(ship) {
   const pod = new Group();
   bell(pod);
-  casing(pod);
+  // Tuck the outer flats behind the forward chines. Keep the 7 m bell,
+  // gun and coupling at full size so the exhaust and mount stay clear.
+  const jacket = new Group();
+  const scale = layout.driveCaseRadiusM / 10.5;
+  jacket.scale.set(scale, scale, 1);
+  pod.add(jacket);
+  casing(jacket);
+  aftGun(pod);
   coupling(pod);
   layout.nozzles.forEach(([x,y],i) => {
     const drive = i === 0 ? pod : pod.clone();
