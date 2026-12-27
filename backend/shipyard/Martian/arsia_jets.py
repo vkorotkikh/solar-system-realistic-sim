@@ -1,10 +1,12 @@
 """Attitude jets on the four aft nacelles and two rings bracketing the main batteries."""
 
+import numpy as np
+
 from .. import solids as S
 
 
 def add_details(add):
-    from .arsia import AFT_JET_Z, FORK_JET_Z, POD_SITES, WAIST_JET_Z, _around, _case, _pod_flank
+    from .arsia import AFT_JET_Z, FORK_JET_Z, POD_SITES, WAIST_JET_Z, _around, _case, _pod_flank, _pod_profile
 
     # Centre the opposed banks on the ceramic band between the raked
     # exhaust collar and the shutter tracks at station 26.
@@ -24,12 +26,18 @@ def add_details(add):
         (0.35, 0, 0, 7.1, 2.8, 0.96),
         (0.53, 0, 0, 6.87, 2.57, 0.83),
     )
+    # Follow the narrowing shell under each saddle while the three exhausts
+    # on its outer face stay parallel and level with the collar.
+    saddles = flanks(saddle)
+    v, _ = saddles
+    feet = np.abs(v[:, 1]) < width
+    v[feet, 1] = np.sign(v[feet, 1]) * (_pod_profile(v[feet, 2])[1] - 0.42)
     add(
         "jets-saddles",
         "Aft manoeuvring jet saddles",
         "pods",
         "carbon",
-        flanks(saddle),
+        saddles,
         pods,
         "Opposed banks sit across the ceramic collar on each nacelle. Diagonally opposite banks can pair for roll.",
     )

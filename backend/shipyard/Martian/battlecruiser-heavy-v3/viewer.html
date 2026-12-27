@@ -28,18 +28,20 @@ a{border-color:#414a54;white-space:nowrap}
 canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none}
 canvas:active{cursor:grabbing}
 #views,.locator,.hint,#picked{position:absolute;left:3.1vw}
-#views{top:21px;background:#0b1119c9;border:1px solid var(--line);gap:2px;padding:3px;border-radius:7px;max-width:93.8vw;flex-wrap:wrap}
+#views{top:21px;background:#0b1119c9;border:1px solid var(--line);gap:2px;padding:3px;border-radius:7px;max-width:calc(93.8vw - 80px);flex-wrap:wrap}
 #views button{font-size:13px;padding:5px 12px}
 .bay{position:absolute;left:3.1vw;top:80px;border-radius:7px;padding:12px 15px;background:#0b1119e6;border:1px solid var(--line)}
 .bay p{font-size:12px;color:var(--muted);margin-bottom:10px}
 .bay button,.bay select{padding:5px 9px;border-color:#465564;color:var(--text)}
 .bay select{display:block;background:#131d27;width:100%;margin-bottom:8px}
 .bay a{font-size:13px;padding:6px 9px}
-#night{float:right;padding:2px 7px;font-size:12px;margin-left:6px}
+#night{position:absolute;top:21px;right:3.1vw;padding:8px 11px;font-size:13px;background:#0b1119e6;border-color:#465564;color:var(--text)}
+#night:hover{border-color:#7397bd}
 #night[aria-pressed=true]{background:#253e55;border-color:#7397bd;color:#edf8ff}
 #preview{color:#ffb384;border-color:#995737}
 select:disabled{opacity:.45;cursor:default}
 .locator{top:29px;left:auto;right:3.1vw;color:#bdcbd6}
+#night:not([hidden])~.locator{top:auto;bottom:15px;background:#0b1119b3;border-radius:4px;padding:3px 7px}
 .locator b{color:var(--ember);font-weight:normal}
 #picked{bottom:55px;padding:5px 12px;background:#0b1119e6;border-left:2px solid var(--ember)}
 .hint{bottom:18px;font-size:12px;color:#9baebc}
@@ -96,7 +98,8 @@ dl{width:100%;justify-content:space-between}
 #decks{top:auto;bottom:8px;transform:none;width:92%;left:4vw;padding:8px 12px}
 #decks h2,#decks p{display:none}
 #decks .row{margin:5px 0 0}
-#views{left:4vw;top:10px}
+#views{left:4vw;top:10px;max-width:calc(92% - 62px)}
+#night{top:10px;right:4vw;font-size:12px;padding:8px 7px}
 .bay{top:auto;bottom:38px;left:4vw;padding:4px}
 .bay strong,.bay p,.bay a{display:none}
 #bay-state{display:block;font-size:12px;margin:0 4px 4px;font-variant-numeric:tabular-nums}
@@ -136,6 +139,16 @@ nav button{font-size:12px}
 @media(min-width:861px) and (max-width:1200px){
   .locator{top:auto;bottom:18px}
 }
+@media(min-width:861px) and (max-width:1110px){
+  #views button{font-size:12px;padding:5px 4px}
+}
+@media(min-width:861px) and (max-width:965px){
+  #views{gap:1px}
+  #views button{font-size:11px;padding:6px 3px}
+}
+@media(max-width:860px){
+  #views button{padding-inline:4px}
+}
 @media(min-width:861px) and (max-width:1050px){
   #pilot,#ship-data dl{flex-shrink:0}
   #pilot button{padding-inline:7px}
@@ -153,7 +166,7 @@ nav button{font-size:12px}
   #layout label{font-size:12px;padding-top:6px}
   #layout:not([hidden])~.locator{display:none}
 }
-@media(max-width:790px){
+@media(max-width:860px){
   #views{width:92%;flex-wrap:wrap;justify-content:space-evenly}
   #views:not([hidden])~#picked{top:94px}
 }
@@ -164,7 +177,7 @@ nav button{font-size:12px}
 }
 @media(max-width:460px){
   #views button{width:33.33%;padding-inline:1px}
-  #views:not([hidden])~#picked{top:150px}
+  #views:not([hidden])~#picked{top:176px}
 }
 @media(max-width:375px){
   .brand small{display:none}
@@ -260,16 +273,19 @@ nav button{font-size:12px}
     <button data-view="orbit">Overview</button>
     <button data-view="side">Profile</button>
     <button data-view="ventral" title="Orthographic view from below">Ventral</button>
+    <button data-view="ports" title="Look aft along the ventral docking collar">Ports</button>
     <button data-view="shoulders">Shoulders</button>
     <button data-view="bow" title="Orthographic view from the bow">Bow</button>
     <button data-view="forecastle">Forecastle</button>
     <button data-view="underbow" title="Sensor trunk and main batteries from below">Underbow</button>
     <button data-view="instruments" title="Look directly up at the instrument bay">Sensors</button>
     <button data-view="stern">Stern</button>
+    <button data-view="nacelle" title="Inspect the outer V armor and main drive bell">Nacelle</button>
     <button data-view="reactor" title="Ventral cutaway of the spherical reactor">Reactor</button>
     <button data-view="hangar" title="Look into the ventral bay from below">Rear hangar</button>
     <button data-view="kite">Kite</button>
   </div>
+  <button id="night" aria-pressed="false" title="Dim the exterior lighting to inspect the running lights">Night</button>
   <section class="bay" id="reactor" hidden aria-label="Reactor cutaway">
     <strong>Spherical reactor</strong>
     <p id="reactor-station"></p>
@@ -277,7 +293,6 @@ nav button{font-size:12px}
     <button id="core" aria-pressed="false">Core</button>
   </section>
   <section class="bay" id="bay" hidden>
-    <button id="night" aria-pressed="false" title="Dim the exterior lighting to check the approach lamps">Night</button>
     <strong id="bay-state">Rear hangar</strong>
     <p><span id="levels"></span><br>Ventral opening · <span id="aperture"></span></p>
     <button id="doors">Show interior</button>

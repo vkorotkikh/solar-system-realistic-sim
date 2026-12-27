@@ -6,7 +6,12 @@ const size = 1024;
 const spanU = 32, spanV = 40;
 export const plated = name => ['iron', 'basalt', 'carbon', 'oxide', 'recovery', 'copper', 'titanium'].includes(name);
 
-export function plateMaps() {
+export function plateMaps(hull = 'hyperion') {
+  const hyperion = hull === 'hyperion';
+  const courses = hyperion ? [112, 64, 112, 48, 160, 96, 64, 128, 144, 96]
+    : [96, 112, 80, 48, 96, 96, 112, 96, 96, 96, 96];
+  const trunkWidth = 48;
+  const trunkStart = courses.slice(0, courses.indexOf(trunkWidth)).reduce((sum, w) => sum + w, 0);
   let seed = 31033;
   function rand() {
     seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
@@ -69,10 +74,14 @@ export function plateMaps() {
     if (!vent) latch(x0 + (w >> 1), y0 + 14, level - .12);
   }
 
-  // Keep the broad shield faces flush. Narrow cable-trunk covers carry
-  // most of the fasteners. A few replaced tiles still have a darker coat.
+  function trunkCover(x0, y0, h, level) {
+    latch(x0 + trunkWidth / 2, y0 + 19, level);
+    for (const x of [9, trunkWidth - 10]) catchHead(x0 + x, y0 + h - 10, level);
+  }
+
+  // Keep the precursor ships' original flush plates and service covers.
   function plate(x0, y0, w, h) {
-    const service = w === 48;
+    const service = w === trunkWidth;
     const replaced = !service && rand() < .06;
     const level = .52 + rand() * .22;
     const value = (replaced ? 159 : service ? 184 : 204) + rand() * 22;
@@ -88,8 +97,7 @@ export function plateMaps() {
       }
     }
     if (service) {
-      latch(x0 + (w >> 1), y0 + 19, level);
-      for (const x of [9, w - 10]) catchHead(x0 + x, y0 + h - 10, level);
+      trunkCover(x0, y0, h, level);
     } else if (replaced) {
       for (const x of [9, w - 10]) for (const y of [9, h - 10]) catchHead(x0 + x, y0 + y, level);
     } else if (w >= 96 && h >= 144 && rand() < .2) {
@@ -98,15 +106,79 @@ export function plateMaps() {
     }
   }
 
-  // Lay out straight, staggered courses on a 0.625 m longitudinal grid.
+  // The long edges interlock. Sample both sides of each joint at the same
+  // station, even where a short tile faces two larger ones across the seam.
+  // The removable cable trunk stays straight so its covers slide out.
+  function key(edge, y) {
+    if (edge === trunkStart || edge === trunkStart + trunkWidth) return 0;
+    const station = wrap(y + 3 * edge);
+    const tooth = Math.min(10, Math.max(0, 35 - Math.abs(station % 256 - 128)));
+    return station < size / 2 ? tooth : -tooth;
+  }
+
+  // Recessed tie-down bars on the narrow shields. Polish the two bridges
+  // and leave a dark well around the lifting rail between them.
+  function tieDown(cx, cy, level) {
+    for (let y = -36; y <= 36; y++) for (let x = -12; x <= 12; x++) {
+      const u = 12 - Math.abs(x), v = 36 - Math.abs(y);
+      const d = Math.min(u, v, u + v - 6);
+      if (d < 0) continue;
+      if (d <= 1) stamp(cx + x, cy + y, 228, level - .13, 148);
+      else if (v >= 9 && v < 15) stamp(cx + x, cy + y, 202, level - .28, 139);
+      else if (v >= 5 && u >= 10) stamp(cx + x, cy + y, 164, level - .61, 159);
+      else stamp(cx + x, cy + y, 48, level - 1.8, 235);
+    }
+    for (const sign of [-1, 1]) catchHead(cx, cy + 44 * sign, level);
+  }
+
+  function shield(x0, y0, w, h) {
+    const service = w === trunkWidth;
+    const replaced = !service && rand() < .08;
+    const level = .5 + rand() * .38;
+    const value = (replaced ? 147 : service ? 172 : 194) + rand() * 46;
+    const roughness = (replaced ? 211 : 175) + rand() * 40;
+    for (let y = 0; y < h; y++) {
+      const left = key(x0, y0 + y), right = w + key(x0 + w, y0 + y);
+      const v = Math.min(y, h - 1 - y);
+      for (let x = left; x < right; x++) {
+        const u = Math.min(x - left, right - 1 - x);
+        const d = Math.min(u, v, u + v - 4);
+        // Dark gasket below a stepped bevel. A narrow polished lip catches
+        // the light above the dust and heat staining around the fasteners.
+        if (d <= 0) stamp(x0 + x, y0 + y, 49, -.6, 245);
+        else if (d === 1) stamp(x0 + x, y0 + y, 152, level * .24, 191);
+        else if (d === 2) stamp(x0 + x, y0 + y, 227, level * .82, 140);
+        else {
+          const stain = Math.max(0, 12 - u) + Math.max(0, 9 - v);
+          stamp(x0 + x, y0 + y, value - stain * 3, level, roughness + stain);
+        }
+      }
+    }
+    if (service) {
+      trunkCover(x0, y0, h, level);
+    } else if (replaced) {
+      for (const x of [17, w - 18]) for (const y of [9, h - 10]) catchHead(x0 + x, y0 + y, level);
+    } else if (w === 64 && h >= 192) {
+      tieDown(x0 + w / 2, y0 + h / 2, level);
+    } else if (w >= 96 && h >= 112 && rand() < .28) {
+      const width = w >= 128 ? 84 : 52;
+      const height = h >= 160 ? 66 : 42;
+      const x = rand() < .5 ? 18 : w - width - 18;
+      cover(x0 + x, y0 + h - height - 13, width, height, rand() < .5, level);
+    }
+  }
+
+  // Lay out staggered courses on a 0.625 m longitudinal grid.
   // Wrap partial tiles so their seals also line up across the map boundary.
+  const draw = hyperion ? shield : plate;
+  const minRows = hyperion ? 4 : 6, variants = hyperion ? 10 : 6;
   let start = 0;
-  for (const width of [96, 112, 80, 48, 96, 96, 112, 96, 96, 96, 96]) {
+  for (const width of courses) {
     let y = 16 * Math.floor(rand() * 8);
     for (let remaining = size; remaining > 0;) {
-      let height = 16 * (6 + Math.floor(rand() * 6));
+      let height = 16 * (minRows + Math.floor(rand() * variants));
       if (remaining - height < 80) height = remaining;
-      plate(start, y, width, height);
+      draw(start, y, width, height);
       y += height;
       remaining -= height;
     }
@@ -134,25 +206,27 @@ export function plateMaps() {
   noise(64, 64, 21);
   noise(16, 16, 15);
   noise(4, 8, 17);
-  noise(1, 32, 13);
+  if (hyperion) noise(8, 128, 19);
+  noise(1, 32, hyperion ? 9 : 13);
 
   const colour = new Uint8Array(area * 4);
   const normal = new Uint8Array(area * 4);
   const finish = new Uint8Array(area * 4);
   // A unit of relief is 45 mm. Each central difference spans two texels.
   const slope = .045 * size / 2;
+  const grain = hyperion ? .72 : 1;
   const byte = v => Math.max(0, Math.min(255, Math.round(v)));
   for (let i = 0; i < area; i++) {
     const x = i % size, y = Math.floor(i / size);
     const du = relief[at(x-1,y)] - relief[at(x+1,y)];
     const dv = relief[at(x,y-1)] - relief[at(x,y+1)];
-    const grit = rand() - .5;
+    const grit = (rand() - .5) * grain;
     // Polish exposed ridges, leaving the recessed gasket dark and matte.
     const wear = Math.max(0, relief[i]) * (Math.abs(du) + Math.abs(dv)) * rand();
     const c = byte(paint[i] + grit * 19 + wear * 62);
     const r = Math.max(102, byte(rough[i] - wear * 85 - grit * 12));
     const nx = du * slope / spanU + grit * .085;
-    const ny = dv * slope / spanV + (rand() - .5) * .065;
+    const ny = dv * slope / spanV + (rand() - .5) * .065 * grain;
     const k = 127.5 / Math.hypot(nx, ny, 1);
     const j = i * 4;
     colour[j] = colour[j+1] = colour[j+2] = c;
@@ -177,7 +251,8 @@ export function plateUV(geometry, width = spanU, height = spanV) {
     a.fromBufferAttribute(p, i);
     const n = b.fromBufferAttribute(p, i+1).sub(a).cross(c.fromBufferAttribute(p, i+2).sub(a));
     const end = Math.abs(n.z) > Math.max(Math.abs(n.x), Math.abs(n.y));
-    const side = Math.abs(n.x) > Math.abs(n.y);
+    // Keep rounded vertices on the 45° nacelle faces in a single UV chart.
+    const side = Math.abs(n.x) > Math.abs(n.y) * (width === spanU ? 1.001 : 1);
     const flip = Math.sign(end ? n.z : side ? n.x : -n.y);
     for (let j = i; j < i + 3; j++) {
       const u = !end && side ? p.getY(j) : p.getX(j);
@@ -187,7 +262,13 @@ export function plateUV(geometry, width = spanU, height = spanV) {
   geometry.setAttribute('uv', uv);
 }
 
-export function surfaceTextures({colour, normal, finish, size} = plateMaps()) {
+export function hyperionTextures() {
+  return surfaceTextures(plateMaps());
+}
+
+// Precursor models use the original straight courses. Keep their default
+// finish separate from the maps baked into Hyperion's GLB.
+export function surfaceTextures({colour, normal, finish, size} = plateMaps('precursor')) {
   function texture(data) {
     const t = new T.DataTexture(data, size, size);
     t.wrapS = t.wrapT = T.RepeatWrapping;

@@ -20,6 +20,12 @@ try {
     await p.screenshot({path: output(name)});
   }
 
+  for (const name of ['ports-night', 'stern-coast', 'nacelle']) {
+    await p.goto(pathToFileURL(join(import.meta.dirname, 'index.html')).href + '#' + name);
+    await afterPaint();
+    await p.screenshot({path: output(name)});
+  }
+
   await p.locator('[data-view=exterior]').click();
   await p.locator('[data-view=shoulders]').click();
   await p.locator('#brakes').click();

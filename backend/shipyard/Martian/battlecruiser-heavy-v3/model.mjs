@@ -1,7 +1,8 @@
 import * as T from 'three';
+import { addExterior } from './exterior.mjs';
 import { finishMount, pdcTexture } from './pdcFinish.mjs';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { plated, plateUV, surfaceTextures } from './armour.mjs';
+import { plated, plateUV, surfaceTextures, hyperionTextures } from './armour.mjs';
 import { fluted, fluteUV, railMaps } from './railSurface.mjs';
 
 // Share one map set per finish across both batteries. During GLB export
@@ -29,7 +30,7 @@ function surfaceFinishes(plates) {
 }
 
 export function finishInspector(parts) {
-  const prepare = surfaceFinishes(surfaceTextures());
+  const prepare = surfaceFinishes(hyperionTextures());
   for (const part of parts) {
     // Preserve the inspector's clipping, selection and evidence colours.
     const {maps, machined} = prepare(part, part.copies[0].mesh.geometry, part.colour);
@@ -56,6 +57,8 @@ export function makeHull(data, textures = {}) {
     groups.set(key, group);
   }
   for (const p of data.parts) {
+    // The visual model replaces the coarse docking lights with individual lenses.
+    if (p.key === 'hull-lights') continue;
     const raw = new T.BufferGeometry();
     raw.setAttribute('position', new T.Float32BufferAttribute(p.v, 3));
     raw.setIndex(p.f);
@@ -85,6 +88,8 @@ export function makeHull(data, textures = {}) {
       groups.get(p.group).add(mesh);
     });
   }
+  // Some inspections build only a subset of the ship (e.g. the PDC mounts).
+  if (data.parts.some(p => p.key === 'tower')) addExterior(root);
   // glTF is y-up. Keep the local body coordinates in metres while standing the ship on its engines.
   root.rotation.x = -Math.PI / 2;
   return root;
