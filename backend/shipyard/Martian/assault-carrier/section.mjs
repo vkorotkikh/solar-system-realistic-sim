@@ -20,3 +20,8 @@ export const podT = (podSlot.t0 + podSlot.t1) / 2;
 // The optical halo and the modeled lens meet at the outer glass.
 export const podGuide = { t: podT + 3.75, depth: .06 };
 export const bowBeacon = { x: 16.2, y: 14.5, z: 189.82 };
+
+// Local +Y points out of the sloped armor. The two shoulder bearings
+// share this frame with the point defenses and the sensor heads.
+export const flankTilt = side => side * (angle - Math.PI / 2);
+export const railgunSeat = { t: 20.1, depth: 13.5, z: 69 };

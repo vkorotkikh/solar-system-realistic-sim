@@ -62,11 +62,15 @@ returns to the carrier. Use **Reset orbit** to start again with three boats.
 
 ![Scirocco burning at 0.38 g above Mars in the flight simulator](views/flight.jpg)
 
-The simulation uses a fictional 200 m ship, 68.6 m wide and 69.9 m high with its craft docked.
+The simulation uses a fictional 200 m ship, 71.8 m wide and 69.9 m high with its craft docked.
+Both railgun bearings sit square to the sloping upper flanks, with the barrels parallel to the spine.
 [layout.json](layout.json) defines the stations used by the viewer and flight model.
 Distances are in metres from the stern, with +Z toward the bow, +X starboard and +Y dorsal.
 The [flight GLB](scirocco.glb) rotates the bow to +Y for the renderer.
 Flight loads the interior on boarding. The inspector builds it on the first interior view.
+
+In flight, use **W/S** for pitch, **A/D** for yaw and **Q/E** for roll.
+Watch the angled bow outlets and drive housings as the steering jets start and brake each turn.
 
 | Component | Modeled load or rating |
 | --- | --- |

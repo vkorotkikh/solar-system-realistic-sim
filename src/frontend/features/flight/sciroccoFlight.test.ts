@@ -28,20 +28,22 @@ it('loads the carrier with crew and marines on their own decks and no additional
   // Mean troop deck at 108 m, ship's company at 152 m.
   expect(firstMoment / 48_000).toBeCloseTo((384 * 108 + 96 * 152) / 480 + 1, 7);
   const rollMoment = boarded.inertia.elements[8] - empty.inertia.elements[8];
-  expect(rollMoment / 48_000).toBeCloseTo((40 ** 2 + 29 ** 2) / 12, 3);
+  // Boarding moves the roll axis from the dry centre toward the centreline.
+  const offset = empty.mass / boarded.mass * (empty.com.x ** 2 + empty.com.y ** 2);
+  expect(rollMoment / 48_000).toBeCloseTo((40 ** 2 + 29 ** 2) / 12 + offset, 7);
 });
 
-it('balances the dry carrier with six pairs of pods recessed along the flank normals', () => {
-  // Independent two-point Gauss quadrature per box axis, with each 10 × 6 × 6 m
-  // pod extending 10 m inward from its hatch and weighing 40 t.
+it('balances the dry carrier with outboard railguns and six pairs of recessed pods', () => {
+  // Independent two-point Gauss quadrature per box axis. Each 500 t battery
+  // sits at (±30.6885, 20.2108, 72) m. Each 40 t pod extends 10 m inward.
   const { dryComM: [x, y, z], dryInertiaKgM2: tensor } = scirocco;
   expect(x).toBe(0);
-  expect(y).toBeCloseTo(.015722696, 8);
+  expect(y).toBeCloseTo(.023830480, 8);
   expect(z).toBeCloseTo(86.735384615, 8);
   const expected = [
-    [85_495_087_382, 0, 0],
-    [0, 86_404_272_081, 597_721_310],
-    [0, 597_721_310, 9_963_709_737],
+    [85_503_555_577, 0, 0],
+    [0, 86_505_054_563, 600_827_564],
+    [0, 600_827_564, 10_072_960_414],
   ];
   tensor.forEach((row, i) => row.forEach((value, j) => expect(value).toBeCloseTo(expected[i][j], 0)));
 });

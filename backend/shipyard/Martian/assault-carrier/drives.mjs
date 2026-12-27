@@ -1,5 +1,6 @@
 import { Group, LatheGeometry, Matrix4, Mesh, Vector2, Vector3 } from 'three';
 import { block, loft, drum, material } from '../battlecruiser-precursor/forms.mjs';
+import { aftJet } from './jetLayout.mjs';
 import { pointDefense } from './battery.mjs';
 import layout from './layout.json' with { type: 'json' };
 
@@ -67,9 +68,9 @@ function steeringJets(pod) {
       [13.06,10.33,side*3.95,.66,1.04,.26], [13.45,10.33,side*3.95,.89,1.36,.36],
       [18.55,10.33,side*3.95,.89,1.36,.36], [18.94,10.33,side*3.95,.66,1.04,.26],
     ]);
-    for (const z of [14.35,16,17.65]) {
-      drum(pod,'edge', 10.5,side*5.38,z, .62,.48,12).rotation.x = -Math.PI / 2;
-      drum(pod,'black', 10.5,side*5.56,z, .49,.2,12).rotation.x = -Math.PI / 2;
+    for (const z of aftJet.stations) {
+      drum(pod,'edge', aftJet.axis,side*5.38,z, .62,.48,12).rotation.x = -Math.PI / 2;
+      drum(pod,'black', aftJet.axis,side*(aftJet.lip-.1),z, aftJet.radius,.2,12).rotation.x = -Math.PI / 2;
     }
     block(pod,'oxide', 11.23,side*4,16, .1,.62,4.81);
   }
@@ -190,7 +191,7 @@ export function addDrives(ship) {
   // Tuck the outer flats behind the forward chines. Keep the 7 m bell,
   // gun and coupling at full size so the exhaust and mount stay clear.
   const jacket = new Group();
-  const scale = layout.driveCaseRadiusM / 10.5;
+  const scale = layout.driveCaseRadiusM / aftJet.axis;
   jacket.scale.set(scale, scale, 1);
   pod.add(jacket);
   casing(jacket);

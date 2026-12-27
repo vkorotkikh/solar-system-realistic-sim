@@ -32,7 +32,7 @@ export const exteriorViews = {
   shoulders: {
     dir: [-.16, .68, 1], at: [0, 19, 76], w: 85, h: 43,
     title: 'Shoulder railguns',
-    note: 'Both railguns tilt outboard on either side of the command spine.',
+    note: 'The bearings follow the slope of the upper hull. Both barrels point along the spine.',
   },
   bow: {
     dir: [0, 0, 1], at: [0, -2, 155], w: 85, h: 83,

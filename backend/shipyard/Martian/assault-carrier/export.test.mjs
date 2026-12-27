@@ -17,6 +17,14 @@ function compare(actual, expected, label) {
   assert.ok(actual.every((v, i) => Math.abs(v - expected[i]) < 1e-4), label);
 }
 
+// Measure from the chine independently of the mounted assemblies.
+function flank(sign) {
+  const up = new Vector3(-sign * 14.5, 21, 0).normalize();
+  const out = new Vector3(sign * 21, 14.5, 0).normalize();
+  const at = (t, depth, z) => new Vector3(sign * 31, -4, z).addScaledVector(up, t).addScaledVector(out, depth);
+  return { out, at };
+}
+
 test('Scirocco exports the 200 m hull bow up with each assembly in place', async () => {
   const bytes = readFileSync(new URL('./scirocco.glb', import.meta.url));
   const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
@@ -89,6 +97,44 @@ test('the bow view shows high shoulders and a launcher recess narrowing toward t
   }
 });
 
+test('both railgun bearings sit flat against the sloped shoulders and the rails point forward', () => {
+  const armor = ship.getObjectByName('Armored troop hull');
+  const normal = hit => hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+  for (const [side, sign] of [['Port', -1], ['Starboard', 1]]) {
+    const gun = ship.getObjectByName(side + ' railgun');
+    const { out, at } = flank(sign);
+    compare(gun.position.toArray(), at(20.1, 13.5, 69).toArray(), side + ' seat');
+    const box = bounds(gun);
+    assert.ok(box.max.y <= 26.2 && Math.max(-box.min.x, box.max.x) <= 36, side + ' turret envelope');
+    compare(new Vector3(0, 1, 0).transformDirection(gun.matrixWorld).toArray(),
+      out.toArray(), side + ' bearing axis');
+    compare(gun.getWorldDirection(new Vector3()).toArray(), [0, 0, 1], side + ' firing axis');
+
+    // Probe the two mating surfaces at four points around the race. A gun
+    // pivot alone can touch the shoulder while the edge of its base floats.
+    for (const [x, z] of [[-4, 0], [4, 0], [0, -4], [0, 4]]) {
+      const probe = y => gun.localToWorld(new Vector3(x, y, z));
+      const [seat] = new Raycaster(probe(10), out.clone().negate()).intersectObject(armor);
+      const [race] = new Raycaster(probe(-2), out).intersectObject(gun);
+      const label = side + ' bearing at ' + [x, z];
+      assert.ok(seat && race, label);
+      assert.ok(normal(seat).dot(out) > .9999 && normal(race).dot(out) < -.9999, label);
+      const inset = seat.point.sub(race.point).dot(out);
+      assert.ok(inset >= -1e-4 && inset <= .4, label + ' inset ' + inset);
+    }
+
+    // Sight down the channel from the bow. Both rails end at station 90,
+    // with an uninterrupted gap back to the mantlet.
+    for (const offset of [-.5, 0, .5]) {
+      const { x, y } = gun.localToWorld(new Vector3(0, 2.14 + offset, 0));
+      const [hit] = ray([x, y, 210], [0, 0, -1]).intersectObject(ship);
+      assert.equal(hit?.object.parent.name, gun.name);
+      if (offset === 0) assert.ok(hit.point.z < 79, side + ' clear channel');
+      else assert.ok(Math.abs(hit.point.z - 90) < 1e-4, side + ' muzzle');
+    }
+  }
+});
+
 test('four open drive bells meet the stern plane on the flight axes', () => {
   assert.equal(layout.nozzles.length, 4);
   layout.nozzles.forEach(([x, y], i) => {
@@ -106,12 +152,9 @@ test('six recessed pods on each flank meet the boarding locks normal to the slop
   const armor = ship.getObjectByName('Armored troop hull');
   for (const [side, sign] of [['Port', -1], ['Starboard', 1]]) {
     const bank = ship.getObjectByName(side + ' breaching pods');
-    // Measure from the chine, independently of the pod group's placement.
-    const up = new Vector3(-sign * 14.5, 21, 0).normalize();
-    const out = new Vector3(sign * 21, 14.5, 0).normalize();
+    const { out, at } = flank(sign);
     const toArmor = 20, toFloor = toArmor + 1.45;
-    const across = (z, offset = 0) => new Raycaster(new Vector3(sign * 31, -4, z)
-      .addScaledVector(up, 5.5 + offset).addScaledVector(out, toArmor), out.clone().negate());
+    const across = (z, offset = 0) => new Raycaster(at(5.5 + offset, toArmor, z), out.clone().negate());
     const facesOut = hit => hit.face.normal.clone().transformDirection(hit.object.matrixWorld).dot(out) > .9999;
     for (const [i, z] of layout.podStations.entries()) {
       const label = side + ' at ' + z;

@@ -1,68 +1,72 @@
 import { Group } from 'three';
 import { block, drum, loft } from '../battlecruiser-precursor/forms.mjs';
 import { shell, stencil, strip } from './panels.mjs';
-import { flankPoint, shoulder } from './section.mjs';
+import { flankPoint, flankTilt, railgunSeat } from './section.mjs';
 
-export const railgunSeat = { x: 26, y: 14.1, z: 69, angle: .55 };
+// The socket and its gun share a frame. Local Y is the outward normal to
+// the armor and local Z is the bore axis. The bearing sits at Y = 0.
+export function placeBearing(group, side) {
+  const { t, depth, z } = railgunSeat;
+  group.position.set(...flankPoint(side, t, depth), z);
+  group.rotation.z = flankTilt(side);
+}
 
 export function addShoulders(hull, side) {
-  // Start just inside the sloping flank. The outer panel rises outboard
-  // to the edge of the bearing, then the gun itself completes the silhouette.
-  const { x, y, z, angle } = railgunSeat;
-  const rim = u => [x + u*Math.cos(angle), y - u*Math.sin(angle)];
-  const foot = flankPoint(1,10.85,-.5);
-  const tip = rim(5.1);
-  const crown = [shoulder.x-.45, shoulder.y-.6];
-  const seat = [foot, tip, rim(-5.1), crown];
-  function ring(station, profile) {
-    return profile.map(([u,v]) => [side*u,v,station]);
-  }
-  const rings = [
-    ring(50, [[19.2,3.9],[22,7.8],[17.2,13],[13.5,12.9]]),
-    ring(z-10, seat),
-    ring(z+9, seat),
-    ring(84.5, [foot,[26,7.4],[18.7,16.2],crown]),
+  const arm = new Group();
+  placeBearing(arm, side);
+  hull.add(arm);
+
+  // Spread the load along the sloping hull. Taper the armor at both ends
+  // of the ship, leaving a full-width flat beneath the rotating race.
+  const root = -railgunSeat.depth - .55;
+  const heel = 8.4, crown = -10.25, half = 5.4;
+  const ring = (z, h, w, foot = heel, neck = crown) => [
+    [side*foot,root,z], [side*w,h,z], [-side*w,h,z], [side*neck,root,z],
   ];
-  shell(hull, rings, ['plate','slate','plate','slate'], .16, side < 0);
-  const cap = (paint, [a,b,c,d], depth) => {
-    const face = side < 0 ? [a,d,c,b] : [a,b,c,d];
-    strip(hull,paint,...face,[0,0,depth]);
-  };
-  cap('steel', rings[0].toReversed(), -.16);
-  cap('slate', rings.at(-1), .16);
-
-  // Keep the registration and cooling vanes flush with the outboard face.
-  const panel = new Group();
-  hull.add(panel);
-  panel.position.set(side*(foot[0]+tip[0])/2,(foot[1]+tip[1])/2,z);
-  panel.rotation.z = -side*Math.atan2(tip[0]-foot[0],tip[1]-foot[1]);
-  block(panel,'slate',side*.06,.2,0,.2,7.6,17.6);
-  block(panel,'plate',side*.18,.2,0,.18,7.2,17.2);
-  block(panel,'oxide',side*.29,.2,-5,.1,7.2,2.2);
-  stencil(panel,'32',3.94,side*.31,.2,1.3,side);
-  for (const station of [-7.3,7.3]) {
-    block(panel,'black',side*.3,.2,station,.14,6.2,1.42);
-    for (let i=-4; i<=4; i++) block(panel,'steel',side*.4,.2+i*.66,station,.17,.36,1.27);
+  const rings = [
+    ring(-19,-4.8,3.6,6.8,-8), ring(-16,-2,4.55), ring(-10,0,half),
+    ring(9,0,half), ring(12,-1.3,4.9), ring(15.5,-5,3.65,7.3,-9),
+  ];
+  shell(arm, rings, ['plate','slate','steel','slate'], .32, side < 0);
+  for (const end of [-1,1]) {
+    const face = end < 0 ? rings[0] : rings.at(-1);
+    strip(arm,'slate',...(end*side > 0 ? face : face.toReversed()),[0,0,end*.32]);
   }
 
-  // Carry the feed lines up the inner slope from the spine to the gun.
-  const tray = new Group();
-  hull.add(tray);
-  tray.position.set(side*19.95,16.34,0);
-  tray.rotation.z = side*Math.atan2(4,7);
-  loft(tray,'slate',[
-    [55,-side,-.7,1.6,.68,.45], [59,-side*.4,.49,2.55,1.02,.5],
-    [78,-side*.4,.49,2.55,1.02,.5], [82,-side*.7,-.33,2.2,.74,.48],
-  ]);
-  loft(tray,'steel',[
-    [56,side*1.45,.2,.46,.73,.26], [60,side*3.42,.54,1.56,1.78,.45],
-    [61.5,side*3.42,.54,1.56,1.78,.45], [64,side*2.6,1.38,.74,.94,.33],
-    [74,side*2.6,1.38,.74,.94,.33], [76.5,side*3.42,.54,1.56,1.78,.45],
-    [78,side*3.42,.54,1.56,1.78,.45], [81,side*1.65,.4,.48,.82,.26],
-  ]);
-  for (const u of [-1.65,-.23,1.19]) {
-    drum(tray,'steel',side*u,1.84,z,.53,22,12);
-    for (const station of [59,63,73,79]) drum(tray,'edge',side*u,1.84,station,.66,.53,12);
+  // Reinforced end plates face the drive cluster, with a dark gasket
+  // surrounding the smaller armored access hatch.
+  loft(arm,'steel',[[-19.5,0,-8.9,3.76,3.94,1.26],[-18.96,0,-8.9,4,4.18,1.42]]);
+  loft(arm,'black',[[-19.62,0,-8.9,3.22,3.44,1.11],[-19.4,0,-8.9,3.22,3.44,1.11]]);
+  loft(arm,'plate',[[-19.9,0,-8.9,2.35,2.53,.9],[-19.6,0,-8.9,2.61,2.81,1]]);
+  for (const u of [-1,1]) {
+    block(arm,'edge',u*2.7,-8.9,-19.65,.32,2.8,.2);
+    drum(arm,'steel',u*2.4,-6.8,15.61,.42,.34,8);
+    drum(arm,'black',u*2.4,-6.8,15.79,.28,.12,8);
   }
-  for (const station of [60,76]) block(tray,'oxide',-side*.23,2.44,station,4.8,.42,1);
+
+  // Place the number on the lower cheek and a recessed feed tray on top.
+  function cheek(base, tip) {
+    const panel = new Group();
+    panel.position.set(side*(base+tip)/2,root/2,0);
+    panel.rotation.z = side*Math.atan2(base-tip,-root);
+    arm.add(panel);
+    return panel;
+  }
+  const lower = cheek(heel,half);
+  block(lower,'slate',side*.035,0,0,.17,10.6,17.5);
+  block(lower,'plate',side*.16,0,0,.16,10.2,17.1);
+  block(lower,'oxide',side*.26,0,-5.65,.08,10.2,2.2);
+  stencil(lower,'32',4.45,side*.28,.2,1.1,side);
+  for (const z of [-7.65,7.15]) {
+    block(lower,'black',side*.3,0,z,.14,7,1.33);
+    for (let i=-4; i<=4; i++) block(lower,'steel',side*.4,i*.74,z,.17,.36,1.2);
+  }
+  const upper = cheek(crown,-half);
+  block(upper,'slate',-side*.045,0,0,.18,7.1,17.8);
+  block(upper,'black',-side*.12,0,0,.1,4.38,15.5);
+  for (const y of [-1.4,0,1.4]) {
+    drum(upper,'steel',-side*.29,y,0,.36,15.5,12);
+    for (const z of [-7,6]) drum(upper,'edge',-side*.29,y,z,.44,.65,12);
+  }
+  for (const z of [-8.1,8.1]) block(upper,'oxide',-side*.23,0,z,.25,7.05,1.32);
 }

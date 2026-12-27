@@ -1,5 +1,6 @@
 import { Group } from 'three';
 import { block, drum } from '../battlecruiser-precursor/forms.mjs';
+import { bevelAngle, bevelCentre, foreJet } from './jetLayout.mjs';
 import { addBow } from './bow.mjs';
 import { addShoulders } from './shoulders.mjs';
 import { addSpine } from './spine.mjs';
@@ -49,8 +50,8 @@ function flanks(hull, side) {
   // The lower trunks lie against the armor all the way from the shoulder
   // to the forward jet bank. Local +Y on both faces points up the slope.
   const bevel = new Group();
-  bevel.position.set(side*(keel.x+chine.x)/2,(keel.y+chine.y)/2,0);
-  bevel.rotation.z = -side*Math.atan2(chine.x-keel.x,chine.y-keel.y);
+  bevel.position.set(side*bevelCentre[0],bevelCentre[1],0);
+  bevel.rotation.z = side*bevelAngle;
   hull.add(bevel);
   block(bevel,'black',.06*side,0,123,.28,6.4,103);
   block(bevel,'slate',.22*side,0,123,.3,5.7,102);
@@ -92,11 +93,11 @@ function flanks(hull, side) {
     block(bevel,'oxide',.06*side,0,z,.21,lowerLength,1.55);
   }
   // Forward reaction jets pair with the outlets at station 16 on the four drives.
-  for (const [bank,t] of [[bevel,0],[upper,12]]) {
-    block(bank,'black',side*.53,t,166,1.16,4.4,5.6);
-    for (const z of [164.35,166,167.65]) {
+  for (const [bank,t] of [[bevel,0],[upper,foreJet.upperT]]) {
+    block(bank,'black',side*.53,t,foreJet.stations[1],1.16,4.4,5.6);
+    for (const z of foreJet.stations) {
       drum(bank,'edge',side*1.08,t,z,.68,.53,12).rotation.y = Math.PI/2;
-      drum(bank,'black',side*1.34,t,z,.5,.2,12).rotation.y = Math.PI/2;
+      drum(bank,'black',side*(foreJet.lip-.1),t,z,foreJet.radius,.2,12).rotation.y = Math.PI/2;
     }
   }
 }

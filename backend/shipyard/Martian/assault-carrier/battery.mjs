@@ -1,12 +1,10 @@
 import { Group } from 'three';
 import { block, drum, loft } from '../battlecruiser-precursor/forms.mjs';
-import { angle as flankAngle, flankPoint, keel } from './section.mjs';
-import { railgunSeat } from './shoulders.mjs';
+import { flankTilt, flankPoint, keel } from './section.mjs';
+import { placeBearing } from './shoulders.mjs';
 import { crownHeight } from './spine.mjs';
 
 const sides = [-1, 1];
-// Rotate a mount's local +Y onto the outward normal of the upper armor.
-const flankTilt = side => side * (flankAngle - Math.PI / 2);
 
 function assembly(ship, name) {
   const part = new Group();
@@ -21,61 +19,53 @@ function race(mount, finish, y, radius, height, top = radius) {
 }
 
 function railgun(gun, side) {
-  // A canted seat on the shoulder carries a single rail clear of the pod rack.
-  const { x, y, z, angle } = railgunSeat;
-  gun.position.set(x * side, y, z);
-  gun.rotation.z = -side * angle;
-  race(gun, 'steel', .12, 5.05, .76, 4.65);
-  race(gun, 'oxide', .53, 4.63, .32);
-  race(gun, 'black', .98, 4.07, .68);
-  race(gun, 'plate', 1.49, 4.2, .55, 4.47);
-
+  placeBearing(gun, side);
+  // A low race and a faceted cap sit on the end of the armor wedge.
+  race(gun, 'steel', .08, 4.9, .46, 4.74);
+  race(gun, 'oxide', .34, 4.72, .18);
+  race(gun, 'black', .57, 4.56, .34);
+  race(gun, 'steel', .81, 4.39, .22, 4.57);
   loft(gun, 'slate', [
-    [-7, 0, 4.6, 3.55, 2, 1], [-5, 0, 5.1, 4.88, 3.6, 1.24],
-    [2, 0, 5.1, 4.88, 3.6, 1.24], [7.1, 0, 5, 3.43, 2.6, .94],
+    [-6.9,0,1.92,3.27,.88,.57], [-5,0,2.03,4.78,1.16,.68],
+    [2.6,0,2.03,4.78,1.16,.68], [6.85,0,1.99,3.46,.96,.61],
   ]);
   loft(gun, 'plate', [
-    [-5.8, 0, 7.43, 3.1, .65, .4], [-4.2, 0, 8.24, 4.13, 1.03, .89],
-    [2, 0, 8.24, 4.13, 1.03, .89], [6.35, 0, 7.65, 2.98, .54, .43],
+    [-6.2,0,2.78,2.21,.27,.23], [-4.4,0,3.1,3.85,.5,.46],
+    [2,0,3.1,3.85,.5,.46], [6.36,0,2.84,2.62,.23,.21],
   ]);
-  block(gun, 'black', 0, 9.27, -1.45, 4.7, .14, 4.75);
+  block(gun, 'black', 0, 3.6, -1.42, 4.68, .11, 4.85);
   for (let i = 0; i < 6; i++) {
-    block(gun, 'steel', 0, 9.4, -3.27 + i * .73, 4.38, .19, .49).rotation.x = -.23;
+    block(gun, 'steel', 0, 3.68, -3.25 + i*.73, 4.26, .14, .43).rotation.x = -.23;
   }
   for (const s of sides) {
-    block(gun, 'oxide', s * 2.88, 9.28, -1.25, .61, .11, 5.58);
-    block(gun, 'plate', s * 4.87, 5, -3.26, .43, 4.24, 3.11);
-    block(gun, 'cream', s * 5.09, 5, -3.93, .06, 3.32, .42);
-    for (let j = 0; j < 4; j++) block(gun, 'slate', s * 5.1, 3.91 + j * .73, -2.67, .08, .35, 1.21);
-    for (const [finish, x, r] of [['black', 4.92, 2.21], ['steel', 5.18, 1.86], ['slate', 5.43, 1.24]]) {
-      drum(gun, finish, s * x, 5.3, .86, r, .34, 12).rotation.y = Math.PI / 2;
+    block(gun, 'oxide', s*2.87, 3.6, -1.17, .44, .08, 5.68);
+    block(gun, 'steel', s*4.75, 2, -2.82, .23, .96, 3.28);
+    block(gun, 'cream', s*4.88, 2, -3.63, .06, .81, .4);
+    for (const [finish, x, r] of [['black',4.8,.93], ['steel',4.94,.76], ['slate',5.07,.47]]) {
+      drum(gun, finish, s*x, 2.04, .86, r, .18, 16).rotation.y = Math.PI/2;
     }
-    block(gun, 'edge', s * 5.61, 5.3, .86, .13, .35, 1.88);
-    for (let j = 0; j < 8; j++) {
-      const a = Math.PI * j / 4;
-      drum(gun, 'edge', s * 5.39, 5.3 + 1.52 * Math.cos(a), .86 + 1.52 * Math.sin(a), .12, .14, 6)
-        .rotation.y = Math.PI / 2;
-    }
+    block(gun, 'edge', s*5.17, 2.04, .86, .08, .16, .73);
     loft(gun, 'plate', [
-      [3.4, s * 4.33, 5.41, .58, 1.74, .38], [6.7, s * 3.42, 5.23, .58, 1.36, .38],
-      [7.35, s * 3.08, 5.18, .45, 1.14, .3],
+      [3.2,s*3.97,2.14,.76,.74,.31], [6.4,s*2.89,2.14,.82,.71,.25],
+      [7.32,s*2.58,2.14,.53,.52,.17],
     ]);
   }
-  loft(gun, 'steel', [[.95, 0, 8.92, 1.24, .45, .28], [3, 0, 9.14, 1.44, .85, .34], [5.7, 0, 8.9, 1.44, .85, .34]]);
-  block(gun, 'black', 0, 8.95, 5.74, 2.44, .92, .18);
-  block(gun, 'lamp', -.37, 8.95, 5.86, 1.09, .22, .1);
-  block(gun, 'hot', .69, 8.95, 5.86, .33, .22, .1);
+  loft(gun, 'steel', [[1,0,3.43,1.22,.36,.26],[4,0,3.48,1.36,.5,.3],[5.7,0,3.27,1.32,.42,.23]]);
+  block(gun, 'black', 0, 3.27, 5.74, 2.41, .64, .16);
+  block(gun, 'lamp', -.37, 3.27, 5.86, 1.09, .18, .1);
+  block(gun, 'hot', .69, 3.27, 5.86, .33, .18, .1);
 
-  // Open the channel all the way back to the dark face of the mantlet.
-  loft(gun, 'black', [[6.98, 0, 5.85, 2.16, 1.95, .6], [8.2, 0, 5.85, 1.8, 1.8, .6]]);
+  // Keep both rails parallel to +Z, with the lower blade clear of the seat.
+  const bore = 2.14;
+  loft(gun, 'black', [[6.74,0,bore,2.22,1.03,.55],[8.2,0,bore,1.72,.93,.46]]);
   for (const s of sides) {
-    const blade = (z, w, h) => [z, 0, 5.85 + s * (.43 + h), w, h, .18];
-    loft(gun, 'steel', [blade(8, 1.57, .65), blade(10.2, 1.18, .46), blade(20.3, 1.18, .46)]);
-    loft(gun, 'oxide', [blade(18.2, 1.26, .52), blade(19.01, 1.26, .52)]);
-    loft(gun, 'plate', [blade(20.2, 1.24, .49), blade(21, 1.12, .42)]);
-    block(gun, 'edge', 0, 5.85 + s * .39, 14.54, 1.82, .11, 12.91);
-    block(gun, 'slate', 0, 5.85 + s * 1.37, 14.1, 1.72, .15, 7.89);
-    for (const x of [-.5, .5]) block(gun, 'plate', x, 5.85 + s * 1.46, 14.1, .23, .09, 7.81);
+    const blade = (z, w, h) => [z, 0, bore + s * (.32 + h), w, h, .12];
+    loft(gun, 'steel', [blade(8,1.48,.36),blade(10.2,1.18,.31),blade(20.3,1.18,.31)]);
+    loft(gun, 'oxide', [blade(18.2,1.26,.36),blade(19.01,1.26,.36)]);
+    loft(gun, 'plate', [blade(20.2,1.24,.34),blade(21,1.12,.31)]);
+    block(gun, 'edge', 0, bore + s*.3, 14.54, 1.82, .07, 12.91);
+    block(gun, 'slate', 0, bore + s*.96, 14.1, 1.72, .1, 7.89);
+    for (const x of [-.5,.5]) block(gun, 'plate', x, bore + s*1.03, 14.1, .23, .08, 7.81);
   }
 }
 

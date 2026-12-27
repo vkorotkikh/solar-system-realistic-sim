@@ -1,6 +1,6 @@
 import hull from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/flight.json';
 import carrier from '../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
-import { angle, flankPoint, podT } from '../../../../backend/shipyard/Martian/assault-carrier/section.mjs';
+import { angle, flankPoint, flankTilt, podT, railgunSeat } from '../../../../backend/shipyard/Martian/assault-carrier/section.mjs';
 export { kite } from './kiteVehicle';
 
 export type FlightVehicle = Omit<typeof hull, 'hangar' | 'corvette' | 'decks' | 'rcs' | 'brakes' | 'crew'> & {
@@ -104,7 +104,10 @@ export function carrierStructure(released: readonly boolean[] = []) {
     [3_600, 0, 0, carrier.tankAftM + carrier.tankLengthM / 2, 48, 38, 32], // armour and empty tankage
     [7_620, 0, 1, 124, 54, 46, 76], // pressure hull and dorsal equipment
     [3_400, 0, 0, 178, 46, 38, 32], // command section and bow
-    ...[-1, 1].map(side => [500, side * 29, 20, 72, 10, 10, 20]), // shoulder batteries
+    // The forward rails shift each battery's estimated centre 3 m ahead of its bearing.
+    ...[-1, 1].map(side => [
+      500, ...flankPoint(side, railgunSeat.t, railgunSeat.depth), railgunSeat.z + 3, 10, 10, 20, flankTilt(side),
+    ]),
     ...DROPSHIP_STATIONS.filter((_, i) => !released[i])
       .map(z => [DROPSHIP_MASS_KG / 1_000, 0, DROPSHIP_BERTH_Y_M, z, ...DROPSHIP_SIZE_M]),
     ...carrier.podStations.flatMap(z => [-1, 1].map(side => [
@@ -113,7 +116,7 @@ export function carrierStructure(released: readonly boolean[] = []) {
   ];
   const tonnes = boxes.reduce((sum, [mass]) => sum + mass, 0);
   const dryComM = [1, 2, 3].map(axis => boxes.reduce((sum, box) => sum + box[0] * box[axis], 0) / tonnes);
-  // Port/starboard symmetry cancels xy and xz, including the mirrored pod rotations.
+  // Port/starboard symmetry cancels xy and xz, including mirrored batteries and pods.
   let xx = 0, yy = 0, zz = 0, yz = 0;
   for (const [mass, x, y, z, width, height, length, roll = 0] of boxes) {
     const kg = mass * 1_000;
