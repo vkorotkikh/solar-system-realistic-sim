@@ -82,6 +82,11 @@ test('the satellite panel reads out the forces, follows a 3D model and hands the
   await expect(page.locator('#satellite-open-hull')).toBeDisabled();
   await expect(page.locator('#satellite-open-hull-note')).toHaveText('This model is not built down to what is inside its hull.');
 
+  // The station has one look for now, the one built from its parts, so there is nothing to choose yet.
+  await expect(page.locator('#satellite-look')).toBeDisabled();
+  await expect(page.locator('#satellite-look option')).toHaveText(['Built from parts']);
+  await expect(page.locator('#satellite-look-help')).toHaveText('This spacecraft has one look: the model built from parts.');
+
   // The geostationary belt: no air at all.
   await page.locator('#satellite-select').selectOption({ label: 'GOES-16 (fallback)' });
   await expect(page.locator('#satellite-owner')).toHaveText('Owner: NOAA, with NASA (United States) · civil government · GOES-R series');

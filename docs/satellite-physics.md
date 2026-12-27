@@ -355,6 +355,21 @@ arms' collars and cameras, hoses, coolant lines, guide wires and the
 radiators' scissor beams. Mass, inertia and areas always come from the full
 model. The panel's **Drawn as** row says which level is on screen.
 
+**Looks.** A model can be drawn from something other than its parts. The
+panel's **Look** list holds the ways a spacecraft can be drawn, the model
+built from parts first; the choice is kept in the browser
+([`models/spacecraftLooks.ts`](../src/frontend/features/satellites/models/spacecraftLooks.ts)).
+Every spacecraft has that one look for now, so the list is off. A second look
+is a glTF file in the body frame, in metres, with a node at each joint and a
+table that says which drive turns which node
+([`models/importedMesh.ts`](../src/frontend/features/satellites/models/importedMesh.ts)).
+It changes the drawing alone: mass, inertia, areas, hardware and every joint
+angle come from the model built from parts in either look, and a test flies
+the station under both and compares its attitude, momentum and joint angles to
+the last bit. The model built from parts is drawn while a file loads, if it
+cannot be used, and while arrays that the file has no joints for are part way
+out. The plain stand-in is the same for every look.
+
 **Radiators behind the truss.** A radiator held edge-on to the Sun has two
 answers half a turn apart. The drive takes the one within a quarter turn of
 the radiator's rest position, and within 20° of a quarter turn it rewinds

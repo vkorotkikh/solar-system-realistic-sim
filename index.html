@@ -397,6 +397,13 @@
               <p class="control-help" id="satellite-size-help">A satellite is drawn as a dot until its model would cover a few pixels. Following one uses true scale and a forward clock.</p>
             </div>
             <div class="field-stack">
+              <label for="satellite-look">Look</label>
+              <select id="satellite-look" aria-describedby="satellite-look-help" disabled>
+                <option value="parts" selected>Built from parts</option>
+              </select>
+              <p class="control-help" id="satellite-look-help">Changes only what is drawn. The physics always takes the model built from parts.</p>
+            </div>
+            <div class="field-stack">
               <label for="satellite-orbit-model">Orbits</label>
               <select id="satellite-orbit-model" aria-describedby="satellite-orbit-help" disabled>
                 <option value="catalogue" selected>Catalogue orbits · held in place</option>

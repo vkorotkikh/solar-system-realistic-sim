@@ -10,15 +10,17 @@ import { elementsAfterDeltaV } from './control/maneuver';
 import { governmentProgramFor, ownerLine } from './fleet/governmentPrograms';
 import { MIR_ID, mirOrbitAt } from './mirOrbit';
 import { everyPart } from './models/assembly';
+import { LookChoices } from './models/spacecraftLooks';
 import { envelopeM, spacecraftProperties, type SpacecraftModel } from './models/spacecraftModel';
 import { SPACE_WEATHER_HIGH, SPACE_WEATHER_LOW, SPACE_WEATHER_MODERATE, type SpaceWeather } from './physics/atmosphere';
 import type { Vec3 } from './physics/vec';
 import { canDeploy, controlReadout } from './satelliteControlReadout';
 import { SatelliteDriftEngine } from './satelliteDrift';
-import { createSatelliteModelLayer, type DrawnDetail, type SatelliteModelLayer } from './satelliteModelLayer';
+import { createSatelliteModelLayer, type DrawnDetail, type LookShown, type SatelliteModelLayer } from './satelliteModelLayer';
 import {
   formatAcceleration, formatAxisRate, observedAxisRateKmPerDay, SatelliteTelemetryModel
 } from './satelliteTelemetry';
+import { savedLooks, saveLooks } from './savedLooks';
 
 type Options = {
   state: SimulationState;
@@ -82,6 +84,7 @@ export function createSatelliteController(options: Options) {
   const orbitModel = element<HTMLSelectElement>('satellite-orbit-model');
   const activity = element<HTMLSelectElement>('satellite-activity');
   const size = element<HTMLSelectElement>('satellite-model-size');
+  const look = element<HTMLSelectElement>('satellite-look');
   const showMir = element<HTMLInputElement>('satellite-show-mir');
   const showAll = element<HTMLInputElement>('satellite-show-all');
   const openHull = element<HTMLInputElement>('satellite-open-hull');
@@ -95,6 +98,8 @@ export function createSatelliteController(options: Options) {
   const readout = element('satellite-readout');
   const welcome = message.textContent ?? '';
 
+  /** What each model is drawn from. The files behind the looks outlive a layer. */
+  const looks = new LookChoices(savedLooks());
   let system: OrbitalSatelliteSystem | null = null;
   let layer: SatelliteModelLayer | null = null;
   let engine: SatelliteDriftEngine | null = null;
@@ -468,6 +473,38 @@ export function createSatelliteController(options: Options) {
     fine: 'The full model with its fine detail'
   };
 
+  /** What the panel says under the look, by what is on screen. */
+  const LOOK_HELP: Record<LookShown, (name: string) => string> = {
+    'as-chosen': () => 'Changes only what is drawn. The physics always takes the model built from parts.',
+    loading: (name) => `${name} is loading. Until it is ready the model built from parts is drawn.`,
+    failed: (name) => `${name} could not be loaded, so the model built from parts is drawn. To try again, choose Built from parts and then ${name}.`,
+    'part-deployed': (name) => `${name} cannot show arrays part way out, so the model built from parts is drawn until they are fully out.`
+  };
+  /** The model whose looks the list holds. */
+  let looksListed = '';
+
+  /** The looks the selected model can be drawn in, and why the chosen one is not on screen if it is not. */
+  function describeLook(models: SatelliteModelLayer, model: SpacecraftModel) {
+    const all = looks.looks(model.id);
+    if (looksListed !== model.id) {
+      looksListed = model.id;
+      look.replaceChildren(...all.map(({ id, name }) => new Option(name, id)));
+    }
+    const chosen = looks.lookOf(model.id);
+    if (look.value !== chosen.id) look.value = chosen.id;
+    look.disabled = all.length < 2;
+    text('satellite-look-help', all.length < 2 ? 'This spacecraft has one look: the model built from parts.'
+      : LOOK_HELP[models.lookShownOf(selected) ?? 'as-chosen'](chosen.name));
+  }
+
+  /** The look on screen, named only for a model that has more than one. */
+  function lookOnScreen(models: SatelliteModelLayer, model: SpacecraftModel): string {
+    const [parts, ...others] = looks.looks(model.id);
+    const shown = models.lookShownOf(selected);
+    if (!others.length || !shown) return '';
+    return ` · ${shown === 'as-chosen' ? looks.lookOf(model.id).name : parts.name}`;
+  }
+
   /** The size of the model as its drives stand now, how it is being drawn, and whether its hull can be opened. */
   function describeDrawing(models: SatelliteModelLayer, model: SpacecraftModel) {
     const states = models.driveStatesOf(selected);
@@ -476,7 +513,7 @@ export function createSatelliteController(options: Options) {
     text('satellite-size', `${metres(x)} × ${metres(y)} × ${metres(z)} m along its own x, y and z`
       + (states?.length ? ', as its arrays stand now' : ''));
     const detail = models.detailOf(selected);
-    text('satellite-detail', detail ? DRAWN_AS[detail] : 'A dot: too small on screen for its model');
+    text('satellite-detail', detail ? DRAWN_AS[detail] + lookOnScreen(models, model) : 'A dot: too small on screen for its model');
     let skinned = hasSkin.get(model);
     if (skinned === undefined) {
       skinned = everyPart(model).some((part) => part.skin);
@@ -501,6 +538,7 @@ export function createSatelliteController(options: Options) {
     const model = models.modelOf(selected);
     describeModel(model, record, jd);
     describeDrawing(models, model);
+    describeLook(models, model);
     if (decayed.has(selected)) {
       for (const id of ['altitude', 'speed', 'period', 'apsides', 'inclination', 'light', 'density', 'decay']) text('satellite-' + id, 'Re-entered');
       return;
@@ -549,6 +587,7 @@ export function createSatelliteController(options: Options) {
     releaseButton.disabled = followed < 0;
     followButton.setAttribute('aria-pressed', String(followed >= 0));
     if (!ready) {
+      look.disabled = true;
       readout.hidden = true;
       say(welcome);
     }
@@ -560,7 +599,7 @@ export function createSatelliteController(options: Options) {
     if (next === system) return;
     release();
     layer?.dispose();
-    layer = next ? createSatelliteModelLayer(next) : null;
+    layer = next ? createSatelliteModelLayer(next, looks) : null;
     if (layer) layer.sizeFactor = Number(size.value) || 1;
     engine = null;
     catalogue = null;
@@ -641,6 +680,13 @@ export function createSatelliteController(options: Options) {
     if (layer) layer.sizeFactor = Number(size.value) || 1;
     if (followed >= 0) framePending = true;
   }, { signal });
+  look.addEventListener('change', () => {
+    const model = layer && selected >= 0 ? layer.modelOf(selected) : null;
+    if (!model) return;
+    looks.choose(model.id, look.value);
+    saveLooks(looks.choices());
+    lastReadoutMs = Number.NEGATIVE_INFINITY;
+  }, { signal });
   sync();
 
   return {
@@ -691,6 +737,7 @@ export function createSatelliteController(options: Options) {
       catalogue = null;
       layer?.dispose();
       layer = null;
+      looks.dispose();
       system = null;
     }
   };
