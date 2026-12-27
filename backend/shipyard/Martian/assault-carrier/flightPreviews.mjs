@@ -55,14 +55,21 @@ try {
   await flight('reset').click();
   await flight('rate').selectOption('1');
   await page.evaluate(() => {
-    for (let i = 0; i < 5; i++) for (const key of 'aw') document.querySelector('[data-steer='+key+']').click();
+    for (let i = 0; i < 4; i++) document.querySelector('[data-steer=w]').click();
   });
   await page.waitForFunction(() => {
     if (!document.querySelector('#flight-rcs-force').textContent.includes('MN')) return false;
     document.querySelector('#flight-pause').click();
     return true;
   });
+  await flight('telemetry').click();
+  await expect(flight('rcs-power')).toHaveText('32 TW');
+  await expect(flight('rcs')).toHaveText('6.25 g/s');
+  await flight('rcs-power').evaluate(el => el.scrollIntoView({block:'center'}));
+  await page.mouse.move(1040,490);
+  await page.mouse.wheel(0,-420);
   await capture('turn');
+  await flight('telemetry').click();
   await flight('pause').click();
   await flight('reset').click();
   await flight('carrier-bay').click();

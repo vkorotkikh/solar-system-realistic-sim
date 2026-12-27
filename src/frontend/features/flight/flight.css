@@ -11,6 +11,11 @@
 #flight-telemetry { width:100%; justify-content:space-between; }
 #flight-telemetry::after { content:'+'; }
 #flight-telemetry[aria-expanded=true]::after { content:'−'; }
+#flight-diagnostics strong {
+  display: block; border-top: 1px solid var(--color-line); padding-top: 12px;
+  color: var(--color-cyan); letter-spacing: .04em;
+}
+#flight-diagnostics .control-help { margin: 8px 0 0; }
 #flight-steer .control-help { margin-top: 8px; }
 #flight-steer .flight-buttons, .flight-cameras { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 5px; }
 .flight-cameras .button, #flight-steer .button { min-width: 0; padding: 6px 2px; font-size: .78rem; }
