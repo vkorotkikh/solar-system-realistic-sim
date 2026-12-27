@@ -103,7 +103,12 @@ test('both railgun bearings sit flat against the sloped shoulders and the rails 
   for (const [side, sign] of [['Port', -1], ['Starboard', 1]]) {
     const gun = ship.getObjectByName(side + ' railgun');
     const { out, at } = flank(sign);
-    compare(gun.position.toArray(), at(20.1, 13.5, 69).toArray(), side + ' seat');
+    compare(gun.position.toArray(), at(20.1, 8.4, 69).toArray(), side + ' seat');
+    const housing = gun.clone();
+    housing.position.set(0, 0, 0);
+    housing.quaternion.identity();
+    const local = bounds(housing);
+    assert.ok(local.max.y > 9.8 && local.max.y < 10.1, side + ' full-height housing and sight');
     const box = bounds(gun);
     assert.ok(box.max.y <= 26.2 && Math.max(-box.min.x, box.max.x) <= 36, side + ' turret envelope');
     compare(new Vector3(0, 1, 0).transformDirection(gun.matrixWorld).toArray(),
@@ -126,7 +131,7 @@ test('both railgun bearings sit flat against the sloped shoulders and the rails 
     // Sight down the channel from the bow. Both rails end at station 90,
     // with an uninterrupted gap back to the mantlet.
     for (const offset of [-.5, 0, .5]) {
-      const { x, y } = gun.localToWorld(new Vector3(0, 2.14 + offset, 0));
+      const { x, y } = gun.localToWorld(new Vector3(0, 5.85 + offset, 0));
       const [hit] = ray([x, y, 210], [0, 0, -1]).intersectObject(ship);
       assert.equal(hit?.object.parent.name, gun.name);
       if (offset === 0) assert.ok(hit.point.z < 79, side + ' clear channel');

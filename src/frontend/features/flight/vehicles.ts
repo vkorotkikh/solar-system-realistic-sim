@@ -104,9 +104,10 @@ export function carrierStructure(released: readonly boolean[] = []) {
     [3_600, 0, 0, carrier.tankAftM + carrier.tankLengthM / 2, 48, 38, 32], // armour and empty tankage
     [7_620, 0, 1, 124, 54, 46, 76], // pressure hull and dorsal equipment
     [3_400, 0, 0, 178, 46, 38, 32], // command section and bow
-    // The forward rails shift each battery's estimated centre 3 m ahead of its bearing.
+    // The main turret housing is centered 5.1 m above the race.
+    // The forward rails shift the battery's estimated centre 3 m forward.
     ...[-1, 1].map(side => [
-      500, ...flankPoint(side, railgunSeat.t, railgunSeat.depth), railgunSeat.z + 3, 10, 10, 20, flankTilt(side),
+      500, ...flankPoint(side, railgunSeat.t, railgunSeat.depth + 5.1), railgunSeat.z + 3, 10, 10, 20, flankTilt(side),
     ]),
     ...DROPSHIP_STATIONS.filter((_, i) => !released[i])
       .map(z => [DROPSHIP_MASS_KG / 1_000, 0, DROPSHIP_BERTH_Y_M, z, ...DROPSHIP_SIZE_M]),
