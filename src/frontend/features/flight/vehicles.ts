@@ -88,10 +88,16 @@ export const ascraeus: FlightVehicle = {
   maxGravityG: 10,
 };
 
-// Estimate the carrier as uniform boxes in the shipyard's metre frame.
-// Each row gives tonnes, centre (x,y,z), beam, height and length. The three
-// dropships and twelve pods stay aboard throughout flight, charged once here.
-function carrierStructure() {
+export const DROPSHIP_MASS_KG = 300_000;
+export const DROPSHIP_STATIONS: readonly number[] = carrier.dropshipStations;
+export const DROPSHIP_BERTH_Y_M = -29;
+export const DROPSHIP_COM_Z_M = -22.2 - DROPSHIP_BERTH_Y_M; // From the docking seal toward the lander's bow.
+export const DROPSHIP_SIZE_M = [17, 14, 8.5] as const; // In carrier axes.
+
+// Each uniform box gives tonnes, centre (x,y,z), beam, height and length.
+// The nominal dry manifest includes all three landers and twelve pods.
+// Recompute the actual dry tensor only when a berth is vacated.
+export function carrierStructure(released: readonly boolean[] = []) {
   const boxes = [
     ...carrier.nozzles.map(([x, y]) => [1_300, x, y, 22, 19, 19, 44]),
     [3_800, 0, 0, 30, 18, 18, 46], // reactor and thrust frame
@@ -99,7 +105,8 @@ function carrierStructure() {
     [7_620, 0, 1, 124, 54, 46, 76], // pressure hull and dorsal equipment
     [3_400, 0, 0, 178, 46, 38, 32], // command section and bow
     ...[-1, 1].map(side => [500, side * 29, 20, 72, 10, 10, 20]), // shoulder batteries
-    ...carrier.dropshipStations.map(z => [300, 0, -29, z, 17, 14, 8.5]),
+    ...DROPSHIP_STATIONS.filter((_, i) => !released[i])
+      .map(z => [DROPSHIP_MASS_KG / 1_000, 0, DROPSHIP_BERTH_Y_M, z, ...DROPSHIP_SIZE_M]),
     ...carrier.podStations.flatMap(z => [-1, 1].map(side => [40, side * 26, -3, z, 10, 6, 6])),
   ];
   const tonnes = boxes.reduce((sum, [mass]) => sum + mass, 0);

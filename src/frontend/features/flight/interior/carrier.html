@@ -1,0 +1,70 @@
+<header class="aboard-head">
+  <div class="aboard-id">
+    <svg width="30" height="36" viewBox="0 0 30 36" fill="currentColor" aria-hidden="true">
+      <path d="M15 0 30 29 15 21 0 29zm0 9-7 12 7-4 7 4z" fill-rule="evenodd"/>
+      <path d="m5 30 10-6 10 6-10-2zm5 4 5-4 5 4-5 2z"/>
+    </svg>
+    <div><strong id="aboard-name">SCIROCCO</strong><small>Martian assault carrier</small></div>
+  </div>
+  <nav aria-label="Onboard views">
+    <button data-view="stack">Deck stack</button>
+    <button data-view="deck">Deck plan</button>
+    <button data-view="walk">Walk</button>
+  </nav>
+  <button id="aboard-close" class="button">Return to flight <span aria-hidden="true">↗</span></button>
+</header>
+<main class="aboard-scene">
+  <canvas tabindex="0" id="aboard-canvas" aria-label="Scirocco interior" aria-describedby="aboard-hint"></canvas>
+  <div class="aboard-stamp">
+    <span id="aboard-group"></span>
+    <h2 id="aboard-title"></h2>
+    <span id="aboard-subtitle"></span>
+  </div>
+  <button id="aboard-frame" class="button" title="Restore camera or return to the entry point">Recenter</button>
+  <p id="aboard-hint"></p>
+  <div class="aboard-keys" id="aboard-keys" hidden>
+    <button data-code="KeyW" aria-label="Forward">↑</button>
+    <button data-code="KeyA" aria-label="Strafe left">←</button>
+    <button data-code="KeyS" aria-label="Back">↓</button>
+    <button data-code="KeyD" aria-label="Strafe right">→</button>
+    <button data-code="Space">Up</button><button data-code="KeyC">Down</button>
+  </div>
+</main>
+<aside class="aboard-menu" aria-label="Ship controls">
+  <div class="aboard-section">
+    <label for="aboard-deck">Deck selector</label>
+    <div class="aboard-floor-controls">
+      <button class="button" id="aboard-up" aria-label="Toward bow">↑</button>
+      <select id="aboard-deck"></select>
+      <button class="button" id="aboard-down" aria-label="Toward stern">↓</button>
+    </div>
+    <p id="aboard-height"></p>
+    <p id="aboard-note"></p>
+    <div id="aboard-directory" aria-label="Deck directory"></div>
+  </div>
+  <div class="aboard-section aboard-instruments">
+    <label>Live instruments</label>
+    <dl class="aboard-stats">
+      <div><dt>Local gravity</dt><dd id="aboard-g"></dd></div>
+      <div><dt>Side load</dt><dd id="aboard-lateral"></dd></div>
+      <div><dt>Drive loop</dt><dd id="aboard-temperature"></dd></div>
+      <div><dt>Hull rotation</dt><dd id="aboard-rotation"></dd></div>
+      <div><dt>Dropships docked</dt><dd id="aboard-boats"></dd></div>
+      <div><dt>CO₂ remaining</dt><dd id="aboard-fuel"></dd></div>
+    </dl>
+    <div id="aboard-walker" hidden>
+      <p id="aboard-contact"></p>
+      <p>Use WASD to move and the arrow keys to look. Space jumps or pulls up. C pulls down. Counter your drift in free fall.</p>
+    </div>
+    <p id="aboard-interlock" role="status"></p>
+  </div>
+</aside>
+<footer class="aboard-bottom">
+  <div class="aboard-clock"><span id="aboard-running"></span><span id="aboard-time"></span></div>
+  <select id="aboard-rate" aria-label="Simulation speed">
+    <option value="1">1×</option><option value="10">10×</option>
+    <option value="60">60×</option><option value="600">600×</option><option value="3600">3,600×</option>
+  </select>
+  <button class="button" id="aboard-pause">Pause</button>
+  <button class="button button--primary" id="aboard-thrust">Burn 0.38 g</button>
+</footer>

@@ -185,7 +185,8 @@
               <div class="flight-explore">
                 <a id="flight-precursor" target="_blank" rel="noopener">3D explorer ↗</a>
                 <a id="flight-section" target="_blank" rel="noopener">Cutaway ↗</a>
-                <a id="flight-dropships" target="_blank" rel="noopener" hidden>Inspect the three dropship bays ↗</a>
+                <a id="flight-dropships" target="_blank" rel="noopener" hidden>Inspect bays ↗</a>
+                <a id="flight-gallery" target="_blank" rel="noopener" hidden>Gallery ↗</a>
               </div>
               <button class="button button--primary" id="flight-board" type="button">Board Hyperion · Decks &amp; hangar</button>
               <div class="flight-cameras" role="group" aria-label="Flight camera">
@@ -825,6 +826,8 @@
           </div>
           <div class="flight-nav">
             <button class="button" type="button" id="flight-ship" hidden>Follow ship</button>
+            <button class="button" type="button" id="flight-carrier-bay" hidden aria-controls="flight-drop-controls">Dropships</button>
+            <button class="button" type="button" id="flight-drop-return" hidden>Follow ship</button>
             <button class="button" type="button" id="flight-bay" aria-controls="flight-bay-controls" title="Watch the bay doors and launch Kite from outside Hyperion">Rear hangar</button>
             <button class="button" type="button" id="flight-kite" hidden>Follow Kite</button>
             <button class="button" type="button" id="flight-pause">Pause</button>
@@ -859,6 +862,17 @@
             <button class="button" type="button" id="flight-take-control" hidden>Take control</button>
             <span id="flight-nav-warning" role="alert" hidden></span>
           </div>
+        </div>
+        <div id="flight-drop-controls" class="flight-row" hidden role="group" aria-label="Ventral dropship bays">
+          <select id="flight-drop-select" aria-label="Dropship bay"></select>
+          <div>
+            <strong id="flight-drop-status" role="status"></strong>
+            <small id="flight-drop-range"></small>
+          </div>
+          <select id="flight-drop-rate" aria-label="Flight speed in dropship view"></select>
+          <button class="button button--primary" type="button" id="flight-drop-launch">Launch dropship</button>
+          <button class="button" type="button" id="flight-drop-follow" hidden>Follow dropship</button>
+          <button class="button" type="button" id="flight-drop-bays" hidden>View bays</button>
         </div>
         <div id="flight-bay-controls" class="flight-row" hidden role="group" aria-label="Rear hangar">
           <div>

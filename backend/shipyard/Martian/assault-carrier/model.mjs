@@ -38,9 +38,11 @@ export function makeScirocco() {
 
 // Keep the troop compartments out of the flight download. The inspector
 // assembles them on the same stations when the first cut is opened.
-export function makeDecks() {
+/** @param {(decks: Group) => void} [beforeBatch] Inspect individual solids for crew collisions. */
+export function makeDecks(beforeBatch) {
   const decks = new Group();
   addInterior(decks);
+  beforeBatch?.(decks);
   for (const group of decks.children) batch(group);
   return decks;
 }

@@ -3,6 +3,8 @@ import { block, loft, drum, material } from '../battlecruiser-precursor/forms.mj
 import { pointDefense } from './battery.mjs';
 import layout from './layout.json' with { type: 'json' };
 
+// Local position before the nacelle rotates into its place in the cross.
+export const aftPdc = [10.5, 0, 6.1];
 const sides = [-1, 1];
 const forward = new Vector3(0, 0, 1);
 
@@ -118,7 +120,7 @@ function casing(pod) {
   block(pod,'black', 9.48,0,1.5, 1.04,2.14,.22);
   block(pod,'lamp', 9.48,0,1.36, .46,1.54,.13);
   const gun = pointDefense();
-  gun.position.set(10.5,0,6.1);
+  gun.position.set(...aftPdc);
   gun.rotation.set(0,Math.PI,-Math.PI/2, 'ZYX');
   pod.add(gun);
   steeringJets(pod);

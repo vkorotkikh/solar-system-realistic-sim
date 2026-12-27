@@ -127,7 +127,7 @@ test('fly Scirocco directly and find the troop carrier again after switching shi
   await checkInspector(page, 'dropships', '[data-view="bay"]');
   await expect(flight('max-burn')).toHaveText('8 g');
   await expect(flight('acceleration')).toHaveAttribute('max', '8');
-  await expect(flight('board')).toBeHidden();
+  await expect(flight('board')).toHaveAccessibleName('Board Scirocco');
   await expect(flight('bay')).toBeHidden();
   await expect(flight('precursor')).toHaveAttribute('href', /\.html$/);
   const cutaway = flight('section');
@@ -147,7 +147,7 @@ test('fly Scirocco directly and find the troop carrier again after switching shi
   await flight('launch-scirocco').click();
   await expect(flight('callsign')).toHaveText('SCIROCCO', { timeout: 40_000 });
   await expect(page).toHaveURL(url => url.searchParams.get('flight') === 'scirocco');
-  await expect(flight('board')).toBeHidden();
+  await expect(flight('board')).toHaveAccessibleName('Board Scirocco');
   await expect(flight('state')).toHaveText('Coasting');
   await expect(flight('speed')).toHaveText('3.124 km/s');
   expect(errors).toEqual([]);

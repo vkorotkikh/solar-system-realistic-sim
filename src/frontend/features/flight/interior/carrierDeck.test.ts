@@ -1,0 +1,52 @@
+import { Vector3 } from 'three';
+import { describe, expect, it } from 'vitest';
+import { boardingDeck, carrierDecks, carrierInterior } from './carrierDeck';
+
+const { enter, screens } = carrierInterior();
+const coast = () => new Vector3();
+
+describe('Scirocco boarding', () => {
+  it('uses the shipyard deck numbers and sends invalid requests to the bridge', () => {
+    expect(carrierDecks).toHaveLength(20);
+    expect(screens).toHaveLength(36);
+    expect(boardingDeck(3).name).toBe('Crew quarters');
+    expect(boardingDeck(11).name).toBe('Troop decks');
+    for (const n of [0,-1,1.4,21,NaN,Infinity]) expect(boardingDeck(n).name).toBe('Bridge');
+  });
+
+  it.each(carrierDecks)('starts clear of fittings and can move on $id', deck => {
+    const { crew, yaw } = enter(deck);
+    const start = crew.position.clone();
+    crew.step(.1,new Vector3(),coast);
+    expect(crew.position).toEqual(start);
+    crew.step(.4,new Vector3(Math.cos(yaw),Math.sin(yaw),0),coast);
+    expect(crew.position.distanceTo(start)).toBeGreaterThan(.27);
+  });
+
+  it('keeps the crew inside the rectangular hull and clear of the lift', () => {
+    const { crew } = enter(boardingDeck(1));
+    crew.step(2,new Vector3(-1,0,0),coast);
+    expect(crew.position.x).toBeCloseTo(2.25);
+    crew.step(10,new Vector3(1,0,0),coast);
+    expect(crew.position.x).toBeCloseTo(19.43);
+    crew.position.set(15,13,1.65);
+    crew.step(4,new Vector3(1,0,0),coast);
+    expect(crew.position.x).toBeCloseTo(19.43);
+    crew.step(2,new Vector3(0,1,0),coast);
+    expect(crew.position.y).toBeCloseTo(14.32);
+  });
+
+  it('respects the raised bridge ceiling, bunks and troop couches', () => {
+    const bridge = enter(boardingDeck(2)).crew;
+    bridge.step(4,new Vector3(0,0,1),coast);
+    expect(bridge.position.z).toBeCloseTo(6.56);
+    const bunks = enter(boardingDeck(3)).crew;
+    bunks.position.set(6,8,1.65);
+    bunks.step(2,new Vector3(0,-1,0),coast);
+    expect(bunks.position.y).toBeCloseTo(6.67);
+    const squad = enter(boardingDeck(11)).crew;
+    squad.position.set(2.7,4.5,1.65);
+    squad.step(2,new Vector3(1,0,0),coast);
+    expect(squad.position.x).toBeCloseTo(5.065);
+  });
+});

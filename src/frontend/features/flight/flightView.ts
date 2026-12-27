@@ -12,6 +12,7 @@ import { ship, type MarsFlight } from './marsFlight';
 import { arsia, type FlightVehicle } from './vehicles';
 import { KITE } from './bayDynamics';
 import { createDriveGlare, createPlumeMaterial } from './driveGlare';
+import { dropshipShot, rigDropships } from './dropshipView';
 import { rigBrakes } from './brakingRig';
 import { attachHullLights } from './hullLights';
 import { rigHullEffects } from './hullEffects';
@@ -27,7 +28,7 @@ import kiteGlb from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3
 import tharsisGlb from '../../../../backend/shipyard/Martian/tharsis/tharsis.glb?url';
 import { surfaceTextures } from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/armour.mjs';
 
-export type View = 'ship' | 'aft' | 'bay' | 'kite' | 'map' | 'free';
+export type View = 'ship' | 'aft' | 'bay' | 'kite' | 'dropships' | 'drop' | 'map' | 'free';
 
 const hulls = { arsia: arsiaGlb, pavonis: pavonisGlb, ascraeus: ascraeusGlb, scirocco: sciroccoGlb,
   kite: kiteGlb, tharsis: tharsisGlb };
@@ -44,7 +45,7 @@ function orbitDisplay(root: Group, name: string, color: number, size: number) {
   trail.frustumCulled = false;
   root.add(marker, trail);
 
-  return (camera: PerspectiveCamera, centre: Vector3, hull: Group | undefined,
+  return (camera: PerspectiveCamera, centre: Vector3, hull: Object3D | undefined,
     orbiter?: Pick<MarsFlight, 'position' | 'trail'>, wake?: { origin: Vector3; trail: readonly Vector3[] }) => {
     const distance = camera.position.distanceTo(centre);
     const far = distance > 30_000 / AU_M;
@@ -117,7 +118,10 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
   });
 
   if (heavy) attachHullLights(model);
-  if (vehicle.id === 'scirocco') addNavigationLights(model.getObjectByName('Scirocco')!);
+  const carrier = vehicle.id === 'scirocco' ? model.getObjectByName('Scirocco') : undefined;
+  if (carrier) addNavigationLights(carrier);
+  const dropships = carrier && rigDropships(root, carrier);
+  const dropOrbits: ReturnType<typeof orbitDisplay>[] = [];
 
   // Fade down the length and at grazing angles so the transparent exhaust has soft edges.
   const jets = new Group();
@@ -162,7 +166,7 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
   // is in AU like the solar scene, so it cannot light the rest of the system.
   const fill = new PointLight(0xd2e8ff, 2.6, 165 / AU_M, 0);
   const rim = new PointLight(0xffdbb0, 1.35, 120 / AU_M, 0);
-  if (vehicle.hasHangar) root.add(fill, rim);
+  if (vehicle.hasHangar || carrier) root.add(fill, rim);
   const bodyFromGLTF = new Quaternion().setFromAxisAngle(new Vector3(1,0,0), Math.PI / 2);
   const up = new Vector3(0,0,1);
   const shipCentre = new Vector3();
@@ -178,7 +182,13 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
   let mappedComplete = false;
   let framedEdge = 0;
   let trackLaunch = false;
-  let framedAspect = 1;
+  let framedScale = 1;
+
+  function frameScale() {
+    const aspect = Math.min(1, camera.aspect);
+    return view === 'dropships' || view === 'drop'
+      ? aspect * Math.tan(MathUtils.degToRad(camera.getEffectiveFOV() / 2)) : aspect;
+  }
 
   function mapFrame(flight: MarsFlight) {
     const pilot = flight.pilot;
@@ -190,10 +200,13 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
       position.sub(pilot.target.centre);
       velocity.sub(pilot.target.velocity);
     }
-    // A distant Kite left behind at Mars must not keep the arrival map zoomed out.
-    const radius = Math.max(position.length(), pilot
+    // Frame the destination even when a released craft stays behind at Mars.
+    let radius = Math.max(position.length(), pilot
       ? (pilot.mode === 'orbit' ? pilot.orbit.radius : pilot.target.radius)
       : flight.kite?.position.length() ?? 0);
+    if (!pilot) for (const drop of flight.dropships) {
+      if (drop) radius = Math.max(radius, drop.position.length());
+    }
     // Leave vertical room for the flight strip, especially when receding straight down-screen.
     const halfAngle = Math.atan(Math.tan(MathUtils.degToRad(camera.getEffectiveFOV() / 2)) * Math.min(.74, camera.aspect));
     const edge = radius / Math.sin(halfAngle);
@@ -222,25 +235,28 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
 
   function follow(flight: MarsFlight, map?: ReturnType<typeof mapFrame>) {
     if (view === 'free') return;
+    if (view === 'drop' && !flight.dropships[flight.selectedDrop]) return select('dropships', flight);
     if (map && (map.pilot !== mappedPilot || !!map.pilot?.complete !== mappedComplete)) return select('map', flight);
     camera.position.sub(controls.target);
-    if (view === 'bay' || view === 'kite' || view === 'aft') {
+    const inspecting = view === 'dropships' || view === 'drop';
+    if (inspecting || view === 'bay' || view === 'kite' || view === 'aft') {
       if (view === 'aft') direction.copy(flight.bow).negate();
+      else if (inspecting) dropshipShot(flight, view === 'drop', root.position, shipCentre, aim, direction);
       else bayShot(flight);
       // Follow changes in heading without copying roll. The hull rolls in
       // the frame and the pilot keeps any extra camera orbit and zoom.
       camera.position.applyQuaternion(swing.setFromUnitVectors(previous, direction));
       previous.copy(direction);
     }
-    const target = view === 'bay' ? aim : view === 'kite' ? kiteCentre : map?.centre ?? shipCentre;
+    const target = inspecting || view === 'bay' ? aim : view === 'kite' ? kiteCentre : map?.centre ?? shipCentre;
     // Preserve the pilot's zoom relative to the shorter edge when the viewport rotates.
-    const aspect = Math.min(1, camera.aspect);
-    if (aspect !== framedAspect) {
+    const scale = frameScale();
+    if (scale !== framedScale) {
       // The stern spans the short edge at the exit plane, half a hull length aft of the target.
       const station = view === 'aft' ? halfLength / AU_M : 0;
-      camera.position.setLength(station + (camera.position.length() - station) * framedAspect / aspect);
+      camera.position.setLength(station + (camera.position.length() - station) * framedScale / scale);
     }
-    framedAspect = aspect;
+    framedScale = scale;
     if (map) {
       // Continuous fitting cancels apparent radial motion. During a transfer
       // also step in as the range halves, keeping the arrival visible.
@@ -332,6 +348,22 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
       pilot ? { origin: pilot.target.centre, trail: pilot.trail } : undefined);
     kiteOrbit?.(camera, kiteCentre, kite, flight.kite,
       pilot ? { origin: pilot.target.centre, trail: pilot.kiteTrail } : undefined);
+    if (dropships) {
+      fill.visible = rim.visible = view === 'dropships' || view === 'drop';
+      if (fill.visible) {
+        fill.position.copy(aim).sub(root.position).addScaledVector(direction, 36 / AU_M);
+        const orientation = view === 'drop' ? flight.dropships[flight.selectedDrop]?.orientation ?? q : q;
+        rim.position.set(25, 0, 0).applyQuaternion(orientation).divideScalar(AU_M).add(aim).sub(root.position);
+      }
+      dropships.forEach((boat, i) => {
+        if (!boat) return;
+        const drop = flight.dropships[i];
+        boat.update(drop);
+        if (drop) dropOrbits[i] ??= orbitDisplay(root, 'Dropship ' + (i + 1), [0x89e5ed, 0xffdd8a, 0xd2adff][i], .005);
+        dropOrbits[i]?.(camera, boat.centre, drop ? boat.hull : undefined, drop ?? undefined,
+          pilot ? { origin: pilot.target.centre, trail: pilot.dropTrails[i] } : undefined);
+      });
+    }
     targetOrbit.visible = pilot?.mode === 'orbit';
     if (pilot && targetOrbit.visible) {
       targetOrbit.position.copy(pilot.target.centre).divideScalar(AU_M);
@@ -349,6 +381,8 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
 
   function select(next: View, flight: MarsFlight) {
     if (!vehicle.hasHangar && (next === 'bay' || next === 'kite')) return;
+    if (next === 'dropships' && !dropships?.some(Boolean)) return;
+    if (next === 'drop' && (!dropships?.[flight.selectedDrop] || !flight.dropships[flight.selectedDrop])) return;
     // A separate focus action may already have set a different body's zoom.
     if (view === 'map' && next === 'free' && controls.minDistance === mapMinimum) {
       controls.minDistance = planetViewDistances((flight.pilot?.target.radius ?? flight.marsRadius) / AU_M).minimum;
@@ -359,15 +393,23 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
     if (controls.enableDamping) flushOrbitDamping(camera, controls);
     let target: Vector3, frame: number, minimum: number;
     const offset = new Vector3();
-    framedAspect = Math.min(1, camera.aspect);
-    if (next === 'bay' || next === 'kite') {
+    framedScale = frameScale();
+    if (next === 'dropships' || next === 'drop') {
+      dropshipShot(flight, next === 'drop', root.position, shipCentre, aim, direction);
+      previous.copy(direction);
+      target = aim;
+      offset.copy(direction);
+      frame = (next === 'drop' ? 18 : 32) / framedScale;
+      // The host clamps the near plane to 12 m, even on a close approach.
+      minimum = next === 'drop' ? 24 : 36;
+    } else if (next === 'bay' || next === 'kite') {
       // Re-selecting the bay after separation returns to Hyperion for door closure.
       trackLaunch = !flight.bay.launched || flight.bay.operation === 'launch';
       bayShot(flight);
       previous.copy(direction);
       target = next === 'bay' ? aim : kiteCentre;
       offset.copy(direction);
-      frame = (next === 'bay' ? ship.hangar.openingHeightM * 1.4 : KITE.lengthM * 1.32) / framedAspect;
+      frame = (next === 'bay' ? ship.hangar.openingHeightM * 1.4 : KITE.lengthM * 1.32) / framedScale;
       minimum = next === 'bay' ? 60 : KITE.lengthM * .7;
     } else if (next === 'ship' || next === 'aft') {
       target = shipCentre;
@@ -377,7 +419,7 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
       } else {
         offset.copy(flight.position).setLength(.58).addScaledVector(flight.bow, -.66).addScaledVector(up, .62);
       }
-      frame = next === 'aft' ? vehicle.lengthM * (.5 + .6 / framedAspect) : vehicle.lengthM * 1.5 / framedAspect;
+      frame = next === 'aft' ? vehicle.lengthM * (.5 + .6 / framedScale) : vehicle.lengthM * 1.5 / framedScale;
       minimum = vehicle.lengthM * .71;
     } else {
       const { pilot, centre, position, velocity, edge } = mapFrame(flight);

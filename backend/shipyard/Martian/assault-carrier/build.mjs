@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { buildSync } from 'esbuild';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { makeScirocco } from './model.mjs';
+import './physics.mjs';
 
 const file = name => new URL(name, import.meta.url);
 const hull = makeScirocco();

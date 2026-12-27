@@ -522,10 +522,12 @@ cutaway, move the **Longitudinal** slice across the hull or select **Crew decks*
 to see a furnished **Transverse** section. The [precursor shipyard](backend/shipyard/Martian/battlecruiser-precursor/README.md)
 includes an offline viewer and a same-scale comparison with Hyperion.
 
-In the [Scirocco shipyard](backend/shipyard/Martian/assault-carrier/README.md),
-choose **Dropships → Separate dropships** to expose the docking collars, or
-**Cutaway → Troop decks** to inspect a 48-seat deck. The dropships stay
-attached in flight. In [Kite](backend/shipyard/Martian/battlecruiser-heavy-v3/index.html#kite),
+The [Scirocco shipyard](backend/shipyard/Martian/assault-carrier/README.md)
+includes a [gallery](backend/shipyard/Martian/assault-carrier/gallery.html),
+a [flight physics calculator](backend/shipyard/Martian/assault-carrier/flight-physics.html)
+and 16 exterior views. Try **Dropships → Separate dropships** to expose the docking
+collars or **Cutaway → Troop decks** to inspect a 48-seat deck.
+In [Kite](backend/shipyard/Martian/battlecruiser-heavy-v3/index.html#kite),
 toggle **Show hull** to see the interior. The [Tharsis cutaway](backend/shipyard/Martian/tharsis/index.html#citadel)
 shows the tank cradles and crew citadel. These are fictional flight models.
 Kite's estimated tank load and crew are included in its 2,500 t launch mass.
@@ -605,7 +607,21 @@ Hyperion, **Close doors** and **Refill bay**. **Follow ship** restores the norma
 clock speed. **Orbit map** shows both tracks. Steering and thrust control Hyperion.
 **Reset orbit** starts over with Kite docked.
 
+#### Launch a Scirocco dropship
+
+Open [Scirocco’s ventral bays](http://127.0.0.1:5173/?flight=scirocco&view=dropships)
+or press **Dropships** in flight. Disengage autopilot, cut thrust and finish the turn.
+Choose a bay and launch. **Follow dropship** tracks that boat. **View bays** returns
+to the cradles. Each release takes 300 t off the carrier and changes its balance.
+Steering and thrust unlock once the boat is clear, at least ten simulation seconds
+after release. **Reset orbit** restores the original three boats.
+
 #### Board the ship
+
+Use **Board Scirocco** or [enter the bridge](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=2).
+Choose a floor from the [deck stack](http://127.0.0.1:5173/?flight=scirocco&aboard=stack&deck=11),
+then **Deck plan** or **Walk**. The bridge displays the current acceleration,
+propellant and docked boats. Try **Burn 0.38 g** to settle on the deck and **Cut thrust** to drift.
 
 Select **Board Hyperion · Decks & hangar** during flight. In **Deck stack**, select a floor, then choose **Deck plan** to see its layout or **Walk** to enter it. The links below start a new flight in the indicated view.
 

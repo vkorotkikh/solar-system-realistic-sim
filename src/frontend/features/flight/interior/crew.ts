@@ -20,9 +20,7 @@ export function apparentGravity(
 const EYE_HEIGHT = 1.65;
 const HEAD_CLEARANCE = .2;
 const CONTACT_EPSILON = 1e-9;
-const MAX_EYE_HEIGHT = 3.34 - HEAD_CLEARANCE;
 const BODY_RADIUS = .25;
-const DECK_RADIUS = 21.95 - BODY_RADIUS;
 const WALK_SPEED = 2.5;
 const RAIL_SPEED = 2;
 const JUMP_SPEED = 2.6;
@@ -39,7 +37,12 @@ export class Crew {
   private readonly obstacles: (Obstacle & { c: number; s: number })[];
   private readonly scratch = new Vector3();
 
-  constructor(obstacles: Obstacle[], sector = 0) {
+  private readonly maxEyeHeight: number;
+  private readonly deckRadius: number;
+
+  constructor(obstacles: Obstacle[], sector = 0, bounds: { ceiling?: number; radius?: number } = {}) {
+    this.maxEyeHeight = (bounds.ceiling ?? 3.34) - HEAD_CLEARANCE;
+    this.deckRadius = (bounds.radius ?? 21.95) - BODY_RADIUS;
     const angle = sector * Math.PI / 4;
     this.position = new Vector3(4.8 * Math.cos(angle), 4.8 * Math.sin(angle), EYE_HEIGHT);
     this.obstacles = obstacles.map(o => ({ ...o, c: Math.cos(o.angle), s: Math.sin(o.angle) }));
@@ -82,8 +85,8 @@ export class Crew {
       if (position.z <= EYE_HEIGHT) {
         position.z = EYE_HEIGHT;
         velocity.z = Math.max(0, velocity.z);
-      } else if (position.z >= MAX_EYE_HEIGHT) {
-        position.z = MAX_EYE_HEIGHT;
+      } else if (position.z >= this.maxEyeHeight) {
+        position.z = this.maxEyeHeight;
         velocity.z = Math.min(0, velocity.z);
       }
       this.collide(previousZ);
@@ -125,8 +128,8 @@ export class Crew {
         contact = true;
       }
       const r = Math.hypot(p.x, p.y);
-      if (r > DECK_RADIUS) {
-        this.push(-p.x / r, -p.y / r, r - DECK_RADIUS);
+      if (r > this.deckRadius) {
+        this.push(-p.x / r, -p.y / r, r - this.deckRadius);
         contact = true;
       }
       if (!contact) break;

@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scirocco · Flight and shipyard gallery</title>
+<style>
+:root{color-scheme:dark;--orange:#ff966b;--ink:#f3f6fa;--line:#30404e;font:15px/1.5 system-ui,sans-serif;color:var(--ink);background:#090f16}
+*{box-sizing:border-box}
+body{margin:0 auto;padding:28px clamp(16px,4vw,76px) 60px;max-width:1780px}
+header,nav,.tools,figcaption{display:flex;align-items:center;flex-wrap:wrap;gap:10px 22px}
+header,figcaption{justify-content:space-between}
+header{border-bottom:1px solid var(--line);padding-bottom:18px}
+small,.number{font:12px/1.6 ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--orange)}
+h1,h2,p,figure{margin:0}
+h1{font-size:clamp(24px,3vw,34px);letter-spacing:.015em}
+h2{font-size:19px;margin:32px 0 12px}
+a,button{font:inherit;cursor:pointer;color:#b5c9d8;background:none;border:0;text-decoration:none;padding:0}
+a:hover,button:hover{color:var(--orange)}
+a:focus-visible,button:focus-visible{outline:2px solid var(--orange);outline-offset:3px}
+nav a:last-child{padding:8px 14px;border:1px solid #b76646;color:var(--orange);border-radius:6px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.tile{display:block;text-align:left;min-width:0}
+.tile img{width:100%;display:block;aspect-ratio:1.75;object-fit:contain;background:#090f16;outline:1px solid var(--line);border-radius:5px}
+.tile:hover img{outline-color:var(--orange)}
+.tile span{display:block;margin-top:7px}
+.tile .number{display:inline;margin-right:12px}
+dialog{margin:auto;width:min(96vw,1800px);max-width:none;padding:12px;border:1px solid var(--line);background:#0c131a;border-radius:8px}
+dialog::backdrop{background:#03080eea}
+dialog img{width:100%;height:min(74vh,990px);object-fit:contain}
+figcaption{padding:10px}
+.tools button,.tools a{min-height:36px;display:inline-flex;align-items:center}
+#caption{font-weight:600}
+@media(max-width:980px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:580px){.grid{grid-template-columns:1fr}nav,.tools{gap:4px 12px;font-size:13px}dialog img{height:52vh}body{padding-top:14px}}
+</style>
+</head>
+<body>
+<header>
+  <div><small>Martian Navy &nbsp; / &nbsp; 32</small><h1>Scirocco gallery</h1></div>
+  <nav aria-label="Shipyard"><a href="index.html">3D explorer</a><a href="flight-physics.html">Flight physics</a><a id="fly" href="/?flight=scirocco">Fly Scirocco ↗</a></nav>
+</header>
+<main></main>
+<dialog aria-labelledby="caption">
+  <figure>
+    <img id="full" alt="">
+    <figcaption>
+      <span id="caption"></span>
+      <div class="tools">
+        <button id="previous" aria-label="Previous image">←</button><button id="next" aria-label="Next image">→</button>
+        <a id="inspect">Explore</a><a id="download" download>Save JPG</a><button id="close">Close</button>
+      </div>
+    </figcaption>
+  </figure>
+</dialog>
+<script>
+const $ = id => document.getElementById(id);
+if (location.protocol === 'file:') $('fly').href = 'http://127.0.0.1:5173/?flight=scirocco';
+else if (location.pathname.includes('/shipyard/scirocco/')) $('fly').href = '../../?flight=scirocco';
+const flight = $('fly').href;
+const groups = [
+  ['Exterior', [
+    ['carrier','Overview','overview'],['profile','Port profile'],['night','Night watch'],
+    ['dorsal','Dorsal spine'],['ventral','Ventral hull'],['port','Port broadside'],
+    ['shoulders','Shoulders'],['bow','Bow'],['forecastle','Forecastle'],
+    ['underbow','Underbow'],['sensors','Sensors'],['cells','Launch cells'],
+    ['stern','Stern'],['pods','Breaching pods'],['docked','Ventral hangar','bay']
+  ]],
+  ['Systems and decks', [
+    ['propulsion','Propulsion · 8 g','propulsion/8'],['reactor','Reactor section'],['pdc','PDC layout'],
+    ['stack','Deck stack'],['plan','Deck plan · Troop deck'],['bridge','Bridge','plan/D02'],
+    ['section','Longitudinal cutaway'],['troops','Transverse cutaway','section/troops'],['wireframe','Wireframe','overview/wireframe']
+  ]],
+  ['Flight and launch operations', [
+    ['flight','Burn over Mars',flight],['bays','Dropship departure',flight+'&view=dropships'],
+    ['follow','Dropship follow camera',flight+'&view=dropships'],['aboard','Crew view · Bridge',flight+'&aboard=walk&deck=2'],
+    ['aboard-stack','Deck selection in flight',flight+'&aboard=stack&deck=11'],
+    ['aboard-troops','Crew view · Troop deck',flight+'&aboard=walk&deck=11'],
+    ['bay','Docking collars · Exploded view','bay/separated'],
+    ['physics','Flight physics','flight-physics.html'],['overview','Shipyard overview','overview']
+  ]]
+];
+const dialog = document.querySelector('dialog');
+const photos = groups.flatMap(group => group[1]);
+let index = 0;
+const number = i => String(i+1).padStart(2,'0');
+function show(i) {
+  index = (i + photos.length) % photos.length;
+  const [file,title,target=file] = photos[index];
+  $('full').src = $('download').href = 'views/' + file + '.jpg';
+  $('full').alt = title;
+  $('caption').textContent = number(index) + ' / ' + photos.length + '　' + title;
+  $('inspect').href = target.startsWith(flight) || target.endsWith('.html') ? target : 'index.html#' + target;
+  $('inspect').textContent = target.startsWith(flight) ? 'Fly' : 'Explore';
+  if (!dialog.open) dialog.showModal();
+}
+for (const [name,images] of groups) {
+  const h = document.createElement('h2');
+  h.textContent = name;
+  const grid = document.createElement('div');
+  grid.className = 'grid';
+  for (const photo of images) {
+    const [file,title] = photo, i = photos.indexOf(photo);
+    const button = document.createElement('button');
+    button.className = 'tile';
+    const image = new Image();
+    image.loading = 'lazy';
+    image.alt = '';
+    image.src = 'views/' + file + '.jpg';
+    const label = document.createElement('span'), n = document.createElement('span');
+    n.textContent = number(i);
+    n.className = 'number';
+    label.append(n,title);
+    button.append(image,label);
+    button.onclick = () => show(i);
+    grid.append(button);
+  }
+  document.querySelector('main').append(h,grid);
+}
+$('previous').onclick = () => show(index-1);
+$('next').onclick = () => show(index+1);
+$('close').onclick = () => dialog.close();
+dialog.onkeydown = event => {
+  if (event.key === 'ArrowRight') show(index+1);
+  if (event.key === 'ArrowLeft') show(index-1);
+};
+dialog.onclick = event => { if (event.target === dialog) dialog.close(); };
+</script>
+</body>
+</html>

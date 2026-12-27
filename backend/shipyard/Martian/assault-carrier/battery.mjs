@@ -125,9 +125,18 @@ function sensors(pod, side) {
   drum(pod, 'edge', 0, 1.86, 8.6, .12, 6.6, 8, .062);
 }
 
+// Keep the mount coordinates available to the inspector after batching.
+export const pdcPairs = {
+  Dorsal: {angle: 0, positions: [[0, 30, 162], [0, 30, 172]]},
+  Ventral: {angle: Math.PI, positions: [[-15, -20, 164], [15, -20, 164]]},
+  Port: {angle: Math.PI / 2, positions: [[-30, -4, 153], [-30, -4, 168]]},
+  Starboard: {angle: -Math.PI / 2, positions: [[30, -4, 153], [30, -4, 168]]},
+};
+
 export function addBattery(ship) {
   const pd = pointDefense();
-  function pair(name, angle, positions) {
+  function pair(name) {
+    const {angle, positions} = pdcPairs[name];
     const bank = assembly(ship, name + ' PDCs');
     for (const position of positions) {
       const gun = pd.clone();
@@ -136,11 +145,11 @@ export function addBattery(ship) {
       bank.add(gun);
     }
   }
-  pair('Dorsal', 0, [[0, 30, 162], [0, 30, 172]]);
-  pair('Ventral', Math.PI, [[-15, -20, 164], [15, -20, 164]]);
+  pair('Dorsal');
+  pair('Ventral');
   for (const s of sides) {
     const name = s < 0 ? 'Port' : 'Starboard';
-    pair(name, -s * Math.PI / 2, [[s * 30, -4, 153], [s * 30, -4, 168]]);
+    pair(name);
     railgun(assembly(ship, name + ' railgun'), s);
     sensors(assembly(ship, name + ' sensors'), s);
   }

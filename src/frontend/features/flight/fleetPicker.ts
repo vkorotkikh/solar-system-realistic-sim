@@ -1,5 +1,4 @@
 import precursorGuide from '../../../../backend/shipyard/Martian/battlecruiser-precursor/index.html?url';
-import carrierGuide from '../../../../backend/shipyard/Martian/assault-carrier/index.html?url';
 import battleshipGuide from '../../../../backend/shipyard/Martian/tharsis/index.html?url';
 import { arsia, pavonis, ascraeus, scirocco, kite, tharsis, type FlightVehicle } from './vehicles';
 
@@ -8,6 +7,10 @@ export const arsiaYard = import.meta.env.DEV
   : import.meta.env.BASE_URL + 'shipyard/arsia/';
 
 const kiteGuide = arsiaYard + 'index.html#kite';
+export const carrierYard = import.meta.env.DEV
+  ? '/backend/shipyard/Martian/assault-carrier/'
+  : import.meta.env.BASE_URL + 'shipyard/scirocco/';
+const carrierGuide = carrierYard + 'index.html';
 
 export const fleet = [
   { ship: arsia, type: 'battlecruiser · Heavy V3', guide: arsiaYard + 'index.html',

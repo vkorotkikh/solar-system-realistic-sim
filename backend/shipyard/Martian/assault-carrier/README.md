@@ -1,13 +1,43 @@
 # Scirocco · Martian assault ship and troop carrier
 
-[Fly from Mars](http://127.0.0.1:5173/?flight=scirocco) with the simulator running, or download
-[index.html](index.html) and open it in a WebGL 2 browser. The inspector works offline.
+[Fly over Mars](http://127.0.0.1:5173/?flight=scirocco) with the simulator running.
+Open the [3D explorer](index.html) and [flight physics guide](flight-physics.html)
+offline in a WebGL 2 browser. The [screenshot gallery](gallery.html) needs the
+adjacent `views/` directory. Open a picture to save the full-size JPG or jump into the simulator.
 Drag to orbit, scroll or pinch to zoom, and tap an assembly to see its name.
 **Wireframe** shows the triangles that form each visible surface.
 
-![Scirocco from below and forward of the port beam](views/overview.jpg)
+![Scirocco from below and forward of the port beam](views/carrier.jpg)
+
+## Aboard and in flight
+
+Choose **Board Scirocco** or start on the [bridge](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=2).
+The consoles show deck gravity, propellant and which boats are still docked.
+In [Deck stack](http://127.0.0.1:5173/?flight=scirocco&aboard=stack&deck=11),
+select one of 20 floors, then choose **Deck plan** or **Walk**.
+Use WASD to move, drag to look, and use Space and C to move up and down in free fall.
+Try a 0.38 g burn. You’ll settle toward the stern. **Return to flight** or Esc closes
+the interior and restores the exterior clock rate.
+
+| [Bridge](views/aboard.jpg) | [Troop deck](views/aboard-troops.jpg) |
+| --- | --- |
+| ![Bridge console under thrust](views/aboard.jpg) | ![Row of troop couches](views/aboard-troops.jpg) |
+
+Open **Dropships** in the flight strip or [start at the three bays](http://127.0.0.1:5173/?flight=scirocco&view=dropships).
+Disengage autopilot, coast and hold steady. Pick a bay, launch, then use **Follow dropship**
+to track the departing boat. **View bays** returns to the cradles. **Follow ship**
+returns to the carrier. Use **Reset orbit** to start again with three boats.
+
+![Dropship 2 departing the ventral hangar](views/bays.jpg)
 
 ## A tour from bow to stern
+
+| Area | Still images |
+| --- | --- |
+| Full hull | [Overview](views/overview.jpg) · [Profile](views/profile.jpg) · [Dorsal](views/dorsal.jpg) · [Ventral](views/ventral.jpg) · [Port](views/port.jpg) · [Night](views/night.jpg) |
+| Forward | [Bow](views/bow.jpg) · [Forecastle](views/forecastle.jpg) · [Underbow](views/underbow.jpg) · [Sensors](views/sensors.jpg) · [Launch cells](views/cells.jpg) |
+| Amidships and aft | [Shoulders](views/shoulders.jpg) · [Breaching pods](views/pods.jpg) · [Ventral hangar](views/docked.jpg) · [Reactor](views/reactor.jpg) · [Stern](views/stern.jpg) |
+| Systems and decks | [Deck stack](views/stack.jpg) · [Deck plan](views/plan.jpg) · [Propulsion](views/propulsion.jpg) · [PDC layout](views/pdc.jpg) · [Flight physics](views/physics.jpg) |
 
 - [Bow](views/bow.jpg) shows five large hatches and five smaller cells beneath the armored brow.
   The dorsal spine carries the ship's markings and two point-defense mounts.
@@ -22,6 +52,8 @@ Drag to orbit, scroll or pinch to zoom, and tap an assembly to see its name.
   The other presets show the propellant tanks, crew quarters and bridge.
 - [Stern](views/stern.jpg) looks along the four drive axes. The [wireframe](views/wireframe.jpg)
   helps trace the thrust frame into the main hull.
+- [Propulsion](index.html#propulsion) shows the four exhaust plumes from coast to 8 g.
+  [PDC layout](index.html#pdc) locates all 12 point-defense cannons. Select a marker to inspect its mount.
 
 ## Flight model
 
@@ -31,7 +63,7 @@ The simulation uses a fictional 200 m ship, 71.1 m wide and 70.0 m high with its
 [layout.json](layout.json) defines the stations used by the viewer and flight model.
 Distances are in metres from the stern, with +Z toward the bow, +X starboard and +Y dorsal.
 The [flight GLB](scirocco.glb) rotates the bow to +Y for the renderer.
-Flight loads the exterior only. The inspector builds the interior on the first cut.
+Flight loads the interior on boarding. The inspector builds it on the first interior view.
 
 | Component | Modeled load or rating |
 | --- | --- |
@@ -44,12 +76,24 @@ Flight loads the exterior only. The inspector builds the interior on the first c
 These dimensions, masses, deck plans and ratings are simulation estimates. The model uses
 the fleet's shared propellant efficiency setting. A dry mass estimate for each major assembly
 sets the center of mass and inertia. Propellant use shifts both during flight.
-The dropships and pods remain docked in flight. Separation is an inspection feature.
-The railguns, launchers and point defenses are visual fittings.
+Each release removes 300 t from the carrier and updates its balance and inertia.
+The boat inherits the velocity and spin of its berth. Its jets provide an estimated
+300 kN for six seconds, then it coasts under gravity. Steering and main thrust
+stay locked for at least ten seconds and until the boat clears the hull.
+All personnel stay aboard. Lander fuel use, troop transfer and recovery are unmodeled.
+The pods, railguns, launchers and point defenses are visual fittings.
+
+Use the [burn calculator](flight-physics.html#burn) to compare loads after releasing
+any combination of boats. It estimates a straight burn from idle, excluding orbital
+gravity and steering fuel. The calculator has its own controls and leaves the live flight alone.
 
 The exterior is a procedural model built from the supplied MCRN Scirocco 32 references,
-including North Front Studio's concept and turnaround drawings for Alcon Entertainment
-and Paul Kiesling's renders. The inspector and screenshots are rendered from the model.
+including North Front Studio's turnaround drawings for Alcon Entertainment and
+[Paul Kiesling’s reconstruction](https://www.artstation.com/artwork/Qn3oN8).
+[Ryan Dening’s concept art](https://deningart.artstation.com/projects/RyJwRm) covers the ship and dropship.
+The bridge lighting draws on [Lee Fitzgerald’s command-deck notes](https://leefitzgerald.artstation.com/projects/Z5Lg41).
+The supplied drawings place the three berths below the keel. This layout has no separate rear hangar.
+All screenshots come from the simulator and the procedural 3D model.
 
 ## Rebuild and check
 
@@ -57,11 +101,14 @@ Install the root npm dependencies and Playwright Chromium. Run these commands fr
 
 ```sh
 node build.mjs
-node --test export.test.mjs
+node --test export.test.mjs physics.test.mjs
+node flightPreviews.mjs --write
 node previews.mjs --write
 node ../battlecruiser-precursor/profiles.mjs scirocco
 ```
 
-Omit `--write` to exercise the inspector without replacing the stills.
+Run `npm run dev` at the repository root before `flightPreviews.mjs` or point
+`SIM_URL` at a running preview. Omit `--write` to test without replacing stills.
 From the repository root, run `npm test -- src/frontend/features/flight` for the flight model
-and `npm run test:browser -- tests/browser/fleet.spec.ts --project=chromium` for the fleet picker.
+and `npm run test:browser -- tests/browser/{fleet,scirocco}.spec.ts --project=chromium`
+for the fleet picker and live carrier controls.
