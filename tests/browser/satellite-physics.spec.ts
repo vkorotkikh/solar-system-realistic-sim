@@ -82,6 +82,22 @@ test('the satellite panel reads out the forces, follows a 3D model and hands the
   await expect(page.locator('#satellite-open-hull')).toBeDisabled();
   await expect(page.locator('#satellite-open-hull-note')).toHaveText('This model is not built down to what is inside its hull.');
 
+  // The geostationary belt: no air at all.
+  await page.locator('#satellite-select').selectOption({ label: 'GOES-16 (fallback)' });
+  await expect(page.locator('#satellite-owner')).toHaveText('Owner: NOAA, with NASA (United States) · civil government · GOES-R series');
+  await expect(page.locator('#satellite-force-drag')).toHaveText('0');
+  await expect(page.locator('#satellite-density')).toHaveText('none modelled');
+  // GOES-R is built down to what is inside it: its hull can be opened, and its size is the model's own.
+  await expect(page.locator('#satellite-size')).toHaveText('13 × 11 × 6.1 m along its own x, y and z');
+  await expect(page.locator('#satellite-control-hardware')).toHaveText('6 reaction wheels · 31 thrusters');
+  await expect(page.locator('#satellite-open-hull')).toBeEnabled();
+  await expect(page.locator('#satellite-open-hull-note'))
+    .toHaveText('Leaves off the outer panels and blankets to show the tanks, wheels and equipment inside.');
+  await expect(page.locator('#satellite-force-central')).toHaveText(/^0\.22\d$/);
+  // It has no hull to hit yet.
+  await expect(page.locator('#impact-section')).toBeHidden();
+  await page.locator('#satellite-select').selectOption({ label: 'ISS (fallback)' });
+
   // Particles can be fired at its modules, drawn as a model or not. Destiny's stuffed shield stops what holes Zvezda.
   await expect(page.locator('#impact-section')).toBeVisible();
   await expect(page.locator('#impact-module option')).toHaveCount(25);
@@ -112,21 +128,6 @@ test('the satellite panel reads out the forces, follows a 3D model and hands the
   await expect(page.locator('#impact-hits')).toHaveText('0 here · 0 in all');
   await expect(page.locator('#impact-look')).toBeDisabled();
   await page.getByRole('button', { name: 'Resume simulation', exact: true }).click();
-
-  // The geostationary belt: no air at all, and no hull to hit yet.
-  await page.locator('#satellite-select').selectOption({ label: 'GOES-16 (fallback)' });
-  await expect(page.locator('#impact-section')).toBeHidden();
-  await expect(page.locator('#satellite-owner')).toHaveText('Owner: NOAA, with NASA (United States) · civil government · GOES-R series');
-  await expect(page.locator('#satellite-force-drag')).toHaveText('0');
-  await expect(page.locator('#satellite-density')).toHaveText('none modelled');
-  // GOES-R is built down to what is inside it: its hull can be opened, and its size is the model's own.
-  await expect(page.locator('#satellite-size')).toHaveText('13 × 11 × 6.1 m along its own x, y and z');
-  await expect(page.locator('#satellite-control-hardware')).toHaveText('6 reaction wheels · 31 thrusters');
-  await expect(page.locator('#satellite-open-hull')).toBeEnabled();
-  await expect(page.locator('#satellite-open-hull-note'))
-    .toHaveText('Leaves off the outer panels and blankets to show the tanks, wheels and equipment inside.');
-  await expect(page.locator('#satellite-force-central')).toHaveText(/^0\.22\d$/);
-  await page.locator('#satellite-select').selectOption({ label: 'ISS (fallback)' });
 
   // Mir left orbit in 2001: at today's date it is not listed until its switch is on, and then on a labelled orbit.
   await page.locator('label:has(#satellite-show-mir)').click();
