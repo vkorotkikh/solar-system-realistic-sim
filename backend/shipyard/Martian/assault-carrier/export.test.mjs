@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { Box3, Matrix4, Raycaster, Vector3 } from 'three';
+import { Box3, Group, Matrix4, Raycaster, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import layout from './layout.json' with { type: 'json' };
 import { makeDecks, makeScirocco } from './model.mjs';
 import { pressureRoom } from './interior.mjs';
-import { carrierDecks } from './deckTour.mjs';
+import { carrierDecks, deckSection } from './deckTour.mjs';
 
 // Inspect individual fittings before the material batches erase their outlines.
 // A whole component must fit between the same two slabs and clear the lift.
@@ -286,10 +286,11 @@ test('the cutaway fits the tanks aft of the pressure hull and outfits every occu
     compare([aft.point.z, fore.point.z - aft.point.z, Math.abs(x - wall.point.x)],
       [tankAftM, tankLengthM, tankRadiusM], 'tank at ' + [x, y]);
   }
-  assert.deepEqual([layout.troopDecks.length, layout.crewDecks.length], [8, 2]);
+  assert.deepEqual([layout.troopDecks.length, layout.crewDecks.length, layout.watchDecks.length], [3, 2, 5]);
   const through = ray([6, 5, 200], [0, 0, -1]);
   const floors = through.intersectObject(pressure);
-  for (const [name, stations] of [['Troop decks', layout.troopDecks], ['Crew quarters', layout.crewDecks]]) {
+  const crewStations = [...layout.crewDecks, ...layout.watchDecks];
+  for (const [name, stations] of [['Troop decks', layout.troopDecks], ['Crew quarters', crewStations]]) {
     const rooms = decks.children.find(g => g.name.startsWith(name));
     assert.ok(bounds(pressure).containsBox(bounds(rooms)), name);
     const hits = through.intersectObject(rooms);
@@ -304,18 +305,29 @@ test('the crew and marines have dedicated berths, washrooms and enough dining pl
   function count(z, length, width, height) {
     return inventory.get([z, length, width, height].join()) ?? 0;
   }
-  for (const z of [...layout.crewDecks, ...layout.troopDecks]) {
+  let crewBerths = 0, marineBerths = 0;
+  for (const z of [...layout.crewDecks, ...layout.watchDecks, ...layout.troopDecks]) {
     const troop = layout.troopDecks.includes(z);
-    assert.equal(count(z, 2.12, .96, .14), layout.berthsPerDeck, 'full-length mattresses at ' + z);
+    const berths = count(z, 2.12, .96, .14);
+    assert.equal(berths, layout.watchDecks.includes(z) ? 72 : 48, 'full-length mattresses at ' + z);
     assert.equal(count(z, 2, 2, .14), troop ? 8 : 24, 'wet head floors at ' + z);
     if (troop) {
+      marineBerths += berths;
       const couches = count(z, 1.86, 1.37, .22) + count(z, 1.86, 1, .22);
-      assert.equal(couches, layout.berthsPerDeck, 'crash couch bases at ' + z);
-      assert.equal(count(z, .71, .09, 1.27), layout.berthsPerDeck, 'kit lockers at ' + z);
+      assert.equal(couches, berths, 'crash couch bases at ' + z);
+      assert.equal(count(z, .71, .09, 1.27), berths, 'kit lockers at ' + z);
+    } else {
+      crewBerths += berths;
+      const lockerWidth = layout.watchDecks.includes(z) ? .56 : .86;
+      assert.equal(count(z, lockerWidth, .09, 2.55), berths, 'crew lockers at ' + z);
     }
   }
-  const complement = (layout.troopDecks.length + layout.crewDecks.length) * layout.berthsPerDeck;
-  assert.equal(count(142, .72, .44, .095) * 2, complement, 'two sittings on the mess benches');
+  assert.deepEqual([layout.crew, layout.marines, layout.forceRecon], [430, 120, 12]);
+  assert.equal(crewBerths - layout.crew, 26, 'spare crew berths');
+  assert.equal(marineBerths - layout.marines - layout.forceRecon, 12, 'spare marine berths');
+  const seats = count(142, .72, .44, .095);
+  assert.equal(seats, 240, 'places per sitting');
+  assert.equal(Math.ceil((layout.crew + layout.marines + layout.forceRecon) / seats), 3, 'mess sittings');
   assert.equal(count(138, 2.19, 1.04, .16), 16, 'ward mattresses');
 });
 
@@ -342,4 +354,36 @@ test('four insulated reactor fuel tanks stay separate from the CO₂ plant and l
     if (part.min.x > -inboard && part.max.x < inboard) continue;
     assert.ok(!faces.some(face => face.intersectsBox(part)), 'fuel system intersects the CO₂ plant');
   }
+});
+
+test('both life support lines reach high and low vents on each of the 20 decks', () => {
+  const hull = decks.getObjectByName('Pressure decks and lift');
+  const plant = decks.getObjectByName('Dorsal services and air treatment');
+  for (const side of [-1,1]) for (const [x, height] of [[4.6,3.11], [6.2,.55]]) {
+    for (const d of carrierDecks) {
+      const sight = ray([x*side,14,d.z+height],[0,1,0]);
+      const vent = sight.intersectObject(hull)[0];
+      assert.ok(vent && vent.point.y < 14.44, 'grille at ' + [side,d.id,x]);
+      const trunk = sight.intersectObject(plant)[0];
+      assert.ok(trunk && trunk.point.y < 15, 'trunk at ' + [side,d.id,x]);
+    }
+  }
+});
+
+test('deck plans hide other fittings and restore every floor for cutaways', () => {
+  const assembly = new Group();
+  const section = deckSection(decks,assembly);
+  const rooms = decks.children.filter(group => group.userData.fittings);
+  const visible = () => rooms.flatMap(group => group.children.filter(f => f.visible).map(f => f.userData.deck));
+  section.show(false);
+  for (const deck of carrierDecks) {
+    section.highlight(deck);
+    assert.deepEqual(visible(),[deck.id]);
+  }
+  section.show(true);
+  section.highlight(carrierDecks[3]);
+  assert.equal(new Set(visible()).size,20);
+  section.hide();
+  assert.equal(new Set(visible()).size,20);
+  section.dispose();
 });

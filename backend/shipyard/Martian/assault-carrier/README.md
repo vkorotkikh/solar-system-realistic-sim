@@ -15,6 +15,8 @@ Choose **Board Scirocco** or start on the [bridge](http://127.0.0.1:5173/?flight
 The consoles show deck gravity, propellant and which boats are still docked.
 In [Deck stack](http://127.0.0.1:5173/?flight=scirocco&aboard=stack&deck=11),
 select one of 20 floors, then choose **Deck plan** or **Walk**.
+In **Walk**, jump between **Air**, **Water** and **Controls** on D08.
+D05, D07 and D10 also have multiple starting points. **Recenter** returns you to the selected station.
 Use WASD to move, drag to look, and use Space and C to move up and down in free fall.
 Try a 0.38 g burn. You’ll settle toward the stern. **Return to flight** or Esc closes
 the interior and restores the exterior clock rate.
@@ -23,27 +25,66 @@ the interior and restores the exterior clock rate.
 | --- | --- |
 | ![Bridge console under thrust](views/aboard.jpg) | ![Row of troop couches](views/aboard-troops.jpg) |
 
+### Who is aboard?
+
+**430 crew and 132 marines** sail on this flight. Green Ronin’s
+[Ships of the Expanse](https://greenroninstore.com/products/ships-of-the-expanse-pdf-format)
+lists 430 as the standard crew and describes 120 regular marines plus a Force Recon
+detachment of unspecified size (Scirocco, pp. 110–113). The simulator assigns **12 Force Recon
+marines** based on the capacity of one Troika dropship (p. 114). That gives us 562 people aboard.
+The 20-deck interior is our interpretation for the flight simulator.
+
 ### Twenty decks under thrust
 
-The bow is overhead. D01 holds avionics, D02 is the bridge, and the lift runs aft to the D20 valve stations.
+The bow is overhead. The lift runs aft from D01 to D20. Each deck number below follows the lift order.
 
-| Decks | Spaces and capacity |
+| Decks | Spaces and equipment |
 | --- | --- |
-| D03–04 | [Crew quarters](views/quarters.jpg) with 24 twin cabins per deck, each with a desk, lockers and washroom |
-| D05 | [R&R lounge](views/lounge.jpg) with a cinema, games, reading areas and six private call booths |
-| D06 | [Chow hall](views/chow.jpg) with 240 seats, two serving lines and two sittings for 480 people |
-| D07–08 | [Infirmary](views/medical.jpg) with 16 beds and imaging, plus [life support](views/life-support.jpg), showers and laundry |
-| D09–10 | [Briefing rooms and simulators](views/briefing.jpg), [harness treadmills, resistance stations and drill courts](views/training.jpg) |
-| D11–18 | [Four squads per deck](views/plan.jpg), with separate crash couches, sleeping berths and lockers for all 384 marines |
-| D19–20 | [Cold stores and workshops](views/stores.jpg), then [engineering](views/engineering.jpg) with live readings for four equal-feed tanks |
+| D01–02 | Twelve avionics stacks sit above the [bridge](views/bridge.jpg). Two plotting tables and 36 flight consoles fit below the watch galleries. |
+| D03–04 | [Crew quarters](views/quarters.jpg) house 96 people in 24 twin cabins per deck, each with a desk, lockers and a private washroom. |
+| D05 | The [R&R lounge](views/lounge.jpg) has a cinema, table tennis, magnetic chess, a reading area and six video booths. |
+| D06 | Two serving lines and 30 eight-seat tables in the [chow hall](views/chow.jpg) feed the ship in three sittings. |
+| D07 | In the [infirmary](views/medical.jpg), stretcher lanes connect triage to two scanners, two operating rooms and a 16-bed ward with isolation bays. |
+| D08 | Two [life support](views/life-support.jpg) equipment lines supply air and water across all 20 decks. |
+| D09 | Two [briefing rooms](views/briefing.jpg) share a deck with paired pilot and loadmaster simulators. |
+| D10 | The [training deck](views/training.jpg) has six treadmills, six flywheel presses and two padded drill courts. In free fall a runner clips a harness to the side rails. Spare harnesses hang on the racks. |
+| D11–12 | Each [marine barracks deck](views/plan.jpg) houses 48 marines in four sections of 12. They sleep in bunks and strap into separate crash couches for hard burns. Kit lockers line the inner wall. |
+| D13 | [Force Recon quarters](index.html#plan/D13) share the barracks with 24 regular marines. Twelve of the 48 places remain spare. |
+| D14–18 | [Watch quarters](views/watch.jpg) house 334 crew in triple cabins. Each deck has 72 bunks, with 67 occupied on each of D14–17 and 66 on D18. |
+| D19 | The [stores](views/stores.jpg) deck has cold lockers, a cargo crane, roller tracks, workbenches and machine tools. |
+| D20 | [Engineering](views/engineering.jpg) monitors four CO₂ feed stations with local gauges, isolation valves, pumps and return lines. |
 
-The [tank cutaway](index.html#section/tanks) shows four large blue CO₂ vessels around the power trunk.
-The four smaller outboard vessels with orange bands store deuterium. Reactor fuel is included in the fixed ship mass.
-Only CO₂ draw changes tank mass and balance during flight.
+### How life support reaches the ship
+
+[D08](index.html#plan/D08) houses two sets of machinery, one on either side of the lift.
+| [Air treatment](views/life-support.jpg) | [Water recovery](views/water.jpg) | [Process diagram](views/controls.jpg) |
+| --- | --- | --- |
+| ![Paired scrubbers](views/life-support.jpg) | ![Recovery and electrolysis](views/water.jpg) | ![Air and water paths](views/controls.jpg) |
+
+The layout draws on [NASA’s space station life support systems](https://www.nasa.gov/reference/environmental-control-and-life-support-systems-eclss/).
+
+- **Air.** Return ducts bring cabin air back for filtration and moisture removal. Alternating
+  molecular sieve beds capture CO₂. Follow the teal supply ducts overhead toward the distribution shafts.
+- **Water.** The treatment racks filter condensate and distillate. Blue lines route clean water
+  to storage and to the electrolyzers, which split water to supply oxygen. The greywater and brine
+  return is separate. Emergency gas bottles have independent regulators.
+
+[NASA’s baseline metabolic rates, table 1](https://ntrs.nasa.gov/api/citations/20100036823/downloads/20100036823.pdf#page=3)
+assume each person consumes 0.84 kg of oxygen and exhales 1.00 kg of CO₂ per day.
+For this complement that is **about 472 kg of oxygen and 562 kg of CO₂ per day**.
+These are planning estimates. Flight does not track breathing gas or water consumption.
+
+### Fuel and propulsion
+
+Scirocco has **one fusion reactor**. The [reactor cutaway](index.html#reactor) shows it in the
+thrust frame 30 m from the stern, 56 m aft of engineering. The [tank cutaway](index.html#section/tanks)
+shows four large blue CO₂ propellant tanks around the power trunk. Each connects to one of the
+four feed stations on D20. The smaller outboard vessels with orange bands store deuterium for
+the reactor. The ship’s fixed mass includes that fuel. Only CO₂ draw changes tank mass and balance in flight.
 
 | [D05 · Cinema](views/lounge.jpg) | [D10 · Training](views/training.jpg) |
 | --- | --- |
-| ![Off-duty cinema on the lounge deck](views/lounge.jpg) | ![Training harnesses and resistance stations](views/training.jpg) |
+| ![Off-duty cinema on the lounge deck](views/lounge.jpg) | ![Slatted treadmills and flywheel presses on the training deck](views/training.jpg) |
 
 ### Deploying dropships
 
@@ -99,14 +140,17 @@ In flight, use **W/S** for pitch, **A/D** for yaw and **Q/E** for roll.
 | Component | Modeled load or rating |
 | --- | --- |
 | Dry ship | 26,000 t including three 300 t dropships and twelve 40 t pods |
-| People | 96 crew on two decks and 384 marines on eight decks, 100 kg per person including kit |
+| People | 430 crew, 120 regular marines and 12 Force Recon add 56.2 t at 100 kg per person including kit |
 | Chilled CO₂ | Four cylindrical tanks, each 28 m long with a 6.25 m radius, about 13,744 t total |
-| Departure mass | About 39,792 t with full tanks and all personnel aboard |
+| Departure mass | 39,800.7 t with full tanks, all personnel and all three dropships aboard |
 | Propulsion | Four 800 MN drives, 7 m nozzle radius, 8 g command limit |
 
-These dimensions, masses, deck plans and ratings are simulation estimates. The model uses
-the fleet's shared propellant efficiency setting. A dry mass estimate for each major assembly
-sets the center of mass and inertia. Propellant use shifts both during flight.
+The [flight model](../../../../src/frontend/features/flight/vehicles.ts) estimates dry mass
+from the individual assemblies. Full tanks add 13,744.47 t at an assumed bulk density
+of 1,000 kg/m³. The [balance calculation](../../../../src/frontend/features/flight/massProperties.ts)
+places the occupants of each deck one metre above its floor and excludes spare berths.
+Propellant use shifts the center of mass and inertia during flight. The model uses the
+fleet’s shared propellant efficiency setting.
 Each release removes 300 t from the carrier and updates its balance and inertia.
 The boat inherits the velocity and spin of its berth. Its jets provide an estimated
 300 kN for six seconds, then it coasts under gravity. Steering and main thrust
@@ -144,7 +188,8 @@ The exterior is a procedural model built from the supplied MCRN Scirocco 32 refe
 including North Front Studio's turnaround drawings for Alcon Entertainment and
 [Paul Kiesling’s reconstruction](https://www.artstation.com/artwork/Qn3oN8).
 [Ryan Dening’s concept art](https://deningart.artstation.com/projects/RyJwRm) covers the ship and dropship.
-The bridge lighting draws on [Lee Fitzgerald’s command-deck notes](https://leefitzgerald.artstation.com/projects/Z5Lg41).
+The bridge’s raised galleries and red lights on the lower level draw on
+[Lee Fitzgerald’s Scirocco Command study for season two](https://leefitzgerald.artstation.com/projects/Z5Lg41).
 The supplied drawings place the three berths below the keel. This layout has no separate rear hangar.
 All screenshots come from the simulator and the procedural 3D model.
 

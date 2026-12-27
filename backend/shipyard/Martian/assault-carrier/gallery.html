@@ -74,11 +74,14 @@ const groups = [
   ]],
   ['Life aboard Scirocco', [
     ['quarters','D03 · Crew quarters',3],['lounge','D05 · R&R lounge',5],
-    ['chow','D06 · Chow hall',6],['medical','D07 · Infirmary',7],
-    ['life-support','D08 · Life support',8],['briefing','D09 · Briefing',9],
-    ['training','D10 · Training',10],['stores','D19 · Stores',19],
+    ['games','D05 · Games',5,true],['chow','D06 · Chow hall',6],['medical','D07 · Infirmary',7],
+    ['imaging','D07 · Imaging',7,true],['ward','D07 · Recovery and isolation',7,true],
+    ['life-support','D08 · Air treatment',8],['water','D08 · Water recovery',8,true],
+    ['controls','D08 · Life support controls',8,true],['briefing','D09 · Briefing',9],
+    ['training','D10 · Treadmills',10],['strength','D10 · Flywheel presses',10,true],
+    ['drills','D10 · Drill court',10,true],['watch','D14 · Watch quarters',14],['stores','D19 · Stores',19],
     ['engineering','D20 · Engineering',20]
-  ].map(([file,title,deck]) => [file,title,flight+'&aboard=walk&deck='+deck])],
+  ].map(([file,title,deck,station]) => [file,title,flight+'&aboard=walk&deck='+deck+(station?'&station='+file:'')])],
   ['Steering', [
     ['turn','Maneuvering over Mars',flight],['pulse','Steering pulse calculator','flight-physics.html#steering']
   ]],

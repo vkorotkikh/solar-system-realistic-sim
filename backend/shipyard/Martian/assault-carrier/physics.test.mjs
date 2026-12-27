@@ -23,7 +23,10 @@ test('the standalone guide works offline from phone to desktop', async t => {
     await page.setViewportSize({ width, height: 720 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
   }
+  assert.equal(await read('manifest'), '430 crew, 120 marines and 12 Force Recon marines');
+  assert.equal(await number('personnel'), 56.2);
   const initial = await number('startMass');
+  assert.equal(initial, 39800.7);
   for (let i = 1; i <= 3; i++) {
     await page.click('[data-drop="' + i + '"]');
     assert.equal(await number('startMass'), initial - 300 * i);

@@ -492,7 +492,7 @@ with the frontend alone.
 | [Fly Hyperion](http://127.0.0.1:5173/?flight=hyperion) | 563 m | 270,000 t | 15 g | Heavy V3 with boarding, Kite hangar and railgun practice range |
 | [Fly Pavonis](http://127.0.0.1:5173/?flight=pavonis) | 455 m | 142,519 t | 12 g | Battlecruiser with two fixed rails recessed into the bow |
 | [Fly Acheron](http://127.0.0.1:5173/?flight=acheron) | 455 m | 171,023 t | 10 g | Battlecruiser with three twin light railgun turrets and four forward missile tubes in the split bow |
-| [Fly Scirocco](http://127.0.0.1:5173/?flight=scirocco) | 200 m | 26,000 t | 8 g | Assault ship carrying 384 marines, three dropships and twelve breaching pods |
+| [Fly Scirocco](http://127.0.0.1:5173/?flight=scirocco) | 200 m | 26,000 t | 8 g | Assault ship with 430 crew, 120 marines, 12 Force Recon, three dropships and twelve breaching pods |
 | [Fly Kite](http://127.0.0.1:5173/?flight=kite) | 65 m | 2,299.4 t | 10 g | Six-person corvette, also carried aboard Hyperion |
 
 Pavonis and Acheron share four drives and [swept wings](backend/shipyard/Martian/battlecruiser-precursor/views/wing-plan.jpg) spanning 140 m.
@@ -524,7 +524,8 @@ The [Scirocco shipyard](backend/shipyard/Martian/assault-carrier/README.md)
 includes a [gallery](backend/shipyard/Martian/assault-carrier/gallery.html),
 a [flight physics calculator](backend/shipyard/Martian/assault-carrier/flight-physics.html)
 and 16 exterior views. Try **Dropships → Separate dropships** to expose the docking
-collars or **Cutaway → Troop decks** to inspect a 48-seat deck.
+collars or **Cutaway → Troop decks** to see how the marines’ crash couches,
+sleeping berths and kit lockers fit around the central passage.
 In [Kite](backend/shipyard/Martian/battlecruiser-heavy-v3/index.html#kite),
 toggle **Show hull** to see the interior. These are fictional flight models.
 Kite's estimated tank load and crew are included in its 2,500 t launch mass.
@@ -618,6 +619,19 @@ Use **Board Scirocco** or [enter the bridge](http://127.0.0.1:5173/?flight=sciro
 Choose a floor from the [deck stack](http://127.0.0.1:5173/?flight=scirocco&aboard=stack&deck=11),
 then **Deck plan** or **Walk**. The bridge displays the current acceleration,
 propellant and docked boats. Try **Burn 0.38 g** to settle on the deck and **Cut thrust** to drift.
+
+Scirocco starts with **562 people aboard** and a loaded mass of about **39,801 t**.
+The [shipyard notes](backend/shipyard/Martian/assault-carrier/README.md#who-is-aboard)
+explain the sourcebook figures and the choice of a 12-person Force Recon team.
+Try these stops on the 20-deck lift.
+
+| View | What to look for |
+| --- | --- |
+| [D05 · Recreation](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=5) | Look for a cinema, table tennis, chess and private video booths. |
+| [D08 · Life support](http://127.0.0.1:5173/?flight=scirocco&aboard=deck&deck=8) | Trace two air and water treatment lines from the machinery to the ship’s distribution system. |
+| [D10 · Training](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=10) | Find the slatted belts and side anchors on the treadmills, then the flywheel presses and padded courts. |
+| [D13 · Marine barracks](http://127.0.0.1:5173/?flight=scirocco&aboard=deck&deck=13) | Each marine has a bunk for sleep and a separate crash couch for hard burns. Twelve places are spare. |
+| [D20 · Engineering](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=20) | Inspect the four CO₂ feed stations. The [single fusion reactor](backend/shipyard/Martian/assault-carrier/views/reactor.jpg) sits 56 m farther aft. |
 
 Select **Board Hyperion · Decks & hangar** during flight. In **Deck stack**, select a floor, then choose **Deck plan** to see its layout or **Walk** to enter it. The links below start a new flight in the indicated view.
 

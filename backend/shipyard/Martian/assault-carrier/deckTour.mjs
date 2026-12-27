@@ -10,19 +10,23 @@ const levels = [
   { name: 'Bridge', stations: [158], note: 'Two situation tables serve 36 flight consoles.' },
   { name: 'Crew quarters', stations: layout.crewDecks, note: '24 twin cabins per deck, each with a desk, lockers and a private washroom.' },
   { name: 'R&R lounge', stations: [146], note: 'Off-duty spaces include a cinema, games, quiet reading and six private call booths.' },
-  { name: 'Chow hall', stations: [142], note: 'Two serving lines feed 240 people per sitting. Two sittings serve all 480 aboard.' },
+  { name: 'Chow hall', stations: [142], note: 'Two serving lines feed 240 people per sitting. Three sittings serve all 562 aboard.' },
   { name: 'Infirmary', stations: [138], note: 'Two imaging stations and 16 beds serve triage, treatment and recovery.' },
-  { name: 'Life support', stations: [134], note: 'Water reclamation, air filtration, laundry and showers flank the lift.' },
+  { name: 'Life support', stations: [134], note: 'Two sets of air and water equipment serve all 20 decks. Follow the teal air lines to the overhead ducts and the blue water lines to the oxygen generators.' },
   { name: 'Briefing', stations: [130], note: 'Two briefing rooms face tactical displays. Paired simulators support squad drills.' },
-  { name: 'Training', stations: [126], note: 'Harness treadmills, resistance stations and padded courts support training under thrust or in free fall.' },
-  { name: 'Troop decks', stations: layout.troopDecks, note: 'Four squads share this deck. Each marine has a crash couch, a sleeping berth and a kit locker.' },
+  { name: 'Training', stations: [126], note: 'Six treadmills have clips on the side rails. Attach a harness in free fall. The rear line has six flywheel presses.' },
+  { name: 'Troop decks', stations: layout.troopDecks, note: 'Marine barracks. Strap into the contoured couches for hard burns. Bunks are for sleep and lockers hold individual kit.' },
+  { name: 'Watch quarters', stations: layout.watchDecks, note: 'Triple cabins sleep the watch crews. Each sailor has an assigned bunk across five decks.' },
   { name: 'Stores', stations: [90], note: 'Refrigerated provisions, cargo and repair benches sit above engineering.' },
-  { name: 'Engineering', stations: [86], note: 'Four valve stations overlook sealed CO₂ tanks. Separate outboard vessels store deuterium for the reactor.' },
+  { name: 'Engineering', stations: [86], note: 'Four valves supply CO₂ to the drives. One fusion reactor sits 56 m aft of this deck and burns deuterium.' },
 ].flatMap(({ name, stations, note }) => stations.map(z => ({ name, z, note })))
   .sort((a, b) => b.z - a.z);
 
 export const carrierDecks = levels.map((level, index) => ({
   ...level,
+  note: level.name === 'Troop decks'
+    ? (level.z === 114 ? '24 Marines and 12 Recon, 12 spare places. ' : '48 Marines. ') + level.note
+    : level.note,
   id: 'D' + String(index + 1).padStart(2, '0'),
   height: (levels[index - 1]?.z ?? 172) - level.z,
 }));
@@ -36,6 +40,7 @@ const rooms = ['Pressure decks and lift', 'Flight control and avionics', 'Crew q
 export function deckSection(decks, assembly) {
   const walls = decks.getObjectByName('Pressure decks and lift · Interior · plate');
   const hidden = [];
+  const floors = decks.children.filter(group => group.userData.fittings).flatMap(group => group.children);
   const port = -14.75, starboard = 20.05;
   const side = new Plane(new Vector3(1, 0, 0), -port + .01);
   const band = new Mesh(new BoxGeometry(starboard - port, 30, 1),
@@ -49,6 +54,7 @@ export function deckSection(decks, assembly) {
   function hide() {
     for (const part of hidden) part.visible = true;
     hidden.length = 0;
+    for (const floor of floors) floor.visible = true;
     band.visible = false;
   }
   function show(stack) {
@@ -61,7 +67,8 @@ export function deckSection(decks, assembly) {
     for (const part of hidden) part.visible = false;
     band.visible = stack;
   }
-  function highlight({z,height}) {
+  function highlight({id,z,height}) {
+    for (const floor of floors) floor.visible = band.visible || floor.userData.deck === id;
     band.position.z = z + height / 2 - floorThickness;
     band.scale.z = height;
   }
@@ -76,7 +83,7 @@ export function deckSection(decks, assembly) {
   return { side, x:band.position.x, show, hide, highlight, dispose };
 }
 
-export function createDeckTour({ assembly, decks, controls, renderer, aim }) {
+export function createDeckTour({ assembly, decks, controls, renderer, aim, showStructure }) {
   controls.innerHTML = `
     <style>
       #schedule{min-width:0;max-width:100%;flex:0 1 220px}
@@ -115,6 +122,7 @@ export function createDeckTour({ assembly, decks, controls, renderer, aim }) {
     schedule.value = id;
     level.textContent = `${z} m from stern · ${height} m deck spacing`;
     section.highlight(deck);
+    showStructure();
     // Keep the selected floor and remove the full slab above it.
     lower.constant = floorThickness - z + .001;
     upper.constant = z + height - floorThickness - .001;

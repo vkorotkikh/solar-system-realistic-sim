@@ -1,9 +1,10 @@
-import { Group } from 'three';
+import { Group, Vector3 } from 'three';
 import { batch } from '../battlecruiser-precursor/model.mjs';
 import { addHull } from './hull.mjs';
 import { addDrives } from './drives.mjs';
 import { addBay } from './bay.mjs';
 import { addBattery } from './battery.mjs';
+import { carrierDecks } from './deckTour.mjs';
 import { addInterior } from './interior.mjs';
 import layout from './layout.json' with { type: 'json' };
 
@@ -43,6 +44,44 @@ export function makeDecks(beforeBatch) {
   const decks = new Group();
   addInterior(decks);
   beforeBatch?.(decks);
-  for (const group of decks.children) batch(group);
+  for (const group of decks.children) {
+    if (!group.userData.fittings) {
+      batch(group);
+      continue;
+    }
+    // Split before batching so a walk renders just one deck. Reuse geometry
+    // for matching barracks and cabins while retaining individual colliders.
+    const floors = new Map(), templates = new Map();
+    const center = new Vector3();
+    const parts = group.children.slice();
+    group.clear();
+    for (const part of parts) {
+      const geo = part.geometry;
+      if (!geo.boundingBox) geo.computeBoundingBox();
+      part.updateMatrix();
+      const z = geo.boundingBox.getCenter(center).applyMatrix4(part.matrix).z;
+      const deck = carrierDecks.find(d => z >= d.z - .001);
+      if (!floors.has(deck)) {
+        const floor = new Group();
+        floor.name = deck.id;
+        floor.userData.deck = deck.id;
+        floors.set(deck, floor);
+      }
+      floors.get(deck).add(part);
+    }
+    for (const [deck, floor] of floors) {
+      const first = templates.get(deck.name);
+      if (first) {
+        floor.clear();
+        for (const mesh of first.children) floor.add(mesh.clone());
+        floor.position.z = deck.z - first.userData.station;
+      } else {
+        batch(floor);
+        floor.userData.station = deck.z;
+        templates.set(deck.name, floor);
+      }
+      group.add(floor);
+    }
+  }
   return decks;
 }

@@ -46,10 +46,17 @@ try {
   await onboard('Walk');
   await capture('aboard-troops');
   for (const [deck, name] of [[3,'quarters'],[5,'lounge'],[6,'chow'],[7,'medical'],
-      [8,'life-support'],[9,'briefing'],[10,'training'],[19,'stores'],[20,'engineering']]) {
+      [8,'life-support'],[9,'briefing'],[10,'training'],[14,'watch'],[19,'stores'],[20,'engineering']]) {
     await page.selectOption('#aboard-deck',String(deck));
     await expect(page.locator('#aboard-title')).toContainText('D' + String(deck).padStart(2,'0'));
     await capture(name);
+    for (const stop of await page.locator('#aboard-stations button').all()) {
+      if (await stop.getAttribute('aria-pressed') === 'true') continue;
+      const label = await stop.textContent();
+      await stop.click();
+      await expect(stop).toHaveAttribute('aria-pressed','true');
+      await capture(label.toLowerCase());
+    }
   }
   await page.locator('#aboard-close').click();
   await flight('reset').click();

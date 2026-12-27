@@ -52,12 +52,26 @@ test('board Scirocco, walk under thrust and return to the same flight', async ({
   await expect(aboard('contact')).not.toContainText('0.00 m/s');
   await page.keyboard.up('w');
 
+  await test.step('Distinguish assigned berths, reserve couches and air treatment', async () => {
+    await aboard('deck').selectOption('13');
+    await expect(aboard('note')).toContainText('24 Marines and 12 Recon');
+    await aboard('deck').selectOption('14');
+    await expect(aboard('title')).toContainText('Watch quarters');
+    await aboard('deck').selectOption('8');
+    await expect(aboard('air')).toContainText('562 aboard');
+    await expect(aboard('air')).toContainText('472.1 kg');
+    await expect(aboard('air')).toContainText('562 kg');
+  });
+
   await test.step('Engineering shows four CO₂ tanks feeding the drive and separate reactor fuel', async () => {
     await expect(aboard('tanks')).toBeHidden();
     await aboard('deck').selectOption('20');
     const tanks = aboard('tanks');
     await expect(tanks).toContainText('deuterium');
-    await expect(tanks.getByRole('link')).toHaveAttribute('href', /#section\/tanks$/);
+    await expect(aboard('air')).toBeHidden();
+    await expect(aboard('note')).toContainText('One fusion reactor');
+    await expect(tanks.getByRole('link', { name: /See reactor/ })).toHaveAttribute('href', /#reactor$/);
+    await expect(tanks.getByRole('link', { name: /View tank cutaway/ })).toHaveAttribute('href', /#section\/tanks$/);
     const levels = await tanks.locator('meter').evaluateAll(meters => meters.map(m => Number(m.getAttribute('value'))));
     expect(levels).toHaveLength(4);
     expect(levels[0]).toBeLessThan(1);
@@ -112,8 +126,12 @@ test('launch a dropship from Scirocco, follow it and reset the flight', async ({
   for (const id of ['heading', 'acceleration', 'max-burn', 'auto-turn', 'autopilot']) {
     await expect(flight(id)).toBeDisabled();
   }
+  // A small residual rotation can accumulate between release and pause.
+  // The interlock must reject a new 5° command at that exact attitude.
+  const heldTurn = await flight('turn').innerText();
+  expect(heldTurn).toMatch(/^0\.\d°$/);
   await page.locator('#space-canvas').press('w');
-  await expect(flight('turn')).toHaveText('0.0°');
+  await expect(flight('turn')).toHaveText(heldTurn);
   await flight('board').click();
   await expect(aboard('thrust')).toBeDisabled({ timeout: 25_000 });
   await expect(aboard('rate')).toHaveValue('1');

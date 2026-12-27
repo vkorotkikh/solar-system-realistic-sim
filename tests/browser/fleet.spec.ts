@@ -120,8 +120,8 @@ test('fly Scirocco directly and find the troop carrier again after switching shi
   const { flight, search, toggle, errors } = await openFleet(page, '&flight=scirocco');
   await expect(flight('callsign')).toHaveText('SCIROCCO', { timeout: 80_000 });
   await expect(flight('class')).toContainText(/assault|troop/i);
-  await expect(flight('spec')).toContainText('96 crew');
-  await expect(flight('spec')).toContainText('384 marines');
+  await expect(flight('spec')).toContainText('430 crew');
+  await expect(flight('spec')).toContainText('120 marines + 12 Force Recon');
   await expect(flight('dropships')).toBeVisible();
   await expect(flight('dropships')).toHaveAttribute('href', /\.html#bay$/);
   await checkInspector(page, 'dropships', '[data-view="bay"]');

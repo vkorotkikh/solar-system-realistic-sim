@@ -9,7 +9,11 @@
   "tankAxes": [[9, 8], [-9, 8], [-9, -8], [9, -8]],
   "dropshipStations": [96, 108, 120],
   "podStations": [93, 102, 111, 120, 129, 138],
-  "troopDecks": [94, 98, 102, 106, 110, 114, 118, 122],
+  "watchDecks": [94, 98, 102, 106, 110],
+  "troopDecks": [114, 118, 122],
   "crewDecks": [150, 154],
+  "crew": 430,
+  "marines": 120,
+  "forceRecon": 12,
   "berthsPerDeck": 48
 }

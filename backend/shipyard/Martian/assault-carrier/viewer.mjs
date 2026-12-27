@@ -80,14 +80,14 @@ const label = $('#part');
 const scale = $('#scale');
 const slice = $('#slice');
 const deploy = $('#deploy');
-const stations = {tanks:72, troops:109, crew:153, bridge:163};
+const stations = {tanks:72, troops:117, crew:153, bridge:163};
 const plane = new T.Plane();
 const back = new T.Plane(new T.Vector3(0,0,1));
 const dropships = ship.children.filter(part => part.name.startsWith('Dropship '));
 const dockedY = dropships[0]?.position.y;
 const manifest = $('#manifest');
-manifest.textContent = [layout.lengthM + ' m', layout.crewDecks.length * layout.berthsPerDeck + ' crew',
-  layout.troopDecks.length * layout.berthsPerDeck + ' marines'].join('  ·  ');
+manifest.textContent = [layout.lengthM + ' m', layout.crew + ' crew',
+  layout.marines + ' marines + ' + layout.forceRecon + ' Force Recon'].join('  ·  ');
 let decks, deckTour, systems, active, fit;
 let transverse = false, upright = false, framing = false;
 let separated = false, travel = 0, animation;
@@ -296,7 +296,7 @@ function select() {
   if (name === 'overview' && detail === 'wireframe') wireframe.ariaPressed = 'true';
   showStructure();
   if (tour) {
-    deckTour ??= createDeckTour({...context, decks, controls:deckPanel});
+    deckTour ??= createDeckTour({...context, decks, showStructure, controls:deckPanel});
     active = deckTour;
   } else if (equipment) {
     systems ??= createSystems({...context, controls:systemPanel});
