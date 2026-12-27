@@ -126,8 +126,12 @@ test('launch a dropship from Scirocco, follow it and reset the flight', async ({
   for (const id of ['heading', 'acceleration', 'max-burn', 'auto-turn', 'autopilot']) {
     await expect(flight(id)).toBeDisabled();
   }
+  // A small residual rotation can accumulate between release and pause.
+  // The interlock must reject a new 5° command at that exact attitude.
+  const heldTurn = await flight('turn').innerText();
+  expect(heldTurn).toMatch(/^0\.\d°$/);
   await page.locator('#space-canvas').press('w');
-  await expect(flight('turn')).toHaveText('0.0°');
+  await expect(flight('turn')).toHaveText(heldTurn);
   await flight('board').click();
   await expect(aboard('thrust')).toBeDisabled({ timeout: 25_000 });
   await expect(aboard('rate')).toHaveValue('1');
