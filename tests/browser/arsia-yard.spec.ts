@@ -114,11 +114,25 @@ test('inspect Kite and play the launch in the standalone offline shipyard', asyn
   const file = resolve('backend/shipyard/Martian/battlecruiser-heavy-v3/index.html');
   await page.goto(pathToFileURL(file).href + '#kite');
   await expect(page.locator('#kite-length')).toHaveText('65 m');
-  const decks = page.locator('#kite-stop');
-  await expect(decks.locator('option')).toHaveCount(11); // All decks and ten lift stops.
+  const decks = page.getByRole('combobox', { name: 'Highlight Kite deck' });
+  const lift = page.locator('#kite-lift');
+  await expect(decks.locator('option:enabled')).toHaveCount(11); // All decks and ten compartments.
+  await expect(decks).toHaveAccessibleDescription(/D04–D10.*ladder from Medbay.*D01–D03/);
+  await expect(lift).toHaveText('Lift at D04');
   await page.locator('canvas').click();
   await expect(decks).not.toHaveValue('');
+  await decks.selectOption({ label: '10 · Cargo hold' });
+  await expect(lift).toHaveText('Lift at D10');
   await decks.selectOption({ label: '03 · Airlock and stores' });
+  await expect(decks).toHaveValue('2');
+  await expect(lift).toHaveText('Lift at D04');
+  await decks.selectOption('3');
+  await expect(decks.locator('option:checked')).toHaveText('04 · Medbay and lab');
+  await expect(lift).toHaveText('Lift at D04');
+  await decks.selectOption('4');
+  await expect(lift).toHaveText('Lift at D05');
+  await decks.selectOption('');
+  await expect(lift).toHaveText('Lift at D04');
   await page.getByRole('button', { name: 'Show hull' }).click();
   await expect(decks).toBeDisabled();
   await page.getByRole('button', { name: 'Rear hangar' }).click();

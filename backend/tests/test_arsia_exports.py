@@ -99,8 +99,11 @@ def test_kite_upright_envelope_and_cutaway_groups():
     assert groups["Ventral armour"]["children"]
     decks = [nodes[i] for i in groups["Ten pressure decks"]["children"]]
     assert any("mesh" in node for node in decks)
-    lift = next(node for node in decks if node["name"] == "Central lift car")
+    (lift,) = [node for node in decks if node["name"] == "Compact lift car"]
     assert lift["children"]
+    # Deck 04 (medbay) lies 5.75 m forward of Kite's origin on the local Z axis.
+    position = np.reshape(lift["matrix"], (4, 4), order="F")[:3, 3]
+    assert position == pytest.approx([1.1, 0, 5.75])
     assert "Selected compartment" not in groups
 
 
