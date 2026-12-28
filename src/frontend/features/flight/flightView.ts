@@ -23,6 +23,7 @@ import arsiaGlb from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v
 import pavonisGlb from '../../../../backend/shipyard/Martian/battlecruiser-precursor/pavonis.glb?url';
 import ascraeusGlb from '../../../../backend/shipyard/Martian/battlecruiser-precursor/ascraeus.glb?url';
 import sciroccoGlb from '../../../../backend/shipyard/Martian/assault-carrier/scirocco.glb?url';
+import { hullScale } from '../../../../backend/shipyard/Martian/assault-carrier/scale.mjs';
 import { addNavigationLights } from '../../../../backend/shipyard/Martian/assault-carrier/lights.mjs';
 import kiteGlb from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/models/kite-corvette.glb?url';
 import { surfaceTextures } from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/armour.mjs';
@@ -397,9 +398,10 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
       previous.copy(direction);
       target = aim;
       offset.copy(direction);
-      frame = (next === 'drop' ? 18 : 32) / framedScale;
+      // The berth spacing scales with the carrier. Each released boat stays 20 m long.
+      frame = (next === 'drop' ? 18 : 32 * hullScale) / framedScale;
       // The host clamps the near plane to 12 m, even on a close approach.
-      minimum = next === 'drop' ? 24 : 36;
+      minimum = next === 'drop' ? 24 : 36 * hullScale;
     } else if (next === 'bay' || next === 'kite') {
       // Re-selecting the bay after separation returns to Hyperion for door closure.
       trackLaunch = !flight.bay.launched || flight.bay.operation === 'launch';

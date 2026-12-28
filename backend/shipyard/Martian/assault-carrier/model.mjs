@@ -1,5 +1,6 @@
 import { Group, Vector3 } from 'three';
 import { batch } from '../battlecruiser-precursor/model.mjs';
+import { hullScale } from './scale.mjs';
 import { addHull } from './hull.mjs';
 import { addDrives } from './drives.mjs';
 import { addBay } from './bay.mjs';
@@ -14,6 +15,7 @@ export function makeScirocco() {
   const ship = new Group();
   ship.name = 'Scirocco';
   ship.userData.lengthM = layout.lengthM;
+  ship.userData.dryMassT = layout.dryMassT;
   addHull(ship);
   addDrives(ship);
   addBay(ship);
@@ -33,6 +35,10 @@ export function makeScirocco() {
       batch(group, 20, 24);
       if (family) repeats.set(family, group);
     }
+  }
+  ship.scale.setScalar(hullScale);
+  for (const group of ship.children) {
+    if (group.name.startsWith('Dropship ')) group.scale.setScalar(1 / hullScale);
   }
   return ship;
 }

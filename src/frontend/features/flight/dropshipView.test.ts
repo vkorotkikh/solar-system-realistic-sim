@@ -1,13 +1,17 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
-import { Group, Line, Mesh, PerspectiveCamera, Vector3 } from 'three';
+import { Box3, Group, Line, Mesh, PerspectiveCamera, Vector3 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { afterEach, expect, it, vi } from 'vitest';
 import { AU_M, J2000_JD } from '../../../constants';
 import { loadFlightView } from './flightView';
 import { MarsFlight } from './marsFlight';
-import { arsia, DROPSHIP_COM_Z_M, DROPSHIP_STATIONS, scirocco } from './vehicles';
+import { arsia, DROPSHIP_COM_Z_M, DROPSHIP_SIZE_M, DROPSHIP_STATIONS, scirocco } from './vehicles';
+
+const [width, length, height] = DROPSHIP_SIZE_M;
+const corners = [-width / 2, width / 2].flatMap(x =>
+  [-height / 2, height / 2].flatMap(y => [0, length].map(z => new Vector3(x, y, z))));
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -16,9 +20,28 @@ const field = () => [
   { name: 'Earth', centre: new Vector3(-2 * AU_M, 0, 0), velocity: new Vector3(), mu: 3.986e14, radius: 6371000 },
 ];
 
-async function carrier() {
+async function loadCarrier() {
   const file = new URL('../../../../backend/shipyard/Martian/assault-carrier/scirocco.glb', import.meta.url);
-  const model = await new GLTFLoader().parseAsync(Uint8Array.from(readFileSync(file)).buffer, '');
+  return new GLTFLoader().parseAsync(Uint8Array.from(readFileSync(file)).buffer, '');
+}
+
+it('scales the launch guides and docking seals with the hull while keeping the boats 20 m long', async () => {
+  const { scene } = await loadCarrier();
+  scene.updateMatrixWorld();
+  // The GLB stands bow up. Its +Z axis points out of the belly.
+  const bounds = (name: string) => new Box3().setFromObject(scene.getObjectByName(name)!, true);
+  expect(bounds('Ventral_launch_bay').max.z).toBeCloseTo(52.735, 4);
+  for (const i of [1, 2, 3]) {
+    const { min, max } = bounds('Dropship_' + i);
+    expect(min.z).toBeCloseTo(29.415, 4);
+    expect(max.z - min.z).toBeCloseTo(20, 4);
+    expect(max.x - min.x).toBeCloseTo(width, 2);
+    expect(max.y - min.y).toBeCloseTo(height, 1);
+  }
+});
+
+async function carrier() {
+  const model = await loadCarrier();
   vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue(model);
   const mars = new Group();
   mars.position.set(1.42, -.52, .03);
@@ -58,8 +81,8 @@ it('keeps every numbered berth and dropship in frame through portrait and FOV ch
       expect(Math.abs(p.z)).toBeLessThan(1);
     };
     for (const [i, z] of DROPSHIP_STATIONS.entries()) {
-      check(hull.localToWorld(new Vector3(-11.82, -27, z - 3.5)));
-      check(boats[i].localToWorld(new Vector3(0, 0, 13.8)));
+      check(hull.localToWorld(new Vector3(-11.82, -27, z / hull.scale.z - 3.5)));
+      for (const corner of corners) check(boats[i].localToWorld(corner.clone()));
     }
   }
   view.dispose();
@@ -71,12 +94,12 @@ it('moves the actual GLB boats into independent Mars orbits, follows one and res
   frame();
   const boat = boats[1];
   const start = boat.getWorldPosition(new Vector3());
-  const nose = boat.localToWorld(new Vector3(0, 0, 13.8));
+  const nose = boat.localToWorld(new Vector3(0, 0, length));
   expect(flight.launchDrop(1)).toBeUndefined();
   frame();
   expect(boat.parent).toBe(view.root);
   expect(boat.getWorldPosition(new Vector3()).distanceTo(start) * AU_M).toBeLessThan(.001);
-  expect(boat.localToWorld(new Vector3(0, 0, 13.8)).distanceTo(nose) * AU_M).toBeLessThan(.001);
+  expect(boat.localToWorld(new Vector3(0, 0, length)).distanceTo(nose) * AU_M).toBeLessThan(.001);
   expect(boat.scale.x * AU_M).toBeCloseTo(1);
   const jets = boat.getObjectByName('Departure jets')!;
   expect(jets.visible).toBe(true);
@@ -94,8 +117,8 @@ it('moves the actual GLB boats into independent Mars orbits, follows one and res
     expect(controls.target.distanceTo(world(1)) * AU_M).toBeLessThan(.001);
     const centre = boat.localToWorld(new Vector3(0, 0, DROPSHIP_COM_Z_M));
     expect(centre.distanceTo(world(1)) * AU_M).toBeLessThan(.001);
-    for (const x of [-8.52, 8.52]) for (const z of [0, 13.8]) {
-      const tip = boat.localToWorld(new Vector3(x, 0, z)).project(camera);
+    for (const corner of corners) {
+      const tip = boat.localToWorld(corner.clone()).project(camera);
       expect(Math.max(Math.abs(tip.x), Math.abs(tip.y), Math.abs(tip.z))).toBeLessThan(1);
     }
   }
@@ -131,7 +154,8 @@ it('moves the actual GLB boats into independent Mars orbits, follows one and res
   const reset = new MarsFlight(J2000_JD, field, scirocco);
   frame(reset);
   expect(view.mode).toBe('dropships');
-  expect(boats.every(b => b.parent === hull && b.visible && b.scale.x === 1)).toBe(true);
+  expect(boats.every(b => b.parent === hull && b.visible)).toBe(true);
+  for (const b of boats) expect(b.scale.x * hull.scale.x).toBeCloseTo(1, 8);
   expect(boat.position.toArray()).toEqual([0, -22.2, 108]);
   expect(reset.launchDrop(1)).toBeUndefined();
   frame(reset);

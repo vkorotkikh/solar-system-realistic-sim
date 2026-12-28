@@ -98,6 +98,13 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
       const line = s>0 ? 'A' : 'B';
       const bank = s>0 ? '01' : '02';
       switch (deck.id) {
+        case 'D01':
+          label(s>0?'NAVIGATOR':'PILOT',s>0?'02':'01',s*2.48,10.215,167.275,2.2,.22,0,teal);
+          if (s>0) {
+            label('FLIGHT DIRECTOR','03',0,6.465,167.275,2.2,.22,0,teal);
+            label('FLIGHT DECK','D01',0,13.25,170.36,4.2,.39);
+          }
+          break;
         case 'D20':
           label('CATWALK',s>0?'STB':'PRT',s*6.62,6.075,88.84,1.87,.304,-s*Math.PI/2);
           label('CONTROL','D20',s*7.26,6.075,88.84,1.87,.304,s*Math.PI/2,teal);
@@ -129,16 +136,29 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
           label('O₂   ELECTROLYSIS',line+'6',s*13.48,-9.105,137.04,4.28,.26,back,blue);
           processPanel(s,line);
           break;
+        case 'D11':
+        case 'D12':
+        case 'D13': {
+          const recon = deck.id === 'D13' && s>0;
+          const number = (n:number) => String(n).padStart(2,'0');
+          label(recon?'FORCE RECON':'MARINE QUARTERS',deck.id,s*16.304,5.95,deck.z+1.61,3.15,.39,-s*Math.PI/2);
+          for (const f of [-1,1]) {
+            const zone = f>0 ? line : s>0 ? 'D' : 'C';
+            const angle = f>0 ? 0 : back;
+            const kind = recon ? (f>0 ? 'RECON' : 'RESERVE') : 'BUNKS';
+            for (let i=0;i<3;i++) {
+              label(kind+'  '+number(4*i+1)+'–'+number(4*i+4),zone,s*(4.445+i*4.66),f*9.685,deck.z+2.8,1.83,.261,angle);
+            }
+            if (recon) for (let i=0;i<6;i++) {
+              label('GOLIATH / RECON',number(i+(f>0?1:7)),5.55+i*1.77,5.95+f*1.23,deck.z+2.92,1.36,.2,angle,teal);
+            }
+          }
+          break;
+        }
         case 'D10':
           label('STRENGTH    /    FLYWHEEL',bank,s*10.5,-14.5,129.23,5.6,.38,back);
           label('DRILL COURT',bank,s*10.4,14.5,129.27,4.7,.38);
           break;
-      }
-      if (deck.name === 'Troop decks') {
-        for (const f of [-1,1]) for (let i=0;i<12;i++) {
-          const id = (s>0?1:13)+(f>0?0:24)+i;
-          label('KIT  '+String(id).padStart(2,'0'),line,s*4.021,f*(6.35+i%6*.75),deck.z+(i<6?1.19:2.51),.44,.093,s*Math.PI/2);
-        }
       }
     }
   }

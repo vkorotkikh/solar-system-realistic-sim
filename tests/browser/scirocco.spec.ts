@@ -39,7 +39,7 @@ test('board Scirocco, walk under thrust and return to the same flight', async ({
   await expect(aboard('deck')).not.toHaveValue('3');
   await aboard('deck').selectOption('11');
   await dialog.getByRole('button', { name: 'Deck plan' }).click();
-  await expect(aboard('title')).toContainText('Troop');
+  await expect(aboard('title')).toContainText('Marine quarters');
   await dialog.getByRole('button', { name: 'Walk' }).click();
   await expect(aboard('rate')).toHaveValue('1');
   await expect(aboard('rate')).toBeDisabled();
@@ -52,8 +52,17 @@ test('board Scirocco, walk under thrust and return to the same flight', async ({
   await expect(aboard('contact')).not.toContainText('0.00 m/s');
   await page.keyboard.up('w');
 
-  await test.step('Distinguish assigned berths, reserve couches and air treatment', async () => {
+  await test.step('Visit flight control, Marine cabins and Recon maintenance before air treatment', async () => {
+    const stops = aboard('stations');
+    await stops.getByText('Bunks').click();
+    await expect(aboard('note')).toContainText('harness');
+    await aboard('deck').selectOption('1');
+    await expect(aboard('title')).toContainText('Flight deck');
+    await stops.getByText('Helm').click();
+    await expect(stops.getByText('Helm')).toHaveAttribute('aria-pressed','true');
     await aboard('deck').selectOption('13');
+    await expect(aboard('title')).toContainText('Force Recon');
+    await stops.getByText('Goliath').click();
     await expect(aboard('note')).toContainText('24 Marines and 12 Recon');
     await aboard('deck').selectOption('14');
     await expect(aboard('title')).toContainText('Watch quarters');
@@ -139,14 +148,18 @@ test('launch a dropship from Scirocco, follow it and reset the flight', async ({
   await flight('pause').click();
   await expect(launch).toBeDisabled();
   const full = await mass();
+  expect(full).toBe(120029);
+  await expect(flight('drop-cutaway')).toHaveAttribute('href', /#boat$/);
+  await expect(flight('drop-staging')).toContainText('36 seats · 12 clamps');
   await flight('pause').click();
   await launch.click();
-  // Freeze the ten-second separation so slow WebGL machines can check every interlock.
+  // Freeze the separation so slow WebGL machines can check every interlock.
   await flight('pause').click();
   await expect(flight('state')).toHaveText('Paused');
   await expect(flight('drop-status')).toContainText('Clearing bay 2');
   expect(await mass()).toBe(full - 300);
-  await expect(flight('spec')).toContainText('25,700 t dry');
+  await expect(flight('drop-staging')).toContainText('24 seats · 8 clamps');
+  await expect(flight('spec')).toContainText('87,700 t dry');
   await expect(launch).toBeHidden();
   for (const id of ['heading', 'acceleration', 'max-burn', 'auto-turn', 'autopilot']) {
     await expect(flight(id)).toBeDisabled();
@@ -215,7 +228,7 @@ test('launch a dropship from Scirocco, follow it and reset the flight', async ({
   await flight('reset').click();
   await expect(flight('state')).toHaveText('Coasting');
   expect(await mass()).toBe(full);
-  await expect(flight('spec')).toContainText('26,000 t dry');
+  await expect(flight('spec')).toContainText('88,000 t dry');
   await flight('carrier-bay').click();
   await expect(select).toHaveValue('1');
   for (const bay of ['1', '2', '3']) {
@@ -229,11 +242,11 @@ test('launch a dropship from Scirocco, follow it and reset the flight', async ({
 test.describe('phone', () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
 
-  test('enter a troop deck directly, launch by touch and switch out of a live dropship camera', async ({ page }) => {
+  test('enter Marine quarters directly, launch by touch and switch out of a live dropship camera', async ({ page }) => {
     const { flight, aboard, errors } = await flyScirocco(page, '&aboard=walk&deck=11');
     await expect(aboard('canvas')).toBeVisible({ timeout: 25_000 });
     await expect(aboard('deck')).toHaveValue('11');
-    await expect(aboard('title')).toContainText('Troop');
+    await expect(aboard('title')).toContainText('Marine quarters');
     await expect(aboard('keys')).toBeInViewport({ ratio: 0.99 });
     await aboard('close').tap({ timeout: 10_000 });
     await flight('carrier-bay').tap();

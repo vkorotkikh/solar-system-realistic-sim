@@ -66,20 +66,29 @@ const groups = [
     ['underbow','Underbow'],['sensors','Sensors'],['cells','Launch cells'],
     ['stern','Stern'],['pods','Breaching pods'],['docked','Ventral hangar','bay']
   ]],
+  ['Chariot dropship', [
+    ['boat','Cabin cutaway · Deployment load'],['landing','Landing · Marine disembarkation'],
+    ['bay','Docking collars · Exploded view','bay/separated']
+  ]],
   ['Systems and decks', [
     ['propulsion','Propulsion · 8 g','propulsion/8'],['reactor','Reactor section'],['pdc','PDC layout'],
-    ['stack','Deck stack'],['plan','Deck plan · Troop deck'],['bridge','Bridge','plan/D02'],
+    ['stack','Deck stack'],['plan','D11 · Marine quarters','plan/D11'],['bridge','D02 · Bridge and CIC','plan/D02'],
+    ['flight-plan','D01 · Flight deck','plan/D01'],['recon-plan','D13 · Force Recon','plan/D13'],
     ['section','Longitudinal cutaway'],['troops','Transverse cutaway','section/troops'],
     ['tankage','CO₂ and reactor fuel','section/tanks'],['wireframe','Wireframe','overview/wireframe']
   ]],
   ['Life aboard Scirocco', [
+    ['pilot','D01 · Flight deck',1],['helm','D01 · Pilot instruments',1,true],
+    ['director','D01 · Flight director',1,true],['aboard','D02 · Bridge and CIC',2],
     ['quarters','D03 · Crew quarters',3],['lounge','D05 · R&R lounge',5],
     ['games','D05 · Games',5,true],['chow','D06 · Chow hall',6],['medical','D07 · Infirmary',7],
     ['imaging','D07 · Imaging',7,true],['ward','D07 · Recovery and isolation',7,true],
     ['life-support','D08 · Air treatment',8],['water','D08 · Water recovery',8,true],
     ['controls','D08 · Life support controls',8,true],['briefing','D09 · Briefing',9],
     ['training','D10 · Treadmills',10],['strength','D10 · Flywheel presses',10,true],
-    ['drills','D10 · Drill court',10,true],['watch','D14 · Watch quarters',14],['stores','D19 · Stores',19]
+    ['drills','D10 · Drill court',10,true],['aboard-troops','D11 · Marine quarters',11],
+    ['bunks','D11 · Four-person cabin',11,true],['armor','D13 · Suit workshop',13],
+    ['goliath','D13 · Goliath racks',13,true],['watch','D14 · Watch quarters',14],['stores','D19 · Stores',19]
   ].map(([file,title,deck,station]) => [file,title,flight+'&aboard=walk&deck='+deck+(station?'&station='+file:'')])],
   ['D20 · Engineering', [
     ['engineering-plan','Control room and walkways','plan/D20'],
@@ -95,10 +104,8 @@ const groups = [
   ]],
   ['Flight and launch operations', [
     ['flight','Burn over Mars',flight],['bays','Dropship departure',flight+'&view=dropships'],
-    ['follow','Dropship follow camera',flight+'&view=dropships'],['aboard','Crew view · Bridge',flight+'&aboard=walk&deck=2'],
+    ['follow','Dropship follow camera',flight+'&view=dropships'],
     ['aboard-stack','Deck selection in flight',flight+'&aboard=stack&deck=11'],
-    ['aboard-troops','Crew view · Troop deck',flight+'&aboard=walk&deck=11'],
-    ['bay','Docking collars · Exploded view','bay/separated'],
     ['physics','Flight physics','flight-physics.html'],['overview','Shipyard overview','overview']
   ]]
 ];

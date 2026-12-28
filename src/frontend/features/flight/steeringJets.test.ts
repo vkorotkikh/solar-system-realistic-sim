@@ -1,11 +1,39 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
-import { Mesh, MeshStandardMaterial, ShaderMaterial, Vector3, type BufferGeometry } from 'three';
+import { Mesh, MeshStandardMaterial, Raycaster, ShaderMaterial, Vector3, type BufferGeometry } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { expect, it } from 'vitest';
+import { carrierJets } from './carrierJets';
 import { rigHullEffects } from './hullEffects';
 import { MarsFlight } from './marsFlight';
 import { arsia, ascraeus, kite, pavonis, scirocco } from './vehicles';
+
+it('matches all 36 Scirocco steering exhausts to their exported aperture centres and radii', async () => {
+  const bytes = readFileSync(new URL('../../../../backend/shipyard/Martian/assault-carrier/scirocco.glb', import.meta.url));
+  const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+  scene.rotation.x = Math.PI / 2;
+  scene.updateMatrixWorld(true);
+  const banks = carrierJets();
+  expect(banks).toHaveLength(12);
+  for (const { ports, direction: [x,y], radius } of banks) {
+    const outward = new Vector3(x,y,0);
+    const across = new Vector3(-y,x,0);
+    expect(ports).toHaveLength(3);
+    for (const port of ports) {
+      // The dark cap projects slightly beyond the metal surround. Sample
+      // across the local flat, where the aft drive jacket sets the radius.
+      const probe = (fraction: number) => {
+        const start = new Vector3(...port).addScaledVector(outward, .1).addScaledVector(across, fraction * radius);
+        const [hit] = new Raycaster(start, outward.clone().negate(), 0, .3).intersectObject(scene);
+        return hit?.distance;
+      };
+      expect(probe(0)).toBeCloseTo(.1, 4);
+      expect(probe(-.95)).toBeCloseTo(.1, 4);
+      expect(probe(.95)).toBeCloseTo(.1, 4);
+      expect(probe(1.05)).toBeGreaterThan(.12);
+    }
+  }
+});
 
 it.each([
   { vehicle: arsia, file: 'battlecruiser-heavy-v3/models/battlecruiser-heavy-v3.glb' },

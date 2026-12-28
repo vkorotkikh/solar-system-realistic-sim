@@ -91,14 +91,14 @@ dt{font-size:11px}
   </div>
   <div class="hero">
     <div><h1>Scirocco <span>Flight physics</span></h1>
-      <p>Four drives push nearly 40,000 tonnes away from Mars. See how a dropship launch shifts the balance and how much CO₂ a day at 8 g costs.</p>
+      <p>Scirocco measures 265 m from stern to bow and has a dry mass of 88,000 tonnes. See how launching a dropship shifts the balance and how much CO₂ a day at 8 g uses.</p>
     </div>
     <svg viewBox="0 0 640 286" role="img" aria-labelledby="profile">
       <title id="profile">Scirocco in side section. The blue tank fill, orange center of mass and three ventral dropships follow the calculator.</title>
       <defs>
         <pattern id="grid" width="30" height="30" patternUnits="userSpaceOnUse"><path d="M0 30V0H30" fill="none" stroke="#395261"/></pattern>
         <pattern id="fins" width="6" height="8" patternUnits="userSpaceOnUse"><path d="M0 0H6M0 4H6" stroke="#9dbdc7" stroke-width=".7"/></pattern>
-        <pattern id="decks" width="12" height="10" patternUnits="userSpaceOnUse"><path d="M1 0V10M4 2V6H9" fill="none" stroke="#88aeb9"/></pattern>
+        <pattern id="decks" width="9.057" height="10" patternUnits="userSpaceOnUse"><path d="M1 0V10M4 2V6H7" fill="none" stroke="#88aeb9"/></pattern>
         <g id="engine">
           <path d="M20 110H43L65 118V142L43 150H20Z" fill="url(#fins)"/>
           <path d="M46 103H148L180 118V142L148 157H46Z" fill="#2b4c60"/>
@@ -106,7 +106,13 @@ dt{font-size:11px}
           <path d="M54 117H145V143H54Z" fill="url(#fins)"/>
           <path d="M62 104V156M138 104V156M152 106V154" stroke-width="3"/>
         </g>
-        <g id="boat"><path d="M-10 192H10L13 207V228L7 237H-7L-13 228V207Z" fill="#486679"/><path d="M-10 207H10M-9 230H9" stroke="#ffae7c" stroke-width="3"/></g>
+        <!-- The seal moves with the hull. Each boat remains 20 m long. -->
+        <g id="boat" transform="translate(0 196.6) scale(.754717)">
+          <path d="M-6 0H6L10 6V26H14V38L10 41L5 46V56L3 60H-3L-11 51V8Z" fill="#486679"/>
+          <path d="M-7 4H7L10 9V38L4 49L2 56H-5L-10 49V9Z" fill="#183140"/>
+          <path d="M-9 13H9V36H-9Z" fill="url(#fins)"/>
+          <path d="M-10 9H10M-10 49H4" stroke="#ffae7c" stroke-width="2"/>
+        </g>
       </defs>
       <path fill="url(#grid)" d="M0 0H640V286H0Z"/>
       <g stroke="#afcad3" fill="#284759" stroke-linejoin="round" stroke-width="1.2">
@@ -116,16 +122,17 @@ dt{font-size:11px}
         <path d="M184 94H272V166H184Z" fill="#0d2433"/>
         <rect id="tank" x="188" y="98" width="84" height="64" fill="#41999f" stroke="none"/>
         <path d="M188 130H272M188 96V164M272 96V164" stroke-width="3"/>
-        <path d="M296 93H392V166H296ZM470 93H494V166H470Z" fill="url(#decks)"/>
-        <path d="M538 79V184M544 79V184M283 84V190M289 84V190" stroke="#f48955" stroke-width="4"/>
-        <path d="M400 95H461V163H400ZM503 95H529V163H503ZM555 95H577L568 163H555Z" fill="url(#fins)"/>
+        <path d="M278 97H441V163H278ZM441 97H457V163H441ZM457 97H473V163H457Z" fill="url(#decks)"/>
+        <path d="M476 79V184M482 79V184M276 84V190" stroke="#f48955" stroke-width="4"/>
+        <path d="M493 95H529V163H493ZM555 95H577L568 163H555Z" fill="url(#fins)"/>
         <use href="#engine" y="-60"/><use href="#engine" y="60"/><use href="#engine"/>
+        <path d="M302 190H314V197H302ZM338 190H350V197H338ZM374 190H386V197H374Z"/>
         <use href="#boat" x="308" id="lander1"/><use href="#boat" x="344" id="lander2"/><use href="#boat" x="380" id="lander3"/>
         <path d="M10 130H630" stroke-dasharray="7 6"/>
-        <g id="datum" stroke="#ffae7c" transform="translate(258 130)"><circle r="9" fill="#102331" stroke-width="3"/><circle r="3" fill="#ffae7c"/></g>
-        <path d="M20 264V275M20 270H266M374 270H620M620 264V275M228 93V25H189M485 94V25H443" fill="none"/>
+        <g id="datum" stroke="#ffae7c" transform="translate(265.6 128.3)"><circle r="9" fill="#102331" stroke-width="3"/><circle r="3" fill="#ffae7c"/></g>
+        <path d="M20 264V275M20 270H266M374 270H620M620 264V275M228 93V25H189M428 94V25H388" fill="none"/>
       </g>
-      <g fill="#d3e2ea"><text x="133" y="30">CO₂</text><text x="391" y="30">CREW</text><text x="320" y="275" text-anchor="middle">200 m</text></g>
+      <g fill="#d3e2ea"><text x="133" y="30">CO₂</text><text x="338" y="30">CREW</text><text x="320" y="275" text-anchor="middle">265 m</text></g>
     </svg>
   </div>
 </div></header>
@@ -178,17 +185,17 @@ dt{font-size:11px}
 </section>
 <section id="mass">
   <h2><small>02 /</small>Mass and thrust</h2>
-  <p>The 26,000 t dry mass includes three 300 t dropships and twelve breaching pods. The <span id="manifest"></span> add <span id="personnel"></span> t with their equipment. The calculator keeps that complement aboard when a dropship launches. Four cylindrical tanks carry up to 13,744 t of chilled CO₂.</p>
+  <p>The 88,000 t dry mass includes three 300 t dropships and twelve breaching pods. The <span id="manifest"></span> add <span id="personnel"></span> t with their equipment. Four cylindrical tanks carry up to <span id="capacity"></span> t of chilled CO₂. At departure with all three boats and full tanks, the ship has a mass of <strong><span id="departureMass"></span> t</strong>.</p>
   <p>The orange ring on the <a href="#top">side section</a> marks the final center of mass. At these settings it lies <strong><span id="com"></span> m forward of the stern</strong>, with a dorsal coordinate of <strong><span id="dorsal"></span> m</strong>. Each tank drains equally and the fluid settles aft. Launching the forward dropship shifts the balance farther aft than launching the rear one.</p>
   <h3>Why thrust falls at constant g</h3>
-  <p>Four 800 MN drives share the load. At 8 g the controller asks for 78.4532 m/s². Multiplying by the starting mass gives about 3.12 GN with full tanks and all three dropships. As CO₂ leaves the tanks, the ship needs less force. The command ceiling stays at 8 g.</p>
+  <p>Four 2.4 GN drives share the load. At 8 g the controller asks for 78.4532 m/s². Multiplying by the full departure mass gives <span id="departureThrust"></span> GN. As CO₂ leaves the tanks, the ship needs less force. The command ceiling stays at 8 g.</p>
   <div class="equation"><span>F = m a</span><span>Δv = a t</span><span>m(t) = m₀ exp(−Δv / I)</span></div>
   <p>Here <i>t</i> counts powered seconds, <i>m₀</i> is the starting mass and <i>I</i> is impulse per kilogram. At 8 g, ten minutes adds <strong>47.07 km/s</strong> before gravity. If the tanks empty, thrust stops and the remaining time is a coast.</p>
   <p class="note">The simulator grants a fictional <strong>10× propellant efficiency</strong> to the main drive and steering jets. The fuel calculation uses 320 million N·s/kg. Power and heat use the physical exhaust setting of 32 million m/s. These are game estimates, with no relativistic correction or crew injury model.</p>
 </section>
 <section id="cooling">
   <h2><small>03 /</small>Reactor and cooling</h2>
-  <p>The 55 PW reactor supplies the drives at 95% jet efficiency plus 10 MW for auxiliary systems. The model sends almost all conversion losses into the plume. It retains just 0.9 parts per billion of drive input in the reactor circuit and 1.4 in the nozzle circuit.</p>
+  <p>The 165 PW reactor sits 39.75 m forward of the stern, 74.25 m aft of the engineering deck. It supplies the drives at 95% jet efficiency plus 10 MW for auxiliary systems. The model sends almost all conversion losses into the plume. It retains just 0.9 parts per billion of drive input in the reactor circuit and 1.4 in the nozzle circuit.</p>
   <figure>
     <svg viewBox="0 0 590 285" role="img" aria-labelledby="heat">
       <title id="heat">Coolant temperature in kelvin versus simulation hours for this burn, starting at idle.</title>
@@ -205,13 +212,14 @@ dt{font-size:11px}
     </svg>
     <figcaption>End temperature &nbsp; <span style="color:#ae4419">━ Nozzle <span id="nozzleEnd"></span> K</span> &nbsp; <span style="color:#08656a">┄ Reactor <span id="reactorEnd"></span> K</span></figcaption>
   </figure>
-  <p>The reactor loop gets 40% of the 2,560 m² of radiator area and 3 GJ/K of heat storage. The nozzle loop gets the remaining 60%. Radiation rises with the fourth power of temperature. An idle start allows continuous 8 g while fuel lasts. Either loop above 1,250 K cuts drive power until it cools. The calculator always starts at idle.</p>
+  <p>The reactor loop gets 40% of both the 4,494.4 m² of radiator area and the 3 GJ/K of heat storage. The nozzle loop gets the remaining 60%. Radiation rises with the fourth power of temperature. An idle start allows continuous 8 g while fuel lasts. Either loop above 1,250 K cuts drive power until it cools. The calculator always starts at idle.</p>
 </section>
 <section id="launch">
   <h2><small>04 /</small>Launching</h2>
-  <p>Open the <a href="index.html#bay">ventral bay</a> to see the cradles at 96, 108 and 120 m from the stern. In flight, disengage the pilot and coast. Wait for a pointing error below 0.035 radians and a rotation rate below 0.0015 rad/s.</p>
-  <p>The released craft keeps its local velocity, including the effect of hull rotation. Its own jets push it away at 1 m/s² for six seconds. After four more seconds of drift it has traveled about 42 m relative to a steady carrier. Steering, thrust and the next launch wait for clearance.</p>
-  <p>Each launch removes 300 t and the craft’s contribution to rotational inertia. Personnel stay aboard. The calculator starts after clearance and lets you compare any combination of berths.</p>
+  <p>Open the <a href="index.html#bay">ventral bay</a> to see the cradles at 127.2, 143.1 and 159 m from the stern. In flight, disengage the pilot and coast. Wait for a pointing error below 0.035 radians and a rotation rate below 0.0015 rad/s.</p>
+  <p>For balance and rotational inertia, the simulator treats each 20 m dropship as a uniform box. Its center sits 10 m below the docking seal, 39.415 m below the carrier’s axis. Each uncrewed test launch removes a fixed 300 t, including the boat’s equipment and propellant. All 562 people stay aboard Scirocco. The seating plan illustrates a possible mission load.</p>
+  <p>At release the boat keeps the velocity of its berth, including the effect of hull rotation. Its two jets provide 300 kN together, accelerating it at 1 m/s² for six seconds. Five seconds of drift bring the total distance to about 48 m relative to a steady carrier.</p>
+  <p>Steering, thrust and the next launch stay locked for at least eleven seconds. The boat must still be moving outward, with enough room to turn and stay a full boat length clear of the bay sill. The calculator starts after clearance and lets you compare any combination of berths.</p>
 </section>
 <section id="return">
   <h2><small>05 /</small>Turning for orbit</h2>
@@ -269,7 +277,7 @@ dt{font-size:11px}
   <h3>How much of the plume is visible?</h3>
   <p>Most of the energy leaves as motion. The visible fraction depends on the gas, its excitation and the camera. In <a href="https://www.esa.int/ESA_Multimedia/Images/2018/11/Twin_ion_thrusters_firing">ESA’s ion thruster test</a>, residual chamber gas made the plume easier to see. These fictional CO₂ jets have no measured brightness or color.</p>
   <div class="lab">
-    <div class="tag">Scirocco · 1 m bow outlet</div>
+    <div class="tag"><span>Scirocco · <span id="outlet"></span> bow outlet</span></div>
     <svg viewBox="0 0 480 182" role="img" aria-label="Side view of the estimated fall in light along a fully active nozzle">
       <defs><linearGradient id="falloff"></linearGradient></defs>
       <path d="M4 69H30L64 50H76V130H64L30 111H4Z" fill="#496174" stroke="#91aab8"/>
@@ -277,10 +285,10 @@ dt{font-size:11px}
       <path id="cone" fill="url(#falloff)" stroke="#59869a" stroke-dasharray="4 4"/>
       <rect x="73" y="60" width="4" height="60" fill="#c2ecff"/>
       <path id="sampleLine" stroke="#ffad76" stroke-width="2"/>
-      <g fill="#bbd4e3" text-anchor="middle"><text x="76" y="173">0</text><text x="256" y="173">3 m</text><text x="436" y="173">6 m</text></g>
+      <g fill="#bbd4e3" text-anchor="middle"><text x="76" y="173">0</text><text id="sampleMiddle" x="256" y="173"></text><text id="sampleEnd" x="436" y="173"></text></g>
     </svg>
     <label class="row" for="sampleRange">From exit <output id="sampleAt" for="sampleRange"></output></label>
-    <input id="sampleRange" min="0" max="6" step=".1" value="1" type="range">
+    <input id="sampleRange" min="0" max="7.95" step=".05" value="1" type="range">
     <div class="row">Relative light <output id="sampleLight" for="sampleRange"></output></div>
   </div>
   <p>For a steady jet expanding at an assumed 8° half-angle, density falls with the inverse square of the radius. We model light from collisions as proportional to density squared. Looking across the plume adds one factor of radius, so brightness falls as radius⁻³.</p>

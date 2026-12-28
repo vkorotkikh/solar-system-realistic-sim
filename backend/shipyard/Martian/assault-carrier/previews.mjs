@@ -86,16 +86,27 @@ try {
   await expect(deploy).toHaveText('Separate dropships');
   await expect.poll(async () => docked.equals(await sample()), { timeout: 15000 }).toBe(true);
 
+  await view('boat');
+  await expect(page.locator('#annotations span')).toHaveCount(7);
+  await capture('boat');
+  await view('landing');
+  await expect(page.locator('#scale')).toBeHidden();
+  await render('landing');
+  await page.locator('#bay-return').click();
+  await expect(deploy).toBeVisible();
   await view('section');
+  await expect(page.locator('#annotations a')).toHaveCount(9);
+  await expect(page.locator('#annotations a[href="#boat"]')).toBeVisible();
   await expect(axis('longitudinal')).toHaveAttribute('aria-pressed', 'true');
   await capture('section');
   await slice.press('ArrowRight');
   await expect(slice).toHaveValue('0.5');
+  await expect(page.locator('#annotations a')).toHaveCount(0);
   await page.locator('#reset').click();
   await expect(slice).toHaveValue('0');
   await axis('transverse').click();
   await expect(axis('transverse')).toHaveAttribute('aria-pressed', 'true');
-  for (const [zone, metres] of [['tanks', 72], ['crew', 153], ['bridge', 163], ['troops', 117]]) {
+  for (const [zone, metres] of [['tanks', 93], ['crew', 185.5], ['bridge', 192.5], ['flight', 199.5], ['recon', 145.5], ['troops', 153.5]]) {
     const button = page.locator(`[data-zone="${zone}"]`);
     await button.click();
     await expect(button).toHaveAttribute('aria-pressed', 'true');
@@ -104,7 +115,7 @@ try {
   }
   await capture('troops');
   await slice.press('ArrowLeft');
-  await expect(slice).toHaveValue('116.5');
+  await expect(slice).toHaveValue('153');
   await axis('longitudinal').click();
   await expect(slice).toHaveValue('0');
 
@@ -113,6 +124,12 @@ try {
   await capture('stack');
   await view('plan');
   await capture('plan');
+  await page.selectOption('#schedule','D01');
+  await expect(page.locator('#level')).toContainText('193 m from stern');
+  await capture('flight-plan');
+  await page.selectOption('#schedule','D13');
+  await expect(page.locator('#level')).toContainText('142 m from stern');
+  await capture('recon-plan');
   await page.selectOption('#schedule','D20');
   await expect(page.locator('#floor')).toHaveValue('20');
   await capture('engineering-plan');
@@ -138,7 +155,7 @@ try {
   await page.goto(url.href + '#plan/D02');
   await expect(page.locator('#floor')).toHaveValue('2');
   await page.goto(url.href + '#section/troops');
-  await expect(slice).toHaveValue('117');
+  await expect(slice).toHaveValue('153.5');
   await page.goto(url.href + '#propulsion/8');
   await expect(page.locator('#burn-g')).toHaveValue('8');
   await page.goto(url.href + '#bay/separated');
@@ -150,7 +167,7 @@ try {
 
   for (const [width, height] of [[375, 700], [390, 800], [320, 480], [740, 370]]) {
     await page.setViewportSize({ width, height });
-    for (const name of ['overview', 'bay', 'section', 'plan', 'propulsion', 'pdc']) {
+    for (const name of ['overview', 'bay', 'boat', 'landing', 'section', 'plan', 'propulsion', 'pdc']) {
       await view(name);
       if (name === 'section') await axis('transverse').click();
       const size = await page.locator('html').evaluate(el => [el.scrollWidth, el.scrollHeight]);
@@ -160,7 +177,7 @@ try {
   }
   await page.goto(new URL('./gallery.html', import.meta.url).href);
   const tiles = page.locator('.tile');
-  await expect(tiles).toHaveCount(61);
+  await expect(tiles).toHaveCount(71);
   await tiles.locator('img').evaluateAll(images => Promise.all(images.map(image => {
     image.loading = 'eager';
     return image.decode();
@@ -170,7 +187,7 @@ try {
     await tiles.first().click();
     await expect(page.locator('#inspect')).toHaveAttribute('href','index.html#overview');
     await page.keyboard.press('ArrowLeft');
-    await expect(page.locator('#caption')).toContainText('61 / 61');
+    await expect(page.locator('#caption')).toContainText('71 / 71');
     await page.click('#next');
     await expect(page.locator('#download')).toHaveAttribute('href','views/carrier.jpg');
     assert.equal(await page.locator('html').evaluate(el => el.scrollWidth),width);

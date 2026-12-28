@@ -2,16 +2,34 @@ import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { boardingDeck, carrierDecks, carrierInterior, walkStations } from './carrierDeck';
 
-const { enter, screens } = carrierInterior();
+const { enter, flightScreens, bridgeScreens } = carrierInterior();
 const coast = () => new Vector3();
 
 describe('Scirocco boarding', () => {
   it('uses the shipyard deck numbers and sends invalid requests to the bridge', () => {
     expect(carrierDecks).toHaveLength(20);
-    expect(screens).toHaveLength(36);
+    expect(boardingDeck(1).name).toBe('Flight deck');
+    expect(boardingDeck(2).name).toBe('Bridge / CIC');
     expect(boardingDeck(3).name).toBe('Crew quarters');
-    expect(boardingDeck(11).name).toBe('Troop decks');
-    for (const n of [0,-1,1.4,21,NaN,Infinity]) expect(boardingDeck(n).name).toBe('Bridge');
+    for (const n of [11,12]) expect(boardingDeck(n).name).toBe('Marine quarters');
+    expect(boardingDeck(13).name).toBe('Force Recon');
+    for (const n of [0,-1,1.4,21,NaN,Infinity]) expect(boardingDeck(n)).toBe(boardingDeck(2));
+  });
+
+  it('reports distances from the 265 m hull’s stern while keeping walk coordinates local', () => {
+    expect(boardingDeck(1)).toMatchObject({ z:165, stationM:193 });
+    expect(boardingDeck(2)).toMatchObject({ z:158, stationM:186 });
+    expect(boardingDeck(20)).toMatchObject({ z:86, stationM:114 });
+    for (const deck of carrierDecks) expect(deck.stationM - deck.z).toBe(28);
+  });
+
+  it('separates the pilot, navigator and director displays from the CIC consoles', () => {
+    expect(bridgeScreens).toHaveLength(36);
+    expect(bridgeScreens.every(p => p.z > boardingDeck(2).z && p.z < boardingDeck(1).z)).toBe(true);
+    expect(flightScreens).toHaveLength(3);
+    for (const [i, [x,y]] of [[-2.48,10.435],[2.48,10.435],[0,6.685]].entries()) {
+      expect(flightScreens[i].distanceTo(new Vector3(x,y,166.61))).toBeLessThan(.001);
+    }
   });
 
   it.each(carrierDecks)('starts clear of fittings and can move on $id', deck => {
@@ -82,7 +100,7 @@ describe('Scirocco boarding', () => {
     expect(crew.position.distanceTo(wall)).toBeCloseTo(.25);
   });
 
-  it('respects the raised bridge ceiling, bunks and troop couches', () => {
+  it('respects the raised bridge ceiling and cabin bunks', () => {
     const bridge = enter(boardingDeck(2)).crew;
     bridge.step(4,new Vector3(0,0,1),coast);
     expect(bridge.position.z).toBeCloseTo(6.56);
@@ -90,13 +108,23 @@ describe('Scirocco boarding', () => {
     bunks.position.set(6,8,1.65);
     bunks.step(2,new Vector3(0,-1,0),coast);
     expect(bunks.position.y).toBeCloseTo(6.67);
-    const squad = enter(boardingDeck(11)).crew;
-    squad.position.set(2.7,4.5,1.65);
-    squad.step(2,new Vector3(1,0,0),coast);
-    // The upper bay has 1 m wide couches centered on the same first row.
-    expect(squad.position.x).toBeCloseTo(6 - .5 - .25);
-    squad.position.set(2.7,-4.5,1.65);
-    squad.step(2,new Vector3(1,0,0),coast);
-    expect(squad.position.x).toBeCloseTo(5.065);
+  });
+
+  it.each([11,12])('stops at the squad tables on deck %i', number => {
+    const squad = enter(boardingDeck(number)).crew;
+    for (const side of [-1,1]) {
+      squad.position.set(2.7,side*5.97,1.65);
+      squad.step(2,new Vector3(1,0,0),coast);
+      expect(squad.position.x).toBeCloseTo(6.916 - 2.94/2 - .25);
+    }
+  });
+
+  it('keeps a clear aisle between the two banks of Force Recon suits', () => {
+    const { crew } = enter(boardingDeck(13));
+    crew.position.set(2.7,5.95,1.65);
+    crew.step(9,new Vector3(1,0,0),coast);
+    // Beyond the sixth pair of suits, the privacy screen closes the aisle.
+    expect(crew.position.x).toBeGreaterThan(15.5);
+    expect(crew.position.x).toBeLessThan(16.31);
   });
 });
