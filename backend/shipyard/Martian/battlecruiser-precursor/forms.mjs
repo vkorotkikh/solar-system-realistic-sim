@@ -3,8 +3,8 @@ import {
 } from 'three';
 
 const palette = {
-  plate: 0x596576, slate: 0x303947, edge: 0x9da8af, black: 0x10161f, steel: 0x444d56,
-  cream: 0xd1c6a9, oxide: 0xc9502b, lamp: 0xcdeaff, hot: 0xff9c43, ion: 0x91caff,
+  plate: 0x3a3d42, pale: 0x464a50, slate: 0x2a2d31, edge: 0x6a6e72, black: 0x0f1114, steel: 0x34373b,
+  cream: 0xc2bba8, weave: 0x6b6048, oxide: 0xc9502b, lamp: 0xcdeaff, hot: 0xff9c43, ion: 0x91caff,
 };
 const finishes = new Map();
 

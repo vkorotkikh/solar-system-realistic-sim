@@ -1,17 +1,21 @@
 import { Group, Mesh, Matrix4 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { plateUV } from '../battlecruiser-heavy-v3/armour.mjs';
-import { addBow, shutterTravel as bowTravel } from './bow.mjs';
+// Pavonis keeps her current hull in pavonis/ until her own revision lands.
+import { addBow, shutterTravel as bowTravel } from './pavonis/bow.mjs';
+import { addDrives as addPavonisDrives } from './pavonis/drives.mjs';
+import { addHull as addPavonisHull } from './pavonis/hull.mjs';
+import { addWings as addPavonisWings } from './pavonis/wings.mjs';
 import { addDrives } from './drives.mjs';
 import { addHull } from './hull.mjs';
 import { addWings } from './wings.mjs';
 import { addHeavyBow } from './heavyBow.mjs';
 import { addSuperstructure } from './superstructure.mjs';
-import { addBattery, shutterTravel as turretTravel } from './battery.mjs';
+import { addBattery } from './battery.mjs';
 import { axialScale, lengthM } from './stations.mjs';
 
 export { axialScale, lengthM };
-export const panelled = ['plate', 'slate', 'steel', 'oxide', 'cream'];
+export const panelled = ['plate', 'pale', 'slate', 'steel', 'oxide', 'cream'];
 
 // Keep the local origin of each selectable assembly. Bake the smaller
 // fittings into one mesh per paint finish to limit draw calls and GLB size.
@@ -43,9 +47,15 @@ function makeHull(name) {
   const ship = new Group();
   ship.name = name;
   ship.userData = { lengthM, yearsBeforeHyperion: 20 };
-  addHull(ship, name === 'Acheron');
-  addDrives(ship);
-  addWings(ship);
+  if (name === 'Acheron') {
+    addHull(ship, true);
+    addDrives(ship, true);
+    addWings(ship);
+  } else {
+    addPavonisHull(ship);
+    addPavonisDrives(ship);
+    addPavonisWings(ship);
+  }
   return ship;
 }
 
@@ -54,7 +64,9 @@ function makeHull(name) {
 function finish(ship) {
   const templates = new Map();
   for (const group of ship.children) {
-    const family = group.name.startsWith('Drive ') ? 'drive'
+    // Acheron's steering jets make each corner drive the mirror of its neighbors.
+    const family = group.name.startsWith('Drive ') ? 'drive' + (ship.name === 'Acheron' ? group.name.at(-1) % 2 : '')
+      : group.name.startsWith('Radiator wing ') ? 'radiator wing'
       : group.name.endsWith(' wing') ? 'wing'
       : /^(Dorsal|Ventral) /.test(group.name) ? 'turret' : null;
     const original = templates.get(family);
@@ -100,6 +112,6 @@ export function makeAcheron() {
   const ship = makeHull('Acheron');
   addHeavyBow(ship);
   addSuperstructure(ship);
-  addBattery(ship, ...shutters(ship, turretTravel));
+  addBattery(ship);
   return finish(ship);
 }

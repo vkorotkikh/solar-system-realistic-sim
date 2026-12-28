@@ -1,273 +1,369 @@
-import { collarZ } from './stations.mjs';
-import { ExtrudeGeometry, Group, Mesh, Shape } from 'three';
-import { block, drum, loft, material } from './forms.mjs';
+import { Group } from 'three';
+import { block, drum } from './forms.mjs';
+import { belt, hoop, laserHead, mixed, mixedTiles, mount, outfit, raceway, sensorPod, tiles } from './machinery.mjs';
+import { form, lettering, slab } from './plating.mjs';
+import { collarZ, smallTurrets } from './stations.mjs';
 
 const sides = [-1, 1];
 // Keep the name between the drive casings, aft of the wing roots.
 const nameplateZ = 85;
 
-// Narrow bridges support the counters in each cut-metal stencil.
-const glyphs = {
-  A: '0,0 2.6,10 3.3,10 3.3,7.3 1.5,0|3.7,10 4.4,10 7,0 5.5,0 3.7,7.3|2.5,2.7 4.5,2.7 4.2,4 2.8,4',
-  C: '0,1.4 0,8.6 1.4,10 3.3,10 3.3,8.5 2,8.5 1.5,8 1.5,2 2,1.5 3.3,1.5 3.3,0 1.4,0|3.7,10 5.6,10 7,8.6 7,7 5.5,7 5.5,8 5,8.5 3.7,8.5|3.7,0 5.6,0 7,1.4 7,3 5.5,3 5.5,2 5,1.5 3.7,1.5',
-  E: '0,0 1.5,0 1.5,10 0,10|1.9,10 6,10 7,9 7,8.5 1.9,8.5|1.9,5.75 6,5.75 6,4.25 1.9,4.25|1.9,1.5 7,1.5 7,1 6,0 1.9,0',
-  H: '0,0 1.5,0 1.5,10 0,10|1.9,4.25 5.1,4.25 5.1,5.75 1.9,5.75|5.5,0 7,0 7,10 5.5,10',
-  I: '2,0 5,0 5,1.4 4.25,1.4 4.25,8.6 5,8.6 5,10 2,10 2,8.6 2.75,8.6 2.75,1.4 2,1.4',
-  N: '0,0 1.5,0 1.5,10 0,10|1.9,10 5.1,3.7 5.1,0 1.9,6.3|5.5,0 7,0 7,10 5.5,10',
-  O: '0,1.4 0,8.6 1.4,10 3.3,10 3.3,8.5 2,8.5 1.5,8 1.5,2 2,1.5 3.3,1.5 3.3,0 1.4,0|7,1.4 7,8.6 5.6,10 3.7,10 3.7,8.5 5,8.5 5.5,8 5.5,2 5,1.5 3.7,1.5 3.7,0 5.6,0',
-  P: '0,0 1.5,0 1.5,10 0,10|1.9,10 5.6,10 7,8.6 7,5.5 5.6,4.1 1.9,4.1 1.9,5.6 5,5.6 5.5,6.1 5.5,8 5,8.5 1.9,8.5',
-  R: '0,0 1.5,0 1.5,10 0,10|1.9,10 5.6,10 7,8.6 7,5.5 5.6,4.1 1.9,4.1 1.9,5.6 5,5.6 5.5,6.1 5.5,8 5,8.5 1.9,8.5|3,3.7 4.8,3.7 7,0 5.2,0',
-  S: '0,9 1,10 6,10 7,9 7,8.5 0,8.5|0,8.1 1.5,8.1 1.5,5.75 5.6,5.75 7,4.35 7,1.9 5.5,1.9 5.5,4.25 1.4,4.25 0,5.65|0,1.5 7,1.5 7,1 6,0 1,0 0,1',
-  V: '0,10 1.7,10 3.5,2.3 5.3,10 7,10 4.4,0 2.6,0',
-};
+// The pressure hull. Faces: 0 lower chamfer, 1 flank, 2 upper chamfer, 3 deck.
+const amidships = [[19.2,-25], [28.6,-15.6], [28.6,15.6], [19.2,25]];
+const pressureHull = form([
+  [36, [[18,-21], [25,-14], [25,14], [18,21]]],
+  [41, [[20,-24], [28,-16], [28,16], [20,24]]],
+  [128, [[20,-24], [28,-16], [28,16], [20,24]]],
+  [150, amidships], [335, amidships],
+]);
 
-// Keep the first and last letter centres 56.4 m apart on the same nameplate.
-function stencil(root, s, word) {
-  const pitch = 56.4 / (word.length - 1);
-  const shapes = [...word].flatMap((letter, i) => glyphs[letter].split('|').map(outline => {
-    const left = (i - (word.length - 1)/2)*pitch - 3.5;
-    const shape = new Shape();
-    outline.split(' ').forEach((point, j) => {
-      const [x,y] = point.split(',').map(Number);
-      if (j) shape.lineTo(left+x,y-5);
-      else shape.moveTo(left+x,y-5);
-    });
-    shape.closePath();
-    return shape;
-  }));
-  const name = new Mesh(new ExtrudeGeometry(shapes, { depth: .065, bevelEnabled: false }), material('cream'));
-  name.position.set(30.13*s, 0, nameplateZ);
-  name.rotation.y = s*Math.PI/2;
-  root.add(name);
-}
+// One tapering casemate runs from the machinery between the drives to the
+// bow. Faces: 0 wall, 1 glacis, 2 crown.
+const crest = form([
+  [36, [[16,18], [16,25], [13,30]]],
+  [42, [[20.4,18], [20.4,30], [14.5,42]]],
+  [92, [[20.4,18], [20.4,30], [14.5,42]]],
+  [150, [[17,18], [17,27.2], [10.8,33.5]]],
+  [236, [[15.5,18], [15.5,26.1], [9.4,29.6]]],
+  [320, [[13.4,18], [13.4,26.1], [8,27.6]]],
+  [334, [[12,18], [12,25.2], [8,26]]],
+]);
+const crown = z => crest.sample(z)[2][1];
 
-// A pressure hull carries the loads. A few local guards stand proud of the
-// utility runs, leaving fittings, brackets and diagonal webs exposed.
-function flank(root, s, word) {
-  const skin = (name, x, y, z, w, h, l) => block(root, name, x*s, y, z, w, h, l);
-  skin('black', 28.2, 0, 138, .68, 31, 192);
-  skin('steel', 28.8, 0, nameplateZ, 1.2, 22, 76);
-  skin('black', 29.45, 0, nameplateZ, 1.02, 21, 75);
-  for (let i = 0; i < 9; i++) skin('slate', 30, 0, nameplateZ + (i-4)*8.1, .26, 19, 7.98);
-  skin('oxide', 30.05, 0, nameplateZ + 37.4, .34, 20.6, 1.6);
-  stencil(root, s, word);
-
-  for (const t of sides) {
-    skin('steel', 29, t*15, 139, 1.3, 1.4, 191);
-    for (const y of [9.4, 11.8, 13.3]) {
-      const end = t > 0 ? 202 : 232;
-      const start = y === 9.4 ? 124 : 44;
-      drum(root, y === 11.8 ? 'edge' : 'steel', s*29, t*y, (start+end)/2, .53, end-start, 8);
-    }
-    for (const z of [46,67,88,111,126,138,165,189,201,219,230]) {
-      skin('plate', 29.2, t*(z < 124 ? 12.75 : 11.8), z, 1.6, z < 124 ? 4.6 : 7.3, 1.15);
-    }
-    for (const z of [127,133,139]) skin('steel', 29.4, t*4, z, 1.6, 8, 1.38);
+// A walkway for suited crews runs down the spine between raked coamings,
+// under ribs that they can clip a line to.
+function walkway(parent, from, to, half, ribs) {
+  const line = z => crown(from) + (crown(to)-crown(from))*(z-from)/(to-from);
+  const angle = -Math.atan((crown(to)-crown(from))/(to-from));
+  const z = (from+to)/2, length = Math.hypot(to-from, crown(to)-crown(from));
+  block(parent, 'black', 0, line(z)+.12, z, 2*half, .5, length).rotation.x = angle;
+  const treads = Math.round(length/4.2);
+  for (let i = 0; i < treads; i++) {
+    const at = from + (i+.5)*(to-from)/treads;
+    block(parent, i%3 ? 'slate' : 'steel', 0, line(at)+.3, at, half*1.5, .2, 3.7).rotation.x = angle;
   }
-
-  // Raise the locks clear of the new wing spar while keeping the cargo station.
-  skin('black', 29.2, 12, 210, 1.5, 8.2, 17);
-  skin('steel', 29.95, 12, 210, .52, 6.9, 13);
-  for (const t of sides) {
-    skin('slate', 30.27, 12, 210+t*2.9, .4, 6.2, 5.59);
-    skin('oxide', 30.12, 12, 210+t*6.7, .68, 7.6, .61);
-    skin('lamp', 30.23, 15.5, 210+t*3, .23, .31, 3.6);
-    for (let i = 1; i < 5; i++) skin('steel', 30.51, 12, 210+t*i*1.16, .31, 4.73, .57);
-  }
-}
-
-// Local +Y points out of the hull. The runs sit low between two full-depth
-// spars, with short orange sleeves only where a branch can be disconnected.
-function serviceRun(deck, from, to) {
-  const length = to-from, center = (to+from)/2;
-  block(deck,'black',0,.18,center,12,.7,length);
   for (const s of sides) {
-    block(deck,'steel',5.86*s,1.05,center,.84,2.35,length);
-    block(deck,'plate',5.86*s,2.31,center,1.31,.42,length);
+    block(parent, 'edge', s*half*.88, line(z)+1.02, z, .16, .16, length).rotation.x = angle;
+    const wall = at => [
+      [s*(half-.2), line(at)+.75, at], [s*(half+.9), line(at)+.75, at],
+      [s*(half+1.7), line(at)+.1, at], [s*(half-.2), line(at)+.1, at],
+    ];
+    const [a, b] = [wall(from), wall(to)];
+    slab(parent, 'plate', [a[1], a[2], b[2], b[1]], [s, 1, 0], .2, .08, .6);
+    slab(parent, 'steel', [a[0], a[1], b[1], b[0]], [0, 1, 0], .3, .1, .7);
   }
-  for (const [x, r, paint] of [[-4,.56,'steel'],[-2.5,.34,'edge'],[.4,1.28,'slate'],[3.6,.73,'steel']]) {
-    drum(deck,paint,x,r+.54,center,r,length,10);
-  }
-  const sections = Math.max(1, Math.round(length/16));
-  const pitch = length/sections;
-  for (let i=0; i<sections; i++) {
-    const z = from+(i+.5)*pitch;
-    const sign = i%2 ? -1 : 1;
-    const brace = block(deck,'steel',0,3.25,z,1.14,1,Math.hypot(12,pitch));
-    brace.rotation.y = sign*Math.atan2(12,pitch);
-    if (i%3 === 0) {
-      drum(deck,'oxide',.4,1.82,z-2,1.45,3.9,10);
-      drum(deck,'edge',3.6,1.27,z+3,.86,1.33,10);
-    } else {
-      for (const dz of [-4, 4]) drum(deck,'steel',.4,1.82,z+dz,1.48,.73,10);
-    }
-  }
-  for (let i=0; i<=sections; i++) {
-    const z = from+i*pitch;
-    block(deck,'plate',0,3,z,13.74,1.56,1.3);
-    for (const s of sides) block(deck,'slate',s*6,1.8,z,1.9,3.9,2.35);
+  for (let i = 0; i < ribs; i++) {
+    const at = from + (i+.5)*(to-from)/ribs;
+    slab(parent, i === 1 ? 'oxide' : 'steel', [
+      [-half, line(at)+.75, at-.6], [half, line(at)+.75, at-.6],
+      [half, line(at)+.75, at+.6], [-half, line(at)+.75, at+.6],
+    ], [0, 1, 0], .3, .1, .6);
   }
 }
 
-function deckAt(root, y, z, slope=0) {
-  const deck = new Group();
-  deck.position.set(0,y,z);
-  deck.rotation.x = -Math.atan(slope);
-  root.add(deck);
-  return deck;
-}
-
-// The plant expands vertically between the four drives. Its shoulders roll
-// down to the midship pressure hull well aft of either docking collar.
-function plant(deck) {
-  loft(deck,'slate', [
-    [36,0,24,16,6,3], [42,0,30,19.6,12,5],
-    [90,0,30,19.6,12,5], [143,0,21,19.6,3,2],
-  ]);
-  const top = deckAt(deck,42,42);
-  const ramp = deckAt(deck,42,90,-18/53);
-  serviceRun(top,1,47);
-  serviceRun(ramp,0,54);
-  for (const s of sides) {
-    // Split guard over the two auxiliary machinery galleries, open ends aft.
-    block(top,'black',s*10.75,0,24,8.5,1.45,48);
-    for (const z of [6, 32]) {
-      const plate = z === 6 ? 'oxide' : 'steel';
-      loft(top,plate,[
-        [z-5,s*11,-.6,4.2,1.35,.78], [z-3,s*11,.14,4.4,2.06,1.2],
-        [z+5,s*11,.14,4.4,2.06,1.2], [z+7,s*11,-.6,4.2,1.35,.78],
-      ]);
-    }
-    for (const z of [13,40]) {
-      for (let j=0; j<(z===13 ? 7 : 3); j++) {
-        block(top,'plate',s*10.76,1,z+2*j,7.4,1.26,1).rotation.x = -.48;
-      }
-    }
-    block(ramp,'black',s*10.83,.08,26,8.2,1.18,53);
-    for (let j=0; j<3; j++) {
-      const x = s*(8.4+j*2.43);
-      drum(ramp,j === 1 ? 'edge' : 'steel',x,1.12,26,.73,52,8);
-      for (const z of [5,23,46]) drum(ramp,'slate',x,1.12,z,.98,2,8);
-    }
-    for (const z of [1,13,34,51]) block(ramp,'plate',s*10.79,1.3,z,8.88,2.67,1.4);
-    block(ramp,'oxide',s*10.79,2.75,13,7.45,.33,1.32);
-    // Cross-members on the stern bulkhead read between the drive bells.
-    block(deck,'black',s*6.4,25.55,36,11.4,6.2,1.5);
-    for (let j=0;j<5;j++) block(deck,'steel',s*(2.5+2*j),25.55,35.2,.92,5.4,1.07);
+// Over the reactor and the crew decks, plates close the crown from side to side.
+function lids(parent, from, to, count) {
+  const pitch = (to-from) / count;
+  const half = z => Math.min(8.4, crest.sample(z)[2][0] - .1);
+  for (let i = 0; i < count; i++) {
+    const a = from + i*pitch + .11, b = a + pitch - .22;
+    slab(parent, 'plate', [
+      [-half(a), crown(a), a], [half(a), crown(a), a], [half(b), crown(b), b], [-half(b), crown(b), b],
+    ], [0, 1, 0], .3, .1, .3);
+    // A narrower second layer, clipped at the forward corners.
+    const at = (x, f) => { const z = a + (b-a)*f; return [x*half(z), crown(z)+.3, z]; };
+    slab(parent, 'pale', [at(-.84,.08), at(.84,.08), at(.84,.7), at(.5,.92), at(-.5,.92), at(-.84,.7)], [0, 1, 0], .26, .13, .1);
   }
 }
 
-function spine(parent, side, heavy) {
+const spaced = (from, to, count) => Array.from({ length: count+1 }, (_, i) => from + i*(to-from)/count);
+
+// Between the drives the hull is all plant. Frames carry the thrust into the
+// keel. Slabs cover the reactor, and the two exchanger banks ahead of it can
+// be serviced from outside.
+function plantDeck(deck, base) {
+  const inner = z => {
+    // Stop at the coaming of the center trench.
+    const half = crest.sample(z)[2][0];
+    return Math.max(.03, (half-8.6)/(2*half));
+  };
+  const cuts = spaced(93, 149, 9);
+  for (const z of cuts) hoop(crest, deck, z, [0,.5], [2,inner(z)], { high: .8, lean: 2 });
+  outfit(crest, deck, 1, [[.05,.48], [.55,.95]], cuts, [
+    { radiator: [96, 108, 120], hatch: [114, 133] },
+    { radiator: [102, 114, 126], hatch: [139] },
+  ], { lean: 1, base });
+  outfit(crest, deck, 2, [[.02, inner(120)-.01]], cuts, [{ hatch: [102, 126] }], { lean: 1.6, base });
+  raceway(crest, deck, 1, [.485,.545], [94, 149], 5, { rise: .5 });
+
+  // Plates stop at each change of taper, so that none has to twist.
+  belt(crest, deck, 1, [[0,.5,42,66], [0,.5,66,92], [.5,1,42,71], [.5,1,71,92]]);
+  belt(crest, deck, 0, [[.45,1,42,66], [.45,1,66,92]]);
+  belt(crest, deck, 2, [[0,inner(66),42,64], [0,inner(66),64,92]]);
+}
+
+// The spine is armored over the crew and command decks, where the frames
+// and the service trench both pass out of sight.
+function spine(deck, from, plan, base) {
+  const cuts = spaced(151, from, Math.round((from-151)/7));
+  outfit(crest, deck, 1, [[.06,.94]], cuts, [plan], { margin: 1.3, base });
+  for (const z of cuts.slice(1)) hoop(crest, deck, z, [0,.7], [1,.97], { high: .8 });
+  const runs = from < 236 ? [[from,236], [236,277], [277,320]] : [[from,288], [288,320]];
+  // The raised trunk wears a red orange rim, as Hyperion's docking trunks do.
+  belt(crest, deck, 1, runs.flatMap(([a, b]) => [[0,.46,a,b], [.46,1,a,b,'oxide']]));
+}
+
+function casemate(core, side, heavy) {
   const deck = new Group();
   if (side < 0) deck.rotation.z = Math.PI;
-  parent.add(deck);
-  plant(deck);
+  core.add(deck);
+  crest.draw(deck, 'slate');
+
+  const base = heavy ? mixed : 'panel';
+  plantDeck(deck, base);
+  spine(deck, heavy ? 236 : 256, { hatch: [163, 214], radiator: [side > 0 ? 226 : 198] }, base);
+
+  for (let i = 0; i < 3; i++) lids(deck, 42+i*50/3, 42+(i+1)*50/3, 1);
   const z = collarZ(heavy);
-  block(deck,'black',0,24.23,189,36,.72,91);
-  for (const s of sides) {
-    block(deck,'steel',s*17.77,25.1,189,1.34,2.7,91);
-    for (const x of [12.7,15.21]) {
-      drum(deck,'steel',s*x,25.7,188,1.04,90,10);
-      for (const at of [148,165,198,219,231]) drum(deck,'plate',s*x,25.7,at,1.24,1.3,10);
-    }
-    for (const at of [151,181,214]) {
-      block(deck,'plate',s*14.3,27,at,7.58,1.1,8.87);
-      block(deck,'slate',s*14.3,27.6,at,6.6,.72,6.74);
-      block(deck,'lamp',s*14.3,28,at-1.9,3,.24,.49);
+  const collar = side > 0;
+  const stop = collar && heavy ? 139 : 148;
+  walkway(deck, 94, 111, 5.2, 2);
+  walkway(deck, 130, stop, 5.2, collar && heavy ? 1 : 2);
+  commsPad(deck, 120.5);
+  if (!collar && heavy) {
+    walkway(deck, 153, 234, 4.6, 9);
+    lids(deck, 236, 320, 4);
+  } else if (!collar) {
+    walkway(deck, 153, 253, 4.6, 11);
+    lids(deck, 256, 320, 3);
+  } else if (heavy) {
+    walkway(deck, 175, 206, 4.4, 4);
+  } else {
+    walkway(deck, 153, 169, 4.8, 2);
+    walkway(deck, 205, 253, 4.5, 6);
+    lids(deck, 256, 320, 3);
+  }
+  if (collar) dockingCollar(deck, z);
+  if (!heavy) {
+    // Armored drum under the small turret, sunk through the plates of the crown.
+    const { y, z: at } = smallTurrets;
+    for (const [finish, r, top, low, h] of [['slate',6.4,y-.7,6.9,2.2], ['plate',5.6,y,6.1,1]]) {
+      drum(deck, finish, 0, top-h/2, at, low, h, 16, r).rotation.x = -Math.PI/2;
     }
   }
-  const bed = deckAt(deck,24.5,0);
-  if (side < 0) {
-    serviceRun(bed,144,232);
-  } else {
-    if (!heavy) serviceRun(bed,144,z-15);
-    serviceRun(bed,z+15,heavy ? 190 : 232);
-    block(deck,'slate',0,25.36,z,21,1.95,30);
-    block(deck,'black',0,26.3,z,19,.65,25);
-    for (const [y, r, f] of [[27,9,'plate'], [28,8,'oxide'], [29,7.5,'steel'], [29.3,6.4,'black'], [29.4,5.1,'plate']]) {
-      drum(deck,f,0,y,z,r,1.1).rotation.x = -Math.PI/2;
-    }
-    for (const t of sides) block(deck,'lamp',0,26.77,z+t*11,6,.32,.49);
+  if (heavy) {
+    // Aft watch: between the upper engines the view astern is clear, above
+    // the hull and again below it.
+    block(deck, 'steel', 0, 42.6, 41, 5, 1, 9);
+    block(deck, 'slate', 0, 43.3, 41, 2.6, 1.2, 6.4);
+    for (const s of sides) sensorPod(deck, s*2.1, 45, 41, 1.6, 8);
+  }
+
+  // The stern leads on a braking burn, so slabs close the bulkhead too.
+  for (const s of sides) {
+    slab(deck, 'plate', [[s*.4,20.6,36], [s*12.4,20.6,36], [s*15.2,24,36], [s*12.2,29.2,36], [s*.4,29.2,36]], [0,0,-1], .4, .12);
   }
 }
 
-function shoulders(parent, heavy) {
+// One laser head above the spine and one below cover the whole sky between
+// them. Star trackers and work lights share the pad.
+function commsPad(deck, z) {
+  const y = crown(z)+.4;
+  slab(deck, 'steel', [[-7.6,y,z-8.6], [7.6,y,z-8.6], [8.6,y,z-5], [8.6,y,z+5], [7.6,y,z+8.6], [-7.6,y,z+8.6], [-8.6,y,z+5], [-8.6,y,z-5]], [0,1,0], .5, .15, 1);
+  laserHead(deck, y+.5, z);
   for (const s of sides) {
-    const flank = new Group();
-    flank.position.set(28*s,0,0);
-    flank.rotation.z = -s*Math.PI/2;
-    flank.scale.y = .76;
-    parent.add(flank);
-    for (const t of sides) {
-      // Three small blast guards over the feed trunk. The aft three
-      // bays expose the stringers and their anchor points on the chamfer.
-      const rail = new Group();
-      rail.position.set(24*s,20*t,0);
-      rail.rotation.z = -s*t*Math.PI/4 + (t < 0 ? Math.PI : 0);
-      rail.scale.set(.85,.76,1);
-      parent.add(rail);
-      // Lead the two small feeds around the cargo lock into the shoulder.
-      for (const x of [-2, 2]) drum(rail,x < 0 ? 'plate' : 'steel',x,.8,215,.91,43,10);
-      for (const z of [194,211,228]) block(rail,'steel',0,.82,z,8.1,2.05,1.58);
-      serviceRun(rail,237,279);
-      for (const z of [288,304,320]) {
-        block(rail,'black',0,.4,z,11,1.1,15.85);
-        block(rail,z===304?'steel':'oxide',0,1.28,z,10.8,1.21,15.47);
-        block(rail,'slate',0,1.92,z,2.3,.33,11.7);
-        block(rail,'black',0,2.05,z,1.6,.28,10.2);
-      }
-      block(flank,'black',t*11.65,.53,284,8.35,1.45,96);
-      drum(flank,'plate',t*12.26,1.6,285,1.08,95,10);
-      drum(flank,'edge',t*9.71,1.57,285,.49,95,8);
-      for (const z of [241,256,274,297,310,328]) {
-        block(flank,'steel',t*11.75,1.6,z,8,2.92,1.44);
-        block(flank,'slate',t*11.75,3,z,4.7,.46,1.7);
-      }
+    drum(deck, 'black', s*6.2, y+1, z+5.6, .8, 1.2, 8, .6).rotation.x = -.9;
+    block(deck, 'lamp', s*6.4, y+.7, z-6.4, 1.4, .4, .4);
+  }
+}
+
+function dockingCollar(deck, z) {
+  const y = crown(z) + .3;
+  slab(deck, 'steel', [
+    [-9, y, z-13], [9, y, z-13], [10.4, y, z-8], [10.4, y, z+8], [6, y, z+14], [-6, y, z+14], [-10.4, y, z+8], [-10.4, y, z-8],
+  ], [0, 1, 0], .8, .4, 2.6);
+  for (const [dy, r, finish] of [[1.2,8.6,'slate'], [1.8,7.8,'oxide'], [2.2,7.4,'steel'], [2.5,6.3,'black'], [2.6,5,'plate']]) {
+    drum(deck, finish, 0, y+dy, z, r, 1.1).rotation.x = -Math.PI/2;
+  }
+  for (const t of sides) block(deck, 'lamp', 0, y+.85, z+t*10.4, 4, .2, .4);
+}
+
+// The recess between the two drive struts carries the ship's name.
+function nameplate(core, s, word) {
+  const skin = (name, x, y, z, w, h, l) => block(core, name, x*s, y, z, w, h, l);
+  skin('steel', 28.6, 0, nameplateZ, 1.2, 22.6, 80);
+  skin('black', 29.2, 0, nameplateZ, .9, 21, 77);
+  for (let i = 0; i < 6; i++) skin('slate', 29.7, 0, nameplateZ + (i-2.5)*12.6, .3, 19.6, 12.2);
+  for (const t of sides) {
+    // Canted hoods shade the letters without hiding them from the wing.
+    for (let i = 0; i < 5; i++) {
+      const aft = nameplateZ - 39 + i*15.8, fore = aft + 15;
+      slab(core, i % 2 ? 'steel' : 'plate', [
+        [s*28, t*15.6, aft], [s*30, t*10.6, aft+1.6], [s*30, t*10.6, fore], [s*28, t*15.6, fore-1.6],
+      ], [s, t*.3, 0], .3, .1, .3);
     }
-    serviceRun(flank,309,330);
-    // The ventral spine remains exposed. The heavy dorsal deck is already
-    // occupied by the raised mount and its sloping foundation.
-    if (heavy && s > 0) continue;
-    const deck = deckAt(parent,s*24,0);
-    if (s < 0) deck.rotation.z = Math.PI;
-    serviceRun(deck,237,330);
-    for (const t of sides) {
-      block(deck,'black',t*13,.13,284,12.91,.94,94);
-      for (const x of [9,12,16.5]) drum(deck,'steel',t*x,1.36,284,x===12?1.76:.89,93,10);
-      for (const z of [245,262,285,305,322]) {
-        block(deck,'plate',t*13,1.1,z,13.3,2.7,1.85);
-        if (z!==245 && z!==305) continue;
-        block(deck,'steel',t*13,2.9,z,12.8,1.57,13.76);
-        block(deck,'slate',t*13,3.86,z,10.95,.58,10.4);
-        block(deck,'lamp',t*13,4.21,z+3,4.2,.13,.58);
-      }
+    skin('oxide', 30.15, t*9.6, nameplateZ, .28, .5, 74);
+  }
+  const name = new Group();
+  name.position.set(29.86*s, 0, nameplateZ);
+  name.rotation.y = s*Math.PI/2;
+  core.add(name);
+  // Keep the first and last letter centres 56.4 m apart on both ships.
+  lettering(name, word, 10, 56.4/(word.length-1));
+  rakedFrames(core, s);
+}
+
+// With an outboard engine on a pylon there, the name moves out to its casing.
+// The strips above and below the pylon are light hull.
+function pylonBays(core) {
+  const cuts = spaced(44, 124, 10);
+  for (const [u0, u1] of [[.76,.97], [.03,.24]]) {
+    for (const z of cuts) hoop(pressureHull, core, z, [1,u0], [1,u1], { high: .8 });
+  }
+  outfit(pressureHull, core, 1, [[.76,.97], [.24,.03]], cuts, [
+    { hatch: [60, 108], dump: [84] }, { hatch: [68, 100], port: [84] },
+  ], { base: mixed });
+}
+
+function rakedFrames(core, s) {
+  // Raked frames close the recess where the hull begins to widen.
+  for (let i = 0; i < 3; i++) {
+    const z = 128.5 + i*3.6;
+    slab(core, i === 1 ? 'oxide' : 'steel', [
+      [s*28.2, -13, z-3], [s*28.2, 13, z-3], [s*28.2, 13, z-1], [s*28.2, 0, z+2], [s*28.2, -13, z-1],
+    ], [s, 0, 0], 1.5, .3, 1);
+  }
+}
+
+// Two rows of bays on each chamfer. The raceway between them carries coolant
+// supply and return, gun power and the CO₂ feed to the forward jets.
+const upper = [[.03,.42], [.58,.97]], lower = [[.97,.58], [.42,.03]];
+const equipment = {
+  aft: [
+    { radiator: [164, 199], hatch: [176, 217] },
+    { radiator: [170, 205], hatch: [193, 228] },
+  ],
+  fore: [{ hatch: [241] }, { radiator: [246] }],
+  jets: [{ hatch: [322] }, { hatch: [328] }],
+};
+
+function lightHull(parent, [from, to], plan, heavy) {
+  const cuts = spaced(from, to, Math.round((to-from)/5.8));
+  const locked = (z, t) => t > 0 && z > 197 && z < 222;
+  for (const t of sides) {
+    const high = t > 0;
+    for (const z of cuts) {
+      // Frames run from the wing root over the chine and up to the casemate.
+      if (high) hoop(pressureHull, parent, z, locked(z, t) ? [2,.04] : [1,.755], [3,.05], { lean: 3 });
+      else hoop(pressureHull, parent, z+3, [0,.02], [1,.245], { lean: -3 });
+    }
+    outfit(pressureHull, parent, high ? 2 : 0, high ? upper : lower, cuts, plan, { lean: 2, base: heavy ? mixedTiles : 'tile' });
+    raceway(pressureHull, parent, high ? 2 : 0, [.44,.56], [from-2, to+3], Math.max(1, Math.round((to-from)/14)));
+    // Crew hatches and refuelling ports along the wing root. Ahead of the
+    // bulkhead the thick wing covers all but a strip, which is armored.
+    if (from > 233) {
+      belt(pressureHull, parent, 1, [[high ? .935 : .065, high ? 1 : 0, from+.6, to-.6]]);
+      continue;
+    }
+    outfit(pressureHull, parent, 1, [high ? [.765,.965] : [.235,.035]], cuts, [
+      t > 0 ? { hatch: [167, 187, 230, 241], port: [195, 224] } : { hatch: [167, 187, 230, 241] },
+    ], { lean: .6, skip: z => locked(z, t), base: heavy ? mixed : 'panel' });
+  }
+}
+
+// Belt armor covers the six crew decks and the command decks ahead of them.
+// Each cabin deck has an escape pod in every corner of the hull. They leave
+// at 45°, clear of the wings and their guns.
+const cabins = [259.5, 282.5];
+// The mould line stands off the pressure hull by the depth of the frames.
+// Neighbouring faces run past the knuckle to meet at that height.
+const flush = 1.05, meet = flush*Math.tan(Math.PI/8);
+function crewBelt(parent, [from, to]) {
+  const past = meet/pressureHull.span(2, 300), rim = meet/pressureHull.span(1, 300);
+  const joint = Math.max(cabins[1], from + (to-from)*.56);
+  for (const t of sides) {
+    const at = u => t > 0 ? u : 1-u, face = t > 0 ? 2 : 0;
+    const strips = [
+      [at(.5), at(1+past), from, joint-8], [at(.5), at(1+past), joint-8, to-15], [at(.5), at(1+past), to-15, to, 'plate', -1],
+      ...tiles(at(-past), at(.5), cabins[1], to),
+    ];
+    if (cabins[0]-from > 2) strips.push(...tiles(at(-past), at(.5), from, cabins[0]));
+    belt(pressureHull, parent, face, strips, { top: flush });
+    const pitch = (cabins[1]-cabins[0])/6;
+    for (let i = 0; i < 6; i++) {
+      mount(pressureHull, parent, face, at(.25-past/2), cabins[0]+(i+.5)*pitch, 'pod', 6.9, pitch-.1);
+    }
+    mount(pressureHull, parent, face, at(.75), to-9, 'decoys', 4.4, 10, { rise: .25 });
+    belt(pressureHull, parent, 1, [[at(.755), at(1+rim), from, joint], [at(.755), at(1+rim), joint, to]], { top: flush });
+    // Armor fills the notch ahead of the wing roots.
+    belt(pressureHull, parent, 1, [[at(.5), at(.755), 308.2, to, 'plate', -1]], { top: flush });
+    // A closing strip carries the same line across to the casemate.
+    for (const s of sides) {
+      slab(parent, 'plate', [
+        [s*14.6,t*25,from+.11], [s*19.7,t*25,from+.11], [s*19.7,t*25,to-.11], [s*13.6,t*25,to-.11],
+      ], [0,t,0], flush, .1, .2);
     }
   }
+}
+
+function cargoLock(core, s) {
+  const lock = (name, x, y, z, w, h, l) => block(core, name, x*s, y, z, w, h, l);
+  lock('steel', 29, 10.9, 209.6, 1.5, 6.6, 20.4);
+  lock('black', 29.7, 10.9, 209.6, .5, 4.9, 15.6);
+  for (const t of sides) {
+    lock('slate', 30, 10.9, 209.6+t*3.8, .4, 4.5, 7.1);
+    lock('lamp', 30.15, 12.8, 209.6+t*3.8, .2, .25, 3);
+    lock('oxide', 30.1, 10.9, 209.6+t*7.8, .4, 4.9, .4);
+  }
+}
+
+// Ahead of the wings the flank has a clear view, so it carries the arrays.
+function arrays(parent) {
+  const cuts = spaced(312, 332, 2);
+  for (const z of cuts) hoop(pressureHull, parent, z, [1,.05], [1,.95], {});
+  outfit(pressureHull, parent, 1, [[.06,.34], [.36,.64], [.66,.94]], cuts, [
+    { array: [313, 323] }, { array: [313], hatch: [323] }, { array: [313, 323] },
+  ]);
 }
 
 export function addHull(root, heavy = false) {
   const core = new Group();
   core.name = 'Armored keel';
   root.add(core);
-  loft(core,'slate',[[36,0,0,25,21,7],[41,0,0,28,24,8],[335,0,0,28,24,8]]);
-  for (const z of [42, 97, 180, 234, 332]) {
-    const belt = [[z-2.4,28.2],[z-1.8,29.3],[z+1.8,29.3],[z+2.4,28.2]];
-    loft(core,z === 234 ? 'oxide' : 'steel',belt.map(([at,r]) => [at,0,0,r,r-4,8]));
-  }
+  pressureHull.draw(core, 'black');
+  // Transverse frames stand level with the plating at each change of course.
+  const frame = (z, length, rise, finish) => form([[z-length/2, amidships], [z+length/2, amidships]]
+    .map(([at, half]) => [at, half.map(([x, y]) => [x+rise, y+Math.sign(y)*rise])])).draw(core, finish);
+  frame(150, 2.4, 1.05, 'steel');
+  frame(235, 3, 1.05, 'steel');
+  frame(235, 1.5, 1.12, 'oxide');
+  frame(334, 5, 1.05, 'steel');
+
   // Pressure plug on the centerline of the stern, well forward of the four bells.
   for (const [z, r, paint] of [[35,19,'steel'],[34,16,'black'],[33.5,15,'plate'],[33,12,'slate']]) {
     drum(core,paint,0,0,z,r,2,24);
   }
-  for (let i = 0; i < 12; i++) {
-    const a = Math.PI*i/6;
-    block(core, i % 3 ? 'plate' : 'oxide', Math.cos(a)*16, Math.sin(a)*16, 33, 4.36,1.51,3.04,a);
+  for (let i = 0; i < 8; i++) {
+    const at = (r, da) => [r*Math.cos((i+.5)*Math.PI/4 + da), r*Math.sin((i+.5)*Math.PI/4 + da), 32.4];
+    slab(core, i % 2 ? 'steel' : 'plate', [at(5,-.34), at(17.6,-.37), at(17.6,.37), at(5,.34)], [0,0,-1], .5, .15, 1);
+  }
+  drum(core, 'oxide', 0, 0, 31.9, 4.4, .8, 16);
+  for (const s of sides) {
+    slab(core, 'steel', [[s*19.4,-9,36], [s*24.4,-13,36], [s*24.4,13,36], [s*19.4,9,36]], [0,0,-1], .4, .12);
   }
   for (const s of sides) {
-    flank(core, s, root.name.toUpperCase());
-    spine(core, s, heavy);
+    if (heavy) rakedFrames(core, s);
+    else nameplate(core, s, root.name.toUpperCase());
+    cargoLock(core, s);
+    casemate(core, s, heavy);
   }
+  if (heavy) pylonBays(core);
+  lightHull(core, [152.5, 233], equipment.aft, heavy);
   const mantles = new Group();
   mantles.name = 'Forward shoulders';
   root.add(mantles);
-  shoulders(mantles, heavy);
+  if (!heavy) lightHull(mantles, [239, 254], equipment.fore);
+  crewBelt(mantles, [heavy ? 236.5 : 255, 313]);
+  lightHull(mantles, [315, 331], equipment.jets, heavy);
+  arrays(mantles);
 }

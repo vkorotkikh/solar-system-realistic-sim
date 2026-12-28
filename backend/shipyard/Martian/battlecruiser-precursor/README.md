@@ -2,26 +2,24 @@
 
 These Martian battlecruisers predate [Hyperion](../battlecruiser-heavy-v3/README.md)
 by 20 years. Both measure **455 m** from exhaust rims to bow, 108 m shorter
-than Hyperion. Four drives form an X around the keel. The [swept wings](views/wings.jpg)
-span 140 m and meet the hull along their full roots, clear of the drive struts.
-Each wing has three rotary point-defense cannons on each face and a
-[recessed bank of four launchers](views/launchers.jpg) facing the bow.
-That gives each ship twelve wing mounts.
+than Hyperion. Pavonis has four drives in an X around the keel. Acheron has
+six, in a triangle on each side. The swept wings span 140 m and meet the hull
+along their full roots, clear of the drive struts. The main hull deepens from
+48 m amidships to 84 m between the drives at the same beam, measured before
+external fittings.
 
-Armor protects the bow, magazines and mounting points. Between them, open
-frames expose cable runs, pipe couplings and machinery. The main hull deepens
-from 48 m amidships to 84 m [between the drives](views/aft-hull.jpg) at the
-same beam, measured before external fittings.
-
-Choose **Wings** and then **Both wings** for a dorsal view or **Launch bay** to look into the tubes.
-Switch ships to compare them from the same angle.
+Choose **Wings** and then **Both wings** for a dorsal view. Switch ships to
+compare them from the same angle.
 
 [![Pavonis seen from above with the bow to the right](views/wing-plan.jpg)](index.html#span)
 
 ## Pavonis
 
 Two fixed rails run in channels under the bow armor. The muzzles sit
-more than 12 m behind the nose.
+more than 12 m behind the nose. Each wing has three rotary point-defense
+cannons on each face and a [recessed bank of four launchers](views/launchers.jpg)
+facing the bow. Armor protects the bow, magazines and mounting points.
+Between them, open frames expose cable runs, pipe couplings and machinery.
 
 ![Pavonis with swept wings and recessed rails](views/quarter.jpg)
 
@@ -29,21 +27,38 @@ more than 12 m behind the nose.
 
 ## Acheron
 
-Four forward missile tubes sit in pairs around two sensor heads. Exposed
-pipes run between the broad upper bow and the narrower lower jaw. Choose
-**Bow** and then **Bow detail** to inspect the fittings.
+[![Two packs of four tubes over an equipment deck](views/bow-detail.jpg)](index.html#acheron/sensors)
 
-[![Four recessed tubes, sensors and exposed pipes](views/bow-detail.jpg)](index.html#acheron/sensors)
+The bow splits into a 100 m wide upper jaw and a shorter, narrower lower one.
+Two packs of four missile tubes open between them, each pack with one loading
+bay, above a deck of sensors and optics. Eight small single guns stand on the
+bow, four above and four below.
 
-The forward and ventral twin railgun turrets sit near the shoulder joint.
-Low covers leave both sides of the forward mount clear. The second dorsal
-turret sits 16 m higher, centered on the flat top of the armored shoulder.
-The two mounts are 62.1 m apart along the keel. See the
-[Acheron dorsal view](views/ascraeus-plan.jpg). Weapons on both ships are modeled for inspection only.
+Three twin railgun turrets stand on the centerline. Each gun runs between two
+swept rails, and the ammunition bay behind has blow-off panels. The second
+dorsal turret sits 16 m higher than the first, centered on the flat top of the
+armored shoulder and 62.1 m aft. See the [dorsal view](views/ascraeus-plan.jpg)
+and the [forward turret](views/ascraeus-ports.jpg).
 
 ![Acheron with a raised dorsal battery, split bow and swept wings](views/ascraeus.jpg)
 
-[3D explorer](index.html#acheron) · [Cutaway](index.html#acheron/section) · [Dorsal battery](views/battery.jpg) · [Ventral turret](index.html#acheron/ventral) · [Acheron GLB](ascraeus.glb)
+Flush plates about 30 cm thick cover the faces that meet fire, the magazines
+and the crew decks, with a second or third layer in places. They hang on hidden rails, so no
+fastener shows. The rest is light hull: a thin outer skin and shield layers
+over the pressure wall, crossed by ribs, cable trays, hatches and radiators.
+
+The front edge of each [wing](views/wings.jpg) carries telescopes, flat radio
+arrays and [two small guns](views/acheron-edge.jpg). Three sets of radios of different kinds sit
+in different places, so one hit cannot silence all three.
+
+Four radiator wings fill the gaps between the engines on each side of the
+[stern](views/acheron-stern.jpg), each joined to both of its neighbors. They
+reach 221 m from tip to tip.
+[Eighteen maneuvering thruster packs](views/acheron-thrusters.jpg) ring the
+engines, twelve ahead of the radiator wings and six behind them, so no
+exhaust lands on the ship.
+
+[3D explorer](index.html#acheron) · [Cutaway](index.html#acheron/section) · [Dorsal battery](views/battery.jpg) · [Thrusters](index.html#acheron/thrusters) · [Ventral turret](index.html#acheron/ventral) · [Acheron GLB](ascraeus.glb)
 
 ## Fly either ship
 
@@ -51,7 +66,7 @@ Run `npm run dev:full` from the repository root. Open the
 [Martian fleet](http://127.0.0.1:5173/?flight=fleet) to search, or launch
 [Pavonis](http://127.0.0.1:5173/?flight=pavonis) or
 [Acheron](http://127.0.0.1:5173/?flight=acheron) directly. Choose **0.38 g**
-to start a burn and **Aft view** to see all four drives.
+to start a burn and **Aft view** to see the drives.
 **Switch ship** opens the fleet while you fly. Selecting a different hull
 starts a fresh Mars orbit. **End flight** returns to the full list.
 
@@ -59,13 +74,19 @@ starts a fresh Mars orbit. **End flight** returns to the full list.
 
 [Pavonis over Mars at 0.38 g](views/flight.jpg)
 
+The two flight pictures show the earlier hulls.
+
 ### Flight assumptions
+
+The simulation still flies Acheron on her earlier four-engine figures. Her
+plume count, mass, thrust and steering arms do not yet reflect the six
+engines, the wider bow or the new thruster packs.
 
 The flight model uses the hull length and nozzle positions from the shipyard.
 Other ratings are fictional estimates. Pavonis scales Hyperion’s dry mass and
 CO₂ capacity by (455/563)³, with 20% less thrust and reactor power per
 tonne of dry mass. Acheron retains the same plant and tankage as Pavonis.
-Its extra armor and turrets add an estimated 20% to dry mass and inertia,
+Acheron's earlier armor and turrets added an estimated 20% to dry mass and inertia,
 with unchanged balance.
 
 | Ship | Dry mass | CO₂ propellant | Crew | Command limit |
@@ -100,7 +121,8 @@ an assembly to identify it.
 
 Open [Pavonis](index.html#section) or [Acheron](index.html#acheron/section).
 **Longitudinal** starts on the centerline. Move the slider toward port or
-starboard to cut through the drive casings and wings. Switch ships at the
+starboard to cut through the drive casings and wings. It reaches 76 m on
+Acheron, through her outer engines. Switch ships at the
 top to compare them at the same slice.
 
 ![Longitudinal section of Pavonis from the reactor to the bow rails](views/section.jpg)
@@ -115,19 +137,21 @@ longitudinal view or the crew deck in the transverse view.
 The 28 pressure decks sit perpendicular to the thrust axis, spaced 3.5 m
 apart. The six quarters decks start 256 m from the stern. Each has 16
 twelve-person cabins and two six-person cabins, giving 204 berths per deck.
-The quarters positions and four drive tanks match the flight model. The
+The quarters positions and the tanks behind the four corner drives match the
+flight model. The
 remaining compartment layouts are design estimates.
 
 ### Inspect the exterior
 
-Choose **Wings** on either ship to inspect the launchers and cannons.
+Choose **Wings** and then **Launch bay** on Pavonis or **Wing edge** on Acheron.
 Choose **Bow → Underbow** for the [wiring and service rack](views/underbow.jpg),
-or **Stern → Aft hull** for the machinery between the drives.
+or **Stern → Aft hull** for the hull [between the drives](views/aft-hull.jpg).
+On Acheron, **Thrusters** comes next.
 
-From **Rail bays** on Pavonis or **Battery** on Acheron, choose **Gun close-up**
-and **Open gun ports**. The shutters slide clear of the
-[fixed rails](views/ports.jpg) or the [twin mounts](views/ascraeus-ports.jpg).
-Use **Close gun ports**, **Reset** or switch ships to close them.
+From **Rail bays** on Pavonis, choose **Gun close-up** and **Open gun ports**.
+The shutters slide clear of the [fixed rails](views/ports.jpg). Use
+**Close gun ports**, **Reset** or switch ships to close them. Acheron's guns
+fire through open slots: choose **Battery** and then **Gun close-up**.
 
 On Pavonis, **Compare Hyperion** aligns the exhaust rims at the same scale.
 

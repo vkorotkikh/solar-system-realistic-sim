@@ -2,7 +2,8 @@ import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { surfaceTextures } from '../battlecruiser-heavy-v3/armour.mjs';
 import { axialScale, lengthM, makeAcheron, makePavonis, panelled } from './model.mjs';
-import { bay, forwardZ, raisedZ, ventralZ } from './stations.mjs';
+import { forwardZ, raisedZ, ventralZ } from './stations.mjs';
+import { bay } from './pavonis/stations.mjs';
 import { sections } from './sections.mjs';
 
 const canvas = document.querySelector('canvas');
@@ -55,6 +56,15 @@ const plant = { dir:[-.69,.93,-.34], center:[0,22,103 * axialScale], w:260, h:17
   title:'Aft hull', note:'The hull rises between the four drives. Open trusses protect the lines running down the spine.' };
 const underbow = { dir:[-.23,-1,.07], w:74, h:56,
   title:'Underbow', note:'Clamps and junction boxes secure the instrument lines between two orange guards.' };
+// Acheron has six engines, a radiator wing in each gap and no launch bays.
+const edge = { dir:[-.62,.2,1], center:[-54,0,291 * axialScale], w:66, h:38,
+  title:'Wing edge', note:'Telescopes and flat radio arrays look forward between two small guns.' };
+const heavySpan = { ...span, h:236, note:'Dorsal view, bow to the right. The four radiator wings reach 221 m from tip to tip.' };
+const heavyWings = { ...wings, note:'Layered armor covers the wing. Its front edge carries sensors, radio arrays and small guns.' };
+const heavyStern = { ...stern, w:246, h:176, note:'Six exhausts form two triangles, with a radiator wing between each pair of engines.' };
+const heavyPlant = { ...plant, note:'The hull rises between the six drives. Light panels cover the lines running down the spine.' };
+const thrusters = { dir:[-1,.5,.42], center:[-58,6,78 * axialScale], w:178, h:104,
+  title:'Maneuvering thrusters', note:'Twelve packs sit ahead of the radiator wings and six behind, so no exhaust lands on them.' };
 const pavonis = {
   quarter: { ...quarter, title:'Pavonis', note:'The keel deepens aft between the four drives.' },
   profile: { ...profile, note:'The forebody carries the main battery within the hull.' },
@@ -71,19 +81,19 @@ const pavonis = {
   compare: { title:'Same scale', note:'Pavonis is 108 m shorter than Hyperion.' },
 };
 const ascraeus = {
-  quarter: { ...quarter, center:[0,15,222 * axialScale], title:'Acheron', note:'Three twin light railgun turrets cover the split bow.' },
+  quarter: { ...quarter, center:[0,15,222 * axialScale], title:'Acheron', note:'Three twin light railgun turrets cover the wide, split bow.' },
   profile: { ...profile, note:'The aft turret fires over the forward pair of rails from a raised armored deck.' },
-  wings, span, launchers,
+  wings:heavyWings, span:heavySpan, edge,
   bow: { dir:[0,0,1], center:[0,0,449 * axialScale], w:152, h:145,
-    title:'Split bow', note:'Four forward tubes flank a sensor array between the armored jaws.' },
+    title:'Split bow', note:'Two packs of four tubes open between the armored jaws, above an equipment deck.' },
   sensors: { dir:[-.48,.06,1], center:[0,0,451 * axialScale], w:87, h:40,
-    title:'Bow detail', note:'Two sensor heads sit between the tubes. Exposed pipes wrap around the sides.' },
-  underbow: { ...underbow, center:[0,-26,436 * axialScale] },
+    title:'Bow detail', note:'Each pack of four tubes shares one loading bay. Sensors and optics fill the deck below.' },
+  underbow: { ...underbow, center:[0,-30,399 * axialScale], note:'Tracking cameras and radio arrays look down from a rack sunk in the lower bow.' },
   ports: { dir:[-.24,.1,1], center:[0,35.2,(forwardZ+17) * axialScale], w:30, h:19,
-    title:'Forward turret', note:'All three twin mounts have separate port covers for each railgun.' },
+    title:'Forward turret', note:'Each gun runs between two swept rails. The ammunition bay behind has blow-off panels.' },
   battery: { dir:[-1,.42,.54], center:[0,45,(raisedZ + 28) * axialScale], w:153, h:88,
     title:'Dorsal battery', note:'The aft mount sits 16 m above the forward mount.' },
-  stern, plant,
+  stern:heavyStern, plant:heavyPlant, thrusters,
   ventral: { dir:[-1,-.5,.6], center:[0,-34,(ventralZ + 9) * axialScale], w:85, h:56,
     title:'Ventral turret', note:'A third twin mount covers the underside of the bow.' },
   section: cutaway,
@@ -107,8 +117,14 @@ const alternates = new Map([
   [launchers, ['span', 'Both wings']],
   [ascraeus.bow, ['sensors', 'Bow detail']],
   [ascraeus.sensors, ['bow', 'Head-on view']],
+  [heavyWings, ['span', 'Both wings']],
+  [heavySpan, ['wings', 'Port close-up']],
+  [edge, ['span', 'Both wings']],
+  [heavyStern, ['plant', 'Aft hull']],
+  [heavyPlant, ['thrusters', 'Thrusters']],
+  [thrusters, ['stern', 'Exhausts']],
 ]);
-const sharedViews = ['wings', 'span', 'launchers', 'section', 'ports', 'underbow', 'plant'];
+const sharedViews = ['wings', 'span', 'section', 'ports', 'underbow', 'plant'];
 const label = document.querySelector('output');
 const buttons = document.querySelectorAll('[data-view]');
 const shipButtons = document.querySelectorAll('[data-ship]');
@@ -200,9 +216,11 @@ function select() {
   showShip(heavy ? 'ascraeus' : 'pavonis');
   let name = heavy ? second : first;
   if (name === 'pods') name = 'wings'; // Legacy links.
+  if (heavy && name === 'launchers') name = 'edge';
   if (!Object.hasOwn(views, name)) name = 'quarter';
   const { title, note } = views[name];
   view = name === 'quarter' && canvas.clientWidth < canvas.clientHeight ? portrait : views[name];
+  document.querySelector('#readings').textContent = heavy ? '455 m \u00a0 / \u00a0 6 drives' : '455 m \u00a0 / \u00a0 4 drives';
   document.querySelector('.readout').hidden = !['quarter', 'profile'].includes(name);
   orbit.enabled = name !== 'compare';
   picture.hidden = orbit.enabled;
@@ -212,12 +230,13 @@ function select() {
   const alternate = alternates.get(view);
   angle.hidden = !alternate;
   if (alternate) angle.textContent = alternate[1];
-  bayAngle.hidden = view !== wings && view !== span && view !== launchers;
-  bayAngle.textContent = view === launchers ? 'Port close-up' : 'Launch bay';
+  bayAngle.hidden = !['wings', 'span', 'launchers', 'edge'].includes(name);
+  bayAngle.textContent = view === launchers || view === edge ? 'Port close-up' : heavy ? 'Wing edge' : 'Launch bay';
   underbowAngle.hidden = name !== 'bow' && name !== 'sensors';
-  shutters.hidden = !['rails', 'battery', 'ventral', 'ports'].includes(name) && (heavy || name !== 'bow');
-  const tabs = { span:'wings', launchers:'wings', sensors:'bow', underbow:'bow',
-    plant:'stern', ports:heavy ? 'battery' : 'rails' };
+  // Acheron's guns fire through open slots, so only Pavonis has shutters.
+  shutters.hidden = heavy || !['rails', 'bow', 'ports'].includes(name);
+  const tabs = { span:'wings', launchers:'wings', edge:'wings', sensors:'bow', underbow:'bow',
+    plant:'stern', thrusters:'stern', ports:heavy ? 'battery' : 'rails' };
   const tab = tabs[name] ?? name;
   for (const b of buttons) {
     b.hidden = !Object.hasOwn(views, b.dataset.view);
@@ -259,14 +278,17 @@ function viewHash(name, heavy = ship === models.get('ascraeus')) {
   return name === 'quarter' ? 'acheron' : 'acheron/' + name;
 }
 for (const button of shipButtons) button.onclick = () => {
-  const shared = sharedViews.find(name => pavonis[name] === view || ascraeus[name] === view);
-  location.hash = viewHash(shared ?? 'quarter', button.dataset.ship === 'ascraeus');
+  const heavy = button.dataset.ship === 'ascraeus';
+  const shared = view === launchers || view === edge ? (heavy ? 'edge' : 'launchers')
+    : sharedViews.find(name => pavonis[name] === view || ascraeus[name] === view);
+  location.hash = viewHash(shared ?? 'quarter', heavy);
 };
 underbowAngle.onclick = () => {
   location.hash = viewHash('underbow');
 };
 bayAngle.onclick = () => {
-  location.hash = viewHash(view === launchers ? 'wings' : 'launchers');
+  const heavy = ship === models.get('ascraeus');
+  location.hash = viewHash(view === launchers || view === edge ? 'wings' : heavy ? 'edge' : 'launchers');
 };
 angle.onclick = () => {
   location.hash = viewHash(alternates.get(view)[0]);
