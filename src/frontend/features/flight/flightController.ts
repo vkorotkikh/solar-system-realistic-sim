@@ -5,6 +5,7 @@ import type { CatalogBody } from '../../../sim/catalog';
 import type { SolarSystemModel } from '../../../sim/solarSystemModel';
 import type { SimulationState } from '../../app/stateStore';
 import type { TimeController } from '../../app/timeController';
+import type { WorkspaceView } from '../../app/workspaceNavigation';
 import { AU_KM, DAY_SECONDS } from '../../../constants';
 import { PLANETARY_ROTATION } from '../../../data/planetaryRotation';
 import type { BayAction } from './bayDynamics';
@@ -30,7 +31,11 @@ type Options = {
   focusMars: () => void;
   focusSun: () => void;
   earthActive: () => boolean;
+  /** Change tabs, as a press on the tab would. */
+  openView: (view: WorkspaceView) => void;
   setMobilePanel: (open: boolean) => void;
+  /** A flight started, ended, was held for solar inspection or resumed. No vehicle once it ends. */
+  onFlightChange?: (vehicle: FlightVehicle | undefined, held: boolean) => void;
 };
 
 const integer = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
@@ -61,12 +66,19 @@ function clock(seconds: number) {
     .map(n => String(n).padStart(2,'0')).join(':');
 }
 
+/** The ship a link asks for, or the whole fleet. */
+export function requestedFlight(query: URLSearchParams) {
+  const id = query.get('flight');
+  return id === 'fleet' ? id : fleet.find(({ ship }) => ship.id === id || ship.name.toLowerCase() === id)?.ship;
+}
+
 export function createFlightController(options: Options) {
   const { state, time, signal, scale, canvas, camera, controls } = options;
   const field = solarField(options.model, options.bodies);
   const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   const panel = element<HTMLDetailsElement>('flight-panel');
   const picker = createFleetPicker(element('flight-fleet'), signal, ship => void start(ship));
+  picker.busy(true); // Ships launch into the Starship view, which opens after the first frame.
   const inspectSun = element<HTMLButtonElement>('flight-inspect-sun');
   const board = element<HTMLButtonElement>('flight-board');
   const strip = element('flight-strip');
@@ -107,7 +119,8 @@ export function createFlightController(options: Options) {
   const bayActions = Array.from(bayPanel.querySelectorAll<HTMLButtonElement>('[data-flight-bay]'));
   const presets = Array.from(panel.querySelectorAll<HTMLButtonElement>('[data-burn]'));
   let flight: MarsFlight | undefined;
-  let held: { craft: MarsFlight; jd: number; paused: boolean; mode: View } | undefined;
+  let held: { craft: MarsFlight; jd: number; paused: boolean } | undefined;
+  let shown = false; // The Starship view has the camera.
   let view: Awaited<ReturnType<typeof loadFlightView>> | undefined;
   let priorScale = false;
   let savedView: View = 'free';
@@ -408,17 +421,12 @@ export function createFlightController(options: Options) {
       const openInterior = current.vehicle.id === 'scirocco'
         ? (await import('./interior/carrierBoard')).openCarrierInterior
         : (await import('./interior/board')).openInterior;
-      if (current !== flight || signal.aborted) return;
+      if (current !== flight || !shown || signal.aborted) return;
       options.setMobilePanel(false);
       aboard = openInterior({
         flight, isPaused: () => state.paused, pause: options.setPaused, burn,
         rate: Number(dropPanel.hidden ? rate.value : dropRate.value), setRate: time.setFlightRate,
-        close() {
-          aboard?.dispose();
-          aboard = undefined;
-          if (bayPanel.hidden && dropPanel.hidden) time.setFlightRate(Number(rate.value));
-          else bayInstruments(current);
-        }
+        close: disembark,
       }, mode, deckNumber, station);
     } catch (err) {
       if (current !== flight || signal.aborted) return;
@@ -428,10 +436,46 @@ export function createFlightController(options: Options) {
     }
   }
 
+  function disembark() {
+    aboard?.dispose();
+    aboard = undefined;
+    if (!flight) return;
+    if (bayPanel.hidden && dropPanel.hidden) time.setFlightRate(Number(rate.value));
+    else bayInstruments(flight);
+  }
+
   function setScale(real: boolean) {
     if (scale.checked === real) return;
     scale.checked = real;
     scale.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  // The ship needs true scale. The other views keep the visitor's own setting.
+  function lockScale(on: boolean) {
+    if (scale.disabled === on) return;
+    if (on) priorScale = scale.checked;
+    scale.disabled = on;
+    setScale(on || priorScale);
+  }
+
+  // The Starship tab opened. The camera returns to the ship on the next update.
+  function show() {
+    shown = panel.open = true;
+    if (!flight) return;
+    strip.hidden = false;
+    lockScale(true);
+  }
+
+  // Another view takes the camera. The craft, its burn and its autopilot carry on.
+  function hide() {
+    shown = false;
+    if (aboard) disembark();
+    if (!flight || !view) return;
+    if (savedView === 'free') savedView = view.mode === 'free' ? 'ship' : view.mode;
+    view.select('free', flight);
+    strip.hidden = true;
+    text('flight-frame', 'Heliocentric view');
+    lockScale(false);
   }
 
   function select(mode: View) {
@@ -495,15 +539,18 @@ export function createFlightController(options: Options) {
   }
 
   function startFromUrl(query: URLSearchParams) {
-    const id = query.get('flight');
-    if (id === 'fleet') {
-      panel.open = true;
+    picker.busy(false);
+    const requested = requestedFlight(query);
+    if (requested === 'fleet') {
       options.setMobilePanel(true);
       panel.scrollIntoView({ block: 'start' });
-      return;
-    }
-    const match = fleet.find(({ ship }) => ship.id === id || ship.name.toLowerCase() === id);
-    if (match) void start(match.ship, query);
+    } else if (requested) void start(requested, query);
+  }
+
+  // Fly a ship from any view. False if it could not take off or a held flight is waiting.
+  async function launch(vehicle: FlightVehicle) {
+    await start(vehicle);
+    return flight?.vehicle === vehicle;
   }
 
   // Keep a reload on the chosen hull without reopening a previous ship's camera or deck.
@@ -521,7 +568,8 @@ export function createFlightController(options: Options) {
   }
 
   async function start(vehicle: FlightVehicle, query?: URLSearchParams) {
-    if (held || pending || flight?.vehicle === vehicle || aboard || signal.aborted || options.earthActive()) return;
+    options.openView('starship');
+    if (held || pending || flight?.vehicle === vehicle || aboard || signal.aborted) return;
     panel.open = true;
     picker.busy(true);
     const request = { message: `Loading ${vehicle.name} · ${vehicle.lengthM} m…` };
@@ -549,22 +597,21 @@ export function createFlightController(options: Options) {
       return;
     }
     cancelLoad();
-    if (options.earthActive() || aboard) {
+    if (!shown || aboard) {
       loaded.dispose();
       if (!flight) message.textContent = welcome;
       return;
     }
 
-    if (view) view.dispose();
-    else priorScale = scale.checked;
+    view?.dispose();
     view = loaded;
     options.parent.add(view.root);
     try {
-      setScale(true);
-      scale.disabled = true;
+      lockScale(true);
       time.setFlightRate(Number(rate.value));
       showVehicle(vehicle);
       reset(vehicle);
+      options.onFlightChange?.(vehicle, false);
       if (!query) {
         setFlightUrl(vehicle);
         picker.focus(vehicle);
@@ -590,52 +637,55 @@ export function createFlightController(options: Options) {
     view.dispose();
     view = undefined;
     time.setFlightRate(null);
-    scale.disabled = false;
-    setScale(priorScale);
+    lockScale(false);
     strip.hidden = element('pilot').hidden = true;
     text('flight-frame', 'Heliocentric view');
     showVehicle();
     flightError = '';
     message.textContent = welcome;
     setFlightUrl();
-    if (!options.earthActive()) options.focusMars();
+    if (shown) options.focusMars();
+    options.onFlightChange?.(undefined, false);
   }
 
   // A solar inspection can run backwards or days per second. Detach the
   // whole flight, including the pilot and Kite, before releasing the clock.
   // No flight commands, date jumps or physics ticks reach it while held.
   function inspect() {
-    if (!view || aboard || options.earthActive()) return;
+    if (!view || aboard) return;
     if (held) {
-      priorScale = scale.checked;
-      scale.disabled = true;
-      setScale(true);
+      options.openView('starship');
       options.setPaused(held.paused);
       time.setFlightRate(Number(rate.value));
       // Restore the scene first. Its jump handler must not reanchor the
       // original trajectory, discard a trail or restart active guidance.
       time.jumpTo(held.jd, { keepPlannerDates: true });
       flight = held.craft;
-      savedView = held.mode === 'free' ? 'ship' : held.mode;
       held = undefined;
+      show();
       view.root.visible = true;
-      strip.hidden = element('pilot').hidden = element('flight-fleet').hidden = false;
+      element('pilot').hidden = element('flight-fleet').hidden = false;
+      message.after(inspectSun);
       inspectSun.textContent = 'Hold flight & explore Sun';
+      inspectSun.focus();
       instruments(flight);
+      options.onFlightChange?.(flight.vehicle, false);
     } else if (flight) {
       cancelLoad();
-      held = { craft: flight, jd: state.julianDate, paused: state.paused, mode: view.mode };
-      view.select('free', flight);
+      options.openView('solar');
+      const { vehicle } = flight;
+      held = { craft: flight, jd: state.julianDate, paused: state.paused };
       flight = undefined;
       view.root.visible = false;
-      strip.hidden = element('pilot').hidden = element('flight-fleet').hidden = true;
-      text('flight-frame', 'Heliocentric view');
+      element('pilot').hidden = element('flight-fleet').hidden = true;
       time.setFlightRate(null);
-      scale.disabled = false;
-      setScale(priorScale);
       options.focusSun();
-      inspectSun.textContent = 'Return to ' + held.craft.vehicle.name;
+      // The way back sits with the clock, which every view keeps in reach.
+      element('time-controls').append(inspectSun);
+      inspectSun.textContent = 'Return to ' + vehicle.name;
+      inspectSun.focus();
       message.textContent = 'Flight held. Explore at any speed. Returning restores the flight date and controls.';
+      options.onFlightChange?.(vehicle, true);
     }
   }
 
@@ -652,18 +702,15 @@ export function createFlightController(options: Options) {
         message.textContent = error instanceof Error ? error.message : 'Flight data unavailable.';
         return;
       }
-      if (flight.impact) options.setPaused(true);
+      // From another view the clock would appear to stop for no reason.
+      if (flight.impact && shown) options.setPaused(true);
     }
   }
 
   function update() {
     if (!flight || !view) return;
-    if (options.earthActive()) {
-      if (savedView === 'free') savedView = view.mode;
-    } else {
-      view.update(flight, options.mars);
-      if (savedView !== 'free') { select(savedView); savedView = 'free'; }
-    }
+    view.update(flight, options.mars);
+    if (shown && savedView !== 'free') { select(savedView); savedView = 'free'; }
     instruments(flight);
   }
 
@@ -770,7 +817,7 @@ export function createFlightController(options: Options) {
     element('flight-steer').hidden = heading.value !== 'manual';
   }, {signal});
   canvas.addEventListener('keydown', e => {
-    if (!flight || aboard || options.earthActive() || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!flight || aboard || !shown || e.ctrlKey || e.metaKey || e.altKey) return;
     const key = e.key.toLowerCase();
     if (key === 'x') burn(0);
     else if (Object.hasOwn(steering, key)) aim(key);
@@ -778,17 +825,18 @@ export function createFlightController(options: Options) {
     e.preventDefault();
   }, {signal});
   return {
-    startFromUrl, end, advance, update,
+    content: [panel], enter: show, leave: hide,
+    startFromUrl, launch, end, advance, update,
     onTimeJump() { flight?.reanchor(state.julianDate); },
     get active() { return !!flight; },
-    get mapping() { return !!flight && !options.earthActive() && view?.mode === 'map'; },
+    get mapping() { return !!flight && view?.mode === 'map'; },
     get mappedBodyId() {
       return this.mapping ? flight?.pilot?.target.name.toLowerCase() ?? 'mars' : undefined;
     },
     get following() {
-      return !!flight && !options.earthActive() && !!view && view.mode !== 'map' && view.mode !== 'free';
+      return !!flight && !!view && view.mode !== 'map' && view.mode !== 'free';
     },
-    release() { if (flight && !options.earthActive()) select('free'); },
+    release() { if (view?.mode !== 'free') select('free'); },
     renderInterior() {
       if (!aboard) return false;
       aboard.render();
