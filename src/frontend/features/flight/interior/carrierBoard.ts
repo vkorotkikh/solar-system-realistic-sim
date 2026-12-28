@@ -3,6 +3,7 @@ import type { openInterior } from './board';
 import { boardingDeck, carrierDecks, walkStations } from './carrierDeck';
 import { cabinLoads } from './carrierMarkings';
 import { carrierScene, type CarrierView } from './carrierScene';
+import { watchNames } from './carrierManifold';
 import panel from './carrier.html?raw';
 import './board.css';
 import './carrier.css';
@@ -31,15 +32,21 @@ export function openCarrierInterior(
   tanks.id = 'aboard-tanks';
   tanks.setAttribute('aria-label','Engineering tank levels');
   tanks.innerHTML = `
+    <div class="watch-controls">
+      <select id="aboard-seat" aria-label="Engineering console"></select>
+      <button class="button" id="aboard-strap">Strap in</button>
+    </div>
     <div class="tank-heading"><strong>CO₂ propellant</strong><span id="aboard-co2-mass"></span></div>
     <div class="tank-bank">${flight.vehicle.tanks.map(({aftEndM:[x,y]},i) => {
       const position = (x < 0 ? 'Port' : 'Starboard') + (y < 0 ? ' ventral' : ' dorsal');
       return `<label title="${position}">T${pad(i + 1)}<meter aria-label="${position} CO₂ tank" value="0"></meter></label>`;
     }).join('')}</div>
-    <div class="tank-heading"><span>Equal feed</span><span>Main drive <b id="aboard-co2-flow"></b></span></div>
+    <div class="tank-heading"><span>Auto · Equal feed</span><span>Main drive <b id="aboard-co2-flow"></b></span></div>
     <p><strong>D₂</strong> · Four outboard vessels store deuterium for fusion. Only CO₂ consumption is simulated.</p>
     <a target="_blank" rel="noopener" href="${carrierYard}index.html#section/tanks">View tank cutaway ↗</a> · <a target="_blank" rel="noopener" href="${carrierYard}index.html#reactor">See reactor ↗</a>`;
   byId('note').after(tanks);
+  const seat = byId<HTMLSelectElement>('seat');
+  watchNames.forEach((name,i) => seat.add(new Option(pad(i+1)+' · '+name,String(i))));
   const loads = cabinLoads(flight.vehicle.crew.complement + (flight.vehicle.marines ?? 0));
   const air = document.createElement('section');
   air.id = 'aboard-air';
@@ -76,10 +83,26 @@ export function openCarrierInterior(
   });
 
   let station = 0;
+  function syncSeat() {
+    const { seated } = scene;
+    button('strap').textContent = seated ? 'Release' : 'Strap in';
+    seat.disabled = seated;
+    byId('keys').hidden = view !== 'walk' || seated;
+    byId('movement').hidden = seated;
+    if (view === 'walk') set('hint',seated ? 'Harness locked   ·   Drag to look   ·   Release to walk'
+      : 'WASD to move   ·   Drag to look   ·   Real time');
+    Array.from(stations.children).forEach((b,i) => b.setAttribute('aria-pressed',String(!seated && i === station)));
+  }
+  button('strap').onclick = () => {
+    if (scene.seated) return setStation(station);
+    scene.strapIn(seat.selectedIndex);
+    syncSeat();
+    update();
+  };
   function setStation(index:number) {
     station = index;
-    Array.from(stations.children).forEach((button,i) => button.setAttribute('aria-pressed',String(i === station)));
     scene.show(deck,view,true,station);
+    syncSeat();
     update();
   }
 
@@ -104,21 +127,20 @@ export function openCarrierInterior(
     if (stops) stops.forEach(({ name },i) => {
       const b = document.createElement('button');
       b.textContent = name;
-      b.setAttribute('aria-pressed',String(i===station));
       b.onclick = () => setStation(i);
       stations.append(b);
     });
     air.hidden = !walk || deck.id !== 'D08';
     set('note',deck.note);
-    set('hint',walk ? 'WASD to move   ·   Drag to look   ·   Real time'
-      : view === 'stack' ? 'Select a floor   ·   Drag to orbit   ·   Scroll or pinch to zoom'
+    if (!walk) set('hint',view === 'stack' ? 'Select a floor   ·   Drag to orbit   ·   Scroll or pinch to zoom'
       : 'Drag to orbit   ·   Scroll or pinch to zoom   ·   Right-drag to pan');
-    byId('walker').hidden = byId('keys').hidden = !walk;
+    byId('walker').hidden = !walk;
     rate.disabled = walk;
     rate.value = String(walk ? 1 : normalRate);
     options.setRate(Number(rate.value));
     if (!tanks.hidden || stops) dlg.querySelector('.aboard-menu')!.scrollTop = 0;
     scene.show(deck,view,false,station);
+    syncSeat();
     update();
   }
 
@@ -145,14 +167,15 @@ export function openCarrierInterior(
     const t = Math.floor(flight.elapsed + 1e-8);
     set('time',[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(pad).join(':'));
     set('pause',paused ? 'Resume' : 'Pause');
-    set('thrust',locked ? 'Drive locked' : flight.demand ? 'Cut thrust' : 'Burn 0.38 g');
+    set('thrust',locked ? 'Drive locked' : flight.demand ? 'Cut thrust' : flight.pilot?.active ? 'Disengage' : 'Burn 0.38 g');
     button('thrust').disabled = locked;
     set('interlock',impact ? 'Impact with ' + impact + '. Return to flight to reset.'
       : !propellant ? 'CO₂ propellant depleted.'
       : driveLocked ? 'Drive locked until the dropship clears the carrier.'
       : thermal.limited ? 'Drive temperature high. Thrust is limited.' : '');
-    const contact = crew?.grounded ? 'On deck' : 'Floating';
-    set('subtitle',crew ? paused ? 'Paused   ·   Resume to move' : contact + '   ·   ' + crew.velocity.length().toFixed(2) + ' m/s'
+    const contact = scene.seated ? 'Strapped in' : crew?.grounded ? 'On deck' : 'Floating';
+    set('subtitle',scene.seated ? contact+'   ·   '+watchNames[seat.selectedIndex]
+      : crew ? paused ? 'Paused   ·   Resume to move' : contact + '   ·   ' + crew.velocity.length().toFixed(2) + ' m/s'
       : vehicle.crew.complement + ' crew   ·   ' + vehicle.marines + ' marines');
     if (crew) set('contact',contact + '  ·  ' + crew.velocity.length().toFixed(2) + ' m/s  ·  Eye ' + crew.position.z.toFixed(2) + ' m');
   }
@@ -165,7 +188,7 @@ export function openCarrierInterior(
     canvas.focus({preventScroll:true});
   };
   button('thrust').onclick = () => {
-    options.burn(flight.demand ? 0 : .38);
+    options.burn(flight.demand || flight.pilot?.active ? 0 : .38);
     canvas.focus({preventScroll:true});
   };
   button('frame').onclick = () => setStation(station);

@@ -79,9 +79,17 @@ const groups = [
     ['life-support','D08 · Air treatment',8],['water','D08 · Water recovery',8,true],
     ['controls','D08 · Life support controls',8,true],['briefing','D09 · Briefing',9],
     ['training','D10 · Treadmills',10],['strength','D10 · Flywheel presses',10,true],
-    ['drills','D10 · Drill court',10,true],['watch','D14 · Watch quarters',14],['stores','D19 · Stores',19],
-    ['engineering','D20 · Engineering',20]
+    ['drills','D10 · Drill court',10,true],['watch','D14 · Watch quarters',14],['stores','D19 · Stores',19]
   ].map(([file,title,deck,station]) => [file,title,flight+'&aboard=walk&deck='+deck+(station?'&station='+file:'')])],
+  ['D20 · Engineering', [
+    ['engineering-plan','Control room and walkways','plan/D20'],
+    ...[
+      ['engineering','Engineering control','control'],['readouts','Plant monitor'],
+      ['projectors','Drive and propellant projectors'],['seats','Five-point harnesses'],
+      ['console','Fusion watch console','seats'],['catwalk','Pump access'],
+      ['backup','Emergency isolation'],['machinery','Machinery well']
+    ].map(([file,title,station=file]) => [file,title,flight+'&aboard=walk&deck=20&station='+station])
+  ]],
   ['Steering', [
     ['turn','Maneuvering over Mars',flight],['pulse','Steering pulse calculator','flight-physics.html#steering']
   ]],

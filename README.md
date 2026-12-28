@@ -631,7 +631,7 @@ Try these stops on the 20-deck lift.
 | [D08 · Life support](http://127.0.0.1:5173/?flight=scirocco&aboard=deck&deck=8) | Trace two air and water treatment lines from the machinery to the ship’s distribution system. |
 | [D10 · Training](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=10) | Find the slatted belts and side anchors on the treadmills, then the flywheel presses and padded courts. |
 | [D13 · Marine barracks](http://127.0.0.1:5173/?flight=scirocco&aboard=deck&deck=13) | Each marine has a bunk for sleep and a separate crash couch for hard burns. Twelve places are spare. |
-| [D20 · Engineering](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=20) | Inspect the four CO₂ feed stations. The [single fusion reactor](backend/shipyard/Martian/assault-carrier/views/reactor.jpg) sits 56 m farther aft. |
+| [D20 · Engineering](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=20) | Choose one of six consoles and **Strap in**. Watch the [main display](backend/shipyard/Martian/assault-carrier/views/readouts.jpg) during a burn, then **Release** and take the [catwalk](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=20&station=catwalk) to the pumps. |
 
 Select **Board Hyperion · Decks & hangar** during flight. In **Deck stack**, select a floor, then choose **Deck plan** to see its layout or **Walk** to enter it. The links below start a new flight in the indicated view.
 

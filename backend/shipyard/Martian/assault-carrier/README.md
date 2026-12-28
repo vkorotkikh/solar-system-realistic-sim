@@ -52,7 +52,7 @@ The bow is overhead. The lift runs aft from D01 to D20. Each deck number below f
 | D13 | [Force Recon quarters](index.html#plan/D13) share the barracks with 24 regular marines. Twelve of the 48 places remain spare. |
 | D14–18 | [Watch quarters](views/watch.jpg) house 334 crew in triple cabins. Each deck has 72 bunks, with 67 occupied on each of D14–17 and 66 on D18. |
 | D19 | The [stores](views/stores.jpg) deck has cold lockers, a cargo crane, roller tracks, workbenches and machine tools. |
-| D20 | [Engineering](views/engineering.jpg) monitors four CO₂ feed stations with local gauges, isolation valves, pumps and return lines. |
+| D20 | [Engineering control](views/engineering.jpg) sits above the propellant system. Six crew stations monitor the plant. Guarded walkways lead to four automatic feed pumps. |
 
 ### How life support reaches the ship
 
@@ -73,6 +73,28 @@ The layout draws on [NASA’s space station life support systems](https://www.na
 assume each person consumes 0.84 kg of oxygen and exhales 1.00 kg of CO₂ per day.
 For this complement that is **about 472 kg of oxygen and 562 kg of CO₂ per day**.
 These are planning estimates. Flight does not track breathing gas or water consumption.
+
+### Engineering watch
+
+In [D20 Walk](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=20), choose a console and
+**Strap in**. The six [harnessed seats](views/seats.jpg) cover fusion power, main drives, CO₂ supply,
+coolant, steering jets and flight state. Drag to look around during a burn or coast.
+**Release** returns you to the selected walking position.
+
+| [Control room](views/engineering.jpg) | [Plant monitor](views/readouts.jpg) | [Fusion console](views/console.jpg) |
+| --- | --- | --- |
+| ![The two plots flank the aisle](views/engineering.jpg) | ![Tank mass, feed, thrust, temperatures and drive state](views/readouts.jpg) | ![Watchkeeper’s view at the fusion station](views/console.jpg) |
+
+The rotating [3D projections](views/projectors.jpg) show the four drives around the reactor and the
+four CO₂ tanks with their feed lines. Switch between **Burn 0.38 g** and **Cut thrust** to compare
+the readouts. The plant monitor includes steering consumption in total CO₂ draw. The side panel
+lists the main drive alone.
+
+The [deck plan](views/engineering-plan.jpg) shows the compartment, two side doors and six open
+inspection wells. Follow either [catwalk](views/catwalk.jpg) to the pumps or turn toward the lift
+to reach the central bridge over the [machinery](views/machinery.jpg). Each pump has a local
+display and a [guarded emergency isolation wheel](views/backup.jpg). The simulator draws CO₂
+automatically. The emergency wheels are visual equipment and cannot isolate a tank in flight.
 
 ### Fuel and propulsion
 

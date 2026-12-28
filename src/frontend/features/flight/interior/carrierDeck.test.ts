@@ -47,6 +47,32 @@ describe('Scirocco boarding', () => {
     expect(crew.position.y).toBeCloseTo(14.32);
   });
 
+  it.each([-1,1])('can walk from engineering through hatch %i to both pumps and the central bridge', side => {
+    const { crew } = enter(boardingDeck(20));
+    const gravity = () => new Vector3(0,0,-3.73);
+    const go = (x:number,y:number) => {
+      const end = new Vector3(side*x,y,1.65);
+      for (let i=0; i<100 && crew.position.distanceTo(end)>.055; i++) {
+        const error = end.clone().sub(crew.position);
+        crew.step(.1,error.clampLength(0,1),gravity);
+      }
+      expect(crew.position.distanceTo(end), 'walking to '+end.toArray()).toBeLessThan(.06);
+      expect(crew.grounded).toBe(true);
+    };
+    go(0,6);
+    go(10.39,6);
+    crew.step(1,new Vector3(0,-1,0),gravity);
+    expect(crew.position.y).toBeGreaterThan(4.86); // Guardrail stops a fall onto the headers.
+    go(10.39,6);
+    go(7.86,6);
+    go(7.86,-6);
+    go(10.39,-6);
+    go(7.86,-6);
+    go(7.86,-2.8);
+    go(0,-2.8);
+    go(0,-12.5);
+  });
+
   it.each([-1,1])('stops on the sloping upper bulkhead at side %i', side => {
     const { crew } = enter(boardingDeck(1));
     const normal = new Vector3(side * 21,14.5,0).normalize();

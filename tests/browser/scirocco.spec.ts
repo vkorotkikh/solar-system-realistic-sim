@@ -80,6 +80,31 @@ test('board Scirocco, walk under thrust and return to the same flight', async ({
     const mass = await aboard('co2-mass').innerText();
     await expect(aboard('co2-mass')).not.toHaveText(mass);
   });
+  await test.step('Monitor a burn from a restrained engineering seat and walk out to the backup', async () => {
+    await expect(aboard('seat').locator('option')).toHaveCount(6);
+    await aboard('seat').selectOption('2');
+    await aboard('strap').click();
+    await expect(aboard('subtitle')).toContainText('Strapped in   ·   CO₂ supply');
+    await expect(aboard('seat')).toBeDisabled();
+    await page.keyboard.down('w');
+    const time = await aboard('time').innerText();
+    await expect(aboard('time')).not.toHaveText(time);
+    await page.keyboard.up('w');
+    await expect(aboard('contact')).toContainText('0.00 m/s  ·  Eye 1.49 m');
+    await aboard('thrust').click();
+    await expect(aboard('co2-flow')).toHaveText('0.00 kg/s');
+    await expect(aboard('contact')).toContainText('Strapped in');
+    await aboard('strap').click();
+    await expect(aboard('contact')).toContainText('Floating');
+    await expect(aboard('seat')).toBeEnabled();
+    await aboard('thrust').click();
+    for (const name of ['Readouts','Projectors','Seats','Catwalk','Machinery','Backup']) {
+      const view = aboard('stations').getByRole('button', { name });
+      await view.click();
+      await expect(view).toHaveAttribute('aria-pressed','true');
+      await expect(aboard('contact')).toContainText('On deck');
+    }
+  });
   await aboard('pause').click();
   await expect(aboard('running')).toHaveText('Paused');
   const time = await aboard('time').innerText();

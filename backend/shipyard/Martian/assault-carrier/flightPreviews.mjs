@@ -57,6 +57,12 @@ try {
       await expect(stop).toHaveAttribute('aria-pressed','true');
       await capture(label.toLowerCase());
     }
+    if (deck === 20) {
+      await page.click('#aboard-strap');
+      await expect(page.locator('#aboard-subtitle')).toContainText('Fusion plant');
+      await capture('console');
+      await page.click('#aboard-strap');
+    }
   }
   await page.locator('#aboard-close').click();
   await flight('reset').click();

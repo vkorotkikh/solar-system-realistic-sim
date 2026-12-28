@@ -6,6 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import layout from './layout.json' with { type: 'json' };
 import { makeDecks, makeScirocco } from './model.mjs';
 import { pressureRoom } from './interior.mjs';
+import { engineeringScreens, engineeringSeats } from './engineeringStations.mjs';
 import { carrierDecks, deckSection } from './deckTour.mjs';
 
 // Inspect individual fittings before the material batches erase their outlines.
@@ -334,6 +335,37 @@ test('the crew and marines have dedicated berths, washrooms and enough dining pl
 test('all occupied deck fittings clear the lift, sloping shoulders and overhead slabs', () => {
   assert.deepEqual(misplaced, []);
   assert.deepEqual(occupied, new Set(carrierDecks.map(d => d.id)));
+});
+
+test('D20 has six clear watch stations and open wells above the machinery', () => {
+  const room = decks.getObjectByName('D20');
+  assert.equal(engineeringSeats.length,6);
+  assert.equal(engineeringScreens.length,6);
+  for (const [i,seat] of engineeringSeats.entries()) {
+    const screen = engineeringScreens[i];
+    const eye = new Vector3(seat.x,seat.y,87.49);
+    const forward = new Vector3(-Math.sin(seat.yaw),Math.cos(seat.yaw),0);
+    eye.addScaledVector(forward,-.08);
+    for (const dz of [-.35,0,.35]) {
+      const target = new Vector3(screen.x,screen.y,screen.z+dz).sub(eye);
+      const sight = new Raycaster(eye,target.clone().normalize(),0,target.length());
+      assert.equal(sight.intersectObject(room).length,0,'console '+(i+1));
+    }
+  }
+  const slab = decks.getObjectByName('Pressure decks and lift');
+  const plant = decks.getObjectByName('Engineering machinery well');
+  for (const sign of [-1,1]) {
+    for (const [x,y] of [[12,3],[12,-3],[3,-8]]) {
+      const sight = ray([sign*x,y,87],[0,0,-1]);
+      assert.equal(sight.intersectObject(slab).length,0);
+      const top = sight.intersectObject(plant)[0]?.point.z;
+      assert.ok(top >= 84 && top < 86);
+    }
+    for (const y of [-6,6]) {
+      const floor = ray([sign*12,y,87],[0,0,-1]).intersectObject(slab)[0];
+      assert.ok(Math.abs(floor.point.z-86)<.001);
+    }
+  }
 });
 
 test('four insulated reactor fuel tanks stay separate from the CO₂ plant and living spaces', () => {

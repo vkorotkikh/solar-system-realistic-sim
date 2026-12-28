@@ -7,6 +7,8 @@ import { operations } from './operations.mjs';
 import { infirmary } from './medical.mjs';
 import { lifeSupport } from './lifeSupport.mjs';
 import { support } from './support.mjs';
+import { engineering, engineeringFloor } from './engineering.mjs';
+import { engineeringPlant } from './engineeringPlant.mjs';
 import { angle, flankPoint, podSlot, podT } from './section.mjs';
 import layout from './layout.json' with { type: 'json' };
 
@@ -151,10 +153,13 @@ function pressureHull(g) {
   // walking surface, with the structure below it toward the engines.
   const floor = new Shape(pressureRoom);
   floor.holes.push(new Path([[-2,-2], [-2,2], [2,2], [2,-2]].map(([x,y]) => new Vector2(x,y))));
-  const slab = new ExtrudeGeometry(floor, { depth: .24, bevelEnabled: false });
+  const engineFloor = engineeringFloor(pressureRoom);
+  engineFloor.holes.push(...floor.holes);
+  const slab = outline => new ExtrudeGeometry(outline, { depth: .24, bevelEnabled: false });
+  const standardSlab = slab(floor);
   const decks = [86, 90, ...layout.watchDecks, ...layout.troopDecks, 126, 130, 134, 138, 142, 146, ...layout.crewDecks, 158, 165, 172];
   for (const z of decks) {
-    const deck = new Mesh(slab, material('steel'));
+    const deck = new Mesh(z === start ? slab(engineFloor) : standardSlab, material('steel'));
     deck.position.z = z - .24;
     g.add(deck);
     if (z === end) continue;
@@ -167,6 +172,7 @@ function pressureHull(g) {
       }
       block(g, 'black', 0, side * 1.97, z + 3.1, 3.72, .2, 1.2);
       block(g, 'lamp', 0, side * 1.97, z + 2.64, 2.6, .34, .16);
+      if (z === start) continue; // D20 routing follows the catwalk edges.
       for (const face of sides) {
         block(g, 'oxide', side * 1.45, face * 8.28, z + .03, .14, 12.56, .06);
         block(g, 'edge', side * 10.85, face * 1.6, z + .03, 17.66, .12, .06);
@@ -247,6 +253,7 @@ function locks(g) {
 
 export function addInterior(ship) {
   compartment(ship, 'CO₂ tanks and power trunk', tankage);
+  compartment(ship, 'Engineering machinery well', engineeringPlant);
   compartment(ship, 'Deuterium · reactor fuel', reactorFuel);
   compartment(ship, 'Dorsal services and air treatment', dorsalServices);
   compartment(ship, 'Hull framing and service lines', framing);
@@ -260,6 +267,7 @@ export function addInterior(ship) {
     infirmary(g);
     lifeSupport(g);
     support(g);
+    engineering(g);
   }, true);
   compartment(ship, 'Flight control and avionics', operations, true);
 }
