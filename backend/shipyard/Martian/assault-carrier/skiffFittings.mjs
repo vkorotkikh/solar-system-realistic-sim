@@ -1,7 +1,8 @@
-import { Group } from 'three';
-import { block, drum, loft } from '../battlecruiser-precursor/forms.mjs';
+import { Group, Mesh, RingGeometry } from 'three';
+import { block, drum, loft, material } from '../battlecruiser-precursor/forms.mjs';
 
 const sides = [-1, 1];
+export const remotePadRadius = .9;
 
 function station(parent, name, x, y, z) {
   const part = new Group();
@@ -176,7 +177,9 @@ function antenna(g, open) {
 // short, asymmetric remote station inside the deck edge even when docked.
 function grenadeLauncher(g) {
   const base = station(g, '40 mm remote grenade launcher', 4.28, 1.55, 19.82);
-  bearing(base,'black',0,.061,0,.738,.138,.69);
+  const padRadius = .738;
+  base.scale.setScalar(remotePadRadius / padRadius);
+  bearing(base,'black',0,.061,0,padRadius,.138,.69);
   bearing(base,'steel',0,.193,0,.626,.137,.494);
   bearing(base,'oxide',0,.26,0,.461,.04);
   bearing(base,'slate',0,.395,0,.439,.24,.361);
@@ -205,7 +208,11 @@ function grenadeLauncher(g) {
   drum(head,'black',0,0,.755,.067,.352,16);
   drum(head,'steel',0,0,.928,.092,.085,16,.076);
   drum(head,'black',0,0,.978,.079,.046,16,.079,true);
-  drum(head,'steel',0,0,.981,.02,.04,16,.079,true);
+  // The visual model assumes a 40 mm aperture independent of the mount scale.
+  drum(head,'black',0,0,.973,.073,.01,16);
+  const lip = new Mesh(new RingGeometry(.02/base.scale.x,.079,16),material('steel'));
+  lip.position.z = 1.001;
+  head.add(lip);
   // Outboard feed box and a hooded twin sight on the inboard cheek.
   block(head,'steel',.452,.006,-.28,.279,.174,.206);
   block(head,'slate',.524,-.066,-.096,.32,.474,.84);

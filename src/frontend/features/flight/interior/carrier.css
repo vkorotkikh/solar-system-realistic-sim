@@ -54,3 +54,29 @@
   color:#bfdae4;border:1px solid #37515e;background:#101e29;border-radius:5px;
 }
 #aboard-stations button[aria-pressed=true] {color:#ffaf79;border-color:#b26b46;background:#281e19}
+#aboard-suit {
+  margin-top:12px;padding:11px 10px;background:#111e26;border:1px solid #36505c;border-radius:6px;
+  font-size:12px;
+}
+#aboard-suit .suit-title {display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px}
+#aboard-suit strong {color:#ffb481;font:600 15px var(--type)}
+#aboard-cinematic {color:#98dcf7;text-underline-offset:3px}
+#aboard-suit .suit-controls {display:flex;gap:5px;margin-top:8px;flex-wrap:wrap}
+#aboard-suit .suit-controls button {flex:1 0 auto;min-height:36px;padding:5px 7px;font-size:12px}
+#aboard-equip {border-color:#bf7349;color:#ffba8b}
+#aboard-suit button[aria-pressed="true"] {color:#a6f3df;background:#163532;border-color:#518f85}
+#aboard-suit-help {margin-top:7px}
+#aboard-armor-hud {border-top:1px solid #36505c;margin-top:7px;padding-top:6px;line-height:1.5;color:#95e7dc}
+#aboard-armor-hud b {color:#fff}
+@media(max-width:760px) {
+  #aboard-armor-hud {margin-top:3px;padding-top:3px}
+  #aboard-suit {margin-top:7px;padding:6px 9px}
+  #aboard-suit .suit-controls {margin-top:4px}
+}
+@media(max-height:520px) {
+  #aboard.carrier .aboard-stamp:has(#aboard-armor-hud:not([hidden])) {
+    display:block;left:8px;top:8px;padding:4px 8px;font-size:11px;
+  }
+  #aboard.carrier .aboard-stamp > :not(#aboard-armor-hud) {display:none}
+  #aboard-armor-hud {margin:0;padding:0;border:0}
+}
