@@ -631,6 +631,8 @@ export function createFlightController(options: Options) {
       strip.hidden = element('pilot').hidden = element('flight-fleet').hidden = true;
       text('flight-frame', 'Heliocentric view');
       time.setFlightRate(null);
+      // An impact pauses the clock for the wreck. Returning restores that pause.
+      if (held.craft.impact) options.setPaused(false);
       scale.disabled = false;
       setScale(priorScale);
       options.focusSun();

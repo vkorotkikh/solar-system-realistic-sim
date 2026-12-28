@@ -430,6 +430,7 @@ const sunCtrl = createSunController({
     get julianDate() { return simState.julianDate; },
     get paused() { return simState.paused; },
     get timeScaleDaysPerSec() { return simState.timeScaleDaysPerSec; },
+    get sunTimeScaleDaysPerSec() { return simState.sunTimeScaleDaysPerSec; },
     get showSolarWind() { return dom.toggleSolarWind.checked; },
     get useRealisticScale() { return simState.useRealisticScale; }
   },
@@ -1939,7 +1940,7 @@ const frameLifecycle = createFrameLifecycle({
         else renderer.render(scene, camera);
       }
     } },
-    { name: 'hud', run: () => timeController.updateHud() },
+    { name: 'hud', run: () => timeController.updateHud(sunCtrl.lapseRateDaysPerSec) },
     { name: 'body-info', run: ({ timestamp }) => refreshBodyInfoDistance(timestamp) },
     { name: 'moon-status', run: ({ timestamp }) => refreshMoonStatus(timestamp) },
     { name: 'zoom-status', run: updateZoomStatus }

@@ -28,7 +28,8 @@ requested JD TDB, independently of that clock.
 [Interplanetary wind tracers](solar-wind-interpretation.md) use simulation
 time. They move radially in AU at the launch speed converted from km/s.
 Reverse playback rewinds them. Reduced motion holds the frame between
-snapshot or scale changes.
+snapshot or scale changes. During a flight the tracers and the Sun's rotation
+run [ahead of the simulation date](flight-timing.md) as a time-lapse.
 
 Snapshot transitions use a fixed 1.5 seconds of that decorative clock, including
 the first loop/eruption arrival. Activity, sunspots and coronal holes ease from

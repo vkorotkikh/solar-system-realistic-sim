@@ -24,7 +24,8 @@ glowing particles.
 3. For close-ups choose **Time → Speed in hours per second** and **+1 h/s**.
    At **+4 d/s** a dot can cross the view in a few frames. Pause freezes
    the dots. Reverse runs them inward. Reduced motion shows a still frame
-   between solar updates.
+   between solar updates. While you fly a ship the dots keep the speed you
+   set here, so they do not show [when wind reaches the ship](flight-timing.md).
 4. Turn **Solar wind tracers** off again. The **Solar magnetic field** switch,
    faint spiral lines, surface speckles and [eruption effects](solar-eruption-modeling.md)
    remain independent.

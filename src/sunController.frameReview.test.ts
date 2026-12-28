@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Group, Matrix4, Mesh, PerspectiveCamera, SphereGeometry, Texture, Vector3 } from 'three';
+import { Group, Matrix4, Mesh, PerspectiveCamera, Quaternion, SphereGeometry, Texture, Vector3 } from 'three';
 import type { BufferGeometry, Line, LineBasicMaterial, Points, PointsMaterial, ShaderMaterial, TextureLoader } from 'three';
 import captured from '../backend/tests/fixtures/solar_frames/synthetic_state_2451552.json';
 import reference from '../backend/tests/fixtures/solar_frames/cspice_solar_frame.json';
@@ -12,6 +12,8 @@ import {
 } from './frontend/features/solar/solarPhysicsClient';
 import { solarStateLagLabelDays, type SolarDataSourceStatus } from './frontend/features/solar/solarDataStatus';
 import { readCoronalHoles, readSunspotSeeds, updateSunCoronalLoopsFromBlendView } from './frontend/features/solar/sunVisuals';
+import { createObservedFieldLayer, type ObservedFieldLayer } from './frontend/features/solar/observedFieldLayer';
+import { solarSurfaceToEclipticMatrix } from './frontend/features/solar/solarFrame';
 import { SolarFlareManager } from './frontend/features/solar/solarFlares';
 import * as blending from './frontend/features/solar/solarFeatureBlending';
 
@@ -78,7 +80,7 @@ function frozenToEcliptic() {
   return new Matrix4().set(...[...rows[0], 0, ...rows[1], 0, ...rows[2], 0, 0, 0, 0, 1] as Parameters<Matrix4['set']>);
 }
 
-async function fixture(initial = payload(), getSunRadiusAu = () => SOLAR_RADIUS_AU) {
+async function fixture(initial = payload(), getSunRadiusAu = () => SOLAR_RADIUS_AU, observedFieldLayer?: ObservedFieldLayer) {
   let nowMs = Date.UTC(2026, 9, 14), realtime = 0, reduced = false, wallOffsetMs = 0;
   let response: ReturnType<typeof payload> | null = initial;
   const statuses: SolarDataSourceStatus[] = [];
@@ -91,10 +93,10 @@ async function fixture(initial = payload(), getSunRadiusAu = () => SOLAR_RADIUS_
   vi.stubGlobal('fetch', vi.fn(async (url: unknown) => String(url).includes('/solar/physics') && response
     ? new Response(JSON.stringify(response), { status: 200 })
     : new Response('{}', { status: 503, headers: retryAfterSeconds === null ? {} : { 'Retry-After': String(retryAfterSeconds) } })));
-  const state = { julianDate: 2451552, paused: false, timeScaleDaysPerSec: 1 };
+  const state = { julianDate: 2451552, paused: false, timeScaleDaysPerSec: 1, sunTimeScaleDaysPerSec: undefined as number | undefined };
   const controller = createSunController({ camera: new PerspectiveCamera(), simState: state,
     backendBaseUrl: () => 'http://backend.test', configureLoadedTexture: () => undefined,
-    observationTextureLoader: {} as TextureLoader, getSunRadiusAu,
+    observationTextureLoader: {} as TextureLoader, getSunRadiusAu, observedFieldLayer,
     isMagneticFieldEnabled: () => true, onSolarDataStatus: status => { statuses.push(status); } });
   controllers.push(controller);
   const root = new Group(), spin = new Group(); root.add(spin);
@@ -727,6 +729,50 @@ describe('a backend state is labelled with its lag, then cleared when too old (H
     expect(shownEpoch(f)).toBe(2451552);
   });
 
+  it('keeps the state through the start of a flight and replaces it at once', async () => {
+    const f = await fixture();
+    f.state.timeScaleDaysPerSec = 4;
+    for (let i = 0; i < 250; i += 1) f.tick(0.4); // 25 s at 4 d/s: the state lags 100 d
+    // The flight's own rate alone would allow 30 d.
+    Object.assign(f.state, { timeScaleDaysPerSec: 60 / 86_400, sunTimeScaleDaysPerSec: 4 });
+    f.tick(1e-5);
+    expect(shownEpoch(f)).toBe(2451552);
+    const before = physicsFetches();
+    f.controller.maybeRefreshPhysics(Date.now()); // an ordinary tick, before the next poll is due
+    await vi.waitFor(() => expect(physicsFetches()).toBe(before + 1));
+
+    await f.refresh(atEpoch(payload(), f.state.julianDate));
+    f.tick(1e-5);
+    const settled = physicsFetches();
+    f.controller.maybeRefreshPhysics(Date.now());
+    expect(physicsFetches()).toBe(settled);
+  });
+
+  it('draws a reply requested before the flight while a current one is fetched', async () => {
+    const f = await fixture();
+    f.state.timeScaleDaysPerSec = 4;
+    const requested = f.state.julianDate;
+    await f.refresh(atEpoch(payload(), requested), () => {
+      for (let i = 0; i < 100; i += 1) f.tick(0.4); // answered 10 s and 40 d later
+      Object.assign(f.state, { timeScaleDaysPerSec: 60 / 86_400, sunTimeScaleDaysPerSec: 4 });
+    });
+    f.tick(1e-5);
+    expect(shownEpoch(f)).toBe(solarPhysicsRequestJd(requested));
+    const before = physicsFetches();
+    f.controller.maybeRefreshPhysics(Date.now());
+    await vi.waitFor(() => expect(physicsFetches()).toBe(before + 1));
+  });
+
+  it('still clears a state in flight once refreshes keep failing', async () => {
+    const f = await fixture();
+    f.state.timeScaleDaysPerSec = 4;
+    for (let i = 0; i < 100; i += 1) f.tick(0.4);
+    Object.assign(f.state, { timeScaleDaysPerSec: 60 / 86_400, sunTimeScaleDaysPerSec: 4 });
+    for (let i = 0; i < 5; i += 1) await f.fail();
+    f.tick(1e-5);
+    expect(shownEpoch(f)).toBeNull();
+  });
+
   it('asks for the current epoch at once when a lower rate clears the state', async () => {
     const f = await fixture();
     f.state.timeScaleDaysPerSec = 120;
@@ -864,6 +910,45 @@ describe('loops and eruptions turn with the Sun (H4.6 rotation)', () => {
     f.tick(1);
     expect(loopPointOnSurface(f).distanceTo(loopBefore)).toBeLessThan(1e-12);
     expect(eruptionPointOnSurface().distanceTo(eruptionBefore)).toBeLessThan(1e-12);
+  });
+
+  /** Degrees the Sun's surface turns in one second at 60 fps under the fixture's current speeds. */
+  function turnInOneSecond(f: Awaited<ReturnType<typeof fixture>>) {
+    const before = f.spin.quaternion.clone();
+    for (let i = 0; i < 60; i += 1) f.tick(f.state.timeScaleDaysPerSec / 60, 1 / 60);
+    return f.spin.quaternion.angleTo(before) * 180 / Math.PI;
+  }
+
+  it('keeps turning the whole Sun at the slider speed during a flight', async () => {
+    const f = await fixture();
+    frames(f, 15);
+    const fieldPointOnSurface = () => {
+      f.root.updateMatrixWorld(true);
+      const line = f.controller.magneticFieldGroup!.children[0] as Mesh;
+      return f.spin.worldToLocal(new Vector3().fromBufferAttribute(line.geometry.getAttribute('position'), 0).applyMatrix4(line.matrixWorld));
+    };
+    const [loop, field] = [loopPointOnSurface(f), fieldPointOnSurface()];
+    Object.assign(f.state, { timeScaleDaysPerSec: 60 / 86_400, sunTimeScaleDaysPerSec: 4 });
+    expect(turnInOneSecond(f)).toBeCloseTo(4 * 14.1844, 2);
+    // The other caller, main's rotation stage, passes the simulation date and must agree.
+    const drawn = f.spin.quaternion.clone();
+    f.controller.updateSurfaceFrame(f.state.julianDate);
+    expect(f.spin.quaternion.angleTo(drawn)).toBeLessThan(1e-6);
+    expect(loopPointOnSurface(f).distanceTo(loop)).toBeLessThan(1e-12);
+    expect(fieldPointOnSurface().distanceTo(field)).toBeLessThan(1e-12);
+  });
+
+  it('holds the Sun on the simulation date in flight while real GONG lines are drawn', async () => {
+    const observed = createObservedFieldLayer(SOLAR_RADIUS_AU);
+    const f = await fixture(payload(), undefined, observed);
+    Object.assign(f.state, { timeScaleDaysPerSec: 60 / 86_400, sunTimeScaleDaysPerSec: 4 });
+    turnInOneSecond(f);
+    observed.group.visible = true;
+    f.tick(1e-5, 1 / 60);
+    expect(turnInOneSecond(f)).toBeCloseTo(14.1844 * 60 / 86_400, 3);
+    const onDate = new Quaternion().setFromRotationMatrix(solarSurfaceToEclipticMatrix(f.state.julianDate));
+    expect(f.spin.quaternion.angleTo(onDate)).toBeLessThan(1e-6);
+    expect(f.controller.lapseRateDaysPerSec).toBeNull();
   });
 
   it('blends loops between snapshots of the same regions without sweeping them across the rotation', async () => {

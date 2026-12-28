@@ -191,6 +191,13 @@ describe('flare and CME lifetime', () => {
     expect(manager.events).toHaveLength(0);
     manager.update(1, 0.8, SOLAR_RADIUS_AU, { ...state, epoch_jd_tdb: state.epoch_jd_tdb + 1 }, 63);
     expect(manager.events.map(event => event.featureId)).toEqual([feature.id]);
+    // A time-lapse Sun outruns its snapshot, so the same one may launch again at a later drawn date.
+    manager.update(60, 0, SOLAR_RADIUS_AU, null, 123);
+    const later = { ...state, epoch_jd_tdb: state.epoch_jd_tdb + 1 };
+    manager.update(1, 0.8, SOLAR_RADIUS_AU, later, 124);
+    expect(manager.events).toHaveLength(0);
+    manager.update(1, 0.8, SOLAR_RADIUS_AU, later, 125, later.epoch_jd_tdb + 120);
+    expect(manager.events.map(event => event.featureId)).toEqual([feature.id]);
     manager.dispose();
   });
 
