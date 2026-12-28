@@ -15,8 +15,8 @@ test('launch, burn, coast, steer, swap cameras and leave flight on the shared cl
   });
   await page.goto('/');
   const byId = (id: string) => page.locator('#' + id);
-  await byId('flight-panel').locator(':scope > summary').click();
-  await byId('flight-launch').click({ timeout: 75_000 });
+  await byId('starship-tab').click({ timeout: 75_000 });
+  await byId('flight-launch').click();
   await expect(byId('flight-strip')).toBeVisible({ timeout: 40_000 });
   await expect(byId('flight-state')).toHaveText('Coasting');
   await expect(byId('flight-guide')).toHaveAttribute('href', /flight-physics.*[.]html$/);

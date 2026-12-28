@@ -37,7 +37,7 @@ test('filter and launch Acheron by keyboard, switch to a fresh Hyperion orbit an
   const pavonis = flight('launch-pavonis');
   const ascraeus = flight('launch-ascraeus');
   await expect(ascraeus).toBeEnabled({ timeout: 80_000 });
-  await flight('panel').locator(':scope > summary').click();
+  await page.locator('#starship-tab').click();
   await expect(search).toBeVisible();
   for (const ship of [arsia, pavonis, ascraeus]) await expect(ship).toBeVisible();
   const guides = flight('fleet-guides');
