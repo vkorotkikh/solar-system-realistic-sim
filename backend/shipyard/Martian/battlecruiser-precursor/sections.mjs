@@ -4,7 +4,9 @@ import { makeInterior } from './interior.mjs';
 
 // All distances on the inspector, including the compartment shortcuts, are
 // physical metres. Only the meshes use the original loft stations.
-const stations = { plant:66, tanks:82, crew:261.5, ops:293 };
+const stations = { plant:66, tanks:82, cargo:217, crew:261.5, ops:293 };
+// The cargo collars of Pavonis and the outer engines of Acheron both end here.
+const beam = 76;
 
 export function sections({ renderer, assembly, camera, orbit, canvas, label, frame }) {
   const panel = document.querySelector('#section');
@@ -18,7 +20,7 @@ export function sections({ renderer, assembly, camera, orbit, canvas, label, fra
   // Keep a short slab behind the transverse plane. This leaves enough
   // depth to inspect machinery while hiding distant engine bells.
   const back = new Plane(new Vector3(0, 0, 1));
-  let interior, transverse = false, station = 0, half = 46;
+  let interior, heavy, transverse = false, station = 0;
 
   function move(metres) {
     const delta = metres - station;
@@ -57,10 +59,12 @@ export function sections({ renderer, assembly, camera, orbit, canvas, label, fra
 
   function fit() {
     if (transverse) {
-      // Ease out to include the engine casings and the raised battery.
+      // Ease out to include the engine casings, the raised battery and, on
+      // Pavonis, both cargo docks.
       const aft = 1 - MathUtils.smoothstep(station, 125, 185);
       const fore = MathUtils.smoothstep(station, 304, 342);
-      return {w:68 + (half > 46 ? 160 : 82) * aft + 52 * fore, h:68 + 82 * aft + 68 * fore};
+      const docks = heavy ? 0 : MathUtils.smoothstep(station, 198, 207) - MathUtils.smoothstep(station, 229, 238);
+      return {w:68 + (heavy ? 160 : 82) * aft + 94 * docks + 52 * fore, h:68 + 82 * aft + 68 * fore};
     }
     const upright = canvas.clientWidth < canvas.clientHeight;
     if (upright !== (assembly.rotation.x !== 0)) aim();
@@ -75,8 +79,8 @@ export function sections({ renderer, assembly, camera, orbit, canvas, label, fra
     document.querySelector('#from').textContent = across ? 'Stern' : 'Port';
     document.querySelector('#to').textContent = across ? 'Bow' : 'Stbd';
     slice.setAttribute('aria-label', across ? 'Distance from stern' : 'Offset from centerline');
-    slice.min = across ? 1 : -half;
-    slice.max = across ? lengthM : half;
+    slice.min = across ? 1 : -beam;
+    slice.max = across ? lengthM : beam;
     slice.value = metres;
     plane.normal.set(across ? 0 : 1, 0, across ? -1 : 0);
     renderer.clippingPlanes = across ? [plane, back] : [plane];
@@ -108,18 +112,10 @@ export function sections({ renderer, assembly, camera, orbit, canvas, label, fra
       interiors.set(ship.name, model);
     }
     interior = interiors.get(ship.name);
-    // Acheron's outer engines stand farther from the centerline.
-    half = ship.getObjectByName('Outer drive 1') ? 76 : 46;
+    heavy = ship.name === 'Acheron';
+    panel.querySelector('[data-zone=cargo]').hidden = heavy;
     assembly.add(interior);
-    if (switching) {
-      if (!transverse) {
-        slice.min = -half;
-        slice.max = half;
-        slice.value = MathUtils.clamp(station, -half, half);
-        move(slice.valueAsNumber);
-      }
-      frame();
-    }
+    if (switching) frame();
     else setPlane(false);
   }
 

@@ -1,4 +1,5 @@
 import { Group, LatheGeometry, Matrix4, Mesh, Vector2 } from 'three';
+import { band, facet as flat } from './courses.mjs';
 import { block, drum, loft, material } from './forms.mjs';
 import { fit, hoop, mixed, outfit } from './machinery.mjs';
 import { form, lettering, prism, slab } from './plating.mjs';
@@ -67,8 +68,8 @@ function casing(drive, six = false, { ahead = [], astern = [] } = {}) {
     // Armor rings the engine, which leads on a braking burn.
     if (!astern.includes(i)) ringPlate(face);
     if (i === 1 || i === 7) radiator(face);
-    if (i === 2 || i === 6) tankWall(face, i === 2 ? 1 : -1, six);
-    if (i === 3 || i === 5) coolantReturns(face);
+    if (i === 2 || i === 6) (six ? tankWall : headerWall)(face, i === 2 ? 1 : -1);
+    if (i === 3 || i === 5) coolantReturns(face, six);
     if (i === 0) beacon(face);
     conePlate(face, 116.3, 121, 'oxide');
     conePlate(face, 121.2, 123.9, 'plate');
@@ -156,9 +157,8 @@ function radiator(face) {
   }
 }
 
-// The tank walls face the beam and stay light. With four engines the aft
-// steering jets fire through the gap in the panels, 292 m from the forward ring.
-function tankWall(face, outer, six) {
+// The walls that face the beam stay light. Fittings go on a bed that faces out.
+function wallBed(face) {
   block(face, 'black', 17, 0, 74, 1, 13, 81);
   const bed = new Group();
   bed.position.x = 17.4;
@@ -170,26 +170,46 @@ function tankWall(face, outer, six) {
     bed.add(seat);
     fit(seat, kind, w, l, k);
   };
-  const panel = (i, j) => six ? mixed(i, j) : 'panel';
-  cell(six ? 'pipes' : 'jets', 0, 53.6, 11.6, 10.4, 2);
-  cell(six ? 'pipes' : 'panel', 0, 41, 11.8, 11, 1);
+  return { bed, cell };
+}
+
+function tankWall(face, outer) {
+  const { bed, cell } = wallBed(face);
+  cell('pipes', 0, 53.6, 11.6, 10.4, 2);
+  cell('pipes', 0, 41, 11.8, 11, 1);
   for (let i = 0; i < 7; i++) {
     for (const s of [-1, 1]) {
-      cell(i === (s > 0 ? 2 : 5) ? 'hatch' : i === 6 && s < 0 ? 'dump' : s === outer ? (six && i%2 ? 'shield' : 'tile') : panel(i, 1), s*3, 63.2+i*7.6, 5.7, 6.4, i+s);
+      cell(i === (s > 0 ? 2 : 5) ? 'hatch' : i === 6 && s < 0 ? 'dump' : s === outer ? (i%2 ? 'shield' : 'tile') : mixed(i, 1), s*3, 63.2+i*7.6, 5.7, 6.4, i+s);
     }
   }
   for (let i = 0; i <= 7; i++) block(bed, 'steel', 0, .4, 59.4+i*7.6, 12.6, .8, .7);
   for (const z of [34.6, 47.6]) block(bed, 'steel', 0, .4, z, 12.6, .8, .7);
 }
 
+// Pavonis has a red orange band along the edge next to the radiators, over the
+// header that feeds them. Hatches and the coolant dump share the other row. Her
+// aft steering jets fire through a gap in the wall, 292 m from the forward ring.
+function headerWall(face, outer) {
+  const { bed, cell } = wallBed(face);
+  cell('jets', 0, 53.6, 11.6, 10.4, 2);
+  cell('panel', 0, 41, 11.8, 11, 1);
+  band(face, flat([17.4,6.3], [17.4,-6.3]), [outer*3.7-2.3, outer*3.7+2.3], [60, 70.5, 81, 91.5, 102, 112.5]);
+  const joints = [59.4, 74.6, 82.2, 97.4, 105, 112.6];
+  ['panel', 'hatch', 'panel', 'hatch', 'dump'].forEach((kind, i) => {
+    cell(kind, -outer*2.6, (joints[i]+joints[i+1])/2, 6.9, joints[i+1]-joints[i]-1.2, i);
+  });
+  for (const z of joints) block(bed, 'steel', -outer*2.6, .4, z, 7.4, .8, .7);
+  for (const z of [34.6, 47.6, 59.4]) block(bed, 'steel', 0, .4, z, 12.6, .8, .7);
+}
+
 // The return lines to the pumps run under two armored covers.
-function coolantReturns(face) {
+function coolantReturns(face, six) {
   block(face, 'black', 17.1, 0, 74, .9, 11.4, 80);
   for (const s of [-1, 1]) {
     for (let i = 0; i < 6; i++) {
       const z = 35 + i*13.1;
       slab(face, 'plate', [[17.6,s*.5,z], [17.6,s*4.6,z], [17.6,s*4.6,z+12.7], [17.6,s*.5,z+12.7]], [1,0,0], .5, .1);
-      slab(face, 'pale', [[18.1,s*1.1,z+1.2], [18.1,s*4,z+1.2], [18.1,s*4,z+8], [18.1,s*2.6,z+11.4], [18.1,s*1.1,z+11.4]], [1,0,0], .22, .1, .1);
+      if (six) slab(face, 'pale', [[18.1,s*1.1,z+1.2], [18.1,s*4,z+1.2], [18.1,s*4,z+8], [18.1,s*2.6,z+11.4], [18.1,s*1.1,z+11.4]], [1,0,0], .22, .1, .1);
     }
     block(face, 'steel', 17.9, s*5.5, 74, 1.9, 1.3, 80);
   }
@@ -275,6 +295,7 @@ function shoulder(drive, six) {
     }), [1, 0, 0], depth, .1);
     for (const [aft, fore, finish] of [[135.6,158,'plate'], [161.2,186.6,'plate']]) {
       plate(finish, [[-.99,aft], [.99,aft], [.99,fore], [-.99,fore]]);
+      if (!six) continue;
       // A second layer steps in from the edges, clipped toward the bow.
       const l = fore-aft, at = f => aft + f*l;
       plate('pale', [[-.78,at(.06)], [.78,at(.06)], [.78,at(.7)], [.42,at(.94)], [-.42,at(.94)], [-.78,at(.7)]], .56);

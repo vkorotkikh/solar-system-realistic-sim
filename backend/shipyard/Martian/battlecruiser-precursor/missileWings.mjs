@@ -75,8 +75,7 @@ function launchBays(wing, s, open) {
       // u runs from the hinge to the middle of the bay, v along it.
       const lay = (finish, y, depth, points) => slab(leaf, finish, points.map(([u, v]) => [-d*u*(w-.12), s*y, v*(l-.1)]), [0,s,0], depth, .13, y ? .1 : .6);
       lay('plate', 0, .42, [[0,-1], [1,-1], [1,1], [0,1]]);
-      lay('pale', .42, .24, [[.1,-.93], [.88,-.93], [.88,.52], [.5,.74], [.1,.74]]);
-      lay('plate', .66, .2, [[.24,-.8], [.72,-.8], [.72,.1], [.48,.24], [.24,.24]]);
+      lay('pale', .42, .24, [[.14,-.86], [.24,-.93], [.78,-.93], [.88,-.86], [.88,.62], [.78,.69], [.24,.69], [.14,.62]]);
       lay('oxide', .42, .1, [[.1,.8], [.88,.8], [.88,.92], [.1,.92]]);
       if (isOpen) for (let k = -3; k <= 3; k++) block(leaf, 'slate', -d*w/2, -s*.7, k*(l-.6)/3, w*.88, .3, .4);
     }
@@ -123,9 +122,9 @@ function frontArmor(wing, s, bays) {
   const lowAt = t => at(r0[0]+(r1[0]-r0[0])*t, r0[1]+(r1[1]-r0[1])*t, shoulder);
   const highAt = t => at(t0[0]+(t1[0]-t0[0])*t, t0[1]+(t1[1]-t0[1])*t);
   const run = list => list.slice(1).map((b, i) => [list[i]+.003, b-.003]).entries();
-  for (const [i, [a, b]] of run([0, .3, .66, 1])) {
+  for (const [, [a, b]] of run([0, .3, .66, 1])) {
     const out = [.6917, s*1.2, .7223];
-    plate(wing, 'plate', [lowAt(a), lowAt(b), mix(lowAt(b), highAt(b), .66), mix(lowAt(a), highAt(a), .66)], out, [2,0,1][i]);
+    plate(wing, 'plate', [lowAt(a), lowAt(b), mix(lowAt(b), highAt(b), .66), mix(lowAt(a), highAt(a), .66)], out);
   }
   for (const [, [a, b]] of run([0, .2, .4, .6, .8, 1])) {
     plate(wing, 'oxide', [mix(lowAt(a), highAt(a), .685), mix(lowAt(b), highAt(b), .685), highAt(b), highAt(a)], [.6917, s*1.2, .7223]);
@@ -134,8 +133,8 @@ function frontArmor(wing, s, bays) {
     // Two courses with staggered joints, and a dark channel between them for
     // the running lights.
     const on = (t, y) => [lowAt(t)[0], y, lowAt(t)[2]], out = [1, 0, 1];
-    for (const [i, [a, b]] of run([0, .18, .54, .8, 1])) plate(wing, 'plate', [on(a,1), on(b,1), on(b,shoulder), on(a,shoulder)], out, [-1,0,2,1][i]);
-    for (const [i, [a, b]] of run([0, .4, .62, 1])) plate(wing, 'plate', [on(a,-1), on(b,-1), on(b,-shoulder), on(a,-shoulder)], out, [2,-1,0][i]);
+    for (const [, [a, b]] of run([0, .18, .54, .8, 1])) plate(wing, 'plate', [on(a,1), on(b,1), on(b,shoulder), on(a,shoulder)], out);
+    for (const [, [a, b]] of run([0, .4, .62, 1])) plate(wing, 'plate', [on(a,-1), on(b,-1), on(b,-shoulder), on(a,-shoulder)], out);
     for (const [i, [a, b]] of run([0, .25, .5, .75, 1])) {
       slab(wing, 'black', [on(a,-.9), on(b,-.9), on(b,.9), on(a,.9)], out, .05, .02, .1);
       if (i % 2) slab(wing, 'lamp', [on(a+.07,-.2), on(b-.07,-.2), on(b-.07,.2), on(a+.07,.2)], out, .16, .04, .1);
@@ -143,7 +142,7 @@ function frontArmor(wing, s, bays) {
   }
   // The blunt nose beside the hull.
   const [nx] = r1, [bx] = t1;
-  plate(wing, 'plate', [at(28.2,nose,shoulder), at(nx-.1,nose,shoulder), at(bx-.1,brow), at(28.2,brow)], [0,s,1], 0);
+  plate(wing, 'plate', [at(28.2,nose,shoulder), at(nx-.1,nose,shoulder), at(bx-.1,brow), at(28.2,brow)], [0,s,1]);
   if (bays) for (const [a, b] of [[-shoulder+.1,-.11], [.11,shoulder-.1]]) {
     slab(wing, 'plate', [[28.2,a,nose], [nx-.1,a,nose], [nx-.1,b,nose], [28.2,b,nose]], [0,0,1], armor, .1, .1);
   }
@@ -151,36 +150,34 @@ function frontArmor(wing, s, bays) {
   // Outer edge. The middle of each slope stays smooth for the hull number.
   for (const [i, [a, b]] of cuts(bulkhead, t0[1], 3).entries()) {
     const end = i === 2 ? 274 : b;
-    plate(wing, i === 1 ? 'slate' : 'plate', [at(rim,a,shoulder), at(rim,end-.1,shoulder), at(flat,b), at(flat,a)], [1,s,0], i === 1 ? -1 : 2);
-    plate(wing, 'plate', [at(rim,a,1), at(rim,end-.1,1), at(rim,end-.1,shoulder), at(rim,a,shoulder)], [1,0,0], bays ? [0,-1,2][i] : [-1,2,1][i]);
+    plate(wing, i === 1 ? 'slate' : 'plate', [at(rim,a,shoulder), at(rim,end-.1,shoulder), at(flat,b), at(flat,a)], [1,s,0]);
+    plate(wing, 'plate', [at(rim,a,1), at(rim,end-.1,1), at(rim,end-.1,shoulder), at(rim,a,shoulder)], [1,0,0]);
     if (bays) slab(wing, 'black', [at(rim,a,-.9), at(rim,end-.1,-.9), at(rim,end-.1,.9), at(rim,a,.9)], [1,0,0], .05, .02, .1);
   }
   // Flat faces. The upper one is plated around the launch bays, the lower one
   // from side to side.
-  const face = (x0, x1, a, b, style) => plate(wing, 'plate', [at(x0+.1,a+.1), at(x0+.1,b-.1), at(x1-.1,b-.1), at(x1-.1,a+.1)], top, style);
+  const face = (x0, x1, a, b) => plate(wing, 'plate', [at(x0+.1,a+.1), at(x0+.1,b-.1), at(x1-.1,b-.1), at(x1-.1,a+.1)], top);
   if (bays) {
     const [[x0, x1], [x2, x3]] = launch.bays, [z0, z1] = launch.z, k = 1;
     face(28.6, x0-k, bulkhead, step-.1);
     face(x1+k, x2-k, bulkhead, step-.1);
-    face(x3+k, flat-.05, bulkhead, 249, 0);
-    face(x3+k, flat-.05, 249, step-.1, 1);
-    face(x0-k, x1+k, bulkhead, z0-k, 1);
-    face(x2-k, x3+k, bulkhead, z0-k, 0);
+    face(x3+k, flat-.05, bulkhead, 249);
+    face(x3+k, flat-.05, 249, step-.1);
+    face(x0-k, x1+k, bulkhead, z0-k);
+    face(x2-k, x3+k, bulkhead, z0-k);
     face(x0-k, x1+k, z1+k, step-.1);
     face(x2-k, x3+k, z1+k, step-.1);
   } else {
-    face(28.6, 45.2, bulkhead, 247, 0);
-    face(45.2, flat-.05, bulkhead, 243, 2);
-    face(28.6, 45.2, 247, step-.1, 1);
-    face(45.2, flat-.05, 243, step-.1, 0);
+    face(28.6, 45.2, bulkhead, 247);
+    face(45.2, flat-.05, bulkhead, 243);
+    face(28.6, 45.2, 247, step-.1);
+    face(45.2, flat-.05, 243, step-.1);
   }
-  face(28.6, inboard, step-.1, fore, bays ? 0 : 2);
+  face(28.6, inboard, step-.1, fore);
   const reach = z => Math.min(flat, rakeAt(z, slope)) - .12;
   const mid = 271.8;
-  const upper = (finish, points) => slab(wing, finish, points.map(([x, z]) => at(x, z, hull+armor)), top, .24, .12, .1);
   slab(wing, 'plate', [at(inboard+.1,step), at(flat-.12,step), at(flat-.12,t0[1]-.1), at(reach(mid),mid), at(inboard+.1,mid)], top, armor, .1, .1);
   slab(wing, 'slate', [at(inboard+.1,mid+.2), at(reach(mid+.2),mid+.2), at(reach(fore),fore-.1), at(inboard+.1,fore-.1)], top, armor, .1, .1);
-  upper('pale', [[29.8,fore+1.2], [38.6,fore+1.2], [38.6,fore+6], [34,brow-1.6], [29.8,brow-1.6]]);
   const split = 39.6;
   plate(wing, 'plate', [at(28.7,fore+.1), at(split,fore+.1), at(Math.min(split,reach(brow)),brow-.1), at(28.7,brow-.1)], top);
   slab(wing, 'plate', [at(split+.2,fore+.1), at(reach(fore),fore+.1), at(split+.2,brow - (split+.2-reach(brow))*.9577-.2)], top, armor, .1, .1);

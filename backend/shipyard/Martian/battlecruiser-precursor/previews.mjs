@@ -94,9 +94,10 @@ try {
   assert.equal(await slice.inputValue(), '261.5');
   await slice.press('ArrowLeft');
   assert.equal(await slice.inputValue(), '261');
-  for (const [zone, station] of [['plant','66'], ['tanks','82'], ['ops','293'], ['crew','261.5']]) {
+  for (const [zone, station] of [['plant','66'], ['tanks','82'], ['ops','293'], ['cargo','217'], ['crew','261.5']]) {
     await page.locator('[data-zone=' + zone + ']').click();
     assert.equal(await slice.inputValue(), station);
+    if (zone === 'cargo') await capture('cargo');
   }
   await page.locator('[data-ship=ascraeus]').click();
   await page.waitForURL('**#acheron/section');
@@ -104,6 +105,7 @@ try {
   await page.locator('[data-ship=ascraeus][aria-pressed=true]').waitFor();
   assert.equal(await page.title(), 'Acheron · Martian Shipyard');
   assert.equal(await axis('transverse').getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('[data-zone=cargo]').isVisible(), false);
   await page.reload();
   await selected('section');
   assert.equal(await axis('longitudinal').getAttribute('aria-pressed'), 'true');
@@ -134,6 +136,16 @@ try {
   await page.waitForURL('**#span');
   await page.locator('[data-ship=pavonis][aria-pressed=true]').waitFor();
   await capture('wing-plan');
+  await page.getByRole('button', {name: 'Cargo dock'}).click();
+  await page.waitForURL('**#dock');
+  await selected('wings');
+  await capture('dock');
+  await page.getByRole('button', {name: 'Stow the collar'}).click();
+  await page.waitForURL('**#stowed');
+  await page.getByRole('button', {name: 'Run the collar out'}).click();
+  await page.waitForURL('**#dock');
+  await page.getByRole('button', {name: 'Port close-up'}).click();
+  await page.waitForURL('**#wings');
   await page.getByRole('button', {name: 'Launch bay'}).click();
   await page.waitForURL('**#launchers');
   await capture('launchers');

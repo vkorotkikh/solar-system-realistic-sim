@@ -6,6 +6,8 @@ import { form, insignia, lettering, mark, prism, slab } from './plating.mjs';
 
 const sides = [-1, 1];
 export const shutterTravel = 3.2;
+// One layer of plate. The pattern of tiles is in the surface, as on Hyperion.
+const flush = { layers: false };
 
 // Hollow, chamfered sleeves leave a continuous opening through the bow armour.
 function sleeve(parent, finish, z, length, width, height, bore) {
@@ -94,7 +96,7 @@ function addBrow(root) {
   belt(brow, root, 1, [
     [0,.5,373,391], [0,.5,391,409], [0,.5,409,427.5], [0,.5,427.5,446],
     [.5,1,373,382], [.5,1,382,400], [.5,1,400,418], [.5,1,418,436], [.5,1,436,446],
-  ]);
+  ], flush);
   // Rust-red cheat line below the roof, no wider than a man is tall.
   for (const s of sides) {
     const line = z => {
@@ -111,12 +113,6 @@ function addBrow(root) {
     slab(root, 'plate', [
       [-w(aft), top(aft), aft], [w(aft), top(aft), aft], [w(fore), top(fore), fore], [-w(fore), top(fore), fore],
     ], [0, 1, 0], .3, .1);
-    // Raised blocks either side of a clear line of sight down the middle.
-    for (const s of sides) {
-      const at = (f, t) => { const z = aft + (fore-aft)*t; return [s*(1.1 + f*(w(z)-2)), top(z)+.3, z]; };
-      slab(root, 'pale', [at(0,.05), at(1,.05), at(1,.7), at(.4,.95), at(0,.95)], [0, 1, 0], .26, .13, .1);
-      slab(root, 'plate', [at(.18,.14), at(.76,.14), at(.76,.5), at(.42,.66), at(.18,.66)].map(([x, y, z]) => [x, y+.26, z]), [0, 1, 0], .24, .12, .1);
-    }
   }
 }
 
@@ -140,15 +136,15 @@ function addCheeks(root, number) {
     prism(root, 'slate', rings);
   }
   // The slabs break at each change of section, so none has to twist.
-  belt(cheek, root, 2, [[0,1,364.4,388,'plate',4], [0,1,388,412,'plate',4], [0,1,412,424], [0,1,424,445], [0,1,445,458.6]]);
-  belt(cheek, root, 1, [[0,1,364.4,388], [0,1,388,412], [0,1,412,424], [0,1,424,445], [0,1,445,458.6]].map((strip, i) => i ? [...strip, 'oxide'] : strip));
+  belt(cheek, root, 2, [[0,1,364.4,388], [0,1,388,412], [0,1,412,424], [0,1,424,445], [0,1,445,458.6]], flush);
+  belt(cheek, root, 1, [[0,1,364.4,388], [0,1,388,412], [0,1,412,424], [0,1,424,445], [0,1,445,458.6]].map((strip, i) => i ? [...strip, 'oxide'] : strip), flush);
   for (const s of sides) {
     const lamp = cheek.at(2, .4, 457.4, .2);
     block(root, 'lamp', s*lamp[0], lamp[1], 457.4, .3, 2.2, .5);
   }
   // Insignia and hull number on the broad plates behind the chine.
-  mark(root, cheek, 2, .5, 376.6, .62, 0, flat => insignia(flat, .12, true).scale.set(.44, .44, 1));
-  mark(root, cheek, 2, .5, 400, .62, 0, flat => lettering(flat, number, 5.4));
+  mark(root, cheek, 2, .5, 376.6, .36, 0, flat => insignia(flat, .12, true).scale.set(.44, .44, 1));
+  mark(root, cheek, 2, .5, 400, .36, 0, flat => lettering(flat, number, 5.4));
 }
 
 // The keel drops into a raked forefoot, ending aft of the instrument tray.
@@ -163,7 +159,7 @@ function addKeel(root) {
   forefoot.draw(root, 'slate');
   const runs = [[366.4,378.8], [378.8,389.5], [389.5,400.2], [400.2,413]];
   for (const face of [0, 1, 2]) {
-    belt(forefoot, root, face, [[0,1,366.4,376.6], [0,1,376.6,378.8,'oxide'], ...runs.slice(1).map(([a, b]) => [0, 1, a, b])]);
+    belt(forefoot, root, face, [[0,1,366.4,376.6], [0,1,376.6,378.8,'oxide'], ...runs.slice(1).map(([a, b]) => [0, 1, a, b])], flush);
   }
 }
 
@@ -191,20 +187,17 @@ export function addBow(root, upper, lower) {
   collar.draw(root, 'slate');
   // The forward steering jets sit in the four corners, between slabs.
   for (const [face, at] of [[2, u => u], [0, u => 1-u]]) {
-    belt(collar, root, face, [[at(0),at(.21),340,361], [at(.79),at(1),340,361]]);
+    belt(collar, root, face, [[at(0),at(.21),340,361], [at(.79),at(1),340,361]], flush);
     mount(collar, root, face, .5, 350.7, 'jets', 9.4, 12);
   }
   for (const [u0, u1] of [[0,.5], [.5,1]]) {
-    belt(collar, root, 1, [[u0, u1, 340, 361]]);
+    belt(collar, root, 1, [[u0, u1, 340, 361]], flush);
   }
   form([336.4, 337.4].map(z => [z, [[18.1,-26], [29.75,-14.8], [29.75,14.8], [18.1,26]]])).draw(root, 'oxide');
   for (const s of sides) {
     for (const t of sides) {
       const y = t*26.6;
       slab(root, 'plate', [[s*.12,y,340.2], [s*17.4,y,340.2], [s*17.4,y,360.8], [s*.12,y,360.8]], [0,t,0], .3, .1);
-      const up = (x, z, n) => [s*x, y+t*n, z];
-      slab(root, 'pale', [up(1.2,341.6,.3), up(16.2,341.6,.3), up(16.2,353,.3), up(10,359.4,.3), up(1.2,359.4,.3)], [0,t,0], .26, .13, .1);
-      slab(root, 'plate', [up(2.4,344,.56), up(13.4,344,.56), up(13.4,351.4,.56), up(8.2,356.8,.56), up(2.4,356.8,.56)], [0,t,0], .24, .12, .1);
     }
     addRail(root, s, upper, lower);
   }

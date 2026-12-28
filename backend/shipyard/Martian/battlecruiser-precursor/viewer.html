@@ -83,7 +83,7 @@ strong{color:var(--ink);font-weight:600}
   #section{grid-template-columns:1fr;font-size:12px;gap:4px}
   #axes{justify-self:center}
   #section button{padding:4px 6px}
-  #key{justify-content:space-between;gap:0}
+  #key{justify-content:space-between;flex-wrap:wrap;gap:0}
   #key button{padding:3px 1px}
   #key button::before{width:7px;height:7px;margin-right:4px}
   #sliceValue{font-size:11px}
@@ -157,6 +157,7 @@ strong{color:var(--ink);font-weight:600}
     <div id="key" role="group" aria-label="Go to compartment">
       <button data-zone="plant" style="--color:#e46945">Plant</button>
       <button data-zone="tanks" style="--color:#5aa6e1">Tankage</button>
+      <button data-zone="cargo" style="--color:#965536">Cargo</button>
       <button data-zone="crew" style="--color:#e9b76c">Crew decks</button>
       <button data-zone="ops" style="--color:#62ddbc">Operations</button>
     </div>
@@ -165,6 +166,7 @@ strong{color:var(--ink);font-weight:600}
   <div class="angles">
     <button id="detail-angle" class="detail" hidden>Both wings</button>
     <button id="bay-angle" class="detail" hidden>Launch bay</button>
+    <button id="dock-angle" class="detail" hidden>Cargo dock</button>
     <button id="underbow-angle" class="detail" hidden>Underbow</button>
     <button id="shutters" class="detail" hidden>Open gun ports</button>
   </div>

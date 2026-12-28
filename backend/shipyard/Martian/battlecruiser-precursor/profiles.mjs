@@ -11,18 +11,18 @@ const bundle = buildSync({
       export { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
       export { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
       export { makePavonis, makeAcheron, panelled } from './model.mjs';
-      export { surfaceTextures } from '../battlecruiser-heavy-v3/armour.mjs';
+      export { pavonisTextures, surfaceTextures } from '../battlecruiser-heavy-v3/armour.mjs';
     `,
   },
   bundle: true, write: false, globalName: 'shipyard', format: 'iife',
 }).outputFiles[0].text;
 
 async function profiles(arsiaURL) {
-  const { T, GLTFLoader, RoomEnvironment, makePavonis, makeAcheron, panelled, surfaceTextures } = shipyard;
+  const { T, GLTFLoader, RoomEnvironment, makePavonis, makeAcheron, panelled, pavonisTextures, surfaceTextures } = shipyard;
   const { scene: arsia } = await new GLTFLoader().loadAsync(arsiaURL);
   arsia.rotation.x = Math.PI / 2; // Undo the bow-up glTF export.
   const ships = { arsia, pavonis: makePavonis(), ascraeus: makeAcheron() };
-  const maps = surfaceTextures();
+  const maps = { pavonis: pavonisTextures(), ascraeus: surfaceTextures() };
 
   // Look down from the port bow to separate the wings and keep the stepped
   // gun mounts above the silhouette. Fit all three hulls at one metre scale.
@@ -30,7 +30,7 @@ async function profiles(arsiaURL) {
   const models = Object.entries(ships).map(([name, ship]) => {
     ship.traverse(mesh => {
       if (!mesh.isMesh) return;
-      if (ship !== arsia && panelled.includes(mesh.material.name)) Object.assign(mesh.material, maps);
+      if (ship !== arsia && panelled.includes(mesh.material.name)) Object.assign(mesh.material, maps[name]);
       mesh.castShadow = mesh.receiveShadow = true;
     });
     const frame = new T.Group();

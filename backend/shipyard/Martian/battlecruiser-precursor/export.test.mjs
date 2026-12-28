@@ -4,8 +4,9 @@ import test from 'node:test';
 import { Script } from 'node:vm';
 import { Box3, Matrix4, Raycaster, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { makeInterior } from './interior.mjs';
 import { axialScale, lengthM, makeAcheron, makePavonis } from './model.mjs';
-import { bowTubes, launch, plateauHalf, raisedZ } from './stations.mjs';
+import { bowTubes, dock, launch, lockY, lockZ, plateauHalf, raisedZ, wingEdge } from './stations.mjs';
 
 const pavonis = makePavonis();
 const ascraeus = makeAcheron();
@@ -90,7 +91,9 @@ for (const [id, name, ship, assemblies] of [
       // wing plane and back down toward the corresponding wing skin.
       const side = Math.sign(group.position.x), sign = Math.sign(group.position.y);
       const wing = ship.getObjectByName(side < 0 ? 'Port wing' : 'Starboard wing');
-      for (const [radius, z] of [[39, 144], [36, 160], [32, 180]]) {
+      // Pavonis's frame starts farther aft, between the casings.
+      const aft = ship === pavonis ? [[40, 122], [50, 130]] : [];
+      for (const [radius, z] of [...aft, [39, 144], [36, 160], [32, 180]]) {
         const x = side * radius;
         const ray = new Raycaster(new Vector3(x, 0, z * axialScale), new Vector3(0, sign, 0));
         const [strut] = ray.intersectObject(group);
@@ -118,28 +121,31 @@ for (const [id, name, ship, assemblies] of [
   test(`${name} has continuous wing roots`, () => {
     for (const [part, side] of wings) {
       const wing = ship.getObjectByName(part);
-      for (let z = 141; z < 308; z += 4) {
+      for (let z = ship === pavonis ? 130 : 141; z < 308; z += 4) {
         const ray = new Raycaster(new Vector3(0, 0, z * axialScale), new Vector3(side, 0, 0));
         const [root] = ray.intersectObject(wing);
-        assert.ok(root?.distance <= 28, `${part} gap at z=${z}`);
+        // The hull's flank is 28.6 m from the centerline.
+        assert.ok(root?.distance <= 28.6, `${part} gap at z=${z}`);
       }
     }
   });
 
-  test(`${name} has swept wings with straight outer edges`, () => {
+  test(`${name} has wings with straight outer edges`, () => {
+    // Pavonis's cargo collars stand off the outline of her wings.
+    const outline = ship === pavonis ? wingEdge : [[140, 51], [198, 70], [274, 70], [308, 34.5]];
+    const beam = ship === pavonis ? dock.lip + .5 : 71.5;
     for (const [part, side] of wings) {
       const wing = ship.getObjectByName(part);
       const box = bounds(wing);
-      assert.equal(box.min.z, 140 * axialScale, part);
+      assert.ok(Math.abs(box.min.z / axialScale - outline[0][0]) < .5, part);
       // Acheron's inboard guns lean out a little past the end of the wing.
       const ahead = box.max.z / axialScale - 308;
       assert.ok(ship === pavonis ? Math.abs(ahead) < 1e-3 : ahead < 4, part);
       assert.ok(box.min.y > -19 && box.max.y < 19, part);
-      assert.ok(Math.max(-box.min.x, box.max.x) < 71.5, part);
+      assert.ok(Math.max(-box.min.x, box.max.x) < beam, part);
 
       // Sample just inside and outside each edge from above, including
       // the midpoints of both sweeps. The engine struts overlap this view.
-      const outline = [[140, 51], [198, 70], [274, 70], [308, 34.5]];
       for (let i = 1; i < outline.length; i++) {
         const [z0, x0] = outline[i - 1], [z1, x1] = outline[i];
         for (const t of [.03, .5, .97]) {
@@ -185,18 +191,87 @@ test('Pavonis has two launch bays in the upper face of each wing', () => {
 });
 
 test('Pavonis has thicker wings, a tenth more at the front, and an open frame behind', () => {
-  for (const [part] of wings) {
-    const box = bounds(pavonis.getObjectByName(part));
-    assert.ok(box.max.y - box.min.y > 26.4 && box.max.y - box.min.y < 28.4);
+  for (const [part, side] of wings) {
+    const wing = pavonis.getObjectByName(part);
+    const deepest = (from, to) => {
+      let most = 0;
+      for (let z = from; z <= to; z += 7) for (let x = 34; x <= 62; x += 7) {
+        const [top, belly] = [1, -1].map(sign => verticalHit(wing, side * x, z, sign));
+        if (top && belly) most = Math.max(most, top.point.y - belly.point.y);
+      }
+      return most;
+    };
+    const front = deepest(launch.aft + 2, 290), frame = deepest(130, dock.aft - 2);
+    assert.ok(front > 26.4 && front < 28.4 && frame > 22 && front > frame * 1.08, `${part}: ${front}, ${frame}`);
   }
   const wing = pavonis.getObjectByName('Starboard wing');
   const rays = [];
-  for (let z = 144; z < 230; z += 2) for (let y = -6; y <= 6; y += 2) {
+  // An uneven grid, so that it does not line up with the members of the frame.
+  for (let z = 130; z <= 208; z += 1.7) for (let y = -5.65; y <= 6; y += 1.3) {
     const ray = new Raycaster(new Vector3(90, y, z * axialScale), new Vector3(-1, 0, 0));
     rays.push(ray.intersectObject(wing)[0]);
   }
-  // From the beam, most lines of sight run past the outer edge into the frame.
+  // From the beam, many lines of sight run past the outer edge into the frame.
   assert.ok(rays.filter(hit => !hit || hit.point.x < 48).length > rays.length * .3);
+});
+
+test('Pavonis has a cargo port on each beam, with a collar that runs out to a supply ship', () => {
+  const docked = makePavonis([], true);
+  docked.updateMatrixWorld(true);
+  const z = lockZ(false);
+  assert.ok(z > dock.aft && z < dock.fore && lockY(false) < dock.half, 'the locks in the keel open into the transfer hull');
+  // How far from the centerline lines of sight end, in a grid across the tunnel,
+  // which is 14 m wide with clipped corners. The port wing is the starboard one
+  // turned over, so its grid is too.
+  const grid = [-6.7, -4.9, -3.1, -1.3, 1.3, 3.1, 4.9, 6.7];
+  const look = (wing, side) => {
+    const ends = [];
+    for (const y of grid) for (const dz of grid) {
+      if (Math.abs(y) + Math.abs(dz) > 11.4) continue;
+      const ray = new Raycaster(new Vector3(side * 120, side * y, (z + dz) * axialScale), new Vector3(-side, 0, 0));
+      ends.push(side * ray.intersectObject(wing)[0].point.x);
+    }
+    return ends;
+  };
+  const [shut, open] = [[pavonis, 0], [docked, 12]].map(([ship, run]) => wings.map(([part, side]) => {
+    const wing = ship.getObjectByName(part), box = bounds(wing);
+    const lip = side > 0 ? box.max.x : -box.min.x;
+    assert.ok(Math.abs(lip - dock.lip - run) < 2, part + ' collar');
+    return look(wing, side);
+  }));
+  for (const [i, [part]] of wings.entries()) {
+    assert.ok(Math.min(...shut[i]) > dock.wall, part + ' doors shut');
+    // Run out, only a load on its rails stands in the way.
+    const load = open[i].filter(x => x > dock.wall - 9);
+    assert.ok(load.length < open[i].length * .7, part + ' tunnel');
+    assert.ok(Math.max(...load) - Math.min(...load) < 1, part + ' load');
+  }
+  for (const [port, starboard] of [shut, open]) {
+    assert.ok(port.every((x, i) => Math.abs(x - starboard[i]) < .01), 'the same port on both beams');
+  }
+  // What the cutaway shows of the docks stays inside the transfer hulls.
+  const inside = bounds(makeInterior('Pavonis').getObjectByName('Cargo docks and missile lifts'));
+  assert.ok(inside.min.z > dock.aft && inside.max.z < dock.fore + .5, 'length');
+  assert.ok(Math.max(-inside.min.x, inside.max.x) < dock.lip, 'beam');
+  assert.ok(Math.max(-inside.min.y, inside.max.y) < dock.half, 'depth');
+});
+
+test('Pavonis wears one red orange course along each corner of her hull', () => {
+  const hull = ['Armored keel', 'Forward shoulders'].map(name => pavonis.getObjectByName(name));
+  // A second, gray layer hides most of it over the cabins and command decks.
+  for (const [from, to] of [[184, 232], [238, 258], [312, 330]]) {
+    for (const side of [-1, 1]) for (const sign of [-1, 1]) {
+      let red = 0, count = 0;
+      for (let z = from; z < to; z += 1.7) for (const across of [-2.4, 2.4]) {
+        // Square to the middle of the chamfer, which leans at 45 degrees.
+        const at = new Vector3(side * (43.9 + across * .7071), sign * (40.3 - across * .7071), z * axialScale);
+        const [hit] = new Raycaster(at, new Vector3(-side, -sign, 0).normalize()).intersectObjects(hull);
+        count++;
+        if (hit.object.material.name === 'oxide') red++;
+      }
+      assert.ok(red > count * .6, `${red} of ${count} red from ${from} at ${side}, ${sign}`);
+    }
+  }
 });
 
 test('Pavonis has one small turret above the command decks and one below', () => {

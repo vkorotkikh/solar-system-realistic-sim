@@ -3,7 +3,7 @@
 These Martian battlecruisers predate [Hyperion](../battlecruiser-heavy-v3/README.md)
 by 20 years. Both measure **455 m** from exhaust rims to bow, 108 m shorter
 than Hyperion. Pavonis has four drives in an X around the keel. Acheron has
-six, in a triangle on each side. The swept wings span 140 m and meet the hull
+six, in a triangle on each side. The wings span 140 m and meet the hull
 along their full roots, clear of the drive struts. The main hull deepens from
 48 m amidships to 84 m between the drives at the same beam, measured before
 external fittings.
@@ -22,13 +22,29 @@ below. Both turn the whole way round.
 
 The armored front of each wing is a tenth thicker than the rest. Two
 [launch bays](views/launchers.jpg) open in its upper face, and each lifts
-three missiles at a time clear of the wing. Behind it, the wing is an open
-frame that holds twelve equipment pods around an armored duct.
+three missiles at a time clear of the wing.
 
-Pavonis carries the same flush plates, light hull and three sets of radios
-as Acheron.
+Right behind the launch bays, a closed transfer hull crosses the wing to a
+[cargo dock](views/dock.jpg) on the beam. The docking collar stands 6 m off the
+edge of the wing and runs out another 12 m to meet a supply ship. Containers of
+ammunition and stores roll in through its 14 m tunnel, which two armored doors
+close. They pass through a [sorting hall](views/cargo.jpg) to the locks and the
+magazine in the keel. Loads too big for the tunnel go through a hatch in the
+upper face.
 
-![Pavonis with swept wings and recessed rails](views/quarter.jpg)
+From there aft, the wing is an open frame that keeps its full width as far as
+the engine collars. It carries radiators, racks of containers with a lift, and
+closed modules such as a workshop and shelters. Its coolant and power run in an
+armored duct.
+
+Her plates are the size and pattern that Hyperion later took over. Dark gray
+tiles 1.5 to 5 m wide lie in staggered rows over the whole hull. One course of
+red orange plates, held down by dark straps, runs along each corner of the
+keel. The plates are about 30 cm thick. They slide in from the end of a row and
+lock under the hull's frames, so no fastener shows. The three sets of radios
+match Acheron's.
+
+![Pavonis with launch bays, cargo docks and open frames in her wings](views/quarter.jpg)
 
 [3D explorer](index.html) · [Cutaway](index.html#section) · [Rail recesses](views/rails.jpg) · [Stern](views/stern.jpg) · [Pavonis GLB](pavonis.glb)
 
@@ -88,7 +104,7 @@ The two flight pictures show the earlier hulls.
 The simulation still flies both ships on their earlier figures. All six of
 Acheron's drives light up, but her mass, thrust and steering arms do not yet
 reflect the six engines, the wider bow or the new thruster packs. The mass of
-Pavonis does not include her thicker wings, turrets and plates.
+Pavonis does not include her larger wings, cargo docks, turrets and plates.
 
 The flight model uses the hull length and nozzle positions from the shipyard.
 Other ratings are fictional estimates. Pavonis scales Hyperion’s dry mass and
@@ -129,16 +145,17 @@ an assembly to identify it.
 
 Open [Pavonis](index.html#section) or [Acheron](index.html#acheron/section).
 **Longitudinal** starts on the centerline. Move the slider toward port or
-starboard to cut through the drive casings and wings. It reaches 76 m on
-Acheron, through her outer engines. Switch ships at the
-top to compare them at the same slice.
+starboard to cut through the drive casings and wings. It reaches 76 m to either
+side, through the cargo collars of Pavonis and the outer engines of Acheron.
+Switch ships at the top to compare them at the same slice.
 
 ![Longitudinal section of Pavonis from the reactor to the bow rails](views/section.jpg)
 
 **Transverse** looks aft from the bow. Move the slider along the hull in
 0.5 m steps or choose **Plant**, **Tankage**, **Crew decks** or **Operations**
-to jump to a compartment. **Reset** restores the centerline in the
-longitudinal view or the crew deck in the transverse view.
+to jump to a compartment. On Pavonis, **Cargo** follows both
+[cargo docks](views/cargo.jpg) in to the locks of the keel. **Reset** restores
+the centerline in the longitudinal view or the crew deck in the transverse view.
 
 ![Transverse section of Pavonis showing cabins, twin lifts and wing magazines](views/transverse.jpg)
 
@@ -151,8 +168,9 @@ remaining compartment layouts are design estimates.
 
 ### Inspect the exterior
 
-On Pavonis, choose **Wings** and then **Launch bay**, or **Bow** and then
-**Dorsal turret**. Choose **Wings** and then **Wing edge** on Acheron.
+On Pavonis, choose **Wings** and then **Launch bay** or **Cargo dock**, or
+**Bow** and then **Dorsal turret**. **Stow the collar** shows the dock shut.
+Choose **Wings** and then **Wing edge** on Acheron.
 Choose **Bow → Underbow** for the [wiring and service rack](views/underbow.jpg),
 or **Stern → Aft hull** for the hull [between the drives](views/aft-hull.jpg).
 On Acheron, **Thrusters** comes next.

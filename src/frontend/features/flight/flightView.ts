@@ -21,7 +21,7 @@ import { createBerth } from './interior/hangar';
 import arsiaGlb from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/models/battlecruiser-heavy-v3.glb?url';
 import pavonisGlb from '../../../../backend/shipyard/Martian/battlecruiser-precursor/pavonis.glb?url';
 import ascraeusGlb from '../../../../backend/shipyard/Martian/battlecruiser-precursor/ascraeus.glb?url';
-import { surfaceTextures } from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/armour.mjs';
+import { pavonisTextures, surfaceTextures } from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/armour.mjs';
 
 export type View = 'ship' | 'aft' | 'bay' | 'kite' | 'map' | 'free';
 
@@ -68,7 +68,8 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
   const precursor = vehicle.id !== 'arsia';
   const { scene: model } = await new GLTFLoader().loadAsync(hulls[vehicle.id]);
   // Both precursors export UVs only on plated panels. Reuse the shipyard's relief maps.
-  const plating = precursor ? surfaceTextures() : undefined;
+  // Pavonis wears Hyperion's pattern.
+  const plating = !precursor ? undefined : vehicle.id === 'pavonis' ? pavonisTextures() : surfaceTextures();
   const halfLength = vehicle.lengthM / 2;
   const root = new Group();
   const craft = new Group();

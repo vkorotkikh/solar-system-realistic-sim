@@ -8,6 +8,24 @@ const palette = {
 };
 const finishes = new Map();
 
+// Pavonis has been replated in Hyperion's paint. Her finishes keep these names.
+const refitPaint = {
+  plate: 0x3d3e44, pale: 0x585c62, slate: 0x24262b, steel: 0x585c62, oxide: 0x934421, weave: 0x24262b, cream: 0xa9a597,
+};
+const refits = new Map();
+
+export function refit(original) {
+  const { name } = original;
+  if (!Object.hasOwn(refitPaint, name)) return original;
+  if (!refits.has(name)) {
+    const metal = ['steel', 'pale'].includes(name);
+    refits.set(name, new MeshStandardMaterial({
+      name, color: refitPaint[name], metalness: metal ? .66 : .39, roughness: metal ? .62 : .77,
+    }));
+  }
+  return refits.get(name);
+}
+
 export function material(name) {
   if (!Object.hasOwn(palette, name)) throw new Error('Unknown finish ' + name);
   if (!finishes.has(name)) {

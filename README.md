@@ -494,7 +494,7 @@ with the frontend alone.
 | [Fly Acheron](http://127.0.0.1:5173/?flight=acheron) | 455 m | 171,023 t | 10 g | Battlecruiser with three twin light railgun turrets, two packs of four missile tubes in the split bow and six engines |
 
 Pavonis and Acheron share [swept wings](backend/shipyard/Martian/battlecruiser-precursor/views/wing-plan.jpg) spanning 140 m.
-On Pavonis, two launch bays open in the armored front of each wing, ahead of an open equipment frame.
+On Pavonis, two launch bays open in the armored front of each wing, ahead of a cargo dock for supply ships and an open equipment frame.
 On Acheron, the front edge of each wing carries sensors, radio arrays and two small guns.
 All six of Acheron's drives light up in flight. Both ships still fly on their earlier figures, and Acheron's assume four engines.
 
