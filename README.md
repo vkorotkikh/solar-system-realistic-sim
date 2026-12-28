@@ -496,7 +496,7 @@ with the frontend alone.
 Pavonis and Acheron share [swept wings](backend/shipyard/Martian/battlecruiser-precursor/views/wing-plan.jpg) spanning 140 m.
 On Pavonis, each wing carries four forward-facing launchers and six rotary point-defense cannons, three on each face.
 On Acheron, the front edge of each wing carries sensors, radio arrays and two small guns.
-The simulation still flies Acheron on her earlier four-engine figures.
+All six of Acheron's drives light up in flight. Her mass and thrust are still the earlier four-engine figures.
 
 Each ship starts coasting 1,000 km above Mars at about 3.124 km/s.
 **Switch ship** opens the selector during flight. Choosing another ship starts

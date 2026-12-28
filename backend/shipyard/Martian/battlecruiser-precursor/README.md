@@ -78,9 +78,9 @@ The two flight pictures show the earlier hulls.
 
 ### Flight assumptions
 
-The simulation still flies Acheron on her earlier four-engine figures. Her
-plume count, mass, thrust and steering arms do not yet reflect the six
-engines, the wider bow or the new thruster packs.
+All six of Acheron's drives light up in flight. The simulation still flies her
+on her earlier four-engine figures: mass, thrust and steering arms do not yet
+reflect the six engines, the wider bow or the new thruster packs.
 
 The flight model uses the hull length and nozzle positions from the shipyard.
 Other ratings are fictional estimates. Pavonis scales Hyperion’s dry mass and
