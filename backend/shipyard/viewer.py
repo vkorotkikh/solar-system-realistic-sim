@@ -3,6 +3,11 @@
 The page lists every part with its material, thickness, mass and evidence, cuts the ship open on a plane and
 fills the cut faces, so a wall shows at its real thickness. After the viewer of the owner's Oscar II model.
 
+GET /shipyard/{ship} serves a sandboxed page for each model in SHIPS.
+render(data) fills the viewer template with an existing data dictionary.
+page(model) generates a page directly from a ship module.
+build(data, out) writes the rendered page to disk.
+
   python -m shipyard.viewer [--ship drover] --out /path/drover.html [--obj /path/drover.obj]     (run from backend/)
 """
 
@@ -15,10 +20,17 @@ from pathlib import Path
 
 import numpy as np
 
+from . import drover, starship
 from . import solids as S
 from .parts import TAGS, placed
 
 TEMPLATE = Path(__file__).with_name("viewer_template.html")
+
+# Each model supplies NAME, SUBTITLE, R_HULL, GROUPS, MATERIALS, FIG, ship(), summary(), views()
+# and optionally SURFACES and HOLES. Add new ships here, to the <option> list in index.html,
+# to SHIPYARD_PAGE_PATHS in backend/server.py, to NOZZLES in viewer_template.html for flames,
+# and to the mass and engine figures in shipEngines.ts.
+SHIPS = {"starship": starship, "drover": drover}
 
 
 def ship_data(model) -> dict:
@@ -58,12 +70,21 @@ def ship_data(model) -> dict:
     )
 
 
-def build(data: dict, out) -> None:
-    """Fill the template's slots and write the page."""
+def render(data: dict) -> str:
+    """Fill the template's slots, escaping closing tags in the inline script."""
     html = TEMPLATE.read_text(encoding="utf-8")
     html = html.replace("__TITLE__", f"{data['name']}: ship solids")
-    html = html.replace("/*__DATA__*/", "window.DATA = " + json.dumps(data).replace("</", "<\\/") + ";")
-    Path(out).write_text(html, encoding="utf-8")
+    return html.replace("/*__DATA__*/", "window.DATA = " + json.dumps(data).replace("</", "<\\/") + ";")
+
+
+def page(model) -> str:
+    """Render the ship module's solids as a standalone page."""
+    return render(ship_data(model))
+
+
+def build(data: dict, out) -> None:
+    """Write the rendered page to disk."""
+    Path(out).write_text(render(data), encoding="utf-8")
 
 
 def main() -> None:
