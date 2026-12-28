@@ -1,0 +1,101 @@
+Subphase,Roadmap ID,Step,Task,After,Acceptance,Build spec,Status
+1A.1,I01,I01.1,Pin the new comparison,,"Identify main, PR 188, included PRs, independent T01 and the separate repair, catalog and outer inputs.",2026-12-17-simulation-now.md,Verified
+1A.1,I01,I01.2,Isolate the review builds,I01.1,"Keep pinned PR, trial merge with main and optional T01 rehearsal in separate trees.",2026-12-17-simulation-now.md,Verified
+1A.1,I01,I01.3,Classify overlapping edits,I01.2,"Identify each mixed hunk and separate clock, Earth, Sun, repair, outer and belt work.",2026-12-17-simulation-now.md,Partial
+1A.1,I01,I01.4,Reconcile the repair series against the selected build,I01.3,"Inspect README, planner regression and satellite conflicts on the main plus PR 188 trial. Prove each accepted repair.",2026-12-17-simulation-now.md,Partial
+1A.1,I01,I01.5,Preserve both existing and integrated flight paths,I01.4,"Recheck flight, Earth, solar, clock, legacy routing, ships and failure recovery before and after integration.",2026-12-17-simulation-now.md,Partial
+1A.1,I01,I01.6,Select the release baseline,I01.5,"Pin accepted repairs or exclusions, reviewed manifests and control results against current main.",2026-12-17-simulation-now.md,Planned
+1A.1,Q01,Q01.1,Define the production benchmark,I01.2,"Cold contexts, fixed epoch and speed, real assets and blocked service endpoints repeat on a pinned build.",2026-12-17-simulation-now.md,Planned
+1A.1,Q01,Q01.2,Measure startup and delivery,Q01.1,"Count worker, catalog, asset and bundle bytes at first use and settlement. Detect failures and timing overflow.",2026-12-17-simulation-now.md,Planned
+1A.1,Q01,Q01.3,Sample four scenes at each resolution,Q01.1,"Overview, Saturn, Moon and paused Moon have frame and heap samples with actual resolution and adapter.",2026-12-17-simulation-now.md,Planned
+1A.1,Q01,Q01.4,Reject unreliable samples,Q01.2 Q01.3,"Truncation, hidden tabs, worker failure, lost context and unverified hardware cannot produce passing results.",2026-12-17-simulation-now.md,Planned
+1A.1,Q01,Q01.5,Archive matched performance controls,Q01.4 I01.6,"Compare main, selected baseline, gallery, first inspection and piloting on each renderer. Keep cold and warm runs separate.",2026-12-17-simulation-now.md,Planned
+1A.1,I02,I02.1,Identify Kuiper inputs,I01.2,"Verify both local patch hashes and distinguish historical data from the 12,000-primary candidate.",2026-12-17-simulation-now.md,Verified
+1A.1,I02,I02.2,Reconcile the belt patch on the selected base,I02.1 Q01.5,"Resolve five trial conflicts, retain Earth occlusion and review the 78 patch paths plus the startup test.",2026-12-17-simulation-now.md,Local
+1A.1,I02,I02.3,"Rebuild the catalog, band and ephemeris",I02.2,"Three builders pass offline. All 1,277 older identities survive.",2026-12-17-simulation-now.md,Local
+1A.1,I02,I02.4,Validate the expanded population,I02.3,"Both startup cases assert 12,000 primaries. Check origin totals, tied ranks, 12 labels, Eris and separate Pluto.",2026-12-17-simulation-now.md,Local
+1A.1,I02,I02.5,Recover the optional band,I02.3,"Missing, corrupt or delayed data preserves a single correct band, visibility, paused reveal and close-up fade.",2026-12-17-simulation-now.md,Local
+1A.1,I02,I02.6,Measure and hand off the catalog,I02.4 I02.5 I01.6,"Recheck delivery, inventory, rights and upstream controls. Record the active variant and Eris source.",2026-12-17-simulation-now.md,Partial
+1A.2,T01,T01.1,Reproduce the 300-day defect,I01.2,Compare 91 samples. Record the negative projected sweep and incorrect day-150 position on main.,2026-12-17-simulation-journey.md,Verified
+1A.2,T01,T01.2,Review the two-body solver,T01.1,"Check circular, escape, long-way and epoch-corrected hyperbolic cases before Float32 conversion.",2026-12-17-simulation-journey.md,In review
+1A.2,T01,T01.3,Validate solved states,T01.2,"Both hydration paths reject corrupt vectors, contracts and endpoint misses. Retain a mismatched-body control for V03.1.",2026-12-17-simulation-journey.md,In review
+1A.2,T01,T01.4,Verify solved arcs and label sketches,T01.3,Refine rapid passages and name illustrative paths consistently in planner and assistant status.,2026-12-17-simulation-journey.md,In review
+1A.2,T01,T01.5,Validate transfer replacement,T01.4 I01.6,"simState.transfer follows plot, replacement and clear. Keep disposal checks and the repair deadline test with the new label.",2026-12-17-simulation-journey.md,In review
+1A.2,V01,V01.1,Check the ship endpoint contract,I01.2,"Compare absent main route with both model responses, error paths, sandbox and retry tests.",2026-12-17-simulation-journey.md,In review
+1A.2,V01,V01.2,Review both generated ship pages,V01.1,Only the named models return validated HTML. Cache successful builds and retry failures.,2026-12-17-simulation-journey.md,In review
+1A.2,V01,V01.3,Protect generation under load,V01.2,"Correct 31st request refusal, isolation from trajectory traffic and responsive health.",2026-12-17-simulation-journey.md,In review
+1A.2,V01,V01.4,Create a local miniature viewer,V01.2,"Test fixture preserves the production sandbox, import map and a nozzle.",2026-12-17-simulation-journey.md,In review
+1A.2,V01,V01.5,Implement viewer messaging,V01.4,"Cutaway and transparent flight modes enforce visibility, lights and pose contracts.",2026-12-17-simulation-journey.md,In review
+1A.2,V01,V01.6,Measure and inspect both full ships,V01.3 V01.5,"Run all viewer cases. Record cold and warm latency, concurrent health, memory and full-size light and flame checks.",2026-12-17-simulation-journey.md,In review
+1A.2,X01,X01.1,Specify UTC input behavior,I01.2,Reject invalid dates and out-of-range steps without changing the clock or trip.,2026-12-17-simulation-explorer.md,Planned
+1A.2,X01,X01.2,Verify existing worker invalidation,I01.2,"Main passes cached, A→B→A and stalled-worker tests for invalidateSnapshot().",2026-12-17-simulation-explorer.md,Verified
+1A.2,X01,X01.3,Implement UTC parsing and civil steps,X01.1,"Leap days, midnight sweep and time zones round-trip without drift.",2026-12-17-simulation-explorer.md,Planned
+1A.2,X01,X01.4,Add a field-preserving seek,X01.3,One refresh per committed jump. No planner edits or implicit pause changes.,2026-12-17-simulation-explorer.md,Planned
+1A.2,X01,X01.5,Reject stale dates and protect flight,X01.2 X01.4,"Preflight active jumps, preserve flight reanchor and Earth cancellation, then invalidate snapshots and refresh solar data.",2026-12-17-simulation-explorer.md,Partial
+1A.2,X01,X01.6,Bind date and step controls,X01.5,Accessible errors do not mutate state. Valid controls pause at the requested UTC.,2026-12-17-simulation-explorer.md,Planned
+1A.2,X01,X01.7,Verify clock ownership across views,X01.6,"Keep drafts, live reanchor, detached holds and playback seeks independent. Recheck the next tick after an explicit Resume.",2026-12-17-simulation-explorer.md,Planned
+1A.2,P01,P01.1,Pin the 468-place contract,I01.2,"Distinguish both Europas, IDs, provisional moon names, orbit data and malformed responses.",2026-12-17-simulation-planner.md,Planned
+1A.2,P01,P01.2,Load and validate places,P01.1,One request per successful mount. Invalid or duplicate entries do not leak.,2026-12-17-simulation-planner.md,Planned
+1A.2,P01,P01.3,Mount the generic comparison form in Solar,P01.2,"Keep four route actions, Clear and a navigation-only handoff. Ship-specific estimates belong in Starship.",2026-12-17-simulation-planner.md,Planned
+1A.2,P01,P01.4,Explain orbit and access limits,P01.3,"Offline, unauthorized and retry states preserve the original form.",2026-12-17-simulation-planner.md,Planned
+1A.2,P01,P01.5,Check coexistence and recovery,P01.4,All 468 entries are reachable. Nine legacy choices survive failure.,2026-12-17-simulation-planner.md,Planned
+1A.3,X02,X02.1,Specify guide and projection behavior,I01.2,"Cover selection, unavailable guides, four modes and the existing master switch.",2026-12-17-simulation-explorer.md,Planned
+1A.3,X02,X02.2,Define the four guide modes,X02.1,Ordinary physical bodies stay visible when tracks are filtered.,2026-12-17-simulation-explorer.md,Planned
+1A.3,X02,X02.3,Unify guide visibility,X02.2,"One rule covers worker, fallback, assistant and minor moons. Pan can be isolated without a second switch.",2026-12-17-simulation-explorer.md,Planned
+1A.3,X02,X02.4,Restore the shared view,X02.3,"Keep Earth, Solar, flight and playback cameras separate. Restore scale, live aspect and targets without commanding a ship.",2026-12-17-simulation-explorer.md,Planned
+1A.3,X02,X02.5,Add a stable ecliptic view,X02.4,Pending damping cannot shift the pole after 51 updates.,2026-12-17-simulation-explorer.md,Planned
+1A.3,X02,X02.6,Add a scale legend,X02.4,"Labels agree with projection, canvas height and current scale.",2026-12-17-simulation-explorer.md,Planned
+1A.3,X02,X02.7,Check Titan isolation,X02.5 X02.6,"Keyboard selection shows one track, leaves Rhea visible and restores preferences.",2026-12-17-simulation-explorer.md,Planned
+1A.3,C01,C01.1,Review Saturn geometry and pole tests,Q01.5 X02.7,Verify the candidate oblate radii and pole at both scales while preserving the physical mean radius.,2026-12-17-simulation-explorer.md,Local
+1A.3,C01,C01.2,Document the ring profile,C01.1,"Identify sources, illustrative effects and F ring extent of 140,612 km on the 4,096-texel profile.",2026-12-17-simulation-explorer.md,Local
+1A.3,C01,C01.3,Integrate and dispose one Saturn visual,C01.2,"Reuse oblate mesh and equatorial ring with two-sided light, shadows, map fallback and one resource owner.",2026-12-17-simulation-explorer.md,Local
+1A.3,C01,C01.4,Align moon and guide transforms,C01.3 I02.5,"Use one scale transform with Earth exceptions. Check Pan warning, Titan and Phoebe controls and belt fade.",2026-12-17-simulation-explorer.md,Local
+1A.3,C01,C01.5,Verify Saturn in the browser,C01.4,"Check narrow framing, both faces, edge-on occlusion, resize, picking, context loss and identical states at both scales.",2026-12-17-simulation-explorer.md,Planned
+1A.3,X03,X03.1,Reproduce the search gap,I01.2,"Main lists Ariel first for Moon and returns no Ceres, Vesta or Eris in the real controller.",2026-12-17-simulation-explorer.md,Verified
+1A.3,X03,X03.2,"Test and rank names, aliases and IDs",X03.1,Pin browser and unit cases. Exact Moon wins and numeric queries match only complete aliases.,2026-12-17-simulation-explorer.md,Planned
+1A.3,X03,X03.3,Attach stable catalog identities,X03.2 I02.6,"No ordinal guesses, model IDs or duplicate Pluto. Eris survives reordering.",2026-12-17-simulation-explorer.md,Planned
+1A.3,X03,X03.4,Locate a visible marker,X03.3 X02.4,Reveal is explicit. A current marker does not promise close-up or follow.,2026-12-17-simulation-explorer.md,Planned
+1A.3,X03,X03.5,Rebind after a late catalog swap,X03.4,"Vesta retains selection and updates its source, diameter and instance.",2026-12-17-simulation-explorer.md,Planned
+1A.3,X03,X03.6,Verify the combined explorer,X03.5 X01.7,"Check both scales, keyboard, selected identity after swaps and Earth history. Repeat on the chosen Kuiper variant.",2026-12-17-simulation-explorer.md,Planned
+1A.4,V02,V02.1,Adopt the shared workspace controller,I01.2,"One shared navigator, URL and pose history. Verify aliases, unknown links, unavailable Earth and branching.",2026-12-17-simulation-journey.md,In review
+1A.4,V02,V02.2,Finish the existing tab shell,V02.1,"Keep manual keyboard activation, focus on direct entry and an operable Starship panel with Earth disabled.",2026-12-17-simulation-journey.md,Partial
+1A.4,V02,V02.3,Inspect ships with the existing gallery and viewer,V02.2 V01.6,"Check seven gallery cards, five local flight paths and two backend models. No route required or automatic travel.",2026-12-17-simulation-journey.md,In review
+1A.4,V02,V02.4,Recover from load and context failures,V02.3,"Validate bounded deadlines, repeated Retry focus, generation checks, hidden render disposal and app recovery.",2026-12-17-simulation-journey.md,Partial
+1A.4,V02,V02.5,Verify on-demand inspection,V02.4,"Distinguish exact backend endpoints from static pages, validate both full models and compare the model-only IDs.",2026-12-17-simulation-journey.md,Partial
+1A.4,V04,V04.1,Isolate all ship commands,V02.2,Starship owns the drawer and overlays. Off-tab inputs cannot issue commands. Only status and navigation remain elsewhere.,2026-12-28-simulation-starship.md,Partial
+1A.4,V04,V04.2,Connect all ship content,V02.3 V04.1,"Resolve seven cards, all guides, interiors, auxiliary views and local pages. Preserve an in-tab path with recovery.",2026-12-28-simulation-starship.md,Partial
+1A.4,V04,V04.3,Fly and steer,V04.1,"Verify Mars starts, six aim modes, manual 5° inputs, camera changes and no stuck keys.",2026-12-28-simulation-starship.md,In review
+1A.4,V04,V04.4,Set manual acceleration in g,V04.3,"Validate the 0.01 g slider, presets, coast and five per-hull caps. Reject invalid or stale requests.",2026-12-28-simulation-starship.md,In review
+1A.4,V04,V04.5,Show signed command and delivered g,V04.4,"Check forces, flow, ratings, thermal controls, dry tanks, brake delay and negative delivery against the model.",2026-12-28-simulation-starship.md,Partial
+1A.4,V04,V04.6,Guide to a selected destination,V04.3,"Exercise nine targets, distinct Auto turn and Autopilot behavior, boundaries, warnings and current phase.",2026-12-28-simulation-starship.md,In review
+1A.4,V04,V04.7,Make pilot handover explicit,V04.5 V04.6,"Test alignment, powered flight, cruise adjustment, safe override, explicit Cut and same-target Resume.",2026-12-28-simulation-starship.md,Partial
+1A.4,V04,V04.8,Preserve live flight across views,V04.7 X02.4,"Earth, Solar, Back and Forward preserve live or paused evolution against an uninterrupted control.",2026-12-28-simulation-starship.md,Partial
+1A.4,V04,V04.9,Detach and resume explicitly,V04.8 X01.4,"Save rate, remainder, epoch, pilot and auxiliaries. Back cannot resume. Restore exactly once and verify the next tick.",2026-12-28-simulation-starship.md,Partial
+1A.4,V04,V04.10,Carry controls onto both ships,V04.7 V04.2,"Deck controls match pilot state, cannot initiate an unexpected burn, and release focus and late board requests.",2026-12-28-simulation-starship.md,Partial
+1A.4,V04,V04.11,Operate the hangar and dropship bays,V04.10,"Verify drive locks and clearance, no silent takeover, recoil, staging, mass, follow and parent control.",2026-12-28-simulation-starship.md,Partial
+1A.4,V04,V04.12,Move vehicle checks into Starship,V04.1,"Use the two mapped budget IDs and default stages, payload and local results. Never mutate a route or ship from a late request.",2026-12-28-simulation-starship.md,Partial
+1A.4,V04,V04.13,Maintain craft and station identity,V04.2 V04.9,"Keep valid deck, station and view parameters. Ignore obsolete replacement loads after leaving and returning.",2026-12-28-simulation-starship.md,Partial
+1A.4,V04,V04.14,Keep every control accessible and recoverable,V04.11 V04.12 V04.13 V02.4,"Check keyboard, mobile reach, focus, signed readouts and teardown with no stale controls after WebGL loss.",2026-12-28-simulation-starship.md,Partial
+1A.4,V04,V04.15,Prove the complete ship workflow,V04.14 V02.5 Q01.5,"Exercise live launch, steering, thrust, guidance, hold, resume, aboard, failed swap, estimates, end and recovery on the compiled build.",2026-12-28-simulation-starship.md,Planned
+1A.4,P02,P02.1,Persist eight model-free journeys,I01.2,Reproduce all 17 options and commit a repeatable service fixture and writer with timing stripped.,2026-12-17-simulation-planner.md,Partial
+1A.4,P02,P02.2,Validate manual search requests,P02.1 P01.3,Canonical IDs and UTC bounds match reference bodies. Invalid dates make zero requests.,2026-12-17-simulation-planner.md,Planned
+1A.4,P02,P02.3,Support trip objectives and stays,P02.2,"One-way and round trips preserve units, date windows and requested stays.",2026-12-17-simulation-planner.md,Planned
+1A.4,P02,P02.4,Invalidate superseded searches,P02.2,"Abort on close, edit, hidden or inert Solar and teardown. Old responses, errors and cleanup cannot alter newer results.",2026-12-17-simulation-planner.md,Planned
+1A.4,P02,P02.5,Preserve solver outcomes,P02.3 P02.4,"Validate echoed IDs and all legs. Distinguish refusals, incomplete rankings, unavailable routes and malformed replies.",2026-12-17-simulation-planner.md,Planned
+1A.4,P02,P02.6,Render comparison cards,P02.5,"Show labels, exact stays, dates, delta-v, orbit, coverage and approximation notices without changing the route.",2026-12-17-simulation-planner.md,Planned
+1A.4,P02,P02.7,Verify difficult comparisons,P02.6,"Check Europa, NRHO, Phobos alongside, fractional stays and partial rankings against the reference service.",2026-12-17-simulation-planner.md,Planned
+1A.4,P02,P02.8,Test all comparisons in Solar,P02.7 P01.5,Check 17 cards and zero agent requests. Held replies after exit leave the legacy route and transfer intact. Repeat in Q01.6.,2026-12-17-simulation-planner.md,Planned
+1A.5,V03,V03.1,Enforce playback eligibility,T01.5 V04.1,"Require one qualified direct solution and a playback model. A pending, live or held flight blocks entry.",2026-12-17-simulation-journey.md,Planned
+1A.5,V03,V03.2,Align the moving marker with the line,V03.1,Use retained sample dates and test off-grid clearance. Preserve physical speed and delta-v despite display offsets.,2026-12-17-simulation-journey.md,Planned
+1A.5,V03,V03.3,Model departure and arrival burns,V03.1,"Use current masses, sequential depletion and per-ship timings. Explain modeled motion and fuel shortfall.",2026-12-17-simulation-journey.md,Planned
+1A.5,V03,V03.4,Offer a bounded Earth–Mars example inside Starship,T01.5 V04.1,"Use the shared solver. A passive tab, assistant or late response never starts playback.",2026-12-17-simulation-journey.md,Planned
+1A.5,V03,V03.5,Borrow the sky camera for playback,V03.2 V03.3 V02.5 V04.9 V04.13 X01.7 X02.7 Q01.5,"Join the existing shipViewer protocol, shared clock and camera after flight ownership, hold and recovery tests.",2026-12-17-simulation-journey.md,Planned
+1A.5,V03,V03.6,Drive the ride from the shared clock,V03.5,Commit one seek per gesture. Auto respects burns. Arrival pauses on the correct epoch.,2026-12-17-simulation-journey.md,Planned
+1A.5,V03,V03.7,Restore the sky and retain the marker,V03.6 V03.4,Leave at reached date and cancel late scrubs on replacement. Solar link navigates only. Start or resume inside Starship.,2026-12-17-simulation-journey.md,Planned
+1A.5,V03,V03.8,Verify the composite,V03.7,Ship and sky contribute visible pixels at multiple dates and in both orientations.,2026-12-17-simulation-journey.md,Planned
+1A.5,V03,V03.9,Measure both full playback models,V03.8,"Measure first inspection, warm reopen, flight frames, pose delivery and memory. Separate manual and replay costs.",2026-12-17-simulation-journey.md,Planned
+1A.6,Q01,Q01.6,Exercise piloting and a separate solved trip,V03.9 V04.15 P02.8 X03.6 C01.5,"Complete V04 flight and End first. Enter Starship from Solar, explicitly Follow, reject late comparison writes and restore both models.",2026-12-17-simulation-now.md,Planned
+1A.6,Q01,Q01.7,Recover failures without stale control,Q01.6,"Cover aborted launches, autopilot and held tabs, touch, keyboard, missing Earth, inactive HUD and app context loss.",2026-12-17-simulation-now.md,Planned
+1A.6,Q01,Q01.8,Compare performance and accuracy,Q01.6,"Measure 20 stateful cycles per owner, manual fuel and g continuity, p99, pose delay, assets and retained resources.",2026-12-17-simulation-now.md,Planned
+1A.6,Q01,Q01.9,Run integrated release checks,Q01.7 Q01.8,"Report CI, numerical, graphics, terrain, browser, catalog, inventory and rights results including all skips.",2026-12-17-simulation-now.md,Planned
+1A.6,Q01,Q01.10,Decide readiness and rollback,Q01.9,"Reconcile all steps on one build. Document exclusions, rollbacks and distribution holds.",2026-12-17-simulation-now.md,Planned

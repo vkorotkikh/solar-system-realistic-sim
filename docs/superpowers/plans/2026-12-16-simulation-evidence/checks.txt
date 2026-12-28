@@ -1,0 +1,57 @@
+2026-12-16 · Headless Chromium · SwiftShader · local assets only
+Browser baseline · 40a702b · restored layers
+[1/3] [chromium] › tests/browser/restored-layers.spec.ts:29:1 › moons, belts and satellites switches show and hide their layers
+[2/3] [chromium] › tests/browser/restored-layers.spec.ts:67:1 › moons outside the fitted years say so in the status bar
+[3/3] [chromium] › tests/browser/restored-layers.spec.ts:82:1 › Moon quick views and the mission planner work without a backend
+  3 passed (56.7s)
+
+Workspace · cf6935d plus local changes · restored layers · complete rerun
+  ✓  1 [chromium] › tests/browser/restored-layers.spec.ts:29:1 › moons, belts and satellites switches show and hide their layers (24.5s)
+  ✓  2 [chromium] › tests/browser/restored-layers.spec.ts:75:1 › moons outside the fitted years say so in the status bar (12.2s)
+  ✓  3 [chromium] › tests/browser/restored-layers.spec.ts:90:1 › Moon quick views and the mission planner work without a backend (19.3s)
+  3 passed (56.8s)
+
+Browser baseline · 40a702b · exploration probe
+Start 433 bodies HELIOCENTRIC VIEW Camera controls Drag to orbit · Scroll to zoom · Double-click to follow a body Focused · Sun Bodies · 55,433 Range · 2.60 AU Asteroids: Phase-1 integrity checked (100,000 stored rows, SHA-256); largest-first prefix, not representative; scientific accuracy not certified Sun: procedural fallback (solar server not reachable at http://127.0.0.1:9142) Sun data unavailable: solar server not reachable. Showing the procedural Sun.
+Moon 423 bodies [ 'Ariel · Moon', 'Callisto · Moon', 'Charon · Moon', 'Deimos · Moon' ]
+Europa 1 body [ 'Europa · Moon' ]
+Pluto 1 body [ 'Pluto · Dwarf' ]
+Charon 1 body [ 'Charon · Moon' ]
+Ceres 0 bodies []
+Eris 0 bodies []
+Vesta 0 bodies []
+Halley 0 bodies []
+Voyager 0 bodies []
+Saturn 1 body [ 'Saturn · Planet' ]
+Inspector SELECTED TARGET Saturn PLANET Radius 58,232 km Solar distance 9.4120 AU Orbital period 10,759.2 days
+Time SIMULATION DATE 2026-12-17 Resume Jump to now Simulation speed +4.0 d/s −120 reverse 0 +120 forward Speed in hours per second The slider runs from −24 to +24 h/s, for slow changes. Off, it runs in days per second.
+planner options [
+  'Mercury', 'Venus',
+  'Earth',   'Mars',
+  'Jupiter', 'Saturn',
+  'Uranus',  'Neptune',
+  'Pluto'
+]
+page errors []
+  ✓  1 [chromium] › tests/browser/roadmap-probe.spec.ts:3:1 › review what a visitor can actually find (23.8s)
+
+  1 passed (25.3s)
+
+Backend · 40a702b · planner HTTP, plans, round trips and named orbits
+............................................................             [100%]
+60 passed in 18.98s
+
+Backend · 40a702b · shipyard and Starship
+WARN uvloop==0.24.0 needs to be downloaded from a registry
+WARN uvloop needs to be downloaded from a registry
+..........................                                               [100%]
+26 passed in 19.82s
+
+Main · 40a702b · route comparison, using the December 16 Earth–Mars example
+Earth to Mars, 300 days, 91 samples, angles projected onto J2000 ecliptic
+Signed change in longitude, current 90-segment planner curve: -148.258 deg
+Signed change in longitude, backend two-body propagation: 211.742 deg
+Departure and arrival deviations of propagated points from planner endpoints: 0, 3.6e-13 AU
+Day 150, two-body position in AU: [-1.26114107 -0.38327869  0.04270303]
+Curve midpoint in AU: [ 0.83585774 -0.37460148 -0.04053813]
+Distance between those two points: 2.099 AU
