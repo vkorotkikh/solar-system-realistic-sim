@@ -1,7 +1,13 @@
-import { Group, Mesh, RingGeometry, Vector3 } from 'three';
+import { Group, Vector3 } from 'three';
 import { block, drum, loft as clipped, material } from '../battlecruiser-precursor/forms.mjs';
 
-const bridge = 158, flightDeck = 165;
+import { capsuleShell } from './capsuleShell.mjs';
+import { capsuleConsoles } from './capsuleConsoles.mjs';
+import { watchFloor } from './watchFloor.mjs';
+import layout from './layout.json' with { type: 'json' };
+
+export const flightOrigin = { x: -11.93, y: -3.75, z: layout.bridgeDeck };
+const avionicsDeck = 165;
 const signs = [-1, 1];
 const up = new Vector3(0, 0, 1);
 
@@ -90,181 +96,6 @@ function seat(g, x, y, command = false) {
   block(g, command ? 'hot' : 'edge', x, y - .729, 1.62, .289, .022, .032);
 }
 
-function consoleBank() {
-  const g = new Group();
-  seat(g, 0, -1.19);
-  block(g, 'slate', 0, -.53, .043, 3.66, 3.04, .086);
-  // Cable trough and two equipment bays leave knee room in the middle.
-  block(g, 'black', 0, .45, .55, 3.26, .34, .98);
-  for (const side of signs) {
-    const u = side * 1.175;
-    loft(g, 'steel', [
-      [.08, u, .02, .89, .92, .12], [.22, u, .02, .96, .97, .12],
-      [.87, u, -.065, .96, 1.13, .14],
-    ]);
-    block(g, 'black', u, -.59, .54, .62, .108, .47).rotation.x = .13;
-    for (let i = 0; i < 5; i++) {
-      block(g, 'plate', u, -.626 - i * .009, .379 + i * .073, .52, .073, .03);
-    }
-    block(g, 'oxide', u, -.486, .163, .58, .06, .054);
-  }
-  loft(g, 'plate', [
-    [.86, 0, -.07, 3.29, 1.2, .18], [.95, 0, -.07, 3.54, 1.32, .2],
-    [.998, 0, -.07, 3.45, 1.28, .17],
-  ]);
-  block(g, 'black', 0, -.205, 1.013, 1.57, .615, .04);
-  block(g, 'ion', 0, -.205, 1.036, 1.47, .49, .012);
-  for (const side of signs) {
-    const u = 1.16 * side;
-    block(g, 'black', u, -.238, 1.044, .64, .55, .086).rotation.x = .11;
-    for (let i = 0; i < 4; i++) {
-      const a = u + (i - 1.5) * .135;
-      block(g, i === 0 ? 'hot' : 'edge', a, -.372, 1.091, .088, .093, .037);
-      drum(g, 'steel', a, -.138, 1.122, .049, .09, 8);
-    }
-    block(g, 'oxide', side * 1.63, -.205, 1.016, .066, .6, .04);
-    block(g, 'slate', side * 1.681, .37, 1.555, .172, .4, 1.174);
-    block(g, 'edge', side * 1.681, .16, 1.54, .086, .038, .675);
-  }
-  block(g, 'black', 0, .49, 1.61, 3.32, .295, 1.087);
-  block(g, 'plate', 0, .321, 1.61, 3.201, .066, .964);
-  // The flight renderer places its live 3.13 × .88 m readout on this glass.
-  block(g, 'lamp', 0, .245, 1.61, 3.1, .11, .86);
-  block(g, 'slate', 0, .366, 2.16, 3.56, .62, .107);
-  block(g, 'hot', 0, .053, 2.15, .264, .017, .031);
-  return g;
-}
-
-function plot(g) {
-  // Inset polar chart. A raised perimeter keeps the handholds off the glass.
-  drum(g, 'steel', 0, 7.75, .073, 2.18, .146, 16, 2.04);
-  drum(g, 'slate', 0, 7.75, .156, 1.862, .035, 16);
-  drum(g, 'black', 0, 7.75, .43, 1.58, .64, 16, 1.245);
-  drum(g, 'plate', 0, 7.75, .83, 1.24, .34, 16, 2.06);
-  drum(g, 'edge', 0, 7.75, .994, 2.065, .09, 16);
-  drum(g, 'black', 0, 7.75, 1.099, 2.1, .13, 16);
-  drum(g, 'steel', 0, 7.75, 1.163, 2.09, .052, 16);
-  drum(g, 'black', 0, 7.75, 1.187, 1.73, .006, 48);
-  for (const r of [.54, 1.08, 1.628]) {
-    const ring = new Mesh(new RingGeometry(r - .011, r, 64), material('ion'));
-    ring.position.set(0, 7.75, 1.191);
-    g.add(ring);
-  }
-  for (let i = 0; i < 16; i++) {
-    const a = i * Math.PI / 8, dx = Math.sin(a), dy = Math.cos(a);
-    block(g, 'steel', dx * 1.428, 7.75 + dy * 1.428, .453, .377, .244, .746, -a).rotateX(.46);
-    block(g, 'plate', dx * 1.582, 7.75 + dy * 1.582, .523, .184, .074, .626, -a).rotateX(.46);
-    block(g, 'oxide', dx * 1.605, 7.75 + dy * 1.605, .566, .051, .024, .44, -a).rotateX(.46);
-    block(g, 'oxide', dx * 1.856, 7.75 + dy * 1.856, 1.196, .615, .145, .016, -a);
-    block(g, i % 4 ? 'edge' : 'lamp', dx * 1.85, 7.75 + dy * 1.85, 1.207, .31, .02, .01, -a);
-  }
-  // Flag officer's central couch and the two maneuvering hand controls.
-  seat(g, 0, 4.042, true);
-  for (const side of signs) {
-    block(g, 'plate', side * .656, 4.44, .56, .21, .34, .94);
-    block(g, 'black', side * .656, 4.465, 1.061, .31, .559, .11).rotation.x = .29;
-    block(g, 'ion', side * .656, 4.478, 1.129, .23, .343, .022).rotation.x = .29;
-    for (let i = -1; i <= 1; i++) {
-      block(g, i ? 'edge' : 'oxide', side * .656 + i * .086, 4.248, 1.069, .058, .061, .035).rotation.x = .29;
-    }
-  }
-}
-
-function gallery(g) {
-  // Split watch floor inspired by Lee Fitzgerald's Scirocco command study.
-  // The main chart stays visible beneath the mezzanine's trussed deck.
-  block(g, 'slate', 0, 12.646, 3.19, 7.73, 3.764, .276);
-  block(g, 'edge', 0, 10.759, 3.26, 7.68, .043, .108);
-  block(g, 'black', 0, 10.798, 3.067, 7.729, .213, .155);
-  block(g, 'hot', 0, 10.685, 3.065, 3.39, .041, .044).material = red;
-  for (const side of signs) {
-    // Diagonal knees carrying the gallery into the ring frame.
-    for (const y of [11.18, 12.963]) {
-      block(g, 'steel', side * 3.312, y, 2.562, .218, .209, 1.488).rotation.y = -side * .831;
-      block(g, 'black', side * 3.182, y, 2.421, .137, .236, 1.118).rotation.y = -side * .831;
-      const light = block(g, 'hot', side * 3.1, y, 2.334, .064, .126, .804);
-      light.rotation.y = -side * .831;
-      light.material = red;
-    }
-    block(g, 'plate', side * 1.998, 12.471, 2.974, .354, 3.326, .157);
-    block(g, 'black', side * 1.998, 12.471, 2.88, .157, 3.284, .077);
-    block(g, 'hot', side * 1.998, 12.471, 2.837, .095, 2.728, .023).material = red;
-  }
-  for (const height of [1.87, 5.22]) {
-    const upper = height > 3;
-    block(g, 'black', 0, 14.19, height, 7.41, .59, 2.89);
-    block(g, 'plate', 0, 13.88, height, 4.83, .08, 1.77);
-    block(g, 'black', 0, 13.85, height, 4.6, .031, 1.54);
-    block(g, 'steel', 0, 13.44, height - 1.04, 6.84, .96, .264);
-    for (const side of signs) {
-      const x = 2.938 * side;
-      block(g, 'slate', x, 13.712, height, .88, .57, 2.02);
-      block(g, 'black', x, 13.378, height, .725, .123, 1.844);
-      for (let i = 0; i < 10; i++) {
-        const h = height - .754 + i * .164;
-        block(g, 'plate', x, 13.3, h, .626, .098, .103);
-        const led = block(g, 'lamp', x + .18, 13.24, h, .11, .035, .039);
-        if (!upper) led.material = red;
-      }
-      const strip = block(g, 'lamp', side * 1.63, 13.8, height + 1.108, 2.97, .223, .086);
-      if (!upper) strip.material = red;
-      const chair = new Group();
-      seat(chair, side * 1.193, 12.439);
-      place(g, chair, 0, 0, upper ? 3.328 : 0, 1);
-    }
-  }
-  // Rail returns leave a gap for the illuminated ladder and handgrips.
-  for (const x of [-3.72, -1.74, .34, 2.34, 3.62]) {
-    drum(g, 'steel', x, 10.838, 3.93, .052, 1.225, 8);
-    drum(g, 'edge', x, 10.838, 3.443, .092, .249, 8);
-  }
-  for (const z of [3.938, 4.548]) {
-    block(g, 'edge', -.69, 10.838, z, 6.18, .067, .073);
-    block(g, 'edge', 3.72, 10.838, z, .285, .067, .073);
-  }
-  for (const x of [2.49, 3.45]) {
-    block(g, 'steel', x, 10.206, 1.662, .109, .161, 3.392).rotation.x = -.269;
-    block(g, 'oxide', x, 10.716, 3.65, .084, .11, .896);
-  }
-  for (let i = 0; i < 11; i++) {
-    const z = .27 + i * .294, y = 9.756 + z * .276;
-    block(g, 'edge', 2.97, y, z, .945, .17, .047);
-    if (i % 3 === 0) block(g, 'lamp', 2.97, y - .087, z, .47, .023, .025);
-  }
-}
-
-function ribs(g) {
-  for (const y of [6.41, 10.62, 14.22]) {
-    // Chamfered ring frames, recessed lights and overhead cable trays.
-    block(g, 'steel', 0, y, 6.381, 5.49, .474, .412);
-    for (const side of signs) {
-      const x = 3.822 * side;
-      block(g, 'black', x, y, 2.657, .305, .526, 5.314);
-      block(g, 'plate', x, y - .011, 2.73, .385, .382, 5.373);
-      block(g, 'oxide', x, y - .211, 2.871, .184, .045, .552);
-      block(g, 'steel', 3.29 * side, y, 5.849, .405, .471, 1.781).rotation.y = -side * .76;
-      const bar = block(g, 'lamp', 3.132 * side, y - .266, 5.772, .101, .083, 1.026);
-      bar.rotation.y = -side * .76;
-      block(g, 'black', side * 2.208, y - .25, 6.352, .627, .088, .225);
-      block(g, 'edge', x - side * .174, y, 1.826, .118, .279, 1.635);
-      block(g, 'hot', x - side * .237, y, 1.826, .041, .153, 1.462).material = red;
-    }
-  }
-  for (const side of signs) {
-    for (const x of [1.18, 1.49, 1.8]) {
-      const line = drum(g, 'slate', side * x, 8.597, 6.486, .12, 11.498, 10);
-      line.rotation.x = Math.PI / 2;
-    }
-    for (const x of [5.8, 10.2, 14.18]) {
-      block(g, 'black', side * x, 8.508, 5.336, .561, 11.802, .349);
-      for (const y of [4.52, 8.61, 12.68]) {
-        block(g, 'lamp', side * x, y, 5.133, .27, 2.576, .08);
-        block(g, 'steel', side * x, y, 6.056, .172, .222, 1.392);
-      }
-    }
-  }
-}
-
 function vault(g) {
   // Accessible cards below the cooling manifolds, with a clear service aisle.
   drum(g, 'black', 0, 0, .138, 2.338, .276, 12);
@@ -298,7 +129,7 @@ function vault(g) {
   }
 }
 
-// D01 places the pilot and navigator ahead of the director. Each bank wraps
+// D09 places the pilot and navigator ahead of the director. Each bank wraps
 // around the couch so the stick and split throttle stay within reach under thrust.
 function flightStation(director = false) {
   const g = new Group();
@@ -330,7 +161,8 @@ function flightStation(director = false) {
   block(g, 'ion', 0, .985, 1.036, 1.47, .49, .012);
   block(g, 'black', 0, 1.62, 1.568, 3.38, .298, 1.161);
   block(g, 'edge', 0, 1.51, 1.61, 3.202, .096, .945);
-  block(g, 'lamp', 0, 1.435, 1.61, 3.1, .11, .86);
+  const screen = block(g, 'lamp', 0, 1.435, 1.61, 3.1, .11, .86);
+  screen.userData.flightScreen = true;
   // Glare hood with a recessed strip for the station name.
   block(g, 'slate', 0, 1.517, 2.237, 3.58, .589, .328);
   block(g, 'black', 0, 1.244, 2.275, 2.26, .046, .25);
@@ -366,14 +198,37 @@ function flightStation(director = false) {
   return g;
 }
 
-// Route the paired coolant headers high enough to cross the lift lobby's
-// transverse aisle. Each inboard branch terminates on a flight deck frame.
+// Each forward receiver has an isolated pedestal, a finned amplifier and
+// a tapered feedthrough to the sensor array beyond the pressure cap.
+function receiver(g, x, y) {
+  drum(g, 'slate', x, y, .18, 2.04, .36, 12, 1.84);
+  drum(g, 'steel', x, y, .61, 1.59, .54, 12, 1.2);
+  drum(g, 'black', x, y, 2.21, 1.12, 2.78, 24);
+  for (let i = 0; i < 12; i++) {
+    const a = i * Math.PI / 6, dx = Math.sin(a), dy = Math.cos(a);
+    block(g, 'plate', x + dx * 1.31, y + dy * 1.31, 2.2, .15, .54, 2.48, -a);
+    drum(g, 'edge', x + dx * 1.72, y + dy * 1.72, .4, .088, .13, 6);
+  }
+  for (const z of [.96, 3.46]) {
+    drum(g, 'steel', x, y, z, 1.63, .21, 24);
+    drum(g, 'oxide', x, y, z, 1.65, .076, 24);
+  }
+  drum(g, 'slate', x, y, 4.02, 1.37, .94, 12);
+  drum(g, 'plate', x, y, 5.245, 1.37, 1.51, 12, .64);
+  drum(g, 'black', x, y, 6.32, .61, .69, 16);
+  for (const z of [4.53, 6.62]) drum(g, 'steel', x, y, z, 1.49, .19, 12);
+  drum(g, 'edge', x, y, 6.726, .98, .048, 16, .87);
+  drum(g, 'black', x, y, 6.746, .72, .022, 16);
+}
+
+// The supply and return pass over the lift aisle and feed both receivers.
 function avionics(g) {
   const rack = new Group();
   vault(rack);
   for (const s of signs) {
     for (const x of [4.526, 10.34, 16.126]) place(g, rack, x * s, -7.226, 0, -1);
     place(g, rack, 13.4 * s, 7.226, 0, 1);
+    receiver(g, s * 6.04, 7.568);
     for (const line of signs) {
       const finish = line > 0 ? 'oxide' : 'edge';
       const z = 4.02 + line * .219;
@@ -389,6 +244,51 @@ function avionics(g) {
   }
 }
 
+// Four bays of blast plate follow the arch. A door in the inboard wall
+// leaves the CIC passage open at ship y = 6.2 m. The end toward the
+// lift stays open across the full width between the two frame posts.
+const framePitch = 2.7;
+const frameY = bay => 3.18 + bay * framePitch;
+function flightShield(g, s) {
+  for (let i = 0; i < 4; i++) {
+    const y = frameY(i + .5), passage = s > 0 && i === 2;
+    const x = s * 6.04;
+    // Split the bevel from the wall so its collision bounds stay overhead.
+    const base = passage ? 2.46 : 0;
+    block(g, 'slate', x, y, (base + 4.19)/2, .42, framePitch, 4.19 - base);
+    loft(g, 'slate', [
+      [4.19, x, y, .42, framePitch, .07],
+      [6.48, s * 3.75, y, .42, framePitch, .07],
+    ]);
+    if (passage) {
+      block(g, 'steel', x, y, 2.46, .57, framePitch, .18);
+      for (const t of signs) {
+        block(g, 'steel', x, y + t * 1.21, 1.19, .57, .28, 2.38);
+        block(g, 'oxide', x, y + t * 1.068, 1.19, .41, .045, 2.38);
+        block(g, 'ion', x + t * .292, y, 2.46, .025, 1.64, .071);
+      }
+      continue;
+    }
+    for (const t of signs) {
+      const u = x + t * .246;
+      loft(g, 'plate', [
+        [.18, u, y, .09, 1.84, .032],
+        [.44, u, y, .09, 2.29, .032],
+        [3.52, u, y, .09, 2.29, .032],
+        [3.79, u, y, .09, 1.84, .032],
+      ]);
+      block(g, 'oxide', u + t * .05, y, 3.33, .022, 2.28, .121);
+      for (const z of [.57, 3.02]) block(g, 'steel', u + t * .064, y, z, .052, 1.88, .072);
+    }
+  }
+  // Return the side armor behind the common plot.
+  loft(g, 'slate', [
+    [0, s * 5, frameY(4), 2.14, .62, .1],
+    [4.19, s * 5, frameY(4), 2.14, .62, .1],
+    [5.81, s * 4.19, frameY(4), .52, .62, .1],
+  ]);
+}
+
 function flightRoom(g) {
   const helm = flightStation();
   for (const s of signs) place(g, helm, s * 2.48, 9, 0, 1);
@@ -401,6 +301,7 @@ function flightRoom(g) {
   block(g, 'black', 0, 13.289, 3.65, 7.52, .065, 2.52);
   block(g, 'black', 0, 13.294, 5.36, 4.29, .076, .474);
   for (const s of signs) {
+    flightShield(g, s);
     block(g, 'hot', s * 2.989, 13.299, 5.36, 1.415, .088, .077).material = red;
     for (const u of [.971, 2.895]) {
       block(g, 'black', s * u, 13.285, 1.171, 1.842, .109, 1.802);
@@ -409,20 +310,20 @@ function flightRoom(g) {
       for (const h of [.58, 1.47]) block(g, 'edge', s * u, 13.109, h, .45, .116, .065);
     }
 
-    // Suspended cable trays follow the two sides of the flight compartment.
+    // Cable trays outside the armor, task lighting on the inside.
     for (const x of [4.95, 5.32]) {
       drum(g, 'black', s * x, 8.478, 5.841, .165, 11.865, 12).rotation.x = Math.PI / 2;
     }
     block(g, 'steel', s * 5.136, 8.478, 5.609, .868, 11.865, .204);
     block(g, 'oxide', s * 4.887, 8.478, .04, .119, 11.865, .071);
     for (const y of [5.019, 10.423]) {
-      block(g, 'lamp', s * 5.136, y, 5.465, .28, 3.67, .095);
+      block(g, 'lamp', s * 4.5, y, 5.465, .28, 3.67, .095).rotation.y = s * Math.PI / 4;
       block(g, 'hot', s * 4.887, y, .08, .068, 1.31, .022);
     }
   }
 
   // Leave the center open between frames, including in the plan view.
-  for (const y of [2.859, 7.568, 13.478]) {
+  for (const y of [frameY(0), frameY(2), frameY(4)]) {
     block(g, 'steel', 0, y, 6.44, 8.02, .418, .57);
     block(g, 'black', 0, y, 6.134, 7.76, .448, .119);
     for (const s of signs) {
@@ -440,22 +341,21 @@ function flightRoom(g) {
   }
 }
 
-export function operations(g) {
-  const watch = new Group(), console = consoleBank();
-  plot(watch);
-  gallery(watch);
-  ribs(watch);
-  for (const sign of signs) {
-    place(g, watch, 0, 0, bridge, sign);
-    for (const side of signs) {
-      for (const x of (sign > 0 ? [5.98, 10.13, 14.24] : [5.98, 10.94, 15.93])) {
-        for (const row of [5.04, 9, 12.94]) place(g, console, x * side, row * sign, bridge, sign);
-      }
-    }
-  }
-
+export function flightControl(g) {
   const flight = new Group();
   flightRoom(flight);
-  avionics(flight);
-  place(g, flight, 0, 0, flightDeck, 1);
+  place(g, flight, flightOrigin.x, flightOrigin.y, flightOrigin.z, 1);
+}
+
+export function operations(g) {
+  // The raised watch shares the CIC pressure shell with the command table.
+  const watch = new Group();
+  capsuleShell(watch);
+  capsuleConsoles(watch);
+  watchFloor(watch);
+  place(g, watch, 0, 0, layout.bridgeDeck, 1);
+
+  const forward = new Group();
+  avionics(forward);
+  place(g, forward, 0, 0, avionicsDeck, 1);
 }

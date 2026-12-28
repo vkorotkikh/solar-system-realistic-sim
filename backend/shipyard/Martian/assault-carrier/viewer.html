@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
 <title>Scirocco · Martian Shipyard</title>
 <style>
 :root{color-scheme:dark;--accent:#ff986c;--ink:#f3f6fa;--muted:#a8bac9;--line:#30404e;--pad:clamp(12px,3vw,50px);font:15px/1.45 system-ui,sans-serif;color:var(--ink);background:#090f16}
@@ -25,7 +26,7 @@ button:disabled{opacity:.5;cursor:default}
 button:enabled:hover,select:hover,a:hover{color:var(--ink);background:#21303c}
 a{text-decoration:none;font-size:14px}
 .links{gap:6px}
-#fly,#deploy{color:var(--accent);border-color:#a85e40}
+#fly,#deploy,#skiff-pdc{color:var(--accent);border-color:#a85e40}
 nav button{border-color:transparent}
 button[aria-pressed=true]{background:#37261f;border-color:#935235;color:var(--accent)}
 #views{width:100%;justify-content:space-between;border-top:1px solid var(--line);padding-block:8px}
@@ -79,7 +80,7 @@ footer strong{color:var(--ink);margin-right:10px}
   footer{font-size:13px;display:grid;gap:8px}
   #controls{justify-content:flex-end;gap:6px}
   #hint{display:inline;margin-right:auto}
-  #controls:has(#deploy:not([hidden])) #hint{display:none}
+  #controls:has(:is(#deploy,#skiff-pdc):not([hidden])) #hint{display:none}
 }
 @media(max-width:640px){
   .identity{gap:6px}
@@ -118,7 +119,7 @@ footer strong{color:var(--ink);margin-right:10px}
 }
 @media(max-height:550px) and (max-width:640px){
   #views button,#modes button{padding-block:2px}
-  footer:has(#deploy:not([hidden])) p{display:none}
+  footer:has(:is(#deploy,#skiff-pdc):not([hidden])) p{display:none}
   #controls{margin-left:auto}
 }
 @media(max-height:365px),(max-height:450px) and (max-width:640px){
@@ -138,11 +139,18 @@ footer strong{color:var(--ink);margin-right:10px}
 #annotations a:hover,#annotations a:focus-visible{color:var(--accent);border-color:currentColor}
 #annotations i{position:absolute;height:1px;background:#a1b6ca98;transform-origin:left}
 #annotations i::after{content:'';position:absolute;right:-3px;top:-3px;width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px #101a25}
+#annotations :is(a,span){color:var(--key,#dbe7f3)}
+#annotations i{background:var(--key,#a1b6ca98)}
+#annotations i::after{background:var(--key,var(--accent))}
+#annotations:not([hidden]):has(a,span) ~ #scale{bottom:5px}
 #boat-controls{justify-content:center;gap:6px}
+@media(max-width:760px){#boat-controls small{display:none}#annotations :is(a,span){padding-inline:5px}}
+@media(max-width:930px){#tools{flex-wrap:wrap}#tools .station{order:0;flex:1 1 35%}#tools .options:last-child{justify-content:center;flex-wrap:wrap}}
+@media(max-width:480px){#boat-controls{gap:3px;padding-inline:4px}#boat-controls button{font-size:11px;padding-inline:4px}#tools .options:last-child{gap:1px;width:100%}}
 #boat-controls small{margin-right:16px}
 @media(max-width:1300px){#tools{gap:7px}#tools button{font-size:13px;padding-inline:7px}}
 @media(max-width:660px){#tools{flex-wrap:wrap}#tools .options:last-child{justify-content:center;gap:3px}#tools button{font-size:11px;padding-inline:4px}#boat-controls small{display:none}}
-@media(max-width:360px){#tools .options:last-child{gap:1px}#tools button{font-size:10px;padding-inline:3px}#boat-controls button{font-size:11px}}
+@media(max-width:360px){#tools .options:last-child{gap:1px}#tools button{font-size:10px;padding-inline:3px}#boat-controls button{font-size:10px;padding-inline:2px}}
 @media(max-height:430px){#tools .options:last-child{display:none}}
 </style>
 </head>
@@ -176,6 +184,7 @@ footer strong{color:var(--ink);margin-right:10px}
     <button data-view="ventral">Ventral</button>
     <button data-view="port">Port</button>
     <button data-view="shoulders">Shoulders</button>
+    <button data-view="railgun">Railgun</button>
     <button data-view="pods">Pods</button>
     <button data-view="bay" title="Ventral hangar and dropships">Dropships</button>
     <button data-view="bow">Bow</button>
@@ -197,9 +206,13 @@ footer strong{color:var(--ink);margin-right:10px}
 </main>
 <div>
   <section id="boat-controls" class="panel" aria-label="Chariot dropship views" hidden>
-    <small>Chariot &nbsp; / &nbsp; 20 m</small>
-    <button id="bay-return">Ventral bay</button>
-    <button data-view="boat">Cabin cutaway</button>
+    <small id="chariot-size"></small>
+    <button id="bay-return">Bay</button>
+    <button data-view="airframe">Airframe</button>
+    <button data-view="skiff-plan">Top</button>
+    <button data-view="skiff-mount" title="Retractable roof mount">PDC</button>
+    <button data-view="boat">Cutaway</button>
+    <button data-view="cabin">Cabin</button>
     <button data-view="landing">Landing</button>
   </section>
   <section id="tools" class="panel" aria-label="Cutaway controls" hidden>
@@ -213,8 +226,10 @@ footer strong{color:var(--ink);margin-right:10px}
       <button data-zone="recon">Recon</button>
       <button data-zone="troops">Quarters</button>
       <button data-zone="crew">Crew</button>
-      <button data-zone="bridge">Bridge</button>
+      <button data-zone="bridge" title="D09 · Armored bridge and CIC">Bridge</button>
       <button data-zone="flight">Flight</button>
+      <button data-zone="filters">Air</button>
+      <button data-zone="prep">Prep</button>
     </div>
   </section>
   <section id="deck-controls" class="panel" aria-label="Deck controls" hidden></section>
@@ -224,6 +239,7 @@ footer strong{color:var(--ink);margin-right:10px}
   <p aria-live="polite"><strong id="location"></strong><span id="note"></span></p>
   <div id="controls">
     <span id="hint">Drag to orbit · Scroll to zoom</span>
+    <button id="skiff-pdc" hidden>Deploy PDC</button>
     <button id="deploy" hidden>Separate dropships</button>
     <button id="wireframe" aria-pressed="false">Wireframe</button>
     <button id="reset">Reset</button>

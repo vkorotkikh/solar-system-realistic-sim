@@ -7,15 +7,23 @@ import { stencil } from './panels.mjs';
 // along +Y. Cutting away the -X side shows the starboard row in elevation.
 const sides = [-1, 1];
 const deck = -2.58;
+const aftDoor = 14.75, rampDoor = 18.65;
+const seatPitch = 1.05;
+const suitStations = [11.98, 13.67];
 const signal = material('hot').clone();
 signal.name = 'Jump lights';
 signal.color.setHex(0xff230a);
 signal.emissive.setHex(0xff1708);
 const webbing = material('oxide').clone();
 webbing.name = 'Restraint webbing';
-webbing.color.setHex(0xff932e);
+webbing.color.setHex(0x965638);
 webbing.metalness = 0;
 webbing.roughness = .86;
+const pad = material('slate').clone();
+pad.name = 'Marine seat bolsters';
+pad.color.setHex(0x26313a);
+pad.metalness = 0;
+pad.roughness = .94;
 
 function station(g,name,x,y,z,yaw=0) {
   const frame = new Group();
@@ -35,11 +43,18 @@ function seat(g, folded, pilot=false) {
   loft(back,'black',[[-.13,0,.58,.355,.635,.102],[.015,0,.58,.35,.635,.102]]);
   loft(back,'plate',[[.015,0,.59,.322,.61,.085],[.067,0,.59,.30,.57,.065]]);
   for (const [y,w,h] of [[.205,.247,.172],[.603,.269,.204],[1.007,.206,.134]]) {
-    loft(back,'slate',[[.064,0,y,w,h,.057],[.118,0,y,w-.027,h-.024,.046]]);
+    loft(back,'slate',[[.064,0,y,w,h,.057],[.118,0,y,w-.027,h-.024,.046]]).material = pad;
+    for (const t of sides) block(back,'black',0,y+t*.036,.118,w*1.26,.008,.006);
   }
   for (const s of sides) {
     block(back,'steel',s*.313,.52,.071,.059,.81,.15);
-    block(back,'oxide',s*.25,1.006,.121,.065,.29,.235);
+    loft(back,'slate',[
+      [.065,s*.255,1.006,.053,.158,.033],[.202,s*.255,1.006,.052,.142,.024],
+      [.254,s*.255,.987,.04,.094,.019],
+    ]).material = pad;
+    block(back,'oxide',s*.255,.989,.253,.054,.091,.015);
+    block(back,'black',s*.318,.604,.142,.054,.55,.071);
+    for (const h of [.415,.811]) block(back,'steel',s*.316,h,.184,.061,.041,.027);
     block(back,'oxide',s*.119,.414,.139,.059,.802,.024,s*-.185).material = webbing;
     block(back,'edge',s*.162,.647,.158,.073,.046,.022,s*-.185);
     block(back,'black',s*.19,.847,.151,.099,.075,.054);
@@ -50,39 +65,76 @@ function seat(g, folded, pilot=false) {
   const pan = station(g,folded?'Folded pan':'Seat pan',0,.476,.212);
   pan.rotation.x = folded ? -Math.PI/2 : 0;
   block(pan,'steel',0,-.065,.205,.625,.081,.437);
-  block(pan,'black',0,.005,.213,.556,.063,.397);
+  block(pan,'black',0,.005,.213,.556,.063,.397).material = pad;
+  for (const h of [.136,.269]) block(pan,'black',0,.037,h,.431,.007,.008);
   for (const s of sides) {
     block(pan,'plate',s*.264,-.121,.209,.04,.033,.381);
-    drum(g,'edge',s*.314,.433,.191,.066,.068,12).rotation.y = Math.PI/2;
-    if (!folded) block(g,'steel',s*.272,.274,.168,.046,.05,.594).rotation.x = -.591;
+    block(pan,'slate',s*.286,.007,.19,.077,.092,.418).material = pad;
+    drum(g,'steel',s*.314,.433,.191,.072,.068,12).rotation.y = Math.PI/2;
+    drum(g,'black',s*.352,.433,.191,.041,.016,8).rotation.y = Math.PI/2;
+    if (folded) continue;
+    block(g,'steel',s*.272,.254,.215,.078,.067,.603).rotation.x = -.549;
+    if (!pilot) {
+      block(g,'edge',s*.266,.077,.419,.046,.045,.755);
+      block(g,'steel',s*.266,.099,.727,.081,.082,.168);
+    }
+  }
+  if (!folded && !pilot) {
+    block(g,'black',0,.124,.744,.598,.07,.174);
+    for (const z of [.69,.743,.796]) block(g,'edge',0,.156,z,.554,.009,.013);
   }
   if (folded) block(pan,'oxide',0,-.114,.368,.34,.03,.046);
+}
+
+// Articulated restraint jaws stow above the folding seats. The clear
+// central aisle extends past their tips, through the two pressure doors.
+function restraint(chair) {
+  block(chair,'black',0,2.486,.281,.864,.158,.995);
+  block(chair,'steel',0,2.402,.124,.659,.084,.629);
+  for (const t of sides) {
+    const x = t*.271;
+    const pivot = station(chair,'Restraint hinge',x,2.339,.211);
+    drum(pivot,'steel',0,0,0,.091,.137,10).rotation.y = Math.PI/2;
+    drum(pivot,'black',0,0,0,.052,.149,10).rotation.y = Math.PI/2;
+    // Chamfered arms bend down and then return toward the ceiling rail.
+    loft(pivot,'slate',[
+      [.012,0,0,.059,.071,.022],[.178,0,-.125,.068,.087,.025],
+      [.334,0,-.125,.068,.087,.025],[.499,0,-.033,.052,.059,.019],
+    ]);
+    block(pivot,'edge',0,-.201,.255,.097,.035,.141);
+    block(pivot,'oxide',0,-.042,.49,.102,.093,.055);
+  }
+  block(chair,'black',0,2.299,.699,.443,.073,.074);
 }
 
 function marineBay(g,s,open,loaded) {
   // Six folding seats and two separately clamped suits per side.
   const face = -s*Math.PI/2;
-  block(g,'slate',s*2.213,-1.27,9.23,.072,2.54,9.08);
-  for (const y of [-2.387,-.617]) block(g,'steel',s*2.105,y,9.23,.15,.087,9.08);
+  const aft = 4.62, length = aftDoor-.19-aft;
+  block(g,'slate',s*2.213,-1.27,aft+length/2,.072,2.54,length);
+  for (const y of [-2.387,-.617]) block(g,'steel',s*2.105,y,aft+length/2,.15,.087,length);
   for (let i=0; i<6; i++) {
-    const z = 5.22+i*.94;
+    const z = 5.23+i*seatPitch;
     const chair = station(g,'Marine seat '+(i+1),s*1.914,deck,z,face);
-    block(chair,'plate',0,1.305,-.231,.877,2.452,.053);
+    block(chair,'plate',0,1.305,-.231,seatPitch-.041,2.452,.053);
     for (const t of sides) {
       block(chair,'black',t*.29,.972,-.169,.134,1.69,.105);
       block(chair,'edge',t*.29,1.929,-.101,.036,1.025,.048);
       block(chair,'steel',t*.041,2.024,-.16,.044,.815,.062,t*-.736);
       block(chair,'black',t*.203,2.304,-.08,.167,.062,.024);
     }
-    block(chair,'steel',.431,1.319,-.142,.086,2.402,.222);
-    for (const y of [.281,1.8,2.343]) block(chair,'edge',.431,y,-.017,.104,.086,.044);
-    block(chair,'black',.431,1.974,-.02,.147,.168,.095);
-    block(chair,'hot',.431,1.974,.037,.103,.07,.021).material = signal;
-    block(chair,'black',0,2.502,.003,.721,.127,.529);
-    block(chair,'lamp',0,2.424,.14,.423,.03,.09);
+    block(chair,'steel',.453,1.319,-.142,.102,2.402,.222);
+    block(chair,'slate',.453,1.14,-.021,.084,1.336,.036);
+    for (const y of [.281,.447,1.767,2.343]) block(chair,'edge',.453,y,-.017,.122,.086,.044);
+    block(chair,'edge',.453,1.063,.102,.042,.883,.049);
+    for (const y of [.631,1.497]) block(chair,'steel',.453,y,.054,.071,.063,.162);
+    for (let n=0;n<4;n++) block(chair,'black',.451,1.573+n*.039,.007,.065,.017,.013);
+    block(chair,'black',.435,1.974,-.014,.199,.191,.135);
+    for (const t of sides) block(chair,'hot',.435+t*.04,1.974,.062,.064,.092,.028).material = signal;
+    restraint(chair);
     seat(chair,i===0);
   }
-  for (const z of [11.265,12.76]) {
+  for (const z of suitStations) {
     const rack = station(g,'Goliath clamp',s*1.53,deck,z,face);
     block(rack,'black',0,1.283,-.536,1.384,2.566,.206);
     block(rack,'steel',0,.052,-.054,1.207,.104,1.032);
@@ -101,7 +153,7 @@ function marineBay(g,s,open,loaded) {
     block(rack,'black',0,2.445,.394,.69,.119,.054);
     block(rack,'lamp',0,2.444,.43,.435,.042,.031);
     // On landing the foremost starboard suit has moved to the airlock.
-    if (!loaded || (open && s>0 && z===12.76)) continue;
+    if (!loaded || (open && s>0 && z===suitStations[1])) continue;
     const suit = station(rack,'Goliath',0,.107,0);
     suit.rotation.x = -Math.PI/2;
     poweredSuit(suit,0,0,0);
@@ -154,78 +206,164 @@ function flightDeck(g,s) {
     block(g,'steel',s*2.017,.585,z+.274,.088,.456,1.123);
     block(g,'black',s*1.965,.677,z+.274,.039,.053,.34);
   }
-  for (const z of [5.34,7.375]) {
-    const cockpit = station(g,'Flight station',s*1.187,.25,z);
-    drum(cockpit,'black',0,.139,.18,.259,.263,12).rotation.x = Math.PI/2;
-    block(cockpit,'plate',0,.31,.16,.624,.109,.713);
-    seat(cockpit,false,true);
-    for (const t of sides) {
-      block(cockpit,'black',t*.425,.615,.325,.154,.25,.714);
-      block(cockpit,'oxide',t*.425,.771,.543,.138,.058,.203);
-      block(cockpit,'black',t*.425,.86,.543,.069,.138,.079,-t*.152);
-      block(cockpit,'plate',t*.405,.392,.918,.116,.784,.298);
-      block(cockpit,'black',t*.467,.409,.922,.026,.531,.136);
-      block(cockpit,'ion',t*.598,.851,.931,.019,.027,.39);
+  // One pair abreast. The space aft of the pilots is the landing for the
+  // interdeck ladder, with a clear approach to both seats from the center.
+  for (const x of [.43,1.63]) {
+    block(g,'steel',s*x,.254,6.12,.074,.012,2.66);
+    for (let n=0;n<6;n++) block(g,'black',s*x,.261,4.98+.432*n,.039,.007,.169);
+  }
+  const cockpit = station(g,'Flight station',s*1.03,.25,7.375);
+  drum(cockpit,'black',0,.139,.18,.259,.263,12).rotation.x = Math.PI/2;
+  block(cockpit,'plate',0,.31,.16,.624,.109,.713);
+  seat(cockpit,false,true);
+  for (const t of sides) {
+    block(cockpit,'black',t*.425,.615,.325,.154,.25,.714);
+    block(cockpit,'oxide',t*.425,.771,.543,.138,.058,.203);
+    block(cockpit,'black',t*.425,.86,.543,.069,.138,.079,-t*.152);
+    block(cockpit,'plate',t*.405,.392,.918,.116,.784,.298);
+    block(cockpit,'black',t*.467,.409,.922,.026,.531,.136);
+    block(cockpit,'ion',t*.598,.851,.931,.019,.027,.39);
+  }
+  block(cockpit,'slate',0,.852,.917,1.196,.172,.578);
+  for (let i=-5; i<=5; i++) {
+    block(cockpit,i%5===0?'hot':'edge',i*.086,.952,.76,.057,.033,.132);
+  }
+  const panel = station(cockpit,'Flight instruments',0,1.214,1.011);
+  panel.rotation.x = .223;
+  block(panel,'steel',0,0,0,1.202,.621,.129);
+  block(panel,'black',0,0,-.079,1.118,.529,.044);
+  for (const t of sides) {
+    block(panel,'ion',t*.31,.151,-.109,.411,.033,.025);
+    for (let row=0;row<4;row++) {
+      block(panel,row===2?'hot':'edge',t*.31,.049-row*.062,-.11,.335-row*.064,.022,.024);
     }
-    block(cockpit,'slate',0,.852,.917,1.196,.172,.578);
-    for (let i=-5; i<=5; i++) {
-      block(cockpit,i%5===0?'hot':'edge',i*.086,.952,.76,.057,.033,.132);
-    }
-    const panel = station(cockpit,'Flight instruments',0,1.214,1.011);
-    panel.rotation.x = .223;
-    block(panel,'steel',0,0,0,1.202,.621,.129);
-    block(panel,'black',0,0,-.079,1.118,.529,.044);
+  }
+}
+
+// Three overlapping leaves per side nest in a 780 mm pocket. The same
+// door frames stay in the model when open, leaving 2.94 × 2.42 m clear.
+function pressureDoor(g,z,open) {
+  const door = station(g,'Pressure door',0,deck,z);
+  block(door,'steel',0,2.534,0,4.49,.151,.36);
+  block(door,'black',0,2.438,0,3.06,.041,.331);
+  for (const s of sides) {
+    block(door,'black',s*1.89,1.226,0,.707,2.452,.351);
+    block(door,'edge',s*1.51,1.22,0,.076,2.44,.371);
     for (const t of sides) {
-      block(panel,'ion',t*.31,.151,-.109,.411,.033,.025);
-      for (let row=0;row<4;row++) {
-        block(panel,row===2?'hot':'edge',t*.31,.049-row*.062,-.11,.335-row*.064,.022,.024);
-      }
+      const face = t*.179;
+      block(door,'plate',s*1.872,1.219,face,.642,2.405,.03);
+      block(door,'slate',s*1.884,1.273,t*.201,.506,1.91,.038);
+      block(door,'steel',s*1.884,1.294,t*.228,.316,.623,.043);
+      block(door,open?'ion':'hot',s*1.884,1.464,t*.254,.214,.079,.015);
+      for (const y of [.259,1.084,2.27]) block(door,'black',s*1.588,y,t*.213,.135,.097,.062);
+      block(door,'lamp',s*.787,2.517,t*.181,1.334,.033,.02);
+    }
+    for (let i=0;i<3;i++) {
+      const x = s*(open ? 1.735+.052*i : .245+.49*i);
+      const track = -.04 + (i-1)*.087;
+      block(door,'slate',x,1.214,track,.501,2.428,.08);
+      for (const y of [.52,1.77]) block(door,'plate',x,y,track-.043,.381,.785,.012);
+      if (i===0) block(door,'oxide',x-s*.218,1.215,track-.045,.051,2.43,.019);
     }
   }
 }
 
 function airlock(g,open) {
-  // Forward pressure doors isolate the ramp vestibule from the squad.
-  for (const z of [13.85,16.65]) {
-    block(g,'steel',0,-.055,z,4.482,.16,.291);
-    block(g,'lamp',0,-.148,z,1.721,.029,.063);
-    for (const s of sides) {
-      block(g,'steel',s*1.697,-1.344,z,1.106,2.409,.241);
-      block(g,'edge',s*1.13,-1.344,z,.06,2.426,.284);
-      if (!open) {
-        block(g,'plate',s*.554,-1.351,z,1.106,2.43,.16);
-        block(g,'oxide',s*.048,-1.351,z,.081,2.43,.217);
+  // Keep the full-width threshold flush for the foot of a Goliath.
+  pressureDoor(g,aftDoor,open);
+  pressureDoor(g,rampDoor,open);
+  const mid = (aftDoor+rampDoor)/2;
+  for (const s of sides) {
+    const wall = station(g,'Airlock lining',s*2.247,deck,mid,-s*Math.PI/2);
+    block(wall,'slate',0,1.305,.043,3.48,2.61,.086);
+    loft(wall,'plate',[[.086,0,1.304,1.636,1.268,.15],[.168,0,1.304,1.564,1.203,.174]]);
+    loft(wall,'black',[[.168,0,1.316,.891,1.171,.156],[.193,0,1.316,.868,1.149,.156]]);
+    loft(wall,'steel',[[.193,0,1.316,.818,1.108,.129],[.225,0,1.316,.761,1.055,.115]]);
+    stencil(g,'MCRN',.137,s*2.015,-.604,mid,-s);
+    for (const t of sides) {
+      block(wall,'black',t*1.168,1.292,.192,.272,1.878,.065);
+      block(wall,'edge',t*1.168,1.326,.343,.059,1.489,.064);
+      for (const h of [.59,2.064]) block(wall,'steel',t*1.168,h,.298,.116,.098,.243);
+      for (const y of [.42,.823,1.226,1.629,2.032]) {
+        drum(wall,'black',t*.644,y,.228,.028,.013,8);
       }
+    }
+    for (let i=0;i<5;i++) block(wall,'black',0,.547+.058*i,.224,.834,.031,.017);
+    block(wall,'black',0,1.307,.243,1.318,.242,.038);
+    block(wall,'edge',0,1.307,.271,1.194,.067,.046);
+    block(wall,'oxide',0,1.307,.308,.246,.143,.031);
+    block(wall,'lamp',0,2.342,.239,1.186,.057,.063);
+    block(g,'black',s*1.316,-.024,mid,.184,.106,3.37);
+    block(g,'lamp',s*1.316,-.084,mid,.078,.024,3.198);
+    for (let i=0;i<14;i++) {
+      block(g,'oxide',s*1.391,deck+.006,mid+(i-6.5)*.226,.154,.012,.095).rotation.y = -s*.57;
     }
   }
+}
+
+// A shallow, aft-facing descent display hangs beneath the overhead trunk.
+// Keep the centerline clear to suit height, including beneath the bezel.
+function descentDisplay(g) {
+  const screen = station(g,'Descent monitor',0,-.126,8.024);
+  screen.rotation.x = -.278;
+  loft(screen,'steel',[[-.076,0,0,.344,.123,.026],[.081,0,0,.376,.133,.025]]);
+  block(screen,'black',0,0,-.078,.646,.209,.011);
   for (const s of sides) {
-    block(g,'plate',s*2.147,-1.277,15.25,.17,2.605,2.618);
-    block(g,'black',s*2.026,-1.274,15.25,.094,2.308,1.824);
-    block(g,'steel',s*1.959,-1.275,15.25,.076,2.156,1.734);
-    for (const t of sides) {
-      block(g,'edge',s*1.923,-1.275,15.25+t*.762,.053,2.05,.061);
-      for (let i=0;i<5;i++) {
-        drum(g,'black',s*1.894,-2.013+i*.369,15.25+t*.633,.031,.035,8).rotation.y = Math.PI/2;
+    block(screen,'steel',s*.348,-.026,.002,.062,.183,.18);
+    block(screen,'edge',s*.348,-.019,-.09,.032,.11,.012);
+    for (const n of [0,1,2]) block(screen,'ion',s*(.271-n*.047),.074,-.085,.034,.008,.004);
+  }
+  block(screen,'ion',0,.073,-.085,.227,.006,.004);
+  for (let i=0;i<9;i++) {
+    const x = -.27+i*.0675;
+    block(screen,'plate',x,.003,-.085,.003,.124,.002);
+    block(screen,'hot',x,-.075,-.085,.045,.012,.002).material = signal;
+  }
+  const points = [.046,.039,.013,.019,-.013,-.035,-.003,.005,-.035];
+  for (let i=1;i<points.length;i++) {
+    const dy = points[i]-points[i-1];
+    block(screen,'ion',-.27+(i-.5)*.0675,points[i]-dy/2,-.087,
+      Math.hypot(.0675,dy),.009,.003,Math.atan2(dy,.0675));
+  }
+}
+
+function aisle(g) {
+  const start = 4.66, end = aftDoor-.22, mid = (start+end)/2, length = end-start;
+  block(g,'black',0,-.012,mid,2.33,.078,length);
+  // Recess the monitor into a break in the duct rather than reducing headroom.
+  for (const [a,b] of [[start,7.692],[8.355,end]]) {
+    block(g,'slate',0,-.068,(a+b)/2,.985,.083,b-a);
+  }
+  descentDisplay(g);
+  for (const s of sides) {
+    // Longitudinal pipe guards, recessed white work lights and floor rails.
+    drum(g,'steel',s*.873,-.115,mid,.036,length,8);
+    block(g,'black',s*.617,-.061,mid,.162,.104,length);
+    block(g,'oxide',s*.894,deck+.006,mid,.041,.012,length);
+    block(g,'black',s*.702,deck+.006,mid,.141,.012,length);
+    for (let i=0;i<10;i++) {
+      const z = start+(i+.5)*length/10;
+      block(g,'steel',s*.846,-.077,z,.328,.132,.082);
+      block(g,'lamp',s*.617,-.117,z,.047,.018,.603);
+      if (i!==3) {
+        block(g,'steel',s*.217,-.108,z,.367,.042,.813);
+        block(g,'black',s*.217,-.135,z,.17,.032,.087);
+      }
+      block(g,'slate',s*.388,deck+.008,z,.462,.016,length/10-.031);
+      block(g,'edge',s*.702,deck+.016,z,.07,.008,.657);
+      for (let n=-2;n<=2;n++) {
+        block(g,'black',s*.388,deck+.017,z+n*.181,.286,.006,.048);
       }
     }
-    block(g,'black',s*1.898,-1.268,15.25,.087,.215,.209);
-    block(g,'hot',s*1.838,-1.268,15.25,.042,.093,.105);
-    stencil(g,'MCRN',.152,s*1.892,-.777,15.25,-s);
-    block(g,'lamp',s*1.394,-.021,15.25,.102,.081,2.251);
-    for (let i=0;i<10;i++) block(g,'oxide',s*1.174,-2.542,14.144+i*.241,.096,.028,.09);
   }
 }
 
 export function dropshipInterior(g,open=false,loaded=true) {
   companionway(g);
+  aisle(g);
   airlock(g,open);
   for (const s of sides) {
     marineBay(g,s,open,loaded);
     flightDeck(g,s);
-    block(g,'oxide',s*.894,-2.553,8.739,.061,.033,9.951);
-    for (let i=0;i<18;i++) {
-      block(g,'edge',s*.967,-2.55,4.113+i*.537,.059,.042,.138);
-      block(g,'lamp',s*.743,-.022,4.113+i*.537,.078,.076,.35);
-    }
   }
 }

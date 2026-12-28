@@ -3,6 +3,7 @@ import { batch } from '../battlecruiser-precursor/model.mjs';
 import { hullScale } from './scale.mjs';
 import { addHull } from './hull.mjs';
 import { addDrives } from './drives.mjs';
+import { batchSkiff } from './skiffPDC.mjs';
 import { addBay } from './bay.mjs';
 import { addBattery } from './battery.mjs';
 import { carrierDecks } from './deckTour.mjs';
@@ -28,11 +29,12 @@ export function makeScirocco() {
       group.clear();
       for (const mesh of source.children) {
         const copy = mesh.clone();
-        copy.name = group.name + ' · ' + copy.material.name;
+        if (copy.isMesh) copy.name = group.name + ' · ' + copy.material.name;
         group.add(copy);
       }
     } else {
-      batch(group, 20, 24);
+      if (family === 'Dropship') batchSkiff(group);
+      else batch(group, 20, 24);
       if (family) repeats.set(family, group);
     }
   }
@@ -82,7 +84,18 @@ export function makeDecks(beforeBatch) {
         for (const mesh of first.children) floor.add(mesh.clone());
         floor.position.z = deck.z - first.userData.station;
       } else {
+        // The armor over the watch lifts off for the floor plan only.
+        const panels = floor.children.filter(part => part.userData.canopy);
+        let canopy;
+        if (panels.length) {
+          canopy = new Group();
+          canopy.name = 'CIC overhead armor';
+          canopy.userData.canopy = true;
+          canopy.add(...panels);
+          batch(canopy);
+        }
         batch(floor);
+        if (canopy) floor.add(canopy);
         floor.userData.station = deck.z;
         templates.set(deck.name, floor);
       }

@@ -17,7 +17,7 @@ export const exteriorViews = {
   ventral: {
     dir: [-.00001, -1, 0], at: [0, 0, 100], w: 227, h: 94, portrait: true,
     title: 'Ventral hull',
-    note: 'The three dropships face out from the keel between two armored fairings.',
+    note: 'The three skiffs dock with their ramps inboard and their stern lights facing out.',
   },
   dorsal: {
     dir: [-.00001, 1, 0], at: [0, 0, 100], w: 227, h: 94, portrait: true,
@@ -33,6 +33,11 @@ export const exteriorViews = {
     dir: [-.16, .68, 1], at: [0, 19, 76], w: 85, h: 43,
     title: 'Shoulder railguns',
     note: 'The bearings follow the slope of the upper hull. Both barrels point along the spine.',
+  },
+  railgun: {
+    dir: [.46, .61, 1], at: [33, 22, 75], w: 33, h: 29,
+    title: 'Starboard railgun',
+    note: 'The 37 m gun rides on a 13.4 m bearing. A sight on the turret and a fixed rangefinder on the shoulder cover the forward arc.',
   },
   bow: {
     dir: [0, 0, 1], at: [0, -3, 155], w: 85, h: 85,
@@ -70,9 +75,9 @@ export const exteriorViews = {
     note: 'This model places the reactor in the thrust frame, 39.75 m forward of the nozzles.',
   },
   bay: {
-    dir: [-1, -.91, .19], at: [0, -33, 111], w: 80, h: 51,
+    dir: [-1, -1.6, -.72], at: [0, -33, 111], w: 80, h: 51,
     title: 'Ventral bay',
-    note: 'Three Chariots dock nose-out. Separate them to inspect the collars.',
+    note: 'Three Chariots dock ramp-first. Separate them to inspect the boarding collars and launch arms.',
   },
   pods: {
     dir: [-1, .29, .49], at: [...flankPoint(-1, podT), (podSlot.z0 + podSlot.z1)/2],

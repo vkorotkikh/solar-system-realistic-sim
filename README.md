@@ -492,7 +492,7 @@ with the frontend alone.
 | [Fly Hyperion](http://127.0.0.1:5173/?flight=hyperion) | 563 m | 270,000 t | 15 g | Heavy V3 with boarding, Kite hangar and railgun practice range |
 | [Fly Pavonis](http://127.0.0.1:5173/?flight=pavonis) | 455 m | 142,519 t | 12 g | Battlecruiser with two fixed rails recessed into the bow |
 | [Fly Acheron](http://127.0.0.1:5173/?flight=acheron) | 455 m | 171,023 t | 10 g | Battlecruiser with three twin light railgun turrets and four forward missile tubes in the split bow |
-| [Fly Scirocco](http://127.0.0.1:5173/?flight=scirocco) | 265 m | 88,000 t | 8 g | Assault ship with 430 crew, 120 marines, 12 Force Recon, three dropships and twelve breaching pods |
+| [Fly Scirocco](http://127.0.0.1:5173/?flight=scirocco) | 265 m | 88,000 t | 8 g | Assault ship with 430 crew, 120 Marines including 12 in Force Recon, three Chariots and twelve breaching pods |
 | [Fly Kite](http://127.0.0.1:5173/?flight=kite) | 65 m | 2,299.4 t | 10 g | Six-person corvette, also carried aboard Hyperion |
 
 Pavonis and Acheron share four drives and [swept wings](backend/shipyard/Martian/battlecruiser-precursor/views/wing-plan.jpg) spanning 140 m.
@@ -523,10 +523,17 @@ includes an offline viewer and a same-scale comparison with Hyperion.
 The [Scirocco shipyard](backend/shipyard/Martian/assault-carrier/README.md)
 includes a [gallery](backend/shipyard/Martian/assault-carrier/gallery.html),
 a [flight physics calculator](backend/shipyard/Martian/assault-carrier/flight-physics.html)
-and 16 exterior views. Try **Dropships → Separate dropships** to expose the docking
-collars. In **Dropships**, compare the [cabin cutaway](backend/shipyard/Martian/assault-carrier/views/boat.jpg)
-with the [landing view](backend/shipyard/Martian/assault-carrier/views/landing.jpg).
-**Cutaway → Quarters** opens a transverse slice through D11.
+and 17 exterior views. Inspect the [starboard railgun](backend/shipyard/Martian/assault-carrier/index.html#railgun)
+or use the [centerline cutaway](backend/shipyard/Martian/assault-carrier/index.html#section)
+to find the dorsal truss, command capsule and Marine quarters. Select **Dropships → Separate dropships**
+to expose the collars. Compare the Chariot’s [airframe](backend/shipyard/Martian/assault-carrier/index.html#airframe),
+[cutaway](backend/shipyard/Martian/assault-carrier/index.html#boat),
+[cabin](backend/shipyard/Martian/assault-carrier/index.html#cabin)
+and [landing scene](backend/shipyard/Martian/assault-carrier/index.html#landing).
+The [top view](backend/shipyard/Martian/assault-carrier/index.html#skiff-plan)
+shows the closed hatch. Choose **Deploy PDC** to raise Hyperion’s six-barrel head
+or [inspect the lift up close](backend/shipyard/Martian/assault-carrier/index.html#skiff-mount).
+
 In [Kite](backend/shipyard/Martian/battlecruiser-heavy-v3/index.html#kite),
 toggle **Show hull** to see the interior. These are fictional flight models.
 Kite's estimated tank load and crew are included in its 2,500 t launch mass.
@@ -610,30 +617,36 @@ clock speed. **Orbit map** shows both tracks. Steering and thrust control Hyperi
 Open [Scirocco’s ventral bays](http://127.0.0.1:5173/?flight=scirocco&view=dropships)
 or press **Dropships** in flight. Disengage autopilot, cut thrust and finish the turn.
 Choose a bay and launch. **Follow dropship** tracks that boat. **View bays** returns
-to the cradles. Each uncrewed test release takes 300 t off the carrier and changes its balance.
-Steering and thrust unlock once the boat is clear, at least eleven simulation seconds
-after release. **Reset orbit** restores the original three boats.
+to the cradles. Each uncrewed test launch takes 300 t off the carrier and changes its balance.
+A mechanical ejector pushes the boat along 12 m of guide in four seconds. The boat
+then coasts at 6 m/s relative to a steady carrier. Steering, thrust and the next launch
+normally unlock once the boat is clear, at least 11 simulation seconds after the push starts.
+Its roof cannon then deploys automatically. Surface impact ends the launch sequence early.
+**Reset orbit** restores the original three boats.
 
 #### Board the ship
 
-Use **Board Scirocco** or [enter the bridge](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=2).
+Use **Board Scirocco** or [enter the armored bridge on D09](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=9).
 Choose a floor from the [deck stack](http://127.0.0.1:5173/?flight=scirocco&aboard=stack&deck=11),
 then **Deck plan** or **Walk**. The bridge displays the current acceleration,
 propellant and docked boats. Try **Burn 0.38 g** to settle on the deck and **Cut thrust** to drift.
 
-Scirocco starts with **562 people aboard** and a loaded mass of about **120,029 t**.
-The [shipyard notes](backend/shipyard/Martian/assault-carrier/README.md#who-is-aboard)
-explain the sourcebook figures and the choice of three four-person Force Recon teams.
+Scirocco starts with **550 people aboard** and a loaded mass of **120,027.424 t**.
+The [TV specification card](https://www.projectrho.com/public_html/rocket/images/spacewarship/expanseScirocco.jpg)
+lists 430 crew and 120 Marines. The [shipyard notes](backend/shipyard/Martian/assault-carrier/README.md#who-is-aboard)
+explain why the simulator assigns 12 of those Marines to Force Recon and how the roleplaying game counts them.
 Try these stops on the 20-deck lift.
 
 | View | What to look for |
 | --- | --- |
-| [D01 · Flight deck](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=1) | Compare the pilot and navigation instruments with the director’s view of the forward plot. |
+| [D01 · Avionics](http://127.0.0.1:5173/?flight=scirocco&aboard=deck&deck=1) | Inspect the uncrewed racks and receivers that serve the bow sensors. |
+| [D02 · Briefing](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=2) | Look for the tactical displays in both briefing rooms and the paired simulators. |
 | [D05 · Recreation](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=5) | Look for a cinema, table tennis, chess and private video booths. |
-| [D08 · Life support](http://127.0.0.1:5173/?flight=scirocco&aboard=deck&deck=8) | Trace two air and water treatment lines from the machinery to the ship’s distribution system. |
+| [D08 · Life support](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=8&station=air) | Inspect ten pleated prefilters in each of the two air treatment lines. |
+| [D09 · Bridge / CIC](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=9&station=watch) | Look down from the raised watch over operations, then visit the [port helm](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=9&station=helm) and [Marine prep area](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=9&station=prep). |
 | [D10 · Training](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=10) | Find the slatted belts and side anchors on the treadmills, then the flywheel presses and padded courts. |
 | [D11 · Marine quarters](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=11&station=bunks) | Each four-person cabin has restrained bunks for sleep and hard burns. Squad tables and lockers line the common areas. |
-| [D13 · Force Recon](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=13) | Walk between two banks of six Goliath maintenance racks. The cabins sleep 24 regular Marines and 12 Recon, with 12 spare berths. |
+| [D13 · Force Recon](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=13) | Walk between two banks of six Goliath maintenance racks. Twelve regular Marines and 12 Recon Marines share the deck, leaving 24 spare berths. |
 | [D20 · Engineering](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=20) | Choose one of six consoles and **Strap in**. Watch the [main display](backend/shipyard/Martian/assault-carrier/views/readouts.jpg) during a burn, then **Release** and take the [catwalk](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=20&station=catwalk) to the pumps. |
 
 Select **Board Hyperion · Decks & hangar** during flight. In **Deck stack**, select a floor, then choose **Deck plan** to see its layout or **Walk** to enter it. The links below start a new flight in the indicated view.

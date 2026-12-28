@@ -8,7 +8,10 @@ import { hullScale } from './scale.mjs';
 import { makeDecks, makeScirocco } from './model.mjs';
 import { pressureRoom } from './interior.mjs';
 import { lander, landingRamp, landingStations } from './dropshipHull.mjs';
+import { setSkiffPDC } from './skiffPDC.mjs';
 import { dropshipInterior } from './dropshipInterior.mjs';
+import { landingCrew } from './landingCrew.mjs';
+import { capsuleScreens, capsuleSeats } from './capsuleConsoles.mjs';
 import { engineeringScreens, engineeringSeats } from './engineeringStations.mjs';
 import { carrierDecks, deckSection } from './deckTour.mjs';
 
@@ -22,7 +25,7 @@ const carrier = makeScirocco(), decks = makeDecks(root => {
   const p = new Vector3(), box = new Box3();
   root.updateMatrixWorld(true);
   for (const name of [marineQuarters, 'Crew quarters', 'Training and briefing', 'Recreation and mess',
-    'Medical, services and engineering', 'Flight control and avionics']) {
+    'Medical, services and engineering', 'Command capsule and avionics', 'Flight control', 'Marine prep and boarding']) {
     const rooms = root.children.find(group => group.name.startsWith(name));
     assert.ok(rooms, name);
     for (const part of rooms.children) {
@@ -64,6 +67,7 @@ drawing.updateMatrixWorld(true);
 decks.updateMatrixWorld(true);
 const bounds = node => new Box3().setFromObject(node, true);
 const ray = (from, direction) => new Raycaster(new Vector3(...from), new Vector3(...direction));
+const skiffMechanisms = ['Forward PDC', 'Lift ram', 'Port shutter', 'Starboard shutter'];
 const fittings = (z, length, width, height) => inventory.get([z, length, width, height].join()) ?? [];
 const count = (...dimensions) => fittings(...dimensions).length;
 
@@ -122,7 +126,7 @@ test('Scirocco exports the 265 m hull bow up with each assembly in place', async
   assert.equal(root.userData.dryMassT, 88000);
   const hull = bounds(scene);
   compare([hull.min.y, hull.max.y], [0, 265], 'stern and bow stations');
-  assert.ok(hull.max.x - hull.min.x <= 72 * hullScale, 'overall beam');
+  assert.ok(hull.max.x - hull.min.x <= 76 * hullScale, 'overall beam');
   const groups = new Map(root.children.map(g => [g.userData.name, g]));
   assert.deepEqual([...groups.keys()].sort(), carrier.children.map(g => g.name).sort());
   for (const name of ['Armored troop hull', 'Dorsal command spine', 'Bow armor',
@@ -133,18 +137,44 @@ test('Scirocco exports the 265 m hull bow up with each assembly in place', async
   // A change inside a batch can leave its bounds unchanged. Compare the
   // vertex buffers and their placements through the +Z to +Y conversion.
   const bowUp = new Matrix4().makeRotationX(-Math.PI / 2);
-  for (const group of carrier.children) {
-    const exported = groups.get(group.name);
+  function checkAssembly(group, exported) {
     assert.ok(group.children.length > 0 && !group.userData.interior, group.name);
     assert.equal(exported.children.length, group.children.length, group.name);
-    for (const mesh of group.children) {
-      const label = mesh.name + ' differs from scirocco.glb. Run node build.mjs.';
-      const copy = exported.children.find(m => m.material.name === mesh.material.name);
-      assert.ok(copy?.isMesh, label);
-      compare(copy.matrixWorld.elements, bowUp.clone().multiply(mesh.matrixWorld).elements, label);
+    // A moving assembly can use the same paint as its parent or siblings.
+    // Match the original group name before comparing its own material batches.
+    for (const part of group.children) {
+      const label = part.name + ' differs from scirocco.glb. Run node build.mjs.';
+      const copy = part.isMesh
+        ? exported.children.find(m => m.isMesh && m.material.name === part.material.name)
+        : exported.children.find(g => !g.isMesh && g.userData.name === part.name);
+      assert.ok(copy, label);
+      compare(copy.matrixWorld.elements, bowUp.clone().multiply(part.matrixWorld).elements, label);
+      if (!part.isMesh) {
+        checkAssembly(part, copy);
+        continue;
+      }
       assert.equal(copy.geometry.index, null, label);
       for (const key of ['position', 'normal']) {
-        compare(copy.geometry.attributes[key].array, mesh.geometry.attributes[key].array, label + ' ' + key);
+        compare(copy.geometry.attributes[key].array, part.geometry.attributes[key].array, label + ' ' + key);
+      }
+    }
+  }
+  for (const group of carrier.children) checkAssembly(group, groups.get(group.name));
+
+  // A stowed model can look identical even after losing its lift metadata.
+  // Exercise all four joints on copies so the clearance checks stay stowed.
+  const deployed = lander(true);
+  deployed.updateMatrixWorld(true);
+  for (const i of layout.dropshipStations.keys()) {
+    const name = 'Dropship ' + (i + 1);
+    for (const source of [carrier.getObjectByName(name), groups.get(name)]) {
+      const craft = source.clone();
+      setSkiffPDC(craft, 1);
+      craft.updateMatrixWorld(true);
+      for (const part of skiffMechanisms) {
+        const joint = craft.children.find(child => (child.userData.name ?? child.name) === part);
+        assert.ok(joint && !joint.isMesh, name + ' ' + part);
+        compare(joint.matrix.elements, deployed.getObjectByName(part).matrix.elements, name + ' raised ' + part);
       }
     }
   }
@@ -161,13 +191,13 @@ test('the forecastle has a raked red rim and two projecting lips around the cent
   }
   check(0, 18.6, 'black', .83);
   for (const side of [-1, 1]) {
-    check(side * 8, 18.6, 'slate', 0);
-    check(side * 11.1, 18.6, 'oxide', 0);
-    check(side * 3.5, 29.8, 'oxide', 0);
+    check(side * 4.9, 18.6, 'slate', 0);
+    check(side * 6.7, 18.6, 'oxide', 0);
+    check(side * 2.25, 29.8, 'oxide', 0);
   }
 });
 
-test('all ten launch tubes reach their bow housings ahead of the flight deck ceiling', () => {
+test('all ten launch tubes reach their bow housings ahead of the avionics ceiling', () => {
   const tubes = mountedDecks.getObjectByName('Forward launch tubes and magazines');
   const launchers = carrier.getObjectByName('Recessed bow launchers');
   const ceiling = bounds(mountedDecks.getObjectByName('Pressure decks and lift')).max.z;
@@ -199,7 +229,62 @@ test('the bow and troop hull taper from a single chine into the dorsal spine', (
       checkWidth('Bow armor', y, 184 + .32 * y - .1, halfWidth);
     }
     for (const y of [19, 24, 30]) {
-      checkWidth('Dorsal command spine', y, 151, 16.6 - (y - 17.7) * 8.7 / 12.7);
+      checkWidth('Dorsal command spine', y, 151, 15.16 - (y - 17.7) * 8.7 / 12.7);
+    }
+  }
+});
+
+test('the flat spine narrows gradually to the brow before turning in at the nose', () => {
+  const spine = drawing.getObjectByName('Dorsal command spine');
+  for (const side of [-1, 1]) {
+    // Skim the cheek just below the roof, between the raised bands.
+    const width = z => {
+      const [hit] = ray([side * 35, 30.38, z], [-side, 0, 0]).intersectObject(spine);
+      assert.ok(hit, 'spine edge at ' + [side, z]);
+      return side * hit.point.x;
+    };
+    const aft = width(61), brow = width(180);
+    assert.ok(Math.abs(aft - 9) < .2 && Math.abs(width(96) - aft) < .15, 'parallel aft edges');
+    assert.ok(Math.abs(brow / aft - .54) < .025, 'brow to aft roof ratio');
+    for (const z of [120, 150, 165]) {
+      const expected = aft + (brow - aft) * (z - 104) / (180 - 104);
+      assert.ok(Math.abs(width(z) - expected) < .15, 'forward taper at ' + [side, z]);
+    }
+    const tip = width(192.9);
+    assert.ok(tip > .4 * brow && tip < .55 * brow, 'narrow raked nose');
+  }
+});
+
+test('two separate centreline PDCs sit clear of the forward spine fittings', () => {
+  const bank = drawing.getObjectByName('Dorsal PDCs');
+  const spine = drawing.getObjectByName('Dorsal command spine');
+  // Batching joins the two turrets by paint. Recover their individual
+  // footprints from the gap between the aft muzzle and forward bearing.
+  const guns = [];
+  for (const face of [...faceBoxes(bank)].sort((a, b) => a.min.z - b.min.z)) {
+    const last = guns.at(-1);
+    if (last && last.max.z >= face.min.z) last.union(face);
+    else guns.push(face);
+  }
+  assert.equal(guns.length, 2);
+  const fittings = [...faceBoxes(spine)].filter(face => face.max.y > 30.41);
+  for (const [i, gun] of guns.entries()) {
+    const centre = gun.getCenter(new Vector3()), size = gun.getSize(new Vector3());
+    const fraction = (200 - centre.z) / (200 - 54); // Tip to start of the flat roof.
+    assert.ok(Math.abs(fraction - [.25, .18][i]) < .01, 'PDC station ' + centre.z);
+    assert.ok(Math.abs(centre.x) < .1 && size.x > 2.6 && size.x < 3.2, 'centred turret ' + i);
+    assert.ok(size.z > 4.8 && size.z < 5.8, 'PDC length ' + i);
+    assert.ok(!fittings.some(face => face.intersectsBox(gun)), 'clear of roof fittings ' + i);
+    const seat = gun.min.z + size.x / 2;
+    const [roof] = ray([0, 35, seat], [0, -1, 0]).intersectObject(spine);
+    const [race] = ray([0, 29, seat], [0, 1, 0]).intersectObject(bank);
+    assert.ok(roof && race, 'roof and bearing ' + i);
+    const inset = roof.point.y - race.point.y;
+    assert.ok(inset >= -1e-4 && inset < .35, 'bearing seated on roof ' + i);
+    for (const [x, z] of [[0, seat], [.16, gun.max.z - .1]]) {
+      const [hit] = ray([x, 40, z], [0, -1, 0]).intersectObject(drawing);
+      assert.equal(hit?.object.parent.name, bank.name, 'visible housing and barrel at ' + z);
+      assert.ok(hit.point.y > roof.point.y + 1, 'clear of roof at ' + z);
     }
   }
 });
@@ -225,18 +310,24 @@ test('both railgun bearings sit flat against the sloped shoulders and the rails 
   for (const [side, sign] of [['Port', -1], ['Starboard', 1]]) {
     const gun = drawing.getObjectByName(side + ' railgun');
     const { out, at } = flank(sign);
-    compare(gun.position.toArray(), at(20.1, 8.4, 69).toArray(), side + ' seat');
+    compare(gun.position.toArray(), at(20.5, 11.1, 69).toArray(), side + ' seat');
     const housing = gun.clone();
     housing.position.set(0, 0, 0);
     housing.quaternion.identity();
     const local = bounds(housing);
-    assert.ok(local.max.y > 9.8 && local.max.y < 10.1, side + ' full-height housing and sight');
+    assert.ok(local.max.y > 10.5 && local.max.y < 10.75, side + ' full-height housing and sight');
     const box = bounds(gun);
-    assert.ok(box.max.y <= 26.2 && Math.max(-box.min.x, box.max.x) <= 36, side + ' turret envelope');
+    assert.ok(box.max.y <= 27.8 && Math.max(-box.min.x, box.max.x) <= 38.1, side + ' turret envelope');
     compare(new Vector3(0, 1, 0).transformDirection(gun.matrixWorld).toArray(),
       out.toArray(), side + ' bearing axis');
     compare(gun.getWorldDirection(new Vector3()).toArray(), [0, 0, 1], side + ' firing axis');
 
+    // Both the turret and the fixed shoulder have forward-looking optics.
+    for (const [group,x,y] of [[gun,-sign*.49,10.03],[armor,-sign*2.01,-5.28]]) {
+      const start = gun.localToWorld(new Vector3(x,y,63));
+      const [lens] = new Raycaster(start,new Vector3(0,0,-1)).intersectObject(group);
+      assert.equal(lens?.object.material.name,'Railgun optics',side + ' ' + group.name);
+    }
     // Probe the two mating surfaces at four points around the race. A gun
     // pivot alone can touch the shoulder while the edge of its base floats.
     for (const [x, z] of [[-4, 0], [4, 0], [0, -4], [0, 4]]) {
@@ -313,50 +404,102 @@ test('six recessed pods on each flank meet the boarding locks normal to the slop
   }
 });
 
-// Batches contain non-indexed triangles. The saddles reach inside each
-// craft's overall bounds, so check the smaller boxes of individual faces.
-function* faceBoxes(group) {
-  const vertex = new Vector3();
-  for (const mesh of group.children) {
-    const p = mesh.geometry.attributes.position;
+// Batches contain non-indexed triangles. Individual face bounds reject
+// most of the ship before the clearance check at the sloping ramp.
+function* faces(node) {
+  if (node.isMesh) {
+    const p = node.geometry.attributes.position;
     for (let i = 0; i < p.count; i += 3) {
-      const box = new Box3();
-      for (let j = i; j < i + 3; j++) {
-        box.expandByPoint(vertex.fromBufferAttribute(p, j).applyMatrix4(mesh.matrixWorld));
-      }
-      yield box;
+      const points = [i, i + 1, i + 2].map(j => new Vector3().fromBufferAttribute(p, j).applyMatrix4(node.matrixWorld));
+      yield { points, box: new Box3().setFromPoints(points) };
     }
   }
+  for (const child of node.children) yield* faces(child);
 }
 
-test('three dropships seal to their cradles and can unberth independently', () => {
+function* faceBoxes(group) {
+  for (const { box } of faces(group)) yield box;
+}
+
+// Separating axes for a triangle swept along -Y against a stationary
+// triangle. Orient each axis toward +Y, so only the moving triangle's
+// lower bound goes to -infinity. Allow contact at the closed ramp.
+function clearsOnRelease(moving, fixed) {
+  const axis = new Vector3(), up = new Vector3(0, 1, 0);
+  const edges = points => points.map((p, i) => p.clone().sub(points[(i + 1) % 3]));
+  const a = edges(moving), b = edges(fixed);
+  function separates(u, v) {
+    axis.crossVectors(u, v);
+    if (axis.lengthSq() < 1e-20) return false;
+    axis.normalize();
+    if (axis.y < 0) axis.negate();
+    const m = moving.map(p => p.dot(axis)), f = fixed.map(p => p.dot(axis));
+    return Math.max(...m) <= Math.min(...f) + 1e-4 ||
+      (axis.y < 1e-12 && Math.max(...f) <= Math.min(...m) + 1e-4);
+  }
+  return separates(a[0], a[1]) || separates(b[0], b[1]) ||
+    [...a, ...b].some(edge => separates(edge, up)) ||
+    a.some(edge => b.some(other => separates(edge, other)));
+}
+
+test('three dropships face their ramps into the carrier and can unberth independently', () => {
   const bay = carrier.getObjectByName('Ventral launch bay');
   assert.equal(layout.dropshipStations.length, 3);
-  assert.equal(layout.dropshipLengthM, 20);
+  assert.deepEqual([layout.dropshipLengthM, layout.dropshipWidthM, layout.dropshipJetOffsetM], [22, 16, 4.06]);
   assert.equal(carrier.children.filter(g => /^Dropship \d+$/.test(g.name)).length, 3);
   layout.dropshipStations.forEach((station, i) => {
     const z = station * hullScale;
     const craft = carrier.getObjectByName('Dropship ' + (i + 1));
-    const [seal] = ray([0, -60, z], [0, 1, 0]).intersectObject(bay);
-    const [hatch] = ray([0, 0, z], [0, -1, 0]).intersectObject(craft);
-    compare(craft.getWorldPosition(new Vector3()).toArray(), [0, seal.point.y, z], craft.name);
+    assert.deepEqual(craft.children.filter(part => !part.isMesh).map(part => part.name).sort(),
+      skiffMechanisms, craft.name + ' independently moving assemblies');
+    const nose = -22.2 * hullScale, stern = nose - layout.dropshipLengthM;
+    compare(craft.getWorldPosition(new Vector3()).toArray(), [0, stern, z], craft.name + ' stern');
     compare(craft.getWorldScale(new Vector3()).toArray(), [1, 1, 1], craft.name + ' scale');
-    assert.ok(hatch.point.distanceTo(seal.point) < 1e-4, craft.name + ' seal');
-    assert.ok(craft.getWorldDirection(new Vector3()).y < -.9999, craft.name);
+    compare(craft.getWorldDirection(new Vector3()).toArray(), [0, 1, 0], craft.name + ' ramp faces inboard');
+    const hinge = craft.localToWorld(new Vector3(0, landingRamp.y, landingRamp.z));
+    compare(hinge.toArray(), [0, nose - 3.05, z - 2.58], craft.name + ' ramp hinge below the flight deck');
+    // The aft light and both departure nozzles must face open space
+    // even before release. Include the guides and neighboring boats.
+    const fromOutside = x => ray([x, -60, z], [0, 1, 0]).intersectObject(carrier)[0];
+    const lamp = fromOutside(0);
+    assert.equal(lamp?.object.material.name, 'Chariot red');
+    compare([lamp.point.y], [stern], craft.name + ' aft signal');
+    for (const side of [-1, 1]) {
+      const x = side * layout.dropshipJetOffsetM;
+      const jet = fromOutside(x);
+      assert.equal(jet?.object.parent.name, craft.name, craft.name + ' unobstructed jet');
+      compare([jet.point.y], [stern + .55], craft.name + ' nozzle throat');
+      // A ray can reach an off-centre throat. Measure both edges of its lip.
+      const lip = [-1, 1].map(d => ray([x + d * .9, stern + .13, z], [-d, 0, 0]).intersectObject(craft)[0]);
+      compare([(lip[0]?.point.x + lip[1]?.point.x) / 2], [x], craft.name + ' jet origin');
+      assert.ok(Math.abs(lip[1].point.x - lip[0].point.x - 1.45) < .05, craft.name + ' jet rim diameter');
+    }
+    // Check the upper and lower ends of both seals. A probe through
+    // the middle of the passage would miss the mating surfaces.
+    for (const x of [-2.15, 2.15]) for (const rise of [.25, 1.3, 2.35]) {
+      const height = hinge.z + rise;
+      const [seal] = ray([x, -60, height], [0, 1, 0]).intersectObject(bay);
+      const [ramp] = ray([x, 0, height], [0, -1, 0]).intersectObject(craft);
+      const slope = 1.62 / 2.61;
+      const contact = hinge.y + rise * slope + .16 * Math.hypot(1, slope);
+      compare([seal?.point.y, ramp?.point.y], [contact, contact], craft.name + ' seal at ' + [x, height]);
+    }
 
     // Sweep all the way out along -Y, allowing contact at the seal.
     const corridor = bounds(craft);
-    compare([corridor.max.y, corridor.min.y], [seal.point.y, seal.point.y - layout.dropshipLengthM],
-      craft.name + ' docking seal to nose');
+    compare([corridor.max.y, corridor.min.y], [nose, stern], craft.name + ' nose to stern');
+    compare([corridor.min.x, corridor.max.x], [-8, 8], craft.name + ' 16 m beam');
+    compare([corridor.max.z - z], [5.05], craft.name + ' stowed roof and shutters');
     corridor.min.y = -Infinity;
     corridor.max.y -= 1e-4;
-    const sweep = [...faceBoxes(craft)];
-    for (const box of sweep) box.min.y = -Infinity;
+    const sweep = [...faces(craft)];
+    for (const { box } of sweep) box.min.y = -Infinity;
     for (const part of carrier.children) {
       if (part === craft || !corridor.intersectsBox(bounds(part))) continue;
-      for (const box of faceBoxes(part)) {
+      for (const { box, points } of faces(part)) {
         if (!corridor.intersectsBox(box)) continue;
-        assert.ok(!sweep.some(face => face.intersectsBox(box)), craft.name + ' hits ' + part.name);
+        const hit = sweep.find(face => face.box.intersectsBox(box) && !clearsOnRelease(face.points, points));
+        assert.ok(!hit, craft.name + ' hits ' + part.name + ' at ' + box.min.toArray());
       }
     }
   });
@@ -364,12 +507,17 @@ test('three dropships seal to their cradles and can unberth independently', () =
 
 test('ventral boarding passages join the scaled berths between the occupied deck slabs', () => {
   const locks = mountedDecks.getObjectByName('Boarding locks');
-  for (const station of layout.dropshipStations) {
+  const pressure = mountedDecks.getObjectByName('Pressure decks and lift');
+  for (const [i, station] of layout.dropshipStations.entries()) {
     const berth = station * hullScale;
     const deck = carrierDecks.find(d => d.stationM <= berth);
+    assert.equal(deck.id, ['D17', 'D13', 'D09'][i]);
+    const entry = deck.stationM + deck.height / 2;
+    const [landing] = ray([0, -13.35, entry], [0, 0, -1]).intersectObject(pressure);
+    compare([landing?.point.z], [entry - 1.58], deck.id + ' landing meets the sleeve floor');
     // Probe just outside the pressure wall and at the opposite end of
     // the sleeve. Each centreline must slope from the deck to the berth.
-    for (const [y, z] of [[-14.9, deck.stationM + deck.height / 2], [1.02 - 20 * hullScale, berth]]) {
+    for (const [y, z] of [[-14.9, entry], [1.02 - 20 * hullScale, berth]]) {
       for (const side of [-1, 1]) {
         const [wall] = ray([0, y, z], [0, 0, side]).intersectObject(locks);
         assert.ok(Math.abs(wall?.distance - 1.58) < .01, 'passage at ' + [y, z]);
@@ -378,18 +526,201 @@ test('ventral boarding passages join the scaled berths between the occupied deck
   }
 });
 
-test('each dropship fits twelve Marines and four Goliaths below four flight stations', () => {
+test('three round openings through the keel and gantry lead to the closed ramps', () => {
+  const armor = carrier.getObjectByName('Armored troop hull');
+  const locks = mountedDecks.getObjectByName('Boarding locks');
+  for (const [i, station] of layout.dropshipStations.entries()) {
+    const z = station * hullScale;
+    const through = (x, offset) => ray([x, -24, z + offset], [0, -1, 0]);
+    // The steel plate surrounds each 1.58 m radius opening on all sides.
+    for (const [x, dz] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+      const inside = through(x * 1.5, dz * 1.5);
+      inside.far = 3.3;
+      assert.equal(inside.intersectObject(carrier).length, 0, 'open sleeve at ' + [x, dz, z]);
+      const [edge] = through(x * 1.7, dz * 1.7).intersectObject(armor);
+      assert.ok(edge && edge.distance < 2.6, 'keel around opening at ' + [x, dz, z]);
+    }
+    // The sleeve turns down towards the skiff. From inside its throat
+    // the first obstruction on either side must be the ramp itself.
+    for (const x of [-.7, .7]) {
+      const [ramp] = through(x, -.85).intersectObjects([carrier, locks]);
+      assert.equal(ramp?.object.parent.name, 'Dropship ' + (i + 1));
+      assert.ok(ramp.point.y < -31 && ramp.point.y > -31.2, 'ramp at ' + [x, z]);
+    }
+  }
+});
+
+test('the Chariot has four clipped corners and a recess in each bank of side armor', () => {
+  const craft = lander();
+  craft.updateMatrixWorld(true);
+  // Bracket the visible outline from overhead at both ends and the
+  // midpoint of each bank, including the diagonals at bow and stern.
+  const outline = [
+    [.2, 5.1], [1.7, 6.55], [3.2, 8], [5.7, 8], [8.2, 8],
+    [8.45, 7.54], [11, 7.54], [13.68, 7.54],
+    [13.96, 8], [16.4, 8], [18.84, 8], [20.32, 6.55], [21.8, 5.1],
+  ];
+  for (const [z, edge] of outline) for (const side of [-1, 1]) {
+    const overhead = x => ray([side * x, 8, z], [0, -1, 0]).intersectObject(craft);
+    assert.ok(overhead(edge - .04).length, 'missing armor at ' + [side * edge, z]);
+    assert.equal(overhead(edge + .04).length, 0, 'overhang at ' + [side * edge, z]);
+  }
+});
+
+test('the tapered flight deck meets a sensor tower raked 70 degrees from the deck', () => {
+  const craft = lander();
+  craft.updateMatrixWorld(true);
+  const [lower, upper] = [1.8, 4.6].map(y => {
+    const [front] = ray([0, y, 24], [0, 0, -1]).intersectObject(craft);
+    assert.equal(front?.object.parent.name, 'Forward sensor housing');
+    return front.point;
+  });
+  const angle = Math.atan2(upper.y - lower.y, lower.z - upper.z);
+  assert.ok(Math.abs(angle * 180 / Math.PI - 70) < .1, 'tower angle');
+  const housing = bounds(craft.getObjectByName('Forward sensor housing'));
+  const spine = bounds(craft.getObjectByName('Flight deck roof'));
+  compare([spine.max.z, housing.min.z], [12.3, 12.3], 'tower step');
+  const height = (x, z) => ray([x, 9, z], [0, -1, 0]).intersectObject(craft)[0]?.point.y;
+  assert.ok(Math.abs(height(0, 6) - 3.99) < .1, 'raised spine over the cockpit');
+  for (const side of [-1, 1]) {
+    compare([height(side * 2.1, 6), height(side * 2.45, 14)], [3.99, 4.83], 'roof edges');
+    assert.ok(height(side * 2.55, 6) < 3.7, 'flight deck bevel');
+    assert.ok(height(side * 2.75, 14) < 4.5, 'tower bevel');
+  }
+});
+
+test('the Chariot sensor tower has an open gun well inside a continuous armored rim', () => {
+  const craft = lander();
+  craft.updateMatrixWorld(true);
+  const tower = craft.getObjectByName('Forward sensor housing');
+  // Inspect the skin without the gun or shutters. The well must extend
+  // all the way to its floor, including the four corners.
+  for (const x of [-1.92, -1.8, 0, 1.8, 1.92]) for (const z of [12.92, 13.08, 15.48, 17.87, 18.03]) {
+    const [hit] = ray([x, 9, z], [0, -1, 0]).intersectObject(tower);
+    const inside = Math.abs(x) < 1.86 && z > 13 && z < 17.95;
+    compare([hit?.point.y], [inside ? 2.14 : 4.83], 'gun well at ' + [x, z]);
+  }
+});
+
+test('the Chariot lowers its PDC into the tower before closing the shutters', () => {
+  const craft = lander(), landing = lander(true);
+  craft.updateMatrixWorld(true);
+  landing.updateMatrixWorld(true);
+  const mount = craft.getObjectByName('Retractable PDC');
+  const gun = mount.getObjectByName('Forward PDC');
+  const ram = mount.getObjectByName('Lift ram');
+  const shutters = ['Port shutter', 'Starboard shutter'].map(name => mount.getObjectByName(name));
+  const stowed = bounds(gun), raised = bounds(landing.getObjectByName('Forward PDC'));
+  compare([bounds(craft).max.y], [5.05], 'closed flight profile');
+  assert.ok(stowed.max.y < 4.83 && stowed.min.y >= 2.14 - 1e-4, 'gun inside the well');
+  assert.ok(raised.max.y > 7.8 && raised.max.y < 8.2, 'gun raised for landing');
+  for (const [i, shutter] of shutters.entries()) {
+    const side = i ? 1 : -1;
+    for (const x of [.2, 1.5]) {
+      const [cover] = ray([side * x, 9, 15.48], [0, -1, 0]).intersectObject(shutter);
+      assert.ok(cover && cover.point.y >= 4.83, shutter.name + ' over the gun well');
+    }
+    // The underside passes about a centimetre above the fixed frame near
+    // the forward hinge. Probe both surfaces independently at full travel.
+    const x = side * 1.715, z = 17.055;
+    const [rim] = ray([x, 6, z], [0, -1, 0]).intersectObject(mount);
+    const [underside] = ray([x, 4, z], [0, 1, 0]).intersectObject(landing.getObjectByName(shutter.name));
+    assert.ok(underside?.point.y > rim?.point.y, shutter.name + ' clears its frame');
+  }
+  // Exercise the same assembly in both directions. Compare the endpoints
+  // against the independent flight and landing configurations.
+  for (let step = 0; step <= 40; step++) {
+    const progress = Math.min(step, 40 - step) / 20;
+    setSkiffPDC(craft, progress);
+    craft.updateMatrixWorld(true);
+    const box = bounds(gun), lift = bounds(ram);
+    // The octagonal frame narrows the rectangular opening at the roof.
+    const x = Math.max(-box.min.x, box.max.x);
+    const z = Math.max(15.475 - box.min.z, box.max.z - 15.475);
+    assert.ok(x < 1.66 && z < 2.16 && x + z < 3.28, 'inside the frame at ' + progress);
+    assert.ok(Math.abs(lift.min.y - 2.14) < 1e-4, 'lift anchored to well floor at ' + progress);
+    assert.ok(lift.intersectsBox(box) && lift.max.y - box.min.y < .02, 'gun rests on lift at ' + progress);
+    for (const [i, shutter] of shutters.entries()) {
+      const panel = bounds(shutter);
+      assert.ok(!panel.intersectsBox(box), shutter.name + ' clears gun at ' + progress);
+      if (box.max.y > stowed.max.y + 1e-4) {
+        assert.ok(i ? panel.min.x > 1.65 : panel.max.x < -1.65, shutter.name + ' open before lift');
+      }
+      if (progress === 0) assert.ok(panel.max.y < 5.1, shutter.name + ' returns flush');
+    }
+    if (progress === 0 || progress === 1) {
+      const target = progress ? raised : stowed;
+      compare(box.min.toArray(), target.min.toArray(), 'gun base at ' + progress);
+      compare(box.max.toArray(), target.max.toArray(), 'gun top at ' + progress);
+    }
+  }
+});
+
+test('a six-barrel Chariot PDC sits between single-barrel bow guns', () => {
+  const craft = lander(true);
+  craft.updateMatrixWorld(true);
+  const housing = bounds(craft.getObjectByName('Forward sensor housing'));
+  assert.equal(craft.getObjectByName('Aft PDC'), undefined);
+  // The six 40 mm bores and their rims share one casting. Probe the
+  // actual muzzle plane perpendicular to the elevated Hyperion barrels.
+  const pitch = 12 * Math.PI / 180;
+  const axis = new Vector3(0, Math.sin(pitch), Math.cos(pitch));
+  const muzzle = new Vector3(0, 7.03, 15.2).addScaledVector(axis, 2.04);
+  for (let i = 0; i < 6; i++) {
+    const radial = new Vector3(0, axis.z, -axis.y).applyAxisAngle(axis, i * Math.PI / 3);
+    for (const offset of [-.05, -.03, -.014, 0, .014, .03, .05]) {
+      const from = muzzle.clone().addScaledVector(radial, .119 + offset).addScaledVector(axis, 8);
+      const [hit] = new Raycaster(from, axis.clone().negate()).intersectObject(craft);
+      const label = 'PDC barrel ' + (i + 1) + ' at radial offset ' + offset;
+      if (Math.abs(offset) > .045) assert.ok(!hit || hit.distance > 8.01, label);
+      else compare([hit?.distance], [Math.abs(offset) < .02 ? 8.09 : 8], label);
+    }
+  }
+  for (const name of ['Port remote gun', 'Starboard remote gun']) {
+    const gun = craft.getObjectByName(name);
+    const box = bounds(gun);
+    const tips = [];
+    gun.traverse(part => {
+      if (part.isMesh && Math.abs(bounds(part).max.z - box.max.z) < 1e-4) tips.push(part);
+    });
+    assert.equal(tips.length, 1, name + ' barrel tip');
+    const { x, y } = bounds(tips[0]).getCenter(new Vector3());
+    const [first] = ray([x, y, 24], [0, 0, -1]).intersectObject(craft);
+    assert.ok(first?.object === tips[0], name + ' clear line of fire');
+    assert.ok(box.max.y < housing.max.y && box.max.y > 3.7, name + ' above the foredeck');
+    assert.ok(box.max.z > 21.8 && box.max.z <= 22, name + ' at the bow');
+    assert.ok(name.startsWith('Port') ? box.max.x < 0 : box.min.x > 0);
+  }
+});
+
+test('each dropship fits twelve Marines and four Goliaths below a side-by-side pilot pair', () => {
   const craft = lander();
   dropshipInterior(craft);
   craft.updateMatrixWorld(true);
   const seats = craft.children.filter(g => g.name.startsWith('Marine seat '));
   const clamps = craft.children.filter(g => g.name === 'Goliath clamp');
   const crew = craft.children.filter(g => g.name === 'Flight station');
-  assert.deepEqual([layout.dropshipSeats, layout.dropshipClamps, layout.dropshipCrew], [12, 4, 4]);
+  assert.deepEqual([layout.dropshipSeats, layout.dropshipClamps, layout.dropshipCrew], [12, 4, 2]);
   assert.deepEqual([seats.length, clamps.length, crew.length],
     [layout.dropshipSeats, layout.dropshipClamps, layout.dropshipCrew]);
   assert.equal(clamps.length * layout.dropshipStations.length, layout.forceRecon);
   assert.equal(seats.filter(g => g.getObjectByName('Folded pan')).length, 2);
+  for (const side of [-1, 1]) {
+    const pilot = crew.find(g => Math.sign(g.position.x) === side);
+    assert.ok(pilot, 'pilot on side ' + side);
+    compare(pilot.getWorldPosition(new Vector3()).toArray(), [side * 1.03, .25, 7.375], 'pilot station');
+    compare(pilot.getWorldDirection(new Vector3()).toArray(), [0, 0, 1], 'pilot faces forward');
+    const display = pilot.getObjectByName('Flight instruments');
+    assert.ok(display && bounds(display).min.z > bounds(pilot.getObjectByName('Seat pan')).max.z,
+      'instruments ahead of the pilot');
+    const row = [...seats, ...clamps].filter(g => Math.sign(g.position.x) === side);
+    row.sort((a,b) => a.position.z - b.position.z);
+    assert.equal(row.length, 8);
+    assert.equal(row.filter(g => g.name === 'Goliath clamp').length, 2);
+    for (const [i, place] of row.entries()) {
+      if (i) assert.ok(bounds(row[i-1]).max.z <= bounds(place).min.z, 'separate mounting frames');
+    }
+  }
   const places = [];
   for (const seat of [...seats, ...crew]) {
     assert.ok(seat.getObjectByName('Harness frame'), seat.name);
@@ -405,10 +736,15 @@ test('each dropship fits twelve Marines and four Goliaths below four flight stat
   for (const [i, box] of places.entries()) {
     assert.ok(!places.slice(0, i).some(other => other.intersectsBox(box)), 'separate seats and suits');
   }
-  const cabin = new Box3(new Vector3(-2.25, -2.58, 4.6), new Vector3(2.25, .03, 13.7));
+  const cabin = new Box3(new Vector3(-2.25, -2.58, 4.6), new Vector3(2.25, .03, 14.56));
   const cockpit = new Box3(new Vector3(-2.15, .25, 2.8), new Vector3(2.15, 2.65, 8.72));
   for (const g of [...seats, ...clamps]) assert.ok(cabin.containsBox(bounds(g)), g.name);
   for (const g of crew) assert.ok(cockpit.containsBox(bounds(g)), g.name);
+  for (const x of [-.35, .35]) for (const y of [.3, 1.2, 2.1]) {
+    const aisle = ray([x, y, 4.83], [0, 0, 1]);
+    aisle.far = cockpit.max.z - aisle.ray.origin.z - .01;
+    assert.equal(aisle.intersectObject(craft).length, 0, 'ladder to pilots at ' + [x, y]);
+  }
 });
 
 test('the docked cutaway keeps all suits in the D13 shop until the deployment view', () => {
@@ -427,14 +763,42 @@ test('deploying the landing gear and ramp clears the jets and opens the forward 
     craft.updateMatrixWorld(true);
     for (const side of [-1, 1]) for (const [jet, station, skid] of landingStations) {
       const beneath = x => ray([side * x, -6, station], [0, 1, 0]).intersectObject(craft)[0]?.point.y;
-      compare([beneath(skid), beneath(jet - .7), beneath(jet + .7)],
+      compare([beneath(skid), beneath(jet - .4), beneath(jet + .4)],
         [open ? -4.94 : -3.78, -3.61, -3.61], 'pad and nozzle at ' + [side, station]);
+      for (const offset of [-.7, .7]) {
+        assert.ok(beneath(jet + offset) > -3.61, 'outside the lift jet at ' + [side, station, offset]);
+      }
     }
+    // Both bulkheads close independently of the ramp. Probe beyond the
+    // shoulders of two Goliaths walking side by side in the vestibule.
+    for (const x of [-1.46, -.42, 0, .42, 1.46]) for (const height of [.05, 1.7, 2.395]) {
+      const probe = ray([x, y + height, 14.55], [0, 0, 1]);
+      probe.far = 4.3;
+      const hits = probe.intersectObject(craft);
+      if (open) assert.equal(hits.length, 0, 'open pressure doors at ' + [x, height]);
+      else {
+        for (const centre of [14.75,18.65]) {
+          assert.ok(hits.some(h => Math.abs(h.point.z - centre) < .2), 'sealed door at ' + [x, height, centre]);
+        }
+      }
+    }
+    // The clear opening is bounded by actual jambs and lintels in both
+    // states. Removing a bulkhead wholesale must not count as opening it.
+    for (const [x, height] of [[-1.49, 1], [1.49, 1], [0, 2.44]]) {
+      const frames = ray([x, y + height, 14.55], [0, 0, 1]).intersectObject(craft);
+      for (const centre of [14.75, 18.65]) {
+        assert.ok(frames.some(hit => hit.object.parent.name === 'Pressure door' &&
+          Math.abs(hit.point.z - centre) < .2), 'door frame at ' + [x, height, centre]);
+      }
+    }
+    const aisle = ray([0, y + 2.24, 4.8], [0, 0, 1]);
+    aisle.far = 9.75;
+    assert.equal(aisle.intersectObject(craft).length, 0, 'Goliath clears overhead monitor');
     for (const x of [-.95, .95]) {
       for (const height of [.13, 2.24]) {
         const hits = ray([x, y + height, 4.8], [0, 0, 1]).intersectObject(craft);
         if (open) assert.equal(hits.length, 0, 'clear of seats, clamps and doors');
-        else compare(hits.slice(0, 2).map(hit => hit.point.z), [13.77, 16.57], 'both airlock doors');
+        else compare(hits.slice(0, 2).map(hit => hit.point.z), [14.67, 18.57], 'both airlock doors');
       }
       if (!open) continue;
       for (const t of [.1, .5, .9]) {
@@ -442,6 +806,42 @@ test('deploying the landing gear and ramp clears the jets and opens the forward 
         assert.ok(Math.abs(tread?.point.y - (y - t * drop)) < .04, 'ramp surface');
       }
     }
+  }
+});
+
+test('the landing party fits the open airlock and plants all six boots on the ramp', () => {
+  const craft = lander(true), party = landingCrew();
+  dropshipInterior(craft, true);
+  craft.updateMatrixWorld(true);
+  party.updateMatrixWorld(true);
+  const { y, z, run, drop, tread } = landingRamp;
+  const armor = bounds(party.getObjectByName('Airlock Goliath'));
+  const opening = new Box3(new Vector3(-1.46, y, 14.9), new Vector3(1.46, y + 2.395, z));
+  assert.ok(opening.containsBox(armor), 'the fourth suit stands in the lock');
+  const racks = craft.children.filter(g => g.name === 'Goliath clamp');
+  assert.equal(racks.filter(g => g.getObjectByName('Goliath')).length, 3);
+
+  const boots = party.getObjectsByProperty('name', 'Ramp boot');
+  assert.equal(boots.length, 6);
+  const normal = new Vector3(0, run, drop).normalize();
+  const hinge = new Vector3(0, y, z);
+  for (const boot of boots) {
+    const box = bounds(boot);
+    assert.ok(box.min.z >= z && box.max.z <= z + run, 'boot on ramp');
+    assert.ok(box.min.x > -2 && box.max.x < 2, 'boot inside side rails');
+    // A trailing boot can pivot on its toe. Check the lowest point in
+    // ramp-normal coordinates, rather than using its vertical bounds.
+    let sole = Infinity;
+    const point = new Vector3();
+    boot.traverse(mesh => {
+      if (!mesh.isMesh) return;
+      const vertices = mesh.geometry.attributes.position;
+      for (let i = 0; i < vertices.count; i++) {
+        point.fromBufferAttribute(vertices,i).applyMatrix4(mesh.matrixWorld);
+        sole = Math.min(sole,point.sub(hinge).dot(normal));
+      }
+    });
+    compare([sole], [tread], 'sole meets tread tops');
   }
 });
 
@@ -498,12 +898,13 @@ test('the crew and marines have dedicated berths, washrooms and enough dining pl
     }
   }
   assert.deepEqual([layout.crew, layout.marines, layout.forceRecon], [430, 120, 12]);
+  assert.equal(layout.marines - layout.forceRecon, 108, 'regular Marines');
   assert.equal(crewBerths - layout.crew, 26, 'spare crew berths');
-  assert.equal(marineBerths - layout.marines - layout.forceRecon, 12, 'spare marine berths');
-  const seats = count(142, .72, .44, .095);
+  assert.equal(marineBerths - layout.marines, 24, 'spare marine berths');
+  const seats = count(layout.messDeck, .72, .44, .095);
   assert.equal(seats, 240, 'places per sitting');
-  assert.equal(Math.ceil((layout.crew + layout.marines + layout.forceRecon) / seats), 3, 'mess sittings');
-  assert.equal(count(138, 2.19, 1.04, .16), 16, 'ward mattresses');
+  assert.equal(Math.ceil((layout.crew + layout.marines) / seats), 3, 'mess sittings');
+  assert.equal(count(layout.infirmaryDeck, 2.19, 1.04, .16), 16, 'ward mattresses');
 });
 
 test('each Marine room has four crash bunks with shoulder and lap belts on the mattress', () => {
@@ -559,6 +960,38 @@ test('D13 alone has two facing rows of six Goliath suits with a clear service ai
 test('all occupied deck fittings clear the lift, sloping shoulders and overhead slabs', () => {
   assert.deepEqual(misplaced, []);
   assert.deepEqual(occupied, new Set(carrierDecks.map(d => d.id)));
+});
+
+test('D09 holds one compact armored bridge with clear side passages and a split flight watch', () => {
+  const room = mountedDecks.getObjectByName('D09');
+  const { stationM:z, height } = carrierDecks[8];
+  assert.deepEqual([z,height], [158,7]);
+  const box = bounds(room);
+  assert.ok(box.min.x >= -4.65 && box.max.x <= 4.65 && box.min.y >= 2.4 && box.max.y <= 13.6);
+  for (const side of [-1,1]) {
+    for (const y of [5.5,6.2,6.9]) for (const h of [.15,1,2.2]) {
+      const passage = ray([side*2.4,y,z+h],[side,0,0]);
+      passage.far = 2.6;
+      assert.equal(passage.intersectObject(room).length,0,'open hatch at '+[side,y,h]);
+    }
+  }
+  const clear = (eye, screen) => {
+    const target = new Vector3(screen.x,screen.y,z+screen.z).sub(eye);
+    const sight = new Raycaster(eye,target.clone().normalize(),0,target.length());
+    assert.equal(sight.intersectObject(room).length,0,screen.role + ' ' + screen.kind);
+  };
+  assert.equal(capsuleSeats.length,6);
+  assert.equal(capsuleSeats.filter(s => s.z === 2.65).length,2);
+  for (const seat of capsuleSeats) {
+    const eye = new Vector3(seat.x,seat.y,z+seat.z+1.49);
+    eye.addScaledVector(new Vector3(-Math.sin(seat.yaw),Math.cos(seat.yaw),0),-.08);
+    const displays = capsuleScreens.filter(p => p.role === seat.role);
+    assert.equal(displays.length,2);
+    for (const screen of displays) clear(eye,screen);
+  }
+  const plots = capsuleScreens.filter(p => p.kind === 'plot');
+  assert.equal(plots.length,1);
+  clear(new Vector3(0,10,z+2.65+1.65),plots[0]);
 });
 
 test('D19 cargo stacks leave both crane aisles clear and the cold stores separate', () => {
@@ -640,7 +1073,7 @@ test('four insulated reactor fuel tanks stay separate from the CO₂ plant and l
 
 test('both life support lines reach high and low vents on each of the 20 decks', () => {
   const hull = decks.getObjectByName('Pressure decks and lift');
-  const plant = decks.getObjectByName('Dorsal services and air treatment');
+  const plant = decks.getObjectByName('Ventilation risers');
   for (const side of [-1,1]) for (const [x, height] of [[4.6,3.11], [6.2,.55]]) {
     for (const d of carrierDecks) {
       const sight = ray([x*side,14,d.z+height],[0,1,0]);
@@ -654,24 +1087,31 @@ test('both life support lines reach high and low vents on each of the 20 decks',
 
 test('deck plans hide other fittings and restore every floor for cutaways', () => {
   const directory = new Map(carrierDecks.map(deck => [deck.id, deck.name]));
-  assert.equal(directory.get('D01'), 'Flight deck');
-  assert.equal(directory.get('D02'), 'Bridge / CIC');
+  assert.equal(directory.get('D01'), 'Avionics');
+  assert.equal(directory.get('D02'), 'Briefing');
+  assert.equal(directory.get('D09'), 'Bridge / CIC');
   assert.equal(directory.get('D11'), 'Marine quarters');
   assert.equal(directory.get('D12'), 'Marine quarters');
   assert.equal(directory.get('D13'), 'Force Recon');
   const assembly = new Group();
   const section = deckSection(decks,assembly);
+  const canopy = decks.getObjectByName('D09').getObjectByName('CIC overhead armor');
   const rooms = decks.children.filter(group => group.userData.fittings);
   const visible = () => rooms.filter(g => g.visible)
     .flatMap(group => group.children.filter(f => f.visible).map(f => f.userData.deck));
   section.show(false);
   for (const deck of carrierDecks) {
     section.highlight(deck);
-    assert.deepEqual(visible(),[deck.id]);
+    assert.deepEqual(visible(), deck.id === 'D09' ? ['D09','D09','D09'] : [deck.id]);
+    if (deck.id === 'D09') assert.equal(canopy.visible,false);
   }
+  section.highlight(carrierDecks[8],true);
+  assert.equal(canopy.visible,true,'armored roof in crew view');
+  section.highlight(carrierDecks[8]);
   section.show(true);
   section.highlight(carrierDecks[3]);
   assert.equal(new Set(visible()).size,20);
+  assert.equal(canopy.visible,true,'armored roof in stack');
   section.hide();
   assert.equal(new Set(visible()).size,20);
   section.dispose();

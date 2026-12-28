@@ -1,7 +1,7 @@
 import { Group } from 'three';
 import { block, drum, loft } from '../battlecruiser-precursor/forms.mjs';
 import { flankTilt, flankPoint, keel } from './section.mjs';
-import { placeBearing } from './shoulders.mjs';
+import { aperture, placeBearing } from './shoulders.mjs';
 import { crownHeight } from './spine.mjs';
 
 const sides = [-1, 1];
@@ -16,6 +16,34 @@ function assembly(ship, name) {
 // All mounts use local +Y for the deck normal and +Z toward the bow.
 function race(mount, finish, y, radius, height, top = radius) {
   drum(mount, finish, 0, y, 0, radius, height, 24, top).rotation.x = -Math.PI / 2;
+}
+
+function gunSight(gun, side) {
+  // Level the mounting pad over the taper ahead of the cooling fins.
+  loft(gun, 'steel', [
+    [1.54, 0, 8.87, 1.43, .43, .22], [3, 0, 8.7, 1.89, .6, .31],
+    [5.95, 0, 8.19, 1.89, 1.11, .36], [6.57, 0, 8.12, 1.35, .59, .27],
+  ]);
+  const head = new Group();
+  head.position.set(0, 9.3, 4.48);
+  gun.add(head);
+  race(head, 'black', .06, 1.39, .21);
+  race(head, 'edge', .18, 1.31, .09);
+  // The horizontal trunnions straddle a pair of separately hooded optics.
+  loft(head, 'plate', [
+    [-1.36, 0, .65, .99, .43, .24], [-.91, 0, .73, 1.43, .62, .31],
+    [1.18, 0, .73, 1.43, .62, .31], [1.42, 0, .73, 1.3, .58, .25],
+  ]);
+  for (const s of sides) {
+    block(head, 'slate', s * 1.47, .3, 0, .24, .67, .88);
+    drum(head, 'black', s * 1.46, .63, 0, .47, .28, 12).rotation.y = Math.PI / 2;
+    drum(head, 'steel', s * 1.62, .63, 0, .33, .14, 12).rotation.y = Math.PI / 2;
+    block(head, 'oxide', s * 1.69, .63, 0, .06, .11, .46);
+  }
+  block(head, 'black', 0, .73, 1.43, 2.28, 1.05, .13);
+  aperture(head, -side * .49, .73, 1.48, .54);
+  aperture(head, side * .58, .85, 1.48, .36);
+  block(head, 'hot', side * .58, .37, 1.51, .48, .11, .07);
 }
 
 function railgun(gun, side) {
@@ -56,10 +84,7 @@ function railgun(gun, side) {
       [7.35, s * 3.08, 5.18, .45, 1.14, .3],
     ]);
   }
-  loft(gun, 'steel', [[.95, 0, 8.92, 1.24, .45, .28], [3, 0, 9.14, 1.44, .85, .34], [5.7, 0, 8.9, 1.44, .85, .34]]);
-  block(gun, 'black', 0, 8.95, 5.74, 2.44, .92, .18);
-  block(gun, 'lamp', -.37, 8.95, 5.86, 1.09, .22, .1);
-  block(gun, 'hot', .69, 8.95, 5.86, .33, .22, .1);
+  gunSight(gun, side);
 
   // Open the channel all the way back to the dark face of the mantlet.
   loft(gun, 'black', [[6.98, 0, 5.85, 2.16, 1.95, .6], [8.2, 0, 5.85, 1.8, 1.8, .6]]);
@@ -74,27 +99,32 @@ function railgun(gun, side) {
   }
 }
 
-export function pointDefense() {
+export function pointDefense({ dorsal = false } = {}) {
   const gun = new Group();
-  race(gun, 'steel', .03, 1.67, .52, 1.49);
+  // The spine mounts use a narrower foot and a longer barrel cluster.
+  const extension = dorsal ? .35 : 0;
+  const trim = dorsal ? 'edge' : 'steel';
+  race(gun, 'steel', .03, dorsal ? 1.5 : 1.67, .52, dorsal ? 1.38 : 1.49);
   race(gun, 'black', .44, 1.23, .4);
   loft(gun, 'slate', [
     [-1.47, 0, 1.28, .82, .57, .25], [-.85, 0, 1.42, 1.25, .94, .31],
     [.48, 0, 1.42, 1.25, .94, .31], [1.14, 0, 1.46, .79, .69, .19],
   ]);
   for (const s of sides) {
-    drum(gun, 'steel', s * 1.25, 1.42, -.16, .54, .4, 12).rotation.y = Math.PI / 2;
+    drum(gun, trim, s * 1.25, 1.42, -.16, .54, .4, 12).rotation.y = Math.PI / 2;
     drum(gun, 'black', s * 1.46, 1.42, -.16, .31, .08, 10).rotation.y = Math.PI / 2;
+    if (dorsal) block(gun, 'edge', s * .54, 2.4, .15, .16, .24, .91);
   }
   block(gun, 'black', 0, 2.43, .15, .92, .42, .91);
   block(gun, 'lamp', 0, 2.43, .61, .45, .1, .05);
   drum(gun, 'black', 0, 1.48, 1.26, .59, .67, 12);
   for (let i = 0; i < 6; i++) {
-    const a = i * Math.PI / 3;
-    drum(gun, 'steel', .32 * Math.cos(a), 1.48 + .32 * Math.sin(a), 2.46, .117, 1.81, 8);
+    const a = i * Math.PI / 3, x = .32 * Math.cos(a), y = 1.48 + .32 * Math.sin(a);
+    drum(gun, trim, x, y, 2.46 + extension / 2, .117, 1.81 + extension, 8);
+    if (dorsal) drum(gun, 'black', x, y, 3.36 + extension, .074, .022, 8);
   }
   drum(gun, 'oxide', 0, 1.48, 1.72, .5, .17, 12);
-  drum(gun, 'black', 0, 1.48, 3.05, .48, .28, 12);
+  drum(gun, 'black', 0, 1.48, 3.05 + extension, .48, .28, 12);
   return gun;
 }
 
@@ -132,7 +162,7 @@ function flankPair(side) {
 
 // Keep the mount coordinates available to the inspector after batching.
 export const pdcPairs = {
-  Dorsal: {angle: 0, positions: [[0, crownHeight, 162], [0, crownHeight, 172]]},
+  Dorsal: {angle: 0, positions: [[0, crownHeight, 162.45], [0, crownHeight, 173.15]]},
   Ventral: {angle: Math.PI, positions: [[-15, keel.y, 164], [15, keel.y, 164]]},
   Port: flankPair(-1),
   Starboard: flankPair(1),
@@ -140,17 +170,17 @@ export const pdcPairs = {
 
 export function addBattery(ship) {
   const pd = pointDefense();
-  function pair(name) {
+  function pair(name, mount = pd) {
     const {angle, positions} = pdcPairs[name];
     const bank = assembly(ship, name + ' PDCs');
     for (const position of positions) {
-      const gun = pd.clone();
+      const gun = mount.clone();
       gun.position.set(...position);
       gun.rotation.z = angle;
       bank.add(gun);
     }
   }
-  pair('Dorsal');
+  pair('Dorsal', pointDefense({ dorsal: true }));
   pair('Ventral');
   for (const s of sides) {
     const name = s < 0 ? 'Port' : 'Starboard';

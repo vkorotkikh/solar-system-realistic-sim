@@ -143,6 +143,7 @@ function boot(g,side,z,roll) {
   const clearance = landingRamp.tread + .112*Math.cos(roll) + .212*Math.sin(roll);
   const h = clearance/Math.cos(slope)-z*Math.tan(slope);
   const ankle = joint(g,side*.106,h,z,pitch);
+  ankle.name = 'Ramp boot';
   shell(ankle,'black',[-.112,.082,.156,.032,.056],[-.068,.086,.156,.034,.056]);
   shell(ankle,graphite,[-.068,.081,.151,.037,.056],[-.011,.078,.139,.037,.049],
     [.064,.068,.079,.029]);
@@ -211,6 +212,7 @@ export function landingCrew() {
     lead:-1,stride:.118,trail:.244,roll:.08,lean:.081,turn:.16,swing:.31,bend:1.31,crouch:.027,
   });
   const recon = joint(crew,-.36,landingRamp.y,landingRamp.z-.36,-Math.PI/2);
+  recon.name = 'Airlock Goliath';
   poweredSuit(recon,0,0,0,.14);
   return crew;
 }

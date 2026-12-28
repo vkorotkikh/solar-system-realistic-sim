@@ -33,20 +33,20 @@ export function carrierJets(): SteeringBank[] {
     }
   }
 
-  // Each nacelle has two tangential outlets. Bias the dorsal/ventral pair
-  // to match the offset of the bow exhaust line and avoid rolling in yaw.
-  const jacketScale = layout.driveCaseRadiusM / aftJet.axis;
+  // Each transverse triple is centred on the drive axis. Bias the
+  // dorsal/ventral pair to cancel the bow's roll moment during yaw.
+  const lip = layout.driveCaseRadiusM + aftJet.lip;
   for (const [x, y] of layout.nozzles) {
-    const r = Math.hypot(x, y), arm = r + layout.driveCaseRadiusM;
+    const r = Math.hypot(x, y);
     for (const sign of [-1, 1]) {
       const dx = -sign * y / r, dy = sign * x / r;
       banks.push({
-        ports: aftJet.stations.map(z => port(
-          arm * x / r + dx * aftJet.lip * jacketScale, arm * y / r + dy * aftJet.lip * jacketScale, z,
+        ports: aftJet.offsets.map(offset => port(
+          x + offset * x / r + dx * lip, y + offset * y / r + dy * lip, aftJet.station,
         )),
         direction: [dx, dy],
-        radius: aftJet.radius * jacketScale * hullScale,
-        mix: [-.5 * dy, .5 * dx * (1 - y / r * yawOffset / arm), -.5 * sign],
+        radius: aftJet.radius * hullScale,
+        mix: [-.5 * dy, .5 * dx * (1 - y / r * yawOffset / r), -.5 * sign],
       });
     }
   }

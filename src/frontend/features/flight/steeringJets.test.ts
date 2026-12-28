@@ -6,6 +6,7 @@ import { expect, it } from 'vitest';
 import { carrierJets } from './carrierJets';
 import { rigHullEffects } from './hullEffects';
 import { MarsFlight } from './marsFlight';
+import { jetDiameters, jetSpread } from './rcsPhysics';
 import { arsia, ascraeus, kite, pavonis, scirocco } from './vehicles';
 
 it('matches all 36 Scirocco steering exhausts to their exported aperture centres and radii', async () => {
@@ -15,18 +16,50 @@ it('matches all 36 Scirocco steering exhausts to their exported aperture centres
   scene.updateMatrixWorld(true);
   const banks = carrierJets();
   expect(banks).toHaveLength(12);
+  // Each drive carries a transverse row on each side. Look up both
+  // tangents independently of the exhaust layout used by the renderer.
+  for (const [x, y] of scirocco.nozzles) {
+    const radial = new Vector3(x,y,0).normalize();
+    for (const sign of [-1, 1]) {
+      const tangent = new Vector3(-sign * radial.y, sign * radial.x, 0);
+      const centre = new Vector3(x,y,10.6).addScaledVector(tangent, 12.773);
+      const row = banks.find(b => centre.distanceTo(new Vector3(...b.ports[1])) < 1e-5);
+      expect(row).toBeDefined();
+      expect(new Vector3(...row!.direction, 0).dot(tangent)).toBeCloseTo(1);
+      row!.ports.forEach((port, i) => {
+        const target = centre.clone().addScaledVector(radial, (i - 1) * 1.9875);
+        expect(new Vector3(...port).distanceTo(target)).toBeLessThan(1e-5);
+      });
+    }
+  }
   for (const { ports, direction: [x,y], radius } of banks) {
     const outward = new Vector3(x,y,0);
     const across = new Vector3(-y,x,0);
     expect(ports).toHaveLength(3);
     for (const port of ports) {
-      // The dark cap projects slightly beyond the metal surround. Sample
-      // across the local flat, where the aft drive jacket sets the radius.
       const probe = (fraction: number) => {
         const start = new Vector3(...port).addScaledVector(outward, .1).addScaledVector(across, fraction * radius);
-        const [hit] = new Raycaster(start, outward.clone().negate(), 0, .3).intersectObject(scene);
+        const [hit] = new Raycaster(start, outward.clone().negate(), 0, .5).intersectObject(scene);
         return hit?.distance;
       };
+      if (port[2] < scirocco.lengthM / 2) {
+        // Recessed throat, flaring wall, then the octagonal sleeve.
+        expect(probe(0)).toBeCloseTo(.35175, 4);
+        for (const side of [-1, 1]) {
+          expect(probe(side * .95)).toBeCloseTo(.1312, 4);
+          expect(probe(side * 1.05)).toBeCloseTo(.1, 4);
+        }
+        // Probe the plume perimeter out to its rendered length. The
+        // diagonal thrust frame spans the gap between adjacent drives.
+        for (let i = 0; i < 8; i++) {
+          const edge = across.clone().applyAxisAngle(outward, i * Math.PI / 4);
+          const start = new Vector3(...port).addScaledVector(outward, .001).addScaledVector(edge, radius);
+          const direction = outward.clone().addScaledVector(edge, jetSpread).normalize();
+          expect(new Raycaster(start, direction, 0, 2 * radius * jetDiameters).intersectObject(scene)).toHaveLength(0);
+        }
+        continue;
+      }
+      // Bow caps stand just proud of their surrounds.
       expect(probe(0)).toBeCloseTo(.1, 4);
       expect(probe(-.95)).toBeCloseTo(.1, 4);
       expect(probe(.95)).toBeCloseTo(.1, 4);

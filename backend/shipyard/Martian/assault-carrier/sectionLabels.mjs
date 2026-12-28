@@ -1,34 +1,39 @@
 import { Vector3 } from 'three';
 import { carrierDecks } from './deckTour.mjs';
+import { landingRamp } from './dropshipHull.mjs';
 import { hullScale } from './scale.mjs';
 import layout from './layout.json' with { type:'json' };
 
-const station = index => {
+const station = (index, height) => {
   const deck = carrierDecks[index-1];
-  return deck.stationM + deck.height/2;
+  return deck.stationM + (height ?? deck.height/2);
 };
-// Labels follow points on the actual cut plane. Separate the two sides of
-// the pressure block so the adjacent command decks can be read individually.
+const tankCenter = layout.tankAftM + layout.tankLengthM/2;
+// Keep each row in stern-to-bow order. D09 straddles the lift, with
+// command above and the Marine preparation area below it in this view.
 const sections = {
   section: [
     [
       ['Main drives',18*hullScale,18*hullScale,'propulsion'],
-      ['CO₂ tanks',70*hullScale,10,'section/tanks'],
-      ['Marine quarters',station(11),11,'plan/D11'],
-      ['Flight deck',station(1),9,'plan/D01'],
+      ['CO₂ propellant',tankCenter*hullScale,8*hullScale,'section/tanks','#83d3ff'],
+      ['Bridge / CIC',station(9),8,'plan/D09'],
+      ['Air filtration',station(8,1.57),9.85,'section/filters','#77e8b4'],
+      ['Avionics',station(1),7.2,'plan/D01'],
       ['Launch cells',180*hullScale,10,'cells'],
     ], [
       ['Fusion reactor',30*hullScale,0,'reactor'],
       ['Engineering',station(20),-8,'plan/D20'],
       ['Chariot bay',layout.dropshipStations[1]*hullScale,-39,'boat'],
-      ['Bridge / CIC',station(2),-7,'plan/D02'],
+      ['Marine quarters',station(11),-11,'plan/D11'],
+      ['Marine prep',station(9),-10,'section/prep'],
     ],
   ],
   boat: [
     [
-      ['Pressure hatch',4.24,.16],['Flight deck',7.49,1.55],['Armor clamps',12.75,-.36],['Airlock',15.3,-1.15],
+      ['Pressure hatch',4.24,.16],['Flight deck',7.49,1.55],['Armor clamps',13.67,-.36],['Airlock',16.7,-1.27],
     ], [
-      ['Ladder',4.24,-1.6],['Folding seats',7.1,-1.85],['Forward ramp',18.6,-3.9],
+      ['Ladder',3.94,-1.5],['Folding seats',8.38,-1.85],
+      ['Forward ramp',landingRamp.z+landingRamp.run/2,landingRamp.y-landingRamp.drop/2],
     ],
   ],
 };
@@ -42,11 +47,15 @@ export function sectionLabels(container) {
     container.replaceChildren();
     labels = [];
     if (!mode) return;
-    sections[mode].forEach((row,side) => row.forEach(([title,z,y,link],i) => {
+    sections[mode].forEach((row,side) => row.forEach(([title,z,y,link,color],i) => {
       const node = document.createElement(link ? 'a' : 'span');
       if (link) node.href = '#' + link;
       node.textContent = title;
       const leader = document.createElement('i');
+      if (color) {
+        node.style.setProperty('--key',color);
+        leader.style.setProperty('--key',color);
+      }
       container.append(node,leader);
       labels.push({node,leader,y,z,side,fraction:(i+.5)/row.length});
     }));

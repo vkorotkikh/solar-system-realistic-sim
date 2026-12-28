@@ -1,34 +1,44 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { scirocco } from '../vehicles';
 import { boardingDeck, carrierDecks, carrierInterior, walkStations } from './carrierDeck';
+import { cabinLoads } from './carrierMarkings';
 
-const { enter, flightScreens, bridgeScreens } = carrierInterior();
+const { enter, flightScreens } = carrierInterior();
 const coast = () => new Vector3();
 
 describe('Scirocco boarding', () => {
   it('uses the shipyard deck numbers and sends invalid requests to the bridge', () => {
     expect(carrierDecks).toHaveLength(20);
-    expect(boardingDeck(1).name).toBe('Flight deck');
-    expect(boardingDeck(2).name).toBe('Bridge / CIC');
+    expect(boardingDeck(1).name).toBe('Avionics');
+    expect(boardingDeck(2).name).toBe('Briefing');
+    expect(boardingDeck(9).name).toBe('Bridge / CIC');
     expect(boardingDeck(3).name).toBe('Crew quarters');
     for (const n of [11,12]) expect(boardingDeck(n).name).toBe('Marine quarters');
     expect(boardingDeck(13).name).toBe('Force Recon');
-    for (const n of [0,-1,1.4,21,NaN,Infinity]) expect(boardingDeck(n)).toBe(boardingDeck(2));
+    for (const n of [0,-1,1.4,21,NaN,Infinity]) expect(boardingDeck(n)).toBe(boardingDeck(9));
+  });
+
+  it('includes Recon in the Marine complement for quarters, meals and daily air treatment', () => {
+    const people = scirocco.crew.complement + (scirocco.marines ?? 0);
+    expect(cabinLoads(people)).toEqual({ people: 550, oxygenKg: 462, carbonKg: 550 });
+    expect(boardingDeck(6).note).toContain('550 aboard');
+    for (const n of [11,12]) expect(boardingDeck(n).note).toContain('48 regular Marines');
+    expect(boardingDeck(13).note).toContain('12 regular Marines and 12 Recon');
+    expect(boardingDeck(13).note).toContain('24 spare berths');
   });
 
   it('reports distances from the 265 m hull’s stern while keeping walk coordinates local', () => {
     expect(boardingDeck(1)).toMatchObject({ z:165, stationM:193 });
-    expect(boardingDeck(2)).toMatchObject({ z:158, stationM:186 });
+    expect(boardingDeck(9)).toMatchObject({ z:130, stationM:158, height:7 });
     expect(boardingDeck(20)).toMatchObject({ z:86, stationM:114 });
     for (const deck of carrierDecks) expect(deck.stationM - deck.z).toBe(28);
   });
 
-  it('separates the pilot, navigator and director displays from the CIC consoles', () => {
-    expect(bridgeScreens).toHaveLength(36);
-    expect(bridgeScreens.every(p => p.z > boardingDeck(2).z && p.z < boardingDeck(1).z)).toBe(true);
+  it('keeps the three flight stations beside the armored command capsule', () => {
     expect(flightScreens).toHaveLength(3);
-    for (const [i, [x,y]] of [[-2.48,10.435],[2.48,10.435],[0,6.685]].entries()) {
-      expect(flightScreens[i].distanceTo(new Vector3(x,y,166.61))).toBeLessThan(.001);
+    for (const [i, [x,y]] of [[-14.41,6.685],[-9.45,6.685],[-11.93,2.935]].entries()) {
+      expect(flightScreens[i].distanceTo(new Vector3(x,y,131.61))).toBeLessThan(.001);
     }
   });
 
@@ -101,13 +111,36 @@ describe('Scirocco boarding', () => {
   });
 
   it('respects the raised bridge ceiling and cabin bunks', () => {
-    const bridge = enter(boardingDeck(2)).crew;
+    const bridge = enter(boardingDeck(9)).crew;
     bridge.step(4,new Vector3(0,0,1),coast);
-    expect(bridge.position.z).toBeCloseTo(6.56);
+    expect(bridge.position.z).toBeLessThan(5.6);
+    expect(bridge.position.z).toBeGreaterThan(4.1);
     const bunks = enter(boardingDeck(3)).crew;
     bunks.position.set(6,8,1.65);
     bunks.step(2,new Vector3(0,-1,0),coast);
     expect(bunks.position.y).toBeCloseTo(6.67);
+  });
+
+  it('climbs from the command table to the flight watch and returns underneath it', () => {
+    const { crew } = enter(boardingDeck(9));
+    const load = () => new Vector3(0,0,-3.73);
+    function walkTo(x:number,y:number,eye = 1.65) {
+      const target = new Vector3(x,y,eye);
+      for (let i=0; i<100 && crew.position.distanceTo(target)>.05; i++) {
+        const direction = target.clone().sub(crew.position).setZ(0);
+        crew.step(.08,direction.clampLength(0,1),load);
+      }
+      expect(crew.position.distanceTo(target), 'walking to ' + target.toArray()).toBeLessThan(.06);
+      expect(crew.grounded).toBe(true);
+    }
+    walkTo(1.82,3.7);
+    walkTo(1.82,6.48);
+    walkTo(0,6.48);
+    walkTo(0,10.9,4.3);
+    walkTo(0,6.48);
+    walkTo(1.22,6.48);
+    walkTo(1.22,9.99);
+    walkTo(0,10.6);
   });
 
   it.each([11,12])('stops at the squad tables on deck %i', number => {

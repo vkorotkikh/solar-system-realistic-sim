@@ -31,6 +31,18 @@ test('board Scirocco, walk under thrust and return to the same flight', async ({
   await expect(aboard('name')).toHaveText('SCIROCCO');
   await expect(aboard('deck').locator('option')).toHaveCount(20);
   await expect(aboard('title')).toContainText('Bridge');
+  await expect(aboard('deck')).toHaveValue('9');
+  await expect(aboard('height')).toContainText('158 m from stern');
+  await dialog.getByRole('button', { name: 'Walk' }).click();
+  for (const name of ['Watch','Operations','Capsule','Command']) {
+    const station = aboard('stations').getByRole('button', { name });
+    await station.click();
+    await expect(station).toHaveAttribute('aria-pressed','true');
+  }
+  await aboard('down').click();
+  await expect(aboard('title')).toContainText('Training');
+  await aboard('deck').selectOption('2');
+  await expect(aboard('title')).toContainText('Briefing');
   await aboard('down').click();
   await expect(aboard('title')).toContainText('Crew quarters');
   await dialog.getByRole('button', { name: 'Deck stack' }).click();
@@ -57,19 +69,22 @@ test('board Scirocco, walk under thrust and return to the same flight', async ({
     await stops.getByText('Bunks').click();
     await expect(aboard('note')).toContainText('harness');
     await aboard('deck').selectOption('1');
-    await expect(aboard('title')).toContainText('Flight deck');
+    await expect(aboard('title')).toContainText('Avionics');
+    await aboard('deck').selectOption('9');
+    await expect(aboard('title')).toContainText('Bridge');
+    await stops.getByText('Prep').click();
     await stops.getByText('Helm').click();
     await expect(stops.getByText('Helm')).toHaveAttribute('aria-pressed','true');
     await aboard('deck').selectOption('13');
     await expect(aboard('title')).toContainText('Force Recon');
     await stops.getByText('Goliath').click();
-    await expect(aboard('note')).toContainText('24 Marines and 12 Recon');
+    await expect(aboard('note')).toContainText('12 regular Marines and 12 Recon');
     await aboard('deck').selectOption('14');
     await expect(aboard('title')).toContainText('Watch quarters');
     await aboard('deck').selectOption('8');
-    await expect(aboard('air')).toContainText('562 aboard');
-    await expect(aboard('air')).toContainText('472.1 kg');
-    await expect(aboard('air')).toContainText('562 kg');
+    await expect(aboard('air')).toContainText('550 aboard');
+    await expect(aboard('air')).toContainText('462.0 kg');
+    await expect(aboard('air')).toContainText('550 kg');
   });
 
   await test.step('Engineering shows four CO₂ tanks feeding the drive and separate reactor fuel', async () => {
@@ -148,7 +163,7 @@ test('launch a dropship from Scirocco, follow it and reset the flight', async ({
   await flight('pause').click();
   await expect(launch).toBeDisabled();
   const full = await mass();
-  expect(full).toBe(120029);
+  expect(full).toBe(120027);
   await expect(flight('drop-cutaway')).toHaveAttribute('href', /#boat$/);
   await expect(flight('drop-staging')).toContainText('36 seats · 12 clamps');
   await flight('pause').click();

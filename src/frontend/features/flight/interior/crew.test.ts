@@ -203,3 +203,69 @@ describe('doorway clearance', () => {
     expect(crew.position.x).toBeGreaterThan(lintel.x + lintel.hx + .25);
   });
 });
+
+describe('split-level compartment', () => {
+  const terrace = { halfWidth: 3.87, start: 7.25, top: 9.72, end: 12.94, height: 2.65, stairWidth: 1.38, underside: 2.44 };
+  const upper = 1.65 + terrace.height;
+  const forward = new Vector3(0, 1, 0);
+  const up = new Vector3(0, 0, 1);
+  const bounds = { ceiling: 6.76, terrace };
+
+  it('walks up and back down the stair with continuous floor contact', () => {
+    const crew = new Crew([], 0, bounds);
+    crew.position.set(0, 6.8, 1.65);
+    for (const direction of [1, -1]) {
+      for (let i = 0; i < 30; i++) {
+        crew.step(.05, forward.clone().multiplyScalar(direction), burn);
+        const progress = (crew.position.y - terrace.start) / (terrace.top - terrace.start);
+        expect(crew.position.z).toBeCloseTo(1.65 + terrace.height * Math.max(0, Math.min(1, progress)));
+        expect(crew.grounded).toBe(true);
+      }
+      crew.step(.5, zero, burn);
+      expect(crew.position.z).toBeCloseTo(direction === 1 ? upper : 1.65);
+    }
+  });
+
+  it('walks under the watch, hits its underside in freefall and returns to the lower floor', () => {
+    const crew = new Crew([], 0, bounds);
+    crew.position.set(1.4, 8, 1.65);
+    crew.step(1.2, forward, burn);
+    crew.step(.5, zero, burn);
+    expect(crew.position.y).toBeGreaterThan(terrace.top);
+    expect(crew.position.z).toBe(1.65);
+    crew.step(1, up, coast);
+    expect(crew.position.z).toBeCloseTo(terrace.underside - .2);
+    expect(crew.velocity.z).toBe(0);
+    crew.step(.5, zero, burn);
+    expect(crew.position.z).toBe(1.65);
+  });
+
+  it('lands on the watch and walks over the lower consoles without crossing its guardrail', () => {
+    const crew = new Crew([
+      { x: 1, y: 11, hx: .4, hy: .3, angle: 0, maxZ: 2.02 },
+      { x: 2, y: 11, hx: .02, hy: .8, angle: 0, minZ: 2.65, maxZ: 3.65 },
+    ], 0, bounds);
+    crew.position.set(0, 11, 6.2);
+    crew.step(1, zero, burn);
+    expect(crew.position.z).toBeCloseTo(upper);
+    crew.step(2, new Vector3(1, 0, 0), burn);
+    expect(crew.position.x).toBeCloseTo(2 - .02 - .25);
+    expect(crew.position.z).toBeCloseTo(upper);
+    expect(crew.grounded).toBe(true);
+    crew.step(.2, up, burn);
+    expect(crew.position.z).toBeGreaterThan(upper);
+    crew.step(.6, zero, burn);
+    expect(crew.position.z).toBeCloseTo(upper);
+  });
+
+  it('cannot pass through the stairs from the side or the pit beneath the watch', () => {
+    const crew = new Crew([], 0, bounds);
+    crew.position.set(2, 9, 1.65);
+    crew.step(1, new Vector3(-1, 0, 0), burn);
+    expect(crew.position.x).toBeCloseTo(terrace.stairWidth / 2 + .25);
+    crew.position.set(0, 11, 1.65);
+    crew.step(1, forward.clone().negate(), burn);
+    expect(crew.position.y).toBeCloseTo(terrace.top + .25);
+    expect(crew.position.z).toBe(1.65);
+  });
+});

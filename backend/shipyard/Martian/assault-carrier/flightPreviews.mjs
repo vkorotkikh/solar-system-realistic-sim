@@ -39,13 +39,21 @@ try {
   const onboard = name => page.locator('#aboard').getByRole('button', { name }).click();
   await onboard('Walk');
   await expect(page.locator('#aboard-contact')).toContainText('On deck', { timeout:20000 });
+  await expect(page.locator('#aboard-deck')).toHaveValue('9');
   await capture('aboard');
+  for (const [label, name] of [['Watch','gallery-watch'],['Operations','operations'],['Capsule','capsule'],
+      ['Flight','pilot'],['Helm','helm'],['Director','director'],['Prep','prep'],['Boarding','boarding']]) {
+    const stop = page.locator('#aboard-stations').getByRole('button',{name:label,exact:true});
+    await stop.click();
+    await expect(stop).toHaveAttribute('aria-pressed','true');
+    await capture(name);
+  }
   await onboard('Deck stack');
   await page.selectOption('#aboard-deck','11');
   await capture('aboard-stack');
   await onboard('Walk');
-  for (const [deck, name] of [[1,'pilot'],[3,'quarters'],[5,'lounge'],[6,'chow'],[7,'medical'],
-      [8,'life-support'],[9,'briefing'],[10,'training'],[11,'aboard-troops'],[13,'armor'],[14,'watch'],[19,'stores'],[20,'engineering']]) {
+  for (const [deck, name] of [[1,'avionics'],[2,'briefing'],[3,'quarters'],[5,'lounge'],[6,'chow'],[7,'medical'],
+      [8,'life-support'],[10,'training'],[11,'aboard-troops'],[13,'armor'],[14,'watch'],[19,'stores'],[20,'engineering']]) {
     await page.selectOption('#aboard-deck',String(deck));
     await expect(page.locator('#aboard-title')).toContainText('D' + String(deck).padStart(2,'0'));
     await capture(name);
@@ -87,17 +95,21 @@ try {
   await flight('carrier-bay').click();
   await flight('drop-select').selectOption('2');
   await flight('drop-launch').click();
-  // The second berth starts about 53 m from the center of mass. Capture
-  // the powered boat below its guides just before its six-second cutoff.
-  await page.waitForFunction(() => {
-    if (parseFloat(document.querySelector('#flight-drop-range').innerText) < 65) return false;
-    document.querySelector('#flight-pause').click();
-    return true;
-  });
-  await expect(flight('state')).toHaveText('Paused');
-  console.log(await flight('drop-range').innerText());
+  async function pauseAtRange(metres) {
+    await page.waitForFunction(limit => {
+      const [value, unit] = document.querySelector('#flight-drop-range').innerText.split(' ');
+      if (!(Number(value) * (unit === 'km' ? 1000 : 1) >= limit)) return false;
+      document.querySelector('#flight-pause').click();
+      return true;
+    }, metres, { timeout: 60000 });
+    await expect(flight('state')).toHaveText('Paused');
+  }
+  // Capture the stern-first coast just beyond the forks, then the deployed PDC.
+  await pauseAtRange(65);
   await capture('bays');
   await flight('drop-follow').click();
+  await flight('pause').click();
+  await pauseAtRange(120);
   await capture('follow');
   await page.goto(guide);
   await expect(page.locator('#g')).toHaveAttribute('max','8');

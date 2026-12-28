@@ -89,7 +89,7 @@ byId('reset').addEventListener('click', () => {
 });
 update();
 
-set('manifest', `${scirocco.crew.complement} crew, ${scirocco.marines - scirocco.forceRecon} marines and ${scirocco.forceRecon} Force Recon marines`);
+set('manifest', `${scirocco.crew.complement} crew and ${scirocco.marines} Marines (${scirocco.forceRecon} in Force Recon)`);
 set('personnel', format(crewMassKg(scirocco) / 1000, 1));
 set('capacity', format(scirocco.propellantKg / 1000, 1));
 set('departureMass', format(departureMassKg / 1000, 1));

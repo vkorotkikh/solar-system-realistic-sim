@@ -1,5 +1,7 @@
 import * as T from 'three';
 import { batch } from '../battlecruiser-precursor/model.mjs';
+import { batchSkiff } from './skiffPDC.mjs';
+import { bindSkiffPDC } from './skiffMotion.mjs';
 import { lander } from './bay.mjs';
 import { dropshipInterior } from './dropshipInterior.mjs';
 import { landingCrew } from './landingCrew.mjs';
@@ -7,11 +9,27 @@ import { landingStage, hoverHeight } from './landing.mjs';
 import layout from './layout.json' with { type:'json' };
 
 export const boatView = {
-  title:'Chariot · Cabin cutaway', dir:[-1,0,0], at:[0,0,10], w:23, h:13.2,
-  note:`Modeled load · ${layout.dropshipLengthM} m · ${layout.dropshipCrew} crew · ${layout.dropshipSeats} folding seats · ${layout.dropshipClamps} Goliath clamps`,
+  title:'Chariot · Cabin cutaway', dir:[-1,0,0], at:[0,1.52,11], w:25.5, h:17.65,
+  note:`Modeled load · ${layout.dropshipLengthM} m · ${layout.dropshipWidthM} m beam · ${layout.dropshipCrew} pilots abreast · ${layout.dropshipSeats} folding seats · ${layout.dropshipClamps} Goliath clamps`,
+};
+export const airframeView = {
+  title:'Chariot · Airframe', dir:[-1,.37,.48], at:[0,1.3,11], w:33, h:20,
+  note:'The roof hatch houses a full-size Hyperion PDC. Two smaller guns flank the boarding ramp.',
+};
+export const skiffPlanView = {
+  title:'Chariot · Top view', dir:[0,1,.000001], at:[0,0,11], w:18.6, h:24.4,
+  note:'Stern at top, boarding ramp at bottom. Deploy the PDC to inspect the split hatch.',
+};
+export const mountView = {
+  title:'Chariot · Retractable PDC', dir:[-1,.68,.82], at:[0,5.15,15.7], w:10.6, h:8.5,
+  note:'Hyperion’s six-barrel mount rides a 3.41 m lift. The two covers open before the head rises.',
+};
+export const cabinView = {
+  title:'Chariot · Marine cabin', dir:[.0003,.0009,-.04], at:[.14,hoverHeight-1.08,5.11],
+  note:'Drag to look around. The two pressure doors are open for landing. The ladder leads to the two-seat flight deck.',
 };
 export const landingView = {
-  title:'Chariot · Final approach', dir:[-11,-.33,26], at:[0,-.45,11],
+  title:'Chariot · Final approach', dir:[-16,-3.65,30], at:[0,1.85,12],
   note:'Four lift jets hold the craft just above the surface as the first Marines clear the ramp.',
 };
 
@@ -43,13 +61,23 @@ export function dockedCabins(dropships) {
 
 export function chariotViews(finish) {
   const root = new T.Group();
-  const craft = lander(true);
-  craft.name = 'Chariot · Airframe';
-  batch(craft,20,24);
-  const closed = cabin(false);
-  craft.add(closed);
+  const craft = new T.Group();
   root.add(craft);
-  let site, crew, open;
+  // The airframe and plan show the sealed skiff. Landing and section
+  // expose the airlock with gear down and the ramp on its stops.
+  const flight = lander(), landed = lander(true);
+  for (const hull of [flight,landed]) {
+    hull.name = 'Chariot · Airframe';
+    batchSkiff(hull);
+    craft.add(hull);
+  }
+  const moveFlight = bindSkiffPDC(flight), moveLanded = bindSkiffPDC(landed);
+  function movePDC(progress) {
+    (flight.visible ? moveFlight : moveLanded)(progress);
+  }
+  const open = cabin(true);
+  landed.add(open);
+  let site, crew;
   const ambient = new T.HemisphereLight();
   function sun(color,power,x,y,z) {
     const light = new T.DirectionalLight(color,power);
@@ -69,35 +97,48 @@ export function chariotViews(finish) {
   key.shadow.bias = -.0001;
   const rim = sun(0xc1d9ff,2,97,54,-64);
   const fill = sun(0xffbd85,.6,0,-80,10);
-  function show(landing) {
+  const cabinLights = new T.Group();
+  for (const [x,y,z,color,power] of [[-1.32,-.59,7,0xff1611,10],[1.32,-.59,7,0xff1611,10],
+    [0,-.54,11,0x6390ea,8],[0,-1,16,0xffefcf,22]]) {
+    const lamp = new T.PointLight(color,power,6);
+    lamp.position.set(x,y+hoverHeight,z);
+    cabinLights.add(lamp);
+  }
+  root.add(cabinLights);
+  function show(landing, inside, section) {
+    landed.visible = landing || section;
+    flight.visible = !landed.visible;
+    cabinLights.visible = inside;
     if (landing && !site) {
       site = landingStage();
       root.add(site);
-      open = cabin(true);
       crew = landingCrew();
       crew.name = 'Disembarking Marines';
       batch(crew);
-      craft.add(open,crew);
+      landed.add(crew);
       crew.traverse(finish);
-      open.traverse(finish);
     }
-    if (site) site.visible = open.visible = crew.visible = landing;
+    if (site) site.visible = crew.visible = landing;
     craft.position.y = landing ? hoverHeight : 0;
-    closed.visible = !landing;
     ambient.color.set(landing ? 0xfff6ec : 0xdeecff);
     ambient.groundColor.set(landing ? 0xc89f7d : 0xb6c7dd);
     ambient.intensity = landing ? 1.4 : 1.7;
     key.position.set(...(landing ? [-23,67,107] : [-90,60,35]));
     rim.intensity = landing ? 2 : 1.2;
     fill.intensity = landing ? .6 : 1;
+    if (inside) {
+      ambient.color.setHex(0xc8d9ff);
+      ambient.intensity = .53;
+      fill.intensity = rim.intensity = .1;
+    }
   }
   craft.traverse(finish);
-  // The section plane bisects both gun mounts and the forward ramp.
-  for (const mesh of craft.children) {
-    if (!mesh.isMesh) continue;
+  // The section plane bisects the roof PDC and the forward ramp.
+  landed.traverse(mesh => {
+    if (!mesh.isMesh || mesh.parent === open) return;
     mesh.material = mesh.material.clone();
     mesh.material.side = T.DoubleSide;
     mesh.material.shadowSide = T.FrontSide;
-  }
-  return { root, craft, show };
+  });
+  return { root, craft, show, movePDC };
 }

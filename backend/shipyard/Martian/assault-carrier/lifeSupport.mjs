@@ -1,10 +1,11 @@
-import { CurvePath, LineCurve3, Mesh, QuadraticBezierCurve3, TorusGeometry, TubeGeometry, Vector3 } from 'three';
+import { CurvePath, LineCurve3, Mesh, PlaneGeometry, QuadraticBezierCurve3, TorusGeometry, TubeGeometry, Vector3 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { block, drum, material } from '../battlecruiser-precursor/forms.mjs';
+import layout from './layout.json' with { type: 'json' };
 
 // D08. Mirrored machinery trains on opposite sides of the lift. Local +Y is
-// the dorsal air plant, -Y is the wet side. Leave both cross aisles open.
-const floor = 134;
+// the air side, -Y is the wet side. Leave both cross aisles open.
+const floor = layout.lifeSupportDeck;
 const casework = new RoundedBoxGeometry(1,1,1,1,.068);
 const finishes = { air:0x167f7f, water:0x2372b0, ceramic:0xbbccd1, reject:0xcf872b };
 for (const [name,rgb] of Object.entries(finishes)) {
@@ -15,6 +16,22 @@ for (const [name,rgb] of Object.entries(finishes)) {
   finishes[name] = paint;
 }
 const paint = name => finishes[name] ?? material(name);
+
+// Fold a single sheet across the face of each removable prefilter.
+// Split the normals at the folds so the pleats stay visible from the aisle.
+function pleatedSheet() {
+  const segments = 32;
+  const sheet = new PlaneGeometry(.84,.184,segments,1).rotateX(Math.PI/2);
+  const p = sheet.attributes.position;
+  for (let i=0; i<p.count; i++) {
+    const column = i%(segments+1);
+    p.setY(i,column%2 ? .048 : 0);
+  }
+  const folds = sheet.toNonIndexed();
+  folds.computeVertexNormals();
+  return folds;
+}
+const filterMedia = pleatedSheet();
 
 // Radius elbows keep flexible lines tangent to the straight runs.
 function conduit(g, name, radius, points) {
@@ -102,15 +119,33 @@ function train(g,s) {
     cylinder('air',x,y-1.027,z,.264,.131,'y');
     cylinder('edge',x,y-1.106,z,.165,.061,'y');
   }
+  function prefilters(x,y) {
+    // The ten cassettes open into a common plenum beside the return fan.
+    // The rails and catches stay behind the service line on the deck.
+    box('steel',x-.61,y,1.66,.4,.81,.86);
+    box('steel',x,y-.25,.339,.94,1.64,.238);
+    box('slate',x,y-.16,1.569,.94,1.47,2.22);
+    box('air',x,y-.25,2.746,.94,1.64,.134);
+    for (const sign of [-1,1]) box('plate',x+sign*.446,y-.49,1.569,.052,1.16,2.22);
+    for (let i=0; i<=10; i++) {
+      const z = .459+i*.222;
+      box('steel',x,y-.49,z,.84,1.16,.038);
+      if (i===10) break;
+      const sheet = new Mesh(filterMedia,paint('ceramic'));
+      sheet.position.set(s*x,y-1.045,floor+z+.111);
+      g.add(sheet);
+      box('air',x-.399,y-1.084,z+.111,.106,.045,.158);
+      box('edge',x-.399,y-1.118,z+.111,.044,.026,.089);
+      box('black',x+.416,y-1.081,z+.111,.096,.056,.153);
+      box('reject',x+.397,y-1.115,z+.111,.095,.022,.043);
+    }
+  }
   // Return duct, blower and prefilter, condensate separator, alternating
   // molecular sieve beds and final trace-contaminant filters.
   const airY = 10.34, wetY = -10.34;
   rack(4.28,airY,3.88,'air');
   blower(3.78,airY,1.66);
-  for (let i=0;i<10;i++) {
-    box('ceramic',5.39,airY-.49,.57+.222*i,.94,1.16,.185,true);
-    box('black',5.39,airY-1.089,.57+.222*i,.44,.055,.06);
-  }
+  prefilters(5.39,airY);
   rack(8.68,airY,4.68,'air');
   for (const x of [7.55,9.81]) {
     tank(x,airY,.833,'air');
@@ -154,8 +189,9 @@ function train(g,s) {
   box('air',4.6,13.74,2.9,1.12,1.52,.9);
   box('steel',9.04,12.85,2.86,9.99,1,.83);
   box('air',13.48,11.89,2.17,1.1,1.93,1.96);
-  box('steel',8.94,11.87,1.28,9.95,.76,.68);
-  for (const x of [3.78,7.55,9.81,13.48]) box('plate',x,11.38,1.32,1.02,1.51,1.02);
+  // The discharge starts at the prefilter plenum, clear of the fan inlet.
+  box('steel',9.44,11.74,1.28,9,.68,.68);
+  for (const x of [5.39,7.55,9.81,13.48]) box('plate',x,11.38,1.32,1.02,1.51,1.02);
   for (const y of [airY,wetY]) {
     const code = y>0?'air':'water';
     cylinder(code,9.11,y,3.415,.157,13.32,'x');

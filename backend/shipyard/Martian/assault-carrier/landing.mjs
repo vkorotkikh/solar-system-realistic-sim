@@ -1,8 +1,10 @@
 import * as T from 'three';
 import { SimplexNoise } from 'three/addons/math/SimplexNoise.js';
-import { landingStations } from './dropshipHull.mjs';
+import { landingRamp, landingStations } from './dropshipHull.mjs';
+import layout from './layout.json' with { type:'json' };
 
 export const hoverHeight = .55;
+const midpoint = layout.dropshipLengthM/2;
 const groundY = -4.94;
 const nozzleY = -3.61 + hoverHeight;
 
@@ -70,7 +72,7 @@ function basin(uniforms,random) {
     const ridges = .45 + .43*noise.noise(x/73,z/73) + .21*noise.noise(x/27,z/27)
       + .08*noise.noise(x/12,z/12) + .035*noise.noise(x/6,z/6);
     const height = .14*Math.max(0,r-26)*Math.max(0,ridges);
-    vertices.setXYZ(i, x, height+groundY, z+10);
+    vertices.setXYZ(i, x, height+groundY, z+midpoint);
   }
   const material = new T.ShaderMaterial({
     uniforms, defines:{STATIONS:landingStations.length},
@@ -83,10 +85,13 @@ function basin(uniforms,random) {
     fragmentShader:atmosphere + `
       varying vec3 point;
       uniform vec3 stations[STATIONS];
+      uniform float midpoint;
+      uniform float hullRadius;
+      uniform float rampShade;
       uniform float groundY;
       void main() {
         vec2 p = point.xz;
-        float r = length(p-vec2(0.,10.));
+        float r = length(p-vec2(0.,midpoint));
         float large = turbulence(p*.19);
         float wind = turbulence(p*vec2(.69,3.54)+large*1.6);
         float grit = turbulence(p*9.5) + .84*noiseAt(p*25.);
@@ -98,9 +103,9 @@ function basin(uniforms,random) {
         float seams = noiseAt(vec2(.06*p.x,point.y*1.3+large));
         sand *= 1.-exposed*(.14+.12*seams);
         // Diffuse occlusion between the surface, belly, ramp and landing feet.
-        vec2 hull = abs(p-vec2(0.,9.4)) / vec2(5.8,10.2);
+        vec2 hull = abs(p-vec2(0.,midpoint-.6)) / vec2(hullRadius,midpoint+.2);
         float shade = .43*(1.-smoothstep(.46,1.39,length(hull*hull)));
-        vec2 lip = (p-vec2(0.,19.)) / vec2(2.8,1.82);
+        vec2 lip = (p-vec2(0.,rampShade)) / vec2(2.8,1.82);
         shade += .28*exp(-dot(lip,lip));
         float bounce = 0.;
         for (int i=0; i<STATIONS; i++) {
@@ -120,7 +125,7 @@ function basin(uniforms,random) {
   // Leave the centre level so the viewer's shadow map can resolve each boot.
   const shadows = new T.Mesh(new T.CircleGeometry(23,48).rotateX(-Math.PI/2),
     new T.ShadowMaterial({color:0x342d2b,opacity:.26,depthWrite:false}));
-  shadows.position.set(0,groundY+.004,10);
+  shadows.position.set(0,groundY+.004,midpoint);
   shadows.receiveShadow = true;
   shadows.renderOrder = -1;
   floor.add(shadows);
@@ -135,7 +140,7 @@ function gravel(random) {
   for (let i=0; i<stones.count; i++) {
     const angle = random()*Math.PI*2, r = 6+random()*18;
     const size = .018+random()**6*(.071+.13*Math.abs(Math.sin(angle*5+r*.42)));
-    stone.position.set(Math.cos(angle)*r,groundY,10+Math.sin(angle)*r);
+    stone.position.set(Math.cos(angle)*r,groundY,midpoint+Math.sin(angle)*r);
     stone.scale.set(size,.2*size+.45*size*random(),size*(.4+random()));
     stone.rotation.set(random()*.4,random()*Math.PI,random()*.4);
     stone.updateMatrix();
@@ -215,8 +220,8 @@ function downwash(stage,uniforms,random) {
   const jet = billboards(count,true), dust = billboards(count*clouds,false);
   for (const side of [-1,1]) for (const [station,z] of landingStations) {
     const x = side*station;
-    jet(x,(nozzleY+groundY)/2,z,3.3,nozzleY-groundY+.08,1,1);
-    const light = new T.PointLight(0xff802c,4.8,3.8);
+    jet(x,(nozzleY+groundY)/2,z,2.03,nozzleY-groundY+.08,.9,1);
+    const light = new T.PointLight(0xff802c,3.3,3.8);
     light.position.set(x,nozzleY-.69,z);
     stage.add(light);
     for (let i=0; i<clouds; i++) {
@@ -235,6 +240,10 @@ export function landingStage() {
   const random = () => (seed = Math.imul(seed,16807) >>> 0)/4294967296;
   const uniforms = {
     grain:{value:grain(random)}, groundY:{value:groundY},
+    midpoint:{value:midpoint},
+    hullRadius:{value:layout.dropshipWidthM/2-.45},
+    // The low end of the ramp occludes more light than the hinge.
+    rampShade:{value:landingRamp.z+.7*landingRamp.run},
     stations:{value:landingStations.map(station => new T.Vector3(...station))},
   };
   stage.add(sky(uniforms),basin(uniforms,random),gravel(random));

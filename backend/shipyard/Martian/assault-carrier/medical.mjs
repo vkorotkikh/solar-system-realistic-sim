@@ -1,10 +1,11 @@
 import { LatheGeometry, Mesh, Vector2 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { block, drum, material } from '../battlecruiser-precursor/forms.mjs';
+import layout from './layout.json' with { type: 'json' };
 
 // D07. A stretcher can leave either lift door, pass the triage islands and
 // roll straight down the open spine between the two treatment suites.
-const deck = 138, sides = [-1, 1];
+const deck = layout.infirmaryDeck, sides = [-1, 1];
 const trim = new RoundedBoxGeometry(1, 1, 1, 1, .085);
 const paints = {
   enamel: 0xc4d4d9, sea: 0x147578, foam: 0x2c545f, amber: 0xf49339,

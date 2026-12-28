@@ -3,7 +3,9 @@ import { block, drum, material } from '../battlecruiser-precursor/forms.mjs';
 import { marines, quarters } from './habitation.mjs';
 import { training } from './training.mjs';
 import { commons } from './commons.mjs';
-import { operations } from './operations.mjs';
+import { dorsalPlant } from './dorsalPlant.mjs';
+import { marinePrep } from './marinePrep.mjs';
+import { operations, flightControl } from './operations.mjs';
 import { infirmary } from './medical.mjs';
 import { lifeSupport } from './lifeSupport.mjs';
 import { support } from './support.mjs';
@@ -11,14 +13,19 @@ import { engineering, engineeringFloor } from './engineering.mjs';
 import { engineeringPlant } from './engineeringPlant.mjs';
 import { angle, flankPoint, podSlot, podT } from './section.mjs';
 import { hullScale } from './scale.mjs';
+import { carrierDecks } from './deckTour.mjs';
 import layout from './layout.json' with { type: 'json' };
 
 const sides = [-1, 1];
 const deckZ = station => station * hullScale - layout.deckOffsetM;
 const hullZ = z => (z + layout.deckOffsetM) / hullScale;
 const cap = 172;
-// All the boarding stations line up with the four-metre decks aft of CIC.
-const lockHeight = z => 88 + 4*Math.round((z-88)/4);
+// The forward Chariot and its neighboring pod share the taller CIC deck.
+const boardingDeck = z => carrierDecks.find(deck => deck.z <= z);
+function lockHeight(z) {
+  const deck = boardingDeck(z);
+  return deck.z + deck.height / 2;
+}
 
 // Inner faces in deck coordinates, shared with the cabin lining. Leave a
 // service gap between the bevels and the outer armor at both shoulders.
@@ -185,7 +192,7 @@ function framing(g) {
 function pressureHull(g) {
   const start = 86, end = cap;
   const mid = (start + end) / 2;
-  const liftFloor = lockHeight(deckZ(layout.dropshipStations[1])) - 2;
+  const liftFloor = boardingDeck(deckZ(layout.dropshipStations[1])).z;
   for (const [i, a] of pressureRoom.entries()) {
     const b = pressureRoom[(i + 1) % pressureRoom.length];
     const along = b.clone().sub(a).normalize();
@@ -210,7 +217,7 @@ function pressureHull(g) {
   engineFloor.holes.push(...floor.holes);
   const slab = outline => new ExtrudeGeometry(outline, { depth: .24, bevelEnabled: false });
   const standardSlab = slab(floor);
-  const decks = [86, 90, ...layout.watchDecks, ...layout.troopDecks, 126, 130, 134, 138, 142, 146, ...layout.crewDecks, 158, 165, 172];
+  const decks = [...carrierDecks.map(deck => deck.z).reverse(), end];
   for (const z of decks) {
     const deck = new Mesh(z === start ? slab(engineFloor) : standardSlab, material('steel'));
     deck.position.z = z - .24;
@@ -227,55 +234,25 @@ function pressureHull(g) {
       block(g, 'lamp', 0, side * 1.97, z + 2.64, 2.6, .34, .16);
       if (z === start) continue; // D20 routing follows the catwalk edges.
       for (const face of sides) {
-        block(g, 'oxide', side * 1.45, face * 8.28, z + .03, .14, 12.56, .06);
+        // Stop the center stripes at the aft bulkhead of the CIC capsule.
+        const limit = z === layout.bridgeDeck && face > 0 ? 2.4 : 14.56;
+        block(g, 'oxide', side * 1.45, face * (2 + limit) / 2, z + .03, .14, limit - 2, .06);
         block(g, 'edge', side * 10.85, face * 1.6, z + .03, 17.66, .12, .06);
       }
     }
   }
   block(g, 'slate', 0, 0, end - .12, 4, 4, .24);
   block(g, 'slate', 0, 0, start - .12, 4, 4, .24);
+  for (const station of layout.dropshipStations) transferLanding(g, station);
 }
 
-function dorsalServices(g) {
-  // The crown carries long distribution lines above the pressure hull.
-  // The inboard filters, like the tanks, can be seen in both section planes.
-  const plenum = 21.25*hullScale;
+// Supply and return ducts run against the pressure vessel behind the
+// grilles, connected at D08. No air system passes through the crown.
+function airRisers(g) {
+  const length = cap - carrierDecks.at(-1).z;
   for (const side of sides) for (const [x, finish] of [[4.6, 'edge'], [6.2, 'slate']]) {
-    // The same two branch lines still reach the D08 supply and return
-    // hoods. Only the risers crossing the service gap grow with the hull.
-    block(g, finish, side*x, 15.55, 129, 1.24, 1.18, 86);
-    block(g, finish, side*x, (plenum+15.55)/2, 136.39, 1.16, plenum-15.55, 1.12);
-    for (const y of [16.65, 19.61, 22.57]) {
-      block(g, 'steel', side*x, y, 136.39, 1.36, .22, 1.32);
-    }
-  }
-}
-
-function dorsalPlant(g) {
-  const scrubber = material('plate').clone();
-  scrubber.name = 'Air treatment';
-  scrubber.color.setHex(0x388881);
-  for (const side of sides) {
-    const x = 4.6 * side;
-    block(g, 'slate', x, 18.8, 120, 8.6, .5, 120);
-    for (const y of [20, 28.2]) {
-      drum(g, 'edge', x, y, 120, .9, 120, 12);
-      drum(g, 'oxide', x - 2.4 * side, y, 120, .56, 120, 10);
-    }
-    for (let z = 60; z <= 180; z += 12) {
-      block(g, 'steel', x, 24.1, z, 5.3, 10.1, .47);
-      if (z === 180) break;
-      if (z >= 84 && z < 156) {
-        drum(g, 'plate', x, 24.1, z + 6, 2.91, 11.45, 16).material = scrubber;
-        for (const t of [1.1, 5.9, 10.9]) drum(g, 'edge', x, 24.1, z + t, 3.12, .42, 16, 3.12, true);
-      } else {
-        block(g, 'black', x, 24.1, z + 6, 7.56, 5.84, 11.46);
-        for (let t = 1; t < 12; t += 2) {
-          block(g, 'plate', side * .71, 24.1, z + t, .71, 5.62, 1.65);
-          block(g, z < 84 ? 'hot' : 'lamp', side * .3, 25.25, z + t, .18, 1.02, .18);
-        }
-      }
-    }
+    block(g, finish, side*x, 15.55, cap-length/2, 1.24, 1.18, length);
+    block(g, 'steel', side*x, 15.55, layout.lifeSupportDeck+2.39, 1.36, 1.32, 1.32);
   }
 }
 
@@ -303,14 +280,61 @@ function passage(g, axis, start, end, offset, z) {
   for (const t of [.05, .33, .67, .95]) along(t<.1 || t>.9 ? 'oxide' : 'edge',t,1.7,.27);
 }
 
+// All sills meet the base of the pressure sleeve. The taller command deck
+// needs a ship's ladder. D13 and D17 take three broad 14 cm rises.
+const forwardBerth = layout.dropshipStations.at(-1);
+function transferLanding(g, station) {
+  const z = deckZ(station), floor = boardingDeck(z).z;
+  const center = lockHeight(z), sill = center - 1.58;
+  const ladder = station === forwardBerth;
+  const rises = ladder ? 7 : 3, pitch = ladder ? .18 : .34, width = ladder ? 1.24 : 2.52;
+  const edge = -12.58, run = rises*pitch, rise = sill - floor;
+  // Sealed leaves and a raised transom over the transfer passage.
+  block(g,'black',0,-14.45,center,3.45,.22,3.38);
+  block(g,'steel',0,-14.28,center+1.16,3.18,.16,.51);
+  block(g,'lamp',0,-14.19,center+1.46,2.42,.07,.07);
+  block(g,'slate',0,-13.56,sill-.105,3.56,1.96,.15);
+  for (let i=0;i<23;i++) block(g,'steel',0,edge-.05-.08*i,sill-.015,3.45,.056,.03);
+  block(g,'edge',0,-14.07,sill+.012,2.58,.14,.024);
+  block(g,'oxide',0,edge-.05,sill+.005,width-.1,.04,.01);
+  for (const sign of sides) {
+    block(g,'slate',sign*.64,-14.307,center-.33,1.244,.16,2.46);
+    block(g,'steel',sign*.64,-14.209,center-.33,1.1,.058,2.19);
+    block(g,'oxide',sign*.64,-14.171,center-.07,1.1,.022,.13);
+    for (const h of [-.66,-.3]) block(g,'black',sign*.2,-14.16,center+h,.105,.064,.082);
+    block(g,'edge',sign*.2,-14.12,center-.48,.047,.095,.41);
+    block(g,'steel',sign*1.44,-14.24,center-.33,.28,.27,2.48);
+    for (let i=0;i<4;i++) block(g,'oxide',sign*1.44,-14.08,sill+.29+i*.62,.21,.07,.21);
+    // Supporting stanchions, side returns and handrails flanking the steps.
+    for (const y of [-14.1,edge-.1]) {
+      block(g,'steel',sign*1.68,y,(floor+sill)/2,.14,.14,rise);
+      block(g,'edge',sign*1.68,y,floor+.08,.26,.26,.16);
+      drum(g,'edge',sign*1.68,y,sill+.51,.035,1.08,10);
+    }
+    const x = sign*width/2, y = edge+run/2, mid = (floor+sill)/2;
+    for (const h of [.5,1.04]) {
+      block(g,'edge',sign*1.68,-13.39,sill+h,.055,1.54,.055);
+      block(g,'edge',(sign*1.68+x)/2,edge-.06,sill+h,1.68-width/2+.01,.055,.055);
+    }
+    const length = Math.hypot(run,rise), rake = Math.atan2(run,rise);
+    drum(g,'steel',x,y,mid,.072,length-.1,12).rotation.x = rake;
+    drum(g,'edge',x,y,mid+1.04,.037,length,12).rotation.x = rake;
+    drum(g,'edge',x,edge,sill+.52,.037,1.04,12);
+    drum(g,'edge',x,edge+run,floor+.52,.037,1.04,12);
+    block(g,'steel',x,edge+run,floor+.045,.16,.19,.09);
+  }
+  for (let i=1;i<rises;i++) {
+    const y = edge + pitch*(rises-i), top = floor + rise*i/rises;
+    block(g,'steel',0,y-pitch/2,top-.029,width,pitch+.03,.058);
+    block(g,'oxide',0,y-.01,top+.005,width-.1,.04,.01);
+  }
+}
+
 function locks(g) {
   for (const station of layout.dropshipStations) {
     const z = deckZ(station), outer = -20*hullScale;
     passage(g,'y',-halfHeight-wall,outer+1,0,z);
     drum(g,'slate',0,outer+.32,z,1.9*hullScale,1.68,24,1.58,true).rotation.x = -Math.PI/2;
-    const deck = lockHeight(z);
-    block(g, 'black', 0, -14.5, deck - .2, 3.15, .2, 3.36);
-    block(g, 'lamp', 0, -14.5, deck + 1.3, 2.76, .28, .12);
   }
   // Each pod barrel sits normal to the sloped armor. A reducer leads to
   // a narrower transverse sleeve between the outer rails and the bulkhead.
@@ -412,8 +436,8 @@ export function addInterior(ship) {
   compartment(ship, 'CO₂ tanks and power trunk', hullSection(tankage));
   compartment(ship, 'Engineering machinery well', machinery);
   compartment(ship, 'Deuterium · reactor fuel', hullSection(reactorFuel));
-  compartment(ship, 'Dorsal services and air treatment', dorsalServices);
-  compartment(ship, 'Dorsal filtration plant', hullSection(dorsalPlant));
+  compartment(ship, 'Ventilation risers', airRisers);
+  compartment(ship, 'Dorsal truss and cable covers', hullSection(dorsalPlant));
   compartment(ship, 'Hull framing and service lines', hullSection(framing));
   compartment(ship, 'Forward launch tubes and magazines', hullSection(launchPlant));
   compartment(ship, 'Pressure decks and lift', pressureHull);
@@ -428,5 +452,7 @@ export function addInterior(ship) {
     support(g);
     engineering(g);
   }, true);
-  compartment(ship, 'Flight control and avionics', operations, true);
+  compartment(ship, 'Command capsule and avionics', operations, true);
+  compartment(ship, 'Flight control', flightControl, true);
+  compartment(ship, 'Marine prep and boarding', marinePrep, true);
 }
