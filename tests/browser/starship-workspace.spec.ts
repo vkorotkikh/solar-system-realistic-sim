@@ -211,7 +211,7 @@ test('late ship and deck downloads leave the view, its focus and its frame alone
   await expect(page).toHaveURL(url => !url.searchParams.has('flight'));
 
   await tab('starship').click();
-  await expect(gallery).not.toContainText('Loading');
+  await expect(gallery.locator('[data-ship=arsia] .shipyard-note')).toBeHidden();
   await fly('Hyperion').click();
   await expect(flight('strip')).toBeVisible({ timeout: 40_000 });
   await expectView('starship', true);

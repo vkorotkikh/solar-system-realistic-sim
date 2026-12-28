@@ -482,11 +482,14 @@ The header shows the configured rate, such as "Simulation · +4.0 d/s", or "Paus
 
 ### Fly the Martian fleet
 
-Start `npm run dev:full` and open the [Martian fleet](http://127.0.0.1:5173/?flight=fleet)
-or choose the **Starship** tab. Search by ship name, class or
-length. Choose a launch card or press **↓** and **Enter**. Flight also works
-with the frontend alone. The ship flies on while you look at **Solar System**.
-Choose **Starship** to return to it.
+Start `npm run dev:full` and open the [**Starship** tab](http://127.0.0.1:5173/?tab=starship).
+It lists every ship with its length to scale. **Fly** launches one of the five
+Martian ships. **Look inside** opens a cutaway in the tab, also for Starship
+Block 3 and Drover Heavy, which cannot be flown yet. Those two models need the
+backend. The Martian ships work with the frontend alone.
+
+A ship flies on while you look at **Solar System**. Choose **Starship** to
+return to it.
 
 | Ship | Length | Dry mass | Command limit | Configuration |
 | --- | ---: | ---: | ---: | --- |
