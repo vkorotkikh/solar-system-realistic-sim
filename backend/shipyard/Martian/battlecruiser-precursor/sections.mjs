@@ -1,7 +1,6 @@
 import { MathUtils, Plane, Vector3 } from 'three';
 import { axialScale, lengthM } from './model.mjs';
 import { makeInterior } from './interior.mjs';
-import { makeInterior as makePavonisInterior } from './pavonis/interior.mjs';
 
 // All distances on the inspector, including the compartment shortcuts, are
 // physical metres. Only the meshes use the original loft stations.
@@ -104,7 +103,7 @@ export function sections({ renderer, assembly, camera, orbit, canvas, label, fra
     }
     const switching = !!interior;
     if (!interiors.has(ship.name)) {
-      const model = (ship.name === 'Pavonis' ? makePavonisInterior : makeInterior)(ship.name);
+      const model = makeInterior(ship.name);
       model.scale.z = axialScale;
       interiors.set(ship.name, model);
     }

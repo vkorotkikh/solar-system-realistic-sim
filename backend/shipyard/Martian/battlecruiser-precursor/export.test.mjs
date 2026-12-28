@@ -5,7 +5,7 @@ import { Script } from 'node:vm';
 import { Box3, Matrix4, Raycaster, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { axialScale, lengthM, makeAcheron, makePavonis } from './model.mjs';
-import { bowTubes, plateauHalf, raisedZ } from './stations.mjs';
+import { bowTubes, launch, plateauHalf, raisedZ } from './stations.mjs';
 
 const pavonis = makePavonis();
 const ascraeus = makeAcheron();
@@ -39,7 +39,9 @@ function checkGeometry(source, exported) {
 }
 
 for (const [id, name, ship, assemblies] of [
-  ['pavonis', 'Pavonis', pavonis, ['Upper shutters', 'Lower shutters', 'Forecastle', 'Port rail', 'Starboard rail']],
+  ['pavonis', 'Pavonis', pavonis, [
+    'Upper shutters', 'Lower shutters', 'Forecastle', 'Port rail', 'Starboard rail', 'Dorsal 1', 'Ventral 1', 'Wing numbers',
+  ]],
   ['ascraeus', 'Acheron', ascraeus, [
     'Upper bow', 'Lower bow', 'Missile bank', 'Superstructure',
     'Dorsal 1', 'Dorsal 2', 'Ventral 1', 'Outer drive 1', 'Outer drive 2',
@@ -93,7 +95,9 @@ for (const [id, name, ship, assemblies] of [
         const ray = new Raycaster(new Vector3(x, 0, z * axialScale), new Vector3(0, sign, 0));
         const [strut] = ray.intersectObject(group);
         const skin = verticalHit(wing, x, z, sign);
-        assert.ok(strut && skin && strut.distance > sign * skin.point.y, group.name + ' wing clearance');
+        // Pavonis's frame is open, so a ray can pass straight through it.
+        assert.ok(strut && (skin || ship === pavonis), group.name + ' strut');
+        if (skin) assert.ok(strut.distance > sign * skin.point.y, group.name + ' wing clearance');
       }
       return group.position.toArray();
     });
@@ -129,7 +133,7 @@ for (const [id, name, ship, assemblies] of [
       assert.equal(box.min.z, 140 * axialScale, part);
       // Acheron's inboard guns lean out a little past the end of the wing.
       const ahead = box.max.z / axialScale - 308;
-      assert.ok(ship === pavonis ? ahead === 0 : ahead < 4, part);
+      assert.ok(ship === pavonis ? Math.abs(ahead) < 1e-3 : ahead < 4, part);
       assert.ok(box.min.y > -19 && box.max.y < 19, part);
       assert.ok(Math.max(-box.min.x, box.max.x) < 71.5, part);
 
@@ -147,38 +151,6 @@ for (const [id, name, ship, assemblies] of [
     }
   });
 
-  if (ship === pavonis) {
-    test(`${name} has three heavy defense mounts on each face of each wing`, () => {
-      for (const [part, side] of wings) {
-        for (const sign of [-1, 1]) {
-          for (const [radius, z] of [[53, 186], [60, 225], [55, 264]]) {
-            // Sample the head and both feed housings, independent of barrel angle.
-            for (const offset of [-4, 0, 4]) {
-              const mount = verticalHit(ship, side * radius + offset, z, sign);
-              assert.equal(mount?.object.parent.name, part);
-              assert.ok(sign * mount.point.y > 16, `${part} mount at z=${z}`);
-            }
-          }
-        }
-      }
-    });
-
-    test(`${name} has four forward launchers per wing`, () => {
-      for (const [part, side] of wings) {
-        for (const sign of [-1, 1]) {
-          for (const column of [37.25, 43.25]) {
-            const x = side * column, y = sign * 2.75;
-            const throat = bowDepth(ship, part, x, y);
-            const rim = bowDepth(ship, part, x + 2.1, y);
-            assert.ok(Math.abs(throat - 276 * axialScale) < .01, `${part} throat at x=${x}, y=${y}`);
-            assert.ok(Math.abs(rim - 283 * axialScale) < .01, `${part} rim at x=${x}, y=${y}`);
-          }
-        }
-      }
-    });
-    continue;
-  }
-
   test(`${name} has no openings in the front of its wings`, () => {
     for (const [part, side] of wings) {
       for (const sign of [-1, 1]) {
@@ -191,6 +163,59 @@ for (const [id, name, ship, assemblies] of [
     }
   });
 }
+
+test('Pavonis has two launch bays in the upper face of each wing', () => {
+  const { bays, z: [z0, z1], store } = launch;
+  assert.equal(bays.length, 2);
+  assert.equal(store.banks.reduce((sum, [, count]) => sum + count, 0) * store.rows.length, 84);
+  const open = makePavonis([0, 1]);
+  open.updateMatrixWorld(true);
+  for (const [part, side] of wings) {
+    for (const [x0, x1] of bays) {
+      const x = side * ((x0 + x1) / 2 + 1), z = (z0 + z1) / 2;
+      const door = verticalHit(pavonis.getObjectByName(part), x, z);
+      assert.ok(door.point.y > 13.1 && door.point.y < 14.2, `${part} doors shut`);
+      // Open, the cradle has lifted its missiles clear of the wing.
+      const missile = verticalHit(open.getObjectByName(part), side * (x0 + x1) / 2, z);
+      assert.ok(missile.point.y > 14.3, `${part} missile`);
+      const belly = verticalHit(open.getObjectByName(part), x, z, -1);
+      assert.ok(belly.point.y < -12.8 && belly.point.y > -14, `${part} belly`);
+    }
+  }
+});
+
+test('Pavonis has thicker wings, a tenth more at the front, and an open frame behind', () => {
+  for (const [part] of wings) {
+    const box = bounds(pavonis.getObjectByName(part));
+    assert.ok(box.max.y - box.min.y > 26.4 && box.max.y - box.min.y < 28.4);
+  }
+  const wing = pavonis.getObjectByName('Starboard wing');
+  const rays = [];
+  for (let z = 144; z < 230; z += 2) for (let y = -6; y <= 6; y += 2) {
+    const ray = new Raycaster(new Vector3(90, y, z * axialScale), new Vector3(-1, 0, 0));
+    rays.push(ray.intersectObject(wing)[0]);
+  }
+  // From the beam, most lines of sight run past the outer edge into the frame.
+  assert.ok(rays.filter(hit => !hit || hit.point.x < 48).length > rays.length * .3);
+});
+
+test('Pavonis has one small turret above the command decks and one below', () => {
+  for (const [part, sign] of [['Dorsal 1', 1], ['Ventral 1', -1]]) {
+    const turret = pavonis.getObjectByName(part), { x, y, z } = turret.position;
+    assert.deepEqual([x, y, z], [0, sign * 29.1, 304]);
+    const box = bounds(turret);
+    assert.ok(box.max.x - box.min.x < 11);
+    // The gun's lowest edge swings clear of everything within its reach.
+    const reach = 15.6 * axialScale;
+    for (let a = 0; a < 360; a += 5) for (const r of [6, 9, 12, reach]) {
+      const px = r * Math.sin(a * Math.PI / 180), pz = z + r * Math.cos(a * Math.PI / 180) / axialScale;
+      for (const name of ['Armored keel', 'Forward shoulders', 'Forecastle']) {
+        const deck = verticalHit(pavonis.getObjectByName(name), px, pz, sign);
+        assert.ok(!deck || sign * deck.point.y < 29.1 + 1.2, `${part} at ${a}`);
+      }
+    }
+  }
+});
 
 test('Acheron looks, listens and shoots from the front edges of its wings', () => {
   for (const [part, side] of wings) {
@@ -381,14 +406,12 @@ test('Acheron turrets have open slots ahead and an ammunition bay behind', () =>
 });
 
 test('both ships expose the instrument harness beneath the bow', () => {
-  // Acheron's rack holds cameras. Pavonis still carries accumulators.
-  for (const [ship, part, instrument, bed] of [
-    [pavonis, 'Forecastle', [13.5, 438.5], [11, 438.5]], [ascraeus, 'Lower bow', [13.5, 406], [13.5, 410.4]],
-  ]) {
+  for (const [ship, part, z] of [[pavonis, 'Forecastle', 414], [ascraeus, 'Lower bow', 381.5]]) {
     for (const side of [-1, 1]) {
-      const [fitting, tray] = [instrument, bed].map(([x, z]) => verticalHit(ship, side * x, z, -1));
-      assert.equal(fitting?.object.parent.name, part);
-      assert.ok(tray.point.y - fitting.point.y > 1, ship.name + ' exposed instrument');
+      const lens = verticalHit(ship, side * 13.5, z + 24.5, -1);
+      const bed = verticalHit(ship, side * 13.5, z + 28.9, -1);
+      assert.equal(lens?.object.parent.name, part);
+      assert.ok(bed.point.y - lens.point.y > 1, ship.name + ' tracking camera');
     }
   }
 });

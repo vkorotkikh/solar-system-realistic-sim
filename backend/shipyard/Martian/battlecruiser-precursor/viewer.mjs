@@ -3,7 +3,6 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { surfaceTextures } from '../battlecruiser-heavy-v3/armour.mjs';
 import { axialScale, lengthM, makeAcheron, makePavonis, panelled } from './model.mjs';
 import { forwardZ, raisedZ, ventralZ } from './stations.mjs';
-import { bay } from './pavonis/stations.mjs';
 import { sections } from './sections.mjs';
 
 const canvas = document.querySelector('canvas');
@@ -45,17 +44,17 @@ const quarter = { dir:[-1,.58,.66], center:[0,25,211 * axialScale], w:501, h:269
 const portrait = { dir:[-.49,.95,1], center:[0,10,206 * axialScale], w:337, h:450 };
 const profile = { dir:[-1,0,0], center:[0,0,lengthM/2], w:527, h:196, title:'Port profile' };
 const wings = { dir:[-.74,.52,1], center:[-48,5,238 * axialScale], w:173, h:101,
-  title:'Port wing', note:'Three rotary cannons guard each face of the wing. The four launchers sit closer to the hull.' };
-const launchers = { dir:[-.09,.012,1], center:[-40.25,0,bay.rim * axialScale], w:38, h:22,
-  title:'Port launch bay', note:'All four tubes open toward the bow, parallel to the keel.' };
+  title:'Port wing', note:'Armor covers the missile store in front. The frame behind it stays open around its pods.' };
+const launchers = { dir:[-.8,1,.42], center:[-44.7,14,251 * axialScale], w:62, h:36,
+  title:'Port launch bays', note:'Each bay lifts three missiles clear of the wing. Shown with the doors open.' };
 const span = { dir:[-.00001,1,0], center:[0,0,lengthM/2], w:490, h:165,
-  title:'Both wings', note:'Dorsal view, bow to the right. The launch bays run parallel to the keel.' };
+  title:'Both wings', note:'Dorsal view, bow to the right. Two launch bays open through the top of each wing.' };
 const stern = { dir:[0,0,-1], center:[0,0,63], w:222, h:168,
   title:'Stern', note:'Four parallel exhausts frame the central pressure plug.' };
 const plant = { dir:[-.69,.93,-.34], center:[0,22,103 * axialScale], w:260, h:174,
-  title:'Aft hull', note:'The hull rises between the four drives. Open trusses protect the lines running down the spine.' };
+  title:'Aft hull', note:'The hull rises between the four drives. Shield panels cover the lines running down the spine.' };
 const underbow = { dir:[-.23,-1,.07], w:74, h:56,
-  title:'Underbow', note:'Clamps and junction boxes secure the instrument lines between two orange guards.' };
+  title:'Underbow', note:'Tracking cameras and radio arrays look down between two guard rails.' };
 // Acheron has six engines, a radiator wing in each gap and no launch bays.
 const edge = { dir:[-.62,.2,1], center:[-54,0,291 * axialScale], w:66, h:38,
   title:'Wing edge', note:'Telescopes and flat radio arrays look forward between two small guns.' };
@@ -70,7 +69,9 @@ const pavonis = {
   profile: { ...profile, note:'The forebody carries the main battery within the hull.' },
   wings, span, launchers,
   bow: { dir:[0,0,1], center:[0,0,407 * axialScale], w:222, h:166,
-    title:'Bow', note:'Two shuttered ports flank the central sensor.' },
+    title:'Bow', note:'Two shuttered ports flank the armored stem.' },
+  turret: { dir:[-1,.5,.7], center:[0,33,304 * axialScale], w:54, h:32,
+    title:'Dorsal turret', note:'One light railgun covers each face of the hull. The ammunition bay sits behind it.' },
   underbow: { ...underbow, center:[0,-6,432 * axialScale] },
   rails: { dir:[-.71,.63,1], center:[0,7,405 * axialScale], w:143, h:100,
     title:'Rail bays', note:'A sloped armored brow shields the two fixed rails.' },
@@ -115,6 +116,8 @@ const alternates = new Map([
   [wings, ['span', 'Both wings']],
   [span, ['wings', 'Port close-up']],
   [launchers, ['span', 'Both wings']],
+  [pavonis.bow, ['turret', 'Dorsal turret']],
+  [pavonis.turret, ['bow', 'Head-on view']],
   [ascraeus.bow, ['sensors', 'Bow detail']],
   [ascraeus.sensors, ['bow', 'Head-on view']],
   [heavyWings, ['span', 'Both wings']],
@@ -163,20 +166,21 @@ function setPorts(open, animate = false) {
 }
 shutters.onclick = () => setPorts(!portsOpen, true);
 
-function showShip(id) {
-  if (!models.has(id)) {
-    const model = id === 'ascraeus' ? makeAcheron() : makePavonis();
+function showShip(id, open = false) {
+  const key = open ? id + ' open' : id;
+  if (!models.has(key)) {
+    const model = id === 'ascraeus' ? makeAcheron() : makePavonis(open ? [0, 1] : []);
     model.traverse(mesh => {
       if (!mesh.isMesh) return;
       if (panelled.includes(mesh.material.name)) Object.assign(mesh.material, finish);
       mesh.castShadow = mesh.receiveShadow = true;
     });
-    models.set(id, model);
+    models.set(key, model);
   }
-  if (ship === models.get(id)) return;
+  if (ship === models.get(key)) return;
   if (ship && (portsOpen || travel)) setPorts(false);
   ship?.removeFromParent();
-  ship = models.get(id);
+  ship = models.get(key);
   assembly.add(ship);
   renderer.shadowMap.needsUpdate = true;
   document.title = ship.name + ' · Martian Shipyard';
@@ -213,11 +217,11 @@ function select() {
   const [first, second] = location.hash.slice(1).split('/');
   const heavy = first === 'acheron' || first === 'ascraeus';
   const views = heavy ? ascraeus : pavonis;
-  showShip(heavy ? 'ascraeus' : 'pavonis');
   let name = heavy ? second : first;
   if (name === 'pods') name = 'wings'; // Legacy links.
   if (heavy && name === 'launchers') name = 'edge';
   if (!Object.hasOwn(views, name)) name = 'quarter';
+  showShip(heavy ? 'ascraeus' : 'pavonis', name === 'launchers');
   const { title, note } = views[name];
   view = name === 'quarter' && canvas.clientWidth < canvas.clientHeight ? portrait : views[name];
   document.querySelector('#readings').textContent = heavy ? '455 m \u00a0 / \u00a0 6 drives' : '455 m \u00a0 / \u00a0 4 drives';
@@ -236,7 +240,7 @@ function select() {
   // Acheron's guns fire through open slots, so only Pavonis has shutters.
   shutters.hidden = heavy || !['rails', 'bow', 'ports'].includes(name);
   const tabs = { span:'wings', launchers:'wings', edge:'wings', sensors:'bow', underbow:'bow',
-    plant:'stern', thrusters:'stern', ports:heavy ? 'battery' : 'rails' };
+    turret:'bow', plant:'stern', thrusters:'stern', ports:heavy ? 'battery' : 'rails' };
   const tab = tabs[name] ?? name;
   for (const b of buttons) {
     b.hidden = !Object.hasOwn(views, b.dataset.view);

@@ -61,6 +61,11 @@ try {
   await view('rails', 'rails');
   await checkPorts('ports', 'rails', 'ports');
   await view('bow');
+  await page.getByRole('button', {name: 'Dorsal turret'}).click();
+  await page.waitForURL('**#turret');
+  await selected('bow');
+  await capture('turret');
+  await view('bow');
   await page.locator('#underbow-angle').click();
   await page.waitForURL('**#underbow');
   await capture('underbow');

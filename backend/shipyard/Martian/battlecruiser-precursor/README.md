@@ -16,10 +16,17 @@ compare them from the same angle.
 ## Pavonis
 
 Two fixed rails run in channels under the bow armor. The muzzles sit
-more than 12 m behind the nose. Each wing has three rotary point-defense
-cannons on each face and a [recessed bank of four launchers](views/launchers.jpg)
-facing the bow. Armor protects the bow, magazines and mounting points.
-Between them, open frames expose cable runs, pipe couplings and machinery.
+more than 12 m behind the nose. One [small turret](views/turret.jpg) with a
+single gun and its own ammunition bay stands above the command decks and one
+below. Both turn the whole way round.
+
+The armored front of each wing is a tenth thicker than the rest. Two
+[launch bays](views/launchers.jpg) open in its upper face, and each lifts
+three missiles at a time clear of the wing. Behind it, the wing is an open
+frame that holds twelve equipment pods around an armored duct.
+
+Pavonis carries the same flush plates, light hull and three sets of radios
+as Acheron.
 
 ![Pavonis with swept wings and recessed rails](views/quarter.jpg)
 
@@ -78,9 +85,10 @@ The two flight pictures show the earlier hulls.
 
 ### Flight assumptions
 
-The simulation still flies Acheron on her earlier four-engine figures. Her
-plume count, mass, thrust and steering arms do not yet reflect the six
-engines, the wider bow or the new thruster packs.
+The simulation still flies both ships on their earlier figures. Acheron's figures
+assume four engines. Her plume count, mass, thrust and steering arms do not yet
+reflect the six engines, the wider bow or the new thruster packs. The mass of
+Pavonis does not include her thicker wings, turrets and plates.
 
 The flight model uses the hull length and nozzle positions from the shipyard.
 Other ratings are fictional estimates. Pavonis scales Hyperion’s dry mass and
@@ -143,7 +151,8 @@ remaining compartment layouts are design estimates.
 
 ### Inspect the exterior
 
-Choose **Wings** and then **Launch bay** on Pavonis or **Wing edge** on Acheron.
+On Pavonis, choose **Wings** and then **Launch bay**, or **Bow** and then
+**Dorsal turret**. Choose **Wings** and then **Wing edge** on Acheron.
 Choose **Bow → Underbow** for the [wiring and service rack](views/underbow.jpg),
 or **Stern → Aft hull** for the hull [between the drives](views/aft-hull.jpg).
 On Acheron, **Thrusters** comes next.
