@@ -1,6 +1,6 @@
 import { carrierYard } from '../fleetPicker';
 import type { openInterior } from './board';
-import { boardingDeck, carrierDecks, walkStations } from './carrierDeck';
+import { boardingDeck, carrierDecks, commandDeck, walkStations } from './carrierDeck';
 import { cabinLoads } from './carrierMarkings';
 import { carrierScene, type CarrierView } from './carrierScene';
 import { watchNames } from './carrierManifold';
@@ -11,7 +11,7 @@ import './carrier.css';
 const pad = (value:number) => String(value).padStart(2,'0');
 
 export function openCarrierInterior(
-  options: Parameters<typeof openInterior>[0], requested?: string, requestedDeck = 2, initialStation?: string,
+  options: Parameters<typeof openInterior>[0], requested?: string, requestedDeck = carrierDecks.indexOf(commandDeck) + 1, initialStation?: string,
 ) {
   const { flight } = options;
   const dlg = document.createElement('dialog');

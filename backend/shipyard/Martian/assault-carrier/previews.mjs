@@ -23,7 +23,7 @@ try {
     if (!(await page.locator(`[data-view="${name}"]`).isVisible())) await page.locator('#exterior').click();
     await page.locator(`[data-view="${name}"]`).click();
     await page.waitForURL(url.href + '#' + name);
-    await expect(page.locator('[data-view][aria-pressed=true]')).toHaveAttribute('data-view', name);
+    await expect(page.locator('[data-view][aria-pressed=true]')).toHaveAttribute('data-view', name, {timeout:15000});
     assert.equal(await deploy.isVisible(), name === 'bay');
     assert.equal(await slice.isVisible(), name === 'section');
   }
@@ -56,7 +56,7 @@ try {
   await capture('wireframe');
   await wireframe.click();
   assert.ok((await canvas.screenshot()).equals(shaded));
-  for (const name of ['profile','dorsal','ventral','port','shoulders','pods','bow','forecastle',
+  for (const name of ['profile','dorsal','ventral','port','shoulders','railgun','pods','bow','forecastle',
     'underbow','sensors','cells','stern','reactor','night']) {
     await view(name);
     // Give end-on stills room for the full width and height of the ship.
@@ -86,17 +86,46 @@ try {
   await expect(deploy).toHaveText('Separate dropships');
   await expect.poll(async () => docked.equals(await sample()), { timeout: 15000 }).toBe(true);
 
+  await view('airframe');
+  await render('airframe');
+  const lift = page.locator('#skiff-pdc');
+  await expect(lift).toHaveText('Stow PDC');
+  await view('skiff-mount');
+  await render('skiff-mount');
+  await view('skiff-plan');
+  await expect(lift).toHaveText('Deploy PDC');
+  const sealed = await sample();
+  await lift.click();
+  await expect(lift).toHaveAttribute('aria-busy','false',{timeout:10000});
+  assert.ok(!sealed.equals(await sample()), 'raised PDC must change the roof silhouette');
+  await lift.click();
+  await expect(lift).toHaveAttribute('aria-busy','false',{timeout:10000});
+  assert.ok(sealed.equals(await sample()), 'stowing must close both doors');
+  await lift.click();
+  await lift.click();
+  await expect(lift).toHaveText('Deploy PDC');
   await view('boat');
   await expect(page.locator('#annotations span')).toHaveCount(7);
   await capture('boat');
+  await view('cabin');
+  await expect(lift).toBeHidden();
+  await expect(page.locator('#scale')).toBeHidden();
+  await render('cabin');
   await view('landing');
   await expect(page.locator('#scale')).toBeHidden();
   await render('landing');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await lift.click();
+  await expect(lift).toHaveAttribute('aria-busy','false');
+  await expect(lift).toHaveText('Deploy PDC');
   await page.locator('#bay-return').click();
   await expect(deploy).toBeVisible();
   await view('section');
-  await expect(page.locator('#annotations a')).toHaveCount(9);
+  await expect(page.locator('#annotations a')).toHaveCount(11);
   await expect(page.locator('#annotations a[href="#boat"]')).toBeVisible();
+  await expect(page.locator('#annotations a[href="#plan/D09"]')).toHaveText('Bridge / CIC');
+  await expect(page.locator('#annotations a[href="#section/filters"]')).toBeVisible();
+  await expect(page.locator('#annotations a[href="#section/prep"]')).toBeVisible();
   await expect(axis('longitudinal')).toHaveAttribute('aria-pressed', 'true');
   await capture('section');
   await slice.press('ArrowRight');
@@ -106,14 +135,19 @@ try {
   await expect(slice).toHaveValue('0');
   await axis('transverse').click();
   await expect(axis('transverse')).toHaveAttribute('aria-pressed', 'true');
-  for (const [zone, metres] of [['tanks', 93], ['crew', 185.5], ['bridge', 192.5], ['flight', 199.5], ['recon', 145.5], ['troops', 153.5]]) {
+  const zones = [
+    ['tanks', 93, 'tankage'], ['crew', 188.5], ['bridge', 162.5],
+    ['flight', 163.5, 'flight-control'], ['filters', 168.5, 'filters'], ['prep', 163, 'prep-plan'],
+    ['recon', 145.5], ['troops', 153.5, 'troops'],
+  ];
+  for (const [zone, metres, photo] of zones) {
     const button = page.locator(`[data-zone="${zone}"]`);
     await button.click();
     await expect(button).toHaveAttribute('aria-pressed', 'true');
     await expect(slice).toHaveValue(String(metres));
-    if (zone === 'tanks') await capture('tankage');
+    if (photo) await capture(photo);
+    if (zone === 'bridge') await expect(page.locator('#location')).toHaveText('D09 · Bridge / CIC');
   }
-  await capture('troops');
   await slice.press('ArrowLeft');
   await expect(slice).toHaveValue('153');
   await axis('longitudinal').click();
@@ -125,6 +159,7 @@ try {
   await view('plan');
   await capture('plan');
   await page.selectOption('#schedule','D01');
+  await expect(page.locator('#location')).toHaveText('D01 · Avionics');
   await expect(page.locator('#level')).toContainText('193 m from stern');
   await capture('flight-plan');
   await page.selectOption('#schedule','D13');
@@ -134,10 +169,13 @@ try {
   await expect(page.locator('#floor')).toHaveValue('20');
   await capture('engineering-plan');
   await page.selectOption('#schedule','D02');
-  await expect(page.locator('#floor')).toHaveValue('2');
+  await expect(page.locator('#location')).toHaveText('D02 · Briefing');
+  await page.selectOption('#schedule','D09');
+  await expect(page.locator('#floor')).toHaveValue('9');
+  await expect(page.locator('#level')).toContainText('158 m from stern · 7 m deck spacing');
   await capture('bridge');
   await view('stack');
-  await expect(page.locator('#schedule')).toHaveValue('D02');
+  await expect(page.locator('#schedule')).toHaveValue('D09');
   await view('propulsion');
   await page.locator('[data-g="8"]').click();
   await expect(page.locator('#burn-g')).toHaveValue('8');
@@ -152,10 +190,13 @@ try {
   await view('night');
   await page.click('#exterior');
   await expect(page.locator('[data-view=overview]')).toHaveAttribute('aria-pressed', 'true');
-  await page.goto(url.href + '#plan/D02');
-  await expect(page.locator('#floor')).toHaveValue('2');
-  await page.goto(url.href + '#section/troops');
-  await expect(slice).toHaveValue('153.5');
+  await page.goto(url.href + '#section');
+  await page.locator('#annotations a[href="#plan/D09"]').click();
+  await expect(page.locator('#floor')).toHaveValue('9');
+  for (const [zone, metres] of zones) {
+    await page.goto(url.href + '#section/' + zone);
+    await expect(slice).toHaveValue(String(metres));
+  }
   await page.goto(url.href + '#propulsion/8');
   await expect(page.locator('#burn-g')).toHaveValue('8');
   await page.goto(url.href + '#bay/separated');
@@ -167,7 +208,7 @@ try {
 
   for (const [width, height] of [[375, 700], [390, 800], [320, 480], [740, 370]]) {
     await page.setViewportSize({ width, height });
-    for (const name of ['overview', 'bay', 'boat', 'landing', 'section', 'plan', 'propulsion', 'pdc']) {
+    for (const name of ['overview', 'railgun', 'bay', 'airframe', 'skiff-plan', 'skiff-mount', 'boat', 'cabin', 'landing', 'section', 'plan', 'propulsion', 'pdc']) {
       await view(name);
       if (name === 'section') await axis('transverse').click();
       const size = await page.locator('html').evaluate(el => [el.scrollWidth, el.scrollHeight]);
@@ -177,7 +218,7 @@ try {
   }
   await page.goto(new URL('./gallery.html', import.meta.url).href);
   const tiles = page.locator('.tile');
-  await expect(tiles).toHaveCount(71);
+  await expect(tiles).toHaveCount(89);
   await tiles.locator('img').evaluateAll(images => Promise.all(images.map(image => {
     image.loading = 'eager';
     return image.decode();
@@ -187,12 +228,31 @@ try {
     await tiles.first().click();
     await expect(page.locator('#inspect')).toHaveAttribute('href','index.html#overview');
     await page.keyboard.press('ArrowLeft');
-    await expect(page.locator('#caption')).toContainText('71 / 71');
+    await expect(page.locator('#caption')).toContainText('89 / 89');
     await page.click('#next');
     await expect(page.locator('#download')).toHaveAttribute('href','views/carrier.jpg');
     assert.equal(await page.locator('html').evaluate(el => el.scrollWidth),width);
     await page.keyboard.press('Escape');
     await expect(page.locator('dialog')).toBeHidden();
+    await tiles.filter({has:page.locator('img[src="views/skiff-turnaround.jpg"]')}).click();
+    await expect(page.locator('#inspect')).toHaveAttribute('href','index.html#airframe');
+    await expect(page.locator('#download')).toHaveAttribute('href','views/skiff-turnaround.jpg');
+    await expect(page.locator('#full')).toHaveAttribute('src','views/skiff-turnaround.jpg');
+    await page.keyboard.press('Escape');
+  }
+  for (const [file, route] of [
+    ['skiff-profile','index.html#airframe/stowed'], ['skiff-beam','index.html#skiff-plan'], ['skiff-flight-deck','index.html#boat'],
+    ['airframe','index.html#airframe'], ['cabin','index.html#cabin'], ['railgun','index.html#railgun'],
+    ['filters','index.html#section/filters'], ['prep-plan','index.html#section/prep'],
+    ['flight-control','index.html#section/flight'], ['flight-plan','index.html#plan/D01'],
+    ['avionics','&aboard=walk&deck=1'], ['briefing','&aboard=walk&deck=2'],
+    ['bridge','index.html#plan/D09'], ['aboard','&aboard=walk&deck=9'],
+    ...['watch','operations','capsule','flight','helm','director','prep','boarding'].map(station =>
+      [station === 'watch' ? 'gallery-watch' : station === 'flight' ? 'pilot' : station, '&deck=9&station='+station]),
+  ]) {
+    await tiles.filter({has:page.locator(`img[src="views/${file}.jpg"]`)}).click();
+    assert.ok((await page.locator('#inspect').getAttribute('href')).endsWith(route), file);
+    await page.keyboard.press('Escape');
   }
   assert.deepEqual(errors, []);
 } finally {

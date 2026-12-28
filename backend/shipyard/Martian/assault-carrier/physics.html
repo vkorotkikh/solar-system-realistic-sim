@@ -106,12 +106,13 @@ dt{font-size:11px}
           <path d="M54 117H145V143H54Z" fill="url(#fins)"/>
           <path d="M62 104V156M138 104V156M152 106V154" stroke-width="3"/>
         </g>
-        <!-- The seal moves with the hull. Each boat remains 20 m long. -->
+        <!-- Three units per metre. The inboard ramp is at the top and the PDC is stowed in the forward tower. -->
         <g id="boat" transform="translate(0 196.6) scale(.754717)">
-          <path d="M-6 0H6L10 6V26H14V38L10 41L5 46V56L3 60H-3L-11 51V8Z" fill="#486679"/>
-          <path d="M-7 4H7L10 9V38L4 49L2 56H-5L-10 49V9Z" fill="#183140"/>
-          <path d="M-9 13H9V36H-9Z" fill="url(#fins)"/>
-          <path d="M-10 9H10M-10 49H4" stroke="#ffae7c" stroke-width="2"/>
+          <path d="M-3 0H3L5 4V12L14 16V34H12V60L5 62L3 66H-4L-9 62L-10 52V14L-8 5Z" fill="#486679"/>
+          <path d="M-8 10H4V57H-8ZM5 37H10V57H5ZM14 14H15V26H14Z" fill="#183140"/>
+          <path d="M-8 24H4V48H-8Z" fill="url(#fins)"/>
+          <path d="M1 1L-7 9M-9 57H4" stroke="#ffae7c" stroke-width="2"/>
+          <path d="M-2 66H2" stroke="#ff5b4d" stroke-width="2"/>
         </g>
       </defs>
       <path fill="url(#grid)" d="M0 0H640V286H0Z"/>
@@ -217,9 +218,9 @@ dt{font-size:11px}
 <section id="launch">
   <h2><small>04 /</small>Launching</h2>
   <p>Open the <a href="index.html#bay">ventral bay</a> to see the cradles at 127.2, 143.1 and 159 m from the stern. In flight, disengage the pilot and coast. Wait for a pointing error below 0.035 radians and a rotation rate below 0.0015 rad/s.</p>
-  <p>For balance and rotational inertia, the simulator treats each 20 m dropship as a uniform box. Its center sits 10 m below the docking seal, 39.415 m below the carrier’s axis. Each uncrewed test launch removes a fixed 300 t, including the boat’s equipment and propellant. All 562 people stay aboard Scirocco. The seating plan illustrates a possible mission load.</p>
-  <p>At release the boat keeps the velocity of its berth, including the effect of hull rotation. Its two jets provide 300 kN together, accelerating it at 1 m/s² for six seconds. Five seconds of drift bring the total distance to about 48 m relative to a steady carrier.</p>
-  <p>Steering, thrust and the next launch stay locked for at least eleven seconds. The boat must still be moving outward, with enough room to turn and stay a full boat length clear of the bay sill. The calculator starts after clearance and lets you compare any combination of berths.</p>
+  <p>For balance and rotational inertia, the simulator treats each 22 m dropship as a uniform box 17.6 m wide and 8.83 m high with its roof cannon stowed. Its center sits 11 m below the docking seal, 40.415 m below the carrier’s axis. Each uncrewed test launch removes a fixed 300 t, including the boat’s equipment and propellant. All 550 people stay aboard Scirocco. The seating plan illustrates a possible mission load.</p>
+  <p>At release the boat keeps the velocity of its berth, including the effect of hull rotation. The ramp faces the boarding tube. The launcher pushes the boat stern-first with 450 kN for four seconds. At 1.5 m/s² it travels 12 m along the guides and leaves at 6 m/s. Seven seconds of coasting bring travel to 54 m before accounting for the carrier’s recoil. The boat’s engines stay off.</p>
+  <p>During a normal departure, steering, thrust and the next launch stay locked for at least eleven seconds. The boat must still be moving outward, with enough room to turn and stay a full boat length clear of the bay sill. A surface impact ends the launch sequence early. The calculator starts after clearance and lets you compare any combination of berths.</p>
 </section>
 <section id="return">
   <h2><small>05 /</small>Turning for orbit</h2>

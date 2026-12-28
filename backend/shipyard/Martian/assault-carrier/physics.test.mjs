@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from '@playwright/test';
+import layout from './layout.json' with { type: 'json' };
 
 test('the standalone guide works offline from phone to desktop', async t => {
   const browser = await chromium.launch();
@@ -23,18 +24,19 @@ test('the standalone guide works offline from phone to desktop', async t => {
     await page.setViewportSize({ width, height: 720 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
   }
-  assert.equal(await read('manifest'), '430 crew, 120 marines and 12 Force Recon marines');
-  assert.equal(await number('personnel'), 56.2);
+  assert.equal(await read('manifest'), '430 crew and 120 Marines (12 in Force Recon)');
+  assert.equal(await number('personnel'), 55);
   const initial = await number('startMass');
-  assert.equal(initial, 120028.6);
+  assert.equal(initial, 120027.4);
   assert.equal(await number('departureMass'), initial);
   assert.equal(await number('capacity'), 31972.4);
   assert.equal(await number('departureThrust'), 9.417);
-  assert.equal(await number('used'), 2515.75);
+  assert.equal(await number('used'), 2515.73);
   assert.equal(await number('force'), 9.219);
   assert.ok(await number('peak') < 1250);
 
-  // The 265 m hull occupies 600 drawing units. The boats stay 20 m long.
+  // The 265 m hull occupies 600 drawing units. The boats stay 22 m long.
+  assert.ok((await read('launch')).includes(`${layout.dropshipWidthM} m wide`));
   const section = await page.evaluate(() => {
     const transform = id => document.getElementById(id).transform.baseVal.getItem(0).matrix;
     const boat = document.getElementById('boat');
@@ -44,7 +46,7 @@ test('the standalone guide works offline from phone to desktop', async t => {
     };
   });
   assert.ok(Math.abs(section.station - await number('com')) < .006);
-  assert.ok(Math.abs(section.boatLength - 20) < .001);
+  assert.ok(Math.abs(section.boatLength - 22) < .001);
   for (let i = 1; i <= 3; i++) {
     await page.click('[data-drop="' + i + '"]');
     assert.equal(await number('startMass'), initial - 300 * i);
@@ -64,9 +66,9 @@ test('the standalone guide works offline from phone to desktop', async t => {
   assert.equal(await number('startMass'), initial);
   assert.equal(await trace(), original);
 
-  // Scirocco applies 1 MN on each side of a 198.75 m arm for ten seconds.
+  // Scirocco applies 1 MN on each side of a 209.35 m arm for ten seconds.
   assert.equal(await number('pulseForce'), 2000);
-  assert.equal(await number('pulseTorque'), 198.75);
+  assert.equal(await number('pulseTorque'), 209.35);
   assert.equal(await number('pulseImpulse'), 20000);
   assert.equal(await number('pulseBaseline'), 62.5);
   assert.equal(await number('pulseFlow'), 6.25);
@@ -84,10 +86,10 @@ test('the standalone guide works offline from phone to desktop', async t => {
   assert.equal(await read('sampleAt'), '7.95 m');
   assert.equal(await number('pulseEnergy'), 320);
   await page.selectOption('#pulseAxis', 'Roll');
-  assert.equal(await number('pulseTorque'), 73.538);
+  assert.equal(await number('pulseTorque'), 49.025);
   await page.fill('#pulseFraction', '50');
   await page.fill('#pulseSeconds', '20');
-  assert.equal(await number('pulseTorque'), 36.769);
+  assert.equal(await number('pulseTorque'), 24.513);
   assert.equal(await number('pulsePower'), 16);
   assert.equal(await number('pulseEnergy'), 320);
   assert.equal(await number('pulseUsed'), 62.5);
@@ -105,7 +107,7 @@ test('the standalone guide works offline from phone to desktop', async t => {
   assert.equal(await number('pulseUsed'), 0);
   assert.equal(await number('pulseEnergy'), 0);
   await page.click('#pulseReset');
-  assert.equal(await number('pulseTorque'), 198.75);
+  assert.equal(await number('pulseTorque'), 209.35);
   assert.equal(await number('pulseEnergy'), 320);
   assert.equal(await trace(), original);
   assert.deepEqual(errors, []);

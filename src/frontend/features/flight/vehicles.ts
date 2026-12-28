@@ -1,5 +1,6 @@
 import hull from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/flight.json';
 import carrier from '../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
+import { aftJet, foreJet } from '../../../../backend/shipyard/Martian/assault-carrier/jetLayout.mjs';
 import { hullScale } from '../../../../backend/shipyard/Martian/assault-carrier/scale.mjs';
 import { angle, flankPoint, flankTilt, podT, railgunSeat } from '../../../../backend/shipyard/Martian/assault-carrier/section.mjs';
 export { kite } from './kiteVehicle';
@@ -93,7 +94,11 @@ export const ascraeus: FlightVehicle = {
 export const DROPSHIP_MASS_KG = 300_000;
 export const DROPSHIP_STATIONS: readonly number[] = carrier.dropshipStations.map(z => z * hullScale);
 // The seal scales with the carrier. Each boat extends along −Y at its own size.
-export const DROPSHIP_SIZE_M = [15.54, carrier.dropshipLengthM, 8.9] as const; // Docked, in carrier axes.
+// The retracted skids and the forward PDC are asymmetric about the docking
+// axis. Use the full height for inertia, but the taller reach for clearance.
+export const DROPSHIP_Y_M = [-3.78, 5.05] as const; // In boat axes.
+export const DROPSHIP_SIZE_M = [carrier.dropshipWidthM, carrier.dropshipLengthM, DROPSHIP_Y_M[1] - DROPSHIP_Y_M[0]] as const;
+export const DROPSHIP_RADIUS_M = Math.hypot(carrier.dropshipWidthM / 2, carrier.dropshipLengthM / 2, DROPSHIP_Y_M[1]);
 export const DROPSHIP_COM_Z_M = carrier.dropshipLengthM / 2;
 export const DROPSHIP_BERTH_Y_M = -22.2 * hullScale - DROPSHIP_COM_Z_M;
 
@@ -107,7 +112,7 @@ export function carrierStructure(released: readonly boolean[] = []) {
     [3_800, 0, 0, 30, 18, 18, 46], // reactor and thrust frame
     [3_600, 0, 0, carrier.tankAftM + carrier.tankLengthM / 2, 48, 38, 32], // armour and empty tankage
     [7_620, 0, 1, 124, 54, 46, 76], // pressure hull and dorsal equipment
-    [3_400, 0, 0, 178, 46, 38, 32], // command section and bow
+    [3_400, 0, 0, 178, 46, 38, 32], // forward avionics, magazines and bow
     // Allow for the housing above the race and the forward rails.
     ...[-1, 1].map(side => [
       500, ...flankPoint(side, railgunSeat.t, railgunSeat.depth + 5.1), railgunSeat.z + 3, 10, 10, 20, flankTilt(side),
@@ -152,15 +157,14 @@ const carrierTanks = carrier.tankAxes.map(([x, y]) => ({
 }));
 
 // Flight uses the same bow-to-stern order as the lift. Only occupied
-// berths contribute to mass. Force Recon shares D13 with 24 marines.
+// berths contribute to mass. The Marine total includes Force Recon on D13.
 const watchCrew = carrier.crew - carrier.crewDecks.length * carrier.berthsPerDeck;
 const watchCount = carrier.watchDecks.length;
-const embarkedMarines = carrier.marines + carrier.forceRecon;
 const bowToStern = (stations: number[]) => [...stations].sort((a, b) => b - a);
 const carrierQuarters = [
   ...bowToStern(carrier.crewDecks).map(z => ({ z, people: carrier.berthsPerDeck })),
   ...bowToStern(carrier.troopDecks).map((z, i) => ({
-    z, people: Math.min(carrier.berthsPerDeck, Math.max(0, embarkedMarines - i * carrier.berthsPerDeck)),
+    z, people: Math.min(carrier.berthsPerDeck, Math.max(0, carrier.marines - i * carrier.berthsPerDeck)),
   })),
   ...bowToStern(carrier.watchDecks).map((z, i) => ({
     z, people: Math.floor(watchCrew / watchCount) + Number(i < watchCrew % watchCount),
@@ -175,7 +179,7 @@ export const scirocco: FlightVehicle = {
   crew: {
     complement: carrier.crew, berthsPerDeck: carrierQuarters.map(deck => deck.people), kgPerPerson: hull.crew.kgPerPerson,
   },
-  marines: embarkedMarines, forceRecon: carrier.forceRecon,
+  marines: carrier.marines, forceRecon: carrier.forceRecon,
   quartersM: carrierQuarters.map(deck => deck.z + carrier.deckOffsetM),
   quartersSizeM: [40, 29],
   ...carrierStructure(),
@@ -187,8 +191,8 @@ export const scirocco: FlightVehicle = {
   // five exposed flats per nacelle for heat rejection.
   thrustN: 9.6e9, maxGravityG: 8, reactorPowerW: 165e15, radiatorAreaM2: 4 * 5 * 8 * 32 * hullScale ** 2 / 2,
   rcs: {
-    pitchArmM: (166 - 16) * hullScale,
-    rollArmM: 2 * (carrier.nozzles[0][0] + carrier.driveCaseRadiusM) * hullScale,
+    pitchArmM: (foreJet.stations[1] - aftJet.station) * hullScale,
+    rollArmM: 2 * Math.hypot(...carrier.nozzles[0]) * hullScale,
     jetN: 1e6,
   },
 };

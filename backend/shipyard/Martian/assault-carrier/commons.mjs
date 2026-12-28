@@ -1,9 +1,10 @@
 import { BufferGeometry, Float32BufferAttribute, Mesh, RingGeometry } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { block, drum, loft, material } from '../battlecruiser-precursor/forms.mjs';
+import layout from './layout.json' with { type: 'json' };
 
 const sides = [-1, 1];
-const lounge = 146, mess = 142;
+const lounge = layout.loungeDeck, mess = layout.messDeck;
 
 // Dark acoustic felt and warm upholstery give the off-watch spaces a
 // different light balance from the brushed metal service counter.

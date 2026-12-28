@@ -155,10 +155,10 @@ export function carrierLining() {
       face.scale.y = height;
       face.position.z = height / 2;
     }
-    const bridge = deck.id === 'D02';
+    const bridge = deck.id === 'D09';
     const lounge = deck.name === 'R&R lounge';
-    ceiling.material.color.setHex(bridge ? 0xff634b : lounge ? 0xffba73 : 0xffffff);
-    wall.material.color.setHex(bridge ? 0xd79a98 : lounge ? 0xb79e95 : 0xffffff);
+    ceiling.material.color.setHex(bridge ? 0xbddde6 : lounge ? 0xffba73 : 0xffffff);
+    wall.material.color.setHex(bridge ? 0xa9bfc9 : lounge ? 0xb79e95 : 0xffffff);
     p.fillStyle = '#121c29';
     p.fillRect(266,88,620,78);
     p.fillStyle = '#ff8c56';

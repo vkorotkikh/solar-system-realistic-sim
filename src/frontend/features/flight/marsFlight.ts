@@ -5,7 +5,7 @@ import type { SolarSystemModel } from '../../../sim/solarSystemModel';
 import ship from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/flight.json';
 import { Attitude, type SteeringObserver } from './attitude';
 import { steeringOutput } from './rcsPhysics';
-import { arsia, carrierStructure, driveImpulsePerKg, DROPSHIP_STATIONS, type FlightVehicle } from './vehicles';
+import { arsia, carrierStructure, driveImpulsePerKg, DROPSHIP_MASS_KG, DROPSHIP_STATIONS, type FlightVehicle } from './vehicles';
 import { Dropship } from './dropshipDynamics';
 import { DriveThermal } from './thermal';
 import { BayDynamics, KITE, type BayAction } from './bayDynamics';
@@ -421,7 +421,22 @@ export class MarsFlight {
     const relative = free ? point.clone().sub(BERTH).sub(KITE_COM) : point.clone().sub(this.properties.com);
     const thrust = new Vector3(0, 0, free ? -this.bay.acceleration : this.axialG * this.vehicle.standardGravity);
     const { attitude, position } = free ?? this;
-    const { omega, alpha, orientation } = attitude;
+    const { omega, orientation } = attitude;
+    let alpha = attitude.alpha;
+    if (!free && !this.impact && this.departing !== null) {
+      const boat = this.dropships[this.departing];
+      const push = boat?.launchAcceleration(0);
+      if (boat && push) {
+        // The guide impulse is integrated outside Attitude.step. Sample its
+        // instantaneous reaction in hull axes without firing any steering jets.
+        const inverse = orientation.clone().invert();
+        const force = push.applyQuaternion(inverse).multiplyScalar(-DROPSHIP_MASS_KG);
+        thrust.addScaledVector(force, 1 / this.mass);
+        const arm = boat.position.clone().sub(position).applyQuaternion(inverse);
+        const gyro = new Vector3().crossVectors(omega, attitude.angularMomentum);
+        alpha = arm.cross(force).sub(gyro).applyMatrix3(this.properties.inertia.clone().invert());
+      }
+    }
     const g = apparentGravity(relative, velocity, thrust, omega, alpha);
     // Uniform orbital gravity cancels in free fall. Retain the gradient across the ship.
     const offset = relative.clone().applyQuaternion(orientation);
@@ -568,10 +583,13 @@ export class MarsFlight {
       // Reserve the last partial burn for the main drive. No angular impulse without propellant.
       const canSteer = !departing && this.propellant > dt * (this.attitude.maxFlow + this.mass * a / impulsePerKg);
       const target = this.heading === 'manual' && !this.pilot?.active ? this.manualTarget : this.aim;
+      const launch = departing?.launchAcceleration(dt);
+      if (departing && launch) departing.recoil(this, launch, dt / 2);
       this.attitude.step(dt, target, this.properties.inertia, canSteer, observe);
       const middle = before.clone().slerp(this.attitude.orientation, .5);
       const axial = a * this.axialFraction;
       const thrust = new Vector3(0,0,axial).applyQuaternion(middle);
+      if (launch) thrust.addScaledVector(launch, -DROPSHIP_MASS_KG / this.mass);
       const sinceEpoch = this.elapsed - this.elapsedAtEpoch;
       const bodies = this.field(this.epoch + (sinceEpoch + dt) / DAY_SECONDS);
       const fraction = advanceOrbit(this, dt, this.sources, bodies, thrust);
@@ -598,8 +616,20 @@ export class MarsFlight {
           craft.followImpact(end);
           continue;
         }
-        const dropFraction = advanceOrbit(craft, flown, this.sources, end, craft.driveAcceleration(flown));
-        craft.step(flown * dropFraction);
+        const push = craft === departing ? launch : undefined;
+        const dropFraction = advanceOrbit(craft, flown, this.sources, end, push);
+        if (push) {
+          // A surface strike can cut the guide stroke short inside a substep.
+          // Remove the unused part of the carrier's reaction impulse.
+          if (dropFraction < 1) {
+            const unused = flown * (1 - dropFraction);
+            const ratio = DROPSHIP_MASS_KG / this.mass;
+            this.velocity.addScaledVector(push, ratio * unused);
+            this.position.addScaledVector(push, ratio * unused ** 2 / 2);
+          }
+          craft.recoil(this, push, flown * dropFraction - dt / 2);
+        }
+        craft.step(flown * dropFraction, craft !== departing);
         craft.followImpact(end, this.sources, dropFraction);
         if (craft === departing && craft.clearOf(this)) this.departing = null;
       }

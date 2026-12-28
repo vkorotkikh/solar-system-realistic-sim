@@ -2,12 +2,21 @@ import { Group } from 'three';
 import { block, drum, loft } from '../battlecruiser-precursor/forms.mjs';
 import layout from './layout.json' with { type: 'json' };
 import { lander } from './dropshipHull.mjs';
+import { dockingGear } from './docking.mjs';
 import { stencil, strip } from './panels.mjs';
+import { hullScale } from './scale.mjs';
 import { angle, flankPoint, podGuide, podRadius, podSlot, podT } from './section.mjs';
 
 const sides = [-1, 1];
 const { dropshipStations: berths, podStations } = layout;
 const podCentre = (podSlot.z0 + podSlot.z1) / 2;
+// The shell and rails use drawing units. Each Chariot stays at flight scale,
+// with 12 m behind the mouth of its berth and 10 m out between the guides.
+const nose = 2.2;
+const lip = nose + 12 / hullScale;
+const stern = nose + layout.dropshipLengthM / hullScale;
+const slope = .14;
+const cheekX = z => 12.12 - slope*z;
 
 // In a berth, local +Z points out of the belly, +Y toward the carrier's bow.
 // The umbilical and the side saddles stay behind when a lander moves clear.
@@ -21,25 +30,57 @@ function ventral(parent, y, z) {
 
 export { lander };
 
+// Continuous side armor runs between the two end fairings. The inside steps
+// around the floodlights, then slopes inward to meet the lower wear strip.
+function cheek(frame, side) {
+  const section = (z, inside, outside) => [z,side*(inside+outside)/2,0,(outside-inside)/2,18.21,.14];
+  loft(frame, 'slate', [
+    section(-.1,11,cheekX(-.1)), section(5.22,11.06,cheekX(5.22)),
+    section(lip-.66,9.23,cheekX(lip-.66)), section(lip-.19,9.14,10.29),
+  ]);
+  loft(frame, 'steel', [section(lip-.23,9.1,10.36), section(lip,9.22,10.17)]);
+}
+
+// Individual armor courses tuck behind the numbered guide. The recessed
+// approach lights face across the ship and down through the open mouth.
+function bayDoorway(dock, side) {
+  const panel = (z, aft) => [z,side*cheekX(z),(aft+5.74)/2,.19,(5.74-aft)/2,.14];
+  loft(dock, 'steel', [panel(.08,-.44),panel(1.76,-.51)]);
+  loft(dock, 'oxide', [panel(1.83,-.53),panel(2.49,-.55)]);
+  loft(dock, 'plate', [panel(2.56,-.56),panel(7.76,-.68)]);
+  loft(dock, 'steel', [panel(7.84,-.68),panel(9.18,-.78)]);
+  loft(dock, 'black', [panel(9.25,-.79),panel(9.92,-.86)]);
+  loft(dock, 'plate', [panel(9.98,-.88),panel(lip-.7,-.93)]);
+
+  const cover = new Group();
+  cover.position.set(side*cheekX(5.16),2.56,5.16);
+  cover.rotation.y = -side*Math.atan(slope);
+  dock.add(cover);
+  block(cover,'slate',side*.22,0,0,.14,4.64,3.59);
+  block(cover,'steel',side*.31,-1.09,0,.11,2.29,3.32);
+  block(cover,'black',side*.29,1.18,0,.07,1.83,2.89);
+  for (let i=-3;i<=3;i++) block(cover,'plate',side*.4,1.18,.38*i,.22,1.73,.15);
+  for (const y of [-1.87,-.34]) block(cover,'edge',side*.38,y,1.2,.07,.36,.11);
+  for (const y of [.58,2.49,4.4]) {
+    block(dock,'lamp',side*(cheekX(9.58)+.2),y,9.58,.09,1.57,.22);
+    block(dock,'black',side*9.7,y,lip-.02,.59,1.88,.07);
+    block(dock,'lamp',side*9.7,y,lip,.34,1.57,.06);
+  }
+}
+
 function cradle(bay, station, number) {
   const dock = ventral(bay, -20, station);
-  // The pressure collar on the ceiling meets the lander at y = -22.2 m.
-  drum(dock, 'steel', 0, 0, 1.2, 1.9, 1.76, 24);
-  drum(dock, 'oxide', 0, 0, 1.81, 2.02, .37, 24);
-  drum(dock, 'black', 0, 0, 2.08, 1.52, .1, 24);
-  drum(dock, 'edge', 0, 0, 2.13, 1.28, .08, 12);
-  block(dock, 'slate', 0, 0, 2.18, .15, 2.59, .04);
+  dockingGear(dock, stern * hullScale, lip * hullScale);
   for (const s of sides) {
-    // Extend the guide past the forward lift jets. The hooked tip must
-    // still clear the widest hardware (7.77 m) during a straight release.
+    bayDoorway(dock, s);
+    // The numbered cheek ends at the sill, exposing the drives and forks.
     loft(dock, 'slate', [
       [-.1,10.6*s,-3.1,1.5,3.16,.55], [4,10.4*s,-3.5,1.4,2.89,.46],
-      [10.7,10.38*s,-3.5,1.42,2.31,.39], [17.4,9.64*s,-3.6,.87,1.68,.32],
-      [19.8,8.65*s,-3.6,.47,1.12,.21],
+      [10.7,10.38*s,-3.5,1.42,2.31,.39], [lip,10.14*s,-3.5,1.11,2.18,.35],
     ]);
     stencil(bay, String(number), 3.34, s*11.82, -27, station-3.5, s);
     block(dock, 'lamp', s*11.84, -3.5, 10, .12, .95, .2);
-    // The shorter forward brace carries a light over the open side of the berth.
+    // The shorter forward brace carries a light inside the berth.
     block(dock, 'plate', s*10.43, 3.5, 2.83, 1.84, .62, 4.48);
     block(dock, 'lamp', s*10.46, 3.5, 5.1, 1.1, .44, .09);
     block(dock, 'plate', s*5.62, 0, .65, 5.81, 8.65, .54);
@@ -62,21 +103,34 @@ function cradle(bay, station, number) {
 
 function gantry(bay) {
   const frame = ventral(bay, -20, 108);
-  block(frame, 'black', 0, 0, .18, 21.5, 36.2, .72);
+  // Keep the armored backing clear of all three boarding sleeves.
+  for (const y of [-18,-6,6,18]) {
+    const end = Math.abs(y) === 18;
+    block(frame,'black',0,end ? y*.875 : y,.18,3, end ? 4.5 : 9,.72);
+  }
   for (const s of sides) {
+    block(frame,'black',6.125*s,0,.18,9.25,36.2,.72);
+    cheek(frame, s);
     block(frame, 'slate', 10.2*s, 0, 1.8, 1.92, 36.2, 3.75);
-    block(frame, 'oxide', 11.18*s, 0, 2.16, .18, 36, .67);
     block(frame, 'steel', 10.4*s, 0, 4.05, 1.14, 36, .84);
     drum(frame, 'edge', s*10.3, 0, 4.47, .24, 36.2, 10).rotation.x = Math.PI/2;
   }
-  // Four hoops separate the berths. Leave a 10.9 m slot at every sill.
+  // Carry the four hoops to the mouth, retaining the full 10.9-unit slot.
   for (const y of [-18, -6, 6, 18]) {
     block(frame, 'steel', 0, y, 1.15, 19.7, 1.1, 1.4);
     block(frame, 'lamp', 0, y, 1.89, 16.97, .45, .13);
+    loft(frame,'slate', [[lip-1,0,y,9.58,.54,.21],[lip-.13,0,y,9.47,.43,.16]]);
+    block(frame,'steel',0,y,lip-.12,14.7,.56,.17);
     for (const s of sides) {
       block(frame, 'edge', s*9.31, y, 3.51, .69, .84, 6.1);
       block(frame, 'steel', s*7.66, y, 3.65, .62, .86, 6.18).rotation.y = s*.59;
       block(frame, 'oxide', s*9.31, y, 6.46, 1.17, 1.01, .53);
+      loft(frame,'steel', [
+        [6.69,s*9.31,y,.49,.41,.12],[8.87,s*9.31,y,.62,.43,.15],
+        [lip-.86,s*8.62,y,1.31,.47,.17],
+      ]);
+      block(frame,'oxide',s*8.13,y,lip-.12,1.52,.65,.22);
+      block(frame,'hot',s*8.13,y,lip,.62,.26,.05);
     }
   }
   berths.forEach((station, i) => cradle(bay, station, i+1));
@@ -182,8 +236,10 @@ export function addBay(ship) {
   berths.forEach((station, i) => {
     const drop = craft.clone();
     drop.name = 'Dropship ' + (i+1);
-    drop.rotation.x = Math.PI/2;
-    drop.position.set(0, -22.2, station);
+    // Turn about the skiff's vertical: the ramp faces the pressure sleeve,
+    // with the same 22 m envelope and the thrust bells pointing into space.
+    drop.rotation.set(Math.PI/2, Math.PI, 0);
+    drop.position.set(0, -20-stern, station);
     ship.add(drop);
   });
   for (const s of sides) {

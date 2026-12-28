@@ -117,7 +117,7 @@ export function createFlightController(options: Options) {
   const { dropshipLengthM, dropshipCrew, dropshipSeats, dropshipClamps } = carrierLayout;
   const dropMass = DROPSHIP_MASS_KG / 1000 + ' t';
   text('flight-drop-length', dropshipLengthM + ' m');
-  text('flight-drop-capacity', `TV-inspired layout per craft · ${dropshipCrew} crew places · ${dropshipSeats} folding seats for regular Marines · ${dropshipClamps} Goliath clamps`);
+  text('flight-drop-capacity', `TV-inspired layout per craft · ${dropshipCrew} pilots side by side · ${dropshipSeats} folding seats for regular Marines · ${dropshipClamps} Goliath clamps`);
   text('flight-drop-test', `Uncrewed test · Only the ${dropMass} craft leaves Scirocco. All personnel stay aboard.`);
   element<HTMLDetailsElement>('flight-drop-manifest').open = !matchMedia('(max-width: 735px) and (max-height: 560px)').matches;
   const bayActions = Array.from(bayPanel.querySelectorAll<HTMLButtonElement>('[data-flight-bay]'));
@@ -211,7 +211,7 @@ export function createFlightController(options: Options) {
       : release || (f.pilot?.active ? 'Disengage autopilot' : f.demand ? 'Cut thrust to launch'
         : !f.dropSafe ? 'Waiting for steady flight' : '');
     const status = !boat ? label + ' · Docked' : boat.impact ? label + ' · Impact'
-      : departing === i ? release : label + ' · Coasting';
+      : departing === i ? release + (boat.onLauncher ? ' · Ejecting stern-first' : ' · Coasting') : label + ' · Coasting';
     text('flight-drop-status', status);
     const range = boat?.position.distanceTo(f.position) ?? 0;
     text('flight-drop-range', boat ? (range < 1000 ? range.toFixed(1) + ' m' : km(range)) + ' from ship'

@@ -1,6 +1,8 @@
-import { Group } from 'three';
-import { block, drum } from '../battlecruiser-precursor/forms.mjs';
+import { ExtrudeGeometry, Group, Mesh, Path, Shape } from 'three';
+import { block, drum, material } from '../battlecruiser-precursor/forms.mjs';
 import { bevelAngle, bevelCentre, foreJet } from './jetLayout.mjs';
+import layout from './layout.json' with { type:'json' };
+import { hullScale } from './scale.mjs';
 import { addBow } from './bow.mjs';
 import { addShoulders } from './shoulders.mjs';
 import { addSpine } from './spine.mjs';
@@ -26,7 +28,20 @@ function armor(hull) {
   // Close the two trapezoids of the aft bulkhead around the coupling struts.
   strip(hull,'black',end[0],end[5],end[2],end[1],[0,0,-thickness]);
   strip(hull,'black',end[5],end[4],end[3],end[2],[0,0,-thickness]);
-  shell(hull, [aft,forward], ['slate','plate',null,'steel',null,'plate'], thickness);
+  shell(hull, [aft,forward], [null,'plate',null,'steel',null,'plate'], thickness);
+
+  // The three pressure tubes penetrate the keel and mate with the skiffs'
+  // forward locks. Draw the plate in XZ, extruding from its inner face down.
+  const belly = new Shape();
+  belly.moveTo(-keel.x,59).lineTo(keel.x,59).lineTo(keel.x,rake(keel.y))
+    .lineTo(-keel.x,rake(keel.y)).closePath();
+  for (const z of layout.dropshipStations) {
+    belly.holes.push(new Path().absarc(0,z,1.58/hullScale,0,Math.PI*2,true));
+  }
+  const plate = new Mesh(new ExtrudeGeometry(belly,{depth:thickness,bevelEnabled:false}),material('slate'));
+  plate.rotation.x = Math.PI/2;
+  plate.position.y = keel.y + thickness;
+  hull.add(plate);
 
   // Leave an actual opening for each recessed pod bank. The floor and
   // returns belong to the bank, so there is no skin across a hatch.

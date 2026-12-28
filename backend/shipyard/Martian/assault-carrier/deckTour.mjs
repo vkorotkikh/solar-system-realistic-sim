@@ -3,20 +3,22 @@ import {
 } from 'three';
 import layout from './layout.json' with { type: 'json' };
 
+const reconDeckOccupants = layout.marines - (layout.troopDecks.length - 1) * layout.berthsPerDeck;
+
 // Number the walking surfaces from bow to stern. The forward cap at 172 m
-// is the flight deck ceiling. The in-flight lift uses this directory too.
+// is the avionics ceiling. The in-flight lift uses this directory too.
 const levels = [
-  { name: 'Flight deck', stations: [165], note: 'Pilot, navigator and flight director share the forward plot. Eight avionics racks flank the stations.' },
-  { name: 'Bridge / CIC', stations: [158], note: 'A protected two-level command center below the flight deck. Two situation tables serve 36 consoles.' },
+  { name: 'Avionics', stations: [165], note: 'Uncrewed signal receivers and electronics racks serve the forward sensors. Flight control is on D09.' },
+  { name: 'Briefing', stations: [layout.briefingDeck], note: 'Two briefing rooms face tactical displays. Paired simulators support squad drills.' },
   { name: 'Crew quarters', stations: layout.crewDecks, note: '24 twin cabins per deck, each with a desk, lockers and a private washroom.' },
-  { name: 'R&R lounge', stations: [146], note: 'Off-duty spaces include a cinema, games, quiet reading and six private call booths.' },
-  { name: 'Chow hall', stations: [142], note: 'Two serving lines feed 240 people per sitting. Three sittings serve all 562 aboard.' },
-  { name: 'Infirmary', stations: [138], note: 'Two imaging stations and 16 beds serve triage, treatment and recovery.' },
-  { name: 'Life support', stations: [134], note: 'Two sets of air and water equipment serve all 20 decks. Follow the teal air lines to the overhead ducts and the blue water lines to the oxygen generators.' },
-  { name: 'Briefing', stations: [130], note: 'Two briefing rooms face tactical displays. Paired simulators support squad drills.' },
+  { name: 'R&R lounge', stations: [layout.loungeDeck], note: 'Off-duty spaces include a cinema, games, quiet reading and six private call booths.' },
+  { name: 'Chow hall', stations: [layout.messDeck], note: `Two serving lines feed 240 people per sitting. Three sittings serve all ${layout.crew + layout.marines} aboard.` },
+  { name: 'Infirmary', stations: [layout.infirmaryDeck], note: 'Two imaging stations and 16 beds serve triage, treatment and recovery.' },
+  { name: 'Life support', stations: [layout.lifeSupportDeck], note: 'Two sets of air and water equipment serve all 20 decks. Follow the teal air lines to the overhead ducts and the blue water lines to the oxygen generators.' },
+  { name: 'Bridge / CIC', stations: [layout.bridgeDeck], note: 'The armored CIC has a raised watch above operations. Flight control is to port. The Marine prep area leads to Chariot 03.' },
   { name: 'Training', stations: [126], note: 'Six treadmills have clips on the side rails. Attach a harness in free fall. The rear line has six flywheel presses.' },
-  { name: 'Marine quarters', stations: layout.troopDecks.slice(1), note: '48 Marines in four-person cabins. Each bunk has a harness for high-G burns. Squad tables and lockers occupy the space between cabins.' },
-  { name: 'Force Recon', stations: [layout.troopDecks[0]], note: '24 Marines and 12 Recon share this deck, with 12 spare berths. The shop services twelve Goliath suits before loading the dropships.' },
+  { name: 'Marine quarters', stations: layout.troopDecks.slice(1), note: `${layout.berthsPerDeck} regular Marines share four-person cabins. Each bunk has a harness for high-G burns. Squad tables and lockers occupy the space between cabins.` },
+  { name: 'Force Recon', stations: [layout.troopDecks[0]], note: `${reconDeckOccupants - layout.forceRecon} regular Marines and ${layout.forceRecon} Recon share this deck, with ${layout.berthsPerDeck - reconDeckOccupants} spare berths. The shop services twelve Goliath suits before loading the dropships.` },
   { name: 'Watch quarters', stations: layout.watchDecks, note: 'Triple cabins sleep the watch crews. Each sailor has an assigned bunk across five decks.' },
   { name: 'Stores', stations: [90], note: 'Refrigerated provisions, cargo and repair benches sit above engineering.' },
   { name: 'Engineering', stations: [86], note: 'Six stations monitor automatic CO₂ feed. One fusion reactor sits 74 m aft. Take either catwalk to the pumps and emergency handwheels.' },
@@ -30,11 +32,12 @@ export const carrierDecks = levels.map((level, index) => ({
   height: (levels[index - 1]?.z ?? 172) - level.z,
 }));
 
+export const commandDeck = carrierDecks[carrierDecks.findIndex(deck => deck.z === layout.bridgeDeck)];
 const floorThickness = .24;
 // D20 has open inspection wells down to the tank heads.
 export const deckCut = deck => deck.id === 'D20' ? -82.9 : floorThickness - deck.z + .001;
 const tankRooms = ['CO₂ tanks and power trunk', 'Deuterium · reactor fuel'];
-const rooms = ['Pressure decks and lift', 'Flight control and avionics', 'Crew quarters',
+const rooms = ['Pressure decks and lift', 'Command capsule and avionics', 'Flight control', 'Marine prep and boarding', 'Crew quarters',
   'Marine quarters', 'Training and briefing', 'Recreation and mess', 'Medical, services and engineering'];
 
 // The same port-side cut and selected floor are used in the yard and on board.
@@ -42,6 +45,7 @@ export function deckSection(decks, assembly) {
   const walls = decks.getObjectByName('Pressure decks and lift · Interior · plate');
   const hidden = [];
   const floors = decks.children.filter(group => group.userData.fittings).flatMap(group => group.children);
+  const canopy = decks.getObjectByName('CIC overhead armor');
   const port = -14.75, starboard = 20.05;
   const side = new Plane(new Vector3(1, 0, 0), -port + .01);
   const band = new Mesh(new BoxGeometry(starboard - port, 30, 1),
@@ -53,6 +57,7 @@ export function deckSection(decks, assembly) {
   assembly.add(band);
 
   function hide() {
+    if (canopy) canopy.visible = true;
     for (const part of hidden) part.visible = true;
     hidden.length = 0;
     for (const floor of floors) floor.visible = true;
@@ -68,7 +73,8 @@ export function deckSection(decks, assembly) {
     for (const part of hidden) part.visible = false;
     band.visible = stack;
   }
-  function highlight({id,z,height}) {
+  function highlight({id,z,height}, walk = false) {
+    if (canopy) canopy.visible = walk || band.visible;
     for (const floor of floors) floor.visible = band.visible || floor.userData.deck === id;
     band.position.z = z + height / 2 - floorThickness;
     band.scale.z = height;
@@ -113,6 +119,7 @@ export function createDeckTour({ assembly, decks, controls, renderer, aim, showS
   function select(index, preserve = true) {
     const deck = carrierDecks[index];
     if (!deck || !mode) return;
+    if ((deck === commandDeck) !== (carrierDecks[current] === commandDeck)) preserve = false;
     current = index;
     const { id, name, z, height, note } = deck;
     const title = id + ' · ' + name;
@@ -129,6 +136,8 @@ export function createDeckTour({ assembly, decks, controls, renderer, aim, showS
     upper.constant = deck.stationM + height - floorThickness - .001;
     const frame = mode === 'stack'
       ? { dir:[-1,.28,.22], at:[section.x,0,114 + layout.deckOffsetM], w:141, h:54, portrait:true }
+      : deck === commandDeck
+      ? { dir:[-.15,-.46,1], at:[0,8,deck.stationM + 2.3], w:13.3, h:13.5 }
       : { dir:[-.075,.12,1], at:[0,0,deck.stationM + height/2], w:45, h:35 };
     aim({ ...frame, title, note }, preserve);
   }

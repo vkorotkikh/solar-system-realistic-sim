@@ -5,6 +5,8 @@ import { MarsFlight } from './marsFlight';
 import { scirocco } from './vehicles';
 
 const free = () => [{ name: 'Mars', centre: new Vector3(), mu: 0, radius: 3_389_500 }];
+// Reference beam from the turnaround, independent of the flight model.
+const beam = 17.6;
 
 it('launches each occupied berth exactly once and preserves the nominal dry manifest', () => {
   const flight = new MarsFlight(J2000_JD, free, scirocco);
@@ -30,15 +32,15 @@ it.each([[0, 127.2], [1, 143.1], [2, 159]])('removes exactly the mass and moment
   flight.launchDrop(index);
   const after = flight.properties;
   const diff = before.com.clone().multiplyScalar(before.mass).addScaledVector(after.com, -after.mass).divideScalar(300_000);
-  expect(diff.distanceTo(new Vector3(0, -39.415, station))).toBeLessThan(1e-10);
+  expect(diff.distanceTo(new Vector3(0, -40.415, station))).toBeLessThan(1e-10);
 
   // Compare around the fixed stern origin, including the off-axis product yz.
   function moments({ inertia, mass, com: { y, z } }: typeof before) {
     const i = inertia.elements;
     return [i[0] + mass * (y*y + z*z), i[4] + mass * z*z, i[8] + mass * y*y, i[5] - mass * y*z];
   }
-  const x2 = 15.54 ** 2 / 12, y2 = 39.415 ** 2 + 20 ** 2 / 12, z2 = station ** 2 + 8.9 ** 2 / 12;
-  const expected = [y2 + z2, x2 + z2, x2 + y2, 39.415 * station];
+  const x2 = beam ** 2 / 12, y2 = 40.415 ** 2 + 22 ** 2 / 12, z2 = station ** 2 + 8.83 ** 2 / 12;
+  const expected = [y2 + z2, x2 + z2, x2 + y2, 40.415 * station];
   const afterMoments = moments(after);
   moments(before).forEach((value, i) => expect((value - afterMoments[i]) / 300_000).toBeCloseTo(expected[i], 7));
 });
@@ -60,13 +62,13 @@ it('releases with no impulse or jump at the seal even with inherited spin', () =
   const bow = new Vector3(0, 0, 1).applyQuaternion(craft.orientation);
   const seal = datum.clone().add(new Vector3(0, -29.415, 159).applyQuaternion(orientation));
   expect(origin().distanceTo(datum)).toBeLessThan(1e-8);
-  expect(bow.distanceTo(new Vector3(0, -1, 0).applyQuaternion(orientation))).toBeLessThan(1e-12);
-  expect(craft.position.distanceTo(seal.addScaledVector(bow, 10))).toBeLessThan(1e-8);
+  expect(bow.distanceTo(new Vector3(0, 1, 0).applyQuaternion(orientation))).toBeLessThan(1e-12);
+  expect(craft.position.distanceTo(seal.addScaledVector(bow, -11))).toBeLessThan(1e-8);
   expect(craft.velocity.distanceTo(at(craft.position.clone()))).toBeLessThan(1e-10);
   expect(flight.velocity.distanceTo(at(flight.position.clone()))).toBeLessThan(1e-10);
   expect(craft.attitude.omega.clone().applyQuaternion(craft.orientation).distanceTo(spin)).toBeLessThan(1e-12);
-  // The ventral length in carrier axes becomes the boat's local +Z axis.
-  const moments = new Vector3(8.9 ** 2 + 20 ** 2, 15.54 ** 2 + 20 ** 2, 15.54 ** 2 + 8.9 ** 2)
+  // The long axis stays ventral despite the reversed launch direction.
+  const moments = new Vector3(8.83 ** 2 + 22 ** 2, beam ** 2 + 22 ** 2, beam ** 2 + 8.83 ** 2)
     .multiplyScalar(300_000 / 12);
   expect(craft.attitude.angularMomentum.distanceTo(moments.multiply(craft.attitude.omega))).toBeLessThan(1e-8);
   const initial = craft.orientation.clone();
@@ -129,13 +131,13 @@ it('blocks steering, autopilot and new burns until the departure window closes',
   flight.advance(5);
   expect(flight.demand).toBe(0);
   expect(flight.departingDrop).toBeNull();
-  expect(flight.propellant).toBe(scirocco.propellantKg);
+  expect(flight.propellant + flight.rcsPropellant).toBeCloseTo(scirocco.propellantKg, 6);
   expect(flight.dropships[1]!.velocity.x).toBeLessThan(-20); // Mars gravity acts on both craft.
   flight.startNavigation('Earth');
   expect(flight.pilot?.active).toBe(true);
 });
 
-it('splits the ejection burn at 6 seconds and keeps the boat independent through refuel', () => {
+it('ends the mechanical launch stroke at 4 seconds and keeps the boat independent through refuel', () => {
   const flight = new MarsFlight(J2000_JD, free, scirocco);
   const before = flight.remainingDv;
   flight.launchDrop(0);
@@ -143,46 +145,92 @@ it('splits the ejection burn at 6 seconds and keeps the boat independent through
   expect(flight.remainingDv).toBeGreaterThan(before);
   const craft = flight.dropships[0]!;
   const origin = craft.position.clone();
-  for (let i = 0; i < 59; i++) flight.advance(.1);
-  expect(craft.powered).toBe(true);
+  for (let i = 0; i < 39; i++) flight.advance(.1);
+  expect(craft.onLauncher).toBe(true);
   flight.advance(.1);
-  expect(craft.powered).toBe(false);
-  expect(craft.position.distanceTo(origin)).toBeCloseTo(18, 6);
-  flight.advance(5);
+  expect(craft.onLauncher).toBe(false);
+  expect(craft.position.distanceTo(origin)).toBeCloseTo(12, 6);
+  const stern = new Vector3(0, 0, -1).applyQuaternion(craft.orientation);
+  expect(craft.velocity.distanceTo(stern.multiplyScalar(6))).toBeLessThan(1e-9);
+  const reaction = flight.velocity.clone().multiplyScalar(flight.mass);
+  expect(reaction.addScaledVector(craft.velocity, 300_000).length()).toBeLessThan(1e-7);
+  const orbital = craft.position.clone().sub(flight.position).cross(craft.velocity).multiplyScalar(300_000);
+  const spin = flight.attitude.angularMomentum.clone().applyQuaternion(flight.attitude.orientation);
+  expect(spin.length()).toBeGreaterThan(1e6);
+  expect(spin.add(orbital).length()).toBeLessThan(.01);
+  flight.advance(6);
   expect(craft.position.distanceTo(origin)).toBeCloseTo(48, 6);
+  expect(flight.driveLocked).toBe(true); // The longer Chariot is still inside the turning clearance.
+  flight.advance(1);
+  expect(craft.position.distanceTo(origin)).toBeCloseTo(54, 6);
   expect(flight.driveLocked).toBe(false);
   expect(craft.velocity.length()).toBeCloseTo(6, 9);
-  expect(flight.velocity.length()).toBe(0);
+  expect(flight.velocity.length()).toBeCloseTo(1_800_000 / flight.mass, 10);
+  expect(flight.rcsPropellant).toBe(0);
   flight.demand = 8;
   flight.advance(30);
-  expect(flight.velocity.length()).toBeCloseTo(8 * scirocco.standardGravity * 30, 6);
-  expect(craft.position.distanceTo(origin)).toBeCloseTo(228, 6);
+  expect(flight.spentDv).toBeCloseTo(8 * scirocco.standardGravity * 30, 6);
+  expect(craft.position.distanceTo(origin)).toBeCloseTo(234, 6);
   expect(craft.trail.length).toBeGreaterThan(1);
   flight.refillPropellant();
   expect(flight.properties).toEqual(after);
   expect(flight.mass).toBe(after.mass);
 });
 
+it('feels the launcher reaction and its off-centre torque only during the guide stroke', () => {
+  const flight = new MarsFlight(J2000_JD, free, scirocco);
+  flight.launchDrop(2);
+  const { com, inertia } = flight.properties;
+  const forward = com.clone().add(new Vector3(0, 0, 50));
+  // The forward guide at z = 159 m pushes the hull dorsally, pitching the bow up.
+  const alphaX = -(159 - com.z) * 450_000 / inertia.elements[0];
+  const centre = flight.localGravity(com);
+  expect(centre.y).toBeCloseTo(-450_000 / flight.mass, 12);
+  expect(flight.localGravity(forward).y - centre.y).toBeCloseTo(50 * alphaX, 12);
+  flight.advance(2);
+  // The carrier turns under the force. The free boat's unspun axis stays inertial.
+  const inertial = flight.localGravity(com).applyQuaternion(flight.attitude.orientation);
+  expect(inertial.multiplyScalar(2).add(flight.velocity).length()).toBeLessThan(1e-12);
+  flight.advance(2);
+  expect(flight.driveLocked).toBe(true);
+  expect(flight.localGravity(com).length()).toBeLessThan(1e-12);
+  expect(flight.localGravity(forward).y).toBeCloseTo(0, 12);
+});
+
 it('keeps the boat a full length clear of the guide tips in any attitude after eleven seconds', () => {
   const flight = new MarsFlight(J2000_JD, free, scirocco);
   flight.launchDrop(0);
   const craft = flight.dropships[0]!;
-  flight.advance(6);
-  const velocity = craft.velocity.clone();
-  // At the end of the initial burn the center is 39.415 + 18 m below the axis.
-  // Slow the coast to finish 1 cm short of clearing the guides at 52.735 m.
-  const required = 52.735 + 20 + Math.hypot(15.54, 20, 8.9) / 2;
-  craft.velocity.setLength((required - 39.415 - 18 - .01) / 5);
-  flight.advance(5);
+  flight.advance(11 - .01);
+  // Place the centre just short of clearance in the recoiling carrier frame.
+  const required = 52.735 + 22 + Math.hypot(beam / 2, 11, 5.05);
+  const out = new Vector3(0, -1, 0).applyQuaternion(flight.attitude.orientation);
+  craft.position.copy(flight.position).addScaledVector(out, required + flight.properties.com.y - .01);
+  craft.velocity.copy(flight.velocity).addScaledVector(out, .1);
+  flight.advance(.01);
   expect(flight.driveLocked).toBe(true);
-  // Even 1 cm beyond that threshold, a stationary craft cannot release the interlock.
-  craft.position.addScaledVector(velocity.clone().normalize(), .02);
-  craft.velocity.set(0, 0, 0);
-  flight.advance(1);
+  // Even 1 cm beyond that threshold, a returning craft cannot release the interlock.
+  craft.position.addScaledVector(out, .02);
+  craft.velocity.copy(flight.velocity).addScaledVector(out, -.1);
+  flight.advance(.01);
   expect(flight.driveLocked).toBe(true);
-  craft.velocity.copy(velocity);
+  craft.velocity.copy(flight.velocity).addScaledVector(out, .1);
   flight.advance(.001);
   expect(flight.driveLocked).toBe(false);
+});
+
+it('cuts the launch impulse short if the boat contacts the surface mid-stroke', () => {
+  const flight = new MarsFlight(J2000_JD, free, scirocco);
+  flight.launchDrop(0);
+  const craft = flight.dropships[0]!;
+  // A quarter-second step travels 0.046875 m. The swept path hits halfway.
+  const location = new Vector3(0, 0, flight.marsRadius + .046875 / 2);
+  flight.position.add(location.clone().sub(craft.position));
+  craft.position.copy(location);
+  flight.advance(.25);
+  expect(craft.impact).toBe('Mars');
+  expect(flight.velocity.length() * flight.mass).toBeCloseTo(450_000 * .125, 3);
+  expect(flight.localGravity(flight.properties.com).length()).toBeLessThan(1e-12);
 });
 
 it('stops a lander at swept contact without grounding the carrier', () => {
@@ -192,7 +240,7 @@ it('stops a lander at swept contact without grounding the carrier', () => {
   const craft = flight.dropships[0]!;
   flight.advance(10);
   expect(craft.impact).toBe('Mars');
-  expect(craft.powered).toBe(false);
+  expect(craft.onLauncher).toBe(false);
   expect(craft.position.length()).toBeCloseTo(flight.marsRadius, 6);
   expect(flight.impact).toBeNull();
   expect(flight.driveLocked).toBe(false);
@@ -213,7 +261,7 @@ it('keeps the contact point on a moving body through impact, coast and a date ju
   const craft = flight.dropships[0]!;
   const contact = () => craft.position.clone().sub(flight.navBody('Earth')!.centre);
 
-  // The lander strikes Earth partway through the final 5 s coast step.
+  // The lander strikes Earth during the first five seconds of its coast.
   flight.advance(11);
   expect(craft.impact).toBe('Earth');
   expect(flight.driveLocked).toBe(false);
@@ -246,12 +294,12 @@ it('preserves the paused launch and each local orbit across a date jump', () => 
   flight.advanceTo(J2000_JD + 1);
   const moved = flight.navBody('Earth')!;
   expect(local.position.clone().sub(moved.centre).distanceTo(offset)).toBeLessThan(1e-5);
-  expect(local.velocity.clone().sub(moved.velocity)).toEqual(speed);
+  expect(local.velocity.clone().sub(moved.velocity).distanceTo(speed)).toBeLessThan(1e-10);
   expect(flight.pilot!.dropTrails[2]).toEqual([offset]);
   expect(flight.pilot!.dropTrails[0]).toEqual([]);
   expect(atMars.position).toEqual(marsPosition);
   expect(flight.elapsed).toBe(16);
-  expect(local.powered).toBe(true);
+  expect(local.onLauncher).toBe(true);
   flight.advance(11);
   expect(flight.driveLocked).toBe(false);
 });
@@ -261,12 +309,12 @@ it('agrees at frame rate and fast forward during a rotating departure', () => {
     const flight = new MarsFlight(J2000_JD, free, scirocco);
     flight.attitude.omega.set(.0012, -.0005, .0006);
     flight.launchDrop(1);
-    for (let i = 0; i < steps; i++) flight.advance(11 / steps);
+    for (let i = 0; i < steps; i++) flight.advance(12 / steps);
     expect(flight.driveLocked).toBe(false);
     return flight.dropships[1]!;
   }
   const fast = departure(1);
-  const frames = departure(660);
+  const frames = departure(720);
   expect(fast.position.distanceTo(frames.position)).toBeLessThan(.0001);
   expect(fast.velocity.distanceTo(frames.velocity)).toBeLessThan(1e-6);
   expect(fast.orientation.angleTo(frames.orientation)).toBeLessThan(1e-6);

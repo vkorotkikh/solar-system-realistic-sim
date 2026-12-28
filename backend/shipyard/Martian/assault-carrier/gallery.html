@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
 <title>Scirocco · Flight and shipyard gallery</title>
 <style>
 :root{color-scheme:dark;--orange:#ff966b;--ink:#f3f6fa;--line:#30404e;font:15px/1.5 system-ui,sans-serif;color:var(--ink);background:#090f16}
@@ -62,34 +63,52 @@ const groups = [
   ['Exterior', [
     ['carrier','Overview','overview'],['profile','Port profile'],['night','Night watch'],
     ['dorsal','Dorsal spine'],['ventral','Ventral hull'],['port','Port broadside'],
-    ['shoulders','Shoulders'],['bow','Bow'],['forecastle','Forecastle'],
+    ['shoulders','Shoulders'],['railgun','Starboard railgun'],['bow','Bow'],['forecastle','Forecastle'],
     ['underbow','Underbow'],['sensors','Sensors'],['cells','Launch cells'],
     ['stern','Stern'],['pods','Breaching pods'],['docked','Ventral hangar','bay']
   ]],
   ['Chariot dropship', [
-    ['boat','Cabin cutaway · Deployment load'],['landing','Landing · Marine disembarkation'],
-    ['bay','Docking collars · Exploded view','bay/separated']
+    ['airframe','Airframe · Heavy guns on opposite corners'],['skiff-mount','Retractable PDC · Six barrels on a 3.41 m lift'],['boat','Cabin cutaway · Side-by-side pilots'],
+    ['cabin','Marine cabin · Looking toward the ramp'],['landing','Landing · Four lift engine covers open'],
+    ['bay','Inward-facing ramps · Exploded view','bay/separated']
+  ]],
+  ['Chariot · Orthographic drawings', [
+    ['skiff-turnaround','22 m hull · Landing and entry views','airframe'],
+    ['skiff-profile','Side profile · 70° tower','airframe/stowed'],['skiff-beam','Plan and front · 17.6 m beam','skiff-plan'],
+    ['skiff-section','Longitudinal section · Boarding ramp','boat'],['skiff-flight-deck','Flight deck · Pilot spacing','boat']
   ]],
   ['Systems and decks', [
     ['propulsion','Propulsion · 8 g','propulsion/8'],['reactor','Reactor section'],['pdc','PDC layout'],
-    ['stack','Deck stack'],['plan','D11 · Marine quarters','plan/D11'],['bridge','D02 · Bridge and CIC','plan/D02'],
-    ['flight-plan','D01 · Flight deck','plan/D01'],['recon-plan','D13 · Force Recon','plan/D13'],
+    ['stack','Deck stack'],['plan','D11 · Marine quarters','plan/D11'],
+    ['flight-plan','D01 · Avionics','plan/D01'],['filters','D08 · Air filtration','section/filters'],
+    ['recon-plan','D13 · Force Recon','plan/D13'],
     ['section','Longitudinal cutaway'],['troops','Transverse cutaway','section/troops'],
     ['tankage','CO₂ and reactor fuel','section/tanks'],['wireframe','Wireframe','overview/wireframe']
   ]],
   ['Life aboard Scirocco', [
-    ['pilot','D01 · Flight deck',1],['helm','D01 · Pilot instruments',1,true],
-    ['director','D01 · Flight director',1,true],['aboard','D02 · Bridge and CIC',2],
+    ['avionics','D01 · Avionics',1],['briefing','D02 · Briefing',2],
     ['quarters','D03 · Crew quarters',3],['lounge','D05 · R&R lounge',5],
     ['games','D05 · Games',5,true],['chow','D06 · Chow hall',6],['medical','D07 · Infirmary',7],
     ['imaging','D07 · Imaging',7,true],['ward','D07 · Recovery and isolation',7,true],
     ['life-support','D08 · Air treatment',8],['water','D08 · Water recovery',8,true],
-    ['controls','D08 · Life support controls',8,true],['briefing','D09 · Briefing',9],
+    ['controls','D08 · Life support controls',8,true],
     ['training','D10 · Treadmills',10],['strength','D10 · Flywheel presses',10,true],
     ['drills','D10 · Drill court',10,true],['aboard-troops','D11 · Marine quarters',11],
     ['bunks','D11 · Four-person cabin',11,true],['armor','D13 · Suit workshop',13],
     ['goliath','D13 · Goliath racks',13,true],['watch','D14 · Watch quarters',14],['stores','D19 · Stores',19]
   ].map(([file,title,deck,station]) => [file,title,flight+'&aboard=walk&deck='+deck+(station?'&station='+file:'')])],
+  ['D09 · Bridge, flight control and boarding', [
+    ['bridge','Armored capsule · Deck plan','plan/D09'],
+    ['flight-control','Flight control · Cutaway','section/flight'],
+    ['prep-plan','Marine preparation · Cutaway','section/prep'],
+    ['aboard','Command table',flight+'&aboard=walk&deck=9'],
+    ...[
+      ['gallery-watch','Upper watch','watch'],['operations','Lower operations pit'],
+      ['capsule','Armored entrance'],['pilot','Flight control','flight'],
+      ['helm','Pilot instruments'],['director','Flight director'],
+      ['prep','Marine equipment'],['boarding','Boarding Chariot 03']
+    ].map(([file,title,station=file]) => [file,title,flight+'&aboard=walk&deck=9&station='+station])
+  ]],
   ['D20 · Engineering', [
     ['engineering-plan','Control room and walkways','plan/D20'],
     ...[
