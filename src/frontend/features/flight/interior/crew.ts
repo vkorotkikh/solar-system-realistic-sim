@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { GOLIATH, MIN_DECK_LOAD, type SuitPhysics } from './suitPhysics';
 
 /** Solid from minZ (default floor) to maxZ (default ceiling). hx and hy are local half extents. */
 export type Obstacle = { x: number; y: number; hx: number; hy: number; angle: number; minZ?: number; maxZ?: number };
@@ -26,13 +27,12 @@ const EYE_HEIGHT = 1.65;
 const HEAD_CLEARANCE = .2;
 const CONTACT_EPSILON = 1e-9;
 const BODY_RADIUS = .25;
-const DECK_LIMIT = 21.95 - BODY_RADIUS;
+const DECK_LIMIT = 21.95;
 const HULL_NORMALS = Array.from({ length: 8 }, (_, i) =>
   new Vector3(Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4), 0));
 const WALK_SPEED = 2.5;
 const RAIL_SPEED = 2;
 const JUMP_SPEED = 2.6;
-const MIN_DECK_LOAD = .5; // Use handrails below this normal acceleration (m/s²).
 const MAX_TRACTION = 10;
 const MAX_STEP = 1 / 120;
 
@@ -42,17 +42,22 @@ export class Crew {
   readonly velocity = new Vector3();
   grounded = true;
   private jumpHeld = false;
-  private readonly obstacles: (Obstacle & { c: number; s: number })[];
+  readonly obstacles: (Obstacle & { c: number; s: number })[];
   private readonly scratch = new Vector3();
 
-  private readonly maxEyeHeight: number;
+  readonly ceiling: number;
+  private armor?: SuitPhysics;
+  get suit() { return this.armor; }
+  get eyeHeight() { return this.armor ? GOLIATH.eyeHeight : EYE_HEIGHT; }
+  private get headClearance() { return this.armor ? GOLIATH.headClearance : HEAD_CLEARANCE; }
+  private get radius() { return this.armor ? GOLIATH.radius : BODY_RADIUS; }
   private readonly deckRadius?: number;
 
   private readonly terrace?: Terrace & { stair: Obstacle; landing: Obstacle };
 
   constructor(obstacles: Obstacle[], sector = 0, bounds: Bounds = {}) {
-    this.maxEyeHeight = (bounds.ceiling ?? 3.34) - HEAD_CLEARANCE;
-    if (bounds.radius !== undefined) this.deckRadius = bounds.radius - BODY_RADIUS;
+    this.ceiling = bounds.ceiling ?? 3.34;
+    this.deckRadius = bounds.radius;
     const angle = sector * Math.PI / 4;
     this.position = new Vector3(4.8 * Math.cos(angle), 4.8 * Math.sin(angle), EYE_HEIGHT);
     this.obstacles = obstacles.map(o => ({ ...o, c: Math.cos(o.angle), s: Math.sin(o.angle) }));
@@ -68,24 +73,53 @@ export class Crew {
     }
   }
 
+  // Preserve foot position and momentum when changing equipment. Resolve
+  // any shoulder overlap immediately, including when simulation is paused.
+  wear(suit: SuitPhysics | undefined, field: Field) {
+    const feet = this.position.z - this.eyeHeight;
+    this.armor = suit;
+    this.position.z = Math.min(feet + this.eyeHeight, this.ceiling - this.headClearance);
+    if (suit) {
+      this.floorEye(this.position.z);
+      this.collide(this.position.z);
+    }
+    const g = field(this.position, this.velocity);
+    this.grounded = this.position.z <= this.floorEye(this.position.z) + CONTACT_EPSILON
+      && (suit ? suit.canStand(g) : g.z <= -MIN_DECK_LOAD);
+  }
+
   // Follow the tread noses as a continuous ramp. Its height here also
   // bounds the side and back of the stairs for anyone in the lower pit.
   private floorEye(eye: number): number {
     const t = this.terrace;
-    if (!t) return EYE_HEIGHT;
+    if (!t) return this.eyeHeight;
     const { x, y } = this.position;
     const progress = Math.max(0, Math.min(1, (y - t.start) / (t.top - t.start)));
     t.stair.maxZ = progress * t.height;
     const width = y < t.top ? t.stair.hx : t.halfWidth;
-    if (Math.abs(x) > width || y < t.start || y > t.end) return EYE_HEIGHT;
-    const level = EYE_HEIGHT + t.stair.maxZ;
+    if (Math.abs(x) > width || y < t.start || y > t.end) return this.eyeHeight;
+    const level = this.eyeHeight + t.stair.maxZ;
     // One substep covers at most half a body radius. Allow the next
     // tread but never snap someone beneath the slab up to the landing.
-    return level <= eye + BODY_RADIUS ? level : EYE_HEIGHT;
+    return level <= eye + BODY_RADIUS ? level : this.eyeHeight;
+  }
+
+  // Cut the upward jets at a lintel as well as at the deckhead.
+  private headroom(limit: number) {
+    const { position: p, radius, headClearance } = this;
+    for (const o of this.obstacles) {
+      if (!o.minZ || o.minZ < p.z + headClearance - CONTACT_EPSILON) continue;
+      const dx = p.x - o.x, dy = p.y - o.y;
+      const x = Math.max(0, Math.abs(dx * o.c + dy * o.s) - o.hx);
+      const y = Math.max(0, Math.abs(dy * o.c - dx * o.s) - o.hy);
+      if (x*x + y*y < radius*radius) limit = Math.min(limit, o.minZ - headClearance);
+    }
+    return limit - p.z;
   }
 
   step(dt: number, input: Vector3, field: Field): void {
-    const { position, velocity, scratch } = this;
+    const { position, velocity, scratch, suit } = this;
+    const maxEyeHeight = this.ceiling - this.headClearance;
     // Limit each displacement to half a body radius, even after a sudden turn.
     // Bound catch-up work if the browser has been suspended.
     for (let i = 0; dt > 1e-8 && i < 1200; i++) {
@@ -93,11 +127,13 @@ export class Crew {
       const g = field(position, velocity);
       const floating = g.z > -MIN_DECK_LOAD;
       const floor = this.floorEye(previousZ);
-      const walking = !floating && position.z <= floor && velocity.z <= 0;
+      const onFloor = previousZ <= floor + CONTACT_EPSILON && velocity.z <= 0;
+      let walking = !suit && !floating && onFloor;
       if (walking && input.z > 0 && !this.jumpHeld) velocity.z = JUMP_SPEED;
       this.jumpHeld = input.z > 0;
 
-      const maxSpeed = velocity.length() + (g.length() + MAX_TRACTION) * MAX_STEP;
+      const headroom = suit && input.z > 0 ? this.headroom(maxEyeHeight) : maxEyeHeight - previousZ;
+      const maxSpeed = velocity.length() + (g.length() + (suit ? GOLIATH.maxAcceleration : MAX_TRACTION)) * MAX_STEP;
       const h = Math.min(dt, MAX_STEP, .5 * BODY_RADIUS / maxSpeed);
       dt -= h;
 
@@ -105,7 +141,9 @@ export class Crew {
       position.addScaledVector(velocity, h / 2);
       const a = field(position, scratch.copy(velocity).addScaledVector(g, h / 2));
       velocity.addScaledVector(a, h);
-      if (walking) {
+      if (suit) {
+        walking = suit.step(h, input, a, velocity, onFloor, headroom, previousZ - floor);
+      } else if (walking) {
         // Available traction follows the load on the deck. A hard lateral
         // manoeuvre can overcome it and cause sliding.
         const traction = Math.min(MAX_TRACTION, Math.max(0, -a.z));
@@ -121,12 +159,12 @@ export class Crew {
       const nextFloor = this.floorEye(previousZ);
       // Keep feet on a descending tread, but let jumps and freefall coast.
       const descending = walking && velocity.z <= 0 && floor > nextFloor && floor - nextFloor <= BODY_RADIUS;
-      this.grounded = !floating && (position.z <= nextFloor || descending);
+      this.grounded = (suit ? suit.canStand(a) : !floating) && (position.z <= nextFloor || descending);
       if (position.z <= nextFloor || descending) {
         position.z = nextFloor;
         velocity.z = Math.max(0, velocity.z);
-      } else if (position.z >= this.maxEyeHeight) {
-        position.z = this.maxEyeHeight;
+      } else if (position.z >= maxEyeHeight) {
+        position.z = maxEyeHeight;
         velocity.z = Math.min(0, velocity.z);
       }
       this.collide(previousZ);
@@ -134,17 +172,17 @@ export class Crew {
   }
 
   private collide(previousZ: number) {
-    const p = this.position, t = this.terrace;
+    const { position: p, terrace: t, radius, eyeHeight, headClearance } = this;
     // Recheck corners where one contact can push us into another.
     for (let pass = 0; pass < 3; pass++) {
       let contact = false;
       for (const o of this.obstacles) {
-        if (o.maxZ !== undefined && p.z >= o.maxZ + EYE_HEIGHT - CONTACT_EPSILON) continue;
-        const clearance = (o.minZ ?? 0) - HEAD_CLEARANCE;
+        if (o.maxZ !== undefined && p.z >= o.maxZ + eyeHeight - CONTACT_EPSILON) continue;
+        const clearance = (o.minZ ?? 0) - headClearance;
         if (p.z <= clearance + CONTACT_EPSILON) continue;
         const dx = p.x - o.x, dy = p.y - o.y;
         const x = dx * o.c + dy * o.s, y = dy * o.c - dx * o.s;
-        if (Math.abs(x) >= o.hx + BODY_RADIUS || Math.abs(y) >= o.hy + BODY_RADIUS) continue;
+        if (Math.abs(x) >= o.hx + radius || Math.abs(y) >= o.hy + radius) continue;
         // The body overlaps the lip just before the feet reach the last tread.
         if (o === t?.landing && p.y < t.top && Math.abs(p.x) <= t.stair.hx) continue;
 
@@ -152,7 +190,7 @@ export class Crew {
         const nx = x - Math.max(-o.hx, Math.min(o.hx, x));
         const ny = y - Math.max(-o.hy, Math.min(o.hy, y));
         const d = Math.hypot(nx, ny);
-        if (d >= BODY_RADIUS) continue;
+        if (d >= radius) continue;
         // Rising from below hits the underside. Arriving too high hits the side.
         if (previousZ <= clearance + CONTACT_EPSILON) {
           p.z = clearance;
@@ -160,20 +198,20 @@ export class Crew {
           continue;
         }
         if (d > 0) {
-          this.push((nx * o.c - ny * o.s) / d, (nx * o.s + ny * o.c) / d, BODY_RADIUS - d);
+          this.push((nx * o.c - ny * o.s) / d, (nx * o.s + ny * o.c) / d, radius - d);
         } else {
           // Recover an overlapping spawn through the nearest face.
           const tx = o.hx - Math.abs(x), ty = o.hy - Math.abs(y);
           const sign = Math.sign(tx < ty ? x : y) || 1;
-          if (tx < ty) this.push(o.c * sign, o.s * sign, BODY_RADIUS + tx);
-          else this.push(-o.s * sign, o.c * sign, BODY_RADIUS + ty);
+          if (tx < ty) this.push(o.c * sign, o.s * sign, radius + tx);
+          else this.push(-o.s * sign, o.c * sign, radius + ty);
         }
         contact = true;
       }
       if (this.deckRadius === undefined) {
         // The backup boundary follows the eight flats, including the corner aisles.
         for (const normal of HULL_NORMALS) {
-          const overlap = p.dot(normal) - DECK_LIMIT;
+          const overlap = p.dot(normal) - (DECK_LIMIT - radius);
           if (overlap > 0) {
             this.push(-normal.x, -normal.y, overlap);
             contact = true;
@@ -181,8 +219,8 @@ export class Crew {
         }
       } else {
         const r = Math.hypot(p.x, p.y);
-        if (r > this.deckRadius) {
-          this.push(-p.x / r, -p.y / r, r - this.deckRadius);
+        if (r > this.deckRadius - radius) {
+          this.push(-p.x / r, -p.y / r, r - (this.deckRadius - radius));
           contact = true;
         }
       }

@@ -1,4 +1,4 @@
-import { Box3, Mesh, Vector3 } from 'three';
+import { Box3, Group, Mesh, Vector3 } from 'three';
 import { makeDecks } from '../../../../../backend/shipyard/Martian/assault-carrier/model.mjs';
 import { carrierDecks, commandDeck } from '../../../../../backend/shipyard/Martian/assault-carrier/deckTour.mjs';
 import { Crew, type Obstacle } from './crew';
@@ -52,7 +52,7 @@ export const walkStations: Partial<Record<string, Station[]>> = {
   D12: marineStations,
   D13: [
     { name:'Armor', x:5.27, y:5.88, yaw:.47, pitch:-.11 },
-    { name:'Goliath', x:9.04, y:5.51, yaw:1.06, pitch:-.16 },
+    { name:'Goliath', x:9.04, y:5.51, yaw:1.28, pitch:-.12 },
   ],
   D20: [
     { name:'Control', x:0, y:plot.entry, yaw:Math.PI/2, pitch:.015 },
@@ -78,12 +78,15 @@ export function carrierInterior() {
     obstacles.set(deck, [{ x:0, y:0, hx:2, hy:2, angle:0 }]);
   }
   const flightScreens: Vector3[] = [];
+  const racks = new Map<number, Group>();
   const root = makeDecks(decks => {
     const box = new Box3();
+    const shells: Mesh[] = [];
     // The tank and service groups have their own transforms below D20.
     decks.updateMatrixWorld(true);
     decks.traverse(part => {
       if (!(part instanceof Mesh) || part.userData.walkSurface) return;
+      if (part.userData.goliath) shells.push(part);
       // The lock cylinders are cut obliquely against the outer wall.
       // Transform the vertices to avoid projecting their bounds into the room.
       box.setFromObject(part, true);
@@ -105,7 +108,26 @@ export function carrierInterior() {
         });
       }
     });
+
+    // Keep the service frames in the deck batch. Their suits share buffers
+    // but must be independently removable when a Marine steps into one.
+    for (const shell of shells) {
+      const id: number = shell.userData.goliath;
+      let rack = racks.get(id);
+      if (!rack) {
+        rack = new Group();
+        rack.name = 'Goliath ' + String(id).padStart(2,'0');
+        rack.position.copy(shell.position);
+        rack.rotation.copy(shell.rotation);
+        racks.set(id, rack);
+      }
+      shell.position.set(0,0,0);
+      shell.rotation.set(0,0,0);
+      rack.add(shell);
+    }
   });
+  const armory = root.getObjectByName('D13')!;
+  for (const rack of racks.values()) armory.add(rack);
 
   function enter(deck: CarrierDeck, station = 0) {
     // The modeled bulkheads bound the deck, including both bevels.
@@ -127,5 +149,25 @@ export function carrierInterior() {
     crew.position.set(x,y,1.65 + (stop?.z ?? 0));
     return { crew, yaw, pitch };
   }
-  return { root, flightScreens, enter, obstacles };
+  return { root, flightScreens, enter, obstacles, racks };
+}
+
+// Access the service clamps from the aisle, never through the rear panels.
+// Both banks are within reach at the centre. Prefer the one in view.
+export function suitRack(racks: Map<number, Group>, crew: Crew, yaw: number) {
+  if (crew.position.z > crew.eyeHeight + .2) return;
+  let best: Group | undefined;
+  let score = Infinity;
+  for (const rack of racks.values()) {
+    const dx = rack.position.x - crew.position.x;
+    const dy = rack.position.y - crew.position.y;
+    const front = dy * Math.cos(rack.rotation.z);
+    if (Math.abs(dx) > 1 || front < .6 || front > 2.5) continue;
+    const distance = Math.abs(dx) + front - dy * Math.sin(yaw);
+    if (distance < score) {
+      best = rack;
+      score = distance;
+    }
+  }
+  return best;
 }

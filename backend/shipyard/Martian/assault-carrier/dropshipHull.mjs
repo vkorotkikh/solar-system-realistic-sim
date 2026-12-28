@@ -2,7 +2,7 @@ import { ExtrudeGeometry, Group, Mesh, Shape, Vector2 } from 'three';
 import { block, drum, loft, material } from '../battlecruiser-precursor/forms.mjs';
 import { sideArmor, landingStations } from './skiffArmor.mjs';
 import { sensorHouse } from './skiffTower.mjs';
-import { addSkiffFittings } from './skiffFittings.mjs';
+import { addSkiffFittings, remotePadRadius } from './skiffFittings.mjs';
 export { towerAngle } from './skiffTower.mjs';
 export { landingStations };
 import { addSkiffPDC } from './skiffPDC.mjs';
@@ -10,9 +10,12 @@ import layout from './layout.json' with { type: 'json' };
 
 const length = layout.dropshipLengthM;
 export const touchdownY = -4.94;
+// Keep the forward bulkhead and the ramp hinge fixed at the docking collar.
+// Airlock length is measured between pressure door centre planes.
+export const lockLength = 3.5, rampDoor = length-3.35, aftDoor = rampDoor-lockLength;
 // Inside faces in skiff coordinates. Only the lower Marine compartment
 // widens. Both ends step back in for the ladder bay and docking collar.
-export const marineCell = { halfWidth:3, aft:4.6, forward:14.56, floor:-2.58, roof:.03 };
+export const marineCell = { halfWidth:3, aft:4.6, forward:aftDoor-.19, floor:-2.58, roof:.03 };
 
 export const landingRamp = { y:marineCell.floor, z:length-3.05, run:4.25, drop:2.23, tread:.024 };
 const sides = [-1,1];
@@ -246,7 +249,7 @@ function remoteGun(g,side,open) {
   turret.position.set(side*4.12,1.55,side<0?length-2.45:2.45);
   if (side>0) turret.rotation.y = Math.PI;
   g.add(turret);
-  vertical(turret,'black',0,.042,0,.9,.114,.835);
+  vertical(turret,'black',0,.042,0,remotePadRadius,.114,.835);
   for (let i=0;i<3;i++) {
     const brace = new Group();
     brace.rotation.y = i*2*Math.PI/3;

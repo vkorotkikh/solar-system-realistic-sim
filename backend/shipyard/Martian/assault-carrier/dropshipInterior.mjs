@@ -2,13 +2,12 @@ import { Group } from 'three';
 import { block, drum, loft, material } from '../battlecruiser-precursor/forms.mjs';
 import { poweredSuit } from './armor.mjs';
 import { stencil } from './panels.mjs';
-import { marineCell } from './dropshipHull.mjs';
+import { aftDoor, lockLength, marineCell, rampDoor } from './dropshipHull.mjs';
 
 // Dropship axes. The ramp faces +Z, the flight deck is above the cabin
 // along +Y. Cutting away the -X side shows the starboard row in elevation.
 const sides = [-1, 1];
 const { floor:deck, halfWidth, aft, forward } = marineCell;
-const aftDoor = 14.75, rampDoor = 18.65;
 const seatPitch = 1.05;
 const suitStations = [11.98, 13.67];
 const signal = material('hot').clone();
@@ -274,10 +273,11 @@ function airlock(g,open) {
   pressureDoor(g,aftDoor,open);
   pressureDoor(g,rampDoor,open);
   const mid = (aftDoor+rampDoor)/2;
+  const panel = lockLength-.42;
   for (const s of sides) {
     const wall = station(g,'Airlock lining',s*2.247,deck,mid,-s*Math.PI/2);
-    block(wall,'slate',0,1.305,.043,3.48,2.61,.086);
-    loft(wall,'plate',[[.086,0,1.304,1.636,1.268,.15],[.168,0,1.304,1.564,1.203,.174]]);
+    block(wall,'slate',0,1.305,.043,panel,2.61,.086);
+    loft(wall,'plate',[[.086,0,1.304,panel/2-.104,1.268,.15],[.168,0,1.304,panel/2-.176,1.203,.174]]);
     loft(wall,'black',[[.168,0,1.316,.891,1.171,.156],[.193,0,1.316,.868,1.149,.156]]);
     loft(wall,'steel',[[.193,0,1.316,.818,1.108,.129],[.225,0,1.316,.761,1.055,.115]]);
     stencil(g,'MCRN',.137,s*2.015,-.604,mid,-s);
@@ -294,10 +294,10 @@ function airlock(g,open) {
     block(wall,'edge',0,1.307,.271,1.194,.067,.046);
     block(wall,'oxide',0,1.307,.308,.246,.143,.031);
     block(wall,'lamp',0,2.342,.239,1.186,.057,.063);
-    block(g,'black',s*1.316,-.024,mid,.184,.106,3.37);
-    block(g,'lamp',s*1.316,-.084,mid,.078,.024,3.198);
+    block(g,'black',s*1.316,-.024,mid,.184,.106,panel-.11);
+    block(g,'lamp',s*1.316,-.084,mid,.078,.024,panel-.282);
     for (let i=0;i<14;i++) {
-      block(g,'oxide',s*1.391,deck+.006,mid+(i-6.5)*.226,.154,.012,.095).rotation.y = -s*.57;
+      block(g,'oxide',s*1.391,deck+.006,mid+(i-6.5)*(panel-.3)/13,.154,.012,.095).rotation.y = -s*.57;
     }
   }
 }
