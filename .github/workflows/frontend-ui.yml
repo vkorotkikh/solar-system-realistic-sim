@@ -147,12 +147,17 @@ jobs:
         include:
           # The one-worker WebGL suite now reaches the 25-minute job limit.
           # Split files across runners, keeping each runner's GPU tests serial.
+          # Two runners were no longer enough: the second took 22 min 42 s on
+          # main and ran out of time twice once the satellite test joined it.
           - project: chromium
             browser: chromium
-            shard: '1/2'
+            shard: '1/3'
           - project: chromium
             browser: chromium
-            shard: '2/2'
+            shard: '2/3'
+          - project: chromium
+            browser: chromium
+            shard: '3/3'
           - project: chromium-tab-zoom
             browser: chromium
           - project: firefox

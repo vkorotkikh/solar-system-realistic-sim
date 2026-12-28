@@ -473,6 +473,7 @@ export function createFlightController(options: Options) {
     if (!flight || !view) return;
     if (savedView === 'free') savedView = view.mode === 'free' ? 'ship' : view.mode;
     view.select('free', flight);
+    leaveWreck();
     strip.hidden = true;
     text('flight-frame', 'Heliocentric view');
     lockScale(false);
@@ -517,8 +518,14 @@ export function createFlightController(options: Options) {
     element('flight-kite').setAttribute('aria-pressed', String(mode === 'kite'));
   }
 
+  /** An impact pauses the clock for the wreck. Leaving the wreck runs it again, for the Sun too. */
+  function leaveWreck() {
+    if (flight?.impact) options.setPaused(false);
+  }
+
   function reset(vehicle: FlightVehicle) {
     if (!view) return;
+    leaveWreck();
     director.reset();
     board.disabled = false;
     flightError = '';
@@ -631,6 +638,7 @@ export function createFlightController(options: Options) {
     if (!view?.root.parent) return;
     aboard?.dispose();
     aboard = undefined;
+    leaveWreck();
     flight = held = undefined;
     element('flight-fleet').hidden = false;
     director.reset();
@@ -675,6 +683,7 @@ export function createFlightController(options: Options) {
       options.openView('solar');
       const { vehicle } = flight;
       held = { craft: flight, jd: state.julianDate, paused: state.paused };
+      leaveWreck();
       flight = undefined;
       view.root.visible = false;
       element('pilot').hidden = element('flight-fleet').hidden = true;

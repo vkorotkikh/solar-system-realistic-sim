@@ -17,6 +17,8 @@ export interface SimulationState {
   julianDate: number;
   timeScaleDaysPerSec: number;
   timeScaleDirty: boolean;
+  /** Set during a flight only: the slider's speed, which the drawn Sun keeps. */
+  sunTimeScaleDaysPerSec?: number;
   paused: boolean;
   followBodyId: string | null;
   focusedBodyId: string;
