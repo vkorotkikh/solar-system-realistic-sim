@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fleet } from '../flight/fleetPicker';
+import { scirocco } from '../flight/vehicles';
 import { locate, ships } from './shipCatalog';
 
 const by = (id: string) => ships.find(ship => ship.id === id)!;
@@ -22,7 +23,7 @@ describe('ship catalog', () => {
       expect(facts).toContainEqual(['Peak acceleration', ship.maxGravityG + ' g']);
     }
     expect(by('arsia').facts).toContainEqual(['Carries', 'Kite corvette']);
-    expect(by('scirocco').facts).toContainEqual(['Carries', '132 marines, 3 dropships']);
+    expect(by('scirocco').facts).toContainEqual(['Carries', `${scirocco.marines} marines, 3 dropships`]);
     expect(by('pavonis').facts).toHaveLength(2);
   });
 
