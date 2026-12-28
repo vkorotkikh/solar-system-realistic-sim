@@ -951,12 +951,13 @@ export function createSunController({
    * Simulated days a backend state may lag the clock before it is cleared (H2.7): the replacement
    * gap at the running rate, so a running clock never loses the state between polls or through one
    * failed poll, and at least 30 days. Pausing or stopping the clock at 0 d/s freezes the lag, so
-   * the last running rate still applies. Starting a flight does not lower the limit either.
+   * the last running rate still applies. In flight, so does the slider's.
    */
   function solarStateLagLimitDays() {
     const rate = Math.abs(Number(simState.timeScaleDaysPerSec) || 0);
-    const inFlight = simState.sunTimeScaleDaysPerSec !== undefined;
-    if (rate > 0 && !(inFlight && rate < lagLimitRateDaysPerSec)) lagLimitRateDaysPerSec = rate;
+    const slider = simState.sunTimeScaleDaysPerSec;
+    if (slider !== undefined) lagLimitRateDaysPerSec = Math.max(lagLimitRateDaysPerSec, rate, Math.abs(slider));
+    else if (rate > 0) lagLimitRateDaysPerSec = rate;
     return solarLagLimitDaysAt(lagLimitRateDaysPerSec);
   }
 

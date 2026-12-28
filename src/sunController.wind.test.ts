@@ -213,6 +213,12 @@ describe('opt-in solar wind', () => {
     expect(f.controller.lapseRateDaysPerSec).toBe(4);
     expect(f.wind.visible).toBe(true);
 
+    // A stalled frame advances it by the decorative clock's 0.1 s at most.
+    const stalled = windJd();
+    f.state.julianDate += flight * 5;
+    f.tick(seconds += 5);
+    expect(windJd() - stalled).toBeCloseTo(0.4, 2);
+
     // Pause and reduced motion hold the time-lapse, with no catch-up afterwards.
     const held = windJd();
     f.state.paused = true;
@@ -235,6 +241,29 @@ describe('opt-in solar wind', () => {
     run(1);
     expect(windJd()).toBe(f.state.julianDate);
     expect(f.controller.lapseRateDaysPerSec).toBeNull();
+  });
+
+  it('draws the first reply of a session after a ship was picked while it was pending', async () => {
+    const f = fixture();
+    f.state.showSolarWind = true;
+    f.state.timeScaleDaysPerSec = 4;
+    let answer: ((response: Response) => void) | undefined;
+    vi.stubGlobal('fetch', (url: unknown) => String(url).includes('/solar/physics')
+      ? new Promise<Response>(resolve => { answer = resolve; })
+      : Promise.resolve(new Response('{}', { status: 503 })));
+    const requestedAt = Date.now();
+    f.controller.maybeRefreshPhysics(requestedAt, true);
+    await vi.waitFor(() => expect(answer).toBeDefined());
+    for (let i = 1; i <= 100; i++) {
+      f.state.julianDate += 0.4;
+      f.tick(i / 10);
+    }
+    Object.assign(f.state, { timeScaleDaysPerSec: 60 / 86_400, sunTimeScaleDaysPerSec: 4 });
+    answer!(new Response(JSON.stringify(captured), { status: 200 }));
+    await vi.waitFor(() => expect(f.controller.getSolarDeliveryStatus().physics.lastSuccessMs).toBeGreaterThanOrEqual(requestedAt));
+    f.state.julianDate += 1e-5;
+    f.tick(10.1);
+    expect(f.wind.visible).toBe(true);
   });
 
   it.each([0, -4, 1 / 86_400])('follows the flight clock when the slider was at %s d/s', async slider => {

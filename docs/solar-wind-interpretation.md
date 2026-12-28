@@ -24,8 +24,8 @@ glowing particles.
 3. For close-ups choose **Time → Speed in hours per second** and **+1 h/s**.
    At **+4 d/s** a dot can cross the view in a few frames. Pause freezes
    the dots. Reverse runs them inward. Reduced motion shows a still frame
-   between solar updates. While you fly a ship the dots keep the speed you
-   set here, so they do not show [when wind reaches the ship](flight-timing.md).
+   between solar updates. While you fly a ship the dots keep the forward
+   speed you set here, so they do not show [when wind reaches the ship](flight-timing.md).
 4. Turn **Solar wind tracers** off again. The **Solar magnetic field** switch,
    faint spiral lines, surface speckles and [eruption effects](solar-eruption-modeling.md)
    remain independent.
@@ -109,7 +109,7 @@ position. Counts describe this sample of dates only.
 | 2461390.5 | 267 | 3,205 | 295–618 |
 | 2469807.5 | 270 | 2,761 | 303–605 |
 
-The [controller](../src/sunController.ts) passes the simulation date to the
+The [controller](../src/sunController.ts) passes the drawn Sun's date to the
 [renderer](../src/frontend/features/solar/sunVisuals.ts), which tracks flights
 out to 3 AU. New speeds apply at launch. Large time jumps can rebuild flights
 from the available snapshot, so replay across updates can differ. Only the

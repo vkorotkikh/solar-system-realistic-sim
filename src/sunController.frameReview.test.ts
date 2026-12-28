@@ -927,7 +927,9 @@ describe('loops and eruptions turn with the Sun (H4.6 rotation)', () => {
       const line = f.controller.magneticFieldGroup!.children[0] as Mesh;
       return f.spin.worldToLocal(new Vector3().fromBufferAttribute(line.geometry.getAttribute('position'), 0).applyMatrix4(line.matrixWorld));
     };
-    const [loop, field] = [loopPointOnSurface(f), fieldPointOnSurface()];
+    const eruptions = f.root.children.find(child => child.userData.bodyId === 'sun-eruptions')!;
+    const eruptionOnSurface = () => f.spin.quaternion.clone().invert().multiply(eruptions.quaternion);
+    const [loop, field, eruption] = [loopPointOnSurface(f), fieldPointOnSurface(), eruptionOnSurface()];
     Object.assign(f.state, { timeScaleDaysPerSec: 60 / 86_400, sunTimeScaleDaysPerSec: 4 });
     expect(turnInOneSecond(f)).toBeCloseTo(4 * 14.1844, 2);
     // The other caller, main's rotation stage, passes the simulation date and must agree.
@@ -936,6 +938,24 @@ describe('loops and eruptions turn with the Sun (H4.6 rotation)', () => {
     expect(f.spin.quaternion.angleTo(drawn)).toBeLessThan(1e-6);
     expect(loopPointOnSurface(f).distanceTo(loop)).toBeLessThan(1e-12);
     expect(fieldPointOnSurface().distanceTo(field)).toBeLessThan(1e-12);
+    expect(eruptionOnSurface().angleTo(eruption)).toBeLessThan(1e-6);
+  });
+
+  it('keeps launching flares at 1x, where polls repeat one epoch for minutes', async () => {
+    const launch = vi.spyOn(SolarFlareManager.prototype, 'spawnFeatureFlare');
+    const f = await fixture();
+    Object.assign(f.state, { timeScaleDaysPerSec: 1 / 86_400, sunTimeScaleDaysPerSec: 4 });
+    const at: number[] = [];
+    for (let i = 0; i < 1300; i += 1) {
+      const before = launch.mock.calls.length;
+      f.tick(0.1 / 86_400, 0.1);
+      if (launch.mock.calls.length > before) at.push(i / 10);
+    }
+    expect(at.filter(second => second > 75).length).toBeGreaterThan(0);
+    // One launch per feature in each 30 s poll's worth of drawn time, and no more.
+    for (const [{ id }] of launch.mock.calls) {
+      expect(launch.mock.calls.filter(([feature]) => feature.id === id).length).toBeLessThanOrEqual(6);
+    }
   });
 
   it('holds the Sun on the simulation date in flight while real GONG lines are drawn', async () => {

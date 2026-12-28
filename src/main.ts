@@ -1890,7 +1890,7 @@ const frameLifecycle = createFrameLifecycle({
     { name: 'rotations', run: () => { updateBodyRotations(simState.julianDate); faceMoonTowardEarth(); } },
     { name: 'asteroids', run: syncAsteroidBeltInputs },
     { name: 'kuiper', run: () => { kuiperBeltUpdater.update(simState.julianDate); } },
-    // Controller gates decorative motion; scientific inputs remain simulation JD.
+    // Controller gates decorative motion, including the Sun's time-lapse in flight. Scientific inputs remain simulation JD.
     { name: 'sun', run: ({ timestamp }) => sunCtrl.update(simState.julianDate, timestamp * 0.001) },
     // Ahead of render: picks the label's row and whether the real GONG lines are drawn.
     { name: 'observed-field', run: updateObservedField },

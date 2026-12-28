@@ -71,7 +71,7 @@ The renderer clears its backend state when the absolute simulation/snapshot epoc
 separation exceeds `max(30, abs(rateDaysPerSec) * replacementGapSec)` days. The rate is
 the last running one: pausing, or setting 0 d/s, keeps it. [Starting a flight](flight-timing.md)
 does not lower it either. A state too old for the flight's own rate stays on screen, labelled with its
-lag, while the client requests a current one at once. The replacement gap is the
+lag, and the client asks for a current one without waiting for the next poll. The replacement gap is the
 longest a running clock waits for its next snapshot through one failed poll: 104 s with
 the defaults and the 30 s error backoff (a server's Retry-After, capped at 120 s, can make
 it longer). While the state lags the clock by more than a day, it is also cleared after
