@@ -84,7 +84,7 @@ function basin(uniforms,random) {
       }`,
     fragmentShader:atmosphere + `
       varying vec3 point;
-      uniform vec3 stations[STATIONS];
+      uniform vec4 stations[STATIONS];
       uniform float midpoint;
       uniform float hullRadius;
       uniform float rampShade;
@@ -110,7 +110,7 @@ function basin(uniforms,random) {
         float bounce = 0.;
         for (int i=0; i<STATIONS; i++) {
           vec2 delta = vec2(abs(p.x),p.y)-stations[i].xy;
-          vec2 foot = vec2(abs(p.x)-stations[i].z,delta.y*.72);
+          vec2 foot = vec2(abs(p.x)-stations[i].z,(p.y-stations[i].w)*.72);
           shade += .29*exp(-1.52*dot(foot,foot));
           float d = dot(delta,delta);
           bounce += .78*exp(-d*1.4)+.27*exp(-d*.19);
@@ -244,7 +244,7 @@ export function landingStage() {
     hullRadius:{value:layout.dropshipWidthM/2-.45},
     // The low end of the ramp occludes more light than the hinge.
     rampShade:{value:landingRamp.z+.7*landingRamp.run},
-    stations:{value:landingStations.map(station => new T.Vector3(...station))},
+    stations:{value:landingStations.map(station => new T.Vector4(...station))},
   };
   stage.add(sky(uniforms),basin(uniforms,random),gravel(random));
   downwash(stage,uniforms,random);

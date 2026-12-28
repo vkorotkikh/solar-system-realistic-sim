@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from '@playwright/test';
+import layout from './layout.json' with { type: 'json' };
 
 test('the standalone guide works offline from phone to desktop', async t => {
   const browser = await chromium.launch();
@@ -35,6 +36,7 @@ test('the standalone guide works offline from phone to desktop', async t => {
   assert.ok(await number('peak') < 1250);
 
   // The 265 m hull occupies 600 drawing units. The boats stay 22 m long.
+  assert.ok((await read('launch')).includes(`${layout.dropshipWidthM} m wide`));
   const section = await page.evaluate(() => {
     const transform = id => document.getElementById(id).transform.baseVal.getItem(0).matrix;
     const boat = document.getElementById('boat');

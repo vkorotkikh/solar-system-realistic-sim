@@ -42,15 +42,15 @@ it('loads the carrier with crew and marines on their own decks and no additional
 it('balances the dry carrier with outboard railguns and six pairs of recessed pods', () => {
   // Independent two-point Gauss quadrature per box axis. Each battery
   // sits at (±43.3050, 29.2482, 95.4) m. The pods extend 13.25 m inward.
-  // The three 22 m dropships extend down from the seals at y = −29.415 m.
+  // The three 22 × 17.6 m dropships extend down from seals at y = −29.415 m.
   const { dryComM: [x, y, z], dryInertiaKgM2: tensor } = scirocco;
   expect(x).toBe(0);
   expect(y).toBeCloseTo(1.080089767, 8);
   expect(z).toBeCloseTo(114.212595708, 8);
   const expected = [
     [515_878_923_186, 0, 0],
-    [0, 525_454_478_791, 1_403_612_898],
-    [0, 1_403_612_898, 59_206_967_146],
+    [0, 525_458_510_791, 1_403_612_898],
+    [0, 1_403_612_898, 59_210_999_146],
   ];
   tensor.forEach((row, i) => row.forEach((value, j) => expect(value).toBeCloseTo(expected[i][j], 0)));
 });

@@ -2,7 +2,9 @@
 // then overlay dimensions on the orthographic images in sheet coordinates.
 import * as T from 'three';
 import { batch } from '../battlecruiser-precursor/model.mjs';
-import { lander, landingRamp, rampLatch, towerAngle } from './dropshipHull.mjs';
+import { lander, landingRamp, towerAngle } from './dropshipHull.mjs';
+import { landingCrew } from './landingCrew.mjs';
+import { setSkiffPDC } from './skiffPDC.mjs';
 import { dropshipInterior } from './dropshipInterior.mjs';
 import layout from './layout.json' with { type:'json' };
 
@@ -15,8 +17,19 @@ dropshipInterior(open, true, true);
 // Read the instrument and door positions before batching erases part names.
 // Coordinates are in metres from the stern. +Y is up and +Z faces the ramp.
 const length = layout.dropshipLengthM, beam = layout.dropshipWidthM;
-const gun = open.getObjectByName('Forward PDC').position;
-const aftSensor = closed.getObjectByName('Aft optical array').position;
+const point = (root, name) => root.getObjectByName(name).getWorldPosition(new T.Vector3());
+const gun = point(open,'Forward PDC');
+const aftSensor = point(closed,'Optical head');
+const optics = point(open,'Optical head');
+const lens = point(open,'Searchlight lens');
+const hatch = point(open,'Roof access hatch');
+const tubes = point(open,'Aft rocket tubes');
+const remote = point(open,'Port remote gun');
+// The shields pivot on the diagonal chines under a transformed parent.
+// Center the leaders on the plates themselves, away from their hinges.
+closed.updateMatrixWorld(true);
+const shield = side => new T.Box3().setFromObject(closed.getObjectByName(side+' forward shield'),true).getCenter(new T.Vector3());
+const port = shield('Port'), starboard = shield('Starboard');
 const lid = closed.getObjectByName('Starboard shutter');
 const coverHeight = new T.Box3().setFromObject(lid, true).max.y;
 const tower = new T.Box3().setFromObject(closed.getObjectByName('Raked tower face'), true);
@@ -35,7 +48,6 @@ for (const root of [closed, open]) {
   root.traverse(part => {
     if (part.isMesh) part.material.side = T.DoubleSide;
   });
-  scene.add(root);
 }
 // The transverse cockpit measurement crosses the open aisle behind the pilots.
 const cockpitZ = 6.05;
@@ -85,7 +97,7 @@ function sheet(number, title, caption) {
   text('SCIROCCO    /    CHARIOT     +     ' + number,68,50,27,red,'left','monospace',700);
   text(title,66,117,57);
   text('DESIGN REVIEW     /     2D',2325,64,28,muted,'right','monospace');
-  text('REV C   /   ' + length + ' × ' + beam + ' m',2325,113,25,blue,'right','monospace');
+  text('REV D   /   ' + length + ' × ' + beam + ' m',2325,113,25,blue,'right','monospace');
   line(50,172,2350,172,ink,3);
   line(50,1570,2350,1570,ink,3);
   text(caption,70,1634,29,ink,'left','sans-serif',500);
@@ -93,17 +105,25 @@ function sheet(number, title, caption) {
 }
 
 // Scale is pixels per metre. A plan can put the ramp at either end of the sheet.
-function render(x, y, width, height, scale, direction, target, { up, cut, deployed = false } = {}) {
+function render(x, y, width, height, scale, direction, target, { up, cut, model = closed } = {}) {
   const w = width / scale / 2, h = height / scale / 2;
   const camera = new T.OrthographicCamera(-w,w,h,-h,.01,140);
   camera.position.set(...target).addScaledVector(new T.Vector3(...direction),60);
   if (up) camera.up.set(...up);
   camera.lookAt(...target);
-  open.visible = deployed;
-  closed.visible = !deployed;
+  scene.add(model);
   renderer.setSize(width,height);
   renderer.clippingPlanes = cut ? [new T.Plane().setComponents(...cut)] : [];
   renderer.render(scene,camera);
+  scene.remove(model);
+  // The cockpit deliberately crops into the craft. Whole-hull views must
+  // include everything, even the diagonally opposed barrels and antenna.
+  if (!cut) {
+    const frame = new T.Box3().setFromObject(model,true).applyMatrix4(camera.matrixWorldInverse);
+    if (frame.min.x < -w || frame.max.x > w || frame.min.y < -h || frame.max.y > h) {
+      throw new Error('The orthographic frame clips the Chariot');
+    }
+  }
   if (!renderer.info.render.triangles || renderer.getContext().isContextLost()) {
     throw new Error('The skiff did not render');
   }
@@ -166,7 +186,7 @@ function sideView(y, midHeight, scale, width, height, deployed) {
   const x = z => paper.width/2 + (z-length/2)*scale;
   const note = (z,h,a,b,label) => leader(x(z),y+(midHeight-h)*scale,a,b,label);
   render(paper.width/2,y,width,height,scale,[-1,0,0],[0,midHeight,length/2],
-    {deployed,cut:deployed ? [1,0,0,0] : null});
+    {model:deployed ? open : closed, cut:deployed ? [1,0,0,0] : null});
   return {x,note};
 }
 
@@ -175,7 +195,7 @@ function section() {
     'The skiff boards through its forward airlock. The landing configuration shows the full-size PDC raised and the ramp lowered.');
   const {x,note} = sideView(864,1.52,82,2022,1160,true);
   dimension(x(0),239,x(length),239,metres(length)+'  HULL');
-  note(pilot.z-.095,1.51,911,525,'Two pilots abreast');
+  note(pilot.z-.095,1.51,823,396,'Two pilots abreast');
   note(4.24,.19,359,525,'Pressure hatch');
   note(gun.z,gun.y,1180,396,'PDC deployed');
   note(faceAt(3.94),3.94,2113,514,rake+' tower face');
@@ -190,11 +210,11 @@ function section() {
 function beamPlan() {
   sheet('03','Hull width and deck plan',
     'Plan and elevation share one scale. The split cover closes over the retracted PDC. The forward ramp faces the carrier.');
-  const scale = 52, x = 668, y = 896;
+  const scale = Math.min(52, 856/beam), x = 654, y = 896;
   const halfBeam = beam*scale/2, halfLength = length*scale/2;
   render(x,y,1154,1192,scale,[0,1,0],[0,0,length/2],{up:[0,0,-1]});
   dimension(x-halfBeam,218,x+halfBeam,218,metres(beam)+'  BEAM');
-  dimension(194,y+halfLength,194,y-halfLength,metres(length));
+  dimension(x-halfBeam-62,y+halfLength,x-halfBeam-62,y-halfLength,metres(length));
   text('STERN',x,277,27,blue,'center','monospace');
   text('FORWARD RAMP',x,1517,27,blue,'center','monospace');
   leader(x+.7*scale,y+(lid.position.z-length/2)*scale,1124,1090,'Split cover','left');
@@ -211,14 +231,74 @@ function profile() {
     'The roof PDC sits beneath a split armored cover for transit. The sensor housing rises at '+rake+' to the deck.');
   const {x,note} = sideView(865,.8,96,2212,1100,false);
   dimension(x(0),269,x(length),269,metres(length));
-  note(aftSensor.z,aftSensor.y+.52,656,389,'Aft optical array');
+  note(aftSensor.z,aftSensor.y,656,389,'Aft optical array');
   note(lid.position.z,coverHeight,1210,389,'PDC stowed');
   note(faceAt(4.06),4.06,2026,405,rake+' tower face');
   note(.62,-.6,234,1406,'Stern');
-  note((rampLatch.z+landingRamp.z)/2,(landingRamp.y+rampLatch.y)/2,2160,1406,'Forward ramp');
+  note(port.z,port.y,2140,1406,'Lift jet shield');
 }
 
-const drawings = { 'flight-deck':flightDeck, section, beam:beamPlan, profile };
+// Use light technical finishes and depth-tested crease lines for the four
+// outside projections. Keep the inspection drawings in their original paint.
+function draft(model) {
+  const paint = { plate:0xa9b8c3, slate:0x929fad, steel:0x788a9a, black:0x384d5c, edge:0xc6d1d8 };
+  const lines = new T.LineBasicMaterial({color:ink,transparent:true,opacity:.58});
+  for (const mesh of model.children) {
+    const tint = paint[mesh.material.name];
+    if (tint) mesh.material = new T.MeshStandardMaterial({
+      color:tint, roughness:.85, metalness:.06, side:T.DoubleSide,
+      polygonOffset:true, polygonOffsetFactor:1, polygonOffsetUnits:1,
+    });
+    mesh.add(new T.LineSegments(new T.EdgesGeometry(mesh.geometry,32),lines));
+  }
+}
+
+function turnaround() {
+  sheet('05','External turnaround',
+    'Hull length excludes the gun barrels. For atmospheric entry, the ramp closes and shields cover the lift jets.');
+  // In the lower front elevation the roof mount remains up, while the
+  // landing gear, engine covers and boarding ramp are in the flight position.
+  const entry = lander(false);
+  setSkiffPDC(entry,1);
+  batch(entry);
+  const landed = open.clone();
+  draft(entry);
+  draft(landed);
+  const crew = landingCrew();
+  batch(crew);
+  landed.add(crew);
+
+  // +Z faces left in both the profile and the plan. Project every callout
+  // and extension line in those same axes so the stations stay registered.
+  const scale = Math.min(39,680/beam);
+  const bow = 536, side = 1688, first = 500, second = 1140, plan = 1195;
+  const x = z => side + (length/2-z)*scale;
+  const centre = [0,1.55,length/2];
+  const y = (row,h) => row + (centre[1]-h)*scale;
+  const half = beam*scale/2;
+  for (const axis of [bow,x(0),x(length)]) line(axis,209,axis,1538,'#97b0be',1.6,[16,7,3,7]);
+  line(1180,plan,2205,plan,'#97b0be',1.6,[16,7,3,7]);
+  line(60,795,2340,795,'#c7d6dd');
+  line(1058,208,1058,1536,'#c7d6dd');
+  render(bow,first,940,584,scale,[0,0,1],centre,{model:landed});
+  render(side,first,1050,584,scale,[1,0,0],centre,{model:landed});
+  render(bow,second,940,584,scale,[0,0,1],centre,{model:entry});
+  crew.visible = false;
+  render(side,plan,1050,718,scale,[0,1,0],[0,0,length/2],{up:[-1,0,0],model:landed});
+  text('LANDING',107,245,28,blue,'left','monospace');
+  text('ENTRY',107,865,28,blue,'left','monospace');
+  dimension(x(length),831,x(0),831,metres(length)+'  HULL');
+  dimension(bow-half,1468,bow+half,1468,metres(beam)+'  BEAM');
+  leader(bow+lens.x*scale,y(first,lens.y),840,314,'Searchlight');
+  leader(x(gun.z),y(first,gun.y),1732,260,'Roof PDC');
+  leader(x(remote.z),y(first,remote.y+1.5),1185,343,'Heavy gun');
+  leader(x(optics.z),y(first,optics.y),2144,273,'Aft optics');
+  leader(bow+starboard.x*scale,y(second,starboard.y),906,1393,'Jet cover');
+  leader(x(hatch.z),plan+hatch.x*scale,2237,937,'Hatch');
+  leader(x(tubes.z),plan+tubes.x*scale,2237,1096,'Rocket tubes');
+}
+
+const drawings = { 'flight-deck':flightDeck, section, beam:beamPlan, profile, turnaround };
 
 export function draw(name) {
   drawings[name]();
