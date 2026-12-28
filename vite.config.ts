@@ -34,7 +34,7 @@ export default defineConfig({
       }
       const carrier = new URL('./backend/shipyard/Martian/assault-carrier/', import.meta.url);
       const views = readdirSync(new URL('views/', carrier)).filter(name => name.endsWith('.jpg'));
-      for (const file of ['index.html', 'flight-physics.html', 'gallery.html', 'goliath.html', ...views.map(name => 'views/' + name)]) {
+      for (const file of ['index.html', 'flight-physics.html', 'gallery.html', 'goliath.html', 'goliath-range.html', ...views.map(name => 'views/' + name)]) {
         this.emitFile({ type: 'asset', fileName: 'shipyard/scirocco/' + file, source: readFileSync(new URL(file, carrier)) });
       }
     },

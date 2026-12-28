@@ -1,0 +1,134 @@
+import { instruments, headingDegrees } from './instruments.ts';
+
+const weapons = { wrist:'Wrist MG', rifle:'Rifle', missile:'Missile pack' };
+const two = n => String(n).padStart(2,'0');
+
+// The lower banks are indicators on the glass. Their active state follows
+// physical movement and weapon selection even with the controls off-screen.
+function indicator(name,path) {
+  return `<svg class="lamp-${name}" viewBox="-20 -20 40 40" aria-hidden="true">
+    <circle r="16"/><circle r="19" stroke-dasharray="14 3 1 3 6 3"/><path d="${path}"/></svg>`;
+}
+
+function text(el, value) {
+  if (el.textContent !== value) el.textContent = value;
+}
+
+// Track by drone ID so that a missing contact never inherits a neighbour's
+// health readout. Projected coordinates and radii refer to the camera image.
+function plotContacts(layer) {
+  const labels = new Map();
+  return targets => {
+    for (const [id,tag] of labels) {
+      if (!targets.some(t => t.id === id && t.health > 0)) {
+        tag.remove();
+        labels.delete(id);
+      }
+    }
+    const w = innerWidth, h = innerHeight;
+    const edge = Math.min(44,Math.max(24,.04*h+3));
+    for (const {x,y,health,id,distance,radius} of targets) {
+      if (health <= 0) continue;
+      let tag = labels.get(id);
+      if (!tag) {
+        tag = document.createElement('div');
+        tag.dataset.target = id;
+        tag.innerHTML = '<span></span><i></i>';
+        layer.append(tag);
+        labels.set(id,tag);
+      }
+      const dx = x*w, dy = y*h, r = radius*h;
+      const underSight = Math.hypot(dx-w/2,dy-h/2) <= r;
+      tag.classList.toggle('tracked',underSight);
+      const left = Math.max(edge,Math.min(w-edge,dx));
+      // Switch to the lower rim as the drone crosses the brow of the visor.
+      const top = dy-r < 76 ? Math.max(82,dy+r+32) : dy-r-8;
+      tag.style.transform = 'translate('+Math.round(left)+'px,'+Math.round(top)+'px) translate(-50%,-100%)';
+      text(tag.firstChild, distance.toFixed(1) + ' m');
+      if (tag.dataset.health !== String(health)) {
+        tag.dataset.health = health;
+        tag.lastChild.style.width = health + '%';
+        tag.classList.toggle('damaged',health < 100);
+      }
+    }
+  };
+}
+
+export function createVisor(host) {
+  const hud = document.createElement('div');
+  hud.className = 'goliath-hud';
+  hud.innerHTML = `
+${instruments}    <div class="visor-mark"><svg aria-hidden="true" viewBox="0 0 30 36" fill="currentColor">
+      <path d="M15 0 30 29 15 21 0 29zm0 9-7 12 7-4 7 4zM5 30l10-6 10 6-10-2zm0 4 10-5 10 5-10-2z" fill-rule="evenodd"/>
+    </svg>Goliath <span>Mk II</span></div>
+    <div class="visor-score">
+      <span id="hud-time"></span> Kills <b id="hud-kills"></b>
+    </div>
+    <div class="visor-instrument visor-motion">
+      <div class="visor-bank">
+        ${indicator('speed','M-10 5A11 11 0 0 1 10 5M-3 4l11-11-6 13z')}
+        ${indicator('boots','M-9-8v10a9 9 0 0 0 18 0v-10h-5v10a4 4 0 0 1-8 0v-10zM-9-3h5M4-3h5')}
+        ${indicator('jets','M-5-8H5L8 1H-8ZM-4 4v5M0 4v8M4 4v5')}
+      </div>
+      <div class="visor-line"><b id="hud-speed"></b> m/s <span id="hud-boots"></span></div>
+      <div class="visor-gauge"><i id="hud-tank"></i></div>
+      <div class="visor-line"><span id="hud-jets"></span><span id="hud-fuel"></span></div>
+    </div>
+    <div class="visor-instrument visor-loadout">
+      <div class="visor-bank">
+        ${indicator('wrist','M-8 7v-11l2-3 2 3V7ZM-2 7V-8l2-3 2 3V7ZM4 7V-4l2-3 2 3V7ZM-8 10H8')}
+        ${indicator('rifle','M-11 3V-3H-6L-4-5H6V0H0L1 5H-3L-4 1H-7ZM6-3H12')}
+        ${indicator('missile','M-4 6V-4L0-11L4-4V6ZM-4 0L-8 6V9L-4 7M4 0L8 6V9L4 7M0 8V12')}
+      </div>
+      <div class="visor-line"><span id="hud-weapon"></span><b id="hud-ammo"></b> / <span id="hud-capacity"></span></div>
+      <div class="visor-gauge"><i id="hud-feed"></i></div>
+    </div>
+    <div class="visor-pitch" aria-hidden="true"><i id="hud-scale"></i><span id="hud-angle"></span></div>
+    <div class="visor-contacts" aria-hidden="true"></div>
+    <svg class="visor-reticle" viewBox="-36 -36 72 72" aria-hidden="true">
+      <path d="M-31 0h19 M31 0h-19 M0 12v13"/>
+      <circle r="1.85" fill="currentColor"/>
+      <path class="visor-arc" d="M-12 -13a18 18 0 0 0 -4 21 M12 -13a18 18 0 0 1 4 21"/>
+      <path id="hud-hit" d="M-20-20l12 12M20-20l-12 12M20 20l-12-12M-20 20l12-12"/>
+    </svg>
+    <div id="hud-reload" role="status"></div>`;
+  host.append(hud);
+  const plot = plotContacts(hud.querySelector('.visor-contacts'));
+  const readout = {};
+  for (const node of hud.querySelectorAll('[id]')) readout[node.id.slice(4)] = node;
+
+  return {
+    update({weapon,ammo,capacity,reloading,kills,speed,fuel,boost,boots,aim,hit,targets,time,pitch,yaw=-Math.PI/2}) {
+      const mode = aim ? 'visor' : 'chase';
+      if (hud.dataset.view !== mode) hud.dataset.view = mode;
+      if (hud.dataset.armament !== weapon) hud.dataset.armament = weapon;
+      text(readout.weapon,weapons[weapon]);
+      text(readout.ammo,two(ammo));
+      text(readout.capacity,two(capacity));
+      readout.feed.style.width = 100*ammo/capacity + '%';
+      text(readout.reload,reloading > 0 ? 'Reload ' + (Math.ceil(reloading*10)/10).toFixed(1) + ' s' : '');
+      text(readout.kills,two(kills));
+      text(readout.time,two(Math.floor(time/60))+':'+two(Math.floor(time%60)));
+      text(readout.speed,speed.toFixed(1));
+      text(readout.boots,boots ? 'Mag boots' : 'Boots off');
+      text(readout.jets,boost ? 'Boost' : 'Jet fuel');
+      text(readout.fuel,Math.ceil(fuel)+'%');
+      readout.tank.style.width = fuel+'%';
+      readout.propellant.style.height = fuel+'%';
+      hud.classList.toggle('walking',speed > .05);
+      hud.classList.toggle('magnetic',boots);
+      hud.classList.toggle('boosting',boost);
+      hud.classList.toggle('reserve',fuel < 15);
+      hud.classList.toggle('low',ammo <= capacity*.2);
+      readout.hit.style.opacity = hit;
+      const bearing = headingDegrees(yaw);
+      text(readout.heading,bearing.text);
+      readout.bearing.setAttribute('stroke-dashoffset',bearing.ticks);
+      const degrees = pitch*180/Math.PI;
+      text(readout.angle,Math.round(degrees)+'°');
+      readout.scale.style.transform = 'translateY('+(degrees%10)*4+'px)';
+      plot(targets);
+    },
+    dispose() { hud.remove(); },
+  };
+}

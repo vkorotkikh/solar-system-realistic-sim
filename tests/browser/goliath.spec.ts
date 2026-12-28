@@ -55,9 +55,13 @@ test('wear Goliath on D13, use the jets in free fall and walk out of the rack ai
 
   await test.step('Switch between the chase camera and the visor', async () => {
     await expect(aboard('suit-status')).toContainText('Third person');
+    await expect(aboard('range')).toHaveAttribute('href', /goliath-range\.html$/);
+    await expect(aboard('glass')).toBeHidden();
     const chase = await view(canvas);
     await canvas.press('v');
     await expect(aboard('suit-status')).toContainText('Visor');
+    await expect(aboard('glass')).toBeVisible();
+    await expect(aboard('glass').locator('#hud-heading')).toHaveText(/^[0-9]{3}°$/);
     const visor = await view(canvas);
     for (const pixels of [chase, visor]) expect(Math.max(...pixels) - Math.min(...pixels)).toBeGreaterThan(50);
     expect(visor.filter((value, i) => Math.abs(value - chase[i]) > 15).length).toBeGreaterThan(100);

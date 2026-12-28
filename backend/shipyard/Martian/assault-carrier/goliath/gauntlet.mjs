@@ -10,14 +10,16 @@ const forearm = [
   [1400,327, -28,74,79], [1445,323, -23,75,80], [1480,320, -21,77,80],
 ];
 
+// Widen the armor 10% about each station center. The turned edges return
+// to the original profile where they meet the liner and wrist cuff.
 function surface(profile, exponent) {
-  return (angle,z,h=0) => {
+  return (angle,z,h=0,scale=1.1) => {
     let i=1;
     while (i<profile.length-1 && z>profile[i][0]) i++;
     const a=profile[i-1], b=profile[i], t=(z-a[0])/(b[0]-a[0]);
     const at = j => a[j]+(b[j]-a[j])*t;
     const u=Math.sin(angle*Math.PI/180), v=-Math.cos(angle*Math.PI/180);
-    const r=(Math.abs(u)**exponent+Math.abs(v)**exponent)**(-1/exponent);
+    const r=scale*(Math.abs(u)**exponent+Math.abs(v)**exponent)**(-1/exponent);
     return [at(1)+(at(3)*r+h)*u,at(2)+(at(4)*r+h)*v,z];
   };
 }
@@ -72,14 +74,14 @@ export function gauntlet(g,s,hero) {
       ...rows.at(-1).slice(0,n).reverse(),...rows.slice(1,-1).reverse().map(r=>r[0]),rows[0][0]];
     const edge=perimeter(shape);
     if (!hero) {
-      skin(lip,[edge.map(([a,z,h])=>map(a,z,h-11)),face(edge)]);
+      skin(lip,[edge.map(([a,z,h])=>map(a,z,h-11,1)),face(edge)]);
       return;
     }
     const bevel=perimeter(shape.map((row,j) => row.map(([a,z,h],i) =>
       [a+(i===0 ? -1.35 : i===n ? 1.35 : 0),z+(j===0 ? -1.35 : j===shape.length-1 ? 1.35 : 0),h])));
-    const fold = depth => bevel.map(([a,z,h])=>map(a,z,h-depth));
+    const fold = (depth,scale) => bevel.map(([a,z,h])=>map(a,z,h-depth,scale));
     skin(lip,[fold(1.4),face(edge)]);
-    skin('rubber',[fold(12),fold(1.4)]);
+    skin('rubber',[fold(12,1),fold(1.4)]);
   }
 
   loft(g,'weave',[

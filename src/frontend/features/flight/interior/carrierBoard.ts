@@ -1,3 +1,5 @@
+import { instruments, headingDegrees } from '../../../../../backend/shipyard/Martian/assault-carrier/goliath/instruments';
+import { GOLIATH } from './suitPhysics';
 import { carrierYard } from '../fleetPicker';
 import type { openInterior } from './board';
 import { boardingDeck, carrierDecks, commandDeck, walkStations } from './carrierDeck';
@@ -6,6 +8,7 @@ import { carrierScene, type CarrierView } from './carrierScene';
 import { watchNames } from './carrierManifold';
 import panel from './carrier.html?raw';
 import './board.css';
+import '../../../../../backend/shipyard/Martian/assault-carrier/goliath/instruments.css';
 import './carrier.css';
 
 const pad = (value:number) => String(value).padStart(2,'0');
@@ -28,7 +31,13 @@ export function openCarrierInterior(
   const canvas = byId<HTMLCanvasElement>('canvas');
   const rate = byId<HTMLSelectElement>('rate');
   const selector = byId<HTMLSelectElement>('deck');
+  const glass = byId('glass');
+  glass.innerHTML = instruments;
+  const fuelStrip = glass.querySelector<HTMLElement>('#hud-propellant')!;
+  const compass = glass.querySelector('#hud-bearing')!;
+  const degrees = glass.querySelector('#hud-heading')!;
   const suitPanel = byId('suit');
+  byId<HTMLAnchorElement>('range').href = carrierYard + 'goliath-range.html';
   byId<HTMLAnchorElement>('cinematic').href = carrierYard + 'goliath.html';
   const tanks = document.createElement('section');
   tanks.id = 'aboard-tanks';
@@ -148,6 +157,15 @@ export function openCarrierInterior(
   function updateWalk() {
     const suit = scene.crew?.suit;
     const worn = !!suit;
+    glass.hidden = !suit || !(scene.visor || scene.blocked);
+    if (suit && !glass.hidden) {
+      const heading = headingDegrees(scene.yaw);
+      degrees.textContent = heading.text;
+      compass.setAttribute('stroke-dashoffset',heading.ticks);
+      fuelStrip.style.height = (100*suit.fuelKg/GOLIATH.fuelKg) + '%';
+      glass.classList.toggle('magnetic',suit.boots);
+      glass.classList.toggle('boosting',suit.boosting);
+    }
     const rack = scene.availableRack;
     if (suit) {
       set('jet-state',suit.boosting ? 'Boost' : suit.fuelKg <= 0 ? 'Jets empty' : 'Jet pack');

@@ -1,0 +1,25 @@
+.visor-brow,.visor-compass {
+  position:absolute;fill:none;stroke:currentColor;left:50%;transform:translateX(-50%);
+  mask-image:linear-gradient(90deg,transparent,#000 12% 88%,transparent);
+}
+.visor-brow {top:0;width:54vw;height:24px;color:#ef8e79}
+.visor-brow path:first-child {opacity:.65;stroke-width:10}
+.visor-compass {bottom:calc(var(--sill) - 21px);width:90vw;height:62px;opacity:.75}
+#hud-heading {
+  position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--sill) + 42px);
+  color:var(--ink);font-size:1.16em;
+}
+.visor-suit {
+  position:absolute;right:calc(1em + var(--inset));top:45%;transform:translateY(-50%);height:var(--suit-height);
+  --suit-height:clamp(112px,18vh,220px);
+  opacity:.82;filter:drop-shadow(0 1px 3px #04161f);
+}
+.visor-suit svg {height:100%;fill:#18414826;stroke:#cef7ff;stroke-width:1.2;stroke-linejoin:round}
+.visor-suit i {
+  position:absolute;left:115%;bottom:0;width:6px;
+  background:linear-gradient(#fcdd86,#ff543a) bottom/100% var(--suit-height);
+  mask-image:repeating-linear-gradient(0deg,#000 0 3px,transparent 3px 4px);
+}
+.visor-suit::after {content:'';position:absolute;left:115%;bottom:0;height:100%;width:6px;outline:1px solid #cbe6f047}
+.visor-suit :is(.lamp-wrist,.lamp-rifle,.lamp-missile) {opacity:0}
+.magnetic .visor-sole,.boosting .visor-jet {stroke:#ffc1a6;fill:#f55f4866}

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Goliath Mk II · Firing range</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:dark;background:#060d13;color:#f1f7fc;font:14px/1.4 system-ui,sans-serif;--warm:#ffa26b;--line:#aec9d54d}
+body{margin:0;overflow:hidden;user-select:none}
+#range{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair;outline:none}
+#controls,#tools{position:fixed;display:flex;align-items:center;gap:5px;z-index:2}
+#tools{left:max(14px,env(safe-area-inset-left));top:max(14px,env(safe-area-inset-top))}
+#controls{left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom))}
+a,button{box-sizing:border-box;color:inherit;background:#06121ce0;border:1px solid var(--line);cursor:pointer;padding:10px 13px;white-space:nowrap;font:600 13px/18px system-ui,sans-serif;text-decoration:none;border-radius:5px;touch-action:manipulation}
+#tools>*{padding:8px 11px}
+button[aria-pressed=true],button:hover,a:hover{color:var(--warm);border-color:currentColor}
+button[aria-pressed=true]{background:#331b11ee}
+button:active,#fire:active{background:var(--warm);color:#0c121a}
+#fire{min-width:78px;color:var(--warm);border-color:#ff995dcc;touch-action:none}
+kbd,small{color:#9bb0bd;font:600 12px/1.4 ui-monospace,monospace;letter-spacing:.05em}
+button kbd{margin-right:7px;font-size:11px;color:inherit;opacity:.68}
+dialog{width:min(400px,82vw);max-height:80dvh;padding:24px;background:#0c161ff5;color:inherit;border:1px solid var(--line);border-radius:10px}
+dialog::backdrop{background:#02080d9e}
+dialog h1{margin:3px 0;font-size:24px}
+dialog small,dialog a{color:var(--warm)}
+dialog div{display:flex;justify-content:space-between;flex-wrap:wrap;gap:7px}
+dl{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:20px 0;padding:16px 0;border-block:1px solid var(--line)}
+dd{margin:0}
+#stick,#lift{display:none;touch-action:none}
+#loading{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);letter-spacing:.08em;text-align:center}
+@media(max-width:950px),(pointer:coarse){
+  #stick,#lift{display:flex;position:fixed;bottom:68px;z-index:2}
+  #stick{width:88px;height:88px;border:1px solid var(--line);border-radius:100%;background:#08152080;align-items:center;justify-content:center;left:18px}
+  #stick i{background:#c3e1f33b;width:38px;height:38px;border:1px solid #dceeff60;border-radius:50%;pointer-events:none}
+  #lift{right:15px;gap:4px;flex-direction:column}
+  #lift button{font-size:19px;touch-action:none}
+  #controls{width:min(96vw,580px);bottom:max(8px,env(safe-area-inset-bottom));justify-content:center;gap:3px}
+  #controls button,#tools>*{font-size:12px;padding:9px 7px}
+  #controls button{flex:1;padding-inline:3px}
+  #tools{top:7px;left:8px}
+  #fire{min-width:48px}
+  button kbd{display:none}
+}
+@media(max-height:480px){#stick,#lift{bottom:14px}#controls{width:65vw}}
+@media(max-width:540px){#tools>*{padding:7px 6px;font-size:11px}}
+/* visor */
+</style>
+</head>
+<body>
+<canvas id="range" tabindex="0" aria-label="Goliath Mk II firing range. Drag to aim. Press F or use Fire."></canvas>
+<div id="loading" role="status">Starting the firing range…</div>
+<div id="hud"></div>
+<nav id="tools" aria-label="Exercise">
+  <a href="goliath.html" title="Goliath Mk II cinematic">← Armor</a>
+  <button id="reset">Reset</button>
+  <button id="help" aria-haspopup="dialog">Controls</button>
+</nav>
+<div id="stick" aria-label="Drag to move"><i></i></div>
+<div id="lift">
+  <button data-key="Space" aria-label="Boost">↑</button>
+  <button data-key="KeyC" aria-label="Descend">↓</button>
+</div>
+<div id="controls" role="group" aria-label="Range controls">
+  <button data-weapon="wrist" aria-pressed="true"><kbd>1</kbd>Wrist</button>
+  <button data-weapon="rifle" aria-pressed="false"><kbd>2</kbd>Rifle</button>
+  <button data-weapon="missile" aria-pressed="false"><kbd>3</kbd>Missile</button>
+  <button id="reload"><kbd>R</kbd>Reload</button>
+  <button id="view" aria-pressed="false"><kbd>V</kbd><span>Visor</span></button>
+  <button id="fire"><kbd>F</kbd>Fire</button>
+</div>
+<dialog id="guide" aria-labelledby="title">
+  <small>MMC &nbsp; / &nbsp; GOLIATH MK II</small>
+  <h1 id="title">Firing range</h1>
+  <p>Drag to aim. Click or hold Fire to engage the drones. A cross flashes on a hit. Missiles lift clear of the pack before turning toward the aiming point.</p>
+  <p>The range runs at 0.38 g. Reset to restore jet fuel, reload all weapons and start a new exercise.</p>
+  <dl>
+    <dt>Walk or strafe</dt><dd>WASD or left stick</dd>
+    <dt>Jog</dt><dd>Hold Shift</dd>
+    <dt>Aim</dt><dd>Drag or arrow keys</dd>
+    <dt>Fire</dt><dd>F or hold Fire</dd>
+    <dt>Boost / descend</dt><dd>Space / C</dd>
+    <dt>Mag boots</dt><dd>B</dd>
+    <dt>Chase / visor</dt><dd>V</dd>
+    <dt>Select weapon</dt><dd>1 · 2 · 3</dd>
+    <dt>Reload</dt><dd>R</dd>
+  </dl>
+  <div><button id="boots" aria-pressed="true">Mag boots</button><a id="wear">Wear on D13 ↗</a><button id="resume">Resume</button></div>
+</dialog>
+<!-- viewer -->
+</body>
+</html>

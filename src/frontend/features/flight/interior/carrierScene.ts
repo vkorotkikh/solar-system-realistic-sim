@@ -384,6 +384,7 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
   return {
     show, render, suitControl,
     get availableRack() { return rackInReach()?.name; },
+    get yaw() { return yaw; },
     get visor() { return suitCamera.visor; },
     get blocked() { return suitCamera.blocked; },
     get seated() { return seatHeading !== undefined; },

@@ -60,7 +60,7 @@
 }
 #aboard-suit .suit-title {display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px}
 #aboard-suit strong {color:#ffb481;font:600 15px var(--type)}
-#aboard-cinematic {color:#98dcf7;text-underline-offset:3px}
+#aboard-range, #aboard-cinematic {color:#98dcf7;text-underline-offset:3px}
 #aboard-suit .suit-controls {display:flex;gap:5px;margin-top:8px;flex-wrap:wrap}
 #aboard-suit .suit-controls button {flex:1 0 auto;min-height:36px;padding:5px 7px;font-size:12px}
 #aboard-equip {border-color:#bf7349;color:#ffba8b}
@@ -79,4 +79,19 @@
   }
   #aboard.carrier .aboard-stamp > :not(#aboard-armor-hud) {display:none}
   #aboard-armor-hud {margin:0;padding:0;border:0}
+}
+
+/* The helmet shares its compass, magnetic soles and propellant gauge with
+   the range. No targeting symbology is active in the crew spaces. */
+#aboard-glass {
+  position:absolute;inset:0;pointer-events:none;--ink:#e5fbff;--inset:3%;--sill:64px;
+  color:#afe3ef;font:600 12px var(--type);letter-spacing:.08em;text-shadow:0 1px 4px #000;
+  background:radial-gradient(ellipse,transparent 51%,#071b296b 83%,#011119d9);
+}
+#aboard-glass .visor-compass {width:74%}
+#aboard-glass .visor-brow {width:47%}
+#aboard-glass .visor-suit {--suit-height:clamp(82px,16vh,170px);top:54%}
+@media(max-height:580px),(max-width:760px) {
+  #aboard-glass .visor-suit {--suit-height:76px}
+  #aboard-glass .visor-compass,#aboard-glass #hud-heading {display:none}
 }

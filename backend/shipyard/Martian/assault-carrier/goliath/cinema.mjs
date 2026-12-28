@@ -103,7 +103,7 @@ function shoot(distance) {
   // viewport. The suit and the contacts on the floor are entirely in frame.
   camera.near = Math.max(.1,distance-4.8);
   camera.updateProjectionMatrix();
-  glass.uniforms.blur.value = Math.max(0,Math.log2(room.height/540)) + (distance<3 ? 2.4 : 1.1);
+  glass.uniforms.blur.value = Math.max(0,Math.log2(room.height/540)) + 2.4 - 1.3*T.MathUtils.smoothstep(distance,2.6,3.6);
   for (const piece of roomParts) piece.visible = true;
   background.visible = false;
   actor.visible = floorShadow.visible = false;
@@ -117,25 +117,27 @@ function shoot(distance) {
   renderSuit(scene);
 }
 
-// Camera marks in subject space. Interpolate azimuth, lens distance,
-// lens height and target height for each shot in the continuous take.
+// Azimuth, dolly radius, lens and target heights relative to each anchor.
+// The inserts follow the hardware through the suit's breathing motion.
+const walkStart = 10.5;
 const marks = [
-  [0, 'Armor check', [-.655,7.24,1.03,1.08],[-.11,7.04,1.18,1.08]],
+  [0, 'Armor check', [-.72,7.24,1.03,1.08],[-.34,7.08,1.13,1.08]],
+  [2.7,'Wrist gun', [-1.44,1.53,.105,.155],[-.93,1.19,-.055,.11],actor.getObjectByName('Wrist muzzle')],
   [4.5,'Visor', [.75,1.92,1.98,1.954],[.17,1.64,2.09,1.942]],
-  [7.5,'Life support', [2.4,3.42,1.96,1.71],[3.46,3.82,1.31,1.68]],
-  [10.5,'Magnetic boots', [-1.21,3.35,.28,.482],[-.69,3.78,.39,.495]],
-  [13,'Stride test', [.66,7.42,.99,1.07],[.09,7.04,1.22,1.07]],
+  [7.5,'Missile pack', [2.38,1.83,.62,-.15],[3.27,3.34,.04,-.19],actor.getObjectByName('Missile muzzle')],
+  [walkStart,'Magnetic boots', [-1.52,3.7,.25,.49],[-1.06,3.9,.39,.51]],
+  [13,'Stride test', [-1.4,7.55,.85,1.04],[-.25,7.31,1.13,1.06]],
 ];
 const duration = 18;
 const ease = t => t*t*(3-2*t);
 function film(t) {
   const i = marks.findLastIndex(mark => t >= mark[0]);
-  const [from,name,a,b] = marks[i];
+  const [from,name,a,b,anchor=actor] = marks[i];
   const s = (t-from)/((marks[i+1]?.[0] ?? duration)-from);
   const [angle,distance,height,center] = a.map((n,j)=>T.MathUtils.lerp(n,b[j],.55*s+.45*ease(s)));
-  // Stride is ramped over a half cycle at both ends. Integrate the same
-  // ramp to advance the hips without leaving the planted foot sliding.
-  const u = T.MathUtils.clamp(t-10.5,0,6);
+  // Six cycles at 108 steps per minute. Advance the hips by the integral
+  // of the stride ramp in cycle time so both starting and braking stay planted.
+  const u = T.MathUtils.clamp((t-walkStart)*.9,0,6);
   const stride = .8*Math.min(1,2*u,2*(6-u));
   const elapsed = u<.5 ? u*u : u<=5.5 ? u-.25 : 5.5-(6-u)**2;
   actor.position.y = strideLength*.8*(2.75-elapsed);
@@ -143,9 +145,15 @@ function film(t) {
     stepOffset:strideLength*stride*(1-stride/.8)/4,
     headPitch:.052*Math.sin(.91*t)-.035 });
   occlusion.position.y = actor.position.y;
-  const r = distance * Math.max(1,.64/camera.aspect);
-  camera.position.set(r*Math.sin(angle),actor.position.y-r*Math.cos(angle),height);
-  orbit.target.set(0,actor.position.y,center);
+  // Pull back for the heel-to-toe span on narrow screens. Tilt up with
+  // that move to hold the deck line near the lower edge of the frame.
+  const boots = from===walkStart;
+  const pullback = Math.max(1,(boots ? 1.1 : .64)/camera.aspect);
+  const r = distance * pullback;
+  anchor.getWorldPosition(orbit.target);
+  if (boots) orbit.target.y -= .1; // Leave room ahead of the leading toe.
+  camera.position.set(r*Math.sin(angle),-r*Math.cos(angle),height).add(orbit.target);
+  orbit.target.z += boots ? Math.min(1.08,center*pullback) : center;
   camera.lookAt(orbit.target);
   $('shot').textContent = name;
   $('time').textContent = '00:' + String(Math.floor(t)).padStart(2,'0');

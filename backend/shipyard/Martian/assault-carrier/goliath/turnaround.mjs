@@ -40,6 +40,33 @@ try {
     scrubber.dispatchEvent(new Event('input'));
     return document.querySelector('#film').toDataURL('image/jpeg', .96);
   }));
+
+  // Drive the offline range through its controls and advance the browser
+  // clock to the same frame of the exercise on every capture.
+  await page.setViewportSize({width:1600,height:960});
+  await page.addInitScript(() => {
+    let seed = 32;
+    Math.random = () => ((seed = (1664525*seed + 1013904223) >>> 0)/4294967296);
+  });
+  const now = new Date('2026-01-01T00:00:00Z');
+  await page.clock.install({time:now});
+  await page.clock.pauseAt(new Date(now.getTime()+1000));
+  await page.goto(new URL('../goliath-range.html',import.meta.url).href);
+  const still = async name => {
+    assert.deepEqual(errors,[]);
+    await page.screenshot({path:fileURLToPath(new URL(name+'.jpg',output)),quality:94});
+  };
+  await page.clock.runFor(32);
+  await page.keyboard.press('3');
+  await page.keyboard.press('f');
+  await page.clock.runFor(896);
+  assert.equal(await page.locator('#hud-kills').textContent(),'01');
+  await still('goliath-range');
+  await page.goto(new URL('../goliath-range.html#visor',import.meta.url).href);
+  await page.reload();
+  await page.clock.runFor(32);
+  assert.equal(await page.locator('#hud-weapon').textContent(),'Rifle');
+  await still('goliath-visor');
 } finally {
   await browser.close();
 }

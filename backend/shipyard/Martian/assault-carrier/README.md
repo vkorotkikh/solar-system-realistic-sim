@@ -132,6 +132,54 @@ four-view turnaround. The layered shells and finishes draw on
 
 [Cinematic still](views/goliath-film.jpg) · [Wearing the suit aboard Scirocco](views/goliath-worn.jpg)
 
+### Goliath firing range
+
+Choose **Range** on D13 or [start the exercise directly](goliath-range.html).
+The range opens separately so you can return to your flight. It uses the same suit,
+movement solver, jet supply and magnetic boots as the carrier, with a fresh suit at
+0.38 g for each exercise. Only the range drones take damage. Shipboard weapons stay
+safe while walking through crew spaces.
+
+| Action | Controls |
+| --- | --- |
+| Walk, strafe or back up | **WASD** or the on-screen stick. Hold **Shift** to jog. |
+| Look and aim | Drag the view or use the arrow keys. |
+| Switch between chase and helmet | **V** or the camera button. The visor takes over near obstructions. |
+| Fire at the reticle | Click the view, press **F** or hold **Fire** for sustained fire. |
+| Reload | **R** or **Reload**. Each weapon keeps its own ammunition and reload timer. |
+| Lift off or descend | **Space** and **C**, or the up and down buttons. |
+| Toggle magnetic boots | **B** or **Mag boots** under **Controls**. |
+| Pause or start over | **Controls** pauses the exercise. **Reset** restores the operator, ammunition and drones. |
+
+One fixed drone sits 18 m straight ahead. Four other drones move across the lanes.
+Each starts at 100 health and returns three seconds after destruction. The wrist gun
+and rifle stop at the first hit on the sight line. Each missile ejects above the
+left shoulder and turns toward the point selected at launch. A moving drone can
+evade it. Swept collision checks follow each arc and the subsequent straight flight
+at 120 Hz, even after you switch weapons.
+
+| Select | Range loadout | Rounds per reload | Damage per hit |
+| --- | --- | ---: | --- |
+| **1** | Right wrist rotary gun | 90 | 18 |
+| **2** | Two-handed MCRN rifle | 24 | 42 |
+| **3** | Shoulder missile pack | 4 | 100 on contact, tapering to zero at 5 m from the blast |
+
+These are exercise settings. The model draws on the [screen-used right gauntlet](https://propstoreauction.com/lot-details/index/catalog/377/lot/115412),
+[the Donnager rifle](https://propstoreauction.com/lot-details/index/catalog/412/lot/131922/Lot-62-The-Expanse-2015-2022-MCRN-Assault-Rifle-with-MMC-Pistol)
+and [the series' shoulder launch sequence](https://weaponsoftheexpanse.com/2021/02/20/the-weapons-of-the-goliath/).
+The rifle has a support grip and room for armored gloves. The exercise does not assume
+a specific television weapon caliber. Mk II is the simulator's designation.
+
+The [helmet view](goliath-range.html#visor) combines the low curved scale and suit
+outline seen in [Prime Video's footage](https://www.youtube.com/watch?v=A0jfki89EpE&t=225s)
+with live simulation data. The vertical strip beside the suit shows jet propellant.
+Highlighted soles indicate magnetic boots. The scale reads zero along the range,
+or toward local −Y aboard Scirocco. Drone tags show distance and remaining health.
+The segmented sight flashes when damage registers. See also [motion designer Rhys Yorke's account of the show's interfaces](https://www.hudsandguis.com/home/2021/theexpanse).
+
+[![Missile impact in the Goliath firing range](views/goliath-range.jpg)](goliath-range.html)
+[![Goliath visor and rifle](views/goliath-visor.jpg)](goliath-range.html#visor)
+
 ### How life support reaches the ship
 
 [D08](index.html#plan/D08) houses two sets of machinery, one on either side of the lift.
@@ -402,7 +450,7 @@ Install the root npm dependencies and Playwright Chromium. Run these commands fr
 
 ```sh
 node build.mjs
-node --test export.test.mjs physics.test.mjs goliath/rig.test.mjs
+node --test export.test.mjs physics.test.mjs goliath/*.test.mjs
 node goliath/turnaround.mjs --write
 node flightPreviews.mjs --write
 node skiffPlans.mjs --write
@@ -413,5 +461,5 @@ node ../battlecruiser-precursor/profiles.mjs scirocco
 Run `npm run dev` at the repository root before `flightPreviews.mjs` or point
 `SIM_URL` at a running preview. Omit `--write` to test without replacing stills.
 From the repository root, run `npm test -- src/frontend/features/flight` for the flight model
-and `npm run test:browser -- tests/browser/{fleet,scirocco,goliath}.spec.ts --project=chromium`
+and `npm run test:browser -- tests/browser/{fleet,scirocco,goliath,goliath-range}.spec.ts --project=chromium`
 for the fleet picker and live carrier controls.

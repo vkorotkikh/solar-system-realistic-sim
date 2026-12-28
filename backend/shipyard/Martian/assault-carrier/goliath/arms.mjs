@@ -1,4 +1,4 @@
-import { BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, Mesh, Vector3 } from 'three';
+import { BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, Group, Mesh, Vector3 } from 'three';
 import { loft, material, rod } from './kit.mjs';
 import { gauntlet } from './gauntlet.mjs';
 import { glove } from './glove.mjs';
@@ -194,8 +194,19 @@ function brace(g, s, hero) {
   ],28);
 }
 
-export function arm(upper, forearm, hand, side, detail) {
+export function arm(shoulder, forearm, hand, side, detail) {
   const hero = detail === 'hero';
+  // Align a temporary frame with the shoulder–elbow axis. Attach the plates
+  // in rest coordinates before widening them so both pivots stay fixed.
+  // The rig batches this frame away before it attaches the forearm.
+  const frame = new Group(), upper = new Group();
+  frame.position.set(side*.241,0,1.77);
+  const elbow = new Vector3(side*.318,-.006,1.454);
+  const axis = frame.position.clone().sub(elbow).normalize();
+  frame.quaternion.setFromUnitVectors(new Vector3(0,0,1),axis);
+  frame.attach(upper);
+  frame.scale.set(1.1,1.1,1);
+  shoulder.add(frame);
   sleeve(upper,side,hero);
   const biceps = shell(upper,side,hero,brassard,[275,0,1590],'shadow');
   const lower = shell(upper,side,hero,lowerLame,[252,0,1724]);

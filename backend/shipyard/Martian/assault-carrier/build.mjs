@@ -25,10 +25,13 @@ function bundlePage(name,output) {
     entryPoints: [file(name+'.mjs').pathname], bundle:true, format:'iife',
     minify:true, write:false, legalComments:'inline',
   }).outputFiles[0].text;
-  const page = readFileSync(file(name+'.html'), 'utf8');
+  const page = readFileSync(file(name+'.html'), 'utf8')
+    .replace('/* visor */', () => ['instruments','visor'].map(sheet =>
+      readFileSync(file('goliath/'+sheet+'.css'),'utf8')).join('\n'));
   const inline = js.replace(/<\/script/gi, '<\\/script');
   writeFileSync(file(output), page.replace('<!-- viewer -->',
     () => '<!-- ' + license + ' -->\n<script>' + inline + '</script>'));
 }
 bundlePage('viewer','index.html');
 bundlePage('goliath/cinema','goliath.html');
+bundlePage('goliath/range','goliath-range.html');

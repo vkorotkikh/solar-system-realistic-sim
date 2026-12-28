@@ -3,7 +3,9 @@ import {
   PlaneGeometry, SRGBColorSpace, type WebGLRenderer,
 } from 'three';
 import { finishArmor } from '../../../../../backend/shipyard/Martian/assault-carrier/goliath/finish.mjs';
-import { createGoliath, strideLength } from '../../../../../backend/shipyard/Martian/assault-carrier/goliath/rig.mjs';
+import {
+  createGoliath, type GoliathWeapon, strideLength,
+} from '../../../../../backend/shipyard/Martian/assault-carrier/goliath/rig.mjs';
 import { GOLIATH } from './suitPhysics';
 import type { Crew } from './crew';
 
@@ -78,8 +80,12 @@ function strideClearance(crew: Crew) {
   return Math.sqrt(nearestSq);
 }
 
-export function wornGoliath(renderer: WebGLRenderer) {
-  const rig = createGoliath();
+function angleDelta(to:number, from:number) {
+  return Math.atan2(Math.sin(to-from),Math.cos(to-from));
+}
+
+export function wornGoliath(renderer: WebGLRenderer, field=false) {
+  const rig = createGoliath({field});
   const disposeFinish = finishArmor(rig.root);
   const reflections = cabinReflections(renderer);
   rig.root.traverse(part => {
@@ -93,29 +99,81 @@ export function wornGoliath(renderer: WebGLRenderer) {
   const feet = ['Left ankle','Right ankle'].map(name => {
     const ankle = rig.root.getObjectByName(name)!;
     const contact = new Mesh(shadow.geometry, shadow.material.clone());
-    const ankleHeight = ankle.getWorldPosition(contact.position).z;
+    const {x:track,z:ankleHeight} = ankle.getWorldPosition(contact.position);
     contact.scale.set(.32,.68,1);
     shadow.add(contact);
-    return {ankle,ankleHeight,contact};
+    return {ankle,track,ankleHeight,contact};
   });
   shadow.material.opacity = .43;
   rig.root.add(shadow);
-  let gaitPhase = 0, heading = 0;
+  let cycle = .25, stride = 0, heading = 0, travel = 0;
+  let onDeck = false, air = 0;
   return {
     root: rig.root,
-    face(yaw:number) { heading = yaw; },
-    update(crew:Crew, deckZ:number, time:number, dt:number, yaw:number, pitch:number) {
+    face(yaw:number) {
+      heading = travel = yaw;
+      cycle = .25;
+      stride = 0;
+      onDeck = false;
+      air = 0;
+    },
+    update(crew:Crew, deckZ:number, time:number, dt:number, yaw:number, pitch:number,
+      weapon?:GoliathWeapon, kick=0) {
       const { position, velocity, grounded } = crew;
       const speed = Math.hypot(velocity.x,velocity.y);
-      const stride = grounded ? Math.min(1,Math.sqrt(speed / GOLIATH.walkSpeed)) : 0;
-      const clearance = stride ? strideClearance(crew) : Infinity;
-      if (stride) gaitPhase += dt * speed * 2*Math.PI / (stride * strideLength);
-      // Turn into the direction of travel. At rest the camera can orbit
-      // the suit and the helmet follows the view within the collar stops.
-      if (speed > .05) {
-        const turn = Math.atan2(velocity.y,velocity.x) - heading;
-        heading += Math.atan2(Math.sin(turn),Math.cos(turn)) * (1 - Math.exp(-12*dt));
+      // Use actual deck displacement, including the last fraction of a step
+      // before a collision. Discard the gap across a station change or jump.
+      const distance = grounded && onDeck && dt > 0
+        ? Math.hypot(position.x-rig.root.position.x,position.y-rig.root.position.y) : 0;
+      onDeck = grounded;
+
+      // Unweight the boots gradually. When descending, start extending
+      // before touchdown, allowing extra room for a faster approach.
+      const height = Math.max(0,position.z-crew.eyeHeight);
+      const fallSpeed = -velocity.z;
+      const tuck = fallSpeed > .1 ? Math.min(1,height/(.08+.16*fallSpeed)) : 1;
+      air = MathUtils.clamp(grounded ? 0 : tuck,air-8*dt,air+6*dt);
+      const airBlend = MathUtils.smoothstep(air,0,1);
+
+      const moving = speed > .05;
+      if (moving) {
+        const direction = Math.atan2(velocity.y,velocity.x);
+        // Reversing direction swaps toe-off and strike on the same boot.
+        if (Math.abs(angleDelta(direction,travel)) > .75*Math.PI) cycle = (1.5-cycle)%1;
+        travel = direction;
       }
+      // The range faces the sights even when strafing or backing up.
+      // On board, turn into the motion at a bounded rate and allow the
+      // camera to orbit independently at rest.
+      const lastHeading = heading;
+      if (field) heading = yaw;
+      else if (moving) {
+        const turn = MathUtils.damp(0,angleDelta(travel,heading),10,dt);
+        heading += MathUtils.clamp(turn,-5*dt,5*dt);
+      }
+      const travelAngle = angleDelta(travel,heading);
+
+      // At walking pace (~1.2 m/s), aim for 120 steps a minute.
+      // The suit takes longer steps before breaking into a jog.
+      const previous = stride;
+      const pace = Math.min(1,speed/GOLIATH.walkSpeed);
+      stride = MathUtils.clamp(1-(1-pace)**2.5, stride-2.4*dt, stride+3*dt);
+      if (stride) {
+        // Start a side step by lifting the boot on that side.
+        if (!previous) cycle = Math.sin(travelAngle) > .25 ? .75 : .25;
+        // A turning hip also advances the outside leg. Project that
+        // arc onto the travel direction at the boot's rest radius.
+        const {track} = feet[cycle < .5 ? 0 : 1];
+        const arc = track*(Math.sin(travelAngle)-Math.sin(travel-lastHeading));
+        const advance = (distance+MathUtils.clamp(arc,-distance,distance))/strideLength;
+        // Keep the planted boot fixed as the stride length changes.
+        // Measure from midstance and bound the correction on braking.
+        const resize = (previous-stride)*(cycle%.5 - .25);
+        const adjust = stride < previous ? MathUtils.clamp(resize,-advance,advance) : resize;
+        cycle = (cycle + (advance + adjust)/stride)%1;
+      }
+      const clearance = stride && airBlend < 1 ? strideClearance(crew) : Infinity;
+
       // Ease back to neutral when looking at the suit from the front.
       // A clamped angle would snap between collar stops as yaw crosses π.
       const look = yaw-heading;
@@ -124,8 +182,8 @@ export function wornGoliath(renderer: WebGLRenderer) {
       rig.root.position.z += deckZ - crew.eyeHeight;
       rig.root.rotation.z = heading + Math.PI/2;
       shadow.visible = grounded;
-      rig.pose({time,gaitPhase,stride,clearance,ready:1-stride,airborne:!grounded,boost:crew.suit?.boosting,
-        headYaw:Math.sin(look)*tracking,headPitch:pitch*tracking});
+      rig.pose({time,gaitPhase:cycle*2*Math.PI,stride,clearance,ready:1-stride,travelAngle,weapon,kick,
+        airborne:!grounded,airBlend,boost:crew.suit?.boosting,headYaw:Math.sin(look)*tracking,headPitch:pitch*tracking});
       if (grounded) for (const {ankle,ankleHeight,contact} of feet) {
         const sole = contact.position.set(0,-.035,-ankleHeight);
         rig.root.worldToLocal(ankle.localToWorld(sole));
