@@ -9,6 +9,7 @@ status: final
 
 One line per record, newest first. Format: `- YYYY-MM-DD · kind · [title](path) · target <sha>`.
 
+- 2026-12-28 · reviews · [Pavonis hull revision](reviews/2026-12-28-pr-186-pavonis-hull-revision.md) · target aa002b9
 - 2026-12-28 · reviews · [Acheron hull revision](reviews/2026-12-28-pr-185-acheron-hull-revision.md) · target 79a9b24
 - 2026-12-17 · audits · [Solar surface and eruption review](audits/2026-12-17-sun-model-cf6935d.md) · target cf6935d
 
