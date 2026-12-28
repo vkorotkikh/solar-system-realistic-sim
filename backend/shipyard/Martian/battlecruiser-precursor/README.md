@@ -85,8 +85,8 @@ The two flight pictures show the earlier hulls.
 
 ### Flight assumptions
 
-The simulation still flies both ships on their earlier figures. Acheron's figures
-assume four engines. Her plume count, mass, thrust and steering arms do not yet
+The simulation still flies both ships on their earlier figures. All six of
+Acheron's drives light up, but her mass, thrust and steering arms do not yet
 reflect the six engines, the wider bow or the new thruster packs. The mass of
 Pavonis does not include her thicker wings, turrets and plates.
 
