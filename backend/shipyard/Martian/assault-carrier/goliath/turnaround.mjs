@@ -36,7 +36,7 @@ try {
   }
   save(publish ? 'goliath-turnaround' : 'turnaround',
     await page.evaluate(() => studio.draw().toDataURL('image/jpeg', .955)));
-  for (const part of ['helmet','pack','wrist']) {
+  for (const part of ['helmet','pack','wrist','thrusters']) {
     save('goliath-'+part,await page.evaluate(kind => studio.drawDetail(kind).toDataURL('image/jpeg',.96),part));
   }
   await page.goto(new URL('../goliath.html',import.meta.url).href);

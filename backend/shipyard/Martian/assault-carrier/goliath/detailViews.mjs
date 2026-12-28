@@ -6,14 +6,19 @@ import { studio } from './turntable.mjs';
 
 const size = 2048;
 
-function compose(suit,wrist,helmet) {
-  const camera = new T.PerspectiveCamera(helmet ? 12 : 22,1,.15,4);
+function compose(suit,kind,aspect) {
+  const camera = new T.PerspectiveCamera(kind==='helmet' || kind==='thrusters' ? 12 : 22,aspect,.15,4);
   camera.up.set(0,0,1);
   const target = new T.Vector3(0,-.235,1.666);
-  if (helmet) {
+  if (kind==='helmet') {
     target.set(0,-.1,2.045);
     camera.position.set(.105,-2.16,.12);
-  } else if (wrist) {
+  } else if (kind==='thrusters') {
+    // Look up at the manifold to expose the downward-canted boost nozzle.
+    suit.root.rotation.z = Math.PI;
+    target.set(0,-.21,1.521);
+    camera.position.set(0,-1.04,-.54);
+  } else if (kind==='wrist') {
     // Frame the actual aiming pose from slightly below the muzzle.
     suit.pose({weapon:'wrist',headPitch:-.68});
     suit.root.rotation.z = Math.PI/2-.88;
@@ -85,7 +90,7 @@ function portraitStudio(renderer,scene) {
   return map;
 }
 
-function lightDetail(scene,target,wrist,helmet) {
+function lightDetail(scene,target,kind) {
   // Concentrate the studio shadows on the millimetre-wide panel gaps.
   const lights = scene.children.filter(light => light.isDirectionalLight);
   for (const {position,target:aim,shadow} of lights) {
@@ -97,7 +102,8 @@ function lightDetail(scene,target,wrist,helmet) {
     shadow.normalBias = .00062;
     shadow.bias = -.00003;
   }
-  if (helmet) return lights;
+  if (kind==='helmet') return lights;
+  const wrist = kind==='wrist';
   if (!wrist) {
     // Rake the light over the missile nose and catch the silver warning strip.
     scene.environmentRotation.set(-.27,.16,0);
@@ -109,6 +115,12 @@ function lightDetail(scene,target,wrist,helmet) {
   const bounce = new T.DirectionalLight(0xc8dcff,wrist ? 1.55 : .6);
   bounce.target.position.copy(target);
   bounce.position.copy(target).add(new T.Vector3(-.3,-2,wrist ? .73 : -1.1));
+  if (kind==='thrusters') {
+    // Catch the underside of the boost collar and its six locking dogs.
+    scene.environmentIntensity = 1.15;
+    bounce.intensity = 2.4;
+    bounce.position.set(0,-1.2,-1.3);
+  }
   scene.add(bounce,bounce.target);
   lights.push(bounce);
   if (wrist) for (const light of lights) light.layers.enable(1);
@@ -117,17 +129,19 @@ function lightDetail(scene,target,wrist,helmet) {
 
 export function drawDetail(kind) {
   const wrist = kind==='wrist', helmet = kind==='helmet';
+  const height = kind==='thrusters' ? 1320 : size;
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
+  canvas.width = size;
+  canvas.height = height;
   const ctx = canvas.getContext('2d');
   const cove = ctx.createRadialGradient(size*.46,size*.36,0,size*.46,size*.36,size*.82);
   cove.addColorStop(0,helmet ? '#070708' : '#303134');
   cove.addColorStop(1,helmet ? '#000000' : '#111114');
   ctx.fillStyle = cove;
-  ctx.fillRect(0,0,size,size);
+  ctx.fillRect(0,0,size,height);
 
   const renderer = new T.WebGLRenderer({antialias:true,alpha:true});
-  renderer.setSize(size,size,false);
+  renderer.setSize(size,height,false);
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.23;
   renderer.shadowMap.enabled = true;
@@ -143,9 +157,9 @@ export function drawDetail(kind) {
     }
   });
   scene.add(suit.root);
-  const {camera,target} = compose(suit,wrist,helmet);
-  const lights = lightDetail(scene,target,wrist,helmet);
-  const occlusion = new GTAOPass(scene,camera,size,size,undefined,
+  const {camera,target} = compose(suit,kind,size/height);
+  const lights = lightDetail(scene,target,kind);
+  const occlusion = new GTAOPass(scene,camera,size,height,undefined,
     {radius:.029,thickness:.06,distanceExponent:1.65,samples:40},
     {radius:8,depthPhi:.015});
   occlusion.output = GTAOPass.OUTPUT.Denoise;

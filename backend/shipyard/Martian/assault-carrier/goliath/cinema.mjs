@@ -162,7 +162,11 @@ function film(t) {
   camera.position.set(r*Math.sin(angle),-r*Math.cos(angle),height).add(orbit.target);
   orbit.target.z += boots ? Math.min(1.08,center*pullback) : center;
   camera.lookAt(orbit.target);
-  $('shot').textContent = name;
+  if ($('shot').textContent !== name) {
+    $('shot').textContent = name;
+    const view = name==='Visor' ? 'helmet' : name==='Wrist gun' ? 'wrist' : name==='Missile pack' ? 'pack' : 'turnaround';
+    $('markup').href = 'goliath-review.html#'+view;
+  }
   $('time').textContent = '00:' + String(Math.floor(t)).padStart(2,'0');
   $('seek').value = String(t);
   shoot(r);

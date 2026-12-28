@@ -39,7 +39,7 @@ figcaption{padding:10px}
 <body>
 <header>
   <div><small>Martian Navy &nbsp; / &nbsp; 32</small><h1>Scirocco gallery</h1></div>
-  <nav aria-label="Shipyard"><a href="index.html">3D explorer</a><a href="goliath.html">Goliath Mk II</a><a href="goliath-range.html">Firing range</a><a href="flight-physics.html">Flight physics</a><a id="fly" href="/?flight=scirocco">Fly Scirocco ↗</a></nav>
+  <nav aria-label="Shipyard"><a href="index.html">3D explorer</a><a href="goliath.html">Goliath Mk II</a><a href="goliath-review.html">Armor markup</a><a href="goliath-range.html">Firing range</a><a href="flight-physics.html">Flight physics</a><a id="fly" href="/?flight=scirocco">Fly Scirocco ↗</a></nav>
 </header>
 <main></main>
 <dialog aria-labelledby="caption">
@@ -84,6 +84,7 @@ const groups = [
     ['goliath-film','Equipment bay · Cinematic','goliath.html'],
     ['goliath-helmet','Helmet · Brow and visor','goliath.html#helmet'],
     ['goliath-pack','Back armor · Launcher and thrusters','goliath.html#pack'],
+    ['goliath-thrusters','Backpack · Thruster close-up','goliath-review.html#thrusters'],
     ['goliath-wrist','Right gauntlet · Rotary gun','goliath.html#wrist'],
     ['goliath-range','Firing range · Missile pack','goliath-range.html'],
     ['goliath-visor','Helmet view · MCRN rifle','goliath-range.html#visor'],
@@ -151,7 +152,8 @@ function show(i) {
   $('full').alt = title;
   $('caption').textContent = number(index) + ' / ' + photos.length + '　' + title;
   $('inspect').href = target.startsWith(flight) || target.includes('.html') ? target : 'index.html#' + target;
-  $('inspect').textContent = target.startsWith('goliath-range.html') ? 'Train' : target === 'goliath.html' ? 'Watch' : target.startsWith(flight) ? 'Fly' : 'Explore';
+  $('inspect').textContent = target.startsWith('goliath-review.html') ? 'Mark up' :
+    target.startsWith('goliath-range.html') ? 'Train' : target === 'goliath.html' ? 'Watch' : target.startsWith(flight) ? 'Fly' : 'Explore';
   if (!dialog.open) dialog.showModal();
 }
 for (const [name,images] of groups) {

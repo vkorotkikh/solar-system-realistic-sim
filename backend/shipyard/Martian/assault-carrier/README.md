@@ -132,6 +132,13 @@ four-view turnaround. The layered shells and finishes draw on
 
 [Inspect the helmet](goliath.html#helmet) · [Inspect the backpack](goliath.html#pack) · [Inspect the right gauntlet](goliath.html#wrist)
 
+Open [Armor markup](goliath-review.html) or the [thruster close-up](goliath-review.html#thrusters)
+to draw on the model renders. Choose the pen, arrow or ellipse, then drag with a mouse,
+stylus or finger. Zoom with the wheel or +/− and use the hand tool to pan.
+**Save PNG** exports the entire view at its original resolution. **Original** downloads
+a clean copy. The browser keeps marks separately for each view on this device.
+Clear removes the current view’s marks and can be undone before reloading.
+
 The helmet and backpack carry the **NOMAD** callsign. The helmet close-up
 shows the engraved brow plate, smoked visor and recessed cheek lights.
 The lighter rack model omits the lettering and surface wear.
@@ -464,6 +471,8 @@ Install the root npm dependencies and Playwright Chromium. Run these commands fr
 node build.mjs
 node --test export.test.mjs physics.test.mjs goliath/*.test.mjs
 node goliath/turnaround.mjs --write
+node goliath/review.mjs
+node goliath/checkReview.mjs
 node flightPreviews.mjs --write
 node skiffPlans.mjs --write
 node previews.mjs --write
@@ -472,6 +481,9 @@ node ../battlecruiser-precursor/profiles.mjs scirocco
 
 Run `npm run dev` at the repository root before `flightPreviews.mjs` or point
 `SIM_URL` at a running preview. Omit `--write` to test without replacing stills.
+Visit `/artifacts/goliath/index.html` on the development server for the markup tool.
+For local files, open the self-contained `artifacts/goliath/index.html` created by
+`node goliath/review.mjs` so the browser can export PNGs offline.
 From the repository root, run `npm test -- src/frontend/features/flight` for the flight model
 and `npm run test:browser -- tests/browser/{fleet,scirocco,goliath,goliath-range}.spec.ts --project=chromium`
 for the fleet picker and live carrier controls.

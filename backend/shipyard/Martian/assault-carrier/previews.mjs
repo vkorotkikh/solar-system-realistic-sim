@@ -218,7 +218,7 @@ try {
   }
   await page.goto(new URL('./gallery.html', import.meta.url).href);
   const tiles = page.locator('.tile');
-  await expect(tiles).toHaveCount(99);
+  await expect(tiles).toHaveCount(100);
   await tiles.locator('img').evaluateAll(images => Promise.all(images.map(image => {
     image.loading = 'eager';
     return image.decode();
@@ -228,7 +228,7 @@ try {
     await tiles.first().click();
     await expect(page.locator('#inspect')).toHaveAttribute('href','index.html#overview');
     await page.keyboard.press('ArrowLeft');
-    await expect(page.locator('#caption')).toContainText('99 / 99');
+    await expect(page.locator('#caption')).toContainText('100 / 100');
     await page.click('#next');
     await expect(page.locator('#download')).toHaveAttribute('href','views/carrier.jpg');
     assert.equal(await page.locator('html').evaluate(el => el.scrollWidth),width);
@@ -244,6 +244,7 @@ try {
     ['skiff-overlay','index.html#boat'],
     ['goliath-turnaround','goliath.html'], ['goliath-film','goliath.html'],
     ['goliath-helmet','goliath.html#helmet'], ['goliath-pack','goliath.html#pack'],
+    ['goliath-thrusters','goliath-review.html#thrusters'],
     ['goliath-wrist','goliath.html#wrist'],
     ['goliath-range','goliath-range.html'], ['goliath-visor','goliath-range.html#visor'],
     ['goliath-worn','&deck=13&station=goliath'],

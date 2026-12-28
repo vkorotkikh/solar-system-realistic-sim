@@ -19,7 +19,14 @@ export default defineConfig({
   },
   plugins: [earthTerrainRoute(), {
     name: 'martian-shipyards',
-    apply: 'build',
+    // Match the skiff's local review URL even on a fresh checkout without artifacts.
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (!/^\/artifacts\/goliath\/(index\.html)?(\?|$)/.test(req.url ?? '')) return next();
+        res.writeHead(302, { Location: '/backend/shipyard/Martian/assault-carrier/goliath-review.html' });
+        res.end();
+      });
+    },
     // Keep the offline pages together. Their links work in the production
     // viewer, in Vite development and directly from the shipyard directory.
     generateBundle() {
@@ -34,7 +41,7 @@ export default defineConfig({
       }
       const carrier = new URL('./backend/shipyard/Martian/assault-carrier/', import.meta.url);
       const views = readdirSync(new URL('views/', carrier)).filter(name => name.endsWith('.jpg'));
-      for (const file of ['index.html', 'flight-physics.html', 'gallery.html', 'goliath.html', 'goliath-range.html', ...views.map(name => 'views/' + name)]) {
+      for (const file of ['index.html', 'flight-physics.html', 'gallery.html', 'goliath.html', 'goliath-review.html', 'goliath-range.html', ...views.map(name => 'views/' + name)]) {
         this.emitFile({ type: 'asset', fileName: 'shipyard/scirocco/' + file, source: readFileSync(new URL(file, carrier)) });
       }
     },
