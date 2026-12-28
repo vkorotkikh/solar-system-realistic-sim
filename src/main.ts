@@ -1771,10 +1771,10 @@ flight = ownDisposable(createFlightController({
   onFlightChange: showShips,
   onLoading: (message, failed) => shipyard?.setBusy(message, failed),
 }));
-shipyard = ownDisposable(createShipyard({
+shipyard = createShipyard({
   shell: dom.viewportShell, backendOrigin: runtimeUiConfig.backendOrigin, signal: startup.signal,
   fly: ship => flight?.launch(ship),
-}));
+});
 
 // ── Mission Planner ──────────────────────────────────────────────────────────
 

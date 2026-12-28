@@ -284,21 +284,18 @@ export function createShipyard({ shell, backendOrigin, signal, fly }: ShipyardOp
     }
   }
 
-  function dispose() {
+  shell.append(layer);
+  signal.addEventListener('abort', () => {
     setActive(false);
     clearInterval(countdown);
     layout.disconnect();
     viewer.dispose();
     layer.remove();
-  }
-
-  shell.append(layer);
-  signal.addEventListener('abort', dispose, { once: true });
+  }, { once: true });
   return {
     setActive,
     setBusy,
     /** The inspector covers the scene, which has no reason to draw. */
     get inspecting() { return !!inspected; },
-    dispose,
   };
 }
