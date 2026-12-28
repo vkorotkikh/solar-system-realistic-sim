@@ -9,8 +9,6 @@ export interface ShipyardOptions {
   backendOrigin: string;
   signal: AbortSignal;
   fly(ship: FlightVehicle): void;
-  /** The inspector covered or uncovered the scene. */
-  onInspect(open: boolean): void;
 }
 
 const SCALE_STEP_M = 100;
@@ -33,7 +31,7 @@ function button(className: string, text: string, click: () => void) {
 }
 
 /** What the Starship tab shows before a flight: every ship on one page, and a look inside each. */
-export function createShipyard({ shell, backendOrigin, signal, fly, onInspect }: ShipyardOptions) {
+export function createShipyard({ shell, backendOrigin, signal, fly }: ShipyardOptions) {
   const toolbar = shell.querySelector<HTMLElement>('.viewport-toolbar')!;
   const recovery = shell.querySelector<HTMLElement>('#renderer-unavailable');
   const layer = element('section', 'shipyard');
@@ -192,10 +190,7 @@ export function createShipyard({ shell, backendOrigin, signal, fly, onInspect }:
     newTab.href = ship.pages?.[inspected.view] ?? modelUrl(ship, backendOrigin) + ship.model;
     inspector.hidden = false;
     roster.hidden = true;
-    if (opening) {
-      back.focus();
-      onInspect(true);
-    }
+    if (opening) back.focus();
     viewer.open(ship, inspected.view);
   }
 
@@ -209,7 +204,6 @@ export function createShipyard({ shell, backendOrigin, signal, fly, onInspect }:
     if (active) cards.get(ship.id)!.inspect.focus();
     inspector.hidden = true;
     viewer.close();
-    onInspect(false);
   }
 
   function showState(state: ViewerState) {
@@ -303,6 +297,7 @@ export function createShipyard({ shell, backendOrigin, signal, fly, onInspect }:
   return {
     setActive,
     setBusy,
+    /** The inspector covers the scene, which has no reason to draw. */
     get inspecting() { return !!inspected; },
     dispose,
   };

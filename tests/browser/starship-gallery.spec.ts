@@ -201,11 +201,10 @@ test('follows the views and links inside a Martian page', async ({ page }) => {
 
   // The page's own link would start a second simulator inside the frame.
   await ship.getByRole('link', { name: /Fly/ }).first().click();
-  expect(await calls(page)).toEqual(['inspect true', 'fly scirocco']);
+  expect(await calls(page)).toEqual(['fly scirocco']);
   await ship.locator('body').press('Escape');
   await expect(page.locator('.shipyard-inspector')).toBeHidden();
   await expect(shipFrame(page)).toHaveCount(0);
-  expect((await calls(page)).at(-1)).toBe('inspect false');
 });
 
 test('keeps a model page for the next visit, but not its drawing', async ({ page }) => {

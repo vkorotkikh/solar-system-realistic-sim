@@ -7,7 +7,6 @@ const lifetime = new AbortController();
 const shipyard = createShipyard({
   shell: document.getElementById('viewport-shell')!, backendOrigin, signal: lifetime.signal,
   fly: ship => calls.push('fly ' + ship.id),
-  onInspect: open => calls.push('inspect ' + open),
 });
 shipyard.setActive(true);
 

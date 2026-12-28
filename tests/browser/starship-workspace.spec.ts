@@ -23,6 +23,8 @@ async function open(page: Page, query = '') {
   const flight = (id: string) => page.locator('#flight-' + id);
   const tab = (view: View) => page.locator(`#${view}-tab`);
   const range = page.locator('#status-zoom');
+  const gallery = page.locator('#shipyard');
+  const fly = (ship: string) => gallery.getByRole('button', { name: 'Fly ' + ship });
   await expect(range).toHaveText(/\d/);
   /** One selected tab, one drawer panel and one set of instruments over the canvas. */
   async function expectView(view: View, flying = false) {
@@ -32,13 +34,14 @@ async function open(page: Page, query = '') {
     await expect(page.locator('[role=tabpanel]:not([hidden])')).toHaveId(view + '-panel');
     await expect(page.locator('[role=tabpanel]:not([inert])')).toHaveId(view + '-panel');
     await expect(flight('strip')).toBeVisible({ visible: view === 'starship' && flying });
+    await expect(gallery).toBeVisible({ visible: view === 'starship' && !flying });
     await expect(page.locator('.earth-readout')).toBeVisible({ visible: view === 'earth' });
     await expect(page.locator('#status-bar')).toBeVisible({ visible: view === 'solar' || (view === 'starship' && !flying) });
     // Only the camera's owner writes its distance. A chase camera sits within a few kilometres.
     if (view === 'starship' && flying) await expect(range).toHaveText(/^Range · \d{1,2} km$/);
     if (view === 'earth') await expect(range).toHaveText(/^Earth clearance/);
   }
-  return { flight, tab, range, expectView, errors };
+  return { flight, tab, fly, gallery, range, expectView, errors };
 }
 
 const visits = (page: Page) => page.evaluate(() => history.length);
@@ -46,7 +49,7 @@ const visits = (page: Page) => page.evaluate(() => history.length);
 /** Follow Jupiter from a chosen distance, then launch Hyperion from the Starship tab. */
 async function flyFromJupiter(page: Page) {
   const app = await open(page);
-  const { flight, tab, range, expectView } = app;
+  const { flight, tab, fly, range, expectView } = app;
   await page.locator('#body-list').selectOption('jupiter');
   await page.locator('#follow-body').press('Enter');
   await page.locator('#space-canvas').press('+');
@@ -59,8 +62,7 @@ async function flyFromJupiter(page: Page) {
   await expectView('starship');
   // Without a ship the camera stays put until something launches.
   await expect(range).toHaveText(solarRange);
-  await expect(flight('panel')).toHaveJSProperty('open', true);
-  await flight('launch').click();
+  await fly('Hyperion').click();
   await expect(flight('callsign')).toHaveText('HYPERION', { timeout: 40_000 });
   await expectView('starship', true);
   expect(await visits(page)).toBe(entries + 1);
@@ -180,7 +182,7 @@ test('each view keeps its own camera from Solar System through Starship and Eart
 });
 
 test('late ship and deck downloads leave the view, its focus and its frame alone', async ({ page }) => {
-  const { flight, tab, range, expectView, errors } = await open(page);
+  const { flight, tab, fly, gallery, range, expectView, errors } = await open(page);
   async function hold(pattern: RegExp) {
     let release!: () => void;
     const gate = new Promise<void>(resolve => { release = resolve; });
@@ -194,9 +196,10 @@ test('late ship and deck downloads leave the view, its focus and its frame alone
 
   await tab('starship').click();
   const model = await hold(/battlecruiser-heavy-v3[.]glb(?:[?].*)?$/);
-  await flight('launch').click();
+  await fly('Hyperion').click();
   await model.asked;
-  await expect(flight('message')).toContainText('Loading Hyperion');
+  await expect(gallery.locator('[data-ship=arsia]')).toContainText('Loading Hyperion');
+  await expect(fly('Kite')).toHaveAttribute('aria-disabled', 'true');
   await tab('solar').click();
   await page.locator('#body-search').focus();
   await model.release();
@@ -208,7 +211,9 @@ test('late ship and deck downloads leave the view, its focus and its frame alone
   await expect(page).toHaveURL(url => !url.searchParams.has('flight'));
 
   await tab('starship').click();
-  await flight('launch').click();
+  await expect(gallery).not.toContainText('Loading');
+  await fly('Hyperion').click();
+  await expect(flight('strip')).toBeVisible({ timeout: 40_000 });
   await expectView('starship', true);
   const deck = await hold(/interior\/board[.]ts(?:[?].*)?$/);
   await flight('board').click();
@@ -241,10 +246,17 @@ test('late ship and deck downloads leave the view, its focus and its frame alone
     await expect(page.locator('#status-focus')).toHaveText('Following · Sun');
     await expect(inspect).toBeFocused();
     await expect(inspect).toBeInViewport();
-    await tab('starship').click();
-    await expectView('starship');
     await expect(flight('message')).toContainText('Flight held');
+    await tab('starship').click();
+    await expectView('starship', true);
+    await expect(tab('starship')).toBeFocused();
+    await expect(inspect).toHaveText('Hold flight & explore Sun');
+    await expect(scale).toBeDisabled();
     await tab('solar').click();
+    // The Time section says why its slider is locked, and offers the way out.
+    await expect(page.locator('#time-controls')).toContainText('Hold flight & explore Sun');
+    await inspect.click();
+    await expect(scale).toBeEnabled();
     const elapsed = await flight('elapsed').textContent();
     await inspect.click();
     await expectView('starship', true);
@@ -257,7 +269,7 @@ test('late ship and deck downloads leave the view, its focus and its frame alone
 });
 
 test('operate the tabs and launch by keyboard from a direct link', async ({ page }) => {
-  const { flight, tab, expectView, errors } = await open(page, '&tab=starship#ships');
+  const { flight, tab, fly, expectView, errors } = await open(page, '&tab=starship#ships');
   await expectView('starship');
   const address = page.url();
   const entries = await visits(page);
@@ -283,7 +295,7 @@ test('operate the tabs and launch by keyboard from a direct link', async ({ page
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
   await expectView('starship');
-  await flight('launch-kite').press('Enter');
+  await fly('Kite').press('Enter');
   await expect(flight('callsign')).toHaveText('KITE', { timeout: 40_000 });
   await expectView('starship', true);
   await expect(page).toHaveURL(({ searchParams }) => searchParams.get('tab') === 'starship' && searchParams.get('flight') === 'kite');
@@ -297,7 +309,7 @@ test('operate the tabs and launch by keyboard from a direct link', async ({ page
 
 for (const [query, model] of [['earthWorkspace=off', 'wgs84'], ['earthModel=legacy', 'legacy']]) {
   test(`fly without the Earth view (${query})`, async ({ page }) => {
-    const { flight, tab, range, expectView, errors } = await open(page, `&${query}&tab=earth`);
+    const { flight, tab, fly, range, expectView, errors } = await open(page, `&${query}&tab=earth`);
     await expect(page.locator('#space-canvas')).toHaveAttribute('data-earth-model', model);
     await expect(page.locator('#space-canvas')).toHaveAttribute('data-workspace', 'solar');
     await expect(page.getByRole('tab')).toHaveText(['Solar System', 'Starship']);
@@ -307,7 +319,7 @@ for (const [query, model] of [['earthWorkspace=off', 'wgs84'], ['earthModel=lega
     await page.keyboard.press('ArrowRight');
     await expect(tab('solar')).toBeFocused();
     await tab('starship').click();
-    await flight('launch-kite').click();
+    await fly('Kite').click();
     await expect(flight('callsign')).toHaveText('KITE', { timeout: 40_000 });
     await tab('solar').click();
     await expect(flight('strip')).toBeHidden();
@@ -340,10 +352,9 @@ test.describe('touch', () => {
   for (const [width, height] of [[390, 844], [844, 390], [195, 422]]) {
     test(`three tabs, the drawer and the ship fit ${width}x${height}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
-      const { flight, tab, expectView, errors } = await open(page, '&flight=fleet');
-      await expect(page.locator('#panel-toggle')).toHaveAttribute('aria-expanded', 'true');
-      await expect(flight('launch-kite')).toBeEnabled();
-      await page.locator('#panel-close').tap();
+      const { flight, tab, fly, expectView, errors } = await open(page, '&flight=fleet');
+      await expectView('starship');
+      await expect(page.locator('#panel-toggle')).toHaveAttribute('aria-expanded', 'false');
       const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       expect(await overflow()).toBeLessThanOrEqual(1);
       for (const view of ['solar', 'starship', 'earth'] as const) {
@@ -362,8 +373,7 @@ test.describe('touch', () => {
           });
         })).toBe(true);
       }
-      await page.locator('#panel-toggle').tap();
-      await flight('launch-kite').tap();
+      await fly('Kite').tap();
       await expect(flight('callsign')).toHaveText('KITE', { timeout: 40_000 });
       await expect(page.locator('#panel-toggle')).toHaveAttribute('aria-expanded', 'false');
       expect(await overflow()).toBeLessThanOrEqual(1);

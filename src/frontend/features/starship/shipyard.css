@@ -7,6 +7,8 @@
   border-top: 1px solid var(--color-line);
   container-type: inline-size;
 }
+/* The badge names the scene's frame of reference, and the scene is out of sight. */
+#viewport-shell:has(> .shipyard:not([hidden])) .frame-indicator { display: none; }
 .shipyard :is(h2, h3, p, ul, dl, dd) { margin: 0; }
 .shipyard h2, .shipyard h3 { font-family: 'Oxanium', ui-sans-serif, system-ui, sans-serif; font-weight: 600; letter-spacing: .025em; }
 .shipyard-note { color: var(--color-cyan); font-size: .8rem; overflow-wrap: anywhere; }

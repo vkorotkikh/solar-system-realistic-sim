@@ -1,5 +1,5 @@
 import './style.css';
-import { createFlightController, requestedFlight } from './frontend/features/flight/flightController';
+import { createFlightController } from './frontend/features/flight/flightController';
 import { createSolarRadiationController } from './frontend/features/solar/solarRadiationController';
 import { createPanelController } from './frontend/app/panelController';
 import { createExplorerController } from './frontend/app/explorerController';
@@ -109,6 +109,7 @@ import { warmupRenderer } from './frontend/app/rendererWarmup';
 import { createTimeController } from './frontend/app/timeController';
 import { createSolarCamera } from './frontend/app/solarCamera';
 import { createWorkspace } from './frontend/app/workspace';
+import { createShipyard } from './frontend/features/starship/shipyard';
 import { workspaceUrl } from './frontend/app/workspaceNavigation';
 import { createSunController } from './sunController';
 import { generateKuiperBelt } from './sim/kuiperBelt';
@@ -687,6 +688,9 @@ const earthBody = bodyById.get('earth')!;
 let workspace: ReturnType<typeof createWorkspace> | undefined;
 let earthView: ReturnType<typeof createEarthView> | undefined;
 let flight: ReturnType<typeof createFlightController> | undefined;
+let shipyard: ReturnType<typeof createShipyard> | undefined;
+/** The gallery stands in for the scene in the Starship view until a ship flies. */
+const showShips = () => shipyard?.setActive(workspace?.active === 'starship' && !flight?.active);
 const flightOwnsCamera = () => !!(flight?.following || flight?.mapping);
 const earthBaseRadius = () => earthView?.active ? EARTH_RADIUS_KM / AU_KM : bodyBaseRadiusAu(earthBody);
 const earthDepth = earthTree
@@ -745,10 +749,10 @@ function startWorkspace() {
     }));
   }
   workspace = ownDisposable(createWorkspace({
-    canvas: dom.canvas, views: { solar, starship: flight, earth: earthView },
+    canvas: dom.canvas, views: { solar, starship: flight, earth: earthView }, change: showShips,
   }));
-  // A flight link opens the ship's own view, whichever tab it names.
-  if (requestedFlight(new URLSearchParams(location.search))) {
+  // A flight link opens the Starship view, whichever tab it names. An unknown ship finds the gallery there.
+  if (new URLSearchParams(location.search).has('flight')) {
     history.replaceState(history.state, '', workspaceUrl(location.href, 'starship'));
   }
   workspace.start();
@@ -1764,6 +1768,12 @@ flight = ownDisposable(createFlightController({
   earthActive: () => !!earthView?.active,
   openView: view => workspace?.select(view),
   setMobilePanel: open => { if (window.innerWidth <= 1100) panelController.setOpen(open); },
+  onFlightChange: showShips,
+  onLoading: (message, failed) => shipyard?.setBusy(message, failed),
+}));
+shipyard = ownDisposable(createShipyard({
+  shell: dom.viewportShell, backendOrigin: runtimeUiConfig.backendOrigin, signal: startup.signal,
+  fly: ship => flight?.launch(ship),
 }));
 
 // ── Mission Planner ──────────────────────────────────────────────────────────
@@ -1952,6 +1962,7 @@ const frameLifecycle = createFrameLifecycle({
     { name: 'background', run: () => { backgroundStars.position.copy(camera.position); } },
     { name: 'labels', run: updateLabels },
     { name: 'render', run: () => {
+      if (shipyard?.inspecting) return;
       if (!flight?.renderInterior()) {
         if (earthDepth) earthDepth.render();
         else renderer.render(scene, camera);

@@ -35,8 +35,10 @@ type Options = {
   /** Change tabs, as a press on the tab would. */
   openView: (view: WorkspaceView) => void;
   setMobilePanel: (open: boolean) => void;
-  /** A flight started, ended, was held for solar inspection or resumed. No vehicle once it ends. */
-  onFlightChange?: (vehicle: FlightVehicle | undefined, held: boolean) => void;
+  /** A flight started, ended, was held for solar inspection or resumed. */
+  onFlightChange: () => void;
+  /** A ship is loading or failed to load. An empty message clears either one. */
+  onLoading: (message: string, failed: boolean) => void;
 };
 
 const integer = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
@@ -65,12 +67,6 @@ function clock(seconds: number) {
   seconds = Math.floor(seconds + 1e-8);
   return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, Math.floor(seconds % 60)]
     .map(n => String(n).padStart(2,'0')).join(':');
-}
-
-/** The ship a link asks for, or the whole fleet. */
-export function requestedFlight(query: URLSearchParams) {
-  const id = query.get('flight');
-  return id === 'fleet' ? id : fleet.find(({ ship }) => ship.id === id || ship.name.toLowerCase() === id)?.ship;
 }
 
 export function createFlightController(options: Options) {
@@ -474,12 +470,16 @@ export function createFlightController(options: Options) {
     setScale(on || priorScale);
   }
 
-  // The Starship tab opened. The camera returns to the ship on the next update.
+  // The Starship tab opened. A held flight resumes, and the camera returns to the ship on the next update.
   function show() {
-    shown = panel.open = true;
+    shown = true;
+    message.after(inspectSun);
+    if (held) resume(held);
     if (!flight) return;
+    panel.open = true;
     strip.hidden = false;
     lockScale(true);
+    if (flight.impact) options.setPaused(true);
   }
 
   // Another view takes the camera. The craft, its burn and its autopilot carry on.
@@ -493,6 +493,8 @@ export function createFlightController(options: Options) {
     strip.hidden = true;
     text('flight-frame', 'Heliocentric view');
     lockScale(false);
+    // Next to the speed that the flight still sets, and in reach from every view.
+    element('time-controls').append(inspectSun);
   }
 
   function select(mode: View) {
@@ -563,17 +565,9 @@ export function createFlightController(options: Options) {
 
   function startFromUrl(query: URLSearchParams) {
     picker.busy(false);
-    const requested = requestedFlight(query);
-    if (requested === 'fleet') {
-      options.setMobilePanel(true);
-      panel.scrollIntoView({ block: 'start' });
-    } else if (requested) void start(requested, query);
-  }
-
-  // Fly a ship from any view. False if it could not take off or a held flight is waiting.
-  async function launch(vehicle: FlightVehicle) {
-    await start(vehicle);
-    return flight?.vehicle === vehicle;
+    const id = query.get('flight');
+    const match = fleet.find(({ ship }) => ship.id === id || ship.name.toLowerCase() === id);
+    if (match) void start(match.ship, query);
   }
 
   // Keep a reload on the chosen hull without reopening a previous ship's camera or deck.
@@ -585,20 +579,22 @@ export function createFlightController(options: Options) {
     history.replaceState(history.state, '', url);
   }
 
-  function cancelLoad() {
+  function cancelLoad(error = '') {
     pending = undefined;
     picker.busy(false);
+    options.onLoading(error, !!error);
   }
 
   async function start(vehicle: FlightVehicle, query?: URLSearchParams) {
     options.openView('starship');
-    if (held || pending || flight?.vehicle === vehicle || aboard || signal.aborted) return;
+    if (!shown || pending || flight?.vehicle === vehicle || aboard || signal.aborted) return;
     panel.open = true;
     picker.busy(true);
     const request = { message: `Loading ${vehicle.name} · ${vehicle.lengthM} m…` };
     pending = request;
     flightError = '';
     message.textContent = request.message;
+    options.onLoading(request.message, false);
 
     // Continue flying the current ship while its replacement loads. Resetting
     // or ending the flight invalidates this request, even if the pilot picks
@@ -608,8 +604,8 @@ export function createFlightController(options: Options) {
       loaded = await loadFlightView(camera, controls, vehicle);
     } catch (e) {
       if (pending !== request || signal.aborted) return;
-      cancelLoad();
       flightError = `Unable to start flight. Could not load ${vehicle.name}. Try again.`;
+      cancelLoad(flightError);
       message.textContent = flightError;
       if (!query && document.activeElement === document.body) picker.focus(vehicle);
       console.warn(flightError, e);
@@ -634,10 +630,12 @@ export function createFlightController(options: Options) {
       time.setFlightRate(Number(rate.value));
       showVehicle(vehicle);
       reset(vehicle);
-      options.onFlightChange?.(vehicle, false);
+      options.onFlightChange();
       if (!query) {
         setFlightUrl(vehicle);
         picker.focus(vehicle);
+        // With the drawer closed the picker is out of reach. The canvas takes the pilot's keys.
+        if (document.activeElement === document.body) canvas.focus({ preventScroll: true });
       }
       const cameraMode = query?.get('view');
       if (!board.hidden && query?.has('aboard')) void enter(query.get('aboard')!, Number(query.get('deck')), query.get('station') ?? undefined);
@@ -646,6 +644,7 @@ export function createFlightController(options: Options) {
     } catch (e) {
       end();
       message.textContent = 'Unable to start flight. ' + (e instanceof Error ? e.message : 'Try again.');
+      options.onLoading(message.textContent, true);
     }
   }
 
@@ -669,7 +668,22 @@ export function createFlightController(options: Options) {
     message.textContent = welcome;
     setFlightUrl();
     if (shown) options.focusMars();
-    options.onFlightChange?.(undefined, false);
+    options.onFlightChange();
+  }
+
+  function resume({ craft, jd, paused }: NonNullable<typeof held>) {
+    held = undefined;
+    options.setPaused(paused);
+    time.setFlightRate(Number(rate.value));
+    // Restore the scene first. Its jump handler must not reanchor the
+    // original trajectory, discard a trail or restart active guidance.
+    time.jumpTo(jd, { keepPlannerDates: true });
+    flight = craft;
+    view!.root.visible = true;
+    element('pilot').hidden = element('flight-fleet').hidden = false;
+    inspectSun.textContent = 'Hold flight & explore Sun';
+    instruments(flight);
+    options.onFlightChange();
   }
 
   // A solar inspection can run backwards or days per second. Detach the
@@ -677,41 +691,21 @@ export function createFlightController(options: Options) {
   // No flight commands, date jumps or physics ticks reach it while held.
   function inspect() {
     if (!view || aboard) return;
-    if (held) {
-      options.openView('starship');
-      options.setPaused(held.paused);
-      time.setFlightRate(Number(rate.value));
-      // Restore the scene first. Its jump handler must not reanchor the
-      // original trajectory, discard a trail or restart active guidance.
-      time.jumpTo(held.jd, { keepPlannerDates: true });
-      flight = held.craft;
-      held = undefined;
-      show();
-      view.root.visible = true;
-      element('pilot').hidden = element('flight-fleet').hidden = false;
-      message.after(inspectSun);
-      inspectSun.textContent = 'Hold flight & explore Sun';
-      inspectSun.focus();
-      instruments(flight);
-      options.onFlightChange?.(flight.vehicle, false);
-    } else if (flight) {
+    if (held) options.openView('starship');
+    else if (flight) {
       cancelLoad();
       options.openView('solar');
-      const { vehicle } = flight;
       held = { craft: flight, jd: state.julianDate, paused: state.paused };
-      leaveWreck();
       flight = undefined;
       view.root.visible = false;
       element('pilot').hidden = element('flight-fleet').hidden = true;
       time.setFlightRate(null);
       options.focusSun();
-      // The way back sits with the clock, which every view keeps in reach.
-      element('time-controls').append(inspectSun);
-      inspectSun.textContent = 'Return to ' + vehicle.name;
-      inspectSun.focus();
+      inspectSun.textContent = 'Return to ' + held.craft.vehicle.name;
       message.textContent = 'Flight held. Explore at any speed. Returning restores the flight date and controls.';
-      options.onFlightChange?.(vehicle, true);
+      options.onFlightChange();
     }
+    inspectSun.focus();
   }
 
   // Advance once on the same epoch as the planets, independent of camera
@@ -851,7 +845,7 @@ export function createFlightController(options: Options) {
   }, {signal});
   return {
     content: [panel], enter: show, leave: hide,
-    startFromUrl, launch, end, advance, update,
+    startFromUrl, launch: (vehicle: FlightVehicle) => void start(vehicle), end, advance, update,
     onTimeJump() { flight?.reanchor(state.julianDate); },
     get active() { return !!flight; },
     get mapping() { return !!flight && view?.mode === 'map'; },
