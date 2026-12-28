@@ -4,7 +4,7 @@ import { createPlumeMaterial } from './driveGlare';
 import type { MarsFlight } from './marsFlight';
 import { DROPSHIP_BERTH_Y_M, DROPSHIP_COM_Z_M, DROPSHIP_STATIONS } from './vehicles';
 
-// The two recessed engine faces either side of the docking collar in bay.mjs.
+// The two recessed engine faces either side of the docking collar in dropshipHull.mjs.
 // Keep their mouths on the GLB fittings, with exhaust along dropship −Z.
 function departureJets() {
   const jets = new Group();
@@ -28,6 +28,7 @@ export function rigDropships(root: Group, carrier: Object3D) {
     if (!hull) return;
     const berth = hull.position.clone();
     const docked = hull.quaternion.clone();
+    const dockedScale = hull.scale.clone(); // Cancels the carrier's drawing scale.
     const centre = new Vector3();
     let jets: Group | undefined;
 
@@ -37,7 +38,7 @@ export function rigDropships(root: Group, carrier: Object3D) {
           carrier.add(hull);
           hull.position.copy(berth);
           hull.quaternion.copy(docked);
-          hull.scale.setScalar(1);
+          hull.scale.copy(dockedScale);
           hull.visible = true;
           if (jets) jets.visible = false;
         }
@@ -59,7 +60,7 @@ export function rigDropships(root: Group, carrier: Object3D) {
   });
 }
 
-// Stay to port to read all three numbered ribs. Aim below the collars to
+// Stay to port to read all three numbered ribs. Aim at the docked bows to
 // leave space for the first part of the descent above the flight strip.
 export function dropshipShot(flight: MarsFlight, tracking: boolean, mars: Vector3,
   shipCentre: Vector3, aim: Vector3, direction: Vector3) {
@@ -79,7 +80,7 @@ export function dropshipShot(flight: MarsFlight, tracking: boolean, mars: Vector
     direction.set(-1, .16 + .68 * side, .56 - .4 * side + .68 * nose).applyQuaternion(drop.orientation);
   } else {
     const q = flight.attitude.orientation;
-    aim.set(0, DROPSHIP_BERTH_Y_M - 7, DROPSHIP_STATIONS[1] - flight.vehicle.lengthM / 2)
+    aim.set(0, DROPSHIP_BERTH_Y_M - DROPSHIP_COM_Z_M, DROPSHIP_STATIONS[1] - flight.vehicle.lengthM / 2)
       .applyQuaternion(q).divideScalar(AU_M).add(shipCentre);
     direction.set(-1, -.58, .24).applyQuaternion(q);
   }

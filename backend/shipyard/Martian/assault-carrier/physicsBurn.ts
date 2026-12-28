@@ -13,6 +13,9 @@ type Plan = {
 
 const impulse = driveImpulsePerKg(scirocco);
 export const maxRcsFlow = 2 * scirocco.rcs.jetN / impulse;
+// The guide compares each plan with a fully crewed, fully loaded departure.
+export const departureMassKg = massProperties(scirocco.propellantKg, 0, 0, true, scirocco).mass;
+export const departureThrustN = departureMassKg * scirocco.maxGravityG * scirocco.standardGravity;
 
 /** A straight, fixed-attitude run from thermal equilibrium. No orbital or steering forces. */
 export function calculateBurn({ gravity, hours, fuelPercent, released }: Plan) {

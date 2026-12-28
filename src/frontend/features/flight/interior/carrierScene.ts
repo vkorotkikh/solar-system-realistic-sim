@@ -13,7 +13,7 @@ import type { Crew } from './crew';
 import { carrierFinishes } from './carrierFinishes';
 import { carrierLining } from './carrierLining';
 
-import { bridgeDisplays } from './carrierInstruments';
+import { bridgeDisplays, flightDeckDisplays } from './carrierInstruments';
 import { manifoldDisplays } from './carrierManifold';
 import { engineeringProjectors } from './carrierProjectors';
 import { carrierMarkings, cabinLoads } from './carrierMarkings';
@@ -22,9 +22,10 @@ import { cinemaScreen } from './carrierCinema';
 export type CarrierView = 'stack' | 'deck' | 'walk';
 
 export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick: (number: number) => void) {
-  const { root, screens, enter, obstacles } = carrierInterior();
+  const { root, flightScreens, bridgeScreens, enter, obstacles } = carrierInterior();
   const finishes = carrierFinishes(root);
-  const display = bridgeDisplays(screens, flight);
+  const display = bridgeDisplays(bridgeScreens, flight);
+  let instruments: ReturnType<typeof flightDeckDisplays> | undefined;
   let plant: ReturnType<typeof manifoldDisplays> | undefined;
   let projectors: ReturnType<typeof engineeringProjectors> | undefined;
   const markings = carrierMarkings(cabinLoads(flight.vehicle.crew.complement + (flight.vehicle.marines ?? 0)));
@@ -115,10 +116,16 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
       markings.show(deck,walk);
       lining.show(deck,walk,obstacles.get(deck)!);
     }
-    const bridge = deck.name === 'Bridge';
+    const flightDeck = deck.id === 'D01';
+    const bridge = deck.id === 'D02';
     const lounge = deck.name === 'R&R lounge';
     const warm = lounge || deck.name.endsWith('quarters') || deck.name === 'Chow hall';
     display.screens.visible = bridge && !stack;
+    if (flightDeck && !stack && !instruments) {
+      instruments = flightDeckDisplays(flightScreens, flight);
+      scene.add(instruments.screens);
+    }
+    if (instruments) instruments.screens.visible = flightDeck && !stack;
     const engineering = deck.id === 'D20';
     if (engineering && walk && !plant) {
       plant = manifoldDisplays(flight);
@@ -138,7 +145,11 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
       light.intensity = 21;
       light.distance = 8;
       light.position.set(s*9,i < 2 ? -8 : 8,deck.z+3.28);
-      if (bridge) {
+      if (flightDeck) {
+        light.position.set(s*3.5,i < 2 ? 7.55 : 11.43,deck.z + (i < 2 ? 2.6 : 3.85));
+        light.color.setHex(i < 2 ? 0xff2914 : 0x92ccff);
+        light.intensity = i < 2 ? 27 : 19;
+      } else if (bridge) {
         light.position.set(0,s*(i < 2 ? 9.25 : 11.8),i < 2 ? 160.82 : 163.94);
         light.color.setHex(i < 2 ? 0xff2510 : 0xa2dfff);
         light.intensity = i < 2 ? 60 : 17;
@@ -247,7 +258,9 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
   const start = new Vector3(0,0,1.65);
   function field(p: Vector3, velocity?: Vector3) {
     point.copy(p);
-    point.z += deck.z;
+    // Gravity needs a position relative to the hull's stern. The camera and
+    // collision meshes stay in the pressure compartment's local frame.
+    point.z += deck.stationM;
     return flight.localGravity(point,velocity);
   }
   const axis = (plus:string,minus:string) => Number(pressed.has(plus))-Number(pressed.has(minus));
@@ -269,6 +282,7 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
     previousFrame = now;
     then = flight.elapsed;
     if (display.screens.visible) display.update();
+    if (instruments?.screens.visible) instruments.update();
     if (plant?.screens.visible) plant.update();
     if (projectors?.screens.visible) projectors.update();
     renderer.render(scene,camera);
@@ -297,6 +311,7 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
       key.shadow.dispose();
       finishes.dispose();
       display.dispose();
+      instruments?.dispose();
       plant?.dispose();
       projectors?.dispose();
       markings.dispose();

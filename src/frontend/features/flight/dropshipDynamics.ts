@@ -1,4 +1,5 @@
 import { Matrix3, Quaternion, Vector3 } from 'three';
+import { hullScale } from '../../../../backend/shipyard/Martian/assault-carrier/scale.mjs';
 import { Attitude } from './attitude';
 import type { MarsFlight, Source } from './marsFlight';
 import { DROPSHIP_BERTH_Y_M, DROPSHIP_MASS_KG, DROPSHIP_SIZE_M, DROPSHIP_STATIONS } from './vehicles';
@@ -12,12 +13,14 @@ const INERTIA = new Matrix3(
   0, 0, width ** 2 + height ** 2,
 ).multiplyScalar(DROPSHIP_MASS_KG / 12);
 
-// Estimated 300 kN from the lander's own jets, then four seconds of drift.
-// Require actual outward clearance as well as the nominal ten-second interval.
+// Estimated 300 kN from the lander's own jets, then five seconds of drift.
+// Require actual outward clearance as well as the nominal eleven-second interval.
 const BURN_SECONDS = 6;
-const EGRESS_SECONDS = 10;
+const EGRESS_SECONDS = 11;
 const ACCELERATION = 300_000 / DROPSHIP_MASS_KG;
-const CLEAR_Y_M = -60; // More than one lander length clear of the 36 m ventral sill.
+// The cradle guides end 39.8 drawing units below the carrier axis. Keep the
+// whole boat one length beyond their tips, even if it turns.
+const CLEAR_Y_M = -39.8 * hullScale - length - Math.hypot(width, length, height) / 2;
 
 export class Dropship {
   readonly position: Vector3;

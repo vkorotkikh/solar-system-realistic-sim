@@ -8,9 +8,10 @@ import type { TimeController } from '../../app/timeController';
 import type { WorkspaceView } from '../../app/workspaceNavigation';
 import { AU_KM, DAY_SECONDS } from '../../../constants';
 import { PLANETARY_ROTATION } from '../../../data/planetaryRotation';
+import carrierLayout from '../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
 import type { BayAction } from './bayDynamics';
 import { MarsFlight, solarField, type Heading } from './marsFlight';
-import { DROPSHIP_STATIONS, type FlightVehicle } from './vehicles';
+import { DROPSHIP_MASS_KG, DROPSHIP_STATIONS, type FlightVehicle } from './vehicles';
 import { arsiaYard, carrierYard, createFleetPicker, fleet } from './fleetPicker';
 import { loadFlightView, type View } from './flightView';
 import { navigationPanel } from './navigationPanel';
@@ -96,6 +97,7 @@ export function createFlightController(options: Options) {
   const inspector = element<HTMLAnchorElement>('flight-precursor');
   const section = element<HTMLAnchorElement>('flight-section');
   const dropships = element<HTMLAnchorElement>('flight-dropships');
+  const boatGuide = element<HTMLAnchorElement>('flight-boat');
   const rate = element<HTMLSelectElement>('flight-rate');
   const heading = element<HTMLSelectElement>('flight-heading');
   const propellant = element<HTMLProgressElement>('flight-propellant');
@@ -116,6 +118,12 @@ export function createFlightController(options: Options) {
     dropRate.add(new Option(option.text, option.value));
   }
   DROPSHIP_STATIONS.forEach((_, i) => dropSelect.add(new Option('Bay ' + (i + 1), String(i + 1))));
+  const { dropshipLengthM, dropshipCrew, dropshipSeats, dropshipClamps } = carrierLayout;
+  const dropMass = DROPSHIP_MASS_KG / 1000 + ' t';
+  text('flight-drop-length', dropshipLengthM + ' m');
+  text('flight-drop-capacity', `TV-inspired layout per craft · ${dropshipCrew} crew places · ${dropshipSeats} folding seats for regular Marines · ${dropshipClamps} Goliath clamps`);
+  text('flight-drop-test', `Uncrewed test · Only the ${dropMass} craft leaves Scirocco. All personnel stay aboard.`);
+  element<HTMLDetailsElement>('flight-drop-manifest').open = !matchMedia('(max-width: 735px) and (max-height: 560px)').matches;
   const bayActions = Array.from(bayPanel.querySelectorAll<HTMLButtonElement>('[data-flight-bay]'));
   const presets = Array.from(panel.querySelectorAll<HTMLButtonElement>('[data-burn]'));
   let flight: MarsFlight | undefined;
@@ -137,11 +145,16 @@ export function createFlightController(options: Options) {
     instruments(flight);
   }, () => burn(0));
 
-  function showSpecs(ship: FlightVehicle, dryKg = ship.dryMassKg) {
+  function showSpecs(f: MarsFlight) {
+    const ship = f.vehicle;
     const recon = ship.forceRecon ?? 0;
     const troops = ship.marines ? ` · ${integer.format(ship.marines - recon)} marines` : '';
     const detachment = recon ? ` + ${integer.format(recon)} Force Recon` : '';
-    text('flight-spec', `${ship.lengthM} m · ${integer.format(dryKg / 1000)} t dry · ${integer.format(ship.crew.complement)} crew${troops}${detachment}`);
+    text('flight-spec', `${ship.lengthM} m · ${integer.format(f.dryMassKg / 1000)} t dry · ${integer.format(ship.crew.complement)} crew${troops}${detachment}`);
+    if (f.dropships.length) {
+      const docked = f.dropships.filter(craft => !craft).length;
+      text('flight-drop-staging', `${docked} docked · ${docked * dropshipSeats} seats · ${docked * dropshipClamps} clamps`);
+    }
   }
 
   function showVehicle(ship?: FlightVehicle) {
@@ -156,8 +169,11 @@ export function createFlightController(options: Options) {
     inspector.href = entry.guide;
     section.href = entry.section;
     const carrier = ship.id === 'scirocco';
-    dropships.hidden = gallery.hidden = !carrier;
-    if (carrier) dropships.href = entry.guide + '#bay';
+    dropships.hidden = boatGuide.hidden = gallery.hidden = !carrier;
+    if (carrier) {
+      dropships.href = entry.guide + '#bay';
+      boatGuide.href = element<HTMLAnchorElement>('flight-drop-cutaway').href = entry.guide + '#boat';
+    }
     inspector.setAttribute('aria-label', `Explore ${ship.name} in 3D (opens in a new tab)`);
     section.setAttribute('aria-label', `${ship.name} cutaway (opens in a new tab)`);
     text('flight-solar-speed-label', ship.name + ' vs Sun');
@@ -203,7 +219,7 @@ export function createFlightController(options: Options) {
     text('flight-drop-status', status);
     const range = boat?.position.distanceTo(f.position) ?? 0;
     text('flight-drop-range', boat ? (range < 1000 ? range.toFixed(1) + ' m' : km(range)) + ' from ship'
-      : blocked || 'Ready · 300 t');
+      : blocked || `Ready · ${dropMass} · Uncrewed`);
     launchDrop.hidden = !!boat;
     launchDrop.disabled = !!boat || !!blocked;
     followDrop.hidden = !boat || following;
@@ -530,7 +546,7 @@ export function createFlightController(options: Options) {
     board.disabled = false;
     flightError = '';
     flight = new MarsFlight(state.julianDate, field, vehicle);
-    showSpecs(vehicle);
+    showSpecs(flight);
     dropSelect.selectedIndex = 0;
     savedView = 'free';
     acceleration.min = '0';
@@ -794,7 +810,7 @@ export function createFlightController(options: Options) {
   click(launchDrop, () => {
     if (!flight || state.paused || dropPanel.hidden) return;
     flightError = flight.launchDrop(flight.selectedDrop) ?? '';
-    showSpecs(flight.vehicle, flight.dryMassKg);
+    showSpecs(flight);
     instruments(flight);
   });
   click(element('flight-kite'), () => select('kite'));

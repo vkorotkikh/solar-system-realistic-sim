@@ -26,11 +26,13 @@ it.each([
   plan.released.forEach((released, index) => {
     if (!released) return;
     expect(flight.launchDrop(index)).toBeUndefined();
-    flight.advance(10);
+    flight.advance(11);
   });
-  const hullKg = 26_000_000 - plan.released.filter(Boolean).length * 300_000;
+  const hullKg = 88_000_000 - plan.released.filter(Boolean).length * 300_000;
   expect(result.start.mass - result.initialFuel).toBeCloseTo(hullKg + 562 * 100, 5);
   expect(result.start.mass).toBeCloseTo(flight.mass, 5);
+  result.start.inertia.elements.forEach((moment, i) =>
+    expect(moment).toBeCloseTo(flight.properties.inertia.elements[i], 2));
   expect(maxRcsFlow).toBe(flight.attitude.maxFlow);
   flight.demand = plan.gravity;
   flight.advance(3600 * plan.hours);

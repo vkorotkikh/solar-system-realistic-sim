@@ -11,7 +11,16 @@ export const slab = .24;
 // Place the observer at standing eye height on either side of the lift.
 // All stations use the same gravity and collision model as the normal entry.
 type Station = { name:string; x:number; y:number; yaw:number; pitch:number };
+const marineStations: Station[] = [
+  { name:'Quarters', x:4.26, y:8.24, yaw:-.28, pitch:-.11 },
+  { name:'Bunks', x:4.445, y:11.02, yaw:Math.PI/2, pitch:-.2 },
+];
 export const walkStations: Partial<Record<string, Station[]>> = {
+  D01: [
+    { name:'Flight', x:2.7, y:0, yaw:1.78, pitch:.075 },
+    { name:'Helm', x:0, y:7.48, yaw:2.13, pitch:-.065 },
+    { name:'Director', x:-1.42, y:3.65, yaw:1.12, pitch:-.045 },
+  ],
   D05: [
     { name:'Cinema', x:7.05, y:-5.9, yaw:-1.27, pitch:-.16 },
     { name:'Games', x:-9.3, y:-8.21, yaw:2.65, pitch:-.22 },
@@ -31,6 +40,12 @@ export const walkStations: Partial<Record<string, Station[]>> = {
     { name:'Strength', x:8.65, y:-8.49, yaw:-1.07, pitch:-.19 },
     { name:'Drills', x:6.02, y:3.37, yaw:1.32, pitch:-.16 },
   ],
+  D11: marineStations,
+  D12: marineStations,
+  D13: [
+    { name:'Armor', x:5.27, y:5.88, yaw:.47, pitch:-.11 },
+    { name:'Goliath', x:9.04, y:5.51, yaw:1.06, pitch:-.16 },
+  ],
   D20: [
     { name:'Control', x:0, y:plot.entry, yaw:Math.PI/2, pitch:.015 },
     { name:'Readouts', x:0, y:8.12, yaw:Math.PI/2, pitch:.105 },
@@ -46,17 +61,20 @@ export function boardingDeck(number: number) {
   return carrierDecks[number - 1] ?? carrierDecks[1];
 }
 
-// Walkable heights are relative to a floor. The actual meshes use +Z from
-// the stern. Capture their bounds once, before the shipyard batches by paint.
+// Walkable heights are relative to a floor. Capture bounds in pressure
+// compartment coordinates before the shipyard batches the meshes by paint.
 export function carrierInterior() {
   const obstacles = new Map<CarrierDeck, Obstacle[]>();
   for (const deck of carrierDecks) {
     // Keep the lift shaft closed to pedestrians, even between car stops.
     obstacles.set(deck, [{ x:0, y:0, hx:2, hy:2, angle:0 }]);
   }
-  const screens: Vector3[] = [];
+  const [flightDeck, bridge] = carrierDecks;
+  const flightScreens: Vector3[] = [], bridgeScreens: Vector3[] = [];
   const root = makeDecks(decks => {
     const box = new Box3();
+    // The tank and service groups have their own transforms below D20.
+    decks.updateMatrixWorld(true);
     decks.traverse(part => {
       if (!(part instanceof Mesh)) return;
       // The lock cylinders are cut obliquely against the outer wall.
@@ -64,7 +82,10 @@ export function carrierInterior() {
       box.setFromObject(part, true);
       const { min, max } = box;
       if (min.x >= 19.99 || max.x <= -19.99 || min.y >= 14.89 || max.y <= -14.89) return;
-      if (part.position.z > 158 && part.material.name === 'Interior · lamp' && part.scale.z === .86) screens.push(part.position.clone());
+      if (part.material.name === 'Interior · lamp' && part.scale.z === .86) {
+        if (part.position.z > flightDeck.z) flightScreens.push(part.position.clone());
+        else if (part.position.z > bridge.z) bridgeScreens.push(part.position.clone());
+      }
       // Keep the local axes of sloping bulkheads for wall slides.
       const angle = part.geometry.type === 'BoxGeometry' ? part.rotation.z : 0;
       for (const [deck, solids] of obstacles) {
@@ -86,8 +107,7 @@ export function carrierInterior() {
     const stops = walkStations[deck.id];
     if (stops) ({ x,y,yaw,pitch } = stops[station] ?? stops[0]);
     else switch (deck.name) {
-      case 'Bridge': x = 3; y = 3.6; yaw = 2.08; pitch = .055; break;
-      case 'Troop decks': x = 5.48; y = 2.48; yaw = 1.27; pitch = -.27; break;
+      case 'Bridge / CIC': x = 3; y = 3.6; yaw = 2.08; pitch = .055; break;
       case 'Watch quarters': x = 4.44; y = 6.4; yaw = -.89; pitch = .02; break;
       case 'Crew quarters': x = 4.44; y = 6.4; yaw = -.89; break;
       case 'Chow hall': x = 7.3; y = -2.35; yaw = -1.32; pitch = -.2; break;
@@ -97,5 +117,5 @@ export function carrierInterior() {
     crew.position.set(x,y,1.65);
     return { crew, yaw, pitch };
   }
-  return { root, screens, enter, obstacles };
+  return { root, flightScreens, bridgeScreens, enter, obstacles };
 }

@@ -1,5 +1,9 @@
-import { calculateBurn, maxRcsFlow } from './physicsBurn.ts';
-import { arsia, ascraeus, kite, pavonis, scirocco } from '../../../../src/frontend/features/flight/vehicles.ts';
+import { calculateBurn, departureMassKg, departureThrustN, maxRcsFlow } from './physicsBurn.ts';
+import { foreJet } from './jetLayout.mjs';
+import { hullScale } from './scale.mjs';
+import {
+  arsia, ascraeus, kite, pavonis, scirocco, DROPSHIP_BERTH_Y_M, DROPSHIP_COM_Z_M, DROPSHIP_STATIONS,
+} from '../../../../src/frontend/features/flight/vehicles.ts';
 import { crewMassKg } from '../../../../src/frontend/features/flight/massProperties.ts';
 import { jetDiameters, jetSpread, steeringOutput } from '../../../../src/frontend/features/flight/rcsPhysics.ts';
 
@@ -12,6 +16,15 @@ const presets = document.querySelectorAll('[data-g]');
 const berths = [...document.querySelectorAll('[data-drop]')];
 const gravity = byId('g'), time = byId('hours'), fuel = byId('fuel');
 gravity.max = scirocco.maxGravityG;
+// The section spans 600 drawing units from the nozzle datum at x=20.
+// Keep the unscaled boat drawings (3 units per metre) on the moving seals.
+const profileScale = 600 / scirocco.lengthM;
+const profileX = z => 20 + z * profileScale;
+const profileY = y => 130 - y * profileScale;
+byId('boat').setAttribute('transform', `translate(0 ${profileY(DROPSHIP_BERTH_Y_M + DROPSHIP_COM_Z_M)}) scale(${profileScale/3})`);
+DROPSHIP_STATIONS.forEach((z,i) => byId('lander' + (i + 1)).setAttribute('x', profileX(z)));
+const tank = scirocco.tanks[0];
+byId('tank').setAttribute('x', profileX(tank.aftEndM[2]));
 if (location.protocol === 'file:') byId('fly').href = 'http://127.0.0.1:5173/?flight=scirocco';
 else if (location.pathname.includes('/shipyard/scirocco/')) byId('fly').href = '../../?flight=scirocco';
 
@@ -42,8 +55,8 @@ function update() {
   set('startMass', format(burn.start.mass / 1000, 1));
   set('com', format(burn.end.com.z, 2));
   set('dorsal', format(burn.end.com.y, 2));
-  byId('datum').setAttribute('transform', 'translate(' + (20 + burn.end.com.z * 3) + ' ' + (130 - burn.end.com.y * 3) + ')');
-  byId('tank').setAttribute('width', 84 * burn.fuel / scirocco.propellantKg);
+  byId('datum').setAttribute('transform', `translate(${profileX(burn.end.com.z)} ${profileY(burn.end.com.y)})`);
+  byId('tank').setAttribute('width', profileScale * tank.lengthM * burn.fuel / scirocco.propellantKg);
   set('force', format(burn.thrust / 1e9, 3));
   set('flow', format(burn.flow, 3));
   set('load', format(burn.load * 100, 2));
@@ -78,6 +91,9 @@ update();
 
 set('manifest', `${scirocco.crew.complement} crew, ${scirocco.marines - scirocco.forceRecon} marines and ${scirocco.forceRecon} Force Recon marines`);
 set('personnel', format(crewMassKg(scirocco) / 1000, 1));
+set('capacity', format(scirocco.propellantKg / 1000, 1));
+set('departureMass', format(departureMassKg / 1000, 1));
+set('departureThrust', format(departureThrustN / 1e9, 3));
 set('rcs', format(maxRcsFlow * 1000, 2));
 set('pitchArm', scirocco.rcs.pitchArmM);
 set('rollArm', scirocco.rcs.rollArmM);
@@ -129,6 +145,12 @@ updatePulse();
 // One diameter occupies 60 SVG units. Sample the same side-on brightness
 // law as the flight shader before the artistic fade at the end of the mesh.
 const sample = byId('sampleRange');
+const diameter = 2 * foreJet.radius * hullScale;
+const extent = jetDiameters * diameter;
+sample.max = extent.toFixed(3);
+set('outlet', format(diameter, 3) + ' m');
+set('sampleMiddle', format(extent / 2, 3) + ' m');
+set('sampleEnd', format(extent, 2) + ' m');
 const relativeLight = d => (1 + 2 * d * jetSpread) ** -3;
 const radius = d => 30 + d * 60 * jetSpread;
 byId('cone').setAttribute('d', `M76 60L436 ${90-radius(jetDiameters)}V${90+radius(jetDiameters)}L76 120Z`);
@@ -140,8 +162,8 @@ for (let i = 0; i <= 24; i++) {
   byId('falloff').append(stop);
 }
 function sampleLight() {
-  const d = sample.valueAsNumber;
-  set('sampleAt', format(d, 1) + ' m');
+  const d = sample.valueAsNumber / diameter;
+  set('sampleAt', format(sample.valueAsNumber, 2) + ' m');
   set('sampleLight', format(100 * relativeLight(d), 1) + '%');
   byId('sampleLine').setAttribute('d', `M${76 + 60*d} ${90-radius(d)}v${2*radius(d)}`);
 }

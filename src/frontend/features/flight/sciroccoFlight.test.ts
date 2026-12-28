@@ -1,6 +1,5 @@
 import { Vector3 } from 'three';
 import { expect, it } from 'vitest';
-import layout from '../../../../backend/shipyard/Martian/assault-carrier/layout.json';
 import { DAY_SECONDS, J2000_JD } from '../../../constants';
 import { createSolarSystemCatalog } from '../../../sim/catalog';
 import { SolarSystemModel } from '../../../sim/solarSystemModel';
@@ -12,14 +11,15 @@ const free = () => [{ name: 'Mars', centre: new Vector3(), mu: 0, radius: 3_389_
 
 it('loads the carrier with crew and marines on their own decks and no additional corvette', () => {
   const flight = new MarsFlight(J2000_JD, free, scirocco);
+  expect(scirocco.lengthM).toBe(265);
   expect(scirocco.crew.complement).toBe(430);
   expect(scirocco.marines).toBe(132);
   expect(scirocco.forceRecon).toBe(12);
-  expect(scirocco.quartersM).toEqual([154, 150, 122, 118, 114, 110, 106, 102, 98, 94]);
+  expect(scirocco.quartersM).toEqual([182, 178, 150, 146, 142, 138, 134, 130, 126, 122]);
   expect(scirocco.crew.berthsPerDeck).toEqual([48, 48, 48, 48, 36, 67, 67, 67, 67, 66]);
   expect(crewMassKg(scirocco)).toBe(56_200);
-  expect(scirocco.dryMassKg).toBe(26_000_000);
-  expect(flight.mass).toBeCloseTo(26_056_200 + scirocco.propellantKg, 6);
+  expect(scirocco.dryMassKg).toBe(88_000_000);
+  expect(flight.mass).toBeCloseTo(88_056_200 + scirocco.propellantKg, 6);
   expect(flight.properties.mass).toBe(flight.mass);
   expect(flight.bay.attached).toBe(false);
   expect(flight.operateBay('launch')).toMatch(/no rear hangar/);
@@ -30,8 +30,8 @@ it('loads the carrier with crew and marines on their own decks and no additional
   const firstMoment = boarded.mass * boarded.com.z - empty.mass * empty.com.z;
   // Occupants are one metre above the floor. Only the final watch and
   // assault decks have fewer people than the preceding decks in their block.
-  const crewMoment = 96 * 152 + 67 * (110 + 106 + 102 + 98) + 66 * 94;
-  const marineMoment = 48 * (122 + 118) + 36 * 114;
+  const crewMoment = 96 * 180 + 67 * (138 + 134 + 130 + 126) + 66 * 122;
+  const marineMoment = 48 * (150 + 146) + 36 * 142;
   expect(firstMoment / 56_200).toBeCloseTo((crewMoment + marineMoment) / 562 + 1, 7);
   const rollMoment = boarded.inertia.elements[8] - empty.inertia.elements[8];
   // Boarding moves the roll axis from the dry centre toward the centreline.
@@ -40,28 +40,34 @@ it('loads the carrier with crew and marines on their own decks and no additional
 });
 
 it('balances the dry carrier with outboard railguns and six pairs of recessed pods', () => {
-  // Independent two-point Gauss quadrature per box axis. Each 500 t battery
-  // sits at (±30.6885, 20.2108, 72) m. Each 40 t pod extends 10 m inward.
+  // Independent two-point Gauss quadrature per box axis. Each battery
+  // sits at (±40.6622, 26.7793, 95.4) m. The pods extend 13.25 m inward.
+  // The three 20 m dropships extend down from the seals at y = −29.415 m.
   const { dryComM: [x, y, z], dryInertiaKgM2: tensor } = scirocco;
   expect(x).toBe(0);
-  expect(y).toBeCloseTo(.023830480, 8);
-  expect(z).toBeCloseTo(86.735384615, 8);
+  expect(y).toBeCloseTo(.992962930, 8);
+  expect(z).toBeCloseTo(114.212595708, 8);
   const expected = [
-    [85_503_555_577, 0, 0],
-    [0, 86_505_054_563, 600_827_564],
-    [0, 600_827_564, 10_072_960_414],
+    [515_336_767_355, 0, 0],
+    [0, 524_683_442_377, 1_216_443_684],
+    [0, 1_216_443_684, 57_893_588_736],
   ];
   tensor.forEach((row, i) => row.forEach((value, j) => expect(value).toBeCloseTo(expected[i][j], 0)));
 });
 
 it('balances four CO₂ tanks between the drive axes as the load settles aft', () => {
-  const capacity = 1_000 * Math.PI * 6.25 ** 2 * 28;
+  const capacity = 1_000 * Math.PI * 8.28125 ** 2 * 37.1;
   expect(scirocco.propellantKg).toBeCloseTo(4 * capacity, 6);
-  expect(scirocco.tanks.map(t => t.aftEndM)).toEqual(layout.tankAxes.map(axis => [...axis, 56]));
+  const aftEnds = [
+    [11.925, 10.6, 74.2], [-11.925, 10.6, 74.2], [-11.925, -10.6, 74.2], [11.925, -10.6, 74.2],
+  ];
+  expect(scirocco.tanks).toHaveLength(4);
+  scirocco.tanks.forEach(({ aftEndM }, i) =>
+    expect(new Vector3(...aftEndM).distanceTo(new Vector3(...aftEnds[i]))).toBeLessThan(1e-10));
   const empty = massProperties(0, 0, 0, true, scirocco);
   const half = massProperties(2 * capacity, 0, 0, true, scirocco);
   const wet = massProperties(4 * capacity, 0, 0, true, scirocco);
-  for (const [state, tankCentre] of [[half, 63], [wet, 70]] as const) {
+  for (const [state, tankCentre] of [[half, 83.475], [wet, 92.75]] as const) {
     const fuelMoment = state.mass * state.com.z - empty.mass * empty.com.z;
     expect(fuelMoment / (state.mass - empty.mass)).toBeCloseTo(tankCentre, 8);
     for (const axis of ['x', 'y'] as const) {
@@ -78,6 +84,11 @@ it('sustains the carrier’s 8 g limit on full tanks and charges the shared CO�
   flight.demand = 15;
   const initialMass = flight.mass;
   const dv = 8 * scirocco.standardGravity * 600;
+  expect(initialMass).toBeCloseTo(120_028_624.086, 3);
+  expect(scirocco.thrustN).toBe(9.6e9);
+  expect(scirocco.reactorPowerW).toBe(165e15);
+  expect(scirocco.radiatorAreaM2).toBeCloseTo(4494.4);
+  expect(flight.thermal.sustainableN).toBeGreaterThan(initialMass * 8 * scirocco.standardGravity);
   expect(flight.sustainedGravity).toBeCloseTo(8);
   flight.advance(600);
   expect(flight.velocity.x).toBeCloseTo(dv, 6);
@@ -88,6 +99,7 @@ it('sustains the carrier’s 8 g limit on full tanks and charges the shared CO�
 
 it('turns under jet power and coasts with the main engines off', () => {
   const flight = new MarsFlight(J2000_JD, free, scirocco);
+  expect(scirocco.rcs).toEqual({ pitchArmM: 198.75, rollArmM: 73.5375, jetN: 1e6 });
   flight.nudge(0, Math.PI / 2, Math.PI / 4);
   flight.advance(200);
   expect(flight.turnRemaining).toBeLessThan(.001);

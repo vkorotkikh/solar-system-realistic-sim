@@ -72,7 +72,7 @@ export function openCarrierInterior(
   const directory = new Map<string, HTMLButtonElement>();
   carrierDecks.forEach((d,i) => {
     selector.add(new Option(d.id + ' · ' + d.name,String(i + 1)));
-    if (directory.has(d.name) || d.name === 'Avionics') return;
+    if (directory.has(d.name)) return;
     const item = document.createElement('button');
     const id = document.createElement('span');
     id.textContent = d.id;
@@ -118,7 +118,7 @@ export function openCarrierInterior(
     for (const [name,b] of directory) b.setAttribute('aria-pressed',String(deck.name === name));
     set('group',walk ? 'Scirocco / Crew view' : view === 'stack' ? 'Scirocco / Deck stack' : 'Scirocco / Deck plan');
     set('title',deck.id + '  ' + deck.name);
-    set('height',deck.z + ' m from stern   ·   ' + deck.height + ' m pitch');
+    set('height',deck.stationM + ' m from stern   ·   ' + deck.height + ' m pitch');
     tanks.hidden = !walk || deck.name !== 'Engineering';
     const stops = walk && walkStations[deck.id];
     station = stops && start ? Math.max(0, stops.findIndex(stop => stop.name.toLowerCase() === start)) : 0;

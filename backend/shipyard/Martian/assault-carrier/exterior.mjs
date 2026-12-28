@@ -6,7 +6,7 @@ export const exteriorViews = {
   overview: {
     dir: [-1, -.76, .94], at: [0, -1, 96], w: 210, h: 143, portrait: true,
     title: 'Scirocco',
-    note: 'Three dropships ride below the troop decks. Select a part to identify it.',
+    note: 'Three Chariot dropships ride along the keel. Select a part to identify it.',
   },
   profile: {
     dir: [-1, 0, 0], at: [0, -2, 100], w: 227, h: 94, portrait: true,
@@ -35,7 +35,7 @@ export const exteriorViews = {
     note: 'The bearings follow the slope of the upper hull. Both barrels point along the spine.',
   },
   bow: {
-    dir: [0, 0, 1], at: [0, -2, 155], w: 85, h: 83,
+    dir: [0, 0, 1], at: [0, -3, 155], w: 85, h: 85,
     title: 'Bow',
     note: 'Two beacons flank the recessed launchers beneath the armored brow.',
   },
@@ -67,18 +67,18 @@ export const exteriorViews = {
   reactor: {
     dir: [-1, .22, .32], at: [0, 0, 30], w: 56, h: 38,
     title: 'Reactor cutaway',
-    note: 'This model places the reactor in the thrust frame, 30 m forward of the nozzles.',
+    note: 'This model places the reactor in the thrust frame, 39.75 m forward of the nozzles.',
   },
   bay: {
-    dir: [-1, -.91, .19], at: [0, -34, 115], w: 84, h: 53,
-    title: 'Ventral hangar',
-    note: 'Separate the three dropships to inspect their docking collars.',
+    dir: [-1, -.91, .19], at: [0, -33, 111], w: 80, h: 51,
+    title: 'Ventral bay',
+    note: 'Three Chariots dock nose-out. Separate them to inspect the collars.',
   },
   pods: {
     dir: [-1, .29, .49], at: [...flankPoint(-1, podT), (podSlot.z0 + podSlot.z1)/2],
     w: 62, h: 30, portrait: true,
     title: 'Port breaching pods',
-    note: 'Six split hatches sit in the sloped armor above the chine. Six more line the starboard side.',
+    note: 'Six Mosquito breaching pods nest in each sloped flank above the chine.',
   },
   night: {
     dir: [.83, .27, -1.53], at: [0, -2, 93], w: 169, h: 111, portrait: true,

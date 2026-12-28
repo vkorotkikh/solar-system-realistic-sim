@@ -4,10 +4,10 @@ import {
 import layout from './layout.json' with { type: 'json' };
 
 // Number the walking surfaces from bow to stern. The forward cap at 172 m
-// is the avionics ceiling. The in-flight lift uses this directory too.
+// is the flight deck ceiling. The in-flight lift uses this directory too.
 const levels = [
-  { name: 'Avionics', stations: [165], note: 'Twelve equipment columns sit above flight control.' },
-  { name: 'Bridge', stations: [158], note: 'Two situation tables serve 36 flight consoles.' },
+  { name: 'Flight deck', stations: [165], note: 'Pilot, navigator and flight director share the forward plot. Eight avionics racks flank the stations.' },
+  { name: 'Bridge / CIC', stations: [158], note: 'A protected two-level command center below the flight deck. Two situation tables serve 36 consoles.' },
   { name: 'Crew quarters', stations: layout.crewDecks, note: '24 twin cabins per deck, each with a desk, lockers and a private washroom.' },
   { name: 'R&R lounge', stations: [146], note: 'Off-duty spaces include a cinema, games, quiet reading and six private call booths.' },
   { name: 'Chow hall', stations: [142], note: 'Two serving lines feed 240 people per sitting. Three sittings serve all 562 aboard.' },
@@ -15,18 +15,17 @@ const levels = [
   { name: 'Life support', stations: [134], note: 'Two sets of air and water equipment serve all 20 decks. Follow the teal air lines to the overhead ducts and the blue water lines to the oxygen generators.' },
   { name: 'Briefing', stations: [130], note: 'Two briefing rooms face tactical displays. Paired simulators support squad drills.' },
   { name: 'Training', stations: [126], note: 'Six treadmills have clips on the side rails. Attach a harness in free fall. The rear line has six flywheel presses.' },
-  { name: 'Troop decks', stations: layout.troopDecks, note: 'Marine barracks. Strap into the contoured couches for hard burns. Bunks are for sleep and lockers hold individual kit.' },
+  { name: 'Marine quarters', stations: layout.troopDecks.slice(1), note: '48 Marines in four-person cabins. Each bunk has a harness for high-G burns. Squad tables and lockers occupy the space between cabins.' },
+  { name: 'Force Recon', stations: [layout.troopDecks[0]], note: '24 Marines and 12 Recon share this deck, with 12 spare berths. The shop services twelve Goliath suits before loading the dropships.' },
   { name: 'Watch quarters', stations: layout.watchDecks, note: 'Triple cabins sleep the watch crews. Each sailor has an assigned bunk across five decks.' },
   { name: 'Stores', stations: [90], note: 'Refrigerated provisions, cargo and repair benches sit above engineering.' },
-  { name: 'Engineering', stations: [86], note: 'Six stations monitor automatic CO₂ feed. One fusion reactor sits 56 m aft. Take either catwalk to the pumps and emergency handwheels.' },
+  { name: 'Engineering', stations: [86], note: 'Six stations monitor automatic CO₂ feed. One fusion reactor sits 74 m aft. Take either catwalk to the pumps and emergency handwheels.' },
 ].flatMap(({ name, stations, note }) => stations.map(z => ({ name, z, note })))
   .sort((a, b) => b.z - a.z);
 
 export const carrierDecks = levels.map((level, index) => ({
   ...level,
-  note: level.name === 'Troop decks'
-    ? (level.z === 114 ? '24 Marines and 12 Recon, 12 spare places. ' : '48 Marines. ') + level.note
-    : level.note,
+  stationM: level.z + layout.deckOffsetM,
   id: 'D' + String(index + 1).padStart(2, '0'),
   height: (levels[index - 1]?.z ?? 172) - level.z,
 }));
@@ -36,7 +35,7 @@ const floorThickness = .24;
 export const deckCut = deck => deck.id === 'D20' ? -82.9 : floorThickness - deck.z + .001;
 const tankRooms = ['CO₂ tanks and power trunk', 'Deuterium · reactor fuel'];
 const rooms = ['Pressure decks and lift', 'Flight control and avionics', 'Crew quarters',
-  'Troop decks', 'Training and briefing', 'Recreation and mess', 'Medical, services and engineering'];
+  'Marine quarters', 'Training and briefing', 'Recreation and mess', 'Medical, services and engineering'];
 
 // The same port-side cut and selected floor are used in the yard and on board.
 export function deckSection(decks, assembly) {
@@ -122,15 +121,15 @@ export function createDeckTour({ assembly, decks, controls, renderer, aim, showS
     floor.value = index + 1;
     floor.setAttribute('aria-valuetext', title);
     schedule.value = id;
-    level.textContent = `${z} m from stern · ${height} m deck spacing`;
+    level.textContent = `${deck.stationM} m from stern · ${height} m deck spacing`;
     section.highlight(deck);
     showStructure();
     // Keep the selected floor and remove the full slab above it.
-    lower.constant = deckCut(deck);
-    upper.constant = z + height - floorThickness - .001;
+    lower.constant = deckCut(deck) - layout.deckOffsetM;
+    upper.constant = deck.stationM + height - floorThickness - .001;
     const frame = mode === 'stack'
-      ? { dir:[-1,.28,.22], at:[section.x,0,114], w:134, h:54, portrait:true }
-      : { dir:[-.075,.12,1], at:[0,0,z + height/2], w:45, h:35 };
+      ? { dir:[-1,.28,.22], at:[section.x,0,114 + layout.deckOffsetM], w:141, h:54, portrait:true }
+      : { dir:[-.075,.12,1], at:[0,0,deck.stationM + height/2], w:45, h:35 };
     aim({ ...frame, title, note }, preserve);
   }
   prev.onclick = () => select(current - 1);

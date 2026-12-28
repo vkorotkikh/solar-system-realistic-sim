@@ -5,6 +5,7 @@ import { createDriveGlare, createPlumeMaterial } from '../../../../src/frontend/
 import { crewMassKg } from '../../../../src/frontend/features/flight/massProperties.ts';
 import { arsia, scirocco, driveImpulsePerKg } from '../../../../src/frontend/features/flight/vehicles.ts';
 import { pdcPairs } from './battery.mjs';
+import { hullScale, hullView } from './scale.mjs';
 import { aftPdc } from './drives.mjs';
 
 // A conceptual cutaway inside the flight model's central reactor / thrust
@@ -120,7 +121,8 @@ function stations(ship) {
 }
 
 export function createSystems(ctx) {
-  const {ship, assembly, controls, aim, draw, camera, canvas} = ctx;
+  const {ship, assembly, controls, draw, camera, canvas} = ctx;
+  const aim = view => ctx.aim(hullView(view));
   const mass = scirocco.dryMassKg + scirocco.propellantKg + crewMassKg(scirocco);
   const limit = scirocco.maxGravityG;
   const mounts = stations(ship);
@@ -208,14 +210,14 @@ export function createSystems(ctx) {
     const centre = at.clone().addScaledVector(normal,1.4);
     centre.z += .9*sign;
     aim({dir,at:centre.toArray(),w:10,h:8,title:'PDC '+(i+1)+' · '+name,
-      note:at.z+' m from the stern · Faces '+(sign > 0 ? 'forward' : 'aft')});
+      note:(at.z*hullScale).toFixed(1)+' m from the stern · Faces '+(sign > 0 ? 'forward' : 'aft')});
   }
   select.add(new Option('All '+mounts.length+' mounts','all'));
   if (!mounts.length) {
     for (const control of map.children) control.disabled = true;
   }
   mounts.forEach((mount,i) => {
-    const name = (i+1)+' · '+mount.name+' · '+mount.at.z+' m';
+    const name = (i+1)+' · '+mount.name+' · '+(mount.at.z*hullScale).toFixed(1)+' m';
     select.add(new Option(name,String(i+1)));
     const button = document.createElement('button');
     button.textContent = i+1;
@@ -225,7 +227,7 @@ export function createSystems(ctx) {
     button.onclick = () => focus(i);
     marks.append(button);
     mount.button = button;
-    mount.anchor = mount.at.clone().addScaledVector(mount.normal,1.5);
+    mount.anchor = mount.at.clone().addScaledVector(mount.normal,1.5).multiplyScalar(hullScale);
   });
   select.onchange = () => focus(select.selectedIndex-1);
   controls.querySelector('#pdc-next').onclick = () => focus(select.selectedIndex % mounts.length);
