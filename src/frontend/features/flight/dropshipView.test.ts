@@ -30,7 +30,7 @@ it('scales the launch guides and docking seals with the hull while keeping the b
   scene.updateMatrixWorld();
   // The GLB stands bow up. Its +Z axis points out of the belly.
   const bounds = (name: string) => new Box3().setFromObject(scene.getObjectByName(name)!, true);
-  expect(width).toBe(16);
+  expect(width).toBe(17.6);
   expect(height).toBeCloseTo(8.83, 5);
   expect(bounds('Ventral_launch_bay').max.z).toBeCloseTo(52.735, 4);
   for (const i of [1, 2, 3]) {

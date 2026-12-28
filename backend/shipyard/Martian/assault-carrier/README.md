@@ -166,25 +166,33 @@ the reactor. The ship’s fixed mass includes that fuel. The drives and steering
 
 The [TV specification card](https://www.projectrho.com/public_html/rocket/images/spacewarship/expanseScirocco.jpg)
 names the three craft **Chariot-type attack dropships**. Each modeled Chariot is
-22 m long and 16 m wide. In the [ventral bay](index.html#bay), 12 m of the hull sits
+22 m long and 17.6 m wide. In the [ventral bay](index.html#bay), 12 m of the hull sits
 inside the cradle and the aft 10 m projects beyond its lip. The closed ramp faces
 inward toward the carrier’s boarding tube.
 
-Open the [airframe](index.html#airframe) to see the roof cannon and the two guns flanking
-the ramp. The [cutaway](index.html#boat) shows the 3.9 m airlock between the pressure doors.
+Open the [airframe](index.html#airframe) to see the roof cannon and the two smaller
+guns on opposite corners of the hull. The [cutaway](index.html#boat) shows the 3.9 m airlock between the pressure doors.
 From there, follow the aisle through the [troop cabin](index.html#cabin) to the ladder.
 Two pilots sit side by side above the cabin. The [flight deck plan](views/skiff-flight-deck.jpg)
 shows 2.06 m between seat centers and 4.11 m between wall panels. Compare the
 [longitudinal section](views/skiff-section.jpg), [profile](views/skiff-profile.jpg)
 and [top and front projections](views/skiff-beam.jpg). The sensor tower rises at
-70° from the deck. Two smaller remote guns flank the ramp. The aft turntable and
-offset fitting in plan view are modeled as sensors.
+70° from the deck.
+
+The [four-view drawing](views/skiff-turnaround.jpg) follows North Front’s *MCRN Scirocco
+03 B Turnarounds* for Alcon (11 December 2015). At 22 m hull length, the 368 by 460 pixel
+plan gives a 17.6 m beam. The landing view exposes four lift jets behind folding shields.
+The entry view closes the shields and ramp. The three pairs of rocket tubes at the stern
+lean 12° toward the bow. That angle and the interpretation of the aft instrument as
+optics are estimates from the side view.
 
 Select [Top](index.html#skiff-plan) for a stern-up view of the closed hatch, or
 [PDC](index.html#skiff-mount) for a close-up. Use **Deploy PDC** and **Stow PDC** to
-cycle the two covers and the 3.41 m lift. The Chariot uses the full-size six-barrel
-head and brackets from Hyperion. The telescoping pedestal fits above the airlock.
-The skiff measures 8.83 m high in its docked configuration.
+cycle the two covers and the 3.41 m lift above the airlock. The gun spans about 63 pixels
+in front view and 83 pixels in profile on the drawing, suggesting a head roughly 3 m wide
+and 4 m long. The model measures **3.02 m across the armored housings** and **4.01 m
+from rear to muzzle** at its displayed elevation. It retains Hyperion’s six 40 mm bores
+with a longer barrel cluster and wider side housings. The docked skiff is 8.83 m high.
 
 In flight, each PDC stays stowed until that boat clears the carrier’s launch
 interlock. Deployment takes 1.8 simulated seconds. The mount is visual only.

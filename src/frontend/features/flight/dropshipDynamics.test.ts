@@ -5,6 +5,8 @@ import { MarsFlight } from './marsFlight';
 import { scirocco } from './vehicles';
 
 const free = () => [{ name: 'Mars', centre: new Vector3(), mu: 0, radius: 3_389_500 }];
+// Reference beam from the turnaround, independent of the flight model.
+const beam = 17.6;
 
 it('launches each occupied berth exactly once and preserves the nominal dry manifest', () => {
   const flight = new MarsFlight(J2000_JD, free, scirocco);
@@ -37,7 +39,7 @@ it.each([[0, 127.2], [1, 143.1], [2, 159]])('removes exactly the mass and moment
     const i = inertia.elements;
     return [i[0] + mass * (y*y + z*z), i[4] + mass * z*z, i[8] + mass * y*y, i[5] - mass * y*z];
   }
-  const x2 = 16 ** 2 / 12, y2 = 40.415 ** 2 + 22 ** 2 / 12, z2 = station ** 2 + 8.83 ** 2 / 12;
+  const x2 = beam ** 2 / 12, y2 = 40.415 ** 2 + 22 ** 2 / 12, z2 = station ** 2 + 8.83 ** 2 / 12;
   const expected = [y2 + z2, x2 + z2, x2 + y2, 40.415 * station];
   const afterMoments = moments(after);
   moments(before).forEach((value, i) => expect((value - afterMoments[i]) / 300_000).toBeCloseTo(expected[i], 7));
@@ -66,7 +68,7 @@ it('releases with no impulse or jump at the seal even with inherited spin', () =
   expect(flight.velocity.distanceTo(at(flight.position.clone()))).toBeLessThan(1e-10);
   expect(craft.attitude.omega.clone().applyQuaternion(craft.orientation).distanceTo(spin)).toBeLessThan(1e-12);
   // The long axis stays ventral despite the reversed launch direction.
-  const moments = new Vector3(8.83 ** 2 + 22 ** 2, 16 ** 2 + 22 ** 2, 16 ** 2 + 8.83 ** 2)
+  const moments = new Vector3(8.83 ** 2 + 22 ** 2, beam ** 2 + 22 ** 2, beam ** 2 + 8.83 ** 2)
     .multiplyScalar(300_000 / 12);
   expect(craft.attitude.angularMomentum.distanceTo(moments.multiply(craft.attitude.omega))).toBeLessThan(1e-8);
   const initial = craft.orientation.clone();
@@ -201,7 +203,7 @@ it('keeps the boat a full length clear of the guide tips in any attitude after e
   const craft = flight.dropships[0]!;
   flight.advance(11 - .01);
   // Place the centre just short of clearance in the recoiling carrier frame.
-  const required = 52.735 + 22 + Math.hypot(8, 11, 5.05);
+  const required = 52.735 + 22 + Math.hypot(beam / 2, 11, 5.05);
   const out = new Vector3(0, -1, 0).applyQuaternion(flight.attitude.orientation);
   craft.position.copy(flight.position).addScaledVector(out, required + flight.properties.com.y - .01);
   craft.velocity.copy(flight.velocity).addScaledVector(out, .1);

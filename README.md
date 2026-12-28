@@ -526,12 +526,13 @@ a [flight physics calculator](backend/shipyard/Martian/assault-carrier/flight-ph
 and 17 exterior views. Inspect the [starboard railgun](backend/shipyard/Martian/assault-carrier/index.html#railgun)
 or use the [centerline cutaway](backend/shipyard/Martian/assault-carrier/index.html#section)
 to find the dorsal truss, command capsule and Marine quarters. Select **Dropships → Separate dropships**
-to expose the collars. Compare the Chariot’s [airframe](backend/shipyard/Martian/assault-carrier/index.html#airframe),
+to expose the collars. The [four-view drawing](backend/shipyard/Martian/assault-carrier/views/skiff-turnaround.jpg)
+shows the 22 × 17.6 m Chariot with its lift jets exposed and shielded. Compare its [airframe](backend/shipyard/Martian/assault-carrier/index.html#airframe),
 [cutaway](backend/shipyard/Martian/assault-carrier/index.html#boat),
 [cabin](backend/shipyard/Martian/assault-carrier/index.html#cabin)
 and [landing scene](backend/shipyard/Martian/assault-carrier/index.html#landing).
 The [top view](backend/shipyard/Martian/assault-carrier/index.html#skiff-plan)
-shows the closed hatch. Choose **Deploy PDC** to raise Hyperion’s six-barrel head
+shows the closed hatch. Choose **Deploy PDC** to raise the Chariot’s six-barrel head
 or [inspect the lift up close](backend/shipyard/Martian/assault-carrier/index.html#skiff-mount).
 
 In [Kite](backend/shipyard/Martian/battlecruiser-heavy-v3/index.html#kite),

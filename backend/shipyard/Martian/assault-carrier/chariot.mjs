@@ -9,20 +9,20 @@ import { landingStage, hoverHeight } from './landing.mjs';
 import layout from './layout.json' with { type:'json' };
 
 export const boatView = {
-  title:'Chariot · Cabin cutaway', dir:[-1,0,0], at:[0,1.52,11], w:25.5, h:17.65,
+  title:'Chariot · Cabin cutaway', dir:[-1,0,0], at:[0,1.52,11], w:26.8, h:17.65,
   note:`Modeled load · ${layout.dropshipLengthM} m · ${layout.dropshipWidthM} m beam · ${layout.dropshipCrew} pilots abreast · ${layout.dropshipSeats} folding seats · ${layout.dropshipClamps} Goliath clamps`,
 };
 export const airframeView = {
   title:'Chariot · Airframe', dir:[-1,.37,.48], at:[0,1.3,11], w:33, h:20,
-  note:'The roof hatch houses a full-size Hyperion PDC. Two smaller guns flank the boarding ramp.',
+  note:'A six-barrel PDC retracts into the roof. Smaller guns cover opposite corners at the bow and stern.',
 };
 export const skiffPlanView = {
-  title:'Chariot · Top view', dir:[0,1,.000001], at:[0,0,11], w:18.6, h:24.4,
+  title:'Chariot · Top view', dir:[0,1,.000001], at:[0,0,11], w:layout.dropshipWidthM+2.4, h:24.4,
   note:'Stern at top, boarding ramp at bottom. Deploy the PDC to inspect the split hatch.',
 };
 export const mountView = {
   title:'Chariot · Retractable PDC', dir:[-1,.68,.82], at:[0,5.15,15.7], w:10.6, h:8.5,
-  note:'Hyperion’s six-barrel mount rides a 3.41 m lift. The two covers open before the head rises.',
+  note:'The 3.02 m wide PDC rides a 3.41 m lift. The two covers open before the head rises.',
 };
 export const cabinView = {
   title:'Chariot · Marine cabin', dir:[.0003,.0009,-.04], at:[.14,hoverHeight-1.08,5.11],

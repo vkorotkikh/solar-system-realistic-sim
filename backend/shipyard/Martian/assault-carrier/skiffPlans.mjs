@@ -1,4 +1,4 @@
-// Run node skiffPlans.mjs to render and check the four Chariot drawings.
+// Run node skiffPlans.mjs to render and check the Chariot drawings.
 // Add --write to refresh the gallery JPEGs and full-size review PNGs.
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -29,7 +29,8 @@ try {
     if (entry.type() === 'error') errors.push(entry.text());
   });
   await page.addScriptTag({ content:script });
-  for (const name of ['flight-deck', 'section', 'beam', 'profile']) {
+  assert.deepEqual(errors, []);
+  for (const name of ['flight-deck', 'section', 'beam', 'profile', 'turnaround']) {
     const { png, jpg } = await page.evaluate(sheet => {
       const drawing = skiff.draw(sheet);
       return { png:drawing.toDataURL('image/png'), jpg:drawing.toDataURL('image/jpeg', .98) };

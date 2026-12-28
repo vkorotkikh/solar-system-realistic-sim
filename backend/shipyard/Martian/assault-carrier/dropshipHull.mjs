@@ -1,13 +1,15 @@
-import { BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, Group, Mesh, Path, Shape, Vector2 } from 'three';
+import { ExtrudeGeometry, Group, Mesh, Shape, Vector2 } from 'three';
 import { block, drum, loft, material } from '../battlecruiser-precursor/forms.mjs';
-import { shell, stencil } from './panels.mjs';
+import { sideArmor, landingStations } from './skiffArmor.mjs';
+import { sensorHouse } from './skiffTower.mjs';
+import { addSkiffFittings } from './skiffFittings.mjs';
+export { towerAngle } from './skiffTower.mjs';
+export { landingStations };
 import { addSkiffPDC } from './skiffPDC.mjs';
 import layout from './layout.json' with { type: 'json' };
 
 const length = layout.dropshipLengthM;
 export const landingRamp = { y:-2.58, z:length-3.05, run:2.9, drop:2.23, tread:.024 };
-// Local nozzle X, longitudinal station and skid X, mirrored across the keel.
-export const landingStations = [[5.96,4.4,3.58],[5.64,14.6,3.45]];
 const sides = [-1,1];
 export const rampLatch = { y:.03, z:length-1.43 };
 
@@ -136,93 +138,9 @@ function thruster(g, side) {
   }
 }
 
-// The same uninterrupted chine runs from the clipped aft corners to
-// the forward lamp recesses. Its upper face is one sloped armor plate.
-function skirt(g, side) {
-  const beam = layout.dropshipWidthM/2 - .02; // Reserve 20 mm for the outboard trim.
-  // The inboard hatch surround and the outer skirt end at different
-  // stations. The four diagonal corners remain straight in plan view.
-  const ring = (z,edge,high,low) => [
-    [2.32,low+.13],[2.48,low],[edge-1.15,low],[edge,low+Math.min(1.13,(high-low)*.35)],
-    [edge,high-.5],[edge-.427,high],[2.67,high],[2.32,high-.26],
-  ].map(([x,y]) => [side*x,y,z]);
-  const rings = [
-    ring(.21,beam-2.89,1.53,-1.08),ring(1.74,beam-1.41,1.55,-2.81),
-    ring(3.21,beam,1.55,-3.08),ring(8.22,beam,1.55,-3.3),
-    ring(8.43,beam-.47,1.51,-3.3),ring(13.66,beam-.47,1.51,-3.3),
-    ring(13.87,beam,1.55,-3.3),ring(18.83,beam,1.55,-3.17),
-    ring(20.96,beam-2.09,1.55,-2.74),ring(21.86,beam-2.97,.87,-.96),
-  ];
-  shell(g,rings,['slate','steel','plate','steel','slate','slate','slate','steel'],.085,side<0);
-  for (const end of [rings[0],rings.at(-1)]) {
-    const face = new Shape(end.map(([x,y]) => new Vector2(x,y)));
-    if (end===rings[0]) {
-      face.holes.push(new Path().absarc(side*layout.dropshipJetOffsetM,0,.705,0,Math.PI*2,true));
-    }
-    const cap = new Mesh(new ExtrudeGeometry(face,{depth:.089,bevelEnabled:false}),material('steel'));
-    cap.position.z = end[0][2]-.0445;
-    g.add(cap);
-  }
-
-  // Recess the service doors between the two full-width shoulders.
-  const rim = inset => side*(beam-.47+inset);
-  block(g,'black',rim(.013),-.657,11.044,.033,2.51,5.17);
-  for (const z of [9.75,12.34]) {
-    block(g,'plate',rim(.034),-.657,z,.03,2.39,2.505);
-    block(g,'slate',rim(.05),.227,z,.032,.158,2.13);
-    block(g,'steel',rim(.07),.227,z,.02,.083,1.98);
-    for (const t of sides) {
-      block(g,'black',rim(.073),.227,z+t*.79,.026,.147,.064);
-      block(g,'slate',rim(.056),-1.53,z+t*.977,.02,.077,.22);
-    }
-  }
-  block(g,'black',side*4.5,.01,21.922,.69,1.32,.048);
-  block(g,'steel',side*4.5,.01,21.954,.592,1.22,.036);
-  for (const t of sides) block(g,'slate',side*4.5,.01+t*.516,21.98,.53,.039,.031);
-
-  // Recessed hardpoints sit just inside each corner break. Two thin
-  // recognition bands line up with the ports on the lower side armor.
-  for (const z of [3.58,18.45]) {
-    block(g,'black',side*7.937,.42,z,.086,.42,.45);
-    block(g,'steel',side*7.97,.42,z,.04,.34,.37);
-    for (const dy of [-.073,.073]) {
-      drum(g,'black',side*7.992,.42+dy,z,.063,.016,8).rotateY(Math.PI/2);
-    }
-    block(g,'black',side*7.22,1.562,z,.4,.023,.46);
-    block(g,'steel',side*7.22,1.576,z,.32,.013,.37);
-  }
-  for (const z of [4.32,17.72]) {
-    block(g,'oxide',side*6.515,1.562,z,2.02,.021,.116);
-    block(g,'oxide',side*7.774,1.308,z,.656,.018,.116,-side*.863);
-    block(g,'oxide',side*7.989,.047,z,.022,2.08,.116);
-  }
-  stencil(g,'MCRN',.41,side*7.97,.432,6.178,side);
-  for (const z of [14.68,15.04,15.4]) {
-    block(g,'black',side*7.983,-.186,z,.026,1.55,.177);
-    block(g,'steel',side*7.996,-.186,z,.008,1.348,.092);
-  }
-  // Thin maintenance seams leave the large armor plates uninterrupted.
-  for (const z of [3.27,8.15,13.94,18.76]) block(g,'black',side*5.25,1.552,z,4.42,.01,.022);
-  for (const z of [8.54,13.55]) block(g,'steel',side*6.05,1.51,z,2.03,.024,.05);
-  for (const z of [8.84,10.34,11.75,13.28]) {
-    block(g,'steel',side*7.18,1.49,z,.17,.089,.35);
-    block(g,'black',side*7.19,1.54,z,.07,.021,.119);
-  }
-  for (const z of [1.79,20.33]) {
-    const theta=side*(z<10?1:-1)*Math.PI/4;
-    block(g,'steel',side*5.948,1.555,z,1.19,.02,.071).rotation.y=-theta;
-  }
-}
-
 function gear(g,side,open) {
-  // Each foot is stowed inboard of its jet without blanking the aperture.
-  for (const [axis,station,skid] of landingStations) {
-    const x = side*axis, leg = side*skid;
-    vertical(g,'slate',x,-3.12,station,.704,.73,.84);
-    vertical(g,'steel',x,-3.466,station,.631,.22,.694);
-    vertical(g,'oxide',x,-3.527,station,.561,.103);
-    vertical(g,'black',x,-3.56,station,.509,.09);
-    vertical(g,open?'lamp':'slate',x,-3.594,station,.45,.032);
+  for (const [,,skid,station] of landingStations) {
+    const leg = side*skid;
     block(g,'black',leg,-3.21,station,.94,.39,2.21);
     block(g,'steel',leg,-3.407,station,.72,.24,1.89);
     if (open) {
@@ -268,156 +186,15 @@ function spine(g) {
   loft(g,'slate',[
     section(2.65,2.01,12.3,3.15,.31),section(3.99,2.31,12.3,2.14,.29),
   ]).rotateX(-Math.PI/2).name = 'Flight deck roof';
-  for (const x of [-1.02,0,1.02]) {
-    block(g,'black',x,1.495,.965,.874,.056,1.112);
-    for (let i=0;i<6;i++) block(g,'steel',x,1.529,.555+i*.164,.733,.045,.094);
-  }
-
-  // The aft turntable and offset blister are visible from overhead.
-  // Both are modeled as sensors, separate from the forward gun pair.
-  const array = new Group();
-  array.name = 'Aft optical array';
-  array.position.set(0,3.99,3.67);
-  g.add(array);
-  vertical(array,'black',0,.053,0,.735,.123);
-  vertical(array,'steel',0,.18,0,.589,.16);
-  vertical(array,'oxide',0,.259,0,.549,.062);
-  loft(array,'slate',[[-.664,.41,.524,1.24,.33,.143],[.724,.41,.524,1.24,.33,.143]]);
-  block(array,'black',.34,.523,-.684,2.04,.44,.086);
-  for (const x of [-.378,.002,.947]) {
-    const r = x>.5 ? .192 : .136;
-    drum(array,'steel',x,.521,-.804,r,.192,16);
-    drum(array,'black',x,.521,-.912,r*.84,.038,16);
-    drum(array,'ion',x,.521,-.937,r*.45,.019,16);
-  }
-  for (const s of sides) {
-    block(array,'plate',.73,.874,s*.485,1.434,.07,.172);
-    block(array,'steel',-.51,.864,s*.229,.503,.053,.41);
-    block(array,'black',1.657,.514,s*.308,.042,.29,.498);
-    for (let i=0;i<4;i++) block(array,'steel',1.68,.514,s*(.128+i*.119),.02,.253,.054);
-  }
-  loft(g,'steel',[[.97,3.9,1.668,.46,.14,.12],[2.33,3.9,1.668,.46,.14,.12]]);
-  vertical(g,'black',3.9,1.829,1.65,.3,.082);
-  vertical(g,'slate',3.9,1.906,1.65,.28,.089,.19);
-
-  // A single removable cover and recessed catches between the two chines.
-  block(g,'black',0,3.986,6.595,3.6,.049,2.59);
-  block(g,'slate',0,4.006,6.595,3.42,.039,2.41);
-  block(g,'steel',0,4.023,6.595,3.18,.027,2.16);
-  for (const s of sides) {
-    for (const z of [5.69,7.5]) {
-      block(g,'black',s*1.445,4.032,z,.19,.032,.17);
-      block(g,'steel',s*1.445,4.051,z,.106,.014,.087);
-    }
-    const cheek = new Group();
-    cheek.position.set(s*2.645,3.32,7.16);
-    cheek.rotation.z = s*Math.atan2(1.01,1.34);
-    g.add(cheek);
-    block(cheek,'black',0,0,0,.036,.971,8.72);
-    for (const z of [-2.86,0,2.86]) block(cheek,'slate',s*.021,0,z,.03,.89,2.802);
-  }
-
-  // Five short capped cylinders sit together just aft of the vertical step.
-  block(g,'black',0,4.014,11.5,1.44,.092,.94);
-  for (const [x,z] of [[0,0],[-.4,-.2],[-.4,.2],[.4,-.2],[.4,.2]]) {
-    vertical(g,'steel',x,4.228,11.5+z,.178,.365,.159);
-    vertical(g,'black',x,4.405,11.5+z,.18,.079);
-    vertical(g,'plate',x,4.459,11.5+z,.129,.044);
-  }
 }
 
-// The command tower steps up from the flight deck. Both optic recesses
-// follow the same 70 degree forward face all the way down to the bow.
-export const towerAngle = 70 * Math.PI / 180;
-const towerHeight = 4.83;
-
-function sensorHouse(g) {
-  const tower = new Group();
-  tower.name = 'Forward sensor housing';
-  g.add(tower);
-  const towerFront = y => 18.14 + (towerHeight-y)/Math.tan(towerAngle);
-  // Wind the flat rings counterclockwise from above. The four rectangular
-  // edges of the well meet four long armor faces and four clipped corners.
-  const ring = (y,w,c) => {
-    const fore = towerFront(y), aft = 12.3;
-    return [
-      [-w+c,y,fore],[w-c,y,fore],[w,y,fore-c],[w,y,aft+c],
-      [w-c,y,aft],[-w+c,y,aft],[-w,y,aft+c],[-w,y,fore-c],
-    ];
-  };
-  const base = ring(1.55,3.42,.87), roof = ring(towerHeight,2.56,.73);
-  const well = y => [[-1.86,y,17.95],[1.86,y,17.95],[1.86,y,13],[-1.86,y,13]];
-  const rim = well(towerHeight), floor = well(2.14);
-  const points = [];
-  const quad = (a,b,c,d) => points.push(...a,...b,...c,...a,...c,...d);
-  for (let i=0;i<8;i++) {
-    const j = (i+1)%8;
-    quad(base[i],base[j],roof[j],roof[i]);
-    if (i>0 && i<7) points.push(...base[0],...base[j],...base[i]);
-  }
-  for (let i=0;i<4;i++) {
-    const j = (i+1)%4;
-    quad(roof[2*i],roof[2*i+1],rim[j],rim[i]);
-    points.push(...roof[2*i+1],...roof[2*j],...rim[j]);
-    quad(rim[i],rim[j],floor[j],floor[i]);
-  }
-  quad(...floor);
-  const skin = new BufferGeometry();
-  skin.setAttribute('position',new Float32BufferAttribute(points,3));
-  skin.computeVertexNormals();
-  const housing = new Mesh(skin,material('slate'));
-  housing.name = 'Raked tower face';
-  tower.add(housing);
-  for (const s of sides) {
-    // The instrument panels follow the inward taper. The adjacent tube
-    // packs stand vertically on the deck.
-    const panel = new Group();
-    panel.position.set(s*2.99,3.19,15.8);
-    panel.rotation.z = s*Math.atan2(.86,towerHeight-1.55);
-    tower.add(panel);
-    block(panel,'steel',0,0,0,.068,1.59,2.865);
-    block(panel,'slate',s*.041,0,0,.033,1.48,2.778);
-    for (const x of sides) for (const y of sides) {
-      const h=y*.235, z=.7+x*.275;
-      block(panel,'black',s*.063,h,z,.044,.392,.476);
-      block(panel,'steel',s*.085,h,z,.017,.208,.315);
-      block(panel,'black',s*.096,h,z,.011,.135,.253);
-    }
-    for (let i=0;i<5;i++) block(panel,'black',s*.063,-.32+i*.16,-.64,.03,.077,.85);
-
-    const rack = new Group();
-    rack.position.set(s*3.78,1.55,13.47);
-    g.add(rack);
-    block(rack,'slate',0,.091,0,.909,.19,2.145);
-    for (const z of [-.685,0,.685]) {
-      vertical(rack,'steel',0,.928,z,.314,1.545);
-      vertical(rack,'black',0,1.688,z,.323,.137);
-      vertical(rack,'plate',0,1.8,z,.244,.116,.164);
-    }
-    for (const h of [.423,1.409]) {
-      block(rack,'slate',s*.303,h,0,.077,.154,2.1);
-      for (const z of [-1.025,1.025]) block(rack,'slate',-s*.37,h,z,1.4,.154,.079);
-    }
-    const eye = new Group();
-    eye.position.set(s*1.13,3.32,towerFront(3.32));
-    eye.rotation.x = towerAngle - Math.PI/2;
-    tower.add(eye);
-    block(eye,'black',0,0,0,1.66,.71,.192);
-    for (const d of sides) {
-      const x = d*.338;
-      drum(eye,'steel',x,0,.15,.266,.21,12,.21);
-      drum(eye,'black',x,0,.27,.193,.04,12);
-      drum(eye,d===s?'edge':'ion',x,0,.297,.087,.019,12);
-    }
-  }
-}
-
-// Three splayed braces carry each forward gun's bearing. The sight sits
-// above the receiver, with a single long barrel inside the bow envelope.
-function remoteGun(g,side) {
+// The two smaller guns occupy opposite corners. In transit the tips
+// withdraw inside the docking envelope of the 22 m hull.
+function remoteGun(g,side,open) {
   const turret = new Group();
   turret.name = side<0 ? 'Port remote gun' : 'Starboard remote gun';
-  turret.position.set(side*4.25,1.55,19.55);
+  turret.position.set(side*4.12,1.55,side<0?length-2.45:2.45);
+  if (side>0) turret.rotation.y = Math.PI;
   g.add(turret);
   vertical(turret,'black',0,.042,0,.9,.114,.835);
   for (let i=0;i<3;i++) {
@@ -447,15 +224,17 @@ function remoteGun(g,side) {
   drum(turret,'steel',0,2.084,.45,.158,.12,12);
   drum(turret,'ion',0,2.084,.517,.089,.024,12);
   drum(turret,'black',0,1.5,.797,.138,.271,12);
-  drum(turret,'steel',0,1.5,1.621,.052,1.403,12);
-  drum(turret,'black',0,1.5,2.337,.081,.166,12);
+  const extension = open ? .88 : 0;
+  drum(turret,'steel',0,1.5,1.621+extension/2,.052,1.403+extension,12);
+  drum(turret,'black',0,1.5,2.337+extension,.081,.166,12);
 }
 
 function dorsal(g, open) {
   spine(g);
+  addSkiffFittings(g,open);
   sensorHouse(g);
   addSkiffPDC(g, open);
-  for (const side of sides) remoteGun(g,side);
+  for (const side of sides) remoteGun(g,side,open);
 }
 
 export function lander(open = false) {
@@ -466,7 +245,7 @@ export function lander(open = false) {
   dorsal(craft,open);
   for (const side of sides) {
     thruster(craft,side);
-    skirt(craft,side);
+    sideArmor(craft,side,open);
     gear(craft,side,open);
   }
   return craft;

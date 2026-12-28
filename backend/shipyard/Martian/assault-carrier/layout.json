@@ -12,7 +12,7 @@
   "tankAxes": [[9, 8], [-9, 8], [-9, -8], [9, -8]],
   "dropshipStations": [96, 108, 120],
   "dropshipLengthM": 22,
-  "dropshipWidthM": 16,
+  "dropshipWidthM": 17.6,
   "dropshipJetOffsetM": 4.06,
   "dropshipSeats": 12,
   "dropshipClamps": 4,

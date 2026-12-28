@@ -218,7 +218,7 @@ try {
   }
   await page.goto(new URL('./gallery.html', import.meta.url).href);
   const tiles = page.locator('.tile');
-  await expect(tiles).toHaveCount(88);
+  await expect(tiles).toHaveCount(89);
   await tiles.locator('img').evaluateAll(images => Promise.all(images.map(image => {
     image.loading = 'eager';
     return image.decode();
@@ -228,12 +228,17 @@ try {
     await tiles.first().click();
     await expect(page.locator('#inspect')).toHaveAttribute('href','index.html#overview');
     await page.keyboard.press('ArrowLeft');
-    await expect(page.locator('#caption')).toContainText('88 / 88');
+    await expect(page.locator('#caption')).toContainText('89 / 89');
     await page.click('#next');
     await expect(page.locator('#download')).toHaveAttribute('href','views/carrier.jpg');
     assert.equal(await page.locator('html').evaluate(el => el.scrollWidth),width);
     await page.keyboard.press('Escape');
     await expect(page.locator('dialog')).toBeHidden();
+    await tiles.filter({has:page.locator('img[src="views/skiff-turnaround.jpg"]')}).click();
+    await expect(page.locator('#inspect')).toHaveAttribute('href','index.html#airframe');
+    await expect(page.locator('#download')).toHaveAttribute('href','views/skiff-turnaround.jpg');
+    await expect(page.locator('#full')).toHaveAttribute('src','views/skiff-turnaround.jpg');
+    await page.keyboard.press('Escape');
   }
   for (const [file, route] of [
     ['skiff-profile','index.html#airframe/stowed'], ['skiff-beam','index.html#skiff-plan'], ['skiff-flight-deck','index.html#boat'],
