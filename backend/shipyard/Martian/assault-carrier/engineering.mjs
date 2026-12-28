@@ -1,0 +1,154 @@
+import { Path, Shape, Vector2 } from 'three';
+import { block, drum, loft } from '../battlecruiser-precursor/forms.mjs';
+import { engineeringStations } from './engineeringStations.mjs';
+
+const sides = [-1, 1];
+export const watchBoard = {x:0,y:13.86,z:88.19,width:11.1,height:2.44,yaw:0};
+export const plot = { x:2.77, y:8.02, entry:4.31 };
+// Cut the same six openings in the structural slab and the removable tread
+// layer. The handrails below follow these edges, including the end returns.
+const wells = sides.flatMap(s => [
+  // Leave a 1.6 m passage behind the lift and beside each control room door.
+  [s * 3.95, -7.55, 5.5, 7.9],
+  ...sides.map(f => [s * 12.925, f * 3.43, 8.45, 2.86]),
+]);
+
+export function engineeringFloor(outline) {
+  const floor = new Shape(outline);
+  for (const [x,y,w,h] of wells) {
+    floor.holes.push(new Path([[-1,-1],[-1,1],[1,1],[1,-1]].map(
+      ([i,j]) => new Vector2(x + i*w/2, y + j*h/2))));
+  }
+  return floor;
+}
+
+function walkways(g) {
+  for (const [x,y,w,h] of wells) for (const s of sides) {
+    // Kick plates, intermediate rails and a high-visibility top tube.
+    for (const [z,finish,width,height] of [
+      [86.08,'steel',.13,.16],[86.53,'edge',.045,.05],[87.04,'oxide',.075,.075],
+    ]) {
+      block(g,finish,x,y+s*h/2,z,w+width,width,height);
+      block(g,finish,x+s*w/2,y,z,width,h,height);
+    }
+    for (const vertical of [false,true]) {
+      const count = Math.ceil((vertical ? h : w) / 1.72);
+      for (let i=0; i<count; i++) {
+        const u = x + s*w*(vertical ? .5 : .5-i/count);
+        const v = y + s*h*(vertical ? i/count-.5 : .5);
+        block(g,'slate',u,v,86.55,.09,.09,1.02);
+        block(g,'edge',u,v,86.14,.13,.13,.22);
+        block(g,'hot',u,v,86.95,.1,.1,.05);
+      }
+    }
+  }
+  // The centre bridge and four cross passages are open at both ends.
+  for (const s of sides) {
+    block(g,'oxide',s*.94,-8.52,86.014,.07,11.66,.024);
+    block(g,'oxide',s*4.36,-2.71,86.014,6.77,.07,.024);
+    block(g,'oxide',s*7.78,1.08,86.014,.07,7.65,.024);
+    for (const f of sides) {
+      const y = f*6.05;
+      block(g,'slate',s*12.86,y,86.028,11.54,1.92,.051);
+      for (const edge of sides) {
+        block(g,'steel',s*12.86,y+edge*.81,86.063,11.54,.24,.035);
+        block(g,'oxide',s*12.86,y+edge*.68,86.062,11.54,.042,.025);
+        for (let i=0; i<13; i++)
+          block(g,i%4 ? 'edge' : 'lamp',s*(7.6+i*.87),y+edge*.81,86.087,.28,.065,.012);
+      }
+      for (let i=0; i<80; i++) block(g,'steel',s*(7.2+i*.143),y,86.062,.069,1.24,.021);
+    }
+  }
+}
+
+function controlRoom(g) {
+  // One pressure compartment with sliding hatches to the lift and both
+  // dorsal cross passages. The side doors are parked inside their pockets.
+  const wall = watchBoard.y;
+  block(g,'slate',0,wall+.26,87.88,14.18,.28,3.76);
+  block(g,'black',0,wall+.09,88.19,11.51,.14,2.69);
+  block(g,'plate',0,wall-.03,86.39,11.76,.34,.74);
+  block(g,'black',0,wall-.22,86.42,11.38,.06,.39);
+  for (let i=-3; i<=3; i++) {
+    block(g,'steel',i*1.59,wall-.268,86.42,1.55,.045,.35);
+    for (let j=0; j<4; j++) block(g,'black',i*1.59,wall-.298,86.33+.06*j,1.17,.026,.028);
+    block(g,'ion',i*1.59+.69,wall-.31,86.5,.057,.027,.038);
+  }
+  block(g,'steel',0,wall-.06,89.55,11.66,.26,.16);
+  block(g,'steel',0,wall-.1,86.86,11.62,.32,.14);
+  for (const s of sides) {
+    for (const [a,b] of [[2.25,5.15],[7,wall+.4]]) {
+      block(g,'slate',s*6.94,(a+b)/2,87.88,.3,b-a,3.76);
+      block(g,'oxide',s*6.78,(a+b)/2,88.64,.043,b-a,.32);
+      block(g,'black',s*6.71,(a+b)/2,89.23,.22,b-a,.63);
+      block(g,'hot',s*6.58,(a+b)/2,89.05,.055,b-a-.36,.042);
+    }
+    for (const y of [2.55,4.98,7.17,9.07,11.3,13.38]) {
+      // Split at the spring line so a standing crew member can pass under the brace.
+      const joint = [88.68,s*6.67,y,.18,.13,.043];
+      loft(g,'steel',[[86,s*6.62,y,.23,.13,.043],[86.41,s*6.67,y,.18,.13,.043],joint]);
+      loft(g,'steel',[joint,[89.65,s*6.17,y,.68,.13,.043]]);
+      block(g,'oxide',s*6.463,y,88.62,.06,.27,.49);
+      block(g,'lamp',s*6.43,y,88.51,.022,.14,.045);
+    }
+    block(g,'plate',s*6.94,6.075,89.14,.36,1.85,1.24);
+    block(g,'black',s*6.94,6.075,88.83,.61,2.34,.53);
+    block(g,'lamp',s*6.94,6.075,88.54,.16,1.65,.05);
+    for (const y of [5.15,7]) {
+      block(g,'black',s*6.94,y,87.32,.5,.145,2.63);
+      block(g,'oxide',s*6.94,y,87.33,.55,.165,1.91);
+      block(g,'ion',s*6.649,y,87.37,.036,.052,1.49);
+    }
+    block(g,'plate',s*4.05,2.38,87.88,5.5,.26,3.76);
+    block(g,'steel',s*1.33,2.38,87.88,.21,.48,3.76);
+    block(g,'oxide',s*1.33,2.635,87.23,.19,.045,2.46);
+    block(g,'slate',s*1.915,2.53,87.85,.84,.15,3.62);
+    for (const z of [86.46,88.72]) block(g,'edge',s*1.915,2.621,z,.76,.043,.061);
+    // Reinforced jambs at the edges of the panoramic screen.
+    block(g,'steel',s*5.89,wall-.1,87.88,.49,.53,3.76);
+    block(g,'oxide',s*5.91,wall-.39,88.05,.3,.066,2.53);
+    block(g,'hot',s*5.719,wall-.40,88.17,.036,.062,2.31);
+    for (let j=0; j<6; j++) block(g,'slate',s*5.92,wall-.44,87.19+.35*j,.32,.04,.047);
+    for (const y of [4.29,9.27]) {
+      block(g,'black',s*3.32,y,89.61,.51,4.03,.24);
+      block(g,'oxide',s*3.32,y,89.483,.42,3.83,.04);
+      block(g,'lamp',s*3.32,y,89.451,.16,3.5,.026);
+    }
+    // A bridge between the lighting rails carries the screen wash lights.
+    block(g,'slate',s*3.06,12.38,89.6,5.8,.54,.32);
+    block(g,'black',s*3.06,12.38,89.44,5.39,.33,.06);
+    block(g,'ion',s*3.06,12.38,89.398,4.98,.094,.036);
+    // Aisle guides lead from the lift to the plots, branching at the hatches.
+    block(g,'slate',s*1.05,6.94,86.019,.22,8.4,.03);
+    block(g,'oxide',s*1.05,6.94,86.041,.082,8.4,.025);
+    for (const y of [3.42,5.11,6.96,8.38,9.8,11]) block(g,'ion',s*1.05,y,86.062,.054,.28,.018);
+    for (const y of [5.33,6.8]) block(g,'oxide',s*3.94,y,86.02,5.53,.071,.03);
+  }
+  block(g,'slate',0,2.38,89.13,2.6,.4,1.26);
+  block(g,'lamp',0,2.48,88.47,2.26,.22,.044);
+}
+
+function projector(g,x) {
+  const y = plot.y;
+  for (const [finish,z,h,r,top] of [
+    ['black',86.055,.11,.94,.91],['edge',86.15,.08,.86,.79],
+    ['slate',86.34,.3,.68,.51],['oxide',86.51,.04,.52,.52],
+    ['steel',86.61,.16,.53,.78],['black',86.734,.088,.85,.85],
+    ['ion',86.795,.034,.815,.815],['slate',86.83,.036,.84,.82],
+    ['edge',86.856,.016,.755,.755],['black',86.87,.012,.71,.71],
+    ['ion',86.88,.008,.29,.29],['lamp',86.887,.006,.17,.17],
+  ]) drum(g,finish,x,y,z,r,h,32,top);
+  for (let j=0; j<16; j++) {
+    const a = j*Math.PI/8, c = Math.cos(a), s = Math.sin(a);
+    block(g,'plate',x+.84*c,y+.84*s,86.78,.11,.19,.12,a);
+    block(g,j%4 ? 'steel' : 'ion',x+.51*c,y+.51*s,86.883,.27,.047,.012,a);
+    if (!(j%2)) block(g,'hot',x+.844*c,y+.844*s,86.85,.035,.086,.016,a);
+  }
+}
+
+export function engineering(g) {
+  controlRoom(g);
+  walkways(g);
+  engineeringStations(g);
+  for (const s of sides) projector(g,s*plot.x);
+}

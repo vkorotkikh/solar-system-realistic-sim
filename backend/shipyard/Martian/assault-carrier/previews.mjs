@@ -113,6 +113,9 @@ try {
   await capture('stack');
   await view('plan');
   await capture('plan');
+  await page.selectOption('#schedule','D20');
+  await expect(page.locator('#floor')).toHaveValue('20');
+  await capture('engineering-plan');
   await page.selectOption('#schedule','D02');
   await expect(page.locator('#floor')).toHaveValue('2');
   await capture('bridge');
@@ -157,7 +160,7 @@ try {
   }
   await page.goto(new URL('./gallery.html', import.meta.url).href);
   const tiles = page.locator('.tile');
-  await expect(tiles).toHaveCount(53);
+  await expect(tiles).toHaveCount(61);
   await tiles.locator('img').evaluateAll(images => Promise.all(images.map(image => {
     image.loading = 'eager';
     return image.decode();
@@ -167,7 +170,7 @@ try {
     await tiles.first().click();
     await expect(page.locator('#inspect')).toHaveAttribute('href','index.html#overview');
     await page.keyboard.press('ArrowLeft');
-    await expect(page.locator('#caption')).toContainText('53 / 53');
+    await expect(page.locator('#caption')).toContainText('61 / 61');
     await page.click('#next');
     await expect(page.locator('#download')).toHaveAttribute('href','views/carrier.jpg');
     assert.equal(await page.locator('html').evaluate(el => el.scrollWidth),width);

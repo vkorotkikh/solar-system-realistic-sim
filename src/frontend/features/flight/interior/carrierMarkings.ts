@@ -2,6 +2,7 @@ import {
   CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace,
 } from 'three';
 import type { CarrierDeck } from './carrierDeck';
+import layout from '../../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
 
 // Full-complement design loads. NASA's baseline human activity model gives
 // daily gas exchange, not cabin concentrations or measured tank draw.
@@ -97,6 +98,16 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
       const line = s>0 ? 'A' : 'B';
       const bank = s>0 ? '01' : '02';
       switch (deck.id) {
+        case 'D20':
+          label('CATWALK',s>0?'STB':'PRT',s*6.62,6.075,88.84,1.87,.304,-s*Math.PI/2);
+          label('CONTROL','D20',s*7.26,6.075,88.84,1.87,.304,s*Math.PI/2,teal);
+          for (const f of [-1,1]) {
+            const number = 1 + layout.tankAxes.findIndex(([x,y]) => Math.sign(x) === s && Math.sign(y) === f);
+            const angle = f > 0 ? 0 : back;
+            label('CO₂   FEED    /    REMOTE','T0'+number,s*12.3,f*7.34,89.19,3.8,.3,angle,teal);
+            label('EMERGENCY ONLY','!',s*10.39,f*7.34,87.75,1.02,.193,angle,'#ffab47');
+          }
+          break;
         case 'D06':
           label('GALLEY     /     MESS   •   3   SITTINGS',bank,s*9.4,-9.975,144.7,11.44,.36,back);
           break;

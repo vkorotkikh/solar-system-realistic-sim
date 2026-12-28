@@ -3,6 +3,7 @@ import {
   MeshStandardMaterial, Shape, ShapeGeometry, SRGBColorSpace,
 } from 'three';
 import { pressureRoom } from '../../../../../backend/shipyard/Martian/assault-carrier/interior.mjs';
+import { engineeringFloor } from '../../../../../backend/shipyard/Martian/assault-carrier/engineering.mjs';
 import { slab, type CarrierDeck } from './carrierDeck';
 import type { Obstacle } from './crew';
 
@@ -21,10 +22,13 @@ function treadPlates() {
   map.repeat.set(1 / 40, 1 / 30);
   map.offset.set(.5,.5);
   const material = new MeshStandardMaterial({ map, roughness:.78, metalness:.12 });
-  const mesh = new Mesh(new ShapeGeometry(new Shape(pressureRoom)), material);
+  const standard = new ShapeGeometry(new Shape(pressureRoom));
+  const catwalks = new ShapeGeometry(engineeringFloor(pressureRoom));
+  const mesh = new Mesh(standard, material);
   mesh.position.z = .004;
   mesh.receiveShadow = true;
-  function paint(solids: Obstacle[]) {
+  function paint(solids: Obstacle[], engineering: boolean) {
+    mesh.geometry = engineering ? catwalks : standard;
     pen.fillStyle = '#1e2630';
     pen.fillRect(0,0,floor.width,floor.height);
     for (let y = 0; y < floor.height; y += density) {
@@ -58,7 +62,7 @@ function treadPlates() {
     pen.restore();
     map.needsUpdate = true;
   }
-  return { mesh, paint, dispose() { mesh.geometry.dispose(); material.dispose(); map.dispose(); } };
+  return { mesh, paint, dispose() { standard.dispose(); catwalks.dispose(); material.dispose(); map.dispose(); } };
 }
 
 // Service panels and wayfinding on the inside faces of the pressure hull.
@@ -145,7 +149,7 @@ export function carrierLining() {
     if (!walk) return;
     const height = deck.height - slab;
     root.position.z = deck.z;
-    floor.paint(solids);
+    floor.paint(solids,deck.id === 'D20');
     roof.position.z = height - .01;
     for (const face of faces) {
       face.scale.y = height;

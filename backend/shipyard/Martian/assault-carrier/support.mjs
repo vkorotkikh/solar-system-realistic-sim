@@ -201,279 +201,216 @@ function workshop(g) {
   }
 }
 
-// Engineering is a control room and a set of feed skids. The single reactor
-// is at the 30 m station in the central thrust frame, outside this room.
-function propulsionControl(g) {
-  // A single wide panel spans the console. Live telemetry overlays the
-  // recessed dark face in the walk view. The aft service aisle stays clear.
-  fascia(g, 'slate', 0, 10.56, 87.82, 7.7, .83, 3.64, .39);
-  fascia(g, 'edge', 0, 10.12, 88.18, 7.13, .12, 2.39, .15);
-  fascia(g, 'black', 0, 10.055, 88.18, 6.96, .11, 2.28, .1);
-  block(g, 'steel', 0, 10.22, 89.52, 6.87, .88, .27);
-  block(g, 'lamp', 0, 9.76, 89.48, 5.69, .06, .075);
-  for (const side of sides) {
-    const x=side*1.76;
-    // Hinged underfloor access to the console harness.
-    block(g,'slate',x,8.35,86.04,3.43,3.45,.08);
-    block(g,'edge',x,6.79,86.081,3.19,.051,.015);
-    for (const s of sides) {
-      block(g,'black',x+s*1.05,7.68,86.082,.69,1.37,.017);
-      for (let i=0; i<12; i++) {
-        block(g,'steel',x+s*1.05,7.12+i*.1,86.096,.57,.055,.016);
-      }
-    }
-    for (const h of [86.49,87.65,88.86]) {
-      fascia(g, 'plate', 3.72*side, 10.13, h+.09, .37, .33, 1.1, .088);
-      block(g, 'oxide', 3.72*side, 9.95, h+.09, .21, .065, .69);
-    }
-    // Recessed knee well and angled input shelf beneath each half of the display.
-    for (const s of sides) {
-      block(g, 'slate', x+s*1.37, 9.67, 86.48, .38, 1.4, .96);
-      fascia(g, 'plate', x+s*1.37, 8.94, 86.46, .32, .09, .8, .05);
-      for (let i=0; i<6; i++) block(g, 'black', x+s*1.37, 8.89, 86.28+i*.056, .24, .03, .023);
-    }
-    block(g, 'black', x, 9.45, 86.95, 3.43, 1.24, .22);
-    block(g, 'edge', x, 8.84, 86.96, 3.44, .09, .14);
-    block(g, 'oxide', x, 8.78, 86.96, 2.85, .04, .046);
-    block(g, 'plate', x, 9.54, 87.09, 3.14, .85, .07).rotation.x=.14;
-    for (const s of sides) {
-      block(g, 'black', x+s*.58, 9.56, 87.145, 1.01, .64, .04).rotation.x=.14;
-      for (let i=0; i<6; i++) {
-        const xx=x+s*(.19+i*.151);
-        const yy=9.49+.16*Math.sin(i*2+side);
-        block(g,'edge',xx,9.53,87.173,.033,.51,.012).rotation.x=.14;
-        block(g, i%3 ? 'plate' : 'hot', xx, yy, 87.2+(yy-9.53)*.14, .108, .104, .068);
-        block(g,'ion',xx,9.78,87.216,.078,.022,.014);
-      }
-      for (let i=0; i<3; i++) {
-        drum(g, i === 2 ? 'oxide' : 'steel', x+s*1.31, 9.3+i*.22, 87.16+i*.033, .079, .14, 12);
-        block(g,'cream',x+s*1.31,9.26+i*.22,87.235+i*.033,.022,.047,.009);
-      }
-    }
-    // Braced pedestal seats with a captive foot bar and split shoulder pads.
-    drum(g, 'slate', x, 8.05, 86.1, .51, .2, 12, .35);
-    drum(g, 'edge', x, 8.05, 86.35, .13, .47, 12);
-    fascia(g, 'steel', x, 8.05, 86.58, .91, .85, .19, .065);
-    fascia(g, 'black', x, 8.05, 86.72, .84, .78, .18, .072);
-    fascia(g, 'plate', x, 7.64, 87.02, .83, .15, .92, .15).rotation.x += .12;
-    fascia(g, 'black', x, 7.54, 87.11, .59, .13, .53, .085).rotation.x += .12;
-    block(g,'oxide',x,7.46,87.12,.44,.045,.081).rotation.x=.12;
-    for (let i=0; i<4; i++) {
-      block(g,'steel',x,7.482-.007*i,86.948+.043*i,.35,.045,.022);
-    }
-    for (const s of sides) {
-      block(g,'edge',x+s*.324,7.55,87.01,.042,.068,.61).rotation.x=.12;
-      drum(g,'black',x+s*.419,7.66,86.68,.093,.086,12).rotation.y=quarter;
-      drum(g,'edge',x+s*.463,7.66,86.68,.054,.026,8).rotation.y=quarter;
-      block(g, 'steel', x+s*.42, 7.96, 86.8, .097, .12, .47);
-      block(g, 'black', x+s*.42, 8, 87.05, .14, .59, .09);
-      block(g, 'steel', x+s*.3, 8.38, 86.34, .075, .075, .36);
-    }
-    drum(g, 'edge', x, 8.38, 86.18, .047, .69, 10).rotation.y=quarter;
-  }
-}
+// D20 machinery. Each skid has a tank standpipe, inlet isolation valve,
+// electric centrifugal pump and metered discharge to the outboard riser.
+// Local +Y is away from the walkway, and +X runs outboard in each quadrant.
+function feedSkid(g, tankX, tankY) {
+  const sx = Math.sign(tankX), sy = Math.sign(tankY);
+  const inlet = Math.abs(tankX), line = Math.abs(tankY);
+  const outlet = inlet + 7.35, returnY = line + 1;
 
-// Pressure indication at the valve itself still works if the board is dark.
-function isolationValve(g, x, y, face, z) {
-  function shaft(finish, offset, r, depth) {
-    drum(g,finish,x,y-face*offset,z,r,depth,16).rotation.x=quarter;
+  function plate(name, x, y, z, w, d, h) {
+    return block(g, name, sx*x, sy*y, z, w, d, h);
   }
-  shaft('black', .23, .221, .28);
-  shaft('edge', .42, .147, .22);
-  shaft('steel', .55, .079, .15);
-  const wheel = new Mesh(new TorusGeometry(.29,.036,6,24), material('oxide'));
-  wheel.position.set(x,y-face*.62,z);
-  wheel.rotation.x=quarter;
+  function face(name, x, y, z, w, d, h, bevel) {
+    return fascia(g, name, sx*x, sy*y, z, w, d, h, bevel);
+  }
+  function turned(axis, name, x, y, z, r, length, count=16) {
+    const part = drum(g, name, sx*x, sy*y, z, r, length, count);
+    if (axis === 'x') part.rotation.y = quarter;
+    if (axis === 'y') part.rotation.x = quarter;
+    return part;
+  }
+  function hose(finish, r, ...points) {
+    pipe(g, finish, r, points.map(([x,y,z]) => [sx*x,sy*y,z]));
+  }
+
+  // Sleeved pipe elbows have true circular sections even at the knuckles.
+  // The tangent lengths leave straight lands for the bolted flanges.
+  function elbow(x, y, z, radius, width, side) {
+    const bend = new Mesh(new TorusGeometry(radius, width, 16, 12, quarter), jacket);
+    bend.position.set(sx*x, sy*y, z);
+    bend.rotation.x = quarter;
+    bend.rotation.y = side*sx < 0 ? Math.PI : 0;
+    g.add(bend);
+  }
+  function coupling(x, y, z, r) {
+    turned('x', 'black', x, y, z, r+.038, .18);
+    for (const direction of sides) {
+      turned('x', 'edge', x+direction*.061, y, z, r+.074, .073);
+    }
+    for (let i=0; i<8; i++) {
+      const a = i*Math.PI/4;
+      turned('x', 'slate', x, y+(r+.048)*Math.cos(a), z+(r+.048)*Math.sin(a), .021, .244, 6);
+    }
+  }
+
+  // Bolt the perimeter frame to the walkway structure. The middle remains
+  // open so both standpipes actually penetrate the machinery well.
+  for (const y of [7.43,10.55]) {
+    plate('slate', 12.4, y, 86.094, 8.78, .26, .188);
+    plate('steel', 12.4, y, 86.206, 8.78, .284, .058);
+    for (const x of [8.14,16.66]) {
+      plate('steel', x, y, 87.87, .158, .22, 3.29);
+      for (const z of [86.34,88.97]) plate('oxide', x, y, z, .25, .26, .19);
+    }
+    plate('slate', 12.4, y, 89.46, 8.78, .263, .17);
+  }
+  for (const x of [8.14,10.39,11.52,12.42,14.74,16.66]) {
+    plate('steel', x, 8.99, 86.112, .191, 3.13, .188);
+    plate('steel', x, 8.99, 89.458, .183, 3.13, .211);
+  }
+  for (const x of [9.15,15.54]) {
+    plate('black', x, 7.59, 89.285, 1.65, .24, .123);
+    plate('lamp', x, 7.548, 89.212, 1.53, .127, .041);
+  }
+  face('steel', 12.3, 7.493, 89.19, 4.05, .195, .474, .083);
+  face('black', 12.3, 7.387, 89.19, 3.95, .072, .371, .042);
+
+  // Standpipe and pressure line end on the common machinery datum, z=86.
+  for (const [x,y,r,top] of [[inlet,line,.29,86.97],[outlet,returnY,.238,87.6]]) {
+    turned('z', 'steel', x, y, (86+top)/2, r, top-86).material = jacket;
+    for (const z of [86.14,86.44]) {
+      turned('z', 'steel', x, y, z, r+.106, .127);
+      turned('z', 'edge', x, y, z, r+.123, .047);
+    }
+    turned('z', 'oxide', x, y, 86.67, r+.014, .132);
+  }
+  elbow(inlet+.39, line, 86.97, .39, .29, -1);
+  turned('x', 'plate', 10.6, line, 87.36, .29, 2.42).material = jacket;
+  coupling(9.717, line, 87.36, .29);
+  coupling(11.105, line, 87.36, .29);
+  elbow(outlet-.44, returnY, 87.6, .44, .238, 1);
+  turned('x', 'plate', 13.955, returnY, 88.04, .238, 3.91).material = jacket;
+  coupling(12.97, returnY, 88.04, .238);
+  coupling(15.156, returnY, 88.04, .238);
+
+  // Automatic isolation on suction and discharge. Ribbed servo motors and
+  // encoder housings sit above the valve gear, clear of the small override.
+  function actuator(x,y,z) {
+    turned('x', 'steel', x, y, z, .399, .729);
+    turned('z', 'edge', x, y, z+.379, .188, .342);
+    turned('z', 'black', x, y, z+.521, .26, .113);
+    face('slate', x, y, z+.717, .62, .674, .368, .085);
+    turned('x', 'plate', x+.471, y, z+.717, .201, .514);
+    for (let i=0; i<6; i++) turned('x','edge',x+.345+i*.058,y,z+.717,.219,.027,12);
+    turned('x', 'oxide', x+.721, y, z+.717, .178, .078);
+    face('steel', x, y-.332, z+.72, .5, .087, .226, .044);
+    plate('black', x, y-.382, z+.72, .371, .046, .123);
+    plate('ion', x-.098, y-.41, z+.72, .112, .028, .036);
+    plate('edge', x+.079, y-.41, z+.72, .169, .028, .036);
+    turned('z', 'steel', x, y, z+.939, .231, .113);
+    turned('z', 'edge', x, y, z+1.024, .171, .058);
+    plate('oxide', x, y, z+1.064, .275, .069, .036);
+  }
+  actuator(10.39,line,87.36);
+  actuator(13.721,returnY,88.04);
+  plate('plate',10.39,line,86.596,.394,.54,.807);
+  plate('edge',10.39,line,86.312,.566,.817,.179);
+  // Recessed manual clutch. A captive bar across the handwheel prevents
+  // accidental operation while the electric drive is engaged.
+  const manual = 10.39;
+  face('steel', manual, 7.598, 87.455, 1.118, .213, .86, .097);
+  face('black', manual, 7.488, 87.402, .892, .092, .565, .065);
+  turned('y','edge',manual,7.484,87.398,.079,.243);
+  const wheel = new Mesh(new TorusGeometry(.161,.016,6,24),material('oxide'));
+  wheel.position.set(sx*manual,sy*7.39,87.398);
+  wheel.rotation.x = quarter;
   g.add(wheel);
-  for (let i=0; i<3; i++) {
-    block(g,'oxide',x,y-face*.62,z,.57,.044,.038).rotation.y=i*Math.PI/3;
+  for (let i=0; i<3; i++) plate('oxide',manual,7.391,87.398,.317,.031,.023).rotation.y=i*Math.PI/3;
+  for (const d of sides) {
+    plate('slate',manual+.392*d,7.39,87.402,.117,.158,.479);
+    plate('edge',manual+.392*d,7.362,87.38,.131,.112,.117);
   }
-  shaft('edge', .64, .081, .08);
-  drum(g,'steel',x,y,z+.36,.048,.35,10);
-  z+=.66;
-  shaft('slate',.083,.213,.23);
-  shaft('edge',.21,.191,.054);
-  shaft('cream',.244,.166,.021);
-  for (let i=-4; i<=4; i++) {
-    const a=i*Math.PI/6;
-    block(g,i===4?'oxide':'black',x+.136*Math.sin(a),y-.26*face,z+.136*Math.cos(a),
-      .014,.013,.036).rotation.y=a;
-  }
-  block(g,'oxide',x+.04,y-face*.275,z+.047,.015,.024,.158).rotation.y=.7;
-}
+  plate('steel',manual,7.324,87.38,.703,.048,.052);
+  plate('oxide',manual+.292,7.318,87.379,.079,.058,.113);
+  face('black',manual,7.411,87.75,1.074,.118,.238,.021);
 
-// Each CO₂ vessel is below the deck on its own axis. Distinct jacketed
-// supply and smaller return paths run through the pumps to the outer risers.
-function manifold(g, x, y) {
-  const side=Math.sign(x), face=Math.sign(y);
-  const valveY=y;
-  block(g, 'slate', side*9.61, y, 86.066, 10.46, 2.52, .132);
-  // The inboard service frame carries the gauge cluster, nameplate and manual isolation.
-  for (const end of [4.42,7.48]) {
-    block(g, 'black', side*end, y, 87.62, .24, 1.04, 3.24);
-    block(g, 'edge', side*end, y-face*.55, 87.66, .16, .091, 3.06);
-    for (const h of [86.26,88.19,89.05]) block(g, 'oxide', side*end, y-face*.58, h, .24, .12, .23);
-  }
-  // The skid's inboard edge doubles as a zero-g handhold in the cross aisle.
-  const rim=side*4.29;
-  block(g, 'steel', rim, y, 87.64, .068, .93, 2.99);
-  for (const z of [86.79,88.51]) {
-    block(g, 'black', rim-side*.04, y, z, .041, .71, .78);
-    for (let i=-3; i<=3; i++) block(g, 'plate', rim-side*.073, y, z+i*.09, .048, .66, .036);
-  }
-  for (const z of [87.28,88.02]) block(g,'edge',rim-side*.1,y,z,.21,.095,.096);
-  drum(g,'oxide',rim-side*.19,y,87.65,.045,.82,10);
-  fascia(g, 'plate', side*5.95, y+face*.4, 87.65, 3.05, .35, 3.09, .17);
-  fascia(g, 'black', side*5.95, y+face*.205, 87.68, 2.8, .08, 2.81, .12);
-  for (const z of [86.36,87.03]) {
-    drum(g, 'edge', side*6.8, valveY, z, .114, 4.6, 12).rotation.y=quarter;
-    for (const xx of [4.95,6.31,7.27,8.08]) {
-      drum(g,'slate',side*xx,valveY,z,.157,.14,12).rotation.y=quarter;
+  // Longitudinal pump shaft. The motor sits behind the volute, with its
+  // bolted inspection cover and condition sensors facing the service aisle.
+  const pump = 11.97;
+  turned('y','plate',pump,8.465,87.36,.796,1.435,24);
+  turned('y','edge',pump,7.734,87.36,.777,.148,24);
+  turned('y','slate',pump,7.635,87.36,.661,.141,24);
+  turned('y','steel',pump,7.548,87.36,.513,.094,24);
+  turned('y','black',pump,7.494,87.36,.369,.082,24);
+  turned('y','edge',pump,7.455,87.36,.272,.065,24);
+  turned('y','plate',pump,7.422,87.36,.223,.065,8);
+  for (let i=0; i<16; i++) {
+    const a=i*Math.PI/8;
+    turned('y','black',pump+.707*Math.cos(a),7.649,87.36+.707*Math.sin(a),.037,.086,6);
+    if (i%2===0) {
+      plate('plate',pump+.452*Math.cos(a),7.477,87.36+.452*Math.sin(a),.167,.094,.089).rotation.y=-sx*a;
     }
   }
-  for (const xx of [5.36,6.54]) {
-    drum(g, 'steel', side*xx, valveY, 86.82, .154, 1.21, 12);
-    drum(g, 'edge', side*xx, valveY, 87.19, .249, .38, 10);
-    isolationValve(g, side*xx, valveY, face, 87.19);
-    for (const h of [86.48,86.88]) drum(g,'oxide',side*xx,valveY,h,.17,.084,12);
+  turned('y','steel',pump,9.767,87.36,.546,1.358,20);
+  for (let i=0;i<9;i++) turned('y','plate',pump,9.342+i*.107,87.36,.612,.049);
+  turned('y','oxide',pump,10.317,87.36,.567,.117);
+  for (const d of sides) {
+    plate('slate',pump+d*.45,8.96,86.541,.269,2.52,.693);
+    plate('edge',pump+d*.45,8.96,86.278,.4,2.74,.112);
   }
-  fascia(g, 'edge', side*5.95, face*7.83, 88.55, 2.88, .49, .62, .07);
-  fascia(g, 'black', side*5.95, face*7.58, 88.55, 2.79, .095, .55, .042);
-  block(g, 'lamp', side*5.95, face*7.74, 88.21, 2.51, .11, .036);
-  // Tank penetrations and quick-disconnect flanges.
-  for (const [dy,h,r] of [[0,87.2,.29],[.68,88.52,.18]]) {
-    const line=y+face*dy;
-    drum(g,'black',x,line,86.2,r+.13,.29,16);
-    drum(g,'steel',x,line,(h+86.19)/2,r,h-86.19,16).material=jacket;
-    drum(g,'edge',x,line,h,r+.04,.4,12);
-    for (const offset of [.49,h-86.35]) drum(g,'edge',x,line,86+offset,r+.05,.094,16);
-    const end=side*14.31;
-    drum(g,'steel',side*11.69,line,h,r,5.38,16).rotation.y=quarter;
-    for (const xx of [9.51,10.09,13.09,13.59]) {
-      drum(g,'slate',side*xx,line,h,r+.057,.126,16).rotation.y=quarter;
-      drum(g,'edge',side*(xx+.058),line,h,r+.065,.054,16).rotation.y=quarter;
-    }
-    drum(g,'steel',end,line,(h+86.13)/2,r,h-86.13,16);
-    drum(g,'edge',end,line,h,r+.038,.38,12);
-    drum(g,'black',end,line,86.21,r+.11,.32,16);
-    drum(g,'oxide',end,line,86.61,r+.015,.2,16);
-  }
-  // Radial pump and motor ribs. Cables stay within the protected equipment bay.
-  drum(g,'plate',side*11.66,y,87.2,.54,2.44,16).rotation.y=quarter;
-  for (let i=0; i<10; i++) {
-    drum(g,i===1?'oxide':'edge',side*(10.68+.214*i),y,87.2,.602,.083,16).rotation.y=quarter;
-  }
-  for (const xx of [10.72,12.6]) {
-    block(g,'steel',side*xx,y,86.43,.33,.94,.65);
-    block(g,'edge',side*xx,y,86.23,.66,1.14,.18);
-  }
-  for (const offset of [0,.12]) {
-    pipe(g, material('black'),.051,[
-      [side*(11.45+offset),y,87.72], [side*(11.45+offset),y,88.06],
-      [side*10.27, y-face*(.55+offset), 88.17], [side*8.95,y-face*(.65+offset),88.85],
-      [side*7.46,y,89.08],
-    ]);
-  }
-  block(g,'black',side*9.68,y,89.29,10.82,1.65,.23);
-  block(g,'lamp',side*9.65,y-face*.74,89.15,10.5,.085,.048);
-  // Protective guard with a gap for the two manual shutoffs.
-  for (const yy of [y-face*1.24,y+face*1.24]) {
-    for (const xx of [8.14,11.34,14.54]) drum(g,'steel',side*xx,yy,86.56,.061,1.09,10);
-    for (const z of [86.58,87.08]) drum(g,'edge',side*11.34,yy,z,.053,6.43,10).rotation.y=quarter;
-    for (const xx of [8.35,11.34,14.33]) drum(g,'oxide',side*xx,yy,87.08,.059,.46,10).rotation.y=quarter;
-  }
-}
 
-function switchgear(g, x, face) {
-  const at = offset => face*(12.2+offset);
-  fascia(g,'slate',x,at(1.11),87.78,2.75,2.17,3.56,.18);
-  fascia(g,'black',x,at(.019),87.82,2.55,.096,3.19,.16);
-  for (const sign of sides) {
-    const a=x+sign*.62;
-    fascia(g,'plate',a,at(-.055),87.82,1.15,.12,2.98,.084);
-    block(g,'black',a,at(-.13),87.91,.97,.047,1.82);
-    for (let i=0; i<6; i++) {
-      const z=87.17+i*.29;
-      block(g,'steel',a,at(-.17),z,.91,.08,.26);
-      block(g,'edge',a+sign*.2,at(-.24),z,.22,.093,.056);
-      block(g,i === 0 ? 'hot' : 'ion',a-sign*.28,at(-.22),z,.066,.025,.044);
-    }
-    for (let i=0; i<4; i++) block(g,'black',a,at(-.126),86.47+i*.09,.8,.045,.037);
-    block(g,'edge',a,at(-.14),89.06,.74,.04,.16);
+  // Closed cooling circuit. The plate heat exchanger lies along the
+  // aisle, with paired headers running back to the motor water jacket.
+  plate('steel',14.34,8.141,86.133,3.679,.42,.166);
+  face('slate',14.537,8.075,86.963,2.905,.942,1.107,.114);
+  plate('black',14.537,7.588,86.974,2.628,.067,.897);
+  for (let i=0;i<26;i++) {
+    const x=13.331+i*.096;
+    plate('edge',x,7.556,86.974,.033,.093,.806);
   }
-}
+  for (const d of sides) {
+    const x=14.537+d*1.229;
+    plate('steel',x,8.141,86.392,.27,.57,.434);
+    plate('slate',x,7.482,86.977,.236,.115,.979);
+    for (const z of [86.576,87.318]) turned('y','edge',x,7.405,z,.049,.074,6);
+    const z=87.713+d*.138;
+    const coolant = d < 0 ? blue : material('edge');
+    turned('x','steel',14.54,7.743,z,.078,2.601).material = coolant;
+    for (const u of [13.7,14.96,15.41]) turned('x','slate',u,7.743,z,.092,.109,12);
+    const port = 8.05 + d*.166;
+    hose(coolant,.075,[15.76,7.743,z],[15.98,7.743,z],[16.032,port,z],
+      [16.032,port,87.239],[15.83,port,87.239]);
+    const y=9.72+d*.29;
+    hose(coolant,.075,[13.261,7.743,z],[13.109,7.743,z],[13.004,8.023,z],
+      [13.004,y,87.42+d*.165],[12.449,y,87.42+d*.165]);
+  }
+  // Rear distribution cabinet, protected feeder cables and junction boxes.
+  face('slate', 9.72, 9.92, 87.7, 2.835, 1.014, 3.074, .167);
+  for (const x of [9.04,10.399]) {
+    face('steel',x,9.382,87.737,1.245,.097,2.731,.077);
+    for (let i=0;i<5;i++) plate('black',x,9.317,88.345+i*.115,.872,.057,.047);
+    face('black',x,9.311,87.752,.94,.073,.62,.044);
+    for (let i=0; i<5; i++) {
+      plate('plate',x-.328+i*.163,9.253,87.745,.132,.093,.49);
+      plate(i===0?'hot':'ion',x-.328+i*.163,9.195,87.855,.071,.034,.034);
+    }
+  }
+  for (const d of sides) {
+    const y=9.595+d*.133;
+    const cable = material('black');
+    hose(cable,.065,[10.414,y,89.118],[11.373,y,89.119],[11.83,y,88.74],[11.83,y,87.889]);
+    hose(cable,.04,[10.42+d*.12,8.094,88.096],[10.42+d*.12,8.484,88.282],
+      [10.604+d*.12,8.751,88.758],[10.604+d*.12,9.547,88.766]);
+    hose(cable,.042,[10.858,y,89.023],[12.62,y,89.061],
+      [13.63,y,88.786],[13.63,9.084,88.786]);
+  }
 
-function engineering(g) {
-  propulsionControl(g);
-  for (const [x,y] of layout.tankAxes) manifold(g,x,y);
-  for (const face of sides) for (const side of sides) {
-    for (const offset of [5.73,8.53,11.33,14.13]) switchgear(g,side*offset,face);
-    // Conduits at the overhead visibly link each skid with the switchgear.
-    // Route in pairs to leave open headroom over the central access path.
-    for (const sign of sides) {
-      const x = side*(8.95+sign*.22);
-      drum(g,sign>0?'oxide':'steel',x,10.12*face,89.51,.138,5.78,10).rotation.x=quarter;
-      for (const d of [7.4,8.6,9.8,11,12.2]) drum(g,'edge',x,d*face,89.51,.165,.12,10).rotation.x=quarter;
-    }
-    block(g,'black',side*9.65,face*4.21,89.6,12.58,.49,.24);
-    for (const i of [0,1,2,3]) {
-      const x=side*(5.02+3.07*i);
-      block(g,'lamp',x,face*4.21,89.46,2.64,.19,.05);
-      block(g,'plate',x,face*4.21,86.028,2.99,1.37,.048);
-      for (const sign of sides) {
-        block(g,'steel',x,face*4.21+sign*.56,86.055,2.79,.038,.015);
-        block(g,'ion',x-1.23,face*4.21+sign*.56,86.07,.25,.04,.021);
-      }
-    }
-    // Amber diagonal bands identify the equipment-side limit of the aisle.
-    for (let i=0; i<28; i++) {
-      panel(g,amber,side*(4.39+i*.39),face*6.55,86.025,.125,.35,.034,.53);
-    }
-    for (const i of [-1,1]) {
-      const x=side*(17.34+i*.25);
-      drum(g,i>0?'slate':'steel',x,face*4,89.27,.225,8,12).rotation.x=quarter;
-      for (const d of [1,3,5,7]) drum(g,'edge',x,face*d,89.27,.247,.21,12).rotation.x=quarter;
-    }
-    block(g,'steel',side*17.35,face*7.93,87.72,1.08,.41,3.42);
-    block(g,'oxide',side*17.35,face*7.68,88.84,.92,.14,.33);
-    // Full-height electrical bus distribution housed along the wall.
-    for (const y of [1.19,3.61,6.03]) {
-      block(g,'slate',side*18.83,face*y,87.84,1.63,2.31,3.68);
-      block(g,'plate',side*17.99,face*y,87.9,.14,2.19,3.18);
-      for (const z of [86.62,88.74]) {
-        block(g,'black',side*17.9,face*y,z,.08,1.96,.54);
-        for (const dh of [-.15,0,.15]) block(g,'steel',side*17.84,face*y,z+dh,.09,1.82,.069);
-      }
-      block(g,'hot',side*17.9,face*y,88.27,.08,1.26,.038);
-    }
-  }
-  // Stowed diagnostic tools opposite the main console.
-  for (const side of sides) {
-    const x=side*1.96;
-    fascia(g,'black',x,-13.51,87.64,3.67,1.79,3.28,.27);
-    fascia(g,'plate',x,-12.6,87.84,3.35,.18,2.59,.19);
-    block(g,'edge',x,-12.06,87.03,3.63,1.17,.11);
-    block(g,'lamp',x,-12.41,88.94,2.91,.12,.084);
-    for (const offset of [-1,0,1]) {
-      block(g,'steel',x+offset*1.08,-12.24,86.45,1.01,1.17,.9);
-      for (let j=0;j<3;j++) block(g,'edge',x+offset*1.08,-11.59,86.24+j*.26,.72,.14,.062);
-      const a=x+offset*.89;
-      fascia(g,'black',a,-12.42,87.96,.72,.17,1.19,.089);
-      block(g,'ion',a,-12.32,88.26,.53,.05,.21);
-      for (const s of sides) {
-        drum(g,'steel',a+s*.15,-12.31,87.92,.094,.12,10).rotation.x=quarter;
-        pipe(g,material(s>0?'oxide':'black'),.032,[
-          [a+s*.15,-12.26,87.92],[a+s*.15,-12.06,87.72],[a+s*.29,-12.04,87.39],
-          [a+s*.38,-12.26,87.55],[a+s*.38,-12.45,88.1],
-        ]);
-      }
-    }
-  }
+  // Remote terminal and hard-wired trip. Screen, skid identifier and
+  // guarded override placard share one service plane with the walk overlays.
+  face('slate',9,7.94,88.31,1.661,1.044,1.231,.105);
+  face('edge',9,7.414,88.31,1.65,.096,.978,.065);
+  face('black',9,7.372,88.31,1.581,.042,.871,.029);
+  for (const x of [8.44,9.56]) plate('steel',x,7.936,89.095,.17,.433,.474);
+  for (let i=0;i<6;i++) plate(i<3?'ion':'plate',8.54+i*.128,7.391,87.755,.076,.056,.042);
+  turned('y','black',9.492,7.414,87.749,.078,.086);
+  turned('y','oxide',9.492,7.358,87.749,.056,.061);
 }
 
 export function support(g) {
   freight(g);
   coldStores(g);
   workshop(g);
-  engineering(g);
+  for (const [x,y] of layout.tankAxes) feedSkid(g,x,y);
 }

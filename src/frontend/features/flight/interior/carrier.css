@@ -6,6 +6,9 @@
 #aboard.carrier .aboard-stamp {background:#081017dc;border-radius:8px;padding:10px 14px}
 #aboard.carrier[data-view="walk"] .aboard-scene::before {display:none}
 #aboard-tanks {margin-top:12px;font-size:12px;color:var(--muted)}
+#aboard-tanks .watch-controls {display:flex;gap:6px;margin-bottom:14px}
+#aboard-seat {flex:1;min-width:0}
+#aboard-strap {color:#ffc294;border-color:#ac6840}
 #aboard-tanks .tank-heading {display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px}
 #aboard-tanks .tank-heading strong, #aboard-tanks b {color:#e3eef2}
 #aboard-co2-mass {font:600 16px var(--type);color:#91dcf4}
@@ -47,7 +50,7 @@
 #aboard-air small {color:var(--muted)}
 #aboard-stations:not([hidden]) {display:flex;gap:5px;margin-top:10px;flex-wrap:wrap}
 #aboard-stations button {
-  flex:1;padding:8px 5px;font:600 12px var(--type);cursor:pointer;
+  flex:1 0 72px;padding:8px 5px;font:600 12px var(--type);cursor:pointer;
   color:#bfdae4;border:1px solid #37515e;background:#101e29;border-radius:5px;
 }
 #aboard-stations button[aria-pressed=true] {color:#ffaf79;border-color:#b26b46;background:#281e19}

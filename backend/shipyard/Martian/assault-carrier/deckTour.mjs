@@ -18,7 +18,7 @@ const levels = [
   { name: 'Troop decks', stations: layout.troopDecks, note: 'Marine barracks. Strap into the contoured couches for hard burns. Bunks are for sleep and lockers hold individual kit.' },
   { name: 'Watch quarters', stations: layout.watchDecks, note: 'Triple cabins sleep the watch crews. Each sailor has an assigned bunk across five decks.' },
   { name: 'Stores', stations: [90], note: 'Refrigerated provisions, cargo and repair benches sit above engineering.' },
-  { name: 'Engineering', stations: [86], note: 'Four valves supply CO₂ to the drives. One fusion reactor sits 56 m aft of this deck and burns deuterium.' },
+  { name: 'Engineering', stations: [86], note: 'Six stations monitor automatic CO₂ feed. One fusion reactor sits 56 m aft. Take either catwalk to the pumps and emergency handwheels.' },
 ].flatMap(({ name, stations, note }) => stations.map(z => ({ name, z, note })))
   .sort((a, b) => b.z - a.z);
 
@@ -32,6 +32,8 @@ export const carrierDecks = levels.map((level, index) => ({
 }));
 
 const floorThickness = .24;
+// D20 has open inspection wells down to the tank heads.
+export const deckCut = deck => deck.id === 'D20' ? -82.9 : floorThickness - deck.z + .001;
 const tankRooms = ['CO₂ tanks and power trunk', 'Deuterium · reactor fuel'];
 const rooms = ['Pressure decks and lift', 'Flight control and avionics', 'Crew quarters',
   'Troop decks', 'Training and briefing', 'Recreation and mess', 'Medical, services and engineering'];
@@ -60,7 +62,7 @@ export function deckSection(decks, assembly) {
   function show(stack) {
     hide();
     for (const group of decks.children) {
-      if (stack && tankRooms.includes(group.name)) continue;
+      if (tankRooms.includes(group.name) || group.name === 'Engineering machinery well') continue;
       if (group.visible && !rooms.some(room => group.name.startsWith(room))) hidden.push(group);
     }
     if (stack && walls?.visible) hidden.push(walls);
@@ -124,7 +126,7 @@ export function createDeckTour({ assembly, decks, controls, renderer, aim, showS
     section.highlight(deck);
     showStructure();
     // Keep the selected floor and remove the full slab above it.
-    lower.constant = floorThickness - z + .001;
+    lower.constant = deckCut(deck);
     upper.constant = z + height - floorThickness - .001;
     const frame = mode === 'stack'
       ? { dir:[-1,.28,.22], at:[section.x,0,114], w:134, h:54, portrait:true }
@@ -157,7 +159,7 @@ export function createDeckTour({ assembly, decks, controls, renderer, aim, showS
     if (mode !== 'stack' || !hit) return;
     const z = decks.worldToLocal(hit.point.clone()).z;
     const index = carrierDecks.findIndex(deck => z >= deck.z - floorThickness - .001);
-    // Selecting the tank farm takes you to the valve stations above it.
+    // Selecting the tank farm takes you to engineering control above it.
     select(index < 0 ? carrierDecks.length - 1 : index);
   }
 

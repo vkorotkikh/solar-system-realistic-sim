@@ -2,6 +2,7 @@ import { Box3, Mesh, Vector3 } from 'three';
 import { makeDecks } from '../../../../../backend/shipyard/Martian/assault-carrier/model.mjs';
 import { carrierDecks } from '../../../../../backend/shipyard/Martian/assault-carrier/deckTour.mjs';
 import { Crew, type Obstacle } from './crew';
+import { plot } from '../../../../../backend/shipyard/Martian/assault-carrier/engineering.mjs';
 
 export { carrierDecks };
 export type CarrierDeck = typeof carrierDecks[number];
@@ -29,6 +30,15 @@ export const walkStations: Partial<Record<string, Station[]>> = {
     { name:'Run', x:9.05, y:-3.55, yaw:-1.03, pitch:-.32 },
     { name:'Strength', x:8.65, y:-8.49, yaw:-1.07, pitch:-.19 },
     { name:'Drills', x:6.02, y:3.37, yaw:1.32, pitch:-.16 },
+  ],
+  D20: [
+    { name:'Control', x:0, y:plot.entry, yaw:Math.PI/2, pitch:.015 },
+    { name:'Readouts', x:0, y:8.12, yaw:Math.PI/2, pitch:.105 },
+    { name:'Projectors', x:-1.33, y:6.1, yaw:2.19, pitch:-.068 },
+    { name:'Seats', x:5.26, y:6.62, yaw:2.11, pitch:-.29 },
+    { name:'Catwalk', x:7.86, y:5.92, yaw:-.27, pitch:-.39 },
+    { name:'Backup', x:9.84, y:5.36, yaw:1.56, pitch:.048 },
+    { name:'Machinery', x:.61, y:-5.96, yaw:-.58, pitch:-.73 },
   ],
 };
 
@@ -83,7 +93,6 @@ export function carrierInterior() {
       case 'Chow hall': x = 7.3; y = -2.35; yaw = -1.32; pitch = -.2; break;
       case 'Briefing': x = 10.7; y = -4.58; yaw = -1.57; pitch = -.08; break;
       case 'Stores': x = 3.05; y = -8; yaw = .015; pitch = -.07; break;
-      case 'Engineering': x = -3.29; y = 2.71; yaw = 1.46; pitch = -.019; break;
     }
     crew.position.set(x,y,1.65);
     return { crew, yaw, pitch };
