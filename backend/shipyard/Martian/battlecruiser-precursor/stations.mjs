@@ -31,3 +31,15 @@ export const launch = {
 
 // Pavonis's two turrets stand over and under the command decks.
 export const smallTurrets = { y: 29.1, z: 304, scale: .6 };
+
+// Pavonis's wing frame keeps its full width aft to the engine collars, then
+// turns in beside them. Outline of the outer edge as [station, half width].
+export const wingEdge = [[118, 60], [126, 70], [274, 70], [308, 34.5]];
+
+// Right behind the armored front, a closed transfer hull crosses each wing from
+// the keel to a docking collar on the beam. Bulk cargo moves through it.
+export const dock = { aft: 210.4, fore: 232.6, inner: 28.4, wall: 70, lip: 76, half: 12.4, tunnel: 7 };
+
+// The keel's cargo locks. Pavonis's open into the transfer hulls.
+export const lockZ = heavy => heavy ? 209.6 : (dock.aft + dock.fore)/2;
+export const lockY = heavy => heavy ? 10.9 : 7.4;

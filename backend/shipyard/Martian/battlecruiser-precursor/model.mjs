@@ -41,14 +41,14 @@ function batch(group) {
   }
 }
 
-function makeHull(name, open) {
+function makeHull(name, open, docked) {
   const ship = new Group();
   ship.name = name;
   ship.userData = { lengthM, yearsBeforeHyperion: 20 };
   addHull(ship, name === 'Acheron');
   addDrives(ship, name === 'Acheron');
   if (name === 'Acheron') addWings(ship);
-  else addMissileWings(ship, open);
+  else addMissileWings(ship, open, docked);
   return ship;
 }
 
@@ -91,9 +91,10 @@ function shutters(ship, travel) {
   });
 }
 
-// `open` lists the launch bays in each wing, 0 or 1, that stand open.
-export function makePavonis(open = []) {
-  const ship = makeHull('Pavonis', open);
+// `open` lists the launch bays in each wing, 0 or 1, that stand open. `docked`
+// runs both cargo collars out and opens their doors.
+export function makePavonis(open = [], docked = false) {
+  const ship = makeHull('Pavonis', open, docked);
   addSmallTurrets(ship);
   const bow = new Group();
   bow.name = 'Forecastle';
