@@ -170,9 +170,18 @@ names the three craft **Chariot-type attack dropships**. Each modeled Chariot is
 inside the cradle and the aft 10 m projects beyond its lip. The closed ramp faces
 inward toward the carrier’s boarding tube.
 
-Open the [airframe](index.html#airframe) to see the roof cannon and the two smaller
-guns on opposite corners of the hull. The [cutaway](index.html#boat) shows the 3.9 m airlock between the pressure doors.
-From there, follow the aisle through the [troop cabin](index.html#cabin) to the ladder.
+Follow the [boarding route](views/skiff-marine-cabin.jpg) from the ramp to the ladder.
+When deployed, the sliding extension gives the ramp a 4.80 m walking surface and a
+4.25 m horizontal reach at 27.7°. The [cutaway](index.html#boat) shows the 3.90 m
+airlock and both 2.94 m door openings. Behind the inner door, the [Marine cabin](index.html#cabin)
+widens to 6 m across the pressure shell, with 3.62 m clear between the suit racks.
+The ladder bay narrows again beside the aft lift engines. These dimensions are
+reconstruction choices.
+
+The [airframe](index.html#airframe) carries two smaller guns on opposite corners and
+a remote 40 mm grenade launcher on the starboard bow, across the ramp from the port gun.
+The launcher is an added visual model with no firing controls.
+
 Two pilots sit side by side above the cabin. The [flight deck plan](views/skiff-flight-deck.jpg)
 shows 2.06 m between seat centers and 4.11 m between wall panels. Compare the
 [longitudinal section](views/skiff-section.jpg), [profile](views/skiff-profile.jpg)

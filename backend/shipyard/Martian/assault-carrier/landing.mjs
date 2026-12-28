@@ -1,11 +1,10 @@
 import * as T from 'three';
 import { SimplexNoise } from 'three/addons/math/SimplexNoise.js';
-import { landingRamp, landingStations } from './dropshipHull.mjs';
+import { landingRamp, landingStations, touchdownY as groundY } from './dropshipHull.mjs';
 import layout from './layout.json' with { type:'json' };
 
 export const hoverHeight = .55;
 const midpoint = layout.dropshipLengthM/2;
-const groundY = -4.94;
 const nozzleY = -3.61 + hoverHeight;
 
 // The same field supplies the broad haze, fine grit and turbulent downwash.
@@ -87,7 +86,7 @@ function basin(uniforms,random) {
       uniform vec4 stations[STATIONS];
       uniform float midpoint;
       uniform float hullRadius;
-      uniform float rampShade;
+      uniform vec2 rampShade;
       uniform float groundY;
       void main() {
         vec2 p = point.xz;
@@ -105,7 +104,7 @@ function basin(uniforms,random) {
         // Diffuse occlusion between the surface, belly, ramp and landing feet.
         vec2 hull = abs(p-vec2(0.,midpoint-.6)) / vec2(hullRadius,midpoint+.2);
         float shade = .43*(1.-smoothstep(.46,1.39,length(hull*hull)));
-        vec2 lip = (p-vec2(0.,rampShade)) / vec2(2.8,1.82);
+        vec2 lip = (p-vec2(0.,rampShade.x)) / vec2(2.8,rampShade.y);
         shade += .28*exp(-dot(lip,lip));
         float bounce = 0.;
         for (int i=0; i<STATIONS; i++) {
@@ -243,7 +242,7 @@ export function landingStage() {
     midpoint:{value:midpoint},
     hullRadius:{value:layout.dropshipWidthM/2-.45},
     // The low end of the ramp occludes more light than the hinge.
-    rampShade:{value:landingRamp.z+.7*landingRamp.run},
+    rampShade:{value:new T.Vector2(landingRamp.z+.7*landingRamp.run,.625*landingRamp.run)},
     stations:{value:landingStations.map(station => new T.Vector4(...station))},
   };
   stage.add(sky(uniforms),basin(uniforms,random),gravel(random));

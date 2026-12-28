@@ -724,6 +724,19 @@ test('the Chariot has one roof PDC and diagonally opposed heavy guns', () => {
   }
 });
 
+test('the short remote grenade launcher sits opposite the port gun within the 22 m envelope', () => {
+  for (const open of [false,true]) {
+    const craft = lander(open);
+    craft.updateMatrixWorld(true);
+    const mount = craft.getObjectByName('40 mm remote grenade launcher');
+    const box = bounds(mount);
+    assert.ok(box.min.x > 3.4 && box.max.x < 5.1 && box.min.z > 19 && box.max.z < 22);
+    assert.ok(box.max.y < bounds(craft.getObjectByName('Port remote gun')).max.y);
+    const [hit] = ray([4.28,8,19.82],[0,-1,0]).intersectObject(craft);
+    assert.equal(hit.object.parent.name,'Launcher cradle');
+  }
+});
+
 test('each dropship fits twelve Marines and four Goliaths below a side-by-side pilot pair', () => {
   const craft = lander();
   dropshipInterior(craft);
@@ -767,9 +780,12 @@ test('each dropship fits twelve Marines and four Goliaths below a side-by-side p
   for (const [i, box] of places.entries()) {
     assert.ok(!places.slice(0, i).some(other => other.intersectsBox(box)), 'separate seats and suits');
   }
-  const cabin = new Box3(new Vector3(-2.25, -2.58, 4.6), new Vector3(2.25, .03, 14.56));
+  const cabin = new Box3(new Vector3(-3, -2.58, 4.6), new Vector3(3, .03, 14.56));
   const cockpit = new Box3(new Vector3(-2.15, .25, 2.8), new Vector3(2.15, 2.65, 8.72));
   for (const g of [...seats, ...clamps]) assert.ok(cabin.containsBox(bounds(g)), g.name);
+  const racks = [...seats, ...clamps].map(bounds);
+  const inside = Math.min(...racks.map(b => Math.min(Math.abs(b.min.x),Math.abs(b.max.x))));
+  compare([2*inside], [3.615], 'aisle between fully loaded racks');
   for (const g of crew) assert.ok(cockpit.containsBox(bounds(g)), g.name);
   for (const x of [-.35, .35]) for (const y of [.3, 1.2, 2.1]) {
     const aisle = ray([x, y, 4.83], [0, 0, 1]);
@@ -792,6 +808,27 @@ test('deploying the landing gear and ramp clears the jets and opens the forward 
     const craft = lander(open);
     dropshipInterior(craft, open);
     craft.updateMatrixWorld(true);
+    const extension = craft.getObjectByName('Ramp extension');
+    assert.equal(Boolean(extension), open);
+    if (open) {
+      compare([run, drop, bounds(extension).min.y], [4.25, 2.23, -4.94], 'extended ramp on skid plane');
+      const [toe] = ray([0,-6,23.10],[0,1,0]).intersectObject(extension);
+      compare([toe.point.y], [-4.94], 'flat ramp toe');
+    }
+    // The wide aisle runs through both equipment banks, then steps in
+    // exactly at the inner door. Check the floor and roof across the step.
+    for (const side of [-1,1]) {
+      for (const h of [.08,1.25,2.24]) {
+        const [jamb] = ray([side*1.79,y+h,4.8],[0,0,1]).intersectObject(craft);
+        assert.equal(jamb.object.parent.name,'Pressure door');
+        assert.ok(Math.abs(jamb.point.z-14.75)<.26);
+        if (open) assert.equal(ray([side*1.45,y+h,4.8],[0,0,1]).intersectObject(craft).length,0);
+      }
+      for (const station of [5.4,10.9,14.49]) for (const sign of [-1,1]) {
+        const [surface] = ray([side*2.96,-1,station],[0,sign,0]).intersectObject(craft.getObjectByName('Chariot pressure hull'));
+        compare([surface.point.y], [sign>0 ? .03 : -2.58], 'continuous cabin shell');
+      }
+    }
     for (const side of [-1, 1]) for (const [jet, station, skid, footZ] of landingStations) {
       const below = (x,z) => ray([side*x,-6,z],[0,1,0]).intersectObject(craft)[0];
       compare([below(skid,footZ).point.y],[open?-4.94:-3.78],'skid at '+[side,footZ]);
@@ -871,17 +908,24 @@ test('the landing party fits the open airlock and plants all six boots on the ra
     assert.ok(box.min.x > -2 && box.max.x < 2, 'boot inside side rails');
     // A trailing boot can pivot on its toe. Check the lowest point in
     // ramp-normal coordinates, rather than using its vertical bounds.
-    let sole = Infinity;
+    let sole = Infinity, planted = false;
+    const ramp = craft.getObjectByName('Boarding ramp');
     const point = new Vector3();
     boot.traverse(mesh => {
       if (!mesh.isMesh) return;
       const vertices = mesh.geometry.attributes.position;
       for (let i = 0; i < vertices.count; i++) {
         point.fromBufferAttribute(vertices,i).applyMatrix4(mesh.matrixWorld);
-        sole = Math.min(sole,point.sub(hinge).dot(normal));
+        sole = Math.min(sole,point.clone().sub(hinge).dot(normal));
+        if (!planted) {
+          const probe = new Raycaster(point.addScaledVector(normal,.01),normal.clone().negate(),0,.02);
+          const [contact] = probe.intersectObject(ramp);
+          planted = !!contact && Math.abs(contact.distance-.01) < 1e-5;
+        }
       }
     });
     compare([sole], [tread], 'sole meets tread tops');
+    assert.ok(planted, 'boot contacts a physical tread');
   }
 });
 

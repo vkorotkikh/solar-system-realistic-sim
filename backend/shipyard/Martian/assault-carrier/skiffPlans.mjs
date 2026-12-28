@@ -30,7 +30,7 @@ try {
   });
   await page.addScriptTag({ content:script });
   assert.deepEqual(errors, []);
-  for (const name of ['flight-deck', 'section', 'beam', 'profile', 'turnaround']) {
+  for (const name of ['flight-deck', 'section', 'beam', 'profile', 'turnaround', 'marine-cabin']) {
     const { png, jpg } = await page.evaluate(sheet => {
       const drawing = skiff.draw(sheet);
       return { png:drawing.toDataURL('image/png'), jpg:drawing.toDataURL('image/jpeg', .98) };

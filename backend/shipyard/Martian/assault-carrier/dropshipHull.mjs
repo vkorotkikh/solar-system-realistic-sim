@@ -9,7 +9,12 @@ import { addSkiffPDC } from './skiffPDC.mjs';
 import layout from './layout.json' with { type: 'json' };
 
 const length = layout.dropshipLengthM;
-export const landingRamp = { y:-2.58, z:length-3.05, run:2.9, drop:2.23, tread:.024 };
+export const touchdownY = -4.94;
+// Inside faces in skiff coordinates. Only the lower Marine compartment
+// widens. Both ends step back in for the ladder bay and docking collar.
+export const marineCell = { halfWidth:3, aft:4.6, forward:14.56, floor:-2.58, roof:.03 };
+
+export const landingRamp = { y:marineCell.floor, z:length-3.05, run:4.25, drop:2.23, tread:.024 };
 const sides = [-1,1];
 export const rampLatch = { y:.03, z:length-1.43 };
 
@@ -56,10 +61,17 @@ function stern(g) {
   }
 }
 
-function cabin(g) {
-  stern(g);
+function cabin(parent) {
+  stern(parent);
+  const g = new Group();
+  g.name = 'Chariot pressure hull';
+  parent.add(g);
   block(g,'steel',0,-1.415,3.2,5.84,3.33,.8);
-  block(g,'steel',0,-2.83,(3.6+landingRamp.z)/2,5.8,.5,landingRamp.z-3.6);
+  const {halfWidth, aft, forward, floor, roof} = marineCell;
+  const outer = halfWidth + .32;
+  for (const [from,to,edge] of [[3.6,aft,2.9],[aft,forward,outer],[forward,landingRamp.z,2.9]]) {
+    block(g,'steel',0,floor-.25,(from+to)/2,2*edge,.5,to-from);
+  }
   // The cabin module adds a short interdeck slab with the ladder aperture
   // between Z 3.6 and 8.72. The rest of the roof steps down above the ramp.
   profile(g,'slate',0,5.8,[
@@ -70,9 +82,18 @@ function cabin(g) {
     block(g,'plate',s*2.54,1.45,5.76,.78,2.4,5.92);
     const hinge = [landingRamp.z,landingRamp.y];
     const latch = [rampLatch.z,rampLatch.y];
-    profile(g,'plate',s*2.59,.68,[
-      [3.6,-2.58],[3.6,.25],[8.72,.25],[8.72,.03],latch,hinge,
-    ]);
+    // The ladder bay keeps the original width beside the aft lift engines.
+    block(g,'plate',s*2.59,(floor+.25)/2,(3.6+aft)/2,.68,.25-floor,aft-3.6);
+    profile(g,'plate',s*2.59,.68,[[forward,floor],[forward,roof],latch,hinge]);
+    block(g,'plate',s*(halfWidth+.16),(floor+roof)/2,(aft+forward)/2,.32,roof-floor,forward-aft);
+    // Return each wall to its narrower neighbor and extend the roof on
+    // either side of the cockpit slab, leaving its ladder hatch intact.
+    for (const z of [aft-.07,forward+.07]) {
+      block(g,'steel',s*(2.25+outer)/2,(floor+roof)/2,z,outer-2.25,roof-floor,.14);
+    }
+    for (const [from,to,edge] of [[aft,8.72,2.15],[8.72,forward,2.9]]) {
+      block(g,'slate',s*(edge+outer)/2,(roof+.25)/2,(from+to)/2,outer-edge,.25-roof,to-from);
+    }
     profile(g,'slate',s*2.46,.42,[
       hinge,latch,[21.08,.03],[21.08,-.26],[19.42,-2.72],[landingRamp.z,-2.72],
     ]);
@@ -101,17 +122,18 @@ function cabin(g) {
   }
 }
 
-// In landing configuration the outer ramp leaf slides past the hinge leaf.
-// In flight it retracts and the whole assembly seals the sloping end face.
+// The hinge leaf always spans the same distance from sill to latch. Only the
+// narrower sliding leaf projects beyond it when the ramp is on its stops.
 function ramp(g, open) {
   const panel = new Group();
+  panel.name = 'Boarding ramp';
   g.add(panel);
   const { y, z, tread } = landingRamp;
   const reach = open ? landingRamp.run : rampLatch.z - z;
   const drop = open ? landingRamp.drop : y - rampLatch.y;
   panel.position.set(0,y,z);
   panel.rotation.x = Math.atan2(drop,reach);
-  const run = Math.hypot(drop,reach);
+  const run = Math.hypot(rampLatch.y-y,rampLatch.z-z);
   block(panel,'steel',0,-.08,run/2,4.5,.16,run);
   block(panel,'black',0,-.171,run/2,4.11,.05,run-.45);
   for (const s of sides) {
@@ -122,6 +144,34 @@ function ramp(g, open) {
     drum(g,'steel',s*1.9,-2.68,z-.02,.23,.65,12).rotateY(Math.PI/2);
   }
   for (let i=0;i<14;i++) block(panel,'slate',0,tread/2,.15+i*(run-.3)/13,4.05,tread,.093);
+  if (!open) return;
+
+  const leaf = new Group();
+  leaf.name = 'Ramp extension';
+  leaf.position.z = run;
+  panel.add(leaf);
+  const span = Math.hypot(drop,reach)-run;
+  // The toe has a level bearing face at the same height as the skid soles.
+  const depth = (y-drop-touchdownY)/Math.cos(panel.rotation.x);
+  const flat = .1, base = depth+flat*drop/reach;
+  profile(leaf,'steel',0,4.19,[
+    [0,0],[span,0],[span,-depth],[span-flat,-base],[0,-base],
+  ]);
+  block(leaf,'black',0,.003,.021,4,.006,.042);
+  block(leaf,'edge',0,.005,.068,4,.01,.052);
+  for (let i=1;i<=7;i++) block(leaf,'slate',0,tread/2,i*span/8,3.88,tread,.093);
+  for (const s of sides) {
+    // Overlapping side runners and stop collars carry the outer leaf.
+    block(leaf,'black',s*2.108,-.133,-.17,.238,.178,.49);
+    block(leaf,'edge',s*2.108,-.063,.016,.24,.207,.104);
+    block(leaf,'plate',s*2.024,.035,span/2,.134,.134,span);
+    block(leaf,'oxide',s*2.024,.108,.16,.118,.012,.16);
+    for (const pos of [.35,span-.22]) {
+      block(leaf,'black',s*2.024,.106,pos,.093,.013,.162);
+      block(leaf,'lamp',s*2.024,.115,pos,.058,.012,.114);
+    }
+    block(leaf,'oxide',s*.982,.006,span-.078,1.92,.012,.084);
+  }
 }
 
 function thruster(g, side) {
