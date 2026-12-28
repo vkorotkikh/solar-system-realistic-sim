@@ -1,7 +1,7 @@
 ---
 title: Pavonis hull revision
 date: 2026-12-28
-target: aa002b9
+target: 571988c
 status: final
 ---
 
@@ -51,9 +51,9 @@ As in the first pair, the stern and aft hull are drawn larger in the after pictu
 
 | Before | After |
 | --- | --- |
-| ![Port profiles of Pavonis at 455 m and Hyperion at 563 m on one scale, with cannons along the wing of Pavonis](2026-12-28-pr-186-pavonis-hull-revision-evidence/before-comparison.jpg) | ![The same two profiles, with the new Pavonis hull and one small turret above it and one below](2026-12-28-pr-186-pavonis-hull-revision-evidence/after-comparison.jpg) |
+| ![Port profiles of Pavonis at 455 m and Hyperion at 563 m on one scale, with cannons along the wing of Pavonis](2026-12-28-pr-186-pavonis-hull-revision-evidence/before-comparison.jpg) | ![The same two profiles, with the new Pavonis hull and today's Hyperion, whose engine covers are rounded and sealed](2026-12-28-pr-186-pavonis-hull-revision-evidence/after-comparison.jpg) |
 
-The upper half of the after picture is new. Hyperion, the scale and the lettering are carried over from the earlier picture. Both ships keep their lengths.
+Both ships in the after picture are drawn fresh at one scale, and both keep their lengths. Hyperion comes from the model on `main` at commit `4f7cbd5f`, with the sealed engine covers merged on December 27. The branch under this PR still holds an older Hyperion model. The ruler and lettering are carried over from the earlier picture.
 
 ## Turret
 
@@ -65,7 +65,7 @@ The turret above the hull carries one gun, with its ammunition bay in the housin
 
 The before pictures are the repository's own captures from the offline viewer at commit `9b6e53a`. The bars and buttons in them belong to the viewer. The earlier comparison came from `compare.mjs` instead.
 
-The after pictures are ray traced from the ship's model, using the offline viewer's camera positions. They are not screenshots. In the comparison, only the upper half is new. All the pictures are byte copies of the files in the repository, with their hashes in [SHA256SUMS](2026-12-28-pr-186-pavonis-hull-revision-evidence/SHA256SUMS).
+The after pictures are ray traced from the ship's model, using the offline viewer's camera positions. They are not screenshots. In the comparison, both ships are drawn this way. All the pictures are byte copies of the files in the repository, with their hashes in [SHA256SUMS](2026-12-28-pr-186-pavonis-hull-revision-evidence/SHA256SUMS).
 
 This change builds on PR 185, which holds the shared hull modules. It leaves Acheron's model file as it was.
 
@@ -83,5 +83,5 @@ No flight figure changed. The simulated dry mass of 142,519 t is roughly 20,000 
 ## Not checked
 
 - The live 3D viewer was not opened in a real browser with this hull.
-- `previews.mjs`, `profiles.mjs` and `compare.mjs` were not run.
+- `previews.mjs`, `profiles.mjs` and `compare.mjs` were not run. On this branch, `compare.mjs` would draw the older Hyperion.
 - `views/fleet.jpg` and `views/flight.jpg` still show the earlier hulls.
