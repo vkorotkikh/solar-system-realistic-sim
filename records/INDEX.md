@@ -9,6 +9,7 @@ status: final
 
 One line per record, newest first. Format: `- YYYY-MM-DD · kind · [title](path) · target <sha>`.
 
+- 2026-12-28 · reviews · [Starship tab screenshots for PR 188](reviews/2026-12-28-pr-188-starship-tab.md) · target 724b27d
 - 2026-12-28 · audits · [Ship inventory and working state](audits/2026-12-28-ship-inventory.md) · target 79909c8
 - 2026-12-17 · audits · [Solar surface and eruption review](audits/2026-12-17-sun-model-cf6935d.md) · target cf6935d
 
