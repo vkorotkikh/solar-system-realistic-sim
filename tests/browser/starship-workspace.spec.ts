@@ -332,11 +332,59 @@ for (const [query, model] of [['earthWorkspace=off', 'wgs84'], ['earthModel=lega
   });
 }
 
+test('Scirocco gallery links open the requested station and dropship bays in the workspace', async ({ page }) => {
+  test.setTimeout(360_000); // Two WebGL launches and the lazy interior on software renderers.
+  const { flight, tab, gallery, expectView, errors } = await open(page, '#ships');
+  await tab('starship').click();
+  await expectView('starship');
+  const entry = await page.evaluate(() => history.state.workspaceEntry);
+  const entries = await visits(page);
+  const frame = gallery.frameLocator('iframe');
+  async function selectPhoto(name: RegExp) {
+    await gallery.getByRole('button', { name: 'Look inside Scirocco' }).click();
+    await expect(gallery.locator('.shipyard-cover')).toHaveAttribute('data-state', 'ready', { timeout: 40_000 });
+    await frame.getByRole('link', { name: 'Gallery' }).click();
+    await expect(gallery.getByRole('link', { name: /Open Scirocco/ })).toHaveAttribute('href', /gallery\.html$/);
+    await frame.getByRole('button', { name }).click();
+    await frame.getByRole('link', { name: 'Fly', exact: true }).click();
+    await expect(flight('strip')).toBeVisible({ timeout: 60_000 });
+    await expect(flight('callsign')).toHaveText('SCIROCCO');
+  }
+
+  await selectPhoto(/Drive and propellant projectors/);
+  await expect(page.locator('#aboard-deck')).toHaveValue('20', { timeout: 100_000 });
+  await expect(page.locator('#aboard-stations [aria-pressed=true]')).toHaveText('Projectors');
+  await page.locator('#aboard-close').click();
+  await flight('end').click();
+  await selectPhoto(/Dropship departure/);
+  await expect(flight('carrier-bay')).toHaveAttribute('aria-pressed', 'true');
+  await expect(flight('drop-launch')).toBeVisible();
+  expect(await visits(page)).toBe(entries);
+  expect(await page.evaluate(() => history.state.workspaceEntry)).toBe(entry);
+  await expect(page).toHaveURL(url => url.hash === '#ships' && url.searchParams.get('flight') === 'scirocco'
+    && !['view', 'aboard', 'deck', 'station'].some(key => url.searchParams.has(key)));
+  expect(errors).toEqual([]);
+});
+
+test('a station from another deck cannot start a flight or leave a replayable URL', async ({ page }) => {
+  const { gallery, expectView, errors } = await open(page, '&flight=scirocco&aboard=walk&deck=20&station=helm#ships');
+  await expectView('starship');
+  await expect(gallery.locator('.shipyard-roster .shipyard-note.is-error')).toBeVisible();
+  await expect(page).toHaveURL(url => url.hash === '#ships' && url.searchParams.get('renderScale') === '0.5'
+    && !['flight', 'aboard', 'deck', 'station'].some(key => url.searchParams.has(key)));
+  expect(errors).toEqual([]);
+});
+
 test('a flight link opens the ship over any tab it names, without a history entry', async ({ page }) => {
-  const { flight, tab, expectView, errors } = await open(page, '&tab=earth&flight=pavonis&view=map');
+  await page.addInitScript(() => history.replaceState({ workspaceEntry: 37, keep: true }, ''));
+  const { flight, tab, expectView, errors } = await open(page, '&tab=earth&flight=ascraeus&view=map#route');
   await expect(page.locator('#space-canvas')).toHaveAttribute('data-workspace', 'starship');
-  await expect(page).toHaveURL(({ searchParams }) => searchParams.get('tab') === 'starship' && searchParams.get('flight') === 'pavonis');
   await expect(flight('map-key')).toBeVisible({ timeout: 40_000 });
+  await expect(flight('callsign')).toHaveText('ACHERON');
+  await expect(page).toHaveURL(({ searchParams, hash }) => searchParams.get('tab') === 'starship'
+    && searchParams.get('flight') === 'acheron' && !searchParams.has('view')
+    && searchParams.get('renderScale') === '0.5' && hash === '#route');
+  expect(await page.evaluate(() => history.state)).toMatchObject({ workspaceEntry: 37, keep: true });
   const entries = await visits(page);
   await tab('solar').click();
   expect(await visits(page)).toBe(entries + 1);
@@ -344,6 +392,16 @@ test('a flight link opens the ship over any tab it names, without a history entr
   await page.goBack();
   await expect(flight('map')).toHaveAttribute('aria-pressed', 'true');
   await expect(flight('strip')).toBeVisible();
+  // End on a later entry. The original flight URL must now open the empty gallery.
+  await page.goForward();
+  await expectView('solar', true);
+  await tab('starship').click();
+  await flight('end').click();
+  await page.goBack();
+  await expectView('solar');
+  await page.goBack();
+  await expectView('starship');
+  await expect(flight('launch-ascraeus')).toBeEnabled();
   expect(errors).toEqual([]);
 });
 

@@ -1773,7 +1773,7 @@ flight = ownDisposable(createFlightController({
 }));
 shipyard = createShipyard({
   shell: dom.viewportShell, backendOrigin: runtimeUiConfig.backendOrigin, signal: startup.signal,
-  fly: ship => flight?.launch(ship),
+  fly: intent => flight?.launch(intent),
 });
 
 // ── Mission Planner ──────────────────────────────────────────────────────────
