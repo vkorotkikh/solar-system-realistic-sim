@@ -2,10 +2,11 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { buildSync } from 'esbuild';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
-import { makeScirocco } from './model.mjs';
+import './extractPDC.mjs';
 import './physics.mjs';
 
 const file = name => new URL(name, import.meta.url);
+const { makeScirocco } = await import('./model.mjs');
 const hull = makeScirocco();
 hull.rotation.x = -Math.PI/2;
 // The Three.js binary writer expects a browser FileReader for Blob data.

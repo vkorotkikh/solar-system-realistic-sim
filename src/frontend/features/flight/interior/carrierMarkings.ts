@@ -3,6 +3,7 @@ import {
 } from 'three';
 import type { CarrierDeck } from './carrierDeck';
 import layout from '../../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
+import { flightOrigin } from '../../../../../backend/shipyard/Martian/assault-carrier/operations.mjs';
 
 // Full-complement design loads. NASA's baseline human activity model gives
 // daily gas exchange, not cabin concentrations or measured tank draw.
@@ -61,8 +62,8 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
     p.fillStyle = accent;
     for (let i=0;i<3;i++) p.fillRect(968+i*19,height*.18,10,height*.64);
   }
-  function processPanel(s:number,line:string) {
-    const p = face(s*4.14,6.102,135.613,2.38,.813,0);
+  function processPanel(s:number,line:string,z:number) {
+    const p = face(s*4.14,6.102,z+1.613,2.38,.813,0);
     p.fillStyle = '#163b40';
     p.fillRect(0,0,1024,67);
     p.fillStyle = '#acf2d9';
@@ -97,14 +98,10 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
     for (const s of [-1,1]) {
       const line = s>0 ? 'A' : 'B';
       const bank = s>0 ? '01' : '02';
+      if (s>0 && (deck.id==='D13' || deck.id==='D17')) {
+        label('CHARIOT    /    TRANSFER', deck.id==='D13'?'02':'01',0,-14.19,deck.z+deck.height/2+1.16,2.73,.37,back);
+      }
       switch (deck.id) {
-        case 'D01':
-          label(s>0?'NAVIGATOR':'PILOT',s>0?'02':'01',s*2.48,10.215,167.275,2.2,.22,0,teal);
-          if (s>0) {
-            label('FLIGHT DIRECTOR','03',0,6.465,167.275,2.2,.22,0,teal);
-            label('FLIGHT DECK','D01',0,13.25,170.36,4.2,.39);
-          }
-          break;
         case 'D20':
           label('CATWALK',s>0?'STB':'PRT',s*6.62,6.075,88.84,1.87,.304,-s*Math.PI/2);
           label('CONTROL','D20',s*7.26,6.075,88.84,1.87,.304,s*Math.PI/2,teal);
@@ -116,25 +113,25 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
           }
           break;
         case 'D06':
-          label('GALLEY     /     MESS   •   3   SITTINGS',bank,s*9.4,-9.975,144.7,11.44,.36,back);
+          label('GALLEY     /     MESS   •   3   SITTINGS',bank,s*9.4,-9.975,deck.z+2.7,11.44,.36,back);
           break;
         case 'D07':
           if (s>0) for (let i=0; i<4; i++) {
-            label('ISOLATION','0'+(i+1),4.65+i*3.3,9.702,140.703,2.6,.281,0,teal);
+            label('ISOLATION','0'+(i+1),4.65+i*3.3,9.702,deck.z+2.703,2.6,.281,0,teal);
           }
-          label('IMAGING',bank,s*6.35,-12.98,141.28,3.3,.37,back,teal);
-          label('TRAUMA',bank,s*13.55,-12.98,141.28,3.3,.37,back,teal);
-          label('TRIAGE',bank,s*5.73,-3.067,141.15,3,.26,back,teal);
-          label('PATHOLOGY',bank,s*15.66,-3.067,141.15,3,.26,back,teal);
+          label('IMAGING',bank,s*6.35,-12.98,deck.z+3.28,3.3,.37,back,teal);
+          label('TRAUMA',bank,s*13.55,-12.98,deck.z+3.28,3.3,.37,back,teal);
+          label('TRIAGE',bank,s*5.73,-3.067,deck.z+3.15,3,.26,back,teal);
+          label('PATHOLOGY',bank,s*15.66,-3.067,deck.z+3.15,3,.26,back,teal);
           break;
         case 'D08':
-          label('AIR RETURN',line+'1',s*4.28,9.105,137.04,3.47,.26,0,teal);
-          label('CO₂   SCRUBBERS',line+'2',s*8.68,9.105,137.04,4.28,.26,0,teal);
-          label('TRACE FILTERS',line+'3',s*13.48,9.105,137.04,4.28,.26,0,teal);
-          label('DISTILLATION',line+'4',s*4.28,-9.105,137.04,3.47,.26,back,'#f6ae4d');
-          label('WATER RECOVERY',line+'5',s*8.68,-9.105,137.04,4.28,.26,back,blue);
-          label('O₂   ELECTROLYSIS',line+'6',s*13.48,-9.105,137.04,4.28,.26,back,blue);
-          processPanel(s,line);
+          label('AIR RETURN',line+'1',s*4.28,9.105,deck.z+3.04,3.47,.26,0,teal);
+          label('CO₂   SCRUBBERS',line+'2',s*8.68,9.105,deck.z+3.04,4.28,.26,0,teal);
+          label('TRACE FILTERS',line+'3',s*13.48,9.105,deck.z+3.04,4.28,.26,0,teal);
+          label('DISTILLATION',line+'4',s*4.28,-9.105,deck.z+3.04,3.47,.26,back,'#f6ae4d');
+          label('WATER RECOVERY',line+'5',s*8.68,-9.105,deck.z+3.04,4.28,.26,back,blue);
+          label('O₂   ELECTROLYSIS',line+'6',s*13.48,-9.105,deck.z+3.04,4.28,.26,back,blue);
+          processPanel(s,line,deck.z);
           break;
         case 'D11':
         case 'D12':
@@ -145,13 +142,26 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
           for (const f of [-1,1]) {
             const zone = f>0 ? line : s>0 ? 'D' : 'C';
             const angle = f>0 ? 0 : back;
-            const kind = recon ? (f>0 ? 'RECON' : 'RESERVE') : 'BUNKS';
+            const reserve = deck.id === 'D13' && f<0;
+            const kind = reserve ? 'RESERVE' : recon ? 'RECON' : 'BUNKS';
             for (let i=0;i<3;i++) {
               label(kind+'  '+number(4*i+1)+'–'+number(4*i+4),zone,s*(4.445+i*4.66),f*9.685,deck.z+2.8,1.83,.261,angle);
             }
             if (recon) for (let i=0;i<6;i++) {
               label('GOLIATH / RECON',number(i+(f>0?1:7)),5.55+i*1.77,5.95+f*1.23,deck.z+2.92,1.36,.2,angle,teal);
             }
+          }
+          break;
+        }
+        case 'D09': {
+          label('MARINE PREP   /   '+(s>0?'01–06':'07–12'),line,s*4.85,-5.59,deck.z+3.12,3.69,.35,back);
+          for (const i of [0,1]) label('GOLIATH   /   PREP','0'+(i+(s>0?1:3)),s*(3.34+1.8*i),-12.575,deck.z+2.95,1.54,.22,back,teal);
+          const {x,y,z} = flightOrigin;
+          label(s>0?'NAVIGATOR':'PILOT',s>0?'02':'01',x+s*2.48,y+10.215,z+2.275,2.2,.22,0,teal);
+          if (s>0) {
+            label('FLIGHT DIRECTOR','03',x,y+6.465,z+2.275,2.2,.22,0,teal);
+            label('FLIGHT CONTROL',deck.id,x,y+13.25,z+5.36,4.2,.39);
+            label('CHARIOT    /    TRANSFER','03',0,-14.19,deck.z+deck.height/2+1.16,2.73,.37,back);
           }
           break;
         }

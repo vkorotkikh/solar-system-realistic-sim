@@ -1,7 +1,10 @@
 import {
-  CanvasTexture, CircleGeometry, Group, InstancedMesh, Matrix4, MeshBasicMaterial,
+  CanvasTexture, Group, InstancedMesh, Matrix4, MeshBasicMaterial,
   PlaneGeometry, SRGBColorSpace, Vector3,
 } from 'three';
+import { capsuleScreens } from '../../../../../backend/shipyard/Martian/assault-carrier/capsuleConsoles.mjs';
+import { commandDeck } from '../../../../../backend/shipyard/Martian/assault-carrier/deckTour.mjs';
+import { flightOrigin } from '../../../../../backend/shipyard/Martian/assault-carrier/operations.mjs';
 import type { MarsFlight } from '../marsFlight';
 
 type Pen = CanvasRenderingContext2D;
@@ -28,9 +31,35 @@ export function ring(p: Pen, r: number, ink: string, width = 2) {
   p.stroke();
 }
 
-// Both plots keep the simulation's XY axes. The CIC is always Mars-centred,
-// while D01 follows the selected body and its matching relative trail.
-function chart(p: Pen, f: MarsFlight, pilot: MarsFlight['pilot'] = null) {
+// Project the current Mars two-body ellipse into the display plane. Hide
+// open or surface-crossing orbits. The solid track is actual flight history.
+function coastEllipse(p: Pen, f: MarsFlight, scale: number) {
+  const mu = f.navBody('Mars')?.mu;
+  if (!mu || f.impact) return;
+  const h = f.position.clone().cross(f.velocity);
+  const e = f.velocity.clone().cross(h).divideScalar(mu).sub(f.position.clone().normalize());
+  const eccentricity = e.length();
+  const parameter = h.lengthSq()/mu;
+  if (eccentricity >= 1 || parameter/(1+eccentricity) < f.marsRadius) return;
+  const major = eccentricity > 1e-8 ? e.normalize() : f.position.clone().normalize();
+  const minor = h.cross(major).normalize();
+  p.beginPath();
+  for (let i=0; i<=180; i++) {
+    const a = i*tau/180, x = Math.cos(a), y = Math.sin(a);
+    const r = parameter*scale/(1+eccentricity*x);
+    p.lineTo(r*(x*major.x+y*minor.x),-r*(x*major.y+y*minor.y));
+  }
+  p.setLineDash([11,6]);
+  p.strokeStyle = amber;
+  p.lineWidth = 3;
+  p.stroke();
+  p.setLineDash([]);
+}
+
+// The command plot always uses Mars coordinates. Flight stations follow
+// the pilot's selected body and matching relative trail.
+function chart(p: Pen, f: MarsFlight, frame: 'command' | 'flight') {
+  const pilot = frame === 'flight' ? f.pilot : null;
   const body = pilot?.target;
   const position = body ? f.position.clone().sub(body.centre) : f.position;
   const velocity = body ? f.velocity.clone().sub(body.velocity) : f.velocity;
@@ -69,13 +98,16 @@ function chart(p: Pen, f: MarsFlight, pilot: MarsFlight['pilot'] = null) {
   p.textAlign = 'center';
   label(p,body?.name.toUpperCase() ?? 'MARS',0,radius < 72 ? -radius-12 : 9,25,amber);
   const x = position.x*scale, y = -position.y*scale;
-  // The dashed circle marks projected range, not a predicted trajectory.
-  p.setLineDash([9,7]);
-  ring(p,Math.hypot(x,y),dim);
-  p.setLineDash([]);
   p.beginPath();
   p.arc(0,0,303,0,tau);
   p.clip();
+  if (frame === 'command') coastEllipse(p,f,scale);
+  else {
+    // The pilot's dashed circle marks projected range.
+    p.setLineDash([9,7]);
+    ring(p,Math.hypot(x,y),dim);
+    p.setLineDash([]);
+  }
   p.beginPath();
   for (const point of pilot?.trail ?? f.trail) p.lineTo(point.x*scale,-point.y*scale);
   p.lineTo(x,y);
@@ -125,18 +157,18 @@ function reading(p: Pen, x: number, y: number, name: string, value: string, ink 
 }
 
 function navigation(p: Pen, f: MarsFlight, plot: HTMLCanvasElement) {
-  panel(p,'01   FLIGHT DYNAMICS',ice);
+  panel(p,'01   OPERATIONS',ice);
   p.drawImage(plot,408,8,384,384);
   reading(p,22,100,'MARS ALTITUDE',(f.altitude/1000).toFixed(1)+' km');
   reading(p,22,199,'RELATIVE SPEED',(f.velocity.length()/1000).toFixed(3)+' km/s',ice);
-  reading(p,22,298,'ATTITUDE MODE',f.heading.toUpperCase(),amber);
+  reading(p,22,298,'ATTITUDE MODE',guidanceMode(f),amber);
   reading(p,850,100,'AXIAL LOAD',f.axialG.toFixed(3)+' g');
   reading(p,850,199,'AVAILABLE ΔV',(f.remainingDv/1000).toFixed(1)+' km/s');
   reading(p,850,298,'MISSION TIME','+'+Math.floor(f.elapsed)+' s',ice);
   label(p,'MARS    XY',1055,384,20,dim);
 }
 
-function systems(p: Pen, f: MarsFlight) {
+function driveControl(p: Pen, f: MarsFlight) {
   panel(p,'02   DRIVE CONTROL',amber);
   reading(p,22,100,'NOZZLE THRUST',(f.nozzleThrust/1e6).toFixed(2)+' MN');
   reading(p,22,199,'MASS FLOW',f.propellantFlow.toFixed(1)+' kg/s',amber);
@@ -168,7 +200,7 @@ function landing(p: Pen, f: MarsFlight) {
   panel(p,'03   DROP CONTROL',red);
   f.dropships.forEach((ship,i) => {
     const x = 20+400*i;
-    const status = ship?.impact ? 'IMPACT' : ship?.powered ? 'EGRESS' : ship ? 'AWAY' : 'DOCKED';
+    const status = ship?.impact ? 'IMPACT' : f.departingDrop === i ? 'EGRESS' : ship ? 'AWAY' : 'DOCKED';
     const color = ship?.impact ? red : ship ? amber : ice;
     bar(p,x,93,355,246,'#112939');
     bar(p,x,93,355,8,color);
@@ -176,6 +208,63 @@ function landing(p: Pen, f: MarsFlight) {
     label(p,status,x+20,231,57,color);
     const range = ship ? ship.position.distanceTo(f.position) : 0;
     label(p,'RANGE  '+(range/1000).toFixed(3)+' km',x+20,302,25,white,315);
+  });
+}
+
+function steeringBanks(p: Pen, f: MarsFlight) {
+  const jets = f.steering;
+  panel(p,'04   STEERING JETS',mint);
+  reading(p,22,100,'BANK FORCE SUM',(jets.forceN/1e3).toFixed(1)+' kN',mint);
+  reading(p,22,199,'TANK DRAW',(jets.tankKgS*1e3).toFixed(3)+' g/s');
+  reading(p,22,298,'JET POWER',(jets.powerW/1e12).toFixed(3)+' TW',amber);
+  reading(p,850,100,'ROTATION',(degrees*f.attitude.omega.length()).toFixed(3)+'°/s');
+  reading(p,850,199,'TURN ERROR',(degrees*f.turnRemaining).toFixed(2)+'°',ice);
+  reading(p,850,298,'CO₂ EXPENDED',f.rcsPropellant.toFixed(3)+' kg');
+  // Resolve angular velocity onto the hull axes for the signed rate bars.
+  const rates = f.attitude.omega.clone().applyQuaternion(f.attitude.orientation.clone().invert());
+  const limit = Math.max(.1,degrees*rates.length());
+  label(p,'BODY AXES   ±'+limit.toFixed(2)+'°/s',445,48,24,dim);
+  rates.toArray().forEach((rate,i) => {
+    const y = 115+99*i;
+    label(p,['X','Y','Z'][i],400,y+9,26,white);
+    bar(p,428,y-15,344,30,grid);
+    bar(p,600,y-15,170*degrees*rate/limit,30,mint);
+    for (let j=-8; j<=8; j++) bar(p,599+21*j,y-21,2,j ? 9 : 42,j ? dim : white);
+  });
+}
+
+function commandTable(p: Pen, f: MarsFlight, radar: HTMLCanvasElement) {
+  const w = p.canvas.width, h = p.canvas.height;
+  bar(p,0,0,w,h,dark);
+  const heading = guidanceMode(f), fraction = f.propellant/f.vehicle.propellantKg;
+  for (const x of [0,w-494]) {
+    bar(p,x,0,494,h,'#0b1f2e');
+    bar(p,x,0,494,66,x ? ice : '#d14939');
+    for (let j=0; j<14; j++) bar(p,x+12,86+j*44,470,1,grid);
+    for (let j=0; j<4; j++) bar(p,x+438+12*j,9,6,48,dark);
+  }
+  label(p,commandDeck.id+'   /   COMMAND',26,46,34);
+  label(p,'MCRN   SCIROCCO',w-468,46,34,dark);
+  p.drawImage(radar,(w-h)/2,0,h,h);
+  reading(p,26,120,'MARS ALTITUDE',distance(f.altitude),ice);
+  reading(p,26,230,'MARS RELATIVE SPEED',speed(f.velocity.length()));
+  reading(p,26,340,'MISSION ELAPSED','+'+Math.floor(f.elapsed)+' s');
+  label(p,'MARS   /   XY PROJECTION',26,476,26);
+  for (let i=0; i<5; i++) bar(p,26+16*i,527,10,4,amber);
+  label(p,'BOUND COAST ORBIT',130,537,23,amber);
+  bar(p,26,589,74,5,ice);
+  label(p,'FLOWN TRACK',130,599,23,ice);
+  const x = w-468;
+  reading(p,x,120,'STEERING',heading,amber);
+  reading(p,x,230,'AXIAL LOAD',f.axialG.toFixed(3)+' g');
+  reading(p,x,340,'CO₂ INVENTORY',(fraction*100).toFixed(2)+'%',ice);
+  for (let i=0; i<40; i++) bar(p,x+11*i,414,8,22,i<Math.round(40*fraction) ? ice : grid);
+  label(p,'CHARIOT   /   BAY STATE',x,495,26);
+  f.dropships.forEach((ship,i) => {
+    const left = x+i*151;
+    bar(p,left,529,135,86,ship?.impact ? red : ship ? amber : ice);
+    label(p,'0'+(i+1),left+10,561,22,dark);
+    label(p,ship?.impact ? 'IMPACT' : ship ? 'AWAY' : 'DOCKED',left+10,599,28,dark);
   });
 }
 
@@ -189,16 +278,18 @@ export function display(width: number, height: number) {
   return { pen:canvas.getContext('2d')!, material:new MeshBasicMaterial({map}), map };
 }
 
+type Glass = { x:number; y:number; z:number; tilt?:number; yaw?:number };
+
 function instrumentMounts() {
   const screens = new Group();
   const meshes: InstancedMesh[] = [];
   const displays = new Set<ReturnType<typeof display>>();
-  function mount(points: Vector3[], geometry: PlaneGeometry | CircleGeometry,
+  function mount(points: Glass[], geometry: PlaneGeometry,
     instrument: ReturnType<typeof display>, horizontal = false) {
     const mesh = new InstancedMesh(geometry,instrument.material,points.length);
-    points.forEach(({x,y,z},i) => {
-      const transform = new Matrix4().makeRotationX(horizontal ? 0 : Math.PI/2);
-      if (y<0) transform.premultiply(new Matrix4().makeRotationZ(Math.PI));
+    points.forEach(({x,y,z,tilt,yaw},i) => {
+      const transform = new Matrix4().makeRotationX(tilt ?? (horizontal ? 0 : Math.PI/2));
+      if (yaw) transform.premultiply(new Matrix4().makeRotationZ(yaw));
       mesh.setMatrixAt(i,transform.setPosition(x,y,z));
     });
     meshes.push(mesh);
@@ -218,39 +309,56 @@ function instrumentMounts() {
   return {screens,mount,displays,dispose};
 }
 
-export function bridgeDisplays(positions: Vector3[], flight: MarsFlight) {
+export function bridgeDisplays(flight: MarsFlight) {
   const {screens,mount,displays,dispose} = instrumentMounts();
-  const plot = display(768,768), nav = display(1200,400), drive = display(1200,400), bay = display(1200,400);
-  const pair = (y: number,z: number) => [-1,1].map(side => new Vector3(0,side*y,z));
-  mount(pair(7.75,159.196),new CircleGeometry(1.69,96),plot,true);
-  mount(pair(13.83,159.87),new PlaneGeometry(4.6,1.54),nav);
-  mount(pair(13.83,163.22),new PlaneGeometry(4.6,1.54),drive);
-  const glass = positions.map(({x,y,z}) => new Vector3(x,y-Math.sign(y)*.058,z));
-  // The watch stations are wider than the 3:1 gallery screens. Extend
-  // the dark margins with clamp-to-edge so the charts remain circular.
-  [nav,drive].forEach((instrument,i) => {
-    const face = new PlaneGeometry(3.13,.88);
-    const uv = face.getAttribute('uv');
-    const aspect = 3.13/(.88*3);
-    for (let k=0; k<uv.count; k++) uv.setX(k,.5 + aspect*(uv.getX(k)-.5));
-    mount(glass.filter((_,j) => j%2 === i),face,instrument);
-  });
-  const desks = positions.map(({x,y}) => new Vector3(x,y-Math.sign(y)*.45,159.045));
-  mount(desks,new PlaneGeometry(1.47,.49),bay,true);
+  screens.position.z = commandDeck.z;
 
-  // Share the four textures across all stations and cap uploads at instrument rate.
+  // Read the surface transforms from the consoles. A shared annunciator
+  // repeats the command and actual thrust at all six watch positions.
+  function glass(role: string, width = 1200, height = 400) {
+    const faces = capsuleScreens.filter(face => role === 'touch'
+      ? face.kind === 'touch' : face.kind !== 'touch' && face.role === role);
+    const instrument = display(width,height);
+    mount(faces,new PlaneGeometry(faces[0].width,faces[0].height),instrument);
+    return instrument.pen;
+  }
+  const table = glass('plot',1744,672), strip = glass('touch',720,240);
+  const ops = glass('ops'), drive = glass('drive'), bay = glass('bay'), jets = glass('systems');
+  const helm = glass('helm',1280,426), nav = glass('nav',1280,426);
+  for (const station of [helm,nav]) {
+    bar(station,0,0,1280,426,dark);
+    for (let i=0; i<64; i++) bar(station,i*20,8,14,8,i%8 ? grid : red);
+    station.translate(0,33);
+  }
+  const plot = chartCanvas();
   let next = 0;
   function update() {
     const now = performance.now();
     if (now < next) return;
     next = now+400;
-    chart(plot.pen,flight);
-    navigation(nav.pen,flight,plot.pen.canvas);
-    systems(drive.pen,flight);
-    landing(bay.pen,flight);
+    chart(plot,flight,'command');
+    commandTable(table,flight,plot.canvas);
+    navigation(ops,flight,plot.canvas);
+    driveControl(drive,flight);
+    steeringBanks(jets,flight);
+    landing(bay,flight);
+    driveStrip(strip,flight);
+    // Redraw for a different frame only when the navigator has a target.
+    if (flight.pilot) chart(plot,flight,'flight');
+    flightStations(helm,nav,flight,plot.canvas);
     for (const {map} of displays) map.needsUpdate = true;
   }
   return {screens,update,dispose};
+}
+
+function chartCanvas() {
+  const plot = document.createElement('canvas');
+  plot.width = plot.height = 768;
+  return plot.getContext('2d')!;
+}
+
+function guidanceMode(f: MarsFlight) {
+  return f.pilot?.active ? f.pilot.mode === 'brake' ? 'AUTO TURN' : 'AUTOPILOT' : f.heading.toUpperCase();
 }
 
 const degrees = 180/Math.PI;
@@ -265,7 +373,7 @@ function flightPanel(p: Pen, name: string, info: string, color: string) {
   for (let y=20; y<360; y+=32) bar(p,416,y,448,1,'#102230');
   bar(p,0,0,416,54,'#163345');
   bar(p,0,0,91,54,color);
-  label(p,'D01',16,39,33,dark);
+  label(p,commandDeck.id,16,39,33,dark);
   label(p,name,112,38,31,white,290);
   bar(p,864,0,416,54,'#163345');
   label(p,info,894,38,30,color,366);
@@ -358,6 +466,28 @@ function driveStrip(p: Pen, f: MarsFlight) {
   });
 }
 
+function flightStations(pilot: Pen, nav: Pen, f: MarsFlight, plot: HTMLCanvasElement) {
+  const n = f.navigation, body = n.name.toUpperCase();
+  const mode = guidanceMode(f);
+  const turn = (f.turnRemaining*degrees).toFixed(2)+'°';
+  flightPanel(pilot,'PILOT',body+'   /   BOW',ice);
+  reading(pilot,26,90,'STEERING',mode,ice);
+  reading(pilot,26,189,'TURN REMAINING',turn);
+  reading(pilot,26,288,'ANGULAR SPEED',(f.attitude.omega.length()*degrees).toFixed(3)+'°/s');
+  steeringPlot(pilot,f,body);
+
+  flightPanel(nav,'NAVIGATOR',body+'   /   XY PLANE',amber);
+  nav.drawImage(plot,464,4,352,352);
+  reading(nav,26,90,'ALTITUDE',distance(n.altitude));
+  reading(nav,26,189,'RELATIVE SPEED',speed(n.speed),ice);
+  reading(nav,26,288,'CENTRE RANGE',distance(n.range));
+  reading(nav,900,90,'RADIAL SPEED',speed(n.radialSpeed));
+  reading(nav,900,189,'TRANSVERSE SPEED',speed(n.transverseSpeed),ice);
+  const peri = n.periapsisAltitude;
+  reading(nav,900,288,'PERIAPSIS ALTITUDE',peri === null ? '—' : distance(peri),peri !== null && peri < 0 ? red : white);
+  return n;
+}
+
 export function flightDeckDisplays(positions: Vector3[], flight: MarsFlight) {
   const {screens,mount,displays,dispose} = instrumentMounts();
   const [pilot,nav,director] = positions.map(({x,y,z}) => {
@@ -368,40 +498,25 @@ export function flightDeckDisplays(positions: Vector3[], flight: MarsFlight) {
   const strip = display(720,240), wall = display(1200,400);
   const desks = positions.map(({x,y,z}) => new Vector3(x,y-.45,z-.565));
   mount(desks,new PlaneGeometry(1.47,.49),strip,true);
-  mount([new Vector3(0,13.25,168.65)],new PlaneGeometry(7.5,2.5),wall);
+  const {x,y,z} = flightOrigin;
+  mount([new Vector3(x,y+13.25,z+3.65)],new PlaneGeometry(7.5,2.5),wall);
 
   // One high-resolution chart serves the wall and the navigator. It never
   // needs its own GPU texture or a second traversal of the flight history.
-  const plot = document.createElement('canvas');
-  plot.width = plot.height = 768;
-  const pen = plot.getContext('2d')!;
+  const pen = chartCanvas();
   let next = 0;
   function update() {
     const now = performance.now();
     if (now < next) return;
     next = now+300;
-    const f = flight, n = f.navigation, body = n.name.toUpperCase();
-    const mode = f.pilot?.active ? f.pilot.mode === 'brake' ? 'AUTO TURN' : 'AUTOPILOT' : f.heading.toUpperCase();
+    const f = flight;
+    chart(pen,f,'flight');
+    const n = flightStations(pilot,nav,f,pen.canvas);
+    const body = n.name.toUpperCase();
+    const mode = guidanceMode(f);
     const phase = f.impact ? 'IMPACT' : f.pilot?.active || f.pilot?.complete ? f.pilot.phase.toUpperCase() : 'MANUAL CONTROL';
     const turn = (f.turnRemaining*degrees).toFixed(2)+'°';
     const load = f.axialG.toFixed(3)+' g';
-    flightPanel(pilot,'PILOT',body+'   /   BOW',ice);
-    reading(pilot,26,90,'STEERING',mode,ice);
-    reading(pilot,26,189,'TURN REMAINING',turn);
-    reading(pilot,26,288,'ANGULAR SPEED',(f.attitude.omega.length()*degrees).toFixed(3)+'°/s');
-    steeringPlot(pilot,f,body);
-
-    chart(pen,f,f.pilot);
-    flightPanel(nav,'NAVIGATOR',body+'   /   XY PLANE',amber);
-    nav.drawImage(plot,464,4,352,352);
-    reading(nav,26,90,'ALTITUDE',distance(n.altitude));
-    reading(nav,26,189,'RELATIVE SPEED',speed(n.speed),ice);
-    reading(nav,26,288,'CENTRE RANGE',distance(n.range));
-    reading(nav,900,90,'RADIAL SPEED',speed(n.radialSpeed));
-    reading(nav,900,189,'TRANSVERSE SPEED',speed(n.transverseSpeed),ice);
-    const peri = n.periapsisAltitude;
-    reading(nav,900,288,'PERIAPSIS ALTITUDE',peri === null ? '—' : distance(peri),peri !== null && peri < 0 ? red : white);
-
     flightPanel(director,'FLIGHT DIRECTOR',body+'   /   GUIDANCE',mint);
     propellantDial(director,f);
     reading(director,26,90,'STEERING',mode,mint);
@@ -414,8 +529,8 @@ export function flightDeckDisplays(positions: Vector3[], flight: MarsFlight) {
     driveStrip(strip.pen,f);
 
     const p = wall.pen;
-    panel(p,'D01   FLIGHT DECK',ice);
-    p.drawImage(plot,408,8,384,384);
+    panel(p,commandDeck.id+'   FLIGHT CONTROL',ice);
+    p.drawImage(pen.canvas,408,8,384,384);
     reading(p,22,100,'REFERENCE  /  XY',body,amber);
     reading(p,22,199,'ALTITUDE',distance(n.altitude));
     reading(p,22,298,'RELATIVE SPEED',speed(n.speed),ice);

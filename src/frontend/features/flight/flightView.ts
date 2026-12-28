@@ -9,7 +9,7 @@ import { AU_M } from '../../../constants';
 import { flushOrbitDamping } from '../earth/groundCamera';
 import { planetViewDistances } from '../planetary/planetView';
 import { ship, type MarsFlight } from './marsFlight';
-import { arsia, type FlightVehicle } from './vehicles';
+import { arsia, DROPSHIP_RADIUS_M, type FlightVehicle } from './vehicles';
 import { KITE } from './bayDynamics';
 import { createDriveGlare, createPlumeMaterial } from './driveGlare';
 import { dropshipShot, rigDropships } from './dropshipView';
@@ -351,8 +351,8 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
       fill.visible = rim.visible = view === 'dropships' || view === 'drop';
       if (fill.visible) {
         fill.position.copy(aim).sub(root.position).addScaledVector(direction, 36 / AU_M);
-        const orientation = view === 'drop' ? flight.dropships[flight.selectedDrop]?.orientation ?? q : q;
-        rim.position.set(25, 0, 0).applyQuaternion(orientation).divideScalar(AU_M).add(aim).sub(root.position);
+        const boat = view === 'drop' ? flight.dropships[flight.selectedDrop] : null;
+        rim.position.set(boat ? -25 : 25, 0, 0).applyQuaternion(boat?.orientation ?? q).divideScalar(AU_M).add(aim).sub(root.position);
       }
       dropships.forEach((boat, i) => {
         if (!boat) return;
@@ -398,10 +398,10 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
       previous.copy(direction);
       target = aim;
       offset.copy(direction);
-      // The berth spacing scales with the carrier. Each released boat stays 20 m long.
-      frame = (next === 'drop' ? 18 : 32 * hullScale) / framedScale;
+      // The berth spacing follows the carrier. Frame the boat by its own turning radius.
+      frame = (next === 'drop' ? 1.4 * DROPSHIP_RADIUS_M : 32 * hullScale) / framedScale;
       // The host clamps the near plane to 12 m, even on a close approach.
-      minimum = next === 'drop' ? 24 : 36 * hullScale;
+      minimum = next === 'drop' ? 12 + DROPSHIP_RADIUS_M : 36 * hullScale;
     } else if (next === 'bay' || next === 'kite') {
       // Re-selecting the bay after separation returns to Hyperion for door closure.
       trackLaunch = !flight.bay.launched || flight.bay.operation === 'launch';

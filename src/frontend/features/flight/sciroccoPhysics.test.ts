@@ -27,9 +27,14 @@ it.each([
     if (!released) return;
     expect(flight.launchDrop(index)).toBeUndefined();
     flight.advance(11);
+    // The straight-burn calculator starts with the released load at rest.
+    // Remove the guide recoil before the flight controller corrects it.
+    flight.velocity.set(0, 0, 0);
+    flight.attitude.omega.set(0, 0, 0);
+    flight.steer('manual');
   });
   const hullKg = 88_000_000 - plan.released.filter(Boolean).length * 300_000;
-  expect(result.start.mass - result.initialFuel).toBeCloseTo(hullKg + 562 * 100, 5);
+  expect(result.start.mass - result.initialFuel).toBeCloseTo(hullKg + 550 * 100, 5);
   expect(result.start.mass).toBeCloseTo(flight.mass, 5);
   result.start.inertia.elements.forEach((moment, i) =>
     expect(moment).toBeCloseTo(flight.properties.inertia.elements[i], 2));

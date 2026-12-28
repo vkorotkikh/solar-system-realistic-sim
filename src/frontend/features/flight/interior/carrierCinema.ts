@@ -1,4 +1,5 @@
 import { CanvasTexture, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace } from 'three';
+import layout from '../../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
 
 // A still for the panoramic wall on D05. Paint once at boarding, without
 // fetching media or spending any of the flight render loop on the display.
@@ -130,6 +131,6 @@ export function cinemaScreen(): Mesh<PlaneGeometry, MeshBasicMaterial> {
   const wall = new Mesh(new PlaneGeometry(9.76,2.72),new MeshBasicMaterial({ map, toneMapped:false }));
   // In ship coordinates +Z is up and the audience is on the +Y side.
   wall.rotation.set(Math.PI/2,0,Math.PI,'ZXY');
-  wall.position.set(10,-14.05,148);
+  wall.position.set(10,-14.05,layout.loungeDeck+2);
   return wall;
 }

@@ -24,4 +24,6 @@ export const bowBeacon = { x: 16.2, y: 14.5, z: 189.82 };
 // Local +Y points out of the sloped armor. The two shoulder bearings
 // share this frame with the point defenses and the sensor heads.
 export const flankTilt = side => side * (angle - Math.PI / 2);
-export const railgunSeat = { t: 20.1, depth: 8.4, z: 69 };
+// In the bow view the turret caps span about 1.23 times the chine beam.
+// Carry the gun out on its pedestal without changing its bore or its roll.
+export const railgunSeat = { t: 20.5, depth: 11.1, z: 69 };

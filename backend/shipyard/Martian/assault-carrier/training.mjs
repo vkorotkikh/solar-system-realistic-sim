@@ -1,9 +1,10 @@
 import { CylinderGeometry, Mesh, RingGeometry, Vector3 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { block, drum, loft, material } from '../battlecruiser-precursor/forms.mjs';
+import layout from './layout.json' with { type: 'json' };
 
 const sides = [-1, 1];
-const briefing = 130, gym = 126;
+const briefing = layout.briefingDeck, gym = 126;
 
 const padding = new RoundedBoxGeometry(1, 1, 1, 1, .11);
 function pad(g, finish, x, y, z, width, depth, height) {

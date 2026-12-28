@@ -1,7 +1,12 @@
 import { Vector3 } from 'three';
 
-/** Solid from minZ (default floor) to ceiling. hx and hy are local half extents. */
-export type Obstacle = { x: number; y: number; hx: number; hy: number; angle: number; minZ?: number };
+/** Solid from minZ (default floor) to maxZ (default ceiling). hx and hy are local half extents. */
+export type Obstacle = { x: number; y: number; hx: number; hy: number; angle: number; minZ?: number; maxZ?: number };
+type Terrace = {
+  halfWidth: number; start: number; top: number; end: number;
+  height: number; stairWidth: number; underside: number;
+};
+type Bounds = { ceiling?: number; radius?: number; terrace?: Terrace };
 type Field = (position: Vector3, velocity: Vector3) => Vector3;
 
 /**
@@ -43,12 +48,40 @@ export class Crew {
   private readonly maxEyeHeight: number;
   private readonly deckRadius?: number;
 
-  constructor(obstacles: Obstacle[], sector = 0, bounds: { ceiling?: number; radius?: number } = {}) {
+  private readonly terrace?: Terrace & { stair: Obstacle; landing: Obstacle };
+
+  constructor(obstacles: Obstacle[], sector = 0, bounds: Bounds = {}) {
     this.maxEyeHeight = (bounds.ceiling ?? 3.34) - HEAD_CLEARANCE;
     if (bounds.radius !== undefined) this.deckRadius = bounds.radius - BODY_RADIUS;
     const angle = sector * Math.PI / 4;
     this.position = new Vector3(4.8 * Math.cos(angle), 4.8 * Math.sin(angle), EYE_HEIGHT);
     this.obstacles = obstacles.map(o => ({ ...o, c: Math.cos(o.angle), s: Math.sin(o.angle) }));
+    const t = bounds.terrace;
+    if (t) {
+      const span = (hx: number, a: number, b: number, minZ: number) => ({
+        x: 0, y: (a + b) / 2, hx, hy: (b - a) / 2, angle: 0, c: 1, s: 0, minZ, maxZ: t.height,
+      });
+      const stair = span(t.stairWidth / 2, t.start, t.top, 0);
+      const landing = span(t.halfWidth, t.top, t.end, t.underside);
+      this.terrace = { ...t, stair, landing };
+      this.obstacles.push(stair, landing);
+    }
+  }
+
+  // Follow the tread noses as a continuous ramp. Its height here also
+  // bounds the side and back of the stairs for anyone in the lower pit.
+  private floorEye(eye: number): number {
+    const t = this.terrace;
+    if (!t) return EYE_HEIGHT;
+    const { x, y } = this.position;
+    const progress = Math.max(0, Math.min(1, (y - t.start) / (t.top - t.start)));
+    t.stair.maxZ = progress * t.height;
+    const width = y < t.top ? t.stair.hx : t.halfWidth;
+    if (Math.abs(x) > width || y < t.start || y > t.end) return EYE_HEIGHT;
+    const level = EYE_HEIGHT + t.stair.maxZ;
+    // One substep covers at most half a body radius. Allow the next
+    // tread but never snap someone beneath the slab up to the landing.
+    return level <= eye + BODY_RADIUS ? level : EYE_HEIGHT;
   }
 
   step(dt: number, input: Vector3, field: Field): void {
@@ -59,7 +92,8 @@ export class Crew {
       const previousZ = position.z;
       const g = field(position, velocity);
       const floating = g.z > -MIN_DECK_LOAD;
-      const walking = !floating && position.z <= EYE_HEIGHT && velocity.z <= 0;
+      const floor = this.floorEye(previousZ);
+      const walking = !floating && position.z <= floor && velocity.z <= 0;
       if (walking && input.z > 0 && !this.jumpHeld) velocity.z = JUMP_SPEED;
       this.jumpHeld = input.z > 0;
 
@@ -84,9 +118,12 @@ export class Crew {
       }
       position.addScaledVector(velocity, h / 2);
 
-      this.grounded = !floating && position.z <= EYE_HEIGHT;
-      if (position.z <= EYE_HEIGHT) {
-        position.z = EYE_HEIGHT;
+      const nextFloor = this.floorEye(previousZ);
+      // Keep feet on a descending tread, but let jumps and freefall coast.
+      const descending = walking && velocity.z <= 0 && floor > nextFloor && floor - nextFloor <= BODY_RADIUS;
+      this.grounded = !floating && (position.z <= nextFloor || descending);
+      if (position.z <= nextFloor || descending) {
+        position.z = nextFloor;
         velocity.z = Math.max(0, velocity.z);
       } else if (position.z >= this.maxEyeHeight) {
         position.z = this.maxEyeHeight;
@@ -97,16 +134,19 @@ export class Crew {
   }
 
   private collide(previousZ: number) {
-    const p = this.position;
+    const p = this.position, t = this.terrace;
     // Recheck corners where one contact can push us into another.
     for (let pass = 0; pass < 3; pass++) {
       let contact = false;
       for (const o of this.obstacles) {
+        if (o.maxZ !== undefined && p.z >= o.maxZ + EYE_HEIGHT - CONTACT_EPSILON) continue;
         const clearance = (o.minZ ?? 0) - HEAD_CLEARANCE;
         if (p.z <= clearance + CONTACT_EPSILON) continue;
         const dx = p.x - o.x, dy = p.y - o.y;
         const x = dx * o.c + dy * o.s, y = dy * o.c - dx * o.s;
         if (Math.abs(x) >= o.hx + BODY_RADIUS || Math.abs(y) >= o.hy + BODY_RADIUS) continue;
+        // The body overlaps the lip just before the feet reach the last tread.
+        if (o === t?.landing && p.y < t.top && Math.abs(p.x) <= t.stair.hx) continue;
 
         // Closest point on the oriented box in its own coordinates.
         const nx = x - Math.max(-o.hx, Math.min(o.hx, x));

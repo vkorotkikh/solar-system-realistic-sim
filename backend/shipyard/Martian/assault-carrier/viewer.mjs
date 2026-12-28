@@ -4,9 +4,9 @@ import { surfaceTextures } from '../battlecruiser-heavy-v3/armour.mjs';
 import { makeScirocco, makeDecks } from './model.mjs';
 import { exteriorViews } from './exterior.mjs';
 import { hullScale, hullView } from './scale.mjs';
-import { chariotViews, dockedCabins, boatView, landingView } from './chariot.mjs';
+import { chariotViews, dockedCabins, boatView, landingView, airframeView, skiffPlanView, mountView, cabinView } from './chariot.mjs';
 import { sectionLabels } from './sectionLabels.mjs';
-import { carrierDecks, createDeckTour } from './deckTour.mjs';
+import { carrierDecks, commandDeck, createDeckTour } from './deckTour.mjs';
 import { createReactor, createSystems } from './systems.mjs';
 import { addNavigationLights } from './lights.mjs';
 import layout from './layout.json' with { type: 'json' };
@@ -92,20 +92,24 @@ const label = $('#part');
 const scale = $('#scale');
 const slice = $('#slice');
 const deploy = $('#deploy');
+const skiffPDC = $('#skiff-pdc');
 const annotations = sectionLabels($('#annotations'));
 const overhead = id => {
   const deck = carrierDecks[id-1];
   return deck.stationM + deck.height - .5;
 };
+// Cut above the flight watch displays and below the overhead warning lights.
 const stations = {tanks:Math.round(70*hullScale), recon:overhead(13), troops:overhead(11),
-  crew:overhead(3), bridge:overhead(2), flight:overhead(1)};
+  bridge:commandDeck.stationM + 4.5, crew:overhead(3), flight:commandDeck.stationM+5.5,
+  filters:overhead(8), prep:commandDeck.stationM+5};
 const plane = new T.Plane();
 const back = new T.Plane(new T.Vector3(0,0,1));
 const dropships = ship.children.filter(part => part.name.startsWith('Dropship '));
 const dockedY = dropships[0]?.position.y;
+$('#chariot-size').textContent = 'Chariot  /  ' + layout.dropshipLengthM + ' × ' + layout.dropshipWidthM + ' m';
 const manifest = $('#manifest');
 manifest.textContent = [layout.lengthM + ' m', layout.crew + ' crew',
-  layout.marines + ' Marines + ' + layout.forceRecon + ' Force Recon',
+  layout.marines + ' Marines incl. ' + layout.forceRecon + ' Recon',
   layout.dryMassT.toLocaleString('en-US') + ' t dry'].join('  ·  ');
 const pressure = new T.Group();
 pressure.position.z = layout.deckOffsetM;
@@ -137,7 +141,7 @@ function frame() {
   if (canvas.width !== Math.floor(w*dpr) || canvas.height !== Math.floor(h*dpr)) renderer.setSize(w,h,false);
   if (camera.isPerspectiveCamera) {
     camera.aspect = w/h;
-    camera.fov = T.MathUtils.radToDeg(2*Math.atan(Math.max(.258, .42/camera.aspect)));
+    camera.fov = fit === cabinView ? Math.min(88,Math.max(57,66/camera.aspect)) : T.MathUtils.radToDeg(2*Math.atan(Math.max(.258, .42/camera.aspect)));
     camera.updateProjectionMatrix();
     draw();
     return;
@@ -169,6 +173,17 @@ function movePlane() {
   $('#note').textContent = transverse && floor ? floor.note : transverse || m
     ? 'Move the section plane to inspect the hull.'
     : 'Cabins opened for inspection. Select a label to explore the reconstructed decks.';
+  if (transverse) {
+    const info = m === stations.tanks ? ['Propellant and fuel','Four blue CO₂ tanks feed the drives. Four narrow, orange-banded vessels hold deuterium for the single reactor.']
+      : m === stations.filters ? ['D08 · Air treatment','Two protected banks filter dust and remove CO₂ from cabin air. The risers at the rear of the racks serve all 20 decks.']
+      : m === stations.prep ? ['D09 · Marine prep','Twelve kits and four Goliath service frames flank the passage to Chariot 03. D13 and D17 connect to the other two forward airlocks.']
+      : m === stations.flight ? ['D09 · Flight control','The pilot, navigator and flight director sit beside the armored command capsule. D01 holds remote sensors and electronics.']
+      : null;
+    if (info) {
+      $('#location').textContent = info[0];
+      $('#note').textContent = info[1];
+    }
+  }
   slice.setAttribute('aria-valuetext',reading);
   for (const b of document.querySelectorAll('[data-zone]')) {
     b.setAttribute('aria-pressed',String(transverse && stations[b.dataset.zone] === m));
@@ -210,19 +225,21 @@ function setPlane(across, metres = across ? stations.troops : 0) {
   for (const b of document.querySelectorAll('[data-axis]')) {
     b.setAttribute('aria-pressed', String((b.dataset.axis === 'transverse') === across));
   }
-  slice.min = across ? 1 : -48;
-  slice.max = across ? layout.lengthM : 48;
+  slice.min = across ? 1 : -51;
+  slice.max = across ? layout.lengthM : 51;
   slice.value = metres;
   slice.setAttribute('aria-label', across ? 'Distance from stern' : 'Offset from centerline');
   movePlane();
   const m = slice.valueAsNumber;
-  aim({
-    title:$('#location').textContent, note:$('#note').textContent,
-    dir:across ? [-.08,.1,1] : [-1,0,0],
-    at:across ? [0,-3,m] : [m,-4,layout.lengthM/2],
-    w:across ? 112 : 295, h:across ? 112 : 131,
-    portrait:!across,
-  });
+  const view = !across
+    ? {dir:[-1,0,0], at:[m,-4,layout.lengthM/2], w:295, h:131, portrait:true}
+    : m === stations.flight ? {dir:[.15,-.5,1],at:[-11.93,4.25,m-3],w:18,h:17}
+    : m === stations.prep ? {dir:[.11,.62,1],at:[0,-9.65,m-3],w:20,h:13}
+    : m === stations.filters ? {dir:[.16,-.61,1],at:[0,10,m-2],w:36,h:15}
+    : m === stations.bridge
+      ? {dir:[-.18,-.42,1], at:[0,7,m], w:13, h:14}
+      : {dir:[-.08,.1,1], at:[0,-3,m], w:112, h:112};
+  aim({...view, title:$('#location').textContent, note:$('#note').textContent});
 }
 
 slice.oninput = () => {
@@ -259,6 +276,27 @@ function separate(open, animate) {
   step(start);
 }
 deploy.onclick = () => separate(!separated,true);
+
+let extension = 0, raised = false, liftAnimation;
+function movePDC(open, animate) {
+  cancelAnimationFrame(liftAnimation);
+  raised = open;
+  skiffPDC.textContent = open ? 'Stow PDC' : 'Deploy PDC';
+  const from = extension, target = Number(open), start = performance.now();
+  const duration = animate && !matchMedia('(prefers-reduced-motion: reduce)').matches
+    ? 1800*Math.abs(target-from) : 0;
+  function step(now) {
+    const t = duration ? T.MathUtils.clamp((now-start)/duration,0,1) : 1;
+    extension = T.MathUtils.lerp(from,target,t);
+    boat.movePDC(extension);
+    renderer.shadowMap.needsUpdate = true;
+    if (animate) draw();
+    skiffPDC.setAttribute('aria-busy',String(t<1));
+    if (t<1) liftAnimation = requestAnimationFrame(step);
+  }
+  step(start);
+}
+skiffPDC.onclick = () => movePDC(!raised,true);
 
 // A light, opaque surface hides the far side of each triangle mesh. Build
 // the line buffers on demand and reuse them across identical drives and boats.
@@ -319,14 +357,22 @@ function select() {
   const tour = name === 'stack' || name === 'plan';
   const equipment = name === 'propulsion' || name === 'pdc';
   const interior = cut || reactor || tour;
-  const landing = name === 'landing', isolated = landing || name === 'boat';
+  const inside = name === 'cabin', landing = name === 'landing' || inside;
+  const skiffView = {airframe:airframeView, boat:boatView, cabin:cabinView, landing:landingView,
+    'skiff-plan':skiffPlanView, 'skiff-mount':mountView}[name];
+  const isolated = !!skiffView;
+  cancelAnimationFrame(liftAnimation);
+  skiffPDC.hidden = !isolated || inside;
   $('#boat-controls').hidden = !isolated && name !== 'bay';
   $('#bay-return').ariaPressed = String(name === 'bay');
   annotations.select(name === 'boat' ? 'boat' : null);
   camera = landing ? groundCamera : planCamera;
   orbit.object = camera;
-  orbit.maxDistance = landing ? 85 : 650;
-  orbit.maxPolarAngle = landing ? Math.PI/2 + .09 : Math.PI;
+  orbit.minDistance = inside ? .04 : 12;
+  orbit.maxDistance = inside ? .04 : landing ? 85 : 650;
+  orbit.rotateSpeed = inside ? -.35 : 1;
+  orbit.enableZoom = !inside;
+  orbit.maxPolarAngle = landing && !inside ? Math.PI/2 + .09 : Math.PI;
   orbit.enablePan = !landing;
   orbit.zoomToCursor = !landing;
   assembly.visible = ambient.visible = !isolated;
@@ -335,7 +381,8 @@ function select() {
       boat = chariotViews(finish);
       scene.add(boat.root);
     }
-    boat.show(landing);
+    boat.show(landing,inside,name === 'boat');
+    movePDC(skiffView !== skiffPlanView && detail !== 'stowed',false);
   }
   if (boat) boat.root.visible = boat.craft.visible = isolated;
   $('#tools').hidden = !cut;
@@ -391,8 +438,8 @@ function select() {
   if (active) active.show(name,detail);
   else if (cut) setPlane(Object.hasOwn(stations,detail),stations[detail]);
   else if (isolated) {
-    if (!landing) renderer.clippingPlanes = [new T.Plane(new T.Vector3(1,0,0),.001)];
-    aim(landing ? landingView : boatView);
+    if (name === 'boat') renderer.clippingPlanes = [new T.Plane(new T.Vector3(1,0,0),.001)];
+    aim(skiffView);
   } else aim(hullView(exteriorViews[name]));
 }
 

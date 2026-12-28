@@ -90,7 +90,7 @@ function restraints(g) {
   block(g,'cream',0,.16,.757,.072,.012,.018);
 }
 
-function seat(g) {
+export function seat(g) {
   // Deck runners, energy absorbers, travel stops and two split heel cups.
   loft(g,'steel',[[.002,0,.079,.483,.647,.083],[.047,0,.079,.458,.626,.08]]);
   drum(g,'black',0,0,.154,.29,.215,16,.22);

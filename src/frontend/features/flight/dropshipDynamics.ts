@@ -1,11 +1,11 @@
-import { Matrix3, Quaternion, Vector3 } from 'three';
+import { Euler, Matrix3, Quaternion, Vector3 } from 'three';
 import { hullScale } from '../../../../backend/shipyard/Martian/assault-carrier/scale.mjs';
 import { Attitude } from './attitude';
 import type { MarsFlight, Source } from './marsFlight';
-import { DROPSHIP_BERTH_Y_M, DROPSHIP_MASS_KG, DROPSHIP_SIZE_M, DROPSHIP_STATIONS } from './vehicles';
+import { DROPSHIP_BERTH_Y_M, DROPSHIP_MASS_KG, DROPSHIP_RADIUS_M, DROPSHIP_SIZE_M, DROPSHIP_STATIONS } from './vehicles';
 
-// As in bay.mjs, the lander's +Z bow points ventral and +Y toward the carrier's bow.
-const BERTH_ROTATION = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 2);
+// Match bay.mjs. The ramp (+Z) faces inward and the roof (+Y) faces the bow.
+const BERTH_ROTATION = new Quaternion().setFromEuler(new Euler(Math.PI / 2, Math.PI, 0));
 const [width, length, height] = DROPSHIP_SIZE_M;
 const INERTIA = new Matrix3(
   height ** 2 + length ** 2, 0, 0,
@@ -13,14 +13,19 @@ const INERTIA = new Matrix3(
   0, 0, width ** 2 + height ** 2,
 ).multiplyScalar(DROPSHIP_MASS_KG / 12);
 
-// Estimated 300 kN from the lander's own jets, then five seconds of drift.
-// Require actual outward clearance as well as the nominal eleven-second interval.
-const BURN_SECONDS = 6;
-const EGRESS_SECONDS = 11;
-const ACCELERATION = 300_000 / DROPSHIP_MASS_KG;
+// A four-second mechanical stroke pushes the boat stern-first through
+// 12 m of guide travel, then releases it to coast. Its engines stay cold.
+const PUSH_SECONDS = 4;
+const ACCELERATION = 450_000 / DROPSHIP_MASS_KG;
 // The cradle guides end 39.8 drawing units below the carrier axis. Keep the
 // whole boat one length beyond their tips, even if it turns.
-const CLEAR_Y_M = -39.8 * hullScale - length - Math.hypot(width, length, height) / 2;
+const CLEAR_Y_M = -39.8 * hullScale - length - DROPSHIP_RADIUS_M;
+// Allow the whole stroke, then round up the coast to the next second.
+// The live interlock also checks position and relative speed at release.
+const exitSpeed = ACCELERATION * PUSH_SECONDS;
+const coastDistance = DROPSHIP_BERTH_Y_M - CLEAR_Y_M - exitSpeed * PUSH_SECONDS / 2;
+const EGRESS_SECONDS = PUSH_SECONDS + Math.ceil(Math.max(0, coastDistance) / exitSpeed);
+const PDC_TRAVEL_SECONDS = 1.8;
 
 export class Dropship {
   readonly position: Vector3;
@@ -29,6 +34,7 @@ export class Dropship {
   readonly attitude: Attitude;
   impact: string | null = null;
   private elapsed = 0;
+  private pdcTravel = 0;
   private impactOffset?: Vector3;
 
   constructor(carrier: MarsFlight, index: number) {
@@ -43,25 +49,40 @@ export class Dropship {
   }
 
   get orientation() { return this.attitude.orientation; }
-  get powered() { return !this.impact && this.elapsed < BURN_SECONDS; }
+  get pdcProgress() { return this.pdcTravel / PDC_TRAVEL_SECONDS; }
+  get onLauncher() { return !this.impact && this.elapsed < PUSH_SECONDS; }
   get secondsToEvent() {
-    if (this.powered) return Math.min(.25, BURN_SECONDS - this.elapsed);
+    if (this.onLauncher) return Math.min(.25, PUSH_SECONDS - this.elapsed);
     return this.elapsed < EGRESS_SECONDS ? EGRESS_SECONDS - this.elapsed : Infinity;
   }
 
-  driveAcceleration(dt: number) {
-    if (!this.powered) return;
-    // Centre each short thrust step on the turning bow even at high time warp.
-    const acceleration = new Vector3(0, 0, ACCELERATION);
+  launchAcceleration(dt: number) {
+    if (!this.onLauncher) return;
+    // Sample the rotating launch axis at the midpoint of each step.
+    const acceleration = new Vector3(0, 0, -ACCELERATION);
     const { omega } = this.attitude;
     if (omega.lengthSq()) acceleration.applyAxisAngle(omega.clone().normalize(), omega.length() * dt / 2);
     return acceleration.applyQuaternion(this.orientation);
   }
 
-  step(dt: number) {
+  // Apply the reaction impulse at the guide, offset from the carrier COM.
+  // Split it around free rotation so the launcher never consumes RCS fuel.
+  recoil(carrier: MarsFlight, acceleration: Vector3, seconds: number) {
+    const { orientation, omega, angularMomentum } = carrier.attitude;
+    const arm = this.position.clone().sub(carrier.position);
+    const impulse = arm.cross(acceleration).multiplyScalar(-DROPSHIP_MASS_KG * seconds)
+      .applyQuaternion(orientation.clone().invert());
+    const { inertia } = carrier.properties;
+    angularMomentum.copy(omega).applyMatrix3(inertia).add(impulse);
+    omega.copy(angularMomentum).applyMatrix3(inertia.clone().invert());
+  }
+
+  step(dt: number, clearOfBay: boolean) {
+    // Count only simulated time after the interlock opens, up to contact.
+    if (clearOfBay) this.pdcTravel = Math.min(PDC_TRAVEL_SECONDS, this.pdcTravel + dt);
     // Match cutoffs even when a fractional step falls a few ulps short.
     this.elapsed += dt;
-    if (Math.abs(this.elapsed - BURN_SECONDS) < 1e-9) this.elapsed = BURN_SECONDS;
+    if (Math.abs(this.elapsed - PUSH_SECONDS) < 1e-9) this.elapsed = PUSH_SECONDS;
     if (Math.abs(this.elapsed - EGRESS_SECONDS) < 1e-9) this.elapsed = EGRESS_SECONDS;
     if (this.attitude.omega.lengthSq()) this.attitude.step(dt, this.orientation, INERTIA, false);
   }

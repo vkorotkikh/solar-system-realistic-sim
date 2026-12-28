@@ -61,18 +61,34 @@ function bell(pod) {
   }
 }
 
-// The roll couple acts at the outer flats of two opposite nacelles.
+// Hyperion-style saddle on each side of the engine. Each heat shield
+// encloses a flared recess. Keep the mouths round in the body frame by
+// attaching the banks to the pod after the casing has been resized.
 function steeringJets(pod) {
-  for (const side of sides) {
-    loft(pod, 'steel', [
-      [13.06,10.33,side*3.95,.66,1.04,.26], [13.45,10.33,side*3.95,.89,1.36,.36],
-      [18.55,10.33,side*3.95,.89,1.36,.36], [18.94,10.33,side*3.95,.66,1.04,.26],
-    ]);
-    for (const z of aftJet.stations) {
-      drum(pod,'edge', aftJet.axis,side*5.38,z, .62,.48,12).rotation.x = -Math.PI / 2;
-      drum(pod,'black', aftJet.axis,side*(aftJet.lip-.1),z, aftJet.radius,.2,12).rotation.x = -Math.PI / 2;
+  const { station, offsets, radius, lip } = aftJet;
+  const saddle = new Group();
+  loft(saddle, 'slate', [
+    [-.1,0,0,2.38,.94,.32], [.1,0,0,2.38,.94,.32], [.17,0,0,2.29,.86,.27],
+  ]);
+  function ring(finish, profile) {
+    const points = profile.map(([r,z]) => new Vector2(r,z));
+    const geometry = new LatheGeometry(points, 8).rotateX(Math.PI/2).toNonIndexed();
+    geometry.computeVertexNormals();
+    for (const x of offsets) {
+      const nozzle = new Mesh(geometry, material(finish));
+      nozzle.position.x = x;
+      saddle.add(nozzle);
     }
-    block(pod,'oxide', 11.23,side*4,16, .1,.62,4.81);
+  }
+  ring('steel', [[.66,.16], [.66,.31], [.6,lip]]);
+  ring('edge', [[.6,lip], [radius,lip]]);
+  ring('black', [[radius,lip], [.31,.2]]);
+  for (const x of offsets) drum(saddle, 'black', x,0,.18, .31,.04,8);
+  for (const side of sides) {
+    const bank = side < 0 ? saddle.clone() : saddle;
+    bank.rotation.x = -side * Math.PI/2;
+    bank.position.set(0, side * layout.driveCaseRadiusM, station);
+    pod.add(bank);
   }
 }
 
@@ -119,7 +135,6 @@ function casing(pod) {
   // Aft-facing navigation light recessed into the flat below the mount.
   block(pod,'black', 9.48,0,1.5, 1.04,2.14,.22);
   block(pod,'lamp', 9.48,0,1.36, .46,1.54,.13);
-  steeringJets(pod);
 }
 
 function aftGun(pod) {
@@ -191,10 +206,11 @@ export function addDrives(ship) {
   // Tuck the outer flats behind the forward chines. Keep the 7 m bell,
   // gun and coupling at full size so the exhaust and mount stay clear.
   const jacket = new Group();
-  const scale = layout.driveCaseRadiusM / aftJet.axis;
+  const scale = layout.driveCaseRadiusM / 10.5;
   jacket.scale.set(scale, scale, 1);
   pod.add(jacket);
   casing(jacket);
+  steeringJets(pod);
   aftGun(pod);
   coupling(pod);
   layout.nozzles.forEach(([x,y],i) => {
