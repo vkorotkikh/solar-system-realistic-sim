@@ -41,8 +41,8 @@ The 430 crew share the ship with **120 Marines**, including 108 regular Marines 
 - The [official TV breakdown](https://www.youtube.com/watch?v=w6X2deuBi4w&t=46s)
   lists 430 crew and a standard contingent of 120 Marines. Its
   [specification card](https://www.projectrho.com/public_html/rocket/images/spacewarship/expanseScirocco.jpg)
-  gives no split between regular and Force Recon Marines. In season two, Bobbie Draper and
-  three teammates make up [one Force Recon team in Goliath powered armor](https://propstoreauction.com/lot-details/index/catalog/377/lot/115469/Lot-66-Richard-Travis-Mpho-Koaho-Light-up-Goliath-Suit-and-Powersuit-Body-Torso-with-Cuthbert-s-Helmet).
+  gives no split between regular and Force Recon Marines. In season two, four Marines
+  make up [one Force Recon team in Goliath powered armor](https://propstoreauction.com/lot-details/index/catalog/377/lot/115469/Lot-66-Richard-Travis-Mpho-Koaho-Light-up-Goliath-Suit-and-Powersuit-Body-Torso-with-Cuthbert-s-Helmet).
 - Green Ronin’s [*Ships of the Expanse*](https://greenroninstore.com/products/ships-of-the-expanse-pdf-format)
   describes 120 Marines **plus** a Force Recon detachment of unspecified size on pp. 110–113.
   The roleplaying game gives the carrier three 32 m Troika dropships. The Troika entry
@@ -132,8 +132,9 @@ four-view turnaround. The layered shells and finishes draw on
 
 [Inspect the helmet](goliath.html#helmet) · [Inspect the backpack](goliath.html#pack) · [Inspect the right gauntlet](goliath.html#wrist)
 
-The helmet close-up shows the engraved brow plate, smoked visor and recessed
-cheek lights. The lighter rack model omits the lettering and surface wear.
+The helmet and backpack carry the **NOMAD** callsign. The helmet close-up
+shows the engraved brow plate, smoked visor and recessed cheek lights.
+The lighter rack model omits the lettering and surface wear.
 The left shoulder pod shows one round through its inspection slot. On the range
 the slot clears after launch and shows the next of four rounds as it feeds.
 The lower backpack nozzle lights with the hip

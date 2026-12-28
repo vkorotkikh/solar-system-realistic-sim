@@ -1,6 +1,7 @@
 import {
   BufferGeometry, CanvasTexture, Float32BufferAttribute, Mesh, MeshStandardMaterial, SRGBColorSpace,
 } from 'three';
+import { callsign } from './browPlate.mjs';
 import { frame } from './pack.mjs';
 import { hipZ } from './step.mjs';
 
@@ -139,9 +140,9 @@ function nameplate(ctx) {
   ctx.fillStyle = edge;
   ctx.fillRect(0,0,620,152);
   ctx.fillStyle = '#d5d2cc';
-  lettering(ctx,'DRAPER',58,35,506,88,false);
+  lettering(ctx,callsign,84,35,454,88,false);
   ctx.fillStyle = ink;
-  lettering(ctx,'DRAPER',56,32,506,88,false);
+  lettering(ctx,callsign,82,32,454,88,false);
 }
 
 // Single atlas and draw call for the browser hero. Rack builds and Node

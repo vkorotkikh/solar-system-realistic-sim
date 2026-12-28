@@ -4,21 +4,23 @@ import { surface } from './helmetTools.mjs';
 
 // Millimetres on the blank. Outer strokes run counterclockwise, counters
 // clockwise, so the same cutter can follow both edges of each stroke.
-const bowl = [[2,5.7],[5.3,5.7],[6.4,6],[6.9,6.5],[7,7.1],[6.7,7.7],[5.6,8.1],[2,8.1]];
-const capitalR = [[0,0],[2,0],[2,3.9],[3.8,3.9],[6.5,0],[9.1,0],[6.2,4],[7.7,4.5],
-  [8.6,5.3],[9,6.8],[8.8,8.1],[8.2,9],[7.1,9.7],[5.6,10],[0,10]];
 const letters = [
-  [-32, [[0,0],[5,0],[7.4,.4],[9,1.3],[10.2,2.7],[10.6,3.8],[10.7,4.9],[10.6,6],
+  ['N', -30.65, [[0,0],[2.1,0],[2.1,6.6],[7.9,0],[10,0],[10,10],[7.9,10],[7.9,3.4],[2.1,10],[0,10]]],
+  ['O', -19.25, [[5.5,0],[7.7,.3],[9.5,1.3],[10.6,2.9],[11,5],[10.6,7.1],
+    [9.5,8.7],[7.7,9.7],[5.5,10],[3.3,9.7],[1.5,8.7],[.4,7.1],[0,5],[.4,2.9],[1.5,1.3],[3.3,.3]],
+    [[5.5,1.9],[7.3,2.2],[8.5,3.3],[8.9,5],[8.5,6.7],[7.3,7.8],[5.5,8.1],
+     [3.7,7.8],[2.5,6.7],[2.1,5],[2.5,3.3],[3.7,2.2]]],
+  ['M', -6.85, [[0,0],[2,0],[2,6.6],[5.2,0],[6.8,0],[10,6.6],[10,0],[12,0],[12,10],
+    [9.4,10],[6,3.1],[2.6,10],[0,10]]],
+  ['A', 6.55, [[0,0],[2.3,0],[3.5,2.5],[8.5,2.5],[9.7,0],[12,0],[7,10],[5,10]],
+    [[4.3,4.2],[7.7,4.2],[6,7.8]]],
+  ['D', 19.95, [[0,0],[5,0],[7.4,.4],[9,1.3],[10.2,2.7],[10.6,3.8],[10.7,4.9],[10.6,6],
     [10.2,7.2],[9,8.7],[7.4,9.6],[5.2,10],[0,10]],
     [[2,1.9],[5,1.9],[6.9,2.2],[8.2,3.3],[8.6,5],[8.2,6.6],[7,7.7],[5.1,8.1],[2,8.1]]],
-  [-20.3,capitalR,bowl],
-  [-10.6, [[0,0],[2.3,0],[3.5,2.5],[8.5,2.5],[9.7,0],[12,0],[7,10],[5,10]],
-    [[4.3,4.2],[7.7,4.2],[6,7.8]]],
-  [2, [[0,0],[2,0],[2,3.9],[5.6,3.9],[7.4,4.3],[8.5,5.1],[9,6.8],[8.8,8.1],
-    [8.2,9],[7.1,9.7],[5.6,10],[0,10]],bowl],
-  [12, [[0,0],[9,0],[9,1.9],[2,1.9],[2,4.2],[8.4,4.2],[8.4,6],[2,6],[2,8.1],[8.9,8.1],[8.9,10],[0,10]]],
-  [22,capitalR,bowl],
 ];
+
+// The backpack stencil follows the same letters as the physical engraving.
+export const callsign = letters.map(([letter]) => letter).join('');
 
 // Match the sloping brow, with a slight arch and a crown on the steel.
 function point({x:u,y:v},depth) {
@@ -34,7 +36,7 @@ function rectangle(columns,h,subdivide) {
   return [...row(-h),...side(columns.at(-1)),...row(h).reverse(),...side(columns[0]).reverse()];
 }
 
-function engrave(g,left,right,[offset,outline,counter]) {
+function engrave(g,left,right,[,offset,outline,counter]) {
   // Cut each letter out of its own patch so no triangle spans the arch.
   // Shade along the tangents of the blank to hide the patch boundaries.
   function fill(finish,depth,outline,holes=[]) {
@@ -69,7 +71,7 @@ function engrave(g,left,right,[offset,outline,counter]) {
 }
 
 export function nameplate(g,hero) {
-  const columns = hero ? [-38.5,-20.8,-10.8,1.7,11.5,21.5,38.5] : [-38.5,0,38.5];
+  const columns = hero ? [-38.5,-19.95,-7.55,5.85,19.25,38.5] : [-38.5,0,38.5];
   const border = (w,h,d) => ring(rectangle(columns.map(u => u*w/38.5),h,hero),d);
   const base = border(41,15,hero ? 2.9 : 4.3);
   const rim = border(38.5,12.5,4.8);

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { Box3, Raycaster, Vector3 } from 'three';
+import { callsign } from './browPlate.mjs';
 import { createGoliath } from './rig.mjs';
 
 for (const detail of ['hero','rack']) {
@@ -61,15 +62,13 @@ for (const detail of ['hero','rack']) {
 
   if (!hero) continue;
 
-  test('DRAPER engraving is visible across the brow', () => {
-    // Count distinct engraved strokes along the midline of the six letters.
-    let strokes = 0, inside = false;
-    for (let x=-36; x<=36; x++) {
-      const cut = front(x,brow).finish === 'Goliath rubber';
-      if (cut && !inside) strokes++;
-      inside = cut;
+  test('NOMAD engraving matches the backpack callsign', () => {
+    assert.equal(callsign,'NOMAD');
+    // Probe the left stem of each letter and the open centres of O and D.
+    for (const x of [-31.6,-19.5,-6.2,10.7,22.5]) {
+      assert.equal(front(x,brow).finish,'Goliath rubber','missing stroke at '+x);
     }
-    assert.ok(strokes >= 6,'only '+strokes+' visible strokes');
+    for (const x of [-14.7,26.6]) assert.equal(front(x,brow).finish,'Goliath steel');
   });
 
   test('raised crown catches clear the deckhead when standing and looking up', () => {
