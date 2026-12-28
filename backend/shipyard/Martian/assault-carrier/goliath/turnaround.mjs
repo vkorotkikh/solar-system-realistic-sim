@@ -8,7 +8,10 @@ import { buildSync } from 'esbuild';
 const publish = process.argv.includes('--write');
 const output = new URL(publish ? '../views/' : '../../../../../artifacts/goliath-ii/', import.meta.url);
 const script = buildSync({
-  entryPoints:[fileURLToPath(new URL('./turntable.mjs', import.meta.url))],
+  stdin:{
+    contents:"export { draw } from './turntable.mjs'; export { drawDetail } from './detailViews.mjs';",
+    resolveDir:fileURLToPath(new URL('.',import.meta.url)),
+  },
   bundle:true, format:'iife', globalName:'studio', write:false,
 }).outputFiles[0].text;
 const browser = await chromium.launch({
@@ -33,6 +36,9 @@ try {
   }
   save(publish ? 'goliath-turnaround' : 'turnaround',
     await page.evaluate(() => studio.draw().toDataURL('image/jpeg', .955)));
+  for (const part of ['helmet','pack','wrist']) {
+    save('goliath-'+part,await page.evaluate(kind => studio.drawDetail(kind).toDataURL('image/jpeg',.96),part));
+  }
   await page.goto(new URL('../goliath.html',import.meta.url).href);
   save('goliath-film',await page.evaluate(() => {
     const scrubber = document.querySelector('#seek');
@@ -41,6 +47,11 @@ try {
     return document.querySelector('#film').toDataURL('image/jpeg', .96);
   }));
 
+  for (const [part,title] of [['helmet','Visor'],['pack','Missile pack'],['wrist','Wrist gun']]) {
+    await page.goto(new URL('../goliath.html#'+part,import.meta.url).href);
+    await page.waitForFunction(name => document.querySelector('#shot').textContent===name,title);
+    assert.equal(await page.locator('#play').textContent(),'Play');
+  }
   // Drive the offline range through its controls and advance the browser
   // clock to the same frame of the exercise on every capture.
   await page.setViewportSize({width:1600,height:960});

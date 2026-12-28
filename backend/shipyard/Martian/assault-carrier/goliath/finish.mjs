@@ -1,6 +1,8 @@
 // The rig batches each moving part in metres in the suit's rest pose. Add
-// UVs after batching, on the private hero buffers only. No DOM or image I/O.
+// UVs after batching, on the private hero buffers only.
+import { BufferAttribute, DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping } from 'three';
 import { plateUV, surfaceTextures } from '../../battlecruiser-heavy-v3/armour.mjs';
+import { addMarkings } from './markings.mjs';
 
 // Occasional glancing contact leaves groups of short, broken hairlines in
 // the ceramic coating. Wrap the strokes across the edges of the texture.
@@ -22,6 +24,7 @@ function abrasions(size, random) {
   return cuts;
 }
 
+const glassBase = 50;
 function microFinish(woven) {
   const size = woven ? 128 : 512;
   let seed = 0x07e;
@@ -35,6 +38,7 @@ function microFinish(woven) {
   const finish = new Uint8ClampedArray(count*4);
   const height = new Float32Array(count);
   const cuts = woven ? null : abrasions(size,random);
+  const glass = woven ? null : new Uint8ClampedArray(count*4);
   const grain = new Float32Array(count);
   for (let i=0; i<count; i++) grain[i] = random()-.5;
   const at = (x,y) => (x & (size-1)) + size*(y & (size-1));
@@ -71,6 +75,13 @@ function microFinish(woven) {
       tone = 190+11*grit+5*brush+6*mottling+77*cut;
       roughness = 196+31*grit+11*brush+25*mottling-65*cut;
       metal = 232-12*grit-7*mottling+32*cut;
+
+      // Dust caught in fine wipe marks scatters light. One linear mask
+      // raises diffuse response and roughness together on the visor.
+      const dust = Math.max(0,grit-.495)/.005;
+      const streak = Math.max(0,noise(x,y,1,128)-.38);
+      glass[j] = glass[j+1] = glass[j+2] = glassBase + 3*grit + 4*mottling + 54*cut + 155*streak + 105*dust;
+      glass[j+3] = 255;
     }
     colour[j] = colour[j+1] = colour[j+2] = tone;
     finish[j] = 255;
@@ -88,8 +99,16 @@ function microFinish(woven) {
     normal[j+2] = 127.5 + k;
   }
   const maps = surfaceTextures({colour,normal,finish,size});
-  if (!woven) for (const map of Object.values(maps)) map.rotation = -.19;
-  return maps;
+  if (woven) return maps;
+  for (const map of Object.values(maps)) map.rotation = -.19;
+  const wear = new DataTexture(glass,size,size);
+  wear.wrapS = wear.wrapT = RepeatWrapping;
+  wear.magFilter = LinearFilter;
+  wear.minFilter = LinearMipmapLinearFilter;
+  wear.generateMipmaps = true;
+  wear.anisotropy = 4;
+  wear.needsUpdate = true;
+  return {wear,...maps};
 }
 
 // Unwrap the flexible liners by their horizontal loft sections. Each
@@ -133,6 +152,18 @@ function linerUV({attributes:{position,uv}}, span) {
   }
 }
 
+// Use a single cylindrical chart over the visor. A planar projection
+// would break the hairline scratches where the glass turns at the temples.
+function visorUV(geometry,span) {
+  const p = geometry.attributes.position;
+  const uv = new BufferAttribute(new Float32Array(p.count*2),2);
+  for (let i=0; i<p.count; i++) {
+    const angle = Math.atan2(p.getX(i),-p.getY(i)-.11);
+    uv.setXY(i,.11*angle/span,p.getZ(i)/span);
+  }
+  geometry.setAttribute('uv',uv);
+}
+
 // Texture footprint in metres, normal strength. The smaller machined
 // fittings have finer tool marks. Raised lips see the most abrasion.
 const finishes = {
@@ -141,38 +172,53 @@ const finishes = {
   'Goliath edge':   [.263, .81],
   'Goliath steel':  [.14, .34],
   'Goliath copper': [.18, .43],
+  'Goliath oxide':  [.18, .43],
   'Goliath orange': [.18, .43],
   'Goliath rubber': [.12, .38],
   'Goliath weave':  [.0672, 1.3],
+  'Goliath visor':  [.194, .055],
 };
 
 // Apply once to a newly created hero. The rig owns the materials and
-// geometries, while this callback releases their shared texture storage.
+// geometries. Release their shared textures and any added paint here.
 export function finishArmor(root) {
-  const coating = microFinish(false), cloth = microFinish(true);
+  const {wear,...coating} = microFinish(false), cloth = microFinish(true);
   const materials = new Set();
   root.traverse(part => {
     const {material} = part;
     if (!part.isMesh || !Object.hasOwn(finishes,material.name)) return;
     const woven = material.name === 'Goliath weave';
+    const visor = material.name === 'Goliath visor';
     const [span,strength] = finishes[material.name];
-    // Gloves and liner end caps use a finer, 2.1 mm weave.
-    const planarSpan = woven ? span/2 : span;
-    plateUV(part.geometry,planarSpan,planarSpan);
-    if (woven) linerUV(part.geometry,span);
+    if (visor) visorUV(part.geometry,span);
+    else {
+      // Gloves and liner end caps use a finer, 2.1 mm weave.
+      const planarSpan = woven ? span/2 : span;
+      plateUV(part.geometry,planarSpan,planarSpan);
+      if (woven) linerUV(part.geometry,span);
+    }
     if (materials.has(material)) return;
     materials.add(material);
     Object.assign(material,woven ? cloth : coating);
     // Recentre the multiplicative maps on the values authored in kit.
-    material.color.multiplyScalar(woven ? 1.91 : 1.94);
-    material.roughness *= 255/(woven ? 219 : 196);
+    if (visor) {
+      material.map = material.roughnessMap = wear;
+      material.color.multiplyScalar(255/glassBase);
+      material.roughness *= 255/glassBase;
+    } else {
+      material.color.multiplyScalar(woven ? 1.91 : 1.94);
+      material.roughness *= 255/(woven ? 219 : 196);
+    }
     material.metalness *= 255/232;
     material.normalScale.setScalar(strength);
     material.needsUpdate = true;
   });
-  const textures = new Set([...Object.values(coating), ...Object.values(cloth)]);
+  const resources = new Set([wear,...Object.values(coating), ...Object.values(cloth)]);
+  const paint = addMarkings(root);
+  if (paint) resources.add(paint.geometry).add(paint.material).add(paint.material.map);
   return () => {
-    for (const map of textures) map.dispose();
-    textures.clear();
+    paint?.removeFromParent();
+    for (const resource of resources) resource.dispose();
+    resources.clear();
   };
 }

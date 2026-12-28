@@ -74,10 +74,12 @@ const fragmentShader = `
   }`;
 
 export function createEffects(scene) {
-  // The swept point is the nose of each round. The body follows the last
-  // flight segment, including the initial upward arc out of the cassette.
-  const casing = new T.LatheGeometry([[0,-.215],[.014,-.215],[.016,-.203],
-    [.016,-.064],[.014,-.04],[.006,-.01],[0,0]].map(p => new T.Vector2(...p)),12);
+  // Match the cartridge in the pod window, with its nose at the swept point.
+  const roundLength = .175, roundRadius = .011;
+  const casing = new T.LatheGeometry([
+    [0,-roundLength],[.005,-roundLength],[.005,-.161],[roundRadius,-.158],
+    [roundRadius,-.044],[.0084,-.039],[.0074,-.021],[.0048,-.009],[0,0],
+  ].map(p => new T.Vector2(...p)),12);
   const rounds = new T.InstancedMesh(casing,
     new T.MeshStandardMaterial({color:0xb7bcc5,metalness:.72,roughness:.29}),4);
   rounds.frustumCulled = false;
@@ -212,8 +214,12 @@ export function createEffects(scene) {
 
   function update(dt,missiles=[]) {
     rounds.count = 0;
-    for (const {position,previous} of missiles) {
-      if (position === previous) continue;
+    for (const {position,previous,arc} of missiles) {
+      // As the round turns away from the tube, leave a radius of clearance
+      // at the lip and show only the length that has emerged.
+      const exposed = position.distanceTo(arc.v0)-roundRadius;
+      if (exposed<=0) continue;
+      body.scale.y = Math.min(1,exposed/roundLength);
       body.position.copy(position);
       body.quaternion.setFromUnitVectors(along,axis.subVectors(position,previous).normalize());
       body.updateMatrix();

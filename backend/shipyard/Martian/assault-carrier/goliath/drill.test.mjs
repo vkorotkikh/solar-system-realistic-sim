@@ -18,6 +18,26 @@ function one(events,type) {
   return matches[0];
 }
 
+test('rotor indexes per shot and the pod shows the next round only after feeding', () => {
+  const drill = createDrill();
+  advance(drill,1,true,forward,30);
+  assert.ok(Math.abs(drill.rotorAngle+Math.PI/6)<1e-6);
+  advance(drill,1,false,forward,30);
+  assert.ok(Math.abs(drill.rotorAngle)<1e-6);
+  drill.select('missile');
+  for (let shot=1;shot<=4;shot++) {
+    advance(drill,1,true);
+    assert.equal(drill.chambered,false);
+    drill.select('wrist');
+    advance(drill,59);
+    assert.equal(drill.chambered,shot<4);
+    drill.select('missile');
+  }
+  advance(drill,90);
+  assert.equal(drill.chambered,true);
+  assert.equal(drill.ammo,drill.capacity);
+});
+
 function near(point,expected) {
   assert.ok(point.distanceTo(expected)<1e-6,point.toArray()+' ≠ '+expected.toArray());
 }

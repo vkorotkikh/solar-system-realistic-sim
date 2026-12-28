@@ -10,7 +10,7 @@ const floor = 1217, suitHeight = 2.24, pixelsPerMetre = (floor-50)/suitHeight;
 const centerZ = suitHeight/2;
 const origins = [337,780,1216,1654];
 
-function studio(renderer,scene) {
+export function studio(renderer,scene) {
   // Diffusion panels shape the specular bands in the metal and smoked glass.
   const cards = new T.Scene();
   cards.background = new T.Color(0x303037);

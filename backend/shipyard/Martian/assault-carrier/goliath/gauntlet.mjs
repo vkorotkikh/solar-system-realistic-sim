@@ -25,9 +25,9 @@ function surface(profile, exponent) {
 }
 
 // The right bracer wraps an additional swept, hollow fairing. Its aft edge
-// continues above the elbow cutout, with a pair of sockets under the heel.
+// continues above the elbow cutout. The heel wraps the rotary gun bearing.
 const fairing = surface([
-  [1080,335,-41,42,55], [1170,340, -16,60,80], [1260,335,27,63,89],
+  [1080,346,-26,43,36], [1170,342,  -9,60,69], [1260,335,27,63,89],
   [1350,337, 69,59,88], [1430,348,111,50,81],
 ],2.85);
 
@@ -169,9 +169,10 @@ export function gauntlet(g,s,hero) {
     const loop = (z,slope,h) => Array.from({length:n+1},(_,i) =>
       fairing(360*i/n,z-slope*Math.cos(2*Math.PI*i/n),h));
     const top=loop(1383,44,0), base=loop(1098,-10,0);
-    const split=loop(1176,-4,1), heel=loop(1172,-4,3);
+    const split=loop(1177,-4,1), heel=loop(1170,-4,3), gasket=loop(1175,-4,2.2);
     skin('plate',[base,loop(1104,-10,2),heel]);
-    skin('rubber',[heel,loop(1174,-4,-1),split]);
+    skin(hero ? 'oxide' : 'copper',[heel,gasket]);
+    skin('rubber',[gasket,loop(1176,-4,-2),split]);
     skin('plate',[split,loop(1260,0,0),loop(1378,44,1),top]);
     const upper=loop(1376,44,-6), lower=loop(1105,-10,-5);
     skin('shadow',[top,loop(1383,44,-3),upper]);
@@ -184,6 +185,21 @@ export function gauntlet(g,s,hero) {
       cap[1].push(row[half]);
       skin('rubber',rev ? cap.reverse() : cap);
     }
+    // Turn the rear of the cuff into the fairing above the wrist hinge.
+    // Follow both tapers so the joint stays sealed on the narrow glove end.
+    function saddle(u,z,h,scale) {
+      // Return only a shallow lip inside the panel at the glove.
+      if (scale===1) h += 8;
+      const a = shell(105,z,h-3), b = fairing(68,z,h);
+      const t = u/100;
+      return [a[0]+(b[0]-a[0])*t+23*t*(1-t),a[1]+(b[1]-a[1])*t,z];
+    }
+    plate('plate',saddle,[
+      [1107,22,61,-2,15,-2], [1110,15,76,0,15,-1], [1118,4,96,1,11,-2],
+      [1130,0,100,2], [1153,0,100,2], [1174,0,100,3], [1200,0,100,2],
+      [1230,0,100,2], [1276,0,91,0], [1302,7,75,-2], [1348,34,54,-4],
+    ],hero ? 10 : 3,'edge');
+
     // Box-section plunger and collar are visible above the raked cap.
     function plunger(finish,stations) {
       loft(g,finish,stations.map(([z,x,y,r,d]) => [z*.001,r*.001,d*.001,s*x*.001,y*.001,.48]),
@@ -198,26 +214,14 @@ export function gauntlet(g,s,hero) {
         rod(g,'steel',world([x,78,1362]),world([x,97,1403]),.0045,10);
         rod(g,'shadow',world([x,93,1395]),world([x,98,1405]),.0065,10);
       }
-    }
-    for (const x of [324,350]) {
-      const tube=(f,a,b,r) => rod(g,f,world([x,-20+.48*(a-1100),a]),world([x,-20+.48*(b-1100),b]),r*.001,hero ? 16 : 6);
-      tube('shadow',1115,1068,12);
-      if (hero) {
-        tube('edge',1079,1067,12.4);
-        tube('rubber',1070,1066,9.8);
-        tube('steel',1103,1098,12.6);
+      recess(saddle,50,1142,40,29,2.2,'shadow','plate');
+      // Twin inset strips on the turning face of the gun fairing.
+      for (const a of [95,133]) {
+        recess(fairing,a,1267,15,74,.7,'shadow');
+        plate('light',fairing,[[1238,a-1,a+1,1.8],[1240,a-2,a+2,1.8],
+          [1267,a-2,a+2,1.8],[1294,a-2,a+2,1.8],[1296,a-1,a+1,1.8]],3);
       }
-    }
-
-    if (hero) {
-      recess(fairing,95,1267,19,78,.4);
       recess(fairing,169,1253,17,67,.8,'shadow');
-      // The undersides of the louvers remain dark in grazing light.
-      for (let i=0;i<8;i++) {
-        const z=1239+i*8;
-        skin('shadow',[[89,z,1],[89,z+2,2.5],[89,z+3.5,1]].map(([a,b,h]) =>
-          [fairing(a,b,h),fairing(101,b,h)]));
-      }
       for (const a of [57,135]) fastener(fairing,a,1188,1,2.6);
       recess(shell,74,1357,15,31,0,'shadow');
       // Triangular socket at the tip of the wrist deflector.

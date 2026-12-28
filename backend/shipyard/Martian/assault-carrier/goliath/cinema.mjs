@@ -48,6 +48,8 @@ key.shadow.bias = -.00015;
 key.shadow.radius = 3;
 spot(0x8acdff,2.8,-1.3,4,1.4);
 spot(0xffddd2,2.55,4.6,4,2.1);
+// A high frontal light catches the inset lettering during the visor close-up.
+const browLight = spot(0xf1ebff,0,-.95,-4,6);
 const fill = new T.HemisphereLight(0xd1e5ff,0x705449,.3);
 fill.position.set(0,0,5);
 scene.add(fill);
@@ -60,7 +62,7 @@ orbit.enablePan = false;
 orbit.minDistance = 1.1;
 orbit.maxDistance = 12;
 orbit.minPolarAngle = 1.12;
-orbit.maxPolarAngle = 1.73;
+orbit.maxPolarAngle = 2.25;
 orbit.enabled = false;
 
 // Focus on the armor. A second camera layer keeps the bulkheads just out
@@ -122,9 +124,9 @@ function shoot(distance) {
 const walkStart = 10.5;
 const marks = [
   [0, 'Armor check', [-.72,7.24,1.03,1.08],[-.34,7.08,1.13,1.08]],
-  [2.7,'Wrist gun', [-1.44,1.53,.105,.155],[-.93,1.19,-.055,.11],actor.getObjectByName('Wrist muzzle')],
-  [4.5,'Visor', [.75,1.92,1.98,1.954],[.17,1.64,2.09,1.942]],
-  [7.5,'Missile pack', [2.38,1.83,.62,-.15],[3.27,3.34,.04,-.19],actor.getObjectByName('Missile muzzle')],
+  [2.7,'Wrist gun', [-1.68,1.44,.085,.145],[-2.22,1.04,-.56,.08],actor.getObjectByName('Wrist muzzle')],
+  [4.5,'Visor', [.75,1.8,2.09,2.02],[-.36,1.33,1.96,2.06]],
+  [7.5,'Missile pack', [2.35,1.56,.42,-.16],[3.22,1.99,-.24,-.27],actor.getObjectByName('Missile muzzle')],
   [walkStart,'Magnetic boots', [-1.52,3.7,.25,.49],[-1.06,3.9,.39,.51]],
   [13,'Stride test', [-1.4,7.55,.85,1.04],[-.25,7.31,1.13,1.06]],
 ];
@@ -148,9 +150,14 @@ function film(t) {
   // Pull back for the heel-to-toe span on narrow screens. Tilt up with
   // that move to hold the deck line near the lower edge of the frame.
   const boots = from===walkStart;
-  const pullback = Math.max(1,(boots ? 1.1 : .64)/camera.aspect);
+  browLight.intensity = name==='Visor' ? 2.65 : 0;
+  const pullback = Math.max(1,(boots ? 1.1 : name==='Visor' ? .78 : .64)/camera.aspect);
   const r = distance * pullback;
   anchor.getWorldPosition(orbit.target);
+  // Start close to the launch port, then track across to the center of the
+  // back so the chamber, the opposite shoulder and the lower jets stay in view.
+  if (name==='Missile pack') orbit.target.x = T.MathUtils.lerp(orbit.target.x,actor.position.x,.36+.64*ease(s));
+  if (name==='Wrist gun') orbit.target.y += .045;
   if (boots) orbit.target.y -= .1; // Leave room ahead of the leading toe.
   camera.position.set(r*Math.sin(angle),-r*Math.cos(angle),height).add(orbit.target);
   orbit.target.z += boots ? Math.min(1.08,center*pullback) : center;
@@ -161,8 +168,15 @@ function film(t) {
   shoot(r);
 }
 
-let playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-let time = 0, previous;
+// Inspection links pause at the same frame in the offline and live viewers.
+function detailTime() {
+  if (location.hash==='#helmet') return 7;
+  if (location.hash==='#pack') return 9.9;
+  if (location.hash==='#wrist') return 4.15;
+  return 0;
+}
+let time = detailTime(), previous;
+let playing = !time && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 function setPlayback(active) {
   playing = active;
   previous = undefined;
@@ -207,6 +221,10 @@ function seek() {
 }
 $('seek').max = String(duration);
 $('seek').addEventListener('input',seek);
+addEventListener('hashchange',()=>{
+  $('seek').value = String(detailTime());
+  seek();
+});
 $('inspect').onclick = () => inspect(!orbit.enabled);
 $('play').onclick = toggle;
 orbit.addEventListener('change',()=>{ if (orbit.enabled) display(); });

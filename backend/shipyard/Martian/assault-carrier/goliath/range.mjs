@@ -38,6 +38,9 @@ function start() {
   });
   const muzzles = {wrist:'Wrist muzzle',rifle:'Rifle muzzle',missile:'Missile muzzle'};
   const sight = createSight(camera,actor);
+  const rotor = actor.getObjectByName('Wrist rotor');
+  const axis = actor.getObjectByName('Right wrist').position.clone().normalize();
+  const round = actor.getObjectByName('Pod round');
   const effects = createEffects(scene);
   const audio = rangeAudio(camera);
   const hud = createVisor($('hud'));
@@ -178,6 +181,9 @@ function start() {
     if (inside) muzzle.copy(sight.muzzle(weapon));
     else actor.getObjectByName(muzzles[weapon]).getWorldPosition(muzzle);
     const events = drill.step(dt,input.trigger,camera.position,direction,muzzle,input.single);
+    rotor.quaternion.setFromAxisAngle(axis,drill.rotorAngle);
+    sight.rotor.quaternion.copy(rotor.quaternion);
+    round.visible = drill.chambered;
     for (const event of events) {
       effects.emit(event);
       audio.emit(event);

@@ -1,5 +1,5 @@
 import { BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, Mesh, Vector3 } from 'three';
-import { box, material } from './kit.mjs';
+import { material } from './kit.mjs';
 
 // Work in millimetres so the seat, seal and trim share one set of dimensions.
 function surface(g, finish, rows, normalAt) {
@@ -29,13 +29,13 @@ function surface(g, finish, rows, normalAt) {
 // reflection continuous even where the brow cuts diagonally across the grid.
 function glass(x,z) {
   const u = x/100, v = (z-2040)/100;
-  const y = -215.5 + 20*v*v + u*u*(78 + 31*u*u - 44*v + v*v);
+  const y = -220 + 14*v*v + u*u*(69 + 22*u*u - 31*v + v*v);
   return new Vector3(x,y,z);
 }
 
 function normalAt({x,z}) {
   const u = x/100, v = (z-2040)/100;
-  return new Vector3(2*u*(78 + 62*u*u - 44*v + v*v),-100,40*v + u*u*(2*v-44)).normalize();
+  return new Vector3(2*u*(69 + 44*u*u - 31*v + v*v),-100,28*v + u*u*(2*v-31)).normalize();
 }
 
 // Sweep a stepped compression seal over the cut edge. Profile coordinates
@@ -48,42 +48,51 @@ function seal(g, hero, rim) {
     return (inset,height) => p.clone().addScaledVector(inward,inset).addScaledVector(n,height);
   });
   const ring = (inset,height) => frame.map(at => at(inset,height));
-  const base = ring(-3,0);
-  surface(g,'shadow',[base.map(p => new Vector3(p.x*1.04,p.y+20,p.z)),base]);
-  if (hero) {
-    const bevel = ring(-1.4,4), lip = ring(2,3.1), bead = ring(2.6,3.1);
-    surface(g,'plate',[base,ring(-2,3.4),bevel]);
-    surface(g,'edge',[bevel,ring(.6,4),lip]);
-    surface(g,'copper',[lip,bead]);
-    surface(g,'rubber',[bead,ring(3.5,1.6),ring(4.2,1.6),ring(5,2.2),
-      ring(6.5,2.2),ring(7.8,.7),ring(8,-.8)]);
-  } else {
-    const lip = ring(2,3.5);
-    surface(g,'edge',[base,lip]);
-    surface(g,'rubber',[lip,ring(7,2),ring(8,-1)]);
+  const base = ring(-3,0), lip = ring(2.8,4);
+  surface(g,'shadow',[base.map(p => new Vector3(p.x*1.04,p.y+22,p.z)),base]);
+  const roll = hero ? ring(-1.6,4.5) : base;
+  if (hero) surface(g,'shadow',[base,ring(-2.5,3.1),roll]);
+  // Sink the bronze bead under the rubber at the brow and chin, leaving
+  // a tapered sliver of metal visible on the cheeks.
+  const bead = frame.map((at,i) => {
+    const z = rim[i].z;
+    const rise = Math.min(1.1,(z-1933)/17,(2100-z)/25);
+    return at(5.8,Math.max(-.9,rise));
+  });
+  surface(g,'rubber',hero ? [lip,ring(3.4,1.6),ring(4.8,1.1),bead] : [lip,bead]);
+  surface(g,'gold',[bead,ring(7.5,-1.5)]);
+  // Split the enamel at the ends of the jaw, on the same rolled edge.
+  const painted = i => {
+    const z = (rim[i].z+rim[i+1].z)/2;
+    return z>1945 && z<2050;
+  };
+  for (let start=0, i=1; i<rim.length; i++) {
+    if (i===rim.length-1 || painted(i)!==painted(start)) {
+      const enamel = hero ? 'oxide' : 'copper';
+      surface(g,painted(start) ? enamel : 'shadow',[roll,lip].map(row => row.slice(start,i+1)));
+      start=i;
+    }
   }
 }
 
-// Flush breathing inlet keyed into the narrow point of the chin guard.
-function intake(g, hero) {
-  const y = -201, z = 1928, rake = .28;
-  const contour = (w,h,recess) => [
-    [-w+4,-h],[w-4,-h],[w,-h+3],[w,h-2],[w-2,h],[-w+2,h],[-w,h-2],[-w,-h+3],[-w+4,-h],
-  ].map(([x,dz]) => new Vector3(x,y+recess-rake*dz,z+dz));
-  const mouth = contour(20,7,0), throat = contour(17,4.8,0), back = contour(22,9,20);
-  surface(g,'shadow',hero ? [back,contour(22,9,3),mouth] : [back,mouth]);
-  surface(g,'plate',[mouth,throat]);
-  surface(g,'edge',[throat,contour(16.2,4,2)]);
-  if (hero) {
-    for (const dz of [-1.85,1.85]) {
-      box(g,'shadow',0,(y+1.3-rake*dz)/1000,(z+dz)/1000,.0335,.0036,.001).rotation.x=-.34;
-    }
-  }
-  box(g,'rubber',0,(y+5)/1000,z/1000,.036,.005,.011).rotation.x=Math.atan(rake);
+// The chin key fits below the bottom of the glass. A recessed central facet
+// and two tapered flanges follow the rake of the mandible.
+function chinKey(g, hero) {
+  const contour = (w,h,depth) => [
+    [-.8*w,-.85*h],[0,-h],[.8*w,-.85*h],[w,h],[0,.75*h],[-w,h],[-.8*w,-.85*h],
+  ].map(([x,dz]) => new Vector3(x,-204+depth-.28*dz+.004*x*x,1913+dz));
+  const face = contour(20,7,0);
+  surface(g,'shadow',[contour(23,9,16),contour(22,8,2),face]);
+  const key = contour(10,5,0);
+  surface(g,'plate',[face,key]);
+  const inset = contour(9,4,1);
+  if (hero) surface(g,'edge',[key,inset]);
+  const [a,b,c,d,e,f] = hero ? inset : key;
+  surface(g,'shadow',[[a,b,c],[f,e,d]]);
 }
 
 export function faceShield(g, hero) {
-  const count = hero ? 7 : 2;
+  const count = hero ? 5 : 2;
   // Align the brow, temple and chin corners with the helmet shell. Sample
   // each span independently so both levels of detail meet the same edge.
   function span(knots) {
@@ -94,19 +103,21 @@ export function faceShield(g, hero) {
     }
     return points;
   }
-  const brow = span([[0,2127],[38,2127],[67,2106],[96,2106]]);
+  const brow = span([[0,2137],[37,2137],[54,2142],[77,2119],[94.5,2114]]);
   // Fair the lower seal through the jaw and into the temple. A mirrored
   // lead-in makes the two halves tangent at the centre of the chin.
-  const jaw = new CatmullRomCurve3([
-    [-21,1933],[0,1927],[21,1933],[48,1951],[78,1998],[92,2055],
-  ].map(([x,z]) => new Vector3(x,0,z))).getPoints(5*count).map(p => [p.x,p.z]);
-  const chin = jaw.slice(count,4*count+1);
-  const temple = [...jaw.slice(4*count,-1), ...span([[92,2055],[96,2072],[96,2106]])];
-  const lens = temple.map(([width,height]) => {
-    const t = (height-1998)/(2106-1998);
-    const half = chin.map(([x,z],i) => {
+  const outline = [
+    [-32,1923],[0,1913],[32,1923],[48,1941],[63,1963],[76.5,1984],
+    [84,2008],[94,2050],[98,2069],brow.at(-1),
+  ].map(([x,z]) => new Vector3(x,0,z));
+  const jaw = new CatmullRomCurve3(outline).getPoints((outline.length-1)*count).slice(count);
+  const chin = jaw.slice(0,brow.length), temple = jaw.slice(brow.length-1);
+  const foot = chin.at(-1), top = temple.at(-1);
+  const lens = temple.map(({x:width,z:height}) => {
+    const t = (height-foot.z)/(top.z-foot.z);
+    const half = chin.map(({x,z},i) => {
       const [bx,bz] = brow[i];
-      return glass(width*((1-t)*x/78+t*bx/96),z+(bz-z)*t);
+      return glass(width*((1-t)*x/foot.x+t*bx/top.x),z+(bz-z)*t);
     });
     return [...half.slice(1).reverse().map(p => new Vector3(-p.x,p.y,p.z)),...half];
   });
@@ -115,5 +126,5 @@ export function faceShield(g, hero) {
     ...lens[0], ...lens.slice(1).map(row => row.at(-1)),
     ...lens.at(-1).slice(0,-1).reverse(), ...lens.slice(0,-1).reverse().map(row => row[0]),
   ]);
-  intake(g,hero);
+  chinKey(g,hero);
 }

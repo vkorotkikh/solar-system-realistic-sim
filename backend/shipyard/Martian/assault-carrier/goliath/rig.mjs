@@ -7,6 +7,7 @@ import { balance, swingArm } from './balance.mjs';
 import { addCannon, cannonTip } from './cannon.mjs';
 import { helmet } from './helmet.mjs';
 import { leg } from './legs.mjs';
+import { sternJet } from './manifold.mjs';
 import { addPod, podTip } from './missilePod.mjs';
 import { makeRifle } from './rifle.mjs';
 import { ankleX, ankleZ, gait, hipX, hipZ, kneeOffset, kneeZ, step, strideLength } from './step.mjs';
@@ -27,8 +28,9 @@ export function createGoliath({detail='hero',field=false}={}) {
 
   const chest = joint(root,'Torso',0,0,hipZ);
   const head = joint(chest,'Helmet',0,0,1.94);
+  const live = field && detail === 'hero';
   torso(chest,detail);
-  addPod(chest,detail);
+  addPod(chest,detail,live ? joint(chest,'Pod round',...podTip) : chest);
   helmet(head,detail);
   const limbs = [-1,1].map(side => {
     const label = side > 0 ? 'Left ' : 'Right ';
@@ -39,7 +41,7 @@ export function createGoliath({detail='hero',field=false}={}) {
     const shin = joint(thigh,label+'knee',side*.156,-kneeOffset,kneeZ);
     const boot = joint(shin,label+'ankle',side*ankleX,0,ankleZ);
     arm(upper,forearm,hand,side,detail);
-    if (side < 0) addCannon(forearm,detail);
+    if (side < 0) addCannon(forearm,detail,live ? joint(forearm,'Wrist rotor',...cannonTip) : forearm);
     leg(thigh,shin,boot,side,detail);
     return {side,upper,forearm,hand,thigh,shin,boot};
   });
@@ -64,7 +66,7 @@ export function createGoliath({detail='hero',field=false}={}) {
 
   // Keep the rifle's private meshes on the rig while stowed so the next
   // selection reuses the same buffers and disposal covers every weapon.
-  const rifle = field && detail === 'hero' ? makeRifle() : null;
+  const rifle = live ? makeRifle() : null;
   if (rifle) {
     rifle.visible = false;
     rifle.traverse(part => {
@@ -103,6 +105,7 @@ export function createGoliath({detail='hero',field=false}={}) {
       jets.push(mesh);
       group.add(mesh);
     }
+    jet(chest,...sternJet.position,sternJet.radius,new Vector3(...sternJet.axis));
     for (const {side,shin} of limbs) {
       jet(chest,side*.176,.152,1.235,.018,new Vector3(side*.24,.4,-.884534));
       jet(shin,side*.286,.031,.36,.011,new Vector3(side*.29,.03,-.9566));

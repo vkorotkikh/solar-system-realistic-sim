@@ -27,7 +27,7 @@ export function createSight(camera, suit) {
     [view.getObjectByName(name),suit.getObjectByName(name)]);
 
   // The rifle faces -Y with Z up. Roll the bracer around the line from
-  // elbow to wrist to bring its outboard barrel up into the operator's view.
+  // elbow to wrist to bring the heel-mounted rotor up into the operator's view.
   function align(forward,up) {
     return new Matrix4().lookAt(new Vector3(),forward,up).transpose();
   }
@@ -66,7 +66,8 @@ export function createSight(camera, suit) {
       view.rotation.set(.009+.042*kick,.01*reach,.075+.13*down-.018*kick,'YXZ');
     } else {
       right.matrix.copy(braced);
-      view.position.set(.145*reach+drift,-.216+breath,-.16+.018*kick);
+      // Draw the elbow back and down so the swept housing clears the sight.
+      view.position.set(.145*reach+drift,-.265+breath,-.05+.018*kick);
       view.rotation.set(.008+.026*kick,.009*reach,-.44*reach-.014*kick,'YXZ');
     }
   }
@@ -75,5 +76,5 @@ export function createSight(camera, suit) {
     return tips[weapon].getWorldPosition(new Vector3());
   }
 
-  return {update,muzzle,dispose() { view.removeFromParent(); }};
+  return {update,muzzle,rotor:right.getObjectByName('Wrist rotor'),dispose() { view.removeFromParent(); }};
 }

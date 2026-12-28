@@ -172,6 +172,15 @@ export function createDrill() {
     get weapon() { return weapon; },
     get ammo() { return weapons[weapon].ammo; },
     get capacity() { return weapons[weapon].capacity; },
+    // One sixth-turn per shot. The angle repeats when the next bore indexes.
+    get rotorAngle() {
+      const left = Math.max(0,weapons.wrist.ready-tick-fraction);
+      return -Math.PI/3 * left * weapons.wrist.rate/hz;
+    },
+    get chambered() {
+      const {ammo,ready,rate} = weapons.missile;
+      return ammo>0 && tick>=ready-hz/(2*rate);
+    },
     get reloading() { return Math.max(0,weapons[weapon].refill-tick)/hz; },
     get kills() { return kills; },
   };

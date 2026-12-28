@@ -3,6 +3,7 @@ import test from 'node:test';
 import { Box3, Group, Raycaster, Vector3 } from 'three';
 import { armorBay, poweredSuit } from '../armor.mjs';
 import { material } from './kit.mjs';
+import { sternJet } from './manifold.mjs';
 import { createGoliath, strideLength } from './rig.mjs';
 
 function near(a,b) {
@@ -129,7 +130,13 @@ test('posing and firing jets reuse the same resources and reset to rest', () => 
   const head = root.getObjectByName('Helmet'), elbow = root.getObjectByName('Left elbow');
   const rest = elbow.matrixWorld.clone();
   const jets = root.getObjectsByProperty('name','Boost jet');
-  assert.equal(jets.length,4);
+  assert.equal(jets.length,5);
+  const stern = jets.find(mesh => mesh.position.x === 0);
+  assert.equal(stern.parent.name,'Torso');
+  near(stern.getWorldPosition(new Vector3()).distanceTo(new Vector3(...sternJet.position)),0);
+  near(new Vector3(0,0,-1).applyQuaternion(stern.quaternion).dot(new Vector3(...sternJet.axis)),1);
+  near(stern.scale.x,sternJet.radius);
+  assert.ok(jets.every(mesh => mesh.geometry === stern.geometry && mesh.material === stern.material));
   const parts = root.getObjectsByProperty('isMesh',true);
   const resources = new Set(parts.flatMap(part => [part.geometry,part.material]));
   assert.ok(!resources.has(material('plate')));
@@ -150,7 +157,7 @@ test('posing and firing jets reuse the same resources and reset to rest', () => 
   pose();
   root.updateMatrixWorld(true);
   assert.ok(rest.equals(elbow.matrixWorld));
-  assert.ok(jets.every(mesh => !mesh.visible));
+  assert.ok(jets.every(mesh => !mesh.visible && mesh.scale.z === 0));
   const posed = root.getObjectsByProperty('isMesh',true);
   assert.equal(posed.length,parts.length);
   assert.ok(posed.every(part => resources.has(part.geometry) && resources.has(part.material)));

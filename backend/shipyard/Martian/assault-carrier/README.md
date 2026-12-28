@@ -130,6 +130,17 @@ four-view turnaround. The layered shells and finishes draw on
 
 [![Goliath Mk II from the front, left, back and right](views/goliath-turnaround.jpg)](views/goliath-turnaround.jpg)
 
+[Inspect the helmet](goliath.html#helmet) · [Inspect the backpack](goliath.html#pack) · [Inspect the right gauntlet](goliath.html#wrist)
+
+The helmet close-up shows the engraved brow plate, smoked visor and recessed
+cheek lights. The lighter rack model omits the lettering and surface wear.
+The left shoulder pod shows one round through its inspection slot. On the range
+the slot clears after launch and shows the next of four rounds as it feeds.
+The lower backpack nozzle lights with the hip
+and calf jets during boost. All five share the same thrust and propellant budget.
+The six barrels rotate one position per shot beside the right wrist. The housing
+dimensions are estimates from the supplied turnaround and rear close-up.
+
 [Cinematic still](views/goliath-film.jpg) · [Wearing the suit aboard Scirocco](views/goliath-worn.jpg)
 
 ### Goliath firing range
