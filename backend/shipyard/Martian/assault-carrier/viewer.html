@@ -132,6 +132,18 @@ footer strong{color:var(--ink);margin-right:10px}
   #tools button{padding-inline:4px;font-size:11px}
   #tools .options{gap:2px}
 }
+#annotations{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#annotations :is(a,span){position:absolute;transform:translate(-50%,-50%);z-index:1;font:600 clamp(11px,1vw,15px)/1.2 system-ui;white-space:nowrap;background:#0b1620ed;color:#dbe7f3;border:1px solid #3f5465;padding:6px 10px;border-radius:3px}
+#annotations a{pointer-events:auto}
+#annotations a:hover,#annotations a:focus-visible{color:var(--accent);border-color:currentColor}
+#annotations i{position:absolute;height:1px;background:#a1b6ca98;transform-origin:left}
+#annotations i::after{content:'';position:absolute;right:-3px;top:-3px;width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px #101a25}
+#boat-controls{justify-content:center;gap:6px}
+#boat-controls small{margin-right:16px}
+@media(max-width:1300px){#tools{gap:7px}#tools button{font-size:13px;padding-inline:7px}}
+@media(max-width:660px){#tools{flex-wrap:wrap}#tools .options:last-child{justify-content:center;gap:3px}#tools button{font-size:11px;padding-inline:4px}#boat-controls small{display:none}}
+@media(max-width:360px){#tools .options:last-child{gap:1px}#tools button{font-size:10px;padding-inline:3px}#boat-controls button{font-size:11px}}
+@media(max-height:430px){#tools .options:last-child{display:none}}
 </style>
 </head>
 <body>
@@ -178,11 +190,18 @@ footer strong{color:var(--ink);margin-right:10px}
 </header>
 <main>
   <canvas tabindex="0" aria-label="Scirocco 3D model. Drag to orbit, scroll to zoom, or select an assembly. Press Escape to reset."></canvas>
+  <div id="annotations"></div>
   <div class="meta"><b class="mono">Assault ship &nbsp; / &nbsp; Troop carrier</b><div id="manifest"></div></div>
   <div id="scale" class="mono"></div>
   <output id="part"></output>
 </main>
 <div>
+  <section id="boat-controls" class="panel" aria-label="Chariot dropship views" hidden>
+    <small>Chariot &nbsp; / &nbsp; 20 m</small>
+    <button id="bay-return">Ventral bay</button>
+    <button data-view="boat">Cabin cutaway</button>
+    <button data-view="landing">Landing</button>
+  </section>
   <section id="tools" class="panel" aria-label="Cutaway controls" hidden>
     <div class="options">
       <button data-axis="longitudinal">Longitudinal</button>
@@ -191,9 +210,11 @@ footer strong{color:var(--ink);margin-right:10px}
     <label class="station"><input type="range" id="slice" step=".5"><span id="offset" class="mono"></span></label>
     <div class="options">
       <button data-zone="tanks">Tanks</button>
-      <button data-zone="troops">Troop decks</button>
+      <button data-zone="recon">Recon</button>
+      <button data-zone="troops">Quarters</button>
       <button data-zone="crew">Crew</button>
       <button data-zone="bridge">Bridge</button>
+      <button data-zone="flight">Flight</button>
     </div>
   </section>
   <section id="deck-controls" class="panel" aria-label="Deck controls" hidden></section>

@@ -1,6 +1,7 @@
 import { Group } from 'three';
 import { block, drum, loft } from '../battlecruiser-precursor/forms.mjs';
 import layout from './layout.json' with { type: 'json' };
+import { lander } from './dropshipHull.mjs';
 import { stencil, strip } from './panels.mjs';
 import { angle, flankPoint, podGuide, podRadius, podSlot, podT } from './section.mjs';
 
@@ -18,73 +19,7 @@ function ventral(parent, y, z) {
   return frame;
 }
 
-function lander() {
-  const craft = new Group();
-  // A pressure seal between two recessed engines at the docking end.
-  drum(craft, 'steel', 0, 0, .46, 1.9, .74, 16);
-  drum(craft, 'black', 0, 0, .09, 1.52, .1, 20);
-  drum(craft, 'plate', 0, 0, .03, 1.3, .06, 12);
-  loft(craft, 'slate', [
-    [.55,0,0,4,3.1,1], [2.2,0,0,5.4,4.1,1.26], [8,0,0,5.4,4.1,1.26],
-    [11.8,0,-.25,4.41,3.42,.93], [13.39,0,-.75,3.65,2.46,.7],
-  ]);
-  // Roof plates and the split forward visor over the ramp.
-  block(craft, 'plate', 0, 4.1, 5.35, 7.9, .33, 5.4);
-  block(craft, 'black', 0, 4.22, 5.3, 4.7, .17, 3.6);
-  for (let i = -2; i <= 2; i++) block(craft, 'steel', 0, 4.32, 5.3+i*.67, 4.23, .12, .32);
-  loft(craft, 'plate', [[7.9,0,3.98,4.05,.41,.24], [10.36,0,3.42,3.74,.43,.24]]);
-  loft(craft, 'black', [
-    [10.34,0,3.19,3.59,.39,.24], [11.7,0,2.72,3.49,.55,.31],
-    [13.44,0,1.48,3.04,.61,.25],
-  ]);
-  loft(craft, 'steel', [[10.3,0,3.17,.2,.61,.07], [13.54,0,1.49,.16,.71,.08]]);
-  block(craft, 'black', 0, -1.15, 13.43, 5.94, 3.68, .16);
-  block(craft, 'edge', 0, -2.9, 13.63, 5.74, .22, .33);
-  for (const s of sides) {
-    const x = s * 1.4;
-    block(craft, 'plate', x, -1.07, 13.57, 2.65, 3.23, .22);
-    block(craft, 'oxide', x, -.39, 13.7, 2.65, .42, .07);
-    block(craft, 'steel', 2.22*s, -1.47, 13.73, .35, 1.15, .12);
-    for (const off of [-.43, .43]) block(craft, 'edge', 2.22*s, -1.47+off, 13.77, .57, .17, .06);
-    // The cheek pods take the docking loads, leaving the passenger cell clear.
-    const pod = 5.97*s;
-    drum(craft, 'steel', pod, 0, 1.76, 1.56, 2.38, 16, 1.24);
-    drum(craft, 'black', pod, 0, .56, 1.33, .12, 16);
-    drum(craft, 'edge', pod, 0, .51, .54, .14, 12);
-    loft(craft, 'black', [
-      [1.7,pod,0,1.8,2.66,.8], [3.4,pod,0,2.09,3.3,.78],
-      [9,pod,0,2.09,3.3,.85], [12,pod-.77*s,-.21,1.53,2.16,.7],
-    ]);
-    for (const [a, b, paint] of [[2.21,3.53,'oxide'], [3.65,6.43,'plate'], [6.56,9,'steel']]) {
-      loft(craft, paint, [a,b].map(z => [z,pod,0,2.21,3.51,.99]));
-    }
-    loft(craft, 'plate', [[9.12,pod,0,2.2,3.48,.93], [12.56,s*5.17,-.31,1.63,2.04,.56]]);
-    block(craft, 'black', 5.2*s, .41, 12.62, 2.54, 1.45, .18);
-    for (const offset of [-.57, .57]) {
-      drum(craft, 'steel', s*(5.2+offset), .4, 12.79, .54, .27, 10);
-      drum(craft, offset < 0 ? 'black' : 'lamp', s*(5.2+offset), .4, 12.95, .35, .09, 10);
-    }
-    // Outboard skids, vents and recovery lights are visible in profile.
-    block(craft, 'slate', 8.2*s, 0, 6.37, .26, 3.54, 4.96);
-    block(craft, 'black', 8.36*s, 0, 5.52, .14, 2.42, 2.51);
-    for (let i = -2; i <= 2; i++) block(craft, 'edge', 8.43*s, i*.45, 5.52, .17, .15, 2.11);
-    block(craft, 'cream', 8.38*s, 0, 7.51, .18, 3.1, .55);
-    // Recessed thruster pair follows each pod's taper toward the nose.
-    const tips = new Group();
-    tips.position.set(s*7.49, -.15, 10.79);
-    tips.rotation.y = -s*Math.atan(1.37/3.44);
-    craft.add(tips);
-    block(tips, 'slate', 0, 0, 0, .31, 2.95, 2.09);
-    for (const f of sides) {
-      drum(tips, 'edge', s*.2, f*.69, 0, .57, .19, 10).rotation.y = s*Math.PI/2;
-      drum(tips, 'black', s*.3, f*.69, 0, .44, .09, 10).rotation.y = s*Math.PI/2;
-      block(craft, 'steel', pod, f*3.51, 5.45, 1.14, .32, 6.3);
-      block(craft, 'edge', pod, f*3.68, 5.62, .35, .16, 5.51);
-      block(craft, 'hot', 8.35*s, f*1.35, 8.34, .13, .41, .51);
-    }
-  }
-  return craft;
-}
+export { lander };
 
 function cradle(bay, station, number) {
   const dock = ventral(bay, -20, station);
@@ -95,12 +30,12 @@ function cradle(bay, station, number) {
   drum(dock, 'edge', 0, 0, 2.13, 1.28, .08, 12);
   block(dock, 'slate', 0, 0, 2.18, .15, 2.59, .04);
   for (const s of sides) {
-    // The aft rib hooks inward at the sill, beyond the 8.52 m skid envelope.
-    // Keep its middle face flat for the station number, upright in ship axes.
+    // Extend the guide past the forward lift jets. The hooked tip must
+    // still clear the widest hardware (7.77 m) during a straight release.
     loft(dock, 'slate', [
       [-.1,10.6*s,-3.1,1.5,3.16,.55], [4,10.4*s,-3.5,1.4,2.89,.46],
-      [10.7,10.38*s,-3.5,1.42,2.31,.39], [14.6,9.82*s,-3.6,.93,1.7,.32],
-      [16,9.26*s,-3.6,.47,1.12,.21],
+      [10.7,10.38*s,-3.5,1.42,2.31,.39], [17.4,9.64*s,-3.6,.87,1.68,.32],
+      [19.8,8.65*s,-3.6,.47,1.12,.21],
     ]);
     stencil(bay, String(number), 3.34, s*11.82, -27, station-3.5, s);
     block(dock, 'lamp', s*11.84, -3.5, 10, .12, .95, .2);
@@ -116,6 +51,8 @@ function cradle(bay, station, number) {
       block(dock, 'steel', s*9.21, y, 3.05, 1.26, 1.17, 5.1);
       drum(dock, 'edge', s*8.98, y, 5.71, .32, 2.89, 10);
       block(dock, 'oxide', s*8.93, y, 7.15, 1.46, 1.22, 1.1);
+      block(dock, 'steel', s*8.08, y, 7.15, .36, .91, .85);
+      block(dock, 'black', s*7.87, y, 7.15, .16, .89, .74);
       block(dock, 'slate', s*8.95, y, 7.69, 1.07, .91, .29);
       block(dock, 'lamp', s*9.12, y, 7.85, .57, .3, .09);
       drum(dock, 'steel', s*9.68, y, 7.12, .39, .12, 10).rotation.y = Math.PI/2;

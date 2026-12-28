@@ -6,6 +6,7 @@ import { rake, shoulder } from './section.mjs';
 const sides = [-1, 1];
 const foot = { x: 16.6, y: 17.7 };
 const roofHalfWidth = 7.9;
+const foreBelt = 172;
 export const crownHeight = 30.4;
 const run = foot.x - roofHalfWidth, rise = crownHeight - foot.y;
 const cheekWidth = Math.hypot(run, rise);
@@ -96,8 +97,8 @@ function cheekPanels(deck, roof, side) {
     block(cheek, 'steel', rail + side * .2, .14, z, 1.74, .14, 9.7);
     block(cheek, 'edge', rail + side * .2, .23, z, .67, .09, .18);
   }
-  for (const z of [56, 58, 148, 176]) {
-    const length = z === 176 ? 3 : 1.1;
+  for (const z of [56, 58, 148, foreBelt]) {
+    const length = z === foreBelt ? 2.7 : 1.1;
     block(cheek, 'oxide', 0, .075, z, cheekWidth, .2, length);
     block(roof, 'oxide', side * (roofHalfWidth - 1.12), .07, z, 2.24, .19, length);
   }
@@ -111,40 +112,87 @@ function cheekPanels(deck, roof, side) {
     block(cheek, 'black', side * 4, .14, z, 1.2, .35, 3.6);
     block(cheek, 'lamp', side * 4, .33, z, .28, .08, 2.25);
   }
-  block(cheek, 'steel', 0, .03, 166, 9.7, .11, 16.1);
+  // The forward number sits on the cheek itself, ahead of the belt.
   const number = new Group();
-  number.position.set(0, .096, 166);
+  number.position.set(-side * .55, .025, 179.8);
   number.rotation.z = side * Math.PI / 2;
   cheek.add(number);
-  stencil(number, '32', 6.6, 0, 0, 0, side);
+  stencil(number, '32', 5.25, 0, 0, 0, side);
 
   block(roof, 'slate', side * 6.75, .04, 103, .56, .13, 86);
   for (const z of [66, 84, 98, 110, 122, 134, 144]) {
     block(roof, 'edge', side * 6.75, .11, z, .81, .13, .35);
   }
-  for (const z of [155, 163, 171]) {
-    block(roof, 'steel', side * 5.24, .04, z, 4, .15, 7.64);
-    block(roof, 'slate', side * 5.24, .11, z, 2.55, .12, 4.42);
-    block(roof, 'plate', side * 5.24, .18, z, 2.23, .11, 4.1);
+  // Cable covers alongside the two centreline gun bearings.
+  block(roof, 'slate', side * 4.9, .025, 161, 2.6, .12, 21.6);
+  for (const z of [155.7, 166.3]) {
+    block(roof, 'black', side * 4.9, .082, z, 2.1, .12, 10.12);
+    block(roof, 'plate', side * 4.9, .14, z, 1.7, .13, 9.5);
+    block(roof, 'steel', side * 4.9, .21, z + 3.6, 1.4, .14, .46);
   }
 }
 
-// Each ring is one trapezoid. Return the cheeks horizontally so their
-// thickness stays clear of the narrow shadow between the two hulls.
-function crown(z, width = foot.x, top = roofHalfWidth, height = crownHeight, base = foot.y) {
-  return [[-width,base,z], [width,base,z], [top,height,z], [-top,height,z]];
+// The ridge and base may end at different stations on a raked ring.
+function crown(z, {
+  width = foot.x, top = roofHalfWidth, height = crownHeight, base = foot.y, ridge = z,
+} = {}) {
+  return [[-width,base,z], [width,base,z], [top,height,ridge], [-top,height,ridge]];
 }
 
-// Mirror the diagonal of each cheek panel across the centreline. Inset
-// the floor inside its edges so it cannot project through the sloped sides.
-function join(deck, a, b, nose = false) {
-  const paint = nose ? 'oxide' : 'plate';
-  const dx = nose ? .7 : .96, dz = nose ? .8 : 0;
-  const floor = ([x,y,z]) => [x - Math.sign(x)*.62, y+.02, z];
-  strip(deck, 'black', floor(a[0]), floor(a[1]), floor(b[1]), floor(b[0]), [0,-.78,dz]);
-  strip(deck, paint, a[1], a[2], b[2], b[1], [dx,0,dz]);
-  strip(deck, paint, a[2], a[3], b[3], b[2], [0,.8,dz]);
-  strip(deck, paint, a[0], b[0], b[3], a[3], [-dx,0,dz]);
+// Mirror the diagonal of each cheek panel across the centreline.
+function armor(deck, a, b, paint) {
+  strip(deck, paint, a[1], a[2], b[2], b[1], [.96,0,0]);
+  strip(deck, paint, a[2], a[3], b[3], b[2], [0,.8,0]);
+  strip(deck, paint, a[0], b[0], b[3], a[3], [-.96,0,0]);
+}
+
+function join(deck, a, b) {
+  // Keep the floor inside both sloping cheeks, even on the forward bevel.
+  const inset = ([x,y,z]) => [x - Math.sign(x)*.84, y+.02, z];
+  strip(deck, 'black', inset(a[0]), inset(a[1]), inset(b[1]), inset(b[0]), [0,-.78,0]);
+  armor(deck, a, b, 'plate');
+}
+
+function forecastle(deck, start) {
+  // Cut the corners of the crown back in plan. The knuckle and the lip
+  // share a rake so each chamfer, including its paint stripe, is planar.
+  const knuckle = 191.5, rim = 199.22, setback = 6.75;
+  const cut = z => Math.max(0, z - knuckle) * .56;
+  const chamfer = z => crown(z, {
+    width: foot.x - cut(z), top: roofHalfWidth - cut(z), ridge: z - setback,
+  });
+  const turn = chamfer(knuckle), band = chamfer(rim);
+  join(deck, start, turn);
+  join(deck, turn, band);
+  armor(deck, band, chamfer(200), 'oxide');
+
+  // Recess the dark face behind the rim. The plates follow the same
+  // rake, with pairs of diagonal seams widening toward the launchers.
+  const station = (z, h) => z - h * setback / rise;
+  function plate(paint, depth, ...corners) {
+    const face = corners.map(([x,h]) => [x, foot.y + h, station(200,h) - depth]);
+    strip(deck, paint, ...face, [0,0,.88]);
+  }
+  plate('black', .83, [-12,0], [12,0], [3.5,12.3], [-3.5,12.3]);
+  plate('slate', .52, [-3.66,2.36], [3.66,2.36], [.79,11.67], [-.79,11.67]);
+  for (const side of sides) {
+    const wing = (paint, depth, ...corners) => {
+      if (side < 0) corners.reverse();
+      plate(paint, depth, ...corners.map(([x,h]) => [side*x,h]));
+    };
+    wing('slate', .4, [4.32,1.15], [7.29,1.15], [1.84,11.66], [1.08,11.66]);
+    wing('steel', .25, [7.61,1.15], [10.18,1.15], [2.74,11.66], [2.16,11.66]);
+    // A cut-in under the centre plate leaves two projecting lip sections.
+    wing('slate', 0, [5.62,0], [10.92,0], [10.2,.95], [4.36,.95]);
+
+    // Miter the lower stripe at the change of slope, wrapping into the lip.
+    const line = (z, h) => [side*(foot.x - h*run/rise - cut(z) + .07), foot.y+h, station(z,h)];
+    for (const [from,to] of [[foreBelt + 1.35, knuckle], [knuckle, rim + .04]]) {
+      const edge = [line(from,.57), line(from,1.29), line(to,1.29), line(to,.57)];
+      if (side < 0) edge.reverse();
+      strip(deck, 'oxide', ...edge, [side*.13,0,0]);
+    }
+  }
 }
 
 function neck(deck) {
@@ -163,24 +211,12 @@ export function addSpine(ship) {
   ship.add(deck);
   neck(deck);
 
-  const aft = crown(47, 10, 5.5, 27, 11.8);
-  const brow = crown(190, 15.8, 7.45, 29.9);
-  const rings = [aft, crown(54), crown(178), brow];
-  for (let i = 1; i < rings.length; i++) join(deck, rings[i-1], rings[i]);
+  const aft = crown(47, {width: 10, top: 5.5, height: 27, base: 11.8});
+  const mid = crown(54);
+  join(deck, aft, mid);
+  forecastle(deck, mid);
   strip(deck, 'steel', aft[0], aft[3], aft[2], aft[1], [0,0,-.8]);
   loft(deck, 'slate', [[46,0,19.4,7,5.6,2],[48,0,19.4,8.2,6,2.9]]);
-
-  // Sweep the leading edge back over the launcher well. Both edges of the
-  // lip must lie in the same plane as the brow's bevel on each side.
-  const [x,y,z] = brow[1];
-  const slope = (x - brow[2][0]) / (brow[2][1] - y);
-  const lip = (side, t) => {
-    const h = y + 8*t, station = 200 - 4.6*t;
-    return [side * (x - slope*(h-y) - .72*(station-z)), h, station];
-  };
-  join(deck, brow, [lip(-1,0), lip(1,0), lip(1,1), lip(-1,1)], true);
-  strip(deck, 'slate', lip(-1,0), lip(1,0), lip(1,.4), lip(-1,.4), [0,0,.7]);
-  strip(deck, 'steel', lip(-1,.4), lip(1,.4), lip(1,1), lip(-1,1), [0,0,.7]);
 
   const roof = new Group();
   roof.position.y = crownHeight;

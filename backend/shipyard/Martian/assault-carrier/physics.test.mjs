@@ -26,7 +26,25 @@ test('the standalone guide works offline from phone to desktop', async t => {
   assert.equal(await read('manifest'), '430 crew, 120 marines and 12 Force Recon marines');
   assert.equal(await number('personnel'), 56.2);
   const initial = await number('startMass');
-  assert.equal(initial, 39800.7);
+  assert.equal(initial, 120028.6);
+  assert.equal(await number('departureMass'), initial);
+  assert.equal(await number('capacity'), 31972.4);
+  assert.equal(await number('departureThrust'), 9.417);
+  assert.equal(await number('used'), 2515.75);
+  assert.equal(await number('force'), 9.219);
+  assert.ok(await number('peak') < 1250);
+
+  // The 265 m hull occupies 600 drawing units. The boats stay 20 m long.
+  const section = await page.evaluate(() => {
+    const transform = id => document.getElementById(id).transform.baseVal.getItem(0).matrix;
+    const boat = document.getElementById('boat');
+    return {
+      station: (transform('datum').e - 20) * 265 / 600,
+      boatLength: boat.getBBox().height * boat.transform.baseVal.getItem(1).matrix.d * 265 / 600,
+    };
+  });
+  assert.ok(Math.abs(section.station - await number('com')) < .006);
+  assert.ok(Math.abs(section.boatLength - 20) < .001);
   for (let i = 1; i <= 3; i++) {
     await page.click('[data-drop="' + i + '"]');
     assert.equal(await number('startMass'), initial - 300 * i);
@@ -46,26 +64,30 @@ test('the standalone guide works offline from phone to desktop', async t => {
   assert.equal(await number('startMass'), initial);
   assert.equal(await trace(), original);
 
-  // Scirocco applies 1 MN on each side of a 150 m arm for ten seconds.
+  // Scirocco applies 1 MN on each side of a 198.75 m arm for ten seconds.
   assert.equal(await number('pulseForce'), 2000);
-  assert.equal(await number('pulseTorque'), 150);
+  assert.equal(await number('pulseTorque'), 198.75);
   assert.equal(await number('pulseImpulse'), 20000);
   assert.equal(await number('pulseBaseline'), 62.5);
   assert.equal(await number('pulseFlow'), 6.25);
   assert.equal(await number('pulseUsed'), 62.5);
   assert.equal(await number('pulsePower'), 32);
   assert.equal(await number('pulseInput'), 33.684);
-  assert.equal(await read('sampleLight'), '47.6%');
+  assert.equal(await read('outlet'), '1.325 m');
+  assert.equal(await read('sampleLight'), '56.1%');
   await page.fill('#sampleRange', '0');
   assert.equal(await read('sampleLight'), '100.0%');
   await page.fill('#sampleRange', '3');
-  assert.equal(await read('sampleLight'), '16.0%');
+  assert.equal(await read('sampleLight'), '22.8%');
+  await page.fill('#sampleRange', '7.95');
+  assert.equal(await read('sampleLight'), '5.2%');
+  assert.equal(await read('sampleAt'), '7.95 m');
   assert.equal(await number('pulseEnergy'), 320);
   await page.selectOption('#pulseAxis', 'Roll');
-  assert.equal(await number('pulseTorque'), 55.5);
+  assert.equal(await number('pulseTorque'), 73.538);
   await page.fill('#pulseFraction', '50');
   await page.fill('#pulseSeconds', '20');
-  assert.equal(await number('pulseTorque'), 27.75);
+  assert.equal(await number('pulseTorque'), 36.769);
   assert.equal(await number('pulsePower'), 16);
   assert.equal(await number('pulseEnergy'), 320);
   assert.equal(await number('pulseUsed'), 62.5);
@@ -83,7 +105,7 @@ test('the standalone guide works offline from phone to desktop', async t => {
   assert.equal(await number('pulseUsed'), 0);
   assert.equal(await number('pulseEnergy'), 0);
   await page.click('#pulseReset');
-  assert.equal(await number('pulseTorque'), 150);
+  assert.equal(await number('pulseTorque'), 198.75);
   assert.equal(await number('pulseEnergy'), 320);
   assert.equal(await trace(), original);
   assert.deepEqual(errors, []);

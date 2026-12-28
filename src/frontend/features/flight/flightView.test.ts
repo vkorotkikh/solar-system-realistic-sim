@@ -33,7 +33,7 @@ function platedDrive(scene: Group) {
 it.each([
   { vehicle: pavonis, file: pavonisFile, glareScale: 1 },
   { vehicle: ascraeus, file: 'battlecruiser-precursor/ascraeus.glb', glareScale: 1 },
-  { vehicle: scirocco, file: 'assault-carrier/scirocco.glb', glareScale: 7 / 18 },
+  { vehicle: scirocco, file: 'assault-carrier/scirocco.glb', glareScale: 9.275 / 18 },
   { vehicle: kite, file: 'battlecruiser-heavy-v3/models/kite-corvette.glb', glareScale: 5.2 / 18 },
 ])('frames $vehicle.name and aligns active plumes with the exported nozzles', async ({ vehicle, file, glareScale }) => {
   const model = await exportedModel(file);

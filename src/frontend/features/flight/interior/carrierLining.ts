@@ -155,7 +155,7 @@ export function carrierLining() {
       face.scale.y = height;
       face.position.z = height / 2;
     }
-    const bridge = deck.name === 'Bridge';
+    const bridge = deck.id === 'D02';
     const lounge = deck.name === 'R&R lounge';
     ceiling.material.color.setHex(bridge ? 0xff634b : lounge ? 0xffba73 : 0xffffff);
     wall.material.color.setHex(bridge ? 0xd79a98 : lounge ? 0xb79e95 : 0xffffff);

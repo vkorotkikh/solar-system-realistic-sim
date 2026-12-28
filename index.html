@@ -165,7 +165,7 @@
                     <img src="/src/frontend/features/flight/ascraeus.webp" alt="" loading="lazy" width="480" height="180"/>
                   </button>
                   <button class="button" id="flight-launch-scirocco" type="button" disabled>
-                    <span><span>Fly Scirocco</span><small>200 m · Assault ship</small></span>
+                    <span><span>Fly Scirocco</span><small>265 m · Assault ship</small></span>
                     <img src="/src/frontend/features/flight/scirocco.webp" alt="" loading="lazy" width="480" height="180"/>
                   </button>
                   <button class="button" id="flight-launch-kite" type="button" disabled>
@@ -182,6 +182,7 @@
                 <a id="flight-precursor" target="_blank" rel="noopener">3D explorer ↗</a>
                 <a id="flight-section" target="_blank" rel="noopener">Cutaway ↗</a>
                 <a id="flight-dropships" target="_blank" rel="noopener" hidden>Inspect bays ↗</a>
+                <a id="flight-boat" target="_blank" rel="noopener" hidden>Chariot cutaway ↗</a>
                 <a id="flight-gallery" target="_blank" rel="noopener" hidden>Gallery ↗</a>
               </div>
               <button class="button button--primary" id="flight-board" type="button">Board Hyperion · Decks &amp; hangar</button>
@@ -868,16 +869,26 @@
             <span id="flight-nav-warning" role="alert" hidden></span>
           </div>
         </div>
-        <div id="flight-drop-controls" class="flight-row" hidden role="group" aria-label="Ventral dropship bays">
-          <select id="flight-drop-select" aria-label="Dropship bay"></select>
-          <div>
-            <strong id="flight-drop-status" role="status"></strong>
-            <small id="flight-drop-range"></small>
+        <div id="flight-drop-controls" hidden role="group" aria-label="Ventral dropship bays">
+          <div class="flight-row">
+            <select id="flight-drop-select" aria-label="Dropship bay"></select>
+            <div>
+              <strong id="flight-drop-status" role="status"></strong>
+              <small id="flight-drop-range"></small>
+            </div>
+            <select id="flight-drop-rate" aria-label="Flight speed in dropship view"></select>
+            <button class="button button--primary" type="button" id="flight-drop-launch" aria-describedby="flight-drop-test">Launch dropship</button>
+            <button class="button" type="button" id="flight-drop-follow" hidden>Follow dropship</button>
+            <button class="button" type="button" id="flight-drop-bays" hidden>View bays</button>
           </div>
-          <select id="flight-drop-rate" aria-label="Flight speed in dropship view"></select>
-          <button class="button button--primary" type="button" id="flight-drop-launch">Launch dropship</button>
-          <button class="button" type="button" id="flight-drop-follow" hidden>Follow dropship</button>
-          <button class="button" type="button" id="flight-drop-bays" hidden>View bays</button>
+          <div class="flight-drop-loadout">
+            <a id="flight-drop-cutaway" target="_blank" rel="noopener">Chariot-type attack dropship · <span id="flight-drop-length"></span> · Cutaway&nbsp;↗</a>
+            <details id="flight-drop-manifest">
+              <summary id="flight-drop-staging"></summary>
+              <span id="flight-drop-capacity"></span>
+              <span id="flight-drop-test"></span>
+            </details>
+          </div>
         </div>
         <div id="flight-bay-controls" class="flight-row" hidden role="group" aria-label="Rear hangar">
           <div>

@@ -3,7 +3,10 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { surfaceTextures } from '../battlecruiser-heavy-v3/armour.mjs';
 import { makeScirocco, makeDecks } from './model.mjs';
 import { exteriorViews } from './exterior.mjs';
-import { createDeckTour } from './deckTour.mjs';
+import { hullScale, hullView } from './scale.mjs';
+import { chariotViews, dockedCabins, boatView, landingView } from './chariot.mjs';
+import { sectionLabels } from './sectionLabels.mjs';
+import { carrierDecks, createDeckTour } from './deckTour.mjs';
 import { createReactor, createSystems } from './systems.mjs';
 import { addNavigationLights } from './lights.mjs';
 import layout from './layout.json' with { type: 'json' };
@@ -25,7 +28,7 @@ const ship = makeScirocco();
 const maps = surfaceTextures();
 // The interior uses the same base palette with no armor texture coordinates.
 const plating = new Map();
-ship.traverse(part => {
+function finish(part) {
   if (!part.isMesh) return;
   if (part.geometry.hasAttribute('uv')) {
     const base = part.material;
@@ -33,7 +36,12 @@ ship.traverse(part => {
     part.material = plating.get(base);
   }
   part.castShadow = part.receiveShadow = true;
-});
+}
+ship.traverse(finish);
+// Show the back of the retained armor in sections, without changing the
+// material shared with the closed preview and exported flight assets.
+const hullPaint = new Map();
+ship.traverse(part => { if (part.isMesh) hullPaint.set(part.material,part.material.side); });
 const lights = addNavigationLights(ship);
 assembly.add(ship);
 const ambient = new T.HemisphereLight(0xd9eaff, 0xb2bed0, 1.03);
@@ -48,7 +56,7 @@ function sun(color, power, x,y,z) {
 const key = sun(0xffefe0, 3.9, -180, 295, 240);
 key.castShadow = true;
 key.shadow.mapSize.set(2048,2048);
-Object.assign(key.shadow.camera, {left:-125, right:125, top:125, bottom:-125, far:750, near:120});
+Object.assign(key.shadow.camera, {left:-163, right:163, top:163, bottom:-163, far:750, near:120});
 key.shadow.camera.updateProjectionMatrix();
 key.shadow.normalBias = .072;
 key.shadow.bias = -.00007;
@@ -66,13 +74,17 @@ function lighting(interior, night) {
   renderer.shadowMap.enabled = !interior;
 }
 
-const camera = new T.OrthographicCamera(-1,1,1,-1,.1,1600);
+const planCamera = new T.OrthographicCamera(-1,1,1,-1,.1,1600);
+const groundCamera = new T.PerspectiveCamera(29,1,.1,500);
+let camera = planCamera;
 // A moving work light illuminates rooms exposed by the inspection plane.
 const workLight = new T.DirectionalLight(0xecf6ff, .65);
 workLight.position.z = 1;
 camera.add(workLight, workLight.target);
 scene.add(camera);
 const orbit = new OrbitControls(camera, canvas);
+orbit.minDistance = 12;
+orbit.maxDistance = 650;
 orbit.minZoom = .45;
 orbit.maxZoom = 32;
 orbit.zoomToCursor = true;
@@ -80,28 +92,42 @@ const label = $('#part');
 const scale = $('#scale');
 const slice = $('#slice');
 const deploy = $('#deploy');
-const stations = {tanks:72, troops:117, crew:153, bridge:163};
+const annotations = sectionLabels($('#annotations'));
+const overhead = id => {
+  const deck = carrierDecks[id-1];
+  return deck.stationM + deck.height - .5;
+};
+const stations = {tanks:Math.round(70*hullScale), recon:overhead(13), troops:overhead(11),
+  crew:overhead(3), bridge:overhead(2), flight:overhead(1)};
 const plane = new T.Plane();
 const back = new T.Plane(new T.Vector3(0,0,1));
 const dropships = ship.children.filter(part => part.name.startsWith('Dropship '));
 const dockedY = dropships[0]?.position.y;
 const manifest = $('#manifest');
 manifest.textContent = [layout.lengthM + ' m', layout.crew + ' crew',
-  layout.marines + ' marines + ' + layout.forceRecon + ' Force Recon'].join('  ·  ');
-let decks, deckTour, systems, active, fit;
+  layout.marines + ' Marines + ' + layout.forceRecon + ' Force Recon',
+  layout.dryMassT.toLocaleString('en-US') + ' t dry'].join('  ·  ');
+const pressure = new T.Group();
+pressure.position.z = layout.deckOffsetM;
+assembly.add(pressure);
+let decks, deckTour, systems, active, fit, cabins, boat;
 let transverse = false, upright = false, framing = false;
 let separated = false, travel = 0, animation;
 
 function draw() {
   if (!canvas.clientWidth || !canvas.clientHeight || framing) return;
-  const px = canvas.clientWidth * camera.zoom / (camera.right - camera.left);
-  const span = Math.min(130, canvas.clientWidth/4) / px;
-  const unit = 10 ** Math.floor(Math.log10(span));
-  const metres = unit * (span >= 5*unit ? 5 : span >= 2*unit ? 2 : 1);
-  scale.textContent = +metres.toPrecision(3) + ' m';
-  scale.style.width = metres*px + 'px';
+  scale.hidden = camera.isPerspectiveCamera;
+  if (!scale.hidden) {
+    const px = canvas.clientWidth * camera.zoom / (camera.right - camera.left);
+    const span = Math.min(130, canvas.clientWidth/4) / px;
+    const unit = 10 ** Math.floor(Math.log10(span));
+    const metres = unit * (span >= 5*unit ? 5 : span >= 2*unit ? 2 : 1);
+    scale.textContent = +metres.toPrecision(3) + ' m';
+    scale.style.width = metres*px + 'px';
+  }
   active?.update?.();
   renderer.render(scene,camera);
+  annotations.update(camera,canvas);
 }
 
 function frame() {
@@ -109,6 +135,13 @@ function frame() {
   if (!w || !h) return;
   const dpr = renderer.getPixelRatio();
   if (canvas.width !== Math.floor(w*dpr) || canvas.height !== Math.floor(h*dpr)) renderer.setSize(w,h,false);
+  if (camera.isPerspectiveCamera) {
+    camera.aspect = w/h;
+    camera.fov = T.MathUtils.radToDeg(2*Math.atan(Math.max(.258, .42/camera.aspect)));
+    camera.updateProjectionMatrix();
+    draw();
+    return;
+  }
   const size = upright ? Math.max(fit.h/w,fit.w/h) : Math.max(fit.w/w,fit.h/h);
   camera.right = w*size/2;
   camera.top = h*size/2;
@@ -123,11 +156,19 @@ function movePlane() {
   plane.normal.set(transverse ? 0 : 1, 0, transverse ? -1 : 0);
   // Keep coplanar tank caps and locker faces just inside the slice.
   plane.constant = (transverse ? m : -m) + .001;
-  back.constant = 16.001-m;
+  const floor = carrierDecks.find(deck => deck.stationM < m && deck.stationM + deck.height >= m);
+  // Retain the boarding locks and cradles behind the exposed deck.
+  back.constant = 23.001 - m;
+  renderer.localClippingEnabled = !transverse && m === 0;
+  annotations.select(!transverse && m === 0 ? 'section' : null);
   renderer.clippingPlanes = transverse ? [plane,back] : [plane];
   const reading = transverse ? m + ' m from stern'
     : m ? Math.abs(m) + ' m ' + (m < 0 ? 'port' : 'starboard') : 'Centerline';
   $('#offset').textContent = reading;
+  $('#location').textContent = transverse && floor ? floor.id+' · '+floor.name : 'Cutaway';
+  $('#note').textContent = transverse && floor ? floor.note : transverse || m
+    ? 'Move the section plane to inspect the hull.'
+    : 'Cabins opened for inspection. Select a label to explore the reconstructed decks.';
   slice.setAttribute('aria-valuetext',reading);
   for (const b of document.querySelectorAll('[data-zone]')) {
     b.setAttribute('aria-pressed',String(transverse && stations[b.dataset.zone] === m));
@@ -156,7 +197,7 @@ function aim(preset, preserve = false) {
     assembly.rotation.x = upright ? -Math.PI / 2 : 0;
     renderer.shadowMap.needsUpdate = true;
     orbit.target.set(...fit.at).applyQuaternion(assembly.quaternion);
-    camera.position.set(...fit.dir).applyQuaternion(assembly.quaternion).setLength(550).add(orbit.target);
+    camera.position.set(...fit.dir).applyQuaternion(assembly.quaternion).setLength(camera.isPerspectiveCamera ? Math.hypot(...fit.dir) : 550).add(orbit.target);
     camera.zoom = 1;
   }
   orbit.update();
@@ -169,17 +210,17 @@ function setPlane(across, metres = across ? stations.troops : 0) {
   for (const b of document.querySelectorAll('[data-axis]')) {
     b.setAttribute('aria-pressed', String((b.dataset.axis === 'transverse') === across));
   }
-  slice.min = across ? 1 : -35;
-  slice.max = across ? layout.lengthM : 35;
+  slice.min = across ? 1 : -48;
+  slice.max = across ? layout.lengthM : 48;
   slice.value = metres;
   slice.setAttribute('aria-label', across ? 'Distance from stern' : 'Offset from centerline');
   movePlane();
   const m = slice.valueAsNumber;
   aim({
-    title:'Cutaway', note:'Slide the plane through the hull or choose a compartment.',
-    dir:across ? [-.08,.1,1] : [-1,.06,.075],
-    at:across ? [0,0,m] : [m,0,100],
-    w:across ? 86 : exteriorViews.profile.w, h:across ? 86 : exteriorViews.profile.h,
+    title:$('#location').textContent, note:$('#note').textContent,
+    dir:across ? [-.08,.1,1] : [-1,0,0],
+    at:across ? [0,-3,m] : [m,-4,layout.lengthM/2],
+    w:across ? 112 : 295, h:across ? 112 : 131,
     portrait:!across,
   });
 }
@@ -237,7 +278,7 @@ function showStructure() {
     }
     return;
   }
-  for (const root of [ship, decks]) root?.traverseVisible(part => {
+  for (const root of [ship, decks, cabins, boat?.craft]) root?.traverseVisible(part => {
     if (!part.isMesh || part === lights) return;
     if (!surfaces.has(part)) {
       const geo = part.geometry;
@@ -278,25 +319,69 @@ function select() {
   const tour = name === 'stack' || name === 'plan';
   const equipment = name === 'propulsion' || name === 'pdc';
   const interior = cut || reactor || tour;
+  const landing = name === 'landing', isolated = landing || name === 'boat';
+  $('#boat-controls').hidden = !isolated && name !== 'bay';
+  $('#bay-return').ariaPressed = String(name === 'bay');
+  annotations.select(name === 'boat' ? 'boat' : null);
+  camera = landing ? groundCamera : planCamera;
+  orbit.object = camera;
+  orbit.maxDistance = landing ? 85 : 650;
+  orbit.maxPolarAngle = landing ? Math.PI/2 + .09 : Math.PI;
+  orbit.enablePan = !landing;
+  orbit.zoomToCursor = !landing;
+  assembly.visible = ambient.visible = !isolated;
+  if (isolated) {
+    if (!boat) {
+      boat = chariotViews(finish);
+      scene.add(boat.root);
+    }
+    boat.show(landing);
+  }
+  if (boat) boat.root.visible = boat.craft.visible = isolated;
   $('#tools').hidden = !cut;
   deckPanel.hidden = !tour;
   systemPanel.hidden = !equipment;
   deploy.hidden = name !== 'bay' || !dropships.length;
   separate(name === 'bay' && detail === 'separated',false);
   $('.meta').hidden = !['overview','profile','night'].includes(name);
-  lighting(interior,name === 'night');
+  for (const [paint,originalSide] of hullPaint) {
+    const side = cut || reactor ? T.DoubleSide : originalSide;
+    if (paint.side !== side) {
+      paint.side = side;
+      paint.needsUpdate = true;
+    }
+  }
+  lighting(interior || name === 'boat',name === 'night');
+  workLight.visible = interior;
+  renderer.localClippingEnabled = false;
   renderer.clippingPlanes = [];
   if (interior && !decks) {
     decks = makeDecks();
-    decks.add(createReactor());
-    assembly.add(decks);
+    const core = createReactor();
+    core.scale.setScalar(hullScale);
+    core.position.z = core.position.z*hullScale - layout.deckOffsetM;
+    decks.add(core);
+    // Open the first cabin of each row in the annotated section. The
+    // slider gives a literal slice through the walls at all other offsets.
+    const reveal = [new T.Plane(new T.Vector3(1,0,0),-5.45)];
+    for (const section of decks.children) {
+      if (/^(Crew quarters|Marine quarters)/.test(section.name)) {
+        section.traverse(part => { if (part.isMesh) part.material.clippingPlanes = reveal; });
+      }
+    }
+    pressure.add(decks);
   }
-  ship.visible = !tour;
+  if (cut && !cabins) {
+    cabins = dockedCabins(dropships);
+    assembly.add(cabins);
+  }
+  if (cabins) cabins.visible = cut;
+  ship.visible = !tour && !isolated;
   if (decks) decks.visible = interior;
   if (name === 'overview' && detail === 'wireframe') wireframe.ariaPressed = 'true';
   showStructure();
   if (tour) {
-    deckTour ??= createDeckTour({...context, decks, showStructure, controls:deckPanel});
+    deckTour ??= createDeckTour({...context, assembly:pressure, decks, showStructure, controls:deckPanel});
     active = deckTour;
   } else if (equipment) {
     systems ??= createSystems({...context, controls:systemPanel});
@@ -305,7 +390,10 @@ function select() {
   if (reactor) renderer.clippingPlanes = [new T.Plane(new T.Vector3(1,0,0), .01)];
   if (active) active.show(name,detail);
   else if (cut) setPlane(Object.hasOwn(stations,detail),stations[detail]);
-  else aim(exteriorViews[name]);
+  else if (isolated) {
+    if (!landing) renderer.clippingPlanes = [new T.Plane(new T.Vector3(1,0,0),.001)];
+    aim(landing ? landingView : boatView);
+  } else aim(hullView(exteriorViews[name]));
 }
 
 function navigate(name) {
@@ -314,6 +402,7 @@ function navigate(name) {
 }
 
 for (const b of buttons) b.onclick = () => navigate(b.dataset.view);
+$('#bay-return').onclick = () => navigate('bay');
 $('#exterior').onclick = () => navigate('overview');
 for (const nav of document.querySelectorAll('nav')) nav.onkeydown = e => {
   const row = [...nav.querySelectorAll('button')];
@@ -340,11 +429,12 @@ canvas.addEventListener('pointerup', e => {
   ray.setFromCamera(pt,camera);
   // Raycaster also visits hidden children. Inspect only parts actually drawn.
   const parts = [];
-  for (const root of [ship, decks]) root?.traverseVisible(part => {
+  for (const root of [ship, decks, cabins, boat?.craft]) root?.traverseVisible(part => {
     if (part.isMesh && part !== lights) parts.push(part);
   });
-  const hit = ray.intersectObjects(parts,false).find(({ point }) =>
-    renderer.clippingPlanes.every(p => p.distanceToPoint(point) >= 0));
+  const hit = ray.intersectObjects(parts,false).find(({ point,object }) =>
+    renderer.clippingPlanes.every(p => p.distanceToPoint(point) >= 0) &&
+    !(renderer.localClippingEnabled && object.material.clippingPlanes?.some(p => p.distanceToPoint(point) < 0)));
   active?.pick?.(hit);
   label.value = hit?.object.parent.name ?? '';
 });
