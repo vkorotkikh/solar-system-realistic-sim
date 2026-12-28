@@ -527,7 +527,10 @@ and 17 exterior views. Inspect the [starboard railgun](backend/shipyard/Martian/
 or use the [centerline cutaway](backend/shipyard/Martian/assault-carrier/index.html#section)
 to find the dorsal truss, command capsule and Marine quarters. Select **Dropships → Separate dropships**
 to expose the collars. The [four-view drawing](backend/shipyard/Martian/assault-carrier/views/skiff-turnaround.jpg)
-shows the 22 × 17.6 m Chariot with its lift jets exposed and shielded. Compare its [airframe](backend/shipyard/Martian/assault-carrier/index.html#airframe),
+shows the 22 × 17.6 m Chariot with its lift jets exposed and shielded.
+The [Marine cabin plan](backend/shipyard/Martian/assault-carrier/views/skiff-marine-cabin.jpg)
+shows the wider aisle behind the airlock and the 4.80 m extended ramp.
+Compare the [airframe](backend/shipyard/Martian/assault-carrier/index.html#airframe),
 [cutaway](backend/shipyard/Martian/assault-carrier/index.html#boat),
 [cabin](backend/shipyard/Martian/assault-carrier/index.html#cabin)
 and [landing scene](backend/shipyard/Martian/assault-carrier/index.html#landing).

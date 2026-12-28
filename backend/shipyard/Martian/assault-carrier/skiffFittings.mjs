@@ -172,7 +172,54 @@ function antenna(g, open) {
   }
 }
 
+// The forward starboard pad is opposite the long port gun. Keep this
+// short, asymmetric remote station inside the deck edge even when docked.
+function grenadeLauncher(g) {
+  const base = station(g, '40 mm remote grenade launcher', 4.28, 1.55, 19.82);
+  bearing(base,'black',0,.061,0,.738,.138,.69);
+  bearing(base,'steel',0,.193,0,.626,.137,.494);
+  bearing(base,'oxide',0,.26,0,.461,.04);
+  bearing(base,'slate',0,.395,0,.439,.24,.361);
+  for (let i=0; i<8; i++) {
+    const a = i*Math.PI/4;
+    bearing(base,'edge',.565*Math.cos(a),.178,.565*Math.sin(a),.035,.045);
+  }
+  for (const side of sides) {
+    const x = side*.235;
+    loft(base,'steel',[
+      [-.33,x,.583,.076,.132,.038],[-.16,x,.737,.086,.292,.043],
+      [.145,x,.737,.086,.292,.043],[.32,x,.583,.076,.132,.038],
+    ]);
+    drum(base,'black',side*.331,.866,0,.159,.098,16).rotateY(Math.PI/2);
+    drum(base,'plate',side*.387,.866,0,.102,.023,12).rotateY(Math.PI/2);
+  }
+  const head = station(base,'Launcher cradle',0,.866,0);
+  head.rotation.x = -.08;
+  loft(head,'black',[
+    [-.574,0,0,.123,.104,.036],[-.501,0,0,.19,.165,.05],
+    [.223,0,0,.19,.165,.05],[.298,0,0,.118,.109,.03],
+  ]);
+  block(head,'plate',0,.168,-.129,.31,.052,.674);
+  for (let i=0; i<5; i++) block(head,'steel',0,.2,i*.079-.36,.251,.023,.041);
+  drum(head,'steel',0,0,.443,.105,.31,16,.082);
+  drum(head,'black',0,0,.755,.067,.352,16);
+  drum(head,'steel',0,0,.928,.092,.085,16,.076);
+  drum(head,'black',0,0,.978,.079,.046,16,.079,true);
+  drum(head,'steel',0,0,.981,.02,.04,16,.079,true);
+  // Outboard feed box and a hooded twin sight on the inboard cheek.
+  block(head,'steel',.452,.006,-.28,.279,.174,.206);
+  block(head,'slate',.524,-.066,-.096,.32,.474,.84);
+  block(head,'plate',.524,.175,-.096,.356,.093,.875);
+  block(head,'oxide',.524,.229,.113,.282,.018,.086);
+  for (const z of [-.385,-.117,.151]) block(head,'steel',.69,-.081,z,.027,.335,.054);
+  block(head,'steel',-.297,.14,-.082,.369,.102,.25);
+  loft(head,'plate',[[-.281,-.427,.261,.172,.129,.035],[.254,-.427,.261,.172,.129,.035]]);
+  block(head,'black',-.427,.261,.259,.285,.194,.03);
+  for (const s of sides) drum(head,s<0?'ion':'edge',-.427+s*.069,.261,.281,.05,.023,12);
+}
+
 export function addSkiffFittings(g, open = false) {
+  grenadeLauncher(g);
   launchers(g);
   array(g, open);
   access(g);
