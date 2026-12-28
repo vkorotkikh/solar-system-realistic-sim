@@ -483,9 +483,10 @@ The header shows the configured rate, such as "Simulation · +4.0 d/s", or "Paus
 ### Fly the Martian fleet
 
 Start `npm run dev:full` and open the [Martian fleet](http://127.0.0.1:5173/?flight=fleet)
-or expand **Solar System → Spacecraft flight**. Search by ship name, class or
+or choose the **Starship** tab. Search by ship name, class or
 length. Choose a launch card or press **↓** and **Enter**. Flight also works
-with the frontend alone.
+with the frontend alone. The ship flies on while you look at **Solar System**.
+Choose **Starship** to return to it.
 
 | Ship | Length | Dry mass | Command limit | Configuration |
 | --- | ---: | ---: | ---: | --- |
@@ -691,7 +692,7 @@ Choose Earth and **Follow** to descend directly in Solar System. Pause time to i
 
 The night side uses NASA Black Marble lights. Atmospheric scattering and night lights load independently after the first frame. Use `?earthLighting=off` to isolate the base renderer. See [NOTICE.md](NOTICE.md) for data sources.
 
-The **Earth** tab isolates this same 3D surface and keeps the current simulation time. Choose **Solar System** to return to your previous camera and selection. Open `?tab=earth` for the focused view or use `?earthWorkspace=off` to keep direct navigation only. Both views share the terrain downloads. Surface deformation and impact experiments remain in the separate Earth project.
+The **Earth** tab isolates this same 3D surface and keeps the current simulation time. Choose **Solar System** to return to your previous camera and selection. Open `?tab=earth` for the focused view or use `?earthWorkspace=off` to keep direct navigation only. All views share one scene, one clock and the terrain downloads. Surface deformation and impact experiments remain in the separate Earth project.
 
 The retained live cloud module is not assembled by this entry; Earth's clouds come from a fixed NASA map. The page also has no Saturn-ring assembly. Repository assets and alternative renderers are not a claim that the page displays them.
 

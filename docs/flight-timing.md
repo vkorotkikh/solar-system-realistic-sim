@@ -6,7 +6,9 @@ The browser advances one physical date per frame. The model samples planetary po
 
 Flight supports 1× through 3,600×. The default 60× advances one minute per second. The usual solar display advances four days per second. Wind and field rotation follow simulated time, so a change from the default solar rate to flight slows both by a factor of 5,760. Focusing on the Sun with the camera still leaves the pilot flying. An old solar snapshot can also expire when that change tightens the [freshness limit](solar-render-delivery.md). The renderer requests a replacement and may show procedural data in the meantime.
 
-**Hold flight & explore Sun** saves the flight date, view and pause setting, detaches the ship from the simulation and hides its overlays. The browser retains the same craft, fuel, guidance, shutter positions and any released Kite. The solar clock regains its previous rate and allows date jumps and reverse time. **Return to Hyperion** restores the flight date before reattaching the craft. A held ship never integrates the inspection interval. An active burn resumes on return. Reloading the tab discards the flight.
+The **Solar System**, **Starship** and **Earth** tabs show one scene on one clock. Leaving **Starship** releases the camera, the instruments and the pilot's keys. In **Solar System** the ship, its burn and its autopilot carry on and the clock keeps the flight rate. **Earth** also cuts the thrust. Returning to **Starship** restores the camera view you left.
+
+**Hold flight & explore Sun** saves the flight date, view and pause setting, detaches the ship from the simulation, hides its overlays and opens **Solar System**. The browser retains the same craft, fuel, guidance, shutter positions and any released Kite. The solar clock regains its previous rate and allows date jumps and reverse time. **Return to Hyperion** restores the flight date before reattaching the craft and opens **Starship**. A held ship never integrates the inspection interval. An active burn resumes on return. Reloading the tab discards the flight.
 
 ## Proposed multiplayer service
 
