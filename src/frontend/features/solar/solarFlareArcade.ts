@@ -1,6 +1,6 @@
 import {
     AdditiveBlending, BufferGeometry, DoubleSide, Float32BufferAttribute,
-    Mesh, ShaderMaterial, Vector3, Vector4
+    Mesh, ShaderMaterial, Vector3, Vector4, type IUniform
 } from 'three';
 import { coronalToDisplay } from './solarDisplayScale';
 
@@ -121,12 +121,16 @@ void main() {
 }
 `;
 
-export function createFlareArcade(source: Vector3, sink: Vector3, intensity: number) {
+/** Shared projection and geometry. A fully raised arcade is static unless the caller supplies an age. */
+export function createArcadeRibbons(
+    source: Vector3, sink: Vector3, fragmentShader: string, uniforms: Record<string, IUniform>
+) {
     const material = new ShaderMaterial({
         vertexShader, fragmentShader,
+        defines: { ARCADE_STRANDS: STRANDS },
         uniforms: {
-            uAge: { value: 0 }, uIntensity: { value: intensity },
-            uHeightScale: { value: 1 }, uViewportHeight: { value: 1 }
+            uAge: { value: 1 }, uHeightScale: { value: 1 }, uViewportHeight: { value: 1 },
+            ...uniforms
         },
         transparent: true, side: DoubleSide, depthWrite: false, blending: AdditiveBlending
     });
@@ -141,7 +145,13 @@ export function createFlareArcade(source: Vector3, sink: Vector3, intensity: num
     return mesh;
 }
 
-export function setArcadeScale(mesh: ReturnType<typeof createFlareArcade>, radiusAu: number) {
+export function createFlareArcade(source: Vector3, sink: Vector3, intensity: number) {
+    return createArcadeRibbons(source, sink, fragmentShader, {
+        uAge: { value: 0 }, uIntensity: { value: intensity }
+    });
+}
+
+export function setArcadeScale(mesh: ReturnType<typeof createArcadeRibbons>, radiusAu: number) {
     mesh.scale.setScalar(radiusAu);
     mesh.material.uniforms.uHeightScale.value = coronalToDisplay(2, radiusAu) / radiusAu - 1;
 }

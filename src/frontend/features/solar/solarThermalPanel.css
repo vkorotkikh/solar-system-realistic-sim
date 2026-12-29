@@ -1,0 +1,54 @@
+.solar-thermal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  color: var(--color-muted);
+  font-size: 0.77rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.solar-thermal p,
+.solar-thermal dl,
+.solar-thermal dd {
+  margin: 0;
+}
+
+.solar-thermal .eyebrow {
+  line-height: 1.35;
+  letter-spacing: 0.1em;
+}
+
+.solar-thermal__status {
+  color: var(--color-amber-strong);
+  font-size: 0.81rem;
+  font-weight: 600;
+}
+
+.solar-thermal dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: var(--space-2);
+  line-height: 1.6;
+}
+
+.solar-thermal dd {
+  color: var(--color-text);
+}
+
+.solar-thermal #solar-thermal-start {
+  margin-top: var(--space-1);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-line);
+  color: var(--color-text);
+}
+
+.solar-thermal #solar-thermal-help {
+  font-size: 0.72rem;
+}

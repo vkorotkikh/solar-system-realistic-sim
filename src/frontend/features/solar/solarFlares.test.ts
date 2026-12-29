@@ -380,6 +380,18 @@ describe('flare and CME lifetime', () => {
     return { root, fixed, surface, epoch, manager, event, cme, expectedWorld, paired };
   }
 
+  it('isolates thermal replay from the illustrative CME, arcade and surface shader', () => {
+    const { manager, event } = physicsEvent();
+    const initial = manager.getActiveFlaresParams();
+    expect(initial.some(value => value !== 0)).toBe(true);
+    for (const visible of [false, true]) {
+      manager.setIllustrationsVisible(visible);
+      expect([event.group, event.arcade, event.surfaceSprite].every(mesh => mesh.visible === visible)).toBe(true);
+      expect(manager.getActiveFlaresParams()).toEqual(visible ? initial : initial.map(() => 0));
+    }
+    manager.dispose();
+  });
+
   it.each([0, 3])('co-rotates a physics flare while keeping its CME at the day %s launch orientation', launchOffsetDays => {
     const { root, fixed, surface, epoch, manager, event, cme, expectedWorld, paired } = physicsEvent(launchOffsetDays);
     expect(event.surfaceSprite?.parent).toBe(surface);

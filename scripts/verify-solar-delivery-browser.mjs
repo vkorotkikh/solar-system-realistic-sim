@@ -93,7 +93,9 @@ page.on('console', (message) => {
 page.on('request', (request) => {
   const url = new URL(request.url());
   if (url.origin !== new URL(values.backend).origin || !url.pathname.startsWith('/solar/')) return;
-  const record = { id: records.length + 1, kind: url.pathname === '/solar/physics' ? 'physics' : url.pathname === '/solar/realtime' ? 'realtime' : 'observation-image',
+  const kind = ['/solar/physics', '/solar/realtime', '/solar/eruptions', '/solar/radiation'].includes(url.pathname)
+    ? url.pathname.slice('/solar/'.length) : 'observation-image';
+  const record = { id: records.length + 1, kind,
     url: request.url(), startedAt: Date.now(), phase, resourceType: request.resourceType() };
   records.push(record);
   requests.set(request, record);
@@ -136,6 +138,10 @@ page.on('response', (response) => {
         record.validation = { valid: payload.schema?.name === 'solar_realtime_endpoint' && payload.schema?.version === 1
           && payload.snapshot?.schema?.name === 'solar_realtime_context' && payload.snapshot?.schema?.version === 1 };
         record.providerSnapshot = payload.snapshot;
+      } else if ((record.kind === 'eruptions' || record.kind === 'radiation') && record.status === 200) {
+        // The full JSON is already retained in bodyFile. Avoid duplicating every curve into each checkpoint.
+        record.model = payload.model;
+        if (Array.isArray(payload.events)) record.eventCount = payload.events.length;
       } else record.errorBody = payload;
     }
     console.log(JSON.stringify({ event: 'response', ...record, providerSnapshot: undefined, headers: undefined, timing: undefined }));
