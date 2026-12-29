@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { LineBasicMaterial, RingGeometry } from 'three';
+import { Vector3, type LineBasicMaterial, type RingGeometry } from 'three';
 import { generateKuiperBelt } from '../../../sim/kuiperBelt';
-import { BELT_BAND_GRID, KUIPER_BAND_STYLE, beltSurfaceDensity, createBeltDensityBand } from './beltDensityBand';
+import { ASTEROID_BAND_STYLE, BELT_BAND_GRID, KUIPER_BAND_STYLE, beltSurfaceDensity, createBeltDensityBand } from './beltDensityBand';
 
 const { innerAu, outerAu, radial, azimuthal } = BELT_BAND_GRID;
 const dr = (outerAu - innerAu) / radial;
@@ -88,6 +88,64 @@ describe('createBeltDensityBand', () => {
     expect(inner.count).toBe(azimuthal);
     expect(outer.count).toBe(azimuthal);
     expect(Math.hypot(inner.getX(0), inner.getY(0))).toBeLessThan(Math.hypot(outer.getX(0), outer.getY(0)));
+    band.dispose();
+  });
+});
+
+describe.each([ASTEROID_BAND_STYLE, KUIPER_BAND_STYLE])('$name view changes', style => {
+  const { innerAu, outerAu } = style.grid;
+  const radius = (innerAu + outerAu) / 2;
+  const bandForView = () => createBeltDensityBand(beltSurfaceDensity([orbit(radius)], 720, style.grid), style);
+
+  it('hides the surface and both edges in local Pluto and Charon views, even far from the plane', () => {
+    const band = bandForView();
+    const eye = new Vector3(23, -26, -6);
+    for (const range of [0.29, 0.00016, 0.00008, 0.00001]) {
+      band.updateView(eye, range);
+      expect(band.surface.visible).toBe(false);
+      expect(band.outlines.every(line => !line.visible)).toBe(true);
+    }
+    // A ship's framing distance does not describe the surrounding system.
+    band.updateView(new Vector3(0, -60, 120));
+    expect(band.surface.visible).toBe(true);
+    expect(band.outlines.every(line => line.visible)).toBe(true);
+    band.dispose();
+  });
+
+  it('measures the gap to both rims on an in-plane flyby', () => {
+    const band = bandForView();
+    const eye = new Vector3();
+    for (const radiusAu of [0, innerAu, radius, outerAu, 2 * outerAu]) {
+      band.updateView(eye.set(radiusAu, 0, 0));
+      expect(band.surface.visible).toBe(radiusAu < innerAu || radiusAu > outerAu);
+    }
+    band.dispose();
+  });
+
+  it('fades the whole map together on approach from either side without changing the layer switch', () => {
+    const band = bandForView();
+    band.group.visible = false;
+    const eye = new Vector3(0, -radius, 0);
+    for (const direction of [-1, 1]) {
+      let previous = 0;
+      let faded = false;
+      for (let i = 0; i <= 20; i++) {
+        eye.z = direction * i * (outerAu - innerAu) / 20;
+        band.updateView(eye, radius);
+        const alpha = band.surface.material.opacity;
+        expect(alpha).toBeGreaterThanOrEqual(previous);
+        if (i === 0) expect(alpha).toBe(0);
+        if (alpha > 0 && alpha < 1) faded = true;
+        for (const line of band.outlines) {
+          expect(line.visible).toBe(alpha > 0);
+          expect((line.material as LineBasicMaterial).opacity).toBeCloseTo(0.4 * alpha);
+        }
+        previous = alpha;
+      }
+      expect(faded).toBe(true);
+      expect(previous).toBe(1);
+      expect(band.group.visible).toBe(false);
+    }
     band.dispose();
   });
 });

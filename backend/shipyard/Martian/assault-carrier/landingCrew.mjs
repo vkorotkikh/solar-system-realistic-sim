@@ -200,15 +200,15 @@ function runner(crew,x,position,{lead,stride,trail,roll,lean,turn,swing,bend,cro
 
 export function landingCrew() {
   const crew = new Group();
-  // Stagger the file across the ramp. Alternate the leading leg and
-  // counter-swing the shoulders as the squad accelerates off the sill.
+  // Stagger the file with trailing toes on the extension's second cleat
+  // and the hinge leaf's twelfth and third cleats respectively.
   runner(crew,-.58,.82,{
     lead:-1,stride:.245,trail:.44,roll:.27,lean:.29,turn:-.21,swing:.67,bend:1.58,crouch:.068,
   });
-  runner(crew,1.33,.571,{
-    lead:1,stride:.174,trail:.36,roll:.15,lean:.134,turn:.55,swing:.45,bend:.78,crouch:.042,
+  runner(crew,1.33,.583,{
+    lead:1,stride:.254,trail:.36,roll:.15,lean:.134,turn:.55,swing:.45,bend:.78,crouch:.042,
   });
-  runner(crew,-.72,.173,{
+  runner(crew,-.72,.152,{
     lead:-1,stride:.118,trail:.244,roll:.08,lean:.081,turn:.16,swing:.31,bend:1.31,crouch:.027,
   });
   const recon = joint(crew,-.36,landingRamp.y,landingRamp.z-.36,-Math.PI/2);

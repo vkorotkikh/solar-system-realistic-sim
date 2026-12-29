@@ -2,7 +2,7 @@
 // then overlay dimensions on the orthographic images in sheet coordinates.
 import * as T from 'three';
 import { batch } from '../battlecruiser-precursor/model.mjs';
-import { lander, landingRamp, towerAngle } from './dropshipHull.mjs';
+import { lander, landingRamp, marineCell, rampLatch, towerAngle } from './dropshipHull.mjs';
 import { landingCrew } from './landingCrew.mjs';
 import { setSkiffPDC } from './skiffPDC.mjs';
 import { dropshipInterior } from './dropshipInterior.mjs';
@@ -25,6 +25,16 @@ const lens = point(open,'Searchlight lens');
 const hatch = point(open,'Roof access hatch');
 const tubes = point(open,'Aft rocket tubes');
 const remote = point(open,'Port remote gun');
+const launcher = point(open,'40 mm remote grenade launcher');
+// Isolate the real lower pressure hull before batching. Wing armor, jets
+// and landing gear would otherwise obscure the step at the inner door.
+const compartment = new T.Group();
+compartment.add(open.getObjectByName('Chariot pressure hull').clone(),open.getObjectByName('Boarding ramp').clone());
+dropshipInterior(compartment,true,true);
+const clearHalf = Math.min(...compartment.getObjectsByProperty('name','Goliath clamp').map(rack => {
+  const b = new T.Box3().setFromObject(rack,true);
+  return Math.min(Math.abs(b.min.x),Math.abs(b.max.x));
+}));
 // The shields pivot on the diagonal chines under a transformed parent.
 // Center the leaders on the plates themselves, away from their hinges.
 closed.updateMatrixWorld(true);
@@ -43,7 +53,7 @@ const seatOffset = Math.abs(pilot.x);
 const headroom = new T.Box3().setFromObject(closed.getObjectByName('Flight deck roof'), true).min.y - pilot.y;
 const metres = distance => distance.toFixed(2) + ' m';
 
-for (const root of [closed, open]) {
+for (const root of [closed, open, compartment]) {
   batch(root);
   root.traverse(part => {
     if (part.isMesh) part.material.side = T.DoubleSide;
@@ -97,7 +107,7 @@ function sheet(number, title, caption) {
   text('SCIROCCO    /    CHARIOT     +     ' + number,68,50,27,red,'left','monospace',700);
   text(title,66,117,57);
   text('DESIGN REVIEW     /     2D',2325,64,28,muted,'right','monospace');
-  text('REV D   /   ' + length + ' × ' + beam + ' m',2325,113,25,blue,'right','monospace');
+  text('REV F   /   ' + length + ' × ' + beam + ' m',2325,113,25,blue,'right','monospace');
   line(50,172,2350,172,ink,3);
   line(50,1570,2350,1570,ink,3);
   text(caption,70,1634,29,ink,'left','sans-serif',500);
@@ -193,7 +203,7 @@ function sideView(y, midHeight, scale, width, height, deployed) {
 function section() {
   sheet('02','Longitudinal section',
     'The skiff boards through its forward airlock. The landing configuration shows the full-size PDC raised and the ramp lowered.');
-  const {x,note} = sideView(864,1.52,82,2022,1160,true);
+  const {x,note} = sideView(864,1.52,82,2140,1160,true);
   dimension(x(0),239,x(length),239,metres(length)+'  HULL');
   note(pilot.z-.095,1.51,823,396,'Two pilots abreast');
   note(4.24,.19,359,525,'Pressure hatch');
@@ -204,7 +214,7 @@ function section() {
   note(clamp.z,-1.35,1263,1448,'Suit clamps');
   dimension(x(aftDoor),1452,x(rampDoor),1452,metres(rampDoor-aftDoor));
   text('Airlock',x((aftDoor+rampDoor)/2),1518,30,blue,'center');
-  note(landingRamp.z+.65*landingRamp.run,landingRamp.y-.65*landingRamp.drop,2173,1448,'Ramp');
+  note(landingRamp.z+.65*landingRamp.run,landingRamp.y-.65*landingRamp.drop,2168,1448,metres(Math.hypot(landingRamp.run,landingRamp.drop))+' ramp');
 }
 
 function beamPlan() {
@@ -291,14 +301,153 @@ function turnaround() {
   dimension(bow-half,1468,bow+half,1468,metres(beam)+'  BEAM');
   leader(bow+lens.x*scale,y(first,lens.y),840,314,'Searchlight');
   leader(x(gun.z),y(first,gun.y),1732,260,'Roof PDC');
-  leader(x(remote.z),y(first,remote.y+1.5),1185,343,'Heavy gun');
+  leader(x(remote.z+1.67),y(first,remote.y+1.5),1185,343,'Heavy gun');
   leader(x(optics.z),y(first,optics.y),2144,273,'Aft optics');
   leader(bow+starboard.x*scale,y(second,starboard.y),906,1393,'Jet cover');
+  leader(x(launcher.z),plan+launcher.x*scale,1160,1420,'40 mm');
+  text('launcher',1160,1483,30,red,'center');
   leader(x(hatch.z),plan+hatch.x*scale,2237,937,'Hatch');
   leader(x(tubes.z),plan+tubes.x*scale,2237,1096,'Rocket tubes');
 }
 
-const drawings = { 'flight-deck':flightDeck, section, beam:beamPlan, profile, turnaround };
+function marinePlan() {
+  sheet('06','Marine cabin and boarding ramp',
+    'The cabin widens behind the inner pressure door. The ramp extension slides beneath the main leaf for docking.');
+  const {halfWidth,floor} = marineCell;
+  const {z:hinge,run,drop} = landingRamp;
+  const cx = 1250, cy = 639, station = 13.5, scale = 101;
+  const x = z => cx+(z-station)*scale;
+  const y = u => cy-u*scale;
+  const model = compartment.clone();
+  draft(model);
+  render(cx,cy,2070,700,scale,[0,1,0],[0,0,station],{up:[1,0,0],cut:[0,-1,0,-.69],model});
+  dimension(144,y(-halfWidth),144,y(halfWidth),metres(halfWidth*2)+'  SHELL');
+  dimension(x(10.9),y(-clearHalf),x(10.9),y(clearHalf),metres(clearHalf*2)+'  AISLE');
+  dimension(x(aftDoor),256,x(rampDoor),256,metres(rampDoor-aftDoor)+'  LOCK');
+  dimension(x(hinge),256,x(hinge+run),256,metres(run)+'  RUN');
+  leader(x(3.94),cy,325,295,'Ladder');
+  leader(x(seat.z),y(2.31),704,255,'Folding seats');
+  leader(x(clamp.z),y(2.32),1154,255,'Suit clamps');
+  line(62,1030,2338,1030,'#afc1ca');
+  line(1158,1054,1158,1548,'#afc1ca');
+  text('CABIN    /    LOOKING FORWARD',94,1086,27,muted,'left','monospace');
+  render(599,1312,930,378,136,[0,0,-1],[0,-1.28,8.5],{cut:[0,0,1,-8.91],model});
+  text('RAMP    /    SIDE VIEW',1210,1086,27,muted,'left','monospace');
+  const zoom = 134, hx = 1570, hy = 1173;
+  const end = hx + run*zoom, foot = hy + drop*zoom;
+  render(1770,1327,1080,415,zoom,[-1,0,0],[0,floor-(1327-hy)/zoom,hinge+(1770-hx)/zoom],
+    {model,cut:[1,0,0,0]});
+  line(hx,hy,end+65,hy,blue,2,[11,9]);
+  line(hx-58,foot+17,end+67,foot+17,muted);
+  const angle = Math.atan2(drop,run);
+  dimension(hx+Math.sin(angle)*79,hy-Math.cos(angle)*79,end+Math.sin(angle)*79,foot-Math.cos(angle)*79,
+    metres(Math.hypot(run,drop))+'  RAMP');
+  dimension(end+98,foot,end+98,hy,metres(drop));
+  // Measure the slope at the foot of the ramp against the skid plane.
+  ctx.beginPath();
+  ctx.arc(end,foot+17,210,Math.PI,Math.PI+angle);
+  ctx.strokeStyle = blue;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  text(T.MathUtils.radToDeg(angle).toFixed(1)+'°',end-236,foot-49,32,blue,'right','monospace');
+}
+
+// Project both passes through the same orthographic camera. Clip only the
+// inboard pass so the outside armor and the full undercarriage stay visible.
+function overlay() {
+  sheet('07','Cabin and ramp overlay',
+    'Door centers are 3.50 m apart. The ramp extension slides into the main leaf before it closes against the hull.');
+  const scale = 86, origin = 180, datum = 976;
+  const x = z => origin + z*scale, y = h => datum - h*scale;
+  const { floor, roof, aft, forward } = marineCell;
+  const { z:hinge, run, drop } = landingRamp;
+  const tip = hinge+run;
+  const pass = (model,cut) => render(x(length/2),y(1.62),2240,1292,scale,
+    [-1,0,0],[0,1.62,length/2],{model,cut});
+  const outside = open.clone();
+  draft(outside);
+  ctx.save();
+  ctx.globalAlpha = .65;
+  pass(outside);
+  ctx.restore();
+
+  const cabin = '#087f8c', lock = '#ac4c1f', ramp = '#bb5914';
+  // The section shows the far bank. Fill in the flight deck and the
+  // ladder well too, leaving the arc between the ramp and latch transparent.
+  const windows = [
+    [2.8,8.72,pilot.y,pilot.y+headroom],
+    [3.6,aftDoor,floor,roof],
+    [aftDoor,rampDoor,floor,roof],
+    [rampDoor,hinge,floor,roof],
+  ];
+  ctx.save();
+  ctx.beginPath();
+  for (const [a,b,lo,hi] of windows) ctx.rect(x(a),y(hi),x(b)-x(a),y(lo)-y(hi));
+  ctx.rect(x(3.6),y(pilot.y),x(8.72)-x(3.6),y(roof)-y(pilot.y));
+  ctx.clip();
+  ctx.globalAlpha = .91;
+  const inside = compartment.clone();
+  draft(inside);
+  pass(inside,[1,0,0,0]);
+  ctx.restore();
+
+  for (const [i,[a,b,lo,hi]] of windows.entries()) {
+    if (i===3) continue;
+    ctx.strokeStyle = i===2 ? lock : cabin;
+    ctx.lineWidth = 5;
+    ctx.fillStyle = i===2 ? '#f280342b' : '#00c2ce22';
+    ctx.fillRect(x(a),y(hi),x(b)-x(a),y(lo)-y(hi));
+    ctx.strokeRect(x(a),y(hi),x(b)-x(a),y(lo)-y(hi));
+  }
+  const hingeX = x(hinge), hingeY = y(floor), toeX = x(tip), toeY = y(floor-drop);
+  // Paint the deployed leaf over the near jet covers, including the portion
+  // that the side view would normally hide behind the outer chines.
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(hingeX-5,hingeY-9);
+  ctx.lineTo(toeX+17,toeY-5);
+  ctx.lineTo(toeX+17,toeY+26);
+  ctx.lineTo(hingeX-5,hingeY+24);
+  ctx.clip();
+  pass(inside,[1,0,0,0]);
+  ctx.restore();
+  line(hingeX,hingeY,toeX,toeY,ramp,7);
+  line(hingeX,hingeY,x(rampLatch.z),y(rampLatch.y),ink,5,[13,9]);
+  for (const [u,v] of [[hingeX,hingeY],[toeX,toeY]]) {
+    ctx.fillStyle = ramp;
+    ctx.beginPath();
+    ctx.arc(u,v,10,0,2*Math.PI);
+    ctx.fill();
+  }
+  dimension(x(0),240,x(length),240,metres(length)+'  HULL');
+  text('STERN',x(0),295,25,muted,'left','monospace');
+  text('BOW →',x(length),295,25,muted,'right','monospace');
+  function tag(label,u,v,toX,toY,color) {
+    line(u,v,toX,toY+20,color,3);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(u,v,6,0,2*Math.PI);
+    ctx.fill();
+    text(label,toX,toY,30,color,'center');
+  }
+  tag('Flight deck',x(pilot.z),y(1.61),534,340,cabin);
+  tag('Marine cabin',x(10.7),y(-.03),936,340,cabin);
+  tag('Stowed ramp',x(rampLatch.z),y(rampLatch.y),2142,590,ink);
+  tag('Hinge',hingeX,hingeY,2170,1100,ramp);
+  for (const z of [aft,forward,aftDoor,rampDoor]) {
+    line(x(z),hingeY+8,x(z),1443,muted,1.8,[9,8]);
+  }
+  dimension(x(aft),1448,x(forward),1448,metres(forward-aft));
+  dimension(x(aftDoor),1448,x(rampDoor),1448,metres(rampDoor-aftDoor));
+  text('Wide cabin',x((aft+forward)/2),1510,31,cabin,'center');
+  text('Airlock',x((aftDoor+rampDoor)/2),1510,31,lock,'center');
+  text(metres(Math.hypot(run,drop))+' ramp',x(hinge+run/2),1510,31,ramp,'center');
+  line(hingeX,hingeY+32,hingeX,1443,muted,1.8,[9,8]);
+  line(toeX,toeY+12,toeX,1443,muted,1.8,[9,8]);
+  dimension(hingeX,1448,toeX,1448,metres(run)+' RUN');
+}
+
+const drawings = { overlay, 'flight-deck':flightDeck, section, beam:beamPlan, profile, turnaround, 'marine-cabin':marinePlan };
 
 export function draw(name) {
   drawings[name]();

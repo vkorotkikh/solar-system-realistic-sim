@@ -28,6 +28,8 @@ export function openCarrierInterior(
   const canvas = byId<HTMLCanvasElement>('canvas');
   const rate = byId<HTMLSelectElement>('rate');
   const selector = byId<HTMLSelectElement>('deck');
+  const suitPanel = byId('suit');
+  byId<HTMLAnchorElement>('cinematic').href = carrierYard + 'goliath.html';
   const tanks = document.createElement('section');
   tanks.id = 'aboard-tanks';
   tanks.setAttribute('aria-label','Engineering tank levels');
@@ -61,7 +63,7 @@ export function openCarrierInterior(
   stations.id = 'aboard-stations';
   stations.setAttribute('role','group');
   stations.setAttribute('aria-label','Walk starting point');
-  byId('note').after(stations);
+  suitPanel.before(stations);
   const gauges = tanks.querySelectorAll('meter');
   const tonnes = new Intl.NumberFormat('en-US',{ minimumFractionDigits:3, maximumFractionDigits:3 });
   const views = Array.from(dlg.querySelectorAll<HTMLButtonElement>('[data-view]'));
@@ -88,9 +90,6 @@ export function openCarrierInterior(
     button('strap').textContent = seated ? 'Release' : 'Strap in';
     seat.disabled = seated;
     byId('keys').hidden = view !== 'walk' || seated;
-    byId('movement').hidden = seated;
-    if (view === 'walk') set('hint',seated ? 'Harness locked   ·   Drag to look   ·   Release to walk'
-      : 'WASD to move   ·   Drag to look   ·   Real time');
     Array.from(stations.children).forEach((b,i) => b.setAttribute('aria-pressed',String(!seated && i === station)));
   }
   button('strap').onclick = () => {
@@ -144,7 +143,52 @@ export function openCarrierInterior(
     update();
   }
 
+  const touch = matchMedia('(pointer:coarse)');
+  let lastControls = '';
+  function updateWalk() {
+    const suit = scene.crew?.suit;
+    const worn = !!suit;
+    const rack = scene.availableRack;
+    if (suit) {
+      set('jet-state',suit.boosting ? 'Boost' : suit.fuelKg <= 0 ? 'Jets empty' : 'Jet pack');
+      set('suit-fuel',suit.fuelKg.toFixed(2) + ' kg');
+    }
+
+    // Only the gauges need refreshing during ordinary movement.
+    const controls = [view,deck.id,rack,suit?.boots,scene.visor,scene.blocked,scene.seated,touch.matches].join('/');
+    if (controls === lastControls) return;
+    lastControls = controls;
+    suitPanel.hidden = !worn && (!scene.crew || deck.id !== 'D13');
+    byId('armor-hud').hidden = !worn;
+    byId('movement').hidden = scene.seated || worn;
+    button('strap').disabled = worn;
+    button('strap').title = worn ? 'Doff Goliath before strapping in' : '';
+    if (!scene.crew) return;
+    if (!suitPanel.hidden) {
+      set('equip',worn ? 'Doff Goliath' : 'Equip Goliath');
+      button('equip').disabled = !worn && !rack;
+      button('boots').hidden = button('camera').hidden = !worn;
+      if (suit) {
+        button('boots').setAttribute('aria-pressed',String(suit.boots));
+        button('camera').setAttribute('aria-pressed',String(scene.visor));
+        const mode = scene.visor ? 'Visor' : scene.blocked ? 'Visor (auto)' : 'Third person';
+        set('suit-status',mode + ' · ' + (suit.boots ? 'Mag boots' : 'Boots off'));
+        set('suit-help',touch.matches
+          ? 'Drag to look. Hold Up to boost or Down to descend. Use opposite thrust to stop drifting.'
+          : 'WASD to move · Space to boost · C to descend. Counter drift with opposite thrust. B boots · V visor · E doff');
+      } else {
+        set('suit-help',rack ? rack + (touch.matches ? ' ready to equip.' : ' ready · Press E to equip.')
+          : 'Return to the Goliath station or walk to a rack to equip.');
+      }
+    }
+    set('hint',scene.seated ? 'Harness locked   ·   Drag to look   ·   Release to walk'
+      : worn ? 'WASD move   ·   Drag to ' + (scene.visor || scene.blocked ? 'look' : 'orbit') + '   ·   Space boost   ·   C descend'
+      : rack ? 'E equip Goliath   ·   WASD move   ·   Drag to look'
+      : 'WASD to move   ·   Drag to look   ·   Real time');
+  }
+
   function update() {
+    updateWalk();
     const { crew } = scene;
     const { attitude, thermal, propellant, vehicle, impact, dropships, driveLocked } = flight;
     const paused = options.isPaused();
@@ -191,6 +235,13 @@ export function openCarrierInterior(
     options.burn(flight.demand || flight.pilot?.active ? 0 : .38);
     canvas.focus({preventScroll:true});
   };
+  for (const [id,code] of [['equip','KeyE'],['boots','KeyB'],['camera','KeyV']]) {
+    button(id).onclick = () => {
+      scene.suitControl(code);
+      canvas.focus({preventScroll:true});
+      update();
+    };
+  }
   button('frame').onclick = () => setStation(station);
   button('up').onclick = () => activate(Number(selector.value)-1);
   button('down').onclick = () => activate(Number(selector.value)+1);

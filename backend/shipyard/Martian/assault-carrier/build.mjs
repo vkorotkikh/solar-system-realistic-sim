@@ -20,11 +20,15 @@ const glb = await new GLTFExporter().parseAsync(hull, { binary:true });
 writeFileSync(file('scirocco.glb'), Buffer.from(glb));
 
 const license = readFileSync(new URL('../LICENSE', import.meta.resolve('three')), 'utf8');
-const js = buildSync({
-  entryPoints: [file('viewer.mjs').pathname], bundle:true, format:'iife',
-  minify:true, write:false, legalComments:'inline',
-}).outputFiles[0].text;
-const page = readFileSync(file('viewer.html'), 'utf8');
-const inline = js.replace(/<\/script/gi, '<\\/script');
-writeFileSync(file('index.html'), page.replace('<!-- viewer -->',
-  () => '<!-- ' + license + ' -->\n<script>' + inline + '</script>'));
+function bundlePage(name,output) {
+  const js = buildSync({
+    entryPoints: [file(name+'.mjs').pathname], bundle:true, format:'iife',
+    minify:true, write:false, legalComments:'inline',
+  }).outputFiles[0].text;
+  const page = readFileSync(file(name+'.html'), 'utf8');
+  const inline = js.replace(/<\/script/gi, '<\\/script');
+  writeFileSync(file(output), page.replace('<!-- viewer -->',
+    () => '<!-- ' + license + ' -->\n<script>' + inline + '</script>'));
+}
+bundlePage('viewer','index.html');
+bundlePage('goliath/cinema','goliath.html');

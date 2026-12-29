@@ -94,7 +94,7 @@ test('Moon quick views and the mission planner work without a backend', async ({
   await page.locator('#plan-optimal').click();
   await expect(page.locator('#planner-output')).toContainText('Route: Earth -> Mars', { timeout: 30_000 });
   await expect(page.locator('#planner-output')).toContainText('offline fallback');
-  await expect(page.locator('#status-route')).toHaveText('Route: Earth -> Mars');
+  await expect(page.locator('#status-route')).toHaveText('Route: Earth -> Mars · Illustrative path');
   await page.locator('#clear-route').click();
   await expect(page.locator('#planner-output')).toHaveText('No plotted route.');
   await expect(page.locator('#status-route')).toBeHidden();

@@ -12,13 +12,26 @@
     "solar-systems/manifests/alpha-centauri.json": "111c7b2b150a4518583ebdddc124cda7a06487fa15344f71df4c3bfdd56571c7",
     "solar-systems/manifests/barnards-star.json": "7ff2c2b87662d3092da53714168ca8f56faaffac01ff5b7fc162c2b4e4591c57",
     "solar-systems/manifests/sirius.json": "bc3c064cfd6c18fcea390585f00041fefdede7b708e56ea533dc15f911d86b03",
+    "textures/surfaces/ariel_albedo_vtad_2048.png": "0ee9f41ecbfb7bd4893db56b844a465eaf03799241013f57f936e154a019c0e7",
+    "textures/surfaces/charon_albedo_vtad_1264.png": "f915465870ffa5b0fff8ff6de4f644e5370f5b69c8f03130833acad3ede7333f",
     "textures/surfaces/earth_albedo_bmng_200408_8192.jpg": "5fdc0bba838a3e3aac82667c6ac254a46d86ab77614cdd1e615362e1c39bb3b9",
     "textures/surfaces/earth_clouds_bmng_2048.jpg": "d9c4ccbfa9bd62e1c361c847b0e7eedbbda4eb24c859be12d890b46529bad453",
     "textures/surfaces/earth_night_blackmarble_8192.jpg": "d403c1a56be1f8d729b20ff558f1aa636ffe6fb947f3dc477bed34cd2b76863e",
     "textures/surfaces/earth_normal_etopo2022_8192.png": "5ef7315ef7958dfc2b01e935621b7e7068ff0cbf43c7a9c39a7356925cc7dc53",
     "textures/surfaces/earth_water_ne10m_8192.png": "139be0b02648ba6f0d2972420454878b36958d50e934996f344feaa03b0f4f6d",
+    "textures/surfaces/jupiter_clouds_svs_6000.jpg": "1cfc726d6afcd604cf30adfe180e6419ac4d3e24bf3206a59909cf98decce1ec",
     "textures/surfaces/mars_albedo_usgs_4096.jpg": "63b6afa8db88e00f4ee9c66650e15cd73ab225bacb7b45da14081b1282f49542",
+    "textures/surfaces/mimas_cassini_pia17214_1280.jpg": "e88fc701e586ceeb6f35534b32f856dff551a2d988374f991e0e223ef5e4e84b",
+    "textures/surfaces/miranda_albedo_vtad_1024.png": "d26b58a06afa5fa1d739fcd477d0183da1b9b3271120062b08e308c4bd66a683",
     "textures/surfaces/moon_albedo_lroc_8192.jpg": "9fbcf2dbb42137dc8c31fd13a050a2d3014ef048d35b5f16f579b83b66f7f3dc",
-    "textures/surfaces/moon_relief_ldem16_5760.png": "35e07425ce6ce6f92c07e81dbabe0d8abeba844de7d068a131605bef86e3e113"
+    "textures/surfaces/moon_relief_ldem16_5760.png": "35e07425ce6ce6f92c07e81dbabe0d8abeba844de7d068a131605bef86e3e113",
+    "textures/surfaces/neptune_clouds_sss_2048.jpg": "cb42ea82709741d28b0af44d8b283cbc6dbd0c521a7f0e1e1e010ade00977df6",
+    "textures/surfaces/oberon_albedo_vtad_2048.png": "16513a9dcb49aff4aee7daa0034d70650e985ff5d03d901efdb96dc58e2b93c9",
+    "textures/surfaces/pluto_albedo_vtad_4096.png": "d8b5bdd19b195ca8b7f28ae978ff4b239891c64a079e4b7033ff303cafb9221e",
+    "textures/surfaces/saturn_clouds_sss_2048.jpg": "54a900ca9bf7ab62e70f862852759abdf342e6d6436a95a2fe9ebdb6bcd3bbac",
+    "textures/surfaces/titan_albedo_vtad_4096.png": "3376c25d24a21639a2672736baeb300cf4a545eb525a5484d5a9227496e78eea",
+    "textures/surfaces/titania_albedo_vtad_2048.png": "b9d0bdd136e95e9e737004185cac33e7303f19a89b947ac59d9437bb420dd8c2",
+    "textures/surfaces/umbriel_albedo_vtad_1024.png": "9c5272c3966277128e90110b5235c179229459768d190a5edbae36c0b6bf7280",
+    "textures/surfaces/uranus_clouds_sss_2048.jpg": "d15239d46f82d3ea13d2b260b5b29b2a382f42f2916dae0694d0387b1204a09d"
   }
 }

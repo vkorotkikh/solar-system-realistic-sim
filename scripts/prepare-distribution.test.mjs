@@ -66,12 +66,15 @@ async function fixture(run) {
 
 test('build packages notices after verifying the exact approved maps', () => fixture(async root => {
   const result = await prepareDistribution(root);
-  assert.equal(result.textureCount, 8);
-  assert.equal(result.publicFileCount, 14);
+  assert.equal(result.textureCount, 11);
+  assert.equal(result.publicFileCount, 17);
   assert.equal(result.notices, 6);
   assert.equal(result.unresolvedRights, 1);
-  assert.equal(JSON.parse(await readFile(path.join(root, 'public/legal/DISTRIBUTION-FILES.json'), 'utf8')).files.length, 26);
-  assert.match(await readFile(path.join(root, 'public/legal/NOTICE.md'), 'utf8'), /CC BY-NC/);
+  assert.equal(JSON.parse(await readFile(path.join(root, 'public/legal/DISTRIBUTION-FILES.json'), 'utf8')).files.length, 29);
+  const notice = await readFile(path.join(root, 'public/legal/NOTICE.md'), 'utf8');
+  assert.match(notice, /CC BY-NC/);
+  assert.ok(notice.includes('https://www.solarsystemscope.com/textures/'));
+  assert.ok(notice.includes('https://creativecommons.org/licenses/by/4.0/'));
   assert.match(await readFile(path.join(root, 'public/legal/THREE-LICENSE.txt'), 'utf8'), /MIT/);
   const policy = await readFile(path.join(root, 'public/legal/DISTRIBUTION-POLICY.md'), 'utf8');
   assert.match(policy, /https:\/\/github\.com\/vkorotkikh\/solar-system-realistic-sim\/blob\/main\/LICENSE/);
@@ -145,7 +148,7 @@ test('changed bytes and unresolved source terms cannot pass the build gate', () 
 
 test('the committed public tree is covered by its manifests and the allowlist', async () => {
   const result = await verifyPublicAssets(fileURLToPath(new URL('../', import.meta.url)));
-  assert.equal(result.textureCount, 8);
+  assert.equal(result.textureCount, 11);
 });
 
 // Integration: the public-manifest gate cannot replace the independent byte/product register.

@@ -8,16 +8,6 @@ photographs, maps, fonts or downloaded textures.
 
 ## Important distribution limits
 
-- No Solar System Scope / INOVE texture is distributed in the current tree.
-  Earlier revisions credited that pack
-  ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) for the 2K planet
-  textures. The planet day maps were among the unused photographic files
-  removed on 2026-10-31; they remain only in Git history (see the
-  [distribution policy](docs/distribution-policy.md)). Restoring one requires
-  credit to the provider, a statement of modifications and a new rights review.
-  The provider describes enhanced colors and fictional terrain in unmapped
-  areas, so those maps are illustrative, not measured surface fidelity.
-  [Source and terms](https://ssi.solarsystemscope.com/textures/).
 - SILSO sunspot data, World Data Center SILSO, Royal Observatory of Belgium,
   Brussels, use [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/).
   Preserve attribution and identify processing. Commercial use requires a
@@ -37,15 +27,57 @@ photographs, maps, fonts or downloaded textures.
 
 ## Bundled moon maps
 
-The eight retained USGS-hosted moon maps have individual
-URLs, credits, byte counts, and SHA-256 records in
+The USGS-hosted moon maps have individual URLs, credits, byte counts and
+SHA-256 records in
 `public/textures/moons/moon_texture_attribution.json`. Their source catalog is
 `src/frontend/features/planetary/moonTextureCatalog.ts`. Preserve those records
-with redistributed assets. The Phobos source additionally requests citation of
-its author, Phil Stooke; see the
-[USGS product record](https://astrogeology.usgs.gov/search/map/phobos_viking_global_mosaic_5m).
-Existing "Public domain" catalog labels for other maps are source metadata,
-not a newly completed legal review of every asset.
+with redistributed assets. The U.S. Geological Survey publishes the mosaics
+through its Astrogeology Science Center. Please retain these additional credits.
+
+- [Phobos](https://astrogeology.usgs.gov/search/map/phobos_viking_global_mosaic_5m)
+  mosaic by Phil Stooke.
+- [Io](https://astrogeology.usgs.gov/search/map/io_galileo_ssi_global_color_merge_mosaic_1km)
+  by USGS Astrogeology Science Center, using NASA Planetary Data System images.
+- [Iapetus](https://astrogeology.usgs.gov/search/map/iapetus_cassini_voyager_global_mosaic_803m)
+  by the Space Science Institute, Cassini Team and Jet Propulsion Laboratory.
+- [Triton](https://astrogeology.usgs.gov/search/map/triton_voyager_2_global_color_mosaic_600m)
+  by the Lunar and Planetary Institute, Dr. Paul Schenk and NASA/JPL.
+
+The public-domain labels refer to individual products. See the
+[USGS credit policy](https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits)
+and the source register for outstanding reviews.
+
+The Mimas texture is figure 1 of
+[Mimas Global Map, June 2017](https://science.nasa.gov/photojournal/mimas-global-map-june-2017/)
+(PIA17214), credited to NASA/JPL-Caltech/Space Science Institute. The JPEG is
+unchanged. See the [JPL image-use policy](https://www.jpl.nasa.gov/jpl-image-use-policy/)
+and [moon map capture instructions](docs/data/extra-moon-maps.md).
+
+## Outer planets, Pluto and their moons
+
+The [giant planet maps](docs/data/giant-maps.md) are static illustrations.
+The simulator applies lighting to the original JPEGs.
+
+- Jupiter uses the visible cloud map from NASA's Goddard Space Flight Center,
+  [Jupiter Magnetic Tour](https://science.nasa.gov/svs/jupiter-magnetic-tour/)
+  (Scientific Visualization Studio, ID 13007).
+- Saturn, Uranus and Neptune use the 2K maps by
+  [Solar System Scope / INOVE](https://www.solarsystemscope.com/textures/)
+  under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+  The files were renamed without changing the images. The provider enhances
+  colours and fills gaps in observations. The project's code restrictions do
+  not apply to these maps.
+
+NASA Visualization Technology Applications and Development (VTAD) supplied
+the [Pluto](https://science.nasa.gov/resource/pluto-3d-model/),
+[Charon](https://science.nasa.gov/resource/charon-3d-model/), Titan, Miranda,
+Ariel, Umbriel, Titania and Oberon models. `node scripts/build-vtad-maps.mjs`
+extracts their colour textures unchanged. Detail varies with coverage and
+some regions have smooth fill. Titan shows atmospheric haze. The
+[source register](docs/data/distribution-sources.json) links each model.
+Use these maps in accordance with the
+[NASA media guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/).
+None of these providers endorses this project.
 
 ## Bundled surface maps
 
@@ -143,6 +175,52 @@ unmodified 1,400-pixel Commons preview. The source pages, authors, the licence
 check of 2026-12-02 and the originals' SHA-1 values are in `photo-credits.json`
 in that folder, and each caption carries its credit. Keep those records with
 the photographs.
+
+## Satellite physics models
+
+No third-party 3D model, texture or other binary was added for the satellite
+layer. Each spacecraft is built in code from published masses and dimensions;
+the pages they were read from are listed beside each model in
+`src/frontend/features/satellites/models/spacecraftCatalog.ts` (retrieved
+2026-12-25). Spacecraft and operator names identify what a model stands for and
+do not imply endorsement.
+
+- **NRLMSISE-00 atmosphere.** `physics/nrlmsise00.ts` and
+  `physics/nrlmsise00Data.ts` in that folder are a TypeScript port of Dominik
+  Brodowski's C translation (release 20041227) of the NRLMSISE-00 Fortran model
+  by Picone, Hedin, Drob and Aikin of the US Naval Research Laboratory. The C
+  files were read from the unofficial mirror
+  [`magnific0/nrlmsise-00`](https://github.com/magnific0/nrlmsise-00); their
+  SHA-256 values are in the header of `nrlmsise00.ts`. **Rights not confirmed
+  at first hand:** the mirrored files carry no licence text beyond a warranty
+  disclaimer. The statement that the C code is in the public domain, contingent
+  on the Fortran not being subject to US copyright, and the NRL notice placing
+  the Fortran in the public domain, were read only as quoted in
+  `COPYING.NRLMSISE-00` of
+  [`st-bender/pynrlmsise00`](https://github.com/st-bender/pynrlmsise00); the C
+  author's own page could not be reached on 2026-12-25. Confirm both notices
+  before redistributing the port. NRL does not endorse this project.
+- **EGM96 gravity coefficients.** Twelve fully normalized coefficient pairs
+  (degree and order 2 to 4) from Lemoine et al., NASA/TP-1998-206861, a NASA
+  GSFC and NIMA product. Digits were checked against the file mirrored at
+  [`emericg/EGM96`](https://github.com/emericg/EGM96); its SHA-256 is beside
+  the table in `physics/gravity.ts`.
+- **Exponential atmosphere table.** CIRA-72 base densities and scale heights
+  as tabulated in Vallado's *Fundamentals of Astrodynamics and Applications*,
+  checked against the copy in Kumar et al., arXiv:1610.02156, table 1. One
+  digit differs between the two; `physics/atmosphere.ts` says which and why.
+- **Orbit elements.** CelesTrak general perturbations element sets are
+  downloaded by the page when the Earth satellites switch is turned on. None
+  are stored in this repository. The page keeps each download in the browser's
+  local storage for two hours, the interval at which CelesTrak looks for new
+  data, and reuses it on a reload.
+- **SGP4 reference positions** in
+  `src/frontend/features/planetary/satelliteSystem.kozai.test.ts` are numbers
+  computed with python-sgp4 2.27 (Brandon Rhodes, MIT licence), which wraps
+  Vallado's reference code. No SGP4 code is included.
+- Space-weather levels, the Sun and Moon series and the standard constants
+  were written from the cited references without a first-hand digit check on
+  2026-12-25; each file names its reference.
 
 ## Other scientific sources
 

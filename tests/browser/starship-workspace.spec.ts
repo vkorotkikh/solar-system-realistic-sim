@@ -55,7 +55,7 @@ async function flyFromJupiter(page: Page) {
   await page.locator('#space-canvas').press('+');
   const focus = page.locator('#status-focus');
   await expect(focus).toHaveText('Following · Jupiter');
-  await expect(range).toHaveText(/^Range · [\d.]+ AU$/);
+  await expect(range).toHaveText(/^Range · \d{6,} km$/);
   const solarRange = (await range.textContent())!;
   const entries = await visits(page);
   await tab('starship').click();

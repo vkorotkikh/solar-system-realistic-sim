@@ -2,12 +2,12 @@ import { Group } from 'three';
 import { block, drum, loft, material } from '../battlecruiser-precursor/forms.mjs';
 import { poweredSuit } from './armor.mjs';
 import { stencil } from './panels.mjs';
+import { aftDoor, lockLength, marineCell, rampDoor } from './dropshipHull.mjs';
 
 // Dropship axes. The ramp faces +Z, the flight deck is above the cabin
 // along +Y. Cutting away the -X side shows the starboard row in elevation.
 const sides = [-1, 1];
-const deck = -2.58;
-const aftDoor = 14.75, rampDoor = 18.65;
+const { floor:deck, halfWidth, aft, forward } = marineCell;
 const seatPitch = 1.05;
 const suitStations = [11.98, 13.67];
 const signal = material('hot').clone();
@@ -110,12 +110,12 @@ function restraint(chair) {
 function marineBay(g,s,open,loaded) {
   // Six folding seats and two separately clamped suits per side.
   const face = -s*Math.PI/2;
-  const aft = 4.62, length = aftDoor-.19-aft;
-  block(g,'slate',s*2.213,-1.27,aft+length/2,.072,2.54,length);
-  for (const y of [-2.387,-.617]) block(g,'steel',s*2.105,y,aft+length/2,.15,.087,length);
+  const mid = (aft+forward)/2;
+  block(g,'slate',s*(halfWidth-.036),-1.27,mid,.072,2.54,forward-aft).name = 'Marine cabin lining';
+  for (const y of [-2.387,-.617]) block(g,'steel',s*(halfWidth-.145),y,mid,.15,.087,forward-aft);
   for (let i=0; i<6; i++) {
     const z = 5.23+i*seatPitch;
-    const chair = station(g,'Marine seat '+(i+1),s*1.914,deck,z,face);
+    const chair = station(g,'Marine seat '+(i+1),s*(halfWidth-.336),deck,z,face);
     block(chair,'plate',0,1.305,-.231,seatPitch-.041,2.452,.053);
     for (const t of sides) {
       block(chair,'black',t*.29,.972,-.169,.134,1.69,.105);
@@ -135,7 +135,7 @@ function marineBay(g,s,open,loaded) {
     seat(chair,i===0);
   }
   for (const z of suitStations) {
-    const rack = station(g,'Goliath clamp',s*1.53,deck,z,face);
+    const rack = station(g,'Goliath clamp',s*(halfWidth-.72),deck,z,face);
     block(rack,'black',0,1.283,-.536,1.384,2.566,.206);
     block(rack,'steel',0,.052,-.054,1.207,.104,1.032);
     block(rack,'oxide',0,.083,.454,.921,.051,.037);
@@ -273,10 +273,11 @@ function airlock(g,open) {
   pressureDoor(g,aftDoor,open);
   pressureDoor(g,rampDoor,open);
   const mid = (aftDoor+rampDoor)/2;
+  const panel = lockLength-.42;
   for (const s of sides) {
     const wall = station(g,'Airlock lining',s*2.247,deck,mid,-s*Math.PI/2);
-    block(wall,'slate',0,1.305,.043,3.48,2.61,.086);
-    loft(wall,'plate',[[.086,0,1.304,1.636,1.268,.15],[.168,0,1.304,1.564,1.203,.174]]);
+    block(wall,'slate',0,1.305,.043,panel,2.61,.086);
+    loft(wall,'plate',[[.086,0,1.304,panel/2-.104,1.268,.15],[.168,0,1.304,panel/2-.176,1.203,.174]]);
     loft(wall,'black',[[.168,0,1.316,.891,1.171,.156],[.193,0,1.316,.868,1.149,.156]]);
     loft(wall,'steel',[[.193,0,1.316,.818,1.108,.129],[.225,0,1.316,.761,1.055,.115]]);
     stencil(g,'MCRN',.137,s*2.015,-.604,mid,-s);
@@ -293,10 +294,10 @@ function airlock(g,open) {
     block(wall,'edge',0,1.307,.271,1.194,.067,.046);
     block(wall,'oxide',0,1.307,.308,.246,.143,.031);
     block(wall,'lamp',0,2.342,.239,1.186,.057,.063);
-    block(g,'black',s*1.316,-.024,mid,.184,.106,3.37);
-    block(g,'lamp',s*1.316,-.084,mid,.078,.024,3.198);
+    block(g,'black',s*1.316,-.024,mid,.184,.106,panel-.11);
+    block(g,'lamp',s*1.316,-.084,mid,.078,.024,panel-.282);
     for (let i=0;i<14;i++) {
-      block(g,'oxide',s*1.391,deck+.006,mid+(i-6.5)*.226,.154,.012,.095).rotation.y = -s*.57;
+      block(g,'oxide',s*1.391,deck+.006,mid+(i-6.5)*(panel-.3)/13,.154,.012,.095).rotation.y = -s*.57;
     }
   }
 }
@@ -329,14 +330,20 @@ function descentDisplay(g) {
 
 function aisle(g) {
   const start = 4.66, end = aftDoor-.22, mid = (start+end)/2, length = end-start;
-  block(g,'black',0,-.012,mid,2.33,.078,length);
+  block(g,'black',0,-.012,mid,2*(halfWidth-1.085),.078,length);
   // Recess the monitor into a break in the duct rather than reducing headroom.
   for (const [a,b] of [[start,7.692],[8.355,end]]) {
     block(g,'slate',0,-.068,(a+b)/2,.985,.083,b-a);
   }
   descentDisplay(g);
   for (const s of sides) {
-    // Longitudinal pipe guards, recessed white work lights and floor rails.
+    // Follow the rack fronts with a second strip of deck plates. Keep the
+    // lighted egress lines inside both pressure door jambs.
+    const rail = halfWidth-1.28;
+    block(g,'steel',s*rail,deck+.008,mid,.08,.016,length);
+    block(g,'black',s*(rail-.056),deck+.008,mid,.044,.016,length);
+    drum(g,'steel',s*(rail-.116),-.083,mid,.046,length,10);
+    block(g,'steel',s*1.334,-.051,mid,.406,.062,length);
     drum(g,'steel',s*.873,-.115,mid,.036,length,8);
     block(g,'black',s*.617,-.061,mid,.162,.104,length);
     block(g,'oxide',s*.894,deck+.006,mid,.041,.012,length);
@@ -348,6 +355,14 @@ function aisle(g) {
       if (i!==3) {
         block(g,'steel',s*.217,-.108,z,.367,.042,.813);
         block(g,'black',s*.217,-.135,z,.17,.032,.087);
+      }
+      block(g,'slate',s*1.28,deck+.008,z,.673,.016,length/10-.027);
+      block(g,'black',s*1.347,-.086,z,.303,.047,.903);
+      block(g,'plate',s*1.347,-.114,z,.266,.022,.793);
+      for (const end of [-1,1]) {
+        block(g,'black',s*1.45,deck+.017,z+end*.342,.186,.009,.087);
+        block(g,'steel',s*1.45,deck+.021,z+end*.342,.109,.008,.043);
+        block(g,'lamp',s*(rail-.055),deck+.019,z+end*.194,.032,.009,.074);
       }
       block(g,'slate',s*.388,deck+.008,z,.462,.016,length/10-.031);
       block(g,'edge',s*.702,deck+.016,z,.07,.008,.657);

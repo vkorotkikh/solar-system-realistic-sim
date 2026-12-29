@@ -104,6 +104,34 @@ The [D13 workshop](views/armor.jpg) holds the ship’s twelve Goliaths in two fa
 | D09 boarding | [Prep area](views/prep-plan.jpg) · [Equipment](views/prep.jpg) · [Boarding hatch](views/boarding.jpg) |
 | D11–13 | [Bunks](views/bunks.jpg) · [Recon deck plan](views/recon-plan.jpg) · [Goliath](views/goliath.jpg) |
 
+### Wearing the Goliath Mk II
+
+[Open the D13 rack](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=13&station=goliath)
+and press **E** or select **Equip Goliath**. The selected frame empties when you step out.
+Press **V** to switch between the visor and the chase camera. Drag to look around.
+The chase camera moves inside the helmet when a bulkhead blocks its view.
+
+Use **WASD** to walk and **B** to toggle the magnetic boots. In free fall, use **Space**
+to lift off, **C** to descend and **WASD** to thrust across the deck. Apply opposite
+thrust to brake. **E** doffs the suit and returns it to its rack. Jet propellant
+persists through deck changes and equipment swaps until **Return to flight**.
+
+The simulator estimates 140 kg of armor, 100 kg for the operator and 10 kg of propellant.
+The jets supply up to 4 kN with a modeled exhaust velocity of 2,400 m/s. A governor limits
+powered motion to 3 m/s in the commanded direction. Gravity and existing drift still act
+on the wearer. The boots provide up to 1.5 kN of magnetic adhesion. These values and the
+2.24 m standing height are modeling choices.
+
+The [cinematic viewer](goliath.html) runs offline. Pause on a detail and select **Orbit**
+to inspect it. The film and the wearable suit share an articulated model, with a lighter
+version for the racks and Chariot clamps. The closed faceplate follows the supplied
+four-view turnaround. The layered shells and finishes draw on
+[Ryan Dening’s Martian power armor study](https://deningart.artstation.com/projects/qeBm5e).
+
+[![Goliath Mk II from the front, left, back and right](views/goliath-turnaround.jpg)](views/goliath-turnaround.jpg)
+
+[Cinematic still](views/goliath-film.jpg) · [Wearing the suit aboard Scirocco](views/goliath-worn.jpg)
+
 ### How life support reaches the ship
 
 [D08](index.html#plan/D08) houses two sets of machinery, one on either side of the lift.
@@ -170,9 +198,24 @@ names the three craft **Chariot-type attack dropships**. Each modeled Chariot is
 inside the cradle and the aft 10 m projects beyond its lip. The closed ramp faces
 inward toward the carrier’s boarding tube.
 
-Open the [airframe](index.html#airframe) to see the roof cannon and the two smaller
-guns on opposite corners of the hull. The [cutaway](index.html#boat) shows the 3.9 m airlock between the pressure doors.
-From there, follow the aisle through the [troop cabin](index.html#cabin) to the ladder.
+Follow the [boarding route](views/skiff-marine-cabin.jpg) from the ramp to the ladder.
+When deployed, the sliding extension gives the ramp a 4.80 m walking surface and a
+4.25 m horizontal reach at 27.7°. The [profile overlay](views/skiff-overlay.jpg)
+shows the cabin and deployed ramp in the same projection as the external hull.
+The [cutaway](index.html#boat) shows the 3.50 m airlock measured between door
+centers and both 2.94 m door openings. Behind the inner door, the [Marine cabin](index.html#cabin)
+widens to 6 m across the pressure shell, with 3.62 m clear between the suit racks.
+The ladder bay narrows again beside the aft lift engines. These dimensions are
+reconstruction choices.
+
+The [airframe](index.html#airframe) carries two smaller guns on opposite corners and
+a remote 40 mm grenade launcher on the starboard bow, across the ramp from the port gun.
+Both forward mounts use a 1.80 m base. The launcher is an added visual model with no firing controls.
+I found no skiff grenade caliber in the [production drawings](https://deningart.artstation.com/projects/RyJwRm)
+or the [opening chapter of *Caliban’s War*](https://worldswithoutend.com/novel.asp?ID=3888).
+The 40 mm size follows a [real remote mount](https://www.army.mil/article/238963/vng_soldiers_train_on_crows_remote_weapons_system)
+as a visual reference. The novel’s 2 mm figure describes a suit gun.
+
 Two pilots sit side by side above the cabin. The [flight deck plan](views/skiff-flight-deck.jpg)
 shows 2.06 m between seat centers and 4.11 m between wall panels. Compare the
 [longitudinal section](views/skiff-section.jpg), [profile](views/skiff-profile.jpg)
@@ -359,7 +402,8 @@ Install the root npm dependencies and Playwright Chromium. Run these commands fr
 
 ```sh
 node build.mjs
-node --test export.test.mjs physics.test.mjs
+node --test export.test.mjs physics.test.mjs goliath/rig.test.mjs
+node goliath/turnaround.mjs --write
 node flightPreviews.mjs --write
 node skiffPlans.mjs --write
 node previews.mjs --write
@@ -369,5 +413,5 @@ node ../battlecruiser-precursor/profiles.mjs scirocco
 Run `npm run dev` at the repository root before `flightPreviews.mjs` or point
 `SIM_URL` at a running preview. Omit `--write` to test without replacing stills.
 From the repository root, run `npm test -- src/frontend/features/flight` for the flight model
-and `npm run test:browser -- tests/browser/{fleet,scirocco}.spec.ts --project=chromium`
+and `npm run test:browser -- tests/browser/{fleet,scirocco,goliath}.spec.ts --project=chromium`
 for the fleet picker and live carrier controls.

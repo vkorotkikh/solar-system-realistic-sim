@@ -9,24 +9,24 @@ import { landingStage, hoverHeight } from './landing.mjs';
 import layout from './layout.json' with { type:'json' };
 
 export const boatView = {
-  title:'Chariot · Cabin cutaway', dir:[-1,0,0], at:[0,1.52,11], w:26.8, h:17.65,
+  title:'Chariot · Cabin cutaway', dir:[-1,0,0], at:[0,1.52,11.6], w:27.6, h:17.65,
   note:`Modeled load · ${layout.dropshipLengthM} m · ${layout.dropshipWidthM} m beam · ${layout.dropshipCrew} pilots abreast · ${layout.dropshipSeats} folding seats · ${layout.dropshipClamps} Goliath clamps`,
 };
 export const airframeView = {
   title:'Chariot · Airframe', dir:[-1,.37,.48], at:[0,1.3,11], w:33, h:20,
-  note:'A six-barrel PDC retracts into the roof. Smaller guns cover opposite corners at the bow and stern.',
+  note:'The roof PDC retracts. A remote 40 mm grenade launcher sits across the ramp from the forward gun.',
 };
 export const skiffPlanView = {
   title:'Chariot · Top view', dir:[0,1,.000001], at:[0,0,11], w:layout.dropshipWidthM+2.4, h:24.4,
-  note:'Stern at top, boarding ramp at bottom. Deploy the PDC to inspect the split hatch.',
+  note:'Stern at top, ramp at bottom. The short 40 mm grenade launcher is on the starboard bow.',
 };
 export const mountView = {
   title:'Chariot · Retractable PDC', dir:[-1,.68,.82], at:[0,5.15,15.7], w:10.6, h:8.5,
   note:'The 3.02 m wide PDC rides a 3.41 m lift. The two covers open before the head rises.',
 };
 export const cabinView = {
-  title:'Chariot · Marine cabin', dir:[.0003,.0009,-.04], at:[.14,hoverHeight-1.08,5.11],
-  note:'Drag to look around. The two pressure doors are open for landing. The ladder leads to the two-seat flight deck.',
+  title:'Chariot · Marine cabin', dir:[.0003,.0009,-.04], at:[.05,hoverHeight-1.08,4.61],
+  note:'A 3.62 m aisle narrows to 2.94 m at the airlock. Drag to look back at the ladder to the flight deck.',
 };
 export const landingView = {
   title:'Chariot · Final approach', dir:[-16,-3.65,30], at:[0,1.85,12],
@@ -98,7 +98,7 @@ export function chariotViews(finish) {
   const rim = sun(0xc1d9ff,2,97,54,-64);
   const fill = sun(0xffbd85,.6,0,-80,10);
   const cabinLights = new T.Group();
-  for (const [x,y,z,color,power] of [[-1.32,-.59,7,0xff1611,10],[1.32,-.59,7,0xff1611,10],
+  for (const [x,y,z,color,power] of [[-2.07,-.59,7,0xff1611,11],[2.07,-.59,7,0xff1611,11],
     [0,-.54,11,0x6390ea,8],[0,-1,16,0xffefcf,22]]) {
     const lamp = new T.PointLight(color,power,6);
     lamp.position.set(x,y+hoverHeight,z);
