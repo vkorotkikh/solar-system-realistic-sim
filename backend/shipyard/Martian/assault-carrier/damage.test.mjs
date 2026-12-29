@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { Group, Raycaster, Vector3 } from 'three';
+import { BoxGeometry, Group, Mesh, Raycaster, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createDamage, damagePresets } from './damage.mjs';
 import { carrierDecks } from './deckTour.mjs';
@@ -35,7 +35,7 @@ test('entry and exit sit on the exterior triangles in the yard and in an AU-scal
     const left = local.impact(shot), right = flight.impact(shot);
     // Independent front-face casts from opposite sides of the model.
     const origin = vec(shot.origin), far = origin.clone().addScaledVector(direction,600);
-    const hull = yard.children.filter(part => !part.name.startsWith('Dropship'));
+    const hull = yard.children;
     const first = new Raycaster(origin,direction).intersectObjects(hull)[0];
     const last = new Raycaster(far,direction.clone().negate()).intersectObjects(hull)[0];
     for (const hit of [left,right]) {
@@ -151,4 +151,81 @@ test('misses, malformed shots and invalid timesteps cannot poison state', () => 
     for (const dt of [0,Infinity,NaN,-1]) state.step(dt);
     assert.equal(state.pressure,1);
   }
+});
+
+// Place two test assemblies beyond the bow, clear of the pressure shell.
+function target(ship,name,x,z) {
+  const body = new Group();
+  body.name = name;
+  body.position.set(x,0,z);
+  body.add(new Mesh(new BoxGeometry(2,2,2)));
+  ship.add(body);
+  return body;
+}
+
+test('a stopped rail hits the first assembly only and a through shot loses energy in transit', () => {
+  const ship = new Group();
+  target(ship,'Starboard railgun',0,240);
+  target(ship,'Port railgun',0,260);
+  const state = createDamage(ship);
+  const shot = {origin:[0,0,300],direction:[0,0,1],kind:'rail'};
+  const stopped = state.impact({...shot,energy:.06});
+  assert.equal(stopped.exit,null);
+  assert.equal(stopped.entryPartId,'railgunS');
+  assert.deepEqual(stopped.parts.map(part => part.id),['railgunS']);
+  assert.ok(stopped.end[2] < 259*hullScale);
+  assert.equal(state.parts.find(part => part.id === 'railgunP').health,1);
+  state.reset();
+  const through = state.impact(shot);
+  assert.equal(through.exitPartId,'railgunP');
+  assert.deepEqual(through.parts.map(part => part.id),['railgunS','railgunP']);
+  assert.ok(through.parts[0].loss > through.parts[1].loss);
+  assert.equal(state.hull,1);
+  assert.equal(state.thrust,1);
+  // History stores serializable snapshots independent of the mesh and of
+  // subsequent damage. A new impact must not change the first hit report.
+  const report = JSON.parse(JSON.stringify(through));
+  state.impact(shot);
+  assert.deepEqual(through,report);
+});
+
+test('a blast misses an assembly whose bounds surround the burst but whose surfaces are out of range', () => {
+  const ship = new Group();
+  target(ship,'Starboard railgun',0,240);
+  const other = target(ship,'Port railgun',0,240);
+  const left = other.children[0], right = left.clone();
+  left.position.x = -30;
+  right.position.x = 30;
+  other.add(right);
+  const state = createDamage(ship);
+  const shot = {origin:[0,0,300],direction:[0,0,1],kind:'blast'};
+  const burst = state.impact(shot);
+  samePlace(burst.end,state.parts.find(part => part.id === 'railgunP').center);
+  assert.deepEqual(burst.parts.map(part => part.id),['railgunS']);
+  assert.equal(state.parts.find(part => part.id === 'railgunP').health,1);
+});
+
+test('repair observers see fully restored state before the next input and unsubscribe on disposal', () => {
+  const ship = new Group();
+  target(ship,'Dropship 1',0,240);
+  const state = createDamage(ship), parts = state.parts;
+  const shot = {origin:[0,0,300],direction:[0,0,1],kind:'blast'};
+  const first = state.impact(shot);
+  assert.equal(state.canLaunch(0),false);
+  let count = 0;
+  const unsubscribe = state.onReset(reason => {
+    assert.equal(state.parts,parts);
+    assert.equal(reason,'repair');
+    assert.equal(state.history.length,0);
+    assert.equal(state.parts[0].health,1);
+    assert.equal(state.canLaunch(0),true);
+    count++;
+  });
+  state.reset();
+  assert.equal(count,1);
+  assert.deepEqual(state.impact(shot),first);
+  unsubscribe();
+  state.reset();
+  assert.equal(count,1);
+  for (const invalid of [-1,.5,3,NaN]) assert.equal(state.canLaunch(invalid),false);
 });

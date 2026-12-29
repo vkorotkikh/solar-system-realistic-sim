@@ -50,11 +50,15 @@ test('a hit high in the dorsal truss finds the actual spine without venting a de
 });
 
 test('a shot through an open Chariot berth reaches the sealed D17 transfer landing', () => {
-  // The belly armor is open here. Only the internal pressure shell seals
-  // the passage when the detachable lander is excluded from the hull.
   const state = createDamage(ship);
   const shot = { kind:'rail', origin:[0,-85,127], direction:[0,1,0] };
+  const docked = state.impact(shot);
+  assert.equal(docked.entryPartId,'dropship1');
+  state.reset();
+  // After the boat leaves, only the pressure shell seals the passage.
+  state.setLaunched(0,true);
   const hit = state.impact(shot);
+  assert.ok(!hit.parts.some(part => part.kind === 'dropship'));
   assert.deepEqual(ids(hit),['D17','dorsal']);
   assert.ok(hit.entry[1] < -14.5 && hit.entry[1] > -15);
   const reverse = state.impact({ kind:'rail', origin:[0,85,127], direction:[0,-1,0] });

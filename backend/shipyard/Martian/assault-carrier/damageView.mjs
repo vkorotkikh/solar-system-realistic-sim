@@ -2,9 +2,9 @@ import {
   AdditiveBlending, BufferGeometry, Color, DoubleSide, Float32BufferAttribute,
   Group, Mesh, MeshBasicMaterial, Quaternion, ShaderMaterial, Vector2, Vector3,
 } from 'three';
+import { createBreakup, impactRandom } from './breakup.mjs';
 
-// Keep the source meshes, materials and raycasts intact. The scar, ejecta
-// and inspection overlay each cost one draw per hit, including both holes.
+// Neither debris nor inspection overlays should intercept a second shot.
 function effect(name, geometry, material) {
   const mesh = new Mesh(geometry, material);
   mesh.name = name;
@@ -255,23 +255,29 @@ function trace(hit) {
   return path;
 }
 
-export function createDamageView() {
+export function createDamageView(damage) {
   const group = new Group();
   group.name = 'Scirocco damage';
   const effects = new Map();
+  const breakup = damage && createBreakup(group, damage);
+  let active = true;
   const reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 
   function add(hit) {
-    // Event-local seed makes the same history look identical on replay.
-    let seed = hit.id;
-    const random = () => ((seed = (Math.imul(seed,1664525) + 1013904223) >>> 0) / 4294967296);
+    const random = impactRandom(hit.id);
     const holes = breaches(hit);
     const scar = tears(holes, random), spray = ejecta(holes, random), path = trace(hit);
     group.add(scar, spray, path);
     effects.set(hit, { scar, spray, path });
   }
 
-  function update(history, dtSeconds, cutaway = false) {
+  function setActive(visible) {
+    active = group.visible = visible;
+    breakup?.setActive(visible);
+  }
+
+  function update(history, dtSeconds, cutaway = false, paused = false) {
+    if (!active && history.length) return false;
     for (const [hit, meshes] of effects) {
       if (history.includes(hit)) continue;
       for (const mesh of Object.values(meshes)) {
@@ -281,11 +287,22 @@ export function createDamageView() {
       }
       effects.delete(hit);
     }
-    let animating = false;
-    const elapsed = reducedMotion?.matches ? lifetime : Math.max(0, dtSeconds || 0);
+    const dt = Number.isFinite(dtSeconds) ? Math.max(0,dtSeconds) : 0;
+    const reduced = reducedMotion?.matches;
+    let animating = breakup?.update(history,dt,reduced,paused) ?? false;
+    const elapsed = reduced ? lifetime : dt;
     for (const hit of history) {
       if (!effects.has(hit)) add(hit);
-      const { spray, path } = effects.get(hit);
+      const { scar, spray, path } = effects.get(hit);
+      // A rail may shear off just one side. Keep the surviving breach and
+      // the historical inspection trace without leaving a decal in space.
+      if (breakup && (hit.entryPartId || hit.exitPartId)) {
+        const entry = !breakup.cutSurface(hit.entryPartId);
+        const exit = hit.exit && !breakup.cutSurface(hit.exitPartId);
+        const count = scar.geometry.index.count / (hit.exit ? 2 : 1);
+        scar.visible = Boolean(entry || exit);
+        scar.geometry.setDrawRange(entry ? 0 : count, entry && exit ? count*2 : count);
+      }
       const age = spray.material.uniforms.age;
       age.value = Math.min(lifetime, age.value + elapsed);
       spray.visible = age.value < lifetime;
@@ -298,9 +315,16 @@ export function createDamageView() {
     return animating;
   }
 
+  // Restore the raycast surface synchronously, even if another shot lands
+  // between the repair command and the next animation frame.
+  const unsubscribe = damage?.onReset?.(reason => {
+    if (reason === 'unbind') breakup.detach();
+    else update([],0);
+  });
   function dispose() {
+    unsubscribe?.();
     update([], 0);
     group.removeFromParent();
   }
-  return { group, update, dispose };
+  return { group, update, setActive, dispose };
 }

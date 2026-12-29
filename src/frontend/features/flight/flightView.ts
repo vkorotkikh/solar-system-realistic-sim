@@ -25,11 +25,13 @@ import ascraeusGlb from '../../../../backend/shipyard/Martian/battlecruiser-prec
 import sciroccoGlb from '../../../../backend/shipyard/Martian/assault-carrier/scirocco.glb?url';
 import { hullScale } from '../../../../backend/shipyard/Martian/assault-carrier/scale.mjs';
 import { addNavigationLights } from '../../../../backend/shipyard/Martian/assault-carrier/lights.mjs';
+import type { DamagePoint } from '../../../../backend/shipyard/Martian/assault-carrier/damage.mjs';
 import { createDamageView } from '../../../../backend/shipyard/Martian/assault-carrier/damageView.mjs';
 import kiteGlb from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/models/kite-corvette.glb?url';
 import { surfaceTextures } from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/armour.mjs';
 
-export type View = 'ship' | 'aft' | 'bay' | 'kite' | 'dropships' | 'drop' | 'map' | 'free';
+export type View = 'ship' | 'aft' | 'bay' | 'kite' | 'dropships' | 'drop' | 'damage' | 'map' | 'free';
+type DamageFocus = { focus: DamagePoint; direction: DamagePoint; partId?: string };
 
 const hulls = { arsia: arsiaGlb, pavonis: pavonisGlb, ascraeus: ascraeusGlb, scirocco: sciroccoGlb, kite: kiteGlb };
 
@@ -120,15 +122,9 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
   if (heavy) attachHullLights(model);
   const carrier = vehicle.id === 'scirocco' ? model.getObjectByName('Scirocco') : undefined;
   if (carrier) addNavigationLights(carrier);
-  const breaches = carrier && createDamageView();
+  let breaches: ReturnType<typeof createDamageView> | undefined;
   let attachedDamage: MarsFlight['damage'];
   let lastFrame = performance.now();
-  if (breaches) {
-    // The GLTF root is already at the stern. Its Scirocco child also scales
-    // the original drawing, so attach the physical metre overlay as a sibling.
-    breaches.group.rotation.x = -Math.PI / 2;
-    model.add(breaches.group);
-  }
   const dropships = carrier && rigDropships(root, carrier);
   const dropOrbits: ReturnType<typeof orbitDisplay>[] = [];
 
@@ -207,6 +203,8 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
   const aim = new Vector3();
   const direction = new Vector3();
   const previous = new Vector3();
+  const impactPoint = new Vector3();
+  const impactView = new Vector3();
   const swing = new Quaternion();
   let view: View = 'free';
   let mapMinimum = 0;
@@ -218,7 +216,7 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
 
   function frameScale() {
     const aspect = Math.min(1, camera.aspect);
-    return view === 'dropships' || view === 'drop'
+    return view === 'dropships' || view === 'drop' || view === 'damage'
       ? aspect * Math.tan(MathUtils.degToRad(camera.getEffectiveFOV() / 2)) : aspect;
   }
 
@@ -265,14 +263,23 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
     direction.normalize();
   }
 
+  // Track the original station even after a fragment, or the entire part,
+  // tears away. The camera tracks the hull frame, independent of COM.
+  function damageShot(flight: MarsFlight) {
+    const q = flight.attitude.orientation;
+    aim.copy(impactPoint).applyQuaternion(q).divideScalar(AU_M).add(shipCentre);
+    direction.copy(impactView).applyQuaternion(q);
+  }
+
   function follow(flight: MarsFlight, map?: ReturnType<typeof mapFrame>) {
     if (view === 'free') return;
     if (view === 'drop' && !flight.dropships[flight.selectedDrop]) return select('dropships', flight);
     if (map && (map.pilot !== mappedPilot || !!map.pilot?.complete !== mappedComplete)) return select('map', flight);
     camera.position.sub(controls.target);
-    const inspecting = view === 'dropships' || view === 'drop';
+    const inspecting = view === 'dropships' || view === 'drop' || view === 'damage';
     if (inspecting || view === 'bay' || view === 'kite' || view === 'aft') {
       if (view === 'aft') direction.copy(flight.bow).negate();
+      else if (view === 'damage') damageShot(flight);
       else if (inspecting) dropshipShot(flight, view === 'drop', root.position, shipCentre, aim, direction);
       else bayShot(flight);
       // Follow changes in heading without copying roll. The hull rolls in
@@ -355,7 +362,7 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
     return kite;
   }
 
-  function update(flight: MarsFlight, centre: Object3D, traceDamage = false) {
+  function update(flight: MarsFlight, centre: Object3D, traceDamage = false, paused = false) {
     centre.getWorldPosition(root.position);
     const q = flight.attitude.orientation;
     // The orbit follows the changing mass centre, not the middle of the hull.
@@ -372,18 +379,26 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
     jets.visible = power > 0;
     jets.scale.y = 7 * power;
     plume.uniforms.power.value = power;
-    if (breaches && carrier && flight.damage && driveEffects) {
+    if (carrier && flight.damage && driveEffects) {
       const damage = flight.damage;
-      if (attachedDamage !== damage) {
-        breaches.update([], 0);
+      if (!breaches || attachedDamage !== damage) {
+        // Restore the actual model before indexing it for a new flight.
+        // Launched boats were reparented out of the carrier into the Mars frame.
+        breaches?.dispose();
+        attachedDamage?.setHull(null);
+        dropships?.forEach(boat => boat?.update(null));
         damage.setHull(carrier);
         attachedDamage = damage;
+        breaches = createDamageView(damage);
+        // The carrier child scales the yard drawing. Its sibling uses metres.
+        breaches.group.rotation.x = -Math.PI / 2;
+        model.add(breaches.group);
       }
       // The drill flash is visual feedback. Let it fade at real speed even
       // when paused so the impact scar remains legible at every clock rate.
       const now = performance.now();
       const dt = Math.min(.1, (now - lastFrame) / 1000);
-      breaches.update(damage.history, dt, traceDamage);
+      breaches.update(damage.history, dt, traceDamage, paused);
       lastFrame = now;
       const drives = damage.drives;
       const total = drives.reduce((sum, level) => sum + level, 0);
@@ -403,7 +418,7 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
     kiteOrbit?.(camera, kiteCentre, kite, flight.kite,
       pilot ? { origin: pilot.target.centre, trail: pilot.kiteTrail } : undefined);
     if (dropships) {
-      fill.visible = rim.visible = view === 'dropships' || view === 'drop';
+      fill.visible = rim.visible = view === 'dropships' || view === 'drop' || view === 'damage';
       if (fill.visible) {
         fill.position.copy(aim).sub(root.position).addScaledVector(direction, 36 / AU_M);
         const boat = view === 'drop' ? flight.dropships[flight.selectedDrop] : null;
@@ -433,8 +448,9 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
     if (kite && !flight.kite) kite.visible = opening > 0 && craft.visible;
   }
 
-  function select(next: View, flight: MarsFlight) {
+  function select(next: View, flight: MarsFlight, shot?: DamageFocus) {
     if (!vehicle.hasHangar && (next === 'bay' || next === 'kite')) return;
+    if (next === 'damage' && (!carrier || !shot)) return;
     if (next === 'dropships' && !dropships?.some(Boolean)) return;
     if (next === 'drop' && (!dropships?.[flight.selectedDrop] || !flight.dropships[flight.selectedDrop])) return;
     // A separate focus action may already have set a different body's zoom.
@@ -448,7 +464,25 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
     let target: Vector3, frame: number, minimum: number;
     const offset = new Vector3();
     framedScale = frameScale();
-    if (next === 'dropships' || next === 'drop') {
+    if (next === 'damage' && shot) {
+      const part = flight.damage?.parts.find(p => p.id === shot.partId);
+      impactPoint.fromArray(shot.focus);
+      // The gun is hit at its rear pivot. Centre the length from there
+      // to the muzzle to keep the barrel above the flight instruments.
+      if (part?.kind === 'railgun') impactPoint.z = (impactPoint.z + part.bounds.max[2]) / 2;
+      impactPoint.z -= halfLength;
+      impactView.fromArray(shot.direction).negate().normalize();
+      damageShot(flight);
+      previous.copy(direction);
+      target = aim;
+      offset.copy(direction);
+      const bounds = part?.bounds;
+      const span = bounds ? new Vector3(...bounds.max).distanceTo(new Vector3(...bounds.min)) : 30;
+      // Leave space for flying fragments, without letting a long panel
+      // push the camera all the way back out to the chase view.
+      frame = MathUtils.clamp(span * (part?.kind === 'railgun' ? .76 : .66), 13, 34) / framedScale;
+      minimum = 16; // Clear the host's 12 m near plane at the point of impact.
+    } else if (next === 'dropships' || next === 'drop') {
       dropshipShot(flight, next === 'drop', root.position, shipCentre, aim, direction);
       previous.copy(direction);
       target = aim;
@@ -506,8 +540,8 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
     get mode() { return view; },
     dispose() {
       root.removeFromParent();
-      attachedDamage?.setHull(null);
       breaches?.dispose();
+      attachedDamage?.setHull(null);
       const textures = new Set([...materials].flatMap(m => [m.map, m.normalMap, m.metalnessMap, m.roughnessMap]));
       for (const texture of textures) {
         texture?.dispose();

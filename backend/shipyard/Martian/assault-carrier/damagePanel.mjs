@@ -6,63 +6,123 @@ import { createDamageView } from './damageView.mjs';
 
 const pct = value => Math.round(100*value) + '%';
 const wide = {dir:[-1,.4,-.22],at:[0,0,132.5],w:302,h:147,portrait:true};
-const help = 'Choose a target and fire, or tap the hull for a custom hit. Drag to orbit.';
+const help = 'Choose a target or tap the hull. Fire repeats the shot.';
+const spans = {railgun:46, dropship:34, armor:26, structure:31};
 
 function describe(hit) {
   if (hit.kind === 'blast') return 'Blast · ' + hit.radius.toFixed(1) + ' m radius';
   const path = new Vector3(...hit.end).distanceTo(new Vector3(...hit.entry));
+  if (path < .05) return 'Surface hit';
   return (hit.exit ? 'Through hull' : 'Stopped') + ' · ' + path.toFixed(1) + ' m' +
     (hit.exit ? ' · ' + pct(hit.remainingEnergy/hit.energy) + ' energy left' : '');
 }
 
-export function createDamagePanel({ship,assembly,aim,draw,controls}) {
+export function damageFocus(ray, part, hit) {
+  if (part) {
+    // Look along the shot but frame the whole part. The skiff is hit at
+    // its stern and the railgun near its bearing, far from their centres.
+    const at = new Vector3(...ray.focus).lerp(new Vector3(...part.center),2/3);
+    const span = spans[part.kind];
+    return {at:at.toArray(),dir:ray.direction.map(v => -v),w:span,h:span};
+  }
+  if (!hit) return;
+  const mid = new Vector3(...hit.entry).lerp(new Vector3(...hit.end),.5);
+  const span = Math.max(84,2*mid.distanceTo(new Vector3(...hit.entry))+25);
+  // A custom shot travels along the camera ray. Rotate the close-up
+  // away from that ray so its entry and exit resolve separately.
+  const along = new Vector3(...wide.dir).normalize().dot(new Vector3(...hit.direction));
+  return {at:mid.toArray(),dir:Math.abs(along) > .9 ? [-1,.1,.8] : wide.dir,w:span,h:span};
+}
+
+export function createDamagePanel({ship,assembly,aim,draw,controls,updateHull}) {
   const model = createDamage(ship);
-  const fx = createDamageView();
+  const fx = createDamageView(model);
   assembly.add(fx.group);
   const get = id => controls.querySelector('#damage-' + id);
   const target = get('target'), kind = get('kind'), trace = get('trace');
   const result = get('result'), status = get('status'), focus = get('focus');
+  const affected = get('affected'), fireButton = get('fire');
   const boxes = new Map(model.compartments.map(c => [c.id,c]));
+  const parts = new Map(model.parts.map(p => [p.id,p]));
   for (const {name} of damagePresets) target.add(new Option(name));
-  target.selectedIndex = 2;
-  let frame, timer, previous, lastStep, close = false;
+  const custom = new Option('Custom');
+  let preset = 2, ray = damagePresets[preset];
+  target.selectedIndex = preset;
+  let frame, timer, previous, lastStep, detail, close = false;
 
   function report() {
     status.textContent = 'Hull ' + pct(model.hull) + '   ·   Air ' + pct(model.pressure) +
       '   ·   Thrust ' + pct(model.thrust) + (model.tankLeak > 0 ? '   ·   CO₂ leak' : '');
-    const hit = model.history.at(-1);
-    if (!hit) return;
-    for (const row of get('affected').children) {
+    for (const row of affected.children) {
+      if (!row.dataset.id) continue;
       const c = boxes.get(row.dataset.id);
       row.lastChild.textContent = c.pressure === null ? pct(c.health) + ' intact' : pct(c.pressure) + ' air';
     }
   }
 
-  function camera() {
-    const hit = model.history.at(-1);
-    close = close && !!hit;
-    const shot = {...wide,title:'Damage drill',note:'Amber marks entry, red marks exit. Damage stays in this view.'};
-    if (close) {
-      const mid = new Vector3(...hit.entry).lerp(new Vector3(...hit.end),.5);
-      const length = 2*mid.distanceTo(new Vector3(...hit.entry));
-      shot.at = mid.toArray();
-      // A custom shot travels along the camera ray. Rotate the close-up
-      // away from that ray so its entry and exit resolve separately.
-      if (Math.abs(new Vector3(...shot.dir).normalize().dot(new Vector3(...hit.direction))) > .9) {
-        shot.dir = [-1,.1,.8];
+  function showDamage(part, hit) {
+    fireButton.disabled = part?.health === 0;
+    affected.replaceChildren();
+    // Put the selected part first even when the shot also crossed multiple
+    // panels. Separate compartment IDs keep air readings live during venting.
+    const ids = new Set();
+    if (part) ids.add(part.id);
+    for (const p of hit?.parts ?? []) ids.add(p.id);
+    // A blast can graze dozens of plates. Keep all guns and boats visible
+    // and summarize distant panels so the deck readings stay in reach.
+    let other = 0, destroyed = 0;
+    for (const id of ids) {
+      const p = parts.get(id);
+      const equipment = p.kind === 'railgun' || p.kind === 'dropship';
+      if (!equipment && affected.children.length >= 3) {
+        ++other;
+        if (!p.health) ++destroyed;
+        continue;
       }
-      shot.w = shot.h = Math.max(84,length+25);
+      const row = document.createElement('span'), state = document.createElement('b');
+      row.dataset.part = id;
+      if (!p.health) {
+        row.dataset.state = state.textContent = 'destroyed';
+      } else {
+        const health = p.health*100;
+        const percent = health < .5 ? '<1%' : health >= 99.5 && health < 100 ? '>99%' : pct(p.health);
+        state.textContent = percent+' intact';
+        if (equipment && p.disabled) {
+          row.dataset.state = 'disabled';
+          state.textContent += ' · disabled';
+        }
+      }
+      row.append(p.name+' ',state);
+      affected.append(row);
     }
+    if (other) {
+      const more = document.createElement('span');
+      more.textContent = '+'+other+' more'+(destroyed ? ' · '+destroyed+' destroyed' : '');
+      affected.append(more);
+    }
+    for (const {id,name} of hit?.affected ?? []) {
+      const row = document.createElement('span');
+      row.dataset.id = id;
+      row.append((boxes.get(id).pressure === null ? '' : id+' ') + name+' ',document.createElement('b'));
+      affected.append(row);
+    }
+    affected.scrollLeft = 0;
+  }
+
+  function camera(zoom) {
+    close = zoom && !!detail;
     focus.textContent = close ? 'Whole ship' : 'Focus hit';
-    focus.disabled = !hit;
-    aim(shot);
+    focus.disabled = !detail;
+    aim({...wide,...(close && detail),title:'Damage drill',
+      note:'Amber marks entry, red marks exit. Damage stays in this view.'});
   }
 
   // Draw only while debris is moving. The much slower blowdown needs
   // textual updates only, and pauses when leaving the inspection view.
-  function animate(now) {
+  function animate(now, changed = false) {
     const more = fx.update(model.history, (now-previous)/1000, trace.checked);
     previous = now;
+    if (changed) updateHull(parts);
     draw();
     if (more) frame = requestAnimationFrame(animate);
   }
@@ -74,7 +134,7 @@ export function createDamagePanel({ship,assembly,aim,draw,controls}) {
   function start() {
     cancelAnimationFrame(frame);
     previous = performance.now();
-    animate(previous);
+    animate(previous,true);
     report();
     if (model.history.length && timer === undefined) timer = setInterval(() => {
       advance();
@@ -86,59 +146,80 @@ export function createDamagePanel({ship,assembly,aim,draw,controls}) {
     timer = undefined;
     cancelAnimationFrame(frame);
   }
-  function fire(ray) {
+  function fire(shot) {
     advance();
-    const hit = model.impact({...ray,kind:kind.value});
+    const hit = model.impact({...shot,kind:kind.value});
     if (!hit) {
-      result.textContent = 'Miss · Tap the main hull to fire again.';
-      return;
+      result.textContent = 'Miss · Tap the hull to fire again.';
+      return false;
     }
-    result.textContent = describe(hit);
-    const affected = get('affected');
-    affected.replaceChildren();
-    for (const {id,name} of hit.affected) {
-      const row = document.createElement('span');
-      row.dataset.id = id;
-      row.append((boxes.get(id).pressure === null ? '' : id+' ') + name, document.createElement('b'));
-      affected.append(row);
-    }
-    affected.scrollLeft = 0;
+    const part = parts.get(shot.partId);
+    const bypassed = part && !hit.parts.some(contact => contact.id === part.id);
+    result.textContent = (bypassed ? 'Target missed · ' : '') + describe(hit);
+    showDamage(part,hit);
+    // Frame the first preset shot after repair. Further shots, including
+    // canvas taps, must leave the user's orbit, pan and zoom alone.
+    const first = !detail;
+    detail = damageFocus(shot,part,hit);
+    if (first && part) camera(true);
     focus.disabled = false;
-    if (close) camera();
     start();
+    return true;
   }
-  get('fire').onclick = () => fire(damagePresets[target.selectedIndex]);
+  target.onchange = () => {
+    const selected = damagePresets[target.selectedIndex];
+    if (!selected) return;
+    preset = target.selectedIndex;
+    custom.remove();
+    ray = selected;
+    const part = parts.get(ray.partId);
+    detail = damageFocus(ray,part,model.history.at(-1));
+    focus.disabled = !detail;
+    showDamage(part);
+    result.textContent = fireButton.disabled ? 'Target destroyed · Repair or choose another target.' : help;
+    if (part || close) camera(!!part);
+  };
+  fireButton.onclick = () => fire(ray);
   trace.onchange = start;
-  focus.onclick = () => { close = !close; camera(); };
+  focus.onclick = () => camera(!close);
   get('repair').onclick = () => {
     stop();
     model.reset();
-    get('affected').replaceChildren();
+    custom.remove();
+    target.selectedIndex = preset;
+    ray = damagePresets[preset];
+    detail = undefined;
+    showDamage();
     result.textContent = help;
-    if (close) camera();
-    focus.disabled = true;
+    // Replace any disposed fracture outlines before rendering the reset.
     start();
+    camera(false);
   };
   result.textContent = help;
   return {
-    show() {
+    show(preserveCamera) {
       lastStep = performance.now();
-      fx.group.visible = true;
-      close = false;
-      camera();
+      fx.setActive(true);
+      if (!preserveCamera) camera(!!ray.partId);
       start();
     },
-    shoot(ray) {
+    shoot(worldRay) {
       // Orthographic near plane can be panned into the ship. Start each
       // shot outside the full hull, also in the bow-up mobile orientation.
-      const local = ray.clone().applyMatrix4(new Matrix4().copy(assembly.matrixWorld).invert());
+      const local = worldRay.clone().applyMatrix4(new Matrix4().copy(assembly.matrixWorld).invert());
       local.origin.addScaledVector(local.direction,-350);
-      fire({origin:local.origin.toArray(),direction:local.direction.toArray()});
+      const shot = {origin:local.origin.toArray(),direction:local.direction.toArray()};
+      if (fire(shot)) {
+        ray = shot;
+        if (!custom.parentElement) target.add(custom);
+        custom.selected = true;
+      }
     },
     hide() {
       advance();
       stop();
-      fx.group.visible = false;
+      fx.setActive(false);
+      updateHull();
     },
   };
 }

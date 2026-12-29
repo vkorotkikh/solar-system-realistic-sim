@@ -307,6 +307,27 @@ const paper = new T.MeshLambertMaterial({ color:0xbac7cf, polygonOffset:true,
 const ink = new T.LineBasicMaterial({ color:0x111827, transparent:true, opacity:.56, depthWrite:false });
 const outlines = new Map();
 const surfaces = new Map();
+// A fracture swaps a mesh's triangle buffer and compacts its index on
+// subsequent hits. Rebuild only the outlines whose triangles changed.
+function outline(geo) {
+  let cache = outlines.get(geo);
+  if (!cache) {
+    cache = {};
+    outlines.set(geo,cache);
+    geo.addEventListener('dispose', () => {
+      cache.edges.dispose();
+      outlines.delete(geo);
+    });
+  }
+  const version = geo.index?.version ?? -1;
+  if (cache.version !== version) {
+    cache.edges?.dispose();
+    cache.edges = new T.WireframeGeometry(geo);
+    cache.version = version;
+  }
+  return cache.edges;
+}
+
 function showStructure() {
   const enabled = wireframe.ariaPressed === 'true';
   lights.visible = !enabled && !workLight.visible;
@@ -319,15 +340,15 @@ function showStructure() {
   }
   for (const root of [ship, decks, cabins, boat?.craft]) root?.traverseVisible(part => {
     if (!part.isMesh || part === lights) return;
+    const edges = outline(part.geometry);
     if (!surfaces.has(part)) {
-      const geo = part.geometry;
-      if (!outlines.has(geo)) outlines.set(geo,new T.WireframeGeometry(geo));
-      const lines = new T.LineSegments(outlines.get(geo),ink);
+      const lines = new T.LineSegments(edges,ink);
       lines.raycast = () => {};
       part.add(lines);
       surfaces.set(part,{lines, original:part.material});
     }
     const surface = surfaces.get(part);
+    surface.lines.geometry = edges;
     surface.lines.visible = true;
     part.material = paper;
   });
@@ -348,7 +369,17 @@ const names = new Set(Array.from(buttons, button => button.dataset.view));
 const context = {ship, assembly, aim, draw, canvas, camera, renderer,
   baseMaterial:mesh => surfaces.get(mesh)?.original ?? mesh.material};
 
-function select() {
+function updateHull(parts) {
+  // The cutaway adds a separate cabin to each docked Chariot. Remove it
+  // with the airframe, then restore it on repair or leaving the drill.
+  cabins?.children.forEach((cabin,i) => {
+    cabin.visible = parts?.get('dropship'+(i+1))?.health !== 0;
+  });
+  renderer.shadowMap.needsUpdate = true;
+  if (parts && wireframe.ariaPressed === 'true') showStructure();
+}
+
+function select(event) {
   // Gallery links include the state pictured in the still.
   const [hash, detail] = location.hash.slice(1).split('/');
   const name = names.has(hash) ? hash : 'overview';
@@ -440,8 +471,10 @@ function select() {
       renderer.localClippingEnabled = true;
       renderer.clippingPlanes = [new T.Plane(new T.Vector3(1,0,0),.001)];
     }
-    damage ??= createDamagePanel({...context, controls:damagePanel});
+    damage ??= createDamagePanel({...context, controls:damagePanel, updateHull});
     active = damage;
+    damage.show(event?.target === damageSection);
+    return;
   } else if (tour) {
     deckTour ??= createDeckTour({...context, assembly:pressure, decks, showStructure, controls:deckPanel});
     active = deckTour;

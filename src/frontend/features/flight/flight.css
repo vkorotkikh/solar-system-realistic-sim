@@ -122,20 +122,20 @@
   border-top: 1px solid var(--color-line); padding-top: 8px;
 }
 .flight-damage-actions {
-  display: grid; align-items: stretch; gap: 6px; grid-template-columns: 1.8fr repeat(3, 1fr);
+  display: grid; align-items: stretch; gap: 6px; grid-template-columns: minmax(0, 1.8fr) repeat(4, auto);
 }
 #flight-damage-target { min-width: 0; padding: 5px; font-size: .82rem; }
 .flight-damage-readout { display: flex; flex-wrap: wrap; gap: 3px 12px; justify-content: space-between; }
 .flight-damage-readout span { white-space: nowrap; }
 #flight-damage-report { color: #ffc395; line-height: 1.3; overflow-wrap: anywhere; }
 @media (max-width: 735px) {
-  .flight-damage-actions { gap: 4px; grid-template-columns: minmax(0, 1fr) repeat(3, auto); }
+  .flight-damage-actions { gap: 4px; }
   #flight-damage-panel .button, #flight-damage-target { font-size: .77rem; }
   #flight-strip:has(#flight-damage:not([hidden])) .flight-nav .button { font-size: .78rem; }
 }
-@media (max-width: 379px) {
+@media (max-width: 520px) {
   .flight-damage-actions { grid-template-columns: repeat(3, 1fr); }
-  #flight-damage-target { grid-column: 1 / -1; }
+  #flight-damage-target { grid-column: span 2; }
 }
 #flight-scale {
   font-variant-numeric: tabular-nums; text-align: center; position: relative; padding-bottom: 3px;
@@ -155,6 +155,7 @@
 #flight-drop-controls select { width: auto; min-width: 0; padding: 6px; font-size: .82rem; }
 #flight-drop-controls .flight-row > div { flex: 1; }
 #flight-drop-status { color: #94d5df; }
+#flight-drop-status.damaged { color: #ffc395; }
 #flight-drop-range { font-variant-numeric: tabular-nums; }
 .flight-drop-loadout {
   margin-top: 8px; border-top: 1px solid var(--color-line); padding-top: 6px;

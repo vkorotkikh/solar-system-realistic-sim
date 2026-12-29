@@ -155,21 +155,25 @@ footer strong{color:var(--ink);margin-right:10px}
 #damage-controls{border-top:1px solid var(--line);background:#101a24}
 #damage-controls .panel{flex-wrap:wrap;border-top:none}
 #damage-controls label{display:flex;align-items:center;gap:3px}
+#damage-controls label span{font-size:12px;color:var(--muted);margin-right:3px}
 #damage-fire{background:var(--accent);color:#101a24;font-weight:650;border-color:transparent}
-#damage-fire:hover{background:#ffb18e}
+#damage-fire:enabled:hover{background:#ffb18e}
 #damage-report{padding:0 var(--pad) 10px;display:flex;flex-wrap:wrap;justify-content:center;gap:3px 18px;font-size:13px;text-align:center}
 #damage-status{color:var(--accent);font-variant-numeric:tabular-nums}
-#damage-affected{display:flex;gap:12px;overflow-x:auto;white-space:nowrap;color:var(--muted);scrollbar-width:thin;padding:0 var(--pad)}
+#damage-affected{display:flex;gap:12px;overflow-x:auto;white-space:nowrap;color:var(--muted);scrollbar-width:thin;padding:0 var(--pad);min-height:calc(1lh + 10px)}
 #damage-affected span{margin:0 0 10px}
 #damage-affected span:first-child{margin-left:auto}
 #damage-affected span:last-child{margin-right:auto}
-#damage-affected b{font-weight:500;color:var(--ink);margin-left:5px;font-variant-numeric:tabular-nums}
+#damage-affected b{font-weight:500;color:var(--ink);font-variant-numeric:tabular-nums}
+#damage-affected [data-state=disabled] b{color:#ffbc72}
+#damage-affected [data-state=destroyed] b{color:#ff8e80}
 body:has(#damage-controls:not([hidden])) canvas{cursor:crosshair}
 @media(max-width:1340px){#modes button{padding-inline:5px;font-size:13px}}
 @media(max-width:900px),(max-height:600px){
   body:has(#damage-controls:not([hidden])) #views{display:none}
   #damage-controls .panel{gap:5px;padding:6px 4px}
   #damage-controls label,#damage-report,#damage-affected{font-size:12px}
+  #damage-affected{min-height:calc(1lh + 6px)}
   #damage-affected span{margin-bottom:6px}
   #damage-report{padding-bottom:6px}
 }
@@ -177,8 +181,12 @@ body:has(#damage-controls:not([hidden])) canvas{cursor:crosshair}
   #modes{grid-template-columns:repeat(4,minmax(0,1fr))}
   #modes button{padding-inline:1px}
   #modes [data-view=damage]{grid-column:span 2}
+  #damage-status{flex-basis:100%}
 }
-@media(max-width:380px){#modes button{font-size:11px}}
+@media(max-width:380px){
+  #modes button{font-size:11px}
+  #damage-controls label span{font-size:11px;margin-right:0}
+}
 </style>
 </head>
 <body>
@@ -264,11 +272,13 @@ body:has(#damage-controls:not([hidden])) canvas{cursor:crosshair}
   <section id="system-controls" class="panel" aria-label="Systems controls" hidden></section>
   <section id="damage-controls" aria-label="Damage drill" hidden>
     <div class="panel">
-      <select id="damage-target" aria-label="Target"></select>
-      <select id="damage-kind" aria-label="Impact type">
-        <option value="rail">Railgun</option>
-        <option value="blast">Explosion</option>
-      </select>
+      <label><span>Target</span><select id="damage-target" aria-label="Target"></select></label>
+      <label><span>Impact</span>
+        <select id="damage-kind" aria-label="Impact type">
+          <option value="rail">Railgun</option>
+          <option value="blast">Explosion</option>
+        </select>
+      </label>
       <button id="damage-fire">Fire</button>
       <label><input type="checkbox" id="damage-trace" checked> X-ray</label>
       <label><input type="checkbox" id="damage-section"> Section</label>
@@ -276,7 +286,7 @@ body:has(#damage-controls:not([hidden])) canvas{cursor:crosshair}
       <button id="damage-repair">Repair</button>
     </div>
     <div id="damage-report"><output id="damage-result"></output><span id="damage-status"></span></div>
-    <div id="damage-affected" aria-label="Affected compartments"></div>
+    <div id="damage-affected" aria-label="Affected parts and compartments"></div>
   </section>
 </div>
 <footer>

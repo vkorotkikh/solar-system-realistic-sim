@@ -1,9 +1,13 @@
-import { DoubleSide, Matrix4, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
+import { Vector3 } from 'three';
+import { componentPresets } from './damageAim.mjs';
+import { bindDamageParts, isPartDisabled } from './damageParts.mjs';
 import { carrierDecks, commandDeck } from './deckTour.mjs';
 import layout from './layout.json' with { type: 'json' };
 import { hullScale as scale } from './scale.mjs';
 import { angle, chine, flankPoint, keel, rake, shoulder } from './section.mjs';
 import { bevelCentre, foreJet } from './jetLayout.mjs';
+
+export { isPartDisabled };
 
 // All drill coordinates are in metres from the stern, even in the flight scene.
 // The drawing uses its own scale for the exterior and for the machinery.
@@ -16,53 +20,25 @@ export const damagePresets = [
   // Offset from the centreline so the path crosses slabs clear of the lift.
   { name:'Axial', origin:[4,0,-60], direction:[0,0,1] },
   { name:'Crew quarters', origin:[14,70,layout.deckOffsetM+layout.crewDecks[1]-5], direction:[0,-1,.1] },
+  ...componentPresets,
 ];
 
 const epsilon = 1e-7;
 const unit = value => Math.max(0, Math.min(1,value));
 const at = (point, direction, along) => point.clone().addScaledVector(direction,along);
 
-// The exported GLB turns the carrier onto +Y and flight positions it in AU.
-// Keep the local transforms below that root and use two-sided raycast proxies
-// sharing only geometry. Section cuts and viewer paint never affect a hit.
-const twoSided = new MeshBasicMaterial({ side:DoubleSide });
-function hullMeshes(ship) {
-  const meshes = [];
-  function add(part, parent) {
-    const local = part.matrixAutoUpdate
-      ? new Matrix4().compose(part.position,part.quaternion,part.scale) : part.matrix.clone();
-    local.premultiply(parent);
-    if (part.isMesh) {
-      // The yard batches each material separately. Reject distant batches
-      // before raycasting their triangles, as on the pre-bounded GLB.
-      if (!part.geometry.boundingBox) part.geometry.computeBoundingBox();
-      if (!part.geometry.boundingSphere) part.geometry.computeBoundingSphere();
-      const mesh = new Mesh(part.geometry,twoSided);
-      mesh.matrixWorld.copy(local);
-      meshes.push(mesh);
-    }
-    for (const child of part.children) add(child,local);
-  }
-  const drawing = new Matrix4().makeScale(scale,scale,scale);
-  for (const group of ship.children) {
-    // Docked boats can leave. Their breaches would float in empty space.
-    if (!/^(Dropship|Navigation|Scirocco damage)/.test(group.name)) add(group,drawing);
-  }
-  return meshes;
-}
-
-function traceMeshes(meshes, origin, direction) {
-  const hits = new Raycaster(origin,direction).intersectObjects(meshes,false);
-  if (!hits.length) return null;
-  const first = hits[0], last = hits.at(-1);
-  function outward(hit, sign) {
-    const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
-    return normal.dot(direction)*sign < 0 ? normal.negate() : normal;
-  }
-  const hit = { near:first.distance, far:last.distance, entryNormal:outward(first,-1), exitNormal:outward(last,1) };
-  // Open boarding sleeves can expose the pressure shell. Its lining is
-  // built only for interior views and is absent from the flight mesh.
+function traceMeshes(exterior, origin, direction) {
+  const hits = exterior.trace(origin,direction);
+  // Open boarding sleeves and missing plates expose the pressure shell.
+  // Its lining is absent from the flight mesh, even when both sides are open.
   const inner = pressureShell.clip(origin,direction);
+  if (!hits.length) return inner && inner.near >= 0 ? inner : null;
+  const first = hits[0], last = hits.at(-1);
+  const hit = {
+    near:first.distance, far:last.distance,
+    entryNormal:first.normal.dot(direction) > 0 ? first.normal.clone().negate() : first.normal,
+    exitNormal:last.normal.dot(direction) < 0 ? last.normal.clone().negate() : last.normal,
+  };
   if (inner && inner.near >= 0 && inner.near < hit.near) {
     hit.near = inner.near;
     hit.entryNormal = inner.entryNormal;
@@ -70,6 +46,16 @@ function traceMeshes(meshes, origin, direction) {
   if (inner && inner.far > hit.far) {
     hit.far = inner.far;
     hit.exitNormal = inner.exitNormal;
+  }
+  if (hit.near === first.distance) hit.entryPart = first.part;
+  if (hit.far === last.distance) hit.exitPart = last.part;
+  // A solid has many faces and paint batches. Charge it only once per shot.
+  const seen = new Set();
+  hit.contacts = [];
+  for (const {part,distance,normal} of hits) {
+    if (!part || seen.has(part)) continue;
+    seen.add(part);
+    hit.contacts.push({ part, distance:distance-hit.near, normal });
   }
   return hit;
 }
@@ -188,7 +174,7 @@ function traceEnvelope(origin, direction) {
 // The drill budgets below are fictional fractions, not weapon data. A rail
 // trace spends energy on the outer plate, transit, and each crossed bulkhead.
 // Stop the track inside the last compartment if its budget runs out.
-function penetrate(event, entry, direction, span, apply) {
+function penetrate(event, entry, direction, span, apply, strike, contacts = []) {
   const crossings = [];
   for (const {id,shape} of sections) {
     const cut = shape.clip(entry,direction);
@@ -197,13 +183,30 @@ function penetrate(event, entry, direction, span, apply) {
     if (end-start > epsilon) crossings.push({ id, start, end });
   }
   crossings.sort((a,b) => a.start-b.start);
-  let energy = unit(event.energy-.045), distance = 0;
-  function advance(to, cost) {
+  let energy = event.energy, distance = 0, cursor = 0;
+  function travel(to,cost) {
     const length = Math.min(Math.max(0,to-distance),energy/cost);
     energy = unit(energy-length*cost);
     distance += length;
-    return length;
   }
+  function advance(to,cost) {
+    const before = distance;
+    // Integrate equipment contacts into the same path as the compartments.
+    // A stopped round cannot reach the next plate, even on a through ray.
+    while (energy && cursor < contacts.length && contacts[cursor].distance <= to+epsilon) {
+      const contact = contacts[cursor++];
+      travel(contact.distance,cost);
+      if (!energy || distance < contact.distance-epsilon) break;
+      const incidence = Math.abs(direction.dot(contact.normal));
+      strike(contact.part,at(entry,direction,distance),energy*(.35+.09*incidence));
+      // Entry and exit already pay the outer skin cost below.
+      if (distance > epsilon && distance < span-epsilon) energy = unit(energy-.025);
+    }
+    travel(to,cost);
+    return distance-before;
+  }
+  advance(0,.0013);
+  energy = unit(energy-.045);
   for (const {id,start,end} of crossings) {
     if (end <= distance+epsilon) continue;
     advance(start,.0013);
@@ -221,9 +224,15 @@ function penetrate(event, entry, direction, span, apply) {
   }
 }
 
-function detonate(event, entry, direction, span, apply) {
+function detonate(event, entry, direction, span, apply, strike, exterior, direct) {
   const center = at(entry,direction,Math.min(6*event.energy,span/2));
   event.end = center.toArray();
+  if (direct) strike(direct,entry,.64*event.energy);
+  if (exterior) {
+    for (const {part,point,distance} of exterior.nearby(center,event.radius)) {
+      if (part !== direct) strike(part,point,.52*event.energy*(1-distance/event.radius)**2);
+    }
+  }
   const nearby = sections.map(({id,shape}) => {
     const point = shape.closest(center);
     return { id, point, distance:center.distanceTo(point) };
@@ -244,9 +253,30 @@ export function createDamage(ship) {
   const decks = compartments.filter(c => c.pressure !== null);
   const health = ({id}) => byId.get(id).health;
   const mean = parts => parts.reduce((sum,c) => sum+health(c),0)/parts.length;
-  let meshes, nextId = 1, hull = 1, pressure = 1;
+  const integrity = new Map(), launched = new Set(), resetListeners = new Set();
+  const boats = layout.dropshipStations.map((_,i) => 'dropship'+(i+1));
+  let model, exterior, parts = [], nextId = 1, hull = 1, pressure = 1;
 
-  function setHull(model) { meshes = model ? hullMeshes(model) : null; }
+  function setHull(root) {
+    if (root === model) return;
+    // Release temporary cut buffers before this mesh can be rebound. Health
+    // and history belong to the simulation, so they survive the handoff.
+    if (model) for (const listener of resetListeners) listener('unbind');
+    model = root;
+    exterior = root ? bindDamageParts(root,integrity,launched) : null;
+    parts = exterior?.parts ?? [];
+  }
+  function setLaunched(index,value) {
+    if (!Number.isInteger(index) || !boats[index]) return;
+    if (value) launched.add(boats[index]);
+    else launched.delete(boats[index]);
+  }
+  function dropHealth(index) {
+    return Number.isInteger(index) && boats[index] ? integrity.get(boats[index])?.health ?? 1 : 0;
+  }
+  function canLaunch(index) {
+    return !isPartDisabled(dropHealth(index)) && !launched.has(boats[index]);
+  }
   setHull(ship);
 
   function impact(shot) {
@@ -257,14 +287,14 @@ export function createDamage(ship) {
     const length = axis.length();
     if (length < epsilon || !Number.isFinite(length)) return null;
     axis.divideScalar(length);
-    const hit = meshes ? traceMeshes(meshes,from,axis) : traceEnvelope(from,axis);
+    const hit = exterior ? traceMeshes(exterior,from,axis) : traceEnvelope(from,axis);
     if (!hit) return null;
     const entry = at(from,axis,hit.near), span = hit.far-hit.near;
     const blast = kind === 'blast';
     const event = {
       id:nextId++, kind, energy, remainingEnergy:0, direction:axis.toArray(),
       entry:entry.toArray(), entryNormal:hit.entryNormal.clone().normalize().toArray(),
-      end:null, exit:null, exitNormal:null, affected:[],
+      end:null, exit:null, exitNormal:null, affected:[], parts:[],
       radius:(blast ? 29 : .86)*Math.sqrt(energy),
       breachRadius:(blast ? 3.6 : .86)*Math.sqrt(energy),
     };
@@ -273,10 +303,26 @@ export function createDamage(ship) {
       c.health -= loss;
       event.affected.push({ id, name:c.name, point:point.toArray(), loss });
     }
-    if (blast) detonate(event,entry,axis,span,apply);
-    else penetrate(event,entry,axis,span,apply);
-    if (event.exit) event.exitNormal = hit.exitNormal.clone().normalize().toArray();
-    hull = unit(hull-(blast ? .13*energy : .045*energy+.15*(energy-event.remainingEnergy)));
+    function strike(part,point,amount) {
+      const {id,name,kind} = part;
+      const loss = Math.min(part.health,amount);
+      if (!loss) return;
+      const contact = point.toArray();
+      integrity.set(id,{ health:part.health-loss, lastHit:{point:contact, direction:event.direction} });
+      event.parts.push({ id, name, kind, point:contact, loss, health:part.health });
+    }
+    if (hit.entryPart) event.entryPartId = hit.entryPart.id;
+    if (blast) detonate(event,entry,axis,span,apply,strike,exterior,hit.entryPart);
+    else penetrate(event,entry,axis,span,apply,strike,hit.contacts);
+    if (event.exit) {
+      event.exitNormal = hit.exitNormal.clone().normalize().toArray();
+      if (hit.exitPart) event.exitPartId = hit.exitPart.id;
+    }
+    // Isolated strikes on an outboard turret or a docked Chariot do not
+    // penetrate the pressure hull or reduce main drive output.
+    const equipmentOnly = !event.affected.length && event.parts.length &&
+      event.parts.every(part => part.kind === 'dropship' || part.kind === 'railgun');
+    if (!equipmentOnly) hull = unit(hull-(blast ? .13*energy : .045*energy+.15*(energy-event.remainingEnergy)));
     history.push(event);
     if (history.length > 16) history.shift();
     return event;
@@ -293,15 +339,24 @@ export function createDamage(ship) {
     }
     pressure = sum/decks.length;
   }
+  function onReset(listener) {
+    resetListeners.add(listener);
+    return () => resetListeners.delete(listener);
+  }
   function reset() {
+    integrity.clear();
     nextId = 1;
     hull = pressure = 1;
     history.length = 0;
     for (const c of compartments) c.health = 1;
     for (const deck of decks) deck.pressure = 1;
+    // Restore the raycastable geometry before a second input can arrive,
+    // including when repair and refire occur in the same paused frame.
+    for (const listener of resetListeners) listener('repair');
   }
   return {
-    setHull, impact, step, reset, history, compartments,
+    setHull, impact, step, reset, onReset, history, compartments, setLaunched, dropHealth, canLaunch,
+    get parts() { return parts; },
     get hull() { return hull; },
     get pressure() { return pressure; },
     get drives() { return drives.map(health); },

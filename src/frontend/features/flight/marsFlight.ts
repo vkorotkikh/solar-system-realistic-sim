@@ -211,6 +211,8 @@ export class MarsFlight {
     angularMomentum.copy(omega).applyMatrix3(inertia).add(arm.cross(impulse));
     omega.copy(angularMomentum).applyMatrix3(inertia.clone().invert());
     this.velocity.addScaledVector(impulse.applyQuaternion(orientation), 1 / this.mass);
+    // The boat shares the hit impulse until its wreckage separates.
+    if (event.parts.some(part => part.kind === 'dropship' && part.health === 0)) this.updateDropshipMass();
     if (this.driveOffline) {
       this.stopNavigation();
       this.demand = 0; // Repair must never restart a dead drive automatically.
@@ -220,7 +222,9 @@ export class MarsFlight {
 
   repairDamage() {
     if (!this.damage) return;
+    const replaceBoat = this.dropships.some((_, i) => this.dropDamage(i) === 'destroyed');
     this.damage.reset();
+    if (replaceBoat) this.updateDropshipMass();
     this.guide(); // Remove any autopilot throttle compensation even while paused.
   }
 
@@ -385,22 +389,45 @@ export class MarsFlight {
   get departingDrop() { return this.departing; }
   get driveLocked() { return this.bay.requiresCoast || this.departing !== null; }
   get dropSafe() {
-    return this.dropships.includes(null) && !this.driveLocked && !this.pilot?.active && this.steadyCoast;
+    return this.dropships.some((_, i) => this.canLaunchDrop(i));
   }
 
-  launchDrop(index: number): string | undefined {
+  dropDamage(index: number): 'destroyed' | 'disabled' | 'damaged' | undefined {
+    if (!this.damage || this.dropships[index] !== null) return;
+    const health = this.damage.dropHealth(index);
+    if (health === 0) return 'destroyed';
+    if (!this.damage.canLaunch(index)) return 'disabled';
+    if (health < 1) return 'damaged';
+  }
+
+  private launchBlock(index: number): string | undefined {
     if (!this.dropships.length) return 'This ship has no dropships.';
     if (!Number.isInteger(index) || index < 0 || index >= this.dropships.length) return 'Invalid dropship berth.';
     if (this.dropships[index]) return 'This dropship has already launched.';
+    const damage = this.dropDamage(index);
+    if (damage === 'destroyed' || damage === 'disabled') return `This dropship is ${damage}. Repair the ship first.`;
     if (this.departing !== null) return 'Wait for the departing dropship to clear.';
     if (this.pilot?.active) return 'Disengage the pilot before launch.';
-    if (!this.dropSafe) return 'Cut thrust and steady the ship first.';
+    if (this.driveLocked || !this.steadyCoast) return 'Cut thrust and steady the ship first.';
+  }
+
+  canLaunchDrop(index: number) { return this.launchBlock(index) === undefined; }
+
+  launchDrop(index: number): string | undefined {
+    const blocked = this.launchBlock(index);
+    if (blocked) return blocked;
     this.holdAttitude();
     const craft = new Dropship(this, index);
     this.dropships[index] = craft;
+    this.damage?.setLaunched(index, true);
     this.selectedDrop = this.departing = index;
     this.sampleDrop(craft, index);
-    this.massModel = { ...this.vehicle, ...carrierStructure(this.dropships.map(Boolean)) };
+    this.updateDropshipMass();
+  }
+
+  private updateDropshipMass() {
+    const released = this.dropships.map((craft, i) => !!craft || this.dropDamage(i) === 'destroyed');
+    this.massModel = { ...this.vehicle, ...carrierStructure(released) };
     this.updateMass(true);
   }
 
