@@ -46,9 +46,9 @@ export function hardwareSummary(hardware: ControlHardware | null): string {
   if (!hardware) return 'None: it cannot steer';
   const parts: string[] = [];
   if (hardware.momentum) {
-    parts.push(hardware.momentum.kind === 'gyros'
-      ? plural(hardware.momentum.count, 'control moment gyro', 'control moment gyros')
-      : plural(hardware.momentum.count, 'reaction wheel', 'reaction wheels'));
+    const [one, several] = hardware.momentum.called
+      ?? (hardware.momentum.kind === 'gyros' ? ['control moment gyro', 'control moment gyros'] : ['reaction wheel', 'reaction wheels']);
+    parts.push(plural(hardware.momentum.count, one, several));
   }
   if (hardware.torquerAm2) parts.push('magnetic torquers');
   parts.push(hardware.thrusters.length ? plural(hardware.thrusters.length, 'thruster', 'thrusters') : 'no thrusters');

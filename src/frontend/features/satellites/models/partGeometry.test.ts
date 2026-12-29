@@ -52,6 +52,45 @@ function extent(part: Part): Point {
   return reach;
 }
 
+describe('a box drawn as strips', () => {
+  const blanket: Part = { ...base, shape: 'box', sizeM: [8, 2, 0.02], strips: { along: 'x', count: 8, gapM: 0.1 } };
+
+  it('draws one slab for each strip, inside the box, with the gaps left open', () => {
+    const mesh = partTriangles(blanket);
+    expect(mesh.positions.length / 9).toBe(8 * 12);
+    expect(extent(blanket)).toEqual([4, 1, 0.01]);
+    // Seen face-on it covers the box less its seven gaps.
+    const faceOn = triangles(mesh).filter((triangle) => triangle.normals[0][2] > 0.99).reduce((sum, triangle) => sum + triangle.area, 0);
+    expect(faceOn).toBeCloseTo((8 - 7 * 0.1) * 2, 9);
+  });
+
+  it('leans each strip one way and the next the other, like a concertina', () => {
+    const folded: Part = { ...base, shape: 'box', sizeM: [8, 2, 0.02], strips: { along: 'x', count: 4, gapM: 0, tiltDeg: 10 } };
+    const faces = triangles(partTriangles(folded)).filter((triangle) => Math.abs(triangle.normals[0][2]) > 0.9 && triangle.normals[0][2] > 0);
+    const leans = faces.map((triangle) => Math.round((Math.atan2(triangle.normals[0][0], triangle.normals[0][2]) * 180) / Math.PI));
+    expect([...new Set(leans)].sort((a, b) => a - b)).toEqual([-10, 10]);
+    // The folds rise out of the plane of the box by half a strip's length times the sine of the lean.
+    expect(extent(folded)[2]).toBeGreaterThan(Math.sin((10 * Math.PI) / 180));
+    // And each strip still fills its share of the length.
+    expect(extent(folded)[0]).toBeCloseTo(4, 2);
+  });
+});
+
+describe('a lattice girder of any section', () => {
+  it('runs a longeron along each corner, with battens round every frame and a diagonal across each face of each bay', () => {
+    const hexagon: Part = {
+      ...base, shape: 'truss', axis: 'y', lengthM: 9, sectionM: [4, 4.6], bayM: 3,
+      outline: [[2, -1.3], [0, -2.3], [-2, -1.3], [-2, 1.3], [0, 2.3], [2, 1.3]]
+    };
+    // 6 longerons, 4 frames of 6 battens, 3 bays of 6 diagonals; each bar is four faces.
+    expect(partTriangles(hexagon).positions.length / 9).toBe((6 + 24 + 18) * 8);
+    const reach = extent(hexagon);
+    expect(reach[0]).toBeCloseTo(2.03, 2);
+    expect(reach[1]).toBeCloseTo(4.5, 1);
+    expect(reach[2]).toBeCloseTo(2.33, 2);
+  });
+});
+
 describe('triangles of a part', () => {
   it('lists unit normals that agree with the way each triangle is wound', () => {
     for (const part of [box, tube, cone, nozzle, hexagon, ball, dishUp, dishDown, girder]) {

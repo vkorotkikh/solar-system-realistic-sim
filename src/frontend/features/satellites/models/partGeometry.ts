@@ -1,5 +1,6 @@
 import type { ReadonlyVec3, Vec3 } from '../physics/vec';
-import { TRUSS_MEMBER_M, trussMembers, type Axis, type Part } from './spacecraftModel';
+import { solidMesh } from './solids';
+import { TRUSS_MEMBER_M, trussMembers, type Axis, type Part, type Strips } from './spacecraftModel';
 
 /**
  * The triangles of each part shape, as plain numbers: no three.js here, so the
@@ -49,6 +50,43 @@ function box(out: Triangles, size: ReadonlyVec3): void {
   quad(out, [-hx, -hy, -hz], [hx, -hy, -hz], [hx, -hy, hz], [-hx, -hy, hz], [0, -1, 0]);
   quad(out, [-hx, -hy, hz], [hx, -hy, hz], [hx, hy, hz], [-hx, hy, hz], [0, 0, 1]);
   quad(out, [-hx, -hy, -hz], [-hx, hy, -hz], [hx, hy, -hz], [hx, -hy, -hz], [0, 0, -1]);
+}
+
+/**
+ * A box as strips side by side along one of its axes, each leaning one way
+ * and the next the other about the fold lines: the box's thinnest side is
+ * what the lean lifts.
+ */
+function strips(out: Triangles, size: ReadonlyVec3, { along, count, gapM, tiltDeg = 0 }: Strips): void {
+  const a = AXIS_INDEX[along];
+  const thin = ([0, 1, 2] as const).filter((k) => k !== a).sort((p, q) => size[p] - size[q])[0];
+  const n = Math.max(1, Math.round(count));
+  const each = (size[a] - gapM * (n - 1)) / n;
+  if (!(each > 0)) {
+    box(out, size);
+    return;
+  }
+  const tilt = (tiltDeg * Math.PI) / 180;
+  // A leaning strip is longer by what its lean takes up, so the pleats still fill the length.
+  const drawn: Vec3 = [size[0], size[1], size[2]];
+  drawn[a] = each / Math.cos(tilt);
+  for (let i = 0; i < n; i += 1) {
+    const start = out.positions.length;
+    box(out, drawn);
+    const lean = i % 2 === 0 ? tilt : -tilt;
+    const c = Math.cos(lean);
+    const s = Math.sin(lean);
+    const offset = -size[a] / 2 + each / 2 + i * (each + gapM);
+    for (const list of [out.positions, out.normals]) {
+      for (let k = start; k < list.length; k += 3) {
+        const p = list[k + a];
+        const q = list[k + thin];
+        list[k + a] = c * p - s * q;
+        list[k + thin] = s * p + c * q;
+      }
+    }
+    for (let k = start; k < out.positions.length; k += 3) out.positions[k + a] += offset;
+  }
 }
 
 function cylinder(
@@ -201,7 +239,8 @@ function bar(out: Triangles, from: ReadonlyVec3, to: ReadonlyVec3, thickness: nu
 export function partTriangles(part: Part, out: Triangles = { positions: [], normals: [] }): Triangles {
   switch (part.shape) {
     case 'box':
-      box(out, part.sizeM);
+      if (part.strips) strips(out, part.sizeM, part.strips);
+      else box(out, part.sizeM);
       break;
     case 'cylinder': {
       const sides = part.sides ?? (Math.max(part.radiusM, part.endRadiusM ?? part.radiusM) < 0.1 ? THIN_SIDES : ROUND_SIDES);
@@ -220,6 +259,14 @@ export function partTriangles(part: Part, out: Triangles = { positions: [], norm
     case 'truss':
       for (const [from, to] of trussMembers(part)) bar(out, from, to, part.memberM ?? TRUSS_MEMBER_M);
       break;
+    case 'loft':
+    case 'revolve':
+    case 'rod': {
+      const mesh = solidMesh(part);
+      for (const value of mesh.positions) out.positions.push(value);
+      for (const value of mesh.normals) out.normals.push(value);
+      break;
+    }
   }
   return out;
 }

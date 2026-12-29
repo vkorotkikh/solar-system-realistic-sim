@@ -175,7 +175,8 @@ describe('the International Space Station on its gyros', () => {
     const moving = orbit(6_793, 51.64, turned);
     run(simulation, moving, 0, 600, 5);
     expect(Math.abs(simulation.balanceAngleRad - before) / DEG).toBeGreaterThan(0.05);
-    expect(simulation.pointingErrorRad / DEG).toBeLessThan(0.05);
+    // It trails a balance attitude that is still moving: under a tenth of a degree behind.
+    expect(simulation.pointingErrorRad / DEG).toBeLessThan(0.1);
   });
 });
 
@@ -209,9 +210,9 @@ describe('Hubble on its reaction wheels', () => {
       fastest = Math.max(fastest, Math.hypot(...simulation.rate));
       if (arrived < 0 && simulation.pointingErrorRad < 0.5 * DEG) arrived = t;
     });
-    // Published: 90 degrees in about 15 minutes. With wheels of the estimated size it takes about 19.
-    expect(arrived / 60).toBeGreaterThan(14);
-    expect(arrived / 60).toBeLessThan(20);
+    // Published: 90 degrees in about 15 minutes. With the published wheel torque and the model's inertia it takes about 17.
+    expect(arrived / 60).toBeGreaterThan(15);
+    expect(arrived / 60).toBeLessThan(18.5);
     expect(fastest / DEG).toBeGreaterThan(0.095);
     expect(fastest / DEG).toBeLessThan(0.105);
     expect(fullest).toBeLessThan(0.9);

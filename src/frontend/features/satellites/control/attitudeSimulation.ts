@@ -77,8 +77,10 @@ function buildStore(hardware: ControlHardware | null): MomentumStore | null {
   if (momentum.kind === 'gyros') {
     return new GyroCluster(momentum.clusterNms?.value ?? momentum.count * momentum.momentumNms.value, momentum.count * momentum.torqueNm.value);
   }
-  const axes = momentum.layout === 'orthogonal' ? WHEEL_LAYOUT.orthogonal()
-    : momentum.layout === 'hexagonal' ? WHEEL_LAYOUT.hexagonal() : WHEEL_LAYOUT.pyramid();
+  // Wheels whose places are modelled spin about the axes they are drawn on.
+  const axes = momentum.axes ? momentum.axes.map((axis): Vec3 => [axis[0], axis[1], axis[2]])
+    : momentum.layout === 'orthogonal' ? WHEEL_LAYOUT.orthogonal()
+      : momentum.layout === 'hexagonal' ? WHEEL_LAYOUT.hexagonal() : WHEEL_LAYOUT.pyramid();
   return new ReactionWheels(axes.slice(0, Math.max(1, momentum.count)), momentum.momentumNms.value, momentum.torqueNm.value);
 }
 

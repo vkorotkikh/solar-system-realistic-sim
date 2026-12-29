@@ -12,34 +12,42 @@ import {
 const pick = (name: string, meanMotionRevDay = 15, category?: string) =>
   spacecraftModelFor({ name, meanMotionRevDay, category }).id;
 
+/**
+ * Every model under its id. A test that works a model's physics out takes one
+ * model at a time, so that no single test has the whole catalogue's shadows to
+ * cast inside its time limit.
+ */
+const EVERY_MODEL = allSpacecraftModels().map((model) => [model.id, model] as const);
+
 describe('spacecraft catalogue', () => {
-  it('holds only models with usable physics', () => {
+  it('holds each model once', () => {
     const models = allSpacecraftModels();
     // The README and docs/satellite-physics.md give this count: change them with it.
     expect(models.length).toBe(81);
     expect(new Set(models.map((m) => m.id)).size).toBe(models.length);
-    for (const model of models) {
-      const properties = spacecraftProperties(model);
-      for (const value of Object.values(properties)) expect(Number.isFinite(value) && value > 0).toBe(true);
-      // From a dense tungsten sphere (LARES) down to a loose plate.
-      const ballistic = ballisticCoefficientKgM2(properties);
-      expect(ballistic).toBeGreaterThan(5);
-      expect(ballistic).toBeLessThan(2_000);
-      let total = 0;
-      for (const mass of partMassesKg(model).values()) {
-        expect(mass).toBeGreaterThan(0);
-        total += mass;
-      }
-      expect(Math.abs(total / model.massKg - 1)).toBeLessThan(1e-12);
-      // A real body's principal moments obey the triangle inequality.
-      const [a, b, c] = principalMomentsKgM2(massProperties(model).inertiaKgM2).sort((p, q) => p - q);
-      expect(a).toBeGreaterThan(0);
-      expect(a + b).toBeGreaterThan(c * (1 - 1e-9));
-      expect(boundingRadiusM(model)).toBeGreaterThan(0.1);
-      expect(model.assumptions.length).toBeGreaterThan(20);
-      // Whatever is not labelled representative names where its figures were read.
-      if (!/representative/.test(model.massBasis)) expect(model.sources.length).toBeGreaterThan(0);
+  });
+
+  it.each(EVERY_MODEL)('holds only models with usable physics: %s', (_id, model) => {
+    const properties = spacecraftProperties(model);
+    for (const value of Object.values(properties)) expect(Number.isFinite(value) && value > 0).toBe(true);
+    // From a dense tungsten sphere (LARES) down to a loose plate.
+    const ballistic = ballisticCoefficientKgM2(properties);
+    expect(ballistic).toBeGreaterThan(5);
+    expect(ballistic).toBeLessThan(2_000);
+    let total = 0;
+    for (const mass of partMassesKg(model).values()) {
+      expect(mass).toBeGreaterThan(0);
+      total += mass;
     }
+    expect(Math.abs(total / model.massKg - 1)).toBeLessThan(1e-12);
+    // A real body's principal moments obey the triangle inequality.
+    const [a, b, c] = principalMomentsKgM2(massProperties(model).inertiaKgM2).sort((p, q) => p - q);
+    expect(a).toBeGreaterThan(0);
+    expect(a + b).toBeGreaterThan(c * (1 - 1e-9));
+    expect(boundingRadiusM(model)).toBeGreaterThan(0.1);
+    expect(model.assumptions.length).toBeGreaterThan(20);
+    // Whatever is not labelled representative names where its figures were read.
+    if (!/representative/.test(model.massBasis)) expect(model.sources.length).toBeGreaterThan(0);
   });
 
   it('gives every model a pointing law, so its drag area follows the way it flies', () => {
@@ -81,7 +89,9 @@ describe('spacecraft catalogue', () => {
   // The figures below are the published ones cited in governmentFamilies.ts, in x, y, z order.
   it('reproduces the published sizes of the government families', () => {
     const size = (id: string) => envelopeM(spacecraftModelById(id));
-    expect(size('goes-n')[1]).toBeCloseTo(1.88 + 8.4 + 8.5, 6); // body, wing to its tip, magnetometer boom
+    // GOES N Data Book: 2.9 m deep, and 9.1 m from the Imager's port to the tip of the magnetometer boom.
+    expect(size('goes-n')[0]).toBeCloseTo(2.9, 6);
+    expect(size('goes-n')[2]).toBeCloseTo(9.1, 2);
     expect(size('himawari')[1]).toBeCloseTo(8, 6); // JMA: about 8 m with its solar panel
     expect(size('fengyun-2').map((v) => Number(v.toFixed(2)))).toEqual([2.1, 2.1, 4.5]);
     expect(size('noaa-poes')[0]).toBeCloseTo(4.19, 6);

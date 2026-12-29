@@ -42,8 +42,9 @@ describe('SatelliteTelemetryModel', () => {
   it('gives an ISS decay of tens to hundreds of metres a day that grows with solar activity', () => {
     const rate = (weather: typeof SPACE_WEATHER_LOW) => new SatelliteTelemetryModel(weather).at(iss, issCraft).axisRateKmPerDay;
     const [low, moderate, high] = [rate(SPACE_WEATHER_LOW), rate(SPACE_WEATHER_MODERATE), rate(SPACE_WEATHER_HIGH)];
-    expect(moderate).toBeLessThan(-0.02);
-    expect(moderate).toBeGreaterThan(-0.5);
+    // About 110 m a day at moderate activity. Adding each part's own shadow, with none hiding another, gave 170.
+    expect(moderate).toBeLessThan(-0.08);
+    expect(moderate).toBeGreaterThan(-0.15);
     expect(low).toBeGreaterThan(moderate);
     expect(moderate).toBeGreaterThan(high);
     expect(high / low).toBeGreaterThan(5);

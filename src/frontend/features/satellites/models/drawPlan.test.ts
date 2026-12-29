@@ -135,6 +135,9 @@ function expectSame(model: SpacecraftModel, state: readonly number[], skip: read
   }
 }
 
+/** Every model of the catalogue under its id, for the tests that take one model each. */
+const EVERY_MODEL = allSpacecraftModels().map((model) => [model.id, model] as const);
+
 describe('the draw plan of a model', () => {
   it('holds every triangle of every part, once', () => {
     for (const model of allSpacecraftModels()) {
@@ -146,12 +149,11 @@ describe('the draw plan of a model', () => {
     }
   });
 
-  it('puts every triangle where the parts are, for every model as it flies', () => {
-    for (const model of allSpacecraftModels()) {
-      expectSame(model, []);
-      expectSame(model, articulate([], model, { sunBody: [0.3, -0.5, -0.81] }));
-      expectSame(model, articulate([], model, { sunBody: [-0.45, 0.8, 0.25], flowBody: [7.6, 0.1, 0], feathered: true }));
-    }
+  // One model to a test: together they are more triangles than one test's time limit allows on a busy machine.
+  it.each(EVERY_MODEL)('puts every triangle where the parts are, for every model as it flies: %s', (_id, model) => {
+    expectSame(model, []);
+    expectSame(model, articulate([], model, { sunBody: [0.3, -0.5, -0.81] }));
+    expectSame(model, articulate([], model, { sunBody: [-0.45, 0.8, 0.25], flowBody: [7.6, 0.1, 0], feathered: true }));
   });
 
   it('follows a hinge, a chain of drives and a mast through deployment', () => {
@@ -185,11 +187,30 @@ describe('the draw plan of a model', () => {
     }
   });
 
-  it('draws one piece for each surface of each group that moves as one, not one for each part', () => {
+  it('keeps outer skin and fine detail in pieces of their own, so either can be left out', () => {
+    const model: SpacecraftModel = {
+      id: 'layers', name: 'Layers', kind: 'generic', massKg: 100, massBasis: 'test', sources: [], assumptions: '', attitude: 'nadir',
+      cd: 2.2, cr: 1.3, joints: [],
+      parts: [
+        box('frame', 'bare-metal', [0, 0, 0], [1, 1, 1]),
+        box('panel', 'bare-metal', [0.55, 0, 0], [0.1, 1, 1], { skin: true }),
+        box('bolt', 'bare-metal', [0, 0.55, 0], [0.1, 0.1, 0.1], { fine: true }),
+        box('second panel', 'bare-metal', [-0.55, 0, 0], [0.1, 1, 1], { skin: true })
+      ]
+    };
+    const plan = drawPlan(model);
+    expect(plan.body.map((batch) => `${batch.surface}:${batch.skin ? 'skin' : ''}${batch.fine ? 'fine' : ''}:${batch.positions.length / 9}`).sort())
+      .toEqual(['bare-metal::12', 'bare-metal:fine:12', 'bare-metal:skin:24']);
+    expect(plan.pieceCount).toBe(3);
+    expect(plan.triangleCount).toBe(48);
+  });
+
+  it('draws one piece for each surface of each group that moves as one, in each of its layers, not one for each part', () => {
     for (const model of allSpacecraftModels()) {
       const groups = 1 + driveList(model).length;
-      const surfaces = new Set(everyPart(model).map((part) => part.surface)).size;
-      expect(drawPlan(model).pieceCount).toBeLessThanOrEqual(Math.min(groups * surfaces, everyPart(model).length));
+      // A surface is drawn apart for the skin and for the fine detail it has, so that either can be left out.
+      const layered = new Set(everyPart(model).map((part) => `${part.surface}:${part.skin ? 'skin' : ''}${part.fine ? 'fine' : ''}`)).size;
+      expect(drawPlan(model).pieceCount).toBeLessThanOrEqual(Math.min(groups * layered, everyPart(model).length));
     }
   });
 });
