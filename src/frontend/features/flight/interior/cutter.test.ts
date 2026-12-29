@@ -1,7 +1,7 @@
 import { Box3, Mesh, Raycaster, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { KITE } from '../bayDynamics';
-import { floorZ, createCutter } from './cutter';
+import { floorZ, createCutter, levels } from './cutter';
 
 describe('Kite', () => {
   it('fits its transfer envelope and meets all four capture pads', () => {
@@ -58,25 +58,74 @@ describe('Kite', () => {
     }
   });
 
-  it('uses one centred lift at every landing with an unobstructed vertical shaft', () => {
+  it('parks at the medbay and moves one compact lift between decks 04 and 10', () => {
     const kite = createCutter();
     kite.setCutaway(true);
-    const car = kite.root.getObjectByName('Central lift car')!;
+    const cars = kite.root.getObjectsByProperty('name', 'Compact lift car');
+    expect(cars).toHaveLength(1);
+    const [car] = cars;
+    expect(levels[3][0]).toBe('Medbay and lab');
+    expect(car.position.z).toBe(floorZ(6));
     for (let i = 0; i < 10; i++) {
+      if (i <= 3) kite.select(9); // Return from cargo even for ladder-only destinations.
       kite.select(i);
-      const bounds = new Box3().setFromObject(car, true);
-      const centre = bounds.getCenter(new Vector3());
-      expect(centre.x).toBeCloseTo(0);
-      expect(centre.y).toBeCloseTo(0);
-      expect(car.position.z).toBe(floorZ(9-i));
+      kite.root.updateMatrixWorld();
+      const z = floorZ(Math.min(6, 9 - i));
+      expect(car.position.toArray()).toEqual([1.1, 0, z]);
+      const down = new Raycaster(new Vector3(1.1, 0, z + .2), new Vector3(0, 0, -1));
+      expect(down.intersectObject(car)[0].point.z).toBeCloseTo(z);
     }
     kite.select(null);
-    expect(car.position.z).toBe(9);
-    const landings = car.parent!.children.filter(o => o instanceof Mesh);
-    for (const x of [-1, -.5, 0, .5, 1]) {
-      const ray = new Raycaster(new Vector3(x, 0, floorZ(10)), new Vector3(0, 0, -1), 0, KITE.pitchM*10);
-      expect(ray.intersectObjects(landings)).toHaveLength(0);
+    expect(car.position.z).toBe(floorZ(6));
+  });
+
+  it('keeps both sides of the narrow platform open at every landing', () => {
+    const kite = createCutter();
+    kite.setCutaway(true);
+    kite.root.updateMatrixWorld();
+    const car = kite.root.getObjectByName('Compact lift car')!;
+    const meshes = car.parent!.getObjectsByProperty('isMesh', true);
+    // Measure the platform itself just below its tread, independent of any fittings.
+    const platform = new Vector3(1.1, 0, floorZ(6) - .04);
+    for (const sign of [-1, 1]) {
+      for (const [dx, dy, halfSpan] of [[sign, 0, .6], [0, sign, .74]]) {
+        const direction = new Vector3(dx, dy, 0);
+        const ray = new Raycaster(platform.clone().sub(direction), direction);
+        expect(ray.intersectObject(car)[0].distance).toBeCloseTo(1 - halfSpan);
+      }
     }
+    for (let deck = 0; deck <= 6; deck++) {
+      kite.select(9 - deck);
+      kite.root.updateMatrixWorld();
+      for (const y of [-.35, 0, .35]) {
+        for (const h of [.4, 1.6]) {
+          const ray = new Raycaster(new Vector3(.4, y, floorZ(deck) + h), new Vector3(1, 0, 0), 0, 1.4);
+          expect(ray.intersectObjects(meshes)).toHaveLength(0);
+        }
+      }
+    }
+  });
+
+  it('closes the lift shaft above deck 04 and connects the upper decks by ladder', () => {
+    const { root } = createCutter();
+    root.updateMatrixWorld();
+    const landings = root.getObjectByName('Ten pressure decks')!.children.filter(o => o instanceof Mesh);
+    const down = new Vector3(0, 0, -1);
+    const top = floorZ(6) + 2.4;
+    for (const x of [.54, 1.1, 1.66]) {
+      for (const y of [-.69, 0, .69]) {
+        const shaft = new Raycaster(new Vector3(x, y, top), down, 0, top - floorZ(0));
+        expect(shaft.intersectObjects(landings)).toHaveLength(0);
+      }
+      for (const deck of [7, 8, 9]) {
+        const floor = new Raycaster(new Vector3(x, 0, floorZ(deck) + .2), down);
+        expect(floor.intersectObjects(landings)[0].point.z).toBeCloseTo(floorZ(deck));
+      }
+    }
+    // The opposite side needs a continuous run of rungs from the bridge to the medbay.
+    const ladder = new Raycaster(new Vector3(-1.1, .35, floorZ(9)), down, 0, 3 * KITE.pitchM);
+    const rungs = [0, ...ladder.intersectObjects(landings).map(hit => hit.distance), ladder.far];
+    for (let i = 1; i < rungs.length; i++) expect(rungs[i] - rungs[i-1]).toBeLessThan(.5);
   });
 
   it('builds finite indexed triangles with unit normals in every batch', () => {

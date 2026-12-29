@@ -606,7 +606,7 @@ Select **Board Hyperion · Decks & hangar** during flight. In **Deck stack**, se
 | [EVA suit lockers](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=32) | Drag to look and use WASD to move. Try drifting, then burn at 0.38 g to feel down toward the engines. Space jumps or pulls up. C pulls down. Walk uses real time. |
 | [Rear hangar](http://127.0.0.1:5173/?flight=hyperion&aboard=hangar) | Inspect all 12 service levels or operate the doors, clamps and launch from inside. |
 | [Catwalk](http://127.0.0.1:5173/?flight=hyperion&aboard=catwalk) | Look across the level boarding bridge from gallery 08 to Kite’s airlock on Deck 03. |
-| [Kite](http://127.0.0.1:5173/?flight=hyperion&aboard=kite) | Explore the [65 m corvette](backend/shipyard/Martian/battlecruiser-heavy-v3/views/kite.png). Select one of ten decks to preview the central lift there or switch to the intact hull. |
+| [Kite](http://127.0.0.1:5173/?flight=hyperion&aboard=kite) | Explore the [65 m corvette](backend/shipyard/Martian/battlecruiser-heavy-v3/views/kite.png). Inspect all ten decks or switch to the intact hull. The starboard lift serves decks 04–10. A port ladder connects Medbay to decks 01–03. |
 
 **Return to flight** or **Esc** restores the outside view of the same ship. Time, position, remaining CO₂, heat and hangar state carry through.
 

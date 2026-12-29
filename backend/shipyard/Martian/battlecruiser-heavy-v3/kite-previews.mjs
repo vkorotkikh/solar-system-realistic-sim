@@ -8,16 +8,16 @@ const bundle = buildSync({
     resolveDir: join(import.meta.dirname, '../../../../src/frontend/features/flight'),
     contents: `
       import * as THREE from 'three';
-      import { createCutter, floorZ, levels, pitch } from './interior/cutter';
+      import { createCutter, floorZ, levels, liftTopIndex, pitch } from './interior/cutter';
       import { KITE } from './bayDynamics';
-      window.kite = { THREE, createCutter, floorZ, levels, pitch, KITE };
+      window.kite = { THREE, createCutter, floorZ, levels, liftTopIndex, pitch, KITE };
     `,
   },
   bundle: true, write: false, format: 'iife',
 }).outputFiles[0].text;
 
 function drawSheet() {
-  const { THREE, createCutter, floorZ, levels, pitch, KITE } = window.kite;
+  const { THREE, createCutter, floorZ, levels, liftTopIndex, pitch, KITE } = window.kite;
   const ship = createCutter();
   const scene = new THREE.Scene();
   scene.add(ship.root);
@@ -95,13 +95,14 @@ function drawSheet() {
          <path d="M${x} ${y}h${s*5}v10h-${s*5}Z" fill="${muted}"/>`;
   };
   const callout = (x, y, label, offset = 0) => {
-    const bend = x + offset, baseline = y - offset;
+    const bend = Math.min(x + offset, 2012), baseline = y - offset;
     return line(x, y, bend, baseline, '#fff', 3.5) + line(x, y, bend, baseline, muted)
       + line(bend, baseline, 2084, baseline, muted)
       + `<circle cx="${x}" cy="${y}" r="5" fill="${accent}" stroke="white" stroke-width="1.5"/>`
       + text(2108, baseline + 9, label, 27);
   };
   const deckTop = cy - floorZ(levels.length) * detail;
+  const medbay = deckTop + (liftTopIndex + .5) * pitch * detail;
   const upper = deckTop + pitch * detail, lower = upper + pitch * detail;
   const decks = levels.map(([name], i) => {
     const y = cy - detail * (floorZ(levels.length - 1 - i) + pitch / 2);
@@ -164,7 +165,8 @@ function drawSheet() {
     ${decks}
     ${plates.join('')}
     ${callout(cx+46,cy-28.25*detail,'Antenna array')}
-    ${callout(cx+32,deckTop+17,'Single central lift',130)}
+    ${callout(cx-26,deckTop+58,'Port ladder · 01–04',222)}
+    ${callout(cx+26,medbay,'Starboard lift · 04–10',367)}
     ${callout(cx+51,cy+18.8*detail,'Reactor')}
     ${callout(cx+116,cy+30*detail,'Drive bell')}
 
