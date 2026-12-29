@@ -3,9 +3,9 @@ import {
   type Material
 } from 'three';
 import type { Thruster } from '../control/actuators';
-import { plumeDrawnLengthM, thrusterPlumes, type ThrusterPlume } from '../control/plumes';
 import { driveMotion, type Mat3 } from './assembly';
 import { drawPlan, type DrawPlan, type PlanNode, type SurfaceBatch } from './drawPlan';
+import { createPlumeMeshes } from './plumeMeshes';
 import { axisIndex, boundingRadiusM, type JointDrive, type SpacecraftModel, type Surface } from './spacecraftModel';
 
 /**
@@ -95,21 +95,6 @@ export function createSpacecraftMaterials(): SpacecraftMaterials {
       glow = null;
     }
   };
-}
-
-const PLUME_SIDES = 10;
-
-/** A cone with its tip at the origin, opening along +Z to a base of radius one at z = 1, without a cap. */
-function unitCone(): BufferGeometry {
-  const positions = new Float32Array(PLUME_SIDES * 9);
-  for (let side = 0; side < PLUME_SIDES; side += 1) {
-    const from = (side / PLUME_SIDES) * 2 * Math.PI;
-    const to = ((side + 1) / PLUME_SIDES) * 2 * Math.PI;
-    positions.set([0, 0, 0, Math.cos(from), Math.sin(from), 1, Math.cos(to), Math.sin(to), 1], side * 9);
-  }
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new BufferAttribute(positions, 3));
-  return geometry;
 }
 
 /**
@@ -246,48 +231,7 @@ export function buildSpacecraftMesh(model: SpacecraftModel, materials: Spacecraf
   };
   setDriveStates([]);
 
-  // Plumes are built the first time a thruster list is given, one cone for each thruster.
-  let plumesFor: readonly Thruster[] | null = null;
-  let plumes: { shape: ThrusterPlume; mesh: Mesh }[] = [];
-  let cone: BufferGeometry | null = null;
-  const plumeGroup = new Group();
-  plumeGroup.name = 'thruster plumes';
-
-  const setThrusters = (thrusters: readonly Thruster[] | null, levels: readonly number[] = []): void => {
-    if (!thrusters?.length) {
-      for (const { mesh } of plumes) mesh.visible = false;
-      return;
-    }
-    if (thrusters !== plumesFor) {
-      plumeGroup.clear();
-      cone ??= unitCone();
-      plumes = thrusterPlumes(thrusters).map((shape, index) => {
-        const mesh = new Mesh<BufferGeometry, Material>(cone!, materials.plume());
-        mesh.name = `plume: ${thrusters[index].label}`;
-        mesh.matrixAutoUpdate = false;
-        mesh.visible = false;
-        plumeGroup.add(mesh);
-        return { shape, mesh };
-      });
-      plumesFor = thrusters;
-      if (!plumeGroup.parent) root.add(plumeGroup);
-    }
-    for (let index = 0; index < plumes.length; index += 1) {
-      const { shape, mesh } = plumes[index];
-      const length = plumeDrawnLengthM(shape, levels[index] ?? 0);
-      mesh.visible = length > 0;
-      if (!mesh.visible) continue;
-      const radius = (shape.radiusM * length) / shape.lengthM;
-      // Columns: the base's two directions at its radius, the axis at the drawn length, the nozzle.
-      mesh.matrix.set(
-        shape.across[0] * radius, shape.over[0] * radius, shape.axis[0] * length, shape.apexM[0],
-        shape.across[1] * radius, shape.over[1] * radius, shape.axis[1] * length, shape.apexM[1],
-        shape.across[2] * radius, shape.over[2] * radius, shape.axis[2] * length, shape.apexM[2],
-        0, 0, 0, 1
-      );
-      mesh.matrixWorldNeedsUpdate = true;
-    }
-  };
+  const plumes = createPlumeMeshes(root, () => materials.plume());
 
   return {
     root,
@@ -309,13 +253,12 @@ export function buildSpacecraftMesh(model: SpacecraftModel, materials: Spacecraf
       opened = detail.open;
       for (const { mesh, skin, fine } of meshes) mesh.visible = (showFine || !fine) && !(opened && skin);
     },
-    setThrusters,
+    setThrusters: plumes.set,
     dispose() {
       if (disposed) return;
       disposed = true;
       root.parent?.remove(root);
-      cone?.dispose();
-      cone = null;
+      plumes.dispose();
       geometry.users -= 1;
       if (geometry.users > 0) return;
       for (const built of geometry.geometries.values()) built.dispose();
