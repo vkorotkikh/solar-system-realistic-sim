@@ -1,5 +1,7 @@
 # Looking around and flying an approach
 
+For the latest HUD and map, see [Reading the Starship visor](2026-12-29-starship-instruments.md). The images below show the earlier layout.
+
 Open [Hyperion over Mars](http://127.0.0.1:5173/?flight=arsia&view=pilot) with the development server running. Use the [paused approach](http://127.0.0.1:5173/?flight=arsia&view=pilot&approach=mars) to compare recovery maneuvers from the same dive.
 
 ![Hyperion approaching Mars. The hologram is above the sight, the controls are on the left and the destination and maneuver buttons run along the lower edge.](pilot-approach-holo.png)
@@ -8,13 +10,13 @@ Open [Hyperion over Mars](http://127.0.0.1:5173/?flight=arsia&view=pilot) with t
 
 Drag right on the scene to look right. Drag again to continue around to the stern. On a touchscreen use one finger. Arrow keys turn the view in 5° increments. Release to keep looking in that direction as the ship moves. Press **F**, double-click, or select **Center view** to face forward. The camera stays attached to the rotating hull during a flip. It never reverses automatically to follow the direction of travel.
 
-The small center dot marks your gaze when looking away. The white wings or **BOW** pointer show where the nose points. The cyan **VEL** ring marks your movement relative to the body shown. **AIM** is a steering command. These can all differ, especially during a braking flip. In the miniature, the eye indicates your sight line, the ring indicates travel and the lit jets follow delivered thrust. The circular base is a projection aid. The ship uses simplified geometry for each of the five flyable hulls.
+The small center dot marks your gaze when looking away. The white cross or **BOW** pointer show where the nose points. The cyan **VEL** ring marks your movement relative to the body shown. **AIM** is a steering command. These can all differ, especially during a braking flip. In the miniature, the eye indicates your sight line, the ring indicates travel and the lit jets follow delivered thrust. The circular base is a projection aid. The ship uses simplified geometry for each of the five flyable hulls.
 
 ![Looking to starboard during the dive. Mars has moved left and the hologram shows the hull at an angle to the eye.](pilot-look-right.png)
 
 ## Arrange the visor
 
-Hold **Shift** and drag the hologram, course chart, warning, navigation buttons, speed or altitude tape, heading scale, thrust, fuel or flight mode. The physically projected marks stay on their bearings. A normal click on the chart still opens the 3D map.
+Hold **Shift** and drag the hologram, course chart, warning, navigation buttons, velocity, altitude or range, bow coordinates, thrust, fuel or flight mode. The physically projected marks stay on their bearings. A normal click on the chart still opens the 3D map.
 
 For touch or keyboard use **Flight → Move HUD**, drag a readout or focus it and use arrow keys, then choose **Done moving HUD**. Hold Shift for fine keyboard adjustments. **Reset HUD** clears the layout. The browser stores relative positions locally when storage is available. The canvas bounds keep moved instruments reachable after resizing. A compact display prioritizes the sight, warning and controls.
 
@@ -30,7 +32,7 @@ For touch or keyboard use **Flight → Move HUD**, drag a readout or focus it an
 
 **Level off** is useful before a collision warning. For example, when Mars is local and the destination selector shows Earth, Level off still uses Mars. The destination briefly shows the local planet during the maneuver, then returns to Earth with your chosen arrival altitude. To reach a particular orbit, select the planet and check the arrival altitude before choosing Autopilot. The low-orbit setting is a simulator choice. The model does not include terrain, atmospheric drag, rings, moons or space weather.
 
-The left **Flight** panel holds Pause, Follow ship, hangar access, thrust and layout controls. On narrow screens open **Controls**. Focus the scene to press **Space** for pause or resume. **X** cuts thrust and cancels guidance. **Take control** and **Cancel route** explicitly hand back the helm. Visiting Earth or the Solar System leaves the command running. Hangar operations that would stop a scheduled burn stay locked until takeover.
+The left **Flight** panel holds Pause, Follow ship, hangar access, thrust and layout controls. Choose **Flight** to reopen the panel. Focus the scene to press **Space** for pause or resume. **X** cuts thrust and cancels guidance. **Take control** and **Cancel route** explicitly hand back the helm. Visiting Earth or the Solar System leaves the command running. Hangar operations that would stop a scheduled burn stay locked until takeover.
 
 ## Why the flight path bends
 

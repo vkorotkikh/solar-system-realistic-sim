@@ -592,12 +592,17 @@ or choose **Starship → Fly → Pilot view**. Drag to look around while flying.
 Double-click or press **F** to look forward. The translucent miniature shows
 the hull relative to your view and the direction of travel. **Shift-drag** a
 readout to reposition it. **Flight → Reset HUD** restores the original layout.
-See [free look and orbit guidance](docs/plans/2026-12-29-pilot-free-look.md).
+The left panel starts closed. Choose **Flight → Motion vector** for signed
+forward, starboard and upward speeds and the current momentum magnitude.
+**Auto** raises rendering detail for flights and all seven ship inspectors
+within your device’s pixel budget. See the [illustrated visor guide](docs/plans/2026-12-29-starship-instruments.md).
 
-White wings mark the bow. The green diamond shows the direction
+The white cross marks the bow. The green diamond shows the direction
 you've asked it to face. The cyan **VEL** ring shows your actual direction of
-travel relative to the named body. You can still be closing on Mars with the
-planet behind you.
+travel relative to the named body. **Drift** measures the angle between
+the bow and travel. The amber **RETRO** ring marks the opposite direction.
+You can still be closing on Mars with the planet behind you. **Altitude**
+gives way to **Range** when tracking a distant destination.
 
 Blue predicts where you'll go under the current controls. Red warns of a
 conflict. Dashed green marks a possible escape when the search finds one.
