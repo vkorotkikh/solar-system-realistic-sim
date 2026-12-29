@@ -15,6 +15,7 @@ afterEach(() => {
 function fixture(useRealisticScale = true) {
   const state = {
     julianDate: captured.epoch_jd_tdb, useRealisticScale, paused: false, timeScaleDaysPerSec: 1,
+    sunTimeScaleDaysPerSec: undefined as number | undefined,
     showSolarWind: undefined as boolean | undefined, magnetic: false, reduced: false
   };
   vi.stubGlobal('document', { createElement: () => ({ getContext: () => null }) });
@@ -184,6 +185,98 @@ describe('opt-in solar wind', () => {
     expect(f.wind.visible).toBe(false);
     await f.refresh();
     expect(f.wind.visible).toBe(true);
+  });
+
+  it("keeps flowing at the slider's speed while a flight slows the clock", async () => {
+    const f = fixture();
+    f.state.showSolarWind = true;
+    f.state.timeScaleDaysPerSec = 4;
+    await f.refresh();
+    let seconds = 0;
+    const flight = 60 / 86_400;
+    const windJd = () => f.updateWind.mock.lastCall![5]!;
+    function run(frames: number) {
+      const before = windJd();
+      for (let i = 0; i < frames; i++) {
+        f.state.julianDate += f.state.timeScaleDaysPerSec / 60;
+        f.tick(seconds += 1 / 60);
+      }
+      return windJd() - before;
+    }
+    f.tick(seconds);
+    expect(run(60)).toBeCloseTo(4, 6);
+
+    // Selecting a ship is seamless: the wind does not jump, slow down or lose its flights.
+    Object.assign(f.state, { timeScaleDaysPerSec: flight, sunTimeScaleDaysPerSec: 4 });
+    expect(run(1)).toBeCloseTo(4 / 60, 6);
+    expect(run(60)).toBeCloseTo(4, 6);
+    expect(f.controller.lapseRateDaysPerSec).toBe(4);
+    expect(f.wind.visible).toBe(true);
+
+    // A stalled frame advances it by the decorative clock's 0.1 s at most.
+    const stalled = windJd();
+    f.state.julianDate += flight * 5;
+    f.tick(seconds += 5);
+    expect(windJd() - stalled).toBeCloseTo(0.4, 2);
+
+    // Pause and reduced motion hold the time-lapse, with no catch-up afterwards.
+    const held = windJd();
+    f.state.paused = true;
+    f.tick(seconds += 5);
+    expect(windJd()).toBe(held);
+    expect(f.controller.lapseRateDaysPerSec).toBeNull();
+    f.state.paused = false;
+    f.state.reduced = true;
+    f.state.julianDate += flight * 5;
+    f.tick(seconds += 5);
+    expect(windJd()).toBe(held);
+    f.state.reduced = false;
+    f.state.julianDate += flight / 60;
+    f.tick(seconds += 1 / 60);
+    expect(windJd() - held).toBeLessThan(0.1);
+    expect(run(60)).toBeCloseTo(4, 6);
+
+    // Without a flight the wind is back on the simulation date.
+    Object.assign(f.state, { timeScaleDaysPerSec: 4, sunTimeScaleDaysPerSec: undefined });
+    run(1);
+    expect(windJd()).toBe(f.state.julianDate);
+    expect(f.controller.lapseRateDaysPerSec).toBeNull();
+  });
+
+  it('draws the first reply of a session after a ship was picked while it was pending', async () => {
+    const f = fixture();
+    f.state.showSolarWind = true;
+    f.state.timeScaleDaysPerSec = 4;
+    let answer: ((response: Response) => void) | undefined;
+    vi.stubGlobal('fetch', (url: unknown) => String(url).includes('/solar/physics')
+      ? new Promise<Response>(resolve => { answer = resolve; })
+      : Promise.resolve(new Response('{}', { status: 503 })));
+    const requestedAt = Date.now();
+    f.controller.maybeRefreshPhysics(requestedAt, true);
+    await vi.waitFor(() => expect(answer).toBeDefined());
+    for (let i = 1; i <= 100; i++) {
+      f.state.julianDate += 0.4;
+      f.tick(i / 10);
+    }
+    Object.assign(f.state, { timeScaleDaysPerSec: 60 / 86_400, sunTimeScaleDaysPerSec: 4 });
+    answer!(new Response(JSON.stringify(captured), { status: 200 }));
+    await vi.waitFor(() => expect(f.controller.getSolarDeliveryStatus().physics.lastSuccessMs).toBeGreaterThanOrEqual(requestedAt));
+    f.state.julianDate += 1e-5;
+    f.tick(10.1);
+    expect(f.wind.visible).toBe(true);
+  });
+
+  it.each([0, -4, 1 / 86_400])('follows the flight clock when the slider was at %s d/s', async slider => {
+    const f = fixture();
+    f.state.showSolarWind = true;
+    await f.refresh();
+    Object.assign(f.state, { timeScaleDaysPerSec: 60 / 86_400, sunTimeScaleDaysPerSec: slider });
+    for (let i = 1; i <= 60; i++) {
+      f.state.julianDate += f.state.timeScaleDaysPerSec / 60;
+      f.tick(i / 60);
+    }
+    expect(f.updateWind.mock.lastCall![5]).toBe(f.state.julianDate);
+    expect(f.controller.lapseRateDaysPerSec).toBeNull();
   });
 
   it('uses simulation JD on reverse and seek without consuming wall time during pause', async () => {
