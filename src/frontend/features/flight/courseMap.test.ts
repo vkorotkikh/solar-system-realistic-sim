@@ -1,4 +1,4 @@
-import { Group, InterleavedBufferAttribute, Vector3 } from 'three';
+import { BufferAttribute, Group, InterleavedBufferAttribute, type LineSegments, type Mesh, Vector3 } from 'three';
 import type { Line2 } from 'three/addons/lines/Line2.js';
 import { assert, expect, it } from 'vitest';
 import { AU_M, J2000_JD } from '../../../constants';
@@ -27,8 +27,10 @@ function setup() {
   const map = createCourseMap(root);
   const group = root.children[0];
   const [line, alternate] = group.children as Line2[];
+  const band = group.getObjectByName('Predicted clearance') as Mesh;
+  const ticks = group.getObjectByName('Altitude intervals') as LineSegments;
   const end = () => new Vector3().fromBufferAttribute(line.geometry.getAttribute('instanceEnd'), 0).multiplyScalar(AU_M);
-  return { f, report, map, group, line, alternate, end };
+  return { f, report, map, group, line, alternate, end, band, ticks };
 }
 
 it('retains small local offsets at several AU and follows a moving Orbit centre without reuploading vertices', () => {
@@ -89,4 +91,45 @@ it('reuses the paths across full and impact-shortened reports without drawing th
   map.update(f, report);
   expect(line.geometry.getAttribute('instanceStart')).toBe(buffer);
   expect(line.geometry.instanceCount).toBe(1);
+});
+
+it('drops from the plotted course to the moving map body even on a different warning reference', () => {
+  const { f, map, report, end, band, ticks } = setup();
+  f.startNavigation('Moon');
+  const path = report.path.map(p => ({ ...p, mapCentre: p.referenceCentre, referenceCentre: new Vector3() }));
+  const other = { ...report, path, reference: { ...report.reference, name: 'Other', centre: new Vector3(), radius: 10 } };
+  map.update(f, other);
+  expect(band.visible && ticks.visible).toBe(true);
+  const points = band.geometry.getAttribute('position');
+  assert(points instanceof BufferAttribute);
+  expect(ticks.geometry.getAttribute('position')).toBe(points);
+  const local = (i: number) => new Vector3().fromBufferAttribute(points, i).multiplyScalar(AU_M);
+  expect(local(2)).toEqual(end());
+  const origin = f.position.clone().sub(report.reference.centre);
+  expect(local(3).add(origin).distanceTo(local(2).add(origin).setLength(report.reference.radius))).toBeLessThan(.1);
+  const version = points.version;
+  f.pilot!.target.centre.y += 5000;
+  map.update(f, other);
+  expect(points.version).toBe(version);
+});
+
+it('uses two-minute altitude lines, collapses radial overlap and clears the old tail on a shortened path', () => {
+  const { f, map, report, band, ticks } = setup();
+  const path = Array.from({ length: 121 }, (_, i) => ({
+    time: 5 * i, position: new Vector3(Math.cos(i / 180), 0, Math.sin(i / 180)).multiplyScalar(f.marsRadius + 400_000),
+  }));
+  map.update(f, { ...report, path });
+  const points = band.geometry.getAttribute('position');
+  expect(band.geometry.drawRange.count).toBe(6 * 120);
+  expect(ticks.geometry.drawRange.count).toBe(12);
+  expect(ticks.geometry.index!.getX(2)).toBe(2 * 24);
+  const descent = [0, 120, 180].map(time => ({ time, position: new Vector3(f.marsRadius + (180 - time) * 500, 0, 0) }));
+  map.update(f, { ...report, path: descent });
+  expect(band.geometry.getAttribute('position')).toBe(points);
+  expect(band.geometry.drawRange.count).toBe(12);
+  expect(ticks.geometry.drawRange.count).toBe(2);
+  map.update(f, { ...report, path: [...descent.slice(0, 2), report.path[1]] });
+  expect(ticks.visible || band.visible).toBe(false);
+  map.update(f, report);
+  expect(ticks.visible || band.visible).toBe(false);
 });

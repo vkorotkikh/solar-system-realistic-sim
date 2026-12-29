@@ -11,7 +11,7 @@ import { planetViewDistances } from '../planetary/planetView';
 import { ship, type MarsFlight } from './marsFlight';
 import { arsia, DROPSHIP_RADIUS_M, type FlightVehicle } from './vehicles';
 import { KITE } from './bayDynamics';
-import { createCourseMap } from './courseMap';
+import { COURSE_MAP_LOCAL_RADII, createCourseMap } from './courseMap';
 import type { CourseForecast } from './courseTypes';
 import { pilotLookPose } from './pilotLookPose';
 import { createDriveGlare, createPlumeMaterial } from './driveGlare';
@@ -470,13 +470,21 @@ export async function loadFlightView(
       mappedPilot = pilot;
       mappedComplete = !!pilot?.complete;
       framedEdge = edge;
+      const range = position.length();
       // Look down the destination pole unless that would hide a polar approach.
-      if (pilot?.mode === 'orbit' && Math.abs(position.dot(pilot.orbit.normal)) < .9 * position.length()) {
+      if (pilot?.mode === 'orbit' && Math.abs(position.dot(pilot.orbit.normal)) < .9 * range) {
         offset.copy(pilot.orbit.normal);
       } else {
-        offset.crossVectors(position, velocity);
-        if (offset.lengthSq() < 1) {
-          offset.set(Math.abs(position.z) < .9 * position.length() ? 0 : 1, 0, 1).projectOnPlane(position);
+        const radial = position.normalize();
+        offset.crossVectors(radial, velocity);
+        // Radial or stationary flight has no reliable orbit normal below 0.1 m/s across.
+        if (offset.lengthSq() < .01) {
+          offset.set(Math.abs(radial.z) < .9 ? 0 : 1, 0, 1).projectOnPlane(radial);
+        }
+        // Open 22.5° toward the ship so its descent stays on the visible side.
+        // Only set this on entry, leaving subsequent rotation and zoom to the pilot.
+        if (range <= COURSE_MAP_LOCAL_RADII * (pilot?.target.radius ?? flight.marsRadius)) {
+          offset.normalize().addScaledVector(radial, Math.tan(Math.PI / 8));
         }
       }
       frame = edge * 1.55;

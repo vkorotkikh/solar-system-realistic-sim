@@ -9,6 +9,7 @@ import { applyCameraAction } from '../../app/viewportCameraController';
 import { createEarthDepth } from '../earth/earthDepth';
 import { EARTH_RADIUS_KM, earthScaleAtAu } from '../earth/earthScale';
 import { KITE } from './bayDynamics';
+import { predictCourse } from './flightCourse';
 import { loadFlightView } from './flightView';
 import { MarsFlight } from './marsFlight';
 import { arsia, ascraeus, kite, pavonis, scirocco } from './vehicles';
@@ -327,6 +328,69 @@ it('keeps Pavonis in the frustum across Earth approach, a zoom and a fast-forwar
   view.dispose();
 });
 
+it('opens the local map above the near side of the dive and preserves a chosen view as Mars moves', async () => {
+  vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue({ scene: new Group() } as GLTF);
+  const field = () => [{ name: 'Mars', centre: new Vector3(), mu: 4.28284e13, radius: 3389500 }];
+  const mars = new Group();
+  mars.position.set(1.42, -.52, .03);
+  const flight = new MarsFlight(J2000_JD, field);
+  flight.steer('inward');
+  flight.advance(180);
+  flight.demand = 5;
+  flight.advance(45);
+  flight.demand = 0;
+  const report = predictCourse(flight, field)!;
+  expect(report.hazard?.kind).toBe('impact');
+  const camera = new PerspectiveCamera(58, 1.42, 1e-9, 20000);
+  camera.up.set(0, 0, 1);
+  const controls = new OrbitControls(camera);
+  const view = await loadFlightView(camera, controls);
+  view.update(flight, mars);
+  view.select('pilot', flight);
+  view.select('map', flight);
+  view.update(flight, mars, report);
+  const offset = () => camera.position.clone().sub(controls.target).multiplyScalar(AU_M);
+  const normal = flight.position.clone().cross(flight.velocity);
+  expect(offset().angleTo(normal)).toBeCloseTo(Math.PI / 8, 6);
+  // A visible contact has its outward normal facing the eye.
+  const contact = report.path.at(-1)!.position;
+  expect(offset().sub(contact).dot(contact)).toBeGreaterThan(0);
+
+  expect(applyCameraAction(camera, controls, 'orbit-right')).toBe(true);
+  expect(applyCameraAction(camera, controls, 'zoom-in')).toBe(true);
+  const chosen = offset(), rotation = camera.quaternion.clone();
+  flight.advance(5);
+  mars.position.y += .001;
+  view.update(flight, mars);
+  controls.update();
+  expect(offset().distanceTo(chosen)).toBeLessThan(.001);
+  expect(camera.quaternion.angleTo(rotation)).toBeLessThan(1e-6);
+  view.dispose();
+});
+
+it('keeps a polar radial approach and stationary ship visible without an orbit normal', async () => {
+  vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue({ scene: new Group() } as GLTF);
+  const flight = new MarsFlight(J2000_JD, () => [
+    { name: 'Mars', centre: new Vector3(), mu: 4.28284e13, radius: 3389500 },
+  ]);
+  const camera = new PerspectiveCamera(58, 360 / 740, 1e-9, 20000);
+  camera.up.set(0, 0, 1);
+  const controls = new OrbitControls(camera);
+  const view = await loadFlightView(camera, controls);
+  const mars = new Group();
+  flight.position.set(0, 0, flight.marsRadius + 100);
+  for (const speed of [-100, 0]) {
+    flight.velocity.set(0, 0, speed);
+    view.update(flight, mars);
+    view.select('map', flight);
+    camera.updateMatrixWorld();
+    const screen = flight.position.clone().divideScalar(AU_M).project(camera);
+    expect(Math.max(Math.abs(screen.x), Math.abs(screen.y))).toBeLessThan(.9);
+    expect(camera.position.clone().sub(flight.position.clone().divideScalar(AU_M)).z).toBeGreaterThan(0);
+  }
+  view.dispose();
+});
+
 it('discards a damped map pan when switching back to the ship', async () => {
   const model = new Group();
   vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue({ scene: model } as GLTF);
@@ -546,6 +610,7 @@ it('follows the moving target and its equatorial orbit through approach, capture
   expect(frame()).toBeGreaterThan(2 * AU_M);
   const worldTarget = () => mars.position.clone().addScaledVector(target.centre, 1 / AU_M);
   expect(controls.target.distanceTo(worldTarget()) * AU_M).toBeLessThan(.001);
+  expect(camera.position.clone().sub(controls.target).angleTo(orbit.normal)).toBeLessThan(1e-6);
   const ring = view.root.getObjectByName('Target orbit') as Line;
   const arrow = view.root.getObjectByName('Hyperion velocity')!;
   const trail = view.root.getObjectByName('Hyperion trail') as Line;

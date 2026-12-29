@@ -11,23 +11,34 @@
   height: auto;
   pointer-events: none;
   user-select: none;
+  forced-color-adjust: none;
 }
 .course-scope text {
-  font: 600 15px 'Chakra Petch', sans-serif;
+  font: 600 14px 'Chakra Petch', monospace;
   letter-spacing: .02em;
   fill: #edfaff;
 }
 .course-scope .course-title {
   font-size: 13px;
   letter-spacing: .055em;
-  fill: #a5c5d3;
+  fill: #a5e0eb;
 }
-.course-scope .course-name, .course-scope .course-bearing { font-size: 14px; }
-.course-scope .course-name { fill: #ffce86; }
+.course-scope .course-name { fill: #a9edff; }
 .course-scope .course-mode { fill: #69f3e2; }
 .course-scope .course-rate, .course-scope .course-mode {
-  font: 600 14px 'Oxanium', sans-serif;
+  font: 600 13px 'Oxanium', monospace;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0;
 }
-.course-globe :is(circle, ellipse) { vector-effect: non-scaling-stroke; }
+.course-scope .course-distance {
+  font-size: 11px;
+  fill: #c0e0eb;
+  stroke: #04121b;
+  stroke-width: 3px;
+  paint-order: stroke;
+}
+.course-scope[data-compact] :is(.course-name, .course-bearing) { font-size: 16px; }
+.course-scope[data-compact] :is(.course-rate, .course-mode) { font-size: 18px; }
+.course-scope[data-compact] .course-name { font-size: 15px; }
+.course-scope[data-compact] .course-ruler:not([data-local]) { display: none; }
+.course-scope[data-compact] .course-distance { font-size: 13px; }

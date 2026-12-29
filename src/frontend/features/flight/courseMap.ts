@@ -2,9 +2,12 @@ import { Group, Vector3 } from 'three';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { AU_M } from '../../../constants';
+import { createMapClearance } from './courseMapClearance';
 import type { CourseForecast, CoursePoint } from './courseTypes';
 import type { NavBody } from './guidance';
 import type { MarsFlight } from './marsFlight';
+
+export const COURSE_MAP_LOCAL_RADII = 6;
 
 export function createCourseMap(root: Group) {
   const group = new Group();
@@ -20,6 +23,7 @@ export function createCourseMap(root: Group) {
   alternate.name = 'Suggested course';
   baseline.frustumCulled = alternate.frustumCulled = false;
   group.add(baseline, alternate);
+  const clearance = createMapClearance(group, COURSE_MAP_LOCAL_RADII);
 
   const anchor = new Vector3(), local = new Vector3(), previous = new Vector3();
   let last: CourseForecast | undefined;
@@ -81,6 +85,7 @@ export function createCourseMap(root: Group) {
         if (body) anchor.sub(report.path[0].mapCentre ?? (body.name === report.reference.name ? report.reference.centre : body.centre));
         baseline.material.color.setHex(report.hazard ? 0xff7869 : report.mode === 'route' ? 0x94ff96 : 0x69f3e2);
         plot(baseline, report.path, report, body);
+        clearance(baseline, report.path, anchor, body?.radius ?? f.marsRadius);
         const path = report.alternative?.path;
         alternate.visible = !!path && path.length > 1;
         if (path && alternate.visible) plot(alternate, path, report, body);

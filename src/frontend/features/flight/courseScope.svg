@@ -1,32 +1,26 @@
 <svg class="course-scope" viewBox="0 0 248 152" xmlns="http://www.w3.org/2000/svg" role="img" focusable="false">
-  <path d="M10 1H231L247 17V142L238 151H17L1 135V10Z" fill="#050e12" fill-opacity=".91" stroke="#61818d"/>
+  <path d="M10 1H231L247 17V142L238 151H17L1 135V10Z" fill="#04121b" fill-opacity=".95" stroke="#628594"/>
   <path d="M2 26H246M2 126H246" stroke="#395462"/>
-  <path d="M11 1H48M237 151H200" stroke="#9fc5d2" stroke-width="2"/>
-  <text x="12" y="19" class="course-title">3D</text>
-  <path d="M34 18l9-9m-7 0h7v7" stroke="#a5c5d3" stroke-width="1.5"/>
+  <path d="M11 1H48M237 151H200" stroke="#83cfdf" stroke-width="2"/>
+  <text x="11" y="19" class="course-title">3D</text>
+  <path d="M32 18l9-9m-7 0h7v7" stroke="#a5e0eb" stroke-width="1.5"/>
   <text x="124" y="81" text-anchor="middle" class="course-empty">NO FORECAST</text>
   <g class="course-data" display="none">
-    <text x="65" y="19" class="course-name"/>
+    <text x="52" y="19" class="course-name"/>
     <text x="235" y="19" text-anchor="end" class="course-bearing"/>
     <svg x="5" y="26" width="238" height="100" viewBox="5 26 238 100" overflow="hidden">
-      <g class="course-grid" stroke="#487887" stroke-width=".8" opacity=".48">
-        <circle r="32"/><circle r="64"/><circle r="96"/><circle r="128"/><circle r="160"/><circle r="192"/>
-        <path d="M-240 0H240M0 -150V150M-240 -139L240 139M-240 139L240 -139M-87 -150L87 150M-87 150L87 -150"/>
+      <g class="course-grid"/>
+      <g class="course-body">
+        <g class="course-globe"/>
+        <path class="course-pin" d="M-7 0H-3M7 0H3M0 -7V-3M0 7V3" stroke="#c8f5ff" stroke-width="1.5"/>
       </g>
-      <path class="course-ray" stroke="#ffce86" opacity=".7" stroke-dasharray="2 4"/>
-      <g class="course-body" stroke="#ffce86">
-        <g class="course-globe">
-          <circle r="1" fill="#f0a13b" fill-opacity=".085"/>
-          <g opacity=".45">
-            <ellipse rx="1" ry=".8"/>
-            <ellipse rx=".53" ry="1" transform="rotate(-26)"/>
-            <ellipse rx=".53" ry="1" transform="rotate(26)"/>
-          </g>
-        </g>
-        <path d="M-7 0H-3M7 0H3M0 -7V-3M0 7V3" stroke-width="1.5"/>
-        <circle r="1" fill="#ffce86"/>
+      <g class="course-foreground"/>
+      <path class="course-ray" stroke="#9edbf0" stroke-width="1.25" stroke-dasharray="2 3"/>
+      <path class="course-edge" stroke="#c8f5ff" stroke-width="2" d="M-10 -5L-5 0L-10 5M-5 -5L0 0L-5 5"/>
+      <g class="course-ruler">
+        <text y="-5" class="course-distance"/>
+        <path class="course-bar" stroke="#c0e0eb" stroke-width="1.25"/>
       </g>
-      <path class="course-edge" stroke="#ffce86" stroke-width="2" d="M-10 -5L-5 0L-10 5M-5 -5L0 0L-5 5"/>
       <g class="course-track"/>
       <g class="course-bow"/>
     </svg>
