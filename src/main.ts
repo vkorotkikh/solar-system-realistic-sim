@@ -634,7 +634,7 @@ function updateLabels() {
     }
     // Last frame's final visibility drives the declutter hysteresis.
     const wasShown = sprite.visible;
-    sprite.visible = dom.toggleLabels.checked && updateBodyLabel(sprite, labelWorldPosition,
+    sprite.visible = !flight?.piloting && dom.toggleLabels.checked && updateBodyLabel(sprite, labelWorldPosition,
       earthApproach?.radiusAu(body) ?? bodyBaseRadiusAu(body), camera, viewportHeight);
     // Declutter ranks by physical size, so the order survives the scale toggle.
     if (sprite.visible) {
@@ -893,9 +893,15 @@ solarSystemGroup.add(kuiperDensityBand.group);
 
 function applyBeltVisibility() {
   asteroidBeltRenderer.setVisible(dom.toggleAsteroids.checked);
-  if (asteroidDensityBand) asteroidDensityBand.group.visible = dom.toggleAsteroids.checked;
   kuiperBeltRenderer.setVisible(dom.toggleKuiper.checked);
-  kuiperDensityBand.group.visible = dom.toggleKuiper.checked && simState.useRealisticScale;
+  updateDensityBands();
+}
+
+// The shaded population estimates are map overlays. Keep the actual bodies visible.
+function updateDensityBands() {
+  const show = !flight?.piloting;
+  if (asteroidDensityBand) asteroidDensityBand.group.visible = show && dom.toggleAsteroids.checked;
+  kuiperDensityBand.group.visible = show && dom.toggleKuiper.checked && simState.useRealisticScale;
 }
 applyBeltVisibility();
 function reportAsteroidCatalog(
@@ -1008,6 +1014,12 @@ const MOON_ORBIT_MIN_REFRESH_DAYS = 30;
 let moonOrbitRefreshCursor = 0;
 /** Keeps drawn orbits on the moons as they precess, with a fixed cost per frame. */
 function refreshMoonOrbitLines() {
+  updateDensityBands();
+  // Planet paths would cross the visor. Respect the display setting again on exit.
+  if (flight?.piloting) {
+    for (const line of orbitLines) line.visible = false;
+    return;
+  }
   // Hundreds of small-moon paths can obscure a ship on approach to the outer planets.
   // Reapply after worker snapshots and on paused camera switches. Keep all bodies in motion.
   const showMinor = showMoons && dom.toggleOrbits.checked && !flight?.following;
@@ -1089,6 +1101,10 @@ function focusBody(bodyId: string, hardSnap = false) {
 
 function updateZoomStatus() {
   if (!dom.statusZoom) return;
+  if (flight?.piloting) {
+    if (dom.statusZoom.textContent !== 'Pilot view') dom.statusZoom.textContent = 'Pilot view';
+    return;
+  }
   const local = earthNavigation?.telemetry;
   if (local && earthApproach?.scale) {
     const scale = earthApproach.scale;
@@ -1744,7 +1760,7 @@ function selectBody(bodyId: string, follow: boolean) {
 }
 
 dom.canvas.addEventListener('dblclick', (e) => {
-  if (earthView?.active) return;
+  if (earthView?.active || flight?.piloting) return;
   const rect = dom.canvas.getBoundingClientRect();
   const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
   const ndcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -1932,6 +1948,8 @@ const frameLifecycle = createFrameLifecycle({
     { name: 'follow', run: updateFollowTarget },
     { name: 'camera-actions', run: () => viewportCamera.applyPendingActions() },
     { name: 'controls', run: ({ deltaSeconds }) => {
+      // OrbitControls.update() levels the camera even with input disabled.
+      if (flight?.piloting) return;
       if (earthNavigation) earthNavigation.update(deltaSeconds);
       else controls.update();
     } },
@@ -1968,6 +1986,7 @@ const frameLifecycle = createFrameLifecycle({
         else renderer.render(scene, camera);
       }
     } },
+    { name: 'pilot-hud', run: () => flight?.renderPilotHud() },
     { name: 'hud', run: () => timeController.updateHud(sunCtrl.lapseRateDaysPerSec) },
     { name: 'body-info', run: ({ timestamp }) => refreshBodyInfoDistance(timestamp) },
     { name: 'moon-status', run: ({ timestamp }) => refreshMoonStatus(timestamp) },

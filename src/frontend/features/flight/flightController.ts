@@ -14,6 +14,7 @@ import { MarsFlight, solarField, type Heading } from './marsFlight';
 import { DROPSHIP_MASS_KG, DROPSHIP_STATIONS, type FlightVehicle } from './vehicles';
 import { arsiaYard, carrierYard, createFleetPicker, fleet } from './fleetPicker';
 import { loadFlightView, type View } from './flightView';
+import { createPilotHud } from './pilotHud';
 import { navigationPanel } from './navigationPanel';
 
 type Options = {
@@ -79,6 +80,9 @@ export function createFlightController(options: Options) {
   const inspectSun = element<HTMLButtonElement>('flight-inspect-sun');
   const board = element<HTMLButtonElement>('flight-board');
   const strip = element('flight-strip');
+  const pilotButton = element('flight-pilot');
+  const pilotExit = element('flight-pilot-exit');
+  const visor = createPilotHud(canvas, strip, camera);
   const message = element('flight-message');
   const welcome = message.textContent;
   const brakes = element<HTMLButtonElement>('flight-brakes');
@@ -129,6 +133,7 @@ export function createFlightController(options: Options) {
   let priorScale = false;
   let savedView: View = 'free';
   let aboard: ReturnType<typeof import('./interior/board').openInterior> | undefined;
+  let boarding = 0;
   let flightError = '';
   let pending: { message: string } | undefined;
   const autoHeading = new Option('Autopilot', 'auto');
@@ -281,6 +286,7 @@ export function createFlightController(options: Options) {
     const crossing = n.periapsisAltitude !== null && n.periapsisAltitude <= 0 && !passed;
     const altitude = km(n.altitude);
     const relative = speed(n.speed);
+    if (piloting()) visor.navigation(n.name, n.speed, n.altitude, rate);
     text('flight-aim-help', f.pilot?.active && f.pilot.mode === 'orbit'
       ? 'Adjust cruise acceleration during flight. Autopilot times the flip and can brake harder. Coast returns to manual control.'
       : f.pilot?.active ? 'Change heading or thrust to take manual control.'
@@ -330,7 +336,8 @@ export function createFlightController(options: Options) {
     navigation(f);
     const limit = f.driveLimit;
     const opening = f.brakesSelected && f.brakeDoors < 1;
-    const g = f.axialG.toFixed(limit === 'rated' ? 3 : 2) + ' g';
+    const axial = f.axialG;
+    const g = axial.toFixed(limit === 'rated' ? 3 : 2) + ' g';
     const limitLabel = limit === 'thermal' ? 'Heat limited' : limit === 'rated' ? 'Rated thrust' : '';
     const angle = f.turnRemaining * 180 / Math.PI;
     const cruising = f.pilot?.active && f.pilot.mode === 'orbit';
@@ -348,8 +355,9 @@ export function createFlightController(options: Options) {
     text('flight-demand', requested.toFixed(2) + ' g');
     text('flight-g', g);
     text('flight-limit', limitLabel);
-    element('flight-delivered').style.width = (Math.abs(f.axialG) / ship.maxGravityG * 100).toFixed(2) + '%';
+    element('flight-delivered').style.width = (Math.abs(axial) / ship.maxGravityG * 100).toFixed(2) + '%';
     text('flight-live-g', g);
+    if (piloting()) visor.engine(axial, g, opening ? 'Brakes opening' : limitLabel);
     text('flight-elapsed', clock(f.elapsed));
     text('flight-state', f.impact ? 'Impact' : state.paused ? 'Paused' : !f.propellant ? 'Tanks empty'
       : opening ? 'Opening brakes' : limitLabel || (f.brakingG ? 'Braking' : f.gravity ? 'Thrust' : 'Coasting'));
@@ -424,33 +432,41 @@ export function createFlightController(options: Options) {
       : (f.pilot?.target.name ?? 'Mars') + ' reference frame · True scale'));
   }
 
+  function cancelBoarding() {
+    boarding++;
+    board.disabled = false;
+  }
+
   async function enter(mode?: string, deckNumber?: number, station?: string) {
-    if (!flight || board.hidden || board.disabled || aboard || pending) return;
+    if (!shown || !flight || board.hidden || board.disabled || aboard || pending) return;
     board.disabled = true;
     flightError = '';
     const current = flight;
+    const request = ++boarding;
     try {
       const openInterior = current.vehicle.id === 'scirocco'
         ? (await import('./interior/carrierBoard')).openCarrierInterior
         : (await import('./interior/board')).openInterior;
-      if (current !== flight || !shown || signal.aborted) return;
+      if (request !== boarding || current !== flight || !shown || signal.aborted) return;
       options.setMobilePanel(false);
       aboard = openInterior({
         flight, isPaused: () => state.paused, pause: options.setPaused, burn,
         rate: Number(dropPanel.hidden ? rate.value : dropRate.value), setRate: time.setFlightRate,
         close: disembark,
       }, mode, deckNumber, station);
+      syncPilot();
     } catch (err) {
-      if (current !== flight || signal.aborted) return;
+      if (request !== boarding || current !== flight || !shown || signal.aborted) return;
       flightError = 'Unable to board. ' + (err instanceof Error ? err.message : 'Try again.');
     } finally {
-      if (current === flight && !signal.aborted) board.disabled = false;
+      if (request === boarding && current === flight && !signal.aborted) board.disabled = false;
     }
   }
 
   function disembark() {
     aboard?.dispose();
     aboard = undefined;
+    syncPilot();
     if (!flight) return;
     if (bayPanel.hidden && dropPanel.hidden) time.setFlightRate(Number(rate.value));
     else bayInstruments(flight);
@@ -485,10 +501,12 @@ export function createFlightController(options: Options) {
   // Another view takes the camera. The craft, its burn and its autopilot carry on.
   function hide() {
     shown = false;
+    cancelBoarding();
     if (aboard) disembark();
     if (!flight || !view) return;
     if (savedView === 'free') savedView = view.mode === 'free' ? 'ship' : view.mode;
     view.select('free', flight);
+    syncPilot();
     leaveWreck();
     strip.hidden = true;
     text('flight-frame', 'Heliocentric view');
@@ -497,8 +515,19 @@ export function createFlightController(options: Options) {
     element('time-controls').append(inspectSun);
   }
 
+  function piloting() {
+    return shown && !!flight && view?.mode === 'pilot' && !aboard;
+  }
+
+  function syncPilot() {
+    const active = piloting();
+    pilotButton.setAttribute('aria-pressed', String(active));
+    pilotExit.hidden = element('pilot-help').hidden = !active;
+    visor.setActive(active);
+  }
+
   function select(mode: View) {
-    if (!flight || !view || (mode === 'kite' && !flight.kite)) return;
+    if (!shown || !flight || !view || (mode === 'kite' && !flight.kite)) return;
     const { vehicle } = flight;
     if ((mode === 'bay' || mode === 'kite') && !vehicle.hasHangar) return;
     const drops = mode === 'dropships' || mode === 'drop';
@@ -507,15 +536,17 @@ export function createFlightController(options: Options) {
     if (mode !== 'free') {
       if (view.mode === 'free' || state.focusedBodyId !== 'mars') options.focusMars();
       state.followBodyId = null;
-      text('status-focus', mode === 'ship' ? 'Following · ' + vehicle.name : mode === 'aft' ? 'Aft view · ' + vehicle.name
+      text('status-focus', mode === 'pilot' ? 'Pilot view · ' + vehicle.name
+        : mode === 'ship' ? 'Following · ' + vehicle.name : mode === 'aft' ? 'Aft view · ' + vehicle.name
         : mode === 'bay' ? 'Rear hangar · Hyperion'
         : mode === 'dropships' ? 'Ventral bays · Scirocco'
         : mode === 'drop' ? 'Following · Dropship ' + (flight.selectedDrop + 1)
         : mode === 'kite' ? 'Following · Kite' : 'Orbit map · ' + body);
     }
     view.select(mode, flight);
+    syncPilot();
     const inspecting = mode === 'bay' || mode === 'kite' || drops;
-    text('flight-frame', mode === 'map' ? body + ' orbit map' : 'Heliocentric view');
+    text('flight-frame', mode === 'pilot' ? 'Pilot view' : mode === 'map' ? body + ' orbit map' : 'Heliocentric view');
     element('flight-map-key').hidden = mode !== 'map';
     element('flight-motion').hidden = inspecting;
     bayPanel.hidden = element('flight-ship').hidden = !inspecting || drops;
@@ -545,7 +576,7 @@ export function createFlightController(options: Options) {
     if (!view) return;
     leaveWreck();
     director.reset();
-    board.disabled = false;
+    cancelBoarding();
     flightError = '';
     flight = new MarsFlight(state.julianDate, field, vehicle);
     showSpecs(flight);
@@ -640,7 +671,7 @@ export function createFlightController(options: Options) {
       const cameraMode = query?.get('view');
       if (!board.hidden && query?.has('aboard')) void enter(query.get('aboard')!, Number(query.get('deck')), query.get('station') ?? undefined);
       else if (vehicle.id === 'scirocco' && (cameraMode === 'dropships' || cameraMode === 'bay')) select('dropships');
-      else if (cameraMode === 'bay' || cameraMode === 'aft' || cameraMode === 'map') select(cameraMode);
+      else if (cameraMode === 'pilot' || cameraMode === 'bay' || cameraMode === 'aft' || cameraMode === 'map') select(cameraMode);
     } catch (e) {
       end();
       message.textContent = 'Unable to start flight. ' + (e instanceof Error ? e.message : 'Try again.');
@@ -650,11 +681,13 @@ export function createFlightController(options: Options) {
 
   function end() {
     cancelLoad();
+    cancelBoarding();
     if (!view?.root.parent) return;
     aboard?.dispose();
     aboard = undefined;
     leaveWreck();
     flight = held = undefined;
+    syncPilot();
     element('flight-fleet').hidden = false;
     director.reset();
     view.dispose();
@@ -785,6 +818,17 @@ export function createFlightController(options: Options) {
     if (choice) picker.focus(choice);
   });
   click(element('flight-chase'), () => select('ship'));
+  click(pilotButton, () => {
+    if (!shown || !flight || aboard || strip.hidden) return;
+    select('pilot');
+    options.setMobilePanel(false);
+    canvas.focus();
+  });
+  click(pilotExit, () => {
+    if (!piloting()) return;
+    select('ship');
+    canvas.focus();
+  });
   click(element('flight-aft'), () => select('aft'));
   click(element('flight-map'), () => select('map'));
   click(element('flight-ship'), () => select('ship'));
@@ -837,6 +881,8 @@ export function createFlightController(options: Options) {
   }, {signal});
   canvas.addEventListener('keydown', e => {
     if (!flight || aboard || !shown || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.isComposing || e.defaultPrevented || document.hidden || canvas.closest('[inert]') ||
+        document.activeElement !== canvas || strip.hidden) return;
     const key = e.key.toLowerCase();
     if (key === 'x') burn(0);
     else if (Object.hasOwn(steering, key)) aim(key);
@@ -846,6 +892,10 @@ export function createFlightController(options: Options) {
   return {
     content: [panel], enter: show, leave: hide,
     startFromUrl, launch: (vehicle: FlightVehicle) => void start(vehicle), end, advance, update,
+    get piloting() { return piloting(); },
+    renderPilotHud() {
+      if (piloting() && view && flight) visor.render(flight, view.root.position, state.paused);
+    },
     onTimeJump() { flight?.reanchor(state.julianDate); },
     get active() { return !!flight; },
     get mapping() { return !!flight && view?.mode === 'map'; },
@@ -861,6 +911,13 @@ export function createFlightController(options: Options) {
       aboard.render();
       return true;
     },
-    dispose() { aboard?.dispose(); view?.dispose(); },
+    dispose() {
+      aboard?.dispose();
+      view?.dispose();
+      flight = undefined;
+      strip.hidden = true;
+      syncPilot();
+      visor.dispose();
+    },
   };
 }

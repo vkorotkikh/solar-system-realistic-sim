@@ -64,11 +64,14 @@ function instantiate<T>(source: string, tail: string, bindings: Record<string, u
 it('keeps the full moon orbit overlay for map view and respects unavailable states and the orbit switch', () => {
   const minor = new Line(), missing = new Line(), major = new Line();
   missing.userData.stateAvailable = false;
-  const flight = { following: true };
-  const dom = { toggleOrbits: { checked: true } };
+  const flight = { following: true, piloting: false };
+  const dom = { toggleOrbits: { checked: true }, toggleAsteroids: { checked: true }, toggleKuiper: { checked: true } };
+  const asteroidDensityBand = { group: new Object3D() };
+  const kuiperDensityBand = { group: new Object3D() };
   const refresh = instantiate<() => void>(
-    functionSource(['refreshMoonOrbitLines']), 'return refreshMoonOrbitLines;',
-    { minorMoonOrbits: [minor, missing], moonOrbitLines: [major, minor, missing],
+    functionSource(['updateDensityBands', 'refreshMoonOrbitLines']), 'return refreshMoonOrbitLines;',
+    { asteroidDensityBand, kuiperDensityBand, simState: { useRealisticScale: true },
+      orbitLines: [major, minor, missing], minorMoonOrbits: [minor, missing], moonOrbitLines: [major, minor, missing],
       flight, dom, showMoons: true, MOON_ORBIT_REFRESHES_PER_FRAME: 0 },
   );
   refresh();
@@ -79,6 +82,15 @@ it('keeps the full moon orbit overlay for map view and respects unavailable stat
   dom.toggleOrbits.checked = false;
   refresh();
   expect(minor.visible).toBe(false);
+  dom.toggleOrbits.checked = true;
+  flight.piloting = true;
+  refresh();
+  expect([major.visible, minor.visible, missing.visible]).toEqual([false, false, false]);
+  expect([asteroidDensityBand.group.visible, kuiperDensityBand.group.visible]).toEqual([false, false]);
+  flight.piloting = false;
+  dom.toggleAsteroids.checked = false;
+  refresh();
+  expect([asteroidDensityBand.group.visible, kuiperDensityBand.group.visible]).toEqual([false, true]);
 });
 
 describe('enlarged scale: each moon keeps its true altitude above its planet (README, Moons switch note)', () => {
@@ -221,7 +233,7 @@ describe('a delayed worker snapshot is dropped whichever way time runs (applyLat
 });
 
 describe('double-click picking ignores bodies whose scene node is hidden (the Moons switch off)', () => {
-  function harness(moonNodeVisible: boolean) {
+  function harness(moonNodeVisible: boolean, piloting = false) {
     const camera = new PerspectiveCamera(50, 800 / 600, 0.1, 100);
     camera.position.set(0, 0, 10);
     camera.updateMatrixWorld(true);
@@ -246,7 +258,7 @@ describe('double-click picking ignores bodies whose scene node is hidden (the Mo
           },
           bodyList: { options: [], value: '' },
         },
-        Raycaster, Vector2, camera, simState, earthView: undefined, startup: { signal: undefined },
+        Raycaster, Vector2, camera, simState, earthView: undefined, flight: { piloting }, startup: { signal: undefined },
         bodyMeshes: new Map([['jupiter', planet], ['io', moon]]),
         bodyNodes: new Map([['jupiter', { visible: true }], ['io', { visible: moonNodeVisible }]]),
         explorer: { setPreferredBody: (id: string) => picked.preferred.push(id) },
@@ -256,6 +268,13 @@ describe('double-click picking ignores bodies whose scene node is hidden (the Mo
     );
     return { picked, simState, doubleClickCentre: () => listeners.dblclick({ clientX: 400, clientY: 300 }) };
   }
+
+  it('keeps the pilot camera when double-clicking a visible body', () => {
+    const { picked, doubleClickCentre } = harness(true, true);
+    doubleClickCentre();
+    expect(picked.preferred).toEqual([]);
+    expect(picked.followed).toEqual([]);
+  });
 
   it('picks the nearest body under the cursor when its node is shown', () => {
     const { picked, simState, doubleClickCentre } = harness(true);

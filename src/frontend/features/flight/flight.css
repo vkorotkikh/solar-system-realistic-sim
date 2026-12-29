@@ -17,7 +17,8 @@
 }
 #flight-diagnostics .control-help { margin: 8px 0 0; }
 #flight-steer .control-help { margin-top: 8px; }
-#flight-steer .flight-buttons, .flight-cameras { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 5px; }
+#flight-steer .flight-buttons, .flight-cameras { display: grid; gap: 5px; }
+#flight-steer .flight-buttons { grid-template-columns: repeat(3, minmax(0,1fr)); }
 .flight-cameras .button, #flight-steer .button { min-width: 0; padding: 6px 2px; font-size: .78rem; }
 #flight-steer .button { flex-direction: column; gap: 2px; }
 #flight-steer kbd, #flight-roll { color: var(--color-cyan); font-variant-numeric: tabular-nums; }

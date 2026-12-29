@@ -1,0 +1,76 @@
+<svg id="pilot-hud" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false" style="display:none">
+  <defs>
+    <linearGradient id="visor-seal" x2=".25" y2=".8">
+      <stop stop-color="#050607"/><stop offset=".48" stop-color="#242729"/><stop offset="1" stop-color="#080b0e"/>
+    </linearGradient>
+    <g id="visor-corner">
+      <path fill="url(#visor-seal)" d="M0 0 H290 L189 8 172 16 Q38 21 21 96 L8 165 0 193Z"/>
+      <path d="M177 11 Q35 14 16 98 L5 149" stroke="#92573d" stroke-width="2"/>
+      <path d="M142 24 Q52 32 29 90" stroke="#b4d5ef" opacity=".28"/>
+    </g>
+    <path id="pilot-pointer" d="M-5 -8 L4 0 -5 8 M2 -8 L11 0 2 8"/>
+    <path id="pilot-window" d="M-62 -19 H51 L64 0 51 19 H-62 Z" fill="#041019" fill-opacity=".65"/>
+  </defs>
+  <g id="visor-rim">
+    <use href="#visor-corner"/><use href="#visor-corner" id="visor-tr"/>
+    <use href="#visor-corner" id="visor-bl"/><use href="#visor-corner" id="visor-br"/>
+  </g>
+  <g id="pilot-longitude">
+    <path id="pilot-graduations"/>
+    <g id="pilot-degrees"></g>
+    <path d="M-43 -40H43V-12H7L0 -5 -7 -12H-43Z" fill="#051411" fill-opacity=".7"/>
+    <text id="pilot-bearing" class="primary" y="-19"></text>
+    <text y="45" class="caption">BOW · ECLIPTIC</text>
+  </g>
+  <g id="pilot-tapes">
+    <g id="pilot-left">
+      <g id="pilot-speed-ticks"></g>
+      <use href="#pilot-window"/>
+      <text class="caption" y="-32">REL SPEED</text>
+      <text id="pilot-speed" class="primary" y="7"></text>
+      <text id="pilot-speed-unit" y="38"></text>
+    </g>
+    <g id="pilot-right">
+      <g id="pilot-alt-ticks"></g>
+      <use href="#pilot-window" transform="scale(-1 1)"/>
+      <text class="caption" y="-32">ALTITUDE</text>
+      <text id="pilot-altitude" class="primary" y="7"></text>
+      <text id="pilot-alt-unit" y="38"></text>
+    </g>
+  </g>
+  <g id="pilot-info">
+    <g id="pilot-power">
+      <text y="-14" class="caption">AXIAL G</text>
+      <text id="pilot-g" class="primary" y="10"></text>
+      <path d="M-55 24H55" opacity=".4"/>
+      <path id="pilot-g-bar" stroke-width="4"/>
+    </g>
+    <g id="pilot-tank">
+      <text y="-14" class="caption">PROPELLANT</text>
+      <text id="pilot-fuel" class="primary" y="10"></text>
+      <path d="M-55 24H55" opacity=".4"/>
+      <path id="pilot-fuel-bar" stroke-width="4" stroke-dasharray="9 2"/>
+    </g>
+    <g id="pilot-legend">
+      <text id="pilot-mode" y="-9" class="caption"></text>
+      <text id="pilot-reference" y="14"></text>
+    </g>
+  </g>
+  <g id="pilot-bow">
+    <path d="M-51 0H-27L-20 7 M20 7L27 0H51 M0 -28V-21 M0 21V28"/>
+  </g>
+  <g id="pilot-body">
+    <path d="M-8 -16H-16V-8 M8 -16H16V-8 M-16 8V16H-8 M16 8V16H8"/>
+    <use href="#pilot-pointer"/><text></text>
+  </g>
+  <g id="pilot-velocity">
+    <path d="M-9 0a9 9 0 1 0 18 0a9 9 0 1 0-18 0M-17 0H-9 M9 0H17 M0 -16V-9"/>
+    <use href="#pilot-pointer"/><text></text>
+  </g>
+  <g id="pilot-aim">
+    <path d="M0 -12L12 0 0 12 -12 0Z"/>
+    <use href="#pilot-pointer"/><text></text>
+  </g>
+  <text id="pilot-roll"></text>
+  <text id="pilot-status"></text>
+</svg>

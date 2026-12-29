@@ -167,7 +167,7 @@ function makeHarness() {
     updateObservedField: () => undefined,
     bodyNodes: new Map(),
     updateFollowTarget: () => undefined,
-    flight: { advance: () => undefined, renderInterior: () => false },
+    flight: { advance: () => undefined, renderInterior: () => false, renderPilotHud: () => undefined },
     shipyard: undefined,
     viewportCamera: { applyPendingActions: () => undefined },
     bodyMeshes: new Map(),

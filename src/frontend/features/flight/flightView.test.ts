@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
-import { Box3, Frustum, Group, Line, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, Vector3, type WebGLRenderer } from 'three';
+import { Box3, Euler, Frustum, Group, Line, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, Sphere, Vector3, type WebGLRenderer } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -11,7 +11,7 @@ import { EARTH_RADIUS_KM, earthScaleAtAu } from '../earth/earthScale';
 import { KITE } from './bayDynamics';
 import { loadFlightView } from './flightView';
 import { MarsFlight } from './marsFlight';
-import { ascraeus, kite, pavonis, scirocco } from './vehicles';
+import { arsia, ascraeus, kite, pavonis, scirocco } from './vehicles';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -112,6 +112,104 @@ it.each([
   expect(view.root.getObjectByName(vehicle.name + ' position')?.visible).toBe(true);
   view.dispose();
   if (drive) expect(drive.release).toHaveBeenCalledOnce();
+});
+
+it.each([arsia, pavonis, ascraeus, scirocco, kite])('locks the pilot eye to the bow and dorsal of $name', async vehicle => {
+  const model = new Group();
+  vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue({ scene: model } as GLTF);
+  const mars = new Group();
+  mars.position.set(1.42, -.52, .03);
+  const flight = new MarsFlight(J2000_JD, () => [
+    { name: 'Mars', centre: new Vector3(), mu: 4.28284e13, radius: 3389500 },
+  ], vehicle);
+  const camera = new PerspectiveCamera(64, 390 / 844, .08e-9, 20_000);
+  camera.up.set(0, 0, 1);
+  camera.zoom = 1.2;
+  camera.updateProjectionMatrix();
+  const controls = new OrbitControls(camera);
+  const view = await loadFlightView(camera, controls, vehicle);
+  const q = flight.attitude.orientation;
+  function checkEye() {
+    const eye = new Vector3(0, 0, vehicle.lengthM).sub(flight.properties.com)
+      .applyQuaternion(q).add(flight.position).divideScalar(AU_M).add(mars.position);
+    expect(camera.position.distanceTo(eye) * AU_M).toBeLessThan(.001);
+    const screen = (x: number, y: number) => new Vector3(x, y, 1000).applyQuaternion(q)
+      .divideScalar(AU_M).add(eye).project(camera);
+    const bow = screen(0, 0);
+    expect(Math.hypot(bow.x, bow.y)).toBeLessThan(1e-5);
+    expect(Math.abs(bow.z)).toBeLessThan(1);
+    expect(screen(100, 0).x).toBeLessThan(-.1);
+    const dorsal = screen(0, 100);
+    expect(dorsal.x).toBeCloseTo(0, 5);
+    expect(dorsal.y).toBeGreaterThan(.1);
+    expect(model.parent!.visible).toBe(false);
+    expect(controls.enabled).toBe(false);
+    expect(camera.fov).toBe(78);
+    expect(camera.zoom).toBe(1.2);
+    expect(Math.max(1e-9, controls.getDistance()) * .08 * AU_M).toBeCloseTo(12, 0);
+  }
+  view.update(flight, mars);
+  view.select('pilot', flight);
+  checkEye();
+  expect(applyCameraAction(camera, controls, 'zoom-in')).toBe(false);
+  flight.demand = .38;
+  flight.advance(10);
+  view.update(flight, mars);
+  checkEye();
+  for (const pose of [new Euler(0, 0, Math.PI / 2), new Euler(Math.PI, 0, Math.PI), new Euler(.7, -.4, 1.2)]) {
+    q.setFromEuler(pose);
+    flight.bow.set(0, 0, 1).applyQuaternion(q);
+    mars.position.x += .001;
+    view.update(flight, mars);
+    checkEye();
+  }
+  view.select('ship', flight);
+  view.update(flight, mars);
+  expect(model.parent!.visible).toBe(true);
+  expect(controls.enabled).toBe(true);
+  expect(camera.up.toArray()).toEqual([0, 0, 1]);
+  expect(camera.fov).toBe(64);
+  expect(camera.zoom).toBe(1.2);
+  view.dispose();
+});
+
+it('releases pilot controls on free or disposal without overwriting a new camera focus', async () => {
+  vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue({ scene: new Group() } as GLTF);
+  const flight = new MarsFlight(J2000_JD, () => [
+    { name: 'Mars', centre: new Vector3(), mu: 4.28284e13, radius: 3389500 },
+  ]);
+  const camera = new PerspectiveCamera(58, 1088 / 900, .08e-9, 20_000);
+  const projection = camera.projectionMatrix.clone();
+  const controls = new OrbitControls(camera);
+  controls.enableDamping = true;
+  const view = await loadFlightView(camera, controls);
+  view.update(flight, new Group());
+  view.select('map', flight);
+  view.select('pilot', flight);
+  view.select('pilot', flight);
+  const pilotProjection = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  const frustum = new Frustum().setFromProjectionMatrix(pilotProjection);
+  expect(frustum.intersectsSphere(new Sphere(view.root.position, flight.marsRadius / AU_M))).toBe(true);
+  controls.target.set(1, 2, 3);
+  controls.minDistance = .01;
+  camera.position.set(4, 5, 6);
+  view.select('free', flight);
+  expect(controls.enabled).toBe(true);
+  expect(camera.fov).toBe(58);
+  expect(camera.projectionMatrix.equals(projection)).toBe(true);
+  expect(controls.target.toArray()).toEqual([1, 2, 3]);
+  expect(controls.minDistance).toBe(.01);
+  expect(camera.position.toArray()).toEqual([4, 5, 6]);
+  controls.enabled = false;
+  view.select('pilot', flight);
+  view.select('aft', flight);
+  expect(controls.enabled).toBe(false);
+  controls.enabled = true;
+  view.select('pilot', flight);
+  view.dispose();
+  expect(controls.enabled).toBe(true);
+  expect(camera.fov).toBe(58);
+  expect(camera.projectionMatrix.equals(projection)).toBe(true);
 });
 
 it('keeps Pavonis in the frustum across Earth approach, a zoom and a fast-forward at GEO', async () => {
@@ -342,6 +440,9 @@ it('keeps the same true-scale Kite and camera through separation, closure and ca
   view.select('bay', flight);
   frame();
   expect(controls.target.distanceTo(kite.getWorldPosition(new Vector3())) * AU_M).toBeGreaterThan(200);
+  view.select('pilot', flight);
+  view.update(flight, mars);
+  expect(kite.visible).toBe(true);
   view.select('map', flight);
   frame();
   expect(kite.visible).toBe(false);

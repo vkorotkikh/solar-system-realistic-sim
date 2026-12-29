@@ -7,7 +7,7 @@ import { AU_KM } from './constants';
 
 // FE-HUD-REDUNDANT / FE-076 / R0370 (L-9 and P2-3), repeated-write facet only.
 const mainPath = new URL('./main.ts', import.meta.url);
-function loadZoomStage(dom: { statusZoom: CountingText | null }, camera: { position: Vector3 }, controls: { target: Vector3 }): () => void {
+function loadZoomStage(dom: { statusZoom: CountingText | null }, camera: { position: Vector3 }, controls: { target: Vector3 }, flight?: { piloting: boolean }): () => void {
   const source = readFileSync(mainPath, 'utf8');
   const parsed = ts.createSourceFile('main.ts', source, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS);
   const matches: ts.Expression[] = [];
@@ -46,7 +46,7 @@ function loadZoomStage(dom: { statusZoom: CountingText | null }, camera: { posit
   const javascript = ts.transpileModule(`${update.getText(parsed)}\nconst run = ${matches[0].getText(parsed)};`, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None },
   }).outputText;
-  return Function('dom', 'camera', 'controls', 'AU_KM', 'earthNavigation', `${javascript}\nreturn run;`)(dom, camera, controls, AU_KM) as () => void;
+  return Function('dom', 'camera', 'controls', 'AU_KM', 'earthNavigation', 'flight', `${javascript}\nreturn run;`)(dom, camera, controls, AU_KM, undefined, flight) as () => void;
 }
 
 class CountingText {
@@ -62,6 +62,19 @@ function harness(distance = 2.6, initial = '') {
   const run = loadZoomStage(dom, camera, controls);
   return { node, dom, camera, controls, run };
 }
+
+it('omits the artificial pilot target distance until returning to the orbit camera', () => {
+  const { dom, camera, controls, node } = harness(1e-9);
+  const flight = { piloting: true };
+  const run = loadZoomStage(dom, camera, controls, flight);
+  run();
+  run();
+  expect(node.writes).toEqual(['Pilot view']);
+  flight.piloting = false;
+  camera.position.x = 1;
+  run();
+  expect(node.textContent).toBe('Range · 1.00 AU');
+});
 
 for (const [name, distance, wanted] of [
   ['zero', 0, 'Range · 0 km'],

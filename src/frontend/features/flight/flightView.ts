@@ -28,7 +28,7 @@ import { addNavigationLights } from '../../../../backend/shipyard/Martian/assaul
 import kiteGlb from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/models/kite-corvette.glb?url';
 import { surfaceTextures } from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/armour.mjs';
 
-export type View = 'ship' | 'aft' | 'bay' | 'kite' | 'dropships' | 'drop' | 'map' | 'free';
+export type View = 'ship' | 'pilot' | 'aft' | 'bay' | 'kite' | 'dropships' | 'drop' | 'map' | 'free';
 
 const hulls = { arsia: arsiaGlb, pavonis: pavonisGlb, ascraeus: ascraeusGlb, scirocco: sciroccoGlb, kite: kiteGlb };
 
@@ -167,6 +167,10 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
   const rim = new PointLight(0xffdbb0, 1.35, 120 / AU_M, 0);
   if (vehicle.hasHangar || carrier) root.add(fill, rim);
   const bodyFromGLTF = new Quaternion().setFromAxisAngle(new Vector3(1,0,0), Math.PI / 2);
+  // The camera looks down -Z. A half turn around Y points it along the bow with dorsal up.
+  const bodyFromCamera = new Quaternion(0, 1, 0, 0);
+  // Keep the host's range-based near plane at its 12 m flight minimum.
+  const pilotRangeAu = 1e-9;
   const up = new Vector3(0,0,1);
   const shipCentre = new Vector3();
   const bayCentre = new Vector3();
@@ -176,6 +180,7 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
   const previous = new Vector3();
   const swing = new Quaternion();
   let view: View = 'free';
+  let beforePilot: { enabled: boolean; fov: number } | undefined;
   let mapMinimum = 0;
   let mappedPilot: MarsFlight['pilot'] = null;
   let mappedComplete = false;
@@ -232,8 +237,26 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
     direction.normalize();
   }
 
+  function pilotShot(flight: MarsFlight) {
+    const q = flight.attitude.orientation;
+    direction.set(0, 0, 1).applyQuaternion(q);
+    camera.position.copy(shipCentre).addScaledVector(direction, halfLength / AU_M);
+    camera.quaternion.copy(q).multiply(bodyFromCamera);
+    camera.updateMatrixWorld();
+    controls.target.copy(camera.position).addScaledVector(direction, pilotRangeAu);
+  }
+
+  function releasePilot() {
+    if (!beforePilot) return;
+    controls.enabled = beforePilot.enabled;
+    camera.fov = beforePilot.fov;
+    camera.updateProjectionMatrix();
+    beforePilot = undefined;
+  }
+
   function follow(flight: MarsFlight, map?: ReturnType<typeof mapFrame>) {
     if (view === 'free') return;
+    if (view === 'pilot') return pilotShot(flight);
     if (view === 'drop' && !flight.dropships[flight.selectedDrop]) return select('dropships', flight);
     if (map && (map.pilot !== mappedPilot || !!map.pilot?.complete !== mappedComplete)) return select('map', flight);
     camera.position.sub(controls.target);
@@ -343,7 +366,7 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
     const map = view === 'map' ? mapFrame(flight) : undefined;
     follow(flight, map);
     const pilot = map?.pilot;
-    const marker = shipOrbit(camera, shipCentre, craft, flight,
+    const marker = shipOrbit(camera, shipCentre, craft, view === 'pilot' ? undefined : flight,
       pilot ? { origin: pilot.target.centre, trail: pilot.trail } : undefined);
     kiteOrbit?.(camera, kiteCentre, kite, flight.kite,
       pilot ? { origin: pilot.target.centre, trail: pilot.kiteTrail } : undefined);
@@ -386,10 +409,20 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
     if (view === 'map' && next === 'free' && controls.minDistance === mapMinimum) {
       controls.minDistance = planetViewDistances((flight.pilot?.target.radius ?? flight.marsRadius) / AU_M).minimum;
     }
+    if (next !== 'pilot') releasePilot();
     view = next;
     if (next === 'free') return;
     // A few pixels of residual map pan can move a chase camera by kilometres.
     if (controls.enableDamping) flushOrbitDamping(camera, controls);
+    if (next === 'pilot') {
+      beforePilot ??= { enabled: controls.enabled, fov: camera.fov };
+      controls.enabled = false;
+      controls.minDistance = pilotRangeAu;
+      camera.fov = 78;
+      camera.updateProjectionMatrix();
+      craft.visible = false;
+      return pilotShot(flight);
+    }
     let target: Vector3, frame: number, minimum: number;
     const offset = new Vector3();
     framedScale = frameScale();
@@ -450,6 +483,7 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
     root, update, select, observeJets: updateHull.observe,
     get mode() { return view; },
     dispose() {
+      releasePilot();
       root.removeFromParent();
       const textures = new Set([...materials].flatMap(m => [m.map, m.normalMap, m.metalnessMap, m.roughnessMap]));
       for (const texture of textures) {

@@ -188,9 +188,11 @@
               <button class="button button--primary" id="flight-board" type="button">Board Hyperion · Decks &amp; hangar</button>
               <div class="flight-cameras" role="group" aria-label="Flight camera">
                 <button class="button" id="flight-chase" type="button">Follow ship</button>
+                <button class="button" id="flight-pilot" type="button" aria-pressed="false">Pilot view</button>
                 <button class="button" id="flight-aft" type="button">Aft view</button>
                 <button class="button" id="flight-map" type="button">Orbit map</button>
               </div>
+              <p class="control-help" id="pilot-help" hidden>Wings mark the bow. The ring shows motion, the diamond shows your command and the brackets point to the reference body. With the view focused, W/S pitch, A/D turn, Q/E roll and X cuts thrust. Steering takes manual control. Tab leaves the view.</p>
               <div class="flight-field">
                 <label for="flight-heading">Steering</label>
                 <select id="flight-heading" aria-describedby="flight-aim-help">
@@ -831,6 +833,7 @@
             <strong id="flight-kite-range" title="Distance between the centres of mass of Hyperion and Kite"></strong>
           </div>
           <div class="flight-nav">
+            <button class="button" type="button" id="flight-pilot-exit" hidden>Follow ship</button>
             <button class="button" type="button" id="flight-ship" hidden>Follow ship</button>
             <button class="button" type="button" id="flight-carrier-bay" hidden aria-controls="flight-drop-controls">Dropships</button>
             <button class="button" type="button" id="flight-drop-return" hidden>Follow ship</button>
