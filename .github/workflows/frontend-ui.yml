@@ -1,9 +1,9 @@
 name: Frontend accessibility
 on:
   pull_request:
-    paths: ['src/**', 'public/**', 'index.html', 'package*.json', '*config*.ts', 'tsconfig*.json', 'scripts/**', 'tests/browser/**', 'tests/baselines/**', 'tests/production/**', 'ci/shader-gpu-requirements.txt', 'LICENSE', 'NOTICE.md', 'docs/distribution-policy.md', '.github/workflows/frontend-ui.yml']
+    paths: ['src/**', 'public/**', 'backend/shipyard/viewer_template.html', 'index.html', 'package*.json', '*config*.ts', 'tsconfig*.json', 'scripts/**', 'tests/browser/**', 'tests/baselines/**', 'tests/production/**', 'ci/shader-gpu-requirements.txt', 'LICENSE', 'NOTICE.md', 'docs/distribution-policy.md', '.github/workflows/frontend-ui.yml']
   push:
-    paths: ['src/**', 'public/**', 'index.html', 'package*.json', '*config*.ts', 'tsconfig*.json', 'scripts/**', 'tests/browser/**', 'tests/baselines/**', 'tests/production/**', 'ci/shader-gpu-requirements.txt', 'LICENSE', 'NOTICE.md', 'docs/distribution-policy.md', '.github/workflows/frontend-ui.yml']
+    paths: ['src/**', 'public/**', 'backend/shipyard/viewer_template.html', 'index.html', 'package*.json', '*config*.ts', 'tsconfig*.json', 'scripts/**', 'tests/browser/**', 'tests/baselines/**', 'tests/production/**', 'ci/shader-gpu-requirements.txt', 'LICENSE', 'NOTICE.md', 'docs/distribution-policy.md', '.github/workflows/frontend-ui.yml']
 jobs:
   ui:
     runs-on: ubuntu-24.04
