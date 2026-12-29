@@ -1,0 +1,70 @@
+SUN20 / SUN-S5 / sunController.ts lifecycle init/dispose, pause clocks, scale, force refresh
+REVISION: working tree on 1c7da2f (dirty)
+FILES READ
+- records/audits/2026-12-29-team-codebase-eval-evidence/briefs/sun-common-protocol.md
+- records/audits/2026-12-29-team-codebase-eval-evidence/briefs/sun-s5-clients.md
+- records/audits/2026-12-29-team-codebase-eval-tracker.md
+- src/sunController.ts (complete, 1192 lines; dirty vs HEAD: physics/realtime/observation cadence moved onto monotonic `refreshDue` / `performance.now`)
+- src/sunController.test.ts (complete)
+- src/sunController.forceRefresh.test.ts (complete; dirty cadence waits)
+- src/sunController.textureLifecycle.test.ts (complete; dirty monotonic 12 s retry test)
+- src/sunController.frameReview.test.ts (complete; dirty ±1 h wall-clock retry test)
+- src/sunController.visualLifecycle.test.ts (complete)
+- src/sunController.scaleActivity.test.ts (complete)
+- src/sunController.events.test.ts (complete)
+- Call sites followed only as needed: src/main.ts (controller construction, `initSunVisuals`, `applyScaleMode` → `onScaleChange`, frame order `sun` then `solar-refresh` then `render`, startup `renderer.render` before `frameLifecycle.start`, `onTimeJump` force refresh, dispose on startup abort)
+- src/frontend/app/timeController.ts (`advanceLocalTime` pause, `jumpTo` → force refresh)
+- src/frontend/app/frameLifecycle.ts (hidden-tab stop, timestamp delta)
+- src/frontend/app/stateStore.ts (paused / timeScale defaults)
+- src/frontend/features/solar/solarFrame.ts (`applySolarGeometryFrame` carry)
+- src/frontend/features/solar/solarGeometryContract.ts (layer admission)
+- src/frontend/features/solar/solarDisplayScale.ts
+- src/frontend/features/solar/solarFeatureBlending.ts (`SolarEase`)
+- src/frontend/features/solar/solarPhysicsClient.ts (`refreshDue`, monotonic failure backoff, `maybeRefresh` force abort)
+- src/frontend/features/solar/solarRealtimeClient.ts (`refreshDue`, `renderableObservationState`, 300 s stale / 6 h AIA age)
+- src/frontend/features/solar/sunVisuals.ts (corona `sunRadius` default 1.0, chromosphere/TR/glow/eruption/Parker/wind scale consumers, `updateSunMaterialUniforms`)
+- src/frontend/features/solar/solarFlares.ts (pause dt, `setScale` on radius change, dispose)
+- src/frontend/features/solar/solarMagnetics.ts (`userData.activity`)
+- src/frontend/app/experimentController.ts (AGN triggers)
+- src/sim/catalog.ts, src/sim/catalogDisplay.test.ts, src/data/planets.ts, src/constants.ts (live Sun radii)
+- backend/tests/fixtures/solar_frames/synthetic_state_2451552.json
+- records/audits/2026-12-04-codebase-defects.md (DEC04-005)
+- records/audits/2026-12-17-sun-model-cf6935d.md
+- records/reviews/2026-12-19-sun-model-upgrade-ff9a26c.md
+- docs/prompts/sun-review-pr136/tracker.md
+- records/audits/2026-12-29-team-codebase-eval-evidence/reports/a21.md, sun03.md, sun08.md, sun15.md, sun16.md (overlap only)
+
+FINDINGS:
+
+[P1] Parker spiral and solar-wind layers stay frozen while the Sun and PFSS rotate — src/sunController.ts:634
+Scenario: admit the captured JD 2451552 synthetic state on the production controller (all six layers, including `parker`), draw one frame, then advance the simulation clock by 1 day with no new snapshot. Expected: already-evolved `SOLAR_EQUATORIAL_J2000` Parker vertices and wind tracers are carried with the Sun’s rigid 14.1844°/day rotation, matching PFSS (`applySolarGeometryFrame(..., snapshotEpoch, displayJd)` at `sunController.ts:794`) and matching `applySolarGeometryFrame`’s documented carry (`solarFrame.ts:88-94`). Actual: `initSunVisuals` orients `sun-parker-spiral` and `sun-solar-wind` once (`:634`, `:642`); `update()` redraws arcs and particles (`:809-810`) and never re-applies the frame or `carryToJdTdb`. Live probe after +1 d: Parker and wind quaternions unchanged (`parkerMoved`/`windMoved` 1.1e-16, `equals` true); PFSS and spin-group quaternion delta `1-|dot|` = 0.007651, which is 14.1844°. Snapshot Parker/wind coordinates are inertial at the payload epoch, so the frozen J2000 orientation is correct only at that epoch. Between polls the photosphere, loops, eruptions, and PFSS keep turning, and the spiral feet slide off the rotating Sun.
+Reachability: live whenever a Parker layer is admitted and the clock moves. Default 1/24 d/s over a 30 s physics poll is about 1.25 d (~18°). Pause holds JD, so the slip starts as soon as the clock runs. `sunController.frameReview.test.ts` asserts PFSS, loops, and eruptions turn with the Sun and does not cover Parker or wind. Independently re-derived on this dirty tree; same live defect as A21 / SUN15 / SUN16.
+
+[P3] Corona `sunRadius` stays 1.0 until the first `update()`, so the startup paint drops the limb glow — src/sunController.ts:585
+Scenario: `createSunCoronaShell` seeds `sunRadius: { value: 1.0 }` (`sunVisuals.ts:1107`). `initSunVisuals` scales the corona mesh to `4 * getSunRadiusAu()` (`sunController.ts:585-587`) and never writes the uniform. Live enlarged radius is 0.245998 AU (`catalogDisplay.test.ts:18-24`); realistic radius is 0.0046547 AU. The corona shader divides the camera-ray impact parameter by `sunRadius` (`sunVisuals.ts:473-476`) and zeros `offLimb`/`rim` for `impactR < 1`. `main.ts` creates the Sun, then later `renderer.render(scene, camera)` (`main.ts:1711`) before `frameLifecycle.start()`. The first `sunCtrl.update` is the animation-loop stage at `main.ts:1665`. Expected: after init, and on that first paint, `sunRadius` equals the displayed photosphere radius so a limb ray has `impactR ≈ 1`. Actual probe after `initSunVisuals` with no `update`: corona mesh scale 0.98399 (= 4 × 0.245998) but `sunRadius` uniform 1. After `update`, the same uniform becomes 0.245998, or 0.004655 after a realistic `onScaleChange` plus `update`. With uniform 1.0, a limb impact of 0.246 AU (enlarged) or 0.00465 AU (realistic) yields `impactR` 0.246 or 0.00465, `smoothstep(1.0, 1.02, impactR) = 0`, and corona alpha 0. The first animation frame repairs the uniform before its own render, so the miss is the startup paint (and any later paint that happens after init/`onScaleChange` without `update`). `onScaleChange` likewise rescales the corona mesh (`sunController.ts:1008-1009`) and leaves the uniform at the previous radius until the next `update`; the live loop’s `sun` stage runs before `render` (`main.ts:1665`, `:1694`), including while paused.
+Reachability: every page load’s explicit startup `renderer.render`; also the realistic-scale startup path, which `applyScaleMode()`s before that paint and still never calls `update`. Owned controller tests always `update` before reading corona uniforms. No WebGL framebuffer was captured this pass; the uniform values and shader gate are from the live controller graph and source.
+
+CLEAN AREAS
+- Init/dispose ownership. `disposeSolarDelivery` is idempotent, aborts both clients before private visual disposal, disposes controller-owned glow/corona/TR/eruption/chromosphere/wind/field/loop/Parker/flare/GW/warp resources, and leaves borrowed sun geometry, surface material, base map, shared Sprite geometry, and shared CME geometry/textures alive (`sunController.ts:1087-1153`; `sunController.visualLifecycle.test.ts`). Probe: dispose then `update` / `onScaleChange` / force refresh / second dispose threw nothing; remaining root child was the caller spin `Group`. Partial init (`failRadiusCall: 2`) still retires outputs acquired before the throw. Late texture success/error after dispose is inert (`sunController.test.ts:560-615`, `sunController.textureLifecycle.test.ts`).
+- Pause clocks. Decorative time advances only when JD moves forward and `paused` is not true, `|timeScale| > 0`, and reduced motion is off; `dt` is capped at 0.1 s and wall catch-up is discarded (`sunController.ts:306-310`, `:685-698`). Probe: after one 0.1 s forward step, surface `time` stayed 0.04 through 10 paused ticks, reverse ticks, and 0 d/s ticks. Feature/activity/observation eases jump to the target while motion is suppressed (`sunController.ts:324-327`, `:716-717`, `:750-753`; `sunController.frameReview.test.ts:141-176`). AGN/warp/GW consume the same `dtSec` (`:841-848`; `sunController.events.test.ts:61-85`). Hidden-tab failure accounting does not treat a frameless gap as five minutes of retrying (`sunController.frameReview.test.ts:533-557`). Cleared-state flares are disposed immediately when decorative motion is suppressed (`sunController.ts:929-931`).
+- Scale. Live `getSunRadiusAu` is catalog display 0.245998 AU or realistic 0.0046547 AU (`main.ts:311`, `:401`). `onScaleChange` rebuilds glow, eruption base radius, corona mesh, chromosphere `radiusScale`, TR mesh, magnetic field, loops, and Parker clip (`sunController.ts:1003-1031`). Probe: enlarged → realistic without a following update already moved corona scale to 0.018619 (= 4 × realistic), TR to 0.004683, glow to 0.042358 (= 9.1 × realistic), chromosphere `radiusScale` to 0.018922; the next paused `update` wrote corona `sunRadius` 0.004655 and applied glow pulse. Chromosphere shader `sunRadius` stays at the create-time radius while object scale carries height and width (SUN04/SUN08 contract). Wind/flare radii refresh on the next `update`, which the live loop runs before render. Scale rebuild keeps admitted activity, including explicit 0, and keeps fading loops after a clear (`sunController.scaleActivity.test.ts`; `sunController.frameReview.test.ts:472-481`). `onScaleChange` loop blend uses featureLimit 220 vs update 480; client `maxFeatures` is 180, so the live snapshot stays under both caps.
+- Force refresh and delivery ownership. Non-force stays single-flight; force aborting the in-flight request; late retired transports cannot publish; dispose/force re-entry after observation revocation is rechecked; a ready snapshot is fully applied before a synchronous observation callback can retire it (`sunController.ts:939-990`; `sunController.forceRefresh.test.ts`). Time jump / Now uses `maybeRefreshPhysics(Date.now(), true)` (`main.ts:1434`). A lag-cleared state sets `currentSolarStateWanted` and the next ordinary tick force-requests the current epoch unless the client is backing off (`sunController.ts:956-961`; `sunController.frameReview.test.ts:673-698`). Dirty cadence: controller physics/realtime gates now call `refreshDue()` and observation retry uses `performance.now()` (`sunController.ts:506-512`, `:960`, `:996`). DEC04-005 wall-clock stall does not reproduce: `sunController.frameReview.test.ts:701-716` keeps retries on schedule across ±1 h wall steps; `sunController.textureLifecycle.test.ts:151-166` expires the 12 s image retry while wall time stays fixed.
+- Snapshot lag / unrefreshed clear (H2.7) held on the owned frame-review suite: 30-day floor, reverse-time absolute lag, pause/0 d/s freeze of lag, five failures, five-minute retry clock, hidden-tab exclusions, drop of an arriving state already too old.
+- Hathaway fallback activity and magnetic-activity precedence (`resolveMagneticFieldActivity`) matched the owned scale-activity table, including zero and non-finite inputs.
+- Owned vitest this pass: `sunController.test.ts`, `.forceRefresh`, `.textureLifecycle`, `.frameReview`, `.visualLifecycle`, `.scaleActivity`, `.events` — 7 files, 140 tests, all passed.
+
+UNCERTAINTIES
+- No browser/WebGL capture of the startup corona paint. The P3 finding is from controller uniform state plus the shader’s `impactR < 1` gate, not from pixels.
+- Decorative `timeSec` unbounded float32 stall (SUN02) was not remeasured; this role only rechecked pause/reverse/0 d/s freeze of that clock.
+- Physics-then `maybeRefreshObservationTexture(nowMs, force)` reuses the outer call’s `nowMs` (`sunController.ts:983`). A 20 s physics wait can make AIA eligibility 20 s stale versus `update()`’s `Date.now()` (`:724`). Snapshot stale gate is 300 s and AIA age gate is 6 h, so a lasting wrong bind needs the snapshot to sit inside that 20 s edge; not probed.
+- `onScaleChange` rebuilds loops/Parker with default `timeSec = 0` (`sunController.ts:1028-1030`). Loop wobble/flow and Parker flicker use that clock. The live loop’s subsequent `update` restores decorative time before render; not treated as a lasting scale defect.
+- Startup body creation runs before `simState.useRealisticScale` is copied from the checkbox (`main.ts:617-621` vs `:672`). If the browser restores realistic scale checked, init uses the enlarged radius, then `:1636` `applyScaleMode()` rescales meshes and calls `onScaleChange` before the startup paint. Mesh scales recover; the corona uniform still waits for the first `update` (P3 above).
+- Catalog display radius on this tree is 0.245998 AU, not the 0.3755 AU still named in some solar tests and in A21/SUN14 clean-area notes.
+
+PRIOR SUN-RECORD OVERLAP
+- DEC04-005 (`records/audits/2026-12-04-codebase-defects.md:103-109`, old `sunController.ts:962` wall `nextRefreshMs`): re-verified on the dirty monotonic cadence; finding does not reproduce. Dirty tests now advance fake `performance` and step wall time independently.
+- 2026-12-19 sun-model review (`records/reviews/2026-12-19-sun-model-upgrade-ff9a26c.md:196-198`) and `docs/prompts/sun-review-pr136/tracker.md`: Parker arcs frozen at the snapshot epoch while the Sun turns. Still reproduces; wind shares that frozen frame.
+- A21 P1 Parker/wind freeze, SUN15 P1 wind freeze, SUN16 P1 WSA Parker/wind freeze: independently re-probed on the live controller; still present. This report files the same controller wiring defect under the lifecycle/`update` path.
+- SUN03 clean-area claim that `updateSunMaterialUniforms` writes `sunDisplayRadius` into corona `sunRadius` is true after `update`, and false after init and before the first frame. SUN08 correctly described mesh scale 4 R and per-frame wind/flare rescale; it did not check the pre-update uniform.
+- 2026-12-17 cf6935d pause/scale/unavailable-backend app checks were not re-run in the browser; unit lifecycle, pause, scale, and force-refresh suites passed on the dirty tree.
+- `records/**/repro/**` fake `sunController*` files were ignored except as historical copies.
