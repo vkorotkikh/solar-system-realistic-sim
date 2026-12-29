@@ -820,6 +820,9 @@ const surfaceMaps = ownDisposable(createPlanetSurfaceMaps({
   }),
   textureLoader,
   maxAnisotropy,
+  highResolutionMars: renderer.capabilities.maxTextureSize >= 8192
+    && ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8) > 4
+    && !(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData,
   upload: (texture) => renderer.initTexture(texture),
 }));
 // Marks the canvas once every map is applied or has fallen back, so browser tests can wait for

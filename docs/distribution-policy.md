@@ -26,9 +26,9 @@ script and entrypoint references. Their exact sizes and SHA-256 values remain
 in [the retirement inventory](data/retired-texture-assets-2026-10-31.json).
 Git history retains their bytes for provenance; this is not a history rewrite.
 Restoring one requires a current consumer, exact source and reuse terms.
-Six maps have returned under `public/textures/surfaces`. The Moon and Mars
-terrain shader uses three of them. The Mars map's exact source remains to be
-confirmed. The other three match the newly downloaded Saturn, Uranus and
+The Moon uses two of the returning maps under `public/textures/surfaces`.
+The [Mars maps](data/mars-maps.md) use a new, pinned USGS download.
+The returning giant planet textures match the newly downloaded Saturn, Uranus and
 Neptune maps from Solar System Scope / INOVE. These JPEGs remain available
 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Preserve
 their attribution and licence link and identify any changes when redistributing.
@@ -60,7 +60,7 @@ writing notices. The six generated files under `public/legal` are regenerated;
 any other file in that directory is rejected. Vite copies the public directory,
 including opt-in moon ephemerides;
 being dormant at runtime does not exclude an asset from distribution.
-The register currently covers 457 public files and 12 retained scientific data
+The register currently covers 458 public files and 12 retained scientific data
 inputs. The [source register](data/distribution-sources.json) records 70 products,
 including configured remote/optional providers whose response bytes are outside
 this static inventory. Both JSON registers accompany the build as

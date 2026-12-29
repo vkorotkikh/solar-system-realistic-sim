@@ -63,6 +63,36 @@ describe('createPlanetSurfaceMaps', () => {
     expect(uDisplacementScale.value).toBeCloseTo(0.02 * 32.7675 / 1737.4, 12);
   });
 
+  it('uploads only the detailed Mars map when available', async () => {
+    const textureLoader = loaderFor();
+    const mars = target('mars');
+    await createPlanetSurfaceMaps({ targets: [mars], textureLoader, maxAnisotropy: 8, highResolutionMars: true }).ready;
+    expect(textureLoader.loadAsync.mock.calls.map(([url]) => url.split('/').pop())).toEqual(['mars_albedo_usgs_8192.jpg']);
+    expect(mars.tree.material.uniforms.uAlbedoReady.value).toBe(1);
+  });
+
+  it('retries a failed high-resolution Mars upload at 4K and releases both resources', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const textureLoader = loaderFor();
+    const mars = target('mars');
+    const released = vi.fn();
+    let first = true;
+    const maps = createPlanetSurfaceMaps({ targets: [mars], textureLoader, maxAnisotropy: 8,
+      highResolutionMars: true, upload(texture) {
+        texture.addEventListener('dispose', released);
+        if (first) { first = false; throw new Error('allocation'); }
+      },
+    });
+    await maps.ready;
+    expect(textureLoader.loadAsync.mock.calls.map(([url]) => url.split('/').pop())).toEqual([
+      'mars_albedo_usgs_8192.jpg', 'mars_albedo_usgs_4096.jpg',
+    ]);
+    expect(mars.tree.material.uniforms.uAlbedoReady.value).toBe(1);
+    expect(released).toHaveBeenCalledTimes(1);
+    maps.dispose();
+    expect(released).toHaveBeenCalledTimes(2);
+  });
+
   it('gives Mars imagery on a smooth globe, since no real heights ship', async () => {
     const textureLoader = loaderFor();
     const mars = target('mars');

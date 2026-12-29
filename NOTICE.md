@@ -84,11 +84,11 @@ None of these providers endorses this project.
 `public/textures/surfaces/` holds the Earth Moon's colour and elevation maps,
 from NASA's Scientific Visualization Studio
 [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720) (credit: NASA's Scientific
-Visualization Studio; LRO LROC and LOLA data), and a Mars colour map. The Mars
-map appears to derive from the USGS
-[Mars Viking Colorized Global Mosaic 232m](https://astrogeology.usgs.gov/search/map/mars_viking_colorized_global_mosaic_232m),
-but its exact product was not recorded when it was acquired. Confirm it before
-any release. Sizes and SHA-256 values are in `docs/data/distribution-files.json`.
+Visualization Studio; LRO LROC and LOLA data), and two [Mars colour maps](docs/data/mars-maps.md).
+The Mars maps use the NASA Ames and USGS Astrogeology
+[Mars Viking Colorized Global Mosaic 232m](https://astrogeology.usgs.gov/search/map/mars_viking_colorized_global_mosaic_232m).
+The project resampled the 1 km global JPEG to 8192 and 4096 pixels in width.
+Sizes and SHA-256 values are in `docs/data/distribution-files.json`.
 
 The Earth maps are built from pinned downloads by
 `scripts/build_earth_surface_maps.py`. The colour, cloud and night layers show

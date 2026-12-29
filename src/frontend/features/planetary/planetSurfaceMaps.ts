@@ -16,7 +16,7 @@ export const PLANET_SURFACE_SOURCES = Object.freeze({
     albedo: 'moon_albedo_lroc_8192.jpg',
     relief: { file: 'moon_relief_ldem16_5760.png', zero: 10 / 32.7675, rangeOverRadius: 32.7675 / 1737.4 },
   },
-  mars: { albedo: 'mars_albedo_usgs_4096.jpg' },
+  mars: { albedo: 'mars_albedo_usgs_4096.jpg', detailed: 'mars_albedo_usgs_8192.jpg' },
   earth: {
     albedo: 'earth_albedo_bmng_200408_8192.jpg',
     normal: 'earth_normal_etopo2022_8192.png',
@@ -40,8 +40,9 @@ interface SurfaceTarget { visualId: SurfaceId; tree: Pick<PlanetQuadtree, 'setSu
  * Moons switch, and passes each texture to `upload` so it reaches the GPU on arrival
  * rather than at the frame that first draws it.
  */
-export function createPlanetSurfaceMaps({ targets, textureLoader, maxAnisotropy, upload }: {
+export function createPlanetSurfaceMaps({ targets, textureLoader, maxAnisotropy, upload, highResolutionMars = false }: {
   targets: readonly SurfaceTarget[]; textureLoader: { loadAsync(url: string): Promise<Texture> }; maxAnisotropy: number;
+  highResolutionMars?: boolean;
   upload?: (texture: Texture) => void;
 }) {
   const loaded: Texture[] = [];
@@ -54,7 +55,12 @@ export function createPlanetSurfaceMaps({ targets, textureLoader, maxAnisotropy,
     texture.wrapS = RepeatWrapping;
     configure(texture);
     texture.needsUpdate = true;
-    if (disposed) texture.dispose(); else { loaded.push(texture); upload?.(texture); }
+    if (disposed) texture.dispose();
+    else {
+      try { upload?.(texture); }
+      catch (error) { texture.dispose(); throw error; }
+      loaded.push(texture);
+    }
     return texture;
   }
 
@@ -79,7 +85,20 @@ export function createPlanetSurfaceMaps({ targets, textureLoader, maxAnisotropy,
     };
     // Every map loads at once. The colour map is drawn on arrival and is the only one
     // required; each other layer is drawn when it lands, or freed if the colour map failed.
-    const colour = loadTexture(source.albedo, filtered)
+    // Load only one Mars surface on success. A failed upload must not
+    // prevent a smaller map from loading on devices near their memory limit.
+    async function loadColour() {
+      if (visualId === 'mars' && highResolutionMars) {
+        const file = PLANET_SURFACE_SOURCES.mars.detailed;
+        try { return await loadTexture(file, filtered); }
+        catch (error) {
+          if (disposed) throw error;
+          failed(file, 'retrying at 4096 px')(error);
+        }
+      }
+      return loadTexture(source.albedo, filtered);
+    }
+    const colour = loadColour()
       .then((albedo) => apply({ albedo }, 'keeping procedural surface'), failed(source.albedo, 'keeping procedural surface'))
       .then(Boolean);
     const layer = (file: string | undefined, configure: (texture: Texture) => void,
