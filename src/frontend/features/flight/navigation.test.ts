@@ -33,7 +33,7 @@ describe('Mars flight instruments', () => {
     const f = new MarsFlight(J2000_JD, () => [mars]);
     f.steer('inward');
     f.advance(220);
-    f.water = 144_919_000;
+    f.propellant = 144_919_000;
     f.position.setLength(mars.radius + 156_441_200);
     f.velocity.copy(f.position).setLength(2196);
     f.thermal.nozzle.temperature = 1250;

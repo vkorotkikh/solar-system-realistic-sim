@@ -1,5 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { basename, dirname } from 'node:path';
+import { readFileSync, readdirSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import { earthTerrainRoute } from './scripts/earthTerrainRoute';
 
@@ -14,25 +13,30 @@ export default defineConfig({
       'three/examples/jsm/loaders/GLTFLoader.js',
       'three/examples/jsm/utils/BufferGeometryUtils.js',
       'three/examples/jsm/geometries/RoundedBoxGeometry.js',
+      'three/addons/geometries/RoundedBoxGeometry.js',
+      'three/addons/modifiers/TessellateModifier.js',
     ],
   },
   plugins: [earthTerrainRoute(), {
-    name: 'arsia-range-links',
+    name: 'martian-shipyards',
     apply: 'build',
-    // Vite copies the standalone trainer as a hashed URL asset. Its links
-    // stay relative so the same pages can also run directly from disk.
-    generateBundle(_, bundle) {
-      const range = Object.keys(bundle).find(file => /^range-[\w-]+\.html$/.test(basename(file)));
-      if (!range) return;
-      const folder = dirname(range);
+    // Keep the offline pages together. Their links work in the production
+    // viewer, in Vite development and directly from the shipyard directory.
+    generateBundle() {
       const yard = new URL('./backend/shipyard/Martian/battlecruiser-heavy-v3/', import.meta.url);
-      const study = readFileSync(new URL('arsia-2126.html', yard), 'utf8');
-      const movie = 'views/range-discharge.webm';
-      this.emitFile({
-        type: 'asset', fileName: folder + '/arsia-2126.html',
-        source: study.replaceAll('href="range.html#', 'href="' + basename(range) + '#'),
-      });
-      this.emitFile({ type: 'asset', fileName: folder + '/' + movie, source: readFileSync(new URL(movie, yard)) });
+      const plans = readdirSync(new URL('plans/', yard)).filter(name => /^deck-\d+\.svg$/.test(name));
+      for (const file of [
+        'index.html', 'range.html', 'arsia-2126.html', 'flight-physics.html',
+        'views/shipyard.html', 'views/range-discharge.webm', 'views/kite.png', 'views/pdc-layout.png',
+        ...plans.map(name => 'plans/' + name),
+      ]) {
+        this.emitFile({ type: 'asset', fileName: 'shipyard/arsia/' + file, source: readFileSync(new URL(file, yard)) });
+      }
+      const carrier = new URL('./backend/shipyard/Martian/assault-carrier/', import.meta.url);
+      const views = readdirSync(new URL('views/', carrier)).filter(name => name.endsWith('.jpg'));
+      for (const file of ['index.html', 'flight-physics.html', 'gallery.html', 'goliath.html', ...views.map(name => 'views/' + name)]) {
+        this.emitFile({ type: 'asset', fileName: 'shipyard/scirocco/' + file, source: readFileSync(new URL(file, carrier)) });
+      }
     },
   }],
   build: {

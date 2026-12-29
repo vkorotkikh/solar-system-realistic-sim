@@ -115,10 +115,10 @@ def test_fictional_catalog_vehicle_uses_the_shipyard_stage_in_both_planners(miss
     ship_id = "battlecruiser-heavy-v3"
     assert get_vehicle(ship_id) is arsia.vehicle()
     stage = full_stage(ship_id)
-    assert stage.isp_s * arsia.G0 == pytest.approx(arsia.EXHAUST_SPEED)
+    assert stage.isp_s * arsia.G0 == pytest.approx(10 * arsia.EXHAUST_SPEED)
     result = client.post("/planner/vehicle-check", json={**CHECK, "vehicle_id": ship_id})
     assert result.status_code == 200 and result.json()["feasible"]
-    assert result.json()["totalPropellantInitialKg"] == pytest.approx(arsia.flight_spec()["waterKg"])
+    assert result.json()["totalPropellantInitialKg"] == pytest.approx(arsia.flight_spec()["propellantKg"])
     # The catalog-only performance envelope must not change validation of typed stages.
     assert client.post("/planner/vehicle-check", json={**CHECK, "stages": [vars(stage)]}).status_code == 422
     assert client.post("/mission/plan", json={**MISSION, "vehicle_id": ship_id}).status_code == 200

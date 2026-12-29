@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
-import { Mesh, MeshStandardMaterial, ShaderMaterial, Vector3 } from 'three';
+import { Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { expect, it } from 'vitest';
 import { rigHullEffects } from './hullEffects';
@@ -11,7 +11,7 @@ async function setup() {
   const common = new MeshStandardMaterial();
   const loader = new GLTFLoader().register(() => ({ name: 'skip-images', loadMaterial: async () => common }));
   const { scene } = await loader.parseAsync(Uint8Array.from(readFileSync(file)).buffer, '');
-  const rig = rigHullEffects(scene, new ShaderMaterial({ uniforms: { power: { value: 0 } } }));
+  const rig = rigHullEffects(scene);
   const flight = new MarsFlight(2451545, () => [{ name: 'Mars', centre: new Vector3(), mu: 0, radius: 3389500 }]);
   flight.steer('manual');
   const find = (key: string) => scene.getObjectsByProperty('type', 'Mesh')
@@ -52,16 +52,23 @@ it('heats only exported emitter surfaces and selects opposing steering banks wit
   expect(heat()).toBe(0);
 });
 
-it('opposes the aft exhaust with radial shoulder jets for pitch and yaw, leaving roll to the stern', async () => {
+it('balances both radial rings against the aft exhaust for pitch and yaw, leaving roll to the stern', async () => {
   const { find, flight, rig } = await setup();
-  const fore = find('shoulder-jets-throats');
+  const waist = find('waist-jets-throats');
+  const fins = find('fork-jets-throats');
+  const fore = [...waist, ...fins];
   const aft = find('jets-throats');
-  expect(fore).toHaveLength(4);
+  expect(waist).toHaveLength(4);
+  expect(fins).toHaveLength(4);
   for (const bank of fore) {
     expect(bank.children).toHaveLength(1);
     const jet = bank.children[0];
     expect(jet.position.x).toBeCloseTo(bank.geometry.boundingBox!.max.x);
-    expect(jet.position.y).toBeCloseTo(0);
+    const centre = bank.geometry.boundingBox!.getCenter(new Vector3());
+    expect(jet.position.y).toBeCloseTo(centre.y);
+    expect(jet.position.z).toBeCloseTo(centre.z);
+    const row = new Vector3(1, 0, 0).applyQuaternion(jet.quaternion);
+    expect(row[fins.includes(bank) ? 'z' : 'y']).toBeCloseTo(1);
     expect(new Vector3(0, -1, 0).applyQuaternion(jet.quaternion).x).toBeCloseTo(1);
   }
   const exhaust = (banks: Mesh[]) => {
@@ -71,14 +78,15 @@ it('opposes the aft exhaust with radial shoulder jets for pitch and yaw, leaving
       const direction = new Vector3(0, -1, 0).applyQuaternion(jet.quaternion).applyQuaternion(bank.quaternion);
       net.addScaledVector(direction, jet.scale.y ** 2);
     }
-    return net.normalize();
+    return net;
   };
   for (const [x, y] of [[1, 0], [0, -1], [-1, 1]]) {
     flight.attitude.torque.set(x, y, 0).multiplyScalar(1e9);
     rig(flight);
     const expected = new Vector3(-y, x, 0).normalize();
-    expect(exhaust(fore).distanceTo(expected)).toBeLessThan(1e-6);
-    expect(exhaust(aft).distanceTo(expected.negate())).toBeLessThan(1e-6);
+    expect(exhaust(waist).normalize().distanceTo(expected)).toBeLessThan(1e-6);
+    expect(exhaust(waist).distanceTo(exhaust(fins))).toBeLessThan(1e-6);
+    expect(exhaust(fore).add(exhaust(aft)).length()).toBeLessThan(1e-6);
   }
   flight.attitude.torque.set(0, 0, 1e9);
   rig(flight);
@@ -89,7 +97,7 @@ it('opposes the aft exhaust with radial shoulder jets for pitch and yaw, leaving
   rig(flight);
   expect(allOff()).toBe(true);
   flight.impact = null;
-  flight.water = 0;
+  flight.propellant = 0;
   rig(flight);
   expect(allOff()).toBe(true);
 });

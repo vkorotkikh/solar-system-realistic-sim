@@ -1,25 +1,29 @@
 import { Matrix3, Vector3 } from 'three';
-import ship from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/flight.json';
+import { arsia, type FlightVehicle } from './vehicles';
 import { KITE } from './bayDynamics';
 
-export const CREW_KG = ship.crew.complement * ship.crew.kgPerPerson;
-const quarters = ship.decks.filter(deck => deck.kind === 'cabins');
+export function crewMassKg({ crew, marines = 0 }: FlightVehicle) {
+  return (crew.complement + marines) * crew.kgPerPerson;
+}
+export const CREW_KG = crewMassKg(arsia);
 
 /** Body frame (+z toward the bow). SI inertia is about the current centre of mass. */
-export function massProperties(waterKg: number, carriedKg = 0, carriedYM = 0, crewed = false): {
+export function massProperties(propellantKg: number, carriedKg = 0, carriedYM = 0, crewed = false, ship: FlightVehicle = arsia): {
   mass: number; com: Vector3; inertia: Matrix3;
 } {
-  if (!Number.isFinite(waterKg) || waterKg < 0 || waterKg > ship.waterKg) {
-    throw new RangeError('Arsia water load must be between zero and full capacity.');
+  if (!Number.isFinite(propellantKg) || propellantKg < 0 || propellantKg > ship.propellantKg) {
+    throw new RangeError(ship.name + ' propellant load must be between zero and full capacity.');
   }
+  if (carriedKg && !ship.hasHangar) throw new RangeError(ship.name + ' cannot carry Kite.');
   if (!Number.isFinite(carriedKg) || carriedKg < 0 || !Number.isFinite(carriedYM)) {
     throw new RangeError('Invalid carried mass or hangar position.');
   }
-  const mass = ship.dryMassKg + waterKg + carriedKg + (crewed ? CREW_KG : 0);
+  const crewKg = crewed ? crewMassKg(ship) : 0;
+  const mass = ship.dryMassKg + propellantKg + carriedKg + crewKg;
   const com = new Vector3();
   let [[xx, xy, xz], [, yy, yz], [, , zz]] = ship.dryInertiaKgM2;
 
-  // Parallel-axis term m (|d|² I - d dᵀ). Accumulate about the nozzle plane origin.
+  // Parallel-axis term m (|d|² I - d dᵀ). Accumulate about the stern origin.
   function shift(m: number, x: number, y: number, z: number) {
     xx += m * (y * y + z * z);
     yy += m * (x * x + z * z);
@@ -41,8 +45,8 @@ export function massProperties(waterKg: number, carriedKg = 0, carriedYM = 0, cr
     zz += m * radius ** 2 / 2;
   }
 
-  // Equal feed. Each water column settles against its aft face as in flight.vehicle.MassModel.
-  const fill = waterKg / ship.waterKg;
+  // Equal feed. Each propellant column settles against its aft face as in flight.vehicle.MassModel.
+  const fill = propellantKg / ship.propellantKg;
   for (const { capacityKg, radiusM, lengthM, aftEndM } of ship.tanks) {
     const [x, y, z] = aftEndM;
     const height = fill * lengthM;
@@ -51,10 +55,24 @@ export function massProperties(waterKg: number, carriedKg = 0, carriedYM = 0, cr
   const [x, y, z] = ship.dryComM;
   addBody(ship.dryMassKg, x, y, z);
   if (crewed) {
-    // Uniform personnel load in the annulus between the two ring aisles.
-    // Its inertia equals that of a solid cylinder with R² = Router² + Rinner².
-    for (const deck of quarters) {
-      addBody(CREW_KG / quarters.length, 0, 0, deck.floor_m + .16 + .9, Math.hypot(6.8, 19.8), 1.8);
+    const { berthsPerDeck, kgPerPerson } = ship.crew;
+    const deckKg = (i: number) => Array.isArray(berthsPerDeck)
+      ? berthsPerDeck[i] * kgPerPerson : crewKg / ship.quartersM.length;
+    if (ship.quartersSizeM) {
+      // Spread the personnel across the room one metre above its floor.
+      for (let i = 0; i < ship.quartersM.length; i++) {
+        addBody(deckKg(i), 0, 0, ship.quartersM[i] + 1);
+      }
+      const [width, depth] = ship.quartersSizeM;
+      xx += crewKg * depth ** 2 / 12;
+      yy += crewKg * width ** 2 / 12;
+      zz += crewKg * (width ** 2 + depth ** 2) / 12;
+    } else {
+      // An annulus has the moments of a solid cylinder with R² = Router² + Rinner².
+      const radius = Math.hypot(6.8, 19.8);
+      for (let i = 0; i < ship.quartersM.length; i++) {
+        addBody(deckKg(i), 0, 0, ship.quartersM[i] + .16 + .9, radius, 1.8);
+      }
     }
   }
   // A clamped corvette shares the ship axes. Remove its contribution at

@@ -52,6 +52,29 @@ test('inspect the near turret and hangar doors from matching side and ventral el
   await inspectBay();
 });
 
+test('running lights and stern inspection work offline with the drives off', async ({ page }) => {
+  test.skip(test.info().project.name !== 'chromium', 'Uses the WebGL shipyard');
+  await page.context().setOffline(true);
+  const url = pathToFileURL(resolve('backend/shipyard/Martian/battlecruiser-heavy-v3/index.html')).href;
+  const night = page.getByRole('button', { name: 'Night' });
+  await page.goto(url + '#ports-night');
+  await expect(page.locator('[data-view=ports]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(night).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('[data-view=bow]').click();
+  await expect(night).toHaveAttribute('aria-pressed', 'true');
+  await page.goto(url + '#stern-coast');
+  await expect(page.locator('[data-view=stern]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(night).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#flow')).toHaveText('0.00 kg/s');
+  await page.goto(url + '#stern-coast-night');
+  await expect(night).toHaveAttribute('aria-pressed', 'true');
+  const nacelle = page.getByRole('button', { name: 'Nacelle', exact: true });
+  await nacelle.click();
+  await expect(nacelle).toHaveAttribute('aria-pressed', 'true');
+  await expect(night).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#flow')).toHaveText('0.00 kg/s');
+});
+
 test('open the spherical reactor and pick the exposed core from below', async ({ page }) => {
   test.skip(test.info().project.name !== 'chromium', 'Uses the WebGL shipyard');
   await page.context().setOffline(true);
@@ -125,6 +148,8 @@ test('each stern nozzle blooms when firing and goes dark on coast', async ({ pag
   test.skip(test.info().project.name !== 'chromium', 'Uses the WebGL shipyard');
   const file = resolve('backend/shipyard/Martian/battlecruiser-heavy-v3/index.html');
   await page.goto(pathToFileURL(file).href + '#stern');
+  // The inspector excludes the 204 t crew and 2,500 t Kite included in live flight.
+  await expect(page.locator('#flow')).toHaveText('5.03 kg/s');
   // Read the same frame as the yard draw, before WebGL releases the back
   // buffer. Each quadrant should contain a broad white core when the drives fire.
   const brightPixels = (g: number) => page.locator('[data-g="' + g + '"]').evaluate(button => {
@@ -151,6 +176,9 @@ test('each stern nozzle blooms when firing and goes dark on coast', async ({ pag
   });
   for (const n of await brightPixels(1)) expect(n).toBeGreaterThan(150);
   for (const n of await brightPixels(0)) expect(n).toBeLessThan(40);
+  await expect(page.locator('#flow')).toHaveText('0.00 kg/s');
+  await page.locator('#brakes').click();
+  await expect(page.locator('#flow')).toHaveText('13.65 kg/s');
 });
 
 test('inspect the bow and rail PDCs and restore both original layouts offline', async ({ page }) => {
@@ -199,5 +227,32 @@ test('inspect the bow and rail PDCs and restore both original layouts offline', 
   await expect(total).toHaveText('67 mounts');
   await page.getByRole('button', { name: 'Exterior', exact: true }).click();
   await expect(page.locator('#pdc-close')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('inspect the pressure hull and peel back the protected command levels', async ({ page }) => {
+  test.skip(test.info().project.name !== 'chromium', 'Uses the WebGL shipyard');
+  await page.context().setOffline(true);
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const file = resolve('backend/shipyard/Martian/battlecruiser-heavy-v3/index.html');
+  await page.goto(pathToFileURL(file).href + '#command');
+  const directory = page.locator('#schedule');
+  const view = (name: string) => page.locator('[data-view="' + name + '"]');
+  await expect(directory).toHaveValue('14');
+  await expect(view('command')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#next').click();
+  await expect(directory).toHaveValue('15');
+  await page.locator('#next').click();
+  await expect(page.locator('#drawing')).toHaveAttribute('href', 'plans/deck-16.svg');
+  await view('cic').click();
+  await expect(page.locator('#detail')).toContainText('through aisle');
+  await directory.selectOption('17');
+  await expect(view('plan')).toHaveAttribute('aria-pressed', 'true');
+  await view('stack').click();
+  await expect(page.locator('#detail')).toContainText('44 m across flats');
+  await expect(directory.locator('option')).toHaveCount(32);
+  await view('exterior').click();
+  await expect(directory).toBeHidden();
   expect(errors).toEqual([]);
 });

@@ -1,0 +1,434 @@
+import {
+  BoxGeometry, DirectionalLight, HemisphereLight, Mesh, type Group,
+  MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, Plane, PointLight,
+  Raycaster, Scene, Vector2, Vector3, WebGLRenderer,
+} from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import type { MarsFlight } from '../marsFlight';
+import { carrierDecks, commandDeck, carrierInterior, slab, suitRack, type CarrierDeck } from './carrierDeck';
+import { deckCut, deckSection } from '../../../../../backend/shipyard/Martian/assault-carrier/deckTour.mjs';
+import { engineeringSeats } from '../../../../../backend/shipyard/Martian/assault-carrier/engineeringStations.mjs';
+import { plot } from '../../../../../backend/shipyard/Martian/assault-carrier/engineering.mjs';
+import type { Crew } from './crew';
+import { SuitCamera } from './suitCamera';
+import { SuitPhysics } from './suitPhysics';
+import { wornGoliath } from './wornGoliath';
+import { carrierFinishes } from './carrierFinishes';
+import { carrierLining } from './carrierLining';
+
+import { bridgeDisplays, flightDeckDisplays } from './carrierInstruments';
+import { manifoldDisplays } from './carrierManifold';
+import { engineeringProjectors } from './carrierProjectors';
+import { carrierMarkings, cabinLoads } from './carrierMarkings';
+import { cinemaScreen } from './carrierCinema';
+
+export type CarrierView = 'stack' | 'deck' | 'walk';
+
+export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick: (number: number) => void) {
+  const { root, flightScreens, enter, obstacles, racks } = carrierInterior();
+  const finishes = carrierFinishes(root);
+  let display: ReturnType<typeof bridgeDisplays> | undefined;
+  let instruments: ReturnType<typeof flightDeckDisplays> | undefined;
+  let plant: ReturnType<typeof manifoldDisplays> | undefined;
+  let projectors: ReturnType<typeof engineeringProjectors> | undefined;
+  const markings = carrierMarkings(cabinLoads(flight.vehicle.crew.complement + (flight.vehicle.marines ?? 0)));
+  let cinema: ReturnType<typeof cinemaScreen> | undefined;
+  const lining = carrierLining();
+  const renderer = new WebGLRenderer({canvas, alpha:true, antialias:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));
+  const scene = new Scene();
+  const camera = new PerspectiveCamera(37,1,.035,400);
+  camera.up.set(0,0,1);
+  const controls = new OrbitControls(camera, canvas);
+  controls.minDistance = 3;
+  controls.maxDistance = 190;
+  controls.maxPolarAngle = 1.44;
+  const base = new Plane(new Vector3(0,0,1));
+  const top = new Plane(new Vector3(0,0,-1));
+  const section = deckSection(root, scene);
+  const ambient = new HemisphereLight(0xe6eeff,0x556277,2.1);
+  ambient.position.set(0,0,1);
+  const key = new DirectionalLight(0xffefdb,2.7);
+  key.position.set(3,-4,7);
+  // Static luminaires and fittings need one depth pass per deck change.
+  // The pressure shell never casts, so light can enter from the overheads.
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  key.shadow.mapSize.set(2048,2048);
+  Object.assign(key.shadow.camera,{left:-26,right:26,bottom:-26,top:26,near:1,far:72});
+  key.shadow.camera.updateProjectionMatrix();
+  key.shadow.normalBias = .022;
+  key.shadow.bias = -.00018;
+  key.shadow.radius = 2.5;
+  scene.add(key.target);
+  const rim = new DirectionalLight(0xa3ceff,1.7);
+  rim.position.set(-5,3,4);
+  const torch = new PointLight(0xfff1df,12,10);
+  // Four task lights stay in the shader when changing rooms.
+  const lamps = Array.from({length:4}, () => new PointLight(0xffffff,0,8));
+  // The lift is closed at this landing. Its two doorways otherwise look
+  // straight through the clipped shaft and into the sky behind the deck.
+  const doors = new Mesh(new BoxGeometry(3.54,3.85,1), new MeshStandardMaterial({color:0x652d24}));
+  scene.add(root, markings.root, lining.root, doors, ambient, key, rim, torch, ...lamps);
+  const pressed = new Set<string>();
+  let deck: CarrierDeck;
+  let stack = false;
+  let crew: Crew | undefined;
+  let seatHeading: number | undefined;
+  // Keep the Marine's propellant cartridge and settings across station
+  // resets, deck changes and doffing for the whole boarding session.
+  const suit = new SuitPhysics();
+  const suitCamera = new SuitCamera();
+  let armor: ReturnType<typeof wornGoliath> | undefined;
+  let emptyRack: Group | undefined;
+  let yaw = 0, pitch = 0;
+  let drag: { id:number; x:number; y:number } | undefined;
+  let then = flight.elapsed, previousFrame = performance.now();
+  let w = 0, h = 0;
+
+  function distance() {
+    if (stack) return Math.max(226, 104 / camera.aspect);
+    if (deck === commandDeck) return Math.max(22, 25 / camera.aspect);
+    return Math.max(72, 86 / camera.aspect);
+  }
+  function size() {
+    if (!canvas.clientWidth || !canvas.clientHeight || (w === canvas.clientWidth && h === canvas.clientHeight)) return;
+    const old = distance();
+    w = canvas.clientWidth;
+    h = canvas.clientHeight;
+    camera.aspect = w/h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w,h,false);
+    if (!crew) camera.position.sub(controls.target).multiplyScalar(distance()/old).add(controls.target);
+  }
+
+  function rackInReach() {
+    return crew && deck.id === 'D13' && !emptyRack ? suitRack(racks, crew, yaw) : undefined;
+  }
+
+  function fit(marine:Crew) {
+    if (!armor) {
+      armor = wornGoliath(renderer);
+      scene.add(armor.root);
+    }
+    marine.wear(suit,field);
+    // Start facing the lift, with room behind for a full-body view.
+    if (deck.id === 'D13') {
+      yaw = marine.position.x < 13 ? Math.PI : 0;
+      pitch = -.19;
+    }
+    armor.face(yaw);
+    suit.boosting = false;
+    suitCamera.blocked = false;
+  }
+
+  function suitControl(code:string) {
+    if (!crew) return;
+    if (code === 'KeyE') {
+      if (emptyRack) {
+        crew.wear(undefined,field);
+        armor!.root.visible = false;
+        emptyRack.visible = true;
+        emptyRack = undefined;
+      } else {
+        emptyRack = rackInReach();
+        if (!emptyRack) return;
+        emptyRack.visible = false;
+        suitCamera.visor = false;
+        fit(crew);
+      }
+      renderer.shadowMap.needsUpdate = true;
+    } else if (crew.suit) {
+      if (code === 'KeyB') {
+        suit.boots = !suit.boots;
+        crew.wear(suit,field);
+      }
+      if (code === 'KeyV') suitCamera.visor = !suitCamera.visor;
+    }
+  }
+
+  function show(next: CarrierDeck, view: CarrierView, reset = false, station = 0) {
+    size();
+    const previous = deck;
+    const walk = view === 'walk';
+    const keep = !reset && previous && !walk && !crew && stack === (view === 'stack')
+      && (stack || (previous === commandDeck) === (next === commandDeck));
+    deck = next;
+    stack = view === 'stack';
+    section.show(stack);
+    section.highlight(deck,walk);
+    renderer.clippingPlanes = stack ? [section.side] : [base, top];
+    controls.maxDistance = stack ? 290 : 190;
+    controls.maxPolarAngle = stack ? Math.PI : 1.44;
+    base.constant = deckCut(deck);
+    // Keep the selected deck's overhead slab only in the first-person view.
+    top.constant = deck.z + deck.height - (walk ? .001 : slab + .001);
+    doors.scale.z = deck.height - slab;
+    doors.position.z = deck.z + doors.scale.z/2;
+    doors.visible = walk;
+    const changeRoom = previous !== deck || Boolean(crew) !== walk;
+    if (changeRoom) {
+      markings.show(deck,walk);
+      lining.show(deck,walk,obstacles.get(deck)!);
+    }
+    const bridge = deck === commandDeck;
+    const lounge = deck.name === 'R&R lounge';
+    const warm = lounge || deck.name.endsWith('quarters') || deck.name === 'Chow hall';
+    if (bridge && !stack && !display) {
+      display = bridgeDisplays(flight);
+      scene.add(display.screens);
+    }
+    if (display) display.screens.visible = bridge && !stack;
+    if (bridge && !stack && !instruments) {
+      instruments = flightDeckDisplays(flightScreens, flight);
+      scene.add(instruments.screens);
+    }
+    if (instruments) instruments.screens.visible = bridge && !stack;
+    const engineering = deck.id === 'D20';
+    if (engineering && walk && !plant) {
+      plant = manifoldDisplays(flight);
+      projectors = engineeringProjectors(flight);
+      scene.add(plant.screens,projectors.screens);
+    }
+    if (plant && projectors) plant.screens.visible = projectors.screens.visible = engineering && walk;
+    if (lounge && walk && !cinema) {
+      cinema = cinemaScreen();
+      scene.add(cinema);
+    }
+    if (cinema) cinema.visible = lounge && walk;
+    lamps.forEach((light,i) => {
+      const s = i%2 ? 1 : -1;
+      light.visible = walk;
+      light.color.setHex(warm ? 0xffbe81 : 0xb8e0ff);
+      light.intensity = 21;
+      light.distance = 8;
+      light.position.set(s*9,i < 2 ? -8 : 8,deck.z+3.28);
+      if (engineering) {
+        light.position.set(s*(i<2 ? plot.x : 5.74),i<2 ? plot.y : 5.67,i<2 ? 87.28 : 89);
+        light.color.setHex(i<2 ? 0x3dbef6 : 0xff6832);
+        light.intensity = i<2 ? 6 : 22;
+      } else if (lounge && i < 2) {
+        light.position.set(i ? 10 : 7.8,i ? -11 : -5.8,deck.z+3);
+        light.color.setHex(i ? 0xff9a66 : 0xffbe81);
+      } else if (deck.id === 'D08') {
+        light.position.x = s*8.68;
+        light.color.setHex(i < 2 ? 0x89c7ff : 0x91ffef);
+      }
+    });
+    ambient.color.setHex(walk && warm ? 0xffe5d0 : 0xe6eeff);
+    ambient.intensity = walk ? bridge || lounge ? .68 : 1.06 : 2.1;
+    key.color.setHex(walk && warm ? 0xffd39e : 0xffefdb);
+    key.castShadow = walk;
+    if (walk && changeRoom) renderer.shadowMap.needsUpdate = true;
+    key.target.position.z = walk ? deck.z : 0;
+    key.position.set(3,-4,7).multiplyScalar(4.2).add(key.target.position);
+    key.intensity = walk ? bridge || lounge ? 1.1 : engineering ? 1.65 : 2.18 : 2.7;
+    rim.intensity = walk ? .64 : 1.7;
+    torch.visible = walk;
+    torch.intensity = bridge ? 3 : lounge ? 5 : 7;
+    controls.enabled = !walk;
+    camera.fov = walk ? (bridge ? 65 : 75) : 37;
+    camera.updateProjectionMatrix();
+    pressed.clear();
+    seatHeading = undefined;
+    drag = undefined;
+    then = flight.elapsed;
+    if (armor) armor.root.visible = false;
+    if (walk) {
+      ({ crew, yaw, pitch } = enter(deck,station));
+      if (emptyRack) fit(crew);
+      else crew.wear(undefined,field);
+    } else {
+      crew = undefined;
+      if (stack) {
+        if (!keep) {
+          controls.target.set(section.x,0,114);
+          camera.position.set(-1,.4,.15).setLength(distance()).add(controls.target);
+        }
+      } else if (keep) {
+        const shift = deck.z - previous.z;
+        controls.target.z += shift;
+        camera.position.z += shift;
+      } else {
+        controls.target.set(0,bridge ? 8 : 0,deck.z + (bridge ? 2.3 : 1));
+        camera.position.set(.19,-.54,1).setLength(distance()).add(controls.target);
+      }
+      controls.update();
+    }
+    canvas.focus({preventScroll:true});
+  }
+
+  function turn(dx: number, dy: number) {
+    yaw += dx;
+    if (seatHeading !== undefined) yaw = Math.max(seatHeading-1.5,Math.min(seatHeading+1.5,yaw));
+    pitch = Math.min(1.45,Math.max(-1.45,pitch+dy));
+  }
+  const listeners = new AbortController();
+  const { signal } = listeners;
+  canvas.addEventListener('keydown', e => {
+    if (!crew || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (['KeyE','KeyB','KeyV'].includes(e.code)) {
+      e.preventDefault();
+      if (!e.repeat) suitControl(e.code);
+      return;
+    }
+    if (['KeyW','KeyA','KeyS','KeyD','KeyC','Space','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code)) {
+      e.preventDefault();
+      pressed.add(e.code);
+    }
+  },{signal});
+  window.addEventListener('keyup', e => pressed.delete(e.code),{signal});
+  window.addEventListener('blur', () => { pressed.clear(); drag = undefined; },{signal});
+  canvas.addEventListener('blur', () => pressed.clear(),{signal});
+  let tap: PointerEvent | undefined;
+  canvas.addEventListener('pointerdown', e => {
+    canvas.focus({preventScroll:true});
+    tap = stack && e.isPrimary ? e : undefined;
+    if (!crew || drag) return;
+    canvas.setPointerCapture(e.pointerId);
+    drag = {id:e.pointerId, x:e.clientX, y:e.clientY};
+  },{signal});
+  canvas.addEventListener('pointermove', e => {
+    if (drag?.id !== e.pointerId) return;
+    turn((drag.x-e.clientX)*.005,(drag.y-e.clientY)*.005);
+    drag.x = e.clientX;
+    drag.y = e.clientY;
+  },{signal});
+  canvas.addEventListener('lostpointercapture', () => { drag = undefined; },{signal});
+  canvas.addEventListener('pointerup', e => {
+    if (!stack || !tap || e.pointerId !== tap.pointerId ||
+      Math.hypot(tap.clientX-e.clientX, tap.clientY-e.clientY) > 4) return;
+    const r = canvas.getBoundingClientRect();
+    const ray = new Raycaster();
+    ray.setFromCamera(new Vector2((e.clientX-r.left)*2/r.width-1, 1-(e.clientY-r.top)*2/r.height),camera);
+    const parts: Mesh[] = [];
+    root.traverseVisible(part => { if (part instanceof Mesh) parts.push(part); });
+    const hit = ray.intersectObjects(parts,false).find(({point}) => section.side.distanceToPoint(point) >= 0);
+    if (hit) {
+      const i = carrierDecks.findIndex(d => hit.point.z >= d.z - slab - .001);
+      pick(i < 0 ? carrierDecks.length : i + 1);
+    }
+  },{signal});
+
+  // Reuse the four local lights as the observer crosses D09. All three
+  // stations share the deck and can be reached on foot without a view cut.
+  function commandLighting(x: number, y: number) {
+    lamps.forEach((light,i) => {
+      const side = i%2 ? 1 : -1;
+      if (y < -4.8 || (y < -2 && x > -5)) {
+        light.position.set(side*(i<2 ? 4.23 : 1.9),i<2 ? -9.14 : -11.23,deck.z+(i<2 ? 3.14 : 2.7));
+        light.color.setHex(i<2 ? 0xc9ebff : 0xff542f);
+        light.intensity = i<2 ? 17 : 8;
+        light.distance = i<2 ? 6.8 : 5.5;
+      } else if (x < -5.1) {
+        light.position.set(-11.93 + side*3.5,i<2 ? 3.8 : 7.68,deck.z+(i<2 ? 2.6 : 3.85));
+        light.color.setHex(i<2 ? 0xff2914 : 0x92ccff);
+        light.intensity = i<2 ? 27 : 19;
+        light.distance = 8;
+      } else {
+        const [u,v,z,color,power,range] = watchLights[i];
+        light.position.set(u,v,deck.z+z);
+        light.color.setHex(color);
+        light.intensity = power;
+        light.distance = range;
+      }
+    });
+  }
+  const watchLights = [
+    [0,5.4,4.38,0xc2eaff,28,7], [0,10.98,5.1,0xb1e5ff,15,5],
+    [0,10.45,2.18,0xff674c,9,3.4], [0,8.32,3.13,0xabddff,10,5],
+  ];
+  const point = new Vector3(), move = new Vector3();
+  const start = new Vector3(0,0,1.65);
+  function field(p: Vector3, velocity?: Vector3) {
+    point.copy(p);
+    // Gravity needs a position relative to the hull's stern. The camera and
+    // collision meshes stay in the pressure compartment's local frame.
+    point.z += deck.stationM;
+    return flight.localGravity(point,velocity);
+  }
+  const axis = (plus:string,minus:string) => Number(pressed.has(plus))-Number(pressed.has(minus));
+  function render() {
+    size();
+    const now = performance.now();
+    if (crew) {
+      const dt = Math.min(.1,(now-previousFrame)/1000);
+      turn(1.7*dt*axis('ArrowLeft','ArrowRight'),1.3*dt*axis('ArrowUp','ArrowDown'));
+      const ahead = axis('KeyW','KeyS'), left = axis('KeyA','KeyD');
+      move.set(ahead*Math.cos(yaw)-left*Math.sin(yaw),ahead*Math.sin(yaw)+left*Math.cos(yaw),axis('Space','KeyC'));
+      if (seatHeading === undefined) crew.step(flight.elapsed-then,move,field);
+      if (deck === commandDeck) commandLighting(crew.position.x,crew.position.y);
+      const follow = crew.suit && suitCamera.follow(camera,crew,yaw,pitch);
+      if (armor && crew.suit) {
+        armor.root.visible = !!follow;
+        armor.update(crew,deck.z,flight.elapsed,Math.max(0,flight.elapsed-then),yaw,pitch);
+      }
+      if (!follow) {
+        camera.position.copy(crew.position);
+        point.set(Math.cos(yaw)*Math.cos(pitch), Math.sin(yaw)*Math.cos(pitch), Math.sin(pitch));
+        camera.lookAt(point.add(camera.position));
+      }
+      camera.position.z += deck.z;
+      torch.position.copy(camera.position);
+    }
+    previousFrame = now;
+    then = flight.elapsed;
+    if (display?.screens.visible) display.update();
+    if (instruments?.screens.visible) instruments.update();
+    if (plant?.screens.visible) plant.update();
+    if (projectors?.screens.visible) projectors.update();
+    renderer.render(scene,camera);
+  }
+
+  return {
+    show, render, suitControl,
+    get availableRack() { return rackInReach()?.name; },
+    get visor() { return suitCamera.visor; },
+    get blocked() { return suitCamera.blocked; },
+    get seated() { return seatHeading !== undefined; },
+    strapIn(index:number) {
+      const seat = engineeringSeats[index];
+      if (!crew || crew.suit || deck.id !== 'D20' || !seat) return;
+      seatHeading = yaw = seat.yaw + Math.PI/2;
+      pitch = -.075;
+      crew.position.set(seat.x - .08*Math.cos(yaw),seat.y - .08*Math.sin(yaw),1.49);
+      crew.velocity.set(0,0,0);
+      pressed.clear();
+      canvas.focus({preventScroll:true});
+    },
+    get crew() { return crew; },
+    gravity: () => field(crew?.position ?? start, crew?.velocity),
+    press(code:string, down:boolean) { if (down) pressed.add(code); else pressed.delete(code); },
+    dispose() {
+      listeners.abort();
+      controls.dispose();
+      section.dispose();
+      key.shadow.dispose();
+      finishes.dispose();
+      display?.dispose();
+      instruments?.dispose();
+      plant?.dispose();
+      projectors?.dispose();
+      markings.dispose();
+      cinema?.geometry.dispose();
+      cinema?.material.map?.dispose();
+      cinema?.material.dispose();
+      lining.dispose();
+      doors.geometry.dispose();
+      doors.material.dispose();
+      armor?.dispose();
+      // D13 armor and matching decks share geometry and materials.
+      const resources = new Set<{dispose(): void}>();
+      root.traverse(part => {
+        if (part instanceof Mesh) {
+          resources.add(part.geometry);
+          resources.add(part.material);
+        }
+      });
+      for (const resource of resources) resource.dispose();
+      renderer.dispose();
+      renderer.forceContextLoss();
+    },
+  };
+}

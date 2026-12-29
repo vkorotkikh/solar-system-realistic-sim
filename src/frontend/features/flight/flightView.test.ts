@@ -1,13 +1,205 @@
-import { Group, Line, PerspectiveCamera, Vector3 } from 'three';
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
+import { Box3, Frustum, Group, Line, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, Vector3, type WebGLRenderer } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { afterEach, expect, it, vi } from 'vitest';
-import { AU_M, J2000_JD } from '../../../constants';
+import { AU_KM, AU_M, DAY_SECONDS, J2000_JD } from '../../../constants';
+import { applyCameraAction } from '../../app/viewportCameraController';
+import { createEarthDepth } from '../earth/earthDepth';
+import { EARTH_RADIUS_KM, earthScaleAtAu } from '../earth/earthScale';
 import { KITE } from './bayDynamics';
 import { loadFlightView } from './flightView';
 import { MarsFlight } from './marsFlight';
+import { ascraeus, kite, pavonis, scirocco } from './vehicles';
 
 afterEach(() => vi.restoreAllMocks());
+
+const pavonisFile = 'battlecruiser-precursor/pavonis.glb';
+
+function exportedModel(file: string) {
+  const bytes = readFileSync(new URL('../../../../backend/shipyard/Martian/' + file, import.meta.url));
+  return new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+}
+
+function platedDrive(scene: Group) {
+  const drive = scene.getObjectByName('Drive_1')!;
+  const finish = (name: string) => (drive.children.find(part => part instanceof Mesh && part.material.name === name) as Mesh).material as MeshStandardMaterial;
+  const plate = finish('plate');
+  expect(plate.normalMap).toBeTruthy();
+  return { ion: finish('ion'), release: vi.spyOn(plate.normalMap!, 'dispose') };
+}
+
+it.each([
+  { vehicle: pavonis, file: pavonisFile, glareScale: 1 },
+  { vehicle: ascraeus, file: 'battlecruiser-precursor/ascraeus.glb', glareScale: 1 },
+  { vehicle: scirocco, file: 'assault-carrier/scirocco.glb', glareScale: 9.275 / 18 },
+  { vehicle: kite, file: 'battlecruiser-heavy-v3/models/kite-corvette.glb', glareScale: 5.2 / 18 },
+])('frames $vehicle.name and aligns active plumes with the exported nozzles', async ({ vehicle, file, glareScale }) => {
+  const model = await exportedModel(file);
+  const loader = vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue(model);
+  const mars = new Group();
+  mars.position.set(1.42, -.52, .03);
+  const flight = new MarsFlight(J2000_JD, () => [
+    { name: 'Mars', centre: new Vector3(), mu: 4.28284e13, radius: 3389500 },
+  ], vehicle);
+  const camera = new PerspectiveCamera(58, 1.42, .08e-9, 20000);
+  camera.up.set(0, 0, 1);
+  const controls = new OrbitControls(camera);
+  const view = await loadFlightView(camera, controls, vehicle);
+  expect(loader).toHaveBeenCalledWith(expect.stringContaining(file.split('/').at(-1)!));
+  function expectHullInFrame(aspect: number) {
+    camera.aspect = aspect;
+    camera.updateProjectionMatrix();
+    view.update(flight, mars);
+    controls.update();
+    camera.updateMatrixWorld();
+    view.root.updateMatrixWorld();
+    // Include the wings, carried craft and turrets in the projected silhouette.
+    const projection = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    const { min, max } = new Box3().setFromObject(model.scene).applyMatrix4(projection);
+    expect(Math.max(-min.x, -min.y, max.x, max.y)).toBeLessThan(.9);
+  }
+  const jets = view.root.getObjectByName('Main drive plumes')!;
+  const glare = view.root.getObjectByName('Main drive glare')!;
+  const drive = vehicle === kite ? undefined : platedDrive(model.scene);
+  view.update(flight, mars);
+  view.select('ship', flight);
+  expect(jets.visible).toBe(false);
+  expect(glare.visible).toBe(false);
+  if (drive) expect(drive.ion.emissiveIntensity).toBe(0);
+  expect(camera.position.distanceTo(controls.target) * AU_M).toBeCloseTo(vehicle.lengthM * 1.5);
+  const trails = view.root.children.filter(o => o instanceof Line && o.name.endsWith(' trail'));
+  expect(trails.map(o => o.name)).toEqual([vehicle.name + ' trail']);
+  view.select('bay', flight);
+  view.select('kite', flight);
+  expect(view.mode).toBe('ship');
+  expectHullInFrame(1.42);
+  expectHullInFrame(390 / 844);
+
+  flight.demand = .38;
+  flight.advance(10);
+  view.update(flight, mars);
+  view.select('aft', flight);
+  expect(jets.visible).toBe(true);
+  expect(glare.visible).toBe(true);
+  if (drive) expect(drive.ion.emissiveIntensity).toBeGreaterThan(0);
+  const engines = vehicle === kite ? 1 : 4;
+  expect(jets.children).toHaveLength(2 * engines);
+  expect(glare.children).toHaveLength(engines);
+  expectHullInFrame(1.42);
+  expectHullInFrame(390 / 844);
+  for (let i = 0; i < engines; i++) {
+    // Kite is exported about its midpoint. Its bell ends 1.11 m above the feet.
+    const mouth = vehicle === kite
+      ? model.scene.getObjectByName('Kite')!.localToWorld(new Vector3(0, 0, -31.39))
+      : model.scene.getObjectByName('Drive_' + (i + 1))!.getWorldPosition(new Vector3());
+    const plume = jets.children[2 * i] as Mesh;
+    const beam = plume.getWorldPosition(new Vector3());
+    // The first ring stays on the lip as the exhaust stretches with thrust.
+    const lip = plume.localToWorld(new Vector3().fromBufferAttribute(plume.geometry.getAttribute('position'), 0));
+    const flare = glare.children[i].getWorldPosition(new Vector3());
+    expect(mouth.distanceTo(beam) * AU_M).toBeLessThan(.001);
+    expect(lip.distanceTo(mouth) * AU_M).toBeCloseTo(vehicle.nozzleRadiusM, 2);
+    expect(glare.children[i].scale.x).toBeCloseTo(glareScale);
+    expect(mouth.addScaledVector(flight.bow, -6 * glareScale / AU_M).distanceTo(flare) * AU_M).toBeLessThan(.001);
+    const screen = beam.project(camera);
+    expect(Math.max(Math.abs(screen.x), Math.abs(screen.y))).toBeLessThan(.8);
+  }
+  view.select('map', flight);
+  view.update(flight, mars);
+  expect(view.root.getObjectByName(vehicle.name + ' velocity')?.visible).toBe(true);
+  expect(view.root.getObjectByName(vehicle.name + ' position')?.visible).toBe(true);
+  view.dispose();
+  if (drive) expect(drive.release).toHaveBeenCalledOnce();
+});
+
+it('keeps Pavonis in the frustum across Earth approach, a zoom and a fast-forward at GEO', async () => {
+  const model = await exportedModel(pavonisFile);
+  vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue(model);
+  const mars = new Group();
+  mars.position.set(1.42, -.52, .03);
+  const velocity = new Vector3(34_000, 0, 0);
+  const flight = new MarsFlight(J2000_JD, jd => [
+    { name: 'Mars', centre: new Vector3(), mu: 4.28284e13, radius: 3389500 },
+    { name: 'Earth', centre: new Vector3(-2 * AU_M, .53 * AU_M, 0).addScaledVector(velocity, (jd - J2000_JD) * DAY_SECONDS),
+      velocity, radius: EARTH_RADIUS_KM * 1000, mu: 3.986e14 },
+  ], pavonis);
+  flight.startNavigation('Earth');
+  const pilot = flight.pilot!;
+  const camera = new PerspectiveCamera(58, 1.42, .0001, 20_000);
+  camera.up.set(0, 0, 1);
+  const controls = new OrbitControls(camera);
+  const view = await loadFlightView(camera, controls, pavonis);
+  const hull = model.scene.parent!;
+  const renderer = { domElement: { dataset: {} } } as WebGLRenderer;
+  const depth = createEarthDepth(renderer, new Scene().add(view.root), camera, new Group());
+  view.update(flight, mars);
+  view.select('ship', flight);
+  function frame() {
+    view.update(flight, mars);
+    controls.update();
+    camera.updateMatrixWorld();
+    view.root.updateMatrixWorld();
+    const earth = mars.position.clone().addScaledVector(pilot.target.centre, 1 / AU_M);
+    const scale = earthScaleAtAu(camera.position.distanceTo(earth), EARTH_RADIUS_KM / AU_KM);
+    // Earth depth runs after the host sets the flight camera clip planes.
+    camera.near = controls.getDistance() * .08;
+    camera.updateProjectionMatrix();
+    depth.update(scale, undefined, Infinity, camera.near);
+    const projection = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    const frustum = new Frustum().setFromProjectionMatrix(projection);
+    const bounds = new Box3().setFromObject(model.scene);
+    expect(hull.visible).toBe(true);
+    expect(frustum.intersectsBox(bounds), `near ${camera.near * AU_M} m at ${scale.distanceKm} km`).toBe(true);
+    expect(controls.target.distanceTo(hull.getWorldPosition(new Vector3())) * AU_M).toBeLessThan(.001);
+  }
+  const radial = new Vector3(1, 0, 0).projectOnPlane(pilot.orbit.normal).normalize();
+  for (const r of [25 * pilot.target.radius, 23 * pilot.target.radius, pilot.orbit.radius]) {
+    flight.position.copy(pilot.target.centre).addScaledVector(radial, r);
+    frame();
+  }
+  for (let i = 0; i < 20; i++) applyCameraAction(camera, controls, 'zoom-in');
+  frame();
+  expect(controls.getDistance() * AU_M).toBeCloseTo(pavonis.lengthM * .71);
+  flight.stopNavigation();
+  const tangent = pilot.orbit.normal.clone().cross(radial);
+  flight.velocity.copy(velocity).addScaledVector(tangent, Math.sqrt(pilot.target.mu / pilot.orbit.radius));
+  flight.advance(3600);
+  mars.position.y += .0005;
+  frame();
+  view.select('aft', flight);
+  frame();
+  depth.dispose();
+  view.dispose();
+});
+
+it('discards a damped map pan when switching back to the ship', async () => {
+  const model = new Group();
+  vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue({ scene: model } as GLTF);
+  const mars = new Group();
+  const flight = new MarsFlight(J2000_JD, () => [
+    { name: 'Mars', centre: new Vector3(), mu: 4.28284e13, radius: 3389500 },
+  ]);
+  const camera = new PerspectiveCamera(58, 1.42, .08e-9, 20_000);
+  const controls = new OrbitControls(camera);
+  controls.enableDamping = true;
+  const view = await loadFlightView(camera, controls);
+  view.update(flight, mars);
+  view.select('map', flight);
+  const canvas = Object.assign(new EventTarget(), { clientHeight: 800 }) as HTMLElement;
+  controls.domElement = canvas;
+  controls.listenToKeyEvents(canvas);
+  canvas.dispatchEvent(Object.assign(new Event('keydown'), { code: 'ArrowLeft' }));
+  controls.stopListenToKeyEvents();
+  expect(controls.target.distanceTo(mars.position) * AU_M).toBeGreaterThan(1000);
+  view.select('ship', flight);
+  view.update(flight, mars);
+  controls.update();
+  expect(controls.enableDamping).toBe(true);
+  expect(controls.target.distanceTo(model.parent!.getWorldPosition(new Vector3())) * AU_M).toBeLessThan(.001);
+  view.dispose();
+});
 
 it('shows radial displacement on a stable map scale while Mars moves around the Sun', async () => {
   vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue({ scene: new Group() } as GLTF);
@@ -45,9 +237,9 @@ it('shows radial displacement on a stable map scale while Mars moves around the 
   const atTurn = frame();
   flight.position.multiplyScalar(.9);
   expect(frame()).toBeCloseTo(atTurn * .9, 6);
-  const symbol = view.root.getObjectByName('Arsia position')!;
+  const symbol = view.root.getObjectByName('Hyperion position')!;
   expect(symbol.position.distanceTo(flight.position.clone().divideScalar(AU_M)) * AU_M).toBeLessThan(.001);
-  const arrow = view.root.getObjectByName('Arsia velocity')!;
+  const arrow = view.root.getObjectByName('Hyperion velocity')!;
   expect(arrow.visible).toBe(true);
   expect(new Vector3(0, 1, 0).applyQuaternion(arrow.quaternion).x).toBeCloseTo(-1);
   view.select('ship', flight);
@@ -154,7 +346,7 @@ it('keeps the same true-scale Kite and camera through separation, closure and ca
   frame();
   expect(kite.visible).toBe(false);
   expect(view.root.children.filter(object => object instanceof Line && object.visible)).toHaveLength(2);
-  // Kite still orbits Mars when Arsia arrives at Earth. Fit the destination
+  // Kite still orbits Mars when Hyperion arrives at Earth. Fit the destination
   // and use only the Kite samples recorded in its new frame of reference.
   flight.startNavigation('Earth');
   const { orbit, target, kiteTrail } = flight.pilot!;
@@ -199,8 +391,8 @@ it('follows the moving target and its equatorial orbit through approach, capture
   const worldTarget = () => mars.position.clone().addScaledVector(target.centre, 1 / AU_M);
   expect(controls.target.distanceTo(worldTarget()) * AU_M).toBeLessThan(.001);
   const ring = view.root.getObjectByName('Target orbit') as Line;
-  const arrow = view.root.getObjectByName('Arsia velocity')!;
-  const trail = view.root.getObjectByName('Arsia trail') as Line;
+  const arrow = view.root.getObjectByName('Hyperion velocity')!;
+  const trail = view.root.getObjectByName('Hyperion trail') as Line;
   expect(ring.visible).toBe(true);
   expect(ring.getWorldPosition(new Vector3()).distanceTo(worldTarget()) * AU_M).toBeLessThan(.001);
   expect(new Vector3(0, 0, 1).applyQuaternion(ring.quaternion).distanceTo(orbit.normal)).toBeLessThan(1e-8);

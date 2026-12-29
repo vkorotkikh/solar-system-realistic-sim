@@ -8,16 +8,6 @@ photographs, maps, fonts or downloaded textures.
 
 ## Important distribution limits
 
-- No Solar System Scope / INOVE texture is distributed in the current tree.
-  Earlier revisions credited that pack
-  ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) for the 2K planet
-  textures. The planet day maps were among the unused photographic files
-  removed on 2026-10-31; they remain only in Git history (see the
-  [distribution policy](docs/distribution-policy.md)). Restoring one requires
-  credit to the provider, a statement of modifications and a new rights review.
-  The provider describes enhanced colors and fictional terrain in unmapped
-  areas, so those maps are illustrative, not measured surface fidelity.
-  [Source and terms](https://ssi.solarsystemscope.com/textures/).
 - SILSO sunspot data, World Data Center SILSO, Royal Observatory of Belgium,
   Brussels, use [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/).
   Preserve attribution and identify processing. Commercial use requires a
@@ -37,15 +27,57 @@ photographs, maps, fonts or downloaded textures.
 
 ## Bundled moon maps
 
-The eight retained USGS-hosted moon maps have individual
-URLs, credits, byte counts, and SHA-256 records in
+The USGS-hosted moon maps have individual URLs, credits, byte counts and
+SHA-256 records in
 `public/textures/moons/moon_texture_attribution.json`. Their source catalog is
 `src/frontend/features/planetary/moonTextureCatalog.ts`. Preserve those records
-with redistributed assets. The Phobos source additionally requests citation of
-its author, Phil Stooke; see the
-[USGS product record](https://astrogeology.usgs.gov/search/map/phobos_viking_global_mosaic_5m).
-Existing "Public domain" catalog labels for other maps are source metadata,
-not a newly completed legal review of every asset.
+with redistributed assets. The U.S. Geological Survey publishes the mosaics
+through its Astrogeology Science Center. Please retain these additional credits.
+
+- [Phobos](https://astrogeology.usgs.gov/search/map/phobos_viking_global_mosaic_5m)
+  mosaic by Phil Stooke.
+- [Io](https://astrogeology.usgs.gov/search/map/io_galileo_ssi_global_color_merge_mosaic_1km)
+  by USGS Astrogeology Science Center, using NASA Planetary Data System images.
+- [Iapetus](https://astrogeology.usgs.gov/search/map/iapetus_cassini_voyager_global_mosaic_803m)
+  by the Space Science Institute, Cassini Team and Jet Propulsion Laboratory.
+- [Triton](https://astrogeology.usgs.gov/search/map/triton_voyager_2_global_color_mosaic_600m)
+  by the Lunar and Planetary Institute, Dr. Paul Schenk and NASA/JPL.
+
+The public-domain labels refer to individual products. See the
+[USGS credit policy](https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits)
+and the source register for outstanding reviews.
+
+The Mimas texture is figure 1 of
+[Mimas Global Map, June 2017](https://science.nasa.gov/photojournal/mimas-global-map-june-2017/)
+(PIA17214), credited to NASA/JPL-Caltech/Space Science Institute. The JPEG is
+unchanged. See the [JPL image-use policy](https://www.jpl.nasa.gov/jpl-image-use-policy/)
+and [moon map capture instructions](docs/data/extra-moon-maps.md).
+
+## Outer planets, Pluto and their moons
+
+The [giant planet maps](docs/data/giant-maps.md) are static illustrations.
+The simulator applies lighting to the original JPEGs.
+
+- Jupiter uses the visible cloud map from NASA's Goddard Space Flight Center,
+  [Jupiter Magnetic Tour](https://science.nasa.gov/svs/jupiter-magnetic-tour/)
+  (Scientific Visualization Studio, ID 13007).
+- Saturn, Uranus and Neptune use the 2K maps by
+  [Solar System Scope / INOVE](https://www.solarsystemscope.com/textures/)
+  under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+  The files were renamed without changing the images. The provider enhances
+  colours and fills gaps in observations. The project's code restrictions do
+  not apply to these maps.
+
+NASA Visualization Technology Applications and Development (VTAD) supplied
+the [Pluto](https://science.nasa.gov/resource/pluto-3d-model/),
+[Charon](https://science.nasa.gov/resource/charon-3d-model/), Titan, Miranda,
+Ariel, Umbriel, Titania and Oberon models. `node scripts/build-vtad-maps.mjs`
+extracts their colour textures unchanged. Detail varies with coverage and
+some regions have smooth fill. Titan shows atmospheric haze. The
+[source register](docs/data/distribution-sources.json) links each model.
+Use these maps in accordance with the
+[NASA media guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/).
+None of these providers endorses this project.
 
 ## Bundled surface maps
 

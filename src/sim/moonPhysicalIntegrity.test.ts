@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import * as ts from 'typescript';
+import { AU_KM, DAY_SECONDS, J2000_JD } from '../constants';
+import { SolarSystemModel } from './solarSystemModel';
 import rawMoons from '../data/moons.json';
 import { createSolarSystemCatalog } from './catalog';
 
@@ -63,6 +65,24 @@ describe('active moon identity and physical radius integrity', () => {
     );
     expect(dom.bodyInfoRadius.textContent).toBe('Unknown');
     expect(result).toBeGreaterThan(0);
-    expect(Number.isFinite(result)).toBe(true);
+    expect(result * AU_KM).toBeCloseTo(body.displayRadiusEstimateKm!, 8);
+  });
+
+  it('keeps small Saturn moons moving in real time without the inflated map radius', () => {
+    const catalog = createSolarSystemCatalog();
+    const model = new SolarSystemModel(catalog);
+    const moons = catalog.bodies.filter(b => b.parentId === 'saturn' && b.radiusKm === null);
+    model.update(J2000_JD);
+    const moving = moons.filter(b => model.getState(b.id)?.available);
+    expect(moving.length).toBeGreaterThan(240);
+    const start = moving.map(b => model.getState(b.id)!.relativePosition.clone());
+    model.update(J2000_JD + 1306 / DAY_SECONDS);
+    moving.forEach((moon, i) => {
+      expect(moon.estimatedRadiusAu! * AU_KM).toBeCloseTo(moon.displayRadiusEstimateKm!, 8);
+      expect(moon.estimatedRadiusAu!).toBeLessThan(moon.displayRadiusAu);
+      const state = model.getState(moon.id)!;
+      expect(state.available).toBe(true);
+      expect(state.relativePosition.distanceTo(start[i]) * AU_KM).toBeGreaterThan(0);
+    });
   });
 });

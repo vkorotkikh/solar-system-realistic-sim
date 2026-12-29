@@ -1,4 +1,4 @@
-"""Arsia's spherical main reactor and its mounts aft of the hangar."""
+"""Hyperion's spherical main reactor and its mounts aft of the hangar."""
 
 import math
 

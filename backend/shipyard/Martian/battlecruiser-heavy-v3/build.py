@@ -22,7 +22,7 @@ def build():
     (HERE / "flight.json").write_text(json.dumps(arsia.flight_spec(), indent=2, allow_nan=False) + "\n")
     draw(HERE / "plans", arsia)
     data = viewer.ship_data(arsia)
-    data.update(dims, pitch=arsia.PITCH, g0=arsia.G0, ve=arsia.EXHAUST_SPEED)
+    data.update(dims, pitch=arsia.PITCH, g0=arsia.G0, impulsePerKg=arsia.IMPULSE_PER_KG)
     solids.write_obj(
         HERE / "models/battlecruiser-heavy-v3.obj",
         {f"{p.key}-{i + 1}": m for p in parts for i, m in enumerate(placed(p))},

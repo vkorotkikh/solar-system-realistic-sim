@@ -7,6 +7,7 @@ import { applyMetricDisplayOffsets } from '../src/frontend/features/superluminal
 import * as ts from 'typescript';
 import { test, expect, vi } from 'vitest';
 import * as THREE from 'three';
+import { moonRadiusAu } from '../src/frontend/features/planetary/moonScale.ts';
 import { createSolarSystemCatalog } from '../src/sim/catalog.ts';
 import { createBodyIdResolver } from '../src/frontend/app/stateStore.ts';
 import { SolarSystemModel } from '../src/sim/solarSystemModel.ts';
@@ -96,6 +97,7 @@ function withScene({showMoons = true} = {}, inspect) {
   };
   const geometryCache = Object.fromEntries(['sun', 'planet', 'moon'].map(key => [key, ownDisposable(new THREE.SphereGeometry(1, 8, 6))]));
   const bindings = {
+    moonRadiusAu, bodyById: new Map(catalog.bodies.map(b => [b.id, b])),
     ...THREE, PlanetQuadtree, EarthQuadtree, earthFeatures: { globe: true }, applyBodySpin, propagateKeplerOrbit, sampleOrbitLoop, updateSceneBodiesFromModel,
     ownDisposable, camera, geometryCache, catalog: runtimeCatalog, sceneCatalog: runtimeCatalog,
     isEarthMoonBody: createBodyIdResolver(catalog).isEarthMoonBody,

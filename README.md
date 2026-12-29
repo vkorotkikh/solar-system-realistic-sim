@@ -9,7 +9,7 @@ define platform support, asteroid sampling, timing, decorative motion and
 backend configuration.
 
 - **Sun + 8 planets + Pluto** with axial tilt, spin, and search/focus controls for every rendered body
-- **423 moons** from the NASA/JPL satellite mean-elements table, behind a Moons switch that is on by default. All 423 use fitted JPL Horizons models for 2000–2050, preloaded at startup; outside those years the status bar says the moons are approximate. At enlarged scale each moon keeps its true altitude above its enlarged planet
+- **423 moons** from the NASA/JPL satellite mean-elements table, behind a Moons switch that is on by default. All 423 use fitted JPL Horizons models for 2000–2050, preloaded at startup; outside those years the status bar says the moons are approximate. Enlarged view preserves moon-to-planet size ratios outside the Earth system and compresses distant orbits. Realistic scale preserves the physical distances
 - **Synthetic Sun visualization** with physically inspired surface, corona, flare, magnetic-field and solar-wind layers; these are models, not a calibrated observation reconstruction
 - **SMBH/AGN experiments** with transient timelines and exotic hypothesis-model displays
 - **Resolution** in the controls panel switches the scene between Standard and Enhanced without resetting the camera. Enhanced doubles each drawing dimension where supported. The readout shows the actual pixel dimensions and indicates when the display or graphics limits restrict the increase. The browser remembers your choice. An explicit `renderScale` URL parameter or `VITE_RENDER_SCALE` setting takes priority on startup.
@@ -483,14 +483,76 @@ records the runtime owners.
 Pause/resume, reverse/forward time, adjustable warp speed, and jump to present date.
 The header shows the configured rate, such as "Simulation · +4.0 d/s", or "Paused".
 
-### Fly Arsia
+### Fly the Martian fleet
 
-Start `npm run dev:full` and open [Arsia in Mars orbit](http://127.0.0.1:5173/?flight=arsia)
-or choose **Solar System → Spacecraft flight → Fly Arsia**. The 563 m ship
-starts coasting 1,000 km above Mars at about 3.124 km/s. Live flight also works
+Start `npm run dev:full` and open the [Martian fleet](http://127.0.0.1:5173/?flight=fleet)
+or expand **Solar System → Spacecraft flight**. Search by ship name, class or
+length. Choose a launch card or press **↓** and **Enter**. Flight also works
 with the frontend alone.
 
-**Try the railguns.** Open **Railgun practice range** from flight or select
+| Ship | Length | Dry mass | Command limit | Configuration |
+| --- | ---: | ---: | ---: | --- |
+| [Fly Hyperion](http://127.0.0.1:5173/?flight=hyperion) | 563 m | 270,000 t | 15 g | Heavy V3 with boarding, Kite hangar and railgun practice range |
+| [Fly Pavonis](http://127.0.0.1:5173/?flight=pavonis) | 455 m | 142,519 t | 12 g | Battlecruiser with two fixed rails recessed into the bow |
+| [Fly Acheron](http://127.0.0.1:5173/?flight=acheron) | 455 m | 171,023 t | 10 g | Battlecruiser with three twin light railgun turrets and four forward missile tubes in the split bow |
+| [Fly Scirocco](http://127.0.0.1:5173/?flight=scirocco) | 265 m | 88,000 t | 8 g | Assault ship with 430 crew, 120 Marines including 12 in Force Recon, three Chariots and twelve breaching pods |
+| [Fly Kite](http://127.0.0.1:5173/?flight=kite) | 65 m | 2,299.4 t | 10 g | Six-person corvette, also carried aboard Hyperion |
+
+Pavonis and Acheron share four drives and [swept wings](backend/shipyard/Martian/battlecruiser-precursor/views/wing-plan.jpg) spanning 140 m.
+Each wing carries four forward-facing launchers and six rotary point-defense cannons, three on each face.
+
+Each ship starts coasting 1,000 km above Mars at about 3.124 km/s.
+**Switch ship** opens the selector during flight. Choosing another ship starts
+a fresh orbit. **Reset orbit** keeps your current ship. **End flight** returns
+to the full fleet.
+
+The fleet uses **CO₂ collected from the Martian atmosphere** as propellant.
+Hyperion’s four tanks hold about 162,169 t in total. Pavonis and Acheron
+each carry about 85,600 t. Scirocco carries about 31,972 t and Kite carries 200 t.
+Select **Refill** next to **CO₂ propellant** to top up the tanks during flight
+without resetting the orbit. When the tanks run dry, **Refill CO₂** also appears
+in the bottom flight bar. The ship keeps coasting until you command a burn or
+resume autopilot. The fusion reactors use deuterium extracted from water. The
+simulation omits reactor fuel consumption.
+
+**Inspect the ships.** Choose a ship under **3D cutaways** in the fleet list,
+or use **3D explorer** and **Cutaway** during flight. Each opens a new tab.
+In the [Pavonis](backend/shipyard/Martian/battlecruiser-precursor/index.html#section)
+or [Acheron](backend/shipyard/Martian/battlecruiser-precursor/index.html#acheron/section)
+cutaway, move the **Longitudinal** slice across the hull or select **Crew decks**
+to see a furnished **Transverse** section. The [precursor shipyard](backend/shipyard/Martian/battlecruiser-precursor/README.md)
+includes an offline viewer and a same-scale comparison with Hyperion.
+
+The [Scirocco shipyard](backend/shipyard/Martian/assault-carrier/README.md)
+includes a [gallery](backend/shipyard/Martian/assault-carrier/gallery.html),
+a [flight physics calculator](backend/shipyard/Martian/assault-carrier/flight-physics.html)
+and 17 exterior views. Inspect the [starboard railgun](backend/shipyard/Martian/assault-carrier/index.html#railgun)
+or use the [centerline cutaway](backend/shipyard/Martian/assault-carrier/index.html#section)
+to find the dorsal truss, command capsule and Marine quarters. Select **Dropships → Separate dropships**
+to expose the collars. The [four-view drawing](backend/shipyard/Martian/assault-carrier/views/skiff-turnaround.jpg)
+shows the 22 × 17.6 m Chariot with its lift jets exposed and shielded.
+The [Marine cabin plan](backend/shipyard/Martian/assault-carrier/views/skiff-marine-cabin.jpg)
+shows the wider aisle behind the 3.50 m airlock. The [side overlay](backend/shipyard/Martian/assault-carrier/views/skiff-overlay.jpg)
+shows where the cabin and 4.80 m extended ramp fit within the hull profile.
+Compare the [airframe](backend/shipyard/Martian/assault-carrier/index.html#airframe),
+[cutaway](backend/shipyard/Martian/assault-carrier/index.html#boat),
+[cabin](backend/shipyard/Martian/assault-carrier/index.html#cabin)
+and [landing scene](backend/shipyard/Martian/assault-carrier/index.html#landing).
+The [top view](backend/shipyard/Martian/assault-carrier/index.html#skiff-plan)
+shows the closed hatch. Choose **Deploy PDC** to raise the Chariot’s six-barrel head
+or [inspect the lift up close](backend/shipyard/Martian/assault-carrier/index.html#skiff-mount).
+
+Try the [Goliath Mk II](backend/shipyard/Martian/assault-carrier/README.md#wearing-the-goliath-mk-ii)
+at the [D13 rack](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=13&station=goliath).
+Press **E** to equip the suit, **V** to switch cameras and **B** to toggle magnetic boots.
+Watch the [cinematic](backend/shipyard/Martian/assault-carrier/goliath.html)
+or compare the [four views](backend/shipyard/Martian/assault-carrier/views/goliath-turnaround.jpg).
+
+In [Kite](backend/shipyard/Martian/battlecruiser-heavy-v3/index.html#kite),
+toggle **Show hull** to see the interior. These are fictional flight models.
+Kite's estimated tank load and crew are included in its 2,500 t launch mass.
+
+**Try the railguns.** Open **Railgun practice range** while flying Hyperion or select
 **Range** in the [offline shipyard](backend/shipyard/Martian/battlecruiser-heavy-v3/index.html).
 Select [**Rails**](backend/shipyard/Martian/battlecruiser-heavy-v3/range.html#rails) and press **Fire** to watch the two-second charge, launch and recoil.
 Choose **Show inner face** to inspect the opposite row of ribs. Select **Feed** for the reload cutaway.
@@ -501,17 +563,25 @@ The [range](backend/shipyard/Martian/battlecruiser-heavy-v3/range.html) runs its
 **Fly to a planet.** Select a destination on the flight display and press **Autopilot**.
 The ship turns, accelerates, flips to brake, then circularizes. The green ring on **Orbit map**
 shows the target orbit. Earth uses geostationary orbit and Mars uses areostationary orbit.
-**Take control**, a steering input, a thrust change or **X** returns control to you.
+Choose a cruise acceleration on the flight strip or use the slider for a custom value.
+Any positive setting keeps transfer guidance engaged. Changes update the flip point using
+closing speed, remaining turn time and available thrust. Braking may exceed the requested
+cruise setting if you reduce it late. **Take control**, steering, **Coast** or **X** overrides guidance.
 **Resume autopilot** recalculates from your current motion. The ship coasts after insertion.
 
 **Brake now.** Choose **Auto turn** to turn and brake relative to the selected body.
 It preserves a local orbit when possible. If you have already passed the planet,
 use **Autopilot** for the return and insertion. See the [braking calculations](backend/shipyard/Martian/battlecruiser-heavy-v3/flight-physics.html#autopilot).
 
+**Reverse thrust.** On Hyperion, **Shoulder brakes** takes manual control. Four shutters
+open over 1.2 simulated seconds, then the [braking engines](backend/shipyard/Martian/battlecruiser-heavy-v3/views/shoulder-brakes-positions.png)
+push toward the stern at up to 1 g. Press **X** to cut thrust. The burn continues through
+zero speed if left on. Autopilot uses a flip and the main drives for planned stops.
+
 **Manual flight**
 
-1. Keep **Prograde** selected and choose **0.38 g**. Watch speed, altitude and water flow.
-2. Choose [**Orbit map**](http://127.0.0.1:5173/?flight=arsia&view=map) to see the orange track relative to Mars. The cyan arrow shows the direction of travel. **Follow ship** returns to the hull.
+1. Keep **Prograde** selected and choose **0.38 g**. Watch speed, altitude and CO₂ flow.
+2. Choose [**Orbit map**](http://127.0.0.1:5173/?flight=hyperion&view=map) to see the orange track relative to Mars. The cyan arrow shows the direction of travel. **Follow ship** returns to the hull.
 3. Select **Coast**, choose **Retrograde** and wait for **Turn remaining** to reach zero before burning to slow down. Thrust follows the bow even during a turn.
 4. For manual aim, focus the 3D scene and use **WASD** for pitch and yaw and **Q/E** for roll in 5° steps. **X** cuts thrust. The panel has the same controls for touch.
 5. Open **Orbit & solar motion** for escape speed, coast periapsis, and both heliocentric speeds. **Engineering telemetry** shows the requested force, sustained acceleration limit, mass, power and cooling.
@@ -523,7 +593,14 @@ worked return burn](backend/shipyard/Martian/battlecruiser-heavy-v3/flight-physi
 cover the moving reference frame, orbital capture and the difference between
 requested acceleration and delivered thrust. The standalone HTML guide includes
 a burn calculator and the reactor and nozzle cooling curves. With full tanks
-Arsia can hold 15 g for 24 simulation hours under the fictional drive assumptions.
+Hyperion can hold 15 g for 24 simulation hours under the fictional drive assumptions.
+
+The fleet uses a fictional **10× propellant economy**. For a given impulse,
+the main drives, Hyperion’s shoulder brakes and the reaction control system
+(RCS) use one tenth of the CO₂ implied by the 32,000 km/s jet speed. The
+shipyard, burn calculator and Hyperion mission planner use the same rule.
+Power and cooling calculations still use the jet speed. At departure,
+Hyperion’s main drives use about 5.06 kg/s at 0.38 g.
 
 Flight uses true scale and the simulator clock, initially at 60×. Hidden tabs
 skip elapsed time. A long foreground stall contributes at most one real
@@ -533,36 +610,74 @@ date. **End flight** restores the previous speed and scale. **Jump to now** chan
 solar date and recalculates the surrounding gravity field. Each craft keeps
 its position and velocity relative to Mars, or to the destination during local
 approach and orbit. The local track and flight clock stay intact. Skipped dates consume
-no water and add no motion. The [shipyard notes](backend/shipyard/Martian/battlecruiser-heavy-v3/README.md#simulator-flight)
+no propellant and add no motion. The [shipyard notes](backend/shipyard/Martian/battlecruiser-heavy-v3/README.md#simulator-flight)
 describe the fictional drive and physics assumptions.
 
 #### Launch the corvette
 
-Select **Rear hangar** in the flight strip or [start at the bay doors](http://127.0.0.1:5173/?flight=arsia&view=bay).
+Select **Rear hangar** in the flight strip or [start at the bay doors](http://127.0.0.1:5173/?flight=hyperion&view=bay).
 Coast and finish any turn, then select **Recover air → Open doors → Turn Kite**.
 The bridge and clamps withdraw. Kite pitches 90° in the bay under its own jets.
 Choose **Retrieve Kite** to turn back and dock or **Launch Kite** to fly out nose-first.
 Launching is one-way for this flight. Wait for stern clearance before closing the doors.
 
 Use **Follow Kite** to track its independent coast or **Rear hangar** to return to
-Arsia, **Close doors** and **Refill bay**. **Follow ship** restores the normal
-clock speed. **Orbit map** shows both tracks. Steering and thrust control Arsia.
+Hyperion, **Close doors** and **Refill bay**. **Follow ship** restores the normal
+clock speed. **Orbit map** shows both tracks. Steering and thrust control Hyperion.
 **Reset orbit** starts over with Kite docked.
+
+#### Launch a Scirocco dropship
+
+Open [Scirocco’s ventral bays](http://127.0.0.1:5173/?flight=scirocco&view=dropships)
+or press **Dropships** in flight. Disengage autopilot, cut thrust and finish the turn.
+Choose a bay and launch. **Follow dropship** tracks that boat. **View bays** returns
+to the cradles. Each uncrewed test launch takes 300 t off the carrier and changes its balance.
+A mechanical ejector pushes the boat along 12 m of guide in four seconds. The boat
+then coasts at 6 m/s relative to a steady carrier. Steering, thrust and the next launch
+normally unlock once the boat is clear, at least 11 simulation seconds after the push starts.
+Its roof cannon then deploys automatically. Surface impact ends the launch sequence early.
+**Reset orbit** restores the original three boats.
 
 #### Board the ship
 
-Select **Board Arsia** during flight. These local links start a new flight in the indicated view.
+Use **Board Scirocco** or [enter the armored bridge on D09](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=9).
+Choose a floor from the [deck stack](http://127.0.0.1:5173/?flight=scirocco&aboard=stack&deck=11),
+then **Deck plan** or **Walk**. The bridge displays the current acceleration,
+propellant and docked boats. Try **Burn 0.38 g** to settle on the deck and **Cut thrust** to drift.
+
+Scirocco starts with **550 people aboard** and a loaded mass of **120,027.424 t**.
+The [TV specification card](https://www.projectrho.com/public_html/rocket/images/spacewarship/expanseScirocco.jpg)
+lists 430 crew and 120 Marines. The [shipyard notes](backend/shipyard/Martian/assault-carrier/README.md#who-is-aboard)
+explain why the simulator assigns 12 of those Marines to Force Recon and how the roleplaying game counts them.
+Try these stops on the 20-deck lift.
+
+| View | What to look for |
+| --- | --- |
+| [D01 · Avionics](http://127.0.0.1:5173/?flight=scirocco&aboard=deck&deck=1) | Inspect the uncrewed racks and receivers that serve the bow sensors. |
+| [D02 · Briefing](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=2) | Look for the tactical displays in both briefing rooms and the paired simulators. |
+| [D05 · Recreation](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=5) | Look for a cinema, table tennis, chess and private video booths. |
+| [D08 · Life support](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=8&station=air) | Inspect ten pleated prefilters in each of the two air treatment lines. |
+| [D09 · Bridge / CIC](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=9&station=watch) | Look down from the raised watch over operations, then visit the [port helm](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=9&station=helm) and [Marine prep area](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=9&station=prep). |
+| [D10 · Training](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=10) | Find the slatted belts and side anchors on the treadmills, then the flywheel presses and padded courts. |
+| [D11 · Marine quarters](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=11&station=bunks) | Each four-person cabin has restrained bunks for sleep and hard burns. Squad tables and lockers line the common areas. |
+| [D13 · Force Recon](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=13) | Walk between two banks of six Goliath maintenance racks. Twelve regular Marines and 12 Recon Marines share the deck, leaving 24 spare berths. |
+| [D20 · Engineering](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=20) | Choose one of six consoles and **Strap in**. Watch the [main display](backend/shipyard/Martian/assault-carrier/views/readouts.jpg) during a burn, then **Release** and take the [catwalk](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=20&station=catwalk) to the pumps. |
+
+Select **Board Hyperion · Decks & hangar** during flight. In **Deck stack**, select a floor, then choose **Deck plan** to see its layout or **Walk** to enter it. The links below start a new flight in the indicated view.
 
 | View | What to try |
 | --- | --- |
-| [Deck stack](http://127.0.0.1:5173/?flight=arsia&aboard=stack) | Click a numbered floor or use the selector. Deck 01 is toward the bow. |
-| [Command deck](http://127.0.0.1:5173/?flight=arsia&aboard=deck&deck=16) | Orbit the plan or enter any of its eight sectors. |
-| [EVA suit lockers](http://127.0.0.1:5173/?flight=arsia&aboard=walk&deck=32) | Drag to look and use WASD to move. Try drifting, then burn at 0.38 g to feel down toward the engines. Space jumps or pulls up. C pulls down. Walk uses real time. |
-| [Rear hangar](http://127.0.0.1:5173/?flight=arsia&aboard=hangar) | Inspect all 12 service levels or operate the doors, clamps and launch from inside. |
-| [Catwalk](http://127.0.0.1:5173/?flight=arsia&aboard=catwalk) | Look across the level boarding bridge from gallery 08 to Kite’s airlock on Deck 03. |
-| [Kite](http://127.0.0.1:5173/?flight=arsia&aboard=kite) | Explore the [65 m corvette](backend/shipyard/Martian/battlecruiser-heavy-v3/views/kite.png). Select one of ten decks to preview the central lift there or switch to the intact hull. |
+| [Deck stack](http://127.0.0.1:5173/?flight=hyperion&aboard=stack) | Zoom in on Decks 14–16. The stepped cutaway exposes all three levels of the [armored command hall](backend/shipyard/Martian/battlecruiser-heavy-v3/README.md#command-hall). |
+| [Intelligence gallery](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=14) | Follow the bridge to the balcony and turn left to look down into the hall. |
+| [Gunnery and GNC](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=15) | Turn right at the first crossing for Gunnery or the second for guidance, navigation and control. The two hatch buttons take you directly to the doors. |
+| [Command deck](http://127.0.0.1:5173/?flight=hyperion&aboard=deck&deck=16) | Enter sector A, walk through the combat information center (CIC) and take either side catwalk back from the rear hatch. |
+| [Medical and triage](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=17) | Explore triage in sector A on the first octagonal deck below the hall. |
+| [EVA suit lockers](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=32) | Drag to look and use WASD to move. Try drifting, then burn at 0.38 g to feel down toward the engines. Space jumps or pulls up. C pulls down. Walk uses real time. |
+| [Rear hangar](http://127.0.0.1:5173/?flight=hyperion&aboard=hangar) | Inspect all 12 service levels or operate the doors, clamps and launch from inside. |
+| [Catwalk](http://127.0.0.1:5173/?flight=hyperion&aboard=catwalk) | Look across the level boarding bridge from gallery 08 to Kite’s airlock on Deck 03. |
+| [Kite](http://127.0.0.1:5173/?flight=hyperion&aboard=kite) | Explore the [65 m corvette](backend/shipyard/Martian/battlecruiser-heavy-v3/views/kite.png). Select one of ten decks to preview the central lift there or switch to the intact hull. |
 
-**Return to flight** or **Esc** restores the outside view of the same ship. Time, position, water, heat and hangar state carry through.
+**Return to flight** or **Esc** restores the outside view of the same ship. Time, position, remaining CO₂, heat and hangar state carry through.
 
 ### Display options
 
@@ -570,7 +685,8 @@ Select **Board Arsia** during flight. These local links start a new flight in th
 - Solar magnetic-field visualization
 - Visual versus realistic body scale
 - Camera focus, orbit, zoom and reset controls
-- **Moons** (on by default): all 423 moons and their orbits
+- **Moons** shows all 423 moons by default. With **Show orbits** on, the major moons and focused moon have visible paths. Turn on **Minor moon orbits** for every available path in the map. While following a ship, only major moon orbits are drawn.
+- Both belt density overlays fade on close approach. Individual objects and their visibility switches remain independent.
 - **Asteroid belt** (on by default): the asteroids and a band shaded by their orbit-averaged density
 - **Kuiper belt** (on by default): a modelled population, apart from eight named objects
 - **Earth satellites** (off by default): downloads current orbits from CelesTrak when switched on: the stations, a geostationary sample, the 100 brightest, and the navigation, weather, science and geodetic groups
@@ -586,14 +702,17 @@ its sunlit side. They set a camera height; they do not simulate a spacecraft's o
 
 Search and focus the bodies rendered by the page, including all 423 moons while the Moons switch is on. A catalog entry or retained manifest does not by itself make an object rendered or navigable.
 
+Choose **Explorer → Follow** for a moving moon. New outer-world selections start on the illuminated side. Drag to orbit and use the wheel or pinch to zoom. **Focus** holds a location as time advances. Pause for still inspection.
+
 ### Planet visuals
 
 - **Earth**: NASA Blue Marble: Next Generation colour (August 2004, 8192 px), relief shading from NOAA ETOPO 2022, sun glint on water from a Natural Earth mask and NASA's cloud map on a thin shell (cleared over polar ice poleward of 60°, where NASA's composite reads ice as cloud), all preloaded at startup; the default WGS84 ellipsoid uses adaptive patches in the Solar System scene. Append `?earthModel=legacy` to compare the original globe
 - **Earth's Moon**: quadtree terrain from NASA's CGI Moon Kit (LROC colour and LOLA elevation), preloaded at startup and uploaded to the GPU on arrival
 - **Mars**: a NASA/USGS colour map, preloaded the same way; its terrain stays procedural, because no elevation map ships
-- **Named moons**: eight USGS-hosted maps, with generated maps for the rest
+- **Outer worlds** use [cloud maps](docs/data/giant-maps.md) on oblate planets. Saturn and Uranus have equatorial rings. The profile colours, fine structure and Uranus cloud enhancements are illustrative. Pluto uses a NASA VTAD map.
+- **Moons** use [nineteen bundled maps](docs/data/extra-moon-maps.md) in addition to Earth’s Moon. Missing maps use generated colour and relief. The Uranian moons have simulated northern fill where the source is blank. Pluto and Charon have uneven coverage.
 - **Earth satellites**: current CelesTrak orbits when switched on, drawn as dots coloured by orbit until a spacecraft's 3D model would cover a few pixels. Each download is kept in the browser for two hours, because CelesTrak allows one download per update; a reload inside that time reuses it. If the download fails or is incomplete, three built-in sample orbits (or the part that arrived) are drawn and the status bar says so
-- **Other planets and Pluto**: colored sphere materials
+- **Mercury and Venus** use coloured spheres.
 - Axial tilt and spin use the rendered bodies' orientation metadata
 
 [Install the detailed Earth pack](docs/earth-terrain-setup.md) to load measured terrain, higher resolution imagery, inland water and ice automatically in Solar System. The first frame uses the bundled global maps. The display controls report loading progress and offer a retry if loading fails. Use `?earthTerrain=off` to skip all pack requests.
@@ -714,9 +833,10 @@ The generated population and binary assumptions are visualization models, not a 
 
 The backend provides direct-transfer and multi-leg gravity-assist planning, including `POST /trajectory/lambert` and `POST /trajectory/porkchop`. The page's Mission planner panel calls these, falling back to the local patched-conic planner for route planning when the backend is unreachable. Porkchop best searches 220 days of departures and flight times from 70 days up to 1.6 Hohmann flight times (900 days at least, 3,720 at most, and no arrival after 2050). It prints the window it searched and says when the best point lies on the longest flight time. The plotted arcs illustrate the computed departure and arrival positions.
 
-**Mission vehicle** selects the backend's default stages, Starship or Arsia for
+**Mission vehicle** selects the backend's default stages, Starship or Hyperion for
 **Mission plan**. Planning estimates an impulsive burn budget from full tanks.
-It leaves live flight and its current water supply unchanged.
+Hyperion uses the same 10× propellant economy as in flight. The plan leaves
+the ship’s current propellant supply unchanged.
 
 ### Mission planner API
 
@@ -832,7 +952,7 @@ all held-out, endpoint and independent-vector gates remain required. See the
 [current rebuild contract](docs/moon-catalog-integrity.md) for publication and
 historical migration scope.
 
-Ingest the eight reviewed USGS-hosted moon maps (Deimos uses generated appearance):
+Ingest the eleven USGS-hosted moon maps. The [map notes](docs/data/extra-moon-maps.md) cover NASA models and other sources.
 
 ```bash
 npm run ingest:moon-textures
@@ -910,11 +1030,11 @@ Provenance does not itself establish redistribution permission; see `NOTICE.md`.
 | Material | Source and current scope |
 |---|---|
 | Moon elements and physical radii | NASA/JPL SSD; source pins and qualified optional fitted models |
-| Eight curated moon maps | USGS-hosted products; public attribution manifest; drawn on their named moons |
+| Nineteen moon maps | Eleven USGS-hosted products, seven NASA VTAD maps and a Cassini map of Mimas |
 | Moon and Mars surface maps | NASA SVS CGI Moon Kit (colour, elevation); Mars colour map whose exact USGS product is unconfirmed |
 | Asteroid catalog | Pinned JPL SBDB source, ACBF v2 bundle and SHA-256 metadata |
 | Earth surface maps | NASA Blue Marble: Next Generation colour and clouds, NOAA ETOPO 2022 relief, Natural Earth water mask; built by `scripts/build_earth_surface_maps.py` from SHA-256-pinned downloads |
-| Planet appearance | Procedural maps elsewhere and Mars quadtree terrain; former unused photographic files retired |
+| Outer planet appearance | NASA Goddard Jupiter, Solar System Scope Saturn, Uranus and Neptune, NASA VTAD Pluto |
 | Catalog stars and Gaia enrichment | Retained offline/dormant modules; no default catalog-star rendering |
 | Earth clouds / satellite elements | Fixed NASA Blue Marble cloud map; the retained live GIBS pipeline is not activated; CelesTrak fetched when the satellites switch is on |
 | Satellite forces and models | EGM96 coefficients to degree 4 (NASA/NIMA); NRLMSISE-00 atmosphere ported from the public C translation; spacecraft built in code from published dimensions, no third-party 3D assets |

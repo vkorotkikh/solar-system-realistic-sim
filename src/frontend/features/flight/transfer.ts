@@ -1,4 +1,6 @@
 import { Vector3 } from 'three';
+import { slewSeconds } from './autoTurn';
+import { captureSpeed } from './capture';
 import type { Command, GuidanceInput } from './guidance';
 import { approachRadius } from './orbitTarget';
 
@@ -19,7 +21,8 @@ function cruise(input: GuidanceInput, distance: number, closing: number) {
 // projected miss distance changes at (time to closest pass) × (acceleration
 // along the miss vector). Re-evaluate this constraint as the ship turns.
 function clearPath(input: GuidanceInput, acceleration: Vector3, emergency: boolean) {
-  const { target, cruiseAccel } = input;
+  const { target } = input;
+  const cruiseAccel = Math.min(input.cruiseAccel, input.maxAccel);
   for (const body of input.bodies) {
     const destination = body.name === target.name;
     if (destination && !emergency) continue;
@@ -59,15 +62,18 @@ function clearPath(input: GuidanceInput, acceleration: Vector3, emergency: boole
 }
 
 /** Replan in the destination's moving frame, including coast during the flip. */
-export function transfer(input: GuidanceInput): Command {
+export function transfer(input: GuidanceInput, committed = false): Command & { braking: boolean } {
   const { target, maxAccel, turnSeconds } = input;
   const bearing = target.centre.clone().sub(input.position);
   const range = Math.max(1, bearing.length());
   bearing.normalize();
   const relative = input.velocity.clone().sub(target.velocity);
   const closing = relative.dot(bearing);
-  const distance = range - approachRadius(input.orbit);
-  const fullStop = closing * (turnSeconds + closing / (2 * maxAccel));
+  const handoff = approachRadius(input.orbit);
+  const distance = range - handoff;
+  // A ship already braking needn't flip a second time.
+  const slew = slewSeconds(input, relative.clone().negate());
+  const fullStop = closing * (slew + closing / (2 * maxAccel));
   const emergency = closing > 0 && fullStop >= range - 1.5 * target.radius;
   let acceleration: Vector3;
   let braking = emergency || distance <= 0;
@@ -76,17 +82,22 @@ export function transfer(input: GuidanceInput): Command {
     // If a full-power stop may be too late, also divert around the planet.
     acceleration = relative.clone().setLength(-maxAccel);
   } else {
-    // Aim to stop just inside the handoff radius so that we enter capture
-    // at modest speed, already pointed retrograde. Budget the coast to turn.
     const nominal = cruise(input, distance, closing);
-    const toStop = distance + ARRIVAL_SPEED ** 2 / (2 * nominal);
-    braking = closing > 0 && closing * (turnSeconds + closing / (2 * nominal)) >= toStop;
+    // Leave steering and gravity headroom when cruise saturates the drive.
+    // Plan for a complete flip plus any turn back to prograde if the pilot
+    // increases cruise while we're already braking.
+    const brake = Math.min(nominal, .98 * maxAccel);
+    const coast = turnSeconds + slewSeconds(input, bearing);
+    const arrival = Math.min(ARRIVAL_SPEED, captureSpeed(handoff - input.orbit.radius, nominal));
+    const speedSqToLose = closing ** 2 - arrival ** 2;
+    braking = closing > arrival && (committed || closing * coast + speedSqToLose / (2 * brake) >= distance);
 
-    // Correct deviations from the nominal speed profile caused by gravity,
-    // detours or the actual time needed to rotate the hull.
-    const required = closing ** 2 / (2 * toStop);
-    const brake = Math.max(required / 2, 2 * required - nominal);
-    const radial = braking ? -brake : nominal;
+    // Recompute v² − v_arrival² = 2ad using the room actually left after
+    // the turn. A late reduction in cruise can still require harder braking.
+    // Close to handoff, ease up to the arrival speed instead of alternating
+    // full thrust and flips when most of the motion is transverse.
+    const limit = Math.max(arrival, distance / coast);
+    const radial = braking ? -speedSqToLose / (2 * distance) : Math.min(nominal, (limit - closing) / coast);
 
     // The bearing rotates at |lateral| / range. Compensate this change in
     // closing speed while damping transverse velocity faster than it grows.
@@ -102,5 +113,6 @@ export function transfer(input: GuidanceInput): Command {
   let phase = 'Accelerating';
   if (braking) phase = input.bow.dot(direction) < .99 ? 'Flip to brake' : 'Braking';
   const warning = emergency ? 'Impact risk during turn and braking' : undefined;
-  return { direction, acceleration: Math.min(maxAccel, magnitude), phase: diversion ?? phase, warning };
+  return { direction, acceleration: Math.min(maxAccel, magnitude), phase: diversion ?? phase, warning,
+    braking: braking && !diversion };
 }

@@ -1,22 +1,36 @@
 import {
-  AdditiveBlending, ArrowHelper, BufferGeometry, CircleGeometry, CylinderGeometry, DoubleSide, EllipseCurve, Float32BufferAttribute,
+  ArrowHelper, BufferGeometry, CircleGeometry, CylinderGeometry, EllipseCurve, Float32BufferAttribute,
   Group, Line, LineBasicMaterial, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial, PointLight,
-  Quaternion, ShaderMaterial, Vector3, type Object3D, type PerspectiveCamera
+  Quaternion, Vector3, type Object3D, type PerspectiveCamera
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { AU_M } from '../../../constants';
+import { flushOrbitDamping } from '../earth/groundCamera';
 import { planetViewDistances } from '../planetary/planetView';
 import { ship, type MarsFlight } from './marsFlight';
+import { arsia, DROPSHIP_RADIUS_M, type FlightVehicle } from './vehicles';
 import { KITE } from './bayDynamics';
-import { createDriveGlare } from './driveGlare';
+import { createDriveGlare, createPlumeMaterial } from './driveGlare';
+import { dropshipShot, rigDropships } from './dropshipView';
+import { rigBrakes } from './brakingRig';
+import { attachHullLights } from './hullLights';
 import { rigHullEffects } from './hullEffects';
 import { isDoorPart, rigDoors } from './doorRig';
 import { createFlyingKite, placeKiteAtBay } from './interior/kitePose';
 import { createBerth } from './interior/hangar';
-import glb from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/models/battlecruiser-heavy-v3.glb?url';
+import arsiaGlb from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/models/battlecruiser-heavy-v3.glb?url';
+import pavonisGlb from '../../../../backend/shipyard/Martian/battlecruiser-precursor/pavonis.glb?url';
+import ascraeusGlb from '../../../../backend/shipyard/Martian/battlecruiser-precursor/ascraeus.glb?url';
+import sciroccoGlb from '../../../../backend/shipyard/Martian/assault-carrier/scirocco.glb?url';
+import { hullScale } from '../../../../backend/shipyard/Martian/assault-carrier/scale.mjs';
+import { addNavigationLights } from '../../../../backend/shipyard/Martian/assault-carrier/lights.mjs';
+import kiteGlb from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/models/kite-corvette.glb?url';
+import { surfaceTextures } from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/armour.mjs';
 
-export type View = 'ship' | 'aft' | 'bay' | 'kite' | 'map' | 'free';
+export type View = 'ship' | 'aft' | 'bay' | 'kite' | 'dropships' | 'drop' | 'map' | 'free';
+
+const hulls = { arsia: arsiaGlb, pavonis: pavonisGlb, ascraeus: ascraeusGlb, scirocco: sciroccoGlb, kite: kiteGlb };
 
 // At planetary distances replace each hull independently with its map symbol and wake.
 function orbitDisplay(root: Group, name: string, color: number, size: number) {
@@ -30,7 +44,7 @@ function orbitDisplay(root: Group, name: string, color: number, size: number) {
   trail.frustumCulled = false;
   root.add(marker, trail);
 
-  return (camera: PerspectiveCamera, centre: Vector3, hull: Group | undefined,
+  return (camera: PerspectiveCamera, centre: Vector3, hull: Object3D | undefined,
     orbiter?: Pick<MarsFlight, 'position' | 'trail'>, wake?: { origin: Vector3; trail: readonly Vector3[] }) => {
     const distance = camera.position.distanceTo(centre);
     const far = distance > 30_000 / AU_M;
@@ -55,16 +69,22 @@ function orbitDisplay(root: Group, name: string, color: number, size: number) {
   };
 }
 
-export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitControls) {
-  const { scene: model } = await new GLTFLoader().loadAsync(glb);
+export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitControls, vehicle: FlightVehicle = arsia) {
+  const heavy = vehicle.id === 'arsia';
+  const { scene: model } = await new GLTFLoader().loadAsync(hulls[vehicle.id]);
+  // Hyperion embeds its maps and Kite uses vertex colors. The other GLBs
+  // have texture coordinates only on plated panels.
+  const plating = heavy || vehicle.id === 'kite' ? undefined : surfaceTextures();
+  const halfLength = vehicle.lengthM / 2;
   const root = new Group();
   const craft = new Group();
   root.add(craft);
   craft.add(model);
-  root.name = 'Arsia flight';
+  root.name = vehicle.name + ' flight';
   craft.scale.setScalar(1 / AU_M);
-  // The GLB stands on the nozzle plane, +Y towards the bow. Centre the orbit camera on the hull.
-  model.position.y = -ship.lengthM / 2;
+  // The GLBs stand on their stern, +Y toward the bow. Kite's existing
+  // hangar export is already centered around its geometric midpoint.
+  model.position.y = vehicle.id === 'kite' ? 0 : -halfLength;
   const materials = new Set<MeshStandardMaterial>();
   const exits: MeshStandardMaterial[] = [];
   const doorParts: ReturnType<typeof rigDoors>[] = [];
@@ -79,53 +99,43 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
     const mat = part.material;
     if (!(mat instanceof MeshStandardMaterial) || materials.has(mat)) return;
     materials.add(mat);
-    if (mat.name === 'plasma') {
+    if (mat.name === 'plasma' || mat.name === 'ion') {
       exits.push(mat);
       mat.color.setHex(0x18242f);
-    } else if (!['lamp','beacon'].includes(mat.name)) {
-      // The GLB carries the same plate maps as the yard. Preserve their
-      // contrast under the fill light on the night side, too.
+    } else if (mat.emissive.getHex() === 0) {
+      if (plating && part.geometry.hasAttribute('uv')) Object.assign(mat, plating);
+      // Preserve panel contrast under the fill light on the night side, too.
       for (const map of [mat.map, mat.normalMap, mat.roughnessMap]) if (map) map.anisotropy = 4;
       // Like the yard DataTexture, the embedded normal map already follows our UV axes.
       if (mat.normalMap) mat.normalScale.y = 1;
       mat.emissiveMap = mat.map;
       mat.emissive.copy(mat.color);
-      // The PDC multiplies its atlas by vertex colours. Emission ignores
-      // those colours, so a white atlas swatch would wash out the bores.
-      mat.emissiveIntensity = mat.name === 'gunmetal' ? .006 : .19;
+      // Both the PDC and fixture housings use vertex colours. Emission ignores
+      // those colours, so a white base would wash out the dark recesses.
+      mat.emissiveIntensity = mat.vertexColors ? .006 : .19;
     }
   });
 
+  if (heavy) attachHullLights(model);
+  const carrier = vehicle.id === 'scirocco' ? model.getObjectByName('Scirocco') : undefined;
+  if (carrier) addNavigationLights(carrier);
+  const dropships = carrier && rigDropships(root, carrier);
+  const dropOrbits: ReturnType<typeof orbitDisplay>[] = [];
+
   // Fade down the length and at grazing angles so the transparent exhaust has soft edges.
   const jets = new Group();
+  jets.name = 'Main drive plumes';
   craft.add(jets);
-  const plume = new ShaderMaterial({
-    transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide,
-    uniforms: { power: { value: 0 } },
-    vertexShader: `
-      varying float fade;
-      varying float distanceFromExit;
-      void main(){
-        vec4 eye = modelViewMatrix * vec4(position,1.);
-        fade = abs(dot(normalize(normalMatrix * normal), normalize(eye.xyz)));
-        distanceFromExit = 1. - uv.y;
-        gl_Position = projectionMatrix * eye;
-      }`,
-    fragmentShader: `
-      varying float fade;
-      varying float distanceFromExit;
-      uniform float power;
-      void main(){
-        float d = distanceFromExit;
-        float heat = exp(-5.*d);
-        vec3 blue = mix(vec3(.14,.39,1.),vec3(.82,.97,1.),heat);
-        gl_FragColor = vec4(blue, power * .62 * pow(fade,1.6) * pow(1.-d,2.3));
-      }`,
-  });
-  const updateHull = rigHullEffects(model, plume);
-  const stream = new CylinderGeometry(18, 26, 48, 32, 1, true).translate(0,-24,0);
-  jets.position.y = -ship.lengthM / 2;
-  for (const [x, y] of ship.nozzles) {
+  const plume = createPlumeMaterial();
+  const updateBrakes = vehicle.brakes ? rigBrakes(model, vehicle.brakes) : undefined;
+  const updateHull = rigHullEffects(model, vehicle);
+  // The precursors retain the original plume length and flare. Scale other
+  // ships' plumes around each aperture, leaving the engine spacing unchanged.
+  const scale = vehicle.id === 'pavonis' || vehicle.id === 'ascraeus' ? 1 : vehicle.nozzleRadiusM / arsia.nozzleRadiusM;
+  const stream = new CylinderGeometry(vehicle.nozzleRadiusM, 26*scale, 48*scale, 32, 1, true)
+    .translate(0, -24*scale, 0);
+  jets.position.y = (vehicle.nozzleStationM ?? 0) - halfLength;
+  for (const [x, y] of vehicle.nozzles) {
     const outer = new Mesh(stream, plume);
     const inner = new Mesh(stream, plume);
     inner.scale.set(.55,.65,.55);
@@ -135,16 +145,16 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
   }
 
   // Keep the aperture fixed when the exhaust column stretches with thrust.
-  const glare = createDriveGlare(ship.nozzles);
+  const glare = createDriveGlare(vehicle.nozzles, scale);
   glare.root.rotation.x = -Math.PI / 2;
   glare.root.position.y = jets.position.y;
   craft.add(glare.root);
 
-  const arsiaOrbit = orbitDisplay(root, 'Arsia', 0xffa34c, .007);
-  const kiteOrbit = orbitDisplay(root, 'Kite', 0x89e5ed, .005);
+  const shipOrbit = orbitDisplay(root, vehicle.name, 0xffa34c, .007);
+  const kiteOrbit = vehicle.hasHangar ? orbitDisplay(root, 'Kite', 0x89e5ed, .005) : undefined;
   // Symbol length in marker radii. Direction is relative to the map centre, independent of the bow.
   const velocity = new ArrowHelper(new Vector3(0,1,0), new Vector3(), 6, 0x89e5ed, 1.7, 1.5);
-  velocity.name = 'Arsia velocity';
+  velocity.name = vehicle.name + ' velocity';
   const pole = new Vector3(0, 0, 1);
   const targetOrbit = new Line(new BufferGeometry().setFromPoints(new EllipseCurve(0, 0, 1, 1).getPoints(192)),
     new LineBasicMaterial({ color: 0x85edaf, transparent: true, opacity: .85 }));
@@ -155,7 +165,7 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
   // is in AU like the solar scene, so it cannot light the rest of the system.
   const fill = new PointLight(0xd2e8ff, 2.6, 165 / AU_M, 0);
   const rim = new PointLight(0xffdbb0, 1.35, 120 / AU_M, 0);
-  root.add(fill, rim);
+  if (vehicle.hasHangar || carrier) root.add(fill, rim);
   const bodyFromGLTF = new Quaternion().setFromAxisAngle(new Vector3(1,0,0), Math.PI / 2);
   const up = new Vector3(0,0,1);
   const shipCentre = new Vector3();
@@ -171,7 +181,13 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
   let mappedComplete = false;
   let framedEdge = 0;
   let trackLaunch = false;
-  let framedAspect = 1;
+  let framedScale = 1;
+
+  function frameScale() {
+    const aspect = Math.min(1, camera.aspect);
+    return view === 'dropships' || view === 'drop'
+      ? aspect * Math.tan(MathUtils.degToRad(camera.getEffectiveFOV() / 2)) : aspect;
+  }
 
   function mapFrame(flight: MarsFlight) {
     const pilot = flight.pilot;
@@ -183,10 +199,13 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
       position.sub(pilot.target.centre);
       velocity.sub(pilot.target.velocity);
     }
-    // A distant Kite left behind at Mars must not keep the arrival map zoomed out.
-    const radius = Math.max(position.length(), pilot
+    // Frame the destination even when a released craft stays behind at Mars.
+    let radius = Math.max(position.length(), pilot
       ? (pilot.mode === 'orbit' ? pilot.orbit.radius : pilot.target.radius)
       : flight.kite?.position.length() ?? 0);
+    if (!pilot) for (const drop of flight.dropships) {
+      if (drop) radius = Math.max(radius, drop.position.length());
+    }
     // Leave vertical room for the flight strip, especially when receding straight down-screen.
     const halfAngle = Math.atan(Math.tan(MathUtils.degToRad(camera.getEffectiveFOV() / 2)) * Math.min(.74, camera.aspect));
     const edge = radius / Math.sin(halfAngle);
@@ -215,25 +234,28 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
 
   function follow(flight: MarsFlight, map?: ReturnType<typeof mapFrame>) {
     if (view === 'free') return;
+    if (view === 'drop' && !flight.dropships[flight.selectedDrop]) return select('dropships', flight);
     if (map && (map.pilot !== mappedPilot || !!map.pilot?.complete !== mappedComplete)) return select('map', flight);
     camera.position.sub(controls.target);
-    if (view === 'bay' || view === 'kite' || view === 'aft') {
+    const inspecting = view === 'dropships' || view === 'drop';
+    if (inspecting || view === 'bay' || view === 'kite' || view === 'aft') {
       if (view === 'aft') direction.copy(flight.bow).negate();
+      else if (inspecting) dropshipShot(flight, view === 'drop', root.position, shipCentre, aim, direction);
       else bayShot(flight);
       // Follow changes in heading without copying roll. The hull rolls in
       // the frame and the pilot keeps any extra camera orbit and zoom.
       camera.position.applyQuaternion(swing.setFromUnitVectors(previous, direction));
       previous.copy(direction);
     }
-    const target = view === 'bay' ? aim : view === 'kite' ? kiteCentre : map?.centre ?? shipCentre;
+    const target = inspecting || view === 'bay' ? aim : view === 'kite' ? kiteCentre : map?.centre ?? shipCentre;
     // Preserve the pilot's zoom relative to the shorter edge when the viewport rotates.
-    const aspect = Math.min(1, camera.aspect);
-    if (aspect !== framedAspect) {
+    const scale = frameScale();
+    if (scale !== framedScale) {
       // The stern spans the short edge at the exit plane, half a hull length aft of the target.
-      const station = view === 'aft' ? ship.lengthM / (2 * AU_M) : 0;
-      camera.position.setLength(station + (camera.position.length() - station) * framedAspect / aspect);
+      const station = view === 'aft' ? halfLength / AU_M : 0;
+      camera.position.setLength(station + (camera.position.length() - station) * framedScale / scale);
     }
-    framedAspect = aspect;
+    framedScale = scale;
     if (map) {
       // Continuous fitting cancels apparent radial motion. During a transfer
       // also step in as the range halves, keeping the arrival visible.
@@ -248,16 +270,9 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
     controls.target.copy(target);
   }
 
-  function update(flight: MarsFlight, centre: Object3D) {
-    centre.getWorldPosition(root.position);
+  function updateHangar(flight: MarsFlight) {
     const q = flight.attitude.orientation;
-    // The orbit follows the changing mass centre, not the middle of the hull.
-    craft.position.set(0,0,ship.lengthM / 2).sub(flight.properties.com).applyQuaternion(q)
-      .add(flight.position).multiplyScalar(1 / AU_M);
-    shipCentre.copy(root.position).add(craft.position);
-    craft.quaternion.copy(q).multiply(bodyFromGLTF);
-    up.set(0,1,0).applyQuaternion(q);
-    bayCentre.set(0, -ship.hangar.depthM / 2, KITE.centreZ - ship.lengthM / 2)
+    bayCentre.set(0, -ship.hangar.depthM / 2, KITE.centreZ - halfLength)
       .applyQuaternion(q).multiplyScalar(1 / AU_M).add(shipCentre);
     if (opening !== flight.bay.doors) {
       opening = flight.bay.doors;
@@ -267,7 +282,7 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
     if (opening && !berth) {
       berth = createBerth();
       berth.root.rotation.x = -Math.PI / 2;
-      berth.root.position.y = KITE.centreZ - ship.lengthM / 2;
+      berth.root.position.y = KITE.centreZ - halfLength;
       craft.add(berth.root);
     }
     if (berth) {
@@ -291,7 +306,7 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
       } else {
         placeKiteAtBay(kite, flight);
         kite.quaternion.premultiply(q);
-        kite.position.z += KITE.centreZ - ship.lengthM / 2;
+        kite.position.z += KITE.centreZ - halfLength;
         kite.position.applyQuaternion(q).multiplyScalar(1 / AU_M).add(craft.position);
       }
       kiteCentre.copy(root.position).add(kite.position);
@@ -304,6 +319,19 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
     }
     fill.position.sub(root.position);
     rim.position.set(31, -25, -36).applyQuaternion(q).multiplyScalar(1 / AU_M).add(bayCentre).sub(root.position);
+    return kite;
+  }
+
+  function update(flight: MarsFlight, centre: Object3D) {
+    centre.getWorldPosition(root.position);
+    const q = flight.attitude.orientation;
+    // The orbit follows the changing mass centre, not the middle of the hull.
+    craft.position.set(0,0,halfLength).sub(flight.properties.com).applyQuaternion(q)
+      .add(flight.position).multiplyScalar(1 / AU_M);
+    shipCentre.copy(root.position).add(craft.position);
+    craft.quaternion.copy(q).multiply(bodyFromGLTF);
+    up.set(0,1,0).applyQuaternion(q);
+    const kite = vehicle.hasHangar ? updateHangar(flight) : undefined;
     const power = Math.sqrt(flight.gravity / (1 + flight.gravity));
     for (const exit of exits) exit.emissiveIntensity = power * 4;
     glare.setPower(power);
@@ -311,13 +339,30 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
     jets.scale.y = 7 * power;
     plume.uniforms.power.value = power;
     updateHull(flight);
+    updateBrakes?.(flight.brakeDoors, flight.brakingG);
     const map = view === 'map' ? mapFrame(flight) : undefined;
     follow(flight, map);
     const pilot = map?.pilot;
-    const marker = arsiaOrbit(camera, shipCentre, craft, flight,
+    const marker = shipOrbit(camera, shipCentre, craft, flight,
       pilot ? { origin: pilot.target.centre, trail: pilot.trail } : undefined);
-    kiteOrbit(camera, kiteCentre, kite, free,
+    kiteOrbit?.(camera, kiteCentre, kite, flight.kite,
       pilot ? { origin: pilot.target.centre, trail: pilot.kiteTrail } : undefined);
+    if (dropships) {
+      fill.visible = rim.visible = view === 'dropships' || view === 'drop';
+      if (fill.visible) {
+        fill.position.copy(aim).sub(root.position).addScaledVector(direction, 36 / AU_M);
+        const boat = view === 'drop' ? flight.dropships[flight.selectedDrop] : null;
+        rim.position.set(boat ? -25 : 25, 0, 0).applyQuaternion(boat?.orientation ?? q).divideScalar(AU_M).add(aim).sub(root.position);
+      }
+      dropships.forEach((boat, i) => {
+        if (!boat) return;
+        const drop = flight.dropships[i];
+        boat.update(drop);
+        if (drop) dropOrbits[i] ??= orbitDisplay(root, 'Dropship ' + (i + 1), [0x89e5ed, 0xffdd8a, 0xd2adff][i], .005);
+        dropOrbits[i]?.(camera, boat.centre, drop ? boat.hull : undefined, drop ?? undefined,
+          pilot ? { origin: pilot.target.centre, trail: pilot.dropTrails[i] } : undefined);
+      });
+    }
     targetOrbit.visible = pilot?.mode === 'orbit';
     if (pilot && targetOrbit.visible) {
       targetOrbit.position.copy(pilot.target.centre).divideScalar(AU_M);
@@ -330,27 +375,41 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
       velocity.scale.copy(marker.scale);
       velocity.setDirection(map.velocity.normalize());
     }
-    if (kite && !free) kite.visible = opening > 0 && craft.visible;
+    if (kite && !flight.kite) kite.visible = opening > 0 && craft.visible;
   }
 
   function select(next: View, flight: MarsFlight) {
+    if (!vehicle.hasHangar && (next === 'bay' || next === 'kite')) return;
+    if (next === 'dropships' && !dropships?.some(Boolean)) return;
+    if (next === 'drop' && (!dropships?.[flight.selectedDrop] || !flight.dropships[flight.selectedDrop])) return;
     // A separate focus action may already have set a different body's zoom.
     if (view === 'map' && next === 'free' && controls.minDistance === mapMinimum) {
       controls.minDistance = planetViewDistances((flight.pilot?.target.radius ?? flight.marsRadius) / AU_M).minimum;
     }
     view = next;
     if (next === 'free') return;
+    // A few pixels of residual map pan can move a chase camera by kilometres.
+    if (controls.enableDamping) flushOrbitDamping(camera, controls);
     let target: Vector3, frame: number, minimum: number;
     const offset = new Vector3();
-    framedAspect = Math.min(1, camera.aspect);
-    if (next === 'bay' || next === 'kite') {
-      // Re-selecting the bay after separation returns to Arsia for door closure.
+    framedScale = frameScale();
+    if (next === 'dropships' || next === 'drop') {
+      dropshipShot(flight, next === 'drop', root.position, shipCentre, aim, direction);
+      previous.copy(direction);
+      target = aim;
+      offset.copy(direction);
+      // The berth spacing follows the carrier. Frame the boat by its own turning radius.
+      frame = (next === 'drop' ? 1.4 * DROPSHIP_RADIUS_M : 32 * hullScale) / framedScale;
+      // The host clamps the near plane to 12 m, even on a close approach.
+      minimum = next === 'drop' ? 12 + DROPSHIP_RADIUS_M : 36 * hullScale;
+    } else if (next === 'bay' || next === 'kite') {
+      // Re-selecting the bay after separation returns to Hyperion for door closure.
       trackLaunch = !flight.bay.launched || flight.bay.operation === 'launch';
       bayShot(flight);
       previous.copy(direction);
       target = next === 'bay' ? aim : kiteCentre;
       offset.copy(direction);
-      frame = (next === 'bay' ? ship.hangar.openingHeightM * 1.4 : KITE.lengthM * 1.32) / framedAspect;
+      frame = (next === 'bay' ? ship.hangar.openingHeightM * 1.4 : KITE.lengthM * 1.32) / framedScale;
       minimum = next === 'bay' ? 60 : KITE.lengthM * .7;
     } else if (next === 'ship' || next === 'aft') {
       target = shipCentre;
@@ -360,8 +419,8 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
       } else {
         offset.copy(flight.position).setLength(.58).addScaledVector(flight.bow, -.66).addScaledVector(up, .62);
       }
-      frame = next === 'aft' ? ship.lengthM * (.5 + .6 / framedAspect) : ship.lengthM * 1.5 / framedAspect;
-      minimum = ship.lengthM * .71;
+      frame = next === 'aft' ? vehicle.lengthM * (.5 + .6 / framedScale) : vehicle.lengthM * 1.5 / framedScale;
+      minimum = vehicle.lengthM * .71;
     } else {
       const { pilot, centre, position, velocity, edge } = mapFrame(flight);
       target = centre;
@@ -388,7 +447,7 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
   }
 
   return {
-    root, update, select,
+    root, update, select, observeJets: updateHull.observe,
     get mode() { return view; },
     dispose() {
       root.removeFromParent();
