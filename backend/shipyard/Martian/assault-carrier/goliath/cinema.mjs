@@ -58,7 +58,7 @@ key.shadow.bias = -.00015;
 key.shadow.radius = 3;
 spot(0x8acdff,2.8,-1.3,4,1.4);
 spot(0xffddd2,2.55,4.6,4,2.1);
-// A high frontal light catches the inset lettering during the visor close-up.
+// A frontal light catches the inset lettering, glove seams and vest latches.
 const browLight = spot(0xf1ebff,0,-.95,-4,6);
 const fill = new T.HemisphereLight(0xd1e5ff,0x705449,.3);
 fill.position.set(0,0,5);
@@ -141,16 +141,28 @@ const marks = [
   [walkStart,'Magnetic boots', [-1.52,3.7,.25,.49],[-1.06,3.9,.39,.51]],
   [13,'Stride test', [-1.4,7.55,.85,1.04],[-.25,7.31,1.13,1.06]],
 ];
-const duration = 18;
+const filmLength = 18, spineStart = 18;
+const lumbar = [1,2,3].map(i => actor.getObjectByName('Lumbar '+i));
+function lumbarSpan() {
+  return lumbar[0].position.distanceTo(lumbar[1].position)
+    + lumbar[1].position.distanceTo(lumbar[2].position);
+}
+const restingSpan = lumbarSpan();
 const ease = t => t*t*(3-2*t);
 const landingStart = 8.5, recoilStart = 11.5, reloadStart = 13.5;
 const study = [
   [0,'Run',[-.78,7.68,1.29,1.08],[-1.42,7.71,.84,1.08]],
-  [1.8,'Jump',[-1.8,8.58,1.1,1.02],[-1.27,8.17,.88,1.04]],
+  // Cross the front quarter to separate the leading hand from the cannon.
+  [1.8,'Jump',[-1.12,8.13,1.2,1.05],[-.41,7.63,.96,1.04]],
   [4.8,'Boost',[2.4,7.81,1.19,1.09],[3.88,8.71,.76,1]],
-  [landingStart,'Landing',[-2.51,8.42,.57,1.05],[-1.93,7.62,.72,1.04]],
-  [recoilStart,'Recoil',[-1.39,3.7,1.81,1.6],[-1.01,3.55,1.62,1.61]],
-  [reloadStart,'Reload',[.68,3.98,1.47,1.57],[1.22,3.89,1.69,1.58]],
+  // The rear quarter exposes the sliding lumbar plates through compression.
+  [landingStart,'Landing',[2.93,7.52,1.14,1.08],[2.22,6.98,.93,1.02]],
+  [recoilStart,'Recoil',[1.25,3.9,1.84,1.6],[.86,3.7,1.72,1.61]],
+  // Look beneath the trigger arm so the hand leaves the well, reaches
+  // the vest and brings the spare back into view in one continuous shot.
+  [reloadStart,'Reload',[-1.34,3.75,1.02,1.58],[-.82,3.55,1.26,1.58]],
+  // Stay on the middle pivot as the hip and shoulder frames move independently.
+  [spineStart,'Spine',[3.19,1.36,.018,0],[3.52,1.25,-.08,0],lumbar[1]],
 ];
 for (const [start,label] of study) $('chapter').add(new Option(label,String(start)));
 // Slow the braking burn and the rifle exercise at the cuts. The underlying
@@ -176,7 +188,7 @@ function recordStudy() {
   const reloadTick = simulationTime(reloadStart)*hz;
   let kick = 0;
   motion.update(crew,0,0,0,yaw,0);
-  for (let tick=0;tick<simulationTime(duration)*hz;tick++) {
+  for (let tick=0;tick<simulationTime(spineStart)*hz;tick++) {
     const t = tick/hz;
     if (t===2) crew.suit.requestJump();
     travel.set(0,t>=.2 && t<2 ? -1 : 0,t>=5 && t<6.4 ? 1 : 0);
@@ -189,7 +201,8 @@ function recordStudy() {
       kick = events.some(e => e.type==='shot') ? 1 : kick*Math.exp(-15/hz);
     }
     const weapon = tick+1>=rifleTick ? drill.weapon : undefined;
-    motion.update(crew,0,(tick+1)/hz,1/hz,yaw,0,weapon,kick,drill.reloadProgress);
+    motion.update(crew,0,(tick+1)/hz,1/hz,yaw,0,weapon,kick,drill.reloadProgress,
+      drill.rifleSpares,drill.rifleSlot);
   }
 }
 function film(t) {
@@ -200,13 +213,17 @@ function film(t) {
   const [angle,distance,height,center] = a.map((n,j)=>T.MathUtils.lerp(n,b[j],.55*s+.45*ease(s)));
   if (studying) {
     if (!frames.length) recordStudy();
-    const frame = Math.floor(simulationTime(t)*hz);
+    // Reuse the landing samples. Stop one tick before the switch to the rifle.
+    const replay = from===spineStart;
+    const sample = replay ? Math.min(recoilStart-4/hz,landingStart+t-spineStart) : t;
+    const frame = Math.floor(simulationTime(sample)*hz);
     const {pose,position} = frames[frame];
     actor.position.copy(position);
     suit.pose(pose);
     $('chapter').value = String(from);
     const speed = frame ? (frames[frame-1].position.y-position.y)*hz : 0;
-    $('reading').textContent = name==='Run' ? '0.38 g  ·  '+speed.toFixed(2)+' m/s'
+    $('reading').textContent = replay ? '¼ speed  ·  '+((lumbarSpan()-restingSpan)*1000).toFixed(1)+' mm travel'
+      : name==='Run' ? '0.38 g  ·  '+speed.toFixed(2)+' m/s'
       : t<landingStart ? '0.38 g  ·  '+position.z.toFixed(2)+' m above deck'
       : t<recoilStart ? '¼ speed  ·  '+pose.verticalSpeed.toFixed(2)+' m/s vertical'
       : '½ speed  ·  '+(pose.reload ? Math.round(pose.reload*100)+'% reloaded' : 'Rifle');
@@ -214,9 +231,9 @@ function film(t) {
   occlusion.position.y = actor.position.y;
   occlusion.material.opacity = 1-T.MathUtils.smoothstep(actor.position.z,0,1.5);
   const boots = from===walkStart;
-  browLight.intensity = name==='Visor' ? 2.65 : 0;
-  const armed = studying && t>=recoilStart;
-  const pullback = Math.max(1,(armed ? 1.24 : boots ? 1.1 : name==='Visor' ? .78 : .64)/camera.aspect);
+  browLight.intensity = name==='Visor' ? 2.65 : name==='Reload' ? 1.2 : name==='Jump' ? .8 : 0;
+  const armed = studying && t>=recoilStart && t<spineStart;
+  const pullback = Math.max(1,(armed ? 1.24 : boots ? 1.1 : name==='Visor' ? .78 : studying ? .72 : .64)/camera.aspect);
   const r = distance * pullback;
   anchor.getWorldPosition(orbit.target);
   if (armed) {
@@ -234,7 +251,8 @@ function film(t) {
   camera.lookAt(orbit.target);
   if ($('shot').textContent !== name) {
     $('shot').textContent = name;
-    const view = name==='Visor' ? 'helmet' : name==='Wrist gun' ? 'wrist' : name==='Missile pack' ? 'pack' : 'turnaround';
+    const view = name==='Visor' ? 'helmet' : name==='Wrist gun' ? 'wrist' : name==='Missile pack' ? 'pack'
+      : name==='Spine' ? 'spine' : 'turnaround';
     $('markup').href = 'goliath-review.html#'+view;
   }
   $('time').textContent = '00:' + String(Math.floor(t)).padStart(2,'0');
@@ -256,14 +274,17 @@ function inspection(t) {
 
 // Inspection links pause at the same frame in the offline and live viewers.
 function detailTime() {
+  if (location.hash==='#spine') return spineStart;
   if (location.hash==='#helmet') return 7;
   if (location.hash==='#pack') return 9.9;
   if (location.hash==='#wrist') return 4.15;
   return 0;
 }
-let time, previous, studying, playing;
+let time, previous, studying, playing, duration;
 function selectFilm() {
-  studying = location.hash==='#motion';
+  studying = location.hash==='#motion' || location.hash==='#spine';
+  duration = studying ? spineStart+recoilStart-landingStart : filmLength;
+  $('seek').max = String(duration);
   time = detailTime();
   $('chapter').hidden = $('reading').hidden = !studying;
   $('shot').hidden = studying;
@@ -304,7 +325,7 @@ function inspect(enabled) {
 }
 function toggle() {
   if (orbit.enabled) inspect(false);
-  if (time>=duration) time = 0;
+  if (time>=duration) time = location.hash==='#spine' ? spineStart : 0;
   setPlayback(!playing);
 }
 function seek() {
@@ -314,7 +335,6 @@ function seek() {
   setPlayback(false);
   display();
 }
-$('seek').max = String(duration);
 $('seek').addEventListener('input',seek);
 $('chapter').onchange = () => {
   $('seek').value = $('chapter').value;

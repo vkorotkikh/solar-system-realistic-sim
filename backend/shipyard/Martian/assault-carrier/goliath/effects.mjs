@@ -175,7 +175,7 @@ export function createEffects(scene) {
   const sample = new T.Vector3();
   const outward = new T.Vector3();
   let muzzlePower = 0;
-  function emit({type,weapon,position,end,damage}) {
+  function emit({type,weapon,position,end,damage,powered}) {
     if (type==='shot') {
       const rifle = weapon==='rifle', launch = weapon==='missile';
       muzzle.position.copy(position);
@@ -216,7 +216,7 @@ export function createEffects(scene) {
       // The sim emits swept segments at 120 Hz. Ease in the motor glow
       // as the round clears the pack and accelerates out of its arc.
       const distance = position.distanceTo(end);
-      const power = Math.min(1,distance/.23);
+      const power = powered ? Math.min(1,distance/.23) : .08;
       const steps = Math.max(1,Math.ceil(distance/.25));
       const beam = spawn(streak,position,.066,flashLife,0x89deff,power);
       beam.head.copy(end);

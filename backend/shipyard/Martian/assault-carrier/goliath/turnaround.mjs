@@ -52,6 +52,15 @@ try {
     await page.waitForFunction(name => document.querySelector('#shot').textContent===name,title);
     assert.equal(await page.locator('#play').textContent(),'Play');
   }
+  // The same landing frame is available for markup in the motion viewer.
+  await page.setViewportSize({width:2048,height:1280});
+  await page.goto(new URL('../goliath.html#spine',import.meta.url).href);
+  save('goliath-spine',await page.evaluate(() => {
+    const slider = document.querySelector('#seek');
+    slider.value = '20.16';
+    slider.dispatchEvent(new Event('input'));
+    return document.querySelector('#film').toDataURL('image/jpeg', .96);
+  }));
   // Drive the offline range through its controls and advance the browser
   // clock to the same frame of the exercise on every capture.
   await page.setViewportSize({width:1600,height:960});
@@ -69,8 +78,10 @@ try {
   };
   await page.clock.runFor(32);
   await page.keyboard.press('3');
+  await page.clock.runFor(352);
+  assert.equal(await page.locator('#hud-lock').textContent(),'Locked 01');
   await page.keyboard.press('f');
-  await page.clock.runFor(896);
+  await page.clock.runFor(960);
   assert.equal(await page.locator('#hud-kills').textContent(),'01');
   await still('goliath-range');
   await page.goto(new URL('../goliath-range.html#visor',import.meta.url).href);

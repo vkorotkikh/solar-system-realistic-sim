@@ -1,10 +1,13 @@
 import { Box3, QuadraticBezierCurve3, Ray, Sphere, Vector3 } from 'three';
 import { rifleReload } from './reload.mjs';
+import { rifleSpareCount } from './vestSlots.mjs';
 
 const hall = new Box3(new Vector3(-12,-38,0),new Vector3(12,12,10));
 const stations = [[0,-10,2.048],[8,-15,3.5],[-8,-15,3.5],[4,-26,5.5],[-4,-26,5.5]];
 const hz = 120, radius = .9, blastRadius = 5;
-const launchTime = .125, speed = 28;
+// Practice rounds clear the pack at low speed before the motor lights.
+const launchTime = .2, launchSpeed = 11, acceleration = 48, topSpeed = 38;
+const lockTicks = Math.round(.32 * hz);
 
 function reloadProgress({refill,reload}) {
   const duration = reload*hz;
@@ -21,9 +24,9 @@ function rifleStage(progress) {
 }
 
 // Eject through the top of the pack, outboard on the operator's left.
-// Match the tangent and speed at motor takeover. The aim point is fixed
-// at release, so the operator can turn away or switch weapons in flight.
-function launch(position,direction,aim) {
+// Match the tangent and speed at motor takeover. A guided round keeps its
+// own contact, independently of the operator's next selection.
+function launch(position,direction,aim,target) {
   const dive = Math.max(0,-direction.z);
   const control = new Vector3(-direction.y,direction.x,0).normalize().multiplyScalar(.65);
   // Carry a steeply aimed round forward before it turns down, so a
@@ -36,12 +39,12 @@ function launch(position,direction,aim) {
   const velocity = aim.clone().sub(control);
   // A very close ceiling or wall can put the reticle inside the turn.
   // Extend that sight line to avoid steering back across the helmet.
-  const turn = speed*launchTime/2;
+  const turn = launchSpeed*launchTime/2;
   if (velocity.lengthSq() < turn*turn) velocity.addScaledVector(direction,turn);
-  velocity.setLength(speed);
+  velocity.setLength(launchSpeed);
   const end = control.clone().addScaledVector(velocity,launchTime/2);
   const arc = new QuadraticBezierCurve3(position,control,end);
-  return {arc,velocity,position,previous:position,age:0};
+  return {arc,velocity,position,previous:position,age:0,target};
 }
 
 export function createDrill() {
@@ -56,9 +59,29 @@ export function createDrill() {
   const missiles = [];
   let weapon, kills, tick, fraction;
 
+  let dwell = 0;
+  const seeker = {
+    enabled:true,
+    target:undefined,
+    get progress() { return dwell/lockTicks; },
+  };
+  function releaseLock() {
+    seeker.target = undefined;
+    dwell = 0;
+  }
+  function toggleLock() {
+    if (weapon!=='missile') return;
+    seeker.enabled = !seeker.enabled;
+    releaseLock();
+  }
+
   function reset() {
+    seeker.enabled = true;
+    releaseLock();
     weapon = 'wrist';
     rifle.stage = '';
+    rifle.spares = rifleSpareCount;
+    rifle.slot = 0;
     kills = tick = fraction = 0;
     missiles.length = 0;
     for (const gun of magazines) {
@@ -75,8 +98,13 @@ export function createDrill() {
   function reload() {
     const gun = weapons[weapon];
     if (gun.refill || gun.ammo===gun.capacity) return;
+    if (gun===rifle) {
+      if (!rifle.spares) return;
+      // The hand animation needs the same slot after the magazine leaves the vest.
+      rifle.slot = rifleSpareCount-rifle.spares;
+      rifle.stage = 'reach';
+    }
     gun.refill = gun.reload*hz;
-    if (gun===rifle) rifle.stage = 'reach';
   }
 
   // The mounted feeds can run unattended. The rifle needs both hands,
@@ -93,6 +121,7 @@ export function createDrill() {
     if (stage===rifle.stage) return;
     rifle.stage = stage;
     if (stage==='remove') rifle.ammo = 0;
+    if (stage==='insert') rifle.spares--;
     if (stage==='seat') rifle.ammo = rifle.capacity;
     events.push({type:'reload',weapon,stage,position:muzzle?.clone()});
   }
@@ -117,11 +146,27 @@ export function createDrill() {
     return {end,hit};
   }
 
+  // Aim at another drone to transfer the track. Looking off the drone
+  // during acquisition breaks dwell. A completed lock survives hand sway.
+  function acquire(origin,direction,count) {
+    if (!seeker.enabled || weapon!=='missile') return;
+    const {hit} = trace(origin,direction);
+    if (seeker.target && (!seeker.target.health ||
+        seeker.target.position.clone().sub(origin).normalize().dot(direction)<.75)) releaseLock();
+    if (!hit && dwell===lockTicks) return;
+    if (hit!==seeker.target) {
+      dwell = 0;
+      seeker.target = hit;
+    }
+    if (hit && count) dwell = Math.min(lockTicks,dwell+1);
+  }
+
   function damage(events,event,target,amount) {
     if (!target.health || amount <= 0) return;
     event.damage += Math.min(amount,target.health);
     target.health = Math.max(0,target.health-amount);
     if (!target.health) {
+      if (target===seeker.target) releaseLock();
       kills++;
       target.respawn = tick + 3*hz;
       events.push({type:'kill',weapon:event.weapon,position:target.position.clone()});
@@ -136,7 +181,8 @@ export function createDrill() {
     const shot = {type:'shot',weapon,position:muzzle.clone()};
     events.push(shot);
     if (weapon === 'missile') {
-      missiles.push(launch(shot.position,direction,hit?.position ?? end));
+      const target = dwell===lockTicks ? seeker.target : undefined;
+      missiles.push(launch(shot.position,direction,(target ?? hit)?.position ?? end,target));
     } else {
       shot.end = end;
       const impact = {type:'impact',weapon,position:end,damage:0};
@@ -148,12 +194,21 @@ export function createDrill() {
   function fly(events,missile) {
     const {position,arc,velocity} = missile;
     const age = ++missile.age/hz;
-    const next = age <= launchTime ? arc.getPoint(age/launchTime) : position.clone().addScaledVector(velocity,1/hz);
+    if (!missile.target?.health) missile.target = undefined;
+    let next;
+    if (age <= launchTime) {
+      next = arc.getPoint(age/launchTime);
+    } else {
+      const speed = Math.min(topSpeed,velocity.length()+acceleration/hz);
+      if (missile.target) velocity.subVectors(missile.target.position,position);
+      velocity.setLength(speed);
+      next = position.clone().addScaledVector(velocity,1/hz);
+    }
     const {end} = trace(position,next.clone().sub(position).normalize());
     const contact = position.distanceToSquared(end) <= position.distanceToSquared(next);
     missile.previous = position;
     missile.position = contact ? end : next;
-    events.push({type:'trail',weapon:'missile',position,end:missile.position});
+    events.push({type:'trail',weapon:'missile',position,end:missile.position,powered:age>launchTime});
     if (contact) {
       const blast = {type:'blast',weapon:'missile',position:end,damage:0};
       events.push(blast);
@@ -186,6 +241,7 @@ export function createDrill() {
     let count = Math.floor(fraction+1e-9);
     fraction -= count;
     do {
+      acquire(origin,direction,count);
       if (trigger && !gun.refill && gun.ammo && tick >= gun.ready) {
         fire(events,origin,direction,muzzle);
         if (single) trigger = false;
@@ -203,8 +259,12 @@ export function createDrill() {
 
   reset();
   return {
-    targets,missiles,step,reset,reload,
-    select(name) { if (Object.hasOwn(weapons,name)) weapon = name; },
+    targets,missiles,step,reset,reload,seeker,toggleLock,
+    select(name) {
+      if (weapon===name || !Object.hasOwn(weapons,name)) return;
+      releaseLock();
+      weapon = name;
+    },
     get weapon() { return weapon; },
     get ammo() { return weapons[weapon].ammo; },
     get capacity() { return weapons[weapon].capacity; },
@@ -215,6 +275,9 @@ export function createDrill() {
     },
     get chambered() { return chambered(weapons.missile); },
     get rifleChambered() { return rifle.stage!=='seat' && chambered(rifle); },
+    get rifleSpares() { return rifle.spares; },
+    get rifleSlot() { return rifle.slot; },
+    get rifleReloadProgress() { return reloadProgress(rifle); },
     get reloading() { return weapons[weapon].refill/hz; },
     get reloadProgress() { return reloadProgress(weapons[weapon]); },
     get reloadStage() { return weapon==='rifle' ? rifle.stage : ''; },

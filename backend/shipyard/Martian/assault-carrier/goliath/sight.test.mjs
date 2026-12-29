@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { PerspectiveCamera, Vector3 } from 'three';
+import { PerspectiveCamera, Raycaster, Vector3 } from 'three';
 import { createDrill } from './drill.mjs';
 import { createGoliath } from './rig.mjs';
 import { createSight } from './sight.mjs';
@@ -76,6 +76,49 @@ test('visor copies the live rifle, magazine and support hand during a view chang
       }
       assert.equal(camera.getObjectByName(name).visible,rig.root.getObjectByName(name).visible);
       assert.ok(relative(camera).distanceTo(relative(rig.root)) < 1e-10,name);
+    }
+  }
+});
+
+test('the illuminated dot remains visible on the shot ray through breathing, recoil and a resize', t => {
+  const {camera,rig,sight} = fixture(t);
+  const reticle = camera.getObjectByName('Rifle reticle');
+  const point = new Vector3(2,-10,8);
+  camera.position.set(1,8,2);
+  camera.lookAt(point);
+  camera.fov = 62;
+  for (const aspect of [16/9,390/844]) {
+    camera.aspect = aspect;
+    camera.updateProjectionMatrix();
+    for (const x of [-.9,0,.8]) for (const y of [-.97,0,.92]) for (const kick of [0,1]) {
+      const {direction,pitch} = sight.aim(camera.position,point,x,y);
+      rig.pose({weapon:'rifle',headPitch:pitch,kick,stride:.75,time:3.2});
+      sight.update('rifle',kick,3.2,pitch);
+      camera.updateMatrixWorld(true);
+      const dot = reticle.getWorldPosition(new Vector3()).project(camera);
+      assert.ok(Math.hypot(dot.x-x,dot.y-y)<1e-9);
+      const parts = [];
+      camera.traverseVisible(part => { if (part.isMesh) parts.push(part); });
+      const hits = new Raycaster(camera.position,direction,camera.near).intersectObjects(parts,false);
+      assert.equal(hits[0]?.object.name,'Rifle reticle','blocked sight line');
+    }
+  }
+});
+
+test('the visor keeps the glove and each replacement magazine in frame through the draw', t => {
+  const {camera,rig,sight} = fixture(t);
+  camera.fov = 62;
+  const magazine = camera.getObjectByName('Rifle magazine');
+  for (const aspect of [16/9,390/844]) {
+    camera.aspect = aspect;
+    camera.updateProjectionMatrix();
+    for (const rifleSlot of [0,1,2]) for (const reload of [.5,.525,.55,.58,.62,.67,.72]) {
+      rig.pose({weapon:'rifle',reload,rifleSlot});
+      sight.update('rifle',0,0,0,reload);
+      camera.updateMatrixWorld(true);
+      const p = magazine.getWorldPosition(new Vector3()).project(camera);
+      assert.ok(Math.max(Math.abs(p.x),Math.abs(p.y),Math.abs(p.z))<1,
+        'missed slot '+rifleSlot+' at '+reload+' on aspect '+aspect);
     }
   }
 });

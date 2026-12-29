@@ -1,5 +1,5 @@
 // Pointer capture lets the left thumb keep walking while the other aims or fires.
-export function rangeInput({select,reload,toggleView,toggleBoots,reset,unlock}) {
+export function rangeInput({select:changeWeapon,reload,toggleView,toggleBoots,toggleLock,reset,unlock}) {
   const $ = id => document.getElementById(id);
   const canvas = $('range'), guide = $('guide');
   const keys = new Set(), stick = $('stick');
@@ -9,10 +9,16 @@ export function rangeInput({select,reload,toggleView,toggleBoots,reset,unlock}) 
   // Keep a tap at the press position even if the mouse moves before the
   // next frame. A held trigger follows the live cursor on subsequent frames.
   function fire() { shot = {aim}; }
+  function select(weapon) {
+    // A queued tap belongs to the previous weapon, even between frames.
+    // A held trigger still follows the active weapon on the next frame.
+    shot = undefined;
+    changeWeapon(weapon);
+  }
   function leap() { jump = true; }
   const shortcuts = {
     Digit1:()=>select('wrist'), Digit2:()=>select('rifle'), Digit3:()=>select('missile'),
-    KeyV:toggleView, KeyB:toggleBoots, KeyR:reload, KeyJ:leap, KeyF:fire,
+    KeyL:toggleLock, KeyV:toggleView, KeyB:toggleBoots, KeyR:reload, KeyJ:leap, KeyF:fire,
   };
   const continuous = ['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','Space','KeyC',
     'ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
@@ -67,6 +73,7 @@ export function rangeInput({select,reload,toggleView,toggleBoots,reset,unlock}) 
     button.onclick = () => select(button.dataset.weapon);
   }
   $('view').onclick = toggleView;
+  $('lock').onclick = toggleLock;
   $('reload').onclick = reload;
   $('boots').onclick = toggleBoots;
   $('reset').onclick = () => {clear(); reset();};
@@ -116,7 +123,9 @@ export function rangeInput({select,reload,toggleView,toggleBoots,reset,unlock}) 
       return;
     }
     if (document.pointerLockElement === canvas || (e.button !== 0 && e.button !== 2)) return;
-    aim = undefined;
+    // Feed the sight during a touch hold so lock can build before release.
+    if (e.pointerType === 'touch') point(e);
+    else aim = undefined;
     canvas.setPointerCapture(e.pointerId);
     drag = {id:e.pointerId,x:e.clientX,y:e.clientY,distance:0};
   };
@@ -129,6 +138,10 @@ export function rangeInput({select,reload,toggleView,toggleBoots,reset,unlock}) 
       return point(e);
     }
     if (drag?.id !== e.pointerId) return;
+    if (e.pointerType === 'touch' && !drag.distance) {
+      if (Math.hypot(e.clientX-drag.x,e.clientY-drag.y) < 5) return;
+      aim = undefined;
+    }
     dx += e.clientX - drag.x;
     dy += e.clientY - drag.y;
     drag.distance += Math.hypot(e.clientX-drag.x,e.clientY-drag.y);
@@ -147,7 +160,11 @@ export function rangeInput({select,reload,toggleView,toggleBoots,reset,unlock}) 
     held.delete(e.pointerId);
     aim = undefined;
   };
-  canvas.onpointercancel = canvas.onlostpointercapture = e => {
+  canvas.onpointercancel = e => {
+    if (drag?.id === e.pointerId) aim = undefined;
+    canvas.onlostpointercapture(e);
+  };
+  canvas.onlostpointercapture = e => {
     held.delete(e.pointerId);
     if (drag?.id === e.pointerId) drag = undefined;
   };

@@ -80,12 +80,22 @@ ${instruments}    <div class="visor-mark"><svg aria-hidden="true" viewBox="0 0 3
         ${indicator('rifle','M-11 3V-3H-6L-4-5H6V0H0L1 5H-3L-4 1H-7ZM6-3H12')}
         ${indicator('missile','M-4 6V-4L0-11L4-4V6ZM-4 0L-8 6V9L-4 7M4 0L8 6V9L4 7M0 8V12')}
       </div>
-      <div class="visor-line"><span id="hud-weapon"></span><b id="hud-ammo"></b> / <span id="hud-capacity"></span></div>
+      <div class="visor-line">
+        <div class="visor-weapon"><span id="hud-weapon"></span><div id="hud-spares" role="status"></div></div>
+        <b id="hud-ammo"></b> / <span id="hud-capacity"></span>
+      </div>
       <div class="visor-gauge"><i id="hud-feed"></i></div>
-      <div id="hud-reload" role="status"></div>
+      <div id="hud-reload"><span id="hud-stage" role="status"></span><span id="hud-countdown" aria-hidden="true"></span></div>
     </div>
     <div class="visor-pitch" aria-hidden="true"><i id="hud-scale"></i><span id="hud-angle"></span></div>
     <div class="visor-contacts" aria-hidden="true"></div>
+    <div id="hud-track" hidden>
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <path d="M23 3H3V23M77 3H97V23M97 77V97H77M3 77V97H23"/>
+        <circle r="46" cx="50" cy="50" pathLength="1" stroke-dasharray="1" transform="rotate(-90 50 50)"/>
+      </svg>
+    </div>
+    <div id="hud-lock" role="status" hidden></div>
     <svg id="hud-reticle" class="visor-reticle" viewBox="-36 -36 72 72" aria-hidden="true">
       <path d="M-31 0h19 M31 0h-19 M0 12v13"/>
       <circle r="1.85" fill="currentColor"/>
@@ -98,18 +108,22 @@ ${instruments}    <div class="visor-mark"><svg aria-hidden="true" viewBox="0 0 3
   for (const node of hud.querySelectorAll('[id]')) readout[node.id.slice(4)] = node;
 
   return {
-    update({weapon,ammo,capacity,reloading,reloadProgress=0,reloadStage='',kills,speed,altitude=0,
-      fuel,boost,boots,aim,aimX=0,aimY=0,hit,targets,time,pitch,yaw=-Math.PI/2}) {
+    update({weapon,ammo,capacity,rifleSpares,reloading,reloadProgress=0,reloadStage='',kills,speed,altitude=0,
+      fuel,boost,boots,aim,aimX=0,aimY=0,hit,seeker,targets,time,pitch,yaw=-Math.PI/2}) {
       const mode = aim ? 'visor' : 'chase';
       if (hud.dataset.view !== mode) hud.dataset.view = mode;
       if (hud.dataset.armament !== weapon) hud.dataset.armament = weapon;
       text(readout.weapon,weapons[weapon]);
+      const rifle = weapon === 'rifle';
+      text(readout.spares,rifle ? rifleSpares + (rifleSpares === 1 ? ' spare mag' : ' spare mags') : '');
       text(readout.ammo,two(ammo));
       text(readout.capacity,two(capacity));
       hud.classList.toggle('reloading',reloading > 0);
       readout.feed.style.width = 100*(reloading > 0 ? reloadProgress : ammo/capacity) + '%';
       const stage = reloadStage ? ' · ' + reloadStage : '';
-      text(readout.reload,reloading > 0 ? 'Reload' + stage + ' ' + (Math.ceil(reloading*10)/10).toFixed(1) + ' s' : '');
+      const empty = rifle && !ammo && rifleSpares === 0;
+      text(readout.stage,reloading > 0 ? 'Reload' + stage : empty ? 'Switch or Reset' : '');
+      text(readout.countdown,reloading > 0 ? ' ' + (Math.ceil(reloading*10)/10).toFixed(1) + ' s' : '');
       text(readout.kills,two(kills));
       text(readout.time,two(Math.floor(time/60))+':'+two(Math.floor(time%60)));
       text(readout.speed,speed.toFixed(1));
@@ -135,6 +149,27 @@ ${instruments}    <div class="visor-mark"><svg aria-hidden="true" viewBox="0 0 3
       readout.reticle.style.left = sightX*100 + '%';
       readout.reticle.style.top = sightY*100 + '%';
       plot(targets,sightX,sightY);
+      const seeking = weapon==='missile';
+      readout.lock.hidden = !seeking;
+      const contact = seeking && targets.find(t => t.id===seeker.target?.id);
+      readout.track.hidden = !contact;
+      if (seeking) {
+        // A locked drone can leave a narrow viewport before it leaves the
+        // seeker's cone. Only the brackets depend on the projected contact.
+        const complete = !!seeker.target && seeker.progress===1;
+        const cue = !seeker.enabled ? 'Manual' : !seeker.target ? 'Seeking'
+          : (complete ? 'Locked ' : 'Tracking ') + two(seeker.target.id+1) + (contact ? '' : ' · Off screen');
+        text(readout.lock,cue);
+        readout.lock.classList.toggle('ready',complete);
+        if (contact) {
+          const box = readout.track;
+          box.style.left = contact.x*100+'%';
+          box.style.top = contact.y*100+'%';
+          box.style.width = Math.max(36,contact.radius*innerHeight*2.5) + 15*(1-seeker.progress)+'px';
+          box.classList.toggle('ready',complete);
+          box.querySelector('circle').style.strokeDashoffset = 1-seeker.progress;
+        }
+      }
     },
     dispose() { hud.remove(); },
   };

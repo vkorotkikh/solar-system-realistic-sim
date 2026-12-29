@@ -49,7 +49,8 @@
 .visor-loadout {right:var(--inset);color:var(--flare);border-color:#f7986899}
 .visor-height,#hud-jets {margin-left:auto}
 #hud-altitude {font-size:1.45em}
-#hud-weapon {margin-right:auto}
+.visor-weapon {margin-right:auto;align-self:center}
+#hud-spares {letter-spacing:0;white-space:normal;color:var(--ink)}
 #hud-ammo {font-size:3em}
 #hud-capacity {font-size:1.3em}
 .visor-gauge {height:6px;margin:.55em 0;background:#9dcad547;transform:skewX(-22deg);
@@ -96,6 +97,15 @@
 .visor-arc {stroke:var(--phosphor);stroke-width:1.2}
 .goliath-hud[data-armament=rifle] .visor-arc {display:none}
 .goliath-hud[data-armament=missile] .visor-arc {transform:scale(1.5);stroke:var(--flare)}
+.goliath-hud[data-view=visor][data-armament=rifle]:not(.reloading) .visor-reticle > :not(#hud-hit) {display:none}
+#hud-track {position:absolute;transform:translate(-50%,-50%);filter:drop-shadow(0 1px 2px #000);color:var(--flare)}
+#hud-track svg {display:block;fill:none;stroke:currentColor;stroke-width:2.5}
+#hud-track circle {stroke-width:1.3}
+#hud-track.ready circle {opacity:.5}
+#hud-lock {position:absolute;left:50%;transform:translateX(-50%);top:17%;background:#06121ce0;
+  color:var(--flare);padding:.35em .7em;letter-spacing:.12em;border-inline:2px solid currentColor;white-space:nowrap}
+#hud-lock.ready,#hud-track.ready {color:#84ffda}
+@media(max-height:560px) {#hud-lock {top:32%}}
 #hud-hit {stroke:#ffbd7c;stroke-width:4.5;opacity:0}
 .goliath-hud.reloading .visor-loadout .visor-gauge {mask-image:none;color:var(--phosphor)}
 #hud-reload {min-height:1.2em;letter-spacing:.04em;color:var(--phosphor);white-space:nowrap}

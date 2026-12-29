@@ -12,7 +12,7 @@ try {
   const url = 'https://review.test/goliath-review.html';
   await page.route('https://review.test/**',route => {
     const path = new URL(route.request().url()).pathname;
-    if (path !== '/goliath-review.html' && !/^\/views\/goliath-(pack|thrusters|helmet|wrist|turnaround)\.jpg$/.test(path)) {
+    if (path !== '/goliath-review.html' && !/^\/views\/goliath-(pack|thrusters|spine|helmet|wrist|turnaround)\.jpg$/.test(path)) {
       return route.abort();
     }
     return route.fulfill({path:fileURLToPath(new URL('..'+path,import.meta.url))});
@@ -72,6 +72,11 @@ try {
   await expect(page.locator('#undo')).toBeDisabled();
   await stroke('Blue',.625);
   await checkPNG(2048,1320,[null,'Blue']);
+
+  await drawing.selectOption('spine');
+  await ready('spine',2048,1280);
+  await stroke('Red',.375);
+  await checkPNG(2048,1280,['Red',null]);
 
   await drawing.selectOption('pack');
   await ready('pack',2048,2048);

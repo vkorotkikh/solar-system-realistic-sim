@@ -52,12 +52,17 @@ test('wear Goliath on D13, use the jets in free fall and walk out of the rack ai
   const contact = aboard('contact');
   const fuel = aboard('suit-fuel');
   const equip = aboard('equip');
+  await expect(contact).toContainText('On deck');
+  await expect(aboard('boots')).toHaveAttribute('aria-pressed', 'true');
+  await canvas.press('b');
   await expect(contact).toContainText('Floating');
+  await expect(aboard('boots')).toHaveAttribute('aria-pressed', 'false');
   await canvas.press('e');
   // The first equip builds and lights the full field rig.
   await expect(equip).toHaveText('Doff Goliath', { timeout: 25_000 });
   await expect(fuel).toBeVisible();
   await expect(fuel).toContainText('10.00 kg');
+  await expect(aboard('boots')).toHaveAttribute('aria-pressed', 'true');
   await expect(contact).toContainText('On deck');
   await expect(contact).toContainText('Eye 2.08 m');
 
@@ -134,6 +139,7 @@ test('wear Goliath on D13, use the jets in free fall and walk out of the rack ai
     await expect(fuel).toHaveText(remaining);
     await canvas.press('e');
     await expect(contact).toContainText('Eye 1.65 m');
+    await expect(aboard('boots')).toHaveAttribute('aria-pressed', 'false');
     await expect(equip).toBeDisabled();
     await canvas.press('e');
     await expect(equip).toHaveText('Equip Goliath');
@@ -163,9 +169,17 @@ test('wear Goliath on D13, use the jets in free fall and walk out of the rack ai
       await expect(film.locator('#inspect')).toHaveAttribute('aria-pressed', 'false');
       await film.getByRole('link', { name: 'Motion study' }).click();
       const chapter = film.getByLabel('Motion study chapter');
-      await expect(chapter.locator('option')).toHaveText(['Run','Jump','Boost','Landing','Recoil','Reload']);
+      await expect(chapter.locator('option')).toHaveText(['Run','Jump','Boost','Landing','Recoil','Reload','Spine']);
       await chapter.selectOption({ label:'Landing' });
       await expect(film.locator('#reading')).toContainText('m/s vertical');
+      await chapter.selectOption({ label:'Spine' });
+      const span = await film.locator('#reading').textContent();
+      await expect(film.locator('#reading')).toContainText('mm travel');
+      await film.locator('#seek').evaluate((slider: HTMLInputElement) => {
+        slider.value = '20.16';
+        slider.dispatchEvent(new Event('input'));
+      });
+      await expect(film.locator('#reading')).not.toHaveText(span!);
       await chapter.selectOption({ label:'Reload' });
       await film.locator('#seek').evaluate((slider: HTMLInputElement) => {
         slider.value = '15.1';
@@ -212,7 +226,10 @@ test.describe('phone', () => {
     await expect(aboard('equip')).toHaveText('Equip Goliath');
     await expect(jump).toBeHidden();
     await expect(aboard('camera')).toBeHidden();
-    await expect(aboard('boots')).toBeHidden();
+    await expect(aboard('armor-hud')).toBeHidden();
+    await expect(aboard('boots')).toBeVisible();
+    await expect(aboard('boots')).toHaveAttribute('aria-pressed', 'true');
+    await expect(aboard('contact')).toContainText('On deck');
     expect(errors).toEqual([]);
   });
 });

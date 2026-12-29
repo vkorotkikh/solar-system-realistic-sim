@@ -69,6 +69,24 @@ test('the landing crouch keeps the bracers inside the collision radius in a narr
   }
 });
 
+test('the rifle stays stowed inside the worn suit envelope on a close landing', () => {
+  const clearance = .475;
+  const cradle = joint('Rifle cradle');
+  const v = new Vector3();
+  for (const motion of [{ready:1},{airborne:true,boost:true,verticalSpeed:3},
+    {stride:1,travelAngle:1.2*Math.PI,gaitPhase:1.5*Math.PI,landing:1,brace:.4,rebound:.7}]) {
+    frame({...motion,time:-1,clearance});
+    assert.ok(joint('Docked rifle').visible && !joint('Rifle muzzle').parent.visible);
+    cradle.traverseVisible(mesh => {
+      if (!mesh.isMesh) return;
+      for (let i=0; i<mesh.geometry.attributes.position.count; ++i) {
+        mesh.getVertexPosition(i,v).applyMatrix4(mesh.matrixWorld);
+        assert.ok(v.x*v.x+v.y*v.y <= clearance**2 && v.z <= 2.24,mesh.name);
+      }
+    });
+  }
+});
+
 test('the wrist gun and rifle stay on target while braking and absorbing recoil', () => {
   for (const [weapon,name] of [['rifle','Rifle muzzle'],['wrist','Wrist muzzle']]) {
     for (const headPitch of [-.6,.4]) {
@@ -112,7 +130,7 @@ test('the support hand releases and recovers the rifle grip while strafing', () 
       const palm = hand.localToWorld(new Vector3(-.042,-.032,-.093));
       const distance = gun.worldToLocal(palm).distanceTo(grip);
       if (reload===0 || reload===1) assert.ok(distance < .015,'support hand missed grip by '+distance);
-      // The seated magazine is 13 cm aft of the grip. Draw it well clear before the swap.
+      // Release the forward grip before taking the magazine out of the stock.
       if (reload>=rifleReload.release && reload<=rifleReload.seat) {
         assert.ok(distance > .1,'support hand stayed on foregrip at '+reload);
       }

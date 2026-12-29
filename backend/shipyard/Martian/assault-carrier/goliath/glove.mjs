@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { MathUtils, Vector3 } from 'three';
 import { loft } from './kit.mjs';
 
 // Left hand in millimetres, from the metacarpal heads to the finger pads.
@@ -11,24 +11,61 @@ const digits = [
   [17, [337,-166,1131], [318,-204,1103], [306,-217,1064], [292,-216,1041]],
 ];
 
-function finger(shell, hero, [radius,...points], digit) {
+// Absolute bend toward the palm and spread across it, in degrees, for
+// the three bones of each open digit. The little finger keeps more curl
+// than the index and the thumb swings out of opposition.
+const extended = [
+  [[-10,-17], [-4,-16], [ 2,-14]],
+  [[ -7, -4], [-1, -4], [ 7, -3]],
+  [[ -4,  6], [ 4,  6], [14,  5]],
+  [[  0, 18], [11, 17], [23, 15]],
+  [[ 42,-57], [36,-48], [29,-42]],
+];
+const poses = [-1,.5,1];
+
+function jointFrames(points, digit, openness) {
   const thumb = digit===4;
   const joints = points.map(p => new Vector3(...p));
+  if (openness) {
+    const bones = joints.slice(1).map((p,i) => p.clone().sub(joints[i]));
+    // The index and thumb lead on release. Build back out from the
+    // knuckles at fixed bone lengths so the pads travel on arcs.
+    const lead = [.18,.06,-.06,-.18,.14][digit];
+    const open = Math.max(0,openness);
+    const t = open + lead*open*(1-open);
+    // Under load the distal joints close around the grip while the
+    // broad knuckle guards stay seated against the palm.
+    const squeeze = thumb ? [1,6,9] : [0,8,14];
+    for (const [i,bone] of bones.entries()) {
+      const length = bone.length();
+      const [bend,spread] = extended[digit][i];
+      const curl = MathUtils.lerp(Math.atan2(-bone.x,-bone.z),MathUtils.degToRad(bend),t)
+        + Math.max(0,-openness)*MathUtils.degToRad(squeeze[i]);
+      const splay = MathUtils.lerp(Math.asin(bone.y/length),MathUtils.degToRad(spread),t);
+      const span = length*Math.cos(splay);
+      joints[i+1].set(-span*Math.sin(curl),length*Math.sin(splay),-span*Math.cos(curl)).add(joints[i]);
+    }
+  }
   const axes = joints.slice(1).map((p,i) => p.clone().sub(joints[i]).normalize());
   const across = thumb ? new Vector3(1,.22,-.1) : new Vector3(.24,1,0);
-  const frames = joints.map((center,i) => {
+  return joints.map((center,i) => {
     const down = axes[Math.max(i-1,0)].clone().add(axes[Math.min(i,2)]).normalize();
     const back = new Vector3().crossVectors(down,across).normalize();
     const side = new Vector3().crossVectors(back,down);
     return {center,back,side,down};
   });
+}
+
+function finger(shell, hero, [radius,...points], digit) {
+  const thumb = digit===4;
+  const frames = (hero ? [0,...poses] : [0]).map(t => jointFrames(points,digit,t));
 
   // Cross sections at each joint bisect the bend. Interpolate them along
   // the bones so the liner and all the hinged plates share one curvature.
-  function bent(x,y,z) {
+  function bent(x,y,z,key) {
     const t = -z;
     const i = Math.max(0,Math.min(2,Math.floor(t)));
-    const a = frames[i], b = frames[i+1];
+    const a = frames[key][i], b = frames[key][i+1];
     const v = t-i;
     const p = a.center.clone().lerp(b.center,v);
     return p.addScaledVector(a.back,x*(1-v)).addScaledVector(b.back,x*v)
@@ -99,8 +136,8 @@ function finger(shell, hero, [radius,...points], digit) {
     // Recessed hinge fasteners only on the exposed sides of the hand.
     if (i && (thumb || digit===0 || digit===3)) {
       const outward = digit===3 ? 1 : -1;
-      const {center,back,side,down} = frames[i];
-      function hinge(x,y,z) {
+      function hinge(x,y,z,key) {
+        const {center,back,side,down} = frames[key][i];
         return center.clone().addScaledVector(back,x+.18*r)
           .addScaledVector(down,y*outward).addScaledVector(side,z*outward);
       }
@@ -117,12 +154,9 @@ export function glove(g, side, hero) {
   // Bend the kit's superellipses before batching. Mirroring the entire
   // surface also reverses its winding, so keep both gloves front-facing.
   function shell(finish, rings, n, deform) {
-    const geo = loft(g,finish,rings,n).geometry;
+    const mesh = loft(g,finish,rings,n);
+    const geo = mesh.geometry;
     const pos = geo.attributes.position;
-    for (let i=0; i<pos.count; i++) {
-      const p = deform(pos.getX(i),pos.getY(i),pos.getZ(i));
-      pos.setXYZ(i,side*p.x*.001,p.y*.001,p.z*.001);
-    }
     if (side<0) {
       const index = geo.index.array;
       for (let i=0; i<index.length; i+=3) {
@@ -131,7 +165,42 @@ export function glove(g, side, hero) {
         index[i+1] = tmp;
       }
     }
-    geo.computeVertexNormals();
+    const moving = hero && deform!==palm;
+    const source = moving ? pos.clone() : pos;
+    function bake(key) {
+      for (let i=0; i<pos.count; i++) {
+        const p = deform(source.getX(i),source.getY(i),source.getZ(i),key);
+        pos.setXYZ(i,side*p.x*.001,p.y*.001,p.z*.001);
+      }
+      geo.computeVertexNormals();
+    }
+    // Every shell of a material is batched together, including fixed
+    // palm sections. Reuse their base attributes for each target.
+    const morph = geo.morphAttributes;
+    const normal = geo.attributes.normal;
+    if (!moving) {
+      bake(0);
+      if (!hero) return;
+      morph.position = poses.map(() => pos);
+      morph.normal = poses.map(() => normal);
+    } else {
+      morph.position = [];
+      morph.normal = [];
+      for (let i=1; i<=poses.length; i++) {
+        bake(i);
+        morph.position.push(pos.clone());
+        morph.normal.push(normal.clone());
+      }
+      bake(0);
+      // Convert the halfway sample to a quadratic Bézier control point.
+      // A straight blend from grip to open would shorten the fingertips.
+      for (const name of ['position','normal']) {
+        const base = geo.attributes[name].array;
+        const mid = morph[name][1].array, end = morph[name][2].array;
+        for (let i=0; i<mid.length; ++i) mid[i] = 2*mid[i]-.5*(base[i]+end[i]);
+      }
+    }
+    mesh.updateMorphTargets();
   }
 
   // The broad, cupped palm narrows and untwists into the wrist seal.
@@ -195,4 +264,17 @@ export function glove(g, side, hero) {
   }
 
   digits.forEach((digit,i) => finger(shell,hero,digit,i));
+}
+
+// Zero is the authored rifle and magazine grip. The rack has no targets.
+export function poseGlove(hand, openness=0) {
+  const open = MathUtils.clamp(openness,0,1);
+  const squeeze = MathUtils.clamp(-openness,0,1);
+  for (const part of hand.children) {
+    const weights = part.morphTargetInfluences;
+    if (!weights) continue;
+    weights[0] = squeeze;
+    weights[1] = 2*open*(1-open);
+    weights[2] = open*open;
+  }
 }

@@ -6,14 +6,20 @@ export const sternJet = {
   position: [0,.204,1.45], axis: [0,.6,-.8], radius: .0145,
 };
 
-// The ball pivots just outside the pack. Its socket follows the shell,
-// but the exhaust points down and slightly aft to clear the belt.
-const pivotToLip = 22; // mm
-export const outboardJets = [-1,1].map(s => {
-  const axis = new Vector3(s*.24,.44,-.87).normalize();
-  const lip = new Vector3(s*.15,.176,1.57).addScaledVector(axis,pivotToLip*.001);
-  return {position:lip.toArray(),axis:axis.toArray(),radius:.0125};
-});
+// The lateral liners share a 60° downward cant and splay clear of the belt.
+export const outboardJets = [-1,1].map(s => ({
+  position: [s*.155,.186,1.551],
+  axis: new Vector3(s*.24,.44,-.87).normalize().toArray(),
+  radius: .0125,
+}));
+
+function surface(g,finish,vertices,indices) {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position',new Float32BufferAttribute(vertices,3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  g.add(new Mesh(geometry,material(finish)));
+}
 
 // Turn a profile of [radius, stand-off] in millimetres about the local normal.
 // Each ring shares vertices all the way around to keep the bell walls smooth.
@@ -50,11 +56,7 @@ function lathe(g,{p,across,up,normal},count) {
       ring(profile.at(-1));
       for (let i=1; i<count-1; i++) indices.push(end,end+i+1,end+i);
     }
-    const geometry = new BufferGeometry();
-    geometry.setAttribute('position',new Float32BufferAttribute(vertices,3));
-    geometry.setIndex(indices);
-    geometry.computeVertexNormals();
-    g.add(new Mesh(geometry,material(finish)));
+    surface(g,finish,vertices,indices);
   };
 }
 
@@ -120,33 +122,76 @@ function jetFrame({position,axis}) {
   return {p:new Vector3(...position).multiplyScalar(1000),normal,across,up};
 }
 
-function outboard(g,hero,socket,jet) {
-  if (hero) {
-    const seat = lathe(g,socket,36);
-    seat('rubber',[[32,-10],[32,1],[31,2]]);
-    seat('plate',[[31,2],[30,4],[28,4],[27,3]]);
-    seat('rubber',[[27,3],[25,3]]);
-  }
+// A folded hood runs from the curved pack to a round seat. Its top edge
+// meets the door seam, its lower edge rests flush against the skirt.
+function hood(g,hero,frame,jet) {
+  const side = Math.sign(jet.position[0]);
+  const foot = [
+    [193,1523],[211,1539],[211,1585],[191,1602],
+    [146,1602],[131,1584],[131,1539],[146,1523],
+  ];
+  if (side<0) foot.reverse();
+  const {p,normal} = jetFrame(jet);
+  // Clock the octagon so its first and last vertices straddle the bottom
+  // of the opening, even on the mirrored side of the curved shell.
+  const shell = frame(side*166,1551);
+  const across = normal.clone().cross(shell.normal).normalize().applyAxisAngle(normal,3*Math.PI/8);
+  const up = across.clone().cross(normal);
+  const steps = hero ? 5 : 1, count = foot.length*steps;
+  const strip = (finish,outer,inner) => {
+    const positions = [], indices = [];
+    for (const ring of [outer,inner]) {
+      for (const v of ring) positions.push(v.x*.001,v.y*.001,v.z*.001);
+    }
+    for (let i=0; i<count; i++) {
+      const j = (i+1)%count;
+      indices.push(i,i+count,j, j,i+count,j+count);
+    }
+    surface(g,finish,positions,indices);
+  };
 
-  // Turn the spherical bearing and its recessed liner about the exhaust
-  // axis. The machined face of the liner is the origin of the plume.
-  const turn = lathe(g,jetFrame(jet),hero ? 36 : 10);
+  const path = Array.from({length:count},(_,i) => {
+    const k = Math.floor(i/steps), t = i/steps-k;
+    const [u,z] = foot[k], [nextU,nextZ] = foot[(k+1)%foot.length];
+    return frame(side*(u+t*(nextU-u)), z+t*(nextZ-z));
+  });
+  const seat = h => path.map(({p,normal}) => p.clone().addScaledVector(normal,h));
+  const rim = (r,h) => path.map((_,i) => {
+    const a = 2*Math.PI*i/count;
+    return p.clone().addScaledVector(normal,h)
+      .addScaledVector(across,r*Math.cos(a)).addScaledVector(up,r*Math.sin(a));
+  });
+  const blend = (a,b,t) => a.map((v,i) => v.clone().lerp(b[i],t));
+  const turn = lathe(g,{p,normal,across,up},count);
   const bore = jet.radius*1000;
-  const ball = [];
-  // Stop just short of the buried pole to avoid zero-area triangles.
-  for (let deg=-85; deg<=45; deg+=hero ? 10 : 26) {
-    const a = deg*Math.PI/180;
-    ball.push([27*Math.cos(a),27*Math.sin(a)-pivotToLip]);
-  }
-  turn('shadow',ball);
   if (!hero) {
-    turn('plate',[ball.at(-1),[17,0],[bore,0]]);
+    strip('plate',seat(-3),rim(21,3));
+    turn('shadow',[[21,3],[17,0]]);
+    turn('plate',[[17,0],[bore,0]]);
     turn('rubber',[[bore,0],[8,-10]],true);
     return;
   }
-  turn('plate',[ball.at(-1),[18,-2],[17,-2],[16,-3]]);
-  turn('rubber',[[16,-3],[15,-4],[15,-2]]);
-  turn('edge',[[15,-2],[14.5,0],[bore,0]]);
+  // Carry the eight flats to the flange. Match its edge segments to
+  // the round retainer to avoid cracks at the transition.
+  const corners = rim(28,.8);
+  const flange = corners.map((_,i) => {
+    const j = i-i%steps;
+    return corners[j].clone().lerp(corners[(j+steps)%count],i%steps/steps);
+  });
+  const base = seat(.3), lip = rim(23.5,4);
+  const shoulder = blend(base,flange,.08);
+  strip('rubber',seat(-6),base);
+  strip('shadow',base,shoulder);
+  strip('plate',shoulder,flange);
+  strip('plate',flange,lip);
+
+  // A rolled armor lip protects a recessed heat shield and a distinct
+  // replaceable liner. The plume starts on the machined edge of the liner.
+  turn('edge',[[23.5,4],[22.8,4.6],[20,4.6],[19.5,4.1]]);
+  turn('shadow',[[19.5,4.1],[19.1,2],[18.8,-1.6],[18.4,-2.8]]);
+  turn('rubber',[[18.4,-2.8],[16,-3],[15.8,-1.5]]);
+  turn('copper',[[15.8,-1.5],[15.5,-.8],[15.2,-.6]]);
+  turn('steel',[[15.2,-.6],[14.8,0],[bore,0]]);
   turn('shadow',[[bore,0],[11,-2],[10,-5],[9,-6],[9,-9]]);
   turn('rubber',[[9,-9],[8,-10],[7,-16]],true);
 }
@@ -177,9 +222,7 @@ export function addManifold(g,hero,frame,cover) {
     port(frame(s*24,1576),19.5,coupling);
     port(frame(s*89,1556),17.5,inlet);
   }
-  for (const jet of outboardJets) {
-    outboard(g,hero,frame(Math.sign(jet.position[0])*169,1571),jet);
-  }
+  for (const jet of outboardJets) hood(g,hero,frame,jet);
   port(frame(0,1525),22,inlet);
   const stern = jetFrame(sternJet);
   port(stern,30,thruster,0);

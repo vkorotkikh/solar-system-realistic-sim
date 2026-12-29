@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import { after, test } from 'node:test';
+import { Box3, Matrix4, Raycaster, Triangle, Vector3 } from 'three';
+import { rifleReload } from './reload.mjs';
+import { createGoliath } from './rig.mjs';
+import { rifleSlots } from './vestSlots.mjs';
+
+// A prism inside the solid magazine, inset from the rounded corners,
+// witness lights and raised ribs. The glove can compress around the outside.
+const core = new Box3(new Vector3(-.015,-.023,-.072),new Vector3(.015,.023,.108));
+
+function checkClear(group,toMagazine,pose) {
+  const transform = new Matrix4(), bounds = new Box3(), triangle = new Triangle();
+  // Test only the baked shell at this joint. Child joints include the
+  // support glove and the magazine itself. A long face can cross the
+  // magazine even when all three of its vertices are outside.
+  for (const mesh of group.children) {
+    if (!mesh.isMesh || !mesh.visible || mesh.name==='Boost jet') continue;
+    transform.multiplyMatrices(toMagazine,mesh.matrixWorld);
+    const {geometry} = mesh;
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    if (!bounds.copy(geometry.boundingBox).applyMatrix4(transform).intersectsBox(core)) continue;
+    const {index,attributes:{position}} = geometry;
+    const vertex = (i,p) => mesh.getVertexPosition(index ? index.getX(i) : i,p).applyMatrix4(transform);
+    for (let i=0; i<(index?.count ?? position.count); i+=3) {
+      const {a,b,c} = triangle;
+      vertex(i,a);
+      vertex(i+1,b);
+      vertex(i+2,c);
+      if (Math.min(a.x,b.x,c.x)>core.max.x || Math.max(a.x,b.x,c.x)<core.min.x) continue;
+      if (core.intersectsTriangle(triangle)) {
+        assert.fail(group.name+' crosses magazine at '+JSON.stringify(pose));
+      }
+    }
+  }
+}
+
+const {root,pose,dispose} = createGoliath({field:true});
+after(dispose);
+const joint = name => root.getObjectByName(name);
+const rifle = joint('Rifle muzzle').parent;
+
+test('both gloves close around solid grips on the rifle shell', () => {
+  pose({weapon:'rifle'});
+  root.updateMatrixWorld(true);
+  const shell = rifle.children.filter(part => part.isMesh && part.visible);
+  const ray = new Raycaster();
+  // Start at the outside of the curled palm and stop at its centre.
+  // A grip anchor alone would still line up after losing a grip mesh.
+  ray.far = .04;
+  for (const side of [-1,1]) {
+    const wrist = joint(side>0 ? 'Left wrist' : 'Right wrist');
+    const palm = wrist.localToWorld(new Vector3(-side*.042,-.032,-.093));
+    for (const sign of [-1,1]) {
+      ray.ray.direction.set(sign,0,0).transformDirection(rifle.matrixWorld);
+      ray.ray.origin.copy(palm).addScaledVector(ray.ray.direction,-ray.far);
+      assert.ok(ray.intersectObjects(shell,false).length,wrist.name+' missed the grip');
+    }
+  }
+});
+
+test('the rear magazine clears the suit, bracers and rifle through recoil and every vest draw', () => {
+  const rig = joint('Chest rig');
+  const groups = [rifle,rig,...rig.children.filter(part => part.isGroup),
+    ...['Right elbow','Wrist rotor','Right wrist','Left elbow','Torso','Helmet'].map(joint)];
+  const {release,swap,insert,seat,chamber} = rifleReload;
+  function check(options) {
+    pose({weapon:'rifle',...options});
+    root.updateMatrixWorld(true);
+    const spent = rifle.getObjectByName('Spent magazine');
+    const magazine = spent.visible ? spent : rifle.getObjectByName('Rifle magazine');
+    assert.ok(magazine.visible);
+    const toMagazine = magazine.matrixWorld.clone().invert();
+    for (const group of groups) if (group.visible) checkClear(group,toMagazine,options);
+  }
+
+  for (const headPitch of [-.92,-.6,-.3,0,.4,.85]) {
+    check({headPitch});
+    check({headPitch,kick:1});
+    check({headPitch,kick:1,stride:1,gaitPhase:Math.PI});
+    check({headPitch,airborne:true,boost:true,verticalSpeed:3});
+    check({headPitch,landing:1});
+  }
+  // Sample both sides of each handoff, with the unused spares still
+  // present. Between swap and insert the empty hand reaches for the vest.
+  for (const rifleSlot of rifleSlots.keys()) {
+    for (const reload of [release/2,release,(release+swap)/2,swap-.01,
+      insert,insert+.04,(insert+seat)/2,seat,chamber,(1+chamber)/2]) {
+      const rifleSpares = rifleSlots.length-rifleSlot-Number(reload>=insert);
+      check({reload,rifleSlot,rifleSpares});
+    }
+  }
+});

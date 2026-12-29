@@ -254,6 +254,7 @@ test('rifle reload follows the magazine, chamber and return to aim on the range 
     const events = advance(drill,until-tick,true,up,120);
     assert.equal(drill.reloadStage,stage);
     assert.equal(drill.ammo,ammo);
+    assert.equal(drill.rifleSpares,until<120 ? 3 : 2);
     assert.equal(drill.rifleChambered,chambered);
     assert.equal(drill.chambered,true,'the pack has a separate feed');
     assert.equal(drill.reloadProgress,until===240 ? 0 : until/240);
@@ -263,6 +264,37 @@ test('rifle reload follows the magazine, chamber and return to aim on the range 
     tick = until;
   }
   assert.equal(one(advance(drill,1,true),'shot').weapon,'rifle');
+});
+
+test('manual reload draws from each vest slot once and keeps that slot through the exchange', () => {
+  const drill = createDrill();
+  function suspend(slot,spares) {
+    drill.select('wrist');
+    advance(drill,180);
+    assert.equal(drill.rifleSpares,spares);
+    assert.equal(drill.rifleSlot,slot);
+    drill.select('rifle');
+    drill.reload();
+  }
+  drill.select('rifle');
+  for (let slot=0; slot<3; slot++) {
+    one(advance(drill,1,true,up),'shot');
+    drill.reload();
+    assert.equal(drill.rifleSlot,slot);
+    advance(drill,119,false,up,120);
+    suspend(slot,3-slot);
+    assert.equal(one(advance(drill,1,false,up,120),'reload').stage,'insert');
+    suspend(slot,2-slot);
+    advance(drill,120,false,up,120);
+    assert.equal(drill.reloading,0);
+    assert.equal(drill.rifleSlot,slot);
+    assert.equal(drill.rifleSpares,2-slot);
+    assert.equal(drill.ammo,drill.capacity);
+  }
+  one(advance(drill,1,true,up),'shot');
+  drill.reload();
+  assert.equal(drill.reloading,0);
+  assert.equal(drill.ammo,drill.capacity-1);
 });
 
 test('switching away suspends the rifle at every reload phase and reset clears it', () => {
@@ -275,11 +307,13 @@ test('switching away suspends the rifle at every reload phase and reset clears i
     const before = () => [drill.reloadProgress,drill.reloadStage,drill.reloading,drill.ammo,drill.rifleChambered];
     const paused = before();
     drill.select('wrist');
+    assert.equal(drill.rifleReloadProgress,paused[0]);
     assert.equal(drill.reloadProgress,0);
     assert.equal(drill.reloadStage,'');
     one(advance(drill,1,true),'shot');
     drill.reload();
     assert.deepEqual(advance(drill,180),[]);
+    assert.equal(drill.rifleReloadProgress,paused[0]);
     assert.equal(drill.ammo,drill.capacity);
     drill.select('rifle');
     drill.reload();
@@ -287,6 +321,9 @@ test('switching away suspends the rifle at every reload phase and reset clears i
     drill.reset();
     drill.select('rifle');
     assert.deepEqual(before(),[0,'',0,24,true]);
+    assert.equal(drill.rifleSpares,3);
+    assert.equal(drill.rifleSlot,0);
+    assert.equal(drill.rifleReloadProgress,0);
     one(advance(drill,1,true),'shot');
   }
 });
@@ -307,6 +344,28 @@ test('rifle autoreload resumes once with the same cues and held shots at any fra
     assert.deepEqual(cues.map(e => e.stage),['remove','swap','insert','seat','aim']);
     assert.equal(events.filter(e => e.type==='shot').length,31);
     assert.equal(drill.ammo,17);
+  }
+});
+
+test('holding fire exhausts the loaded rifle and three spares until reset at any frame rate', () => {
+  for (const fps of [1,20,60,120,144,240]) {
+    const drill = createDrill();
+    drill.select('rifle');
+    const events = advance(drill,24*fps,true,up,fps);
+    assert.equal(events.filter(e => e.type==='shot').length,4*drill.capacity);
+    assert.equal(events.filter(e => e.type==='reload' && e.stage==='insert').length,3);
+    assert.equal(drill.rifleSpares,0);
+    assert.equal(drill.rifleSlot,2);
+    assert.equal(drill.ammo,0);
+    assert.equal(drill.reloading,0);
+    drill.reload();
+    drill.reload();
+    assert.deepEqual(advance(drill,3*fps,true,up,fps),[]);
+    drill.reset();
+    assert.equal(drill.rifleSpares,3);
+    assert.equal(drill.rifleSlot,0);
+    drill.select('rifle');
+    assert.equal(drill.ammo,drill.capacity);
   }
 });
 

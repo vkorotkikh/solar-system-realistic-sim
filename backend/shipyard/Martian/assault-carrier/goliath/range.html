@@ -46,6 +46,7 @@ dd{margin:0}
 @media(max-height:480px) and (min-width:640px){#stick,#lift{bottom:14px}#controls{width:65vw}}
 @media(max-height:480px) and (max-width:639px){#stick,#lift{bottom:calc(46px + max(8px,env(safe-area-inset-bottom)))}}
 @media(max-width:540px){#tools>*{padding:7px 6px;font-size:11px}}
+@media(max-width:365px) {#controls:has(#lock:not([hidden])) button {font-size:11px;padding-inline:1px;min-width:0}}
 /* visor */
 </style>
 </head>
@@ -68,6 +69,7 @@ dd{margin:0}
   <button data-weapon="wrist" aria-pressed="true"><kbd>1</kbd>Wrist</button>
   <button data-weapon="rifle" aria-pressed="false"><kbd>2</kbd>Rifle</button>
   <button data-weapon="missile" aria-pressed="false"><kbd>3</kbd>Missile</button>
+  <button id="lock" type="button" aria-pressed="true" title="Track a drone under the reticle (L)" hidden><kbd>L</kbd>Lock</button>
   <button id="reload"><kbd>R</kbd>Reload</button>
   <button id="view" aria-pressed="false"><kbd>V</kbd><span>Visor</span></button>
   <button id="fire"><kbd>F</kbd>Fire</button>
@@ -75,7 +77,8 @@ dd{margin:0}
 <dialog id="guide" aria-labelledby="title">
   <small>MMC &nbsp; / &nbsp; GOLIATH MK II</small>
   <h1 id="title">Firing range</h1>
-  <p>Point to aim. Click or hold to fire, or tap a drone on a touchscreen. A cross flashes on a hit. Missiles rise clear of the pack before turning toward the target.</p>
+  <p>Point to aim. Click or hold to fire, or tap a drone on a touchscreen. A cross flashes on a hit. With missiles selected, aim until the brackets close, then fire. On touchscreens, hold the drone until locked and release to fire. Press L or tap Lock to toggle automatic tracking. An unlocked round accelerates toward the point you aimed at.</p>
+  <p>The vest holds three spare rifle magazines. An early reload leaves the remaining rounds in the discarded magazine. Reset to resupply.</p>
   <p>Jump with J or hold Space to boost past 5 m in 0.38 g. Release to fall. The jets cushion hard landings while fuel lasts. Reset restores fuel, weapons and targets.</p>
   <dl>
     <dt>Walk or strafe</dt><dd>WASD or left stick</dd>

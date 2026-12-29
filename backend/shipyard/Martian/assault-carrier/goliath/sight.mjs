@@ -1,5 +1,5 @@
 import { Group, MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
-import { animateReload } from './rifle.mjs';
+import { handlingAt } from './reload.mjs';
 
 // Borrow the field suit's finished meshes. Cloning the joints gives the
 // helmet its own framing while the suit retains all GPU resource ownership.
@@ -18,10 +18,11 @@ export function createSight(camera, suit) {
   const elbow = suit.getObjectByName('Right elbow');
   const support = suit.getObjectByName('Left elbow');
   const rifle = suit.getObjectByName('Rifle muzzle').parent;
-  const right = copy(elbow), shoulder = copy(support.parent), gun = copy(rifle);
+  const trigger = copy(elbow.parent), shoulder = copy(support.parent), gun = copy(rifle);
+  const right = trigger.getObjectByName('Right elbow');
   const left = shoulder.getObjectByName('Left elbow');
-  left.matrixAutoUpdate = false;
-  view.add(left);
+  right.matrixAutoUpdate = left.matrixAutoUpdate = false;
+  view.add(right,left);
   const tips = {
     rifle: gun.getObjectByName('Rifle muzzle'),
     wrist: right.getObjectByName('Wrist muzzle'),
@@ -30,6 +31,17 @@ export function createSight(camera, suit) {
   const joints = ['Right wrist','Left wrist'].map(name =>
     [view.getObjectByName(name),suit.getObjectByName(name)]);
 
+  // Both views show the very same finger curl. Three clones the morph
+  // weights by value, so share those arrays just like the glove geometry.
+  for (const [hand,source] of joints) {
+    hand.children.forEach((mesh,i) => {
+      if (mesh.morphTargetInfluences) mesh.morphTargetInfluences = source.children[i].morphTargetInfluences;
+    });
+  }
+  for (const name of ['Rifle magazine','Spent magazine','Rifle slide']) {
+    joints.push([gun.getObjectByName(name),rifle.getObjectByName(name)]);
+  }
+
   // The rifle faces -Y with Z up. Roll the bracer around the line from
   // elbow to wrist to bring the heel-mounted rotor up into the operator's view.
   function align(forward,up) {
@@ -37,8 +49,13 @@ export function createSight(camera, suit) {
   }
   gun.matrix.copy(align(new Vector3(0,-1,0),new Vector3(0,0,1)));
   const rest = new Quaternion().setFromRotationMatrix(gun.matrix);
-  const upper = support.position.clone().normalize().applyQuaternion(rest);
-  const socket = new Vector3(-.28,-.29,.03), axis = new Vector3();
+  const arms = [
+    [shoulder,left,support,new Vector3(-.32,-.35,-.04)],
+    [trigger,right,elbow,new Vector3(.32,-.35,-.04)],
+  ];
+  const axis = new Vector3(), upper = new Vector3();
+  const center = gun.getObjectByName('Rifle reticle').position.clone().applyMatrix4(gun.matrix);
+  const raised = new Vector3();
   const braced = align(elbow.getObjectByName('Right wrist').position,tips.wrist.position);
   const toGrip = new Matrix4();
   camera.add(view);
@@ -66,10 +83,11 @@ export function createSight(camera, suit) {
     const rifleMode = weapon === 'rifle';
     view.visible = rifleMode || weapon === 'wrist';
     if (!view.visible) return;
-    gun.visible = left.visible = shoulder.visible = rifleMode;
+    gun.visible = left.visible = shoulder.visible = trigger.visible = rifleMode;
     for (const [part,source] of joints) {
       part.position.copy(source.position);
       part.quaternion.copy(source.quaternion);
+      part.visible = source.visible;
     }
 
     // Tuck the elbows inward on a narrow visor. Recoil acts about the
@@ -77,21 +95,22 @@ export function createSight(camera, suit) {
     const reach = Math.min(1,camera.aspect);
     const breath = .004*Math.sin(1.58*time) - .006*Math.sin(pitch);
     const drift = .003*Math.sin(1.1*time);
-    const cant = rifleMode ? animateReload(gun,reload) : 0;
+    const cant = rifleMode ? handlingAt(reload) : 0;
     if (rifleMode) {
       // Express both forearms in the posed rifle's frame.
       rifle.updateWorldMatrix(true,false);
       toGrip.copy(rifle.matrixWorld).invert().premultiply(gun.matrix);
-      elbow.updateWorldMatrix(true,false);
-      right.matrix.multiplyMatrices(toGrip,elbow.matrixWorld);
-      support.updateWorldMatrix(true,false);
-      left.matrix.multiplyMatrices(toGrip,support.matrixWorld);
-      // Cant the stock inwards as the support shoulder comes up.
-      const down = Math.max(0,-pitch);
-      view.position.set((.172-.097*cant)*reach+drift,
-        -.318+breath-.027*down+.218*cant,-.37+.039*kick-.10*cant);
-      view.rotation.set(.009+.042*kick-.1*cant,.01*reach+.3*cant,
-        .075+.13*down-.018*kick-1.125*cant,'YXZ');
+      for (const [,arm,source] of arms) {
+        source.updateWorldMatrix(true,false);
+        arm.matrix.multiplyMatrices(toGrip,source.matrixWorld);
+      }
+      // Pivot about the centre of the glass. Breathing and recoil move
+      // the hood along the eye ray without pulling its dot off the shot.
+      view.rotation.set(.018*kick+.32*cant,.25*cant,
+        .045+.04*Math.max(0,-pitch)-.018*kick-.875*cant,'YXZ');
+      view.position.copy(center).applyQuaternion(view.quaternion).negate()
+        .addScaledVector(forward,.445+breath-.03*kick)
+        .lerp(raised.set(.045+drift,.205+breath,-.78-.24*(1-reach)),cant);
     } else {
       right.matrix.copy(braced);
       // Draw the elbow back and down so the swept housing clears the sight.
@@ -102,14 +121,18 @@ export function createSight(camera, suit) {
     // in view through the swap, then return to the current pointer.
     view.quaternion.premultiply(pivot.slerpQuaternions(turn,identity,cant));
     if (rifleMode) {
-      // Aim the upper arm back towards the shoulder under the faceplate.
-      // Pivot at the elbow so the supporting glove never slips on the gun.
-      shoulder.position.setFromMatrixPosition(left.matrix);
-      axis.copy(shoulder.position).applyQuaternion(view.quaternion).add(view.position).sub(socket).normalize();
+      view.position.applyQuaternion(pivot);
       pivot.copy(view.quaternion).invert();
-      shoulder.quaternion.setFromUnitVectors(upper,axis).multiply(rest).premultiply(pivot);
-      shoulder.position.addScaledVector(axis.applyQuaternion(pivot),-support.position.length());
-      shoulder.updateMatrix();
+      // Pivot at each elbow so the visor shows complete sleeves without
+      // moving either glove away from its contact on the posed rifle.
+      for (const [mount,arm,source,socket] of arms) {
+        upper.copy(source.position).normalize().applyQuaternion(rest);
+        mount.position.setFromMatrixPosition(arm.matrix);
+        axis.copy(mount.position).applyQuaternion(view.quaternion).add(view.position).sub(socket).normalize();
+        mount.quaternion.setFromUnitVectors(upper,axis).multiply(rest).premultiply(pivot);
+        mount.position.addScaledVector(axis.applyQuaternion(pivot),-source.position.length());
+        mount.updateMatrix();
+      }
     }
   }
 

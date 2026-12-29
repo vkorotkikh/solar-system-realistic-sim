@@ -95,14 +95,33 @@ for (const [detail,{root,dispose}] of Object.entries({hero,rack})) {
       const side = i===0 ? -1 : 1;
       assert.ok(side*lip.x > .14 && lip.z > 1.5 && lip.z < 1.6,'outside lower pack');
       assert.ok(Math.abs(normal.length()-1) < 1e-6);
-      assert.ok(normal.z < -.8 && normal.y > 0 && side*normal.x > 0,'misdirected exhaust');
+      assert.ok(Math.abs(Math.asin(-normal.z)-Math.PI/3)<.01,'expected a 60 degree cant');
+      assert.ok(normal.y > 0 && side*normal.x > 0,'misdirected exhaust');
       assert.ok(probe(torso,lip,normal).depth > .008,'blocked exhaust');
       const across = new Vector3().crossVectors(normal,up).normalize();
       for (const tangent of [across,across.clone().cross(normal)]) {
         for (const sign of [-1,1]) {
-          const rim = probe(torso,lip.clone().addScaledVector(tangent,sign*(radius+.001)),normal);
-          assert.ok(Math.abs(rim.depth) < .0001,'plume misses the lip');
+          const radial = r => probe(torso,lip.clone().addScaledVector(tangent,sign*r),normal);
+          assert.ok(Math.abs(radial(radius+.001).depth) < .0001,'plume misses the lip');
+          // The formed shell extends past the liner all the way around.
+          const guard = radial(detail==='hero' ? .021 : .019);
+          assert.ok(guard.depth < -.001 && guard.depth > -.006,'exposed nozzle');
+          if (detail==='hero') assert.ok(radial(.017).depth > .002,'missing recessed seal');
         }
+      }
+    }
+  });
+
+  test(detail+' outboard armor slopes continuously into the pack below the door seam', () => {
+    for (const side of [-1,1]) {
+      let previous = Infinity;
+      for (const z of [1570,1580,1590,1600]) {
+        const {p,normal} = frame(side*167,z);
+        const height = -probe(torso,p.multiplyScalar(.001),normal).depth;
+        assert.ok(height < previous,'hood turns back under the mount at '+z);
+        if (z===1570) assert.ok(height > .023,'missing hood above the exhaust');
+        if (z===1600) assert.ok(Math.abs(height) < .005,'hood sticks out at door seam');
+        previous = height;
       }
     }
   });

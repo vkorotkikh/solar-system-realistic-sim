@@ -24,8 +24,12 @@ export interface GoliathPose {
   airBlend?: number;
   /** Vertical velocity in metres per second, positive away from the deck. */
   verticalSpeed?: number;
+  /** Approach to contact, from 0 in free flight to 1 for a hard touchdown. */
+  brace?: number;
   /** Compression of the legs on landing, from 0 to 1 at maximum load. */
   landing?: number;
+  /** Delayed upper-body response to the same impulse, normalized to 0–1. */
+  rebound?: number;
   /** Instantaneous plume power, either on/off or a fraction from 0 to 1. */
   boost?: boolean | number;
   /** Smoothed thrust fraction for body posture. Defaults to the current boost. */
@@ -39,6 +43,10 @@ export interface GoliathPose {
   kick?: number;
   /** Progress through the rifle reload cycle. Zero while idle. */
   reload?: number;
+  /** Full magazines remaining on the vest. */
+  rifleSpares?: number;
+  /** Zero-based pocket selected for this reload. */
+  rifleSlot?: number;
 }
 
 export function createGoliath(options?: {

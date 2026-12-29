@@ -9,9 +9,10 @@ import { helmet } from './helmet.mjs';
 import { leg } from './legs.mjs';
 import { outboardJets, sternJet } from './manifold.mjs';
 import { addPod, podTip } from './missilePod.mjs';
-import { makeRifle } from './rifle.mjs';
+import { attachRifle, makeRifle } from './rifle.mjs';
 import { ankleX, ankleZ, gait, hipX, hipZ, kneeOffset, kneeZ, step, strideLength } from './step.mjs';
 import { torso } from './torso.mjs';
+import { addVest } from './vest.mjs';
 
 export { strideLength };
 
@@ -29,7 +30,7 @@ export function createGoliath({detail='hero',field=false}={}) {
   const chest = joint(root,'Torso',0,0,hipZ);
   const head = joint(chest,'Helmet',0,0,1.94);
   const live = field && detail === 'hero';
-  torso(chest,detail);
+  const flex = torso(chest,detail,joint,hipZ);
   addPod(chest,detail,live ? joint(chest,'Pod round',...podTip) : chest);
   helmet(head,detail);
   const limbs = [-1,1].map(side => {
@@ -64,15 +65,15 @@ export function createGoliath({detail='hero',field=false}={}) {
     parent.add(group);
   }
 
-  // Keep the rifle's private meshes on the rig while stowed so the next
-  // selection reuses the same buffers and disposal covers every weapon.
+  const vest = addVest(chest,detail,live,resources);
+  // Both positions share rifle buffers. The cradle also has private parts.
   const rifle = live ? makeRifle() : null;
   if (rifle) {
     rifle.visible = false;
-    rifle.traverse(part => {
+    const cradle = attachRifle(chest,rifle);
+    for (const group of [rifle,cradle]) group.traverse(part => {
       if (part.isMesh) resources.add(part.geometry).add(part.material);
     });
-    chest.add(rifle);
   }
 
   const jets = [];
@@ -114,25 +115,33 @@ export function createGoliath({detail='hero',field=false}={}) {
 
   function pose({time=0,gaitPhase=0,stride=0,travelAngle=0,stepOffset=0,clearance=Infinity,
     ready=0,display=false,airborne=false,airBlend=airborne ? 1 : 0,boost=false,thrust=Number(boost),
-    verticalSpeed=0,landing=0,headYaw=0,headPitch=0,weapon,kick=0,reload=0}={}) {
+    verticalSpeed=0,brace=0,landing=0,rebound=0,headYaw=0,headPitch=0,weapon,kick=0,reload=0,
+    rifleSpares,rifleSlot}={}) {
     airBlend = MathUtils.clamp(airBlend,0,1);
     thrust = MathUtils.clamp(thrust,0,1);
+    brace = MathUtils.clamp(brace,0,1);
     landing = MathUtils.clamp(landing,0,1)*(1-airBlend);
+    rebound = MathUtils.clamp(rebound,0,1)*(1-airBlend);
     kick = MathUtils.clamp(kick,0,1);
     const walk = (1-airBlend)*MathUtils.clamp(stride,0,1);
     const phase = MathUtils.euclideanModulo(gaitPhase/Math.PI,2);
     const swing = walk*Math.cos(gaitPhase);
     const room = MathUtils.smoothstep(clearance,.475,.8);
+    // The outstretched gloves sweep a wider arc than the boots.
+    const armRoom = MathUtils.smoothstep(clearance,.475,1.03);
     const relaxed = (1-airBlend)*MathUtils.clamp(ready,0,1);
     const breath = Math.sin(1.58*time) + .14*Math.sin(3.16*time);
-    const motion = {walk,swing,gaitPhase,breath,room,relaxed,airBlend,thrust,display,travelAngle,
+    const aiming = live && weapon === 'rifle';
+    const motion = {walk,swing,gaitPhase,breath,room,armRoom,relaxed,airBlend,thrust,display,travelAngle,brace,rebound,aiming,
+      wristGun:live && weapon === 'wrist',
       rise:MathUtils.smoothstep(verticalSpeed,0,3),fall:MathUtils.smoothstep(-verticalSpeed,0,3),landing,kick};
     const {contact,height,track} = gait(motion);
     const {lean,roll,twist,sway,setback} = balance(motion);
     chest.position.set(sway,setback,ankleZ+height);
     // Bring the support shoulder forward while keeping the visor on target.
-    const torsoYaw = rifle && weapon === 'rifle' ? .5*twist-.6 : twist;
+    const torsoYaw = aiming ? .5*twist-.6 : twist;
     chest.rotation.set(lean,roll,torsoYaw,'ZXY');
+    flex?.();
     // The crown is 47 mm ahead of the neck axis. Use the headroom gained
     // by bending the knees before retracting the helmet into the collar.
     // Otherwise recoil drives the chin into the ring when looking down.
@@ -149,7 +158,9 @@ export function createGoliath({detail='hero',field=false}={}) {
       step(limb,legPhase,contact,track,stepOffset,motion);
       swingArm(limb,motion);
     }
-    if (rifle) aimWeapon({chest,limbs,rifle,weapon,kick,pitch:headPitch,time,reload:MathUtils.clamp(reload,0,1)});
+    vest?.(rifleSpares);
+    if (rifle) aimWeapon({chest,limbs,rifle,weapon,kick,pitch:headPitch,time,
+      reload:MathUtils.clamp(reload,0,1),rifleSlot});
     // Keep even a small braking burn visible. The jets respond immediately,
     // while the limbs follow the slower thrust blend.
     const power = Math.sqrt(MathUtils.clamp(Number(boost),0,1));

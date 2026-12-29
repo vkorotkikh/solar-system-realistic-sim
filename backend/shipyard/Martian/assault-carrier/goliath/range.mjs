@@ -63,6 +63,10 @@ function start() {
   const controls = rangeInput({
     select,reload:()=>drill.reload(),reset,unlock:audio.unlock,
     toggleView() { visor = !visor; },
+    toggleLock() {
+      drill.toggleLock();
+      $('lock').setAttribute('aria-pressed',String(drill.seeker.enabled));
+    },
     toggleBoots() {
       crew.suit.boots = !crew.suit.boots;
       crew.wear(crew.suit,field);
@@ -72,6 +76,8 @@ function start() {
   let yaw,pitch,visor,constrained,kick,hit,time;
   function select(weapon) {
     drill.select(weapon);
+    $('lock').hidden = drill.weapon !== 'missile';
+    $('lock').setAttribute('aria-pressed',String(drill.seeker.enabled));
     kick=0;
     for (const b of document.querySelectorAll('button[data-weapon]')) {
       b.setAttribute('aria-pressed',String(b.dataset.weapon===drill.weapon));
@@ -178,9 +184,13 @@ function start() {
     const aim = sight.aim(eye,point,aimX,aimY);
     kick *= Math.exp(-dt*15);
     hit = Math.max(0,hit-4*dt);
-    const {weapon,reloadProgress,reloadStage,reloading} = drill;
-    suit.update(crew,0,time,dt,aim.yaw,aim.pitch,weapon,kick,reloadProgress);
-    sight.update(inside ? weapon : undefined,kick,time,aim.pitch,reloadProgress);
+    // The stowed rifle keeps its suspended reload while the active feed runs.
+    const {weapon,rifleSpares,rifleSlot} = drill;
+    // Feed can finish and release a held shot during this frame. Bring the
+    // hologram and both muzzles back on aim before tracing that shot.
+    const exchange = weapon==='rifle' && drill.reloading<=dt ? 0 : drill.rifleReloadProgress;
+    suit.update(crew,0,time,dt,aim.yaw,aim.pitch,weapon,kick,exchange,rifleSpares,rifleSlot);
+    sight.update(inside ? weapon : undefined,kick,time,aim.pitch,weapon==='rifle' ? exchange : drill.reloadProgress);
     if (inside) muzzle.copy(sight.muzzle(weapon));
     else actor.getObjectByName(muzzles[weapon]).getWorldPosition(muzzle);
     const events = drill.step(dt,input.trigger,camera.position,aim.direction,muzzle,input.single);
@@ -199,10 +209,11 @@ function start() {
       drone.root.position.copy(target.position);
       drone.update(time,target.health);
     });
+    const {reloading,reloadStage,reloadProgress} = drill;
     hud.update({weapon,ammo:drill.ammo,capacity:drill.capacity,reloading,kills:drill.kills,
-      reloadProgress,reloadStage,aimX,aimY,altitude:crew.footroom,
+      reloadProgress,reloadStage,rifleSpares:drill.rifleSpares,aimX,aimY,altitude:crew.footroom,
       speed:crew.velocity.length(),fuel:crew.suit.fuelKg/GOLIATH.fuelKg*100,
-      boost:crew.suit.boosting,boots:crew.suit.boots,aim:inside,hit,targets:contacts(),time,yaw,pitch});
+      boost:crew.suit.boosting,boots:crew.suit.boots,aim:inside,hit,seeker:drill.seeker,targets:contacts(),time,yaw,pitch});
     renderer.render(scene,camera);
   }
   advance(0);

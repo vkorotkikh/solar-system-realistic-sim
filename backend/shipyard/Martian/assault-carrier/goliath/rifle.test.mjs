@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { PerspectiveCamera, Vector3 } from 'three';
+import { PerspectiveCamera, Raycaster, Vector3 } from 'three';
+import { outboardJets, sternJet } from './manifold.mjs';
+import { podTip } from './missilePod.mjs';
 import { rifleReload } from './reload.mjs';
 import { createGoliath } from './rig.mjs';
 import { createSight } from './sight.mjs';
@@ -19,7 +21,7 @@ test('visor and suit exchange magazines together, with the trigger hand planted'
   t.after(sight.dispose);
   t.after(dispose);
   const {release,swap,insert,seat,chamber} = rifleReload;
-  const cycle = [0,.12,release,.32,swap,insert,.62,seat,(seat+chamber)/2,chamber,.92,1];
+  const cycle = [0,.12,release,.32,swap,.46,insert,.62,seat,(seat+chamber)/2,chamber,.92,1];
   for (const headPitch of [-.92,0,.85]) {
     // Jump backward and reset partway through as when changing views or
     // resuming a paused reload. Neither view may rely on the previous pose.
@@ -29,6 +31,9 @@ test('visor and suit exchange magazines together, with the trigger hand planted'
       for (const parent of [root,camera]) {
         const rifle = parent.getObjectByName('Rifle muzzle').parent;
         const fresh = rifle.getObjectByName('Rifle magazine');
+        const fingers = parent.getObjectByName('Left wrist').children.find(mesh => mesh.morphTargetInfluences);
+        const open = reload>0 && reload<release || reload>swap && reload<insert || reload>chamber && reload<1;
+        assert.equal(fingers.morphTargetInfluences.some(v => v>0),open);
         const spent = rifle.getObjectByName('Spent magazine');
         const slide = rifle.getObjectByName('Rifle slide');
         assert.equal(spent.visible,reload>=release && reload<swap);
@@ -36,7 +41,10 @@ test('visor and suit exchange magazines together, with the trigger hand planted'
         assert.equal(slide.position.y>0,reload>seat && reload<chamber);
         const magazine = spent.visible ? spent : fresh;
         if (reload===.32 || reload===.62) assert.ok(magazine.position.z<-.2);
-        if (reload===release || reload>=seat) assert.equal(magazine.position.z,-.036);
+        if (reload===release || reload>=seat) {
+          assert.equal(magazine.position.z,-.036);
+          assert.ok(magazine.position.y>.09,'magazine must seat behind the trigger hand');
+        }
         assert.ok(rifle.worldToLocal(palm(parent,-1)).length()<1e-6);
         const support = rifle.worldToLocal(palm(parent,1));
         if (reload>=release && reload<=chamber && magazine.visible) {
@@ -46,5 +54,50 @@ test('visor and suit exchange magazines together, with the trigger hand planted'
         }
       }
     }
+  }
+});
+
+test('one recessed muzzle sits on the firing marker and the pack carries the same shell when stowed', t => {
+  const {root,pose,dispose} = createGoliath({field:true});
+  t.after(dispose);
+  const dock = root.getObjectByName('Docked rifle');
+  const muzzle = root.getObjectByName('Rifle muzzle');
+  const gun = muzzle.parent;
+  root.updateMatrixWorld(true);
+  assert.equal(root.getObjectsByProperty('name','Rifle muzzle').length,1);
+  const cast = x => new Raycaster(muzzle.localToWorld(new Vector3(x,-.05,0)),
+    new Vector3(0,1,0)).intersectObject(gun)[0];
+  assert.ok(Math.abs(cast(.014).distance-.05)<1e-6);
+  assert.ok(cast(0).distance>cast(.014).distance+.01);
+
+  const p = new Vector3();
+  for (const mesh of gun.children) {
+    if (!mesh.isMesh || mesh.material.transparent) continue;
+    assert.ok(dock.children.some(copy => copy.geometry===mesh.geometry && copy.material===mesh.material));
+    const points = mesh.geometry.attributes.position;
+    for (let i=0; i<points.count; i++) {
+      p.fromBufferAttribute(points,i).sub(muzzle.position);
+      if (p.y<.04) assert.ok(Math.hypot(p.x,p.z)<.03,'second muzzle at the nose');
+    }
+  }
+  // The cradle moves rigidly with the pack. Check its geometry against
+  // the launch path and each jet in the authored rest frame.
+  for (const tip of [sternJet,...outboardJets,{position:podTip,axis:[0,0,1],radius:.03}]) {
+    const lip = new Vector3(...tip.position), axis = new Vector3(...tip.axis);
+    dock.parent.traverseVisible(mesh => {
+      if (!mesh.isMesh) return;
+      const points = mesh.geometry.attributes.position;
+      for (let i=0; i<points.count; i++) {
+        p.fromBufferAttribute(points,i).applyMatrix4(mesh.matrixWorld).sub(lip);
+        p.addScaledVector(axis,-Math.max(0,p.dot(axis)));
+        assert.ok(p.length()>2*tip.radius,'stowed rifle obstructs exhaust or launcher');
+      }
+    });
+  }
+  for (const options of [{weapon:'wrist',stride:1,gaitPhase:2},{weapon:'rifle',kick:1},
+    {weapon:'missile',airborne:true,boost:true},{landing:1}]) {
+    pose(options);
+    assert.equal(gun.visible,options.weapon==='rifle');
+    assert.equal(dock.visible,!gun.visible);
   }
 });
