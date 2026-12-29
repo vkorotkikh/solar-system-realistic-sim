@@ -16,7 +16,7 @@ not to otherwise independent original code or public-domain material.
 The Solarviews Deimos map was removed from the current source and public
 assets on 2026-10-31. Its rights were not established by Viking provenance.
 The curated acquisition catalog cannot download it; the retained moon texture
-consumer falls back to generated appearance. Eight USGS-hosted moon maps retain
+consumer falls back to generated appearance. USGS-hosted moon maps retain
 their individual URL, product, credit and SHA-256 in the public attribution
 manifest; Phobos also credits mosaic author Phil Stooke. Provider metadata is
 preserved; it does not grant rights to unrelated material on those domains.
@@ -26,8 +26,19 @@ script and entrypoint references. Their exact sizes and SHA-256 values remain
 in [the retirement inventory](data/retired-texture-assets-2026-10-31.json).
 Git history retains their bytes for provenance; this is not a history rewrite.
 Restoring one requires a current consumer, exact source and reuse terms.
-Three have been restored under `public/textures/surfaces` for the Moon and
-Mars terrain shader; the Mars map's exact source remains to be confirmed.
+Six maps have returned under `public/textures/surfaces`. The Moon and Mars
+terrain shader uses three of them. The Mars map's exact source remains to be
+confirmed. The other three match the newly downloaded Saturn, Uranus and
+Neptune maps from Solar System Scope / INOVE. These JPEGs remain available
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Preserve
+their attribution and licence link and identify any changes when redistributing.
+
+The giant planets, Pluto and selected moons use bundled colour maps so the
+simulator can render them offline. See the [giant planet capture instructions](data/giant-maps.md)
+and `scripts/build-vtad-maps.mjs`. The latter extracts textures from NASA
+models without bundling the model geometry. USGS moon mosaics use
+`npm run ingest:moon-textures`. See [NOTICE](../NOTICE.md) for credits.
+
 The retired Earth textures were copies of three.js example images with no
 recorded source. The five current Earth maps come from pinned NASA, NOAA and
 Natural Earth downloads processed by `scripts/build_earth_surface_maps.py`.
@@ -49,16 +60,18 @@ writing notices. The six generated files under `public/legal` are regenerated;
 any other file in that directory is rejected. Vite copies the public directory,
 including opt-in moon ephemerides;
 being dormant at runtime does not exclude an asset from distribution.
-The register currently covers 441 public files and 12 retained scientific data
-inputs. The [source register](data/distribution-sources.json) records 54 products,
+The register currently covers 457 public files and 12 retained scientific data
+inputs. The [source register](data/distribution-sources.json) records 70 products,
 including configured remote/optional providers whose response bytes are outside
 this static inventory. Both JSON registers accompany the build as
 `legal/DISTRIBUTION-FILES.json` and `legal/DISTRIBUTION-SOURCES.json`.
 The scientific catalog builders and tests retain their independent validation.
 Build output certifies neither scientific accuracy nor redistribution rights.
 
-Run `npm run verify:distribution` for the offline integrity check and unresolved
-product list. `npm run verify:distribution:rights` additionally exits nonzero
+Run `npm run prebuild` to generate the credits linked from the development
+server without building the app. Run `npm run verify:distribution` for the
+offline integrity check and unresolved product list.
+`npm run verify:distribution:rights` additionally exits nonzero
 while product rights reviews remain incomplete. This second check is deliberately
 not a development-build prerequisite: local evaluation and clearance to publish
 are distinct decisions. Its scope is the selected noncommercial workflow;

@@ -1,7 +1,7 @@
 /// <reference types="node" />
 
 // Scene rules that live only in src/main.ts and that no other test could fail:
-//   1. at enlarged scale each moon keeps its true altitude above its planet's drawn surface,
+//   1. moons and their orbit lines share a planet-relative scale and retain the true bearing,
 //   2. a delayed worker snapshot is dropped in either time direction,
 //   3. a double-click never picks a body whose scene node is hidden.
 // Each test runs the production declaration sliced out of main.ts (the pattern of main.bodyInfo.test.ts).
@@ -14,6 +14,7 @@ import {
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { J2000_JD } from './constants';
+import { moonRadiusAu, moonRangeAu } from './frontend/features/planetary/moonScale';
 import { currentEarthWorkerState } from './frontend/app/currentEarthWorkerState';
 import { createSolarSystemCatalog } from './sim/catalog';
 import { SolarSystemModel } from './sim/solarSystemModel';
@@ -93,7 +94,7 @@ it('keeps the full moon orbit overlay for map view and respects unavailable stat
   expect([asteroidDensityBand.group.visible, kuiperDensityBand.group.visible]).toEqual([false, true]);
 });
 
-describe('enlarged scale: each moon keeps its true altitude above its planet (README, Moons switch note)', () => {
+describe('planet-relative moon scale in the legacy renderer', () => {
   const catalog = createSolarSystemCatalog();
   const bodyById = new Map(catalog.bodies.map((body) => [body.id, body]));
   const moonBodies = catalog.bodies.filter((body) => body.type === 'moon');
@@ -115,7 +116,7 @@ describe('enlarged scale: each moon keeps its true altitude above its planet (RE
     }>(
       functionSource(['bodyBaseRadiusAu', 'surfaceOffsetAu', 'applyMoonAltitudeDisplay', 'writeMoonOrbitLine']),
       'return { applyMoonAltitudeDisplay, writeMoonOrbitLine };',
-      { bodyById, moonBodies, bodyNodes, simState: { useRealisticScale } },
+      { bodyById, moonBodies, bodyNodes, simState: { useRealisticScale }, moonRadiusAu, moonRangeAu },
     );
     return { bodyNodes, trueRelative, runtime };
   }
@@ -131,7 +132,7 @@ describe('enlarged scale: each moon keeps its true altitude above its planet (RE
     expect(enlargedMoons.some((moon) => moon.parentId === 'jupiter')).toBe(true);
   });
 
-  it('draws each moon as far above the enlarged surface as it truly is above the real surface, on the true bearing', () => {
+  it('applies the planet-relative range on the true bearing and preserves Earth’s lunar altitude', () => {
     const { bodyNodes, trueRelative, runtime } = harness(false);
     runtime.applyMoonAltitudeDisplay();
     let checked = 0;
@@ -140,31 +141,34 @@ describe('enlarged scale: each moon keeps its true altitude above its planet (RE
       if (!truth) continue;
       const parent = bodyById.get(moon.parentId!)!;
       const drawn = bodyNodes.get(moon.id)!.position;
-      const trueAltitude = truth.length() - parent.realRadiusAu!;
-      const drawnAltitude = drawn.length() - parent.displayRadiusAu;
-      expect(drawnAltitude, moon.id).toBeCloseTo(trueAltitude, 9);
+      const expected = parent.id === 'earth'
+        ? truth.length() + parent.displayRadiusAu - parent.realRadiusAu!
+        : moonRangeAu(truth.length(), parent, parent.displayRadiusAu);
+      expect(drawn.length(), moon.id).toBeCloseTo(expected, 9);
       expect(drawn.clone().normalize().distanceTo(truth.clone().normalize()), moon.id).toBeLessThan(1e-9);
       checked += 1;
     }
     expect(checked).toBeGreaterThan(100);
   });
 
-  it('draws the moon orbit line at the same true altitude', () => {
-    const { runtime } = harness(false);
-    const moon = enlargedMoons.find((body) => body.parentId === 'earth')!;
-    const parent = bodyById.get(moon.parentId!)!;
-    const radius = 0.00257; // about Earth's Moon distance in AU; any ring larger than the planet works
-    const points = [new Vector3(radius, 0, 0), new Vector3(0, radius, 0), new Vector3(0, 0, -radius)];
-    const line = new Line(new BufferGeometry().setAttribute(
-      'position', new BufferAttribute(Float32Array.from(points.flatMap((p) => p.toArray())), 3),
-    ));
-    runtime.writeMoonOrbitLine(line, moon);
-    const drawn = line.geometry.getAttribute('position');
-    for (let i = 0; i < points.length; i++) {
-      const length = Math.hypot(drawn.getX(i), drawn.getY(i), drawn.getZ(i));
-      expect(length - parent.displayRadiusAu).toBeCloseTo(radius - parent.realRadiusAu!, 6);
-    }
-  });
+  it.each(['moon-earth-moon', 'moon-jupiter-io', 'moon-pluto-charon'])(
+    'keeps the orbit line on %s after multiple scale updates', (id) => {
+      const { runtime, trueRelative, bodyNodes } = harness(false);
+      const moon = bodyById.get(id)!;
+      const point = trueRelative.get(id)!;
+      const points = [point, point.clone().negate()];
+      const line = new Line(new BufferGeometry().setAttribute(
+        'position', new BufferAttribute(Float32Array.from(points.flatMap((p) => p.toArray())), 3),
+      ));
+      runtime.applyMoonAltitudeDisplay();
+      runtime.writeMoonOrbitLine(line, moon);
+      runtime.writeMoonOrbitLine(line, moon);
+      const drawn = line.geometry.getAttribute('position');
+      const position = bodyNodes.get(id)!.position;
+      expect(new Vector3().fromBufferAttribute(drawn, 0).distanceTo(position)).toBeLessThan(1e-7);
+      expect(new Vector3().fromBufferAttribute(drawn, 1).add(position).length()).toBeLessThan(1e-7);
+    },
+  );
 
   it('leaves moons where they truly are at realistic scale', () => {
     const { bodyNodes, trueRelative, runtime } = harness(true);
