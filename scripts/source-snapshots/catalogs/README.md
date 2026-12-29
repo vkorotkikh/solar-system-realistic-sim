@@ -1,12 +1,13 @@
 # Real catalog source snapshots
 
-These are the original HTTPS response bodies received from JPL on 2026-10-14,
-compressed with gzip. They were not reconstructed from generated artifacts.
+These are the original HTTPS response bodies received from JPL on 2026-10-14
+(asteroids and moons) and 2026-12-20 (Kuiper belt), compressed with gzip. They were not reconstructed from generated artifacts.
 `manifest.json` records every exact URL, provider signature, capture time,
 uncompressed byte length, and SHA-256. Generation checks those bytes before
 parsing. There is no network fallback or expiring source cache in a build.
 
-The 17 responses comprise one 100,000-row SBDB Query API response and 16
+The 18 responses comprise one 100,000-row SBDB Query API response for the
+main belt, one 9,220-row SBDB response for the Kuiper belt, and 16
 Horizons responses. Horizons contains two source-grid chunks and two disjoint
 half-step validation chunks for each of Titan, Iapetus, Phoebe, and Cordelia,
 covering JD 2451545.0 through JD 2469807.5 (TDB). Response headers retain target,
@@ -19,11 +20,22 @@ The stored 100,000 objects are the largest diameter-bearing objects returned
 by that query. The matching database population at capture was 133,963. This
 is not a complete or representative sample of the physical main belt.
 
+The Kuiper query requests every object in JPL's TNO class (semi-major axis
+beyond Neptune's) at full precision, with its orbit condition code and its
+count of known satellites; it sets no row limit, and capture checks that the
+response holds as many rows as the database reports. `build_kuiper_catalog.py`
+keeps condition codes 0 to 7 and leaves out Pluto and the eight named objects
+whose orbits the app takes from Horizons: 5,457 of the 9,220 rows. The known
+objects are the ones surveys were able to find, not a sample of the true
+population.
+
 All generation commands below use the repository's pinned test environment:
 
 ```sh
 uv run --with-requirements ci/backend-test-requirements.txt python scripts/build_asteroid_phase1_dataset.py --offline --write
 uv run --with-requirements ci/backend-test-requirements.txt python scripts/build_asteroid_phase1_dataset.py --offline --check
+uv run --with-requirements ci/backend-test-requirements.txt python scripts/build_kuiper_catalog.py --offline --write
+uv run --with-requirements ci/backend-test-requirements.txt python scripts/build_kuiper_catalog.py --offline --check
 uv run --with-requirements ci/backend-test-requirements.txt python scripts/generate_moon_ephemeris.py --offline --write
 uv run --with-requirements ci/backend-test-requirements.txt python scripts/generate_moon_ephemeris.py --offline --check
 ```
@@ -53,7 +65,7 @@ leaves prior complete response/manifest pairs available for a deliberate retry.
 Existing request keys are retained; normal regeneration never refreshes them.
 The manifest is an integrity record, not a cryptographic provider signature or
 an independent scientific accuracy certificate. Raw responses total
-121,928,490 bytes; the committed gzip bodies total 40,159,083 bytes.
+123,728,152 bytes; the committed gzip bodies total 40,805,801 bytes.
 
 Scientific interpretation follows the primary provider documentation:
 

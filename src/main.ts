@@ -109,6 +109,7 @@ import { warmupRenderer } from './frontend/app/rendererWarmup';
 import { createTimeController } from './frontend/app/timeController';
 import { createSunController } from './sunController';
 import { generateKuiperBelt } from './sim/kuiperBelt';
+import { loadKuiperCatalog } from './sim/kuiperCatalog';
 import { createKuiperBeltUpdater } from './frontend/features/asteroids/kuiperBeltUpdater';
 import type { CatalogBody } from './sim/catalog';
 import {
@@ -174,6 +175,7 @@ const dom = {
   toggleMoons: elementById<HTMLInputElement>('toggle-moons'),
   toggleAsteroids: elementById<HTMLInputElement>('toggle-asteroids'),
   toggleKuiper: elementById<HTMLInputElement>('toggle-kuiper'),
+  kuiperSourceNote: elementById<HTMLElement>('kuiper-source-note'),
   toggleEarthSatellites: elementById<HTMLInputElement>('toggle-earth-satellites'),
   toggleRealisticScale: elementById<HTMLInputElement>('toggle-realistic-scale'),
   aiaChannel: elementById<HTMLSelectElement>('aia-channel'),
@@ -375,6 +377,10 @@ const asteroidCatalogPromise = loadPhase1AsteroidCatalog({
 });
 // Setup may fail before reaching the await. Observe rejection immediately.
 void asteroidCatalogPromise.catch(() => {});
+// The Kuiper catalog downloads alongside; a failure falls back to the modelled belt further down.
+const kuiperCatalogStartedMs = performance.now();
+const kuiperCatalogPromise = loadKuiperCatalog();
+void kuiperCatalogPromise.catch(() => {});
 
 const solarSystemGroup = new Group();
 scene.add(solarSystemGroup);
@@ -818,7 +824,23 @@ let asteroidBeltRenderer = ownDisposable(asteroidStartup.renderer);
 if (startup.signal.aborted || !recovery.available) return;
 let asteroidPop = asteroidStartup.population;
 simState.useRealisticScale = dom.toggleRealisticScale.checked;
-const kuiperPop = generateKuiperBelt(5_000);
+const kuiperAwaitStartedMs = performance.now();
+const kuiperStartup = await kuiperCatalogPromise.then(
+  population => ({ population, error: null as unknown }),
+  (error: unknown) => ({ population: generateKuiperBelt(5_000), error }));
+const kuiperReadyMs = performance.now();
+if (startup.signal.aborted || !recovery.available) return;
+const kuiperPop = kuiperStartup.population;
+const kuiperFromCatalog = kuiperPop.populationModel === 'jpl_sbdb_known_objects';
+dom.kuiperSourceNote.textContent = kuiperFromCatalog
+  ? `${kuiperPop.count.toLocaleString('en-US')} known objects from JPL's catalog`
+  : 'JPL catalog unavailable: showing a modelled population';
+if (kuiperFromCatalog) {
+  console.info(`[kuiper] Loaded ${kuiperPop.count.toLocaleString('en-US')} known objects (${kuiperPop.binaryCount} with a known satellite) `
+    + `${(kuiperReadyMs - kuiperCatalogStartedMs).toFixed(0)} ms after the request started; startup waited ${(kuiperReadyMs - kuiperAwaitStartedMs).toFixed(0)} ms for it.`);
+} else {
+  console.warn('[kuiper] Using the modelled belt; the JPL catalog did not load:', kuiperStartup.error);
+}
 
 const jupiterPerturbationMu = computePlanetMuAu3Day2(bodyById.get('jupiter')?.massKg);
 const saturnPerturbationMu = computePlanetMuAu3Day2(bodyById.get('saturn')?.massKg);
@@ -863,7 +885,8 @@ function addAsteroidDensityBand(catalog: NonNullable<typeof asteroidStartup.cata
 }
 if (asteroidStartup.source === 'catalog' && asteroidStartup.catalog) addAsteroidDensityBand(asteroidStartup.catalog);
 
-// A model band, not a measurement: it shades where the generated Kuiper population spends its time.
+// The band shades where the drawn objects spend their time. From the catalog that is the known objects,
+// which surveys find by brightness, not the true population; from the fallback it is a model.
 // It shows only in Realistic scale, where nearly every object is too small to draw.
 const kuiperDensityBand = ownDisposable(createBeltDensityBand(
   beltSurfaceDensity(kuiperPop.kbos.map(({ orbit }) => orbit), KUIPER_BAND_STYLE.samplesPerOrbit, KUIPER_BAND_STYLE.grid),

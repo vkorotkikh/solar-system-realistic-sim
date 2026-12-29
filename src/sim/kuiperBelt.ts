@@ -104,7 +104,7 @@ const G_CONST = 6.674e-11;
  * Separation: log-uniform 1,000–200,000 km (Parker+ 2011).
  * Mutual orbit period: Kepler's 3rd law from separation + combined mass.
  */
-function generateBinaryCompanion(
+export function generateBinaryCompanion(
   primaryDiameterKm: number,
   primarySurfaceColor: KBOColor,
   rand: () => number
@@ -168,7 +168,7 @@ function generateBinaryCompanion(
 
 // ── Seeded PRNG (Mulberry32) ────────────────────────────────────────────────
 
-function mulberry32(seed: number) {
+export function mulberry32(seed: number) {
   let s = seed | 0;
   return (): number => {
     s = (s + 0x6d2b79f5) | 0;
@@ -228,7 +228,7 @@ function sampleOrbitForClass(
   }
 }
 
-function surfaceColorFromClass(dynClass: KBOClass, rand: () => number): KBOColor {
+export function surfaceColorFromClass(dynClass: KBOClass, rand: () => number): KBOColor {
   // Cold classicals are almost always ultra-red; others mixed
   if (dynClass === KBOClass.Classical && rand() < 0.75) return KBOColor.Red;
   const r = rand();
@@ -237,7 +237,7 @@ function surfaceColorFromClass(dynClass: KBOClass, rand: () => number): KBOColor
   return KBOColor.Neutral;
 }
 
-function packedColorForKBO(sc: KBOColor, rand: () => number): number {
+export function packedColorForKBO(sc: KBOColor, rand: () => number): number {
   const v = (lo: number, hi: number) => Math.floor(lo + (hi - lo) * rand());
   switch (sc) {
     case KBOColor.Red: return (v(170, 210) << 16) | (v(100, 140) << 8) | v(70, 110);
@@ -367,8 +367,9 @@ export interface KuiperBeltPopulation {
   count: number;
   binaryCount: number;
   kbos: KBODef[];
-  seed: number;
-  populationModel: 'synthetic_orbit_candidates_not_resonance_verified';
+  /** The generator's seed; null for the JPL catalog. */
+  seed: number | null;
+  populationModel: 'synthetic_orbit_candidates_not_resonance_verified' | 'jpl_sbdb_known_objects';
 }
 
 export function generateKuiperBelt(

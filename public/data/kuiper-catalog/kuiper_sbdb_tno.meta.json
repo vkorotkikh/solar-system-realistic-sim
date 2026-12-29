@@ -1,0 +1,136 @@
+{
+  "albedo_by_bin": {
+    "cold_classical": 0.15,
+    "detached": 0.17,
+    "hot_classical": 0.08,
+    "resonance_candidate": 0.09,
+    "scattered": 0.05
+  },
+  "checksum_algorithm_sha256": "sha256",
+  "checksum_sha256": "ac9bc1d32c6a4eca7b34b62ec1dd2874476176eb510278e0b12bfc0ffc854db7",
+  "counts": {
+    "albedo_measured": 11,
+    "cold_classical": 933,
+    "condition_code": {
+      "0": 15,
+      "1": 90,
+      "2": 732,
+      "3": 768,
+      "4": 1601,
+      "5": 752,
+      "6": 530,
+      "7": 969
+    },
+    "diameter_measured": 11,
+    "orbit_bin": {
+      "classical": 2950,
+      "detached": 132,
+      "resonance_candidate": 826,
+      "scattered": 1549
+    },
+    "with_satellites": 111
+  },
+  "description": "Known trans-Neptunian objects from JPL's SBDB with orbit condition code 0-7. Survey-biased toward bright objects; not the true population.",
+  "fidelity": {
+    "albedo": "SBDB value where measured, else the bin's median from Lacerda et al. 2014",
+    "appearance": "colours and shapes are illustrative",
+    "condition_code": "JPL orbit uncertainty parameter U (0 best, 9 worst); codes 6-7 can be degrees off along the orbit",
+    "diameter": "SBDB value where measured, else 1329 km / sqrt(albedo) * 10^(-H/5)",
+    "orbit_bin": "illustrative bins from a, e and i (cold classical = 42-48 AU, i < 5 deg and e < 0.1, tested first; then 3:2 and 2:1 bands of +-0.4 AU); not a dynamical classification",
+    "orbits": "SBDB osculating elements at each object's own epoch, full precision; two-body propagation, no planetary perturbations",
+    "satellites": "SBDB count of known satellites; the app draws one modelled partner per object with any"
+  },
+  "generated_utc": "2026-12-20T10:14:52.922188Z",
+  "named_satellites": {
+    "20020000": 0,
+    "20050000": 1,
+    "20090377": 0,
+    "20090482": 1,
+    "20136108": 2,
+    "20136199": 1,
+    "20136472": 1,
+    "20225088": 1
+  },
+  "query": {
+    "endpoint": "https://ssd-api.jpl.nasa.gov/sbdb_query.api",
+    "fields": "spkid,full_name,H,diameter,albedo,e,a,i,om,w,ma,per,epoch,class,condition_code,sats",
+    "full-prec": "true",
+    "sb-class": "TNO",
+    "sb-kind": "a",
+    "sort": "spkid"
+  },
+  "record_layout": {
+    "flags": {
+      "albedo_measured": 2,
+      "cold_classical": 4,
+      "diameter_measured": 1
+    },
+    "float64": [
+      "epoch_jd",
+      "a_au",
+      "e",
+      "i_deg",
+      "ascending_node_deg",
+      "arg_periapsis_deg",
+      "mean_anomaly_deg",
+      "period_days",
+      "h_mag",
+      "diameter_km",
+      "albedo"
+    ],
+    "format": "kboc_v1",
+    "header": "<4sBBBBI",
+    "orbit_bin": {
+      "classical": 0,
+      "detached": 3,
+      "resonance_candidate": 1,
+      "scattered": 2
+    },
+    "record": "<I11dBBBB",
+    "stride_bytes": 96,
+    "u8": [
+      "condition_code",
+      "satellites",
+      "orbit_bin",
+      "flags"
+    ]
+  },
+  "scientific_references": [
+    "https://ssd-api.jpl.nasa.gov/doc/sbdb_query.html",
+    "https://cneos.jpl.nasa.gov/tools/ast_size_est.html",
+    "https://arxiv.org/abs/1406.1420"
+  ],
+  "selection": {
+    "condition_code_max": 7,
+    "excluded": {
+      "condition_code_above_7": 3739,
+      "named_objects_kept_from_horizons": 8,
+      "no_condition_code": 15,
+      "pluto_is_a_planet_catalog_body": 1
+    },
+    "named_spkids_in_kuiperBelt_ts_order": [
+      20136199,
+      20136472,
+      20136108,
+      20090377,
+      20050000,
+      20090482,
+      20225088,
+      20020000
+    ],
+    "pluto_spkid": 20134340
+  },
+  "source": {
+    "captured_utc": "2026-12-20T10:14:52.922188Z",
+    "matching_database_rows": 9220,
+    "sha256": "d573259c9a5f3bdee91fe6efb34d285cf8be993be9392bf5cb8279ad473fc047",
+    "signature": {
+      "source": "NASA/JPL SBDB (Small-Body DataBase) Query API",
+      "version": "1.0"
+    },
+    "url": "https://ssd-api.jpl.nasa.gov/sbdb_query.api?fields=spkid%2Cfull_name%2CH%2Cdiameter%2Calbedo%2Ce%2Ca%2Ci%2Com%2Cw%2Cma%2Cper%2Cepoch%2Cclass%2Ccondition_code%2Csats&full-prec=true&sb-class=TNO&sb-kind=a&sort=spkid"
+  },
+  "source_rows": 9220,
+  "stored_count": 5457,
+  "version": 1
+}

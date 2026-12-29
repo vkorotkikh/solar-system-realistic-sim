@@ -110,6 +110,16 @@
       },
       "url": "https://ssd.jpl.nasa.gov/api/horizons.api?CENTER=500%40699&COMMAND=609&CSV_FORMAT=YES&EPHEM_TYPE=ELEMENTS&MAKE_EPHEM=YES&OBJ_DATA=NO&OUT_UNITS=KM-S&REF_PLANE=ECLIPTIC&REF_SYSTEM=ICRF&START_TIME=JD2461545.000000000&STEP_SIZE=12h&STOP_TIME=JD2469807.500000000&TIME_TYPE=TDB&format=json"
     },
+    "b8cd67d901f3c7309f2e9ba810eb633722e55536a823da442b31167609ed7019": {
+      "bytes": 1799662,
+      "capturedUtc": "2026-12-20T10:14:52.922188Z",
+      "sha256": "d573259c9a5f3bdee91fe6efb34d285cf8be993be9392bf5cb8279ad473fc047",
+      "signature": {
+        "source": "NASA/JPL SBDB (Small-Body DataBase) Query API",
+        "version": "1.0"
+      },
+      "url": "https://ssd-api.jpl.nasa.gov/sbdb_query.api?fields=spkid%2Cfull_name%2CH%2Cdiameter%2Calbedo%2Ce%2Ca%2Ci%2Com%2Cw%2Cma%2Cper%2Cepoch%2Cclass%2Ccondition_code%2Csats&full-prec=true&sb-class=TNO&sb-kind=a&sort=spkid"
+    },
     "bb5cbc6a52cf81cda8f9564cb24bdf415db97a07ccbb0aec9f662be38f69abcd": {
       "bytes": 5624012,
       "capturedUtc": "2026-10-14T05:26:19.603181Z",
