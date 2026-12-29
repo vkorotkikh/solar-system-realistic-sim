@@ -80,10 +80,11 @@ for (const plan of [earthPlan(),shipPlan(1)]) {
     const door = scene.getObjectByName('Gate craters');
     const {x,y,hx} = plan.gate;
     for (const dx of [0,hx+.3]) {
-      const position = new Vector3(x+dx,y+2,1.7), end = new Vector3(x+dx,y-2,1.7);
-      assert.ok(field.traceCover(position,new Vector3(0,-1,0),end));
+      const side = plan.kind==='ship' ? -1 : 1; // Face the pod from the corridor.
+      const position = new Vector3(x+dx,y+2*side,1.7), end = new Vector3(x+dx,y-2*side,1.7);
+      assert.ok(field.traceCover(position,new Vector3(0,-side,0),end));
       fx.emit({type:'hostile',position,end,damage:0});
-      checkMark(dx ? fixed : door,0,end,new Vector3(0,1,0));
+      checkMark(dx ? fixed : door,0,end,new Vector3(0,side,0));
     }
     assert.equal(door.count,1);
     plan.gate.open = true;
@@ -97,7 +98,7 @@ for (const plan of [earthPlan(),shipPlan(1)]) {
   });
 }
 
-test('ship hits sit on the hull plating until the breach', () => {
+test('cabin hits sit on the pressure door until the breach', () => {
   const scene = new Scene(), plan = shipPlan(1), {gate} = plan;
   const model = breach(scene,plan);
   const fx = createEffects(scene,true,createField(plan));
@@ -107,7 +108,7 @@ test('ship hits sit on the hull plating until the breach', () => {
   const matrix = new Matrix4();
   marks.getMatrixAt(0,matrix);
   const y = new Vector3().setFromMatrixPosition(matrix).y;
-  assert.ok(y>gate.y-gate.hy && y<gate.y);
+  assert.ok(y>gate.y+gate.hy && y<gate.y+gate.hy+.15);
   gate.opening = true;
   model.update(.1);
   fx.update(.1);
@@ -170,6 +171,16 @@ test('the low boarding corridor ceiling showers sparks without a floating mark',
   fx.emit({type:'impact',position:end,damage:0});
   fx.update(.05);
   assert.ok(scene.getObjectByName('Range pyrotechnics').visible);
+  assert.equal(scene.getObjectByName('Bullet craters').count,0);
+  fx.dispose();
+});
+
+test('shots against the jump seat clearance box leave no floating bullet holes',()=>{
+  const scene = new Scene(), plan = shipPlan(), field = createField(plan);
+  const fx = createEffects(scene,true,field);
+  const position = new Vector3(0,10.34,1.34), end = new Vector3(3,10.34,1.34);
+  assert.ok(field.traceCover(position,new Vector3(1,0,0),end));
+  fx.emit({type:'hostile',position,end,damage:0});
   assert.equal(scene.getObjectByName('Bullet craters').count,0);
   fx.dispose();
 });

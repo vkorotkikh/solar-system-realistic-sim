@@ -226,7 +226,9 @@ and movement solver as the carrier.
   Cross the plaza and press **F** near the center of the Directorate gate. Enter the
   building and clear all eight defenders. The site spans 40 × 96 m.
 - [**Ship**](goliath-range.html#ship) starts inside a boarding pod at 0.38 g.
-  The Mosquito clamps to the hull and blasts through it. The inner doors stay
+  Look left or right to see the six reserve Marines strapped in along the walls.
+  You and Goliath 2 board from the aisle. The Mosquito clamps to the target
+  and blasts through the hull. The solid inner doors stay
   shut until the seal check finishes, then retract automatically. Wait for
   **Board the ship**. Hold **W** to move and press **J** near the sill to jump.
   Four guards cover the 16 m passage. Crouch behind the first pallet with **X**.
@@ -331,6 +333,7 @@ The segmented sight flashes when damage registers. See also [motion designer Rhy
 
 [![Approach to the UNN Directorate](views/goliath-range.jpg)](goliath-range.html#earth)
 [![Inside the breach pod](views/goliath-visor.jpg)](goliath-range.html#ship)
+[![Mosquito jump seats and Goliath restraints](views/mosquito-seats.jpg)](goliath-range.html#ship)
 
 ### How life support reaches the ship
 

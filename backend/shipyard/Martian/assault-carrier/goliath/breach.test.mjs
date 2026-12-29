@@ -152,7 +152,7 @@ test('a mid-blast reset cancels sound and motion and a slow frame cannot miss th
   assert.ok(!model.contact && !model.bang && !fx.visible && !model.shake);
 });
 
-test('the flexible collar covers the deck at both oblique edges during final approach',()=>{
+test('the sealed airlock obstructs both oblique views of the hull on approach',()=>{
   const {root} = boarding();
   const surfaces = [];
   root.updateMatrixWorld(true);

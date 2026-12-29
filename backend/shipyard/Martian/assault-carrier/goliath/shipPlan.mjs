@@ -12,7 +12,10 @@ function along(x,minY,maxY) {
 
 function receiving() {
   // The blast through the target hull is the only way out of the pod.
-  const gate = {...panel('gate',0,7,1.6,.2),open:false};
+  // The collar sits against the hull at 7 m. A closed lock blocks the full
+  // throat up to the armored leaves on the troop compartment side.
+  const collar = {x:0,y:7,hx:1.6,hy:.2,height:ceiling};
+  const gate = {...panel('gate',0,7.5,collar.hx,.7),collar,open:false};
   const corridor = {halfWidth:3.2,minY:-9.2,maxY:gate.y-gate.hy,ceiling:3.45};
   const {halfWidth,minY,maxY} = corridor;
   const panels = [gate,panel('pod',0,13.83,halfWidth,.17)];
@@ -24,11 +27,12 @@ function receiving() {
     }
   }
   sides('wall',halfWidth,17,minY,14);
-  sides('pod',2.14,halfWidth,7.64,13.66);
-  sides('pod',gate.hx,halfWidth,maxY,7.64);
+  sides('pod',gate.hx,halfWidth,maxY,8.54);
+  // The two racks leave a clear central lane even with eight boot bars down.
+  sides('pod',1.19,halfWidth,8.54,13.66);
   // The low deckhead stops rounds without obstructing foot routes.
   const tracePanels = [
-    {...panel('deckhead',0,gate.y+.1,gate.hx,.3),minZ:3.32},
+    {...panel('deckhead',0,gate.y+.18,gate.hx,.88),minZ:3.32},
     {...panel('deckhead',0,(minY+maxY)/2,halfWidth,(maxY-minY)/2),minZ:corridor.ceiling},
   ];
   panels.push(
@@ -52,10 +56,10 @@ function receiving() {
     panel('crate',12,-39,2,2,1.45),
   );
   return {
-    title:'Receiving & Freight', panels, gate, corridor, tracePanels, wing:{x:.67,y:8.55},
+    title:'Receiving & Freight', panels, gate, corridor, tracePanels, wing:{x:.63,y:9.42},
     defenseLimitY:maxY-.6, // The watch can hold the threshold without entering the pod.
     starts:[
-      {x:-.55,y:-3.15},{x:1.8,y:-5.5},{x:-2.1,y:-6.4},{x:.3,y:-7.9},
+      {x:-.55,y:-3.15},{x:1.8,y:-5.5},{x:-2.1,y:-6.4},{x:0,y:-7.9},
       {x:4,y:-20},{x:-3.5,y:-24},{x:3,y:-36},
     ],
   };
@@ -134,7 +138,7 @@ export function shipPlan(deck=1) {
     if (exit) layout.panels.push(along(side*3.4,-44,-38));
   }
   return {
-    kind:'ship', deck, ...layout, spawn:{x:0,y:11}, exit,
+    kind:'ship', deck, ...layout, spawn:{x:0,y:deck===1 ? 12.64 : 11}, exit,
     bounds:{minX:-17,maxX:17,minY:-44,maxY:14,ceiling},
   };
 }

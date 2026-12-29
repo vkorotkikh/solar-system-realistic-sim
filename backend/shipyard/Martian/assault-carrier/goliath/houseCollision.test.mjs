@@ -136,7 +136,7 @@ test('the armored operator can jump through the cleared pod and land under the l
     let peak = 0;
     for (let tick=0;tick<4*hz;tick++) {
       if (tick===Math.round(hz*delay)) crew.suit.requestJump();
-      if (tick===Math.round(hz*2.6)) forward.y = 0;
+      if (tick===Math.round(hz*3.3)) forward.y = 0; // From the aft seats through the collar.
       crew.step(1/hz,forward,field);
       visit(crew.position);
       peak = Math.max(peak,crew.footroom);

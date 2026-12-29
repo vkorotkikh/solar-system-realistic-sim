@@ -27,9 +27,10 @@ test('both suits fit behind the collar and the entire inner hatch stays clear',(
   const forward=new Vector3(0,-1,0);
   function checkAperture() {
     shell.updateMatrixWorld();
-    for (const x of [-gate.hx+.002,0,gate.hx-.002]) {
-      for (const z of [.01,1.368,2.048,4.6]) {
-        const ray=new Raycaster(new Vector3(x,plan.spawn.y,z),forward,0,5);
+    // Between the boot rails and then across the full width of the throat.
+    for (const [width,y] of [[1.18,plan.spawn.y],[gate.hx-.002,8.54]]) {
+      for (const x of [-width,0,width]) for (const z of [.01,1.368,2.048,3.28]) {
+        const ray=new Raycaster(new Vector3(x,y,z),forward,0,y-gate.collar.y);
         assert.equal(ray.intersectObject(shell).length,0,`inner hatch at ${x}, ${z}`);
       }
     }
@@ -51,10 +52,10 @@ test('both suits fit behind the collar and the entire inner hatch stays clear',(
   assert.equal(clamps.position.y,resting);
 });
 
-test('a fully leaned visor stays inside the bottle racks, seats and aft lock',()=>{
+test('a leaned visor clears the occupied seats, slack harnesses and aft lock',()=>{
   const {plan,shell}=cabin();
   const field=createField(plan), lean=createLean(field);
-  for (const [x,y] of [[1.66,8.44],[-1.66,10.915],[0,13.18]]) {
+  for (const [x,y] of [[.7,9.14],[-.7,10.34],[.7,11.54],[-.7,12.74],[0,13.18]]) {
     const right=new Vector3(Math.sign(x),x ? 0 : 1,0);
     for (const z of [1.368,2.048]) {
       const eye=new Vector3();
@@ -62,7 +63,7 @@ test('a fully leaned visor stays inside the bottle racks, seats and aft lock',()
       for (let i=0;i<10;i++) lean.update(eye.set(x,y,z),right,1,.1);
       assert.ok(lean.amount>0);
       const [hit]=new Raycaster(eye,right).intersectObject(shell);
-      assert.ok(hit && hit.distance>.11 && hit.distance<.48,JSON.stringify({x,y,z}));
+      assert.ok(hit && hit.distance>.11 && hit.distance<(x ? 1.65 : .48),JSON.stringify({x,y,z}));
     }
   }
 });
@@ -76,11 +77,25 @@ test('a lift replaces the boarding pod on subsequent decks',()=>{
   }
 });
 
-test('the ceiling and canted lights clear a boosted helmet at the side walls',()=>{
+test('the ceiling and canted lights clear a boosted helmet in the aisle',()=>{
   const {shell}=cabin();
-  for (const x of [-2.01,0,2.01]) for (const y of [8.37,10.085,12.95]) {
+  for (const x of [-1.18,0,1.18]) for (const y of [8.99,10.085,12.95]) {
     const ray=new Raycaster(new Vector3(x,y,2.048),new Vector3(0,0,1));
     const [top]=ray.intersectObject(shell);
     assert.ok(top?.point.z>4.65,`roof over ${x}, ${y} at ${top?.point.z}`);
+  }
+});
+
+test('three restrained Goliaths on each side leave the aft pair of seats free',()=>{
+  const {shell}=cabin();
+  const web=shell.getObjectByName('Four-point restraints');
+  const riders=shell.getObjectByName('Goliath Mk II reserves');
+  assert.ok(riders.children.every(mesh=>mesh.count===6));
+  for (const side of [-1,1]) for (const y of [9.14,10.34,11.54,12.74]) {
+    const ray=new Raycaster(new Vector3(0,y+.115,1.33),new Vector3(side,0,0));
+    const [strap]=ray.intersectObject(web);
+    const [occupant]=ray.intersectObject(riders);
+    if (y===12.74) assert.ok(!occupant && !strap);
+    else assert.ok(strap && occupant && strap.distance<occupant.distance);
   }
 });

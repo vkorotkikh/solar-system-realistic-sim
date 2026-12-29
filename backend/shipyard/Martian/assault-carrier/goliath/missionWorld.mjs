@@ -16,7 +16,7 @@ export function missionWorld(scene,plan) {
   const root = new Group();
   root.name = plan.title;
   scene.add(root);
-  let fixtures;
+  let fixtures, passengers, cabinTime = 0;
   bulkheads(root,plan);
   if (plan.kind==='earth') {
     city(root,plan);
@@ -24,7 +24,7 @@ export function missionWorld(scene,plan) {
     fixtures = earthRooms(root,plan);
   } else {
     fixtures = vessel(root,plan);
-    pod(root,plan);
+    passengers = pod(root,plan);
     compartments(root,plan);
   }
   const lighting = atmosphere(scene,plan,fixtures);
@@ -43,6 +43,10 @@ export function missionWorld(scene,plan) {
     update(eye,dt,reduced=false) {
       landing?.update(dt);
       const clear = hatch.update(dt,reduced);
+      if (passengers) {
+        if (Number.isFinite(dt) && dt>0) cabinTime += dt;
+        passengers(hatch.boarding,reduced,cabinTime);
+      }
       lighting.update(eye,dt,hatch.flash,hatch.boarding);
       return clear;
     },

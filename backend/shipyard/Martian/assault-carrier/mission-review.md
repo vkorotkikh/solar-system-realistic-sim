@@ -6,6 +6,8 @@ The interactive [architecture diagram](../../../../docs/goliath/architecture.htm
 
 ## Inside the Mosquito
 
+You and Goliath 2 start in the aisle by two empty jump seats. Three reserve Marines sit along each wall. They remain strapped in as the assault pair boards. The solid inner doors separate the cabin from the breaching collar and conceal the target hull during approach and detonation.
+
 At **0.82 s** the clamps catch. At **2.30 s** the outer plating blows inward while both pressure doors are still shut. The four corridor guards turn toward the noise at the hull. They have no sightline into the pod. The lock starts releasing at **3.06 s** and clears at **4.05 s**. Both Marines can now cross, and both sides can fire through the opening. Hold **W** and press **J** near the sill to jump. No interaction key is required.
 
 The passage opens into a crossway with two routes through Freight. Use **X** to duck behind the first pallet. A standing Marine at the pod spawn is visible to three guards. In the [live squad test](goliath/missionState.test.mjs), at least two guards fire within two seconds of clearance with both Marines standing in the pod.
@@ -19,13 +21,13 @@ I measured the number of UNN shots from positions where scenery blocked a line b
 | Site | Protected shots / total before | Protected shots / total now | Of those, partner moving now |
 | --- | ---: | ---: | ---: |
 | Earth plaza | 0 / 26 | 11 / 25 | 5 |
-| Ship D1 | 11 / 27 | 25 / 27 | 22 |
+| Ship D1 | 11 / 27 | 28 / 28 | 23 |
 | Ship D2 | 2 / 21 | 5 / 19 | 5 |
 | Ship D3 | 5 / 27 | 13 / 27 | 5 |
 
 Run `node goliath/coverStudy.mjs` from the assault-carrier directory. To repeat the baseline, copy just that script into the same location in a checkout of [3846e26c](https://github.com/vkorotkikh/solar-system-realistic-sim/tree/3846e26c6a1b9ac6a76ace19e1223e4476c8c55b). Use the project's installed dependencies in each checkout.
 
-Each row is one deterministic ten-second run at 120 Hz. A stationary observer stands at the map's original combat spawn with an eye height of 2.048 m. The ship sample starts with the opening clear. Deck 1 now has a narrower passage and seven defenders. Its old five-person layout gave 13 protected shots out of 25 with the updated planner. The current Deck 1 comparison includes the change in layout and squad size. The player does not shoot and the friendly Marine is absent to isolate defender behavior. These counts measure line of sight at the moment of firing. They cannot establish performance across arbitrary approaches, especially once both Marines are moving. Deck 2 still offers less protected fire from this angle. The [handoff tests](goliath/firingPosts.test.mjs) separately check whether the moving partner reaches shelter and returns fire.
+Each row is one deterministic ten-second run at 120 Hz. A stationary observer stands at the map's starting position with an eye height of 2.048 m. The ship sample starts with the opening clear. Deck 1 now has a narrower passage and seven defenders. Its old five-person layout gave 13 protected shots out of 25 with the updated planner. The current Deck 1 comparison includes the change in layout and squad size. The player does not shoot and the friendly Marine is absent to isolate defender behavior. These counts measure line of sight at the moment of firing. They cannot establish performance across arbitrary approaches, especially once both Marines are moving. Deck 2 still offers less protected fire from this angle. The [handoff tests](goliath/firingPosts.test.mjs) separately check whether the moving partner reaches shelter and returns fire.
 
 In a separate Chromium playthrough on Earth, Goliath 2 fired 13 times while the player's rifle stayed at 50. E leaned at the gate. F opened it. In separate boarding runs, jumping at door clearance, on approach and at the threshold all reached the passage. Automated movement, aiming and firing on an instrumented build reached both victory screens and exercised both ship lifts. The captures use software WebGL. Playback rate is independent of real hardware frame rate.
 

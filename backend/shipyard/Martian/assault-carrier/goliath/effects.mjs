@@ -114,6 +114,9 @@ function surface(plan,point,normal) {
       normal.set(0,0,1);
       margin = Math.min(u,v);
     } else continue;
+    // The Mosquito side colliders include the clearances around the suits
+    // and seat rails. Only solid faces can hold decals.
+    if (panel.kind==='pod' && u<.001) return {finish:metal,margin:0};
     const masonry = plan?.kind==='earth' && ['wall','barrier','planter'].includes(panel.kind);
     return {finish:!plan ? wood : masonry ? stone : metal, margin, gate:panel===plan?.gate};
   }
@@ -198,7 +201,8 @@ function impactMarks(scene,plan) {
     const mesh = face.gate ? door : fixed;
     if (face.gate && leaves.length) {
       frame.updateWorldMatrix(true,true);
-      probe.ray.origin.copy(point).addScaledVector(normal,.01);
+      // The latch and ribs stand proud of the airlock collision plane.
+      probe.ray.origin.copy(point).addScaledVector(normal,gate.collar ? .19 : .01);
       probe.ray.direction.copy(normal).negate();
       const [hit] = probe.intersectObjects(leaves,false);
       if (!hit) return;

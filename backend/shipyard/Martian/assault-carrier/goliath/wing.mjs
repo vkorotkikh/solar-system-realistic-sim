@@ -1,5 +1,5 @@
 import { MathUtils, Vector3 } from 'three';
-import { crouchDrop } from './step.mjs';
+import { crouchDrop, strideLength } from './step.mjs';
 import { rifleSpareCount } from './vestSlots.mjs';
 import { wingModel } from './wingModel.mjs';
 
@@ -31,7 +31,7 @@ function staging(plan,position,player,clear) {
     return {x:-plan.insertion.x,y:position.y>step+.15 ? step : spawn.y-.6};
   }
   if (gate?.open && Math.abs(player.x-gate.x)<gate.hx+1.5 &&
-      player.y>gate.y-1 && player.y<gate.y+5) return {x:gate.x+1.3,y:gate.y-2.6};
+      player.y>gate.y-1 && player.y<Math.max(spawn.y+.1,gate.y+5)) return {x:gate.x+1.3,y:gate.y-2.6};
   if (clear && exit && distance(player,exit)<6) return {x:exit.x+1.55,y:exit.y};
 }
 
@@ -179,8 +179,10 @@ export function createWing({scene,suit,plan,field,drill,health=100,floor=() => 0
 
     if (!drill.wingHealth) down += dt;
     const enemy = live && contact?.health ? contact.position : null;
-    // Settle into cover between bursts, then rise before the next shot.
-    const tuck = enemy && !path.length && (ready>.35 || refill) &&
+    // Lower into cover on the last stride between bursts. Waiting for a
+    // full stop can use up the entire pause while clearing the airlock.
+    const arriving = !path.length || (path.length===1 && distance(position,path[0])<strideLength);
+    const tuck = enemy && arriving && (ready>.35 || refill) &&
       field.blocked(sensor.copy(position).setZ(position.z-crouchDrop*(1-crouch)),{...enemy,z:1.715});
     crouch = MathUtils.damp(crouch,down || tuck ? 1 : 0,12,dt);
     ground();

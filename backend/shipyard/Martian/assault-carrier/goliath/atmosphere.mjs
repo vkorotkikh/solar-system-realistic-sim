@@ -159,7 +159,7 @@ export function atmosphere(scene,plan,fixtures) {
   if (earth) {
     lamp(0xffcb8c,19,0,-8,3.3,10);
   } else if (deck===1) {
-    collar = lamp(0xff873c,12,1.5,9.3,3.2,6);
+    collar = lamp(0xffc79b,16,.5,10.45,3.22,6);
     warning = lamp(0xff4021,0,-1.65,5.45,2.98,8);
   } else if (deck===2) {
     lamp(0x90ffef,27,-10,-7,3.6,11);
@@ -180,8 +180,8 @@ export function atmosphere(scene,plan,fixtures) {
       // A steady emergency wash over the damaged passage, independent
       // of the short reflected flash on the cabin side of the seal.
       warning.intensity = boarding?.blast>=0 ? 24+52*pulse : 0;
-      collar.intensity = 12+128*pulse;
-      collar.position.set(1.5*(1-pulse),9.3-1.7*pulse,3.2-.9*pulse);
+      collar.intensity = 16+39*pulse;
+      collar.position.set(.5*(1-pulse),10.45-1.5*pulse,3.22-.6*pulse);
     }
     if (!earth || !Number.isFinite(eye?.y)) return;
     // A spatial transition also runs backwards when withdrawing through the gate.

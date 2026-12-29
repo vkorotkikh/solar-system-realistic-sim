@@ -191,7 +191,7 @@ for (const [kind,deck] of [['earth',1],['ship',1],['ship',2],['ship',3]]) {
 }
 
 test('the boarding wing clears a breach, fires the posed rifle, ducks behind a pallet and reacquires', () => {
-  const {player,wing,field,drill,breach,tick,suit} = setup('ship',1,{
+  const {player,wing,field,plan,drill,breach,tick,suit} = setup('ship',1,{
     physical:true,targets:[[.4,-8],[12,-41]],
   });
   const [target,reserve] = drill.targets;
@@ -200,20 +200,27 @@ test('the boarding wing clears a breach, fires the posed rifle, ducks behind a p
   breach();
   const barrel = wing.root.getObjectByName('Rifle muzzle');
   const enemyRifle = target.position.clone().setZ(1.715);
-  let fired = 0, covered = false, kicked = false;
+  let fired = 0, covered = false, kicked = false, resumed = false;
+  const before = new Vector3();
   for (let i=0;i<120;i++) {
+    before.copy(wing.position);
     const events = tick();
+    assert.ok(field.walkable(before,wing.position));
+    assert.ok(distance(before,wing.position)<=2.6*dt+1e-8);
     kicked ||= suit.state.kick>0;
-    covered ||= suit.state.crouch>.8 && field.blocked(wing.position,enemyRifle);
+    covered ||= fired>0 && wing.position.y<plan.gate.y-plan.gate.hy &&
+      suit.state.crouch>.8 && field.blocked(wing.position,enemyRifle);
     for (const event of events) {
       assert.ok(event.wing);
       if (event.type!=='shot') continue;
       fired++;
+      resumed ||= covered && suit.state.crouch<.12;
       assert.deepEqual(event.position,barrel.getWorldPosition(new Vector3()));
       assert.ok(!field.blocked(event.position,event.end));
     }
   }
   assert.ok(fired && covered && kicked);
+  assert.ok(resumed,'the wing must rise from cover to fire the next burst');
   assert.ok(target.health<100 || target.armor<30);
   assert.deepEqual([drill.ammo,drill.playerKills],[90,0]);
   target.position.set(12,-39,1.38);

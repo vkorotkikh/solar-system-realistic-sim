@@ -1,6 +1,8 @@
 // Boarding collar and personnel lifts. All coordinates in metres, Z up.
 // Keep each end of the deck in separate batches for frustum culling.
 import * as T from 'three';
+import { podMarines } from './podMarines.mjs';
+import { jumpSeats } from './jumpSeats.mjs';
 import { grain } from './vessel.mjs';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
@@ -176,13 +178,13 @@ function tread(group,y,boarding,arrival=false) {
       ctx.fill();
     }
     if (boarding) {
-      for (const x of [201,815]) ctx.fillRect(x,50,8,924);
-      // Two files queue behind a yellow hold line.
-      ctx.fillRect(209,193,606,9);
+      for (const x of [271,745]) ctx.fillRect(x,50,8,924);
+      // Two files queue behind the inner lock.
+      ctx.fillRect(279,259,466,9);
       for (const x of [356,668]) {
-        for (const y of [119,374,633,886]) arrows(ctx,x,y,55,'#d9d6bb');
+        for (const y of [124,412,626,862]) arrows(ctx,x,y,55,'#d9d6bb');
       }
-      text(ctx,'STAND CLEAR',512,237,33,310,'#ffb355');
+      text(ctx,'STAND CLEAR',512,302,33,310,'#ffb355');
     } else {
       for (const r of [2.43,2.57]) {
         ctx.strokeStyle=r===2.43 ? '#a5dceb' : '#e7ece0';
@@ -255,40 +257,40 @@ function collar({group,boxes,pads,lamps,pipes,halos,batch}) {
   // and the doors have separate animations in hullBlast.mjs.
   const clamps=[],signal=[];
   for (const s of [-1,1]) {
-    boxes.push([black,2.05*s,7.27,2.6,.9,.14,5.2],
-      [frame,1.807*s,7.35,2.43,.36,.16,4.8],
-      [steel,1.632*s,7.437,2.43,.052,.018,4.8],
-      [black,1.698*s,7.44,2.43,.081,.03,4.8],
-      [rubber,1.901*s,7.431,2.43,.211,.02,4.8],
-      [frame,2.226*s,7.336,2.49,.407,.12,4.84]);
+    boxes.push([black,2.05*s,8.13,2.6,.9,.14,5.2],
+      [frame,1.807*s,8.21,2.43,.36,.16,4.8],
+      [steel,1.632*s,8.297,2.43,.052,.018,4.8],
+      [black,1.698*s,8.3,2.43,.081,.03,4.8],
+      [rubber,1.901*s,8.291,2.43,.211,.02,4.8],
+      [frame,2.226*s,8.196,2.49,.407,.12,4.84]);
     for (let i=0;i<6;i++) {
       const z=.27+i*.815;
       // Guide sleeves stay put when the dogs compress the gasket. Leave
       // the painted cap and both bolt heads visible at full travel.
-      pipes.push([black,1.88*s,7.434,z,.121,.041,.121],
-        [steel,1.88*s,7.456,z,.096,.052,.096]);
-      clamps.push([oxide,1.826*s,7.543,z,.366,.153,.208],
-        [rubber,1.824*s,7.626,z,.28,.03,.125]);
+      pipes.push([black,1.88*s,8.294,z,.121,.041,.121],
+        [steel,1.88*s,8.316,z,.096,.052,.096]);
+      clamps.push([oxide,1.826*s,8.403,z,.366,.153,.208],
+        [rubber,1.824*s,8.486,z,.28,.03,.125]);
       for (const dx of [-.089,.089]) {
-        clamps.push([steel,(1.824+dx)*s,7.645,z,.058,.022,.058,0,half/2]);
+        clamps.push([steel,(1.824+dx)*s,8.505,z,.058,.022,.058,0,half/2]);
       }
       if (i<5) {
-        signal.push([0xffffff,1.699*s,7.458,z+.408,.039,.016,.479]);
-        boxes.push([edge,1.901*s,7.46,z+.408,.141,.032,.343]);
+        signal.push([0xffffff,1.699*s,8.318,z+.408,.039,.016,.479]);
+        boxes.push([edge,1.901*s,8.32,z+.408,.141,.032,.343]);
         for (let j=-2;j<=2;j++) {
-          boxes.push([black,1.901*s,7.481,z+.408+j*.057,.105,.021,.031,0,s*.27]);
+          boxes.push([black,1.901*s,8.341,z+.408+j*.057,.105,.021,.031,0,s*.27]);
         }
       }
     }
     for (const z of [.87,3.25]) {
-      pads.push([black,2.228*s,7.412,z,.367,.06,.89]);
-      for (let i=-5;i<=5;i++) boxes.push([edge,2.228*s,7.445,z+.071*i,.295,.051,.027,.48]);
+      pads.push([black,2.228*s,8.272,z,.367,.06,.89]);
+      for (let i=-5;i<=5;i++) boxes.push([edge,2.228*s,8.305,z+.071*i,.295,.051,.027,.48]);
     }
-    pads.push([black,2.228*s,7.422,2,.432,.127,.827],
-      [edge,2.228*s,7.484,2,.39,.035,.72]);
-    placard(group,gauge,s*2.228,7.504,2,.342,.57);
-    lamps.push([ice,2.228*s,7.45,2.571,.305,.038,.091]);
-    halos.push([0x5b7f93,2.228*s,7.483,2.571,.91,.68,1,-half]);
+    pads.push([black,2.228*s,8.282,2,.432,.127,.827],
+      [edge,2.228*s,8.344,2,.39,.035,.72]);
+    placard(group,gauge,s*2.228,8.364,2,.342,.57);
+    lamps.push([ice,2.228*s,8.31,2.571,.305,.038,.091]);
+    halos.push([0x5b7f93,2.228*s,8.343,2.571,.91,.68,1,-half]);
   }
   // Two independent batches let the contact sequence actuate all twelve
   // dogs and switch the lamps without mutating the cabin's other lights.
@@ -296,92 +298,20 @@ function collar({group,boxes,pads,lamps,pipes,halos,batch}) {
   batch(signal,new T.BoxGeometry(),new T.MeshStandardMaterial({
     color:0x5a6b74,emissive:0xff6208,emissiveIntensity:2,
   })).name='Collar signal';
-  boxes.push([black,0,7.33,5.14,4.99,.26,.8],
-    [frame,0,7.48,5.14,4.33,.1,.68]);
-  lamps.push([ice,0,7.54,4.846,3.28,.036,.05]);
+  boxes.push([black,0,8.19,5.14,4.99,.26,.8],
+    [frame,0,8.34,5.14,4.33,.1,.68]);
+  lamps.push([ice,0,8.4,4.846,3.28,.036,.05]);
   const tag=texture(1024,128,ctx=>{
     ctx.fillStyle='#1e2529';
     ctx.fillRect(0,0,1024,128);
     text(ctx,'MOSQUITO    /    01',512,100,95,900,'#ffc075');
   });
-  placard(group,tag,0,7.535,5.17,3.2,.4);
-}
-
-const retainerHeights=[1.05,1.44,2.24,2.725];
-const bottleStations=[8.04,8.44,8.84];
-
-// Shoulder and heel radii give the pressure bottles a rolled silhouette.
-// Reproject the label by height so it stays legible across the taper.
-function bottles({batch,pipes,boxes}) {
-  const points=[[0,-.965],[.117,-.965],[.15,-.938],[.158,-.88],
-    [.158,.836],[.151,.878],[.117,.919],[.063,.951],[.063,.965]];
-  const tank=new T.LatheGeometry(points.map(p=>new T.Vector2(...p)),24);
-  const {uv,position}=tank.attributes;
-  for (let i=0;i<uv.count;i++) uv.setY(i,.5+position.getY(i)/1.93);
-  const map=texture(384,768,ctx=>{
-    ctx.fillStyle='#f5f5ef';
-    ctx.fillRect(0,0,384,768);
-    ctx.fillStyle='#16202b';
-    for (const y of [91,99,262,291,462,469,678]) ctx.fillRect(0,y,384,4);
-    for (const y of [204,494]) ctx.fillRect(0,y,384,26);
-    ctx.translate(192,384);
-    ctx.scale(.84,.84);
-    ctx.translate(-192,-384);
-    text(ctx,'AIR',192,344,45,90,'#151b22');
-    ctx.fillRect(140,356,104,34);
-    text(ctx,'RESERVE',192,380,20,92);
-    text(ctx,'300 BAR',192,414,21,90,'#151b22');
-    for (let i=0;i<24;i++) ctx.fillRect(143+i*4,420,(i*7)%3+1,18);
-    ctx.resetTransform();
-    // The four retainers rub through paint at their edges. Project
-    // the wear by the same height used for the bottle UVs.
-    for (const z of retainerHeights) {
-      const y=768*(.5-(z-1.882)/1.93);
-      const contact=ctx.createLinearGradient(0,y-35,0,y+35);
-      contact.addColorStop(0,'#0c151a00');
-      contact.addColorStop(.2,'#0c151a62');
-      contact.addColorStop(.5,'#0c151ad1');
-      contact.addColorStop(.8,'#0c151a62');
-      contact.addColorStop(1,'#0c151a00');
-      ctx.fillStyle=contact;
-      ctx.fillRect(0,y-35,384,70);
-      ctx.fillStyle='#858986';
-      for (const d of [-22,22]) ctx.fillRect(0,y+d,384,2);
-    }
-    chips(ctx,3800);
-  });
-  const parts=[],hoses=[];
-  for (const s of [-1,1]) {
-    // Individual regulators feed a common header above the rack.
-    pipes.push([frame,s*2.31,8.44,3.34,.065,1.143,.065]);
-    for (const y of bottleStations) {
-      const x=s*2.335;
-      parts.push([y<8.2 ? oxide : bone,x,y,1.882,1,1,1,half,s*(half*.5+.6*(y-8.44))]);
-      boxes.push([rubber,s*2.378,y,3.344,.227,.161,.194]);
-      pipes.push([black,x,y,2.87,.097,.074,.097,half],
-        [steel,x,y,2.992,.052,.175,.052,half],
-        [oxide,x,y,3.079,.086,.032,.086,half],
-        [edge,s*2.276,y,2.976,.042,.098,.042,0,0,half],
-        [steel,s*2.246,y,3.34,.045,.09,.045,0,0,half]);
-      hoses.push([black,x,y,2.976,1,1,1,0,0,s<0 ? Math.PI : 0]);
-      for (const z of retainerHeights) {
-        pipes.push([z>2.3 ? steel : rubber,x,y,z,.164,.096,.164,half]);
-      }
-    }
-  }
-  const elbow=new T.CatmullRomCurve3([
-    new T.Vector3(-.09,0,0),new T.Vector3(-.152,0,.023),
-    new T.Vector3(-.162,0,.192),new T.Vector3(-.157,0,.337),new T.Vector3(-.097,0,.364),
-  ]);
-  batch(hoses,new T.TubeGeometry(elbow,16,.022,8));
-  batch(parts,tank,new T.MeshStandardMaterial({
-    map,bumpMap:map,bumpScale:.14,roughness:.38,metalness:.29,
-  }));
+  placard(group,tag,0,8.395,5.17,3.2,.4);
 }
 
 // The carrier's pod bank (bay.mjs) has tapered octagonal barrels, dark
 // gaskets, bright wear rings and a six-position berth indicator. The sealed
-// transfer lock sits aft, opposite the open boarding collar.
+// transfer lock sits aft, opposite the forward airlock.
 function transferLock({group,boxes,pads,pipes,lamps}) {
   const center=2.15;
   boxes.push([black,0,13.941,2.8,4.998,.118,5.6]);
@@ -489,86 +419,36 @@ function stationStrip(group,s) {
     }
     chips(ctx,520);
   });
-  const strip=placard(group,stencil,s*2.426,11.47,3.17,4.44,.25);
+  const strip=placard(group,stencil,s*2.426,10.94,3.17,4.8,.25);
   strip.rotation.z=-s*half;
 }
 
 function boardingPod(parent) {
   const kit=fittings(parent,'Boarding pod');
   const {group,boxes,pads,lamps,pipes}=kit;
-  const seats=[];
   tread(group,10.6,true);
   barrel(kit);
   transferLock(kit);
   collar(kit);
-  bottles(kit);
-  // Forward breathing mix racks. Recess the tanks into the wall lining
-  // far enough to leave the operator's camera clear along each bulkhead.
   for (const s of [-1,1]) {
     boxes.push([black,s*2.468,10.74,.47,.064,6.45,.9],
       [frame,s*2.437,10.74,.377,.045,6.45,.655],
-      [black,s*2.44,8.412,1.92,.114,1.8,2.74],
       [frame,s*2.439,10.74,3.78,.12,6.45,.6],
       [rubber,s*2.373,10.74,3.59,.05,6.45,.19]);
-    for (const z of [1.44,2.24]) {
-      boxes.push([edge,s*2.173,8.495,z,.043,1.158,.064]);
-      for (const y of [7.91,9.078]) {
-        boxes.push([rubber,s*2.312,y,z,.368,.074,.118]);
-        pipes.push([steel,s*2.312,y,z,.037,.088,.037]);
-      }
-    }
     for (let i=0;i<3;i++) {
       pipes.push([i===1 ? oxide : black,s*(2.282+i*.085),10.69,4.16,.039,6.48,.039]);
     }
-    for (const y of [7.834,9.25,10.36,11.47,12.58,13.63]) {
+    for (const y of [8.54,9.74,10.94,12.14,13.34]) {
       boxes.push([edge,s*2.34,y,3.848,.187,.068,.864],
         [frame,s*2.369,y,2.134,.152,.096,2.812],
         [steel,s*2.294,y,2.134,.034,.077,2.644]);
     }
-    // Folded jump seats, split cushions and cinched lap belts.
-    boxes.push([black,s*2.455,11.47,3.17,.054,4.44,.286]);
+    boxes.push([black,s*2.455,10.94,3.17,.054,4.8,.286]);
     stationStrip(group,s);
-    for (const y of [9.805,10.915,12.025,13.107]) {
-      pads.push([black,s*2.437,y,1.665,.124,.949,1.956]);
-      seats.push([rubber,s*2.352,y,2.693,.145,.555,.39],
-        [frame,s*2.331,y,1.764,.163,.758,1.368],
-        [rubber,s*2.273,y,1.056,.172,.799,.618]);
-      boxes.push([black,s*2.178,y,1.144,.023,.879,.095],
-        [steel,s*2.16,y,1.144,.029,.21,.148],
-        [oxide,s*2.148,y,1.144,.014,.128,.081]);
-      for (const t of [-1,1]) {
-        seats.push([rubber,s*2.322,y+t*.356,1.981,.19,.166,.962]);
-        boxes.push([black,s*2.212,y+t*.193,1.929,.042,.106,1.135,-t*.151],
-          [edge,s*2.178,y+t*.21,2.071,.033,.155,.12,-t*.151],
-          [rubber,s*2.159,y+t*.21,2.071,.018,.104,.079,-t*.151],
-          [steel,s*2.147,y+t*.21,2.071,.008,.116,.014,-t*.151],
-          [oxide,s*2.187,y+t*.256,2.34,.014,.108,.039,-t*.151]);
-      }
-      lamps.push([ice,s*2.334,y,3.59,.04,.976,.046],
-        [orange,s*2.398,y,.242,.031,.585,.04]);
-    }
   }
-  const fabric=texture(256,256,c=>{
-    c.fillStyle='#cccfd1';
-    c.fillRect(0,0,256,256);
-    for (let i=0;i<256;i+=3) {
-      c.fillStyle='#555f6955';
-      c.fillRect(i,0,1,256);
-      c.fillStyle='#ffffff52';
-      c.fillRect(0,i,256,1);
-    }
-    c.strokeStyle='#656e73';
-    c.lineWidth=5;
-    c.strokeRect(18,18,220,220);
-    c.strokeStyle='#f9f8f2';
-    c.lineWidth=1.5;
-    c.setLineDash([5,3]);
-    c.strokeRect(18,18,220,220);
-  });
-  kit.batch(seats,new RoundedBoxGeometry(1,1,1,1,.1),new T.MeshStandardMaterial({
-    map:fabric,bumpMap:fabric,bumpScale:.27,roughness:.89,
-  }));
+  const occupied=jumpSeats(kit,texture);
   kit.finish();
+  return podMarines(group,occupied);
 }
 
 function liftDisplay(deck,arrival) {
@@ -708,7 +588,9 @@ function lift(parent,{x,y},deck,arrival,cover) {
 export function pod(parent,plan) {
   if (plan.kind!=='ship') return;
   const cover=accessCover();
-  if (plan.gate) boardingPod(parent);
+  let passengers;
+  if (plan.gate) passengers=boardingPod(parent);
   else lift(parent,plan.spawn,plan.deck,true,cover);
   if (plan.exit) lift(parent,plan.exit,plan.deck+1,false,cover);
+  return passengers;
 }

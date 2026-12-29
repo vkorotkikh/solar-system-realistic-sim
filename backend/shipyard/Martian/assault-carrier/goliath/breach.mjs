@@ -206,13 +206,14 @@ export function breach(parent,plan) {
     map:paint(ctx=>{ctx.fillStyle='#fdfdfd';ctx.fillRect(0,0,512,256);})});
   const frame = new T.Group(), fx = new T.Group();
   frame.name = ship ? 'Receiving hull' : 'Security gate';
-  frame.position.set(gate.x,gate.y,0);
+  const face = gate.collar ?? gate;
+  frame.position.set(face.x,face.y,0);
   fx.name = 'Breach discharge';
   frame.add(fx);
   parent.add(frame);
-  const dischargeAt = discharge(fx,gate,ship);
+  const dischargeAt = discharge(fx,face,ship);
   if (ship) return hullBlast(parent,gate,{
-    frame,fx,dischargeAt,kit:hardware(finish),vapor:plume(false),hardware:signal=>hardware(finish,signal),paint,random:randomStream(),
+    frame,fx,dischargeAt,vapor:plume(false),hardware:signal=>hardware(finish,signal),paint,random:randomStream(),
   });
 
   const signal = new T.MeshBasicMaterial({color:0xffae42,toneMapped:false});
