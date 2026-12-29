@@ -93,28 +93,9 @@ function normalizeAngle360(value: number): number {
   return wrapped < 0 ? wrapped + 360 : wrapped;
 }
 
-function packUnsignedShort(value: number, min: number, max: number): number {
-  const normalized = clampNumber(value, min, max);
-  const ratio = (normalized - min) / (max - min);
-  return Math.max(0, Math.min(ANGLE_SCALE_U16, Math.round(ratio * ANGLE_SCALE_U16)));
-}
-
 function unpackUnsignedShort(raw: number, min: number, max: number): number {
   const ratio = clampNumber(raw, 0, ANGLE_SCALE_U16) / ANGLE_SCALE_U16;
   return min + ratio * (max - min);
-}
-
-function packSourceId(sourceId: number): number {
-  if (!Number.isFinite(sourceId)) return 0;
-  const rounded = Math.trunc(sourceId);
-  if (rounded <= 0) return 0;
-  if (rounded >= 0x1_0000_0000) return 0xFFFF_FFFF;
-  return (rounded >>> 0);
-}
-
-function packTaxonomyIndex(index: number): number {
-  if (!Number.isFinite(index)) return 0;
-  return Math.max(0, Math.min(255, Math.trunc(index)));
 }
 
 function toHeaderView(count: number): DataView {
@@ -381,22 +362,16 @@ export function validatePackedCatalogRoundTrip(count: number): RoundTripTestResu
     const deltaAsc = circularAngleError(sourceRecord.ascendingNodeDeg, decoded.ascendingNodeDeg);
     const deltaArg = circularAngleError(sourceRecord.argPeriapsisDeg, decoded.argPeriapsisDeg);
     const deltaM = circularAngleError(sourceRecord.meanAnomalyDeg, decoded.meanAnomalyDeg);
-    const deltaP = Math.abs(sourceRecord.periodDays - decoded.periodDays);
     const deltaD = Math.abs(sourceRecord.diameterKm - decoded.diameterKm);
     const deltaAlb = Math.abs(sourceRecord.albedo - decoded.albedo);
     const angleMax = Math.max(deltaI, deltaAsc, deltaArg, deltaM);
 
-    const errors = [
-      deltaEpoch,
-      deltaAU,
-      deltaE,
-      angleMax,
-      deltaP,
-      deltaD,
-      deltaAlb
-    ];
-    if (errors[0] + errors[1] + errors[2] + errors[3] + errors[4] + errors[5] + errors[6] > 0) {
-      mismatched += (Object.keys(sourceRecord) as (keyof PackedAsteroidRecord)[]).some(field => sourceRecord[field] !== decoded[field]) ? 1 : 0;
+    // V2 preserves all twelve fields exactly. Integer changes are independent
+    // of the measurement deltas reported below.
+    if (sourceRecord.sourceId !== decoded.sourceId ||
+        sourceRecord.taxonomyIndex !== decoded.taxonomyIndex ||
+        FLOAT64_FIELDS.some(field => sourceRecord[field] !== decoded[field])) {
+      mismatched += 1;
     }
     if (deltaEpoch > maxEpochError) maxEpochError = deltaEpoch;
     if (deltaAU > maxAUError) maxAUError = deltaAU;
