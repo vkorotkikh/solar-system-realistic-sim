@@ -1,0 +1,33 @@
+.course-scope, .course-scope svg {
+  fill: none;
+  stroke: none;
+  stroke-width: 1;
+  stroke-linecap: butt;
+  stroke-linejoin: round;
+}
+.course-scope {
+  display: block;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+  user-select: none;
+}
+.course-scope text {
+  font: 600 15px 'Chakra Petch', sans-serif;
+  letter-spacing: .02em;
+  fill: #edfaff;
+}
+.course-scope .course-title {
+  font-size: 13px;
+  letter-spacing: .055em;
+  fill: #a5c5d3;
+}
+.course-scope .course-name, .course-scope .course-bearing { font-size: 14px; }
+.course-scope .course-name { fill: #ffce86; }
+.course-scope .course-mode { fill: #69f3e2; }
+.course-scope .course-rate, .course-scope .course-mode {
+  font: 600 14px 'Oxanium', sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+.course-globe :is(circle, ellipse) { vector-effect: non-scaling-stroke; }

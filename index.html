@@ -192,7 +192,20 @@
                 <button class="button" id="flight-aft" type="button">Aft view</button>
                 <button class="button" id="flight-map" type="button">Orbit map</button>
               </div>
-              <p class="control-help" id="pilot-help" hidden>Wings mark the bow. The ring shows motion, the diamond shows your command and the brackets point to the reference body. With the view focused, W/S pitch, A/D turn, Q/E roll and X cuts thrust. Steering takes manual control. Tab leaves the view.</p>
+              <div id="pilot-help" hidden>
+                <label class="switch-control">
+                  <input id="flight-course" type="checkbox" checked />
+                  <span class="switch-track" aria-hidden="true"><span></span></span>
+                  <span class="switch-copy">Show projected course</span>
+                </label>
+                <details class="control-help">
+                  <summary>How to read the visor</summary>
+                  <p id="pilot-keys">Wings mark the bow. The ring shows motion, the diamond shows your command and the brackets point to the reference body. With the view focused, W/S pitch, A/D turn, Q/E roll and X cuts thrust. Steering takes manual control. Tab leaves the view.</p>
+                  <p>The camera follows the bow through a flip. The white arrow on the course display turns with you. A body can move aft while its range is still closing. Hyperion’s shoulder brakes hold the bow steady.</p>
+                  <p>Cyan shows the projected path if you coast or hold the current thrust vector. Red marks a conflict. Dashed green shows a possible alternative. Forecasts cover up to 10 minutes for major bodies and released craft. They exclude later steering, autopilot changes, moons, rings and space weather. Rotate the Orbit map to inspect the paths in 3D.</p>
+                  <p>Suggestions never fly the ship. Pause and note the steps before steering. The prediction updates when you change course. For a manual turn, coast and select Manual control. If already selected, switch to Prograde and back while paused to clear the queue. Enter the steps while paused. Wait for alignment and the indicated delay before burning. Times are simulated seconds.</p>
+                </details>
+              </div>
               <div class="flight-field">
                 <label for="flight-heading">Steering</label>
                 <select id="flight-heading" aria-describedby="flight-aim-help">
@@ -823,6 +836,14 @@
         <button id="renderer-retry" type="button" class="button button--primary">Reload visualization</button>
       </section>
 
+      <div id="pilot-instruments" hidden>
+        <button type="button" id="pilot-scope" aria-label="Inspect course in 3D" title="Inspect course on the orbit map" hidden></button>
+        <div id="pilot-advisory" hidden>
+          <strong id="pilot-risk"></strong>
+          <span id="pilot-action"></span>
+        </div>
+        <span id="pilot-announcement" role="status" aria-atomic="true"></span>
+      </div>
       <div id="flight-strip" hidden role="group" aria-label="Flight instruments">
         <div class="flight-row">
           <div class="flight-id"><strong id="flight-callsign"></strong><span id="flight-elapsed"></span></div>
@@ -833,6 +854,7 @@
             <strong id="flight-kite-range" title="Distance between the centres of mass of Hyperion and Kite"></strong>
           </div>
           <div class="flight-nav">
+            <button class="button" type="button" id="flight-map-pilot" hidden>Back to pilot</button>
             <button class="button" type="button" id="flight-pilot-exit" hidden>Follow ship</button>
             <button class="button" type="button" id="flight-ship" hidden>Follow ship</button>
             <button class="button" type="button" id="flight-carrier-bay" hidden aria-controls="flight-drop-controls">Dropships</button>
@@ -851,6 +873,7 @@
             <span id="flight-trail-label">Ship trail</span>
             <span>Velocity</span>
             <span id="flight-target-key" hidden>Orbit</span>
+            <span id="flight-course-key" hidden></span>
             <span id="flight-scale" title="Map scale at the center of the view"></span>
           </div>
           <div id="flight-navigation" role="group" aria-label="Flight navigation">

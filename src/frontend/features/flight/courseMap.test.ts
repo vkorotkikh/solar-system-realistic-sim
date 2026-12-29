@@ -1,0 +1,90 @@
+import { Float32BufferAttribute, Group, Line, LineBasicMaterial, LineDashedMaterial, Vector3 } from 'three';
+import { assert, expect, it } from 'vitest';
+import { AU_M, J2000_JD } from '../../../constants';
+import { createCourseMap } from './courseMap';
+import type { CourseForecast } from './courseTypes';
+import { MarsFlight } from './marsFlight';
+
+function setup() {
+  const centre = new Vector3(4 * AU_M, -2 * AU_M, 0);
+  const velocity = new Vector3(24_000, 0, 0);
+  const reference = { name: 'Moon', centre, velocity, radius: 1e6 };
+  const f = new MarsFlight(J2000_JD, () => [
+    { name: 'Mars', centre: new Vector3(), radius: 3389500, mu: 4.28e13 },
+    { ...reference, centre: centre.clone(), mu: 4.9e12 },
+  ]);
+  f.position.copy(centre).add(new Vector3(0, 2e6, 0));
+  const first = { position: f.position.clone(), time: 0, referenceCentre: centre };
+  const second = {
+    time: 2, position: first.position.clone().add(new Vector3(48_004, 3, 12)),
+    referenceCentre: centre.clone().add(new Vector3(48_004, 0, 0)),
+  };
+  const report: CourseForecast = {
+    elapsed: 0, horizon: 2, mode: 'coast', reference, path: [first, second],
+  };
+  const root = new Group();
+  const map = createCourseMap(root);
+  const group = root.children[0];
+  const [line, alternate] = group.children as Line[];
+  const end = () => new Vector3().fromBufferAttribute(line.geometry.getAttribute('position'), 1).multiplyScalar(AU_M);
+  return { f, report, map, group, line, alternate, end };
+}
+
+it('retains small local offsets at several AU and follows a moving Orbit centre without reuploading vertices', () => {
+  const { f, map, report, group, line, end } = setup();
+  f.startNavigation('Moon');
+  map.update(f, report);
+  expect(end().distanceTo(new Vector3(0, 3, 12))).toBeLessThan(.001);
+  expect(group.position.distanceTo(f.position.clone().divideScalar(AU_M))).toBeLessThan(1e-14);
+  const positions = line.geometry.getAttribute('position');
+  assert(positions instanceof Float32BufferAttribute);
+  const version = positions.version;
+  f.pilot!.target.centre.x += 1000;
+  map.update(f, report);
+  expect(line.geometry.getAttribute('position')).toBe(positions);
+  expect(positions.version).toBe(version);
+  expect(group.position.x * AU_M - f.position.x).toBeCloseTo(1000, 2);
+  map.update(f, { ...report, reference: { ...report.reference, name: 'Other' } });
+  expect(end().distanceTo(new Vector3(4, 3, 12))).toBeLessThan(.001);
+  const path = report.path.map(p => ({ ...p, mapCentre: p.referenceCentre, referenceCentre: new Vector3() }));
+  map.update(f, { ...report, path, reference: { ...report.reference, name: 'Other', centre: new Vector3() } });
+  expect(end().distanceTo(new Vector3(0, 3, 12))).toBeLessThan(.001);
+});
+
+it('preserves the Mars frame on warnings and hides the dashed suggestion when the conflict clears', () => {
+  const { f, map, report, group, line, alternate, end } = setup();
+  expect(group.visible).toBe(false);
+  const diversion = [report.path[0], { time: 2, position: f.position.clone().add(new Vector3(0, 0, 250)) }];
+  map.update(f, {
+    ...report,
+    hazard: { kind: 'impact', body: report.reference, time: 2, clearance: 0 },
+    alternative: { path: diversion, action: 'Coast', clearance: 50, direction: null },
+  });
+  expect(group.visible).toBe(true);
+  expect(end().distanceTo(new Vector3(48_004, 3, 12))).toBeLessThan(.01);
+  expect((line.material as LineBasicMaterial).color.getHex()).toBe(0xff7869);
+  expect(alternate.visible).toBe(true);
+  expect(alternate.material).toBeInstanceOf(LineDashedMaterial);
+  expect(alternate.geometry.getAttribute('lineDistance').getX(1) * AU_M).toBeCloseTo(250, 3);
+  map.update(f, report);
+  expect((line.material as LineBasicMaterial).color.getHex()).toBe(0x69f3e2);
+  expect(alternate.visible).toBe(false);
+  map.update(f, null);
+  expect(group.visible).toBe(false);
+  f.impact = 'Mars';
+  map.update(f, report);
+  expect(group.visible).toBe(false);
+});
+
+it('reuses the paths across full and impact-shortened reports without drawing the old tail', () => {
+  const { f, map, report, line } = setup();
+  const path = Array.from({ length: 121 }, (_, i) => ({
+    time: i * 5, position: f.position.clone().add(new Vector3(0, i * 100, 0)),
+  }));
+  map.update(f, { ...report, horizon: 600, path });
+  const buffer = line.geometry.getAttribute('position');
+  expect(line.geometry.drawRange.count).toBe(121);
+  map.update(f, report);
+  expect(line.geometry.getAttribute('position')).toBe(buffer);
+  expect(line.geometry.drawRange.count).toBe(2);
+});

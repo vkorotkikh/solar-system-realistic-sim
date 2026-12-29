@@ -58,3 +58,48 @@
     justify-self: center;
   }
 }
+
+#pilot-help p { margin: .6em 0; }
+#pilot-course { color: #75e7ff; stroke-width: 1.65; }
+#pilot-course[data-risk] { color: #ff796b; stroke-width: 2.25; }
+#pilot-bypass, #pilot-bypass-gates, #pilot-divert { color: #a2ff92; }
+#pilot-divert { stroke-width: 2.2; }
+#pilot-instruments {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  user-select: none;
+}
+#pilot-scope {
+  position: absolute; aspect-ratio: 248 / 152;
+  pointer-events: auto; padding: 0; border: 0; background: none; cursor: zoom-in;
+}
+#pilot-scope:hover .course-scope, #pilot-scope:focus-visible .course-scope { filter: brightness(1.2); }
+#pilot-scope:focus-visible { outline: 2px solid #9dffd4; outline-offset: 3px; }
+#pilot-announcement {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+}
+#pilot-advisory {
+  position: absolute;
+  left: 50%;
+  width: max-content;
+  max-width: min(94%, 420px);
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  padding: 7px 13px;
+  text-align: center;
+  font: 600 14px/1.45 'Chakra Petch', sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: #ffada2;
+  background: rgb(28 12 12 / .93);
+  border-block: 1px solid #ee705c;
+}
+#pilot-advisory[data-risk=proximity] {
+  color: #ffdc9e; background: rgb(24 19 10 / .94); border-color: #edb86d;
+}
+#pilot-risk { text-transform: uppercase; letter-spacing: .045em; }
+#pilot-action { display: block; color: #ebe9df; }
+#pilot-action[data-alternative] { color: #b1ffa8; }
+@media (max-width: 735px), (max-height: 650px) {
+  #pilot-advisory { font-size: 12px; line-height: 1.3; padding: 4px 8px; }
+}

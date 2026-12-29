@@ -77,7 +77,7 @@ function contact(start: Vector3, end: Vector3, radius: number) {
 }
 
 // Velocity Verlet, using the same moving gravity sources and swept contact test for each hull.
-function advanceOrbit(craft: Orbiter, dt: number, from: Source[], to: Source[], thrust = new Vector3()) {
+export function advanceOrbit(craft: Orbiter, dt: number, from: Source[], to: Source[], thrust = new Vector3()) {
   const { position, velocity } = craft;
   const vHalf = velocity.clone().addScaledVector(acceleration(position, from).add(thrust), dt / 2);
   const next = position.clone().addScaledVector(vHalf, dt);
@@ -194,6 +194,7 @@ export class MarsFlight {
   private get emptyKg() { return this.dryMassKg + crewMassKg(this.vehicle) + this.carriedKg; }
   get mass() { return this.emptyKg + this.propellant; }
   get altitude() { return this.position.length() - this.marsRadius; }
+  get julianDate() { return this.epoch + (this.elapsed - this.elapsedAtEpoch) / DAY_SECONDS; }
 
   /** Sandbox refill at the current position, velocity and spin. A dry ship stays on coast. */
   refillPropellant() {

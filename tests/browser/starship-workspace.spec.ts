@@ -386,3 +386,58 @@ test.describe('touch', () => {
     });
   }
 });
+
+test('Pilot to Solar and back through history, retaining burn and isolating controls', async ({ page }) => {
+  const { flight, tab, focus, range, advances, expectSolarPose, errors } = await flyFromJupiter(page);
+  const canvas = page.locator('#space-canvas');
+  const visor = page.locator('#pilot-hud');
+  const pilotActive = async () => {
+    await expect(canvas).toHaveAttribute('data-workspace', 'starship');
+    await expect(visor).toBeVisible();
+    await expect(flight('pilot')).toHaveAttribute('aria-pressed', 'true');
+    await expect(flight('pilot-exit')).toBeVisible();
+    await expect(focus).toHaveText('Pilot view · Hyperion');
+    await expect(range).toHaveText('Pilot view');
+  };
+  const pilotHidden = async () => {
+    await expect(visor).toBeHidden();
+    await expect(flight('pilot')).toHaveAttribute('aria-pressed', 'false');
+    await expect(flight('pilot-exit')).toBeHidden();
+  };
+  await page.locator('[data-burn="0.38"]').click();
+  await flight('pilot').click();
+  await pilotActive();
+  await expect(flight('live-g')).toHaveText('0.38 g');
+  await tab('solar').click();
+  await expectSolarPose();
+  await pilotHidden();
+  const heading = await flight('heading').inputValue();
+  await flight('pilot').evaluate(el => (el as HTMLElement).click());
+  await canvas.press('x');
+  await canvas.press('q');
+  await advances();
+  await expectSolarPose();
+  await pilotHidden();
+  await expect(flight('live-g')).toHaveText('0.38 g');
+  await expect(flight('heading')).toHaveValue(heading);
+  await page.goBack();
+  await pilotActive();
+  await expect(flight('live-g')).toHaveText('0.38 g');
+  await page.goForward();
+  await expectSolarPose();
+  await pilotHidden();
+  await tab('starship').click();
+  await pilotActive();
+  await expect(flight('live-g')).toHaveText('0.38 g');
+  await tab('earth').click();
+  await expect(canvas).toHaveAttribute('data-workspace', 'earth');
+  await pilotHidden();
+  await expect(range).toHaveText(/^Earth clearance/);
+  await tab('starship').click();
+  await pilotActive();
+  await expect(flight('live-g')).toHaveText('0.00 g');
+  await flight('pilot-exit').click();
+  await pilotHidden();
+  await expect(flight('chase')).toHaveAttribute('aria-pressed', 'true');
+  expect(errors).toEqual([]);
+});

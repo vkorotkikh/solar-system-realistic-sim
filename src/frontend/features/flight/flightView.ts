@@ -11,6 +11,8 @@ import { planetViewDistances } from '../planetary/planetView';
 import { ship, type MarsFlight } from './marsFlight';
 import { arsia, DROPSHIP_RADIUS_M, type FlightVehicle } from './vehicles';
 import { KITE } from './bayDynamics';
+import { createCourseMap } from './courseMap';
+import type { CourseForecast } from './courseTypes';
 import { createDriveGlare, createPlumeMaterial } from './driveGlare';
 import { dropshipShot, rigDropships } from './dropshipView';
 import { rigBrakes } from './brakingRig';
@@ -150,6 +152,7 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
   glare.root.position.y = jets.position.y;
   craft.add(glare.root);
 
+  const course = createCourseMap(root);
   const shipOrbit = orbitDisplay(root, vehicle.name, 0xffa34c, .007);
   const kiteOrbit = vehicle.hasHangar ? orbitDisplay(root, 'Kite', 0x89e5ed, .005) : undefined;
   // Symbol length in marker radii. Direction is relative to the map centre, independent of the bow.
@@ -345,7 +348,7 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
     return kite;
   }
 
-  function update(flight: MarsFlight, centre: Object3D) {
+  function update(flight: MarsFlight, centre: Object3D, report: CourseForecast | null = null) {
     centre.getWorldPosition(root.position);
     const q = flight.attitude.orientation;
     // The orbit follows the changing mass centre, not the middle of the hull.
@@ -386,6 +389,7 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
           pilot ? { origin: pilot.target.centre, trail: pilot.dropTrails[i] } : undefined);
       });
     }
+    course.update(flight, map ? report : null);
     targetOrbit.visible = pilot?.mode === 'orbit';
     if (pilot && targetOrbit.visible) {
       targetOrbit.position.copy(pilot.target.centre).divideScalar(AU_M);

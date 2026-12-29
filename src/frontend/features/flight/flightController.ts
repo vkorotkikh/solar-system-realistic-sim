@@ -14,6 +14,8 @@ import { MarsFlight, solarField, type Heading } from './marsFlight';
 import { DROPSHIP_MASS_KG, DROPSHIP_STATIONS, type FlightVehicle } from './vehicles';
 import { arsiaYard, carrierYard, createFleetPicker, fleet } from './fleetPicker';
 import { loadFlightView, type View } from './flightView';
+import { courseMonitor, courseWarning } from './courseMonitor';
+import { predictCourse } from './flightCourse';
 import { createPilotHud } from './pilotHud';
 import { navigationPanel } from './navigationPanel';
 
@@ -82,7 +84,12 @@ export function createFlightController(options: Options) {
   const strip = element('flight-strip');
   const pilotButton = element('flight-pilot');
   const pilotExit = element('flight-pilot-exit');
+  const mapPilot = element('flight-map-pilot');
+  const scope = element('pilot-scope');
   const visor = createPilotHud(canvas, strip, camera);
+  const courses = courseMonitor(f => predictCourse(f, field));
+  const project = element<HTMLInputElement>('flight-course');
+  const courseKey = element('flight-course-key');
   const message = element('flight-message');
   const welcome = message.textContent;
   const brakes = element<HTMLButtonElement>('flight-brakes');
@@ -132,6 +139,7 @@ export function createFlightController(options: Options) {
   let view: Awaited<ReturnType<typeof loadFlightView>> | undefined;
   let priorScale = false;
   let savedView: View = 'free';
+  let fromPilot = false;
   let aboard: ReturnType<typeof import('./interior/board').openInterior> | undefined;
   let boarding = 0;
   let flightError = '';
@@ -522,7 +530,12 @@ export function createFlightController(options: Options) {
   function syncPilot() {
     const active = piloting();
     pilotButton.setAttribute('aria-pressed', String(active));
-    pilotExit.hidden = element('pilot-help').hidden = !active;
+    const map = shown && !!flight && view?.mode === 'map' && !aboard;
+    pilotExit.hidden = !active;
+    element('pilot-help').hidden = !active && !map;
+    mapPilot.hidden = !map || !fromPilot;
+    if (!map) courseKey.hidden = true;
+    if (!map && !active) courses.invalidate();
     visor.setActive(active);
   }
 
@@ -543,6 +556,7 @@ export function createFlightController(options: Options) {
         : mode === 'drop' ? 'Following · Dropship ' + (flight.selectedDrop + 1)
         : mode === 'kite' ? 'Following · Kite' : 'Orbit map · ' + body);
     }
+    if (mode === 'map' && view.mode !== 'map' && savedView !== 'map') fromPilot = view.mode === 'pilot';
     view.select(mode, flight);
     syncPilot();
     const inspecting = mode === 'bay' || mode === 'kite' || drops;
@@ -761,7 +775,18 @@ export function createFlightController(options: Options) {
 
   function update() {
     if (!flight || !view) return;
-    view.update(flight, options.mars);
+    const mapping = shown && !aboard && view.mode === 'map' && !flight.impact;
+    const report = mapping ? courses.read(flight, performance.now()) : null;
+    view.update(flight, options.mars, project.checked ? report : null);
+    if (!mapping) courseKey.hidden = true;
+    else {
+      const alert = report && courseWarning(report, flight.elapsed - report.elapsed);
+      courseKey.hidden = !alert && !project.checked;
+      const assumption = report?.mode === 'hold' ? 'Hold thrust' : 'Coast';
+      const label = report ? assumption + ' · ' + report.horizon + ' s' : 'Course unavailable';
+      text('flight-course-key', alert ? alert.title + ' · ' + alert.action : label);
+      courseKey.toggleAttribute('data-risk', !!alert);
+    }
     if (shown && savedView !== 'free') { select(savedView); savedView = 'free'; }
     instruments(flight);
   }
@@ -799,6 +824,7 @@ export function createFlightController(options: Options) {
   function refillTanks() {
     if (!flight) return;
     flight.refillPropellant();
+    courses.invalidate();
     instruments(flight);
   }
   click(refill, refillTanks);
@@ -818,6 +844,16 @@ export function createFlightController(options: Options) {
     if (choice) picker.focus(choice);
   });
   click(element('flight-chase'), () => select('ship'));
+  click(scope, () => {
+    if (!piloting() || scope.hidden || flight?.impact) return;
+    select('map');
+    canvas.focus();
+  });
+  click(mapPilot, () => {
+    if (!shown || aboard || view?.mode !== 'map' || strip.hidden) return;
+    select('pilot');
+    canvas.focus();
+  });
   click(pilotButton, () => {
     if (!shown || !flight || aboard || strip.hidden) return;
     select('pilot');
@@ -894,9 +930,9 @@ export function createFlightController(options: Options) {
     startFromUrl, launch: (vehicle: FlightVehicle) => void start(vehicle), end, advance, update,
     get piloting() { return piloting(); },
     renderPilotHud() {
-      if (piloting() && view && flight) visor.render(flight, view.root.position, state.paused);
+      if (piloting() && view && flight) visor.render(flight, view.root.position, state.paused, courses.read(flight, performance.now()));
     },
-    onTimeJump() { flight?.reanchor(state.julianDate); },
+    onTimeJump() { courses.invalidate(); flight?.reanchor(state.julianDate); },
     get active() { return !!flight; },
     get mapping() { return !!flight && view?.mode === 'map'; },
     get mappedBodyId() {

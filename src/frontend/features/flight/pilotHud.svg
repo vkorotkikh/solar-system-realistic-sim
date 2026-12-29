@@ -15,6 +15,12 @@
     <use href="#visor-corner"/><use href="#visor-corner" id="visor-tr"/>
     <use href="#visor-corner" id="visor-bl"/><use href="#visor-corner" id="visor-br"/>
   </g>
+  <g id="pilot-course" display="none">
+    <path id="pilot-track"/>
+    <path id="pilot-gates"/>
+    <path id="pilot-bypass" stroke-dasharray="7 5" stroke-width="2.5"/>
+    <path id="pilot-bypass-gates"/>
+  </g>
   <g id="pilot-longitude">
     <path id="pilot-graduations"/>
     <g id="pilot-degrees"></g>
@@ -69,6 +75,10 @@
   </g>
   <g id="pilot-aim">
     <path d="M0 -12L12 0 0 12 -12 0Z"/>
+    <use href="#pilot-pointer"/><text></text>
+  </g>
+  <g id="pilot-divert">
+    <path d="M-10 8L0 -9L10 8 M-6 10H6"/>
     <use href="#pilot-pointer"/><text></text>
   </g>
   <text id="pilot-roll"></text>

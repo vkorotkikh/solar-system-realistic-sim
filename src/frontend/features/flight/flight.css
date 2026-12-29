@@ -115,6 +115,10 @@
 #flight-autopilot:hover:not(:disabled), #flight-take-control:hover { background: #274248; }
 #flight-take-control { grid-column: 3 / -1; }
 #flight-nav-warning { grid-column: 1 / -1; color: var(--color-amber-strong); }
+#pilot-help summary { min-height: 44px; padding-block: 10px; cursor: pointer; }
+#flight-course-key { color: #89e5ed; }
+#flight-course-key::before { content: '━ '; }
+#flight-course-key[data-risk] { color: #ffad9e; }
 #flight-scale {
   font-variant-numeric: tabular-nums; text-align: center; position: relative; padding-bottom: 3px;
   width: 100px; border-bottom: 1px solid currentColor;
