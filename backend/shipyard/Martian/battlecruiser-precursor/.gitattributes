@@ -1,0 +1,2 @@
+# Edit viewer.html and viewer.mjs, then regenerate the bundled offline page.
+index.html -diff linguist-generated=true

@@ -1,0 +1,276 @@
+import { carrierYard } from '../fleetPicker';
+import type { openInterior } from './board';
+import { boardingDeck, carrierDecks, commandDeck, walkStations } from './carrierDeck';
+import { cabinLoads } from './carrierMarkings';
+import { carrierScene, type CarrierView } from './carrierScene';
+import { watchNames } from './carrierManifold';
+import panel from './carrier.html?raw';
+import './board.css';
+import './carrier.css';
+
+const pad = (value:number) => String(value).padStart(2,'0');
+
+export function openCarrierInterior(
+  options: Parameters<typeof openInterior>[0], requested?: string, requestedDeck = carrierDecks.indexOf(commandDeck) + 1, initialStation?: string,
+) {
+  const { flight } = options;
+  const dlg = document.createElement('dialog');
+  dlg.id = 'aboard';
+  dlg.className = 'carrier';
+  dlg.setAttribute('aria-label','Aboard Scirocco');
+  dlg.innerHTML = panel;
+  const byId = <T extends HTMLElement = HTMLElement>(name:string) => dlg.querySelector<T>('#aboard-' + name)!;
+  const button = (name:string) => byId<HTMLButtonElement>(name);
+  const set = (name:string, text:string) => {
+    const el = byId(name);
+    if (el.textContent !== text) el.textContent = text;
+  };
+  const canvas = byId<HTMLCanvasElement>('canvas');
+  const rate = byId<HTMLSelectElement>('rate');
+  const selector = byId<HTMLSelectElement>('deck');
+  const suitPanel = byId('suit');
+  byId<HTMLAnchorElement>('cinematic').href = carrierYard + 'goliath.html';
+  const tanks = document.createElement('section');
+  tanks.id = 'aboard-tanks';
+  tanks.setAttribute('aria-label','Engineering tank levels');
+  tanks.innerHTML = `
+    <div class="watch-controls">
+      <select id="aboard-seat" aria-label="Engineering console"></select>
+      <button class="button" id="aboard-strap">Strap in</button>
+    </div>
+    <div class="tank-heading"><strong>CO₂ propellant</strong><span id="aboard-co2-mass"></span></div>
+    <div class="tank-bank">${flight.vehicle.tanks.map(({aftEndM:[x,y]},i) => {
+      const position = (x < 0 ? 'Port' : 'Starboard') + (y < 0 ? ' ventral' : ' dorsal');
+      return `<label title="${position}">T${pad(i + 1)}<meter aria-label="${position} CO₂ tank" value="0"></meter></label>`;
+    }).join('')}</div>
+    <div class="tank-heading"><span>Auto · Equal feed</span><span>Main drive <b id="aboard-co2-flow"></b></span></div>
+    <p><strong>D₂</strong> · Four outboard vessels store deuterium for fusion. Only CO₂ consumption is simulated.</p>
+    <a target="_blank" rel="noopener" href="${carrierYard}index.html#section/tanks">View tank cutaway ↗</a> · <a target="_blank" rel="noopener" href="${carrierYard}index.html#reactor">See reactor ↗</a>`;
+  byId('note').after(tanks);
+  const seat = byId<HTMLSelectElement>('seat');
+  watchNames.forEach((name,i) => seat.add(new Option(pad(i+1)+' · '+name,String(i))));
+  const loads = cabinLoads(flight.vehicle.crew.complement + (flight.vehicle.marines ?? 0));
+  const air = document.createElement('section');
+  air.id = 'aboard-air';
+  air.setAttribute('aria-label','Life support design loads');
+  air.innerHTML = `
+    <strong>Daily estimate · ${loads.people} aboard</strong>
+    <div>O₂ demand <b>${loads.oxygenKg.toFixed(1)} kg</b></div>
+    <div>CO₂ to remove <b>${loads.carbonKg} kg</b></div>
+    <small>Full complement at average activity</small>`;
+  byId('note').after(air);
+  const stations = document.createElement('div');
+  stations.id = 'aboard-stations';
+  stations.setAttribute('role','group');
+  stations.setAttribute('aria-label','Walk starting point');
+  suitPanel.before(stations);
+  const gauges = tanks.querySelectorAll('meter');
+  const tonnes = new Intl.NumberFormat('en-US',{ minimumFractionDigits:3, maximumFractionDigits:3 });
+  const views = Array.from(dlg.querySelectorAll<HTMLButtonElement>('[data-view]'));
+  let scene: ReturnType<typeof carrierScene>;
+  let normalRate = Array.from(rate.options).some(o => Number(o.value) === options.rate) ? options.rate : 1;
+  let deck = boardingDeck(requestedDeck);
+  let view: CarrierView = requested === 'walk' || requested === 'stack' ? requested : 'deck';
+  const directory = new Map<string, HTMLButtonElement>();
+  carrierDecks.forEach((d,i) => {
+    selector.add(new Option(d.id + ' · ' + d.name,String(i + 1)));
+    if (directory.has(d.name)) return;
+    const item = document.createElement('button');
+    const id = document.createElement('span');
+    id.textContent = d.id;
+    item.append(id,d.name);
+    item.onclick = () => activate(i + 1);
+    directory.set(d.name,item);
+    byId('directory').append(item);
+  });
+
+  let station = 0;
+  function syncSeat() {
+    const { seated } = scene;
+    button('strap').textContent = seated ? 'Release' : 'Strap in';
+    seat.disabled = seated;
+    byId('keys').hidden = view !== 'walk' || seated;
+    Array.from(stations.children).forEach((b,i) => b.setAttribute('aria-pressed',String(!seated && i === station)));
+  }
+  button('strap').onclick = () => {
+    if (scene.seated) return setStation(station);
+    scene.strapIn(seat.selectedIndex);
+    syncSeat();
+    update();
+  };
+  function setStation(index:number) {
+    station = index;
+    scene.show(deck,view,true,station);
+    syncSeat();
+    update();
+  }
+
+  function activate(number:number, mode:CarrierView = view, start?:string) {
+    deck = boardingDeck(number);
+    view = mode;
+    const walk = view === 'walk';
+    dlg.dataset.view = view;
+    selector.value = String(carrierDecks.indexOf(deck) + 1);
+    button('up').disabled = deck === carrierDecks[0];
+    button('down').disabled = deck === carrierDecks.at(-1);
+    for (const b of views) b.setAttribute('aria-pressed',String(b.dataset.view === view));
+    for (const [name,b] of directory) b.setAttribute('aria-pressed',String(deck.name === name));
+    set('group',walk ? 'Scirocco / Crew view' : view === 'stack' ? 'Scirocco / Deck stack' : 'Scirocco / Deck plan');
+    set('title',deck.id + '  ' + deck.name);
+    set('height',deck.stationM + ' m from stern   ·   ' + deck.height + ' m pitch');
+    tanks.hidden = !walk || deck.name !== 'Engineering';
+    const stops = walk && walkStations[deck.id];
+    station = stops && start ? Math.max(0, stops.findIndex(stop => stop.name.toLowerCase() === start)) : 0;
+    stations.replaceChildren();
+    stations.hidden = !stops;
+    if (stops) stops.forEach(({ name },i) => {
+      const b = document.createElement('button');
+      b.textContent = name;
+      b.onclick = () => setStation(i);
+      stations.append(b);
+    });
+    air.hidden = !walk || deck.id !== 'D08';
+    set('note',deck.note);
+    if (!walk) set('hint',view === 'stack' ? 'Select a floor   ·   Drag to orbit   ·   Scroll or pinch to zoom'
+      : 'Drag to orbit   ·   Scroll or pinch to zoom   ·   Right-drag to pan');
+    byId('walker').hidden = !walk;
+    rate.disabled = walk;
+    rate.value = String(walk ? 1 : normalRate);
+    options.setRate(Number(rate.value));
+    if (!tanks.hidden || stops) dlg.querySelector('.aboard-menu')!.scrollTop = 0;
+    scene.show(deck,view,false,station);
+    syncSeat();
+    update();
+  }
+
+  const touch = matchMedia('(pointer:coarse)');
+  let lastControls = '';
+  function updateWalk() {
+    const suit = scene.crew?.suit;
+    const worn = !!suit;
+    const rack = scene.availableRack;
+    if (suit) {
+      set('jet-state',suit.boosting ? 'Boost' : suit.fuelKg <= 0 ? 'Jets empty' : 'Jet pack');
+      set('suit-fuel',suit.fuelKg.toFixed(2) + ' kg');
+    }
+
+    // Only the gauges need refreshing during ordinary movement.
+    const controls = [view,deck.id,rack,suit?.boots,scene.visor,scene.blocked,scene.seated,touch.matches].join('/');
+    if (controls === lastControls) return;
+    lastControls = controls;
+    suitPanel.hidden = !worn && (!scene.crew || deck.id !== 'D13');
+    byId('armor-hud').hidden = !worn;
+    byId('movement').hidden = scene.seated || worn;
+    button('strap').disabled = worn;
+    button('strap').title = worn ? 'Doff Goliath before strapping in' : '';
+    if (!scene.crew) return;
+    if (!suitPanel.hidden) {
+      set('equip',worn ? 'Doff Goliath' : 'Equip Goliath');
+      button('equip').disabled = !worn && !rack;
+      button('boots').hidden = button('camera').hidden = !worn;
+      if (suit) {
+        button('boots').setAttribute('aria-pressed',String(suit.boots));
+        button('camera').setAttribute('aria-pressed',String(scene.visor));
+        const mode = scene.visor ? 'Visor' : scene.blocked ? 'Visor (auto)' : 'Third person';
+        set('suit-status',mode + ' · ' + (suit.boots ? 'Mag boots' : 'Boots off'));
+        set('suit-help',touch.matches
+          ? 'Drag to look. Hold Up to boost or Down to descend. Use opposite thrust to stop drifting.'
+          : 'WASD to move · Space to boost · C to descend. Counter drift with opposite thrust. B boots · V visor · E doff');
+      } else {
+        set('suit-help',rack ? rack + (touch.matches ? ' ready to equip.' : ' ready · Press E to equip.')
+          : 'Return to the Goliath station or walk to a rack to equip.');
+      }
+    }
+    set('hint',scene.seated ? 'Harness locked   ·   Drag to look   ·   Release to walk'
+      : worn ? 'WASD move   ·   Drag to ' + (scene.visor || scene.blocked ? 'look' : 'orbit') + '   ·   Space boost   ·   C descend'
+      : rack ? 'E equip Goliath   ·   WASD move   ·   Drag to look'
+      : 'WASD to move   ·   Drag to look   ·   Real time');
+  }
+
+  function update() {
+    updateWalk();
+    const { crew } = scene;
+    const { attitude, thermal, propellant, vehicle, impact, dropships, driveLocked } = flight;
+    const paused = options.isPaused();
+    const g = scene.gravity().multiplyScalar(1 / vehicle.standardGravity);
+    const locked = !!impact || driveLocked || propellant <= 0;
+    set('g',g.length().toFixed(4) + ' g');
+    set('lateral',Math.hypot(g.x,g.y).toFixed(4) + ' g');
+    set('temperature',thermal.temperature.toFixed(1) + ' K');
+    set('rotation',(attitude.omega.length()*180/Math.PI).toFixed(3) + '°/s');
+    set('boats',dropships.filter(ship => !ship).length + ' / ' + dropships.length);
+    const fill = propellant / vehicle.propellantKg;
+    set('fuel',(100*fill).toFixed(1) + '%');
+    if (!tanks.hidden) {
+      // The mass model draws from each tank in proportion to its capacity.
+      for (const gauge of gauges) if (gauge.value !== fill) gauge.value = fill;
+      set('co2-mass',tonnes.format(propellant / 1000) + ' t');
+      set('co2-flow',flight.propellantFlow.toFixed(2) + ' kg/s');
+    }
+    set('running',impact ? 'Impact' : paused ? 'Paused' : flight.gravity ? 'Under thrust' : 'Coasting');
+    const t = Math.floor(flight.elapsed + 1e-8);
+    set('time',[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(pad).join(':'));
+    set('pause',paused ? 'Resume' : 'Pause');
+    set('thrust',locked ? 'Drive locked' : flight.demand ? 'Cut thrust' : flight.pilot?.active ? 'Disengage' : 'Burn 0.38 g');
+    button('thrust').disabled = locked;
+    set('interlock',impact ? 'Impact with ' + impact + '. Return to flight to reset.'
+      : !propellant ? 'CO₂ propellant depleted.'
+      : driveLocked ? 'Drive locked until the dropship clears the carrier.'
+      : thermal.limited ? 'Drive temperature high. Thrust is limited.' : '');
+    const contact = scene.seated ? 'Strapped in' : crew?.grounded ? 'On deck' : 'Floating';
+    set('subtitle',scene.seated ? contact+'   ·   '+watchNames[seat.selectedIndex]
+      : crew ? paused ? 'Paused   ·   Resume to move' : contact + '   ·   ' + crew.velocity.length().toFixed(2) + ' m/s'
+      : vehicle.crew.complement + ' crew   ·   ' + vehicle.marines + ' marines');
+    if (crew) set('contact',contact + '  ·  ' + crew.velocity.length().toFixed(2) + ' m/s  ·  Eye ' + crew.position.z.toFixed(2) + ' m');
+  }
+
+  button('close').onclick = options.close;
+  dlg.oncancel = e => { e.preventDefault(); options.close(); };
+  dlg.onkeydown = e => e.stopPropagation();
+  button('pause').onclick = () => {
+    options.pause(!options.isPaused());
+    canvas.focus({preventScroll:true});
+  };
+  button('thrust').onclick = () => {
+    options.burn(flight.demand || flight.pilot?.active ? 0 : .38);
+    canvas.focus({preventScroll:true});
+  };
+  for (const [id,code] of [['equip','KeyE'],['boots','KeyB'],['camera','KeyV']]) {
+    button(id).onclick = () => {
+      scene.suitControl(code);
+      canvas.focus({preventScroll:true});
+      update();
+    };
+  }
+  button('frame').onclick = () => setStation(station);
+  button('up').onclick = () => activate(Number(selector.value)-1);
+  button('down').onclick = () => activate(Number(selector.value)+1);
+  selector.onchange = () => activate(Number(selector.value));
+  rate.onchange = () => { normalRate = Number(rate.value); options.setRate(normalRate); };
+  for (const b of views) b.onclick = () => activate(Number(selector.value), b.dataset.view as CarrierView);
+  dlg.querySelectorAll<HTMLButtonElement>('[data-code]').forEach(b => {
+    b.onpointerdown = e => {
+      e.preventDefault();
+      b.setPointerCapture(e.pointerId);
+      scene.press(b.dataset.code!,true);
+    };
+    b.onlostpointercapture = () => scene.press(b.dataset.code!,false);
+  });
+
+  document.body.append(dlg);
+  try {
+    dlg.showModal();
+    scene = carrierScene(canvas,flight,activate);
+    activate(carrierDecks.indexOf(deck) + 1,view,initialStation);
+  } catch (err) {
+    scene!?.dispose();
+    dlg.remove();
+    options.setRate(options.rate);
+    throw err;
+  }
+
+  return {
+    render() { scene.render(); update(); },
+    dispose() { dlg.close(); scene.dispose(); dlg.remove(); },
+  };
+}

@@ -1,11 +1,11 @@
-import { AdditiveBlending, Group, Mesh, PlaneGeometry, ShaderMaterial } from 'three';
+import { AdditiveBlending, DoubleSide, Group, Mesh, PlaneGeometry, ShaderMaterial } from 'three';
 
 /**
  * Unresolved plasma and camera glare at the four drive exits. Local +Z points
  * to the bow, with the origin at the centre of the nozzle plane (metres).
  * The flight scene and stand-alone shipyard use different world scales.
  */
-export function createDriveGlare(nozzles: readonly (readonly number[])[]) {
+export function createDriveGlare(nozzles: readonly (readonly number[])[], scale = 1) {
   const root = new Group();
   root.name = 'Main drive glare';
   root.visible = false;
@@ -55,7 +55,8 @@ export function createDriveGlare(nozzles: readonly (readonly number[])[]) {
     const glare = new Mesh(plane, material);
     // Leave the glare just outside the lip so the rim cannot slice
     // through the hot centre as the camera moves off axis.
-    glare.position.set(x, y, -6);
+    glare.scale.setScalar(scale);
+    glare.position.set(x, y, -6 * scale);
     root.add(glare);
   }
   return {
@@ -65,4 +66,32 @@ export function createDriveGlare(nozzles: readonly (readonly number[])[]) {
       material.uniforms.power.value = power;
     },
   };
+}
+
+// Shared by the main drives, steering jets and the forward-facing shoulder brakes.
+export function createPlumeMaterial() {
+  return new ShaderMaterial({
+    transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide,
+    uniforms: { power: { value: 0 } },
+    vertexShader: `
+      varying float fade;
+      varying float distanceFromExit;
+      void main(){
+        vec4 eye = modelViewMatrix * vec4(position,1.);
+        vec3 ray = isOrthographic ? vec3(0.,0.,-1.) : normalize(eye.xyz);
+        fade = abs(dot(normalize(normalMatrix * normal), ray));
+        distanceFromExit = 1. - uv.y;
+        gl_Position = projectionMatrix * eye;
+      }`,
+    fragmentShader: `
+      varying float fade;
+      varying float distanceFromExit;
+      uniform float power;
+      void main(){
+        float d = distanceFromExit;
+        float heat = exp(-5.*d);
+        vec3 blue = mix(vec3(.14,.39,1.),vec3(.82,.97,1.),heat);
+        gl_FragColor = vec4(blue, power * .62 * pow(fade,1.6) * pow(1.-d,2.3));
+      }`,
+  });
 }

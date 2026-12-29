@@ -1,0 +1,173 @@
+import { Box3, Group, Mesh, Vector3 } from 'three';
+import { makeDecks } from '../../../../../backend/shipyard/Martian/assault-carrier/model.mjs';
+import { carrierDecks, commandDeck } from '../../../../../backend/shipyard/Martian/assault-carrier/deckTour.mjs';
+import { Crew, type Obstacle } from './crew';
+import { plot } from '../../../../../backend/shipyard/Martian/assault-carrier/engineering.mjs';
+import { watchPlatform } from '../../../../../backend/shipyard/Martian/assault-carrier/watchFloor.mjs';
+import { flightOrigin } from '../../../../../backend/shipyard/Martian/assault-carrier/operations.mjs';
+
+export { carrierDecks, commandDeck };
+export type CarrierDeck = typeof carrierDecks[number];
+export const slab = .24;
+
+// Place the observer at standing eye height on either side of the lift.
+// All stations use the same gravity and collision model as the normal entry.
+type Station = { name:string; x:number; y:number; z?:number; yaw:number; pitch:number };
+const marineStations: Station[] = [
+  { name:'Quarters', x:4.26, y:8.24, yaw:-.28, pitch:-.11 },
+  { name:'Bunks', x:4.445, y:11.02, yaw:Math.PI/2, pitch:-.2 },
+];
+export const walkStations: Partial<Record<string, Station[]>> = {
+  D05: [
+    { name:'Cinema', x:7.05, y:-5.9, yaw:-1.27, pitch:-.16 },
+    { name:'Games', x:-9.3, y:-8.21, yaw:2.65, pitch:-.22 },
+  ],
+  D07: [
+    { name:'Trauma', x:11.64, y:-5.49, yaw:-1.21, pitch:-.06 },
+    { name:'Imaging', x:7.95, y:-5.56, yaw:-1.88, pitch:-.1 },
+    { name:'Ward', x:3.84, y:7.86, yaw:.02, pitch:-.08 },
+  ],
+  D08: [
+    { name:'Air', x:6.21, y:2.56, yaw:1.29, pitch:-.025 },
+    { name:'Water', x:11.68, y:-2.51, yaw:-1.92, pitch:-.03 },
+    { name:'Controls', x:4.37, y:4.12, yaw:1.67, pitch:-.08 },
+  ],
+  D09: [
+    { name:'Command', x:0, y:3.72, yaw:Math.PI/2, pitch:.07 },
+    { name:'Watch', x:0, y:9.96, z:watchPlatform.height, yaw:-Math.PI/2, pitch:-.64 },
+    { name:'Operations', x:2.58, y:6.23, yaw:2.18, pitch:.2 },
+    { name:'Capsule', x:9.14, y:2.39, yaw:2.48, pitch:.12 },
+    { name:'Flight', x:flightOrigin.x+2.7, y:flightOrigin.y, yaw:1.78, pitch:.075 },
+    { name:'Helm', x:flightOrigin.x, y:flightOrigin.y+7.48, yaw:2.13, pitch:-.065 },
+    { name:'Director', x:flightOrigin.x-1.42, y:flightOrigin.y+3.65, yaw:1.12, pitch:-.045 },
+    { name:'Boarding', x:.62, y:-6.61, yaw:-1.08, pitch:.018 },
+    { name:'Prep', x:3.52, y:-7.58, yaw:-.79, pitch:-.065 },
+  ],
+  D10: [
+    { name:'Run', x:9.05, y:-3.55, yaw:-1.03, pitch:-.32 },
+    { name:'Strength', x:8.65, y:-8.49, yaw:-1.07, pitch:-.19 },
+    { name:'Drills', x:6.02, y:3.37, yaw:1.32, pitch:-.16 },
+  ],
+  D11: marineStations,
+  D12: marineStations,
+  D13: [
+    { name:'Armor', x:5.27, y:5.88, yaw:.47, pitch:-.11 },
+    { name:'Goliath', x:9.04, y:5.51, yaw:1.28, pitch:-.12 },
+  ],
+  D20: [
+    { name:'Control', x:0, y:plot.entry, yaw:Math.PI/2, pitch:.015 },
+    { name:'Readouts', x:0, y:8.12, yaw:Math.PI/2, pitch:.105 },
+    { name:'Projectors', x:-1.33, y:6.1, yaw:2.19, pitch:-.068 },
+    { name:'Seats', x:5.26, y:6.62, yaw:2.11, pitch:-.29 },
+    { name:'Catwalk', x:7.86, y:5.92, yaw:-.27, pitch:-.39 },
+    { name:'Backup', x:9.84, y:5.36, yaw:1.56, pitch:.048 },
+    { name:'Machinery', x:.61, y:-5.96, yaw:-.58, pitch:-.73 },
+  ],
+};
+
+export function boardingDeck(number: number) {
+  return carrierDecks[number - 1] ?? commandDeck;
+}
+
+// Walkable heights are relative to a floor. Capture bounds in pressure
+// compartment coordinates before the shipyard batches the meshes by paint.
+export function carrierInterior() {
+  const obstacles = new Map<CarrierDeck, Obstacle[]>();
+  for (const deck of carrierDecks) {
+    // Keep the lift shaft closed to pedestrians, even between car stops.
+    obstacles.set(deck, [{ x:0, y:0, hx:2, hy:2, angle:0 }]);
+  }
+  const flightScreens: Vector3[] = [];
+  const racks = new Map<number, Group>();
+  const root = makeDecks(decks => {
+    const box = new Box3();
+    const shells: Mesh[] = [];
+    // The tank and service groups have their own transforms below D20.
+    decks.updateMatrixWorld(true);
+    decks.traverse(part => {
+      if (!(part instanceof Mesh) || part.userData.walkSurface) return;
+      if (part.userData.goliath) shells.push(part);
+      // The lock cylinders are cut obliquely against the outer wall.
+      // Transform the vertices to avoid projecting their bounds into the room.
+      box.setFromObject(part, true);
+      const { min, max } = box;
+      if (min.x >= 19.99 || max.x <= -19.99 || min.y >= 14.89 || max.y <= -14.89) return;
+      if (part.userData.flightScreen) {
+        flightScreens.push(part.position.clone());
+      }
+      // Keep the local axes of sloping bulkheads for wall slides.
+      const angle = part.geometry.type === 'BoxGeometry' ? part.rotation.z : 0;
+      for (const [deck, solids] of obstacles) {
+        // Ignore floor stripes, step-height platforms and the ceiling slab.
+        if (max.z <= deck.z + .2 || min.z >= deck.z + deck.height - slab - .001) continue;
+        solids.push({
+          x:(min.x + max.x)/2, y:(min.y + max.y)/2,
+          hx:(angle ? part.scale.x : max.x - min.x)/2, hy:(angle ? part.scale.y : max.y - min.y)/2,
+          angle, minZ:min.z - deck.z,
+          maxZ:deck === commandDeck ? max.z - deck.z : undefined,
+        });
+      }
+    });
+
+    // Keep the service frames in the deck batch. Their suits share buffers
+    // but must be independently removable when a Marine steps into one.
+    for (const shell of shells) {
+      const id: number = shell.userData.goliath;
+      let rack = racks.get(id);
+      if (!rack) {
+        rack = new Group();
+        rack.name = 'Goliath ' + String(id).padStart(2,'0');
+        rack.position.copy(shell.position);
+        rack.rotation.copy(shell.rotation);
+        racks.set(id, rack);
+      }
+      shell.position.set(0,0,0);
+      shell.rotation.set(0,0,0);
+      rack.add(shell);
+    }
+  });
+  const armory = root.getObjectByName('D13')!;
+  for (const rack of racks.values()) armory.add(rack);
+
+  function enter(deck: CarrierDeck, station = 0) {
+    // The modeled bulkheads bound the deck, including both bevels.
+    const crew = new Crew(obstacles.get(deck)!, 0, {
+      radius: Infinity, ceiling: deck.height - slab,
+      terrace:deck === commandDeck ? watchPlatform : undefined,
+    });
+    let x = 2.7, y = 0, yaw = .36, pitch = -.12;
+    const stops = walkStations[deck.id];
+    const stop = stops?.[station] ?? stops?.[0];
+    if (stop) ({ x,y,yaw,pitch } = stop);
+    else switch (deck.name) {
+      case 'Watch quarters': x = 4.44; y = 6.4; yaw = -.89; pitch = .02; break;
+      case 'Crew quarters': x = 4.44; y = 6.4; yaw = -.89; break;
+      case 'Chow hall': x = 7.3; y = -2.35; yaw = -1.32; pitch = -.2; break;
+      case 'Briefing': x = 10.7; y = -4.58; yaw = -1.57; pitch = -.08; break;
+      case 'Stores': x = 3.05; y = -8; yaw = .015; pitch = -.07; break;
+    }
+    crew.position.set(x,y,1.65 + (stop?.z ?? 0));
+    return { crew, yaw, pitch };
+  }
+  return { root, flightScreens, enter, obstacles, racks };
+}
+
+// Access the service clamps from the aisle, never through the rear panels.
+// Both banks are within reach at the centre. Prefer the one in view.
+export function suitRack(racks: Map<number, Group>, crew: Crew, yaw: number) {
+  if (crew.position.z > crew.eyeHeight + .2) return;
+  let best: Group | undefined;
+  let score = Infinity;
+  for (const rack of racks.values()) {
+    const dx = rack.position.x - crew.position.x;
+    const dy = rack.position.y - crew.position.y;
+    const front = dy * Math.cos(rack.rotation.z);
+    if (Math.abs(dx) > 1 || front < .6 || front > 2.5) continue;
+    const distance = Math.abs(dx) + front - dy * Math.sin(yaw);
+    if (distance < score) {
+      best = rack;
+      score = distance;
+    }
+  }
+  return best;
+}

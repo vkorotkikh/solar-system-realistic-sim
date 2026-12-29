@@ -4,7 +4,7 @@
       <path d="M14 0 27 32 14 24 1 32Zm0 8L7 24l7-4 7 4Z" fill-rule="evenodd"/>
       <path d="m14 27 7 5-7-2-7 2Z"/>
     </svg>
-    <div><strong>ARSIA</strong><small>Martian battlecruiser</small></div>
+    <div><strong id="aboard-name"></strong><small>Martian battlecruiser</small></div>
   </div>
   <nav aria-label="Onboard views">
     <button data-view="stack">Deck stack</button>
@@ -22,7 +22,7 @@
     <h2 id="aboard-title"></h2>
     <span id="aboard-subtitle"></span>
   </div>
-  <button id="aboard-frame" class="button" title="Restore camera or return to lift">Recenter</button>
+  <button id="aboard-frame" class="button" title="Restore camera or return to the entry point">Recenter</button>
   <p id="aboard-hint"></p>
   <div class="aboard-keys" id="aboard-keys" hidden>
     <button data-code="KeyW" aria-label="Forward">↑</button>
@@ -42,6 +42,13 @@
     </div>
     <p id="aboard-height"></p>
     <div id="aboard-directory"></div>
+    <div id="aboard-approach" hidden>
+      <p id="aboard-route"></p>
+      <div class="aboard-actions" id="aboard-pods" hidden>
+        <button class="button" id="aboard-gunnery">Gunnery hatch</button>
+        <button class="button" id="aboard-gnc">GNC hatch</button>
+      </div>
+    </div>
     <div id="aboard-rooms" hidden>
       <label>Enter a sector</label>
       <div id="aboard-sectors"></div>

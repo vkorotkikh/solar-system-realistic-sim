@@ -28,16 +28,23 @@ async function launch(page: Page, view: 'map' | 'ship') {
 test('fly toward Earth, take control on the orbit map, resume and cut thrust', async ({ page }) => {
   const { strip, button, target, phase, errors } = await launch(page, 'map');
   const orbit = strip.locator('#flight-nav-orbit');
-  const water = () => page.locator('#flight-water').evaluate((bar: HTMLProgressElement) => bar.value);
+  const propellant = () => page.locator('#flight-propellant').evaluate((bar: HTMLProgressElement) => bar.value);
   await target.selectOption({ label: 'Venus' });
   await expect(orbit).toContainText('Parking');
   await target.selectOption({ label: 'Earth' });
   await expect(orbit).toContainText('Geostationary');
   await expect(strip.locator('#flight-nav-range')).toHaveText(/\d/);
   await expect(page.locator('#flight-frame')).toHaveText('Mars orbit map');
-  const startWater = await water();
+  const startPropellant = await propellant();
   await button('Autopilot').click();
   await expect(target).toBeDisabled();
+  await expect(phase).toContainText('Autopilot');
+  const cruise = strip.getByRole('combobox', { name: 'Autopilot cruise acceleration' });
+  await expect(cruise).toHaveValue('1');
+  await cruise.selectOption('5');
+  await expect(page.locator('#flight-acceleration')).toHaveValue('5');
+  await page.locator('[data-burn="15"]').click();
+  await expect(cruise).toHaveValue('15');
   await expect(phase).toContainText('Autopilot');
   await page.locator('#flight-rate').selectOption('600');
   await expect(strip.locator('#flight-live-g')).toHaveText(/[1-9]/, { timeout: 30_000 });
@@ -46,8 +53,8 @@ test('fly toward Earth, take control on the orbit map, resume and cut thrust', a
   await button('Pause').click();
   await expect(strip.locator('#flight-state')).toHaveText('Paused');
   const elapsed = await strip.locator('#flight-elapsed').innerText();
-  const remaining = await water();
-  expect(remaining).toBeLessThan(startWater);
+  const remaining = await propellant();
+  expect(remaining).toBeLessThan(startPropellant);
   await expect(page.locator('#flight-frame')).toHaveText('Earth orbit map');
   await expect(strip.locator('#flight-target-key')).toBeVisible();
   await button('Take control').click();
@@ -56,8 +63,9 @@ test('fly toward Earth, take control on the orbit map, resume and cut thrust', a
   await expect(strip.locator('#flight-live-g')).toHaveText('0.00 g');
   await button('Resume autopilot').click();
   await expect(phase).toContainText('Autopilot');
+  await expect(cruise).toHaveValue('15');
   await expect(strip.locator('#flight-elapsed')).toHaveText(elapsed);
-  expect(await water()).toBe(remaining);
+  expect(await propellant()).toBe(remaining);
 
   await button('Resume').click();
   await expect(strip.locator('#flight-elapsed')).not.toHaveText(elapsed);

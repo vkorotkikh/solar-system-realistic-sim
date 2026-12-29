@@ -10,7 +10,7 @@ useMesaWebGl();
 const software = process.platform === 'linux' && process.env.UI_HARDWARE_WEBGL !== '1';
 test.use({ hasTouch: true, deviceScaleFactor: software ? .5 : 1 });
 
-test('track a drone, cycle the battery and repair hull strikes in the offline Arsia range', async ({ page }) => {
+test('track a drone, cycle the battery and repair hull strikes in the offline Hyperion range', async ({ page }) => {
   test.skip(test.info().project.name !== 'chromium', 'Uses the WebGL shipyard');
   test.setTimeout(300_000);
   const errors: string[] = [];
@@ -218,7 +218,7 @@ test('track a drone, cycle the battery and repair hull strikes in the offline Ar
   await expect(fire).toBeEnabled({ timeout: 30_000 });
   // Tap the shoulder shielding just below the orange longeron.
   await view('overview');
-  await expect(page.locator('#mode')).toHaveText('Arsia · 563 m');
+  await expect(page.locator('#mode')).toHaveText('Hyperion · 563 m');
   const { width, height } = await canvas.evaluate(c => ({ width: c.clientWidth, height: c.clientHeight }));
   await canvas.tap({ position: { x: width * .36, y: height * .465 } });
   await expect(report).toHaveText('Marked · Shoulder shielding');

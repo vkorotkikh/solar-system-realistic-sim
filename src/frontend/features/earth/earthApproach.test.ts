@@ -2,6 +2,7 @@ import { BufferGeometry, Float32BufferAttribute, Group, LineLoop, PerspectiveCam
 import { describe, expect, it, vi } from 'vitest';
 import { AU_KM } from '../../../constants';
 import { createSolarSystemCatalog, type CatalogBody } from '../../../sim/catalog';
+import { moonRangeAu } from '../planetary/moonScale';
 import { createEarthApproach } from './earthApproach';
 import {
   EARTH_RADIUS_KM as R, earthMoonRadiusAu, earthOrbitRadiusAu, earthScaleAtKm, sweepEarthZoom,
@@ -16,7 +17,7 @@ const io = catalog.bodies.find(body => body.name === 'Io')!;
 const centre = new Vector3(-0.73, 0.67, 0.04);
 const raw = new Vector3(0, 0, 384_400 / AU_KM);
 
-function scene(terrainNavigation = true) {
+function scene(terrainNavigation = true, cameraOwned?: () => boolean) {
   const bodies = [sun, earth, moon, jupiter, io];
   const bodyNodes = new Map(bodies.map(body => [body.id, new Group()]));
   const bodyMeshes = new Map(bodies.map(body => [body.id, new Group()]));
@@ -35,12 +36,14 @@ function scene(terrainNavigation = true) {
   bodyMeshes.get(moon.id)!.userData.quadtree = moonTree;
   const orbit = new LineLoop(new BufferGeometry().setAttribute('position',
     new Float32BufferAttribute([...raw.toArray(), raw.z, 0, 0, 0, raw.z, 0], 3)));
+  const ioOrbit = new LineLoop(new BufferGeometry().setAttribute('position',
+    new Float32BufferAttribute(ioNode.position.toArray(), 3)));
   const physical = { active: false };
   const bodyBaseRadiusAu = (body: CatalogBody) => physical.active ? body.realRadiusAu! : body.displayRadiusAu;
   const onScaleChange = vi.fn();
   const approach = createEarthApproach({
     camera, controls, tree, bodyNodes, bodyMeshes, catalog: { bodies }, bodyBaseRadiusAu,
-    orbitLineByBodyId: new Map([[moon.id, orbit]]), simState, terrainNavigation, onScaleChange,
+    orbitLineByBodyId: new Map([[moon.id, orbit], [io.id, ioOrbit]]), simState, terrainNavigation, cameraOwned, onScaleChange,
   });
   function eyeAt(r: number) {
     const scale = earthScaleAtKm(r * R, bodyBaseRadiusAu(earth));
@@ -50,11 +53,37 @@ function scene(terrainNavigation = true) {
   eyeAt(20);
   return {
     approach, eyeAt, physical, camera, controls, bodyMeshes, tree, moonTree,
-    earthNode, moonNode, ioNode, orbit, simState, onScaleChange,
+    earthNode, moonNode, ioNode, orbit, ioOrbit, simState, onScaleChange,
   };
 }
 
 describe('Earth scene presentation', () => {
+  it('drops enlarged Saturn markers in flight and restores them on return to the map', () => {
+    const s = scene();
+    const satellite = catalog.bodies.find(body => body.parentId === 'saturn' && body.realRadiusAu === null)!;
+    s.physical.active = true;
+    s.eyeAt(1e6);
+    s.approach.apply(true);
+    expect(s.approach.radiusAu(satellite) * AU_KM).toBeCloseTo(satellite.displayRadiusEstimateKm!, 8);
+    s.physical.active = false;
+    s.eyeAt(1e6);
+    s.approach.apply(true);
+    expect(s.approach.radiusAu(satellite)).toBe(satellite.displayRadiusAu);
+  });
+
+  it('leaves zoom limits to the ship while following it near Earth', () => {
+    let flying = true;
+    const s = scene(true, () => flying);
+    s.physical.active = true;
+    s.eyeAt(6.6);
+    s.controls.minDistance = .4 / AU_KM;
+    s.approach.apply(true);
+    expect(s.controls.minDistance).toBe(.4 / AU_KM);
+    flying = false;
+    s.approach.apply(true);
+    expect(s.controls.minDistance).toBe(1e-12);
+  });
+
   it('uses the final scale for every radius, bearing and orbit point without accumulating offsets', () => {
     const s = scene();
     const eventRelative = raw.clone().setX(0.00003);
@@ -69,7 +98,13 @@ describe('Earth scene presentation', () => {
       expect(s.bodyMeshes.get(sun.id)!.scale.x).toBe(s.approach.radiusAu(sun));
       expect(s.moonNode.position.length()).toBeCloseTo(earthOrbitRadiusAu(scale, eventRelative.length(), lunarRadius), 14);
       expect(s.moonNode.position.clone().normalize().distanceTo(eventRelative.clone().normalize())).toBeLessThan(1e-14);
-      expect(s.ioNode.position.x - s.approach.radiusAu(jupiter)).toBeCloseTo(421_700 / AU_KM - jupiter.realRadiusAu!, 14);
+      const jupiterRadius = s.approach.radiusAu(jupiter);
+      expect(s.ioNode.position.x).toBeCloseTo(moonRangeAu(421_700 / AU_KM, jupiter, jupiterRadius), 14);
+      expect(s.bodyMeshes.get(io.id)!.scale.x / jupiterRadius).toBeCloseTo(io.radiusKm! / jupiter.radiusKm!, 14);
+      expect(s.ioOrbit.geometry.getAttribute('position').getX(0)).toBeCloseTo(s.ioNode.position.x, 6);
+      const blocker = s.approach.blockers(scale).find(body => body.name === io.name)!;
+      expect(blocker.centreAu.distanceTo(s.ioNode.getWorldPosition(new Vector3()))).toBeLessThan(1e-14);
+      expect(blocker.radiusAu).toBe(s.bodyMeshes.get(io.id)!.scale.x);
       expect(s.orbit.geometry.getAttribute('position').getZ(0)).toBeCloseTo(earthOrbitRadiusAu(scale, raw.z, lunarRadius), 8);
       const before = s.moonNode.position.clone(), calls = s.onScaleChange.mock.calls.length;
       s.approach.apply();

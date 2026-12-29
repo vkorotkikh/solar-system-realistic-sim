@@ -147,33 +147,35 @@
     ]
   },
   "dryComM": [
-    -0.0006291695555596865,
-    0.0017981426882850253,
-    218.96062867301376
+    -0.006285674854693731,
+    0.001219040388342533,
+    212.95086377797475
   ],
   "dryInertiaKgM2": [
     [
-      6521563222668.24,
-      930501.1225149848,
-      51825337.6292204
+      6506891035207.105,
+      942638.9333418289,
+      273311248.2894503
     ],
     [
-      930501.1225149848,
-      6515560951802.344,
-      -6096488079.216986
+      942638.9333418289,
+      6501243674135.035,
+      -5735533278.35988
     ],
     [
-      51825337.6292204,
-      -6096488079.216986,
-      684095047982.7946
+      273311248.2894503,
+      -5735533278.35988,
+      817650049005.9094
     ]
   ],
-  "waterKg": 152706535.70569262,
+  "propellantName": "CO\u2082",
+  "propellantKg": 162168510.1234805,
+  "propellantEfficiency": 10,
   "tanks": [
     {
-      "capacityKg": 38176633.926423155,
-      "radiusM": 14,
-      "lengthM": 62,
+      "capacityKg": 40542127.530870125,
+      "radiusM": 14.2,
+      "lengthM": 64,
       "aftEndM": [
         49.5,
         49.5,
@@ -181,9 +183,9 @@
       ]
     },
     {
-      "capacityKg": 38176633.926423155,
-      "radiusM": 14,
-      "lengthM": 62,
+      "capacityKg": 40542127.530870125,
+      "radiusM": 14.2,
+      "lengthM": 64,
       "aftEndM": [
         -49.5,
         49.5,
@@ -191,9 +193,9 @@
       ]
     },
     {
-      "capacityKg": 38176633.926423155,
-      "radiusM": 14,
-      "lengthM": 62,
+      "capacityKg": 40542127.530870125,
+      "radiusM": 14.2,
+      "lengthM": 64,
       "aftEndM": [
         -49.5,
         -49.5,
@@ -201,9 +203,9 @@
       ]
     },
     {
-      "capacityKg": 38176633.926423155,
-      "radiusM": 14,
-      "lengthM": 62,
+      "capacityKg": 40542127.530870125,
+      "radiusM": 14.2,
+      "lengthM": 64,
       "aftEndM": [
         49.5,
         -49.5,
@@ -236,8 +238,16 @@
       -49.5
     ]
   ],
+  "brakes": {
+    "projectedCantDeg": 10,
+    "axialFraction": 0.970287525247814,
+    "exitRadiusM": 2.1,
+    "shutterTravelM": 2.45,
+    "travelSeconds": 1.2,
+    "maxG": 1
+  },
   "rcs": {
-    "pitchArmM": 361.660971185738
+    "pitchArmM": 349.2120784388244
   },
   "decks": [
     {
@@ -321,26 +331,26 @@
     {
       "number": 14,
       "floor_m": 359.0,
-      "use": "Medical & refuge",
-      "kind": "medical"
+      "use": "Intelligence",
+      "kind": "ops"
     },
     {
       "number": 15,
       "floor_m": 355.5,
-      "use": "Medical & refuge",
-      "kind": "medical"
+      "use": "Gunnery & GNC",
+      "kind": "ops"
     },
     {
       "number": 16,
       "floor_m": 352.0,
-      "use": "Command & control",
+      "use": "Combat information center",
       "kind": "ops"
     },
     {
       "number": 17,
       "floor_m": 348.5,
-      "use": "Command & control",
-      "kind": "ops"
+      "use": "Medical & triage",
+      "kind": "medical"
     },
     {
       "number": 18,

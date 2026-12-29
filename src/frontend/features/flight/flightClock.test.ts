@@ -17,7 +17,7 @@ it('moves the solar epoch either way without flying the gap or rewinding either 
   flight.demand = .38;
   flight.advance(30.123456);
   const snapshot = () => ({
-    elapsed: flight.elapsed, water: flight.water, heading: flight.heading, demand: flight.demand,
+    elapsed: flight.elapsed, propellant: flight.propellant, heading: flight.heading, demand: flight.demand,
     temperature: flight.thermal.temperature, bay: flight.bay.status,
     tracks: [flight, flight.kite!].map(craft => ({
       position: craft.position.toArray(), velocity: craft.velocity.toArray(),
@@ -36,7 +36,7 @@ it('moves the solar epoch either way without flying the gap or rewinding either 
     flight.advanceTo(next);
     expect(flight.elapsed - before.elapsed).toBeCloseTo(2, 4);
     expect(flight.navigation.solar!.bodySpeed).toBe(24000 + next - J2000_JD);
-    expect(flight.water).toBeLessThan(before.water);
+    expect(flight.propellant).toBeLessThan(before.propellant);
     expect(flight.kite!.position.toArray()).not.toEqual(before.tracks[1].position);
   }
 });
