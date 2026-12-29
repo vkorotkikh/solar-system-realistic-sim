@@ -85,6 +85,7 @@ const groups = [
     ['goliath-helmet','Helmet · Brow and visor','goliath.html#helmet'],
     ['goliath-pack','Back armor · Launcher and thrusters','goliath.html#pack'],
     ['goliath-thrusters','Backpack · Thruster close-up','goliath-review.html#thrusters'],
+    ['goliath-spine','Spinal plates · Landing replay','goliath.html#spine'],
     ['goliath-wrist','Right gauntlet · Rotary gun','goliath.html#wrist'],
     ['goliath-range','Firing range · Missile pack','goliath-range.html'],
     ['goliath-visor','Helmet view · MCRN rifle','goliath-range.html#visor'],
@@ -118,7 +119,7 @@ const groups = [
     ...[
       ['gallery-watch','Upper watch','watch'],['operations','Lower operations pit'],
       ['capsule','Armored entrance'],['pilot','Flight control','flight'],
-      ['helm','Pilot instruments'],['director','Flight director'],
+      ['helm','Pilot instruments'],['navigator','Navigator seat'],['director','Flight director'],
       ['prep','Marine equipment'],['boarding','Boarding Chariot 03']
     ].map(([file,title,station=file]) => [file,title,flight+'&aboard=walk&deck=9&station='+station])
   ]],

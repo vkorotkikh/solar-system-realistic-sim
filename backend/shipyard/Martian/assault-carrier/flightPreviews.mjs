@@ -42,11 +42,13 @@ try {
   await expect(page.locator('#aboard-deck')).toHaveValue('9');
   await capture('aboard');
   for (const [label, name] of [['Watch','gallery-watch'],['Operations','operations'],['Capsule','capsule'],
-      ['Flight','pilot'],['Helm','helm'],['Director','director'],['Prep','prep'],['Boarding','boarding']]) {
+      ['Flight','pilot'],['Helm','helm'],['Navigator','navigator'],['Director','director'],['Prep','prep'],['Boarding','boarding']]) {
     const stop = page.locator('#aboard-stations').getByRole('button',{name:label,exact:true});
     await stop.click();
     await expect(stop).toHaveAttribute('aria-pressed','true');
+    if (name === 'navigator') await page.click('#aboard-strap');
     await capture(name);
+    if (name === 'navigator') await page.click('#aboard-strap');
   }
   await onboard('Deck stack');
   await page.selectOption('#aboard-deck','11');

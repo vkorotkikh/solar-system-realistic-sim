@@ -28,20 +28,29 @@ and lost thrust. Total drive loss cuts the burn and disengages guidance. Repair
 restores the systems and seals breaches. The changed trajectory and fuel loss remain.
 The shipyard and flight keep separate damage histories.
 
-The two modes trace entry and exit against the ship mesh, excluding detachable boats.
-Rails lose energy at barriers and in occupied volumes. Blasts spread locally with
-distance. A breached deck loses air independently behind closed pressure doors.
-The damage coefficients, tank manifold and compartment volumes are game approximations.
-The last 16 hits retain visible scars. They do not cut holes into the mesh.
+Try **Railgun**, **Dropship**, **Armor plate** or **Superstructure**. Fire three
+full-strength rail shots at the same preset to see it break apart. Two full-strength
+blasts also destroy those targets. Turn off reduced motion to watch the fragments
+tumble. Damage remains visible after the 16 most recent hits leave the log.
+**Repair** restores missing parts. A launched boat leaves its berth open to hits.
+
+Both viewers trace the shot against the displayed hull and docked boats. Rails lose
+energy at barriers and in occupied volumes. Blasts spread locally with distance.
+A breached deck loses air independently behind closed pressure doors. The model
+removes groups of triangles from damaged components and simulates up to 48 loose
+fragments at once. Structural support, fragment inertia and pressure loss are
+approximations. The headless fallback uses a simplified hull envelope.
 
 ![Scirocco from below and forward of the port beam](views/carrier.jpg)
 
 ## Aboard and in flight
 
 Choose **Board Scirocco** or start in the [command capsule on D09](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=9).
-The command plot stays centered on Mars. To port, the pilot, navigator and flight director
-share a plot centered on the selected body. The consoles show deck gravity, propellant
-and which boats are still docked.
+The command plot stays centered on Mars. **Helm** shows flight controls,
+[Navigator](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=9&station=navigator)
+shows the orbit and relative motion ([seated view](views/navigator.jpg)), and **Director** shows flight and vehicle status.
+Choose **Take seat** to inspect a live display, then **Release** to stand.
+The physical keypads and switches are modeled details.
 
 In [Deck stack](http://127.0.0.1:5173/?flight=scirocco&aboard=stack&deck=11),
 select one of 20 floors, then choose **Deck plan** or **Walk**.
@@ -49,8 +58,10 @@ In **Walk**, visit the [helm on D09](http://127.0.0.1:5173/?flight=scirocco&aboa
 inspect a [bunk on D11](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=11&station=bunks)
 or stand beside a [Goliath on D13](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=13&station=goliath).
 **Recenter** returns you to the selected station.
-Use WASD to move, drag to look, and use Space and C to move up and down in free fall.
-Try a 0.38 g burn. You’ll settle toward the stern. **Return to flight** or Esc closes
+If paused, choose **Resume**. Use WASD to move and drag to look. Crew mag boots start on,
+so you can walk down the Watch stairs to Command even while coasting. Press **B**
+or tap **Mag boots** to release them. Use Space and C to move up and down in free fall.
+Reengage the boots to settle back onto the deck. **Return to flight** or Esc closes
 the interior and restores the exterior clock rate.
 
 | [Bridge / CIC](views/aboard.jpg) | [Marine quarters](views/aboard-troops.jpg) |
@@ -160,8 +171,11 @@ In the [motion study](goliath.html#motion), select **Landing** and scrub through
 the approach, jet braking and knee compression. The suit starts braking when
 it predicts a touchdown above 4 m/s and has fuel available. In a simulated 5 m
 drop at 0.38 g the assist spends about 0.41 kg to reach 2.5 m/s at contact.
-With an empty pack the same fall reaches 6.1 m/s. The feet, knees, hips and
-torso respond to the measured impact. The landing limits are simulator settings.
+With an empty pack the same fall reaches 6.1 m/s. Watch the hands open to brace
+and the elbows spread as the legs take the load. The [Spine close-up](goliath.html#spine) replays that same landing at quarter
+speed. The readout measures the change in total spacing between the three
+lumbar pivots relative to their resting position. [Mark up the loaded plates](goliath-review.html#spine) at 20.16 s.
+The landing limits are simulator settings.
 
 The [cinematic viewer](goliath.html) runs offline. Pause on a detail and select **Orbit**
 to inspect it. The film and the wearable suit share an articulated model, with a lighter
@@ -188,7 +202,7 @@ the slot clears after launch and shows the next of four rounds as it feeds.
 The raised neck guard and longer pod follow the rear close-up and
 [Legacy Effects’ fabrication photos](https://www.legacyefx.com/expanse).
 Of the eight fittings in the backpack manifold, the lower center and two outboard
-jets fire during boost. The outer pair points about 60° downward. Two calf jets
+jets fire during boost. The recessed outer pair points about 60° downward. Two calf jets
 share the same propellant budget. The belt carries the lower spine and hip plates.
 The six barrels rotate one position per shot beside the right wrist. The housing
 dimensions are estimates from the supplied turnaround and rear close-up.
@@ -210,22 +224,30 @@ safe while walking through crew spaces.
 | Switch between chase and helmet | **V** or the camera button. The visor takes over near obstructions. |
 | Fire at the reticle | Click the view, press **F** or hold **Fire** for sustained fire. |
 | Reload | **R** or **Reload**. Each weapon keeps its own ammunition and reload timer. |
+| Missile lock | Select **3** and hold the reticle over a drone until the brackets close. Press **L** or tap **Lock** to toggle automatic tracking. |
 | Jump | **J** or **Jump** from the deck. Hold **Space** to boost past 5 m in the range. |
 | Lift off or descend | **Space** and **C**, or the up and down buttons. |
 | Toggle magnetic boots | **B** or **Mag boots** under **Controls**. |
 | Pause or start over | **Controls** pauses the exercise. **Reset** restores the operator, ammunition and drones. |
 
-With the rifle selected, press **R** to watch the support hand move to the magazine,
-withdraw it, exchange it at the belt, seat the replacement and return to the grip.
-The two-second cycle pauses when another weapon is selected and resumes on return.
-Try it in both the visor and chase views.
+Select **2** and switch to the visor to aim through the holographic sight.
+The single-barrel rifle feeds from behind the trigger. Fire a shot, then press **R**
+to see the support hand remove the magazine, take a spare from the chest rig, insert it and
+return to the grip. The vest holds three spares and two inert flash canisters.
+A partial magazine is discarded on reload. **Reset** replenishes the vest.
+
+Switch to **1** or **3** to stow the rifle muzzle-down on a magnetic mount clear
+of the backpack jets. Switching during the two-second reload pauses the exchange
+until the rifle is selected again.
 
 One fixed drone sits 18 m straight ahead. Four other drones move across the lanes.
 Each starts at 100 health and returns three seconds after destruction. The wrist gun
-and rifle stop at the first hit on the sight line. Each missile ejects above the
-left shoulder and turns toward the point selected at launch. A moving drone can
-evade it. Swept collision checks follow each arc and the subsequent straight flight
-at 120 Hz, even after you switch weapons.
+and rifle stop at the first hit on the sight line. Missile lock takes about 0.32 s.
+On touchscreens, hold a drone until the lock appears and release to fire.
+A locked shot follows its drone even after a weapon switch. Without a lock the
+round aims at the point selected at launch. It clears the left shoulder in 0.2 s,
+then accelerates from 11 to 38 m/s. The exercise checks the full path between
+updates at 120 Hz. These speeds and timings are gameplay choices.
 
 | Select | Range loadout | Rounds per reload | Damage per hit |
 | --- | --- | ---: | --- |

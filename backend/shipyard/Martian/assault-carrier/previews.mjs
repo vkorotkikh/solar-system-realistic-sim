@@ -218,7 +218,7 @@ try {
   }
   await page.goto(new URL('./gallery.html', import.meta.url).href);
   const tiles = page.locator('.tile');
-  await expect(tiles).toHaveCount(100);
+  await expect(tiles).toHaveCount(102);
   await tiles.locator('img').evaluateAll(images => Promise.all(images.map(image => {
     image.loading = 'eager';
     return image.decode();
@@ -228,7 +228,7 @@ try {
     await tiles.first().click();
     await expect(page.locator('#inspect')).toHaveAttribute('href','index.html#overview');
     await page.keyboard.press('ArrowLeft');
-    await expect(page.locator('#caption')).toContainText('100 / 100');
+    await expect(page.locator('#caption')).toContainText('102 / 102');
     await page.click('#next');
     await expect(page.locator('#download')).toHaveAttribute('href','views/carrier.jpg');
     assert.equal(await page.locator('html').evaluate(el => el.scrollWidth),width);
@@ -245,6 +245,7 @@ try {
     ['goliath-turnaround','goliath.html'], ['goliath-film','goliath.html'],
     ['goliath-helmet','goliath.html#helmet'], ['goliath-pack','goliath.html#pack'],
     ['goliath-thrusters','goliath-review.html#thrusters'],
+    ['goliath-spine','goliath.html#spine'],
     ['goliath-wrist','goliath.html#wrist'],
     ['goliath-range','goliath-range.html'], ['goliath-visor','goliath-range.html#visor'],
     ['goliath-worn','&deck=13&station=goliath'],
@@ -254,7 +255,7 @@ try {
     ['flight-control','index.html#section/flight'], ['flight-plan','index.html#plan/D01'],
     ['avionics','&aboard=walk&deck=1'], ['briefing','&aboard=walk&deck=2'],
     ['bridge','index.html#plan/D09'], ['aboard','&aboard=walk&deck=9'],
-    ...['watch','operations','capsule','flight','helm','director','prep','boarding'].map(station =>
+    ...['watch','operations','capsule','flight','helm','navigator','director','prep','boarding'].map(station =>
       [station === 'watch' ? 'gallery-watch' : station === 'flight' ? 'pilot' : station, '&deck=9&station='+station]),
   ]) {
     await tiles.filter({has:page.locator(`img[src="views/${file}.jpg"]`)}).click();
