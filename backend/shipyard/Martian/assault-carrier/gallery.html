@@ -111,17 +111,20 @@ const groups = [
     ['bunks','D11 · Four-person cabin',11,true],['armor','D13 · Suit workshop',13],
     ['goliath','D13 · Goliath racks',13,true],['watch','D14 · Watch quarters',14],['stores','D19 · Stores',19]
   ].map(([file,title,deck,station]) => [file,title,flight+'&aboard=walk&deck='+deck+(station?'&station='+file:'')])],
-  ['D09 · Bridge, flight control and boarding', [
+  ['D09 · Bridge and flight control', [
     ['bridge','Armored capsule · Deck plan','plan/D09'],
     ['flight-control','Flight control · Cutaway','section/flight'],
-    ['prep-plan','Marine preparation · Cutaway','section/prep'],
     ['aboard','Command table',flight+'&aboard=walk&deck=9'],
     ...[
       ['gallery-watch','Upper watch','watch'],['operations','Lower operations pit'],
       ['capsule','Armored entrance'],['pilot','Flight control','flight'],
-      ['helm','Pilot instruments'],['navigator','Navigator seat'],['director','Flight director'],
-      ['prep','Marine equipment'],['boarding','Boarding Chariot 03']
+      ['helm','Pilot instruments'],['navigator','Navigator seat'],['director','Flight director']
     ].map(([file,title,station=file]) => [file,title,flight+'&aboard=walk&deck=9&station='+station])
+  ]],
+  ['D13 · Marine prep and boarding', [
+    ['prep-plan','Marine preparation · Cutaway','section/prep'],
+    ['prep','Marine equipment',flight+'&aboard=walk&deck=13&station=prep'],
+    ['boarding','Boarding Chariot 02',flight+'&aboard=walk&deck=13&station=boarding']
   ]],
   ['D20 · Engineering', [
     ['engineering-plan','Control room and walkways','plan/D20'],

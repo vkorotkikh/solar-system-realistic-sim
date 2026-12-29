@@ -67,9 +67,16 @@ export function gauge(p: Pen, x: number, y: number, w: number, ratio: number, en
   p.restore();
 }
 
-// A low, obliquely viewed touch surface shared by all stations. Limit the
-// fine graduations to the horizontal axis and give the digits more height.
+// Across the near-horizontal drive surface the seated view compresses the
+// height of text. Lengthen glyphs without distorting the scale or tick pitch.
 export function driveStrip(p: Pen, f: MarsFlight) {
+  function readout(text: string, x: number, y: number, size: number, color = white, width?: number) {
+    p.save();
+    p.translate(x,y);
+    p.scale(1,1.5);
+    label(p,text,0,0,size,color,width);
+    p.restore();
+  }
   const state = driveState(f);
   const thrust = f.nozzleThrust, fraction = f.propellant/f.vehicle.propellantKg;
   const { maxGravityG, thrustN } = f.vehicle;
@@ -77,11 +84,11 @@ export function driveStrip(p: Pen, f: MarsFlight) {
   line(p,24,62,1176,62);
   line(p,24,332,1176,332);
   bar(p,24,19,6,26,state.color);
-  label(p,'MAIN DRIVE',48,42,25,white);
-  label(p,state.text,300,42,25,state.color,605);
+  readout('MAIN DRIVE',48,46,25,white);
+  readout(state.text,300,46,25,state.color,605);
   p.save();
   p.textAlign = 'right';
-  label(p,'AXIAL  '+f.axialG.toFixed(3)+' g',1176,42,25);
+  readout('AXIAL  '+f.axialG.toFixed(3)+' g',1176,46,25);
   p.restore();
   const scales: [string,string,number,string,string,string][] = [
     ['COMMAND',f.demand.toFixed(3)+' g',f.demand/maxGravityG,maxGravityG+' g',ice,
@@ -94,13 +101,13 @@ export function driveStrip(p: Pen, f: MarsFlight) {
   scales.forEach(([title,reading,ratio,limit,color,detail],i) => {
     const x = 28+400*i;
     if (i) line(p,x-28,85,x-28,306);
-    label(p,title,x,111,22,dim);
-    label(p,reading,x,163,34,color);
+    readout(title,x,109,22,dim);
+    readout(reading,x,170,36,color);
     gauge(p,x+4,217,336,ratio,limit,color);
-    label(p,detail,x,301,23,white,347);
+    readout(detail,x,307,23,white,347);
   });
-  label(p,'COOLANT',28,375,21,dim);
-  label(p,'REACTOR  '+f.thermal.reactor.temperature.toFixed(1)+' K',200,375,23);
-  label(p,'NOZZLE  '+f.thermal.nozzle.temperature.toFixed(1)+' K',540,375,23);
-  label(p,'RCS  '+(f.steering.forceN/1e3).toFixed(1)+' kN',873,375,23,ice);
+  readout('COOLANT',28,380,21,dim);
+  readout('REACTOR  '+f.thermal.reactor.temperature.toFixed(1)+' K',200,380,23);
+  readout('NOZZLE  '+f.thermal.nozzle.temperature.toFixed(1)+' K',540,380,23);
+  readout('RCS  '+(f.steering.forceN/1e3).toFixed(1)+' kN',873,380,23,ice);
 }

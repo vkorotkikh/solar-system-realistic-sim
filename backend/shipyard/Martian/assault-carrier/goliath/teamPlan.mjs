@@ -2,6 +2,8 @@ import { Vector3 } from 'three';
 import { panels, starts } from './houseLayout.mjs';
 import { blocked } from './houseTrace.mjs';
 import { walkable } from './route.mjs';
+import { clearRifle } from './droneFire.mjs';
+import { firingPosts, shieldsVest, takeCover } from './firingPosts.mjs';
 
 const home = ({x,y}) => new Vector3(x,y,1.38);
 
@@ -26,16 +28,23 @@ function distance(a,b) {
 
 // Keep the local pair together for a whole route. Other posts can contribute a
 // sighting without repeatedly reversing the mover in the middle of an aisle.
-function missionPlan({plan,walkable,route,blocked}) {
+function missionPlan(field) {
+  const {plan,walkable,route,blocked} = field;
   const homes = plan.starts.map(home);
-  const stations = posts(homes,plan.panels,walkable);
+  // The operator can walk the landing ramp. The defenders hold the plaza.
+  const limitY = plan.defenseLimitY ?? Infinity;
+  const stations = posts(homes,plan.panels,walkable).filter(p => p.y<=limitY);
+  const screens = firingPosts(field);
+  const respond = takeCover(field,screens);
   const patrol = homes.map(base => stations.find(point => {
     const d = distance(base,point);
     return d>2.5 && d<5.5 && walkable(base,point) &&
       homes.every(other => distance(point,other)>2);
   }) ?? base);
+  for (const {hide,height} of screens) if (height<1.8) stations.push(hide);
   const sensor = new Vector3();
-  const sight = (point,contact) => !blocked(sensor.copy(point).setZ(1.715),contact);
+  const sight = (point,contact) => !blocked(sensor.copy(point).setZ(1.715),contact)
+    && clearRifle(point,contact,field);
   const down = new Set();
   let contact = null, lastSeen = -Infinity, bound = null;
   let contactSector, gateOpen;
@@ -59,15 +68,18 @@ function missionPlan({plan,walkable,route,blocked}) {
       if (travel>(moving ? 23 : 5) || distance(point,contact)<2.5 ||
           reserved.some(other => distance(point,other)<2.6)) continue;
       const lateral = point.dot(right)-contact.dot(right);
-      if (moving && (travel<3 || Math.abs(lateral)<1.6)) continue;
+      if (moving && (travel<3 || Math.abs(lateral)<1)) continue;
       const direct = walkable(position,point);
       const clear = sight(point,contact);
       if (!moving && (!direct || !clear)) continue;
-      const shelter = !clear ? -24 : blocked(point,contact) ? (moving ? 2 : 4) :
+      const shelter = !clear ? -24 : shieldsVest(point,contact,blocked) ? 8 :
         blocked(sensor.setZ(.9),contact) ? 1.5 : 0;
       const score = distance(ideal,point)+.28*travel+(direct ? 0 : 1.2)-shelter;
-      if (moving) options.push({point,direct,score:score+(side*lateral<0 ? 10 : 0)});
-      else if (score<best) {
+      if (moving) {
+        // A partner coming up on the same line adds little crossfire.
+        const shift = Math.abs(point.dot(right)-position.dot(right));
+        options.push({point,direct,score:score+(side*lateral<0 ? 10 : 0)+(shift<2 ? 2 : 0)});
+      } else if (score<best) {
         best = score;
         goal = point;
       }
@@ -81,7 +93,7 @@ function missionPlan({plan,walkable,route,blocked}) {
       if (!direct && sector(point)!==contactSector) continue;
       checked++;
       const path = direct ? [point] : route(position,point);
-      if (!path.length) continue;
+      if (!path.length || path.some(point => point.y>limitY)) continue;
       let from = position, travel = 0, blind = 0;
       for (const to of path) {
         const leg = distance(from,to), samples = Math.ceil(leg/2);
@@ -101,7 +113,7 @@ function missionPlan({plan,walkable,route,blocked}) {
     return goal;
   }
 
-  return function orders(time,targets,eye) {
+  function orders(time,targets,eye,wing) {
     const live = targets.filter(t => t.health>0);
     if (gateOpen!==plan.gate?.open) {
       gateOpen = plan.gate.open;
@@ -110,12 +122,13 @@ function missionPlan({plan,walkable,route,blocked}) {
     let casualty;
     for (const t of targets) if (t.health<=0 && !down.has(t.id)) {
       t.partner = null;
+      t.sheltered = t.visible = t.wing = false;
       down.add(t.id);
       casualty = t;
     }
     const observer = live.find(t => t.visible);
     if (observer) {
-      contact = eye.clone();
+      contact = (observer.wing ? wing : eye).clone();
       contactSector = sector(homes[observer.id]);
       lastSeen = time;
     } else if (time-lastSeen>=8) contact = null;
@@ -160,11 +173,11 @@ function missionPlan({plan,walkable,route,blocked}) {
     }
 
     const search = time-lastSeen>=.75;
-    const seen = team.some(t => t.visible);
+    const available = t => t.visible && !t.breaking;
     const previous = bound?.mover;
     const arrived = previous && distance(previous.position,previous.goal)<.3;
     if (bound && bound.search===search && team.includes(bound.anchor) &&
-        (!seen || bound.anchor.visible) && team.every(t => bound.team.includes(t))) {
+        (!team.some(available) || available(bound.anchor)) && team.every(t => bound.team.includes(t))) {
       // Rotate on arrival. Keep advancing across long routes while there
       // is progress, but let another wing take over a stalled approach.
       if (previous && team.includes(previous) && !arrived) {
@@ -178,10 +191,10 @@ function missionPlan({plan,walkable,route,blocked}) {
 
     // A mover who can see from the new post takes the watch. Otherwise
     // retain the old observer and send the other wing on its next route.
-    const priority = t => range(t) - (t.visible ? 50 : 0) -
+    const priority = t => range(t) - (t.visible ? 50 : 0) + (t.breaking ? 35 : 0) -
       (sight(t.position,contact) ? 8 : 0) - (t===bound?.anchor ? 4 : 0);
     team.sort((a,b) => priority(a)-priority(b));
-    const anchor = arrived && team.includes(previous) && previous.visible &&
+    const anchor = arrived && team.includes(previous) && available(previous) &&
       sight(previous.position,contact) ? previous : team[0];
     const back = anchor.position.clone().sub(contact).setZ(0).normalize();
     if (!back.lengthSq()) back.y = -1;
@@ -202,7 +215,7 @@ function missionPlan({plan,walkable,route,blocked}) {
     // protective screen is useful only if the rifle clears its top.
     anchor.goal = choose(anchor,anchor.position,[],0,right);
     if (anchor.visible && sight(anchor.position,contact) &&
-        (distance(anchor.position,anchor.goal)>3 || !blocked(anchor.goal,contact))) {
+        (distance(anchor.position,anchor.goal)>3 || !shieldsVest(anchor.goal,contact,blocked))) {
       anchor.goal = anchor.position.clone();
     }
     if (mover) {
@@ -223,6 +236,14 @@ function missionPlan({plan,walkable,route,blocked}) {
     }
     bound = {team,anchor,mover:anchor.partner==null ? null : mover,search,
       mark:mover?.position.clone(),report:contact,timeout:time+3.25};
+  }
+
+  return function planTeam(time,targets,eye,wing) {
+    orders(time,targets,eye,wing);
+    for (const target of targets) {
+      const threat = target.visible ? (target.wing ? wing : eye) : target.contact;
+      respond(time,target,threat,targets);
+    }
   };
 }
 

@@ -137,7 +137,7 @@ try {
   await expect(axis('transverse')).toHaveAttribute('aria-pressed', 'true');
   const zones = [
     ['tanks', 93, 'tankage'], ['crew', 188.5], ['bridge', 162.5],
-    ['flight', 163.5, 'flight-control'], ['filters', 168.5, 'filters'], ['prep', 163, 'prep-plan'],
+    ['flight', 163.5, 'flight-control'], ['filters', 168.5, 'filters'], ['prep', 145, 'prep-plan'],
     ['recon', 145.5], ['troops', 153.5, 'troops'],
   ];
   for (const [zone, metres, photo] of zones) {
@@ -147,6 +147,7 @@ try {
     await expect(slice).toHaveValue(String(metres));
     if (photo) await capture(photo);
     if (zone === 'bridge') await expect(page.locator('#location')).toHaveText('D09 · Bridge / CIC');
+    if (zone === 'prep') await expect(page.locator('#location')).toHaveText('D13 · Marine prep');
   }
   await slice.press('ArrowLeft');
   await expect(slice).toHaveValue('153');
@@ -255,7 +256,8 @@ try {
     ['flight-control','index.html#section/flight'], ['flight-plan','index.html#plan/D01'],
     ['avionics','&aboard=walk&deck=1'], ['briefing','&aboard=walk&deck=2'],
     ['bridge','index.html#plan/D09'], ['aboard','&aboard=walk&deck=9'],
-    ...['watch','operations','capsule','flight','helm','navigator','director','prep','boarding'].map(station =>
+    ['prep','&deck=13&station=prep'], ['boarding','&deck=13&station=boarding'],
+    ...['watch','operations','capsule','flight','helm','navigator','director'].map(station =>
       [station === 'watch' ? 'gallery-watch' : station === 'flight' ? 'pilot' : station, '&deck=9&station='+station]),
   ]) {
     await tiles.filter({has:page.locator(`img[src="views/${file}.jpg"]`)}).click();

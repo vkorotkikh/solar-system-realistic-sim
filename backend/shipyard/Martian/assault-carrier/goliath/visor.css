@@ -48,6 +48,8 @@
 .visor-motion {left:var(--inset)}
 .visor-loadout {right:var(--inset);color:var(--flare);border-color:#f7986899}
 .visor-height,#hud-jets {margin-left:auto}
+#hud-posture {margin-top:.4em;color:var(--ink);letter-spacing:.02em}
+.house-active #hud-posture {display:none}
 #hud-altitude {font-size:1.45em}
 .visor-weapon {margin-right:auto;align-self:center}
 #hud-spares {letter-spacing:0;white-space:normal;color:var(--ink)}
@@ -123,7 +125,7 @@
   .visor-mark,#hud-time,#hud-heading {display:none}
   .visor-brow {top:42px;width:78vw;height:15px}
   .visor-suit {top:21%;right:calc(1.25em + var(--inset))}
-  .visor-compass {width:54vw;bottom:72px;height:50px}
+  .visor-compass {display:none}
   .visor-instrument {width:43vw;box-sizing:border-box;padding:.5em;letter-spacing:0}
   .visor-line b,#hud-ammo {font-size:1.9em}
   #hud-capacity {font-size:1em}
@@ -142,7 +144,7 @@
 }
 @media (max-width:370px) {
   #hud-weapon {white-space:normal;line-height:1.1}
-  .visor-line,#hud-reload {gap:.3em;font-size:10px;letter-spacing:0}
+  .visor-line,#hud-reload,#hud-posture {gap:.3em;font-size:10px;letter-spacing:0}
 }
 
 .goliath-hud.low-ready .visor-reticle {width:clamp(32px,5.4vh,54px);stroke-width:2.6}

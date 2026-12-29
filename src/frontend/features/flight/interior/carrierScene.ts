@@ -9,6 +9,9 @@ import { bridgeSeats, carrierDecks, commandDeck, carrierInterior, slab, suitRack
 import { deckCut, deckSection } from '../../../../../backend/shipyard/Martian/assault-carrier/deckTour.mjs';
 import { engineeringSeats } from '../../../../../backend/shipyard/Martian/assault-carrier/engineeringStations.mjs';
 import { plot } from '../../../../../backend/shipyard/Martian/assault-carrier/engineering.mjs';
+import { operatorBindings } from '../../../../../backend/shipyard/Martian/assault-carrier/goliath/operator.mjs';
+import { carrierControls } from './carrierControls';
+import { CarrierStance } from './carrierStance';
 import type { Crew } from './crew';
 import { SuitCamera } from './suitCamera';
 import { SuitPhysics } from './suitPhysics';
@@ -24,7 +27,9 @@ import { cinemaScreen } from './carrierCinema';
 
 export type CarrierView = 'stack' | 'deck' | 'walk';
 
-export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick: (number: number) => void) {
+export function carrierScene(
+  canvas: HTMLCanvasElement, flight: MarsFlight, pick: (number: number) => void, takeSeat: (index:number) => void,
+) {
   const { root, flightScreens, enter, obstacles, racks } = carrierInterior();
   const finishes = carrierFinishes(root);
   let display: ReturnType<typeof bridgeDisplays> | undefined;
@@ -71,7 +76,8 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
   // straight through the clipped shaft and into the sky behind the deck.
   const doors = new Mesh(new BoxGeometry(3.54,3.85,1), new MeshStandardMaterial({color:0x652d24}));
   scene.add(root, markings.root, lining.root, doors, ambient, key, rim, torch, ...lamps);
-  const pressed = new Set<string>();
+  const steady = matchMedia('(prefers-reduced-motion: reduce)');
+  let stance: CarrierStance;
   let deck: CarrierDeck;
   let stack = false;
   let crew: Crew | undefined;
@@ -85,7 +91,6 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
   let armor: ReturnType<typeof wornGoliath> | undefined;
   let emptyRack: Group | undefined;
   let yaw = 0, pitch = 0;
-  let drag: { id:number; x:number; y:number } | undefined;
   let then = flight.elapsed, previousFrame = performance.now();
   let w = 0, h = 0;
 
@@ -118,7 +123,7 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
 
   function fit(marine:Crew) {
     if (!armor) {
-      armor = wornGoliath(renderer);
+      armor = wornGoliath(renderer,true);
       scene.add(armor.root);
     }
     marine.wear(suit,field);
@@ -131,9 +136,27 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
     suitCamera.blocked = false;
   }
 
+  function seatInReach() {
+    if (!crew || crew.suit || seatHeading !== undefined) return -1;
+    const seats = deck === commandDeck ? bridgeSeats : deck.id === 'D20' ? engineeringSeats : [];
+    const { x,y,z } = crew.position;
+    let index = -1, best = 1.9;
+    for (let i = 0; i < seats.length; i++) {
+      const seat = seats[i];
+      // The lower CIC and the Watch gallery overlap in plan.
+      const level = deck === commandDeck ? bridgeSeats[i].z : 0;
+      if (Math.abs(z - crew.eyeHeight - level) > .35) continue;
+      const distance = Math.hypot(seat.x-x,seat.y-y);
+      if (distance < best) { best = distance; index = i; }
+    }
+    return index;
+  }
+
   function suitControl(code:string) {
-    if (!crew || seatHeading !== undefined) return;
-    if (code === 'KeyE') {
+    if (!crew) return;
+    if (code === operatorBindings.interact) {
+      const seat = seatInReach();
+      if (seatHeading !== undefined || seat >= 0) return takeSeat(seat);
       if (emptyRack) {
         crew.wear(undefined,field);
         armor!.root.visible = false;
@@ -146,13 +169,17 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
         suitCamera.visor = false;
         fit(crew);
       }
+      stance.reset();
       renderer.shadowMap.needsUpdate = true;
-    } else if (code === 'KeyB') {
+    } else if (seatHeading !== undefined) return;
+    else if (code === operatorBindings.crouch) {
+      stance.crouched = !stance.crouched;
+    } else if (code === operatorBindings.boots) {
       crew.setBoots(!crew.boots,field);
       if (!crew.suit) crewBoots = crew.boots;
     } else if (crew.suit) {
-      if (code === 'KeyJ') suit.requestJump();
-      if (code === 'KeyV') suitCamera.visor = !suitCamera.visor;
+      if (code === operatorBindings.jump) suit.requestJump();
+      if (code === operatorBindings.view) suitCamera.visor = !suitCamera.visor;
     }
   }
 
@@ -238,16 +265,16 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
     controls.enabled = !walk;
     camera.fov = walk ? (bridge ? 65 : 75) : 37;
     camera.updateProjectionMatrix();
-    pressed.clear();
+    input.reset();
     seatHeading = undefined;
     consoleFov = 0;
-    drag = undefined;
     then = flight.elapsed;
     if (armor) armor.root.visible = false;
     if (walk) {
       ({ crew, yaw, pitch } = enter(deck,station,crewBoots));
       if (emptyRack) fit(crew);
       else crew.wear(undefined,field);
+      stance = new CarrierStance(crew);
     } else {
       crew = undefined;
       if (stack) {
@@ -275,36 +302,11 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
   }
   const listeners = new AbortController();
   const { signal } = listeners;
-  canvas.addEventListener('keydown', e => {
-    if (!crew || e.altKey || e.ctrlKey || e.metaKey) return;
-    if (['KeyE','KeyB','KeyV','KeyJ'].includes(e.code)) {
-      e.preventDefault();
-      if (!e.repeat) suitControl(e.code);
-      return;
-    }
-    if (['KeyW','KeyA','KeyS','KeyD','KeyC','Space','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code)) {
-      e.preventDefault();
-      pressed.add(e.code);
-    }
-  },{signal});
-  window.addEventListener('keyup', e => pressed.delete(e.code),{signal});
-  window.addEventListener('blur', () => { pressed.clear(); drag = undefined; },{signal});
-  canvas.addEventListener('blur', () => pressed.clear(),{signal});
+  const input = carrierControls(canvas,signal,() => !!crew,() => seatHeading !== undefined,suitControl);
   let tap: PointerEvent | undefined;
   canvas.addEventListener('pointerdown', e => {
-    canvas.focus({preventScroll:true});
     tap = stack && e.isPrimary ? e : undefined;
-    if (!crew || drag) return;
-    canvas.setPointerCapture(e.pointerId);
-    drag = {id:e.pointerId, x:e.clientX, y:e.clientY};
   },{signal});
-  canvas.addEventListener('pointermove', e => {
-    if (drag?.id !== e.pointerId) return;
-    turn((drag.x-e.clientX)*.005,(drag.y-e.clientY)*.005);
-    drag.x = e.clientX;
-    drag.y = e.clientY;
-  },{signal});
-  canvas.addEventListener('lostpointercapture', () => { drag = undefined; },{signal});
   canvas.addEventListener('pointerup', e => {
     if (!stack || !tap || e.pointerId !== tap.pointerId ||
       Math.hypot(tap.clientX-e.clientX, tap.clientY-e.clientY) > 4) return;
@@ -320,13 +322,12 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
     }
   },{signal});
 
-  // Reuse the four local lights as the observer crosses D09. All three
-  // stations share the deck and can be reached on foot without a view cut.
+  // Reuse the four local lights across the transit corridor, bridge and CIC.
   function commandLighting(x: number, y: number) {
     lamps.forEach((light,i) => {
       const side = i%2 ? 1 : -1;
       if (y < -4.8 || (y < -2 && x > -5)) {
-        light.position.set(side*(i<2 ? 4.23 : 1.9),i<2 ? -9.14 : -11.23,deck.z+(i<2 ? 3.14 : 2.7));
+        light.position.set(side*1.5,i<2 ? -6 : -10.5,deck.z+3.35);
         light.color.setHex(i<2 ? 0xc9ebff : 0xff542f);
         light.intensity = i<2 ? 17 : 8;
         light.distance = i<2 ? 6.8 : 5.5;
@@ -348,7 +349,7 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
     [0,5.4,4.38,0xc2eaff,28,7], [0,10.98,5.1,0xb1e5ff,15,5],
     [0,10.45,2.18,0xff674c,9,3.4], [0,8.32,3.13,0xabddff,10,5],
   ];
-  const point = new Vector3(), move = new Vector3();
+  const point = new Vector3();
   const start = new Vector3(0,0,1.65);
   function field(p: Vector3, velocity?: Vector3) {
     point.copy(p);
@@ -357,26 +358,29 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
     point.z += deck.stationM;
     return flight.localGravity(point,velocity);
   }
-  const axis = (plus:string,minus:string) => Number(pressed.has(plus))-Number(pressed.has(minus));
   function render() {
     size();
     const now = performance.now();
     if (crew) {
       const dt = Math.min(.1,(now-previousFrame)/1000);
-      turn(1.7*dt*axis('ArrowLeft','ArrowRight'),1.3*dt*axis('ArrowUp','ArrowDown'));
-      const ahead = axis('KeyW','KeyS'), left = axis('KeyA','KeyD');
-      move.set(ahead*Math.cos(yaw)-left*Math.sin(yaw),ahead*Math.sin(yaw)+left*Math.cos(yaw),axis('Space','KeyC'));
-      if (seatHeading === undefined) crew.step(flight.elapsed-then,move,field);
+      const intent = input.read(dt);
+      turn(intent.turn,intent.tilt);
+      if (seatHeading === undefined) {
+        crew.step(flight.elapsed-then,stance.movement(yaw,intent),field);
+        stance.update(yaw,intent.lean,dt);
+      }
       if (deck === commandDeck) commandLighting(crew.position.x,crew.position.y);
-      const follow = crew.suit && suitCamera.follow(camera,crew,yaw,pitch);
+      const follow = crew.suit && suitCamera.follow(camera,crew,yaw,pitch,stance.eye);
       if (armor && crew.suit) {
         armor.root.visible = !!follow;
-        armor.update(crew,deck.z,flight.elapsed,Math.max(0,flight.elapsed-then),yaw,pitch);
+        armor.update(crew,deck.z,flight.elapsed,Math.max(0,flight.elapsed-then),yaw,pitch,
+          undefined,0,0,undefined,undefined,stance.crouch,stance.lean.amount);
       }
       if (!follow) {
-        camera.position.copy(crew.position);
+        camera.position.copy(stance.eye);
         point.set(Math.cos(yaw)*Math.cos(pitch), Math.sin(yaw)*Math.cos(pitch), Math.sin(pitch));
         camera.lookAt(point.add(camera.position));
+        if (!steady.matches) camera.rotateZ(-.067*stance.lean.amount);
       }
       camera.position.z += deck.z;
       torch.position.copy(camera.position);
@@ -392,6 +396,10 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
 
   return {
     show, render, suitControl,
+    get availableSeat() { return seatInReach(); },
+    get eyeHeight() { return stance.eye.z; },
+    get crouched() { return !!crew && stance.crouched; },
+    get locked() { return input.locked; },
     get availableRack() { return rackInReach()?.name; },
     get yaw() { return yaw; },
     get visor() { return suitCamera.visor; },
@@ -410,12 +418,13 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
       }
       crew.position.set(seat.x - .08*Math.cos(yaw),seat.y - .08*Math.sin(yaw),1.49 + (bridge?.z ?? 0));
       crew.velocity.set(0,0,0);
-      pressed.clear();
+      stance.reset();
+      input.reset();
       canvas.focus({preventScroll:true});
     },
     get crew() { return crew; },
     gravity: () => field(crew?.position ?? start, crew?.velocity),
-    press(code:string, down:boolean) { if (down) pressed.add(code); else pressed.delete(code); },
+    press: input.press,
     dispose() {
       listeners.abort();
       controls.dispose();

@@ -6,7 +6,7 @@ import { hall } from './houseView.mjs';
 const practice = {hall,blocked,traceCover};
 const rifleHeight = 1.715, aimBelowEye = .29;
 const shot = new Ray();
-const shoulder = new Vector3(), muzzle = new Vector3();
+const shoulder = new Vector3(), muzzle = new Vector3(), wingHit = new Vector3();
 
 // Check the whole tracer, including where a stray round would pass a teammate
 // behind the operator. Leave clearance for moving arms as well as the torso.
@@ -22,32 +22,36 @@ function crossesAlly(a,b,shooter,targets) {
   return false;
 }
 
-function aligned(target,eye,targets,field) {
-  if (!target.visible) return false;
-  const {position,yaw} = target;
-  const c = Math.cos(yaw), s = Math.sin(yaw);
+// Planners and shooters check the same shoulder offset and pitched barrel.
+// A sightline from the helmet alone can leave the muzzle behind a jamb.
+export function clearRifle(position,eye,field,target) {
   const dx = eye.x-position.x, dy = eye.y-position.y;
+  const yaw = target ? target.yaw : Math.atan2(dy,dx);
+  const c = Math.cos(yaw), s = Math.sin(yaw);
   const distance = Math.hypot(dx,dy);
   if (distance<.62 || c*dx+s*dy < .985*distance) return false;
 
-  // The head can see over a screen or around a jamb before the rifle clears.
-  // Match the shoulder and the half-metre barrel on the raised character rig.
   let pitch = 0;
   if (field) {
-    if (!(target.speed>=0 && target.speed<=1.9) || !Number.isFinite(yaw)
-      || !field.hall.containsPoint(position) || !field.hall.containsPoint(eye)) return false;
+    if (!Number.isFinite(yaw) || !field.hall.containsPoint(position) || !field.hall.containsPoint(eye)) return false;
     pitch = Math.max(-.62,Math.min(.62,Math.atan2(eye.z-aimBelowEye-rifleHeight,distance-.06)));
-    target.pitch = pitch;
+    if (target) target.pitch = pitch;
   }
   shoulder.set(position.x,position.y,rifleHeight);
   const reach = .06+.5*Math.cos(pitch);
   muzzle.set(position.x+reach*c+.12*s,position.y+reach*s-.12*c,shoulder.z+.5*Math.sin(pitch));
   const scene = field ?? practice;
   return (!field || field.hall.containsPoint(muzzle)) && !scene.blocked(shoulder,muzzle)
-    && !scene.blocked(muzzle,eye) && !crossesAlly(shoulder,eye,target,targets);
+    && !scene.blocked(muzzle,eye);
 }
 
-function shoot(target,state,eye,targets,events,field) {
+function aligned(target,eye,targets,field) {
+  return target.visible && !target.breaking && (!field || target.speed>=0 && target.speed<=1.9)
+    && clearRifle(target.position,eye,field,target)
+    && !crossesAlly(shoulder,eye,target,targets);
+}
+
+function shoot({target,state,eye,targets,events,field,player,wing,lean}) {
   // Independent repeatable sequences vary each shooter's pattern. During
   // a burst the carbine walks upward, then settles between bursts.
   const n = state.round++ + target.id*13;
@@ -64,21 +68,37 @@ function shoot(target,state,eye,targets,events,field) {
   // A clear view of the helmet does not guarantee a clear body shot.
   const end = new Vector3();
   const scene = field ?? practice;
-  const hit = hitOperator(shot,eye,field?.lean,end);
+  // Either suit can cross a burst. Trace both and apply the hit only to
+  // the nearest one, including the player's planted stance while leaning.
+  let hit = hitOperator(shot,player,field?.lean ?? lean,end), onWing = false;
+  if (wing && hitOperator(shot,wing,null,wingHit) &&
+      (!hit || muzzle.distanceToSquared(wingHit)<muzzle.distanceToSquared(end))) {
+    end.copy(wingHit);
+    hit = onWing = true;
+  }
   if (!hit) shot.intersectBox(scene.hall,end);
   const cover = scene.traceCover(muzzle,shot.direction,end);
   if (crossesAlly(muzzle,end,target,targets)) return false;
-  events.push({type:'hostile',targetId:target.id,position:muzzle.clone(),end,
-    damage:hit && !cover ? 6 : 0});
+  const damage = hit && !cover ? 6 : 0;
+  const event = {type:'hostile',targetId:target.id,position:muzzle.clone(),end,damage};
+  if (damage ? onWing : state.wing) event.wing = true;
+  events.push(event);
   target.flash = .09;
   return true;
 }
 
-export function createDroneFire(field) {
+export function createDroneFire(field,lean) {
   const states = [];
-  return function fire(dt,target,eye,targets,events) {
+  return function fire(dt,target,player,targets,events,wing=null) {
     if (!(dt>0 && Number.isFinite(dt))) return;
     const state = states[target.id] ??= {track:new Vector3(),round:0,burst:0,wait:0,hold:0};
+    const onWing = !!(target.wing && wing);
+    if (state.wing!==onWing) {
+      // Do not transfer accumulated aim or a live burst to a new opponent.
+      state.wing = onWing;
+      state.burst = target.aim = 0;
+    }
+    const eye = onWing ? wing : player;
     target.flash = Math.max(0,target.flash-dt);
     state.wait = Math.max(0,state.wait-dt);
     state.hold = Math.max(0,state.hold-dt);
@@ -118,7 +138,7 @@ export function createDroneFire(field) {
       state.burst = field && (target.id+state.round)%4===1 ? 2 : 3;
       state.climb = 0;
     }
-    if (!shoot(target,state,eye,targets,events,field)) {
+    if (!shoot({target,state,eye,targets,events,field,player,wing,lean})) {
       state.burst = 0;
       target.aim = 0;
       return;

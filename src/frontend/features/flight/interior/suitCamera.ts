@@ -15,10 +15,12 @@ export class SuitCamera {
   private readonly back = new Vector3();
 
   // Returns false when the caller should use the normal eye camera.
-  follow(camera: PerspectiveCamera, crew: Crew, yaw: number, pitch: number) {
+  follow(camera: PerspectiveCamera, crew: Crew, yaw: number, pitch: number, eye = crew.position) {
     if (this.visor) return false;
     const { ray, bounds, hit, aim, back } = this;
-    aim.copy(crew.position);
+    // Sweep from the displaced chest so leaning near a wall cannot push
+    // the boom through it after the clearance test.
+    aim.copy(crew.position).lerp(eye,.62);
     aim.z += 1.36 - crew.eyeHeight;
     // Flatten the boom before it hits the deck or ceiling.
     const z = Math.max(margin-aim.z, Math.min(crew.ceiling-margin-aim.z, -distance*Math.sin(pitch)));

@@ -151,6 +151,50 @@ describe('Scirocco boarding', () => {
     expect(crew.position.distanceTo(wall)).toBeCloseTo(.25);
   });
 
+  it('isolates the transfer trunk and leaves Marine prep stops on D13', () => {
+    for (const name of ['Boarding','Prep']) {
+      expect(walkStations.D09!.some(s => s.name === name)).toBe(false);
+      expect(walkStations.D13!.some(s => s.name === name)).toBe(true);
+    }
+    const { crew } = enter(boardingDeck(9));
+    crew.position.set(0,-8,crew.eyeHeight);
+    crew.step(2,new Vector3(1,0,0),coast);
+    expect(crew.position.x).toBeGreaterThan(1.4);
+    expect(crew.position.x).toBeLessThan(2);
+    expect(crew.velocity.x).toBeCloseTo(0);
+  });
+
+  it.each([false,true])('walks from the lift through both enclosed CIC entrances and the separate bridge with armor %s', armored => {
+    const { crew } = enter(boardingDeck(9),walkStations.D09!.findIndex(s => s.name === 'Lift'));
+    const load = armored ? () => new Vector3(0,0,-3.73) : coast;
+    if (armored) crew.wear(new SuitPhysics(),load);
+    const route = [
+      [6.52,-3.43],[6.52,6.2],[0,6.42], // Starboard corridor and CIC
+      [-6.91,6.2],[-6.91,.4],[-9.23,.4], // Port collar and bridge aisle
+      [-9.23,-3.43],[0,-3.43],[0,-10.65], // Lift lobby to Chariot 03 ladder
+    ];
+    for (const [x,y] of route) {
+      const target = new Vector3(x,y,crew.eyeHeight);
+      for (let i=0; i<100 && crew.position.distanceTo(target)>.05; i++) {
+        crew.step(.08,target.clone().sub(crew.position).clampLength(0,1),load);
+        expect(crew.grounded).toBe(true);
+      }
+      expect(crew.position.distanceTo(target),'D09 at '+[x,y]).toBeLessThan(.06);
+    }
+  });
+
+  it('keeps a floating crew member below the starboard corridor roof and inside its bulkhead', () => {
+    const { crew } = enter(boardingDeck(9));
+    crew.position.set(6.52,2,crew.eyeHeight);
+    crew.setBoots(false,coast);
+    crew.step(1,new Vector3(0,0,1),coast);
+    expect(crew.position.z).toBeGreaterThan(2.2);
+    expect(crew.position.z).toBeLessThan(2.8);
+    crew.step(1.5,new Vector3(-1,0,0),coast);
+    expect(crew.position.x).toBeGreaterThan(5.19);
+    expect(crew.position.x).toBeLessThan(6);
+  });
+
   it('respects the raised bridge ceiling and cabin bunks', () => {
     const bridge = enter(boardingDeck(9)).crew;
     bridge.step(4,new Vector3(0,0,1),coast);
@@ -359,18 +403,22 @@ describe('Goliath boarding', () => {
     expect(crew.position.z).toBe(1.65);
   });
 
-  it('walks in armor from the service aisle into all three cabins behind the racks', () => {
-    const { crew } = enter(recon);
+  function armoredWalk(station = 0) {
+    const { crew } = enter(recon,station);
     const load = () => new Vector3(0,0,-3.73);
     crew.wear(new SuitPhysics(),load);
-    function walkTo(x:number, y:number) {
+    return function walkTo(x:number, y:number) {
       const target = new Vector3(x,y,crew.eyeHeight);
       for (let i=0; i<80 && crew.position.distanceTo(target)>.04; i++) {
         crew.step(.08,target.clone().sub(crew.position).clampLength(0,1),load);
       }
       expect(crew.position.distanceTo(target),'D13 at '+[x,y]).toBeLessThan(.05);
       expect(crew.grounded).toBe(true);
-    }
+    };
+  }
+
+  it('walks in armor from the service aisle into all three cabins behind the racks', () => {
+    const walkTo = armoredWalk();
     // Turn around the inboard end of the shop, then visit each bunk room.
     walkTo(3.45,5.96);
     walkTo(3.45,9.85);
@@ -379,6 +427,25 @@ describe('Goliath boarding', () => {
       walkTo(x,11.8);
       walkTo(x,9.85);
     }
+  });
+
+  it('walks in armor from the D13 racks past the lift to prep and the Chariot 02 steps', () => {
+    const stations = walkStations.D13!;
+    const prep = stations.find(s => s.name === 'Prep')!;
+    const lock = stations.find(s => s.name === 'Boarding')!;
+    expect(walkStations.D09!.some(s => s.name === prep.name || s.name === lock.name)).toBe(false);
+    const walkTo = armoredWalk(stations.findIndex(s => s.name === 'Goliath'));
+    walkTo(3.45,5.95);
+    walkTo(3.45,0);
+    walkTo(3.45,-4.85);
+    walkTo(prep.x,-4.85);
+    walkTo(prep.x,prep.y);
+    walkTo(11.93,-3.34);
+    walkTo(11.93,-4.85);
+    walkTo(prep.x,-4.85);
+    walkTo(lock.x,-4.85);
+    walkTo(lock.x,lock.y);
+    walkTo(0,-11);
   });
 
   it('settles at walk entries across the ship without losing the shared suit', () => {

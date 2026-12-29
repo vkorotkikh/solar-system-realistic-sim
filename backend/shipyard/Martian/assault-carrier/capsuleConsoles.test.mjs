@@ -76,6 +76,33 @@ test('D09 pilot, navigator and director have clear displays backed to the corner
   }
 });
 
+test('the three flight stations have twelve visible page keys between their screens', () => {
+  for (const seat of flightSeats) {
+    const eye = seatedEye(seat);
+    // Each legend is batched separately from the keycaps. Sample the
+    // leading zero or one and the units glyph of each two-digit label.
+    const rail = bridge.children.find(part => part.material.name === 'Key lettering'
+      && Math.abs(part.position.x-seat.x)<.01 && Math.abs(part.position.y-seat.y-1.31)<.01);
+    assert.ok(rail, 'page-key legends missing at ' + seat.x);
+    const letters = rail.geometry.getAttribute('position');
+    const keys = new Set();
+    for (let i = 0; i < letters.count; i++) {
+      const point = new Vector3().fromBufferAttribute(letters,i);
+      if (point.z < .016) continue;
+      const key = Math.round((Math.abs(point.x)-.062)/.055);
+      if (key<0 || key>5) continue;
+      const id = [Math.sign(point.x),key,Math.sign(Math.abs(point.x)-.062-key*.055)].join();
+      if (keys.has(id)) continue;
+      keys.add(id);
+      const direction = point.applyMatrix4(rail.matrixWorld).sub(eye);
+      const ray = new Raycaster(eye,direction.clone().normalize(),0,direction.length()-.0001);
+      const [hit] = ray.intersectObject(bridge);
+      assert.ok(!hit, 'page key ' + id + ' hidden by ' + hit?.object.material.name);
+    }
+    assert.equal(keys.size,24);
+  }
+});
+
 test('D09 command plot is visible from both levels and the flight chart from the central aisle', () => {
   const plot = capsuleScreens.find(p => p.kind === 'plot');
   checkPanel(new Vector3(0, 3.72, 1.65), plot);

@@ -97,7 +97,7 @@ for (const plan of [earthPlan(),shipPlan(1)]) {
   });
 }
 
-test('pressure plug hits sit on the recessed outer leaf until the breach', () => {
+test('ship hits sit on the hull plating until the breach', () => {
   const scene = new Scene(), plan = shipPlan(1), {gate} = plan;
   const model = breach(scene,plan);
   const fx = createEffects(scene,true,createField(plan));

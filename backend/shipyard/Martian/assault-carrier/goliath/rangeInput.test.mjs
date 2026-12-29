@@ -4,24 +4,26 @@ import { rangeInput } from './rangeInput.mjs';
 
 const touch = {button:0,pointerType:'touch',pointerId:1,clientX:300,clientY:50};
 
-function setup(t,{mission=false,requestPointerLock,canInteract=()=>null}={}) {
-  const canvas = {
-    setPointerCapture() {},requestPointerLock,
-    getBoundingClientRect:()=>({left:0,top:0,width:400,height:200,right:400,bottom:200}),
-  };
+function setup(t,{mission=false,requestPointerLock}={}) {
+  const canvas = {setPointerCapture() {},requestPointerLock,focus() {}};
+  const button = key => ({dataset:{key},setPointerCapture() {}});
+  const keys = ['KeyQ','KeyE','MouseAim','KeyJ','Space','KeyC'].map(button);
   const rifle = {dataset:{weapon:'rifle'}};
   const selected = [], requests = [], actions = [];
-  const elements = {range:canvas,stick:{firstElementChild:{style:{}}},look:{setAttribute(){}},
+  const stick = {firstElementChild:{style:{}},setPointerCapture() {},
+    getBoundingClientRect:()=>({x:0,y:0,width:80,height:80})};
+  const elements = {range:canvas,stick,look:{setAttribute(){}},...Object.fromEntries(keys.map(b=>[b.dataset.key,b])),
     guide:{showModal(){ this.open = true; },close(){ this.open = false; }},
-    fire:{dataset:{},setPointerCapture(){}}};
+    fire:button()};
   globalThis.window = new EventTarget();
   globalThis.document = Object.assign(new EventTarget(),{
     getElementById:id=>elements[id] ??= {dataset:{}},
-    querySelectorAll:selector=>selector==='button[data-weapon]' ? [rifle] : [],
+    querySelectorAll:selector=>selector==='button[data-weapon]' ? [rifle] : selector==='[data-key]' ? keys : [],
     exitPointerLock() { this.pointerLockElement = null; this.dispatchEvent(new Event('pointerlockchange')); },
   });
   t.after(() => { delete globalThis.document; delete globalThis.window; });
-  const controls = rangeInput({mission,canInteract,interact:()=>actions.push('use'),reset:()=>actions.push('reset'),
+  const controls = rangeInput({mission,interact:()=>actions.push('use'),reset:()=>actions.push('reset'),
+    toggleCrouch:()=>actions.push('crouch'),toggleDiagnostics:()=>actions.push('diagnostics'),
     select:name=>selected.push(name),reload:()=>requests.push(1),unlock() {}});
   function release(event) {
     canvas.onpointerup(event);
@@ -30,18 +32,18 @@ function setup(t,{mission=false,requestPointerLock,canInteract=()=>null}={}) {
   return {canvas,rifle,selected,release,reload:elements.reload,requests,actions,elements,read:(dt=1/60)=>controls.read(dt)};
 }
 
-test('a held touch aims off centre throughout acquisition and fires once on release', t => {
+test('a held touch keeps the sight centered throughout acquisition and fires once on release', t => {
   const {canvas,release,read} = setup(t);
   canvas.onpointerdown(touch);
   for (let i=0;i<30;i++) {
     // Finger jitter below the pan threshold must not build up into a drag.
     canvas.onpointermove({...touch,clientX:i%2 ? 300 : 302});
     const {aimX,aimY,turn,trigger} = read();
-    assert.deepEqual([aimX,aimY,turn,trigger],[.5,.5,0,false]);
+    assert.deepEqual([aimX,aimY,turn,trigger],[0,0,0,false]);
   }
   release(touch);
   const {aimX,aimY,trigger,single} = read();
-  assert.deepEqual([aimX,aimY,trigger,single],[.5,.5,true,true]);
+  assert.deepEqual([aimX,aimY,trigger,single],[0,0,true,true]);
   assert.equal(read().trigger,false);
 });
 
@@ -83,7 +85,8 @@ test('R and Reload follow a queued shot exactly once and clear on a weapon switc
     const frame = read();
     assert.ok(frame.single && frame.reloadAfterShot);
     assert.equal(read().reloadAfterShot,false);
-    press('KeyF');
+    press('Enter');
+    up('Enter');
     request();
     rifle.onclick();
     assert.equal(read().reloadAfterShot,false);
@@ -95,20 +98,22 @@ test('R and Reload follow a queued shot exactly once and clear on a weapon switc
 const mouse = {...touch,pointerType:'mouse',buttons:1};
 function sendKey(type,code,repeat=false) {
   const event = Object.assign(new Event(type,{cancelable:true}),{code,repeat});
-  Object.defineProperty(event,'timeStamp',{value:performance.now()});
   return document.dispatchEvent(event);
 }
 const key = (code,repeat) => sendKey('keydown',code,repeat);
 const up = code => sendKey('keyup',code);
 
-test('training mouse still fires at the press position without requesting lock', t => {
+test('training also turns before capture and fires down the center when requesting lock', t => {
   let locks = 0;
   const {canvas,read} = setup(t,{requestPointerLock(){ locks++; }});
+  canvas.onpointermove({...mouse,buttons:0,movementX:-12,movementY:4});
+  const look = read();
+  assert.ok(look.turn>0 && look.tilt<0 && !look.trigger);
   canvas.onpointerdown(mouse);
   canvas.onpointermove({...mouse,clientX:100,clientY:150});
   const first = read(), next = read();
-  assert.deepEqual([first.aimX,first.aimY,first.single,locks],[.5,.5,true,0]);
-  assert.deepEqual([next.aimX,next.aimY,next.turn,next.trigger],[-.5,-.5,0,true]);
+  assert.deepEqual([first.aimX,first.aimY,first.single,locks],[0,0,true,1]);
+  assert.deepEqual([next.aimX,next.aimY,next.turn,next.trigger],[0,0,0,true]);
 });
 
 test('mission click keeps the shot and movement across lock acquisition, Escape returns the cursor', t => {
@@ -213,7 +218,7 @@ test('a thumb can steer a burst by dragging the mission Fire button', t => {
 });
 
 test('mission interact, strafe and arrow fallback work independently and reset clears held controls', t => {
-  const {actions,elements,read} = setup(t,{mission:true,canInteract:()=>'breach'});
+  const {actions,elements,read} = setup(t,{mission:true});
   key('KeyE');
   key('KeyE',true);
   assert.deepEqual(actions,[]);
@@ -223,8 +228,9 @@ test('mission interact, strafe and arrow fallback work independently and reset c
   key('ArrowRight');
   assert.ok(read(NaN).turn===0);
   key('KeyF');
+  key('KeyF',true);
   const walk = read();
-  assert.ok(walk.right===-1 && walk.turn<0 && walk.trigger);
+  assert.ok(walk.right===-1 && walk.turn<0 && !walk.trigger);
   elements.reset.onclick();
   const idle = read();
   assert.deepEqual([idle.right,idle.turn,idle.trigger],[0,0,false]);
@@ -250,45 +256,27 @@ test('mission lean works with pointer lock, aim and movement and cancels opposin
   assert.deepEqual(actions,[]);
 });
 
-test('a prompted E tap interacts on release, but a hold only leans even between frames', t => {
-  let now = 0;
-  t.mock.method(performance,'now',()=>now);
-  const {read,actions} = setup(t,{mission:true,canInteract:()=>'lift'});
+test('E leans immediately, F interacts once on press without interrupting a burst', t => {
+  const {read,actions,canvas} = setup(t,{mission:true});
   key('KeyE');
-  now += 180;
-  assert.equal(read().lean,0);
-  up('KeyE');
-  assert.deepEqual(actions,['use']);
-  key('KeyE');
-  now += 181;
-  key('KeyE',true);
   assert.equal(read().lean,1);
   up('KeyE');
   assert.equal(read().lean,0);
-  key('KeyE');
-  now += 181;
-  up('KeyE');
-  assert.deepEqual(actions,['use']);
-});
-
-test('E only activates the same prompt at press and release', t => {
-  let prompt = null;
-  const {actions,read} = setup(t,{mission:true,canInteract:()=>prompt});
-  key('KeyE');
-  prompt = 'breach';
-  assert.equal(read().lean,1);
-  up('KeyE');
-  key('KeyE');
-  prompt = 'lift';
-  up('KeyE');
-  key('KeyE');
-  prompt = null;
-  up('KeyE');
   assert.deepEqual(actions,[]);
+  canvas.onpointerdown(mouse);
+  assert.ok(read().single);
+  key('KeyF');
+  key('KeyF',true);
+  assert.deepEqual(actions,['use']);
+  up('KeyF');
+  const burst = read();
+  assert.ok(burst.trigger && !burst.single);
+  canvas.onpointerup(mouse);
+  assert.equal(read().trigger,false);
 });
 
-test('leaving play clears held lean keys and any pending prompt', t => {
-  const {actions,elements,read} = setup(t,{mission:true,canInteract:()=>'breach'});
+test('leaving play clears queued actions, held keys and pointers', t => {
+  const {actions,elements,read} = setup(t,{mission:true});
   for (const leave of [
     () => window.dispatchEvent(new Event('blur')),
     () => document.dispatchEvent(new Event('visibilitychange')),
@@ -298,19 +286,150 @@ test('leaving play clears held lean keys and any pending prompt', t => {
     () => elements.reset.onclick(),
   ]) {
     key('KeyQ');
-    key('KeyE');
+    key('KeyJ');
+    key('KeyW');
+    elements.MouseAim.onpointerdown(touch);
+    elements.fire.onpointerdown({...touch,pointerId:2});
+    key('KeyR');
     leave();
-    up('KeyE');
-    assert.equal(read().lean,0);
-    up('KeyQ');
+    assert.deepEqual(read(),{
+      turn:0,tilt:0,forward:0,right:0,lift:0,lean:0,jog:false,aiming:false,
+      aimX:0,aimY:0,jump:false,single:false,trigger:false,reloadAfterShot:false,
+    });
   }
   assert.deepEqual(actions,['reset']);
 });
 
-test('training keeps Q and E unbound', t => {
-  const {read,actions} = setup(t,{canInteract:()=>'breach'});
-  assert.ok(key('KeyQ') && key('KeyE'));
-  assert.equal(read().lean,undefined);
-  up('KeyE');
+test('training shares lean, crouch and ADS without binding F to fire or F2 to diagnostics', t => {
+  const {read,canvas,actions} = setup(t);
+  assert.equal(key('KeyQ'),false);
+  assert.equal(read().lean,-1);
+  up('KeyQ');
+  key('KeyE');
+  key('KeyX');
+  key('KeyX',true);
+  key('KeyF');
+  key('F2');
+  canvas.onpointerdown({...mouse,button:2,buttons:2});
+  const frame = read();
+  assert.ok(frame.aiming && frame.lean===1 && !frame.trigger);
+  assert.deepEqual(actions,['crouch']);
+});
+
+test('the diagnostics shortcut and button toggle once per activation', t => {
+  const {actions,elements,read} = setup(t,{mission:true});
+  key('F2');
+  key('F2',true);
+  up('F2');
+  elements.diagnostics.onclick();
+  assert.deepEqual(actions,['diagnostics','diagnostics']);
+  assert.equal(read().trigger,false);
+});
+
+test('Enter and numpad Enter let keyboard users tap and hold to fire', t => {
+  const {read,elements} = setup(t);
+  for (const code of ['Enter','NumpadEnter']) {
+    key(code);
+    assert.ok(read().single);
+    key(code,true);
+    const burst = read();
+    assert.ok(!burst.single && burst.trigger);
+    up(code);
+    assert.ok(!read().trigger);
+    key(code);
+    up(code);
+    assert.ok(read().single);
+    assert.ok(!read().trigger);
+  }
+  elements.fire.onclick({detail:0});
+  assert.ok(read().single);
+  assert.ok(!read().trigger);
+});
+
+test('toolbar activation, selectors, modifier chords and the guide retain normal keyboard behavior', t => {
+  const {read,elements,actions} = setup(t,{mission:true});
+  const focused = (tag,code,modifiers={}) => {
+    const event = Object.assign(new Event('keydown',{cancelable:true}),{code,...modifiers});
+    Object.defineProperty(event,'target',{value:{closest:selector=>selector.split(',').includes(tag)}});
+    assert.ok(document.dispatchEvent(event));
+  };
+  focused('button','Enter');
+  focused('a','Space');
+  focused('select','ArrowUp');
+  focused('select','KeyF');
+  focused('canvas','KeyF',{ctrlKey:true});
+  focused('canvas','KeyW',{altKey:true});
+  elements.help.onclick();
+  assert.ok(key('Enter') && key('KeyF') && key('KeyE'));
+  elements.resume.onclick();
+  const frame = read();
+  assert.ok(!frame.trigger && !frame.lean && !frame.lift && !frame.tilt && !frame.forward);
   assert.deepEqual(actions,[]);
+});
+
+test('thumbs can move, lean, aim and steer a burst independently in training', t => {
+  const {read,elements:{stick,fire,KeyQ,MouseAim}} = setup(t);
+  const walk = {...touch,clientX:40,clientY:10};
+  const lean = {...touch,pointerId:2}, aim = {...touch,pointerId:3}, shoot = {...touch,pointerId:4};
+  stick.onpointerdown(walk);
+  KeyQ.onpointerdown(lean);
+  MouseAim.onpointerdown(aim);
+  fire.onpointerdown(shoot);
+  fire.onpointermove({...shoot,clientX:310});
+  const first = read();
+  assert.deepEqual([first.forward,first.lean,first.aiming,first.single,first.turn],[1,-1,true,true,-.02]);
+  KeyQ.onpointercancel(lean);
+  MouseAim.onlostpointercapture(aim);
+  const next = read();
+  assert.ok(next.forward && !next.lean && !next.aiming && next.trigger && !next.single);
+  fire.onpointerup(shoot);
+  stick.onpointercancel(walk);
+  const idle = read();
+  assert.ok(!idle.forward && !idle.trigger);
+  assert.equal(stick.firstElementChild.style.transform,'');
+});
+
+test('touch cancellation cannot queue a shot on the following release', t => {
+  const {canvas,read} = setup(t);
+  canvas.onpointerdown(touch);
+  canvas.onpointercancel(touch);
+  canvas.onpointerup(touch);
+  assert.equal(read().trigger,false);
+});
+
+test('releasing outside the canvas or while another mouse button is held ends the burst', t => {
+  const {read,canvas} = setup(t);
+  for (const type of ['pointerup','pointercancel','pointermove']) {
+    canvas.onpointerdown(mouse);
+    assert.ok(read().single);
+    document.dispatchEvent(Object.assign(new Event(type),{...mouse,buttons:2}));
+    assert.ok(!read().trigger);
+  }
+});
+
+test('Escape dismisses a delayed pointer lock and releases firing outside the window', t => {
+  const {canvas,read} = setup(t,{requestPointerLock() {}});
+  canvas.onpointerdown(mouse);
+  assert.ok(read().single);
+  canvas.onpointerleave(mouse);
+  assert.equal(read().trigger,false);
+  key('Escape');
+  document.pointerLockElement = canvas;
+  document.dispatchEvent(new Event('pointerlockchange'));
+  assert.equal(document.pointerLockElement,null);
+});
+
+test('a mouse chord stays held independently of a touch on Fire', t => {
+  const {canvas,read,elements:{fire}} = setup(t);
+  const finger = {...touch,pointerId:2};
+  fire.onpointerdown(finger);
+  assert.ok(read().single);
+  canvas.onpointerdown({...mouse,button:2,buttons:2});
+  canvas.onpointermove({...mouse,buttons:3});
+  fire.onpointerup(finger);
+  assert.ok(read().single);
+  const follow = read();
+  assert.ok(follow.aiming && follow.trigger);
+  canvas.onpointerup(mouse);
+  assert.equal(read().trigger,false);
 });

@@ -4,6 +4,7 @@ import { blocked as houseBlocked } from './houseTrace.mjs';
 import { createRouter, walkable as houseWalkable } from './route.mjs';
 import { createTeamPlan } from './teamPlan.mjs';
 import { createDroneFire } from './droneFire.mjs';
+import { sheltered } from './firingPosts.mjs';
 
 const arrivalSq = .04**2, topSpeed = 2.6;
 
@@ -16,10 +17,12 @@ function face(target,point,dt) {
 
 // Turn an approaching velocity into a sidestep. If the operator keeps
 // advancing, give ground even when holding a station.
-function separate({position,velocity},other,spacing) {
+function separate(target,other,spacing,checkSight) {
+  const {position,velocity} = target;
   const x = position.x-other.x, y = position.y-other.y;
   const distanceSq = x*x+y*y;
   if (!distanceSq || distanceSq>=(spacing+.4)**2) return;
+  if (checkSight && !checkSight(target,other)) return;
   const r = Math.sqrt(distanceSq);
   const outward = (x*velocity.x+y*velocity.y)/r;
   const limit = (spacing-r)*7;
@@ -30,12 +33,13 @@ function separate({position,velocity},other,spacing) {
   velocity.y += y*correction+x*pass;
 }
 
-export function createSquad(field) {
+export function createSquad(field,lean) {
   const starts = field?.plan.starts ?? houseStarts;
   const blocked = field?.blocked ?? houseBlocked;
   const walkable = field?.walkable ?? houseWalkable;
   const route = field?.route ?? createRouter();
   const gate = field?.plan.gate;
+  const limitY = field?.plan.defenseLimitY ?? Infinity;
   const targets = starts.map((_,id) => ({id,position:new Vector3(),velocity:new Vector3()}));
   const paths = targets.map(() => []);
   const sensor = new Vector3(), next = new Vector3(), desired = new Vector3();
@@ -43,7 +47,7 @@ export function createSquad(field) {
 
   function reset() {
     plan = createTeamPlan(field);
-    fire = createDroneFire(field);
+    fire = createDroneFire(field,lean);
     gateOpen = gate?.open;
     time = nextPlan = 0;
     strength = targets.length;
@@ -58,25 +62,43 @@ export function createSquad(field) {
         const {spawn} = field.plan;
         target.yaw = Math.atan2(spawn.y-y,spawn.x-x);
         target.pitch = 0;
-        target.partner = null;
+        target.partner = target.impact = target.refuge = null;
+        target.wing = target.sheltered = target.breaking = false;
       }
       paths[target.id].length = 0;
     }
   }
 
-  function sense(target,eye) {
+  function sees(target,eye) {
     if (field && !target.contact && !target.impact) {
       // Beyond earshot an unalerted patrol can be approached from behind.
       const dx = eye.x-target.position.x, dy = eye.y-target.position.y;
       if (dx*dx+dy*dy>36 && dx*Math.cos(target.yaw)+dy*Math.sin(target.yaw)<0) {
-        target.visible = false;
-        return;
+        return false;
       }
     }
-    target.visible = !blocked(sensor.copy(target.position).setZ(1.8),eye);
+    return !blocked(sensor.copy(target.position).setZ(1.8),eye);
   }
 
-  function navigate({position,id,goal}) {
+  function sense(target,eye,wing) {
+    const playerVisible = sees(target,eye);
+    target.visible = playerVisible;
+    if (!field) return;
+    if (!wing || !sees(target,wing)) {
+      target.wing = false;
+      return;
+    }
+    // Split similar threats across the pair. Keep tracking the current one
+    // through small changes in range, but switch on a lost sightline.
+    const bias = target.id%2 ? 2 : -2;
+    const margin = target.aim>0 ? (target.wing ? 1 : -1) : 0;
+    target.wing = !playerVisible ||
+      target.position.distanceTo(wing)<target.position.distanceTo(eye)+bias+margin;
+    target.visible = true;
+  }
+
+  function navigate({position,id,refuge,goal}) {
+    goal = refuge ?? goal;
     const path = paths[id], end = path.at(-1);
     if (!goal || position.distanceToSquared(goal)<arrivalSq) path.length = 0;
     else if (!end || end.x!==goal.x || end.y!==goal.y || !walkable(position,path[0])) {
@@ -87,7 +109,7 @@ export function createSquad(field) {
   function clear(target,dx,dy) {
     const {position} = target;
     next.set(position.x+dx,position.y+dy,position.z);
-    if (!walkable(position,next)) return false;
+    if (next.y>limitY || !walkable(position,next)) return false;
     for (const other of targets) {
       if (other!==target && other.health>0 && next.distanceToSquared(other.position)<1) return false;
     }
@@ -109,14 +131,14 @@ export function createSquad(field) {
     }
   }
 
-  function move(target,eye,dt) {
+  function move(target,eye,wing,dt) {
     const {id,position,velocity,visible,role} = target;
     const path = paths[id];
     while (path.length && position.distanceToSquared(path[0])<arrivalSq) path.shift();
     const waypoint = path[0];
     desired.set(0,0,0);
     if (waypoint) {
-      const moving = target.partner!=null && role!=='cover';
+      const moving = target.breaking || (target.partner!=null && role!=='cover');
       const pace = visible && !moving ? (role==='cover' ? 1 : 1.5) :
         (role==='patrol' ? 1.3 : topSpeed);
       const distance = position.distanceTo(waypoint);
@@ -129,17 +151,23 @@ export function createSquad(field) {
     for (const other of targets) {
       if (other!==target && other.health>0) separate(target,other.position,1.1);
     }
-    if (visible && eye.z<3.9) separate(target,eye,1.4);
+    // Only nearby suits can affect separation. Recheck the other suit's
+    // sightline inside this radius so a hidden operator cannot push a guard.
+    if (visible && eye.z<3.9) separate(target,eye,1.4,target.wing ? sees : null);
+    if (visible && wing && wing.z<3.9) separate(target,wing,1.4,target.wing ? null : sees);
     slide(target,dt);
     target.speed = velocity.length();
-    if (target.speed>0) sense(target,eye);
-    const focus = target.visible ? eye : waypoint ?? target.contact ?? field?.plan.spawn;
+    if (target.speed>0) sense(target,eye,wing);
+    const threat = target.visible ? (target.wing ? wing : eye) : target.contact;
+    if (field) target.sheltered = sheltered(position,threat,blocked);
+    const focus = target.visible || target.refuge ? threat : waypoint ?? target.contact ?? field?.plan.spawn;
     if (focus) face(target,focus,dt);
   }
 
-  function step(dt,eye,events) {
+  function step(dt,eye,events,wing=null) {
     if (!(dt>=Number.EPSILON && Number.isFinite(dt))) return;
     if (field && (!eye?.isVector3 || !field.hall.containsPoint(eye))) return;
+    if (!field || !wing?.isVector3 || !field.hall.containsPoint(wing)) wing = null;
     if (gateOpen!==gate?.open) {
       // The field has refreshed its visibility graph. Drop outstanding orders
       // and recompute immediately, even between the regular planning ticks.
@@ -151,7 +179,7 @@ export function createSquad(field) {
     // sight line after moving, before it can send a round downrange.
     let live = 0, seen = false;
     for (const target of targets) if (target.health>0) {
-      sense(target,eye);
+      sense(target,eye,wing);
       live++;
       seen ||= target.visible;
     }
@@ -160,12 +188,12 @@ export function createSquad(field) {
     strength = live;
     sighted = seen;
     if (time+1e-9>=nextPlan) {
-      plan(nextPlan,targets,eye);
+      plan(nextPlan,targets,eye,wing);
       for (const target of targets) if (target.health>0) navigate(target);
       nextPlan += .25;
     }
-    for (const target of targets) if (target.health>0) move(target,eye,dt);
-    for (const target of targets) if (target.health>0) fire(dt,target,eye,targets,events);
+    for (const target of targets) if (target.health>0) move(target,eye,wing,dt);
+    for (const target of targets) if (target.health>0) fire(dt,target,eye,targets,events,wing);
     time += dt;
   }
 

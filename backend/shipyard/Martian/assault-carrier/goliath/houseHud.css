@@ -59,7 +59,7 @@
   font:700 14px/20px system-ui,sans-serif;
 }
 #house-replay:is(:hover,:focus-visible) {background:#effdff}
-@media (max-width:1220px),(max-height:560px) {
+@media (max-width:1410px),(max-height:560px) {
   .house-active .visor-mark,.house-wide {display:none}
   .house-bar {gap:9px;font-size:10px}
   .house-bar>div {padding-right:9px;gap:5px}
@@ -68,7 +68,7 @@
   .house-hud {--edge:max(8px,env(safe-area-inset-top))}
   .house-bar {right:max(8px,env(safe-area-inset-right));padding-inline:8px}
 }
-@media (max-width:710px) {
+@media (max-width:810px) {
   .house-active .visor-brow {display:none}
   .house-bar {height:30px;left:max(8px,env(safe-area-inset-left));top:calc(var(--edge) + 45px);justify-content:space-between}
   .house-bar>div {border-right:0;padding-right:0}
@@ -77,12 +77,17 @@
   .house-active #hud-lock {top:max(17%,calc(122px + env(safe-area-inset-top)))}
   .house-active .visor-suit {display:none}
 }
+@media (max-width:450px) {
+  .house-stance svg,.house-integrity svg {display:none}
+  .house-bar {gap:4px;letter-spacing:.01em;padding-inline:5px}
+  #house-posture {white-space:normal;text-align:right}
+}
 @media (max-height:560px) {
   .house-active #hud-lock {top:32%}
   #house-result {padding:12px 20px}
   #house-replay {margin-top:10px}
 }
-@media (max-height:560px) and (max-width:710px) {
+@media (max-height:560px) and (max-width:810px) {
   .house-active .visor-instrument {top:calc(86px + env(safe-area-inset-top))}
   .house-active #hud-lock {top:max(29%,90px)}
   #house-cue {padding:5px 8px}
@@ -92,11 +97,8 @@
   .house-active:has(#house-cue:not([hidden])) [data-armament]:not([data-armament=missile]) .visor-instrument {display:none}
   .house-active:has([data-armament=missile]) #house-threat {top:62%}
 }
-@media (max-height:350px) and (max-width:710px) {
+@media (max-height:350px) and (max-width:810px) {
   #house-cue strong {display:inline;margin-right:10px}
-}
-@media (max-width:355px) {
-  .house-integrity svg {display:none}
 }
 @media (max-height:620px) {
   .house-active:has(#house-result:not([hidden])) .visor-instrument {display:none}

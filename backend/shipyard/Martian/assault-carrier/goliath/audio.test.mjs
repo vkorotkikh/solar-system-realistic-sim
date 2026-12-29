@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { rangeAudio } from './audio.mjs';
+import { radioClips } from './radioClips.mjs';
 import { earthPlan } from './earthPlan.mjs';
 import { shipPlan } from './shipPlan.mjs';
 
@@ -25,7 +26,7 @@ function record(t,plan) {
       return {getChannelData:i => channels[i], duration:size/rate};
     }
     createBufferSource() {
-      voice = {connect:other => other, playbackRate:{value:1}, start(time) {
+      voice = {connect:other => other, playbackRate:{value:1}, stop() { this.stopped = true; }, start(time) {
         this.time = time;
         voices.push(this);
       }};
@@ -121,4 +122,99 @@ test('a near miss snaps on the passing side before the distant muzzle report',t 
   audio.emit({type:'hostile',position,end:new Vector3(Infinity,0,0)});
   audio.emit({type:'trail',position,end});
   assert.equal(voices.length,7);
+});
+
+test('headset voices are spatial, synchronous, cached, and cut off on reset and disposal',t => {
+  const {audio,voices,camera} = record(t,shipPlan());
+  const call = {type:'radio',voice:'unnA',message:'Moving. Cover me!',position:new Vector3(4,3,2)};
+  audio.emit(call);
+  audio.unlock();
+  audio.emit({...call,position:new Vector3(NaN,3,2)});
+  audio.emit({...call,message:'unrecorded'});
+  audio.emit({...call,voice:'toString'});
+  assert.equal(voices.length,0);
+  audio.emit(call);
+  audio.emit({...call,voice:'unnB',position:new Vector3(-4,3,2)});
+  assert.ok(voices[0].pan.value<-.6 && voices[1].pan.value>.6);
+  assert.equal(voices[0].time,0);
+  assert.ok(voices[0].stopped);
+  assert.notEqual(voices[0].buffer,voices[1].buffer);
+  audio.setPlan(earthPlan());
+  assert.ok(voices[1].stopped);
+  audio.emit({...call,position:camera.position});
+  assert.equal(voices[2].buffer,voices[0].buffer);
+  audio.dispose();
+  assert.ok(voices[2].stopped);
+  audio.emit(call);
+  assert.equal(voices.length,3);
+});
+
+test('every caption has intelligible-length audio well beyond the key click',t => {
+  const {audio,voices} = record(t);
+  audio.unlock();
+  for (const [voice,bank] of Object.entries(radioClips)) for (const message of Object.keys(bank)) {
+    const before = voices.length;
+    audio.emit({type:'radio',voice,message,wing:voice==='wing'});
+    assert.equal(voices.length,before+1,message);
+    const {buffer} = voices.at(-1);
+    assert.ok(buffer.duration>.7 && buffer.duration<1.6,message);
+    const middle = buffer.getChannelData(0).subarray(800,-800);
+    const rms = Math.sqrt(middle.reduce((sum,x)=>sum+x*x,0)/middle.length);
+    assert.ok(rms>.08 && rms<.32,message);
+  }
+});
+
+test('a browser that rejects 8 kHz buffers may speak a recorded caption with a local voice',t => {
+  const {audio,contexts} = record(t);
+  const previous = [globalThis.speechSynthesis,globalThis.SpeechSynthesisUtterance];
+  t.after(()=>{ [globalThis.speechSynthesis,globalThis.SpeechSynthesisUtterance] = previous; });
+  const calls = [];
+  const voices = [{lang:'en',localService:false},{lang:'it-IT',localService:true}];
+  globalThis.SpeechSynthesisUtterance = class { constructor(text) { this.text=text; } };
+  const synth = globalThis.speechSynthesis = {
+    getVoices:()=>voices, speak:line=>calls.push(line), cancel:()=>calls.push('cancel'),
+  };
+  const call = {type:'radio',wing:true,voice:'wing',message:'Taking fire!'};
+  audio.unlock();
+  contexts[0].createBuffer = () => { throw new Error('unsupported sample rate'); };
+  audio.emit(call);
+  const local = {lang:'en-US',localService:true};
+  voices.push(local);
+  audio.emit(call);
+  synth.pending = true;
+  audio.emit(call);
+  audio.setPlan(shipPlan());
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].voice,local);
+  assert.equal(calls[0].text,call.message);
+});
+
+test('the wing rifle and armor hit are heard at the wing, with no player hit cue',t => {
+  const {audio,voices} = record(t,earthPlan());
+  audio.unlock();
+  const wing = new Vector3(-3,3,2);
+  const player = new Vector3(0,3,2);
+  audio.emit({type:'shot',weapon:'rifle',wing:true,position:wing});
+  audio.emit({type:'hostile',position:player,end:wing,damage:6,wing:true});
+  assert.ok(voices[0].pan.value>.7 && voices[0].time>0);
+  assert.equal(voices[2].pan.value,voices[0].pan.value);
+  assert.equal(voices[2].time,voices[0].time);
+  audio.emit({type:'touchdown'});
+  assert.ok(voices[3].buffer.duration>1.65);
+  assert.equal(voices[3].playbackRate.value,1);
+  audio.setPlan(earthPlan());
+  assert.ok(voices[3].stopped);
+});
+
+test('gunfire recovers as soon as the radio transmission ends',t => {
+  const {audio,contexts,voices} = record(t);
+  const shot = {type:'shot',weapon:'rifle'};
+  audio.unlock();
+  audio.emit(shot);
+  audio.emit({type:'radio',message:'Moving. Cover me!'});
+  audio.emit(shot);
+  contexts[0].currentTime += voices[1].buffer.duration;
+  audio.emit(shot);
+  assert.ok(voices[2].gain.value<voices[0].gain.value);
+  assert.equal(voices[3].gain.value,voices[0].gain.value);
 });

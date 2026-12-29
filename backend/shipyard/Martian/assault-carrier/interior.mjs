@@ -315,10 +315,10 @@ function pressureHull(g) {
         for (let row = -2; row <= 2; row++) face(g,'edge',x,14.405,level+row*.088,1.06,.043,Math.PI/4);
       }
       liftLanding(g,side,z,height);
-      if (z === start) continue; // D20 routing follows the catwalk edges.
+      // The engineering catwalk and enclosed D09 passages have their own markings.
+      if (z === start || z === layout.bridgeDeck) continue;
       for (const direction of sides) {
-        // Stop the center stripes at the aft bulkhead of the CIC capsule.
-        const limit = z === layout.bridgeDeck && direction > 0 ? 2.4 : 14.56;
+        const limit = 14.56;
         face(g, 'oxide', side * 1.45, direction * (2 + limit) / 2, z + .009, .098, limit - 2);
         face(g, 'edge', side * 10.85, direction * 1.6, z + .009, 17.66, .086);
       }

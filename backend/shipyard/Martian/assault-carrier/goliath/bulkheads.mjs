@@ -28,7 +28,7 @@ function abrasions(cuts,size,random) {
 
 // One set of maps per batch. Relief, roughness and exposed metal track the
 // same wear so that chips catch the light as the camera moves past cover.
-function finish(pattern) {
+export function bulkheadFinish(pattern) {
   const fabric = pattern==='quilt', plate = pattern==='plate';
   const size = plate ? 512 : 256, count = size*size;
   const colour = new Uint8ClampedArray(count*4), normal = new Uint8ClampedArray(count*4);
@@ -69,7 +69,7 @@ function finish(pattern) {
       const wear = Math.max(0,1-28*Math.abs(edge-(plate ? .022 : .008)));
       const bare = wear+.58*chip>1.09 ? .47 : cuts[i]*.68;
       stain = Math.max(0,.21+cloud+.54*streak)*(.47+1.2*(1-v)**4);
-      tone = 236+16*grit+7*brush+9*streak-34*stain+14*cloud+47*bare;
+      tone = 235+16*grit+7*brush+10*streak-44*stain+18*cloud+58*bare;
       rough = (plate ? 130 : 158)+42*cloud+31*brush+28*stain-67*bare;
       metal = (plate ? 18 : 39)+135*bare;
       relief = (plate ? .09 : .055)*grit+.044*brush+.073*cloud-.28*bare;
@@ -82,6 +82,24 @@ function finish(pattern) {
         relief += -.97*rim-1.8*seal+.75*lip;
         rough += -51*rim+112*seal;
         metal += 84*rim-76*seal;
+        // The paint thins over the shoulder of the pressed panel and
+        // grit settles in the inner return, away from the corners.
+        const field = Math.min(a,b,(a+b-.121)*.707);
+        const bend = Math.max(0,1-Math.abs(field-.122)*43);
+        const trough = Math.max(0,1-Math.abs(field-.145)*68);
+        tone += 18*bend-43*trough-14*Math.min(1,Math.max(0,(field-.122)*36));
+        relief += 1.5*bend-1.7*trough;
+        rough += 44*trough-38*bend;
+        // Paired lift slots in the reinforced margin. A turned-back lip
+        // picks up a highlight just inside each rubber gasket.
+        const slot = Math.max(0,.411-a)**2+(b-.079)**2;
+        if (slot<.021**2) {
+          const pocket = slot<.014**2;
+          tone = pocket ? (v<.5 ? 63 : 42)+22*grit : 181+32*grit;
+          relief += pocket ? -2.6 : .5;
+          rough = pocket ? 224 : 91;
+          metal = pocket ? 0 : 165;
+        }
         // A recessed hex socket, washer and grime caught under its seat.
         const dx = a-.085, dy = b-.085, r = Math.sqrt(dx*dx+dy*dy);
         if (r<.031) {
@@ -157,6 +175,34 @@ function ceramic() {
   return geo;
 }
 
+// A single folded sheet behind each pair of locking cams. Darker vertices
+// shade the inside of the folds and the shadow of the top and bottom rails.
+function corrugation() {
+  const pos = [], uv = [], colors = [], indices = [];
+  const profile = [[0,.5,.48]];
+  for (const x of [.17,.34]) {
+    profile.push([x-.052,.5,.71],[x-.03,-.5,1],[x+.03,-.5,1],[x+.052,.5,.71]);
+  }
+  profile.push([.5,.5,.48]);
+  const columns = [...profile.slice(1).reverse().map(([x,y,v])=>[-x,y,v]),...profile];
+  for (const [z,light] of [[-.5,.5],[0,1.12],[.5,.5]]) {
+    for (const [x,y,value] of columns) {
+      const k = pos.length/3, n = columns.length;
+      pos.push(x,y,z);
+      uv.push(x+.5,z+.5);
+      colors.push(value*light,value*light,value*light);
+      if (k>=n && k%n) indices.push(k-n-1,k-n,k,k-n-1,k,k-1);
+    }
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function install(parent,name,parts,createGeometry,options,casts=false) {
   if (!parts.length) return;
   const mat = new T.MeshStandardMaterial(options);
@@ -167,7 +213,9 @@ function install(parent,name,parts,createGeometry,options,casts=false) {
     matrix.makeRotationZ(angle).scale(size.set(w,d,h)).setPosition(x,y,z);
     // The cube and octagon are symmetric before scaling. Rotate the
     // wear on neighbouring panels without changing the collision fit.
-    if (options.normalMap) matrix.multiply(turn.makeRotationY(i%4*Math.PI/2));
+    if (options.normalMap && createGeometry!==corrugation) {
+      matrix.multiply(turn.makeRotationY(i%4*Math.PI/2));
+    }
     mesh.setMatrixAt(i,matrix);
     tint.setHex(color);
     if (createGeometry===ceramic) tint.multiplyScalar(.94+.03*(i%5));
@@ -245,7 +293,7 @@ function backing(parent,faces) {
   geo.setIndex(indices);
   geo.computeVertexNormals();
   const mesh = new T.Mesh(geo,new T.MeshStandardMaterial({
-    color:0x424a54,...finish('quilt'),
+    color:0x424a54,...bulkheadFinish('quilt'),
   }));
   mesh.name = 'Quilted ballistic liners';
   mesh.receiveShadow = true;
@@ -326,22 +374,22 @@ function cabinet({w,h,box},deck,reception) {
   box(trim,0,.165,w-.1,.05,.018);
 }
 
-function freight({w,h,box,label},deck) {
+function freight({w,h,box,label,sheet},deck) {
   const rows = h>2 ? 2 : 1, height = h/rows;
   const count = Math.ceil(w/2.8), step = w/count;
   const coats = [0x636c67,0x506b81,0x895b3e,0x869195];
   for (let row=0;row<rows;row++) for (let i=0;i<count;i++) {
     const u = (i+.5-count*.5)*step, z = (row+.5)*height;
     const coat = deck===2 ? 0x96afaa : coats[(i+2*row+count)%coats.length];
-    box(coat,u,z,step-.22,height-.094,.046);
-    // Cast corner shoes, stiffening ribs and a central locking bar.
+    sheet(coat,u,z,step-.21,height-.19);
+    // Cast corner shoes and a central locking bar.
     for (const sign of [-1,1]) {
       const side = u+sign*(step/2-.095);
       box(slate,side,z,.124,height-.012,.013);
       box(steel,side,z,.025,height-.34,.006);
       box(coat,u,z+sign*(height/2-.11),step-.21,.14,.01);
-      for (const f of [.15,.29]) box(coat,u+sign*step*f,z,.1,height-.33,.022);
       box(steel,u,z+sign*height*.29,.18,.083,.004);
+      box(rubber,side,z+sign*(height/2-.071),.078,.059,.006);
     }
     box(slate,u,z,.13,height-.3,.024);
     box(amber,u,z,.061,height-.39,.013);
@@ -389,9 +437,10 @@ function palletLids(parts,x,y,hx,hy,h) {
 
 export function bulkheads(parent,plan) {
   const deck = plan.kind==='ship' ? plan.deck : 0;
-  const cores = [], trim = [], tiles = [], liners = [], labels = [];
+  const cores = [], trim = [], tiles = [], liners = [], labels = [], sheets = [];
   for (const {kind,x,y,hx,hy,height:h} of plan.panels) {
-    if (kind==='gate') continue;
+    // The hatch, boarding pod and Chariot each supply their visible geometry.
+    if (kind==='gate' || kind==='skiff' || kind==='pod') continue;
     const wall = kind==='wall', desk = kind==='console', pot = kind==='planter';
     function slab(batch,tint,z,height,inset) {
       batch.push([tint,x,y,z,2*(hx-inset),2*(hy-inset),height,0]);
@@ -416,6 +465,9 @@ export function bulkheads(parent,plan) {
       function plate(tint,u,z,width,height) {
         part(tiles,tint,u,z,width,height,.01,.046);
       }
+      function sheet(tint,u,z,width,height) {
+        part(sheets,tint,u,z,width,height,.018,.032);
+      }
       function liner() {
         liners.push([x+s*(half-.041),y-c*(half-.041),h/2,w-.083,h-.18,angle]);
       }
@@ -423,7 +475,7 @@ export function bulkheads(parent,plan) {
         box(rubber,u,z,.456,.21,.003);
         part(labels,0xffffff,u,z,.419,.183,.0005,.001);
       }
-      const side = {w,h,box,plate,liner,label};
+      const side = {w,h,box,plate,liner,label,sheet};
       if (pot) {
         box(0xb8b3a7,0,h/2,w-.022,h-.19);
         box(stone,0,h-.057,w-(face%2 ? .24 : 0),.114,0,.12);
@@ -440,9 +492,8 @@ export function bulkheads(parent,plan) {
       } else if (wall && !deck) {
         // Reserve outer skins for the facade and the lobby seal.
         interior(side,front && (y===0 || x===0 && y===-15.5));
-      } else if (wall && ((y===7 && front) ||
-        (y>=8 || y<=-38) && face%2 && Math.sign(x)===-s)) {
-        // The pressure collar and lift fixtures mount on the inner faces.
+      } else if (wall && (y>=8 || y<=-38) && face%2 && Math.sign(x)===-s) {
+        // Lift fixtures mount on the inner faces.
         box(slate,0,h/2,w-.015,h-.2);
       } else {
         armored(side,deck,wall || h>=5);
@@ -452,8 +503,12 @@ export function bulkheads(parent,plan) {
   const block = () => new T.BoxGeometry();
   // Draw the largely occluded cores last, after the detailed faces.
   identification(parent,labels,deck);
-  if (trim.length) install(parent,'Fixtures and trim',trim,block,finish('coating'));
-  if (tiles.length) install(parent,'Strike plates',tiles,ceramic,finish('plate'));
+  if (trim.length) {
+    const coat = bulkheadFinish('coating');
+    install(parent,'Fixtures and trim',trim,block,coat);
+    install(parent,'Pressed freight doors',sheets,corrugation,{...coat,vertexColors:true,flatShading:true});
+  }
+  if (tiles.length) install(parent,'Strike plates',tiles,ceramic,bulkheadFinish('plate'));
   backing(parent,liners);
   install(parent,'Cover cores',cores,block,{roughness:.93},true);
 }

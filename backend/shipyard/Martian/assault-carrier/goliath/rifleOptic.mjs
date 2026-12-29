@@ -19,16 +19,24 @@ function outline(offset) {
 
 export function buildOptic(g) {
   // Short runs of exposed rail either side of the flared mount.
-  box(g,'shadow',0,-198,168,28,274,7,2);
-  for (let i=0;i<23;i++) {
+  box(g,'shadow',0,-204,168,28,262,7,2);
+  for (let i=0;i<22;i++) {
     const at = -330+i*12;
     if (at < -202 || at > -88) box(g,'plate',0,at,172,32,8,4);
   }
   box(g,'shadow',0,y,175,43,106,10,3);
   box(g,'plate',0,y,183,49,93,11,3);
   box(g,'rubber',0,y,189,52,62,7,2);
-  box(g,'rubber',0,y+46,183,32,2,6,.7);
-  box(g,'orange',0,y+47,183,12,1,1.5);
+  // Recessed brightness controls and a narrow battery cover on the
+  // operator-facing shelf. These marks are cut into the hardware.
+  box(g,'rubber',0,y+46,183,42,2.5,9,1);
+  box(g,'shadow',0,y+48,183,16,2,7);
+  box(g,'orange',0,y+49.2,183,8,1,1.6);
+  for (const s of [-1,1]) {
+    box(g,'plate',s*14,y+48,183,9,3,7,1);
+    box(g,'steel',s*14,y+49.7,183,5,.7,.95);
+    if (s<0) box(g,'steel',s*14,y+49.7,183,.95,.7,5);
+  }
 
   // A shallow swept brow and a thin inner return leave the whole opening
   // clear, including the distant front of the rail.
@@ -44,6 +52,22 @@ export function buildOptic(g) {
   }
   bezel('shadow',4.6,1.3,20,.9,0);
   bezel('edge',2.4,.3,2,.35,11);
+  bezel('rubber',5.9,3.1,3,.55,10);
+
+  // An indexed elevation wheel sits to one side, clear of the window.
+  // Both the washer and the scalloped cap share the hood's batches.
+  const dial = (finish,x,end,r,n) =>
+    rod(g,finish,[x,y-1,z-4],[end,y-1,z-4],r,n);
+  dial('rubber',-34,-37,11,20);
+  dial('edge',-37,-38,9.6,20);
+  dial('shadow',-38,-44,9.2,20);
+  dial('plate',-44,-45,7,16);
+  box(g,'rubber',-45.1,y-1,z-4,.55,10,1.6).rotation.x = -.47;
+  for (let i=0;i<16;i++) {
+    const a = Math.PI*i/8;
+    box(g,i ? 'plate' : 'orange',-41,y-1+9*Math.sin(a),z-4+9*Math.cos(a),5,1.3,1)
+      .rotation.x = -a;
+  }
 
   for (const s of [-1,1]) {
     loft(g,'plate',[
@@ -58,6 +82,11 @@ export function buildOptic(g) {
       rod(g,'rubber',[s*21,at,175],[s*23,at,175],4);
       rod(g,'steel',[s*23,at,175],[s*24,at,175],2,6);
     }
+    // Captive screws face back under the eye shield.
+    const x = s*29.5;
+    rod(g,'shadow',[x,y+9,z-23],[x,y+14,z-23],5.2);
+    rod(g,'edge',[x,y+14,z-23],[x,y+15,z-23],3.3,10);
+    rod(g,'rubber',[x,y+15,z-23],[x,y+15.5,z-23],1.7,6);
   }
 }
 
@@ -68,19 +97,22 @@ export function addHologram(g) {
   pane.rotateX(Math.PI/2).scale(.001,.001,.001);
   const projection = new ShaderMaterial({
     name:'Holographic glass', transparent:true, depthWrite:false, toneMapped:false,
+    uniforms:{power:{value:1}},
     side:DoubleSide, forceSinglePass:true,
     vertexShader:`
       varying vec2 p;
-      varying float facing;
+      varying vec3 eye;
       void main() {
         p = position.xz*1000.;
-        facing = dot(normalize(modelViewMatrix[1].xyz),normalize(-modelViewMatrix[3].xyz));
+        eye = normalize(-modelViewMatrix[3].xyz * mat3(modelViewMatrix));
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
       }`,
     fragmentShader:`
       varying vec2 p;
-      varying float facing;
+      varying vec3 eye;
+      uniform float power;
       void main() {
+        float facing = eye.y;
         vec2 a = abs(p);
         float radius = length(p);
         // Antialias a broken ring, three index strokes and the hot centre.
@@ -94,16 +126,22 @@ export function addHologram(g) {
         // Cool phosphor contrasts with the warm target rings. A narrow
         // backing keeps the fine marks legible over bright hangar lights.
         float glow = .28*exp(-1.22*max(dist,0.));
-        float facingEye = smoothstep(.83,.96,facing);
+        float facingEye = power*smoothstep(.975,.996,facing);
         float mark = facingEye*max(line,glow);
         vec3 phosphor = mix(vec3(.004,.95,.5),vec3(.045,1.,.63),line);
         phosphor += vec3(.48,0.,.3)*(1.-smoothstep(.38,1.22,radius));
-        // Slightly blued coating, brightest at the lip and at grazing angles.
-        float edge = smoothstep(.68,1.,max(a.x/30.,a.y/24.));
-        float film = .045+.115*edge+.28*pow(max(0.,1.-abs(facing)),2.);
+        // Reflection rolls across the combiner as the stock rises.
+        // Keep the centre clear even against the dark side of a doorway.
+        float lip = max(max(a.x-30.,a.y-24.),(a.x+p.y-44.)*.707);
+        float edge = smoothstep(-7.,.5,lip);
+        float band = p.y+.34*p.x+eye.z*61.-eye.x*20.-22.;
+        float glint = 1.-smoothstep(.3,4.8,abs(band));
+        float grazing = 1.-abs(facing);
+        float film = .046+.155*edge+.28*grazing*grazing+.09*glint;
         float shade = .48*facingEye*(1.-smoothstep(.25*pixel,1.45*pixel,dist));
         float alpha = max(film,shade)*(1.-mark)+mark;
-        vec3 coating = mix(vec3(.025,.19,.26),vec3(.001,.012,.015),smoothstep(0.,.4,shade));
+        vec3 tint = mix(vec3(.018,.067,.093),vec3(.025,.28,.32),edge);
+        vec3 coating = mix(tint+.38*glint,vec3(.001,.012,.015),smoothstep(0.,.4,shade));
         gl_FragColor = vec4(mix(coating,phosphor,mark/alpha),alpha);
         #include <colorspace_fragment>
       }`,

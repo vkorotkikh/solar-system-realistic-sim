@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import { createCover } from './houseTrace.mjs';
+import { radioVoice } from './radioVoice.mjs';
 
 // Frequencies in Hz, times in seconds. A short pressure pulse sits under
 // the muzzle crack, followed by the action cycling or the motor lighting.
@@ -21,7 +22,13 @@ function breach(stop) {
 }
 
 const sounds = {
-  radio:[noise(4200,.6,.06),sweep(1480,1400,.33,.055,.02),noise(1700,.32,.16,.03)],
+  // Struts compress, the hydraulic ramp descends and the sill hits the plaza.
+  touchdown:[
+    sweep(123,34,1,.47), noise(520,2.4,.68,.006), noise(3900,.63,.19,.037),
+    noise(1440,1.2,.4,.22), sweep(420,285,.18,1.65,.23),
+    noise(860,.7,1.46,.23,.11), sweep(174,57,.72,.24,1.65),
+    noise(3700,.8,.19,1.65),
+  ],
   wrist:[
     noise(6700,.95,.049), sweep(260,90,.66,.105),
     noise(1800,.72,.054,.032), sweep(1180,850,.12,.042,.035),
@@ -154,9 +161,14 @@ function flyby(eye,start,end) {
 
 export function rangeAudio(camera,initialPlan) {
   const buffers = new Map();
-  let context, output, plan, blocked, disposed = false;
+  const radio = radioVoice();
+  let context, output, plan, blocked, disposed = false, radioUntil, touchdown;
 
   function setPlan(next) {
+    radio.reset();
+    radioUntil = 0;
+    touchdown?.stop?.();
+    touchdown = undefined;
     plan = next;
     blocked = plan?.panels && createCover(plan).blocked;
   }
@@ -198,9 +210,11 @@ export function rangeAudio(camera,initialPlan) {
     if (!buffers.has(id)) buffers.set(id,render(context,sounds[key],spaces[space]));
     const source = context.createBufferSource();
     source.buffer = buffers.get(id);
-    if (!['lift','breach','plug'].includes(key)) source.playbackRate.value = .945+Math.random()*.11;
+    if (!['lift','breach','plug','touchdown'].includes(key)) source.playbackRate.value = .945+Math.random()*.11;
     const muffled = !shot && distance>0 && finite(eye) && blocked?.(eye,position);
     const gain = context.createGain();
+    // Give consonants room through sustained rifle fire.
+    if (context.currentTime<radioUntil) level *= .65;
     gain.gain.value = shot ? level : level*(muffled ? .38 : 1)/(1+distance/18);
     source.connect(gain);
     let node = gain;
@@ -218,6 +232,7 @@ export function rangeAudio(camera,initialPlan) {
     }
     node.connect(output);
     source.start(context.currentTime+(shot ? 0 : distance/343));
+    if (key==='touchdown') touchdown = source;
   }
 
   function impact(position) {
@@ -232,14 +247,22 @@ export function rangeAudio(camera,initialPlan) {
     play('impact',position,.11);
   }
 
-  function emit({type,weapon,position,end,damage,stage}) {
+  function emit(event) {
+    if (!event) return;
+    const {type,weapon,position,end,damage,stage,wing} = event;
     if (context?.state!=='running' || type==='trail') return;
     if ((position && !finite(position)) || (end && !finite(end))) return;
+    if (type==='radio') {
+      const offset = position && camera?.worldToLocal(new Vector3().copy(position));
+      if (offset && !finite(offset)) return;
+      const duration = radio.transmit(context,output,offset,event);
+      if (duration) radioUntil = context.currentTime+duration;
+      return;
+    }
     if (type==='hostile') {
-      // Localize the report and the surface separately. A hit on the suit
-      // is felt immediately at the listener, even in the chase camera.
+      // Only a hit on the player's own armor belongs at the listener.
       play('hostile',position,.235);
-      if (damage) play('armor',undefined,.235);
+      if (damage) play('armor',wing ? end : undefined,.235);
       else {
         const near = plan && flyby(camera?.position,position,end);
         if (near) play('flyby',near,.16);
@@ -247,7 +270,9 @@ export function rangeAudio(camera,initialPlan) {
       }
       return;
     }
+    if (type==='shot' && wing) return play(weapon,position,.18);
     if (type==='shot') return play(weapon,position,weapon==='wrist' ? .16 : .24,true);
+    if (type==='touchdown') return play(type,undefined,.26);
     if (type==='breach') return play(plan?.kind==='ship' ? 'plug' : 'breach',position,.31);
     if (type==='impact') return damage ? play('armor',position,.19) : impact(position);
     if (type==='blast') return play('blast',position,.32);
@@ -256,6 +281,7 @@ export function rangeAudio(camera,initialPlan) {
 
   function dispose() {
     disposed = true;
+    radio.dispose();
     context?.close().catch(() => {});
     context = output = undefined;
     setPlan();

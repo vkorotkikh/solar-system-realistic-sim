@@ -1,3 +1,5 @@
+import { posture } from './hud.mjs';
+
 const two = n => String(n).padStart(2,'0');
 
 export function createHouseHud(host) {
@@ -45,7 +47,7 @@ export function createHouseHud(host) {
   }
   let hitUntil = 0, threatUntil = 0;
   return {
-    update({health,kills,total,time,crouch,events=[],playing,over}) {
+    update({health,kills,total,time,crouch,lean,events=[],playing,over}) {
       const hp = Math.ceil(Math.max(0,health)), left = total-kills;
       const clock = two(Math.floor(time/60))+':'+two(Math.floor(time%60));
       if (items.health.textContent !== String(hp)) {
@@ -56,7 +58,7 @@ export function createHouseHud(host) {
       text(items.left,String(left));
       text(items.label,left===1 ? 'Drone left' : 'Drones left');
       text(items.time,clock);
-      text(items.posture,crouch>=.5 ? 'Crouched' : 'Standing');
+      text(items.posture,posture(crouch,lean));
       hud.classList.toggle('crouched',crouch>=.5);
 
       // A miss in a burst should never erase the cue from an earlier hit.

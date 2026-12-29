@@ -60,12 +60,20 @@ function encoder(g, x, y, angle) {
   // Index ticks live on the fixed scale, the pointer on the rotating cap.
   drum(g,'black',x,y,.003,.021,.006,16);
   drum(g,'edge',x,y,.008,.016,.006,16,.014);
-  drum(g,'slate',x,y,.019,.014,.018,16,.013);
+  // A ribbed rubber sleeve and a bright chamfer stay distinct when viewed
+  // across the desk. Alternate ribs are exposed by the facets of the cap.
+  drum(g,'black',x,y,.018,.014,.017,12);
+  drum(g,'edge',x,y,.026,.014,.003,12,.012);
+  drum(g,'slate',x,y,.028,.011,.002,12);
+  for (let i=0;i<12;i++) {
+    const a = i*Math.PI/6;
+    block(g,'slate',x-.014*Math.sin(a),y+.014*Math.cos(a),.018,.003,.002,.014,a);
+  }
   for (let i=-5; i<=5; i++) {
     const a = i*.43;
     mark(g,x-Math.sin(a)*.026,y+Math.cos(a)*.026,.002,.0016,i%5 ? .004 : .008,a);
   }
-  mark(g,x-Math.sin(angle)*.006,y+Math.cos(angle)*.006,.0282,.0025,.012,angle);
+  mark(g,x-Math.sin(angle)*.006,y+Math.cos(angle)*.006,.0293,.0025,.012,angle);
 }
 
 function selectors(g, side) {
@@ -75,13 +83,26 @@ function selectors(g, side) {
     block(g,'black',x,-.032,.003,.033,.09,.006);
     block(g,'steel',x,-.032,.007,.007,.071,.004);
     const v = -.032 + (i-1)*.018;
-    block(g,i===2?'oxide':'plate',x,v,.012,.025,.033,.012);
-    for (const step of [-1,0,1]) mark(g,x,v+step*.006,.0182,.017,.0015);
+    loft(g,i===2?'oxide':'plate',[
+      [.008,x,v,.013,.017,.003],[.019,x,v,.012,.014,.003],
+    ]);
+    for (const step of [-1,0,1]) block(g,'edge',x,v+step*.006,.020,.017,.002,.002);
     for (const step of [-1,0,1]) mark(g,x-side*.019,-.032+step*.026,.002,.004,.0015);
     block(g,'black',x,.031,.003,.026,.01,.003);
     mark(g,x,.031,.0046,.014,.0035,0,material(i===0?'ion':i===2?'hot':'slate'));
   }
-  for (const x of [.087,.131]) block(g,'steel',side*x,-.032,.013,.005,.098,.026);
+  // Hazard stripes sit just below the guarded switch.
+  for (const x of [.087,.131]) {
+    block(g,'steel',side*x,-.032,.013,.005,.098,.026);
+    mark(g,side*x,-.032,.0263,.003,.088,0,material('oxide'));
+  }
+  block(g,'black',side*.109,-.097,.002,.044,.018,.003);
+  for (let i=-2;i<=2;i++) mark(g,side*.109+i*.008,-.097,.0038,.004,.014,-.43,material('hot'));
+  for (const x of [.015,.062]) {
+    const u = side*x;
+    mark(g,u,-.097,.002,.012,.002);
+    if (x===.062) mark(g,u,-.097,.002,.002,.012);
+  }
 }
 
 function makePad(side) {
@@ -103,7 +124,13 @@ function makePad(side) {
     const x = side*(.012+i*.034);
     block(g,'black',x,.087,.003,.031,.051,.005);
     block(g,'steel',x,.079,.007,.025,.025,.006);
-    mark(g,x,.078,.0102,.012,.0018);
+    // Stepped trim keys have chevrons rather than blank caps.
+    const direction = i<2 ? 1 : -1;
+    for (let j=0;j<(i===0 || i===3 ? 2 : 1);j++) {
+      for (const s of [-1,1]) {
+        mark(g,x+s*.0036,.079+direction*(.002-j*.006),.0103,.009,.0018,-s*direction*.6);
+      }
+    }
     mark(g,x,.104,.0057,.012,.003,0,material(i===1?'ion':'plate'));
   }
   return g;
@@ -111,14 +138,27 @@ function makePad(side) {
 
 // The joint between the two screens carries two banks of tactile page
 // keys, flanked by removable cooling inserts on the electronics cassette.
-function makeRail() {
+function makeRail(key) {
   const g = new Group();
-  block(g,'slate',0,0,-.033,1.527,.27,.061).material = graphite;
+  const flight = key === 'flight';
+  // The flight desk has a smaller gap between the two panes. Seat the
+  // cassette upright and drop the foot into the desk, retaining key pitch.
+  block(g,'slate',0,flight ? -.012 : 0,-.033,1.527,flight ? .198 : .27,.061).material = graphite;
   block(g,'black',0,.002,-.003,.793,.164,.008);
   for (const s of [-1,1]) {
     block(g,'steel',s*.2,.002,.001,.378,.146,.006);
     block(g,'black',s*.2,.012,.005,.339,.061,.005);
-    mark(g,s*.2,-.041,.0042,.312,.0012,0,material('edge'));
+    for (const sign of [-1,1]) {
+      // A raised fence under each bank of three keys helps a gloved
+      // operator locate a page by touch.
+      const u = s*.2+sign*.0825;
+      block(g,'slate',u,-.043,.007,.155,.012,.007);
+      mark(g,u,-.043,.0108,.11,.002,0,material('edge'));
+    }
+    for (const side of [-1,1]) {
+      drum(g,'edge',s*.2+side*.174,-.043,.005,.0045,.003,6);
+      mark(g,s*.2+side*.174,-.043,.0067,.005,.0013,-.65,material('black'));
+    }
     for (let i=0;i<6;i++) {
       const x = s*(.062+.055*i), page = s>0 ? 7+i : 6-i;
       loft(g,'slate',[
@@ -127,7 +167,8 @@ function makeRail() {
       numeral(g,Math.floor(page/10),x-.005,.009,.0162);
       numeral(g,page%10,x+.005,.009,.0162);
       block(g,'black',x,.055,.004,.028,.008,.002);
-      mark(g,x,.055,.0052,.018,.003,0,material(i===1 ? 'ion' : 'plate'));
+      mark(g,x,.055,.0052,.021,.004,0,material(i===1 ? 'ion' : 'plate'));
+      if (i===1) mark(g,x,-.012,.008,.027,.003,0,material('oxide'));
     }
 
     const x = s*.578;
@@ -170,4 +211,8 @@ export function controlPad(g,x,y,z,tilt,side) {
 
 export function selectorRail(g,y,z,tilt) {
   install(g,'rail',makeRail,0,y,z,tilt);
+}
+
+export function flightRail(g) {
+  install(g,'flight',makeRail,0,1.31,1.082,1.24);
 }

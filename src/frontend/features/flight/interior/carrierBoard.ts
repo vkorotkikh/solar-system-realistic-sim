@@ -1,4 +1,5 @@
 import { instruments, headingDegrees } from '../../../../../backend/shipyard/Martian/assault-carrier/goliath/instruments';
+import { operatorBindings } from '../../../../../backend/shipyard/Martian/assault-carrier/goliath/operator.mjs';
 import { GOLIATH, MIN_DECK_LOAD } from './suitPhysics';
 import { carrierYard } from '../fleetPicker';
 import type { openInterior } from './board';
@@ -112,16 +113,18 @@ export function openCarrierInterior(
     byId('keys').hidden = view !== 'walk' || seated;
     Array.from(stations.children).forEach((b,i) => b.setAttribute('aria-pressed',String(!seated && i === station)));
   }
-  button('strap').onclick = () => {
+  button('strap').onclick = () => takeSeat(seat.selectedIndex);
+  function takeSeat(index:number) {
     if (scene.seated) return setStation(station);
-    scene.strapIn(seat.selectedIndex);
+    seat.selectedIndex = index;
+    scene.strapIn(index);
     if (scene.seated && deck === commandDeck) {
       const exit = bridgeSeats[seat.selectedIndex].station;
       station = Math.max(0,walkStations[deck.id]?.findIndex(stop => stop.name === exit) ?? 0);
     }
     syncSeat();
     update();
-  };
+  }
   function setStation(index:number) {
     station = index;
     scene.show(deck,view,true,station);
@@ -216,7 +219,9 @@ export function openCarrierInterior(
 
     // Only the gauges need refreshing during ordinary movement.
     const underLoad = localZ <= -MIN_DECK_LOAD;
+    const nearby = scene.availableSeat;
     const controls = [view,deck.id,rack,worn,crew?.boots,crew?.grounded,underLoad,paused,
+      nearby,scene.locked,scene.crouched,
       scene.visor,scene.blocked,scene.seated,touch.matches].join('/');
     if (controls === lastControls) return;
     lastControls = controls;
@@ -230,6 +235,9 @@ export function openCarrierInterior(
     button('strap').disabled = worn;
     button('strap').title = worn ? 'Doff Goliath before taking a seat' : '';
     if (!crew) return;
+    button('crouch').setAttribute('aria-pressed',String(scene.crouched));
+    if (nearby >= 0 || scene.seated) button('strap').setAttribute('aria-keyshortcuts','F');
+    else button('strap').removeAttribute('aria-keyshortcuts');
     boots.setAttribute('aria-pressed',String(crew.boots));
     set('boot-state',crew.boots ? 'On' : 'Off');
     if (!suitPanel.hidden) {
@@ -242,23 +250,27 @@ export function openCarrierInterior(
         set('suit-status',mode + ' · ' + (suit.boots ? 'Mag boots' : 'Boots off'));
         set('suit-help',touch.matches
           ? 'Drag to look. Tap Jump on deck. Hold Up to boost or Down to descend. Counter drift with opposite thrust.'
-          : 'WASD to move · J to jump from deck · Space to boost · C to descend. Counter drift with opposite thrust. B boots · V visor · E doff');
+          : 'J to jump from deck · Space to boost · C to descend. Counter drift with opposite thrust. B boots · V visor · F doff');
       } else {
-        set('suit-help',rack ? rack + (touch.matches ? ' ready to equip.' : ' ready · Press E to equip.')
+        set('suit-help',rack ? rack + (touch.matches ? ' ready to equip.' : ' ready · Press F to equip.')
           : 'Return to the Goliath station or walk to a rack to equip.');
       }
     }
-    if (scene.seated) set('hint','Harness locked   ·   Drag to look   ·   Release to walk');
-    else if (worn) set('hint','WASD move   ·   Drag to ' + (scene.visor || scene.blocked ? 'look' : 'orbit') + '   ·   J jump   ·   Space boost   ·   C descend');
+    const look = scene.locked ? 'Esc release mouse' : 'Mouse look';
+    const move = 'WASD move   ·   ' + look + '   ·   Q/E lean   ·   X ' + (scene.crouched ? 'stand' : 'crouch');
+    if (scene.seated) set('hint','Harness locked   ·   Drag to look   ·   F release');
+    else if (worn) set('hint',move + '   ·   F doff');
     else {
       const up = touch.matches ? 'Up' : 'Space';
       const down = touch.matches ? 'Down' : 'C';
       const engage = touch.matches ? 'Tap Mag boots' : 'Press B';
-      const move = touch.matches ? '' : (rack ? 'E equip Goliath   ·   ' : '') + 'WASD move   ·   Drag to look   ·   ';
+      const seatName = deck === commandDeck ? bridgeSeats[nearby]?.name : watchNames[nearby];
+      const action = rack ? 'F equip Goliath' : nearby >= 0 ? 'F sit · ' + seatName : '';
+      const walk = touch.matches ? '' : (action ? action + '   ·   ' : '') + move + '   ·   ';
       if (paused) set('hint',crew.grounded ? 'Resume to move'
         : (crew.boots || underLoad ? '' : engage + ', then ') + 'Resume to return to deck');
-      else if (underLoad) set('hint',move + up + ' to jump');
-      else if (crew.grounded) set('hint',move + 'Hold ' + up + ' to lift off   ·   ' + down + ' to descend');
+      else if (underLoad) set('hint',walk + up + ' to jump');
+      else if (crew.grounded) set('hint',walk + 'Hold ' + up + ' to lift off   ·   ' + down + ' to descend');
       else if (crew.boots) set('hint','Release ' + up + ' to return to deck   ·   Hold ' + down + ' to descend');
       else set('hint','Hold ' + down + ' to pull down   ·   ' + engage + ' to reattach');
     }
@@ -304,7 +316,7 @@ export function openCarrierInterior(
       const detail = scene.seated ? (deck === commandDeck ? bridgeSeats[seat.selectedIndex].name : watchNames[seat.selectedIndex])
         : !crew.suit && !crew.grounded ? crew.footroom.toFixed(2) + ' m clear' : speed;
       set('subtitle',(paused ? 'Paused   ·   ' : '') + contact + '   ·   ' + detail);
-      set('contact',contact + '  ·  ' + speed + '  ·  Eye ' + crew.position.z.toFixed(2) + ' m');
+      set('contact',contact + '  ·  ' + speed + '  ·  Eye ' + scene.eyeHeight.toFixed(2) + ' m');
     } else set('subtitle',vehicle.crew.complement + ' crew   ·   ' + vehicle.marines + ' marines');
   }
 
@@ -319,7 +331,10 @@ export function openCarrierInterior(
     options.burn(flight.demand || flight.pilot?.active ? 0 : .38);
     canvas.focus({preventScroll:true});
   };
-  for (const [id,code] of [['equip','KeyE'],['boots','KeyB'],['camera','KeyV'],['jump','KeyJ']]) {
+  for (const [id,code] of [
+    ['equip',operatorBindings.interact],['crouch',operatorBindings.crouch],['boots',operatorBindings.boots],
+    ['camera',operatorBindings.view],['jump',operatorBindings.jump],
+  ]) {
     const control = button(id);
     const activateControl = () => {
       scene.suitControl(code);
@@ -328,7 +343,7 @@ export function openCarrierInterior(
     };
     // A second finger can jump or toggle boots while the first holds a
     // movement key. It won't always generate a click.
-    if (control === jump || control === boots) {
+    if (control === jump || control === boots || id === 'crouch') {
       control.onpointerdown = e => {
         if (e.button !== 0 || control.disabled) return;
         e.preventDefault();
@@ -345,17 +360,20 @@ export function openCarrierInterior(
   for (const b of views) b.onclick = () => activate(Number(selector.value), b.dataset.view as CarrierView);
   dlg.querySelectorAll<HTMLButtonElement>('[data-code]').forEach(b => {
     b.onpointerdown = e => {
+      if (e.button !== 0) return;
       e.preventDefault();
+      canvas.focus({preventScroll:true});
       b.setPointerCapture(e.pointerId);
-      scene.press(b.dataset.code!,true);
+      scene.press(b.dataset.code!,true,e.pointerId);
     };
-    b.onlostpointercapture = () => scene.press(b.dataset.code!,false);
+    const release = (e:PointerEvent) => scene.press(b.dataset.code!,false,e.pointerId);
+    b.onpointerup = b.onpointercancel = b.onlostpointercapture = release;
   });
 
   document.body.append(dlg);
   try {
     dlg.showModal();
-    scene = carrierScene(canvas,flight,activate);
+    scene = carrierScene(canvas,flight,activate,takeSeat);
     activate(carrierDecks.indexOf(deck) + 1,view,initialStation);
   } catch (err) {
     scene!?.dispose();

@@ -134,6 +134,12 @@ function monitor(g) {
         .rotateX(main.tilt).translateZ(.041).rotateX(-Math.PI/2);
     grip('edge',.014,.306);
     grip('black',.0175,.225);
+    // A flared collar arrests a sliding glove before it hits the bracket.
+    for (const end of sides) {
+      grip('slate',.023,.013).translateZ(end*.112);
+      grip('oxide',.021,.005).translateZ(end*.121);
+      grip('steel',.0185,.003).translateZ(end*.098);
+    }
   }
 }
 
@@ -146,7 +152,17 @@ function terminal() {
     [.89,0,1.194,.458,.13,.061],[1.155,0,1.202,.537,.144,.047],
     [1.695,0,1.272,.527,.078,.035],
   ]);
+  // Recessed driver access below the tray, with two captive latches.
+  // The front edge stays aft of the operator's footrests.
+  block(g,'black',0,1.064,.674,.764,.065,.306);
+  block(g,'steel',0,1.031,.674,.749,.014,.29);
   for (const s of sides) {
+    block(g,'black',s*.327,1.022,.674,.052,.013,.118);
+    block(g,'edge',s*.327,1.016,.674,.014,.012,.085);
+    block(g,'oxide',s*.327,1.009,.693,.014,.003,.012);
+    for (let i=0;i<7;i++) {
+      block(g,'black',s*.143,1.022,.604+i*.023,.238,.008,.01);
+    }
     const x = s*.66;
     loft(g,'steel',[
       [.022,x,1.079,.104,.252,.04],[.097,x,1.079,.095,.24,.034],
@@ -166,8 +182,16 @@ function terminal() {
     [-.022,0,0,.779,.175,.029],[-.016,0,0,.773,.169,.026],
   ]).rotateX(touch.tilt).position.set(0,touch.y,touch.z);
   face('steel',0,-.165,-.032,1.499,.024,.045);
+  // Two removable palm rests follow the edge of the central touch glass.
+  // Leave the locating stripe visible between them.
+  face('oxide',0,-.165,-.008,.037,.016,.004);
   for (const s of sides) {
     const x = s*.582;
+    loft(g,'black',[
+      [-.022,s*.212,-.165,.173,.022,.009],
+      [-.006,s*.212,-.165,.173,.022,.009],
+      [.004,s*.212,-.165,.16,.016,.008],
+    ]).rotateX(touch.tilt).position.set(0,touch.y,touch.z);
     controlPad(g,x,touch.y,touch.z,touch.tilt,s);
     face('edge',s*.756,0,-.012,.006,.269,.012);
     // Soft front rolls give each wrist a contact point below the keys.

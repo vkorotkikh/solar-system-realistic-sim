@@ -11,7 +11,8 @@ const pocket = new Vector3(), inverse = new Quaternion(), orientation = new Quat
 
 // The magazine origin is the centre of the support palm. Compute the
 // entire path from the drill clock, including after switching weapons.
-export function animateReload(rifle,reload=0,rifleSlot=0) {
+export function animateReload(rifle,reload=0,rifleSlot=0,kick=0) {
+  if (!Number.isFinite(reload)) reload = 0;
   const {release,swap,insert,seat,chamber} = rifleReload;
   const ease = (a,b) => MathUtils.smoothstep(reload,a,b);
   const magazine = rifle.getObjectByName('Rifle magazine');
@@ -37,7 +38,11 @@ export function animateReload(rifle,reload=0,rifleSlot=0) {
   spent.quaternion.copy(magazine.quaternion);
   spent.visible = reload>=release && reload<swap;
   magazine.visible = reload<release || reload>=insert;
-  slide.position.y = .065*(ease(seat,(seat+chamber)/2)-ease((seat+chamber)/2,chamber));
+  // At ten shots a second the bolt must return before the next round.
+  // Reuse the range's decaying shot impulse, including paused frames.
+  const fire = Number.isFinite(kick) ? MathUtils.smoothstep(kick,.24,.78) : 0;
+  const pull = ease(seat,(seat+chamber)/2)-ease((seat+chamber)/2,chamber);
+  slide.position.y = .065 * (reload>0 ? pull : fire);
 }
 
 export function makeRifle() {

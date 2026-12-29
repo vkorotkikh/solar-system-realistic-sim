@@ -1,11 +1,13 @@
 // Directorate forecourt, Z up. All scenery above the walking surface is
 // either inside a planter or on the city side of the security perimeter.
 import * as T from 'three';
+import { toeY as approach } from './earthPlan.mjs';
 
 const tau = 2*Math.PI;
 const half = Math.PI/2;
 const sides = [-1,1];
 const drains = [-10,-2.11,2.11,10];
+const padRadius = 12;
 
 function canvas(w,h=w) {
   const image = document.createElement('canvas');
@@ -62,7 +64,7 @@ function aggregate(random) {
 
 // Bake shallow pitting, exposed chips and the bevel of the saw cuts into
 // a two-metre repeat. Red drives relief and occlusion, green roughness.
-function stoneFinish(random) {
+function stoneFinish(random,depth) {
   const size = 512;
   const data = new Uint8ClampedArray(size*size*2);
   for (let y=0;y<size;y++) for (let x=0;x<size;x++) {
@@ -78,7 +80,7 @@ function stoneFinish(random) {
   const map = new T.DataTexture(new Uint8Array(data.buffer),size,size,T.RGFormat);
   map.wrapS = map.wrapT = T.RepeatWrapping;
   map.channel = 1;
-  map.repeat.set(20,11);
+  map.repeat.set(20,depth/2);
   map.generateMipmaps = true;
   map.minFilter = T.LinearMipmapLinearFilter;
   map.magFilter = T.LinearFilter;
@@ -91,13 +93,15 @@ function paving(ctx,plan,grain,random,wear,lane) {
   // Face all paint towards spawn. In this drawing X grows to the right
   // and Y towards the viewer, so only the plan's X coordinate is negated.
   const {width,height} = ctx.canvas;
-  const scale = height/22, halfWidth = lane ? 2 : 20;
+  const depth = lane ? approach : plan.bounds.maxY;
+  const scale = height/depth, halfWidth = lane ? 2 : 20;
   ctx.translate(width/2,0);
   ctx.scale(scale,scale);
   ctx.fillStyle = '#383b3a';
-  ctx.fillRect(-20,0,40,22);
-  for (let y=0;y<22;y++) for (let x=-halfWidth;x<halfWidth;x+=2) {
-    ctx.fillStyle = lane ? '#777875' : '#a6a59c';
+  ctx.fillRect(-20,0,40,depth);
+  for (let y=0;y<depth;y++) for (let x=-halfWidth;x<halfWidth;x+=2) {
+    const apron = y>=approach && y<approach+padRadius*2 && Math.abs(x+1)<padRadius;
+    ctx.fillStyle = lane ? '#777875' : apron ? '#626868' : '#a6a59c';
     ctx.fillRect(x+.012,y+.012,1.976,.976);
     ctx.fillStyle = 'rgba(19,24,25,'+random()*.11+')';
     ctx.fillRect(x+.012,y+.012,1.976,.976);
@@ -130,12 +134,15 @@ function paving(ctx,plan,grain,random,wear,lane) {
     stain.addColorStop(.5,'#30251d88');
     stain.addColorStop(1,'#30251d00');
     ctx.fillStyle = stain;
-    ctx.fillRect(x-.43,0,.86,22);
+    ctx.fillRect(x-.43,0,.86,approach);
     ctx.fillStyle = '#313331';
-    ctx.fillRect(x-.116,0,.232,22);
+    ctx.fillRect(x-.116,0,.232,approach);
   }
   if (lane) markings(ctx,wear);
-  else utilityCovers(ctx);
+  else {
+    utilityCovers(ctx);
+    landingPad(ctx,wear);
+  }
   ctx.resetTransform();
   ctx.globalCompositeOperation = 'overlay';
   ctx.globalAlpha = lane ? .68 : .37;
@@ -148,7 +155,7 @@ function paving(ctx,plan,grain,random,wear,lane) {
   ctx.translate(width/2,0);
   ctx.scale(scale,scale);
   for (const {x,y,hx,hy,kind} of plan.panels) {
-    if (y<0 || kind==='gate' || Math.abs(x)-hx>halfWidth+.5) continue;
+    if (y<0 || y-hy>depth || kind==='gate' || kind==='skiff' || Math.abs(x)-hx>halfWidth+.5) continue;
     ctx.fillStyle = '#1b17150e';
     for (let i=1;i<11;i++) {
       const r = .0045*i*i;
@@ -166,6 +173,78 @@ function paving(ctx,plan,grain,random,wear,lane) {
       ctx.fill();
     }
   }
+}
+
+// Cast-in tie downs and markings are flush with the concrete. Paint the
+// entire apron into the ground map so landing gear and bullet marks sit
+// directly on the same surface as the walking and collision plane.
+function landingPad(ctx,wear) {
+  ctx.save();
+  ctx.translate(0,approach+padRadius);
+  const yellow = '#e9b556', white = '#e6e3cf';
+  ctx.strokeStyle = yellow;
+  ctx.lineWidth = .15;
+  ctx.strokeRect(-11.68,-11.68,23.36,23.36);
+  ctx.strokeStyle = white;
+  ctx.lineWidth = .26;
+  ctx.beginPath();
+  ctx.arc(0,0,9.68,0,tau);
+  ctx.stroke();
+  for (let i=0;i<4;i++) {
+    ctx.rotate(half);
+    ctx.fillStyle = yellow;
+    ctx.fillRect(-.115,7.55,.23,3.78);
+    ctx.fillStyle = white;
+    for (let j=1;j<7;j++) {
+      const h = j%3 ? .4 : .85;
+      for (const side of sides) ctx.fillRect(side*j*.5-.035,11.32-h,.07,h);
+    }
+    // Diagonal hazard stripes and bolted sockets along each edge.
+    ctx.save();
+    ctx.transform(1,0,.58,1,-6,0);
+    for (let j=0;j<12;j++) ctx.fillRect(5+j*.45,10.72,.21,.58);
+    ctx.restore();
+    for (const x of [-8,-4,0,4,8]) {
+      for (const [r,c] of [[.21,'#252b30'],[.18,'#a0a09a'],[.13,'#282e30']]) {
+        ctx.fillStyle = c;
+        ctx.beginPath();
+        ctx.arc(x,10,r,0,tau);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#767f83';
+      ctx.fillRect(x-.135,9.96,.27,.098);
+      ctx.fillStyle = '#d3cdbc';
+      ctx.fillRect(x-.125,9.96,.25,.028);
+    }
+  }
+  ctx.textAlign = 'center';
+  for (const side of sides) {
+    ctx.fillStyle = '#243e55';
+    ctx.fillRect(side*8.44-2.43,-9.88,4.86,1.98);
+    ctx.fillStyle = white;
+    ctx.font = '900 1.63px sans-serif';
+    ctx.fillText(side<0 ? 'UNN' : 'LZ 01',side*8.44,-8.32,4.36);
+    ctx.fillStyle = yellow;
+    ctx.fillRect(side*8.44-2.43,-9.88,4.86,.08);
+    ctx.fillStyle = '#444843';
+    ctx.font = 'bold .49px sans-serif';
+    ctx.fillText('KEEP CLEAR',side*5.48,-12.46,3.36);
+  }
+  // Streaks from repeated hot landings, with soft occlusion under the
+  // fuselage. Keep the moving ramp free of an imprinted shadow.
+  for (let i=0;i<2500;i++) {
+    const u = wear()*23.6-11.8, v = wear()*23.6-11.8;
+    ctx.fillStyle = i%4 ? '#3a40405e' : '#b7a88842';
+    ctx.fillRect(u,v,.019+wear()*.064,.037+wear()**6*.5);
+  }
+  ctx.scale(.81,1);
+  const stain = ctx.createRadialGradient(0,0,1,0,0,11.5);
+  stain.addColorStop(0,'#100f0dbd');
+  stain.addColorStop(.67,'#231d174f');
+  stain.addColorStop(1,'#211d1500');
+  ctx.fillStyle = stain;
+  ctx.fillRect(-12,-12,24,24);
+  ctx.restore();
 }
 
 function utilityCovers(ctx) {
@@ -193,8 +272,8 @@ function utilityCovers(ctx) {
 function markings(ctx,wear) {
   for (const side of sides) {
     ctx.fillStyle = '#d8b05d';
-    ctx.fillRect(side*1.77-.05,0,.1,22);
-    for (let j=0;j<22;j+=.5) ctx.fillRect(side*1.9-.024,j,.048,.24);
+    ctx.fillRect(side*1.77-.05,0,.1,approach);
+    for (let j=0;j<approach;j+=.5) ctx.fillRect(side*1.9-.024,j,.048,.24);
   }
   ctx.fillStyle = '#e4dec9';
   ctx.fillRect(-1.72,4.53,3.44,.13);
@@ -212,11 +291,11 @@ function markings(ctx,wear) {
   for (let i=0;i<2000;i++) {
     const u = i%2 ? (wear()<.5 ? -1 : 1)*(1.7+wear()*.14) : wear()*3.4-1.7;
     ctx.fillStyle = i%3 ? '#4846406b' : '#716e65bf';
-    ctx.fillRect(u,wear()*22,.013+wear()*.05,.01+wear()**5*.13);
+    ctx.fillRect(u,wear()*approach,.013+wear()*.05,.01+wear()**5*.13);
   }
   for (let i=0;i<56;i++) {
     ctx.save();
-    ctx.translate(wear()*3-1.5,wear()*22);
+    ctx.translate(wear()*3-1.5,wear()*approach);
     ctx.rotate(wear()*1.4-.7);
     ctx.fillStyle = '#2e281d18';
     for (let j=0;j<6;j++) ctx.fillRect(j*.018,wear()*.06,.016,.08+wear()*.26);
@@ -258,37 +337,47 @@ function grilles(parent,grain) {
   ctx.drawImage(grain,0,0);
   const map = texture(ctx), parts = [];
   map.wrapT = T.RepeatWrapping;
-  map.repeat.y = 22;
-  for (const x of drains) parts.push([0xffffff,x,11,0,.22,22,1]);
+  map.repeat.y = approach;
+  for (const x of drains) parts.push([0xffffff,x,approach/2,0,.22,approach,1]);
   batch(parent,new T.PlaneGeometry(),new T.MeshStandardMaterial({
     map,bumpMap:map,bumpScale:.18,metalness:.42,roughness:.6,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
   }),parts,false,true);
 }
 
+// Reserve the higher texel density for the painted four-metre approach.
+// Both meshes use the same world-space coordinates for the stone grain.
+export function forecourtGeometry({maxY:depth},lane) {
+  const length = lane ? approach : depth;
+  const plane = lane ? new T.PlaneGeometry(4,length) : new T.PlaneGeometry(40,depth,3,2);
+  const {position,uv} = plane.attributes;
+  if (!lane) {
+    // Place the middle column between the drains. Only the first row
+    // needs a gap for the high-detail lane. The pad spans all three.
+    for (const i of [1,2,5,6,9,10]) position.setX(i,i%2 ? -2 : 2);
+    for (let i=4;i<8;i++) position.setY(i,depth/2-approach);
+    const indices = plane.index.array;
+    plane.setIndex([...indices.slice(0,6),...indices.slice(12)]);
+  }
+  plane.rotateZ(Math.PI).translate(0,length/2,0);
+  const detail = uv.clone();
+  for (let i=0;i<uv.count;i++) detail.setXY(i,.5-position.getX(i)/40,1-position.getY(i)/depth);
+  if (!lane) plane.setAttribute('uv',detail);
+  plane.setAttribute('uv1',detail);
+  return plane;
+}
+
 function forecourt(parent,plan,random,grain,wear) {
-  const stone = stoneFinish(wear);
-  // Reserve the higher texel density for the painted four-metre approach.
-  // Both meshes use the same world-space coordinates for the stone grain.
+  const depth = plan.bounds.maxY;
+  const stone = stoneFinish(wear,depth);
   for (const lane of [false,true]) {
-    const ctx = lane ? canvas(512,2816) : canvas(1600,880);
+    const ctx = lane ? canvas(512,approach*128) : canvas(1600,depth*40);
     paving(ctx,plan,grain,lane ? wear : random,wear,lane);
-    const plane = lane ? new T.PlaneGeometry(4,22) : new T.PlaneGeometry(40,22,3,1);
-    const {position,uv} = plane.attributes;
-    if (!lane) {
-      // Shift the two inner columns to the drains and omit the centre quad.
-      for (const i of [1,2,5,6]) position.setX(i,i%2 ? -2 : 2);
-      plane.setIndex([0,4,1,4,5,1,2,6,3,6,7,3]);
-    }
-    const detail = uv.clone();
-    for (let i=0;i<uv.count;i++) detail.setX(i,.5+position.getX(i)/40);
-    if (!lane) plane.setAttribute('uv',detail);
-    plane.setAttribute('uv1',detail);
+    const plane = forecourtGeometry(plan.bounds,lane);
     const ground = new T.Mesh(plane,new T.MeshStandardMaterial({
       map:texture(ctx),roughnessMap:stone,aoMap:stone,bumpMap:stone,bumpScale:1.36,
     }));
-    ground.rotation.z = Math.PI;
-    ground.position.y = 11;
+    ground.name = lane ? 'Directorate approach' : 'Forecourt and landing pad';
     ground.receiveShadow = true;
     parent.add(ground);
   }
@@ -384,7 +473,7 @@ function trees(parent,plan,random,grain,wear) {
     branch(x,y,fork,0,0,3.34*scale,.133);
     const angle = random()*tau;
     // Across the boulevard only the silhouette of each tree is visible.
-    for (let i=0;i<15;i+=z ? 1 : 2) {
+    for (let i=0;i<15;i+=z ? 1 : 3) {
       const a = angle+i*2.399, base = fork+scale*i*.165;
       const r = scale*(1.23+random()*.82)*(1.15-i/27);
       const dx = -r*Math.sin(a), dy = r*Math.cos(a), dz = scale*(.9+random());
@@ -410,10 +499,11 @@ function trees(parent,plan,random,grain,wear) {
     }
   }
   mulch(parent,beds,grain,wear);
-  // Smaller boulevard trees opposite the mission area.
+  // The avenue faces the outer edge of the pad. Keep all the street
+  // furniture beyond the security railing as the playable area expands.
   for (const side of sides) {
-    for (const y of [-5,10,24]) canopy(side*35,y,0,.86);
-    for (const x of [10,24]) canopy(x*side,37,0,.94);
+    for (let y=-4;y<=plan.bounds.maxY;y+=13) canopy(side*35,y,0,.86);
+    for (const x of [10,24]) canopy(x*side,plan.bounds.maxY+15,0,.94);
   }
   const trunk = canvas(256,512);
   trunk.drawImage(grain,0,0,256,512);
@@ -421,7 +511,7 @@ function trees(parent,plan,random,grain,wear) {
     trunk.fillStyle = i%4 ? '#2a252431' : '#fbf6da5c';
     trunk.fillRect(random()*256,random()*512,random()*4,random()*37);
   }
-  batch(parent,new T.CylinderGeometry(.52,1,1,7,1,true),
+  batch(parent,new T.CylinderGeometry(.52,1,1,6,1,true),
     new T.MeshLambertMaterial({map:texture(trunk)}),branches);
   // A central fold keeps the silhouette irregular at grazing angles.
   const frond = new T.PlaneGeometry(1,1,2,1);
@@ -459,13 +549,26 @@ function curbFinish(grain,wear) {
   ctx.strokeRect(4,4,504,184);
   ctx.globalCompositeOperation = 'overlay';
   ctx.drawImage(grain,0,0);
+  ctx.globalCompositeOperation = 'source-over';
+  // Bake the recessed fasteners into the weathered panel. The same
+  // socket recurs hundreds of times along this part of the perimeter.
+  for (const x of [45,467]) {
+    for (const [radius,offset,color] of [[9,1,'#ded9c8'],[9,-1,'#393a39'],[6,0,'#97948f']]) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(x,48+offset,radius,0,tau);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#4b453a';
+    ctx.fillRect(x-5,47,10,2);
+  }
   const map = texture(ctx);
   return new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:.34,roughness:.9});
 }
 
 // Repeat the street section on the three open sides of the compound.
 // Local U runs along the kerb, V points away from the playable area.
-function boulevard(parent,grain,wear) {
+function boulevard(parent,{maxX,minY,maxY},grain,wear) {
   const parts = [], wheels = [], base = [];
   const curb = 0xbab7ac, steel = 0x434d50, dark = 0x242a30;
   const paint = 0xf2edda, amber = 0xf2ac42, blue = 0x23558d;
@@ -480,36 +583,32 @@ function boulevard(parent,grain,wear) {
   parent.add(asphalt);
   for (const side of [0,-1,1]) {
     const box = (color,u,v,z,w,d,h)=>parts.push(side ?
-      [color,side*(20+v),u,z,d,w,h] : [color,u,22+v,z,w,d,h]);
-    const length = side ? 22 : 40;
-    const center = side ? 11 : 0;
-    box(curb,center,1,-.075,length,2,.14);
-    box(curb,center,16,-.075,length+12,6,.14);
-    box(steel,center,2,-.09,length,.08,.09);
-    box(steel,center,13,-.09,length+12,.08,.09);
+      [color,side*(maxX+v),u,z,d,w,h] : [color,u,maxY+v,z,w,d,h]);
+    const length = side ? maxY : 2*maxX;
+    const center = side ? maxY/2 : 0;
+    const road = side ? maxY-minY : length, mid = side ? (maxY+minY)/2 : 0;
+    box(curb,mid,1,-.075,road,2,.14);
+    box(curb,mid,16,-.075,road+12,6,.14);
+    box(steel,mid,2,-.09,road,.08,.09);
+    box(steel,mid,13,-.09,road+12,.08,.09);
     box(steel,center,.2,.78,length,.21,.13);
     box(steel,center,.19,1.41,length,.13,.082);
     box(curb,center,.19,1.464,length,.11,.024);
     for (let u=center-length/2+1;u<center+length/2;u+=2) {
       const shade = wear()<.5 ? 0xc7c3b8 : 0xd1cdc2;
-      base.push([shade,side ? side*20.2 : u,side ? u : 22.2,.36,1.986,.38,.73,0,0,-side*half]);
+      base.push([shade,side ? side*(maxX+.2) : u,side ? u : maxY+.2,.36,1.986,.38,.73,0,0,-side*half]);
       box(steel,u,.2,1.1,.13,.19,.64);
       box(dark,u,.08,1.13,.132,.065,.28);
       box(amber,u,.045,1.13,.095,.02,.21);
-      box(paint,u,.034,1.17,.09,.006,.014);
-      for (const offset of sides) {
-        box(steel,u+offset*.82,.01,.54,.058,.025,.058);
-        box(0xa39a85,u+offset*.82,-.005,.54,.034,.008,.034);
-      }
     }
-    for (let u=center-length/2;u<center+length/2;u+=.24) box(steel,u,.2,1.1,.023,.04,.56);
+    for (let u=center-length/2;u<center+length/2;u+=.33) box(steel,u,.2,1.1,.03,.04,.56);
 
     // Priority lane, crossing, traffic signals and suspended street luminaires.
-    for (const v of [2.32,12.68]) box(paint,center,v,-.14,length,.1,.02);
-    for (let u=center-length/2;u<center+length/2;u+=4) box(amber,u,7.5,-.14,2,.135,.02);
+    for (const v of [2.32,12.68]) box(paint,mid,v,-.14,road,.1,.02);
+    for (let u=mid-road/2;u<mid+road/2;u+=4) box(amber,u,7.5,-.14,2,.135,.02);
     for (const sign of sides) for (let i=0;i<7;i++) {
-      const offset = sign*(length*.5+17+i*4);
-      box(amber,center+offset,7.5,-.14,2,.135,.02);
+      const offset = sign*(road*.5+17+i*4);
+      box(amber,mid+offset,7.5,-.14,2,.135,.02);
     }
     for (let i=0;i<11;i++) box(paint,center,2.8+i*.94,-.135,3.4,.46,.023);
     for (const sign of sides) {
@@ -528,8 +627,22 @@ function boulevard(parent,grain,wear) {
       for (let j=0;j<4;j++) box(paint,signal+(.2+j*.05)*sign,v-.14,2.64,.05,.025,.24-j*.05);
     }
 
+    // Cantilevered stops face traffic on the far side of the avenue.
+    const stop = side ? 15.5 : -16.5;
+    box(dark,stop,15.5,2.98,6.16,3.42,.19);
+    box(blue,stop,13.75,2.97,6.26,.18,.33);
+    box(paint,stop,14.16,2.85,5.92,.22,.07);
+    box(0x253e4d,stop,16.81,1.49,5.82,.12,2.68);
+    box(0x9a755c,stop,16.18,.49,4.73,.49,.12);
+    for (const sign of sides) {
+      box(steel,stop+sign*2.89,16.8,1.46,.17,.31,2.93);
+      box(steel,stop+sign*1.94,16.19,.25,.16,.32,.5);
+      box(0x72909a,stop+sign*2.14,16.71,1.72,.79,.11,1.35);
+      for (let i=0;i<4;i++) box(paint,stop+sign*2.14,16.64,2.19-i*.22,.62,.04,.057);
+    }
+
     // Electric transit coach at the rear crossing, service vans at the curbs.
-    const u = side ? 1 : -10, v = side===1 ? 4.2 : 10.72;
+    const u = side ? center+side*12 : -10, v = side===1 ? 4.2 : 10.72;
     const w = side ? 5.4 : 12.6, h = side ? 2.12 : 3.24;
     const shell = side===1 ? 0x688199 : 0xe4e2d4;
     box(0x161d21,u,v,-.136,w,2.6,.018);
@@ -552,10 +665,10 @@ function boulevard(parent,grain,wear) {
       for (let i=0;i<(side ? 2 : 6);i++)
         box(steel,u-w*.5+1.86+i*1.75,v+s*1.22,h/2+.6,.115,.05,h-1.4);
       const axle = u+s*w*.33;
-      wheels.push(side ? [dark,side*(20+v),axle,.325,.47,2.57,.47,0,0,half] :
-        [dark,axle,22+v,.325,.47,2.57,.47]);
-      wheels.push(side ? [curb,side*(20+v),axle,.325,.19,2.59,.19,0,0,half] :
-        [curb,axle,22+v,.325,.19,2.59,.19]);
+      wheels.push(side ? [dark,side*(maxX+v),axle,.325,.47,2.57,.47,0,0,half] :
+        [dark,axle,maxY+v,.325,.47,2.57,.47]);
+      wheels.push(side ? [curb,side*(maxX+v),axle,.325,.19,2.59,.19,0,0,half] :
+        [curb,axle,maxY+v,.325,.19,2.59,.19]);
       if (!side) {
         box(dark,u+2,v+1.26*s,1.67,1.73,.05,2.63);
         for (const a of sides) box(0x263d4e,u+2+a*.42,v+1.29*s,1.86,.72,.04,2.21);
@@ -564,7 +677,7 @@ function boulevard(parent,grain,wear) {
   }
   batch(parent,new T.BoxGeometry().rotateX(half),curbFinish(grain,wear),base);
   batch(parent,new T.BoxGeometry(),new T.MeshLambertMaterial(),parts);
-  batch(parent,new T.CylinderGeometry(1,1,1,12),new T.MeshLambertMaterial(),wheels);
+  batch(parent,new T.CylinderGeometry(1,1,1,12),new T.MeshLambertMaterial(),wheels,false,true);
 }
 
 function offices(random) {
@@ -572,14 +685,33 @@ function offices(random) {
   ctx.fillStyle = '#2f4048';
   ctx.fillRect(0,0,512,768);
   for (let y=0;y<768;y+=64) {
+    const lit = random()<.16;
     for (let x=0;x<512;x+=32) {
       const glass = ctx.createLinearGradient(x,y,x+8,y+48);
-      glass.addColorStop(0,'#455865');
-      glass.addColorStop(1,random()<.065 ? '#f9deb1' : '#a2bbca');
+      const warm = (lit && random()<.64) || random()<.04;
+      glass.addColorStop(0,'#233340');
+      glass.addColorStop(.27,warm ? '#918572' : '#465e73');
+      glass.addColorStop(1,warm ? '#f9deb1' : '#95afc3');
       ctx.fillStyle = glass;
       ctx.fillRect(x+1,y+5,30,45);
-      ctx.fillStyle = random()<.42 ? '#d4d9cf59' : '#15243662';
-      ctx.fillRect(x+1,y+5,30,random()*45);
+      // Some bays have blinds drawn, others reflect the building across
+      // the street past a pair of recessed ceiling strips.
+      if (random()<.33) {
+        ctx.fillStyle = '#d4d9cf62';
+        const drop = 9+random()*36;
+        for (let j=5;j<drop;j+=3) ctx.fillRect(x+1,y+j,30,2);
+      } else {
+        ctx.fillStyle = warm ? '#fff1bc' : '#cfedff70';
+        ctx.fillRect(x+4,y+15,23,1.6);
+        ctx.fillRect(x+9,y+20,14,1.2);
+        ctx.fillStyle = '#142c4470';
+        ctx.fillRect(x+1,y+29,30,20);
+        ctx.fillRect(x+5,y+21,15,8);
+      }
+      ctx.fillStyle = '#c6d6d755';
+      ctx.fillRect(x+1,y+5,1.5,45);
+      ctx.fillStyle = '#1b2a38c4';
+      ctx.fillRect(x+1,y+40,30,1.4);
     }
     ctx.fillStyle = '#8395a1';
     ctx.fillRect(0,y+53,512,10);
@@ -591,12 +723,12 @@ function offices(random) {
   return map;
 }
 
-function skyline(parent,random) {
+function skyline(parent,random,{maxY}) {
   // Preserve the module and storey spacing across differently sized towers.
   const position = [], uv = [], colors = [], indices = [], trim = [];
   function tower(x,y,w,d,floors) {
     const h = floors*3.6;
-    const color = new T.Color().setHSL(.53+random()*.08,.2*random(),.52+random()*.35);
+    const color = new T.Color().setHSL(random()<.22 ? .085 : .53+random()*.08,.28*random(),.49+random()*.4);
     for (const side of sides) for (const front of [false,true]) {
       const i = position.length/3;
       const u = (front ? w : d)/28.8, v = floors/12;
@@ -636,13 +768,15 @@ function skyline(parent,random) {
     tower(50*side,-15,19,18,side===1 ? 14 : 7);
     tower(50*side,8,19,18,side===1 ? 4 : 3);
     tower(50*side,32,19,18,side===1 ? 10 : 16);
-    tower(side*21,51,24,17,side===1 ? 4 : 7);
+    tower(50*side,55,19,18,side===1 ? 6 : 8);
+    tower(side*21,maxY+29,24,17,side===1 ? 4 : 7);
   }
   for (const radius of [79,111]) for (let i=0;i<16;i++) {
-    if (radius===79 && i===2) continue;
     const a = i*tau/16+radius*.009;
     const r = radius+random()*7;
-    tower(r*Math.cos(a),r*Math.sin(a),15+random()*11,17+random()*8,13+Math.floor(random()*18));
+    const x = r*Math.cos(a), y = r*Math.sin(a);
+    if (Math.abs(x)<56 && y>maxY-6 && y<maxY+46) continue;
+    tower(x,y,15+random()*11,17+random()*8,13+Math.floor(random()*18));
   }
   // Lower office blocks close the horizon between the free-standing towers.
   for (const side of sides) {
@@ -669,6 +803,6 @@ export function city(parent,plan) {
   const grain = aggregate(random);
   forecourt(parent,plan,random,grain,wear);
   trees(parent,plan,random,grain,wear);
-  boulevard(parent,grain,wear);
-  skyline(parent,random);
+  boulevard(parent,plan.bounds,grain,wear);
+  skyline(parent,random,plan.bounds);
 }

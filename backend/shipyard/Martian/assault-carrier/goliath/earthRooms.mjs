@@ -163,9 +163,46 @@ function paving(ctx,panels) {
   for (let x=-18;x<20;x+=4) for (let y=-2;y> -48;y-=4) {
     pool(ctx,x,y,2.3,3.8,y> -16 ? '#fff5cf3c' : '#cfecff30');
   }
+  // The east clerestory sees the sun. Project the mullions and open
+  // louvers along the daylight direction onto the stone and carpet.
+  for (let y=-2;y>=-30;y-=4) {
+    ctx.save();
+    // The cross walls cut the last pool in each room.
+    ctx.beginPath();
+    ctx.rect(16,y>-16 ? -15.32 : -34.32,4,35);
+    ctx.clip();
+    pool(ctx,18.8,y-2.5,3.8,3,'#dfefff43');
+    ctx.translate(20,y);
+    ctx.transform(-23/32,-21/32,0,1,0,0);
+    for (const side of sides) for (let j=0;j<9;j++) {
+      const z=3.03+j*.19;
+      rect('#fff6db61',z+.024,side*.055,.142,side*1.81);
+      rect('#fff2cf29',z+.045,side*.073,.10,side*1.77);
+    }
+    ctx.restore();
+  }
+  // Fine road grit carried off the mat and faint scuffs left by swivel
+  // chairs behind occupied desks. These stay under the contact shadows.
+  for (let i=0;i<1500;i++) {
+    const x=(random()+random()-1)*2.8, y=-2.28-6*random()**2;
+    ctx.fillStyle='#2d28243b';
+    ctx.beginPath();
+    ctx.ellipse(x,y,.009+.018*random(),.013+random()**6*.09,random()-.5,0,2*Math.PI);
+    ctx.fill();
+  }
+  for (const {kind,x,y,hx} of panels) if (kind==='console' && y<0) {
+    for (const s of sides) for (let i=0;i<24;i++) {
+      const a=random()*Math.PI*2;
+      ctx.beginPath();
+      ctx.arc(x+s*hx*.52,y-1.22,.3+random()*.19,a,a+.15+random()*.66);
+      ctx.lineWidth=.015+random()*.023;
+      ctx.strokeStyle=i%5 ? '#0e16251f' : '#ffffff27';
+      ctx.stroke();
+    }
+  }
   pool(ctx,0,-47,7,4,'#68caff63');
   for (const {x,y,hx,hy,kind} of panels) {
-    if (y>0 || kind==='gate') continue;
+    if (y>0 || kind==='gate' || kind==='skiff') continue;
     for (let i=1;i<=16;i++) {
       const r = .006*i+.002*i*i;
       ctx.fillStyle = '#10161c13';
@@ -482,6 +519,81 @@ function watchList(ctx) {
   ctx.fillText('RESTRICTED',7,21);
 }
 
+// Shallow, wall-mounted dispatch files. A few pulled folders break up the
+// repeating slots. The back plate sits against the wall below the sill.
+function archives(body,lamps,oak,sign) {
+  for (const s of sides) for (const y of [-19.45,-31.55]) {
+    const x=s*19.972;
+    body.push([ink,x,y,1.32,.061,4.2,1.66]);
+    for (const d of sides) {
+      oak.push([0x895534,s*19.965,y+d*2.08,1.32,.1,.067,1.67]);
+      body.push([edge,s*19.955,y,1.32+d*.805,.105,4.12,.047]);
+    }
+    lamps.push([warm,s*19.911,y,2.09,.018,4.05,.021]);
+    for (let row=0;row<3;row++) {
+      const z=.54+.5*row;
+      body.push([frame,s*19.945,y,z,.11,4.12,.046]);
+      for (let i=0;i<14;i++) {
+        const t=y-1.91+i*.205;
+        const full=Math.sin(27*i+17*row+y*s);
+        if (full<-.65) continue;
+        const tint=[ivory,0x96754e,cobalt,0x8c9ca1][(i+row)%4];
+        const offset=s*(19.927+full*.014);
+        body.push([tint,offset,t,z+.215,.072,.19,.384],
+          [ink,offset-s*.04,t,z+.302,.009,.085,.038],
+          [0xd5ccaa,offset-s*.04,t,z+.111,.01,.135,.051]);
+      }
+    }
+    // Index cards pinned to the end panel.
+    body.push([edge,s*19.926,y+1.47,1.31,.068,1.1,1.42]);
+    for (const d of sides) sign('sheet',s*19.888,y+1.47,1.31+d*.33,.77,.53,s*Math.PI/2);
+  }
+}
+
+function counter(body,lamps,oak) {
+  for (const s of sides) {
+    // Recessed light strips and matching timber returns on reception.
+    for (let i=0;i<11;i++) {
+      oak.push([i%2 ? 0x90603d : 0xac784e,s*(2.23+.115*i),-8.274,.617,.08,.029,.981]);
+    }
+    lamps.push([warm,s*2.078,-8.27,.617,.024,.032,.963]);
+    body.push([brass,s*2.041,-8.268,.617,.032,.031,1.011]);
+    // Document readers at the two visitor positions, with a feed slot
+    // just above the counter and the status lamp visible from the gate.
+    const x=s*1.17;
+    body.push([frame,x,-8.49,1.283,.55,.307,.086],
+      [ink,x,-8.488,1.328,.472,.223,.008],
+      [edge,x,-8.482,1.333,.356,.185,.006],
+      [ink,x,-8.334,1.276,.312,.014,.029]);
+    lamps.push([0xffa348,x,-8.324,1.298,.296,.008,.008]);
+  }
+  body.push([brass,0,-8.274,1.13,7.14,.039,.035]);
+}
+
+// A low desktop radio alongside each pair of terminals. The other end
+// holds a stack of intake folders awaiting processing.
+function workstation(body,lamps,sign,x,y,hx,z) {
+  const s=Math.sin(2*x+y)>0?1:-1, u=x+s*(hx-.32);
+  body.push([ink,u,y,z+.035,.39,.34,.07],
+    [frame,u,y,z+.074,.366,.302,.014],
+    [ink,u+.042,y+.066,z+.086,.197,.089,.01],
+    [ink,u-.122,y,z+.106,.071,.328,.05]);
+  for (const d of sides) {
+    body.push([ink,u-.122,y+d*.121,z+.113,.102,.091,.074]);
+    lamps.push([d<0 ? ice : warm,u+.029+d*.036,y+.058,z+.092,.051,.048,.004]);
+  }
+  for (let i=0;i<4;i++) for (let j=0;j<3;j++) {
+    body.push([i===3 ? brass : edge,u-.013+.046*i,y-.106+j*.044,z+.088,.037,.031,.018]);
+  }
+  const n=1+Math.floor(1.5+1.45*Math.cos(x-y));
+  for (let i=0;i<n;i++) {
+    const a=.22*Math.cos(i+x), v=x-s*(hx-.30)+.013*i;
+    body.push([i%2 ? cobalt : 0x8b653d,v,y,z+.017+i*.034,.401,.31,.034,a],
+      [ivory,v,y,z+.032+i*.034,.377,.281,.008,a]);
+    if (i===n-1) sign('sheet',v,y,z+.038+i*.034,.37,.255,a,true);
+  }
+}
+
 function furnishings(parent,panels,body,lamps,oak) {
   const signs = new Map();
   function sign(key,x,y,z,w,h,rotation=0,flat=false) {
@@ -494,6 +606,8 @@ function furnishings(parent,panels,body,lamps,oak) {
     signs.get(key).push(plate.rotateZ(rotation).translate(x,y,z));
   }
 
+  counter(body,lamps,oak);
+  archives(body,lamps,oak,sign);
   // Oak fins, bronze reveal and backlit insignia across the lobby wall.
   body.push([ink,0,-15.319,2.75,14.92,.002,5.17],
     [brass,0,-15.318,3.05,9.1,.002,2.93],
@@ -531,8 +645,9 @@ function furnishings(parent,panels,body,lamps,oak) {
       sign('plot',x,y,z+.004,6.32,2.28,Math.PI,true);
       continue;
     }
+    workstation(body,lamps,sign,x,y,hx,z);
     for (const s of sides) {
-      const seat = x+s*hx*.52;
+      const seat = x+s*Math.min(hx*.52,hx-1.31);
       body.push([frame,seat,y+.12,z+.001,1.34,.54,.002]);
       sign('keyboard',seat,y-.33,z+.004,.73,.24,0,true);
       sign(s>0 ? 'roster' : 'plot',seat,y+.12,z+.004,1.22,.44,0,true);
@@ -546,6 +661,32 @@ function furnishings(parent,panels,body,lamps,oak) {
     sign('sheet',x+offset+.018,y+.02,z+.043,.295,.207,angle+.15,true);
   }
 
+  // All directional plates use one atlas. Keep a gutter so the edges
+  // of other labels cannot bleed into the sign at oblique angles.
+  const markers=[...signs.keys()].filter(key=>key.includes('/'));
+  if (markers.length) {
+    const h=136*markers.length;
+    const map=paint(640,h,ctx=>{
+      for (const key of markers) {
+        marker(ctx,...key.split('/'));
+        ctx.translate(0,136);
+      }
+    });
+    const faces=[];
+    markers.forEach((key,i)=>{
+      for (const plate of signs.get(key)) {
+        const uv=plate.attributes.uv;
+        for (let j=0;j<uv.count;j++) uv.setY(j,1-(136*i+1+(1-uv.getY(j))*128)/h);
+        faces.push(plate);
+      }
+      signs.delete(key);
+    });
+    const panel=new T.Mesh(mergeGeometries(faces),new T.MeshBasicMaterial({
+      map,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
+    }));
+    panel.name='Directorate • wayfinding';
+    parent.add(panel);
+  }
   // Share a single draw call for every copy of a particular display.
   for (const [key,plates] of signs) {
     let map;
@@ -554,7 +695,6 @@ function furnishings(parent,panels,body,lamps,oak) {
     else if (key==='roster') map = paint(960,336,dispatch);
     else if (key==='keyboard') map = paint(512,160,keyboard);
     else if (key==='sheet') map = paint(384,264,watchList);
-    else map = paint(640,130,ctx=>marker(ctx,...key.split('/')));
     const material = key==='sheet' ? new T.MeshLambertMaterial({map}) :
       new T.MeshBasicMaterial({
         map,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
@@ -569,6 +709,7 @@ export function earthRooms(parent,plan) {
   const body = [], lamps = [], oak = [];
   flooring(parent,plan.panels);
   canopy(parent,body,lamps);
+  const overhead=lamps.map(([,x,y])=>[x,y]);
   perimeter(body,lamps);
   furnishings(parent,plan.panels,body,lamps,oak);
   for (const [name,parts] of [['architecture',body],['oak',oak]]) {
@@ -580,4 +721,5 @@ export function earthRooms(parent,plan) {
   }
   instances(parent,'Directorate • fixtures',lamps,
     new T.MeshBasicMaterial({toneMapped:false}));
+  return overhead;
 }

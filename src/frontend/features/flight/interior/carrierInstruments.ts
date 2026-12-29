@@ -64,9 +64,9 @@ function chartCanvas() {
   return plot.getContext('2d')!;
 }
 
-function flightStations(pilot: Pen, nav: Pen, f: MarsFlight, plot: HTMLCanvasElement) {
+function flightStations(pilot: Pen, nav: Pen, f: MarsFlight, plot: HTMLCanvasElement, orbit: ReturnType<typeof orbitalPlot>) {
   station(pilot,f,'PILOT','ATTITUDE',ice,() => pilotGlass(pilot,f));
-  station(nav,f,'NAVIGATOR','ORBITAL NAVIGATION',amber,() => navigationGlass(nav,f,plot));
+  station(nav,f,'NAVIGATOR','ORBITAL NAVIGATION',amber,() => navigationGlass(nav,f,plot,orbit));
 }
 
 export function bridgeDisplays(flight: MarsFlight) {
@@ -87,7 +87,7 @@ export function bridgeDisplays(flight: MarsFlight) {
     const now = performance.now();
     if (now < next) return;
     next = now+400;
-    orbitalPlot(plot,flight,'command');
+    const marsOrbit = orbitalPlot(plot,flight,'command');
     commandTable(table,flight,plot.canvas);
     navigation(ops,flight,plot.canvas,'command');
     driveControl(drive,flight);
@@ -95,8 +95,8 @@ export function bridgeDisplays(flight: MarsFlight) {
     landing(bay,flight);
     driveStrip(strip,flight);
     // Command keeps Mars as its reference. A selected target has its own relative trail.
-    if (flight.pilot) orbitalPlot(plot,flight,'flight');
-    flightStations(helm,nav,flight,plot.canvas);
+    const orbit = flight.pilot ? orbitalPlot(plot,flight,'flight') : marsOrbit;
+    flightStations(helm,nav,flight,plot.canvas,orbit);
     upload();
   }
   return {screens,update,dispose};
@@ -117,8 +117,8 @@ export function flightDeckDisplays(positions: Vector3[], flight: MarsFlight) {
     const now = performance.now();
     if (now < next) return;
     next = now+300;
-    orbitalPlot(plot,flight,'flight');
-    flightStations(pilot,nav,flight,plot.canvas);
+    const orbit = orbitalPlot(plot,flight,'flight');
+    flightStations(pilot,nav,flight,plot.canvas,orbit);
     station(director,flight,'FLIGHT DIRECTOR','GUIDANCE',mint,() => directorGlass(director,flight));
     driveStrip(strip,flight);
     navigation(wall,flight,plot.canvas,'flight');

@@ -346,10 +346,13 @@ export function marines(g) {
   for (const z of layout.troopDecks) {
     for (const side of sides) for (const face of sides) {
       const fit = room(g,0,0,z,side,face);
-      const recon = z===Math.min(...layout.troopDecks) && side>0 && face>0;
+      const deployment = z === layout.troopDecks[0];
+      const recon = deployment && side>0 && face>0;
       for (let i=0; i<3; i++) marineRoom(g,side,face,z,4.445+i*4.66,recon);
       if (recon) armorBay(g);
-      else squadSpace(fit);
+      // The reserve cabins open onto the two D13 boarding lanes. Their
+      // work area is occupied by the kit lockers and suit checks instead.
+      else if (!deployment || face>0) squadSpace(fit);
       if (face>0) privacyScreen(fit);
       // Keep the ventral flank clear for the breaching pod lock.
       for (const y of face>0 ? [4.5,6.6] : [10.9,13])

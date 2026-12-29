@@ -15,7 +15,16 @@ export function makeMagazine() {
     [102,19,28,0,0,.35],[104,21,29.5,0,0,.35],
     [108,21,29.5,0,0,.35],[110,19,27,0,0,.42],
   ],16);
-  box(g,'rubber',0,0,111,24,42,5.6,2.5);
+  // Twin feed lips frame the dark follower. A recessed witness strip
+  // on the back remains visible over the glove through the draw.
+  box(g,'rubber',0,0,110,24,42,5.6,2.5);
+  for (const side of [-1,1]) {
+    box(g,'edge',10*side,0,111.4,3,36,4.8);
+    box(g,'plate',5*side,0,112.8,3,31,1);
+  }
+  box(g,'rubber',0,28.5,5,11,2,94);
+  box(g,'orange',0,29.6,42,6,1,12);
+  box(g,'edge',0,29.6,31,6,1,2);
 
   // Raked grip ribs sit proud of the two broad ceramic panels.
   for (const side of [-1,1]) {

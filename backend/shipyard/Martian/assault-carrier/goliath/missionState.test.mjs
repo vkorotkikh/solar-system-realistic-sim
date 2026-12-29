@@ -5,7 +5,7 @@ import { missionState, missionObstacles } from './missionState.mjs';
 import { breach } from './breach.mjs';
 
 for (const kind of ['earth','ship']) {
-  test(kind+' breach blocks passage and shots until the leaves clear, then requires crossing', () => {
+  test(kind+' breach blocks passage and shots until the entrance clears, then requires crossing', () => {
     const {plan,field,action,visit,breach:start,open} = missionState(kind);
     const obstacles = missionObstacles(plan);
     const {gate,exit} = plan;
@@ -13,8 +13,13 @@ for (const kind of ['earth','ship']) {
     const near = new Vector3(0,gate.y+1.5,1.6);
     const inside = new Vector3(0,gate.y-1.5,1.6);
     assert.equal(action({x:0,y:gate.y+6},false),null);
-    assert.equal(action(near,false),'breach');
-    start();
+    if (kind==='ship') {
+      assert.equal(gate.opening,true);
+      assert.equal(action(near,false),null);
+    } else {
+      assert.equal(action(near,false),'breach');
+      start();
+    }
     assert.equal(action(near,false),null);
     assert.equal(model.update(.1),false);
     assert.ok(field.blocked(near,inside));
@@ -22,7 +27,7 @@ for (const kind of ['earth','ship']) {
     assert.ok(obstacles.includes(gate));
     visit(inside);
     assert.equal(plan.entered,false);
-    for (let step=0;step<5;step++) {
+    for (let step=0;step<(kind==='ship' ? 22 : 5);step++) {
       if (model.update(.1)) open(obstacles);
     }
     assert.equal(obstacles.includes(gate),false);

@@ -44,11 +44,13 @@ function coverFraction(boxes,{x,y,z},dx,dy,dz,padding,any) {
   return nearest;
 }
 
-export function createCover({panels,kind,bounds,gate}) {
+export function createCover({panels,kind,bounds,gate,tracePanels=[]}) {
   // Panel extents are static, but opening a gate must affect the very next ray.
-  const boxes = panels.map(panel => {
+  // The ramp and cabin have walkable surfaces above the plaza. Their
+  // decks and overheads stop rays without closing the route through them.
+  const boxes = panels.concat(tracePanels).map(panel => {
     const {x,y,hx,hy,height} = panel;
-    return {panel,minX:x-hx,maxX:x+hx,minY:y-hy,maxY:y+hy,minZ:0,maxZ:height};
+    return {panel,minX:x-hx,maxX:x+hx,minY:y-hy,maxY:y+hy,minZ:panel.minZ ?? 0,maxZ:height};
   });
   if (kind==='earth' && gate) {
     // The upper floors over the lobby remain solid above the open doorway.

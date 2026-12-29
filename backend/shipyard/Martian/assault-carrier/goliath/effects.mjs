@@ -158,10 +158,10 @@ function craterGeometry() {
 }
 
 function impactMarks(scene,plan) {
-  // The closed leaves sit in two recessed tracks. Project onto the leaf
-  // itself without changing the simulation's common gate collision plane.
+  // Project onto the actual armor or gate leaf while retaining the common
+  // collision plane used by the simulation.
   const gate = plan?.gate;
-  const frame = gate && scene.getObjectByName(plan.kind==='ship' ? 'Pressure plug' : 'Security gate');
+  const frame = gate && scene.getObjectByName(plan.kind==='ship' ? 'Receiving hull' : 'Security gate');
   const leaves = [];
   frame?.traverseVisible(node => { if (node.isMesh && !node.material.transparent) leaves.push(node); });
   const probe = new T.Raycaster(), transform = new T.Matrix3();

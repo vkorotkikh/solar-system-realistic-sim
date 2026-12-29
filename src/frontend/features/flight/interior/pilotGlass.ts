@@ -58,7 +58,7 @@ export function pilotReadings(f: MarsFlight) {
 // Keep the full aft symbols clear of the clock graduations' labels.
 const rim = 188;
 const inner = 304;
-const forward = '#102837';
+const forward = '#10374a', belowLevel = '#553027';
 
 function signedAngle(value: number) {
   if (!Number.isFinite(value)) return '—';
@@ -70,9 +70,19 @@ function reticle(p: Pen, {body,level}: ReturnType<typeof pilotReadings>) {
   p.save();
   p.translate(0,300);
   p.textAlign = 'center';
+  // Tint the inward half of the local sky. Follow the projected great
+  // circle out to the limb and close it via the side facing the body.
   ring(p,rim/2,forward);
-  p.fillStyle = forward;
+  p.fillStyle = body?.offset === 0 ? belowLevel : forward;
   p.fill();
+  if (body && body.clock !== null) {
+    p.beginPath();
+    for (const {x,y} of level) p.lineTo(rim*x,rim*y);
+    const end = body.clock/degrees;
+    p.arc(0,0,rim/2,end,end-Math.PI,true);
+    p.fillStyle = belowLevel;
+    p.fill();
+  }
   for (let i=1; i<=6; i++) ring(p,rim*i/6,i%3 ? grid : dim);
   for (let i=0; i<180; i++) {
     const a = tau*i/180, x = Math.sin(a), y = -Math.cos(a);
@@ -89,6 +99,14 @@ function reticle(p: Pen, {body,level}: ReturnType<typeof pilotReadings>) {
       p.lineWidth = 2.5;
       p.strokeStyle = ice;
       p.stroke();
+      // Short ticks on the body side of the level line remain visible
+      // with the hull inverted. Space them in 30° steps along the arc.
+      for (const i of [6,12,24,30]) {
+        const a = level[i-1], b = level[i+1], c = level[i];
+        const dx = b.x-a.x, dy = b.y-a.y;
+        const length = 7/Math.hypot(dx,dy);
+        line(p,rim*c.x,rim*c.y,rim*c.x+dy*length,rim*c.y-dx*length,ice);
+      }
       // Keep the sight clear when level runs through the bow.
       p.fillStyle = forward;
       ring(p,22,forward);
@@ -96,6 +114,7 @@ function reticle(p: Pen, {body,level}: ReturnType<typeof pilotReadings>) {
     } else ring(p,rim/2,ice,2.5);
     line(p,-272,-205,-247,-205,ice,2.5);
     label(p,'LEVEL',-206,-198,19,ice);
+    bar(p,-272,-201,25,5,belowLevel);
     label(p,'EL '+signedAngle(body.offset-90),225,-198,19,ice);
   }
   label(p,'DORSAL',0,-215,19,ice);

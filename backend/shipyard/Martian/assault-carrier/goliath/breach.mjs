@@ -1,9 +1,10 @@
-// +Y faces the operator. Each mirrored leaf is built from the seam outwards.
+// +Y faces the operator. The embassy gate slides open, the ship hull ruptures.
 import * as T from 'three';
+import { hullBlast } from './hullBlast.mjs';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const rubber = 0x11171d, iron = 0x303940, steel = 0x64717a, edge = 0xa7b2b4;
-const ivory = 0xd6d7c9, cobalt = 0x2c6093, copper = 0xc66131, amber = 0xf9ad43;
+const ivory = 0xd6d7c9, cobalt = 0x2c6093, amber = 0xf9ad43;
 
 function randomStream() {
   let seed = 4567;
@@ -32,20 +33,20 @@ function paint(draw) {
   return map;
 }
 
-function stencil(leaf,side,ship) {
+function stencil(leaf,side) {
   const map = paint(ctx=>{
-    ctx.fillStyle = ship ? '#13202e' : '#f3f3de';
+    ctx.fillStyle = '#f3f3de';
     ctx.font = 'bold 133px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(ship ? (side>0 ? 'STAND' : 'CLEAR') : (side>0 ? 'ENTRY' : '01'),256,169,456);
+    ctx.fillText(side>0 ? 'ENTRY' : '01',256,169,456);
     ctx.fillRect(30,191,452,13);
   });
   if (!map) return;
-  const w = ship ? .64 : 1.25;
+  const w = 1.25;
   const label = new T.Mesh(new T.PlaneGeometry(w,w/2).rotateX(Math.PI/2).rotateZ(Math.PI),
     new T.MeshStandardMaterial({map,alphaTest:.23}));
   label.scale.x = side;
-  label.position.set(ship ? .4 : 1.07,ship ? .113 : .193,ship ? 3.13 : 2.68);
+  label.position.set(1.07,.193,2.68);
   label.receiveShadow = true;
   leaf.add(label);
 }
@@ -119,55 +120,6 @@ function securityDoor({hx,hy,height},kit) {
   return kit.finishLeaf();
 }
 
-function pressurePlug({hx,height},outer,kit) {
-  const {bar,plate,bolt,part} = kit;
-  const w = hx/2, x = outer ? w*1.5 : w/2;
-  // Behind the first pair, the two wings run in a second shallower track.
-  // Each wing and its adjoining half-plug fit inside a 90 cm jamb.
-  const y = outer ? -.08 : .11;
-  bar(rubber,x,y-.07,height/2,w,.07,height);
-  // Continuous backing closes the sightline behind the staggered tracks.
-  if (!outer) bar(rubber,x,-.15,height/2,w+.001,.066,height);
-  bar(iron,x,y-.05,height/2,w-.02,.04,height-.05);
-  for (const [z,h] of [[.53,.88],[1.94,1.82],[3.44,1.06],[4.81,1.55]]) {
-    plate(outer ? steel : ivory,x,y,z,w-.075,h);
-    for (const i of [-1,1]) for (const j of [-1,1]) bolt(x+i*.29,y,z+j*(h/2-.077),.017);
-  }
-  if (outer) {
-    for (const z of [.5,1.45,2.43,3.4,4.5]) {
-      plate(iron,x,y+.04,z,.43,.33,.05);
-      bar(copper,x,y+.053,z,.29,.033,.135);
-      for (const i of [-1,1]) bolt(x+i*.109,y+.07,z);
-    }
-    for (let z=.26;z<height-.16;z+=.18) bar(amber,1.497,y+.009,z,.103,.014,.064,-.5);
-  } else {
-    bar(copper,.4,.117,.79,.735,.019,.13);
-    bar(steel,.051,.113,1.93,.058,.04,3.71);
-    for (const z of [.62,3.48]) {
-      plate(iron,.4,.149,z,.39,.24,.023);
-      for (let i=0;i<3;i++) bar(edge,.4,.152,z-.052+i*.052,.31,.017,.013);
-    }
-    // Split pressure ring. Its gasket and dog clamps separate at the seam.
-    const z = 1.94;
-    for (const [color,r,t,y] of [[iron,.612,.083,.108],[copper,.55,.045,.143],[edge,.487,.013,.137]]) {
-      const arc = new T.TorusGeometry(r,t,8,36,Math.PI-.04);
-      part(color,arc.rotateZ(-Math.PI/2+.02).rotateX(Math.PI/2),0,y,z);
-    }
-    part(iron,new T.CylinderGeometry(.53,.53,.032,36,1,false,0,Math.PI),0,.113,z);
-    bar(rubber,.016,.137,z,.032,.034,1.12);
-    for (const a of [-1.12,-.55,0,.55,1.12]) {
-      const x = .61*Math.cos(a), h = z-.61*Math.sin(a);
-      bar(iron,x,.147,h,.224,.067,.133,a);
-      bolt(x,.18,h,.035);
-    }
-    for (const offset of [.128,.27]) for (const sign of [-1,1]) {
-      bar(null,offset,.142,z+sign*.085,.056,.023,.245,-sign*.72);
-    }
-    for (const h of [1.15,2.73]) bar(null,.153,.122,h,.18,.018,.032);
-  }
-  return kit.finishLeaf();
-}
-
 // A turbulent density mask for the escaping gas and a soft core for the flash.
 function plume(glow) {
   const size = 96, random = randomStream(), data = new Uint8Array(4*size*size);
@@ -185,7 +137,7 @@ function plume(glow) {
   return map;
 }
 
-function discharge(parent,{hy},ship) {
+function discharge(parent,{hx,hy},ship) {
   const flash = new T.Sprite(new T.SpriteMaterial({
     map:plume(true),color:0xffbf65,blending:T.AdditiveBlending,depthWrite:false,
   }));
@@ -197,8 +149,9 @@ function discharge(parent,{hy},ship) {
       map:vapor,color:i%3 ? 0x9ca7af : 0x494743,depthWrite:false,
     }));
     parent.add(cloud);
-    return {cloud,spin:random()*4,vx:(i%2 ? 1 : -1)*(.53+random()),
-      z:.48+2.46*random(),vy:random()-.28};
+    const side = i%2 ? 1 : -1;
+    return {cloud,spin:random()*4,vx:side*(.53+random()),x:ship ? -side*hx*.73 : 0,
+      z:.48+(ship ? 3.47 : 2.46)*random(),vy:random()-.28};
   });
 
   const sparks = new T.InstancedMesh(new T.PlaneGeometry(),
@@ -207,23 +160,27 @@ function discharge(parent,{hy},ship) {
   sparks.frustumCulled = false;
   const spray = Array.from({length:sparks.count},(_,i)=>{
     sparks.setColorAt(i,new T.Color(i%3 ? 0xff9638 : 0xffe6a3));
-    return {vx:(random()-.5)*16,vy:random()*2,vz:(random()-.5)*8,
-      z:.85+(i%3)*1.07,life:.18+random()*.54};
+    // Spall sprays across the opening from the cut, while the security
+    // gate discharges at three locking pins down the central seam.
+    const side = i%2 ? 1 : -1;
+    return {vx:ship ? -side*(1+random()*7) : (random()-.5)*16,
+      vy:random()*2,vz:(random()-.5)*8,x:ship ? side*(hx-.13) : 0,
+      z:ship ? .12+random()*4.42 : .85+(i%3)*1.07,life:.18+random()*.54};
   });
   parent.add(sparks);
   const streak = new T.Object3D();
   function update(t) {
     flash.visible = t<.18;
     flash.material.opacity = 1.5*Math.max(0,1-t/.18);
-    flash.scale.setScalar(4.8+8*t);
+    flash.scale.setScalar((ship ? 6.6 : 4.8)+8*t);
     sparks.visible = t<.72;
     if (sparks.visible) {
       const gravity = ship ? 3.73 : 9.81;
       const distance = (1-Math.exp(-1.8*t))/1.8;
-      spray.forEach(({vx,vy,vz,z,life},i)=>{
+      spray.forEach(({vx,vy,vz,x,z,life},i)=>{
         const height = z+vz*distance-gravity*t*t/2;
         const fade = height>0 ? Math.max(0,1-t/life) : 0;
-        streak.position.set(vx*distance,hy+.02+vy*distance,height);
+        streak.position.set(x+vx*distance,hy+.02+vy*distance,height);
         streak.rotation.set(Math.PI/2,0,Math.atan2(vz-gravity*t,vx));
         streak.scale.set(fade*(.046+.032*Math.hypot(vx,vz)),.015*fade,1);
         streak.updateMatrix();
@@ -231,11 +188,11 @@ function discharge(parent,{hy},ship) {
       });
       sparks.instanceMatrix.needsUpdate = true;
     }
-    for (const {cloud,z,vx,vy,spin} of smoke) {
-      cloud.position.set(vx*t,hy+.05+vy*t,z+.47*t);
-      cloud.scale.setScalar(.6+2.3*t);
+    for (const {cloud,x,z,vx,vy,spin} of smoke) {
+      cloud.position.set(x+vx*t,hy+.05+vy*t,z+.47*t);
+      cloud.scale.setScalar(ship ? 1.13+3.2*t : .6+2.3*t);
       cloud.material.rotation = spin+(spin-2)*t;
-      cloud.material.opacity = .57*(1-t/1.4)**2;
+      cloud.material.opacity = (ship ? .76 : .57)*(1-t/1.4)**2;
     }
   }
   return update;
@@ -243,40 +200,37 @@ function discharge(parent,{hy},ship) {
 
 export function breach(parent,plan) {
   const gate = plan.gate;
-  if (!gate) return {update(){}};
+  if (!gate) return {update:()=>false,phase:'',shake:0,flash:0,bang:false,contact:false};
   const ship = plan.kind==='ship';
   const finish = new T.MeshStandardMaterial({vertexColors:true,metalness:.32,roughness:.48,
     map:paint(ctx=>{ctx.fillStyle='#fdfdfd';ctx.fillRect(0,0,512,256);})});
-  const signal = new T.MeshBasicMaterial({color:0xffae42,toneMapped:false});
-  const halo = new T.MeshBasicMaterial({map:plume(true),transparent:true,depthWrite:false,
-    color:0xff922d,blending:T.AdditiveBlending,toneMapped:false});
   const frame = new T.Group(), fx = new T.Group();
-  frame.name = ship ? 'Pressure plug' : 'Security gate';
+  frame.name = ship ? 'Receiving hull' : 'Security gate';
   frame.position.set(gate.x,gate.y,0);
   fx.name = 'Breach discharge';
   frame.add(fx);
   parent.add(frame);
-
-  const leaves = [];
-  for (const outer of ship ? [false,true] : [false]) {
-    const kit = hardware(finish,signal);
-    const model = ship ? pressurePlug(gate,outer,kit) : securityDoor(gate,kit);
-    if (!outer) {
-      const spill = new T.Mesh(new T.PlaneGeometry(ship ? 1.15 : .65,1.2).rotateX(-Math.PI/2),halo);
-      spill.position.set(.18,gate.hy-.003,ship ? 1.94 : 1.98);
-      model.add(spill);
-    }
-    for (const side of [-1,1]) {
-      const leaf = model.clone();
-      leaf.scale.x = side;
-      if (!outer) stencil(leaf,side,ship);
-      frame.add(leaf);
-      leaves.push({leaf,travel:side*gate.hx*(outer ? .5 : 1)});
-    }
-  }
-
   const dischargeAt = discharge(fx,gate,ship);
-  const start = ship ? .02 : .04, stop = ship ? .32 : .42;
+  if (ship) return hullBlast(parent,gate,{
+    frame,fx,dischargeAt,kit:hardware(finish),paint,random:randomStream(),
+  });
+
+  const signal = new T.MeshBasicMaterial({color:0xffae42,toneMapped:false});
+  const halo = new T.MeshBasicMaterial({map:plume(true),transparent:true,depthWrite:false,
+    color:0xff922d,blending:T.AdditiveBlending,toneMapped:false});
+  const model = securityDoor(gate,hardware(finish,signal));
+  const spill = new T.Mesh(new T.PlaneGeometry(.65,1.2).rotateX(-Math.PI/2),halo);
+  spill.position.set(.18,gate.hy-.003,1.98);
+  model.add(spill);
+  const leaves = [-1,1].map(side=>{
+    const leaf = model.clone();
+    leaf.scale.x = side;
+    stencil(leaf,side);
+    frame.add(leaf);
+    return {leaf,travel:side*gate.hx};
+  });
+
+  const start = .04, stop = .42;
   let age = gate.open ? 1.4 : 0, clock = 0;
   function update(dt) {
     const step = Number.isFinite(dt) && dt>0 ? dt : 0;
@@ -297,5 +251,5 @@ export function breach(parent,plan) {
     return gate.opening && age>=stop;
   }
   update(0);
-  return {update};
+  return {update,phase:'',shake:0,flash:0,bang:false,contact:false};
 }

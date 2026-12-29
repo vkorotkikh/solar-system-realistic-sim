@@ -66,7 +66,7 @@ try {
     slider.dispatchEvent(new Event('input'));
     return document.querySelector('#film').toDataURL('image/jpeg', .96);
   }));
-  // Each scenario is idle until the first move or shot. Load independent
+  // Both deployments run automatically before the player can move. Use separate
   // pages because the scenario picker reloads on a hash change.
   await page.setViewportSize({width:1600,height:960});
   await page.addInitScript(() => {
@@ -81,7 +81,7 @@ try {
     assert.equal(await page.locator('#hud-ammo').textContent(),'50');
     assert.equal(await page.locator('#hud-spares').textContent(),'6 spare mags');
     assert.equal(await page.locator('#house-left').textContent(),count);
-    assert.equal(await page.locator('#interact').isVisible(),scenario==='ship');
+    assert.equal(await page.locator('#interact').isVisible(),false);
     await page.screenshot({path:fileURLToPath(new URL(name+'.jpg',output)),quality:94});
     assert.deepEqual(errors,[]);
   }

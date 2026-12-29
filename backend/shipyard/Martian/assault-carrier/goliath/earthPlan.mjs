@@ -1,6 +1,62 @@
+import { aftDoor, landingRamp, marineCell, rampDoor, touchdownY } from '../dropshipHull.mjs';
+import layout from '../layout.json' with { type:'json' };
+
+// The model's +Z points down the approach and its +Y becomes world +Z.
+export const toeY = 20;
+export const hingeY = toeY+landingRamp.run;
+export const sternY = hingeY+landingRamp.z;
+const cabinEnd = sternY-marineCell.aft;
+const deck = landingRamp.y-touchdownY;
+const rampHalfWidth = 1.96; // Clear of the extension runners.
+
+export function skiffFloor(x,y) {
+  if (!Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x)>rampHalfWidth || y>cabinEnd) return 0;
+  if (y>=hingeY) return deck;
+  if (y>=toeY) return deck-landingRamp.drop*(hingeY-y)/landingRamp.run;
+  // Roll over the last 13 cm step in one boot length.
+  return (deck-landingRamp.drop)*Math.max(0,1-(toeY-y)/.25);
+}
+
+function chariot(panel,ceiling) {
+  const beam = layout.dropshipWidthM/2;
+  const nose = sternY-layout.dropshipLengthM+.14;
+  for (const side of [-1,1]) {
+    // The boarding aisle is wide enough for two suits, narrowing only at
+    // the two pressure door jambs. The lift bays taper towards each end.
+    function bank(inner,outer,front,back,height=6.49) {
+      panel('skiff',side*(inner+outer)/2,(front+back)/2,(outer-inner)/2,(back-front)/2,height);
+    }
+    bank(1.81,beam,hingeY,cabinEnd);
+    bank(2.25,beam-3,nose,hingeY);
+    bank(beam-3,beam-.8,nose+1.25,hingeY);
+    bank(beam-3,beam,cabinEnd,sternY-1.5);
+    for (const z of [rampDoor,aftDoor]) {
+      const y = sternY-z;
+      bank(1.47,1.81,y-.19,y+.19,deck+2.42);
+    }
+    for (let i=0;i<4;i++) {
+      const step = landingRamp.run/4, y = toeY+i*step;
+      bank(rampHalfWidth,2.25,y,y+step,skiffFloor(0,y+step/2)+.14);
+    }
+  }
+  panel('skiff',0,(cabinEnd+sternY)/2,beam-3,(sternY-cabinEnd)/2,7.65);
+
+  // Keep the deck, overhead and ramp solid to sightlines and rounds
+  // without putting a walking obstacle in the middle of the aisle.
+  const roof = {x:0,y:(hingeY+cabinEnd)/2,hx:1.81,hy:(cabinEnd-hingeY)/2,minZ:deck+2.42,height:ceiling};
+  const ramp = {x:0,y:hingeY,hx:2.25,hy:.08,height:ceiling,open:true};
+  const tracePanels = [roof,ramp,{x:0,y:roof.y,hx:roof.hx,hy:roof.hy,height:deck}];
+  const step = landingRamp.run/12;
+  for (let i=0;i<12;i++) {
+    const y = toeY+(i+.5)*step;
+    tracePanels.push({x:0,y,hx:rampHalfWidth,hy:step/2,height:skiffFloor(0,y)});
+  }
+  return {roof,ramp,tracePanels};
+}
+
 // Metres, Z up. The approach faces -Y, with +X on the operator's left.
 export function earthPlan() {
-  const bounds = {minX:-20,maxX:20,minY:-48,maxY:22,ceiling:12};
+  const bounds = {minX:-20,maxX:20,minY:-48,maxY:48,ceiling:12};
   const panels = [];
   function panel(kind,x,y,hx,hy,height=5.6) {
     const solid = {kind,x,y,hx,hy,height,angle:0};
@@ -52,9 +108,18 @@ export function earthPlan() {
   panel('armor',11,-40,3.1,.27,1.65);
   panel('console',11,-44,3.1,.7,1.12);
 
+  const skiff = chariot(panel,bounds.ceiling);
+  for (const side of [-1,1]) {
+    panel('barrier',side*14,27,2.1,.38,1.2);
+    panel('planter',side*16.6,39,1.1,2.2,.75);
+  }
+
   return {
     kind:'earth', deck:1, title:'UNN Directorate',
-    bounds,
+    bounds, ...skiff,
+    insertion:{x:-.65,y:hingeY+8},
+    wing:{x:.02,y:hingeY+5.25},
+    defenseLimitY:toeY-.4,
     spawn:{x:0,y:19},
     starts:[
       {x:1.25,y:9}, {x:-8.25,y:7.75}, {x:8.5,y:1.9},

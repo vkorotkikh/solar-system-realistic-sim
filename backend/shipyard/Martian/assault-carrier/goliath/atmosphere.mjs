@@ -1,5 +1,7 @@
 // One shadow pass per scene. Coordinates and environment directions are Z up.
 import * as T from 'three';
+import { contactShadows } from './contactShadows.mjs';
+import { stripLighting } from './stripLighting.mjs';
 
 const sun = new T.Vector3(23,21,32).normalize();
 
@@ -43,18 +45,32 @@ function daylight() {
 
 // Trace a small bay of light strips into the brushed metal, goggles and sights.
 // Prefiltered by Three once for all roughness levels on the deck.
-function cabin(color,x,y,z) {
-  if (z<0) return color.setRGB(.055,.065,.08);
-  const rail = Math.abs(x)/Math.max(.01,z);
-  if (Math.abs(y)<.86 && (rail<.09 || Math.abs(rail-.86)<.11)) return color.setRGB(4.9,6.4,7.2);
-  if (Math.abs(x)>.82 && Math.abs(y)<.09) return color.setRGB(2.4,1.12,.43);
-  return color.setRGB(.12,.17,.21);
+function cabin(deck) {
+  const beam = new T.Color([0,0xffefd7,0xeaffff,0xd7edff][deck]);
+  const marker = new T.Color([0,0xffa248,0x5fffe6,0x63c4ff][deck]);
+  return (color,x,y,z)=>{
+    // Reflected ceiling, pressure liner and guide rail. Use a finite bay
+    // so strips end at the wall instead of wrapping onto the floor.
+    const scale = 3/Math.max(.01,z);
+    const u = Math.abs(x)*scale, v = Math.abs(y)*scale;
+    if (z>0 && u<5 && v<8) {
+      const rib = Math.abs(v-4.8);
+      const rail = Math.abs(u-2);
+      if (rib>.24 && rail<(deck===2 ? .4 : .23)) return color.copy(beam).multiplyScalar(11);
+      if (rib<.18 || rail<.62) return color.setRGB(.06,.076,.09);
+      return color.setRGB(.22,.26,.32);
+    }
+    const side = Math.abs(x)>.78;
+    if (side && Math.abs(z-.18)<.04) return color.copy(marker).multiplyScalar(4);
+    if (side && Math.abs(y)<.08) return color.copy(beam).multiplyScalar(1.7);
+    return z>-.28 ? color.setRGB(.09,.115,.14) : color.setRGB(.045,.055,.07);
+  };
 }
 
-function panorama(earth) {
-  const w=earth ? 512 : 256, h=w/2;
+function panorama(earth,deck) {
+  const w = earth ? 512 : 256, h=w/2;
   const pixels = new Uint16Array(w*h*4);
-  const sample = earth ? daylight() : cabin;
+  const sample = earth ? daylight() : cabin(deck);
   const color = new T.Color();
   const {toHalfFloat} = T.DataUtils;
   for (let j=0;j<h;j++) {
@@ -78,7 +94,35 @@ function panorama(earth) {
   return map;
 }
 
-export function atmosphere(scene,plan) {
+// Fit the entire playable volume in light space, including the new pad.
+// Keeping the projection fixed avoids shimmer as the camera moves.
+function castShadows(key,plan) {
+  const earth = plan.kind==='earth';
+  const {minX,maxX,minY,maxY,ceiling} = plan.bounds;
+  key.target.position.set((maxX+minX)/2,(maxY+minY)/2,ceiling/2);
+  key.position.copy(earth ? sun : new T.Vector3(.47,.33,.92)).multiplyScalar(80).add(key.target.position);
+  key.castShadow = true;
+  const {shadow} = key;
+  const camera = shadow.camera;
+  camera.position.copy(key.position);
+  camera.lookAt(key.target.position);
+  camera.updateMatrixWorld();
+  const volume = new T.Box3(new T.Vector3(minX,minY,0),new T.Vector3(maxX,maxY,ceiling));
+  volume.applyMatrix4(camera.matrixWorldInverse).expandByScalar(1);
+  camera.left = volume.min.x;
+  camera.right = volume.max.x;
+  camera.bottom = volume.min.y;
+  camera.top = volume.max.y;
+  camera.near = 1;
+  camera.far = -volume.min.z;
+  camera.updateProjectionMatrix();
+  shadow.mapSize.set(1024,earth ? 2048 : 1536);
+  shadow.normalBias = .014;
+  shadow.bias = -.00006;
+  shadow.radius = earth ? 1.25 : 1.6;
+}
+
+export function atmosphere(scene,plan,fixtures) {
   const earth = plan.kind==='earth';
   const {deck} = plan;
   const previous = {
@@ -87,71 +131,71 @@ export function atmosphere(scene,plan) {
   };
   const lights = new T.Group();
   lights.name = earth ? 'Directorate daylight' : 'Deck luminaires';
-  const map = panorama(earth);
+  const map = panorama(earth,deck);
   scene.environment = map;
-  scene.environmentIntensity = earth ? .29 : .51;
+  scene.environmentIntensity = earth ? .31 : .47;
   scene.background = earth ? map : new T.Color(0x10171f);
-  scene.fog = new T.FogExp2(earth ? 0xb2c8db : 0x405775,earth ? .012 : .018);
+  scene.fog = new T.FogExp2(earth ? 0xb2c8db : 0x405775,earth ? .012 : .016);
 
-  const sky = new T.HemisphereLight(0xdaebff,0xa48a7d,.86);
+  const sky = new T.HemisphereLight(0xdaebff,0xa48a7d,earth ? .71 : .66);
   sky.position.set(0,0,1);
-  const rim = new T.DirectionalLight(earth ? 0xacd9ff : deck===2 ? 0x8be9e0 : 0x86c3ff,earth ? .86 : 1.63);
+  const rim = new T.DirectionalLight(earth ? 0xacd9ff : deck===2 ? 0x8be9e0 : 0x86c3ff,earth ? .73 : 1.28);
   rim.position.set(-6,-8,4);
-  const key = new T.DirectionalLight(earth ? 0xffe6c6 : deck===3 ? 0xb0d6ff : 0xfff8ec,earth ? 5.2 : 1.94);
-  key.target.position.set(0,earth ? -13 : -15,1.5);
-  key.position.copy(earth ? sun : new T.Vector3(.37,.19,.91)).multiplyScalar(68).add(key.target.position);
-  key.castShadow = true;
-  const {shadow} = key;
-  const width=earth ? 22 : 19, depth=earth ? 39 : 32;
-  shadow.mapSize.set(1024,1536);
-  Object.assign(shadow.camera,{left:-width,right:width,bottom:-depth,top:depth,near:1,far:110});
-  shadow.camera.updateProjectionMatrix();
-  shadow.normalBias = .016;
-  shadow.bias = -.0001;
-  shadow.radius = 1.75;
+  const key = new T.DirectionalLight(earth ? 0xffe6c6 : deck===3 ? 0xcde1ff : 0xfff8ec,earth ? 5.3 : 2.1);
+  castShadows(key,plan);
   lights.add(sky,key,key.target,rim);
+  const strips = stripLighting(plan,fixtures);
+  if (strips) lights.add(strips,strips.target);
 
-  // Local pools keep bright machinery and counters legible between the strips.
+  // Keep the number of local sources constant through a blast. The pod's
+  // work lamp briefly doubles as the reflected light from the hull opening.
   function lamp(tint,intensity,x,y,z,range) {
     const light = new T.PointLight(tint,intensity,range);
     light.position.set(x,y,z);
     lights.add(light);
+    return light;
   }
+  let collar;
   if (earth) {
-    lamp(0xffcb8c,42,0,-8,4.6,12);
-    lamp(0x82caff,40,0,-40,4.3,14);
+    lamp(0xffcb8c,19,0,-8,3.3,10);
   } else if (deck===1) {
-    lamp(0xff873c,17,1.5,9.3,3.2,5);
-    lamp(0xffa657,35,3,1,3.8,10);
-    lamp(0x86c8ff,50,-2,-5,4.5,15);
+    collar = lamp(0xff873c,12,1.5,9.3,3.2,6);
+    lamp(0xffa657,21,3,1,3.8,10);
   } else if (deck===2) {
-    lamp(0x90ffef,55,-10,-7,4.2,14);
-    lamp(0xffbc83,35,3,1,3.8,12);
+    lamp(0x90ffef,27,-10,-7,3.6,11);
   } else {
-    lamp(0x3dd9ff,50,0,-16,2.6,13);
-    lamp(0xff974e,34,-4,-27,3.9,11);
+    lamp(0x3dd9ff,39,0,-16,2.6,11);
   }
+  const contacts = contactShadows(lights,plan.starts.length);
   scene.add(lights);
 
   const {fog,environmentIntensity} = scene;
   const {density} = fog, {intensity} = key;
   const outside = fog.color.clone(), inside = new T.Color(0x506784);
   const day = key.color.clone(), cool = new T.Color(0xe3edff);
-  function update(eye) {
-    if (!earth || !lights.parent || !Number.isFinite(eye?.y)) return;
+  function update(eye,_dt,flash=0) {
+    if (!lights.parent) return;
+    if (collar) {
+      const pulse = Number.isFinite(flash) ? T.MathUtils.clamp(flash,0,1) : 0;
+      collar.intensity = 12+128*pulse;
+      collar.position.set(1.5*(1-pulse),9.3-1.7*pulse,3.2-.9*pulse);
+    }
+    if (!earth || !Number.isFinite(eye?.y)) return;
     // A spatial transition also runs backwards when withdrawing through the gate.
-    const indoor = T.MathUtils.smoothstep(-eye.y,-.5,6);
+    const indoor = T.MathUtils.smoothstep(-eye.y,-1,4);
     fog.color.lerpColors(outside,inside,indoor);
     fog.density = T.MathUtils.lerp(density,.017,indoor);
-    scene.environmentIntensity = T.MathUtils.lerp(environmentIntensity,.24,indoor);
+    scene.environmentIntensity = T.MathUtils.lerp(environmentIntensity,.17,indoor);
     key.color.lerpColors(day,cool,indoor);
-    key.intensity = T.MathUtils.lerp(intensity,2.05,indoor);
+    key.intensity = T.MathUtils.lerp(intensity,1.72,indoor);
   }
   function dispose() {
     lights.removeFromParent();
-    shadow.dispose();
+    contacts.dispose();
+    key.shadow.dispose();
+    strips?.map.dispose();
     map.dispose();
     if (scene.environment===map) Object.assign(scene,previous);
   }
-  return {update,dispose};
+  return {update,contacts:contacts.update,dispose};
 }

@@ -1,4 +1,5 @@
 import { Group } from 'three';
+import { descent } from './descent.mjs';
 import { city } from './city.mjs';
 import { embassy } from './embassy.mjs';
 import { earthRooms } from './earthRooms.mjs';
@@ -15,22 +16,33 @@ export function missionWorld(scene,plan) {
   const root = new Group();
   root.name = plan.title;
   scene.add(root);
-  const lighting = atmosphere(scene,plan);
+  let fixtures;
   bulkheads(root,plan);
   if (plan.kind==='earth') {
     city(root,plan);
     embassy(root,plan);
-    earthRooms(root,plan);
+    fixtures = earthRooms(root,plan);
   } else {
-    vessel(root,plan);
+    fixtures = vessel(root,plan);
     pod(root,plan);
     compartments(root,plan);
   }
+  const lighting = atmosphere(scene,plan,fixtures);
+  const landing = plan.kind==='earth' ? descent(root,plan) : null;
   const hatch = breach(root,plan);
   return {
+    contacts:lighting.contacts,
+    floor(x,y) { return landing?.floor(x,y) ?? 0; },
+    get ready() { return landing ? landing.ready : !plan.gate || plan.gate.open; },
+    get phase() { return landing?.phase ?? hatch.phase; },
+    get shake() { return landing?.shake ?? hatch.shake; },
+    get contact() { return landing?.contact ?? hatch.contact; },
+    get bang() { return hatch.bang; },
     update(eye,dt) {
-      lighting.update(eye,dt);
-      return hatch.update(dt);
+      landing?.update(dt);
+      const clear = hatch.update(dt);
+      lighting.update(eye,dt,hatch.flash);
+      return clear;
     },
     dispose() {
       root.removeFromParent();

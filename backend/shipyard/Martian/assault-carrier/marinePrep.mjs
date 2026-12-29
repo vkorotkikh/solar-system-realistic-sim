@@ -18,7 +18,7 @@ const red = new MeshStandardMaterial({
 // Local +Y points out of a locker or frame. Preserve each solid separately
 // for the walker's collision check before the deck is batched by finish.
 function install(g,assembly,x,y,yaw=0) {
-  const origin = new Vector3(x,y,layout.bridgeDeck);
+  const origin = new Vector3(x,y,layout.troopDecks[0]);
   for (const part of assembly.children) {
     const mesh = part.clone();
     mesh.rotateOnWorldAxis(up,yaw);
@@ -178,29 +178,29 @@ function prepFrame() {
   block(g,'lamp',0,.61,2.757,1.106,.095,.041);
   // Above the station number, two hardwired silhouettes show the front
   // and side contacts checked by the rig. Keep the return grille clear.
-  block(g,'steel',0,.541,3.503,1.383,.257,.841);
-  block(g,'black',0,.674,3.526,1.291,.052,.69);
+  block(g,'steel',0,.541,3.398,1.383,.257,.514);
+  block(g,'black',0,.674,3.401,1.291,.052,.452);
   for (const s of sides) {
     const a = s*.194, width = s>0 ? .101 : .163;
-    block(g,'hot',a,.707,3.745,.089,.021,.083).material = red;
-    block(g,'hot',a,.707,3.607,width,.021,.146).material = red;
-    block(g,'hot',a,.707,3.493,width*.76,.021,.065).material = red;
+    block(g,'hot',a,.707,3.552,.069,.021,.059).material = red;
+    block(g,'hot',a,.707,3.461,width,.021,.098).material = red;
+    block(g,'hot',a,.707,3.379,width*.76,.021,.044).material = red;
     for (const t of sides) {
-      const arm = block(g,'hot',a+t*(width*.5+.047),.707,3.567,.035,.021,.198);
+      const arm = block(g,'hot',a+t*(width*.5+.04),.707,3.432,.029,.021,.132);
       arm.rotation.y = -t*.28;
       arm.material = red;
-      block(g,'hot',a+t*width*.27,.707,3.362,width*.35,.021,.173).material = red;
+      block(g,'hot',a+t*width*.27,.707,3.29,width*.35,.021,.115).material = red;
     }
     for (let i=0; i<4; i++) {
-      block(g,'plate',s*.47,.707,3.679-i*.093,.189,.018,.043);
-      block(g,i === 2 ? 'hot' : 'edge',s*.425,.721,3.679-i*.093,.075,.014,.022);
+      block(g,'plate',s*.47,.707,3.528-i*.08,.189,.018,.043);
+      block(g,i === 2 ? 'hot' : 'edge',s*.425,.721,3.528-i*.08,.075,.014,.022);
     }
   }
   return g;
 }
 
-// One six-place lane. The lift end has a pressure check terminal and
-// waist-high lifeline. The far end opens sideways onto the boarding ladder.
+// Local +Y points back through the gate toward the lift and boarding lock.
+// The side opening beyond the lifeline connects back to the rack aisle.
 function lane(g,s) {
   const x = s*2.61;
   for (const end of [2.61,7.09]) {
@@ -268,17 +268,17 @@ function lane(g,s) {
   block(g,'oxide',s*4.849,-13.211,3.235,5.001,.059,.089);
 
   // Return air passes through three banks of louvers above the couplers.
-  block(g,'slate',s*4.893,-14.232,3.637,5.13,.288,1.698);
+  block(g,'slate',s*4.893,-14.232,3.235,5.13,.288,.89);
   for (const [u,w] of [[3.34,1.706],[5.14,1.706],[6.743,1.295]]) {
-    block(g,'plate',s*u,-14.075,3.925,w,.132,1.021);
-    block(g,'black',s*u,-13.984,3.91,w-.165,.093,.709);
+    block(g,'plate',s*u,-14.075,3.408,w,.132,.535);
+    block(g,'black',s*u,-13.984,3.408,w-.165,.093,.421);
     for (let i=-2;i<=2;i++) {
-      block(g,'steel',s*u,-13.919,3.91+i*.134,w-.237,.088,.067).rotation.x = .42;
+      block(g,'steel',s*u,-13.919,3.408+i*.074,w-.237,.056,.042).rotation.x = .42;
     }
   }
 
-  // Guide marks sit above the textured tread plates. The paired rows of
-  // white chevrons lead inboard to the same ladder, clear of the lift lane.
+  // Guide marks sit above the tread plates. Both lines of chevrons
+  // point back through the gates and turn toward Chariot 02 at the lift.
   block(g,'oxide',s*5.841,-8.945,.015,.094,6.566,.028);
   block(g,'oxide',s*4.157,-12.181,.015,3.274,.091,.028);
   for (let i=0;i<layout.dropshipSeats/2;i++) {
@@ -288,8 +288,8 @@ function lane(g,s) {
     // Tactile place marks above the stowage latch, one to six per side.
     for (let j=0;j<=i;j++) block(g,'cream',s*6.561,y+s*(.344-j*.058),2.561,.019,.031,.094);
   }
-  for (const u of [2.59,3.109,4.234,4.753]) for (const t of sides) {
-    block(g,'cream',s*u,-10.713+t*.135,.018,.401,.091,.023,t*s*.793);
+  for (const y of [-10.71,-10.16,-5.1,-4.55,-3.1,-2.55]) for (const t of sides) {
+    block(g,'cream',s*4.85+t*.135,y,.018,.401,.091,.023,-t*.793);
   }
   for (const y of [-6.73,-7.405,-8.08]) {
     block(g,'black',s*2.381,y,.021,.139,.531,.035);
@@ -300,10 +300,15 @@ function lane(g,s) {
 export function marinePrep(g) {
   const bench = locker(), frame = prepFrame();
   for (const s of sides) {
+    // Run athwartships between the reserve berths and the lift cross-aisle.
+    // Keep a clear centreline from the armor shop to the Chariot 02 stairs.
     const fittings = new Group();
-    lane(fittings,s);
-    install(g,fittings,0,0);
-    for (let i=0;i<layout.dropshipSeats/2;i++) install(g,bench,s*6.897,lockerY(i),s*Math.PI/2);
-    for (let i=0;i<layout.dropshipClamps/2;i++) install(g,frame,s*(3.34+i*1.8),-13.49);
+    lane(fittings,-s);
+    install(g,fittings,0,0,s*Math.PI/2);
+    for (let i=0;i<layout.dropshipSeats/2;i++) install(g,bench,-s*lockerY(i),-6.897);
+    for (let i=0;i<layout.dropshipClamps/2;i++) install(g,frame,s*13.49,-3.34-i*1.8,s*Math.PI/2);
+    for (const y of [-6.6,-7.15,-9.8,-10.35]) {
+      block(g,'cream',s*.135,y,layout.troopDecks[0]+.018,.401,.091,.023,s*.793);
+    }
   }
 }

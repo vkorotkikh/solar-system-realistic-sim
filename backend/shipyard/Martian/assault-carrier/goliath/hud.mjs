@@ -3,6 +3,12 @@ import { instruments, headingDegrees } from './instruments.ts';
 const weapons = { wrist:'Wrist MG', rifle:'Rifle', missile:'Missile pack' };
 const two = n => String(n).padStart(2,'0');
 
+// Report the physical pose, so a blocked lean doesn't signal a clear sightline.
+export function posture(crouch,lean) {
+  const stance = crouch>=.5 ? 'Crouched' : 'Standing';
+  return stance+(lean<-.1 ? ' · Lean left' : lean>.1 ? ' · Lean right' : '');
+}
+
 // The lower banks are indicators on the glass. Their active state follows
 // physical movement and weapon selection even with the controls off-screen.
 function indicator(name,path) {
@@ -73,6 +79,7 @@ ${instruments}    <div class="visor-mark"><svg aria-hidden="true" viewBox="0 0 3
       <div class="visor-line"><b id="hud-speed"></b> m/s <span class="visor-height">Alt <b id="hud-altitude"></b> m</span></div>
       <div class="visor-gauge"><i id="hud-tank"></i></div>
       <div class="visor-line"><span id="hud-boots"></span><span id="hud-jets"></span><span id="hud-fuel"></span></div>
+      <div id="hud-posture"></div>
     </div>
     <div class="visor-instrument visor-loadout">
       <div class="visor-bank">
@@ -109,7 +116,7 @@ ${instruments}    <div class="visor-mark"><svg aria-hidden="true" viewBox="0 0 3
 
   return {
     update({weapon,ammo,capacity,rifleSpares,reloading,reloadRequested=false,reloadProgress=0,reloadStage='',kills,speed,altitude=0,
-      fuel,boost,boots,aim,lowReady=false,aimX=0,aimY=0,hit,seeker,targets,time,pitch,yaw=-Math.PI/2}) {
+      fuel,boost,boots,aim,lowReady=false,aimX=0,aimY=0,hit,seeker,targets,time,pitch,yaw=-Math.PI/2,crouch,lean}) {
       hud.classList.toggle('low-ready',lowReady);
       const mode = aim ? 'visor' : 'chase';
       if (hud.dataset.view !== mode) hud.dataset.view = mode;
@@ -136,6 +143,7 @@ ${instruments}    <div class="visor-mark"><svg aria-hidden="true" viewBox="0 0 3
       text(readout.boots,boots ? 'Mag boots' : 'Boots off');
       text(readout.jets,boost ? 'Boost' : 'Fuel');
       text(readout.fuel,Math.ceil(fuel)+'%');
+      text(readout.posture,posture(crouch,lean));
       readout.tank.style.width = fuel+'%';
       readout.propellant.style.height = fuel+'%';
       hud.classList.toggle('walking',speed > .05);

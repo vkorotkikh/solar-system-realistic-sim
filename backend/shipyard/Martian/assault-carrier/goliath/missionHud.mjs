@@ -1,3 +1,5 @@
+import { posture } from './hud.mjs';
+
 const two = n => String(n).padStart(2,'0');
 
 function text(el,value) {
@@ -9,7 +11,7 @@ function hide(el,hidden) {
 }
 
 function meter(label,bar,value) {
-  const percent = Math.ceil(Math.max(0,Math.min(100,value)));
+  const percent = Number.isFinite(value) ? Math.ceil(Math.max(0,Math.min(100,value))) : 0;
   if (label.textContent===String(percent)) return;
   label.textContent = percent;
   bar.style.width = percent+'%';
@@ -38,15 +40,16 @@ export function missionHud(host,plan) {
         <span id="mission-range"></span>
         <i id="mission-arrow" aria-hidden="true"></i>
       </div>
-      <span id="mission-hint"><b>E</b> <span id="mission-at"></span></span>
+      <span id="mission-hint"><b>F</b> <span id="mission-at"></span></span>
       <span><b id="house-left"></b> UNN left</span>
     </div>
     <div class="mission-vitals">
       <div>Suit <b id="house-health"></b><i><i id="mission-suit"></i></i></div>
       <div>Armor <b id="mission-armor"></b><i><i id="mission-plates"></i></i></div>
+      <div id="mission-wing" hidden>Ally <b id="mission-ally"></b><i><i id="mission-partner"></i></i></div>
       <span id="house-posture"></span>
     </div>
-    <div id="mission-radio" role="status" hidden><b id="mission-unit"></b><span id="mission-message"></span></div>
+    <div id="mission-radio" role="status" aria-atomic="true" hidden><b id="mission-unit"></b> <span id="mission-message"></span></div>
     <div id="mission-hit" hidden><i id="mission-direction"></i></div>
     <div id="mission-fade" role="status" hidden></div>
     <div id="mission-result" hidden>
@@ -63,41 +66,49 @@ export function missionHud(host,plan) {
   let hitUntil = 0, callUntil = 0, source;
 
   return {
-    update({health,armor,kills,total,time,crouch,events=[],playing,over,
-        eye,yaw,entered,lean=0,call,transition='',transitionProgress=0}) {
+    update({health,armor,ally,kills,total,time,crouch,events=[],playing,over,
+        eye,yaw,entered,lean,call,phase='',transition='',transitionProgress=0}) {
       const left = total-kills;
       text(el.left,String(left));
       meter(el.health,el.suit,health);
       meter(el.armor,el.plates,armor);
-      const posture = crouch>=.5 ? 'Crouched' : 'Standing';
-      text(el.posture,posture+(lean<-.1 ? ' · Lean left' : lean>.1 ? ' · Lean right' : ''));
+      hide(el.wing,!Number.isFinite(ally));
+      if (!el.wing.hidden) {
+        meter(el.ally,el.partner,ally);
+        el.wing.classList.toggle('critical',ally<=25);
+      }
+      text(el.posture,posture(crouch,lean));
       hud.classList.toggle('critical',health<=25);
 
       if (call) {
+        el.radio.classList.toggle('friendly',!!call.wing);
         text(el.unit,call.unit);
         text(el.message,call.message);
-        callUntil = time+1.85;
+        callUntil = time+4;
       }
+      if (!playing || over || transition) callUntil = 0;
       hide(el.radio,!playing || over || !!transition || time>=callUntil);
 
       const gate = !entered && plan.gate;
       const lift = !gate && !left && plan.exit;
+      // Keep altitude and countdown changes outside the live status region.
+      const [stage,detail=''] = typeof phase==='string' ? phase.split(' · ') : [];
+      const deploying = stage && gate && !gate.open;
       let objective = ship ? 'Clear the deck' : 'Clear the facility';
-      if (gate) {
-        if (gate.opening) objective = 'Breaching';
-        else if (gate.open) objective = ship ? 'Board the ship' : 'Enter the facility';
-        else objective = ship ? 'Breach the hull' : 'Breach the gate';
-      } else if (lift) objective = 'Take lift to deck '+two(plan.deck+1);
+      if (deploying) objective = stage;
+      else if (gate?.open) objective = ship ? 'Board the ship' : 'Enter the facility';
+      else if (gate) objective = ship || gate.opening ? 'Breaching' : 'Breach the gate';
+      else if (lift) objective = 'Take lift to deck '+two(plan.deck+1);
       text(el.objective,objective);
-      const distance = point(el.arrow,eye,yaw,gate || lift);
-      text(el.range,distance===null ? '' : distance.toFixed(1)+' m');
-      hide(el.hint,!lift && (!gate || gate.open || gate.opening));
+      const distance = point(el.arrow,eye,yaw,deploying ? null : gate || lift);
+      text(el.range,deploying ? detail : distance===null ? '' : distance.toFixed(1)+' m');
+      hide(el.hint,!lift && (ship || !gate || gate.open || gate.opening || !!deploying));
       text(el.at,lift ? 'at lift' : 'at gate');
 
       // Keep the last damaging bearing through a burst of misses.
       if (!playing || over) hitUntil = 0;
       else for (const event of events) {
-        if (event.type!=='hostile' || !(event.damage>0)) continue;
+        if (event.type!=='hostile' || event.wing || !(event.damage>0)) continue;
         hitUntil = time+.55;
         source = event.position;
       }

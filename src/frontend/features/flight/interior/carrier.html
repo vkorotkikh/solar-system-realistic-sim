@@ -34,10 +34,13 @@
   </div>
   <p id="aboard-hint"></p>
   <div class="aboard-keys" id="aboard-keys" hidden>
+    <button data-code="KeyQ" aria-label="Lean left" aria-keyshortcuts="Q">Lean L</button>
     <button data-code="KeyW" aria-label="Forward">↑</button>
+    <button data-code="KeyE" aria-label="Lean right" aria-keyshortcuts="E">Lean R</button>
     <button data-code="KeyA" aria-label="Strafe left">←</button>
     <button data-code="KeyS" aria-label="Back">↓</button>
     <button data-code="KeyD" aria-label="Strafe right">→</button>
+    <button id="aboard-crouch" aria-keyshortcuts="X" aria-pressed="false" title="Toggle crouch (X)">Crouch</button>
     <button id="aboard-jump" aria-keyshortcuts="J" title="Assisted jump from the deck (J)" hidden>Jump</button>
     <button data-code="Space" aria-keyshortcuts="Space">Up</button><button data-code="KeyC" aria-keyshortcuts="C">Down</button>
   </div>
@@ -58,7 +61,7 @@
         <a id="aboard-cinematic" target="_blank" rel="noopener">Cinematic ↗</a>
       </div>
       <div class="suit-controls">
-        <button class="button" id="aboard-equip" aria-keyshortcuts="E" title="Equip or doff (E)">Equip Goliath</button>
+        <button class="button" id="aboard-equip" aria-keyshortcuts="F" title="Equip or doff (F)">Equip Goliath</button>
         <button class="button" id="aboard-camera" aria-keyshortcuts="V" title="Toggle visor view (V)">Visor</button>
       </div>
       <p id="aboard-suit-help"></p>
@@ -78,7 +81,7 @@
     </dl>
     <div id="aboard-walker" hidden>
       <p id="aboard-contact"></p>
-      <p id="aboard-movement">Use WASD to move and the arrow keys to look. B toggles magnetic boots. In free fall, hold Space (Up) to lift off. Release with boots on or hold C (Down) to pull back to the deck. Under thrust, Space jumps.</p>
+      <p id="aboard-movement">Look with the mouse or arrows. Click to lock the mouse and press Esc to release it. WASD moves relative to your view. Hold Q or E to lean. X toggles crouch. F uses a nearby seat or suit. B toggles magnetic boots. In free fall, hold Space (Up) to lift off. Release with boots on or hold C (Down) to pull back to the deck. Under thrust, Space jumps.</p>
     </div>
     <p id="aboard-interlock" role="status"></p>
   </div>

@@ -87,7 +87,7 @@ export function aimWeapon({chest,limbs,rifle,weapon,kick=0,pitch=0,time=0,reload
     rifle.quaternion.copy(aim).slerp(changeAngle,handling);
     rifle.position.set(-.062+.065*down-.02*Math.sin(dip*Math.PI),-.405-.1*down+.012*kick,-.07+lift)
       .applyQuaternion(level).add(upper.position).lerp(changeGrip,handling);
-    animateReload(rifle,reload,rifleSlot);
+    animateReload(rifle,reload,rifleSlot,kick);
     for (const limb of limbs) hold(limb,rifle,pitch,handling,reload);
   } else {
     upper.rotation.set(-1.17-.83*pitch+.065*kick,0,0);

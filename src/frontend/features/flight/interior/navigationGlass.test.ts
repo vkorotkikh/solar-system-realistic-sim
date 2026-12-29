@@ -28,8 +28,8 @@ function plot(f: MarsFlight, frame: 'command' | 'flight' = 'flight') {
       if (this.strokeStyle === ice && path.length) track = path;
     },
   };
-  orbitalPlot(pen as unknown as Pen,f,frame);
-  return { coast, track };
+  const orbit = orbitalPlot(pen as unknown as Pen,f,frame);
+  return { coast, track, orbit };
 }
 
 it('projects the inclined coast and flown track in the selected moving frame even after manual takeover', () => {
@@ -43,7 +43,9 @@ it('projects the inclined coast and flown track in the selected moving frame eve
   f.position.set(radius,0,0).add(earth.centre);
   f.velocity.set(0,.6*speed,.8*speed).add(earth.velocity);
   f.pilot!.trail.push(new Vector3(0,-.6*radius,-.8*radius));
-  const { coast, track } = plot(f);
+  const { coast, track, orbit } = plot(f);
+  expect(orbit?.period).toBeCloseTo(2*Math.PI*radius/speed,5);
+  expect(orbit?.apoapsisAltitude).toBeCloseTo(radius-earth.radius,5);
   const extent = track[1][0];
   expect(extent).toBeGreaterThan(0);
   expect(track[0][1]).toBeCloseTo(extent*.6);
@@ -58,7 +60,10 @@ it('offsets the centre of an eccentric orbit to keep the body at the focus', () 
   const f = new MarsFlight(0,() => [mars]);
   const e = .25;
   f.velocity.multiplyScalar(Math.sqrt(1+e));
-  const { coast, track } = plot(f);
+  const { coast, track, orbit } = plot(f);
+  const axis = f.position.length()/(1-e);
+  expect(orbit?.period).toBeCloseTo(2*Math.PI*Math.sqrt(axis**3/mars.mu),5);
+  expect(orbit?.apoapsisAltitude).toBeCloseTo(axis*(1+e)-mars.radius,5);
   const periapsis = track[0][0];
   expect(Math.max(...coast.map(([x]) => x))).toBeCloseTo(periapsis);
   expect(Math.min(...coast.map(([x]) => x))).toBeCloseTo(-periapsis*(1+e)/(1-e));
@@ -69,9 +74,9 @@ it('omits a coast on escape, surface crossing, invalid data and impact', () => {
   const { circularSpeed, escapeSpeed } = f.navigation;
   for (const speed of [escapeSpeed,2*escapeSpeed,circularSpeed/2,0,NaN]) {
     f.velocity.set(0,speed,0);
-    expect(plot(f).coast).toHaveLength(0);
+    expect(plot(f)).toMatchObject({coast:[],orbit:undefined});
   }
   f.velocity.set(0,circularSpeed,0);
   f.impact = 'Mars';
-  expect(plot(f).coast).toHaveLength(0);
+  expect(plot(f)).toMatchObject({coast:[],orbit:undefined});
 });

@@ -4,6 +4,9 @@ import * as T from 'three';
 
 const joint = 0x1a242d, steel = 0x34414d, alloy = 0x82919a, stone = 0xe0dbca;
 const blue = 0x23558d, silver = '#efede2';
+// Cladding only sits millimetres ahead of the ballistic surface. Separate
+// the skin and its lettering in depth even from the far end of the pad.
+const skin = {polygonOffset:true,polygonOffsetUnits:-1};
 
 function print(width,height,paint) {
   if (typeof document==='undefined') return null;
@@ -174,7 +177,7 @@ function ribbons(parent,panes) {
   glass.computeVertexNormals();
   const map = print(1024,768,glazing);
   const mesh = new T.Mesh(glass,new T.MeshStandardMaterial({
-    map,color:map ? 0xffffff : 0x294255,metalness:.46,roughness:.19,envMapIntensity:.45,
+    ...skin,map,color:map ? 0xffffff : 0x294255,metalness:.46,roughness:.19,envMapIntensity:.45,
   }));
   mesh.receiveShadow = true;
   mesh.name = 'Office glazing';
@@ -269,6 +272,37 @@ function standard(parent) {
   parent.add(flag);
 }
 
+// The roof becomes visible above the canopy on the descent. Use the
+// existing metal, precast and beacon batches for the plant and parapet.
+function roofline(trim,concrete,lamps) {
+  for (const [x,y,z,w,d,core] of [[0,-14,18.6,40,28,-12],[8,-11.25,30.6,24,16,12]]) {
+    trim.push([steel,x,y,z,w,d,.26]);
+    for (const side of [-1,1]) {
+      trim.push([alloy,x,y+side*(d-.21)/2,z+.37,w,.21,.57],
+        [alloy,x+side*(w-.21)/2,y,z+.37,.21,d,.57]);
+    }
+    concrete.push([stone,core,y-2,z+1.45,8.4,5.6,2.94]);
+    trim.push([steel,core,y-2,z+2.98,8.76,5.92,.22]);
+    for (const side of [-1,1]) {
+      trim.push([joint,core+side*2,y+.88,z+1.45,3.28,.16,1.95]);
+      for (let i=0;i<8;i++) {
+        trim.push([alloy,core+side*2,y+1,z+.65+i*.23,3.18,.12,.094]);
+      }
+    }
+  }
+  // Antenna with two sector arrays and aircraft warning lights.
+  trim.push([steel,12,-13.25,36.72,.31,.31,6.64],
+    [alloy,12,-13.25,40.66,.092,.092,1.36]);
+  lamps.push([0xff4120,12,-13.25,41.43,.16,.16,.21]);
+  for (const side of [-1,1]) {
+    trim.push([alloy,12+side*.69,-13.25,38,.34,.43,2.12],
+      [steel,12+side*.36,-13.25,37.34,.68,.14,.14]);
+    const x = 8+side*11.6;
+    trim.push([joint,x,-3.65,31.47,.26,.26,.53]);
+    lamps.push([0xff4120,x,-3.65,31.83,.16,.16,.19]);
+  }
+}
+
 export function embassy(parent,plan) {
   const {gate} = plan;
   const trim = [], ground = [], concrete = [], windows = [], canopy = [], lamps = [];
@@ -324,7 +358,8 @@ export function embassy(parent,plan) {
   // Keep the cladding and glass within the 5 mm impact-mark offset. Only
   // the access readers and narrow strips beside the door stand proud.
   for (const s of [-1,1]) {
-    ground.push([joint,s*(10+opening/2),face+.0006,2.8,20-opening,.0012,5.6]);
+    // Keep the skirting below the cladding to avoid depth overlap.
+    trim.push([joint,s*(10+opening/2),face+.001,.1,20-opening,.002,.2]);
     for (let col=0;col<3;col++) {
       const w = (8-opening)/3, x = s*(opening+(col+.5)*w);
       for (let row=0;row<3;row++) {
@@ -353,6 +388,17 @@ export function embassy(parent,plan) {
     for (let i=0;i<5;i++) trim.push([steel,s*2.76,face+.105,1.48+i*.025,.17,.004,.013]);
     lamps.push([0xffad45,s*2.76,face+.106,1.73,.17,.006,.037],
       [0xffcc7c,jamb,face+.107,3.14,.05,.008,3.61]);
+
+    // Paired cameras mount below the soffit, above suit boost clearance.
+    const x = s*4.84;
+    trim.push([steel,x,2.54,5.53,.35,.28,.19],
+      [joint,x,2.54,5.36,.11,.11,.21],
+      [alloy,x,2.66,5.18,.35,.64,.24],
+      [steel,x,2.98,5.18,.31,.056,.21],
+      [joint,x,3.03,5.18,.16,.082,.15],
+      [0x32516a,x,3.078,5.18,.096,.018,.1],
+      [alloy,x,2.73,5.315,.41,.82,.047]);
+    lamps.push([0xff5128,x+s*.118,3.016,5.18,.023,.018,.034]);
   }
 
   // Cantilever and the recessed lights in its louvered soffit.
@@ -383,7 +429,8 @@ export function embassy(parent,plan) {
     const tower = level>=3, y = tower ? -3.25 : face-.067;
     const bays = tower ? 6 : 10, width = bays*4, center = 20-width/2;
     const z = 6.5+level*4;
-    trim.push([joint,center,y-3.1,z+1.92,width,6,4.26],
+    const depth = tower ? 16 : 28;
+    trim.push([joint,center,y-depth/2-.1,z+1.92,width,depth,4.26],
       [steel,center,y+.36,z+3.08,width,.8,.1],
       [alloy,center,y+.77,z+3.1,width,.055,.052]);
     windows.push([center,y+.07,z+1.5,width,3.08]);
@@ -404,15 +451,16 @@ export function embassy(parent,plan) {
   }
   for (const s of [-1,1]) trim.push([steel,6+s*1.75,.62,15.68,.11,1.55,.14]);
   trim.push([alloy,6,1.33,15.67,3.79,.15,.14]);
+  roofline(trim,concrete,lamps);
   standard(parent);
 
   batch(parent,'Precast frame',concrete,new T.MeshStandardMaterial({
-    map:cement,roughness:.92,bumpMap:cement,bumpScale:.25,
+    ...skin,map:cement,roughness:.92,bumpMap:cement,bumpScale:.25,
   }));
   ribbons(parent,windows);
   batch(parent,'Facade trim',trim,new T.MeshStandardMaterial({metalness:.36,roughness:.55}));
   batch(parent,'Entry panels',ground,new T.MeshStandardMaterial({
-    map:coating,roughness:.59,metalness:.21,bumpMap:coating,bumpScale:.15,
+    ...skin,map:coating,roughness:.59,metalness:.21,bumpMap:coating,bumpScale:.15,
   }),true);
   batch(parent,'Canopy',canopy,new T.MeshStandardMaterial({metalness:.32,roughness:.51}),true);
   batch(parent,'Entry lighting',lamps,new T.MeshBasicMaterial({toneMapped:false}));
@@ -420,6 +468,6 @@ export function embassy(parent,plan) {
     new T.MeshBasicMaterial({map:fascia}));
   for (const [x,map] of [[5.05,plaque],[-5.05,credentials]]) {
     if (map) batch(parent,'Security plaque',[[0xffffff,x,face+.0038,3.1,1.58,.001,1.58]],
-      new T.MeshStandardMaterial({map}));
+      new T.MeshStandardMaterial({...skin,polygonOffsetUnits:-2,map}));
   }
 }

@@ -1,8 +1,8 @@
 import { Group, MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
-import { handlingAt } from './reload.mjs';
+import { handlingAt, rifleReload } from './reload.mjs';
 
 // Borrow the field suit's finished meshes. Cloning the joints gives the
-// helmet its own framing while the suit retains all GPU resource ownership.
+// helmet its own framing while the suit retains the shared GPU resources.
 export function createSight(camera, suit) {
   const reduce = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   const view = new Group();
@@ -56,6 +56,14 @@ export function createSight(camera, suit) {
   ];
   const axis = new Vector3(), upper = new Vector3();
   const reticle = gun.getObjectByName('Rifle reticle');
+  const magazine = gun.getObjectByName('Rifle magazine');
+  // Keep the coated glass in the lowered hood. The suit and the visor
+  // share the powered pass, so give only the dark lens its own uniform.
+  const glass = reticle.clone();
+  glass.name = 'Rifle combiner';
+  glass.material = reticle.material.clone();
+  glass.material.uniforms.power.value = 0;
+  gun.add(glass);
   const center = reticle.position.clone().applyMatrix4(gun.matrix);
   const raised = new Vector3();
   const braced = align(elbow.getObjectByName('Right wrist').position,tips.wrist.position);
@@ -94,7 +102,14 @@ export function createSight(camera, suit) {
 
     // Tuck the elbows inward on a narrow visor. Recoil acts about the
     // trigger hand or the elbow, so the flash tracks the moving barrel.
-    if (reduce?.matches) kick = time = pace = 0;
+    const steady = reduce?.matches;
+    if (steady) kick = time = pace = 0;
+    kick = Number.isFinite(kick) ? MathUtils.clamp(kick,0,1) : 0;
+    pace = Number.isFinite(pace) ? MathUtils.clamp(pace,0,1) : 0;
+    focus = Number.isFinite(focus) ? MathUtils.clamp(focus,0,1) : 0;
+    if (!Number.isFinite(time)) time = 0;
+    pitch = Number.isFinite(pitch) ? MathUtils.clamp(pitch,-.92,.85) : 0;
+    if (!Number.isFinite(reload)) reload = 0;
     const reach = Math.min(1,camera.aspect);
     const breath = .00025*Math.sin(1.58*time) - .006*Math.sin(pitch);
     const drift = .00015*Math.sin(1.1*time);
@@ -107,20 +122,38 @@ export function createSight(camera, suit) {
         source.updateWorldMatrix(true,false);
         arm.matrix.multiplyMatrices(toGrip,source.matrixWorld);
       }
-      // Pivot about the centre of the glass. Breathing and recoil move
-      // the hood along the eye ray without pulling its dot off the shot.
-      // Shoulder the weapon from a low carry. The visor supplies the
-      // aiming cue until the optical axis meets the centre of the glass.
+      // Pivot about the glass. The bore rises as the stock kicks back,
+      // then settles more slowly. The dot stays on the shot ray.
       const carry = (1-focus)*(1-cant);
-      reticle.visible = carry<=.012;
-      view.rotation.set(.018*kick+.32*cant-.045*carry,.25*cant+.081*reach*carry,
-        .045+.04*Math.max(0,-pitch)-.018*kick-.875*cant+.14*carry,'YXZ');
+      const rise = kick*(2-kick);
+      reticle.visible = carry===0 && cant===0;
+      glass.visible = !reticle.visible;
+      // Turn the magazine well toward the support hand. Let the impact
+      // of the box seating lift the stock before the action runs forward.
+      const {release,swap,insert,seat,chamber} = rifleReload;
+      // Push the stock forward to make space for the draw. Even the
+      // far vest clip needs to stay in frame when the visor is zoomed.
+      const draw = MathUtils.smoothstep(reload,release,swap)
+        - MathUtils.smoothstep(reload,insert,seat);
+      const seatLift = steady ? 0 : MathUtils.smoothstep(reload,seat-.034,seat)
+        - MathUtils.smoothstep(reload,seat,chamber);
+      view.rotation.set(.018*rise+.1*cant-.045*carry,.56*cant+.13*reach*carry,
+        .045+.04*Math.max(0,-pitch)-.018*kick-.86*cant+.19*carry,'YXZ');
+      raised.set(.022+drift,.1+breath+.048*draw+.012*seatLift,
+        -.815-.38*(1-reach)-.068*draw);
+      if (draw>0) {
+        // Bring the well toward the hand on the way to the outer
+        // pockets. Bias the whole chain so both palms stay planted.
+        local.copy(magazine.position).applyMatrix4(gun.matrix).applyQuaternion(view.quaternion).add(raised);
+        raised.x -= .35*draw*local.x;
+        raised.y -= .42*draw*local.y;
+      }
       view.position.copy(center).applyQuaternion(view.quaternion).negate()
         .addScaledVector(forward,.445+breath-.03*kick)
-        .lerp(raised.set(.045+drift,.205+breath,-.78-.24*(1-reach)),cant);
+        .lerp(raised,cant);
       // The arms absorb each footfall. Keep just a slight drop at speed.
-      view.position.x += (.135+drift)*reach*carry;
-      view.position.y -= (.108+.0006*MathUtils.clamp(pace,0,1))*carry;
+      view.position.x += (.11+drift)*reach*carry;
+      view.position.y -= (.086+.0006*pace)*carry;
     } else {
       right.matrix.copy(braced);
       // Draw the elbow back and down so the swept housing clears the sight.
@@ -150,5 +183,8 @@ export function createSight(camera, suit) {
     return tips[weapon].getWorldPosition(new Vector3());
   }
 
-  return {aim,update,muzzle,rotor:right.getObjectByName('Wrist rotor'),dispose() { view.removeFromParent(); }};
+  return {aim,update,muzzle,rotor:right.getObjectByName('Wrist rotor'),dispose() {
+    glass.material.dispose();
+    view.removeFromParent();
+  }};
 }

@@ -1067,6 +1067,21 @@ test('D13 alone has two facing rows of six Goliath suits with a clear service ai
   }
 });
 
+test('D13 alone stages a kit per Chariot seat and a Goliath check frame per clamp', () => {
+  const prep = decks.getObjectByName('Marine prep and boarding');
+  assert.deepEqual(prep.children.map(g => g.name), ['D13']);
+  const { z, note } = carrierDecks[12];
+  assert.match(note, /Marine prep.*Chariot 02/);
+  assert.doesNotMatch(carrierDecks[8].note, /prep|Goliath/i);
+  const kits = fittings(z, 1.052, .105, 2.772);
+  const frames = fittings(z, 1.733, .225, 2.884);
+  for (const s of [-1,1]) {
+    const inLane = p => s*p.x > 0 && p.y < 0;
+    assert.equal(kits.filter(inLane).length, layout.dropshipSeats/2);
+    assert.equal(frames.filter(inLane).length, layout.dropshipClamps/2);
+  }
+});
+
 test('all occupied deck fittings clear the lift, sloping shoulders and overhead slabs', () => {
   assert.deepEqual(misplaced, []);
   assert.deepEqual(occupied, new Set(carrierDecks.map(d => d.id)));
@@ -1205,23 +1220,26 @@ test('deck plans hide other fittings and restore every floor for cutaways', () =
   assert.equal(directory.get('D13'), 'Force Recon');
   const assembly = new Group();
   const section = deckSection(decks,assembly);
-  const canopy = decks.getObjectByName('D09').getObjectByName('CIC overhead armor');
   const rooms = decks.children.filter(group => group.userData.fittings);
+  const canopies = rooms.flatMap(group => group.getObjectByName('D09')?.children ?? [])
+    .filter(part => part.userData.canopy);
+  assert.equal(canopies.length,2,'CIC and flight control overheads');
   const visible = () => rooms.filter(g => g.visible)
     .flatMap(group => group.children.filter(f => f.visible).map(f => f.userData.deck));
   section.show(false);
   for (const deck of carrierDecks) {
     section.highlight(deck);
-    assert.deepEqual(visible(), deck.id === 'D09' ? ['D09','D09','D09'] : [deck.id]);
-    if (deck.id === 'D09') assert.equal(canopy.visible,false);
+    const paired = deck.id === 'D09' || deck.id === 'D13';
+    assert.deepEqual(visible(), paired ? [deck.id,deck.id] : [deck.id]);
+    if (deck.id === 'D09') for (const canopy of canopies) assert.equal(canopy.visible,false);
   }
   section.highlight(carrierDecks[8],true);
-  assert.equal(canopy.visible,true,'armored roof in crew view');
+  for (const canopy of canopies) assert.equal(canopy.visible,true,'armored roof in crew view');
   section.highlight(carrierDecks[8]);
   section.show(true);
   section.highlight(carrierDecks[3]);
   assert.equal(new Set(visible()).size,20);
-  assert.equal(canopy.visible,true,'armored roof in stack');
+  for (const canopy of canopies) assert.equal(canopy.visible,true,'armored roof in stack');
   section.hide();
   assert.equal(new Set(visible()).size,20);
   section.dispose();

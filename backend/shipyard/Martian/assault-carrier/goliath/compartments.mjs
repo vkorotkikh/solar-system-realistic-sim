@@ -14,13 +14,20 @@ const decks = [
 ];
 
 // Shared atlas. The upper row holds one plot and four diagnostic feeds.
-// Two placard rows, then a narrow strip of gauges and key legends.
-const atlasHeight=1152;
+// Two placard rows, gauges and key legends, then four inventory tags.
+const atlasHeight=1280;
+const tags=[
+  ['COLD STORES','AVIONICS','SPARES','CABIN AIR'],
+  ['RATION A','RATION B','DRESSINGS','TRAUMA'],
+  ['TRACKING','FIRE CTRL','RELAY','TACTICAL'],
+];
 const keys=['1','2','3','4','5','6','7','8','9','0','CLR','SET'];
 function region(deck,id) {
   if (typeof id==='string') {
     if (id==='pressure') return [0,1024,1024,128];
     if (keys.includes(id)) return [1056+keys.indexOf(id)*80,1048,80,80];
+    const tag=tags[deck-1].indexOf(id);
+    if (tag>=0) return [tag*512,1152,512,128];
     const i = decks[deck-1].indexOf(id);
     return [i%3*680,512+Math.floor(i/3)*256,680,256];
   }
@@ -146,6 +153,18 @@ function atlas({deck,panels,exit}) {
     c.textAlign='center';
     text('#edf3f1',key,x+40,y+55,43,57);
   }
+  // Restrained contrast on printed inserts next to the backlit keys.
+  c.textAlign='left';
+  tags[deck-1].forEach((tag,i)=>{
+    const [x,y]=region(deck,tag);
+    rect('#2b3741',x,y,512,128);
+    rect('#c7cbbe',x+6,y+6,500,116);
+    rect(deck===2 && i>1 ? '#18857b' : '#33495a',x+10,y+10,101,108);
+    text('#ebeade','0'+(i+1),x+17,y+89,66,86);
+    text('#202a34',tag,x+129,y+65,48,350);
+    text('#334655','UNN / '+deck+'-'+(113+i*17),x+129,y+104,25,183);
+    for (let j=0;j<42;j++) rect('#29333d',x+322+j*4,y+78,(j*7+i)%3+1,29);
+  });
   const texture = new T.CanvasTexture(canvas);
   texture.colorSpace = T.SRGBColorSpace;
   texture.anisotropy = 4;
@@ -367,6 +386,81 @@ function bed({box,pad,light},medical) {
   }
 }
 
+// A sterile pack between the restraints marks each of the two ready beds.
+function dressingPack({pad,box,display}) {
+  pad(0xb1c6ba,0,0,.057,.54,.348,.112);
+  box(plate,0,0,.111,.376,.162,.009);
+  display('DRESSINGS',0,0,.117,.35,.088,true);
+  for (const s of sides) {
+    box(teal,s*.213,0,.062,.039,.325,.112);
+    box(steel,s*.213,-.091,.117,.056,.033,.011);
+  }
+}
+
+// The med locker is built into the wide face of the treatment partition.
+// Twin locking clips keep each removable case seated against its backstop.
+function dispensary({box,light,display}) {
+  box(rubber,0,-.003,1.41,4.73,.029,1.62);
+  for (let i=0;i<6;i++) for (let j=0;j<2;j++) {
+    const x=(i-2.5)*.765, z=1.04+j*.739;
+    const trauma=i>3;
+    box(trauma ? 0xa94b31 : teal,x,-.022,z,.71,.033,.68);
+    box(plate,x,-.041,z-.191,.34,.014,.078);
+    box(steel,x,-.05,z-.172,.28,.012,.044);
+    display(trauma?'TRAUMA':'DRESSINGS',x,-.041,z+.034,.49,.121);
+    for (const s of sides) {
+      box(steel,x+s*.281,-.042,z+.25,.066,.027,.103);
+      box(rubber,x+s*.281,-.057,z+.24,.048,.006,.057);
+    }
+  }
+  light(0xcafff6,0,-.024,2.225,4.5,.044,.025);
+}
+
+// Fold-down ration trays with captive spoons, foil packs and sealed cups.
+// Keep all solid pieces low and over the mess tables' existing footprints.
+function galley(mount,{x,y,height}) {
+  for (const s of sides) for (const i of [-1,0,1]) {
+    if (!i && (y===-28 ? s<0 : s>0)) continue;
+    const yaw=(s>0?pi:0)+.22*Math.sin(i+y+s);
+    const u=x+1.12*i+.14*Math.sin(5*i+s-y);
+    const {box,drum,display}=mount(u,y+s*.47+.07*Math.sin(y-i),height,yaw);
+    box(plate,0,0,.014,.699,.428,.028);
+    box(steel,0,0,.03,.675,.401,.008);
+    box(rubber,-.101,0,.036,.396,.309,.008);
+    box(i ? 0xbda378 : 0x8b9473,-.101,0,.057,.365,.279,.043);
+    display(i?'RATION A':'RATION B',-.101,0,.08,.305,.077,true);
+    for (const t of sides) {
+      box(ceramic,-.101,t*.124,.08,.349,.008,.007);
+      box(steel,t*.337,0,.044,.021,.413,.032);
+    }
+    box(plate,.131,-.039,.042,.019,.22,.016);
+    drum(plate,.131,.092,.042,.032,.013,.041,pi/2);
+    drum(rubber,.242,.025,.048,.079,.03,.079,pi/2);
+    drum(ceramic,.242,.025,.095,.064,.085,.064,pi/2);
+    drum(teal,.242,.025,.139,.067,.015,.067,pi/2);
+    box(rubber,.242,-.012,.148,.033,.013,.005);
+  }
+}
+
+// Guarded controls flank the touch panels at the combat stations. The
+// index stripes indicate the setting of each independent rotary encoder.
+function selectors({box,drum,display,light},id) {
+  for (const s of sides) {
+    const x=1.478*s;
+    box(rubber,x,0,.029,.38,.647,.058);
+    box(plate,x,0,.061,.355,.62,.009);
+    display(id,x,.241,.068,.303,.072,true);
+    drum(steel,x,.037,.082,.111,.033,.111,pi/2);
+    drum(rubber,x,.037,.114,.09,.044,.09,pi/2);
+    box(ceramic,x,.089,.137,.016,.067,.005);
+    for (const t of sides) {
+      box(steel,x+t*.136,-.197,.105,.024,.173,.079);
+      box(t<0?0xc76636:steel,x+t*.056,-.198,.085,.083,.111,.044);
+      light(t<0?gold:ice,x+t*.056,-.224,.108,.052,.01,.009);
+    }
+  }
+}
+
 function keypad({box,display,light},x,y,screen) {
   box(rubber,x,y,.017,1.12,.655,.034);
   display(screen,x-.07,y+.03,.036,.922,.466,true);
@@ -450,6 +544,33 @@ function plot(parent,mount,{x,y,height}) {
   globe(parent,x,y,height+1.47);
 }
 
+// Cargo straps wrap the exact pallet dimensions. The low-profile buckles
+// and inventory pouch sit on the aisle faces, clear of the lid latches.
+function straps(mount,{x,y,hx,hy,height:h},index) {
+  const tint=[0xdc843c,0xb8b29b,0x4c6865,0xad5b36][index%4];
+  const along=hy>hx, width=along?hy:hx, depth=along?hx:hy;
+  const top=mount(x,y,h,along?pi/2:0);
+  for (const s of sides) {
+    const offset=s*(width-.31);
+    top.box(tint,offset,0,.004,.137,2*depth+.03,.008);
+    const yaw=(along?pi/2:0)+(s>0?pi:0);
+    const face=mount(x-(along?s*depth:0),y+(along?0:s*depth),0,yaw);
+    for (const end of sides) {
+      const u=offset*end, z=h*.52;
+      face.box(tint,u,-.006,h/2+.004,.137,.017,h+.008);
+      for (const edge of sides) {
+        face.box(plate,u+edge*.056,-.016,h/2,.006,.004,h);
+        face.box(steel,u+edge*.075,-.025,z,.024,.044,.266);
+        face.box(rubber,u,-.028,z+.109*edge,.132,.036,.021);
+      }
+      face.box(steel,u,-.048,z,.128,.03,.115,-.21);
+      face.box(plate,u,-.068,z-.015,.108,.014,.043);
+    }
+    face.box(rubber,0,-.009,h-.226,.675,.033,.184);
+    face.display(tags[0][index%4],0,-.027,h-.226,.652,.161);
+  }
+}
+
 function freight(mount) {
   const wall = mount(0,-13.8,0,pi);
   panel(wall,'FREIGHT',0,3.46,4.4);
@@ -478,6 +599,7 @@ function habitation(mount) {
   panel(mount(2.75,-4.65,0,pi),'HABITATION',0,2.12,3.56);
   panel(mount(-2.75,-15.65,0,pi),'MEDICAL',0,2.12,3.56);
   panel(mount(0,-21.8,0,pi),'LIFT',0,3.04,4.05);
+  dispensary(mount(-8.5,-34.65,0,pi));
   for (const s of sides) {
     const ward = s>0?'BERTHS':'MEDICAL';
     panel(mount(s*11,6.4,0,pi),ward,0,1.92,3.36);
@@ -517,7 +639,10 @@ export function compartments(parent,plan) {
     }
     panel(mount(s*10.8,13.94),decks[deck-1][0],0,2.57,3.72);
   }
-  if (deck===1) freight(mount);
+  if (deck===1) {
+    freight(mount);
+    panels.filter(p=>p.kind==='crate').forEach((p,i)=>straps(mount,p,i));
+  }
   if (deck===2) habitation(mount);
   if (deck===3) command(mount);
   for (const p of panels) {
@@ -525,11 +650,15 @@ export function compartments(parent,plan) {
     const {x,y,hx,hy,height} = p;
     if (deck===2 && Math.abs(x)===10) {
       bed(mount(x,y,height,x>0?0:pi),x<0);
+      if (x<0 && (y===0 || y===-10)) dressingPack(mount(x+.2,y,height+.106,pi+.09));
+    } else if (deck===2 && x>6) {
+      galley(mount,p);
     } else if (deck===3 && hx>3) {
       plot(parent,mount,p);
-    } else if (deck!==2 || x<6) {
+    } else {
       const station = mount(x,y,height,hx>hy?pi:-Math.sign(x)*pi/2);
       for (const s of sides) keypad(station,s*.7,0,s>0?0:1);
+      if (deck===3) selectors(station,y<-29 ? 'FIRE CTRL' : x<0 ? 'RELAY' : x>0 ? 'TRACKING' : 'TACTICAL');
     }
   }
   finish();

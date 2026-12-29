@@ -42,7 +42,7 @@ try {
   await expect(page.locator('#aboard-deck')).toHaveValue('9');
   await capture('aboard');
   for (const [label, name] of [['Watch','gallery-watch'],['Operations','operations'],['Capsule','capsule'],
-      ['Flight','pilot'],['Helm','helm'],['Navigator','navigator'],['Director','director'],['Prep','prep'],['Boarding','boarding']]) {
+      ['Flight','pilot'],['Helm','helm'],['Navigator','navigator'],['Director','director']]) {
     const stop = page.locator('#aboard-stations').getByRole('button',{name:label,exact:true});
     await stop.click();
     await expect(stop).toHaveAttribute('aria-pressed','true');
@@ -68,8 +68,7 @@ try {
       if (deck === 13 && label === 'Goliath') {
         const equip = page.locator('#aboard-equip');
         await equip.click();
-        const canvas = page.locator('#aboard-canvas');
-        await canvas.dragTo(canvas, {sourcePosition:{x:690,y:300},targetPosition:{x:180,y:300}});
+        // The chase camera follows the Marine's heading down the aisle.
         await expect(page.locator('#aboard-suit-status')).toContainText('Third person');
         await capture('goliath-worn');
         await equip.click();

@@ -1,4 +1,5 @@
 import { QuadraticBezierCurve3, Ray, Sphere, Vector3 } from 'three';
+import { createAllyCombat } from './allyCombat.mjs';
 import { rifleReload } from './reload.mjs';
 import { rifleSpareCount } from './vestSlots.mjs';
 
@@ -61,8 +62,9 @@ export function createDrill(squad,field) {
   };
   const magazines = Object.values(weapons);
   const { rifle } = weapons;
+  const wing = createAllyCombat(field,{hz,rifle,trace,damage});
   const missiles = [];
-  let weapon, kills, tick, fraction, health, armor, impactId, activeTicks, playing;
+  let weapon, kills, wingKills, tick, fraction, health, armor, impactId, activeTicks, playing;
   function over() {
     if (!squad) return false;
     if (!health) return true;
@@ -96,7 +98,8 @@ export function createDrill(squad,field) {
     rifle.stage = '';
     rifle.spares = rifleSpareCount;
     rifle.slot = 0;
-    kills = tick = fraction = activeTicks = impactId = 0;
+    wing.reset();
+    kills = wingKills = tick = fraction = activeTicks = impactId = 0;
     health = 100;
     armor = plan ? 100 : 0;
     playing = !squad;
@@ -244,7 +247,12 @@ export function createDrill(squad,field) {
       if (target===seeker.target) releaseLock();
       kills++;
       if (!squad) target.respawn = tick + 3*hz;
-      events.push({type:'kill',weapon:event.weapon,position:target.position.clone()});
+      const kill = {type:'kill',weapon:event.weapon,position:target.position.clone()};
+      if (event.wing) {
+        kill.wing = true;
+        wingKills++;
+      }
+      events.push(kill);
     }
   }
 
@@ -344,10 +352,14 @@ export function createDrill(squad,field) {
         activeTicks++;
         if (!over()) {
           const start = events.length;
-          squad.step(1/hz,origin,events);
+          squad.step(1/hz,origin,events,wing.eye);
           for (let i=start;i<events.length;i++) {
-            const {type,damage} = events[i];
-            if (type!=='hostile' || !(damage>0)) continue;
+            const {type,damage,wing:ally} = events[i];
+            if (type!=='hostile' || !(damage>0 && Number.isFinite(damage))) continue;
+            if (ally) {
+              wing.hurt(damage);
+              continue;
+            }
             const absorbed = Math.min(armor,damage);
             armor -= absorbed;
             health = Math.max(0,health-(damage-absorbed));
@@ -366,6 +378,11 @@ export function createDrill(squad,field) {
   reset();
   return {
     targets,missiles,step,reset,seeker,toggleLock,begin,supplies,restore,
+    setWing:wing.setWing,
+    fireWing(muzzle,direction,playerEye) {
+      return playing && !over() ? wing.fire(tick,muzzle,direction,playerEye) : [];
+    },
+    get wingHealth() { return wing.health; },
     reload() { startReload(weapons[weapon]); },
     get health() { return health; },
     get armor() { return armor; },
@@ -393,6 +410,9 @@ export function createDrill(squad,field) {
     get reloading() { return weapons[weapon].refill/hz; },
     get reloadProgress() { return reloadProgress(weapons[weapon]); },
     get reloadStage() { return weapon==='rifle' ? rifle.stage : ''; },
+    // Mission gates and lifts use team progress. Keep personal credit separate.
     get kills() { return kills; },
+    get wingKills() { return wingKills; },
+    get playerKills() { return kills-wingKills; },
   };
 }

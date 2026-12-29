@@ -3,8 +3,9 @@ import { block, drum, loft as clipped, material } from '../battlecruiser-precurs
 
 import { capsuleShell, watchPanel } from './capsuleShell.mjs';
 import { capsuleConsoles, watchCouch } from './capsuleConsoles.mjs';
-import { controlPad, glass, graphite } from './consoleControls.mjs';
+import { controlPad, flightRail, glass, graphite } from './consoleControls.mjs';
 import { watchFloor } from './watchFloor.mjs';
+import { commandPassages } from './commandPassages.mjs';
 import layout from './layout.json' with { type: 'json' };
 
 export const flightOrigin = { x: -11.93, y: -3.75, z: layout.bridgeDeck };
@@ -244,6 +245,7 @@ function flightStation(director = false) {
   handControls(g);
   flightDesk(g);
   flightMonitor(g, director);
+  flightRail(g);
   return g;
 }
 
@@ -294,8 +296,7 @@ function avionics(g) {
 }
 
 // Four bays of blast plate follow the arch. A door in the inboard wall
-// leaves the CIC passage open at ship y = 6.2 m. The end toward the
-// lift stays open across the full width between the two frame posts.
+// leaves the CIC passage open at ship y = 6.2 m.
 const framePitch = 2.7;
 const frameY = bay => 3.18 + bay * framePitch;
 function flightShield(g, s) {
@@ -348,7 +349,32 @@ function flightShield(g, s) {
   ]);
 }
 
+function bridgeEnds(g) {
+  // The port-side approach from the lift opens just behind the navigator.
+  // Separate plates either side keep the collision shape open at the door.
+  const y = frameY(0);
+  for (const [a,b] of [[-6.04,1.51],[3.89,6.04]]) {
+    block(g,'slate',(a+b)/2,y,2.095,b-a,.33,4.19);
+    block(g,'steel',(a+b)/2,y+.177,1.27,b-a-.09,.043,2.34);
+    block(g,'oxide',(a+b)/2,y+.207,1.32,b-a-.09,.025,.08);
+  }
+  block(g,'slate',2.7,y,3.275,2.38,.33,1.83);
+  for (const x of [-4.86,-2.48,-.1,4.87]) {
+    watchPanel(g,x,y+.207,1.61,Math.PI);
+    block(g,'black',x,y+.207,2.296,1.27,.029,.106);
+    block(g,'lamp',x,y+.225,2.296,1.154,.012,.022);
+  }
+  loft(g,'slate',[
+    [4.19,0,y,12.08,.33,.064], [6.48,0,y,7.5,.33,.064],
+  ]).userData.canopy = true;
+  // The forward chart stops below the crown. Seal the gap above it and
+  // bridge the last seam between the two armored shoulders.
+  block(g,'slate',0,frameY(4),6.141,8.22,.39,.717).userData.canopy = true;
+  block(g,'slate',0,(y+frameY(4))/2,6.535,7.78,11.08,.244).userData.canopy = true;
+}
+
 function flightRoom(g) {
+  bridgeEnds(g);
   const helm = flightStation();
   for (const {x,y,director} of stations) place(g, director ? flightStation(true) : helm, x, y, 0, 1);
 
@@ -381,7 +407,7 @@ function flightRoom(g) {
     }
   }
 
-  // Leave the center open between frames, including in the plan view.
+  // Three transverse ribs support the crown inside the roof.
   for (const y of [frameY(0), frameY(2), frameY(4)]) {
     block(g, 'steel', 0, y, 6.44, 8.02, .418, .57);
     block(g, 'black', 0, y, 6.134, 7.76, .448, .119);
@@ -405,6 +431,10 @@ export function flightControl(g) {
   const flight = new Group();
   flightRoom(flight);
   place(g, flight, flightOrigin.x, flightOrigin.y, flightOrigin.z, 1);
+
+  const passages = new Group();
+  commandPassages(passages);
+  place(g, passages, 0, 0, flightOrigin.z, 1);
 }
 
 export function operations(g) {

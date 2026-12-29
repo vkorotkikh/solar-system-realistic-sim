@@ -9,8 +9,7 @@ const station = (index, height) => {
   return deck.stationM + (height ?? deck.height/2);
 };
 const tankCenter = layout.tankAftM + layout.tankLengthM/2;
-// Keep each row in stern-to-bow order. D09 straddles the lift, with
-// command above and the Marine preparation area below it in this view.
+// Keep each row in stern-to-bow order. Prep is beside the middle berth.
 const sections = {
   section: [
     [
@@ -24,8 +23,8 @@ const sections = {
       ['Fusion reactor',30*hullScale,0,'reactor'],
       ['Engineering',station(20),-8,'plan/D20'],
       ['Chariot bay',layout.dropshipStations[1]*hullScale,-39,'boat'],
+      ['Marine prep',station(13),-5,'section/prep'],
       ['Marine quarters',station(11),-11,'plan/D11'],
-      ['Marine prep',station(9),-10,'section/prep'],
     ],
   ],
   boat: [

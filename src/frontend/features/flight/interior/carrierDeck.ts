@@ -50,12 +50,11 @@ export const walkStations: Partial<Record<string, Station[]>> = {
     { name:'Command', x:0, y:3.72, yaw:Math.PI/2, pitch:.07 },
     { name:'Watch', x:0, y:9.96, z:watchPlatform.height, yaw:-Math.PI/2, pitch:-.64 },
     { name:'Operations', x:2.58, y:6.23, yaw:2.18, pitch:.2 },
-    { name:'Capsule', x:9.14, y:2.39, yaw:2.48, pitch:.12 },
+    { name:'Capsule', x:6.52, y:5.86, yaw:3.06, pitch:.015 },
     { name:'Flight', x:flightOrigin.x+2.7, y:flightOrigin.y, yaw:1.78, pitch:.075 },
     { name:'Helm', x:flightOrigin.x, y:flightOrigin.y+7.48, yaw:2.13, pitch:-.065 },
     { name:'Director', x:flightOrigin.x-1.42, y:flightOrigin.y+3.65, yaw:1.12, pitch:-.045 },
-    { name:'Boarding', x:.62, y:-6.61, yaw:-1.08, pitch:.018 },
-    { name:'Prep', x:3.52, y:-7.58, yaw:-.79, pitch:-.065 },
+    { name:'Lift', x:0, y:-3.43, yaw:Math.PI/2, pitch:.17 },
     { name:'Navigator', x:.36, y:11.03, z:watchPlatform.height, yaw:.9, pitch:-.305 },
   ],
   D10: [
@@ -68,6 +67,8 @@ export const walkStations: Partial<Record<string, Station[]>> = {
   D13: [
     { name:'Armor', x:5.27, y:5.88, yaw:.47, pitch:-.11 },
     { name:'Goliath', x:9.04, y:5.51, yaw:1.28, pitch:-.12 },
+    { name:'Prep', x:7.58, y:-3.52, yaw:-.76, pitch:-.065 },
+    { name:'Boarding', x:.62, y:-7.4, yaw:-1.66, pitch:.055 },
   ],
   D20: [
     { name:'Control', x:0, y:plot.entry, yaw:Math.PI/2, pitch:.015 },

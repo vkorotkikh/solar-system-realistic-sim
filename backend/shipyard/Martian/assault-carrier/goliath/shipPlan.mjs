@@ -11,12 +11,14 @@ function along(x,minY,maxY) {
 }
 
 function receiving() {
-  // The collar meets the hull at the back. Opening the plug is the only
-  // way out of the pod, including along the ends of the two jambs.
+  // The blast through the target hull is the only way out of the pod.
   const gate = {...panel('gate',0,7,1.6,.2),open:false};
   const panels = [
-    along(-2.7,6.8,14), across(7,-2.5,-1.6), gate,
-    across(7,1.6,2.5), along(2.7,6.8,14),
+    // Include the folded seats, pressure bottles and moving clamp travel
+    // within the lining so a leaning visor stays clear of the fittings.
+    panel('pod',-2.52,10.4,.38,3.6), panel('pod',-1.87,7.22,.27,.42), gate,
+    panel('pod',1.87,7.22,.27,.42), panel('pod',2.52,10.4,.38,3.6),
+    panel('pod',0,13.83,2.14,.17),
 
     // Receiving apron. A pallet shields a crouching boarder.
     panel('crate',.7,2.5,2,.8,1.65),
@@ -42,7 +44,7 @@ function receiving() {
     panel('crate',12,-39,2,2,1.45),
   ];
   return {
-    title:'Receiving & Freight', panels, gate,
+    title:'Receiving & Freight', panels, gate, wing:{x:.67,y:8.55},
     starts:[{x:.4,y:-8},{x:-10,y:-3},{x:4,y:-20},{x:-3.5,y:-24},{x:3,y:-36}],
   };
 }

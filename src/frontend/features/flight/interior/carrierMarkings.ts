@@ -139,6 +139,13 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
         case 'D13': {
           const recon = deck.id === 'D13' && s>0;
           const number = (n:number) => String(n).padStart(2,'0');
+          if (deck.id === 'D13') {
+            const inward = -s*Math.PI/2;
+            label('MARINE PREP   /   '+(s>0?'01–06':'07–12'),line,s*5.59,-4.85,deck.z+3.12,3.69,.35,inward);
+            for (const i of [0,1]) {
+              label('GOLIATH   /   PREP',number(i+(s>0?1:3)),s*12.575,-3.34-1.8*i,deck.z+2.95,1.54,.22,inward,teal);
+            }
+          }
           label(recon?'FORCE RECON':'MARINE QUARTERS',deck.id,s*16.304,5.95,deck.z+1.61,3.15,.39,-s*Math.PI/2);
           for (const f of [-1,1]) {
             const zone = f>0 ? line : s>0 ? 'D' : 'C';
@@ -155,11 +162,12 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
           break;
         }
         case 'D09': {
-          label('MARINE PREP   /   '+(s>0?'01–06':'07–12'),line,s*4.85,-5.59,deck.z+3.12,3.69,.35,back);
-          for (const i of [0,1]) label('GOLIATH   /   PREP','0'+(i+(s>0?1:3)),s*(3.34+1.8*i),-12.575,deck.z+2.95,1.54,.22,back,teal);
           const {x,y,z} = flightOrigin;
           label(s>0?'NAVIGATOR':'PILOT',s>0?'02':'01',x+s*2.48,y+10.215,z+2.275,2.2,.22,0,teal);
           if (s>0) {
+            label('FLIGHT CONTROL','PRT',-9.23,-.812,deck.z+2.533,1.93,.202,0,teal);
+            label('COMBAT INFORMATION','CIC',6.52,-2.084,deck.z+2.533,2.04,.202,0,teal);
+            label('TRANSFER ONLY','03',0,-4.648,deck.z+2.533,2.04,.202,back);
             label('FLIGHT DIRECTOR','03',x,y+6.465,z+2.275,2.2,.22,0,teal);
             label('FLIGHT CONTROL',deck.id,x,y+13.25,z+5.36,4.2,.39);
             label('CHARIOT    /    TRANSFER','03',0,-14.19,deck.z+deck.height/2+1.16,2.73,.37,back);

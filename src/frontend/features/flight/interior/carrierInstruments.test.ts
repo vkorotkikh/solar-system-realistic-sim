@@ -118,6 +118,27 @@ it('updates crew stations in the selected frame and keeps command and operations
   dispose();
 });
 
+it('keeps the bridge and raised navigator on the plotted coast and clears both on escape or impact', () => {
+  const { flight, update, screens, dispose } = instruments();
+  update();
+  const navigators = screens.filter(p => p.text.includes('NAVIGATOR'));
+  expect(navigators).toHaveLength(2);
+  for (const p of navigators) expect(p.text).toContain('APOAPSIS ALTITUDE 1000.00 km PERIOD 02:27:09');
+  flight.startNavigation('Earth','brake');
+  update();
+  for (const p of navigators) expect(p.text).toContain('APOAPSIS ALTITUDE — PERIOD —');
+  flight.stopNavigation();
+  const earth = flight.pilot!.target;
+  flight.position.copy(earth.centre).add(new Vector3(earth.radius+500000,0,0));
+  flight.velocity.copy(earth.velocity).add(new Vector3(0,flight.navigation.circularSpeed,0));
+  update();
+  for (const p of navigators) expect(p.text).toContain('APOAPSIS ALTITUDE 500.00 km PERIOD 01:');
+  flight.impact = 'Earth';
+  update();
+  for (const p of navigators) expect(p.text).toContain('APOAPSIS ALTITUDE — PERIOD —');
+  dispose();
+});
+
 it('handles unavailable orbital data at rest and replaces active guidance on impact', () => {
   const { flight, update, stations, screens, dispose } = instruments(0);
   expect(flight.navigation.periapsisAltitude).toBeNull();

@@ -102,7 +102,7 @@ const overhead = id => {
 // Cut above the flight watch displays and below the overhead warning lights.
 const stations = {tanks:Math.round(70*hullScale), recon:overhead(13), troops:overhead(11),
   bridge:commandDeck.stationM + 4.5, crew:overhead(3), flight:commandDeck.stationM+5.5,
-  filters:overhead(8), prep:commandDeck.stationM+5};
+  filters:overhead(8), prep:overhead(13)-.5};
 const plane = new T.Plane();
 const back = new T.Plane(new T.Vector3(0,0,1));
 const dropships = ship.children.filter(part => part.name.startsWith('Dropship '));
@@ -177,7 +177,7 @@ function movePlane() {
   if (transverse) {
     const info = m === stations.tanks ? ['Propellant and fuel','Four blue CO₂ tanks feed the drives. Four narrow, orange-banded vessels hold deuterium for the single reactor.']
       : m === stations.filters ? ['D08 · Air treatment','Two protected banks filter dust and remove CO₂ from cabin air. The risers at the rear of the racks serve all 20 decks.']
-      : m === stations.prep ? ['D09 · Marine prep','Twelve kits and four Goliath service frames flank the passage to Chariot 03. D13 and D17 connect to the other two forward airlocks.']
+      : m === stations.prep ? ['D13 · Marine prep','Twelve kits and four Goliath service frames flank the boarding tube to Chariot 02. The lift connects to Chariot 03 on D09 and Chariot 01 on D17.']
       : m === stations.flight ? ['D09 · Flight control','The pilot, navigator and flight director sit beside the armored command capsule. D01 holds remote sensors and electronics.']
       : null;
     if (info) {
@@ -235,7 +235,7 @@ function setPlane(across, metres = across ? stations.troops : 0) {
   const view = !across
     ? {dir:[-1,0,0], at:[m,-4,layout.lengthM/2], w:295, h:131, portrait:true}
     : m === stations.flight ? {dir:[.15,-.5,1],at:[-11.93,4.25,m-3],w:18,h:17}
-    : m === stations.prep ? {dir:[.11,.62,1],at:[0,-9.65,m-3],w:20,h:13}
+    : m === stations.prep ? {dir:[.07,.54,1],at:[0,-7.1,m-2],w:32,h:17}
     : m === stations.filters ? {dir:[.16,-.61,1],at:[0,10,m-2],w:36,h:15}
     : m === stations.bridge
       ? {dir:[-.18,-.42,1], at:[0,7,m], w:13, h:14}

@@ -4,6 +4,7 @@ import { PerspectiveCamera, Raycaster, Vector3 } from 'three';
 import { outboardJets, sternJet } from './manifold.mjs';
 import { podTip } from './missilePod.mjs';
 import { rifleReload } from './reload.mjs';
+import { animateReload, makeRifle } from './rifle.mjs';
 import { createGoliath } from './rig.mjs';
 import { createSight } from './sight.mjs';
 
@@ -13,6 +14,44 @@ function palm(parent,side) {
   assert.ok(bend < .85,'wrist folded through bracer');
   return wrist.localToWorld(new Vector3(-side*.042,-.032,-.093));
 }
+
+test('the charging handle follows recoil in both views and returns for the next shot', t => {
+  const {root,pose,dispose} = createGoliath({field:true});
+  const camera = new PerspectiveCamera(62,1.6,.035,85);
+  const sight = createSight(camera,root);
+  t.after(sight.dispose);
+  t.after(dispose);
+  const slide = root.getObjectByName('Rifle slide');
+  const visorSlide = camera.getObjectByName('Rifle slide');
+  // Use the decay and automatic fire interval from the range. A frame
+  // jump must not leave the action open for the next round.
+  for (const elapsed of [0,.05,.1,0,.1]) {
+    const kick = Math.exp(-15*elapsed);
+    pose({weapon:'rifle',kick});
+    sight.update('rifle',kick);
+    assert.equal(visorSlide.position.y,slide.position.y);
+    assert.equal(slide.position.y>0,elapsed<.1);
+    if (!elapsed) assert.equal(slide.position.y,.065);
+    else assert.ok(slide.position.y<.065);
+    assert.ok(palm(camera,-1).distanceTo(visorSlide.parent.getWorldPosition(new Vector3()))<1e-6);
+  }
+});
+
+test('the rifle stays batched and its action resets after invalid samples', () => {
+  const rifle = makeRifle();
+  let batches = 0;
+  rifle.traverseVisible(mesh => { if (mesh.isMesh) batches++; });
+  assert.ok(batches<=16);
+  const slide = rifle.getObjectByName('Rifle slide');
+  const magazine = rifle.getObjectByName('Rifle magazine');
+  for (const bad of [NaN,Infinity,-Infinity]) {
+    animateReload(rifle,.37);
+    animateReload(rifle,bad,0,bad);
+    assert.equal(slide.position.y,0);
+    assert.ok(magazine.visible);
+    assert.deepEqual(magazine.position.toArray(),[0,.124,-.036]);
+  }
+});
 
 test('visor and suit exchange magazines together, with the trigger hand planted', t => {
   const {root,pose,dispose} = createGoliath({field:true});

@@ -16,10 +16,10 @@ const levels = [
   { name: 'Chow hall', stations: [layout.messDeck], note: `Two serving lines feed 240 people per sitting. Three sittings serve all ${layout.crew + layout.marines} aboard.` },
   { name: 'Infirmary', stations: [layout.infirmaryDeck], note: 'Stretcher lanes link triage to two scanners, two operating rooms and a 16-bed ward with four isolation bays.' },
   { name: 'Life support', stations: [layout.lifeSupportDeck], note: 'Two sets of air and water equipment serve all 20 decks. Follow the teal air lines to the overhead ducts and the blue water lines to the oxygen generators.' },
-  { name: 'Bridge / CIC', stations: [layout.bridgeDeck], note: 'The raised watch overlooks the operations table inside the armored CIC. Flight control is to port. Marine prep leads to Chariot 03.' },
+  { name: 'Bridge / CIC', stations: [layout.bridgeDeck], note: 'The raised watch overlooks the operations table inside the armored CIC. An enclosed passage leads to flight control to port. Chariot 03 has a separate transfer corridor from the lift.' },
   { name: 'Training', stations: [126], note: 'Six treadmills have clips on the side rails. Attach a harness in free fall. The rear line has six flywheel presses.' },
   { name: 'Marine quarters', stations: layout.troopDecks.slice(1), note: `${layout.berthsPerDeck} regular Marines share four-person cabins. Each bunk has a harness for high-G burns. Squad tables and lockers occupy the space between cabins.` },
-  { name: 'Force Recon', stations: [layout.troopDecks[0]], note: `${reconDeckOccupants - layout.forceRecon} regular Marines and ${layout.forceRecon} Recon share this deck, with ${layout.berthsPerDeck - reconDeckOccupants} spare berths. The Goliath shop holds twelve suits to starboard. The boarding tube serves Chariot 02.` },
+  { name: 'Force Recon', stations: [layout.troopDecks[0]], note: `${reconDeckOccupants - layout.forceRecon} regular Marines and ${layout.forceRecon} Recon share this deck, with ${layout.berthsPerDeck - reconDeckOccupants} spare berths. The Goliath shop is to starboard. Both Marine prep lanes lead to Chariot 02. Take the lift to D09 for Chariot 03 or D17 for Chariot 01.` },
   { name: 'Watch quarters', stations: layout.watchDecks, note: 'Each watch deck has 72 bunks in triple cabins, with privacy curtains and four-point harnesses. The boarding tube to Chariot 01 is on D17.' },
   { name: 'Stores', stations: [90], note: 'Cold lockers line the port side. The machine shop is to starboard, across the lift. A crane runs above the cargo tracks.' },
   { name: 'Engineering', stations: [86], note: 'Six stations monitor the drives and CO₂ feed. One fusion reactor sits 74 m aft. The catwalks lead to four pumps and their emergency handwheels.' },
@@ -47,7 +47,7 @@ export function deckSection(decks, assembly) {
   const walls = decks.getObjectByName('Pressure decks and lift · Interior · plate');
   const hidden = [];
   const floors = decks.children.filter(group => group.userData.fittings).flatMap(group => group.children);
-  const canopy = decks.getObjectByName('CIC overhead armor');
+  const canopies = floors.flatMap(floor => floor.children.filter(child => child.userData.canopy));
   const port = -14.75, starboard = 20.05;
   const side = new Plane(new Vector3(1, 0, 0), -port + .01);
   const band = new Mesh(new BoxGeometry(starboard - port, 30, 1),
@@ -59,7 +59,7 @@ export function deckSection(decks, assembly) {
   assembly.add(band);
 
   function hide() {
-    if (canopy) canopy.visible = true;
+    for (const canopy of canopies) canopy.visible = true;
     for (const part of hidden) part.visible = true;
     hidden.length = 0;
     for (const floor of floors) floor.visible = true;
@@ -76,7 +76,7 @@ export function deckSection(decks, assembly) {
     band.visible = stack;
   }
   function highlight({id,z,height}, walk = false) {
-    if (canopy) canopy.visible = walk || band.visible;
+    for (const canopy of canopies) canopy.visible = walk || band.visible;
     for (const floor of floors) floor.visible = band.visible || floor.userData.deck === id;
     band.position.z = z + height / 2 - floorThickness;
     band.scale.z = height;

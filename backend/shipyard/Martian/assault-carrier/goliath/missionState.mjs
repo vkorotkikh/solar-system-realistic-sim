@@ -29,24 +29,25 @@ export function missionState(kind,deck=1) {
   const plan = kind==='ship' ? shipPlan(deck) : earthPlan();
   const {gate,exit} = plan;
   plan.entered = !gate;
+  if (kind==='ship' && gate) gate.opening = true;
   const field = {...createField(plan),...createRoutes(plan)};
 
   field.lean = createLean(field);
 
   function action(position,clear) {
     const {x,y} = position;
-    if (gate && !gate.open && !gate.opening && Math.abs(x-gate.x)<gate.hx+.35
-      && Math.hypot(x-gate.x,y-gate.y)<(kind==='ship' ? 4.3 : 3.3)) return 'breach';
+    if (kind==='earth' && gate && !gate.open && !gate.opening && Math.abs(x-gate.x)<gate.hx+.35
+      && Math.hypot(x-gate.x,y-gate.y)<3.3) return 'breach';
     if (exit && plan.entered && clear && Math.hypot(x-exit.x,y-exit.y)<=2.6) return 'lift';
     return null;
   }
 
   function breach() {
-    if (gate && !gate.open) gate.opening = true;
+    if (kind==='earth' && gate && !gate.open) gate.opening = true;
   }
 
-  // Keep the same solid gate for movement, gunfire and routes while the
-  // charge fires. Release it once both sliding leaves clear the opening.
+  // Movement, routes and shots must all see the new opening on the same
+  // frame, whether the entrance slides apart or the hull is ruptured.
   function open(obstacles) {
     if (!gate || gate.open) return;
     const index = obstacles.findIndex(p => p.kind==='gate');

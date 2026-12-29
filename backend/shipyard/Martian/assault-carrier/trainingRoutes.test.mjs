@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Box3, Group, Vector3 } from 'three';
 import layout from './layout.json' with { type: 'json' };
+import { marines } from './habitation.mjs';
 import { infirmary } from './medical.mjs';
 import { marinePrep } from './marinePrep.mjs';
 import { training } from './training.mjs';
@@ -28,8 +29,18 @@ test('D07 has straight stretcher access from both lift corners to the last ward 
   checkRoute(infirmary, layout.infirmaryDeck, [[2.6,0],[2.6,8.12],[14.55,8.12]]);
 });
 
-test('D09 boarding lanes open onto the lateral transfer beside the prep frames', () => {
-  checkRoute(marinePrep, layout.bridgeDeck, [[4.85,-5],[4.85,-10.71],[0,-10.71]]);
+test('both D13 prep lanes connect to the lift, reserve cabins and Chariot 02 approach', () => {
+  function deployment(room) {
+    marines(room);
+    marinePrep(room);
+  }
+  checkRoute(deployment, layout.troopDecks[0], [
+    [3.45,0],[3.45,-4.85], // Past the lift into either lane.
+    [11.93,-4.85],[11.93,-3.34],[11.93,-5.14], // Both Goliath checks.
+    [11.93,-4.85],[0,-4.85],[0,-8.5], // Out to the lock approach.
+    [13.765,-8.5],[13.765,-11.8],[13.765,-8.5], // Behind the kit lockers.
+    [0,-8.5],[0,-11],
+  ]);
 });
 
 test('D02 keeps both centre aisles open from the last row to the plot', () => {

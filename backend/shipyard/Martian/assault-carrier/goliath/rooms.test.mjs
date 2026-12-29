@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Box3, Group, Matrix4, Vector3 } from 'three';
+import { compartments } from './compartments.mjs';
+import { earthPlan } from './earthPlan.mjs';
+import { earthRooms } from './earthRooms.mjs';
+import { shipPlan } from './shipPlan.mjs';
+
+test('room furniture stays on fixed cover and clear of the routes and gates', () => {
+  for (const plan of [earthPlan(),shipPlan(1),shipPlan(2),shipPlan(3)]) {
+    const group=new Group();
+    const before=structuredClone(plan);
+    if (plan.kind==='earth') earthRooms(group,plan);
+    else compartments(group,plan);
+    assert.deepEqual(plan,before);
+
+    // Allow the existing regulator banks, bed pillows and handsets to
+    // stand proud of their mounts. No freestanding scenery in the aisles.
+    const mounts=plan.panels.filter(p=>!['gate','skiff','pod'].includes(p.kind)).map(p=>
+      new Box3(new Vector3(p.x-p.hx,p.y-p.hy,0),new Vector3(p.x+p.hx,p.y+p.hy,p.height))
+        .expandByScalar(.25));
+    const {minX,maxX,minY,maxY}=plan.bounds;
+    const bareDesks=new Set(plan.panels.filter(p=>p.kind==='console'));
+    const pose=new Matrix4();
+    for (const mesh of group.children) {
+      if (mesh.isMesh && !mesh.isInstancedMesh && mesh.material.isMeshBasicMaterial) {
+        const uv=mesh.geometry.attributes.uv;
+        assert.ok(uv.array.every(t=>t>=0 && t<=1),plan.title+' atlas coordinates');
+      }
+      if (!mesh.isInstancedMesh) continue;
+      mesh.geometry.computeBoundingBox();
+      for (let i=0;i<mesh.count;i++) {
+        mesh.getMatrixAt(i,pose);
+        const box=mesh.geometry.boundingBox.clone().applyMatrix4(pose);
+        if (box.min.z>4.8 || box.max.x<=minX+.31 || box.min.x>=maxX-.31 ||
+          box.max.y<=minY+.31 || box.min.y>=maxY-.31) continue;
+        assert.ok(mounts.some(w=>w.containsBox(box)),plan.title+' '+JSON.stringify(box));
+        for (const p of bareDesks) {
+          if (box.min.z>=p.height-1e-5 && box.min.x>=p.x-p.hx && box.max.x<=p.x+p.hx &&
+            box.min.y>=p.y-p.hy && box.max.y<=p.y+p.hy) bareDesks.delete(p);
+        }
+      }
+    }
+    assert.equal(bareDesks.size,0,plan.title+' has a console with no equipment');
+  }
+});
+
+test('Directorate light positions match the physical ceiling fixtures', () => {
+  const group=new Group();
+  const overhead=earthRooms(group,earthPlan());
+  const fixtures=group.getObjectByName('Directorate • fixtures');
+  const pose=new Matrix4();
+  assert.ok(overhead.length>0);
+  for (const [i,[x,y]] of overhead.entries()) {
+    fixtures.getMatrixAt(i,pose);
+    const p=new Vector3().setFromMatrixPosition(pose);
+    assert.ok(Math.hypot(p.x-x,p.y-y)<1e-5 && p.z>5);
+  }
+});

@@ -1,5 +1,6 @@
 import type { Vector3 } from 'three';
 import type { MarsFlight } from '../marsFlight';
+import { missionTime } from '../missionTime';
 import {
   amber, bar, dark, dim, distance, grid, ice, label, line, mint, red, ring, speed, tau, white, type Pen,
 } from './glassPrimitives';
@@ -29,7 +30,8 @@ function coast(position: Vector3, velocity: Vector3, mu: number, radius: number)
   const a = periapsis/(1-eccentricity);
   const major = (eccentricity > 1e-10 ? e : radial).setLength(a);
   const minor = normal.cross(major).setLength(a*Math.sqrt(1-eccentricity**2));
-  return { major, minor, eccentricity, apoapsis: a*(1+eccentricity) };
+  const period = tau*a*Math.sqrt(a/mu);
+  return { major, minor, eccentricity, apoapsis: a*(1+eccentricity), period };
 }
 
 function disc(p: Pen, radius: number, mars: boolean) {
@@ -148,6 +150,9 @@ export function orbitalPlot(p: Pen, f: MarsFlight, frame: 'command' | 'flight') 
   const projected = Math.hypot(velocity.x,velocity.y);
   shipSymbol(p,projected > 0 && Number.isFinite(projected) ? Math.atan2(-velocity.y,velocity.x) : null,!!f.impact);
   p.restore();
+  // Both figures describe exactly the coast drawn on this plot. When the
+  // trajectory intersects the body or is open there is no complete orbit.
+  if (orbit) return { apoapsisAltitude:orbit.apoapsis-radius, period:orbit.period };
 }
 
 function signed(value: number, format: (n: number) => string) {
@@ -182,7 +187,7 @@ function speedScale(p: Pen, x: number, width: number, ratio: number) {
   }
 }
 
-export function navigationGlass(p: Pen, f: MarsFlight, plot: HTMLCanvasElement) {
+export function navigationGlass(p: Pen, f: MarsFlight, plot: HTMLCanvasElement, orbit: ReturnType<typeof orbitalPlot>) {
   const n = f.navigation, peri = n.periapsisAltitude;
   const { position, velocity } = relativeState(f,'flight');
   const open = n.speed >= n.escapeSpeed, passed = open && n.radialSpeed > 0;
@@ -237,17 +242,27 @@ export function navigationGlass(p: Pen, f: MarsFlight, plot: HTMLCanvasElement) 
 
   p.textAlign = 'left';
   p.save();
-  p.translate(left+10,504);
-  p.scale(.72,.72);
+  p.translate(left+10,505);
+  p.scale(.6,.6);
   shipSymbol(p,0);
   p.restore();
-  label(p,'VELOCITY',left+62,512,20,mint);
-  bar(p,left+w*.55,498,13,13,amber);
-  label(p,'DROPSHIP',left+w*.55+30,512,20);
-  line(p,right,504,right+49,504,ice,4);
-  label(p,'FLOWN TRACK',right+65,512,20);
+  label(p,'VELOCITY',left+50,512,19,mint);
+  bar(p,left+w*.285,498,13,13,amber);
+  label(p,'DROPSHIP',left+w*.285+24,512,19);
+  const track = left+w*.53, coast = left+w*.78;
+  line(p,track,504,track+34,504,ice,4);
+  label(p,'TRACK',track+44,512,19);
   p.setLineDash([9,5]);
-  line(p,right+w*.55,504,right+w*.55+50,504,amber,4);
-  label(p,'BOUND COAST',right+w*.55+65,512,20);
+  line(p,coast,504,coast+34,504,amber,4);
+  label(p,'COAST',coast+44,512,19);
+
+  label(p,'APOAPSIS ALTITUDE',right,495,20,dim);
+  label(p,orbit ? distance(orbit.apoapsisAltitude) : '—',right,527,26,amber,w*.52);
+  p.textAlign = 'right';
+  label(p,'PERIOD',right+w,495,20,dim);
+  const period = orbit?.period;
+  const duration = period && Number.isFinite(period)
+    ? period < 360000 ? missionTime(period) : (period/86400).toFixed(2)+' d' : '—';
+  label(p,duration,right+w,527,26,white,w*.45);
   p.restore();
 }

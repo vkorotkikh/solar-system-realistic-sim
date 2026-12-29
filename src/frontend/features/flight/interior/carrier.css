@@ -16,7 +16,8 @@
 #aboard-boots kbd {padding:2px 5px;border:1px solid currentColor;border-radius:4px;font:600 11px var(--type)}
 #aboard-boot-state {min-width:2em;text-transform:uppercase;font:700 12px var(--type);color:#ffb581}
 #aboard-boots[aria-pressed="true"] #aboard-boot-state {color:#7aefd3}
-#aboard.carrier #aboard-hint.crew-hint {width:max-content;max-width:96%;text-align:center;white-space:normal}
+#aboard.carrier[data-view="walk"] #aboard-canvas {cursor:crosshair}
+#aboard.carrier[data-view="walk"] #aboard-hint {width:max-content;max-width:96%;text-align:center;white-space:normal}
 @media(max-width:980px),(max-height:520px) {
   #aboard.carrier .aboard-tools {flex-direction:column;align-items:flex-end;top:8px;right:8px}
   #aboard.carrier[data-view="walk"] .aboard-stamp {max-width:calc(100% - 150px)}
@@ -24,7 +25,7 @@
 @media(pointer:coarse),(max-width:760px) {
   #aboard.carrier #aboard-boots {min-height:44px;font-size:12px}
   #aboard-boots kbd {display:none}
-  #aboard.carrier[data-view="walk"] #aboard-hint.crew-hint {display:block;bottom:65px;font-size:12px}
+  #aboard.carrier[data-view="walk"] #aboard-hint.crew-hint {display:block;bottom:113px;font-size:12px}
 }
 #aboard-tanks {margin-top:12px;font-size:12px;color:var(--muted)}
 #aboard.carrier .watch-controls {display:flex;gap:6px}
@@ -141,4 +142,19 @@
 @media(max-height:580px),(max-width:760px) {
   #aboard-glass .visor-suit {--suit-height:76px}
   #aboard-glass .visor-compass,#aboard-glass #hud-heading {display:none}
+}
+
+#aboard-crouch[aria-pressed="true"] {color:#ffb481;border-color:#b26b46;background:#281e19e6}
+@media(pointer:coarse),(max-width:760px) {
+  #aboard.carrier .aboard-keys:not([hidden]) {
+    display:grid;grid-template-columns:repeat(3,minmax(0,44px)) 1fr repeat(2,minmax(0,50px));
+    grid-template-rows:repeat(2,44px);pointer-events:none;
+  }
+  #aboard.carrier .aboard-keys button {pointer-events:auto;user-select:none}
+  #aboard-keys :is([data-code="KeyA"],[data-code="KeyS"],[data-code="KeyD"]) {grid-row:2}
+  #aboard.carrier #aboard-crouch, #aboard.carrier #aboard-keys :is([data-code="KeyQ"],[data-code="KeyE"]) {font-size:11px}
+  #aboard-crouch {grid-area:1/5}
+  #aboard-jump {grid-area:1/6}
+  #aboard-keys [data-code="Space"] {grid-area:2/5}
+  #aboard-keys [data-code="KeyC"] {grid-area:2/6}
 }

@@ -44,6 +44,7 @@ function fittings(parent,name) {
       mesh.setColorAt(i,new T.Color(color));
     });
     group.add(mesh);
+    return mesh;
   }
   function finish() {
     batch(boxes,new T.BoxGeometry());
@@ -105,6 +106,7 @@ function placard(group,map,x,y,z,w,h,back=false) {
   mesh.rotation.set(half,0,back ? 0 : Math.PI,'ZXY');
   mesh.position.set(x,y,z);
   group.add(mesh);
+  return mesh;
 }
 
 function text(ctx,value,x,y,size,width,color='#e8f0ee') {
@@ -247,22 +249,36 @@ function pressureGauge() {
   });
 }
 
-function collar({group,boxes,pads,lamps,pipes,halos}) {
+function collar({group,boxes,pads,lamps,pipes,halos,batch}) {
   const gauge=pressureGauge();
-  // Ribbed seals alternate with cam dogs around the pressure plug.
+  // The Mosquito's nose is already open. The only surface across this
+  // throat is the target's hull, which belongs to breach.mjs.
+  const clamps=[],signal=[];
   for (const s of [-1,1]) {
     boxes.push([black,2.05*s,7.27,2.6,.9,.14,5.2],
       [frame,1.807*s,7.35,2.43,.36,.16,4.8],
-      [steel,1.649*s,7.437,2.43,.043,.018,4.8],
-      [black,1.73*s,7.44,2.43,.082,.03,4.8],
-      [oxide,1.921*s,7.438,2.43,.118,.02,4.8],
+      [steel,1.632*s,7.437,2.43,.052,.018,4.8],
+      [black,1.698*s,7.44,2.43,.081,.03,4.8],
+      [rubber,1.901*s,7.431,2.43,.211,.02,4.8],
       [frame,2.226*s,7.336,2.49,.407,.12,4.84]);
     for (let i=0;i<6;i++) {
       const z=.27+i*.815;
-      pads.push([rubber,1.842*s,7.444,z,.391,.061,.217],
-        [edge,1.831*s,7.481,z,.34,.054,.152]);
-      for (const dx of [-.093,.093]) pipes.push([black,(1.831+dx)*s,7.51,z,.036,.03,.036]);
-      lamps.push([orange,1.73*s,7.458,z+.408,.026,.016,.566]);
+      // Guide sleeves stay put when the dogs compress the gasket. Leave
+      // the painted cap and both bolt heads visible at full travel.
+      pipes.push([black,1.88*s,7.434,z,.121,.041,.121],
+        [steel,1.88*s,7.456,z,.096,.052,.096]);
+      clamps.push([oxide,1.826*s,7.543,z,.366,.153,.208],
+        [rubber,1.824*s,7.626,z,.28,.03,.125]);
+      for (const dx of [-.089,.089]) {
+        clamps.push([steel,(1.824+dx)*s,7.645,z,.058,.022,.058,0,half/2]);
+      }
+      if (i<5) {
+        signal.push([0xffffff,1.699*s,7.458,z+.408,.039,.016,.479]);
+        boxes.push([edge,1.901*s,7.46,z+.408,.141,.032,.343]);
+        for (let j=-2;j<=2;j++) {
+          boxes.push([black,1.901*s,7.481,z+.408+j*.057,.105,.021,.031,0,s*.27]);
+        }
+      }
     }
     for (const z of [.87,3.25]) {
       pads.push([black,2.228*s,7.412,z,.367,.06,.89]);
@@ -272,25 +288,31 @@ function collar({group,boxes,pads,lamps,pipes,halos}) {
       [edge,2.228*s,7.484,2,.39,.035,.72]);
     placard(group,gauge,s*2.228,7.504,2,.342,.57);
     lamps.push([ice,2.228*s,7.45,2.571,.305,.038,.091]);
-    halos.push([0x5b7f93,2.228*s,7.483,2.571,.91,.68,1,-half],
-      [0x80380d,1.73*s,7.501,2.34,.57,4.91,1,-half]);
+    halos.push([0x5b7f93,2.228*s,7.483,2.571,.91,.68,1,-half]);
   }
+  // Two independent batches let the contact sequence actuate all twelve
+  // dogs and switch the lamps without mutating the cabin's other lights.
+  batch(clamps,new RoundedBoxGeometry(1,1,1,1,.15)).name='Boarding clamps';
+  batch(signal,new T.BoxGeometry(),new T.MeshStandardMaterial({
+    color:0x5a6b74,emissive:0xff6208,emissiveIntensity:2,
+  })).name='Collar signal';
   boxes.push([black,0,7.33,5.14,4.99,.26,.8],
     [frame,0,7.48,5.14,4.33,.1,.68]);
   lamps.push([ice,0,7.54,4.846,3.28,.036,.05]);
   const tag=texture(1024,128,ctx=>{
     ctx.fillStyle='#1e2529';
     ctx.fillRect(0,0,1024,128);
-    text(ctx,'BREACH    /    01',512,100,95,850,'#ffc075');
+    text(ctx,'MOSQUITO    /    01',512,100,95,900,'#ffc075');
   });
   placard(group,tag,0,7.535,5.17,3.2,.4);
 }
 
 const retainerHeights=[1.05,1.44,2.24,2.725];
+const bottleStations=[8.04,8.44,8.84];
 
 // Shoulder and heel radii give the pressure bottles a rolled silhouette.
 // Reproject the label by height so it stays legible across the taper.
-function bottles(batch) {
+function bottles({batch,pipes,boxes}) {
   const points=[[0,-.965],[.117,-.965],[.15,-.938],[.158,-.88],
     [.158,.836],[.151,.878],[.117,.919],[.063,.951],[.063,.965]];
   const tank=new T.LatheGeometry(points.map(p=>new T.Vector2(...p)),24);
@@ -328,13 +350,147 @@ function bottles(batch) {
     }
     chips(ctx,3800);
   });
-  const parts=[];
-  for (const s of [-1,1]) for (const y of [8.04,8.44,8.84]) {
-    parts.push([y<8.2 ? oxide : bone,s*2.335,y,1.882,1,1,1,half,s*(half*.5+.6*(y-8.44))]);
+  const parts=[],hoses=[];
+  for (const s of [-1,1]) {
+    // Individual regulators feed a common header above the rack.
+    pipes.push([frame,s*2.31,8.44,3.34,.065,1.143,.065]);
+    for (const y of bottleStations) {
+      const x=s*2.335;
+      parts.push([y<8.2 ? oxide : bone,x,y,1.882,1,1,1,half,s*(half*.5+.6*(y-8.44))]);
+      boxes.push([rubber,s*2.378,y,3.344,.227,.161,.194]);
+      pipes.push([black,x,y,2.87,.097,.074,.097,half],
+        [steel,x,y,2.992,.052,.175,.052,half],
+        [oxide,x,y,3.079,.086,.032,.086,half],
+        [edge,s*2.276,y,2.976,.042,.098,.042,0,0,half],
+        [steel,s*2.246,y,3.34,.045,.09,.045,0,0,half]);
+      hoses.push([black,x,y,2.976,1,1,1,0,0,s<0 ? Math.PI : 0]);
+      for (const z of retainerHeights) {
+        pipes.push([z>2.3 ? steel : rubber,x,y,z,.164,.096,.164,half]);
+      }
+    }
   }
+  const elbow=new T.CatmullRomCurve3([
+    new T.Vector3(-.09,0,0),new T.Vector3(-.152,0,.023),
+    new T.Vector3(-.162,0,.192),new T.Vector3(-.157,0,.337),new T.Vector3(-.097,0,.364),
+  ]);
+  batch(hoses,new T.TubeGeometry(elbow,16,.022,8));
   batch(parts,tank,new T.MeshStandardMaterial({
     map,bumpMap:map,bumpScale:.14,roughness:.38,metalness:.29,
   }));
+}
+
+// The carrier's pod bank (bay.mjs) has tapered octagonal barrels, dark
+// gaskets, bright wear rings and a six-position berth indicator. The sealed
+// transfer lock sits aft, opposite the open boarding collar.
+function transferLock({group,boxes,pads,pipes,lamps}) {
+  const center=2.15;
+  boxes.push([black,0,13.941,2.8,4.998,.118,5.6]);
+  for (let i=0;i<8;i++) {
+    const a=i*Math.PI/4, c=Math.cos(a), s=Math.sin(a);
+    for (const [color,r,w,y] of [
+      [frame,1.608,.19,13.815],[black,1.515,.092,13.783],[steel,1.441,.062,13.758],
+    ]) {
+      boxes.push([color,r*s,y,center+r*c,2*r*Math.tan(Math.PI/8)+.02,.09,w,0,a]);
+    }
+    for (const t of [-.39,.39]) {
+      const x=1.59*s+t*c, z=center+1.59*c-t*s;
+      pipes.push([black,x,13.77,z,.054,.028,.054],[steel,x,13.75,z,.031,.024,.031]);
+    }
+  }
+  for (const s of [-1,1]) {
+    boxes.push([frame,s*.715,13.853,center,1.392,.07,2.82],
+      [bone,s*.713,13.81,center+.188,1.387,.024,.16],
+      [black,s*.272,13.797,center-.458,.235,.058,.715],
+      [rubber,s*2.053,13.84,center,.596,.112,2.933]);
+    for (const t of [-1,1]) {
+      // Clip the painted leaves visually under the diagonal ring.
+      boxes.push([black,1.38*s,13.788,center+1.38*t,1.175,.026,.64,0,s*t*Math.PI/4],
+        [edge,s*.272,13.752,center-.458+t*.209,.106,.116,.075]);
+    }
+    pipes.push([steel,s*.272,13.695,center-.458,.036,.455,.036,half]);
+    pads.push([oxide,s*1.626,13.724,center,.435,.097,.532]);
+    pipes.push([rubber,s*1.626,13.682,center,.143,.045,.143],
+      [edge,s*1.626,13.665,center,.077,.024,.077]);
+    for (let i=0;i<9;i++) {
+      boxes.push([edge,s*2.05,13.777,1.078+i*.068,.375,.041,.028,.48]);
+    }
+    lamps.push([ice,s*2.053,13.774,2.758,.041,.038,1.37]);
+  }
+  boxes.push([rubber,0,13.788,3.709,1.186,.104,.181]);
+  for (let i=0;i<6;i++) {
+    const mark=[i===0 ? orange : edge,(i-2.5)*.18,13.726,3.709,.124,.037,.093];
+    (i===0 ? lamps : boxes).push(mark);
+  }
+  const stencil=texture(1024,128,ctx=>{
+    ctx.fillStyle='#222c34';
+    ctx.fillRect(0,0,1024,128);
+    text(ctx,'MCRN   /   SCIROCCO',512,95,84,930,'#efe5ca');
+    chips(ctx,1100);
+  });
+  placard(group,stencil,0,13.774,4.039,2.28,.285,true);
+}
+
+// The receiving bay can also be approached from behind. The outer skin is
+// flush with the shipPlan panels. The inboard layer carries the equipment.
+function barrel({boxes,pipes,lamps}) {
+  boxes.push([rubber,0,10.7,5.508,4.96,6.46,.182],
+    [black,0,7.065,5.17,5.8,.53,.86]);
+  for (const s of [-1,1]) {
+    boxes.push([black,s*2.641,10.4,2.8,.298,7.2,5.6],
+      [black,s*2.056,7.039,2.37,.912,.278,4.74]);
+    for (let i=0;i<4;i++) {
+      const y=7.7+1.8*i;
+      boxes.push([frame,s*2.831,y,2.8,.112,1.765,5.6],
+        [edge,s*2.89,y,3.2,.019,1.763,.187]);
+    }
+    for (let i=0;i<6;i++) {
+      const z=.405+i*.8;
+      boxes.push([frame,s*2.253,6.852,z,1.269,.098,.768],
+        [edge,s*1.677,6.81,z,.065,.019,.666]);
+      pipes.push([steel,s*2.756,6.814,z,.045,.028,.045]);
+    }
+    // Keep the angled cove, light covers and hoops above the 4.65 m
+    // boost ceiling throughout the suit's travel, even at the wall.
+    const slope=s*Math.PI/6;
+    const cove=(x,drop)=>6.06-x*Math.tan(Math.PI/6)-drop;
+    boxes.push([rubber,s*1.77,10.65,cove(1.77,0),1.75,6.49,.111,0,slope],
+      [frame,s*2.322,10.65,.181,.476,6.49,.098,0,-s*Math.PI/4],
+      [edge,s*2.16,10.65,.036,.062,6.49,.061]);
+    for (const y of [8.37,9.515,10.66,11.805,12.95]) {
+      boxes.push([frame,s*1.744,y,cove(1.744,.075),1.647,1.1,.081,0,slope],
+        [black,s*1.68,y,cove(1.68,.137),.405,.956,.068,0,slope],
+        [edge,s*1.152,y,cove(1.152,.131),.139,1.056,.084,0,slope]);
+      lamps.push([ice,s*1.65,y,cove(1.65,.187),.205,.814,.031,0,slope]);
+    }
+    for (const y of [7.77,8.94,10.085,11.23,12.375,13.52]) {
+      boxes.push([edge,s*1.71,y,cove(1.71,.083),1.745,.093,.173,0,slope],
+        [oxide,s*1.681,y,cove(1.681,.133),1.262,.101,.124,0,slope]);
+    }
+  }
+  for (const y of [8.48,10.57,12.66]) {
+    boxes.push([frame,0,y,5.365,2.261,2.024,.122],
+      [black,0,y,5.288,1.257,1.94,.083]);
+    for (let i=-7;i<=7;i++) {
+      boxes.push([edge,0,y+.119*i,5.234,1.046,.039,.066]);
+    }
+  }
+}
+
+function stationStrip(group,s) {
+  const stencil=texture(1024,64,ctx=>{
+    ctx.fillStyle='#17222a';
+    ctx.fillRect(0,0,1024,64);
+    for (let i=0;i<4;i++) {
+      const x=128+i*256;
+      ctx.fillStyle='#9f421f';
+      ctx.fillRect(x-85,3,170,58);
+      const n=s>0 ? 4-i : i+1;
+      text(ctx,(s>0 ? 'P  /  0' : 'S  /  0')+n,x,48,44,140,'#ede4d3');
+    }
+    chips(ctx,520);
+  });
+  const strip=placard(group,stencil,s*2.426,11.47,3.17,4.44,.25);
+  strip.rotation.z=-s*half;
 }
 
 function boardingPod(parent) {
@@ -342,8 +498,10 @@ function boardingPod(parent) {
   const {group,boxes,pads,lamps,pipes}=kit;
   const seats=[];
   tread(group,10.6,true);
+  barrel(kit);
+  transferLock(kit);
   collar(kit);
-  bottles(kit.batch);
+  bottles(kit);
   // Forward breathing mix racks. Recess the tanks into the wall lining
   // far enough to leave the operator's camera clear along each bulkhead.
   for (const s of [-1,1]) {
@@ -352,14 +510,6 @@ function boardingPod(parent) {
       [black,s*2.44,8.412,1.92,.114,1.8,2.74],
       [frame,s*2.439,10.74,3.78,.12,6.45,.6],
       [rubber,s*2.373,10.74,3.59,.05,6.45,.19]);
-    for (const y of [8.04,8.44,8.84]) {
-      pipes.push([black,s*2.335,y,2.87,.097,.074,.097,half],
-        [steel,s*2.335,y,2.992,.052,.175,.052,half],
-        [oxide,s*2.335,y,3.079,.086,.032,.086,half]);
-      for (const z of retainerHeights) {
-        pipes.push([z>2.3 ? steel : rubber,s*2.335,y,z,.164,.096,.164,half]);
-      }
-    }
     for (const z of [1.44,2.24]) {
       boxes.push([edge,s*2.173,8.495,z,.043,1.158,.064]);
       for (const y of [7.91,9.078]) {
@@ -376,6 +526,8 @@ function boardingPod(parent) {
         [steel,s*2.294,y,2.134,.034,.077,2.644]);
     }
     // Folded jump seats, split cushions and cinched lap belts.
+    boxes.push([black,s*2.455,11.47,3.17,.054,4.44,.286]);
+    stationStrip(group,s);
     for (const y of [9.805,10.915,12.025,13.107]) {
       pads.push([black,s*2.437,y,1.665,.124,.949,1.956]);
       seats.push([rubber,s*2.352,y,2.693,.145,.555,.39],
@@ -383,11 +535,14 @@ function boardingPod(parent) {
         [rubber,s*2.273,y,1.056,.172,.799,.618]);
       boxes.push([black,s*2.178,y,1.144,.023,.879,.095],
         [steel,s*2.16,y,1.144,.029,.21,.148],
-        [oxide,s*2.141,y,1.144,.023,.128,.081]);
+        [oxide,s*2.148,y,1.144,.014,.128,.081]);
       for (const t of [-1,1]) {
         seats.push([rubber,s*2.322,y+t*.356,1.981,.19,.166,.962]);
         boxes.push([black,s*2.212,y+t*.193,1.929,.042,.106,1.135,-t*.151],
-          [edge,s*2.178,y+t*.21,2.071,.033,.155,.12,-t*.151]);
+          [edge,s*2.178,y+t*.21,2.071,.033,.155,.12,-t*.151],
+          [rubber,s*2.159,y+t*.21,2.071,.018,.104,.079,-t*.151],
+          [steel,s*2.147,y+t*.21,2.071,.008,.116,.014,-t*.151],
+          [oxide,s*2.187,y+t*.256,2.34,.014,.108,.039,-t*.151]);
       }
       lamps.push([ice,s*2.334,y,3.59,.04,.976,.046],
         [orange,s*2.398,y,.242,.031,.585,.04]);
@@ -413,32 +568,6 @@ function boardingPod(parent) {
   kit.batch(seats,new RoundedBoxGeometry(1,1,1,1,.1),new T.MeshStandardMaterial({
     map:fabric,bumpMap:fabric,bumpScale:.27,roughness:.89,
   }));
-  // Rear avionics locker, cabinets and an overhead equipment spine.
-  const lockers=texture(1024,64,ctx=>{
-    ctx.fillStyle='#ac4926';
-    ctx.fillRect(0,0,1024,64);
-    for (let i=0;i<5;i++) text(ctx,'R  /  0'+(i+1),102+205*i,46,38,160);
-    chips(ctx,900);
-  });
-  placard(group,lockers,0,13.696,2.951,4.353,.247,true);
-  boxes.push([black,0,13.942,2.38,4.94,.116,4.76],
-    [rubber,0,10.7,5.09,4.95,6.46,.37]);
-  for (let i=-2;i<=2;i++) {
-    const x=i*.871;
-    pads.push([frame,x,13.845,1.93,.844,.091,3.193],
-      [edge,x,13.777,2.04,.797,.066,2.533],
-      [black,x,13.733,1.827,.57,.028,.169]);
-    pipes.push([steel,x,13.685,1.829,.027,.409,.027,0,0,half]);
-    boxes.push([rubber,x,13.729,2.951,.864,.059,.301]);
-    for (let k=0;k<5;k++) boxes.push([black,x,13.738,1.015+k*.063,.546,.024,.031]);
-  }
-  for (const y of [8.48,10.57,12.66]) {
-    boxes.push([frame,0,y,4.872,4.53,1.871,.098]);
-    for (const s of [-1,1]) {
-      boxes.push([black,s*1.656,y,4.81,.461,1.804,.107]);
-      lamps.push([ice,s*1.656,y,4.745,.327,1.723,.036]);
-    }
-  }
   kit.finish();
 }
 

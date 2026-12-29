@@ -1,0 +1,192 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { PerspectiveCamera, Vector3 } from 'three';
+import { bodyCamera } from './bodyCamera.mjs';
+import { houseObstacles } from './houseFloor.mjs';
+import { createField } from './houseView.mjs';
+import { createLean, createObstacleLean } from './lean.mjs';
+import { createOperator, operatorBindings } from './operator.mjs';
+import { followCamera, rangeMotion } from './rangeMotion.mjs';
+import { createGoliath } from './rig.mjs';
+import { createSight } from './sight.mjs';
+import { crouchDrop } from './step.mjs';
+
+function fixture(mode,panels=[]) {
+  const mission = mode==='earth' || mode==='ship', house = mode!=='lanes';
+  const field = mission ? createField({kind:mode,panels,bounds:{minX:-12,maxX:12,minY:-38,maxY:12,ceiling:5}}) : undefined;
+  const camera = new PerspectiveCamera(55,16/9,.035,185);
+  camera.up.set(0,0,1);
+  const motion = {camera,cameraMotion:bodyCamera(),house,mission,walkSpeed:2.6,
+    forward:new Vector3(),right:new Vector3(),travel:new Vector3(),eye:new Vector3(),
+    point:new Vector3(),direction:new Vector3(),projection:new Vector3()};
+  const crew = {position:new Vector3(0,8,2.08),grounded:true,ceiling:mission ? 4.65 : 9.6};
+  const leanController = field ? createLean(field) : createObstacleLean(house ? houseObstacles : []);
+  const state = {crew,field,leanController,yaw:-Math.PI/2,pitch:0,crouch:0,duck:false,
+    landing:0,kick:0,visor:false,constrained:false,focus:0};
+  function frame(input={},dt=1/60) {
+    const pose = rangeMotion(motion,dt,input,{...state,grounded:crew.grounded});
+    Object.assign(state,pose);
+    Object.assign(state,followCamera(motion,dt,input,state));
+  }
+  return {motion,state,frame};
+}
+
+const close = (a,b) => assert.ok(Math.abs(a-b)<1e-9,a+' differs from '+b);
+const modes = ['lanes','house','earth','ship'];
+
+test('the same mouse sample turns the walk, lean basis and visor before the next physics step',()=>{
+  for (const mode of modes) {
+    const {motion,state,frame} = fixture(mode);
+    const controls = createOperator();
+    const {travel,forward,right,direction,walkSpeed} = motion;
+    state.visor = true;
+    controls.press('KeyW',true);
+    controls.turn(230,-70);
+    frame(controls.read(1/60));
+    assert.ok(forward.x<0 && direction.z>0);
+    close(direction.clone().setZ(0).normalize().distanceTo(forward),0);
+    close(forward.dot(right),0);
+    close(travel.dot(forward)*walkSpeed,motion.mission ? 1.85 : 1.22);
+    controls.press('KeyD',true);
+    controls.press('ShiftLeft',true);
+    frame(controls.read(1/60));
+    close(travel.length(),1);
+    close(travel.dot(right),Math.SQRT1_2);
+    controls.press(operatorBindings.aim,true);
+    frame(controls.read(1/60));
+    close(travel.length()*walkSpeed,1.1);
+    controls.press('Space',true);
+    frame(controls.read(1/60));
+    close(travel.z,1);
+    close(travel.dot(forward),1);
+    state.crew.grounded = false;
+    controls.press('Space',false);
+    frame(controls.read(1/60));
+    close(travel.dot(right),1);
+  }
+});
+
+test('Q/E move the visor from a planted stance and aiming returns to the previous camera on release',()=>{
+  for (const mode of modes) for (const key of ['KeyQ','KeyE']) {
+    const {motion,state,frame} = fixture(mode);
+    const {camera,eye} = motion;
+    const controls = createOperator(), start = state.crew.position.clone();
+    frame();
+    assert.equal(state.inside,false);
+    const chase = camera.position.clone();
+    controls.press(key,true);
+    controls.press(operatorBindings.aim,true);
+    for (let i=0;i<30;i++) frame(controls.read(1/60));
+    assert.equal(state.inside,true);
+    assert.equal(camera.fov,49);
+    assert.equal(state.focus,1);
+    assert.ok(camera.position.equals(eye) && state.crew.position.equals(start));
+    assert.ok(key==='KeyQ' ? eye.x>.3 : eye.x<-.3);
+    controls.clear();
+    for (let i=0;i<30;i++) frame(controls.read(1/60));
+    assert.equal(state.focus,0);
+    assert.equal(state.inside,false);
+    assert.ok(camera.position.equals(chase));
+  }
+});
+
+test('centre shots converge in chase and stay on the optic through turns, recoil and lean',t=>{
+  const rig = createGoliath({field:true});
+  t.after(rig.dispose);
+  for (const mode of modes) {
+    const {motion,state,frame} = fixture(mode);
+    const {camera,eye,point} = motion;
+    const sight = createSight(camera,rig.root);
+    t.after(sight.dispose);
+    const reticle = camera.getObjectByName('Rifle reticle');
+    for (const aspect of [16/9,390/844]) {
+      camera.aspect = aspect;
+      camera.updateProjectionMatrix();
+      for (let i=0;i<21;i++) {
+        const aiming = i>0;
+        state.kick = i/20;
+        frame({turn:.013,tilt:.008,lean:-1,aiming});
+        const aim = sight.aim(eye,point,0,0);
+        close(aim.yaw,state.yaw);
+        close(aim.pitch,state.pitch);
+        close(aim.direction.distanceTo(point.clone().sub(camera.position).normalize()),0);
+        if (!aiming || state.focus<1) continue;
+        rig.pose({weapon:'rifle',headPitch:aim.pitch,peek:state.leanController.amount,kick:state.kick});
+        sight.update('rifle',state.kick,i/60,aim.pitch,0,state.focus);
+        const dot = reticle.getWorldPosition(new Vector3()).project(camera);
+        assert.ok(reticle.visible);
+        close(Math.hypot(dot.x,dot.y),0);
+      }
+      assert.equal(state.focus,1);
+    }
+  }
+});
+
+test('the camera retracts at the lanes boundary, under the CQB screen and behind a closed gate',()=>{
+  const lanes = fixture('lanes');
+  for (const [y,inside] of [[10.4,true],[10.22,true],[9.98,false],[10.22,false]]) {
+    lanes.state.crew.position.y = y;
+    lanes.frame();
+    assert.equal(lanes.state.inside,inside);
+  }
+  const house = fixture('house');
+  house.state.crew.position.y = 2;
+  house.frame();
+  assert.equal(house.state.inside,false);
+  house.state.duck = true;
+  for (let i=0;i<20;i++) house.frame({forward:1},.1);
+  close(house.motion.eye.z,2.048-crouchDrop);
+  close(house.motion.travel.length()*house.motion.walkSpeed,.86);
+  assert.equal(house.state.inside,true);
+  const gate = {x:0,y:9.6,hx:3,hy:.1,height:3};
+  const ship = fixture('ship',[gate]);
+  ship.frame();
+  assert.equal(ship.state.inside,true);
+  gate.open = true;
+  ship.frame();
+  assert.equal(ship.state.inside,false);
+});
+
+test('the visor rides the Chariot to the foot of the ramp and reduced motion suppresses roll',()=>{
+  const {motion,state,frame} = fixture('earth');
+  const {camera,eye} = motion;
+  const bank = () => new Vector3(1,0,0).applyQuaternion(camera.quaternion).z;
+  state.shake = .025;
+  for (const floor of [10.408,1.2,.01]) {
+    state.floor = floor;
+    frame();
+    assert.ok(camera.position.equals(eye));
+    close(eye.z,2.048+floor);
+    close(state.crew.position.z,2.08);
+    close(Math.abs(bank()),Math.sin(state.shake));
+  }
+  state.steady = true;
+  state.kick = 1;
+  frame({lean:1});
+  close(bank(),0);
+  assert.ok(eye.x<0);
+  state.floor = 0;
+  frame();
+  assert.equal(state.inside,false);
+});
+
+test('bad samples cannot poison the next movement or the camera after reset',()=>{
+  const {motion,state,frame} = fixture('lanes');
+  state.visor = true;
+  frame();
+  const rest = motion.camera.matrixWorld.clone();
+  for (const value of [NaN,Infinity,-Infinity]) {
+    state.shake = value;
+    frame({forward:value,right:value,lift:value,turn:value,tilt:value,lean:value},value);
+    assert.ok(motion.camera.matrixWorld.equals(rest));
+    close(motion.travel.length(),0);
+  }
+  frame({lean:-1,aiming:true,tilt:5});
+  assert.equal(state.pitch,.65);
+  state.leanController.reset();
+  motion.cameraMotion.reset();
+  state.focus = state.pitch = 0;
+  frame({},0);
+  assert.ok(motion.camera.matrixWorld.equals(rest));
+  assert.equal(motion.camera.fov,62);
+});

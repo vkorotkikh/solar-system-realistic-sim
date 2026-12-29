@@ -162,6 +162,17 @@ function plate(deck) {
       inset(225,y-8,62,8,3,'#808080');
       inset(231,y-7,50,2,1,'#c0c0c0');
     }
+    // Opposite corners of each cargo plate carry fold-flat lashing rings.
+    // Keep the bar, socket and polished rim in the same height field.
+    if (deck===1) for (const [x,y] of [[115,34],[397,478]]) {
+      inset(x-23,y-23,46,46,19,'#bcbcbc');
+      inset(x-21,y-21,42,42,18,'#454545');
+      inset(x-17,y-17,34,34,15,'#161616');
+      inset(x-12,y-13,24,25,10,'#8d8d8d');
+      inset(x-8,y-9,16,18,7,'#242424');
+      inset(x-16,y+6,32,6,2,'#b3b3b3');
+      for (const dx of [-15,9]) inset(x+dx,y+4,6,10,2,'#737373');
+    }
     // Welded traction strips on freight and command floors. Medical gets
     // flush anti-slip inserts that can be wiped down.
     for (const x of [44,264]) {
@@ -173,6 +184,9 @@ function plate(deck) {
         inset(x+10,y-2,184,8,4,'#555');
         inset(x+11,y-3,182,6,3,'#939393');
         inset(x+13,y-3,178,2,1,'#b0b0b0');
+        // Broken knurling between raised bars grips a magnetic sole.
+        c.fillStyle = '#8c8c8c';
+        for (let j=0;j<12;j++) c.fillRect(x+16+j*15,y+10,7,2);
       }
     }
     grain(c,deck===2 ? .09 : .15);
@@ -194,6 +208,21 @@ function deckMap(plan,style,lights,relief) {
       c.fillRect(x,y,2,2);
     }
     markings(c,plan.deck,style.paint);
+    if (plan.deck===1) {
+      // Paired tyre marks through the freight doors run over the paint.
+      // Each lane has a slightly different steering drift under load.
+      for (const s of sides) for (let i=0;i<9;i++) {
+        const x = 5.75*s+(random()-.5)*.75, turn = (random()-.5)*1.6;
+        for (const wheel of sides) {
+          c.strokeStyle = '#0a15200e';
+          c.lineWidth = .08+random()*.18;
+          c.beginPath();
+          c.moveTo(x+wheel+turn*1.8,-6);
+          c.bezierCurveTo(x+wheel,-10,x+wheel,-20,x+wheel-turn*2,-27);
+          c.stroke();
+        }
+      }
+    }
     for (const [x,y] of lights) pool(c,x,y,3.4,4.4,'#d4e9ff3d');
     // Align the paint breaks with the machined edges, even where bands
     // cross the plate joints. The CanvasTexture origin is at the top.
@@ -247,12 +276,13 @@ function deckMap(plan,style,lights,relief) {
 
 // Sewn ballistic liner with reinforced corners, service hatches and kick grilles.
 // One repeating pressure bay, approximately 3.5 m wide at full height.
+const blankets = [8,152,296], cushions = [260,331,402,473];
 function liner(style) {
   return texture(672,1056,c=>{
     c.scale(1.5,1.5);
     c.fillStyle = '#131e28';
     c.fillRect(0,0,448,704);
-    for (let x=8;x<440;x+=144) {
+    for (const x of blankets) {
       c.fillStyle = style.lining;
       c.fillRect(x,149,140,500);
       c.fillStyle = '#202a34';
@@ -275,7 +305,7 @@ function liner(style) {
         c.fillStyle = '#26323b';
         for (const a of [9,125]) c.fillRect(x+a,y,5,5);
       }
-      for (let y=260;y<532;y+=71) {
+      for (const y of cushions) {
         const cushion = c.createLinearGradient(0,y,0,y+68);
         cushion.addColorStop(0,'#30404c');
         cushion.addColorStop(.12,'#5b6a74');
@@ -313,9 +343,18 @@ function liner(style) {
       c.fillRect(x,250,140,20);
       c.fillStyle = white;
       c.fillRect(x,272,140,3);
-      for (const a of [30,100]) {
-        c.fillRect(x+a,240,9,23);
-        c.fillRect(x+a,534,9,23);
+      for (const a of [30,100]) for (const y of [240,534]) {
+        c.fillStyle = '#0a1723';
+        c.fillRect(x+a-3,y-1,15,26);
+        c.fillStyle = '#b1bab8';
+        c.fillRect(x+a,y,9,23);
+        c.fillStyle = '#636f7b';
+        for (let i=0;i<11;i++) c.fillRect(x+a,y+1+i*2,9,.6);
+        c.fillStyle = '#1e2a37';
+        c.fillRect(x+a-2,y+8,13,8);
+        c.fillStyle = '#a7b1bb';
+        c.fillRect(x+a-1,y+9,11,2);
+        c.fillRect(x+a-1,y+13,11,2);
       }
     }
     // Bonded inspection tab on the centre blanket, below the pull straps.
@@ -332,6 +371,39 @@ function liner(style) {
     pool(c,224,673,165,122,style.paint+'9a');
     for (const x of [0,448]) pool(c,x,354,90,630,'#000715d0');
   });
+}
+
+// The lining is instanced across wall bays. Build the puffed faces in the
+// same pattern coordinates as the stitch map, pinching the centre where
+// the seams cross. Maximum loft is 34 mm inside the existing 55 mm frame.
+function paddedBay() {
+  const pos = [], uv = [], indices = [];
+  function point(x,y,loft) {
+    pos.push(.5-x/448,loft,.5-y/704);
+    uv.push(x/448,1-y/704);
+  }
+  point(0,0,0); point(448,0,0); point(0,704,0); point(448,704,0);
+  indices.push(0,2,1,1,2,3);
+  for (const left of blankets) for (const top of cushions) {
+    const base = pos.length/3, x = left+70, y = top+34;
+    for (const s of sides) for (const t of sides) {
+      point(x+s*59,y+t*32,.002);
+      point(x+s*48,y+t*23,.025);
+    }
+    point(x,y,.012);
+    // Four edges, each with a rounded shoulder at mid-span.
+    for (const [a,b,dx,dy] of [[0,2,-49,0],[2,6,0,24],[6,4,49,0],[4,0,0,-24]]) {
+      const i = base+a, j = base+b, k = pos.length/3;
+      point(x+dx,y+dy,.034);
+      indices.push(i,j,k,i,k,i+1,j,j+1,k,i+1,k,base+8,k,j+1,base+8);
+    }
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
 }
 
 // Cut each rail or row of fixtures at partitions and lift shafts. The
@@ -407,10 +479,9 @@ function perimeter(parent,blocks,style,frame,lamps) {
       }
     }
   }
-  const panel = new T.PlaneGeometry().rotateX(Math.PI/2).rotateZ(Math.PI);
   const map = liner(style);
-  batch(parent,'Stitched pressure liners',panel,
-    new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:.66,roughness:.85}),bays);
+  batch(parent,'Stitched pressure liners',paddedBay(),
+    new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:.32,roughness:.85}),bays).receiveShadow = true;
 }
 
 function overhead(parent,deck,blocks,style,frame,lamps,halos,lights) {
@@ -522,10 +593,17 @@ export function vessel(parent,plan) {
     c.strokeRect(0,0,256,128);
     c.strokeStyle = '#fff';
     c.strokeRect(3,3,250,122);
+    // Bare spots follow the rolled edges of the extrusions.
+    for (const y of [2,125]) for (let x=5;x<244;x+=17) {
+      c.fillStyle = '#75828b97';
+      c.fillRect(x,y,2+(x*y)%7,1+(x+y)%3);
+      c.fillStyle = '#faffff';
+      c.fillRect(x+2,y-1,3+(x*y)%9,1);
+    }
     grain(c,.47);
   });
   batch(parent,'Hull frames and trusses',new T.BoxGeometry(),
-    new T.MeshPhongMaterial({map:enamel,shininess:24,emissive:0x111925}),frame);
+    new T.MeshStandardMaterial({map:enamel,metalness:.29,roughness:.53,emissive:0x111925}),frame);
   batch(parent,'Recessed deck lighting',new T.BoxGeometry(),
     new T.MeshBasicMaterial({toneMapped:false}),lamps);
   const glow = texture(128,128,c=>pool(c,64,64,64,64,'white'));
@@ -537,8 +615,8 @@ export function vessel(parent,plan) {
   const relief = plate(deck);
   const map = deckMap(plan,style,lights,relief);
   if (relief) {
-    // Keep height in red, invert green for roughness. The exposed ridges
-    // are polished by traffic while the deeper seams remain matte.
+    // Keep height in red and exposed metal in blue, invert green for
+    // roughness. Traffic polishes the ridges while the seams stay matte.
     const c = relief.image.getContext('2d');
     for (const [mode,color] of [['difference','#00ff00'],['lighter','#002500']]) {
       c.globalCompositeOperation = mode;
@@ -551,9 +629,10 @@ export function vessel(parent,plan) {
   }
   const floor = new T.Mesh(new T.PlaneGeometry(w,h),
     new T.MeshStandardMaterial({map,bumpMap:relief,bumpScale:.84,
-      roughnessMap:relief,roughness:1,metalness:.17}));
+      roughnessMap:relief,roughness:1,metalnessMap:relief,metalness:.36}));
   floor.name = 'Magnetic deck plating';
   floor.position.y = (bounds.maxY+bounds.minY)/2;
   floor.receiveShadow = true;
   parent.add(floor);
+  return lights;
 }
