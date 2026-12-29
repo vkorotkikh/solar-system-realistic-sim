@@ -1,10 +1,12 @@
-import { Vector3 } from 'three';
+import { PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { scirocco } from '../vehicles';
-import { boardingDeck, carrierDecks, carrierInterior, walkStations } from './carrierDeck';
+import { boardingDeck, carrierDecks, carrierInterior, suitRack, walkStations } from './carrierDeck';
 import { cabinLoads } from './carrierMarkings';
+import { SuitPhysics } from './suitPhysics';
+import { SuitCamera } from './suitCamera';
 
-const { enter, flightScreens } = carrierInterior();
+const { enter, flightScreens, racks } = carrierInterior();
 const coast = () => new Vector3();
 
 describe('Scirocco boarding', () => {
@@ -159,5 +161,72 @@ describe('Scirocco boarding', () => {
     // Beyond the sixth pair of suits, the privacy screen closes the aisle.
     expect(crew.position.x).toBeGreaterThan(15.5);
     expect(crew.position.x).toBeLessThan(16.31);
+  });
+});
+
+describe('Goliath boarding', () => {
+  const recon = boardingDeck(13);
+  it('preserves all twelve rack suits for individual removal from the aisle only', () => {
+    expect(racks.size).toBe(12);
+    const { crew } = enter(recon,1);
+    for (const rack of racks.values()) {
+      expect(rack.parent?.userData.deck).toBe('D13');
+      const side = Math.sign(rack.position.y - 5.95);
+      const face = side*Math.PI/2;
+      crew.position.set(rack.position.x,5.95,crew.eyeHeight);
+      expect(suitRack(racks,crew,face)).toBe(rack);
+      crew.position.y = rack.position.y + side*1.7;
+      expect(suitRack(racks,crew,face)).toBeUndefined();
+    }
+  });
+
+  it.each([0,1])('equips at station %i and walks out of reach with the camera clear', index => {
+    const { crew, yaw } = enter(recon,index);
+    expect(suitRack(racks,crew,yaw)).toBeDefined();
+    const suit = new SuitPhysics();
+    crew.wear(suit,coast);
+    const camera = new PerspectiveCamera();
+    camera.up.set(0,0,1);
+    const mode = new SuitCamera();
+    expect(mode.follow(camera,crew,Math.PI,-.19)).toBe(true);
+    expect(camera.position.x - crew.position.x).toBeGreaterThan(2);
+    crew.step(3,new Vector3(-1,0,0),coast);
+    expect(crew.position.x).toBeLessThan(4);
+    expect(suitRack(racks,crew,yaw)).toBeUndefined();
+    expect(crew.suit).toBe(suit);
+    expect(crew.grounded).toBe(true);
+    crew.wear(undefined,coast);
+    expect(crew.position.z).toBe(1.65);
+    expect(crew.grounded).toBe(false);
+  });
+
+  it('settles at walk entries across the ship without losing the shared suit', () => {
+    const suit = new SuitPhysics();
+    const problems = [];
+    for (const deck of carrierDecks) {
+      const stations = walkStations[deck.id] ?? [{name:deck.name}];
+      for (const [i, station] of stations.entries()) {
+        const { crew } = enter(deck,i);
+        crew.wear(suit,coast);
+        const start = crew.position.clone();
+        crew.step(.2,new Vector3(),coast);
+        expect(crew.suit).toBe(suit);
+        if (!crew.grounded || crew.position.distanceTo(start) > .01) {
+          problems.push([deck.id,station.name,'unstable',start.toArray(),crew.position.toArray()]);
+        }
+        for (const o of crew.obstacles) {
+          const {x,y,z} = crew.position;
+          if ((o.minZ ?? 0) > z + .159 || (o.maxZ ?? Infinity) < z - crew.eyeHeight + .001) continue;
+          const dx = x - o.x, dy = y - o.y;
+          const ex = Math.max(0,Math.abs(dx*o.c + dy*o.s) - o.hx);
+          const ey = Math.max(0,Math.abs(dy*o.c - dx*o.s) - o.hy);
+          if (Math.hypot(ex,ey) < .474) {
+            problems.push([deck.id,station.name,'overlap',start.toArray(),Math.hypot(ex,ey)]);
+            break;
+          }
+        }
+      }
+    }
+    expect(problems).toEqual([]);
   });
 });

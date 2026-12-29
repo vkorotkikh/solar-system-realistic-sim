@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { apparentGravity, Crew } from './crew';
+import { GOLIATH, SuitPhysics } from './suitPhysics';
 
 const zero = new Vector3();
 const coast = () => zero;
@@ -267,5 +268,60 @@ describe('split-level compartment', () => {
     crew.step(1, forward.clone().negate(), burn);
     expect(crew.position.y).toBeCloseTo(terrace.top + .25);
     expect(crew.position.z).toBe(1.65);
+  });
+});
+
+describe('Goliath service armor', () => {
+  it('keeps feet and velocity continuous across equipment changes', () => {
+    const crew = new Crew([]);
+    const suit = new SuitPhysics();
+    crew.velocity.set(1,0,0);
+    crew.wear(suit,coast);
+    expect(crew.grounded).toBe(true);
+    expect(crew.position.z).toBe(GOLIATH.eyeHeight);
+    expect(crew.velocity.x).toBe(1);
+    crew.step(.1,new Vector3(0,0,1),coast);
+    const fuel = suit.fuelKg;
+    expect(fuel).toBeLessThan(GOLIATH.fuelKg);
+    const feet = crew.position.z - crew.eyeHeight;
+    const velocity = crew.velocity.clone();
+    expect(feet).toBeGreaterThan(0);
+    crew.wear(undefined,coast);
+    expect(crew.grounded).toBe(false);
+    expect(crew.position.z).toBeCloseTo(feet + 1.65);
+    expect(crew.velocity).toEqual(velocity);
+    crew.wear(suit,coast);
+    expect(crew.suit?.fuelKg).toBe(fuel);
+    expect(crew.position.z).toBeCloseTo(feet + GOLIATH.eyeHeight);
+  });
+
+  it('limits the wider shoulders against a wall and restores clearance on doff', () => {
+    const crew = new Crew([{ x:6,y:0,hx:.1,hy:1,angle:0 }]);
+    crew.position.x = 5.65;
+    crew.wear(new SuitPhysics(),coast);
+    expect(crew.position.x).toBeCloseTo(5.9 - GOLIATH.radius);
+    crew.step(2,new Vector3(1,0,0),coast);
+    expect(crew.position.x).toBeCloseTo(5.9 - GOLIATH.radius);
+    crew.wear(undefined,coast);
+    crew.step(.6,new Vector3(1,0,0),coast);
+    expect(crew.position.x).toBeCloseTo(5.65);
+  });
+
+  it.each([2.42,3.76])('cuts jets when the helmet touches an overhead at %d m and returns under thrust', z => {
+    const overhead = { x:4.8,y:0,hx:1,hy:1,angle:0,minZ:z };
+    const crew = new Crew(z < 3 ? [overhead] : [],0,{ceiling:3.76});
+    const suit = new SuitPhysics();
+    crew.wear(suit,coast);
+    const up = new Vector3(0,0,1);
+    crew.step(1,up,coast);
+    expect(crew.position.z).toBeCloseTo(z - GOLIATH.headClearance);
+    expect(crew.grounded).toBe(false);
+    expect(crew.velocity.z).toBe(0);
+    const fuel = suit.fuelKg;
+    crew.step(.5,up,coast);
+    expect(suit.fuelKg).toBe(fuel);
+    crew.step(1,zero,burn);
+    expect(crew.position.z).toBe(GOLIATH.eyeHeight);
+    expect(crew.grounded).toBe(true);
   });
 });

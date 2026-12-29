@@ -63,6 +63,16 @@ try {
       await stop.click();
       await expect(stop).toHaveAttribute('aria-pressed','true');
       await capture(label.toLowerCase());
+      if (deck === 13 && label === 'Goliath') {
+        const equip = page.locator('#aboard-equip');
+        await equip.click();
+        const canvas = page.locator('#aboard-canvas');
+        await canvas.dragTo(canvas, {sourcePosition:{x:690,y:300},targetPosition:{x:180,y:300}});
+        await expect(page.locator('#aboard-suit-status')).toContainText('Third person');
+        await capture('goliath-worn');
+        await equip.click();
+        await expect(equip).toHaveText('Equip Goliath');
+      }
     }
     if (deck === 20) {
       await page.click('#aboard-strap');

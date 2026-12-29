@@ -531,13 +531,23 @@ and 17 exterior views. Inspect the [starboard railgun](backend/shipyard/Martian/
 or use the [centerline cutaway](backend/shipyard/Martian/assault-carrier/index.html#section)
 to find the dorsal truss, command capsule and Marine quarters. Select **Dropships → Separate dropships**
 to expose the collars. The [four-view drawing](backend/shipyard/Martian/assault-carrier/views/skiff-turnaround.jpg)
-shows the 22 × 17.6 m Chariot with its lift jets exposed and shielded. Compare its [airframe](backend/shipyard/Martian/assault-carrier/index.html#airframe),
+shows the 22 × 17.6 m Chariot with its lift jets exposed and shielded.
+The [Marine cabin plan](backend/shipyard/Martian/assault-carrier/views/skiff-marine-cabin.jpg)
+shows the wider aisle behind the 3.50 m airlock. The [side overlay](backend/shipyard/Martian/assault-carrier/views/skiff-overlay.jpg)
+shows where the cabin and 4.80 m extended ramp fit within the hull profile.
+Compare the [airframe](backend/shipyard/Martian/assault-carrier/index.html#airframe),
 [cutaway](backend/shipyard/Martian/assault-carrier/index.html#boat),
 [cabin](backend/shipyard/Martian/assault-carrier/index.html#cabin)
 and [landing scene](backend/shipyard/Martian/assault-carrier/index.html#landing).
 The [top view](backend/shipyard/Martian/assault-carrier/index.html#skiff-plan)
 shows the closed hatch. Choose **Deploy PDC** to raise the Chariot’s six-barrel head
 or [inspect the lift up close](backend/shipyard/Martian/assault-carrier/index.html#skiff-mount).
+
+Try the [Goliath Mk II](backend/shipyard/Martian/assault-carrier/README.md#wearing-the-goliath-mk-ii)
+at the [D13 rack](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=13&station=goliath).
+Press **E** to equip the suit, **V** to switch cameras and **B** to toggle magnetic boots.
+Watch the [cinematic](backend/shipyard/Martian/assault-carrier/goliath.html)
+or compare the [four views](backend/shipyard/Martian/assault-carrier/views/goliath-turnaround.jpg).
 
 In [Kite](backend/shipyard/Martian/battlecruiser-heavy-v3/index.html#kite),
 toggle **Show hull** to see the interior. These are fictional flight models.

@@ -39,7 +39,7 @@ figcaption{padding:10px}
 <body>
 <header>
   <div><small>Martian Navy &nbsp; / &nbsp; 32</small><h1>Scirocco gallery</h1></div>
-  <nav aria-label="Shipyard"><a href="index.html">3D explorer</a><a href="flight-physics.html">Flight physics</a><a id="fly" href="/?flight=scirocco">Fly Scirocco ↗</a></nav>
+  <nav aria-label="Shipyard"><a href="index.html">3D explorer</a><a href="goliath.html">Goliath Mk II</a><a href="flight-physics.html">Flight physics</a><a id="fly" href="/?flight=scirocco">Fly Scirocco ↗</a></nav>
 </header>
 <main></main>
 <dialog aria-labelledby="caption">
@@ -68,14 +68,21 @@ const groups = [
     ['stern','Stern'],['pods','Breaching pods'],['docked','Ventral hangar','bay']
   ]],
   ['Chariot dropship', [
-    ['airframe','Airframe · Heavy guns on opposite corners'],['skiff-mount','Retractable PDC · Six barrels on a 3.41 m lift'],['boat','Cabin cutaway · Side-by-side pilots'],
+    ['airframe','Airframe · Forward 40 mm grenade launcher'],['skiff-mount','Retractable PDC · Six barrels on a 3.41 m lift'],['boat','Cabin cutaway · Side-by-side pilots'],
     ['cabin','Marine cabin · Looking toward the ramp'],['landing','Landing · Four lift engine covers open'],
     ['bay','Inward-facing ramps · Exploded view','bay/separated']
   ]],
   ['Chariot · Orthographic drawings', [
     ['skiff-turnaround','22 m hull · Landing and entry views','airframe'],
+    ['skiff-overlay','Side overlay · Cabin, 3.50 m airlock and ramp','boat'],
+    ['skiff-marine-cabin','Marine cabin · Aisle and extended ramp','cabin'],
     ['skiff-profile','Side profile · 70° tower','airframe/stowed'],['skiff-beam','Plan and front · 17.6 m beam','skiff-plan'],
     ['skiff-section','Longitudinal section · Boarding ramp','boat'],['skiff-flight-deck','Flight deck · Pilot spacing','boat']
+  ]],
+  ['Goliath Mk II', [
+    ['goliath-turnaround','Armor · Four views','goliath.html'],
+    ['goliath-film','Equipment bay · Cinematic','goliath.html'],
+    ['goliath-worn','D13 · Third-person view',flight+'&aboard=walk&deck=13&station=goliath']
   ]],
   ['Systems and decks', [
     ['propulsion','Propulsion · 8 g','propulsion/8'],['reactor','Reactor section'],['pdc','PDC layout'],
@@ -138,8 +145,8 @@ function show(i) {
   $('full').src = $('download').href = 'views/' + file + '.jpg';
   $('full').alt = title;
   $('caption').textContent = number(index) + ' / ' + photos.length + '　' + title;
-  $('inspect').href = target.startsWith(flight) || target.startsWith('flight-physics.html') ? target : 'index.html#' + target;
-  $('inspect').textContent = target.startsWith(flight) ? 'Fly' : 'Explore';
+  $('inspect').href = target.startsWith(flight) || target.includes('.html') ? target : 'index.html#' + target;
+  $('inspect').textContent = target === 'goliath.html' ? 'Watch' : target.startsWith(flight) ? 'Fly' : 'Explore';
   if (!dialog.open) dialog.showModal();
 }
 for (const [name,images] of groups) {

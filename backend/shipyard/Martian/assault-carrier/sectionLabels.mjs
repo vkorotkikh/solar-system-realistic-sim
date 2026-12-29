@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { carrierDecks } from './deckTour.mjs';
-import { landingRamp } from './dropshipHull.mjs';
+import { aftDoor, landingRamp, rampDoor } from './dropshipHull.mjs';
 import { hullScale } from './scale.mjs';
 import layout from './layout.json' with { type:'json' };
 
@@ -30,7 +30,7 @@ const sections = {
   ],
   boat: [
     [
-      ['Pressure hatch',4.24,.16],['Flight deck',7.49,1.55],['Armor clamps',13.67,-.36],['Airlock',16.7,-1.27],
+      ['Pressure hatch',4.24,.16],['Flight deck',7.49,1.55],['Armor clamps',13.67,-.36],['Airlock',(aftDoor+rampDoor)/2,-1.27],
     ], [
       ['Ladder',3.94,-1.5],['Folding seats',8.38,-1.85],
       ['Forward ramp',landingRamp.z+landingRamp.run/2,landingRamp.y-landingRamp.drop/2],
