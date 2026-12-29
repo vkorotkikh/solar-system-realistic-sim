@@ -1,0 +1,73 @@
+{
+  "tofDays": 30.0,
+  "computedTofDays": 29.99999453323276,
+  "solverZ": -57.60251689768195,
+  "rootResidualDays": 5.466767241557591e-06,
+  "rootBracketed": true,
+  "revolutions": 0,
+  "pathSense": "prograde",
+  "pathLengthAu": 1.3796987667473262,
+  "transferAngleDeg": 299.1168120987817,
+  "deltaVDepartureKmS": 140.15454719756448,
+  "deltaVArrivalKmS": 139.49110263824255,
+  "startPosition": [
+    0.3641040378864169,
+    -0.9490920001360769,
+    5.929512824660447e-05
+  ],
+  "endPosition": [
+    -0.9944705812457931,
+    -1.1895983903200644,
+    -0.0005469181436862771
+  ],
+  "departureVelocityApprox": [
+    -0.02652442482457707,
+    0.07510718770296407,
+    -3.7121291857014596e-06
+  ],
+  "arrivalVelocityApprox": [
+    -0.04919098937293404,
+    -0.0610276802839067,
+    -2.7275429813044574e-05
+  ],
+  "fromPlanetVelocity": [
+    0.01578320472083388,
+    0.006097599078436677,
+    -3.750798278296514e-07
+  ],
+  "toPlanetVelocity": [
+    0.011261799644348027,
+    -0.007776727499906797,
+    -0.0004391162731420822
+  ],
+  "solver": "lambert_universal",
+  "fromId": "earth",
+  "toId": "mars",
+  "departureJd": 2461600.5,
+  "arrivalJd": 2461630.5,
+  "stateSource": {
+    "from": "kepler",
+    "to": "kepler"
+  },
+  "stateContract": {
+    "frame_id": "heliocentric_ecliptic_j2000_geometric",
+    "origin": "sun_center",
+    "orientation": "ecliptic_j2000",
+    "jd_time_scale": "TDB",
+    "position_unit": "AU",
+    "velocity_unit": "AU/day",
+    "corrections": "NONE"
+  },
+  "stateTargets": {
+    "from": {
+      "bodyId": "earth",
+      "targetDefinition": "catalog_orbit_reference",
+      "providerRevision": "catalog_elements"
+    },
+    "to": {
+      "bodyId": "mars",
+      "targetDefinition": "catalog_orbit_reference",
+      "providerRevision": "catalog_elements"
+    }
+  }
+}
