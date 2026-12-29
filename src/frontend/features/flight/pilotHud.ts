@@ -271,7 +271,10 @@ export function createPilotHud(canvas: HTMLCanvasElement, strip: HTMLElement, ca
         place(caption, labelX - point.x, cy - point.y + (crowded || cramped ? 1 : -1) * (33 * scale + 9));
       } else {
         attr(caption, 'text-anchor', side < 0 ? 'end' : 'start');
-        place(caption, side * 24, crowded ? 24 : 5);
+        // In a braking turn the future track can cross the velocity
+        // arrow horizontally. Leave a clear row for the projected gates.
+        const onTrack = draw && edge && Math.abs(point.y - cy) < 38 && !cramped;
+        place(caption, side * 24, crowded ? 28 : onTrack ? -20 : 5);
       }
       placed.push(point);
     }
