@@ -167,6 +167,7 @@ test('the hangar keeps a queued escape until the pilot explicitly cancels it', a
   const flight = (id: string) => page.locator('#flight-' + id);
   const aboard = (id: string) => page.locator('#aboard-' + id);
   await flight('route').click({ timeout: 80_000 });
+  await page.getByRole('button', { name: 'Open flight controls' }).click();
   await flight('board').click();
   await page.locator('#aboard [data-view="hangar"]').click({ timeout: 25_000 });
   await expect(aboard('advice')).toContainText('Cancel the route');
