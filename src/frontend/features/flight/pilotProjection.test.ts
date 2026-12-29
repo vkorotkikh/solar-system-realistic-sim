@@ -2,6 +2,7 @@ import { PerspectiveCamera, Quaternion, Vector3 } from 'three';
 import { expect, it } from 'vitest';
 import { AU_M, J2000_JD } from '../../../constants';
 import { MarsFlight } from './marsFlight';
+import { pilotLookPose } from './pilotLookPose';
 import { pilotDirections, projectPilotCue } from './pilotProjection';
 
 const bounds = { width: 800, height: 600, left: 20, top: 20, right: 780, bottom: 580 };
@@ -75,6 +76,26 @@ it('hides invalid velocity, aim and eye-to-body vectors independently', () => {
   expect(directions.body).toBeNull();
   f.aim.set(0, 0, 0);
   expect(pilotDirections(f, camera, mars.centre).aim).toBeNull();
+});
+
+it('tracks the bow separately from a queued turn when looking right and aft on a rolled ship', () => {
+  const f = new MarsFlight(J2000_JD, () => [mars]);
+  const camera = new PerspectiveCamera(90, 4 / 3);
+  const hull = f.attitude.orientation;
+  hull.multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), Math.PI / 2));
+  f.nudge(-Math.PI / 2, 0); // Queue a right turn while paused.
+
+  pilotLookPose(camera.quaternion, hull, Math.PI / 2, 0);
+  const side = projectPilotCue(f.bow, camera, bounds)!;
+  expect(side.kind).toBe('edge');
+  expect(side.x).toBeCloseTo(bounds.left);
+  expect(side.y).toBeCloseTo(300);
+  expect(side.degrees).toBeCloseTo(90);
+  expect(projectPilotCue(f.aim, camera, bounds)!.degrees).toBeCloseTo(0);
+
+  pilotLookPose(camera.quaternion, hull, Math.PI, 0);
+  expect(projectPilotCue(f.bow, camera, bounds)?.kind).toBe('aft');
+  expect(projectPilotCue(f.aim, camera, bounds)!.x).toBeCloseTo(bounds.left);
 });
 
 it('keeps the physical bow and motion centered while a paused roll changes the next yaw axis', () => {

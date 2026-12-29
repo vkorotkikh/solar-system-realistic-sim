@@ -17,6 +17,8 @@ import { loadFlightView, type View } from './flightView';
 import { courseMonitor, courseWarning } from './courseMonitor';
 import { predictCourse } from './flightCourse';
 import { createPilotAssist, pilotReference } from './pilotAssist';
+import { createPilotLook } from './pilotLook';
+import { createPilotLayout } from './pilotLayout';
 import { createPilotHud } from './pilotHud';
 import { navigationPanel } from './navigationPanel';
 
@@ -35,7 +37,6 @@ type Options = {
   setPaused: (value: boolean) => void;
   focusMars: () => void;
   focusSun: () => void;
-  earthActive: () => boolean;
   /** Change tabs, as a press on the tab would. */
   openView: (view: WorkspaceView) => void;
   setMobilePanel: (open: boolean) => void;
@@ -87,7 +88,12 @@ export function createFlightController(options: Options) {
   const pilotExit = element('flight-pilot-exit');
   const mapPilot = element('flight-map-pilot');
   const scope = element('pilot-scope');
-  const visor = createPilotHud(canvas, strip, camera);
+  const look = createPilotLook(canvas, signal);
+  const visor = createPilotHud(canvas, camera, look);
+  const layout = createPilotLayout(canvas, signal, options.setMobilePanel);
+  const dock = element<HTMLDetailsElement>('pilot-dock');
+  const arrival = element('flight-arrival');
+  const quickBurn = element<HTMLButtonElement>('flight-burn');
   const assist = createPilotAssist();
   const courses = courseMonitor(f => predictCourse(f, field));
   const project = element<HTMLInputElement>('flight-course');
@@ -149,12 +155,17 @@ export function createFlightController(options: Options) {
   const autoHeading = new Option('Autopilot', 'auto');
   autoHeading.disabled = autoHeading.hidden = true;
   heading.add(autoHeading);
-  const director = navigationPanel(signal, (name, mode) => {
-    if (!flight) return;
+  // Visiting another workspace hands over the camera, never the engines.
+  function acceptingCommands() {
+    return shown && !aboard && !strip.hidden && !signal.aborted;
+  }
+  function automated(f: MarsFlight) { return !!(f.pilot?.active || f.route); }
+  const director = navigationPanel(signal, (name, mode, low) => {
+    if (!acceptingCommands() || !flight || automated(flight)) return;
     if (mode === 'orbit' && !flight.pilot?.active && flight.demand > 0) flight.setCruiseG(flight.demand);
-    flight.startNavigation(name, mode);
+    flight.startNavigation(name, mode, undefined, low);
     instruments(flight);
-  }, () => burn(0));
+  }, () => { if (flight?.pilot?.active) burn(0); });
 
   function showSpecs(f: MarsFlight) {
     const ship = f.vehicle;
@@ -223,7 +234,7 @@ export function createFlightController(options: Options) {
     const label = 'Dropship ' + (i + 1);
     const release = departing !== null ? 'Clearing bay ' + (departing + 1) : '';
     const blocked = f.impact ? 'Reset orbit to fly again' : state.paused ? 'Resume to launch'
-      : release || (f.pilot?.active ? 'Disengage autopilot' : f.demand ? 'Cut thrust to launch'
+      : release || (f.route ? 'Cancel route to launch' : f.pilot?.active ? 'Disengage autopilot' : f.demand ? 'Cut thrust to launch'
         : !f.dropSafe ? 'Waiting for steady flight' : '');
     const status = !boat ? label + ' · Docked' : boat.impact ? label + ' · Impact'
       : departing === i ? release + (boat.onLauncher ? ' · Ejecting stern-first' : ' · Coasting') : label + ' · Coasting';
@@ -245,7 +256,9 @@ export function createFlightController(options: Options) {
     element('flight-kite-readout').hidden = !kite;
     // In the hangar the guidance panel is hidden, so retain its disengage action.
     const guided = !!f.pilot?.active;
-    cut.hidden = !f.demand && (bayPanel.hidden && dropPanel.hidden ? guided : !guided);
+    const inspecting = !bayPanel.hidden || !dropPanel.hidden;
+    cut.hidden = !f.route && !f.demand && (guided ? !inspecting : inspecting && !!f.propellant);
+    quickBurn.hidden = inspecting || automated(f);
     if (!dropPanel.hidden) dropshipInstruments(f);
     if (kite) {
       const metres = kite.position.distanceTo(f.position);
@@ -269,12 +282,12 @@ export function createFlightController(options: Options) {
       : pressure + ' · ' + Math.round(bay.doors * 100) + '% open';
     text('flight-bay-status', bay.status);
     text('flight-bay-detail', f.impact ? 'Reset orbit to fly again' : state.paused ? 'Resume to operate'
-      : f.demand ? 'Cut thrust to operate' : !f.baySafe ? 'Waiting for steady flight'
+      : f.route ? 'Cancel route to operate' : guided ? 'Disengage autopilot' : f.demand ? 'Cut thrust to operate' : !f.baySafe ? 'Waiting for steady flight'
       : progress);
     for (const button of bayActions) {
       const command = button.dataset.flightBay as BayAction;
       button.hidden = command !== action && !bay.can(command, true);
-      button.disabled = state.paused || !bay.can(command, f.baySafe);
+      button.disabled = state.paused || automated(f) || !bay.can(command, f.baySafe);
     }
   }
 
@@ -298,8 +311,8 @@ export function createFlightController(options: Options) {
     const relative = speed(n.speed);
     if (piloting()) visor.navigation(n.name, n.speed, n.altitude, rate);
     text('flight-aim-help', f.pilot?.active && f.pilot.mode === 'orbit'
-      ? 'Adjust cruise acceleration during flight. Autopilot times the flip and can brake harder. Coast returns to manual control.'
-      : f.pilot?.active ? 'Change heading or thrust to take manual control.'
+      ? 'Cruise sets the travel acceleration. Autopilot can brake harder. Select Take control or press X to fly manually.'
+      : automated(f) ? 'Guidance has control. Press X to cancel and cut thrust.'
       : headingHelp[f.heading].replace('Mars', body));
     text('flight-altitude', altitude);
     text('flight-live-altitude', altitude);
@@ -361,8 +374,8 @@ export function createFlightController(options: Options) {
         customCruise.selected = true;
       }
     }
-    text('flight-demand-label', cruising ? 'Autopilot cruise' : 'Requested acceleration');
-    text('flight-demand', requested.toFixed(2) + ' g');
+    text('flight-demand-label', cruising ? 'Autopilot cruise' : f.brakesSelected ? 'Brake request' : 'Requested acceleration');
+    text('flight-demand', (f.brakesSelected ? f.demand : requested).toFixed(2) + ' g');
     text('flight-g', g);
     text('flight-limit', limitLabel);
     element('flight-delivered').style.width = (Math.abs(axial) / ship.maxGravityG * 100).toFixed(2) + '%';
@@ -405,28 +418,28 @@ export function createFlightController(options: Options) {
     text('flight-heat', (power.absorbed / 1e6).toFixed(1) + ' MW');
     text('flight-radiated', (power.radiated / 1e6).toFixed(1) + ' MW');
     propellant.value = f.propellant / ship.propellantKg;
-    refill.disabled = !!f.impact || f.propellant >= ship.propellantKg;
+    refill.disabled = !!f.route || !!f.impact || f.propellant >= ship.propellantKg;
     text('flight-pause', state.paused ? 'Resume' : 'Pause');
-    const guided = !!f.pilot?.active;
+    const guided = automated(f);
     const canRefillDry = !f.propellant && !f.impact;
-    text('flight-cut', canRefillDry ? 'Refill CO₂' : f.route ? 'Cancel route' : f.demand ? 'Cut thrust' : guided ? 'Disengage' : 'Burn 0.38 g');
+    text('flight-cut', canRefillDry ? 'Refill CO₂' : f.route ? 'Cancel route' : guided ? 'Disengage' : f.demand ? 'Cut thrust' : 'Coasting');
     const stopped = !!f.impact || !f.propellant || f.driveLocked;
-    brakes.disabled = stopped;
+    brakes.disabled = heading.disabled = stopped || guided;
+    quickBurn.disabled = stopped || guided || !!f.demand;
     brakes.setAttribute('aria-pressed', String(f.brakesSelected));
     text('flight-brakes', f.brakesSelected ? 'Cut shoulder brakes' : 'Shoulder brakes · ' + f.brakeMaxG + ' g');
-    heading.disabled = stopped;
     const mode = guided ? 'auto' : f.heading;
     if (heading.value !== mode) heading.value = mode;
-    const label = f.pilot?.mode === 'vector' ? 'Match course' : f.pilot?.mode === 'brake' ? 'Auto turn' : 'Autopilot';
+    const label = f.route ? 'Avoidance route' : f.pilot?.label ?? 'Autopilot';
     if (guided && autoHeading.text !== label) autoHeading.text = label;
-    element('flight-steer').hidden = stopped || f.heading !== 'manual';
-    acceleration.disabled = stopped;
-    cut.disabled = stopped && !canRefillDry;
+    element('flight-steer').hidden = stopped || guided || f.heading !== 'manual';
+    acceleration.disabled = stopped || (guided && !cruising);
+    cut.disabled = !canRefillDry && !guided && (stopped || !f.demand);
     const minimum = cruising ? '0.05' : '0';
     if (acceleration.min !== minimum) acceleration.min = minimum;
     if (Number(acceleration.value) !== requested) acceleration.value = String(requested);
     for (const b of presets) {
-      b.disabled = stopped;
+      b.disabled = stopped || (guided && (!cruising || Number(b.dataset.burn) === 0));
       const pressed = !f.brakesSelected && (!guided || cruising) && Number(b.dataset.burn) === Number(acceleration.value);
       if (b.getAttribute('aria-pressed') !== String(pressed)) b.setAttribute('aria-pressed', String(pressed));
     }
@@ -460,7 +473,7 @@ export function createFlightController(options: Options) {
       if (request !== boarding || current !== flight || !shown || signal.aborted) return;
       options.setMobilePanel(false);
       aboard = openInterior({
-        flight, isPaused: () => state.paused, pause: options.setPaused, burn,
+        flight, isPaused: () => state.paused, pause: options.setPaused, burn: g => burn(g, true),
         rate: Number(dropPanel.hidden ? rate.value : dropRate.value), setRate: time.setFlightRate,
         close: disembark,
       }, mode, deckNumber, station);
@@ -538,6 +551,18 @@ export function createFlightController(options: Options) {
     mapPilot.hidden = !map || !fromPilot;
     if (!map) courseKey.hidden = true;
     if (!map && !active) courses.invalidate();
+    // Move the existing flight controls so shortcuts, focus and state have a single owner.
+    dock.hidden = !active;
+    if (active && strip.parentElement !== dock) {
+      dock.querySelector('summary')!.after(strip);
+      element('pilot-tools').before(arrival);
+      dock.open = true;
+    } else if (!active && strip.parentElement === dock) {
+      element('flight-match-field').before(arrival);
+      element('pilot-instruments').after(strip);
+    }
+    look.setActive(active);
+    layout.setActive(active);
     assist.show(active);
     visor.setActive(active);
   }
@@ -661,7 +686,7 @@ export function createFlightController(options: Options) {
     // the same hull again before the original GLB arrives.
     let loaded;
     try {
-      loaded = await loadFlightView(camera, controls, vehicle);
+      loaded = await loadFlightView(camera, controls, vehicle, look);
     } catch (e) {
       if (pending !== request || signal.aborted) return;
       flightError = `Unable to start flight. Could not load ${vehicle.name}. Try again.`;
@@ -775,7 +800,6 @@ export function createFlightController(options: Options) {
   // updates, solar data requests and the currently selected display.
   function advance(julianDate: number) {
     if (!flight) return;
-    if (options.earthActive() && (flight.route || flight.demand || flight.pilot?.active)) burn(0);
     if (!flight.impact) {
       try {
         flight.advanceTo(julianDate, view?.observeJets);
@@ -808,8 +832,10 @@ export function createFlightController(options: Options) {
     instruments(flight);
   }
 
-  function burn(g: number) {
-    if (!flight || flight.impact || !flight.propellant || flight.driveLocked) return;
+  function burn(g: number, interior = false) {
+    if (!flight || flight.impact || (interior ? !aboard : !acceptingCommands())) return;
+    if (g > 0 && (flight.route || flight.driveLocked || !flight.propellant ||
+      (flight.pilot?.active && flight.pilot.mode !== 'orbit'))) return;
     if (g > 0 && flight.pilot?.active && flight.pilot.mode === 'orbit') {
       flight.setCruiseG(g);
     } else {
@@ -828,7 +854,7 @@ export function createFlightController(options: Options) {
     a: [step, 0, 0], s: [0, -step, 0], d: [-step, 0, 0],
   };
   function aim(key: string, coarse = false) {
-    if (!flight || flight.impact || !flight.propellant || flight.driveLocked) return;
+    if (!flight || !acceptingCommands() || automated(flight) || flight.impact || !flight.propellant || flight.driveLocked) return;
     const [yaw, pitch, roll] = steering[key];
     const factor = coarse ? 5 : 1;
     flight.nudge(yaw * factor, pitch * factor, roll);
@@ -836,7 +862,10 @@ export function createFlightController(options: Options) {
   }
 
   function click(target: HTMLElement, fn: () => void) {
-    target.addEventListener('click',fn,{signal});
+    target.addEventListener('click', () => {
+      if (target.matches(':disabled') || target.closest('[hidden], [inert]')) return;
+      if (target === inspectSun || acceptingCommands()) fn();
+    }, { signal });
   }
   function afterAssist() {
     courses.invalidate();
@@ -844,16 +873,26 @@ export function createFlightController(options: Options) {
       acceleration.value = String(Math.max(0, flight.demand));
       instruments(flight);
     }
+    options.setMobilePanel(false);
     canvas.focus({ preventScroll: true });
   }
+  click(element('pilot-center'), () => {
+    if (!piloting()) return;
+    look.center();
+    options.setMobilePanel(false);
+    canvas.focus({ preventScroll: true });
+  });
+  click(element('pilot-cancel'), () => {
+    if (piloting() && flight?.route) { burn(0); afterAssist(); }
+  });
   click(assist.level, () => {
     const body = flight?.localBody;
-    if (!piloting() || !flight || !body || assist.level.hidden) return;
-    flight.startNavigation(body.name, 'brake');
+    if (!piloting() || !flight || automated(flight) || !body || assist.level.hidden) return;
+    flight.startNavigation(body.name, 'level');
     afterAssist();
   });
   click(assist.match, () => {
-    if (!piloting() || !flight || assist.match.hidden) return;
+    if (!piloting() || !flight || automated(flight) || assist.match.hidden) return;
     const speed = assist.desired;
     if (!speed.reportValidity()) return;
     const reference = pilotReference(flight, courses.read(flight, performance.now()));
@@ -861,7 +900,7 @@ export function createFlightController(options: Options) {
     afterAssist();
   });
   click(assist.route, () => {
-    if (!piloting() || !flight || assist.route.hidden) return;
+    if (!piloting() || !flight || automated(flight) || assist.route.hidden) return;
     // The hull may already have rotated since the last sampled warning.
     const fresh = predictCourse(flight, field);
     if (fresh?.alternative?.burn) flight.flyRoute(fresh);
@@ -911,6 +950,7 @@ export function createFlightController(options: Options) {
   click(pilotExit, () => {
     if (!piloting()) return;
     select('ship');
+    options.setMobilePanel(false);
     canvas.focus();
   });
   click(element('flight-aft'), () => select('aft'));
@@ -922,12 +962,12 @@ export function createFlightController(options: Options) {
   click(showBays, () => select('dropships'));
   click(followDrop, () => select('drop'));
   dropSelect.addEventListener('change', () => {
-    if (!flight || dropSelect.selectedIndex < 0 || dropPanel.hidden) return;
+    if (!acceptingCommands() || !flight || dropSelect.selectedIndex < 0 || dropPanel.hidden) return;
     flight.selectedDrop = dropSelect.selectedIndex;
     select(view?.mode === 'drop' && flight.dropships[flight.selectedDrop] ? 'drop' : 'dropships');
   }, { signal });
   dropRate.addEventListener('change', () => {
-    if (flight && !dropPanel.hidden) dropshipInstruments(flight);
+    if (acceptingCommands() && flight && !dropPanel.hidden) dropshipInstruments(flight);
   }, { signal });
   click(launchDrop, () => {
     if (!flight || state.paused || dropPanel.hidden) return;
@@ -942,26 +982,28 @@ export function createFlightController(options: Options) {
     instruments(flight);
   });
   click(brakes, () => {
-    if (!flight) return;
+    if (!flight || automated(flight)) return;
     flight.setBrakes(!flight.brakesSelected);
     acceleration.value = '0';
     instruments(flight);
   });
+  click(quickBurn, () => { if (flight && !flight.demand && !automated(flight)) burn(.38); });
   click(cut, () => {
     if (flight && !flight.propellant) refillTanks();
-    else burn(flight?.route || flight?.demand || flight?.pilot?.active ? 0 : .38);
+    else burn(0);
   });
   click(pause, () => options.setPaused(!state.paused));
   for (const b of presets) click(b, () => burn(Number(b.dataset.burn)));
   panel.querySelectorAll<HTMLButtonElement>('[data-steer]').forEach(b => {
     b.addEventListener('click', e => aim(b.dataset.steer!, e.shiftKey), { signal });
   });
-  cruise.addEventListener('change', () => burn(Number(cruise.value)), {signal});
-  acceleration.addEventListener('input', () => burn(Number(acceleration.value)), {signal});
-  rate.addEventListener('change', () => { if (flight) time.setFlightRate(Number(rate.value)); }, {signal});
-  bayRate.addEventListener('change', () => { if (flight) bayInstruments(flight); }, {signal});
+  cruise.addEventListener('change', () => { if (!cruise.hidden) burn(Number(cruise.value)); }, {signal});
+  acceleration.addEventListener('input', () => { if (!acceleration.disabled) burn(Number(acceleration.value)); }, {signal});
+  rate.addEventListener('change', () => { if (flight && acceptingCommands()) time.setFlightRate(Number(rate.value)); }, {signal});
+  bayRate.addEventListener('change', () => { if (flight && acceptingCommands()) bayInstruments(flight); }, {signal});
   heading.addEventListener('change', () => {
-    flight?.steer(heading.value as Heading);
+    if (!flight || automated(flight) || !acceptingCommands()) return;
+    flight.steer(heading.value as Heading);
     if (flight) instruments(flight);
     element('flight-steer').hidden = heading.value !== 'manual';
   }, {signal});
@@ -971,6 +1013,7 @@ export function createFlightController(options: Options) {
         document.activeElement !== canvas || strip.hidden) return;
     const key = e.key.toLowerCase();
     if (key === 'x') burn(0);
+    else if (key === ' ' && piloting()) { if (!e.repeat) options.setPaused(!state.paused); }
     else if (Object.hasOwn(steering, key)) aim(key, e.shiftKey);
     else return;
     e.preventDefault();

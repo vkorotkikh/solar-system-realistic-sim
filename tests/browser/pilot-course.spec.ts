@@ -122,6 +122,7 @@ test('shoulder braking keeps the collision warning in view when Mars is aft', as
   await expect(advisory).toContainText(/Mars.*impact/i);
   await expect.poll(() => advisory.evaluate(node =>
     Math.max(node.scrollWidth - node.clientWidth, node.scrollHeight - node.clientHeight))).toBeLessThanOrEqual(1);
+  await page.locator('#panel-toggle').click();
   await flight('pilot-exit').click();
   await expect(advisory).toBeHidden();
   await expect(scope).toBeHidden();

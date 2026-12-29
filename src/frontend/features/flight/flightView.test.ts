@@ -173,6 +173,58 @@ it.each([arsia, pavonis, ascraeus, scirocco, kite])('locks the pilot eye to the 
   view.dispose();
 });
 
+it('looks around a rolled hull from the same eye without changing flight or helm', async () => {
+  vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue({ scene: new Group() } as GLTF);
+  const mars = new Group();
+  mars.position.set(1.42, -.52, .03);
+  const flight = new MarsFlight(J2000_JD, () => [
+    { name: 'Mars', centre: new Vector3(), mu: 4.28284e13, radius: 3389500 },
+  ]);
+  const attitude = flight.attitude.orientation.setFromEuler(new Euler(.7, -.4, 1.2)).clone();
+  flight.bow.set(0, 0, 1).applyQuaternion(attitude);
+  flight.nudge(.2, -.1);
+  flight.demand = .38;
+  const state = () => ({
+    elapsed: flight.elapsed, demand: flight.demand, heading: flight.heading, aim: flight.aim.toArray(),
+    bow: flight.bow.toArray(), attitude: flight.attitude.orientation.toArray(),
+    position: flight.position.toArray(), velocity: flight.velocity.toArray(),
+  });
+  const before = state();
+  const camera = new PerspectiveCamera(58, 1.42, .08e-9, 20_000);
+  const controls = new OrbitControls(camera);
+  const look = { yaw: 0, pitch: 0 };
+  const view = await loadFlightView(camera, controls, arsia, look);
+  view.update(flight, mars);
+  view.select('pilot', flight);
+  const eye = camera.position.clone();
+  const range = controls.getDistance();
+
+  function checkLook(yaw: number, pitch: number, forward: Vector3, right: Vector3) {
+    look.yaw = yaw;
+    look.pitch = pitch;
+    view.update(flight, mars);
+    expect(camera.position.distanceTo(eye) * AU_M).toBeLessThan(.001);
+    const sight = forward.applyQuaternion(attitude);
+    const screenRight = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+    expect(screenRight.distanceTo(right.applyQuaternion(attitude))).toBeLessThan(1e-10);
+    expect(camera.getWorldDirection(new Vector3()).distanceTo(sight)).toBeLessThan(1e-10);
+    expect(controls.target.clone().sub(eye).normalize().distanceTo(sight)).toBeLessThan(1e-6);
+    expect(controls.getDistance()).toBeCloseTo(range, 14);
+    expect(state()).toEqual(before);
+  }
+  // With +Z forward and +Y dorsal, screen right is hull -X when centered.
+  const s = Math.SQRT1_2;
+  checkLook(Math.PI / 2, Math.PI / 4, new Vector3(-s, s, 0), new Vector3(0, 0, -1));
+  checkLook(-Math.PI / 2, -Math.PI / 4, new Vector3(s, -s, 0), new Vector3(0, 0, 1));
+  checkLook(0, 0, new Vector3(0, 0, 1), new Vector3(-1, 0, 0));
+  checkLook(Math.PI, 0, new Vector3(0, 0, -1), new Vector3(1, 0, 0));
+  view.select('aft', flight);
+  view.update(flight, mars);
+  expect(camera.getWorldDirection(new Vector3()).distanceTo(flight.bow)).toBeLessThan(1e-6);
+  expect(controls.enabled).toBe(true);
+  view.dispose();
+});
+
 it('releases pilot controls on free or disposal without overwriting a new camera focus', async () => {
   vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue({ scene: new Group() } as GLTF);
   const flight = new MarsFlight(J2000_JD, () => [
@@ -205,9 +257,12 @@ it('releases pilot controls on free or disposal without overwriting a new camera
   view.select('aft', flight);
   expect(controls.enabled).toBe(false);
   controls.enabled = true;
+  const aftMinimum = controls.minDistance;
+  view.select('pilot', flight);
   view.select('pilot', flight);
   view.dispose();
   expect(controls.enabled).toBe(true);
+  expect(controls.minDistance).toBe(aftMinimum);
   expect(camera.fov).toBe(58);
   expect(camera.projectionMatrix.equals(projection)).toBe(true);
 });

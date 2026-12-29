@@ -1781,7 +1781,6 @@ flight = ownDisposable(createFlightController({
   mars: bodyNodes.get('mars'), camera, controls, canvas: dom.canvas,
   time: timeController, scale: dom.toggleRealisticScale, signal: startup.signal,
   setPaused, focusMars: () => selectBody('mars', true), focusSun: () => selectBody('sun', true),
-  earthActive: () => !!earthView?.active,
   openView: view => workspace?.select(view),
   setMobilePanel: open => { if (window.innerWidth <= 1100) panelController.setOpen(open); },
   onFlightChange: showShips,

@@ -167,8 +167,8 @@ test('each view keeps its own camera from Solar System through Starship and Eart
     return before === await altitude.textContent();
   }).toBe(true);
   const height = await altitude.textContent();
-  // Earth has always taken its hands off the controls.
-  await expect(flight('live-g')).toHaveText('0.00 g');
+  // Earth owns the camera while the established burn continues.
+  await expect(flight('live-g')).toHaveText('0.38 g');
   await tab('starship').click();
   await expectView('starship', true);
   await expect(focus).toHaveText('Aft view · Hyperion');
@@ -413,6 +413,7 @@ test('Pilot to Solar and back through history, retaining burn and isolating cont
   await pilotHidden();
   const heading = await flight('heading').inputValue();
   await flight('pilot').evaluate(el => (el as HTMLElement).click());
+  await page.locator('[data-burn="5"]').evaluate(el => (el as HTMLElement).click());
   await canvas.press('x');
   await canvas.press('q');
   await advances();
@@ -435,7 +436,7 @@ test('Pilot to Solar and back through history, retaining burn and isolating cont
   await expect(range).toHaveText(/^Earth clearance/);
   await tab('starship').click();
   await pilotActive();
-  await expect(flight('live-g')).toHaveText('0.00 g');
+  await expect(flight('live-g')).toHaveText('0.38 g');
   await flight('pilot-exit').click();
   await pilotHidden();
   await expect(flight('chase')).toHaveAttribute('aria-pressed', 'true');

@@ -1,5 +1,6 @@
 import type { PerspectiveCamera, Vector3 } from 'three';
 import type { MarsFlight } from './marsFlight';
+import { createPilotHolo } from './pilotHolo';
 import { pilotReference } from './pilotAssist';
 import { createCourseScope } from './courseScope';
 import type { CourseForecast } from './courseTypes';
@@ -57,7 +58,9 @@ function tape(group: Element, side: number) {
   };
 }
 
-export function createPilotHud(canvas: HTMLCanvasElement, strip: HTMLElement, camera: PerspectiveCamera) {
+export function createPilotHud(
+  canvas: HTMLCanvasElement, camera: PerspectiveCamera, look: { readonly yaw: number; readonly pitch: number },
+) {
   const shell = canvas.parentElement!;
   const toolbar = shell.querySelector<HTMLElement>('.viewport-toolbar')!;
   canvas.insertAdjacentHTML('afterend', markup);
@@ -78,6 +81,9 @@ export function createPilotHud(canvas: HTMLCanvasElement, strip: HTMLElement, ca
   const projected = document.querySelector<HTMLInputElement>('#flight-course')!;
   const flightRate = document.querySelector<HTMLSelectElement>('#flight-rate')!;
   const scope = createCourseScope(scopeHost);
+  const shortcuts = instruments.querySelector<HTMLElement>('#pilot-shortcuts')!;
+  const hull = instruments.querySelector<HTMLElement>('#pilot-holo')!;
+  const holo = createPilotHolo(hull);
   let description: string | null = null;
 
   function hide() {
@@ -131,9 +137,9 @@ export function createPilotHud(canvas: HTMLCanvasElement, strip: HTMLElement, ca
     // the backing buffer or the center of the whole viewport.
     const { offsetLeft: x, offsetTop: y, clientWidth: w, clientHeight: h } = canvas;
     const top = Math.max(0, toolbar.offsetTop + toolbar.offsetHeight - y);
-    const bottom = Math.min(h, strip.offsetTop - y);
+    const bottom = h - Math.max(60, shortcuts.offsetHeight + 24);
     const cx = w / 2, cy = h / 2;
-    if (!w || !h || cy <= top || cy >= bottom) {
+    if (!w || !h || cy <= top || cy >= h) {
       hide();
       return;
     }
@@ -156,27 +162,34 @@ export function createPilotHud(canvas: HTMLCanvasElement, strip: HTMLElement, ca
       speed = relative.length();
       radial = (relative.dot(offset.normalize()) / 1000).toFixed(3) + ' km/s';
     }
-    const sideScope = w >= 735 && cy - top >= 190;
-    const compactScope = !sideScope && cy - top >= 153 && w >= 300;
-    const mini = compactScope && cy - top < 185;
-    const compass = !note && !compactScope && w >= 330 && cy - top >= 175 && room >= 105;
+    const reference = pilotReference(f, report);
+    const sideScope = w >= 680 && cy - top >= 164;
+    const compactScope = !sideScope && cy - top >= 130 && w >= 286;
+    const compass = !note && w >= 880 && cy - top >= 175;
     const showScope = !f.impact && (sideScope || compactScope);
     instruments.hidden = !!f.impact;
     attr(instruments, 'style', style);
+    const holoWidth = Math.round(Math.min(232, w * .34, Math.max(86, (cy - top - 46) * 1.36)));
+    const holoHeight = Math.round(holoWidth * 126 / 184);
     scopeHost.hidden = !showScope;
     if (showScope) {
-      const width = sideScope ? Math.min(248, Math.floor((w - 342) / 2), Math.floor((cy - top - 70) * 248 / 152)) : mini ? 160 : 195;
-      const inset = sideScope ? Math.max(16, w * .026) : cx - width / 2;
-      attr(scopeHost, 'style', 'width:' + width + 'px;left:' + inset + 'px;top:' + (top + 12) + 'px');
+      const width = Math.min(248, Math.floor((w - holoWidth) / 2 - (sideScope ? 42 : 12)), Math.floor((cy - top - 40) * 1.6));
+      scopeHost.style.width = width + 'px';
+      scopeHost.style.left = (sideScope ? Math.max(16, w * .026) : 6) + 'px';
+      scopeHost.style.top = (top + 10) + 'px';
       scope.render(f, report);
     }
+    hull.style.width = holoWidth + 'px';
+    hull.style.top = (top + 8) + 'px';
+    if (!f.impact) holo.render(f, camera, reference);
     advisory.hidden = !note;
+    const sideWarning = w >= 910 || (w >= 560 && h < 458);
     if (note && report) {
-      // In portrait the warning replaces the duplicate radial readout below
-      // the bow. Keep the scope, projected escape and flight strip visible.
-      const y = compactScope ? bottom - 83 : top + 8;
-      const offset = sideScope && w < 1010 ? Math.min(86, (1010 - w) / 3) : 0;
-      attr(advisory, 'style', 'top:' + y + 'px;left:' + (cx + offset) + 'px');
+      advisory.style.top = (sideWarning ? top + 16 : bottom - 85) + 'px';
+      advisory.style.left = sideWarning ? 'auto' : '50%';
+      advisory.style.right = sideWarning ? '2.6%' : 'auto';
+      advisory.style.maxWidth = sideWarning ? Math.floor((w - holoWidth) / 2 - w * .04) + 'px' : '94%';
+      advisory.style.transform = sideWarning ? 'none' : 'translateX(-50%)';
       attr(advisory, 'data-risk', report.hazard?.kind ?? 'proximity');
       action.toggleAttribute('data-alternative', !!report.alternative);
       write(risk, note.title);
@@ -185,15 +198,28 @@ export function createPilotHud(canvas: HTMLCanvasElement, strip: HTMLElement, ca
     }
     const highWarp = !paused && Number(flightRate.value) >= 600;
     write(announcement, note?.announcement ?? (!report ? 'Course unavailable' : highWarp ? 'High warp. Alerts may be late.' : ''));
-    const cramped = !!note && cy - top < 148;
-    const statusY = cramped ? bottom - 12 : top + (mini ? 123 : compactScope ? 153 : note ? 102 : compass ? (full ? 139 : 110) : 19);
+    const cramped = cy - top < 142 && !showScope;
+    const statusY = cramped ? top + 22 : Math.min(cy - 34, top + holoHeight + 24);
+    if (cramped) attr(part('pilot-status'), 'text-anchor', 'start');
+    else attr(part('pilot-status'), 'text-anchor', 'middle');
+    const looking = Math.abs(look.yaw) + Math.abs(look.pitch) > 1e-6;
+    hud.toggleAttribute('data-free-look', looking);
+    place(part('pilot-gaze'), cx, cy);
+    show(part('pilot-gaze'), looking);
+    const lookLabel = part('pilot-look-label');
+    if (looking) {
+      const degrees = (r: number) => Math.round(Math.abs(r * 180 / Math.PI)) + '°';
+      write(lookLabel, 'LOOK  ' + (look.yaw < 0 ? 'L ' : 'R ') + degrees(look.yaw)
+        + '  ·  ' + (look.pitch < 0 ? 'DN ' : 'UP ') + degrees(look.pitch) + (w >= 510 ? '  /  F CENTER' : ''));
+      place(lookLabel, cx, cy + (cramped ? 26 : 44), small ? .86 : 1);
+    }
+    show(lookLabel, looking);
     const scale = Math.min(1, Math.max(.44, h / 475), w / 580);
     const left = Math.max(95, w * .125);
     const pad = full ? left + 94 : 25;
     const bounds = { width: w, height: h, left: pad, right: w - pad,
-      top: cramped ? cy - 15 : Math.min(statusY + 25, cy - 20), bottom: bottom - (room >= 132 ? 92 : 22) };
+      top: cramped ? cy - 15 : Math.min(statusY + 25, cy - 20), bottom: Math.max(cy + 14, bottom - (room >= 132 ? 92 : 22)) };
 
-    const reference = pilotReference(f, report);
     const course = part('pilot-course');
     const draw = !!report && projected.checked;
     show(course, draw);
@@ -211,7 +237,7 @@ export function createPilotHud(canvas: HTMLCanvasElement, strip: HTMLElement, ca
       attr(part('pilot-bypass-gates'), 'd', alt?.gates ?? '');
     }
 
-    show(part('pilot-path-state'), draw && room >= 162 && !(compactScope && note) && w >= 320);
+    show(part('pilot-path-state'), draw && room >= 162 && !(note && !sideWarning) && w >= 320);
     place(part('pilot-path-state'), cx, bottom - 98, w < 500 ? .9 : 1);
     const rim = Math.min(1, w / 760, h / 490);
     show(part('visor-rim'), room > 90);
@@ -221,10 +247,10 @@ export function createPilotHud(canvas: HTMLCanvasElement, strip: HTMLElement, ca
     attr(part('visor-br'), 'transform', `translate(${w / rim} ${h / rim}) scale(-1 -1)`);
     show(part('pilot-tapes'), full);
     if (compass) {
-      place(part('pilot-longitude'), cx, top + (full ? 65 : 47), full ? 1 : .82);
+      place(part('pilot-longitude'), w - Math.min(202, w * .19), top + 65, w > 1030 ? 1 : .82);
       bearing(f.bow);
     } else show(part('pilot-longitude'), false);
-    show(part('pilot-info'), room >= 132 && w >= 300 && !(compactScope && note) && !cramped);
+    show(part('pilot-info'), room >= 132 && w >= 300 && !(note && !sideWarning) && !cramped);
     if (full) {
       place(part('pilot-left'), left, cy);
       place(part('pilot-right'), w - left, cy);
@@ -239,7 +265,8 @@ export function createPilotHud(canvas: HTMLCanvasElement, strip: HTMLElement, ca
       write(part('pilot-alt-unit'), unit === 1 ? 'km' : unit === 1e3 ? 'Mm' : 'Gm');
     }
     const baseline = bottom - 49;
-    const mode = f.pilot?.active ? f.pilot.phase.toUpperCase()
+    const mode = f.route ? (f.elapsed < f.route.start ? 'AVOID  /  BURN IN ' + Math.ceil(f.route.start - f.elapsed) + ' S'
+      : 'AVOID  /  CUTOFF IN ' + Math.ceil(f.route.end - f.elapsed) + ' S') : f.pilot?.active ? f.pilot.phase.toUpperCase()
       : f.brakesSelected ? 'SHOULDER BRAKES'
       : f.heading === 'retrograde' && f.turnRemaining > .03 ? 'TURNING RETROGRADE' : f.heading.toUpperCase();
     place(part('pilot-legend'), cx, baseline);
@@ -264,7 +291,7 @@ export function createPilotHud(canvas: HTMLCanvasElement, strip: HTMLElement, ca
       const group = part(id);
       const point = direction && projectPilotCue(direction, camera, bounds);
       if (point?.kind === 'aft') aft.push(label);
-      if (!point || point.kind === 'aft' || (id === 'pilot-aim' && point.degrees < .1)) return show(group, false);
+      if (!point || point.kind === 'aft') return show(group, false);
       const edge = point.kind === 'edge';
       const arrow = group.querySelector('use')!;
       const caption = group.querySelector('text')!;
@@ -279,9 +306,9 @@ export function createPilotHud(canvas: HTMLCanvasElement, strip: HTMLElement, ca
       attr(arrow, 'transform', `rotate(${point.angle * 180 / Math.PI}) scale(${scale})`);
       const side = point.x > cx ? -1 : 1;
       const rear = Math.round(point.degrees) > 90;
-      const title = label + (rear ? ' AFT' : '') + (small && !edge ? '' : '  ' + Math.round(point.degrees) + '°');
+      const title = label + (rear ? (looking ? ' BEHIND' : ' AFT') : '') + (small && !edge ? '' : '  ' + Math.round(point.degrees) + '°');
       write(caption, edge || id === 'pilot-body' ? title : id === 'pilot-goal' ? 'GOAL' : '');
-      // Keep labels off the wings even when a body is almost dead ahead.
+      // Reserve the gaze and flight sight while arranging nearby labels.
       const nearBow = Math.abs(point.x - cx) < 54 * scale + title.length * 9 + 28
         && Math.abs(point.y - cy) < 29 * scale + 10;
       if (nearBow) {
@@ -300,12 +327,12 @@ export function createPilotHud(canvas: HTMLCanvasElement, strip: HTMLElement, ca
       }
       placed.push(point);
     }
-    place(part('pilot-bow'), cx, cy, scale);
-    show(part('pilot-bow'), !f.impact);
+    cue('pilot-bow', 'BOW', f.impact ? null : f.bow);
     cue('pilot-body', name.toUpperCase(), directions.body);
     cue('pilot-velocity', 'VEL', directions.velocity);
     const goal = f.pilot?.active && f.pilot.goal;
-    cue('pilot-aim', goal ? 'BURN' : 'AIM', directions.aim);
+    const steering = directions.aim && directions.aim.angleTo(f.bow) >= Math.PI / 1800;
+    cue('pilot-aim', goal || f.route ? 'BURN' : 'AIM', steering ? directions.aim : null);
     cue('pilot-goal', 'GOAL', goal && goal.lengthSq() ? goal : null);
     cue('pilot-divert', 'AVOID', draw ? report.alternative?.direction ?? null : null);
     const roll = f.rollRemaining * 180 / Math.PI;
@@ -314,9 +341,9 @@ export function createPilotHud(canvas: HTMLCanvasElement, strip: HTMLElement, ca
       ? 'ROLL ' + (roll > 0 ? 'R ' : 'L ') + Math.abs(roll).toFixed(1) + '°' : '');
     const warning = !f.propellant ? 'TANKS EMPTY' : f.driveLocked ? 'DRIVE LOCKED' : limit.toUpperCase();
     const speedNote = highWarp ? 'HIGH WARP · ALERTS MAY BE LATE' : '';
-    const status = [paused ? 'PAUSED' : '', warning, aft.length ? aft.join(' + ') + ' AFT' : '',
+    const status = [paused ? 'PAUSED' : '', warning, aft.length ? aft.join(' + ') + (looking ? ' BEHIND VIEW' : ' AFT') : '',
       !report ? 'COURSE UNAVAILABLE' : !note ? speedNote : ''].filter(Boolean);
-    place(part('pilot-status'), cx, statusY);
+    place(part('pilot-status'), cramped ? 16 : cx, statusY);
     const statusText = f.impact ? 'IMPACT · ' + f.impact.toUpperCase() : status.join('  ·  ');
     write(part('pilot-status'), statusText);
     if (statusText.length * 10 > w - 28) {
@@ -334,6 +361,6 @@ export function createPilotHud(canvas: HTMLCanvasElement, strip: HTMLElement, ca
       radial = rangeRate;
     },
     engine(g: number, delivered: string, restriction: string) { axial = g; drive = delivered; limit = restriction; },
-    dispose() { setActive(false); scope.dispose(); hud.remove(); },
+    dispose() { setActive(false); scope.dispose(); holo.dispose(); hud.remove(); },
   };
 }

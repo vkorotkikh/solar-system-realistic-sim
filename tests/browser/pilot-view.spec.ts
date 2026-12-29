@@ -123,7 +123,7 @@ test('Hyperion holds the sight still for queued steering, then banks with the hu
 test.describe('phone', () => {
   test.use({ hasTouch: true, viewport: { width: 360, height: 740 } });
 
-  test('enter Pilot on Kite, take control immediately, rotate and exit from the strip', async ({ page }) => {
+  test('Kite keeps automatic guidance until takeover, rotates and exits through Flight', async ({ page }) => {
     const { flight, errors, hud, canvas } = await launch(page, 'kite');
     const panel = page.locator('#panel-toggle');
     await expect(hud).toBeHidden();
@@ -135,12 +135,15 @@ test.describe('phone', () => {
     await expect(canvas).toBeFocused();
     await expect(flight('nav-phase')).toContainText('Auto turn');
     await page.keyboard.press('d');
+    await expect(flight('nav-phase')).toContainText('Auto turn');
+    await canvas.press('x');
     await expect(flight('nav-phase')).toContainText('Manual');
+    await canvas.press('d');
     await expect(flight('turn')).toHaveText('1.0°');
     await expectCue(page, 'bow');
-    await expect(flight('pilot-exit')).toBeInViewport({ ratio: .99 });
     await page.setViewportSize({ width: 740, height: 360 });
     await expectCue(page, 'bow');
+    await panel.tap();
     await flight('pilot-exit').tap();
     await expect(hud).toBeHidden();
     await expect(flight('chase')).toHaveAttribute('aria-pressed', 'true');

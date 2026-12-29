@@ -29,7 +29,25 @@ export function createPilotAssist() {
   const match = document.querySelector<HTMLButtonElement>('#flight-match')!;
   const route = document.querySelector<HTMLButtonElement>('#flight-route')!;
 
+  // Move the actual controls. The drawer and the visor must never have
+  // competing destinations, takeover buttons or stale copies of a route.
+  const bar = document.getElementById('pilot-shortcuts')!;
+  const cancel = document.getElementById('pilot-cancel')!;
+  const destination = document.getElementById('flight-target')!;
+  const buttons = [destination, document.getElementById('flight-autopilot')!,
+    document.getElementById('flight-auto-turn')!, level, match, route,
+    document.getElementById('flight-take-control')!];
+  const homes = buttons.map(node => {
+    const marker = document.createComment(node.id);
+    node.before(marker);
+    return marker;
+  });
   function show(active: boolean) {
+    if (active && destination.parentNode !== bar) bar.append(...buttons);
+    if (!active && destination.parentNode === bar) {
+      buttons.forEach((node, i) => homes[i].after(node));
+      destination.hidden = false;
+    }
     row.hidden = matchField.hidden = !active;
   }
   function render(f: MarsFlight, report: CourseForecast | null) {
@@ -39,6 +57,9 @@ export function createPilotAssist() {
     const { radial, across, velocity, level: impulse, circular } = flightMotion(f, reference);
     const local = f.localBody;
     const steering = f.pilot?.active;
+    cancel.hidden = !f.route;
+    destination.hidden = !!f.route;
+    bar.toggleAttribute('data-guided', !!steering || !!f.route);
     const guided = !!steering || !!f.route;
     const blocked = f.driveLocked || !f.propellant;
     level.hidden = guided || !local;
@@ -48,7 +69,7 @@ export function createPilotAssist() {
     route.hidden = !report?.alternative?.burn || guided || blocked;
     if (local && !level.hidden) {
       text(level, 'Level off · ' + local.name);
-      level.title = 'Turn and burn automatically to approach a circular orbit around ' + local.name;
+      level.title = 'Slow descent and circularize near your current altitude above ' + local.name;
     }
     route.title = 'Coast, turn and execute the suggested timed burn';
     const goalSpeed = desired.value === '' ? velocity.length() : desired.valueAsNumber * 1000;
@@ -61,7 +82,7 @@ export function createPilotAssist() {
     if (f.route) {
       const { start, end, gravityG } = f.route;
       hint = f.elapsed < start ? 'Turn ' + angle(f.turnRemaining) + ' · ' + gravityG + 'g in ' + Math.ceil(start - f.elapsed) + 's'
-        : gravityG + 'g burn · cutoff in ' + Math.ceil(end - f.elapsed) + 's';
+        : f.gravity.toFixed(2) + 'g delivered · cutoff in ' + Math.ceil(end - f.elapsed) + 's';
     } else if (steering && f.pilot?.goal) {
       const goal = f.pilot.goal;
       const v = f.velocity.clone().sub(f.pilot.target.velocity);

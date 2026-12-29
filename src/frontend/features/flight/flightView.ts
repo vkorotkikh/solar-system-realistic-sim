@@ -13,6 +13,7 @@ import { arsia, DROPSHIP_RADIUS_M, type FlightVehicle } from './vehicles';
 import { KITE } from './bayDynamics';
 import { createCourseMap } from './courseMap';
 import type { CourseForecast } from './courseTypes';
+import { pilotLookPose } from './pilotLookPose';
 import { createDriveGlare, createPlumeMaterial } from './driveGlare';
 import { dropshipShot, rigDropships } from './dropshipView';
 import { rigBrakes } from './brakingRig';
@@ -71,7 +72,10 @@ function orbitDisplay(root: Group, name: string, color: number, size: number) {
   };
 }
 
-export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitControls, vehicle: FlightVehicle = arsia) {
+export async function loadFlightView(
+  camera: PerspectiveCamera, controls: OrbitControls, vehicle: FlightVehicle = arsia,
+  look: Readonly<{ yaw: number; pitch: number }> = { yaw: 0, pitch: 0 },
+) {
   const heavy = vehicle.id === 'arsia';
   const { scene: model } = await new GLTFLoader().loadAsync(hulls[vehicle.id]);
   // Hyperion embeds its maps and Kite uses vertex colors. The other GLBs
@@ -170,8 +174,6 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
   const rim = new PointLight(0xffdbb0, 1.35, 120 / AU_M, 0);
   if (vehicle.hasHangar || carrier) root.add(fill, rim);
   const bodyFromGLTF = new Quaternion().setFromAxisAngle(new Vector3(1,0,0), Math.PI / 2);
-  // The camera looks down -Z. A half turn around Y points it along the bow with dorsal up.
-  const bodyFromCamera = new Quaternion(0, 1, 0, 0);
   // Keep the host's range-based near plane at its 12 m flight minimum.
   const pilotRangeAu = 1e-9;
   const up = new Vector3(0,0,1);
@@ -183,7 +185,7 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
   const previous = new Vector3();
   const swing = new Quaternion();
   let view: View = 'free';
-  let beforePilot: { enabled: boolean; fov: number } | undefined;
+  let beforePilot: { enabled: boolean; fov: number; minDistance: number } | undefined;
   let mapMinimum = 0;
   let mappedPilot: MarsFlight['pilot'] = null;
   let mappedComplete = false;
@@ -242,16 +244,20 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
 
   function pilotShot(flight: MarsFlight) {
     const q = flight.attitude.orientation;
+    // Turn the gaze in place at the bow, even when looking straight aft.
     direction.set(0, 0, 1).applyQuaternion(q);
     camera.position.copy(shipCentre).addScaledVector(direction, halfLength / AU_M);
-    camera.quaternion.copy(q).multiply(bodyFromCamera);
+    pilotLookPose(camera.quaternion, q, look.yaw, look.pitch);
     camera.updateMatrixWorld();
+    direction.set(0, 0, -1).applyQuaternion(camera.quaternion);
     controls.target.copy(camera.position).addScaledVector(direction, pilotRangeAu);
   }
 
   function releasePilot() {
     if (!beforePilot) return;
     controls.enabled = beforePilot.enabled;
+    // A new body focus can install its own zoom limit before releasing Pilot.
+    if (controls.minDistance === pilotRangeAu) controls.minDistance = beforePilot.minDistance;
     camera.fov = beforePilot.fov;
     camera.updateProjectionMatrix();
     beforePilot = undefined;
@@ -419,7 +425,7 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
     // A few pixels of residual map pan can move a chase camera by kilometres.
     if (controls.enableDamping) flushOrbitDamping(camera, controls);
     if (next === 'pilot') {
-      beforePilot ??= { enabled: controls.enabled, fov: camera.fov };
+      beforePilot ??= { enabled: controls.enabled, fov: camera.fov, minDistance: controls.minDistance };
       controls.enabled = false;
       controls.minDistance = pilotRangeAu;
       camera.fov = 78;

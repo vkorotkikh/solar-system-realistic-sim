@@ -4,6 +4,7 @@ import { boardingDeck, carrierDecks, commandDeck, walkStations } from './carrier
 import { cabinLoads } from './carrierMarkings';
 import { carrierScene, type CarrierView } from './carrierScene';
 import { watchNames } from './carrierManifold';
+import { thrustControl } from './thrustControl';
 import panel from './carrier.html?raw';
 import './board.css';
 import './carrier.css';
@@ -26,6 +27,7 @@ export function openCarrierInterior(
     if (el.textContent !== text) el.textContent = text;
   };
   const canvas = byId<HTMLCanvasElement>('canvas');
+  const updateThrust = thrustControl(dlg, flight, options.burn);
   const rate = byId<HTMLSelectElement>('rate');
   const selector = byId<HTMLSelectElement>('deck');
   const suitPanel = byId('suit');
@@ -193,7 +195,6 @@ export function openCarrierInterior(
     const { attitude, thermal, propellant, vehicle, impact, dropships, driveLocked } = flight;
     const paused = options.isPaused();
     const g = scene.gravity().multiplyScalar(1 / vehicle.standardGravity);
-    const locked = !!impact || driveLocked || propellant <= 0;
     set('g',g.length().toFixed(4) + ' g');
     set('lateral',Math.hypot(g.x,g.y).toFixed(4) + ' g');
     set('temperature',thermal.temperature.toFixed(1) + ' K');
@@ -211,8 +212,7 @@ export function openCarrierInterior(
     const t = Math.floor(flight.elapsed + 1e-8);
     set('time',[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(pad).join(':'));
     set('pause',paused ? 'Resume' : 'Pause');
-    set('thrust',locked ? 'Drive locked' : flight.demand ? 'Cut thrust' : flight.pilot?.active ? 'Disengage' : 'Burn 0.38 g');
-    button('thrust').disabled = locked;
+    updateThrust();
     set('interlock',impact ? 'Impact with ' + impact + '. Return to flight to reset.'
       : !propellant ? 'CO₂ propellant depleted.'
       : driveLocked ? 'Drive locked until the dropship clears the carrier.'
@@ -229,10 +229,6 @@ export function openCarrierInterior(
   dlg.onkeydown = e => e.stopPropagation();
   button('pause').onclick = () => {
     options.pause(!options.isPaused());
-    canvas.focus({preventScroll:true});
-  };
-  button('thrust').onclick = () => {
-    options.burn(flight.demand || flight.pilot?.active ? 0 : .38);
     canvas.focus({preventScroll:true});
   };
   for (const [id,code] of [['equip','KeyE'],['boots','KeyB'],['camera','KeyV']]) {

@@ -128,6 +128,15 @@
             <svg class="disclosure-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg>
           </summary>
           <div class="section-content" id="flight-controls">
+            <details id="pilot-dock" open hidden>
+              <summary>Flight <span>Shift + drag to move HUD</span></summary>
+              <div id="pilot-tools">
+                <button type="button" class="button" id="pilot-center" title="Look forward (F)">Center view</button>
+                <button type="button" class="button" id="pilot-arrange" aria-pressed="false">Move HUD</button>
+                <button type="button" class="button" id="pilot-reset">Reset HUD</button>
+              </div>
+              <p id="pilot-instructions" class="control-help">Drag to look around. F centers the view. Space pauses or resumes.</p>
+            </details>
             <div class="flight-title">
               <strong id="flight-name">Martian fleet</strong><span class="type-badge">Fiction</span>
               <p id="flight-class" hidden></p>
@@ -200,12 +209,19 @@
                 </label>
                 <details class="control-help">
                   <summary>How to read the visor</summary>
-                  <p id="pilot-keys">Wings mark the bow. The ring shows motion, the diamond shows your command and the brackets point to the reference body. W/S pitch and A/D turn by 1° per tap. Hold Shift for 5°. Q/E roll by 5°. X cuts thrust. Steering takes manual control. Tab leaves the view.</p>
-                  <p>The camera follows the bow through a flip. The white arrow on the course display turns with you. A body can move aft while its range is still closing. Hyperion’s shoulder brakes hold the bow steady.</p>
+                  <p id="pilot-keys">Wings mark the bow. The ring shows motion, the diamond shows your command and the brackets point to the reference body. W/S pitch and A/D turn by 1° per tap. Hold Shift for 5°. Q/E roll by 5°. X cuts thrust. Use Take control or X before manual steering during guidance. Tab leaves the view.</p>
+                  <p>Drag or use arrow keys to look around. The small dot is your gaze. Double-click or press F to center on the bow. Shift-drag an instrument to move it. In Move HUD mode, drag or use arrow keys, then select Done. Reset HUD restores the default positions. The camera follows the hull through a flip. The white arrow on the course display turns with you. A body can move aft while its range is still closing. Hyperion’s shoulder brakes hold the bow steady.</p>
                   <p>The blue ring marks actual motion. The magenta hexagon marks a locked velocity goal. The cyan line predicts motion under your current steering and throttle. Red marks a conflict. Dashed green shows an alternative. A projected path may be off screen or end-on. Select the 3D chart to see the whole turn. The ten-minute forecast omits later pilot decisions, moons, rings and weather. A separate coast warning checks for a future surface crossing.</p>
-                  <p>Level off turns and burns for a local orbit. It slows your descent while keeping lateral speed. Match course locks the diamond’s direction and targets that velocity. The bow turns to cancel drift, burns and returns to prograde. Gravity keeps bending your path after cutoff. Check for impact before engaging.</p>
-                  <p>Fly route accepts the displayed escape, coasts through the turn, then times one burn. Use Cancel route, steer or press X to cancel. Pause to inspect a route before accepting it.</p>
+                  <p>Level off slows your descent and aims for a circular orbit near your present altitude. It uses the nearby planet. Autopilot flies to the selected planet and targets the arrival orbit shown in Flight. Auto turn brakes relative to the selected planet. Match course locks the diamond’s direction and targets that velocity. The bow turns to cancel drift, burns and returns to prograde. Gravity keeps bending your path after cutoff. Check for impact before engaging.</p>
+                  <p>Fly route accepts the displayed escape, coasts through the turn, then times one burn. Select Cancel route or press X to cancel. Pause to inspect a route before accepting it.</p>
                 </details>
+              </div>
+              <div class="flight-field" id="flight-arrival" hidden>
+                <label for="flight-orbit-choice">Arrival orbit</label>
+                <select id="flight-orbit-choice" title="Choose the destination altitude for Autopilot">
+                  <option value="low">Low orbit</option>
+                  <option value="standard">High orbit</option>
+                </select>
               </div>
               <div class="flight-field" id="flight-match-field" hidden>
                 <label for="flight-match-speed">Match speed · km/s</label>
@@ -247,11 +263,11 @@
                   <button class="button" type="button" id="flight-max-burn" data-burn="15">15 g</button>
                 </div>
                 <div class="flight-delivery">
-                  <span>Deck gravity</span><small id="flight-limit"></small><strong id="flight-g">0.00 g</strong>
+                  <span>Delivered axial g</span><small id="flight-limit"></small><strong id="flight-g">0.00 g</strong>
                   <div class="flight-gauge" aria-hidden="true"><div id="flight-delivered"></div></div>
                 </div>
               </div>
-              <button class="button" id="flight-brakes" type="button" hidden aria-pressed="false" title="Takes manual control and thrusts opposite the bow. Cut thrust with X.">Shoulder brakes</button>
+              <button class="button" id="flight-brakes" type="button" hidden aria-pressed="false" title="Thrusts opposite the bow in manual flight. Cut thrust with X.">Shoulder brakes</button>
               <div class="flight-field" id="flight-rate-field">
                 <label for="flight-rate">Time scale</label>
                 <select id="flight-rate">
@@ -842,8 +858,13 @@
       </section>
 
       <div id="pilot-instruments" hidden>
+        <div id="pilot-shortcuts" role="group" aria-label="Pilot navigation">
+          <button type="button" id="pilot-cancel" class="button" hidden>Cancel route</button>
+        </div>
+        <button type="button" id="pilot-done" class="button" hidden>Done moving HUD</button>
+        <div id="pilot-holo" aria-label="Ship attitude and drive" role="img"></div>
         <button type="button" id="pilot-scope" aria-label="Inspect course in 3D" title="Inspect course on the orbit map" hidden></button>
-        <div id="pilot-advisory" hidden>
+        <div id="pilot-advisory" role="group" aria-label="Course advisory" hidden>
           <strong id="pilot-risk"></strong>
           <span id="pilot-action"></span>
         </div>
@@ -867,7 +888,8 @@
             <button class="button" type="button" id="flight-bay" aria-controls="flight-bay-controls" title="Watch the bay doors and launch Kite from outside Hyperion">Rear hangar</button>
             <button class="button" type="button" id="flight-kite" hidden>Follow Kite</button>
             <button class="button" type="button" id="flight-pause">Pause</button>
-            <button class="button button--primary" type="button" id="flight-cut">Cut thrust</button>
+            <button class="button button--primary" type="button" id="flight-burn">Burn 0.38 g</button>
+            <button class="button button--primary" type="button" id="flight-cut" hidden>Cut thrust</button>
           </div>
         </div>
         <div id="flight-motion" hidden>

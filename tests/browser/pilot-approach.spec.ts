@@ -16,11 +16,12 @@ test('Level off targets local Mars despite an Earth preview, then Match course a
   await page.route(url => url.origin !== new URL(baseURL!).origin, route => route.abort());
   await page.goto('/?flight=arsia&view=pilot&renderScale=0.5&maxPixelRatio=1', { waitUntil: 'domcontentloaded' });
   const flight = (id: string) => page.locator('#flight-' + id);
-  const level = flight('strip').locator('#flight-level');
+  const level = flight('level');
   await expect(flight('strip')).toBeVisible({ timeout: 80_000 });
   await expect(level).toBeVisible();
   await expect(level).toContainText('Mars');
   await flight('target').selectOption('Earth');
+  await flight('orbit-choice').selectOption('standard');
   await flight('heading').selectOption('inward');
   await expect(flight('turn')).toHaveText(/^0\.\d°$/, { timeout: 45_000 });
   await flight('pause').click();
@@ -46,12 +47,14 @@ test('Level off targets local Mars despite an Earth preview, then Match course a
   await level.click();
   await expect(flight('target')).toHaveValue('Mars');
   await expect(flight('target')).toBeDisabled();
-  await expect(flight('nav-phase')).toContainText('Turning for orbit');
+  await expect(flight('nav-phase')).toContainText('Level off · Turning for orbit');
   await expect(flight('turn')).toHaveText(/^1[78]\d\.\d°$/);
   await expect(flight('live-g')).toHaveText('0.00 g');
 
   await flight('take-control').click();
   await expect(flight('target')).toBeEnabled();
+  await expect(flight('target')).toHaveValue('Earth');
+  await expect(flight('orbit-choice')).toHaveValue('standard');
   await expect(flight('nav-phase')).toContainText('Manual');
   await expect(flight('turn')).toHaveText('0.0°');
   await expect(flight('live-g')).toHaveText('0.00 g');
@@ -103,7 +106,8 @@ test('Mars practice starts paused, shows the escape and flies the timed burn acr
   await el('flight-route').click();
   await el('flight-rate').selectOption('60');
   await el('flight-pause').click();
-  await expect(el('flight-cut')).toHaveText('Burn 0.38 g', { timeout: 35_000 });
+  await expect(el('flight-cut')).toHaveText('Coasting', { timeout: 35_000 });
+  await expect(el('flight-burn')).toBeEnabled();
   await expect(el('flight-binding')).toHaveText('Bound orbit');
   await expect(el('flight-acceleration')).toHaveValue('0');
   await expect(el('pilot-advisory')).toBeHidden();

@@ -115,7 +115,9 @@ test('board Scirocco, walk under thrust and return to the same flight', async ({
     await expect(aboard('time')).not.toHaveText(time);
     await page.keyboard.up('w');
     await expect(aboard('contact')).toContainText('0.00 m/s  ·  Eye 1.49 m');
-    await aboard('thrust').click();
+    await expect(aboard('thrust')).toBeDisabled();
+    await aboard('cut').click();
+    await expect(aboard('cut')).toBeDisabled();
     await expect(aboard('co2-flow')).toHaveText('0.00 kg/s');
     await expect(aboard('contact')).toContainText('Strapped in');
     await aboard('strap').click();
