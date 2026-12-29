@@ -55,34 +55,60 @@ test('walk, change views and fire all three weapons in the offline Goliath range
     const visor = await frame();
     for (const pixels of [chase, visor]) expect(Math.max(...pixels) - Math.min(...pixels)).toBeGreaterThan(30);
     expect(visor.filter((value, i) => Math.abs(value - chase[i]) > 15).length).toBeGreaterThan(100);
-    await view.click();
+    await view.tap();
     await expect(view).toHaveAttribute('aria-pressed', 'false');
   });
 
-  await test.step('Point and fire at different off-centre drones in chase and visor views', async () => {
+  const { width, height } = page.viewportSize()!;
+  await test.step('Aim through the visor and lean from a stationary chase view', async () => {
+    await page.mouse.move(width / 2, height / 2);
+    await page.mouse.down({ button: 'right' });
+    await expect(view).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.down('q');
+    await expect(page.locator('#hud-posture')).toHaveText('Standing · Lean left');
+    await expect(speed).toHaveText('0.0');
+    await page.keyboard.up('q');
+    await page.mouse.up({ button: 'right' });
+    await expect(page.locator('#hud-posture')).toHaveText('Standing');
+    await expect(view).toHaveAttribute('aria-pressed', 'false');
+    await page.locator('#reset').tap();
+  });
+
+  await test.step('Turn to hit both flank drones through the centered chase and visor sights', async () => {
     const reticle = page.locator('#hud-reticle');
-    async function shoot(id: number, health: string) {
+    async function shoot(id: number, health: string, visor: boolean) {
       const target = page.locator(`[data-target="${id}"]`);
-      // At the starting line the near flank drones have a projected radius
-      // of about 3% of the frame height, with an 8px gap under their tags.
-      const centre = () => target.evaluate(tag => {
-        const box = tag.getBoundingClientRect();
-        return { x: Math.round(box.left + box.width / 2), y: Math.round(box.bottom + 8 + .03 * innerHeight) };
-      });
-      const { x, y } = await centre();
-      await page.mouse.move(x, y);
-      await expect.poll(() => reticle.evaluate((el, point) => {
-        const box = el.getBoundingClientRect();
-        return Math.hypot(box.left + box.width / 2 - point.x, box.top + box.height / 2 - point.y);
-      }, { x, y })).toBeLessThan(1);
+      // Translate the moving tag's offset into a mouse turn. A flank
+      // drone's radius is about 3% of the frame, 8px below its tag.
+      const focal = height / (2 * Math.tan((visor ? 62 : 55) * Math.PI / 360));
+      const turn = (pixels: number) => Math.round(Math.atan(pixels / focal) / .003);
+      let x = width / 2, y = height / 2;
+      // Re-read after the turn. The chase camera swings on a boom
+      // and the drones keep moving while the viewport turns.
+      for (let pass = 0; pass < 2; pass++) {
+        const tag = await target.evaluate(el => {
+          const box = el.getBoundingClientRect();
+          return { x: box.left + box.width / 2, y: box.bottom + 8 + .03 * innerHeight };
+        });
+        x += turn(tag.x - width / 2);
+        y += turn(tag.y - height / 2);
+        await page.mouse.move(x, y);
+        await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => done())));
+      }
       await expect(target).toHaveClass(/tracked/);
-      // The drone continues moving during the hover assertions.
-      const shot = await centre();
-      await page.mouse.click(shot.x, shot.y);
+      const offset = await reticle.evaluate(el => {
+        const box = el.getBoundingClientRect();
+        return Math.hypot(box.left + box.width / 2 - innerWidth / 2, box.top + box.height / 2 - innerHeight / 2);
+      });
+      expect(offset).toBeLessThan(1);
+      if (visor) await page.mouse.click(x, y);
+      else await page.keyboard.press('Enter');
       await expect(target).toHaveAttribute('data-health', health);
       await expect(drone).toHaveAttribute('data-health', '100');
     }
-    await shoot(1, '82');
+    await shoot(1, '82', false);
+    await page.mouse.move(width / 2, height / 2);
+    await expect(page.locator('#hud-heading')).toHaveText('000°');
     await page.keyboard.press('v');
     await expect(view).toHaveAttribute('aria-pressed', 'true');
     await page.keyboard.press('2');
@@ -91,7 +117,10 @@ test('walk, change views and fire all three weapons in the offline Goliath range
     await expect(page.locator('#hud-capacity')).toHaveText('50');
     await page.keyboard.press('r');
     await expect(reload).toHaveText('Magazine full');
-    await shoot(2, '58');
+    await shoot(2, '58', true);
+    await expect(page.locator('#look')).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#look')).toHaveAttribute('aria-pressed', 'false');
     await expect(reload).toBeEmpty();
     await expect(ammo).toHaveText('49');
   });
@@ -136,6 +165,7 @@ test('walk, change views and fire all three weapons in the offline Goliath range
     await expect(spares).toHaveText('6 spare mags');
     await canvas.click();
     await expect(ammo).toHaveText('49');
+    await page.keyboard.press('Escape');
     await expect(drone).toHaveAttribute('data-health', '40');
     await page.keyboard.press('3');
     await expect(weapon).toContainText(/missile/i);

@@ -57,7 +57,10 @@ test('wear Goliath on D13, use the jets in free fall and walk out of the rack ai
   await canvas.press('b');
   await expect(contact).toContainText('Floating');
   await expect(aboard('boots')).toHaveAttribute('aria-pressed', 'false');
+  await expect(equip).toHaveAttribute('aria-keyshortcuts','F');
   await canvas.press('e');
+  await expect(equip).toHaveText('Equip Goliath');
+  await canvas.press('f');
   // The first equip builds and lights the full field rig.
   await expect(equip).toHaveText('Doff Goliath', { timeout: 25_000 });
   await expect(fuel).toBeVisible();
@@ -76,6 +79,10 @@ test('wear Goliath on D13, use the jets in free fall and walk out of the rack ai
     await expect(aboard('glass')).toBeVisible();
     await expect(aboard('glass').locator('#hud-heading')).toHaveText(/^[0-9]{3}°$/);
     const visor = await view(canvas);
+    await canvas.press('x');
+    await expect(contact).toContainText('On deck · 0.00 m/s · Eye 1.40 m');
+    await canvas.press('x');
+    await expect(contact).toContainText('Eye 2.08 m');
     for (const pixels of [chase, visor]) expect(Math.max(...pixels) - Math.min(...pixels)).toBeGreaterThan(50);
     expect(visor.filter((value, i) => Math.abs(value - chase[i]) > 15).length).toBeGreaterThan(100);
     await canvas.press('v');
@@ -130,18 +137,19 @@ test('wear Goliath on D13, use the jets in free fall and walk out of the rack ai
     await page.keyboard.up('w');
     // Look back down the aisle. With the table behind the suit the
     // camera should move inside the visor until the boom clears it.
-    const left = { x: 100, y: 260 }, right = { x: 728, y: 260 };
-    await canvas.dragTo(canvas, { sourcePosition: left, targetPosition: right });
+    // A mouse move without a button changes bearing. Supply a half turn
+    // independently of the available viewport width.
+    await canvas.dispatchEvent('pointermove',{ pointerType:'mouse',movementX:1047 });
     await expect(aboard('suit-status')).toContainText('Visor (auto)');
-    await canvas.dragTo(canvas, { sourcePosition: right, targetPosition: left });
+    await canvas.dispatchEvent('pointermove',{ pointerType:'mouse',movementX:-1047 });
     await expect(aboard('suit-status')).toContainText('Third person');
     await expect(equip).toHaveText('Doff Goliath');
     await expect(fuel).toHaveText(remaining);
-    await canvas.press('e');
+    await canvas.press('f');
     await expect(contact).toContainText('Eye 1.65 m');
     await expect(aboard('boots')).toHaveAttribute('aria-pressed', 'false');
     await expect(equip).toBeDisabled();
-    await canvas.press('e');
+    await canvas.press('f');
     await expect(equip).toHaveText('Equip Goliath');
     await aboard('frame').click();
     await equip.click();

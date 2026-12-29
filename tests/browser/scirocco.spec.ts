@@ -76,12 +76,17 @@ test('board Scirocco, walk under thrust and return to the same flight', async ({
     await expect(aboard('title')).toContainText('Avionics');
     await aboard('deck').selectOption('9');
     await expect(aboard('title')).toContainText('Bridge');
-    await stops.getByText('Prep').click();
+    await expect(stops.getByText('Prep')).toHaveCount(0);
+    await expect(stops.getByText('Boarding')).toHaveCount(0);
     await stops.getByText('Helm').click();
     await expect(stops.getByText('Helm')).toHaveAttribute('aria-pressed','true');
     await aboard('deck').selectOption('13');
     await expect(aboard('title')).toContainText('Force Recon');
-    await stops.getByText('Goliath').click();
+    for (const name of ['Prep','Boarding','Goliath']) {
+      const stop = stops.getByText(name,{ exact:true });
+      await stop.click();
+      await expect(stop).toHaveAttribute('aria-pressed','true');
+    }
     await expect(aboard('note')).toContainText('12 regular Marines and 12 Recon');
     await aboard('deck').selectOption('14');
     await expect(aboard('title')).toContainText('Watch quarters');

@@ -234,7 +234,7 @@ function setPlane(across, metres = across ? stations.troops : 0) {
   const m = slice.valueAsNumber;
   const view = !across
     ? {dir:[-1,0,0], at:[m,-4,layout.lengthM/2], w:295, h:131, portrait:true}
-    : m === stations.flight ? {dir:[.15,-.5,1],at:[-11.93,4.25,m-3],w:18,h:17}
+    : m === stations.flight ? {dir:[.09,-.16,1],at:[-7.8,6.15,m-3],w:27,h:16.5}
     : m === stations.prep ? {dir:[.07,.54,1],at:[0,-7.1,m-2],w:32,h:17}
     : m === stations.filters ? {dir:[.16,-.61,1],at:[0,10,m-2],w:36,h:15}
     : m === stations.bridge

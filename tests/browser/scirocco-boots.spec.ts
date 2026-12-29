@@ -36,6 +36,19 @@ test('walk the Watch stairs both ways while coasting and recover after releasing
   await expect(aboard('boots')).toBeVisible();
   await canvas.focus();
 
+  await test.step('Crouch and lean from the gallery without leaving the deck', async () => {
+    await canvas.press('x');
+    await expect(contact).toContainText('On deck · 0.00 m/s · Eye 3.78 m');
+    for (const key of ['q','e']) {
+      await page.keyboard.down(key);
+      await expect(contact).toContainText(/On deck.*Eye 3\.(?:69|7[0-6]) m/);
+      await page.keyboard.up(key);
+      await expect(contact).toContainText('Eye 3.78 m');
+    }
+    await canvas.press('x');
+    await expect(contact).toContainText('Eye 4.30 m');
+  });
+
   // Check a grounded intermediate tread in each direction, so simply stepping
   // off the raised platform or resetting to a different station cannot pass.
   for (const [key, height] of [['w', '1.65'], ['s', '4.30']]) {
@@ -95,11 +108,14 @@ test('walk the Watch stairs both ways while coasting and recover after releasing
     await expect(seat.locator('option:checked')).toHaveText('Navigator');
     expect(await seat.locator('option').allTextContents()).toEqual(expect.arrayContaining(['Pilot', 'Flight director']));
     await expect(strap).toHaveText('Take seat');
-    await strap.click();
+    await expect(strap).toHaveAttribute('aria-keyshortcuts', 'F');
+    await canvas.press('f');
     await expect(strap).toHaveText('Release');
     await expect(aboard('boots')).toBeHidden();
     await expect(contact).toContainText('Strapped in · 0.00 m/s · Eye 4.14 m');
-    await strap.click();
+    await canvas.press('x');
+    await expect(contact).toContainText('Eye 4.14 m');
+    await canvas.press('f');
     await expect(contact).toContainText('On deck · 0.00 m/s · Eye 4.30 m');
     await expect(aboard('boots')).toBeVisible();
     await expect(aboard('boots')).toHaveAttribute('aria-pressed', 'true');
@@ -116,6 +132,11 @@ test.describe('phone', () => {
     await expect(boots).toBeInViewport({ ratio: .99 });
     await expect(aboard('hint')).toBeInViewport({ ratio: .99 });
     await expect(aboard('keys')).toBeInViewport({ ratio: .99 });
+    await expect(aboard('keys').getByRole('button', { name:'Lean right' })).toBeInViewport({ ratio:.99 });
+    await aboard('crouch').tap();
+    await expect(aboard('contact')).toContainText('Eye 3.78 m');
+    await aboard('crouch').tap();
+    await expect(aboard('contact')).toContainText('Eye 4.30 m');
     await boots.tap();
     await expect(boots).toHaveAttribute('aria-pressed', 'false');
     await expect(aboard('contact')).toContainText('Floating');

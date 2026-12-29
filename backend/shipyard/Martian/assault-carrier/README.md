@@ -58,10 +58,12 @@ In **Walk**, visit the [helm on D09](http://127.0.0.1:5173/?flight=scirocco&aboa
 inspect a [bunk on D11](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=11&station=bunks)
 or stand beside a [Goliath on D13](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=13&station=goliath).
 **Recenter** returns you to the selected station.
-If paused, choose **Resume**. Use WASD to move and drag to look. Crew mag boots start on,
+If paused, choose **Resume**. Move with WASD and turn with the mouse or arrow keys.
+Click the walk view to capture the pointer. Esc releases it. Lean with **Q** or **E**,
+crouch with **X** and press **F** near a seat to sit or get up. Crew mag boots start on,
 so you can walk down the Watch stairs to Command even while coasting. Press **B**
 or tap **Mag boots** to release them. Use Space and C to move up and down in free fall.
-Reengage the boots to settle back onto the deck. **Return to flight** or Esc closes
+Reengage the boots to settle back onto the deck. **Return to flight** or Esc with the cursor free closes
 the interior and restores the exterior clock rate.
 
 | [Bridge / CIC](views/aboard.jpg) | [Marine quarters](views/aboard-troops.jpg) |
@@ -106,10 +108,10 @@ places flight control beside the armored combat information center (CIC) on D09,
 | D06 | Two serving lines and 30 eight-seat tables in the [chow hall](views/chow.jpg) feed the ship in three sittings. |
 | D07 | In the [infirmary](views/medical.jpg), stretcher lanes connect triage to two scanners, two operating rooms and a 16-bed ward with isolation bays. |
 | D08 | Two [life support](views/life-support.jpg) equipment lines supply air and water across all 20 decks. |
-| D09 | The [Bridge / CIC](index.html#plan/D09) has a raised watch above operations, [flight control](index.html#section/flight) to port and a [Marine prep area](index.html#section/prep) by the boarding tube to Chariot 03. |
+| D09 | The [Bridge / CIC](index.html#plan/D09) has a raised watch above operations, [flight control](index.html#section/flight) behind the port bulkhead and an isolated transit passage to Chariot 03. |
 | D10 | The [training deck](views/training.jpg) has six treadmills, six flywheel presses and two padded drill courts. In free fall a runner clips a harness to the side rails. Spare harnesses hang on the racks. |
 | D11–12 | The [Marine quarters](views/plan.jpg) house 48 regular Marines on each deck. Each squad shares three cabins, two worktables and equipment lockers. |
-| D13 | Twelve regular Marines and 12 [Force Recon Marines](index.html#plan/D13) share the deck with the [Goliath shop](index.html#section/recon) and the boarding tube to Chariot 02. |
+| D13 | Twelve regular Marines and 12 [Force Recon Marines](index.html#plan/D13) share the deck with the [Goliath shop](index.html#section/recon), [Marine prep](index.html#section/prep) and the boarding tube to Chariot 02. |
 | D14–18 | [Watch quarters](views/watch.jpg) house 334 crew in triple cabins. Each deck has 72 bunks, with 67 occupied on each of D14–17 and 66 on D18. The [boarding tube on D17](index.html#plan/D17) serves Chariot 01. |
 | D19 | The [stores](views/stores.jpg) deck has cold lockers, a cargo crane, roller tracks, workbenches and machine tools. |
 | D20 | [Engineering control](views/engineering.jpg) sits above the propellant system. Six crew stations monitor the plant. Guarded walkways lead to four automatic feed pumps. |
@@ -118,7 +120,7 @@ On D11–13 each deck has 12 four-person cabins. Every bunk has shoulder and lap
 so Marines can ride out a hard burn in bed. The three decks have 144 berths in all,
 with 24 spare on D13.
 
-### Command and boarding on D09
+### Command on D09 and boarding on D13
 
 The [bridge section](index.html#section/bridge) shows a two-level capsule within the
 7 m deck spacing. Four consoles surround the lower operations area. Take the stairs
@@ -126,9 +128,13 @@ to the [raised watch](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=9&
 for the helm and navigation stations 2.65 m above the main floor. The passage to port
 leads to the separate three-seat flight compartment.
 
-From the lift, turn toward the keel to reach [Marine prep](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=9&station=prep).
-Twelve kits and four Goliath service frames flank the approach to the
-[boarding hatch](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=9&station=boarding).
+The two enclosed approaches form a loop. From the lift, follow the starboard
+passage through the CIC, cross to the bridge through the port hatch and return
+through the aft bridge hatch. The isolated D09 transit still serves Chariot 03.
+
+Take the lift to D13 and follow the chevrons to [Marine prep](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=13&station=prep).
+Two lanes hold six kits and two Goliath service frames each, near the Chariot 02
+[boarding hatch](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=13&station=boarding).
 The [D13 workshop](views/armor.jpg) holds the ship’s twelve Goliaths in two facing rows of six.
 
 The raised watch, linked consoles and lit stair follow
@@ -144,21 +150,21 @@ the plant wells.
 | D01 | [Avionics](views/avionics.jpg) · [Deck plan](views/flight-plan.jpg) |
 | D09 command | [Armored capsule](views/capsule.jpg) · [Operations](views/operations.jpg) · [Raised watch](views/gallery-watch.jpg) |
 | D09 flight | [Port compartment](views/flight-control.jpg) · [Flight stations](views/pilot.jpg) · [Helm](views/helm.jpg) · [Director](views/director.jpg) |
-| D09 boarding | [Prep area](views/prep-plan.jpg) · [Equipment](views/prep.jpg) · [Boarding hatch](views/boarding.jpg) |
+| D13 boarding | [Prep area](views/prep-plan.jpg) · [Equipment](views/prep.jpg) · [Boarding hatch](views/boarding.jpg) |
 | D11–13 | [Bunks](views/bunks.jpg) · [Recon deck plan](views/recon-plan.jpg) · [Goliath](views/goliath.jpg) |
 
 ### Wearing the Goliath Mk II
 
 [Open the D13 rack](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=13&station=goliath)
-and press **E** or select **Equip Goliath**. The selected frame empties when you step out.
-Press **V** to switch between the visor and the chase camera. Drag to look around.
+and press **F** or select **Equip Goliath**. The selected frame empties when you step out.
+Press **V** to switch between the visor and the chase camera. Turn with the mouse or drag on a touchscreen.
 The chase camera moves inside the helmet when a bulkhead blocks its view.
 
 Use **WASD** to walk and **B** to toggle the magnetic boots. Press **J** on deck for
 one assisted jump. With gravity the suit limits ascent to leave helmet clearance.
 In free fall, use **Space**
 to lift off, **C** to descend and **WASD** to thrust across the deck. Apply opposite
-thrust to brake. **E** doffs the suit and returns it to its rack. Jet propellant
+thrust to brake. **F** doffs the suit and returns it to its rack. Jet propellant
 persists through deck changes and equipment swaps until **Return to flight**.
 
 The simulator estimates 140 kg of armor, 100 kg for the operator and 10 kg of propellant.
@@ -215,23 +221,28 @@ Choose **Range** on D13 to open a separate exercise in the Goliath visor. Weapon
 stay safe aboard Scirocco. The range uses the same suit, magnetic boots, jets
 and movement solver as the carrier.
 
-- [**Earth**](goliath-range.html#earth) starts outside the UNN Directorate at 1 g.
-  Cross the plaza using the armored barriers and planters. Approach the center
-  of the main doors and tap **E** to breach. Cross the threshold and clear
-  all eight defenders, including the patrol outside. The site spans 40 × 70 m.
+- [**Earth**](goliath-range.html#earth) starts inside the Chariot at 1 g. Look around
+  while the craft descends. Follow Goliath 2 down the ramp when the lights turn green.
+  Cross the plaza and press **F** near the center of the Directorate gate. Enter the
+  building and clear all eight defenders. The site spans 40 × 96 m.
 - [**Ship**](goliath-range.html#ship) starts inside a boarding pod at 0.38 g.
-  Tap **E** to open the hull. Clear Receiving & Freight, follow the marker to
-  the lift and tap **E** again. Continue through Habitation & Medical to the
-  Combat Information Center. The three 34 × 58 m decks have five, six and six
-  defenders. Each one-way lift loads the next deck, replaces your armor plates
-  and preserves health, jet fuel, weapon selection and ammunition.
+  The clamps lock and the hull ruptures automatically. Cross the opening, clear
+  Receiving & Freight and press **F** at the marked lift. Continue through
+  Habitation & Medical to the Combat Information Center. The three 34 × 58 m
+  decks have five, six and six defenders. Each one-way lift replaces the player's
+  armor plates and preserves both Marines' health plus player ammunition, weapon
+  selection and jet fuel.
 
-Moving, leaning, firing or breaching starts the exercise. Watch the initial
-contact from the plaza. One defender covers a partner crossing to another
-position. When the mover arrives with a clear view, they can take over the
-watch. Survivors replace fallen partners and search the last reported
-position after losing sight. Brief intercepted radio captions identify the
-speaker by their uniform number. The reply requires actual covering fire.
+Move, lean, fire or select **Squad** after deployment to begin combat. Goliath 2
+carries a separate rifle, follows you and can be injured or lost. A kill by either
+Marine counts toward clearing the area. Listen for friendly reports and intercepted
+UNN radio calls. Click or use a gameplay key to enable browser audio. Captions
+identify the speaker by uniform number. **Controls** pauses the exercise.
+
+Press **F2** to watch both sides from above. The **Role** column names the assignment.
+**Cover** indicates whether a nearby surface shields the chest from the tracked threat.
+**Sees** shows which Marine a defender can see. The exercise continues while this view
+is open. [Read the gameplay checks and development skill report](mission-review.md).
 
 The original [squad planner](goliath/teamPlan.mjs) draws on the distinction
 between holding, moving and searching in [OpenJK](https://github.com/JACoders/OpenJK/blob/master/code/game/AI_Stormtrooper.cpp#L1744)
@@ -252,20 +263,20 @@ not predict penetration of real materials.
 | Action | Controls |
 | --- | --- |
 | Walk, strafe or back up | **WASD** or the on-screen stick. Hold **Shift** to jog. |
-| Look and aim | In missions, move the mouse to turn the suit. Hold right click for the rifle sight. Click to fire and capture the mouse. **Esc** releases it. Touch drag and the arrow keys also turn. |
-| Peek around cover | In Earth and Ship, hold **Q** to lean left or **E** to lean right. Release to center. The visor and weapon shift while the feet stay in place. Walls limit the lean. |
-| Breach or take a lift | Tap **E** or click the prompt. At a prompt, holding **E** longer than 180 ms leans without activating it. |
+| Look and aim | Move the mouse to turn the suit. Hold right click for the rifle sight. Click to fire and capture the mouse. **Esc** releases it. Touch drag and the arrow keys also turn. |
+| Peek around cover | Hold **Q** to lean left or **E** to lean right. Release to center. The visor and weapon shift while the feet stay in place. Walls limit the lean. |
+| Breach or take a lift | Press **F** at the Earth gate or a ship lift, or tap the prompt. |
 | Crouch or stand | **X** or **Crouch**. This lowers the visor by 68 cm and slows movement. |
 | Switch between chase and helmet | **V** or the camera button. The visor takes over near obstructions. |
-| Fire at the reticle | Click the view, press **F** or hold **Fire** for sustained fire. |
+| Fire at the reticle | Click the view, press **Enter** or hold **Fire** for sustained fire. |
 | Reload | **R** or **Reload**. Each weapon keeps its own ammunition and reload timer. |
 | Missile lock | Select **3** and hold the reticle over a target until the brackets close. Press **L** or tap **Lock** to toggle automatic tracking. |
 | Jump | **J** or **Jump** from the deck. Missions limit boosts to 4.65 m. |
 | Lift off or descend | **Space** and **C**, or the up and down buttons. |
 | Toggle magnetic boots | **B** or **Mag boots** under **Controls**. |
-| Pause or start over | **Controls** pauses the exercise. **Reset** restores the operator, ammunition and opposition. |
+| Pause or start over | Choose **Controls** to pause or change graphics quality. **Reset** restores the operator, ammunition and opposition. |
 
-Select **2** for the rifle. Hold right click to raise its holographic sight in either mission.
+Select **2** for the rifle. Hold right click to raise its holographic sight in any exercise.
 The single-barrel rifle feeds from behind the trigger. Fire a shot, then press **R**
 to see the support hand remove the magazine, take a spare from the chest rig, insert it and
 return to the grip. The vest holds six spares and two inert flash canisters.
@@ -280,8 +291,7 @@ until the rifle is selected again.
 
 For [CQB](goliath-range.html#house), disable five drones in a single-deck
 plywood course with four connected sectors. Crouch behind an orange rail
-to break sight. Each hit costs six integrity points. In CQB and Lanes,
-point to aim, right drag to turn or select **Mouse look** to aim straight ahead.
+to break sight. Each hit costs six integrity points. Select **Mouse look** to capture the pointer without firing.
 
 For practice without return fire, select [Lanes](goliath-range.html#lanes).
 One target sits 18 m straight ahead and four others move across the lanes.
@@ -290,8 +300,7 @@ stay down until the next run.
 
 In all exercises, the wrist gun
 and rifle stop at the first hit on the sight line. Missile lock takes about 0.32 s.
-On touchscreens, drag to center a mission target and tap **Fire** after lock.
-In practice, hold a drone until the lock appears and release to fire.
+On touchscreens, drag to center a target and tap **Fire** after lock.
 A locked shot follows its target even after a weapon switch. Without a lock the
 round aims at the point selected at launch. It clears the left shoulder in 0.2 s,
 then accelerates from 11 to 38 m/s. The exercise checks the full path between

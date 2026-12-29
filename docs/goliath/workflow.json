@@ -1,0 +1,762 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Goliath missions · Landing and boarding",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "output": ".archify/workflow-goliath-missions-20261229-161953/goliath-missions.html",
+    "repository": {
+      "url": "git@github.com:vkorotkikh/solar-system-realistic-sim.git",
+      "link_mode": "local-only",
+      "revision": "7f8f2b6bf37dd616bab57525da36fcb6069513ed"
+    },
+    "legend": {
+      "entries": {
+        "frontend": {
+          "label": "Player action"
+        },
+        "backend": {
+          "label": "Automatic"
+        },
+        "external": {
+          "label": "Combat"
+        },
+        "security": {
+          "label": "Clearance"
+        },
+        "messagebus": {
+          "label": "Outcome"
+        }
+      }
+    },
+    "views": [
+      {
+        "id": "earth-path",
+        "label": "Land on Earth",
+        "focus": [
+          "choose",
+          "chariot",
+          "plaza",
+          "gate",
+          "enter",
+          "fight",
+          "clear",
+          "secured"
+        ],
+        "note": "Wait for the ramp, cross the plaza and use F at the gate. Enter the Directorate and clear all eight defenders."
+      },
+      {
+        "id": "ship-path",
+        "label": "Board the ship",
+        "focus": [
+          "choose",
+          "pod",
+          "charge",
+          "freight",
+          "enter",
+          "fight",
+          "clear",
+          "lift",
+          "arrive",
+          "secured"
+        ],
+        "note": "The hull opens automatically. Clear Receiving, Habitation and the CIC, taking the lift twice."
+      },
+      {
+        "id": "lift-path",
+        "label": "Move between decks",
+        "focus": [
+          "fight",
+          "clear",
+          "lift",
+          "arrive"
+        ],
+        "note": "After clearing the deck, approach the lift on foot. Both health values, suit fuel and player ammunition carry over."
+      },
+      {
+        "id": "restart-path",
+        "label": "Restart a mission",
+        "focus": [
+          "fight",
+          "disabled",
+          "secured",
+          "restart"
+        ],
+        "note": "Your suit reaching zero health ends the mission. Restart returns to the original insertion with fresh supplies."
+      }
+    ]
+  },
+  "lanes": [
+    {
+      "id": "result",
+      "label": "Replay",
+      "variant": "exception"
+    },
+    {
+      "id": "ground",
+      "label": "Earth"
+    },
+    {
+      "id": "shared",
+      "label": "Both missions"
+    },
+    {
+      "id": "vessel",
+      "label": "Ship"
+    }
+  ],
+  "phases": [
+    {
+      "id": "insertion",
+      "label": "Insertion",
+      "fromCol": 0,
+      "toCol": 1
+    },
+    {
+      "id": "engagement",
+      "label": "Entry and combat",
+      "fromCol": 2,
+      "toCol": 3,
+      "variant": "emphasis"
+    },
+    {
+      "id": "outcome",
+      "label": "Progress and outcome",
+      "fromCol": 4,
+      "toCol": 5
+    }
+  ],
+  "nodes": [
+    {
+      "id": "choose",
+      "type": "frontend",
+      "label": "Choose mission",
+      "sublabel": "Goliath range",
+      "explanation": "Earth is the default. Choose Ship to start at the receiving deck. Changing the scenario recreates the scene. CQB and Lanes are separate practice modes.",
+      "sources": [
+        {
+          "label": "Scenario list and controls",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/range.html",
+          "line": 169,
+          "end_line": 238
+        },
+        {
+          "label": "Select and reload",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
+          "line": 37,
+          "end_line": 45
+        },
+        {
+          "label": "Resolve URL fragment",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/missionState.mjs",
+          "line": 7,
+          "end_line": 10
+        }
+      ],
+      "lane": "shared",
+      "col": 0,
+      "icon": "start"
+    },
+    {
+      "id": "chariot",
+      "type": "backend",
+      "label": "Land Chariot",
+      "sublabel": "Ramp down at 3.45 s",
+      "explanation": "You and Goliath 2 start in the cabin. Look around during the descent. The skids touch down at 1.8 seconds and the ramp starts lowering at 2.03 seconds. Times are measured from the start of simulation.",
+      "sources": [
+        {
+          "label": "Cabin starting points",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/earthPlan.mjs",
+          "line": 118,
+          "end_line": 123
+        },
+        {
+          "label": "Approach and ramp times",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/descent.mjs",
+          "line": 6,
+          "end_line": 6
+        },
+        {
+          "label": "Craft, ramp and release",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/descent.mjs",
+          "line": 80,
+          "end_line": 113
+        }
+      ],
+      "lane": "ground",
+      "col": 0,
+      "icon": "clock"
+    },
+    {
+      "id": "plaza",
+      "type": "frontend",
+      "label": "Cross plaza",
+      "sublabel": "UNN can fire here",
+      "explanation": "Walk down the ramp toward the Directorate. You can turn during insertion. Movement and firing unlock when the ramp reaches its deployed state. The raised aisle limits jumping and lift. Screens and planters break up the approach.",
+      "sources": [
+        {
+          "label": "Insertion controls and movement",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
+          "line": 319,
+          "end_line": 338
+        },
+        {
+          "label": "Plaza and gate",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/earthPlan.mjs",
+          "line": 69,
+          "end_line": 80
+        },
+        {
+          "label": "UNN starting positions",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/earthPlan.mjs",
+          "line": 118,
+          "end_line": 129
+        }
+      ],
+      "lane": "ground",
+      "col": 1,
+      "icon": "person"
+    },
+    {
+      "id": "gate",
+      "type": "frontend",
+      "label": "F at the gate",
+      "sublabel": "Grounded · near center",
+      "explanation": "Stand on the ground near the closed gate and press F or tap the prompt. Stay under 3.3 m from its center and within the opening plus 0.35 m on either side. The leaves slide apart and clear the path after 0.42 seconds.",
+      "sources": [
+        {
+          "label": "Gate distance and alignment",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/missionState.mjs",
+          "line": 37,
+          "end_line": 51
+        },
+        {
+          "label": "Grounding and interaction",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
+          "line": 198,
+          "end_line": 208
+        },
+        {
+          "label": "Gate slides clear",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/breach.mjs",
+          "line": 233,
+          "end_line": 251
+        }
+      ],
+      "lane": "ground",
+      "col": 2,
+      "icon": "active"
+    },
+    {
+      "id": "pod",
+      "type": "backend",
+      "label": "Dock the pod",
+      "sublabel": "Collar locks at 0.66 s",
+      "explanation": "The receiving deck starts the boarding sequence automatically. The pod reaches the hull and clamps onto it. You can look around while the charges arm.",
+      "sources": [
+        {
+          "label": "Start automatic breach",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/missionState.mjs",
+          "line": 28,
+          "end_line": 32
+        },
+        {
+          "label": "Attach and detonate times",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/hullBlast.mjs",
+          "line": 5,
+          "end_line": 5
+        },
+        {
+          "label": "Collar and charge sequence",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/hullBlast.mjs",
+          "line": 164,
+          "end_line": 193
+        }
+      ],
+      "lane": "vessel",
+      "col": 0,
+      "icon": "clock"
+    },
+    {
+      "id": "charge",
+      "type": "backend",
+      "label": "Blast the hull",
+      "sublabel": "Automatic at 1.85 s",
+      "explanation": "The charge fires at 1.85 seconds of simulation time. A torn rim replaces the intact hull. The collider remains in place until 2.1 seconds. No interaction key is needed.",
+      "sources": [
+        {
+          "label": "Contact, blast and clearance",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/hullBlast.mjs",
+          "line": 5,
+          "end_line": 5
+        },
+        {
+          "label": "Hull, fragments and release",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/hullBlast.mjs",
+          "line": 181,
+          "end_line": 207
+        },
+        {
+          "label": "Report when passable",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/missionWorld.mjs",
+          "line": 36,
+          "end_line": 45
+        }
+      ],
+      "lane": "vessel",
+      "col": 1,
+      "icon": "clock"
+    },
+    {
+      "id": "freight",
+      "type": "frontend",
+      "label": "Board deck 01",
+      "sublabel": "Receiving and freight",
+      "explanation": "Leave the pod through the opening. Enter the receiving area and check both pallet aisles. Five defenders start on this deck.",
+      "sources": [
+        {
+          "label": "Pod and freight layout",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/shipPlan.mjs",
+          "line": 13,
+          "end_line": 40
+        },
+        {
+          "label": "Deck 01 defenders",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/shipPlan.mjs",
+          "line": 47,
+          "end_line": 48
+        },
+        {
+          "label": "Release the hull and move",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
+          "line": 319,
+          "end_line": 338
+        }
+      ],
+      "lane": "vessel",
+      "col": 2,
+      "icon": "person"
+    },
+    {
+      "id": "enter",
+      "type": "security",
+      "label": "Entry check",
+      "sublabel": "Cross gate or hull",
+      "explanation": "The player must pass the inside edge of the open gate or hull. Shooting through the opening cannot complete entry. Unblocking it removes the walking obstacle and refreshes routes. Later ship decks start inside.",
+      "sources": [
+        {
+          "label": "Initial entry state",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/missionState.mjs",
+          "line": 28,
+          "end_line": 31
+        },
+        {
+          "label": "Gate and entry checks",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/missionState.mjs",
+          "line": 51,
+          "end_line": 64
+        },
+        {
+          "label": "Open before testing entry",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
+          "line": 319,
+          "end_line": 338
+        }
+      ],
+      "lane": "shared",
+      "col": 2,
+      "icon": "decision"
+    },
+    {
+      "id": "fight",
+      "type": "external",
+      "label": "Engage UNN",
+      "sublabel": "Ally kills count",
+      "explanation": "A living ally can support you with rifle fire. Both operators contribute to the total. A fallen ally leaves you fighting alone. Your suit reaching zero health ends it at any point in combat, including the plaza.",
+      "sources": [
+        {
+          "label": "Player and ally events",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
+          "line": 355,
+          "end_line": 361
+        },
+        {
+          "label": "Joint kill count",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/drill.mjs",
+          "line": 235,
+          "end_line": 255
+        },
+        {
+          "label": "Damage to each suit",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/drill.mjs",
+          "line": 355,
+          "end_line": 369
+        }
+      ],
+      "lane": "shared",
+      "col": 3,
+      "icon": "active"
+    },
+    {
+      "id": "clear",
+      "type": "security",
+      "label": "Area clear",
+      "sublabel": "Check for an exit",
+      "explanation": "Continue only after entering and defeating every defender in the current area. The Directorate and the third ship deck have no exit lift. The first two ship decks each require a transfer.",
+      "sources": [
+        {
+          "label": "Victory conditions",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/drill.mjs",
+          "line": 68,
+          "end_line": 74
+        },
+        {
+          "label": "Earth has no lift",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/earthPlan.mjs",
+          "line": 118,
+          "end_line": 129
+        },
+        {
+          "label": "Exit by ship deck",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/shipPlan.mjs",
+          "line": 116,
+          "end_line": 128
+        }
+      ],
+      "lane": "shared",
+      "col": 4,
+      "icon": "decision"
+    },
+    {
+      "id": "lift",
+      "type": "frontend",
+      "label": "F at the lift",
+      "sublabel": "On foot · within 2.6 m",
+      "explanation": "Follow the lift marker on deck 01 or 02. Once inside and clear, stand within 2.6 m of the exit and press F or tap the prompt. Movement pauses during transfer.",
+      "sources": [
+        {
+          "label": "Exit requirements",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/missionState.mjs",
+          "line": 37,
+          "end_line": 42
+        },
+        {
+          "label": "Grounding and launch",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
+          "line": 198,
+          "end_line": 213
+        },
+        {
+          "label": "Input during transfer",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
+          "line": 290,
+          "end_line": 296
+        }
+      ],
+      "lane": "vessel",
+      "col": 4,
+      "icon": "person"
+    },
+    {
+      "id": "arrive",
+      "type": "backend",
+      "label": "Next deck",
+      "sublabel": "02 Medical · 03 CIC",
+      "explanation": "The lift loads Habitation and Medical first, then the Combat Information Center. The next deck inherits your selected weapon, ammunition, rifle spares, suit fuel and health, plus ally health. A fallen ally stays down.",
+      "sources": [
+        {
+          "label": "Deck 02 and 03 layouts",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/shipPlan.mjs",
+          "line": 81,
+          "end_line": 119
+        },
+        {
+          "label": "Transfer the suit and ally health",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
+          "line": 213,
+          "end_line": 223
+        },
+        {
+          "label": "Player supplies",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/drill.mjs",
+          "line": 140,
+          "end_line": 158
+        }
+      ],
+      "lane": "vessel",
+      "col": 3,
+      "icon": "active"
+    },
+    {
+      "id": "disabled",
+      "type": "messagebus",
+      "label": "Suit disabled",
+      "sublabel": "Either mission",
+      "explanation": "The player has no health left. The result appears even if the ally survives. A new attempt starts from the original insertion.",
+      "sources": [
+        {
+          "label": "Immediate loss",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/drill.mjs",
+          "line": 68,
+          "end_line": 70
+        },
+        {
+          "label": "Result message",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/missionHud.mjs",
+          "line": 127,
+          "end_line": 133
+        }
+      ],
+      "lane": "result",
+      "col": 3,
+      "icon": "failure"
+    },
+    {
+      "id": "secured",
+      "type": "messagebus",
+      "label": "Mission secured",
+      "sublabel": "Facility or ship",
+      "explanation": "The result names the secured location, shows the current area tally and gives elapsed combat time. The ship result follows the final deck.",
+      "sources": [
+        {
+          "label": "Completion test",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/drill.mjs",
+          "line": 68,
+          "end_line": 74
+        },
+        {
+          "label": "Pass tally and total time",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
+          "line": 393,
+          "end_line": 396
+        },
+        {
+          "label": "Show mission result",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/missionHud.mjs",
+          "line": 127,
+          "end_line": 133
+        }
+      ],
+      "lane": "shared",
+      "col": 5,
+      "icon": "success"
+    },
+    {
+      "id": "restart",
+      "type": "frontend",
+      "label": "Restart mission",
+      "sublabel": "Fresh supplies",
+      "explanation": "Choose Restart mission from either result to load a fresh mission of the same kind. The reset clears any pending lift, returns to the original insertion and starts a new clock.",
+      "sources": [
+        {
+          "label": "Restart control",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/missionHud.mjs",
+          "line": 57,
+          "end_line": 61
+        },
+        {
+          "label": "Reset mission and suit",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
+          "line": 170,
+          "end_line": 178
+        },
+        {
+          "label": "Reset health and ammunition",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/drill.mjs",
+          "line": 94,
+          "end_line": 109
+        }
+      ],
+      "lane": "result",
+      "col": 5,
+      "icon": "start"
+    }
+  ],
+  "edges": [
+    {
+      "id": "choose-chariot",
+      "from": "choose",
+      "to": "chariot",
+      "label": "Earth"
+    },
+    {
+      "id": "choose-pod",
+      "from": "choose",
+      "to": "pod",
+      "role": "branch",
+      "label": "Ship"
+    },
+    {
+      "id": "chariot-plaza",
+      "from": "chariot",
+      "to": "plaza",
+      "label": "ready"
+    },
+    {
+      "id": "plaza-gate",
+      "from": "plaza",
+      "to": "gate"
+    },
+    {
+      "id": "plaza-disabled",
+      "from": "plaza",
+      "to": "disabled",
+      "variant": "security",
+      "role": "error",
+      "label": "0 health"
+    },
+    {
+      "id": "gate-enter",
+      "from": "gate",
+      "to": "enter",
+      "label": "opens"
+    },
+    {
+      "id": "pod-charge",
+      "from": "pod",
+      "to": "charge",
+      "label": "locked"
+    },
+    {
+      "id": "charge-freight",
+      "from": "charge",
+      "to": "freight",
+      "label": "2.1 s"
+    },
+    {
+      "id": "freight-enter",
+      "from": "freight",
+      "to": "enter"
+    },
+    {
+      "id": "enter-fight",
+      "from": "enter",
+      "to": "fight",
+      "variant": "emphasis"
+    },
+    {
+      "id": "fight-disabled",
+      "from": "fight",
+      "to": "disabled",
+      "variant": "security",
+      "role": "error",
+      "label": "0 health"
+    },
+    {
+      "id": "fight-clear",
+      "from": "fight",
+      "to": "clear",
+      "variant": "emphasis",
+      "label": "0 UNN left"
+    },
+    {
+      "id": "clear-secured",
+      "from": "clear",
+      "to": "secured",
+      "variant": "emphasis",
+      "label": "Earth or 03"
+    },
+    {
+      "id": "clear-lift",
+      "from": "clear",
+      "to": "lift",
+      "role": "branch",
+      "label": "01 or 02"
+    },
+    {
+      "id": "lift-arrive",
+      "from": "lift",
+      "to": "arrive",
+      "label": "ride"
+    },
+    {
+      "id": "arrive-fight",
+      "from": "arrive",
+      "to": "fight",
+      "role": "return",
+      "label": "resume"
+    },
+    {
+      "id": "disabled-restart",
+      "from": "disabled",
+      "to": "restart",
+      "variant": "dashed",
+      "role": "branch",
+      "label": "optional"
+    },
+    {
+      "id": "secured-restart",
+      "from": "secured",
+      "to": "restart",
+      "variant": "dashed",
+      "role": "branch",
+      "label": "optional"
+    }
+  ],
+  "mainPath": [
+    "choose",
+    "chariot",
+    "plaza",
+    "gate",
+    "enter",
+    "fight",
+    "clear",
+    "secured"
+  ],
+  "semanticChecks": {
+    "allowedRoots": [
+      "choose"
+    ],
+    "allowedTerminals": [
+      "restart"
+    ],
+    "requiredPaths": [
+      {
+        "from": "chariot",
+        "to": "secured"
+      },
+      {
+        "from": "pod",
+        "to": "lift"
+      },
+      {
+        "from": "arrive",
+        "to": "fight"
+      },
+      {
+        "from": "fight",
+        "to": "disabled"
+      }
+    ]
+  },
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Controls",
+      "items": [
+        "Mouse turns. WASD follows your view.",
+        "Q and E lean. X toggles crouch.",
+        "Right-click aims. Click or Enter fires."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Mission rules",
+      "items": [
+        "Earth has eight defenders, including the plaza.",
+        "Ship decks start with five, six and six defenders.",
+        "Goliath 2 contributes to the team total."
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Transfers",
+      "items": [
+        "Player health, fuel and ammunition carry over.",
+        "Ally health also carries over.",
+        "Restart returns to the initial landing or pod."
+      ]
+    }
+  ]
+}

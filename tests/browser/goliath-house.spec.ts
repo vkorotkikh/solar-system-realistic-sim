@@ -46,7 +46,7 @@ test('take cover, exchange fire and switch ranges in the offline Goliath house',
   await expectReady();
   await test.step('Hit the exposed drone, reload in the visor and take return fire', async () => {
     // No intervening waits. Both inputs can arrive before the next draw.
-    await page.keyboard.press('f');
+    await page.keyboard.press('Enter');
     await page.keyboard.press('r');
     await expect(page.locator('#hud-reload')).toContainText(/reload/i);
     await expect(cue).toBeHidden();
@@ -58,14 +58,34 @@ test('take cover, exchange fire and switch ranges in the offline Goliath house',
     await expectReady();
   });
 
+  await test.step('Turn and lean at the starting screen without moving the boots', async () => {
+    const heading = page.locator('#hud-heading');
+    await expect(heading).toHaveText('000°');
+    await page.mouse.move(700, 450);
+    await page.mouse.move(760, 450);
+    await expect(heading).not.toHaveText('000°');
+    await page.keyboard.down('e');
+    await expect(posture).toHaveText('Standing · Lean right');
+    await expect(speed).toHaveText('0.0');
+    await page.keyboard.up('e');
+    await expect(posture).toHaveText('Standing');
+    await page.locator('#reset').click();
+    await expectReady();
+  });
+
   await test.step('Duck under the starting screen, stand by touch and move forward', async () => {
+    await page.keyboard.press('f');
     await page.keyboard.press('x');
     await expect(crouch).toHaveAttribute('aria-pressed', 'true');
     await expect(posture).toHaveText('Crouched');
     await expect(drone).toBeHidden();
+    await expect(ammo).toHaveText('50');
+    await expect(cue).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(crouch).toBeInViewport({ ratio: .99 });
     await expect(health).toBeInViewport({ ratio: .99 });
+    await expect(page.getByRole('button', { name: 'Lean left' })).toBeInViewport({ ratio: .99 });
+    await expect(page.getByRole('button', { name: 'Lean right' })).toBeInViewport({ ratio: .99 });
     await crouch.tap();
     await expect(crouch).toHaveAttribute('aria-pressed', 'false');
     await expect(posture).toHaveText('Standing');
