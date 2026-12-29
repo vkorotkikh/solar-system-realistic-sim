@@ -109,7 +109,8 @@ ${instruments}    <div class="visor-mark"><svg aria-hidden="true" viewBox="0 0 3
 
   return {
     update({weapon,ammo,capacity,rifleSpares,reloading,reloadRequested=false,reloadProgress=0,reloadStage='',kills,speed,altitude=0,
-      fuel,boost,boots,aim,aimX=0,aimY=0,hit,seeker,targets,time,pitch,yaw=-Math.PI/2}) {
+      fuel,boost,boots,aim,lowReady=false,aimX=0,aimY=0,hit,seeker,targets,time,pitch,yaw=-Math.PI/2}) {
+      hud.classList.toggle('low-ready',lowReady);
       const mode = aim ? 'visor' : 'chase';
       if (hud.dataset.view !== mode) hud.dataset.view = mode;
       if (hud.dataset.armament !== weapon) hud.dataset.armament = weapon;

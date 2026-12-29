@@ -5,7 +5,8 @@ import { panels } from './houseLayout.mjs';
 // streak across its projected axis, so it also reads end-on in the visor.
 const capacity = 640;
 const flashLife = .11; // Visible for at least one frame even at the range's 100 ms cap.
-const incoming = -1, streak = 0, smoke = 1, fire = 2, pressure = 3;
+const incoming = -1, streak = 0, smoke = 1, fire = 2, pressure = 3, debris = 4;
+const finite = point => Number.isFinite(point?.x) && Number.isFinite(point.y) && Number.isFinite(point.z);
 const vertexShader = `
   attribute vec3 fromPoint, toPoint;
   attribute vec4 shape, tint;
@@ -22,7 +23,7 @@ const vertexShader = `
     vec2 axis = a.xy*b.z-b.xy*a.z;
     vec2 along = dot(axis,axis)<1e-10 ? vec2(1.,0.) : normalize(axis);
     vec3 point = mix(a,b,uv.x);
-    float radius = max(shape.x,-point.z*.006);
+    float radius = max(shape.x,-point.z*(shape.w<.5 ? .0034 : .002));
     point.xy += radius * mat2(along,vec2(-along.y,along.x)) * position.xy;
     gl_Position = projectionMatrix * vec4(point,1.);
     // Interpolate length in screen space and width in metres. Otherwise
@@ -49,6 +50,15 @@ const fragmentShader = `
       float filament = dot(uvLocal,uvLocal*vec2(style.x,1.));
       opacity *= (1.-r2)*(.28*exp(-3.*filament)+exp(-24.*filament));
       color += color*color*2.*exp(-48.*filament);
+    } else if (kind>${debris-.5}) {
+      // Tumbling, opaque chips. Rotate the uneven silhouette and let a
+      // brighter facet catch light briefly as it crosses the background.
+      float angle = 6.28*seed+age*(8.+15.*seed);
+      vec2 axis = vec2(cos(angle),sin(angle));
+      vec2 p = mat2(axis,vec2(-axis.y,axis.x))*uvLocal;
+      if (abs(p.y)>.32+.24*p.x || abs(p.x+.21*p.y)>.83) discard;
+      color *= (.39+.5*step(.0,p.y)+.72*abs(axis.x));
+      absorb = 1.;
     } else {
       // Advect different scales of noise through the billows.
       vec2 p = uvLocal * .10 + seed + vec2(.05,-.12)*age;
@@ -80,74 +90,154 @@ const fragmentShader = `
     gl_FragColor *= vec4(vec3(opacity),opacity*absorb);
   }`;
 
-// One irregular patch and its satellite droplets share a single draw
-// across the house. Recycle the oldest marks during sustained fire.
-function paintMarks(scene) {
-  const shapes = [], limit = 80;
-  for (let i=0;i<10;i++) {
-    const shape = new T.Shape();
-    const angle = i*2.4, reach = i ? 1.45+.66*Math.random() : 0;
-    const count = i ? 6 : 48, size = i ? .05+.11*Math.random() : 1;
-    for (let j=0;j<count;j++) {
-      const a = j*2*Math.PI/count;
-      const r = size*(.75+Math.random()*(j%5===0 ? .82 : .34));
-      const x = reach*Math.cos(angle)+r*Math.cos(a);
-      const y = reach*Math.sin(angle)+r*Math.sin(a);
-      if (j) shape.lineTo(x,y);
-      else shape.moveTo(x,y);
-    }
-    shapes.push(shape);
+const metal = {rim:0xdce3ea, dust:0x818995, chip:0x8f9498};
+const stone = {rim:0xe3dbca, dust:0xc9c0b1, chip:0xaeaa9f};
+const wood = {rim:0xfbc486, dust:0xc99b6b, chip:0xab733b};
+
+// Recover the face from the clipped hit point. The Earth perimeter and
+// the top of the plaza are limits on the ray, not walls in the sky.
+function surface(plan,point,normal) {
+  const {x,y,z} = point;
+  for (const panel of plan?.panels ?? panels) {
+    if (panel.open) continue;
+    const dx = x-panel.x, dy = y-panel.y;
+    const u = panel.hx-Math.abs(dx), v = panel.hy-Math.abs(dy), h = panel.height-z;
+    if (Math.min(u,v,h,z)<-.001) continue;
+    let margin;
+    if (u<.001) {
+      normal.set(Math.sign(dx),0,0);
+      margin = Math.min(v,z,h);
+    } else if (v<.001) {
+      normal.set(0,Math.sign(dy),0);
+      margin = Math.min(u,z,h);
+    } else if (h<.001) {
+      normal.set(0,0,1);
+      margin = Math.min(u,v);
+    } else continue;
+    const masonry = plan?.kind==='earth' && ['wall','barrier','planter'].includes(panel.kind);
+    return {finish:!plan ? wood : masonry ? stone : metal, margin, gate:panel===plan?.gate};
   }
-  const marks = new T.InstancedMesh(new T.ShapeGeometry(shapes),
-    new T.MeshStandardMaterial({roughness:.38}),limit);
-  marks.name = 'Practice paint';
-  marks.frustumCulled = false;
-  scene.add(marks);
-  const up = new T.Vector3(0,0,1), normal = new T.Vector3();
-  const stamp = new T.Object3D(), pigment = new T.Color();
-  let next;
-  function clear() {
-    next = marks.count = 0;
-    marks.visible = false;
-  }
-  clear();
-  function mark(point,color) {
-    // Leave room for the outer drops along the edges of each broad face.
-    for (const {x,y,hx,hy,height} of panels) {
-      const dx = point.x-x, dy = point.y-y;
-      if (point.z<.16 || point.z>height-.16) continue;
-      if (Math.abs(Math.abs(dy)-hy)<.001 && Math.abs(dx)<hx-.16) {
-        normal.set(0,Math.sign(dy),0);
-      } else if (Math.abs(Math.abs(dx)-hx)<.001 && Math.abs(dy)<hy-.16) {
-        normal.set(Math.sign(dx),0,0);
-      } else continue;
-      stamp.position.copy(point);
-      stamp.quaternion.setFromUnitVectors(up,normal);
-      stamp.rotateZ(Math.random()*Math.PI*2);
-      const radius = .045+.02*Math.random();
-      stamp.scale.set(radius,radius*(.74+.26*Math.random()),1);
-      stamp.updateMatrix();
-      marks.setMatrixAt(next,stamp.matrix);
-      marks.setColorAt(next,pigment.setHex(color));
-      marks.instanceMatrix.needsUpdate = marks.instanceColor.needsUpdate = true;
-      marks.visible = true;
-      marks.count = Math.min(limit,marks.count+1);
-      next = (next+1)%limit;
-      return true;
-    }
-    return false;
-  }
-  function dispose() {
-    scene.remove(marks);
-    marks.dispose();
-    marks.geometry.dispose();
-    marks.material.dispose();
-  }
-  return {mark,clear,dispose};
+  if (!plan) return;
+  const {minX,maxX,minY,maxY,ceiling} = plan.bounds;
+  const earth = plan.kind==='earth', door = earth && plan.gate;
+  if (z<.001) normal.set(0,0,1);
+  else if (door && y>=door.y+door.hy-.001) {
+    if (y>door.y+door.hy+.001 || z<door.height) return;
+    normal.set(0,1,0);
+  } else if (Math.abs(z-(door ? door.height : ceiling))<.001) normal.set(0,0,-1);
+  else if (x<=minX+.001) normal.set(1,0,0);
+  else if (x>=maxX-.001) normal.set(-1,0,0);
+  else if (y<=minY+.001) normal.set(0,1,0);
+  else if (y>=maxY-.001) normal.set(0,-1,0);
+  else return;
+  return {finish:earth ? stone : metal, margin:Infinity};
 }
 
-export function createEffects(scene,house=false) {
-  const paint = house ? paintMarks(scene) : undefined;
+// The black bore, torn inner lip and ragged chip boundary are actual
+// facets so the raised edge catches the light as the operator moves.
+function craterGeometry() {
+  const vertices = [0,0,0], colors = [.002,.002,.002,1], indices = [];
+  const count = 18;
+  for (let i=0;i<count;i++) {
+    const angle = i*2*Math.PI/count, x = Math.cos(angle), y = Math.sin(angle);
+    const lip = .34+.12*Math.random(), chip = .62+.38*Math.random();
+    const shine = .22+.73*Math.random();
+    const j = i*4+1, k = (i+1)%count*4+1;
+    vertices.push(.28*x,.28*y,0, lip*x,lip*y,.09+.09*Math.random(),
+      .55*x,.55*y,.06, chip*x,chip*y,0);
+    colors.push(.006,.006,.007,1, shine,shine,shine,1, .052,.052,.052,.89, .014,.014,.014,0);
+    indices.push(0,j,k);
+    for (let l=0;l<3;l++) indices.push(j+l,j+l+1,k+l, k+l,j+l+1,k+l+1);
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+  geometry.setAttribute('color',new T.Float32BufferAttribute(colors,4));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function impactMarks(scene,plan) {
+  // The closed leaves sit in two recessed tracks. Project onto the leaf
+  // itself without changing the simulation's common gate collision plane.
+  const gate = plan?.gate;
+  const frame = gate && scene.getObjectByName(plan.kind==='ship' ? 'Pressure plug' : 'Security gate');
+  const leaves = [];
+  frame?.traverseVisible(node => { if (node.isMesh && !node.material.transparent) leaves.push(node); });
+  const probe = new T.Raycaster(), transform = new T.Matrix3();
+  const geometry = craterGeometry();
+  const material = new T.MeshStandardMaterial({
+    vertexColors:true,flatShading:true,roughness:.69,transparent:true,depthWrite:false,
+    polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
+  });
+  function batch(name,limit) {
+    const mesh = new T.InstancedMesh(geometry,material,limit);
+    mesh.name = name;
+    mesh.frustumCulled = false;
+    mesh.receiveShadow = true;
+    mesh.renderOrder = -1; // Smoke and sparks pass in front of the chipped edge.
+    mesh.count = 0;
+    mesh.visible = false;
+    scene.add(mesh);
+    return mesh;
+  }
+  const fixed = batch('Bullet craters',128);
+  const door = gate && batch('Gate craters',32);
+  const up = new T.Vector3(0,0,1), stamp = new T.Object3D(), tint = new T.Color();
+  function mark(point,normal,face) {
+    // Shrink near an edge so the chipped rim never hangs in mid-air.
+    const radius = Math.min(face.margin,.025+.016*Math.random());
+    if (radius<.009) return;
+    const mesh = face.gate ? door : fixed;
+    if (face.gate && leaves.length) {
+      frame.updateWorldMatrix(true,true);
+      probe.ray.origin.copy(point).addScaledVector(normal,.01);
+      probe.ray.direction.copy(normal).negate();
+      const [hit] = probe.intersectObjects(leaves,false);
+      if (!hit) return;
+      point = hit.point;
+      normal.copy(hit.face.normal).applyNormalMatrix(transform.getNormalMatrix(hit.object.matrixWorld));
+    }
+    const next = mesh.count<mesh.instanceMatrix.count ? mesh.count : mesh.userData.next;
+    stamp.position.copy(point).addScaledVector(normal,.005);
+    stamp.quaternion.setFromUnitVectors(up,normal);
+    stamp.rotateZ(Math.random()*Math.PI*2);
+    stamp.scale.set(radius,radius*(.68+.32*Math.random()),radius);
+    stamp.updateMatrix();
+    mesh.setMatrixAt(next,stamp.matrix);
+    mesh.setColorAt(next,tint.setHex(face.finish.rim));
+    mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true;
+    mesh.visible = true;
+    mesh.count = Math.min(mesh.instanceMatrix.count,mesh.count+1);
+    mesh.userData.next = (next+1)%mesh.instanceMatrix.count;
+  }
+  function update(reset) {
+    if (reset) {
+      fixed.count = 0;
+      fixed.visible = false;
+    }
+    if (door && (reset || gate.opening || gate.open)) {
+      door.count = 0;
+      door.visible = false;
+    }
+  }
+  function dispose() {
+    scene.remove(fixed);
+    fixed.dispose();
+    if (door) {
+      scene.remove(door);
+      door.dispose();
+    }
+    geometry.dispose();
+    material.dispose();
+  }
+  return {mark,update,dispose};
+}
+
+export function createEffects(scene,house=false,field) {
+  const plan = field?.plan;
+  const marks = house || plan ? impactMarks(scene,plan) : undefined;
+  const gravity = (plan?.kind==='earth' ? 1 : .38)*9.80665;
   // Match the cartridge in the pod window, with its nose at the swept point.
   const roundLength = .175, roundRadius = .011;
   const casing = new T.LatheGeometry([
@@ -167,13 +257,13 @@ export function createEffects(scene,house=false) {
   grain.needsUpdate = true;
 
   const geometry = new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(2,2));
-  function field(name,size) {
-    const attribute = new T.InstancedBufferAttribute(new Float32Array(capacity*size),size);
-    geometry.setAttribute(name,attribute.setUsage(T.DynamicDrawUsage));
-    return attribute;
+  function attribute(name,size) {
+    const data = new T.InstancedBufferAttribute(new Float32Array(capacity*size),size);
+    geometry.setAttribute(name,data.setUsage(T.DynamicDrawUsage));
+    return data;
   }
-  const start = field('fromPoint',3), end = field('toPoint',3);
-  const shape = field('shape',4), tint = field('tint',4);
+  const start = attribute('fromPoint',3), end = attribute('toPoint',3);
+  const shape = attribute('shape',4), tint = attribute('tint',4);
   const material = new T.ShaderMaterial({
     vertexShader, fragmentShader, uniforms:{grain:{value:grain}},
     transparent:true, depthWrite:false, premultipliedAlpha:true,
@@ -215,7 +305,7 @@ export function createEffects(scene,house=false) {
       // Larger fragments cool to black as they fall back to the deck.
       const p = i%8===0 && life>.5
         ? spawn(fire,position,.12+.13*Math.random(),life,0xff7a1a)
-        : spawn(streak,position,.025+.034*Math.random(),life*(.25+.75*Math.random()),
+        : spawn(streak,position,(outward ? .012 : .025)*(.73+Math.random()),life*(.25+.75*Math.random()),
           i%3 ? 0xff701e : 0xffcf78,1.6);
       p.velocity.randomDirection();
       if (outward) {
@@ -226,7 +316,7 @@ export function createEffects(scene,house=false) {
       }
       p.velocity.multiplyScalar(speed*(.25+Math.random()));
       if (!outward) p.velocity.z += speed*.3;
-      p.gravity = .38*9.80665;
+      p.gravity = gravity;
     }
   }
 
@@ -249,18 +339,34 @@ export function createEffects(scene,house=false) {
   const sample = new T.Vector3();
   const outward = new T.Vector3();
   let muzzlePower = 0;
-  function splatter(position,color) {
-    const mist = spawn(smoke,position,.075,.24,color,.72);
-    mist.velocity.copy(outward).multiplyScalar(.84);
-    mist.growth = .21;
-    for (let i=0;i<6;i++) {
-      const drop = spawn(streak,position,.028,.18+.12*Math.random(),color,.88);
-      drop.velocity.randomDirection().add(outward).multiplyScalar(1.7);
-      drop.gravity = .38*9.80665;
+  function impact(position,damage) {
+    // A hit on a moving body kicks up fragments without leaving a
+    // decal suspended in the air once the body has moved away.
+    const face = !damage && marks && surface(plan,position,outward);
+    if (plan && !damage && !face) return;
+    if (face) marks.mark(position,outward,face);
+    const finish = face?.finish ?? metal, hard = finish===metal;
+    strike.position.copy(position).addScaledVector(outward,.12);
+    strike.intensity = hard ? 2.3 : .39;
+    spawn(streak,position,hard ? .21 : .14,flashLife,0xffca86,hard ? .84 : .33);
+    if (hard) sparks(position,damage ? 7 : 11,damage ? 4 : 6,.34,outward);
+
+    for (let i=0;i<(hard ? 4 : 8);i++) {
+      const chip = spawn(debris,position,.009+Math.random()*.012,.31+.34*Math.random(),finish.chip);
+      chip.velocity.randomDirection().add(outward).multiplyScalar(.7+Math.random()*2.7);
+      chip.gravity = gravity;
+    }
+    for (let i=0;i<(hard ? 2 : 4);i++) {
+      const dust = spawn(smoke,position,.07+.07*Math.random(),.42+.34*Math.random(),finish.dust,hard ? .26 : .42);
+      dust.velocity.randomDirection().add(outward).multiplyScalar(.5+.52*Math.random());
+      dust.velocity.z += .43;
+      dust.growth = hard ? .31 : .47;
     }
   }
 
   function emit({type,weapon,position,end,damage,powered}) {
+    if (!finite(position) || (end && !finite(end))) return;
+    if ((type==='hostile' || type==='trail') && !end) return;
     if (type==='shot') {
       const rifle = weapon==='rifle', launch = weapon==='missile';
       muzzle.position.copy(position);
@@ -289,37 +395,20 @@ export function createEffects(scene,house=false) {
       if (end) vapor.velocity.addScaledVector(axis,1.4);
       vapor.growth = .19;
     } else if (type==='hostile') {
-      // Use the clipped segment supplied by the squad. Keep the player's
-      // muzzle light and the drones' red flashes independent during bursts.
-      const red = 0xff293b;
+      // A short warm streak follows the actual clipped segment. Mission
+      // rifles model their own muzzle flash. Keep the drone flare in CQB.
       outward.subVectors(position,end).normalize();
-      spawn(streak,position,.34,flashLife,0xff4832,1.62);
-      spawn(incoming,position,.026,.13,red,1.32).head.copy(end);
-      spawn(streak,end,damage ? .16 : .25,.135,red,.96);
-      if (!damage) {
-        paint?.mark(end,red);
-        splatter(end,red);
-      }
+      if (!plan) spawn(streak,position,.27,flashLife,0xffab67,1.2);
+      spawn(incoming,position,.018,flashLife,0xffb367,1.04).head.copy(end);
+      if (!damage) impact(end,0);
     } else if (type==='impact') {
-      const mint = 0x16ecb2;
-      if (!damage && paint?.mark(position,mint)) {
-        splatter(position,mint);
-        return;
-      }
-      strike.position.copy(position).addScaledVector(outward,.12);
-      strike.intensity = damage ? 6 : 2;
-      spawn(streak,position,damage ? .54 : .35,.135,0xffba60,damage ? 1.22 : .78);
-      const dust = spawn(smoke,position,.12,.42,0x9c948e,.22);
-      dust.velocity.copy(outward).multiplyScalar(1.25);
-      dust.velocity.z += .48;
-      dust.growth = .51;
-      sparks(position,damage ? 14 : 8,damage ? 7 : 5,.41,outward);
+      impact(position,damage);
     } else if (type==='trail') {
       // The sim emits swept segments at 120 Hz. Ease in the motor glow
       // as the round clears the pack and accelerates out of its arc.
       const distance = position.distanceTo(end);
       const power = powered ? Math.min(1,distance/.23) : .08;
-      const steps = Math.max(1,Math.ceil(distance/.25));
+      const steps = Math.min(capacity,Math.max(1,Math.ceil(distance/.25)));
       const beam = spawn(streak,position,.066,flashLife,0x89deff,power);
       beam.head.copy(end);
       for (let i=0;i<steps;i++) {
@@ -332,16 +421,19 @@ export function createEffects(scene,house=false) {
       spawn(streak,end,.12+.29*power,flashLife,0x72b7ff,.44*power);
     } else if (type==='blast') {
       explosion(position,1);
-    } else if (type==='kill') {
+    } else if (type==='kill' && !plan) {
       if (weapon==='missile') sparks(position,28,8,.94);
       else explosion(position,.5);
     }
   }
 
   function update(dt,missiles=[]) {
-    if (dt>=5) paint?.clear(); // Reset advances effects five seconds.
+    if (!(dt>=0 && Number.isFinite(dt))) return;
+    marks?.update(dt>=5); // Reset advances effects five seconds.
     rounds.count = 0;
     for (const {position,previous,arc} of missiles) {
+      if (!finite(position) || !finite(previous) || !finite(arc?.v0)) continue;
+      if (rounds.count===rounds.instanceMatrix.count) break;
       // As the round turns away from the tube, leave a radius of clearance
       // at the lip and show only the length that has emerged.
       const exposed = position.distanceTo(arc.v0)-roundRadius;
@@ -375,7 +467,7 @@ export function createEffects(scene,house=false) {
         }
         p.velocity.multiplyScalar(Math.exp(-dt*(p.gravity ? 1.2 : 2.6)));
         p.tail.copy(p.head);
-        if (p.gravity) p.tail.addScaledVector(p.velocity,-.034);
+        if (p.gravity && p.kind!==debris) p.tail.addScaledVector(p.velocity,-Math.min(.028,p.age));
       }
       start.setXYZ(n,p.tail.x,p.tail.y,p.tail.z);
       end.setXYZ(n,p.head.x,p.head.y,p.head.z);
@@ -389,7 +481,7 @@ export function createEffects(scene,house=false) {
   }
 
   function dispose() {
-    paint?.dispose();
+    marks?.dispose();
     scene.remove(particles,muzzle,strike,rounds);
     rounds.dispose();
     rounds.geometry.dispose();

@@ -1,7 +1,7 @@
 import { MathUtils, Vector3 } from 'three';
-import { starts } from './houseLayout.mjs';
-import { blocked } from './houseTrace.mjs';
-import { createRouter, walkable } from './route.mjs';
+import { starts as houseStarts } from './houseLayout.mjs';
+import { blocked as houseBlocked } from './houseTrace.mjs';
+import { createRouter, walkable as houseWalkable } from './route.mjs';
 import { createTeamPlan } from './teamPlan.mjs';
 import { createDroneFire } from './droneFire.mjs';
 
@@ -30,15 +30,21 @@ function separate({position,velocity},other,spacing) {
   velocity.y += y*correction+x*pass;
 }
 
-export function createSquad() {
+export function createSquad(field) {
+  const starts = field?.plan.starts ?? houseStarts;
+  const blocked = field?.blocked ?? houseBlocked;
+  const walkable = field?.walkable ?? houseWalkable;
+  const route = field?.route ?? createRouter();
+  const gate = field?.plan.gate;
   const targets = starts.map((_,id) => ({id,position:new Vector3(),velocity:new Vector3()}));
-  const route = createRouter(), paths = [];
-  const sensor = new Vector3(), next = new Vector3();
-  let plan, fire, time, nextPlan;
+  const paths = targets.map(() => []);
+  const sensor = new Vector3(), next = new Vector3(), desired = new Vector3();
+  let plan, fire, time, nextPlan, gateOpen;
 
   function reset() {
-    plan = createTeamPlan();
-    fire = createDroneFire();
+    plan = createTeamPlan(field);
+    fire = createDroneFire(field);
+    gateOpen = gate?.open;
     time = nextPlan = 0;
     for (const target of targets) {
       const {x,y} = starts[target.id];
@@ -46,11 +52,24 @@ export function createSquad() {
       target.velocity.set(0,0,0);
       Object.assign(target,{health:100,yaw:Math.PI/2,speed:0,aim:0,flash:0,
         visible:false,role:'patrol',contact:null,goal:null});
-      paths[target.id] = [];
+      if (field) {
+        const {spawn} = field.plan;
+        target.yaw = Math.atan2(spawn.y-y,spawn.x-x);
+        target.pitch = 0;
+      }
+      paths[target.id].length = 0;
     }
   }
 
   function sense(target,eye) {
+    if (field && !target.contact && !target.impact) {
+      // Beyond earshot an unalerted patrol can be approached from behind.
+      const dx = eye.x-target.position.x, dy = eye.y-target.position.y;
+      if (dx*dx+dy*dy>36 && dx*Math.cos(target.yaw)+dy*Math.sin(target.yaw)<0) {
+        target.visible = false;
+        return;
+      }
+    }
     target.visible = !blocked(sensor.copy(target.position).setZ(1.8),eye);
   }
 
@@ -72,7 +91,7 @@ export function createSquad() {
     return true;
   }
 
-  // Sidestepping can push a drone off its planned route. Slide along
+  // Sidestepping can push a teammate off its planned route. Slide along
   // a wall until the next route check, never through its corner.
   function slide(target,dt) {
     const {velocity,position} = target;
@@ -92,13 +111,16 @@ export function createSquad() {
     const path = paths[id];
     while (path.length && position.distanceToSquared(path[0])<arrivalSq) path.shift();
     const waypoint = path[0];
-    velocity.set(0,0,0);
+    desired.set(0,0,0);
     if (waypoint) {
       const pace = visible ? (role==='cover' ? 1 : 1.5) : (role==='patrol' ? 1.3 : topSpeed);
       const distance = position.distanceTo(waypoint);
-      const speed = Math.min(pace,target.speed+dt*7,distance/dt);
-      velocity.subVectors(waypoint,position).multiplyScalar(speed/distance);
+      const speed = Math.min(pace,target.speed+dt*7,distance/dt,field ? Math.sqrt(14*distance) : Infinity);
+      desired.subVectors(waypoint,position).multiplyScalar(speed/distance);
     }
+    // Limit changes of direction at a corner or when taking a firing stance.
+    if (field) velocity.add(desired.sub(velocity).clampLength(0,8*dt));
+    else velocity.copy(desired);
     for (const other of targets) {
       if (other!==target && other.health>0) separate(target,other.position,1.1);
     }
@@ -106,13 +128,21 @@ export function createSquad() {
     slide(target,dt);
     target.speed = velocity.length();
     if (target.speed>0) sense(target,eye);
-    const focus = target.visible ? eye : waypoint ?? target.contact;
+    const focus = target.visible ? eye : waypoint ?? target.contact ?? field?.plan.spawn;
     if (focus) face(target,focus,dt);
   }
 
   function step(dt,eye,events) {
-    if (!(dt>0 && Number.isFinite(dt))) return;
-    // Share sightings and choose routes at 4 Hz. Recheck each drone's own
+    if (!(dt>=Number.EPSILON && Number.isFinite(dt))) return;
+    if (field && (!eye?.isVector3 || !field.hall.containsPoint(eye))) return;
+    if (gateOpen!==gate?.open) {
+      // The field has refreshed its visibility graph. Drop outstanding orders
+      // and recompute immediately, even between the regular planning ticks.
+      gateOpen = gate.open;
+      for (const path of paths) path.length = 0;
+      nextPlan = time;
+    }
+    // Share sightings and choose routes at 4 Hz. Recheck each combatant's own
     // sight line after moving, before it can send a round downrange.
     for (const target of targets) if (target.health>0) sense(target,eye);
     if (time+1e-9>=nextPlan) {

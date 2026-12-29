@@ -1,17 +1,20 @@
 import { Vector3 } from 'three';
 import { panels } from './houseLayout.mjs';
 
-const radius = .42;
-const walls = panels.map(({x,y,hx,hy}) => ({x,y,hx:hx+radius,hy:hy+radius}));
-
-function inside({x,y}) {
-  return x>=-11 && x<=11 && y>=-37 && y<=11;
+function expand(panels,radius) {
+  return panels.filter(panel => !panel.open)
+    .map(({x,y,hx,hy}) => ({x,y,hx:hx+radius,hy:hy+radius}));
 }
 
-// Test a swept drone against every panel, including low cover. A separating
+function inside(point,{minX,maxX,minY,maxY}) {
+  return Number.isFinite(point?.x) && Number.isFinite(point.y) &&
+    point.x>=minX && point.x<=maxX && point.y>=minY && point.y<=maxY;
+}
+
+// Test a swept footprint against every panel, including low cover. A separating
 // axis is either a wall normal (X/Y) or perpendicular to the movement.
-export function walkable(a,b=a) {
-  if (!inside(a) || !inside(b)) return false;
+function clearSegment(walls,bounds,a,b=a) {
+  if (!inside(a,bounds) || !inside(b,bounds)) return false;
   const dx = b.x-a.x, dy = b.y-a.y;
   const mx = a.x+dx*.5, my = a.y+dy*.5;
   const ax = Math.abs(dx), ay = Math.abs(dy);
@@ -27,9 +30,9 @@ function distance(a,b) {
   return Math.hypot(a.x-b.x,a.y-b.y);
 }
 
-// The floor plan is static. Link visible corners once, leaving a little
+// Link visible corners once per floor plan change, leaving a little
 // clearance at turns for the squad's steering and separation movements.
-function corners() {
+function corners(walls,walkable) {
   const nodes = [];
   for (const wall of walls) {
     for (const sx of [-1,1]) for (const sy of [-1,1]) {
@@ -49,8 +52,8 @@ function corners() {
   return nodes;
 }
 
-export function createRouter() {
-  const nodes = corners();
+function buildRouter(walls,walkable) {
+  const nodes = corners(walls,walkable);
   const cost = new Float64Array(nodes.length);
   const rank = new Float64Array(nodes.length);
   const next = new Int32Array(nodes.length);
@@ -59,6 +62,7 @@ export function createRouter() {
   return function route(from,to) {
     if (!walkable(from) || !walkable(to)) return [];
     const z = from.z ?? 1.38;
+    if (!Number.isFinite(z)) return [];
     const end = new Vector3(to.x,to.y,z);
     if (walkable(from,to)) return [end];
 
@@ -93,4 +97,33 @@ export function createRouter() {
       }
     }
   };
+}
+
+// Keep the original drone footprint and centre limits for the training house.
+const houseWalls = expand(panels,.42);
+const houseBounds = {minX:-11,maxX:11,minY:-37,maxY:11};
+export function walkable(a,b) {
+  return clearSegment(houseWalls,houseBounds,a,b);
+}
+
+export function createRouter() {
+  return buildRouter(houseWalls,walkable);
+}
+
+export function createRoutes(plan) {
+  const radius = .475; // Leave room for the Goliath suit along mission paths.
+  const {minX,maxX,minY,maxY} = plan.bounds;
+  const bounds = {minX:minX+radius,maxX:maxX-radius,minY:minY+radius,maxY:maxY-radius};
+  let walls, findPath;
+  function walkable(a,b) {
+    return clearSegment(walls,bounds,a,b);
+  }
+  // Squad and planner keep these functions across a breach. Refresh both
+  // the footprint checks and the visibility graph behind the same references.
+  function refresh() {
+    walls = expand(plan.panels,radius);
+    findPath = buildRouter(walls,walkable);
+  }
+  refresh();
+  return {walkable,route:(from,to) => findPath(from,to),refresh};
 }

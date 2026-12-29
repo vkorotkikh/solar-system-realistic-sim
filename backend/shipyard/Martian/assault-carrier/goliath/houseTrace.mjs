@@ -1,16 +1,18 @@
 import { panels } from './houseLayout.mjs';
 
-const boxes = panels.map(({x,y,hx,hy,height}) => ({
-  minX:x-hx, maxX:x+hx, minY:y-hy, maxY:y+hy, height,
-}));
+export function validDirection({x,y,z}) {
+  const lengthSq = x*x+y*y+z*z;
+  return lengthSq>0 && Number.isFinite(lengthSq);
+}
 
 // Clip a finite segment against each panel's three slabs. Work in fractions
 // so sight checks can stop at the first obstruction without normalizing a ray.
-function coverFraction({x,y,z},dx,dy,dz,padding,any) {
+function coverFraction(boxes,{x,y,z},dx,dy,dz,padding,any) {
   if (!dx && !dy && !dz) return 1;
   const ix = 1/dx, iy = 1/dy, iz = 1/dz;
   let nearest = 1;
   for (const box of boxes) {
+    if (box.panel?.open) continue;
     let enter = 0, exit = nearest;
     const x0 = box.minX-padding-x, x1 = box.maxX+padding-x;
     if (dx) {
@@ -26,7 +28,7 @@ function coverFraction({x,y,z},dx,dy,dz,padding,any) {
       if (enter>exit) continue;
     } else if (y0>0 || y1<0) continue;
 
-    const z0 = -padding-z, z1 = box.height+padding-z;
+    const z0 = box.minZ-padding-z, z1 = box.maxZ+padding-z;
     if (dz) {
       enter = Math.max(enter,(dz>0 ? z0 : z1)*iz);
       exit = Math.min(exit,(dz>0 ? z1 : z0)*iz);
@@ -42,18 +44,35 @@ function coverFraction({x,y,z},dx,dy,dz,padding,any) {
   return nearest;
 }
 
-export function blocked(a,b,padding=0) {
-  return coverFraction(a,b.x-a.x,b.y-a.y,b.z-a.z,padding,true)<1;
+export function createCover({panels,kind,bounds,gate}) {
+  // Panel extents are static, but opening a gate must affect the very next ray.
+  const boxes = panels.map(panel => {
+    const {x,y,hx,hy,height} = panel;
+    return {panel,minX:x-hx,maxX:x+hx,minY:y-hy,maxY:y+hy,minZ:0,maxZ:height};
+  });
+  if (kind==='earth' && gate) {
+    // The upper floors over the lobby remain solid above the open doorway.
+    const {minX,maxX,minY,ceiling} = bounds;
+    boxes.push({minX,maxX,minY,maxY:gate.y+gate.hy,minZ:gate.height,maxZ:ceiling});
+  }
+
+  function blocked(a,b,padding=0) {
+    return coverFraction(boxes,a,b.x-a.x,b.y-a.y,b.z-a.z,padding,true)<1;
+  }
+
+  // Direction is a unit vector. Preserve the caller's endpoint on a miss.
+  function traceCover(origin,direction,end,padding=0) {
+    if (!validDirection(direction)) return false;
+    const length = Math.hypot(end.x-origin.x,end.y-origin.y,end.z-origin.z);
+    const dx = direction.x*length, dy = direction.y*length, dz = direction.z*length;
+    const t = coverFraction(boxes,origin,dx,dy,dz,padding,false);
+    if (t===1) return false;
+    end.x = origin.x+dx*t;
+    end.y = origin.y+dy*t;
+    end.z = origin.z+dz*t;
+    return true;
+  }
+  return {blocked,traceCover};
 }
 
-// Direction is a unit vector. Preserve the caller's endpoint on a miss.
-export function traceCover(origin,direction,end,padding=0) {
-  const length = Math.hypot(end.x-origin.x,end.y-origin.y,end.z-origin.z);
-  const dx = direction.x*length, dy = direction.y*length, dz = direction.z*length;
-  const t = coverFraction(origin,dx,dy,dz,padding,false);
-  if (t===1) return false;
-  end.x = origin.x+dx*t;
-  end.y = origin.y+dy*t;
-  end.z = origin.z+dz*t;
-  return true;
-}
+export const {blocked,traceCover} = createCover({panels});

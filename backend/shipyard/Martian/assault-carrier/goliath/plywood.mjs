@@ -83,17 +83,6 @@ function wear(ctx,random) {
     ctx.lineTo(x+dx*.4+1+random()*(i%8 ? 2 : 5),y+dy*.47);
     ctx.fill();
   }
-  // Faded paint, subordinate to the larger splashes placed per wall.
-  for (const color of ['#287e8580','#dc6220a0','#ece1ad8c']) {
-    const x = 50+random()*(width-100), y = 50+random()*(height-100);
-    ctx.fillStyle = color;
-    for (let i=0;i<38;i++) {
-      const a = random()*tau, d = random()**3*40, r = .6+random()**3*2.4;
-      ctx.beginPath();
-      ctx.ellipse(x+Math.cos(a)*d,y+Math.sin(a)*d,r,r*.6,a,0,tau);
-      ctx.fill();
-    }
-  }
 }
 
 export function plywood() {

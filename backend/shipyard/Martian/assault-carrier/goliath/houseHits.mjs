@@ -1,7 +1,7 @@
 import { Box3, Ray, Sphere, Vector3 } from 'three';
-import { traceCover } from './houseTrace.mjs';
+import { traceCover, validDirection } from './houseTrace.mjs';
 
-// Upright practice drone in metres, +X forward, +Y left, Z above the deck.
+// Upright humanoid in metres, +X forward, +Y left, Z above the deck.
 // Allow room for the strides and raised arms without closing the leg gap.
 function box(back,front,y,halfWidth,bottom,top) {
   return new Box3(new Vector3(back,y-halfWidth,bottom),new Vector3(front,y+halfWidth,top));
@@ -30,7 +30,7 @@ const standing = volumes(0), moving = volumes(.105);
 const local = new Ray(), point = new Vector3();
 
 function distanceSq(origin,direction,{position,yaw=0,speed}) {
-  // Rotate the ray into the drone frame once for all the body volumes.
+  // Rotate the ray into the target frame once for all the body volumes.
   const c = Math.cos(yaw), s = Math.sin(yaw);
   const dx = origin.x-position.x, dy = origin.y-position.y;
   local.origin.set(c*dx+s*dy,c*dy-s*dx,origin.z);
@@ -45,18 +45,23 @@ function distanceSq(origin,direction,{position,yaw=0,speed}) {
   return nearest;
 }
 
-// The caller supplies a unit direction and an endpoint at the hall or segment limit.
-export function traceHouse(origin,direction,targets,end) {
-  traceCover(origin,direction,end);
-  let hit, nearest = origin.distanceToSquared(end);
-  for (const target of targets) {
-    if (target.health<=0) continue;
-    const distance = distanceSq(origin,direction,target);
-    if (distance<nearest) {
-      nearest = distance;
-      hit = target;
+export function createHitTest(traceCover) {
+  // The caller supplies a unit direction and an endpoint at the hall or segment limit.
+  return function traceHouse(origin,direction,targets,end) {
+    if (!validDirection(direction)) return;
+    traceCover(origin,direction,end);
+    let hit, nearest = origin.distanceToSquared(end);
+    for (const target of targets) {
+      if (target.health<=0) continue;
+      const distance = distanceSq(origin,direction,target);
+      if (distance<nearest) {
+        nearest = distance;
+        hit = target;
+      }
     }
-  }
-  if (hit) end.copy(origin).addScaledVector(direction,Math.sqrt(nearest));
-  return hit;
+    if (hit) end.copy(origin).addScaledVector(direction,Math.sqrt(nearest));
+    return hit;
+  };
 }
+
+export const traceHouse = createHitTest(traceCover);

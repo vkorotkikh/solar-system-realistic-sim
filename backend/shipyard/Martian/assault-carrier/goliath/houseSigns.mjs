@@ -1,4 +1,4 @@
-// Painted wayfinding and old practice hits. One atlas, one draw call.
+// Painted wayfinding. One atlas, one draw call.
 import * as T from 'three';
 import { panels, zones } from './houseLayout.mjs';
 
@@ -32,30 +32,6 @@ function sector(ctx,{id,name}) {
   ctx.fillText(name,209,337,238);
 }
 
-// Thick centre with radial jets, satellite drops and a little downward runoff.
-function splash(ctx,random,color) {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  for (let i=0; i<96; i++) {
-    const theta = i*Math.PI/48, r = 28+random()*10+random()**10*52;
-    ctx.lineTo(r*Math.cos(theta),r*Math.sin(theta));
-  }
-  ctx.fill();
-  for (let i=0;i<85;i++) {
-    const a = random()*2*Math.PI, r = 36+random()**2*79;
-    ctx.beginPath();
-    ctx.ellipse(r*Math.cos(a),r*Math.sin(a),1+random()**3*8,1+random()*2,a,0,2*Math.PI);
-    ctx.fill();
-  }
-  for (let i=0;i<3;i++) {
-    const x = (random()-.5)*43, y = 50+random()*62, r = 1+random()*2;
-    ctx.fillRect(x-r,20,2*r,y-20);
-    ctx.beginPath();
-    ctx.arc(x,y,r*1.5,0,Math.PI*2);
-    ctx.fill();
-  }
-}
-
 function atlas() {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 1024;
@@ -66,10 +42,6 @@ function atlas() {
     ctx.save();
     ctx.translate(i%2*384,Math.floor(i/2)*384);
     sector(ctx,zone);
-    ctx.restore();
-    ctx.save();
-    ctx.translate(896,128+256*i);
-    splash(ctx,random,i%2 ? '#ff6314' : '#0087ac');
     ctx.restore();
   });
 
@@ -125,18 +97,6 @@ export function buildSigns(parent) {
     mark(main,1,sign*(main.hx-1.25),1.77,1.86,1.86,u,v,384,384);
     mark(other,1,-sign*(other.hx-1.14),1.8,1.53,.89,0,768,440,256,sign<0);
     mark(main,-1,-sign*(main.hx-.67),1.92,1.13,1.13,u,v,384,384);
-  });
-
-  panels.forEach((panel,i)=>{
-    const low = panel.height<2;
-    if (!low && i%3===0) return;
-    const side = low || i%4<3 ? 1 : -1;
-    const reach = Math.max(panel.hx,panel.hy)-.67;
-    const x = -reach*Math.cos(i*2.27);
-    const z = low ? 1.09+(i%3)*.08 : 1.37+(i%5)*.18;
-    const size = .42+(i%4)*.08;
-    mark(panel,side,x,z,size,size,768,(i%4)*256,256,256);
-    if (i%4===0) mark(panel,side,x+.23,z-.18,.38,.38,768,512,256,256);
   });
 
   const geometry = new T.BufferGeometry();

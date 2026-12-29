@@ -2,6 +2,8 @@ import { Box3, Ray, Vector3 } from 'three';
 import { blocked, traceCover } from './houseTrace.mjs';
 import { hall } from './houseView.mjs';
 
+const practice = {hall,blocked,traceCover};
+const rifleHeight = 1.715, aimBelowEye = .29;
 const suit = new Box3(), shot = new Ray();
 const shoulder = new Vector3(), muzzle = new Vector3();
 
@@ -19,30 +21,42 @@ function crossesAlly(a,b,shooter,targets) {
   return false;
 }
 
-function aligned(target,eye,targets) {
+function aligned(target,eye,targets,field) {
   if (!target.visible) return false;
   const {position,yaw} = target;
   const c = Math.cos(yaw), s = Math.sin(yaw);
   const dx = eye.x-position.x, dy = eye.y-position.y;
   const distance = Math.hypot(dx,dy);
   if (distance<.62 || c*dx+s*dy < .985*distance) return false;
-  // Match the raised marker on humanoid.mjs. A drone peering around a
-  // corner can see the operator before its barrel clears the plywood.
-  shoulder.set(position.x,position.y,1.715);
-  muzzle.set(position.x+.56*c+.12*s,position.y+.56*s-.12*c,shoulder.z);
-  return !blocked(shoulder,muzzle) && !blocked(muzzle,eye)
-    && !crossesAlly(shoulder,eye,target,targets);
+
+  // The head can see over a screen or around a jamb before the rifle clears.
+  // Match the shoulder and the half-metre barrel on the raised character rig.
+  let pitch = 0;
+  if (field) {
+    if (!(target.speed>=0 && target.speed<=1.9) || !Number.isFinite(yaw)
+      || !field.hall.containsPoint(position) || !field.hall.containsPoint(eye)) return false;
+    pitch = Math.max(-.62,Math.min(.62,Math.atan2(eye.z-aimBelowEye-rifleHeight,distance-.06)));
+    target.pitch = pitch;
+  }
+  shoulder.set(position.x,position.y,rifleHeight);
+  const reach = .06+.5*Math.cos(pitch);
+  muzzle.set(position.x+reach*c+.12*s,position.y+reach*s-.12*c,shoulder.z+.5*Math.sin(pitch));
+  const scene = field ?? practice;
+  return (!field || field.hall.containsPoint(muzzle)) && !scene.blocked(shoulder,muzzle)
+    && !scene.blocked(muzzle,eye) && !crossesAlly(shoulder,eye,target,targets);
 }
 
-function shoot(target,state,eye,targets,events) {
-  // Two independent repeatable sequences give each drone a different
-  // pattern. Movement and distance widen it. Reset replays the same drill.
+function shoot(target,state,eye,targets,events,field) {
+  // Independent repeatable sequences vary each shooter's pattern. During
+  // a burst the carbine walks upward, then settles between bursts.
   const n = state.round++ + target.id*13;
-  const spread = .3+.036*muzzle.distanceTo(eye)+.1*target.speed;
+  const distance = muzzle.distanceTo(eye);
+  const spread = .3+(field ? .038 : .036)*distance+.1*target.speed;
   const side = (2*((.13+n*.618034)%1)-1)*spread;
   const lift = (((.7+n*.414214)%1)-.5)*spread;
+  const offset = field ? state.climb*distance-aimBelowEye : -.24;
   shot.origin.copy(muzzle);
-  shot.direction.set(-side*Math.sin(target.yaw),side*Math.cos(target.yaw),lift-.24)
+  shot.direction.set(-side*Math.sin(target.yaw),side*Math.cos(target.yaw),lift+offset)
     .add(state.track).sub(muzzle).normalize();
 
   // Resolve the actual spread ray against the suit and the nearest wall.
@@ -50,9 +64,10 @@ function shoot(target,state,eye,targets,events) {
   suit.min.set(eye.x-.27,eye.y-.27,Math.max(0,eye.z-2.048));
   suit.max.set(eye.x+.27,eye.y+.27,eye.z+.14);
   const end = new Vector3();
+  const scene = field ?? practice;
   const hit = shot.intersectBox(suit,end)!==null;
-  if (!hit) shot.intersectBox(hall,end);
-  const cover = traceCover(muzzle,shot.direction,end);
+  if (!hit) shot.intersectBox(scene.hall,end);
+  const cover = scene.traceCover(muzzle,shot.direction,end);
   if (crossesAlly(muzzle,end,target,targets)) return false;
   events.push({type:'hostile',targetId:target.id,position:muzzle.clone(),end,
     damage:hit && !cover ? 6 : 0});
@@ -60,33 +75,53 @@ function shoot(target,state,eye,targets,events) {
   return true;
 }
 
-export function createDroneFire() {
+export function createDroneFire(field) {
   const states = [];
   return function fire(dt,target,eye,targets,events) {
-    const state = states[target.id] ??= {track:new Vector3(),round:0,burst:0,wait:0};
+    if (!(dt>0 && Number.isFinite(dt))) return;
+    const state = states[target.id] ??= {track:new Vector3(),round:0,burst:0,wait:0,hold:0};
     target.flash = Math.max(0,target.flash-dt);
     state.wait = Math.max(0,state.wait-dt);
-    if (target.health<=0 || !aligned(target,eye,targets)) {
+    state.hold = Math.max(0,state.hold-dt);
+    if (field && target.impact && state.impact!==target.impact.id) {
+      state.impact = target.impact.id;
+      state.wait = Math.max(state.wait,.21);
+      state.burst = 0;
+      target.aim = 0;
+    }
+    if (target.health<=0 || !aligned(target,eye,targets,field)) {
       // Breaking contact cancels a burst. Peeking again always gets a warning.
       state.burst = 0;
       target.aim = 0;
       return;
     }
     if (!state.burst && state.wait>0) {
-      if (!target.flash) target.aim = 0;
+      if (!target.flash) target.aim = field ? Math.max(0,target.aim-dt) : 0;
       return;
     }
-    // The marker follows a moving operator with a short lag.
+    // Follow a moving operator with a short lag.
     if (!target.aim) state.track.copy(eye);
     else state.track.lerp(eye,1-Math.exp(-6*dt));
-    target.aim = Math.min(1,target.aim+dt/(.8+.09*target.id));
+    const reaction = field ? .8+.013*muzzle.distanceTo(eye)+.11*(target.id%4)+.08*target.speed
+      : .8+.09*target.id;
+    target.aim = Math.min(1,target.aim+dt/reaction);
     if (target.aim<1 || state.wait>0) return;
-    if (!state.burst) state.burst = 3;
-    if (!shoot(target,state,eye,targets,events)) {
+    if (!state.burst) {
+      // Take turns covering the others. Keep following the operator while
+      // a teammate fires, and recheck the sight line before each round.
+      if (field && targets.some(t=>t!==target && t.health>0 && states[t.id]?.hold>0)) return;
+      state.burst = field && (target.id+state.round)%4===1 ? 2 : 3;
+      state.climb = 0;
+    }
+    if (!shoot(target,state,eye,targets,events,field)) {
       state.burst = 0;
       target.aim = 0;
       return;
     }
-    state.wait = --state.burst ? .18 : 1.05+.08*(target.id%3);
+    if (field) {
+      state.hold = .44;
+      state.climb += .008;
+      state.wait = --state.burst ? .14 : 1+.1*(target.id%3);
+    } else state.wait = --state.burst ? .18 : 1.05+.08*(target.id%3);
   };
 }

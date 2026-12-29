@@ -66,36 +66,25 @@ try {
     slider.dispatchEvent(new Event('input'));
     return document.querySelector('#film').toDataURL('image/jpeg', .96);
   }));
-  // Drive the offline range through its controls and advance the browser
-  // clock to the same frame of the exercise on every capture.
+  // Each scenario is idle until the first move or shot. Load independent
+  // pages because the scenario picker reloads on a hash change.
   await page.setViewportSize({width:1600,height:960});
   await page.addInitScript(() => {
     let seed = 32;
     Math.random = () => ((seed = (1664525*seed + 1013904223) >>> 0)/4294967296);
   });
-  const now = new Date('2026-01-01T00:00:00Z');
-  await page.clock.install({time:now});
-  await page.clock.pauseAt(new Date(now.getTime()+1000));
-  await page.goto(new URL('../goliath-range.html',import.meta.url).href);
-  const still = async name => {
-    assert.deepEqual(errors,[]);
+  for (const [scenario,name,count] of [['earth','goliath-range','8'],['ship','goliath-visor','5']]) {
+    await page.goto('about:blank');
+    await page.goto(new URL('../goliath-range.html#'+scenario,import.meta.url).href);
+    assert.equal(await page.locator('#scenario').inputValue(),scenario);
+    assert.equal(await page.locator('#hud-weapon').textContent(),'Rifle');
+    assert.equal(await page.locator('#hud-ammo').textContent(),'50');
+    assert.equal(await page.locator('#hud-spares').textContent(),'6 spare mags');
+    assert.equal(await page.locator('#house-left').textContent(),count);
+    assert.equal(await page.locator('#interact').isVisible(),scenario==='ship');
     await page.screenshot({path:fileURLToPath(new URL(name+'.jpg',output)),quality:94});
-  };
-  await page.clock.runFor(32);
-  await page.keyboard.press('3');
-  await page.clock.runFor(352);
-  assert.equal(await page.locator('#hud-lock').textContent(),'Locked 01');
-  await page.keyboard.press('f');
-  await page.clock.runFor(736);
-  assert.equal(await page.locator('#hud-kills').textContent(),'01');
-  await still('goliath-range');
-  await page.reload();
-  await page.clock.runFor(32);
-  assert.equal(await page.locator('#hud-weapon').textContent(),'Rifle');
-  assert.equal(await page.locator('#hud-ammo').textContent(),'50');
-  assert.equal(await page.locator('#hud-spares').textContent(),'6 spare mags');
-  assert.equal(await page.locator('#house-left').textContent(),'5');
-  await still('goliath-visor');
+    assert.deepEqual(errors,[]);
+  }
 } finally {
   await browser.close();
 }

@@ -97,7 +97,7 @@
 .visor-arc {stroke:var(--phosphor);stroke-width:1.2}
 .goliath-hud[data-armament=rifle] .visor-arc {display:none}
 .goliath-hud[data-armament=missile] .visor-arc {transform:scale(1.5);stroke:var(--flare)}
-.goliath-hud[data-view=visor][data-armament=rifle]:not(.reloading) .visor-reticle > :not(#hud-hit) {display:none}
+.goliath-hud[data-view=visor][data-armament=rifle]:not(.reloading):not(.low-ready) .visor-reticle > :not(#hud-hit) {display:none}
 #hud-track {position:absolute;transform:translate(-50%,-50%);filter:drop-shadow(0 1px 2px #000);color:var(--flare)}
 #hud-track svg {display:block;fill:none;stroke:currentColor;stroke-width:2.5}
 #hud-track circle {stroke-width:1.3}
@@ -144,3 +144,6 @@
   #hud-weapon {white-space:normal;line-height:1.1}
   .visor-line,#hud-reload {gap:.3em;font-size:10px;letter-spacing:0}
 }
+
+.goliath-hud.low-ready .visor-reticle {width:clamp(32px,5.4vh,54px);stroke-width:2.6}
+.goliath-hud.low-ready .visor-reticle circle {color:var(--phosphor);stroke-width:4}

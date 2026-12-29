@@ -1,17 +1,24 @@
 import { poseGlove } from './glove.mjs';
 
 export function balance({walk,swing,gaitPhase,breath,room,relaxed,
-  airBlend,thrust,rise,fall,brace,landing,rebound,aiming,kick,travelAngle,crouch=0}) {
+  airBlend,thrust,rise,fall,brace,landing,rebound,aiming,wristGun,kick,travelAngle,crouch=0}) {
   // The left boot bears weight half a step after its heel strike.
   const support = walk*Math.sin(gaitPhase);
   const forward = Math.cos(travelAngle);
-  const sway = (.009+.018*room)*support;
   const drive = walk*(.3+.7*room);
+  // At a run the operator drives out of each planted boot, loading
+  // the opposite shoulder. Keep the compact stance beside a wall.
+  const freeSpace = aiming || wristGun ? room : 0;
+  const run = freeSpace*(1-crouch)*Math.max(0,(walk-.8)*5)**2;
+  // Shift weight onto the firing side during the first part of the
+  // recoil stroke. Move the hips to keep the stock clear of the vest.
+  const shoulder = freeSpace*kick*kick;
+  const sway = (.009+.018*room)*support - .012*shoulder;
   // The right knee leads the jump. Counter with the left shoulder, then
   // let the heavier cannon side settle last as the legs take the load.
   const free = aiming ? 0 : room;
   const lift = rise*airBlend;
-  const roll = .019*support + .035*drive*Math.sin(travelAngle)
+  const roll = (.019+.014*run)*support + .035*drive*Math.sin(travelAngle)
     + free*(.036*lift-.024*brace+.032*landing-.016*rebound);
   // Sit back over the heels while the knees travel forward. The loaded
   // pack tips forward with the chest, keeping the head over the soles.
@@ -20,9 +27,10 @@ export function balance({walk,swing,gaitPhase,breath,room,relaxed,
   const yieldOnImpact = 1-.85*crouch;
   const settle = crouch*(2-crouch);
   const setback = (.088+.028*room-.008*walk*(1-room))*landing*yieldOnImpact
-    + .014*kick + (.123+.037*room)*settle;
+    + .014*kick + .009*shoulder + (.123+.037*room)*settle;
   const lean = .006*breath + .012*relaxed + (.071*thrust+.045*rise-.015*fall)*airBlend
     + .054*drive*forward + walk*(.022+.008*Math.cos(2*gaitPhase))
+    + run*forward*(.036+.012*Math.sin(2*gaitPhase))
     + (.112+.056*room)*landing*yieldOnImpact - .034*kick
     + free*(.044*brace+.051*landing+.027*rebound)*yieldOnImpact
     + (.16+.048*room)*settle;

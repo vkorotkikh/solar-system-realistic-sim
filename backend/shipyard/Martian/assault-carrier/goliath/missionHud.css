@@ -1,0 +1,130 @@
+/* Keep the real visor's ammunition, seeker, sight and compass. */
+.mission-active {
+  --edge:16px;
+  --top:max(var(--edge),env(safe-area-inset-top));
+  --right:max(var(--edge),env(safe-area-inset-right));
+  --bottom:max(var(--edge),env(safe-area-inset-bottom));
+  --left:max(var(--edge),env(safe-area-inset-left));
+  --meter:clamp(180px,15vw,260px);
+  --ice:#a4e2eb;
+  --danger:#ff806f;
+  --night:#04101dc9;
+}
+.mission-active :is(.visor-score,.visor-contacts,.visor-bank,.visor-pitch,.visor-suit,
+    .visor-motion,.visor-brow,.visor-mark) {display:none}
+.mission-active #hud-heading {top:var(--top);bottom:auto;letter-spacing:.14em}
+.mission-active .visor-compass {
+  top:calc(var(--top) + 16px);bottom:auto;width:680px;height:34px;
+  mask-image:linear-gradient(90deg,transparent 28%,black 46% 54%,transparent 72%);
+}
+.mission-hud {
+  position:fixed;inset:0;pointer-events:none;
+  color:#f1f7fc;letter-spacing:.08em;text-transform:uppercase;
+  font:600 clamp(11px,.83vw,15px)/1.2 'Oxanium',ui-monospace,monospace;
+  font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #02080c,0 0 9px #0a1520;
+}
+.mission-orders {
+  position:absolute;right:var(--right);top:var(--top);text-align:right;white-space:nowrap;
+  border-right:2px solid var(--warm);padding:6px 12px 7px 34px;
+  background:linear-gradient(90deg,transparent,var(--night));
+}
+#mission-location {color:var(--warm);letter-spacing:.12em}
+.mission-route {display:flex;justify-content:flex-end;align-items:center;gap:.7em;margin:.36em 0 .48em}
+#mission-objective {font:650 1.5em/1.2 system-ui,sans-serif;text-transform:none;letter-spacing:0}
+#mission-range {font-size:1.15em;letter-spacing:0;text-transform:none}
+#mission-range:empty {display:none}
+#mission-arrow {
+  width:13px;height:15px;background:var(--warm);
+  clip-path:polygon(50% 0,100% 100%,50% 72%,0 100%);
+}
+#mission-hint {margin-right:1em;color:var(--ice)}
+.mission:has(#interact:not([hidden])) #mission-hint {display:none}
+#mission-hint b {border:1px solid;border-radius:2px;padding:0 .25em}
+
+.mission-vitals,.mission-active .visor-loadout {
+  position:absolute;bottom:var(--bottom);top:auto;
+  width:var(--meter);box-sizing:border-box;padding:.8em;
+  background:linear-gradient(transparent,var(--night));border-bottom:1px solid;
+}
+.mission-active .visor-loadout {right:var(--right);color:var(--warm)}
+.mission-active .low .visor-loadout {color:var(--danger)}
+.mission-active .visor-gauge {height:4px;transform:none}
+.mission-vitals {left:var(--left);color:var(--ice)}
+.mission-vitals>div {
+  display:grid;grid-template-columns:4em 4ch 1fr;align-items:center;gap:.55em;margin-bottom:.3em
+}
+.mission-vitals b {text-align:right;font-size:1.2em;letter-spacing:0}
+.mission-vitals i {display:block;height:5px}
+.mission-vitals div>i {
+  background:#aec9d54d;
+  mask-image:repeating-linear-gradient(90deg,#000 0 calc(10% - 1px),transparent 0 10%);
+}
+.mission-vitals div+div>i {
+  mask-image:repeating-linear-gradient(90deg,#000 0 calc(25% - 2px),transparent 0 25%);
+}
+.mission-vitals i i {background:currentColor}
+.mission-vitals div:first-child {color:#f1f7fc}
+.critical .mission-vitals div:first-child {color:var(--danger)}
+#mission-hit {
+  position:absolute;inset:0;
+  background:radial-gradient(ellipse at center,transparent 57%,#ff48366b 100%);
+}
+#mission-direction {
+  position:absolute;left:50%;top:50%;translate:-50% -50%;width:clamp(110px,28vmin,280px);
+  aspect-ratio:1;border-radius:50%;
+  background:conic-gradient(from 315deg,transparent,#ff6249 35deg 55deg,transparent 90deg);
+  mask-image:radial-gradient(closest-side,transparent 91%,#000 98%);
+}
+.mission-hud:has(#mission-fade:not([hidden])) {z-index:3}
+.mission-active:has(#mission-result:not([hidden])) :is(.mission-orders,.mission-vitals,.goliath-hud),
+.mission:has(#mission-result:not([hidden])) :is(#controls,#stick) {display:none}
+#mission-fade,#mission-result {
+  position:absolute;inset:0;background:#03070c;text-align:center;font-size:1.2em;
+}
+#mission-fade:not([hidden]),#mission-result:not([hidden]) {
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+}
+#mission-result {background:radial-gradient(ellipse at center,#03101aef,#03101a60)}
+/* Leave the final impact visible before presenting the result. */
+@media (prefers-reduced-motion:no-preference) {
+  #mission-result:not([hidden]) {animation:mission-finish 1s both}
+  @keyframes mission-finish {
+    0%,55% {visibility:hidden;opacity:0}
+    100% {visibility:visible;opacity:1}
+  }
+}
+.mission-hud #house-outcome {font-size:clamp(22px,2.4vw,48px);color:var(--danger)}
+.secured #house-outcome {color:var(--ice)}
+.mission-hud #house-replay {border-radius:3px;touch-action:manipulation}
+
+@media (max-width:1120px) {
+  .mission-active {--bottom:calc(60px + env(safe-area-inset-bottom))}
+  .mission-active .visor-compass {display:none}
+}
+@media (max-width:950px),(max-height:560px),(pointer:coarse) {
+  .mission-active {--edge:8px}
+}
+@media (max-width:950px),(pointer:coarse) {
+  .mission-active {--bottom:calc(var(--thumbs) + 101px)}
+  #mission-hint {display:none}
+}
+@media (max-width:750px),(max-height:560px) {
+  .mission-active #hud-heading {display:none}
+  .mission-active {--meter:min(45vw,172px)}
+  .mission-orders {padding:4px 7px 5px 20px;font-size:10px}
+  .mission-route {margin:.3em 0}
+  .mission-vitals,.mission-active .visor-loadout {padding:.5em}
+  .mission-active #hud-reload {white-space:normal}
+}
+@media (max-width:560px) {
+  .mission-orders {top:calc(var(--top) + 46px)}
+  .mission-active #hud-lock {top:calc(var(--top) + 115px)}
+}
+@media (max-height:480px) {
+  .mission-vitals,.mission-active .visor-loadout {font-size:10px}
+}
+@media (max-width:560px) and (max-height:360px) {
+  .mission-orders {top:var(--top);padding-inline:3px}
+  #mission-location {display:none}
+  #mission-objective {font-size:1.2em}
+}

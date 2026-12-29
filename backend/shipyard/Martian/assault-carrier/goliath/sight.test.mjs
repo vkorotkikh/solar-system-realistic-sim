@@ -123,3 +123,20 @@ test('the visor keeps the glove and each replacement magazine in frame through t
     }
   }
 });
+
+test('low ready yields to a single centered rifle dot when aiming', t => {
+  const {camera,rig,sight} = fixture(t);
+  const reticle = camera.getObjectByName('Rifle reticle');
+  const point = new Vector3(0,-10,1.6);
+  camera.lookAt(point);
+  const {pitch} = sight.aim(camera.position,point,0,0);
+  rig.pose({weapon:'rifle',headPitch:pitch,time:1});
+  for (const focus of [0,.5,1,.5,0]) {
+    sight.update('rifle',0,1,pitch,0,focus,.6);
+    camera.updateMatrixWorld(true);
+    const dot = reticle.getWorldPosition(new Vector3()).project(camera);
+    assert.equal(reticle.visible,focus===1);
+    if (focus===1) assert.ok(Math.hypot(dot.x,dot.y)<1e-9);
+    else assert.ok(dot.y<0);
+  }
+});

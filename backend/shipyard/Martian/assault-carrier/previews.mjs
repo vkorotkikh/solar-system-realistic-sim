@@ -247,7 +247,7 @@ try {
     ['goliath-thrusters','goliath-review.html#thrusters'],
     ['goliath-spine','goliath.html#spine'],
     ['goliath-wrist','goliath.html#wrist'],
-    ['goliath-range','goliath-range.html'], ['goliath-visor','goliath-range.html#visor'],
+    ['goliath-range','goliath-range.html#earth'], ['goliath-visor','goliath-range.html#ship'],
     ['goliath-worn','&deck=13&station=goliath'],
     ['skiff-marine-cabin','index.html#cabin'], ['skiff-profile','index.html#airframe/stowed'], ['skiff-beam','index.html#skiff-plan'], ['skiff-flight-deck','index.html#boat'],
     ['airframe','index.html#airframe'], ['cabin','index.html#cabin'], ['railgun','index.html#railgun'],

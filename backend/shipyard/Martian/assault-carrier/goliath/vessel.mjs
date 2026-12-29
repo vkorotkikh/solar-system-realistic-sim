@@ -1,0 +1,414 @@
+// UNN pressure hull. All paint, stains and contact shadows are baked in deck
+// coordinates so they stay under the corresponding walls and light fixtures.
+import * as T from 'three';
+
+const finish = [
+  {paint:'#ce8d39',floor:'#505860',lining:'#45505b',rib:0x687683,lamp:0xffefd7,guide:0xffa248},
+  {paint:'#31978e',floor:'#88999e',lining:'#b7c3c1',rib:0xa3b8b5,lamp:0xeaffff,guide:0x5fffe6},
+  {paint:'#386b9a',floor:'#333d49',lining:'#4e6279',rib:0x536780,lamp:0xd7edff,guide:0x63c4ff},
+];
+const sides = [-1,1], white = '#d8dedc', dark = 0x18232d;
+
+function texture(w,h,paint) {
+  if (typeof document==='undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  paint(canvas.getContext('2d'));
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  map.anisotropy = 4;
+  return map;
+}
+
+function pool(c,x,y,w,h,color) {
+  c.save();
+  c.translate(x,y);
+  c.scale(w,h);
+  const light = c.createRadialGradient(0,0,0,0,0,1);
+  light.addColorStop(0,color);
+  light.addColorStop(1,'transparent');
+  c.fillStyle = light;
+  c.fillRect(-1,-1,2,2);
+  c.restore();
+}
+
+function markings(c,deck,paint) {
+  c.lineWidth = .08;
+  c.strokeStyle = paint;
+  c.fillStyle = white;
+  for (const s of sides) {
+    if (deck===1) {
+      // Cargo tracks change lanes at the second pair of loading doors.
+      c.strokeRect(5.75*s-1.7,-27,3.4,19);
+      for (let y=-27;y<-8;y++) {
+        c.fillRect(5.75*s-1.62,y,.34,.05);
+        c.fillRect(5.75*s+1.62,y,-.34,.05);
+      }
+      c.save();
+      c.translate(5.75*s,-16);
+      c.scale(-1,1);
+      c.textAlign = 'center';
+      c.font = 'bold 0.64px sans-serif';
+      c.fillStyle = '#eef1e1b0';
+      c.fillText(s>0 ? 'BAY  A' : 'BAY  B',0,0,2.4);
+      c.restore();
+      for (const x of [0,-11]) {
+        c.fillStyle = paint;
+        c.fillRect(x+s*1.9,-32,s*.12,5);
+      }
+      // A dashed safety band across the apron.
+      c.fillStyle = '#161e26';
+      c.fillRect(s*1.8,4,s*6.6,.33);
+      c.fillStyle = paint;
+      for (let x=1.8;x<8.3;x+=.46) {
+        c.beginPath();
+        c.moveTo(x*s,4);
+        c.lineTo((x+.21)*s,4);
+        c.lineTo((x+.42)*s,4.33);
+        c.lineTo((x+.21)*s,4.33);
+        c.fill();
+      }
+    } else if (deck===2) {
+      const color = s>0 ? '#b6926b' : paint;
+      c.fillStyle = color;
+      c.fillRect(s*4.45,-20,s*.27,26);
+      c.fillRect(s*4.45,-20,s*3.3,.27);
+      c.fillRect(s*7.75,-26,-s*.27,6);
+      for (const y of [0,-5,-10,-15]) {
+        c.strokeStyle = color;
+        c.strokeRect(s*10-1.9,y-1.15,3.8,2.3);
+        if (s<0) {
+          c.fillRect(-7.5,y-.14,.95,.28);
+          c.fillRect(-7.16,y-.48,.28,.96);
+        }
+      }
+    } else {
+      c.fillStyle = paint;
+      c.fillRect(s*2.84,-9,s*.24,16);
+      c.fillStyle = white;
+      c.fillRect(s*2.76,-9,s*.035,16);
+    }
+  }
+  if (deck===3) {
+    c.save();
+    c.translate(0,-16);
+    for (const r of [4.7,5,6.7]) {
+      c.lineWidth = r===5 ? .28 : .045;
+      c.beginPath();
+      c.arc(0,0,r,0,Math.PI*2);
+      c.stroke();
+    }
+    c.fillStyle = '#a5c5d2';
+    for (let i=0;i<120;i++) {
+      c.fillRect(-.025,5.25,.05,i%10 ? .15 : .69);
+      c.rotate(Math.PI/60);
+    }
+    c.restore();
+  }
+}
+
+function deckMap(plan,style,lights) {
+  const {minX,maxX,minY,maxY} = plan.bounds;
+  const scale = 48, w = maxX-minX, h = maxY-minY;
+  return texture(w*scale,h*scale,c=>{
+    c.scale(scale,-scale);
+    c.translate(-minX,-maxY);
+    let seed = 241;
+    const random = () => (seed=seed*16807%2147483647)/2147483647;
+    c.fillStyle = '#151f27';
+    c.fillRect(minX,minY,w,h);
+    for (let x=minX;x<maxX;x+=2) for (let y=minY;y<maxY;y+=2) {
+      c.fillStyle = style.floor;
+      c.beginPath();
+      c.roundRect(x+.011,y+.011,1.978,1.978,.07);
+      c.fill();
+      c.fillStyle = random()<.5 ? '#ffffff06' : '#0117280d';
+      c.fill();
+      c.strokeStyle = '#f6ffff44';
+      c.lineWidth = .018;
+      c.stroke();
+      // Captive quarter-turn fixings, recessed lift handles and tread inserts.
+      c.fillStyle = '#1b252fb3';
+      for (const a of [.09,1.91]) for (const b of [.09,1.91]) {
+        c.fillRect(x+a-.024,y+b-.024,.048,.048);
+      }
+      for (const b of [.1,1.84]) c.fillRect(x+.9,y+b,.2,.046);
+      if (plan.deck!==2) {
+        c.fillStyle = '#0913224a';
+        for (let i=0;i<16;i++) c.fillRect(x+.16+i*.106,y+.24,.04,.1);
+        c.fillStyle = '#0c172028';
+        for (let i=0;i<11;i++) c.fillRect(x+.16,y+.48+i*.12,1.68,.023);
+      }
+    }
+    markings(c,plan.deck,style.paint);
+    for (const [x,y] of lights) pool(c,x,y,3.4,4.4,'#d4e9ff3d');
+    for (let i=0;i<23000;i++) {
+      c.fillStyle = i%2 ? '#ced7d625' : '#07142128';
+      c.fillRect(minX+random()*w,minY+random()*h,.012+random()*.04,.02+random()**6*.35);
+    }
+    // Feather the contact of permanent fixtures. No residual gate shadow
+    // after breach.
+    c.fillStyle = '#04101c12';
+    for (const {x,y,hx,hy,kind} of plan.panels) {
+      if (kind==='gate') continue;
+      for (let i=1;i<=20;i++) {
+        const r = .018+i*i*.0016;
+        c.beginPath();
+        c.roundRect(x-hx-r,y-hy-r,2*(hx+r),2*(hy+r),r);
+        c.fill();
+      }
+    }
+    c.strokeStyle = '#0009181a';
+    for (let i=1;i<=14;i++) {
+      c.lineWidth = .01*i*i;
+      c.strokeRect(minX,minY,w,h);
+    }
+  });
+}
+
+// Sewn ballistic liner with reinforced corners, service hatches and kick grilles.
+// One repeating pressure bay, approximately 3.5 m wide at full height.
+function liner(style) {
+  return texture(448,704,c=>{
+    c.fillStyle = '#131e28';
+    c.fillRect(0,0,448,704);
+    for (let x=8;x<440;x+=144) {
+      c.fillStyle = style.lining;
+      c.fillRect(x,149,140,500);
+      c.fillStyle = '#202a34';
+      c.fillRect(x+6,254,128,294);
+      c.fillStyle = '#0d151d';
+      for (let j=0;j<12;j++) c.fillRect(x+19,572+j*5,102,3);
+      for (const y of [159,234,557,639]) {
+        c.fillStyle = '#26323b';
+        for (const a of [9,125]) c.fillRect(x+a,y,5,5);
+      }
+      for (let y=260;y<532;y+=71) {
+        c.fillStyle = '#34404a';
+        c.beginPath();
+        c.roundRect(x+10,y,120,68,8);
+        c.fill();
+        c.strokeStyle = '#75859088';
+        c.lineWidth = 1.5;
+        c.stroke();
+        c.strokeStyle = '#0e1923b0';
+        c.lineWidth = 3;
+        c.beginPath();
+        for (const s of sides) {
+          c.moveTo(x+70+s*55,y+5);
+          c.lineTo(x+70-s*55,y+63);
+        }
+        c.stroke();
+        for (const a of [10,70,130]) pool(c,x+a,y+34,12,37,'#0d17259a');
+      }
+      c.fillStyle = style.paint;
+      c.fillRect(x,250,140,20);
+      c.fillStyle = white;
+      c.fillRect(x,272,140,3);
+      for (const a of [30,100]) {
+        c.fillRect(x+a,240,9,23);
+        c.fillRect(x+a,534,9,23);
+      }
+    }
+    pool(c,224,209,252,214,'#dfedff85');
+    pool(c,224,673,165,122,style.paint+'9a');
+    for (const x of [0,448]) pool(c,x,354,90,630,'#000715d0');
+  });
+}
+
+// Cut each rail or row of fixtures at partitions and lift shafts. The
+// pressure skin itself is continuous behind these framed openings.
+function spans(blocks,alongX,at,radius,start,end) {
+  let parts = [[start,end]];
+  for (const {x,y,hx,hy} of blocks) {
+    if (alongX ? Math.abs(y-at)>hy+radius : Math.abs(x-at)>hx+radius) continue;
+    const lo = alongX ? x-hx : y-hy, hi = alongX ? x+hx : y+hy;
+    parts = parts.flatMap(([a,b])=>{
+      if (a>=hi || b<=lo) return [[a,b]];
+      const clear = [];
+      if (lo>a) clear.push([a,lo]);
+      if (hi<b) clear.push([hi,b]);
+      return clear;
+    });
+  }
+  return parts;
+}
+
+function batch(parent,name,geometry,material,parts) {
+  const mesh = new T.InstancedMesh(geometry,material,parts.length);
+  const pose = new T.Object3D(), tint = new T.Color();
+  parts.forEach(([color,x,y,z,w,d,h,yaw=0,tilt=0],i)=>{
+    pose.position.set(x,y,z);
+    pose.scale.set(w,d,h);
+    pose.rotation.set(tilt,0,yaw,'ZXY');
+    pose.updateMatrix();
+    mesh.setMatrixAt(i,pose.matrix);
+    mesh.setColorAt(i,tint.set(color));
+  });
+  mesh.name = name;
+  parent.add(mesh);
+  return mesh;
+}
+
+function perimeter(parent,blocks,style,frame,lamps) {
+  const bays = [];
+  for (const alongX of [true,false]) for (const s of sides) {
+    const edge = alongX ? -15+s*29 : s*17;
+    const yaw = alongX ? (s>0 ? Math.PI : 0) : s*Math.PI/2;
+    const part = (parts,color,u,v,z,w,d,h,tilt=0)=>{
+      const x = alongX ? u : edge-s*v;
+      const y = alongX ? edge-s*v : u;
+      parts.push([color,x,y,z,w,d,h,yaw,tilt]);
+    };
+    part(frame,dark,alongX ? 0 : -15,-.1,2.8,alongX ? 34 : 58,.2,5.6);
+    const ranges = alongX ? spans(blocks,true,edge,1,-16.8,16.8)
+      : spans(blocks,false,edge,1,-43.8,13.8);
+    for (const [a,b] of ranges) {
+      const count = Math.max(1,Math.round((b-a)/3.4));
+      const w = (b-a)/count;
+      if (w<1) continue;
+      for (let i=0;i<count;i++) {
+        const u = a+(i+.5)*w;
+        part(bays,0xffffff,u,.002,2.8,w,1,5.6);
+        part(frame,style.rib,u,.025,.12,w-.02,.05,.24);
+        part(frame,dark,u,.026,.15,w*.6,.054,.098);
+        part(lamps,style.guide,u,.056,.15,w*.54,.006,.045);
+        // Keep the sloping return inside the suit's standoff at maximum boost.
+        for (const sign of sides) {
+          const pos = u+sign*(w/2-.046);
+          part(frame,style.rib,pos,.022,1.95,.078,.055,3.36);
+          part(frame,style.rib,pos,.26,4.63,.08,.25,1.91,-.285);
+        }
+        part(frame,style.rib,u,.12,3.82,w-.02,.28,.26);
+        part(frame,dark,u,.274,3.82,w*.88,.034,.18);
+        part(lamps,style.lamp,u,.298,3.82,w*.76,.02,.07);
+        part(frame,dark,u,.24,4.63,w-.16,.08,1.59,-.285);
+        for (let j=0;j<6;j++) {
+          part(frame,0x4a5866,u,.135+j*.055,4.1+j*.19,w-.3,.17,.085,-.285);
+        }
+      }
+    }
+  }
+  const panel = new T.PlaneGeometry().rotateX(Math.PI/2).rotateZ(Math.PI);
+  batch(parent,'Stitched pressure liners',panel,
+    new T.MeshPhongMaterial({map:liner(style),shininess:4}),bays);
+}
+
+function overhead(parent,deck,blocks,style,frame,lamps,halos,lights) {
+  const pitch = 58/12;
+  // Removable service panels and the paired return air vents between rails.
+  const map = texture(448,512,c=>{
+    c.fillStyle = '#101724';
+    c.fillRect(0,0,448,512);
+    for (const x of [0,224]) for (const y of [0,256]) {
+      c.fillStyle = deck===2 ? '#8a9699' : '#394757';
+      c.fillRect(x+2,y+2,220,252);
+      c.strokeStyle = '#101722';
+      c.strokeRect(x+10,y+12,204,232);
+      for (const a of [16,204]) for (const b of [18,234]) {
+        c.fillStyle = '#20262e';
+        c.fillRect(x+a,y+b,4,4);
+      }
+      c.fillStyle = '#151a24a8';
+      for (let j=0;j<15;j++) c.fillRect(x+42+j*10,y+29,6,46);
+      c.fillRect(x+95,y+224,34,7);
+    }
+    pool(c,224,256,216,480,'#070e19a3');
+  });
+  if (map) {
+    map.wrapS = map.wrapT = T.RepeatWrapping;
+    map.repeat.set(8,12);
+  }
+  const skin = new T.Mesh(new T.PlaneGeometry(34,58),
+    new T.MeshPhongMaterial({map,emissiveMap:map,emissive:0x657689,shininess:7}));
+  skin.name = 'Overhead service panels';
+  skin.rotation.x = Math.PI;
+  skin.position.set(0,-15,5.6);
+  parent.add(skin);
+  // Continuous I-section frames and alternating diagonal braces.
+  for (let j=1;j<12;j++) {
+    const y = -44+j*pitch;
+    for (const [a,b] of spans(blocks,true,y,.23,-16.3,16.3)) {
+      const x = (a+b)/2, w = b-a;
+      frame.push([dark,x,y,5.32,w,.085,.52],[style.rib,x,y,5.51,w,.42,.16],
+        [style.rib,x,y,5.05,w,.33,.07],[dark,x,y,5.01,w,.16,.024]);
+      const n = Math.floor(w/1.45);
+      for (let k=0;k<n;k++) {
+        const length = w/n;
+        for (const s of sides) {
+          frame.push([0x596973,a+(k+.5)*length,y+s*.094,5.26,
+            .066,Math.hypot(length,.35)-.02,.064,Math.PI/2,(k%2 ? 1 : -1)*Math.atan(.35/length)]);
+        }
+      }
+    }
+  }
+  for (const s of sides) for (const lane of [2,6.6,10.5,14.2]) {
+    const x = s*lane;
+    for (const [a,b] of spans(blocks,false,x,.76,-43.5,13.5)) {
+      frame.push([dark,x,a+(b-a)/2,5.28,1.26,b-a,.32]);
+      for (let j=0;j<12;j++) {
+        const left = Math.max(a,-44+j*pitch+.29);
+        const right = Math.min(b,-44+(j+1)*pitch-.29);
+        const y = (left+right)/2, l = right-left;
+        if (l<.68) continue;
+        const width = deck===2 ? .78 : .42;
+        frame.push([style.rib,x,y,5.1,1.08,l,.11],[dark,x,y,5.03,width+.1,l-.17,.06]);
+        lamps.push([style.lamp,x,y,4.98,width,l-.35,.05]);
+        for (const sign of sides) {
+          frame.push([style.rib,x+sign*.56,y,5.06,.045,l,.23]);
+          if (deck===1) frame.push([dark,x+sign*.15,y,4.947,.022,l-.23,.018]);
+        }
+        halos.push([0x5a7c94,x,y,4.91,2.35,l+.78,1,0,Math.PI]);
+        lights.push([x,y]);
+      }
+    }
+  }
+}
+
+// Recessed circular light well over the command plot.
+function oculus(frame,lamps) {
+  for (let i=0;i<72;i++) {
+    const angle = i*Math.PI/36;
+    const part = (parts,color,r,z,depth,height,gap=0)=>{
+      parts.push([color,Math.sin(angle)*r,-16-Math.cos(angle)*r,z,
+        2*r*Math.tan(Math.PI/72)-gap,depth,height,angle]);
+    };
+    part(frame,dark,4.8,5.24,1.04,.59);
+    part(frame,0x6c8597,5.34,5.13,.11,.49,.012);
+    part(frame,0x6c8597,4.26,5.13,.11,.49,.012);
+    part(lamps,0xc4ebff,4.72,4.93,.24,.08,i%6 ? 0 : .13);
+    part(lamps,0x4da7ff,5.11,4.93,.045,.08);
+    if (i%3===0) part(frame,0x475b70,2.23,5.41,4.27,.26);
+  }
+}
+
+export function vessel(parent,plan) {
+  const {deck,bounds} = plan;
+  const style = finish[deck-1], frame = [], lamps = [], halos = [], lights = [];
+  const blocks = plan.panels.filter(p=>p.height>=4.8);
+  blocks.push({x:0,y:10.35,hx:3.65,hy:3.65});
+  if (plan.exit) blocks.push({x:0,y:-40.9,hx:3.65,hy:3.1});
+  perimeter(parent,blocks,style,frame,lamps);
+  if (deck===3) {
+    blocks.push({x:0,y:-16,hx:5.55,hy:5.55});
+    oculus(frame,lamps);
+  }
+  overhead(parent,deck,blocks,style,frame,lamps,halos,lights);
+  batch(parent,'Hull frames and trusses',new T.BoxGeometry(),
+    new T.MeshPhongMaterial({shininess:24,emissive:0x111925}),frame);
+  batch(parent,'Recessed deck lighting',new T.BoxGeometry(),
+    new T.MeshBasicMaterial({toneMapped:false}),lamps);
+  const glow = texture(128,128,c=>pool(c,64,64,64,64,'white'));
+  batch(parent,'Light scatter',new T.PlaneGeometry(),
+    new T.MeshBasicMaterial({map:glow,transparent:true,depthWrite:false,
+      blending:T.AdditiveBlending,toneMapped:false}),halos);
+
+  const map = deckMap(plan,style,lights);
+  const floor = new T.Mesh(new T.PlaneGeometry(bounds.maxX-bounds.minX,bounds.maxY-bounds.minY),
+    new T.MeshPhongMaterial({map,specularMap:map,specular:0x454f59,shininess:24}));
+  floor.name = 'Magnetic deck plating';
+  floor.position.y = (bounds.maxY+bounds.minY)/2;
+  floor.receiveShadow = true;
+  parent.add(floor);
+}

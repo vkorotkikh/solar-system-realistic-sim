@@ -4,25 +4,29 @@ import { rangeInput } from './rangeInput.mjs';
 
 const touch = {button:0,pointerType:'touch',pointerId:1,clientX:300,clientY:50};
 
-function setup(t) {
+function setup(t,{mission=false,requestPointerLock}={}) {
   const canvas = {
-    setPointerCapture() {},
+    setPointerCapture() {},requestPointerLock,
     getBoundingClientRect:()=>({left:0,top:0,width:400,height:200,right:400,bottom:200}),
   };
   const rifle = {dataset:{weapon:'rifle'}};
-  const selected = [], reload = {}, requests = [];
+  const selected = [], requests = [], actions = [];
+  const elements = {range:canvas,stick:{firstElementChild:{style:{}}},look:{setAttribute(){}},
+    fire:{dataset:{},setPointerCapture(){}}};
   globalThis.window = new EventTarget();
   globalThis.document = Object.assign(new EventTarget(),{
-    getElementById:id=>id==='range' ? canvas : id==='reload' ? reload : {dataset:{}},
+    getElementById:id=>elements[id] ??= {dataset:{}},
     querySelectorAll:selector=>selector==='button[data-weapon]' ? [rifle] : [],
+    exitPointerLock() { this.pointerLockElement = null; this.dispatchEvent(new Event('pointerlockchange')); },
   });
   t.after(() => { delete globalThis.document; delete globalThis.window; });
-  const controls = rangeInput({select:name=>selected.push(name),reload:()=>requests.push(1),unlock() {}});
+  const controls = rangeInput({mission,interact:()=>actions.push('use'),reset:()=>actions.push('reset'),
+    select:name=>selected.push(name),reload:()=>requests.push(1),unlock() {}});
   function release(event) {
     canvas.onpointerup(event);
     canvas.onlostpointercapture(event);
   }
-  return {canvas,rifle,selected,release,reload,requests,read:()=>controls.read(1/60)};
+  return {canvas,rifle,selected,release,reload:elements.reload,requests,actions,elements,read:(dt=1/60)=>controls.read(dt)};
 }
 
 test('a held touch aims off centre throughout acquisition and fires once on release', t => {
@@ -85,4 +89,135 @@ test('R and Reload follow a queued shot exactly once and clear on a weapon switc
     request();
     assert.equal(requests.pop(),1);
   }
+});
+
+const mouse = {...touch,pointerType:'mouse',buttons:1};
+const key = (code,repeat=false) => document.dispatchEvent(Object.assign(new Event('keydown'),{code,repeat}));
+
+test('training mouse still fires at the press position without requesting lock', t => {
+  let locks = 0;
+  const {canvas,read} = setup(t,{requestPointerLock(){ locks++; }});
+  canvas.onpointerdown(mouse);
+  canvas.onpointermove({...mouse,clientX:100,clientY:150});
+  const first = read(), next = read();
+  assert.deepEqual([first.aimX,first.aimY,first.single,locks],[.5,.5,true,0]);
+  assert.deepEqual([next.aimX,next.aimY,next.turn,next.trigger],[-.5,-.5,0,true]);
+});
+
+test('mission click keeps the shot and movement across lock acquisition, Escape returns the cursor', t => {
+  let locks = 0;
+  const {canvas,read} = setup(t,{mission:true,requestPointerLock(){ locks++; }});
+  key('KeyW');
+  canvas.onpointerdown(mouse);
+  assert.equal(locks,1);
+  document.pointerLockElement = canvas;
+  document.dispatchEvent(new Event('pointerlockchange'));
+  const movement = {movementX:20,movementY:-10};
+  canvas.onpointermove({...mouse,...movement});
+  document.dispatchEvent(Object.assign(new Event('mousemove'),movement));
+  const {single,forward,turn,tilt,aimX,aimY} = read();
+  assert.deepEqual([single,forward,turn,tilt,aimX,aimY],[true,1,-.06,.03,0,0]);
+  canvas.onpointermove({...mouse,...movement});
+  document.dispatchEvent(Object.assign(new Event('mousemove'),{movementX:NaN,movementY:100}));
+  const held = read();
+  assert.ok(held.trigger && !held.single && !held.turn && !held.tilt);
+  key('Escape');
+  assert.equal(document.pointerLockElement,null);
+  canvas.onpointermove({...mouse,...movement,buttons:0});
+  const frame = read();
+  assert.deepEqual([frame.trigger,frame.turn,frame.forward],[false,0,0]);
+});
+
+test('mission mouse turns without pointer lock and ignores invalid motion', async t => {
+  const {canvas,read} = setup(t,{mission:true,requestPointerLock:()=>Promise.reject(new Error('denied'))});
+  canvas.onpointerdown(mouse);
+  canvas.onpointerup(mouse);
+  await Promise.resolve();
+  canvas.onpointermove({...mouse,buttons:0,movementX:NaN,movementY:-Infinity});
+  canvas.onpointermove({...mouse,buttons:0,movementX:-10,movementY:20});
+  const {single,turn,tilt,aimX,aimY} = read();
+  assert.deepEqual([single,turn,tilt,aimX,aimY],[true,.03,-.06,0,0]);
+  assert.equal(read().trigger,false);
+});
+
+test('aiming and firing can overlap in either order, even between frames', t => {
+  const {canvas,read} = setup(t,{mission:true});
+  const right = {...mouse,button:2,buttons:2};
+  canvas.onpointerdown(right);
+  // Browsers report a second button as pointermove while the first is held.
+  canvas.onpointermove({...mouse,buttons:3});
+  canvas.onpointermove({...mouse,buttons:2});
+  const aimed = read();
+  assert.ok(aimed.aiming && aimed.single);
+  canvas.onpointerup(right);
+  canvas.onlostpointercapture(right);
+  assert.equal(read().aiming,false);
+  canvas.onpointerdown(mouse);
+  canvas.onpointermove({...right,buttons:3});
+  assert.equal(read().aiming,true);
+  canvas.onpointermove({...right,buttons:1});
+  const hip = read();
+  assert.ok(hip.trigger && !hip.aiming);
+});
+
+test('acquiring lock during a right drag keeps both mouse buttons held', t => {
+  let locks = 0;
+  const {canvas,read} = setup(t,{mission:true,requestPointerLock(){ locks++; }});
+  canvas.onpointerdown({...mouse,button:2,buttons:2});
+  canvas.onpointermove({...mouse,buttons:3});
+  assert.equal(locks,1);
+  document.pointerLockElement = canvas;
+  document.dispatchEvent(new Event('pointerlockchange'));
+  canvas.onlostpointercapture({...mouse,buttons:3});
+  assert.equal(read().single,true);
+  const held = read();
+  assert.ok(held.aiming && held.trigger);
+  canvas.onpointercancel({...mouse,type:'pointercancel',buttons:3});
+  const cancelled = read();
+  assert.ok(!cancelled.aiming && !cancelled.trigger);
+});
+
+test('mission swipes turn without firing and taps always fire down the sight', t => {
+  let locks = 0;
+  const {canvas,release,read} = setup(t,{mission:true,requestPointerLock(){ locks++; }});
+  canvas.onpointerdown(touch);
+  canvas.onpointermove({...touch,clientX:NaN});
+  canvas.onpointermove({...touch,clientX:260,clientY:70});
+  release(touch);
+  const swipe = read();
+  assert.ok(swipe.turn>0 && swipe.tilt<0 && !swipe.trigger);
+  canvas.onpointerdown(touch);
+  release(touch);
+  const {aimX,aimY,single} = read();
+  assert.deepEqual([aimX,aimY,single,locks],[0,0,true,0]);
+});
+
+test('a thumb can steer a burst by dragging the mission Fire button', t => {
+  const {elements:{fire},read} = setup(t,{mission:true});
+  fire.onpointerdown(touch);
+  assert.ok(read().single);
+  fire.onpointermove({...touch,clientX:250,clientY:40});
+  const burst = read();
+  assert.ok(burst.turn>0 && burst.tilt>0 && burst.trigger && !burst.single);
+  fire.onlostpointercapture(touch);
+  fire.onpointermove(touch);
+  const released = read();
+  assert.ok(!released.turn && !released.trigger);
+});
+
+test('mission interact, strafe and arrow fallback work independently and reset clears held controls', t => {
+  const {actions,elements,read} = setup(t,{mission:true});
+  key('KeyE');
+  key('KeyE',true);
+  elements.interact.onclick();
+  key('KeyA');
+  key('ArrowRight');
+  assert.ok(read(NaN).turn===0);
+  key('KeyF');
+  const walk = read();
+  assert.ok(walk.right===-1 && walk.turn<0 && walk.trigger);
+  elements.reset.onclick();
+  const idle = read();
+  assert.deepEqual([idle.right,idle.turn,idle.trigger],[0,0,false]);
+  assert.deepEqual(actions,['use','use','reset']);
 });

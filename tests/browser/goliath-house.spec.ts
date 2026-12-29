@@ -17,7 +17,7 @@ test('take cover, exchange fire and switch ranges in the offline Goliath house',
   });
   await page.context().setOffline(true);
   const range = resolve('backend/shipyard/Martian/assault-carrier/goliath-range.html');
-  await page.goto(pathToFileURL(range).href);
+  await page.goto(pathToFileURL(range).href+'#house');
   const weapon = page.locator('#hud-weapon');
   const ammo = page.locator('#hud-ammo');
   const spares = page.locator('#hud-spares');

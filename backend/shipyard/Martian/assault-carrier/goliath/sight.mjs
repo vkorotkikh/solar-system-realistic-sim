@@ -54,7 +54,8 @@ export function createSight(camera, suit) {
     [trigger,right,elbow,new Vector3(.32,-.35,-.04)],
   ];
   const axis = new Vector3(), upper = new Vector3();
-  const center = gun.getObjectByName('Rifle reticle').position.clone().applyMatrix4(gun.matrix);
+  const reticle = gun.getObjectByName('Rifle reticle');
+  const center = reticle.position.clone().applyMatrix4(gun.matrix);
   const raised = new Vector3();
   const braced = align(elbow.getObjectByName('Right wrist').position,tips.wrist.position);
   const toGrip = new Matrix4();
@@ -79,7 +80,7 @@ export function createSight(camera, suit) {
     return line;
   }
 
-  function update(weapon,kick=0,time=0,pitch=0,reload=0) {
+  function update(weapon,kick=0,time=0,pitch=0,reload=0,focus=1,pace=0) {
     const rifleMode = weapon === 'rifle';
     view.visible = rifleMode || weapon === 'wrist';
     if (!view.visible) return;
@@ -106,11 +107,17 @@ export function createSight(camera, suit) {
       }
       // Pivot about the centre of the glass. Breathing and recoil move
       // the hood along the eye ray without pulling its dot off the shot.
-      view.rotation.set(.018*kick+.32*cant,.25*cant,
-        .045+.04*Math.max(0,-pitch)-.018*kick-.875*cant,'YXZ');
+      // Shoulder the weapon from a low carry. The visor supplies the
+      // aiming cue until the optical axis meets the centre of the glass.
+      const carry = (1-focus)*(1-cant);
+      reticle.visible = carry<=.012;
+      view.rotation.set(.018*kick+.32*cant-.045*carry,.25*cant+.081*reach*carry,
+        .045+.04*Math.max(0,-pitch)-.018*kick-.875*cant+.14*carry,'YXZ');
       view.position.copy(center).applyQuaternion(view.quaternion).negate()
         .addScaledVector(forward,.445+breath-.03*kick)
         .lerp(raised.set(.045+drift,.205+breath,-.78-.24*(1-reach)),cant);
+      view.position.x += (.135+drift+.008*pace*Math.sin(11*time))*reach*carry;
+      view.position.y -= (.108+.017*pace+.007*pace*Math.cos(22*time))*carry;
     } else {
       right.matrix.copy(braced);
       // Draw the elbow back and down so the swept housing clears the sight.
