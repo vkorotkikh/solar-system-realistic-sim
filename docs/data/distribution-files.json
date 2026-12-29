@@ -8386,11 +8386,29 @@
       "releaseClass": "copied-public-asset"
     },
     {
+      "path": "public/textures/moons/moon_jupiter_io_usgs_1024.jpg",
+      "bytes": 200590,
+      "sha256": "d722a545c9290b33f3b57cb7ccb9e173b367a7a8fa4867e74a8e11538f274282",
+      "sourceProductIds": [
+        "moon-texture:jupiter:io"
+      ],
+      "releaseClass": "copied-public-asset"
+    },
+    {
       "path": "public/textures/moons/moon_mars_phobos_usgs_1024.jpg",
       "bytes": 161960,
       "sha256": "d8a00068ac8e13821528d546b2e1d2c613e5225a22da04ad7d05bf3b727f3ce4",
       "sourceProductIds": [
         "moon-texture:mars:phobos"
+      ],
+      "releaseClass": "copied-public-asset"
+    },
+    {
+      "path": "public/textures/moons/moon_neptune_triton_usgs_1024.jpg",
+      "bytes": 129677,
+      "sha256": "eda20ca788761b01cb0d986bf1c74a43d583789554d5fdea223c9fe924a33423",
+      "sourceProductIds": [
+        "moon-texture:neptune:triton"
       ],
       "releaseClass": "copied-public-asset"
     },
@@ -8409,6 +8427,15 @@
       "sha256": "b6fb97de67f902ae7ca4738607f5693068e8c5fa72ed151eb215656eca7b4a78",
       "sourceProductIds": [
         "moon-texture:saturn:enceladus"
+      ],
+      "releaseClass": "copied-public-asset"
+    },
+    {
+      "path": "public/textures/moons/moon_saturn_iapetus_usgs_1024.jpg",
+      "bytes": 113097,
+      "sha256": "c8fae974a837a641769ca0e34efd9f5cf442804806b5e12f09f2080ce524cfd3",
+      "sourceProductIds": [
+        "moon-texture:saturn:iapetus"
       ],
       "releaseClass": "copied-public-asset"
     },
@@ -8432,8 +8459,8 @@
     },
     {
       "path": "public/textures/moons/moon_texture_attribution.json",
-      "bytes": 6789,
-      "sha256": "9440345d59a835c4f545233c560feeb703c5ee00e65c2e51f8b5e883edf7d49b",
+      "bytes": 9182,
+      "sha256": "a24758b66d3c1a90a08733160c96e7110bc970973c7fed678340491453ae73a6",
       "sourceProductIds": [
         "repository-generated-metadata",
         "moon-texture:mars:phobos",
@@ -8443,7 +8470,28 @@
         "moon-texture:saturn:enceladus",
         "moon-texture:saturn:tethys",
         "moon-texture:saturn:dione",
-        "moon-texture:saturn:rhea"
+        "moon-texture:saturn:rhea",
+        "moon-texture:jupiter:io",
+        "moon-texture:saturn:iapetus",
+        "moon-texture:neptune:triton"
+      ],
+      "releaseClass": "copied-public-asset"
+    },
+    {
+      "path": "public/textures/surfaces/ariel_albedo_vtad_2048.png",
+      "bytes": 900317,
+      "sha256": "0ee9f41ecbfb7bd4893db56b844a465eaf03799241013f57f936e154a019c0e7",
+      "sourceProductIds": [
+        "surface-map:ariel:nasa-vtad"
+      ],
+      "releaseClass": "copied-public-asset"
+    },
+    {
+      "path": "public/textures/surfaces/charon_albedo_vtad_1264.png",
+      "bytes": 352642,
+      "sha256": "f915465870ffa5b0fff8ff6de4f644e5370f5b69c8f03130833acad3ede7333f",
+      "sourceProductIds": [
+        "surface-map:charon:nasa-vtad"
       ],
       "releaseClass": "copied-public-asset"
     },
@@ -8494,11 +8542,38 @@
       "releaseClass": "copied-public-asset"
     },
     {
+      "path": "public/textures/surfaces/jupiter_clouds_svs_6000.jpg",
+      "bytes": 662845,
+      "sha256": "1cfc726d6afcd604cf30adfe180e6419ac4d3e24bf3206a59909cf98decce1ec",
+      "sourceProductIds": [
+        "surface-map:jupiter:svs-13007"
+      ],
+      "releaseClass": "copied-public-asset"
+    },
+    {
       "path": "public/textures/surfaces/mars_albedo_usgs_4096.jpg",
       "bytes": 1659283,
       "sha256": "63b6afa8db88e00f4ee9c66650e15cd73ab225bacb7b45da14081b1282f49542",
       "sourceProductIds": [
         "surface-map:mars:viking-colorized"
+      ],
+      "releaseClass": "copied-public-asset"
+    },
+    {
+      "path": "public/textures/surfaces/mimas_cassini_pia17214_1280.jpg",
+      "bytes": 236799,
+      "sha256": "e88fc701e586ceeb6f35534b32f856dff551a2d988374f991e0e223ef5e4e84b",
+      "sourceProductIds": [
+        "surface-map:mimas:pia17214"
+      ],
+      "releaseClass": "copied-public-asset"
+    },
+    {
+      "path": "public/textures/surfaces/miranda_albedo_vtad_1024.png",
+      "bytes": 225149,
+      "sha256": "d26b58a06afa5fa1d739fcd477d0183da1b9b3271120062b08e308c4bd66a683",
+      "sourceProductIds": [
+        "surface-map:miranda:nasa-vtad"
       ],
       "releaseClass": "copied-public-asset"
     },
@@ -8517,6 +8592,78 @@
       "sha256": "35e07425ce6ce6f92c07e81dbabe0d8abeba844de7d068a131605bef86e3e113",
       "sourceProductIds": [
         "surface-map:moon:cgi-moon-kit"
+      ],
+      "releaseClass": "copied-public-asset"
+    },
+    {
+      "path": "public/textures/surfaces/neptune_clouds_sss_2048.jpg",
+      "bytes": 241580,
+      "sha256": "cb42ea82709741d28b0af44d8b283cbc6dbd0c521a7f0e1e1e010ade00977df6",
+      "sourceProductIds": [
+        "surface-map:neptune:solar-system-scope"
+      ],
+      "releaseClass": "copied-public-asset"
+    },
+    {
+      "path": "public/textures/surfaces/oberon_albedo_vtad_2048.png",
+      "bytes": 1054757,
+      "sha256": "16513a9dcb49aff4aee7daa0034d70650e985ff5d03d901efdb96dc58e2b93c9",
+      "sourceProductIds": [
+        "surface-map:oberon:nasa-vtad"
+      ],
+      "releaseClass": "copied-public-asset"
+    },
+    {
+      "path": "public/textures/surfaces/pluto_albedo_vtad_4096.png",
+      "bytes": 6546660,
+      "sha256": "d8b5bdd19b195ca8b7f28ae978ff4b239891c64a079e4b7033ff303cafb9221e",
+      "sourceProductIds": [
+        "surface-map:pluto:nasa-vtad"
+      ],
+      "releaseClass": "copied-public-asset"
+    },
+    {
+      "path": "public/textures/surfaces/saturn_clouds_sss_2048.jpg",
+      "bytes": 199916,
+      "sha256": "54a900ca9bf7ab62e70f862852759abdf342e6d6436a95a2fe9ebdb6bcd3bbac",
+      "sourceProductIds": [
+        "surface-map:saturn:solar-system-scope"
+      ],
+      "releaseClass": "copied-public-asset"
+    },
+    {
+      "path": "public/textures/surfaces/titan_albedo_vtad_4096.png",
+      "bytes": 222627,
+      "sha256": "3376c25d24a21639a2672736baeb300cf4a545eb525a5484d5a9227496e78eea",
+      "sourceProductIds": [
+        "surface-map:titan:nasa-vtad"
+      ],
+      "releaseClass": "copied-public-asset"
+    },
+    {
+      "path": "public/textures/surfaces/titania_albedo_vtad_2048.png",
+      "bytes": 1468784,
+      "sha256": "b9d0bdd136e95e9e737004185cac33e7303f19a89b947ac59d9437bb420dd8c2",
+      "sourceProductIds": [
+        "surface-map:titania:nasa-vtad"
+      ],
+      "releaseClass": "copied-public-asset"
+    },
+    {
+      "path": "public/textures/surfaces/umbriel_albedo_vtad_1024.png",
+      "bytes": 143136,
+      "sha256": "9c5272c3966277128e90110b5235c179229459768d190a5edbae36c0b6bf7280",
+      "sourceProductIds": [
+        "surface-map:umbriel:nasa-vtad"
+      ],
+      "releaseClass": "copied-public-asset"
+    },
+    {
+      "path": "public/textures/surfaces/uranus_clouds_sss_2048.jpg",
+      "bytes": 77751,
+      "sha256": "d15239d46f82d3ea13d2b260b5b29b2a382f42f2916dae0694d0387b1204a09d",
+      "sourceProductIds": [
+        "surface-map:uranus:solar-system-scope"
       ],
       "releaseClass": "copied-public-asset"
     },

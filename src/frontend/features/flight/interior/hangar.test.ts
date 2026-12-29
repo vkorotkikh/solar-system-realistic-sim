@@ -5,7 +5,7 @@ import { createCutter } from './cutter';
 import { AIRLOCK, PAD_Z } from './kiteSection';
 import { createHangar } from './hangar';
 
-describe('Arsia ventral bay', () => {
+describe('Hyperion ventral bay', () => {
   it('matches the thrust deck, overhead and back wall in ship coordinates', () => {
     const bay = createHangar();
     bay.setCutaway(false);

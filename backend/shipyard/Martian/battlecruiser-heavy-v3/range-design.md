@@ -1,12 +1,12 @@
-# Arsia main battery
+# Hyperion main battery
 
 [Inspect the mount in 3D](range.html#profile) · [Port profile](views/range-profile.png) · [Feed cutaway](views/range-feed.png) · [Round in flight](views/range-flight.png)
 
 [Watch both batteries charge and fire](views/range-discharge.webm) or select [Rails](range.html#rails) for normal speed. The trigger starts a two-second charge. Violet arcs travel down the outer and [inner faces](range.html#inner-rails) while the jacket remains in the chamber. The light cuts out before the 0.05 s launch stroke. The ammunition count changes at the start of that stroke. A separate white flash marks exit at 2.05 seconds, when the carriage reaches 1.5 m of recoil. It returns to its original position over the following second. The next round is ready at 5.30 seconds, or 9.30 seconds if the cassette is empty and a spare is available. These are animation timings.
 
-Arsia fires one jacketed practice round from rest. The jacket stays attached, so each shot leaves a single moving object. The long projecting tube has been removed. A short insert sits inside the receiver. The two metal edges taper toward a squared opening, with 32 pairs of ribs on each face of the dark central channel.
+Hyperion fires one jacketed practice round from rest. The jacket stays attached, so each shot leaves a single moving object. The long projecting tube has been removed. A short insert sits inside the receiver. The two metal edges taper toward a squared opening, with 32 pairs of ribs on each face of the dark central channel.
 
-[![Looking across the end of Arsia’s ribbed channel](views/range-muzzle.png)](range.html#profile)
+[![Looking across the end of Hyperion’s ribbed channel](views/range-muzzle.png)](range.html#profile)
 
 ## Speed and range
 
@@ -18,7 +18,7 @@ A railgun can start a stationary armature moving electrically. The rails carry c
 
 The [Office of Naval Research prototype trials](https://www.onr.navy.mil/media-center/news-releases/bang-navy-begins-tests-electromagnetic-railgun-prototype-launcher) describe electrical launch without chemical propellant. Some experiments did give the projectile a head start. For example, a [Livermore and Sandia study](https://www.osti.gov/servlets/purl/6875072#page=3) used a gas injector. That was a feature of the experiment.
 
-The reference shows ribs along a dark slot. Their function cannot be identified from the image alone. On Arsia those ribs are part of the channel cover. The range animates the launch without a chemical kick and makes no attempt to simulate electromagnetic fields or wear.
+The reference shows ribs along a dark slot. Their function cannot be identified from the image alone. On Hyperion those ribs are part of the channel cover. The range animates the launch without a chemical kick and makes no attempt to simulate electromagnetic fields or wear.
 
 ## How many rounds fit?
 
@@ -47,7 +47,7 @@ Divide the available volume by 4.8 m³ and round down to a multiple of 12. The r
 
 ## Other packaging options
 
-| Option | What leaves Arsia | Tradeoff in the simulation |
+| Option | What leaves Hyperion | Tradeoff in the simulation |
 | --- | --- | --- |
 | Fitted jacket, in use | One intact package | The jacket travels the whole way and counts toward the departing mass. |
 | Captive loading cradle | One bare dart | The cradle stays aboard and needs a return stroke. |

@@ -22,6 +22,19 @@ export const CURATED_MOON_TEXTURE_CATALOG = Object.freeze([
   },
   {
     parentId: 'jupiter',
+    moonName: 'Io',
+    assetFile: 'moon_jupiter_io_usgs_1024.jpg',
+    downloadUrl: 'https://astrogeology.usgs.gov/ckan/dataset/0fc15885-24ee-4d9d-9666-11de0667c10c/resource/73d4c1f7-8c07-4b28-90ea-f47f7531c5ca/download/full.jpg',
+    source: {
+      provider: 'USGS Astrogeology',
+      dataset: 'Io Galileo SSI Global Color Merge Mosaic 1km',
+      productPage: 'https://astrogeology.usgs.gov/search/map/io_galileo_ssi_global_color_merge_mosaic_1km',
+      credit: 'USGS Astrogeology Science Center, NASA Planetary Data System',
+      license: 'Public domain'
+    }
+  },
+  {
+    parentId: 'jupiter',
     moonName: 'Europa',
     assetFile: 'moon_jupiter_europa_usgs_1024.jpg',
     downloadUrl: 'https://astrogeology.usgs.gov/ckan/dataset/4080036f-afc5-422e-abe9-1c0c8e4f98ea/resource/3647e7b3-425e-4dcf-951b-cc4a22fb0129/download/europa_voyager_galileossi_global_mosaic_500m_1024.jpg',
@@ -110,6 +123,32 @@ export const CURATED_MOON_TEXTURE_CATALOG = Object.freeze([
       credit: 'NASA/USGS',
       license: 'Public domain'
     }
+  },
+  {
+    parentId: 'saturn',
+    moonName: 'Iapetus',
+    assetFile: 'moon_saturn_iapetus_usgs_1024.jpg',
+    downloadUrl: 'https://astrogeology.usgs.gov/ckan/dataset/6ac8ecfb-36e7-4113-8d16-c92ba857c3d7/resource/141c2d1e-aa01-4e2f-969a-e46a581db4b9/download/full.jpg',
+    source: {
+      provider: 'USGS Astrogeology',
+      dataset: 'Iapetus Cassini - Voyager Global Mosaic 803m',
+      productPage: 'https://astrogeology.usgs.gov/search/map/iapetus_cassini_voyager_global_mosaic_803m',
+      credit: 'Space Science Institute, Cassini Team, Jet Propulsion Laboratory, NASA/USGS',
+      license: 'Public domain'
+    }
+  },
+  {
+    parentId: 'neptune',
+    moonName: 'Triton',
+    assetFile: 'moon_neptune_triton_usgs_1024.jpg',
+    downloadUrl: 'https://astrogeology.usgs.gov/ckan/dataset/445b4c39-e87a-4e4d-88a8-e48d8e755c5c/resource/de0ba9f1-303e-4e5f-a99a-3201fba9a764/download/triton_voyager2_clrmosaic_1024.jpg',
+    source: {
+      provider: 'USGS Astrogeology',
+      dataset: 'Triton Voyager 2 Global Color Mosaic 600m',
+      productPage: 'https://astrogeology.usgs.gov/search/map/triton_voyager_2_global_color_mosaic_600m',
+      credit: 'NASA, Jet Propulsion Laboratory, Dr. Paul Schenk, Lunar and Planetary Institute, USGS',
+      license: 'Public domain'
+    }
   }
 ].map((entry) => {
   const key = moonTextureKey(entry.parentId, entry.moonName);
@@ -120,7 +159,53 @@ export const CURATED_MOON_TEXTURE_CATALOG = Object.freeze([
   });
 }));
 
-const CATALOG_BY_KEY = new Map(CURATED_MOON_TEXTURE_CATALOG.map((entry) => [entry.key, entry]));
+// These maps have separate acquisition and rights records in the surface
+// inventory. The USGS ingestion script must never overwrite them.
+function vtadMoon(parentId: string, moonName: string, width: number) {
+  const slug = moonName.toLowerCase();
+  return {
+    parentId,
+    moonName,
+    assetFile: `${slug}_albedo_vtad_${width}.png`,
+    source: {
+      provider: 'NASA Science',
+      dataset: `${moonName} 3D Model`,
+      productPage: `https://science.nasa.gov/resource/${slug}-3d-model/`,
+      credit: 'NASA Visualization Technology Applications and Development (VTAD)',
+      license: 'NASA media usage guidelines'
+    }
+  };
+}
+
+const SURFACE_MOON_TEXTURES = [
+  {
+    parentId: 'saturn',
+    moonName: 'Mimas',
+    assetFile: 'mimas_cassini_pia17214_1280.jpg',
+    source: {
+      provider: 'NASA Science Photojournal',
+      dataset: 'Mimas Global Map – June 2017 (PIA17214)',
+      productPage: 'https://science.nasa.gov/photojournal/mimas-global-map-june-2017/',
+      credit: 'NASA/JPL-Caltech/Space Science Institute',
+      license: 'JPL image use policy'
+    }
+  },
+  vtadMoon('saturn', 'Titan', 4096),
+  vtadMoon('uranus', 'Miranda', 1024),
+  vtadMoon('uranus', 'Ariel', 2048),
+  vtadMoon('uranus', 'Umbriel', 1024),
+  vtadMoon('uranus', 'Titania', 2048),
+  vtadMoon('uranus', 'Oberon', 2048),
+  vtadMoon('pluto', 'Charon', 1264)
+].map((entry) => Object.freeze({
+  ...entry,
+  key: moonTextureKey(entry.parentId, entry.moonName),
+  publicPath: `/textures/surfaces/${entry.assetFile}`
+}));
+
+const CATALOG_BY_KEY = new Map(
+  [...CURATED_MOON_TEXTURE_CATALOG, ...SURFACE_MOON_TEXTURES].map((entry) => [entry.key, entry])
+);
 
 export function moonTextureCatalogEntryForKey(key: string) {
   return CATALOG_BY_KEY.get(`${key ?? ''}`.toLowerCase()) ?? null;

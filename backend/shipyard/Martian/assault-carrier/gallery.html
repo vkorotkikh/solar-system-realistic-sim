@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Scirocco · Flight and shipyard gallery</title>
+<style>
+:root{color-scheme:dark;--orange:#ff966b;--ink:#f3f6fa;--line:#30404e;font:15px/1.5 system-ui,sans-serif;color:var(--ink);background:#090f16}
+*{box-sizing:border-box}
+body{margin:0 auto;padding:28px clamp(16px,4vw,76px) 60px;max-width:1780px}
+header,nav,.tools,figcaption{display:flex;align-items:center;flex-wrap:wrap;gap:10px 22px}
+header,figcaption{justify-content:space-between}
+header{border-bottom:1px solid var(--line);padding-bottom:18px}
+small,.number{font:12px/1.6 ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--orange)}
+h1,h2,p,figure{margin:0}
+h1{font-size:clamp(24px,3vw,34px);letter-spacing:.015em}
+h2{font-size:19px;margin:32px 0 12px}
+a,button{font:inherit;cursor:pointer;color:#b5c9d8;background:none;border:0;text-decoration:none;padding:0}
+a:hover,button:hover{color:var(--orange)}
+a:focus-visible,button:focus-visible{outline:2px solid var(--orange);outline-offset:3px}
+nav a:last-child{padding:8px 14px;border:1px solid #b76646;color:var(--orange);border-radius:6px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.tile{display:block;text-align:left;min-width:0}
+.tile img{width:100%;display:block;aspect-ratio:1.75;object-fit:contain;background:#090f16;outline:1px solid var(--line);border-radius:5px}
+.tile:hover img{outline-color:var(--orange)}
+.tile span{display:block;margin-top:7px}
+.tile .number{display:inline;margin-right:12px}
+dialog{margin:auto;width:min(96vw,1800px);max-width:none;padding:12px;border:1px solid var(--line);background:#0c131a;border-radius:8px}
+dialog::backdrop{background:#03080eea}
+dialog img{width:100%;height:min(74vh,990px);object-fit:contain}
+figcaption{padding:10px}
+.tools button,.tools a{min-height:36px;display:inline-flex;align-items:center}
+#caption{font-weight:600}
+@media(max-width:980px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:580px){.grid{grid-template-columns:1fr}nav,.tools{gap:4px 12px;font-size:13px}dialog img{height:52vh}body{padding-top:14px}}
+</style>
+</head>
+<body>
+<header>
+  <div><small>Martian Navy &nbsp; / &nbsp; 32</small><h1>Scirocco gallery</h1></div>
+  <nav aria-label="Shipyard"><a href="index.html">3D explorer</a><a href="goliath.html">Goliath Mk II</a><a href="flight-physics.html">Flight physics</a><a id="fly" href="/?flight=scirocco">Fly Scirocco ↗</a></nav>
+</header>
+<main></main>
+<dialog aria-labelledby="caption">
+  <figure>
+    <img id="full" alt="">
+    <figcaption>
+      <span id="caption"></span>
+      <div class="tools">
+        <button id="previous" aria-label="Previous image">←</button><button id="next" aria-label="Next image">→</button>
+        <a id="inspect">Explore</a><a id="download" download>Save JPG</a><button id="close">Close</button>
+      </div>
+    </figcaption>
+  </figure>
+</dialog>
+<script>
+const $ = id => document.getElementById(id);
+if (location.protocol === 'file:') $('fly').href = 'http://127.0.0.1:5173/?flight=scirocco';
+else if (location.pathname.includes('/shipyard/scirocco/')) $('fly').href = '../../?flight=scirocco';
+const flight = $('fly').href;
+const groups = [
+  ['Exterior', [
+    ['carrier','Overview','overview'],['profile','Port profile'],['night','Night watch'],
+    ['dorsal','Dorsal spine'],['ventral','Ventral hull'],['port','Port broadside'],
+    ['shoulders','Shoulders'],['railgun','Starboard railgun'],['bow','Bow'],['forecastle','Forecastle'],
+    ['underbow','Underbow'],['sensors','Sensors'],['cells','Launch cells'],
+    ['stern','Stern'],['pods','Breaching pods'],['docked','Ventral hangar','bay']
+  ]],
+  ['Chariot dropship', [
+    ['airframe','Airframe · Forward 40 mm grenade launcher'],['skiff-mount','Retractable PDC · Six barrels on a 3.41 m lift'],['boat','Cabin cutaway · Side-by-side pilots'],
+    ['cabin','Marine cabin · Looking toward the ramp'],['landing','Landing · Four lift engine covers open'],
+    ['bay','Inward-facing ramps · Exploded view','bay/separated']
+  ]],
+  ['Chariot · Orthographic drawings', [
+    ['skiff-turnaround','22 m hull · Landing and entry views','airframe'],
+    ['skiff-overlay','Side overlay · Cabin, 3.50 m airlock and ramp','boat'],
+    ['skiff-marine-cabin','Marine cabin · Aisle and extended ramp','cabin'],
+    ['skiff-profile','Side profile · 70° tower','airframe/stowed'],['skiff-beam','Plan and front · 17.6 m beam','skiff-plan'],
+    ['skiff-section','Longitudinal section · Boarding ramp','boat'],['skiff-flight-deck','Flight deck · Pilot spacing','boat']
+  ]],
+  ['Goliath Mk II', [
+    ['goliath-turnaround','Armor · Four views','goliath.html'],
+    ['goliath-film','Equipment bay · Cinematic','goliath.html'],
+    ['goliath-worn','D13 · Third-person view',flight+'&aboard=walk&deck=13&station=goliath']
+  ]],
+  ['Systems and decks', [
+    ['propulsion','Propulsion · 8 g','propulsion/8'],['reactor','Reactor section'],['pdc','PDC layout'],
+    ['stack','Deck stack'],['plan','D11 · Marine quarters','plan/D11'],
+    ['flight-plan','D01 · Avionics','plan/D01'],['filters','D08 · Air filtration','section/filters'],
+    ['recon-plan','D13 · Force Recon','plan/D13'],
+    ['section','Longitudinal cutaway'],['troops','Transverse cutaway','section/troops'],
+    ['tankage','CO₂ and reactor fuel','section/tanks'],['wireframe','Wireframe','overview/wireframe']
+  ]],
+  ['Life aboard Scirocco', [
+    ['avionics','D01 · Avionics',1],['briefing','D02 · Briefing',2],
+    ['quarters','D03 · Crew quarters',3],['lounge','D05 · R&R lounge',5],
+    ['games','D05 · Games',5,true],['chow','D06 · Chow hall',6],['medical','D07 · Infirmary',7],
+    ['imaging','D07 · Imaging',7,true],['ward','D07 · Recovery and isolation',7,true],
+    ['life-support','D08 · Air treatment',8],['water','D08 · Water recovery',8,true],
+    ['controls','D08 · Life support controls',8,true],
+    ['training','D10 · Treadmills',10],['strength','D10 · Flywheel presses',10,true],
+    ['drills','D10 · Drill court',10,true],['aboard-troops','D11 · Marine quarters',11],
+    ['bunks','D11 · Four-person cabin',11,true],['armor','D13 · Suit workshop',13],
+    ['goliath','D13 · Goliath racks',13,true],['watch','D14 · Watch quarters',14],['stores','D19 · Stores',19]
+  ].map(([file,title,deck,station]) => [file,title,flight+'&aboard=walk&deck='+deck+(station?'&station='+file:'')])],
+  ['D09 · Bridge, flight control and boarding', [
+    ['bridge','Armored capsule · Deck plan','plan/D09'],
+    ['flight-control','Flight control · Cutaway','section/flight'],
+    ['prep-plan','Marine preparation · Cutaway','section/prep'],
+    ['aboard','Command table',flight+'&aboard=walk&deck=9'],
+    ...[
+      ['gallery-watch','Upper watch','watch'],['operations','Lower operations pit'],
+      ['capsule','Armored entrance'],['pilot','Flight control','flight'],
+      ['helm','Pilot instruments'],['director','Flight director'],
+      ['prep','Marine equipment'],['boarding','Boarding Chariot 03']
+    ].map(([file,title,station=file]) => [file,title,flight+'&aboard=walk&deck=9&station='+station])
+  ]],
+  ['D20 · Engineering', [
+    ['engineering-plan','Control room and walkways','plan/D20'],
+    ...[
+      ['engineering','Engineering control','control'],['readouts','Plant monitor'],
+      ['projectors','Drive and propellant projectors'],['seats','Five-point harnesses'],
+      ['console','Fusion watch console','seats'],['catwalk','Pump access'],
+      ['backup','Emergency isolation'],['machinery','Machinery well']
+    ].map(([file,title,station=file]) => [file,title,flight+'&aboard=walk&deck=20&station='+station])
+  ]],
+  ['Steering', [
+    ['turn','Maneuvering over Mars',flight],['pulse','Steering pulse calculator','flight-physics.html#steering']
+  ]],
+  ['Flight and launch operations', [
+    ['flight','Burn over Mars',flight],['bays','Dropship departure',flight+'&view=dropships'],
+    ['follow','Dropship follow camera',flight+'&view=dropships'],
+    ['aboard-stack','Deck selection in flight',flight+'&aboard=stack&deck=11'],
+    ['physics','Flight physics','flight-physics.html'],['overview','Shipyard overview','overview']
+  ]]
+];
+const dialog = document.querySelector('dialog');
+const photos = groups.flatMap(group => group[1]);
+let index = 0;
+const number = i => String(i+1).padStart(2,'0');
+function show(i) {
+  index = (i + photos.length) % photos.length;
+  const [file,title,target=file] = photos[index];
+  $('full').src = $('download').href = 'views/' + file + '.jpg';
+  $('full').alt = title;
+  $('caption').textContent = number(index) + ' / ' + photos.length + '　' + title;
+  $('inspect').href = target.startsWith(flight) || target.includes('.html') ? target : 'index.html#' + target;
+  $('inspect').textContent = target === 'goliath.html' ? 'Watch' : target.startsWith(flight) ? 'Fly' : 'Explore';
+  if (!dialog.open) dialog.showModal();
+}
+for (const [name,images] of groups) {
+  const h = document.createElement('h2');
+  h.textContent = name;
+  const grid = document.createElement('div');
+  grid.className = 'grid';
+  for (const photo of images) {
+    const [file,title] = photo, i = photos.indexOf(photo);
+    const button = document.createElement('button');
+    button.className = 'tile';
+    const image = new Image();
+    image.loading = 'lazy';
+    image.alt = '';
+    image.src = 'views/' + file + '.jpg';
+    const label = document.createElement('span'), n = document.createElement('span');
+    n.textContent = number(i);
+    n.className = 'number';
+    label.append(n,title);
+    button.append(image,label);
+    button.onclick = () => show(i);
+    grid.append(button);
+  }
+  document.querySelector('main').append(h,grid);
+}
+$('previous').onclick = () => show(index-1);
+$('next').onclick = () => show(index+1);
+$('close').onclick = () => dialog.close();
+dialog.onkeydown = event => {
+  if (event.key === 'ArrowRight') show(index+1);
+  if (event.key === 'ArrowLeft') show(index-1);
+};
+dialog.onclick = event => { if (event.target === dialog) dialog.close(); };
+</script>
+</body>
+</html>

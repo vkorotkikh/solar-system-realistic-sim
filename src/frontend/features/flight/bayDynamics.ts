@@ -30,7 +30,7 @@ const PITCH_ACCEL = 4 * VENTRAL_RAD / TURN_S ** 2;
 const BURN_S = 30;
 const RCS_ACCEL = 250_000 / KITE.massKg;
 // Coast to 87 m under nominal conditions. Require physical clearance even
-// if relative drift delays the stern crossing Arsia's outer ventral skin.
+// if relative drift delays the stern crossing Hyperion's outer ventral skin.
 const CLEARANCE_M = 48 + Math.hypot(KITE.lengthM / 2, KITE.radiusM) + 1;
 const DURATION_S = {
   open: DOOR_S, close: DOOR_S,
@@ -41,7 +41,7 @@ function smooth(u: number) {
   return u * u * (3 - 2 * u);
 }
 
-/** Ventral transfer in Arsia's body frame. Both y and speed are negative outbound. */
+/** Ventral transfer in Hyperion's body frame. Both y and speed are negative outbound. */
 export class BayDynamics {
   doors = 0;
   release = 0;
@@ -59,12 +59,14 @@ export class BayDynamics {
   private startPa = SERVICE_PA;
   private startRecoveredKg = 0;
 
+  constructor(private readonly enabled = true) {}
+
   get operation() { return this.action; }
   private get freeM3() { return this.launched ? EMPTY_M3 : OCCUPIED_M3; }
   get ventSeconds() { return this.freeM3 * VENT_S_PER_M3; }
   get tankPressurePa() { return TANK_BASE_PA + this.recoveredKg * AIR_RT / TANK_M3; }
-  get locked() { return !this.launched && this.release === 0 && this.action !== 'deploy'; }
-  get attached() { return this.release < 1 || (this.action === 'recover' && this.pitch === 0); }
+  get locked() { return this.enabled && !this.launched && this.release === 0 && this.action !== 'deploy'; }
+  get attached() { return this.enabled && (this.release < 1 || (this.action === 'recover' && this.pitch === 0)); }
   get requiresCoast() { return this.action !== null || this.doors > 0; }
 
   /** Split flight integration at changes to carried mass, thrust and clearance. */
@@ -75,6 +77,7 @@ export class BayDynamics {
   }
 
   get status(): string {
+    if (!this.enabled) return 'No hangar';
     switch (this.action) {
       case 'vent': return 'Recovering air';
       case 'pressurize': return 'Pressurizing';
@@ -90,6 +93,7 @@ export class BayDynamics {
   }
 
   private interlock(action: BayAction, safe: boolean): string | null {
+    if (!this.enabled) return 'This ship has no rear hangar.';
     if (this.action) return 'Wait for the current bay operation to finish.';
     if (!safe) return 'Cut thrust and steady the ship first.';
     if (this.launched && (action === 'deploy' || action === 'recover' || action === 'launch')) {

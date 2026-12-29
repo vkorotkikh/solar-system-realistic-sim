@@ -5,8 +5,11 @@ import {
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { arsia } from '../vehicles';
+import { commandLevels, commandOffset, isCommandDeck } from './commandLayout';
 import { sheet } from './deck';
 import type { Obstacle } from './crew';
+import { roomSpawn } from './squareRooms';
 
 const black = 0x10161e, rubber = 0x222a35, graphite = 0x414d59, steel = 0x687986, silver = 0xb3c1c8;
 const ivory = 0xe0ded4, rust = 0x9f3527, orange = 0xe98142, teal = 0x31767d;
@@ -39,8 +42,8 @@ function instruments(deck: number, rooms: string[]) {
     ctx.fillText(room.toUpperCase(), 18, 35, 324);
     ctx.font = 'bold 16px monospace';
     ctx.fillStyle = '#ffad53';
-    ctx.fillText(`ARSIA / ${String(deck).padStart(2, '0')}.${'ABCDEFGH'[i]}`, 361, 33);
-    const medical = deck === 14 || deck === 15;
+    ctx.fillText(`${arsia.name.toUpperCase()} / ${String(deck).padStart(2, '0')}.${'ABCDEFGH'[i]}`, 350, 33, 144);
+    const medical = deck === 17;
     ctx.lineWidth = 2;
     ctx.strokeStyle = '#73cdda';
     if (medical || deck >= 24) {
@@ -108,7 +111,8 @@ function contactShadows(obstacles: Obstacle[]) {
 
 // Parts use metre dimensions, Z up, -Y toward the observer. Keep the draw count independent
 // of the number of lockers, straps, controls etc. Only the UVs vary per instrument panel.
-function batches() {
+function batches(deck: number) {
+  const square = isCommandDeck(deck);
   const root = new Group();
   const obstacles: Obstacle[] = [];
   const frame = new Matrix4();
@@ -167,15 +171,17 @@ function batches() {
     if (item === bunks) berths += bunkHeights.length;
     if (sector !== i) suitNumber = 0;
     sector = i;
-    const axis = i * Math.PI / 4;
+    const axis = square ? 0 : i * Math.PI / 4;
     const angle = axis + yaw;
-    const center = new Vector3(x, y, 0).applyMatrix4(new Matrix4().makeRotationZ(axis));
+    const center = new Vector3(x, y, 0);
+    if (square) center.x += commandOffset;
+    else center.applyMatrix4(new Matrix4().makeRotationZ(axis));
     obstacles.push({ x: center.x, y: center.y, hx: item.width / 2, hy: item.depth / 2, angle });
     frame.makeRotationZ(angle).setPosition(center);
     item.draw(kit);
   }
 
-  function build(deck: number, rooms: string[]) {
+  function build(rooms: string[]) {
     finish.forEach(addMesh => addMesh());
     root.add(contactShadows(obstacles));
     if (panels.length) {
@@ -184,7 +190,7 @@ function batches() {
         map, color: map ? 0xffffff : 0x4592af, toneMapped: false,
       })));
     }
-    root.name = `Arsia deck ${deck} fittings`;
+    root.name = `${arsia.name} deck ${deck} fittings`;
     return { root, rooms, obstacles, berths };
   }
   return { kit, place, build };
@@ -517,7 +523,6 @@ const tactical: Layout = [display, plot, display, consoleSeat, bench];
 const comms: Layout = [servers, consoleSeat, servers, display, consoleSeat];
 const briefing: Layout = [display, bench, display, lockers, mess];
 const ready: Layout = [lockers, suits, suits, lockers, bench];
-const cabins: Layout = [lockers, bunks, bunks, bunks, bench];
 const ward: Layout = [cot, lockers, cot, cot, bench];
 const triage: Layout = [display, cot, lockers, consoleSeat, cot];
 const kitchen: Layout = [galley, lockers, galley, galley, pallet];
@@ -590,20 +595,20 @@ const decks: Record<number, Deck> = {
     ['Wardroom', dining, briefing], ['Watch lounge', briefing], ['Mess annex', dining], ['Tray return', kitchen, dining],
   ],
   14: [
-    ['Triage', triage], ['Surgery', triage, ward], ['Intensive care', ward], ['Recovery', ward, triage],
-    ['Diagnostics', triage, watch], ['Medical stores', storage], ['Pharmacy', storage, triage], ['Sickbay', ward],
+    [commandLevels[14].room, watch], ['Signals watch', comms], ['Imagery analysis', watch], ['Contact library', comms, watch],
+    ['Intelligence fusion', command, comms], ['Secure archive', comms], ['Analysts', watch, command], ['Intel briefing', briefing],
   ],
   15: [
-    ['Refuge control', watch, triage], ['Refuge Alpha', ward, cabins], ['Refuge Bravo', cabins], ['Relief stores', storage],
-    ['Isolation', ward], ['Casualty intake', triage], ['Air reserve', plant], ['Rescue crew', ward, ready],
+    [commandLevels[15].room, command], ['Helm', command], ['Trajectory plot', command, watch], ['Inertial guidance', watch],
+    ['Fire control', tactical, command], ['Rail batteries', watch, comms], ['Missile control', command], ['Weapons links', comms],
   ],
   16: [
-    ['CIC · Tactical plot', command, tactical], ['Threat tracking', watch], ['Point defence', watch, command], ['Targeting', watch],
-    ['CIC · Intelligence', command, comms], ['Fleet links', comms], ['Damage control', watch, service], ['CIC briefing', briefing, command],
+    [commandLevels[16].room, command, tactical], ['Threat tracking', watch], ['Point defence', watch, command], ['Targeting', watch],
+    ['Fleet command', command, comms], ['Fleet links', comms], ['Damage control', watch, service], ['CIC briefing', briefing, command],
   ],
   17: [
-    ['Command bridge', command, watch], ['Helm', command], ['Flight director', watch], ['Captain’s station', briefing, command],
-    ['Fleet command', command], ['Command signals', comms], ['Executive watch', watch], ['Strategy room', command, briefing],
+    ['Triage', triage], ['Surgery', triage, ward], ['Intensive care', ward], ['Recovery', ward, triage],
+    ['Diagnostics', triage, watch], ['Medical stores', storage], ['Pharmacy', storage, triage], ['Sickbay', ward],
   ],
   18: quarters('Command', 5, 1),
   19: quarters('Medical', 7, 6),
@@ -649,12 +654,40 @@ const decks: Record<number, Deck> = {
   ],
 };
 
+// The command hall provides its own equipment. Its neighbouring rooms use the
+// same department fixtures and instrument atlas as the radial decks.
+function furnishRoom(place: ReturnType<typeof batches>['place'], i: number, port: Layout, starboard: Layout) {
+  const { y } = roomSpawn(i);
+  if (i === 1 || i === 7) {
+    // Single bank in each narrow wing, leaving a continuous aisle by the hall.
+    const side = Math.sign(y);
+    const bank = [port[0], starboard[1], port[2], starboard[3], port[4], starboard[4]];
+    bank.forEach((item, j) => {
+      place(item, i, 8.15 + 2.5 * j, side * (15.04 - item.depth / 2), side > 0 ? 0 : Math.PI);
+    });
+    place(port[3], i, 23.77 - port[3].depth / 2, y, -halfPi);
+    return;
+  }
+  for (const side of sides) {
+    const [near, facing, , end, island] = side > 0 ? port : starboard;
+    const yaw = side > 0 ? 0 : Math.PI;
+    place(near, i, .32, y + side * (2.76 - near.depth / 2), yaw);
+    place(facing, i, -2.52, y + side * (2.76 - facing.depth / 2), yaw);
+    const rear = side > 0 ? end : island;
+    place(rear, i, -6.38 + rear.depth / 2, y + side * 1.34, halfPi);
+  }
+}
+
 export function createFittings(number: number) {
   const deck = decks[number];
-  if (!deck) throw new RangeError('Arsia has decks 1 through 32');
-  const { place, build } = batches();
+  if (!deck) throw new RangeError(arsia.name + ' has decks 1 through 32');
+  const { place, build } = batches(number);
   const half = Math.PI / 8, c = Math.cos(half), s = Math.sin(half);
   deck.forEach(([, port, starboard = port], i) => {
+    if (isCommandDeck(number)) {
+      if (i) furnishRoom(place, i, port, starboard);
+      return;
+    }
     for (const side of sides) {
       const [near, facing, far, end, island] = side === 1 ? port : starboard;
       const yaw = side === 1 ? 0 : Math.PI;
@@ -671,5 +704,5 @@ export function createFittings(number: number) {
       place(island, i, 16.45, side * (1.33 + island.depth / 2), yaw);
     }
   });
-  return build(number, deck.map(([name]) => name));
+  return build(deck.map(([name]) => name));
 }

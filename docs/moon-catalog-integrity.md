@@ -29,9 +29,9 @@ spherical physical dimensions. The UI reports an absent physical radius as
 
 Illustrative `displayRadiusEstimateKm` and `displayRadiusAu` remain separate from
 physical fields. Historical display sizing is retained; some old values differ
-from current source-reported mean radii. An unknown physical size retains a finite
-display marker even in the realistic scale mode, and focus uses the rendered
-marker size. That marker is not an inferred physical measurement. The page shows moons
+from current source-reported mean radii. For unknown sizes, flight and realistic scale use the
+illustrative radius in kilometres converted to AU. Only enlarged mode applies
+the map marker minimum. Focus uses the rendered size in each mode. The page shows moons
 behind a Moons switch that is on by default.
 
 Rebuild and check the physical artifact without acquisition:

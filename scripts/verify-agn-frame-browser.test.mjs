@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,7 +20,7 @@ afterEach(() => {
   for (const directory of temporaryDirectories.splice(0)) rmSync(directory, { recursive: true, force: true });
 });
 
-function captureBrowserEnvironment(graphicsEnvironment, preloadPath) {
+function captureBrowserEnvironment(graphicsEnvironment, preloadPath, entry = script) {
   const directory = mkdtempSync(resolve(tmpdir(), 'agn-browser-environment-'));
   temporaryDirectories.push(directory);
   const capturePath = resolve(directory, 'environment.json');
@@ -45,7 +45,7 @@ function captureBrowserEnvironment(graphicsEnvironment, preloadPath) {
   for (const name of graphicsEnvironmentNames) delete env[name];
   Object.assign(env, graphicsEnvironment);
 
-  const result = spawnSync(process.execPath, [...(preloadPath ? ['--import', preloadPath] : []), script], { cwd: root, env, encoding: 'utf8', timeout: 15_000 });
+  const result = spawnSync(process.execPath, [...(preloadPath ? ['--import', preloadPath] : []), entry], { cwd: root, env, encoding: 'utf8', timeout: 15_000 });
   expect(result.status).not.toBe(0);
   if (preloadPath) expect(`${result.stdout}\n${result.stderr}`).toContain('is in use, trying another one');
   expect(`${result.stdout}\n${result.stderr}`).toContain('browser launch intercepted');
@@ -53,6 +53,24 @@ function captureBrowserEnvironment(graphicsEnvironment, preloadPath) {
 }
 
 describe('AGN frame browser child environment', () => {
+  it('leaves the running simulator’s optimized modules intact even when browser launch fails', () => {
+    // Run real Vite in a throwaway package that can resolve the installed dependencies.
+    const fixture = mkdtempSync(resolve(root, 'node_modules/agn-cache-test-'));
+    temporaryDirectories.push(fixture);
+    const entry = resolve(fixture, 'scripts/verify-agn-frame-browser.mjs');
+    mkdirSync(resolve(fixture, 'scripts'));
+    copyFileSync(script, entry);
+    writeFileSync(resolve(fixture, 'package.json'), '{}');
+    const cache = resolve(fixture, 'node_modules/.vite/deps');
+    mkdirSync(cache, { recursive: true });
+    const dependency = resolve(cache, 'three.js');
+    writeFileSync(dependency, 'export const revision = "running";');
+
+    captureBrowserEnvironment({}, undefined, entry);
+
+    expect(readFileSync(dependency, 'utf8')).toBe('export const revision = "running";');
+  });
+
   it('allocates its own server when the initial port belongs to another process', async () => {
     const occupied = createServer();
     await new Promise((resolve, reject) => {

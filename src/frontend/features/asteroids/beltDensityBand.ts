@@ -6,9 +6,11 @@ import {
   Group,
   LineBasicMaterial,
   LineLoop,
+  MathUtils,
   Mesh,
   MeshBasicMaterial,
   RingGeometry,
+  type Vector3,
 } from 'three';
 import type { KeplerOrbit } from '../../../sim/orbitMath';
 
@@ -41,6 +43,7 @@ export const KUIPER_BAND_STYLE: BandStyle = Object.freeze({
 });
 
 const MAX_ALPHA = 0.36;
+const OUTLINE_ALPHA = 0.4;
 /** The drawn edge is the iso-density contour at this fraction of the peak. */
 const OUTLINE_LEVEL = 0.2;
 
@@ -189,7 +192,7 @@ export function createBeltDensityBand(cells: Float64Array, style: BandStyle = AS
   surface.renderOrder = -5;
 
   const outlineMaterial = new LineBasicMaterial({
-    color: denseColor, transparent: true, opacity: 0.4, depthWrite: false,
+    color: denseColor, transparent: true, opacity: OUTLINE_ALPHA, depthWrite: false,
   });
   const smoothing = style.outlineSmoothingColumns;
   const outlines = [
@@ -199,10 +202,25 @@ export function createBeltDensityBand(cells: Float64Array, style: BandStyle = AS
   const group = new Group();
   group.name = style.name;
   group.add(surface, ...outlines);
+  const widthAu = outerAu - innerAu;
   return {
     group,
     surface,
     outlines,
+    /** Omit the focus range for a free camera with no local body to frame. */
+    updateView(eyeAu: Vector3, focusRangeAu = Infinity) {
+      // This flat map can fill the sky inside the annulus. Even a distant map
+      // can leak through the far plane at the tiny near distances of moon views.
+      const radiusAu = Math.hypot(eyeAu.x, eyeAu.y);
+      const radialGapAu = Math.max(innerAu - radiusAu, radiusAu - outerAu, 0);
+      const distanceAu = Math.hypot(radialGapAu, eyeAu.z);
+      const fade = MathUtils.smoothstep(Math.min(distanceAu, focusRangeAu), widthAu / 8, widthAu / 4);
+      surfaceMaterial.opacity = fade;
+      outlineMaterial.opacity = OUTLINE_ALPHA * fade;
+      // The layer switch and scale mode own group.visible independently.
+      surface.visible = fade > 0;
+      for (const outline of outlines) outline.visible = surface.visible;
+    },
     dispose() {
       geometry.dispose();
       surfaceMaterial.dispose();

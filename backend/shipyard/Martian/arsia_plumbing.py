@@ -1,4 +1,4 @@
-"""Water transfer lines along the two chamfers of each thrust bulkhead."""
+"""CO₂ transfer lines along the two chamfers of each thrust bulkhead."""
 
 from .. import solids as S
 
@@ -35,7 +35,7 @@ def add_details(add):
     axes = (-0.7, 0.7)
     add(
         "plumbing-lines",
-        "Water feed & return lines",
+        "CO₂ feed & return lines",
         "arms",
         "iron",
         pair(S.tube((u, 0, 151), (u, 0, 231), 0.42, wall_t=0.06, n_around=8) for u in axes),

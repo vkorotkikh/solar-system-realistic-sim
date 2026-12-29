@@ -70,31 +70,70 @@ def test_six_new_mounts_are_visible_in_the_bow_elevation():
             assert np.all((forward - center) @ normal < -radius)
 
 
-def test_shoulder_jets_form_an_x_and_define_the_flight_lever_arm():
+def test_radial_jets_clear_the_batteries_and_define_the_flight_lever_arm():
     parts = {p.key: p for p in arsia.ship()[0]}
-    jets = parts["shoulder-jets-throats"]
-    assert len(jets.places) == 4
-    assert {angle for *_, angle in jets.places} == {45, 135, 225, 315}
-    for label in ("saddles", "sleeves"):
-        assert parts["shoulder-jets-" + label].places == jets.places
+    stations = []
+    for prefix, row in (("waist-jets-", 1), ("fork-jets-", 2)):
+        jets = parts[prefix + "throats"]
+        assert len(jets.places) == 4
+        assert {angle for *_, angle in jets.places} == {45, 135, 225, 315}
+        for label in ("saddles", "sleeves"):
+            assert parts[prefix + label].places == jets.places
+        # The row runs across the longeron but lengthwise on the fork fins.
+        v, _ = jets.mesh
+        rim = v[np.isclose(v[:, 0], v[:, 0].max())]
+        mouths = rim.reshape(3, -1, 3).mean(1)
+        assert np.allclose(mouths[:, 3 - row], mouths[0, 3 - row])
+        assert np.min(np.diff(np.sort(mouths[:, row]))) > np.ptp(rim[:, 3 - row])
+        stations.append(mouths[:, 2].mean())
 
-    # The three outlet rings lie on the outboard face of each diagonal strip.
-    v, _ = jets.mesh
-    rim = v[np.isclose(v[:, 0], v[:, 0].max())]
-    mouths = rim.reshape(3, -1, 3).mean(1)
-    assert np.allclose(mouths[:, 2], mouths[0, 2])
-    assert np.allclose(mouths[:, 1], [-mouths[2, 1], 0, mouths[2, 1]])
-    assert mouths[2, 1] > np.ptp(rim[:, 2])
-    assert mouths[0, 2] > parts["pdc-forward"].places[0][2]
+    shield = parts["louvres"].mesh[0][:, 2]
+    assert stations[0] < shield.min()
+    assert stations[1] > shield.max()
     aft_z = parts["jets-throats"].mesh[0][:, 2]
-    separation = mouths[0, 2] - (aft_z.min() + aft_z.max()) / 2
+    separation = np.mean(stations) - (aft_z.min() + aft_z.max()) / 2
     assert np.isclose(arsia.flight_spec()["rcs"]["pitchArmM"], separation)
+
+
+RADIAL_BANKS = ("waist-jets-throats", "fork-jets-throats")
+PLUME_M = 18  # Full steering power in hullEffects.ts
+
+
+def test_radial_exhaust_clears_the_hull_and_shoulder_brake_plumes():
+    parts = {p.key: p for p in arsia.ship()[0]}
+    spec = arsia.flight_spec()["brakes"]
+    tilt = Rotation.from_euler("y", np.arccos(spec["axialFraction"]))
+    faces = np.vstack([v[f] for p in parts.values() if p.key not in RADIAL_BANKS for v, f in placed(p)])
+    for x, y, z, angle in parts["brake-exit"].places:
+        # Check the entire steering plume in its own diagonal frame.
+        local = faces @ Rotation.from_euler("z", angle, degrees=True).as_matrix()
+        low, high = local.min(1), local.max(1)
+        for key in RADIAL_BANKS:
+            v, _ = parts[key].mesh
+            mouth = v.min(0)
+            mouth[0] = v[:, 0].max() + 1e-6
+            end = v.max(0)
+            end[0] += PLUME_M
+            assert not np.any(np.all((low < end) & (high > mouth), axis=1))
+
+            # The whole steering stream must lie inboard of the braking cone,
+            # even at the outer tip nearest its axis, with both at full power.
+            tip = tilt.inv().apply([end[0] - np.hypot(x, y), 0, mouth[2] - z])
+            assert -tip[0] > spec["exitRadiusM"] + tip[2] * np.tan(np.radians(3))
 
 
 def test_rail_motion_does_not_clip_the_fixed_mounts():
     parts, _ = arsia.ship()
-    mounts = [p for p in parts if p.key == "pdc-forward" or p.key.startswith("shoulder-jets-")]
-    boxes = [(v.min(0), v.max(0)) for p in mounts for v, _ in placed(p) if v[0, 0] > 0]
+    mounts = [p for p in parts if p.key == "pdc-forward" or p.key.startswith(("waist-jets-", "fork-jets-"))]
+    boxes = []
+    for p in mounts:
+        for (*_, angle), (v, _) in zip(p.places, placed(p), strict=True):
+            if v[0, 0] < 0:
+                continue
+            if p.key in RADIAL_BANKS:
+                exhaust = Rotation.from_euler("z", angle, degrees=True).apply([PLUME_M, 0, 0])
+                v = np.vstack((v, v + exhaust))
+            boxes.append((v.min(0), v.max(0)))
     # Mirror copies share the same geometry. As in range/mount.mjs, leave
     # the transverse axle on the ship and turn the two exposed pin ends.
     battery = []

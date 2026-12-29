@@ -1,9 +1,15 @@
 import { Vector3 } from 'three';
 import type { Command, GuidanceInput } from './guidance';
 
+/** Target closure speed with room to brake at 40% of cruise acceleration. */
+export function captureSpeed(distance: number, cruiseAccel: number) {
+  return Math.min(distance / 400, Math.sqrt(.8 * cruiseAccel * distance));
+}
+
 /** Close on the nearest point of the equatorial ring, matching its prograde velocity. */
 export function capture(input: GuidanceInput): Command {
-  const { target, orbit: { normal, radius }, cruiseAccel, maxAccel } = input;
+  const { target, orbit: { normal, radius }, maxAccel } = input;
+  const cruiseAccel = Math.min(input.cruiseAccel, maxAccel);
   const position = input.position.clone().sub(target.centre);
   const velocity = input.velocity.clone().sub(target.velocity);
   const range = position.length();
@@ -29,12 +35,10 @@ export function capture(input: GuidanceInput): Command {
     return { phase: 'Orbit established', acceleration: 0, direction: tangent, complete: true };
   }
 
-  // Reserve braking room (v² = 2ad at 40% cruise acceleration). Inside
-  // that curve the 400 s position and 100 s velocity gains give critical
-  // damping. Fade in the transverse speed with distance from the spin axis.
-  const closure = Math.min(1 / 400, Math.sqrt(.8 * cruiseAccel / Math.max(1, distance)));
+  // Inside the braking curve the 400 s position and 100 s velocity gains give
+  // critical damping. Fade in transverse speed with distance from the spin axis.
   const thrust = tangent.multiplyScalar(speed * Math.min(1, rho / radius))
-    .addScaledVector(displacement, closure).sub(velocity).divideScalar(100);
+    .add(displacement.setLength(captureSpeed(distance, cruiseAccel))).sub(velocity).divideScalar(100);
   // Cancel local gravity except for the centripetal acceleration of the desired orbit.
   const gravity = target.mu / range ** 2;
   thrust.addScaledVector(position, gravity / range).addScaledVector(radial, -target.mu / radius ** 2);

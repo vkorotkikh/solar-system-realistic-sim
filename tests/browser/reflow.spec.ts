@@ -13,7 +13,7 @@ for(const [width,height] of [[195,422],[320,568],[390,844],[844,390],[1100,800],
     // conditional pilot controls together so none drops out of the reach audit.
     // The same goes for the satellite readout, which holds the attitude
     // commands and stays hidden until a satellite is picked.
-    await page.locator('#pilot, #flight-steer, #flight-diagnostics, #satellite-readout')
+    await page.locator('#pilot, #flight-inspect-sun, #flight-fleet-toggle, #flight-steer, #flight-brakes, #flight-diagnostics, #satellite-readout')
       .evaluateAll(nodes => nodes.forEach(node => (node as HTMLElement).hidden = false));
     await page.locator('#flight-orbit-data > summary').click();
     await expect(page.locator('#flight-orbit')).toBeVisible();

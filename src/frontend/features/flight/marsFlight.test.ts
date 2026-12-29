@@ -3,29 +3,129 @@ import { describe, expect, it } from 'vitest';
 import { createSolarSystemCatalog } from '../../../sim/catalog';
 import { SolarSystemModel } from '../../../sim/solarSystemModel';
 import { J2000_JD } from '../../../constants';
+import { arsia, pavonis, ascraeus } from './vehicles';
 import { KITE } from './bayDynamics';
 import { massProperties } from './massProperties';
 import { MarsFlight, PARKING_ALTITUDE_M, ship, solarField } from './marsFlight';
 
 const mars = { name: 'Mars', centre: new Vector3(), mu: 4.28284e13, radius: 3_389_500 };
 const free = () => new MarsFlight(J2000_JD, () => [{...mars, mu: 0}]);
+const impulsePerKg = 10 * ship.exhaustMps;
 
-describe('Arsia in the main simulation', () => {
-  it('carries crew and Kite in addition to the specified dry mass and water load', () => {
-    const f = free();
-    const atBurnout = 270_000_000 + 2040 * 100 + 2_500_000;
-    expect(f.mass).toBe(atBurnout + ship.waterKg);
-    expect(f.properties.mass).toBe(f.mass);
-    expect(f.remainingDv).toBeCloseTo(ship.exhaustMps * Math.log(f.mass / atBurnout), 6);
+describe('Hyperion in the main simulation', () => {
+  it.each([arsia, pavonis, ascraeus])('refills a depleted $name in place and leaves it coasting', vehicle => {
+    const f = new MarsFlight(J2000_JD, () => [{ ...mars, mu: 0 }], vehicle);
+    f.steer('manual');
+    const fullDv = f.remainingDv;
+    f.propellant = 5;
+    f.demand = 1;
+    f.advance(10);
+    expect(f.propellant).toBe(0);
+    const snapshot = () => ({
+      position: f.position.clone(), velocity: f.velocity.clone(), elapsed: f.elapsed,
+      spin: f.attitude.omega.clone(), orientation: f.attitude.orientation.clone(),
+      spentDv: f.spentDv, temperature: f.thermal.temperature,
+    });
+    const before = snapshot();
+    f.refillPropellant();
+    expect(snapshot()).toEqual(before);
+    expect(f.propellant).toBe(vehicle.propellantKg);
+    expect(f.properties.mass).toBeCloseTo(f.mass, 5);
+    expect(f.remainingDv).toBeCloseTo(fullDv);
+    expect(f.demand).toBe(0);
     f.demand = .38;
-    expect(f.waterFlow).toBeCloseTo(49.541, 3);
+    f.advance(1);
+    expect(f.propellant).toBeLessThan(vehicle.propellantKg);
+    expect(f.spentDv).toBeGreaterThan(before.spentDv);
+  });
+
+  it('opens the shoulder armor before braking and charges for off-axis exhaust', () => {
+    const f = free();
+    f.velocity.copy(f.bow).multiplyScalar(1000);
+    const initial = f.mass;
+    const { travelSeconds, axialFraction, maxG } = ship.brakes;
+    f.setBrakes(true);
+    expect(f.baySafe).toBe(false);
+    f.advance(travelSeconds / 2);
+    expect(f.brakeDoors).toBeCloseTo(.5);
+    expect(f.propellantFlow).toBe(0);
+    expect(f.velocity.length()).toBeCloseTo(1000);
+    // A single warp step crosses full deployment.
+    f.advance(travelSeconds / 2 + 10);
+    const dv = maxG * ship.standardGravity * 10;
+    expect(f.brakingG).toBeCloseTo(maxG);
+    expect(f.gravity).toBe(0);
+    expect(f.velocity.dot(f.bow)).toBeCloseTo(1000 - dv, 7);
+    expect(f.spentDv).toBeCloseTo(dv);
+    expect(f.mass).toBeCloseTo(initial * Math.exp(-dv / (impulsePerKg * axialFraction)), 5);
+    f.setBrakes(false);
+    expect(f.propellantFlow).toBe(0);
+    f.advance(travelSeconds);
+    expect(f.brakeDoors).toBe(0);
+    expect(f.baySafe).toBe(true);
+  });
+
+  it('cuts thrust immediately when an unfolding brake is cancelled or main thrust resumes', () => {
+    const f = free();
+    const { travelSeconds, maxG } = ship.brakes;
+    f.setBrakes(true);
+    f.advance(travelSeconds / 2);
+    f.setBrakes(false);
+    f.advance(travelSeconds / 4);
+    expect(f.brakeDoors).toBeCloseTo(.25);
+    expect(f.propellant).toBe(ship.propellantKg);
+    f.setBrakes(true);
+    f.advance(3 * travelSeconds / 4 + 1);
+    expect(f.spentDv).toBeCloseTo(maxG * ship.standardGravity, 9);
+    f.demand = 1;
+    expect(f.brakingG).toBe(0);
+    expect(f.gravity).toBeCloseTo(1);
+    f.advance(2);
+    expect(f.brakeDoors).toBe(0);
+  });
+
+  it('holds the bow through a manual braking reversal and closes the armor at fuel cutoff', () => {
+    const f = free();
+    const { travelSeconds, maxG, axialFraction } = ship.brakes;
+    const bow = f.bow.clone();
+    f.velocity.copy(bow).multiplyScalar(10);
+    f.propellant = 45;
+    f.properties = massProperties(f.propellant, KITE.massKg, 0, true);
+    const dv = f.remainingDv * axialFraction;
+    const burnSeconds = dv / (maxG * ship.standardGravity);
+
+    f.setBrakes(true);
+    f.advance(travelSeconds + burnSeconds + travelSeconds / 2);
+    expect(f.bow.distanceTo(bow)).toBeLessThan(1e-10);
+    expect(f.velocity.dot(bow)).toBeCloseTo(10 - dv, 9);
+    expect(f.spentDv).toBeCloseTo(dv, 9);
+    expect(f.propellant).toBe(0);
+    expect(f.brakesSelected).toBe(false);
+    expect(f.brakeDoors).toBeCloseTo(.5, 9);
+
+    f.refillPropellant();
+    f.advance(travelSeconds);
+    expect(f.brakeDoors).toBe(0);
+    expect(f.propellant).toBe(ship.propellantKg);
+  });
+
+  it('carries crew and Kite in addition to the specified dry mass and propellant load', () => {
+    const f = free();
+    expect(ship.propellantName).toBe('CO₂');
+    expect(ship.propellantEfficiency).toBe(10);
+    const atBurnout = 270_000_000 + 2040 * 100 + 2_500_000;
+    expect(f.mass).toBe(atBurnout + ship.propellantKg);
+    expect(f.properties.mass).toBe(f.mass);
+    expect(f.remainingDv).toBeCloseTo(impulsePerKg * Math.log(f.mass / atBurnout), 6);
+    f.demand = .38;
+    expect(f.propellantFlow).toBeCloseTo(5.0643, 4);
     f.advance(4 * 3600);
     expect(f.properties.mass).toBeCloseTo(f.mass, 6);
     expect(f.gravity).toBeCloseTo(.38, 6);
     expect(f.thermal.limited).toBe(false);
   });
 
-  it('coasts for one circular orbit without spending water', () => {
+  it('coasts for one circular orbit without spending propellant', () => {
     const f = new MarsFlight(J2000_JD, () => [mars]);
     f.steer('manual'); // hold an inertial heading, no RCS jets tracking the curved orbit
     const start = f.position.clone();
@@ -33,7 +133,7 @@ describe('Arsia in the main simulation', () => {
     f.advance(period);
     expect(f.position.distanceTo(start)).toBeLessThan(200);
     expect(Math.abs(f.altitude - PARKING_ALTITUDE_M)).toBeLessThan(1);
-    expect(f.water).toBe(ship.waterKg);
+    expect(f.propellant).toBe(ship.propellantKg);
     expect(f.spentDv).toBe(0);
     expect(f.impact).toBeNull();
   });
@@ -60,17 +160,40 @@ describe('Arsia in the main simulation', () => {
     f.demand = .38;
     const start = f.position.x;
     const mass = f.mass;
+    const available = f.remainingDv;
     f.advance(600);
     const dv = 600 * .38 * 9.80665;
     expect(f.velocity.x).toBeCloseTo(dv, 7);
-    expect(f.mass).toBeCloseTo(mass * Math.exp(-dv / ship.exhaustMps), 5);
+    expect(f.mass).toBeCloseTo(mass * Math.exp(-dv / impulsePerKg), 5);
+    expect(f.remainingDv + f.spentDv).toBeCloseTo(available, 5);
     expect(f.position.x - start).toBeCloseTo(300 * dv, 5);
-    const water = f.water;
+    const propellant = f.propellant;
     f.demand = 0;
     f.advance(1200);
     expect(f.velocity.x).toBeCloseTo(dv,7);
-    expect(f.water).toBe(water);
-    expect(f.waterFlow).toBe(0);
+    expect(f.propellant).toBe(propellant);
+    expect(f.propellantFlow).toBe(0);
+  });
+
+  it('applies the 10× CO₂ economy once to both steering and the main drive', () => {
+    const f = free();
+    const propellant = 5; // Enough for one powered half-second with steering, then a partial burn.
+    f.propellant = propellant;
+    f.properties = massProperties(propellant, KITE.massKg, 0, true);
+    f.demand = 1;
+    f.nudge(0, Math.PI / 2);
+    const dt = .5;
+    const thrust = f.requestedThrust;
+    expect(f.propellantFlow).toBeCloseTo(thrust / ship.exhaustMps / 10, 8);
+    f.advance(dt);
+    const steering = 2 * f.vehicle.rcs.jetN * dt / impulsePerKg;
+    expect(f.rcsPropellant).toBeCloseTo(steering, 8);
+    const meanThrust = f.thermal.jetPower * 2 / ship.exhaustMps;
+    expect(meanThrust / thrust).toBeCloseTo(1, 7);
+    expect(propellant - f.propellant).toBeCloseTo(steering + meanThrust * dt / impulsePerKg, 8);
+    f.advance(dt);
+    expect(f.propellant).toBe(0);
+    expect(f.rcsPropellant).toBeCloseTo(steering, 8);
   });
 
   it('turns before a retrograde burn and admits manual aim at zero thrust', () => {
@@ -80,11 +203,11 @@ describe('Arsia in the main simulation', () => {
     f.advance(30);
     expect(f.bow.x).toBeGreaterThan(0);
     expect(f.attitude.omega.length()).toBeGreaterThan(.01);
-    const water = f.water;
+    const propellant = f.propellant;
     f.advance(190);
     expect(f.bow.x).toBeCloseTo(-1, 5);
-    expect(f.water).toBeLessThan(water);
-    expect(f.rcsWater).toBeCloseTo(ship.waterKg - f.water, 4);
+    expect(f.propellant).toBeLessThan(propellant);
+    expect(f.rcsPropellant).toBeCloseTo(ship.propellantKg - f.propellant, 4);
     f.demand = 1;
     f.advance(10);
     expect(f.velocity.x).toBeCloseTo(1000 - f.spentDv, 4);
@@ -122,8 +245,8 @@ describe('Arsia in the main simulation', () => {
     expect(f.bow.distanceTo(bow)).toBeLessThan(1e-6);
     expect(f.turnRemaining).toBeLessThan(1e-6);
     expect(f.attitude.omega.length()).toBeLessThan(1e-8);
-    expect(f.rcsWater).toBeGreaterThan(0);
-    expect(f.rcsWater).toBeCloseTo(ship.waterKg - f.water, 4);
+    expect(f.rcsPropellant).toBeGreaterThan(0);
+    expect(f.rcsPropellant).toBeCloseTo(ship.propellantKg - f.propellant, 4);
     expect(f.position.distanceTo(position)).toBeLessThan(1e-6);
     expect(f.spentDv).toBe(0);
 
@@ -156,9 +279,9 @@ describe('Arsia in the main simulation', () => {
     expect(f.bow.x).toBeCloseTo(1, 6);
   });
 
-  it('takes the short rotation across a full turn and cannot turn without water', () => {
+  it('takes the short rotation across a full turn and cannot turn without propellant', () => {
     const f = free();
-    f.water = 0;
+    f.propellant = 0;
     const start = f.attitude.orientation.clone();
     f.nudge(0, 0, 2 * Math.PI - .3);
     f.advance(90);
@@ -166,22 +289,22 @@ describe('Arsia in the main simulation', () => {
     expect(f.turnRemaining).toBeCloseTo(.3);
     expect(f.attitude.orientation.equals(start)).toBe(true);
     expect(f.attitude.torque.length()).toBe(0);
-    expect(f.rcsWater).toBe(0);
+    expect(f.rcsPropellant).toBe(0);
   });
 
   it('splits the final powered step at depletion and continues ballistically', () => {
     const f = free();
-    f.water = 45;
+    f.propellant = 45;
     f.bow.set(1,0,0);
     f.steer('manual');
     f.demand = 1;
     const available = f.remainingDv;
     f.advance(60);
-    expect(f.water).toBe(0);
+    expect(f.propellant).toBe(0);
     expect(f.spentDv).toBeCloseTo(available, 10);
     expect(f.velocity.x).toBeCloseTo(available, 10);
     expect(f.gravity).toBe(0);
-    expect(f.waterFlow).toBe(0);
+    expect(f.propellantFlow).toBe(0);
   });
 
   it('detects an impact even when a single step would cross the entire planet', () => {
@@ -203,6 +326,7 @@ describe('Arsia in the main simulation', () => {
     const start = f.position.clone();
     const m0 = f.mass;
     const a = 15 * ship.standardGravity;
+    expect(f.remainingDv / a / 3600).toBeCloseTo(281.995, 3);
     let hottestReactor = 0, hottestNozzle = 0;
     for (let minute = 1; minute <= 1440; minute++) {
       f.advance(60);
@@ -214,19 +338,19 @@ describe('Arsia in the main simulation', () => {
     }
     expect(f.sustainedGravity).toBe(15);
     expect(f.elapsed).toBe(86400);
-    expect(f.water).toBeCloseTo(13_265_552.123, 2);
-    expect(f.mass).toBeCloseTo(m0 * Math.exp(-a * 86400 / ship.exhaustMps), 3);
+    expect(f.propellant).toBeCloseTo(145_235_203.367, 2);
+    expect(f.mass).toBeCloseTo(m0 * Math.exp(-a * 86400 / impulsePerKg), 3);
     expect(f.spentDv).toBeCloseTo(a * 86400, 4);
     expect(f.velocity.length()).toBeCloseTo(f.spentDv, 4);
     expect(f.position.distanceTo(start)).toBeCloseTo(a * 86400 ** 2 / 2, 0);
     // Independent 1 s RK4 reference, with peaks sampled at minute resolution.
-    expect(hottestReactor).toBeCloseTo(1176.47, 1);
-    expect(hottestNozzle).toBeCloseTo(1187.28, 1);
-    expect(f.thermal.reactor.temperature).toBeCloseTo(1070.54, 1);
-    expect(f.thermal.nozzle.temperature).toBeCloseTo(1080.24, 1);
+    expect(hottestReactor).toBeCloseTo(1186.93, 1);
+    expect(hottestNozzle).toBeCloseTo(1197.74, 1);
+    expect(f.thermal.reactor.temperature).toBeCloseTo(1175.86, 1);
+    expect(f.thermal.nozzle.temperature).toBeCloseTo(1186.56, 1);
     f.demand = 0;
     f.advance(600);
-    expect(f.thermal.temperature).toBeLessThan(900);
+    expect(f.thermal.temperature).toBeCloseTo(909.94, 1);
   });
 
   it('holds one g, caps higher commands and applies apparent weight toward the engines', () => {
@@ -264,7 +388,7 @@ describe('Arsia in the main simulation', () => {
     expect(f.mass).toBe(initial);
     f.advance(8);
     expect(f.mass).toBe(initial - KITE.massKg);
-    expect(f.properties).toEqual(massProperties(f.water, 0, 0, true));
+    expect(f.properties).toEqual(massProperties(f.propellant, 0, 0, true));
     expect(origin().distanceTo(datum)).toBeLessThan(1e-8);
     f.advance(10);
     const pivot = new Vector3(0, 0, KITE.centreZ);
@@ -282,10 +406,10 @@ describe('Arsia in the main simulation', () => {
     expect(f.mass).toBe(initial);
     expect(f.position.distanceTo(start)).toBeLessThan(1e-8);
     expect(origin().distanceTo(datum)).toBeLessThan(1e-8);
-    expect(f.properties).toEqual(massProperties(f.water, KITE.massKg, 0, true));
+    expect(f.properties).toEqual(massProperties(f.propellant, KITE.massKg, 0, true));
     f.advance(16);
     expect(f.bay.locked).toBe(true);
-    expect(f.water).toBe(ship.waterKg);
+    expect(f.propellant).toBe(ship.propellantKg);
   });
 });
 
@@ -300,7 +424,7 @@ describe('Kite launch', () => {
 
   it('conserves momentum at clamp release on a slowly rotating carrier', () => {
     const f = free();
-    f.water = 0; // Isolate the split from carrier attitude-control torques.
+    f.propellant = 0; // Isolate the split from carrier attitude-control torques.
     f.properties = massProperties(0, KITE.massKg, 0, true);
     for (const action of ['vent', 'open'] as const) {
       expect(f.operateBay(action)).toBeNull();
@@ -357,9 +481,9 @@ describe('Kite launch', () => {
     expect(f.position).toEqual(start);
     expect(f.velocity.length()).toBe(0);
     expect(f.attitude.omega.length()).toBe(0);
-    expect(f.water).toBe(ship.waterKg);
+    expect(f.propellant).toBe(ship.propellantKg);
     expect(f.mass).toBe(total);
-    expect(f.remainingDv).toBeCloseTo(ship.exhaustMps * Math.log(f.mass / (f.mass - f.water)), 7);
+    expect(f.remainingDv).toBeCloseTo(impulsePerKg * Math.log(f.mass / (f.mass - f.propellant)), 6);
   });
 
   it('keeps the drive locked and doors open until the actual hull clears', () => {
@@ -467,7 +591,7 @@ describe('Kite launch', () => {
     expect(k.position.distanceTo(start.addScaledVector(k.velocity, f.elapsed - time))).toBeLessThan(1e-8);
   });
 
-  it('stops Kite at impact while Arsia continues flying', () => {
+  it('stops Kite at impact while Hyperion continues flying', () => {
     const f = free();
     f.velocity.set(10, 0, 0);
     deploy(f);

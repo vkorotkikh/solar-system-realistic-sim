@@ -1,0 +1,76 @@
+#flight-fleet, #flight-fleet-menu, #flight-fleet-ships {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+#flight-fleet .button {
+  justify-content: space-between;
+  text-align: left;
+  font-size: .95rem;
+  color: var(--color-amber-strong);
+}
+
+#flight-fleet .button:hover:not(:disabled) { border-color: var(--color-amber); }
+#flight-fleet .button[aria-current=true] {
+  color: var(--color-cyan);
+  background: var(--color-cyan-soft);
+  border-color: var(--color-cyan);
+  opacity: 1;
+  cursor: default;
+}
+
+#flight-fleet small {
+  display: block;
+  margin-top: 5px;
+  font-size: .74rem;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+
+#flight-fleet img { width: 46%; height: auto; min-width: 0; }
+#flight-fleet-toggle.button {
+  padding-block: 4px;
+  font-size: .84rem;
+  color: var(--color-text);
+}
+
+#flight-fleet-toggle img { max-width: 88px; margin-left: auto; }
+#flight-fleet-toggle svg { flex: none; color: var(--color-cyan); }
+#flight-fleet-toggle[aria-expanded=true] svg { transform: rotate(180deg); }
+#flight-fleet p, #flight-fleet-guides {
+  margin: 0;
+  font-size: .78rem;
+  color: var(--color-muted);
+}
+
+#flight-fleet-guides {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 7px;
+  padding-inline: 4px;
+}
+
+#flight-fleet-guides span { flex-basis: 100%; }
+#flight-fleet-guides a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--color-cyan);
+  text-underline-offset: .22em;
+}
+
+@media (max-width: 279px) {
+  #flight-fleet-toggle img { display: none; }
+  #flight-fleet-ships .button { flex-direction: column; text-align: center; }
+  #flight-fleet-ships img { width: 85%; }
+  #flight-fleet-guides { justify-content: space-around; column-gap: 4px; }
+  #flight-fleet-guides span { flex-basis: 100%; text-align: center; }
+}
+
+@media (max-width: 240px) {
+  #flight-fleet .search-field svg { display: none; }
+  #flight-fleet-search { padding-left: 12px; }
+}

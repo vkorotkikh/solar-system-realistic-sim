@@ -1,0 +1,450 @@
+import { CylinderGeometry, Mesh, RingGeometry, Vector3 } from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { block, drum, loft, material } from '../battlecruiser-precursor/forms.mjs';
+import layout from './layout.json' with { type: 'json' };
+
+const sides = [-1, 1];
+const briefing = layout.briefingDeck, gym = 126;
+
+const padding = new RoundedBoxGeometry(1, 1, 1, 1, .11);
+function pad(g, finish, x, y, z, width, depth, height) {
+  const mesh = new Mesh(padding, material(finish));
+  mesh.position.set(x, y, z);
+  mesh.scale.set(width, depth, height);
+  g.add(mesh);
+  return mesh;
+}
+
+function ring(g, finish, x, y, z, r, width, vertical = false) {
+  const mesh = new Mesh(new RingGeometry(r - width, r, 48), material(finish));
+  mesh.position.set(x, y, z);
+  if (vertical) mesh.rotation.x = -Math.PI / 2;
+  g.add(mesh);
+  return mesh;
+}
+
+// Two squad rooms face the ventral bulkhead. The large plot shows the
+// approach tracks and the two side panels carry the squad status strips.
+function tacticalDisplay(g, x) {
+  const z = briefing + 1.93;
+  block(g, 'steel', x, -14.21, z, 11.38, .62, 3.38);
+  block(g, 'black', x, -13.85, z, 6.7, .12, 2.96);
+  for (const s of sides) {
+    block(g, 'oxide', x + 3.49*s, -13.81, z, .15, .33, 3.35);
+    block(g, 'black', x + 4.54*s, -13.85, z, 1.76, .12, 2.96);
+    block(g, 'hot', x + 4.54*s, -13.77, z + 1.16, 1.43, .05, .05);
+    for (let i = 0; i < 6; i++) {
+      const h = z + .83 - i*.37;
+      block(g, 'ion', x + 5.13*s, -13.77, h, .13, .04, .13);
+      block(g, 'plate', x + 4.34*s, -13.77, h, 1.1, .04, .14);
+      const length = .35 + ((i*3 + s + 1) % 7)*.11;
+      block(g, 'edge', x + (4.89 - length/2)*s, -13.74, h, length, .025, .06);
+    }
+    block(g, 'plate', x + 5.59*s, -14.01, briefing + 1.76, .3, .98, 3.52);
+    block(g, 'oxide', x + 5.59*s, -13.49, z + .38, .29, .08, .58);
+  }
+  for (let i = -5; i <= 5; i++) block(g, 'slate', x + i*.55, -13.78, z, .016, .02, 2.68);
+  for (let i = -2; i <= 2; i++) block(g, 'slate', x, -13.78, z + i*.55, 6.4, .02, .016);
+  for (const r of [.31, .71, 1.19]) ring(g, 'ion', x - .55, -13.747, z, r, .019, true);
+  for (const s of sides) {
+    block(g, 'edge', x + .7, -13.73, z + s*.42, 3.4, .02, .025).rotation.y = -s*.32;
+    for (let i = 0; i < 3; i++) {
+      block(g, 'hot', x + 1.8 - i*.76, -13.7, z + s*(.78 - i*.25), .13, .036, .13).rotation.y = .785;
+    }
+  }
+  block(g, 'lamp', x - .55, -13.69, z, .17, .04, .17).rotation.y = .785;
+
+  // Waist-high plotting table, with a broad knee recess under the rim.
+  const y = -10.88;
+  loft(g, 'steel', [
+    [0,0,0,1.8,.75,.28], [.17,0,0,1.8,.75,.28],
+    [.35,0,0,1.37,.43,.16], [.83,0,0,1.37,.43,.16],
+    [1,0,0,2.16,.92,.33],
+  ]).position.set(x,y,briefing);
+  loft(g, 'edge', [[1,0,0,2.16,.92,.33],[1.09,0,0,2.16,.92,.33]]).position.set(x,y,briefing);
+  block(g, 'black', x, y, briefing + 1.1, 3.63, 1.58, .04);
+  for (const r of [.23, .44, .68]) ring(g, 'ion', x, y, briefing + 1.125, r, .014);
+  block(g, 'edge', x, y, briefing + 1.13, 3.28, .02, .01, -.31);
+  for (const s of sides) {
+    block(g, 'oxide', x + s*1.49, y + .92, briefing + 1.02, .57, .04, .13);
+    const bx = x + 1.45*s;
+    bar(g,'steel',.033,[bx-.49,y+.989,briefing+.91],[bx+.49,y+.989,briefing+.91]);
+    for (const t of sides) {
+      bar(g,'edge',.029,[bx+.436*t,y+.561,briefing+.987],[bx+.436*t,y+.989,briefing+.912]);
+      for (let j=0; j<3;j++) {
+        const a = bx+t*(.052+j*.111);
+        block(g,'plate',a,y+.413,briefing+1.126,.093,.271,.016);
+        block(g,j===1 ? 'hot' : 'ion',a,y+.473,briefing+1.136,.041,.061,.008);
+      }
+    }
+    for (let j=0;j<7;j++) {
+      const b = y-.481+j*.098;
+      block(g,'slate',bx,b,briefing+1.124,.471,.067,.016);
+      const length = .317 + .138*Math.sin(j*.88);
+      block(g,'ion',bx+.227-length/2,b,briefing+1.136,length,.017,.009);
+    }
+    for (let i = 0; i < 3; i++) {
+      block(g, 'hot', x + s*(.48 + i*.42), y - s*(.16 + i*.13), briefing + 1.14, .084, .084, .02, .785);
+    }
+  }
+}
+
+function seats(g, x) {
+  const z = briefing;
+  block(g, 'slate', x, -8.27, z + .025, 13.6, 11.48, .05);
+  for (const s of sides) {
+    block(g, 'oxide', x + s*6.76, -8.27, z + .06, .08, 11.48, .02);
+    block(g, 'cream', x + s*1.28, -5.95, z + .059, .06, 6.84, .018);
+    // Recessed lamps on the outboard ceiling channels light the side aisles.
+    block(g, 'steel', x + s*5.59, -8.06, z + 3.59, .45, 11.04, .32);
+    for (const y of [-4.68, -8.06, -11.44]) {
+      block(g, 'lamp', x + s*5.59, y, z + 3.42, .24, 2.68, .04);
+    }
+    const pair = x + 2.85*s;
+    for (const y of [-4.1, -6.05, -8]) {
+      block(g, 'steel', pair, y, z + .21, 2.32, .6, .32);
+      block(g, 'edge', pair, y, z + .4, 2.52, .79, .11);
+      block(g, 'ion', pair - s*1.17, y, z + .3, .048, .4, .055);
+      for (const offset of [-.6, .6]) {
+        const a = pair + offset;
+        // Molded shells narrow at the shoulder. A recessed headrest and
+        // radial hinge caps leave clearance for the adjacent folding shelf.
+        loft(g,'oxide',[
+          [.44,0,.291,.496,.111,.059],[.562,0,.314,.513,.125,.079],
+          [1.163,0,.394,.431,.112,.069],[1.326,0,.432,.344,.101,.064],
+        ]).position.set(a,y,z);
+        pad(g,'black',a,y-.032,z+.51,.936,.726,.153);
+        pad(g,'slate',a,y-.101,z+.582,.671,.554,.074);
+        pad(g,'black',a,y+.256,z+.934,.732,.183,.731).rotation.x = -.14;
+        pad(g,'cream',a,y+.265,z+1.27,.518,.223,.199).rotation.x = -.14;
+        for (const sign of sides) {
+          pad(g,'plate',a+.339*sign,y+.173,z+.912,.102,.204,.623).rotation.x = -.14;
+          block(g,'plate',a+.441*sign,y+.014,z+.658,.064,.384,.282);
+          pad(g,'black',a+.441*sign,y-.035,z+.81,.12,.567,.073);
+          drum(g,'edge',a+.486*sign,y+.211,z+.597,.078,.077,10).rotation.y = Math.PI/2;
+        }
+        block(g,'slate',a,y+.522,z+.962,.589,.036,.382).rotation.x = -.14;
+        block(g,'edge',a,y+.554,z+1.098,.182,.03,.045).rotation.x = -.14;
+        for (const sign of sides) drum(g,'steel',a+.225*sign,y+.531,z+.764,.032,.114,8).rotation.y = Math.PI/2;
+      }
+    }
+  }
+}
+
+// Paired pilot and loadmaster trainers. Each pair shares the instrument
+// cowling and floor isolation mount, with independent seats and controls.
+function simulator(g, x, y) {
+  const z = briefing;
+  loft(g, 'steel', [[0,0,0,2.22,1.88,.34],[.16,0,0,2.1,1.76,.3]]).position.set(x,y,z);
+  loft(g, 'plate', [
+    [.16,0,1.41,2.04,.35,.13],[1,0,1.33,2.04,.43,.17],
+    [1.24,0,1.21,2.04,.54,.16],[2.38,0,1.48,2.04,.26,.11],
+  ]).position.set(x,y,z);
+  block(g, 'black', x, y + 1.38, z + 2.41, 4.12, .91, .13);
+  block(g, 'oxide', x, y + .91, z + 2.41, 4.12, .06, .14);
+  for (const s of sides) {
+    const a = x + s*.99;
+    block(g, 'black', a, y + .9, z + 1.8, 1.86, .14, 1.03).rotation.x = -.23;
+    block(g, 'ion', a, y + .895, z + 2.16, 1.61, .06, .035);
+    ring(g, 'ion', a, y + .812, z + 1.79, .23, .022, true).rotation.x -= .23;
+    for (const t of sides) {
+      block(g, 'hot', a + t*.45, y + .79, z + 1.8, .35, .04, .032);
+      block(g, 'steel', a + t*.48, y - .24, z + .72, .16, .99, .63);
+      block(g, 'black', a + t*.48, y - .24, z + 1.04, .18, .99, .1);
+      drum(g, 'edge', a + t*.48, y + .13, z + 1.2, .046, .26, 8).rotation.x = -.17;
+      block(g, 'oxide', a + t*.48, y + .15, z + 1.34, .12, .12, .07);
+      bar(g,'black',.049,[a+t*.48,y+.109,z+1.128],[a+t*.48,y+.15,z+1.331]);
+      pad(g,'steel',a+t*.48,y+.102,z+1.058,.141,.187,.074);
+      for (let j=0;j<5;j++) {
+        const height = 1.56 + j*.099;
+        block(g,j<3 ? 'edge' : 'ion',a+t*.711,y+.804+.234*(height-1.8),z+height,
+          .132,.019,.012).rotation.x = -.23;
+      }
+      bar(g,'steel',.049,[a+t*.89,y+.958,z+1.147],[a+t*.89,y+.685,z+1.374]);
+      bar(g,'plate',.051,[a+t*.89,y+.685,z+1.374],[a+t*.89,y+.685,z+2.391]);
+    }
+    drum(g, 'black', a, y - .56, z + .36, .46, .4, 12);
+    pad(g, 'slate', a, y - .56, z + .64, .89, .98, .22);
+    loft(g,'oxide',[
+      [.46,0,-.891,.47,.154,.081],[1.21,0,-1.076,.474,.15,.091],
+      [1.71,0,-1.19,.393,.148,.078],[2.126,0,-1.29,.302,.126,.068],
+    ]).position.set(a,y,z);
+    pad(g, 'black', a, y - .97, z + 1.32, .77, .17, 1.47).rotation.x = .23;
+    pad(g, 'cream', a, y - 1.078, z + 1.98, .58, .29, .31).rotation.x = .23;
+    for (const t of sides) {
+      pad(g,'slate',a+t*.341,y-.836,z+1.327,.132,.296,1.064).rotation.x = .23;
+      block(g,'edge',a+t*.189,y-.847,z+1.31,.082,.036,1.071).rotation.x = .23;
+      block(g,'oxide',a+t*.189,y-.89,z+1.6,.094,.072,.139).rotation.x = .23;
+      pad(g,'plate',a+t*.31,y-.97,z+1.981,.119,.398,.337).rotation.x = .23;
+      block(g,'slate',a+t*.154,y-.667,z+.826,.289,.086,.102);
+    }
+    block(g,'edge',a,y-.597,z+.829,.114,.048,.121);
+  }
+}
+
+// A straight rail or cable between two equipment hardpoints. Keep the metal
+// tube and rubber grip concentric when the underlying part is inclined.
+const rail = new CylinderGeometry(1, 1, 1, 12);
+const axis = new Vector3(0, 1, 0);
+function bar(g, finish, radius, start, end) {
+  const arm = new Vector3(...end).sub(new Vector3(...start));
+  const part = new Mesh(rail, material(finish));
+  part.position.set(...start).addScaledVector(arm, .5);
+  part.scale.set(radius, arm.length(), radius);
+  part.quaternion.setFromUnitVectors(axis, arm.normalize());
+  g.add(part);
+}
+
+// An idle running computer. Its face leans back from the user. Coordinates
+// below are measured along the face and normally out from the glass.
+function speedConsole(g, x, y, z) {
+  const tilt = .42, c = Math.cos(tilt), s = Math.sin(tilt);
+  function face(finish, u, v, depth, width, height, thickness) {
+    const plate = block(g, finish, x+u, y + c*depth - s*v, z + s*depth + c*v,
+      width, thickness, height);
+    plate.rotation.x = tilt;
+  }
+  pad(g, 'black', x, y, z, .83, .135, .396).rotation.x = tilt;
+  face('plate', 0, 0, .066, .779, .367, .014);
+  face('black', 0, .025, .076, .726, .269, .011);
+  face('ion', 0, .126, .084, .675, .006, .004);
+  // Seven-segment speed readout, inclined distance bars and quick keys.
+  for (const a of [-.269,-.151]) {
+    for (const sign of sides) {
+      face('lamp', a, .017 + sign*.066, .085, .057, .011, .004);
+      face('lamp', a + sign*.033, .017, .085, .009, .114, .004);
+    }
+  }
+  face('lamp', -.21, -.05, .085, .013, .013, .005);
+  for (let i=0; i<12; i++) {
+    const h = .014 + i*.009;
+    face(i < 7 ? 'ion' : 'slate', -.031+i*.031, -.042+h/2, .085, .019, h, .006);
+  }
+  for (const side of sides) {
+    for (let i=0; i<4; i++) face('edge', side*(.115+i*.065), -.143, .078, .051, .021, .013);
+    face('oxide', side*.387, .012, .07, .014, .193, .012);
+  }
+  face('oxide', 0, -.144, .086, .103, .053, .04);
+  face('hot', 0, -.144, .108, .066, .012, .005);
+}
+
+// Two-metre slatted belt over captive rollers, on four vibration isolators.
+// A runner clips the wearable bungees to the two recessed rail sockets.
+// When vacant the entire running surface and the space above it are clear.
+function treadmill(g, x) {
+  const y = -5.6, z = gym + .04;
+  loft(g, 'steel', [
+    [.046,0,0,.496,1.26,.087],[.15,0,0,.552,1.27,.071],
+    [.21,0,0,.552,1.27,.071],
+  ]).position.set(x,y,z);
+  block(g, 'black', x,y+.155,z+.224,.801,2.13,.06);
+  for (let i=0; i<38; i++) {
+    block(g, 'slate', x,y-.851+i*.055,z+.254,.763,.051,.012);
+  }
+  // Radiused motor bonnet and air slots at the toe end.
+  loft(g, 'plate', [
+    [.215,0,0,.534,.235,.07],[.311,0,-.028,.529,.202,.07],
+    [.392,0,-.039,.42,.14,.05],
+  ]).position.set(x,y-1.02,z);
+  for (let i=-7;i<=7;i++) block(g,'black',x+i*.038,y-1.063,z+.393,.019,.156,.006);
+  bar(g,'black',.091,[x-.42,y+1.18,z+.167],[x+.42,y+1.18,z+.167]);
+  for (const s of sides) {
+    const a = x + .495*s;
+    for (const b of [-1.09,1.09]) {
+      drum(g,'black',a-.056*s,y+b,z+.037,.096,.074,12);
+      drum(g,'edge',a-.056*s,y+b,z+.066,.081,.029,12);
+    }
+    // Nonslip side steps, orange belt edge, anchor locks and axle caps.
+    pad(g,'edge',a,y,z+.217,.218,2.53,.072);
+    block(g,'black',a,y+.2,z+.256,.128,1.86,.01);
+    for (const offset of [-.034,0,.034]) block(g,'steel',a+offset,y+.2,z+.263,.017,1.84,.009);
+    block(g,'oxide',a-.095*s,y+.155,z+.258,.02,2.1,.01);
+    pad(g,'black',a,y+1.181,z+.188,.223,.208,.171);
+    block(g,'oxide',a,y+1.195,z+.268,.207,.101,.02);
+    bar(g,'edge',.044,[a,y+1.277,z+.173],[a,y+1.293,z+.173]);
+    bar(g,'black',.023,[a,y+1.288,z+.173],[a,y+1.296,z+.173]);
+    block(g,'oxide',a+.072*s,y+.078,z+.28,.093,.307,.054);
+    block(g,'black',a+.072*s,y+.078,z+.31,.055,.217,.013);
+    bar(g,'edge',.009,[a+.072*s,y-.004,z+.324],[a+.072*s,y+.161,z+.324]);
+    // Raked, faceted uprights are tied directly to the drive frame.
+    loft(g,'plate',[
+      [.19,0,-.807,.091,.186,.032],[.361,0,-.827,.09,.153,.032],
+      [1.293,0,-1,.056,.079,.023],[1.367,0,-.978,.05,.064,.022],
+    ]).position.set(a,y,z);
+    bar(g,'oxide',.019,[a+.068*s,y-.786,z+.322],[a+.053*s,y-.972,z+1.273]);
+    bar(g,'steel',.037,[a,y-.955,z+1.22],[a,y+.04,z+1.143]);
+    bar(g,'black',.044,[a,y-.672,z+1.198],[a,y-.008,z+1.147]);
+    bar(g,'oxide',.042,[a,y-.01,z+1.147],[a,y+.042,z+1.143]);
+    bar(g,'steel',.039,[a,y-.99,z+1.311],[x+s*.273,y-1.019,z+1.41]);
+    bar(g,'black',.028,[a,y-.7,z+1.2],[x+s*.213,y-.7,z+1.218]);
+    bar(g,'edge',.03,[a-s*.074,y-.7,z+1.205],[a-s*.168,y-.7,z+1.211]);
+  }
+  bar(g,'steel',.053,[x-.449,y-1,z+1.33],[x+.449,y-1,z+1.33]);
+  block(g,'slate',x,y-1,z+1.411,.185,.112,.259);
+  speedConsole(g,x,y-1,z+1.615);
+}
+
+// Twin flywheel cable presses. Independent reels keep the load captive in
+// free fall. Each grip returns to a cradle just above the shoulder bolster.
+function resistanceBench(g, x) {
+  const y = -12.95, z = gym + .04;
+  loft(g, 'slate', [
+    [0,0,0,1.221,.426,.159],[.22,0,0,1.221,.426,.159],
+    [.89,0,0,1.097,.301,.122],[2.725,0,0,1.097,.257,.1],
+    [2.87,0,0,.959,.216,.084],
+  ]).position.set(x,y,z);
+  block(g,'edge',x,y+.271,z+2.665,2.045,.091,.084);
+  block(g,'lamp',x,y+.291,z+2.61,1.878,.035,.025);
+  pad(g,'black',x,y+.28,z+1.814,.788,.172,.548);
+  block(g,'ion',x,y+.373,z+1.974,.644,.013,.019);
+  for (let i=0; i<5; i++) {
+    block(g,'plate',x,y+.373,z+1.89-.06*i,.598,.016,.038);
+    const l = .17 + i*.078;
+    block(g,i===1 ? 'hot' : 'edge',x-.291+l/2,y+.383,z+1.89-.06*i,l,.009,.013);
+  }
+  for (const s of sides) {
+    const a = x + .786*s;
+    for (const [finish,r,depth] of [['black',.362,.26],['edge',.323,.292],['oxide',.296,.32],['slate',.239,.361],['black',.126,.38]]) {
+      drum(g,finish,a,y+.42,z+.562,r,depth,20).rotation.x = Math.PI/2;
+    }
+    for(let i=0;i<6;i++) {
+      const angle = i*Math.PI/3;
+      drum(g,'edge',a+.193*Math.cos(angle),y+.606,z+.562+.193*Math.sin(angle),.019,.025,6).rotation.x = Math.PI/2;
+    }
+    bar(g,'steel',.043,[a,y+.325,z+.894],[a,y+.325,z+2.543]);
+    bar(g,'oxide',.019,[a,y+.416,z+.854],[a,y+.416,z+2.343]);
+    bar(g,'oxide',.019,[a,y+.416,z+2.343],[a,y+.641,z+2.348]);
+    block(g,'steel',a,y+.485,z+2.381,.169,.543,.145);
+    drum(g,'oxide',a,y+.784,z+2.304,.152,.129,16).rotation.y = Math.PI/2;
+    drum(g,'black',a,y+.784,z+2.304,.087,.142,12).rotation.y = Math.PI/2;
+    bar(g,'edge',.011,[a,y+.935,z+2.304],[a,y+.935,z+1.435]);
+    for (const t of sides) {
+      bar(g,'edge',.014,[a,y+.935,z+1.435],[a+.168*t,y+.935,z+1.194]);
+    }
+    bar(g,'black',.031,[a-.19,y+.935,z+1.194],[a+.19,y+.935,z+1.194]);
+    block(g,'steel',a,y+.619,z+1.143,.087,.731,.083);
+    block(g,'oxide',a,y+.958,z+1.168,.197,.126,.056);
+  }
+  for (const b of [1.06,2.89]) {
+    pad(g,'black',x,y+b,z+.099,.851,.359,.198);
+    block(g,'steel',x,y+b,z+.308,.231,.258,.399);
+  }
+  block(g,'edge',x,y+1.985,z+.508,.771,2.452,.081);
+  for (const [b,len] of [[1.222,.901],[2.218,1.052],[2.986,.427]]) {
+    pad(g,'black',x,y+b,z+.627,.786,len,.164);
+    pad(g,'slate',x,y+b,z+.695,.712,len-.058,.073);
+  }
+  pad(g,'cream',x,y+1.024,z+.762,.488,.372,.128);
+  for (const b of [1.777,2.693]) {
+    block(g,'oxide',x,y+b,z+.746,.798,.098,.032);
+    for (const sign of sides) block(g,'oxide',x+sign*.382,y+b,z+.608,.034,.098,.258);
+    block(g,'edge',x,y+b,z+.777,.119,.109,.038);
+  }
+}
+
+// Adjustable torso harnesses are stowed flat on captive hooks. The straps
+// clip to the side runners only while the machine is occupied in free fall.
+function harnessRack(g, side) {
+  const x = 19.37 * side, z = gym;
+  block(g,'steel',x,-5.48,z+1.275,.5,4.12,2.55);
+  block(g,'oxide',x-side*.206,-5.48,z+2.536,.321,4.179,.145);
+  block(g,'lamp',x-side*.295,-5.48,z+2.449,.086,3.986,.023);
+  for (const y of [-6.79,-5.48,-4.17]) {
+    block(g,'black',x-.252*side,y,z+1.503,.065,1.205,1.776);
+    block(g,'plate',x-.263*side,y,z+.31,.107,1.205,.556);
+    block(g,'edge',x-.327*side,y,z+.427,.05,.317,.035);
+    bar(g,'edge',.021,[x-.338*side,y-.35,z+2.169],[x-.338*side,y+.35,z+2.169]);
+    for (const t of sides) {
+      const a = x-.343*side;
+      block(g,'steel',a+.035*side,y+.303*t,z+2.168,.113,.069,.089);
+      block(g,'oxide',a,y+.198*t,z+1.716,.076,.081,.969).rotation.x = t*.105;
+      block(g,'edge',a,y+.224*t,z+1.496,.091,.101,.107);
+      block(g,'slate',a,y+.159*t,z+.999,.062,.08,.51).rotation.x = -t*.413;
+      block(g,'oxide',a,y+.082*t,z+.791,.083,.115,.132);
+    }
+    block(g,'steel',x-.38*side,y,z+1.223,.091,.723,.183);
+    block(g,'edge',x-.435*side,y,z+1.223,.044,.137,.136);
+  }
+}
+
+// Flush gear lockers behind the strength line. Leave the centre of each
+// machine clear for maintenance access to the back of the drive case.
+function gearLockers(g, x) {
+  const y = -14.233, z = gym;
+  block(g,'steel',x,y,z+1.371,1.644,.662,2.742);
+  block(g,'oxide',x,y+.332,z+2.552,1.602,.062,.116);
+  for (let i=-1; i<=1; i++) {
+    const a = x+i*.53;
+    for (const h of [.776,1.888]) {
+      block(g,'plate',a,y+.35,z+h,.506,.071,1.091);
+      for (let j=0;j<4;j++) block(g,'black',a,y+.388,z+h+.403-j*.043,.382,.019,.021);
+      block(g,'black',a+.141,y+.394,z+h-.049,.097,.018,.19);
+      block(g,'edge',a+.141,y+.411,z+h-.049,.028,.026,.136);
+      block(g,'cream',a-.106,y+.389,z+h+.033,.154,.017,.071);
+    }
+  }
+}
+
+function drillCourt(g, side) {
+  const z = gym, x = 10.4*side, y = 8;
+  block(g, 'black', x, y, z + .04, 10.5, 10.5, .08);
+  for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
+    const edge = Math.max(Math.abs(i), Math.abs(j)) === 2;
+    block(g, edge ? 'slate' : 'plate', x + i*2.08, y + j*2.08, z + .11, 2.06, 2.06, .08);
+  }
+  ring(g, 'oxide', x, y, z + .154, 4.39, .16);
+  ring(g, 'cream', x, y, z + .154, 3.13, .061);
+  ring(g, 'edge', x, y, z + .154, 1.12, .044);
+  for (const s of sides) {
+    block(g, s > 0 ? 'cream' : 'oxide', x + s*.63, y, z + .156, .08, .78, .012);
+    block(g, 'cream', x + s*4.69, y, z + .156, .32, .09, .012);
+    block(g, 'cream', x, y + s*4.69, z + .156, .09, .32, .012);
+  }
+  // Impact pads on the bulkhead. Each bag is captive at both ends so it
+  // stays on station through a coast or a change of thrust.
+  for (let i = -3; i <= 3; i++) {
+    const a = x + i*1.57;
+    block(g, 'slate', a, 14.25, z + 1.44, 1.54, .59, 2.88);
+    pad(g, 'plate', a, 13.91, z + 1.41, 1.43, .23, 2.6);
+    block(g, 'oxide', a, 13.78, z + 2.31, 1.43, .05, .12);
+  }
+  const a = 3.97*side;
+  block(g, 'steel', a, y, z + 3.59, .33, 10.8, .33);
+  for (const b of [4.6, 8, 11.4]) {
+    drum(g, 'edge', a, b, z + .06, .26, .12, 12);
+    drum(g, 'black', a, b, z + .31, .04, .41, 8);
+    drum(g, 'oxide', a, b, z + .59, .18, .2, 12, .41);
+    drum(g, 'black', a, b, z + 1.47, .41, 1.56, 16);
+    drum(g, 'oxide', a, b, z + 2.35, .41, .2, 12, .18);
+    drum(g, 'cream', a, b, z + 1.69, .418, .14, 16, .418, true);
+    drum(g, 'edge', a, b, z + 2.92, .036, .96, 8);
+    block(g, 'oxide', a, b, z + 3.4, .46, .36, .17);
+  }
+}
+
+export function training(g) {
+  for (const side of sides) {
+    const x = 10.7*side;
+    seats(g, x);
+    tacticalDisplay(g, x);
+    for (const a of [6.2, 12.6]) for (const y of [5.28, 11.38]) simulator(g, a*side, y);
+
+    drillCourt(g, side);
+    harnessRack(g,side);
+    for (const a of [3.75,8.25,12.75,17.25]) gearLockers(g,a*side);
+    for (const a of [6, 10.5, 15]) {
+      for (const [y,width,length] of [[-5.6,1.87,3.45],[-11.587,3.03,4.58]]) {
+        const end = y + length/2;
+        block(g,'black',a*side,y,gym+.02,width,length,.04);
+        for (const t of sides) {
+          const x = a*side+t*(width/2-.06);
+          block(g,'oxide',x,end-.332,gym+.046,.048,.562,.012);
+          block(g,'oxide',x-t*.104,end-.058,gym+.046,.258,.048,.012);
+          block(g,'steel',x,y-.264,gym+.043,.023,length-.864,.006);
+        }
+      }
+      treadmill(g, a*side);
+      resistanceBench(g, a*side);
+    }
+  }
+}

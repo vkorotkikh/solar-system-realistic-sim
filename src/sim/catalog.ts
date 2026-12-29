@@ -70,6 +70,8 @@ export interface CatalogBody {
   radiusKm: number | null;
   /** Illustrative sizing only; never a physical measurement. */
   displayRadiusEstimateKm?: number;
+  /** Render-only fallback in realistic mode, without the map's minimum marker size. */
+  estimatedRadiusAu?: number;
   sourceId?: string;
   radiusProvenance?: { sourceUrl: string; sourceSha256: string; capturedUtc: string; reference: string; definition: string; uncertaintyKm: number | null };
   color: string;
@@ -674,8 +676,8 @@ function selectRuntimeMoons(
 }
 
 // Moons stay smaller than their parent-relative orbit scale so they remain distinct objects.
-// Planets keep their enlarged radii; the page moves each moon out by its parent's
-// enlargement instead, so moons keep their true altitude above the drawn surface.
+// These are legacy marker sizes. The renderer applies the parent’s magnification
+// to moons outside the Earth system and compresses distant orbits in enlarged view.
 function applyMoonDisplayConstraints(bodies: CatalogBody[]): void {
   for (const body of bodies) {
     if (body.type !== 'moon' || !body.orbit || !Number.isFinite(body.orbit.aAu)) {
@@ -830,6 +832,7 @@ export function createSolarSystemCatalog(
       radiusKm,
       sourceId: moon.iauCode,
       displayRadiusEstimateKm,
+      estimatedRadiusAu: radiusKm === null ? displayRadiusEstimateKm / AU_KM : undefined,
       radiusProvenance: physical ? {
         sourceUrl: physicalMoonRadii.source.sourceUrl, sourceSha256: physicalMoonRadii.source.sha256,
         capturedUtc: physicalMoonRadii.source.capturedUtc, definition: physicalMoonRadii.definition,

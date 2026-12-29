@@ -1,4 +1,4 @@
-"""Service runs and approach marks on Arsia's ventral entrance."""
+"""Service runs and approach marks on Hyperion's ventral entrance."""
 
 from .. import solids as S
 
