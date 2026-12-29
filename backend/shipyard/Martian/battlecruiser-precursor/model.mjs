@@ -1,7 +1,6 @@
 import { Group, Mesh, Matrix4 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { plateUV } from '../battlecruiser-heavy-v3/armour.mjs';
-import { refit } from './forms.mjs';
 import { addBow, shutterTravel as bowTravel } from './bow.mjs';
 import { addDrives } from './drives.mjs';
 import { addHull } from './hull.mjs';
@@ -18,7 +17,7 @@ export const panelled = ['plate', 'pale', 'slate', 'steel', 'oxide', 'cream'];
 
 // Keep the local origin of each selectable assembly. Bake the smaller
 // fittings into one mesh per paint finish to limit draw calls and GLB size.
-function batch(group, replated) {
+function batch(group) {
   group.updateWorldMatrix(true, true);
   const local = group.matrixWorld.clone().invert();
   const transform = new Matrix4();
@@ -35,9 +34,9 @@ function batch(group, replated) {
   group.clear();
   for (const [material, pieces] of byMaterial) {
     const geometry = mergeGeometries(pieces);
-    // Pavonis wears Hyperion's plates at their own size, 32 by 40 m to a repeat.
-    if (panelled.includes(material.name)) plateUV(geometry, ...replated ? [32, 40/axialScale] : [26, 32]);
-    const mesh = new Mesh(geometry, replated ? refit(material) : material);
+    // Both ships wear Hyperion's plates at their own size, 32 by 40 m to a repeat.
+    if (panelled.includes(material.name)) plateUV(geometry, 32, 40/axialScale);
+    const mesh = new Mesh(geometry, material);
     mesh.name = group.name + ' · ' + material.name;
     group.add(mesh);
   }
@@ -66,7 +65,7 @@ function finish(ship) {
       : /^(Dorsal|Ventral) /.test(group.name) ? 'turret' : null;
     const original = templates.get(family);
     if (!original) {
-      batch(group, ship.name === 'Pavonis');
+      batch(group);
       if (family) templates.set(family, group);
       continue;
     }

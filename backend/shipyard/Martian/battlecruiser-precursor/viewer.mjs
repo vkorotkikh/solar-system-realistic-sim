@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { pavonisTextures, surfaceTextures } from '../battlecruiser-heavy-v3/armour.mjs';
+import { precursorTextures } from '../battlecruiser-heavy-v3/armour.mjs';
 import { axialScale, lengthM, makeAcheron, makePavonis, panelled } from './model.mjs';
 import { forwardZ, lockZ, raisedZ, ventralZ } from './stations.mjs';
 import { sections } from './sections.mjs';
@@ -12,7 +12,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;
 const scene = new T.Scene();
-const finishes = { Pavonis: pavonisTextures(), Acheron: surfaceTextures() };
+const finish = precursorTextures();
 scene.add(new T.HemisphereLight(0xe3f1ff, 0x97a3b8, 1.13));
 
 function sun(color, power, x, y, z) {
@@ -186,7 +186,7 @@ function showShip(id, pose) {
       : makePavonis(pose === 'launchers' ? [0, 1] : [], pose === 'dock');
     model.traverse(mesh => {
       if (!mesh.isMesh) return;
-      if (panelled.includes(mesh.material.name)) Object.assign(mesh.material, finishes[model.name]);
+      if (panelled.includes(mesh.material.name)) Object.assign(mesh.material, finish);
       mesh.castShadow = mesh.receiveShadow = true;
     });
     models.set(key, model);

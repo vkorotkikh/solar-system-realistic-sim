@@ -65,10 +65,17 @@ and the [forward turret](views/ascraeus-ports.jpg).
 
 ![Acheron with a raised dorsal battery, split bow and swept wings](views/ascraeus.jpg)
 
-Flush plates about 30 cm thick cover the faces that meet fire, the magazines
-and the crew decks, with a second or third layer in places. They hang on hidden rails, so no
-fastener shows. The rest is light hull: a thin outer skin and shield layers
-over the pressure wall, crossed by ribs, cable trays, hatches and radiators.
+Her plates have the size, pattern and paint of Hyperion's.
+Red orange courses held by dark straps run along the corners of the keel, both
+halves of the bow, the rim of the superstructure and the casings of the four
+corner engines. Above the wings the keel's course is narrower, because the
+superstructure stands on the rest of that corner. The gray plates are about 30 cm thick
+and build up to a second or third layer over the magazines, the bow and the
+engine struts. No fastener shows.
+
+The rest is light hull: a thin outer skin and shield layers over the pressure
+wall, crossed by ribs, cable trays, hatches and radiators. It lines the wing
+roots, the walls under the superstructure and the gap between the jaws.
 
 The front edge of each [wing](views/wings.jpg) carries telescopes, flat radio
 arrays and [two small guns](views/acheron-edge.jpg). Three sets of radios of different kinds sit

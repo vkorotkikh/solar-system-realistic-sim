@@ -186,11 +186,6 @@ const fittings = {
     block(bay, 'steel', w*.27, .55, -f*l*.24, w*.32, .7, l*.32);
     block(bay, 'black', w*.27, .92, -f*l*.24, w*.2, .06, l*.16);
   },
-  // The same shield with its outer sheet in the fleet's red orange.
-  tile(bay, w, l) {
-    block(bay, 'black', 0, .2, 0, w*.99, .3, l*.99);
-    plate(bay, 'oxide', w*.95, l*.95, .28, .28, .2);
-  },
   // Crew access from outside, with handrails for suited work.
   hatch(bay, w, l, k) {
     fittings.panel(bay, w, l, k);
@@ -216,15 +211,6 @@ const fittings = {
       disc(bay, 'black', 0, .7, d*l*.22, r, .3, undefined, 10);
     }
     block(bay, 'oxide', 0, .58, 0, w*.8, .14, .28);
-  },
-  // Armored cover over an escape pod, one to each cabin deck.
-  pod(bay, w, l) {
-    plate(bay, 'oxide', w, l*.92, .1, .95, .15);
-    const r = Math.min(w, l)*.4;
-    disc(bay, 'black', 0, 1.05, 0, r*1.1, .06, undefined, 14);
-    disc(bay, 'edge', 0, 1.07, 0, r, .08, undefined, 14);
-    disc(bay, 'steel', 0, 1.09, 0, r*.84, .1, undefined, 14);
-    for (const d of sides) block(bay, 'edge', d*w*.36, 1.07, 0, w*.09, .1, l*.5);
   },
   // Decoy tubes under blow-off caps, in an armored block.
   decoys(bay, w, l) {
@@ -298,8 +284,6 @@ export const mixed = (i, j = 0) => {
   const group = Math.floor(i/3) + 2*j, n = i % 3;
   return [n === 2 ? 'unit' : 'shield', 'cables', n === 1 ? 'panel' : 'shield', 'pipes'][group % 4];
 };
-// With every third bay still in red orange.
-export const mixedTiles = (i, j = 0) => (i+j) % 3 === 0 ? 'tile' : mixed(i, j);
 
 // Fit one item on a face of the hull and its twin on the opposite side.
 export function mount(hull, parent, face, u, z, kind, w, l, { edges = sides, rise = 0, k = 1 } = {}) {
@@ -331,12 +315,6 @@ export function outfit(hull, parent, face, rows, cuts, plan = [], options = {}) 
 // Armor, 30 cm thick and flush with whatever is next to it. `top` is the
 // height of its face over the hull form. Plates butt edge to edge and hang on
 // rails behind them, so nothing that holds them shows on the outside.
-// Red orange tiles in a row, each about 6 m long, with a dark strap between.
-export const tiles = (ua, ub, za, zb, gap = .3) => {
-  const count = Math.max(1, Math.round((zb-za)/6)), pitch = (zb-za)/count;
-  return Array.from({ length: count }, (_, i) => [ua, ub, za+i*pitch+gap, za+(i+1)*pitch-gap, 'oxide']);
-};
-
 export function belt(hull, parent, face, strips, options = {}) {
   const { top = .3, edges = sides, layers = true } = options;
   strips.forEach(([ua, ub, za, zb, finish = 'plate', style], i) => {
@@ -371,7 +349,7 @@ export function develop(hull, parent, face, [ua, ub, za, zb, finish], k, { top =
   if (k < 0 || width < 2.8 || length < 7) return;
   const m = Math.min(.85, width*.14), at = f => ua + (ub-ua)*(m + f*(width-2*m))/width;
   const zAt = f => za + m + f*(length-2*m);
-  const c = Math.min(width*.34, length*.26, 3.2), second = finish === 'oxide' ? 'oxide' : 'pale';
+  const c = Math.min(width*.34, length*.26, 3.2);
   const put = (u0, u1, f0, f1, cut, paint, level = 0) => overlay(hull, parent, face,
     [at(u0), at(u1), zAt(f0), zAt(f1)], { top: top+level*.26, finish: paint, edges, cut });
   const gap = .4/(length-2*m), slot = .4/(width-2*m);
@@ -379,15 +357,15 @@ export function develop(hull, parent, face, [ua, ub, za, zb, finish], k, { top =
     put(0, 1, 0, 1, [c*.5,0,c*.5,0], finish);
   } else if (k % 4 === 0) {
     put(0, 1, 0, .62-gap, [c*.4,0,0,0], finish);
-    put(0, 1, .62, 1, [0,0,c,c*.4], second);
+    put(0, 1, .62, 1, [0,0,c,c*.4], finish);
   } else if (k % 4 === 1) {
-    put(0, 1, 0, 1, [0,c,c,0], second);
+    put(0, 1, 0, 1, [0,c,c,0], finish);
     if (width > 4) put(.14, .72, .16, .7, [c*.5,0,c*.7,0], finish, 1);
   } else if (k % 4 === 2) {
     put(0, .6-slot, 0, 1, [0,0,c*.4,c*.7], finish);
-    put(.6, 1, 0, .78, [0,0,c*.7,0], second);
+    put(.6, 1, 0, .78, [0,0,c*.7,0], finish);
   } else {
-    put(0, 1, 0, .3-gap, [0,c*.6,0,0], second);
+    put(0, 1, 0, .3-gap, [0,c*.6,0,0], finish);
     put(0, 1, .3, 1, [0,0,0,c], finish);
     if (width > 4) put(.34, .9, .42, .9, [c*.5,0,0,c*.5], finish, 1);
   }

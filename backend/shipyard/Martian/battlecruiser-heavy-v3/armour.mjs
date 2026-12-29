@@ -269,13 +269,13 @@ export function hyperionTextures() {
   return surfaceTextures(plateMaps());
 }
 
-// Pavonis wears the pattern that Hyperion took over from her, at the same size in metres.
-export function pavonisTextures() {
+// Precursor ships that have been replated wear Hyperion's pattern at the same size in metres.
+export function precursorTextures() {
   return surfaceTextures(plateMaps('hyperion', { catches: false }));
 }
 
-// Precursor models use the original straight courses. Keep their default
-// finish separate from the maps baked into Hyperion's GLB.
+// The default is the straight pattern that the older ships were built with. Keep
+// it separate from the maps baked into Hyperion's GLB.
 export function surfaceTextures({colour, normal, finish, size} = plateMaps('precursor')) {
   function texture(data) {
     const t = new T.DataTexture(data, size, size);

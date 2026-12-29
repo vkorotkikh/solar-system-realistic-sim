@@ -120,7 +120,7 @@ function steeringJets(drive, i) {
   ]);
   // Raked armor leads on both sides, and a rim guards the bells.
   slab(face, 'plate', [[top-.5,-wide+.2,fore+.1], [top-.5,wide-.2,fore+.1], [11.6,wide-1.8,toe-.2], [11.6,-wide+1.8,toe-.2]], [1,0,1], .3, .1);
-  slab(face, 'pale', [[top-1,-wide+1.7,fore+.7], [top-1,wide-1.7,fore+.7], [13.2,wide-2.6,toe-2.2], [13.2,-wide+2.6,toe-2.2]], [1,0,1], .56, .1);
+  slab(face, 'plate', [[top-1,-wide+1.7,fore+.7], [top-1,wide-1.7,fore+.7], [13.2,wide-2.6,toe-2.2], [13.2,-wide+2.6,toe-2.2]], [1,0,1], .56, .1);
   for (const s of [-1, 1]) {
     slab(face, 'plate', [[top-.7,s*(wide+.02),aft+.2], [top-.7,s*(wide+.02),fore-.1], [13.4,s*(wide+.26),fore-.1], [14.4,s*(wide+.2),aft+.2]], [0,s,0], .3, .1);
     block(face, 'plate', top-.1, s*(wide-.35), (aft+fore)/2, 1.1, .7, fore-aft);
@@ -173,27 +173,31 @@ function wallBed(face) {
   return { bed, cell };
 }
 
+// A red orange band runs along the edge next to the radiators on both ships,
+// over the header that feeds them.
+function headerBand(face, outer) {
+  band(face, flat([17.4,6.3], [17.4,-6.3]), [outer*3.7-2.3, outer*3.7+2.3], [60, 70.5, 81, 91.5, 102, 112.5]);
+}
+
 function tankWall(face, outer) {
   const { bed, cell } = wallBed(face);
   cell('pipes', 0, 53.6, 11.6, 10.4, 2);
   cell('pipes', 0, 41, 11.8, 11, 1);
+  headerBand(face, outer);
   for (let i = 0; i < 7; i++) {
-    for (const s of [-1, 1]) {
-      cell(i === (s > 0 ? 2 : 5) ? 'hatch' : i === 6 && s < 0 ? 'dump' : s === outer ? (i%2 ? 'shield' : 'tile') : mixed(i, 1), s*3, 63.2+i*7.6, 5.7, 6.4, i+s);
-    }
+    cell(i === 2 ? 'hatch' : i === 6 ? 'dump' : mixed(i, 1), -outer*2.6, 63.2+i*7.6, 6.9, 6.4, i);
   }
-  for (let i = 0; i <= 7; i++) block(bed, 'steel', 0, .4, 59.4+i*7.6, 12.6, .8, .7);
-  for (const z of [34.6, 47.6]) block(bed, 'steel', 0, .4, z, 12.6, .8, .7);
+  for (let i = 0; i <= 7; i++) block(bed, 'steel', -outer*2.6, .4, 59.4+i*7.6, 7.4, .8, .7);
+  for (const z of [34.6, 47.6, 59.4]) block(bed, 'steel', 0, .4, z, 12.6, .8, .7);
 }
 
-// Pavonis has a red orange band along the edge next to the radiators, over the
-// header that feeds them. Hatches and the coolant dump share the other row. Her
-// aft steering jets fire through a gap in the wall, 292 m from the forward ring.
+// On Pavonis hatches and the coolant dump share the other row. Her aft steering
+// jets fire through a gap in the wall, 292 m from the forward ring.
 function headerWall(face, outer) {
   const { bed, cell } = wallBed(face);
   cell('jets', 0, 53.6, 11.6, 10.4, 2);
   cell('panel', 0, 41, 11.8, 11, 1);
-  band(face, flat([17.4,6.3], [17.4,-6.3]), [outer*3.7-2.3, outer*3.7+2.3], [60, 70.5, 81, 91.5, 102, 112.5]);
+  headerBand(face, outer);
   const joints = [59.4, 74.6, 82.2, 97.4, 105, 112.6];
   ['panel', 'hatch', 'panel', 'hatch', 'dump'].forEach((kind, i) => {
     cell(kind, -outer*2.6, (joints[i]+joints[i+1])/2, 6.9, joints[i+1]-joints[i]-1.2, i);
@@ -209,7 +213,7 @@ function coolantReturns(face, six) {
     for (let i = 0; i < 6; i++) {
       const z = 35 + i*13.1;
       slab(face, 'plate', [[17.6,s*.5,z], [17.6,s*4.6,z], [17.6,s*4.6,z+12.7], [17.6,s*.5,z+12.7]], [1,0,0], .5, .1);
-      if (six) slab(face, 'pale', [[18.1,s*1.1,z+1.2], [18.1,s*4,z+1.2], [18.1,s*4,z+8], [18.1,s*2.6,z+11.4], [18.1,s*1.1,z+11.4]], [1,0,0], .22, .1, .1);
+      if (six) slab(face, 'plate', [[18.1,s*1.1,z+1.2], [18.1,s*4,z+1.2], [18.1,s*4,z+8], [18.1,s*2.6,z+11.4], [18.1,s*1.1,z+11.4]], [1,0,0], .22, .1, .1);
     }
     block(face, 'steel', 17.9, s*5.5, 74, 1.9, 1.3, 80);
   }
@@ -298,7 +302,7 @@ function shoulder(drive, six) {
       if (!six) continue;
       // A second layer steps in from the edges, clipped toward the bow.
       const l = fore-aft, at = f => aft + f*l;
-      plate('pale', [[-.78,at(.06)], [.78,at(.06)], [.78,at(.7)], [.42,at(.94)], [-.42,at(.94)], [-.78,at(.7)]], .56);
+      plate('plate', [[-.78,at(.06)], [.78,at(.06)], [.78,at(.7)], [.42,at(.94)], [-.42,at(.94)], [-.78,at(.7)]], .56);
       if (turn === 0) plate('plate', [[-.5,at(.14)], [.5,at(.14)], [.5,at(.5)], [.2,at(.66)], [-.2,at(.66)], [-.5,at(.5)]], .8);
     }
   }
@@ -353,7 +357,7 @@ function pylon(drive) {
       };
       slab(drive, 'plate', [point(i,j,.03,aft), point(i,j,.97,aft), point(i,j,.97,fore), point(i,j,.03,fore)], out, .3, .1);
       const l = fore-aft, p = (u, f) => point(i, j, u, aft + f*l);
-      slab(drive, 'pale', [p(.13,.08), p(.87,.08), p(.87,.62), p(.66,.92), p(.34,.92), p(.13,.62)], out, .56, .13, .1);
+      slab(drive, 'plate', [p(.13,.08), p(.87,.08), p(.87,.62), p(.66,.92), p(.34,.92), p(.13,.62)], out, .56, .13, .1);
     }
   }
 }
