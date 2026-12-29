@@ -40,6 +40,8 @@ type Options = {
   /** Change tabs, as a press on the tab would. */
   openView: (view: WorkspaceView) => void;
   resizeInterior: import('../../app/graphicsResolution').InteriorResize;
+  setPilotPanel: (active: boolean) => void;
+  resizeViewport: () => void;
   setMobilePanel: (open: boolean) => void;
   /** A flight started, ended, was held for solar inspection or resumed. */
   onFlightChange: () => void;
@@ -310,7 +312,6 @@ export function createFlightController(options: Options) {
     const crossing = n.periapsisAltitude !== null && n.periapsisAltitude <= 0 && !passed;
     const altitude = km(n.altitude);
     const relative = speed(n.speed);
-    if (piloting()) visor.navigation(n.name, n.speed, n.altitude, rate);
     text('flight-aim-help', f.pilot?.active && f.pilot.mode === 'orbit'
       ? 'Cruise sets the travel acceleration. Autopilot can brake harder. Select Take control or press X to fly manually.'
       : automated(f) ? 'Guidance has control. Press X to cancel and cut thrust.'
@@ -569,6 +570,7 @@ export function createFlightController(options: Options) {
     layout.setActive(active);
     assist.show(active);
     visor.setActive(active);
+    options.setPilotPanel(active || (map && fromPilot));
   }
 
   function select(mode: View) {
@@ -588,6 +590,7 @@ export function createFlightController(options: Options) {
         : mode === 'drop' ? 'Following · Dropship ' + (flight.selectedDrop + 1)
         : mode === 'kite' ? 'Following · Kite' : 'Orbit map · ' + body);
     }
+    const mapChanged = (mode === 'map') !== (view.mode === 'map');
     if (mode === 'map' && view.mode !== 'map' && savedView !== 'map') fromPilot = view.mode === 'pilot';
     view.select(mode, flight);
     syncPilot();
@@ -611,6 +614,9 @@ export function createFlightController(options: Options) {
     element('flight-map').setAttribute('aria-pressed', String(mode === 'map'));
     element('flight-bay').setAttribute('aria-pressed', String(mode === 'bay'));
     element('flight-kite').setAttribute('aria-pressed', String(mode === 'kite'));
+    // The orbit strip occupies its own row. Match the camera to the new
+    // canvas before painting even the first frame after switching views.
+    if (mapChanged) options.resizeViewport();
   }
 
   /** An impact pauses the clock for the wreck. Leaving the wreck runs it again, for the Sun too. */

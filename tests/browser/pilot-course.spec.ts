@@ -22,6 +22,8 @@ async function launch(page: Page) {
   const scope = page.locator('#pilot-scope');
   const advisory = page.locator('#pilot-advisory');
   const alternative = scope.locator('.course-track path[stroke-dasharray]');
+  await expect(page.locator('#pilot-hud')).toBeVisible({ timeout: 80_000 });
+  await page.locator('#panel-toggle').click();
   await expect(flight('strip')).toBeVisible({ timeout: 80_000 });
   await expect(canvas).toHaveAttribute('data-workspace', 'starship');
   await expect(flight('pilot')).toHaveAttribute('aria-pressed', 'true');
@@ -74,6 +76,11 @@ test('an inward burn warns before impact and leaves the course correction to the
   await expect(flight('map')).toHaveAttribute('aria-pressed', 'true');
   await expect(flight('course-key')).toContainText(/impact/i);
   await expect(scope).toBeHidden();
+  await expect.poll(() => canvas.evaluate((node: HTMLCanvasElement) => {
+    const strip = document.getElementById('flight-strip')!;
+    return node.getBoundingClientRect().bottom <= strip.getBoundingClientRect().top + 1
+      && Math.abs(node.width / node.height - node.clientWidth / node.clientHeight) < .01;
+  })).toBe(true);
   await flight('map-pilot').click();
   await expectEscape();
   await expect(canvas).toBeFocused();

@@ -1,6 +1,7 @@
 import type { PerspectiveCamera, Vector3 } from 'three';
 import type { MarsFlight } from './marsFlight';
 import { createPilotHolo } from './pilotHolo';
+import { pilotTelemetry, speedLabel } from './pilotTelemetry';
 import { pilotReference } from './pilotAssist';
 import { createCourseScope } from './courseScope';
 import type { CourseForecast } from './courseTypes';
@@ -22,41 +23,6 @@ function write(node: Element, value: string) {
 function show(node: Element, visible: boolean) {
   attr(node, 'display', visible ? 'inline' : 'none');
 }
-function labels(group: Element, count: number) {
-  return Array.from({ length: count }, () =>
-    group.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'text')));
-}
-
-// Move the scale behind a fixed index. Choose a decade that keeps the labels
-// compact both in parking orbit and during a multi-AU transfer.
-function tape(group: Element, side: number) {
-  const marks = group.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'path'));
-  const numbers = labels(group, 6);
-  return (value: number) => {
-    if (!Number.isFinite(value)) return show(group, false);
-    show(group, true);
-    const step = 10 ** (Math.floor(Math.log10(Math.max(1, value) * 1.02)) - 1);
-    const base = Math.floor(value / step);
-    let path = '';
-    numbers.forEach((number, i) => {
-      const tick = base + i - 2;
-      const y = Math.round((value / step - tick) * 52);
-      const visible = tick >= 0 && Math.abs(y) <= 124 && Math.abs(y) > 62;
-      show(number, visible);
-      if (visible) {
-        place(number, 26 * side, y + 5);
-        write(number, (tick * step).toFixed(step < 1 ? 1 : 0));
-      }
-      if (tick < 0) return;
-      for (let j = 0; j < 4; j++) {
-        const at = y - j * 13;
-        if (Math.abs(at) > 128 || Math.abs(at) < 25) continue;
-        path += `M${side * 67} ${at}h${-side * (j ? 6 : 14)}`;
-      }
-    });
-    attr(marks, 'd', path);
-  };
-}
 
 export function createPilotHud(
   canvas: HTMLCanvasElement, camera: PerspectiveCamera, look: { readonly yaw: number; readonly pitch: number },
@@ -67,10 +33,8 @@ export function createPilotHud(
   const hud = shell.querySelector<SVGSVGElement>('#pilot-hud')!;
   const parts = new Map(Array.from(hud.querySelectorAll<SVGElement>('[id]'), node => [node.id, node]));
   const part = (id: string) => parts.get(id)!;
-  const longitude = labels(part('pilot-degrees'), 7);
-  const speedTape = tape(part('pilot-speed-ticks'), 1);
-  const altitudeTape = tape(part('pilot-alt-ticks'), -1);
-  let name = '', speed = 0, altitude = 0, radial = '', drive = '', axial = 0, limit = '';
+  let drive = '', axial = 0, limit = '';
+  const motionDescription = document.getElementById('pilot-motion-description')!;
   let active = false;
   const instruments = shell.querySelector<HTMLElement>('#pilot-instruments')!;
   const scopeHost = instruments.querySelector<HTMLElement>('#pilot-scope')!;
@@ -108,28 +72,12 @@ export function createPilotHud(
     }
   }
 
-  // Ecliptic J2000 longitude of the actual bow. In a north-up view increasing
-  // longitude is to the left. There is no defined longitude at either pole.
   function bearing(bow: Vector3) {
-    const valid = Math.hypot(bow.x, bow.y) > 1e-6;
-    show(part('pilot-longitude'), valid);
-    if (!valid) return;
-    const angle = (Math.atan2(bow.y, bow.x) * 180 / Math.PI + 360) % 360;
-    const degree = (n: number) => String((n + 360) % 360).padStart(3, '0');
-    write(part('pilot-bearing'), degree(Math.round(angle)) + '°');
-    let marks = '';
-    longitude.forEach((label, i) => {
-      const tick = (Math.floor(angle / 10) - 3 + i) * 10;
-      const x = Math.round((angle - tick) * 6);
-      show(label, Math.abs(x) <= 157);
-      place(label, x, 24);
-      write(label, degree(tick));
-      for (let j = 0; j < 5; j++) {
-        const at = x - j * 12;
-        if (Math.abs(at) <= 168) marks += `M${at} -2v${j ? 5 : 11}`;
-      }
-    });
-    attr(part('pilot-graduations'), 'd', marks);
+    const horizontal = Math.hypot(bow.x, bow.y);
+    const toDegrees = 180 / Math.PI;
+    const lon = horizontal > 1e-6 ? String((Math.round(Math.atan2(bow.y, bow.x) * toDegrees) + 360) % 360).padStart(3, '0') + '°' : '—';
+    const lat = Math.round(Math.atan2(bow.z, horizontal) * toDegrees);
+    write(part('pilot-bearing'), 'λ ' + lon + '   /   β ' + (lat > 0 ? '+' : '') + lat + '°');
   }
 
   function render(f: MarsFlight, mars: Vector3, paused: boolean, report: CourseForecast | null) {
@@ -151,29 +99,28 @@ export function createPilotHud(
     const small = w < 420 || room < 115;
     const age = report ? f.elapsed - report.elapsed : 0;
     const note = report && courseWarning(report, age);
-    // The strip keeps the navigation reference. During a local hazard the
-    // visor and chart instead share the encountered body and its velocity.
-    if (report && report.reference.name !== name) {
-      const here = pilotReference(f, report);
-      const offset = f.position.clone().sub(here.centre);
-      const relative = f.velocity.clone().sub(here.velocity);
-      name = here.name;
-      altitude = offset.length() - here.radius;
-      speed = relative.length();
-      radial = (relative.dot(offset.normalize()) / 1000).toFixed(3) + ' km/s';
-    }
     const reference = pilotReference(f, report);
+    const nav = pilotTelemetry(f, reference);
+    const name = reference.name;
+    const distanceTitle = nav.local ? 'ALTITUDE' : 'RANGE';
+    const label = nav.frame + ' · ' + distanceTitle + ' ' + nav.distance.amount + ' ' + nav.distance.unit;
+    const motion = nav.speed.amount + ' ' + nav.speed.unit;
+    const spoken = label + ', ' + nav.trend + ' ' + nav.rate + ', across ' + nav.crossing
+      + ', speed ' + motion + ', drift from bow ' + nav.drift + ', lateral ' + nav.lateral
+      + ', momentum ' + nav.momentum;
+    write(motionDescription, spoken);
+    attr(hud, 'data-regime', nav.local ? 'local' : 'transit');
     const sideScope = w >= 680 && cy - top >= 164;
     const compactScope = !sideScope && cy - top >= 130 && w >= 286;
     const compass = !note && w >= 880 && cy - top >= 175;
     const showScope = !f.impact && (sideScope || compactScope);
     instruments.hidden = !!f.impact;
     attr(instruments, 'style', style);
-    const holoWidth = Math.round(Math.min(232, w * .34, Math.max(86, (cy - top - 46) * 1.36)));
-    const holoHeight = Math.round(holoWidth * 126 / 184);
+    const holoWidth = Math.round(Math.min(258, w * .34, Math.max(86, (cy - top - 46) * 1.36)));
+    const holoHeight = Math.round(holoWidth * 174 / 258);
     scopeHost.hidden = !showScope;
     if (showScope) {
-      const width = Math.min(248, Math.floor((w - holoWidth) / 2 - (sideScope ? 42 : 12)), Math.floor((cy - top - 40) * 1.6));
+      const width = Math.min(302, Math.floor((w - holoWidth) / 2 - (sideScope ? 42 : 12)), Math.floor((cy - top - 40) * 1.6));
       scopeHost.style.width = width + 'px';
       scopeHost.style.left = (sideScope ? Math.max(16, w * .026) : 6) + 'px';
       scopeHost.style.top = (top + 10) + 'px';
@@ -215,8 +162,9 @@ export function createPilotHud(
     }
     show(lookLabel, looking);
     const scale = Math.min(1, Math.max(.44, h / 475), w / 580);
-    const left = Math.max(95, w * .125);
-    const pad = full ? left + 94 : 25;
+    const readoutScale = Math.min(1, w / 954);
+    const left = Math.max(16, w * .026) + 107 * readoutScale;
+    const pad = full ? left + 107 * readoutScale + 23 : 25;
     const bounds = { width: w, height: h, left: pad, right: w - pad,
       top: cramped ? cy - 15 : Math.min(statusY + 25, cy - 20), bottom: Math.max(cy + 14, bottom - (room >= 132 ? 92 : 22)) };
 
@@ -239,30 +187,36 @@ export function createPilotHud(
 
     show(part('pilot-path-state'), draw && room >= 162 && !(note && !sideWarning) && w >= 320);
     place(part('pilot-path-state'), cx, bottom - 98, w < 500 ? .9 : 1);
-    const rim = Math.min(1, w / 760, h / 490);
-    show(part('visor-rim'), room > 90);
-    place(part('visor-rim'), 0, 0, rim);
-    attr(part('visor-tr'), 'transform', `translate(${w / rim} 0) scale(-1 1)`);
-    attr(part('visor-bl'), 'transform', `translate(0 ${h / rim}) scale(1 -1)`);
-    attr(part('visor-br'), 'transform', `translate(${w / rim} ${h / rim}) scale(-1 -1)`);
-    show(part('pilot-tapes'), full);
+    show(part('pilot-telemetry'), full);
+    show(part('pilot-longitude'), compass);
     if (compass) {
-      place(part('pilot-longitude'), w - Math.min(202, w * .19), top + 65, w > 1030 ? 1 : .82);
+      place(part('pilot-longitude'), w - left, top + 46);
       bearing(f.bow);
-    } else show(part('pilot-longitude'), false);
+    }
     show(part('pilot-info'), room >= 132 && w >= 300 && !(note && !sideWarning) && !cramped);
     if (full) {
-      place(part('pilot-left'), left, cy);
-      place(part('pilot-right'), w - left, cy);
-      const distance = altitude / 1000;
-      const unit = distance >= 1e6 ? 1e6 : distance >= 1e4 ? 1e3 : 1;
-      const rate = speed >= 1e6 ? 1e6 : 1000;
-      speedTape(speed / rate);
-      altitudeTape(distance / unit);
-      write(part('pilot-speed'), Number.isFinite(speed) ? (speed / rate).toFixed(3) : '—');
-      write(part('pilot-altitude'), Number.isFinite(distance) ? (distance / unit).toFixed(1) : '—');
-      write(part('pilot-speed-unit'), rate === 1000 ? 'km/s' : 'Mm/s');
-      write(part('pilot-alt-unit'), unit === 1 ? 'km' : unit === 1e3 ? 'Mm' : 'Gm');
+      place(part('pilot-left'), left, cy, readoutScale);
+      place(part('pilot-right'), w - left, cy, readoutScale);
+      write(part('pilot-speed-title'), 'VEL  /  ' + nav.frame);
+      write(part('pilot-speed'), nav.speed.amount);
+      write(part('pilot-speed-unit'), nav.speed.unit);
+      write(part('pilot-drift'), nav.drift);
+      write(part('pilot-lateral'), nav.lateral);
+      attr(part('pilot-right'), 'aria-label', nav.local ? 'Altitude' : 'Range');
+      write(part('pilot-distance-title'), distanceTitle);
+      write(part('pilot-altitude'), nav.distance.amount);
+      write(part('pilot-alt-unit'), nav.distance.unit);
+      write(part('pilot-trend'), nav.trend);
+      write(part('pilot-rate'), nav.rate);
+      write(part('pilot-across'), nav.crossing);
+    }
+    const compact = !full && w >= 285 && cy - statusY >= 146;
+    show(part('pilot-compact'), compact);
+    if (compact) {
+      place(part('pilot-compact'), cx, statusY + 40, Math.min(w / 370, 1));
+      write(part('pilot-compact-primary'), nav.frame + '  /  ' + motion + '  ·  DRIFT ' + nav.drift);
+      write(part('pilot-compact-secondary'), distanceTitle + ' ' + nav.distance.amount + ' ' + nav.distance.unit
+        + '  ·  ' + nav.trend + ' ' + nav.rate);
     }
     const baseline = bottom - 49;
     const mode = f.route ? (f.elapsed < f.route.start ? 'AVOID  /  BURN IN ' + Math.ceil(f.route.start - f.elapsed) + ' S'
@@ -271,7 +225,8 @@ export function createPilotHud(
       : f.heading === 'retrograde' && f.turnRemaining > .03 ? 'TURNING RETROGRADE' : f.heading.toUpperCase();
     place(part('pilot-legend'), cx, baseline);
     write(part('pilot-mode'), mode);
-    write(part('pilot-reference'), name.toUpperCase() + '  /  RADIAL ' + radial);
+    write(part('pilot-reference'), (nav.local ? 'LOCAL' : 'TRANSIT') + '  /  ' + nav.frame
+      + (w > 540 ? '    ·    Δv RESERVE ' + speedLabel(f.remainingDv) : ''));
     show(part('pilot-power'), wide);
     show(part('pilot-tank'), wide);
     if (wide) {
@@ -285,6 +240,22 @@ export function createPilotHud(
     }
 
     const directions = pilotDirections(f, camera, mars, reference);
+    // Show the opposite of actual travel while braking. Only display this
+    // symbol in the field of view, never as a competing edge command.
+    const retro = directions.velocity && projectPilotCue(directions.velocity.clone().negate(), camera, bounds);
+    show(part('pilot-retro'), retro?.kind === 'visible');
+    if (retro?.kind === 'visible') place(part('pilot-retro'), retro.x, retro.y, scale);
+    const bow = projectPilotCue(f.bow, camera, bounds);
+    const vel = directions.velocity && projectPilotCue(directions.velocity, camera, bounds);
+    let link = '';
+    if (vel && bow?.kind === 'visible' && vel.kind !== 'aft' && vel.degrees < 90) {
+      const dx = vel.x - bow.x, dy = vel.y - bow.y, length = Math.hypot(dx, dy);
+      if (length > 74 * scale) {
+        const a = 40 * scale / length, b = 1 - 22 * scale / length;
+        link = 'M' + (bow.x + dx * a) + ' ' + (bow.y + dy * a) + 'L' + (bow.x + dx * b) + ' ' + (bow.y + dy * b);
+      }
+    }
+    attr(part('pilot-vector-link'), 'd', link);
     const aft: string[] = [];
     const placed: {x: number; y: number}[] = [];
     function cue(id: string, label: string, direction: Vector3 | null) {
@@ -354,12 +325,6 @@ export function createPilotHud(
 
   return {
     setActive, render,
-    navigation(body: string, mps: number, metres: number, rangeRate: string) {
-      name = body;
-      speed = mps;
-      altitude = metres;
-      radial = rangeRate;
-    },
     engine(g: number, delivered: string, restriction: string) { axial = g; drive = delivered; limit = restriction; },
     dispose() { setActive(false); scope.dispose(); holo.dispose(); hud.remove(); },
   };

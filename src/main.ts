@@ -1850,6 +1850,8 @@ flight = ownDisposable(createFlightController({
     queueRendererResize();
     return resolution.resizeInterior(interior);
   },
+  setPilotPanel: panelController.setPilot,
+  resizeViewport: resizeRenderer,
   setMobilePanel: open => { if (window.innerWidth <= 1100) panelController.setOpen(open); },
   onFlightChange: showShips,
   onLoading: (message, failed) => shipyard?.setBusy(message, failed),

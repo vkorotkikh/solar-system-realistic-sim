@@ -4,6 +4,8 @@ import { J2000_JD } from '../../../constants';
 import type { CourseReference } from './courseTypes';
 import { MarsFlight } from './marsFlight';
 import { projectPilotHolo } from './pilotHoloProjection';
+import { pilotLookPose } from './pilotLookPose';
+import { pilotDirections, projectPilotCue } from './pilotProjection';
 
 const x = new Vector3(1, 0, 0), y = new Vector3(0, 1, 0), z = new Vector3(0, 0, 1);
 
@@ -67,6 +69,50 @@ it('rotates the hull and flight path together under free look without changing t
   expectDirection(travel, right);
   expectDirection(sight, centered.sight);
   expect(pose()).toEqual(before);
+});
+
+it('matches the HUD velocity bearing through a rolled braking flip and free look', () => {
+  const { f, camera, earth, project } = cockpit();
+  const bounds = { width: 600, height: 600, left: 20, top: 20, right: 580, bottom: 580 };
+  const initial = f.attitude.orientation.clone();
+  f.velocity.copy(earth.velocity).addScaledVector(f.bow, 60);
+  // A centered camera looks along hull +Z, with screen right along hull −X.
+  const centered = project(earth);
+  const right = x.clone().negate().applyQuaternion(centered.attitude);
+  const up = y.clone().applyQuaternion(centered.attitude);
+
+  for (const [turn, yaw, pitch] of [
+    [0, .18, -.12], [Math.PI / 2, 0, 0], [Math.PI, 0, 0], [Math.PI, Math.PI, .2],
+  ]) {
+    const hull = f.attitude.orientation.copy(initial)
+      .multiply(new Quaternion().setFromAxisAngle(y, turn))
+      .multiply(new Quaternion().setFromAxisAngle(z, .73));
+    f.bow.copy(z).applyQuaternion(hull);
+    pilotLookPose(camera.quaternion, hull, yaw, pitch);
+    const { velocity } = pilotDirections(f, camera, new Vector3(), earth);
+    const cue = projectPilotCue(velocity!, camera, bounds)!;
+    // Reconstruct the ray from the visible, edge or aft HUD mark.
+    const angle = cue.degrees * Math.PI / 180;
+    const expected = centered.sight.clone().multiplyScalar(Math.cos(angle))
+      .addScaledVector(right, Math.sin(angle) * Math.cos(cue.angle))
+      .addScaledVector(up, -Math.sin(angle) * Math.sin(cue.angle));
+    expectDirection(project(earth).travel, expected);
+  }
+});
+
+it('keeps the same momentum and radial directions under a shared translation and velocity offset', () => {
+  const { f, camera, earth, project } = cockpit();
+  f.position.copy(earth.centre).add(new Vector3(7_000_000, -30_000, 100_000));
+  f.velocity.copy(earth.velocity).add(new Vector3(-12, 3, 5));
+  const before = project(earth);
+  const shift = new Vector3(-1e11, 2e10, 3e9);
+  const boost = new Vector3(15_000, -8000, 2300);
+  for (const position of [f.position, earth.centre]) position.add(shift);
+  for (const velocity of [f.velocity, earth.velocity]) velocity.add(boost);
+  camera.position.set(2, -3, 4);
+  const after = project(earth);
+  expectDirection(after.travel, before.travel!);
+  expectDirection(after.up, before.up!);
 });
 
 it('uses the live named body for both radial up and relative motion, falling back to a traffic contact', () => {

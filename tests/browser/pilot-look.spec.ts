@@ -21,6 +21,7 @@ test('looking around and centering the view leave a paused Auto turn intact', as
   const bow = page.locator('#pilot-bow');
   await expect(bow).toBeVisible({ timeout: 80_000 });
   await expect(flight('state')).toHaveText('Paused');
+  await page.locator('#panel-toggle').click();
   await flight('target').selectOption('Mars');
   await flight('auto-turn').click();
   await expect(flight('nav-phase')).toContainText('Auto turn');

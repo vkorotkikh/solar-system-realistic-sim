@@ -16,6 +16,10 @@ async function launch(page: Page, query: string) {
   });
   await page.goto('/?flight=' + query + '&renderScale=0.5&maxPixelRatio=1');
   const flight = (id: string) => page.locator('#flight-' + id);
+  if (query.includes('view=pilot')) {
+    await expect(page.locator('#pilot-hud')).toBeVisible({ timeout: 80_000 });
+    await page.locator('#panel-toggle').click();
+  }
   await expect(flight('strip')).toBeVisible({ timeout: 80_000 });
   return { flight, errors, hud: page.locator('#pilot-hud'), canvas: page.locator('#space-canvas') };
 }

@@ -114,7 +114,7 @@
             <option value="1">Standard</option>
             <option value="2">Enhanced</option>
           </select>
-          <span id="resolution-help" class="visually-hidden">Enhanced doubles each dimension when supported. It may reduce frame rate.</span>
+          <span id="resolution-help" class="visually-hidden">Auto adds flight detail within the graphics budget. Enhanced doubles each dimension when supported and may reduce frame rate.</span>
         </div>
 
         <details class="panel-disclosure" id="flight-panel">
@@ -130,6 +130,17 @@
           <div class="section-content" id="flight-controls">
             <details id="pilot-dock" open hidden>
               <summary>Flight <span>Shift + drag to move HUD</span></summary>
+              <details id="pilot-vector">
+                <summary>Motion vector</summary>
+                <p class="control-help" id="pilot-vector-frame"></p>
+                <dl>
+                  <div><dt>Forward</dt><dd id="pilot-forward"></dd></div>
+                  <div><dt>Starboard</dt><dd id="pilot-starboard"></dd></div>
+                  <div><dt>Up</dt><dd id="pilot-up"></dd></div>
+                  <div><dt>Momentum</dt><dd id="pilot-momentum"></dd></div>
+                </dl>
+                <p class="control-help">Negative speeds mean aft, port or down. The hull sets these axes even while looking around.</p>
+              </details>
               <div id="pilot-tools">
                 <button type="button" class="button" id="pilot-center" title="Look forward (F)">Center view</button>
                 <button type="button" class="button" id="pilot-arrange" aria-pressed="false">Move HUD</button>
@@ -209,9 +220,9 @@
                 </label>
                 <details class="control-help">
                   <summary>How to read the visor</summary>
-                  <p id="pilot-keys">Wings mark the bow. The ring shows motion, the diamond shows your command and the brackets point to the reference body. W/S pitch and A/D turn by 1° per tap. Hold Shift for 5°. Q/E roll by 5°. X cuts thrust. Use Take control or X before manual steering during guidance. Tab leaves the view.</p>
+                  <p id="pilot-keys">The white cross marks the bow. The cyan ring and hologram arrow follow your momentum relative to the named body. The crossed amber ring marks the opposite direction. Drift is the angle from the bow to your motion. Lateral speed is sideways to the hull. Across is speed along the local horizon. In transit, range replaces altitude. The diamond shows the requested direction and the brackets point to the reference body. W/S pitch and A/D turn by 1° per tap. Hold Shift for 5°. Q/E roll by 5°. X cuts thrust. Use Take control or X before manual steering during guidance. Tab leaves the view.</p>
                   <p>Drag or use arrow keys to look around. The small dot is your gaze. Double-click or press F to center on the bow. Shift-drag an instrument to move it. In Move HUD mode, drag or use arrow keys, then select Done. Reset HUD restores the default positions. The camera follows the hull through a flip. The white arrow on the course display turns with you. A body can move aft while its range is still closing. Hyperion’s shoulder brakes hold the bow steady.</p>
-                  <p>The blue ring marks actual motion. The magenta hexagon marks a locked velocity goal. The cyan line predicts motion under your current steering and throttle. Red marks a conflict. Dashed green shows an alternative. A projected path may be off screen or end-on. Select the 3D chart to see the whole turn. The ten-minute forecast omits later pilot decisions, moons, rings and weather. A separate coast warning checks for a future surface crossing.</p>
+                  <p>The magenta hexagon marks a locked velocity goal. The cyan line predicts motion under your current steering and throttle. Red marks a conflict. Dashed green shows an alternative. A projected path may be off screen or end-on. Select the 3D chart to see the whole turn. The ten-minute forecast omits later pilot decisions, moons, rings and weather. A separate coast warning checks for a future surface crossing.</p>
                   <p>Level off slows your descent and aims for a circular orbit near your present altitude. It uses the nearby planet. Autopilot flies to the selected planet and targets the arrival orbit shown in Flight. Auto turn brakes relative to the selected planet. Match course locks the diamond’s direction and targets that velocity. The bow turns to cancel drift, burns and returns to prograde. Gravity keeps bending your path after cutoff. Check for impact before engaging.</p>
                   <p>Fly route accepts the displayed escape, coasts through the turn, then times one burn. Select Cancel route or press X to cancel. Pause to inspect a route before accepting it.</p>
                 </details>
@@ -876,11 +887,12 @@
         </div>
         <button type="button" id="pilot-done" class="button" hidden>Done moving HUD</button>
         <div id="pilot-holo" aria-label="Ship attitude and drive" role="img"></div>
-        <button type="button" id="pilot-scope" aria-label="Inspect course in 3D" title="Inspect course on the orbit map" hidden></button>
+        <button type="button" id="pilot-scope" aria-describedby="pilot-motion-description" aria-label="Inspect course in 3D" title="Inspect course on the orbit map" hidden></button>
         <div id="pilot-advisory" role="group" aria-label="Course advisory" hidden>
           <strong id="pilot-risk"></strong>
           <span id="pilot-action"></span>
         </div>
+        <span id="pilot-motion-description"></span>
         <span id="pilot-announcement" role="status" aria-atomic="true"></span>
       </div>
       <div id="flight-strip" hidden role="group" aria-label="Flight instruments">

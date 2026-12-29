@@ -55,7 +55,9 @@ async function flyFromJupiter(page: Page) {
   await page.locator('#space-canvas').press('+');
   const focus = page.locator('#status-focus');
   await expect(focus).toHaveText('Following · Jupiter');
-  await expect(range).toHaveText(/^Range · [\d.]+ AU$/);
+  // Jupiter's follow range can cross the AU formatting threshold. Capture
+  // the displayed solar distance and verify it survives every handoff.
+  await expect(range).toHaveText(/^Range · (?:[\d.]+ AU|\d{7,9} km)$/);
   const solarRange = (await range.textContent())!;
   const entries = await visits(page);
   await tab('starship').click();
@@ -395,7 +397,8 @@ test('Pilot to Solar and back through history, retaining burn and isolating cont
     await expect(canvas).toHaveAttribute('data-workspace', 'starship');
     await expect(visor).toBeVisible();
     await expect(flight('pilot')).toHaveAttribute('aria-pressed', 'true');
-    await expect(flight('pilot-exit')).toBeVisible();
+    await expect(page.locator('#panel-toggle')).toHaveAttribute('aria-expanded', 'false');
+    await expect(flight('pilot-exit')).toBeHidden();
     await expect(focus).toHaveText('Pilot view · Hyperion');
     await expect(range).toHaveText('Pilot view');
   };
@@ -437,6 +440,7 @@ test('Pilot to Solar and back through history, retaining burn and isolating cont
   await tab('starship').click();
   await pilotActive();
   await expect(flight('live-g')).toHaveText('0.38 g');
+  await page.locator('#panel-toggle').click();
   await flight('pilot-exit').click();
   await pilotHidden();
   await expect(flight('chase')).toHaveAttribute('aria-pressed', 'true');

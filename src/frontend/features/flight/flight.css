@@ -211,3 +211,36 @@
   #flight-navigation { grid-template-columns: repeat(2, minmax(0,1fr)); overflow-wrap: anywhere; }
   #flight-target, #flight-take-control { grid-column: 1 / -1; }
 }
+
+/* An orbit can put the ship below the planet. Reserve the strip's measured
+   height so the camera frames the orbit inside the remaining canvas. */
+@media (min-width: 320px) and (min-height: 480px) {
+  #viewport-shell:has(> #flight-strip:not([hidden]) #flight-map-key:not([hidden])) {
+    display: grid;
+    grid-template-rows: minmax(0,1fr) auto;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  #viewport-shell > #flight-strip:has(#flight-map-key:not([hidden])) {
+    position: static;
+    transform: none;
+    justify-self: center;
+    width: min(928px, 100%);
+    padding: 8px 12px;
+    gap: 6px;
+    max-height: 51dvh;
+    overflow-y: auto;
+    border-radius: 10px 10px 0 0;
+  }
+  #flight-strip:has(#flight-map-key:not([hidden])) .flight-nav {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  #flight-strip:has(#flight-map-key:not([hidden])) .flight-nav .button {
+    padding-inline: 6px;
+    flex-basis: auto;
+    overflow-wrap: normal;
+  }
+  #flight-strip:has(#flight-map-key:not([hidden])) #flight-cut:disabled { display: none; }
+  #flight-map-key { flex: 1 1 100%; gap: 5px 12px; }
+  #flight-scale { margin-left: auto; }
+}

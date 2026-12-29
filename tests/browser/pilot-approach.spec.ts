@@ -17,6 +17,8 @@ test('Level off targets local Mars despite an Earth preview, then Match course a
   await page.goto('/?flight=arsia&view=pilot&renderScale=0.5&maxPixelRatio=1', { waitUntil: 'domcontentloaded' });
   const flight = (id: string) => page.locator('#flight-' + id);
   const level = flight('level');
+  await expect(page.locator('#pilot-hud')).toBeVisible({ timeout: 80_000 });
+  await page.locator('#panel-toggle').click();
   await expect(flight('strip')).toBeVisible({ timeout: 80_000 });
   await expect(level).toBeVisible();
   await expect(level).toContainText('Mars');
@@ -96,6 +98,11 @@ test('Mars practice starts paused, shows the escape and flies the timed burn acr
   await expect(el('pilot-scope')).toBeInViewport();
   await el('pilot-scope').click();
   await expect(el('flight-course-key')).toHaveAttribute('data-route', '');
+  await expect.poll(async () => {
+    const canvas = await el('space-canvas').boundingBox();
+    const strip = await el('flight-strip').boundingBox();
+    return !!canvas && !!strip && canvas.height >= 180 && canvas.y + canvas.height <= strip.y + 1;
+  }).toBe(true);
   await el('flight-map-pilot').click();
   await page.setViewportSize({ width: 1440, height: 900 });
   await el('flight-route').click();
@@ -104,6 +111,7 @@ test('Mars practice starts paused, shows the escape and flies the timed burn acr
   await el('space-canvas').press('x');
   await expect(el('flight-turn')).toHaveText('0.0°');
   await el('flight-route').click();
+  await el('panel-toggle').click();
   await el('flight-rate').selectOption('60');
   await el('flight-pause').click();
   await expect(el('flight-cut')).toHaveText('Coasting', { timeout: 35_000 });

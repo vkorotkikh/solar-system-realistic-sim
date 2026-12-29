@@ -24,8 +24,25 @@
 }
 #pilot-hud .primary { font-size: 21px; letter-spacing: .035em; }
 #pilot-hud .caption { font: 600 12px 'Chakra Petch', sans-serif; letter-spacing: .16em; }
-#pilot-hud > g:not(#visor-rim) { filter: drop-shadow(0 1px 1px #02100f) drop-shadow(0 -1px 1px #02100f); }
-#pilot-hud #visor-rim { stroke: none; }
+#pilot-hud > g { filter: drop-shadow(0 1px 1px #02100f) drop-shadow(0 -1px 1px #02100f); }
+#pilot-left, #pilot-vector-link { color: #80eaff; }
+#pilot-right { color: #aeffdc; }
+#pilot-vector-link { opacity: .78; stroke-width: 2; filter: drop-shadow(0 1px 1px #001117); }
+#pilot-retro { color: #ffbb82; stroke-width: 2; }
+#pilot-telemetry text { text-anchor: start; }
+#pilot-telemetry .caption { font-size: 13px; letter-spacing: .105em; }
+#pilot-telemetry .primary { font-size: 29px; letter-spacing: 0; color: #f4ffff; }
+#pilot-telemetry .unit, #pilot-telemetry .value { text-anchor: end; }
+#pilot-telemetry .key { font-size: 12px; letter-spacing: .09em; font-family: 'Chakra Petch', sans-serif; }
+#pilot-telemetry .value { color: #efffff; font-size: 14px; letter-spacing: .02em; }
+#pilot-compact text { font-size: 13px; letter-spacing: .02em; }
+#pilot-compact-primary { color: #b9f8ff; }
+#pilot-longitude { color: #d0e8ea; }
+#pilot-longitude .caption { letter-spacing: .1em; }
+#pilot-hud text { font-variant-numeric: tabular-nums; }
+@media (forced-colors: active) {
+  #pilot-hud text { forced-color-adjust: none; fill: CanvasText; stroke: Canvas; }
+}
 #pilot-bow { color: #efffee; stroke-width: 2.2; }
 #pilot-aim, #pilot-roll { color: #9dffd4; stroke-width: 2; }
 #pilot-velocity { color: #80eaff; stroke-width: 2; }
@@ -48,7 +65,7 @@
 }
 #pilot-scope:hover .course-scope, #pilot-scope:focus-visible .course-scope { filter: brightness(1.2); }
 #pilot-scope:focus-visible { outline: 2px solid #9dffd4; outline-offset: 3px; }
-#pilot-announcement {
+#pilot-motion-description, #pilot-announcement {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
 }
 #pilot-advisory {
@@ -194,7 +211,7 @@
 #pilot-tools { grid-template-columns: repeat(3,minmax(0,1fr)); border-top: 1px solid #2b414d; padding: 9px 10px 0; }
 #pilot-tools [aria-pressed=true] { border-color: #99efcf; color: #99efcf; }
 #pilot-instructions { margin: 8px 10px 12px; }
-#pilot-holo { position: absolute; left: 50%; transform: translateX(-50%); aspect-ratio: 184 / 126; }
+#pilot-holo { position: absolute; left: 50%; transform: translateX(-50%); aspect-ratio: 258 / 174; }
 #pilot-done {
   position: absolute;
   pointer-events: auto;
@@ -285,3 +302,10 @@
 @media (max-width: 319px) {
   #pilot-dock #flight-arrival { grid-template-columns: minmax(0,1fr); }
 }
+
+#pilot-vector { border-top: 1px solid #2b414d; }
+#pilot-vector summary { color: #80eaff; }
+#pilot-vector .control-help { margin: 0 10px 10px; }
+#pilot-vector dl { margin: 0 10px 8px; font: 500 .83rem 'Chakra Petch', sans-serif; }
+#pilot-vector dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px; }
+#pilot-vector dd { margin: 0; color: #bceefc; font-variant-numeric: tabular-nums; }

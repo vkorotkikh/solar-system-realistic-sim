@@ -1,4 +1,5 @@
 import type { CourseForecast, CourseReference } from './courseTypes';
+import { hullMotion, speedLabel } from './pilotTelemetry';
 import { flightMotion } from './flightMotion';
 import type { MarsFlight } from './marsFlight';
 
@@ -8,7 +9,7 @@ function text(node: HTMLElement, value: string) {
   if (node.textContent !== value) node.textContent = value;
 }
 
-/** Keep the chart, tapes and velocity cue in the same frame. The transfer
+/** Keep the chart, readouts and velocity cue in the same frame. The transfer
  * destination preview does not supply a flight reference. */
 export function pilotReference(f: MarsFlight, report: CourseForecast | null): CourseReference {
   const reference = report?.reference;
@@ -22,6 +23,11 @@ export function pilotReference(f: MarsFlight, report: CourseForecast | null): Co
 export function createPilotAssist() {
   const row = document.getElementById('flight-assist')!;
   const motion = document.getElementById('pilot-motion')!;
+  const vector = document.querySelector<HTMLDetailsElement>('#pilot-vector')!;
+  const frame = document.getElementById('pilot-vector-frame')!;
+  const momentum = document.getElementById('pilot-momentum')!;
+  const axes = ['forward', 'starboard', 'up'] as const;
+  const components = axes.map(axis => document.getElementById('pilot-' + axis)!);
   const correction = document.getElementById('pilot-correction')!;
   const matchField = document.getElementById('flight-match-field')!;
   const desired = document.querySelector<HTMLInputElement>('#flight-match-speed')!;
@@ -55,6 +61,15 @@ export function createPilotAssist() {
     if (f.impact) return;
     const reference = pilotReference(f, report);
     const { radial, across, velocity, level: impulse, circular } = flightMotion(f, reference);
+    if (vector.open) {
+      const rates = hullMotion(velocity, f.attitude.orientation);
+      text(frame, 'Hull axes · relative to ' + reference.name);
+      axes.forEach((axis, i) => {
+        const rate = rates[axis];
+        text(components[i], Math.abs(rate) < .05 ? '0.0 m/s' : (rate < 0 ? '−' : '+') + speedLabel(Math.abs(rate)));
+      });
+      text(momentum, (velocity.length() * f.mass).toExponential(3) + ' kg·m/s');
+    }
     const local = f.localBody;
     const steering = f.pilot?.active;
     cancel.hidden = !f.route;
@@ -95,7 +110,7 @@ export function createPilotAssist() {
         && Math.hypot(radial, across - circular) > .02 * circular;
       hint = '◇ Aim ' + angle(f.bow.angleTo(f.aim));
       if (levelCue) hint += ' · Level burn ' + angle(f.bow.angleTo(impulse)) + (f.bow.dot(impulse) < 0 ? ' aft' : '');
-      else if (velocity.lengthSq() > .01) hint += ' · Drift ' + angle(velocity.angleTo(f.aim));
+      else if (velocity.lengthSq() > .01) hint += ' · Drift ' + angle(velocity.angleTo(f.bow));
       if (desired.value && desired.validity.valid) hint += ' · Match ' + speed(goalSpeed) + ' km/s';
     }
     text(correction, hint);

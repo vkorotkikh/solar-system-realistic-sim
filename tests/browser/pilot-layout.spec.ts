@@ -17,6 +17,14 @@ test('move, restore and reset instruments without changing the view or a queued 
     await page.goto('/?flight=arsia&view=pilot&approach=mars&renderScale=0.5&maxPixelRatio=1');
     await expect(el('flight-route')).toBeVisible({ timeout: 80_000 });
     await expect(holo.locator('canvas')).toBeVisible();
+    await expect(el('pilot-hud')).toHaveAttribute('data-regime', 'local');
+    await expect(el('pilot-trend')).toHaveText('CLOSING');
+    await expect(el('pilot-vector-link')).toHaveAttribute('d', /^M.+L/);
+    await expect(el('pilot-drift')).toHaveText(/55\.\d°/);
+    await expect(el('panel-toggle')).toHaveAttribute('aria-expanded', 'false');
+    await expect(el('control-panel')).toHaveAttribute('inert', '');
+    await expect.poll(async () => canvas.evaluate(n => n.clientWidth === innerWidth)).toBe(true);
+    await el('panel-toggle').click();
   };
   async function center(node: Locator) {
     const box = (await node.boundingBox())!;
@@ -37,6 +45,12 @@ test('move, restore and reset instruments without changing the view or a queued 
   }
   await start();
   await expect(el('pilot-dock').locator('#flight-strip')).toBeVisible();
+  const details = el('pilot-vector').locator('summary');
+  await details.click();
+  await expect(el('pilot-vector-frame')).toHaveText('Hull axes · relative to Mars');
+  await expect(el('pilot-momentum')).toHaveText(/^[\d.]+e\+\d+ kg·m\/s$/);
+  await expect(el('pilot-forward')).toHaveText(/^\+[\d.]+ km\/s$/);
+  await details.click();
   const bar = el('pilot-shortcuts');
   await expect(bar.locator('#flight-target')).toHaveValue('Earth');
   await expect(bar.locator('#flight-level')).toHaveText('Level off · Mars');
@@ -77,4 +91,44 @@ test('move, restore and reset instruments without changing the view or a queued 
   await el('flight-cut').dispatchEvent('click');
   await expect(el('flight-live-g')).toHaveText('0.00 g');
   expect(errors).toEqual([]);
+});
+
+test('Auto supersamples flight independently from the visor and the Solar System', async ({ page, baseURL }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1120, height: 720 });
+  await page.route(url => url.origin !== new URL(baseURL!).origin, route => route.abort());
+  const surfaces: string[] = [];
+  page.on('response', r => { if (r.ok() && r.url().includes('mars_albedo_')) surfaces.push(r.url().split('/').pop()!); });
+  await page.goto('/?flight=pavonis&view=pilot', { waitUntil: 'domcontentloaded' });
+  const hud = page.locator('#pilot-hud');
+  const resolution = page.locator('#graphics-resolution');
+  const canvas = page.locator('#space-canvas');
+  const density = () => canvas.evaluate((el: HTMLCanvasElement) => el.width / el.clientWidth);
+  const expectFlight = async () => {
+    await expect(hud).toBeVisible({ timeout: 80_000 });
+    await expect(resolution).toHaveValue('auto');
+    await expect.poll(density).toBeGreaterThan(1);
+    await expect.poll(async () => hud.evaluate(node => node.clientWidth === innerWidth)).toBe(true);
+    await expect(page.locator('#pilot-holo canvas')).toHaveAttribute('width', '774');
+  };
+  await expectFlight();
+  await expect(canvas).toHaveAttribute('data-surface-maps', 'ready', { timeout: 30_000 });
+  const detailed = await canvas.evaluate((el: HTMLCanvasElement) => {
+    const gl = el.getContext('webgl2')!;
+    const nav = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
+    return gl.getParameter(gl.MAX_TEXTURE_SIZE) >= 8192 && (nav.deviceMemory ?? 8) > 4 && !nav.connection?.saveData;
+  });
+  expect(surfaces).toEqual([detailed ? 'mars_albedo_usgs_8192.jpg' : 'mars_albedo_usgs_4096.jpg']);
+  await page.locator('#solar-tab').click();
+  await expect(hud).toBeHidden();
+  await expect(resolution).toHaveValue('1');
+  await expect.poll(density).toBe(1);
+  await expect(page.locator('#control-panel')).toHaveAttribute('aria-hidden', 'false');
+  await page.locator('#starship-tab').click();
+  await expectFlight();
+  await page.locator('#flight-target').selectOption('Earth');
+  await page.locator('#flight-autopilot').click();
+  await expect(hud).toHaveAttribute('data-regime', 'transit');
+  await expect(page.locator('#pilot-distance-title')).toHaveText('RANGE');
+  await expect(page.locator('#pilot-speed-title')).toContainText('EARTH');
 });
