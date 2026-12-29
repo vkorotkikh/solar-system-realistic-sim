@@ -51,8 +51,6 @@ export class SolarSystemModel {
 
   private readonly updateOrder: string[];
 
-  private currentJd: number | null;
-
   constructor(catalog: SolarSystemCatalog) {
     validateCatalogParentGraph(catalog.bodies);
     this.bodies = catalog.bodies;
@@ -73,7 +71,6 @@ export class SolarSystemModel {
     }
 
     this.updateOrder = this.buildUpdateOrder();
-    this.currentJd = null;
   }
 
   private buildUpdateOrder(): string[] {
@@ -109,8 +106,6 @@ export class SolarSystemModel {
   }
 
   update(julianDate: number): void {
-    this.currentJd = julianDate;
-
     for (const bodyId of this.updateOrder) {
       const body = this.bodyById.get(bodyId);
       const state = this.stateById.get(bodyId);

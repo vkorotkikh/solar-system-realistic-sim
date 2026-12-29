@@ -4,12 +4,9 @@ import {
   buildCatalogIndexContract,
   type ModelWorkerCatalog,
   type ModelWorkerInboundMessage,
-  type ModelWorkerInitMessage,
   type ModelWorkerReadyMessage,
   MODEL_WORKER_RECORD_SIZE,
-  MODEL_WORKER_STATE_SCHEMA_VERSION,
-  type ModelWorkerStateMessage,
-  type ModelWorkerTickMessage
+  MODEL_WORKER_STATE_SCHEMA_VERSION
 } from './modelWorkerContract';
 
 let model: SolarSystemModel | null = null;

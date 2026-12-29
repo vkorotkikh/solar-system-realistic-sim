@@ -24,11 +24,8 @@ import {
     AdditiveBlending,
     Color,
     Points,
-    DoubleSide,
     CatmullRomCurve3
 } from 'three';
-
-const AU_M = 1.496e11;
 
 interface ProminenceOptions {
     footLon1: number;

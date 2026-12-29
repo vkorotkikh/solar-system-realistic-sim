@@ -163,8 +163,6 @@ export function computeMagneticField(x: number, y: number, z: number, activity: 
     // Quadrupole component (ℓ=2, using original coords)
     const b0_quad = 0.5 * activity;
     const cosT_orig = Math.cos(theta);
-    const sinT_orig = Math.sin(theta);
-    const cos2T = Math.cos(2 * theta);
     const sin2T = Math.sin(2 * theta);
     const br_quad = 0.5 * b0_quad * (3 * cosT_orig * cosT_orig - 1) / (r2 * r2);
     const bt_quad = b0_quad * sin2T / (r2 * r2);

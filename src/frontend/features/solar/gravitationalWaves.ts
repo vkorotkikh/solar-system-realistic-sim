@@ -11,7 +11,6 @@
  */
 
 import {
-    GridHelper,
     ShaderMaterial,
     PlaneGeometry,
     Mesh,
