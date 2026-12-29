@@ -139,3 +139,34 @@ def test_each_nacelle_has_a_spaced_v_mantle_clear_of_the_bell():
         nearest = np.maximum(0, np.maximum(skirt.min(1), -skirt.max(1)))
         radius = np.linalg.norm(bell[:, :2] - [x, y], axis=1).max()
         assert np.all(np.linalg.norm(nearest, axis=1) > radius)
+
+
+def test_v_mantles_close_both_flanks_and_ends():
+    mantles = [placed(p) for p in arsia.ship()[0] if "mantle" in p.key]
+    # Look radially out through the gap from just above each cowl flat to
+    # the rolled edge, following the taper for the length of the mantle.
+    stations = np.arange(13, 126)
+    widths = arsia._pod_profile(stations)[1]
+    sides = [
+        (sign * (width + d), z)
+        for width, z in zip(widths, arsia._station(stations), strict=True)
+        for sign in (-1, 1) for d in np.linspace(.25, 6, 7)
+    ]
+    for (x, y, _, angle), *pieces in zip(arsia.DRIVES, *mantles, strict=True):
+        v, f = S.merge(pieces)
+        v, _ = S.place((v - [x, y, 0], f), turn_deg=-45 - angle)
+        v[:, :2] /= arsia.BEAM_SCALE
+        # A ray past the widest fold at x = 12 can see the back of the cheek.
+        wall = _surface_z(v[:, [1, 2, 0]][f], sides, aft=True)
+        assert np.all((wall > 0) & (wall < 12)), (x, y)
+
+        # At each end the first axial hit must be near that end, across
+        # the ridge (constant x) and both cheeks (constant x + |y|).
+        for aft, station, ridge, cheek in (
+            (True, 12, (22, 27, 32), (30, 33, 36)),
+            (False, 127.5, (17, 20, 22), (23, 24.5, 26)),
+        ):
+            sites = [(r, 0) for r in ridge]
+            sites += [(r - abs(t), t) for r in cheek for t in (-15, -8, 8, 15)]
+            cap = _surface_z(v[f], sites, aft=aft)
+            assert np.all(np.abs(cap - arsia._station(station)) < 3), (x, y, station)
