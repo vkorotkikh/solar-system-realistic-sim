@@ -308,7 +308,7 @@ function start() {
         });
         world.contacts?.(drones);
         effects.update(dt,[]);
-        world.update(eye,dt);
+        world.update(eye,dt,steady.matches);
       }
       renderer.render(scene,camera);
       return;
@@ -316,9 +316,15 @@ function start() {
     // Move the cabin and release the hull collider before solving the pose.
     // Looking around stays live while the restraint is engaged.
     if (world) {
-      if (world.update(eye,dt)) operation.open(crew.obstacles);
-      if (world.contact) audio.emit({type:'touchdown'});
-      if (world.bang) audio.emit({type:'breach',position:new T.Vector3(plan.gate.x,plan.gate.y,1.5)});
+      if (world.update(eye,dt,steady.matches)) operation.open(crew.obstacles);
+      if (world.contact) audio.emit({type:'touchdown',reduced:steady.matches});
+      if (world.bang) {
+        // Alert the watch to the noise. The pressure doors still block
+        // sight, rounds and movement until both leaves have withdrawn.
+        drill.begin();
+        audio.emit({type:'breach',position:new T.Vector3(plan.gate.x,plan.gate.y,1.5),reduced:steady.matches});
+      }
+      if (world.unseal) audio.emit({type:'unseal',reduced:steady.matches});
       if (!world.ready) {
         input = {forward:0,right:0,lift:0,turn:input.turn,tilt:input.tilt,aimX:0,aimY:0};
       } else if (world.floor(crew.position.x,crew.position.y)>0) {
@@ -355,7 +361,7 @@ function start() {
     const ray = house ? (field?.alignShot ?? alignShot)(eye,camera.position,aim.direction,drill.targets)
       : {origin:camera.position,direction:aim.direction};
     const events = drill.step(dt,input.trigger,ray.origin,ray.direction,muzzle,input.single);
-    if (wing) events.push(...wing.update(dt,eye,world.ready && !transfer && !drill.over,yaw));
+    if (wing) events.push(...wing.update(dt,eye,world.ready && !transfer && !drill.over,yaw,world.boarding));
     const call = mission && drill.playing && !transfer && radio(drill.elapsed,drill.targets,events,eye,wing);
     inspector?.update({dt,plan,eye,yaw,drill,wing,events,call});
     if (call) audio.emit(call);

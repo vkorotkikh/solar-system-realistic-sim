@@ -89,14 +89,15 @@ test('the boarding collar makes contact before a single hull blast and resets cl
     assert.equal(clamps.position.y,rest);
     assert.ok(signal.emissive.r>signal.emissive.g);
     assert.ok(!fx.visible && !rim.visible);
-    assert.equal(model.update(.7),false);
+    assert.equal(model.update(.85),false);
     assert.ok(model.contact && !model.bang && model.shake);
     assert.equal(model.update(.8),false);
     assert.ok(!model.contact && !model.bang && !fx.visible);
     assert.ok(sealed() && sealed(-1.5) && sealed(1.5));
     assert.ok(Math.abs(clamps.position.y-rest+.12)<1e-6);
-    assert.equal(model.update(.4),false);
-    assert.ok(model.bang && fx.visible && rim.visible);
+    assert.equal(model.update(.7),false);
+    assert.ok(model.bang && fx.visible && rim.visible && gate.ruptured);
+    assert.ok(!model.unseal && !gate.open && sealed(0,1) && sealed(-1,1) && sealed(1,1));
     assert.ok(model.flash>0 && model.flash<=1 && model.shake);
     for (const dt of [-1,NaN,Infinity,undefined]) {
       assert.equal(model.update(dt),false);
@@ -105,14 +106,23 @@ test('the boarding collar makes contact before a single hull blast and resets cl
     root.traverse(node=>{
       if (node.isInstancedMesh) assert.ok(node.instanceMatrix.array.every(Number.isFinite));
     });
-    assert.equal(model.update(.25),true);
-    assert.ok(!model.phase && !model.bang && fx.visible);
+    assert.equal(model.update(.5),false);
+    assert.equal(model.phase,'Seal check');
+    assert.ok(!model.unseal && sealed(0,1) && !model.bang);
+    assert.equal(model.update(.25),false);
+    assert.ok(model.unseal && model.boarding.travel===0 && sealed(0,1));
+    assert.equal(model.update(.5),false);
+    assert.equal(model.phase,'Opening inner doors');
+    assert.ok(!model.unseal && !sealed(0,1) && sealed(1.25,1));
+    assert.ok(model.boarding.clear<0 && model.boarding.travel>0 && model.boarding.travel<1);
+    assert.equal(model.update(.5),true);
+    assert.ok(!model.phase && !model.bang && !fx.visible && model.boarding.clear>0);
     assert.ok(signal.emissive.g>signal.emissive.r);
     gate.opening = false;
     gate.open = true;
     assert.equal(model.update(3),false);
     assert.ok(!fx.visible && rim.visible && !model.shake && !model.flash);
-    for (const x of [-1.3,0,1.3]) for (const z of [.05,1.2,2.3,3.5]) assert.ok(!sealed(x,z));
+    for (const x of [-1.3,0,1.3]) for (const z of [.05,1.2,2.3,3.05]) assert.ok(!sealed(x,z),`blocked at ${x} ${z}`);
     assert.ok(sealed(1.59));
     gate.open = false;
     model.update(0);
@@ -129,14 +139,14 @@ test('an already breached ship keeps the torn edge without replaying the entry',
 
 test('a mid-blast reset cancels sound and motion and a slow frame cannot miss the next blast',()=>{
   const {model,gate,fx,rim,sealed} = boarding();
-  assert.equal(model.update(1.9),false);
+  assert.equal(model.update(2.35),false);
   assert.ok(model.contact && model.bang && fx.visible);
   gate.opening = false;
   model.update(0);
   assert.ok(sealed() && !fx.visible && !rim.visible);
   assert.ok(!model.bang && !model.contact && !model.phase && !model.flash && !model.shake);
   gate.opening = true;
-  assert.equal(model.update(4),true);
+  assert.equal(model.update(4.2),true);
   assert.ok(model.contact && model.bang && rim.visible);
   model.update(.01);
   assert.ok(!model.contact && !model.bang && !fx.visible && !model.shake);
@@ -155,4 +165,18 @@ test('the flexible collar covers the deck at both oblique edges during final app
     const ray = new Raycaster(eye,throughCorner.clone().normalize(),0,throughCorner.length());
     assert.ok(ray.intersectObjects(surfaces,false).length);
   }
+});
+
+test('reduced motion preserves the locked interval without a flash or camera kick',()=>{
+  const {model,gate,rim,sealed,root} = boarding();
+  for (const dt of [.85,1.5,.74]) {
+    assert.equal(model.update(dt,true),false);
+    assert.equal(model.flash,0);
+    assert.equal(model.shake,0);
+    assert.ok(sealed(0,1));
+  }
+  assert.ok(model.unseal && gate.ruptured && rim.visible);
+  assert.ok(root.getObjectByName('Sheared conduits').rotation.x===0);
+  assert.equal(model.update(1,true),true);
+  assert.ok(!sealed());
 });

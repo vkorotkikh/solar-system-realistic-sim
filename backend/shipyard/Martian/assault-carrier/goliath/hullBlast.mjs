@@ -2,7 +2,10 @@
 // brings the ship plating against its seals, then the clamps take up slack.
 import * as T from 'three';
 
-const contact = .66, firing = 1.85, clear = 2.1, settled = firing+1.4;
+import { pressureDoor } from './pressureDoor.mjs';
+import { breachDamage } from './breachDamage.mjs';
+
+const contact = .82, firing = 2.30, unseal = 3.06, clear = 4.05, settled = firing+4.8;
 const {smoothstep} = T.MathUtils;
 
 function receivingHull({height},kit,paint) {
@@ -34,9 +37,9 @@ function receivingHull({height},kit,paint) {
     ctx.fillText('FREIGHT   /   012',256,218,445);
   });
   if (map) {
-    const decal = new T.Mesh(new T.PlaneGeometry(1.82,.91).rotateX(Math.PI/2).rotateZ(Math.PI),
+    const decal = new T.Mesh(new T.PlaneGeometry(1.08,.54).rotateX(Math.PI/2).rotateZ(Math.PI),
       new T.MeshStandardMaterial({map,alphaTest:.25}));
-    decal.position.set(.08,-.013,1.89);
+    decal.position.set(-.81,-.013,2.06);
     hull.add(decal);
   }
   return hull;
@@ -65,13 +68,13 @@ function tornHull({hx,hy},random) {
   const group = new T.Group();
   group.name = 'Torn hull';
   const jacket = [], cut = [];
-  const lintel = 4.78;
+  const lintel = 3.36;
   function quad(out,a,b,c,d) {
     out.push(...a,...b,...c,...c,...d,...a);
   }
   function edge(x,z,nx,nz) {
     const corner = smoothstep(Math.abs(x),hx-.63,hx)*smoothstep(z,lintel-.75,lintel);
-    const bite = .035+.14*random()**2+.31*corner;
+    const bite = .035+.14*random()**2+.19*corner;
     const point = (offset,depth)=>[x+nx*offset,depth,z+nz*offset];
     return [
       point(-.07,hy+.022),
@@ -117,12 +120,12 @@ function tornHull({hx,hy},random) {
 // Perimeter indicators light from the sill toward the crown in pairs.
 function fuse({hx,hy}) {
   const lights = new T.InstancedMesh(new T.BoxGeometry(),
-    new T.MeshBasicMaterial({color:0xffb149,toneMapped:false}),56);
+    new T.MeshBasicMaterial({color:0xffb149,toneMapped:false}),44);
   const piece = new T.Object3D();
   let index = 0;
-  for (let i=0;i<28;i++) for (const side of [-1,1]) {
-    const top = i>=21;
-    piece.position.set(side*(hx-.073-(top ? (i-21)*.217 : 0)),hy+.01,top ? 4.64 : .14+.215*i);
+  for (let i=0;i<22;i++) for (const side of [-1,1]) {
+    const top = i>=15;
+    piece.position.set(side*(hx-.073-(top ? (i-15)*.217 : 0)),hy+.01,top ? 3.26 : .14+.215*i);
     piece.scale.set(top ? .18 : .026,.027,top ? .026 : .18);
     piece.updateMatrix();
     lights.setMatrixAt(index++,piece.matrix);
@@ -139,14 +142,14 @@ function spall(fx,{hx},random) {
   const shard = new T.Object3D();
   const spray = Array.from({length:chips.count},(_,i)=>{
     chips.setColorAt(i,new T.Color(i%3 ? 0x425363 : 0xacb3b9));
-    return {x:(2*random()-1)*hx,z:.21+4.2*random(),vx:random()*7-3.5,
+    return {x:(2*random()-1)*hx,z:.21+3.05*random(),vx:random()*7-3.5,
       vy:-2-random()*6,vz:random()*4-2,r:.046+random()**2*.24,spin:random()*23-11};
   });
-  return t=>{
+  return (t,reduced)=>{
     // Drag bounds travel within the empty apron. Use ship gravity (0.38 g).
     const distance = (1-Math.exp(-2.5*t))/2.5;
     const fade = 1-smoothstep(t,.36,.83);
-    chips.visible = fade>0;
+    chips.visible = !reduced && fade>0;
     if (!chips.visible) return;
     spray.forEach(({x,z,vx,vy,vz,r,spin},i)=>{
       const h = Math.max(0,z+vz*distance-1.863*t*t);
@@ -161,17 +164,19 @@ function spall(fx,{hx},random) {
   };
 }
 
-export function hullBlast(parent,gate,{frame,fx,dischargeAt,kit,paint,random}) {
+export function hullBlast(parent,gate,{frame,fx,dischargeAt,kit,hardware,vapor,paint,random}) {
   const hull = receivingHull(gate,kit,paint), seal = sill(gate);
   const rim = tornHull(gate,random);
   const line = fuse(gate), eject = spall(fx,gate,random);
   frame.add(hull,seal,rim.group,line);
+  const doors = pressureDoor(frame,gate,hardware,paint);
+  const damage = breachDamage(frame,gate,random,vapor);
   const clamps = parent.getObjectByName('Boarding clamps');
   const rest = clamps?.position.y;
   const signal = parent.getObjectByName('Collar signal')?.material;
   let age = gate.open ? settled : 0;
-  const hatch = {update};
-  function update(dt) {
+  const hatch = {update,boarding:{}};
+  function update(dt,reduced=false) {
     const step = Number.isFinite(dt) && dt>0 ? dt : 0;
     const previous = age;
     if (!gate.opening && !gate.open) age = 0;
@@ -179,12 +184,17 @@ export function hullBlast(parent,gate,{frame,fx,dischargeAt,kit,paint,random}) {
     else age = Math.min(settled,age+step);
 
     const arrival = age-contact, blast = age-firing;
+    const travel = smoothstep(age,unseal+.10,clear);
+    Object.assign(hatch.boarding,{arrival,blast,clear:age-clear,travel});
+    gate.ruptured = blast>=0;
+    hatch.unseal = !!gate.opening && previous<unseal && age>=unseal;
     hatch.contact = !!gate.opening && previous<contact && arrival>=0;
     hatch.bang = !!gate.opening && previous<firing && blast>=0;
     hatch.phase = !gate.opening || age>=clear ? '' : arrival<0 ? 'Approaching hull'
-      : arrival<.42 ? 'Collar locked' : blast<0 ? 'Arming charges' : 'Hull breach';
-    hatch.flash = blast<0 ? 0 : (1-smoothstep(blast,0,.32))**2;
-    hatch.shake = arrival<0 ? 0 : arrival<.4 ? .012*Math.cos(arrival*58)*(1-arrival/.4)**3
+      : arrival<.42 ? 'Collar locked' : blast<0 ? 'Arming charges'
+      : blast<.34 ? 'Hull breach' : age<unseal ? 'Seal check' : 'Opening inner doors';
+    hatch.flash = reduced || blast<0 ? 0 : (1-smoothstep(blast,0,.32))**2;
+    hatch.shake = reduced || arrival<0 ? 0 : arrival<.4 ? .012*Math.cos(arrival*58)*(1-arrival/.4)**3
       : blast>=0 && blast<.55 ? .023*Math.cos(blast*68)*(1-blast/.55)**3 : 0;
 
     hull.visible = seal.visible = blast<0;
@@ -195,14 +205,16 @@ export function hullBlast(parent,gate,{frame,fx,dischargeAt,kit,paint,random}) {
       signal.emissive.setHex(age>=clear ? 0x25deb8 : blast>=0 ? 0xffefca : 0xff6208);
       signal.emissiveIntensity = 1.5+1.5*hatch.flash;
     }
-    line.count = 2*Math.floor(28*smoothstep(age,1.02,1.73));
+    line.count = 2*Math.floor(22*smoothstep(age,1.02,1.73));
     line.visible = line.count>0 && blast<0;
     rim.group.visible = blast>=0;
-    rim.hot.emissiveIntensity = 3*(1-smoothstep(blast,0,1.4))**3;
-    fx.visible = blast>=0 && age<settled;
+    rim.hot.emissiveIntensity = reduced ? 0 : 3*(1-smoothstep(blast,0,1.4))**3;
+    doors(hatch.boarding,hatch.flash);
+    damage(blast,reduced);
+    fx.visible = blast>=0 && blast<1.4;
     if (fx.visible) {
-      dischargeAt(blast);
-      eject(blast);
+      dischargeAt(blast,reduced);
+      eject(blast,reduced);
     }
     return !!gate.opening && age>=clear;
   }

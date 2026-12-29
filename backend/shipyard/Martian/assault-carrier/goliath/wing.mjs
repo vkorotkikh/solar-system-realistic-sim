@@ -155,7 +155,7 @@ export function createWing({scene,suit,plan,field,drill,health=100,floor=() => 0
     }
   }
 
-  function update(dt,player,active,heading=-Math.PI/2) {
+  function update(dt,player,active,heading=-Math.PI/2,boarding) {
     if (disposed || !model.root.visible || !Number.isFinite(dt) || dt<0 || dt>1) return [];
     time += dt;
     kick *= Math.exp(-dt*15);
@@ -196,7 +196,9 @@ export function createWing({scene,suit,plan,field,drill,health=100,floor=() => 0
     const turn = Math.atan2(Math.sin(face-yaw),Math.cos(face-yaw));
     yaw += clamp(turn,-5*dt,5*dt);
     pitch = MathUtils.damp(pitch,clamp(elevation,-.65,.45),14,dt);
-    const muzzle = model.pose(time,dt,yaw,pitch,crouch,kick,refill ? 1-refill/2 : 0,slot,down);
+    const inPod = !active && !down && plan.kind==='ship' && plan.gate?.opening;
+    const muzzle = model.pose(time,dt,yaw,pitch,crouch,kick,refill ? 1-refill/2 : 0,slot,down,
+      inPod ? boarding : undefined);
     if (!enemy || !drill.playing || ready || refill || shots>=50*(1+rifleSpareCount) ||
         Math.abs(turn)>.08 || Math.abs(pitch-elevation)>.06 || crouch>.12 ||
         field.blocked(position,chest) || field.blocked(position,muzzle) ||

@@ -155,12 +155,12 @@ export function atmosphere(scene,plan,fixtures) {
     lights.add(light);
     return light;
   }
-  let collar;
+  let collar, warning;
   if (earth) {
     lamp(0xffcb8c,19,0,-8,3.3,10);
   } else if (deck===1) {
     collar = lamp(0xff873c,12,1.5,9.3,3.2,6);
-    lamp(0xffa657,21,3,1,3.8,10);
+    warning = lamp(0xff4021,0,-1.65,5.45,2.98,8);
   } else if (deck===2) {
     lamp(0x90ffef,27,-10,-7,3.6,11);
   } else {
@@ -173,10 +173,13 @@ export function atmosphere(scene,plan,fixtures) {
   const {density} = fog, {intensity} = key;
   const outside = fog.color.clone(), inside = new T.Color(0x506784);
   const day = key.color.clone(), cool = new T.Color(0xe3edff);
-  function update(eye,_dt,flash=0) {
+  function update(eye,_dt,flash=0,boarding) {
     if (!lights.parent) return;
     if (collar) {
       const pulse = Number.isFinite(flash) ? T.MathUtils.clamp(flash,0,1) : 0;
+      // A steady emergency wash over the damaged passage, independent
+      // of the short reflected flash on the cabin side of the seal.
+      warning.intensity = boarding?.blast>=0 ? 24+52*pulse : 0;
       collar.intensity = 12+128*pulse;
       collar.position.set(1.5*(1-pulse),9.3-1.7*pulse,3.2-.9*pulse);
     }

@@ -251,8 +251,8 @@ function pressureGauge() {
 
 function collar({group,boxes,pads,lamps,pipes,halos,batch}) {
   const gauge=pressureGauge();
-  // The Mosquito's nose is already open. The only surface across this
-  // throat is the target's hull, which belongs to breach.mjs.
+  // The actuated pressure doors sit just behind these guides. The hull
+  // and the doors have separate animations in hullBlast.mjs.
   const clamps=[],signal=[];
   for (const s of [-1,1]) {
     boxes.push([black,2.05*s,7.27,2.6,.9,.14,5.2],

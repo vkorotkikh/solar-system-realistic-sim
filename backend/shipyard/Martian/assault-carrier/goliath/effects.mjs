@@ -118,6 +118,13 @@ function surface(plan,point,normal) {
     return {finish:!plan ? wood : masonry ? stone : metal, margin, gate:panel===plan?.gate};
   }
   if (!plan) return;
+  // Recessed ceiling fittings sit behind the trace plane. Scatter sparks
+  // downward without leaving a floating scar beneath the fittings.
+  if (plan.tracePanels?.some(p => p.kind==='deckhead' && Math.abs(z-p.minZ)<.001 &&
+      Math.abs(x-p.x)<=p.hx+.001 && Math.abs(y-p.y)<=p.hy+.001)) {
+    normal.set(0,0,-1);
+    return {finish:metal,margin:0};
+  }
   const {minX,maxX,minY,maxY,ceiling} = plan.bounds;
   const earth = plan.kind==='earth', door = earth && plan.gate;
   if (z<.001) normal.set(0,0,1);

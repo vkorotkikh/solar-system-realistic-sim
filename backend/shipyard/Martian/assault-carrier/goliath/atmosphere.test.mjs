@@ -51,11 +51,13 @@ test('strip lighting follows the actual fixtures on the deck and at head height'
   lighting.dispose();
 });
 
-test('hull flash uses a single existing lamp, clamps invalid inputs and subsides',()=>{
+test('hull flash subsides and leaves a steady emergency light in the passage',()=>{
   const scene = new Scene();
   const lighting = atmosphere(scene,shipPlan(1));
   const lamps = scene.getObjectsByProperty('isPointLight',true);
   const collar = lamps.find(light=>light.position.y>7);
+  const warning = lamps.find(light=>light.position.y<7);
+  assert.equal(warning.intensity,0);
   const origin = collar.position.clone(), resting = collar.intensity;
   lighting.update(null,.016,1);
   assert.ok(collar.intensity>resting);
@@ -68,6 +70,10 @@ test('hull flash uses a single existing lamp, clamps invalid inputs and subsides
     assert.equal(collar.intensity,resting);
     assert.deepEqual(collar.position,origin);
   }
+  lighting.update(null,.016,0,{blast:2});
+  assert.ok(warning.intensity>0);
+  lighting.update(null,.016,0,{blast:-1});
+  assert.equal(warning.intensity,0);
   assert.deepEqual(scene.getObjectsByProperty('isPointLight',true),lamps);
   lighting.dispose();
 });

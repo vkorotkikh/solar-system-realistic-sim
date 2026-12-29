@@ -13,22 +13,30 @@ function along(x,minY,maxY) {
 function receiving() {
   // The blast through the target hull is the only way out of the pod.
   const gate = {...panel('gate',0,7,1.6,.2),open:false};
-  const panels = [
-    // Include the folded seats, pressure bottles and moving clamp travel
-    // within the lining so a leaning visor stays clear of the fittings.
-    panel('pod',-2.52,10.4,.38,3.6), panel('pod',-1.87,7.22,.27,.42), gate,
-    panel('pod',1.87,7.22,.27,.42), panel('pod',2.52,10.4,.38,3.6),
-    panel('pod',0,13.83,2.14,.17),
-
-    // Receiving apron. A pallet shields a crouching boarder.
-    panel('crate',.7,2.5,2,.8,1.65),
-    panel('crate',-11,8,2.6,3.5,3.6),
-    panel('crate',11,8,2.6,3.5,2.7),
-    panel('crate',-6,-.5,1.2,2.6,2.8),
-    panel('crate',7,-1.5,1.4,3,3.6),
-    panel('console',-13,-5,1.5,.6,1.35),
-    panel('crate',12,-8,2.2,2,1.6),
-    panel('barrier',-3,-8,2.1,.3,1.55),
+  const corridor = {halfWidth:3.2,minY:-9.2,maxY:gate.y-gate.hy,ceiling:3.45};
+  const {halfWidth,minY,maxY} = corridor;
+  const panels = [gate,panel('pod',0,13.83,halfWidth,.17)];
+  // Fill the space outboard of the collar and cabin lining all the way
+  // to the hull. Both freight doors open onto the far crossway.
+  function sides(kind,inner,outer,front,aft) {
+    for (const side of [-1,1]) {
+      panels.push(panel(kind,side*(inner+outer)/2,(front+aft)/2,(outer-inner)/2,(aft-front)/2));
+    }
+  }
+  sides('wall',halfWidth,17,minY,14);
+  sides('pod',2.14,halfWidth,7.64,13.66);
+  sides('pod',gate.hx,halfWidth,maxY,7.64);
+  // The low deckhead stops rounds without obstructing foot routes.
+  const tracePanels = [
+    {...panel('deckhead',0,gate.y+.1,gate.hx,.3),minZ:3.32},
+    {...panel('deckhead',0,(minY+maxY)/2,halfWidth,(maxY-minY)/2),minZ:corridor.ceiling},
+  ];
+  panels.push(
+    // The first pallet shields a crouching boarder. Leave a clear
+    // dismount on both sides of the breach and stagger the firing posts.
+    panel('crate',1,2.3,2.2,.8,1.65),
+    panel('armor',-1.95,-1.1,1.25,.5,2.7),
+    panel('barrier',2.1,-6.5,1.1,.3,1.55),
 
     // Two loading doors lead into long pallet aisles. Stagger the next
     // set of doors so the far lift cannot be covered from the pod.
@@ -42,10 +50,14 @@ function receiving() {
     panel('crate',-11,-38,2.4,2,2.8),
     panel('console',6,-34,2.1,.65,1.3),
     panel('crate',12,-39,2,2,1.45),
-  ];
+  );
   return {
-    title:'Receiving & Freight', panels, gate, wing:{x:.67,y:8.55},
-    starts:[{x:.4,y:-8},{x:-10,y:-3},{x:4,y:-20},{x:-3.5,y:-24},{x:3,y:-36}],
+    title:'Receiving & Freight', panels, gate, corridor, tracePanels, wing:{x:.67,y:8.55},
+    defenseLimitY:maxY-.6, // The watch can hold the threshold without entering the pod.
+    starts:[
+      {x:-.55,y:-3.15},{x:1.8,y:-5.5},{x:-2.1,y:-6.4},{x:.3,y:-7.9},
+      {x:4,y:-20},{x:-3.5,y:-24},{x:3,y:-36},
+    ],
   };
 }
 

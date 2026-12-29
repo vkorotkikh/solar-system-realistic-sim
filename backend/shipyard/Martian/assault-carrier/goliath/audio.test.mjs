@@ -23,7 +23,7 @@ function record(t,plan) {
     }
     createBuffer(count,size,rate) {
       const channels = Array.from({length:count},() => new Float32Array(size));
-      return {getChannelData:i => channels[i], duration:size/rate};
+      return {getChannelData:i => channels[i], duration:size/rate, sampleRate:rate};
     }
     createBufferSource() {
       voice = {connect:other => other, playbackRate:{value:1}, stop() { this.stopped = true; }, start(time) {
@@ -204,6 +204,61 @@ test('the wing rifle and armor hit are heard at the wing, with no player hit cue
   assert.equal(voices[3].playbackRate.value,1);
   audio.setPlan(earthPlan());
   assert.ok(voices[3].stopped);
+});
+
+test('boarding cues follow the collar, scattering debris and door stops',t => {
+  const plan = shipPlan();
+  const {audio,contexts,voices,camera} = record(t,plan);
+  camera.position.y = plan.spawn.y;
+  const position = new Vector3(plan.gate.x,plan.gate.y,2);
+  audio.unlock();
+  for (const [time,type] of [[.82,'touchdown'],[2.3,'breach'],[3.06,'unseal']]) {
+    contexts[0].currentTime = time;
+    audio.emit({type,position:type==='breach' ? position : undefined});
+  }
+  assert.equal(voices.length,3);
+  const [contact,blast,doors] = voices;
+  assert.equal(contact.time,.82);
+  assert.equal(blast.time,2.3+(camera.position.y-plan.gate.y-plan.gate.hy)/343);
+  assert.ok(blast.frequency.value>9000,'the closed hull must not muffle its own charge');
+  assert.equal(position.y,plan.gate.y);
+  assert.equal(doors.time,3.06);
+  for (const voice of voices) assert.equal(voice.playbackRate.value,1);
+
+  function rms({buffer},start,end) {
+    const data = buffer.getChannelData(0).subarray(start*buffer.sampleRate,end*buffer.sampleRate);
+    return Math.sqrt(data.reduce((sum,x)=>sum+x*x,0)/data.length);
+  }
+  assert.ok(rms(contact,0,.1)>.3);
+  assert.ok(rms(contact,.22,.28)>rms(contact,.16,.2),'clamps catch');
+  assert.ok(rms(contact,.56,.61)>rms(contact,.5,.55),'seal seats');
+  assert.ok(contact.time+contact.buffer.duration<blast.time);
+  assert.ok(rms(blast,1.06,1.1)>rms(blast,.95,1.03),'late metal bounce');
+  assert.ok(rms(blast,1.33,1.36)<rms(blast,1.06,1.1),'bounces lose energy');
+  assert.ok(rms(doors,.99,1.05)>rms(doors,.89,.97),'open stops');
+});
+
+test('reduced boarding preserves timing and reset silences overlapping tails',t => {
+  const {audio,voices} = record(t,shipPlan());
+  const cues = ['touchdown','breach','unseal'];
+  audio.unlock();
+  for (const type of cues) audio.emit({type});
+  audio.setPlan(shipPlan());
+  assert.equal(voices.length,3);
+  assert.ok(voices.every(v=>v.stopped));
+  for (const [i,type] of cues.entries()) {
+    audio.emit({type,reduced:true});
+    const reduced = voices.at(-1);
+    assert.equal(reduced.buffer,voices[i].buffer);
+    assert.equal(reduced.playbackRate.value,1);
+    assert.ok(reduced.gain.value>0 && reduced.gain.value<voices[i].gain.value);
+  }
+  audio.setPlan(earthPlan());
+  assert.ok(voices.every(v=>v.stopped));
+  audio.emit({type:'unseal'});
+  assert.equal(voices.length,6);
+  audio.emit({type:'touchdown',reduced:true});
+  assert.ok(voices.at(-1).buffer.duration>1.65);
 });
 
 test('gunfire recovers as soon as the radio transmission ends',t => {

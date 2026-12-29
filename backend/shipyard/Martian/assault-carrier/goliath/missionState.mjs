@@ -18,6 +18,8 @@ export function missionObstacles(plan) {
   const hx = (maxX-minX)/2+1, hy = (maxY-minY)/2+1;
   return [
     ...plan.panels.filter(p => !p.open),
+    // These overhead solids block an upward boost while leaving floor routes free.
+    ...(plan.tracePanels ?? []).filter(p => p.kind==='deckhead'),
     {x:minX-1,y,hx:1,hy,angle:0},
     {x:maxX+1,y,hx:1,hy,angle:0},
     {x,y:minY-1,hx,hy:1,angle:0},

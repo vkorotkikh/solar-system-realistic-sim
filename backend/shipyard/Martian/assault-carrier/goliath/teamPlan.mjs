@@ -31,6 +31,7 @@ function distance(a,b) {
 function missionPlan(field) {
   const {plan,walkable,route,blocked} = field;
   const homes = plan.starts.map(home);
+  const breachPoint = plan.corridor && new Vector3(plan.gate.x,plan.corridor.maxY-.12,1.7);
   // The operator can walk the landing ramp. The defenders hold the plaza.
   const limitY = plan.defenseLimitY ?? Infinity;
   const stations = posts(homes,plan.panels,walkable).filter(p => p.y<=limitY);
@@ -125,6 +126,18 @@ function missionPlan(field) {
       t.sheltered = t.visible = t.wing = false;
       down.add(t.id);
       casualty = t;
+    }
+    // The blast gives away the breach location, never the positions inside
+    // the sealed pod. The local watch holds its posts until it has a sighting.
+    if (breachPoint && plan.gate.ruptured && !gateOpen) {
+      for (const t of live) {
+        const base = homes[t.id];
+        t.goal = base;
+        t.partner = null;
+        t.contact = base.y>=plan.corridor.minY ? breachPoint : null;
+        t.role = t.contact ? 'cover' : 'reserve';
+      }
+      return;
     }
     const observer = live.find(t => t.visible);
     if (observer) {

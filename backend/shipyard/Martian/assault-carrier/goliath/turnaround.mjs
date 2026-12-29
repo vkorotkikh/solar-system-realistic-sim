@@ -73,7 +73,7 @@ try {
     let seed = 32;
     Math.random = () => ((seed = (1664525*seed + 1013904223) >>> 0)/4294967296);
   });
-  for (const [scenario,name,count] of [['earth','goliath-range','8'],['ship','goliath-visor','5']]) {
+  for (const [scenario,name,count] of [['earth','goliath-range','8'],['ship','goliath-visor','7']]) {
     await page.goto('about:blank');
     await page.goto(new URL('../goliath-range.html#'+scenario,import.meta.url).href);
     assert.equal(await page.locator('#scenario').inputValue(),scenario);

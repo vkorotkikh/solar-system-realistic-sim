@@ -53,7 +53,7 @@ test('the Chariot reports altitude until touchdown and unlocks the gate hint aft
 
 test('the ship shows no manual hull interaction and guides the squad to the next lift', t => {
   const {gate,update,get} = fixture(t,'ship');
-  for (const phase of ['', 'Approaching hull', 'Collar locked', 'Arming charges', 'Hull breach']) {
+  for (const phase of ['', 'Approaching hull', 'Collar locked', 'Arming charges', 'Hull breach', 'Seal check', 'Opening inner doors']) {
     update({phase});
     assert.equal(get('objective').textContent,phase || 'Breaching');
     assert.ok(get('hint').hidden);

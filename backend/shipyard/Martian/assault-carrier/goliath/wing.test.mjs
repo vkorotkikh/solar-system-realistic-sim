@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Group, Object3D, PerspectiveCamera, Vector3 } from 'three';
+import { Box3, Group, Object3D, PerspectiveCamera, Vector3 } from 'three';
+import { breach as createBreach } from './breach.mjs';
 import { createDrill } from './drill.mjs';
 import { skiffFloor } from './earthPlan.mjs';
 import { missionObstacles, missionState } from './missionState.mjs';
@@ -101,6 +102,56 @@ test('Goliath 2 rides the cabin floor before advancing down the ramp with plante
   }
   assert.ok(wing.position.y<plan.spawn.y && wing.root.position.z<1e-9);
   wing.dispose();
+});
+
+test('Goliath 2 braces at collar contact, recoils at rupture and shoulders up before the doors clear', t => {
+  const {player,wing,plan,suit,breach} = setup('ship',1,{physical:true});
+  t.after(wing.dispose);
+  const hatch = createBreach(new Group(),plan);
+  const spawn = wing.position.clone();
+  const part = name => wing.root.getObjectByName(name);
+  const position = joint => joint.getWorldPosition(new Vector3());
+  const helmet = part('Helmet'), barrel = part('Rifle muzzle');
+  const boots = ['Left ankle','Right ankle'].map(part);
+  const planted = boots.map(position), sole = new Box3();
+  const frames = [];
+  for (let i=0;i<120 && !hatch.update(dt);i++) {
+    assert.ok(hatch.boarding);
+    assert.deepEqual(wing.update(dt,player,false,-Math.PI/2,hatch.boarding),[]);
+    assert.deepEqual(wing.position,spawn);
+    assert.equal(suit.state.kick,0);
+    for (const [i,boot] of boots.entries()) {
+      assert.ok(position(boot).distanceTo(planted[i])<1e-6,boot.name+' slid');
+      assert.ok(Math.abs(sole.setFromObject(boot,true).min.z)<1e-6,boot.name+' lost contact');
+    }
+    const head = position(helmet), muzzle = position(barrel);
+    const tilt = forward.clone().transformDirection(helmet.matrixWorld).z;
+    frames.push({...hatch.boarding,head,muzzle,tilt});
+  }
+  const at = (cue,time) => frames.find(frame => frame[cue]>=time);
+  const start = frames[0], brace = at('arrival',-.07), impact = at('arrival',.08);
+  const armed = at('arrival',.65), duck = at('blast',-.08), recoil = at('blast',.06);
+  const ready = frames.at(-1);
+  assert.ok(brace.head.z<start.head.z-.06 && impact.head.z<brace.head.z-.07);
+  assert.ok(impact.tilt<brace.tilt-.04 && armed.head.z>impact.head.z+.08);
+  assert.ok(duck.head.z<armed.head.z-.1 && duck.tilt<armed.tilt-.04);
+  assert.ok(recoil.head.y>duck.head.y+.02 && recoil.muzzle.z>duck.muzzle.z);
+  assert.ok(ready.clear>=-dt-1e-8);
+  assert.ok(ready.head.z>duck.head.z+.15 && ready.muzzle.z>duck.muzzle.z+.3);
+  assert.equal(suit.state.crouch,0);
+  breach();
+  wing.update(dt,player,true,-Math.PI/2,duck);
+  assert.equal(suit.state.crouch,0);
+});
+
+test('the skiff and upper decks ignore boarding cues', () => {
+  for (const [kind,deck] of [['earth',1],['ship',2],['ship',3]]) {
+    const {player,wing,suit,plan} = setup(kind,deck);
+    if (plan.gate) plan.gate.opening = true;
+    wing.update(dt,player,false,-Math.PI/2,{arrival:.1,blast:-1,clear:-3});
+    assert.equal(suit.state.crouch,0);
+    wing.dispose();
+  }
 });
 
 for (const [kind,deck] of [['earth',1],['ship',1],['ship',2],['ship',3]]) {

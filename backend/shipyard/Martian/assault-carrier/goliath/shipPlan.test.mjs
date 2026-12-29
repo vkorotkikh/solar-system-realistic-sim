@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createCover } from './houseTrace.mjs';
+import { createRoutes } from './route.mjs';
 import { shipPlan } from './shipPlan.mjs';
 
 test('a new boarding run restores the sealed pod and original positions', () => {
@@ -31,7 +32,41 @@ test('fixed ship panels meet flush or leave at least two metres between them', (
   }
 });
 
-test('one sentry is visible from each open arrival and crouching hides the operator', () => {
+test('the breach leads into a covered passage with a crossway at the freight doors', () => {
+  const plan = shipPlan();
+  const {corridor,gate,spawn} = plan;
+  const {halfWidth,minY,maxY,ceiling} = corridor;
+  assert.equal(maxY,gate.y-gate.hy);
+  gate.open = true;
+  const {walkable} = createRoutes(plan);
+  const {blocked} = createCover(plan);
+  assert.ok(walkable(spawn,{x:0,y:3.6}));
+  for (const y of [maxY-.5,4,0,-4,minY+.5]) {
+    const center = {x:0,y,z:2.048};
+    assert.ok(walkable(center));
+    for (const side of [-1,1]) {
+      const outside = {...center,x:side*(halfWidth+.2)};
+      assert.equal(walkable(outside),false);
+      assert.ok(blocked(center,outside));
+    }
+    assert.equal(blocked(center,{...center,z:ceiling-.01}),false);
+    assert.ok(blocked(center,{...center,z:ceiling+.01}));
+  }
+  const crossway = {x:0,y:minY-2,z:2.048};
+  assert.ok(walkable({...crossway,x:-6},{...crossway,x:6}));
+  assert.equal(blocked(crossway,{...crossway,z:ceiling+1}),false);
+});
+
+test('four defenders cover the breach while three hold the freight aisles and lift', () => {
+  const {starts,corridor} = shipPlan();
+  const responders = starts.filter(t => t.y>=corridor.minY);
+  assert.equal(starts.length,7);
+  assert.equal(responders.length,4);
+  assert.ok(responders.every(t => t.y<corridor.maxY && Math.abs(t.x)<corridor.halfWidth));
+  assert.ok(starts.some(t => t.y<-29));
+});
+
+test('the breach exposes three sentries and each lift one, with cover for a crouched operator', () => {
   for (const deck of [1,2,3]) {
     const plan = shipPlan(deck);
     const {blocked} = createCover(plan);
@@ -40,7 +75,7 @@ test('one sentry is visible from each open arrival and crouching hides the opera
       assert.equal(visible(2.048).length,0);
       plan.gate.open = true;
     }
-    assert.equal(visible(2.048).length,1);
+    assert.equal(visible(2.048).length,deck===1 ? 3 : 1);
     assert.equal(visible(1.368).length,0);
   }
 });

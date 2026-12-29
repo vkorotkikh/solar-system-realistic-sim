@@ -160,3 +160,16 @@ test('invalid motion never poisons the particle buffer or the next reset', () =>
   assert.ok(!particles.visible);
   fx.dispose();
 });
+
+test('the low boarding corridor ceiling showers sparks without a floating mark',()=>{
+  const plan = shipPlan(1), scene = new Scene(), field = createField(plan);
+  const fx = createEffects(scene,true,field);
+  const eye = new Vector3(0,5,2), end = new Vector3(0,5,5);
+  assert.ok(field.traceCover(eye,new Vector3(0,0,1),end));
+  assert.ok(Math.abs(end.z-plan.corridor.ceiling)<.001);
+  fx.emit({type:'impact',position:end,damage:0});
+  fx.update(.05);
+  assert.ok(scene.getObjectByName('Range pyrotechnics').visible);
+  assert.equal(scene.getObjectByName('Bullet craters').count,0);
+  fx.dispose();
+});

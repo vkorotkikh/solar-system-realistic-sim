@@ -38,7 +38,7 @@ test('both suits fit behind the collar and the entire inner hatch stays clear',(
   const landing={x:0,y:5};
   assert.equal(walkable(plan.spawn,landing),false);
   gate.opening=true;
-  assert.ok(model.update(4));
+  assert.ok(model.update(4.2));
   assert.ok(clamps.position.y<resting && !initial.equals(signal.emissive));
   checkAperture();
   gate.opening=false;

@@ -3,6 +3,7 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { corridorWalls } from './corridor.mjs';
 
 const sides = [-1,1], pi = Math.PI;
 const rubber = 0x101820, steel = 0x778995, plate = 0x344656, ceramic = 0xd3dad6;
@@ -572,8 +573,10 @@ function straps(mount,{x,y,hx,hy,height:h},index) {
 }
 
 function freight(mount) {
-  const wall = mount(0,-13.8,0,pi);
-  panel(wall,'FREIGHT',0,3.46,4.4);
+  // Keep the full legend in sight from the pod, under the low deckhead
+  // and just clear of the first armoured screen.
+  const wall = mount(.21,-13.8,0,pi);
+  panel(wall,'FREIGHT',0,3.06,3.1);
   panel(wall,0,0,1.64,2.34);
   panel(mount(0,-14.2),'RECEIVING',0,2.75,3.66);
   panel(mount(9.5,-28.8,0,pi),'STOWAGE',0,3.11,4.6);
@@ -634,11 +637,12 @@ export function compartments(parent,plan) {
   const {deck,panels} = plan;
   const {mount,finish} = equipment(parent,plan);
   for (const s of sides) {
-    for (const y of [0,-10,-33]) {
+    for (const y of plan.corridor ? [-11.5,-33] : [0,-10,-33]) {
       manifold(mount(s*16.94,y,0,-s*pi/2),[0xe48a3e,teal,0x4774c6][deck-1]);
     }
-    panel(mount(s*10.8,13.94),decks[deck-1][0],0,2.57,3.72);
+    if (!plan.corridor) panel(mount(s*10.8,13.94),decks[deck-1][0],0,2.57,3.72);
   }
+  if (plan.corridor) corridorWalls(mount,plan);
   if (deck===1) {
     freight(mount);
     panels.filter(p=>p.kind==='crate').forEach((p,i)=>straps(mount,p,i));

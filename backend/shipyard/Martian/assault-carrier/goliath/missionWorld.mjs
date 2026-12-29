@@ -38,10 +38,12 @@ export function missionWorld(scene,plan) {
     get shake() { return landing?.shake ?? hatch.shake; },
     get contact() { return landing?.contact ?? hatch.contact; },
     get bang() { return hatch.bang; },
-    update(eye,dt) {
+    get boarding() { return hatch.boarding; },
+    get unseal() { return hatch.unseal; },
+    update(eye,dt,reduced=false) {
       landing?.update(dt);
-      const clear = hatch.update(dt);
-      lighting.update(eye,dt,hatch.flash);
+      const clear = hatch.update(dt,reduced);
+      lighting.update(eye,dt,hatch.flash,hatch.boarding);
       return clear;
     },
     dispose() {

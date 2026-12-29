@@ -12,6 +12,44 @@ function sweep(hz,end,level,duration,delay=0) {
   return {hz,end,level,duration,delay,attack:.0008};
 }
 
+// A short contact impulse excites two inharmonic modes of the metal.
+function clang(at,hz,level) {
+  return [
+    noise(6300,level,.056,at), sweep(hz,.98*hz,.4*level,.23,at),
+    sweep(2.61*hz,2.59*hz,.18*level,.14,at),
+  ];
+}
+
+// Each group starts on its own boarding event. Only the mechanical details
+// within a stroke are baked in, so a pause cannot start the next stage.
+const boarding = {
+  touchdown:[
+    // The collar bottoms out, the two catches bite, then the gasket seats.
+    sweep(156,39,1,.53), noise(480,2.6,.59,.004), sweep(313,181,.24,.56,.016),
+    noise(1640,.92,.24,.091,.035), ...clang(.215,316,.94), ...clang(.26,458,.72),
+    sweep(202,67,.68,.25,.23), noise(5900,.62,.45,.27,.074),
+    noise(1250,1.1,.18,.56), sweep(184,73,.48,.21,.56),
+  ],
+  breach:[
+    // A sharp crack, tearing plate and a much slower pressure decay.
+    noise(9600,1.55,.11), sweep(219,38,1.2,.53), noise(420,4,.87,.009,.019),
+    noise(6400,.93,.15,.045), noise(1820,1.19,.68,.067,.031),
+    sweep(364,172,.26,.49,.081), noise(3400,.52,.84,.15,.095),
+    // Larger shards strike first. Smaller pieces skip across the apron.
+    ...clang(.26,367,.69), ...clang(.34,925,.47), ...clang(.49,611,.51),
+    ...clang(.57,915,.28), ...clang(.705,904,.17), ...clang(.86,1342,.3),
+    ...clang(1.061,793,.23), ...clang(1.22,783,.14), ...clang(1.33,778,.085),
+  ],
+  unseal:[
+    // Vent, roll the doors back on their tracks, then hit the open stops.
+    ...clang(0,283,.74), noise(5100,.81,.46,.015,.052),
+    sweep(174,239,.16,.98,.064), noise(890,1.55,.89,.038,.11),
+    noise(1320,1.13,.69,.38,.14), noise(760,1.21,.38,.69,.095),
+    sweep(244,133,.13,.33,.71), ...clang(.99,208,1),
+    sweep(147,52,.85,.31,.99), ...clang(1.034,354,.52),
+  ],
+};
+
 function breach(stop) {
   return [
     noise(8300,1.25,.094), sweep(195,41,1.1,.35),
@@ -83,7 +121,6 @@ const sounds = {
     noise(930,.8,.18,.42), noise(5700,.34,.14,.54),
   ],
   breach:breach(.42),
-  plug:breach(.32),
   lift:[
     noise(3100,.92,.087), sweep(143,56,.79,.16),
     sweep(740,740,.21,.37,.062), sweep(1109,1109,.16,.33,.217),
@@ -103,7 +140,9 @@ const spaces = {
 
 // Bake the layers and reflections once per sound and room. Sustained wrist
 // fire then needs just a single short buffer per shot.
-function render(context,layers,{cutoff:reflectionHz,taps}) {
+function render(context,layers,{cutoff:reflectionHz,taps},fixed=false) {
+  let seed = 713;
+  const random = fixed ? () => (seed=seed*16807%2147483647)/2147483647 : Math.random;
   const rate = 32000;
   const length = Math.ceil(rate*Math.max(...layers.map(l => l.delay+l.duration)));
   const dry = new Float32Array(length);
@@ -117,7 +156,7 @@ function render(context,layers,{cutoff:reflectionHz,taps}) {
         phase += 2*Math.PI*(end+(hz-end)*tail**9)/rate;
         sample = Math.sin(phase);
       } else {
-        sample += cutoff*(2*Math.random()-1-sample);
+        sample += cutoff*(2*random()-1-sample);
       }
       dry[start+i] += level*sample*Math.min(1,i/(attack*rate))*tail**3;
     }
@@ -161,14 +200,15 @@ function flyby(eye,start,end) {
 
 export function rangeAudio(camera,initialPlan) {
   const buffers = new Map();
+  const arrival = new Set();
   const radio = radioVoice();
-  let context, output, plan, blocked, disposed = false, radioUntil, touchdown;
+  let context, output, plan, blocked, disposed = false, radioUntil;
 
   function setPlan(next) {
     radio.reset();
     radioUntil = 0;
-    touchdown?.stop?.();
-    touchdown = undefined;
+    for (const source of arrival) source.stop?.();
+    arrival.clear();
     plan = next;
     blocked = plan?.panels && createCover(plan).blocked;
   }
@@ -199,7 +239,8 @@ export function rangeAudio(camera,initialPlan) {
   }
 
   function play(key,position,level,shot=false) {
-    if (!Object.hasOwn(sounds,key)) return;
+    const boardingCue = plan?.kind==='ship' && Object.hasOwn(boarding,key);
+    if (!boardingCue && !Object.hasOwn(sounds,key)) return;
     const eye = camera?.position;
     const offset = position && camera?.worldToLocal(new Vector3().copy(position));
     const distance = offset?.length() ?? 0;
@@ -207,10 +248,15 @@ export function rangeAudio(camera,initialPlan) {
     const space = plan?.kind==='ship' ? 'ship' :
       plan?.kind==='earth' ? (eye?.y<0 ? 'lobby' : 'plaza') : 'range';
     const id = space+'/'+key;
-    if (!buffers.has(id)) buffers.set(id,render(context,sounds[key],spaces[space]));
+    if (!buffers.has(id)) {
+      const layers = boardingCue ? boarding[key] : sounds[key];
+      buffers.set(id,render(context,layers,spaces[space],boardingCue));
+    }
     const source = context.createBufferSource();
     source.buffer = buffers.get(id);
-    if (!['lift','breach','plug','touchdown'].includes(key)) source.playbackRate.value = .945+Math.random()*.11;
+    if (!boardingCue && !['lift','breach','touchdown'].includes(key)) {
+      source.playbackRate.value = .945+Math.random()*.11;
+    }
     const muffled = !shot && distance>0 && finite(eye) && blocked?.(eye,position);
     const gain = context.createGain();
     // Give consonants room through sustained rifle fire.
@@ -232,7 +278,10 @@ export function rangeAudio(camera,initialPlan) {
     }
     node.connect(output);
     source.start(context.currentTime+(shot ? 0 : distance/343));
-    if (key==='touchdown') touchdown = source;
+    if (boardingCue || key==='touchdown') {
+      arrival.add(source);
+      source.onended = () => arrival.delete(source);
+    }
   }
 
   function impact(position) {
@@ -272,8 +321,17 @@ export function rangeAudio(camera,initialPlan) {
     }
     if (type==='shot' && wing) return play(weapon,position,.18);
     if (type==='shot') return play(weapon,position,weapon==='wrist' ? .16 : .24,true);
-    if (type==='touchdown') return play(type,undefined,.26);
-    if (type==='breach') return play(plan?.kind==='ship' ? 'plug' : 'breach',position,.31);
+    const ship = plan?.kind==='ship';
+    const scale = ship && event.reduced ? .5 : 1;
+    if (type==='touchdown') return play(type,undefined,.26*scale);
+    if (type==='unseal') return play(type,position,.22*scale);
+    if (type==='breach') {
+      // The hull collider is still closed. Put the charge on its exposed
+      // face so it doesn't muffle its own report inside the pod.
+      const face = ship && plan.gate && position
+        ? new Vector3(position.x,plan.gate.y+plan.gate.hy,position.z) : position;
+      return play(type,face,.31*scale);
+    }
     if (type==='impact') return damage ? play('armor',position,.19) : impact(position);
     if (type==='blast') return play('blast',position,.32);
     play(type==='reload' ? stage : type,position,.15);

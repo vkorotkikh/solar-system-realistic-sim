@@ -1,6 +1,7 @@
 // UNN pressure hull. All paint, stains and contact shadows are baked in deck
 // coordinates so they stay under the corresponding walls and light fixtures.
 import * as T from 'three';
+import { corridorMarkings, corridorOverhead } from './corridor.mjs';
 
 const finish = [
   {paint:'#ce8d39',floor:'#505860',lining:'#45505b',rib:0x687683,lamp:0xffefd7,guide:0xffa248},
@@ -33,7 +34,7 @@ function pool(c,x,y,w,h,color) {
   c.restore();
 }
 
-function markings(c,deck,paint) {
+function markings(c,{deck,corridor},paint) {
   c.lineWidth = .08;
   c.strokeStyle = paint;
   c.fillStyle = white;
@@ -57,18 +58,6 @@ function markings(c,deck,paint) {
         c.fillStyle = paint;
         c.fillRect(x+s*1.9,-32,s*.12,5);
       }
-      // A dashed safety band across the apron.
-      c.fillStyle = '#161e26';
-      c.fillRect(s*1.8,4,s*6.6,.33);
-      c.fillStyle = paint;
-      for (let x=1.8;x<8.3;x+=.46) {
-        c.beginPath();
-        c.moveTo(x*s,4);
-        c.lineTo((x+.21)*s,4);
-        c.lineTo((x+.42)*s,4.33);
-        c.lineTo((x+.21)*s,4.33);
-        c.fill();
-      }
     } else if (deck===2) {
       const color = s>0 ? '#b6926b' : paint;
       c.fillStyle = color;
@@ -90,6 +79,7 @@ function markings(c,deck,paint) {
       c.fillRect(s*2.76,-9,s*.035,16);
     }
   }
+  if (corridor) corridorMarkings(c,corridor,paint);
   if (deck===3) {
     c.save();
     c.translate(0,-16);
@@ -207,7 +197,7 @@ function deckMap(plan,style,lights,relief) {
       c.fillStyle = random()<.5 ? '#ffffff06' : '#0117280d';
       c.fillRect(x,y,2,2);
     }
-    markings(c,plan.deck,style.paint);
+    markings(c,plan,style.paint);
     if (plan.deck===1) {
       // Paired tyre marks through the freight doors run over the paint.
       // Each lane has a slightly different steering drift under load.
@@ -580,6 +570,11 @@ export function vessel(parent,plan) {
   blocks.push({x:0,y:10.35,hx:3.65,hy:3.65});
   if (plan.exit) blocks.push({x:0,y:-40.9,hx:3.65,hy:3.1});
   perimeter(parent,blocks,style,frame,lamps);
+  if (plan.corridor) {
+    const {halfWidth,minY,maxY} = plan.corridor;
+    blocks.push({x:0,y:(minY+maxY)/2,hx:halfWidth,hy:(maxY-minY)/2});
+    corridorOverhead(plan.corridor,bounds.ceiling,frame,lamps,halos,lights);
+  }
   if (deck===3) {
     blocks.push({x:0,y:-16,hx:5.55,hy:5.55});
     oculus(frame,lamps);

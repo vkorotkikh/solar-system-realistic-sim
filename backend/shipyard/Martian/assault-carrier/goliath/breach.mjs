@@ -141,7 +141,7 @@ function discharge(parent,{hx,hy},ship) {
   const flash = new T.Sprite(new T.SpriteMaterial({
     map:plume(true),color:0xffbf65,blending:T.AdditiveBlending,depthWrite:false,
   }));
-  flash.position.set(0,hy+.1,1.94);
+  flash.position.set(0,hy+(ship ? -.07 : .1),1.94);
   parent.add(flash);
   const random = randomStream(), vapor = plume(false);
   const smoke = Array.from({length:10},(_,i)=>{
@@ -151,7 +151,7 @@ function discharge(parent,{hx,hy},ship) {
     parent.add(cloud);
     const side = i%2 ? 1 : -1;
     return {cloud,spin:random()*4,vx:side*(.53+random()),x:ship ? -side*hx*.73 : 0,
-      z:.48+(ship ? 3.47 : 2.46)*random(),vy:random()-.28};
+      z:.48+(ship ? 2.72 : 2.46)*random(),vy:random()-.28};
   });
 
   const sparks = new T.InstancedMesh(new T.PlaneGeometry(),
@@ -165,22 +165,22 @@ function discharge(parent,{hx,hy},ship) {
     const side = i%2 ? 1 : -1;
     return {vx:ship ? -side*(1+random()*7) : (random()-.5)*16,
       vy:random()*2,vz:(random()-.5)*8,x:ship ? side*(hx-.13) : 0,
-      z:ship ? .12+random()*4.42 : .85+(i%3)*1.07,life:.18+random()*.54};
+      z:ship ? .12+random()*3.08 : .85+(i%3)*1.07,life:.18+random()*.54};
   });
   parent.add(sparks);
   const streak = new T.Object3D();
-  function update(t) {
-    flash.visible = t<.18;
+  function update(t,reduced=false) {
+    flash.visible = !reduced && t<.18;
     flash.material.opacity = 1.5*Math.max(0,1-t/.18);
     flash.scale.setScalar((ship ? 6.6 : 4.8)+8*t);
-    sparks.visible = t<.72;
+    sparks.visible = !reduced && t<.72;
     if (sparks.visible) {
       const gravity = ship ? 3.73 : 9.81;
       const distance = (1-Math.exp(-1.8*t))/1.8;
       spray.forEach(({vx,vy,vz,x,z,life},i)=>{
         const height = z+vz*distance-gravity*t*t/2;
         const fade = height>0 ? Math.max(0,1-t/life) : 0;
-        streak.position.set(x+vx*distance,hy+.02+vy*distance,height);
+        streak.position.set(x+vx*distance,ship ? hy-.08-vy*distance : hy+.02+vy*distance,height);
         streak.rotation.set(Math.PI/2,0,Math.atan2(vz-gravity*t,vx));
         streak.scale.set(fade*(.046+.032*Math.hypot(vx,vz)),.015*fade,1);
         streak.updateMatrix();
@@ -189,7 +189,7 @@ function discharge(parent,{hx,hy},ship) {
       sparks.instanceMatrix.needsUpdate = true;
     }
     for (const {cloud,x,z,vx,vy,spin} of smoke) {
-      cloud.position.set(x+vx*t,hy+.05+vy*t,z+.47*t);
+      cloud.position.set(x+vx*t,ship ? hy-.13-Math.abs(vy)*t : hy+.05+vy*t,z+.47*t);
       cloud.scale.setScalar(ship ? 1.13+3.2*t : .6+2.3*t);
       cloud.material.rotation = spin+(spin-2)*t;
       cloud.material.opacity = (ship ? .76 : .57)*(1-t/1.4)**2;
@@ -212,7 +212,7 @@ export function breach(parent,plan) {
   parent.add(frame);
   const dischargeAt = discharge(fx,gate,ship);
   if (ship) return hullBlast(parent,gate,{
-    frame,fx,dischargeAt,kit:hardware(finish),paint,random:randomStream(),
+    frame,fx,dischargeAt,kit:hardware(finish),vapor:plume(false),hardware:signal=>hardware(finish,signal),paint,random:randomStream(),
   });
 
   const signal = new T.MeshBasicMaterial({color:0xffae42,toneMapped:false});

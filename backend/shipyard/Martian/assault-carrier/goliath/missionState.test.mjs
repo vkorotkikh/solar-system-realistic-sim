@@ -3,6 +3,7 @@ import test from 'node:test';
 import { Group, Vector3 } from 'three';
 import { missionState, missionObstacles } from './missionState.mjs';
 import { breach } from './breach.mjs';
+import { createSquad } from './squad.mjs';
 
 for (const kind of ['earth','ship']) {
   test(kind+' breach blocks passage and shots until the entrance clears, then requires crossing', () => {
@@ -27,7 +28,7 @@ for (const kind of ['earth','ship']) {
     assert.ok(obstacles.includes(gate));
     visit(inside);
     assert.equal(plan.entered,false);
-    for (let step=0;step<(kind==='ship' ? 22 : 5);step++) {
+    for (let step=0;step<(kind==='ship' ? 41 : 5);step++) {
       if (model.update(.1)) open(obstacles);
     }
     assert.equal(obstacles.includes(gate),false);
@@ -45,3 +46,32 @@ for (const kind of ['earth','ship']) {
     }
   });
 }
+
+test('the watch hears the blast but cannot track or shoot either Marine through the lock',()=>{
+  const {plan,field,open} = missionState('ship');
+  const obstacles = missionObstacles(plan);
+  const hatch = breach(new Group(),plan);
+  const squad = createSquad(field), events = [];
+  const eye = new Vector3(plan.spawn.x,plan.spawn.y,2.048);
+  const wing = new Vector3(plan.wing.x,plan.wing.y,2.048);
+  const guards = squad.targets.filter(t => t.position.y>=plan.corridor.minY);
+  let active = false;
+  for (let i=0;i<5*120 && !plan.gate.open;i++) {
+    const clear = hatch.update(1/120);
+    if (clear) {
+      open(obstacles);
+      break;
+    }
+    active ||= hatch.bang;
+    if (!active) continue;
+    squad.step(1/120,eye,events,wing);
+    assert.ok(squad.targets.every(t => !t.visible));
+    assert.ok(guards.every(t => t.role==='cover' && t.contact.y<plan.gate.y));
+    assert.ok(field.blocked(eye,guards[0].position));
+  }
+  assert.ok(active && plan.gate.open);
+  assert.equal(events.length,0);
+  for (let i=0;i<240;i++) squad.step(1/120,eye,events,wing);
+  const shooters = new Set(events.filter(e => e.type==='hostile').map(e=>e.targetId));
+  assert.ok(guards.filter(t => shooters.has(t.id)).length>=2);
+});
