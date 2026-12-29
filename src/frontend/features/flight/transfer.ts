@@ -17,6 +17,18 @@ function cruise(input: GuidanceInput, distance: number, closing: number) {
   return Math.min(nominal, Math.max(.01, (peak * peak - closing * closing / 2) / distance));
 }
 
+// Aim for a coasting periapsis on the prograde side. In deep space the
+// Sun curves the two paths differently. Reserve half the estimated solar
+// tidal acceleration (2 μ r / R³) times the squared coast time.
+function flybyRadius(input: GuidanceInput, range: number, coastTime: number) {
+  const { orbit, target } = input;
+  const sun = input.bodies.find(body => body.name === 'Sun');
+  const distance = sun && target.centre.distanceTo(sun.centre);
+  const tide = sun && distance ? sun.mu * range * coastTime ** 2 / distance ** 3 : 0;
+  // Leave a little room for final steering into a low parking orbit.
+  return Math.min(range / 3, orbit.radius + (orbit.low ? 100_000 : 0) + tide);
+}
+
 // Divert before a straight-line intercept with another moving body. The
 // projected miss distance changes at (time to closest pass) × (acceleration
 // along the miss vector). Re-evaluate this constraint as the ship turns.
@@ -100,10 +112,39 @@ export function transfer(input: GuidanceInput, committed = false): Command & { b
     const radial = braking ? -speedSqToLose / (2 * distance) : Math.min(nominal, (limit - closing) / coast);
 
     // The bearing rotates at |lateral| / range. Compensate this change in
-    // closing speed while damping transverse velocity faster than it grows.
+    // closing speed while steering toward the desired angular momentum.
     const lateral = relative.clone().addScaledVector(bearing, -closing);
-    const gain = 4 * Math.max(relative.length(), Math.sqrt(nominal * range)) / range;
-    acceleration = bearing.multiplyScalar(radial + lateral.lengthSq() / range).addScaledVector(lateral, -gain);
+    const along = radial + lateral.lengthSq() / range;
+    const coastTime = range / Math.max(relative.length(), Math.sqrt(nominal * range));
+    const gain = (braking ? 4 : 6) / coastTime;
+    const periapsis = flybyRadius(input, range, coastTime);
+    const ratio = periapsis / range;
+    const prograde = new Vector3().crossVectors(bearing, input.orbit.normal);
+    if (prograde.lengthSq() < 1e-12) {
+      // Over a pole, preserve any sideways motion or choose a fixed side.
+      if (lateral.lengthSq() > 1e-12) prograde.copy(lateral);
+      else prograde.crossVectors(bearing, Math.abs(bearing.z) < .9 ? new Vector3(0, 0, 1) : new Vector3(1, 0, 0));
+    }
+    prograde.normalize();
+    // h = r v_transverse = r_peri v_peri. Differentiate with respect to
+    // time to track the changing flyby speed through acceleration and braking.
+    const speedAtPeriapsis = Math.sqrt(relative.lengthSq() + 2 * target.mu * (1 / periapsis - 1 / range));
+    const tracking = ratio * closing * (along - target.mu / range ** 2)
+      / (Math.max(1, speedAtPeriapsis) * (1 - ratio ** 2));
+    // Build up transverse speed without swinging a head-on braking order
+    // out of the helm's 0.06 rad thrust cone.
+    const sideways = lateral.dot(prograde);
+    const desired = ratio * speedAtPeriapsis;
+    const limitSide = gain * Math.max(0, sideways) + .06 * Math.abs(along);
+    const across = new Vector3().crossVectors(bearing, prograde);
+    acceleration = bearing.multiplyScalar(along).addScaledVector(lateral, -gain)
+      .addScaledVector(prograde, Math.min(gain * desired + tracking, limitSide));
+    if (sideways < 0) {
+      // Turning a retrograde approach straight through zero angular momentum
+      // puts the unpowered track through the planet. Bend around it instead.
+      const detour = 2 * gain * Math.min(desired, -sideways);
+      acceleration.addScaledVector(across, lateral.dot(across) < 0 ? -detour : detour);
+    }
   }
 
   const diversion = clearPath(input, acceleration, emergency);

@@ -31,6 +31,7 @@ export interface CourseForecast {
   reference: CourseReference; // hazard body if any, otherwise navigation reference
   path: CoursePoint[];
   hazard?: CourseHazard;
+  unavailable?: string; // why an avoidance maneuver could not be offered
   alternative?: {
     burn?: { yaw: number; pitch: number; delay: number; duration: number; gravityG: number };
     action: string; // concise instructions feasible with the existing controls

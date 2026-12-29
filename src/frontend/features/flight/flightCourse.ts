@@ -1,23 +1,17 @@
-import type { Vector3 } from 'three';
 import { coastImpact } from './coastRisk';
 import { suggestCourse } from './courseManeuver';
 import { courseFrames, propagateCourse, type CourseBurn } from './coursePropagation';
-import { courseMargin, sweepCourse } from './courseSweep';
+import { sweepCourse } from './courseSweep';
 import { courseTraffic } from './courseTraffic';
 import type { CourseForecast, CoursePoint, CourseReference } from './courseTypes';
-import type { NavBody } from './guidance';
 import type { Field, MarsFlight } from './marsFlight';
 
-// An inbound trial can merely delay impact. Near a planet, even an outbound
-// bound orbit returns to periapsis. Escaping burns need no return-pass check.
-function unresolvedPass(position: Vector3, velocity: Vector3, closing: boolean, body?: NavBody) {
-  if (!body?.mu) return closing;
-  const r = position.clone().sub(body.centre);
-  const v = velocity.clone().sub(body.velocity);
-  if (!closing && (r.length() > 6 * body.radius || v.lengthSq() >= 2 * body.mu / r.length())) return false;
-  const h = r.clone().cross(v);
-  const eccentricity = v.cross(h).divideScalar(body.mu).sub(r.normalize()).length();
-  return h.lengthSq() / (body.mu * (1 + eccentricity)) <= body.radius + courseMargin(body.radius);
+function unavailableReason(f: MarsFlight, seconds = Infinity) {
+  if (f.driveLocked) return 'Drive locked';
+  if (!f.propellant) return 'No propellant';
+  if (!f.thermal.nozzle.ceiling(0) || !f.thermal.reactor.ceiling(0)) return 'Drive too hot';
+  if (seconds <= 5) return 'Too late for ignition';
+  return 'No clear alternative found';
 }
 
 /** Forecast current steering and throttle without issuing any future guidance commands. */
@@ -30,6 +24,7 @@ export function predictCourse(f: MarsFlight, field: Field): CourseForecast | nul
       traffic[i].length ? [...sources, ...traffic[i]] : sources);
     const navigation = bodies[0].find(b => f.pilot ? b.name === f.pilot.target.name : !b.centre.lengthSq());
     if (!navigation) return null;
+    const coast = coastImpact(f, frames[0].sources);
 
     // A final contact can cut a step short. Match every body to the same instant.
     function centreAt(i: number, time: number, body: number) {
@@ -40,24 +35,27 @@ export function predictCourse(f: MarsFlight, field: Field): CourseForecast | nul
     }
 
     function evaluate(burn: CourseBurn | 'hold' | null, target?: string) {
-      const { path, impact, velocity } = propagateCourse(f, frames, burn);
+      const { path, impact, velocity, feasible } = propagateCourse(f, frames, burn);
+      if (target && !feasible) return { path, hazard: undefined, clearance: 0, unresolved: true };
       const last = path.length - 1;
       const end = path[last].time;
       const samples = impact ? bodies.slice(0, last + 1) : bodies;
       if (impact) {
         samples[last] = bodies[last].map((b, j) => ({ ...b, centre: centreAt(last, end, j) }));
       }
-      const result = sweepCourse(path, samples, target);
+      const trial = target && burn && burn !== 'hold' ? burn : undefined;
+      const result = sweepCourse(path, samples, target, trial);
       // The integrator's contact can round to just above the surface on the shortened leg.
       if (impact && result.hazard?.kind !== 'impact') {
         const body = bodies[0].find(b => b.name === impact)!;
         result.hazard = { body, kind: 'impact', time: end, clearance: 0 };
       }
       const sources = frames[last].sources;
-      const unresolved = !!target && (unresolvedPass(path[last].position, velocity, result.stillClosing,
-        sources.find(s => s.name === target)) || sources.some(s => s.name !== target &&
-        path[last].position.distanceToSquared(s.centre) < (6 * s.radius) ** 2 &&
-        unresolvedPass(path[last].position, velocity, false, s)));
+      // Without a gravitational model (e.g. traffic), a closing pass is
+      // unresolved. Otherwise check all relevant orbits beyond the horizon.
+      const unresolved = !!target && !result.hazard && (
+        (result.stillClosing && !sources.find(s => s.name === target)?.mu) ||
+        !!coastImpact({ position: path[last].position, velocity }, sources, { target, coast: coast?.name }));
       return { ...result, path, unresolved };
     }
 
@@ -67,11 +65,14 @@ export function predictCourse(f: MarsFlight, field: Field): CourseForecast | nul
       direction: f.aim, acceleration: route.gravityG * f.vehicle.standardGravity,
       delay: Math.max(0, route.start - f.elapsed), duration: route.end - Math.max(route.start, f.elapsed),
     } : held);
-    const coast = coastImpact(f, frames[0].sources);
     const projectedReference = !held && !f.pilot?.active ? coast : undefined;
     const reference = hazard?.body ?? projectedReference ?? navigation;
-    const alternative = hazard && !route && !f.pilot?.active
-      ? suggestCourse(f, hazard, frames, path, burn => evaluate(burn, reference.name)) : undefined;
+    // An orbital crossing beyond the sampled leg gives the pilot more time
+    // to turn. Keep it separate from timed hazards and their countdowns.
+    const threat = hazard ?? (projectedReference && { body: projectedReference, clearance: 0 });
+    const search = threat && !route && !f.pilot?.active;
+    const alternative = search
+      ? suggestCourse(f, threat, frames, path, burn => evaluate(burn, reference.name)) : undefined;
 
     // Traffic is advisory only in the simulation. Stop its displayed track at first contact too.
     if (hazard?.kind === 'impact' && hazard.time < path.at(-1)!.time) {
@@ -96,6 +97,7 @@ export function predictCourse(f: MarsFlight, field: Field): CourseForecast | nul
       elapsed: f.elapsed, horizon: frames.at(-1)!.time, mode: route ? 'route' : held ? 'hold' : 'coast',
       coastImpact: coast?.name, guided: f.pilot?.active,
       reference, path, hazard, alternative,
+      unavailable: search && !alternative ? unavailableReason(f, hazard?.time) : undefined,
     };
   } catch {
     // A missing or discontinuous ephemeris is an unavailable forecast, never a clear route.

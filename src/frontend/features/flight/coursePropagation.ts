@@ -1,16 +1,20 @@
-import { Vector3 } from 'three';
+import { type Quaternion, Vector3 } from 'three';
 import { DAY_SECONDS } from '../../../constants';
-import { heldDrive } from './courseForecastDrive';
+import { advanceOrbit, type Orbiter } from './courseDynamics';
+import { canDeliverBurn, forecastDrive } from './courseForecastDrive';
 import type { CoursePoint } from './courseTypes';
 import type { NavBody } from './guidance';
-import { advanceOrbit, type Field, type MarsFlight } from './marsFlight';
+import type { Field, MarsFlight } from './marsFlight';
 
 export const HORIZON = 600;
 const SAMPLE = 60;
 const STEP = 5; // MarsFlight's maximum substep
 
 export type CourseFrame = { time: number; sources: NavBody[] };
-export type CourseBurn = { direction: Vector3; acceleration: number; delay: number; duration: number };
+export type CourseBurn = {
+  direction: Vector3; acceleration: number; delay: number; duration: number;
+  target?: Quaternion; // Replay a promising trial with its actual steering command.
+};
 
 function interpolate(from: NavBody[], to: NavBody[], fraction: number) {
   return from.map((body, i) => {
@@ -66,15 +70,19 @@ export function courseFrames(f: MarsFlight, field: Field): CourseFrame[] {
   return frames;
 }
 
-// Only the live command requires steering and engine simulation. Candidate
-// burns follow the fixed inertial direction after their alignment delay.
+// Replay the live command through its actual steering and drive limits.
+// Trials can use a fixed inertial burn only after checking full delivery.
 export function propagateCourse(f: MarsFlight, frames: CourseFrame[], command: CourseBurn | 'hold' | null) {
-  const drive = command === 'hold' ? heldDrive(f) : null;
-  const burn = command === 'hold' ? null : command;
-  const craft: Parameters<typeof advanceOrbit>[0] = {
+  const scheduled = command === 'hold' ? null : command;
+  let feasible = !scheduled || canDeliverBurn(f, scheduled);
+  const craft: Orbiter = {
     position: f.position.clone(), velocity: f.velocity.clone(), impact: null, trail: [],
   };
   const path: CoursePoint[] = [{ time: 0, position: craft.position.clone() }];
+  if (!feasible && !f.route) return { path, velocity: craft.velocity, impact: null, feasible };
+  const replay = scheduled && (scheduled.target || f.route);
+  const drive = command === 'hold' || replay ? forecastDrive(f, scheduled) : null;
+  const burn = drive ? null : scheduled;
   const coast = new Vector3();
   const thrust = burn ? burn.direction.clone().multiplyScalar(burn.acceleration) : coast;
   const start = burn?.delay ?? 0;
@@ -85,7 +93,8 @@ export function propagateCourse(f: MarsFlight, frames: CourseFrame[], command: C
     // Split on ignition and cutoff, retaining one output point per shared frame.
     while (time < frame.time && !craft.impact) {
       const held = drive?.(time, frame.time, craft.position, craft.velocity, sources);
-      const until = held?.until ?? Math.min(frame.time, time < start ? start : time < stop ? stop : Infinity);
+      if (held?.interrupted) feasible = false;
+      const until = Math.min(frame.time, held?.until ?? (time < start ? start : time < stop ? stop : Infinity));
       const next = until === frame.time ? frame.sources
         : interpolate(sources, frame.sources, (until - time) / (frame.time - time));
       const acceleration = held?.thrust ?? (time >= start && time < stop ? thrust : coast);
@@ -96,5 +105,5 @@ export function propagateCourse(f: MarsFlight, frames: CourseFrame[], command: C
     if (!Number.isFinite(craft.position.lengthSq())) throw new Error('Invalid projected position');
     path.push({ time, position: craft.position.clone() });
   }
-  return { path, velocity: craft.velocity, impact: craft.impact };
+  return { path, velocity: craft.velocity, impact: craft.impact, feasible };
 }

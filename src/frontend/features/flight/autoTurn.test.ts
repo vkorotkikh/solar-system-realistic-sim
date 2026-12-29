@@ -57,9 +57,31 @@ describe('Auto turn', () => {
     expect(autoTurn(input).direction.length()).toBeCloseTo(1);
   });
 
-  it.each([8e6, 300e6])('leaves a circular polar orbit alone at radius %i m', range => {
+  it.each([earth.radius + 10, 8e6, 300e6])('leaves a circular polar orbit alone at radius %i m', range => {
     const input = flight(new Vector3(range, 0, 0), new Vector3(0, 0, -Math.sqrt(earth.mu / range)));
-    expect(autoTurn(input)).toMatchObject({ acceleration: 0, complete: true });
+    const order = autoTurn(input);
+    expect(order).toMatchObject({ acceleration: 0, complete: true, phase: 'Level off complete' });
+    if (range === earth.radius + 10) expect(order.warning).toMatch(/clearance/i);
+    else expect(order.warning).toBeUndefined();
+  });
+
+  it('warns at cutoff when a late Mars recovery still crosses the clearance margin', () => {
+    const mars = { name: 'Mars', centre: new Vector3(), radius: 3_389_500, mu: 42828.37362e9 };
+    const f = new MarsFlight(J2000_JD, () => [mars]);
+    f.steer('inward');
+    f.advance(180);
+    f.demand = 5;
+    f.advance(45);
+    f.demand = 0;
+    f.advance(220);
+    f.startNavigation('Mars', 'brake');
+    for (let i = 0; i < 600 && f.pilot?.active; i++) f.advance(.5);
+    expect(f.altitude).toBeGreaterThan(.02 * mars.radius);
+    expect(f.navigation.periapsisAltitude).toBeGreaterThan(0);
+    expect(f.navigation.periapsisAltitude).toBeLessThan(.02 * mars.radius);
+    expect(f.pilot).toMatchObject({ complete: true, phase: 'Level off complete' });
+    expect(f.pilot?.warning).toMatch(/clearance/i);
+    expect(f.demand).toBe(0);
   });
 
   it('does not mistake a passing velocity match outside the Hill sphere for orbit', () => {

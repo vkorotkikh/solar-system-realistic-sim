@@ -27,6 +27,21 @@ it('warns immediately when a coast will intersect Mars beyond the timed forecast
   expect(f.impact).toBe('Mars');
 });
 
+it('offers an early correction for a later crossing without inventing a contact time', () => {
+  const f = approach(20);
+  const report = predictCourse(f, field)!;
+  expect(report.hazard).toBeUndefined();
+  expect(report.coastImpact).toBe('Mars');
+  expect(courseWarning(report, 0)?.action).toContain('Escape');
+  expect(f.route).toBeUndefined();
+  f.flyRoute(report);
+  expect(f.route).toBeDefined();
+  f.advance(12_600);
+  expect(f.impact).toBeNull();
+  expect(f.navigation.periapsisAltitude).toBeGreaterThan(67_790);
+  expect(f.navigation.speed).toBeLessThan(f.navigation.escapeSpeed);
+});
+
 it('distinguishes a bound return pass from an outgoing escape', () => {
   const f = approach(0);
   f.velocity.copy(f.position).setLength(500);
@@ -89,7 +104,8 @@ it('cancels a timed burn if the ship misses alignment', () => {
 
 it('uses different real burns for a fixed direction and a local circular orbit', () => {
   const f = approach(45);
-  f.startNavigation(f.localBody!.name, 'brake');
+  f.startNavigation(f.localBody!.name, 'level');
+  expect(f.pilot?.label).toBe('Level off');
   f.advance(600);
   expect(f.pilot?.complete).toBe(true);
   expect(f.navigation.periapsisAltitude).toBeGreaterThan(400_000);

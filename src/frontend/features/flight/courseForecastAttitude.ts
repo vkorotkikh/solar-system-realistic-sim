@@ -1,4 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
+import { routeAligned } from './courseDynamics';
 import type { NavBody } from './guidance';
 import type { MarsFlight } from './marsFlight';
 
@@ -19,19 +20,22 @@ export class CourseForecastAttitude {
   private readonly direction = new Vector3();
   private bearingSamples = 0;
 
-  constructor(f: MarsFlight) {
+  constructor(f: MarsFlight, target?: Quaternion) {
     this.attitude = f.attitude.clone();
     // At 5 g over the entire ten-minute horizon Hyperion sheds <0.01% of its mass.
     this.inertia = f.properties.inertia.clone();
-    this.heading = f.pilot?.active ? undefined : f.heading;
+    this.heading = target ? 'manual' : f.pilot?.active ? undefined : f.heading;
     this.reference = f.pilot?.target.name;
-    this.manual = this.heading === 'manual' ? f.manualAttitude : undefined;
+    this.manual = target ?? (this.heading === 'manual' ? f.manualAttitude : undefined);
     this.aim = f.aim.clone();
     this.bow = f.bow.clone();
   }
 
   get maxFlow() { return this.attitude.maxFlow; }
   get rcsFlow() { return this.attitude.rcsFlow; }
+  get aligned() {
+    return this.manual && routeAligned(this.attitude.orientation.angleTo(this.manual), this.attitude.omega.length());
+  }
 
   /** Refresh the tracking direction before choosing the burn substep. */
   interval(position: Vector3, velocity: Vector3, sources: NavBody[], requestedAccel: number) {

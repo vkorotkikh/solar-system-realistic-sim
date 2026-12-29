@@ -81,7 +81,7 @@ export function createCourseMap(root: Group) {
         if (body) anchor.sub(report.path[0].mapCentre ?? (body.name === report.reference.name ? report.reference.centre : body.centre));
         baseline.material.color.setHex(report.hazard ? 0xff7869 : report.mode === 'route' ? 0x94ff96 : 0x69f3e2);
         plot(baseline, report.path, report, body);
-        const path = report.hazard && report.alternative?.path;
+        const path = report.alternative?.path;
         alternate.visible = !!path && path.length > 1;
         if (path && alternate.visible) plot(alternate, path, report, body);
       }

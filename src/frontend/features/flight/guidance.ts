@@ -18,6 +18,7 @@ export interface OrbitTarget {
   radius: number;
   normal: Vector3;
   label: string;
+  low?: boolean;
 }
 
 /** Capabilities and measurements supplied by the vehicle at each control step. */
@@ -45,22 +46,27 @@ export interface Command {
   warning?: string;
 }
 
-export type PilotMode = 'orbit' | 'brake' | 'vector';
+const modeLabels = { orbit: 'Autopilot', brake: 'Auto turn', level: 'Level off', vector: 'Match course' };
+export type PilotMode = keyof typeof modeLabels;
 
 /** A flight director issues only steering and throttle orders. The host
  * vehicle executes them with its own actuators and physical limits. */
 export class FlightDirector {
   readonly orbit: OrbitTarget;
+  readonly low: boolean;
   active = true;
   complete = false;
   phase = 'Planning';
   warning?: string;
-  private approach = false;
+  private approachAltitude?: number;
   private brakingAt?: number;
 
-  constructor(public target: NavBody, readonly mode: PilotMode, readonly goal?: Vector3) {
-    this.orbit = orbitTarget(target);
+  constructor(public target: NavBody, readonly mode: PilotMode, readonly goal?: Vector3, low = false) {
+    this.orbit = orbitTarget(target, mode === 'orbit' && low);
+    this.low = !!this.orbit.low;
   }
+
+  get label() { return modeLabels[this.mode]; }
 
   stop(phase = 'Manual control', complete = false, warning?: string) {
     this.active = false;
@@ -83,12 +89,16 @@ export class FlightDirector {
     const state = { ...vehicle, target, orbit };
     // Once the approach begins, keep controlling the orbit through the
     // transition instead of alternating between two different control laws.
-    if (!this.approach && vehicle.position.distanceTo(target.centre) <= approachRadius(orbit)
-        && vehicle.velocity.distanceTo(target.velocity) < Math.max(22e3, 1.6 * Math.sqrt(target.mu / orbit.radius))) {
-      this.approach = true;
+    if (this.approachAltitude === undefined) {
+      const range = vehicle.position.distanceTo(target.centre);
+      if (range <= approachRadius(orbit)
+          && vehicle.velocity.distanceTo(target.velocity) < Math.max(22e3, 1.6 * Math.sqrt(target.mu / orbit.radius))) {
+        this.approachAltitude = range - target.radius;
+      }
     }
     const order = this.goal ? matchCourse(state, this.goal)
-      : this.mode === 'brake' ? autoTurn(state) : this.approach ? capture(state) : this.guideTransfer(state);
+      : this.mode === 'brake' || this.mode === 'level' ? autoTurn(state, this.mode === 'level')
+      : this.approachAltitude === undefined ? this.guideTransfer(state) : capture(state, this.approachAltitude);
     if (order.complete) {
       this.stop(order.phase, true, order.warning);
       return null;

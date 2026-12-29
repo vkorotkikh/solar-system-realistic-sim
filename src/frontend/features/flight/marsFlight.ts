@@ -4,6 +4,8 @@ import type { CatalogBody } from '../../../sim/catalog';
 import type { SolarSystemModel } from '../../../sim/solarSystemModel';
 import ship from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/flight.json';
 import type { CourseForecast } from './courseTypes';
+import { acceleration, advanceOrbit, routeAligned, type Orbiter } from './courseDynamics';
+import { predictCourse } from './flightCourse';
 import { Attitude, type SteeringObserver } from './attitude';
 import { steeringOutput } from './rcsPhysics';
 import { arsia, carrierStructure, driveImpulsePerKg, DROPSHIP_MASS_KG, DROPSHIP_STATIONS, type FlightVehicle } from './vehicles';
@@ -15,7 +17,7 @@ import { apparentGravity } from './interior/crew';
 import { FlightDirector, type NavBody, type PilotMode } from './guidance';
 import { approachRadius } from './orbitTarget';
 
-export { ship };
+export { ship, advanceOrbit };
 export type Heading = 'prograde' | 'retrograde' | 'outward' | 'inward' | 'normal' | 'antinormal' | 'manual';
 export type Source = { name: string; centre: Vector3; mu: number; radius: number; velocity?: Vector3 };
 export type Field = (jd: number) => Source[];
@@ -30,7 +32,6 @@ const KITE_COM = new Vector3(0, 0, KITE.comOffsetZM);
 const [ix, iy, iz] = KITE.specificInertiaM2;
 const KITE_INERTIA = new Matrix3(ix, 0, 0, 0, iy, 0, 0, 0, iz).multiplyScalar(KITE.massKg);
 
-type Orbiter = { position: Vector3; velocity: Vector3; impact: string | null; trail: Vector3[] };
 type KiteFlight = Orbiter & { attitude: Attitude; orientation: Quaternion };
 
 /** The same positions as the solar view, expressed in metres from Mars, never display radii. */
@@ -52,50 +53,6 @@ export function solarField(model: SolarSystemModel, catalog: Map<string, Catalog
       return { ...b, centre, velocity };
     });
   };
-}
-
-function cube(n: number) { return n * n * n; }
-
-function acceleration(position: Vector3, sources: Source[]) {
-  const result = new Vector3();
-  const d = new Vector3();
-  for (const { centre, mu, radius } of sources) {
-    d.subVectors(centre, position);
-    result.addScaledVector(d, mu / cube(Math.max(d.length(), radius)));
-    // The origin moves with Mars. Subtract the acceleration of that origin.
-    if (centre.lengthSq()) result.addScaledVector(centre, -mu / cube(centre.length()));
-  }
-  return result;
-}
-
-// Intersect a whole relative step. A fast crossing can have both endpoints above the surface.
-function contact(start: Vector3, end: Vector3, radius: number) {
-  const delta = end.sub(start);
-  const c = start.lengthSq() - radius * radius;
-  if (c <= 0) return 0;
-  const b = start.dot(delta);
-  const discriminant = b * b - delta.lengthSq() * c;
-  if (b >= 0 || discriminant < 0) return Infinity;
-  return c / (Math.sqrt(discriminant) - b);
-}
-
-// Velocity Verlet, using the same moving gravity sources and swept contact test for each hull.
-export function advanceOrbit(craft: Orbiter, dt: number, from: Source[], to: Source[], thrust = new Vector3()) {
-  const { position, velocity } = craft;
-  const vHalf = velocity.clone().addScaledVector(acceleration(position, from).add(thrust), dt / 2);
-  const next = position.clone().addScaledVector(vHalf, dt);
-  let fraction = 1;
-  for (let i = 0; i < to.length; i++) {
-    const hit = contact(position.clone().sub(from[i].centre), next.clone().sub(to[i].centre), to[i].radius);
-    if (hit <= fraction) {
-      fraction = hit;
-      craft.impact = to[i].name;
-    }
-  }
-  position.lerp(next, fraction);
-  if (craft.impact) velocity.addScaledVector(vHalf.sub(velocity), 2 * fraction);
-  else velocity.copy(vHalf).addScaledVector(acceleration(next, to).add(thrust), dt / 2);
-  return fraction;
 }
 
 function sample({ trail, position }: Pick<Orbiter, 'trail' | 'position'>) {
@@ -206,7 +163,7 @@ export class MarsFlight {
 
   /** Sandbox refill at the current position, velocity and spin. A dry ship stays on coast. */
   refillPropellant() {
-    if (this.impact || this.propellant >= this.vehicle.propellantKg) return;
+    if (this.route || this.impact || this.propellant >= this.vehicle.propellantKg) return;
     this.propellant = this.vehicle.propellantKg;
     this.updateMass(false);
     const { angularMomentum, omega } = this.attitude;
@@ -221,17 +178,34 @@ export class MarsFlight {
   /** Local planet for a near-surface circularization, independent of the
    * transfer destination. In interplanetary flight there may be none. */
   get localBody() {
-    const near = this.sources.find(body => body.name !== 'Sun' && body.mu > 0
-      && this.position.distanceToSquared(body.centre) <= (6 * body.radius) ** 2);
+    let near: Source | undefined;
+    let closest = Infinity;
+    for (const body of this.sources) {
+      if (body.name === 'Sun' || !(body.mu > 0)) continue;
+      const range = this.position.distanceTo(body.centre);
+      const altitude = range - body.radius;
+      if (range <= Math.max(120e6, 6 * body.radius) && altitude < closest) {
+        closest = altitude;
+        near = body;
+      }
+    }
     return near && this.navBody(near.name);
   }
 
   /** A single explicitly accepted, freshly computed avoidance maneuver.
    * Use the actual helm, jets and throttle. Any new manual command cancels it. */
   flyRoute(report: CourseForecast) {
-    const alt = report.alternative;
-    if (!alt || !report.hazard || report.elapsed !== this.elapsed || this.impact
+    const offered = report.alternative;
+    if (!offered || report.elapsed !== this.elapsed || this.impact
       || this.driveLocked || !this.propellant || this.pilot?.active || this.route) return;
+    // A paused clock doesn't guarantee unchanged heat, fuel, attitude or ephemeris.
+    // Recheck exactly the maneuver the pilot saw before replacing any command.
+    const fresh = predictCourse(this, this.field);
+    const alt = fresh?.alternative;
+    const burn = offered.burn;
+    if (!alt || report.reference.name !== fresh.reference.name || alt.clearance !== offered.clearance
+      || alt.burn?.yaw !== burn?.yaw || alt.burn?.pitch !== burn?.pitch || alt.burn?.delay !== burn?.delay
+      || alt.burn?.duration !== burn?.duration || alt.burn?.gravityG !== burn?.gravityG) return;
     this.demand = 0;
     if (!alt.burn) return;
     const { yaw, pitch, delay, duration, gravityG } = alt.burn;
@@ -250,7 +224,7 @@ export class MarsFlight {
     }
     if (this.elapsed < route.start - 1e-8) return route.start - this.elapsed;
     // A missed turn invalidates the timing. Never fire through it.
-    if (this.turnRemaining > .002 || this.attitude.omega.length() > .001) {
+    if (!routeAligned(this.turnRemaining, this.attitude.omega.length())) {
       this.demand = 0;
       return Infinity;
     }
@@ -268,13 +242,12 @@ export class MarsFlight {
     this.startNavigation(name, 'vector', this.aim.clone().setLength(speed));
   }
 
-  startNavigation(name: string, mode: PilotMode = 'orbit', goal?: Vector3) {
+  startNavigation(name: string, mode: PilotMode = 'orbit', goal?: Vector3, low = false) {
     const target = this.navBody(name);
-    if (!target || name === 'Sun' || this.impact || !this.propellant || this.driveLocked) return;
+    if (!target || name === 'Sun' || this.route || this.impact || !this.propellant || this.driveLocked) return;
     if (mode === 'vector' ? !goal || !Number.isFinite(goal.lengthSq()) : !(target.mu > 0) || goal) return;
-    if (this.route) this.demand = 0;
     const same = this.pilot?.target.name === name ? this.pilot : null;
-    this.pilot = Object.assign(new FlightDirector(target, mode, goal?.clone()), {
+    this.pilot = Object.assign(new FlightDirector(target, mode, goal?.clone(), low), {
       trail: same?.trail ?? [], kiteTrail: same?.kiteTrail ?? [],
       dropTrails: same?.dropTrails ?? this.dropships.map(() => []),
     });
@@ -299,7 +272,9 @@ export class MarsFlight {
     const { standardGravity } = this.vehicle;
     const gravity = acceleration(this.position, this.sources);
     const vector = this.pilot.mode === 'vector';
-    if (vector && this.pilot.target.centre.lengthSq()) gravity.sub(acceleration(this.pilot.target.centre, this.sources));
+    if ((vector || this.pilot.mode === 'orbit') && this.pilot.target.centre.lengthSq()) {
+      gravity.sub(acceleration(this.pilot.target.centre, this.sources));
+    }
     const command = this.pilot.update({
       position: this.position, velocity: this.velocity, bow: this.bow, omega: this.attitude.omega.length(),
       gravity, elapsed: this.elapsed,
@@ -398,14 +373,15 @@ export class MarsFlight {
   }
 
   private get steadyCoast() {
-    return !this.impact && this.demand === 0 && this.attitude.omega.length() < .0015 && this.turnRemaining < .035;
+    return !this.impact && !this.route && !this.pilot?.active && this.demand === 0
+      && this.attitude.omega.length() < .0015 && this.turnRemaining < .035;
   }
 
   get baySafe() { return this.vehicle.hasHangar && this.steadyCoast; }
   get departingDrop() { return this.departing; }
   get driveLocked() { return this.bay.requiresCoast || this.departing !== null; }
   get dropSafe() {
-    return this.dropships.includes(null) && !this.driveLocked && !this.pilot?.active && this.steadyCoast;
+    return this.dropships.includes(null) && !this.driveLocked && this.steadyCoast;
   }
 
   launchDrop(index: number): string | undefined {
@@ -413,6 +389,7 @@ export class MarsFlight {
     if (!Number.isInteger(index) || index < 0 || index >= this.dropships.length) return 'Invalid dropship berth.';
     if (this.dropships[index]) return 'This dropship has already launched.';
     if (this.departing !== null) return 'Wait for the departing dropship to clear.';
+    if (this.route) return 'Cancel the route before launch.';
     if (this.pilot?.active) return 'Disengage the pilot before launch.';
     if (!this.dropSafe) return 'Cut thrust and steady the ship first.';
     this.holdAttitude();
@@ -425,6 +402,8 @@ export class MarsFlight {
   }
 
   operateBay(action: BayAction) {
+    if (this.route) return 'Cancel the route before operating the bay.';
+    if (this.pilot?.active) return 'Disengage the pilot before operating the bay.';
     const result = this.bay.command(action, this.baySafe);
     if (!result) {
       this.stopNavigation();
@@ -588,13 +567,14 @@ export class MarsFlight {
 
   /** Skip the calendar gap. Preserve each vehicle's local orbit during terminal approach and after capture. */
   reanchor(julianDate: number) {
-    if (this.route) this.stopNavigation();
+    // An accepted inertial burn runs on flight time. A calendar jump changes
+    // the background ephemeris, never its steering target or ignition schedule.
     this.sources = this.field(julianDate);
     if (this.pilot) {
       const { target, active, mode, orbit, trail, kiteTrail, dropTrails } = this.pilot;
       const next = this.navBody(target.name);
       if (!next) {
-        this.stopNavigation();
+        if (active) this.stopNavigation();
         this.pilot = null;
       } else {
         this.pilot.target = next;
@@ -616,7 +596,7 @@ export class MarsFlight {
           const local = preserve(this, trail);
           if (this.kite) preserve(this.kite, kiteTrail);
           this.dropships.forEach((craft, i) => { if (craft) preserve(craft, dropTrails[i]); });
-          if (active) this.startNavigation(next.name, mode, this.pilot.goal);
+          if (active) this.startNavigation(next.name, mode, this.pilot.goal, this.pilot.low);
           else if (!local) this.pilot.stop();
         }
       }

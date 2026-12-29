@@ -10,7 +10,7 @@ const DEG = Math.PI / 180;
  * The gravity and collision model only includes major bodies, excluding rings
  * (notably Saturn's) and moons.
  */
-export function orbitTarget(body: NavBody): OrbitTarget {
+export function orbitTarget(body: NavBody, low = false): OrbitTarget {
   const planet = PLANETS.find(p => p.name === body.name);
   // Leave several radii of room for the approach and the final turn.
   const parkingRadius = 6 * body.radius;
@@ -25,6 +25,10 @@ export function orbitTarget(body: NavBody): OrbitTarget {
   const normal = new Vector3(Math.sin(tilt) * Math.cos(lon), Math.sin(tilt) * Math.sin(lon), Math.cos(tilt));
   // Venus and Uranus have negative rates. Pluto already uses the right-hand pole.
   if (omega < 0) normal.negate();
+
+  if (low && ['mercury', 'venus', 'earth', 'mars'].includes(planet.id)) {
+    return { radius: body.radius + 400_000, normal, label: 'Low orbit', low: true };
+  }
 
   // Pluto's centre moves about the Pluto–Charon barycentre. At the synchronous
   // radius near Charon the missing lunar gravity causes severe drift. Stay low.

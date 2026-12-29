@@ -1,11 +1,12 @@
 import { Vector3 } from 'three';
+import type { CourseBurn } from './coursePropagation';
 import type { CourseHazard, CoursePoint, CourseReference } from './courseTypes';
 
 // Advisory buffer above the surface, from 500 m for traffic to 100 km.
 export const courseMargin = (radius: number) => Math.min(100_000, Math.max(500, .02 * radius));
 
 /** Sweep each leg in the moving body's frame. References keep their order across samples. */
-export function sweepCourse(path: CoursePoint[], frames: CourseReference[][], target?: string) {
+export function sweepCourse(path: CoursePoint[], frames: CourseReference[][], target?: string, trial?: CourseBurn) {
   const start = new Vector3(), delta = new Vector3(), nearest = new Vector3();
   let hazard: CourseHazard | undefined;
   let clearance = Infinity;
@@ -39,8 +40,11 @@ export function sweepCourse(path: CoursePoint[], frames: CourseReference[][], ta
         minimum = 0;
         break;
       }
-      // An opening pass (e.g. a newly released craft) only counts toward target clearance.
-      if (closing > 0 && gap <= margin && gap < minimum) {
+      // A powered turnabout can dip inside even an opening chord. Reserve
+      // the maximum displacement from that chord when screening a trial.
+      const padding = trial && b.time > trial.delay && a.time < trial.delay + trial.duration
+        ? trial.acceleration * (b.time - a.time) ** 2 / 8 : 0;
+      if ((closing > 0 || padding > 0) && gap <= margin + padding && gap < minimum) {
         minimum = gap;
         time = a.time + (b.time - a.time) * fraction;
       }

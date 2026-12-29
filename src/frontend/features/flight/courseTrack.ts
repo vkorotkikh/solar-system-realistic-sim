@@ -73,7 +73,7 @@ export function createCourseTrack(group: SVGGElement) {
   const warning = layer('#ff7869', 2);
 
   return ({ path, alternative }: CourseProjection, hazard: CourseHazard | undefined) => {
-    const baseline = trace(path), escape = trace(hazard ? alternative : []);
+    const baseline = trace(path), escape = trace(alternative);
     const event = hazard && eventPoint(path, hazard.time);
     attr(drops, 'd', baseline.drops + escape.drops);
     attr(track, 'stroke', hazard ? '#ff796b' : '#69f3e2');

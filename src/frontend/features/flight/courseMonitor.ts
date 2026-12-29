@@ -7,6 +7,7 @@ export function courseMonitor(predict: (flight: MarsFlight) => CourseForecast | 
   let owner: MarsFlight | undefined;
   let forecast: CourseForecast | null = null;
   let sampled = 0, last = 0, command = '';
+  let epoch = 0, fuel = 0, temperature = 0;
   function invalidate() { owner = undefined; forecast = null; }
 
   function read(f: MarsFlight, now: number) {
@@ -21,7 +22,9 @@ export function courseMonitor(predict: (flight: MarsFlight) => CourseForecast | 
     const key = [f.heading, queued, f.pilot?.target.name, f.pilot?.mode, f.pilot?.active, f.route?.start, throttle, f.cruiseG, f.driveLocked,
       f.brakeDoors === 1, f.propellant > 0, f.departingDrop, !!f.kite].join('|');
     const age = f.elapsed - sampled;
-    const changed = owner !== f || command !== key || age < 0;
+    // Refilling, changing the epoch and drive faults can all occur while paused.
+    const changed = owner !== f || command !== key || age < 0 || (age === 0 &&
+      (fuel !== f.propellant || temperature !== f.thermal.temperature || epoch !== f.julianDate));
     const due = age > 0 && (age >= 12 || now - last >= 200 ||
       (forecast?.hazard && (age >= 2 || age >= forecast.hazard.time)));
     if (changed || due) {
@@ -29,6 +32,9 @@ export function courseMonitor(predict: (flight: MarsFlight) => CourseForecast | 
       owner = f;
       command = key;
       sampled = f.elapsed;
+      epoch = f.julianDate;
+      fuel = f.propellant;
+      temperature = f.thermal.temperature;
       last = now;
     }
     return forecast;
@@ -38,13 +44,19 @@ export function courseMonitor(predict: (flight: MarsFlight) => CourseForecast | 
 
 export function courseWarning(report: CourseForecast, age: number) {
   const { hazard, alternative } = report;
+  const advice = alternative ? 'Escape  ·  ' + alternative.action
+    : report.guided ? 'Guidance active · Current command only'
+    : report.mode === 'route' ? 'Route at risk · Check course'
+    : report.unavailable ?? 'No clear alternative found';
+  // Only announce a change in the available action, never a ticking countdown.
+  const announcement = alternative ? (alternative.direction ? 'Escape burn suggested' : 'Cut thrust and coast suggested')
+    : report.guided ? 'Guidance active' : advice;
   if (report.coastImpact && (!hazard || (report.mode === 'coast' && hazard.kind === 'proximity'
       && hazard.body.name === report.coastImpact))) {
     const title = report.coastImpact + ' · Impact risk if coasting';
-    const action = report.mode === 'coast' ? alternative ? 'Escape  ·  ' + alternative.action
-      : 'Coast orbit crosses surface · Check braking now'
+    const action = report.mode === 'coast' ? advice
       : report.mode === 'route' ? 'Route in progress · Cutting early risks impact' : 'Current burn changes the path';
-    return { title, action, announcement: title };
+    return { title, action, announcement: report.mode === 'coast' ? title + '. ' + announcement + '.' : title };
   }
   if (!hazard) return null;
   const motion = report.mode === 'route' ? 'on route' : report.mode === 'hold' ? 'if thrust held' : 'if coasting';
@@ -56,8 +68,7 @@ export function courseWarning(report: CourseForecast, age: number) {
   const detail = hazard.kind === 'proximity' ? ' · ' + clearance : '';
   return {
     title: headline + ' · ' + seconds + ' s' + detail,
-    action: alternative ? 'Escape  ·  ' + alternative.action
-      : report.guided ? 'Guidance active · Current command only' : 'No clear alternative found',
-    announcement: headline + (alternative ? (alternative.direction ? '. Escape burn suggested.' : '. Cut thrust and coast suggested.') : report.guided ? '. Guidance active.' : '. No clear alternative found.'),
+    action: advice,
+    announcement: headline + '. ' + announcement + '.',
   };
 }

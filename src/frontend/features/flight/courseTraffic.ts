@@ -2,7 +2,8 @@ import type { Vector3 } from 'three';
 import { KITE } from './bayDynamics';
 import type { CourseFrame } from './coursePropagation';
 import type { CourseReference } from './courseTypes';
-import { advanceOrbit, type MarsFlight } from './marsFlight';
+import { advanceOrbit, type Orbiter } from './courseDynamics';
+import type { MarsFlight } from './marsFlight';
 import { DROPSHIP_RADIUS_M } from './vehicles';
 
 // Enclose the whole corvette about its offset mass centre in any attitude.
@@ -14,7 +15,7 @@ export function courseTraffic(f: MarsFlight, frames: CourseFrame[]): CourseRefer
 
   function track(craft: Pick<MarsFlight, 'position' | 'velocity' | 'impact'>, name: string, radius: number) {
     if (craft.impact) return;
-    const orbit: Parameters<typeof advanceOrbit>[0] = {
+    const orbit: Orbiter = {
       position: craft.position.clone(), velocity: craft.velocity.clone(), impact: null, trail: [],
     };
     let surface: { index: number; offset: Vector3 } | undefined;
