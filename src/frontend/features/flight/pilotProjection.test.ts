@@ -119,6 +119,41 @@ it('retains the moving body after takeover, measures from the eye and clears all
   expect(f.velocity.x).toBe(34_000);
   f.startNavigation('Mars');
   expect(pilotDirections(f, camera, origin).velocity!.x).toBeGreaterThan(.99);
+
+  // A cached hazard can name a different body from the active destination.
+  const stale = { ...earth, centre: earth.centre.clone().setY(0), velocity: new Vector3() };
+  const aim = f.aim.clone();
+  const hazard = pilotDirections(f, camera, origin, stale);
+  expect(hazard.body).toEqual(directions.body);
+  expect(hazard.velocity).toEqual(directions.velocity);
+  expect(hazard.aim!.distanceTo(aim)).toBeLessThan(1e-12);
+  expect(f.pilot?.target.name).toBe('Mars');
+  expect(f.aim).toEqual(aim);
   f.impact = 'Earth';
   expect(pilotDirections(f, camera, origin)).toEqual({ velocity: null, aim: null, body: null });
+});
+
+it('keeps a moving contact aligned with the eye and relative velocity aligned with the COM through roll and reversal', () => {
+  const f = new MarsFlight(J2000_JD, () => [mars]);
+  const contact = { name: 'Traffic', centre: f.position.clone(), velocity: new Vector3(0, 3000, 0), radius: 10 };
+  f.position.z += 1_500;
+  f.velocity.copy(contact.velocity).setZ(-50);
+  const camera = new PerspectiveCamera(90, 4 / 3);
+  const origin = new Vector3(1.42, -.52, .03);
+  camera.position.copy(origin).addScaledVector(f.position, 1 / AU_M);
+  camera.position.x += 25 / AU_M; // The eye is 25 m to the right of the COM.
+  camera.rotateZ(Math.PI / 2);
+  const { body, velocity } = pilotDirections(f, camera, origin, contact);
+  const cue = projectPilotCue(body!, camera, bounds)!;
+  expect(cue.x).toBeCloseTo(400);
+  expect(cue.y).toBeCloseTo(295);
+  expect(projectPilotCue(velocity!, camera, bounds)?.degrees).toBeCloseTo(0);
+
+  camera.rotateY(Math.PI);
+  const behind = projectPilotCue(body!, camera, bounds)!;
+  expect(behind.kind).toBe('edge');
+  expect(behind.y).toBeCloseTo(bounds.top);
+  expect(projectPilotCue(velocity!, camera, bounds)?.kind).toBe('aft');
+  expect(f.velocity.toArray()).toEqual([0, 3000, -50]);
+  expect(contact.velocity.toArray()).toEqual([0, 3000, 0]);
 });

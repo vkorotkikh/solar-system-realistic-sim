@@ -1,4 +1,5 @@
-import { Float32BufferAttribute, Group, Line, LineBasicMaterial, LineDashedMaterial, Vector3 } from 'three';
+import { Group, InterleavedBufferAttribute, Vector3 } from 'three';
+import type { Line2 } from 'three/addons/lines/Line2.js';
 import { assert, expect, it } from 'vitest';
 import { AU_M, J2000_JD } from '../../../constants';
 import { createCourseMap } from './courseMap';
@@ -25,8 +26,8 @@ function setup() {
   const root = new Group();
   const map = createCourseMap(root);
   const group = root.children[0];
-  const [line, alternate] = group.children as Line[];
-  const end = () => new Vector3().fromBufferAttribute(line.geometry.getAttribute('position'), 1).multiplyScalar(AU_M);
+  const [line, alternate] = group.children as Line2[];
+  const end = () => new Vector3().fromBufferAttribute(line.geometry.getAttribute('instanceEnd'), 0).multiplyScalar(AU_M);
   return { f, report, map, group, line, alternate, end };
 }
 
@@ -36,13 +37,13 @@ it('retains small local offsets at several AU and follows a moving Orbit centre 
   map.update(f, report);
   expect(end().distanceTo(new Vector3(0, 3, 12))).toBeLessThan(.001);
   expect(group.position.distanceTo(f.position.clone().divideScalar(AU_M))).toBeLessThan(1e-14);
-  const positions = line.geometry.getAttribute('position');
-  assert(positions instanceof Float32BufferAttribute);
-  const version = positions.version;
+  const positions = line.geometry.getAttribute('instanceStart');
+  assert(positions instanceof InterleavedBufferAttribute);
+  const version = positions.data.version;
   f.pilot!.target.centre.x += 1000;
   map.update(f, report);
-  expect(line.geometry.getAttribute('position')).toBe(positions);
-  expect(positions.version).toBe(version);
+  expect(line.geometry.getAttribute('instanceStart')).toBe(positions);
+  expect(positions.data.version).toBe(version);
   expect(group.position.x * AU_M - f.position.x).toBeCloseTo(1000, 2);
   map.update(f, { ...report, reference: { ...report.reference, name: 'Other' } });
   expect(end().distanceTo(new Vector3(4, 3, 12))).toBeLessThan(.001);
@@ -62,12 +63,13 @@ it('preserves the Mars frame on warnings and hides the dashed suggestion when th
   });
   expect(group.visible).toBe(true);
   expect(end().distanceTo(new Vector3(48_004, 3, 12))).toBeLessThan(.01);
-  expect((line.material as LineBasicMaterial).color.getHex()).toBe(0xff7869);
+  expect(line.material.color.getHex()).toBe(0xff7869);
   expect(alternate.visible).toBe(true);
-  expect(alternate.material).toBeInstanceOf(LineDashedMaterial);
-  expect(alternate.geometry.getAttribute('lineDistance').getX(1) * AU_M).toBeCloseTo(250, 3);
+  expect(alternate.material.dashed).toBe(true);
+  expect(alternate.material.linewidth).toBeGreaterThanOrEqual(3);
+  expect(alternate.geometry.getAttribute('instanceDistanceEnd').getX(0) * AU_M).toBeCloseTo(250, 3);
   map.update(f, report);
-  expect((line.material as LineBasicMaterial).color.getHex()).toBe(0x69f3e2);
+  expect(line.material.color.getHex()).toBe(0x69f3e2);
   expect(alternate.visible).toBe(false);
   map.update(f, null);
   expect(group.visible).toBe(false);
@@ -82,9 +84,9 @@ it('reuses the paths across full and impact-shortened reports without drawing th
     time: i * 5, position: f.position.clone().add(new Vector3(0, i * 100, 0)),
   }));
   map.update(f, { ...report, horizon: 600, path });
-  const buffer = line.geometry.getAttribute('position');
-  expect(line.geometry.drawRange.count).toBe(121);
+  const buffer = line.geometry.getAttribute('instanceStart');
+  expect(line.geometry.instanceCount).toBe(120);
   map.update(f, report);
-  expect(line.geometry.getAttribute('position')).toBe(buffer);
-  expect(line.geometry.drawRange.count).toBe(2);
+  expect(line.geometry.getAttribute('instanceStart')).toBe(buffer);
+  expect(line.geometry.instanceCount).toBe(1);
 });

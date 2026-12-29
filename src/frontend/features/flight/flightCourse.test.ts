@@ -69,7 +69,9 @@ describe('flight course forecast', () => {
     f.steer('outward');
     f.advance(160);
     f.setBrakes(true);
-    expect(predictCourse(f, solar)?.mode).toBe('coast');
+    expect(predictCourse(f, solar)).toMatchObject({
+      mode: 'hold', hazard: { kind: 'impact', body: { name: 'Mars' } },
+    });
     f.advance(ship.brakes.travelSeconds);
     const course = predictCourse(f, solar)!;
     expect(course.mode).toBe('hold');

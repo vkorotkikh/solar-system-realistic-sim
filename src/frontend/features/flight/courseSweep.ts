@@ -25,10 +25,10 @@ export function sweepCourse(path: CoursePoint[], frames: CourseReference[][], ta
       const lengthSq = delta.lengthSq();
       const fraction = closing > 0 ? Math.min(1, closing / lengthSq) : 0;
       const gap = nearest.copy(start).addScaledVector(delta, fraction).length() - radius;
-      if (body.name === target && gap < clearance) {
-        clearance = Math.max(0, gap);
-        // Do not recommend a burn that only pushes a possible strike past our horizon.
-        stillClosing = i === path.length - 1 && closing > lengthSq;
+      if (body.name === target) {
+        if (gap < clearance) clearance = Math.max(0, gap);
+        // A craft can turn back toward the surface while still higher than it started.
+        if (i === path.length - 1) stillClosing = closing > lengthSq;
       }
 
       if (gap <= 0) {

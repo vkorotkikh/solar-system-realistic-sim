@@ -200,11 +200,16 @@
                 </label>
                 <details class="control-help">
                   <summary>How to read the visor</summary>
-                  <p id="pilot-keys">Wings mark the bow. The ring shows motion, the diamond shows your command and the brackets point to the reference body. With the view focused, W/S pitch, A/D turn, Q/E roll and X cuts thrust. Steering takes manual control. Tab leaves the view.</p>
+                  <p id="pilot-keys">Wings mark the bow. The ring shows motion, the diamond shows your command and the brackets point to the reference body. W/S pitch and A/D turn by 1° per tap. Hold Shift for 5°. Q/E roll by 5°. X cuts thrust. Steering takes manual control. Tab leaves the view.</p>
                   <p>The camera follows the bow through a flip. The white arrow on the course display turns with you. A body can move aft while its range is still closing. Hyperion’s shoulder brakes hold the bow steady.</p>
-                  <p>Cyan shows the projected path if you coast or hold the current thrust vector. Red marks a conflict. Dashed green shows a possible alternative. Forecasts cover up to 10 minutes for major bodies and released craft. They exclude later steering, autopilot changes, moons, rings and space weather. Rotate the Orbit map to inspect the paths in 3D.</p>
-                  <p>Suggestions never fly the ship. Pause and note the steps before steering. The prediction updates when you change course. For a manual turn, coast and select Manual control. If already selected, switch to Prograde and back while paused to clear the queue. Enter the steps while paused. Wait for alignment and the indicated delay before burning. Times are simulated seconds.</p>
+                  <p>The blue ring marks actual motion. The magenta hexagon marks a locked velocity goal. The cyan line predicts motion under your current steering and throttle. Red marks a conflict. Dashed green shows an alternative. A projected path may be off screen or end-on. Select the 3D chart to see the whole turn. The ten-minute forecast omits later pilot decisions, moons, rings and weather. A separate coast warning checks for a future surface crossing.</p>
+                  <p>Level off turns and burns for a local orbit. It slows your descent while keeping lateral speed. Match course locks the diamond’s direction and targets that velocity. The bow turns to cancel drift, burns and returns to prograde. Gravity keeps bending your path after cutoff. Check for impact before engaging.</p>
+                  <p>Fly route accepts the displayed escape, coasts through the turn, then times one burn. Use Cancel route, steer or press X to cancel. Pause to inspect a route before accepting it.</p>
                 </details>
+              </div>
+              <div class="flight-field" id="flight-match-field" hidden>
+                <label for="flight-match-speed">Match speed · km/s</label>
+                <input type="number" id="flight-match-speed" min="0" step="any" inputmode="decimal" placeholder="Current" />
               </div>
               <div class="flight-field">
                 <label for="flight-heading">Steering</label>
@@ -220,7 +225,7 @@
               </div>
               <p class="control-help" id="flight-aim-help"></p>
               <div id="flight-steer" hidden>
-                <div class="flight-buttons" role="group" aria-label="Steer by 5 degrees">
+                <div class="flight-buttons" role="group" aria-label="Pitch and yaw by 1 degree, roll by 5 degrees">
                   <button class="button" data-steer="q" type="button"><kbd>Q</kbd>Roll left</button>
                   <button class="button" data-steer="w" type="button"><kbd>W</kbd>Pitch up</button>
                   <button class="button" data-steer="e" type="button"><kbd>E</kbd>Roll right</button>
@@ -876,13 +881,22 @@
             <span id="flight-course-key" hidden></span>
             <span id="flight-scale" title="Map scale at the center of the view"></span>
           </div>
+          <div id="flight-assist" hidden>
+            <div class="flight-assist-data">
+              <strong id="pilot-motion"></strong>
+              <span id="pilot-correction"></span>
+            </div>
+            <button class="button" type="button" id="flight-level" hidden>Level off</button>
+            <button class="button" type="button" id="flight-match" hidden>Match course</button>
+            <button class="button" type="button" id="flight-route" hidden>Fly route</button>
+          </div>
           <div id="flight-navigation" role="group" aria-label="Flight navigation">
             <select id="flight-target" aria-label="Destination" aria-describedby="flight-nav-orbit flight-nav-range"></select>
             <div class="flight-guidance">
               <strong id="flight-nav-phase" role="status">Manual control</strong><span id="flight-nav-turn"></span>
               <div><span id="flight-nav-orbit"></span> · <span id="flight-nav-range" title="Distance from the center of the destination"></span></div>
             </div>
-            <button class="button" type="button" id="flight-auto-turn" title="Turn retrograde and brake relative to the destination">
+            <button class="button" type="button" id="flight-auto-turn" title="Brake relative to the selected destination. Use Level off to orbit the local planet.">
               <svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 20v-9a7 7 0 0 0-14 0v7m-4-4 4 4 4-4"/></svg>
               <span>Auto turn</span>
             </button>

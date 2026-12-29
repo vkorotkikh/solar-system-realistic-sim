@@ -37,6 +37,20 @@ export class Attitude {
     this.orientation.setFromRotationMatrix(new Matrix4().lookAt(forward, new Vector3(), north));
   }
 
+  /** Independent steering state, including the previous sample used to track orbital drift. */
+  clone() {
+    const copy = new Attitude(new Vector3(0, 0, 1), this.vehicle);
+    copy.orientation.copy(this.orientation);
+    copy.omega.copy(this.omega);
+    copy.alpha.copy(this.alpha);
+    copy.torque.copy(this.torque);
+    copy.angularMomentum.copy(this.angularMomentum);
+    copy.rcsFlow = this.rcsFlow;
+    copy.lastTarget.copy(this.lastTarget);
+    copy.lastDt = this.lastDt;
+    return copy;
+  }
+
   /** Track an inertial direction or hold a full body orientation. Inertia is about the current COM. */
   step(dt: number, target: Vector3 | Quaternion, inertia: Matrix3, control = true, observe?: SteeringObserver) {
     if (!Number.isFinite(dt) || dt < 0) throw new Error('Attitude requires forward time.');

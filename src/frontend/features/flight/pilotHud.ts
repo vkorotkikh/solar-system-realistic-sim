@@ -1,6 +1,6 @@
 import type { PerspectiveCamera, Vector3 } from 'three';
 import type { MarsFlight } from './marsFlight';
-import { AU_M } from '../../../constants';
+import { pilotReference } from './pilotAssist';
 import { createCourseScope } from './courseScope';
 import type { CourseForecast } from './courseTypes';
 import { courseWarning } from './courseMonitor';
@@ -145,55 +145,74 @@ export function createPilotHud(canvas: HTMLCanvasElement, strip: HTMLElement, ca
     const small = w < 420 || room < 115;
     const age = report ? f.elapsed - report.elapsed : 0;
     const note = report && courseWarning(report, age);
+    // The strip keeps the navigation reference. During a local hazard the
+    // visor and chart instead share the encountered body and its velocity.
+    if (report && report.reference.name !== name) {
+      const here = pilotReference(f, report);
+      const offset = f.position.clone().sub(here.centre);
+      const relative = f.velocity.clone().sub(here.velocity);
+      name = here.name;
+      altitude = offset.length() - here.radius;
+      speed = relative.length();
+      radial = (relative.dot(offset.normalize()) / 1000).toFixed(3) + ' km/s';
+    }
     const sideScope = w >= 735 && cy - top >= 190;
-    const compactScope = !sideScope && cy - top >= 185 && w >= 300;
+    const compactScope = !sideScope && cy - top >= 153 && w >= 300;
+    const mini = compactScope && cy - top < 185;
     const compass = !note && !compactScope && w >= 330 && cy - top >= 175 && room >= 105;
     const showScope = !f.impact && (sideScope || compactScope);
     instruments.hidden = !!f.impact;
     attr(instruments, 'style', style);
     scopeHost.hidden = !showScope;
     if (showScope) {
-      const width = sideScope ? Math.min(248, Math.floor((w - 342) / 2), Math.floor((cy - top - 70) * 248 / 152)) : 195;
+      const width = sideScope ? Math.min(248, Math.floor((w - 342) / 2), Math.floor((cy - top - 70) * 248 / 152)) : mini ? 160 : 195;
       const inset = sideScope ? Math.max(16, w * .026) : cx - width / 2;
       attr(scopeHost, 'style', 'width:' + width + 'px;left:' + inset + 'px;top:' + (top + 12) + 'px');
       scope.render(f, report);
     }
     advisory.hidden = !note;
-    if (note && report?.hazard) {
+    if (note && report) {
       // In portrait the warning replaces the duplicate radial readout below
       // the bow. Keep the scope, projected escape and flight strip visible.
       const y = compactScope ? bottom - 83 : top + 8;
       const offset = sideScope && w < 1010 ? Math.min(86, (1010 - w) / 3) : 0;
       attr(advisory, 'style', 'top:' + y + 'px;left:' + (cx + offset) + 'px');
-      attr(advisory, 'data-risk', report.hazard.kind);
+      attr(advisory, 'data-risk', report.hazard?.kind ?? 'proximity');
       action.toggleAttribute('data-alternative', !!report.alternative);
       write(risk, note.title);
       write(action, note.action);
+      advisory.toggleAttribute('data-route', !!report.alternative);
     }
     const highWarp = !paused && Number(flightRate.value) >= 600;
     write(announcement, note?.announcement ?? (!report ? 'Course unavailable' : highWarp ? 'High warp. Alerts may be late.' : ''));
     const cramped = !!note && cy - top < 148;
-    const statusY = cramped ? bottom - 12 : top + (compactScope ? 153 : note ? 102 : compass ? (full ? 139 : 110) : 19);
+    const statusY = cramped ? bottom - 12 : top + (mini ? 123 : compactScope ? 153 : note ? 102 : compass ? (full ? 139 : 110) : 19);
     const scale = Math.min(1, Math.max(.44, h / 475), w / 580);
     const left = Math.max(95, w * .125);
     const pad = full ? left + 94 : 25;
     const bounds = { width: w, height: h, left: pad, right: w - pad,
       top: cramped ? cy - 15 : Math.min(statusY + 25, cy - 20), bottom: bottom - (room >= 132 ? 92 : 22) };
 
+    const reference = pilotReference(f, report);
     const course = part('pilot-course');
     const draw = !!report && projected.checked;
     show(course, draw);
     if (draw) {
-      const eye = camera.position.clone().sub(mars).multiplyScalar(AU_M);
-      const track = lensPath(report.path, eye, report.reference.velocity, age, camera, bounds);
+      const track = lensPath(report.path, f.position, report.reference.velocity, age, camera, bounds);
       course.toggleAttribute('data-risk', !!report.hazard);
       attr(part('pilot-track'), 'd', track.line);
-      attr(part('pilot-gates'), 'd', track.gates);
-      const alt = report.alternative && lensPath(report.alternative.path, eye, report.reference.velocity, age, camera, bounds);
+      const visible = track.line.includes('L');
+      const state = report.alternative ? 'DASHED GREEN · ESCAPE ROUTE'
+        : visible ? 'PREDICTED TRACK' : 'TRACK OFF SCREEN · SEE 3D';
+      write(part('pilot-path-state'), state);
+      attr(part('pilot-path-state'), 'color', report.alternative ? '#a2ff92' : report.hazard ? '#ff927a' : '#80eaff');
+      const alt = report.alternative && lensPath(report.alternative.path, f.position, report.reference.velocity, age, camera, bounds);
       attr(part('pilot-bypass'), 'd', alt?.line ?? '');
       attr(part('pilot-bypass-gates'), 'd', alt?.gates ?? '');
     }
 
+    show(part('pilot-path-state'), draw && room >= 162 && !(compactScope && note) && w >= 320);
+    place(part('pilot-path-state'), cx, bottom - 98, w < 500 ? .9 : 1);
     const rim = Math.min(1, w / 760, h / 490);
     show(part('visor-rim'), room > 90);
     place(part('visor-rim'), 0, 0, rim);
@@ -238,7 +257,7 @@ export function createPilotHud(canvas: HTMLCanvasElement, strip: HTMLElement, ca
       attr(part('pilot-fuel-bar'), 'd', 'M-55 24h' + (110 * fuel));
     }
 
-    const directions = pilotDirections(f, camera, mars);
+    const directions = pilotDirections(f, camera, mars, reference);
     const aft: string[] = [];
     const placed: {x: number; y: number}[] = [];
     function cue(id: string, label: string, direction: Vector3 | null) {
@@ -249,7 +268,8 @@ export function createPilotHud(canvas: HTMLCanvasElement, strip: HTMLElement, ca
       const edge = point.kind === 'edge';
       const arrow = group.querySelector('use')!;
       const caption = group.querySelector('text')!;
-      const crowded = placed.some(p => Math.hypot(point.x - p.x, point.y - p.y) < 38);
+      const neighbors = placed.filter(p => Math.hypot(point.x - p.x, point.y - p.y) < 38).length;
+      const crowded = neighbors > 0;
       show(group, true);
       place(group, point.x, point.y);
       const symbol = group.querySelector('path')!;
@@ -259,8 +279,8 @@ export function createPilotHud(canvas: HTMLCanvasElement, strip: HTMLElement, ca
       attr(arrow, 'transform', `rotate(${point.angle * 180 / Math.PI}) scale(${scale})`);
       const side = point.x > cx ? -1 : 1;
       const rear = Math.round(point.degrees) > 90;
-      const title = label + (rear ? ' AFT' : '') + (small ? '' : '  ' + Math.round(point.degrees) + '°');
-      write(caption, edge || id === 'pilot-body' ? title : '');
+      const title = label + (rear ? ' AFT' : '') + (small && !edge ? '' : '  ' + Math.round(point.degrees) + '°');
+      write(caption, edge || id === 'pilot-body' ? title : id === 'pilot-goal' ? 'GOAL' : '');
       // Keep labels off the wings even when a body is almost dead ahead.
       const nearBow = Math.abs(point.x - cx) < 54 * scale + title.length * 9 + 28
         && Math.abs(point.y - cy) < 29 * scale + 10;
@@ -274,7 +294,9 @@ export function createPilotHud(canvas: HTMLCanvasElement, strip: HTMLElement, ca
         // In a braking turn the future track can cross the velocity
         // arrow horizontally. Leave a clear row for the projected gates.
         const onTrack = draw && edge && Math.abs(point.y - cy) < 38 && !cramped;
-        place(caption, side * 24, crowded ? 28 : onTrack ? -20 : 5);
+        const row = neighbors === 0 ? (onTrack ? -20 : 5)
+          : neighbors === 1 ? 28 : neighbors === 2 ? (onTrack ? -41 : -18) : 48;
+        place(caption, side * 24, row);
       }
       placed.push(point);
     }
@@ -282,8 +304,10 @@ export function createPilotHud(canvas: HTMLCanvasElement, strip: HTMLElement, ca
     show(part('pilot-bow'), !f.impact);
     cue('pilot-body', name.toUpperCase(), directions.body);
     cue('pilot-velocity', 'VEL', directions.velocity);
-    cue('pilot-aim', 'CMD', directions.aim);
-    cue('pilot-divert', 'ALT', draw ? report.alternative?.direction ?? null : null);
+    const goal = f.pilot?.active && f.pilot.goal;
+    cue('pilot-aim', goal ? 'BURN' : 'AIM', directions.aim);
+    cue('pilot-goal', 'GOAL', goal && goal.lengthSq() ? goal : null);
+    cue('pilot-divert', 'AVOID', draw ? report.alternative?.direction ?? null : null);
     const roll = f.rollRemaining * 180 / Math.PI;
     place(part('pilot-roll'), cx, cy + Math.min(82, room - (room >= 132 ? 84 : 14)));
     write(part('pilot-roll'), !f.impact && Math.abs(roll) >= .05

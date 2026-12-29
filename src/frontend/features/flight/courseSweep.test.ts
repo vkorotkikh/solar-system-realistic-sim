@@ -41,6 +41,13 @@ it('suppresses proximity while departing, then detects a return and endpoint con
   expect(sweepCourse(path, [kite, kite, kite, kite]).hazard).toMatchObject({ kind: 'impact', time: 3 });
 });
 
+it('flags a return toward a moving target even if the initial gap was smaller', () => {
+  const path = [point(0, 1000), point(5, 1500), point(10, 2000)];
+  const frames = [[body(0)], [body(100)], [body(900)]];
+  // Range opens from 1000 m to 1400 m, then falls to 1100 m at the horizon.
+  expect(sweepCourse(path, frames, 'Kite')).toEqual({ clearance: 990, stillClosing: true });
+});
+
 it('reports entry when the leg ends inside and immediate contact for existing overlap', () => {
   const frame = [body(0)];
   const path = [point(0, 30), point(5, 5)];

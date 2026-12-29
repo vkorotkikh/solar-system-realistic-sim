@@ -84,7 +84,9 @@ test('Hyperion holds the sight still for queued steering, then banks with the hu
   await expect(page.locator('#pilot-roll')).toContainText('90');
   await expect(page.locator('#pilot-aim')).toBeHidden();
   await page.keyboard.press('d');
-  await expectCue(page, 'aim', 5);
+  await expectCue(page, 'aim', 1);
+  await page.keyboard.press('Shift+d');
+  await expectCue(page, 'aim', 6);
   expect((await draw())?.orientation).toEqual(paused!.orientation);
 
   await flight('board').click();
@@ -134,7 +136,7 @@ test.describe('phone', () => {
     await expect(flight('nav-phase')).toContainText('Auto turn');
     await page.keyboard.press('d');
     await expect(flight('nav-phase')).toContainText('Manual');
-    await expect(flight('turn')).toHaveText('5.0°');
+    await expect(flight('turn')).toHaveText('1.0°');
     await expectCue(page, 'bow');
     await expect(flight('pilot-exit')).toBeInViewport({ ratio: .99 });
     await page.setViewportSize({ width: 740, height: 360 });

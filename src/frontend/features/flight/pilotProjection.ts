@@ -1,5 +1,6 @@
 import type { PerspectiveCamera, Vector3 } from 'three';
 import { AU_M } from '../../../constants';
+import type { CourseReference } from './courseTypes';
 import type { MarsFlight } from './marsFlight';
 
 interface CueBounds {
@@ -24,10 +25,14 @@ function unit(vector: Vector3, minimum = 0) {
   return Number.isFinite(length) && length > minimum ? vector.divideScalar(length) : null;
 }
 
-/** World directions. The navigation reference survives manual takeover and orbit capture. */
-export function pilotDirections(flight: MarsFlight, camera: PerspectiveCamera, marsWorld: Vector3) {
+/** The flight path follows COM velocity. The body marker follows the scene from the pilot's eye. */
+export function pilotDirections(
+  flight: MarsFlight, camera: PerspectiveCamera, marsWorld: Vector3, reference?: CourseReference,
+) {
   if (flight.impact) return { velocity: null, aim: null, body: null };
-  const target = flight.pilot?.target;
+  // A local hazard may differ from the navigation destination. Resolve the
+  // current frame without changing the pilot's target or commanded attitude.
+  const target = reference ? flight.navBody(reference.name) ?? reference : flight.pilot?.target;
   const velocity = flight.velocity.clone();
   const centre = marsWorld.clone();
   if (target) {

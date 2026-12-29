@@ -1,24 +1,26 @@
 import type { Vector3 } from 'three';
+import { coastImpact } from './coastRisk';
 import { suggestCourse } from './courseManeuver';
-import { courseFrames, heldBurn, propagateCourse, type CourseBurn } from './coursePropagation';
+import { courseFrames, propagateCourse, type CourseBurn } from './coursePropagation';
 import { courseMargin, sweepCourse } from './courseSweep';
 import { courseTraffic } from './courseTraffic';
 import type { CourseForecast, CoursePoint, CourseReference } from './courseTypes';
 import type { NavBody } from './guidance';
 import type { Field, MarsFlight } from './marsFlight';
 
-// If the closest sample is still inbound, do not simply postpone an impact
-// beyond the horizon. A closed parking orbit, however, can still pass clear.
-function clearsPeriapsis(position: Vector3, velocity: Vector3, body?: NavBody) {
-  if (!body?.mu) return false;
+// An inbound trial can merely delay impact. Near a planet, even an outbound
+// bound orbit returns to periapsis. Escaping burns need no return-pass check.
+function unresolvedPass(position: Vector3, velocity: Vector3, closing: boolean, body?: NavBody) {
+  if (!body?.mu) return closing;
   const r = position.clone().sub(body.centre);
   const v = velocity.clone().sub(body.velocity);
+  if (!closing && (r.length() > 6 * body.radius || v.lengthSq() >= 2 * body.mu / r.length())) return false;
   const h = r.clone().cross(v);
   const eccentricity = v.cross(h).divideScalar(body.mu).sub(r.normalize()).length();
-  return h.lengthSq() / (body.mu * (1 + eccentricity)) > body.radius + courseMargin(body.radius);
+  return h.lengthSq() / (body.mu * (1 + eccentricity)) <= body.radius + courseMargin(body.radius);
 }
 
-/** A held-vector estimate. Never advance live vehicles or run the flight director. */
+/** Forecast current steering and throttle without issuing any future guidance commands. */
 export function predictCourse(f: MarsFlight, field: Field): CourseForecast | null {
   if (f.impact) return null;
   try {
@@ -37,7 +39,7 @@ export function predictCourse(f: MarsFlight, field: Field): CourseForecast | nul
       return bodies[i - 1][body].centre.clone().lerp(centre, (time - start) / (frames[i].time - start));
     }
 
-    function evaluate(burn: CourseBurn | null, target?: string) {
+    function evaluate(burn: CourseBurn | 'hold' | null, target?: string) {
       const { path, impact, velocity } = propagateCourse(f, frames, burn);
       const last = path.length - 1;
       const end = path[last].time;
@@ -51,15 +53,25 @@ export function predictCourse(f: MarsFlight, field: Field): CourseForecast | nul
         const body = bodies[0].find(b => b.name === impact)!;
         result.hazard = { body, kind: 'impact', time: end, clearance: 0 };
       }
-      const unresolved = result.stillClosing &&
-        !clearsPeriapsis(path[last].position, velocity, frames[last].sources.find(s => s.name === target));
+      const sources = frames[last].sources;
+      const unresolved = !!target && (unresolvedPass(path[last].position, velocity, result.stillClosing,
+        sources.find(s => s.name === target)) || sources.some(s => s.name !== target &&
+        path[last].position.distanceToSquared(s.centre) < (6 * s.radius) ** 2 &&
+        unresolvedPass(path[last].position, velocity, false, s)));
       return { ...result, path, unresolved };
     }
 
-    const held = heldBurn(f);
-    const { path, hazard } = evaluate(held);
-    const reference = hazard?.body ?? navigation;
-    const alternative = hazard && suggestCourse(f, hazard, burn => evaluate(burn, reference.name));
+    const held = f.requestedThrust > 0 ? 'hold' : null;
+    const route = f.route;
+    const { path, hazard } = evaluate(route ? {
+      direction: f.aim, acceleration: route.gravityG * f.vehicle.standardGravity,
+      delay: Math.max(0, route.start - f.elapsed), duration: route.end - Math.max(route.start, f.elapsed),
+    } : held);
+    const coast = coastImpact(f, frames[0].sources);
+    const projectedReference = !held && !f.pilot?.active ? coast : undefined;
+    const reference = hazard?.body ?? projectedReference ?? navigation;
+    const alternative = hazard && !route && !f.pilot?.active
+      ? suggestCourse(f, hazard, frames, path, burn => evaluate(burn, reference.name)) : undefined;
 
     // Traffic is advisory only in the simulation. Stop its displayed track at first contact too.
     if (hazard?.kind === 'impact' && hazard.time < path.at(-1)!.time) {
@@ -81,7 +93,8 @@ export function predictCourse(f: MarsFlight, field: Field): CourseForecast | nul
     path.forEach(attachCentre);
     alternative?.path.forEach(attachCentre);
     return {
-      elapsed: f.elapsed, horizon: frames.at(-1)!.time, mode: held ? 'hold' : 'coast',
+      elapsed: f.elapsed, horizon: frames.at(-1)!.time, mode: route ? 'route' : held ? 'hold' : 'coast',
+      coastImpact: coast?.name, guided: f.pilot?.active,
       reference, path, hazard, alternative,
     };
   } catch {

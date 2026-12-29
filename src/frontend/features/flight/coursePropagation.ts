@@ -1,9 +1,9 @@
 import { Vector3 } from 'three';
 import { DAY_SECONDS } from '../../../constants';
+import { heldDrive } from './courseForecastDrive';
 import type { CoursePoint } from './courseTypes';
 import type { NavBody } from './guidance';
 import { advanceOrbit, type Field, type MarsFlight } from './marsFlight';
-import { DriveThermal } from './thermal';
 
 export const HORIZON = 600;
 const SAMPLE = 60;
@@ -66,25 +66,11 @@ export function courseFrames(f: MarsFlight, field: Field): CourseFrame[] {
   return frames;
 }
 
-/** Hold the delivered axial acceleration in inertial space until the fuel runs out. */
-export function heldBurn(f: MarsFlight): CourseBurn | null {
-  const brakes = f.brakesSelected ? f.vehicle.brakes : undefined;
-  if (!f.requestedThrust || (brakes && f.brakeDoors < 1)) return null;
-  // The flight's thrust gauge updates thermal.limited. Query a detached plant.
-  const thermal = new DriveThermal(f.vehicle);
-  thermal.reactor.temperature = f.thermal.reactor.temperature;
-  thermal.nozzle.temperature = f.thermal.nozzle.temperature;
-  const nozzle = thermal.limit(f.requestedThrust, 0) / f.mass;
-  if (!nozzle) return null;
-  return {
-    direction: f.bow.clone().multiplyScalar(brakes ? -1 : 1),
-    acceleration: nozzle * (brakes?.axialFraction ?? 1),
-    delay: 0,
-    duration: Math.min(HORIZON, f.remainingDv / nozzle),
-  };
-}
-
-export function propagateCourse(f: MarsFlight, frames: CourseFrame[], burn: CourseBurn | null) {
+// Only the live command requires steering and engine simulation. Candidate
+// burns follow the fixed inertial direction after their alignment delay.
+export function propagateCourse(f: MarsFlight, frames: CourseFrame[], command: CourseBurn | 'hold' | null) {
+  const drive = command === 'hold' ? heldDrive(f) : null;
+  const burn = command === 'hold' ? null : command;
   const craft: Parameters<typeof advanceOrbit>[0] = {
     position: f.position.clone(), velocity: f.velocity.clone(), impact: null, trail: [],
   };
@@ -98,10 +84,11 @@ export function propagateCourse(f: MarsFlight, frames: CourseFrame[], burn: Cour
     let { time, sources } = frames[i - 1];
     // Split on ignition and cutoff, retaining one output point per shared frame.
     while (time < frame.time && !craft.impact) {
-      const until = Math.min(frame.time, time < start ? start : time < stop ? stop : Infinity);
+      const held = drive?.(time, frame.time, craft.position, craft.velocity, sources);
+      const until = held?.until ?? Math.min(frame.time, time < start ? start : time < stop ? stop : Infinity);
       const next = until === frame.time ? frame.sources
         : interpolate(sources, frame.sources, (until - time) / (frame.time - time));
-      const acceleration = time >= start && time < stop ? thrust : coast;
+      const acceleration = held?.thrust ?? (time >= start && time < stop ? thrust : coast);
       const fraction = advanceOrbit(craft, until - time, sources, next, acceleration);
       time = fraction === 1 ? until : time + (until - time) * fraction;
       sources = next;

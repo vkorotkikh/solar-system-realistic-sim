@@ -17,10 +17,11 @@
   </g>
   <g id="pilot-course" display="none">
     <path id="pilot-track"/>
-    <path id="pilot-gates"/>
+
     <path id="pilot-bypass" stroke-dasharray="7 5" stroke-width="2.5"/>
     <path id="pilot-bypass-gates"/>
   </g>
+  <text id="pilot-path-state" class="caption"></text>
   <g id="pilot-longitude">
     <path id="pilot-graduations"/>
     <g id="pilot-degrees"></g>
@@ -74,7 +75,11 @@
     <use href="#pilot-pointer"/><text></text>
   </g>
   <g id="pilot-aim">
-    <path d="M0 -12L12 0 0 12 -12 0Z"/>
+    <path d="M0 -7L7 0 0 7 -7 0Z"/>
+    <use href="#pilot-pointer"/><text></text>
+  </g>
+  <g id="pilot-goal">
+    <path d="M0 -14L12 -7V7L0 14L-12 7V-7Z"/>
     <use href="#pilot-pointer"/><text></text>
   </g>
   <g id="pilot-divert">

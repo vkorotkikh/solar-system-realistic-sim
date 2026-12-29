@@ -3,6 +3,7 @@ import { AU_M, DAY_SECONDS, G_SI, MAJOR_BODY_IDS } from '../../../constants';
 import type { CatalogBody } from '../../../sim/catalog';
 import type { SolarSystemModel } from '../../../sim/solarSystemModel';
 import ship from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/flight.json';
+import type { CourseForecast } from './courseTypes';
 import { Attitude, type SteeringObserver } from './attitude';
 import { steeringOutput } from './rcsPhysics';
 import { arsia, carrierStructure, driveImpulsePerKg, DROPSHIP_MASS_KG, DROPSHIP_STATIONS, type FlightVehicle } from './vehicles';
@@ -53,14 +54,16 @@ export function solarField(model: SolarSystemModel, catalog: Map<string, Catalog
   };
 }
 
+function cube(n: number) { return n * n * n; }
+
 function acceleration(position: Vector3, sources: Source[]) {
   const result = new Vector3();
   const d = new Vector3();
   for (const { centre, mu, radius } of sources) {
     d.subVectors(centre, position);
-    result.addScaledVector(d, mu / Math.max(d.length(), radius) ** 3);
+    result.addScaledVector(d, mu / cube(Math.max(d.length(), radius)));
     // The origin moves with Mars. Subtract the acceleration of that origin.
-    if (centre.lengthSq()) result.addScaledVector(centre, -mu / centre.length() ** 3);
+    if (centre.lengthSq()) result.addScaledVector(centre, -mu / cube(centre.length()));
   }
   return result;
 }
@@ -135,9 +138,14 @@ export class MarsFlight {
   spentDv = 0;
   heading: Heading = 'prograde';
   private commandedG = 0;
+  private avoidance?: { start: number; end: number; gravityG: number };
+  get route() { return this.avoidance; }
   /** Signed axial command in g. Never queue a burn during dropship separation. */
   get demand() { return this.commandedG; }
-  set demand(g: number) { this.commandedG = this.departing === null ? g : 0; }
+  set demand(g: number) {
+    this.avoidance = undefined;
+    this.commandedG = this.departing === null ? g : 0;
+  }
   brakeDoors = 0;
 
   get brakeMaxG() { return this.vehicle.brakes?.maxG ?? 0; }
@@ -210,11 +218,63 @@ export class MarsFlight {
     if (body) return body.velocity ? body as NavBody : { ...body, velocity: new Vector3() };
   }
 
-  startNavigation(name: string, mode: PilotMode = 'orbit') {
+  /** Local planet for a near-surface circularization, independent of the
+   * transfer destination. In interplanetary flight there may be none. */
+  get localBody() {
+    const near = this.sources.find(body => body.name !== 'Sun' && body.mu > 0
+      && this.position.distanceToSquared(body.centre) <= (6 * body.radius) ** 2);
+    return near && this.navBody(near.name);
+  }
+
+  /** A single explicitly accepted, freshly computed avoidance maneuver.
+   * Use the actual helm, jets and throttle. Any new manual command cancels it. */
+  flyRoute(report: CourseForecast) {
+    const alt = report.alternative;
+    if (!alt || !report.hazard || report.elapsed !== this.elapsed || this.impact
+      || this.driveLocked || !this.propellant || this.pilot?.active || this.route) return;
+    this.demand = 0;
+    if (!alt.burn) return;
+    const { yaw, pitch, delay, duration, gravityG } = alt.burn;
+    this.steer('manual');
+    this.nudge(yaw, pitch);
+    const start = this.elapsed + delay;
+    this.avoidance = { start, end: start + duration, gravityG };
+  }
+
+  private routeStep() {
+    const route = this.avoidance;
+    if (!route) return Infinity;
+    if (this.driveLocked || this.impact || !this.propellant || this.elapsed >= route.end - 1e-8) {
+      this.demand = 0;
+      return Infinity;
+    }
+    if (this.elapsed < route.start - 1e-8) return route.start - this.elapsed;
+    // A missed turn invalidates the timing. Never fire through it.
+    if (this.turnRemaining > .002 || this.attitude.omega.length() > .001) {
+      this.demand = 0;
+      return Infinity;
+    }
+    this.commandedG = route.gravityG;
+    return route.end - this.elapsed;
+  }
+
+  /** Use the queued heading before surrendering attitude control. A change
+   * of camera or destination preview must never rotate the stored goal. */
+  startCourseMatch(speedMps?: number, name = this.pilot?.target.name ?? 'Mars') {
+    const body = this.navBody(name);
+    if (!body || this.pilot?.active) return;
+    const speed = speedMps ?? this.velocity.distanceTo(body.velocity);
+    if (!(speed >= 0) || !Number.isFinite(speed) || !this.aim.lengthSq()) return;
+    this.startNavigation(name, 'vector', this.aim.clone().setLength(speed));
+  }
+
+  startNavigation(name: string, mode: PilotMode = 'orbit', goal?: Vector3) {
     const target = this.navBody(name);
-    if (!target || name === 'Sun' || !(target.mu > 0) || this.impact || !this.propellant || this.driveLocked) return;
+    if (!target || name === 'Sun' || this.impact || !this.propellant || this.driveLocked) return;
+    if (mode === 'vector' ? !goal || !Number.isFinite(goal.lengthSq()) : !(target.mu > 0) || goal) return;
+    if (this.route) this.demand = 0;
     const same = this.pilot?.target.name === name ? this.pilot : null;
-    this.pilot = Object.assign(new FlightDirector(target, mode), {
+    this.pilot = Object.assign(new FlightDirector(target, mode, goal?.clone()), {
       trail: same?.trail ?? [], kiteTrail: same?.kiteTrail ?? [],
       dropTrails: same?.dropTrails ?? this.dropships.map(() => []),
     });
@@ -223,6 +283,10 @@ export class MarsFlight {
   }
 
   stopNavigation() {
+    if (this.route) {
+      this.demand = 0;
+      this.holdAttitude();
+    }
     if (this.pilot?.complete) this.pilot.stop();
     if (!this.pilot?.active) return;
     this.pilot.stop();
@@ -233,15 +297,25 @@ export class MarsFlight {
   private guide() {
     if (!this.pilot?.active) return;
     const { standardGravity } = this.vehicle;
+    const gravity = acceleration(this.position, this.sources);
+    const vector = this.pilot.mode === 'vector';
+    if (vector && this.pilot.target.centre.lengthSq()) gravity.sub(acceleration(this.pilot.target.centre, this.sources));
     const command = this.pilot.update({
       position: this.position, velocity: this.velocity, bow: this.bow, omega: this.attitude.omega.length(),
-      gravity: acceleration(this.position, this.sources), elapsed: this.elapsed,
+      gravity, elapsed: this.elapsed,
       maxAccel: this.sustainedGravity * standardGravity, cruiseAccel: this.cruiseG * standardGravity,
       remainingDv: this.remainingDv, turnSeconds: 220,
       bodies: this.sources.map(b => b.velocity ? b as NavBody : { ...b, velocity: new Vector3() }),
     });
     if (command) this.aim.copy(command.direction);
-    else this.holdAttitude();
+    else {
+      this.holdAttitude();
+      // After the burn the engine axis can be almost perpendicular to travel.
+      if (vector && this.pilot.complete && this.pilot.goal?.lengthSq()) {
+        this.heading = 'prograde';
+        this.target();
+      }
+    }
     this.demand = command ? command.acceleration / standardGravity : 0;
   }
 
@@ -305,6 +379,9 @@ export class MarsFlight {
   get brakingG() { return Math.max(0, -this.axialG); }
   get propellantFlow() { return this.thrust(0) / driveImpulsePerKg(this.vehicle); }
   get remainingDv() { return driveImpulsePerKg(this.vehicle) * Math.log1p(this.propellant / this.emptyKg); }
+
+  /** A forecast may follow pending pitch, yaw and roll without editing the command. */
+  get manualAttitude() { return this.manualTarget.clone(); }
 
   /** Shortest requested rotation, including roll for manual attitude holds (radians). */
   get turnRemaining() {
@@ -511,6 +588,7 @@ export class MarsFlight {
 
   /** Skip the calendar gap. Preserve each vehicle's local orbit during terminal approach and after capture. */
   reanchor(julianDate: number) {
+    if (this.route) this.stopNavigation();
     this.sources = this.field(julianDate);
     if (this.pilot) {
       const { target, active, mode, orbit, trail, kiteTrail, dropTrails } = this.pilot;
@@ -538,7 +616,7 @@ export class MarsFlight {
           const local = preserve(this, trail);
           if (this.kite) preserve(this.kite, kiteTrail);
           this.dropships.forEach((craft, i) => { if (craft) preserve(craft, dropTrails[i]); });
-          if (active) this.startNavigation(next.name, mode);
+          if (active) this.startNavigation(next.name, mode, this.pilot.goal);
           else if (!local) this.pilot.stop();
         }
       }
@@ -561,6 +639,7 @@ export class MarsFlight {
     let expelled = 0;
     const impulsePerKg = driveImpulsePerKg(this.vehicle);
     while (seconds > 1e-8 && !this.impact) {
+      const routeStep = this.routeStep();
       this.target();
       const angle = this.turnRemaining;
       // The velocity bearing for prograde and retrograde changes fastest near
@@ -575,7 +654,8 @@ export class MarsFlight {
       const toOpen = brakes && opening && this.brakeDoors < 1
         ? (1 - this.brakeDoors) * brakes.travelSeconds : Infinity;
       const departing = this.departing === null ? null : this.dropships[this.departing];
-      const interval = Math.min(seconds, toOpen, bearingStep, this.bay.secondsToEvent,
+      const interval = Math.min(seconds, routeStep, toOpen, bearingStep, this.bay.secondsToEvent,
+        this.pilot?.active && this.pilot.mode === 'vector' ? 1 : Infinity,
         departing?.secondsToEvent ?? Infinity, angle > .01 || this.attitude.omega.length() > .01 ? .5 : 5);
       const a = this.thrust(interval) / this.mass;
       const untilDry = a > 0 ? this.remainingDv / a : Infinity;
@@ -659,6 +739,7 @@ export class MarsFlight {
       seconds -= dt;
       this.record();
     }
+    if (this.route) this.routeStep();
     this.steeringFlow = expelled / duration;
   }
 }

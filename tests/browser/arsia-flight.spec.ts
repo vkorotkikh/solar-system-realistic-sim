@@ -79,7 +79,7 @@ test('launch, burn, coast, steer, swap cameras and leave flight on the shared cl
   await expect(byId('flight-roll')).toHaveText('5.0° right');
   await expect(byId('flight-turn')).toHaveText('5.0°');
   await page.keyboard.press('d');
-  await expect(byId('flight-turn')).toHaveText('7.1°');
+  await expect(byId('flight-turn')).toHaveText('5.1°');
   await page.locator('[data-steer="a"]').click();
   await page.locator('[data-steer="q"]').click();
   await expect(byId('flight-turn')).toHaveText('0.0°');

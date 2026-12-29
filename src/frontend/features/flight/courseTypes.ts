@@ -25,11 +25,14 @@ export interface CourseHazard {
 export interface CourseForecast {
   elapsed: number;
   horizon: number;
-  mode: 'coast' | 'hold';
+  mode: 'coast' | 'hold' | 'route';
+  guided?: boolean;
+  coastImpact?: string; // local two-body estimate, separate from the timed forecast
   reference: CourseReference; // hazard body if any, otherwise navigation reference
   path: CoursePoint[];
   hazard?: CourseHazard;
   alternative?: {
+    burn?: { yaw: number; pitch: number; delay: number; duration: number; gravityG: number };
     action: string; // concise instructions feasible with the existing controls
     path: CoursePoint[];
     direction: Vector3 | null; // inertial unit vector for initial steering, null if just coast

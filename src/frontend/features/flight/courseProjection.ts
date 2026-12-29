@@ -40,9 +40,16 @@ export function projectCourse(report: CourseForecast, velocity: Vector3): Course
   }
   tangent.normalize();
   const normal = new Vector3().crossVectors(tangent, inward);
-  const right = inward.clone().multiplyScalar(Math.cos(YAW)).addScaledVector(tangent, Math.sin(YAW));
-  const down = new Vector3().crossVectors(normal, right).multiplyScalar(COURSE_FORESHORTENING);
-  const direction = (v: Vector3) => ({ x: right.dot(v), y: down.dot(v) - NORMAL_SCALE * normal.dot(v) });
+  // Near a surface, magnify the branch where the two courses separate.
+  // Leave the limb in place instead of shrinking the route to fit the globe.
+  const close = (!!report.hazard || report.mode === 'route') && reference.radius >= 100_000
+    && path[0].position.distanceTo(reference.centre) < 1.8 * reference.radius;
+  const yaw = close ? Math.PI / 3 : YAW;
+  const right = inward.clone().multiplyScalar(Math.cos(yaw)).addScaledVector(tangent, Math.sin(yaw));
+  // Looking squarely onto the orbital plane makes the surface crossing
+  // coincide with the visible limb during a close in-plane maneuver.
+  const down = new Vector3().crossVectors(normal, right).multiplyScalar(close ? 1 : COURSE_FORESHORTENING);
+  const direction = (v: Vector3) => ({ x: right.dot(v), y: down.dot(v) - (close ? 0 : NORMAL_SCALE * normal.dot(v)) });
 
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   const relative = new Vector3();
@@ -64,7 +71,7 @@ export function projectCourse(report: CourseForecast, velocity: Vector3): Course
   // Preserve enough scale to resolve the threat. A powerful evasive burn
   // can travel many planet radii after the baseline has already hit. Let
   // its far end leave the chart instead of shrinking the approach to a dot.
-  const pad = reference.radius / 4;
+  const pad = close ? -Infinity : reference.radius / 4;
   const margin = Math.max(reference.radius, maxX - minX, maxY - minY) / 2;
   const alternateBounds = { left: minX - margin, top: minY - margin, right: maxX + margin, bottom: maxY + margin };
   const alternate = project(alternative?.path ?? []);
@@ -72,7 +79,7 @@ export function projectCourse(report: CourseForecast, velocity: Vector3): Course
   const top = Math.min(Math.max(minY, alternateBounds.top), -pad);
   const width = Math.max(Math.min(maxX, alternateBounds.right), pad) - left;
   const height = Math.max(Math.min(maxY, alternateBounds.bottom), pad) - top;
-  const full = Math.min(208 / width, 72 / height);
+  const full = Math.min(208 / width, 72 / height, 1000 / reference.radius);
   if (!(full > 0 && Number.isFinite(full))) return null;
 
   // At interplanetary distances a few minutes' motion can be subpixel.

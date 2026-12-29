@@ -66,8 +66,8 @@ export function createCourseTrack(group: SVGGElement) {
   const drops = layer('#6a9fad', 1);
   drops.setAttribute('opacity', '.65');
   const track = layer('#69f3e2', 1.9);
-  const alternate = layer('#94ff96', 2.2);
-  alternate.setAttribute('stroke-dasharray', '5 3');
+  const alternate = layer('#a2ff92', 3.4);
+  alternate.setAttribute('stroke-dasharray', '6 4');
   const arrow = layer('#69f3e2', 2);
   arrow.setAttribute('d', 'M-5 -4L0 0L-5 4');
   const warning = layer('#ff7869', 2);
@@ -76,6 +76,7 @@ export function createCourseTrack(group: SVGGElement) {
     const baseline = trace(path), escape = trace(hazard ? alternative : []);
     const event = hazard && eventPoint(path, hazard.time);
     attr(drops, 'd', baseline.drops + escape.drops);
+    attr(track, 'stroke', hazard ? '#ff796b' : '#69f3e2');
     attr(track, 'd', baseline.line);
     attr(alternate, 'd', escape.line);
     attr(arrow, 'transform', direction(path, event));

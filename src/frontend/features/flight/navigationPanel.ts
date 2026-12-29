@@ -61,16 +61,20 @@ export function navigationPanel(
     if (turn.disabled !== !!blocked) turn.disabled = autopilot.disabled = !!blocked;
     text(turnLabel, resume === 'brake' ? 'Resume auto turn' : 'Auto turn');
     text(autopilotLabel, resume === 'orbit' ? 'Resume autopilot' : 'Autopilot');
-    text(phase, active ? (pilot.mode === 'brake' ? 'Auto turn' : 'Autopilot') + ' · ' + pilot.phase
-      : selected?.complete ? selected.phase : 'Manual control');
+    const vector = active && pilot.mode === 'vector';
+    const label = vector ? 'Match course' : pilot?.mode === 'brake' ? 'Auto turn' : 'Autopilot';
+    text(phase, active ? label + ' · ' + pilot.phase
+      : f.route ? 'Flying avoidance route' : selected?.complete ? selected.phase : 'Manual control');
     // Keep the changing angle outside the live region that announces phase changes.
     const degrees = active ? Math.round(f.turnRemaining * 180 / Math.PI) : 0;
     text(angle, degrees ? ' · ' + degrees + '° to go' : '');
     if (body && preview?.name !== body.name) {
       preview = { name: body.name, label: (selected?.orbit ?? orbitTarget(body)).label };
     }
-    text(orbit, active && pilot.mode === 'brake' ? 'Relative braking' : body && preview ? preview.label + ' orbit' : '—');
-    text(range, body ? 'Range ' + km.format(f.position.distanceTo(body.centre) / 1000) + ' km' : '—');
+    const goal = vector ? pilot.goal : undefined;
+    text(orbit, goal ? 'Goal ' + (goal.length() / 1000).toFixed(3) + ' km/s'
+      : active && pilot.mode === 'brake' ? 'Relative braking' : body && preview ? preview.label + ' orbit' : '—');
+    text(range, goal && pilot ? 'Δv left ' + Math.round(f.velocity.clone().sub(pilot.target.velocity).distanceTo(goal)) + ' m/s' : body ? 'Range ' + km.format(f.position.distanceTo(body.centre) / 1000) + ' km' : '—');
     const notice = blocked || selected?.warning || '';
     if (warning.hidden !== !notice) warning.hidden = !notice;
     text(warning, notice);

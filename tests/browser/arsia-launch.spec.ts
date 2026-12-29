@@ -81,6 +81,6 @@ test('turn Kite, fly out of the ventral bay and follow both ships on touch', asy
   await page.locator('[data-steer="q"]').tap();
   await expect(page.locator('#flight-roll')).toHaveText('5.0° left');
   await page.locator('[data-steer="a"]').tap();
-  await expect(page.locator('#flight-turn')).toHaveText('7.1°');
+  await expect(page.locator('#flight-turn')).toHaveText('5.1°');
   expect(errors).toEqual([]);
 });

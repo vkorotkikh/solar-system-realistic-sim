@@ -1,4 +1,5 @@
 import type { Vector3 } from 'three';
+import { matchCourse } from './matchCourse';
 import { autoTurn } from './autoTurn';
 import { capture } from './capture';
 import { approachRadius, orbitTarget } from './orbitTarget';
@@ -44,7 +45,7 @@ export interface Command {
   warning?: string;
 }
 
-export type PilotMode = 'orbit' | 'brake';
+export type PilotMode = 'orbit' | 'brake' | 'vector';
 
 /** A flight director issues only steering and throttle orders. The host
  * vehicle executes them with its own actuators and physical limits. */
@@ -57,7 +58,7 @@ export class FlightDirector {
   private approach = false;
   private brakingAt?: number;
 
-  constructor(public target: NavBody, readonly mode: PilotMode) {
+  constructor(public target: NavBody, readonly mode: PilotMode, readonly goal?: Vector3) {
     this.orbit = orbitTarget(target);
   }
 
@@ -86,7 +87,8 @@ export class FlightDirector {
         && vehicle.velocity.distanceTo(target.velocity) < Math.max(22e3, 1.6 * Math.sqrt(target.mu / orbit.radius))) {
       this.approach = true;
     }
-    const order = this.mode === 'brake' ? autoTurn(state) : this.approach ? capture(state) : this.guideTransfer(state);
+    const order = this.goal ? matchCourse(state, this.goal)
+      : this.mode === 'brake' ? autoTurn(state) : this.approach ? capture(state) : this.guideTransfer(state);
     if (order.complete) {
       this.stop(order.phase, true, order.warning);
       return null;

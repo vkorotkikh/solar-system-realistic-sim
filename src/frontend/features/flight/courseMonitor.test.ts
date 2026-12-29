@@ -19,16 +19,20 @@ it('expires forecasts on queued manual turns, reanchors, new hulls and high warp
   expect(monitor.read(f, 500)).toBe(forecast);
   expect(predict).toHaveBeenCalledTimes(1);
   f.nudge(Math.PI / 36, 0);
-  expect(monitor.read(f, 501)?.alternative).toBeUndefined();
-  const count = predict.mock.calls.length;
-  expect(count).toBe(2);
+  const queued = monitor.read(f, 501);
+  expect(queued?.alternative?.burn).toBeDefined();
+  expect(predict).toHaveBeenCalledTimes(2);
+  // A second paused nudge changes the command while the hull remains still.
+  f.nudge(Math.PI / 36, 0);
+  expect(monitor.read(f, 501)).not.toBe(queued);
+  expect(predict).toHaveBeenCalledTimes(3);
   f.reanchor(J2000_JD + 1);
   monitor.invalidate();
   monitor.read(f, 502);
   f.advance(25);
   monitor.read(f, 503);
   monitor.read(new MarsFlight(J2000_JD, field), 503);
-  expect(predict).toHaveBeenCalledTimes(5);
+  expect(predict).toHaveBeenCalledTimes(6);
   f.impact = 'Mars';
   expect(monitor.read(f, 510)).toBeNull();
 });
