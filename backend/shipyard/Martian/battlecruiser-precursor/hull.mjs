@@ -1,8 +1,9 @@
 import { Group } from 'three';
+import { border, clipped, course, facet, lay, lozenge, strip } from './courses.mjs';
 import { block, drum } from './forms.mjs';
-import { belt, hoop, laserHead, mixed, mixedTiles, mount, outfit, raceway, sensorPod, tiles } from './machinery.mjs';
+import { belt, hoop, laserHead, mixed, mount, outfit, raceway, sensorPod } from './machinery.mjs';
 import { form, lettering, slab } from './plating.mjs';
-import { collarZ, smallTurrets } from './stations.mjs';
+import { collarZ, dock, lockY, lockZ, smallTurrets } from './stations.mjs';
 
 const sides = [-1, 1];
 // Keep the name between the drive casings, aft of the wing roots.
@@ -62,7 +63,7 @@ function walkway(parent, from, to, half, ribs) {
 }
 
 // Over the reactor and the crew decks, plates close the crown from side to side.
-function lids(parent, from, to, count) {
+function lids(parent, from, to, count, heavy) {
   const pitch = (to-from) / count;
   const half = z => Math.min(8.4, crest.sample(z)[2][0] - .1);
   for (let i = 0; i < count; i++) {
@@ -70,6 +71,7 @@ function lids(parent, from, to, count) {
     slab(parent, 'plate', [
       [-half(a), crown(a), a], [half(a), crown(a), a], [half(b), crown(b), b], [-half(b), crown(b), b],
     ], [0, 1, 0], .3, .1, .3);
+    if (!heavy) continue;
     // A narrower second layer, clipped at the forward corners.
     const at = (x, f) => { const z = a + (b-a)*f; return [x*half(z), crown(z)+.3, z]; };
     slab(parent, 'pale', [at(-.84,.08), at(.84,.08), at(.84,.7), at(.5,.92), at(-.5,.92), at(-.84,.7)], [0, 1, 0], .26, .13, .1);
@@ -81,7 +83,7 @@ const spaced = (from, to, count) => Array.from({ length: count+1 }, (_, i) => fr
 // Between the drives the hull is all plant. Frames carry the thrust into the
 // keel. Slabs cover the reactor, and the two exchanger banks ahead of it can
 // be serviced from outside.
-function plantDeck(deck, base) {
+function plantDeck(deck, base, layers) {
   const inner = z => {
     // Stop at the coaming of the center trench.
     const half = crest.sample(z)[2][0];
@@ -97,20 +99,22 @@ function plantDeck(deck, base) {
   raceway(crest, deck, 1, [.485,.545], [94, 149], 5, { rise: .5 });
 
   // Plates stop at each change of taper, so that none has to twist.
-  belt(crest, deck, 1, [[0,.5,42,66], [0,.5,66,92], [.5,1,42,71], [.5,1,71,92]]);
-  belt(crest, deck, 0, [[.45,1,42,66], [.45,1,66,92]]);
-  belt(crest, deck, 2, [[0,inner(66),42,64], [0,inner(66),64,92]]);
+  belt(crest, deck, 1, [[0,.5,42,66], [0,.5,66,92], [.5,1,42,71], [.5,1,71,92]], { layers });
+  belt(crest, deck, 0, [[.45,1,42,66], [.45,1,66,92]], { layers });
+  belt(crest, deck, 2, [[0,inner(66),42,64], [0,inner(66),64,92]], { layers });
 }
 
 // The spine is armored over the crew and command decks, where the frames
 // and the service trench both pass out of sight.
-function spine(deck, from, plan, base) {
-  const cuts = spaced(151, from, Math.round((from-151)/7));
+function spine(deck, from, cuts, plan, heavy) {
+  const base = heavy ? mixed : 'panel', layers = heavy;
   outfit(crest, deck, 1, [[.06,.94]], cuts, [plan], { margin: 1.3, base });
   for (const z of cuts.slice(1)) hoop(crest, deck, z, [0,.7], [1,.97], { high: .8 });
   const runs = from < 236 ? [[from,236], [236,277], [277,320]] : [[from,288], [288,320]];
+  belt(crest, deck, 1, runs.map(([a, b]) => [0,.46,a,b]), { layers });
   // The raised trunk wears a red orange rim, as Hyperion's docking trunks do.
-  belt(crest, deck, 1, runs.flatMap(([a, b]) => [[0,.46,a,b], [.46,1,a,b,'oxide']]));
+  if (heavy) course(deck, strip(crest, 1, [.47,.99], 4), 2, [from+.2, 319.8], spaced(from+3, 317, 14), {}, 1);
+  else belt(crest, deck, 1, runs.map(([a, b]) => [.46,1,a,b,'oxide']), { layers });
 }
 
 function casemate(core, side, heavy) {
@@ -120,10 +124,11 @@ function casemate(core, side, heavy) {
   crest.draw(deck, 'slate');
 
   const base = heavy ? mixed : 'panel';
-  plantDeck(deck, base);
-  spine(deck, heavy ? 236 : 256, { hatch: [163, 214], radiator: [side > 0 ? 226 : 198] }, base);
+  plantDeck(deck, base, heavy);
+  if (heavy) spine(deck, 236, spaced(151, 236, 12), { hatch: [163, 214], radiator: [side > 0 ? 226 : 198] }, true);
+  else spine(deck, 256, [151, 158, 165, 179, 186, 193, 207, 214, 221, 235, 242, 249, 256], { hatch: [158, 207], radiator: [186, 214, 242] }, false);
 
-  for (let i = 0; i < 3; i++) lids(deck, 42+i*50/3, 42+(i+1)*50/3, 1);
+  for (let i = 0; i < 3; i++) lids(deck, 42+i*50/3, 42+(i+1)*50/3, 1, heavy);
   const z = collarZ(heavy);
   const collar = side > 0;
   const stop = collar && heavy ? 139 : 148;
@@ -132,16 +137,16 @@ function casemate(core, side, heavy) {
   commsPad(deck, 120.5);
   if (!collar && heavy) {
     walkway(deck, 153, 234, 4.6, 9);
-    lids(deck, 236, 320, 4);
+    lids(deck, 236, 320, 4, heavy);
   } else if (!collar) {
     walkway(deck, 153, 253, 4.6, 11);
-    lids(deck, 256, 320, 3);
+    lids(deck, 256, 320, 3, heavy);
   } else if (heavy) {
     walkway(deck, 175, 206, 4.4, 4);
   } else {
     walkway(deck, 153, 169, 4.8, 2);
     walkway(deck, 205, 253, 4.5, 6);
-    lids(deck, 256, 320, 3);
+    lids(deck, 256, 320, 3, heavy);
   }
   if (collar) dockingCollar(deck, z);
   if (!heavy) {
@@ -235,85 +240,90 @@ function rakedFrames(core, s) {
   }
 }
 
-// Two rows of bays on each chamfer. The raceway between them carries coolant
-// supply and return, gun power and the CO₂ feed to the forward jets.
-const upper = [[.03,.42], [.58,.97]], lower = [[.97,.58], [.42,.03]];
-const equipment = {
-  aft: [
-    { radiator: [164, 199], hatch: [176, 217] },
-    { radiator: [170, 205], hatch: [193, 228] },
-  ],
-  fore: [{ hatch: [241] }, { radiator: [246] }],
-  jets: [{ hatch: [322] }, { hatch: [328] }],
+// The corners of the keel. A course runs over the frames from under the engine
+// struts to the forward load frame and breaks only where another load frame
+// carries the wings. The coolant raceway passes below it, out of reach. On
+// Acheron the superstructure stands on the inner half of the upper chamfer, so
+// the course there is narrower and keeps to the outer half.
+const backing = .72;
+const corner = (t, shift = 0, half = 4.6) => {
+  const chamfer = facet([28.6,t*15.6], [19.2,t*25]);
+  return {
+    t, shift, half, chamfer,
+    lane: { ...chamfer, middle: chamfer.middle.map((n, i) => n + shift*chamfer.along[i]) },
+    deck: facet([19.2,t*25], [13.2,t*25]),
+    flank: facet([28.6,t*15.6], [28.6,t*14.1]),
+    face: t > 0 ? 2 : 0,
+    at: u => t > 0 ? u : 1-u,
+  };
 };
+const corners = heavy => [corner(-1), heavy ? corner(1, -3.62, 2.68) : corner(1)];
+const casemateFoot = z => crest.sample(z)[0][0] + .1;
 
-function lightHull(parent, [from, to], plan, heavy) {
-  const cuts = spaced(from, to, Math.round((to-from)/5.8));
-  const locked = (z, t) => t > 0 && z > 197 && z < 222;
-  for (const t of sides) {
-    const high = t > 0;
-    for (const z of cuts) {
-      // Frames run from the wing root over the chine and up to the casemate.
-      if (high) hoop(pressureHull, parent, z, locked(z, t) ? [2,.04] : [1,.755], [3,.05], { lean: 3 });
-      else hoop(pressureHull, parent, z+3, [0,.02], [1,.245], { lean: -3 });
-    }
-    outfit(pressureHull, parent, high ? 2 : 0, high ? upper : lower, cuts, plan, { lean: 2, base: heavy ? mixedTiles : 'tile' });
-    raceway(pressureHull, parent, high ? 2 : 0, [.44,.56], [from-2, to+3], Math.max(1, Math.round((to-from)/14)));
-    // Crew hatches and refuelling ports along the wing root. Ahead of the
-    // bulkhead the thick wing covers all but a strip, which is armored.
-    if (from > 233) {
-      belt(pressureHull, parent, 1, [[high ? .935 : .065, high ? 1 : 0, from+.6, to-.6]]);
-      continue;
-    }
-    outfit(pressureHull, parent, 1, [high ? [.765,.965] : [.235,.035]], cuts, [
-      t > 0 ? { hatch: [167, 187, 230, 241], port: [195, 224] } : { hatch: [167, 187, 230, 241] },
-    ], { lean: .6, skip: z => locked(z, t), base: heavy ? mixed : 'panel' });
-  }
-}
-
-// Belt armor covers the six crew decks and the command decks ahead of them.
-// Each cabin deck has an escape pod in every corner of the hull. They leave
-// at 45°, clear of the wings and their guns.
-const cabins = [259.5, 282.5];
 // The mould line stands off the pressure hull by the depth of the frames.
-// Neighbouring faces run past the knuckle to meet at that height.
-const flush = 1.05, meet = flush*Math.tan(Math.PI/8);
-function crewBelt(parent, [from, to]) {
-  const past = meet/pressureHull.span(2, 300), rim = meet/pressureHull.span(1, 300);
-  const joint = Math.max(cabins[1], from + (to-from)*.56);
-  for (const t of sides) {
-    const at = u => t > 0 ? u : 1-u, face = t > 0 ? 2 : 0;
-    const strips = [
-      [at(.5), at(1+past), from, joint-8], [at(.5), at(1+past), joint-8, to-15], [at(.5), at(1+past), to-15, to, 'plate', -1],
-      ...tiles(at(-past), at(.5), cabins[1], to),
-    ];
-    if (cabins[0]-from > 2) strips.push(...tiles(at(-past), at(.5), from, cabins[0]));
-    belt(pressureHull, parent, face, strips, { top: flush });
-    const pitch = (cabins[1]-cabins[0])/6;
-    for (let i = 0; i < 6; i++) {
-      mount(pressureHull, parent, face, at(.25-past/2), cabins[0]+(i+.5)*pitch, 'pod', 6.9, pitch-.1);
-    }
-    mount(pressureHull, parent, face, at(.75), to-9, 'decoys', 4.4, 10, { rise: .25 });
-    belt(pressureHull, parent, 1, [[at(.755), at(1+rim), from, joint], [at(.755), at(1+rim), joint, to]], { top: flush });
-    // Armor fills the notch ahead of the wing roots.
-    belt(pressureHull, parent, 1, [[at(.5), at(.755), 308.2, to, 'plate', -1]], { top: flush });
-    // A closing strip carries the same line across to the casemate.
-    for (const s of sides) {
-      slab(parent, 'plate', [
-        [s*14.6,t*25,from+.11], [s*19.7,t*25,from+.11], [s*19.7,t*25,to-.11], [s*13.6,t*25,to-.11],
-      ], [0,t,0], flush, .1, .2);
-    }
+const flush = 1.05;
+
+function aftCourse(core, heavy) {
+  const cuts = [139, 148.4, ...spaced(152.5, heavy ? 233 : dock.aft-1, heavy ? 14 : 10)];
+  for (const edge of corners(heavy)) {
+    const { t, lane, half, at } = edge;
+    raceway(pressureHull, core, edge.face, [.44,.56], [151.5, 234], 6, { rise: .25 });
+    course(core, lane, half, [181, 233], spaced(184, 229.9, 8), { 3: 'hatch', 5: 'vent', 7: 'hatch' });
+    // The struts shade the corner aft of that, so gray sheets will do there.
+    for (const [a, b] of [[152,166.4], [166.4,180.8]]) lay(core, 'slate', lane, clipped([-half, half], [a+.1, b-.1]));
+    for (const [a, b] of [[152,166], [166,180], [180,193], [193,207], [207,221], [221,233]]) border(core, edge, [a, b], casemateFoot);
+    border(core, edge, [151.8, 233.3], casemateFoot, { finish: 'slate', top: backing });
+
+    // Crew hatches and refuelling ports along the wing root. Pavonis's transfer
+    // hull covers the forward end, and Acheron's cargo lock sits in the middle.
+    const locked = z => heavy && t > 0 && Math.abs(z-lockZ(true)) < 12.5;
+    for (const z of cuts) if (!locked(z)) hoop(pressureHull, core, z, [1, Math.min(at(.755), at(.92))], [1, Math.max(at(.755), at(.92))], { high: .8 });
+    const plan = heavy ? { hatch: [167, 187, 230], port: t > 0 ? [195, 224] : [] }
+      : t > 0 ? { hatch: [167, 187], port: [195, 206] } : { hatch: [167, 187, 206] };
+    outfit(pressureHull, core, 1, [[at(.765), at(.91)]], cuts, [plan], {
+      skip: z => Math.abs(z-150) < 2 || locked(z), base: heavy ? mixed : 'panel',
+    });
   }
 }
 
-function cargoLock(core, s) {
-  const lock = (name, x, y, z, w, h, l) => block(core, name, x*s, y, z, w, h, l);
-  lock('steel', 29, 10.9, 209.6, 1.5, 6.6, 20.4);
-  lock('black', 29.7, 10.9, 209.6, .5, 4.9, 15.6);
+// The six cabin decks have an escape pod in every corner of the hull. They
+// leave at 45°, clear of the wings and their guns. Lozenges armor the command
+// decks ahead of them, and a block of decoy tubes fills one bay.
+const cabins = [259.5, 282.5];
+function foreCourse(mantles, heavy) {
+  const pitch = (cabins[1]-cabins[0])/6, decoys = 308.4;
+  const straps = [...spaced(240.1, cabins[0], 3), ...spaced(cabins[0], cabins[1], 3).slice(1), ...spaced(cabins[1], 328.5, 8).slice(1)];
+  const bay = straps.findLastIndex(z => z < decoys);
+  for (const edge of corners(heavy)) {
+    const { chamfer, lane, shift, half, face, at } = edge;
+    raceway(pressureHull, mantles, face, [.44,.56], [236, 333], 7, { rise: .25 });
+    course(mantles, lane, half, [237, 331.5], straps, { 0: 'vent', 2: 'hatch', [bay]: 'open', [bay+2]: 'hatch', [bay+3]: 'vent' });
+    for (let i = 0; i < 6; i++) lozenge(mantles, lane, half, cabins[0]+(i+.5)*pitch, 2.4, true);
+    for (let i = 0; i < 4; i++) lozenge(mantles, lane, half, cabins[1]+(i+.5)*5.75, 3.1);
+    lay(mantles, 'black', lane, clipped([-half, half], [straps[bay], straps[bay+1]]), { top: .6 });
+    mount(pressureHull, mantles, face, at(.5 + shift/chamfer.half/2), decoys, 'decoys', 2*half-.5, 4.6, { rise: .25 });
+    const joints = [237, 248, 262, 281, 290, 302, 313, 322, 331.5];
+    joints.slice(1).forEach((z, i) => border(mantles, edge, [joints[i]+.3, z-.3], casemateFoot, { finish: 'pale', clip: 1.2 }));
+    border(mantles, edge, [237, 331.5], casemateFoot, { finish: 'slate', top: backing });
+    // Armor fills the notch ahead of the wing roots. Acheron's wings are thinner,
+    // so there it covers the flank over them too.
+    belt(pressureHull, mantles, 1, [
+      [at(.5), at(.755), 308.2, 311.5, 'plate', -1],
+      ...heavy ? [237, 262, 290] : [290],
+    ].map((strip, i, all) => Array.isArray(strip) ? strip : [at(.755), at(.94), strip, all[i+1] ?? 311.5, 'plate', -1]), { top: flush });
+  }
+}
+
+// Doors to the holds in the keel. Pavonis's open into the transfer hulls.
+function cargoLock(core, s, heavy) {
+  const [y0, z0] = [lockY(heavy), lockZ(heavy)];
+  const lock = (name, x, y, z, w, h, l) => block(core, name, x*s, y0+y, z0+z, w, h, l);
+  lock('steel', 29, 0, 0, 1.5, 6.6, 20.4);
+  lock('black', 29.7, 0, 0, .5, 4.9, 15.6);
   for (const t of sides) {
-    lock('slate', 30, 10.9, 209.6+t*3.8, .4, 4.5, 7.1);
-    lock('lamp', 30.15, 12.8, 209.6+t*3.8, .2, .25, 3);
-    lock('oxide', 30.1, 10.9, 209.6+t*7.8, .4, 4.9, .4);
+    lock('slate', 30, 0, t*3.8, .4, 4.5, 7.1);
+    lock('lamp', 30.15, 1.9, t*3.8, .2, .25, 3);
+    lock('oxide', 30.1, 0, t*7.8, .4, 4.9, .4);
   }
 }
 
@@ -354,16 +364,14 @@ export function addHull(root, heavy = false) {
   for (const s of sides) {
     if (heavy) rakedFrames(core, s);
     else nameplate(core, s, root.name.toUpperCase());
-    cargoLock(core, s);
+    cargoLock(core, s, heavy);
     casemate(core, s, heavy);
   }
   if (heavy) pylonBays(core);
-  lightHull(core, [152.5, 233], equipment.aft, heavy);
+  aftCourse(core, heavy);
   const mantles = new Group();
   mantles.name = 'Forward shoulders';
   root.add(mantles);
-  if (!heavy) lightHull(mantles, [239, 254], equipment.fore);
-  crewBelt(mantles, [heavy ? 236.5 : 255, 313]);
-  lightHull(mantles, [315, 331], equipment.jets, heavy);
+  foreCourse(mantles, heavy);
   arrays(mantles);
 }

@@ -31,7 +31,7 @@ function structure(wing) {
     // The deck over it steps up in two layers.
     const deck = (x, y, z) => [x, s*y, z];
     slab(wing, 'plate', [deck(29.4,6.3,283.8), deck(50.4,6.3,283.8), deck(33.6,6.3,300), deck(29.4,6.3,300)], [0,s,0], .28, .12, .1);
-    slab(wing, 'pale', [deck(30.4,6.58,285), deck(42,6.58,285), deck(43.6,6.58,287.4), deck(34.4,6.58,296.6), deck(30.4,6.58,296.6)], [0,s,0], .24, .12, .1);
+    slab(wing, 'plate', [deck(30.4,6.58,285), deck(42,6.58,285), deck(43.6,6.58,287.4), deck(34.4,6.58,296.6), deck(30.4,6.58,296.6)], [0,s,0], .24, .12, .1);
     deckPlan(wing, s);
     magazines(wing, s);
   }
@@ -67,8 +67,8 @@ function brow(wing) {
       slab(face, 'plate', [on(a,.02), on(b,.02), on(b,.64), on(a,.64)], [0,s,.4], .3, .1);
       slab(face, 'oxide', [on(a,.68), on(b,.68), on(b,.98), on(a,.98)], [0,s,.4], .3, .1);
       const [p, q] = i % 2 ? [a+.02, b-.05] : [a+.05, b-.02];
-      slab(face, 'pale', [on(p,.12,.3), on(q,.12,.3), on(q-.015,.54,.3), on(p,.54,.3)], [0,s,.4], .24, .12, .1);
-      slab(face, i % 2 ? 'pale' : 'plate', [[at(a,6.3,-9)[0],s*6.3,-9], [at(b,6.3,-9)[0],s*6.3,-9], at(b,s*6.3,-5.2), at(a,s*6.3,-5.2)], [0,s,0], .28, .1);
+      slab(face, 'plate', [on(p,.12,.3), on(q,.12,.3), on(q-.015,.54,.3), on(p,.54,.3)], [0,s,.4], .24, .12, .1);
+      slab(face, 'plate', [[at(a,6.3,-9)[0],s*6.3,-9], [at(b,6.3,-9)[0],s*6.3,-9], at(b,s*6.3,-5.2), at(a,s*6.3,-5.2)], [0,s,0], .28, .1);
     }
   }
   const panel = (finish, x0, x1, y0, y1, depth, z = front-.3) =>
@@ -141,7 +141,7 @@ function chine(wing) {
         point(a,7.4,5.5), point(a,1.9,2.9), point(b,1.9,2.9), point(b,7.4,5.5),
       ], out, .3, .1);
       const step = i % 2 ? [a+1.4,b-5] : [a+5,b-1.4];
-      slab(wing, 'pale', [
+      slab(wing, 'plate', [
         point(step[0],6.6,5.36+.26), point(step[0],2.9,3.4+.28), point(step[1],2.9,3.4+.28), point(step[1],6.6,5.36+.26),
       ], out, .22, .1, .1);
       if (i === 2 || i === 5) block(wing, 'lamp', edge((a+b)/2)-1.1, s*2.25, (a+b)/2, .4, .3, 3);
@@ -223,7 +223,7 @@ function magazines(wing, s) {
     const z = bay.aft + (i+.5)*pitch, l = pitch/2-.13;
     const lay = (finish, y, depth, points) => slab(wing, finish, points.map(([u, v]) => [x+u, s*y, z+v*l]), [0,s,0], depth, .12, .2);
     lay('plate', 6.95, .4, [[-6.3,-1], [6.3,-1], [6.3,1], [-6.3,1]]);
-    lay('pale', 7.35, .24, i % 2 ? [[-5.3,-.86], [5.3,-.86], [5.3,.5], [2.2,.86], [-5.3,.86]] : [[-5.3,-.86], [2.2,-.86], [5.3,-.5], [5.3,.86], [-5.3,.86]]);
+    lay('plate', 7.35, .24, i % 2 ? [[-5.3,-.86], [5.3,-.86], [5.3,.5], [2.2,.86], [-5.3,.86]] : [[-5.3,-.86], [2.2,-.86], [5.3,-.5], [5.3,.86], [-5.3,.86]]);
     lay('plate', 7.59, .2, [[-4.2,-.6], [1,-.6], [1,.2], [-1.4,.6], [-4.2,.6]]);
   }
 }

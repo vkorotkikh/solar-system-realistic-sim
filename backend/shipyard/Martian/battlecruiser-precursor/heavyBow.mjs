@@ -1,5 +1,6 @@
 import { Group, LatheGeometry, Mesh, Vector2 } from 'three';
 import { block, drum, loft, material } from './forms.mjs';
+import { course, strip } from './courses.mjs';
 import { addKeelHarness } from './harness.mjs';
 import { belt, fit, hoop, mixed, mount, outfit, seat } from './machinery.mjs';
 import { form, insignia, lettering, mark, prism, slab } from './plating.mjs';
@@ -23,6 +24,8 @@ const loadFrame = [398, 401, 404];
 const paint = z => z > 397 && z < 400 ? 'oxide' : 'plate';
 // Plates break at every change of section, so none has to twist far.
 const courses = [404, 418, 434, 448, 461.2];
+
+const stations = (from, to, count) => Array.from({ length: count+1 }, (_, i) => from + i*(to-from)/count);
 
 // The deck ahead of the forward mount is built up in layers over the magazines
 // and the tubes. A sunken trench down the middle leads crews to the launch gear.
@@ -51,21 +54,21 @@ function foredeck(upper) {
     }
   }
 
-  // Second layer in pale plate, third over the magazine. Points are [x, z].
-  const lay = (finish, level, ...points) => jaw.plate(upper, finish, 3,
+  // A second layer, and a third over the magazine and the tubes. Points are [x, z].
+  const lay = (level, ...points) => jaw.plate(upper, 'plate', 3,
     points.map(([x, z]) => [.5 - x/(2*jaw.sample(z)[3][0]), z, .3 + level*.26]), .26, .13, sides, .12);
-  lay('pale', 0, [4.4,373], [11,373], [15.4,380], [15.4,391.2], [4.4,391.2]);
-  lay('plate', 1, [5.4,376], [8.6,376], [12.4,382.4], [12.4,391.2], [5.4,391.2]);
-  lay('pale', 0, [4.4,404.8], [16.4,404.8], [20.4,410], [20.4,417.4], [7.4,417.4], [4.4,412.4]);
-  lay('plate', 0, [4.4,418.6], [12.6,418.6], [18.8,433.4], [4.4,433.4]);
-  lay('pale', 0, [13.4,418.6], [22.8,418.6], [25.8,426], [25.8,433.4], [19.6,433.4]);
-  lay('pale', 1, [5.4,424.2], [13.2,424.2], [16.6,432.6], [5.4,432.6]);
-  lay('plate', 0, [4.4,434.6], [19.2,434.6], [16.2,447.4], [4.4,447.4]);
-  lay('pale', 1, [5.4,435.4], [16.6,435.4], [14.6,443.4], [11,446.4], [5.4,446.4]);
-  lay('pale', 0, [20,434.6], [26.6,434.6], [27.8,441], [24,447.4], [17,447.4]);
-  lay('pale', 0, [.4,448.8], [12.6,448.8], [16.6,460.2], [.4,460.2]);
-  lay('plate', 1, [1.4,452], [10.6,452], [12.8,459.2], [1.4,459.2]);
-  lay('plate', 0, [13.4,448.8], [27.4,448.8], [30,453.4], [30,460.2], [17.4,460.2]);
+  lay(0, [4.4,373], [11,373], [15.4,380], [15.4,391.2], [4.4,391.2]);
+  lay(1, [5.4,376], [8.6,376], [12.4,382.4], [12.4,391.2], [5.4,391.2]);
+  lay(0, [4.4,404.8], [16.4,404.8], [20.4,410], [20.4,417.4], [7.4,417.4], [4.4,412.4]);
+  lay(0, [4.4,418.6], [12.6,418.6], [18.8,433.4], [4.4,433.4]);
+  lay(0, [13.4,418.6], [22.8,418.6], [25.8,426], [25.8,433.4], [19.6,433.4]);
+  lay(1, [5.4,424.2], [13.2,424.2], [16.6,432.6], [5.4,432.6]);
+  lay(0, [4.4,434.6], [19.2,434.6], [16.2,447.4], [4.4,447.4]);
+  lay(1, [5.4,435.4], [16.6,435.4], [14.6,443.4], [11,446.4], [5.4,446.4]);
+  lay(0, [20,434.6], [26.6,434.6], [27.8,441], [24,447.4], [17,447.4]);
+  lay(0, [.4,448.8], [12.6,448.8], [16.6,460.2], [.4,460.2]);
+  lay(1, [1.4,452], [10.6,452], [12.8,459.2], [1.4,459.2]);
+  lay(0, [13.4,448.8], [27.4,448.8], [30,453.4], [30,460.2], [17.4,460.2]);
 }
 
 function upperBow(upper) {
@@ -78,15 +81,19 @@ function upperBow(upper) {
   foredeck(upper);
 
   // The glacis faces forward and up, in three courses of thin flush armor.
-  // The lowest is Hyperion's bow course.
   const low = .24, mid = .62;
   const bands = [[344.3,358], [358,372], [372,392], [392,398], [398,401], [401,404], ...courses.slice(1).map((z, i) => [courses[i], z])];
   belt(jaw, upper, 2, bands.flatMap(([a, b]) => {
     const step = a === 398 ? 'oxide' : 'plate';
     // Leave the jets clear, and lay one smooth plate under the painted markings.
     const middle = b < 360 ? -1 : a >= 404 && b <= 434 ? 4 : undefined;
-    return [[0,low,a,b,b < 360 ? 'plate' : 'oxide'], [low,mid,a,b,step,middle], [mid,1,a,b,step]];
+    const base = b < 360 || a === 398 ? [[0,low,a,b,step]] : [];
+    return [...base, [low,mid,a,b,step,middle], [mid,1,a,b,step]];
   }));
+  // The lowest is Hyperion's bow course, in the same plates and straps as the keel's.
+  const waist = strip(jaw, 2, [.01,low-.01], 7.6);
+  course(upper, waist, 3.8, [358.2, 397.8], stations(361, 395.2, 6), { 1: 'hatch', 4: 'vent' });
+  course(upper, waist, 3.8, [401.2, 461], stations(404, 456, 9), { 1: 'hatch' });
   // The side wall is the likeliest place to be hit from the beam.
   belt(jaw, upper, 1, bands.map(([a, b]) => [0,1,a,b]));
   // The aft faces of the overhang look back at the wings.
@@ -159,9 +166,10 @@ function lowerBow(lower) {
   // A second course tops the lower half, with a hoop at its heel.
   belt(chin, lower, 1, [
     [0,1,358,383], [0,1,383,385.4,'oxide'],
-    ...[[385.4,402], [402,418], [418,427]].flatMap(([a, b]) => [[0,.46,a,b], [.46,1,a,b,'oxide']]),
-    [0,1,427,434.4],
+    [0,.46,385.4,402], [0,.46,402,418], [0,.46,418,427], [0,1,427,434.4],
   ]);
+  course(lower, strip(chin, 1, [.47,.99], 4), 2, [385.6, 417.9], stations(388.4, 415.2, 5), { 1: 'hatch' }, 1);
+  course(lower, strip(chin, 1, [.47,.99], 4), 2, [418.1, 426.9], [420.5, 424.5], {}, 1);
   mount(chin, lower, 1, .5, 352.4, 'jets', 6.8, 11);
   belt(chin, lower, 0, [[0,1,347.4,365], [0,1,365,383], [0,1,383,385.4,'oxide'], [0,1,385.4,402], [0,1,402,418], [0,1,418,427], [0,1,427,434.4]]);
   // The snub front faces forward and down, so it is armored from side to side.
@@ -171,7 +179,7 @@ function lowerBow(lower) {
     for (const s of sides) {
       slab(lower, 'plate', [[s*.12,y0,a+.1], [s*(x0-.1),y0,a+.1], [s*(x1-.1),y1,b-.1], [s*.12,y1,b-.1]], [0,-1,.6], .3, .1);
       const at2 = (x, t) => [s*x, y0+(y1-y0)*t-.27, a+.1+(b-a-.2)*t+.14];
-      slab(lower, 'pale', [at2(1,.14), at2(x0*.5,.14), at2(x0*.68,.5), at2(x0*.68,.86), at2(1,.86)], [0,-1,.6], .26, .13, .1);
+      slab(lower, 'plate', [at2(1,.14), at2(x0*.5,.14), at2(x0*.68,.5), at2(x0*.68,.86), at2(1,.86)], [0,-1,.6], .26, .13, .1);
     }
   }
   for (const s of sides) block(lower, 'lamp', s*13, -14.6, 434.8, 3.4, .4, .3);
