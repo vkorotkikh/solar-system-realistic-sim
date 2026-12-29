@@ -43,21 +43,19 @@ export function projectCourse(report: CourseForecast, velocity: Vector3): Course
     tangent.crossVectors(inward, pole);
   }
   tangent.normalize();
-  const normal = new Vector3().crossVectors(tangent, inward);
-  // In a low encounter, look toward the near side of the approaching limb
-  // so the vehicle, contact and escape remain in front of the sphere.
-  const close = (!!report.hazard || report.mode === 'route') && reference.radius >= 100_000
-    && range < 1.8 * reference.radius;
-  // Take the same side of the orbital plane as the full Orbit camera
-  // on approach, with prograde travel running to the right.
-  if (close) normal.negate();
-  const yaw = (close ? 112 : 12) * Math.PI / 180;
+  // Use the same side of the orbital plane as the orbit map. Let distance
+  // determine the camera, so clearing a warning cannot mirror the course.
+  const normal = new Vector3().crossVectors(inward, tangent);
+  const radii = range / reference.radius;
+  const proximity = reference.radius < 100_000 ? 0 : Math.max(0, Math.min(1, (3 - radii) / 1.2));
+  const blend = proximity * proximity * (3 - 2 * proximity);
+  const yaw = (12 + 100 * blend) * Math.PI / 180;
   const right = inward.clone().multiplyScalar(Math.cos(yaw)).addScaledVector(tangent, Math.sin(yaw));
   const across = new Vector3().crossVectors(normal, right);
   // Use one orthonormal camera for both the trajectories and the globe.
   // SVG y increases downward and depth increases toward the observer.
   // A steeper camera keeps the ship and escape clear of the apparent limb.
-  const tilt = close ? .82 : COURSE_FORESHORTENING;
+  const tilt = COURSE_FORESHORTENING + (.82 - COURSE_FORESHORTENING) * blend;
   const rise = Math.sqrt(1 - tilt ** 2);
   const down = across.clone().multiplyScalar(tilt).addScaledVector(normal, rise);
   const eye = across.clone().multiplyScalar(rise).addScaledVector(normal, -tilt);
@@ -84,14 +82,17 @@ export function projectCourse(report: CourseForecast, velocity: Vector3): Course
   // Preserve enough scale to resolve the threat. A powerful evasive burn
   // can travel many planet radii after the baseline has already hit. Let
   // its far end leave the chart instead of shrinking the approach to a dot.
-  const pad = close ? -Infinity : .54 * reference.radius;
+  // Zoom toward the surface under the ship, keeping its clearance visible
+  // even when the rest of the globe leaves this small viewport.
+  const pad = .54 * reference.radius * (1 - blend);
+  const foot = direction(inward.clone().multiplyScalar(-reference.radius * blend));
   const margin = Math.max(reference.radius, maxX - minX, maxY - minY) / 2;
   const alternateBounds = { left: minX - margin, top: minY - margin, right: maxX + margin, bottom: maxY + margin };
   const alternate = project(alternative?.path ?? []);
-  const left = Math.min(Math.max(minX, alternateBounds.left), -pad);
-  const top = Math.min(Math.max(minY, alternateBounds.top), -pad);
-  const width = Math.max(Math.min(maxX, alternateBounds.right), pad) - left;
-  const height = Math.max(Math.min(maxY, alternateBounds.bottom), pad) - top;
+  const left = Math.min(Math.max(minX, alternateBounds.left), foot.x - pad);
+  const top = Math.min(Math.max(minY, alternateBounds.top), foot.y - pad);
+  const width = Math.max(Math.min(maxX, alternateBounds.right), foot.x + pad) - left;
+  const height = Math.max(Math.min(maxY, alternateBounds.bottom), foot.y + pad) - top;
   // Bound magnification so the globe still has noticeable curvature even
   // when the forecast has only a few seconds left before contact.
   const full = Math.min(208 / width, 72 / height, 175 / reference.radius);

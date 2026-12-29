@@ -95,8 +95,11 @@ it('keeps a visible arc of prograde motion in the initial Mars orbit', () => {
   const p = projectCourse({ reference, path, mode: 'coast', horizon: 600, elapsed: 0 }, new Vector3(0, speed, 0))!;
   expectInFrame(p);
   const [start, , end] = p.path;
-  expect(p.body.x).toBeGreaterThan(start.x);
-  expect(end.x).toBeGreaterThan(start.x);
+  // Look toward the near limb with prograde travel to the right, just
+  // as in the low-altitude impact view and the full orbit map.
+  expect(p.body.x).toBeLessThan(start.x);
+  expect(start.depth).toBeGreaterThan(0);
+  expect(end.x - start.x).toBeGreaterThan(50);
   expect(start.y - end.y).toBeGreaterThan(20);
 });
 

@@ -69,3 +69,27 @@ it('shows a three-dimensional descent and a distinct escape in the paused Mars d
   expect(alternative.some(p => p.time > impact.time && visible(p))).toBe(true);
   expect(Math.min(...alternative.map(p => Math.hypot(p.x - impact.x, p.y - impact.y)))).toBeGreaterThan(8);
 });
+
+it('keeps the camera on the same side when a hazard appears, clears or becomes a route', () => {
+  const planet = { ...reference, name: 'Mars', radius: 3_389_500 };
+  const velocity = new Vector3(-1000, 3000, 0);
+  const normal = new Vector3(0, 0, 1);
+  let previous: Vector3 | undefined;
+  for (let i = 0; i <= 260; i++) {
+    const start = new Vector3(planet.radius * (1.01 + i / 100), 0, 0);
+    const path = [0, 60].map(time => ({ time, position: start.clone().addScaledVector(velocity, time) }));
+    const coast = { reference: planet, path, elapsed: 0, horizon: 60, mode: 'coast' as const };
+    const hazard = { body: planet, kind: 'impact' as const, time: 60, clearance: 0 };
+    const safe = projectCourse(coast, velocity)!;
+    const warning = projectCourse({ ...coast, hazard }, velocity)!;
+    const route = projectCourse({ ...coast, mode: 'route' }, velocity)!;
+    expect(warning.path).toEqual(safe.path);
+    expect(route.path).toEqual(safe.path);
+    expect(safe.depth(normal)).toBeGreaterThan(0);
+    const x = new Vector3(1, 0, 0);
+    const projected = safe.direction(x);
+    const ray = new Vector3(projected.x, projected.y, safe.depth(x));
+    if (previous) expect(previous.angleTo(ray)).toBeLessThan(.03);
+    previous = ray;
+  }
+});
