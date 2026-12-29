@@ -9,7 +9,7 @@ define platform support, asteroid sampling, timing, decorative motion and
 backend configuration.
 
 - **Sun + 8 planets + Pluto** with axial tilt, spin, and search/focus controls for every rendered body
-- **423 moons** from the NASA/JPL satellite mean-elements table, behind a Moons switch that is on by default. All 423 use fitted JPL Horizons models for 2000–2050, preloaded at startup; outside those years the status bar says the moons are approximate. At enlarged scale each moon keeps its true altitude above its enlarged planet
+- **423 moons** from the NASA/JPL satellite mean-elements table, behind a Moons switch that is on by default. All 423 use fitted JPL Horizons models for 2000–2050, preloaded at startup; outside those years the status bar says the moons are approximate. Enlarged view preserves moon-to-planet size ratios outside the Earth system and compresses distant orbits. Realistic scale preserves the physical distances
 - **Synthetic Sun visualization** with physically inspired surface, corona, flare, magnetic-field and solar-wind layers; these are models, not a calibrated observation reconstruction
 - **SMBH/AGN experiments** with transient timelines and exotic hypothesis-model displays
 - **Resolution** in the controls panel switches the scene between Standard and Enhanced without resetting the camera. Enhanced doubles each drawing dimension where supported. The readout shows the actual pixel dimensions and indicates when the display or graphics limits restrict the increase. The browser remembers your choice. An explicit `renderScale` URL parameter or `VITE_RENDER_SCALE` setting takes priority on startup.
@@ -682,7 +682,8 @@ Select **Board Hyperion · Decks & hangar** during flight. In **Deck stack**, se
 - Solar magnetic-field visualization
 - Visual versus realistic body scale
 - Camera focus, orbit, zoom and reset controls
-- **Moons** (on by default) shows all 423 moons. When following a ship, only major moons have orbit lines to keep the approach clear. **Orbit map** shows all available tracks when orbits are enabled.
+- **Moons** shows all 423 moons by default. With **Show orbits** on, the major moons and focused moon have visible paths. Turn on **Minor moon orbits** for every available path in the map. While following a ship, only major moon orbits are drawn.
+- Both belt density overlays fade on close approach. Individual objects and their visibility switches remain independent.
 - **Asteroid belt** (on by default): the asteroids and a band shaded by their orbit-averaged density
 - **Kuiper belt** (on by default): a modelled population, apart from eight named objects
 - **Earth satellites** (off by default): downloads current orbits from CelesTrak when switched on
@@ -698,14 +699,17 @@ its sunlit side. They set a camera height; they do not simulate a spacecraft's o
 
 Search and focus the bodies rendered by the page, including all 423 moons while the Moons switch is on. A catalog entry or retained manifest does not by itself make an object rendered or navigable.
 
+Choose **Explorer → Follow** for a moving moon. New outer-world selections start on the illuminated side. Drag to orbit and use the wheel or pinch to zoom. **Focus** holds a location as time advances. Pause for still inspection.
+
 ### Planet visuals
 
 - **Earth**: NASA Blue Marble: Next Generation colour (August 2004, 8192 px), relief shading from NOAA ETOPO 2022, sun glint on water from a Natural Earth mask and NASA's cloud map on a thin shell (cleared over polar ice poleward of 60°, where NASA's composite reads ice as cloud), all preloaded at startup; the default WGS84 ellipsoid uses adaptive patches in the Solar System scene. Append `?earthModel=legacy` to compare the original globe
 - **Earth's Moon**: quadtree terrain from NASA's CGI Moon Kit (LROC colour and LOLA elevation), preloaded at startup and uploaded to the GPU on arrival
 - **Mars**: a NASA/USGS colour map, preloaded the same way; its terrain stays procedural, because no elevation map ships
-- **Named moons**: eight USGS-hosted maps, with generated maps for the rest
+- **Outer worlds** use [cloud maps](docs/data/giant-maps.md) on oblate planets. Saturn and Uranus have equatorial rings. The profile colours, fine structure and Uranus cloud enhancements are illustrative. Pluto uses a NASA VTAD map.
+- **Moons** use [nineteen bundled maps](docs/data/extra-moon-maps.md) in addition to Earth’s Moon. Missing maps use generated colour and relief. The Uranian moons have simulated northern fill where the source is blank. Pluto and Charon have uneven coverage.
 - **Earth satellites**: current CelesTrak orbits when switched on. If the download fails or is incomplete, three built-in sample orbits (or the part that arrived) are drawn and the status bar says so
-- **Other planets and Pluto**: colored sphere materials
+- **Mercury and Venus** use coloured spheres.
 - Axial tilt and spin use the rendered bodies' orientation metadata
 
 [Install the detailed Earth pack](docs/earth-terrain-setup.md) to load measured terrain, higher resolution imagery, inland water and ice automatically in Solar System. The first frame uses the bundled global maps. The display controls report loading progress and offer a retry if loading fails. Use `?earthTerrain=off` to skip all pack requests.
@@ -934,7 +938,7 @@ all held-out, endpoint and independent-vector gates remain required. See the
 [current rebuild contract](docs/moon-catalog-integrity.md) for publication and
 historical migration scope.
 
-Ingest the eight reviewed USGS-hosted moon maps (Deimos uses generated appearance):
+Ingest the eleven USGS-hosted moon maps. The [map notes](docs/data/extra-moon-maps.md) cover NASA models and other sources.
 
 ```bash
 npm run ingest:moon-textures
@@ -1012,11 +1016,11 @@ Provenance does not itself establish redistribution permission; see `NOTICE.md`.
 | Material | Source and current scope |
 |---|---|
 | Moon elements and physical radii | NASA/JPL SSD; source pins and qualified optional fitted models |
-| Eight curated moon maps | USGS-hosted products; public attribution manifest; drawn on their named moons |
+| Nineteen moon maps | Eleven USGS-hosted products, seven NASA VTAD maps and a Cassini map of Mimas |
 | Moon and Mars surface maps | NASA SVS CGI Moon Kit (colour, elevation); Mars colour map whose exact USGS product is unconfirmed |
 | Asteroid catalog | Pinned JPL SBDB source, ACBF v2 bundle and SHA-256 metadata |
 | Earth surface maps | NASA Blue Marble: Next Generation colour and clouds, NOAA ETOPO 2022 relief, Natural Earth water mask; built by `scripts/build_earth_surface_maps.py` from SHA-256-pinned downloads |
-| Planet appearance | Procedural maps elsewhere and Mars quadtree terrain; former unused photographic files retired |
+| Outer planet appearance | NASA Goddard Jupiter, Solar System Scope Saturn, Uranus and Neptune, NASA VTAD Pluto |
 | Catalog stars and Gaia enrichment | Retained offline/dormant modules; no default catalog-star rendering |
 | Earth clouds / satellite elements | Fixed NASA Blue Marble cloud map; the retained live GIBS pipeline is not activated; CelesTrak fetched when the satellites switch is on |
 | Solar observation context | SDO/AIA via Helioviewer, NOAA SWPC and SILSO; source-specific terms apply |
