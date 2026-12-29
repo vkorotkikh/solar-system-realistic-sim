@@ -8552,8 +8552,8 @@
     },
     {
       "path": "public/textures/surfaces/mars_albedo_usgs_4096.jpg",
-      "bytes": 3264309,
-      "sha256": "60869ed9fcb6e2eaa9eb913016977ff8b8a7b2a003f682248cff4a8f9dfb480e",
+      "bytes": 3313668,
+      "sha256": "fb2de1283d652e0ba4c4e1324bc718a9a4e72dab8acd8248547fcad7b8817de3",
       "sourceProductIds": [
         "surface-map:mars:viking-colorized"
       ],
@@ -8561,8 +8561,8 @@
     },
     {
       "path": "public/textures/surfaces/mars_albedo_usgs_8192.jpg",
-      "bytes": 13021002,
-      "sha256": "b9381f1851f402fddbc76058bfa1ecc5675b70bb139c758a76d5d2c3a5534e07",
+      "bytes": 13018570,
+      "sha256": "55fe5baa63ea255a62fbd8cf06e80d8e45b98d446a49ab19128554f38a39052e",
       "sourceProductIds": [
         "surface-map:mars:viking-colorized"
       ],
