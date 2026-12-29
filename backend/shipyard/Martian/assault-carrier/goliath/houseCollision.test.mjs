@@ -9,6 +9,7 @@ import { panels, spawn, starts } from './houseLayout.mjs';
 import { blocked, traceCover } from './houseTrace.mjs';
 import { confined } from './houseView.mjs';
 import { crouchDrop } from './rig.mjs';
+import { missionState, missionObstacles } from './missionState.mjs';
 
 // Resolve the simulator's TypeScript imports in memory. Exercise the actual
 // suit, including its acceleration, contact radius and backup deck boundary.
@@ -120,5 +121,31 @@ test('hostile impacts stay within the standing, crouched or airborne suit', () =
       assert.ok(Math.hypot(end.x-eye.x,end.y-eye.y)<=GOLIATH.radius);
       assert.ok(end.z>=crew.footroom && end.z<=crew.position.z+GOLIATH.headClearance-drop);
     }
+  }
+});
+
+test('the armored operator can jump through the cleared pod and land under the low deckhead',()=>{
+  for (const hz of [20,60,120]) for (const delay of [0,1,1.45]) {
+    const {plan,open,visit} = missionState('ship');
+    const crew = new Crew(missionObstacles(plan),0,{ceiling:4.65,radius:60});
+    crew.position.set(plan.spawn.x,plan.spawn.y,crew.eyeHeight);
+    crew.wear(new SuitPhysics(),field);
+    open(crew.obstacles);
+    const overhead = plan.tracePanels.filter(p=>p.kind==='deckhead');
+    const forward = new Vector3(0,-1,0);
+    let peak = 0;
+    for (let tick=0;tick<4*hz;tick++) {
+      if (tick===Math.round(hz*delay)) crew.suit.requestJump();
+      if (tick===Math.round(hz*2.6)) forward.y = 0;
+      crew.step(1/hz,forward,field);
+      visit(crew.position);
+      peak = Math.max(peak,crew.footroom);
+      for (const roof of overhead) {
+        if (Math.abs(crew.position.y-roof.y)<roof.hy+GOLIATH.radius-1e-6) {
+          assert.ok(crew.position.z+GOLIATH.headClearance<=roof.minZ+1e-6);
+        }
+      }
+    }
+    assert.ok(peak>.5 && plan.entered && crew.grounded,JSON.stringify({hz,delay,peak,y:crew.position.y}));
   }
 });
