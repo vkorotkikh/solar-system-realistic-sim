@@ -5,11 +5,11 @@
     "title": "Goliath missions · Landing and boarding",
     "locale": "en",
     "quality_profile": "showcase",
-    "output": ".archify/workflow-goliath-missions-20261229-161953/goliath-missions.html",
+    "output": "docs/goliath/workflow.html",
     "repository": {
       "url": "git@github.com:vkorotkikh/solar-system-realistic-sim.git",
       "link_mode": "local-only",
-      "revision": "7f8f2b6bf37dd616bab57525da36fcb6069513ed"
+      "revision": "d4ea45655a9999983fe4e213308250cc640fc94f"
     },
     "legend": {
       "entries": {
@@ -53,6 +53,7 @@
           "choose",
           "pod",
           "charge",
+          "unseal",
           "freight",
           "enter",
           "fight",
@@ -61,7 +62,7 @@
           "arrive",
           "secured"
         ],
-        "note": "The hull opens automatically. Clear Receiving, Habitation and the CIC, taking the lift twice."
+        "note": "Wait for both doors to clear. Four guards watch the corridor. Clear Receiving, Habitation and the CIC, taking the lift twice."
       },
       {
         "id": "lift-path",
@@ -89,21 +90,25 @@
   },
   "lanes": [
     {
-      "id": "result",
-      "label": "Replay",
-      "variant": "exception"
+      "id": "mosquito",
+      "label": "Mosquito pod"
     },
     {
-      "id": "ground",
-      "label": "Earth"
+      "id": "vessel",
+      "label": "Ship decks"
     },
     {
       "id": "shared",
       "label": "Both missions"
     },
     {
-      "id": "vessel",
-      "label": "Ship"
+      "id": "ground",
+      "label": "Earth"
+    },
+    {
+      "id": "result",
+      "label": "Replay",
+      "variant": "exception"
     }
   ],
   "phases": [
@@ -133,7 +138,7 @@
       "type": "frontend",
       "label": "Choose mission",
       "sublabel": "Goliath range",
-      "explanation": "Earth is the default. Choose Ship to start at the receiving deck. Changing the scenario recreates the scene. CQB and Lanes are separate practice modes.",
+      "explanation": "Earth is the default. Choose Ship to approach the receiving deck inside Mosquito. Changing the scenario recreates the scene. CQB and Lanes are separate practice modes.",
       "sources": [
         {
           "label": "Scenario list and controls",
@@ -199,7 +204,7 @@
           "label": "Insertion controls and movement",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
           "line": 319,
-          "end_line": 338
+          "end_line": 344
         },
         {
           "label": "Plaza and gate",
@@ -228,8 +233,8 @@
         {
           "label": "Gate distance and alignment",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/missionState.mjs",
-          "line": 37,
-          "end_line": 51
+          "line": 39,
+          "end_line": 53
         },
         {
           "label": "Grounding and interaction",
@@ -251,30 +256,30 @@
     {
       "id": "pod",
       "type": "backend",
-      "label": "Dock the pod",
-      "sublabel": "Collar locks at 0.66 s",
-      "explanation": "The receiving deck starts the boarding sequence automatically. The pod reaches the hull and clamps onto it. You can look around while the charges arm.",
+      "label": "Dock Mosquito",
+      "sublabel": "Clamp at 0.82 s",
+      "explanation": "Boarding runs automatically. Look around as Mosquito approaches deck 01. The collar locks against the ship at 0.82 seconds and the charges arm. All times run from the start of insertion.",
       "sources": [
         {
           "label": "Start automatic breach",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/missionState.mjs",
-          "line": 28,
-          "end_line": 32
+          "line": 30,
+          "end_line": 34
         },
         {
           "label": "Attach and detonate times",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/hullBlast.mjs",
-          "line": 5,
-          "end_line": 5
+          "line": 8,
+          "end_line": 8
         },
         {
-          "label": "Collar and charge sequence",
-          "path": "backend/shipyard/Martian/assault-carrier/goliath/hullBlast.mjs",
-          "line": 164,
-          "end_line": 193
+          "label": "Mosquito collar and clamps",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/pod.mjs",
+          "line": 295,
+          "end_line": 307
         }
       ],
-      "lane": "vessel",
+      "lane": "mosquito",
       "col": 0,
       "icon": "clock"
     },
@@ -282,56 +287,86 @@
       "id": "charge",
       "type": "backend",
       "label": "Blast the hull",
-      "sublabel": "Automatic at 1.85 s",
-      "explanation": "The charge fires at 1.85 seconds of simulation time. A torn rim replaces the intact hull. The collider remains in place until 2.1 seconds. No interaction key is needed.",
+      "sublabel": "Alert UNN at 2.30 s",
+      "explanation": "The charge tears through the hull at 2.30 seconds. The blast starts combat even if you stay still. Four guards hear the blast and cover the breach. The doors conceal both suits and block rounds. Three more defenders hold in reserve.",
       "sources": [
         {
           "label": "Contact, blast and clearance",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/hullBlast.mjs",
-          "line": 5,
-          "end_line": 5
+          "line": 8,
+          "end_line": 8
         },
         {
-          "label": "Hull, fragments and release",
-          "path": "backend/shipyard/Martian/assault-carrier/goliath/hullBlast.mjs",
-          "line": 181,
-          "end_line": 207
+          "label": "Blast starts the drill",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
+          "line": 321,
+          "end_line": 328
         },
         {
-          "label": "Report when passable",
-          "path": "backend/shipyard/Martian/assault-carrier/goliath/missionWorld.mjs",
-          "line": 36,
-          "end_line": 45
+          "label": "Watch and reserve orders",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/teamPlan.mjs",
+          "line": 130,
+          "end_line": 142
         }
       ],
-      "lane": "vessel",
+      "lane": "mosquito",
       "col": 1,
+      "icon": "clock"
+    },
+    {
+      "id": "unseal",
+      "type": "backend",
+      "label": "Unseal doors",
+      "sublabel": "Unlock at 3.06 s",
+      "explanation": "After the seal check, the pressure doors unlock at 3.06 seconds. Both leaves retract automatically. Movement, gunfire and enemy sight lines through the collar stay blocked until the opening clears at 4.05 seconds.",
+      "sources": [
+        {
+          "label": "Seal check and clearance",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/hullBlast.mjs",
+          "line": 186,
+          "end_line": 219
+        },
+        {
+          "label": "Pressure door leaves",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/pressureDoor.mjs",
+          "line": 106,
+          "end_line": 129
+        },
+        {
+          "label": "Release on full clearance",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/missionWorld.mjs",
+          "line": 36,
+          "end_line": 47
+        }
+      ],
+      "lane": "mosquito",
+      "col": 2,
       "icon": "clock"
     },
     {
       "id": "freight",
       "type": "frontend",
       "label": "Board deck 01",
-      "sublabel": "Receiving and freight",
-      "explanation": "Leave the pod through the opening. Enter the receiving area and check both pallet aisles. Five defenders start on this deck.",
+      "sublabel": "16 m hall · 4 guards",
+      "explanation": "At 4.05 seconds you and Goliath 2 can leave the pod. Four of the seven defenders start in the 16 m pressure corridor. The first pallet shields a crouching operator. Two loading doors lead to the freight aisles beyond the corridor.",
       "sources": [
         {
           "label": "Pod and freight layout",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/shipPlan.mjs",
           "line": 13,
-          "end_line": 40
+          "end_line": 48
         },
         {
           "label": "Deck 01 defenders",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/shipPlan.mjs",
-          "line": 47,
-          "end_line": 48
+          "line": 55,
+          "end_line": 64
         },
         {
           "label": "Release the hull and move",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
           "line": 319,
-          "end_line": 338
+          "end_line": 344
         }
       ],
       "lane": "vessel",
@@ -348,20 +383,20 @@
         {
           "label": "Initial entry state",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/missionState.mjs",
-          "line": 28,
-          "end_line": 31
+          "line": 30,
+          "end_line": 33
         },
         {
           "label": "Gate and entry checks",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/missionState.mjs",
-          "line": 51,
-          "end_line": 64
+          "line": 53,
+          "end_line": 66
         },
         {
           "label": "Open before testing entry",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
           "line": 319,
-          "end_line": 338
+          "end_line": 344
         }
       ],
       "lane": "shared",
@@ -378,8 +413,8 @@
         {
           "label": "Player and ally events",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
-          "line": 355,
-          "end_line": 361
+          "line": 361,
+          "end_line": 367
         },
         {
           "label": "Joint kill count",
@@ -420,8 +455,8 @@
         {
           "label": "Exit by ship deck",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/shipPlan.mjs",
-          "line": 116,
-          "end_line": 128
+          "line": 128,
+          "end_line": 140
         }
       ],
       "lane": "shared",
@@ -438,8 +473,8 @@
         {
           "label": "Exit requirements",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/missionState.mjs",
-          "line": 37,
-          "end_line": 42
+          "line": 39,
+          "end_line": 44
         },
         {
           "label": "Grounding and launch",
@@ -468,8 +503,8 @@
         {
           "label": "Deck 02 and 03 layouts",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/shipPlan.mjs",
-          "line": 81,
-          "end_line": 119
+          "line": 93,
+          "end_line": 131
         },
         {
           "label": "Transfer the suit and ally health",
@@ -528,8 +563,8 @@
         {
           "label": "Pass tally and total time",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
-          "line": 393,
-          "end_line": 396
+          "line": 399,
+          "end_line": 402
         },
         {
           "label": "Show mission result",
@@ -619,10 +654,16 @@
       "label": "locked"
     },
     {
-      "id": "charge-freight",
+      "id": "charge-unseal",
       "from": "charge",
+      "to": "unseal",
+      "label": "seal check"
+    },
+    {
+      "id": "unseal-freight",
+      "from": "unseal",
       "to": "freight",
-      "label": "2.1 s"
+      "label": "4.05 s"
     },
     {
       "id": "freight-enter",
@@ -718,6 +759,10 @@
       },
       {
         "from": "pod",
+        "to": "unseal"
+      },
+      {
+        "from": "unseal",
         "to": "lift"
       },
       {
@@ -745,8 +790,8 @@
       "title": "Mission rules",
       "items": [
         "Earth has eight defenders, including the plaza.",
-        "Ship decks start with five, six and six defenders.",
-        "Goliath 2 contributes to the team total."
+        "Ship decks start with seven, six and six defenders.",
+        "The blast alerts four guards before the doors open."
       ]
     },
     {

@@ -1,8 +1,16 @@
 # Goliath mission review
 
-Start [Earth](goliath-range.html#earth) or [Ship](goliath-range.html#ship). After deployment, select **Squad** or press **F2**. This starts live combat. Watch the solid shot traces, dashed paths and the Cover column. A defender can have a covering assignment while still exposed. Compare the role with the cover reading as partners move. Click or press a gameplay key to hear the radio.
+Start [Earth](goliath-range.html#earth) or [Ship](goliath-range.html#ship). After deployment, select **Squad** or press **F2**. On Earth this starts live combat. On the ship the blast alerts the watch. Watch the solid shot traces, dashed paths and the Cover column. A defender can have a covering assignment while still exposed. Compare the role with the cover reading as partners move. Click or press a gameplay key to hear the radio.
 
 The interactive [architecture diagram](../../../../docs/goliath/architecture.html) traces shared controls, the carrier and mission systems. The [workflow](../../../../docs/goliath/workflow.html) follows both deployments. Open the HTML files in a browser to inspect source locations.
+
+## Inside the Mosquito
+
+At **0.82 s** the clamps catch. At **2.30 s** the outer plating blows inward while both pressure doors are still shut. The four corridor guards turn toward the noise at the hull. They have no sightline into the pod. The lock starts releasing at **3.06 s** and clears at **4.05 s**. Both Marines can now cross, and both sides can fire through the opening. Hold **W** and press **J** near the sill to jump. No interaction key is required.
+
+The passage opens into a crossway with two routes through Freight. Use **X** to duck behind the first pallet. A standing Marine at the pod spawn is visible to three guards. In the [live squad test](goliath/missionState.test.mjs), at least two guards fire within two seconds of clearance with both Marines standing in the pod.
+
+These times are simulation settings. The seal check is timed. The exercise assumes the collar holds pressure and the ship maintains 0.38 g. Debris and swinging cables are visual effects. The traced ceiling follows the low passage and the door frame, with smaller recesses left to the renderer.
 
 ## What changed in the squad
 
@@ -11,17 +19,20 @@ I measured the number of UNN shots from positions where scenery blocked a line b
 | Site | Protected shots / total before | Protected shots / total now | Of those, partner moving now |
 | --- | ---: | ---: | ---: |
 | Earth plaza | 0 / 26 | 11 / 25 | 5 |
-| Ship D1 | 11 / 27 | 13 / 25 | 13 |
+| Ship D1 | 11 / 27 | 25 / 27 | 22 |
 | Ship D2 | 2 / 21 | 5 / 19 | 5 |
 | Ship D3 | 5 / 27 | 13 / 27 | 5 |
 
 Run `node goliath/coverStudy.mjs` from the assault-carrier directory. To repeat the baseline, copy just that script into the same location in a checkout of [3846e26c](https://github.com/vkorotkikh/solar-system-realistic-sim/tree/3846e26c6a1b9ac6a76ace19e1223e4476c8c55b). Use the project's installed dependencies in each checkout.
 
-Each row is one deterministic ten-second run at 120 Hz. A stationary observer stands at the map's original combat spawn with an eye height of 2.048 m. The first ship opening is clear. The player does not shoot and the friendly Marine is absent to isolate defender behavior. These counts measure line of sight at the moment of firing. They cannot establish performance across arbitrary approaches, especially once both Marines are moving. Deck 2 still offers less protected fire from this angle. The [handoff tests](goliath/firingPosts.test.mjs) separately check whether the moving partner reaches shelter and returns fire.
+Each row is one deterministic ten-second run at 120 Hz. A stationary observer stands at the map's original combat spawn with an eye height of 2.048 m. The ship sample starts with the opening clear. Deck 1 now has a narrower passage and seven defenders. Its old five-person layout gave 13 protected shots out of 25 with the updated planner. The current Deck 1 comparison includes the change in layout and squad size. The player does not shoot and the friendly Marine is absent to isolate defender behavior. These counts measure line of sight at the moment of firing. They cannot establish performance across arbitrary approaches, especially once both Marines are moving. Deck 2 still offers less protected fire from this angle. The [handoff tests](goliath/firingPosts.test.mjs) separately check whether the moving partner reaches shelter and returns fire.
 
-In a separate Chromium playthrough on Earth, Goliath 2 fired 13 times while the player's rifle stayed at 50. E leaned at the gate. F opened it. The boarding playthrough crossed the automatically ruptured hull. Automated movement, aiming and firing on an instrumented build reached both victory screens and exercised both ship lifts. The captures use software WebGL. Playback rate is independent of real hardware frame rate.
+In a separate Chromium playthrough on Earth, Goliath 2 fired 13 times while the player's rifle stayed at 50. E leaned at the gate. F opened it. In separate boarding runs, jumping at door clearance, on approach and at the threshold all reached the passage. Automated movement, aiming and firing on an instrumented build reached both victory screens and exercised both ship lifts. The captures use software WebGL. Playback rate is independent of real hardware frame rate.
 
 ## Art and behavior references
+
+- In the [production script for *The Expanse*, “Gaugamela,” scenes 4.38 and 4.40](https://assets.scriptslug.com/live/pdf/scripts/the-expanse-504-guagmela-2020.pdf?v=1729115015#page=36), a ruptured bulkhead exposes the pod door at Tycho. Guards fire when the door opens. The first arrival there is a construction mech. [“Doors & Corners”](https://www.syfy.com/the-expanse/photos/doors-corners-season-2-episode-2) shows a human assault team coming under fire as they leave their pod at Thoth.
+- [“Severed Dreams” from *Babylon 5*](https://pages.astro.umd.edu/~mhayesge/Reviews/B5/s3-severeddreams.html) shows defenders responding to pods on the hull. The Goliath mission uses its own UNN corridor, watch assignments and escape routes.
 
 - The [Bodycam gallery](https://store.steampowered.com/app/2406770/Bodycam/) informed the close sight picture, light falloff and differences in finish between metal, cloth and glass. The maps, characters and weapon geometry are original to this simulation.
 - The Scirocco model supplies the pod's visual proportions. [Ryan Dening's pod art](https://deningart.artstation.com/projects/xOR4X) and [SYFY's episode stills](https://www.syfy.com/the-expanse/photos/doors-corners-season-2-episode-2) provide boarding references. Cabin layout, docking sequence and timing are interpretations for play.

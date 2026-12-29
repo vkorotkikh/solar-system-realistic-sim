@@ -226,16 +226,20 @@ and movement solver as the carrier.
   Cross the plaza and press **F** near the center of the Directorate gate. Enter the
   building and clear all eight defenders. The site spans 40 × 96 m.
 - [**Ship**](goliath-range.html#ship) starts inside a boarding pod at 0.38 g.
-  The clamps lock and the hull ruptures automatically. Cross the opening, clear
-  Receiving & Freight and press **F** at the marked lift. Continue through
-  Habitation & Medical to the Combat Information Center. The three 34 × 58 m
-  decks have five, six and six defenders. Each one-way lift replaces the player's
-  armor plates and preserves both Marines' health plus player ammunition, weapon
-  selection and jet fuel.
+  The Mosquito clamps to the hull and blasts through it. The inner doors stay
+  shut until the seal check finishes, then retract automatically. Wait for
+  **Board the ship**. Hold **W** to move and press **J** near the sill to jump.
+  Four guards cover the 16 m passage. Crouch behind the first pallet with **X**.
+  Three more guard the freight aisles and lift. Clear Receiving & Freight and
+  press **F** at the marked lift. Continue through Habitation & Medical to the
+  Combat Information Center. Each of those decks has six defenders. All three
+  measure 34 × 58 m. Each one-way lift replaces the player's armor plates and
+  preserves both Marines' health plus player ammunition, weapon selection and jet fuel.
 
-Move, lean, fire or select **Squad** after deployment to begin combat. Goliath 2
-carries a separate rifle, follows you and can be injured or lost. A kill by either
-Marine counts toward clearing the area. Listen for friendly reports and intercepted
+The blast alerts the first watch aboard ship. On Earth, move, lean, fire or select
+**Squad** after deployment to begin combat. Goliath 2 carries a separate rifle,
+follows you and can be injured or lost. A kill by either Marine counts toward
+clearing the area. Listen for friendly reports and intercepted
 UNN radio calls. Click or use a gameplay key to enable browser audio. Captions
 identify the speaker by uniform number. **Controls** pauses the exercise.
 

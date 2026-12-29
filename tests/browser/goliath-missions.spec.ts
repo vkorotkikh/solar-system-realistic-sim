@@ -1,17 +1,13 @@
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { useMesaWebGl } from './mesa-webgl';
 
 useMesaWebGl();
 const software = process.platform === 'linux' && process.env.UI_HARDWARE_WEBGL !== '1';
 test.use({ viewport: { width: 1152, height: 720 }, deviceScaleFactor: software ? .5 : 1 });
 
-test('land with an ally on Earth and board through an automatic hull breach offline', async ({ page }) => {
-  test.skip(test.info().project.name !== 'chromium', 'Uses the WebGL missions');
-  // Ground movement advances by at most 100 ms per rendered frame.
-  // The plaza crossing alone needs over 110 frames on software WebGL.
-  test.setTimeout(software ? 480_000 : 180_000);
+async function openMission(page: Page, hash = '') {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', entry => {
@@ -19,7 +15,16 @@ test('land with an ally on Earth and board through an automatic hull breach offl
   });
   await page.context().setOffline(true);
   const range = resolve('backend/shipyard/Martian/assault-carrier/goliath-range.html');
-  await page.goto(pathToFileURL(range).href);
+  await page.goto(pathToFileURL(range).href + hash);
+  return errors;
+}
+
+test('land with an ally and breach the Earth gate offline', async ({ page }) => {
+  test.skip(test.info().project.name !== 'chromium', 'Uses the WebGL missions');
+  // Ground movement advances by at most 100 ms per rendered frame.
+  // The plaza crossing alone needs over 110 frames on software WebGL.
+  test.setTimeout(software ? 480_000 : 180_000);
+  const errors = await openMission(page);
   const scenario = page.locator('#scenario');
   const heading = page.locator('#hud-heading');
   const ammo = page.locator('#hud-ammo');
@@ -113,14 +118,47 @@ test('land with an ally on Earth and board through an automatic hull breach offl
     await expect(inspector).toBeHidden();
   });
 
-  await test.step('Wait for the pod to attach and blow the hull, then walk onto the deck', async () => {
-    await scenario.selectOption('ship');
-    await expect(page).toHaveURL(/#ship$/);
-    await expect(objective).toHaveText(/Approaching hull|Collar locked|Arming charges/, { timeout: 60_000 });
-    await expect(interact).toBeHidden();
+  await scenario.selectOption('ship');
+  await expect(page).toHaveURL(/#ship$/, { timeout: 60_000 });
+  expect(errors).toEqual([]);
+});
+
+test('the pod breaches the hull and opens both pressure doors automatically offline', async ({ page }) => {
+  test.skip(test.info().project.name !== 'chromium', 'Uses the WebGL missions');
+  test.setTimeout(software ? 240_000 : 90_000);
+  const errors = await openMission(page, '#ship');
+  const objective = page.locator('#mission-objective');
+  const guards = page.locator('#house-left');
+  const ally = page.locator('#mission-ally');
+  const interact = page.locator('#interact');
+  const posture = page.locator('#house-posture');
+
+  await test.step('Watch the seal check and pressure doors without pressing F', async () => {
+    await expect(objective).toHaveText('Approaching hull', { timeout: 60_000 });
+    await expect(guards).toHaveText('7');
     await expect(ally).toHaveText('100');
-    await expect(objective).toHaveText('Board the ship', { timeout: 45_000 });
+
+    // Sample every frame. The blast and seal check each last less
+    // than half a second, so normal retry intervals can skip them.
+    const phases = await objective.evaluate(async label => {
+      const interact = document.getElementById('interact')!;
+      const seen: string[] = [];
+      while (seen.at(-1) !== 'Board the ship') {
+        const phase = label.textContent!;
+        if (!interact.hidden) throw new Error('Unexpected interaction prompt during ' + phase);
+        if (phase !== seen.at(-1)) seen.push(phase);
+        await new Promise<void>(done => requestAnimationFrame(() => done()));
+      }
+      return seen;
+    });
+    expect(phases).toEqual(['Approaching hull', 'Collar locked', 'Arming charges',
+      'Hull breach', 'Seal check', 'Opening inner doors', 'Board the ship']);
+    await expect(guards).toHaveText('7');
     await expect(interact).toBeHidden();
+    await expect(page.locator('#hud-ammo')).toHaveText('50');
+  });
+
+  await test.step('Lean, board the deck and reset to the sealed pod', async () => {
     await page.keyboard.down('e');
     await expect(posture).toHaveText('Standing · Lean right');
     await page.keyboard.up('e');
@@ -130,11 +168,12 @@ test('land with an ally on Earth and board through an automatic hull breach offl
     await expect(objective).toHaveText('Clear the deck', { timeout: software ? 60_000 : 20_000 });
     await page.keyboard.up('w');
     await page.keyboard.up('Shift');
-    await reset.click();
-    await expect(objective).toHaveText(/Approaching hull|Collar locked|Arming charges/, { timeout: 30_000 });
+    await page.locator('#reset').click();
+    await expect(objective).toHaveText('Approaching hull', { timeout: 60_000 });
+    await expect(guards).toHaveText('7');
     await expect(interact).toBeHidden();
     await expect(ally).toHaveText('100');
-    await expect(scenario).toHaveValue('ship');
+    await expect(page.locator('#scenario')).toHaveValue('ship');
   });
   expect(errors).toEqual([]);
 });

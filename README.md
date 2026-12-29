@@ -547,8 +547,10 @@ or [board a three-deck UNN ship](http://127.0.0.1:5173/backend/shipyard/Martian/
 Move the mouse to turn, hold right click to sight the rifle and click to fire.
 **A/D** strafe and **X** crouches. Hold **Q** or **E** to lean left or right.
 Press **F** to breach the Directorate gate or use a ship lift. **Enter** fires from the keyboard.
-On Earth, disembark with Goliath 2 when the Chariot ramp turns green. The boarding pod
-opens a path through the ship hull automatically. Press **F2** for the live squad view.
+On Earth, disembark with Goliath 2 when the Chariot ramp turns green. Aboard the Mosquito,
+the inner doors stay closed through the hull blast. When **Board the ship** appears,
+move through the opening with **W** or jump through with **W** and **J**. The first four
+defenders cover the passage. Press **F2** for the live squad view.
 [See how cover and radio calls were checked](backend/shipyard/Martian/assault-carrier/mission-review.md).
 The rifle (**2**) starts with 50 rounds and six spare magazines. Press **R** to reload.
 Choose **CQB** for the plywood course or **Lanes** for target practice.
