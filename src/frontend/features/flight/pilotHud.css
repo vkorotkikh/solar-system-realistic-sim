@@ -24,12 +24,15 @@
 }
 #pilot-hud .primary { font-size: 21px; letter-spacing: .035em; }
 #pilot-hud .caption { font: 600 12px 'Chakra Petch', sans-serif; letter-spacing: .16em; }
-#pilot-hud > g { filter: drop-shadow(0 1px 1px #02100f) drop-shadow(0 -1px 1px #02100f); }
-#pilot-left, #pilot-vector-link { color: #80eaff; }
-#pilot-right { color: #aeffdc; }
+/* Outline the digits independently so their shadows do not darken the glass. */
+#pilot-hud > g:not(#pilot-telemetry), #pilot-speed-section, #pilot-distance-section, #pilot-compact text {
+  filter: drop-shadow(0 1px 1px #02100f) drop-shadow(0 -1px 1px #02100f);
+}
+#pilot-speed-section, #pilot-vector-link { color: #80eaff; }
+#pilot-distance-section { color: #aeffdc; }
 #pilot-vector-link { opacity: .78; stroke-width: 2; filter: drop-shadow(0 1px 1px #001117); }
 #pilot-retro { color: #ffbb82; stroke-width: 2; }
-#pilot-telemetry text { text-anchor: start; }
+#pilot-detail text { text-anchor: start; }
 #pilot-telemetry .caption { font-size: 13px; letter-spacing: .105em; }
 #pilot-telemetry .primary { font-size: 29px; letter-spacing: 0; color: #f4ffff; }
 #pilot-telemetry .unit, #pilot-telemetry .value { text-anchor: end; }

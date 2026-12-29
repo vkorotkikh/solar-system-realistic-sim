@@ -595,9 +595,10 @@ You can also drag the scene, swipe with one finger or use the arrow keys.
 Double-click or press **F** to look forward. Looking around leaves steering
 and autopilot alone.
 
-The translucent miniature shows
-the hull relative to your view and the direction of travel. **Shift-drag** a
-readout to reposition it. **Flight → Reset HUD** restores the original layout.
+The translucent miniature shows the hull relative to your view and the
+direction of travel. Speed and altitude share a translucent readout on the
+right. **Shift-drag** either half to move both. **Flight → Reset HUD** restores
+the original layout.
 The left panel starts closed. Choose **Flight → Motion vector** for signed
 forward, starboard and upward speeds and the current momentum magnitude.
 **Auto** raises rendering detail for flights and all seven ship inspectors

@@ -142,6 +142,23 @@ describe('resolution control across workspaces', () => {
     return { ...bind(), reload: bind };
   }
 
+  it('raises only desktop Pilot Auto detail and honors device, buffer and explicit limits', () => {
+    const { control, choose } = fixture('?flight=arsia&view=pilot');
+    const flight = (w: number, h: number, pilot = true) => control.ratio(1, w, h, true, pilot);
+    expect(flight(1280, 720)).toBe(1.75);
+    expect(flight(1920, 1080)).toBe(1.5);
+    expect(flight(2560, 1440)).toBe(1.125);
+    expect(flight(3840, 2160)).toBe(1);
+    expect(flight(1280, 720, false)).toBe(1.5);
+    expect(fitStarshipPixelRatio(1, 1280, 720, 8192, 8192, true, true)).toBe(1.25);
+    expect(fitStarshipPixelRatio(1, 1280, 720, 1536, 8192, false, true)).toBe(1.2);
+    choose('1');
+    expect(flight(1280, 720)).toBe(1);
+    choose('2');
+    expect(control.ratio(2, 1280, 720, true, true)).toBe(2);
+    expect(fixture('?renderScale=0.5').control.ratio(.5, 1280, 720, true, true)).toBe(.5);
+  });
+
   it('offers Auto only in Starship and restores Standard when returning to Earth or Solar', () => {
     const { select, ratio, options } = fixture('?flight=arsia&view=pilot');
     expect(ratio()).toBe(1);

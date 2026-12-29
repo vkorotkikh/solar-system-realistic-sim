@@ -9,6 +9,8 @@ import { makeHull } from './pilotHoloSurface';
 import './pilotHolo.css';
 
 type Paint = CanvasRenderingContext2D;
+// Supersample thin hull edges before compositing the 3× visor image.
+const hullResolution = 4;
 const resolution = 3;
 const width = 258, height = 174, top = 67;
 
@@ -84,7 +86,11 @@ export function createPilotHolo(host: HTMLElement) {
     if (!canvas.parentNode) {
       host.append(canvas);
       ctx = canvas.getContext('2d');
-      ctx?.setTransform(resolution, 0, 0, resolution, canvas.width / 2, top * resolution);
+      if (ctx) {
+        ctx.setTransform(resolution, 0, 0, resolution, canvas.width / 2, top * resolution);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+      }
     }
     const { attitude, sight, travel, up } = projectPilotHolo(f, camera, reference);
     const drive = pilotHoloDrive(f);
@@ -96,7 +102,7 @@ export function createPilotHolo(host: HTMLElement) {
       + ' relative to ' + reference.name + '.';
     if (host.getAttribute('aria-label') !== label) host.setAttribute('aria-label', label);
     if (!ctx) return;
-    if (hull?.vehicle !== f.vehicle) hull = makeHull(f.vehicle, resolution);
+    if (hull?.vehicle !== f.vehicle) hull = makeHull(f.vehicle, hullResolution);
     ctx.clearRect(-width / 2, -top, width, height);
     ctx.lineJoin = 'round';
     drawProjector(ctx, up);

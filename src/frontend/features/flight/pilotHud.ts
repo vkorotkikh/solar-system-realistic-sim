@@ -161,14 +161,13 @@ export function createPilotHud(
       const vertical = pitch ? (look.pitch < 0 ? 'DN ' : 'UP ') + pitch + '°' : '';
       const direction = [horizontal, vertical].filter(Boolean).join('  ·  ') || 'FWD';
       write(lookLabel, 'LOOK  ' + direction + (w >= 510 ? '  /  F CENTER' : ''));
-      place(lookLabel, cx, cy + (cramped ? 26 : 44), small ? .86 : 1);
     }
     show(lookLabel, looking);
     const scale = Math.min(1, Math.max(.44, h / 475), w / 580);
-    const readoutScale = Math.min(1, w / 954);
+    const readoutScale = Math.min(1, w / 954, Math.max(.76, (cy - top - 88) / 122));
     const left = Math.max(16, w * .026) + 107 * readoutScale;
     const pad = full ? left + 107 * readoutScale + 23 : 25;
-    const bounds = { width: w, height: h, left: pad, right: w - pad,
+    const bounds = { width: w, height: h, left: 25, right: w - pad,
       top: cramped ? cy - 15 : Math.min(statusY + 25, cy - 20), bottom: Math.max(cy + 14, bottom - (room >= 132 ? 92 : 22)) };
 
     const course = part('pilot-course');
@@ -190,7 +189,11 @@ export function createPilotHud(
 
     show(part('pilot-path-state'), draw && room >= 162 && !(note && !sideWarning) && w >= 320);
     place(part('pilot-path-state'), cx, bottom - 98, w < 500 ? .9 : 1);
-    show(part('pilot-telemetry'), full);
+    const compact = !full && w >= 285 && cy - statusY >= 146;
+    show(part('pilot-telemetry'), full || compact);
+    show(part('pilot-detail'), full);
+    show(part('pilot-compact'), compact);
+    attr(part('pilot-telemetry'), 'aria-label', nav.local ? 'Relative velocity and altitude' : 'Relative velocity and range');
     show(part('pilot-longitude'), compass);
     if (compass) {
       place(part('pilot-longitude'), w - left, top + 46);
@@ -198,25 +201,20 @@ export function createPilotHud(
     }
     show(part('pilot-info'), room >= 132 && w >= 300 && !(note && !sideWarning) && !cramped);
     if (full) {
-      place(part('pilot-left'), left, cy, readoutScale);
-      place(part('pilot-right'), w - left, cy, readoutScale);
+      place(part('pilot-telemetry'), w - left, cy, readoutScale);
       write(part('pilot-speed-title'), 'VEL  /  ' + nav.frame);
       write(part('pilot-speed'), nav.speed.amount);
       write(part('pilot-speed-unit'), nav.speed.unit);
       write(part('pilot-drift'), nav.drift);
       write(part('pilot-lateral'), nav.lateral);
-      attr(part('pilot-right'), 'aria-label', nav.local ? 'Altitude' : 'Range');
       write(part('pilot-distance-title'), distanceTitle);
       write(part('pilot-altitude'), nav.distance.amount);
       write(part('pilot-alt-unit'), nav.distance.unit);
       write(part('pilot-trend'), nav.trend);
       write(part('pilot-rate'), nav.rate);
       write(part('pilot-across'), nav.crossing);
-    }
-    const compact = !full && w >= 285 && cy - statusY >= 146;
-    show(part('pilot-compact'), compact);
-    if (compact) {
-      place(part('pilot-compact'), cx, statusY + 40, Math.min(w / 370, 1));
+    } else if (compact) {
+      place(part('pilot-telemetry'), cx, statusY + 40, Math.min(w / 370, 1));
       write(part('pilot-compact-primary'), nav.frame + '  /  ' + motion + '  ·  DRIFT ' + nav.drift);
       write(part('pilot-compact-secondary'), distanceTitle + ' ' + nav.distance.amount + ' ' + nav.distance.unit
         + '  ·  ' + nav.trend + ' ' + nav.rate);
@@ -290,8 +288,8 @@ export function createPilotHud(
       if (nearBow && !(small && edge)) {
         attr(caption, 'text-anchor', 'middle');
         // Keep long off-axis labels clear of both the telemetry and the look angle.
-        const margin = title.length * 4.8 + (full ? pad - 14 : 0);
-        const labelX = Math.max(margin, Math.min(w - margin, point.x));
+        const margin = title.length * 4.8;
+        const labelX = Math.max(margin, Math.min(w - margin - (full ? pad - 14 : 0), point.x));
         const below = crowded || cramped;
         const offset = (33 * scale + 9) * (below ? 1 : -1) + (below && looking && !cramped ? 20 : 0);
         place(caption, labelX - point.x, cy - point.y + offset);
@@ -302,7 +300,10 @@ export function createPilotHud(
         const onTrack = draw && edge && Math.abs(point.y - cy) < 38 && !cramped;
         const row = neighbors === 0 ? (onTrack ? -20 : 5)
           : neighbors === 1 ? 28 : neighbors === 2 ? (onTrack ? -41 : -18) : 48;
-        place(caption, side * 24, row);
+        // At a steep viewing angle, leave the status and course legend clear.
+        const labelY = looking && edge && room >= 180
+          ? Math.max(statusY + 40, Math.min(bottom - 124, point.y)) : point.y;
+        place(caption, side * 24, row + labelY - point.y);
       }
       placed.push(point);
     }
@@ -314,6 +315,15 @@ export function createPilotHud(
     cue('pilot-aim', goal || f.route ? 'BURN' : 'AIM', steering ? directions.aim : null);
     cue('pilot-goal', 'GOAL', goal && goal.lengthSq() ? goal : null);
     cue('pilot-divert', 'AVOID', draw ? report.alternative?.direction ?? null : null);
+    if (looking) {
+      // Keep projected bearings fixed. Only the caption may move around the sight.
+      const nearLabel = (x: number, y: number) => Math.abs(x - cx) < (w < 510 ? 90 : 150)
+        && Math.abs(y - (cy + 40)) < 24;
+      const occupied = placed.some(p => nearLabel(p.x, p.y))
+        || (retro?.kind === 'visible' && nearLabel(retro.x, retro.y));
+      const offset = cramped ? 26 : occupied && cy - statusY >= 70 ? -33 : 44;
+      place(lookLabel, cx, cy + offset, small ? .86 : 1);
+    }
     const roll = f.rollRemaining * 180 / Math.PI;
     place(part('pilot-roll'), cx, cy + Math.min(82, room - (room >= 132 ? 84 : 14)));
     write(part('pilot-roll'), !f.impact && Math.abs(roll) >= .05

@@ -20,7 +20,7 @@ The small center dot marks your gaze when looking away. The white cross or **BOW
 
 ## Arrange the visor
 
-Hold **Shift** and drag the hologram, course chart, warning, navigation buttons, velocity, altitude or range, bow coordinates, thrust, fuel or flight mode. The physically projected marks stay on their bearings. A normal click on the chart still opens the 3D map.
+Hold **Shift** and drag either half of the combined velocity and altitude panel. You can also move the hologram, course chart, warning, navigation buttons, bow coordinates, thrust, fuel or flight mode. The physically projected marks stay on their bearings. A normal click on the chart still opens the 3D map.
 
 For touch or keyboard use **Flight → Move HUD**, drag a readout or focus it and use arrow keys, then choose **Done moving HUD**. Hold Shift for fine keyboard adjustments. **Reset HUD** clears the layout. The browser stores relative positions locally when storage is available. The canvas bounds keep moved instruments reachable after resizing. A compact display prioritizes the sight, warning and controls.
 

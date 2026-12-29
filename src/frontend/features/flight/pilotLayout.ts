@@ -1,7 +1,7 @@
 type Point = { x: number; y: number };
 type Widget = HTMLElement | SVGGraphicsElement;
 const key = 'starship.pilot.layout.v1';
-const instruments = ['holo', 'shortcuts', 'scope', 'advisory', 'left', 'right', 'longitude', 'power', 'tank', 'legend'];
+const instruments = ['holo', 'shortcuts', 'scope', 'advisory', 'telemetry', 'longitude', 'power', 'tank', 'legend'];
 
 // Store a fraction of the available travel, so a large screen cannot leave a
 // readout out of reach when the drawer opens or a phone rotates.
@@ -10,7 +10,9 @@ function readPositions() {
   try {
     const data = JSON.parse(localStorage.getItem(key) ?? '{}');
     for (const id of instruments) {
-      const point = data?.[id];
+      // Migrate separately placed instruments once. Prefer the altitude
+      // position because the combined readout replaces it on the right.
+      const point = id === 'telemetry' ? data?.telemetry ?? data?.right ?? data?.left : data?.[id];
       if ([point?.x, point?.y].every(n => Number.isFinite(n) && n >= 0 && n <= 1)) {
         result.set(id, { x: point.x, y: point.y });
       }

@@ -601,6 +601,7 @@ export function createFlightController(options: Options) {
         : mode === 'kite' ? 'Following · Kite' : 'Orbit map · ' + body);
     }
     const mapChanged = (mode === 'map') !== (view.mode === 'map');
+    const pilotChanged = (mode === 'pilot') !== (view.mode === 'pilot');
     if (mode === 'map' && view.mode !== 'map' && savedView !== 'map') fromPilot = view.mode === 'pilot';
     view.select(mode, flight);
     syncPilot();
@@ -626,7 +627,7 @@ export function createFlightController(options: Options) {
     element('flight-kite').setAttribute('aria-pressed', String(mode === 'kite'));
     // The orbit strip occupies its own row. Match the camera to the new
     // canvas before painting even the first frame after switching views.
-    if (mapChanged) options.resizeViewport();
+    if (mapChanged || pilotChanged) options.resizeViewport();
   }
 
   /** An impact pauses the clock for the wreck. Leaving the wreck runs it again, for the Sun too. */

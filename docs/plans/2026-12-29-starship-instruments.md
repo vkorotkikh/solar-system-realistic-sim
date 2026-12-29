@@ -41,15 +41,19 @@ The short forecast covers up to ten simulated minutes. A separate coast calculat
 
 ## During a transfer
 
-Selecting **Earth** only previews a destination. Engaging **Autopilot** changes the active reference. The visor switches to center-to-center **Range** in transit and shows **Altitude** when the reference is the local planet. Use the closing speed, transverse speed, remaining Δv and guidance phase together. When heading to Earth, the default low orbit targets 400 km above the modeled surface. The arrival setting is in **Flight**.
+Selecting **Earth** previews a destination. On a clear departure, engaging **Autopilot** changes the velocity reference to Earth and the lower readout to center-to-center **Range**. An immediate collision hazard takes priority. In the Mars approach drill the visor keeps showing **VEL / MARS** and **Altitude** while the forecast still shows an impact. Use the closing speed, transverse speed, remaining Δv and guidance phase together. When heading to Earth, the default low orbit targets 400 km above the modeled surface. The arrival setting is in **Flight**.
 
 ![Earth transfer showing range in gigametres, closing and transverse speeds, drift, ecliptic bow coordinates and delta-v reserve.](starship-transfer.png)
 
 ## Layout and resolution
 
-The left panel starts closed. **Flight** reopens it, and the desktop pilot and Solar System layouts remember separate choices during the session. Shift-drag the hologram or a readout to move it. Use **Flight → Move HUD** for touch and keyboard placement. **Reset HUD** restores the layout.
+The left panel starts closed. **Flight** reopens it, and the desktop pilot and Solar System layouts remember separate choices during the session. Shift-drag either speed or altitude to move the combined readout. It starts on the right and becomes two compact lines on narrow screens. If you previously moved these readouts separately, the combined panel uses the saved altitude position first, then the saved velocity position. The hologram and other readouts can move independently. Use **Flight → Move HUD** for touch and keyboard placement. **Reset HUD** restores the layout.
 
 Hyperion, Pavonis, Acheron, Scirocco and Kite have distinct projected hulls. **Auto** adds detail to flight, interiors and ship inspectors within a device-dependent pixel budget. It leaves the Solar System view at normal resolution. The two other inspectors, Starship Block 3 and Drover Heavy, remain inspection-only. Choose **Standard** to reduce rendering cost or **Enhanced** for more detail. Explicit launch overrides take precedence over Auto.
+
+In Pilot view on a desktop at 1× display density, **Auto** can draw up to 1.75 pixels per screen pixel along each axis. At 1920 × 1080 the automatic limit gives a 2880 × 1620 image. Small devices keep a lower budget, and Auto preserves native detail on larger screens. **Enhanced** requests twice the normal resolution on each axis within hardware and memory limits. Check **Resolution** in the left panel for the actual drawing size.
+
+The 3D scene requests hardware anti-aliasing where available. The visor lines and labels are vector graphics. The hologram draws the hull at 4× resolution, then smooths it onto a transparent 3× canvas.
 
 The [Mars texture notes](../data/mars-maps.md) document the [NASA Ames and USGS Viking mosaic](https://astrogeology.usgs.gov/search/map/mars_viking_colorized_global_mosaic_232m). Capable devices load the 8K map. Texture limits, reported memory of 4 GB or less, data-saving mode or a load failure select the 4K map. The image supplies surface color. Altitude and clearance still use the modeled planetary radius.
 

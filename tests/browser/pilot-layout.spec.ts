@@ -59,7 +59,15 @@ test('move, restore and reset instruments without changing the view or a queued 
   expect(Math.abs(original.x - (await center(canvas)).x)).toBeLessThan(1);
   await move(holo, 164, 102);
   await move(scope, 57, 98);
-  await move(el('pilot-left'), 48, 105);
+  const telemetry = el('pilot-telemetry');
+  const speed = el('pilot-speed');
+  const altitude = el('pilot-altitude');
+  const base = await center(telemetry);
+  const speedStart = await center(speed);
+  await move(altitude, -96, 54);
+  expect((await center(speed)).x - speedStart.x).toBeCloseTo(-96, 0);
+  expect((await center(speed)).y - speedStart.y).toBeCloseTo(54, 0);
+  const savedPanel = await center(telemetry);
   await move(bar, 16, -80);
   await expect(el('pilot-gaze')).toBeHidden();
   await expect(el('flight-map')).toHaveAttribute('aria-pressed', 'false');
@@ -67,6 +75,8 @@ test('move, restore and reset instruments without changing the view or a queued 
   const saved = await center(holo);
   await start();
   await expect.poll(async () => Math.abs((await center(holo)).x - saved.x)).toBeLessThan(1);
+  await expect.poll(async () => Math.abs((await center(telemetry)).x - savedPanel.x)).toBeLessThan(1);
+  expect((await center(telemetry)).y).toBeCloseTo(savedPanel.y, 0);
   await el('flight-route').click();
   await expect(el('pilot-cancel')).toBeVisible();
   await expect(el('flight-heading')).toBeDisabled();
@@ -77,8 +87,11 @@ test('move, restore and reset instruments without changing the view or a queued 
   await move(holo, -110, 20);
   await el('pilot-reset').click();
   await expect.poll(async () => Math.abs((await center(holo)).x - original.x)).toBeLessThan(1);
+  await expect.poll(async () => Math.abs((await center(telemetry)).x - base.x)).toBeLessThan(1);
   await el('pilot-arrange').click();
-  await expect(el('pilot-hud').getByRole('group', {name: 'Altitude'})).toBeVisible();
+  await expect(el('pilot-hud').getByRole('group', {name: 'Relative velocity and altitude'})).toBeVisible();
+  await telemetry.press('ArrowLeft');
+  await expect.poll(async () => (await center(telemetry)).x - base.x).toBeCloseTo(-10, 0);
   await holo.press('ArrowRight');
   await expect.poll(async () => (await center(holo)).x - original.x).toBeCloseTo(10, 0);
   await el('pilot-done').click();
@@ -130,5 +143,6 @@ test('Auto supersamples flight independently from the visor and the Solar System
   await page.locator('#flight-autopilot').click();
   await expect(hud).toHaveAttribute('data-regime', 'transit');
   await expect(page.locator('#pilot-distance-title')).toHaveText('RANGE');
+  await expect(page.locator('#pilot-telemetry')).toHaveAttribute('aria-label', 'Relative velocity and range');
   await expect(page.locator('#pilot-speed-title')).toContainText('EARTH');
 });

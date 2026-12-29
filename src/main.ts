@@ -1641,7 +1641,7 @@ function resizeRenderer(openingInterior = false) {
   // The interior draws on a separate canvas. Avoid two supersampled buffers while aboard.
   const pixelRatio = inFlight && (openingInterior || flight?.aboard)
     ? Math.min(1, requested)
-    : resolution.ratio(requested, w, h, inFlight);
+    : resolution.ratio(requested, w, h, inFlight, !!flight?.piloting);
   const ratioChanged = renderer.getPixelRatio() !== pixelRatio;
   const aspectChanged = camera.aspect !== w / h;
   if (ratioChanged && (inFlight || runtimeUiConfig.renderScale === 2)) {

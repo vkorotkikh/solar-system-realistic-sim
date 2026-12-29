@@ -37,13 +37,16 @@ export function isGraphicsConstrained(
     (hardwareConcurrency > 0 && hardwareConcurrency <= 4);
 }
 
-// Spend at most a 1440p frame (1080p on smaller devices) on automatic detail.
-// Keep Standard as the floor when the native buffer already exceeds that budget.
+// Give the pilot camera extra samples for distant silhouettes and planet limbs.
+// Other Starship views keep the 1440p budget. Small devices stay at 1080p.
+// Never lower the native Standard buffer just to meet an Auto budget.
 export function fitStarshipPixelRatio(
   requested: number, w: number, h: number, maxWidth: number, maxHeight: number, constrained: boolean,
+  pilot = false,
 ) {
-  const pixels = constrained ? 1920 * 1080 : 2560 * 1440;
-  const target = constrained ? Math.min(requested * 1.25, 2) : Math.min(requested * 1.5, 2.5);
+  const pixels = constrained ? 1920 * 1080 : pilot ? 2880 * 1620 : 2560 * 1440;
+  const boost = constrained ? 1.25 : pilot ? 1.75 : 1.5;
+  const target = Math.min(requested * boost, constrained ? 2 : 2.5);
   const ratio = Math.max(requested, Math.min(target, Math.sqrt(pixels / (w * h))));
   return Math.min(ratio, maxWidth / w, maxHeight / h);
 }
@@ -122,9 +125,9 @@ export function bindGraphicsResolution(
   }, { signal, capture: true });
   select.disabled = false;
 
-  function fit(requested: number, w: number, h: number, starship: boolean, { maxWidth, maxHeight }: typeof limits) {
+  function fit(requested: number, w: number, h: number, starship: boolean, { maxWidth, maxHeight }: typeof limits, pilot = false) {
     if (config.renderScale === 2) return fitPixelRatio(requested, w, h, maxWidth, maxHeight);
-    if (starship && automatic) return fitStarshipPixelRatio(requested, w, h, maxWidth, maxHeight, constrained);
+    if (starship && automatic) return fitStarshipPixelRatio(requested, w, h, maxWidth, maxHeight, constrained, pilot);
     return starship ? Math.min(requested, maxWidth / w, maxHeight / h) : requested;
   }
 
@@ -165,10 +168,10 @@ export function bindGraphicsResolution(
 
   return {
     resizeInterior, inspector,
-    ratio(requested: number, w: number, h: number, starship = false) {
+    ratio(requested: number, w: number, h: number, starship = false, pilot = false) {
       showAuto(starship || !!updateInspector);
       if (updateInspector) return Math.min(1, requested);
-      return fit(requested, w, h, starship, limits);
+      return fit(requested, w, h, starship, limits, pilot);
     },
     report(limited: boolean) {
       if (updateInspector) updateInspector();
