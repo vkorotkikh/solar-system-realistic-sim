@@ -579,6 +579,22 @@ open over 1.2 simulated seconds, then the [braking engines](backend/shipyard/Mar
 push toward the stern at up to 1 g. Press **X** to cut thrust. The burn continues through
 zero speed if left on. Autopilot uses a flip and the main drives for planned stops.
 
+**Pilot view and collision avoidance**
+
+[Fly Hyperion in Pilot view](http://127.0.0.1:5173/?flight=arsia&view=pilot)
+or choose **Starship → Fly → Pilot view**. The camera follows the actual bow,
+including roll and braking flips. White wings mark the bow, a cyan ring marks
+your motion and the green diamond shows a commanded turn. Watch the course
+display for **AFT** and **CLOSING** together when the planet goes behind you.
+
+Select the **3D** display to rotate the projected paths on **Orbit map**.
+**Back to pilot** restores the visor. Red warns of a conflict. Dashed green
+shows a suggested alternative. Only you can select steering or thrust.
+The estimate covers up to ten simulated minutes of coasting or holding the
+current thrust vector. Later steering and autopilot decisions can change it.
+See [braking and course guidance](docs/plans/2026-12-28-starship-course.md)
+for worked examples, coverage and limitations.
+
 **Manual flight**
 
 1. Keep **Prograde** selected and choose **0.38 g**. Watch speed, altitude and CO₂ flow.

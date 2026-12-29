@@ -1,5 +1,7 @@
 # Flying by the visor
 
+**Integrated follow-up.** The [Starship flight station](2026-12-28-starship-course.md) includes the Pilot view, collision forecast and 3D Orbit map. The screenshots and workspace rehearsal below document the earlier design.
+
 **Decision, 28 December 2026.** Add **Pilot view** beside Follow ship for Hyperion, Pavonis, Acheron, Scirocco and independently launched Kite. Give the pilot a clear forward view, a fixed sight, and enough information to fly a turn by eye. The existing camera stays the default. A virtual sensor at the bow feeds the helmet. It works through armored hulls without assuming a cockpit location or simulating a new interior.
 
 ## The first flight
