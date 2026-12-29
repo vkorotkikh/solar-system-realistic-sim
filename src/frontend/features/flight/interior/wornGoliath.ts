@@ -103,7 +103,8 @@ export function createSuitMotion(rig: ReturnType<typeof createGoliath>, field=fa
       impactId = undefined;
     },
     update(crew:Crew, deckZ:number, time:number, dt:number, yaw:number, pitch:number,
-      weapon?:GoliathWeapon, kick=0, reload=0, rifleSpares?:number, rifleSlot?:number) {
+      weapon?:GoliathWeapon, kick=0, reload=0, rifleSpares?:number, rifleSlot?:number, crouch=0) {
+      crouch = MathUtils.clamp(crouch,0,1);
       const { position, velocity, grounded, suit, footroom } = crew;
       const speed = Math.hypot(velocity.x,velocity.y);
       // Use actual deck displacement, including the last fraction of a step
@@ -175,7 +176,7 @@ export function createSuitMotion(rig: ReturnType<typeof createGoliath>, field=fa
       const previous = stride;
       const pace = grounded ? Math.min(1,speed/GOLIATH.walkSpeed) : 0;
       const shorten = .24*Math.sin(travelAngle)**2 + .12*Math.max(0,-Math.cos(travelAngle));
-      const target = (1-(1-pace)**2.5)*(1-shorten*(1-MathUtils.smoothstep(pace,.5,1)));
+      const target = (1-(1-pace)**2.5)*(1-shorten*(1-MathUtils.smoothstep(pace,.5,1)))*(1-.34*crouch);
       stride = MathUtils.clamp(target,stride-3.8*dt,stride+3.6*dt);
       if (stride) {
         // Start a side step by lifting the boot on that side.
@@ -192,7 +193,7 @@ export function createSuitMotion(rig: ReturnType<typeof createGoliath>, field=fa
         // A fast landing or slide can outrun a short first step.
         cycle = (cycle + Math.min(2.2*dt,(advance + adjust)/stride))%1;
       }
-      const clearance = !grounded || stride || landing > .001 || brace > .001 || rebound > .001
+      const clearance = !grounded || stride || crouch || landing > .001 || brace > .001 || rebound > .001
         ? strideClearance(crew) : Infinity;
 
       // Ease back to neutral when looking at the suit from the front.
@@ -204,7 +205,7 @@ export function createSuitMotion(rig: ReturnType<typeof createGoliath>, field=fa
       rig.root.rotation.z = heading + Math.PI/2;
       rig.pose({time,gaitPhase:cycle*2*Math.PI,stride,clearance,ready:1-stride,travelAngle,weapon,kick,reload,
         airborne:!grounded,airBlend,boost,thrust,verticalSpeed:velocity.z,landing,brace,
-        rebound:Math.min(1,rebound*Math.E/2),rifleSpares,rifleSlot,
+        rebound:Math.min(1,rebound*Math.E/2),rifleSpares,rifleSlot,crouch,
         headYaw:Math.sin(look)*tracking,headPitch:pitch*tracking});
       return footroom;
     },

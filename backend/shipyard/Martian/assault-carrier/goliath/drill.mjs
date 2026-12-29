@@ -1,8 +1,11 @@
-import { Box3, QuadraticBezierCurve3, Ray, Sphere, Vector3 } from 'three';
+import { QuadraticBezierCurve3, Ray, Sphere, Vector3 } from 'three';
 import { rifleReload } from './reload.mjs';
 import { rifleSpareCount } from './vestSlots.mjs';
 
-const hall = new Box3(new Vector3(-12,-38,0),new Vector3(12,12,10));
+import { hall } from './houseView.mjs';
+import { traceHouse } from './houseHits.mjs';
+import { blocked } from './houseTrace.mjs';
+
 const stations = [[0,-10,2.048],[8,-15,3.5],[-8,-15,3.5],[4,-26,5.5],[-4,-26,5.5]];
 const hz = 120, radius = .9, blastRadius = 5;
 // Practice rounds clear the pack at low speed before the motor lights.
@@ -47,17 +50,19 @@ function launch(position,direction,aim,target) {
   return {arc,velocity,position,previous:position,age:0,target};
 }
 
-export function createDrill() {
-  const targets = stations.map((_,id) => ({id,position:new Vector3()}));
+export function createDrill(squad) {
+  const targets = squad?.targets ?? stations.map((_,id) => ({id,position:new Vector3()}));
   const weapons = {
     wrist:{capacity:90,rate:15,damage:18,reload:1.8},
-    rifle:{capacity:24,rate:6,damage:42,reload:2},
+    rifle:{capacity:50,rate:10,damage:42,reload:2},
     missile:{capacity:4,rate:1,reload:2.5},
   };
   const magazines = Object.values(weapons);
   const { rifle } = weapons;
   const missiles = [];
-  let weapon, kills, tick, fraction;
+  let weapon, kills, tick, fraction, health, activeTicks, playing;
+  const over = () => !!squad && (health === 0 || kills === targets.length);
+  function begin() { if (!over()) playing = true; }
 
   let dwell = 0;
   const seeker = {
@@ -82,12 +87,15 @@ export function createDrill() {
     rifle.stage = '';
     rifle.spares = rifleSpareCount;
     rifle.slot = 0;
-    kills = tick = fraction = 0;
+    kills = tick = fraction = activeTicks = 0;
+    health = 100;
+    playing = !squad;
     missiles.length = 0;
     for (const gun of magazines) {
       gun.ammo = gun.capacity;
       gun.ready = gun.refill = 0;
     }
+    if (squad) return squad.reset();
     for (const target of targets) {
       target.position.fromArray(stations[target.id]);
       target.health = 100;
@@ -97,7 +105,7 @@ export function createDrill() {
 
   function reload() {
     const gun = weapons[weapon];
-    if (gun.refill || gun.ammo===gun.capacity) return;
+    if (over() || gun.refill || gun.ammo===gun.capacity) return;
     if (gun===rifle) {
       if (!rifle.spares) return;
       // The hand animation needs the same slot after the magazine leaves the vest.
@@ -135,6 +143,7 @@ export function createDrill() {
   function trace(origin,direction) {
     const ray = new Ray(origin,direction);
     const end = ray.intersectBox(hall,new Vector3());
+    if (squad) return {end,hit:traceHouse(origin,direction,targets,end)};
     let hit;
     for (const target of targets) {
       if (!target.health || !ray.intersectSphere(sphere.set(target.position,radius),point)) continue;
@@ -152,6 +161,7 @@ export function createDrill() {
     if (!seeker.enabled || weapon!=='missile') return;
     const {hit} = trace(origin,direction);
     if (seeker.target && (!seeker.target.health ||
+        (squad && blocked(origin,seeker.target.position)) ||
         seeker.target.position.clone().sub(origin).normalize().dot(direction)<.75)) releaseLock();
     if (!hit && dwell===lockTicks) return;
     if (hit!==seeker.target) {
@@ -168,7 +178,7 @@ export function createDrill() {
     if (!target.health) {
       if (target===seeker.target) releaseLock();
       kills++;
-      target.respawn = tick + 3*hz;
+      if (!squad) target.respawn = tick + 3*hz;
       events.push({type:'kill',weapon:event.weapon,position:target.position.clone()});
     }
   }
@@ -178,7 +188,9 @@ export function createDrill() {
     gun.ready = tick + hz/gun.rate;
     if (--gun.ammo === 0) reload();
     const {end,hit} = trace(origin,direction);
-    const shot = {type:'shot',weapon,position:muzzle.clone()};
+    // The hand or pod may protrude through a panel at point-blank range.
+    const clipped = squad && (blocked(origin,muzzle) || !hall.containsPoint(muzzle));
+    const shot = {type:'shot',weapon,position:(clipped ? origin : muzzle).clone()};
     events.push(shot);
     if (weapon === 'missile') {
       const target = dwell===lockTicks ? seeker.target : undefined;
@@ -213,6 +225,7 @@ export function createDrill() {
       const blast = {type:'blast',weapon:'missile',position:end,damage:0};
       events.push(blast);
       for (const target of targets) {
+        if (squad && blocked(end,target.position)) continue;
         const distance = end.distanceTo(target.position);
         damage(events,blast,target,Math.round(100*(blastRadius-distance)/(blastRadius-radius)));
       }
@@ -235,7 +248,8 @@ export function createDrill() {
   // while the weapon, muzzle and camera still match the input.
   function step(dt,trigger,origin,direction,muzzle,single=false) {
     const events = [];
-    if (!(dt>0 && Number.isFinite(dt))) return events;
+    if (!(dt>0 && Number.isFinite(dt)) || over()) return events;
+    if (trigger) begin();
     const gun = weapons[weapon];
     fraction += dt*hz;
     let count = Math.floor(fraction+1e-9);
@@ -249,9 +263,24 @@ export function createDrill() {
       if (!count) break;
       tick++;
       for (const item of magazines) feed(item,events,muzzle);
-      for (const target of targets) move(target);
+      if (!squad) for (const target of targets) move(target);
       for (let i=missiles.length-1; i>=0; i--) {
         if (fly(events,missiles[i])) missiles.splice(i,1);
+      }
+      if (squad && playing) {
+        activeTicks++;
+        if (!over()) {
+          const start = events.length;
+          squad.step(1/hz,origin,events);
+          for (let i=start;i<events.length;i++) {
+            if (events[i].type==='hostile') health = Math.max(0,health-events[i].damage);
+          }
+        }
+        if (over()) {
+          playing = false;
+          releaseLock();
+          break;
+        }
       }
     } while (--count);
     return events;
@@ -259,7 +288,11 @@ export function createDrill() {
 
   reset();
   return {
-    targets,missiles,step,reset,reload,seeker,toggleLock,
+    targets,missiles,step,reset,reload,seeker,toggleLock,begin,
+    get health() { return health; },
+    get playing() { return playing && !over(); },
+    get over() { return over(); },
+    get elapsed() { return activeTicks/hz; },
     select(name) {
       if (weapon===name || !Object.hasOwn(weapons,name)) return;
       releaseLock();

@@ -10,19 +10,19 @@ function setup(t) {
     getBoundingClientRect:()=>({left:0,top:0,width:400,height:200,right:400,bottom:200}),
   };
   const rifle = {dataset:{weapon:'rifle'}};
-  const selected = [];
+  const selected = [], reload = {}, requests = [];
   globalThis.window = new EventTarget();
   globalThis.document = Object.assign(new EventTarget(),{
-    getElementById:id=>id==='range' ? canvas : {dataset:{}},
+    getElementById:id=>id==='range' ? canvas : id==='reload' ? reload : {dataset:{}},
     querySelectorAll:selector=>selector==='button[data-weapon]' ? [rifle] : [],
   });
   t.after(() => { delete globalThis.document; delete globalThis.window; });
-  const controls = rangeInput({select:name=>selected.push(name),unlock() {}});
+  const controls = rangeInput({select:name=>selected.push(name),reload:()=>requests.push(1),unlock() {}});
   function release(event) {
     canvas.onpointerup(event);
     canvas.onlostpointercapture(event);
   }
-  return {canvas,rifle,selected,release,read:()=>controls.read(1/60)};
+  return {canvas,rifle,selected,release,reload,requests,read:()=>controls.read(1/60)};
 }
 
 test('a held touch aims off centre throughout acquisition and fires once on release', t => {
@@ -64,4 +64,25 @@ test('a weapon switch before the next frame cancels the previous weapon’s queu
     assert.equal(read().trigger,false);
   }
   assert.deepEqual(selected,['missile','rifle']);
+});
+
+test('R and Reload follow a queued shot exactly once and clear on a weapon switch', t => {
+  const {canvas,release,read,reload,requests,rifle} = setup(t);
+  const press = code => document.dispatchEvent(Object.assign(new Event('keydown'),{code}));
+  for (const request of [()=>press('KeyR'),()=>reload.onclick()]) {
+    canvas.onpointerdown(touch);
+    release(touch);
+    request();
+    request();
+    assert.equal(requests.length,0);
+    const frame = read();
+    assert.ok(frame.single && frame.reloadAfterShot);
+    assert.equal(read().reloadAfterShot,false);
+    press('KeyF');
+    request();
+    rifle.onclick();
+    assert.equal(read().reloadAfterShot,false);
+    request();
+    assert.equal(requests.pop(),1);
+  }
 });

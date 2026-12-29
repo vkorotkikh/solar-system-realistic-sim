@@ -6,48 +6,89 @@
 <title>Goliath Mk II · Firing range</title>
 <link rel="icon" href="data:,">
 <style>
-:root{color-scheme:dark;background:#060d13;color:#f1f7fc;font:14px/1.4 system-ui,sans-serif;--warm:#ffa26b;--line:#aec9d54d}
+:root{
+  color-scheme:dark;background:#060d13;color:#f1f7fc;font:14px/1.4 system-ui,sans-serif;
+  --warm:#ffa26b;--line:#aec9d54d;--glass:#07131ee8;
+}
 body{margin:0;overflow:hidden;user-select:none}
 #range{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:none;outline:none}
 #controls,#tools{position:fixed;display:flex;align-items:center;gap:5px;z-index:2}
 #tools{left:max(14px,env(safe-area-inset-left));top:max(14px,env(safe-area-inset-top))}
-#controls{left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom))}
-a,button{box-sizing:border-box;color:inherit;background:#06121ce0;border:1px solid var(--line);cursor:pointer;padding:10px 13px;white-space:nowrap;font:600 13px/18px system-ui,sans-serif;text-decoration:none;border-radius:5px;touch-action:manipulation}
-#tools>*{padding:8px 11px}
-button[aria-pressed=true],button:hover,a:hover{color:var(--warm);border-color:currentColor}
-button[aria-pressed=true]{background:#331b11ee}
-button:active,#fire:active{background:var(--warm);color:#0c121a}
-#fire{min-width:78px;color:var(--warm);border-color:#ff995dcc;touch-action:none}
-kbd,small{color:#9bb0bd;font:600 12px/1.4 ui-monospace,monospace;letter-spacing:.05em}
-button kbd{margin-right:7px;font-size:11px;color:inherit;opacity:.68}
-dialog{width:min(400px,82vw);max-height:80dvh;padding:24px;background:#0c161ff5;color:inherit;border:1px solid var(--line);border-radius:10px}
-dialog::backdrop{background:#02080d9e}
-dialog h1{margin:3px 0;font-size:24px}
-dialog small,dialog a{color:var(--warm)}
-dialog div{display:flex;justify-content:space-between;flex-wrap:wrap;gap:7px}
-dl{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:20px 0;padding:16px 0;border-block:1px solid var(--line)}
-dd{margin:0}
-#stick,#lift{display:none;touch-action:none}
-#loading{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);letter-spacing:.08em;text-align:center}
-@media(max-width:950px),(pointer:coarse){
-  #stick,#lift{display:flex;position:fixed;bottom:68px;z-index:2}
-  #stick{width:88px;height:88px;border:1px solid var(--line);border-radius:100%;background:#08152080;align-items:center;justify-content:center;left:18px}
-  #stick i{background:#c3e1f33b;width:38px;height:38px;border:1px solid #dceeff60;border-radius:50%;pointer-events:none}
-  #lift{right:15px;gap:4px;display:grid;grid-template-columns:repeat(2,44px)}
-  #lift button{font-size:19px;touch-action:none}
-  #lift [data-key=KeyJ]{grid-row:1 / 3;align-self:end;font-size:12px;padding-inline:0}
-  #controls{width:min(96vw,580px);bottom:max(8px,env(safe-area-inset-bottom));justify-content:center;gap:3px}
-  #controls button,#tools>*{font-size:12px;padding:9px 7px}
-  #controls button{flex:1;padding-inline:3px}
-  #tools{top:7px;left:8px}
-  #fire{min-width:48px}
-  button kbd{display:none}
+#controls{inset-inline:0;width:max-content;margin:auto;bottom:max(14px,env(safe-area-inset-bottom))}
+:is(#controls,#tools,#guide) :is(a,button){
+  box-sizing:border-box;cursor:pointer;touch-action:manipulation;white-space:nowrap;
+  background:var(--glass);color:inherit;text-decoration:none;border:1px solid var(--line);border-radius:5px;
+  font:600 13px/18px system-ui,sans-serif;padding:10px 12px;
 }
-@media(max-height:480px) and (min-width:640px){#stick,#lift{bottom:14px}#controls{width:65vw}}
-@media(max-height:480px) and (max-width:639px){#stick,#lift{bottom:calc(46px + max(8px,env(safe-area-inset-bottom)))}}
-@media(max-width:540px){#tools>*{padding:7px 6px;font-size:11px}}
-@media(max-width:365px) {#controls:has(#lock:not([hidden])) button {font-size:11px;padding-inline:1px;min-width:0}}
+#tools :is(a,button){padding:8px 7px;font-size:12px}
+#tools #mode{color:#a4e2eb}
+#reload,#crouch,#fire{margin-left:6px}
+#controls #fire{min-width:84px;background:var(--warm);color:#14171b;border-color:#ffc5a3;touch-action:none}
+:is(#controls,#tools,#guide) button[aria-pressed=true]:where(:not(#view)){background:#351e14eb;color:var(--warm);border-color:currentColor}
+@media(hover:hover){
+  :is(#controls,#tools,#guide) :is(a,button):hover{border-color:currentColor}
+  #controls #fire:hover{background:#ffc4a0}
+}
+:is(#controls,#tools,#guide) :focus-visible{outline:2px solid #c0faff;outline-offset:2px}
+:is(#controls,#tools,#guide) :is(a,button):active,#controls #fire:active{background:#effdff;color:#08131c}
+kbd,small{font:600 11px/1.5 ui-monospace,monospace;letter-spacing:.05em}
+button kbd{
+  display:inline-block;border:1px solid;border-radius:3px;min-width:16px;
+  text-align:center;margin-right:7px;color:inherit;opacity:.76;
+}
+#guide{width:min(460px,92vw);max-height:86dvh;padding:0;background:#0c161ff5;color:inherit;border:1px solid var(--line);border-radius:10px}
+#guide::backdrop{background:#02080db3}
+#guide section{padding:20px 22px 0}
+#guide h1{margin:3px 0 10px;font-size:24px}
+#guide small,#guide a{color:var(--warm)}
+#guide footer{position:sticky;bottom:0;background:#0c161f;border-top:1px solid var(--line);padding:12px;display:flex;gap:6px;justify-content:space-between}
+#guide #resume{color:#a4e2eb}
+dl{display:grid;grid-template-columns:2fr 3fr;gap:6px;margin:16px 0;padding:14px 0;border-block:1px solid var(--line)}
+dd{margin:0;color:#a4e2eb}
+#stick,#lift [data-key]{display:none;touch-action:none}
+#loading{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);letter-spacing:.08em;text-align:center}
+@media(max-width:950px),(max-height:560px),(pointer:coarse){
+  #tools{top:max(7px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));gap:4px}
+  #tools :is(a,button){padding:10px 5px;font-size:11px}
+  #look{display:none}
+}
+@media(max-width:950px),(pointer:coarse){
+  :root{--base:max(8px,env(safe-area-inset-bottom));--thumbs:calc(54px + var(--base))}
+  #stick,#lift{position:fixed;bottom:var(--thumbs);touch-action:none}
+  #stick{
+    display:flex;align-items:center;justify-content:center;left:max(16px,env(safe-area-inset-left));z-index:2;
+    width:88px;height:88px;border:1px solid var(--line);border-radius:100%;background:#08152080;
+  }
+  #stick i{background:#c3e1f33b;width:38px;height:38px;border:1px solid #dceeff60;border-radius:50%;pointer-events:none}
+  #controls{width:min(96vw,580px);bottom:var(--base);gap:4px}
+  #controls button{font-size:12px;padding:12px 3px;margin:0;flex:1}
+  #controls #fire{min-width:46px}
+  button kbd{display:none}
+  #lift{right:max(14px,env(safe-area-inset-right));display:grid;grid-template-columns:58px 44px;gap:5px}
+  #lift [data-key]{display:block}
+  #lift [aria-label]{font-size:20px}
+  .goliath-hud .visor-instrument{bottom:calc(var(--thumbs) + 101px)}
+}
+@media(max-height:560px){
+  .goliath-hud .visor-instrument{bottom:auto}
+}
+@media(max-height:480px) and (min-width:640px){
+  :root{--thumbs:var(--base)}
+  #controls{max-width:calc(100vw - 256px - env(safe-area-inset-left) - env(safe-area-inset-right))}
+}
+@media(max-width:540px){
+  #tools :is(a,button){padding-inline:3px}
+  #guide footer>*{font-size:12px;padding-inline:6px}
+}
+@media(max-width:365px){
+  #controls button{font-size:11px;padding-inline:1px}
+  #controls #fire{min-width:40px}
+  #guide footer{padding:8px;gap:4px}
+  #guide footer>*{padding-inline:4px}
+  #guide section{padding-inline:14px}
+}
 /* visor */
+/* house */
 </style>
 </head>
 <body>
@@ -56,43 +97,51 @@ dd{margin:0}
 <div id="hud"></div>
 <nav id="tools" aria-label="Exercise">
   <a href="goliath.html" title="Goliath Mk II cinematic">← Armor</a>
+  <a id="mode" href="#lanes">Lanes</a>
   <button id="reset">Reset</button>
-  <button id="help" aria-haspopup="dialog">Controls</button>
+  <button id="help" aria-haspopup="dialog" aria-controls="guide">Controls</button>
+  <button id="look" aria-pressed="false" title="Turn with the mouse. Press Esc to release the cursor.">Mouse look</button>
 </nav>
 <div id="stick" aria-label="Drag to move"><i></i></div>
-<div id="lift">
-  <button data-key="KeyJ" title="Jump (J)">Jump</button>
-  <button data-key="Space" aria-label="Boost" title="Hold to boost (Space)">↑</button>
-  <button data-key="KeyC" aria-label="Descend" title="Descend (C)">↓</button>
-</div>
 <div id="controls" role="group" aria-label="Range controls">
-  <button data-weapon="wrist" aria-pressed="true"><kbd>1</kbd>Wrist</button>
-  <button data-weapon="rifle" aria-pressed="false"><kbd>2</kbd>Rifle</button>
+  <button data-weapon="wrist" aria-pressed="false"><kbd>1</kbd>Wrist</button>
+  <button data-weapon="rifle" aria-pressed="true"><kbd>2</kbd>Rifle</button>
   <button data-weapon="missile" aria-pressed="false"><kbd>3</kbd>Missile</button>
   <button id="lock" type="button" aria-pressed="true" title="Track a drone under the reticle (L)" hidden><kbd>L</kbd>Lock</button>
   <button id="reload"><kbd>R</kbd>Reload</button>
-  <button id="view" aria-pressed="false"><kbd>V</kbd><span>Visor</span></button>
+  <div id="lift">
+    <button id="crouch" aria-pressed="false" aria-keyshortcuts="X" title="Toggle crouch (X)"><kbd>X</kbd>Crouch</button>
+    <button data-key="Space" aria-label="Boost" title="Hold to boost (Space)">↑</button>
+    <button data-key="KeyJ" title="Jump (J)">Jump</button>
+    <button data-key="KeyC" aria-label="Descend" title="Descend (C)">↓</button>
+  </div>
+  <button id="view" aria-pressed="true"><kbd>V</kbd><span>Chase</span></button>
   <button id="fire"><kbd>F</kbd>Fire</button>
 </div>
 <dialog id="guide" aria-labelledby="title">
-  <small>MMC &nbsp; / &nbsp; GOLIATH MK II</small>
-  <h1 id="title">Firing range</h1>
-  <p>Point to aim. Click or hold to fire, or tap a drone on a touchscreen. A cross flashes on a hit. With missiles selected, aim until the brackets close, then fire. On touchscreens, hold the drone until locked and release to fire. Press L or tap Lock to toggle automatic tracking. An unlocked round accelerates toward the point you aimed at.</p>
-  <p>The vest holds three spare rifle magazines. An early reload leaves the remaining rounds in the discarded magazine. Reset to resupply.</p>
-  <p>Jump with J or hold Space to boost past 5 m in 0.38 g. Release to fall. The jets cushion hard landings while fuel lasts. Reset restores fuel, weapons and targets.</p>
-  <dl>
-    <dt>Walk or strafe</dt><dd>WASD or left stick</dd>
-    <dt>Jog</dt><dd>Hold Shift</dd>
-    <dt>Pan camera</dt><dd>Right drag, touch drag or arrow keys</dd>
-    <dt>Fire</dt><dd>F or hold Fire</dd>
-    <dt>Jump</dt><dd>J</dd>
-    <dt>Boost / descend</dt><dd>Space / C</dd>
-    <dt>Mag boots</dt><dd>B</dd>
-    <dt>Chase / visor</dt><dd>V</dd>
-    <dt>Select weapon</dt><dd>1 · 2 · 3</dd>
-    <dt>Reload</dt><dd>R</dd>
-  </dl>
-  <div><button id="boots" aria-pressed="true">Mag boots</button><a id="wear">Wear on D13 ↗</a><button id="resume">Resume</button></div>
+  <section>
+    <small>MMC &nbsp; / &nbsp; GOLIATH MK II</small>
+    <h1 id="title">Range controls</h1>
+    <p>Disable all five drones in CQB before suit integrity reaches zero. Move, jump or fire to start. Crouch behind low walls for cover. Select Lanes for target practice.</p>
+    <dl>
+      <dt>Move</dt><dd>WASD or left stick</dd>
+      <dt>Jog</dt><dd>Hold Shift</dd>
+      <dt>Crouch or stand</dt><dd>X or tap Crouch</dd>
+      <dt>Turn</dt><dd>Right-click and drag, swipe or use arrow keys</dd>
+      <dt>Fire</dt><dd>Click or tap a drone. Hold F or Fire for continuous fire.</dd>
+      <dt>Jump</dt><dd>J</dd>
+      <dt>Boost / descend</dt><dd>Space / C</dd>
+      <dt>Mag boots</dt><dd>B</dd>
+      <dt>Chase / visor</dt><dd>V</dd>
+      <dt>Weapon</dt><dd>1 Wrist · 2 Rifle · 3 Missile</dd>
+      <dt>Reload</dt><dd>R</dd>
+    </dl>
+    <p>Point to aim. A cross flashes on a hit. On desktop, select Mouse look to turn while aiming straight ahead. Press Esc to release the cursor.</p>
+    <p>The rifle fires 10 rounds per second. Each magazine holds 50 rounds and the vest carries six spares. Reloading early discards the remaining rounds. Reset restarts the exercise and restores supplies.</p>
+    <p>For missiles, aim until the brackets close. On touchscreens, hold a drone until locked and release to fire. Press L or tap Lock to toggle tracking.</p>
+    <p>Hold boost to rise and release to fall. The jets cushion hard landings while fuel lasts.</p>
+  </section>
+  <footer><button id="boots" aria-pressed="true">Mag boots</button><a id="wear">Wear on D13 ↗</a><button id="resume">Resume</button></footer>
 </dialog>
 <!-- viewer -->
 </body>

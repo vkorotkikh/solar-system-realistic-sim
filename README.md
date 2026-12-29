@@ -542,9 +542,11 @@ or [inspect the lift up close](backend/shipyard/Martian/assault-carrier/index.ht
 Try the [Goliath Mk II](backend/shipyard/Martian/assault-carrier/README.md#wearing-the-goliath-mk-ii)
 at the [D13 rack](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=13&station=goliath).
 Press **E** to equip the suit, **V** to switch cameras and **B** to toggle magnetic boots.
-Choose **Range** or [open the firing range](http://127.0.0.1:5173/backend/shipyard/Martian/assault-carrier/goliath-range.html)
-to try the wrist gun (**1**), rifle (**2**) and missile pack (**3**) against drones.
-Point to aim, press **F** to fire and **R** to reload. Hold the reticle over a drone
+Choose **Range** or [enter the CQB house](http://127.0.0.1:5173/backend/shipyard/Martian/assault-carrier/goliath-range.html).
+Disable five cooperating drones on one deck. Use **Mouse look** to turn, **X** to crouch
+behind low panels, **F** to fire and **R** to reload. The rifle (**2**) starts with
+50 rounds and six spare magazines. Choose **Lanes** for untimed target practice.
+Switch to the wrist gun (**1**) or hold the missile reticle (**3**) over a drone
 for missile lock, or press **L** for manual fire. Watch the [spinal plates flex during landing](backend/shipyard/Martian/assault-carrier/goliath.html#spine).
 The [range guide](backend/shipyard/Martian/assault-carrier/README.md#goliath-firing-range)
 explains the visor and exercise settings.

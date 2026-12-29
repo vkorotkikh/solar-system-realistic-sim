@@ -1,0 +1,103 @@
+.house-active .visor-score {display:none}
+.house-active .visor-mark {top:26px}
+.house-hud {
+  --edge:max(14px,env(safe-area-inset-top));
+  --ice:#afe9f1;
+  --amber:#ffac74;
+  --danger:#ff806f;
+  --glass:#06131ee6;
+  position:fixed;inset:0;pointer-events:none;
+  color:var(--ice);font:600 11px/1.2 'Oxanium',ui-monospace,monospace;
+  text-transform:uppercase;letter-spacing:.06em;font-variant-numeric:tabular-nums;
+}
+.house-hud svg {fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round;width:18px}
+.house-bar,.house-bar>div,#house-cue:not([hidden]) {display:flex;align-items:center;gap:7px}
+.house-bar {
+  position:absolute;top:var(--edge);right:max(14px,env(safe-area-inset-right));height:34px;
+  padding-inline:12px;background:var(--glass);border:1px solid var(--line);border-radius:5px;
+  gap:14px;white-space:nowrap;
+}
+.house-bar>div {border-right:1px solid var(--line);padding-right:14px}
+.house-bar b {font-size:20px;line-height:1;color:#effdff}
+.house-integrity>span {font-size:10px}
+.house-integrity i {
+  display:block;background:#aec9d54d;height:4px;min-width:45px;margin-top:2px;
+  mask-image:repeating-linear-gradient(90deg,#000 0 calc(10% - 1px),transparent 0 10%);
+}
+.house-integrity i i {background:currentColor;min-width:0;mask-image:none}
+.house-drones b,.crouched .house-stance {color:var(--amber)}
+.crouched .house-stance path:first-child,.house-hud:not(.crouched) .house-stance path+path {display:none}
+.house-hud:is(.struck,.critical) :is(.house-integrity,.house-integrity b) {color:var(--danger)}
+#house-time {font-size:14px;color:#effdff}
+
+#house-cue,#house-threat,#house-result {
+  position:absolute;top:calc(var(--edge) + 50px);left:50%;transform:translateX(-50%);
+  background:var(--glass);padding:8px 14px;white-space:nowrap;text-align:center;
+  color:var(--amber);border-inline:2px solid currentColor;
+}
+#house-cue:not([hidden]) {gap:12px;text-align:left}
+#house-cue svg {width:22px}
+#house-cue div {color:var(--ice);font-size:10px}
+#house-cue strong {display:block;color:#effdff;font-size:12px;margin-bottom:4px}
+#house-threat {letter-spacing:.16em}
+.struck #house-threat {color:var(--danger)}
+.struck::before {
+  content:'';position:absolute;inset:0;
+  background:radial-gradient(ellipse at center,transparent 59%,#ff48366b 100%);
+}
+.house-active:has([data-armament=missile]) #house-cue {display:none}
+#house-result {
+  color:var(--danger);top:50%;transform:translate(-50%,-50%);
+  padding:22px 30px;background:#06131ef7;box-shadow:0 12px 60px #02050999;
+}
+.cleared #house-result {color:#84ffda}
+#house-outcome {display:block;font-size:24px;letter-spacing:.08em;margin-bottom:7px}
+#house-summary {color:#effdff}
+#house-replay {
+  display:block;pointer-events:auto;cursor:pointer;margin:18px auto 0;
+  color:#06131e;background:var(--ice);border:0;border-radius:4px;padding:12px 24px;
+  font:700 14px/20px system-ui,sans-serif;
+}
+#house-replay:is(:hover,:focus-visible) {background:#effdff}
+@media (max-width:1220px),(max-height:560px) {
+  .house-active .visor-mark,.house-wide {display:none}
+  .house-bar {gap:9px;font-size:10px}
+  .house-bar>div {padding-right:9px;gap:5px}
+}
+@media (max-width:950px),(max-height:560px),(pointer:coarse) {
+  .house-hud {--edge:max(8px,env(safe-area-inset-top))}
+  .house-bar {right:max(8px,env(safe-area-inset-right));padding-inline:8px}
+}
+@media (max-width:710px) {
+  .house-active .visor-brow {display:none}
+  .house-bar {height:30px;left:max(8px,env(safe-area-inset-left));top:calc(var(--edge) + 45px);justify-content:space-between}
+  .house-bar>div {border-right:0;padding-right:0}
+  #house-time {position:absolute;right:6px;top:-29px;text-shadow:0 1px 3px #02080c,0 0 6px #02080c}
+  #house-cue,#house-threat {top:calc(var(--edge) + 83px)}
+  .house-active #hud-lock {top:max(17%,calc(122px + env(safe-area-inset-top)))}
+  .house-active .visor-suit {display:none}
+}
+@media (max-height:560px) {
+  .house-active #hud-lock {top:32%}
+  #house-result {padding:12px 20px}
+  #house-replay {margin-top:10px}
+}
+@media (max-height:560px) and (max-width:710px) {
+  .house-active .visor-instrument {top:calc(86px + env(safe-area-inset-top))}
+  .house-active #hud-lock {top:max(29%,90px)}
+  #house-cue {padding:5px 8px}
+  #house-cue svg {display:none}
+  #house-cue div {font-size:10px}
+  #house-cue strong {font-size:11px;margin-bottom:2px}
+  .house-active:has(#house-cue:not([hidden])) [data-armament]:not([data-armament=missile]) .visor-instrument {display:none}
+  .house-active:has([data-armament=missile]) #house-threat {top:62%}
+}
+@media (max-height:350px) and (max-width:710px) {
+  #house-cue strong {display:inline;margin-right:10px}
+}
+@media (max-width:355px) {
+  .house-integrity svg {display:none}
+}
+@media (max-height:620px) {
+  .house-active:has(#house-result:not([hidden])) .visor-instrument {display:none}
+}

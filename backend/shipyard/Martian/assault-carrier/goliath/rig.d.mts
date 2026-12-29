@@ -2,6 +2,8 @@ import type { Group } from 'three';
 
 /** Metres covered in a full 2π cycle at stride = 1. */
 export const strideLength: number;
+/** Vertical distance in metres that the visor drops at full crouch. */
+export const crouchDrop: number;
 
 export type GoliathWeapon = 'wrist' | 'rifle' | 'missile';
 
@@ -17,6 +19,8 @@ export interface GoliathPose {
   clearance?: number;
   /** Blend from latched rack pose (0) to the on-duty stance (1). */
   ready?: number;
+  /** Blend from standing (0) to a 68 cm lower visor behind cover (1). */
+  crouch?: number;
   /** Allow a wider resting arm spread on the cinematic turntable. */
   display?: boolean;
   airborne?: boolean;

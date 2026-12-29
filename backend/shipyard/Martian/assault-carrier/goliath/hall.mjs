@@ -1,6 +1,8 @@
 // MCRN live-fire compartment. Metres, Z up. The high side of X is on
 // the shooter's left. All lane paint is flush with the mag-boot deck.
 import * as T from 'three';
+import { houseDeck, observation } from './houseShell.mjs';
+import { buildPanels } from './panels.mjs';
 
 function paint(width,height,draw) {
   const canvas = document.createElement('canvas');
@@ -65,7 +67,7 @@ function deck(ctx) {
   }
 }
 
-function wall(ctx) {
+function wall(ctx,house) {
   ctx.fillStyle = '#1d2126';
   ctx.fillRect(0,0,512,1024);
   for (let i=0;i<4;i++) {
@@ -97,7 +99,7 @@ function wall(ctx) {
   }
   ctx.textAlign = 'right';
   ctx.font = 'bold 18px sans-serif';
-  ctx.fillText('LIVE FIRE',430,305);
+  ctx.fillText(house ? 'CQB   /   SIM' : 'LIVE FIRE',430,305);
   for (let x=73;x<512;x+=126) {
     ctx.fillStyle = '#111417';
     for (const y of [428,612]) ctx.fillRect(x-34,y,68,12);
@@ -135,7 +137,7 @@ function instances(hall,geometry,material,parts) {
   hall.add(mesh);
 }
 
-function structure(hall) {
+function structure(hall,house) {
   const steel = [], lamps = [], halos = [];
   const frame = 0x393f46, shadow = 0x171b22, edge = 0x747e89, red = 0xa44c33;
   const ice = 0xd8f2ff, amber = 0xff8e44;
@@ -172,17 +174,21 @@ function structure(hall) {
     }
   }
 
-  // Angled catch louvers behind the five target runs.
   steel.push([shadow,0,-38.1,5.25,24,.2,10.5], [frame,0,12.1,5.25,24,.2,10.5]);
-  for (const x of [-8,-4,0,4,8]) {
-    steel.push([frame,x,-37.85,7.94,3.8,.3,2.8]);
-    for (let i=0;i<17;i++) steel.push([i%2 ? frame : shadow,x,-37.83,.18+i*.38,3.76,.18,.44,.49]);
-    lamps.push([ice,x,-37.63,9.11,2.24,.1,.07]);
-    halos.push([0x7097af,x,-37.54,9.11,3.6,1.2,1,-half]);
-  }
-  for (let x=-10;x<=10;x+=4) {
-    steel.push([frame,x,-37.75,5,.24,.51,10], [red,x,-37.47,4,.16,.08,7.8]);
-    lamps.push([amber,x,-37.4,2,.06,.08,1.26]);
+  if (house) {
+    observation(steel,lamps,halos);
+  } else {
+    // Angled catch louvers behind the five target runs.
+    for (const x of [-8,-4,0,4,8]) {
+      steel.push([frame,x,-37.85,7.94,3.8,.3,2.8]);
+      for (let i=0;i<17;i++) steel.push([i%2 ? frame : shadow,x,-37.83,.18+i*.38,3.76,.18,.44,.49]);
+      lamps.push([ice,x,-37.63,9.11,2.24,.1,.07]);
+      halos.push([0x7097af,x,-37.54,9.11,3.6,1.2,1,-half]);
+    }
+    for (let x=-10;x<=10;x+=4) {
+      steel.push([frame,x,-37.75,5,.24,.51,10], [red,x,-37.47,4,.16,.08,7.8]);
+      lamps.push([amber,x,-37.4,2,.06,.08,1.26]);
+    }
   }
 
   // Crew entry bulkhead behind the firing position.
@@ -212,10 +218,12 @@ function structure(hall) {
   }),halos);
 }
 
-function surfaces(hall) {
-  const floor = paint(512,640,deck);
-  floor.repeat.set(6,10);
-  floor.offset.x = .5;
+function surfaces(hall,house) {
+  const floor = house ? paint(1152,2400,ctx=>houseDeck(ctx,pool)) : paint(512,640,deck);
+  if (!house) {
+    floor.repeat.set(6,10);
+    floor.offset.x = .5;
+  }
   // Shade the junctions with the bulkheads and tint the steel under
   // the amber kick lights, without adding twenty local lights.
   const plates = new T.PlaneGeometry(24,50,48,20);
@@ -254,7 +262,7 @@ function surfaces(hall) {
     ctx.font = '900 120px sans-serif';
     ctx.fillText('M C R N',640,176);
     ctx.font = 'bold 28px sans-serif';
-    ctx.fillText('TRAINING RANGE',640,245);
+    ctx.fillText(house ? 'CQB   /   TRAINING HOUSE' : 'TRAINING RANGE',640,245);
     for (const x of [107,320,533,747,960,1173]) pool(ctx,x,373,85,175,'#a3def668');
     pool(ctx,640,308,170,94,'#ffab6b8f');
     pool(ctx,640,61,420,170,'#b2dcf67b');
@@ -264,7 +272,7 @@ function surfaces(hall) {
   stern.position.set(0,11.99,5.25);
   hall.add(stern);
 
-  const cladding = paint(512,1024,wall);
+  const cladding = paint(512,1024,ctx=>wall(ctx,house));
   cladding.repeat.x = 10;
   const panels = new T.MeshBasicMaterial({map:cladding});
   const side = new T.PlaneGeometry(50,10.5);
@@ -274,6 +282,8 @@ function surfaces(hall) {
     mesh.rotation.set(Math.PI/2,0,-s*Math.PI/2,'ZXY');
     hall.add(mesh);
   }
+
+  if (house) return;
 
   // Use the same stencils overhead and underfoot. Polygon offset keeps
   // distant numbers legible at grazing angles without lifting the deck.
@@ -345,21 +355,24 @@ function reflection() {
   return map;
 }
 
-export function buildHall(scene) {
+export function buildHall(scene,house=false) {
   const hall = new T.Group();
-  hall.name = 'MCRN • Live fire';
-  surfaces(hall);
-  structure(hall);
-  const fill = new T.HemisphereLight(0xdceaff,0x82655b,1.1);
+  hall.name = house ? 'MCRN • Training house' : 'MCRN • Live fire';
+  surfaces(hall,house);
+  structure(hall,house);
+  if (house) buildPanels(hall);
+  const fill = new T.HemisphereLight(0xdceaff,0x82655b,house ? 1.35 : 1.1);
   fill.position.set(0,0,1);
-  const rim = new T.DirectionalLight(0x8ec8ff,2.2);
+  const rim = new T.DirectionalLight(0x8ec8ff,house ? 1.7 : 2.2);
   rim.position.set(-5,-8,3);
-  const key = new T.DirectionalLight(0xffefdb,2.3);
+  const key = new T.DirectionalLight(0xffefdb,house ? 3 : 2.3);
   key.position.set(10,-4,23);
-  key.target.position.set(0,-11,0);
+  key.target.position.set(0,house ? -13 : -11,0);
   key.castShadow = true;
   key.shadow.mapSize.set(1536,1536);
-  Object.assign(key.shadow.camera,{left:-16,right:16,bottom:-24,top:24,near:1,far:52});
+  // Keep the back of the maze in the shadow frustum as well as the entry.
+  const depth = house ? 28 : 24;
+  Object.assign(key.shadow.camera,{left:-16,right:16,bottom:-depth,top:depth,near:1,far:52});
   key.shadow.camera.up.set(0,1,0);
   key.shadow.camera.updateProjectionMatrix();
   key.shadow.normalBias = .009;
@@ -378,8 +391,11 @@ export function buildHall(scene) {
     const resources = new Set([key.shadow]);
     hall.traverse(mesh=>{
       if (!mesh.isMesh) return;
-      resources.add(mesh.geometry).add(mesh.material);
-      if (mesh.material.map) resources.add(mesh.material.map);
+      resources.add(mesh.geometry);
+      for (const material of [mesh.material].flat()) {
+        resources.add(material);
+        for (const value of Object.values(material)) if (value?.isTexture) resources.add(value);
+      }
       if (mesh.isInstancedMesh) resources.add(mesh);
     });
     if (!environment) resources.add(reflections);

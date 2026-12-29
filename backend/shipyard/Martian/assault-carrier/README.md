@@ -211,16 +211,29 @@ dimensions are estimates from the supplied turnaround and rear close-up.
 
 ### Goliath firing range
 
-Choose **Range** on D13 or [start the exercise directly](goliath-range.html).
-The range opens separately so you can return to your flight. It uses the same suit,
-movement solver, jet supply and magnetic boots as the carrier, with a fresh suit at
-0.38 g for each exercise. Only the range drones take damage. Shipboard weapons stay
-safe while walking through crew spaces.
+Choose **Range** on D13 or [enter the CQB house](goliath-range.html).
+The exercise opens separately with the rifle and visor ready. It shares the carrier's
+suit, movement solver, jet supply and magnetic boots. Each run starts at 0.38 g.
+Shipboard weapons stay safe while walking through crew spaces.
+
+Move or fire to start the clock. Disable five humanoid drones before your suit gives out.
+The squad shares sightings, takes separate routes to cover and searches your last known
+position when you slip out of view. Watch for a drone covering the rear rooms. A lit
+weapon warns of a burst. Each hit costs 6 of your 100 integrity points. **Run again**
+restores the suit, ammunition and drones after a win or loss.
+
+**Gate**, **Court**, **Relay** and **Depot** form one continuous deck. The original
+layout draws on the plywood partitions and painted obstacles of Bodycam's
+[Airsoft](https://bodycampedia.com/airsoft) and [Paintball](https://bodycampedia.com/paintball).
+Orange rails mark 1.66 m screens. Crouch behind one to break sight and stop shots.
+Panels also block missile blasts. Jumping or boosting lets you look over cover,
+but you must go around the partitions to reach the next room.
 
 | Action | Controls |
 | --- | --- |
 | Walk, strafe or back up | **WASD** or the on-screen stick. Hold **Shift** to jog. |
-| Look and aim | Point the mouse to aim. Turn with right drag, touch drag or the arrow keys. |
+| Look and aim | Point to aim. Turn with right drag, touch drag or arrow keys. **Mouse look** captures the pointer until **Esc**. |
+| Crouch or stand | **X** or **Crouch**. This lowers the visor by 68 cm and slows movement. |
 | Switch between chase and helmet | **V** or the camera button. The visor takes over near obstructions. |
 | Fire at the reticle | Click the view, press **F** or hold **Fire** for sustained fire. |
 | Reload | **R** or **Reload**. Each weapon keeps its own ammunition and reload timer. |
@@ -230,18 +243,25 @@ safe while walking through crew spaces.
 | Toggle magnetic boots | **B** or **Mag boots** under **Controls**. |
 | Pause or start over | **Controls** pauses the exercise. **Reset** restores the operator, ammunition and drones. |
 
-Select **2** and switch to the visor to aim through the holographic sight.
+In the visor, select **2** to aim through the holographic sight.
 The single-barrel rifle feeds from behind the trigger. Fire a shot, then press **R**
 to see the support hand remove the magazine, take a spare from the chest rig, insert it and
-return to the grip. The vest holds three spares and two inert flash canisters.
-A partial magazine is discarded on reload. **Reset** replenishes the vest.
+return to the grip. The vest holds six spares and two inert flash canisters.
+The rifle fires 10 rounds per second (600 per minute). Seven 50-round magazines give
+you up to 350 shots. An empty rifle reloads automatically while spares remain.
+Reloading early discards any rounds left in the magazine. Check the visor for a full
+magazine or an empty vest if **R** has no effect. **Reset** replenishes the vest.
 
 Switch to **1** or **3** to stow the rifle muzzle-down on a magnetic mount clear
 of the backpack jets. Switching during the two-second reload pauses the exchange
 until the rifle is selected again.
 
-One fixed drone sits 18 m straight ahead. Four other drones move across the lanes.
-Each starts at 100 health and returns three seconds after destruction. The wrist gun
+For practice without return fire, select [Lanes](goliath-range.html#lanes).
+One target sits 18 m straight ahead and four others move across the lanes.
+Each starts at 100 health and returns three seconds after destruction. House drones
+stay down until the next run.
+
+In both exercises, the wrist gun
 and rifle stop at the first hit on the sight line. Missile lock takes about 0.32 s.
 On touchscreens, hold a drone until the lock appears and release to fire.
 A locked shot follows its drone even after a weapon switch. Without a lock the
@@ -252,7 +272,7 @@ updates at 120 Hz. These speeds and timings are gameplay choices.
 | Select | Range loadout | Rounds per reload | Damage per hit |
 | --- | --- | ---: | --- |
 | **1** | Right wrist rotary gun | 90 | 18 |
-| **2** | Two-handed MCRN rifle | 24 | 42 |
+| **2** | Two-handed MCRN rifle | 50 | 42 |
 | **3** | Shoulder missile pack | 4 | 100 on contact, tapering to zero at 5 m from the blast |
 
 These are exercise settings. The model draws on the [screen-used right gauntlet](https://propstoreauction.com/lot-details/index/catalog/377/lot/115412),
@@ -557,5 +577,5 @@ Visit `/artifacts/goliath/index.html` on the development server for the markup t
 For local files, open the self-contained `artifacts/goliath/index.html` created by
 `node goliath/review.mjs` so the browser can export PNGs offline.
 From the repository root, run `npm test -- src/frontend/features/flight` for the flight model
-and `npm run test:browser -- tests/browser/{fleet,scirocco,scirocco-damage,scirocco-inspection,goliath,goliath-range}.spec.ts --project=chromium`
+and `npm run test:browser -- tests/browser/{fleet,scirocco,scirocco-damage,scirocco-inspection,goliath,goliath-range,goliath-house}.spec.ts --project=chromium`
 for the fleet picker and live carrier controls.

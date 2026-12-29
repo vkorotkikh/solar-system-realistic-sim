@@ -55,6 +55,11 @@ try {
   // The same landing frame is available for markup in the motion viewer.
   await page.setViewportSize({width:2048,height:1280});
   await page.goto(new URL('../goliath.html#spine',import.meta.url).href);
+  // Hash navigation can finish before the renderer processes its resize.
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector('#film');
+    return canvas.width===2048 && canvas.height===1280;
+  });
   save('goliath-spine',await page.evaluate(() => {
     const slider = document.querySelector('#seek');
     slider.value = '20.16';
@@ -81,13 +86,15 @@ try {
   await page.clock.runFor(352);
   assert.equal(await page.locator('#hud-lock').textContent(),'Locked 01');
   await page.keyboard.press('f');
-  await page.clock.runFor(960);
+  await page.clock.runFor(736);
   assert.equal(await page.locator('#hud-kills').textContent(),'01');
   await still('goliath-range');
-  await page.goto(new URL('../goliath-range.html#visor',import.meta.url).href);
   await page.reload();
   await page.clock.runFor(32);
   assert.equal(await page.locator('#hud-weapon').textContent(),'Rifle');
+  assert.equal(await page.locator('#hud-ammo').textContent(),'50');
+  assert.equal(await page.locator('#hud-spares').textContent(),'6 spare mags');
+  assert.equal(await page.locator('#house-left').textContent(),'5');
   await still('goliath-visor');
 } finally {
   await browser.close();

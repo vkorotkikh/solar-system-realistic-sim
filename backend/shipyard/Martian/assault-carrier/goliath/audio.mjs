@@ -17,6 +17,16 @@ const sounds = {
     noise(8400,1.1,.078), sweep(220,57,.96,.21),
     noise(870,1.7,.25,.004), noise(3700,.62,.063,.075),
   ],
+  // A higher, shorter report distinguishes drone fire from the rifle.
+  hostile:[
+    noise(4600,.84,.061), sweep(590,165,.81,.13),
+    noise(1200,.9,.14,.011), sweep(1600,830,.14,.075,.024),
+  ],
+  splat:[noise(2400,.71,.067), sweep(320,116,.61,.083)],
+  armor:[
+    noise(1900,.81,.12), sweep(186,49,.97,.19),
+    sweep(1130,690,.25,.105,.013), sweep(750,490,.14,.13,.078),
+  ],
   // Each contact is cued by the live reload. Switching weapons in the
   // middle of the exchange leaves no scheduled clicks playing behind it.
   remove:[
@@ -99,10 +109,7 @@ export function rangeAudio(camera) {
     }
   }
 
-  function emit({type,weapon,position,damage,stage}) {
-    if (context?.state!=='running' || type==='trail') return;
-    const shot = type==='shot';
-    const key = shot ? weapon : type==='reload' ? stage : type;
+  function play(key,position,level,shot=false) {
     if (!sounds[key]) return;
     if (!buffers.has(key)) buffers.set(key,render(context,sounds[key]));
     const source = context.createBufferSource();
@@ -111,7 +118,6 @@ export function rangeAudio(camera) {
     const offset = position && camera?.worldToLocal(position.clone());
     const distance = offset?.length() ?? 0;
     const gain = context.createGain();
-    const level = type==='impact' && !damage ? .06 : .15;
     gain.gain.value = shot ? level : level/(1+distance/26);
     source.connect(gain);
     if (offset && context.createStereoPanner) {
@@ -122,6 +128,21 @@ export function rangeAudio(camera) {
       gain.connect(context.destination);
     }
     source.start(context.currentTime+(shot ? 0 : distance/343));
+  }
+
+  function emit({type,weapon,position,end,damage,stage}) {
+    if (context?.state!=='running' || type==='trail') return;
+    if (type==='hostile') {
+      // Localize the report and the surface separately. A hit on the suit
+      // is felt immediately at the listener, even in the chase camera.
+      play('hostile',position,.14);
+      if (damage) play('armor',undefined,.19);
+      else play('splat',end,.085);
+      return;
+    }
+    const shot = type==='shot';
+    const key = shot ? weapon : type==='reload' ? stage : type;
+    play(key,position,type==='impact' && !damage ? .06 : .15,shot);
   }
 
   function dispose() {

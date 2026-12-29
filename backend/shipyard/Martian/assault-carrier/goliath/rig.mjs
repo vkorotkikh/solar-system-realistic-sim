@@ -15,6 +15,7 @@ import { torso } from './torso.mjs';
 import { addVest } from './vest.mjs';
 
 export { strideLength };
+export { crouchDrop } from './step.mjs';
 
 export function createGoliath({detail='hero',field=false}={}) {
   const root = new Group();
@@ -116,7 +117,8 @@ export function createGoliath({detail='hero',field=false}={}) {
   function pose({time=0,gaitPhase=0,stride=0,travelAngle=0,stepOffset=0,clearance=Infinity,
     ready=0,display=false,airborne=false,airBlend=airborne ? 1 : 0,boost=false,thrust=Number(boost),
     verticalSpeed=0,brace=0,landing=0,rebound=0,headYaw=0,headPitch=0,weapon,kick=0,reload=0,
-    rifleSpares,rifleSlot}={}) {
+    rifleSpares,rifleSlot,crouch=0}={}) {
+    crouch = MathUtils.clamp(crouch,0,1);
     airBlend = MathUtils.clamp(airBlend,0,1);
     thrust = MathUtils.clamp(thrust,0,1);
     brace = MathUtils.clamp(brace,0,1);
@@ -132,11 +134,11 @@ export function createGoliath({detail='hero',field=false}={}) {
     const relaxed = (1-airBlend)*MathUtils.clamp(ready,0,1);
     const breath = Math.sin(1.58*time) + .14*Math.sin(3.16*time);
     const aiming = live && weapon === 'rifle';
-    const motion = {walk,swing,gaitPhase,breath,room,armRoom,relaxed,airBlend,thrust,display,travelAngle,brace,rebound,aiming,
+    const motion = {walk,swing,gaitPhase,breath,room,armRoom,relaxed,airBlend,thrust,display,travelAngle,brace,rebound,aiming,crouch,
       wristGun:live && weapon === 'wrist',
       rise:MathUtils.smoothstep(verticalSpeed,0,3),fall:MathUtils.smoothstep(-verticalSpeed,0,3),landing,kick};
-    const {contact,height,track} = gait(motion);
     const {lean,roll,twist,sway,setback} = balance(motion);
+    const {contact,height,track} = gait(motion,lean,roll);
     chest.position.set(sway,setback,ankleZ+height);
     // Bring the support shoulder forward while keeping the visor on target.
     const torsoYaw = aiming ? .5*twist-.6 : twist;

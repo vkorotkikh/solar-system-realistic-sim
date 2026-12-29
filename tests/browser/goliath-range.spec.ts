@@ -17,7 +17,7 @@ test('walk, change views and fire all three weapons in the offline Goliath range
   });
   await page.context().setOffline(true);
   const range = resolve('backend/shipyard/Martian/assault-carrier/goliath-range.html');
-  await page.goto(pathToFileURL(range).href);
+  await page.goto(pathToFileURL(range).href+'#lanes');
   const canvas = page.locator('canvas');
   const view = page.locator('#view');
   const weapon = page.locator('#hud-weapon');
@@ -87,9 +87,13 @@ test('walk, change views and fire all three weapons in the offline Goliath range
     await expect(view).toHaveAttribute('aria-pressed', 'true');
     await page.keyboard.press('2');
     await expect(weapon).toContainText(/rifle/i);
-    await expect(spares).toHaveText('3 spare mags');
+    await expect(spares).toHaveText('6 spare mags');
+    await expect(page.locator('#hud-capacity')).toHaveText('50');
+    await page.keyboard.press('r');
+    await expect(reload).toHaveText('Magazine full');
     await shoot(2, '58');
-    await expect(ammo).toHaveText('23');
+    await expect(reload).toBeEmpty();
+    await expect(ammo).toHaveText('49');
   });
 
   await test.step('Suspend a rifle reload while boosting above 5 m, then land and finish it', async () => {
@@ -111,9 +115,9 @@ test('walk, change views and fire all three weapons in the offline Goliath range
     // Playwright's increasing retry intervals cannot skip the whole stage.
     await page.waitForFunction(() => document.querySelector('#hud-reload')?.textContent?.includes('insert'),
       undefined, { timeout: 20_000 });
-    await expect(ammo).toHaveText('24', { timeout: 40_000 });
+    await expect(ammo).toHaveText('50', { timeout: 40_000 });
     await expect(reload).toHaveText('');
-    await expect(spares).toHaveText('2 spare mags');
+    await expect(spares).toHaveText('5 spare mags');
     await page.locator('#reset').click();
     await expect(view).toHaveAttribute('aria-pressed', 'false');
     await expect(ammo).toHaveText('90');
@@ -128,10 +132,10 @@ test('walk, change views and fire all three weapons in the offline Goliath range
     await expect(ammo).toHaveText('90', { timeout: 40_000 });
     await page.locator('[data-weapon="rifle"]').click();
     await expect(weapon).toContainText(/rifle/i);
-    await expect(ammo).toHaveText('24');
-    await expect(spares).toHaveText('3 spare mags');
+    await expect(ammo).toHaveText('50');
+    await expect(spares).toHaveText('6 spare mags');
     await canvas.click();
-    await expect(ammo).toHaveText('23');
+    await expect(ammo).toHaveText('49');
     await expect(drone).toHaveAttribute('data-health', '40');
     await page.keyboard.press('3');
     await expect(weapon).toContainText(/missile/i);
@@ -174,6 +178,13 @@ test('walk, change views and fire all three weapons in the offline Goliath range
     await expect(fire).toBeInViewport({ ratio: .99 });
     await fire.tap();
     await expect(drone).toHaveAttribute('data-health', '82');
+    await page.locator('[data-weapon="rifle"]').tap();
+    await fire.tap();
+    await expect(ammo).toHaveText('49');
+    await page.locator('#reload').tap();
+    await expect(reload).toContainText(/reload/i);
+    await expect(ammo).toHaveText('50', { timeout: 40_000 });
+    await expect(spares).toHaveText('5 spare mags');
   });
   expect(errors).toEqual([]);
 });

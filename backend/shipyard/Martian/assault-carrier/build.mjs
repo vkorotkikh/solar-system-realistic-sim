@@ -26,6 +26,7 @@ function bundlePage(name,output) {
     minify:true, write:false, legalComments:'inline',
   }).outputFiles[0].text;
   const page = readFileSync(file(name+'.html'), 'utf8')
+    .replace('/* house */', () => readFileSync(file('goliath/houseHud.css'),'utf8'))
     .replace('/* visor */', () => ['instruments','visor'].map(sheet =>
       readFileSync(file('goliath/'+sheet+'.css'),'utf8')).join('\n'));
   const inline = js.replace(/<\/script/gi, '<\\/script');

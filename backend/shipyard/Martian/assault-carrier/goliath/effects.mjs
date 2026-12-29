@@ -1,10 +1,11 @@
 import * as T from 'three';
+import { panels } from './houseLayout.mjs';
 
 // All flashes, streaks and smoke use the same two triangles. Extrude the
 // streak across its projected axis, so it also reads end-on in the visor.
 const capacity = 640;
 const flashLife = .11; // Visible for at least one frame even at the range's 100 ms cap.
-const streak = 0, smoke = 1, fire = 2, pressure = 3;
+const incoming = -1, streak = 0, smoke = 1, fire = 2, pressure = 3;
 const vertexShader = `
   attribute vec3 fromPoint, toPoint;
   attribute vec4 shape, tint;
@@ -12,6 +13,12 @@ const vertexShader = `
   void main() {
     vec3 a = (modelViewMatrix * vec4(fromPoint,1.)).xyz;
     vec3 b = (modelViewMatrix * vec4(toPoint,1.)).xyz;
+    // Clip a passing tracer before projecting. A negative clip-space w
+    // at one endpoint would fold its screen-space falloff over itself.
+    if (shape.w<0.) {
+      if (a.z>0. && b.z<-.4) a = mix(b,a,(-.4-b.z)/(a.z-b.z));
+      if (b.z>0. && a.z<-.4) b = mix(a,b,(-.4-a.z)/(b.z-a.z));
+    }
     vec2 axis = a.xy*b.z-b.xy*a.z;
     vec2 along = dot(axis,axis)<1e-10 ? vec2(1.,0.) : normalize(axis);
     vec3 point = mix(a,b,uv.x);
@@ -73,7 +80,74 @@ const fragmentShader = `
     gl_FragColor *= vec4(vec3(opacity),opacity*absorb);
   }`;
 
-export function createEffects(scene) {
+// One irregular patch and its satellite droplets share a single draw
+// across the house. Recycle the oldest marks during sustained fire.
+function paintMarks(scene) {
+  const shapes = [], limit = 80;
+  for (let i=0;i<10;i++) {
+    const shape = new T.Shape();
+    const angle = i*2.4, reach = i ? 1.45+.66*Math.random() : 0;
+    const count = i ? 6 : 48, size = i ? .05+.11*Math.random() : 1;
+    for (let j=0;j<count;j++) {
+      const a = j*2*Math.PI/count;
+      const r = size*(.75+Math.random()*(j%5===0 ? .82 : .34));
+      const x = reach*Math.cos(angle)+r*Math.cos(a);
+      const y = reach*Math.sin(angle)+r*Math.sin(a);
+      if (j) shape.lineTo(x,y);
+      else shape.moveTo(x,y);
+    }
+    shapes.push(shape);
+  }
+  const marks = new T.InstancedMesh(new T.ShapeGeometry(shapes),
+    new T.MeshStandardMaterial({roughness:.38}),limit);
+  marks.name = 'Practice paint';
+  marks.frustumCulled = false;
+  scene.add(marks);
+  const up = new T.Vector3(0,0,1), normal = new T.Vector3();
+  const stamp = new T.Object3D(), pigment = new T.Color();
+  let next;
+  function clear() {
+    next = marks.count = 0;
+    marks.visible = false;
+  }
+  clear();
+  function mark(point,color) {
+    // Leave room for the outer drops along the edges of each broad face.
+    for (const {x,y,hx,hy,height} of panels) {
+      const dx = point.x-x, dy = point.y-y;
+      if (point.z<.16 || point.z>height-.16) continue;
+      if (Math.abs(Math.abs(dy)-hy)<.001 && Math.abs(dx)<hx-.16) {
+        normal.set(0,Math.sign(dy),0);
+      } else if (Math.abs(Math.abs(dx)-hx)<.001 && Math.abs(dy)<hy-.16) {
+        normal.set(Math.sign(dx),0,0);
+      } else continue;
+      stamp.position.copy(point);
+      stamp.quaternion.setFromUnitVectors(up,normal);
+      stamp.rotateZ(Math.random()*Math.PI*2);
+      const radius = .045+.02*Math.random();
+      stamp.scale.set(radius,radius*(.74+.26*Math.random()),1);
+      stamp.updateMatrix();
+      marks.setMatrixAt(next,stamp.matrix);
+      marks.setColorAt(next,pigment.setHex(color));
+      marks.instanceMatrix.needsUpdate = marks.instanceColor.needsUpdate = true;
+      marks.visible = true;
+      marks.count = Math.min(limit,marks.count+1);
+      next = (next+1)%limit;
+      return true;
+    }
+    return false;
+  }
+  function dispose() {
+    scene.remove(marks);
+    marks.dispose();
+    marks.geometry.dispose();
+    marks.material.dispose();
+  }
+  return {mark,clear,dispose};
+}
+
+export function createEffects(scene,house=false) {
+  const paint = house ? paintMarks(scene) : undefined;
   // Match the cartridge in the pod window, with its nose at the swept point.
   const roundLength = .175, roundRadius = .011;
   const casing = new T.LatheGeometry([
@@ -175,6 +249,17 @@ export function createEffects(scene) {
   const sample = new T.Vector3();
   const outward = new T.Vector3();
   let muzzlePower = 0;
+  function splatter(position,color) {
+    const mist = spawn(smoke,position,.075,.24,color,.72);
+    mist.velocity.copy(outward).multiplyScalar(.84);
+    mist.growth = .21;
+    for (let i=0;i<6;i++) {
+      const drop = spawn(streak,position,.028,.18+.12*Math.random(),color,.88);
+      drop.velocity.randomDirection().add(outward).multiplyScalar(1.7);
+      drop.gravity = .38*9.80665;
+    }
+  }
+
   function emit({type,weapon,position,end,damage,powered}) {
     if (type==='shot') {
       const rifle = weapon==='rifle', launch = weapon==='missile';
@@ -203,7 +288,24 @@ export function createEffects(scene) {
       vapor.velocity.set(0,0,.55);
       if (end) vapor.velocity.addScaledVector(axis,1.4);
       vapor.growth = .19;
+    } else if (type==='hostile') {
+      // Use the clipped segment supplied by the squad. Keep the player's
+      // muzzle light and the drones' red flashes independent during bursts.
+      const red = 0xff293b;
+      outward.subVectors(position,end).normalize();
+      spawn(streak,position,.34,flashLife,0xff4832,1.62);
+      spawn(incoming,position,.026,.13,red,1.32).head.copy(end);
+      spawn(streak,end,damage ? .16 : .25,.135,red,.96);
+      if (!damage) {
+        paint?.mark(end,red);
+        splatter(end,red);
+      }
     } else if (type==='impact') {
+      const mint = 0x16ecb2;
+      if (!damage && paint?.mark(position,mint)) {
+        splatter(position,mint);
+        return;
+      }
       strike.position.copy(position).addScaledVector(outward,.12);
       strike.intensity = damage ? 6 : 2;
       spawn(streak,position,damage ? .54 : .35,.135,0xffba60,damage ? 1.22 : .78);
@@ -237,6 +339,7 @@ export function createEffects(scene) {
   }
 
   function update(dt,missiles=[]) {
+    if (dt>=5) paint?.clear(); // Reset advances effects five seconds.
     rounds.count = 0;
     for (const {position,previous,arc} of missiles) {
       // As the round turns away from the tube, leave a radius of clearance
@@ -286,6 +389,7 @@ export function createEffects(scene) {
   }
 
   function dispose() {
+    paint?.dispose();
     scene.remove(particles,muzzle,strike,rounds);
     rounds.dispose();
     rounds.geometry.dispose();

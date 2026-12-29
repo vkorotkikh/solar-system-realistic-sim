@@ -108,7 +108,7 @@ ${instruments}    <div class="visor-mark"><svg aria-hidden="true" viewBox="0 0 3
   for (const node of hud.querySelectorAll('[id]')) readout[node.id.slice(4)] = node;
 
   return {
-    update({weapon,ammo,capacity,rifleSpares,reloading,reloadProgress=0,reloadStage='',kills,speed,altitude=0,
+    update({weapon,ammo,capacity,rifleSpares,reloading,reloadRequested=false,reloadProgress=0,reloadStage='',kills,speed,altitude=0,
       fuel,boost,boots,aim,aimX=0,aimY=0,hit,seeker,targets,time,pitch,yaw=-Math.PI/2}) {
       const mode = aim ? 'visor' : 'chase';
       if (hud.dataset.view !== mode) hud.dataset.view = mode;
@@ -121,8 +121,12 @@ ${instruments}    <div class="visor-mark"><svg aria-hidden="true" viewBox="0 0 3
       hud.classList.toggle('reloading',reloading > 0);
       readout.feed.style.width = 100*(reloading > 0 ? reloadProgress : ammo/capacity) + '%';
       const stage = reloadStage ? ' · ' + reloadStage : '';
-      const empty = rifle && !ammo && rifleSpares === 0;
-      text(readout.stage,reloading > 0 ? 'Reload' + stage : empty ? 'Switch or Reset' : '');
+      let message = '';
+      if (reloading > 0) message = 'Reload' + stage;
+      else if (rifle && !rifleSpares) {
+        message = reloadRequested ? 'No spares · Reset' : ammo ? 'Last magazine' : 'Switch or Reset';
+      } else if (reloadRequested && ammo===capacity) message = 'Magazine full';
+      text(readout.stage,message);
       text(readout.countdown,reloading > 0 ? ' ' + (Math.ceil(reloading*10)/10).toFixed(1) + ' s' : '');
       text(readout.kills,two(kills));
       text(readout.time,two(Math.floor(time/60))+':'+two(Math.floor(time%60)));

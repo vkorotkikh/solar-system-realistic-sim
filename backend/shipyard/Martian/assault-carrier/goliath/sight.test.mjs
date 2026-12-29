@@ -4,6 +4,7 @@ import { PerspectiveCamera, Raycaster, Vector3 } from 'three';
 import { createDrill } from './drill.mjs';
 import { createGoliath } from './rig.mjs';
 import { createSight } from './sight.mjs';
+import { rifleSlots } from './vestSlots.mjs';
 
 function fixture(t) {
   const rig = createGoliath({field:true});
@@ -112,7 +113,7 @@ test('the visor keeps the glove and each replacement magazine in frame through t
   for (const aspect of [16/9,390/844]) {
     camera.aspect = aspect;
     camera.updateProjectionMatrix();
-    for (const rifleSlot of [0,1,2]) for (const reload of [.5,.525,.55,.58,.62,.67,.72]) {
+    for (const rifleSlot of rifleSlots.keys()) for (const reload of [.5,.525,.55,.58,.62,.67,.72]) {
       rig.pose({weapon:'rifle',reload,rifleSlot});
       sight.update('rifle',0,0,0,reload);
       camera.updateMatrixWorld(true);

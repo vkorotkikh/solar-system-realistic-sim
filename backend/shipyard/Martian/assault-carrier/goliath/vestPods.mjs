@@ -55,7 +55,8 @@ export function addVestPods(g) {
     // Local patterns in mm. The backing follows the abdomen beneath the
     // belt while the pocket turns out to clear the adjacent magazine.
     const pad = new Group();
-    pad.position.set(side*.154,-.190,1.413);
+    if (side>0) pad.position.set(.16,-.184,1.413);
+    else pad.position.set(-.201,-.16,1.413);
     pad.scale.setScalar(.001);
     g.add(pad);
     loft(pad,'weave',[

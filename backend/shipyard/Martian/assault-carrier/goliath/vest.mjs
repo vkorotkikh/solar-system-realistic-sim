@@ -6,7 +6,7 @@ import { hipZ } from './step.mjs';
 import { addVestPods } from './vestPods.mjs';
 import { rifleSlots, rifleSpareCount } from './vestSlots.mjs';
 
-// Broad belts turn back around the ribs, tying the three clips into the
+// Broad belts turn back around the ribs, tying the lower clips into the
 // outboard pockets. Sweep a flattened woven section along X, in mm.
 function harness(g) {
   const band = (z,h,depth,finish) => {
@@ -14,12 +14,20 @@ function harness(g) {
       [0,0,0],[40,3,0],[77,13,3],[112,25,9],[136,46,16],[157,74,25],
     ];
     const path = stations.slice(1).reverse().map(([x,y,dz])=>[-x,y,dz]).concat(stations);
+    // The fourth clip shifts the pocket on the trigger side around the rib.
+    path.unshift([-186,95,28]);
     const rows = path.map(([x,y,dz])=>[x,h,7,-z-dz,y-depth,.35]);
     loft(g,finish,rows,12).geometry.rotateY(Math.PI/2);
   };
   band(1360,24,201,'weave');
   band(1456,28,212,'weave');
   band(1476,3,214,'shadow');
+
+  // Back the upper pair with a shorter band that turns into the left riser.
+  loft(g,'weave',[
+    [-4,23,7,-1628,-243,.35],[40,23,7,-1628,-241,.35],
+    [83,23,7,-1628,-231,.35],[124,23,7,-1628,-217,.35],
+  ],12).geometry.rotateY(Math.PI/2);
 
   // Two short risers attach to the diagonal breastplate seams. The inset
   // tongue and a pair of folded hems show the return through each buckle.

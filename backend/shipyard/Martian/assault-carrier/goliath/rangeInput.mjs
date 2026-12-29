@@ -1,5 +1,5 @@
 // Pointer capture lets the left thumb keep walking while the other aims or fires.
-export function rangeInput({select:changeWeapon,reload,toggleView,toggleBoots,toggleLock,reset,unlock}) {
+export function rangeInput({select:changeWeapon,reload,toggleView,toggleBoots,toggleLock,toggleCrouch,reset,unlock}) {
   const $ = id => document.getElementById(id);
   const canvas = $('range'), guide = $('guide');
   const keys = new Set(), stick = $('stick');
@@ -8,7 +8,13 @@ export function rangeInput({select:changeWeapon,reload,toggleView,toggleBoots,to
   let aim,shot,jump=false;
   // Keep a tap at the press position even if the mouse moves before the
   // next frame. A held trigger follows the live cursor on subsequent frames.
-  function fire() { shot = {aim}; }
+  function fire() { shot ??= {aim}; }
+  // A click followed by R can land between the same two render frames.
+  // Apply that reload only once the shot has actually consumed its round.
+  function requestReload() {
+    if (shot) shot.reload = true;
+    else reload();
+  }
   function select(weapon) {
     // A queued tap belongs to the previous weapon, even between frames.
     // A held trigger still follows the active weapon on the next frame.
@@ -18,7 +24,7 @@ export function rangeInput({select:changeWeapon,reload,toggleView,toggleBoots,to
   function leap() { jump = true; }
   const shortcuts = {
     Digit1:()=>select('wrist'), Digit2:()=>select('rifle'), Digit3:()=>select('missile'),
-    KeyL:toggleLock, KeyV:toggleView, KeyB:toggleBoots, KeyR:reload, KeyJ:leap, KeyF:fire,
+    KeyX:toggleCrouch, KeyL:toggleLock, KeyV:toggleView, KeyB:toggleBoots, KeyR:requestReload, KeyJ:leap, KeyF:fire,
   };
   const continuous = ['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','Space','KeyC',
     'ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
@@ -73,8 +79,21 @@ export function rangeInput({select:changeWeapon,reload,toggleView,toggleBoots,to
     button.onclick = () => select(button.dataset.weapon);
   }
   $('view').onclick = toggleView;
+  $('crouch').onclick = toggleCrouch;
+  const look = $('look');
+  if (!canvas.requestPointerLock) look.hidden = true;
+  else {
+    const failed = () => { look.textContent = 'Drag to look'; };
+    look.onclick = () => canvas.requestPointerLock()?.catch(failed);
+    document.addEventListener('pointerlockerror',failed);
+    document.addEventListener('pointerlockchange',() => {
+      const locked = document.pointerLockElement === canvas;
+      look.setAttribute('aria-pressed',String(locked));
+      look.textContent = locked ? 'Esc to release' : 'Mouse look';
+    });
+  }
   $('lock').onclick = toggleLock;
-  $('reload').onclick = reload;
+  $('reload').onclick = requestReload;
   $('boots').onclick = toggleBoots;
   $('reset').onclick = () => {clear(); reset();};
   $('help').onclick = () => {clear(); guide.showModal();};
@@ -190,7 +209,7 @@ export function rangeInput({select:changeWeapon,reload,toggleView,toggleBoots,to
         jog:!!(down('ShiftLeft') || down('ShiftRight')),
         lift:axis('Space','KeyC'),
         aimX,aimY,jump,
-        trigger:!!shot || !!down('KeyF'),single:!!shot,
+        trigger:!!shot || !!down('KeyF'),single:!!shot,reloadAfterShot:!!shot?.reload,
       };
       dx = dy = 0;
       shot = undefined;

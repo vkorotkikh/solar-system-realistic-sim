@@ -3,6 +3,7 @@ import { MathUtils, Quaternion, Vector3 } from 'three';
 // One cycle has two steps. Each planted boot moves 76 cm backwards
 // relative to the operator during a full stride on open deck.
 export const strideLength = 1.52;
+export const crouchDrop = .68;
 export const hipZ = 1.135, kneeZ = .725, ankleZ = .157, kneeOffset = .024;
 export const hipX = .128, ankleX = .178;
 const offset = ankleX-hipX;
@@ -12,12 +13,13 @@ const restThigh = Math.atan2(-kneeOffset,hipZ-kneeZ);
 const restShin = Math.atan2(kneeOffset,kneeZ-ankleZ);
 const jog = stride => MathUtils.smoothstep(stride,.8,1);
 
-export function gait({walk,swing,gaitPhase,room,relaxed,display,travelAngle,airBlend,landing,kick}) {
+export function gait({walk,swing,gaitPhase,room,relaxed,display,travelAngle,airBlend,landing,kick,crouch=0},
+  lean=0,roll=0) {
   // Jog near a wall or when stepping sideways. Shorten the planted
   // interval instead of slowing the boot relative to the deck.
   const lateral = Math.abs(Math.sin(travelAngle));
   // Leave room for the boot to swing forward when coming off the deck.
-  const reach = (.14 + .24*room)*(1-.6*airBlend*(1-room))/(1+lateral*lateral);
+  const reach = (.14-.04*crouch + (.24-.08*crouch)*room)*(1-.6*airBlend*(1-room))/(1+lateral*lateral);
   const contact = reach / Math.max(reach,walk*strideLength/4);
   const across = walk*strideLength/4 * contact * lateral;
   // Widen the stance enough to pass the other greave on a side step.
@@ -31,14 +33,19 @@ export function gait({walk,swing,gaitPhase,room,relaxed,display,travelAngle,airB
   const drop = .009*relaxed + .006*walk + .012*walk*walk
     + load*contact*contact + 1.2*track*across + .17*landing + .012*kick;
   const legHeight = hipZ-ankleZ-drop;
-  const height = Math.sqrt(legHeight*legHeight + offset*offset - track*track);
+  const upright = Math.sqrt(legHeight*legHeight + offset*offset - track*track);
+  // Part of the visor drop comes from leaning over the knees. Leave some
+  // travel for foot lift and touchdown even at the bottom of the squat.
+  const neckDrop = (1.94-hipZ)*(1-Math.cos(lean)*Math.cos(roll));
+  const low = hipZ-ankleZ-crouchDrop+neckDrop-.012*relaxed-.014*swing*swing-.045*landing-.006*kick;
+  const height = MathUtils.lerp(upright,low,crouch);
   return {contact,height,track};
 }
 
 const legAxis = new Vector3(), swivel = new Quaternion();
 
 export function step({side,thigh,shin,boot},phase,contact,track,stepOffset,
-  {walk:stride,travelAngle,airBlend,thrust,rise,fall,landing,room}) {
+  {walk:stride,travelAngle,airBlend,thrust,rise,fall,landing,room,crouch=0}) {
   // Center stance at phase .5. Match deck velocity at both ends of the
   // swing while damping the tangent to stay inside the available arc.
   const u = (phase + 1.5 + .5*contact) % 2;
@@ -56,7 +63,7 @@ export function step({side,thigh,shin,boot},phase,contact,track,stepOffset,
   // proportional to lift so even that edge stays clear in either direction.
   const lateral = Math.sin(travelAngle), forward = Math.cos(travelAngle);
   const roll = Math.cos(Math.PI*t);
-  const lift = swing ? stride*(1-.12*jog(stride)) * Math.sin(Math.PI*t)**2 * (1+.3*roll) : 0;
+  const lift = swing ? stride*(1-.12*jog(stride))*(1-.55*crouch) * Math.sin(Math.PI*t)**2 * (1+.3*roll) : 0;
   let pitch = .44*lift*roll*forward;
   let z = thigh.position.z-ankleZ-.124*lift;
   let drift = -thigh.position.y;
@@ -67,8 +74,11 @@ export function step({side,thigh,shin,boot},phase,contact,track,stepOffset,
     const tuck = .09 + .088*rise - .055*fall - .05*thrust*(1-fall);
     const split = (.074+.032*rise-.038*fall)*(1-.42*thrust);
     drift += airBlend*(.04*(1-fall)+side*split);
-    z -= airBlend*tuck*(1-side*.18*(1-fall));
-    pitch += airBlend*(.09+.12*rise+side*.04)*(1-fall)*(1-.65*thrust);
+    // Already folded knees have less travel. Match the toe angle to the
+    // remaining lift when leaving the deck partway through a crouch.
+    const liftBlend = airBlend*(1-.8*crouch);
+    z -= liftBlend*tuck*(1-side*.18*(1-fall));
+    pitch += liftBlend*(.09+.12*rise+side*.04)*(1-fall)*(1-.65*thrust);
   }
 
   // Counter hip sway to keep the boot on its track. Intersect the line of
@@ -91,7 +101,8 @@ export function step({side,thigh,shin,boot},phase,contact,track,stepOffset,
   shin.rotation.x = bend+restThigh-restShin;
   // Turn the knee outward under load, about the hip-to-ankle line.
   // This leaves the endpoint exactly fixed and preserves both bone lengths.
-  const turn = room*(side*(.18*landing+.1*airBlend+.09*lift)+.12*stride*lateral);
+  const turn = side*(.16+.4*room)*crouch
+    + room*(side*(.18*landing+.1*airBlend+.09*lift)+.12*stride*lateral);
   if (turn) {
     legAxis.set(-x,-y,z).normalize();
     thigh.quaternion.premultiply(swivel.setFromAxisAngle(legAxis,turn));

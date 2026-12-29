@@ -60,7 +60,7 @@ test('both gloves close around solid grips on the rifle shell', () => {
 });
 
 test('the rear magazine clears the suit, bracers and rifle through recoil and every vest draw', () => {
-  const rig = joint('Chest rig');
+  const rig = joint('Chest rig'), wrist = joint('Left wrist');
   const groups = [rifle,rig,...rig.children.filter(part => part.isGroup),
     ...['Right elbow','Wrist rotor','Right wrist','Left elbow','Torso','Helmet'].map(joint)];
   const {release,swap,insert,seat,chamber} = rifleReload;
@@ -70,6 +70,14 @@ test('the rear magazine clears the suit, bracers and rifle through recoil and ev
     const spent = rifle.getObjectByName('Spent magazine');
     const magazine = spent.visible ? spent : rifle.getObjectByName('Rifle magazine');
     assert.ok(magazine.visible);
+    if (options.reload>=insert && options.reload<=seat) {
+      // The magazine can follow its scripted path even if the arm runs out
+      // of reach. Verify contact in the moving glove's frame for every slot.
+      const palm = wrist.localToWorld(new Vector3(-.042,-.032,-.093));
+      assert.ok(magazine.worldToLocal(palm).length()<1e-6,'lost grip at slot '+options.rifleSlot);
+      const bend = wrist.position.angleTo(wrist.position.clone().applyQuaternion(wrist.quaternion));
+      assert.ok(bend<.85,'wrist folded through bracer at slot '+options.rifleSlot);
+    }
     const toMagazine = magazine.matrixWorld.clone().invert();
     for (const group of groups) if (group.visible) checkClear(group,toMagazine,options);
   }
@@ -85,7 +93,7 @@ test('the rear magazine clears the suit, bracers and rifle through recoil and ev
   // present. Between swap and insert the empty hand reaches for the vest.
   for (const rifleSlot of rifleSlots.keys()) {
     for (const reload of [release/2,release,(release+swap)/2,swap-.01,
-      insert,insert+.04,(insert+seat)/2,seat,chamber,(1+chamber)/2]) {
+      insert,insert+.025,insert+.05,insert+.08,(insert+seat)/2,seat,chamber,(1+chamber)/2]) {
       const rifleSpares = rifleSlots.length-rifleSlot-Number(reload>=insert);
       check({reload,rifleSlot,rifleSpares});
     }

@@ -6,7 +6,7 @@ import { rifleReload } from './reload.mjs';
 import { createGoliath } from './rig.mjs';
 
 function magazines(root) {
-  return [1,2,3].map(i => {
+  return [1,2,3,4,5,6].map(i => {
     const spare = root.getObjectByName('Rifle spare '+i);
     assert.ok(spare,'missing spare '+i);
     return spare;
@@ -67,7 +67,7 @@ test('manual and automatic reloads transfer each visible spare once, even across
   advance(() => !drill.ammo,true);
   drill.reload();
   drill.step(3,true,eye,forward,eye);
-  checkLoadout(3);
+  checkLoadout(spares.length);
   drill.reset();
   assert.ok(checkLoadout(0).has(stowed),'reset did not restore the stowed magazine');
 });

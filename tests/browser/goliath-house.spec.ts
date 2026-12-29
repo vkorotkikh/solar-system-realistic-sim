@@ -1,0 +1,90 @@
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { expect, test } from '@playwright/test';
+import { useMesaWebGl } from './mesa-webgl';
+
+useMesaWebGl();
+const software = process.platform === 'linux' && process.env.UI_HARDWARE_WEBGL !== '1';
+test.use({ hasTouch: true, deviceScaleFactor: software ? .5 : 1 });
+
+test('take cover, exchange fire and switch ranges in the offline Goliath house', async ({ page }) => {
+  test.skip(test.info().project.name !== 'chromium', 'Uses the WebGL training range');
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', entry => {
+    if (entry.type() === 'error' || entry.text().includes('THREE.WebGLProgram')) errors.push(entry.text());
+  });
+  await page.context().setOffline(true);
+  const range = resolve('backend/shipyard/Martian/assault-carrier/goliath-range.html');
+  await page.goto(pathToFileURL(range).href);
+  const weapon = page.locator('#hud-weapon');
+  const ammo = page.locator('#hud-ammo');
+  const spares = page.locator('#hud-spares');
+  const health = page.locator('#house-health');
+  const cue = page.locator('#house-cue');
+  const drone = page.locator('[data-target="0"]');
+  const posture = page.locator('#house-posture');
+  const crouch = page.locator('#crouch');
+  const mode = page.locator('#mode');
+  const speed = page.locator('#hud-speed');
+
+  async function expectReady() {
+    await expect(health).toHaveText('100', { timeout: 30_000 });
+    await expect(cue).toBeVisible();
+    await expect(page.locator('#house-time')).toHaveText('00:00');
+    await expect(page.locator('#house-left')).toHaveText('5');
+    await expect(page.locator('#view')).toHaveAttribute('aria-pressed', 'true');
+    await expect(posture).toHaveText('Standing');
+    await expect(weapon).toHaveText('Rifle');
+    await expect(ammo).toHaveText('50');
+    await expect(spares).toHaveText('6 spare mags');
+    await expect(drone).toHaveAttribute('data-health', '100');
+    await expect(speed).toHaveText('0.0');
+  }
+
+  await expectReady();
+  await test.step('Hit the exposed drone, reload in the visor and take return fire', async () => {
+    // No intervening waits. Both inputs can arrive before the next draw.
+    await page.keyboard.press('f');
+    await page.keyboard.press('r');
+    await expect(page.locator('#hud-reload')).toContainText(/reload/i);
+    await expect(cue).toBeHidden();
+    await expect(drone).toHaveAttribute('data-health', '58');
+    await expect(ammo).toHaveText('50', { timeout: 30_000 });
+    await expect(spares).toHaveText('5 spare mags');
+    await expect(health).toHaveText(/^[1-9]\d?$/, { timeout: 30_000 });
+    await page.locator('#reset').click();
+    await expectReady();
+  });
+
+  await test.step('Duck under the starting screen, stand by touch and move forward', async () => {
+    await page.keyboard.press('x');
+    await expect(crouch).toHaveAttribute('aria-pressed', 'true');
+    await expect(posture).toHaveText('Crouched');
+    await expect(drone).toBeHidden();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(crouch).toBeInViewport({ ratio: .99 });
+    await expect(health).toBeInViewport({ ratio: .99 });
+    await crouch.tap();
+    await expect(crouch).toHaveAttribute('aria-pressed', 'false');
+    await expect(posture).toHaveText('Standing');
+    await expect(drone).toBeVisible();
+    await expect(cue).toBeVisible();
+    await page.keyboard.down('w');
+    await expect(speed).toHaveText(/[1-9]/);
+    await page.keyboard.up('w');
+    await expect(cue).toBeHidden();
+  });
+
+  await test.step('Use the phone controls to visit the classic lanes and return', async () => {
+    await expect(mode).toHaveAttribute('href', '#lanes');
+    await mode.tap();
+    await expect(weapon).toContainText(/wrist/i, { timeout: 30_000 });
+    await expect(health).toBeHidden();
+    await expect(mode).toHaveText('CQB');
+    await mode.tap();
+    await expectReady();
+  });
+  expect(errors).toEqual([]);
+});
