@@ -7,7 +7,7 @@ type Terrace = {
   halfWidth: number; start: number; top: number; end: number;
   height: number; stairWidth: number; underside: number;
 };
-type Bounds = { ceiling?: number; radius?: number; terrace?: Terrace };
+type Bounds = { ceiling?: number; radius?: number; terrace?: Terrace; boots?: boolean };
 type Field = (position: Vector3, velocity: Vector3) => Vector3;
 
 /**
@@ -32,6 +32,10 @@ const HULL_NORMALS = Array.from({ length: 8 }, (_, i) =>
   new Vector3(Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4), 0));
 const WALK_SPEED = 2.5;
 const RAIL_SPEED = 2;
+const RAIL_ACCELERATION = 4;
+// Standard-issue soles provide an estimated 500 N for a 100 kg crewmember.
+// This is contact load per unit mass (m/s²), never an ambient gravity field.
+const BOOT_LOAD = 5;
 const JUMP_SPEED = 2.6;
 const MAX_TRACTION = 10;
 const MAX_STEP = 1 / 120;
@@ -47,7 +51,9 @@ export class Crew {
 
   readonly ceiling: number;
   private armor?: SuitPhysics;
+  private crewBoots: boolean;
   get suit() { return this.armor; }
+  get boots() { return this.armor?.boots ?? this.crewBoots; }
   get footroom() { return Math.max(0, this.position.z - this.floorEye(this.position.z)); }
   get eyeHeight() { return this.armor ? GOLIATH.eyeHeight : EYE_HEIGHT; }
   private get headClearance() { return this.armor ? GOLIATH.headClearance : HEAD_CLEARANCE; }
@@ -59,6 +65,7 @@ export class Crew {
   constructor(obstacles: Obstacle[], sector = 0, bounds: Bounds = {}) {
     this.ceiling = bounds.ceiling ?? 3.34;
     this.deckRadius = bounds.radius;
+    this.crewBoots = bounds.boots ?? false;
     const angle = sector * Math.PI / 4;
     this.position = new Vector3(4.8 * Math.cos(angle), 4.8 * Math.sin(angle), EYE_HEIGHT);
     this.obstacles = obstacles.map(o => ({ ...o, c: Math.cos(o.angle), s: Math.sin(o.angle) }));
@@ -74,6 +81,24 @@ export class Crew {
     }
   }
 
+  private canStand(g: Vector3) {
+    if (this.armor) return this.armor.canStand(g);
+    return this.crewBoots ? g.z < BOOT_LOAD : g.z <= -MIN_DECK_LOAD;
+  }
+
+  private checkContact(field: Field) {
+    this.grounded = this.footroom <= CONTACT_EPSILON && this.velocity.z <= 0
+      && this.canStand(field(this.position, this.velocity));
+  }
+
+  // The suit's magnetic soles are independent of the crew member's boots.
+  // Changing the switch while paused must not move either wearer.
+  setBoots(enabled: boolean, field: Field) {
+    if (this.armor) this.armor.boots = enabled;
+    else this.crewBoots = enabled;
+    this.checkContact(field);
+  }
+
   // Preserve foot position and momentum when changing equipment. Resolve
   // any shoulder overlap immediately, including when simulation is paused.
   wear(suit: SuitPhysics | undefined, field: Field) {
@@ -85,9 +110,7 @@ export class Crew {
       this.floorEye(this.position.z);
       this.collide(this.position.z);
     }
-    const g = field(this.position, this.velocity);
-    this.grounded = this.position.z <= this.floorEye(this.position.z) + CONTACT_EPSILON
-      && (suit ? suit.canStand(g) : g.z <= -MIN_DECK_LOAD);
+    this.checkContact(field);
   }
 
   // Follow the tread noses as a continuous ramp. Its height here also
@@ -98,11 +121,17 @@ export class Crew {
     const { x, y } = this.position;
     const progress = Math.max(0, Math.min(1, (y - t.start) / (t.top - t.start)));
     t.stair.maxZ = progress * t.height;
-    const width = y < t.top ? t.stair.hx : t.halfWidth;
-    if (Math.abs(x) > width || y < t.start || y > t.end) return this.eyeHeight;
-    const level = this.eyeHeight + t.stair.maxZ;
+    // Match the footprint used by collide. Dropping before the cylinder
+    // clears an edge would eject the wearer sideways by a full radius.
+    const onStair = y < t.top && Math.abs(x) < t.stair.hx + this.radius;
+    if (!onStair) {
+      const dx = Math.max(0, Math.abs(x) - t.halfWidth);
+      const dy = Math.max(0, t.top - y, y - t.end);
+      if (dx*dx + dy*dy >= this.radius ** 2) return this.eyeHeight;
+    }
     // One substep covers at most half a body radius. Allow the next
     // tread but never snap someone beneath the slab up to the landing.
+    const level = this.eyeHeight + (onStair ? t.stair.maxZ : t.height);
     return level <= eye + BODY_RADIUS ? level : this.eyeHeight;
   }
 
@@ -130,7 +159,9 @@ export class Crew {
       const floating = g.z > -MIN_DECK_LOAD;
       const floor = this.floorEye(previousZ);
       const onFloor = previousZ <= floor + CONTACT_EPSILON && velocity.z <= 0;
-      let walking = !suit && !floating && onFloor;
+      // In free fall a deliberate pull up releases the soles. Under load
+      // the same control initiates a ballistic jump once per press.
+      let walking = !suit && onFloor && this.canStand(g) && !(floating && input.z > 0);
       if (walking && input.z > 0 && !this.jumpHeld) velocity.z = JUMP_SPEED;
       this.jumpHeld = input.z > 0;
 
@@ -149,22 +180,33 @@ export class Crew {
       if (suit) {
         walking = suit.step(h, input, a, velocity, onFloor, headroom, previousZ - floor);
       } else if (walking) {
-        // Available traction follows the load on the deck. A hard lateral
-        // manoeuvre can overcome it and cause sliding.
-        const traction = Math.min(MAX_TRACTION, Math.max(0, -a.z));
+        // Magnetic pull contributes to the normal load only on contact.
+        // Once overloaded the crew member can still slide or lift clear.
+        const load = (this.crewBoots ? BOOT_LOAD : 0) - a.z;
+        if (this.crewBoots && load > 0 && previousVz <= 0) velocity.z = 0;
+        const traction = Math.min(MAX_TRACTION, Math.max(0, load));
         scratch.copy(input).setZ(0).clampLength(0, 1).multiplyScalar(WALK_SPEED);
         velocity.add(scratch.sub(velocity).setZ(0).clampLength(0, traction * h));
-      } else if (floating && input.lengthSq()) {
-        // Pull along the handrails while commanding motion. Coast on release.
-        scratch.copy(input).clampLength(0, 1).multiplyScalar(RAIL_SPEED);
-        velocity.add(scratch.sub(velocity).clampLength(0, 4 * h));
+      } else if (floating) {
+        // With boots armed, use the handrails to return to the local deck
+        // after releasing Up or re-arming in free fall. Brake on approach.
+        // Released crew coast freely until they command another pull.
+        scratch.copy(input);
+        if (this.crewBoots && !input.z && Math.abs(a.z) < MIN_DECK_LOAD) {
+          const gap = Math.max(0, previousZ - floor);
+          scratch.z = -Math.min(1, Math.sqrt(2 * RAIL_ACCELERATION * gap) / RAIL_SPEED);
+        }
+        if (scratch.lengthSq()) {
+          scratch.clampLength(0, 1).multiplyScalar(RAIL_SPEED);
+          velocity.add(scratch.sub(velocity).clampLength(0, RAIL_ACCELERATION * h));
+        }
       }
       position.addScaledVector(velocity, h / 2);
 
       const nextFloor = this.floorEye(previousZ);
       // Keep feet on a descending tread, but let jumps and freefall coast.
       const descending = walking && velocity.z <= 0 && floor > nextFloor && floor - nextFloor <= BODY_RADIUS;
-      this.grounded = (suit ? suit.canStand(a) : !floating) && (position.z <= nextFloor || descending);
+      this.grounded = this.canStand(a) && (position.z <= nextFloor || descending);
       if (position.z <= nextFloor || descending) {
         if (suit && !onFloor && velocity.z < 0) {
           // Interpolate to the actual surface along this substep's parabola.
@@ -180,6 +222,14 @@ export class Crew {
         velocity.z = Math.min(0, velocity.z);
       }
       this.collide(previousZ);
+      // Sliding against a rail can change progress along the ramp. Re-seat
+      // the feet at the resolved position before the next substep, without
+      // snapping across a drop larger than a single tread.
+      if (this.terrace && this.grounded) {
+        const support = this.floorEye(position.z);
+        if (position.z - support <= BODY_RADIUS) position.z = support;
+        else this.grounded = false;
+      }
     }
   }
 
@@ -196,7 +246,7 @@ export class Crew {
         const x = dx * o.c + dy * o.s, y = dy * o.c - dx * o.s;
         if (Math.abs(x) >= o.hx + radius || Math.abs(y) >= o.hy + radius) continue;
         // The body overlaps the lip just before the feet reach the last tread.
-        if (o === t?.landing && p.y < t.top && Math.abs(p.x) <= t.stair.hx) continue;
+        if (o === t?.landing && p.y < t.top && Math.abs(p.x) < t.stair.hx + radius) continue;
 
         // Closest point on the oriented box in its own coordinates.
         const nx = x - Math.max(-o.hx, Math.min(o.hx, x));

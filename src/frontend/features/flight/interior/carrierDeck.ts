@@ -4,11 +4,25 @@ import { carrierDecks, commandDeck } from '../../../../../backend/shipyard/Marti
 import { Crew, type Obstacle } from './crew';
 import { plot } from '../../../../../backend/shipyard/Martian/assault-carrier/engineering.mjs';
 import { watchPlatform } from '../../../../../backend/shipyard/Martian/assault-carrier/watchFloor.mjs';
-import { flightOrigin } from '../../../../../backend/shipyard/Martian/assault-carrier/operations.mjs';
+import { capsuleSeats } from '../../../../../backend/shipyard/Martian/assault-carrier/capsuleConsoles.mjs';
+import { flightOrigin, flightSeats } from '../../../../../backend/shipyard/Martian/assault-carrier/operations.mjs';
 
 export { carrierDecks, commandDeck };
 export type CarrierDeck = typeof carrierDecks[number];
 export const slab = .24;
+
+// Seat anchors belong to the modeled couches. On release, return to a clear
+// walk station on the same level, outside the chair and control panels.
+// Horizontal fields include the casings of the 1.44 and 3.14 m screens.
+const watchView = { pitch:-.31, horizontalFov:74 };
+const flightView = { pitch:-.175, horizontalFov:102 };
+export const bridgeSeats = [
+  { ...capsuleSeats.find(s => s.role === 'nav')!, ...watchView, name:'Navigator', station:'Navigator' },
+  { ...flightSeats[0], ...flightView, name:'Pilot', station:'Helm' },
+  { ...flightSeats[2], ...flightView, name:'Flight director', station:'Director' },
+  { ...capsuleSeats.find(s => s.role === 'helm')!, ...watchView, name:'Watch pilot', station:'Watch' },
+  { ...flightSeats[1], ...flightView, name:'Flight navigator', station:'Flight' },
+];
 
 // Place the observer at standing eye height on either side of the lift.
 // All stations use the same gravity and collision model as the normal entry.
@@ -42,6 +56,7 @@ export const walkStations: Partial<Record<string, Station[]>> = {
     { name:'Director', x:flightOrigin.x-1.42, y:flightOrigin.y+3.65, yaw:1.12, pitch:-.045 },
     { name:'Boarding', x:.62, y:-6.61, yaw:-1.08, pitch:.018 },
     { name:'Prep', x:3.52, y:-7.58, yaw:-.79, pitch:-.065 },
+    { name:'Navigator', x:.36, y:11.03, z:watchPlatform.height, yaw:.9, pitch:-.305 },
   ],
   D10: [
     { name:'Run', x:9.05, y:-3.55, yaw:-1.03, pitch:-.32 },
@@ -129,10 +144,10 @@ export function carrierInterior() {
   const armory = root.getObjectByName('D13')!;
   for (const rack of racks.values()) armory.add(rack);
 
-  function enter(deck: CarrierDeck, station = 0) {
+  function enter(deck: CarrierDeck, station = 0, boots = true) {
     // The modeled bulkheads bound the deck, including both bevels.
     const crew = new Crew(obstacles.get(deck)!, 0, {
-      radius: Infinity, ceiling: deck.height - slab,
+      radius: Infinity, ceiling: deck.height - slab, boots,
       terrace:deck === commandDeck ? watchPlatform : undefined,
     });
     let x = 2.7, y = 0, yaw = .36, pitch = -.12;
@@ -146,7 +161,7 @@ export function carrierInterior() {
       case 'Briefing': x = 10.7; y = -4.58; yaw = -1.57; pitch = -.08; break;
       case 'Stores': x = 3.05; y = -8; yaw = .015; pitch = -.07; break;
     }
-    crew.position.set(x,y,1.65 + (stop?.z ?? 0));
+    crew.position.set(x,y,crew.eyeHeight + (stop?.z ?? 0));
     return { crew, yaw, pitch };
   }
   return { root, flightScreens, enter, obstacles, racks };

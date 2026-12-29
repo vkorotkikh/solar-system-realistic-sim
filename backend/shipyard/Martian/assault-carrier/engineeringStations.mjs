@@ -90,7 +90,7 @@ function restraints(g) {
   block(g,'cream',0,.16,.757,.072,.012,.018);
 }
 
-export function seat(g) {
+export function seat(g, armControls = true) {
   // Deck runners, energy absorbers, travel stops and two split heel cups.
   loft(g,'steel',[[.002,0,.079,.483,.647,.083],[.047,0,.079,.458,.626,.08]]);
   drum(g,'black',0,0,.154,.29,.215,16,.22);
@@ -155,8 +155,10 @@ export function seat(g) {
       [.938,s*.448,.018,.073,.307,.036],
     ]);
     block(g,'slate',s*.448,-.081,.941,.137,.41,.049).material = upholstery;
-    drum(g,'oxide',s*.448,.242,.957,.043,.044,10);
-    block(g,'ion',s*.448,.162,.946,.079,.024,.012);
+    if (armControls) {
+      drum(g,'oxide',s*.448,.242,.957,.043,.044,10);
+      block(g,'ion',s*.448,.162,.946,.079,.024,.012);
+    }
     block(g,'steel',s*.281,-.492,.947,.073,.091,.874).rotation.x = .19;
     block(g,'edge',s*.281,-.542,.947,.028,.018,.726).rotation.x = .19;
     block(g,'hot',s*.162,-.626,1.645,.073,.019,.028);

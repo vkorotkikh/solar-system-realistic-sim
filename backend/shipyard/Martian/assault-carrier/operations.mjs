@@ -3,10 +3,18 @@ import { block, drum, loft as clipped, material } from '../battlecruiser-precurs
 
 import { capsuleShell, watchPanel } from './capsuleShell.mjs';
 import { capsuleConsoles, watchCouch } from './capsuleConsoles.mjs';
+import { controlPad, glass, graphite } from './consoleControls.mjs';
 import { watchFloor } from './watchFloor.mjs';
 import layout from './layout.json' with { type: 'json' };
 
 export const flightOrigin = { x: -11.93, y: -3.75, z: layout.bridgeDeck };
+const plinth = .082;
+// Pilot, navigator and flight director. The Walk camera and physical
+// seats share positions measured from the D09 deck, before hull scaling.
+const stations = [{ x:-2.48, y:9 }, { x:2.48, y:9 }, { x:0, y:5.25, director:true }];
+export const flightSeats = stations.map(({x,y}) => ({
+  x:flightOrigin.x+x, y:flightOrigin.y+y, z:plinth, yaw:0,
+}));
 const avionicsDeck = 165;
 const signs = [-1, 1];
 const up = new Vector3(0, 0, 1);
@@ -21,7 +29,7 @@ const red = material('hot').clone();
 red.name = 'CIC night lighting';
 red.color.setHex(0xb22414);
 red.emissive.setHex(0xff2d16);
-red.emissiveIntensity = 1.25;
+red.emissiveIntensity = .72;
 
 // A station is assembled once in local coordinates, with the watchkeeper
 // facing +Y. Flatten the copies so individual collision bounds survive.
@@ -67,88 +75,175 @@ function vault(g) {
   }
 }
 
-// D09 places the pilot and navigator ahead of the director. Each bank wraps
-// around the couch so the stick and split throttle stay within reach under thrust.
+// The hand controls travel with the seat. Both mount on the forward ends
+// of the armrests, leaving the padded length behind each wrist clear.
+function handControls(g) {
+  const x = .448;
+  // Tapered stick boot, raked grip, thumb hat and forefinger trigger.
+  drum(g, 'steel', x, .25, 1.022, .061, .012, 12);
+  drum(g, 'black', x, .25, 1.043, .055, .032, 12, .029);
+  drum(g, 'edge', x, .25, 1.061, .025, .009, 12);
+  loft(g, 'black', [
+    [1.065, x, .25, .058, .066, .017], [1.082, x, .249, .041, .046, .012],
+    [1.155, x, .23, .035, .044, .012], [1.171, x, .224, .053, .055, .014],
+  ]);
+  loft(g, 'slate', [
+    [1.16, x, .225, .045, .052, .012], [1.183, x-.008, .22, .067, .063, .014],
+    [1.203, x-.009, .218, .061, .055, .012],
+  ]);
+  block(g, 'oxide', x, .256, 1.151, .021, .01, .028).rotation.x = .26;
+  drum(g, 'edge', x-.019, .21, 1.205, .011, .005, 8);
+  drum(g, 'black', x-.019, .21, 1.21, .009, .006, 8, .011);
+  block(g, 'oxide', x+.006, .205, 1.205, .013, .015, .006);
+
+  // Split throttle levers slide in separate gates with engraved detents.
+  block(g, 'steel', -x, .232, 1.022, .148, .204, .012);
+  for (const side of signs) {
+    const u = -x + side*.031;
+    block(g, 'black', u, .232, 1.028, .017, .175, .004);
+    for (let i=0; i<7; i++) {
+      block(g, i===5 ? 'oxide' : 'edge', -x+side*.057, .157+i*.025, 1.029, i%3 ? .009 : .017, .003, .002);
+    }
+    block(g, 'plate', u, .241, 1.065, .012, .026, .083).rotation.x = -.27;
+    loft(g, 'black', [
+      [1.098, u, .251, .056, .035, .007], [1.122, u, .251, .058, .051, .008],
+      [1.132, u, .251, .054, .043, .007],
+    ]);
+    block(g, 'oxide', u, .25, 1.133, .045, .006, .004);
+  }
+}
+
+function flightDesk(g) {
+  // The front lip clears the heel cups and the inboard edge of each
+  // keypad follows the armrest. Service covers occupy the deeper wings.
+  loft(g, 'steel', [
+    [.883, 0, 1.198, 3.23, 1.064, .14], [.953, 0, 1.155, 3.49, 1.095, .14],
+    [.976, 0, 1.155, 3.49, 1.095, .14],
+  ]);
+  loft(g, 'slate', [
+    [.975, 0, 1.155, 3.5, 1.101, .142], [1.002, 0, 1.155, 3.469, 1.072, .136],
+  ]).material = graphite;
+  // Split wrist pads on the front edge. Leave the center index visible.
+  for (const side of signs) {
+    const u = side*.242;
+    loft(g, 'black', [
+      [.971, u, .621, .384, .049, .019], [.995, u, .622, .403, .068, .024],
+      [1.013, u, .628, .364, .053, .021],
+    ]);
+  }
+  block(g, 'oxide', 0, .646, 1.003, .036, .005, .002);
+  loft(g, 'steel', [
+    [1, 0, .985, 1.574, .592, .031], [1.029, 0, .985, 1.542, .56, .023],
+  ]);
+  loft(g, 'black', [
+    [1.028, 0, .985, 1.536, .554, .022], [1.04, 0, .985, 1.514, .534, .016],
+  ]);
+  block(g, 'black', 0, .985, 1.036, 1.476, .496, .012).material = glass;
+  for (const s of signs) {
+    block(g, 'steel', s*.744, .985, 1.042, .009, .512, .006);
+    block(g, 'steel', 0, .985+s*.252, 1.042, 1.479, .008, .006);
+    // Place the numeric keys just beyond the grips so the stick and
+    // throttle do not obscure them from a seated eye.
+    const x = s*.664, y = .529, z = 1.004, tilt = .235;
+    loft(g, 'steel', [
+      [.867, s*.82, .685, .291, .221, .043], [.913, x, .561, .312, .358, .041],
+      [.944, x, .561, .294, .343, .038],
+    ]);
+    const cradle = loft(g, 'slate', [
+      [-.083, 0, 0, .278, .217, .039], [-.025, 0, 0, .348, .31, .026],
+      [-.009, 0, 0, .344, .306, .024],
+    ]);
+    cradle.position.set(x, y, z);
+    cradle.rotation.x = tilt;
+    controlPad(g, x, y, z, tilt, s);
+
+    const u = s*1.218;
+    block(g, 'black', u, .975, 1.003, .728, .523, .004);
+    loft(g, 'steel', [
+      [1.004, u, .975, .715, .51, .026], [1.013, u, .975, .697, .492, .018],
+    ]);
+    // Two captive catches, a flush pull and a cooling grille.
+    for (const t of signs) {
+      drum(g, 'steel', u+t*.31, .778, 1.015, .009, .005, 8);
+      block(g, 'edge', u+t*.31, .778, 1.018, .011, .002, .001);
+    }
+    block(g, 'black', u, .79, 1.014, .155, .041, .004);
+    block(g, 'steel', u, .781, 1.018, .146, .012, .008);
+    block(g, 'oxide', u-s*.212, .804, 1.014, .071, .007, .002);
+    for (let i=0; i<6; i++) {
+      block(g, 'black', u, 1.102+i*.016, 1.014, .568, .008, .002);
+    }
+  }
+}
+
+function flightMonitor(g, director) {
+  // The face points toward -Y. Taper the casting into the narrow rubber
+  // seal. Both panes extend 3 mm past every edge of the live overlays.
+  const housing = loft(g, 'steel', [
+    [-.225, 0, 0, 3.164, .92, .046], [-.075, 0, 0, 3.31, 1.004, .052],
+    [-.016, 0, 0, 3.262, .978, .039],
+  ]);
+  housing.rotation.x = Math.PI/2;
+  housing.position.set(0, 1.38, 1.61);
+  const seal = loft(g, 'black', [
+    [-.018, 0, 0, 3.25, .966, .037], [-.003, 0, 0, 3.208, .942, .025],
+  ]);
+  seal.rotation.x = Math.PI/2;
+  seal.position.copy(housing.position);
+  const screen = block(g, 'black', 0, 1.435, 1.61, 3.136, .11, .886);
+  screen.material = glass;
+  screen.userData.flightScreen = true;
+
+  // A thin glare shield shades the glass. The sign sits on its own
+  // bracket with its face 5 mm behind the Walk station label.
+  loft(g, 'slate', [
+    [2.092, 0, 1.447, 3.312, .412, .07], [2.126, 0, 1.42, 3.48, .532, .095],
+  ]);
+  block(g, 'steel', 0, 1.267, 2.256, 2.28, .072, .265);
+  block(g, 'black', 0, 1.228, 2.275, 2.243, .016, .235);
+  for (const s of signs) {
+    block(g, 'steel', s*1.578, 1.381, 1.61, .012, .008, .914);
+    block(g, 'steel', 0, 1.381, 1.61+s*.452, 3.144, .008, .01);
+    const x = s*1.682;
+    // Monitor stanchion, recessed grab rail and insulated sleeve.
+    block(g, 'slate', s*1.588, 1.517, 1.552, .189, .213, 1.106);
+    block(g, 'oxide', x, 1.454, 1.538, .017, .071, .991);
+    for (const z of [1.302,1.774]) {
+      block(g, 'plate', x, 1.361, z, .066, .22, .047);
+      drum(g, 'edge', x, 1.269, z, .026, .056, 10);
+    }
+    drum(g, 'steel', x, 1.269, 1.538, .016, .466, 10);
+    drum(g, 'black', x, 1.269, 1.538, .021, .304, 10);
+    block(g, 'black', s*1.377, 1.24, 2.095, .326, .045, .014);
+    block(g, 'lamp', s*1.377, 1.24, 2.087, .236, .009, .004);
+    block(g, director ? 'hot' : 'ion', s*1.649, 1.408, 1.96, .018, .007, .006);
+  }
+}
+
+// D09 places the pilot and navigator ahead of the director.
 function flightStation(director = false) {
-  // These couches run on the same dampers as those in the watch, but
-  // sit on a raised equipment plinth with controls beside the armrests.
-  const g = watchCouch();
-  for (const part of g.children) part.position.z += .082;
+  const g = watchCouch(false);
+  for (const part of g.children) part.position.z += plinth;
   loft(g, 'slate', [
     [0, 0, .51, 3.82, 2.95, .48], [.084, 0, .51, 3.7, 2.83, .46],
   ]);
   block(g, 'black', 0, 1.56, .52, 3.3, .37, .94);
   for (const s of signs) {
-    const x = s * 1.21;
+    const x = s*1.21;
     loft(g, 'steel', [
       [.08, x, 1.19, .91, 1.24, .16], [.32, x, 1.19, .79, 1.09, .13],
-      [.91, x, .99, .98, 1.51, .16],
+      [.91, x, 1.15, .98, 1.19, .16],
     ]);
-    block(g, 'black', x, .435, .547, .66, .098, .5).rotation.x = .595;
-    for (let i = 0; i < 4; i++) {
-      block(g, 'edge', x, .463 - i * .064, .407 + i * .095, .52, .083, .025);
+    block(g, 'black', x, .599, .615, .531, .024, .254).rotation.x = .151;
+    for (let i=0; i<6; i++) {
+      block(g, 'plate', x, .603-i*.005, .529+i*.034, .462, .018, .012);
     }
-    block(g, 'oxide', s * .75, .004, .09, .073, 1.47, .014);
-    block(g, 'hot', s * .75, -.665, .099, .054, .105, .008);
+    block(g, 'oxide', s*.75, .004, .09, .029, 1.47, .014);
+    block(g, 'hot', s*.75, -.665, .099, .019, .058, .008);
   }
-
-  // Match the CIC's live glass and secondary horizontal telemetry panel.
-  loft(g, 'plate', [
-    [.86, 0, 1.158, 3.23, 1.15, .19], [.952, 0, 1.133, 3.58, 1.31, .19],
-    [.998, 0, 1.133, 3.49, 1.25, .19],
-  ]);
-  block(g, 'black', 0, .985, 1.013, 1.57, .615, .04);
-  block(g, 'ion', 0, .985, 1.036, 1.47, .49, .012);
-  block(g, 'black', 0, 1.62, 1.568, 3.38, .298, 1.161);
-  block(g, 'edge', 0, 1.51, 1.61, 3.202, .096, .945);
-  const screen = block(g, 'lamp', 0, 1.435, 1.61, 3.1, .11, .86);
-  screen.userData.flightScreen = true;
-  // Glare hood with a recessed strip for the station name.
-  block(g, 'slate', 0, 1.517, 2.237, 3.58, .589, .328);
-  block(g, 'black', 0, 1.244, 2.275, 2.26, .046, .25);
-  for (const s of signs) {
-    const x = s * 1.206;
-    block(g, 'oxide', s * 1.694, 1.471, 1.548, .167, .428, 1.157);
-    block(g, 'black', s * 1.694, 1.245, 1.516, .09, .056, .746);
-    block(g, 'hot', s * 1.438, 1.217, 2.267, .422, .028, .051).material = red;
-    // Rows of guarded switches with a rotary encoder above each pair.
-    block(g, 'black', x, .942, 1.022, .709, .708, .093).rotation.x = .112;
-    for (let i = 0; i < 4; i++) {
-      const u = x + (i - 1.5) * .156;
-      drum(g, 'edge', u, 1.167, 1.119, .055, .096, 12);
-      block(g, i % 2 ? 'ion' : 'hot', u, 1.167, 1.169, .017, .069, .008, s * i * .33);
-      for (const j of [0, 1]) {
-        block(g, i === 0 ? 'oxide' : 'plate', u, .722 + j * .17, 1.061 + j * .019, .115, .118, .054);
-        block(g, i === 0 ? 'hot' : 'edge', u, .715 + j * .17, 1.091 + j * .019, .07, .018, .009);
-      }
-    }
-    // The restraint anchors and arm controls stay inboard of the stick
-    // and throttle. Low guards stop a hand sliding into the selector keys.
-    block(g, 'steel', s * .68, .091, .703, .28, .577, .277);
-    block(g, 'black', s * .68, .133, .855, .302, .63, .077);
-    block(g, 'plate', s * .823, .16, .907, .026, .519, .086);
-    for (const u of [.905,1.523]) {
-      block(g, 'steel', s * u, .942, 1.072, .021, .696, .075).rotation.x = .112;
-    }
-    // Handholds return into the monitor frame outside the live display.
-    for (const h of [1.273,1.774]) {
-      block(g,'plate',s*1.694,1.19,h,.107,.167,.079);
-    }
-    drum(g,'edge',s*1.694,1.143,1.524,.026,.501,10);
-    drum(g,'black',s*1.694,1.143,1.524,.031,.325,10);
-    block(g,director?'hot':'ion',s*1.694,1.096,1.774,.068,.027,.029);
-  }
-  // Starboard side stick with a thumb switch, port throttle detents.
-  drum(g, 'steel', .68, .291, .936, .12, .093, 12, .065);
-  block(g, 'black', .68, .267, 1.066, .086, .103, .221).rotation.x = .264;
-  block(g, 'plate', .68, .23, 1.174, .138, .118, .083);
-  block(g, 'hot', .652, .166, 1.182, .048, .022, .039);
-  for (const x of [-.75, -.61]) {
-    block(g, 'plate', x, .124, .9, .057, .526, .02);
-    block(g, 'edge', x, .225, .97, .032, .056, .151).rotation.x = -.43;
-    block(g, 'oxide', x, .26, 1.058, .122, .114, .079);
-    for (const v of [.237,.262,.287]) block(g,'black',x,v,1.098,.097,.013,.009);
-  }
+  handControls(g);
+  flightDesk(g);
+  flightMonitor(g, director);
   return g;
 }
 
@@ -255,8 +350,7 @@ function flightShield(g, s) {
 
 function flightRoom(g) {
   const helm = flightStation();
-  for (const s of signs) place(g, helm, s * 2.48, 9, 0, 1);
-  place(g, flightStation(true), 0, 5.25, 0, 1);
+  for (const {x,y,director} of stations) place(g, director ? flightStation(true) : helm, x, y, 0, 1);
 
   // A common navigation display inside the pressure hull. The board and
   // header faces sit just behind the live overlays at y = 13.25 m.
@@ -281,8 +375,9 @@ function flightRoom(g) {
     block(g, 'steel', s * 5.136, 8.478, 5.609, .868, 11.865, .204);
     block(g, 'oxide', s * 4.887, 8.478, .04, .119, 11.865, .071);
     for (const y of [5.019, 10.423]) {
-      block(g, 'lamp', s * 4.5, y, 5.465, .28, 3.67, .095).rotation.y = s * Math.PI / 4;
-      block(g, 'hot', s * 4.887, y, .08, .068, 1.31, .022);
+      block(g, 'black', s * 4.5, y, 5.465, .239, 3.67, .105).rotation.y = s * Math.PI / 4;
+      block(g, 'lamp', s * 4.46, y, 5.425, .068, 3.51, .015).rotation.y = s * Math.PI / 4;
+      block(g, 'hot', s * 4.887, y, .08, .026, .356, .016);
     }
   }
 
@@ -295,12 +390,13 @@ function flightRoom(g) {
       block(g, 'plate', s * 6.04, y, 2.211, .571, .467, 4.422);
       block(g, 'oxide', s * 6.04, y - .318, 2.46, .381, .054, 1.942);
       block(g, 'edge', s * 5.706, y, 1.491, .138, .33, 1.915);
-      block(g, 'hot', s * 5.628, y, 1.491, .041, .186, 1.772).material = red;
+      block(g, 'hot', s * 5.633, y, 1.491, .02, .044, 1.516).material = red;
       block(g, 'steel', s * 4.943, y, 5.279, .643, .477, 3.19).rotation.y = -s * .784;
-      const accent = block(g, 'hot', s * 4.943, y - .253, 5.279, .144, .06, 2.68);
+      const accent = block(g, 'hot', s * 4.943, y - .244, 5.279, .045, .016, 2.18);
       accent.rotation.y = -s * .784;
       accent.material = red;
-      block(g, 'lamp', s * 2.463, y, 6.051, 2.026, .268, .065);
+      block(g, 'steel', s * 2.463, y, 6.051, 2.026, .221, .07);
+      block(g, 'lamp', s * 2.463, y, 6.014, 1.918, .063, .011);
     }
   }
 }

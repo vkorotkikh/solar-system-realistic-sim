@@ -5,7 +5,7 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { MarsFlight } from '../marsFlight';
-import { carrierDecks, commandDeck, carrierInterior, slab, suitRack, type CarrierDeck } from './carrierDeck';
+import { bridgeSeats, carrierDecks, commandDeck, carrierInterior, slab, suitRack, type CarrierDeck } from './carrierDeck';
 import { deckCut, deckSection } from '../../../../../backend/shipyard/Martian/assault-carrier/deckTour.mjs';
 import { engineeringSeats } from '../../../../../backend/shipyard/Martian/assault-carrier/engineeringStations.mjs';
 import { plot } from '../../../../../backend/shipyard/Martian/assault-carrier/engineering.mjs';
@@ -76,6 +76,8 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
   let stack = false;
   let crew: Crew | undefined;
   let seatHeading: number | undefined;
+  let consoleFov = 0;
+  let crewBoots = true;
   // Keep the Marine's propellant cartridge and settings across station
   // resets, deck changes and doffing for the whole boarding session.
   const suit = new SuitPhysics();
@@ -92,12 +94,19 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
     if (deck === commandDeck) return Math.max(22, 25 / camera.aspect);
     return Math.max(72, 86 / camera.aspect);
   }
+  // Keep the full console in view on narrow displays. Limit wide-angle
+  // distortion in portrait, where the operator can still look sideways.
+  function frameConsole() {
+    const width = Math.tan(consoleFov * Math.PI / 360);
+    camera.fov = Math.min(110, Math.max(65, Math.atan(width / camera.aspect) * 360 / Math.PI));
+  }
   function size() {
     if (!canvas.clientWidth || !canvas.clientHeight || (w === canvas.clientWidth && h === canvas.clientHeight)) return;
     const old = distance();
     w = canvas.clientWidth;
     h = canvas.clientHeight;
     camera.aspect = w/h;
+    if (consoleFov) frameConsole();
     camera.updateProjectionMatrix();
     renderer.setSize(w,h,false);
     if (!crew) camera.position.sub(controls.target).multiplyScalar(distance()/old).add(controls.target);
@@ -123,7 +132,7 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
   }
 
   function suitControl(code:string) {
-    if (!crew) return;
+    if (!crew || seatHeading !== undefined) return;
     if (code === 'KeyE') {
       if (emptyRack) {
         crew.wear(undefined,field);
@@ -138,11 +147,10 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
         fit(crew);
       }
       renderer.shadowMap.needsUpdate = true;
+    } else if (code === 'KeyB') {
+      crew.setBoots(!crew.boots,field);
+      if (!crew.suit) crewBoots = crew.boots;
     } else if (crew.suit) {
-      if (code === 'KeyB') {
-        suit.boots = !suit.boots;
-        crew.wear(suit,field);
-      }
       if (code === 'KeyJ') suit.requestJump();
       if (code === 'KeyV') suitCamera.visor = !suitCamera.visor;
     }
@@ -232,11 +240,12 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
     camera.updateProjectionMatrix();
     pressed.clear();
     seatHeading = undefined;
+    consoleFov = 0;
     drag = undefined;
     then = flight.elapsed;
     if (armor) armor.root.visible = false;
     if (walk) {
-      ({ crew, yaw, pitch } = enter(deck,station));
+      ({ crew, yaw, pitch } = enter(deck,station,crewBoots));
       if (emptyRack) fit(crew);
       else crew.wear(undefined,field);
     } else {
@@ -389,11 +398,17 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
     get blocked() { return suitCamera.blocked; },
     get seated() { return seatHeading !== undefined; },
     strapIn(index:number) {
-      const seat = engineeringSeats[index];
-      if (!crew || crew.suit || deck.id !== 'D20' || !seat) return;
+      const bridge = deck === commandDeck ? bridgeSeats[index] : undefined;
+      const seat = deck.id === 'D20' ? engineeringSeats[index] : bridge;
+      if (!crew || crew.suit || !seat) return;
       seatHeading = yaw = seat.yaw + Math.PI/2;
-      pitch = -.075;
-      crew.position.set(seat.x - .08*Math.cos(yaw),seat.y - .08*Math.sin(yaw),1.49);
+      pitch = bridge?.pitch ?? -.075;
+      if (bridge) {
+        consoleFov = bridge.horizontalFov;
+        frameConsole();
+        camera.updateProjectionMatrix();
+      }
+      crew.position.set(seat.x - .08*Math.cos(yaw),seat.y - .08*Math.sin(yaw),1.49 + (bridge?.z ?? 0));
       crew.velocity.set(0,0,0);
       pressed.clear();
       canvas.focus({preventScroll:true});

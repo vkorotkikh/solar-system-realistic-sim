@@ -5,6 +5,7 @@ import { GOLIATH, SuitPhysics } from './suitPhysics';
 
 const zero = new Vector3();
 const coast = () => zero;
+const mars = () => new Vector3(0, 0, -.38 * 9.80665);
 const burn = () => new Vector3(0, 0, -9.81);
 
 describe('ship-frame acceleration', () => {
@@ -147,6 +148,117 @@ describe('movement on a deck', () => {
   });
 });
 
+describe('standard magnetic boots', () => {
+  const forward = new Vector3(1, 0, 0);
+  const up = new Vector3(0, 0, 1);
+  const down = new Vector3(0, 0, -1);
+  const equipped = () => new Crew([], 0, { boots: true });
+
+  it('walks and brakes with finite grip in free fall and coasts on release', () => {
+    expect(new Crew([]).boots).toBe(false);
+    const crew = equipped();
+    crew.step(.1, forward, coast);
+    expect(crew.velocity.x).toBeCloseTo(.5);
+    crew.step(1, forward, coast);
+    expect(crew.velocity.x).toBeCloseTo(2.5);
+    expect(crew.grounded).toBe(true);
+    const x = crew.position.x;
+    crew.setBoots(false, coast);
+    expect(crew.grounded).toBe(false);
+    crew.step(.4, zero, coast);
+    expect(crew.position.x).toBeCloseTo(x + 1);
+    crew.setBoots(true, coast);
+    expect(crew.grounded).toBe(true);
+    expect(crew.velocity.x).toBeCloseTo(2.5);
+    crew.step(.1, zero, coast);
+    expect(crew.velocity.x).toBeCloseTo(2);
+    crew.step(1, zero, coast);
+    expect(crew.velocity.length()).toBeCloseTo(0);
+  });
+
+  it('recaptures a slow tidal drift over time and holds against the outward tide', () => {
+    const crew = equipped();
+    const tide = () => new Vector3(0, 0, 1e-4);
+    crew.setBoots(false, tide);
+    crew.step(2, zero, tide);
+    expect(crew.footroom).toBeCloseTo(2e-4, 9);
+    crew.setBoots(true, tide);
+    expect(crew.grounded).toBe(false);
+    expect(crew.footroom).toBeCloseTo(2e-4, 9);
+    crew.step(.001, zero, tide);
+    expect(crew.footroom).toBeGreaterThan(0);
+    expect(crew.velocity.z).toBeLessThan(0);
+    crew.step(2, zero, tide);
+    expect(crew).toMatchObject({ grounded: true, footroom: 0, velocity: { z: 0 } });
+  });
+
+  it('preserves lift momentum while switching aloft and recovers via the handrail', () => {
+    const crew = equipped();
+    crew.step(.2, up, coast);
+    expect(crew.velocity.z).toBeCloseTo(.8);
+    crew.setBoots(false, coast);
+    crew.step(.4, zero, coast);
+    crew.setBoots(true, coast);
+    expect(crew.footroom).toBeCloseTo(.08 + .4 * .8);
+    expect(crew.velocity.z).toBeCloseTo(.8);
+    expect(crew.grounded).toBe(false);
+    crew.step(.05, zero, coast);
+    expect(crew.velocity.z).toBeCloseTo(.6);
+    crew.step(2, zero, coast);
+    expect(crew).toMatchObject({ grounded: true, footroom: 0 });
+  });
+
+  it('can pull down from the ceiling and regain contact without a burn', () => {
+    const crew = equipped();
+    crew.step(2, up, coast);
+    expect(crew.position.z).toBeCloseTo(crew.ceiling - .2);
+    crew.step(.1, down, coast);
+    expect(crew.velocity.z).toBeCloseTo(-.4);
+    expect(crew.grounded).toBe(false);
+    crew.step(2, down, coast);
+    expect(crew).toMatchObject({ grounded: true, velocity: { z: 0 } });
+  });
+
+  it('leaves a 0.38 g jump ballistic and lands only once per press', () => {
+    const crew = equipped();
+    crew.step(.5, up, mars);
+    expect(crew.grounded).toBe(false);
+    expect(crew.footroom).toBeCloseTo(2.6 * .5 + .5 * mars().z * .5 ** 2);
+    crew.step(1.2, up, mars);
+    expect(crew).toMatchObject({ grounded: true, footroom: 0 });
+    crew.setBoots(false, mars);
+    expect(crew.grounded).toBe(true);
+    crew.step(.1, forward, mars);
+    expect(crew.velocity.x).toBeCloseTo(-mars().z * .1);
+  });
+
+  it('loses grip as the outward acceleration rises and releases above the pull rating', () => {
+    const crew = equipped();
+    // A 5 m/s² magnetic load less 2 m/s² outward leaves 3 m/s² for braking.
+    crew.step(.2, zero, () => new Vector3(8, 0, 2));
+    expect(crew.velocity.x).toBeCloseTo((8 - 3) * .2);
+    expect(crew.grounded).toBe(true);
+    crew.step(.1, zero, () => new Vector3(0, 0, 6));
+    expect(crew).toMatchObject({ boots: true, grounded: false });
+    expect(crew.footroom).toBeGreaterThan(0);
+    expect(crew.velocity.z).toBeGreaterThan(0);
+  });
+
+  it.each([true, false])('preserves the standard boots setting (%s) across suit toggles while paused', enabled => {
+    const crew = equipped();
+    const suit = new SuitPhysics();
+    const start = crew.position.clone();
+    crew.setBoots(enabled, coast);
+    crew.wear(suit, coast);
+    crew.setBoots(!enabled, coast);
+    crew.step(0, up, coast);
+    expect(crew).toMatchObject({ boots: !enabled, grounded: !enabled });
+    crew.wear(undefined, coast);
+    expect(suit.boots).toBe(!enabled);
+    expect(crew).toMatchObject({ boots: enabled, grounded: enabled, position: start, velocity: zero });
+  });
+});
+
 describe('doorway clearance', () => {
   const lintel = { x: 6.34, y: 0, hx: .27, hy: .85, angle: 0, minZ: 2.34 };
   const forward = new Vector3(1, 0, 0);
@@ -211,6 +323,26 @@ describe('split-level compartment', () => {
   const forward = new Vector3(0, 1, 0);
   const up = new Vector3(0, 0, 1);
   const bounds = { ceiling: 6.76, terrace };
+
+  it.each([[0, coast], [.38, mars]] as const)('leaves an open edge smoothly and reaches the lower deck at %d g', (_, field) => {
+    const crew = new Crew([], 0, { ...bounds, boots: true });
+    const backward = forward.clone().negate();
+    crew.position.set(2, terrace.top + .1, upper);
+    crew.velocity.y = -2.5;
+    for (let tick = 0; tick < 24; tick++) {
+      const y = crew.position.y;
+      crew.step(1 / 120, backward, field);
+      // Clearing the slab must not push the body sideways by its radius.
+      expect(Math.abs(crew.position.y - y)).toBeLessThanOrEqual(2.5 / 120 + 1e-9);
+    }
+    expect(crew.position.y).toBeLessThan(terrace.top);
+    expect(crew.grounded).toBe(false);
+    expect(crew.position.z).toBeLessThan(upper);
+    expect(crew.footroom).toBeGreaterThan(2);
+    crew.step(3, backward, field);
+    expect(crew.grounded).toBe(true);
+    expect(crew.position.z).toBe(crew.eyeHeight);
+  });
 
   it('walks up and back down the stair with continuous floor contact', () => {
     const crew = new Crew([], 0, bounds);

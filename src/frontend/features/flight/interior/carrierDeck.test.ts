@@ -1,13 +1,26 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { capsuleScreens } from '../../../../../backend/shipyard/Martian/assault-carrier/capsuleConsoles.mjs';
+import { watchPlatform } from '../../../../../backend/shipyard/Martian/assault-carrier/watchFloor.mjs';
 import { scirocco } from '../vehicles';
-import { boardingDeck, carrierDecks, carrierInterior, suitRack, walkStations } from './carrierDeck';
+import { boardingDeck, bridgeSeats, carrierDecks, carrierInterior, suitRack, walkStations } from './carrierDeck';
 import { cabinLoads } from './carrierMarkings';
 import { SuitPhysics } from './suitPhysics';
 import { SuitCamera } from './suitCamera';
 
 const { enter, flightScreens, racks } = carrierInterior();
 const coast = () => new Vector3();
+
+function fromWatch(turn = 0) {
+  const { crew, yaw } = enter(boardingDeck(9),1);
+  return { crew, forward:new Vector3(Math.cos(yaw+turn),Math.sin(yaw+turn),0) };
+}
+
+// Eye level on the slope joining the command floor and the raised watch.
+function stairEye(y:number) {
+  const { start, top, height } = watchPlatform;
+  return 1.65 + height * Math.min(1,Math.max(0,(y-start)/(top-start)));
+}
 
 describe('Scirocco boarding', () => {
   it('uses the shipyard deck numbers and sends invalid requests to the bridge', () => {
@@ -44,10 +57,35 @@ describe('Scirocco boarding', () => {
     }
   });
 
+  it('faces each D09 seat toward its own display and releases it onto the same level', () => {
+    const watch = (role:string) => capsuleScreens.find(p => p.kind === 'main' && p.role === role)!;
+    const displays = [
+      { name:'Navigator', screen:watch('nav'), upper:true },
+      { name:'Watch pilot', screen:watch('helm'), upper:true },
+      ...['Pilot','Flight navigator','Flight director'].map((name,i) => ({ name, screen:flightScreens[i], upper:false })),
+    ];
+    expect(bridgeSeats).toHaveLength(displays.length);
+    for (const { name, screen, upper } of displays) {
+      const seat = bridgeSeats.find(s => s.name === name)!;
+      const stop = walkStations.D09!.find(s => s.name === seat.station);
+      expect(stop,name).toBeDefined();
+      expect(stop?.z ?? 0,name).toBeCloseTo(upper ? watchPlatform.height : 0);
+      // Couch +Y faces the display. The seated eye sits 8 cm behind the anchor.
+      const reach = upper ? 1.1 : 1.435;
+      expect(screen.x,name).toBeCloseTo(seat.x - reach*Math.sin(seat.yaw),3);
+      expect(screen.y,name).toBeCloseTo(seat.y + reach*Math.cos(seat.yaw),3);
+      const rise = screen.z - (upper ? 0 : boardingDeck(9).z) - seat.z - 1.49;
+      expect(rise,name).toBeCloseTo(upper ? 0 : .038,3);
+      expect(Math.abs(Math.atan2(rise,reach+.08)-seat.pitch),name).toBeLessThan(65*Math.PI/360);
+    }
+  });
+
   it.each(carrierDecks)('starts clear of fittings and can move on $id', deck => {
     const { crew, yaw } = enter(deck);
     const start = crew.position.clone();
     crew.step(.1,new Vector3(),coast);
+    expect(crew.boots).toBe(true);
+    expect(crew.grounded).toBe(true);
     expect(crew.position).toEqual(start);
     crew.step(.4,new Vector3(Math.cos(yaw),Math.sin(yaw),0),coast);
     expect(crew.position.distanceTo(start)).toBeGreaterThan(.27);
@@ -59,6 +97,7 @@ describe('Scirocco boarding', () => {
         const { crew, yaw } = enter(deck,i);
         const start = crew.position.clone();
         crew.step(.1,new Vector3(),coast);
+        expect(crew.grounded,name).toBe(true);
         expect(crew.position,name).toEqual(start);
         crew.step(.4,new Vector3(Math.cos(yaw),Math.sin(yaw),0),coast);
         expect(crew.position.distanceTo(start),name).toBeGreaterThan(.27);
@@ -123,14 +162,24 @@ describe('Scirocco boarding', () => {
     expect(bunks.position.y).toBeCloseTo(6.67);
   });
 
-  it('climbs from the command table to the flight watch and returns underneath it', () => {
+  it.each([
+    { gravity:0, boots:true },
+    { gravity:3.73, boots:true },
+    { gravity:3.73, boots:false },
+  ])('climbs from command to watch and returns underneath it at $gravity m/s² with boots $boots', ({gravity, boots}) => {
     const { crew } = enter(boardingDeck(9));
-    const load = () => new Vector3(0,0,-3.73);
+    const load = () => new Vector3(0,0,-gravity);
+    if (!boots) crew.setBoots(false,load);
     function walkTo(x:number,y:number,eye = 1.65) {
       const target = new Vector3(x,y,eye);
+      const onStairs = eye > crew.eyeHeight || crew.position.z > crew.eyeHeight;
       for (let i=0; i<100 && crew.position.distanceTo(target)>.05; i++) {
         const direction = target.clone().sub(crew.position).setZ(0);
         crew.step(.08,direction.clampLength(0,1),load);
+        expect(crew.grounded).toBe(true);
+        // Check the modeled slope in both directions, and the lower route
+        // under the slab separately, even where the two paths share x,y.
+        expect(crew.position.z).toBeCloseTo(onStairs ? stairEye(crew.position.y) : crew.eyeHeight,6);
       }
       expect(crew.position.distanceTo(target), 'walking to ' + target.toArray()).toBeLessThan(.06);
       expect(crew.grounded).toBe(true);
@@ -143,6 +192,103 @@ describe('Scirocco boarding', () => {
     walkTo(1.22,6.48);
     walkTo(1.22,9.99);
     walkTo(0,10.6);
+  });
+
+  it('brakes on the stairs in free fall and walks from Watch to the command table and back', () => {
+    const { crew, forward } = fromWatch();
+    expect(crew.position.z).toBeCloseTo(4.3);
+    crew.step(.6,forward,coast);
+    const moving = crew.position.clone();
+    expect(moving.y).toBeLessThan(watchPlatform.top);
+    expect(crew.velocity.y).toBeLessThan(0);
+    crew.step(.8,new Vector3(),coast);
+    const stopped = crew.position.clone();
+    expect(stopped.y).toBeGreaterThan(watchPlatform.start);
+    expect(stopped.z).toBeLessThan(moving.z);
+    expect(stopped.z).toBeCloseTo(stairEye(stopped.y));
+    expect(crew.grounded).toBe(true);
+    expect(crew.velocity.length()).toBeCloseTo(0);
+    crew.step(.5,new Vector3(),coast);
+    expect(crew.position).toEqual(stopped);
+    crew.step(2,forward,coast);
+    expect(crew.position.z).toBeCloseTo(1.65);
+    expect(crew.grounded).toBe(true);
+    expect(crew.position.y).toBeLessThan(watchPlatform.start);
+    expect(crew.position.y).toBeGreaterThan(5.32); // Blocked by the table.
+    expect(crew.velocity.y).toBeCloseTo(0);
+    crew.step(2,forward.negate(),coast);
+    expect(crew.position.y).toBeGreaterThan(watchPlatform.top);
+    expect(crew.position.z).toBeCloseTo(4.3);
+    expect(crew.grounded).toBe(true);
+  });
+
+  it('walks down from the standing Navigator entry to Command while coasting', () => {
+    const navigator = walkStations.D09!.findIndex(s => s.name === 'Navigator');
+    const { crew } = enter(boardingDeck(9),navigator);
+    expect(crew.position.z).toBeCloseTo(4.3);
+    const downhill = new Vector3(0,-1,0);
+    crew.step(1.25,downhill,coast);
+    expect(crew.position.y).toBeGreaterThan(watchPlatform.start);
+    expect(crew.position.y).toBeLessThan(watchPlatform.top);
+    expect(crew.position.z).toBeCloseTo(stairEye(crew.position.y));
+    expect(crew.grounded).toBe(true);
+    crew.step(1.5,downhill,coast);
+    expect(crew.position.y).toBeLessThan(watchPlatform.start);
+    expect(crew.position.z).toBeCloseTo(1.65);
+    expect(crew.grounded).toBe(true);
+  });
+
+  it('reverses on the stairs without losing contact or instantly canceling momentum', () => {
+    const { crew, forward } = fromWatch();
+    crew.step(.7,forward,coast);
+    const turningHeight = crew.position.z;
+    const reverse = forward.negate();
+    crew.step(.2,reverse,coast);
+    expect(crew.velocity.y).toBeLessThan(0);
+    expect(crew.position.z).toBeLessThan(turningHeight);
+    expect(crew.position.z).toBeCloseTo(stairEye(crew.position.y));
+    expect(crew.grounded).toBe(true);
+    crew.step(1.4,reverse,coast);
+    expect(crew.position.y).toBeGreaterThan(watchPlatform.top);
+    expect(crew.position.z).toBeCloseTo(4.3);
+    expect(crew.grounded).toBe(true);
+  });
+
+  it.each([0,3.73])('follows the slope while sliding against a handrail at %f m/s²', gravity => {
+    const { crew, forward } = fromWatch(Math.PI/12); // Brush the middle rail post.
+    const field = () => new Vector3(0,0,-gravity);
+    for (let i=0; i<120 && crew.position.y>watchPlatform.start; i++) {
+      crew.step(1/60,forward,field);
+      expect(crew.grounded).toBe(true);
+      expect(crew.position.x).toBeLessThan(watchPlatform.stairWidth/2);
+      expect(crew.position.z).toBeCloseTo(stairEye(crew.position.y),6);
+    }
+    expect(crew.position.y).toBeLessThanOrEqual(watchPlatform.start);
+  });
+
+  it.each([
+    { surface:'stairs', drift:.8, minY:watchPlatform.start, maxY:watchPlatform.top },
+    { surface:'lower deck', drift:1.7, minY:5.32, maxY:watchPlatform.start },
+  ])('settles onto the $surface after floating from Watch with boots off', ({drift,minY,maxY}) => {
+    const { crew, forward } = fromWatch();
+    crew.setBoots(false,coast);
+    crew.step(drift,forward,coast);
+    const floating = crew.position.clone();
+    expect(floating.y).toBeLessThan(maxY);
+    expect(floating.z).toBeCloseTo(4.3);
+    expect(crew.grounded).toBe(false);
+    crew.setBoots(true,coast);
+    expect(crew.position).toEqual(floating);
+    crew.step(.5,new Vector3(),coast);
+    expect(crew.grounded).toBe(false);
+    expect(crew.position.z).toBeLessThan(floating.z);
+    expect(crew.position.z).toBeGreaterThan(crew.eyeHeight);
+    crew.step(2,new Vector3(),coast);
+    expect(crew.grounded).toBe(true);
+    expect(crew.position.y).toBeGreaterThan(minY);
+    expect(crew.position.y).toBeLessThan(maxY);
+    expect(crew.position.z).toBeCloseTo(stairEye(crew.position.y));
+    expect(crew.velocity.length()).toBeCloseTo(0);
   });
 
   it.each([11,12])('stops at the squad tables on deck %i', number => {
@@ -183,6 +329,7 @@ describe('Goliath boarding', () => {
   it.each([0,1])('equips at station %i and walks out of reach with the camera clear', index => {
     const { crew, yaw } = enter(recon,index);
     expect(suitRack(racks,crew,yaw)).toBeDefined();
+    crew.setBoots(false,coast);
     const suit = new SuitPhysics();
     crew.wear(suit,coast);
     const camera = new PerspectiveCamera();
@@ -197,7 +344,19 @@ describe('Goliath boarding', () => {
     expect(crew.grounded).toBe(true);
     crew.wear(undefined,coast);
     expect(crew.position.z).toBe(1.65);
+    expect(crew.boots).toBe(false);
     expect(crew.grounded).toBe(false);
+  });
+
+  it('restores the default crew boots after leaving a suit with its magnets off', () => {
+    const { crew } = enter(recon);
+    crew.wear(new SuitPhysics(),coast);
+    crew.setBoots(false,coast);
+    expect(crew.grounded).toBe(false);
+    crew.wear(undefined,coast);
+    expect(crew.boots).toBe(true);
+    expect(crew.grounded).toBe(true);
+    expect(crew.position.z).toBe(1.65);
   });
 
   it('walks in armor from the service aisle into all three cabins behind the racks', () => {

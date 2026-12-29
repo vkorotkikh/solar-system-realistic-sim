@@ -55,6 +55,10 @@ test('board Scirocco, walk under thrust and return to the same flight', async ({
   await dialog.getByRole('button', { name: 'Walk' }).click();
   await expect(aboard('rate')).toHaveValue('1');
   await expect(aboard('rate')).toBeDisabled();
+  await expect(aboard('contact')).toContainText('On deck');
+  await expect(aboard('boots')).toHaveAttribute('aria-pressed','true');
+  await aboard('canvas').press('b');
+  await expect(aboard('boots')).toHaveAttribute('aria-pressed','false');
   await expect(aboard('contact')).toContainText('Floating');
   await aboard('thrust').click();
   await expect.poll(async () => parseFloat(await aboard('g').innerText())).toBeCloseTo(.38, 2);
@@ -118,8 +122,12 @@ test('board Scirocco, walk under thrust and return to the same flight', async ({
     await aboard('thrust').click();
     await expect(aboard('co2-flow')).toHaveText('0.00 kg/s');
     await expect(aboard('contact')).toContainText('Strapped in');
+    await aboard('canvas').press('b');
     await aboard('strap').click();
     await expect(aboard('contact')).toContainText('Floating');
+    await expect(aboard('boots')).toHaveAttribute('aria-pressed','false');
+    await aboard('boots').click();
+    await expect(aboard('contact')).toContainText('On deck');
     await expect(aboard('seat')).toBeEnabled();
     await aboard('thrust').click();
     for (const name of ['Readouts','Projectors','Seats','Catwalk','Machinery','Backup']) {

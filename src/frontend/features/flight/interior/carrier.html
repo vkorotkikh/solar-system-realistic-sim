@@ -26,7 +26,12 @@
       <div id="aboard-vertical"></div>
     </div>
   </div>
-  <button id="aboard-frame" class="button" title="Restore camera or return to the entry point">Recenter</button>
+  <div class="aboard-tools">
+    <button class="button" id="aboard-boots" aria-keyshortcuts="B" aria-pressed="false" title="Toggle magnetic boots (B)" hidden>
+      <kbd aria-hidden="true">B</kbd>Mag boots <b id="aboard-boot-state" aria-hidden="true"></b>
+    </button>
+    <button id="aboard-frame" class="button" title="Restore camera or return to the entry point">Recenter</button>
+  </div>
   <p id="aboard-hint"></p>
   <div class="aboard-keys" id="aboard-keys" hidden>
     <button data-code="KeyW" aria-label="Forward">↑</button>
@@ -34,7 +39,7 @@
     <button data-code="KeyS" aria-label="Back">↓</button>
     <button data-code="KeyD" aria-label="Strafe right">→</button>
     <button id="aboard-jump" aria-keyshortcuts="J" title="Assisted jump from the deck (J)" hidden>Jump</button>
-    <button data-code="Space">Up</button><button data-code="KeyC">Down</button>
+    <button data-code="Space" aria-keyshortcuts="Space">Up</button><button data-code="KeyC" aria-keyshortcuts="C">Down</button>
   </div>
 </main>
 <aside class="aboard-menu" aria-label="Ship controls">
@@ -54,7 +59,6 @@
       </div>
       <div class="suit-controls">
         <button class="button" id="aboard-equip" aria-keyshortcuts="E" title="Equip or doff (E)">Equip Goliath</button>
-        <button class="button" id="aboard-boots" aria-keyshortcuts="B" title="Toggle magnetic boots (B)">Mag boots</button>
         <button class="button" id="aboard-camera" aria-keyshortcuts="V" title="Toggle visor view (V)">Visor</button>
       </div>
       <p id="aboard-suit-help"></p>
@@ -74,7 +78,7 @@
     </dl>
     <div id="aboard-walker" hidden>
       <p id="aboard-contact"></p>
-      <p id="aboard-movement">Use WASD to move and the arrow keys to look. Space jumps or pulls up. C pulls down. Counter your drift in free fall.</p>
+      <p id="aboard-movement">Use WASD to move and the arrow keys to look. B toggles magnetic boots. In free fall, hold Space (Up) to lift off. Release with boots on or hold C (Down) to pull back to the deck. Under thrust, Space jumps.</p>
     </div>
     <p id="aboard-interlock" role="status"></p>
   </div>
