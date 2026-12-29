@@ -6,6 +6,7 @@ const backendOrigin = new URLSearchParams(location.search).get('backend') ?? imp
 const lifetime = new AbortController();
 const shipyard = createShipyard({
   shell: document.getElementById('viewport-shell')!, backendOrigin, signal: lifetime.signal,
+  resolution: { show: redraw => redraw?.(), pixelRatio: () => 1.25 },
   fly: ship => calls.push('fly ' + ship.id),
 });
 shipyard.setActive(true);

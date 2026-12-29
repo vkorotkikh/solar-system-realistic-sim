@@ -39,6 +39,7 @@ type Options = {
   focusSun: () => void;
   /** Change tabs, as a press on the tab would. */
   openView: (view: WorkspaceView) => void;
+  resizeInterior: import('../../app/graphicsResolution').InteriorResize;
   setMobilePanel: (open: boolean) => void;
   /** A flight started, ended, was held for solar inspection or resumed. */
   onFlightChange: () => void;
@@ -473,11 +474,13 @@ export function createFlightController(options: Options) {
       if (request !== boarding || current !== flight || !shown || signal.aborted) return;
       options.setMobilePanel(false);
       aboard = openInterior({
+        resizeInterior: options.resizeInterior,
         flight, isPaused: () => state.paused, pause: options.setPaused, burn: g => burn(g, true),
         rate: Number(dropPanel.hidden ? rate.value : dropRate.value), setRate: time.setFlightRate,
         close: disembark,
       }, mode, deckNumber, station);
       syncPilot();
+      options.onFlightChange();
     } catch (err) {
       if (request !== boarding || current !== flight || !shown || signal.aborted) return;
       flightError = 'Unable to board. ' + (err instanceof Error ? err.message : 'Try again.');
@@ -490,6 +493,7 @@ export function createFlightController(options: Options) {
     aboard?.dispose();
     aboard = undefined;
     syncPilot();
+    options.onFlightChange();
     if (!flight) return;
     if (bayPanel.hidden && dropPanel.hidden) time.setFlightRate(Number(rate.value));
     else bayInstruments(flight);
@@ -1031,6 +1035,7 @@ export function createFlightController(options: Options) {
     },
     onTimeJump() { courses.invalidate(); flight?.reanchor(state.julianDate); },
     get active() { return !!flight; },
+    get aboard() { return !!aboard; },
     get mapping() { return !!flight && view?.mode === 'map'; },
     get mappedBodyId() {
       return this.mapping ? flight?.pilot?.target.name.toLowerCase() ?? 'mars' : undefined;

@@ -19,6 +19,8 @@ if (location.protocol === 'file:') $('#fly').href = 'http://127.0.0.1:5173/?flig
 else if (location.pathname.includes('/shipyard/scirocco/')) $('#fly').href = '../../?flight=scirocco';
 const renderer = new T.WebGLRenderer({ canvas, alpha:true, antialias:true });
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+// The Starship inspector can change resolution without resetting the camera.
+if (window.parent !== window) window.shipViewer = { renderer, render: draw };
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;

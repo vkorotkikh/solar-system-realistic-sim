@@ -256,7 +256,7 @@ export function openCarrierInterior(
   document.body.append(dlg);
   try {
     dlg.showModal();
-    scene = carrierScene(canvas,flight,activate);
+    scene = carrierScene(canvas, flight, activate, options.resizeInterior);
     activate(carrierDecks.indexOf(deck) + 1,view,initialStation);
   } catch (err) {
     scene!?.dispose();

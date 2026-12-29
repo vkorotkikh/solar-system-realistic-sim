@@ -1,3 +1,4 @@
+import type { InteriorResize } from '../../../app/graphicsResolution';
 import { ship, type MarsFlight } from '../marsFlight';
 import { pods } from './cicPods';
 import { isCommandDeck, commandLevels, commandOffset, commandSector } from './commandLayout';
@@ -10,6 +11,7 @@ import './board.css';
 
 type Options = {
   flight: MarsFlight;
+  resizeInterior: InteriorResize;
   isPaused(): boolean;
   pause(on: boolean): void;
   burn(g: number): void;
@@ -275,7 +277,7 @@ export function openInterior(options: Options, requested = 'stack', requestedDec
 
   try {
     dlg.showModal();
-    scene = createInteriorScene(canvas, f, deckNumber => activate('stack',deckNumber));
+    scene = createInteriorScene(canvas, f, deckNumber => activate('stack',deckNumber), options.resizeInterior);
     activate(mode);
     if (catwalk && f.bay.locked) setCatwalk(true);
   } catch (err) {

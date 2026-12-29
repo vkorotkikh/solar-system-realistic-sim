@@ -4,6 +4,7 @@ import {
   Raycaster, Scene, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import type { InteriorResize } from '../../../app/graphicsResolution';
 import type { MarsFlight } from '../marsFlight';
 import { carrierDecks, commandDeck, carrierInterior, slab, suitRack, type CarrierDeck } from './carrierDeck';
 import { deckCut, deckSection } from '../../../../../backend/shipyard/Martian/assault-carrier/deckTour.mjs';
@@ -24,7 +25,9 @@ import { cinemaScreen } from './carrierCinema';
 
 export type CarrierView = 'stack' | 'deck' | 'walk';
 
-export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick: (number: number) => void) {
+export function carrierScene(
+  canvas: HTMLCanvasElement, flight: MarsFlight, pick: (number: number) => void, resizeInterior: InteriorResize,
+) {
   const { root, flightScreens, enter, obstacles, racks } = carrierInterior();
   const finishes = carrierFinishes(root);
   let display: ReturnType<typeof bridgeDisplays> | undefined;
@@ -35,7 +38,7 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
   let cinema: ReturnType<typeof cinemaScreen> | undefined;
   const lining = carrierLining();
   const renderer = new WebGLRenderer({canvas, alpha:true, antialias:true});
-  renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));
+  const resize = resizeInterior(renderer);
   const scene = new Scene();
   const camera = new PerspectiveCamera(37,1,.035,400);
   camera.up.set(0,0,1);
@@ -85,7 +88,6 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
   let yaw = 0, pitch = 0;
   let drag: { id:number; x:number; y:number } | undefined;
   let then = flight.elapsed, previousFrame = performance.now();
-  let w = 0, h = 0;
 
   function distance() {
     if (stack) return Math.max(226, 104 / camera.aspect);
@@ -93,13 +95,11 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
     return Math.max(72, 86 / camera.aspect);
   }
   function size() {
-    if (!canvas.clientWidth || !canvas.clientHeight || (w === canvas.clientWidth && h === canvas.clientHeight)) return;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!resize(w, h)) return;
     const old = distance();
-    w = canvas.clientWidth;
-    h = canvas.clientHeight;
     camera.aspect = w/h;
     camera.updateProjectionMatrix();
-    renderer.setSize(w,h,false);
     if (!crew) camera.position.sub(controls.target).multiplyScalar(distance()/old).add(controls.target);
   }
 

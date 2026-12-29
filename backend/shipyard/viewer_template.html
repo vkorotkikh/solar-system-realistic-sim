@@ -137,7 +137,7 @@ body[data-embed][data-flight] canvas:focus-visible { outline: 3px solid var(--ac
 <div id="viewer-failed" role="alert" hidden>The 3D viewer could not load three.js from cdn.jsdelivr.net</div>
 <script>
 // Protocol 1 with src/frontend/app/spacecraftView.ts. The sandbox gives the frame an opaque origin.
-// Parent → page: shipyard:visible {visible}, shipyard:flight {on: true, sun, throttle, fovDeg, look?} or {on: false}.
+// Parent → page: shipyard:visible {visible, pixelRatio?}, shipyard:flight {on: true, sun, throttle, fovDeg, look?} or {on: false}.
 // Page → parent: shipyard:ready, shipyard:failed {reason}, shipyard:close, shipyard:camera {position, quaternion, at}.
 const shipyard = (() => {
   const embedded = document.body.hasAttribute('data-embed');
@@ -401,7 +401,11 @@ if (shipyard.embedded) canvas.addEventListener('webglcontextlost', () => {
   shipyard.fail('WebGL context lost');
 });
 renderer.localClippingEnabled = true;
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+// The host can request a density when this model is shown inside the Starship tab.
+const gl = renderer.getContext();
+const viewport = gl.getParameter(gl.MAX_VIEWPORT_DIMS);
+const limit = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), gl.getParameter(gl.MAX_TEXTURE_SIZE));
+let viewerRatio, paused = false;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0b0e13);
 const camera = new THREE.PerspectiveCamera(40, 1, 0.02, 5000);
@@ -945,7 +949,14 @@ $('bare').addEventListener('click', togglePanels);
 addEventListener('keydown', (e) => { if (e.key === 'p' && !e.target.matches('input') && !document.body.hasAttribute('data-flight')) togglePanels(); });
 
 function resize() {
-  renderer.setSize(innerWidth, innerHeight, false);
+  if (paused || !innerWidth || !innerHeight) return;
+  const native = Math.min(devicePixelRatio || 1, 2);
+  const ratio = Math.min(viewerRatio ?? native, Math.min(limit, viewport[0]) / innerWidth,
+    Math.min(limit, viewport[1]) / innerHeight, Math.max(native, Math.sqrt(7680 * 4320 / (innerWidth * innerHeight))));
+  if (renderer.getPixelRatio() !== ratio || canvas.width !== Math.floor(innerWidth * ratio) ||
+      canvas.height !== Math.floor(innerHeight * ratio)) {
+    renderer.setDrawingBufferSize(innerWidth, innerHeight, ratio);
+  }
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
 }
@@ -971,8 +982,18 @@ if (shipyard.embedded) {
   shipyard.listen((message) => {
     if (message.type === 'shipyard:visible' && typeof message.visible === 'boolean') {
       document.body.classList.toggle('viewer-visible', message.visible);
-      if (message.visible) resize();
-      renderer.setAnimationLoop(message.visible ? renderFrame : null);
+      paused = !message.visible;
+      if (paused) {
+        renderer.setAnimationLoop(null);
+        // This frame stays cached when closed. Release the large drawing buffer.
+        renderer.setDrawingBufferSize(1, 1, 1);
+      } else {
+        // Protocol 1 also permits older hosts to supply visibility alone.
+        const ratio = message.pixelRatio;
+        viewerRatio = Number.isFinite(ratio) && ratio > 0 && ratio <= 12 ? ratio : undefined;
+        resize();
+        renderer.setAnimationLoop(renderFrame);
+      }
     } else if (message.type === 'shipyard:flight') {
       flight.update(message);
     }

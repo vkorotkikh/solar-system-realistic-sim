@@ -157,6 +157,13 @@ async function audit(page: Page, info: TestInfo, state: string) {
   }
 }
 
+async function expectInspectorScale(page: Page) {
+  const frame = page.frames().find(f => f.parentFrame() === page.mainFrame())!;
+  await expect.poll(() => frame.evaluate(() =>
+    (window as unknown as { shipViewer: { renderer: WebGLRenderer } }).shipViewer.renderer.getPixelRatio()
+  )).toBe(1.25);
+}
+
 test('opens each Martian ship from our own pages, one frame at a time', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -165,6 +172,7 @@ test('opens each Martian ship from our own pages, one frame at a time', async ({
   // A model page first: nothing may reach into its sandboxed frame when the next ship opens.
   await lookInside(page, 'Starship Block 3').click();
   await ready(page);
+  await expectInspectorScale(page);
   await back(page).click();
   const history = await page.evaluate(() => window.history.length);
   for (const [name, hash] of [['Hyperion', '#stack'], ['Pavonis', '#section'], ['Acheron', '#ascraeus/section'], ['Scirocco', '#section'], ['Kite', '#kite']]) {
@@ -173,6 +181,7 @@ test('opens each Martian ship from our own pages, one frame at a time', async ({
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
     await ready(page);
     await expect(shipFrame(page)).toHaveCount(1);
+    await expectInspectorScale(page);
     await expect(shipFrame(page)).toHaveAttribute('title', name + ' in 3D');
     await expect(page.getByRole('link', { name: `Open ${name} in a new tab` })).toHaveAttribute('href', new RegExp(hash + '$'));
     if (name === 'Kite') await expect(page.getByRole('group', { name: 'View', exact: true })).toBeHidden();
@@ -212,6 +221,7 @@ test('keeps a model page for the next visit, but not its drawing', async ({ page
   await openShipyard(page);
   await lookInside(page, 'Drover Heavy').click();
   await ready(page);
+  await expectInspectorScale(page);
   await expect(shipFrame(page)).toHaveAttribute('sandbox', 'allow-scripts');
   await expect(page.getByRole('button', { name: 'Fly Drover Heavy' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: /new tab/ })).toHaveAttribute('href', backend + '/shipyard/drover#crew-cutaway');

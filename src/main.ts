@@ -694,7 +694,11 @@ let earthView: ReturnType<typeof createEarthView> | undefined;
 let flight: ReturnType<typeof createFlightController> | undefined;
 let shipyard: ReturnType<typeof createShipyard> | undefined;
 /** The gallery stands in for the scene in the Starship view until a ship flies. */
-const showShips = () => shipyard?.setActive(workspace?.active === 'starship' && !flight?.active);
+const showShips = () => {
+  shipyard?.setActive(workspace?.active === 'starship' && !flight?.active);
+  // A launch or tab switch may change the resolution without changing the CSS size.
+  queueRendererResize();
+};
 const flightOwnsCamera = () => !!(flight?.following || flight?.mapping);
 const earthBaseRadius = () => earthView?.active ? EARTH_RADIUS_KM / AU_KM : bodyBaseRadiusAu(earthBody);
 const earthDepth = earthTree
@@ -1626,28 +1630,39 @@ function updateCameraClipPlanes() {
 const resolution = bindGraphicsResolution(
   dom.resolution, dom.resolutionSize, runtimeUiConfig, renderer.getContext(), resizeRenderer, startup.signal
 );
-function resizeRenderer() {
+function resizeRenderer(openingInterior = false) {
   if (startup.signal.aborted || !recovery.available) return;
   const w = dom.canvas.clientWidth;
   const h = dom.canvas.clientHeight;
   if (w <= 0 || h <= 0) return;
   const requested = renderPixelRatio(runtimeUiConfig, window.devicePixelRatio);
-  const pixelRatio = resolution.ratio(requested, w, h);
-  if (renderer.getPixelRatio() !== pixelRatio) {
+  // Flights keep running in the background while Solar System or Earth owns the camera.
+  const inFlight = workspace?.active === 'starship' && !!flight?.active;
+  // The interior draws on a separate canvas. Avoid two supersampled buffers while aboard.
+  const pixelRatio = inFlight && (openingInterior || flight?.aboard)
+    ? Math.min(1, requested)
+    : resolution.ratio(requested, w, h, inFlight);
+  const ratioChanged = renderer.getPixelRatio() !== pixelRatio;
+  const aspectChanged = camera.aspect !== w / h;
+  if (ratioChanged && (inFlight || runtimeUiConfig.renderScale === 2)) {
     // A smaller viewport can lift a limit. Never apply its higher ratio to the old size.
-    if (runtimeUiConfig.renderScale === 2) renderer.setDrawingBufferSize(w, h, pixelRatio);
-    else renderer.setPixelRatio(pixelRatio);
+    renderer.setDrawingBufferSize(w, h, pixelRatio);
+  } else {
+    if (ratioChanged) renderer.setPixelRatio(pixelRatio);
+    if (dom.canvas.width !== Math.floor(w * pixelRatio) || dom.canvas.height !== Math.floor(h * pixelRatio) || aspectChanged) {
+      renderer.setSize(w, h, false);
+    }
   }
-  if (dom.canvas.width !== Math.floor(w * pixelRatio) || dom.canvas.height !== Math.floor(h * pixelRatio) || camera.aspect !== w / h) {
-    renderer.setSize(w, h, false);
+  if (aspectChanged) {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
   resolution.report(pixelRatio < requested);
 }
 let rendererResizeFrame = 0;
-window.addEventListener('resize', resizeRenderer);
-startup.defer(() => window.removeEventListener('resize', resizeRenderer));
+const onWindowResize = () => resizeRenderer();
+window.addEventListener('resize', onWindowResize);
+startup.defer(() => window.removeEventListener('resize', onWindowResize));
 startup.defer(() => {
   if (rendererResizeFrame) window.cancelAnimationFrame(rendererResizeFrame);
   rendererResizeFrame = 0;
@@ -1829,12 +1844,19 @@ flight = ownDisposable(createFlightController({
   time: timeController, scale: dom.toggleRealisticScale, signal: startup.signal,
   setPaused, focusMars: () => selectBody('mars', true), focusSun: () => selectBody('sun', true),
   openView: view => workspace?.select(view),
+  resizeInterior(interior) {
+    // Release the boost before allocating the second buffer. Recheck even if boarding fails.
+    resizeRenderer(true);
+    queueRendererResize();
+    return resolution.resizeInterior(interior);
+  },
   setMobilePanel: open => { if (window.innerWidth <= 1100) panelController.setOpen(open); },
   onFlightChange: showShips,
   onLoading: (message, failed) => shipyard?.setBusy(message, failed),
 }));
 shipyard = createShipyard({
   shell: dom.viewportShell, backendOrigin: runtimeUiConfig.backendOrigin, signal: startup.signal,
+  resolution: resolution.inspector,
   fly: ship => flight?.launch(ship),
 });
 

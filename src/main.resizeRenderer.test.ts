@@ -12,7 +12,7 @@ import { renderPixelRatio, type RuntimeUiConfig } from './frontend/app/runtimeCo
 
 const mainPath = new URL('./main.ts', import.meta.url);
 
-function loadResize(bindings: Record<string, unknown>): () => void {
+function loadResize(bindings: Record<string, unknown>): (openingInterior?: boolean) => void {
   const source = ts.createSourceFile('main.ts', readFileSync(mainPath, 'utf8'), ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS);
   let declaration: ts.FunctionDeclaration | undefined;
   function visit(node: ts.Node) {
@@ -36,18 +36,28 @@ function fixture({ ratio = 2, dpr = 2, scale = 1, max = 2 } = {}) {
   const window = { devicePixelRatio: dpr };
   const runtimeUiConfig: RuntimeUiConfig = { backendOrigin: '', uiWidth: null, uiHeight: null, renderScale: scale, maxPixelRatio: max, observedPfss: false };
   let currentRatio = ratio, width = 600, height = 400;
+  const workspace = { active: 'solar' };
+  const flight = { active: false, aboard: false };
   const renderer = {
     getPixelRatio: vi.fn(() => currentRatio),
     setSize: vi.fn((nextWidth: number, nextHeight: number, _updateStyle: boolean) => {
       width = nextWidth; height = nextHeight;
       canvas.width = Math.floor(width * currentRatio); canvas.height = Math.floor(height * currentRatio);
     }),
+    setDrawingBufferSize: vi.fn((nextWidth: number, nextHeight: number, value: number) => {
+      currentRatio = value;
+      width = nextWidth; height = nextHeight;
+      canvas.width = Math.floor(width * value); canvas.height = Math.floor(height * value);
+    }),
     // The native probe independently checks this installed Three call chain.
     setPixelRatio: vi.fn((value: number) => { currentRatio = value; renderer.setSize(width, height, false); }),
   };
-  const resolution = { ratio: (requested: number) => requested, report: vi.fn() };
-  const run = loadResize({ resolution, startup, recovery, dom: { canvas }, camera, window, runtimeUiConfig, renderPixelRatio, renderer });
-  return { run, canvas, camera, projection, startup, recovery, window, renderer, externalRatio: (value: number) => { currentRatio = value; } };
+  const resolution = {
+    ratio: (requested: number, _w: number, _h: number, inFlight: boolean) => inFlight && scale === 1 ? requested * 1.5 : requested,
+    report: vi.fn(),
+  };
+  const run = loadResize({ resolution, startup, recovery, workspace, flight, dom: { canvas }, camera, window, runtimeUiConfig, renderPixelRatio, renderer });
+  return { run, canvas, camera, projection, startup, recovery, window, renderer, workspace, flight, externalRatio: (value: number) => { currentRatio = value; } };
 }
 
 describe('actual main renderer resize pixel-ratio ownership', () => {
@@ -64,6 +74,75 @@ describe('actual main renderer resize pixel-ratio ownership', () => {
     expect(f.renderer.setSize).not.toHaveBeenCalled();
     expect(f.projection).not.toHaveBeenCalled();
     expect([f.canvas.width, f.canvas.height]).toEqual([Math.floor(600 * options.ratio), Math.floor(400 * options.ratio)]);
+  });
+
+  it('boosts a visible flight, leaving the gallery, interiors and background flights at normal resolution', () => {
+    const f = fixture({ ratio: 1, dpr: 1 });
+    f.workspace.active = 'starship';
+    f.run();
+    expect(f.canvas.width).toBe(600);
+    f.flight.active = true;
+    f.run();
+    f.run();
+    expect(f.renderer.setDrawingBufferSize.mock.calls).toEqual([[600, 400, 1.5]]);
+    expect([f.canvas.width, f.canvas.height]).toEqual([900, 600]);
+    f.flight.aboard = true;
+    f.run();
+    expect(f.canvas.width).toBe(600);
+    f.flight.aboard = false;
+    for (const active of ['solar', 'earth']) {
+      f.workspace.active = 'starship';
+      f.run();
+      expect(f.canvas.width).toBe(900);
+      f.workspace.active = active;
+      f.run();
+      expect(f.canvas.width).toBe(600);
+    }
+    expect(f.projection).not.toHaveBeenCalled();
+  });
+
+  it('releases Enhanced before boarding and restores it after failed entry or disembarkation', () => {
+    const f = fixture({ ratio: 4, dpr: 2, scale: 2 });
+    f.workspace.active = 'starship';
+    f.flight.active = true;
+    f.run(true);
+    expect(f.canvas.width).toBe(600);
+    f.run();
+    expect(f.canvas.width).toBe(2400);
+    f.run(true);
+    f.flight.aboard = true;
+    f.run();
+    expect(f.canvas.width).toBe(600);
+    f.flight.aboard = false;
+    f.run();
+    expect(f.canvas.width).toBe(2400);
+    expect(f.renderer.setDrawingBufferSize).toHaveBeenCalledTimes(4);
+    expect(f.projection).not.toHaveBeenCalled();
+  });
+
+  it('keeps a diagnostic downscale when covered and never limits another workspace', () => {
+    const f = fixture({ ratio: 0.5, dpr: 1, scale: 0.5 });
+    f.workspace.active = 'starship';
+    f.flight.active = f.flight.aboard = true;
+    f.run();
+    expect(f.canvas.width).toBe(300);
+    const solar = fixture();
+    solar.flight.active = solar.flight.aboard = true;
+    solar.run();
+    expect(solar.canvas.width).toBe(1200);
+  });
+
+  it('applies flight density and changed viewport together without an intermediate buffer', () => {
+    const f = fixture({ ratio: 1, dpr: 1 });
+    f.workspace.active = 'starship';
+    f.flight.active = true;
+    f.canvas.clientWidth = 480;
+    f.run();
+    expect(f.renderer.setDrawingBufferSize.mock.calls).toEqual([[480, 400, 1.5]]);
+    expect(f.renderer.setPixelRatio).not.toHaveBeenCalled();
+    expect(f.renderer.setSize).not.toHaveBeenCalled();
+    expect([f.canvas.width, f.canvas.height, f.camera.aspect]).toEqual([720, 600, 1.2]);
+    expect(f.projection).toHaveBeenCalledOnce();
   });
 
   it('resizes changed CSS dimensions without resetting the unchanged ratio', () => {

@@ -1,3 +1,4 @@
+import type { InspectorResolution } from '../../app/graphicsResolution';
 import type { FlightVehicle } from '../flight/vehicles';
 import { ships, type CatalogShip, type ShipView } from './shipCatalog';
 import { createShipViewer, modelUrl, type ViewerState } from './shipViewer';
@@ -8,6 +9,7 @@ export interface ShipyardOptions {
   shell: HTMLElement;
   backendOrigin: string;
   signal: AbortSignal;
+  resolution: InspectorResolution;
   fly(ship: FlightVehicle): void;
 }
 
@@ -31,7 +33,7 @@ function button(className: string, text: string, click: () => void) {
 }
 
 /** What the Starship tab shows before a flight: every ship on one page, and a look inside each. */
-export function createShipyard({ shell, backendOrigin, signal, fly }: ShipyardOptions) {
+export function createShipyard({ shell, backendOrigin, signal, resolution, fly }: ShipyardOptions) {
   const toolbar = shell.querySelector<HTMLElement>('.viewport-toolbar')!;
   const recovery = shell.querySelector<HTMLElement>('#renderer-unavailable');
   const layer = element('section', 'shipyard');
@@ -158,7 +160,7 @@ export function createShipyard({ shell, backendOrigin, signal, fly }: ShipyardOp
   layer.append(announcer, roster, inspector);
 
   const viewer = createShipViewer({
-    stage, backendOrigin, onState: showState, onClose: close,
+    stage, backendOrigin, pixelRatio: resolution.pixelRatio, onState: showState, onClose: close,
     onNavigate(href, place) {
       if (!inspected) return;
       if (place) inspected = place;
@@ -190,7 +192,10 @@ export function createShipyard({ shell, backendOrigin, signal, fly }: ShipyardOp
     newTab.href = ship.pages?.[inspected.view] ?? modelUrl(ship, backendOrigin) + ship.model;
     inspector.hidden = false;
     roster.hidden = true;
-    if (opening) back.focus();
+    if (opening) {
+      back.focus();
+      resolution.show(viewer.resize);
+    }
     viewer.open(ship, inspected.view);
   }
 
@@ -204,6 +209,7 @@ export function createShipyard({ shell, backendOrigin, signal, fly }: ShipyardOp
     if (active) cards.get(ship.id)!.inspect.focus();
     inspector.hidden = true;
     viewer.close();
+    resolution.show();
   }
 
   function showState(state: ViewerState) {
@@ -234,7 +240,8 @@ export function createShipyard({ shell, backendOrigin, signal, fly }: ShipyardOp
   // --- The layer ---
   // The toolbar wraps at some widths and scrolls with the page on short screens.
   const measure = () => layer.style.setProperty('--shipyard-top', `${toolbar.offsetTop + toolbar.offsetHeight + 8}px`);
-  const layout = new ResizeObserver(measure);
+  const layout = new ResizeObserver(() => { measure(); viewer.resize(); });
+  layout.observe(stage);
   layout.observe(toolbar);
   layout.observe(shell);
 
