@@ -1,6 +1,6 @@
 # Flying by the visor
 
-**Integrated follow-up.** The [Starship flight station](2026-12-28-starship-course.md) includes the Pilot view, collision forecast and 3D Orbit map. The screenshots and workspace rehearsal below document the earlier design.
+See the [current Mars approach guide](2026-12-28-pilot-approach.md) for the new controls and practice flight. The [Starship flight station](2026-12-28-starship-course.md) includes the Pilot view, collision forecast and 3D Orbit map. The screenshots and workspace rehearsal below document the earlier design.
 
 **Decision, 28 December 2026.** Add **Pilot view** beside Follow ship for Hyperion, Pavonis, Acheron, Scirocco and independently launched Kite. Give the pilot a clear forward view, a fixed sight, and enough information to fly a turn by eye. The existing camera stays the default. A virtual sensor at the bow feeds the helmet. It works through armored hulls without assuming a cockpit location or simulating a new interior.
 
@@ -8,7 +8,7 @@
 
 Open [Hyperion in Pilot view](http://127.0.0.1:5173/?flight=arsia&view=pilot) and coast. A hollow velocity ring sits between the bow marks. Speed reads about 3.124 km/s relative to Mars at an altitude of 1,000 km. The reference marker points to Mars, which may be just outside the field of view. Choosing Earth in the destination menu only previews a trip.
 
-1. With the clock paused and the canvas focused, press **D**. The requested direction moves five degrees right. The stars, bow and velocity stay still. Resume and watch the nose catch the command while the velocity ring slips left.
+1. With the clock paused and the canvas focused, press **D**. The requested direction moves one degree right. Hold Shift for five degrees. The stars, bow and velocity stay still. Resume and watch the nose catch the command while the velocity ring slips left.
 2. Choose **Toward Mars** while coasting. Watch the limb sweep across the visor. The drives are still off. Return to **Prograde** to line up again.
 3. Press **E** for a right roll. The scene banks under the fixed sight. **Follow ship** reveals the hull in the same orbit. No camera choice should start or interrupt a maneuver.
 

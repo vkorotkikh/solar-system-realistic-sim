@@ -581,26 +581,34 @@ zero speed if left on. Autopilot uses a flip and the main drives for planned sto
 
 **Pilot view and collision avoidance**
 
-[Fly Hyperion in Pilot view](http://127.0.0.1:5173/?flight=arsia&view=pilot)
-or choose **Starship → Fly → Pilot view**. The camera follows the actual bow,
-including roll and braking flips. White wings mark the bow, a cyan ring marks
-your motion and the green diamond shows a commanded turn. Watch the course
-display for **AFT** and **CLOSING** together when the planet goes behind you.
+[Try the paused Mars approach](http://127.0.0.1:5173/?flight=arsia&view=pilot&approach=mars)
+or choose **Starship → Fly → Pilot view**. The camera follows the bow through a
+braking flip. White wings mark the bow. The green diamond shows the direction
+you've asked it to face. The cyan **VEL** ring shows your actual direction of
+travel relative to the named body. You can still be closing on Mars with the
+planet behind you.
 
-Select the **3D** display to rotate the projected paths on **Orbit map**.
-**Back to pilot** restores the visor. Red warns of a conflict. Dashed green
-shows a suggested alternative. Only you can select steering or thrust.
-The estimate covers up to ten simulated minutes of coasting or holding the
-current thrust vector. Later steering and autopilot decisions can change it.
-See [braking and course guidance](docs/plans/2026-12-28-starship-course.md)
-for worked examples, coverage and limitations.
+Blue predicts where you'll go under the current controls. Red warns of a
+conflict. Dashed green marks a possible escape when the search finds one.
+Look for the split on the upper-left chart or select **3D** to rotate the
+paths in **Orbit map**. The two paths overlap until the maneuver changes
+your velocity.
+
+- **Fly route** accepts a suggested turn and timed burn. If the suggestion says **Cut thrust · coast**, press **X** instead.
+- **Level off · Mars** aims for a circular orbit around Mars, even when the transfer menu previews Earth.
+- **Match course** turns and burns to change your direction of travel to the diamond. Leave **Match speed** blank to keep your current speed or enter a target in km/s. Check your path before engaging.
+
+**X** cuts thrust and cancels guidance. The ten-minute forecast changes with
+steering and thrust. A separate warning checks for later impact on coast.
+See the [Mars approach guide](docs/plans/2026-12-28-pilot-approach.md) for
+screenshots, controls and forecast limits.
 
 **Manual flight**
 
 1. Keep **Prograde** selected and choose **0.38 g**. Watch speed, altitude and CO₂ flow.
 2. Choose [**Orbit map**](http://127.0.0.1:5173/?flight=hyperion&view=map) to see the orange track relative to Mars. The cyan arrow shows the direction of travel. **Follow ship** returns to the hull.
 3. Select **Coast**, choose **Retrograde** and wait for **Turn remaining** to reach zero before burning to slow down. Thrust follows the bow even during a turn.
-4. For manual aim, focus the 3D scene and use **WASD** for pitch and yaw and **Q/E** for roll in 5° steps. **X** cuts thrust. The panel has the same controls for touch.
+4. Focus the 3D scene. Tap **W/S** to pitch or **A/D** to turn by 1°. Hold **Shift** for 5° steps. **Q/E** roll by 5°. Touch steering uses the fine steps for pitch and yaw. **X** cuts thrust.
 5. Open **Orbit & solar motion** for escape speed, coast periapsis, and both heliocentric speeds. **Engineering telemetry** shows the requested force, sustained acceleration limit, mass, power and cooling.
 
 Watch **Closing** (negative range rate) and **Receding** (positive) when
