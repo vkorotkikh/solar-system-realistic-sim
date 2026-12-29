@@ -155,9 +155,12 @@ export function createPilotHud(
     show(part('pilot-gaze'), looking);
     const lookLabel = part('pilot-look-label');
     if (looking) {
-      const degrees = (r: number) => Math.round(Math.abs(r * 180 / Math.PI)) + '°';
-      write(lookLabel, 'LOOK  ' + (look.yaw < 0 ? 'L ' : 'R ') + degrees(look.yaw)
-        + '  ·  ' + (look.pitch < 0 ? 'DN ' : 'UP ') + degrees(look.pitch) + (w >= 510 ? '  /  F CENTER' : ''));
+      const degrees = (r: number) => Math.round(Math.abs(r * 180 / Math.PI));
+      const yaw = degrees(look.yaw), pitch = degrees(look.pitch);
+      const horizontal = yaw === 180 ? 'AFT 180°' : yaw ? (look.yaw < 0 ? 'L ' : 'R ') + yaw + '°' : '';
+      const vertical = pitch ? (look.pitch < 0 ? 'DN ' : 'UP ') + pitch + '°' : '';
+      const direction = [horizontal, vertical].filter(Boolean).join('  ·  ') || 'FWD';
+      write(lookLabel, 'LOOK  ' + direction + (w >= 510 ? '  /  F CENTER' : ''));
       place(lookLabel, cx, cy + (cramped ? 26 : 44), small ? .86 : 1);
     }
     show(lookLabel, looking);
@@ -282,11 +285,16 @@ export function createPilotHud(
       // Reserve the gaze and flight sight while arranging nearby labels.
       const nearBow = Math.abs(point.x - cx) < 54 * scale + title.length * 9 + 28
         && Math.abs(point.y - cy) < 29 * scale + 10;
-      if (nearBow) {
+      // On phones keep stacked edge captions in their own rows. A long name
+      // otherwise jumps to the center row and masks its neighboring cue.
+      if (nearBow && !(small && edge)) {
         attr(caption, 'text-anchor', 'middle');
-        const margin = title.length * 4.8;
+        // Keep long off-axis labels clear of both the telemetry and the look angle.
+        const margin = title.length * 4.8 + (full ? pad - 14 : 0);
         const labelX = Math.max(margin, Math.min(w - margin, point.x));
-        place(caption, labelX - point.x, cy - point.y + (crowded || cramped ? 1 : -1) * (33 * scale + 9));
+        const below = crowded || cramped;
+        const offset = (33 * scale + 9) * (below ? 1 : -1) + (below && looking && !cramped ? 20 : 0);
+        place(caption, labelX - point.x, cy - point.y + offset);
       } else {
         attr(caption, 'text-anchor', side < 0 ? 'end' : 'start');
         // In a braking turn the future track can cross the velocity

@@ -91,7 +91,14 @@ export function createFlightController(options: Options) {
   const pilotExit = element('flight-pilot-exit');
   const mapPilot = element('flight-map-pilot');
   const scope = element('pilot-scope');
-  const look = createPilotLook(canvas, signal);
+  const lookControl = element('pilot-look-control');
+  const freeLook = element<HTMLButtonElement>('pilot-free-look');
+  const look = createPilotLook(canvas, signal, mode => {
+    freeLook.setAttribute('aria-pressed', String(mode === 'locked'));
+    freeLook.querySelector('kbd')!.textContent = mode === 'locked' ? 'Esc' : 'L';
+    text('pilot-look-hint', mode === 'unavailable' ? 'Mouse capture unavailable. Drag to look.'
+      : mode === 'pending' ? 'Starting…' : mode === 'locked' ? 'Esc releases · F centers' : '');
+  });
   const visor = createPilotHud(canvas, camera, look);
   const layout = createPilotLayout(canvas, signal, options.setMobilePanel);
   const dock = element<HTMLDetailsElement>('pilot-dock');
@@ -560,13 +567,16 @@ export function createFlightController(options: Options) {
     dock.hidden = !active;
     if (active && strip.parentElement !== dock) {
       dock.querySelector('summary')!.after(strip);
-      element('pilot-tools').before(arrival);
+      element('pilot-views').before(arrival);
       dock.open = true;
     } else if (!active && strip.parentElement === dock) {
       element('flight-match-field').before(arrival);
       element('pilot-instruments').after(strip);
     }
-    look.setActive(active);
+    // Temporary camera handoffs preserve the seated view, never mouse capture.
+    const keepView = !!flight && (!shown || !!aboard || (map && fromPilot));
+    look.setActive(active, keepView);
+    lookControl.hidden = !active;
     layout.setActive(active);
     assist.show(active);
     visor.setActive(active);
@@ -736,7 +746,12 @@ export function createFlightController(options: Options) {
       const cameraMode = query?.get('view');
       if (!board.hidden && query?.has('aboard')) void enter(query.get('aboard')!, Number(query.get('deck')), query.get('station') ?? undefined);
       else if (vehicle.id === 'scirocco' && (cameraMode === 'dropships' || cameraMode === 'bay')) select('dropships');
-      else if (cameraMode === 'pilot' || cameraMode === 'bay' || cameraMode === 'aft' || cameraMode === 'map') select(cameraMode);
+      else if (cameraMode === 'pilot' || cameraMode === 'bay' || cameraMode === 'aft' || cameraMode === 'map') {
+        select(cameraMode);
+        if (cameraMode === 'pilot' && (document.activeElement === document.body || document.activeElement === element('panel-toggle'))) {
+          canvas.focus({ preventScroll: true });
+        }
+      }
     } catch (e) {
       end();
       message.textContent = 'Unable to start flight. ' + (e instanceof Error ? e.message : 'Try again.');
@@ -886,12 +901,22 @@ export function createFlightController(options: Options) {
     options.setMobilePanel(false);
     canvas.focus({ preventScroll: true });
   }
-  click(element('pilot-center'), () => {
-    if (!piloting()) return;
-    look.center();
-    options.setMobilePanel(false);
-    canvas.focus({ preventScroll: true });
+  click(freeLook, () => {
+    if (piloting() && !canvas.closest('[data-move-hud]')) look.toggleLock();
   });
+  const quarter = Math.PI / 2;
+  const seatViews = [
+    ['center', 0, 0], ['look-port', -quarter, 0], ['look-starboard', quarter, 0],
+    ['look-aft', Math.PI, 0], ['look-up', 0, quarter], ['look-down', 0, -quarter],
+  ] as const;
+  for (const [id, yaw, pitch] of seatViews) {
+    click(element('pilot-' + id), () => {
+      if (!piloting()) return;
+      options.setMobilePanel(false);
+      look.setView(yaw, pitch);
+      canvas.focus({ preventScroll: true });
+    });
+  }
   click(element('pilot-cancel'), () => {
     if (piloting() && flight?.route) { burn(0); afterAssist(); }
   });

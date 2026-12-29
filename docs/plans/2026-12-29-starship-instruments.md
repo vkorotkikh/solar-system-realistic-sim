@@ -8,7 +8,7 @@ Open the [paused Mars approach](http://127.0.0.1:5173/?flight=hyperion&view=pilo
 
 | Cue | What it measures |
 | --- | --- |
-| Center dot when looking around | Your line of sight. Drag the scene to look around. Press **F** to recenter. |
+| Center dot when looking around | Your line of sight. Drag the scene or press **L** for mouse look. **Esc** holds the angle and **F** faces forward. |
 | White cross or **BOW** | The actual nose of the ship. During a braking flip the view rotates with the hull. |
 | Green diamond or **AIM** | The requested heading. The hull turns toward it over time. |
 | Cyan **VEL** ring or edge pointer | Your velocity relative to the named reference. The short dotted line connects the bow to the travel direction when both are ahead. |
@@ -20,6 +20,14 @@ Open the [paused Mars approach](http://127.0.0.1:5173/?flight=hyperion&view=pilo
 **Drift** measures the angle between bow and relative velocity. **Lateral** is speed perpendicular to the bow. **Across** is speed perpendicular to the line from the reference body. During a straight braking flip drift can reach 180° while lateral speed stays near zero. Turning alone leaves your momentum intact.
 
 Open **Flight → Motion vector** to read forward, starboard and upward speeds in the hull axes. Negative values mean aft, port and down. Momentum magnitude is current ship mass times relative speed. The arrow shows direction, with its length adjusted to fit the hologram. Free look changes neither the components nor the mass.
+
+## Look around from the pilot seat
+
+Select **Free look** or press **L**, then move the mouse. Press **Esc** to keep your angle relative to the ship. You can also drag with a mouse or one finger. Choose a direction in **Flight** for an instant side, aft, overhead or downward view. **F** returns you to the bow.
+
+![Free look on the Mars approach. The center dot points 48° left and 53° down. Mars has moved to the right, and the hologram shows the ship’s bow above and to the right of the line of sight.](starship-free-look.png)
+
+Here the ship is still pointed at Mars. Its bow is 66° away from your gaze. The cyan **VEL BEHIND 97°** marker means your direction of travel is just behind your right shoulder. Checking the orbit map and returning to Pilot view preserves this angle.
 
 ## Choose a maneuver
 

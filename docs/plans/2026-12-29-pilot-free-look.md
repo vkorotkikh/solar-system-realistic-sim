@@ -8,7 +8,11 @@ Open [Hyperion over Mars](http://127.0.0.1:5173/?flight=arsia&view=pilot) with t
 
 ## Look around
 
-Drag right on the scene to look right. Drag again to continue around to the stern. On a touchscreen use one finger. Arrow keys turn the view in 5° increments. Release to keep looking in that direction as the ship moves. Press **F**, double-click, or select **Center view** to face forward. The camera stays attached to the rotating hull during a flip. It never reverses automatically to follow the direction of travel.
+Start in **Pilot view**. Select **Free look** in the toolbar or press **L** with the scene focused. Move the mouse without holding a button to look left, right, up, down or all the way behind you. **Esc** or **L** releases the pointer and holds your view. **F**, a double-click on the scene or **Center view** faces forward again.
+
+If the browser blocks mouse capture, drag across the scene instead. Drag right to look right, release and drag again to keep turning. On a touchscreen use one finger. Arrow keys turn your head in 5° increments. Open **Flight** to jump straight to **Port**, **Starboard**, **Look aft**, **Up** or **Down**.
+
+The camera stays in the same seat. Look to starboard and the view stays 90° to the right as the ship turns. During a braking flip the view rotates with the hull. To keep looking along the flight path after a full reversal, look aft and check the cyan **VEL** ring. Returning from the orbit map restores your viewing angle with the mouse free. Looking around leaves the helm and autopilot unchanged.
 
 The small center dot marks your gaze when looking away. The white cross or **BOW** pointer show where the nose points. The cyan **VEL** ring marks your movement relative to the body shown. **AIM** is a steering command. These can all differ, especially during a braking flip. In the miniature, the eye indicates your sight line, the ring indicates travel and the lit jets follow delivered thrust. The circular base is a projection aid. The ship uses simplified geometry for each of the five flyable hulls.
 

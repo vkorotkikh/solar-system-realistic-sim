@@ -588,8 +588,14 @@ zero speed if left on. Autopilot uses a flip and the main drives for planned sto
 **Pilot view and collision avoidance**
 
 [Try the paused Mars approach](http://127.0.0.1:5173/?flight=arsia&view=pilot&approach=mars)
-or choose **Starship → Fly → Pilot view**. Drag to look around while flying.
-Double-click or press **F** to look forward. The translucent miniature shows
+or choose **Starship → Fly → Pilot view**. Select **Free look** or press **L**
+and move the mouse to look all the way around from the pilot seat. Press
+**Esc** or **L** to release the mouse and hold that angle relative to the ship.
+You can also drag the scene, swipe with one finger or use the arrow keys.
+Double-click or press **F** to look forward. Looking around leaves steering
+and autopilot alone.
+
+The translucent miniature shows
 the hull relative to your view and the direction of travel. **Shift-drag** a
 readout to reposition it. **Flight → Reset HUD** restores the original layout.
 The left panel starts closed. Choose **Flight → Motion vector** for signed
