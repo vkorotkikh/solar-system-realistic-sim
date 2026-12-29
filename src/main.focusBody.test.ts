@@ -18,7 +18,7 @@ type FocusRuntime = {
 const MAIN_BINDINGS = [
   'bodyById', 'bodyNodes', 'model', 'tempVec', 'camera', 'controls',
   'simState', 'planetViewDistances', 'outerViewDirection', 'moonRadiusAu', 'prepareMoon', 'flight', 'Vector3',
-  'earthApproach', 'earthNavigation', 'asteroidDensityBand', 'kuiperDensityBand',
+  'earthApproach', 'earthNavigation', 'asteroidDensityBand', 'kuiperDensityBand', 'satelliteView',
 ] as const;
 
 function productionFocusRuntime(bindings: Record<string, unknown>): FocusRuntime {
@@ -76,7 +76,7 @@ function orbitControlsElement(): HTMLElement {
   } as unknown as HTMLElement;
 }
 
-function makeHarness(earthApproach?: { apply(): void }) {
+function makeHarness(earthApproach?: { apply(): void }, satelliteView?: { following: boolean; nearestForegroundAu: number }) {
   const catalog = createSolarSystemCatalog();
   const bodyById = new Map(catalog.bodies.map(body => [body.id, body]));
   const sceneRoot = new Group();
@@ -138,6 +138,7 @@ function makeHarness(earthApproach?: { apply(): void }) {
     earthApproach,
     asteroidDensityBand: { updateView: () => {} },
     kuiperDensityBand: { updateView: () => {} },
+    satelliteView,
     Vector3,
   });
 
@@ -245,6 +246,28 @@ describe('production body focus distance contract (B021)', () => {
       expect(camera.near).toBeLessThan(controls.minDistance - radius);
       expect(camera.far).toBeGreaterThan(controls.minDistance + radius);
     }
+  });
+
+  it('brings the near plane in front of a followed satellite and keeps the far plane out at the stars', () => {
+    // A spacecraft 30 m from the camera, in astronomical units.
+    const satelliteView = { following: true, nearestForegroundAu: 2e-10 };
+    const harness = makeHarness(undefined, satelliteView);
+    harnesses.push(harness);
+    const { controls, camera } = harness;
+    for (const realistic of [false, true]) {
+      harness.simState.useRealisticScale = realistic;
+      camera.position.copy(controls.target);
+      camera.position.z += 4e-10;
+      harness.runtime.updateCameraClipPlanes();
+      expect(camera.near).toBeGreaterThan(0);
+      expect(camera.near).toBeLessThanOrEqual(satelliteView.nearestForegroundAu / 2);
+      expect(camera.far).toBe(20_000);
+    }
+    // Let go of the satellite and the same close view takes the ordinary planes again.
+    satelliteView.following = false;
+    harness.simState.useRealisticScale = true;
+    harness.runtime.updateCameraClipPlanes();
+    expect(camera.far).toBeLessThan(20_000);
   });
 
   it('retains the new moon centre when leaving Earth terrain restores its enlarged orbit', () => {
