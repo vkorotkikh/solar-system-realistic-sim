@@ -27,6 +27,8 @@ export interface TimeController {
   jumpToNow: () => void;
   /** Seek for a physics replay without changing the mission planner dates. */
   replayPulse: (jdTdb: number) => void;
+  /** Set a preset and return a restore callback. Manual changes take precedence. */
+  useTemporaryRate: (rate: number, unit: TimeScaleUnit) => () => void;
   advanceLocalTime: (deltaSeconds: number) => void;
   updateHud: () => void;
 }
@@ -89,10 +91,17 @@ export function createTimeController({
 }: CreateTimeControllerArgs): TimeController {
   let unit: TimeScaleUnit = 'days';
   let stops = timeScaleStops(minTimeScale, maxTimeScale, unit);
+  let lastClockDate = simState.julianDate;
+  let remainderDays = 0;
+
+  function setClockDate(julianDate: number, remainder = 0) {
+    simState.julianDate = julianDate;
+    lastClockDate = julianDate;
+    remainderDays = remainder;
+  }
 
   /** Point the slider at the stop nearest the current speed and label its ends. */
-  function showStops(): number {
-    const current = simState.timeScaleDaysPerSec;
+  function showStops(current = simState.timeScaleDaysPerSec): number {
     const nearest = stops.reduce((best, rate, i) => Math.abs(rate - current) < Math.abs(stops[best] - current) ? i : best, 0);
     const slider = dom.timeScale;
     if (slider) {
@@ -109,7 +118,7 @@ export function createTimeController({
   }
 
   function jumpTo(julianDate: number) {
-    simState.julianDate = julianDate;
+    setClockDate(julianDate);
     if (dom.plannerDate) {
       dom.plannerDate.value = formatJulianAsDate(simState.julianDate);
     }
@@ -120,27 +129,44 @@ export function createTimeController({
   }
 
   function jumpToNow() {
-    simState.julianDate = currentJulianDate();
+    setClockDate(currentJulianDate());
     onTimeJump?.();
   }
 
   function replayPulse(jdTdb: number) {
     if (!Number.isFinite(jdTdb)) return;
-    simState.julianDate = jdTdb;
+    setClockDate(jdTdb);
     simState.timeScaleDaysPerSec = replayRate;
     simState.timeScaleDirty = true;
     showStops();
     onTimeJump?.();
   }
 
+  function setTimeScale(next: number) {
+    if (next === simState.timeScaleDaysPerSec) return;
+    simState.timeScaleDaysPerSec = next;
+    simState.timeScaleDirty = true;
+  }
+
+  function setRate(rate: number, newUnit: TimeScaleUnit) {
+    unit = newUnit;
+    if (dom.timeScaleUnit) dom.timeScaleUnit.checked = unit === 'hours';
+    stops = timeScaleStops(minTimeScale, maxTimeScale, unit);
+    setTimeScale(showStops(rate));
+  }
+
+  function useTemporaryRate(rate: number, newUnit: TimeScaleUnit) {
+    const original = simState.timeScaleDaysPerSec;
+    const oldUnit = unit;
+    setRate(rate, newUnit);
+    const applied = simState.timeScaleDaysPerSec;
+    return () => {
+      if (unit === newUnit && simState.timeScaleDaysPerSec === applied) setRate(original, oldUnit);
+    };
+  }
+
   function bindUi() {
     dom.nowTime?.addEventListener('click', () => jumpTo(currentJulianDate()), { signal });
-
-    const setTimeScale = (next: number) => {
-      if (next === simState.timeScaleDaysPerSec) return;
-      simState.timeScaleDaysPerSec = next;
-      simState.timeScaleDirty = true;
-    };
     showStops();
     const slider = dom.timeScale;
     slider?.addEventListener('input', () => {
@@ -152,17 +178,20 @@ export function createTimeController({
 
     const unitSwitch = dom.timeScaleUnit;
     unitSwitch?.addEventListener('change', () => {
-      unit = unitSwitch.checked ? 'hours' : 'days';
-      stops = timeScaleStops(minTimeScale, maxTimeScale, unit);
       // The slider can only sit on a stop, so the speed moves to the nearest one the new unit has.
-      setTimeScale(showStops());
+      setRate(simState.timeScaleDaysPerSec, unitSwitch.checked ? 'hours' : 'days');
     }, { signal });
   }
 
   function advanceLocalTime(deltaSeconds: number) {
-    if (!simState.paused) {
-      simState.julianDate += deltaSeconds * simState.timeScaleDaysPerSec;
-    }
+    const start = simState.julianDate;
+    if (start !== lastClockDate) remainderDays = 0; // External epoch change.
+    if (simState.paused || deltaSeconds === 0 || simState.timeScaleDaysPerSec === 0) return;
+    // Near the present, adjacent Julian dates are about 40 µs apart. Carry
+    // the rounding error forward so frame rate cannot bias the clock.
+    const step = deltaSeconds * simState.timeScaleDaysPerSec + remainderDays;
+    const next = start + step;
+    setClockDate(next, step - (next - start));
   }
 
   function updateHud() {
@@ -185,6 +214,7 @@ export function createTimeController({
     jumpTo,
     jumpToNow,
     replayPulse,
+    useTemporaryRate,
     advanceLocalTime,
     updateHud
   };

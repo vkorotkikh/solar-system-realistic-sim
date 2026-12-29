@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How fast is the solar wind? · Sun Model Lab</title>
+<style>
+:root { color-scheme: dark; --ink:#edece4; --dim:#bacad0; --aqua:#87e4dc; --sand:#ffbe7c; --rule:#284049 }
+* { box-sizing:border-box }
+body { margin:0; font:17px/1.6 system-ui,sans-serif; color:var(--dim); background:#090f14 }
+main,nav { max-width:930px; margin:auto; padding:0 clamp(16px,4vw,44px) }
+nav { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; padding-block:22px; border-bottom:1px solid var(--rule) }
+a { color:var(--aqua); text-underline-offset:4px }
+nav a { font-size:.9rem }
+small,dt { color:var(--sand); font:600 .8rem/1.6 ui-monospace,monospace; text-transform:uppercase; letter-spacing:.1em }
+h1,h2 { color:var(--ink); font-family:Georgia,serif; font-weight:400; letter-spacing:-.035em; line-height:1.08; margin:.25em 0 }
+h1 { font-size:clamp(2.5rem,6.8vw,4.75rem) }
+h2 { font-size:clamp(1.85rem,4.4vw,2.9rem) }
+section { margin:52px 0 }
+p { max-width:74ch }
+strong { color:var(--ink) }
+figure { margin:24px 0; padding:clamp(12px,2.7vw,24px); background:#0d1b22; border:1px solid var(--rule); border-radius:15px }
+fieldset { display:flex; flex-wrap:wrap; gap:6px; border:0; padding:0; margin:0; min-width:0 }
+legend { padding:0 0 8px; font-size:.9rem }
+label { display:grid; place-items:center; position:relative; flex:1; min-height:44px; padding:6px; border-radius:8px; background:#172b35; font-size:clamp(.77rem,2.7vw,.94rem); text-align:center }
+label:has(:checked) { color:#08191c; background:var(--aqua); font-weight:650 }
+label:has(:focus-visible) { outline:2px solid var(--sand); outline-offset:2px }
+input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer }
+dl { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:22px 0 8px }
+dt { font-size:.72rem; letter-spacing:.04em }
+dd { color:var(--ink); font-size:clamp(1.1rem,3.4vw,1.9rem); font-variant-numeric:tabular-nums; margin:0 }
+figcaption,details { font-size:.9rem }
+svg { width:100%; display:block; margin:14px 0; font:16px system-ui; fill:var(--dim) }
+summary { cursor:pointer; padding:10px 0; color:var(--aqua) }
+table { width:100%; font-variant-numeric:tabular-nums; font-size:clamp(.8rem,2.8vw,1rem); border-collapse:collapse }
+th,td { padding:10px 4px; border-bottom:1px solid var(--rule); text-align:right }
+th:first-child, td:first-child { text-align:left }
+th { color:var(--ink) }
+@media(max-width:550px) { svg { font-size:23px } dt { min-height:3.2em } }
+</style>
+</head>
+<body>
+<nav><small>Sun Model Lab / Measurements</small><a href="/?view=magnetosphere">Open Earth’s field ↗</a></nav>
+<main>
+<section>
+<h1>How fast is the solar wind?</h1>
+<p>A wind parcel moving at 400 km/s covers more than Earth’s diameter in 32 seconds. At the enlarged Sun focus, you can watch it for minutes without seeing it move a single pixel.</p>
+<figure>
+<fieldset><legend>Simulated time per second of playback</legend>
+<label><input type="radio" name="rate" value="1" checked>Real time</label>
+<label><input type="radio" name="rate" value="20">20 seconds</label>
+<label><input type="radio" name="rate" value="3600">1 hour</label>
+</fieldset>
+<dl aria-live="polite">
+<div><dt>Wind travel in 1 second</dt><dd id="travel"></dd></div>
+<div><dt>10 MeV proton travel</dt><dd id="flight"></dd></div>
+</dl>
+<table>
+<thead><tr><th>Sun focus</th><th>Camera distance</th><th>Wind pixels/s</th></tr></thead>
+<tbody><tr><td>Enlarged</td><td>2.6 AU</td><td id="wide"></td></tr>
+<tr><td>Realistic</td><td>0.14 AU</td><td id="near"></td></tr></tbody>
+</table>
+<figcaption><p>These examples use a 900-pixel-tall viewport and a 58° vertical field of view. Wind travels sideways at the Sun’s depth. The proton value gives distance along an uninterrupted path at constant energy, independent of the wind.</p></figcaption>
+</figure>
+<p>The amber and blue points near the Sun represent parcels of <strong>bulk solar wind</strong>. The pink paths near Earth represent much faster <strong>energetic protons</strong>. The table uses <strong>Realistic</strong> timing, where both follow the simulation clock. At high playback speeds a marker can cross the entire visible path between frames.</p>
+<p>Try <a href="/?view=magnetosphere&amp;timing=cinematic">Cinematic timing near Earth</a> to see the wind move three times faster. Pink protons and the amber belt move at half speed. The violet belt moves at quarter speed. New proton paths appear ten times as often. The Sun’s wind tracers always use simulation time.</p>
+<p>For slower motion at one simulated hour per second, select <strong>Illustrative</strong>. Wind streaks near Earth run 50 times slower than in Realistic and proton markers run 14,400 times slower.</p>
+<p>To watch the wind, focus on the Sun, enable <strong>Display → Solar wind tracers</strong> and try one hour per second. To follow a proton, open <a href="/?view=magnetosphere">Earth magnetosphere</a>, select <strong>10 MeV</strong> and use real time. Pause before changing the field to compare a single launch.</p>
+</section>
+<section>
+<small>Ulysses / Three polar scans</small>
+<h2 id="wind">Does the wind stay near the planets?</h2>
+<p>Ulysses flew above both solar poles. Its instruments measured fast outward wind at high latitudes. Compare the polar and equatorial speeds near the quiet part of the solar cycle with the more irregular pattern around solar maximum in 2000–01.</p>
+<figure>
+<fieldset><legend>Choose a Ulysses scan</legend>
+<label><input type="radio" name="scan" value="0" checked>1994–95</label>
+<label><input type="radio" name="scan" value="1">2000–01</label>
+<label><input type="radio" name="scan" value="2">2007–08</label>
+</fieldset>
+<dl aria-live="polite">
+<div><dt>Equatorial median</dt><dd id="low"></dd></div>
+<div><dt>High-latitude median</dt><dd id="high"></dd></div>
+</dl>
+<svg viewBox="0 0 740 355" role="img" aria-labelledby="chartTitle">
+<title id="chartTitle">Median hourly wind speed by solar latitude</title>
+<g id="chart"></g>
+</svg>
+<figcaption><strong id="sample"></strong> Each point is the median in one 10° latitude band. The dashed line marks the upper limit of the simulator’s primary wind grid. Speeds above it expose a limitation in that model.</figcaption>
+<details><summary>See the data and method</summary>
+<table><thead><tr><th>Solar latitude</th><th>Median wind speed</th></tr></thead><tbody id="bands"></tbody></table>
+<p>Source data come from the <a href="https://spdf.gsfc.nasa.gov/pub/data/ulysses/merged/">NASA SPDF Ulysses hourly archive</a>. The scans run from day 256 of 1994 through day 213 of 1995, day 329 of 2000 through day 285 of 2001, and day 38 of 2007 through day 13 of 2008. Records with missing speed, direction, density or position are excluded. The outer bins include the turnarounds near 80°.</p>
+<p>Summary medians use absolute solar latitude below 19.47° and at least 56.44°, matching the equatorial and polar cells of the simulation grid. The spacecraft sampled different latitudes on different dates. These measurements describe its path through the wind. The angle compares the flow with a straight line outward from the Sun at each position.</p>
+</details>
+</figure>
+<p>Solar gravity acts toward the Sun from every direction. The planets orbit in nearly the same plane because they formed in a disk. The wind escapes from the corona, and its distribution changes as the Sun’s magnetic structure evolves. In the first scan the median wind direction was only 1.9° from the local outward direction. Over a pole that points well away from the planets’ plane. <a href="https://www.esa.int/ESA_Multimedia/Images/2008/06/Solar_wind_speeds_measured_by_Ulysses">ESA’s Ulysses maps</a> show how the wind changes with latitude and the solar cycle.</p>
+<p>We measured 14,337 wind tracers across five simulated dates. Of these, <strong>20.7% lay within 10° of Earth’s orbital plane</strong>, compared with 17.4% for points spread evenly over a sphere. Denser wind gets more dots. These counts describe what the simulator draws. They cannot measure the fraction of solar particles that reach a planet.</p>
+<h2 id="events">Energetic protons follow a different pattern</h2>
+<p>Ulysses also detected solar energetic particle events at 79.3° south and 78.2° north. Those are spacecraft latitudes at detection. <a href="https://angeo.copernicus.org/articles/21/1367/2003/angeo-21-1367-2003.pdf#page=2">Dalla and colleagues, Table 1</a>.</p>
+<p>Magnetic connections, shocks and scattering affect who sees each event. <a href="https://ntrs.nasa.gov/citations/20240008188">Measurements from April 2021</a> show how the arrival direction and timing varied across spacecraft. Our 11 Earth-directed paths test local deflection. They cannot tell you the distribution of a solar eruption throughout the heliosphere.</p>
+<p><a href="/?view=magnetosphere&amp;camera=belts">Explore the belts ↗</a></p>
+</section>
+</main>
+<script>
+const scans = [{"year": "1994–1995", "count": 7711, "low": 421.6, "high": 771.1, "offset": 1.9, "speeds": [768.4, 748.1, 749.0, 748.3, 703.6, 731.5, 455.3, 433.4, 415.4, 415.0, 732.5, 743.4, 766.3, 767.2, 773.0, 785.6]}, {"year": "2000–2001", "count": 7733, "low": 414.3, "high": 472.85, "offset": 2.4, "speeds": [352.5, 427.9, 368.8, 435.1, 378.3, 476.7, 429.2, 413.5, 399.9, 440.9, 481.3, 362.0, 664.5, 379.4, 689.8, 734.9]}, {"year": "2007–2008", "count": 8148, "low": 410.45, "high": 754.3, "offset": 1.9, "speeds": [749.2, 754.2, 744.2, 715.6, 664.0, 447.2, 491.0, 387.9, 386.2, 367.0, 524.5, 651.0, 724.7, 737.5, 759.8, 762.5]}];
+const byId = id => document.getElementById(id);
+function updateRate() {
+  const rate = Number(document.querySelector('input[name=rate]:checked').value);
+  const mass = 938.27208943;
+  const protonSpeed = 299792.458 * Math.sqrt(10 * (10 + 2 * mass)) / (10 + mass);
+  const km = speed => Math.round(rate * speed).toLocaleString('en-US') + ' km';
+  byId('travel').textContent = km(400);
+  byId('flight').textContent = km(protonSpeed);
+  const drift = au => Number((400 * rate * 900 / (2 * au * 149597870.7 * Math.tan(29 * Math.PI / 180))).toPrecision(3));
+  byId('wide').textContent = drift(2.6);
+  byId('near').textContent = drift(0.14);
+}
+function updateScan() {
+  const scan = scans[Number(document.querySelector('input[name=scan]:checked').value)];
+  const speed = value => Math.round(value) + ' km/s';
+  byId('low').textContent = speed(scan.low);
+  byId('high').textContent = speed(scan.high);
+  byId('sample').textContent = scan.count.toLocaleString('en-US') + ' hourly samples. Median angle from radial flow ' + scan.offset.toFixed(1) + '°.';
+  byId('chartTitle').textContent = scan.year + ' median speeds by latitude. High-latitude median ' + speed(scan.high);
+  const y = v => 289 - (v - 300) * 0.47;
+  const x = i => 87 + i * 40;
+  let chart = '<text x="10" y="26">km/s</text>';
+  for (let v = 300; v <= 800; v += 100) {
+    chart += '<path stroke="#29404a" d="M67 ' + y(v) + 'h640"/><text x="55" text-anchor="end" y="' + (y(v)+6) + '">' + v + '</text>';
+  }
+  chart += '<path stroke="#ffbe7c" stroke-dasharray="5 6" d="M67 ' + y(677.5) + 'h640"/><text x="707" y="26" fill="#ffbe7c" text-anchor="end">Grid limit · 677.5 km/s</text>';
+  chart += '<text x="67" y="330">80° S</text><text x="387" text-anchor="middle" y="330">Equator</text><text x="707" text-anchor="end" y="330">80° N</text>';
+  chart += '<polyline fill="none" stroke="#87e4dc" stroke-width="3" points="' + scan.speeds.map((v,i)=>x(i)+','+y(v)).join(' ') + '"/>';
+  const rows = [];
+  const label = a => a < 0 ? -a + '° S' : a > 0 ? a + '° N' : '0°';
+  scan.speeds.forEach((v, i) => {
+    const band = label(10*i-80) + ' to ' + label(10*i-70);
+    chart += '<circle cx="' + x(i) + '" cy="' + y(v) + '" r="5" fill="#87e4dc"><title>' + band + ' · ' + v + ' km/s</title></circle>';
+    rows.push('<tr><td>' + band + '</td><td>' + v + ' km/s</td></tr>');
+  });
+  byId('chart').innerHTML = chart;
+  byId('bands').innerHTML = rows.join('');
+}
+document.querySelectorAll('input[name=rate]').forEach(el => el.addEventListener('change',updateRate));
+document.querySelectorAll('input[name=scan]').forEach(el => el.addEventListener('change',updateScan));
+updateRate();
+updateScan();
+</script>
+</body>
+</html>

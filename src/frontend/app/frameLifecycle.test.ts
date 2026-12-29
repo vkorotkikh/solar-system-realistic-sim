@@ -40,22 +40,35 @@ function clockStage() {
   });
   const deltas: number[] = [];
   const stage: FrameStage = {
-    name: 'time', run: ({ deltaSeconds }) => {
+    name: 'time', run: ({ deltaSeconds, elapsedSeconds }) => {
       deltas.push(deltaSeconds);
-      time.advanceLocalTime(deltaSeconds);
+      time.advanceLocalTime(elapsedSeconds);
     }
   };
   return { stage, simState, deltas };
 }
 
 describe('active frame lifecycle', () => {
-  it('bounds a 60-second foreground stall to 100 ms, without later catch-up', () => {
+  it('advances the clock for a full foreground stall while bounding visual steps to 100 ms', () => {
     const { stage, simState, deltas } = clockStage();
     const app = harness([stage]); app.loop.start();
     app.frame(1000); app.frame(61000); app.frame(61020);
     expect(deltas).toEqual([0, 0.1, 0.02]);
-    expect(simState.julianDate).toBeCloseTo(2451559.4, 8);
+    expect(simState.julianDate).toBeCloseTo(2451545 + 120 * 60.02, 8);
     expect(app.pending.size).toBe(1);
+    app.loop.dispose();
+  });
+
+  it.each([1, 20, -20])('keeps %i s/s through a mix of slow and fast frames', rate => {
+    const { stage, simState, deltas } = clockStage();
+    simState.timeScaleDaysPerSec = rate / 86_400;
+    const app = harness([stage]); app.loop.start();
+    app.frame(1000); app.frame(1250); app.frame(1280); app.frame(2000);
+    expect((simState.julianDate - 2451545) * 86_400).toBeCloseTo(rate, 3);
+    expect(deltas).toEqual([0, 0.1, 0.03, 0.1]);
+    simState.paused = true; app.frame(3000);
+    simState.paused = false; app.frame(3500);
+    expect((simState.julianDate - 2451545) * 86_400).toBeCloseTo(1.5 * rate, 3);
     app.loop.dispose();
   });
 
@@ -132,11 +145,13 @@ describe('active frame lifecycle', () => {
     expect(app.pending.size).toBe(0);
   });
 
-  it('resets on invalid timestamps and never integrates backward wall time', () => {
-    const { stage, deltas } = clockStage();
+  it('resets on invalid timestamps and never counts the same wall time twice', () => {
+    const { stage, deltas, simState } = clockStage();
     const app = harness([stage]); app.loop.start();
-    app.frame(1000); app.frame(900); app.frame(NaN); app.frame(61000); app.frame(61020);
-    expect(deltas).toEqual([0, 0, 0, 0.02]);
+    app.frame(1000); app.frame(900); app.frame(950); app.frame(1020); app.frame(1020);
+    app.frame(NaN); app.frame(61000); app.frame(61020);
+    expect(deltas).toEqual([0, 0, 0, 0.02, 0, 0, 0.02]);
+    expect(simState.julianDate).toBeCloseTo(2451545 + 120 * 0.04, 8);
     app.loop.dispose();
   });
 

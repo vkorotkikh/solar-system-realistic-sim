@@ -83,6 +83,8 @@ test('solar wind dots require opt-in at both scales with Parker lines present', 
   await page.locator('summary[aria-controls="display-controls"]').press('Enter');
   const wind = page.getByRole('checkbox', { name: /solar wind/i });
   const count = page.locator('#solar-wind-count');
+  const speed = page.locator('#solar-wind-motion');
+  await expect(speed).toBeEmpty();
   await expect(count).toBeEmpty();
   const scale = page.locator('#toggle-realistic-scale');
   await expect(scale).not.toBeChecked();
@@ -96,6 +98,8 @@ test('solar wind dots require opt-in at both scales with Parker lines present', 
   await expect(wind).toBeChecked();
   await expect.poll(layers).toEqual({ parker, wind: true });
   await expect(count).toHaveText(/^[\d,]+ active tracers across all directions$/);
+  await expect(speed).toContainText('km/s Parker mean');
+  await expect(speed).toContainText('Reduced motion');
   const beforeScaleChange = await count.textContent();
   await page.locator('label:has(#toggle-realistic-scale)').click();
   await expect(scale).not.toBeChecked();
@@ -103,6 +107,7 @@ test('solar wind dots require opt-in at both scales with Parker lines present', 
   await expect(count).toHaveText(beforeScaleChange!);
   await wind.press('Space');
   await expect(count).toBeEmpty();
+  await expect(speed).toBeEmpty();
   await expect(wind).not.toBeChecked();
   await expect.poll(layers).toEqual({ parker, wind: false });
   expect(errors).toEqual([]);

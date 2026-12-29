@@ -2,6 +2,7 @@ import {
   CanvasTexture, Group, Mesh, PerspectiveCamera, RepeatWrapping, Scene, SphereGeometry,
   SRGBColorSpace, WebGLRenderer
 } from 'three';
+import { SUN } from '../../../src/data/planets';
 import { generatePlanetTexture } from '../../../src/textures';
 import { SOLAR_RADIUS_AU } from '../../../src/frontend/features/solar/solarDisplayScale';
 import { SolarFlareManager } from '../../../src/frontend/features/solar/solarFlares';
@@ -57,9 +58,81 @@ export function measureSun() {
     return sum / (128 * 128);
   }
 
+  // Isolate convection from the sweep of the photosphere underneath the camera.
+  // The nominal 1,000 km spacing covers ~27 pixels at 1.025 solar radii.
+  function granuleEvolution() {
+    const rotation = material.uniforms.rotationCoefficientsDegDay.value;
+    const saved = rotation.clone();
+    rotation.set(0, 0, 0);
+    try {
+      const sample = (seconds: number) => {
+        const pixels = render(1.025, seconds);
+        const green = new Float64Array(256 * 256);
+        let sum = 0;
+        for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
+          const g = pixels[4 * ((128 + y) * size + x + 128) + 1] / 255;
+          const linear = ((g + 0.055) / 1.055) ** 2.4;
+          green[y * 256 + x] = linear;
+          sum += linear;
+        }
+        const mean = sum / green.length;
+        let variance = 0;
+        for (let i = 0; i < green.length; i++) {
+          green[i] -= mean;
+          variance += green[i] ** 2;
+        }
+        return { green, mean, rms: Math.sqrt(variance / green.length) };
+      };
+      const start = sample(0);
+      function correlation(other: typeof start) {
+        let product = 0;
+        for (let i = 0; i < start.green.length; i++) product += start.green[i] * other.green[i];
+        return product / (start.green.length * start.rms * other.rms);
+      }
+      const step = sample(0.1);
+      const late = sample(300);
+      return {
+        contrast: start.rms / start.mean, lateContrast: late.rms / late.mean,
+        step: correlation(step), persistence: correlation(late), brightness: late.mean / start.mean,
+        unresolved: detail(render(2.5), render(2.5, 300))
+      };
+    } finally {
+      rotation.copy(saved);
+    }
+  }
+
+  // A 3D cell grid on a sphere can print visible rings of constant z.
+  // Fold four complete layers onto one cell. Coherent rings survive
+  // averaging over azimuth, unlike individual bright granules.
+  function ringContrast(distance: number) {
+    const pixels = render(distance);
+    const sum = new Float64Array(12), count = new Uint32Array(12);
+    let total = 0, squared = 0, n = 0;
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const r2 = ((x + 0.5 - size / 2) ** 2 + (y + 0.5 - size / 2) ** 2) / (focal * focal);
+      // Front intersection of the perspective ray with the unit Sun.
+      const z = (distance * r2 + Math.sqrt(1 - (distance ** 2 - 1) * r2)) / (1 + r2);
+      const depth = (1 - z) * SUN.radiusKm / 1000;
+      if (depth >= 4) continue;
+      const bin = Math.floor((depth % 1) * count.length);
+      const brightness = pixels[4 * (y * size + x) + 1];
+      sum[bin] += brightness;
+      count[bin]++;
+      total += brightness;
+      squared += brightness * brightness;
+      n++;
+    }
+    const mean = total / n;
+    const variance = squared / n - mean * mean;
+    const folded = sum.reduce((acc, value, i) => acc + (value / count[i] - mean) ** 2, 0);
+    return Math.sqrt(folded / count.length / variance);
+  }
+
   try {
     const distance = 2.5;
     const disc = render(distance);
+    const rings = ringContrast(1.2);
+    const granules = granuleEvolution();
     const near = render(1.1);
     const next = render(1.1, 1 / 60);
     const evolved = render(1.1, 10);
@@ -193,7 +266,7 @@ export function measureSun() {
     const faculae = brightened(tilted, render(tiltedDistance), 4).total;
     material.uniforms.sunspotSeeds.value[0].w = 0;
     return {
-      ratio, spotDepth, faculae, mirrorRatio: diagonal / opposite,
+      ratio, rings, granules, spotDepth, faculae, mirrorRatio: diagonal / opposite,
       near: detail(near), full: detail(disc), drift: detail(near, next),
       evolution: detail(near, evolved), scaleError: detail(near, enlarged),
       seamJump, seamDetail: detail(seam), poleDetail: detail(pole), right, left,

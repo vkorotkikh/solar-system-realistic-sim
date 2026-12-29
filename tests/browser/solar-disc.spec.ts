@@ -19,6 +19,19 @@ test('solar contrast survives zoom and four flares stay localized', async ({ pag
   expect.soft(result.faculae).toBeGreaterThan(10);
   expect.soft(result.mirrorRatio).toBeGreaterThan(0.7);
   expect.soft(result.mirrorRatio).toBeLessThan(1.4);
+  // The regular lattice scored 0.114. Leave room for GPU rounding and natural mottling.
+  expect.soft(result.rings).toBeLessThan(0.07);
+  // Large time steps should renew the cells without a fade or a change in exposure.
+  // The green channel is a broad display proxy for the ~19% quiet-Sun continuum contrast.
+  // Wedemeyer-Böhm & Rouppe van der Voort (2009), https://arxiv.org/abs/0905.0705
+  for (const contrast of [result.granules.contrast, result.granules.lateContrast]) {
+    expect.soft(contrast).toBeGreaterThan(0.15);
+    expect.soft(contrast).toBeLessThan(0.24);
+  }
+  expect.soft(result.granules.step).toBeGreaterThan(0.99);
+  expect.soft(Math.abs(result.granules.persistence)).toBeLessThan(0.4);
+  expect.soft(Math.abs(result.granules.brightness - 1)).toBeLessThan(0.05);
+  expect.soft(result.granules.unresolved).toBe(0);
   expect.soft(result.near).toBeGreaterThan(4);
   expect.soft(result.full).toBeGreaterThan(0.5);
   expect.soft(result.full).toBeLessThan(result.near * 0.6);
