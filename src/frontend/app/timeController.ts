@@ -25,6 +25,8 @@ export interface TimeController {
   jumpTo: (julianDate: number) => void;
   /** Set the clock to now and notify, as Now does, without rewriting the planner's dates. */
   jumpToNow: () => void;
+  /** Seek for a physics replay without changing the mission planner dates. */
+  replayPulse: (jdTdb: number) => void;
   advanceLocalTime: (deltaSeconds: number) => void;
   updateHud: () => void;
 }
@@ -44,17 +46,19 @@ interface CreateTimeControllerArgs {
 /** One simulated second per real second. */
 export const REAL_TIME_DAYS_PER_SEC = 1 / 86_400;
 
+export const PULSE_REPLAY_SECONDS_PER_SEC = 20;
+const replayRate = PULSE_REPLAY_SECONDS_PER_SEC / 86_400;
+
 export type TimeScaleUnit = 'days' | 'hours';
 
 /**
  * Speeds the slider offers, slowest first, in days per second. The slider's
  * value is an index into this list. In days: whole days per second, ±12 h/s
- * and real time. In hours: whole hours per second up to a day per second, and
- * real time. The real-time stop is the only one slow enough for solar physics
- * polls to share a 0.01-day epoch step (PR #32, docs/solar-render-delivery.md).
+ * and in hours: whole hours per second up to a day per second. Both units
+ * include real time and ±20 s/s for following short heat pulses in either direction.
  */
 export function timeScaleStops(min: number, max: number, unit: TimeScaleUnit = 'days'): number[] {
-  const stops = [REAL_TIME_DAYS_PER_SEC];
+  const stops = [-replayRate, REAL_TIME_DAYS_PER_SEC, replayRate];
   if (unit === 'hours') {
     for (let hours = -24; hours <= 24; hours++) stops.push(hours / 24);
   } else {
@@ -67,6 +71,7 @@ export function timeScaleStops(min: number, max: number, unit: TimeScaleUnit = '
 function rateLabel(rate: number, unit: TimeScaleUnit): string {
   if (rate === REAL_TIME_DAYS_PER_SEC) return 'Real time';
   const sign = rate > 0 ? '+' : '';
+  if (Math.abs(rate) === replayRate) return `${sign}${Math.sign(rate) * PULSE_REPLAY_SECONDS_PER_SEC} s/s`;
   if (unit === 'hours' || (rate !== 0 && Math.abs(rate) < 1)) return `${sign}${Number((rate * 24).toFixed(1))} h/s`;
   return `${sign}${rate.toFixed(1)} d/s`;
 }
@@ -116,6 +121,15 @@ export function createTimeController({
 
   function jumpToNow() {
     simState.julianDate = currentJulianDate();
+    onTimeJump?.();
+  }
+
+  function replayPulse(jdTdb: number) {
+    if (!Number.isFinite(jdTdb)) return;
+    simState.julianDate = jdTdb;
+    simState.timeScaleDaysPerSec = replayRate;
+    simState.timeScaleDirty = true;
+    showStops();
     onTimeJump?.();
   }
 
@@ -170,6 +184,7 @@ export function createTimeController({
     bindUi,
     jumpTo,
     jumpToNow,
+    replayPulse,
     advanceLocalTime,
     updateHud
   };

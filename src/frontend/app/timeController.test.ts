@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createTimeController, REAL_TIME_DAYS_PER_SEC, timeScaleStops } from './timeController';
+import { createTimeController, PULSE_REPLAY_SECONDS_PER_SEC, REAL_TIME_DAYS_PER_SEC, timeScaleStops } from './timeController';
+const replayRate = PULSE_REPLAY_SECONDS_PER_SEC / 86_400;
 function tracked() {
   let text = ''; let date = ''; const writes = { text: 0, date: 0 };
   return { writes, element: {
@@ -149,8 +150,21 @@ describe('speed slider stops', () => {
     const f = bound(4); const rates: number[] = [];
     for (let i = Number(f.input.min); i <= Number(f.input.max); i++) { f.moveTo(i); rates.push(f.state.timeScaleDaysPerSec); }
     const days = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, k) => from + k);
-    expect(rates).toEqual([...days(-120, -1), -0.5, 0, REAL_TIME_DAYS_PER_SEC, 0.5, ...days(1, 120)]);
+    expect(rates).toEqual([...days(-120, -1), -0.5, -replayRate, 0, REAL_TIME_DAYS_PER_SEC, replayRate, 0.5, ...days(1, 120)]);
     expect(REAL_TIME_DAYS_PER_SEC * 86_400).toBe(1);
+  });
+
+  it('replays a 200-second heat pulse in ten seconds and can retrace it', () => {
+    const f = bound(4);
+    f.time.replayPulse(2460584.884262587);
+    expect(f.input.value).toBe(stopIndex(replayRate));
+    expect(f.input.attributes['aria-valuetext']).toBe('+20 s/s');
+    f.time.advanceLocalTime(10);
+    expect((f.state.julianDate - 2460584.884262587) * 86_400).toBeCloseTo(200, 4);
+    f.moveTo(Number(stopIndex(-replayRate)));
+    expect(f.input.attributes['aria-valuetext']).toBe('-20 s/s');
+    f.time.advanceLocalTime(10);
+    expect(f.state.julianDate).toBe(2460584.884262587);
   });
 
   it('starts at the current rate and names its position for screen readers', () => {
@@ -196,7 +210,7 @@ describe('speed slider unit switch', () => {
 
   it('leaves the days scale exactly as it was while the switch is off', () => {
     const f = bound(4);
-    expect([f.input.min, f.input.max, f.input.value]).toEqual(['0', '243', stopIndex(4)]);
+    expect([f.input.min, f.input.max, f.input.value]).toEqual(['0', '245', stopIndex(4)]);
     expect(f.input.attributes['aria-valuetext']).toBe('+4.0 d/s');
     expect(f.edges()).toEqual(['−120 reverse', '+120 forward']);
     expect(f.state).toMatchObject({ timeScaleDaysPerSec: 4, timeScaleDirty: false });
@@ -206,7 +220,7 @@ describe('speed slider unit switch', () => {
     const f = bound(4); f.setHours(true); const rates: number[] = [];
     for (let i = Number(f.input.min); i <= Number(f.input.max); i++) { f.moveTo(i); rates.push(f.state.timeScaleDaysPerSec); }
     const hours = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, k) => (from + k) / 24);
-    expect(rates).toEqual([...hours(-24, 0), REAL_TIME_DAYS_PER_SEC, ...hours(1, 24)]);
+    expect(rates).toEqual([...hours(-24, -1), -replayRate, 0, REAL_TIME_DAYS_PER_SEC, replayRate, ...hours(1, 24)]);
     expect(timeScaleStops(-120, 120, 'hours')).toEqual(rates);
   });
 
@@ -234,7 +248,7 @@ describe('speed slider unit switch', () => {
     expect(f.state.timeScaleDaysPerSec).toBe(0.5);
     f.state.timeScaleDirty = false; f.setHours(false); f.time.updateHud();
     expect(f.state).toMatchObject({ timeScaleDaysPerSec: 0.5, timeScaleDirty: false });
-    expect([f.input.max, f.input.value]).toEqual(['243', stopIndex(0.5)]);
+    expect([f.input.max, f.input.value]).toEqual(['245', stopIndex(0.5)]);
     expect(f.speed.element.textContent).toBe('+12 h/s');
     expect(f.edges()).toEqual(['−120 reverse', '+120 forward']);
   });
@@ -243,7 +257,7 @@ describe('speed slider unit switch', () => {
     const owner = new AbortController(); const f = bound(4, owner.signal);
     owner.abort(); f.setHours(true);
     expect(f.state).toMatchObject({ timeScaleDaysPerSec: 4, timeScaleDirty: false });
-    expect(f.input.max).toBe('243');
+    expect(f.input.max).toBe('245');
   });
 });
 
