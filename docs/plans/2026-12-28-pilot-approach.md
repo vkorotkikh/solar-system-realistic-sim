@@ -1,5 +1,7 @@
 # Recovering from a dive toward Mars
 
+See [free look and orbit guidance](2026-12-29-pilot-free-look.md) for the current display and approach logic. These earlier captures show the original flight strip.
+
 [Start the paused Mars approach](http://127.0.0.1:5173/?flight=arsia&view=pilot&approach=mars) with the local dev server running. This opens Hyperion in **Starship → Pilot view**. The exercise uses the ordinary flight model. It spends 180 simulated seconds pointing toward Mars, burns inward at 5 g for 45 seconds and cuts thrust. Other launches keep their normal starting orbit.
 
 ![Hyperion pointed at Mars, with the green escape diverging from the red impact track in the upper left](mars-approach.png)

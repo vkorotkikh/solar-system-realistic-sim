@@ -561,20 +561,26 @@ Each turret holds 12 rounds. A cassette from its own shipboard reserve refills t
 Use **Overview** to tap a hull plate, then try **Kinetic hit** or **Missile blast**.
 The [range](backend/shipyard/Martian/battlecruiser-heavy-v3/range.html) runs its own clock and ship state.
 
-**Fly to a planet.** Select a destination on the flight display and press **Autopilot**.
-The ship turns, accelerates, flips to brake, then circularizes. The green ring on **Orbit map**
-shows the target orbit. Earth uses geostationary orbit and Mars uses areostationary orbit.
-Choose a cruise acceleration on the flight strip or use the slider for a custom value.
-Any positive setting keeps transfer guidance engaged. Changes update the flip point using
-closing speed, remaining turn time and available thrust. Braking may exceed the requested
-cruise setting if you reduce it late. **Take control**, steering, **Coast** or **X** overrides guidance.
-**Resume autopilot** recalculates from your current motion. The ship coasts after insertion.
+**Fly to a planet.** In **Starship → Pilot view**, choose a destination on the
+bottom row and select **Autopilot**. The ship aims for an offset approach,
+flips to brake and enters orbit. The **Flight** panel previews arrival altitude.
+Earth, Mars, Mercury and Venus default to a 400 km orbit. The arrival selector
+also offers the previous orbit, including geostationary at Earth. Other planets
+use their synchronous or parking orbit. The green ring in **Orbit map** marks
+the active target.
+
+Changing cruise acceleration updates the flip point. The controller accounts
+for closing speed, remaining turn time and available thrust. Braking can exceed
+cruise acceleration. Choose **Take control** or press **X** before steering
+manually. **Resume autopilot** recalculates from current motion. The ship
+coasts after insertion. Switching to Solar System or Earth preserves guidance
+and thrust, so pause first if you want the ship to wait.
 
 **Brake now.** Choose **Auto turn** to turn and brake relative to the selected body.
 It preserves a local orbit when possible. If you have already passed the planet,
 use **Autopilot** for the return and insertion. See the [braking calculations](backend/shipyard/Martian/battlecruiser-heavy-v3/flight-physics.html#autopilot).
 
-**Reverse thrust.** On Hyperion, **Shoulder brakes** takes manual control. Four shutters
+**Reverse thrust.** On Hyperion, use **Shoulder brakes** in manual flight. Four shutters
 open over 1.2 simulated seconds, then the [braking engines](backend/shipyard/Martian/battlecruiser-heavy-v3/views/shoulder-brakes-positions.png)
 push toward the stern at up to 1 g. Press **X** to cut thrust. The burn continues through
 zero speed if left on. Autopilot uses a flip and the main drives for planned stops.
@@ -582,8 +588,13 @@ zero speed if left on. Autopilot uses a flip and the main drives for planned sto
 **Pilot view and collision avoidance**
 
 [Try the paused Mars approach](http://127.0.0.1:5173/?flight=arsia&view=pilot&approach=mars)
-or choose **Starship → Fly → Pilot view**. The camera follows the bow through a
-braking flip. White wings mark the bow. The green diamond shows the direction
+or choose **Starship → Fly → Pilot view**. Drag to look around while flying.
+Double-click or press **F** to look forward. The translucent miniature shows
+the hull relative to your view and the direction of travel. **Shift-drag** a
+readout to reposition it. **Flight → Reset HUD** restores the original layout.
+See [free look and orbit guidance](docs/plans/2026-12-29-pilot-free-look.md).
+
+White wings mark the bow. The green diamond shows the direction
 you've asked it to face. The cyan **VEL** ring shows your actual direction of
 travel relative to the named body. You can still be closing on Mars with the
 planet behind you.
@@ -595,7 +606,7 @@ paths in **Orbit map**. The two paths overlap until the maneuver changes
 your velocity.
 
 - **Fly route** accepts a suggested turn and timed burn. If the suggestion says **Cut thrust · coast**, press **X** instead.
-- **Level off · Mars** aims for a circular orbit around Mars, even when the transfer menu previews Earth.
+- **Level off** automatically uses the nearby planet. It brakes vertical motion and aims for a circular orbit near your present altitude. Use **Autopilot** to change to a selected arrival orbit.
 - **Match course** turns and burns to change your direction of travel to the diamond. Leave **Match speed** blank to keep your current speed or enter a target in km/s. Check your path before engaging.
 
 **X** cuts thrust and cancels guidance. The ten-minute forecast changes with
