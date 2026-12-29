@@ -491,10 +491,12 @@ with the frontend alone.
 | --- | ---: | ---: | ---: | --- |
 | [Fly Hyperion](http://127.0.0.1:5173/?flight=hyperion) | 563 m | 270,000 t | 15 g | Heavy V3 with boarding, Kite hangar and railgun practice range |
 | [Fly Pavonis](http://127.0.0.1:5173/?flight=pavonis) | 455 m | 142,519 t | 12 g | Battlecruiser with two fixed rails recessed into the bow |
-| [Fly Acheron](http://127.0.0.1:5173/?flight=acheron) | 455 m | 171,023 t | 10 g | Battlecruiser with three twin light railgun turrets and four forward missile tubes in the split bow |
+| [Fly Acheron](http://127.0.0.1:5173/?flight=acheron) | 455 m | 171,023 t | 10 g | Battlecruiser with three twin light railgun turrets, two packs of four missile tubes in the split bow and six engines |
 
-Pavonis and Acheron share four drives and [swept wings](backend/shipyard/Martian/battlecruiser-precursor/views/wing-plan.jpg) spanning 140 m.
-Each wing carries four forward-facing launchers and six rotary point-defense cannons, three on each face.
+Pavonis and Acheron share [swept wings](backend/shipyard/Martian/battlecruiser-precursor/views/wing-plan.jpg) spanning 140 m.
+On Pavonis, each wing carries four forward-facing launchers and six rotary point-defense cannons, three on each face.
+On Acheron, the front edge of each wing carries sensors, radio arrays and two small guns.
+All six of Acheron's drives light up in flight. Her mass and thrust are still the earlier four-engine figures.
 
 Each ship starts coasting 1,000 km above Mars at about 3.124 km/s.
 **Switch ship** opens the selector during flight. Choosing another ship starts

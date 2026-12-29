@@ -20,7 +20,12 @@ function precursorModel(vehicle: FlightVehicle) {
   return new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
 }
 
-it.each([pavonis, ascraeus])('frames $name and keeps its four active plumes on the exported nozzle axes', async vehicle => {
+const corners = ['Drive_1', 'Drive_2', 'Drive_3', 'Drive_4'];
+
+it.each([
+  { vehicle: pavonis, drives: corners },
+  { vehicle: ascraeus, drives: [...corners, 'Outer_drive_1', 'Outer_drive_2'] },
+])('frames $vehicle.name and keeps a plume on every exported nozzle axis', async ({ vehicle, drives }) => {
   const model = await precursorModel(vehicle);
   const loader = vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue(model);
   const mars = new Group();
@@ -72,12 +77,12 @@ it.each([pavonis, ascraeus])('frames $name and keeps its four active plumes on t
   expect(jets.visible).toBe(true);
   expect(glare.visible).toBe(true);
   expect(finish('ion').emissiveIntensity).toBeGreaterThan(0);
-  expect(jets.children).toHaveLength(8);
-  expect(glare.children).toHaveLength(4);
+  expect(jets.children).toHaveLength(2 * drives.length);
+  expect(glare.children).toHaveLength(drives.length);
   expectHullInFrame(1.42);
   expectHullInFrame(390 / 844);
-  for (let i = 0; i < 4; i++) {
-    const mouth = model.scene.getObjectByName('Drive_' + (i + 1))!.getWorldPosition(new Vector3());
+  for (const [i, name] of drives.entries()) {
+    const mouth = model.scene.getObjectByName(name)!.getWorldPosition(new Vector3());
     const beam = jets.children[2 * i].getWorldPosition(new Vector3());
     const flare = glare.children[i].getWorldPosition(new Vector3());
     expect(mouth.distanceTo(beam) * AU_M).toBeLessThan(.001);

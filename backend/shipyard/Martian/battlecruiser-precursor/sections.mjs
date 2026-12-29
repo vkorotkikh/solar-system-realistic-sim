@@ -1,6 +1,7 @@
 import { MathUtils, Plane, Vector3 } from 'three';
 import { axialScale, lengthM } from './model.mjs';
 import { makeInterior } from './interior.mjs';
+import { makeInterior as makePavonisInterior } from './pavonis/interior.mjs';
 
 // All distances on the inspector, including the compartment shortcuts, are
 // physical metres. Only the meshes use the original loft stations.
@@ -18,7 +19,7 @@ export function sections({ renderer, assembly, camera, orbit, canvas, label, fra
   // Keep a short slab behind the transverse plane. This leaves enough
   // depth to inspect machinery while hiding distant engine bells.
   const back = new Plane(new Vector3(0, 0, 1));
-  let interior, transverse = false, station = 0;
+  let interior, transverse = false, station = 0, half = 46;
 
   function move(metres) {
     const delta = metres - station;
@@ -60,7 +61,7 @@ export function sections({ renderer, assembly, camera, orbit, canvas, label, fra
       // Ease out to include the engine casings and the raised battery.
       const aft = 1 - MathUtils.smoothstep(station, 125, 185);
       const fore = MathUtils.smoothstep(station, 304, 342);
-      return {w:68 + 82 * aft + 52 * fore, h:68 + 82 * aft + 68 * fore};
+      return {w:68 + (half > 46 ? 160 : 82) * aft + 52 * fore, h:68 + 82 * aft + 68 * fore};
     }
     const upright = canvas.clientWidth < canvas.clientHeight;
     if (upright !== (assembly.rotation.x !== 0)) aim();
@@ -75,8 +76,8 @@ export function sections({ renderer, assembly, camera, orbit, canvas, label, fra
     document.querySelector('#from').textContent = across ? 'Stern' : 'Port';
     document.querySelector('#to').textContent = across ? 'Bow' : 'Stbd';
     slice.setAttribute('aria-label', across ? 'Distance from stern' : 'Offset from centerline');
-    slice.min = across ? 1 : -46;
-    slice.max = across ? lengthM : 46;
+    slice.min = across ? 1 : -half;
+    slice.max = across ? lengthM : half;
     slice.value = metres;
     plane.normal.set(across ? 0 : 1, 0, across ? -1 : 0);
     renderer.clippingPlanes = across ? [plane, back] : [plane];
@@ -103,13 +104,23 @@ export function sections({ renderer, assembly, camera, orbit, canvas, label, fra
     }
     const switching = !!interior;
     if (!interiors.has(ship.name)) {
-      const model = makeInterior(ship.name);
+      const model = (ship.name === 'Pavonis' ? makePavonisInterior : makeInterior)(ship.name);
       model.scale.z = axialScale;
       interiors.set(ship.name, model);
     }
     interior = interiors.get(ship.name);
+    // Acheron's outer engines stand farther from the centerline.
+    half = ship.getObjectByName('Outer drive 1') ? 76 : 46;
     assembly.add(interior);
-    if (switching) frame();
+    if (switching) {
+      if (!transverse) {
+        slice.min = -half;
+        slice.max = half;
+        slice.value = MathUtils.clamp(station, -half, half);
+        move(slice.valueAsNumber);
+      }
+      frame();
+    }
     else setPlane(false);
   }
 
