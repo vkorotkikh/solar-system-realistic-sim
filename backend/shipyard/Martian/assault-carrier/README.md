@@ -217,18 +217,28 @@ and movement solver as the carrier.
 
 - [**Earth**](goliath-range.html#earth) starts outside the UNN Directorate at 1 g.
   Cross the plaza using the armored barriers and planters. Approach the center
-  of the main doors and press **E** to breach. Cross the threshold and clear
+  of the main doors and tap **E** to breach. Cross the threshold and clear
   all eight defenders, including the patrol outside. The site spans 40 × 70 m.
 - [**Ship**](goliath-range.html#ship) starts inside a boarding pod at 0.38 g.
-  Press **E** to open the hull. Clear Receiving & Freight, follow the marker to
-  the lift and press **E** again. Continue through Habitation & Medical to the
+  Tap **E** to open the hull. Clear Receiving & Freight, follow the marker to
+  the lift and tap **E** again. Continue through Habitation & Medical to the
   Combat Information Center. The three 34 × 58 m decks have five, six and six
   defenders. Each one-way lift loads the next deck, replaces your armor plates
   and preserves health, jet fuel, weapon selection and ammunition.
 
-Moving, firing or breaching starts the exercise. Defenders share sightings,
-take separate routes to cover and search the last reported position. Their
-faces use a soft mosaic that follows the head through movement and falls.
+Moving, leaning, firing or breaching starts the exercise. Watch the initial
+contact from the plaza. One defender covers a partner crossing to another
+position. When the mover arrives with a clear view, they can take over the
+watch. Survivors replace fallen partners and search the last reported
+position after losing sight. Brief intercepted radio captions identify the
+speaker by their uniform number. The reply requires actual covering fire.
+
+The original [squad planner](goliath/teamPlan.mjs) draws on the distinction
+between holding, moving and searching in [OpenJK](https://github.com/JACoders/OpenJK/blob/master/code/game/AI_Stormtrooper.cpp#L1744)
+and the way [Quake III Arena](https://github.com/id-Software/Quake-III-Arena/blob/master/code/game/ai_team.c#L802)
+assigns and announces orders when team objectives change.
+
+A soft mosaic follows each defender's face through movement and falls.
 Hits interrupt their stance. A fatal hit sends the body and rifle tumbling
 independently. The simulation approximates standing hit zones and limb motion.
 Fallen bodies do not obstruct the player.
@@ -243,7 +253,8 @@ not predict penetration of real materials.
 | --- | --- |
 | Walk, strafe or back up | **WASD** or the on-screen stick. Hold **Shift** to jog. |
 | Look and aim | In missions, move the mouse to turn the suit. Hold right click for the rifle sight. Click to fire and capture the mouse. **Esc** releases it. Touch drag and the arrow keys also turn. |
-| Breach or take a lift | **E** or tap the prompt near a door or lift. |
+| Peek around cover | In Earth and Ship, hold **Q** to lean left or **E** to lean right. Release to center. The visor and weapon shift while the feet stay in place. Walls limit the lean. |
+| Breach or take a lift | Tap **E** or click the prompt. At a prompt, holding **E** longer than 180 ms leans without activating it. |
 | Crouch or stand | **X** or **Crouch**. This lowers the visor by 68 cm and slows movement. |
 | Switch between chase and helmet | **V** or the camera button. The visor takes over near obstructions. |
 | Fire at the reticle | Click the view, press **F** or hold **Fire** for sustained fire. |

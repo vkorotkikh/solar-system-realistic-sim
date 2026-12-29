@@ -39,13 +39,15 @@ export function createSquad(field) {
   const targets = starts.map((_,id) => ({id,position:new Vector3(),velocity:new Vector3()}));
   const paths = targets.map(() => []);
   const sensor = new Vector3(), next = new Vector3(), desired = new Vector3();
-  let plan, fire, time, nextPlan, gateOpen;
+  let plan, fire, time, nextPlan, gateOpen, strength, sighted;
 
   function reset() {
     plan = createTeamPlan(field);
     fire = createDroneFire(field);
     gateOpen = gate?.open;
     time = nextPlan = 0;
+    strength = targets.length;
+    sighted = false;
     for (const target of targets) {
       const {x,y} = starts[target.id];
       target.position.set(x,y,1.38);
@@ -56,6 +58,7 @@ export function createSquad(field) {
         const {spawn} = field.plan;
         target.yaw = Math.atan2(spawn.y-y,spawn.x-x);
         target.pitch = 0;
+        target.partner = null;
       }
       paths[target.id].length = 0;
     }
@@ -113,7 +116,9 @@ export function createSquad(field) {
     const waypoint = path[0];
     desired.set(0,0,0);
     if (waypoint) {
-      const pace = visible ? (role==='cover' ? 1 : 1.5) : (role==='patrol' ? 1.3 : topSpeed);
+      const moving = target.partner!=null && role!=='cover';
+      const pace = visible && !moving ? (role==='cover' ? 1 : 1.5) :
+        (role==='patrol' ? 1.3 : topSpeed);
       const distance = position.distanceTo(waypoint);
       const speed = Math.min(pace,target.speed+dt*7,distance/dt,field ? Math.sqrt(14*distance) : Infinity);
       desired.subVectors(waypoint,position).multiplyScalar(speed/distance);
@@ -144,7 +149,16 @@ export function createSquad(field) {
     }
     // Share sightings and choose routes at 4 Hz. Recheck each combatant's own
     // sight line after moving, before it can send a round downrange.
-    for (const target of targets) if (target.health>0) sense(target,eye);
+    let live = 0, seen = false;
+    for (const target of targets) if (target.health>0) {
+      sense(target,eye);
+      live++;
+      seen ||= target.visible;
+    }
+    // Replace fallen partners and share fresh contact on the same tick.
+    if (field && (live!==strength || (seen && !sighted))) nextPlan = time;
+    strength = live;
+    sighted = seen;
     if (time+1e-9>=nextPlan) {
       plan(nextPlan,targets,eye);
       for (const target of targets) if (target.health>0) navigate(target);

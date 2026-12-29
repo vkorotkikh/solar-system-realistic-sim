@@ -1,60 +1,134 @@
 // Fixed mission cover. Work in metres along each face, with positive depth
 // into the solid. Keep even the fasteners inside the ballistic envelope.
 import * as T from 'three';
+import { surfaceTextures } from '../../battlecruiser-heavy-v3/armour.mjs';
 
 const rubber = 0x191f26, slate = 0x354350, steel = 0x83919a;
 const stone = 0xddd8ca, navy = 0x23558d, amber = 0xe4a451;
 const deckTrim = [navy,0x346294,0x317c7b,0x325f91];
 const deckPlate = [0xa7b2b8,0x8494a1,0xd2dad7,0x516477];
 
-// Coating grain, countersunk fasteners and diamond-stitched aramid. These
-// repeat across all the instances of a finish, including in the offline job.
-function finish(pattern) {
-  const n = 256, data = new Uint8Array(n*n*4);
-  let seed = 43;
-  const random = () => (seed=seed*16807%2147483647)/2147483647;
-  const dust = Float32Array.from({length:1024},()=>random()-.5);
-  function grain(u,v) {
-    const i = Math.floor(u), j = Math.floor(v), a = u-i, b = v-j;
-    const row = k => dust[(k*32+i)&1023]*(1-a)+dust[(k*32+i+1)&1023]*a;
-    return row(j)*(1-b)+row(j+1)*b;
-  }
-  for (let y=0;y<n;y++) for (let x=0;x<n;x++) {
-    const u = (x+.5)/n, v = (y+.5)/n;
-    const a = Math.min(u,1-u), b = Math.min(v,1-v);
-    let tint = .9 + .11*(random()-.5);
-    if (pattern==='quilt') {
-      const p = u+v, q = u-v;
-      const d = Math.min(Math.abs(p-Math.round(p)),Math.abs(q-Math.round(q)));
-      const puff = Math.sin(Math.PI*p)*Math.sin(Math.PI*q);
-      const light = Math.sin(2*Math.PI*v)*Math.sign(puff);
-      tint = .32+.36*Math.sqrt(Math.abs(puff))+.16*light+.22*(random()-.5);
-      if (d<.037) tint *= .5;
-      if (d<.009 && x%14<8) tint += .27;
-    } else {
-      const edge = Math.min(a,b);
-      tint += grain(9*u,9*v)*.12+grain(38*u,6*v)*.08+grain(77*u,90*v)*.13;
-      tint *= .97-.31*Math.max(0,1-edge*12)-.15*(1-v)**8;
-      if (edge<random()*.024) tint += random()*.36;
-      if (pattern==='plate') {
-        const r = Math.hypot(a-.068,b-.068);
-        if (r<.021) tint = r>.015 || r<.007 ? .14 : .7+12*(b-.068);
-        const groove = Math.min(edge,(a+b-.07)*.707);
-        if (groove>.032 && groove<.04) tint *= .54;
-        if (groove>=.04 && groove<.046) tint += .14;
+// A dragging load scores the coating in groups of short parallel tracks.
+// Stamp these once into the blank normal buffer, before computing relief.
+function abrasions(cuts,size,random) {
+  for (let i=0;i<38;i++) {
+    const x = random()*size, y = random()*size, angle = (random()-.5)*2.6;
+    const dx = Math.cos(angle), dy = Math.sin(angle);
+    const tracks = 1+Math.floor(4*random()), reach = (random()**2*.14+.018)*size;
+    for (let j=0;j<tracks;j++) {
+      const length = reach*(1-.65*random()), offset = random()*9;
+      for (let k=0;k<length;k++) {
+        const u = Math.round(x+dx*k-dy*offset), v = Math.round(y+dy*k+dx*offset);
+        if (u<0 || v<0 || u>=size || v>=size) continue;
+        cuts[u+size*v] = (1-k/length)*random();
       }
     }
-    const i = (y*n+x)*4;
-    data[i] = data[i+1] = data[i+2] = Math.min(255,Math.round(255*tint));
-    data[i+3] = 255;
   }
-  const map = new T.DataTexture(data,n,n);
-  map.wrapS = map.wrapT = T.RepeatWrapping;
-  map.magFilter = T.LinearFilter;
-  map.minFilter = T.LinearMipMapLinearFilter;
-  map.generateMipmaps = true;
-  map.needsUpdate = true;
-  return map;
+}
+
+// One set of maps per batch. Relief, roughness and exposed metal track the
+// same wear so that chips catch the light as the camera moves past cover.
+function finish(pattern) {
+  const fabric = pattern==='quilt', plate = pattern==='plate';
+  const size = plate ? 512 : 256, count = size*size;
+  const colour = new Uint8ClampedArray(count*4), normal = new Uint8ClampedArray(count*4);
+  const response = new Uint8ClampedArray(count*4), height = new Float32Array(count);
+  const cuts = new Float32Array(normal.buffer);
+  let seed = 43;
+  const random = () => (seed=seed*16807%2147483647)/2147483647;
+  const dust = Float32Array.from({length:4096},()=>random()-.5);
+  function grain(u,v) {
+    const i = Math.floor(u), j = Math.floor(v), a = u-i, b = v-j;
+    const row = k => dust[(k*64+i)&4095]*(1-a)+dust[(k*64+i+1)&4095]*a;
+    return row(j)*(1-b)+row(j+1)*b;
+  }
+  if (!fabric) abrasions(cuts,size,random);
+  for (let y=0;y<size;y++) for (let x=0;x<size;x++) {
+    const i = x+size*y, k = i*4, grit = random()-.5;
+    const u = (x+.5)/size, v = (y+.5)/size;
+    let tone, rough, metal, relief, stain = 0;
+    if (fabric) {
+      // Bias-stitched aramid. A pair of indented seams pinches the loft
+      // between diamonds. The thread and the woven yarn wrap at both ends.
+      const p = u+v, q = u-v;
+      const d = Math.min(Math.abs(p-Math.round(p)),Math.abs(q-Math.round(q)));
+      const loft = Math.sqrt(Math.abs(Math.sin(Math.PI*p)*Math.sin(Math.PI*q)));
+      const weave = ((x>>1)+(y>>1))%2 ? x%2-.5 : y%2-.5;
+      const crease = Math.max(0,1-d*23), thread = d<.008 && x%8<5;
+      const light = Math.sin(2*Math.PI*v)*Math.sign(q*(1-p));
+      tone = 136+94*loft-43*crease+18*light+20*weave+34*grit+(thread ? 74 : 0);
+      relief = 9*loft-1.3*crease+.18*weave+.19*grit+(thread ? .78 : 0);
+      rough = 241-12*loft+14*weave;
+      metal = 0;
+    } else {
+      const a = Math.min(u,1-u), b = Math.min(v,1-v);
+      const edge = plate ? Math.min(a,b,(a+b-.07)*.707) : Math.min(a,b);
+      const cloud = grain(7*u,7*v)+.46*grain(23*u,28*v);
+      const brush = grain(8*u,size*v), streak = grain(115*u,9*v);
+      const chip = grain(84*u,87*v)+.54*cloud+.42*grit;
+      const wear = Math.max(0,1-28*Math.abs(edge-(plate ? .022 : .008)));
+      const bare = wear+.58*chip>1.09 ? .47 : cuts[i]*.68;
+      stain = Math.max(0,.21+cloud+.54*streak)*(.47+1.2*(1-v)**4);
+      tone = 236+16*grit+7*brush+9*streak-34*stain+14*cloud+47*bare;
+      rough = (plate ? 130 : 158)+42*cloud+31*brush+28*stain-67*bare;
+      metal = (plate ? 18 : 39)+135*bare;
+      relief = (plate ? .09 : .055)*grit+.044*brush+.073*cloud-.28*bare;
+      if (plate) {
+        // Octagonal ceramic insert, relief channel and exposed metal lip.
+        const rim = Math.min(1,Math.max(0,(.052-edge)*220));
+        const seal = Math.max(0,1-Math.abs(edge-.045)*173);
+        const lip = Math.max(0,1-Math.abs(edge-.032)*130);
+        tone += -32*rim-106*seal+35*lip-56*Math.max(0,1-edge*46);
+        relief += -.97*rim-1.8*seal+.75*lip;
+        rough += -51*rim+112*seal;
+        metal += 84*rim-76*seal;
+        // A recessed hex socket, washer and grime caught under its seat.
+        const dx = a-.085, dy = b-.085, r = Math.sqrt(dx*dx+dy*dy);
+        if (r<.031) {
+          const socket = Math.max(Math.abs(dx),Math.abs(dx)*.5+Math.abs(dy)*.866)<.008;
+          if (socket || r>.019 && r<.024) {
+            tone = 54+21*grit;
+            relief = -1.8;
+            metal = 46;
+            rough = 183;
+          } else if (r<=.019) {
+            tone = 184+dy*1660+16*grit;
+            relief += 1-r*39;
+            metal = 166;
+            rough = 88;
+          } else {
+            tone -= 78*(.031-r)/.007;
+            relief -= (.031-r)*135;
+          }
+        }
+      } else {
+        // A folded return and contact shadow on each painted extrusion.
+        const shadow = Math.max(0,1-24*edge);
+        tone += -67*shadow+16*wear;
+        relief -= .79*shadow;
+        metal += 50*wear;
+      }
+    }
+    colour[k] = tone+6*stain;
+    colour[k+1] = tone;
+    colour[k+2] = tone-12*stain;
+    response[k] = colour[k+3] = response[k+3] = 255;
+    response[k+1] = rough;
+    response[k+2] = metal;
+    height[i] = relief;
+  }
+  const mask = size-1;
+  for (let y=0;y<size;y++) for (let x=0;x<size;x++) {
+    const k = 4*(x+size*y);
+    const dx = height[((x-1)&mask)+size*y]-height[((x+1)&mask)+size*y];
+    const dy = height[x+size*((y-1)&mask)]-height[x+size*((y+1)&mask)];
+    const scale = 127.5/Math.sqrt(1+dx*dx+dy*dy);
+    normal[k] = 127.5+dx*scale;
+    normal[k+1] = 127.5+dy*scale;
+    normal[k+2] = 127.5+scale;
+    normal[k+3] = 255;
+  }
+  return {...surfaceTextures({colour,normal,finish:response,size}),metalness:1};
 }
 
 // The hidden backs of the tiles sit inside the liner. Keep only the
@@ -88,10 +162,16 @@ function install(parent,name,parts,createGeometry,options,casts=false) {
   const mat = new T.MeshStandardMaterial(options);
   const mesh = new T.InstancedMesh(createGeometry(),mat,parts.length);
   const matrix = new T.Matrix4(), size = new T.Vector3(), tint = new T.Color();
+  const turn = new T.Matrix4();
   parts.forEach(([color,x,y,z,w,d,h,angle],i)=>{
     matrix.makeRotationZ(angle).scale(size.set(w,d,h)).setPosition(x,y,z);
+    // The cube and octagon are symmetric before scaling. Rotate the
+    // wear on neighbouring panels without changing the collision fit.
+    if (options.normalMap) matrix.multiply(turn.makeRotationY(i%4*Math.PI/2));
     mesh.setMatrixAt(i,matrix);
-    mesh.setColorAt(i,tint.setHex(color));
+    tint.setHex(color);
+    if (createGeometry===ceramic) tint.multiplyScalar(.94+.03*(i%5));
+    mesh.setColorAt(i,tint);
   });
   mesh.name = name;
   mesh.castShadow = casts;
@@ -106,20 +186,40 @@ function identification(parent,parts,deck) {
   canvas.width = 384;
   canvas.height = 168;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#d5d6ca';
+  ctx.fillStyle = '#939992';
   ctx.fillRect(0,0,384,168);
+  ctx.fillStyle = '#dadbcf';
+  ctx.fillRect(4,4,376,160);
   ctx.fillStyle = '#263441';
-  ctx.fillRect(4,4,376,61);
+  ctx.fillRect(8,8,368,58);
   ctx.fillStyle = '#f1b761';
-  ctx.font = 'bold 43px sans-serif';
-  ctx.fillText('UNN',12,50);
+  ctx.font = 'bold 38px sans-serif';
+  ctx.fillText('UNN',32,50);
   ctx.fillStyle = '#eaede8';
-  ctx.font = 'bold 27px monospace';
-  ctx.fillText(['CIVIL DEFENCE','CARGO TRANSIT','HABITATION','OPERATIONS'][deck],134,45);
+  ctx.font = 'bold 25px monospace';
+  ctx.fillText(['CIVIL DEFENCE','CARGO TRANSIT','HABITATION','OPERATIONS'][deck],143,46);
   ctx.fillStyle = '#29343d';
-  for (let x=17;x<366;x+=6) ctx.fillRect(x,81,x%13<5 ? 4 : 2,40);
-  ctx.font = 'bold 23px monospace';
-  ctx.fillText('ASSET  //  '+['DIRECTORATE','RECEIVING','MEDICAL','CIC'][deck],15,150);
+  for (let x=34;x<279;x+=5) ctx.fillRect(x,81,x%13<5 ? 4 : 2,35);
+  ctx.font = 'bold 22px monospace';
+  ctx.fillText('ASSET / '+['DIRECTORATE','RECEIVING','MEDICAL','CIC'][deck],32,146,246);
+  // Orientation stencil and four flush slotted screws.
+  for (const x of [307,338]) {
+    ctx.fillRect(x-4,92,8,39);
+    ctx.beginPath();
+    ctx.moveTo(x-14,96);
+    ctx.lineTo(x,78);
+    ctx.lineTo(x+14,96);
+    ctx.fill();
+  }
+  ctx.fillRect(294,135,58,6);
+  for (const x of [19,365]) for (const y of [21,147]) {
+    ctx.fillStyle = '#777f81';
+    ctx.beginPath();
+    ctx.arc(x,y,7,0,2*Math.PI);
+    ctx.fill();
+    ctx.fillStyle = '#20262b';
+    ctx.fillRect(x-5,y-1,10,2);
+  }
   const map = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace;
   map.anisotropy = 2;
@@ -144,9 +244,8 @@ function backing(parent,faces) {
   geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  const map = finish('quilt');
   const mesh = new T.Mesh(geo,new T.MeshStandardMaterial({
-    color:0x424a54,map,roughness:.97,bumpMap:map,bumpScale:.025,
+    color:0x424a54,...finish('quilt'),
   }));
   mesh.name = 'Quilted ballistic liners';
   mesh.receiveShadow = true;
@@ -165,7 +264,15 @@ function armored({w,h,box,liner,plate,label},deck,full) {
     plate(slate,u,(low+.12)/2,step-.024,low-.12);
     plate(color,u,(high+low+.1)/2,step-.025,high-low-.1);
     if (full) plate(deck===2 ? color : slate,u,4.28,step-.022,1.93);
-    if (i) box(steel,u-step/2,h/2,.012,h-.29);
+    if (i) {
+      const seam = u-step/2;
+      box(steel,seam,h/2,.012,h-.29);
+      // Small saddle clips bridge each exposed seam at the tile corners.
+      for (const z of [low+.22,high-.12]) {
+        box(slate,seam,z,.115,.056,.003,.019);
+        box(steel,seam,z,.042,.031,.001,.01);
+      }
+    }
   }
   if (full) {
     box(trim,0,3.15,w-.28,.17,.002);
@@ -240,6 +347,9 @@ function freight({w,h,box,label},deck) {
     box(amber,u,z,.061,height-.39,.013);
     box(rubber,u,z,.25,.15,.006);
     box(steel,u,z,.19,.038,.001);
+    // The latch pivots on a steel hinge, with a captive yellow safety.
+    box(steel,u-.099,z,.031,.104,.002,.018);
+    box(amber,u+.097,z,.024,.071,.002,.018);
     if (i===0) label(u+step*.243,z+height*.19);
   }
 }
@@ -257,6 +367,7 @@ function barrier({w,h,box,label},deck) {
     box(slate,u,h/2,.148,h-.12,.004);
     box(amber,u,h-.32,.146,.083,.001);
     box(rubber,u-s*.34,.18,.3,.125,.006);
+    box(steel,u-s*.34,.18,.185,.032,.003,.019);
     box(rubber,u-s*.48,h-.31,.34,.085,.004);
     box(steel,u-s*.48,h-.282,.29,.019,.001);
   }
@@ -341,12 +452,8 @@ export function bulkheads(parent,plan) {
   const block = () => new T.BoxGeometry();
   // Draw the largely occluded cores last, after the detailed faces.
   identification(parent,labels,deck);
-  if (trim.length) install(parent,'Fixtures and trim',trim,block,{
-    roughness:.62,metalness:.14,map:finish('coating'),
-  });
-  if (tiles.length) install(parent,'Strike plates',tiles,ceramic,{
-    roughness:.48,metalness:.19,map:finish('plate'),
-  });
+  if (trim.length) install(parent,'Fixtures and trim',trim,block,finish('coating'));
+  if (tiles.length) install(parent,'Strike plates',tiles,ceramic,finish('plate'));
   backing(parent,liners);
   install(parent,'Cover cores',cores,block,{roughness:.93},true);
 }

@@ -4,6 +4,7 @@ import { handlingAt } from './reload.mjs';
 // Borrow the field suit's finished meshes. Cloning the joints gives the
 // helmet its own framing while the suit retains all GPU resource ownership.
 export function createSight(camera, suit) {
+  const reduce = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   const view = new Group();
   view.name = 'Visor arms';
   view.visible = false;
@@ -93,9 +94,10 @@ export function createSight(camera, suit) {
 
     // Tuck the elbows inward on a narrow visor. Recoil acts about the
     // trigger hand or the elbow, so the flash tracks the moving barrel.
+    if (reduce?.matches) kick = time = pace = 0;
     const reach = Math.min(1,camera.aspect);
-    const breath = .004*Math.sin(1.58*time) - .006*Math.sin(pitch);
-    const drift = .003*Math.sin(1.1*time);
+    const breath = .00025*Math.sin(1.58*time) - .006*Math.sin(pitch);
+    const drift = .00015*Math.sin(1.1*time);
     const cant = rifleMode ? handlingAt(reload) : 0;
     if (rifleMode) {
       // Express both forearms in the posed rifle's frame.
@@ -116,8 +118,9 @@ export function createSight(camera, suit) {
       view.position.copy(center).applyQuaternion(view.quaternion).negate()
         .addScaledVector(forward,.445+breath-.03*kick)
         .lerp(raised.set(.045+drift,.205+breath,-.78-.24*(1-reach)),cant);
-      view.position.x += (.135+drift+.008*pace*Math.sin(11*time))*reach*carry;
-      view.position.y -= (.108+.017*pace+.007*pace*Math.cos(22*time))*carry;
+      // The arms absorb each footfall. Keep just a slight drop at speed.
+      view.position.x += (.135+drift)*reach*carry;
+      view.position.y -= (.108+.0006*MathUtils.clamp(pace,0,1))*carry;
     } else {
       right.matrix.copy(braced);
       // Draw the elbow back and down so the swept housing clears the sight.

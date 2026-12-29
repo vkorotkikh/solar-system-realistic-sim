@@ -545,7 +545,8 @@ Press **E** to equip the suit, **V** to switch cameras and **B** to toggle magne
 Choose **Range** to [assault the UNN Directorate on Earth](http://127.0.0.1:5173/backend/shipyard/Martian/assault-carrier/goliath-range.html#earth)
 or [board a three-deck UNN ship](http://127.0.0.1:5173/backend/shipyard/Martian/assault-carrier/goliath-range.html#ship).
 Move the mouse to turn, hold right click to sight the rifle and click to fire.
-**A/D** strafe, **X** crouches and **E** breaches a door or takes a lift.
+**A/D** strafe and **X** crouches. Hold **Q** or **E** to lean left or right.
+Tap **E** when prompted to breach a door or take a lift.
 The rifle (**2**) starts with 50 rounds and six spare magazines. Press **R** to reload.
 Choose **CQB** for the plywood course or **Lanes** for target practice.
 Switch to the wrist gun (**1**) or hold the missile reticle (**3**) over a target

@@ -31,6 +31,62 @@ function pool(ctx,x,y,rx,ry,color) {
   ctx.restore();
 }
 
+// The large plan carries the colours and contact shadows. Keep the much
+// finer relief on small repeating maps, in register with the metre grid.
+function finish(pattern) {
+  const stone = pattern==='stone', carpet = pattern==='carpet';
+  const n = stone ? 512 : 256;
+  const data = new Uint8ClampedArray(n*n*4);
+  let seed=231;
+  const grain = () => (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296-.5;
+  const grid = Float32Array.from({length:4096},grain);
+  function noise(x,y) {
+    const i=Math.floor(x), j=Math.floor(y);
+    const row = k => T.MathUtils.lerp(grid[(i&63)+64*(k&63)],grid[((i+1)&63)+64*(k&63)],x-i);
+    return T.MathUtils.lerp(row(j),row(j+1),y-j);
+  }
+  for (let y=0;y<n;y++) for (let x=0;x<n;x++) {
+    const u=(x+.5)/n, v=(y+.5)/n, grit=grain();
+    let height, shade;
+    if (stone) {
+      // A vein of softer material, interrupted by grains of aggregate.
+      const cloud=noise(6*u,6*v)+.5*noise(16*u,16*v)+.22*noise(64*u,64*v);
+      const vein=Math.max(0,1-28*Math.abs(cloud+.05*grit));
+      const chip=Math.max(0,noise(128*u,128*v)+.13*grit-.24)*3;
+      const seam=Math.min(x%256,255-x%256,y%256,255-y%256);
+      height=199+21*grit+22*cloud-44*vein-105*chip-44*Math.max(0,2-seam);
+      shade=230+42*grit+48*cloud-48*vein-172*chip;
+    } else if (carpet) {
+      // Loop pile and alternating bands of yarn tension.
+      const rib=Math.cos((x+.45*Math.sin(y*Math.PI/4))*Math.PI/2);
+      height=151+110*grit+38*rib+37*noise(u*32,v*4);
+      shade=1.55*height-21;
+    } else {
+      const edge=Math.min(u,1-u,v,1-v);
+      const oak=pattern==='oak';
+      const fibre=u+.009*noise(8*u,8*v)+.013*Math.sin(12*v);
+      const figure=oak ? 49*noise(fibre*83,3*v)+32*Math.sin(fibre*39)+29*noise(fibre*9,3*v)
+        : 16*noise(16*u,16*v)+10*noise(51*u,51*v);
+      height=shade=228+figure+25*grit-47*Math.max(0,1-edge*37)+(edge<.006 ? 35 : 0);
+    }
+    const i=4*(x+n*y);
+    data[i]=height;
+    data[i+1]=data[i+2]=shade;
+    data[i+3]=255;
+  }
+  const map=new T.DataTexture(new Uint8Array(data.buffer),n,n);
+  if (stone || carpet) {
+    map.wrapS=map.wrapT=T.RepeatWrapping;
+    map.repeat.set(40,48).divideScalar(stone?2:.5);
+  }
+  map.magFilter=T.LinearFilter;
+  map.minFilter=T.LinearMipmapLinearFilter;
+  map.generateMipmaps=true;
+  map.anisotropy=4;
+  map.needsUpdate=true;
+  return map;
+}
+
 // A single sheet of stone, carpet and inlaid brass. Bake contact shadows
 // against the actual desks and room dividers at 40 texels per metre.
 function paving(ctx,panels) {
@@ -49,6 +105,29 @@ function paving(ctx,panels) {
       y< -16 ? ['#8c9597','#939a9b','#8f989b'] : ['#b1ada4','#bab6ad','#b6b3ab'];
     rect(tile[Math.floor(random()*3)],x+.009,y+.009,.982,.982);
     rect('#f9ffff22',x+.009,y+.009,.982,.016);
+    if (carpet) {
+      // Adjacent carpet squares are fitted with the nap at right angles.
+      for (let i=0;i<15;i++) {
+        const t=.025+.064*i, tone=random()<.5 ? '#bbc9d416' : '#192b3c25';
+        if ((x+y)%2) rect(tone,x+t,y+.02,.027,.96);
+        else rect(tone,x+.02,y+t,.96,.027);
+      }
+    } else {
+      // Broad mineral streaks vary from slab to slab, even in direct light.
+      for (let i=0;i<3;i++) {
+        let h=.25+.5*random();
+        const slope=(random()-.5)*.033;
+        ctx.beginPath();
+        ctx.moveTo(x+.02,y+h);
+        for (let j=1;j<=24;j++) {
+          h=T.MathUtils.clamp(h+slope+.094*(random()-.5),.055,.945);
+          ctx.lineTo(x+.02+j*.04,y+h);
+        }
+        ctx.strokeStyle=i ? '#655e5315' : '#ffffee24';
+        ctx.lineWidth=.015+random()*.024;
+        ctx.stroke();
+      }
+    }
   }
   for (const s of sides) {
     // Bordered paths split at security and lead through the two portals.
@@ -77,7 +156,7 @@ function paving(ctx,panels) {
     ctx.arc(0,-41,r,0,2*Math.PI);
     ctx.stroke();
   }
-  for (let i=0;i<24000;i++) {
+  for (let i=0;i<14000;i++) {
     rect(random()<.5 ? '#ffffff13' : '#1a202712',
       random()*40-20,-random()*48,.012+random()*.028,.025+random()**5*.22);
   }
@@ -100,6 +179,31 @@ function paving(ctx,panels) {
     ctx.strokeStyle = '#10161c0b';
     ctx.strokeRect(-20,-48,40,49);
   }
+}
+
+function flooring(parent,panels) {
+  const map=paint(1600,1920,ctx=>paving(ctx,panels));
+  function slab(x,y,w,h) {
+    const geo=new T.PlaneGeometry(w,h).translate(x,y,0);
+    const {position,uv}=geo.attributes;
+    for (let i=0;i<4;i++) uv.setXY(i,.5+position.getX(i)/40,1+position.getY(i)/48);
+    return geo;
+  }
+  function lay(kind,areas) {
+    const detail=finish(kind), stone=kind==='stone';
+    const floor=new T.Mesh(mergeGeometries(areas),new T.MeshPhongMaterial({
+      map,color:map ? 0xffffff : edge,
+      specular:stone ? 0x434851 : 0x101418,shininess:stone ? 38 : 7,
+      // Red holds relief and the polish left on the high spots.
+      // Green masks ambient light caught in the grain.
+      specularMap:detail,bumpMap:detail,bumpScale:stone ? .43 : .69,aoMap:detail,
+    }));
+    floor.name='Directorate • '+kind;
+    floor.receiveShadow=true;
+    parent.add(floor);
+  }
+  lay('stone',[slab(0,-8,40,16),slab(0,-25,18,18)]);
+  lay('carpet',[slab(0,-41,40,14),...sides.map(s=>slab(s*14.5,-25,11,18))]);
 }
 
 function instances(parent,name,parts,material) {
@@ -193,11 +297,22 @@ function perimeter(body,lamps) {
 }
 
 function insignia(ctx) {
+  ctx.scale(1.5,1.5);
   const field = ctx.createLinearGradient(0,0,0,320);
   field.addColorStop(0,'#355e82');
   field.addColorStop(1,'#102d50');
   ctx.fillStyle = field;
   ctx.fillRect(0,0,1024,320);
+  for (let i=0;i<320;i++) {
+    ctx.fillStyle=i%5 ? '#cbecff06' : '#07182812';
+    ctx.fillRect(i*17%67,i,976,.4);
+  }
+  ctx.strokeStyle='#aec4cd66';
+  ctx.lineWidth=1.5;
+  ctx.strokeRect(7,7,1010,306);
+  ctx.shadowOffsetY=2;
+  ctx.shadowBlur=3;
+  ctx.shadowColor='#010e23a8';
   ctx.fillStyle = ctx.strokeStyle = '#efede2';
   ctx.lineWidth = 5;
   for (const [w,h] of [[101,101],[54,101],[101,45]]) {
@@ -324,15 +439,50 @@ function keyboard(ctx) {
   rows.forEach((keys,row)=>{
     [...keys].forEach((key,col)=>{
       const x = col*42+6, y = 4+row*39;
-      ctx.fillStyle = col===11 && row===2 ? '#bd8f4c' : '#4d5965';
-      ctx.fillRect(x,y,38,35);
-      ctx.fillStyle = '#cbdbe1';
+      const cap=ctx.createLinearGradient(0,y,0,y+35);
+      const enter=col===11 && row===2;
+      cap.addColorStop(0,enter ? '#e1b67c' : '#697885');
+      cap.addColorStop(1,enter ? '#97662a' : '#35404a');
+      ctx.fillStyle = cap;
+      ctx.beginPath();
+      ctx.roundRect(x,y,38,35,4);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff50';
+      ctx.fillRect(x+3,y+1,32,1);
+      ctx.fillStyle = '#e5edf3';
       ctx.fillText(key,x+19,y+25);
+      if (row===2 && (col===3 || col===6)) ctx.fillRect(x+14,y+29,10,2);
     });
   });
 }
 
-function furnishings(parent,panels,body,lamps) {
+function watchList(ctx) {
+  ctx.fillStyle='#e4dfd2';
+  ctx.fillRect(0,0,384,264);
+  ctx.fillStyle='#183957';
+  ctx.fillRect(9,9,366,45);
+  ctx.fillStyle='#eff3f1';
+  ctx.font='bold 21px sans-serif';
+  ctx.fillText('UNN   /   DUTY ROSTER',17,39);
+  for (let x=294;x<366;x+=4) ctx.fillRect(x,17,x%12===2?3:1,29);
+  ctx.font='bold 13px monospace';
+  for (let i=0;i<7;i++) {
+    const y=79+i*23;
+    ctx.fillStyle='#264461';
+    ctx.fillText('0'+(i+1)+'    '+(130+13*i)+'     '+(i%2?'A':'B')+'   /   0'+(i+2),17,y);
+    ctx.fillStyle='#96a0a4';
+    ctx.fillRect(17,y+4,350,1);
+  }
+  ctx.translate(233,198);
+  ctx.rotate(-.22);
+  ctx.strokeStyle=ctx.fillStyle='#a03c2b';
+  ctx.lineWidth=2;
+  ctx.strokeRect(0,0,115,30);
+  ctx.font='bold 17px monospace';
+  ctx.fillText('RESTRICTED',7,21);
+}
+
+function furnishings(parent,panels,body,lamps,oak) {
   const signs = new Map();
   function sign(key,x,y,z,w,h,rotation=0,flat=false) {
     // PlaneGeometry faces +Z. Rotate to +Y with the right edge towards
@@ -351,7 +501,7 @@ function furnishings(parent,panels,body,lamps) {
   for (const s of sides) {
     for (let i=0;i<18;i++) {
       const wood = [0xa67047,0xb28154,0x916142][i%3];
-      body.push([wood,s*(4.68+i*.151),-15.295,2.74,.093,.05,5.12]);
+      oak.push([wood,s*(4.68+i*.151),-15.295,2.74,.093,.05,5.12]);
     }
     lamps.push([warm,s*4.55,-15.3,2.74,.032,.04,5.11]);
     body.push([frame,s*11.42,-15.315,2.7,.6,.008,5.39]);
@@ -393,39 +543,41 @@ function furnishings(parent,panels,body,lamps) {
     body.push([cobalt,x+offset,y,z+.017,.36,.29,.034,angle],
       [ivory,x+offset+.018,y+.02,z+.038,.298,.21,.009,angle+.15],
       [brass,x+offset+.063,y-.01,z+.046,.13,.023,.01,angle+.25]);
+    sign('sheet',x+offset+.018,y+.02,z+.043,.295,.207,angle+.15,true);
   }
 
   // Share a single draw call for every copy of a particular display.
   for (const [key,plates] of signs) {
     let map;
-    if (key==='seal') map = paint(1024,320,insignia);
+    if (key==='seal') map = paint(1536,480,insignia);
     else if (key==='plot') map = paint(1280,448,traffic);
     else if (key==='roster') map = paint(960,336,dispatch);
     else if (key==='keyboard') map = paint(512,160,keyboard);
+    else if (key==='sheet') map = paint(384,264,watchList);
     else map = paint(640,130,ctx=>marker(ctx,...key.split('/')));
-    const panel = new T.Mesh(mergeGeometries(plates),new T.MeshBasicMaterial({
-      map,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
-    }));
+    const material = key==='sheet' ? new T.MeshLambertMaterial({map}) :
+      new T.MeshBasicMaterial({
+        map,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
+      });
+    const panel = new T.Mesh(mergeGeometries(plates),material);
     panel.name = 'Directorate • '+key;
     parent.add(panel);
   }
 }
 
 export function earthRooms(parent,plan) {
-  const body = [], lamps = [];
-  const map = paint(1600,1920,ctx=>paving(ctx,plan.panels));
-  const floor = new T.Mesh(new T.PlaneGeometry(40,48),new T.MeshPhongMaterial({
-    map,color:map ? 0xffffff : edge,specular:0x333943,shininess:26,
-  }));
-  floor.name = 'Directorate • stone and carpet';
-  floor.position.y = -24;
-  floor.receiveShadow = true;
-  parent.add(floor);
+  const body = [], lamps = [], oak = [];
+  flooring(parent,plan.panels);
   canopy(parent,body,lamps);
   perimeter(body,lamps);
-  furnishings(parent,plan.panels,body,lamps);
-  instances(parent,'Directorate • architecture',body,
-    new T.MeshPhongMaterial({shininess:24,emissive:0x111318}));
+  furnishings(parent,plan.panels,body,lamps,oak);
+  for (const [name,parts] of [['architecture',body],['oak',oak]]) {
+    const map=finish(name);
+    instances(parent,'Directorate • '+name,parts,new T.MeshPhongMaterial({
+      map,bumpMap:map,bumpScale:.27,shininess:24,emissive:0x111318,
+      color:new T.Color().setScalar(1.1),
+    }));
+  }
   instances(parent,'Directorate • fixtures',lamps,
     new T.MeshBasicMaterial({toneMapped:false}));
 }

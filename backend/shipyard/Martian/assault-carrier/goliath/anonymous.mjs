@@ -1,6 +1,7 @@
 // Head local +X faces forward. Dimensions below are millimetres.
 import * as T from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { serviceMaterial, serviceUV } from './serviceFinish.mjs';
 import { ball, box, loft, rod } from './kit.mjs';
 
 // Fit the 155 mm outer radius including goggles to the 15 cm hit sphere.
@@ -46,18 +47,26 @@ function privacyMap(id) {
 }
 
 function face(head,id) {
-  const skin = new T.MeshStandardMaterial({map:privacyMap(id),roughness:.89});
+  const skin = new T.MeshStandardMaterial({map:privacyMap(id),roughness:.89,vertexColors:true});
   const mesh = loft(head,skin,[
     [-113,25,32,56],[-105,45,49,47],[-76,67,71,33],
     [-49,81,79,22],[-22,85,84,18],[16,88,82,13],[55,87,81,10],
   ],20);
   const p = mesh.geometry.attributes.position;
   const uv = new Float32Array(p.count*2);
+  const shade = new Float32Array(p.count*3);
   for (let i=0; i<p.count; i++) {
+    // Soft occlusion under the brow, around the hood and inside the chin cup.
+    // It surrounds the same 9 by 9 privacy mosaic at every viewing distance.
+    const brow = T.MathUtils.smoothstep(p.getZ(i),-8,43);
+    const hood = 1-T.MathUtils.smoothstep(p.getX(i),8,77);
+    const chin = 1-T.MathUtils.smoothstep(p.getZ(i),-113,-78);
+    shade.fill(1-.66*Math.max(brow,hood,chin),3*i,3*i+3);
     uv[2*i] = .5+p.getY(i)/168;
     uv[2*i+1] = (p.getZ(i)+114)/162;
   }
   mesh.geometry.setAttribute('uv',new T.BufferAttribute(uv,2));
+  mesh.geometry.setAttribute('color',new T.BufferAttribute(shade,3));
   mesh.name = 'Anonymized face';
   mesh.geometry.scale(scale,scale,scale);
   mesh.castShadow = mesh.receiveShadow = true;
@@ -70,9 +79,18 @@ function helmet() {
   const web = paint(0x343f45), seal = paint(0x151b20), steel = paint(0x68737a);
   const amber = paint(0xd49342);
   // Hood and low nape. The bands rise towards the forehead.
-  loft(pieces,web,[[-118,69,66,-7],[-76,91,82,-10],[-11,102,91,-10],[49,100,91,-4]],16);
+  const hood = loft(pieces,web,[[-118,69,66,-7],[-76,91,82,-10],[-11,102,91,-10],[49,100,91,-4]],16);
+  // Mirror the weave along the nape so the side projection never stretches
+  // across the rear-facing cloth.
+  const liner = hood.geometry.attributes.position, weave = new Float32Array(liner.count*2);
+  for (let i=0;i<liner.count;i++) {
+    weave[2*i] = Math.abs((i%16)-8)/8;
+    weave[2*i+1] = (liner.getZ(i)+118)/167;
+  }
+  hood.geometry.setAttribute('uv',new T.BufferAttribute(weave,2));
   function band(color,profile,slope,strap=false) {
-    const {geometry} = loft(pieces,color,profile,24);
+    const piece = loft(pieces,color,profile,24);
+    const {geometry} = piece;
     const p = geometry.attributes.position;
     for (let i=0; i<p.count; i++) {
       const lift = slope*p.getX(i);
@@ -81,9 +99,24 @@ function helmet() {
       if (strap && p.getX(i)>0) p.setX(i,p.getX(i)*.74);
     }
     geometry.computeVertexNormals();
+    if (color===shell) {
+      // Open the crown chart at the nape. The duplicate rear vertices carry
+      // the same smooth normal but land on the opposite edges of the print.
+      const g = geometry.toNonIndexed(), uv = new Float32Array(g.attributes.position.count*2);
+      for (let i=0;i<geometry.index.count;i++) {
+        const index = geometry.index.getX(i), row = Math.floor(index/24);
+        const segment = (index+12)%24;
+        const rear = segment===0 && (Math.floor(i/6)%24===11);
+        uv[2*i] = rear ? 1 : segment/24;
+        uv[2*i+1] = row<profile.length ? (profile[row][0]-12)/132 : 1;
+      }
+      g.setAttribute('uv',new T.BufferAttribute(uv,2));
+      piece.geometry = mergeVertices(g);
+    }
+    return piece;
   }
   band(seal,[[3,123,102,-4],[8,132,109,-4],[17,131,108,-4]],.26);
-  band(shell,[
+  const crown = band(shell,[
     [12,130,107,-4],[25,130,108,-4],[61,117,103,-5],[89,102,93,-7],
     [116,87,74,-9],[134,57,48,-10],[142,29,25,-10],[144,11,9,-10],
   ],.26);
@@ -141,6 +174,13 @@ function helmet() {
   goggles.setAttribute('position',new T.Float32BufferAttribute(coords,3));
   goggles.setAttribute('color',new T.Float32BufferAttribute(colors,3));
   goggles.computeVertexNormals();
+  const glass = new Float32Array(2*(center+1));
+  for (let i=0;i<=center;i++) {
+    glass[2*i] = .5+coords[3*i+1]/196;
+    glass[2*i+1] = (coords[3*i+2]-37)/66;
+  }
+  goggles.setAttribute('uv',new T.BufferAttribute(glass,2));
+  serviceUV(goggles,'glass',true);
 
   // Twin ear defenders, pivot arms and the two branches of the chin strap.
   for (const s of [-1,1]) {
@@ -157,6 +197,13 @@ function helmet() {
     strap([71,s*54,-107],[85,0,-114]);
     box(pieces,seal,26,s*89,-68,29,10,23).rotation.y = .5;
     box(pieces,steel,26,s*95,-68,18,3,11).rotation.y = .5;
+    box(pieces,seal,26,s*97,-68,12,2,5).rotation.y = .5;
+    // Slotted adjuster and two jaw pads just inside the strap.
+    box(pieces,web,26,s*98,-68,3,2,10).rotation.y = .5;
+    ball(pieces,seal,71,s*52,-103,18,10,10,10);
+    box(pieces,seal,45,s*91,3,23,7,19).rotation.y = .24;
+    box(pieces,steel,45,s*95,3,17,3,12).rotation.y = .24;
+    box(pieces,web,45,s*97,3,12,3,9).rotation.y = .24;
 
     const cup = loft(pieces,seal,[[73,37,48],[90,43,51],[115,41,46],[124,29,35]],14);
     cup.rotation.x = -s*Math.PI/2;
@@ -164,7 +211,13 @@ function helmet() {
     const cap = loft(pieces,shell,[[109,42,46],[124,36,40],[131,24,30]],14);
     cap.rotation.x = cup.rotation.x;
     cap.position.copy(cup.position);
+    box(pieces,seal,-5,s*130,-16,39,5,40);
     box(pieces,blue,-5,s*131,-16,36,4,35);
+    for (const dx of [-10,-5,0,5,10]) box(pieces,seal,-5+dx,s*134,-25,2,3,7).rotation.y = .3;
+    for (const z of [7,-39]) {
+      rod(pieces,steel,[-5,s*128,z],[-5,s*132,z],3,8);
+      box(pieces,seal,-5,s*132,z,4,2,1).rotation.y = .5;
+    }
     for (const x of [-14,-5,4]) box(pieces,tape,x,s*134,-12,5,3,13).rotation.y = .3;
     for (const x of [-38,28]) {
       rod(pieces,steel,[x,s*123,-20],[x*.64,s*120,22],3,7);
@@ -184,19 +237,27 @@ function helmet() {
   rod(pieces,seal,[-129,32,15],[-112,82,-1],3,7);
   rod(pieces,seal,[-112,82,-1],[-74,99,-23],3,7);
   rod(pieces,seal,[-74,99,-23],[-37,104,-18],3,7);
-  box(pieces,amber,-5,134,-25,12,4,5);
+  box(pieces,amber,-5,136,-25,12,4,5);
   rod(pieces,seal,[25,126,-20],[85,105,-49],4,8);
   rod(pieces,seal,[85,105,-49],[120,48,-61],4,8);
-  ball(pieces,seal,120,43,-62,11,19,12,10);
+  ball(pieces,seal,120,43,-62,11,19,12,12);
+  rod(pieces,steel,[114,59,-59],[115,56,-59],9,10);
+  for (const dy of [-6,-3,0,3,6]) box(pieces,web,130,42+dy,-61,2,1,7);
 
   // One indexed hardware draw. Retain a CPU template, giving each actor
   // its own disposable geometry so a deck transition can free all buffers.
   const parts = pieces.children.map(part => {
     part.updateMatrix();
     const g = part.geometry.applyMatrix4(part.matrix);
-    g.deleteAttribute('uv');
+    const surface = part===crown ? 'crown' : part.material===web ? 'web'
+      : part.material===steel ? 'steel' : part.material===seal ? 'rubber' : 'polymer';
+    serviceUV(g,surface,part===crown || part===hood);
     const data = new Float32Array(g.attributes.position.count*3);
-    for (let i=0; i<data.length; i+=3) part.material.color.toArray(data,i);
+    const tint = part===crown ? new T.Color(.5,.5,.5) : part.material.color;
+    const light = new T.Color();
+    for (let i=0; i<data.length; i+=3) {
+      light.copy(tint).multiplyScalar(.95+.16*g.attributes.normal.getZ(i/3)).toArray(data,i);
+    }
     g.setAttribute('color',new T.BufferAttribute(data,3));
     return g;
   });
@@ -207,8 +268,7 @@ let template;
 export function anonymous(head,id) {
   face(head,id >>> 0);
   template ??= helmet();
-  const gear = new T.Mesh(template.clone(),
-    new T.MeshStandardMaterial({vertexColors:true,roughness:.63,metalness:.12}));
+  const gear = new T.Mesh(template.clone(),serviceMaterial());
   gear.name = 'UNN helmet and comms';
   gear.castShadow = gear.receiveShadow = true;
   head.add(gear);

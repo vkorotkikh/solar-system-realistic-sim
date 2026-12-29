@@ -24,8 +24,8 @@ function distance(a,b) {
   return Math.hypot(a.x-b.x,a.y-b.y);
 }
 
-// Use local fire teams in the larger mission areas. One fighter covers the
-// contact while the two wings alternate moving and watching the approach.
+// Keep the local pair together for a whole route. Other posts can contribute a
+// sighting without repeatedly reversing the mover in the middle of an aisle.
 function missionPlan({plan,walkable,route,blocked}) {
   const homes = plan.starts.map(home);
   const stations = posts(homes,plan.panels,walkable);
@@ -35,11 +35,13 @@ function missionPlan({plan,walkable,route,blocked}) {
       homes.every(other => distance(point,other)>2);
   }) ?? base);
   const sensor = new Vector3();
-  let contact = null, lastSeen = -Infinity, nextBound = 0, wing = 0;
-  let contactSector, search, strength, gateOpen;
+  const sight = (point,contact) => !blocked(sensor.copy(point).setZ(1.715),contact);
+  const down = new Set();
+  let contact = null, lastSeen = -Infinity, bound = null;
+  let contactSector, gateOpen;
 
-  // Cache connectivity while the door is sealed. On the first ship deck
-  // the space outside the pod also wraps around both sides of the plug.
+  // The pod's apron wraps around the sealed door, so use reachability
+  // instead of comparing coordinates with the plane of the gate.
   const connected = new Map();
   function sector(point) {
     if (!plan.gate || plan.gate.open) return true;
@@ -47,12 +49,69 @@ function missionPlan({plan,walkable,route,blocked}) {
     return connected.get(point);
   }
 
+  function choose(target,ideal,reserved,side,right) {
+    const {position} = target;
+    const moving = side!==0;
+    let goal = moving ? null : position.clone(), best = Infinity;
+    const options = [];
+    for (const point of stations) {
+      const travel = distance(position,point);
+      if (travel>(moving ? 23 : 5) || distance(point,contact)<2.5 ||
+          reserved.some(other => distance(point,other)<2.6)) continue;
+      const lateral = point.dot(right)-contact.dot(right);
+      if (moving && (travel<3 || Math.abs(lateral)<1.6)) continue;
+      const direct = walkable(position,point);
+      const clear = sight(point,contact);
+      if (!moving && (!direct || !clear)) continue;
+      const shelter = !clear ? -24 : blocked(point,contact) ? (moving ? 2 : 4) :
+        blocked(sensor.setZ(.9),contact) ? 1.5 : 0;
+      const score = distance(ideal,point)+.28*travel+(direct ? 0 : 1.2)-shelter;
+      if (moving) options.push({point,direct,score:score+(side*lateral<0 ? 10 : 0)});
+      else if (score<best) {
+        best = score;
+        goal = point;
+      }
+    }
+    // Check only the most promising approaches. Prefer a route where
+    // the mover can see the contact for more than just the final step.
+    options.sort((a,b) => a.score-b.score);
+    let checked = 0;
+    for (const {point,score,direct} of options) {
+      if (score>=best || checked===8) break;
+      if (!direct && sector(point)!==contactSector) continue;
+      checked++;
+      const path = direct ? [point] : route(position,point);
+      if (!path.length) continue;
+      let from = position, travel = 0, blind = 0;
+      for (const to of path) {
+        const leg = distance(from,to), samples = Math.ceil(leg/2);
+        travel += leg;
+        for (let i=0;i<samples;i++) {
+          sensor.lerpVectors(from,to,(i+.5)/samples).setZ(1.715);
+          if (blocked(sensor,contact)) blind += leg/samples;
+        }
+        from = to;
+      }
+      const cost = score+.8*blind+.5*(travel-distance(position,point));
+      if (cost<best) {
+        best = cost;
+        goal = point;
+      }
+    }
+    return goal;
+  }
+
   return function orders(time,targets,eye) {
     const live = targets.filter(t => t.health>0);
     if (gateOpen!==plan.gate?.open) {
       gateOpen = plan.gate.open;
-      contact = null;
-      nextBound = 0;
+      contact = bound = null;
+    }
+    let casualty;
+    for (const t of targets) if (t.health<=0 && !down.has(t.id)) {
+      t.partner = null;
+      down.add(t.id);
+      casualty = t;
     }
     const observer = live.find(t => t.visible);
     if (observer) {
@@ -60,84 +119,110 @@ function missionPlan({plan,walkable,route,blocked}) {
       contactSector = sector(homes[observer.id]);
       lastSeen = time;
     } else if (time-lastSeen>=8) contact = null;
-
-    // A nearby casualty can be reinforced. Distant posts stay staffed and
-    // a sealed bulkhead isolates communications as well as movement.
-    const team = [];
-    for (const t of live) {
-      const base = homes[t.id];
-      // A long-range sighting can guide the local team, but a distant
-      // spotter peeking out of a doorway must not interrupt their bound.
-      if (contact && distance(t.position,contact)<(t.contact ? 25 : 22) &&
-          sector(base)===contactSector) {
-        t.contact = contact;
-        team.push(t);
-      } else if (t.visible) {
-        t.contact = contact;
-        t.role = 'reserve';
-        t.goal = base;
-      } else {
-        t.contact = null;
-        t.role = 'patrol';
-        t.goal = Math.floor((time+t.id*2.7)/5)%2 ? patrol[t.id] : base;
-      }
+    if (!contact && casualty) {
+      // Even a first-shot loss gives the squad somewhere to investigate.
+      // The operator's hidden position is never part of this report.
+      contact = casualty.position.clone();
+      contactSector = sector(homes[casualty.id]);
+      lastSeen = time-.75;
     }
-    const lost = time-lastSeen>=.75;
+
+    // A spotter in a long passage can be more than 22 m from the contact.
+    // Call the nearest replacements up to one three-person team, leaving
+    // the rest on their own patrols beyond the local engagement.
+    const range = t => distance(t.position,contact);
+    const nearby = contact ? live.filter(t => sector(homes[t.id])===contactSector)
+      .sort((a,b) => range(a)-range(b)) : [];
+    const team = nearby.filter((t,i) => range(t)<(i<3 ? 34 : t.contact ? 25 : 22));
+    // Keep a distant observer on the watch if nobody closer can see.
+    if (observer && !team.some(t => t.visible)) team.push(observer);
+    if (team.length===1) {
+      const relief = nearby.find(t => t!==team[0] && distance(t.position,team[0].position)<20);
+      if (relief) team.push(relief);
+    }
+    for (const t of live) {
+      if (team.includes(t)) {
+        t.contact = contact;
+        continue;
+      }
+      const base = homes[t.id];
+      t.partner = null;
+      t.contact = t.visible ? contact : null;
+      t.role = t.visible ? 'reserve' : 'patrol';
+      // Keep the sentry opposite the sealed boarding pod on watch.
+      const guard = plan.kind==='ship' && plan.gate && !gateOpen && t.id===0;
+      t.goal = !guard && !t.visible && distance(t.position,base)<6 &&
+        Math.floor((time+t.id*2.7)/5)%2 ? patrol[t.id] : base;
+    }
     if (!team.length) {
-      nextBound = 0;
+      bound = null;
       return;
     }
-    if (time<nextBound && team.length===strength && search===lost &&
-        team.every(t => t.role!=='patrol')) return;
-    nextBound = time+3.25;
-    strength = team.length;
-    search = lost;
 
-    const priority = t => distance(t.position,contact) - (t.role==='cover' ? 3 : 0);
-    team.sort((a,b) => Number(b.visible)-Number(a.visible) || priority(a)-priority(b));
-    const anchor = team.shift();
+    const search = time-lastSeen>=.75;
+    const seen = team.some(t => t.visible);
+    const previous = bound?.mover;
+    const arrived = previous && distance(previous.position,previous.goal)<.3;
+    if (bound && bound.search===search && team.includes(bound.anchor) &&
+        (!seen || bound.anchor.visible) && team.every(t => bound.team.includes(t))) {
+      // Rotate on arrival. Keep advancing across long routes while there
+      // is progress, but let another wing take over a stalled approach.
+      if (previous && team.includes(previous) && !arrived) {
+        if (distance(previous.position,bound.mark)>.7) {
+          bound.mark.copy(previous.position);
+          bound.timeout = time+3.25;
+        }
+        if (time<bound.timeout && distance(bound.report,contact)<6) return;
+      } else if (!previous && time<bound.timeout) return;
+    }
+
+    // A mover who can see from the new post takes the watch. Otherwise
+    // retain the old observer and send the other wing on its next route.
+    const priority = t => range(t) - (t.visible ? 50 : 0) -
+      (sight(t.position,contact) ? 8 : 0) - (t===bound?.anchor ? 4 : 0);
+    team.sort((a,b) => priority(a)-priority(b));
+    const anchor = arrived && team.includes(previous) && previous.visible &&
+      sight(previous.position,contact) ? previous : team[0];
     const back = anchor.position.clone().sub(contact).setZ(0).normalize();
     if (!back.lengthSq()) back.y = -1;
     const right = new Vector3(-back.y,back.x,0);
-    const reserved = [];
-    function assign(target,role,across,depth) {
-      const watch = role==='cover' || role==='support';
-      const ideal = contact.clone().addScaledVector(right,across).addScaledVector(back,depth);
-      let best = Infinity, goal = null;
-      for (const point of stations) {
-        const travel = distance(target.position,point);
-        if (travel>(watch ? 5 : 18) || distance(point,contact)<2.5 ||
-            reserved.some(other => distance(point,other)<3)) continue;
-        const direct = walkable(target.position,point);
-        const blind = blocked(sensor.copy(point).setZ(1.715),contact);
-        if (watch && (!direct || (target.visible && blind))) continue;
-        // Reward an open muzzle over a screen that hides the chest or legs.
-        const cover = blind ? -6 : blocked(point,contact) ? 5 :
-          blocked(sensor.setZ(.9),contact) ? 2 : 0;
-        const score = distance(ideal,point)+.3*travel+(direct ? 0 : 2)-cover;
-        if (score<best && (direct || sector(point)===contactSector)) {
-          best = score;
-          goal = point;
-        }
-      }
-      target.role = role;
-      target.goal = goal;
-      reserved.push(goal ?? target.position);
-    }
-
-    if (search) assign(anchor,'search',0,3);
-    else assign(anchor,'cover',wing ? 2 : -2,10);
-    const flanks = team.splice(0,2).sort((a,b) => a.position.dot(right)-b.position.dot(right));
-    for (const [i,t] of flanks.entries()) {
-      const side = flanks.length===2 ? i*2-1 : Math.sign(t.position.dot(right)-contact.dot(right)) || 1;
-      if (flanks.length===1 || i===wing) assign(t,side<0 ? 'left' : 'right',side*7,4);
-      else assign(t,'support',side*7,12);
-    }
-    wing = 1-wing;
+    const across = t => t.position.dot(right)-contact.dot(right);
+    const wings = team.filter(t => t!==anchor).slice(0,2).sort((a,b) => across(a)-across(b));
+    // Let nearby support rotate in while a distant guard keeps its post.
+    const relief = wings.find(t => t.role==='support' && range(t)<22);
+    const mover = relief ?? wings.find(t => t!==previous) ?? wings[0];
+    const support = wings.find(t => t!==mover);
     for (const t of team) {
+      t.partner = null;
       t.role = 'reserve';
       t.goal = homes[t.id];
     }
+    anchor.role = search && !mover ? 'search' : 'cover';
+    // Hold a clear shot while the partner is moving. A short step to a
+    // protective screen is useful only if the rifle clears its top.
+    anchor.goal = choose(anchor,anchor.position,[],0,right);
+    if (anchor.visible && sight(anchor.position,contact) &&
+        (distance(anchor.position,anchor.goal)>3 || !blocked(anchor.goal,contact))) {
+      anchor.goal = anchor.position.clone();
+    }
+    if (mover) {
+      const side = Math.sign(across(mover)) || 1;
+      const ideal = contact.clone().addScaledVector(right,side*(search ? 3 : 4.8))
+        .addScaledVector(back,search ? 2 : 9);
+      const goal = choose(mover,ideal,[anchor.goal],side,right);
+      if (goal) {
+        mover.role = search ? 'search' : goal.dot(right)<contact.dot(right) ? 'left' : 'right';
+        mover.goal = goal;
+        mover.partner = anchor.id;
+        anchor.partner = mover.id;
+      }
+      if (support) {
+        support.role = 'support';
+        support.goal = choose(support,support.position,[anchor.goal,mover.goal],0,right);
+      }
+    }
+    bound = {team,anchor,mover:anchor.partner==null ? null : mover,search,
+      mark:mover?.position.clone(),report:contact,timeout:time+3.25};
   };
 }
 

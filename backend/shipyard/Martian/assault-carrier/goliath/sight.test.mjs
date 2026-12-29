@@ -140,3 +140,48 @@ test('low ready yields to a single centered rifle dot when aiming', t => {
     else assert.ok(dot.y<0);
   }
 });
+
+test('the visor holds the optic, barrel and support hand steady from rest to a jog', t => {
+  const {camera,rig,sight} = fixture(t);
+  const parts = ['Rifle reticle','Rifle muzzle','Left wrist'].map(name => camera.getObjectByName(name));
+  const pixel = part => {
+    const p = part.getWorldPosition(new Vector3()).project(camera);
+    return p.set(p.x*960,p.y*540,0);
+  };
+  for (const focus of [0,1]) {
+    camera.fov = focus ? 49 : 68;
+    camera.updateProjectionMatrix();
+    let rest;
+    for (let i=0;i<=120;i++) {
+      const time = i/30, stride = Math.min(1,time*4);
+      rig.pose({weapon:'rifle',time,stride,gaitPhase:11*time});
+      sight.update('rifle',0,time,0,0,focus,stride);
+      camera.updateMatrixWorld(true);
+      rest ??= parts.map(pixel);
+      for (const [j,part] of parts.entries()) {
+        assert.ok(pixel(part).distanceTo(rest[j])<2,part.name+' drifted over 2 pixels at 1080p');
+      }
+    }
+  }
+});
+
+test('reduced motion suppresses visor sway and recoil without hiding the weapon', t => {
+  const preference = {matches:false};
+  globalThis.matchMedia = () => preference;
+  t.after(() => { delete globalThis.matchMedia; });
+  const {camera,rig,sight} = fixture(t);
+  const view = camera.getObjectByName('Visor arms');
+  for (const weapon of ['rifle','wrist']) {
+    rig.pose({weapon});
+    preference.matches = false;
+    sight.update(weapon,0,0,0,0,0,0);
+    const origin = view.position.clone(), rotation = view.quaternion.clone();
+    sight.update(weapon,1,1,0,0,0,1);
+    assert.ok(!view.position.equals(origin));
+    preference.matches = true;
+    sight.update(weapon,1,1,0,0,0,1);
+    assert.ok(view.visible);
+    assert.ok(view.position.equals(origin));
+    assert.ok(view.quaternion.equals(rotation));
+  }
+});

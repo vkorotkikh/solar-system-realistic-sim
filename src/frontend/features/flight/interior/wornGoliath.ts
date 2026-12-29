@@ -103,7 +103,7 @@ export function createSuitMotion(rig: ReturnType<typeof createGoliath>, field=fa
       impactId = undefined;
     },
     update(crew:Crew, deckZ:number, time:number, dt:number, yaw:number, pitch:number,
-      weapon?:GoliathWeapon, kick=0, reload=0, rifleSpares?:number, rifleSlot?:number, crouch=0) {
+      weapon?:GoliathWeapon, kick=0, reload=0, rifleSpares?:number, rifleSlot?:number, crouch=0, peek=0) {
       crouch = MathUtils.clamp(crouch,0,1);
       const { position, velocity, grounded, suit, footroom } = crew;
       const speed = Math.hypot(velocity.x,velocity.y);
@@ -205,7 +205,7 @@ export function createSuitMotion(rig: ReturnType<typeof createGoliath>, field=fa
       rig.root.rotation.z = heading + Math.PI/2;
       rig.pose({time,gaitPhase:cycle*2*Math.PI,stride,clearance,ready:1-stride,travelAngle,weapon,kick,reload,
         airborne:!grounded,airBlend,boost,thrust,verticalSpeed:velocity.z,landing,brace,
-        rebound:Math.min(1,rebound*Math.E/2),rifleSpares,rifleSlot,crouch,
+        rebound:Math.min(1,rebound*Math.E/2),rifleSpares,rifleSlot,crouch,peek,
         headYaw:Math.sin(look)*tracking,headPitch:pitch*tracking});
       return footroom;
     },

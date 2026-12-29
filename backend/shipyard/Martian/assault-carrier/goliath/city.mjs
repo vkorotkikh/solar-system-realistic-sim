@@ -5,6 +5,7 @@ import * as T from 'three';
 const tau = 2*Math.PI;
 const half = Math.PI/2;
 const sides = [-1,1];
+const drains = [-10,-2.11,2.11,10];
 
 function canvas(w,h=w) {
   const image = document.createElement('canvas');
@@ -22,7 +23,7 @@ function texture(ctx) {
 
 // One batch per material. The last three angles are local tilt about X,
 // roll about Y and azimuth about world Z. Branches point along local Y.
-function batch(parent,geometry,material,parts,shadow=true) {
+function batch(parent,geometry,material,parts,shadow=true,receive=shadow) {
   if (!parts.length) return;
   const mesh = new T.InstancedMesh(geometry,material,parts.length);
   const model = new T.Object3D();
@@ -34,7 +35,8 @@ function batch(parent,geometry,material,parts,shadow=true) {
     mesh.setMatrixAt(i,model.matrix);
     mesh.setColorAt(i,new T.Color(color));
   });
-  mesh.receiveShadow = mesh.castShadow = shadow;
+  mesh.castShadow = shadow;
+  mesh.receiveShadow = receive;
   parent.add(mesh);
 }
 
@@ -58,70 +60,95 @@ function aggregate(random) {
   return tile.canvas;
 }
 
-function paving(ctx,plan,grain,random) {
+// Bake shallow pitting, exposed chips and the bevel of the saw cuts into
+// a two-metre repeat. Red drives relief and occlusion, green roughness.
+function stoneFinish(random) {
+  const size = 512;
+  const data = new Uint8ClampedArray(size*size*2);
+  for (let y=0;y<size;y++) for (let x=0;x<size;x++) {
+    const i = 2*(x+y*size);
+    const v = y%(size/2);
+    const edge = Math.min(x,size-1-x,v,size/2-1-v);
+    const joint = Math.max(0,1-(edge+random()-.5)/5);
+    const grit = (random()-.5)*62;
+    const pore = random()**18;
+    data[i] = 216+grit-88*pore-148*joint;
+    data[i+1] = 177-grit+68*joint+47*pore;
+  }
+  const map = new T.DataTexture(new Uint8Array(data.buffer),size,size,T.RGFormat);
+  map.wrapS = map.wrapT = T.RepeatWrapping;
+  map.channel = 1;
+  map.repeat.set(20,11);
+  map.generateMipmaps = true;
+  map.minFilter = T.LinearMipmapLinearFilter;
+  map.magFilter = T.LinearFilter;
+  map.anisotropy = 4;
+  map.needsUpdate = true;
+  return map;
+}
+
+function paving(ctx,plan,grain,random,wear,lane) {
   // Face all paint towards spawn. In this drawing X grows to the right
   // and Y towards the viewer, so only the plan's X coordinate is negated.
-  ctx.translate(960,0);
-  ctx.scale(48,48);
+  const {width,height} = ctx.canvas;
+  const scale = height/22, halfWidth = lane ? 2 : 20;
+  ctx.translate(width/2,0);
+  ctx.scale(scale,scale);
   ctx.fillStyle = '#383b3a';
   ctx.fillRect(-20,0,40,22);
-  for (let y=0;y<22;y++) for (let x=-20;x<20;x+=2) {
-    const aisle = x===-2 || x===0;
-    ctx.fillStyle = aisle ? '#777875' : '#a6a59c';
+  for (let y=0;y<22;y++) for (let x=-halfWidth;x<halfWidth;x+=2) {
+    ctx.fillStyle = lane ? '#777875' : '#a6a59c';
     ctx.fillRect(x+.012,y+.012,1.976,.976);
     ctx.fillStyle = 'rgba(19,24,25,'+random()*.11+')';
     ctx.fillRect(x+.012,y+.012,1.976,.976);
     ctx.fillStyle = '#fff8e649';
     ctx.fillRect(x+.012,y+.012,1.976,.018);
     ctx.fillRect(x+.012,y+.012,.018,.976);
-  }
-  for (const side of sides) {
-    // Cast iron trench drains at the edge of the approach and planting strip.
-    for (const x of [2.11*side,10*side]) {
-      ctx.fillStyle = '#4a4e4e';
-      ctx.fillRect(x-.11,0,.22,22);
-      ctx.fillStyle = '#1e2122';
-      for (let i=0;i<22;i++) for (let j=0;j<12;j++)
-        ctx.fillRect(x-.079,i+.03+j*.08,.158,.05);
-      ctx.fillStyle = '#b7b8b2';
-      ctx.fillRect(x-.105,0,.022,22);
+    // Short chips at the edges and a few hairline fractures.
+    ctx.fillStyle = '#302d2752';
+    for (let j=0;j<4;j++) {
+      ctx.fillRect(x+wear()*1.94,y,.025+wear()*.047,.022+wear()*.021);
+      ctx.fillRect(x,y+wear()*.94,.026+wear()*.018,.017+wear()*.05);
     }
-    ctx.fillStyle = '#d8b05d';
-    ctx.fillRect(side*1.77-.05,0,.1,22);
-    for (let j=0;j<22;j+=.5) ctx.fillRect(side*1.9-.024,j,.048,.24);
-    for (const y of [3,12,19]) {
-      const x = side*8;
-      ctx.fillStyle = '#272e30';
-      ctx.fillRect(x-.53,y-.53,1.06,1.06);
-      ctx.fillStyle = '#6a7171';
-      ctx.fillRect(x-.495,y-.495,.99,.99);
-      ctx.fillStyle = '#333a3b';
-      for (const s of sides) ctx.fillRect(x+s*.396-.031,y-.07,.062,.14);
+    if (wear()<.09) {
+      let u = x+.2+wear()*1.6;
+      const skew = wear()-.5, length = 5+wear()*6;
+      ctx.beginPath();
+      ctx.moveTo(u,y);
+      for (let j=1;j<length;j++) {
+        u += (wear()+skew-.5)*.14;
+        ctx.lineTo(u,y+j*.06);
+      }
+      ctx.lineWidth = .015;
+      ctx.strokeStyle = '#21211e80';
+      ctx.stroke();
     }
   }
-  ctx.fillStyle = '#e4dec9';
-  ctx.fillRect(-1.72,4.53,3.44,.13);
-  ctx.textAlign = 'center';
-  ctx.font = '900 .56px sans-serif';
-  ctx.fillText('S T O P',0,5.27);
-  for (const y of [9,16]) {
-    ctx.beginPath();
-    ctx.moveTo(0,y-.68);
-    for (const [u,v] of [[.48,0],[.14,0],[.14,.78],[-.14,.78],[-.14,0],[-.48,0]])
-      ctx.lineTo(u,y+v);
-    ctx.fill();
+  for (const x of drains) {
+    const stain = ctx.createLinearGradient(x-.43,0,x+.43,0);
+    stain.addColorStop(0,'#30251d00');
+    stain.addColorStop(.5,'#30251d88');
+    stain.addColorStop(1,'#30251d00');
+    ctx.fillStyle = stain;
+    ctx.fillRect(x-.43,0,.86,22);
+    ctx.fillStyle = '#313331';
+    ctx.fillRect(x-.116,0,.232,22);
   }
+  if (lane) markings(ctx,wear);
+  else utilityCovers(ctx);
   ctx.resetTransform();
   ctx.globalCompositeOperation = 'overlay';
+  ctx.globalAlpha = lane ? .68 : .37;
   ctx.fillStyle = ctx.createPattern(grain,'repeat');
-  ctx.fillRect(0,0,1920,1056);
+  ctx.fillRect(0,0,width,height);
+  ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
 
   // Contact darkening follows the actual cover. The moving gate is clear.
-  ctx.translate(960,0);
-  ctx.scale(48,48);
+  ctx.translate(width/2,0);
+  ctx.scale(scale,scale);
   for (const {x,y,hx,hy,kind} of plan.panels) {
-    if (y<0 || kind==='gate') continue;
+    if (y<0 || kind==='gate' || Math.abs(x)-hx>halfWidth+.5) continue;
     ctx.fillStyle = '#1b17150e';
     for (let i=1;i<11;i++) {
       const r = .0045*i*i;
@@ -141,19 +168,131 @@ function paving(ctx,plan,grain,random) {
   }
 }
 
-function forecourt(parent,plan,random,grain) {
-  const ctx = canvas(1920,1056);
-  paving(ctx,plan,grain,random);
-  const bump = new T.CanvasTexture(grain);
-  bump.wrapS = bump.wrapT = T.RepeatWrapping;
-  bump.repeat.set(12,7);
-  const ground = new T.Mesh(new T.PlaneGeometry(40,22),new T.MeshStandardMaterial({
-    map:texture(ctx),roughness:.73,bumpMap:bump,bumpScale:.009,
-  }));
-  ground.rotation.z = Math.PI;
-  ground.position.y = 11;
-  ground.receiveShadow = true;
-  parent.add(ground);
+function utilityCovers(ctx) {
+  for (const side of sides) {
+    for (const y of [3,12,19]) {
+      const x = side*8;
+      ctx.fillStyle = '#272e30';
+      ctx.fillRect(x-.53,y-.53,1.06,1.06);
+      ctx.fillStyle = '#6a7171';
+      ctx.fillRect(x-.495,y-.495,.99,.99);
+      ctx.fillStyle = '#333a3b';
+      for (const s of sides) ctx.fillRect(x+s*.396-.031,y-.07,.062,.14);
+      for (const a of sides) for (const b of sides)
+        ctx.fillRect(x+a*.41-.031,y+b*.41-.031,.062,.062);
+      for (let i=-4;i<=4;i++) for (let j=-3;j<=3;j++) {
+        ctx.fillStyle = '#a4a9a4';
+        ctx.fillRect(x+j*.092-.031,y+i*.092,.062,.026);
+        ctx.fillStyle = '#373e3f';
+        ctx.fillRect(x+j*.092-.031,y+i*.092+.026,.062,.019);
+      }
+    }
+  }
+}
+
+function markings(ctx,wear) {
+  for (const side of sides) {
+    ctx.fillStyle = '#d8b05d';
+    ctx.fillRect(side*1.77-.05,0,.1,22);
+    for (let j=0;j<22;j+=.5) ctx.fillRect(side*1.9-.024,j,.048,.24);
+  }
+  ctx.fillStyle = '#e4dec9';
+  ctx.fillRect(-1.72,4.53,3.44,.13);
+  ctx.textAlign = 'center';
+  ctx.font = '900 .56px sans-serif';
+  ctx.fillText('S T O P',0,5.27);
+  for (const y of [9,16]) {
+    ctx.beginPath();
+    ctx.moveTo(0,y-.68);
+    for (const [u,v] of [[.48,0],[.14,0],[.14,.78],[-.14,.78],[-.14,0],[-.48,0]])
+      ctx.lineTo(u,y+v);
+    ctx.fill();
+  }
+  // Paint loss and rubber scuffs in the most heavily trafficked lane.
+  for (let i=0;i<2000;i++) {
+    const u = i%2 ? (wear()<.5 ? -1 : 1)*(1.7+wear()*.14) : wear()*3.4-1.7;
+    ctx.fillStyle = i%3 ? '#4846406b' : '#716e65bf';
+    ctx.fillRect(u,wear()*22,.013+wear()*.05,.01+wear()**5*.13);
+  }
+  for (let i=0;i<56;i++) {
+    ctx.save();
+    ctx.translate(wear()*3-1.5,wear()*22);
+    ctx.rotate(wear()*1.4-.7);
+    ctx.fillStyle = '#2e281d18';
+    for (let j=0;j<6;j++) ctx.fillRect(j*.018,wear()*.06,.016,.08+wear()*.26);
+    ctx.restore();
+  }
+}
+
+// Reuse a metre of cast iron along all four trenches. Keep the grilles
+// flush with the walkable plane and behind any bullet decals.
+function grilles(parent,grain) {
+  const ctx = canvas(96,432);
+  ctx.fillStyle = '#202427';
+  ctx.fillRect(0,0,96,432);
+  ctx.fillStyle = '#5a6061';
+  ctx.fillRect(10,3,76,426);
+  for (const x of [2,88]) {
+    ctx.fillStyle = '#a9a9a0';
+    ctx.fillRect(x,0,6,432);
+    ctx.fillStyle = '#d1cbbc';
+    ctx.fillRect(x,0,2,432);
+  }
+  for (let y=28;y<404;y+=24) for (const x of [16,52]) {
+    ctx.fillStyle = '#a3a39a';
+    ctx.fillRect(x,y+2,28,15);
+    ctx.fillStyle = '#080b0d';
+    ctx.fillRect(x,y,28,15);
+    ctx.fillStyle = '#303534';
+    ctx.fillRect(x,y,28,4);
+  }
+  for (const x of [23,73]) for (const y of [15,417]) {
+    ctx.fillStyle = '#1d1d1b';
+    ctx.fillRect(x-6,y-6,12,12);
+    ctx.fillStyle = '#989288';
+    ctx.fillRect(x-4,y-4,8,8);
+    ctx.fillStyle = '#494842';
+    ctx.fillRect(x-2,y-2,4,4);
+  }
+  ctx.globalCompositeOperation = 'overlay';
+  ctx.drawImage(grain,0,0);
+  const map = texture(ctx), parts = [];
+  map.wrapT = T.RepeatWrapping;
+  map.repeat.y = 22;
+  for (const x of drains) parts.push([0xffffff,x,11,0,.22,22,1]);
+  batch(parent,new T.PlaneGeometry(),new T.MeshStandardMaterial({
+    map,bumpMap:map,bumpScale:.18,metalness:.42,roughness:.6,
+    polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
+  }),parts,false,true);
+}
+
+function forecourt(parent,plan,random,grain,wear) {
+  const stone = stoneFinish(wear);
+  // Reserve the higher texel density for the painted four-metre approach.
+  // Both meshes use the same world-space coordinates for the stone grain.
+  for (const lane of [false,true]) {
+    const ctx = lane ? canvas(512,2816) : canvas(1600,880);
+    paving(ctx,plan,grain,lane ? wear : random,wear,lane);
+    const plane = lane ? new T.PlaneGeometry(4,22) : new T.PlaneGeometry(40,22,3,1);
+    const {position,uv} = plane.attributes;
+    if (!lane) {
+      // Shift the two inner columns to the drains and omit the centre quad.
+      for (const i of [1,2,5,6]) position.setX(i,i%2 ? -2 : 2);
+      plane.setIndex([0,4,1,4,5,1,2,6,3,6,7,3]);
+    }
+    const detail = uv.clone();
+    for (let i=0;i<uv.count;i++) detail.setX(i,.5+position.getX(i)/40);
+    if (!lane) plane.setAttribute('uv',detail);
+    plane.setAttribute('uv1',detail);
+    const ground = new T.Mesh(plane,new T.MeshStandardMaterial({
+      map:texture(ctx),roughnessMap:stone,aoMap:stone,bumpMap:stone,bumpScale:1.36,
+    }));
+    ground.rotation.z = Math.PI;
+    ground.position.y = 11;
+    ground.receiveShadow = true;
+    parent.add(ground);
+  }
+  grilles(parent,grain);
 }
 
 // Draw a single leafy spray. Cutout cards point out from each shoot and
@@ -192,8 +331,39 @@ function spray(random) {
   return texture(ctx);
 }
 
-function trees(parent,plan,random,grain) {
+function mulch(parent,beds,grain,wear) {
+  const ctx = canvas(256,512);
+  ctx.fillStyle = '#483328';
+  ctx.fillRect(0,0,256,512);
+  const chips = ['#735136','#926845','#36281f','#594131','#b89863','#392d22'];
+  for (let i=0;i<7200;i++) {
+    const x = wear()*256, y = wear()*512;
+    ctx.beginPath();
+    ctx.ellipse(x,y,1+wear()*4,.6+wear()*1.6,wear()*Math.PI,0,tau);
+    ctx.fillStyle = chips[i%chips.length];
+    ctx.fill();
+  }
+  ctx.globalCompositeOperation = 'overlay';
+  ctx.drawImage(grain,0,0);
+  ctx.globalCompositeOperation = 'source-over';
+  const shadow = ctx.createRadialGradient(128,256,22,128,256,146);
+  shadow.addColorStop(0,'#17140fd4');
+  shadow.addColorStop(1,'#17140f00');
+  ctx.fillStyle = shadow;
+  ctx.fillRect(0,0,256,512);
+  for (let i=0;i<16;i++) {
+    ctx.strokeStyle = '#13110e12';
+    ctx.strokeRect(i,i,256-i*2,512-i*2);
+  }
+  const map = texture(ctx);
+  batch(parent,new T.PlaneGeometry(),new T.MeshStandardMaterial({
+    map,bumpMap:map,bumpScale:.72,roughness:.99,
+  }),beds,false,true);
+}
+
+function trees(parent,plan,random,grain,wear) {
   const branches = [], leaves = [];
+  const beds = [];
   const bark = 0xcaaa8a;
   function branch(x,y,z,dx,dy,dz,r) {
     const length = Math.hypot(dx,dy,dz);
@@ -232,12 +402,14 @@ function trees(parent,plan,random,grain) {
   for (const {kind,x,y,hx,hy,height} of plan.panels) {
     if (kind!=='planter') continue;
     const soil = height-.06;
+    beds.push([0xffffff,x,y,soil+.002,2*hx-.24,2*hy-.24,1]);
     canopy(x,y,soil,1+random()*.15);
     for (let i=0;i<152;i++) {
       const u = x+(random()*2-1)*(hx-.36), v = y+(random()*2-1)*(hy-.36);
       shoot(u,v,soil-.032,.28+random()*.21,i%3 ? 0x567138 : 0x86994d);
     }
   }
+  mulch(parent,beds,grain,wear);
   // Smaller boulevard trees opposite the mission area.
   for (const side of sides) {
     for (const y of [-5,10,24]) canopy(side*35,y,0,.86);
@@ -260,10 +432,41 @@ function trees(parent,plan,random,grain) {
   }),leaves);
 }
 
+// Cast concrete picks up spray at the foot and oxide below the anchors.
+function curbFinish(grain,wear) {
+  const ctx = canvas(512,192);
+  const wash = ctx.createLinearGradient(0,0,0,192);
+  wash.addColorStop(0,'#8b8a86');
+  wash.addColorStop(.07,'#ebebe8');
+  wash.addColorStop(.74,'#d3d1ca');
+  wash.addColorStop(1,'#827669');
+  ctx.fillStyle = wash;
+  ctx.fillRect(0,0,512,192);
+  for (let i=0;i<780;i++) {
+    ctx.fillStyle = i%3 ? '#241b130a' : '#ded2ad19';
+    ctx.fillRect(wear()*512,192,wear()*7,-195*wear()**3);
+  }
+  for (const x of [45,467]) {
+    for (let i=0;i<40;i++) {
+      ctx.fillStyle = '#68442a0a';
+      ctx.fillRect(x-9+wear()*16,48,wear()*4,wear()**2*116);
+    }
+  }
+  ctx.strokeStyle = '#56493d67';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(0,0,512,192);
+  ctx.strokeStyle = '#ffffff98';
+  ctx.strokeRect(4,4,504,184);
+  ctx.globalCompositeOperation = 'overlay';
+  ctx.drawImage(grain,0,0);
+  const map = texture(ctx);
+  return new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:.34,roughness:.9});
+}
+
 // Repeat the street section on the three open sides of the compound.
 // Local U runs along the kerb, V points away from the playable area.
-function boulevard(parent,grain) {
-  const parts = [], wheels = [];
+function boulevard(parent,grain,wear) {
+  const parts = [], wheels = [], base = [];
   const curb = 0xbab7ac, steel = 0x434d50, dark = 0x242a30;
   const paint = 0xf2edda, amber = 0xf2ac42, blue = 0x23558d;
   const grit = new T.CanvasTexture(grain);
@@ -288,11 +491,16 @@ function boulevard(parent,grain) {
     box(steel,center,.19,1.41,length,.13,.082);
     box(curb,center,.19,1.464,length,.11,.024);
     for (let u=center-length/2+1;u<center+length/2;u+=2) {
-      box(curb,u,.2,.36,1.986,.38,.73);
+      const shade = wear()<.5 ? 0xc7c3b8 : 0xd1cdc2;
+      base.push([shade,side ? side*20.2 : u,side ? u : 22.2,.36,1.986,.38,.73,0,0,-side*half]);
       box(steel,u,.2,1.1,.13,.19,.64);
       box(dark,u,.08,1.13,.132,.065,.28);
       box(amber,u,.045,1.13,.095,.02,.21);
-      for (const offset of sides) box(steel,u+offset*.82,.01,.54,.058,.025,.058);
+      box(paint,u,.034,1.17,.09,.006,.014);
+      for (const offset of sides) {
+        box(steel,u+offset*.82,.01,.54,.058,.025,.058);
+        box(0xa39a85,u+offset*.82,-.005,.54,.034,.008,.034);
+      }
     }
     for (let u=center-length/2;u<center+length/2;u+=.24) box(steel,u,.2,1.1,.023,.04,.56);
 
@@ -354,6 +562,7 @@ function boulevard(parent,grain) {
       }
     }
   }
+  batch(parent,new T.BoxGeometry().rotateX(half),curbFinish(grain,wear),base);
   batch(parent,new T.BoxGeometry(),new T.MeshLambertMaterial(),parts);
   batch(parent,new T.CylinderGeometry(1,1,1,12),new T.MeshLambertMaterial(),wheels);
 }
@@ -455,9 +664,11 @@ function skyline(parent,random) {
 export function city(parent,plan) {
   let seed = 7342;
   const random = ()=>(seed=seed*16807%2147483647)/2147483647;
+  let wearSeed = 167;
+  const wear = ()=>(wearSeed=wearSeed*16807%2147483647)/2147483647;
   const grain = aggregate(random);
-  forecourt(parent,plan,random,grain);
-  trees(parent,plan,random,grain);
-  boulevard(parent,grain);
+  forecourt(parent,plan,random,grain,wear);
+  trees(parent,plan,random,grain,wear);
+  boulevard(parent,grain,wear);
   skyline(parent,random);
 }

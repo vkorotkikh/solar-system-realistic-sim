@@ -17,6 +17,7 @@ import { missionWorld } from './missionWorld.mjs';
 import { missionState, missionObstacles, exercise } from './missionState.mjs';
 import { bodyCamera } from './bodyCamera.mjs';
 import { missionHud } from './missionHud.mjs';
+import { squadRadio } from './squadRadio.mjs';
 import { soldier } from './soldier.mjs';
 import { spawn } from './houseLayout.mjs';
 import { createVisor } from './hud.mjs';
@@ -48,7 +49,8 @@ function start() {
   const scene = new T.Scene();
   scene.add(camera);
   const cameraMotion = bodyCamera();
-  let operation, plan, field, world, effects, status, drill, drones, crew, bodies;
+  const steady = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let radio, operation, plan, field, world, effects, status, drill, drones, crew, bodies;
   let transfer, focus = 0, elapsed = 0;
   const removeHall = mission ? null : buildHall(scene,house);
   // A soft camera-side reflection separates the graphite armor from the dark lanes.
@@ -82,6 +84,7 @@ function start() {
   function stage(deck=1) {
     if (drill) unload();
     if (mission) {
+      radio = squadRadio();
       operation = missionState(mode,deck);
       ({plan,field} = operation);
       world = missionWorld(scene,plan);
@@ -121,7 +124,7 @@ function start() {
     });
   }
   const controls = rangeInput({
-    mission, interact,
+    mission, interact, canInteract:available,
     select,reload,reset,unlock:audio.unlock,
     toggleCrouch() { setCrouch(!duck); },
     toggleView() { visor = !visor; },
@@ -224,11 +227,12 @@ function start() {
   const forward = new T.Vector3(), right = new T.Vector3(), direction = new T.Vector3();
   const eye = new T.Vector3(), point = new T.Vector3(), travel = new T.Vector3();
   const muzzle = new T.Vector3(), projection = new T.Vector3();
-  function follow(dt,aiming) {
+  function follow(dt,aiming,lean) {
     // Converge the chase and visor sights at the middle practice target's
     // starting distance. The offset camera keeps the barrel out of the reticle.
     eye.copy(crew.position);
     eye.z -= .032 + .085*suit.landing + crouchDrop*crouch;
+    field?.lean.update(eye,right,crew.grounded ? lean : 0,dt);
     direction.copy(forward).multiplyScalar(Math.cos(pitch)).setZ(Math.sin(pitch));
     point.copy(eye).addScaledVector(direction,house ? 12 : 18);
     const c = camera.position;
@@ -263,6 +267,7 @@ function start() {
     }
     camera.lookAt(point);
     if (mission) cameraMotion.update(camera,crew,dt,{inside,aiming,kick,crouch});
+    if (mission && inside && !steady.matches) camera.rotateZ(-.067*field.lean.amount);
     camera.updateMatrixWorld();
     camera.getWorldDirection(direction);
     actor.visible = !inside;
@@ -316,7 +321,7 @@ function start() {
       return;
     }
     if (input.jump || input.lift>0) setCrouch(false);
-    if (input.jump || input.lift || input.forward || input.right) drill.begin();
+    if (input.jump || input.lift || input.forward || input.right || input.lean) drill.begin();
     time += dt;
     yaw += input.turn;
     pitch = T.MathUtils.clamp(pitch + input.tilt,-.8,.65);
@@ -334,7 +339,7 @@ function start() {
     syncBodies();
     crew.step(dt,travel,acceleration);
     operation?.visit(crew.position);
-    const inside = follow(dt,mission && !!input.aiming);
+    const inside = follow(dt,mission && !!input.aiming,input.lean);
     if (world?.update(eye,dt)) operation.open(crew.obstacles);
     const {aimX,aimY} = input;
     const aim = sight.aim(eye,point,aimX,aimY);
@@ -345,7 +350,7 @@ function start() {
     // Feed can finish and release a held shot during this frame. Bring the
     // hologram and both muzzles back on aim before tracing that shot.
     const exchange = weapon==='rifle' && drill.reloading<=dt ? 0 : drill.rifleReloadProgress;
-    suit.update(crew,0,time,dt,aim.yaw,aim.pitch,weapon,kick,exchange,rifleSpares,rifleSlot,crouch);
+    suit.update(crew,0,time,dt,aim.yaw,aim.pitch,weapon,kick,exchange,rifleSpares,rifleSlot,crouch,field?.lean.amount);
     sight.update(inside ? weapon : undefined,kick,time,aim.pitch,weapon==='rifle' ? exchange : drill.reloadProgress,
       mission ? focus : 1,crew.velocity.length()/GOLIATH.walkSpeed);
     if (inside) muzzle.copy(sight.muzzle(weapon));
@@ -353,6 +358,8 @@ function start() {
     const ray = house ? (field?.alignShot ?? alignShot)(eye,camera.position,aim.direction,drill.targets)
       : {origin:camera.position,direction:aim.direction};
     const events = drill.step(dt,input.trigger,ray.origin,ray.direction,muzzle,input.single);
+    const call = mission && drill.playing && !transfer && radio(drill.elapsed,drill.targets,events,eye);
+    if (call) audio.emit(call);
     if (input.reloadAfterShot) reload();
     if (drill.over && document.pointerLockElement) document.exitPointerLock();
     rotor.quaternion.setFromAxisAngle(axis,drill.rotorAngle);
@@ -378,13 +385,13 @@ function start() {
       const action = available(), key = $('interact');
       key.hidden = !action;
       if (action) {
-        const prompt = action==='lift' ? 'E · Take lift' : mode==='ship' ? 'E · Breach hull' : 'E · Breach gate';
+        const prompt = action==='lift' ? 'Tap E · Take lift' : mode==='ship' ? 'Tap E · Breach hull' : 'Tap E · Breach gate';
         if (key.textContent!==prompt) key.textContent = prompt;
       }
     }
     if (house) status.update({health:drill.health,kills:drill.kills,total:drones.length,
       time:elapsed+drill.elapsed,crouch,events,playing:drill.playing,over:drill.over,
-      eye,yaw,armor:drill.armor,entered:plan?.entered,
+      eye,yaw,call,lean:field?.lean.amount,armor:drill.armor,entered:plan?.entered,
       transition:transfer ? 'Lift · Deck 0'+transfer.to : '',transitionProgress:transfer ? transfer.time/1.6 : 0});
     hud.update({weapon,ammo:drill.ammo,reloadRequested:time<noticeUntil,capacity:drill.capacity,reloading,kills:drill.kills,
       reloadProgress,reloadStage,rifleSpares:drill.rifleSpares,aimX,aimY,altitude:crew.footroom,

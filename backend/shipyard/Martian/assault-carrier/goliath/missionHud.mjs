@@ -46,6 +46,7 @@ export function missionHud(host,plan) {
       <div>Armor <b id="mission-armor"></b><i><i id="mission-plates"></i></i></div>
       <span id="house-posture"></span>
     </div>
+    <div id="mission-radio" role="status" hidden><b id="mission-unit"></b><span id="mission-message"></span></div>
     <div id="mission-hit" hidden><i id="mission-direction"></i></div>
     <div id="mission-fade" role="status" hidden></div>
     <div id="mission-result" hidden>
@@ -59,17 +60,25 @@ export function missionHud(host,plan) {
   host.append(hud);
   const ship = plan.kind==='ship';
   text(el.location,(ship ? 'Deck '+two(plan.deck) : 'Earth')+' / '+plan.title);
-  let hitUntil = 0, source;
+  let hitUntil = 0, callUntil = 0, source;
 
   return {
     update({health,armor,kills,total,time,crouch,events=[],playing,over,
-        eye,yaw,entered,transition='',transitionProgress=0}) {
+        eye,yaw,entered,lean=0,call,transition='',transitionProgress=0}) {
       const left = total-kills;
       text(el.left,String(left));
       meter(el.health,el.suit,health);
       meter(el.armor,el.plates,armor);
-      text(el.posture,crouch>=.5 ? 'Crouched' : 'Standing');
+      const posture = crouch>=.5 ? 'Crouched' : 'Standing';
+      text(el.posture,posture+(lean<-.1 ? ' · Lean left' : lean>.1 ? ' · Lean right' : ''));
       hud.classList.toggle('critical',health<=25);
+
+      if (call) {
+        text(el.unit,call.unit);
+        text(el.message,call.message);
+        callUntil = time+1.85;
+      }
+      hide(el.radio,!playing || over || !!transition || time>=callUntil);
 
       const gate = !entered && plan.gate;
       const lift = !gate && !left && plan.exit;

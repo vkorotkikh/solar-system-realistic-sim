@@ -21,7 +21,7 @@ function fixture() {
   return {camera,crew,point,motion,frame};
 }
 
-test('the projected dot, shot and eye stay aligned through turns, strides, recoil and zoom', t => {
+test('the projected dot, shot and eye stay aligned through turns, strides, leaning, recoil and zoom', t => {
   const {camera,point,frame} = fixture();
   const rig = createGoliath({field:true});
   const sight = createSight(camera,rig.root);
@@ -34,12 +34,14 @@ test('the projected dot, shot and eye stay aligned through turns, strides, recoi
     camera.fov = aiming ? 49 : 67;
     camera.updateProjectionMatrix();
     for (let i=0;i<24;i++) {
-      const kick = Math.exp(-i/4);
+      const kick = Math.exp(-i/4), peek = Math.sin(i*Math.PI/12);
       point.set(Math.sin(.11*i),Math.cos(.11*i),.6*Math.sin(.4*i)).multiplyScalar(12).add(eye);
       const direction = point.clone().sub(eye).normalize();
       frame(1/60,{aiming,kick});
+      camera.rotateZ(-.067*peek);
+      camera.updateMatrixWorld();
       const aim = sight.aim(eye,point,0,0);
-      rig.pose({weapon:'rifle',stride:1,gaitPhase:i*Math.PI/12,kick,headPitch:aim.pitch});
+      rig.pose({weapon:'rifle',stride:1,gaitPhase:i*Math.PI/12,peek,kick,headPitch:aim.pitch});
       sight.update('rifle',kick,i/60,aim.pitch);
       assert.ok(camera.position.equals(eye));
       assert.ok(aim.direction.distanceTo(direction)<1e-12);
@@ -50,42 +52,40 @@ test('the projected dot, shot and eye stay aligned through turns, strides, recoi
   }
 });
 
-test('bank follows the stride at different frame rates, settles in flight and eases when braced', () => {
-  function walk(fps,options) {
-    const {frame,crew,camera} = fixture();
-    let peak=0, end;
-    for (let i=0;i<fps;i++) {
-      end = frame(1/fps,options);
-      peak = Math.max(peak,Math.abs(end));
+test('walking, turning, strafing and flight leave the horizon and magnification steady', () => {
+  for (const fps of [30,60,120]) {
+    const {frame,crew,camera,point} = fixture();
+    for (const aiming of [false,true]) {
+      camera.fov = aiming ? 49 : 68;
+      camera.zoom = aiming ? 1.1 : 1;
+      camera.updateProjectionMatrix();
+      const projection = camera.projectionMatrix.clone();
+      for (let i=0;i<3*fps;i++) {
+        const t = i/fps;
+        crew.grounded = t<2;
+        crew.velocity.set(t<1 ? 0 : 2.6,t<1 ? -2.6 : 0,crew.grounded ? 0 : 4);
+        point.set(12*Math.sin(t),-12*Math.cos(t),3).add(camera.position);
+        assert.ok(Math.abs(frame(1/fps,{aiming,crouch:t<1 ? 0 : 1}))<1e-12);
+        assert.equal(camera.zoom,aiming ? 1.1 : 1);
+        assert.ok(camera.projectionMatrix.equals(projection));
+      }
     }
-    const zoom = camera.zoom;
-    crew.grounded = false;
-    for (let i=0;i<fps;i++) assert.ok(Math.abs(frame(1/fps))<.02);
-    assert.ok(Math.abs(camera.zoom-1)<1e-6);
-    return {end,peak,zoom};
   }
-  const jog = walk(60);
-  assert.ok(jog.peak>.01 && jog.peak<.02);
-  for (const fps of [30,120]) {
-    const other = walk(fps);
-    assert.ok(Math.abs(jog.end-other.end)<1e-10);
-    assert.ok(Math.abs(jog.zoom-other.zoom)<1e-10);
-  }
-  assert.ok(walk(60,{aiming:true}).peak<jog.peak*.6);
-  assert.ok(walk(60,{crouch:1}).peak<jog.peak*.8);
 });
 
 test('recoil recovers, chase and reset clear the effect, malformed samples cannot poison the camera', () => {
   const {frame,camera,motion,crew} = fixture();
   crew.velocity.set(0,0,0);
   camera.zoom = 1.1;
-  assert.ok(frame(1/60,{kick:1})<-.01);
-  assert.ok(camera.zoom<1.1);
+  const roll = frame(1/60,{kick:1});
+  assert.ok(roll<0 && roll>-.005);
+  assert.equal(camera.zoom,1.1);
   for (let i=0;i<60;i++) frame(1/60);
-  assert.ok(Math.abs(camera.zoom-1.1)<1e-7);
+  assert.ok(Math.abs(frame(1/60))<1e-7);
   for (const value of [NaN,Infinity,-Infinity,-1,1e20]) {
     const bank = frame(value,{kick:value,crouch:value,velocity:{x:value,y:value}});
-    assert.ok(Math.abs(bank)<.06 && Math.abs(camera.zoom-1.1)<.04);
+    assert.ok(Math.abs(bank)<.005);
+    assert.equal(camera.zoom,1.1);
   }
   assert.equal(frame(1/60,{inside:false,kick:1}),0);
   assert.equal(camera.zoom,1.1);

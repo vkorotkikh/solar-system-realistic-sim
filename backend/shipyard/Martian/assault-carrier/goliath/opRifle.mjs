@@ -1,18 +1,34 @@
 // Compact UNN bullpup. Work in millimetres with the bore along local +X.
 import * as T from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { serviceMaterial, serviceUV } from './serviceFinish.mjs';
 
-const black = 0x12161a, rubber = 0x24272a, polymer = 0x373e44;
+const black = 0x181c21, rubber = 0x2c3032, polymer = 0x40484e;
+const sling = 0x575544, receiver = 0x454c53, glass = 0x225b73;
 const slate = 0x4d5860, steel = 0x838c90, blue = 0x2a6499, bone = 0xc7c8ba;
 
 function hardware() {
-  const parts = [];
+  const parts = [], exposedSteel = new T.Color(steel);
   function add(geometry,paint) {
     const g = geometry.index ? geometry.toNonIndexed() : geometry;
-    g.deleteAttribute('uv');
+    const surface = paint===sling ? 'web' : paint===receiver ? 'receiver'
+      : paint===steel || paint===slate ? 'steel' : paint===rubber || paint===black ? 'rubber' : 'polymer';
+    if (paint===glass) {
+      const {position,uv} = g.attributes;
+      for (let i=0;i<position.count;i++) uv.setXY(i,.5+position.getY(i)/32,.5+(position.getZ(i)-55)/32);
+      serviceUV(g,'glass',true);
+    } else serviceUV(g,surface);
     const rgb = new Float32Array(3*g.attributes.position.count);
     const color = new T.Color(paint);
-    for (let i=0;i<rgb.length;i+=3) color.toArray(rgb,i);
+    const light = new T.Color(), normal = g.attributes.normal;
+    for (let i=0;i<rgb.length;i+=3) {
+      const up = normal.getZ(i/3);
+      const bevel = Math.abs(normal.getY(i/3));
+      const exposed = bevel>.1 && bevel<.96 && geometry.type==='ExtrudeGeometry';
+      light.copy(color).multiplyScalar(.95+.23*up);
+      if (exposed) light.lerp(exposedSteel,.19);
+      light.toArray(rgb,i);
+    }
     g.setAttribute('color',new T.BufferAttribute(rgb,3));
     parts.push(g);
   }
@@ -54,13 +70,21 @@ function hardware() {
     block(black,97,26*side,-32,81,3,21);
     block(slate,92,28*side,-33,62,3,14);
     block(steel,91,30*side,-26,55,1,2);
+    block(black,90,30*side,-37,42,1,2);
+    block(steel,116,30*side,-34,6,3,10);
+    block(black,116,32*side,-34,2,2,6);
+    for (const x of [44,135]) {
+      pin(black,x,26*side,-31,5,4);
+      pin(steel,x,28*side,-31,2,2);
+    }
+    for (let i=0;i<4;i++) block(black,37+i*8,28*side,-2,4,2,13,-.3);
     block(blue,83,26*side,-68,72,3,8);
     for (let i=0;i<2;i++) block(bone,57+i*8,28*side,-68,4,2,8,.3);
   }
 
   // Receiver and swept trigger guard. Keep the grip centres aligned with
   // the hands on the animated arms, including the forward support hand.
-  plate(polymer,54,[[127,8],[153,18],[290,18],[328,3],[311,-39],[262,-48],
+  plate(receiver,54,[[127,8],[153,18],[290,18],[328,3],[311,-39],[262,-48],
     [213,-48],[200,-70],[157,-63],[146,-40]],3);
   plate(slate,58,[[146,3],[159,13],[296,13],[287,-11],[165,-11]],2);
   plate(polymer,19,[[210,-44],[258,-44],[253,-81],[242,-93],[197,-93],
@@ -77,6 +101,7 @@ function hardware() {
     block(black,218,30*side,1,109,3,11);
     block(steel,210,32*side,1,85,2,3);
     block(slate,182,35*side,1,30,10,10);
+    for (const x of [174,180,186,192]) block(black,x,40*side,1,2,2,7,-.25);
     pin(black,179,28*side,-30,9,5);
     block(slate,187,33*side,-34,24,5,7,.43);
     block(0xda813d,177,29*side,-18,4,4,4);
@@ -90,7 +115,10 @@ function hardware() {
   plate(rubber,55,[[285,12],[405,12],[423,-4],[398,-40],[345,-55],[304,-55],[279,-24]],3);
   plate(slate,61,[[292,9],[398,9],[405,-4],[389,-25],[302,-25]],2);
   for (const side of [-1,1]) {
-    for (let i=0;i<5;i++) block(black,312+i*16,31*side,-8,9,3,23,.32);
+    for (let i=0;i<5;i++) {
+      block(black,312+i*16,31*side,-8,9,3,23,.32);
+      block(steel,309+i*16,32*side,-10,1,2,17,.32);
+    }
     block(blue,370,28*side,-34,53,4,8,-.12);
     block(bone,388,31*side,-32,5,3,8,.35);
   }
@@ -108,10 +136,21 @@ function hardware() {
     [258,22],[269,22],[269,17],[259,16],[259,0]]);
   turn(polymer,55,[[204,20],[208,22],[241,22],[245,20]]);
   turn(steel,55,[[263,22],[263,23],[266,23],[266,22]]);
-  turn(0x255d73,55,[[263,16],[264,12],[265,0]]);
+  turn(glass,55,[[263,16],[264,12],[265,0]]);
+  // Knurled rear ring and the elevation drum's witness marks.
+  turn(slate,55,[[183,22],[184,23],[196,23],[197,22]]);
+  for (let i=0;i<12;i++) {
+    add(new T.BoxGeometry(9,2,2).translate(190,0,23).rotateX(i*Math.PI/6),black);
+  }
   pin(rubber,223,0,55,11,53);
   pin(slate,223,0,55,9,57);
   pin(black,223,0,55,3,59);
+  for (const side of [-1,1]) {
+    for (const angle of [-.8,0,.8]) {
+      block(angle ? steel : bone,223+7*Math.sin(angle),29*side,55+7*Math.cos(angle),1.5,1,4,angle);
+    }
+    block(steel,223,30*side,55,4,1,1,-.5);
+  }
   for (const x of [197,245]) pin(black,x,0,29,4,44);
 
   turn(black,0,[[387,0],[387,19],[422,19],[430,13],[465,13],[465,0]]);
@@ -124,7 +163,7 @@ function hardware() {
 
   // Two-point web sling cinched up on the inboard side. It stays with
   // the rifle if the soldier lets go.
-  plate(0x48473b,4,[[36,-24],[119,-46],[204,-53],[293,-42],[391,-12],
+  plate(sling,4,[[36,-24],[119,-46],[204,-53],[293,-42],[391,-12],
     [393,-30],[297,-60],[204,-72],[116,-65],[35,-43]],1,38);
   for (const [x,z] of [[38,-34],[389,-22]]) {
     pin(black,x,33,z,11,16);
@@ -133,7 +172,7 @@ function hardware() {
   for (const x of [118,135]) block(rubber,x,38,-56-(x-118)*.1,5,12,26,.08);
   for (const z of [-69,-45]) block(steel,126,38,z,21,11,4,.08);
 
-  return mergeGeometries(parts).scale(.001,.001,.001);
+  return mergeVertices(mergeGeometries(parts)).scale(.001,.001,.001);
 }
 
 function muzzleFlash() {
@@ -174,9 +213,7 @@ let template;
 export function opRifle(marker,id) {
   // Bake once. Each actor owns its own buffers for independent disposal.
   template ??= hardware();
-  const body = new T.Mesh(template.clone(),new T.MeshStandardMaterial({
-    vertexColors:true,roughness:.53,metalness:.29,
-  }));
+  const body = new T.Mesh(template.clone(),serviceMaterial());
   body.name = 'UNN service carbine';
   body.castShadow = body.receiveShadow = true;
   const flash = muzzleFlash();

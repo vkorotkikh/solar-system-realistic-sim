@@ -1,6 +1,7 @@
 // Boarding collar and personnel lifts. All coordinates in metres, Z up.
 // Keep each end of the deck in separate batches for frustum culling.
 import * as T from 'three';
+import { grain } from './vessel.mjs';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const black=0x171e23, rubber=0x292f32, frame=0x424e57, edge=0x74848d;
@@ -13,15 +14,23 @@ function fittings(parent,name) {
   parent.add(group);
   const boxes=[],pads=[],pipes=[],lamps=[],halos=[];
   const enamel=texture(256,256,ctx=>{
-    ctx.fillStyle='#fbfbfb';
+    const coat=ctx.createLinearGradient(0,0,256,128);
+    coat.addColorStop(0,'#d3d8db');
+    coat.addColorStop(.38,'#f8f8f8');
+    coat.addColorStop(1,'#dee1e4');
+    ctx.fillStyle=coat;
     ctx.fillRect(0,0,256,256);
-    for (let i=0;i<12;i++) {
-      ctx.strokeStyle='#0c121708';
-      ctx.strokeRect(i,i,256-2*i,256-2*i);
-    }
-    chips(ctx,2550);
+    ctx.strokeStyle='#727980';
+    ctx.lineWidth=6;
+    ctx.strokeRect(0,0,256,256);
+    ctx.strokeStyle='#fff';
+    ctx.lineWidth=2;
+    ctx.strokeRect(4,4,248,248);
+    chips(ctx,900);
   });
-  const surface=new T.MeshStandardMaterial({map:enamel,roughness:.55,metalness:.26});
+  const surface=new T.MeshStandardMaterial({
+    map:enamel,bumpMap:enamel,bumpScale:.19,roughness:.49,metalness:.31,
+  });
   function batch(parts,geometry,mat=surface) {
     const mesh=new T.InstancedMesh(geometry,mat,parts.length);
     mesh.receiveShadow=!mat.isMeshBasicMaterial;
@@ -74,9 +83,19 @@ function chips(ctx,count) {
   const {width,height}=ctx.canvas;
   let seed=711;
   const random=()=> (seed=seed*16807%2147483647)/2147483647;
+  // Fine grit in the coating, a few exposed flakes and directional scratches.
+  grain(ctx,.1,'source-over');
+  ctx.lineWidth=1;
   for (let i=0;i<count;i++) {
-    ctx.fillStyle=random()<.84 ? '#15191f3a' : '#aba59775';
-    ctx.fillRect(random()*width,random()*height,1+random()**6*13,1+random());
+    const x=random()*width, y=random()*height;
+    ctx.fillStyle=i%3 ? '#15191f47' : '#d1c8b837';
+    ctx.fillRect(x,y,.6+random()**4*3,.6+random());
+    if (i%14) continue;
+    ctx.strokeStyle=i%3 ? '#171e2531' : '#ede7d652';
+    ctx.beginPath();
+    ctx.moveTo(x,y);
+    ctx.lineTo(x+random()**3*23,y+random()*10-5);
+    ctx.stroke();
   }
 }
 
@@ -125,11 +144,22 @@ function tread(group,y,boarding,arrival=false) {
       ctx.beginPath();
       ctx.roundRect(i+2,j+3,252,123,6);
       ctx.fill();
-      ctx.fillStyle='#242d34';
-      for (const x of [12,244]) for (const z of [12,116]) {
-        ctx.fillRect(i+x-3,j+z-3,6,6);
+      for (const x of [13,243]) for (const z of [13,115]) {
+        for (const [r,color] of [[6,'#9ba2a6'],[5,'#1d252f'],[3,'#626e79']]) {
+          ctx.fillStyle=color;
+          ctx.beginPath();
+          ctx.arc(i+x,j+z,r,0,2*Math.PI);
+          ctx.fill();
+        }
+        ctx.fillStyle='#111b24';
+        ctx.fillRect(i+x-2,j+z-1,4,2);
       }
-      for (let k=0;k<10;k++) ctx.fillRect(i+27,j+32+k*7,202,2);
+      for (const x of [22,135]) for (let k=0;k<11;k++) {
+        ctx.fillStyle='#253039';
+        ctx.fillRect(i+x,j+26+k*8,99,4);
+        ctx.fillStyle='#818e97';
+        ctx.fillRect(i+x,j+26+k*8,99,1.5);
+      }
     }
     ctx.fillStyle='#191e24';
     ctx.fillRect(0,0,1024,50);
@@ -168,13 +198,22 @@ function tread(group,y,boarding,arrival=false) {
     shade.addColorStop(1,'#040c14b7');
     ctx.fillStyle=shade;
     ctx.fillRect(0,0,1024,1024);
-    for (let i=0;i<16000;i++) {
-      ctx.fillStyle=random()>.45 ? '#0f17202b' : '#e4ded610';
-      ctx.fillRect(1024*random(),1024*random(),1+3*random(),1+random()**8*35);
+    // The markings wear most where boots swivel while boarding.
+    for (let i=0;i<130;i++) {
+      const x=185+random()*650, y=random()*1024;
+      const start=random()*Math.PI*2, r=25+random()*95;
+      for (let j=0;j<6;j++) {
+        ctx.lineWidth=1+random()*3;
+        ctx.strokeStyle=j%3 ? '#12171d20' : '#9ea9ad2b';
+        ctx.beginPath();
+        ctx.arc(x,y,r+random()*11,start,start+.3+random());
+        ctx.stroke();
+      }
     }
+    chips(ctx,10500);
   });
   const floor=new T.Mesh(new T.PlaneGeometry(w,d),new T.MeshStandardMaterial({
-    map,roughness:.69,metalness:.13,color:map ? 0xffffff : frame,
+    map,bumpMap:map,bumpScale:.21,roughness:.55,metalness:.21,color:map ? 0xffffff : frame,
   }));
   floor.receiveShadow=true;
   floor.position.set(0,y,.004);
@@ -247,6 +286,8 @@ function collar({group,boxes,pads,lamps,pipes,halos}) {
   placard(group,tag,0,7.535,5.17,3.2,.4);
 }
 
+const retainerHeights=[1.05,1.44,2.24,2.725];
+
 // Shoulder and heel radii give the pressure bottles a rolled silhouette.
 // Reproject the label by height so it stays legible across the taper.
 function bottles(batch) {
@@ -270,18 +311,36 @@ function bottles(batch) {
     text(ctx,'300 BAR',192,414,21,90,'#151b22');
     for (let i=0;i<24;i++) ctx.fillRect(143+i*4,420,(i*7)%3+1,18);
     ctx.resetTransform();
-    chips(ctx,9200);
+    // The four retainers rub through paint at their edges. Project
+    // the wear by the same height used for the bottle UVs.
+    for (const z of retainerHeights) {
+      const y=768*(.5-(z-1.882)/1.93);
+      const contact=ctx.createLinearGradient(0,y-35,0,y+35);
+      contact.addColorStop(0,'#0c151a00');
+      contact.addColorStop(.2,'#0c151a62');
+      contact.addColorStop(.5,'#0c151ad1');
+      contact.addColorStop(.8,'#0c151a62');
+      contact.addColorStop(1,'#0c151a00');
+      ctx.fillStyle=contact;
+      ctx.fillRect(0,y-35,384,70);
+      ctx.fillStyle='#858986';
+      for (const d of [-22,22]) ctx.fillRect(0,y+d,384,2);
+    }
+    chips(ctx,3800);
   });
   const parts=[];
   for (const s of [-1,1]) for (const y of [8.04,8.44,8.84]) {
     parts.push([y<8.2 ? oxide : bone,s*2.335,y,1.882,1,1,1,half,s*(half*.5+.6*(y-8.44))]);
   }
-  batch(parts,tank,new T.MeshStandardMaterial({map,roughness:.42,metalness:.27}));
+  batch(parts,tank,new T.MeshStandardMaterial({
+    map,bumpMap:map,bumpScale:.14,roughness:.38,metalness:.29,
+  }));
 }
 
 function boardingPod(parent) {
   const kit=fittings(parent,'Boarding pod');
   const {group,boxes,pads,lamps,pipes}=kit;
+  const seats=[];
   tread(group,10.6,true);
   collar(kit);
   bottles(kit.batch);
@@ -297,7 +356,7 @@ function boardingPod(parent) {
       pipes.push([black,s*2.335,y,2.87,.097,.074,.097,half],
         [steel,s*2.335,y,2.992,.052,.175,.052,half],
         [oxide,s*2.335,y,3.079,.086,.032,.086,half]);
-      for (const z of [1.05,1.44,2.24,2.725]) {
+      for (const z of retainerHeights) {
         pipes.push([z>2.3 ? steel : rubber,s*2.335,y,z,.164,.096,.164,half]);
       }
     }
@@ -318,15 +377,15 @@ function boardingPod(parent) {
     }
     // Folded jump seats, split cushions and cinched lap belts.
     for (const y of [9.805,10.915,12.025,13.107]) {
-      pads.push([black,s*2.437,y,1.665,.124,.949,1.956],
-        [rubber,s*2.352,y,2.693,.145,.555,.39],
+      pads.push([black,s*2.437,y,1.665,.124,.949,1.956]);
+      seats.push([rubber,s*2.352,y,2.693,.145,.555,.39],
         [frame,s*2.331,y,1.764,.163,.758,1.368],
         [rubber,s*2.273,y,1.056,.172,.799,.618]);
       boxes.push([black,s*2.178,y,1.144,.023,.879,.095],
         [steel,s*2.16,y,1.144,.029,.21,.148],
         [oxide,s*2.141,y,1.144,.023,.128,.081]);
       for (const t of [-1,1]) {
-        pads.push([rubber,s*2.322,y+t*.356,1.981,.19,.166,.962]);
+        seats.push([rubber,s*2.322,y+t*.356,1.981,.19,.166,.962]);
         boxes.push([black,s*2.212,y+t*.193,1.929,.042,.106,1.135,-t*.151],
           [edge,s*2.178,y+t*.21,2.071,.033,.155,.12,-t*.151]);
       }
@@ -334,6 +393,26 @@ function boardingPod(parent) {
         [orange,s*2.398,y,.242,.031,.585,.04]);
     }
   }
+  const fabric=texture(256,256,c=>{
+    c.fillStyle='#cccfd1';
+    c.fillRect(0,0,256,256);
+    for (let i=0;i<256;i+=3) {
+      c.fillStyle='#555f6955';
+      c.fillRect(i,0,1,256);
+      c.fillStyle='#ffffff52';
+      c.fillRect(0,i,256,1);
+    }
+    c.strokeStyle='#656e73';
+    c.lineWidth=5;
+    c.strokeRect(18,18,220,220);
+    c.strokeStyle='#f9f8f2';
+    c.lineWidth=1.5;
+    c.setLineDash([5,3]);
+    c.strokeRect(18,18,220,220);
+  });
+  kit.batch(seats,new RoundedBoxGeometry(1,1,1,1,.1),new T.MeshStandardMaterial({
+    map:fabric,bumpMap:fabric,bumpScale:.27,roughness:.89,
+  }));
   // Rear avionics locker, cabinets and an overhead equipment spine.
   const lockers=texture(1024,64,ctx=>{
     ctx.fillStyle='#ac4926';
@@ -382,13 +461,68 @@ function liftDisplay(deck,arrival) {
   });
 }
 
+// Recessed access cover behind each lift louvre. Keep its captive screws,
+// stamped stiffening ribs and gasket in the same texture as the paint.
+function accessCover() {
+  const map=texture(256,512,c=>{
+    c.fillStyle='#2b3741';
+    c.fillRect(0,0,256,512);
+    const coat=c.createLinearGradient(0,0,240,430);
+    coat.addColorStop(0,'#788a99');
+    coat.addColorStop(.25,'#526370');
+    coat.addColorStop(1,'#35414c');
+    c.fillStyle=coat;
+    c.fillRect(3,3,250,506);
+    c.strokeStyle='#9ba8b3';
+    c.lineWidth=2;
+    c.strokeRect(5,5,246,502);
+    for (const x of [17,239]) for (const y of [17,252,495]) {
+      c.fillStyle='#0f1720';
+      c.beginPath();
+      c.arc(x,y,6,0,2*Math.PI);
+      c.fill();
+      c.fillStyle='#a1a6aa';
+      c.fillRect(x-3,y-3,6,6);
+      c.fillStyle='#293235';
+      c.fillRect(x-2,y-1,4,2);
+    }
+    for (const x of [44,105,166]) {
+      c.beginPath();
+      c.roundRect(x,112,46,224,14);
+      const rib=c.createLinearGradient(x,0,x+46,0);
+      rib.addColorStop(0,'#080f1c61');
+      rib.addColorStop(.4,'#1b283030');
+      rib.addColorStop(1,'#bdc4c437');
+      c.fillStyle=rib;
+      c.fill();
+      c.lineWidth=4;
+      c.strokeStyle='#263543';
+      c.stroke();
+      c.lineWidth=1;
+      c.strokeStyle='#b4c2ca';
+      c.stroke();
+    }
+    c.fillStyle='#15202c';
+    c.fillRect(26,400,204,66);
+    c.fillStyle='#daa264';
+    c.fillRect(31,381,54,13);
+    text(c,'CAUTION',58,391,10,47,'#161c23');
+    text(c,'KEEP VENT CLEAR',154,391,10,110,'#b8c2c5');
+    chips(c,1100);
+  });
+  return new T.MeshStandardMaterial({
+    map,bumpMap:map,bumpScale:.43,roughness:.58,metalness:.22,color:map ? 0xffffff : frame,
+  });
+}
+
 // Local rear wall at -Y. Turn the entire car around on arrival, so the
 // operator always faces the next compartment when control resumes.
-function lift(parent,{x,y},deck,arrival) {
+function lift(parent,{x,y},deck,arrival,cover) {
   const kit=fittings(parent,arrival ? 'Lift arrival' : 'Lift to deck '+deck);
   const {group,boxes,pads,pipes,lamps}=kit;
   group.position.set(x,y,0);
   if (arrival) group.rotation.z=Math.PI;
+  const covers=[];
   const trim=arrival ? edge : blue;
   const light=arrival ? ice : cyan;
   tread(group,0,false,arrival);
@@ -428,8 +562,8 @@ function lift(parent,{x,y},deck,arrival) {
       [0x285070,s*2.873,2.993,2.632,1.044,4.985,1,-half]);
     for (let i=-2;i<=2;i++) {
       const t=i*1.093;
+      covers.push([0xffffff,s*3.043,t,2.407,.06,1.013,2.061]);
       boxes.push([rubber,s*3.123,t,2.406,.146,1.074,2.127],
-        [frame,s*3.043,t,2.407,.06,1.013,2.061],
         [trim,s*3,t,3.162,.03,1.047,.117],
         [rubber,s*3.021,t,1.103,.166,.092,.145]);
       for (let k=0;k<4;k++) boxes.push([black,s*3.003,t,1.608+k*.065,.039,.735,.037]);
@@ -438,12 +572,14 @@ function lift(parent,{x,y},deck,arrival) {
       boxes.push([rubber,s*dx,-2.775,1.103,.102,.229,.143]);
     }
   }
+  kit.batch(covers,new T.BoxGeometry().rotateX(half),cover);
   kit.finish();
 }
 
 export function pod(parent,plan) {
   if (plan.kind!=='ship') return;
+  const cover=accessCover();
   if (plan.gate) boardingPod(parent);
-  else lift(parent,plan.spawn,plan.deck,true);
-  if (plan.exit) lift(parent,plan.exit,plan.deck+1,false);
+  else lift(parent,plan.spawn,plan.deck,true,cover);
+  if (plan.exit) lift(parent,plan.exit,plan.deck+1,false,cover);
 }

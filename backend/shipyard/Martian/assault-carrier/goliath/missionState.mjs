@@ -1,3 +1,4 @@
+import { createLean } from './lean.mjs';
 import { earthPlan } from './earthPlan.mjs';
 import { shipPlan } from './shipPlan.mjs';
 import { createField } from './houseView.mjs';
@@ -29,6 +30,8 @@ export function missionState(kind,deck=1) {
   const {gate,exit} = plan;
   plan.entered = !gate;
   const field = {...createField(plan),...createRoutes(plan)};
+
+  field.lean = createLean(field);
 
   function action(position,clear) {
     const {x,y} = position;

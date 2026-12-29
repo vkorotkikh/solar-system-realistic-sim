@@ -44,6 +44,17 @@ test('aim on Earth and breach the ship from the boarding pod offline', async ({ 
     expect(offset).toBeLessThan(1);
   });
 
+  await test.step('Peek from a planted stance while aiming, then return to center', async () => {
+    await page.mouse.down({ button: 'right' });
+    await page.keyboard.down('q');
+    await expect(posture).toHaveText('Standing · Lean left');
+    await expect(page.locator('#hud-speed')).toHaveText('0.0');
+    await expect(page.locator('#mission-radio')).toBeVisible();
+    await page.keyboard.up('q');
+    await page.mouse.up({ button: 'right' });
+    await expect(posture).toHaveText('Standing');
+  });
+
   await test.step('Click to fire and capture the pointer, then release and reset', async () => {
     await page.mouse.click(680, 360);
     await expect.poll(() => page.evaluate(() => document.pointerLockElement?.id)).toBe('range');
@@ -64,6 +75,12 @@ test('aim on Earth and breach the ship from the boarding pod offline', async ({ 
     await expect(objective).toHaveText('Breach the hull', { timeout: 45_000 });
     await expect(page).toHaveURL(/#ship$/);
     await expect(interact).toBeVisible();
+    await page.keyboard.down('e');
+    await expect(posture).toHaveText('Standing · Lean right');
+    await page.keyboard.up('e');
+    await expect(posture).toHaveText('Standing');
+    await expect(interact).toBeVisible();
+    await expect(objective).toHaveText('Breach the hull');
     await page.keyboard.down('Shift');
     await page.keyboard.down('w');
     await expect(page.locator('#mission-range')).toHaveText(/^0\.\d m$/, { timeout: 30_000 });

@@ -21,6 +21,7 @@ function breach(stop) {
 }
 
 const sounds = {
+  radio:[noise(4200,.6,.06),sweep(1480,1400,.33,.055,.02),noise(1700,.32,.16,.03)],
   wrist:[
     noise(6700,.95,.049), sweep(260,90,.66,.105),
     noise(1800,.72,.054,.032), sweep(1180,850,.12,.042,.035),

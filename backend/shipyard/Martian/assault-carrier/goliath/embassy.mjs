@@ -20,26 +20,52 @@ function print(width,height,paint) {
   return map;
 }
 
-function formwork(ctx,random) {
-  const pixels = ctx.createImageData(512,512);
+// Aged cladding. The gradient leaves a little grime under the upper seal
+// and a deeper stain where water collects at the lower edge of each panel.
+function weather(ctx,random,concrete) {
+  const {width:w,height:h} = ctx.canvas;
+  const pixels = ctx.createImageData(w,h);
   for (let i=0;i<pixels.data.length;i+=4) {
-    const value = 210+random()*45-random()**16*54;
-    pixels.data.fill(value,i,i+3);
+    const value = concrete ? 202+random()*53-random()**16*65 : 218+random()*37;
+    pixels.data[i] = pixels.data[i+1] = pixels.data[i+2] = value;
     pixels.data[i+3] = 255;
   }
   ctx.putImageData(pixels,0,0);
-  // Water streaks, casting joints and the plugged holes from the form ties.
-  for (let i=0;i<700;i++) {
-    ctx.fillStyle = random()<.7 ? '#42332309' : '#f6f2e616';
-    ctx.fillRect(random()*512,random()*-50,1+random()**4*28,random()**4*620);
+  const gradient = ctx.createLinearGradient(0,0,0,h);
+  gradient.addColorStop(0,'#28221e65');
+  gradient.addColorStop(.06,'#28221e05');
+  gradient.addColorStop(.78,'#28221e00');
+  gradient.addColorStop(1,'#3b302682');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0,0,w,h);
+  for (let i=0;i<w;i++) {
+    ctx.fillStyle = random()<.7 ? '#4233230b' : '#f6f2e616';
+    ctx.fillRect(random()*w,random()*-50,1+random()**4*28,random()**4*h*1.2);
   }
-  for (let x=0;x<=512;x+=128) {
+  for (const [inset,color] of [[0,'#10171688'],[3,'#ffffffbb']]) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(inset,inset,w-inset*2,h-inset*2);
+  }
+}
+
+function formwork(ctx,random) {
+  weather(ctx,random,true);
+  // Casting joints, pinholes and the plugged holes from the form ties.
+  for (let x=192;x<768;x+=192) {
     ctx.fillStyle = '#312e282c';
-    ctx.fillRect(x,0,1.5,512);
+    ctx.fillRect(x,0,1.5,384);
     ctx.fillStyle = '#ffffff64';
-    ctx.fillRect(x+1.5,0,1,512);
+    ctx.fillRect(x+1.5,0,1,384);
   }
-  for (const x of [32,224,288,480]) for (const y of [52,460]) {
+  for (let i=0;i<900;i++) {
+    const x = random()*768, y = random()*384, r = .7+random()**3*2.2;
+    ctx.fillStyle = '#fffaf29c';
+    ctx.fillRect(x,y+1,r,r);
+    ctx.fillStyle = '#473e3458';
+    ctx.fillRect(x,y,r,r);
+  }
+  for (const x of [48,336,432,720]) for (const y of [39,345]) {
     for (const [offset,color] of [[2,'#faf9f2'],[0,'#7a7770'],[1,'#ada89d']]) {
       ctx.fillStyle = color;
       ctx.beginPath();
@@ -47,6 +73,38 @@ function formwork(ctx,random) {
       ctx.fill();
     }
   }
+}
+
+function rivets(ctx) {
+  for (const x of [32,480]) for (const y of [32,480]) {
+    for (const [r,offset,color] of [[7,1,'#ecede2'],[7,-1,'#151920'],[5,0,'#abb3b6'],[2,0,'#293038']]) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(x,y+offset,r,0,Math.PI*2);
+      ctx.fill();
+    }
+  }
+}
+
+function enamel(ctx,random) {
+  weather(ctx,random,false);
+  for (let i=0;i<2400;i++) {
+    ctx.fillStyle = i%2 ? '#fefeff3d' : '#212b3610';
+    ctx.fillRect(random()*512,random()*512,random()*135,1);
+  }
+  // Rolled rim around the cassette, with small chips in the enamel.
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#1d2a3d69';
+  ctx.strokeRect(12,12,488,488);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#ffffffdc';
+  ctx.strokeRect(15,15,482,482);
+  for (let i=0;i<220;i++) {
+    const x = random()*512, y = random()**4*18;
+    ctx.fillStyle = i%3 ? '#28282847' : '#fbfff577';
+    ctx.fillRect(x,i%2 ? y : 512-y,random()*8,random()*3);
+  }
+  rivets(ctx);
 }
 
 // A single skyline spans every pane on both wings. World-space UVs keep
@@ -215,7 +273,8 @@ export function embassy(parent,plan) {
   const {gate} = plan;
   const trim = [], ground = [], concrete = [], windows = [], canopy = [], lamps = [];
   const face = gate.y+gate.hy, opening = gate.hx;
-  const cement = print(512,512,formwork);
+  const cement = print(768,384,formwork);
+  const coating = print(512,512,enamel);
   const fascia = print(1536,128,ctx=>{
     ctx.fillStyle = '#172b3f';
     ctx.fillRect(0,0,1536,128);
@@ -236,6 +295,7 @@ export function embassy(parent,plan) {
     ctx.fillStyle = '#f0a348';
     ctx.fillRect(60,381,392,7);
     lettering(ctx,'AUTHORIZED ONLY',259,450,36,3,399);
+    rivets(ctx);
   });
 
   const credentials = print(512,512,ctx=>{
@@ -258,6 +318,7 @@ export function embassy(parent,plan) {
     ctx.fillStyle = '#f0a348';
     ctx.fillRect(60,354,392,7);
     lettering(ctx,'PRESENT ID',259,438,48,5,398);
+    rivets(ctx);
   });
 
   // Keep the cladding and glass within the 5 mm impact-mark offset. Only
@@ -345,10 +406,14 @@ export function embassy(parent,plan) {
   trim.push([alloy,6,1.33,15.67,3.79,.15,.14]);
   standard(parent);
 
-  batch(parent,'Precast frame',concrete,new T.MeshStandardMaterial({map:cement,roughness:.98}));
+  batch(parent,'Precast frame',concrete,new T.MeshStandardMaterial({
+    map:cement,roughness:.92,bumpMap:cement,bumpScale:.25,
+  }));
   ribbons(parent,windows);
   batch(parent,'Facade trim',trim,new T.MeshStandardMaterial({metalness:.36,roughness:.55}));
-  batch(parent,'Entry panels',ground,new T.MeshStandardMaterial({map:cement,roughness:.83}),true);
+  batch(parent,'Entry panels',ground,new T.MeshStandardMaterial({
+    map:coating,roughness:.59,metalness:.21,bumpMap:coating,bumpScale:.15,
+  }),true);
   batch(parent,'Canopy',canopy,new T.MeshStandardMaterial({metalness:.32,roughness:.51}),true);
   batch(parent,'Entry lighting',lamps,new T.MeshBasicMaterial({toneMapped:false}));
   if (fascia) batch(parent,'Directorate lettering',[[0xffffff,0,3.25,6.182,13.78,.013,.895]],

@@ -2,6 +2,7 @@ import { CylinderGeometry, Group, MathUtils, Mesh, Object3D, Vector3 } from 'thr
 import { createPlumeMaterial } from '../../../../../src/frontend/features/flight/driveGlare.ts';
 import { batch } from '../../battlecruiser-precursor/model.mjs';
 import { aimWeapon } from './aim.mjs';
+import { maxTilt } from './lean.mjs';
 import { arm } from './arms.mjs';
 import { balance, swingArm } from './balance.mjs';
 import { addCannon, cannonTip } from './cannon.mjs';
@@ -28,6 +29,7 @@ export function createGoliath({detail='hero',field=false}={}) {
     return g;
   }
 
+  const lateral = new Vector3(0,1,0);
   const chest = joint(root,'Torso',0,0,hipZ);
   const head = joint(chest,'Helmet',0,0,1.94);
   const live = field && detail === 'hero';
@@ -117,7 +119,7 @@ export function createGoliath({detail='hero',field=false}={}) {
   function pose({time=0,gaitPhase=0,stride=0,travelAngle=0,stepOffset=0,clearance=Infinity,
     ready=0,display=false,airborne=false,airBlend=airborne ? 1 : 0,boost=false,thrust=Number(boost),
     verticalSpeed=0,brace=0,landing=0,rebound=0,headYaw=0,headPitch=0,weapon,kick=0,reload=0,
-    rifleSpares,rifleSlot,crouch=0}={}) {
+    rifleSpares,rifleSlot,crouch=0,peek=0}={}) {
     crouch = MathUtils.clamp(crouch,0,1);
     airBlend = MathUtils.clamp(airBlend,0,1);
     thrust = MathUtils.clamp(thrust,0,1);
@@ -143,6 +145,10 @@ export function createGoliath({detail='hero',field=false}={}) {
     // Bring the support shoulder forward while keeping the visor on target.
     const torsoYaw = aiming ? .5*twist-.6 : twist;
     chest.rotation.set(lean,roll,torsoYaw,'ZXY');
+    // A lateral bend starts at the pelvis and carries both shoulders.
+    // The helmet counter-rolls so the horizon stays nearly level.
+    const bend = Number.isFinite(peek) ? -maxTilt*MathUtils.clamp(peek,-1,1) : 0;
+    if (bend) chest.rotateOnWorldAxis(lateral,bend);
     flex?.();
     // The crown is 47 mm ahead of the neck axis. Use the headroom gained
     // by bending the knees before retracting the helmet into the collar.
@@ -153,6 +159,7 @@ export function createGoliath({detail='hero',field=false}={}) {
     const headroom = Math.max(0,hipZ-chest.position.z);
     head.position.z = 1.94-hipZ+Math.min(0,headroom+.047*Math.sin(nod+tilt));
     head.rotation.set(nod,0,yaw,'ZXY');
+    if (bend) head.rotateY(-bend*.85);
     for (const limb of limbs) {
       const {side,thigh} = limb;
       thigh.position.set(side*hipX+sway,setback,chest.position.z);

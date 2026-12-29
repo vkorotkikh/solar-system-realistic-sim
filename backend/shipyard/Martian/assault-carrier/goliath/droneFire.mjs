@@ -1,10 +1,11 @@
-import { Box3, Ray, Vector3 } from 'three';
+import { hitOperator } from './lean.mjs';
+import { Ray, Vector3 } from 'three';
 import { blocked, traceCover } from './houseTrace.mjs';
 import { hall } from './houseView.mjs';
 
 const practice = {hall,blocked,traceCover};
 const rifleHeight = 1.715, aimBelowEye = .29;
-const suit = new Box3(), shot = new Ray();
+const shot = new Ray();
 const shoulder = new Vector3(), muzzle = new Vector3();
 
 // Check the whole tracer, including where a stray round would pass a teammate
@@ -61,11 +62,9 @@ function shoot(target,state,eye,targets,events,field) {
 
   // Resolve the actual spread ray against the suit and the nearest wall.
   // A clear view of the helmet does not guarantee a clear body shot.
-  suit.min.set(eye.x-.27,eye.y-.27,Math.max(0,eye.z-2.048));
-  suit.max.set(eye.x+.27,eye.y+.27,eye.z+.14);
   const end = new Vector3();
   const scene = field ?? practice;
-  const hit = shot.intersectBox(suit,end)!==null;
+  const hit = hitOperator(shot,eye,field?.lean,end);
   if (!hit) shot.intersectBox(scene.hall,end);
   const cover = scene.traceCover(muzzle,shot.direction,end);
   if (crossesAlly(muzzle,end,target,targets)) return false;
@@ -102,7 +101,13 @@ export function createDroneFire(field) {
     // Follow a moving operator with a short lag.
     if (!target.aim) state.track.copy(eye);
     else state.track.lerp(eye,1-Math.exp(-6*dt));
-    const reaction = field ? .8+.013*muzzle.distanceTo(eye)+.11*(target.id%4)+.08*target.speed
+    // A paired guard holds the firing lane during the crossing. Start
+    // the warning earlier and shorten recovery only while the wing runs.
+    const partner = field && target.role==='cover' && target.partner!=null
+      ? targets[target.partner] : null;
+    const covering = partner?.health>0 && partner.partner===target.id && partner.speed>.55 &&
+      (partner.role==='left' || partner.role==='right');
+    const reaction = covering ? .58+.01*muzzle.distanceTo(eye) : field ? .8+.013*muzzle.distanceTo(eye)+.11*(target.id%4)+.08*target.speed
       : .8+.09*target.id;
     target.aim = Math.min(1,target.aim+dt/reaction);
     if (target.aim<1 || state.wait>0) return;
@@ -121,7 +126,7 @@ export function createDroneFire(field) {
     if (field) {
       state.hold = .44;
       state.climb += .008;
-      state.wait = --state.burst ? .14 : 1+.1*(target.id%3);
+      state.wait = --state.burst ? .14 : covering ? .68 : 1+.1*(target.id%3);
     } else state.wait = --state.burst ? .18 : 1.05+.08*(target.id%3);
   };
 }

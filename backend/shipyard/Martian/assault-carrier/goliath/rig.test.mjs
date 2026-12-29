@@ -185,3 +185,25 @@ test('D13 rack numbers select individual suits sharing one buffer per finish', (
     assert.equal(hit.userData.goliath,i+1);
   }
 });
+
+test('a corner peek bends both shoulders with the helmet and keeps both boots planted', () => {
+  const {root,pose,dispose} = createGoliath({field:true});
+  try {
+    const at = name => root.getObjectByName(name).getWorldPosition(new Vector3());
+    for (const crouch of [0,1]) {
+      pose({crouch,weapon:'rifle'});
+      const helmet = at('Helmet');
+      const boots = ['Left ankle','Right ankle'].map(at);
+      const muzzle = at('Rifle muzzle');
+      for (const peek of [-1,1]) {
+        pose({crouch,weapon:'rifle',peek});
+        assert.ok(peek*(helmet.x-at('Helmet').x)>.29);
+        assert.ok(peek*(muzzle.x-at('Rifle muzzle').x)>.2);
+        near(boots[0].distanceTo(at('Left ankle')),0);
+        near(boots[1].distanceTo(at('Right ankle')),0);
+      }
+    }
+  } finally {
+    dispose();
+  }
+});

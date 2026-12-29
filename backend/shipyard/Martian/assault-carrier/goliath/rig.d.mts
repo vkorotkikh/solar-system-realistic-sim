@@ -21,6 +21,8 @@ export interface GoliathPose {
   ready?: number;
   /** Blend from standing (0) to a 68 cm lower visor behind cover (1). */
   crouch?: number;
+  /** Signed upper-body peek, from left (-1) to right (+1). */
+  peek?: number;
   /** Allow a wider resting arm spread on the cinematic turntable. */
   display?: boolean;
   airborne?: boolean;

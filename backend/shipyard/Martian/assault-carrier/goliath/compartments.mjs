@@ -14,9 +14,13 @@ const decks = [
 ];
 
 // Shared atlas. The upper row holds one plot and four diagnostic feeds.
-// Placards occupy the bottom two rows.
+// Two placard rows, then a narrow strip of gauges and key legends.
+const atlasHeight=1152;
+const keys=['1','2','3','4','5','6','7','8','9','0','CLR','SET'];
 function region(deck,id) {
   if (typeof id==='string') {
+    if (id==='pressure') return [0,1024,1024,128];
+    if (keys.includes(id)) return [1056+keys.indexOf(id)*80,1048,80,80];
     const i = decks[deck-1].indexOf(id);
     return [i%3*680,512+Math.floor(i/3)*256,680,256];
   }
@@ -28,7 +32,7 @@ function atlas({deck,panels,exit}) {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
   canvas.width = 2048;
-  canvas.height = 1024;
+  canvas.height = atlasHeight;
   const c = canvas.getContext('2d');
   const accent = ['#ffb150','#7df2d3','#69c6ff'][deck-1];
   function rect(color,x,y,w,h) {
@@ -40,7 +44,7 @@ function atlas({deck,panels,exit}) {
     c.font = 'bold '+size+'px '+font;
     c.fillText(str,x,y,width);
   }
-  rect('#071524',0,0,2048,1024);
+  rect('#071524',0,0,2048,atlasHeight);
   for (const label of decks[deck-1]) {
     c.save();
     const [u,v] = region(deck,label);
@@ -51,6 +55,11 @@ function atlas({deck,panels,exit}) {
     rect('#132c45',165,0,516,77);
     text(accent,'U N N   /   D E C K   0'+deck,197,55,27,420);
     text('#ebf5f6',label,192,196,101,460,'sans-serif');
+    for (const i of [14,666]) for (const j of [14,242]) {
+      rect('#0a192e',i-5,j-4,10,10);
+      rect('#8f9ea3',i-4,j-4,8,7);
+      rect('#334352',i-3,j-1,6,2);
+    }
     if (label==='LIFT') {
       text(accent,'❮',518,194,96,64,'sans-serif');
       if (deck===2) text(accent,'❯',593,194,96,64,'sans-serif');
@@ -116,22 +125,85 @@ function atlas({deck,panels,exit}) {
     }
     c.restore();
   }
-  for (let y=0;y<1024;y+=4) rect('#0b19361a',0,y,2048,1);
+  for (let y=0;y<512;y+=4) rect('#0b19361a',0,y,2048,1);
+  // Printed scale and backlit readout for each bank of gas bottles.
+  for (let i=0;i<2;i++) {
+    const x=28+i*500;
+    rect('#24435a',x-10,1034,484,108);
+    rect('#0d1d2c',x-5,1039,474,98);
+    text(accent,'SUPPLY  '+(i?'B':'A'),x+9,1076,25,180);
+    text('#e7f1ed',i?'17.6':'18.2',x+215,1109,62,165);
+    text('#83c6d2','MPa',x+394,1108,28,67);
+    for (let j=0;j<18;j++) {
+      rect(j<14-i ? accent : j>15 ? '#cc7536' : '#48586a',x+11+j*10,1090,7,24);
+    }
+  }
+  for (const key of keys) {
+    const [x,y]=region(deck,key);
+    rect(key==='SET'?'#b35726':'#435361',x,y,80,80);
+    rect('#ffffff58',x+9,y+6,62,2);
+    rect('#00000058',x+9,y+71,62,3);
+    c.textAlign='center';
+    text('#edf3f1',key,x+40,y+55,43,57);
+  }
   const texture = new T.CanvasTexture(canvas);
   texture.colorSpace = T.SRGBColorSpace;
   texture.anisotropy = 4;
   return texture;
 }
 
+// A single coat on the sheet metal, tube fittings and console housings.
+// The green channel also modulates roughness across the brushed finish.
+function brushed() {
+  const n=384, data=new Uint8ClampedArray(n*n*4);
+  let seed=984;
+  const grain=()=>(seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296-.5;
+  for (let y=0;y<n;y++) {
+    let brush=grain();
+    for (let x=0;x<n;x++) {
+      const lip=Math.min(x,y,n-1-x,n-1-y);
+      brush=.96*brush+.14*grain();
+      const chip=lip<3+grain()*9 && grain()>.21;
+      const pit=grain()>.496;
+      const tone=217+42*grain()+86*brush-53*Math.max(0,1-lip/12)+(chip ? 99 : pit ? -74 : 0);
+      const i=(x+y*n)*4;
+      data[i]=data[i+1]=data[i+2]=tone;
+      data[i+3]=255;
+    }
+  }
+  const map=new T.DataTexture(new Uint8Array(data.buffer),n,n);
+  map.magFilter=T.LinearFilter;
+  map.minFilter=T.LinearMipmapLinearFilter;
+  map.generateMipmaps=true;
+  map.anisotropy=4;
+  map.needsUpdate=true;
+  return map;
+}
+
 function upholstery() {
   if (typeof document==='undefined') return null;
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 256;
+  canvas.width = canvas.height = 512;
   const c = canvas.getContext('2d');
+  c.scale(2,2);
   c.fillStyle = '#f2f4f4';
   c.fillRect(0,0,256,256);
-  c.fillStyle = '#1021381a';
-  for (let i=0;i<256;i+=3) c.fillRect(0,i,256,1);
+  c.fillStyle = '#10213820';
+  for (let i=0;i<256;i+=1.5) {
+    c.fillRect(0,i,256,.5);
+    c.fillRect(i,0,.5,256);
+  }
+  // Depressed channels in the pad. Swell the surface between stitches.
+  for (let x=32;x<241;x+=32) {
+    const seam=c.createLinearGradient(x-14,0,x+14,0);
+    seam.addColorStop(0,'#53687900');
+    seam.addColorStop(.48,'#53687940');
+    seam.addColorStop(.51,'#31445b9c');
+    seam.addColorStop(.59,'#ffffff6b');
+    seam.addColorStop(1,'#ffffff00');
+    c.fillStyle=seam;
+    c.fillRect(x-14,12,28,232);
+  }
   // A compressed seam shadow along the piping, with double stitching.
   c.lineWidth = 6;
   c.strokeStyle = '#22304148';
@@ -141,10 +213,15 @@ function upholstery() {
   c.shadowBlur = 0;
   c.lineWidth = 1;
   c.setLineDash([5,2]);
-  c.strokeStyle = '#fff';
-  for (const i of [13,17]) c.strokeRect(i,i,256-2*i,256-2*i);
+  for (const i of [13,17]) {
+    c.strokeStyle='#5f6771';
+    c.strokeRect(i,i,256-2*i,256-2*i);
+    c.strokeStyle='#fff';
+    c.strokeRect(i+.45,i+.45,256-2*i,256-2*i);
+  }
   const map = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace;
+  map.anisotropy=4;
   return map;
 }
 
@@ -168,7 +245,7 @@ function equipment(parent,plan) {
       const [left,top,width,height] = region(plan.deck,id);
       for (let k=0;k<4;k++) {
         uv.setXY(k,(left+4+uv.getX(k)*(width-8))/2048,
-          1-(top+4+(1-uv.getY(k))*(height-8))/1024);
+          1-(top+4+(1-uv.getY(k))*(height-8))/atlasHeight);
       }
       glass.push(panel.applyMatrix4(transform(u,v,h,flat?0:pi/2)));
     }
@@ -188,12 +265,20 @@ function equipment(parent,plan) {
       mesh.receiveShadow = true;
       parent.add(mesh);
     }
-    const metal = new T.MeshStandardMaterial({metalness:.24,roughness:.49});
+    const mapMetal=brushed();
+    const metal = new T.MeshStandardMaterial({
+      color:new T.Color().setScalar(1.17),metalness:.24,roughness:.58,
+      map:mapMetal,roughnessMap:mapMetal,bumpMap:mapMetal,bumpScale:.39,
+    });
     batch(boxes,new T.BoxGeometry(),metal);
-    batch(drums,new T.CylinderGeometry(1,1,1,16),metal);
+    // Hide the longitudinal UV seam behind the tank, against its frame.
+    batch(drums,new T.CylinderGeometry(1,1,1,16).rotateY(pi),metal);
     batch(lamps,new T.BoxGeometry(),new T.MeshBasicMaterial({toneMapped:false}));
-    if (pads.length) batch(pads,new RoundedBoxGeometry(1,1,1,1,.15),
-      new T.MeshStandardMaterial({map:upholstery(),roughness:.89}));
+    if (pads.length) {
+      const pad=upholstery();
+      batch(pads,new RoundedBoxGeometry(1,1,1,1,.15),
+        new T.MeshStandardMaterial({map:pad,bumpMap:pad,bumpScale:.34,roughness:.89}));
+    }
     parent.add(new T.Mesh(mergeGeometries(leads),new T.MeshStandardMaterial({color:rubber})));
     const map = atlas(plan);
     parent.add(new T.Mesh(mergeGeometries(glass),new T.MeshBasicMaterial({
@@ -216,27 +301,39 @@ function panel({box,light,display},id,x,z,w) {
 }
 
 // Twin regulator housings, braided returns and isolated gas bottles.
-function manifold({box,light,drum,cable},accent) {
+function manifold({box,light,drum,cable,display},accent) {
   box(plate,0,-.015,1.86,2.42,.04,2.92);
   box(rubber,0,-.04,1.87,2.23,.018,2.73);
+  box(plate,0,-.094,1.806,.94,.083,.23);
+  display('pressure',0,-.137,1.806,.85,.122);
   for (const z of [1.36,2.25]) {
     box(plate,0,-.092,z,.94,.114,.59);
     box(rubber,0,-.15,z,.81,.02,.47);
     for (let i=-2;i<=2;i++) box(steel,0,-.167,z+i*.078,.77,.025,.028,.29);
+    for (const s of sides) for (const t of sides) {
+      drum(steel,s*.435,-.151,z+t*.25,.019,.013,.019);
+      drum(rubber,s*.435,-.159,z+t*.25,.009,.006,.009);
+    }
   }
   for (const s of sides) {
     const x = s*.79;
     drum(steel,x,-.113,1.88,.199,1.73,.095,pi/2);
     for (const z of [1.12,1.93,2.6]) drum(plate,x,-.113,z,.218,.091,.114,pi/2);
     drum(accent,x,-.113,2.47,.201,.117,.097,pi/2);
+    for (const z of [1.21,2.36,2.4,2.55]) drum(ceramic,x,-.113,z,.202,.011,.098,pi/2);
+    for (const z of [1.12,1.93,2.6]) {
+      box(rubber,x,-.222,z,.093,.022,.067);
+      box(steel,x,-.234,z,.067,.009,.042);
+    }
     box(steel,x,-.096,2.81,.23,.135,.18);
+    for (const h of [2.807,2.865]) box(plate,x,-.165,h,.18,.026,.019);
     for (const h of [1.066,2.561]) drum(steel,s*.2,-.122,h,.102,.156,.085,pi/2);
     for (const d of [0,.105]) {
       cable([[x,-.112,2.88],[x*.85,-.121,3.09+d],[s*.23,-.135,3.02+d],
         [s*.2,-.11,2.601]],.038);
       cable([[x,-.11,1.05],[x*.87,-.118,.68+d],[s*.18,-.115,.76+d],[s*.21,-.1,1.11]],.033);
     }
-    light(s>0?ice:gold,s*.19,-.084,1.813,.29,.076,.036);
+    light(s>0?ice:gold,s*.19,-.136,1.72,.29,.01,.018);
   }
 }
 
@@ -252,7 +349,11 @@ function bed({box,pad,light},medical) {
   for (const s of sides) {
     const x = -.2+s*.43;
     box(rubber,x,0,.107,.076,1.123,medical ? .018 : .072);
-    box(steel,x,.051,medical ? .123 : .149,.119,.13,.025);
+    const buckle=medical ? .123 : .149;
+    box(steel,x,.051,buckle,.119,.13,.025);
+    box(rubber,x,.051,buckle+.013,.088,.091,.009);
+    box(medical?teal:0xc16d37,x,.051,buckle+.018,.068,.042,.009);
+    for (const t of sides) box(steel,x,.051+t*.05,buckle+.014,.086,.012,.013);
     const y = s*.596;
     for (const u of [-.86,.52]) box(steel,u,y,.065,.064,.052,.13);
     pad(medical?ceramic:plate,-.17,y,.154,1.51,.085,.077);
@@ -269,8 +370,10 @@ function bed({box,pad,light},medical) {
 function keypad({box,display,light},x,y,screen) {
   box(rubber,x,y,.017,1.12,.655,.034);
   display(screen,x-.07,y+.03,.036,.922,.466,true);
-  for (let i=0;i<12;i++) {
-    box(i===11?0xdc7730:steel,x-.485+i*.075,y-.263,.041,.061,.067,.021);
+  for (const [i,key] of keys.entries()) {
+    const u=x-.485+i*.075;
+    box(key==='SET'?0xdc7730:steel,u,y-.263,.041,.061,.067,.021);
+    display(key,u,y-.263,.052,.056,.062,true);
   }
   for (let i=-2;i<=2;i++) light(i===2?gold:ice,x+.47,y+i*.098,.041,.053,.074,.014);
 }

@@ -1,6 +1,6 @@
 // Pointer capture lets the left thumb keep walking while the other aims or fires.
 export function rangeInput({select:changeWeapon,reload,toggleView,toggleBoots,toggleLock,toggleCrouch,reset,unlock,
-  mission=false,interact}) {
+  mission=false,interact,canInteract}) {
   const $ = id => document.getElementById(id);
   const canvas = $('range'), guide = $('guide');
   const keys = new Set(), stick = $('stick');
@@ -33,12 +33,13 @@ export function rangeInput({select:changeWeapon,reload,toggleView,toggleBoots,to
     Digit1:()=>select('wrist'), Digit2:()=>select('rifle'), Digit3:()=>select('missile'),
     KeyX:toggleCrouch, KeyL:toggleLock, KeyV:toggleView, KeyB:toggleBoots, KeyR:requestReload, KeyJ:leap, KeyF:fire,
   };
-  if (mission) {
-    shortcuts.KeyE = interact;
-    $('interact').onclick = () => interact();
-  }
   const continuous = ['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','Space','KeyC',
     'ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
+  let pendingUse;
+  if (mission) {
+    continuous.push('KeyQ','KeyE');
+    $('interact').onclick = () => interact();
+  }
   const down = key => Number(keys.has(key) || [...held.values()].includes(key));
   const axis = (a,b) => down(a) - down(b);
   function center() {
@@ -49,7 +50,7 @@ export function rangeInput({select:changeWeapon,reload,toggleView,toggleBoots,to
   function clear() {
     dx = dy = 0;
     jump = aiming = false;
-    shot = aim = drag = fireDrag = undefined;
+    shot = aim = drag = fireDrag = pendingUse = undefined;
     held.clear();
     keys.clear();
     center();
@@ -80,10 +81,22 @@ export function rangeInput({select:changeWeapon,reload,toggleView,toggleBoots,to
     event.preventDefault();
     if (event.repeat) return;
     unlock();
+    // Only delay the right lean when a tap could breach or take the lift.
+    if (code === 'KeyE' && !keys.has(code)) {
+      const action = canInteract();
+      if (action) pendingUse = {action,until:event.timeStamp+180};
+    }
     if (shortcuts[code]) shortcuts[code]();
     keys.add(code);
   });
-  document.addEventListener('keyup',e => keys.delete(e.code));
+  document.addEventListener('keyup',e => {
+    keys.delete(e.code);
+    if (e.code !== 'KeyE' || !pendingUse) return;
+    const {action,until} = pendingUse;
+    pendingUse = undefined;
+    // A full hold can fall between frames. Check the release time too.
+    if (e.timeStamp <= until && canInteract() === action) interact();
+  });
   document.addEventListener('pointerdown',unlock);
   document.addEventListener('pointerup',unlock);
   // When another mouse button is still down, the primary button release
@@ -274,6 +287,10 @@ export function rangeInput({select:changeWeapon,reload,toggleView,toggleBoots,to
         aimX,aimY,jump,aiming,
         trigger:!!shot || !!down('KeyF'),single:!!shot,reloadAfterShot:!!shot?.reload,
       };
+      if (mission) {
+        if (pendingUse && performance.now() > pendingUse.until) pendingUse = undefined;
+        input.lean = Number(keys.has('KeyE') && !pendingUse) - Number(keys.has('KeyQ'));
+      }
       dx = dy = 0;
       shot = undefined;
       jump = false;
