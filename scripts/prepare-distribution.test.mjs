@@ -70,7 +70,7 @@ test('build packages notices after verifying the exact approved maps', () => fix
   assert.equal(result.publicFileCount, 14);
   assert.equal(result.notices, 6);
   assert.equal(result.unresolvedRights, 1);
-  assert.equal(JSON.parse(await readFile(path.join(root, 'public/legal/DISTRIBUTION-FILES.json'), 'utf8')).files.length, 26);
+  assert.equal(JSON.parse(await readFile(path.join(root, 'public/legal/DISTRIBUTION-FILES.json'), 'utf8')).files.length, 14 + REQUIRED_LOCAL_DATA_INPUTS.length);
   assert.match(await readFile(path.join(root, 'public/legal/NOTICE.md'), 'utf8'), /CC BY-NC/);
   assert.match(await readFile(path.join(root, 'public/legal/THREE-LICENSE.txt'), 'utf8'), /MIT/);
   const policy = await readFile(path.join(root, 'public/legal/DISTRIBUTION-POLICY.md'), 'utf8');

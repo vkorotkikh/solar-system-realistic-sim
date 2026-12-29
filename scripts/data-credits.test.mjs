@@ -22,6 +22,10 @@ test('the control panel credits the scientific data providers', () => {
     'NOAA NCEI',
     'GEBCO',
     'Natural Earth',
+    'GFZ Helmholtz Centre for Geosciences (CC BY 4.0)',
+    'Dominion Radio Astrophysical Observatory and Natural Resources Canada',
+    'CelesTrak',
+    'IGRF-14 magnetic field from IAGA (CC BY 4.0)',
   ]) {
     assert.ok(credits.replace(/\s+/g, ' ').includes(provider), provider);
   }

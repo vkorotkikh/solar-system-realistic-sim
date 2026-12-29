@@ -2,6 +2,8 @@
 
 **Start with solar wind at Earth and satellite drag in low Earth orbit.** The [2024 national user survey](https://www.weather.gov/media/nws/Results-of-the-First-National-Survey-of-User-Needs-for-Space-Weather-2024.pdf#page=13) identifies changes in neutral atmospheric density as a leading source of orbit prediction error. [Satellite operators](https://www.weather.gov/media/nws/Results-of-the-First-National-Survey-of-User-Needs-for-Space-Weather-2024.pdf#page=80) also report concerns about communication links and charging. [Civil and defense users](https://www.gps.gov/gps) both depend on satellite navigation and timing.
 
+The app now carries [measured Kp and solar flux since 1957](space-weather-and-magnetic-field.md), which rows 1 and 2 need as inputs. The comparisons below are still to be made.
+
 These priorities reflect what this project can test first. The wind animation and synthetic X-ray and extreme ultraviolet irradiance cannot establish storm severity, particle dose or service outages. All rows propose **offline comparisons**. Use [NOAA SWPC](https://www.spaceweather.gov/content/subscription-services) for official US alerts.
 
 | Priority and risk | Observable and units | Validation record | Next code step |

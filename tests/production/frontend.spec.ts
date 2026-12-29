@@ -445,6 +445,29 @@ test('compiled tiny reflow keeps final action and all camera controls reachable'
   }
 });
 
+test('compiled space weather replays a storm and draws the field from shipped data', async ({ page, browser, baseURL }, info) => {
+  const record = await captureBrowserEvidence(page, baseURL!, browser.version());
+  try {
+    await loadCompiledApp(page);
+    const section = page.locator('#space-weather');
+    await section.locator('summary').click();
+    await section.getByLabel('Storms on record').selectOption({ label: 'May 11, 2024 · first Kp 9 since 2003' });
+    await section.getByRole('button', { name: 'Go to this storm' }).click();
+    await expect(section.locator('.space-weather__now')).toHaveText('Kp 9 · extreme storm (G5)', { timeout: 30_000 });
+    await info.attach('compiled-space-weather-storm', { body: await page.screenshot(), contentType: 'image/png' });
+    await page.locator('#body-list').selectOption('earth');
+    await page.locator('#follow-body').click();
+    await expect(page.locator('#space-canvas')).toHaveAttribute('data-surface-maps', 'ready', { timeout: 60_000 });
+    await info.attach('compiled-field-off', { body: await page.screenshot(), contentType: 'image/png' });
+    await section.locator('label:has(#toggle-field-shell)').click();
+    await expect(section).toContainText(/Weakest: 18,9\d\d nT/, { timeout: 30_000 });
+    await info.attach('compiled-field-on', { body: await page.screenshot(), contentType: 'image/png' });
+    assertBrowserHealth(record);
+  } finally {
+    await info.attach('compiled-space-weather-evidence', { body: JSON.stringify(record.evidence, null, 2), contentType: 'application/json' });
+  }
+});
+
 // Only the native graphics API is denied; startup, recovery and the drawer are
 // the real compiled app. Expected caught diagnostics are recorded separately.
 test('compiled no-WebGL recovery exposes reload and an operable accessible drawer', async ({ page, browser, baseURL }, info) => {

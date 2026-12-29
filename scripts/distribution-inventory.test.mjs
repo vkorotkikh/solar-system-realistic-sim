@@ -39,6 +39,15 @@ test('provenance verification retains unresolved rights instead of treating hash
   await assert.rejects(verifyDistributionInventory(root, { requireReleaseRights: true }), /dataset/);
 }));
 
+test('an attribution license settles rights, and an unknown status is refused', () => fixture(async ({ root, catalog, save }) => {
+  catalog.products[0].rightsStatus = 'CC-BY-4.0';
+  await save();
+  assert.deepEqual((await verifyDistributionInventory(root, { requireReleaseRights: true })).unresolvedProductIds, []);
+  catalog.products[0].rightsStatus = 'CC-BY-SA-4.0';
+  await save();
+  await assert.rejects(verifyDistributionInventory(root), /unsupported rights status/);
+}));
+
 test('a public file outside the curated moon directory cannot silently enter distribution', () => fixture(async ({ root }) => {
   await writeFile(path.join(root, 'public/unreviewed.txt'), 'new asset');
   await assert.rejects(verifyDistributionInventory(root), /unlisted public asset: public\/unreviewed.txt/);
