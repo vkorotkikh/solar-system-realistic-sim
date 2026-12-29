@@ -34,7 +34,7 @@ function tle(index: number, name: string | null = null, overrides: { motion?: nu
 
 async function load(
   textOrGroups: string | Record<string, string>,
-  options: { primaryId?: string; failFetch?: boolean; maxGeoCount?: number } = {}
+  options: { primaryId?: string; failFetch?: boolean; maxGeoCount?: number; preferred?: (name: string) => boolean } = {}
 ) {
   const primaryId = options.primaryId ?? 'mars';
   const groups = typeof textOrGroups === 'string' ? { science: textOrGroups } : textOrGroups;
@@ -49,7 +49,8 @@ async function load(
       return { ok: !options.failFetch, status: options.failFetch ? 503 : 200, text: async () => groups[group!] };
     });
     system = new OrbitalSatelliteSystem({ primaryId, tleSources: urls, useInstancing: true,
-      useWorkerPropagation: false, maxOrbitLines: 1, showOrbits: false, maxGeoCount: options.maxGeoCount ?? 28 });
+      useWorkerPropagation: false, maxOrbitLines: 1, showOrbits: false, maxGeoCount: options.maxGeoCount ?? 28,
+      preferred: options.preferred ?? null });
     await system.initialize();
     return { records: system.satellites.map(s => ({ name: s.name, id: s.id, category: s.category,
       anomaly: Math.round(s.meanAnomalyRad * 180 / Math.PI), motion: s.meanMotionRevDay })),
@@ -157,6 +158,20 @@ test('Earth named ISS preference, GEO filter, sorting and maximum remain unchang
   ].join('\n') }, { primaryId: 'earth', maxGeoCount: 2 });
   expect(result.records.map(s => [s.name, s.anomaly, s.category])).toEqual([
     ['ISS (ZARYA)', 20, 'leo'], ['Inclination tie break', 60, 'geo'], ['Lower eccentricity', 40, 'geo']]);
+});
+
+test('Earth keeps the whole belt when asked, with the records the host prefers first', async () => {
+  const result = await load({ stations: tle(1, 'ISS (ZARYA)'), geo: [
+    tle(2, 'COMMERCIAL A', { motion: 1, e: .0001, i: 0 }), tle(3, 'GOES 18', { motion: 1, e: .002, i: 1 }),
+    tle(4, 'COMMERCIAL B', { motion: 1, e: .0005, i: 0 }), tle(5, 'GOES 16', { motion: 1, e: .001, i: 1 }),
+    tle(6, 'LEO not GEO')
+  ].join('\n') }, { primaryId: 'earth', maxGeoCount: Infinity, preferred: (name) => name.startsWith('GOES') });
+  expect(result.records.map(s => s.name)).toEqual(['ISS (ZARYA)', 'GOES 16', 'GOES 18', 'COMMERCIAL A', 'COMMERCIAL B']);
+  // With a limit, the preferred ones are the ones kept.
+  const few = await load({ stations: tle(1, 'ISS (ZARYA)'), geo: [
+    tle(2, 'COMMERCIAL A', { motion: 1, e: .0001, i: 0 }), tle(3, 'GOES 18', { motion: 1, e: .002, i: 1 })
+  ].join('\n') }, { primaryId: 'earth', maxGeoCount: 1, preferred: (name) => name.startsWith('GOES') });
+  expect(few.records.map(s => s.name)).toEqual(['ISS (ZARYA)', 'GOES 18']);
 });
 
 test('fetch failure preserves existing fallback and diagnostic', async () => {

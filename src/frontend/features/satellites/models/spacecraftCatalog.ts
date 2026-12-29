@@ -1,39 +1,19 @@
 import type { ReadonlyVec3 } from '../physics/vec';
-import type {
-  ArrayJoint, AttitudeMode, Axis, BoxPart, CylinderPart, DishPart, Part, SpacecraftKind, SpacecraftModel,
-  SpherePart, Surface
-} from './spacecraftModel';
+import { governmentProgramFor } from '../fleet/governmentPrograms';
+import { GOVERNMENT_FAMILY_BUILDERS } from './governmentFamilies';
+import { PANEL_DENSITY, PANEL_THICKNESS_M, box, cylinder, dish, sphere } from './partBuilders';
+import type { ArrayJoint, AttitudeMode, Part, SpacecraftKind, SpacecraftModel, Surface } from './spacecraftModel';
+import { internationalSpaceStation } from './stations/iss';
+import { mir } from './stations/mir';
+import { tiangong } from './stations/tiangong';
 
 /**
  * Spacecraft models built from published sizes and masses. Each entry lists
  * the pages its published figures were read from (retrieved 2026-12-25) and
  * says in `assumptions` which shapes and sizes are representative choices,
- * because no page gave them. Layouts are simplified to axis-aligned solids.
+ * because no page gave them. Layouts are simplified to axis-aligned solids;
+ * the three space stations, in `stations/`, are built in more detail.
  */
-
-const PANEL_THICKNESS_M = 0.04;
-const PANEL_DENSITY = 0.5;
-
-type Extra<T> = Partial<Omit<T, 'shape' | 'label' | 'surface' | 'centreM'>>;
-
-function box(label: string, surface: Surface, centreM: ReadonlyVec3, sizeM: ReadonlyVec3, extra: Extra<BoxPart> = {}): BoxPart {
-  return { shape: 'box', label, surface, centreM, sizeM, ...extra };
-}
-
-function cylinder(
-  label: string, surface: Surface, axis: Axis, centreM: ReadonlyVec3, lengthM: number, radiusM: number,
-  extra: Extra<CylinderPart> = {}
-): CylinderPart {
-  return { shape: 'cylinder', label, surface, axis, centreM, lengthM, radiusM, ...extra };
-}
-
-function sphere(label: string, surface: Surface, centreM: ReadonlyVec3, radiusM: number, extra: Extra<SpherePart> = {}): SpherePart {
-  return { shape: 'sphere', label, surface, centreM, radiusM, ...extra };
-}
-
-function dish(label: string, axis: Axis, facing: 1 | -1, centreM: ReadonlyVec3, radiusM: number, depthM = radiusM * 0.3): DishPart {
-  return { shape: 'dish', label, surface: 'white-paint', axis, facing, centreM, radiusM, depthM, densityFactor: 0.3 };
-}
 
 interface WingOptions {
   /** Distance from the drive axis origin to where the yoke leaves the body, m. */
@@ -95,11 +75,7 @@ function model(fields: ModelFields): SpacecraftModel {
 }
 
 const SOURCE = {
-  issNasa: 'https://www.nasa.gov/international-space-station/space-station-facts-and-figures/',
-  issPower: 'https://en.wikipedia.org/wiki/Electrical_system_of_the_International_Space_Station',
   hubble: 'https://esahubble.org/about/general/fact_sheet/',
-  tiangong: 'https://en.wikipedia.org/wiki/Tiangong_space_station',
-  wentian: 'https://en.wikipedia.org/wiki/Wentian_module',
   starlinkV15: 'https://space.skyrocket.de/doc_sdat/starlink-v1-5.htm',
   starlinkV2: 'https://spaceflightnow.com/2023/02/26/spacex-unveils-first-batch-of-larger-upgraded-starlink-satellites/',
   gpsIif: 'https://en.wikipedia.org/wiki/GPS_Block_IIF',
@@ -138,85 +114,6 @@ const SOURCE = {
   swarm: 'https://www.eoportal.org/satellite-missions/swarm',
   chandra: 'https://en.wikipedia.org/wiki/Chandra_X-ray_Observatory'
 } as const;
-
-// ── Stations ────────────────────────────────────────────────────────────────
-
-function internationalSpaceStation(): SpacecraftModel {
-  const trussX = 9;
-  const trussZ = -4.4;
-  const wing = (y: number, zSign: 1 | -1): Part => box('solar array wing', 'solar-cell',
-    [trussX, y, trussZ + zSign * (1.5 + 17.5)], [PANEL_THICKNESS_M, 12, 35], { densityFactor: PANEL_DENSITY, massKg: 1_088 });
-  const arrays = (label: string, side: 1 | -1): ArrayJoint => ({
-    label, axis: 'y', cellNormal: 'x', pivotM: [trussX, side * 41.5, trussZ],
-    parts: [wing(side * 34.5, 1), wing(side * 34.5, -1), wing(side * 48.5, 1), wing(side * 48.5, -1)]
-  });
-  return model({
-    id: 'iss',
-    name: 'International Space Station',
-    kind: 'station',
-    massKg: 419_725,
-    massBasis: 'on orbit (NASA)',
-    sources: [SOURCE.issNasa, SOURCE.issPower],
-    assumptions: 'Published: 109 m end to end, 73 m across the arrays, a 94 m truss, eight wings of 35 × 12 m and '
-      + '1,088 kg each. Module sizes, radiators and the layout are representative; visiting vehicles are one '
-      + 'capsule at each end. The wings turn about the truss only, and edge-on to the flight direction in shadow.',
-    feathersInShadow: true,
-    parts: [
-      box('main truss', 'truss', [trussX, 0, trussZ], [3.5, 94, 4.5], { densityFactor: 0.15 }),
-      cylinder('Harmony node', 'silver-foil', 'x', [17, 0, 0], 7.2, 2.2),
-      cylinder('Destiny laboratory', 'silver-foil', 'x', [9.15, 0, 0], 8.5, 2.15),
-      cylinder('Unity node', 'silver-foil', 'x', [2.15, 0, 0], 5.5, 2.3),
-      // Pressurized Mating Adapter 1: 1.9 m across at Unity, 1.37 m at Zarya.
-      cylinder('PMA-1', 'dark', 'x', [-1.1, 0, 0], 1.0, 0.685, { endRadiusM: 0.95 }),
-      cylinder('Zarya', 'white-paint', 'x', [-7.9, 0, 0], 12.6, 2.05),
-      cylinder('Zvezda', 'white-paint', 'x', [-20.75, 0, 0], 13.1, 2.07),
-      cylinder('aft visiting vehicle', 'dark', 'x', [-30.9, 0, 0], 7.2, 1.35),
-      cylinder('forward visiting vehicle', 'white-paint', 'x', [24.65, 0, 0], 8.1, 2.0),
-      cylinder('Columbus', 'silver-foil', 'y', [17, 5.65, 0], 6.9, 2.25),
-      cylinder('Kibo laboratory', 'silver-foil', 'y', [17, -7.8, 0], 11.2, 2.2),
-      box('Kibo exposed facility', 'gold-foil', [17, -16.2, 0.5], [5, 5.6, 3.8], { densityFactor: 0.3 }),
-      cylinder('Tranquility node', 'silver-foil', 'y', [2.15, -5.65, 0], 6.7, 2.24),
-      cylinder('Quest airlock', 'silver-foil', 'y', [2.15, 5.05, 0], 5.5, 2.0),
-      cylinder('Nauka', 'white-paint', 'z', [-18.5, 0, 8.57], 13, 2.1),
-      cylinder('Rassvet', 'white-paint', 'z', [-4, 0, 5.05], 6, 1.2),
-      cylinder('Poisk', 'white-paint', 'z', [-18.5, 0, -4.07], 4, 1.3),
-      box('Zvezda solar arrays', 'solar-cell', [-20.75, 0, 0], [3, 29.7, PANEL_THICKNESS_M], { densityFactor: PANEL_DENSITY }),
-      box('starboard radiators', 'radiator', [trussX - 13.25, 15, trussZ], [23, 10.2, 0.08], { densityFactor: PANEL_DENSITY }),
-      box('port radiators', 'radiator', [trussX - 13.25, -15, trussZ], [23, 10.2, 0.08], { densityFactor: PANEL_DENSITY })
-    ],
-    joints: [arrays('starboard arrays', 1), arrays('port arrays', -1)]
-  });
-}
-
-function tiangong(): SpacecraftModel {
-  const labArrays = (label: string, side: 1 | -1): ArrayJoint => ({
-    label, axis: 'y', cellNormal: 'z', pivotM: [1.4, side * 18.5, 0],
-    parts: [1, -1].map((end) => box(`${label} wing`, 'solar-cell', [1.4 + end * 14.9, side * 18.5, 0],
-      [26.8, 4.1, PANEL_THICKNESS_M], { densityFactor: PANEL_DENSITY }))
-  });
-  return model({
-    id: 'tiangong',
-    name: 'Tiangong space station',
-    kind: 'station',
-    massKg: 100_000,
-    massBasis: 'on orbit, approximate',
-    sources: [SOURCE.tiangong, SOURCE.wentian],
-    assumptions: 'Published: three modules of 16.6 m and 17.9 m by 4.2 m, and laboratory array pairs spanning over '
-      + '55 m with 110 m² a wing. The core module arrays and the two docked craft are representative.',
-    parts: [
-      cylinder('Tianhe core module', 'white-paint', 'x', [-8.3, 0, 0], 16.6, 2.1),
-      sphere('docking hub', 'white-paint', [1.4, 0, 0], 1.6),
-      cylinder('Wentian laboratory', 'white-paint', 'y', [1.4, 10.55, 0], 17.9, 2.1),
-      cylinder('Mengtian laboratory', 'white-paint', 'y', [1.4, -10.55, 0], 17.9, 2.1),
-      cylinder('crew craft', 'silver-foil', 'x', [7.5, 0, 0], 9, 1.25),
-      cylinder('cargo craft', 'silver-foil', 'x', [-21.9, 0, 0], 10.6, 1.675)
-    ],
-    joints: [
-      labArrays('Wentian arrays', 1), labArrays('Mengtian arrays', -1),
-      wingsAlongY('Tianhe arrays', { rootM: 2.1, lengthM: 12.6, widthM: 3.2, xM: -12 })
-    ]
-  });
-}
 
 // ── Observatories ───────────────────────────────────────────────────────────
 
@@ -730,6 +627,7 @@ function debrisFragment(): SpacecraftModel {
 
 const BUILDERS: readonly (() => SpacecraftModel)[] = [
   internationalSpaceStation,
+  mir,
   tiangong,
   hubble,
   chandra,
@@ -862,7 +760,8 @@ const BUILDERS: readonly (() => SpacecraftModel)[] = [
     massBasis: 'representative', sources: [],
     assumptions: 'No published figures: a representative spent upper stage, used when the catalogue name gives no type.'
   }),
-  debrisFragment
+  debrisFragment,
+  ...GOVERNMENT_FAMILY_BUILDERS
 ];
 
 let cache: Map<string, SpacecraftModel> | null = null;
@@ -899,6 +798,7 @@ const NAME_RULES: readonly (readonly [RegExp, string])[] = [
   [/DELTA 2 R\/B/, 'delta-k'],
   [/R\/B/, 'rocket-body'],
   [/^ISS\b/, 'iss'],
+  [/^MIR\b/, 'mir'],
   [/^CSS\b|TIANHE|WENTIAN|MENGTIAN/, 'tiangong'],
   [/^HST\b|HUBBLE/, 'hubble'],
   [/^CXO\b|CHANDRA/, 'chandra'],
@@ -948,6 +848,9 @@ function starlinkModel(name: string): string {
 export function spacecraftModelFor(record: CatalogueRecord): SpacecraftModel {
   const name = record.name.toUpperCase().replace(/\s*\(FALLBACK\)\s*$/, '').trim();
   if (/^STARLINK/.test(name)) return spacecraftModelById(starlinkModel(name));
+  // A government programme with a design family of its own comes first; the table knows debris and stages are neither.
+  const family = governmentProgramFor(name)?.modelId;
+  if (family) return spacecraftModelById(family);
   for (const [pattern, id] of NAME_RULES) if (pattern.test(name)) return spacecraftModelById(id);
   // Revolutions a day: near 1 is the geostationary belt, below about 6 is a high orbit.
   if (record.category === 'geo' || (record.meanMotionRevDay > 0.9 && record.meanMotionRevDay < 1.1)) {

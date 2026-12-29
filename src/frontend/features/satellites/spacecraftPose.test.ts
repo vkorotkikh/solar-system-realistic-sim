@@ -54,9 +54,9 @@ describe('spacecraftPose', () => {
     const model = spacecraftModelById('iss');
     const pose = spacecraftPose(createSpacecraftPose(), model, issOrbit(lit[Math.floor(lit.length / 2)]), JD);
     const sunBody = unit(toBodyFrame([0, 0, 0], pose.axes, sub([0, 0, 0], pose.sunKm, pose.rKm)));
-    const tracked = projectedAreaM2(model, sunBody, pose.jointAnglesRad);
+    const tracked = projectedAreaM2(model, sunBody, pose.driveStates);
     for (let k = 1; k < 8; k += 1) {
-      const turned = pose.jointAnglesRad.map((angle) => angle + (k * Math.PI) / 8);
+      const turned = pose.driveStates.map((angle) => angle + (k * Math.PI) / 8);
       expect(tracked).toBeGreaterThanOrEqual(projectedAreaM2(model, sunBody, turned) - 1e-6);
     }
   });
@@ -67,16 +67,16 @@ describe('spacecraftPose', () => {
     const model = spacecraftModelById('iss');
     const pose = spacecraftPose(createSpacecraftPose(), model, issOrbit(dark[Math.floor(dark.length / 2)]), JD);
     const flow: Vec3 = [1, 0, 0];
-    const feathered = projectedAreaM2(model, flow, pose.jointAnglesRad);
+    const feathered = projectedAreaM2(model, flow, pose.driveStates);
     for (let k = 1; k < 8; k += 1) {
-      const turned = pose.jointAnglesRad.map((angle) => angle + (k * Math.PI) / 8);
+      const turned = pose.driveStates.map((angle) => angle + (k * Math.PI) / 8);
       expect(feathered).toBeLessThanOrEqual(projectedAreaM2(model, flow, turned) + 1e-6);
     }
   });
 
   it('leaves a fixed array at zero and gives a tumbling body the same axis for the same seed', () => {
     const starlink = spacecraftPose(createSpacecraftPose(), spacecraftModelById('starlink-v2-mini'), issOrbit(10), JD);
-    expect(starlink.jointAnglesRad.every((angle) => angle === 0)).toBe(true);
+    expect(starlink.driveStates.every((angle) => angle === 0)).toBe(true);
     const stage = spacecraftModelById('falcon-9-second-stage');
     const first = spacecraftPose(createSpacecraftPose(), stage, issOrbit(10), JD, 41_000);
     const again = spacecraftPose(createSpacecraftPose(), stage, issOrbit(190), JD, 41_000);

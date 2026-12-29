@@ -5,8 +5,14 @@ import { formatJulianAsDate } from '../../../constants';
 import type { SimulationState } from '../../app/stateStore';
 import type { TimeController } from '../../app/timeController';
 import type { NormalizedSatellite, OrbitalSatelliteSystem } from '../planetary/satelliteSystem';
+import { controlHardwareFor } from './control/controlHardware';
+import { elementsAfterDeltaV } from './control/maneuver';
+import { governmentProgramFor, ownerLine } from './fleet/governmentPrograms';
+import { MIR_ID, mirOrbitAt } from './mirOrbit';
 import { spacecraftProperties, type SpacecraftModel } from './models/spacecraftModel';
 import { SPACE_WEATHER_HIGH, SPACE_WEATHER_LOW, SPACE_WEATHER_MODERATE, type SpaceWeather } from './physics/atmosphere';
+import type { Vec3 } from './physics/vec';
+import { canDeploy, controlReadout } from './satelliteControlReadout';
 import { SatelliteDriftEngine } from './satelliteDrift';
 import { createSatelliteModelLayer, type SatelliteModelLayer } from './satelliteModelLayer';
 import {
@@ -44,6 +50,11 @@ const GROUPS: ReadonlyArray<readonly [category: string, label: string]> = [
 /** Milliseconds of each frame spent carrying free-drift orbits forward. */
 const DRIFT_BUDGET_MS = 3;
 const READOUT_EVERY_MS = 250;
+/** The turn the Turn button asks for, about the axis that points at the Earth, and the push of one reboost. */
+const TURN_RAD = (30 * Math.PI) / 180;
+const REBOOST_MS = 0.25;
+/** Simulated time a deployment takes, seconds. */
+const DEPLOYMENT_S = 600;
 const whole = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 const tenth = new Intl.NumberFormat('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
@@ -70,6 +81,15 @@ export function createSatelliteController(options: Options) {
   const orbitModel = element<HTMLSelectElement>('satellite-orbit-model');
   const activity = element<HTMLSelectElement>('satellite-activity');
   const size = element<HTMLSelectElement>('satellite-model-size');
+  const showMir = element<HTMLInputElement>('satellite-show-mir');
+  const showAll = element<HTMLInputElement>('satellite-show-all');
+  const knockButton = element<HTMLButtonElement>('satellite-knock');
+  const turnButton = element<HTMLButtonElement>('satellite-turn');
+  const unloadButton = element<HTMLButtonElement>('satellite-unload');
+  const reboostButton = element<HTMLButtonElement>('satellite-reboost');
+  const controlOn = element<HTMLInputElement>('satellite-control-on');
+  const deployment = element<HTMLInputElement>('satellite-deployment');
+  const deployButton = element<HTMLButtonElement>('satellite-deploy');
   const readout = element('satellite-readout');
   const welcome = message.textContent ?? '';
 
@@ -79,6 +99,15 @@ export function createSatelliteController(options: Options) {
   /** The catalogue's own records, kept while free drift has replaced them. */
   let catalogue: NormalizedSatellite[] | null = null;
   const decayed = new Set<number>();
+  /** Records left out of the picture because they are not government satellites and the rest has not been asked for. */
+  const outOfFleet = new Set<number>();
+  /** The catalogue and switch position `outOfFleet` was worked out for. */
+  let fleetOf = '';
+  /** Where Mir's record is, and whether it is in the picture at this date. */
+  let mirIndex = -1;
+  let mirShown = false;
+  /** The published size and shape last given to Mir's record. A reboost since then is left alone. */
+  let mirGiven: { aKm: number; e: number } | null = null;
   let listed = '';
   let selected = -1;
   let followed = -1;
@@ -90,6 +119,7 @@ export function createSatelliteController(options: Options) {
   let lastReadoutMs = Number.NEGATIVE_INFINITY;
   let notice = '';
   const telemetry = new SatelliteTelemetryModel(WEATHER[activity.value] ?? SPACE_WEATHER_MODERATE);
+  const thrustPush: Vec3 = [0, 0, 0];
   const place = new Vector3();
   const lastPlace = new Vector3();
   const centre = new Vector3();
@@ -120,13 +150,15 @@ export function createSatelliteController(options: Options) {
   function fillList(current: OrbitalSatelliteSystem) {
     // The catalogue is loaded once; free drift swaps records but never their order or identity.
     const count = current.satellites.length;
-    const signature = `${count}:${current.satellites[0]?.id}:${current.satellites[count - 1]?.id}`;
+    const signature = `${count}:${current.satellites[0]?.id}:${current.satellites[count - 1]?.id}:${mirShown}:${fleetOf}`;
     if (signature === listed) return;
     listed = signature;
     const keep = current.satellites[selected]?.id ?? select.value;
     select.replaceChildren();
+    // Mir is listed only while it is in the picture, and the rest only if it is in the fleet being shown.
+    const shown = current.satellites.filter((_, index) => (index !== mirIndex || mirShown) && !outOfFleet.has(index));
     const byCategory = new Map<string, NormalizedSatellite[]>();
-    for (const satellite of current.satellites) {
+    for (const satellite of shown) {
       const members = byCategory.get(satellite.category) ?? [];
       members.push(satellite);
       byCategory.set(satellite.category, members);
@@ -144,12 +176,128 @@ export function createSatelliteController(options: Options) {
       }
       select.append(group);
     }
-    const preferred = current.satellites.find((satellite) => satellite.id === keep)
-      ?? current.satellites.find((satellite) => /^ISS\b/.test(satellite.name)) ?? current.satellites[0];
+    const preferred = shown.find((satellite) => satellite.id === keep)
+      ?? shown.find((satellite) => /^ISS\b/.test(satellite.name)) ?? shown[0];
     if (preferred) select.value = preferred.id;
     selected = preferred ? current.satellites.indexOf(preferred) : -1;
     current.highlightOrbit(selected);
     lastReadoutMs = Number.NEGATIVE_INFINITY;
+  }
+
+  // ── Which records are in the picture ───────────────────────────────────────
+
+  /** A record is drawn unless it has re-entered, is outside the fleet being shown, or is Mir outside its years. */
+  function draw(current: OrbitalSatelliteSystem, index: number) {
+    const out = decayed.has(index) || outOfFleet.has(index) || (index === mirIndex && !mirShown);
+    if (current.isRetired(index) !== out) current.setRetired(index, out);
+  }
+
+  /**
+   * Government satellites are the picture by default. The switch adds the
+   * rest: commercial satellites, rocket bodies, debris, anything unlisted.
+   */
+  function tendFleet(current: OrbitalSatelliteSystem) {
+    const count = current.satellites.length;
+    const signature = `${count}:${current.satellites[0]?.id}:${current.satellites[count - 1]?.id}:${showAll.checked}`;
+    if (signature === fleetOf) return;
+    fleetOf = signature;
+    outOfFleet.clear();
+    if (!showAll.checked) {
+      current.satellites.forEach((satellite, index) => {
+        if (!governmentProgramFor(satellite.name)) outOfFleet.add(index);
+      });
+    }
+    if (followed >= 0 && outOfFleet.has(followed)) release(true);
+    for (let index = 0; index < count; index += 1) draw(current, index);
+  }
+
+  // ── Mir ────────────────────────────────────────────────────────────────────
+
+  /**
+   * Mir is in the picture while the clock is inside its years, or at any date
+   * when its switch is on. Its record follows the published heights for the
+   * date, keeping its place along the orbit.
+   */
+  function tendMir(current: OrbitalSatelliteSystem, jd: number) {
+    if (current.satellites[mirIndex]?.id !== MIR_ID) {
+      mirIndex = current.satellites.findIndex((satellite) => satellite.id === MIR_ID);
+    }
+    if (mirIndex < 0) {
+      mirShown = false;
+      return;
+    }
+    const orbit = mirOrbitAt(jd);
+    mirShown = orbit.flown || showMir.checked;
+    // A Mir that free drift has brought down stays down until drift ends.
+    draw(current, mirIndex);
+    if (!mirShown) {
+      if (followed === mirIndex) {
+        release(true, 'Mir was in orbit from 19 February 1986 to 23 March 2001. Switch on “Show Mir at any date” to see it at this date.');
+      }
+      return;
+    }
+    // Free drift owns every orbit once it has begun.
+    if (engine) return;
+    const given = mirGiven ?? current.satellites[mirIndex];
+    if (Math.abs(given.aKm - orbit.aKm) > 0.2 || Math.abs(given.e - orbit.e) > 2e-5) {
+      current.replaceElements(mirIndex, { ...current.meanElementsAt(mirIndex, jd), aKm: orbit.aKm, e: orbit.e });
+    }
+    mirGiven = { aKm: orbit.aKm, e: orbit.e };
+  }
+
+  // ── Attitude control ───────────────────────────────────────────────────────
+
+  /** The selected satellite's id and the simulation flying it, if it is drawn as a model. */
+  function steered() {
+    const id = system?.satellites[selected]?.id;
+    return { id, simulation: id && layer ? layer.steering.simulationOf(id) : null };
+  }
+
+  /**
+   * Hand the orbit what the thrusters of the flown craft have given: a reboost,
+   * or the small push left over when thrusters unload a momentum store.
+   */
+  function applyThrust(current: OrbitalSatelliteSystem, models: SatelliteModelLayer, jd: number) {
+    for (const id of models.steering.flownIds()) {
+      const push = models.steering.takeDeltaV(id, thrustPush);
+      if (!push) continue;
+      const index = current.satellites.findIndex((satellite) => satellite.id === id);
+      if (index < 0 || decayed.has(index)) continue;
+      if (engine) engine.applyDeltaV(index, push);
+      else current.replaceElements(index, { ...elementsAfterDeltaV(current.meanElementsAt(index, jd), push), epochJd: jd });
+      lastReadoutMs = Number.NEGATIVE_INFINITY;
+    }
+  }
+
+  function writeControl(models: SatelliteModelLayer, model: SpacecraftModel, id: string, jd: number) {
+    const simulation = models.steering.simulationOf(id);
+    const figures = controlReadout(controlHardwareFor(model), simulation, simulation?.coarse);
+    text('satellite-control-hardware', figures.hardware);
+    text('satellite-control-mode', figures.mode);
+    text('satellite-pointing', figures.pointing);
+    text('satellite-store', figures.store);
+    text('satellite-propellant', figures.propellant);
+    text('satellite-thrusters', figures.thrusters);
+    text('satellite-control-basis', figures.basis);
+    knockButton.disabled = !figures.flown;
+    turnButton.disabled = !figures.steering;
+    unloadButton.disabled = !figures.canUnload;
+    reboostButton.disabled = !figures.canReboost;
+    controlOn.disabled = !figures.flown || !controlHardwareFor(model);
+    if (controlOn.checked !== figures.controlOn) controlOn.checked = figures.controlOn;
+    turnButton.setAttribute('aria-pressed', String(figures.turned));
+    const turnLabel = figures.turned ? 'Turn back' : 'Turn 30°';
+    if (turnButton.textContent !== turnLabel) turnButton.textContent = turnLabel;
+
+    const folds = canDeploy(model);
+    deployment.disabled = deployButton.disabled = !folds;
+    const out = Math.round(models.steering.deployment(id, jd) * 100);
+    // While the slider is being dragged it is left alone.
+    if (document.activeElement !== deployment && deployment.value !== String(out)) deployment.value = String(out);
+    text('satellite-deployment-value', `${out} %`);
+    text('satellite-deployment-help', folds
+      ? 'Folds the model as it was launched. Running the deployment takes ten minutes of the simulation’s clock.'
+      : 'This model has no arrays or masts that fold.');
   }
 
   // ── Free drift ─────────────────────────────────────────────────────────────
@@ -166,10 +314,10 @@ export function createSatelliteController(options: Options) {
 
   function stopDrift() {
     if (system && catalogue && catalogue.length === system.satellites.length) {
-      catalogue.forEach((record, index) => {
-        system!.restoreRecord(index, record);
-        if (decayed.has(index)) system!.setRetired(index, false);
-      });
+      const down = [...decayed];
+      decayed.clear();
+      catalogue.forEach((record, index) => system!.restoreRecord(index, record));
+      for (const index of down) draw(system, index);
     }
     engine = null;
     catalogue = null;
@@ -183,10 +331,10 @@ export function createSatelliteController(options: Options) {
       const status = engine.status(index, jd);
       if (status.decayed) {
         decayed.add(index);
-        current.setRetired(index, true);
+        draw(current, index);
         if (index === followed) release(true, `${current.satellites[index].name} re-entered on ${formatJulianAsDate(status.elements.epochJd)}.`);
       } else {
-        if (decayed.delete(index)) current.setRetired(index, false);
+        if (decayed.delete(index)) draw(current, index);
         current.replaceElements(index, status.elements);
       }
     }
@@ -295,12 +443,18 @@ export function createSatelliteController(options: Options) {
 
   // ── Readouts ───────────────────────────────────────────────────────────────
 
-  function describeModel(model: SpacecraftModel, record: NormalizedSatellite) {
+  function describeModel(model: SpacecraftModel, record: NormalizedSatellite, jd: number) {
     const properties = spacecraftProperties(model);
+    const orbitNote = record.id !== MIR_ID ? ''
+      : ` Its orbit here is representative: ${mirOrbitAt(jd).flown
+        ? 'the height follows the published perigee and apogee for this date'
+        : 'Mir was not in orbit on this date and is shown at its height of early 1996'}, at its 51.6° inclination. `
+        + 'Where it is along that orbit is not real.';
+    text('satellite-owner', `Owner: ${ownerLine(record.name)}`);
     text('satellite-model-name', model.name);
     text('satellite-mass', whole.format(model.massKg) + ' kg');
     text('satellite-drag-area', tenth.format(properties.dragAreaM2) + ' m² · Cd ' + model.cd.toFixed(1));
-    text('satellite-assumptions', `${record.name} is drawn and weighed as: ${model.name}. ${model.massBasis}. ${model.assumptions}`);
+    text('satellite-assumptions', `${record.name} is drawn and weighed as: ${model.name}. ${model.massBasis}. ${model.assumptions}${orbitNote}`);
   }
 
   function writeReadout(current: OrbitalSatelliteSystem, models: SatelliteModelLayer, jd: number) {
@@ -311,7 +465,7 @@ export function createSatelliteController(options: Options) {
     }
     readout.hidden = false;
     const model = models.modelOf(selected);
-    describeModel(model, record);
+    describeModel(model, record, jd);
     if (decayed.has(selected)) {
       for (const id of ['altitude', 'speed', 'period', 'apsides', 'inclination', 'light', 'density', 'decay']) text('satellite-' + id, 'Re-entered');
       return;
@@ -337,10 +491,13 @@ export function createSatelliteController(options: Options) {
     text('satellite-force-sun', formatAcceleration(budget.sunMS2));
     text('satellite-force-srp', formatAcceleration(budget.radiationPressureMS2));
     text('satellite-force-drag', formatAcceleration(budget.dragMS2));
+    writeControl(models, model, record.id, jd);
   }
 
   function writeStatus(current: OrbitalSatelliteSystem, models: SatelliteModelLayer, jd: number) {
-    const parts = [`${whole.format(current.satellites.length)} satellites · ${models.shownCount} drawn as 3D models.`];
+    const inPicture = current.satellites.length - outOfFleet.size - (mirIndex >= 0 && !mirShown ? 1 : 0);
+    const parts = [`${whole.format(inPicture)} satellites · ${models.shownCount} drawn as 3D models.`];
+    if (outOfFleet.size) parts.push(`${whole.format(outOfFleet.size)} commercial or unlisted objects are hidden.`);
     if (engine) {
       const lagDays = engine.worstLagDays(jd);
       if (lagDays > 0.02) parts.push(`Drift is up to ${lagDays < 2 ? tenth.format(lagDays * 24) + ' hours' : tenth.format(lagDays) + ' days'} behind the clock.`);
@@ -352,7 +509,7 @@ export function createSatelliteController(options: Options) {
 
   function sync() {
     const ready = !!system?.initialized && system.group.visible && system.satellites.length > 0;
-    select.disabled = orbitModel.disabled = !ready;
+    select.disabled = orbitModel.disabled = showMir.disabled = showAll.disabled = !ready;
     followButton.disabled = !ready || selected < 0;
     releaseButton.disabled = followed < 0;
     followButton.setAttribute('aria-pressed', String(followed >= 0));
@@ -373,6 +530,11 @@ export function createSatelliteController(options: Options) {
     engine = null;
     catalogue = null;
     decayed.clear();
+    mirIndex = -1;
+    mirShown = false;
+    mirGiven = null;
+    outOfFleet.clear();
+    fleetOf = '';
     listed = '';
     selected = -1;
     system = next;
@@ -399,6 +561,44 @@ export function createSatelliteController(options: Options) {
   activity.addEventListener('change', () => {
     telemetry.setWeather(weather());
     engine?.setWeather(weather());
+    lastReadoutMs = Number.NEGATIVE_INFINITY;
+  }, { signal });
+  showMir.addEventListener('change', () => { lastReadoutMs = Number.NEGATIVE_INFINITY; }, { signal });
+  showAll.addEventListener('change', () => { lastReadoutMs = Number.NEGATIVE_INFINITY; }, { signal });
+  knockButton.addEventListener('click', () => {
+    const { id } = steered();
+    if (id) layer?.steering.knock(id);
+    lastReadoutMs = Number.NEGATIVE_INFINITY;
+  }, { signal });
+  turnButton.addEventListener('click', () => {
+    const { simulation } = steered();
+    // About the axis that points at the Earth, so the instruments keep their view.
+    simulation?.slew([0, 0, 1], simulation.slewed ? 0 : TURN_RAD);
+    lastReadoutMs = Number.NEGATIVE_INFINITY;
+  }, { signal });
+  unloadButton.addEventListener('click', () => {
+    steered().simulation?.unloadNow();
+    lastReadoutMs = Number.NEGATIVE_INFINITY;
+  }, { signal });
+  reboostButton.addEventListener('click', () => {
+    steered().simulation?.reboost(REBOOST_MS);
+    lastReadoutMs = Number.NEGATIVE_INFINITY;
+  }, { signal });
+  controlOn.addEventListener('change', () => {
+    steered().simulation?.setControl(controlOn.checked);
+    lastReadoutMs = Number.NEGATIVE_INFINITY;
+  }, { signal });
+  deployment.addEventListener('input', () => {
+    const { id } = steered();
+    if (id) layer?.steering.setDeployment(id, Number(deployment.value) / 100);
+    lastReadoutMs = Number.NEGATIVE_INFINITY;
+  }, { signal });
+  deployButton.addEventListener('click', () => {
+    const { id } = steered();
+    if (!id || !layer) return;
+    // From fully out there is nothing to run: fold it first.
+    if (layer.steering.deployment(id, state.julianDate) >= 1) layer.steering.setDeployment(id, 0);
+    layer.steering.deploy(id, state.julianDate, DEPLOYMENT_S);
     lastReadoutMs = Number.NEGATIVE_INFINITY;
   }, { signal });
   size.addEventListener('change', () => {
@@ -428,6 +628,8 @@ export function createSatelliteController(options: Options) {
         return;
       }
       const jd = state.julianDate;
+      tendFleet(current);
+      tendMir(current, jd);
       fillList(current);
       stepDrift(current, jd);
       if (followed >= current.satellites.length) release();
@@ -435,6 +637,7 @@ export function createSatelliteController(options: Options) {
       // foreground is measured from where this frame is drawn.
       if (followed >= 0) trackCamera(current, models);
       models.update(jd, camera, viewportHeight, followed);
+      applyThrust(current, models, jd);
       if (timestampMs - lastReadoutMs >= READOUT_EVERY_MS) {
         lastReadoutMs = timestampMs;
         sync();

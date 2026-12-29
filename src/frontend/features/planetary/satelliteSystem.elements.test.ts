@@ -165,6 +165,34 @@ describe('OrbitalSatelliteSystem element hooks', () => {
     expect([...system.orbitLineById.keys()]).toEqual([id(0)]);
     system.dispose();
   });
+
+  it('adds a historic record after everything else, out of the picture until it is brought in', async () => {
+    const mir = { id: 'sat-norad-16609', name: 'MIR (representative orbit)', category: 'leo', aKm: 6_771.6, e: 0.0004, iDeg: 51.6, frame: 'equatorial' };
+    const system = await fallbackFleet({ historicSatellites: [mir] });
+    // A historic record is not data that arrived: the sample orbits still load, and keep their places.
+    expect(system.satellites.map((satellite) => satellite.name))
+      .toEqual(['ISS (fallback)', 'GOES-16 (fallback)', 'GOES-18 (fallback)', 'MIR (representative orbit)']);
+    expect(system.dataNote).toMatch(/^sample orbits, not current data/);
+    expect([0, 1, 2, 3].map((index) => system.isRetired(index))).toEqual([false, false, false, true]);
+    expect(system.meshByIndex[3].visible).toBe(false);
+    expect(system.orbitLineById.get(mir.id)!.visible).toBe(false);
+    expect(system.meshByIndex[0].visible).toBe(true);
+
+    system.setRetired(3, false);
+    system.update(JD);
+    expect(system.meshByIndex[3].visible).toBe(true);
+    expect(system.orbitLineById.get(mir.id)!.visible).toBe(true);
+    expect(system.meanElementsAt(3, JD).aKm).toBe(6_771.6);
+    system.dispose();
+  });
+
+  it('leaves a historic record out when a loaded record already has its identity', async () => {
+    const mir = { id: 'sat-norad-16609', name: 'MIR', category: 'leo', aKm: 6_771.6, iDeg: 51.6, frame: 'equatorial' };
+    const system = await fallbackFleet({ catalogSatellites: [mir], historicSatellites: [{ ...mir, name: 'MIR (representative orbit)' }] });
+    expect(system.satellites.map((satellite) => satellite.name)).toEqual(['MIR']);
+    expect(system.isRetired(0)).toBe(false);
+    system.dispose();
+  });
 });
 
 describe('Earth catalogue groups', () => {

@@ -1,3 +1,4 @@
+import { elementsAfterDeltaV } from './control/maneuver';
 import { MeanElementPropagator, type MeanElements } from './physics/averaged';
 import { type SpaceWeather } from './physics/atmosphere';
 import { DAY_SECONDS, EARTH_EQUATORIAL_RADIUS_KM } from './physics/constants';
@@ -148,6 +149,21 @@ export class SatelliteDriftEngine {
       changed.push(index);
     });
     return changed;
+  }
+
+  /**
+   * Give a satellite a push from its thrusters: `deltaVMS` in m/s, equatorial
+   * J2000, applied in one piece where the satellite is at the time the engine
+   * has reached. Its orbit is carried on from the new elements. The mean
+   * elements are taken as the orbit's own for this, which misplaces the
+   * change in the semi-major axis by about a part in a thousand.
+   */
+  applyDeltaV(index: number, deltaVMS: readonly [number, number, number]): void {
+    const entry = this.entries[index];
+    if (!entry || entry.propagator.decayed) return;
+    const before = entry.propagator.elements();
+    const after = { ...elementsAfterDeltaV(before, deltaVMS), epochJd: before.epochJd };
+    this.entries[index] = { ...this.entry(entry.seed, after), reportedJd: Number.NaN, reportedAtMs: Number.NEGATIVE_INFINITY };
   }
 
   private lag(index: number, target: number): number {
