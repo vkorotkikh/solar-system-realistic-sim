@@ -9,7 +9,7 @@ test.use({ hasTouch: true, deviceScaleFactor: software ? .5 : 1 });
 
 test('walk, change views and fire all three weapons in the offline Goliath range', async ({ page }) => {
   test.skip(test.info().project.name !== 'chromium', 'Uses the WebGL training range');
-  test.setTimeout(150_000);
+  test.setTimeout(240_000);
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', entry => {
@@ -26,6 +26,8 @@ test('walk, change views and fire all three weapons in the offline Goliath range
   const drone = page.locator('[data-target="0"]');
   const fire = page.locator('#fire');
   const speed = page.locator('#hud-speed');
+  const altitude = page.locator('#hud-altitude');
+  const reload = page.locator('#hud-reload');
   await expect(canvas).toBeVisible({ timeout: 30_000 });
   await expect(drone).toHaveAttribute('data-health', '100', { timeout: 30_000 });
   await expect(weapon).toContainText(/wrist/i);
@@ -56,12 +58,69 @@ test('walk, change views and fire all three weapons in the offline Goliath range
     await expect(view).toHaveAttribute('aria-pressed', 'false');
   });
 
+  await test.step('Point and fire at different off-centre drones in chase and visor views', async () => {
+    const reticle = page.locator('#hud-reticle');
+    async function shoot(id: number, health: string) {
+      const target = page.locator(`[data-target="${id}"]`);
+      // At the starting line the near flank drones have a projected radius
+      // of about 3% of the frame height, with an 8px gap under their tags.
+      const centre = () => target.evaluate(tag => {
+        const box = tag.getBoundingClientRect();
+        return { x: Math.round(box.left + box.width / 2), y: Math.round(box.bottom + 8 + .03 * innerHeight) };
+      });
+      const { x, y } = await centre();
+      await page.mouse.move(x, y);
+      await expect.poll(() => reticle.evaluate((el, point) => {
+        const box = el.getBoundingClientRect();
+        return Math.hypot(box.left + box.width / 2 - point.x, box.top + box.height / 2 - point.y);
+      }, { x, y })).toBeLessThan(1);
+      await expect(target).toHaveClass(/tracked/);
+      // The drone continues moving during the hover assertions.
+      const shot = await centre();
+      await page.mouse.click(shot.x, shot.y);
+      await expect(target).toHaveAttribute('data-health', health);
+      await expect(drone).toHaveAttribute('data-health', '100');
+    }
+    await shoot(1, '82');
+    await page.keyboard.press('v');
+    await expect(view).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('2');
+    await expect(weapon).toContainText(/rifle/i);
+    await shoot(2, '58');
+    await expect(ammo).toHaveText('23');
+  });
+
+  await test.step('Suspend a rifle reload while boosting above 5 m, then land and finish it', async () => {
+    await page.keyboard.press('r');
+    await expect(reload).toContainText(/reload · (reach|remove)/i);
+    await expect(ammo).toHaveText('00', { timeout: 20_000 });
+    await page.keyboard.press('1');
+    await expect(reload).toBeEmpty();
+    await expect(ammo).toHaveText('89');
+    await page.keyboard.down('Space');
+    await expect(altitude).toHaveText(/^[5-7]\./, { timeout: 40_000 });
+    await page.keyboard.up('Space');
+    await expect(altitude).toHaveText('0.0', { timeout: 40_000 });
+    await expect(speed).toHaveText('0.0');
+    await page.keyboard.press('2');
+    await expect(ammo).toHaveText('00');
+    // Insertion lasts under half a second. Sample each frame so that
+    // Playwright's increasing retry intervals cannot skip the whole stage.
+    await page.waitForFunction(() => document.querySelector('#hud-reload')?.textContent?.includes('insert'),
+      undefined, { timeout: 20_000 });
+    await expect(ammo).toHaveText('24', { timeout: 40_000 });
+    await expect(reload).toBeEmpty();
+    await page.locator('#reset').click();
+    await expect(view).toHaveAttribute('aria-pressed', 'false');
+    await expect(ammo).toHaveText('90');
+  });
+
   await test.step('Damage the central drone, reload and finish it with a missile', async () => {
     await fire.click();
     await expect(ammo).toHaveText('89');
     await expect(drone).toHaveAttribute('data-health', '82');
     await page.keyboard.press('r');
-    await expect(page.locator('#hud-reload')).toContainText(/reload/i);
+    await expect(reload).toContainText(/reload/i);
     await expect(ammo).toHaveText('90', { timeout: 40_000 });
     await page.locator('[data-weapon="rifle"]').click();
     await expect(weapon).toContainText(/rifle/i);
@@ -75,6 +134,13 @@ test('walk, change views and fire all three weapons in the offline Goliath range
     await fire.click();
     await expect(ammo).toHaveText('03');
     await expect(kills).toHaveText('01', { timeout: 30_000 });
+  });
+
+  await test.step('Jump on a single key press and return to rest', async () => {
+    await page.keyboard.press('j');
+    await expect(altitude).toHaveText(/^1\./, { timeout: 20_000 });
+    await expect(altitude).toHaveText('0.0', { timeout: 30_000 });
+    await expect(speed).toHaveText('0.0');
   });
 
   await test.step('Move, then reset and fire through the visor on a phone', async () => {

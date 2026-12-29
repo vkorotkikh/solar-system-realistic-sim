@@ -58,7 +58,9 @@ function train(g,s) {
     return part;
   }
   function cylinder(name,x,y,z,r,h,axis='z',end=r) {
-    const part = drum(g,'steel',s*x,y,floor+z,r,h,24,end);
+    // Use fewer facets on small unions and valve stems than on vessels.
+    const radius = Math.max(r,end);
+    const part = drum(g,'steel',s*x,y,floor+z,r,h,radius<.1?8:radius<.33?16:24,end);
     part.material = paint(name);
     if (axis === 'y') part.rotation.x = -Math.PI/2;
     if (axis === 'x') part.rotation.y = s*Math.PI/2;
@@ -72,12 +74,21 @@ function train(g,s) {
   function rack(x,y,w,code) {
     const f = Math.sign(y);
     box('black',x,y,.11,w,2.28,.22);
-    box('slate',x,y+f*.88,1.51,w-.12,.42,2.82,true);
+    box('slate',x,y+f*.999,1.51,w-.12,.23,2.82,true);
     for (const sign of [-1,1]) {
       const u = x+sign*(w*.5-.096);
       box('steel',u,y,1.59,.19,2.31,2.98);
       box('edge',u,y-f*1.17,1.63,.13,.075,2.93);
       for (const z of [.48,2.33]) box(code,u,y-f*1.215,z,.136,.022,.18);
+      // Lifting frame, knee and captive locks remain inside the marked
+      // service boundary. The braces clear the filter drawer tracks.
+      for (const z of [.333,2.749]) {
+        box('plate',u,y-f*1.157,z,.206,.146,.222);
+        cylinder('black',u,y-f*1.243,z,.046,.033,'y');
+        box('edge',u,y-f*1.264,z,.057,.012,.013);
+      }
+      box('steel',u-sign*.181,y-f*1.02,2.659,.087,.182,.583).rotation.y = -s*sign*.774;
+      box('plate',u-sign*.184,y+f*.839,1.57,.147,.156,2.565);
     }
     box('slate',x,y,3.04,w,2.4,.34,true);
     box(code,x,y-f*1.19,3.04,w-.28,.06,.29);
@@ -87,6 +98,7 @@ function train(g,s) {
   }
   // Quick-release bands and threaded caps on upright service vessels.
   function tank(x,y,r,code) {
+    const f = Math.sign(y);
     const base = y < -12 ? 0 : .22;
     cylinder('steel',x,y,(.565+base)/2,r*.82,.565-base,'z',r*.75);
     cylinder('slate',x,y,base+.04,r*.93,.08);
@@ -96,12 +108,22 @@ function train(g,s) {
     for (const z of [.76,1.09,2.16]) {
       cylinder('slate',x,y,z,r+.028,.109);
       cylinder('edge',x,y,z,r+.039,.052);
-      box('steel',x,y-Math.sign(y)*(r+.045),z,.125,.062,.099);
+      box('steel',x,y-f*(r+.045),z,.125,.062,.099);
+      if (base && z>.76) {
+        // Clamp the thin filter bottles and larger separator shells to
+        // the rear frame independently of their service connections.
+        const gap = 1.031-r;
+        box('steel',x,y+f*(r+gap/2),z,r*.716,gap,.161);
+      }
     }
     cylinder('edge',x,y,2.34,r,.21,'z',r*.64);
     cylinder('black',x,y,2.51,r*.67,.135);
     cylinder(code,x,y,2.615,r*.34,.09);
     cylinder('steel',x,y,2.755,.098,.21);
+    if (base) {
+      cylinder('black',x,y,2.821,.133,.057);
+      cylinder('steel',x,y,2.871,.106,.051);
+    }
   }
   function blower(x,y,z) {
     cylinder('slate',x,y,z,.99,1.39,'y');
@@ -181,6 +203,14 @@ function train(g,s) {
   }
   rack(13.48,airY,4.68,'air');
   for (const x of [11.94,12.97,14,15.03]) tank(x,airY,.399,'slate');
+  // A removable retainer spans the trace filter bank at each band.
+  for (const z of [1.09,2.16]) {
+    box('steel',13.48,airY-.494,z,4.435,.085,.109);
+    for (const x of [11.94,12.97,14,15.03]) {
+      box('black',x,airY-.565,z,.14,.086,.145);
+      box('reject',x,airY-.622,z,.088,.043,.045);
+    }
+  }
   // Low return air enters the blower. The supply duct rises behind the
   // trace filters and crosses above the return to reach the clean riser.
   box('steel',6.2,13.7,1.03,1.16,1.68,1.78);
@@ -199,13 +229,46 @@ function train(g,s) {
       cylinder('steel',x,y,3.415,.19,.103,'x');
       box('edge',x,y,3.62,.116,.19,.266);
     }
+    // Sleeve each end of the elevated header and connect the tank
+    // discharge ports to it through the cap of the lifting frame.
+    for (const x of [2.45,15.77]) cylinder('slate',x,y,3.415,.183,.103,'x');
+    const taps = y>0 ? [7.55,9.81,11.94,12.97,14,15.03] : [11.97,12.96];
+    for (const x of taps) cylinder(code,x,y,3.068,.085,.446);
   }
 
   // Condensate and distillate join upstream of filtration. Grey water and
   // brine use a separate return. Product water feeds storage and electrolysis.
   rack(4.28,wetY,3.88,'reject');
-  for (const x of [3.42,5.11]) tank(x,wetY,.688,'reject');
+  for (const x of [3.42,5.11]) {
+    tank(x,wetY,.688,'reject');
+    // Guarded sight glass with a graduated reference beside the vessel.
+    const front = wetY+.778;
+    for (const z of [1.079,2.157]) {
+      box('steel',x,front-.087,z,.244,.214,.15);
+      box('reject',x,front+.032,z,.163,.054,.077);
+    }
+    box('black',x,front,1.617,.186,.069,.938);
+    box('ceramic',x-.036,front+.038,1.617,.039,.017,.901);
+    for (let i=0;i<9;i++) box('edge',x+.044,front+.038,1.218+i*.1,i%2?.038:.077,.018,.018);
+  }
   rack(8.68,wetY,4.68,'water');
+  // Two removable uprights carry the membrane housings. Individual
+  // saddles restrain the cylinders while leaving their ends accessible.
+  for (const x of [7.58,9.76]) {
+    box('steel',x,wetY-.681,1.583,.214,.51,2.737);
+    box('plate',x,wetY-.126,1.583,.096,.126,2.737);
+    for (const z of [.365,2.721]) {
+      box('steel',x,wetY-.023,z,.292,.934,.136);
+      box('edge',x,wetY+.414,z,.133,.087,.072);
+    }
+    for (let i=0;i<6;i++) {
+      const z = .63+i*.385;
+      cylinder('slate',x,wetY-.39,z,.181,.137,'x');
+      box('steel',x,wetY-.203,z,.15,.096,.132);
+      box('edge',x,wetY-.058,z,.122,.045,.119);
+      box('water',x,wetY-.029,z,.052,.018,.062);
+    }
+  }
   for (let i=0;i<6;i++) {
     const z = .63+i*.385;
     cylinder('ceramic',8.67,wetY-.39,z,.158,3.73,'x');
@@ -251,8 +314,15 @@ function train(g,s) {
 
   // Cross-aisle overhead lines and supports. Atmospheric regeneration stays
   // physically separate from the main propellant circuit aft of engineering.
-  for (const [x,name] of [[5.39,'water'],[14.42,'air'],[14.84,'water']]) {
-    pipe(name,.086,[x,9.9,2.64],[x,9.9,3.36],[x,8.6,3.36],[x,8.6,3.21],[x,-9.87,3.21],[x,-9.87,2.66]);
+  // The air return joins the header above the trace bank. Condensate
+  // drains from the plenum and filter neck into the wet-side receivers.
+  for (const [x,name,source,destination] of [
+    [5.39,'water',[5.39,9.9,2.64],[5.11,wetY,2.64]],
+    [14.42,'air',[14.42,airY,3.415],[14.42,-9.87,2.66]],
+    [14.84,'water',[15.03,airY,2.64],[14.84,-9.87,2.66]],
+  ]) {
+    const start = name==='air' ? [source] : [source,[x,9.9,3.36]];
+    pipe(name,.086,...start,[x,8.6,3.36],[x,8.6,3.21],[x,-9.87,3.21],destination);
     for (const y of [-7,-3,3,7]) {
       cylinder('steel',x,y,3.21,.122,.112,'y');
       box('edge',x,y,3.481,.081,.091,.511);
@@ -291,6 +361,10 @@ function train(g,s) {
   // Cable ladder and maintenance lighting across the service bays.
   for (const f of [-1,1]) {
     for (const y of [6.84,7.37]) box('steel',9.12,f*y,3.573,13.42,.078,.256);
+    for (const x of [2.62,6.23,11.08,15.62]) {
+      box('slate',x,f*7.105,3.699,.166,.792,.122);
+      for (const y of [6.817,7.393]) box('edge',x,f*y,3.558,.103,.134,.219);
+    }
     for (let i=0;i<25;i++) box('plate',2.64+i*.542,f*7.105,3.481,.062,.511,.069);
     for (const x of [4.28,8.68,13.48]) {
       box('black',x,f*7.105,3.416,3.24,.336,.093,true);
@@ -306,7 +380,39 @@ function train(g,s) {
     box('plate',3.16+.391*i,6.161,.561,.366,.18,.497,true);
     box('black',3.16+.391*i,6.048,.71,.202,.052,.041);
   }
-  for (let i=0;i<8;i++) box(i===7?'oxide':'slate',3.27+.243*i,6.002,1.09,.195,.186,.037);
+  // Keep the process schematic behind the live overlay at y=6.102.
+  // The two rows correspond to the air and wet treatment lines.
+  for (const [row,name] of ['air','water'].entries()) {
+    const z = 1.737-row*.295;
+    box(name,4.14,6.111,z,1.965,.007,.023);
+    for (let i=0;i<4;i++) {
+      const x = 3.302+i*.559;
+      box('plate',x,6.11,z,.416,.009,.198);
+      box(name,x,6.106,z,.31,.005,.11);
+    }
+    for (let i=0;i<4;i++) {
+      const x=3.32+row*.91+i*.209;
+      box('black',x,6.002,1.082,.18,.18,.025);
+      box('slate',x,6.002,1.106,.154,.147,.031);
+      box(name,x,6.039,1.124,.107,.025,.013);
+    }
+  }
+  for (const x of [3.076,5.204]) {
+    for (const t of [-1,1]) box('steel',x+t*.104,6.005,1.134,.035,.248,.137);
+    cylinder('black',x,6.005,1.105,.091,.063);
+    cylinder('oxide',x,6.005,1.158,.072,.059);
+  }
+  for (const t of [-1,1]) {
+    const x = 4.14+t*1.296;
+    box('steel',x,6.164,1.622,.122,.129,.946);
+    for (const z of [1.301,1.949]) box('plate',x,6.037,z,.076,.189,.085);
+    cylinder('edge',x,5.964,1.625,.028,.654);
+    cylinder('slate',x,5.964,1.625,.036,.462);
+    box('black',x,6.423,.548,.134,.57,.92);
+  }
+  box('slate',4.14,6.549,.053,2.695,.831,.106);
+  box('black',4.14,6.075,2.119,2.713,.373,.077);
+  box('lamp',4.14,5.971,2.074,1.839,.044,.026);
 }
 
 export function lifeSupport(g) {

@@ -10,6 +10,30 @@ adjacent `views/` directory. Open a picture to save the full-size JPG or jump in
 Drag to orbit, scroll or pinch to zoom, and tap an assembly to see its name.
 **Wireframe** shows the triangles that form each visible surface.
 
+### Damage drill
+
+In the [shipyard drill](index.html#damage), choose a target and press **Fire**, or click
+the hull to fire through that point along the camera ray. Select **Focus hit** to see
+the track from an angle. **X-ray** shows travel through the ship and compartment
+intersections. Turn on **Section** to expose the decks behind the port armor.
+The amber ring marks entry, the broken red ring marks exit, and the
+expanding sphere marks a blast. Try **Axial** with the railgun for a stern-to-bow
+shot through all 20 decks. The strip under the controls scrolls through the hits.
+**Reset** reframes the view. **Repair** clears the drill.
+
+For consequences in orbit, open **Damage drill** in [flight](http://127.0.0.1:5173/?flight=scirocco).
+Hits impart linear and angular momentum. Leaks drain CO₂ even while coasting.
+On D09 the command plot shows pressure by deck. D20 reports damaged tanks, venting
+and lost thrust. Total drive loss cuts the burn and disengages guidance. Repair
+restores the systems and seals breaches. The changed trajectory and fuel loss remain.
+The shipyard and flight keep separate damage histories.
+
+The two modes trace entry and exit against the ship mesh, excluding detachable boats.
+Rails lose energy at barriers and in occupied volumes. Blasts spread locally with
+distance. A breached deck loses air independently behind closed pressure doors.
+The damage coefficients, tank manifold and compartment volumes are game approximations.
+The last 16 hits retain visible scars. They do not cut holes into the mesh.
+
 ![Scirocco from below and forward of the port beam](views/carrier.jpg)
 
 ## Aboard and in flight
@@ -96,6 +120,14 @@ Twelve kits and four Goliath service frames flank the approach to the
 [boarding hatch](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=9&station=boarding).
 The [D13 workshop](views/armor.jpg) holds the ship’s twelve Goliaths in two facing rows of six.
 
+The raised watch, linked consoles and lit stair follow
+[Lee Fitzgerald’s Scirocco command study](https://leefitzgerald.artstation.com/projects/Z5Lg41).
+The [set designers’ discussion of Martian interiors](https://www.inverse.com/article/27137-the-expanse-ships-design-season-2)
+informed the restraint frames, work lights and gray and red finishes. Deck assignments,
+room dimensions and access routes are reconstruction choices. The ward has a clear lane
+from the lift. The Recon cabins open behind the racks, and engineering access skirts
+the plant wells.
+
 | Deck | Views |
 | --- | --- |
 | D01 | [Avionics](views/avionics.jpg) · [Deck plan](views/flight-plan.jpg) |
@@ -111,7 +143,9 @@ and press **E** or select **Equip Goliath**. The selected frame empties when you
 Press **V** to switch between the visor and the chase camera. Drag to look around.
 The chase camera moves inside the helmet when a bulkhead blocks its view.
 
-Use **WASD** to walk and **B** to toggle the magnetic boots. In free fall, use **Space**
+Use **WASD** to walk and **B** to toggle the magnetic boots. Press **J** on deck for
+one assisted jump. With gravity the suit limits ascent to leave helmet clearance.
+In free fall, use **Space**
 to lift off, **C** to descend and **WASD** to thrust across the deck. Apply opposite
 thrust to brake. **E** doffs the suit and returns it to its rack. Jet propellant
 persists through deck changes and equipment swaps until **Return to flight**.
@@ -121,6 +155,13 @@ The jets supply up to 4 kN with a modeled exhaust velocity of 2,400 m/s. A gover
 powered motion to 3 m/s in the commanded direction. Gravity and existing drift still act
 on the wearer. The boots provide up to 1.5 kN of magnetic adhesion. These values and the
 2.24 m standing height are modeling choices.
+
+In the [motion study](goliath.html#motion), select **Landing** and scrub through
+the approach, jet braking and knee compression. The suit starts braking when
+it predicts a touchdown above 4 m/s and has fuel available. In a simulated 5 m
+drop at 0.38 g the assist spends about 0.41 kg to reach 2.5 m/s at contact.
+With an empty pack the same fall reaches 6.1 m/s. The feet, knees, hips and
+torso respond to the measured impact. The landing limits are simulator settings.
 
 The [cinematic viewer](goliath.html) runs offline. Pause on a detail and select **Orbit**
 to inspect it. The film and the wearable suit share an articulated model, with a lighter
@@ -144,8 +185,11 @@ shows the engraved brow plate, smoked visor and recessed cheek lights.
 The lighter rack model omits the lettering and surface wear.
 The left shoulder pod shows one round through its inspection slot. On the range
 the slot clears after launch and shows the next of four rounds as it feeds.
-The lower backpack nozzle lights with the hip
-and calf jets during boost. All five share the same thrust and propellant budget.
+The raised neck guard and longer pod follow the rear close-up and
+[Legacy Effects’ fabrication photos](https://www.legacyefx.com/expanse).
+Of the eight fittings in the backpack manifold, the lower center and two outboard
+jets fire during boost. The outer pair points about 60° downward. Two calf jets
+share the same propellant budget. The belt carries the lower spine and hip plates.
 The six barrels rotate one position per shot beside the right wrist. The housing
 dimensions are estimates from the supplied turnaround and rear close-up.
 
@@ -162,13 +206,19 @@ safe while walking through crew spaces.
 | Action | Controls |
 | --- | --- |
 | Walk, strafe or back up | **WASD** or the on-screen stick. Hold **Shift** to jog. |
-| Look and aim | Drag the view or use the arrow keys. |
+| Look and aim | Point the mouse to aim. Turn with right drag, touch drag or the arrow keys. |
 | Switch between chase and helmet | **V** or the camera button. The visor takes over near obstructions. |
 | Fire at the reticle | Click the view, press **F** or hold **Fire** for sustained fire. |
 | Reload | **R** or **Reload**. Each weapon keeps its own ammunition and reload timer. |
+| Jump | **J** or **Jump** from the deck. Hold **Space** to boost past 5 m in the range. |
 | Lift off or descend | **Space** and **C**, or the up and down buttons. |
 | Toggle magnetic boots | **B** or **Mag boots** under **Controls**. |
 | Pause or start over | **Controls** pauses the exercise. **Reset** restores the operator, ammunition and drones. |
+
+With the rifle selected, press **R** to watch the support hand move to the magazine,
+withdraw it, exchange it at the belt, seat the replacement and return to the grip.
+The two-second cycle pauses when another weapon is selected and resumes on return.
+Try it in both the visor and chase views.
 
 One fixed drone sits 18 m straight ahead. Four other drones move across the lanes.
 Each starts at 100 health and returns three seconds after destruction. The wrist gun
@@ -469,7 +519,7 @@ Install the root npm dependencies and Playwright Chromium. Run these commands fr
 
 ```sh
 node build.mjs
-node --test export.test.mjs physics.test.mjs goliath/*.test.mjs
+node --test *.test.mjs goliath/*.test.mjs
 node goliath/turnaround.mjs --write
 node goliath/review.mjs
 node goliath/checkReview.mjs
@@ -485,5 +535,5 @@ Visit `/artifacts/goliath/index.html` on the development server for the markup t
 For local files, open the self-contained `artifacts/goliath/index.html` created by
 `node goliath/review.mjs` so the browser can export PNGs offline.
 From the repository root, run `npm test -- src/frontend/features/flight` for the flight model
-and `npm run test:browser -- tests/browser/{fleet,scirocco,goliath,goliath-range}.spec.ts --project=chromium`
+and `npm run test:browser -- tests/browser/{fleet,scirocco,scirocco-damage,scirocco-inspection,goliath,goliath-range}.spec.ts --project=chromium`
 for the fleet picker and live carrier controls.

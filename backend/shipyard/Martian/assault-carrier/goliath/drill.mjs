@@ -1,9 +1,24 @@
 import { Box3, QuadraticBezierCurve3, Ray, Sphere, Vector3 } from 'three';
+import { rifleReload } from './reload.mjs';
 
 const hall = new Box3(new Vector3(-12,-38,0),new Vector3(12,12,10));
 const stations = [[0,-10,2.048],[8,-15,3.5],[-8,-15,3.5],[4,-26,5.5],[-4,-26,5.5]];
 const hz = 120, radius = .9, blastRadius = 5;
 const launchTime = .125, speed = 28;
+
+function reloadProgress({refill,reload}) {
+  const duration = reload*hz;
+  return refill ? (duration-refill)/duration : 0;
+}
+
+function rifleStage(progress) {
+  if (progress < rifleReload.release) return 'reach';
+  if (progress < rifleReload.swap) return 'remove';
+  if (progress < rifleReload.insert) return 'swap';
+  if (progress < rifleReload.seat) return 'insert';
+  if (progress < rifleReload.chamber) return 'seat';
+  return 'aim';
+}
 
 // Eject through the top of the pack, outboard on the operator's left.
 // Match the tangent and speed at motor takeover. The aim point is fixed
@@ -33,15 +48,17 @@ export function createDrill() {
   const targets = stations.map((_,id) => ({id,position:new Vector3()}));
   const weapons = {
     wrist:{capacity:90,rate:15,damage:18,reload:1.8},
-    rifle:{capacity:24,rate:6,damage:42,reload:1.4},
+    rifle:{capacity:24,rate:6,damage:42,reload:2},
     missile:{capacity:4,rate:1,reload:2.5},
   };
   const magazines = Object.values(weapons);
+  const { rifle } = weapons;
   const missiles = [];
   let weapon, kills, tick, fraction;
 
   function reset() {
     weapon = 'wrist';
+    rifle.stage = '';
     kills = tick = fraction = 0;
     missiles.length = 0;
     for (const gun of magazines) {
@@ -57,7 +74,31 @@ export function createDrill() {
 
   function reload() {
     const gun = weapons[weapon];
-    if (!gun.refill && gun.ammo < gun.capacity) gun.refill = tick + gun.reload*hz;
+    if (gun.refill || gun.ammo===gun.capacity) return;
+    gun.refill = gun.reload*hz;
+    if (gun===rifle) rifle.stage = 'reach';
+  }
+
+  // The mounted feeds can run unattended. The rifle needs both hands,
+  // so changing weapons suspends the exchange at its current pose.
+  function feed(gun,events,muzzle) {
+    if (!gun.refill || (gun===rifle && weapon!=='rifle')) return;
+    if (--gun.refill===0) {
+      if (gun===rifle) rifle.stage = '';
+      else gun.ammo = gun.capacity;
+      return;
+    }
+    if (gun!==rifle) return;
+    const stage = rifleStage(reloadProgress(rifle));
+    if (stage===rifle.stage) return;
+    rifle.stage = stage;
+    if (stage==='remove') rifle.ammo = 0;
+    if (stage==='seat') rifle.ammo = rifle.capacity;
+    events.push({type:'reload',weapon,stage,position:muzzle?.clone()});
+  }
+
+  function chambered({ammo,ready,rate}) {
+    return ammo>0 && tick>=ready-hz/(2*rate);
   }
 
   // Both the camera ray and missile segments stop at the first surface.
@@ -145,18 +186,13 @@ export function createDrill() {
     let count = Math.floor(fraction+1e-9);
     fraction -= count;
     do {
-      if (trigger && !gun.refill && tick >= gun.ready) {
+      if (trigger && !gun.refill && gun.ammo && tick >= gun.ready) {
         fire(events,origin,direction,muzzle);
         if (single) trigger = false;
       }
       if (!count) break;
       tick++;
-      for (const item of magazines) {
-        if (item.refill === tick) {
-          item.ammo = item.capacity;
-          item.refill = 0;
-        }
-      }
+      for (const item of magazines) feed(item,events,muzzle);
       for (const target of targets) move(target);
       for (let i=missiles.length-1; i>=0; i--) {
         if (fly(events,missiles[i])) missiles.splice(i,1);
@@ -177,11 +213,11 @@ export function createDrill() {
       const left = Math.max(0,weapons.wrist.ready-tick-fraction);
       return -Math.PI/3 * left * weapons.wrist.rate/hz;
     },
-    get chambered() {
-      const {ammo,ready,rate} = weapons.missile;
-      return ammo>0 && tick>=ready-hz/(2*rate);
-    },
-    get reloading() { return Math.max(0,weapons[weapon].refill-tick)/hz; },
+    get chambered() { return chambered(weapons.missile); },
+    get rifleChambered() { return rifle.stage!=='seat' && chambered(rifle); },
+    get reloading() { return weapons[weapon].refill/hz; },
+    get reloadProgress() { return reloadProgress(weapons[weapon]); },
+    get reloadStage() { return weapon==='rifle' ? rifle.stage : ''; },
     get kills() { return kills; },
   };
 }

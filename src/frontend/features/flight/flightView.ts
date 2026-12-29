@@ -25,6 +25,7 @@ import ascraeusGlb from '../../../../backend/shipyard/Martian/battlecruiser-prec
 import sciroccoGlb from '../../../../backend/shipyard/Martian/assault-carrier/scirocco.glb?url';
 import { hullScale } from '../../../../backend/shipyard/Martian/assault-carrier/scale.mjs';
 import { addNavigationLights } from '../../../../backend/shipyard/Martian/assault-carrier/lights.mjs';
+import { createDamageView } from '../../../../backend/shipyard/Martian/assault-carrier/damageView.mjs';
 import kiteGlb from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/models/kite-corvette.glb?url';
 import { surfaceTextures } from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/armour.mjs';
 
@@ -119,6 +120,15 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
   if (heavy) attachHullLights(model);
   const carrier = vehicle.id === 'scirocco' ? model.getObjectByName('Scirocco') : undefined;
   if (carrier) addNavigationLights(carrier);
+  const breaches = carrier && createDamageView();
+  let attachedDamage: MarsFlight['damage'];
+  let lastFrame = performance.now();
+  if (breaches) {
+    // The GLTF root is already at the stern. Its Scirocco child also scales
+    // the original drawing, so attach the physical metre overlay as a sibling.
+    breaches.group.rotation.x = -Math.PI / 2;
+    model.add(breaches.group);
+  }
   const dropships = carrier && rigDropships(root, carrier);
   const dropOrbits: ReturnType<typeof orbitDisplay>[] = [];
 
@@ -149,6 +159,29 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
   glare.root.rotation.x = -Math.PI / 2;
   glare.root.position.y = jets.position.y;
   craft.add(glare.root);
+
+  // Scirocco shares one GLTF material across the four bells. Give each
+  // nozzle its own emission and exhaust so a failed drive goes dark.
+  const driveEffects = carrier && vehicle.nozzles.map((_, i) => {
+    const bell = carrier.getObjectByName('Drive_' + (i + 1));
+    const liner = bell?.children.find(part => part instanceof Mesh && part.material.name === 'ion') as
+      Mesh<BufferGeometry, MeshStandardMaterial> | undefined;
+    const outer = jets.children[2 * i] as Mesh<BufferGeometry, typeof plume>;
+    const inner = jets.children[2 * i + 1] as Mesh<BufferGeometry, typeof plume>;
+    const flare = glare.root.children[i] as Mesh<BufferGeometry, typeof plume>;
+    if (i) {
+      if (liner) liner.material = liner.material.clone();
+      outer.material = inner.material = plume.clone();
+      flare.material = flare.material.clone();
+    }
+    return (level: number) => {
+      if (liner) liner.material.emissiveIntensity = 4 * level;
+      outer.visible = inner.visible = flare.visible = level > 0;
+      outer.scale.y = 7 * level;
+      inner.scale.y = .65 * outer.scale.y;
+      outer.material.uniforms.power.value = flare.material.uniforms.power.value = level;
+    };
+  });
 
   const shipOrbit = orbitDisplay(root, vehicle.name, 0xffa34c, .007);
   const kiteOrbit = vehicle.hasHangar ? orbitDisplay(root, 'Kite', 0x89e5ed, .005) : undefined;
@@ -322,7 +355,7 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
     return kite;
   }
 
-  function update(flight: MarsFlight, centre: Object3D) {
+  function update(flight: MarsFlight, centre: Object3D, traceDamage = false) {
     centre.getWorldPosition(root.position);
     const q = flight.attitude.orientation;
     // The orbit follows the changing mass centre, not the middle of the hull.
@@ -332,12 +365,34 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
     craft.quaternion.copy(q).multiply(bodyFromGLTF);
     up.set(0,1,0).applyQuaternion(q);
     const kite = vehicle.hasHangar ? updateHangar(flight) : undefined;
-    const power = Math.sqrt(flight.gravity / (1 + flight.gravity));
+    const gravity = flight.gravity;
+    const power = Math.sqrt(gravity / (1 + gravity));
     for (const exit of exits) exit.emissiveIntensity = power * 4;
     glare.setPower(power);
     jets.visible = power > 0;
     jets.scale.y = 7 * power;
     plume.uniforms.power.value = power;
+    if (breaches && carrier && flight.damage && driveEffects) {
+      const damage = flight.damage;
+      if (attachedDamage !== damage) {
+        breaches.update([], 0);
+        damage.setHull(carrier);
+        attachedDamage = damage;
+      }
+      // The drill flash is visual feedback. Let it fade at real speed even
+      // when paused so the impact scar remains legible at every clock rate.
+      const now = performance.now();
+      const dt = Math.min(.1, (now - lastFrame) / 1000);
+      breaches.update(damage.history, dt, traceDamage);
+      lastFrame = now;
+      const drives = damage.drives;
+      const total = drives.reduce((sum, level) => sum + level, 0);
+      jets.scale.y = 1;
+      driveEffects.forEach((setPower, i) => {
+        const g = total ? gravity * drives.length * drives[i] / total : 0;
+        setPower(Math.sqrt(g / (1 + g)));
+      });
+    }
     updateHull(flight);
     updateBrakes?.(flight.brakeDoors, flight.brakingG);
     const map = view === 'map' ? mapFrame(flight) : undefined;
@@ -451,6 +506,8 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
     get mode() { return view; },
     dispose() {
       root.removeFromParent();
+      attachedDamage?.setHull(null);
+      breaches?.dispose();
       const textures = new Set([...materials].flatMap(m => [m.map, m.normalMap, m.metalnessMap, m.roughnessMap]));
       for (const texture of textures) {
         texture?.dispose();

@@ -1,4 +1,4 @@
-import { Group, MeshStandardMaterial } from 'three';
+import { Group, MeshStandardMaterial, PlaneGeometry } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { block, loft } from '../battlecruiser-precursor/forms.mjs';
 import { armorBay } from './armor.mjs';
@@ -6,6 +6,8 @@ import layout from './layout.json' with { type: 'json' };
 
 const sides = [-1, 1];
 const cloth = new MeshStandardMaterial({ name: 'Sea green blanket', color: 0x3c6a69, roughness: .94 });
+const watchCloth = new MeshStandardMaterial({ name: 'Watch blanket', color: 0x466480, roughness: .94 });
+const sand = new MeshStandardMaterial({ name: 'Quilted cushion', color: 0xcebea5, roughness: .91 });
 const liner = new MeshStandardMaterial({ name: 'Cabin liner', color: 0xb7c2c3, roughness: .84 });
 const webbing = new MeshStandardMaterial({ name: 'Woven webbing', color: 0x1d2128, roughness: .94 });
 const graphite = new MeshStandardMaterial({ name: 'Graphite frame', color: 0x202631, metalness: .32, roughness: .31 });
@@ -29,7 +31,7 @@ function room(g, x, y, z, side, face, transverse = false) {
     const a = x + side * (transverse ? v : u);
     const b = y + face * (transverse ? u : v);
     const mesh = block(g, paint.isMaterial ? 'plate' : paint, a, b, z + h,
-      transverse ? d : w, transverse ? w : d, t, side * face * (transverse ? -yaw : yaw));
+      w, d, t, side * face * (transverse ? Math.PI / 2 - yaw : yaw));
     if (paint.isMaterial) mesh.material = paint;
     return mesh;
   };
@@ -71,93 +73,109 @@ function head(fit) {
   for (const s of sides) fit('edge', .33+s*.148, 1.773, 1.13, .054, .098, .127);
 }
 
-// Soft goods have rounded corners and pinched seams. The same two
-// profiles fit all the bunks. Keep both inside the collision envelope.
+// The edges pinch together at a sewn seam. Share these two low-poly
+// profiles across all 600 berths, including the spares on the watch decks.
 function bedding(tuck) {
-  const shape = new RoundedBoxGeometry(1,1,1,2,tuck);
+  const shape = new RoundedBoxGeometry(1,1,1,1,tuck);
   const p = shape.getAttribute('position');
   for (let i=0; i<p.count; i++) {
     const edge = Math.max(Math.abs(p.getX(i)),Math.abs(p.getY(i)));
     p.setZ(i,p.getZ(i)*(1-tuck*(2*edge)**4));
   }
-  shape.computeVertexNormals();
   return shape;
 }
-const duvet = bedding(.13), pillow = bedding(.31);
+const duvet = bedding(.115), pillow = bedding(.295);
 
-// Individual sleep pods share a telescoping ladder, never a mattress.
-// Marines sleep and ride thrust in the same rack. Crew cabins use a
-// simpler sleep restraint and watch cabins add a third tier.
+// Pleat a single sheet, gathered more tightly where the tie catches it.
+// The fabric is visible from both sides when the floor is cut open.
+function gatheredSheet() {
+  const sheet = new PlaneGeometry(1,1,16,2).rotateX(Math.PI/2);
+  const p = sheet.attributes.position;
+  for (let i=0; i<p.count; i++) {
+    const waist = Math.abs(p.getZ(i)) < .01;
+    const fold = (i % 17) % 2 ? .5 : -.5;
+    p.setXYZ(i,p.getX(i)*(waist ? .72 : 1),fold*(waist ? .61 : 1),p.getZ(i));
+  }
+  sheet.computeVertexNormals();
+  return sheet;
+}
+const curtain = gatheredSheet();
+
+function privacy(fit, h, clearance, color, width) {
+  const mid = h+clearance/2, center = 1.063-width/2;
+  fit(graphite,0,-.107,h+clearance,2.16,.048,.042);
+  fit(color,center,-.132,mid,width,.09,clearance-.02).geometry = curtain;
+  fit(webbing,center,-.16,mid,width*.81,.032,.083);
+  fit(copper,center,-.184,mid,width*.61,.019,.048);
+  fit('edge',center-width*.34,-.184,mid,.036,.024,.105);
+}
+
+// Individual racks share a foot ladder. An open pair of roof rails
+// keeps the top restraint visible in both the floor plan and cutaway.
 function bunks(fit, triple = false, marine = false) {
   const stations = triple ? [.32, 1.4, 2.48] : [.46, 1.74];
   const roof = triple ? 3.55 : 2.96;
-  const base = stations[0];
-  fit('slate', 0, .5, base/2, 2.21, .98, base);
+  const base = stations[0], cover = triple ? watchCloth : cloth;
+  fit(graphite,0,.5,base/2,2.21,.98,base);
   for (const s of sides) {
-    fit('steel', s * 1.12, .5, roof/2, .08, 1, roof);
-    fit('plate', s * .54, -.012, base/2, 1.02, .05, base - .08);
-    fit('black', s * .54, -.05, base/2, .24, .04, .06);
-    fit('edge', s * .54, -.074, base/2, .16, .017, .018);
+    fit('steel',s*1.12,.5,roof/2,.08,1,roof);
+    fit('plate',s*.54,-.012,base/2,1.02,.05,base-.08).geometry = casing;
+    fit('black',s*.54,-.05,base/2,.26,.04,.083);
+    fit('edge',s*.54,-.074,base/2,.174,.017,.029);
+    fit(copper,s*.54+.273,-.046,base/2+.012,.084,.02,.044);
   }
-  fit('plate', 0, .98, (base+roof)/2, 2.16, .06, roof-base);
-  if (marine) {
-    // Keep the upper mattress and its harness visible from the deck plan.
-    for (const v of [.03,.86]) fit('steel',0,v,roof-.05,2.18,.12,.1);
-  } else fit('steel', 0, .46, roof-.05, 2.18, .97, .1);
-  for (const [tier, h] of stations.entries()) {
-    fit('steel', 0, .45, h, 2.18, 1, .1);
-    fit('edge', 0, -.061, h+.018, 2.14, .038, .031);
-    fit('cream', 0, .46, h + .12, 2.12, .96, .14);
-    fit(cloth, -.25, .46, h + .235, 1.58, .985, .13).geometry = duvet;
-    for (const u of [-.93,-.83]) fit(liner,u,.46,h+.298,.034,.894,.009);
-    for (const u of [-.82,-.25,.405]) fit(cloth,u,-.027,h+.182,.36,.046,.099).geometry = cushion;
-    fit(leather, .405, .46, h + .289, .185, .92, .04);
-    fit(liner, .803, .47, h + .255, .47, .71, .158).geometry = pillow;
-    if (marine) crashHarness(fit,h);
-    else for (const u of [-.54,.15]) {
-      fit(webbing, u, .46, h + .31, .078, .966, .025);
-      fit(webbing, u, -.023, h + .18, .078, .036, .263);
-      fit('edge', u, -.05, h + .16, .104, .03, .068);
-    }
-    // Recessed night console, privacy curtain folded into the head end.
-    fit('black', .51, .9, h+.605, .77, .1, .32);
-    fit(readout, .405, .842, h+.61, .42, .021, .197);
-    fit('ion', .335, .826, h+.655, .206, .012, .018);
-    for (let i=0;i<7;i++) fit(i===6?'oxide':'edge',.265+i*.047,.826,h+.579,.036,.012,.043);
-    for (let i=0;i<3;i++) fit(i===0?'hot':'black',.506+i*.03,.826,h+.655,.016,.013,.021);
-    fit('oxide', .76, .837, h+.61, .078, .038, .128);
-    fit('lamp', .61, .907, h+.85, .54, .065, .028);
-    const drop = (stations[tier+1] ?? roof) - h - .07;
-    if (marine) {
-      fit('edge',0,-.082,h+.025+drop,2.13,.044,.046);
-      for (let i=0; i<6; i++) {
-        fit(i%2 ? cloth : graphite, .738+.032*i, -.087-(i%2)*.022,
-          h+.05+drop/2, .034, .046, drop-.04).geometry = casing;
-      }
-      fit('steel',.719,-.126,h+.05+drop/2,.025,.037,drop-.05);
-      fit(copper,.825,-.145,h+.445,.215,.018,.046);
-    }
-    fit('slate', .981, -.035, h+.05+drop/2, .174, .093, drop);
-    for (const u of [.93, 1, 1.065]) fit(cloth, u, -.087, h+.05+drop/2, .043, .06, drop-.02);
-    fit(copper,.986,-.127,h+.445,.204,.024,.046);
-    if (h > base) {
-      fit('oxide', .43, -.087, h+.388, 1.166, .043, .061);
-      for (const u of [-.14,.86]) fit('steel',u,-.08,h+.23,.038,.042,.364);
+  fit('plate',0,.98,(base+roof)/2,2.16,.06,roof-base);
+  for (const v of [.01,.91]) fit('steel',0,v,roof-.05,2.18,.12,.1);
+  for (const [tier,h] of stations.entries()) {
+    fit(graphite,0,.45,h,2.18,1,.1);
+    fit('edge',0,-.061,h+.018,2.14,.038,.031);
+    fit('cream',0,.46,h+.12,2.12,.96,.14);
+    fit(cover,-.25,.46,h+.234,1.58,.999,.143).geometry = duvet;
+    fit(cover,-.25,-.019,h+.192,1.47,.069,.168).geometry = cushion;
+    fit(sand,-.751,.46,h+.301,.034,.882,.009);
+    fit(leather,.405,.46,h+.294,.185,.915,.046).geometry = casing;
+    fit(sand,.783,.47,h+.255,.503,.696,.164).geometry = pillow;
+    crashHarness(fit,h,marine);
+
+    const next = stations[tier+1] ?? roof;
+    // Wall equipment is reachable from the pillow. Keep the lamp clear
+    // of the occupant and the pocket under the edge of the upper berth.
+    fit(graphite,.536,.914,h+.61,.781,.091,.33).geometry = casing;
+    fit(readout,.435,.863,h+.61,.436,.023,.203);
+    fit('ion',.377,.846,h+.659,.273,.013,.016);
+    for (let i=0;i<5;i++) fit(i===4?'oxide':'edge',.28+i*.077,.846,h+.579,.057,.012,.041);
+    fit('oxide',.778,.853,h+.61,.078,.043,.128);
+    fit(graphite,.545,.887,h+.846,.665,.157,.062);
+    fit('lamp',.545,.807,h+.835,.518,.022,.027);
+    fit(leather,-.341,.897,h+.576,.566,.115,.235).geometry = cushion;
+    fit(webbing,-.341,.829,h+.621,.559,.027,.042);
+    fit(copper,-.341,.813,h+.621,.076,.017,.038);
+    privacy(fit,h+.054,next-h-.117,cover, tier%2 ? .466 : .282);
+    if (tier) {
+      fit('oxide',.283,-.16,h+.42,1.044,.051,.066).geometry = casing;
+      for (const u of [-.215,.642]) fit('steel',u,-.153,h+.236,.041,.06,.376);
     }
   }
-  const top = stations.at(-1) + .42;
-  for (const x of [-1.1, -.68]) fit('steel', x, -.084, top/2, .05, .06, top);
-  for (let h = .33; h < top-.25; h += .33) fit('edge', -.89, -.1, h, .42, .076, .04);
+  const top = stations.at(-1) + .46;
+  for (const u of [-1.088,-.692]) fit('steel',u,-.081,top/2,.064,.077,top);
+  for (let h=.33;h<top-.22;h+=.33) {
+    fit('edge',-.89,-.12,h,.438,.111,.05);
+    fit(graphite,-.89,-.137,h+.027,.303,.077,.01);
+  }
 }
 
-// The belts lie on the bedding when the bunk is empty. Recessed reels
-// sit at the shoulders and hips, with both pairs closing on one release.
-function crashHarness(fit,h) {
+// Four-point restraints close on a common quick release. Marine racks
+// add a deeper head cradle, foot stop and reinforced shoulder reels.
+function crashHarness(fit,h,marine) {
   for (const s of sides) {
     const v = .46+s*.405;
-    fit(graphite,.785,v,h+.308,.522,.126,.231).geometry = cushion;
-    fit(leather,.768,v,h+.383,.42,.139,.128).geometry = cushion;
-    fit('oxide',.433,.46+s*.264,h+.316,.141,.138,.063).geometry = casing;
+    if (marine) {
+      fit(graphite,.785,v,h+.308,.522,.126,.231).geometry = cushion;
+      fit(leather,.768,v,h+.383,.42,.139,.128).geometry = cushion;
+      fit('oxide',.433,.46+s*.264,h+.316,.141,.138,.063).geometry = casing;
+    } else {
+      fit(graphite,.433,.46+s*.264,h+.318,.113,.124,.058);
+    }
     fit(webbing,.229,.46+s*.139,h+.349,.505,.072,.024,s*.534);
     fit(copper,.229,.46+s*.139,h+.363,.495,.035,.008,s*.534);
     fit('edge',.303,.46+s*.182,h+.376,.049,.091,.015,s*.534);
@@ -170,7 +188,7 @@ function crashHarness(fit,h) {
   fit(webbing,-.036,-.038,h+.184,.09,.079,.292);
   fit('edge',-.036,-.083,h+.177,.144,.028,.09);
   fit(copper,-.036,-.101,h+.177,.096,.012,.043);
-  fit(leather,-.954,.466,h+.343,.18,.889,.113).geometry = cushion;
+  if (marine) fit(leather,-.954,.466,h+.343,.18,.889,.113).geometry = cushion;
 }
 
 // Cabin and combat lockers share recessed latches and air returns.
@@ -189,17 +207,27 @@ function locker(fit, u, v, h, width, height, stripe) {
 
 // Each squad occupies three four-berth rooms off a common work area.
 // The personal lockers face the bunks on the inside of the entrance wall.
-function marineRoom(g,side,face,z,center) {
-  const fit = room(g, side*center, 0, z, side, face);
-  const doors = room(g, side*center, 0, z, side, face, true);
-  fit('slate',0,11.96,.032,4.64,4.38,.064);
+function marineRoom(g,side,face,z,center,recon) {
+  // Behind the Goliath shop, recess the entry wall and lockers. Even
+  // at the grab bars this leaves a 1.09 m passage to the end cabin.
+  const setback = recon ? .9 : 0;
+  const bay = room(g,side*center,0,z,side,face);
+  const fit = room(g,side*center,face*setback,z,side,face);
+  const doors = room(g,side*center,face*setback,z,side,face,true);
+  bay('slate',0,11.96,.032,4.64,4.38,.064);
+  bay(graphite,0,11.9+setback/2,.068,1.69,4.01-setback,.012);
   for (const s of sides) {
-    fit(liner,s*2.29,11.4,1.873,.074,3.3,3.746);
+    bay(liner,s*2.29,11.47+setback/2,1.873,.074,3.44-setback,3.746);
+    bay(graphite,s*2.234,11.47+setback/2,.245,.048,3.44-setback,.31);
+    bay('edge',s*2.22,11.47+setback/2,.39,.061,3.42-setback,.049);
     fit('plate',s*1.602,9.84,1.873,1.31,.171,3.746);
     fit('steel',s*.935,9.84,1.29,.082,.247,2.58);
     fit('oxide',s*.885,9.82,1.21,.032,.189,2.29);
     fit('edge',s*.95,9.702,1.12,.061,.048,.46);
     fit('slate',s*1.499,10.142,1.441,1.102,.448,2.882);
+    fit(graphite,s*1.499,10.184,2.943,1.105,.567,.122);
+    fit(s<0?cloth:leather,s*1.499,10.161,3.219,1.026,.481,.438).geometry = cushion;
+    for (const dx of [-.283,.283]) fit(webbing,s*1.499+dx,10.161,3.218,.064,.49,.443);
     for (const h of [.78,2.1]) locker(doors,10.402,s*1.499,h,.71,1.27,.41);
     fit('black',s*1.535,9.731,2.788,1.024,.06,.299);
     for (let i=0;i<6;i++) fit('steel',s*(1.175+i*.145),9.677,2.788,.078,.063,.227);
@@ -211,12 +239,14 @@ function marineRoom(g,side,face,z,center) {
     bunks(room(g,side*(center+s*1.165),face*13.19,z,side,face),false,true);
   }
   fit('plate',0,9.84,3.137,1.902,.171,1.218);
-  fit('oxide',0,9.73,2.8,1.917,.08,.35);
-  fit('black',0,9.84,2.502,1.914,.27,.116);
-  fit('lamp',0,9.84,2.43,1.68,.061,.038);
-  fit('steel',0,11.78,3.61,3.81,.28,.235);
-  fit('lamp',0,11.78,3.461,3.54,.139,.081);
-  fit('oxide',0,9.87,.032,1.722,.095,.051);
+  // Project the illuminated room number over the recessed doorway.
+  if (recon) bay('steel',0,10.215,2.782,1.902,.9,.474);
+  bay('oxide',0,9.73,2.8,1.917,.08,.35);
+  bay('black',0,9.84+setback/2,2.502,1.914,.27+setback,.116);
+  bay('lamp',0,9.84,2.43,1.68,.061,.038);
+  bay('steel',0,11.78,3.61,3.81,.28,.235);
+  bay('lamp',0,11.78,3.461,3.54,.139,.081);
+  fit('oxide',0,9.87,.082,1.722,.095,.014);
 }
 
 // Fixed tables, heel bars and tablet clips give the squad somewhere to
@@ -316,8 +346,9 @@ export function marines(g) {
   for (const z of layout.troopDecks) {
     for (const side of sides) for (const face of sides) {
       const fit = room(g,0,0,z,side,face);
-      for (let i=0; i<3; i++) marineRoom(g,side,face,z,4.445+i*4.66);
-      if (z===Math.min(...layout.troopDecks) && side>0 && face>0) armorBay(g);
+      const recon = z===Math.min(...layout.troopDecks) && side>0 && face>0;
+      for (let i=0; i<3; i++) marineRoom(g,side,face,z,4.445+i*4.66,recon);
+      if (recon) armorBay(g);
       else squadSpace(fit);
       if (face>0) privacyScreen(fit);
       // Keep the ventral flank clear for the breaching pod lock.
@@ -330,8 +361,11 @@ export function marines(g) {
 function cabin(g, x, y, z, side, face) {
   const fit = room(g, x, y, z, side, face);
   fit('plate', 0, 2.1, .03, 4.4, 4.2, .06);
-  fit('slate', -.36, 1.82, .067, 1.94, 3.48, .014);
-  for (const s of sides) fit(liner, s * 2.16, 2.1, 1.87, .08, 4.2, 3.74);
+  fit('slate',-.36,1.26,.067,2.14,2.39,.014);
+  for (const s of sides) {
+    fit(liner,s*2.16,2.1,1.87,.08,4.2,3.74);
+    fit(graphite,s*2.082,2.1,3.62,.092,4,.238);
+  }
   fit('plate', 0, 4.14, 1.87, 4.24, .12, 3.74);
   // Sliding door stowed in its pocket beside the racks.
   fit(liner, -1.64, .06, 1.87, .96, .12, 3.74);
@@ -339,16 +373,25 @@ function cabin(g, x, y, z, side, face) {
   fit('steel', -.38, .06, 3.08, 1.56, .12, 1.32);
   fit('oxide', 0, -.012, 2.62, 4.4, .036, .19);
   fit('lamp', -.38, -.029, 2.47, 1.52, .065, .06);
-  fit('black', .42, -.034, 1.43, .27, .07, .46);
-  fit('ion', .42, -.074, 1.55, .16, .02, .065);
-  fit('edge', 1.49, -.03, 1.36, .92, .06, 1.98);
-  fit('oxide', 1.49, -.07, .64, .89, .028, .18);
+  fit(graphite,-1.398,-.034,1.43,.218,.07,.418);
+  fit(readout,-1.398,-.074,1.45,.166,.022,.304);
+  fit('ion',-1.398,-.089,1.55,.106,.012,.023);
+  fit('plate',1.55,-.025,1.27,1.016,.06,2.082);
+  fit('oxide',1.55,-.068,.514,.991,.031,.141);
+  fit('edge',1.148,-.101,1.302,.047,.085,.638);
+  for (const u of [-1.16,.4]) {
+    fit(graphite,u,.06,1.24,.087,.158,2.48);
+    fit('edge',u,.142,1.215,.051,.032,2.314);
+    fit(copper,u,.168,1.282,.041,.027,.418);
+  }
 
   // Watch cabins use the same footprint with a third tier and narrower lockers.
   const watch = layout.watchDecks.includes(z);
   const roof = watch ? 3.55 : 2.96;
-  fit('slate', 1.89, 1.32, roof/2, .46, 2.32, roof);
-  bunks(room(g, x + side * .64, y + face * 1.32, z, side, face, true), watch);
+  // Run services behind the rack. Moving it outboard opens the space
+  // between the berth curtain and the wet head for access to the desk.
+  fit('slate',2.02,1.32,roof/2,.2,2.32,roof);
+  bunks(room(g,x+side*.91,y+face*1.32,z,side,face,true),watch);
   const doors = watch ? 3 : 2, pitch = 1.8 / doors;
   fit('slate', -1.82, 1.09, 1.41, .6, 1.8, 2.82);
   for (let i = 0; i < doors; i++) {
@@ -358,16 +401,21 @@ function cabin(g, x, y, z, side, face) {
   fit('lamp', -.43, 2.03, 3.566, .14, 3.52, .033);
   head(room(g, x - side * 1.11, y + face * 2.07, z, side, face));
 
-  // A narrow desk faces the rear bulkhead. The stool bolts to the deck.
+  // The work position faces the rear bulkhead. Leave the port side
+  // of the chair open so the sitter can slide in past the partition.
+  fit(graphite,1.003,3.988,1.489,2.083,.169,1.434);
+  fit('steel',1.057,3.587,.822,2.012,.52,.079).geometry = casing;
+  fit('edge',.856,3.676,.261,1.086,.073,.061);
+  for (const u of [.353,1.36]) fit('steel',u,3.86,.265,.063,.39,.074);
   fit('slate', 1.77, 3.75, .44, .64, .63, .88);
   for (const h of [.28,.63]) {
     fit('plate', 1.77, 3.416, h, .59, .065, .327);
     fit('edge', 1.77, 3.36, h+.089, .27, .063, .037);
   }
   fit('cream', 1, 3.72, .9, 2.12, .72, .1).geometry = casing;
-  fit('steel', .79, 3.86, 1.15, .12, .09, .46);
-  fit('black', .79, 3.78, 1.48, 1.18, .09, .66);
-  fit(readout, .79, 3.72, 1.48, 1.06, .04, .56);
+  fit('steel',.896,3.86,1.15,.12,.09,.46);
+  fit('black',.896,3.78,1.48,1.18,.09,.66);
+  fit(readout,.896,3.72,1.48,1.06,.04,.56);
   for (const [h, length] of [[1.64, .63], [1.52, .81], [1.41, .54], [1.32, .68]]) {
     fit(h > 1.6 ? 'ion' : liner, .34 + length / 2, 3.694, h, length, .019, .033);
   }
@@ -376,16 +424,23 @@ function cabin(g, x, y, z, side, face) {
     fit('edge', .665, v, 1.008, .439, .028, .012);
     fit('black', .975, v, 1.008, .077, .028, .012);
   }
-  fit('black', .61, 2.99, .093, .62, .48, .076).geometry = casing;
-  fit('steel', .61, 2.99, .313, .14, .14, .404);
-  fit('oxide', .61, 2.99, .55, .58, .48, .11).geometry = cushion;
-  fit('steel', .61, 2.77, .79, .08, .09, .58);
-  fit(leather, .61, 2.812, .96, .56, .1, .362).geometry = cushion;
+  fit(graphite,.924,3.043,.093,.62,.48,.076).geometry = casing;
+  fit('steel',.924,3.043,.296,.14,.14,.386);
+  fit('oxide',.924,3.043,.49,.594,.507,.084).geometry = casing;
+  fit(leather,.924,3.043,.566,.561,.468,.111).geometry = cushion;
+  fit('steel',.924,2.785,.802,.09,.09,.617);
+  fit(leather,.924,2.84,.939,.529,.12,.428).geometry = cushion;
+  for (const u of [.707,1.141]) {
+    fit(webbing,u,3.018,.601,.065,.387,.046);
+    fit(copper,u,3.173,.626,.079,.094,.023);
+  }
   fit('steel', 1, 3.83, 2.21, 2.12, .49, .1);
   fit('lamp', .8, 3.58, 2.17, 1.42, .07, .055);
   for (const [i, paint] of ['oxide', 'black', 'cream', cloth].entries()) {
     fit(paint, 1.48 + .13 * i, 3.84, 2.44, .11, .32, .36);
   }
+  fit(cloth,.574,3.832,2.455,1.072,.429,.39).geometry = cushion;
+  for (const u of [.285,.858]) fit(webbing,u,3.832,2.455,.068,.438,.398);
   fit(webbing, 1.679, 3.66, 2.437, .622, .045, .055);
   for (const u of [1.368, 1.99]) fit('edge', u, 3.756, 2.395, .039, .267, .26);
 }

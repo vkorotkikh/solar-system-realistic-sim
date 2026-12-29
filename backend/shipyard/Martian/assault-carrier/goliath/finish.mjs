@@ -100,8 +100,9 @@ function microFinish(woven) {
   }
   const maps = surfaceTextures({colour,normal,finish,size});
   if (woven) return maps;
-  for (const map of Object.values(maps)) map.rotation = -.19;
   const wear = new DataTexture(glass,size,size);
+  // Keep the visor's scuffs registered with their relief and metallic response.
+  for (const map of [wear,...Object.values(maps)]) map.rotation = -.19;
   wear.wrapS = wear.wrapT = RepeatWrapping;
   wear.magFilter = LinearFilter;
   wear.minFilter = LinearMipmapLinearFilter;

@@ -1,7 +1,8 @@
-import { ExtrudeGeometry, Group, LatheGeometry, Mesh, Object3D, Shape, Vector2 } from 'three';
+import { ExtrudeGeometry, Group, LatheGeometry, MathUtils, Mesh, Object3D, Shape, Vector2 } from 'three';
 import { batch } from '../../battlecruiser-precursor/model.mjs';
 import { stencil } from '../panels.mjs';
 import { box, loft, material, rod } from './kit.mjs';
+import { rifleReload } from './reload.mjs';
 
 // A suit-sized interpretation of the black and red Martian guard prop.
 // Draw the profiles in millimetres in the YZ plane and bake in metres.
@@ -43,7 +44,7 @@ function stock(g) {
   panel(g,'steel',61,2,[[72,74],[90,47],[162,40],[180,73],[172,82],[80,82]]);
   panel(g,'rubber',49,2,[[77,68],[129,68],[155,35],[145,25],[91,30]]);
 
-  // The raked rear magazine and the heel of the grip share a red guard.
+  // A red guard ties the heel of the grip to the stock.
   panel(g,'orange',36,3,[
     [10,-73],[22,-73],[48,-54],[154,32],[141,47],[96,48],[29,-52],
   ]);
@@ -106,7 +107,8 @@ function handguard(g) {
       box(g,'rubber',32*s,-328+60*i,151,3,48,9,1.4);
       box(g,'plate',33*s,-328+60*i,149,2,42,3);
     }
-    for (let i=0;i<5;i++) box(g,'rubber',30*s,-248+43*i,123,3,33,8,1.4);
+    box(g,'rubber',30*s,-192,123,3,147,17,1.4);
+    for (const y of [-91,-48]) box(g,'rubber',30*s,y,123,3,33,8,1.4);
     for (const [y,z] of [[-382,122],[-282,121],[-40,119],[15,112]]) {
       rod(g,'rubber',[29*s,y,z],[32*s,y,z],5);
       rod(g,'edge',[32*s,y,z],[33*s,y,z],3,6);
@@ -117,6 +119,55 @@ function handguard(g) {
     rod(g,'edge',[36*s,-14,93],[38*s,-14,93],4,6);
     box(g,'orange',37*s,4,105,2,6,3).rotation.x = .6;
   }
+}
+
+// Leave the well open below the receiver. The moving magazine's origin
+// is the centre of the support palm, also used by the two-bone arm solver.
+function feed(g,magazine,slide) {
+  for (const s of [-1,1]) {
+    panel(g,'plate',9,2,[[-255,95],[-247,51],[-179,51],[-161,95]],28*s);
+    box(g,'edge',28*s,-211,54,12,73,8,2);
+    box(g,'rubber',0,-211+37*s,74,52,8,42,2);
+    box(g,'orange',33*s,-190,72,3,16,7,1);
+    box(slide,'edge',32*s,-222,123,4,73,13,2);
+    box(slide,'shadow',36*s,-203,123,9,26,11,2);
+    for (let i=0;i<4;i++) box(slide,'steel',41*s,-212+i*6,123,2,3,8);
+  }
+  box(magazine,'shadow',0,0,22,40,57,179,6);
+  box(magazine,'edge',0,0,108,42,59,12,3);
+  box(magazine,'rubber',0,0,-67,48,68,17,4);
+  box(magazine,'orange',0,0,-56,45,64,7,2);
+  for (const x of [-10,0,10]) box(magazine,'light',x,34,-67,7,2,5);
+  for (const s of [-1,1]) {
+    box(magazine,'plate',20*s,0,15,4,46,126,1.5);
+    for (const y of [-13,0,13]) box(magazine,'shadow',22*s,y,18,3,6,105,1);
+    box(magazine,'orange',20*s,0,93,3,37,6,1);
+    box(magazine,'steel',0,29*s,87,28,2,11);
+  }
+}
+
+// Sample the drill clock directly so pausing, changing view and restoring
+// an interrupted reload all give the same hand and magazine transforms.
+export function animateReload(rifle,reload=0) {
+  const {release,swap,insert,seat,chamber} = rifleReload;
+  const ease = (a,b) => MathUtils.smoothstep(reload,a,b);
+  const magazine = rifle.getObjectByName('Rifle magazine');
+  const spent = rifle.getObjectByName('Spent magazine');
+  const slide = rifle.getObjectByName('Rifle slide');
+  // Pull clear before swinging back to the belt. Reverse the arc from
+  // the next pocket, straighten for insertion, then push firmly home.
+  const out = ease(release,.32)-ease(.62,seat);
+  const belt = ease(.28,swap)-ease(insert,.66);
+  const pocket = ease(swap,insert);
+  magazine.position.set((.047-.088*pocket)*belt,-.211+(.223+.046*pocket)*belt,
+    -.036-.186*out-.314*belt);
+  magazine.rotation.set(-.27*belt,-.35*belt,-.26*belt);
+  spent.position.copy(magazine.position);
+  spent.quaternion.copy(magazine.quaternion);
+  spent.visible = reload>=release && reload<swap;
+  magazine.visible = reload<release || reload>=insert;
+  slide.position.y = .065*(ease(seat,(seat+chamber)/2)-ease((seat+chamber)/2,chamber));
+  return ease(0,release)-ease(chamber,1);
 }
 
 function sight(g) {
@@ -173,13 +224,29 @@ export function makeRifle() {
   handguard(g);
   sight(g);
   shrouds(g);
-  batch(g);
-  for (const part of g.children) {
-    part.geometry.scale(.001,.001,.001);
-    // The rig owns these finishes. Its texture pass mutates each one.
-    part.material = part.material.clone();
-    if (part.material.name==='Goliath orange') part.material.color.setHex(0xb13b2b);
+  const magazine = new Group(), slide = new Group();
+  magazine.name = 'Rifle magazine';
+  slide.name = 'Rifle slide';
+  feed(g,magazine,slide);
+  // Share each private finish across the rifle's independently moving parts.
+  const finishes = new Map();
+  for (const group of [g,magazine,slide]) {
+    batch(group);
+    for (const part of group.children) {
+      part.geometry.scale(.001,.001,.001);
+      if (!finishes.has(part.material)) finishes.set(part.material,part.material.clone());
+      part.material = finishes.get(part.material);
+      if (part.material.name==='Goliath orange') part.material.color.setHex(0xb13b2b);
+    }
   }
+  const spent = magazine.clone();
+  spent.name = 'Spent magazine';
+  // The three witness lights on the heel go dark at release.
+  for (const part of spent.children) {
+    if (part.material===finishes.get(material('light'))) part.visible = false;
+  }
+  g.add(magazine,spent,slide);
+  animateReload(g);
   const muzzle = new Object3D();
   muzzle.name = 'Rifle muzzle';
   muzzle.position.set(0,tipY/1000,tipZ/1000);

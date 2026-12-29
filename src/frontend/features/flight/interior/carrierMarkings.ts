@@ -96,6 +96,7 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
     if (!walk) return;
     const back = Math.PI, teal = '#6adeca', blue = '#72b5eb';
     for (const s of [-1,1]) {
+      label('LIFT    /    '+deck.name.toUpperCase(),deck.id,0,s*1.991,deck.z+2.918,2.18,.31,s>0 ? back : 0);
       const line = s>0 ? 'A' : 'B';
       const bank = s>0 ? '01' : '02';
       if (s>0 && (deck.id==='D13' || deck.id==='D17')) {

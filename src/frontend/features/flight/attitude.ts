@@ -38,7 +38,8 @@ export class Attitude {
   }
 
   /** Track an inertial direction or hold a full body orientation. Inertia is about the current COM. */
-  step(dt: number, target: Vector3 | Quaternion, inertia: Matrix3, control = true, observe?: SteeringObserver) {
+  step(dt: number, target: Vector3 | Quaternion, inertia: Matrix3, control = true, observe?: SteeringObserver,
+    authority = 1) {
     if (!Number.isFinite(dt) || dt < 0) throw new Error('Attitude requires forward time.');
     if (!dt) return;
     this.inverse.copy(inertia).invert();
@@ -62,6 +63,8 @@ export class Attitude {
     const turn = new Vector3();
     const gyro = new Vector3();
     const { rcs } = this.vehicle;
+    const availableN = rcs.jetN * authority;
+    control = control && availableN > 0;
     const impulsePerKg = driveImpulsePerKg(this.vehicle);
     let propellant = 0;
     this.torque.set(0, 0, 0);
@@ -99,14 +102,14 @@ export class Attitude {
         // Reserve 4 seconds of travel beyond the stopping distance. Solve
         // angle = speed² / (2 * accel) + 4 * speed for the desired rate.
         // Coupled with 1/s rate feedback this gives critical damping near zero.
-        const inverseAccel = jetForce(this.torque.copy(turn).applyMatrix3(inertia), rcs) / rcs.jetN;
+        const inverseAccel = jetForce(this.torque.copy(turn).applyMatrix3(inertia), rcs) / availableN;
         const speed = 2 * angle / (BRAKING_MARGIN_S + Math.sqrt(BRAKING_MARGIN_S ** 2 + 2 * inverseAccel * angle));
         desiredRate.addScaledVector(turn, speed);
         this.torque.subVectors(desiredRate, this.omega).applyMatrix3(inertia).add(gyro);
         const force = jetForce(this.torque, rcs);
-        if (force > rcs.jetN) this.torque.multiplyScalar(rcs.jetN / force);
+        if (force > availableN) this.torque.multiplyScalar(availableN / force);
         observe?.(this.torque, h);
-        propellant += 2 * Math.min(force, rcs.jetN) * h / impulsePerKg;
+        propellant += 2 * Math.min(force, availableN) * h / impulsePerKg;
       }
       // Euler's equation I α = τ − ω × (I ω).
       this.alpha.subVectors(this.torque, gyro).applyMatrix3(this.inverse);

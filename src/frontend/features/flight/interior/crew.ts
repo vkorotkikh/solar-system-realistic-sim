@@ -48,6 +48,7 @@ export class Crew {
   readonly ceiling: number;
   private armor?: SuitPhysics;
   get suit() { return this.armor; }
+  get footroom() { return Math.max(0, this.position.z - this.floorEye(this.position.z)); }
   get eyeHeight() { return this.armor ? GOLIATH.eyeHeight : EYE_HEIGHT; }
   private get headClearance() { return this.armor ? GOLIATH.headClearance : HEAD_CLEARANCE; }
   private get radius() { return this.armor ? GOLIATH.radius : BODY_RADIUS; }
@@ -77,6 +78,7 @@ export class Crew {
   // any shoulder overlap immediately, including when simulation is paused.
   wear(suit: SuitPhysics | undefined, field: Field) {
     const feet = this.position.z - this.eyeHeight;
+    if (suit !== this.armor) suit?.resetMotion();
     this.armor = suit;
     this.position.z = Math.min(feet + this.eyeHeight, this.ceiling - this.headClearance);
     if (suit) {
@@ -132,9 +134,12 @@ export class Crew {
       if (walking && input.z > 0 && !this.jumpHeld) velocity.z = JUMP_SPEED;
       this.jumpHeld = input.z > 0;
 
-      const headroom = suit && input.z > 0 ? this.headroom(maxEyeHeight) : maxEyeHeight - previousZ;
+      const headroom = suit && (input.z > 0 || suit.jumpRemaining > 0)
+        ? this.headroom(maxEyeHeight) : maxEyeHeight - previousZ;
+      const previousVz = velocity.z;
       const maxSpeed = velocity.length() + (g.length() + (suit ? GOLIATH.maxAcceleration : MAX_TRACTION)) * MAX_STEP;
-      const h = Math.min(dt, MAX_STEP, .5 * BODY_RADIUS / maxSpeed);
+      // End a jump pulse exactly before advancing the unpowered arc.
+      const h = Math.min(dt, MAX_STEP, suit?.jumpRemaining || Infinity, .5 * BODY_RADIUS / maxSpeed);
       dt -= h;
 
       // Sample at mid-step since Coriolis acceleration depends on velocity.
@@ -161,6 +166,13 @@ export class Crew {
       const descending = walking && velocity.z <= 0 && floor > nextFloor && floor - nextFloor <= BODY_RADIUS;
       this.grounded = (suit ? suit.canStand(a) : !floating) && (position.z <= nextFloor || descending);
       if (position.z <= nextFloor || descending) {
+        if (suit && !onFloor && velocity.z < 0) {
+          // Interpolate to the actual surface along this substep's parabola.
+          // Later grounded steps may run before the suit gets rendered.
+          const az = (velocity.z - previousVz) / h;
+          const drop = Math.max(0, previousZ - nextFloor);
+          suit.touchDown(Math.sqrt(Math.max(0, previousVz ** 2 - 2 * az * drop)));
+        }
         position.z = nextFloor;
         velocity.z = Math.max(0, velocity.z);
       } else if (position.z >= maxEyeHeight) {

@@ -3,6 +3,7 @@ import { AU_M, DAY_SECONDS, G_SI, MAJOR_BODY_IDS } from '../../../constants';
 import type { CatalogBody } from '../../../sim/catalog';
 import type { SolarSystemModel } from '../../../sim/solarSystemModel';
 import ship from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/flight.json';
+import { createDamage, type DamageShot, type DamageState } from '../../../../backend/shipyard/Martian/assault-carrier/damage.mjs';
 import { Attitude, type SteeringObserver } from './attitude';
 import { steeringOutput } from './rcsPhysics';
 import { arsia, carrierStructure, driveImpulsePerKg, DROPSHIP_MASS_KG, DROPSHIP_STATIONS, type FlightVehicle } from './vehicles';
@@ -107,6 +108,7 @@ export class MarsFlight {
   readonly bow: Vector3;
   readonly aim: Vector3;
   readonly attitude: Attitude;
+  readonly damage?: DamageState;
   private readonly manualTarget = new Quaternion();
   readonly thermal: DriveThermal;
   readonly bay: BayDynamics;
@@ -137,7 +139,8 @@ export class MarsFlight {
   private commandedG = 0;
   /** Signed axial command in g. Never queue a burn during dropship separation. */
   get demand() { return this.commandedG; }
-  set demand(g: number) { this.commandedG = this.departing === null ? g : 0; }
+  set demand(g: number) { this.commandedG = this.departing === null && !this.driveOffline ? g : 0; }
+  get driveOffline() { return this.damage?.thrust === 0; }
   brakeDoors = 0;
 
   get brakeMaxG() { return this.vehicle.brakes?.maxG ?? 0; }
@@ -171,6 +174,7 @@ export class MarsFlight {
 
   constructor(private epoch: number, private readonly field: Field, readonly vehicle: FlightVehicle = arsia) {
     this.thermal = new DriveThermal(vehicle);
+    if (vehicle.id === 'scirocco') this.damage = createDamage();
     this.bay = new BayDynamics(vehicle.hasHangar);
     this.dropships = vehicle.id === 'scirocco' ? DROPSHIP_STATIONS.map(() => null) : [];
     this.massModel = vehicle;
@@ -195,6 +199,36 @@ export class MarsFlight {
   get mass() { return this.emptyKg + this.propellant; }
   get altitude() { return this.position.length() - this.marsRadius; }
 
+  /** Apply a fictional drill impulse at the breach, in the hull's metre frame. */
+  simulateHit(shot: DamageShot) {
+    if (!this.damage || this.impact || this.driveLocked) return null;
+    const event = this.damage.impact(shot);
+    if (!event) return null;
+    const impulse = new Vector3().fromArray(event.direction).setLength(event.energy * (event.kind === 'blast' ? 16e6 : 7e6));
+    const arm = new Vector3().fromArray(event.entry).sub(this.properties.com);
+    const { angularMomentum, omega, orientation } = this.attitude;
+    const { inertia } = this.properties;
+    angularMomentum.copy(omega).applyMatrix3(inertia).add(arm.cross(impulse));
+    omega.copy(angularMomentum).applyMatrix3(inertia.clone().invert());
+    this.velocity.addScaledVector(impulse.applyQuaternion(orientation), 1 / this.mass);
+    if (this.driveOffline) {
+      this.stopNavigation();
+      this.demand = 0; // Repair must never restart a dead drive automatically.
+    } else this.guide();
+    return event;
+  }
+
+  repairDamage() {
+    if (!this.damage) return;
+    this.damage.reset();
+    this.guide(); // Remove any autopilot throttle compensation even while paused.
+  }
+
+  // Equalized tank manifold. A full breach vents a full load in half an hour.
+  get leakKgS() {
+    return this.damage && this.propellant && !this.impact ? this.vehicle.propellantKg * this.damage.tankLeak / 1800 : 0;
+  }
+
   /** Sandbox refill at the current position, velocity and spin. A dry ship stays on coast. */
   refillPropellant() {
     if (this.impact || this.propellant >= this.vehicle.propellantKg) return;
@@ -211,7 +245,7 @@ export class MarsFlight {
 
   startNavigation(name: string, mode: PilotMode = 'orbit') {
     const target = this.navBody(name);
-    if (!target || name === 'Sun' || !(target.mu > 0) || this.impact || !this.propellant || this.driveLocked) return;
+    if (!target || name === 'Sun' || !(target.mu > 0) || this.impact || !this.propellant || this.driveLocked || this.driveOffline) return;
     const same = this.pilot?.target.name === name ? this.pilot : null;
     this.pilot = Object.assign(new FlightDirector(target, mode), {
       trail: same?.trail ?? [], kiteTrail: same?.kiteTrail ?? [],
@@ -231,17 +265,21 @@ export class MarsFlight {
 
   private guide() {
     if (!this.pilot?.active) return;
+    if (this.driveOffline) return this.stopNavigation();
     const { standardGravity } = this.vehicle;
     const command = this.pilot.update({
       position: this.position, velocity: this.velocity, bow: this.bow, omega: this.attitude.omega.length(),
       gravity: acceleration(this.position, this.sources), elapsed: this.elapsed,
       maxAccel: this.sustainedGravity * standardGravity, cruiseAccel: this.cruiseG * standardGravity,
-      remainingDv: this.remainingDv, turnSeconds: 220,
+      remainingDv: this.remainingDv, turnSeconds: 220 / Math.sqrt(Math.max(.01, this.damage?.attitude ?? 1)),
       bodies: this.sources.map(b => b.velocity ? b as NavBody : { ...b, velocity: new Vector3() }),
     });
     if (command) this.aim.copy(command.direction);
     else this.holdAttitude();
-    this.demand = command ? command.acceleration / standardGravity : 0;
+    // Guidance orders delivered acceleration. Allow it to compensate for
+    // lost drive authority up to the reduced sustained limit.
+    const output = this.damage?.thrust ?? 1;
+    this.demand = command && output ? command.acceleration / standardGravity / output : 0;
   }
 
   /** Instantaneous COM motion in SI relative to the selected moving body. */
@@ -287,23 +325,43 @@ export class MarsFlight {
   }
   private thrust(dt: number) {
     if (this.brakesSelected && this.brakeDoors < 1) return 0;
-    return this.thermal.limit(this.requestedThrust, dt);
+    return this.thermal.limit(this.requestedThrust, dt) * (this.damage?.thrust ?? 1);
   }
   get driveLimit() {
     if (this.brakesSelected && this.brakeDoors < 1) return null;
     if (this.thrust(0) >= this.requestedThrust) return null;
+    if (this.damage && this.damage.thrust < 1) return 'damage';
     return this.thermal.limited ? 'thermal' : 'rated';
   }
   get sustainedGravity() {
     const { maxGravityG, standardGravity } = this.vehicle;
-    return Math.min(maxGravityG, this.thermal.sustainableN / this.mass / standardGravity);
+    return Math.min(maxGravityG, this.thermal.sustainableN / this.mass / standardGravity) * (this.damage?.thrust ?? 1);
   }
   get nozzleThrust() { return this.thrust(0); }
   get axialG() { return this.nozzleThrust * this.axialFraction / this.mass / this.vehicle.standardGravity; }
   get gravity() { return Math.max(0, this.axialG); }
   get brakingG() { return Math.max(0, -this.axialG); }
   get propellantFlow() { return this.thrust(0) / driveImpulsePerKg(this.vehicle); }
-  get remainingDv() { return driveImpulsePerKg(this.vehicle) * Math.log1p(this.propellant / this.emptyKg); }
+  // A breach reduces the useful delta-v even during a continuous full burn.
+  get remainingDv() {
+    const impulse = driveImpulsePerKg(this.vehicle);
+    const leak = this.leakKgS;
+    if (!leak) return this.driveOffline ? 0 : impulse * Math.log1p(this.propellant / this.emptyKg);
+    const a = this.sustainedGravity * this.vehicle.standardGravity;
+    return a * this.timeToDry(a, impulse, leak);
+  }
+
+  get endurance() {
+    return this.timeToDry(this.nozzleThrust / this.mass, driveImpulsePerKg(this.vehicle), this.leakKgS);
+  }
+
+  // Solve dm/dt = −k m − leak for constant deck acceleration. The final
+  // interval can now end partway through a coast as well as a burn.
+  private timeToDry(a: number, impulse: number, leak: number) {
+    if (!leak) return a > 0 ? impulse * Math.log1p(this.propellant / this.emptyKg) / a : Infinity;
+    const k = a / impulse;
+    return k ? Math.log1p(k * this.propellant / (k * this.emptyKg + leak)) / k : this.propellant / leak;
+  }
 
   /** Shortest requested rotation, including roll for manual attitude holds (radians). */
   get turnRemaining() {
@@ -577,15 +635,17 @@ export class MarsFlight {
       const interval = Math.min(seconds, toOpen, bearingStep, this.bay.secondsToEvent,
         departing?.secondsToEvent ?? Infinity, angle > .01 || this.attitude.omega.length() > .01 ? .5 : 5);
       const a = this.thrust(interval) / this.mass;
-      const untilDry = a > 0 ? this.remainingDv / a : Infinity;
+      const leak = this.leakKgS;
+      const untilDry = this.timeToDry(a, impulsePerKg, leak);
       const dt = Math.min(interval, untilDry);
       const before = this.attitude.orientation.clone();
       // Reserve the last partial burn for the main drive. No angular impulse without propellant.
-      const canSteer = !departing && this.propellant > dt * (this.attitude.maxFlow + this.mass * a / impulsePerKg);
+      const authority = this.damage?.attitude ?? 1;
+      const canSteer = !departing && this.propellant > dt * (this.attitude.maxFlow * authority + this.mass * a / impulsePerKg + leak);
       const target = this.heading === 'manual' && !this.pilot?.active ? this.manualTarget : this.aim;
       const launch = departing?.launchAcceleration(dt);
       if (departing && launch) departing.recoil(this, launch, dt / 2);
-      this.attitude.step(dt, target, this.properties.inertia, canSteer, observe);
+      this.attitude.step(dt, target, this.properties.inertia, canSteer, observe, authority);
       const middle = before.clone().slerp(this.attitude.orientation, .5);
       const axial = a * this.axialFraction;
       const thrust = new Vector3(0,0,axial).applyQuaternion(middle);
@@ -633,12 +693,14 @@ export class MarsFlight {
         craft.followImpact(end, this.sources, dropFraction);
         if (craft === departing && craft.clearOf(this)) this.departing = null;
       }
-      // Solve dm/dt = -ma/(impulse per kg) - R for constant deck acceleration and mean RCS flow R.
+      // Only mass that actually went through the main drive contributes heat.
       const x = a * flown / impulsePerKg;
       const loss = -Math.expm1(-x);
       const jets = this.attitude.rcsFlow * flown;
-      const total = this.mass * loss + jets * (x > 0 ? loss / x : 1);
-      this.thermal.step(flown > 0 ? Math.max(0, total - jets) * impulsePerKg / flown : 0, flown);
+      const vented = leak * flown;
+      const total = this.mass * loss + (jets + vented) * (x > 0 ? loss / x : 1);
+      this.thermal.step(flown > 0 ? Math.max(0, total - jets - vented) * impulsePerKg / flown : 0, flown);
+      this.damage?.step(flown);
       this.propellant = flown >= untilDry ? 0 : Math.max(0, this.propellant - total);
       this.rcsPropellant += jets;
       expelled += jets;

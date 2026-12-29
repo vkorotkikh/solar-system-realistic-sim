@@ -30,7 +30,8 @@ function compose(suit,kind,aspect) {
     camera.position.set(0,-1.38,-.34);
   } else {
     suit.root.rotation.z = Math.PI-.028;
-    camera.position.set(0,-1.64,-.16);
+    target.z = 1.724;
+    camera.position.set(0,-1.89,-.16);
   }
   camera.position.add(target);
   camera.lookAt(target);

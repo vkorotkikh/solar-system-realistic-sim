@@ -17,6 +17,22 @@ const sounds = {
     noise(8400,1.1,.078), sweep(220,57,.96,.21),
     noise(870,1.7,.25,.004), noise(3700,.62,.063,.075),
   ],
+  // Each contact is cued by the live reload. Switching weapons in the
+  // middle of the exchange leaves no scheduled clicks playing behind it.
+  remove:[
+    noise(6100,.57,.046), sweep(1480,860,.18,.068),
+    noise(1560,.58,.23,.03,.025),
+  ],
+  swap:[noise(890,.63,.16), noise(4400,.28,.05,.04)],
+  insert:[noise(2350,.55,.27,0,.028), sweep(690,1070,.08,.13,.012)],
+  seat:[
+    noise(3400,.88,.089), sweep(285,145,.48,.112),
+    noise(6100,.47,.046,.024),
+  ],
+  aim:[
+    noise(4900,.62,.067), sweep(1890,1170,.21,.091),
+    noise(1450,.6,.084,.036), sweep(730,420,.23,.11,.038),
+  ],
   missile:[
     sweep(168,58,.83,.19), noise(2800,.86,.09),
     noise(760,2.8,.64,.035,.056), noise(4400,.47,.42,.045,.038),
@@ -83,16 +99,16 @@ export function rangeAudio(camera) {
     }
   }
 
-  function emit({type,weapon,position,damage}) {
+  function emit({type,weapon,position,damage,stage}) {
     if (context?.state!=='running' || type==='trail') return;
     const shot = type==='shot';
-    const key = shot ? weapon : type;
+    const key = shot ? weapon : type==='reload' ? stage : type;
     if (!sounds[key]) return;
     if (!buffers.has(key)) buffers.set(key,render(context,sounds[key]));
     const source = context.createBufferSource();
     source.buffer = buffers.get(key);
     source.playbackRate.value = .945+Math.random()*.11;
-    const offset = camera?.worldToLocal(position.clone());
+    const offset = position && camera?.worldToLocal(position.clone());
     const distance = offset?.length() ?? 0;
     const gain = context.createGain();
     const level = type==='impact' && !damage ? .06 : .15;

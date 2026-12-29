@@ -7,7 +7,7 @@ import { balance, swingArm } from './balance.mjs';
 import { addCannon, cannonTip } from './cannon.mjs';
 import { helmet } from './helmet.mjs';
 import { leg } from './legs.mjs';
-import { sternJet } from './manifold.mjs';
+import { outboardJets, sternJet } from './manifold.mjs';
 import { addPod, podTip } from './missilePod.mjs';
 import { makeRifle } from './rifle.mjs';
 import { ankleX, ankleZ, gait, hipX, hipZ, kneeOffset, kneeZ, step, strideLength } from './step.mjs';
@@ -76,7 +76,8 @@ export function createGoliath({detail='hero',field=false}={}) {
   }
 
   const jets = [];
-  if (detail === 'hero') {
+  const plume = detail === 'hero' ? createPlumeMaterial() : null;
+  if (plume) {
     // Muzzle origins share the sculpt's rest coordinates. Attach them
     // after batching, with local -Y pointing along each barrel.
     function muzzle(group,name,tip,axis) {
@@ -92,8 +93,6 @@ export function createGoliath({detail='hero',field=false}={}) {
 
     // Aim each plume's local -Z axis out of its angled throat.
     const stream = new CylinderGeometry(1,1.85,1,20,1,true).translate(0,-.5,0).rotateX(Math.PI/2);
-    const plume = createPlumeMaterial();
-    plume.uniforms.power.value = 1;
     resources.add(stream).add(plume);
     function jet(group,x,y,z,r,axis) {
       const mesh = new Mesh(stream,plume);
@@ -105,48 +104,59 @@ export function createGoliath({detail='hero',field=false}={}) {
       jets.push(mesh);
       group.add(mesh);
     }
-    jet(chest,...sternJet.position,sternJet.radius,new Vector3(...sternJet.axis));
+    for (const {position,radius,axis} of [sternJet,...outboardJets]) {
+      jet(chest,...position,radius,new Vector3(...axis));
+    }
     for (const {side,shin} of limbs) {
-      jet(chest,side*.176,.152,1.235,.018,new Vector3(side*.24,.4,-.884534));
       jet(shin,side*.286,.031,.36,.011,new Vector3(side*.29,.03,-.9566));
     }
   }
 
   function pose({time=0,gaitPhase=0,stride=0,travelAngle=0,stepOffset=0,clearance=Infinity,
-    ready=0,display=false,airborne=false,airBlend=airborne ? 1 : 0,boost=false,
-    headYaw=0,headPitch=0,weapon,kick=0}={}) {
+    ready=0,display=false,airborne=false,airBlend=airborne ? 1 : 0,boost=false,thrust=Number(boost),
+    verticalSpeed=0,landing=0,headYaw=0,headPitch=0,weapon,kick=0,reload=0}={}) {
     airBlend = MathUtils.clamp(airBlend,0,1);
+    thrust = MathUtils.clamp(thrust,0,1);
+    landing = MathUtils.clamp(landing,0,1)*(1-airBlend);
+    kick = MathUtils.clamp(kick,0,1);
     const walk = (1-airBlend)*MathUtils.clamp(stride,0,1);
     const phase = MathUtils.euclideanModulo(gaitPhase/Math.PI,2);
     const swing = walk*Math.cos(gaitPhase);
     const room = MathUtils.smoothstep(clearance,.475,.8);
     const relaxed = (1-airBlend)*MathUtils.clamp(ready,0,1);
     const breath = Math.sin(1.58*time) + .14*Math.sin(3.16*time);
-    const motion = {walk,swing,phase,gaitPhase,breath,room,relaxed,airborne,airBlend,boost,display,travelAngle};
+    const motion = {walk,swing,gaitPhase,breath,room,relaxed,airBlend,thrust,display,travelAngle,
+      rise:MathUtils.smoothstep(verticalSpeed,0,3),fall:MathUtils.smoothstep(-verticalSpeed,0,3),landing,kick};
     const {contact,height,track} = gait(motion);
-    const {lean,roll,twist,sway} = balance(motion);
-    chest.position.set(sway,0,ankleZ+height);
+    const {lean,roll,twist,sway,setback} = balance(motion);
+    chest.position.set(sway,setback,ankleZ+height);
     // Bring the support shoulder forward while keeping the visor on target.
     const torsoYaw = rifle && weapon === 'rifle' ? .5*twist-.6 : twist;
     chest.rotation.set(lean,roll,torsoYaw,'ZXY');
-    // The crown is 47 mm ahead of the neck axis. Retract into the collar
-    // while looking up to keep the top inside the operator's headroom.
+    // The crown is 47 mm ahead of the neck axis. Use the headroom gained
+    // by bending the knees before retracting the helmet into the collar.
+    // Otherwise recoil drives the chin into the ring when looking down.
     const yaw = MathUtils.clamp(headYaw-torsoYaw,-.7,.7);
     const tilt = lean*Math.cos(yaw)+roll*Math.sin(yaw);
     const nod = MathUtils.clamp(-tilt-headPitch,-.28,.16-.22*Math.abs(yaw));
-    head.position.z = 1.94-hipZ+.047*Math.min(0,Math.sin(nod+tilt));
+    const headroom = Math.max(0,hipZ-chest.position.z);
+    head.position.z = 1.94-hipZ+Math.min(0,headroom+.047*Math.sin(nod+tilt));
     head.rotation.set(nod,0,yaw,'ZXY');
     for (const limb of limbs) {
       const {side,thigh} = limb;
-      thigh.position.set(side*hipX+sway,0,chest.position.z);
+      thigh.position.set(side*hipX+sway,setback,chest.position.z);
       const legPhase = (phase + (side > 0 ? 0 : 1)) % 2;
-      step(limb,legPhase,walk,contact,track,stepOffset,travelAngle,sway,motion);
+      step(limb,legPhase,contact,track,stepOffset,motion);
       swingArm(limb,motion);
     }
-    if (rifle) aimWeapon({chest,limbs,rifle,weapon,kick:MathUtils.clamp(kick,0,1),pitch:headPitch,time});
+    if (rifle) aimWeapon({chest,limbs,rifle,weapon,kick,pitch:headPitch,time,reload:MathUtils.clamp(reload,0,1)});
+    // Keep even a small braking burn visible. The jets respond immediately,
+    // while the limbs follow the slower thrust blend.
+    const power = Math.sqrt(MathUtils.clamp(Number(boost),0,1));
+    if (plume) plume.uniforms.power.value = power;
     for (const mesh of jets) {
-      mesh.visible = boost;
-      mesh.scale.z = boost ? mesh.scale.x*(12 + Math.sin(time*43)) : 0;
+      mesh.visible = power > 0;
+      mesh.scale.z = power*mesh.scale.x*(12 + Math.sin(time*43));
     }
   }
 

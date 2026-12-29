@@ -18,17 +18,19 @@ function pipe(g, a, b, r, finish='edge') {
   return tube;
 }
 
-// Access panels have two rows of recessed slots over an illuminated void.
+// Recessed return grilles double as foot restraints. Only the two end
+// markers light up, keeping reflections off the chart and console glass.
 function grating(g, x, y, z, width, depth, slots) {
-  block(g,'black',x,y,z+.011,width,depth,.022);
-  block(g,'steel',x,y,z+.022,width-.038,depth-.038,.018);
+  block(g,'black',x,y,z+.004,width,depth,.011);
+  block(g,'plate',x,y,z+.011,width-.038,depth-.038,.009);
   const pitch = (width-.11)/slots;
   for (const s of sides) {
-    block(g,'slate',x,y+s*(depth/2-.06),z+.033,width-.12,.035,.008);
+    const v = y+s*(depth/2-.061);
+    block(g,'steel',x,v,z+.017,width-.124,.041,.009);
+    block(g,'hot',x+s*(width/2-.116),v,z+.022,.081,.017,.004);
     for (let i=0;i<slots;i++) {
       const u = x+(i+.5-slots/2)*pitch;
-      block(g,'black',u,y+s*depth*.2,z+.032,pitch*.58,depth*.253,.008);
-      block(g,'lamp',u,y+s*depth*.2,z+.037,pitch*.29,depth*.205,.005);
+      block(g,'black',u,y+s*depth*.2,z+.016,pitch*.59,depth*.245,.005);
     }
   }
 }
@@ -50,6 +52,7 @@ function deckAndStairs(g) {
     block(g,'edge',0,v-run*.5,z-.017,stairWidth,.04,.034);
     for (const s of sides) {
       block(g,'hot',s*.556,v-run*.5-.021,z-.019,.095,.008,.019);
+      block(g,'plate',0,v+s*.035,z+.006,stairWidth-.209,.024,.004);
     }
   }
   for (const s of sides) {
@@ -95,21 +98,38 @@ export function watchFloor(g) {
     for (const v of [10.86,11.62,12.38]) {
       block(g,'black',s*2.23,v,underside-.048,3.24,.1,.096);
     }
-    block(g,'edge',s*2.3,top-.01,height-.103,3.06,.05,.154);
-    for (let i=0;i<15;i++) {
-      block(g,'oxide',s*(.91+i*.195),top-.041,height-.103,.09,.02,.164).rotation.y=-.57;
+    // Removable edge guards, with warning paint confined to the joins.
+    for (const u of [1.28,2.3,3.32]) {
+      block(g,'plate',s*u,top-.01,height-.103,1.002,.069,.184);
+      block(g,'black',s*u,top-.048,height-.103,.935,.018,.119);
+      block(g,'hot',s*u,top-.059,height-.103,.43,.012,.026).material = red;
+      for (const t of sides) {
+        for (const offset of [.319,.405]) {
+          block(g,'oxide',s*(u+t*offset),top-.062,height-.103,.042,.017,.105).rotation.y=-s*t*.52;
+        }
+      }
     }
-    // Short tube sections approximate the radiused return of the handrail.
+    // Insulated grip sections end at the bare metal joints. The top
+    // rail returns to the platform just inside the pressure shell.
     const a = start+.025, b = top+.075, c = height+1.04;
     for (const v of [a,(a+b)/2,b]) {
       const z = (v-a)/(b-a)*height;
       pipe(g,[x,v,z],[x,v,z+1.04],.036);
       drum(g,'black',x,v,z+.105,.061,.14,12);
+      drum(g,'oxide',x,v,z+.972,.042,.071,8);
     }
     for (const z of [.52,1.04]) {
       pipe(g,[x,a,z],[x,b,height+z],.037);
       pipe(g,[x,b,height+z],[s*3.78,b,height+z],.038);
-      pipe(g,[s*3.78,b,height+z],[s*3.78,b,height+.06],.034);
+    }
+    pipe(g,[s*3.78,b,c],[s*3.78,b,height+.06],.034);
+    for (const t of [.25,.75]) {
+      const point = k => [x,a+(b-a)*k,1.04+k*height];
+      pipe(g,point(t-.201),point(t+.201),.043,'black');
+      for (const d of [-.2,.2]) pipe(g,point(t+d-.006),point(t+d+.006),.045,'oxide');
+    }
+    for (const u of [1.15,2.13,3.22]) {
+      pipe(g,[s*(u-.322),b,c],[s*(u+.322),b,c],.042,'black');
     }
     for (const u of [1.6,2.67]) {
       pipe(g,[s*u,b,height],[s*u,b,c],.036);

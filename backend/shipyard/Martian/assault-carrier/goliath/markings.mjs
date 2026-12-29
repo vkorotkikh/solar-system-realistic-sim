@@ -68,11 +68,10 @@ function flag(ctx) {
     ctx.fillStyle = color;
     ctx.fill();
   };
-  ctx.fillStyle = enamel;
-  ctx.fillRect(0,0,304,76);
+  // Let the brushed silver substrate shine through the upper field.
   ctx.fillStyle = '#414353';
   ctx.fillRect(0,76,304,76);
-  disc(152,76,69,'#8f919e');
+  disc(152,76,69,'#73757f');
   disc(152,76,48,'#f4f0ed');
   disc(158,76,43,enamel);
   ctx.save();
@@ -184,8 +183,8 @@ export function addMarkings(root) {
     }
   }
   decal([16,16,660,610], [71,1773,142,127,2], ctx => insignia(ctx,random));
-  decal([700,16,304,152], [68,1893,97,41,0], flag);
-  decal([700,192,280,64], [42,1932,84,17,4], warning);
+  decal([700,16,304,152], [55,1927.5,110,55,3.3], flag);
+  decal([700,192,280,64], [42,1993,84,17,4], warning);
   decal([16,654,620,152], [49.5,1829.5,99,29,5], nameplate);
   decal([16,848,480,112], [-125,1710,103,22,-1,-26], ctx => oxygen(ctx,true));
   decal([528,848,480,112], [-76,1508,72,16,-2,3], ctx => oxygen(ctx,false));

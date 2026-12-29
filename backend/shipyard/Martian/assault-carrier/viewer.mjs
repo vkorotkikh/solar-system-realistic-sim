@@ -8,6 +8,7 @@ import { chariotViews, dockedCabins, boatView, landingView, airframeView, skiffP
 import { sectionLabels } from './sectionLabels.mjs';
 import { carrierDecks, commandDeck, createDeckTour } from './deckTour.mjs';
 import { createReactor, createSystems } from './systems.mjs';
+import { createDamagePanel } from './damagePanel.mjs';
 import { addNavigationLights } from './lights.mjs';
 import layout from './layout.json' with { type: 'json' };
 
@@ -114,7 +115,7 @@ manifest.textContent = [layout.lengthM + ' m', layout.crew + ' crew',
 const pressure = new T.Group();
 pressure.position.z = layout.deckOffsetM;
 assembly.add(pressure);
-let decks, deckTour, systems, active, fit, cabins, boat;
+let decks, deckTour, systems, damage, active, fit, cabins, boat;
 let transverse = false, upright = false, framing = false;
 let separated = false, travel = 0, animation;
 
@@ -339,6 +340,9 @@ wireframe.onclick = () => {
 
 const deckPanel = $('#deck-controls');
 const systemPanel = $('#system-controls');
+const damagePanel = $('#damage-controls');
+const damageSection = $('#damage-section');
+damageSection.onchange = select;
 const buttons = document.querySelectorAll('[data-view]');
 const names = new Set(Array.from(buttons, button => button.dataset.view));
 const context = {ship, assembly, aim, draw, canvas, camera, renderer,
@@ -354,9 +358,10 @@ function select() {
   active?.hide();
   active = undefined;
   const cut = name === 'section', reactor = name === 'reactor';
+  const exposed = name === 'damage' && damageSection.checked;
   const tour = name === 'stack' || name === 'plan';
   const equipment = name === 'propulsion' || name === 'pdc';
-  const interior = cut || reactor || tour;
+  const interior = cut || exposed || reactor || tour;
   const inside = name === 'cabin', landing = name === 'landing' || inside;
   const skiffView = {airframe:airframeView, boat:boatView, cabin:cabinView, landing:landingView,
     'skiff-plan':skiffPlanView, 'skiff-mount':mountView}[name];
@@ -388,11 +393,12 @@ function select() {
   $('#tools').hidden = !cut;
   deckPanel.hidden = !tour;
   systemPanel.hidden = !equipment;
+  damagePanel.hidden = name !== 'damage';
   deploy.hidden = name !== 'bay' || !dropships.length;
   separate(name === 'bay' && detail === 'separated',false);
   $('.meta').hidden = !['overview','profile','night'].includes(name);
   for (const [paint,originalSide] of hullPaint) {
-    const side = cut || reactor ? T.DoubleSide : originalSide;
+    const side = cut || exposed || reactor ? T.DoubleSide : originalSide;
     if (paint.side !== side) {
       paint.side = side;
       paint.needsUpdate = true;
@@ -418,16 +424,25 @@ function select() {
     }
     pressure.add(decks);
   }
-  if (cut && !cabins) {
+  if ((cut || exposed) && !cabins) {
     cabins = dockedCabins(dropships);
     assembly.add(cabins);
   }
-  if (cabins) cabins.visible = cut;
+  if (cabins) cabins.visible = cut || exposed;
   ship.visible = !tour && !isolated;
   if (decks) decks.visible = interior;
   if (name === 'overview' && detail === 'wireframe') wireframe.ariaPressed = 'true';
   showStructure();
-  if (tour) {
+  if (name === 'damage') {
+    // Cut the armor and cabins at the keel. The hit-test copies keep
+    // both sides, so exposing a deck never changes the simulated shot.
+    if (exposed) {
+      renderer.localClippingEnabled = true;
+      renderer.clippingPlanes = [new T.Plane(new T.Vector3(1,0,0),.001)];
+    }
+    damage ??= createDamagePanel({...context, controls:damagePanel});
+    active = damage;
+  } else if (tour) {
     deckTour ??= createDeckTour({...context, assembly:pressure, decks, showStructure, controls:deckPanel});
     active = deckTour;
   } else if (equipment) {
@@ -474,6 +489,10 @@ canvas.addEventListener('pointerup', e => {
   const pt = new T.Vector2(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height);
   const ray = new T.Raycaster();
   ray.setFromCamera(pt,camera);
+  if (active?.shoot) {
+    if (e.isPrimary && e.button === 0) active.shoot(ray.ray);
+    return;
+  }
   // Raycaster also visits hidden children. Inspect only parts actually drawn.
   const parts = [];
   for (const root of [ship, decks, cabins, boat?.craft]) root?.traverseVisible(part => {

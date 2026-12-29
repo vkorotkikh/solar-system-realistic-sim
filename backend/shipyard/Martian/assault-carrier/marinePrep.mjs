@@ -46,13 +46,25 @@ function locker() {
   block(g,'steel',-.178,-.18,1.27,.486,.168,1.16);
   loft(g,'oxide',[
     [.751,-.178,-.006,.176,.127,.053],[.828,-.178,.015,.227,.168,.064],
-    [1.511,-.178,.015,.227,.168,.064],[1.61,-.178,-.005,.172,.135,.054],
+    [1.055,-.178,.015,.201,.167,.064],[1.352,-.178,.015,.237,.168,.069],
+    [1.518,-.178,.015,.269,.157,.076],[1.61,-.178,-.005,.172,.135,.054],
   ]).material = kit;
+  // Shoulder yoke, rolled neck seal and folded gloves clipped at the hips.
+  drum(g,'black',-.178,-.005,1.615,.127,.076,12);
+  drum(g,'edge',-.178,-.005,1.654,.134,.025,12);
   for (const s of sides) {
     const x = -.178+s*.144;
-    block(g,'black',x,.183,1.186,.056,.039,.711);
+    block(g,'black',x,.183,1.186,.056,.039,.711).rotation.y = s*.049;
+    block(g,'slate',x+s*.017,.13,1.535,.095,.16,.086).rotation.y=s*.23;
     block(g,'edge',x,.206,1.398,.072,.021,.066);
     block(g,'black',x,.22,1.398,.044,.01,.023);
+    const glove = -.178+s*.105;
+    loft(g, 'slate', [
+      [.752,glove-s*.013,.188,.062,.041,.018],[.795,glove,.194,.076,.045,.024],
+      [.941,glove,.19,.065,.035,.017],
+    ]);
+    block(g,'black',glove,.196,.929,.149,.095,.06);
+    block(g,'edge',glove,.249,.938,.054,.021,.042);
   }
   block(g,'black',-.178,.203,1.046,.393,.031,.076);
   block(g,'edge',-.178,.23,1.046,.118,.031,.095);
@@ -95,6 +107,7 @@ function locker() {
   block(g,'black',0,.338,2.26,.29,.026,.105);
   block(g,'edge',0,.365,2.26,.209,.042,.046);
   block(g,'hot',-.368,.341,2.589,.094,.024,.035).material = red;
+  for (let j=0; j<3; j++) block(g,'slate',.307,.339,2.201+j*.054,.209,.02,.021);
   block(g,'lamp',0,.213,1.965,.758,.089,.028);
   return g;
 }
@@ -123,9 +136,20 @@ function prepFrame() {
     block(g,'steel',x,.178,1.433,.156,.71,2.682);
     block(g,'edge',x,.537,1.511,.092,.043,2.284);
     for (const z of [.784,2.283]) block(g,'lamp',x,.572,z,.054,.032,.693);
-    block(g,'steel',s*.565,.074,1.34,.18,.597,.18);
-    drum(g,'edge',s*.54,.206,1.34,.071,.177,10).rotation.y = Math.PI/2;
-    block(g,'oxide',s*.458,.205,1.34,.084,.236,.118);
+    // Retract the capture pads clear of the suited waist. A U-shaped
+    // grab rail leaves the controls free on the right jamb.
+    block(g,'steel',s*.613,.074,1.34,.154,.597,.18);
+    drum(g,'edge',s*.581,.206,1.34,.071,.121,10).rotation.y = Math.PI/2;
+    block(g,'oxide',s*.521,.205,1.34,.071,.236,.118);
+    const handle = s*.566;
+    for (const h of [1.048,1.826]) {
+      block(g,'steel',x,.491,h,.19,.127,.148);
+      drum(g,'edge',handle,.595,h,.041,.226,8).rotation.x = Math.PI/2;
+    }
+    drum(g,'edge',handle,.702,1.437,.038,.836,10);
+    drum(g,'black',handle,.702,1.437,.043,.398,10);
+    block(g,'steel',s*.555,.423,.166,.249,.15,.147);
+    block(g,'lamp',s*.555,.51,.207,.194,.042,.057);
     block(g,'plate',s*.371,.013,2.683,.132,.945,.153);
     drum(g,'black',s*.371,.126,2.505,.069,.227,8);
     drum(g,'edge',s*.371,.126,2.345,.039,.203,8);
@@ -141,17 +165,37 @@ function prepFrame() {
   }
 
   // Pressure and power bars above the guarded release switch.
-  block(g,'black',.673,.617,1.493,.329,.204,.592);
-  block(g,'steel',.673,.727,1.493,.301,.031,.568);
-  block(g,'black',.673,.749,1.566,.263,.024,.311);
+  block(g,'black',.749,.617,1.493,.252,.204,.592);
+  block(g,'steel',.749,.727,1.493,.233,.031,.568);
+  block(g,'black',.749,.749,1.566,.209,.024,.311);
   for (let i=0;i<4;i++) {
-    const w = [.204,.137,.162,.092][i];
-    block(g,i===3?'hot':'ion',.568+w/2,.768,1.652-i*.058,w,.021,.022);
-    block(g,i?'edge':'oxide',.581+i*.061,.757,1.314,.042,.041,.062);
+    const w = [.164,.107,.126,.077][i];
+    block(g,i===3?'hot':'ion',.664+w/2,.768,1.652-i*.058,w,.021,.022);
+    block(g,i?'edge':'oxide',.675+i*.049,.757,1.314,.034,.041,.062);
   }
   block(g,'plate',0,.056,2.962,1.751,1.642,.389);
   block(g,'black',0,.879,2.95,1.587,.049,.27);
   block(g,'lamp',0,.61,2.757,1.106,.095,.041);
+  // Above the station number, two hardwired silhouettes show the front
+  // and side contacts checked by the rig. Keep the return grille clear.
+  block(g,'steel',0,.541,3.503,1.383,.257,.841);
+  block(g,'black',0,.674,3.526,1.291,.052,.69);
+  for (const s of sides) {
+    const a = s*.194, width = s>0 ? .101 : .163;
+    block(g,'hot',a,.707,3.745,.089,.021,.083).material = red;
+    block(g,'hot',a,.707,3.607,width,.021,.146).material = red;
+    block(g,'hot',a,.707,3.493,width*.76,.021,.065).material = red;
+    for (const t of sides) {
+      const arm = block(g,'hot',a+t*(width*.5+.047),.707,3.567,.035,.021,.198);
+      arm.rotation.y = -t*.28;
+      arm.material = red;
+      block(g,'hot',a+t*width*.27,.707,3.362,width*.35,.021,.173).material = red;
+    }
+    for (let i=0; i<4; i++) {
+      block(g,'plate',s*.47,.707,3.679-i*.093,.189,.018,.043);
+      block(g,i === 2 ? 'hot' : 'edge',s*.425,.721,3.679-i*.093,.075,.014,.022);
+    }
+  }
   return g;
 }
 
@@ -171,6 +215,12 @@ function lane(g,s) {
   for (const y of [-7.912,-11.358]) {
     block(g,'black',x,y,3.278,.262,3.294,.079);
     block(g,'lamp',x,y,3.225,.096,2.821,.039);
+    // Inboard handholds over the lifeline, beyond the suited walking lane.
+    for (const t of sides) {
+      const v = y+t*.771;
+      for (const u of sides) drum(g,'steel',x,v+u*.251,2.865,.026,.752,8);
+      drum(g,'oxide',x,v,2.504,.038,.567,8).rotation.x = Math.PI/2;
+    }
   }
 
   // High-visibility gate header and status glass angled up toward the crew.

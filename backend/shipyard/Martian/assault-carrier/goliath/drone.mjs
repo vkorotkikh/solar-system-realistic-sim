@@ -111,18 +111,36 @@ export function makeDrone(index) {
   body.castShadow = body.receiveShadow = true;
   root.add(body,new T.Mesh(lamps,optic));
 
-  let previous = 100, hitTime = -Infinity;
+  let previous = 100, hitTime = -Infinity, last = 0;
+  let tilt = 0, rate = 0;
   function update(time,health) {
     root.visible = health>0;
-    if (health>previous || time<hitTime) hitTime = -Infinity;
-    if (health<previous) hitTime = time;
+    // Let the stabiliser catch successive hits without moving the centre
+    // of the hit sphere. Integrate the damped oscillation between impulses.
+    const dt = time-last;
+    last = time;
+    if (health>previous || dt<0 || !root.visible) {
+      hitTime = -Infinity;
+      tilt = rate = 0;
+    } else if (tilt || rate) {
+      const decay = Math.exp(-7*dt), sin = Math.sin(19*dt), cos = Math.cos(19*dt);
+      const slope = (rate+7*tilt)/19;
+      rate = 19*decay*(slope*cos-tilt*sin);
+      tilt = decay*(tilt*cos+slope*sin);
+      rate -= 7*tilt;
+      if (Math.abs(tilt)+Math.abs(rate)<.0001) tilt = rate = 0;
+    }
+    if (health<previous && root.visible) {
+      hitTime = time;
+      rate = Math.min(5,rate+.085*(previous-health));
+    }
     previous = health;
     if (!root.visible) return;
     const phase = time*1.4+index*2.4;
     root.rotation.y = .103*Math.sin(phase);
-    root.rotation.x = .036*Math.sin(phase*1.43);
+    root.rotation.x = .036*Math.sin(phase*1.43) + tilt;
     const flash = Math.max(0,1-(time-hitTime)*8)**2;
-    armour.emissive.setRGB(1.6*flash,.38*flash,.08*flash);
+    armour.emissive.setRGB(.35*flash,.055*flash,.009*flash);
     const intensity = 2+.22*Math.cos(phase*2)+4*flash;
     const hp = health/100;
     optic.color.setRGB(intensity,intensity*(.29+.71*hp),intensity*hp);

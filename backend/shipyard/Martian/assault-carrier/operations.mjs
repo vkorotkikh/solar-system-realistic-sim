@@ -1,8 +1,8 @@
 import { Group, Vector3 } from 'three';
 import { block, drum, loft as clipped, material } from '../battlecruiser-precursor/forms.mjs';
 
-import { capsuleShell } from './capsuleShell.mjs';
-import { capsuleConsoles } from './capsuleConsoles.mjs';
+import { capsuleShell, watchPanel } from './capsuleShell.mjs';
+import { capsuleConsoles, watchCouch } from './capsuleConsoles.mjs';
 import { watchFloor } from './watchFloor.mjs';
 import layout from './layout.json' with { type: 'json' };
 
@@ -22,11 +22,6 @@ red.name = 'CIC night lighting';
 red.color.setHex(0xb22414);
 red.emissive.setHex(0xff2d16);
 red.emissiveIntensity = 1.25;
-const lining = material('slate').clone();
-lining.name = 'Couch upholstery';
-lining.color.setHex(0x253344);
-lining.roughness = .94;
-lining.metalness = 0;
 
 // A station is assembled once in local coordinates, with the watchkeeper
 // facing +Y. Flatten the copies so individual collision bounds survive.
@@ -37,63 +32,6 @@ function place(g, parts, x, y, z, sign) {
     copy.position.set(x + sign * part.position.x, y + sign * part.position.y, z + part.position.z);
     g.add(copy);
   }
-}
-
-function seat(g, x, y, command = false) {
-  // Foot rails, stroke cartridges and the armored pivot under the shell.
-  block(g, 'black', x, y, .045, .97, 1.07, .09);
-  drum(g, 'steel', x, y, .16, .39, .16, 12, .29);
-  drum(g, 'edge', x, y, .28, .2, .16, 10);
-  for (const side of signs) {
-    const u = x + side * .32;
-    drum(g, 'black', u, y, .24, .067, .36, 8);
-    block(g, 'edge', u, y + .58, .14, .23, .32, .045).rotation.x = .29;
-    block(g, 'steel', u, y + .46, .1, .07, .21, .11);
-  }
-  // A bolstered, reclined seat with independent head wings and a lap release.
-  loft(g, command ? 'oxide' : 'steel', [
-    [.34, x, y, .82, .81, .14],
-    [.46, x, y, .96, .91, .12],
-    [.57, x, y - .05, .94, .84, .13],
-  ]);
-  loft(g, 'slate', [
-    [.55, x, y + .055, .69, .68, .08],
-    [.625, x, y + .04, .68, .71, .08],
-    [.67, x, y + .04, .61, .66, .09],
-  ]).material = lining;
-  loft(g, 'black', [
-    [.52, x, y - .29, .91, .36, .12],
-    [1.2, x, y - .45, .95, .33, .1],
-    [1.43, x, y - .51, .74, .31, .09],
-    [1.79, x, y - .55, .66, .28, .08],
-    [1.85, x, y - .55, .51, .25, .08],
-  ]);
-  loft(g, 'slate', [
-    [.64, x, y - .15, .56, .21, .055],
-    [1.14, x, y - .27, .65, .22, .045],
-    [1.37, x, y - .32, .58, .21, .08],
-  ]).material = lining;
-  block(g, 'slate', x, y - .387, 1.586, .45, .18, .35).rotation.x = .15;
-  for (const side of signs) {
-    const u = x + side * .415;
-    block(g, 'steel', u, y - .083, .72, .098, .65, .36);
-    block(g, 'black', u, y + .04, .91, .145, .83, .09);
-    block(g, 'ion', u, y + .33, .957, .085, .129, .008);
-    block(g, 'plate', x + side * .28, y - .34, 1.57, .12, .32, .39).rotation.x = .19;
-    const strap = block(g, 'oxide', x + side * .134, y - .122, 1.057, .078, .041, .79);
-    strap.rotation.set(.224, side * .205, 0);
-    block(g, 'edge', x + side * .19, y - .174, 1.28, .108, .058, .061);
-  }
-  block(g, 'edge', x, y - .016, .716, .17, .078, .112);
-  block(g, 'oxide', x, y + .026, .716, .095, .014, .067);
-  // Exposed damper rails and the release catch behind the head restraint.
-  for (const side of signs) {
-    block(g, 'steel', x + side * .296, y - .56, .922, .068, .087, .816).rotation.x = .216;
-  }
-  block(g, 'slate', x, y - .6, 1.064, .419, .079, .58).rotation.x = .216;
-  block(g, 'oxide', x, y - .657, 1.123, .089, .023, .332).rotation.x = .216;
-  block(g, 'slate', x, y - .692, 1.624, .407, .065, .203).rotation.x = .08;
-  block(g, command ? 'hot' : 'edge', x, y - .729, 1.62, .289, .022, .032);
 }
 
 function vault(g) {
@@ -132,8 +70,10 @@ function vault(g) {
 // D09 places the pilot and navigator ahead of the director. Each bank wraps
 // around the couch so the stick and split throttle stay within reach under thrust.
 function flightStation(director = false) {
-  const g = new Group();
-  seat(g, 0, 0, director);
+  // These couches run on the same dampers as those in the watch, but
+  // sit on a raised equipment plinth with controls beside the armrests.
+  const g = watchCouch();
+  for (const part of g.children) part.position.z += .082;
   loft(g, 'slate', [
     [0, 0, .51, 3.82, 2.95, .48], [.084, 0, .51, 3.7, 2.83, .46],
   ]);
@@ -182,18 +122,32 @@ function flightStation(director = false) {
         block(g, i === 0 ? 'hot' : 'edge', u, .715 + j * .17, 1.091 + j * .019, .07, .018, .009);
       }
     }
-    block(g, 'steel', s * .606, .091, .703, .28, .577, .277);
-    block(g, 'black', s * .606, .133, .855, .33, .63, .077);
+    // The restraint anchors and arm controls stay inboard of the stick
+    // and throttle. Low guards stop a hand sliding into the selector keys.
+    block(g, 'steel', s * .68, .091, .703, .28, .577, .277);
+    block(g, 'black', s * .68, .133, .855, .302, .63, .077);
+    block(g, 'plate', s * .823, .16, .907, .026, .519, .086);
+    for (const u of [.905,1.523]) {
+      block(g, 'steel', s * u, .942, 1.072, .021, .696, .075).rotation.x = .112;
+    }
+    // Handholds return into the monitor frame outside the live display.
+    for (const h of [1.273,1.774]) {
+      block(g,'plate',s*1.694,1.19,h,.107,.167,.079);
+    }
+    drum(g,'edge',s*1.694,1.143,1.524,.026,.501,10);
+    drum(g,'black',s*1.694,1.143,1.524,.031,.325,10);
+    block(g,director?'hot':'ion',s*1.694,1.096,1.774,.068,.027,.029);
   }
   // Starboard side stick with a thumb switch, port throttle detents.
-  drum(g, 'steel', .606, .291, .936, .12, .093, 12, .065);
-  block(g, 'black', .606, .267, 1.066, .086, .103, .221).rotation.x = .264;
-  block(g, 'plate', .606, .23, 1.174, .138, .118, .083);
-  block(g, 'hot', .578, .166, 1.182, .048, .022, .039);
-  for (const x of [-.676, -.536]) {
+  drum(g, 'steel', .68, .291, .936, .12, .093, 12, .065);
+  block(g, 'black', .68, .267, 1.066, .086, .103, .221).rotation.x = .264;
+  block(g, 'plate', .68, .23, 1.174, .138, .118, .083);
+  block(g, 'hot', .652, .166, 1.182, .048, .022, .039);
+  for (const x of [-.75, -.61]) {
     block(g, 'plate', x, .124, .9, .057, .526, .02);
     block(g, 'edge', x, .225, .97, .032, .056, .151).rotation.x = -.43;
-    block(g, 'oxide', x, .26, 1.058, .131, .114, .079);
+    block(g, 'oxide', x, .26, 1.058, .122, .114, .079);
+    for (const v of [.237,.262,.287]) block(g,'black',x,v,1.098,.097,.013,.009);
   }
   return g;
 }
@@ -279,6 +233,16 @@ function flightShield(g, s) {
       ]);
       block(g, 'oxide', u + t * .05, y, 3.33, .022, 2.28, .121);
       for (const z of [.57, 3.02]) block(g, 'steel', u + t * .064, y, z, .052, 1.88, .072);
+    }
+    if (i === 1) {
+      // A matching local panel stands at the end of each service aisle.
+      watchPanel(g,s*5.75,y,1.486,-s*Math.PI/2);
+      for (const t of signs) {
+        const v = y+t*.698;
+        block(g,'slate',s*5.715,v,1.549,.099,.406,1.931);
+        block(g,'black',s*5.657,v,1.627,.045,.291,.916);
+        for (let n=0;n<6;n++) block(g,'steel',s*5.63,v,1.299+n*.129,.064,.254,.059);
+      }
     }
   }
   // Return the side armor behind the common plot.

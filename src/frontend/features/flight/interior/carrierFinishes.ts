@@ -36,22 +36,35 @@ function surface(kind:'metal'|'cloth'|'lining') {
       const i = (y*512+x)*4;
       const weave = kind === 'cloth' ? ((x+(y>>2)*4)%8 < 3 || y%4 === 0 ? 36 : 0) : streak;
       const tone = 259 - weave - noise()*(kind === 'cloth' ? 38 : 23);
-      image.data.set([tone,tone,tone,255],i);
+      image.data[i] = image.data[i+1] = image.data[i+2] = tone;
+      image.data[i+3] = 255;
     }
   }
   pen.putImageData(image,0,0);
   if (kind === 'lining') {
     for (const y of [0,256]) {
+      // Thin folded lips over a shadowed gasket.
+      pen.strokeStyle = '#aab3bb';
+      pen.lineWidth = 2;
+      pen.strokeRect(4,y+4,504,248);
+      pen.strokeStyle = '#ffffff';
+      pen.strokeRect(6,y+6,500,244);
       pen.fillStyle = '#6e7680';
       pen.fillRect(0,y,512,2);
       pen.fillRect(0,y,2,256);
-      pen.fillStyle = '#979ca2';
+      pen.fillStyle = '#79828a';
       for (const x of [10,502]) for (const h of [10,246]) {
         pen.beginPath();
-        pen.arc(x,y+h,2.25,0,Math.PI*2);
+        pen.arc(x,y+h,3,0,Math.PI*2);
         pen.fill();
       }
       pen.fillRect(22,y+11,33,2);
+      for (const x of [10,502]) {
+        pen.fillStyle = '#a0abb0';
+        pen.fillRect(x-3,y+118,6,20);
+        pen.fillStyle = '#555f65';
+        pen.fillRect(x-1,y+121,2,14);
+      }
       pen.fillRect(22,y+15,12,2);
     }
   } else if (kind === 'metal') {
@@ -74,11 +87,22 @@ export function carrierFinishes(decks: Group) {
       const { geometry, material } = part;
       if (material.emissive.getHex() !== 0) return;
       part.castShadow = part.receiveShadow = true;
-      if (geometry.hasAttribute('uv')) return;
-      const fabric = /blanket|webbing|upholstery|bolsters|cushion/i.test(material.name);
+      if (geometry.hasAttribute('uv') && !part.userData.goliath) return;
+      const fabric = /blanket|webbing|upholster|bolster|cushion|foam|linen|acoustic|quilt/i.test(material.name);
       const panel = /Cabin liner|Interior · (slate|plate)$/.test(material.name);
-      project(geometry,fabric ? .8 : panel ? 2 : 1);
+      if (!geometry.hasAttribute('uv')) project(geometry,fabric ? .45 : panel ? 1.5 : .85);
       material.map = fabric ? cloth : panel ? lining : metal;
+      // Subtle fibre relief on upholstery and sharper recesses on service
+      // covers. The same grain breaks up highlights on hard surfaces.
+      if (fabric) {
+        material.metalness = 0;
+        material.roughness = Math.max(.82,material.roughness);
+      } else {
+        material.roughnessMap = material.map;
+        material.roughness = Math.max(.42,material.roughness);
+      }
+      material.bumpMap = material.map;
+      material.bumpScale = fabric ? .13 : panel ? .32 : .08;
     });
   }
   return { dispose() { metal.dispose(); cloth.dispose(); lining.dispose(); } };

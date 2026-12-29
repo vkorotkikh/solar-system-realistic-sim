@@ -157,19 +157,19 @@ function kneecap(leg) {
   ]);
 
   // The bronze knee stays and rear tension straps wind in opposite
-  // directions, crossing just under the thigh cuff at full extension.
+  // directions, terminating under the pivot even at full compression.
   // [z, centre x/y, radii x/y, angle from front]
   const bronze = [
     [579,174,22,77,85,58], [614,170,11,80,85,74],
-    [653,165,0,85,88,94], [692,161,-14,88,92,109],
-    [715,158,-19,94,94,114], [733,156,-21,86,88,116],
-    [758,154,-26,73,77,118],
+    [653,165,0,85,88,86], [692,161,-14,88,92,89],
+    [706,158,-19,89,94,90], [716,156,-21,87,88,91],
+    [725,156,-24,84,77,90],
   ];
   const rear = [
     [554,177,31,79,84,171], [590,174,22,78,87,163],
     [625,169,9,81,90,151], [665,164,-6,84,92,134],
-    [698,160,-16,84,91,118], [722,158,-21,82,86,113],
-    [748,155,-26,70,72,110],
+    [698,160,-16,84,91,116], [714,158,-21,84,86,102],
+    [725,156,-24,81,72,92],
   ];
   const backing = p=>point(162,-10,p.z).lerp(p,.78);
   for (const side of [-1,1]) {
@@ -193,6 +193,30 @@ function radialProfile(center,axis,n) {
     return center.clone().addScaledVector(axis,d)
       .addScaledVector(u,r*Math.cos(angle)).addScaledVector(v,r*Math.sin(angle));
   });
+}
+
+// The bellows follow the knee pin, exposing successive folds as the
+// patella rotates out from under the thigh cuff. Taper into the side stays.
+function kneeSeal(leg) {
+  const pin = point(156,-24,725);
+  const rows = [];
+  for (let i=0; i<=24; i++) {
+    const a = (i*4.5-4)*Math.PI/180;
+    const r = [94,99,100,99][i%4];
+    rows.push(Array.from({length:17},(_,j)=>{
+      const t = (j-8)*Math.PI/17;
+      const d = r*Math.cos(t);
+      return point(pin.x+82*Math.sin(t),pin.y-d*Math.cos(a),pin.z+d*Math.sin(a));
+    }));
+  }
+  surface(leg,'rubber',rows);
+
+  // Stepped outboard bearing with a recessed race around the pin.
+  const rim = radialProfile(pin,point(1,0,0),20);
+  surface(leg,'rubber',[rim(74,22),rim(95,22),rim(97,20),rim(97,18)],true);
+  surface(leg,'edge',[rim(97,18),rim(99,17),rim(99,14)],true);
+  surface(leg,'shadow',[rim(99,14),rim(97,13),rim(97,8)],true);
+  surface(leg,'plate',[rim(97,8),rim(100,7),rim(100,.1)],true);
 }
 
 // The angular vane forms a heat shield over the outboard manoeuvring jet.
@@ -251,5 +275,6 @@ export function greave(g,side,hero) {
   ],hero ? 32 : 10);
   shin(leg);
   kneecap(leg);
+  if (hero) kneeSeal(leg);
   thruster(leg);
 }

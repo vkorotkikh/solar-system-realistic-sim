@@ -6,6 +6,15 @@ export const sternJet = {
   position: [0,.204,1.45], axis: [0,.6,-.8], radius: .0145,
 };
 
+// The ball pivots just outside the pack. Its socket follows the shell,
+// but the exhaust points down and slightly aft to clear the belt.
+const pivotToLip = 22; // mm
+export const outboardJets = [-1,1].map(s => {
+  const axis = new Vector3(s*.24,.44,-.87).normalize();
+  const lip = new Vector3(s*.15,.176,1.57).addScaledVector(axis,pivotToLip*.001);
+  return {position:lip.toArray(),axis:axis.toArray(),radius:.0125};
+});
+
 // Turn a profile of [radius, stand-off] in millimetres about the local normal.
 // Each ring shares vertices all the way around to keep the bell walls smooth.
 function lathe(g,{p,across,up,normal},count) {
@@ -104,12 +113,42 @@ function inlet(turn,radius) {
   turn('rubber',[ribs.at(-1),[.19*radius,3]],true);
 }
 
-function outboard(turn) {
-  turn('rubber',[[27,-9],[27,7],[26,9]]);
-  turn('plate',[[26,9],[25,11],[25,16],[24,18],[22,19]]);
-  turn('shadow',[[22,19],[20,18],[19,14],[18,13],[16,13],[15,15],[12,16]]);
-  turn('plate',[[12,16],[11,15],[10,13]]);
-  turn('rubber',[[10,13],[9,8],[6,6],[5,7],[4,9],[3,9],[2,8]],true);
+function jetFrame({position,axis}) {
+  const normal = new Vector3(...axis);
+  const across = new Vector3(normal.y,-normal.x,0).normalize();
+  const up = new Vector3().crossVectors(across,normal);
+  return {p:new Vector3(...position).multiplyScalar(1000),normal,across,up};
+}
+
+function outboard(g,hero,socket,jet) {
+  if (hero) {
+    const seat = lathe(g,socket,36);
+    seat('rubber',[[32,-10],[32,1],[31,2]]);
+    seat('plate',[[31,2],[30,4],[28,4],[27,3]]);
+    seat('rubber',[[27,3],[25,3]]);
+  }
+
+  // Turn the spherical bearing and its recessed liner about the exhaust
+  // axis. The machined face of the liner is the origin of the plume.
+  const turn = lathe(g,jetFrame(jet),hero ? 36 : 10);
+  const bore = jet.radius*1000;
+  const ball = [];
+  // Stop just short of the buried pole to avoid zero-area triangles.
+  for (let deg=-85; deg<=45; deg+=hero ? 10 : 26) {
+    const a = deg*Math.PI/180;
+    ball.push([27*Math.cos(a),27*Math.sin(a)-pivotToLip]);
+  }
+  turn('shadow',ball);
+  if (!hero) {
+    turn('plate',[ball.at(-1),[17,0],[bore,0]]);
+    turn('rubber',[[bore,0],[8,-10]],true);
+    return;
+  }
+  turn('plate',[ball.at(-1),[18,-2],[17,-2],[16,-3]]);
+  turn('rubber',[[16,-3],[15,-4],[15,-2]]);
+  turn('edge',[[15,-2],[14.5,0],[bore,0]]);
+  turn('shadow',[[bore,0],[11,-2],[10,-5],[9,-6],[9,-9]]);
+  turn('rubber',[[9,-9],[8,-10],[7,-16]],true);
 }
 
 function thruster(turn) {
@@ -129,7 +168,7 @@ export function addManifold(g,hero,frame,cover) {
   function port(mount,radius,sculpt,lip=11) {
     const turn = lathe(g,mount,hero ? 36 : 10);
     if (hero) return sculpt(turn,radius);
-    // Keep a separate dark bore on all eight rack ports, 68 triangles each.
+    // Keep a separate dark bore on the low-detail rack ports.
     turn('shadow',[[radius,lip-50],[radius*.91,lip]]);
     turn('plate',[[radius*.91,lip],[radius*.65,lip]]);
     turn('rubber',[[radius*.65,lip],[radius*.48,lip-6]],true);
@@ -137,13 +176,15 @@ export function addManifold(g,hero,frame,cover) {
   for (const s of [-1,1]) {
     port(frame(s*24,1576),19.5,coupling);
     port(frame(s*89,1556),17.5,inlet);
-    port(frame(s*169,1571),27,outboard,19);
+  }
+  for (const jet of outboardJets) {
+    outboard(g,hero,frame(Math.sign(jet.position[0])*169,1571),jet);
   }
   port(frame(0,1525),22,inlet);
-  const across = new Vector3(1,0,0), normal = new Vector3(...sternJet.axis);
-  const up = new Vector3().crossVectors(across,normal);
+  const stern = jetFrame(sternJet);
+  port(stern,30,thruster,0);
+  const {across,normal,up} = stern;
   const lip = new Vector3(...sternJet.position);
-  port({p:lip.clone().multiplyScalar(1000),across,normal,up},30,thruster,0);
   // Six locking dogs around the removable nozzle collar.
   if (hero) for (let i=0; i<6; i++) {
     const angle = (i+.5)*Math.PI/3;

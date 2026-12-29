@@ -104,6 +104,17 @@ function wall(ctx) {
     ctx.fillStyle = '#909ca5';
     for (const y of [428,612]) ctx.fillRect(x-34,y+12,68,2);
   }
+  // A wall scale for boosted drills. Register the orange 5 m stripe and
+  // half-metre ticks to the same deck datum as the visor altimeter.
+  ctx.fillStyle = '#222a32';
+  ctx.fillRect(230,370,52,568);
+  ctx.font = 'bold 21px monospace';
+  for (let half=2;half<=13;half++) {
+    const y = Math.round(1024*(1-half/21));
+    ctx.fillStyle = half===10 ? '#ff9b56' : '#a2b4c0';
+    ctx.fillRect(233,y-1,half%2 ? 8 : 17,3);
+    if (half%2===0) ctx.fillText(half/2+'m',278,y+7);
+  }
   pool(ctx,256,252,265,390,'#c5e2ff98');
   pool(ctx,256,941,220,145,'#ea76317a');
   for (const x of [0,512]) pool(ctx,x,512,130,900,'#030910dc');

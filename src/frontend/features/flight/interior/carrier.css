@@ -68,6 +68,11 @@
 #aboard-suit-help {margin-top:7px}
 #aboard-armor-hud {border-top:1px solid #36505c;margin-top:7px;padding-top:6px;line-height:1.5;color:#95e7dc}
 #aboard-armor-hud b {color:#fff}
+#aboard-vertical {color:#ffbc8d}
+#aboard.carrier .aboard-keys:has(#aboard-jump:not([hidden])) button {
+  flex:1;min-width:0;max-width:50px;height:44px;padding:0;font-size:13px;
+}
+#aboard-jump {color:#ffbc8d;border-color:#b26b46;background:#281e19e6}
 @media(max-width:760px) {
   #aboard-armor-hud {margin-top:3px;padding-top:3px}
   #aboard-suit {margin-top:7px;padding:6px 9px}

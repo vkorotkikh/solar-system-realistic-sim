@@ -69,10 +69,12 @@ function finger(shell, hero, [radius,...points], digit) {
       [-i-.36, .14*r,.53*r,1.16*r,0,.48],
       [-i-.24, .10*r,.32*r,1.16*r],
     ],8,bent);
+    // Split each grip pad where it rolls over the inside of the finger.
     shell('rubber',[
       [-end,   .18*r,.48*r,-.75*r],
-      [.11-end,.28*r,.78*r,-.75*r],
-      [-i-.29, .33*r,.78*r,-.74*r],
+      [.11-end,.33*r,.78*r,-.78*r],
+      [-i-.51, .24*r,.73*r,-.72*r],
+      [-i-.32, .36*r,.78*r,-.77*r],
       [-i-.23, .21*r,.6*r,-.73*r],
     ],8,bent);
 
@@ -157,6 +159,16 @@ export function glove(g, side, hero) {
   ],hero ? 24 : 8,palm);
 
   if (hero) {
+    // The pressure seal belongs to the glove. Its raised folds slide under
+    // the fixed cuff as the support hand turns toward the magazine.
+    shell('rubber',[
+      [1109,32,54,355,-158], [1114,36,57,355,-155],
+      [1117,36,56,355,-153], [1121,34,53,355,-151],
+      [1125,37,54,355,-149], [1128,37,53,355,-147],
+      [1132,34,50,355,-146], [1136,37,51,355,-145],
+      [1139,37,50,355,-144], [1145,34,46,355,-142],
+    ],20,palm);
+
     // Palm heel, thumb saddle and the four ridges above the tendons.
     shell('rubber',[
       [1074, 6,14,336,-135], [1089,13,25,334,-134],
@@ -168,8 +180,8 @@ export function glove(g, side, hero) {
     ],16,palm);
     for (const z of [1071,1079,1087]) {
       shell('rubber',[
-        [z-4, 3,21,332,-163], [z-2, 6,25,330,-163,.58],
-        [z+2, 6,25,330,-163,.58], [z+4, 3,21,332,-163],
+        [z-4, 3,21,330,-163], [z-2, 6,25,324,-163,.58],
+        [z+2, 6,25,324,-163,.58], [z+4, 3,21,330,-163],
       ],10,palm);
     }
     for (const y of [-203,-178,-152,-127]) {

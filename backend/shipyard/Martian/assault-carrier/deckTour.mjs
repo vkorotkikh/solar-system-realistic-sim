@@ -2,6 +2,7 @@ import {
   BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, Plane, Vector3,
 } from 'three';
 import layout from './layout.json' with { type: 'json' };
+import { hullScale } from './scale.mjs';
 
 const reconDeckOccupants = layout.marines - (layout.troopDecks.length - 1) * layout.berthsPerDeck;
 
@@ -9,19 +10,19 @@ const reconDeckOccupants = layout.marines - (layout.troopDecks.length - 1) * lay
 // is the avionics ceiling. The in-flight lift uses this directory too.
 const levels = [
   { name: 'Avionics', stations: [165], note: 'Uncrewed signal receivers and electronics racks serve the forward sensors. Flight control is on D09.' },
-  { name: 'Briefing', stations: [layout.briefingDeck], note: 'Two briefing rooms face tactical displays. Paired simulators support squad drills.' },
-  { name: 'Crew quarters', stations: layout.crewDecks, note: '24 twin cabins per deck, each with a desk, lockers and a private washroom.' },
+  { name: 'Briefing', stations: [layout.briefingDeck], note: 'Two briefing rooms face tactical displays. Pilots and loadmasters train together in the paired simulators.' },
+  { name: 'Crew quarters', stations: layout.crewDecks, note: 'Each of the 24 twin cabins has a desk, lockers and a private washroom. Four-point harnesses secure both sleepers during burns.' },
   { name: 'R&R lounge', stations: [layout.loungeDeck], note: 'Off-duty spaces include a cinema, games, quiet reading and six private call booths.' },
   { name: 'Chow hall', stations: [layout.messDeck], note: `Two serving lines feed 240 people per sitting. Three sittings serve all ${layout.crew + layout.marines} aboard.` },
-  { name: 'Infirmary', stations: [layout.infirmaryDeck], note: 'Two imaging stations and 16 beds serve triage, treatment and recovery.' },
+  { name: 'Infirmary', stations: [layout.infirmaryDeck], note: 'Stretcher lanes link triage to two scanners, two operating rooms and a 16-bed ward with four isolation bays.' },
   { name: 'Life support', stations: [layout.lifeSupportDeck], note: 'Two sets of air and water equipment serve all 20 decks. Follow the teal air lines to the overhead ducts and the blue water lines to the oxygen generators.' },
-  { name: 'Bridge / CIC', stations: [layout.bridgeDeck], note: 'The armored CIC has a raised watch above operations. Flight control is to port. The Marine prep area leads to Chariot 03.' },
+  { name: 'Bridge / CIC', stations: [layout.bridgeDeck], note: 'The raised watch overlooks the operations table inside the armored CIC. Flight control is to port. Marine prep leads to Chariot 03.' },
   { name: 'Training', stations: [126], note: 'Six treadmills have clips on the side rails. Attach a harness in free fall. The rear line has six flywheel presses.' },
   { name: 'Marine quarters', stations: layout.troopDecks.slice(1), note: `${layout.berthsPerDeck} regular Marines share four-person cabins. Each bunk has a harness for high-G burns. Squad tables and lockers occupy the space between cabins.` },
-  { name: 'Force Recon', stations: [layout.troopDecks[0]], note: `${reconDeckOccupants - layout.forceRecon} regular Marines and ${layout.forceRecon} Recon share this deck, with ${layout.berthsPerDeck - reconDeckOccupants} spare berths. The shop services twelve Goliath suits before loading the dropships.` },
-  { name: 'Watch quarters', stations: layout.watchDecks, note: 'Triple cabins sleep the watch crews. Each sailor has an assigned bunk across five decks.' },
-  { name: 'Stores', stations: [90], note: 'Refrigerated provisions, cargo and repair benches sit above engineering.' },
-  { name: 'Engineering', stations: [86], note: 'Six stations monitor automatic CO₂ feed. One fusion reactor sits 74 m aft. Take either catwalk to the pumps and emergency handwheels.' },
+  { name: 'Force Recon', stations: [layout.troopDecks[0]], note: `${reconDeckOccupants - layout.forceRecon} regular Marines and ${layout.forceRecon} Recon share this deck, with ${layout.berthsPerDeck - reconDeckOccupants} spare berths. The Goliath shop holds twelve suits to starboard. The boarding tube serves Chariot 02.` },
+  { name: 'Watch quarters', stations: layout.watchDecks, note: 'Each watch deck has 72 bunks in triple cabins, with privacy curtains and four-point harnesses. The boarding tube to Chariot 01 is on D17.' },
+  { name: 'Stores', stations: [90], note: 'Cold lockers line the port side. The machine shop is to starboard, across the lift. A crane runs above the cargo tracks.' },
+  { name: 'Engineering', stations: [86], note: 'Six stations monitor the drives and CO₂ feed. One fusion reactor sits 74 m aft. The catwalks lead to four pumps and their emergency handwheels.' },
 ].flatMap(({ name, stations, note }) => stations.map(z => ({ name, z, note })))
   .sort((a, b) => b.z - a.z);
 
@@ -33,6 +34,7 @@ export const carrierDecks = levels.map((level, index) => ({
 }));
 
 export const commandDeck = carrierDecks[carrierDecks.findIndex(deck => deck.z === layout.bridgeDeck)];
+const stackCenter = (layout.tankAftM * hullScale + carrierDecks[0].stationM + carrierDecks[0].height) / 2;
 const floorThickness = .24;
 // D20 has open inspection wells down to the tank heads.
 export const deckCut = deck => deck.id === 'D20' ? -82.9 : floorThickness - deck.z + .001;
@@ -93,16 +95,17 @@ export function deckSection(decks, assembly) {
 export function createDeckTour({ assembly, decks, controls, renderer, aim, showStructure }) {
   controls.innerHTML = `
     <style>
-      #schedule{min-width:0;max-width:100%;flex:0 1 220px}
-      #floor{accent-color:var(--accent);flex:0 1 260px;min-width:80px}
-      #level{color:var(--accent);font-variant-numeric:tabular-nums;white-space:nowrap}
+      #schedule{min-width:0;max-width:100%;flex:0 1 220px;color:var(--ink);font-variant-numeric:tabular-nums}
+      #floor{accent-color:var(--accent);flex:0 1 260px;min-width:80px;cursor:pointer}
+      #level{color:var(--accent);font-variant-numeric:tabular-nums;white-space:nowrap;font-size:13px}
       @media(max-width:740px){#floor{display:none}#level{font-size:12px}}
       @media(max-width:520px){#level{display:none}}
     </style>
     <button id="prev" title="One deck toward the bow">↑ Bow</button>
     <select id="schedule" aria-label="Deck directory"></select>
     <button id="next" title="One deck toward the stern">Aft ↓</button>
-    <input id="floor" type="range" min="1" max="${carrierDecks.length}" aria-label="Deck number">
+    <input id="floor" type="range" min="1" max="${carrierDecks.length}" list="deck-marks" aria-label="Deck number">
+    <datalist id="deck-marks">${carrierDecks.map((_,i) => `<option value="${i+1}"></option>`).join('')}</datalist>
     <span id="level"></span>`;
   const prev = controls.querySelector('#prev');
   const next = controls.querySelector('#next');
@@ -116,13 +119,17 @@ export function createDeckTour({ assembly, decks, controls, renderer, aim, showS
   const upper = new Plane(new Vector3(0, 0, -1));
   let mode, current = carrierDecks.findIndex(deck => layout.troopDecks.includes(deck.z));
 
-  function select(index, preserve = true) {
+  function select(index, initial = false) {
     const deck = carrierDecks[index];
     if (!deck || !mode) return;
-    if ((deck === commandDeck) !== (carrierDecks[current] === commandDeck)) preserve = false;
+    const preserve = !initial && (mode === 'stack' || (deck === commandDeck) === (carrierDecks[current] === commandDeck));
     current = index;
-    const { id, name, z, height, note } = deck;
+    const { id, name, height, note } = deck;
     const title = id + ' · ' + name;
+    // A deck change should survive Reset and reload without adding a history
+    // entry for every slider step. Keep bare #plan and #stack on first entry.
+    const route = `#${mode}/${id}`;
+    if (!initial && location.hash !== route) history.replaceState(history.state, '', route);
     prev.disabled = index === 0;
     next.disabled = index === carrierDecks.length - 1;
     floor.value = index + 1;
@@ -135,7 +142,7 @@ export function createDeckTour({ assembly, decks, controls, renderer, aim, showS
     lower.constant = deckCut(deck) - layout.deckOffsetM;
     upper.constant = deck.stationM + height - floorThickness - .001;
     const frame = mode === 'stack'
-      ? { dir:[-1,.28,.22], at:[section.x,0,114 + layout.deckOffsetM], w:141, h:54, portrait:true }
+      ? { dir:[-1,.28,.22], at:[section.x,0,stackCenter], w:141, h:54, portrait:true }
       : deck === commandDeck
       ? { dir:[-.15,-.46,1], at:[0,8,deck.stationM + 2.3], w:13.3, h:13.5 }
       : { dir:[-.075,.12,1], at:[0,0,deck.stationM + height/2], w:45, h:35 };
@@ -154,7 +161,7 @@ export function createDeckTour({ assembly, decks, controls, renderer, aim, showS
     section.show(stack);
     renderer.clippingPlanes = stack ? [section.side] : [lower, upper];
     const requested = carrierDecks.findIndex(deck => deck.id === floorId);
-    select(requested < 0 ? current : requested, false);
+    select(requested < 0 ? current : requested, true);
   }
 
   function hide() {

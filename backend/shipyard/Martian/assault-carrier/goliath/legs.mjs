@@ -159,9 +159,11 @@ function fittings(thigh,side,panel) {
 
 function upperLeg(thigh,side,hero) {
   const x = side*.156;
+  // Round off the end of the liner so that the knee bellows can roll
+  // across it without the fabric peeking through the folds in a crouch.
   loft(thigh,'weave',[
-    [.673,.051,.059,x,-.028], [.696,.071,.078,x,-.032],
-    [.726,.079,.092,x,-.034], [.77,.081,.091,x,-.028],
+    [.673,.051,.059,x,-.028,1], [.696,.071,.074,x,-.029,1],
+    [.726,.078,.082,x,-.03,1], [.77,.081,.091,x,-.028],
     [.886,.099,.112,side*.147,-.034], [.982,.112,.127,side*.139,-.03],
     [1.076,.116,.134,side*.132,-.009], [1.146,.099,.115,side*.128],
     [1.177,.071,.083,side*.124],
@@ -179,7 +181,7 @@ function upperLeg(thigh,side,hero) {
     const relief = Math.max(0,Math.sin(a*Math.PI/180));
     const recess = Math.min(1,4*v)*(hero ? 2 : 7)*relief;
     return [a,mix(z,804,v),-1-18*v-recess];
-  },10,1.3,{loop:true});
+  },18,1.3,{loop:true,backing:hero});
 
   // Medial / hamstring plate. Its V-shaped front return continues under
   // the outer shield and the upper corner clears the groin when walking.

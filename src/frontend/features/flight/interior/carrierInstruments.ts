@@ -8,7 +8,7 @@ import { flightOrigin } from '../../../../../backend/shipyard/Martian/assault-ca
 import type { MarsFlight } from '../marsFlight';
 
 type Pen = CanvasRenderingContext2D;
-const white = '#eff4ea', amber = '#ffac58', ice = '#86e4ed', dim = '#88a6b6';
+const white = '#eff4ea', amber = '#ffac58', ice = '#86e4ed', dim = '#a4becc';
 const dark = '#07111e', grid = '#254256', red = '#ff5938';
 const tau = Math.PI * 2;
 
@@ -83,20 +83,38 @@ function chart(p: Pen, f: MarsFlight, frame: 'command' | 'flight') {
   const radius = Math.max(3, scale*bodyRadius);
   const fill = p.createRadialGradient(-radius*.36,-radius*.4,0,0,0,radius);
   const mars = !body || body.name === 'Mars';
-  fill.addColorStop(0,mars ? '#873e2b' : '#28627a');
-  fill.addColorStop(1,mars ? '#301b24' : '#142238');
+  fill.addColorStop(0,mars ? '#b8542e' : '#307597');
+  fill.addColorStop(.64,mars ? '#662421' : '#1d4968');
+  fill.addColorStop(1,'#100f1c');
   ring(p,radius,amber,4);
   p.fillStyle = fill;
   p.fill();
-  for (let i = 1; i < 6; i++) {
-    p.beginPath();
-    p.ellipse(0,0,radius*i/6,radius,-.22,0,tau);
-    p.strokeStyle = '#f6976244';
-    p.lineWidth = 2;
-    p.stroke();
+  // Orthographic graticule. Latitude lines end at the limb and longitude
+  // intervals converge on the dark edge of the disc.
+  p.save();
+  p.rotate(-.22);
+  p.beginPath();
+  p.moveTo(0,-radius);
+  p.lineTo(0,radius);
+  for (let i=-5; i<=5; i++) {
+    const a = Math.PI*i/12, x = radius*Math.cos(a), y = radius*Math.sin(a);
+    p.moveTo(-x,y);
+    p.lineTo(x,y);
+    if (i>0) {
+      p.moveTo(y,0);
+      p.ellipse(0,0,y,radius,0,0,tau);
+    }
   }
+  p.strokeStyle = mars ? '#ff884e65' : '#85eafa61';
+  p.lineWidth = 1.6;
+  p.stroke();
+  p.restore();
   p.textAlign = 'center';
-  label(p,body?.name.toUpperCase() ?? 'MARS',0,radius < 72 ? -radius-12 : 9,25,amber);
+  const bodyLabel = body?.name.toUpperCase() ?? 'MARS';
+  const labelY = radius < 72 ? -radius-12 : 9;
+  const width = bodyLabel.length*16+25;
+  bar(p,-width/2,labelY-26,width,35,'#07111ed9');
+  label(p,bodyLabel,0,labelY,25,white);
   const x = position.x*scale, y = -position.y*scale;
   p.beginPath();
   p.arc(0,0,303,0,tau);
@@ -152,7 +170,7 @@ function panel(p: Pen, title: string, accent: string) {
 }
 
 function reading(p: Pen, x: number, y: number, name: string, value: string, ink = white) {
-  label(p,name,x,y,20,dim);
+  label(p,name,x,y,24,dim,332);
   label(p,value,x,y+46,39,ink,331);
 }
 
@@ -233,27 +251,56 @@ function steeringBanks(p: Pen, f: MarsFlight) {
   });
 }
 
+// Bow to stern, in the same order as the deck selector. A red outline
+// identifies a breached deck even before the first blowdown step.
+function deckPressure(p: Pen, damage: NonNullable<MarsFlight['damage']>) {
+  const decks = damage.compartments.flatMap(({pressure,id,health}) => pressure === null ? [] : [{pressure,id,health}]);
+  if (!decks.length) return;
+  const worst = decks.reduce((a,b) => (b.pressure < a.pressure ||
+    (b.pressure === a.pressure && b.health < a.health)) ? b : a);
+  const alarm = worst.health < 1;
+  const pitch = 440/decks.length;
+  label(p,'DECK PRESSURE',26,475,26,alarm ? red : white);
+  label(p,alarm ? worst.id+'  '+(100*worst.pressure).toFixed(0)+'%' : 'NOMINAL',318,475,25,alarm ? red : ice,146);
+  decks.forEach(({pressure,health},i) => {
+    const x = 26+i*pitch;
+    bar(p,x,495,pitch-4,65,health < 1 ? red : grid);
+    bar(p,x+3,498,pitch-10,59,dark);
+    bar(p,x+3,557,pitch-10,-59*pressure,health < 1 ? amber : ice);
+    if (i===0 || (i+1)%5 === 0) label(p,String(i+1).padStart(2,'0'),x-3,588,21,dim);
+  });
+  label(p,'HULL',26,640,25,dim);
+  label(p,(100*damage.hull).toFixed(1)+'%',112,640,33,alarm ? red : white);
+  label(p,'XY   /   MARS',266,640,24,amber);
+}
+
 function commandTable(p: Pen, f: MarsFlight, radar: HTMLCanvasElement) {
   const w = p.canvas.width, h = p.canvas.height;
   bar(p,0,0,w,h,dark);
   const heading = guidanceMode(f), fraction = f.propellant/f.vehicle.propellantKg;
   for (const x of [0,w-494]) {
-    bar(p,x,0,494,h,'#0b1f2e');
-    bar(p,x,0,494,66,x ? ice : '#d14939');
-    for (let j=0; j<14; j++) bar(p,x+12,86+j*44,470,1,grid);
+    bar(p,x,0,494,h,'#0c1a29');
+    bar(p,x,0,494,66,'#a3352c');
+    for (let j=0; j<3; j++) {
+      bar(p,x+12,85+j*110,470,94,'#122737');
+      bar(p,x+12,85+j*110,4,94,j===2 ? ice : '#d14939');
+    }
     for (let j=0; j<4; j++) bar(p,x+438+12*j,9,6,48,dark);
   }
   label(p,commandDeck.id+'   /   COMMAND',26,46,34);
-  label(p,'MCRN   SCIROCCO',w-468,46,34,dark);
+  label(p,'MCRN   SCIROCCO',w-468,46,34);
   p.drawImage(radar,(w-h)/2,0,h,h);
   reading(p,26,120,'MARS ALTITUDE',distance(f.altitude),ice);
   reading(p,26,230,'MARS RELATIVE SPEED',speed(f.velocity.length()));
   reading(p,26,340,'MISSION ELAPSED','+'+Math.floor(f.elapsed)+' s');
-  label(p,'MARS   /   XY PROJECTION',26,476,26);
-  for (let i=0; i<5; i++) bar(p,26+16*i,527,10,4,amber);
-  label(p,'BOUND COAST ORBIT',130,537,23,amber);
-  bar(p,26,589,74,5,ice);
-  label(p,'FLOWN TRACK',130,599,23,ice);
+  if (f.damage?.history.length) deckPressure(p,f.damage);
+  else {
+    label(p,'MARS   /   XY PROJECTION',26,476,26);
+    for (let i=0; i<5; i++) bar(p,26+16*i,527,10,4,amber);
+    label(p,'BOUND COAST ORBIT',130,537,23,amber);
+    bar(p,26,589,74,5,ice);
+    label(p,'FLOWN TRACK',130,599,23,ice);
+  }
   const x = w-468;
   reading(p,x,120,'STEERING',heading,amber);
   reading(p,x,230,'AXIAL LOAD',f.axialG.toFixed(3)+' g');
@@ -264,7 +311,7 @@ function commandTable(p: Pen, f: MarsFlight, radar: HTMLCanvasElement) {
     const left = x+i*151;
     bar(p,left,529,135,86,ship?.impact ? red : ship ? amber : ice);
     label(p,'0'+(i+1),left+10,561,22,dark);
-    label(p,ship?.impact ? 'IMPACT' : ship ? 'AWAY' : 'DOCKED',left+10,599,28,dark);
+    label(p,ship?.impact ? 'IMPACT' : f.departingDrop === i ? 'EGRESS' : ship ? 'AWAY' : 'DOCKED',left+10,599,28,dark);
   });
 }
 
@@ -447,6 +494,7 @@ function driveStrip(p: Pen, f: MarsFlight) {
   const limit = f.driveLimit, thrust = f.nozzleThrust;
   const fraction = f.propellant/f.vehicle.propellantKg;
   const alert = f.impact ? 'IMPACT' : !f.propellant ? 'TANKS EMPTY' : f.driveLocked ? 'DRIVE LOCKED'
+    : f.driveOffline ? 'DRIVE OFFLINE' : f.leakKgS ? 'CO₂ LEAK   /   '+f.leakKgS.toFixed(1)+' kg/s'
     : f.pilot?.warning?.toUpperCase() ?? (limit ? limit.toUpperCase()+' LIMIT' : '');
   const color = alert ? red : thrust ? amber : ice;
   bar(p,0,0,720,240,dark);

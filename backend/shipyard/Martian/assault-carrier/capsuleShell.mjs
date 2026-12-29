@@ -145,6 +145,21 @@ function frame(g, y) {
   for (const s of sides) {
     shoulder(g,s,'steel',y,-.069,span+.095,.192,.158);
     shoulder(g,s,'plate',y,-.165,span+.02,.23,.061);
+    // The inner flange follows the octagonal arch. Each splice seats
+    // the angled beam in a contrasting socket at the ends of the quilt.
+    const flange = (finish,along,offset,width,depth,thickness) => {
+      const x = 3.175 + cos*along + sin*offset;
+      const z = 4.875 - sin*along + cos*offset;
+      const part = block(g,finish,s*x,y,z,width,depth,thickness);
+      part.rotation.y = s*rake;
+      part.userData.canopy = true;
+    };
+    flange('black',0,-.199,1.81,.148,.02);
+    flange('edge',0,-.211,1.68,.038,.012);
+    for (const t of sides) {
+      flange('steel',t*1.026,-.221,.313,.297,.078);
+      flange('oxide',t*1.026,-.264,.104,.293,.019);
+    }
     block(g, 'steel', s*3.925, y, 1.968, .178, .18, 3.936);
     block(g, 'plate', s*3.822, y, 1.958, .062, .24, 3.916);
     for (const z of [.23,2.55,3.73]) block(g, 'slate', s*3.815, y, z, .09, .266, .155);
@@ -153,7 +168,7 @@ function frame(g, y) {
 
 function bay(g, s, y, length, door) {
   shoulder(g,s,'slate',y,-.055,span-.06,length,.098,true);
-  // Slotted wall return, task strip and the conduit feeding it.
+  // Slotted wall return, screened task strip and the conduit feeding it.
   block(g, 'black', s*3.936, y, 3.314, .145, length, 1.12);
   for (let i = -2; i <= 2; i++) {
     block(g, 'steel', s*3.857, y, 3.36+i*.158, .1, length-.14, .079).rotation.y = s*.43;
@@ -161,7 +176,8 @@ function bay(g, s, y, length, door) {
   block(g, 'steel', s*3.9, y, 2.69, .206, length, .218);
   block(g, 'black', s*3.789, y, 2.69, .034, length-.083, .164);
   for (const t of sides) {
-    block(g, 'lamp', s*3.768, y+t*length*.23, 2.69, .022, length*.41, .061);
+    block(g, 'lamp', s*3.768, y+t*length*.23, 2.69, .022, length*.38, .046);
+    block(g, 'steel', s*3.751, y, 2.69+t*.071, .092, length-.054, .036);
   }
   if (door) return;
   block(g, 'black', s*3.976, y, 1.258, .08, length, 2.456);
@@ -171,6 +187,8 @@ function bay(g, s, y, length, door) {
     block(g, 'slate', s*3.89, v, 1.164, .038, length*.5-.102, 1.792);
     block(g, 'black', s*3.863, v-t*.16, 1.43, .036, .086, .265);
   }
+  block(g,'black',s*3.902,y,.121,.134,length,.16);
+  block(g,'hot',s*3.831,y,.127,.012,length*.61,.027).material = red;
 }
 
 function doorway(g, s) {
@@ -202,6 +220,22 @@ function lockers(g) {
   for (const s of sides) {
     for (const x of [.55,1.625,3.22]) {
       for (const z of [.998,2.028]) {
+        if (x === 1.625 && z === 2.028) {
+          // Two independent banks of handsets and charging contacts
+          // opposite the chart. Recess the gear behind the locker pulls.
+          block(g,'plate',s*x,3.1,z,1.04,.041,1.005);
+          block(g,'black',s*x,3.13,z,.918,.048,.879);
+          for (const offset of [-.266,0,.266]) {
+            const u = s*(x+offset);
+            block(g,'steel',u,3.169,z-.083,.211,.076,.496);
+            block(g,'slate',u,3.172,z+.209,.167,.057,.093);
+            block(g,'ion',u,3.206,z+.217,.098,.016,.028);
+            block(g,'black',u,3.207,z-.064,.147,.048,.368);
+            block(g,'oxide',u,3.237,z+.062,.081,.026,.066);
+          }
+          block(g,'edge',s*x,3.233,z-.173,.905,.035,.034);
+          continue;
+        }
         block(g, 'plate', s*x, 3.116, z, 1.04, .132, 1.005);
         block(g, 'steel', s*x, 3.192, z, .869, .045, .837);
         block(g, 'black', s*(x-.262), 3.22, z-.226, .139, .021, .318);
@@ -214,6 +248,8 @@ function lockers(g) {
       drum(g, 'steel', s*x, 3.131, 1.742, .059, 2.633, 10);
     }
     for (const z of [.513,1.543,2.5]) block(g, 'edge', s*2.408, 3.175, z, .481, .111, .074);
+    block(g,'oxide',s*2.408,3.223,1.532,.478,.042,.164);
+    block(g,'cream',s*2.408,3.248,1.532,.185,.018,.047);
     block(g, 'slate', s*1.863, 3.168, 2.793, 3.683, .238, .32);
     block(g, 'lamp', s*1.629, 3.298, 2.794, 2.72, .035, .088);
     block(g, 'steel', s*1.892, 3.104, 3.527, 3.706, .217, 1.047);
@@ -225,20 +261,50 @@ function lockers(g) {
   block(g, 'steel', 0, 3.137, 5.158, 4.601, .246, .652);
 }
 
+// Local isolation switches can be operated from the aisle without
+// reaching past a seated watchkeeper. The face points down local -Y.
+export function watchPanel(g,x,y,z,yaw=0) {
+  const part = (finish,u,v,d,w,h,t) =>
+    block(g,finish,x,y,z,w,t,h,yaw).translateX(u).translateY(-d).translateZ(v);
+  part('steel',0,0,.031,.847,.819,.079);
+  part('black',0,0,.078,.758,.743,.03);
+  part('plate',0,.249,.096,.677,.152,.02);
+  part('black',0,.249,.109,.62,.116,.013);
+  for (const s of sides) {
+    part('edge',s*.352,-.091,.12,.018,.474,.056);
+    part('slate',s*.176,-.269,.096,.298,.116,.043);
+    part('oxide',s*.176,-.264,.139,.173,.044,.063);
+  }
+  for (let i=0;i<5;i++) {
+    const u = .127*(i-2);
+    part(i===0?'hot':'ion',u,.25,.117,.083,.034,.008);
+    for (const v of [-.09,.066]) {
+      part('plate',u,v,.1,.107,.127,.021);
+      part('edge',u,v+(i===0?-.028:.028),.126,.052,.042,.041);
+    }
+  }
+}
+
 // The avionics bay is sealed behind the two pairs of sunken displays.
 function watchBulkhead(g) {
   for (const base of [0,2.65]) {
     const light = base ? material('lamp') : red;
     block(g, 'black', 0, 13.117, base+1.243, base ? 6.06 : 7.84, .089, 2.481);
     block(g, 'steel', 0, 13.067, base+1.226, 1.01, .041, 2.262);
-    for (let i=-3; i<=3; i++) {
-      block(g, 'black', 0, 13.043, base+1.274+i*.13, .714, .033, .064);
+    watchPanel(g,0,13.043,base+1.529);
+    for (let i=0; i<4; i++) {
+      block(g, 'black', 0, 13.043, base+.561+i*.13, .714, .033, .064);
     }
     for (const s of sides) {
       block(g, 'plate', s*1.799, 13.064, base+1.244, 2.381, .06, 2.272);
       block(g, 'slate', s*1.799, 13.027, base+1.255, 2.256, .048, 2.083);
-      block(g, 'lamp', s*2.716, 13.02, base+1.344, .071, .038, 1.613).material = light;
-      block(g, 'lamp', s*1.589, 13.02, base+2.133, 1.518, .038, .057).material = light;
+      // A recessed L-shaped wash points down across the avionics face,
+      // warm at the low watch and cool above the gallery.
+      block(g,'black',s*2.716,12.996,base+1.344,.152,.038,1.704);
+      block(g,'black',s*1.589,12.996,base+2.133,1.635,.038,.15);
+      block(g,'lamp',s*2.716,12.972,base+1.344,.052,.022,1.597).material = light;
+      block(g,'lamp',s*1.589,12.972,base+2.133,1.518,.022,.054).material = light;
+      for (const h of [1.019,1.669]) block(g,'steel',s*2.716,12.968,base+h,.152,.054,.041);
       for (const x of [3.134,3.299,3.46]) {
         const height = base ? 1.685 : 2.276;
         drum(g, 'steel', s*x, 13.069, base+.074+height/2, .063, height, 10);
@@ -263,7 +329,10 @@ function ceiling(g) {
       const dy = frames[i]-frames[i-1]-.32, y = frames[i]-dy/2-.16;
       block(g, 'steel', s*1.424, y, 5.693, .822, dy, .238);
       block(g, 'black', s*1.424, y, 5.563, .549, dy-.139, .059);
-      for (const t of sides) block(g, 'lamp', s*1.424+t*.111, y, 5.517, .075, dy-.295, .042);
+      for (const t of sides) {
+        block(g, 'lamp', s*1.424+t*.111, y, 5.517, .067, dy-.295, .042);
+        block(g, 'steel', s*1.424, y+t*(dy-.281)*.25, 5.49, .546, .039, .044);
+      }
     }
   }
 

@@ -1,6 +1,6 @@
-import { LatheGeometry, Mesh, Vector2 } from 'three';
+import { CatmullRomCurve3, LatheGeometry, Mesh, TubeGeometry, Vector2, Vector3 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { block, drum, material } from '../battlecruiser-precursor/forms.mjs';
+import { block, drum, loft, material } from '../battlecruiser-precursor/forms.mjs';
 import layout from './layout.json' with { type: 'json' };
 
 // D07. A stretcher can leave either lift door, pass the triage islands and
@@ -41,6 +41,13 @@ function badge(g, x, y, z, size) {
   box(g, 'enamel', x, y, z, size * .32, .034, size);
 }
 
+// Clipped fluid and power leads follow the equipment rather than passing
+// through the transfer path. The mirrored suites share the same routing.
+function lead(g, x, y, side, paint, radius, points) {
+  const path = new CatmullRomCurve3(points.map(([u,v,h]) => new Vector3(x+side*u,y+v,deck+h)));
+  g.add(new Mesh(new TubeGeometry(path, 14, radius, 6, false), finish(paint)));
+}
+
 // Recessed waveform panel. 'toward' is the normal of the screen in Y.
 function scope(g, x, y, z, toward) {
   shell(g, 'steel', x, y, z, .93, .15, .58);
@@ -62,25 +69,44 @@ function scope(g, x, y, z, toward) {
 // ram and scuff guard. Straps cross the bedding and pin into the rail.
 function berth(g, x, head, toward) {
   const y = head + toward * 1.68;
-  shell(g, 'slate', x, y, .15, 1.1, 2.2, .19);
-  box(g, 'steel', x, y, .39, .74, 1.48, .38);
-  box(g, 'edge', x, y, .61, .61, 1.17, .24);
+  loft(g, 'slate', [[0,0,0,.55,1.1,.12],[.135,0,0,.55,1.1,.12],[.245,0,0,.44,.95,.09]])
+    .position.set(x,y,deck);
+  for (const s of sides) {
+    box(g, 'steel', x, y+s*.536, .39, .68, .51, .38);
+    box(g, 'edge', x, y+s*.536, .61, .57, .39, .24);
+  }
   shell(g, 'enamel', x, y, .76, 1.21, 2.34, .18);
   box(g, 'foam', x, y, .93, 1.04, 2.19, .16);
   shell(g, 'enamel', x, y - toward * .76, 1.087, .8, .48, .16).rotation.x = -toward * .11;
   for (const side of sides) {
     const rail = x + side * .578;
-    for (const t of sides) box(g, 'steel', rail, y + t * .6, .98, .05, .072, .32);
-    shell(g, 'enamel', rail, y, 1.14, .076, 1.35, .078);
+    for (const t of sides) {
+      box(g, 'steel', rail, y + t * .6, .99, .05, .072, .36).rotation.x = -t*.36;
+      box(g, 'black', x+side*.529, y+t*.4, .927, .024, .1, .204);
+    }
+    box(g, 'enamel', rail, y, 1.16, .076, 1.42, .078);
+    box(g, 'sea', rail, y, 1.16, .083, .69, .087);
     box(g, 'black', x, y + side * .4, 1.019, 1.08, .1, .018);
-    box(g, 'amber', x + .25, y + side * .4, 1.04, .095, .105, .035);
+    box(g, 'edge', x + .25, y + side * .4, 1.036, .128, .125, .024);
+    box(g, 'amber', x + .25, y + side * .4, 1.054, .071, .073, .015);
   }
+  // The footboard doubles as a transfer handle. Its open centre gives a
+  // second attendant a grip clear of the bed brake and the release tabs.
+  const foot = y+toward*1.114;
+  for (const s of sides) {
+    box(g, 'sea', x+s*.39, foot, 1.004, .093, .096, .414).rotation.y = -s*.24;
+    box(g, 'amber', x+s*.322, foot-toward*.042, .154, .128, .064, .065);
+  }
+  box(g, 'sea', x, foot, 1.207, .746, .096, .064);
+  box(g, 'enamel', x, foot, 1.207, .443, .104, .072);
+  box(g, 'steel', x, foot+toward*.08, .804, .66, .054, .17);
+  box(g, 'ion', x, foot+toward*.111, .81, .413, .012, .026);
   box(g, 'steel', x, head + toward * .29, 1.64, 2.76, .18, 1.41);
   box(g, 'sea', x, head + toward * .39, 1.2, 2.59, .04, .18);
   scope(g, x, head + toward * .44, 1.76, toward);
   for (const s of sides) {
     const u = x + s * .93;
-    shell(g, 'enamel', u, head + toward * .44, 1.72, .62, .16, .64);
+      box(g, 'enamel', u, head + toward * .44, 1.72, .62, .16, .64);
     for (const j of sides) {
       box(g, 'slate', u + j*.119, head + toward * .53, 1.78, .147, .07, .22);
       box(g, j < 0 ? 'hot' : 'ion', u + j*.119, head + toward * .57, 1.81, .068, .016, .031);
@@ -97,14 +123,18 @@ function ward(g, s) {
   // and a sliding partition, shown retracted for access.
   for (const f of sides) {
     const isolated = s > 0 && f > 0;
-    const head = 8.12 + f * 5.55;
-    box(g, 'slate', x, head, 1.84, 13.4, .4, 3.68);
-    box(g, 'enamel', x, head + f*.2, 1.43, 13.3, .043, 2.73);
-    box(g, 'sea', x, head + f*.24, 1.09, 13.31, .061, .31);
+    // Set the nearer service wall back from the lift corner. Its old
+    // position left a gap barely wider than one suited Marine.
+    const head = f > 0 ? 13.67 : 3.17;
+    const setback = f < 0 ? .32 : 0;
+    const mid = x+s*setback/2;
+    box(g, 'slate', mid, head, 1.84, 13.4-setback, .4, 3.68);
+    box(g, 'enamel', mid, head + f*.2, 1.43, 13.3-setback, .043, 2.73);
+    box(g, 'sea', mid, head + f*.24, 1.09, 13.31-setback, .061, .31);
     for (let i = 0; i < 4; i++) {
       const cx = s * (4.65 + i*3.3);
       berth(g, cx, head, -f);
-      const wall = cx - s * 1.65;
+      const wall = cx - s * (1.65 - (i === 0 ? setback : 0));
       const depth = isolated ? 3.85 : 2.86;
       box(g, 'plate', wall, head - f*depth/2, isolated ? 1.87 : 1.04,
         .096, depth, isolated ? 3.74 : 2.08);
@@ -118,12 +148,14 @@ function ward(g, s) {
           box(g, 'enamel', cx+t*1.23, 9.85, 1.22, .79, .14, 2.44);
           box(g, 'foam', cx+t*1.23, 9.75, 1.59, .58, .074, .72);
           box(g, 'amber', cx+t*.88, 9.74, 1.18, .045, .09, 2.36);
+          box(g, 'steel', cx+t*1.033, 9.727, 1.065, .052, .073, .31);
+          box(g, 'ion', cx+t*1.24, 9.763, 2.177, .47, .047, .027);
         }
       }
     }
     box(g, 'edge', x, 8.12 + f*1.15, .017, 13.4, .062, .034);
   }
-  box(g, 'plate', s * 16.2, 8.12, 1.86, .14, 11.32, 3.72);
+  box(g, 'plate', s * 16.2, 8.42, 1.86, .14, 10.9, 3.72);
   for (const t of sides) {
     box(g, 'enamel', s*16.05, 8.12+t*1.17, 1.87, .24, .24, 3.73);
     box(g, 'ion', s*15.91, 8.12+t*1.17, 1.63, .04, .069, 1.34);
@@ -136,13 +168,14 @@ function ward(g, s) {
   // Low-level light at the doors and continuous service rail over the aisle.
   box(g, 'slate', x, 8.12, 3.53, 13.30, 1.5, .38);
   for (const t of sides) box(g, 'lamp', x, 8.12+t*.53, 3.32, 13.2, .085, .04);
-  box(g, 'sea', x, 2.31, 1.13, 1.18, .08, 1.11);
-  badge(g, x, 2.26, 1.13, .72);
+  box(g, 'sea', x, 2.91, 1.13, 1.18, .08, 1.11);
+  badge(g, x, 2.86, 1.13, .72);
 }
 
 // A cantilevered instrument cart, secured to a floor socket when parked.
 function cart(g, x, y) {
-  box(g, 'black', x, y, .14, .83, .66, .28);
+  box(g, 'black', x, y, .058, .84, .66, .116);
+  box(g, 'steel', x, y, .173, .74, .59, .186);
   shell(g, 'enamel', x, y, .64, 1.02, .78, .89);
   box(g, 'slate', x, y+.394, .65, .87, .05, .73);
   for (let i = 0; i < 4; i++) {
@@ -153,6 +186,13 @@ function cart(g, x, y) {
   shell(g, 'oxide', x, y, 1.26, .72, .51, .22);
   box(g, 'enamel', x, y, 1.37, .1, .53, .02);
   box(g, 'enamel', x, y, 1.38, .39, .1, .02);
+  // The diagnostic case is latched down and the push bar folds across it.
+  for (const t of sides) {
+    box(g, 'steel', x+t*.245, y+.253, 1.268, .072, .042, .105);
+    box(g, 'edge', x+t*.451, y-.34, 1.315, .048, .054, .409);
+    box(g, 'sea', x+t*.438, y+.423, .64, .044, .048, .774);
+  }
+  box(g, 'sea', x, y-.34, 1.505, .94, .062, .058);
 }
 
 // The scanner shroud is a closed turned section with bevelled lips and
@@ -164,10 +204,13 @@ const scanner = new LatheGeometry([
 const iris = new LatheGeometry([
   [.91, -.04], [1.08, -.04], [1.08, .04], [.91, .04], [.91, -.04],
 ].map(([r, y]) => new Vector2(r, y)), 40);
+const guide = new LatheGeometry([
+  [.921,-.007], [.962,-.007], [.962,.007], [.921,.007], [.921,-.007],
+].map(([r,y]) => new Vector2(r,y)), 40);
 function imaging(g, s) {
   const x = s*6.35, y = -10.98;
   const ring = (geometry, paint, offset, scale) => {
-    const m = new Mesh(geometry, material(paint));
+    const m = new Mesh(geometry, finish(paint));
     m.position.set(x, y + offset, deck+1.74);
     m.scale.set(scale, 1, scale);
     g.add(m);
@@ -175,8 +218,15 @@ function imaging(g, s) {
   shell(g, 'steel', x, y, .26, 3.73, 1.9, .52);
   ring(scanner, 'edge', 0, 1);
   ring(iris, 'black', .65, 1.21);
-  ring(iris, 'lamp', .664, .995);
+  ring(iris, 'sea', .664, .995);
+  // Narrow light guide around the bore, with two banks of alignment marks.
+  ring(guide, 'lamp', .71, 1);
   ring(iris, 'slate', -.65, .99);
+  for (let i=-5; i<=5; i++) {
+    const a = i*.214;
+    box(g, i===0 ? 'amber' : 'edge', x+1.194*Math.sin(a), y+.695, 1.74+1.194*Math.cos(a),
+      .031, .018, i%2===0 ? .139 : .073).rotation.y = a;
+  }
   for (const t of sides) {
     const u = x+t*1.5;
     shell(g, 'sea', u, y, .94, .52, 1.59, 1.55);
@@ -195,7 +245,11 @@ function imaging(g, s) {
   shell(g, 'enamel', x, -9.46, .92, .95, 4.15, .14);
   shell(g, 'foam', x, -9.46, 1.09, .79, 4.11, .145);
   shell(g, 'enamel', x, -10.28, 1.2, .57, .32, .12);
-  for (const v of [-9.68, -8.82]) box(g, 'amber', x, v, 1.175, .82, .09, .027);
+  for (const v of [-9.68, -8.82]) {
+    box(g, 'sea', x, v, 1.175, .82, .09, .027);
+    box(g, 'amber', x+.168, v, 1.202, .109, .114, .039);
+    for (const t of sides) box(g, 'sea', x+t*.406, v, 1.076, .027, .09, .192);
+  }
   cart(g, x+s*2.44, -8.58);
 }
 
@@ -248,7 +302,9 @@ function theatre(g, s) {
     box(g, 'black', x, y+t*.5, 1.167, 1.07, .11, .027);
     box(g, 'amber', x+.21, y+t*.5, 1.189, .13, .14, .028);
   }
-  lamp(g, x, y-1.06, s);
+  // Park the light over the foot-side segment so staff at the entrance
+  // can read the suite header above the instrument cabinets.
+  lamp(g, x+s*.32, y-.29, s);
   // Crash cart, instrument column, anaesthetic bottles and twin screens.
   cart(g, x-s*2.18, -10.87);
   const pole = x+s*1.67;
@@ -266,15 +322,25 @@ function theatre(g, s) {
     scope(g, pole, y-.29, 2.11+t*.34, 1);
     post(g, 'steel', u, y-.03, 1.708, .022, .146);
     post(g, 'oxide', u, y-.03, 1.784, .094, .035);
+    lead(g, pole, y, t, 'black', .018, [
+      [.26,-.03,1.59],[.54,.018,1.59],[.542,.019,.894],[.48,-.22,.9],
+    ]);
   }
-  // Two IV bags on captive clips.
+  // IV pumps keep the lines clipped to the pedestal while the table is idle.
+  post(g, 'steel', x-s*.98, y-.88, .053, .143, .106);
   post(g, 'steel', x-s*.98, y-.88, 1.06, .032, 2.12);
   box(g, 'edge', x-s*.98, y-.88, 2.12, .61, .055, .05);
+  box(g, 'enamel', x-s*.98, y-.842, 1.316, .33, .18, .258);
   for (const t of sides) {
     const u = x-s*.98+t*.16;
     shell(g, 'enamel', u, y-.88, 1.93, .21, .088, .36);
     box(g, 'sea', u, y-.82, 1.98, .18, .03, .078);
     post(g, 'edge', u, y-.88, 1.72, .026, .084);
+    lead(g, x-s*.98, y-.88, t, 'sea', .009, [
+      [.16,0,1.712],[.162,.044,1.56],[.083,.044,1.433],
+    ]);
+    box(g, 'slate', x-s*.98+t*.076, y-.744, 1.328, .135, .029, .192);
+    box(g, 'ion', x-s*.98+t*.076, y-.721, 1.372, .094, .022, .037);
   }
 }
 

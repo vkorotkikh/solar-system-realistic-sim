@@ -20,12 +20,17 @@ const sections = [
   [1688,    0,230,    81,227,   94,219,  149,174,  186,118,  209, 34],
   [1779,    0,227,    82,224,   95,216,  150,173,  178,116,  197, 33],
   [1838,    0,222,    78,219,   92,213,  145,163,  168,107,  181, 32],
-  [1902,    0,166,    81,163,   94,158,  129,126,  147, 94,  156, 31],
-  [1936,    0,136,    86,133,   98,128,  111,105,  125, 76,  138, 36],
+  [1902,    0,215,    80,212,   94,206,  136,163,  151,106,  156, 31],
+  [1936,    0,211,    81,208,   96,202,  121,168,  135,126,  143, 75],
+  // The neck guard returns behind the helmet. Its inner face retreats
+  // aft of the rotating ear housings as it rises clear of the shoulders.
+  [1950,    0,209,    81,206,   96,200,  117,175,  128,152,  134,132],
+  [1962,    0,208,    81,205,   96,199,  113,181,  121,171,  124,162],
+  [1998,    0,190,    78,187,   88,183,   96,176,   99,171,  100,165],
 ];
 
 // Interpolate the shoulders with a continuous tangent. Keep the pronounced
-// break in the vertical profile where the sloping lid meets the service door.
+// break in the vertical profile where the sloping lip meets the badge panel.
 export function skin(u, z) {
   const v = Math.abs(u);
   let i = 1, j = 1;
@@ -50,7 +55,7 @@ export function skin(u, z) {
 
 export function frame(u,z) {
   const across = skin(u+2,z).sub(skin(u-2,z)).normalize();
-  const step = Math.abs(u)<85 ? Math.max(.1,Math.min(8,Math.abs(z-1838))) : 8;
+  const step = Math.abs(u)<85 ? Math.max(.1,Math.min(8,Math.abs(z-1962))) : 8;
   const normal = skin(u,z+step).sub(skin(u,z-step)).cross(across).normalize();
   const up = new Vector3().crossVectors(across,normal);
   return { p:skin(u,z), across, up, normal };
@@ -68,31 +73,41 @@ function mesh(g, finish, vertices, indices) {
 function casing(g, hero) {
   const vertices = [], indices = [];
   const columns = [...stations.slice(1).reverse().map(u => -u), ...stations];
-  const n = columns.length;
-  for (const [z] of sections) {
+  const n = columns.length+2;
+  for (const section of sections) {
+    const [z] = section;
     for (const u of columns) {
       const {p, normal} = frame(u,z);
       if (hero) p.addScaledVector(normal,-8);
       vertices.push(...p.multiplyScalar(.001).toArray());
     }
+    // Fold the hidden back wall around the neck seal. Closing straight
+    // across between the shoulders would cut through the helmet joint.
+    const inset = Math.max(section.at(-1), 123 + .31*(z-1902));
+    vertices.push(.078,inset*.001,z*.001, -.078,inset*.001,z*.001);
   }
   const end = (sections.length-1)*n;
   for (let i=0; i<end; i++) {
     const next = (i+1)%n ? i+1 : i+1-n;
     indices.push(i,i+n,next, next,i+n,next+n);
   }
-  for (let i=1; i<n-1; i++) indices.push(0,i,i+1, end,end+i+1,end+i);
+  // Fan both caps from the spine so the extra collinear points on
+  // the inner wall never form a zero-area triangle.
+  const center = stations.length-1;
+  for (let i=1; i<n-1; i++) {
+    const a = (center+i)%n, b = (a+1)%n;
+    indices.push(center,a,b, end+center,end+b,end+a);
+  }
   mesh(g,hero ? 'rubber' : 'plate',vertices,indices);
 }
 
 export function pack(g,hero) {
   casing(g,hero);
-  // Raised collar behind the neck seal. The inside stays at Y≥121 mm
-  // to clear the heel of the helmet latch when the operator looks up.
+  // Rolled cap with a dark seal along the inside of the nape.
   loft(g,'shadow',[
-    [1.928,.088,.006,0,.128,.58], [1.937,.086,.008,0,.129,.58],
-    [1.950,.052,.006,0,.127,.58], [1.954,.036,.004,0,.127,.58],
-  ],hero ? 32 : 10);
+    [1.987,.099,.013,0,.177,.45], [1.998,.098,.014,0,.178,.45],
+    [2.003,.093,.012,0,.178,.45], [2.007,.081,.007,0,.178,.45],
+  ],hero ? 36 : 12);
   if (hero) {
     spine(g);
     mantle(g);
@@ -159,17 +174,25 @@ function stud(cover, z, radius, height) {
 function spine(g) {
   const cover = panels(g);
   const pair = panels(g,true);
-  // Sloping lid with a raised safety plate and recessed catches.
-  cover('plate',0,2,[[-80,1936],[80,1936],[80,1905],[-80,1905]]);
+  // Overhanging lip with a recessed catch at either end.
+  cover('plate',1,2,[[-80,1998],[80,1998],[80,1965],[-80,1965]]);
   cover('edge',4,1.4,[
-    [-68,1935],[68,1935],[67,1907],[53,1907],[50,1911],
-    [43,1912],[-43,1912],[-50,1911],[-53,1907],[-67,1907],
+    [-70,1996],[70,1996],[70,1974],[64,1969],[53,1969],[49,1973],
+    [-49,1973],[-53,1969],[-64,1969],[-70,1974],
   ]);
-  pair('rubber',4.5,.55,[[54,1928],[61,1928],[61,1919],[54,1919]]);
-  pair('plate',5,.45,[[55,1926],[60,1926],[60,1919],[55,1919]]);
-  cover('plate',0,2,[[-80,1899],[80,1899],[80,1840],[-80,1840]]);
-  cover('edge',1.2,.8,[[39,1895],[79,1895],[79,1874],[40,1874]]);
-  cover('plate',1.8,.5,[[41,1894],[78,1894],[78,1875],[41,1875]]);
+  pair('rubber',4.5,.55,[[55,1989],[63,1989],[63,1979],[55,1979]]);
+  pair('plate',5,.45,[[56,1987],[62,1987],[62,1979],[56,1979]]);
+  cover('rubber',0,1,[[-79,1963],[79,1963],[79,1957],[-79,1957]]);
+  cover('oxide',1,.6,[[-76,1962],[76,1962],[76,1960],[-76,1960]]);
+
+  // A silver badge sits in the centre of the tall, faceted guard.
+  cover('plate',0,2,[[-80,1956],[80,1956],[80,1841],[-80,1841]]);
+  pair('shadow',1,.8,[[69,1956],[79,1956],[79,1844],[73,1851],[69,1872]]);
+  pair('edge',2,.6,[[71,1955],[76,1955],[76,1863],[71,1878]]);
+  cover('rubber',1.4,1,[[-59,1933],[59,1933],[59,1867],[-59,1867]]);
+  cover('steel',3.3,1,[[-57,1931],[57,1931],[57,1869],[-57,1869]]);
+  pair('shadow',.8,.45,[[28,1856],[60,1856],[63,1853],[28,1853]]);
+  pair('shadow',.8,.45,[[28,1946],[60,1946],[63,1943],[28,1943]]);
 
   // Red bezel and brushed metal identification tag.
   cover('plate',1,2,[[-80,1835],[80,1835],[80,1793],[-80,1793]]);
@@ -204,10 +227,14 @@ function mantle(g) {
   const inlet = [[116,1926],[164,1926],[220,1905],[221,1883],[168,1884],[115,1901]];
   const vent = [[152,1794],[234,1773],[231,1718],[154,1753]];
   plate('plate',-1,1.8,[
-    [86,1934],[156,1934],[211,1930],[272,1924],[322,1915],
+    [86,1996],[156,1996],[211,1993],[272,1987],[322,1975],
     [331,1650],[249,1650],[118,1680],[121,1723],[87,1789],
   ],[inlet,vent]);
 
+  // The cap wraps into the shoulder above the inlet.
+  plate('shadow',0,.65,[[86,1962],[168,1956],[263,1953],[320,1953],
+    [320,1950],[263,1950],[168,1953],[86,1959]]);
+  plate('oxide',.2,.45,[[89,1962],[171,1956],[227,1954],[171,1954],[89,1960]]);
   // The intake has a rolled lip. Its recessed vanes fan around the shoulder.
   plate('oxide',-.7,.7,inlet,[
     [[125,1923],[163,1923],[211,1904],[211,1887],[169,1888],[124,1902]],

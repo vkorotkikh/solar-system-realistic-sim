@@ -119,7 +119,6 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
       pitch = -.19;
     }
     armor.face(yaw);
-    suit.boosting = false;
     suitCamera.blocked = false;
   }
 
@@ -144,6 +143,7 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
         suit.boots = !suit.boots;
         crew.wear(suit,field);
       }
+      if (code === 'KeyJ') suit.requestJump();
       if (code === 'KeyV') suitCamera.visor = !suitCamera.visor;
     }
   }
@@ -268,7 +268,7 @@ export function carrierScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick
   const { signal } = listeners;
   canvas.addEventListener('keydown', e => {
     if (!crew || e.altKey || e.ctrlKey || e.metaKey) return;
-    if (['KeyE','KeyB','KeyV'].includes(e.code)) {
+    if (['KeyE','KeyB','KeyV','KeyJ'].includes(e.code)) {
       e.preventDefault();
       if (!e.repeat) suitControl(e.code);
       return;

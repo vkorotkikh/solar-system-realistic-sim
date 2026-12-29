@@ -18,7 +18,7 @@ function text(el, value) {
 // health readout. Projected coordinates and radii refer to the camera image.
 function plotContacts(layer) {
   const labels = new Map();
-  return targets => {
+  return (targets,sightX,sightY) => {
     for (const [id,tag] of labels) {
       if (!targets.some(t => t.id === id && t.health > 0)) {
         tag.remove();
@@ -38,7 +38,7 @@ function plotContacts(layer) {
         labels.set(id,tag);
       }
       const dx = x*w, dy = y*h, r = radius*h;
-      const underSight = Math.hypot(dx-w/2,dy-h/2) <= r;
+      const underSight = Math.hypot(dx-sightX*w,dy-sightY*h) <= r;
       tag.classList.toggle('tracked',underSight);
       const left = Math.max(edge,Math.min(w-edge,dx));
       // Switch to the lower rim as the drone crosses the brow of the visor.
@@ -70,9 +70,9 @@ ${instruments}    <div class="visor-mark"><svg aria-hidden="true" viewBox="0 0 3
         ${indicator('boots','M-9-8v10a9 9 0 0 0 18 0v-10h-5v10a4 4 0 0 1-8 0v-10zM-9-3h5M4-3h5')}
         ${indicator('jets','M-5-8H5L8 1H-8ZM-4 4v5M0 4v8M4 4v5')}
       </div>
-      <div class="visor-line"><b id="hud-speed"></b> m/s <span id="hud-boots"></span></div>
+      <div class="visor-line"><b id="hud-speed"></b> m/s <span class="visor-height">Alt <b id="hud-altitude"></b> m</span></div>
       <div class="visor-gauge"><i id="hud-tank"></i></div>
-      <div class="visor-line"><span id="hud-jets"></span><span id="hud-fuel"></span></div>
+      <div class="visor-line"><span id="hud-boots"></span><span id="hud-jets"></span><span id="hud-fuel"></span></div>
     </div>
     <div class="visor-instrument visor-loadout">
       <div class="visor-bank">
@@ -82,36 +82,40 @@ ${instruments}    <div class="visor-mark"><svg aria-hidden="true" viewBox="0 0 3
       </div>
       <div class="visor-line"><span id="hud-weapon"></span><b id="hud-ammo"></b> / <span id="hud-capacity"></span></div>
       <div class="visor-gauge"><i id="hud-feed"></i></div>
+      <div id="hud-reload" role="status"></div>
     </div>
     <div class="visor-pitch" aria-hidden="true"><i id="hud-scale"></i><span id="hud-angle"></span></div>
     <div class="visor-contacts" aria-hidden="true"></div>
-    <svg class="visor-reticle" viewBox="-36 -36 72 72" aria-hidden="true">
+    <svg id="hud-reticle" class="visor-reticle" viewBox="-36 -36 72 72" aria-hidden="true">
       <path d="M-31 0h19 M31 0h-19 M0 12v13"/>
       <circle r="1.85" fill="currentColor"/>
       <path class="visor-arc" d="M-12 -13a18 18 0 0 0 -4 21 M12 -13a18 18 0 0 1 4 21"/>
       <path id="hud-hit" d="M-20-20l12 12M20-20l-12 12M20 20l-12-12M-20 20l12-12"/>
-    </svg>
-    <div id="hud-reload" role="status"></div>`;
+    </svg>`;
   host.append(hud);
   const plot = plotContacts(hud.querySelector('.visor-contacts'));
   const readout = {};
   for (const node of hud.querySelectorAll('[id]')) readout[node.id.slice(4)] = node;
 
   return {
-    update({weapon,ammo,capacity,reloading,kills,speed,fuel,boost,boots,aim,hit,targets,time,pitch,yaw=-Math.PI/2}) {
+    update({weapon,ammo,capacity,reloading,reloadProgress=0,reloadStage='',kills,speed,altitude=0,
+      fuel,boost,boots,aim,aimX=0,aimY=0,hit,targets,time,pitch,yaw=-Math.PI/2}) {
       const mode = aim ? 'visor' : 'chase';
       if (hud.dataset.view !== mode) hud.dataset.view = mode;
       if (hud.dataset.armament !== weapon) hud.dataset.armament = weapon;
       text(readout.weapon,weapons[weapon]);
       text(readout.ammo,two(ammo));
       text(readout.capacity,two(capacity));
-      readout.feed.style.width = 100*ammo/capacity + '%';
-      text(readout.reload,reloading > 0 ? 'Reload ' + (Math.ceil(reloading*10)/10).toFixed(1) + ' s' : '');
+      hud.classList.toggle('reloading',reloading > 0);
+      readout.feed.style.width = 100*(reloading > 0 ? reloadProgress : ammo/capacity) + '%';
+      const stage = reloadStage ? ' · ' + reloadStage : '';
+      text(readout.reload,reloading > 0 ? 'Reload' + stage + ' ' + (Math.ceil(reloading*10)/10).toFixed(1) + ' s' : '');
       text(readout.kills,two(kills));
       text(readout.time,two(Math.floor(time/60))+':'+two(Math.floor(time%60)));
       text(readout.speed,speed.toFixed(1));
+      text(readout.altitude,altitude.toFixed(1));
       text(readout.boots,boots ? 'Mag boots' : 'Boots off');
-      text(readout.jets,boost ? 'Boost' : 'Jet fuel');
+      text(readout.jets,boost ? 'Boost' : 'Fuel');
       text(readout.fuel,Math.ceil(fuel)+'%');
       readout.tank.style.width = fuel+'%';
       readout.propellant.style.height = fuel+'%';
@@ -127,7 +131,10 @@ ${instruments}    <div class="visor-mark"><svg aria-hidden="true" viewBox="0 0 3
       const degrees = pitch*180/Math.PI;
       text(readout.angle,Math.round(degrees)+'°');
       readout.scale.style.transform = 'translateY('+(degrees%10)*4+'px)';
-      plot(targets);
+      const sightX = (1+aimX)/2, sightY = (1-aimY)/2;
+      readout.reticle.style.left = sightX*100 + '%';
+      readout.reticle.style.top = sightY*100 + '%';
+      plot(targets,sightX,sightY);
     },
     dispose() { hud.remove(); },
   };

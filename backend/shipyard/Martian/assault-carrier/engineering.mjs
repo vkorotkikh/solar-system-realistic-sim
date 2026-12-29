@@ -25,11 +25,11 @@ export function engineeringFloor(outline) {
 function walkways(g) {
   for (const [x,y,w,h] of wells) for (const s of sides) {
     // Kick plates, intermediate rails and a high-visibility top tube.
-    for (const [z,finish,width,height] of [
-      [86.08,'steel',.13,.16],[86.53,'edge',.045,.05],[87.04,'oxide',.075,.075],
-    ]) {
-      block(g,finish,x,y+s*h/2,z,w+width,width,height);
-      block(g,finish,x+s*w/2,y,z,width,h,height);
+    block(g,'steel',x,y+s*h/2,86.08,w+.13,.13,.16);
+    block(g,'steel',x+s*w/2,y,86.08,.13,h,.16);
+    for (const [z,finish,r] of [[86.53,'edge',.022],[87.04,'oxide',.036]]) {
+      drum(g,finish,x,y+s*h/2,z,r,w,10).rotation.y = Math.PI/2;
+      drum(g,finish,x+s*w/2,y,z,r,h,10).rotation.x = Math.PI/2;
     }
     for (const vertical of [false,true]) {
       const count = Math.ceil((vertical ? h : w) / 1.72);
@@ -39,6 +39,7 @@ function walkways(g) {
         block(g,'slate',u,v,86.55,.09,.09,1.02);
         block(g,'edge',u,v,86.14,.13,.13,.22);
         block(g,'hot',u,v,86.95,.1,.1,.05);
+        block(g,'steel',u,v,87.04,.103,.103,.095);
       }
     }
   }
@@ -61,12 +62,48 @@ function walkways(g) {
   }
 }
 
+// The etched mimic sits behind the live plant display. The yard cutaway
+// still shows the feed path from four tanks and the single reactor bus.
+function plantDiagram(g) {
+  const {y,z} = watchBoard;
+  const trace = (finish,x,h,w,d) => block(g,finish,x,y+.011,z+h,w,.009,d);
+  trace('oxide',0,.94,10.72,.05);
+  for (const s of sides) {
+    trace('steel',s*2.23,0,.034,1.63);
+    trace('edge',s*3.41,-.915,3.83,.041);
+    for (const f of sides) {
+      const x = s*(3.97+f*.741);
+      trace('plate',x,.131,1.08,1.056);
+      trace('black',x,.131,.94,.91).position.y -= .002;
+      for (let i=0;i<4;i++) {
+        trace('ion',x,-.147+i*.186,.647,.049).position.y -= .004;
+      }
+      trace('ion',x,-.589,.045,.391);
+      trace('ion',(x+s*1.67)/2,-.784,Math.abs(x)-1.66,.042);
+    }
+    trace('ion',s*1.67,-.39,.041,.8);
+    trace('ion',s*1.417,0,.54,.041);
+  }
+  function node(x,h,r,color) {
+    drum(g,color,x,y+.012,z+h,r,.008,24).rotation.x = Math.PI/2;
+    drum(g,'black',x,y+.008,z+h,r*.77,.006,24).rotation.x = Math.PI/2;
+  }
+  for (const s of sides) {
+    node(s*.962,0,.222,'ion');
+    node(0,s*.721,.183,'ion');
+    trace('edge',s*.561,0,.435,.042);
+    trace('edge',0,s*.46,.042,.178);
+  }
+  node(0,0,.381,'hot');
+}
+
 function controlRoom(g) {
   // One pressure compartment with sliding hatches to the lift and both
   // dorsal cross passages. The side doors are parked inside their pockets.
   const wall = watchBoard.y;
   block(g,'slate',0,wall+.26,87.88,14.18,.28,3.76);
   block(g,'black',0,wall+.09,88.19,11.51,.14,2.69);
+  plantDiagram(g);
   block(g,'plate',0,wall-.03,86.39,11.76,.34,.74);
   block(g,'black',0,wall-.22,86.42,11.38,.06,.39);
   for (let i=-3; i<=3; i++) {
@@ -109,6 +146,15 @@ function controlRoom(g) {
     block(g,'oxide',s*5.91,wall-.39,88.05,.3,.066,2.53);
     block(g,'hot',s*5.719,wall-.40,88.17,.036,.062,2.31);
     for (let j=0; j<6; j++) block(g,'slate',s*5.92,wall-.44,87.19+.35*j,.32,.04,.047);
+    // The monitor's cooling duct returns to the outer bulkhead through
+    // two braced elbows. Keep the lower lip above the display sightline.
+    loft(g,'steel',[
+      [88.67,s*6.44,12.36,.134,.21,.05],
+      [89.27,s*5.95,12.36,.166,.21,.05],
+      [89.71,s*5.95,12.36,.166,.21,.05],
+    ]);
+    block(g,'slate',s*6.46,12.36,88.58,.49,.52,.274);
+    block(g,'oxide',s*6.46,12.36,88.696,.495,.531,.064);
     for (const y of [4.29,9.27]) {
       block(g,'black',s*3.32,y,89.61,.51,4.03,.24);
       block(g,'oxide',s*3.32,y,89.483,.42,3.83,.04);
@@ -118,6 +164,11 @@ function controlRoom(g) {
     block(g,'slate',s*3.06,12.38,89.6,5.8,.54,.32);
     block(g,'black',s*3.06,12.38,89.44,5.39,.33,.06);
     block(g,'ion',s*3.06,12.38,89.398,4.98,.094,.036);
+    for (let i=0;i<6;i++) {
+      const x = s*(.64+i*.965);
+      block(g,'steel',x,12.095,89.583,.914,.053,.259);
+      for (const z of [89.531,89.633]) block(g,'black',x,12.064,z,.811,.023,.04);
+    }
     // Aisle guides lead from the lift to the plots, branching at the hatches.
     block(g,'slate',s*1.05,6.94,86.019,.22,8.4,.03);
     block(g,'oxide',s*1.05,6.94,86.041,.082,8.4,.025);
@@ -143,6 +194,13 @@ function projector(g,x) {
     block(g,'plate',x+.84*c,y+.84*s,86.78,.11,.19,.12,a);
     block(g,j%4 ? 'steel' : 'ion',x+.51*c,y+.51*s,86.883,.27,.047,.012,a);
     if (!(j%2)) block(g,'hot',x+.844*c,y+.844*s,86.85,.035,.086,.016,a);
+    if (j%2) {
+      // Sloped, removable cooling cassettes follow the projector housing.
+      const radial = (finish,r,z,w,d,h) => block(g,finish,x+r*c,y+r*s,z,w,d,h,a).rotateY(-.51);
+      radial('steel',.602,86.336,.056,.34,.315);
+      for (let i=-1;i<=1;i++) radial('black',.635-i*.037,86.353+i*.066,.024,.273,.032);
+      drum(g,'slate',x+.859*c,y+.859*s,86.113,.038,.026,6);
+    }
   }
 }
 

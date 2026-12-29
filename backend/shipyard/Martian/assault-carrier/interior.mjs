@@ -1,5 +1,5 @@
-import { DoubleSide, ExtrudeGeometry, Group, Mesh, Path, RingGeometry, Shape, Vector2, Vector3 } from 'three';
-import { block, drum, material } from '../battlecruiser-precursor/forms.mjs';
+import { DoubleSide, ExtrudeGeometry, Group, Mesh, Path, PlaneGeometry, RingGeometry, Shape, Vector2, Vector3 } from 'three';
+import { block, drum, loft, material } from '../battlecruiser-precursor/forms.mjs';
 import { marines, quarters } from './habitation.mjs';
 import { training } from './training.mjs';
 import { commons } from './commons.mjs';
@@ -189,6 +189,87 @@ function framing(g) {
   }
 }
 
+// Paint, luminaires and the blades of a grille need just one face. The
+// linework sits above the 4 mm walking surface without forming a curb.
+const sheet = new PlaneGeometry();
+function face(g, finish, x, y, z, width, height, pitch = 0) {
+  const panel = new Mesh(sheet, material(finish));
+  panel.position.set(x, y, z);
+  panel.scale.set(width, height, 1);
+  panel.rotation.x = pitch;
+  panel.userData.walkSurface = true;
+  g.add(panel);
+  return panel;
+}
+
+// A shallow pressing with clipped corners and a drawn bevel. The large
+// rear face sits inside the door gasket, clear of the moving car.
+function pressing(g, finish, x, y, z, width, height, depth, cut, angle = 0) {
+  const plate = loft(g, finish, [
+    [0, 0, 0, width/2, height/2, cut],
+    [Math.abs(depth), 0, 0, width/2-.025, height/2-.025, cut],
+  ]);
+  plate.position.set(x, y, z);
+  plate.rotation.set(-Math.sign(depth)*Math.PI/2,0,angle,'ZYX');
+  plate.userData.walkSurface = true; // Within the closed shaft or hatch.
+}
+
+function liftLanding(g, side, z, height) {
+  // The doors meet the walk-mode shaft closure at |y| = 1.925 m. Keep
+  // every jamb inside the same 4 m opening, even by the infirmary.
+  const y = d => side*d, pitch = -side*Math.PI/2;
+  block(g,'black',0,y(1.9),z+height/2,3.96,.09,height);
+  block(g,'slate',0,y(1.958),z+(2.56+height)/2,3.9,.056,height-2.56);
+  face(g,'lamp',0,y(1.988),z+2.632,2.49,.049,pitch);
+  face(g,'steel',0,y(1.989),z+3.27,3.85,.12,pitch);
+  for (const hand of sides) {
+    const x = hand*.648;
+    pressing(g,'steel',x,y(1.94),z+1.286,1.269,2.49,side*.028,.153);
+    face(g,'oxide',x,y(1.97),z+1.081,1.212,.095,pitch);
+    face(g,'slate',x,y(1.97),z+.292,1.147,.22,pitch);
+    block(g,'steel',hand*1.652,y(1.94),z+1.273,.61,.107,2.546);
+    face(g,'edge',hand*1.385,y(1.995),z+1.3,.045,2.37,pitch);
+    face(g,'black',hand*1.63,y(1.996),z+1.329,.208,.525,pitch);
+    face(g, hand === side ? 'lamp' : 'oxide',hand*1.63,y(1.998),z+1.455,.125,.041,pitch);
+    face(g,'edge',hand*1.63,y(1.998),z+1.241,.117,.104,pitch);
+  }
+  // Recess the side service covers between the guides. A pair of high
+  // visibility catches marks the removable panel from either passage.
+  pressing(g,'steel',side*1.94,0,z+1.47,3.38,2.49,side*.035,.247,-Math.PI/2);
+  const trim = (finish,dy,h,w,length) => {
+    const strip = face(g,finish,side*1.979,dy,z+h,w,length);
+    strip.rotation.set(pitch,0,-Math.PI/2,'ZYX');
+  };
+  for (let i = 0; i < 3; i++) trim('black',0,2.17+i*.097,2.17,.053);
+  trim('slate',0,.52,2.35,.11);
+  for (const dy of [-1.35,1.35]) {
+    trim('black',dy,1.47,.155,.56);
+    block(g,'oxide',side*1.984,dy,z+1.47,.029,.051,.375);
+  }
+  // Tall pressure decks have an extra run of insulated service covers.
+  if (height > 4) for (const x of [-1.24,0,1.24]) {
+    pressing(g,'slate',x,y(1.98),z+(height+3.46)/2,1.19,height-3.63,side*.019,.17);
+  }
+}
+
+// Angle the cable cover into the ceiling instead of ending the pressure
+// wall at a hard right angle. Leave room above the Chariot hatch lights.
+function cornice(g, z, transfer) {
+  for (const [i,a] of pressureRoom.entries()) {
+    const b = pressureRoom[(i+1) % pressureRoom.length];
+    const along = b.clone().sub(a).normalize();
+    const center = a.clone().lerp(b,.5).addScaledVector(new Vector2(-along.y,along.x),.138);
+    const split = i === 0 && transfer;
+    const span = a.distanceTo(b);
+    const width = split ? span/2-1.76 : span;
+    for (const x of split ? [-1,1] : [0]) {
+      const c = center.clone().addScaledVector(along,x*(span-width)/2);
+      const cover = block(g,'slate',c.x,c.y,z-.138,width,.308,.082);
+      cover.rotation.set(Math.PI/4,0,along.angle(),'ZYX');
+    }
+  }
+}
+
 function pressureHull(g) {
   const start = 86, end = cap;
   const mid = (start + end) / 2;
@@ -201,7 +282,7 @@ function pressureHull(g) {
   }
   for (const side of sides) {
     // Paired vertical guides and one car berthed on the middle boarding deck.
-    block(g, 'slate', side * 1.86, 0, mid, .28, 3.8, end - start);
+    block(g, 'slate', side * 1.835, 0, mid, .23, 3.8, end - start);
     for (const face of sides) {
       block(g, 'edge', side * 1.65, face * 1.45, mid, .14, .22, end - start);
     }
@@ -218,26 +299,28 @@ function pressureHull(g) {
   const slab = outline => new ExtrudeGeometry(outline, { depth: .24, bevelEnabled: false });
   const standardSlab = slab(floor);
   const decks = [...carrierDecks.map(deck => deck.z).reverse(), end];
-  for (const z of decks) {
+  const transfers = layout.dropshipStations.map(s => boardingDeck(deckZ(s)).z);
+  for (const [i,z] of decks.entries()) {
     const deck = new Mesh(z === start ? slab(engineFloor) : standardSlab, material('steel'));
     deck.position.z = z - .24;
     g.add(deck);
     if (z === end) continue;
+    const height = decks[i+1]-z-.24;
+    cornice(g,z+height,transfers.includes(z));
     for (const side of sides) {
       for (const axis of [4.6, 6.2]) {
         const x = side * axis, level = z + (axis === 4.6 ? 3.11 : .55);
         block(g, 'slate', x, 14.91, level, 1.19, .86, .57);
         block(g, 'black', x, 14.46, level, 1.12, .08, .48);
-        for (let i = -2; i <= 2; i++) block(g, 'edge', x, 14.401, level+i*.088, 1.06, .05, .027);
+        for (let row = -2; row <= 2; row++) face(g,'edge',x,14.405,level+row*.088,1.06,.043,Math.PI/4);
       }
-      block(g, 'black', 0, side * 1.97, z + 3.1, 3.72, .2, 1.2);
-      block(g, 'lamp', 0, side * 1.97, z + 2.64, 2.6, .34, .16);
+      liftLanding(g,side,z,height);
       if (z === start) continue; // D20 routing follows the catwalk edges.
-      for (const face of sides) {
+      for (const direction of sides) {
         // Stop the center stripes at the aft bulkhead of the CIC capsule.
-        const limit = z === layout.bridgeDeck && face > 0 ? 2.4 : 14.56;
-        block(g, 'oxide', side * 1.45, face * (2 + limit) / 2, z + .03, .14, limit - 2, .06);
-        block(g, 'edge', side * 10.85, face * 1.6, z + .03, 17.66, .12, .06);
+        const limit = z === layout.bridgeDeck && direction > 0 ? 2.4 : 14.56;
+        face(g, 'oxide', side * 1.45, direction * (2 + limit) / 2, z + .009, .098, limit - 2);
+        face(g, 'edge', side * 10.85, direction * 1.6, z + .009, 17.66, .086);
       }
     }
   }
@@ -299,12 +382,21 @@ function transferLanding(g, station) {
   block(g,'oxide',0,edge-.05,sill+.005,width-.1,.04,.01);
   for (const sign of sides) {
     block(g,'slate',sign*.64,-14.307,center-.33,1.244,.16,2.46);
-    block(g,'steel',sign*.64,-14.209,center-.33,1.1,.058,2.19);
+    pressing(g,'steel',sign*.64,-14.235,center-.33,1.178,2.36,.055,.146);
+    // Recessed inspection slit and the toe plate for the powered leaves.
+    pressing(g,'black',sign*.64,-14.184,center+.319,.764,.352,.022,.082);
+    block(g,'slate',sign*.64,-14.16,center+.319,.602,.022,.197);
+    block(g,'edge',sign*.64,-14.159,sill+.237,.865,.045,.122);
     block(g,'oxide',sign*.64,-14.171,center-.07,1.1,.022,.13);
     for (const h of [-.66,-.3]) block(g,'black',sign*.2,-14.16,center+h,.105,.064,.082);
     block(g,'edge',sign*.2,-14.12,center-.48,.047,.095,.41);
     block(g,'steel',sign*1.44,-14.24,center-.33,.28,.27,2.48);
     for (let i=0;i<4;i++) block(g,'oxide',sign*1.44,-14.08,sill+.29+i*.62,.21,.07,.21);
+    // A transverse pair of overhead grips supports a free-fall transfer.
+    for (const x of [.495,1.175]) {
+      drum(g,'steel',sign*x,-13.975,center+1.393,.036,.46,8).rotation.x = Math.PI/2;
+    }
+    drum(g,'oxide',sign*.835,-13.75,center+1.393,.032,.71,8).rotation.y = Math.PI/2;
     // Supporting stanchions, side returns and handrails flanking the steps.
     for (const y of [-14.1,edge-.1]) {
       block(g,'steel',sign*1.68,y,(floor+sill)/2,.14,.14,rise);

@@ -136,15 +136,22 @@ export function createEffects(scene) {
     return p;
   }
 
-  function sparks(position,count,speed,life) {
+  function sparks(position,count,speed,life,outward) {
     for (let i=0;i<count;i++) {
       // Larger fragments cool to black as they fall back to the deck.
       const p = i%8===0 && life>.5
         ? spawn(fire,position,.12+.13*Math.random(),life,0xff7a1a)
         : spawn(streak,position,.025+.034*Math.random(),life*(.25+.75*Math.random()),
           i%3 ? 0xff701e : 0xffcf78,1.6);
-      p.velocity.randomDirection().multiplyScalar(speed*(.25+Math.random()));
-      p.velocity.z += speed*.3;
+      p.velocity.randomDirection();
+      if (outward) {
+        // Scatter back into the lane. Keep a wide fan of grazing sparks
+        // without losing half the shower inside the struck surface.
+        const inward = Math.min(0,p.velocity.dot(outward));
+        p.velocity.addScaledVector(outward,.12-2*inward).normalize();
+      }
+      p.velocity.multiplyScalar(speed*(.25+Math.random()));
+      if (!outward) p.velocity.z += speed*.3;
       p.gravity = .38*9.80665;
     }
   }
@@ -166,28 +173,45 @@ export function createEffects(scene) {
 
   const axis = new T.Vector3();
   const sample = new T.Vector3();
+  const outward = new T.Vector3();
+  let muzzlePower = 0;
   function emit({type,weapon,position,end,damage}) {
     if (type==='shot') {
       const rifle = weapon==='rifle', launch = weapon==='missile';
       muzzle.position.copy(position);
       muzzle.color.setHex(launch ? 0x9ddaff : 0xffab59);
-      muzzle.intensity = launch ? 12 : rifle ? 5 : 2;
-      spawn(streak,position,launch ? .16 : rifle ? .25 : .19,flashLife,launch ? 0x9ddaff : 0xffaf5a);
+      muzzlePower = launch ? 7 : rifle ? 2.8 : 1.2;
+      spawn(streak,position,launch ? .16 : rifle ? .22 : .16,flashLife,launch ? 0x9ddaff : 0xffaf5a,.78);
       if (end) {
         axis.subVectors(end,position).normalize();
+        // The drill pairs each direct shot with its impact in event order.
+        outward.copy(axis).negate();
         const tracer = spawn(streak,position,rifle ? .018 : .014,flashLife,rifle ? 0xffcf82 : 0xff8c38,1.12);
         tracer.head.copy(end);
-        const flash = spawn(fire,position,rifle ? .094 : .074,flashLife,0xff8f26,.81);
-        flash.head.addScaledVector(axis,rifle ? .46 : .28);
+        // Break up the flare in the plane normal to the moving muzzle.
+        // Two short tongues leave the reticle clear even in the visor.
+        const length = (rifle ? .44 : .27)*(.82+.36*Math.random());
+        const flash = spawn(fire,position,rifle ? .084 : .06,flashLife,0xff8224,.72);
+        flash.head.addScaledVector(axis,length);
+        sample.set(axis.y,-axis.x,0).normalize().applyAxisAngle(axis,Math.random()*Math.PI);
+        for (let side=-1;side<=1;side+=2) {
+          const flare = spawn(streak,position,length*.074,flashLife,0xff922c,.68);
+          flare.head.addScaledVector(axis,length*.35).addScaledVector(sample,side*length*(.22+.19*Math.random()));
+        }
       }
-      const vapor = spawn(smoke,position,.09,.31,0x908680,.22);
+      const vapor = spawn(smoke,position,.09,.31,0x908680,.19);
       vapor.velocity.set(0,0,.55);
+      if (end) vapor.velocity.addScaledVector(axis,1.4);
       vapor.growth = .19;
     } else if (type==='impact') {
-      strike.position.copy(position);
-      strike.intensity = damage ? 10 : 4;
-      spawn(streak,position,.72,.135,0xffba60,1.45);
-      sparks(position,damage ? 14 : 8,6,.41);
+      strike.position.copy(position).addScaledVector(outward,.12);
+      strike.intensity = damage ? 6 : 2;
+      spawn(streak,position,damage ? .54 : .35,.135,0xffba60,damage ? 1.22 : .78);
+      const dust = spawn(smoke,position,.12,.42,0x9c948e,.22);
+      dust.velocity.copy(outward).multiplyScalar(1.25);
+      dust.velocity.z += .48;
+      dust.growth = .51;
+      sparks(position,damage ? 14 : 8,damage ? 7 : 5,.41,outward);
     } else if (type==='trail') {
       // The sim emits swept segments at 120 Hz. Ease in the motor glow
       // as the round clears the pack and accelerates out of its arc.
@@ -227,9 +251,11 @@ export function createEffects(scene) {
     }
     rounds.visible = rounds.count>0;
     if (rounds.visible) rounds.instanceMatrix.needsUpdate = true;
-    muzzle.intensity *= Math.exp(-40*dt);
+    // Show the first pulse with the flash, even at the 100 ms frame cap.
+    muzzle.intensity = dt<flashLife ? muzzlePower : 0;
+    muzzlePower *= Math.exp(-40*dt);
     strike.intensity *= Math.exp(-17*dt);
-    if (muzzle.intensity<.001) muzzle.intensity = 0;
+    if (muzzlePower<.001) muzzlePower = 0;
     if (strike.intensity<.001) strike.intensity = 0;
     let n = 0;
     for (const p of pool) {

@@ -1,6 +1,10 @@
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { Crew } from '../../../../../src/frontend/features/flight/interior/crew.ts';
+import { SuitPhysics } from '../../../../../src/frontend/features/flight/interior/suitPhysics.ts';
+import { createSuitMotion } from '../../../../../src/frontend/features/flight/interior/wornGoliath.ts';
 import { makeBay } from './bay.mjs';
+import { createDrill } from './drill.mjs';
 import { finishArmor } from './finish.mjs';
 import { armorPass } from './contact.mjs';
 import { createGoliath, strideLength } from './rig.mjs';
@@ -19,8 +23,14 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFShadowMap;
 const scene = new T.Scene();
 const occlusion = makeBay(renderer,scene);
-const suit = createGoliath();
+const suit = createGoliath({field:true});
 const actor = suit.root;
+const frames = [];
+// Record pose inputs, not meshes. The same frame plays forward, backwards
+// or on a direct seek with the same planted feet and landing compression.
+const motion = createSuitMotion({...suit, pose:pose => {
+  frames.push({pose,position:actor.position.clone()});
+}},true);
 finishArmor(actor);
 actor.traverse(child => {
   if (child.isMesh && !child.material.isShaderMaterial) {
@@ -99,8 +109,9 @@ const floorShadow = new T.Mesh(new T.PlaneGeometry(9,16),
 floorShadow.receiveShadow = true;
 scene.add(floorShadow);
 function shoot(distance) {
-  key.target.position.set(0, actor.position.y, 1.1);
+  key.target.position.set(0, actor.position.y, actor.position.z+1.1);
   key.position.y = actor.position.y - 1.5;
+  key.position.z = actor.position.z + 4.25;
   // Keep foreground walls behind the near plane when orbiting in a narrow
   // viewport. The suit and the contacts on the floor are entirely in frame.
   camera.near = Math.max(.1,distance-4.8);
@@ -132,28 +143,87 @@ const marks = [
 ];
 const duration = 18;
 const ease = t => t*t*(3-2*t);
+const landingStart = 8.5, recoilStart = 11.5, reloadStart = 13.5;
+const study = [
+  [0,'Run',[-.78,7.68,1.29,1.08],[-1.42,7.71,.84,1.08]],
+  [1.8,'Jump',[-1.8,8.58,1.1,1.02],[-1.27,8.17,.88,1.04]],
+  [4.8,'Boost',[2.4,7.81,1.19,1.09],[3.88,8.71,.76,1]],
+  [landingStart,'Landing',[-2.51,8.42,.57,1.05],[-1.93,7.62,.72,1.04]],
+  [recoilStart,'Recoil',[-1.39,3.7,1.81,1.6],[-1.01,3.55,1.62,1.61]],
+  [reloadStart,'Reload',[.68,3.98,1.47,1.57],[1.22,3.89,1.69,1.58]],
+];
+for (const [start,label] of study) $('chapter').add(new Option(label,String(start)));
+// Slow the braking burn and the rifle exercise at the cuts. The underlying
+// simulation always advances at the range's fixed 120 Hz.
+const hz = 120;
+function simulationTime(t) {
+  return Math.min(t,landingStart)
+    + Math.max(0,Math.min(t,recoilStart)-landingStart)/4
+    + Math.max(0,t-recoilStart)/2;
+}
+function recordStudy() {
+  const crew = new Crew([],0,{ceiling:9.6});
+  const gravity = new T.Vector3(0,0,-.38*9.80665);
+  const field = () => gravity;
+  const travel = new T.Vector3(), direction = new T.Vector3(0,-1,0);
+  crew.position.set(0,5,crew.eyeHeight);
+  crew.wear(new SuitPhysics(),field);
+  const drill = createDrill();
+  drill.select('rifle');
+  const yaw = -Math.PI/2;
+  motion.face(yaw);
+  const rifleTick = simulationTime(recoilStart)*hz;
+  const reloadTick = simulationTime(reloadStart)*hz;
+  let kick = 0;
+  motion.update(crew,0,0,0,yaw,0);
+  for (let tick=0;tick<simulationTime(duration)*hz;tick++) {
+    const t = tick/hz;
+    if (t===2) crew.suit.requestJump();
+    travel.set(0,t>=.2 && t<2 ? -1 : 0,t>=5 && t<6.4 ? 1 : 0);
+    crew.step(1/hz,travel,field);
+    if (tick>=rifleTick) {
+      if (tick===reloadTick) drill.reload();
+      const elapsed = (tick-rifleTick)/hz;
+      const fire = elapsed>=.2 && elapsed<.63;
+      const events = drill.step(1/hz,fire,crew.position,direction,crew.position);
+      kick = events.some(e => e.type==='shot') ? 1 : kick*Math.exp(-15/hz);
+    }
+    const weapon = tick+1>=rifleTick ? drill.weapon : undefined;
+    motion.update(crew,0,(tick+1)/hz,1/hz,yaw,0,weapon,kick,drill.reloadProgress);
+  }
+}
 function film(t) {
-  const i = marks.findLastIndex(mark => t >= mark[0]);
-  const [from,name,a,b,anchor=actor] = marks[i];
-  const s = (t-from)/((marks[i+1]?.[0] ?? duration)-from);
+  const shots = studying ? study : marks;
+  const i = shots.findLastIndex(mark => t >= mark[0]);
+  const [from,name,a,b,anchor=actor] = shots[i];
+  const s = (t-from)/((shots[i+1]?.[0] ?? duration)-from);
   const [angle,distance,height,center] = a.map((n,j)=>T.MathUtils.lerp(n,b[j],.55*s+.45*ease(s)));
-  // Six cycles at 108 steps per minute. Advance the hips by the integral
-  // of the stride ramp in cycle time so both starting and braking stay planted.
-  const u = T.MathUtils.clamp((t-walkStart)*.9,0,6);
-  const stride = .8*Math.min(1,2*u,2*(6-u));
-  const elapsed = u<.5 ? u*u : u<=5.5 ? u-.25 : 5.5-(6-u)**2;
-  actor.position.y = strideLength*.8*(2.75-elapsed);
-  suit.pose({ time:t, stride, display:true, ready:1-stride/.8, gaitPhase:u*Math.PI*2, headYaw:.23*Math.sin(t*.74-.52),
-    stepOffset:strideLength*stride*(1-stride/.8)/4,
-    headPitch:.052*Math.sin(.91*t)-.035 });
+  if (studying) {
+    if (!frames.length) recordStudy();
+    const frame = Math.floor(simulationTime(t)*hz);
+    const {pose,position} = frames[frame];
+    actor.position.copy(position);
+    suit.pose(pose);
+    $('chapter').value = String(from);
+    const speed = frame ? (frames[frame-1].position.y-position.y)*hz : 0;
+    $('reading').textContent = name==='Run' ? '0.38 g  ·  '+speed.toFixed(2)+' m/s'
+      : t<landingStart ? '0.38 g  ·  '+position.z.toFixed(2)+' m above deck'
+      : t<recoilStart ? '¼ speed  ·  '+pose.verticalSpeed.toFixed(2)+' m/s vertical'
+      : '½ speed  ·  '+(pose.reload ? Math.round(pose.reload*100)+'% reloaded' : 'Rifle');
+  } else inspection(t);
   occlusion.position.y = actor.position.y;
-  // Pull back for the heel-to-toe span on narrow screens. Tilt up with
-  // that move to hold the deck line near the lower edge of the frame.
+  occlusion.material.opacity = 1-T.MathUtils.smoothstep(actor.position.z,0,1.5);
   const boots = from===walkStart;
   browLight.intensity = name==='Visor' ? 2.65 : 0;
-  const pullback = Math.max(1,(boots ? 1.1 : name==='Visor' ? .78 : .64)/camera.aspect);
+  const armed = studying && t>=recoilStart;
+  const pullback = Math.max(1,(armed ? 1.24 : boots ? 1.1 : name==='Visor' ? .78 : .64)/camera.aspect);
   const r = distance * pullback;
   anchor.getWorldPosition(orbit.target);
+  if (armed) {
+    orbit.target.y -= name==='Recoil' ? .17 : .31;
+    // Fit the boots above the readout when a portrait display sees the whole suit.
+    orbit.target.z -= .27*T.MathUtils.smoothstep(pullback,1.65,2.4);
+  }
   // Start close to the launch port, then track across to the center of the
   // back so the chamber, the opposite shoulder and the lower jets stay in view.
   if (name==='Missile pack') orbit.target.x = T.MathUtils.lerp(orbit.target.x,actor.position.x,.36+.64*ease(s));
@@ -172,6 +242,18 @@ function film(t) {
   shoot(r);
 }
 
+function inspection(t) {
+  // Six cycles at 108 steps per minute. Advance the hips by the integral
+  // of the stride ramp in cycle time so both starting and braking stay planted.
+  const u = T.MathUtils.clamp((t-walkStart)*.9,0,6);
+  const stride = .8*Math.min(1,2*u,2*(6-u));
+  const elapsed = u<.5 ? u*u : u<=5.5 ? u-.25 : 5.5-(6-u)**2;
+  actor.position.set(0,strideLength*.8*(2.75-elapsed),0);
+  suit.pose({ time:t, stride, display:true, ready:1-stride/.8, gaitPhase:u*Math.PI*2, headYaw:.23*Math.sin(t*.74-.52),
+    stepOffset:strideLength*stride*(1-stride/.8)/4,
+    headPitch:.052*Math.sin(.91*t)-.035 });
+}
+
 // Inspection links pause at the same frame in the offline and live viewers.
 function detailTime() {
   if (location.hash==='#helmet') return 7;
@@ -179,8 +261,17 @@ function detailTime() {
   if (location.hash==='#wrist') return 4.15;
   return 0;
 }
-let time = detailTime(), previous;
-let playing = !time && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+let time, previous, studying, playing;
+function selectFilm() {
+  studying = location.hash==='#motion';
+  time = detailTime();
+  $('chapter').hidden = $('reading').hidden = !studying;
+  $('shot').hidden = studying;
+  $('motion').setAttribute('aria-current',String(studying));
+  $('inspection').setAttribute('aria-current',String(!studying));
+  if (orbit.enabled) inspect(false);
+  setPlayback(!time && !matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
 function setPlayback(active) {
   playing = active;
   previous = undefined;
@@ -225,10 +316,11 @@ function seek() {
 }
 $('seek').max = String(duration);
 $('seek').addEventListener('input',seek);
-addEventListener('hashchange',()=>{
-  $('seek').value = String(detailTime());
+$('chapter').onchange = () => {
+  $('seek').value = $('chapter').value;
   seek();
-});
+};
+addEventListener('hashchange',()=>{ selectFilm(); display(); });
 $('inspect').onclick = () => inspect(!orbit.enabled);
 $('play').onclick = toggle;
 orbit.addEventListener('change',()=>{ if (orbit.enabled) display(); });
@@ -241,8 +333,8 @@ addEventListener('keydown',e=>{
 });
 addEventListener('resize',resize);
 document.addEventListener('visibilitychange',()=>{ previous = undefined; });
+selectFilm();
 resize();
-setPlayback(playing);
 renderer.setAnimationLoop(now=>{
   if (!playing || document.hidden) return;
   time = Math.min(duration,time+(now-(previous ?? now))/1000);

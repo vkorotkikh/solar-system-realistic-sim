@@ -200,6 +200,28 @@ describe('Goliath boarding', () => {
     expect(crew.grounded).toBe(false);
   });
 
+  it('walks in armor from the service aisle into all three cabins behind the racks', () => {
+    const { crew } = enter(recon);
+    const load = () => new Vector3(0,0,-3.73);
+    crew.wear(new SuitPhysics(),load);
+    function walkTo(x:number, y:number) {
+      const target = new Vector3(x,y,crew.eyeHeight);
+      for (let i=0; i<80 && crew.position.distanceTo(target)>.04; i++) {
+        crew.step(.08,target.clone().sub(crew.position).clampLength(0,1),load);
+      }
+      expect(crew.position.distanceTo(target),'D13 at '+[x,y]).toBeLessThan(.05);
+      expect(crew.grounded).toBe(true);
+    }
+    // Turn around the inboard end of the shop, then visit each bunk room.
+    walkTo(3.45,5.96);
+    walkTo(3.45,9.85);
+    for (const x of [4.445,9.105,13.765]) {
+      walkTo(x,9.85);
+      walkTo(x,11.8);
+      walkTo(x,9.85);
+    }
+  });
+
   it('settles at walk entries across the ship without losing the shared suit', () => {
     const suit = new SuitPhysics();
     const problems = [];

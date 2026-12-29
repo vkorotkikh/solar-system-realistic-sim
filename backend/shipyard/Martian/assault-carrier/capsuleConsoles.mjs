@@ -1,5 +1,5 @@
-import { Group, MeshStandardMaterial, Vector3 } from 'three';
-import { block, drum, loft } from '../battlecruiser-precursor/forms.mjs';
+import { Group, Mesh, MeshStandardMaterial, RingGeometry, Vector3 } from 'three';
+import { block, drum, loft, material } from '../battlecruiser-precursor/forms.mjs';
 import { seat } from './engineeringStations.mjs';
 import { watchPlatform } from './watchFloor.mjs';
 
@@ -42,17 +42,37 @@ export const capsuleScreens = [
   plot,
 ];
 
-function panel(g, { y,z,tilt,width:w,height:h }) {
+function panel(g, { kind,y,z,tilt,width:w,height:h }) {
   // Offsets in the plane of the instrument. The glass stops 3 mm below
   // the live readout. Low-profile marks remain visible in the offline model.
   const strip = (finish,u,v,d,a,b,t) =>
     block(g,finish,u,y,z,a,b,t).rotateX(tilt).translateY(v).translateZ(d);
-  strip('steel',0,0,-.071,w+.122,h+.104,.096);
+  // The plot is a thin sealed tablet. Only the operator terminals need
+  // the deeper electronics enclosure below the display.
+  const depth = kind === 'plot' ? .038 : .096;
+  strip('steel',0,0,-.023-depth/2,w+.122,h+.104,depth);
   strip('black',0,0,-.026,w+.081,h+.073,.031);
   strip('black',0,0,-.012,w+.008,h+.008,.018).material = glass;
   for (const s of sides) {
     strip('edge',s*(w/2+.045),0,-.018,.009,h-.032,.018);
     strip('ion',s*w*.406,h*.382,-.002,w*.118,.009,.001);
+  }
+  if (kind === 'plot') {
+    // Static chart for the shipyard model, just under the live flight map.
+    for (const radius of [.113,.216,.338]) {
+      const ring = new Mesh(new RingGeometry(radius-.005,radius,48),material('edge'));
+      ring.position.set(0,y,z-.002);
+      g.add(ring);
+    }
+    strip('oxide',0,0,-.002,.107,.107,.001);
+    strip('ion',.231,.246,-.001,.05,.018,.001);
+    for (const s of sides) {
+      for (let i=0;i<6;i++) {
+        const length = [.38,.19,.27,.35,.23,.29][i];
+        strip(i===3?'oxide':'edge',s*(.98-length/2),.21-.095*i,-.002,length,.015,.001);
+      }
+    }
+    return strip;
   }
   for (let i=0;i<5;i++) {
     const length = w*[.35,.26,.32,.21,.28][i];
@@ -62,7 +82,7 @@ function panel(g, { y,z,tilt,width:w,height:h }) {
   return strip;
 }
 
-function couch() {
+export function watchCouch() {
   const g = new Group();
   // The same shock cradle and powered reels used on the engineering watch.
   seat(g);
@@ -138,36 +158,49 @@ function terminal() {
 
 function commandTable(g) {
   const { y } = plot;
-  loft(g,'steel',[
-    [.003,0,y,.49,.347,.096],[.064,0,y,.404,.291,.084],
-    [.104,0,y,.302,.219,.052],[.76,0,y,.302,.219,.052],
-    [.857,0,y,.57,.361,.073],
-  ]);
-  for (const s of sides) {
-    block(g,'plate',0,y+s*.218,.41,.434,.025,.554);
-    block(g,'black',0,y+s*.233,.642,.282,.018,.041);
-    block(g,'ion',0,y+s*.245,.642,.153,.009,.01);
-    block(g,'black',s*.307,y,.419,.043,.208,.615);
-    block(g,'edge',s*.33,y,.419,.015,.036,.487);
-    for (const side of sides) {
-      block(g,'slate',s*.69,y+side*.206,.783,.669,.106,.087).rotation.y = -s*.21;
-    }
-  }
-  // Raised black apron and segmented handholds around the recessed chart.
-  loft(g,'black',[
-    [.821,0,y,1.049,.391,.074],[.932,0,y,1.222,.522,.081],
-    [.988,0,y,1.222,.522,.081],[1.032,0,y,1.179,.48,.046],
-  ]);
+  // The tablet floats over an open cradle. Each fork carries two small
+  // vibration mounts directly under the rim, leaving the center clear.
   const face = panel(g,plot);
+  loft(g,'black',[
+    [.968,0,y,1.114,.428,.051],[.997,0,y,1.193,.494,.056],
+    [1.041,0,y,1.193,.494,.056],
+  ]);
   for (const s of sides) {
-    face('slate',s*1.166,0,-.008,.094,.841,.049);
-    face('oxide',s*1.166,.337,.017,.044,.087,.012);
-    for (let i=0;i<4;i++) {
-      face('edge',s*1.166,-.302+i*.083,.019,.028,.048,.014);
+    const x = s*.852;
+    loft(g,'steel',[
+      [.034,x,y,.247,.355,.078],[.081,x,y,.217,.319,.075],
+      [.112,x,y,.149,.197,.044],
+    ]);
+    block(g,'black',x,y,.155,.189,.316,.147);
+    for (const t of sides) {
+      loft(g,'plate',[
+        [.16,x,y+t*.063,.081,.07,.023],
+        [.597,s*.723,y+t*.112,.069,.062,.018],
+        [.833,s*.957,y+t*.274,.068,.078,.02],
+        [.888,s*.992,y+t*.293,.082,.092,.022],
+      ]);
+      drum(g,'black',s*.992,y+t*.293,.919,.078,.087,10);
+      drum(g,'edge',s*.992,y+t*.293,.96,.048,.046,10);
+      block(g,'oxide',s*.992,y+t*.377,.864,.113,.022,.03);
     }
-    for (const side of sides) {
-      block(g,'plate',side*.787,y+s*.484,.988,.511,.071,.128);
-      block(g,'edge',side*.787,y+s*.518,1.008,.357,.014,.027);
+    block(g,'slate',s*.723,y,.597,.147,.301,.087);
+    block(g,'ion',s*.723,y,.601,.151,.154,.021);
+    // Thumb controls live on the short ends. Rounded grab rails sit
+    // outside the glass so an anchored hand cannot cover the map.
+    face('slate',s*1.158,0,-.009,.102,.841,.05);
+    face('oxide',s*1.158,.337,.02,.056,.087,.019);
+    for (let i=0;i<4;i++) {
+      face('edge',s*1.158,-.308+i*.087,.019,.038,.058,.016);
+    }
+    for (const t of sides) {
+      const u = t*.762;
+      for (const offset of [-.261,.261]) {
+        block(g,'steel',u+offset,y+s*.518,.999,.069,.181,.091);
+        block(g,'oxide',u+offset,y+s*.587,1.022,.046,.048,.05);
+      }
+      drum(g,'black',u,y+s*.59,1.011,.027,.523,10).rotation.y = Math.PI/2;
+      drum(g,'edge',u,y+s*.59,1.011,.029,.361,10).rotation.y = Math.PI/2;
+      block(g,'ion',u,y+s*.493,1.015,.318,.007,.009);
     }
   }
 }
@@ -184,7 +217,7 @@ function place(g, assembly, { x,y,z,yaw }, offset) {
 }
 
 export function capsuleConsoles(g) {
-  const chair = couch(), desk = terminal();
+  const chair = watchCouch(), desk = terminal();
   for (const station of capsuleSeats) {
     place(g,chair,station,0);
     place(g,desk,station,reach(station.yaw));

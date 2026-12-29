@@ -1,0 +1,154 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { Group, Raycaster, Vector3 } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { createDamage, damagePresets } from './damage.mjs';
+import { carrierDecks } from './deckTour.mjs';
+import { pressureRoom } from './interior.mjs';
+import { makeScirocco } from './model.mjs';
+import { hullScale } from './scale.mjs';
+import { rake } from './section.mjs';
+
+const rail = i => ({ ...damagePresets[i], kind:'rail' });
+const blast = i => ({ ...damagePresets[i], kind:'blast' });
+const vec = point => new Vector3(...point);
+const ids = event => event.affected.map(c => c.id);
+const near = (a,b) => assert.ok(Math.abs(a-b) < 1e-5, a+' vs '+b);
+const samePlace = (a,b) => near(vec(a).distanceTo(vec(b)),0);
+const yard = makeScirocco();
+yard.updateMatrixWorld(true);
+
+test('entry and exit sit on the exterior triangles in the yard and in an AU-scale flight scene', async () => {
+  const bytes = readFileSync(new URL('./scirocco.glb',import.meta.url));
+  const { scene } = await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),'');
+  const parent = new Group();
+  parent.scale.setScalar(1/149597870700);
+  parent.position.set(7,-3,10);
+  parent.rotation.set(.94,-.71,1.27);
+  parent.add(scene);
+  parent.updateMatrixWorld(true);
+  const local = createDamage(yard), flight = createDamage();
+  flight.setHull(scene.getObjectByName('Scirocco'));
+  for (const i of damagePresets.keys()) {
+    const shot = rail(i), direction = vec(shot.direction).normalize();
+    const left = local.impact(shot), right = flight.impact(shot);
+    // Independent front-face casts from opposite sides of the model.
+    const origin = vec(shot.origin), far = origin.clone().addScaledVector(direction,600);
+    const hull = yard.children.filter(part => !part.name.startsWith('Dropship'));
+    const first = new Raycaster(origin,direction).intersectObjects(hull)[0];
+    const last = new Raycaster(far,direction.clone().negate()).intersectObjects(hull)[0];
+    for (const hit of [left,right]) {
+      samePlace(hit.entry,first.point.toArray());
+      samePlace(hit.exit,last.point.toArray());
+      assert.ok(vec(hit.entryNormal).dot(direction) < 0);
+      assert.ok(vec(hit.exitNormal).dot(direction) > 0);
+      near(vec(hit.entryNormal).length(),1);
+      near(vec(hit.exitNormal).length(),1);
+      assert.ok(hit.remainingEnergy > 0 && hit.remainingEnergy < hit.energy);
+    }
+    assert.deepEqual(ids(left),ids(right));
+    local.reset();
+    flight.reset();
+  }
+});
+
+test('oblique, axial and low energy paths respect compartment order and the stopping point', () => {
+  const damage = createDamage(yard);
+  const oblique = damage.impact(rail(2));
+  assert.deepEqual(ids(oblique),['D10','D09','D08']);
+  for (const hit of oblique.affected) {
+    const {stationM,height} = carrierDecks.find(c => c.id === hit.id);
+    assert.ok(hit.point[2] > stationM && hit.point[2] < stationM+height);
+    near(vec(hit.point).sub(vec(oblique.entry)).cross(vec(oblique.direction)).length(),0);
+  }
+  const axial = damage.impact(rail(3));
+  assert.deepEqual(ids(axial),['reactor','trunk',...carrierDecks.map(c => c.id).reverse(),'magazine']);
+  near(axial.exit[2],rake(0)*hullScale);
+  assert.ok(axial.remainingEnergy < oblique.remainingEnergy);
+  damage.reset();
+  const stopped = damage.impact({ ...rail(3), energy:.13 });
+  assert.deepEqual(ids(stopped),['reactor']);
+  assert.equal(stopped.exit,null);
+  assert.equal(stopped.exitNormal,null);
+  assert.equal(stopped.remainingEnergy,0);
+  assert.ok(stopped.end[2] < 45.5*hullScale);
+  assert.equal(damage.compartments.find(c => c.id==='trunk').health,1);
+});
+
+test('a rail grazing the upper pressure bevel misses cabins outside the actual pressure shell', () => {
+  const damage = createDamage(yard);
+  const shot = { kind:'rail', origin:[pressureRoom[3].x+.4,pressureRoom[3].y-.1,40], direction:[0,0,1] };
+  assert.ok(!ids(damage.impact(shot)).some(id => id.startsWith('D')));
+  shot.origin[0] -= .8;
+  assert.equal(ids(damage.impact(shot)).filter(id => id.startsWith('D')).length,20);
+});
+
+test('blast intensity falls off out to its radius, and pressure falls only in breached decks', () => {
+  const a = createDamage(yard), b = createDamage(yard);
+  const hit = a.impact(blast(2));
+  assert.deepEqual(hit,b.impact(blast(2)));
+  assert.equal(hit.exit,null);
+  assert.ok(ids(hit).includes('D09') && !ids(hit).includes('D01'));
+  let previous = 1;
+  for (const {loss,point} of hit.affected) {
+    assert.ok(loss <= previous && loss > 0);
+    assert.ok(vec(point).distanceTo(vec(hit.end)) < hit.radius);
+    previous = loss;
+  }
+  a.step(30);
+  for (let i=0; i<600; ++i) b.step(.05);
+  assert.ok(a.pressure < 1);
+  near(a.pressure,b.pressure);
+  for (const [i,part] of a.compartments.entries()) {
+    if (part.pressure === null) continue;
+    assert.equal(part.pressure < 1,ids(hit).includes(part.id));
+    near(part.pressure,b.compartments[i].pressure);
+  }
+  assert.equal(a.tankLeak,0);
+});
+
+test('losses accumulate independently of history limits and reset restores a pristine drill', () => {
+  const damage = createDamage(), other = createDamage();
+  const initial = damage.impact(rail(0));
+  assert.deepEqual(ids(initial),['drive1','drive4']);
+  assert.ok(damage.thrust < damage.hull && damage.attitude < damage.hull);
+  assert.equal(damage.drives[1],1);
+  damage.impact(rail(0));
+  assert.equal(damage.drives[0],0);
+  const leak = damage.impact(rail(1));
+  assert.deepEqual(ids(leak),['tank1','tank2']);
+  assert.ok(damage.tankLeak > 0 && damage.tankLeak <= .5);
+  for (let i=0; i<25; ++i) damage.impact(rail(4));
+  damage.step(90);
+  assert.equal(damage.history.length,16);
+  assert.ok(!damage.history.includes(initial));
+  assert.equal(damage.drives[0],0);
+  assert.equal(damage.hull,0);
+  assert.equal(damage.thrust,0);
+  assert.ok(damage.compartments.every(part => part.health >= 0 && part.health <= 1));
+  assert.equal(other.hull,1);
+  assert.deepEqual(other.history,[]);
+  damage.reset();
+  assert.deepEqual(damage.compartments,other.compartments);
+  for (const key of ['history','hull','pressure','drives','thrust','attitude','tankLeak']) {
+    assert.deepEqual(damage[key],other[key]);
+  }
+  assert.deepEqual(damage.impact(rail(0)),initial);
+});
+
+test('misses, malformed shots and invalid timesteps cannot poison state', () => {
+  for (const state of [createDamage(),createDamage(yard)]) {
+    for (const patch of [
+      { kind:'unknown' }, { origin:[100,100,100], direction:[1,0,0] },
+      { origin:[1,2,NaN] }, { direction:[0,0,0] }, { direction:[Infinity,0,0] },
+      { energy:0 }, { energy:NaN }, { energy:-1 }, { energy:1.1 },
+    ]) assert.equal(state.impact({...rail(0),...patch}),null);
+    assert.equal(state.hull,1);
+    const hit = state.impact(rail(2));
+    assert.equal(hit.id,1);
+    assert.equal(state.history[0],hit);
+    for (const dt of [0,Infinity,NaN,-1]) state.step(dt);
+    assert.equal(state.pressure,1);
+  }
+});

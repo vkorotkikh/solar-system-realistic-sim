@@ -227,9 +227,86 @@ test('empty magazines reload automatically and block firing until refilled', () 
     assert.ok(drill.reloading>0);
     const events = advance(drill,Math.floor(drill.reloading*60)-1,true,up);
     assert.ok(!events.some(event => event.type==='shot'));
-    assert.equal(drill.ammo,0);
+    // The rifle already has a fresh magazine, but is still coming back on target.
+    assert.equal(drill.ammo,weapon==='rifle' ? drill.capacity : 0);
     advance(drill,3);
     assert.equal(drill.ammo,drill.capacity);
+  }
+});
+
+test('rifle reload follows the magazine, chamber and return to aim on the range clock', () => {
+  const drill = createDrill();
+  drill.select('rifle');
+  drill.reload();
+  assert.equal(drill.reloadProgress,0);
+  assert.equal(drill.reloadStage,'');
+  advance(drill,1,true,up,120);
+  assert.equal(drill.rifleChambered,false);
+  advance(drill,9,false,up,120);
+  assert.equal(drill.rifleChambered,true);
+  drill.reload();
+  assert.equal(drill.reloading,2);
+  let tick = 0;
+  for (const [until,stage,ammo,chambered] of [
+    [52,'reach',23,true], [53,'remove',0,false], [101,'swap',0,false],
+    [120,'insert',0,false], [173,'seat',24,false], [192,'aim',24,true], [240,'',24,true],
+  ]) {
+    const events = advance(drill,until-tick,true,up,120);
+    assert.equal(drill.reloadStage,stage);
+    assert.equal(drill.ammo,ammo);
+    assert.equal(drill.rifleChambered,chambered);
+    assert.equal(drill.chambered,true,'the pack has a separate feed');
+    assert.equal(drill.reloadProgress,until===240 ? 0 : until/240);
+    assert.equal(drill.reloading,(240-until)/120);
+    assert.ok(events.every(event => event.type==='reload' && event.weapon==='rifle'));
+    assert.deepEqual(events.map(event => event.stage),stage && stage!=='reach' ? [stage] : []);
+    tick = until;
+  }
+  assert.equal(one(advance(drill,1,true),'shot').weapon,'rifle');
+});
+
+test('switching away suspends the rifle at every reload phase and reset clears it', () => {
+  for (const ticks of [20,64,109,132,179,215]) {
+    const drill = createDrill();
+    drill.select('rifle');
+    advance(drill,1,true);
+    drill.reload();
+    advance(drill,ticks,false,up,120);
+    const before = () => [drill.reloadProgress,drill.reloadStage,drill.reloading,drill.ammo,drill.rifleChambered];
+    const paused = before();
+    drill.select('wrist');
+    assert.equal(drill.reloadProgress,0);
+    assert.equal(drill.reloadStage,'');
+    one(advance(drill,1,true),'shot');
+    drill.reload();
+    assert.deepEqual(advance(drill,180),[]);
+    assert.equal(drill.ammo,drill.capacity);
+    drill.select('rifle');
+    drill.reload();
+    assert.deepEqual(before(),paused);
+    drill.reset();
+    drill.select('rifle');
+    assert.deepEqual(before(),[0,'',0,24,true]);
+    one(advance(drill,1,true),'shot');
+  }
+});
+
+test('rifle autoreload resumes once with the same cues and held shots at any frame rate', () => {
+  for (const fps of [1,20,60,120,144,240]) {
+    const drill = createDrill();
+    drill.select('rifle');
+    const events = advance(drill,4*fps,true,up,fps);
+    assert.equal(drill.ammo,0);
+    assert.equal(drill.rifleChambered,false);
+    assert.equal(drill.reloadStage,'reach');
+    drill.select('missile');
+    assert.deepEqual(advance(drill,3*fps,false,up,fps),[]);
+    drill.select('rifle');
+    events.push(...advance(drill,3*fps,true,up,fps));
+    const cues = events.filter(e => e.type==='reload');
+    assert.deepEqual(cues.map(e => e.stage),['remove','swap','insert','seat','aim']);
+    assert.equal(events.filter(e => e.type==='shot').length,31);
+    assert.equal(drill.ammo,17);
   }
 });
 

@@ -89,13 +89,41 @@ function tacticalDisplay(g, x) {
   }
 }
 
+// Both shoulder belts follow the slope of the backrest into the cam lock.
+// The handhold behind the stowed tray is reachable from the next row.
+function seatHarness(g, x, y, z) {
+  for (const s of sides) {
+    block(g, 'black', x+s*.132, y+.119, z+.873, .068, .027, .544)
+      .rotation.set(-.14,s*.31,0);
+    block(g, 'edge', x+s*.184, y+.081, z+1.036, .086, .028, .066)
+      .rotation.set(-.14,s*.31,0);
+    block(g, 'steel', x+s*.148, y+.06, z+.657, .31, .054, .072);
+    block(g, 'black', x+s*.262, y+.534, z+1.176, .062, .18, .061);
+  }
+  block(g, 'edge', x, y+.047, z+.657, .121, .062, .116);
+  block(g, 'oxide', x, y+.009, z+.657, .078, .02, .07);
+  block(g, 'edge', x, y+.615, z+1.176, .575, .044, .048);
+  block(g, 'black', x, y+.617, z+1.176, .365, .048, .054);
+}
+
 function seats(g, x) {
   const z = briefing;
   block(g, 'slate', x, -8.27, z + .025, 13.6, 11.48, .05);
   for (const s of sides) {
     block(g, 'oxide', x + s*6.76, -8.27, z + .06, .08, 11.48, .02);
     block(g, 'cream', x + s*1.28, -5.95, z + .059, .06, 6.84, .018);
-    // Recessed lamps on the outboard ceiling channels light the side aisles.
+    // Acoustic wings shield the two plots from one another. Leave both
+    // ends of the seat rows open for boarding and emergency egress.
+    const wing = x+s*6.07;
+    for (let i=0; i<4; i++) {
+      const y = -12.86 + i*1.64;
+      block(g, 'slate', wing, y, z+1.87, .19, 1.63, 3.74);
+      pad(g, 'plate', wing-s*.101, y, z+1.65, .124, 1.518, 2.56);
+      block(g, 'steel', wing-s*.118, y, z+.211, .116, 1.577, .153);
+      block(g, 'oxide', wing-s*.16, y, z+1.013, .037, 1.523, .076);
+    }
+    block(g, 'steel', wing, -7.12, z+1.87, .327, .214, 3.74);
+    block(g, 'lamp', wing, -7.001, z+1.77, .046, .029, 1.92);
     block(g, 'steel', x + s*5.59, -8.06, z + 3.59, .45, 11.04, .32);
     for (const y of [-4.68, -8.06, -11.44]) {
       block(g, 'lamp', x + s*5.59, y, z + 3.42, .24, 2.68, .04);
@@ -118,13 +146,17 @@ function seats(g, x) {
         pad(g,'black',a,y+.256,z+.934,.732,.183,.731).rotation.x = -.14;
         pad(g,'cream',a,y+.265,z+1.27,.518,.223,.199).rotation.x = -.14;
         for (const sign of sides) {
-          pad(g,'plate',a+.339*sign,y+.173,z+.912,.102,.204,.623).rotation.x = -.14;
+          block(g,'plate',a+.339*sign,y+.173,z+.912,.102,.204,.623).rotation.x = -.14;
           block(g,'plate',a+.441*sign,y+.014,z+.658,.064,.384,.282);
-          pad(g,'black',a+.441*sign,y-.035,z+.81,.12,.567,.073);
+          loft(g,'black',[[.776,0,0,.061,.284,.035],[.843,0,0,.053,.275,.032]])
+            .position.set(a+.441*sign,y-.035,z);
           drum(g,'edge',a+.486*sign,y+.211,z+.597,.078,.077,10).rotation.y = Math.PI/2;
         }
-        block(g,'slate',a,y+.522,z+.962,.589,.036,.382).rotation.x = -.14;
-        block(g,'edge',a,y+.554,z+1.098,.182,.03,.045).rotation.x = -.14;
+        seatHarness(g,a,y,z);
+        block(g,'steel',a,y+.522,z+.946,.598,.052,.367).rotation.x = -.14;
+        block(g,'black',a,y+.553,z+.946,.538,.027,.306).rotation.x = -.14;
+        block(g,'edge',a,y+.588,z+1.073,.182,.03,.045).rotation.x = -.14;
+        block(g,'oxide',a,y+.608,z+1.073,.072,.016,.031).rotation.x = -.14;
         for (const sign of sides) drum(g,'steel',a+.225*sign,y+.531,z+.764,.032,.114,8).rotation.y = Math.PI/2;
       }
     }
@@ -149,6 +181,13 @@ function simulator(g, x, y) {
     ring(g, 'ion', a, y + .812, z + 1.79, .23, .022, true).rotation.x -= .23;
     for (const t of sides) {
       block(g, 'hot', a + t*.45, y + .79, z + 1.8, .35, .04, .032);
+      // Rudder pedals tilt back towards the heel cup and lock the boot
+      // under a toe band. Tie the stick arm to the seat's isolation mount.
+      const pedal = a+t*.179;
+      block(g, 'steel', pedal, y+.361, z+.29, .202, .137, .26);
+      block(g, 'black', pedal, y+.337, z+.398, .218, .08, .342).rotation.x = -.62;
+      block(g, 'oxide', pedal, y+.314, z+.457, .223, .153, .067).rotation.x = -.62;
+      block(g, 'edge', a+t*.389, y-.415, z+.448, .267, .331, .169);
       block(g, 'steel', a + t*.48, y - .24, z + .72, .16, .99, .63);
       block(g, 'black', a + t*.48, y - .24, z + 1.04, .18, .99, .1);
       drum(g, 'edge', a + t*.48, y + .13, z + 1.2, .046, .26, 8).rotation.x = -.17;
@@ -184,7 +223,7 @@ function simulator(g, x, y) {
 
 // A straight rail or cable between two equipment hardpoints. Keep the metal
 // tube and rubber grip concentric when the underlying part is inclined.
-const rail = new CylinderGeometry(1, 1, 1, 12);
+const rail = new CylinderGeometry(1, 1, 1, 8);
 const axis = new Vector3(0, 1, 0);
 function bar(g, finish, radius, start, end) {
   const arm = new Vector3(...end).sub(new Vector3(...start));
@@ -263,9 +302,14 @@ function treadmill(g, x) {
     block(g,'oxide',a,y+1.195,z+.268,.207,.101,.02);
     bar(g,'edge',.044,[a,y+1.277,z+.173],[a,y+1.293,z+.173]);
     bar(g,'black',.023,[a,y+1.288,z+.173],[a,y+1.296,z+.173]);
-    block(g,'oxide',a+.072*s,y+.078,z+.28,.093,.307,.054);
-    block(g,'black',a+.072*s,y+.078,z+.31,.055,.217,.013);
-    bar(g,'edge',.009,[a+.072*s,y-.004,z+.324],[a+.072*s,y+.161,z+.324]);
+    // Two tether points on either side bracket the runner's stride.
+    for (const offset of [-.19,.545]) {
+      const u = a+.072*s, v = y+offset;
+      block(g,'oxide',u,v,z+.28,.093,.272,.054);
+      block(g,'black',u,v,z+.31,.055,.217,.013);
+      for (const t of sides) block(g,'edge',u,v+t*.077,z+.33,.021,.025,.055);
+      bar(g,'edge',.011,[u,v-.086,z+.35],[u,v+.086,z+.35]);
+    }
     // Raked, faceted uprights are tied directly to the drive frame.
     loft(g,'plate',[
       [.19,0,-.807,.091,.186,.032],[.361,0,-.827,.09,.153,.032],
@@ -304,6 +348,12 @@ function resistanceBench(g, x) {
   }
   for (const s of sides) {
     const a = x + .786*s;
+    // A diagonal shoe takes the load of each reel into the floor plate.
+    loft(g,'steel',[
+      [0,0,0,.235,.776,.097],[.081,0,0,.235,.776,.097],
+      [.45,0,-.345,.103,.414,.04],
+    ]).position.set(a,y+.777,z);
+    block(g,'oxide',a,y+1.483,z+.083,.271,.048,.059);
     for (const [finish,r,depth] of [['black',.362,.26],['edge',.323,.292],['oxide',.296,.32],['slate',.239,.361],['black',.126,.38]]) {
       drum(g,finish,a,y+.42,z+.562,r,depth,20).rotation.x = Math.PI/2;
     }
@@ -315,6 +365,7 @@ function resistanceBench(g, x) {
     bar(g,'oxide',.019,[a,y+.416,z+.854],[a,y+.416,z+2.343]);
     bar(g,'oxide',.019,[a,y+.416,z+2.343],[a,y+.641,z+2.348]);
     block(g,'steel',a,y+.485,z+2.381,.169,.543,.145);
+    bar(g,'steel',.035,[a,y+.292,z+1.986],[a,y+.683,z+2.314]);
     drum(g,'oxide',a,y+.784,z+2.304,.152,.129,16).rotation.y = Math.PI/2;
     drum(g,'black',a,y+.784,z+2.304,.087,.142,12).rotation.y = Math.PI/2;
     bar(g,'edge',.011,[a,y+.935,z+2.304],[a,y+.935,z+1.435]);
@@ -339,6 +390,11 @@ function resistanceBench(g, x) {
     block(g,'oxide',x,y+b,z+.746,.798,.098,.032);
     for (const sign of sides) block(g,'oxide',x+sign*.382,y+b,z+.608,.034,.098,.258);
     block(g,'edge',x,y+b,z+.777,.119,.109,.038);
+  }
+  // Heel cups and instep catches sit beyond the knee restraint.
+  for (const t of sides) {
+    block(g,'black',x+t*.181,y+3.091,z+.813,.215,.096,.211).rotation.x=-.28;
+    block(g,'edge',x+t*.181,y+3.026,z+.881,.217,.065,.04).rotation.x=-.28;
   }
 }
 
@@ -407,6 +463,13 @@ function drillCourt(g, side) {
     block(g, 'slate', a, 14.25, z + 1.44, 1.54, .59, 2.88);
     pad(g, 'plate', a, 13.91, z + 1.41, 1.43, .23, 2.6);
     block(g, 'oxide', a, 13.78, z + 2.31, 1.43, .05, .12);
+    // Flush padded strike positions stagger across the wall. Recessed
+    // indicators above each pad select the next station for a circuit.
+    const h = z + [1.31,1.76,1.53][(i+3)%3];
+    ring(g, 'cream', a, 13.79, h, .294, .022, true);
+    ring(g, 'oxide', a, 13.786, h, .165, .043, true);
+    block(g, 'black', a, 13.767, z+2.31, .65, .038, .094);
+    block(g, i===side ? 'hot' : 'edge', a, 13.741, z+2.31, .564, .018, .044);
   }
   const a = 3.97*side;
   block(g, 'steel', a, y, z + 3.59, .33, 10.8, .33);
@@ -418,6 +481,12 @@ function drillCourt(g, side) {
     drum(g, 'oxide', a, b, z + 2.35, .41, .2, 12, .18);
     drum(g, 'cream', a, b, z + 1.69, .418, .14, 16, .418, true);
     drum(g, 'edge', a, b, z + 2.92, .036, .96, 8);
+    for (const t of sides) {
+      bar(g,'steel',.025,[a+t*.27,b,z+2.355],[a+t*.034,b,z+2.708]);
+      drum(g,'plate',a,b,z+1.47+t*.64,.413,.083,16,.413,true);
+    }
+    drum(g,'black',a,b,z+2.758,.072,.202,8);
+    drum(g,'oxide',a,b,z+2.824,.079,.057,8);
     block(g, 'oxide', a, b, z + 3.4, .46, .36, .17);
   }
 }

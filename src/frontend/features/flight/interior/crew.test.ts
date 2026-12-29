@@ -227,6 +227,28 @@ describe('split-level compartment', () => {
     }
   });
 
+  it('measures sole clearance above the watch and never registers steps as landings', () => {
+    const crew = new Crew([], 0, bounds);
+    const suit = new SuitPhysics();
+    crew.position.set(0, 6.8, 1.65);
+    crew.wear(suit, burn);
+    crew.step(1.7, forward, burn);
+    crew.step(.5, zero, burn);
+    expect(crew.position.z).toBeCloseTo(crew.eyeHeight + terrace.height);
+    expect(crew.footroom).toBe(0);
+    expect(suit.impactId).toBe(0);
+    suit.requestJump();
+    crew.step(.25, zero, burn);
+    expect(crew.footroom).toBeCloseTo(crew.position.z - crew.eyeHeight - terrace.height);
+    expect(crew.footroom).toBeGreaterThan(0);
+    crew.step(1, zero, burn);
+    expect(crew.footroom).toBe(0);
+    expect(suit.impactId).toBe(1);
+    crew.step(2, forward.clone().negate(), burn);
+    expect(crew.position.z).toBe(crew.eyeHeight);
+    expect(suit.impactId).toBe(1);
+  });
+
   it('walks under the watch, hits its underside in freefall and returns to the lower floor', () => {
     const crew = new Crew([], 0, bounds);
     crew.position.set(1.4, 8, 1.65);

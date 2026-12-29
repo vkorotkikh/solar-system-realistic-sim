@@ -202,3 +202,205 @@ describe('Goliath jets', () => {
     expect(suit.fuelKg).toBe(0);
   });
 });
+
+const mars = () => new Vector3(0, 0, -.38 * 9.80665);
+
+function range(height = 0) {
+  const crew = new Crew([], 0, { ceiling: 9.6 });
+  const suit = new SuitPhysics();
+  crew.position.z += height;
+  crew.wear(suit, mars);
+  return { crew, suit };
+}
+
+describe('Goliath jump and landing', () => {
+  it('pulses once from the ground, keeps momentum and discards a midair press', () => {
+    const { crew, suit } = range();
+    crew.velocity.x = 1;
+    suit.requestJump();
+    crew.step(.1, idle, mars);
+    expect(crew.grounded).toBe(false);
+    expect(crew.velocity.x).toBe(1);
+    expect(crew.velocity.z).toBeGreaterThan(1);
+    expect(suit.throttle).toBeCloseTo(1);
+    expect(suit.fuelKg).toBeCloseTo(10 - .1 * GOLIATH.thrustN / GOLIATH.exhaustMps);
+    crew.step(.9, idle, mars);
+    expect(crew.footroom).toBeGreaterThan(1.4);
+    expect(suit.throttle).toBe(0);
+    const remaining = suit.fuelKg;
+    suit.requestJump();
+    crew.step(2, idle, mars);
+    expect(crew.grounded).toBe(true);
+    expect(suit.impactId).toBe(1);
+    expect(suit.fuelKg).toBe(remaining);
+    suit.requestJump();
+    crew.step(3, idle, mars);
+    expect(suit.impactId).toBe(2);
+  });
+
+  it('inhibits a jump under a lintel, under excess load or with an empty cartridge', () => {
+    const lintel = { x: 4.8, y: 0, angle: 0, hx: 1, hy: 1, minZ: GOLIATH.eyeHeight + GOLIATH.headClearance };
+    const crew = new Crew([lintel]);
+    const suit = new SuitPhysics();
+    crew.wear(suit, mars);
+    suit.requestJump();
+    crew.step(.1, idle, mars);
+    expect(crew.grounded).toBe(true);
+    crew.position.x = 0;
+    crew.step(.1, idle, mars);
+    expect(crew.grounded).toBe(true);
+    suit.requestJump();
+    crew.step(.1, idle, () => new Vector3(0, 0, -20));
+    crew.step(.1, idle, mars);
+    expect(suit.fuelKg).toBe(GOLIATH.fuelKg);
+    suit.fuelKg = 0;
+    suit.requestJump();
+    crew.step(.1, idle, mars);
+    expect(crew.grounded).toBe(true);
+    expect(suit.throttle).toBe(0);
+  });
+
+  it('keeps a jump clear of the magnets and ends the pulse on time across uneven steps', () => {
+    const { crew, suit } = range();
+    suit.requestJump();
+    crew.step(.0025, idle, mars);
+    for (let i = 0; i < 121; i++) {
+      if (i === 29) suit.requestJump(); // Near cutoff, no extension of the pulse.
+      crew.step(1/121, idle, mars);
+    }
+    expect(crew.footroom).toBeCloseTo(1.586, 2);
+    expect(suit.fuelKg).toBeCloseTo(9.59079, 4);
+    expect(suit.impactId).toBe(0);
+    expect(suit.boosting).toBe(false);
+  });
+
+  it('reserves room to coast under a low overhead and cancels a pulse when doffed', () => {
+    const lintel = { x: 4.8, y: 0, angle: 0, hx: 1, hy: 1, minZ: 2.55 };
+    const crew = new Crew([lintel]);
+    const suit = new SuitPhysics();
+    crew.wear(suit, mars);
+    suit.requestJump();
+    let peak = 0;
+    for (let i = 0; i < 120; i++) {
+      crew.step(1/120, idle, mars);
+      peak = Math.max(peak, crew.footroom);
+    }
+    expect(peak).toBeGreaterThan(.18);
+    expect(peak + crew.eyeHeight + GOLIATH.headClearance).toBeLessThan(lintel.minZ);
+    expect(suit.impactId).toBe(1);
+    suit.requestJump();
+    crew.step(.05, idle, mars);
+    expect(suit.boosting).toBe(true);
+    const remaining = suit.fuelKg;
+    crew.wear(undefined, mars);
+    crew.wear(suit, mars);
+    crew.step(.1, idle, mars);
+    expect(suit.fuelKg).toBe(remaining);
+    expect(suit.boosting).toBe(false);
+  });
+
+  it('meters sustained climb thrust against gravity and coasts after release', () => {
+    const { crew, suit } = range();
+    crew.step(1.8, up, mars);
+    expect(crew.footroom).toBeGreaterThan(5);
+    expect(crew.velocity.z).toBeCloseTo(GOLIATH.jetSpeed);
+    expect(suit.throttle).toBeCloseTo(-mars().z * suit.massKg / GOLIATH.thrustN, 4);
+    expect(suit.massKg).toBeCloseTo(250 * Math.exp(-(GOLIATH.jetSpeed - mars().z * 1.8) / GOLIATH.exhaustMps), 8);
+    const remaining = suit.fuelKg;
+    crew.step(.8, idle, mars);
+    expect(suit.fuelKg).toBe(remaining);
+    expect(crew.footroom).toBeGreaterThan(6);
+    expect(suit.throttle).toBe(0);
+  });
+
+  it('settles under the ceiling during sustained lift across different frame rates', () => {
+    const remaining = [];
+    for (const fps of [60, 95, 144, 1000]) {
+      const { crew, suit } = range();
+      const hold = 3.75;
+      for (let i = 0; i < hold * fps; i++) crew.step(Math.min(1/fps, hold - i/fps), up, mars);
+      const clearance = crew.ceiling - GOLIATH.headClearance - crew.position.z;
+      expect(clearance).toBeCloseTo(.06, 3);
+      expect(crew.velocity.z).toBeCloseTo(0, 6);
+      // From rest back to rest, the pack replaces exactly the velocity lost to gravity.
+      expect(suit.massKg).toBeCloseTo(250 * Math.exp(mars().z * hold / GOLIATH.exhaustMps), 8);
+      expect(suit.throttle).toBeCloseTo(-mars().z * suit.massKg / GOLIATH.thrustN, 4);
+      for (let i = 0; !crew.grounded && i < 3 * fps; i++) crew.step(1/fps, idle, mars);
+      expect(suit.impactId).toBe(1);
+      remaining.push(suit.fuelKg);
+    }
+    expect(Math.max(...remaining) - Math.min(...remaining)).toBeLessThan(.01);
+  });
+
+  it.each([[.38, mars], [1, burn]] as const)('brakes a five-metre drop at %d g and retains one impact across substeps', (_, field) => {
+    const { crew, suit } = range(5);
+    let braking = false;
+    for (let i = 0; i < 240 && !crew.grounded; i++) {
+      const vz = crew.velocity.z;
+      const mass = suit.massKg;
+      crew.step(1/120, idle, field);
+      if (!suit.boosting || crew.grounded) continue;
+      expect(crew.footroom).toBeGreaterThan(0);
+      // The first partial pulse can reduce the acceleration before speed peaks.
+      expect(crew.velocity.z).toBeGreaterThan(vz + field().z / 120);
+      expect(crew.velocity.z - vz - field().z / 120).toBeCloseTo(
+        GOLIATH.exhaustMps * Math.log(mass / suit.massKg), 9);
+      expect(suit.throttle).toBeGreaterThan(0);
+      expect(suit.throttle).toBeLessThanOrEqual(1);
+      if (crew.velocity.z > vz) braking = true;
+    }
+    expect(braking).toBe(true);
+    expect(crew.grounded).toBe(true);
+    expect(suit.impactSpeed).toBeCloseTo(2.5, 1);
+    expect(suit.fuelKg).toBeLessThan(10);
+    const { impactSpeed, fuelKg } = suit;
+    crew.step(.4, idle, field);
+    expect(suit.impactSpeed).toBe(impactSpeed);
+    expect(suit.fuelKg).toBe(fuelKg);
+    expect(suit.impactId).toBe(1);
+
+    const hitch = range(5);
+    hitch.crew.step(2.4, idle, field);
+    expect(hitch.suit.impactId).toBe(1);
+    expect(hitch.suit.impactSpeed).toBeCloseTo(impactSpeed, 8);
+    expect(hitch.suit.fuelKg).toBeCloseTo(fuelKg, 8);
+  });
+
+  it('shares braking thrust with lateral steering and overrides commanded descent near contact', () => {
+    for (const input of [forward, down]) {
+      const { crew, suit } = range(5);
+      crew.step(1.5, idle, mars);
+      const before = crew.velocity.clone(), mass = suit.massKg;
+      crew.step(1/120, input, mars);
+      const added = crew.velocity.clone().sub(before).addScaledVector(mars(), -1/120);
+      expect(added.z).toBeGreaterThan(0);
+      if (input === forward) expect(added.x).toBeGreaterThan(0);
+      expect(added.length()).toBeCloseTo(GOLIATH.exhaustMps * Math.log(mass / suit.massKg), 9);
+      expect(suit.throttle).toBeLessThanOrEqual(1);
+      crew.step(.5, input, mars);
+      expect(crew.grounded).toBe(true);
+      expect(suit.impactSpeed).toBeCloseTo(2.5, 1);
+    }
+  });
+
+  it('exhausts the last partial braking pulse without granting free deceleration', () => {
+    const { crew, suit } = range(5);
+    suit.fuelKg = .01;
+    crew.step(2, idle, mars);
+    expect(suit.fuelKg).toBe(0);
+    expect(suit.impactSpeed).toBeGreaterThan(6);
+    expect(suit.impactSpeed).toBeLessThan(Math.sqrt(-2 * mars().z * 5));
+  });
+
+  it('preserves short unassisted drops and an empty pack falls ballistically', () => {
+    for (const [height, fuel] of [[1.52, 10], [5, 0]]) {
+      const { crew, suit } = range(height);
+      suit.fuelKg = fuel;
+      crew.step(2, idle, mars);
+      expect(suit.impactSpeed).toBeCloseTo(Math.sqrt(-2 * mars().z * height), 8);
+      expect(suit.fuelKg).toBe(fuel);
+      expect(suit.impactId).toBe(1);
+      expect(crew.footroom).toBe(0);
+    }
+  });
+});

@@ -4,6 +4,27 @@ import { Box3, Raycaster, Vector3 } from 'three';
 import { callsign } from './browPlate.mjs';
 import { createGoliath } from './rig.mjs';
 
+test('the chin clears the collar when firing down while backpedaling', t => {
+  const {root,pose,dispose} = createGoliath({field:true});
+  t.after(dispose);
+  const head = root.getObjectByName('Helmet');
+  const torso = root.getObjectByName('Torso');
+  // The turned chin passes over the left front of the ring. Probe the
+  // two facing surfaces along a line fixed in the torso, 80 mm long.
+  const low = new Vector3(.0994,-.0656,head.position.z-.06);
+  pose({weapon:'rifle',kick:1,headPitch:-.92,travelAngle:Math.PI,
+    stride:1,gaitPhase:13*Math.PI/8,time:3.2});
+  root.updateMatrixWorld(true);
+  torso.localToWorld(low);
+  const up = new Vector3(0,0,1).transformDirection(torso.matrixWorld);
+  const high = low.clone().addScaledVector(up,.08);
+  const [chin] = new Raycaster(low,up,0,.08).intersectObject(head);
+  const [ring] = new Raycaster(high,up.clone().negate(),0,.08)
+    .intersectObjects(torso.children.filter(p => p.isMesh),false);
+  assert.ok(chin && ring,'missing chin or collar');
+  assert.ok(chin.distance+ring.distance > .08,'chin intersects collar under recoil');
+});
+
 for (const detail of ['hero','rack']) {
   const {root,pose,dispose} = createGoliath({detail});
   after(dispose);

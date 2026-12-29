@@ -8,7 +8,7 @@
 <style>
 :root{color-scheme:dark;background:#060d13;color:#f1f7fc;font:14px/1.4 system-ui,sans-serif;--warm:#ffa26b;--line:#aec9d54d}
 body{margin:0;overflow:hidden;user-select:none}
-#range{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair;outline:none}
+#range{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:none;outline:none}
 #controls,#tools{position:fixed;display:flex;align-items:center;gap:5px;z-index:2}
 #tools{left:max(14px,env(safe-area-inset-left));top:max(14px,env(safe-area-inset-top))}
 #controls{left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom))}
@@ -33,8 +33,9 @@ dd{margin:0}
   #stick,#lift{display:flex;position:fixed;bottom:68px;z-index:2}
   #stick{width:88px;height:88px;border:1px solid var(--line);border-radius:100%;background:#08152080;align-items:center;justify-content:center;left:18px}
   #stick i{background:#c3e1f33b;width:38px;height:38px;border:1px solid #dceeff60;border-radius:50%;pointer-events:none}
-  #lift{right:15px;gap:4px;flex-direction:column}
+  #lift{right:15px;gap:4px;display:grid;grid-template-columns:repeat(2,44px)}
   #lift button{font-size:19px;touch-action:none}
+  #lift [data-key=KeyJ]{grid-row:1 / 3;align-self:end;font-size:12px;padding-inline:0}
   #controls{width:min(96vw,580px);bottom:max(8px,env(safe-area-inset-bottom));justify-content:center;gap:3px}
   #controls button,#tools>*{font-size:12px;padding:9px 7px}
   #controls button{flex:1;padding-inline:3px}
@@ -42,13 +43,14 @@ dd{margin:0}
   #fire{min-width:48px}
   button kbd{display:none}
 }
-@media(max-height:480px){#stick,#lift{bottom:14px}#controls{width:65vw}}
+@media(max-height:480px) and (min-width:640px){#stick,#lift{bottom:14px}#controls{width:65vw}}
+@media(max-height:480px) and (max-width:639px){#stick,#lift{bottom:calc(46px + max(8px,env(safe-area-inset-bottom)))}}
 @media(max-width:540px){#tools>*{padding:7px 6px;font-size:11px}}
 /* visor */
 </style>
 </head>
 <body>
-<canvas id="range" tabindex="0" aria-label="Goliath Mk II firing range. Drag to aim. Press F or use Fire."></canvas>
+<canvas id="range" tabindex="0" aria-label="Goliath Mk II firing range. Point to aim. Click, tap or press F to fire."></canvas>
 <div id="loading" role="status">Starting the firing range…</div>
 <div id="hud"></div>
 <nav id="tools" aria-label="Exercise">
@@ -58,8 +60,9 @@ dd{margin:0}
 </nav>
 <div id="stick" aria-label="Drag to move"><i></i></div>
 <div id="lift">
-  <button data-key="Space" aria-label="Boost">↑</button>
-  <button data-key="KeyC" aria-label="Descend">↓</button>
+  <button data-key="KeyJ" title="Jump (J)">Jump</button>
+  <button data-key="Space" aria-label="Boost" title="Hold to boost (Space)">↑</button>
+  <button data-key="KeyC" aria-label="Descend" title="Descend (C)">↓</button>
 </div>
 <div id="controls" role="group" aria-label="Range controls">
   <button data-weapon="wrist" aria-pressed="true"><kbd>1</kbd>Wrist</button>
@@ -72,13 +75,14 @@ dd{margin:0}
 <dialog id="guide" aria-labelledby="title">
   <small>MMC &nbsp; / &nbsp; GOLIATH MK II</small>
   <h1 id="title">Firing range</h1>
-  <p>Drag to aim. Click or hold Fire to engage the drones. A cross flashes on a hit. Missiles lift clear of the pack before turning toward the aiming point.</p>
-  <p>The range runs at 0.38 g. Reset to restore jet fuel, reload all weapons and start a new exercise.</p>
+  <p>Point to aim. Click or hold to fire, or tap a drone on a touchscreen. A cross flashes on a hit. Missiles rise clear of the pack before turning toward the target.</p>
+  <p>Jump with J or hold Space to boost past 5 m in 0.38 g. Release to fall. The jets cushion hard landings while fuel lasts. Reset restores fuel, weapons and targets.</p>
   <dl>
     <dt>Walk or strafe</dt><dd>WASD or left stick</dd>
     <dt>Jog</dt><dd>Hold Shift</dd>
-    <dt>Aim</dt><dd>Drag or arrow keys</dd>
+    <dt>Pan camera</dt><dd>Right drag, touch drag or arrow keys</dd>
     <dt>Fire</dt><dd>F or hold Fire</dd>
+    <dt>Jump</dt><dd>J</dd>
     <dt>Boost / descend</dt><dd>Space / C</dd>
     <dt>Mag boots</dt><dd>B</dd>
     <dt>Chase / visor</dt><dd>V</dd>

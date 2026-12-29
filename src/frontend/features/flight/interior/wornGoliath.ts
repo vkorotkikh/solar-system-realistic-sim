@@ -1,6 +1,6 @@
 import {
   CanvasTexture, EquirectangularReflectionMapping, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial,
-  PlaneGeometry, SRGBColorSpace, type WebGLRenderer,
+  PlaneGeometry, SRGBColorSpace, Vector3, type WebGLRenderer,
 } from 'three';
 import { finishArmor } from '../../../../../backend/shipyard/Martian/assault-carrier/goliath/finish.mjs';
 import {
@@ -84,6 +84,119 @@ function angleDelta(to:number, from:number) {
   return Math.atan2(Math.sin(to-from),Math.cos(to-from));
 }
 
+/** Bind a rig in its rest pose, before moving it into a cabin or the range. */
+export function createSuitMotion(rig: ReturnType<typeof createGoliath>, field=false) {
+  const ankle = rig.root.getObjectByName('Left ankle')!;
+  const radius = rig.root.worldToLocal(ankle.getWorldPosition(new Vector3())).x;
+  let cycle = .25, stride = 0, heading = 0, travel = 0;
+  let onDeck = false, air = 0, thrust = 0;
+  let impactId: number | undefined, compression = 0, compressionRate = 0;
+  return {
+    get landing() { return Math.min(1,compression)*(1-MathUtils.smoothstep(air,0,1)); },
+    face(yaw:number) {
+      heading = travel = yaw;
+      cycle = .25;
+      stride = 0;
+      onDeck = false;
+      air = thrust = compression = compressionRate = 0;
+      // The same cartridge can be taken to another deck after a landing.
+      impactId = undefined;
+    },
+    update(crew:Crew, deckZ:number, time:number, dt:number, yaw:number, pitch:number,
+      weapon?:GoliathWeapon, kick=0, reload=0) {
+      const { position, velocity, grounded, suit, footroom } = crew;
+      const speed = Math.hypot(velocity.x,velocity.y);
+      // Use actual deck displacement, including the last fraction of a step
+      // before a collision. Discard the gap across a station change or jump.
+      const distance = grounded && onDeck && dt > 0
+        ? Math.hypot(position.x-rig.root.position.x,position.y-rig.root.position.y) : 0;
+      onDeck = grounded;
+
+      // Extend the legs over the final quarter second of descent. Use the
+      // local walking surface so the boots also meet a raised gallery.
+      const fall = Math.max(0,-velocity.z);
+      const tuck = fall > .05 ? MathUtils.clamp((footroom-.035*fall)/(.09+.21*fall),0,1) : 1;
+      air = grounded ? 0 : MathUtils.clamp(tuck,air-9*dt,air+6*dt);
+      const airBlend = MathUtils.smoothstep(air,0,1);
+      const boost = suit?.throttle ?? 0;
+      thrust = MathUtils.damp(thrust,boost,14,dt);
+
+      // Exact critically damped spring. A single contact impulse peaks at
+      // 100 ms, reaching full knee compression at 2.8 m/s. Crew may already
+      // have zeroed velocity and taken several supported steps this frame.
+      const omega = 10, decay = Math.exp(-omega*dt);
+      const slope = compressionRate+omega*compression;
+      compression = (compression+slope*dt)*decay;
+      compressionRate = (compressionRate-omega*slope*dt)*decay;
+      if (suit && impactId !== undefined && impactId !== suit.impactId) {
+        compressionRate += omega*Math.E*MathUtils.clamp((suit.impactSpeed-.1)/2.7,0,1);
+      }
+      impactId = suit?.impactId;
+      const landing = Math.min(1,compression);
+
+      const moving = speed > .05;
+      if (moving) {
+        const direction = Math.atan2(velocity.y,velocity.x);
+        // Reversing direction swaps toe-off and strike on the same boot.
+        if (Math.abs(angleDelta(direction,travel)) > .75*Math.PI) {
+          cycle = (1.5-cycle)%1;
+          travel += Math.PI;
+        }
+        // A collision can remove one velocity component in a single step.
+        // Turn the stride around the supporting foot instead of snapping it.
+        const turn = angleDelta(direction,travel);
+        travel += stride ? MathUtils.clamp(turn,-8*dt,8*dt) : turn;
+      }
+      // The range faces the sights even when strafing or backing up.
+      // On board, turn into the motion at a bounded rate and allow the
+      // camera to orbit independently at rest.
+      const lastHeading = heading;
+      if (field) heading = yaw;
+      else if (moving) {
+        const turn = MathUtils.damp(0,angleDelta(travel,heading),10,dt);
+        heading += MathUtils.clamp(turn,-5*dt,5*dt);
+      }
+      const travelAngle = angleDelta(travel,heading);
+
+      // About 120 steps/min walking forward at 1.2 m/s. Shorten the step
+      // for deliberate side and back steps. Never run in place in flight.
+      const previous = stride;
+      const pace = grounded ? Math.min(1,speed/GOLIATH.walkSpeed) : 0;
+      const shorten = .24*Math.sin(travelAngle)**2 + .12*Math.max(0,-Math.cos(travelAngle));
+      const target = (1-(1-pace)**2.5)*(1-shorten*(1-MathUtils.smoothstep(pace,.5,1)));
+      stride = MathUtils.clamp(target,stride-3.8*dt,stride+3.6*dt);
+      if (stride) {
+        // Start a side step by lifting the boot on that side.
+        if (!previous) cycle = Math.sin(travelAngle) > .25 ? .75 : .25;
+        // A turning hip also advances the outside leg. Project that
+        // arc onto the travel direction at the boot's rest radius.
+        const track = cycle < .5 ? radius : -radius;
+        const arc = track*(Math.sin(travelAngle)-Math.sin(travel-lastHeading));
+        const advance = (distance+MathUtils.clamp(arc,-distance,distance))/strideLength;
+        // Keep the planted boot fixed as the stride length changes.
+        // Measure from midstance and bound the correction on braking.
+        const resize = (previous-stride)*(cycle%.5 - .25);
+        const adjust = stride < previous ? MathUtils.clamp(resize,-advance,advance) : resize;
+        // A fast landing or slide can outrun a short first step.
+        cycle = (cycle + Math.min(2.2*dt,(advance + adjust)/stride))%1;
+      }
+      const clearance = (stride || landing > .001) && airBlend < 1 ? strideClearance(crew) : Infinity;
+
+      // Ease back to neutral when looking at the suit from the front.
+      // A clamped angle would snap between collar stops as yaw crosses π.
+      const look = yaw-heading;
+      const tracking = MathUtils.smoothstep(Math.cos(look),-.75,.1);
+      rig.root.position.copy(position);
+      rig.root.position.z += deckZ - crew.eyeHeight;
+      rig.root.rotation.z = heading + Math.PI/2;
+      rig.pose({time,gaitPhase:cycle*2*Math.PI,stride,clearance,ready:1-stride,travelAngle,weapon,kick,reload,
+        airborne:!grounded,airBlend,boost,thrust,verticalSpeed:velocity.z,landing,
+        headYaw:Math.sin(look)*tracking,headPitch:pitch*tracking});
+      return footroom;
+    },
+  };
+}
+
 export function wornGoliath(renderer: WebGLRenderer, field=false) {
   const rig = createGoliath({field});
   const disposeFinish = finishArmor(rig.root);
@@ -99,95 +212,27 @@ export function wornGoliath(renderer: WebGLRenderer, field=false) {
   const feet = ['Left ankle','Right ankle'].map(name => {
     const ankle = rig.root.getObjectByName(name)!;
     const contact = new Mesh(shadow.geometry, shadow.material.clone());
-    const {x:track,z:ankleHeight} = ankle.getWorldPosition(contact.position);
+    const {z:ankleHeight} = ankle.getWorldPosition(contact.position);
     contact.scale.set(.32,.68,1);
     shadow.add(contact);
-    return {ankle,track,ankleHeight,contact};
+    return {ankle,ankleHeight,contact};
   });
-  shadow.material.opacity = .43;
   rig.root.add(shadow);
-  let cycle = .25, stride = 0, heading = 0, travel = 0;
-  let onDeck = false, air = 0;
+  const motion = createSuitMotion(rig,field);
   return {
     root: rig.root,
-    face(yaw:number) {
-      heading = travel = yaw;
-      cycle = .25;
-      stride = 0;
-      onDeck = false;
-      air = 0;
-    },
-    update(crew:Crew, deckZ:number, time:number, dt:number, yaw:number, pitch:number,
-      weapon?:GoliathWeapon, kick=0) {
-      const { position, velocity, grounded } = crew;
-      const speed = Math.hypot(velocity.x,velocity.y);
-      // Use actual deck displacement, including the last fraction of a step
-      // before a collision. Discard the gap across a station change or jump.
-      const distance = grounded && onDeck && dt > 0
-        ? Math.hypot(position.x-rig.root.position.x,position.y-rig.root.position.y) : 0;
-      onDeck = grounded;
-
-      // Unweight the boots gradually. When descending, start extending
-      // before touchdown, allowing extra room for a faster approach.
-      const height = Math.max(0,position.z-crew.eyeHeight);
-      const fallSpeed = -velocity.z;
-      const tuck = fallSpeed > .1 ? Math.min(1,height/(.08+.16*fallSpeed)) : 1;
-      air = MathUtils.clamp(grounded ? 0 : tuck,air-8*dt,air+6*dt);
-      const airBlend = MathUtils.smoothstep(air,0,1);
-
-      const moving = speed > .05;
-      if (moving) {
-        const direction = Math.atan2(velocity.y,velocity.x);
-        // Reversing direction swaps toe-off and strike on the same boot.
-        if (Math.abs(angleDelta(direction,travel)) > .75*Math.PI) cycle = (1.5-cycle)%1;
-        travel = direction;
-      }
-      // The range faces the sights even when strafing or backing up.
-      // On board, turn into the motion at a bounded rate and allow the
-      // camera to orbit independently at rest.
-      const lastHeading = heading;
-      if (field) heading = yaw;
-      else if (moving) {
-        const turn = MathUtils.damp(0,angleDelta(travel,heading),10,dt);
-        heading += MathUtils.clamp(turn,-5*dt,5*dt);
-      }
-      const travelAngle = angleDelta(travel,heading);
-
-      // At walking pace (~1.2 m/s), aim for 120 steps a minute.
-      // The suit takes longer steps before breaking into a jog.
-      const previous = stride;
-      const pace = Math.min(1,speed/GOLIATH.walkSpeed);
-      stride = MathUtils.clamp(1-(1-pace)**2.5, stride-2.4*dt, stride+3*dt);
-      if (stride) {
-        // Start a side step by lifting the boot on that side.
-        if (!previous) cycle = Math.sin(travelAngle) > .25 ? .75 : .25;
-        // A turning hip also advances the outside leg. Project that
-        // arc onto the travel direction at the boot's rest radius.
-        const {track} = feet[cycle < .5 ? 0 : 1];
-        const arc = track*(Math.sin(travelAngle)-Math.sin(travel-lastHeading));
-        const advance = (distance+MathUtils.clamp(arc,-distance,distance))/strideLength;
-        // Keep the planted boot fixed as the stride length changes.
-        // Measure from midstance and bound the correction on braking.
-        const resize = (previous-stride)*(cycle%.5 - .25);
-        const adjust = stride < previous ? MathUtils.clamp(resize,-advance,advance) : resize;
-        cycle = (cycle + (advance + adjust)/stride)%1;
-      }
-      const clearance = stride && airBlend < 1 ? strideClearance(crew) : Infinity;
-
-      // Ease back to neutral when looking at the suit from the front.
-      // A clamped angle would snap between collar stops as yaw crosses π.
-      const look = yaw-heading;
-      const tracking = MathUtils.smoothstep(Math.cos(look),-.75,.1);
-      rig.root.position.copy(position);
-      rig.root.position.z += deckZ - crew.eyeHeight;
-      rig.root.rotation.z = heading + Math.PI/2;
-      shadow.visible = grounded;
-      rig.pose({time,gaitPhase:cycle*2*Math.PI,stride,clearance,ready:1-stride,travelAngle,weapon,kick,
-        airborne:!grounded,airBlend,boost:crew.suit?.boosting,headYaw:Math.sin(look)*tracking,headPitch:pitch*tracking});
-      if (grounded) for (const {ankle,ankleHeight,contact} of feet) {
+    face: motion.face,
+    get landing() { return motion.landing; },
+    update(...args: Parameters<typeof motion.update>) {
+      const footroom = motion.update(...args);
+      // Keep the contact patch on the deck as the suit lifts clear.
+      shadow.position.z = .012-footroom;
+      shadow.visible = footroom < 1.5;
+      shadow.material.opacity = .43*(1-MathUtils.smoothstep(footroom,0,1.5));
+      if (shadow.visible) for (const {ankle,ankleHeight,contact} of feet) {
         const sole = contact.position.set(0,-.035,-ankleHeight);
         rig.root.worldToLocal(ankle.localToWorld(sole));
-        contact.material.opacity = Math.max(0,1 - 7*Math.max(0,sole.z));
+        contact.material.opacity = Math.max(0,1 - 7*Math.max(0,sole.z+footroom));
         sole.z = 0;
       }
     },

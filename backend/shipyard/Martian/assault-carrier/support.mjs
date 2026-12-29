@@ -16,6 +16,9 @@ const white = finish('Enamel', 0xdce5e7);
 const blue = finish('Water and refrigeration', 0x3978ae);
 const amber = finish('Valve identification', 0xffb740);
 const jacket = finish('CO₂ insulation', 0x40888f);
+const webbing = finish('Cargo webbing', 0xa2482f);
+webbing.metalness = 0;
+webbing.roughness = .91;
 
 function panel(g, paint, ...dimensions) {
   const mesh = block(g, 'cream', ...dimensions);
@@ -48,9 +51,18 @@ function container(g, x, y, z, face, row, level) {
       block(g, 'edge', x + side*1.41, y + end*1.35, z, .21, .26, .98);
       block(g, 'black', x + side*1.41, y + end*1.485, z, .11, .02, .23);
     }
-    block(g, row % 2 ? 'oxide' : 'edge', x + side*1.04, y, z, .14, 3.12, .96);
+    // Paired textile slings wrap the case, with a cam buckle on the door.
+    panel(g, row % 2 ? webbing : material('steel'), x + side*1.04, y, z, .14,3.12,.96);
     block(g, 'slate', x + side*1.04, front - face*.09, z, .21, .06, .22);
-    block(g, 'edge', x + side*1.04, front - face*.13, z, .12, .04, .14);
+    block(g, 'edge', x + side*1.04, front - face*.127, z, .145, .04, .155);
+    block(g,'black',x+side*1.04,front-face*.151,z,.092,.023,.102);
+    block(g,'oxide',x+side*1.04,front-face*.17,z+.01,.122,.029,.039);
+    // Cross-brace the exposed ends without crossing the stacking posts.
+    for (const s of sides) {
+      panel(g,webbing,x+side*1.566,y,z,.026,2.67,.079).rotation.x = s*.292;
+    }
+    block(g,'slate',x+side*1.598,y,z,.073,.252,.217);
+    block(g,'edge',x+side*1.641,y,z,.027,.128,.079);
     for (let r=0; r<3; r++) {
       block(g, 'steel', x + side*(.5 + .14*r), front-face*.09, z, .07, .027, .47);
     }
@@ -59,6 +71,40 @@ function container(g, x, y, z, face, row, level) {
   block(g, 'cream', x, front-face*.13, z, .46, .025, .16);
   for (let r=0; r<8; r++) block(g, 'slate', x-.19+.042*r, front-face*.145, z, r % 3 ? .024 : .012, .012, .12);
   block(g, level ? 'hot' : 'ion', x+.26, front-face*.13, z+.08, .034, .03, .055);
+}
+
+// Suspended spreader parked above the clear walking envelope. Its four
+// dogs land on the same 2.82 × 2.70 m pattern as the box twist locks.
+function crane(g, x) {
+  const y = -8;
+  fascia(g,'oxide',x,y,93.096,1.32,3.38,.342,.081);
+  for (const side of sides) {
+    const v = y+side*1.45;
+    block(g,'steel',x+side*.52,y,92.925,.18,3.27,.16);
+    for (const end of sides) {
+      const u = x+end*.451;
+      drum(g,'black',u,v,93.191,.133,.396,12).rotation.x = quarter;
+      drum(g,'edge',u,v,93.191,.073,.422,10).rotation.x = quarter;
+    }
+    // Piston rods terminate in trunnions between the spreader beams.
+    drum(g,'black',x,y+side*.68,92.873,.179,.262,12);
+    drum(g,'edge',x,y+side*.68,92.658,.098,.257,12);
+    drum(g,'plate',x,y+side*.68,92.541,.139,.637,12).rotation.y = quarter;
+    block(g,'steel',x+side*.3,y,92.553,.123,2.71,.177);
+    fascia(g,'steel',x,y+side*1.35,92.548,3.092,.203,.213,.054);
+    panel(g,amber,x,y+side*1.35,92.432,2.55,.138,.025);
+    for (const end of sides) {
+      const u = x+side*1.41, w = y+end*1.35;
+      fascia(g,'oxide',u,w,92.5,.291,.289,.262,.057);
+      drum(g,'black',u,w,92.34,.067,.091,8);
+      block(g,'edge',u,w,92.294,.096,.171,.056);
+      block(g,'lamp',u+side*.148,w,92.528,.026,.142,.051);
+    }
+  }
+  drum(g,'black',x,y,92.837,.258,.207,16);
+  drum(g,'hot',x,y,92.726,.146,.024,16);
+  pipe(g,webbing,.035,[[x-.34,y+.82,92.968],[x-.627,y+.565,92.761],
+    [x-.667,y+.115,92.593],[x-.306,y-.202,92.558]]);
 }
 
 function freight(g) {
@@ -112,17 +158,7 @@ function freight(g) {
         block(g, 'lamp', side*(4.52+2.56*i), -8+s*1.12, 93.53, 2.34, .1, .025);
       }
     }
-    const crane = side * (side > 0 ? 12 : 6);
-    block(g, 'oxide', crane, -8, 93.1, 1.32, 3.38, .34);
-    for (const s of sides) {
-      block(g, 'steel', crane+s*.52, -8, 92.93, .18, 3.27, .16);
-      for (const k of sides) {
-        block(g, 'edge', crane+s*.34, -8+k*1.39, 92.74, .19, .28, .49);
-        block(g, 'black', crane+s*.34, -8+k*1.27, 92.53, .22, .39, .12);
-      }
-    }
-    block(g, 'black', crane, -8, 92.84, .88, .9, .22);
-    block(g, 'hot', crane, -8, 92.71, .52, .26, .06);
+    crane(g, side > 0 ? 12 : -6);
     for (const face of sides) {
       const y = -8 + face * 3.71;
       for (let i = 0; i < 4; i++) {
@@ -144,41 +180,101 @@ function coldStores(g) {
     for (let i = 0; i < 5; i++) {
       const x = -4.4 - i * 2.6;
       panel(g, white, x, y, 91.65, 2.5, 3.31, 3.12);
-      block(g, 'black', x, y - 1.66, 91.48, 2.32, .11, 2.46);
-      panel(g, blue, x, y - 1.74, 91.48, 2.18, .12, 2.32);
+      fascia(g, 'black', x, y-1.66, 91.48, 2.32,.11,2.46,.198);
+      fascia(g, 'cream', x, y-1.74, 91.48, 2.18,.12,2.32,.154).material = blue;
+      fascia(g,'slate',x-.124,y-1.806,91.463,1.42,.036,1.921,.134);
+      fascia(g,'plate',x-.124,y-1.829,91.463,1.34,.034,1.844,.123);
       for (const s of sides) {
         block(g, 'steel', x-.98, y-1.81, 91.47+s*.78, .26, .12, .19);
+        drum(g,'edge',x-1.026,y-1.862,91.47+s*.78,.047,.265,10);
+        block(g,'steel',x+.81,y-1.879,91.41+s*.384,.17,.221,.123);
         block(g, 'slate', x, y+s*.95, 90.29, 2.48, .14, .18);
       }
       for (let n=0; n<4; n++) block(g, 'black', x, y-1.66, 92.8+n*.084, 2.06, .08, .042);
-      block(g, 'edge', x + .81, y - 1.89, 91.41, .12, .23, .84);
+      drum(g,'edge',x+.81,y-1.972,91.41,.051,.844,10);
+      drum(g,'black',x+.81,y-1.972,91.41,.061,.463,10);
+      block(g,'black',x-.13,y-1.852,91.067,.84,.045,.221);
+      for (let j = 0; j < 6; j++) block(g,j<=3 ? 'ion' : 'steel',x-.399+j*.108,
+        y-1.88,91.067,.078,.021,.065);
       block(g, 'ion', x, y - 1.69, 92.93, 1.85, .09, .09);
       for (let j = 0; j < 3; j++) {
-        panel(g, white, x - .14, y - 1.81, 91.74, .94, .035, .083).rotation.y = j * Math.PI / 3;
+        panel(g, white, x - .14, y - 1.853, 91.74, .94, .035, .055).rotation.y = j * Math.PI / 3;
         block(g, 'slate', x, y + .7 * (j - 1), 93.23, 1.79, .42, .07);
       }
     }
   }
 }
 
+// The work holder tilts between two trunnions on the X axis. Keep the
+// platen, rim and clamping shoes in the same local frame as it banks.
+function turntable(g, x, tilt) {
+  const y = 6.21, z = 91.563;
+  const mount = (part, dx, dy, dz) => {
+    part.position.set(x+dx, y+dy*Math.cos(tilt)-dz*Math.sin(tilt), z+dy*Math.sin(tilt)+dz*Math.cos(tilt));
+    part.rotation.x = tilt;
+  };
+  mount(drum(g,'plate',0,0,0,1.04,.251,24),0,0,0);
+  mount(drum(g,'black',0,0,0,.961,.039,24),0,0,.137);
+  mount(drum(g,'edge',0,0,0,.636,.089,24),0,0,.197);
+  mount(drum(g,'steel',0,0,0,.446,.037,24),0,0,.238);
+  for (const s of sides) {
+    const u = x+s*1.32;
+    fascia(g,'plate',u,y,91.366,.364,.654,.752,.105);
+    drum(g,'steel',x+s*1.252,y,z,.115,.716,12).rotation.y=quarter;
+    drum(g,'oxide',x+s*1.475,y,z,.227,.141,16).rotation.y=quarter;
+    drum(g,'edge',x+s*1.574,y,z,.158,.075,12).rotation.y=quarter;
+    for (const t of sides) {
+      mount(block(g,'oxide',0,0,0,.322,.157,.103),s*.607,t*.363,.205);
+      mount(drum(g,'edge',0,0,0,.051,.046,6),s*.68,t*.363,.275);
+    }
+  }
+  // An operator pendant on the inboard side faces the working aisle.
+  const u = x+(x<10 ? 1.99 : -1.99);
+  block(g,'steel',u,5.381,91.671,.164,1.27,.174);
+  fascia(g,'slate',u,4.755,91.591,.715,.237,.831,.089);
+  fascia(g,'black',u,4.63,91.693,.607,.058,.439,.048);
+  for (let i=0; i<4; i++) {
+    const w = .241+.174*(1+Math.sin(i+x))*.5;
+    block(g,i ? 'edge':'ion',u-.235+w/2,4.592,91.82-.081*i,w,.027,.022);
+  }
+  drum(g,'oxide',u+.211,4.596,91.332,.069,.133,12).rotation.x=quarter;
+  for (let i=0;i<3;i++) block(g,'edge',u-.238+i*.1,4.61,91.336,.069,.101,.087);
+}
+
 function workshop(g) {
   // Wall benches with tool boards, drawer chests and strip lighting.
   for (const x of [5.2,9.6,14]) {
     block(g, 'black', x, 13.84, 91.41, 4.26, .4, 2.82);
-    block(g, 'edge', x, 13.13, 91.04, 4.29, 1.76, .16);
+    fascia(g, 'edge', x, 13.13, 91.04, 4.29, 1.76, .16,.052);
     block(g, 'lamp', x, 13.6, 92.68, 3.87, .18, .11);
     for (const s of sides) {
       block(g, 'oxide', x + s * 1.43, 13.15, 90.48, 1.17, 1.58, .96);
       for (const h of [.28,.57,.86]) {
-        block(g, 'steel', x + s * 1.43, 12.31, 90 + h, .88, .11, .08);
+        fascia(g,'slate',x+s*1.43,12.342,90+h-.067,1.058,.094,.256,.032);
+        block(g, 'edge', x + s * 1.43, 12.25, 90 + h, .748, .109, .041);
       }
     }
     for (let i = 0; i < 6; i++) {
       const a = x - 1.48 + i * .59;
-      const length = .88 - i * .08;
-      block(g, 'edge', a, 13.59, 92.28 - length / 2, .09, .13, length);
-      block(g, 'oxide', a, 13.59, 92.26, .39, .16, .14);
+      const length = .69-i*.057, radius = .112-i*.008;
+      block(g,'edge',a,13.586,92.28-length/2-radius,.058,.071,length);
+      const ring = new Mesh(new TorusGeometry(radius,.022,5,12),material('edge'));
+      ring.position.set(a,13.586,92.28);
+      ring.rotation.x = quarter;
+      g.add(ring);
+      drum(g,'oxide',a,13.563,92.28+radius-.046,.024,.216,8).rotation.x=quarter;
+      block(g,'oxide',a,13.581,92.317-length-radius,.089,.105,.17);
     }
+    // A screw vise and handle anchored at the front of the worktop.
+    const u = x-1.235;
+    drum(g,'slate',u,12.697,91.166,.356,.092,16);
+    block(g,'plate',u,12.637,91.25,.344,.731,.139);
+    for (const s of sides) {
+      fascia(g,'oxide',u,12.62+s*.197,91.357,.464,.188,.241,.044);
+      block(g,'edge',u,12.62+s*.134,91.458,.478,.09,.071);
+    }
+    drum(g,'steel',u,12.356,91.327,.061,.58,12).rotation.x=quarter;
+    drum(g,'edge',u,12.108,91.331,.019,.461,8).rotation.y = .52;
   }
   // Open machine frames with a travelling head above each slotted bed.
   for (const x of [6.28,13.12]) {
@@ -195,9 +291,8 @@ function workshop(g) {
     }
     block(g, 'edge', x, 6.21, 92.91, 4.55, .69, .35);
     block(g, 'oxide', x, 6.21, 92.48, 1.06, 1.08, 1.06);
-    drum(g, 'steel', x, 6.21, 91.78, .13, .45, 10, .41);
-    drum(g, 'plate', x, 6.21, 91.32, 1.04, .32, 12);
-    drum(g, 'black', x, 6.21, 91.49, .59, .03, 12);
+    drum(g, 'steel', x, 6.21, 91.948, .112, .181, 16, .344);
+    turntable(g,x,x<10 ? .175 : -.132);
   }
 }
 

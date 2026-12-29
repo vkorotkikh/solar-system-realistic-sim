@@ -110,8 +110,8 @@ export function gauntlet(g,s,hero) {
     ],24);
   }
 
-  // The inner surface stops above the wrist crease. The long outside plate
-  // hooks over the back of the glove and climbs around the exposed elbow.
+  // The lip sweeps back over the thumb and little finger. Leave the wrist
+  // crease free so the moving knuckle plates can tuck under the bracer.
   plate('shadow',shell,[
     [1157,-133, -4,-4,10,0], [1230,-135,1,-4], [1295,-138,-9,-4],
     [1334,-140,-36,-4], [1401,-138,-41,-4], [1438,-134,-37,-5,-26,0],
@@ -119,22 +119,22 @@ export function gauntlet(g,s,hero) {
 
   if (right) {
     plate('plate',shell,[
-      [1133,-11,118,0,38,-14], [1192,-14,118], [1250,-15,120],
+      [1142,-11,118,0,29,-9,-4], [1192,-14,118], [1250,-15,120],
       [1296,-20,120], [1334,-36,124], [1400,-41,132],
       [1450,-36,139,1,-8,-45,32], [1470,-28,130,0,-18,-48,39],
     ],hero ? 21 : 5,'copper');
     plate('shadow',shell,[
-      [1124,26,113,3,10,-9], [1159,14,115,4], [1184,9,115,4],
+      [1142,26,113,3,12,-10,-5], [1169,14,115,4], [1184,9,115,4],
       [1210,14,116,4], [1255,13,116,4], [1283,24,113,3,0,20],
     ],hero ? 14 : 4,'edge');
   } else {
     plate('plate',shell,[
-      [1125,25,151,0,19,-8], [1158,1,154], [1225,1,152],
+      [1144,25,151,0,10,3,-9], [1163,1,154], [1225,1,152],
       [1296,-9,149], [1312,-16,147], [1334,-36,143], [1400,-41,139],
       [1447,-36,135,1,-19,-35,24], [1462,-19,118,0,-14,-34,23],
     ],hero ? 23 : 6,'edge');
     plate('shadow',shell,[
-      [1127,154,218,-3,-10,26], [1227,154,221,-3], [1300,151,225,-3],
+      [1147,154,218,-3,0,6], [1227,154,221,-3], [1300,151,225,-3],
       [1340,145,225,-3], [1406,138,222,-3,-10,-19],
     ],hero ? 11 : 3);
   }
@@ -227,7 +227,7 @@ export function gauntlet(g,s,hero) {
       // Triangular socket at the tip of the wrist deflector.
       plate('rubber',shell,[[1250,33,41,5],[1270,22,52,5.5]],5,'plate');
       fastener(shell,37,1264,5.5,4);
-      for (const a of [31,88]) fastener(shell,a,1146,4,2.5);
+      for (const a of [31,88]) fastener(shell,a,1164,4,2.5);
     }
   } else if (hero) {
     // Anti-slip cleats span the recessed attachment track on the rear.

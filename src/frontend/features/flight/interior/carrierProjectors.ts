@@ -4,6 +4,7 @@ import {
 } from 'three';
 import layout from '../../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
 import type { MarsFlight } from '../marsFlight';
+import type { DamageEvent } from '../../../../../backend/shipyard/Martian/assault-carrier/damage.mjs';
 import { plot } from '../../../../../backend/shipyard/Martian/assault-carrier/engineering.mjs';
 import { bar, display, label } from './carrierInstruments';
 
@@ -56,6 +57,30 @@ function tracing() {
   return {segment, sweep, mount};
 }
 
+// Identical sections are contiguous in the two batches. Tint their existing
+// vertex buffers only on a hit or repair, keeping the entire cluster in two draws.
+function healthTint(batch: ReturnType<ReturnType<typeof tracing>['mount']>, count: number, offline: Color) {
+  const colors = [batch.skin,batch.edges].map(part => {
+    const buffer = part.geometry.attributes.color;
+    return { buffer, original:buffer.array.slice() };
+  });
+  const previous = Array(count).fill(1);
+  return (health: number[]) => {
+    health.forEach((value,i) => {
+      if (value === previous[i]) return;
+      previous[i] = value;
+      for (const {buffer,original} of colors) {
+        const size = buffer.count / count;
+        for (let j=i*size; j<(i+1)*size; j++) {
+          buffer.setXYZ(j,original[j*3]*value + offline.r*(1-value),
+            original[j*3+1]*value + offline.g*(1-value),original[j*3+2]*value + offline.b*(1-value));
+        }
+        buffer.needsUpdate = true;
+      }
+    });
+  };
+}
+
 function propulsion(model: Group) {
   // The same axial stations as the cutaway, with z = 0 at the nozzle lips.
   model.scale.setScalar(.019);
@@ -77,8 +102,10 @@ function propulsion(model: Group) {
   for (let z=21; z<=39; z+=3) plant.sweep(0,0,[[5.6,z],[5.6,z+1]],orange);
   plant.mount(model);
   const flame = jets.mount(model);
+  const tint = healthTint(flame,nozzles.length,new Color(0));
   for (const part of [flame.skin,flame.edges]) part.material.blending = AdditiveBlending;
-  return (load: number) => {
+  return (load: number, drives?: number[]) => {
+    if (drives) tint(drives);
     flame.skin.visible = flame.edges.visible = load > 0;
     flame.skin.material.opacity = .13 + .32*load;
     flame.edges.material.opacity = .32 + .68*load;
@@ -110,8 +137,9 @@ function tankage(model: Group) {
   // their aft ends shows the remaining mass fraction even in zero gravity.
   const fill = new Group();
   model.add(fill);
-  inventory.mount(fill,.28);
-  return (fraction: number) => {
+  const tint = healthTint(inventory.mount(fill,.28),tankAxes.length,new Color(0xff3515));
+  return (fraction: number, tanks?: number[]) => {
+    if (tanks) tint(tanks);
     fill.visible = fraction > 0;
     fill.scale.z = fraction;
   };
@@ -156,21 +184,28 @@ function projector(screens: Group, x: number, heading: string) {
   scan.rotation.x = -.18;
   base.add(scan);
 
-  const {pen,map,material} = display(576,88);
+  const {pen,map,material} = display(576,126);
   material.transparent = true;
   material.depthWrite = false;
-  const legend = new Mesh(new PlaneGeometry(1.152,.176),material);
-  legend.position.set(0,-.68,.094);
-  legend.rotation.x = Math.PI/2;
+  const legend = new Mesh(new PlaneGeometry(1.21,.265),material);
+  legend.position.set(0,-.72,.14);
+  legend.rotation.x = 1.32;
   legend.renderOrder = 2;
   base.add(legend);
   let last = '';
-  function readout(value: string) {
-    if (last === value) return;
-    last = value;
-    pen.clearRect(0,0,576,88);
-    bar(pen,0,0,576,88,'#031c30eb');
-    bar(pen,0,0,9,88,'#ff9944');
+  function readout(value: string, fraction: number, detail: string, alert: boolean) {
+    const steps = Math.round(40*fraction);
+    const key = value+detail+steps+alert;
+    if (last === key) return;
+    last = key;
+    const signal = alert ? '#ff613e' : '#ffb063';
+    pen.clearRect(0,0,576,126);
+    bar(pen,0,0,576,126,'#031523f2');
+    bar(pen,0,0,9,126,signal);
+    for (let i=0; i<40; i++) bar(pen,26+i*6,82,4,22,i<steps ? signal : '#294154');
+    pen.textAlign = 'right';
+    label(pen,detail,555,105,30,signal,271);
+    pen.textAlign = 'left';
     label(pen,heading,26,58,43,'#77ecff');
     pen.textAlign = 'right';
     label(pen,value,555,58,46,'#f1fcff',290);
@@ -191,16 +226,30 @@ export function engineeringProjectors(flight: MarsFlight) {
     model.position.set(0,0,-center*model.scale.z).applyQuaternion(model.quaternion);
     model.position.z += .74;
   }
+  let drives: number[] | undefined, vessels: number[] | undefined;
+  let previousHit: DamageEvent | undefined;
   function update() {
+    const damage = flight.damage;
+    const hit = damage?.history.at(-1);
+    if (hit !== previousHit) {
+      previousHit = hit;
+      drives = damage?.drives;
+      vessels = layout.tankAxes.map((_,i) =>
+        damage?.compartments.find(c => c.id === 'tank'+(i+1))?.health ?? 1);
+    }
     const thrust = flight.nozzleThrust, fraction = flight.propellant / flight.vehicle.propellantKg;
     pose(drive.model,-1.06,.38+flight.elapsed*.12,20);
     pose(tanks.model,-.5,.45-flight.elapsed*.1,layout.tankLengthM/2);
     drive.scan.position.z = .74 + .55*Math.sin(flight.elapsed*.83);
     tanks.scan.position.z = .74 - .55*Math.sin(flight.elapsed*.83);
-    burn(thrust/flight.vehicle.thrustN);
-    level(fraction);
-    drive.readout((thrust/1e6).toFixed(2)+' MN');
-    tanks.readout((fraction*100).toFixed(2)+'%');
+    const load = thrust/flight.vehicle.thrustN;
+    burn(load,drives);
+    level(fraction,vessels);
+    const available = damage && hit ? damage.thrust : 1, leak = flight.leakKgS;
+    drive.readout((thrust/1e6).toFixed(2)+' MN',load,
+      !available ? 'OFFLINE' : available < 1 ? 'CAP '+(100*available).toFixed(1)+'%' : thrust ? 'BURN' : 'COAST',available < 1);
+    tanks.readout((fraction*100).toFixed(2)+'%',fraction,
+      leak ? 'LOSS '+leak.toFixed(1)+' kg/s' : (flight.propellant/1000).toFixed(1)+' t',leak > 0);
   }
   function dispose() {
     screens.traverse(part => {

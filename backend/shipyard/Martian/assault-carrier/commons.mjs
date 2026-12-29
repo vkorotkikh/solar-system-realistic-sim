@@ -59,9 +59,14 @@ function leafFan(tint) {
       const r = .706 - t * length, u = w + t * .185 * curl;
       return [r * Math.cos(a) - u * Math.sin(a), depth, r * Math.sin(a) + u * Math.cos(a)];
     };
-    const base = point(0,0,.02), tip = point(1,0,.13 + .055 * Math.cos(4*i));
-    vertices.push(...base, ...point(.48, -.06, .09), ...tip,
-      ...base, ...tip, ...point(.48, .06, .09));
+    const base = point(0,0,.02), tip = point(1,0,.115 + .05 * Math.cos(4*i));
+    // A raised midrib and swept blade give the shoots a curved silhouette
+    // when seen across the serving hatch.
+    const rib = point(.46, 0, .14);
+    for (const sign of sides) {
+      const edge = point(.36, sign*.061, .084), end = point(.7, sign*.049, .101);
+      vertices.push(...base, ...edge, ...rib, ...rib, ...edge, ...end, ...rib, ...end, ...tip);
+    }
   }
   const leaf = new BufferGeometry();
   leaf.setAttribute('position',new Float32BufferAttribute(vertices,3));
@@ -82,8 +87,13 @@ function garden(g, x, y, z) {
   disc(diffuser, .164, .726, .022);
   disc(material('edge'), .264, .726, .18, true);
   disc(material('black'), .231, .773, .13, true);
-  disc(material('cream'), .246, .12, .14);
-  disc(diffuser, .327, .085, .08);
+  disc(material('steel'), .246, .144, .14);
+  disc(diffuser, .327, .105, .08);
+  for (let i = 0; i < 8; i++) {
+    const a = i*Math.PI/4;
+    block(g, 'edge', x+.756*Math.cos(a), y+.354, z+.756*Math.sin(a), .125,.054,.083)
+      .rotation.y = -a;
+  }
   const rim = new Mesh(gardenRim, material('steel'));
   rim.position.set(x,y+.354,z);
   g.add(rim);
@@ -106,6 +116,10 @@ function settee(g, x, y, facing, seats, finish = fabric) {
   block(g, 'black', x, back, lounge + .66, width, .17, .86).rotation.x = facing * .105;
   block(g, 'plate', x, back - facing*.104, lounge + .72, width - .09, .095, .62).rotation.x = facing * .105;
   block(g, 'oxide', x, back - facing*.143, lounge + 1.039, width, .097, .034);
+  // Inset foot rail below the knee. Its two returns bolt to the plinth.
+  const toe = y + facing*.53;
+  drum(g, 'edge', x, toe, lounge+.16, .029, width-.23, 8).rotation.y = Math.PI/2;
+  for (const side of sides) block(g,'steel',x+side*(width/2-.133),y+facing*.394,lounge+.16,.042,.34,.069);
   block(g, 'black', x, back - facing*.08, lounge + .36, width - .07, .13, .07);
   for (const sign of sides) {
     const u = x + sign * (width / 2 + .065);
@@ -121,10 +135,8 @@ function settee(g, x, y, facing, seats, finish = fabric) {
       [.695, u, y - .157*facing,.76,.26,.09],[1.075, u, y - .26*facing,.675,.19,.065]]);
     panel.position.z = lounge;
     panel.material = finish;
-    const rest = bevel(g,'cream',[[1.023,u,back + facing*.082,.59,.244,.07],
-      [1.218,u,back + facing*.044,.523,.21,.063]]);
-    rest.position.z = lounge;
-    rest.material = linen;
+    pad(g,u,back + facing*.079,lounge+1.109,.61,.242,.298,linen).rotation.x = facing*.15;
+    block(g,'slate',u,back-facing*.053,lounge+1.12,.37,.033,.181).rotation.x = facing*.15;
     if (x > 0 && y < 0) {
       block(g, 'slate', u, back - facing*.146, lounge+.686, .71,.033,.527).rotation.x = facing*.105;
       block(g, 'hot', u+.26, back - facing*.181,lounge+.842,.065,.015,.017).material = amber;
@@ -132,8 +144,10 @@ function settee(g, x, y, facing, seats, finish = fabric) {
         block(g, 'black', u, back - facing*(.166 + (h-.686)*.105),lounge+h,.407,.02,.017);
       }
     }
+    // Leave actual knuckle clearance behind the rear grab handles.
     block(g, 'black', u, back - facing*.184, lounge + .765, .48, .054, .11);
-    block(g, 'edge', u, back - facing*.21, lounge + .795, .372, .061, .032);
+    for (const s of sides) block(g,'edge',u+s*.182,back-facing*.23,lounge+.789,.041,.11,.038);
+    drum(g, 'edge', u, back-facing*.282, lounge+.789,.02,.395,8).rotation.y = Math.PI/2;
   }
 }
 
@@ -221,13 +235,47 @@ function cinema(g) {
   }
 }
 
+// Storage below a captive bead counter for each court.
+function courtRack(g, y) {
+  const x = -19.35;
+  block(g,'black',x,y,lounge+1.46,.58,2.48,2.92);
+  block(g,'plate',x+.31,y,lounge+1.52,.079,2.36,2.57);
+  block(g,'black',x+.371,y,lounge+1.86,.062,2.18,.83);
+  block(g,'cream',x+.46,y,lounge+2.56,.26,2.29,.116);
+  block(g,'hot',x+.491,y,lounge+2.492,.178,2.09,.03).material = amber;
+  for (const side of sides) {
+    const z = lounge+1.86+side*.17;
+    drum(g,'edge',x+.44,y,z,.018,2.09,8).rotation.x = Math.PI/2;
+    const score = side > 0 ? 6 : 4;
+    for (let i = 0; i < 11; i++) {
+      drum(g,side > 0 ? 'cream' : 'oxide',x+.441,y+(i < score ? -.95 : -.15)+i*.108,z,
+        .102,.086,10).rotation.x = Math.PI/2;
+    }
+    block(g,'steel',x+.42,y+side*1.035,lounge+1.86,.111,.058,.733);
+    block(g,'slate',x+.38,y+side*.539,lounge+.853,.095,1.041,.994);
+    block(g,'edge',x+.447,y+side*.539,lounge+1.195,.083,.632,.055);
+    block(g,'oxide',x+.45,y+side*.539,lounge+.626,.066,.099,.472);
+  }
+}
+
 function games(g) {
   // Two regulation-size practice tables with net, edge lines and tether points.
   for (const y of [-5.2, -11.25]) {
     const x = -13.9;
+    courtRack(g,y);
     block(g, 'slate', x, y, lounge + .025, 8.3, 5.38, .05);
     for (const s of sides) {
-      block(g, 'steel', x + s * .97, y, lounge + .36, .15, 1.23, .72);
+      block(g, 'steel', x+s*.92, y, lounge+.096, .34, 1.43, .097);
+      block(g, 'edge', x+s*.92, y, lounge+.584, .1, 1.31, .145);
+      for (const t of sides) {
+        const u = x+s*.92, v = y+t*.51;
+        block(g,'edge',u,v,lounge+.345,.095,.1,.46);
+        block(g,'oxide',u-s*.243,v,lounge+.38,.076,.088,.708).rotation.y = -s*.795;
+        drum(g,'black',u,v,lounge+.574,.097,.14,12).rotation.x = Math.PI/2;
+        drum(g,'edge',u,v,lounge+.574,.051,.153,10).rotation.x = Math.PI/2;
+        block(g,'cream',x+s*2.78,y+t*1.81,lounge+.055,.68,.047,.01);
+      }
+      block(g, 'oxide', x, y+s*2.514, lounge+.055, 7.84,.054,.01);
       block(g, 'cream', x, y + s * .75, lounge + .756, 2.74, .025, .014);
       block(g, 'cream', x + s * 1.36, y, lounge + .756, .02, 1.5, .014);
       block(g, 'oxide', x, y + s * .81, lounge + .81, .04, .04, .24);
@@ -237,7 +285,10 @@ function games(g) {
     block(g, 'slate', x, y, lounge + .696, 2.78, 1.56, .08);
     block(g, 'plate', x, y, lounge + .74, 2.74, 1.525, .04).material = fabric;
     block(g, 'cream', x, y, lounge + .76, 2.74, .012, .005);
-    block(g, 'black', x, y, lounge + .84, .012, 1.62, .16);
+    for (let i = -23; i <= 23; i++) {
+      block(g,'black',x,y+i*.034,lounge+.84,.006,.006,.156);
+    }
+    for (let i=0; i<4; i++) block(g,'black',x,y,lounge+.78+i*.034,.005,1.62,.006);
     block(g, 'cream', x, y, lounge + .92, .019, 1.62, .015);
   }
   // Magnetic chess sets. Captured men stow in the drawer under the board.
@@ -308,9 +359,19 @@ function calls(g) {
     block(g, 'cream', x, 13.55, lounge + .76, 2.06, .85, .1);
     block(g, 'black', x, 13.37, lounge + .83, .61, .21, .04);
     block(g, i % 3 ? 'lamp' : 'hot', x, 11.46, lounge + 2.7, .52, .06, .045);
-    settee(g, x, 12.55, 1, 1);
+    // Offset the chair toward the shared divider so the other side
+    // has an unobstructed 73 cm approach from the door to the desk.
+    const hand = i % 2 ? -1 : 1;
+    settee(g, x+hand*.332, 12.46, 1, 1, i%3 ? fabric : leather);
+    block(g,'black',x,12.63,lounge+2.593,1.85,2.04,.065).material = felt;
+    block(g,'hot',x,12.95,lounge+2.545,1.55,.093,.036).material = amber;
+    for (const side of sides) {
+      const u = x+side*.987;
+      block(g,'slate',u,12.61,lounge+1.424,.096,2.095,1.91).material = felt;
+      block(g,'edge',u,11.512,lounge+1.52,.069,.069,1.789);
+    }
   }
-  for (const x of [-5, -10, -15]) for (const y of [4.24, 8.91]) {
+  for (const x of [-5, -10, -15]) for (const y of [4.24, 8.38]) {
     table(g, x, y, 1.94, .65);
     for (const side of sides) settee(g, x, y + side * 1.04, -side, 2);
   }
@@ -327,28 +388,43 @@ function drinks(g, z, x, y) {
     block(g, dx === 0 ? 'hot' : 'lamp', u, y + .79, z + 1.69, .27, .03, .05);
     drum(g, 'edge', u, y + .65, z + 1.52, .07, .12, 10);
     drum(g, 'cream', u, y + .65, z + 1.05, .082, .22, 12, .1, true);
+    drum(g,'black',u,y+.65,z+.952,.121,.023,12);
+    drum(g,'steel',u,y+.65,z+1.161,.105,.02,12);
+    drum(g,'black',u,y+.65,z+1.18,.035,.034,8);
+    block(g,'edge',u,y+.532,z+.99,.244,.031,.068);
   }
 }
 
 function messTable(g, x, y) {
+  const upholstery = y > 0 ? fabric : leather;
   // Cross frames secure both bench rails and the table to the same two feet.
   for (const side of sides) {
     const u = x + side * 1.04, v = y + side * .77;
     block(g, 'slate', u, y, mess + .09, .24, 1.91, .18);
     block(g, 'steel', u, y, mess + .39, .2, .45, .68);
     for (const sign of sides) block(g, 'steel', u, y + sign * .77, mess + .27, .19, .25, .22);
-    block(g, 'steel', x, v, mess + .38, 3.03, .41, .09);
+    bevel(g,'steel',[[mess+.33,x,v,2.92,.38,.053],[mess+.425,x,v,3.03,.45,.063]]);
+    // One shared toe bar fixed between the two transverse seat frames.
+    drum(g,'edge',x,y+side*.445,mess+.157,.031,2.19,8).rotation.y = Math.PI/2;
     const back = v + side * .264;
-    block(g, 'slate', x, back, mess + .684, 3.03, .105, .56).rotation.x = -side * .117;
-    block(g, 'oxide', x, back + side*.032, mess + .953, 3.05, .111, .032);
+    bevel(g,'slate',[[mess+.365,x,back-side*.033,2.965,.146,.048],
+      [mess+.85,x,back+side*.022,3.04,.096,.035],
+      [mess+.944,x,back+side*.034,2.89,.106,.036]]);
+    block(g,'oxide',x,back+side*.034,mess+.949,2.85,.094,.015);
     for (const sign of sides) {
       const a = x + sign * .753;
       block(g,'black',a,back+side*.066,mess+.719,1.402,.048,.33).rotation.x = -side*.117;
-      block(g,'edge',a,back+side*.127,mess+.769,.657,.082,.036);
-      block(g,'black',a,back+side*.173,mess+.769,.496,.043,.047);
+      block(g,'edge',a,back+side*.128,mess+.769,.657,.092,.049);
+      block(g,'black',a,back+side*.161,mess+.769,.496,.043,.059);
     }
     for (const offset of [-1.125, -.375, .375, 1.125]) {
-      block(g, 'plate', x + offset, v, mess + .465, .72, .44, .095);
+      block(g, 'plate', x + offset, v, mess + .465, .72, .44, .095).material = upholstery;
+      const a = x + offset;
+      // A chamfered lumbar pad stops short of the hip, so the whole row
+      // can slide in from either end without climbing over a divider.
+      bevel(g,'plate',[[mess+.53,a,back-side*.102,.644,.112,.043],
+        [mess+.629,a,back-side*.095,.696,.144,.056],
+        [mess+.859,a,back-side*.042,.633,.095,.034]]).material = upholstery;
       block(g, 'black', x + offset, y + side * .38, mess + .81, .36, .04, .022);
     }
   }
@@ -358,10 +434,37 @@ function messTable(g, x, y) {
   const place = Math.abs(Math.round(x*9 + y*7));
   if (place % 3 === 0) return;
   const u = x + (place % 4 - 1.5)*.75, v = y + (place % 2 ? -.21 : .21);
-  block(g, 'steel', u, v, mess + .834, .45, .32, .034);
-  block(g, 'plate', u - .08, v, mess + .854, .24, .28, .012);
-  for (const s of sides) block(g, 'edge', u + .131, v + s * .073, mess + .854, .13, .13, .012);
-  flask(g, u + .31, v, mess + .808, y > 0 ? 'slate' : 'oxide');
+  bevel(g,'steel',[[mess+.808,u,v,.419,.302,.03],[mess+.842,u,v,.45,.32,.038]]);
+  block(g, 'plate', u - .08, v, mess + .848, .24, .28, .012);
+  for (const s of sides) block(g, 'edge', u + .131, v + s * .073, mess + .848, .13, .13, .012);
+  flask(g, u - Math.sign(u-x)*.333, v, mess + .808, y > 0 ? 'slate' : 'oxide');
+}
+
+// Dirty trays leave by the opposite bulkhead, away from the food line.
+// Two covered intake slots and a recessed hand rinse share each unit.
+function trayReturn(g, x) {
+  const y = 14.118;
+  bevel(g,'slate',[[mess,x,y,3.08,.74,.082],[mess+2.18,x,y,3.15,.764,.093],
+    [mess+2.437,x,y,2.96,.739,.088]]);
+  block(g,'oxide',x,y-.39,mess+2.1,2.98,.055,.151);
+  block(g,'black',x,y-.408,mess+1.374,2.923,.081,1.064);
+  block(g,'edge',x,y-.511,mess+.923,3.06,.329,.09);
+  for (const s of sides) {
+    const u = x+s*.979;
+    for (const h of [1.142,1.544]) {
+      block(g,'steel',u,y-.472,mess+h,.913,.117,.355);
+      block(g,'black',u,y-.536,mess+h,.795,.031,.19);
+      block(g,'edge',u,y-.572,mess+h-.089,.849,.139,.033);
+      block(g,'ion',u-.332,y-.546,mess+h+.13,.098,.033,.026);
+    }
+    block(g,'plate',u,y-.397,mess+.489,.879,.06,.667);
+    block(g,'edge',u,y-.44,mess+.694,.453,.069,.045);
+  }
+  block(g,'cream',x,y-.503,mess+1.753,.861,.24,.202).material = ceramic;
+  block(g,'lamp',x,y-.578,mess+1.643,.636,.065,.024);
+  drum(g,'edge',x,y-.57,mess+1.574,.042,.157,10);
+  drum(g,'edge',x,y-.542,mess+1.02,.196,.105,16,.257);
+  drum(g,'slate',x,y-.542,mess+1.073,.205,.019,16);
 }
 
 // Sink the appliance bodies behind the hatch frame, with brushed metal
@@ -473,11 +576,21 @@ export function commons(g) {
   // Fifteen tables per side, eight places per table. Three watches share the mess.
   for (const side of sides) {
     galley(g, side);
-    for (const x of [4.6, 9.45, 14.3]) {
-      for (const y of [3.7, 7.7, 11.7]) messTable(g, side * x, y);
+    trayReturn(g,side*9.8);
+    // Leave two straight through aisles and a cross passage behind the
+    // last row. The inboard approach connects both ends to the lift.
+    for (const x of [4.8,9.8,14.8]) {
+      for (const y of [-6.7,-3.33,3.69,7.49,11.29]) messTable(g, side*x, y);
     }
-    for (const x of [4.8, 10, 15.2]) {
-      for (const y of [-3.45, -6.58]) messTable(g, side * x, y);
+    for (const x of [7.3,12.3]) {
+      for (const y of [-4.95,7.49]) {
+        const length = y < 0 ? 5.96 : 10.13;
+        for (const edge of sides) {
+          const u = side*x+edge*.738;
+          block(g,'steel',u,y,mess+.019,.06,length,.033);
+          for (const t of sides) block(g,'hot',u,y+t*(length/2-.32),mess+.039,.046,.56,.01).material=amber;
+        }
+      }
     }
   }
 }

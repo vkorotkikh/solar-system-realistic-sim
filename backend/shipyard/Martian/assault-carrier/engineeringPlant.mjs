@@ -42,6 +42,18 @@ function fittings(g, sx, sy) {
   return {panel, tube, bend, cable};
 }
 
+// Anchor each heavy union to the pan, on either side of the flexible
+// section. Only the lower half of the insulated run rests in the shoe.
+function saddle(panel,x,y,sy) {
+  panel('steel',x,y,84.427,.256,1.139,.066);
+  panel('slate',x,y,84.566,.142,.259,.236);
+  panel('steel',x,y,84.687,.248,.574,.109);
+  for (const side of sides) {
+    panel('plate',x,y+side*.345,84.63,.123,.109,.531).rotation.x = sy*side*.513;
+    panel('edge',x,y+side*.484,84.473,.183,.117,.029);
+  }
+}
+
 function headers(g, tankX, tankY) {
   const sx = Math.sign(tankX), sy = Math.sign(tankY);
   const {panel,tube,bend,cable} = fittings(g,sx,sy);
@@ -70,6 +82,7 @@ function headers(g, tankX, tankY) {
   tube('y','steel',out,6.321,z,.235,.502,16,.355);
   tube('z','steel',out,y-1,85.064,.64,.128,20);
   for (const u of [9.777,11.32,12.013,13.363,15.483]) {
+    if (u !== 12.013) saddle(panel,u,track,sy);
     tube('x','black',u,track,z,.248,.141);
     for (const d of sides) tube('x','edge',u+d*.071,track,z,.309,.065);
     for (let i=0; i<8; i++) {
@@ -200,9 +213,28 @@ function distribution(g,side) {
     }
     for (const d of sides) {
       panel('steel',3.948,y+d*.557,84.763,.687,.349,.592);
+      // Bolt the scroll to the equipment rails. An angled stay keeps
+      // the impeller guard clear of the cable run beneath it.
+      panel('steel',6.216,y+d*.461,84.612,.726,.161,.176);
+      panel('edge',6.203,y+d*.461,84.834,.088,.147,.66).rotation.y = -side*.738;
+      panel('oxide',6.416,y+d*.461,84.707,.098,.164,.037);
+      panel('steel',2.776,y+d*1.029,85.246,.704,.087,.089);
+      for (const x of [2.41,3.142]) panel('edge',x,y+d*1.026,85.269,.101,.168,.064);
       cable('black',.071,[[2.664+d*.215,y+.93,85.008],[2.664+d*.215,y+1.289,85.035],
         [3.932,y+1.301,84.935],[4.458,y+.936,84.914],[4.633,y+.446,84.875]]);
     }
+  }
+  // The paired feeder bundles are strapped to a common cable channel
+  // at the rear of the well, below the return walkway.
+  panel('slate',3.979,11.343,84.852,5.471,.425,.739);
+  for (const d of sides) {
+    tube('x','black',3.979,11.343+d*.092,85.241,.085,5.132,10);
+    panel('steel',3.979,11.343+d*.221,85.276,5.463,.053,.193);
+  }
+  for (let i=0;i<7;i++) {
+    const u = 1.541+i*.811;
+    panel('edge',u,11.343,85.378,.077,.508,.052);
+    panel('oxide',u,11.083,85.272,.082,.044,.212);
   }
   for (let i=0; i<3; i++) {
     const x = 4.639+i*.72;

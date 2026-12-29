@@ -4,12 +4,17 @@ export function rangeInput({select,reload,toggleView,toggleBoots,reset,unlock}) 
   const canvas = $('range'), guide = $('guide');
   const keys = new Set(), stick = $('stick');
   const held = new Map();
-  let dx=0,dy=0,moveX=0,moveY=0,shot=false,drag,stickId;
+  let dx=0,dy=0,moveX=0,moveY=0,drag,stickId;
+  let aim,shot,jump=false;
+  // Keep a tap at the press position even if the mouse moves before the
+  // next frame. A held trigger follows the live cursor on subsequent frames.
+  function fire() { shot = {aim}; }
+  function leap() { jump = true; }
   const shortcuts = {
     Digit1:()=>select('wrist'), Digit2:()=>select('rifle'), Digit3:()=>select('missile'),
-    KeyV:toggleView, KeyB:toggleBoots, KeyR:reload,
+    KeyV:toggleView, KeyB:toggleBoots, KeyR:reload, KeyJ:leap, KeyF:fire,
   };
-  const continuous = ['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','KeyF','Space','KeyC',
+  const continuous = ['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','Space','KeyC',
     'ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
   const down = key => Number(keys.has(key) || [...held.values()].includes(key));
   const axis = (a,b) => down(a) - down(b);
@@ -20,28 +25,44 @@ export function rangeInput({select,reload,toggleView,toggleBoots,reset,unlock}) 
   }
   function clear() {
     dx = dy = 0;
-    shot = false;
-    drag = undefined;
+    jump = false;
+    shot = aim = drag = undefined;
     held.clear();
     keys.clear();
     center();
   }
   window.addEventListener('blur',clear);
   document.addEventListener('visibilitychange',clear);
+  document.addEventListener('pointerlockchange',clear);
+  document.addEventListener('mousemove',e => {
+    if (document.pointerLockElement !== canvas || guide.open) return;
+    dx += e.movementX;
+    dy += e.movementY;
+  });
   document.addEventListener('keydown',event => {
     if (event.metaKey || event.ctrlKey || event.altKey || guide.open) return;
     const code = event.code;
+    if (code === 'Space' && event.target.closest?.('button,a')) return;
     if (!Object.hasOwn(shortcuts,code) && !continuous.includes(code)) return;
     event.preventDefault();
     if (event.repeat) return;
     unlock();
     if (shortcuts[code]) shortcuts[code]();
-    if (code === 'KeyF') shot = true;
     keys.add(code);
   });
   document.addEventListener('keyup',e => keys.delete(e.code));
   document.addEventListener('pointerdown',unlock);
   document.addEventListener('pointerup',unlock);
+  // When another mouse button is still down, the primary button release
+  // arrives as a move. Release any held action on the toolbar or canvas.
+  document.addEventListener('pointermove',e => {
+    if (e.pointerType === 'mouse' && !(e.buttons & 1)) held.delete(e.pointerId);
+  });
+  // Return mouse/touch users to flight controls. Keyboard users can still
+  // tab through the toolbar and activate the focused button with Space.
+  document.addEventListener('click',e => {
+    if (e.detail && !guide.open && e.target.closest('button')) canvas.focus();
+  });
   for (const button of document.querySelectorAll('button[data-weapon]')) {
     button.onclick = () => select(button.dataset.weapon);
   }
@@ -53,15 +74,16 @@ export function rangeInput({select,reload,toggleView,toggleBoots,reset,unlock}) 
   $('resume').onclick = () => guide.close();
   guide.onclose = () => canvas.focus();
   for (const button of [$('fire'),...document.querySelectorAll('[data-key]')]) {
+    const key = button.dataset.key || 'KeyF';
     button.onpointerdown = e => {
       if (e.button !== 0) return;
       button.setPointerCapture(e.pointerId);
-      if (button.id === 'fire') shot = true;
-      held.set(e.pointerId,button.dataset.key || 'KeyF');
+      shortcuts[key]?.();
+      held.set(e.pointerId,key);
     };
     button.onlostpointercapture = e => held.delete(e.pointerId);
     button.onclick = e => {
-      if (e.detail === 0 && button.id === 'fire') shot = true;
+      if (e.detail === 0) shortcuts[key]?.();
     };
   }
   function move(e) {
@@ -81,12 +103,31 @@ export function rangeInput({select,reload,toggleView,toggleBoots,reset,unlock}) 
   };
   stick.onpointermove = move;
   stick.onlostpointercapture = e => { if (stickId === e.pointerId) center(); };
+  function point(e) {
+    aim = document.pointerLockElement === canvas ? undefined : {x:e.clientX,y:e.clientY};
+  }
+  canvas.oncontextmenu = e => e.preventDefault();
   canvas.onpointerdown = e => {
-    if (drag || e.button!==0) return;
+    if (drag || guide.open) return;
+    if (e.button === 0 && e.pointerType !== 'touch') {
+      point(e);
+      fire();
+      held.set(e.pointerId,'KeyF');
+      return;
+    }
+    if (document.pointerLockElement === canvas || (e.button !== 0 && e.button !== 2)) return;
+    aim = undefined;
     canvas.setPointerCapture(e.pointerId);
     drag = {id:e.pointerId,x:e.clientX,y:e.clientY,distance:0};
   };
   canvas.onpointermove = e => {
+    if (guide.open || document.pointerLockElement === canvas) return;
+    if (!drag && e.pointerType !== 'touch') {
+      // Chromium can send a stationary (0,0) move on page load. Keep the
+      // keyboard sight centred until a cursor is actually present.
+      if (!aim && !e.clientX && !e.clientY && !e.movementX && !e.movementY) return;
+      return point(e);
+    }
     if (drag?.id !== e.pointerId) return;
     dx += e.clientX - drag.x;
     dy += e.clientY - drag.y;
@@ -95,12 +136,35 @@ export function rangeInput({select,reload,toggleView,toggleBoots,reset,unlock}) 
     drag.y = e.clientY;
   };
   canvas.onpointerup = e => {
-    if (drag?.id === e.pointerId && drag.distance < 5) shot=true;
+    held.delete(e.pointerId);
+    if (drag?.id === e.pointerId && e.pointerType === 'touch' && drag.distance < 5) {
+      point(e);
+      fire();
+    }
   };
-  canvas.onlostpointercapture = e => { if (drag?.id === e.pointerId) drag=undefined; };
+  canvas.onpointerleave = e => {
+    if (e.pointerType === 'touch' || document.pointerLockElement === canvas) return;
+    held.delete(e.pointerId);
+    aim = undefined;
+  };
+  canvas.onpointercancel = canvas.onlostpointercapture = e => {
+    held.delete(e.pointerId);
+    if (drag?.id === e.pointerId) drag = undefined;
+  };
   return {
     get paused() { return guide.open || document.hidden; },
     read(dt) {
+      // CSS pixels stay valid across a resize and at any device pixel ratio.
+      const cursor = shot ? shot.aim : aim;
+      let aimX = 0, aimY = 0;
+      if (cursor) {
+        const box = canvas.getBoundingClientRect();
+        if (box.width && box.height && cursor.x >= box.left && cursor.x <= box.right &&
+            cursor.y >= box.top && cursor.y <= box.bottom) {
+          aimX = 2*(cursor.x-box.left)/box.width - 1;
+          aimY = 1 - 2*(cursor.y-box.top)/box.height;
+        }
+      }
       const input = {
         turn:axis('ArrowLeft','ArrowRight')*dt*1.55 - dx*.003,
         tilt:axis('ArrowUp','ArrowDown')*dt*1.15 - dy*.003,
@@ -108,10 +172,12 @@ export function rangeInput({select,reload,toggleView,toggleBoots,reset,unlock}) 
         right:axis('KeyD','KeyA') + moveX,
         jog:!!(down('ShiftLeft') || down('ShiftRight')),
         lift:axis('Space','KeyC'),
-        trigger:shot || !!down('KeyF'),single:shot,
+        aimX,aimY,jump,
+        trigger:!!shot || !!down('KeyF'),single:!!shot,
       };
       dx = dy = 0;
-      shot = false;
+      shot = undefined;
+      jump = false;
       return input;
     },
   };

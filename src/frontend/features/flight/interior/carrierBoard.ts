@@ -37,6 +37,7 @@ export function openCarrierInterior(
   const compass = glass.querySelector('#hud-bearing')!;
   const degrees = glass.querySelector('#hud-heading')!;
   const suitPanel = byId('suit');
+  const jump = button('jump');
   byId<HTMLAnchorElement>('range').href = carrierYard + 'goliath-range.html';
   byId<HTMLAnchorElement>('cinematic').href = carrierYard + 'goliath.html';
   const tanks = document.createElement('section');
@@ -154,8 +155,11 @@ export function openCarrierInterior(
 
   const touch = matchMedia('(pointer:coarse)');
   let lastControls = '';
+  let impactId = 0, touchdownUntil = 0;
+  let wearer: typeof scene.crew;
   function updateWalk() {
-    const suit = scene.crew?.suit;
+    const { crew } = scene;
+    const suit = crew?.suit;
     const worn = !!suit;
     glass.hidden = !suit || !(scene.visor || scene.blocked);
     if (suit && !glass.hidden) {
@@ -167,10 +171,25 @@ export function openCarrierInterior(
       glass.classList.toggle('boosting',suit.boosting);
     }
     const rack = scene.availableRack;
-    if (suit) {
-      set('jet-state',suit.boosting ? 'Boost' : suit.fuelKg <= 0 ? 'Jets empty' : 'Jet pack');
+    if (crew && suit) {
+      if (wearer !== crew) {
+        wearer = crew;
+        impactId = suit.impactId;
+        touchdownUntil = 0;
+      }
+      if (impactId !== suit.impactId) {
+        impactId = suit.impactId;
+        touchdownUntil = flight.elapsed + 1.5;
+      }
+      const unavailable = !crew.grounded || suit.fuelKg <= 0;
+      if (jump.disabled !== unavailable) jump.disabled = unavailable;
+      const vz = crew.velocity.z;
+      set('vertical',!crew.grounded
+        ? crew.footroom.toFixed(2) + ' m clear · ' + (vz > 0 ? '+' : '') + vz.toFixed(2) + ' m/s'
+        : flight.elapsed < touchdownUntil ? 'Touchdown · ' + suit.impactSpeed.toFixed(2) + ' m/s' : '');
+      set('jet-state',suit.boosting ? (suit.jumpRemaining > 0 ? 'Jump' : 'Boost') : suit.fuelKg <= 0 ? 'Jets empty' : 'Jet pack');
       set('suit-fuel',suit.fuelKg.toFixed(2) + ' kg');
-    }
+    } else wearer = undefined;
 
     // Only the gauges need refreshing during ordinary movement.
     const controls = [view,deck.id,rack,suit?.boots,scene.visor,scene.blocked,scene.seated,touch.matches].join('/');
@@ -178,6 +197,7 @@ export function openCarrierInterior(
     lastControls = controls;
     suitPanel.hidden = !worn && (!scene.crew || deck.id !== 'D13');
     byId('armor-hud').hidden = !worn;
+    jump.hidden = !worn;
     byId('movement').hidden = scene.seated || worn;
     button('strap').disabled = worn;
     button('strap').title = worn ? 'Doff Goliath before strapping in' : '';
@@ -192,15 +212,15 @@ export function openCarrierInterior(
         const mode = scene.visor ? 'Visor' : scene.blocked ? 'Visor (auto)' : 'Third person';
         set('suit-status',mode + ' · ' + (suit.boots ? 'Mag boots' : 'Boots off'));
         set('suit-help',touch.matches
-          ? 'Drag to look. Hold Up to boost or Down to descend. Use opposite thrust to stop drifting.'
-          : 'WASD to move · Space to boost · C to descend. Counter drift with opposite thrust. B boots · V visor · E doff');
+          ? 'Drag to look. Tap Jump on deck. Hold Up to boost or Down to descend. Counter drift with opposite thrust.'
+          : 'WASD to move · J to jump from deck · Space to boost · C to descend. Counter drift with opposite thrust. B boots · V visor · E doff');
       } else {
         set('suit-help',rack ? rack + (touch.matches ? ' ready to equip.' : ' ready · Press E to equip.')
           : 'Return to the Goliath station or walk to a rack to equip.');
       }
     }
     set('hint',scene.seated ? 'Harness locked   ·   Drag to look   ·   Release to walk'
-      : worn ? 'WASD move   ·   Drag to ' + (scene.visor || scene.blocked ? 'look' : 'orbit') + '   ·   Space boost   ·   C descend'
+      : worn ? 'WASD move   ·   Drag to ' + (scene.visor || scene.blocked ? 'look' : 'orbit') + '   ·   J jump   ·   Space boost   ·   C descend'
       : rack ? 'E equip Goliath   ·   WASD move   ·   Drag to look'
       : 'WASD to move   ·   Drag to look   ·   Real time');
   }
@@ -208,10 +228,10 @@ export function openCarrierInterior(
   function update() {
     updateWalk();
     const { crew } = scene;
-    const { attitude, thermal, propellant, vehicle, impact, dropships, driveLocked } = flight;
+    const { attitude, thermal, propellant, vehicle, impact, dropships, driveLocked, driveOffline } = flight;
     const paused = options.isPaused();
     const g = scene.gravity().multiplyScalar(1 / vehicle.standardGravity);
-    const locked = !!impact || driveLocked || propellant <= 0;
+    const locked = !!impact || driveLocked || propellant <= 0 || (driveOffline && !flight.demand && !flight.pilot?.active);
     set('g',g.length().toFixed(4) + ' g');
     set('lateral',Math.hypot(g.x,g.y).toFixed(4) + ' g');
     set('temperature',thermal.temperature.toFixed(1) + ' K');
@@ -229,11 +249,14 @@ export function openCarrierInterior(
     const t = Math.floor(flight.elapsed + 1e-8);
     set('time',[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(pad).join(':'));
     set('pause',paused ? 'Resume' : 'Pause');
-    set('thrust',locked ? 'Drive locked' : flight.demand ? 'Cut thrust' : flight.pilot?.active ? 'Disengage' : 'Burn 0.38 g');
+    set('thrust',locked ? (driveOffline ? 'Drive offline' : 'Drive locked')
+      : flight.demand ? 'Cut thrust' : flight.pilot?.active ? 'Disengage' : 'Burn 0.38 g');
     button('thrust').disabled = locked;
     set('interlock',impact ? 'Impact with ' + impact + '. Return to flight to reset.'
       : !propellant ? 'CO₂ propellant depleted.'
       : driveLocked ? 'Drive locked until the dropship clears the carrier.'
+      : driveOffline ? 'Drive offline. Return to flight and repair systems in Damage drill.'
+      : flight.driveLimit === 'damage' ? 'Reduced thrust. Return to flight and repair systems in Damage drill.'
       : thermal.limited ? 'Drive temperature high. Thrust is limited.' : '');
     const contact = scene.seated ? 'Strapped in' : crew?.grounded ? 'On deck' : 'Floating';
     set('subtitle',scene.seated ? contact+'   ·   '+watchNames[seat.selectedIndex]
@@ -266,6 +289,18 @@ export function openCarrierInterior(
   selector.onchange = () => activate(Number(selector.value));
   rate.onchange = () => { normalRate = Number(rate.value); options.setRate(normalRate); };
   for (const b of views) b.onclick = () => activate(Number(selector.value), b.dataset.view as CarrierView);
+  // A second finger can jump while the first holds a movement key. It
+  // won't always generate a click. Keep keyboard activation separate.
+  function jumpFromDeck() {
+    scene.suitControl('KeyJ');
+    canvas.focus({preventScroll:true});
+  }
+  jump.onpointerdown = e => {
+    if (e.button !== 0 || jump.disabled) return;
+    e.preventDefault();
+    jumpFromDeck();
+  };
+  jump.onclick = e => { if (!e.detail) jumpFromDeck(); };
   dlg.querySelectorAll<HTMLButtonElement>('[data-code]').forEach(b => {
     b.onpointerdown = e => {
       e.preventDefault();

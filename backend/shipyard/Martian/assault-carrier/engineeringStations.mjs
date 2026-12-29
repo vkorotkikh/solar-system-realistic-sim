@@ -172,6 +172,44 @@ export function seat(g) {
   restraints(g);
 }
 
+// A cable chase rises behind each monitor. The folded sides of the hood
+// screen adjacent stations without blocking access from the centre aisle.
+function monitorBay(g) {
+  loft(g,'slate',[
+    [2.071,0,1.526,.78,.143,.055],[2.274,0,1.45,.831,.228,.049],
+    [2.371,0,1.475,.831,.206,.041],
+  ]);
+  block(g,'black',0,1.172,2.298,1.693,.154,.119);
+  block(g,'steel',0,1.178,2.368,1.711,.213,.037);
+  for (const s of sides) {
+    const x = s*.82;
+    loft(g,'steel',[
+      [.895,x,1.392,.047,.196,.021],[1.126,x,1.398,.047,.232,.021],
+      [1.354,x,1.421,.047,.214,.021],[1.936,x,1.421,.047,.214,.021],
+      [2.256,x,1.413,.047,.24,.021],
+    ]);
+    block(g,'black',x,1.206,1.627,.105,.056,.561);
+    block(g,'oxide',x,1.172,1.773,.079,.018,.192);
+    drum(g,'steel',x,1.125,1.518,.021,.273,8);
+    for (const h of [1.386,1.65]) block(g,'edge',x,1.151,h,.06,.078,.05);
+    // Separate conduit and cold plate for each half of the electronics bay.
+    block(g,'plate',s*.47,1.529,2.504,.504,.164,.348);
+    block(g,'black',s*.47,1.438,2.518,.42,.031,.212);
+    for (let i=0;i<5;i++) block(g,'steel',s*(.312+i*.079),1.41,2.518,.04,.047,.195);
+    for (const x of [.374,.566]) {
+      drum(g,x<.5?'edge':'black',s*x,1.542,2.858,.049,.393,10);
+      block(g,'slate',s*x,1.542,2.713,.132,.141,.071);
+    }
+    block(g,'steel',s*.47,1.563,3.343,.376,.222,.687);
+    block(g,'oxide',s*.47,1.563,3.146,.391,.237,.071);
+    block(g,'black',s*.47,1.563,3.683,.438,.278,.151);
+    for (let i=0;i<3;i++) {
+      block(g,'slate',s*(.171+i*.234),1.077,2.297,.213,.044,.086);
+      block(g,i===0?'ion':'edge',s*(.171+i*.234),1.05,2.297,.126,.017,.017);
+    }
+  }
+}
+
 // Keep the aisle clear by cantilevering the instrument tray from the
 // side cheeks. The two pedals and their runners slide below the tray.
 function terminal(g) {
@@ -263,6 +301,7 @@ function terminal(g) {
     block(g,i===2 ? 'oxide' : 'plate',.158+.082*i,glass-.001,elevation-.195+w/3,.047,.002,w*.667);
   }
   block(g,'ion',-.387,glass-.001,elevation+.273,.502,.002,.018);
+  monitorBay(g);
 }
 
 export function engineeringStations(g) {

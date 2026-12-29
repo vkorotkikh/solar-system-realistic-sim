@@ -22,7 +22,14 @@ export interface GoliathPose {
   airborne?: boolean;
   /** Blend from deck contact (0) to free flight (1). Defaults to the airborne state. */
   airBlend?: number;
-  boost?: boolean;
+  /** Vertical velocity in metres per second, positive away from the deck. */
+  verticalSpeed?: number;
+  /** Compression of the legs on landing, from 0 to 1 at maximum load. */
+  landing?: number;
+  /** Instantaneous plume power, either on/off or a fraction from 0 to 1. */
+  boost?: boolean | number;
+  /** Smoothed thrust fraction for body posture. Defaults to the current boost. */
+  thrust?: number;
   headYaw?: number;
   /** View and aim pitch in radians, positive up. */
   headPitch?: number;
@@ -30,6 +37,8 @@ export interface GoliathPose {
   weapon?: GoliathWeapon;
   /** Recoil amplitude from 0 to 1. */
   kick?: number;
+  /** Progress through the rifle reload cycle. Zero while idle. */
+  reload?: number;
 }
 
 export function createGoliath(options?: {

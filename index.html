@@ -832,6 +832,7 @@
           </div>
           <div class="flight-nav">
             <button class="button" type="button" id="flight-ship" hidden>Follow ship</button>
+            <button class="button" type="button" id="flight-damage" hidden aria-controls="flight-damage-panel" aria-expanded="false">Damage drill</button>
             <button class="button" type="button" id="flight-carrier-bay" hidden aria-controls="flight-drop-controls">Dropships</button>
             <button class="button" type="button" id="flight-drop-return" hidden>Follow ship</button>
             <button class="button" type="button" id="flight-bay" aria-controls="flight-bay-controls" title="Watch the bay doors and launch Kite from outside Hyperion">Rear hangar</button>
@@ -849,6 +850,22 @@
             <span>Velocity</span>
             <span id="flight-target-key" hidden>Orbit</span>
             <span id="flight-scale" title="Map scale at the center of the view"></span>
+          </div>
+          <div id="flight-damage-panel" hidden role="group" aria-label="Scirocco damage drill">
+            <div class="flight-damage-actions">
+              <select id="flight-damage-target" aria-label="Impact location"></select>
+              <button class="button" type="button" id="flight-rail">Rail hit</button>
+              <button class="button" type="button" id="flight-blast">Blast</button>
+              <button class="button" type="button" id="flight-repair" title="Restore systems and seal leaks. Fuel spent and trajectory changes persist.">Repair</button>
+            </div>
+            <div class="flight-damage-readout">
+              <span>Hull <strong id="flight-hull"></strong></span>
+              <span>Pressure <strong id="flight-pressure"></strong></span>
+              <span>Drive <strong id="flight-drive-health"></strong></span>
+              <span>RCS <strong id="flight-rcs-health"></strong></span>
+              <span>Leak <strong id="flight-leak"></strong></span>
+            </div>
+            <span id="flight-damage-report" role="status"></span>
           </div>
           <div id="flight-navigation" role="group" aria-label="Flight navigation">
             <select id="flight-target" aria-label="Destination" aria-describedby="flight-nav-orbit flight-nav-range"></select>

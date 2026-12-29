@@ -47,7 +47,8 @@
 .visor-line b {font-size:2.3em;font-weight:500;line-height:1;letter-spacing:0;color:var(--ink)}
 .visor-motion {left:var(--inset)}
 .visor-loadout {right:var(--inset);color:var(--flare);border-color:#f7986899}
-#hud-boots {margin-left:auto}
+.visor-height,#hud-jets {margin-left:auto}
+#hud-altitude {font-size:1.45em}
 #hud-weapon {margin-right:auto}
 #hud-ammo {font-size:3em}
 #hud-capacity {font-size:1.3em}
@@ -96,11 +97,8 @@
 .goliath-hud[data-armament=rifle] .visor-arc {display:none}
 .goliath-hud[data-armament=missile] .visor-arc {transform:scale(1.5);stroke:var(--flare)}
 #hud-hit {stroke:#ffbd7c;stroke-width:4.5;opacity:0}
-#hud-reload {
-  position:absolute;top:calc(50% + max(36px,7vh));left:50%;transform:translateX(-50%);
-  padding:4px 8px;color:var(--flare);background:#05121dd9;border-top:1px solid;white-space:nowrap;
-}
-#hud-reload:empty {display:none}
+.goliath-hud.reloading .visor-loadout .visor-gauge {mask-image:none;color:var(--phosphor)}
+#hud-reload {min-height:1.2em;letter-spacing:.04em;color:var(--phosphor);white-space:nowrap}
 
 @media (pointer:coarse),(max-width:950px) {
   .visor-instrument {bottom:166px}
@@ -134,5 +132,5 @@
 }
 @media (max-width:370px) {
   #hud-weapon {white-space:normal;line-height:1.1}
-  .visor-line {gap:.3em;font-size:10px}
+  .visor-line,#hud-reload {gap:.3em;font-size:10px;letter-spacing:0}
 }

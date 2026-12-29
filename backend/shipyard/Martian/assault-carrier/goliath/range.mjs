@@ -111,7 +111,7 @@ function start() {
     // Converge the chase and visor sights at the middle practice target's
     // starting distance. The offset camera keeps the barrel out of the reticle.
     eye.copy(crew.position);
-    eye.z -= .032;
+    eye.z -= .032 + .085*suit.landing;
     direction.copy(forward).multiplyScalar(Math.cos(pitch)).setZ(Math.sin(pitch));
     point.copy(eye).addScaledVector(direction,18);
     const c = camera.position;
@@ -171,16 +171,19 @@ function start() {
     if (crew.grounded && !input.jog && !input.lift) {
       travel.clampLength(0,1).multiplyScalar(1.22/GOLIATH.walkSpeed);
     }
+    if (input.jump) crew.suit.requestJump();
     crew.step(dt,travel,field);
     const inside = follow();
+    const {aimX,aimY} = input;
+    const aim = sight.aim(eye,point,aimX,aimY);
     kick *= Math.exp(-dt*15);
     hit = Math.max(0,hit-4*dt);
-    const {weapon} = drill;
-    suit.update(crew,0,time,dt,yaw,pitch,weapon,kick);
-    sight.update(inside ? weapon : undefined,kick,time,pitch);
+    const {weapon,reloadProgress,reloadStage,reloading} = drill;
+    suit.update(crew,0,time,dt,aim.yaw,aim.pitch,weapon,kick,reloadProgress);
+    sight.update(inside ? weapon : undefined,kick,time,aim.pitch,reloadProgress);
     if (inside) muzzle.copy(sight.muzzle(weapon));
     else actor.getObjectByName(muzzles[weapon]).getWorldPosition(muzzle);
-    const events = drill.step(dt,input.trigger,camera.position,direction,muzzle,input.single);
+    const events = drill.step(dt,input.trigger,camera.position,aim.direction,muzzle,input.single);
     rotor.quaternion.setFromAxisAngle(axis,drill.rotorAngle);
     sight.rotor.quaternion.copy(rotor.quaternion);
     round.visible = drill.chambered;
@@ -196,7 +199,8 @@ function start() {
       drone.root.position.copy(target.position);
       drone.update(time,target.health);
     });
-    hud.update({weapon,ammo:drill.ammo,capacity:drill.capacity,reloading:drill.reloading,kills:drill.kills,
+    hud.update({weapon,ammo:drill.ammo,capacity:drill.capacity,reloading,kills:drill.kills,
+      reloadProgress,reloadStage,aimX,aimY,altitude:crew.footroom,
       speed:crew.velocity.length(),fuel:crew.suit.fuelKg/GOLIATH.fuelKg*100,
       boost:crew.suit.boosting,boots:crew.suit.boots,aim:inside,hit,targets:contacts(),time,yaw,pitch});
     renderer.render(scene,camera);

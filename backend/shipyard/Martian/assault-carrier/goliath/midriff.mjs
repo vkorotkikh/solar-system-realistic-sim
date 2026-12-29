@@ -1,6 +1,6 @@
 import {
   BufferGeometry, CatmullRomCurve3, ExtrudeGeometry, Float32BufferAttribute,
-  LatheGeometry, Mesh, Shape, TubeGeometry, Vector2, Vector3,
+  Mesh, Shape, TubeGeometry, Vector2, Vector3,
 } from 'three';
 import { loft, material, rod } from './kit.mjs';
 
@@ -320,38 +320,32 @@ function tendons(g, hero, s) {
 }
 
 function hip(g, hero, s) {
-  // Shrouded gimbal with a flush outboard trunnion and canted aft nozzle.
-  const pod = [
-    [1.227,.021,.038,s*.177,.077],
-    [1.257,.034,.071,s*.177,.075],
-    [1.304,.038,.077,s*.171,.064],
-    [1.355,.024,.059,s*.167,.051],
-    [1.376,.018,.035,s*.159,.036],
+  // A closed shroud carries the belt down to the lateral hip pivot.
+  const shroud = [
+    [1.236,.024,.036,s*.175,.061,.62],
+    [1.257,.034,.056,s*.177,.065,.54],
+    [1.304,.038,.062,s*.171,.061,.54],
+    [1.355,.024,.059,s*.167,.051,.62],
+    [1.376,.018,.035,s*.159,.036,.62],
   ];
-  loft(g,'shadow',pod,hero?20:8);
-  const start = new Vector3(s*.176,.152,1.235);
-  const thrust = new Vector3(s*.24,.4,-.884534).normalize();
-  const point = d => start.clone().addScaledVector(thrust,d*.001).toArray();
-  if (!hero) {
-    rod(g,'shadow',point(-79),point(-2),.024,7);
-    rod(g,'rubber',point(-4),point(0),.018,7);
-    return;
+  loft(g,'shadow',shroud,hero?20:8);
+  // The lower two leaf pivots share a saddle under overlapping cheek plates.
+  const guard = (finish,rows,d,b) => shell(g,finish,
+    rows.map(row => row.map(([x,y,z]) => [s*x,y,z])),d,b,s>0);
+  guard('shadow',[
+    [[95,130,1351],[132,124,1358],[170,108,1352]],
+    [[95,131,1260],[137,127,1251],[179,112,1248]],
+  ],24,hero?2:0);
+  if (!hero) return;
+  for (const z of [1272,1331]) {
+    guard('plate',[
+      [[112,132,z+16],[138,132,z+22],[178,122,z+18],[192,109,z+9]],
+      [[108,133,z],[138,135,z-4],[176,128,z-8],[197,103,z-15]],
+      [[115,132,z-11],[136,134,z-19],[175,127,z-26],[197,102,z-26]],
+    ],18,1.8);
+    rod(g,'rubber',mm([s*129,126,z]),mm([s*129,135,z]),.005,8);
+    rod(g,'plate',mm([s*129,134,z]),mm([s*129,136,z]),.003,6);
   }
-  // Turn the outer skirt, nozzle lip and interior throat on the plume axis.
-  const nozzle = (finish,profile) => {
-    const lathe = new LatheGeometry(profile.map(([r,d]) => new Vector2(.001*r,.001*d)),24);
-    const part = new Mesh(lathe,material(finish));
-    part.quaternion.setFromUnitVectors(new Vector3(0,1,0),thrust);
-    part.position.copy(start);
-    g.add(part);
-  };
-  nozzle('shadow',[[24,-74],[28,-67],[28,-36],[26,-34],[26,-16],[24,-14],[23,-6],[22,-2]]);
-  nozzle('copper',[[25,-29],[26.7,-28],[26.7,-26],[25,-25]]);
-  nozzle('plate',[[25,-34],[27,-33],[27,-30],[25,-29]]);
-  nozzle('edge',[[22,-5],[23,-4],[23,-1],[22,0],[18,0],[17,-1]]);
-  nozzle('rubber',[[17,-1],[15,-7],[10,-19],[10,-24]]);
-  rod(g,'rubber',point(-26),point(-23),.012,16);
-  rod(g,'shadow',point(-80),point(-69),.026,20);
   const hub = (finish,x,r,len,segments=20) =>
     rod(g,finish,mm([s*(x-len),47,1282]),mm([s*x,47,1282]),r*.001,segments);
   hub('plate',216,32,24);
