@@ -2,6 +2,8 @@
 
 Give each sister one team of three tracked excavators that carry their own spoil and one grader with a blade, roller and depth gauge. Opposed bucket drums reduce the horizontal force that the tracks must resist. [NASA’s Kennedy test bed](https://ares.jsc.nasa.gov/projects/simulants/dust-testing-facilities/kennedy-space-center.html) lists 94 kg per cycle and 0.25 m/s for a 66 kg laboratory RASSOR. These are useful targets for a heavier, protected machine. Mars endurance, traction and compaction remain unproven.
 
+Test replaceable teeth on the bucket drums and grader blade against shallow, friable rock. Measure tooth wear, reaction loads and thrown fragments. Stop on stalls or unexpected ice. Keep the [light hauler’s pick](../transport/trailers.md) for small samples.
+
 Budget 600 kg per machine, including 220 kg for the chassis and drives, 120 kg for tools, 80 kg for controls and thermal protection, five 18 kg removable battery modules and 90 kg for restraints, cradle and charger. Two drive off each 2.90 × 2.20 × 1.30 m packed pallet. Each team takes two slots and 2.4 t. Load one pair per lane. Loaded recovery mass reaches 510 + 90 = 600 kg per excavator.
 
 ## One powered work sol

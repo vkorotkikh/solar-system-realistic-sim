@@ -1,24 +1,28 @@
 # Mars robotic precursor
 
-Open the [14-page field plan](Mars-precursor.pdf), [editable workbook](Mars-freight.xlsx) or [text edition](Mars-precursor.md). The [planning decision](../mars-robotic-precursor.md) was approved on 30 December 2026. The [review record](Review.md) covers the brief. The full plan explains why southern Arcadia merits a survey on page 2 and reconciles the 62.60 t and 62.70 t additions on page 7.
+Open the [14-page field plan](Mars-precursor.pdf), [editable workbook](Mars-freight.xlsx) or [text edition](Mars-precursor.md). Explore the [lander and work sites in 3D](../../../backend/shipyard/Martian/precursor/README.md). The [planning decision](../mars-robotic-precursor.md) covers the mission direction. The [review record](Review.md) preserves the original review and links the revised assumptions.
 
 ## Reading the numbers
 
-The 2 t communications load is a separate first transport. The 26.24 t minimum is included in the 151.54 t working manifest, which sits inside the two 100 t allowances. These quantities do not add together. The launch and ground equipment assumptions remain provisional. The case layout uses a removable internal rack within a reference launch envelope. A taller straight bay, lighter 20–40 t missions and alternative fleet splits are separate studies.
+The [campaign](transport/campaign.md) proposes **12 Mars-bound spacecraft and 268 surface robots**. Two mapping orbiters and two separate [R1 rover deliveries](transport/topography.md) precede T1. Each rover weighs about 1 t before delivery hardware. An instrumented heavy demonstrator follows T1. The six later freight ships carry up to 240 robots.
 
-The first heavy landings use advanced chemical propulsion. A distinct later service compares a Drover-style hydrogen thermal pusher with nuclear electric propulsion. The 40 t later delivery stops in orbit. Orbiters and depot servicers are separate from the 267 proposed surface machines.
+**T1 carries 26 robots.** Each [1,130 kg tray](transport/t1cargo.md) includes two bipeds, two haulers, five micro rovers, four helicopters, a protected radio hut, two raised solar arrays with batteries and a tool case. The trays total 2,260 kg, leaving 240 kg for cargo growth. Fixed hardware adds 460 kg. Each station must pass the [power](transport/poweraudit.md) and [communications](transport/commsaudit.md) tests alone.
+
+**Heavy pair A carries 151.54 t.** This includes the 26.24 t minimum plus [62.60 and 62.70 t of additions](freight/bigmanifest.md), leaving 48.46 t across two 100 t allowances. The proposed [removable rack](freight/packing.md) uses a reference launch envelope. Actual fit and retrieval remain open.
+
+The first heavy landings use advanced chemical propulsion. A distinct later service compares a Drover-style hydrogen thermal pusher with nuclear electric propulsion. The 40 t later delivery stops in orbit. The surface count excludes orbiters and depot servicers.
 
 ## Editing the workbook
 
-Change blue assumptions. Green cells recalculate. “Custom” on Flight uses the customer cargo already in orbit. Stages compares pushing that same ship. Change the powered descent allowance to 1,800 m/s and dry mass to 150 t to check the harder case. The packing sheet, robot counts and schedule remain reference configurations. Fit and stability require separate testing after a manifest change.
+Change blue assumptions. Green cells recalculate. On T1, vary packed masses and fixed equipment to check the cargo and ship limits. The Robots sheet uses the T1 quantities. “Custom” on Flight uses the customer cargo already in orbit. Stages compares pushing that same ship. Change the powered descent allowance to 1,800 m/s and dry mass to 150 t to check the harder case. The packing layout and schedule remain reference configurations. Fit and stability require separate testing after a manifest change.
 
 ## Verification
 
-All 207 spreadsheet formulas were independently recalculated, including checks of three input changes. The 14-page PDF was rendered and checked for clipping and missing links. The hour-by-hour energy example is an accounting check only. No spacecraft, rover autonomy, physical deployment or flight tests were run.
+All 235 spreadsheet formulas were independently recalculated. The six test scenarios included a T1 overload. The 14-page PDF was rendered and checked for clipping and missing links. The hour-by-hour energy example is an accounting check only. No spacecraft, rover autonomy, physical deployment or flight tests were run.
 
 ## Technical notes
 
-The integrated plan takes precedence where a note tests an alternative. The notes contain calculations, failure cases, links to primary sources and proposed acceptance tests.
+The integrated plan supersedes the earlier single-rover survey and 1 t tray estimates. The compact 16-position deck, straight bay, lighter 20–40 t loads and alternative fleet splits remain comparison studies. The notes give calculations, sources, failure cases and proposed acceptance tests.
 
 ### Flight and packing
 
@@ -46,7 +50,7 @@ The integrated plan takes precedence where a note tests an alternative. The note
 - [From orbital survey to two clear exits](transport/topography.md)
 - [Why fly communications ahead of the heavy demonstration?](transport/campaign.md)
 - [A dedicated lander for the first two stations](transport/lightflight.md)
-- [What fits on the first lander](transport/t1cargo.md)
+- [What fits on the first transport](transport/t1cargo.md)
 - [Tray P links local robots to two Mars orbiters](transport/primarylink.md)
 - [Tray B direct Earth backup](transport/backupdish.md)
 - [Two insulated radio huts](transport/comhousing.md)
@@ -54,7 +58,7 @@ The integrated plan takes precedence where a note tests an alternative. The note
 - [What reaches Earth after a failure?](transport/commsaudit.md)
 - [Power for two independent radios](transport/suncrate.md)
 - [Will one cassette keep a radio online?](transport/poweraudit.md)
-- [Two humanoid technicians](transport/bipeds.md)
+- [Four humanoid technicians](transport/bipeds.md)
 - [Wheels clear the first route](transport/fliers.md)
 - [Installing a radio station with one hauler](transport/trailers.md)
 - [From touchdown to the first verified message](transport/startup.md)

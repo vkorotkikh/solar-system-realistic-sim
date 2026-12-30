@@ -4,6 +4,8 @@
 
 ## Three alternatives
 
+These early comparisons predate the [two independent survey deliveries](../transport/campaign.md) and [expanded freight allocation](../freight/bigmanifest.md).
+
 **Small pathfinder.** A rover comparable in mass to [NASA’s 1,025 kg Perseverance](https://science.nasa.gov/mission/mars-2020-perseverance/rover-components/) can measure local settlement, wheel slip and seasonal sunlight. Its mass excludes the delivery spacecraft. Even a successful traverse leaves full-scale braking, exhaust erosion and unloading untested.
 
 **Two smaller loads.** Consider 20 t of accessible cargo capacity per ship. [NASA’s lander trade, page 6](https://ntrs.nasa.gov/api/citations/20170003405/downloads/20170003405.pdf#page=6) studied 20–27 t and identified packaging difficulties for larger payloads. For the proposed trial, each ship carries two sets of service robots and navigation equipment, power, scouts and movers, plus one shelter and one spares kit. That totals 2 × (1.05 + 2.50 + 0.36 + 1.20) + 2.40 = 12.62 t. Add a 1 t field trial on the utility ship. With split spares the utility load occupies twelve positions and grows to 17.71 t at +30%. [Individual pallets still need repacking](masscheck.md). Require at least twelve accessible positions, six per lane, even if this means deferring housing and resource trials.

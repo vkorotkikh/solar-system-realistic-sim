@@ -1,5 +1,7 @@
 # Getting robots from the rocket to the ground
 
+This compact fallback predates the [working heavy manifest](../freight/bigmanifest.md). Use the [tapered packing study](../freight/packing.md) for full loads.
+
 Test **16 pallet positions per ship** against a dedicated carrier design. The [GO-LoW study, table 10](https://ntrs.nasa.gov/api/citations/20240003762/downloads/NIAC_2023_PhI_Knapp_GO_LoW.pdf#page=58) assumed 8 m diameter and 8 m before taper for Starship. [NASA tested a lunar elevator mockup](https://www.nasa.gov/image-article/nasa-astronauts-test-spacex-elevator-concept-for-artemis-lunar-lander/). Both Mars doors, hoists and surrounding structure still need design and qualification.
 
 ## Stowage and protection

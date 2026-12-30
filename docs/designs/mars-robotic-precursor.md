@@ -8,17 +8,21 @@ Mode: Builder
 
 ## Decision
 
-Before the later Drover expedition, deliver maps, a working radio network and measured limits on landing, surface work and power. Drover vehicle and crew requirements remain open. Survey southern Arcadia with two mapping and relay orbiters, then a separate ground rover. Reject weak soil, inadequate winter power or overlapping hazard zones.
+Before the later Drover expedition, deliver maps, a working radio network and measured limits on landing, surface work and power. Drover vehicle and crew requirements remain open. Survey [southern Arcadia](mars-precursor/notes/siting.md) first. Low elevation gives more atmosphere for braking and smooth plains could accommodate separated landings. Reject weak soil or overlapping hazard zones. If winter power fails, resurvey the lower-latitude PM-1 site and repeat descent analysis for its higher elevation.
+
+The [campaign](mars-precursor/transport/campaign.md) proposes 12 Mars-bound spacecraft and 268 surface robots. Send two mapping and relay orbiters, then [two roughly 1 t R1 rovers](mars-precursor/transport/topography.md) on independent landers. Require ground measurements at both T1 landing options. The [field plan and workbook](mars-precursor/README.md) give the current allocations. Approval covers the planning direction only.
 
 ## First transport
 
-Send a small chemical lander to the surveyed site before risking heavy freight. Each of two independent exits carries a humanoid, two haulers, four rovers and six flyers. Each 1 t load includes a protected radio hut, 40 m² of solar panels and 10 kWh of storage. Per exit allow 150 kg for the biped, 200 for haulers, 80 for rovers, 120 for flyers, 170 for the radio and shelter, 250 for solar and storage, and 30 for tools. Allow 460 kg separately for two lifts, ramps, racks, startup batteries and wings. Weigh both loads and test deployment with one exit jammed. Trim flyers first or resize the lander if either fails.
+Send a small chemical lander to the surveyed site before risking heavy freight. Each [1,130 kg tray](mars-precursor/transport/t1cargo.md) carries two bipeds, two haulers, five micro rovers and four helicopters. Each also includes a protected radio hut, 40 m² of raised panels, 10 kWh of storage and tools including a stowed geology pick. T1 carries 26 robots in 2,260 kg of removable equipment. Reserve the remaining 240 kg of cargo capacity for growth.
 
-One hut relays through orbit. The other points directly at Earth for short messages. Test each alone through a night and a two-way contact with both bipeds and all flyers parked. Loss of both haulers on one side suspends that installation. Require both links before expansion.
+Allow 460 kg separately for two lifts, ramps, racks, startup batteries and wings. Weigh both loads and test deployment with one exit jammed. Trim flyers first or resize the lander if either fails.
+
+One hut relays through orbit. The other points directly at Earth for short messages. Test each alone through a night and a two-way contact with all four bipeds and eight flyers parked. Loss of both haulers on one side suspends that installation. Require both links before expansion. Release at most [one technician pair](mars-precursor/transport/bipeds.md) for guided lifts and repairs. Keep a second pair in reserve. Limit each biped and any shared load to 2 kg until tested.
 
 ## Heavy freight
 
-Design two uncrewed Starship-class ships for 100 t of packaged cargo each. Start with 75.22 t on the carrier and 76.32 t on utility, including extra power, spares and paving. Protect the balance for growth. Qualify 75–100 t including worst center of gravity. Add weighed repair stock only within validated limits. Refuel in Earth orbit. A booster that separates after departure leaves entry unchanged only at the same arriving mass, speed and flight path. Reassess any change. The original 26.24 t buys the essential equipment for both sites. A 16-position rack rated at 3 t each cannot handle 100 t. Require a new bay, unloading trial and a separate full-scale Mars demonstration at representative mass and balance before committing. All heavy ships stay on Mars.
+Design two uncrewed Starship-class ships for 100 t of packaged cargo each. Start with 75.22 t on the carrier and 76.32 t on utility, including extra power, spares and paving. Protect the balance for growth. Qualify 75–100 t including worst center of gravity. Add weighed repair stock only within validated limits. Refuel in Earth orbit. A booster that separates after departure leaves entry unchanged only at the same arriving mass, speed and flight path. Reassess any change. The original 26.24 t buys the essential equipment for both sites. The [working manifest](mars-precursor/freight/bigmanifest.md) adds 62.60 t to the 12.62 t carrier minimum and 62.70 t to the 13.62 t utility minimum. A 16-position rack rated at 3 t each cannot handle 100 t. Require a new bay, unloading trial and a separate full-scale Mars demonstration at representative mass and balance before committing. All heavy ships stay on Mars.
 
 Target utility arrival four sols before the carrier. Reserve separate primary and alternate areas U1/U2 and D1/D2. Keep all impact and plume hazards clear of each other and existing equipment. Start on Mars-miss trajectories. At each ship’s last safe targeting decision, allow only independently clear and reachable sites. Try U1 then U2. Try D1 only with confirmed safe utility arrival, then D2 even if utility is silent or damaged. Without an eligible site, retain the miss. Prove timing and maneuver reserves before departure.
 
@@ -34,7 +38,7 @@ Each ship uses nine positions for 11.90 t. Each lane opens onto two haulers, two
 | Utility B | Half lot, paving and resource experiments | 18 | 17.08 | 13 |
 | Utility C | Half lot and prefab rooms | 18 | 18.08 | 13 |
 
-Release B and C only as work justifies up to 240 heavy-fleet robots. Keep small robots cased. Each site has five sheltered parking spaces, a repair stall and twenty covers for twelve large machines. Prove dust protection and cold recovery before expanding.
+Release B and C only as work justifies up to 240 heavy-fleet robots. Keep small robots cased. Each site starts with five [sheltered parking spaces](mars-precursor/notes/shelters.md), a repair stall and twenty covers for twelve large machines. Anchor skirts and latch dust curtains before storms. Prove dust protection and cold recovery before expanding.
 
 ## First assignment
 
@@ -49,6 +53,8 @@ Require both sites to sustain 800 W through a winter sol and night, shed to 30 W
 Test 3 × 3 m of panels. Reserve fresh ground, grade, compact, pave and inspect it. Size from measured guidance and exhaust, then test foot loads and plumes. Deliver a production paving plant and separately qualify an ascent stand under ignition and abort loads. Keep the two prefab rooms empty. Crew survival, fuel and return require separate demonstrations.
 
 Study one later nuclear electric tug between lunar and Mars depots if repeated freight costs less per usable tonne.
+
+The [review record](mars-precursor/Review.md) explains where this revision addresses the original findings below.
 
 <!-- gstack:office-hours:concerns:start -->
 ## Reviewer Concerns

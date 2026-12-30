@@ -1,3 +1,9 @@
+# Mars precursor review record
+
+The [planning decision](../mars-robotic-precursor.md) now gives the [southern Arcadia rationale and fallback](notes/siting.md) and shows the [62.60 t and 62.70 t additions](freight/bigmanifest.md) beside the minimum loads. The review below records the original findings.
+
+The revised [campaign](transport/campaign.md) uses two R1 rover deliveries and two [1,130 kg T1 trays](transport/t1cargo.md). The original review predates these changes. The [communication failure cases](transport/commsaudit.md), [winter power budget](transport/poweraudit.md) and [startup sequence](transport/startup.md) describe tests still required.
+
 <!-- gstack:office-hours:report:start -->
 ## Spec Review
 

@@ -4,13 +4,13 @@ Planning direction approved. No vehicle or mission is cleared. See [the technica
 
 ## Mars freight and the first outpost
 
-Send the radios first. Then qualify a chemical cargo ship for 100 t at the surface. Keep the reusable nuclear vehicle in orbit on a later route.
+Map the sites from orbit, check them with two rovers and land the radio stations. Then test a 100 t chemical cargo delivery. Reserve nuclear propulsion for a later orbital service.
 
-**2.00 t** First transport equipment • **151.54 t** First heavy pair, planned • **200 t** Two full loads, conditional
+**2.26 t** T1 removable cargo • **151.54 t** First heavy pair, planned • **200 t** Two full loads, conditional
 
-## The first ship earns the next landing
+## What the first transport must prove
 
-A small lander sends out two mobile teams to erect independent radio stations on ground a rover has already visited. One station forwards images through orbiters. The other can report a failure directly to Earth. Neither station depends on a humanoid or a helicopter to start.
+After two orbiters and two separate rover deliveries, the first transport (T1) lands 26 robots. Two teams set up independent radio stations on surveyed ground. One station relays images through the orbiters. The other can report a failure directly to Earth. Both must start with all bipeds and helicopters stowed.
 
 ## Where the extra 173.76 t can go
 
@@ -26,12 +26,12 @@ Sources and methods · [SpaceX guide • table 3](https://www.spacex.com/media/s
 
 ## From survey to settlement trials
 
-The chemical fleet has 11 Mars-bound spacecraft across seven opportunities. Tankers, transfer stages, retries and later orbital tugs are additional.
+The campaign uses 12 Mars-bound spacecraft across seven departure windows, counting a separate lander for each survey rover. Tankers, retries, transfer stages and later tugs are additional.
 
 | Window | Spacecraft | What has to work before advancing |
 | --- | --- | --- |
 | 0 | Two 2.4 t orbiters | Capture, map in stereo and relay data independently. Verify service life through later flights. |
-| 1 | One survey rover, roughly 1 t | Inspect both T1 sites, test soil bearing, wheel slip and views to Earth. Park outside the debris area. |
+| 1 | Two landers, one R1 rover (about 1 t) each | Test bearing, slip and Earth visibility at both T1 sites. Park beyond debris zones. Hold T1 if data from either site are missing. |
 | 2 | One light transport, T1 | Return a fresh surface reading through each station separately after an isolated night. |
 | 3 | One heavy demonstrator | Use representative mass, balance, heat shield and propulsion. Measure scour and unload ballast. |
 | 4 | Two cargo ships, A | Utility first, drone load four sols later. Each site starts alone. Prove winter recovery and safe hauling. |
@@ -52,32 +52,32 @@ Sources and methods · [JPL / SpaceX • site survey](https://www.hou.usra.edu/m
 
 ## Two radio stations in one lander
 
-The first transport brings 26 robots on two independent trays. Its job ends when the two separated stations can talk to Earth and restart without the ship.
+T1 carries two five-level trays with 13 robots each. Each team must deploy its own station, reach Earth and restart independently after a cold night.
 
 | Removable kit | Per tray | Total kg | First use |
 | --- | --- | --- | --- |
-| Biped + cradle | 1 × 150 kg | 300 | Later plug and camera repairs |
+| Bipeds in cradles | 2 × 150 kg | 600 | Paired repairs after radio checkout |
 | Haulers | 2 × 100 kg | 400 | Tow skids, drive anchors, place cables |
-| Micro rovers | 4 × 20 kg | 160 | Inspect exits, slopes and traction |
-| Helicopter kits | 6 × 20 kg | 240 | Short sorties after ground survey |
+| Micro rovers | 5 × 20 kg | 200 | Inspect exits, slopes and traction |
+| Helicopter kits | 4 × 20 kg | 160 | Short sorties after ground survey |
 | Radio and hut | 95 + 75 kg | 340 | One relay terminal and one Earth dish |
-| Solar and battery | 2 × 125 kg | 500 | 80 m² and 20 kWh across both trays |
-| Tools | 30 kg | 60 | Fixtures, test leads and spares |
-| Total | 1,000 kg | 2,000 | 500 kg spare within a 2.5 t allowance |
+| Raised solar kits | 2 × 125 kg | 500 | 20 m², frame and 5 kWh per kit |
+| Tool case | 1 × 30 kg | 60 | Stowed geology pick, leads and spares |
+| Total | 1,130 kg | 2,260 | 240 kg spare within a 2.5 t allowance |
 
 ## A small dedicated descent vehicle
 
 Screen a chemical lander against NASA’s 3 t payload concept with an inflatable 10.4 m decelerator. A conservative flight case needs about 16.57 t at Earth injection including adapters. A 16.8 t launcher rating alone cannot prove the required trajectory or fairing fit.
 
-## The 40 kg hardware margin
+## What fits inside the 3 t concept
 
-Count 200 kg of startup batteries, 60 kg of wings and 200 kg of racks, ramps and lifts separately. At the full 2.50 t allowance that uses 2.96 t of the study’s 3 t. Two five-level trays together target 2.20 × 3.25 × 3.60 m. The diagonal leaves about 38 mm radial clearance on a 4 m deck. Measure center of gravity and test a jammed lift before accepting it.
+Add 460 kg of fixed equipment to the 2,260 kg cargo for 2,720 kg total. Startup batteries account for 200 kg, wings 60 kg and handling gear 200 kg. Using the entire 240 kg cargo reserve would leave just 40 kg under 3 t. A 2.20 × 3.25 × 3.60 m rack leaves about 38 mm radial clearance on a 4 m deck.
 
-## Use the hands where they help
+## One working pair and one reserve pair
 
-Release one biped after both radios pass. One reseats a disconnected connector, the other changes a camera. Limit lifts to 2 kg and reserve 2 kWh per ten-minute outing. Test controlled kneeling, falls and recovery in dust. If weight grows, remove flyers first.
+After both radios pass, release two bipeds and keep two in reserve. One steadies a camera while its partner frees the fasteners. Cap individual and shared loads at 2 kg until grip loss and load sharing are tested. Use haulers for heavy loads. A ten-minute outing requires 2 kWh per robot, 4 kWh per pair, after radio reserves. Chip rock only on a secured sample away from cables and optics.
 
-> A flight study gives scale. The two trays, lift clearances, folded heat shield and all autonomous deployments still need a physical mockup.
+> Mock up the 2 m cradle on its 1.5 m lift. Test the overhang, balance, shield clearance and access with one lift jammed. Defer optional flyers first if the load grows too heavy.
 
 Sources and methods · [NASA • medium lander](https://ntrs.nasa.gov/citations/20250011098) · [SpaceX • Falcon Heavy](https://www.spacex.com/vehicles/falcon-heavy) · [NASA • R5](https://www.nasa.gov/technology/r5/)
 
@@ -89,7 +89,7 @@ Each station gets its own controller, clock, battery, antenna, cables and protec
 | --- | --- | --- |
 | 0–1.5 h | Isolate engines, check footing and wait for dust to clear. Open one 10 m² wing per side. | No safe handover from flight power to a 150 W ship controller. |
 | 1.5–6.5 h | Survey the route. Winch down a 170 kg hut. Tow up to 20 m and proof-load four anchors to 150 N each. | Lift brake, tow margin, soil or antenna clearance fails. |
-| First daylight | Unroll two 20 m² blankets per hut. Inspect cable insulation and polarity before connecting. | One cassette fails. Recalculate power before continuing. |
+| First daylight | Anchor two folding frames per hut. Raise and tension one 20 m² blanket on each. Check insulation and polarity. | Frame or anchor slips, or a power kit fails. Secure it and reassess output. |
 | Next dawn | Disconnect ship power. Require a full sol of energy surplus and a new scout reply on each path. | No autonomous restart or no independent two-way contact. |
 
 ## Primary P  /  Orbiter relay
@@ -98,7 +98,7 @@ Target two eight-minute UHF contacts per sol across the entire network. At 256 k
 
 ## Backup B  /  Direct Earth
 
-A tracking 0.60 m X-band dish targets 9,600 bytes of telemetry and 937 command bytes in a booked 15-minute contact. Allocate 256 bytes per robot, leaving 2,944 bytes for alarms. This cannot replace imagery. Keep antennas, control paths and ground support independent. Conjunction can interrupt both links.
+A tracking 0.60 m X-band dish targets 9,600 bytes of telemetry and 937 command bytes in a booked 15-minute contact. Allocate 256 bytes to each of the 26 T1 robots, leaving 2,944 bytes for alarms. This cannot replace imagery. Keep antennas, control paths and ground support independent. Conjunction can interrupt both links.
 
 ## Power comes before motion
 
@@ -219,22 +219,22 @@ The 440 mm divider is narrower than a 520 mm case. Lower each stack onto a shutt
 
 Sources and methods · [SpaceX • figure 4](https://www.spacex.com/media/starship_users_guide_v1.pdf#page=3) · [NASA • volume assumptions](https://ntrs.nasa.gov/citations/20240003762) · [NASA • elevator concept](https://www.nasa.gov/image-article/nasa-astronauts-test-spacex-elevator-concept-for-artemis-lunar-lander/)
 
-## 267 robots, deployed in stages
+## 268 robots, deployed in stages
 
-Count one advance rover, 26 robots on the first communications lander and up to 240 delivered by the six heavy flights. Neither the orbiters nor the future depot servicers count as surface robots.
+Count two advance rovers, 26 robots on T1 and 240 on the six heavy cargo ships. This inventory includes parked machines and excludes orbital vehicles and depot servicers.
 
-| Delivery | Rovers | Flyers | Service | Movers | Mini¹ | Total |
+| Delivery | Rovers | Flyers | Service | Movers | Mini | Total |
 | --- | --- | --- | --- | --- | --- | --- |
-| Advance survey | 1 | 0 | 0 | 0 | 0 | 1 |
-| Light transport | 8 | 12 | 6² | 0 | 0 | 26 |
+| Advance survey | 2 | 0 | 0 | 0 | 0 | 2 |
+| Light transport | 10 | 8 | 8 | 0 | 0 | 26 |
 | A • two loads | 24 | 24 | 16 | 8 | 0 | 72 |
 | B • two loads | 6 | 6 | 16 | 8 | 48 | 84 |
 | C • two loads | 6 | 6 | 16 | 8 | 48 | 84 |
-| All deliveries | 45 | 48 | 54 | 24 | 96 | 267 |
+| All deliveries | 48 | 44 | 56 | 24 | 96 | 268 |
 
-## ¹ Maintenance machines    /    ² Two-legged technicians
+## Service teams and miniature maintenance machines
 
-The first transport carries four small haulers and two bipeds. The heavy fleet delivers 24 larger haulers, 24 riggers, 18 excavators and six grading rollers. Its 72 scouts are 24 micro rovers, 12 probe rovers and 36 helicopters. Each later drone load adds 24 solar cleaners and 24 inspection machines.
+T1 carries four small haulers and four bipeds. The heavy fleet delivers 24 larger haulers, 24 riggers, 18 excavators and six grading rollers. Its 72 scouts are 24 micro rovers, 12 probe rovers and 36 helicopters. Each later drone load adds 24 solar cleaners and 24 inspection machines.
 
 ## Use one site as the unit of work
 
@@ -242,7 +242,7 @@ At an A site release four movers, four service machines, six ground scouts and t
 
 ## Build a workshop before expanding
 
-A 1.2 t shed unfolds to 6 × 8 m. Reserve one repair stall and five covered spaces. Protect the remaining large machines with individual covers. Store small machines in sealed cases. Heat critical spares only. Quarantine damaged batteries. Test a module exchange and recovery before opening the next work area.
+A 1.2 t shed unfolds to 6 × 8 m with one repair stall and five covered spaces. Before dust storms, anchor the skirts, latch the door and check its perimeter seal. Cover larger machines outside and seal small units in cases. Isolate damaged batteries. Prove recovery and module exchange before expanding.
 
 ## Later ships carry different loads
 
@@ -319,7 +319,7 @@ The first structures protect electronics and machinery. The last two test rooms 
 
 | Location | Deliver and build | Proof of readiness |
 | --- | --- | --- |
-| Radio sites | Separate insulated 170 kg huts. Shield connections, latch dust doors and heat a small electronics core. | Proof anchors to 150 N. Show pointing recovery and ≤15 W steady heat across a 90 K difference. |
+| Radio sites | Separate insulated 170 kg huts. Shield connections, latch dust doors and heat a small electronics core. | Test each anchor at 150 N. Show pointing recovery and ≤15 W steady heat across a 90 K difference. |
 | Work sites | Unpressurized sheds, battery quarantine, spare-module storage, isolated feeders and docking marks. | Demonstrate a tow, exchange a failed module and recover ten machines without a person on site. |
 | Civil works | Deploy foundations, insulated decking, roof panels and a dry soil test kit from utility A. | Survey outside the landing zones and test settlement after thermal cycling. |
 | Later utility C | Winch two 2 t expandable rooms onto their own foundations. Use a third 2 t pallet for deployment tools. | Hold each 12 m³ room below 1% corrected gas loss over 30 sols. Repeat after winter. |
@@ -384,7 +384,7 @@ Study a lunar near-rectilinear halo orbit for the depot. Provide docking fixture
 
 ## How to use the dossier
 
-Start with the workbook’s Inputs and Flight sheets. Then compare Stages and inspect Cargo, Packing, Robots, Power and Tug. The companion notes give the source calculations and deliberately different comparison cases. The integrated plan governs the proposed loads.
+Check the light lander on the workbook’s T1 sheet and fleet totals on Robots. For heavy freight, start with Inputs and Flight, then compare Stages, Cargo, Packing and Power. Tug covers the later route. Use the integrated plan for proposed loads and the notes for calculations and alternatives.
 
 > Approval covers the planning direction only. The simulation, hardware qualification, mission authorizations and flight bookings remain open.
 

@@ -1,5 +1,7 @@
 # How much cargo can one ship deliver?
 
+This first calculation tests the compact fallback. The [working manifest](bigmanifest.md) instead uses the [tapered rack](packing.md).
+
 **The [16-position rack](../notes/carrierdeck.md) caps cargo at 48 t per ship**, including packaging and restraints. Splitting each ship’s 1.2 t of spares across two positions puts the [pilot](../notes/masscheck.md) at 11 and 12 positions. Filling each free slot with 3 t gives at most 27.62 + 25.62 = **53.24 t combined**.
 
 Use tonnes throughout. Let L be cargo already launched, R the mass that fits and can be unloaded, E and T the allowable gross masses at Mars entry and touchdown. Assume dry mass d = 120 including fixed gear, 5 trapped, 10 lost in cruise and internal propellant capacity H = 1,200. These are planning assumptions.

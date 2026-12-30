@@ -1,6 +1,6 @@
 # What reaches Earth after a failure?
 
-**Reserve the X-band dish for emergency traffic.** At 50% payload efficiency, tray B returns 256 bits/s × 600 s × 0.5 ÷ 8 = 9,600 bytes per booked contact. Even the 26 routine robot summaries total 52,000 bytes. Test a 256-byte emergency record per robot with sample age or a missing flag. That leaves 2,944 bytes for alarms and acknowledgments.
+**Reserve the X-band dish for emergency traffic.** At 50% payload efficiency, tray B returns 256 bits/s × 600 s × 0.5 ÷ 8 = 9,600 bytes per booked contact. Even the 26 routine T1 robot summaries total 52,000 bytes. Test a 256-byte emergency record per robot with sample age or a missing flag. For T1 alone that leaves 9,600 − 26 × 256 = 2,944 bytes for alarms and acknowledgments. Both [advance rovers](topography.md) may be offline. If both also report, only 2,432 bytes remain.
 
 Tray P’s UHF relay needs 312.5 seconds at 256 kbit/s and 50% efficiency to export 5 MB per sol. Losing one orbiter and shortening the remaining pass to five minutes leaves a 200 kB deficit per sol. Count only [data delivered through the orbiter to Earth](https://science.nasa.gov/mars/mars-relay-network/). After 30 silent sols, 150 MB of simulated traffic fits P’s 1 GB queue. One complete eight-minute pass per sol clears it in 56 sols at 7.68 − 5 = 2.68 MB per sol.
 

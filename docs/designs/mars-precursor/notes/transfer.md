@@ -1,5 +1,7 @@
 # Two one-way carriers from low Earth orbit
 
+The [current freight plan](../freight/bigmanifest.md) supersedes the lighter shipment sizes below. Retain these cases for comparison.
+
 **A 40 t cargo comparison requires a full refuelling campaign and a 234 t Mars entry per ship** under the assumptions below. Neither capability is established by this calculation.
 
 Use [NASA’s sample trajectory table, slide 17](https://ntrs.nasa.gov/api/citations/20120016901/downloads/20120016901.pdf#page=17) for scale. The December 2030 example takes 283 Earth days, with Earth departure characteristic energy C₃ = 10.794 km²/s² and Mars approach speed at infinity of 3.48 km/s. From a suitably aligned circular 400 km Earth orbit, the ideal departure burn is √(2μ/r + C₃) − √(μ/r) = 3.66 km/s. At 125 km above Mars, inertial entry speed would be about 6.04 km/s using [JPL gravity constants](https://ssd.jpl.nasa.gov/astro_par.html) and [planetary radii](https://ssd.jpl.nasa.gov/planets/phys_par.html). Solve separate arrival corridors before departure. Direct entry gives neither ship a holding orbit.

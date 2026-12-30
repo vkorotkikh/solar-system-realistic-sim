@@ -12,7 +12,7 @@ An isolated ship carries twenty spare traction modules. Hold two back for recove
 
 ## Follow-up pairs
 
-Each later ship starts with the same service, movers, power, shelter and spares. Six scouts occupy one position. Four 240 kg pallets add 48 inspection and cleaning robots to each carrier. The later carrier delivers 66 machines and the utility ship 18. If other missions still fly, one lost A ship leaves 204 of 240 heavy deliveries. Losing a later carrier leaves 174 and a later utility leaves 222. Count the 26 first transport robots and the survey rover separately.
+Each later ship starts with the same service, movers, power, shelter and spares. Six scouts occupy one position. Four 240 kg pallets add 48 inspection and cleaning robots to each carrier. The later carrier delivers 66 machines and the utility ship 18. If other missions still fly, one lost A ship leaves 204 of 240 heavy deliveries. Losing a later carrier leaves 174 and a later utility leaves 222. The [full campaign](../transport/campaign.md) adds 26 T1 robots and two independent R1 survey rovers for 268 planned surface deliveries.
 
 ## Growth test
 
