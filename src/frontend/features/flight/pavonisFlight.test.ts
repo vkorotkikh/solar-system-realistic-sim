@@ -17,10 +17,16 @@ it('still launches Hyperion with Kite attached by default', () => {
   expect(f.propellant).toBe(arsia.propellantKg);
 });
 
-it('turns more slowly and carries less delta-v on Acheron with the same drives and tanks as Pavonis', () => {
+it('turns more slowly and carries less delta-v on Acheron with the same drive plant and tanks as Pavonis', () => {
   expect(ascraeus.lengthM).toBe(455);
   expect(pavonis.lengthM).toBe(455);
-  expect(ascraeus.nozzles).toEqual(pavonis.nozzles);
+  // The refit relocates Acheron's four tanks with the corner casings.
+  expect(pavonis.nozzles).toEqual([[39, 36], [-39, 36], [-39, -36], [39, -36]]);
+  expect(ascraeus.nozzles).toEqual([[41, 32], [-41, 32], [-41, -32], [41, -32], [66, 0], [-66, 0]]);
+  expect(ascraeus.tanks).toEqual(pavonis.tanks.map((tank, i) => ({
+    ...tank, aftEndM: [...ascraeus.nozzles[i], tank.aftEndM[2]],
+  })));
+  expect(ascraeus.rcs).toEqual(pavonis.rcs);
   expect(ascraeus.thrustN).toBe(pavonis.thrustN);
   expect(ascraeus.propellantKg).toBe(pavonis.propellantKg);
   expect(ascraeus.dryMassKg / pavonis.dryMassKg).toBeCloseTo(1.2);

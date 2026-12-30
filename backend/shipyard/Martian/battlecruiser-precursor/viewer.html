@@ -33,9 +33,19 @@ canvas:active{cursor:grabbing}
 .readout{left:var(--pad)}
 .angles{display:flex;flex-wrap:wrap;gap:6px;position:absolute;top:14px;left:var(--pad);right:var(--pad);pointer-events:none}
 .angles button{pointer-events:auto;padding:6px 12px;background:#08111ce6}
+#preset{pointer-events:auto;max-width:100%;font:inherit;color:var(--accent);background:#08111ce6;color-scheme:dark;border:1px solid #88533a;border-radius:4px;padding:5px 8px}
+@media(max-width:750px){#preset{font-size:11px;max-width:145px;padding:4px}}
 .angles button:hover{border-color:var(--accent)}
+#armor-layer{min-width:7.6em}
+.angles:has(#armor-layer:not([hidden]))~output{top:auto;bottom:49px}
 output{right:var(--pad);color:var(--accent)}
 output:not(:empty){padding:4px 8px;background:#08111ce6;border-radius:4px}
+.sliders:not([hidden]){display:flex;gap:18px;justify-content:center;padding:5px var(--pad);background:#0e1720;border-top:1px solid var(--line)}
+.sliders label:not([hidden]){display:flex;flex:1;max-width:420px;align-items:center;gap:10px;font-size:13px}
+.sliders input{flex:1;min-width:40px;width:100%;height:26px;accent-color:var(--accent);cursor:ew-resize}
+.sliders span{color:var(--accent);min-width:5ch;text-align:right;font:13px monospace}
+.sliders small{white-space:nowrap;color:var(--muted)}
+@media(max-width:510px){.sliders:not([hidden]){flex-direction:column;gap:0}.sliders input{height:20px}}
 #section{display:flex;gap:clamp(12px,2vw,34px);align-items:center;padding:10px var(--pad);background:#0e1720;border-bottom:1px solid var(--line);font-size:14px}
 #axes,#key,.station{display:flex;align-items:center;gap:4px}
 #axes{border:1px solid var(--line);padding:2px;border-radius:7px}
@@ -57,7 +67,7 @@ strong{color:var(--ink);font-weight:600}
 .controls{gap:10px}
 .controls button{border:1px solid var(--line);padding:5px 12px}
 #readings{color:var(--accent);white-space:nowrap}
-@media(max-width:1200px){
+@media(max-width:1340px){
   #section{display:grid;grid-template-columns:auto 1fr;gap:5px 18px;padding-block:7px}
   #key{grid-column:1/-1;justify-content:center;gap:12px}
   #key button{padding-block:2px}
@@ -80,6 +90,8 @@ strong{color:var(--ink);font-weight:600}
   nav{justify-content:space-between;gap:0}
   button{font-size:13px;padding:7px 6px}
   .detail{font-size:12px}
+  .angles{gap:4px;top:8px}
+  .angles button{padding:6px 5px}
   #section{grid-template-columns:1fr;font-size:12px;gap:4px}
   #axes{justify-self:center}
   #section button{padding:4px 6px}
@@ -93,7 +105,11 @@ strong{color:var(--ink);font-weight:600}
   footer p{grid-column:1/-1}
   h1{letter-spacing:.04em}
 }
+@media(max-width:510px){
+  .angles:has(#aft-angle:not([hidden])){display:grid;grid-template-columns:repeat(2,max-content)}
+}
 @media(max-height:520px){
+  .angles:has(#aft-angle:not([hidden])){order:-1;position:static;margin:4px var(--pad) 0}
   header{gap:3px;min-height:44px;padding-block:4px}
   h1,.brand svg,.controls span,.readout{display:none}
   #section{font-size:12px;padding-block:3px;gap:2px 10px}
@@ -103,13 +119,40 @@ strong{color:var(--ink);font-weight:600}
   button{padding:4px;font-size:12px}
   footer{font-size:12px;min-height:44px;padding-block:5px;gap:5px}
 }
+@media(min-width:540px) and (max-width:620px) and (max-height:520px){
+  #section{grid-template-columns:auto 1fr}
+  footer{display:flex}
+  body:has(#section:not([hidden])) #readings{display:none}
+}
 @media(max-width:395px){
   .brand svg{display:none}
   .ships button{font-size:13px}
   button{padding-inline:3px;font-size:12px}
   .detail{padding-inline:5px}
   #key button,nav button{font-size:11px;padding-inline:1px}
+  .angles button{font-size:11px;padding-inline:3px}
   .station small{font-size:10px}
+}
+@media(min-width:540px) and (max-width:760px){
+  #section:has(#carousel-angle:not([hidden])) .station :is(#from,#to){display:none}
+  #section:has(#carousel-angle:not([hidden])) #axes button{padding-inline:4px}
+}
+@media(max-width:355px){
+  #section{padding-inline:8px}
+  #section #axes button{padding-inline:3px;font-size:11px}
+  #key button{font-size:10px}
+  #key button::before{margin-right:2px}
+}
+#section:not([hidden])~.sliders:not([hidden])~:is(#scale,output){bottom:49px}
+@media(max-height:390px) and (min-width:540px){
+  .sliders:not([hidden]){padding-block:0}
+  .sliders input{height:21px;margin-block:0}
+  #section{padding-block:1px;row-gap:1px}
+  #section:not([hidden])~.sliders:not([hidden])~:is(#scale,output){bottom:28px}
+}
+@media(max-width:620px){
+  main:has(.sliders:not([hidden])) output{bottom:43px}
+  main:has(#doors:not([hidden])) .angles,.angles:has(#armor-layer:not([hidden])){position:static;order:-1;margin:5px var(--pad) 0}
 }
 </style>
 </head>
@@ -147,6 +190,7 @@ strong{color:var(--ink);font-weight:600}
     <div id="axes" role="group" aria-label="Section plane">
       <button data-axis="longitudinal">Longitudinal</button>
       <button data-axis="transverse">Transverse</button>
+      <button id="carousel-angle" class="detail" hidden>Carousel plan</button>
     </div>
     <label class="station">
       <small id="from"></small>
@@ -158,14 +202,38 @@ strong{color:var(--ink);font-weight:600}
       <button data-zone="plant" style="--color:#e46945">Plant</button>
       <button data-zone="tanks" style="--color:#5aa6e1">Tankage</button>
       <button data-zone="crew" style="--color:#e9b76c">Crew decks</button>
+      <button data-zone="magazine" style="--color:#dc8745" hidden>Magazine</button>
       <button data-zone="ops" style="--color:#62ddbc">Operations</button>
     </div>
   </section>
   <canvas tabindex="0" aria-label="Pavonis model. Drag to orbit, scroll to zoom or select a view above."></canvas>
+  <div class="sliders" id="doors" hidden>
+    <label><small>Missile covers</small><input type="range" aria-label="Missile cover travel" aria-valuetext="0%, closed" min="0" max="100" value="0"><span aria-hidden="true">0%</span></label>
+  </div>
+  <div class="sliders" id="carrier" hidden>
+    <label><small>Carousel</small><input type="range" aria-label="Ammunition carousel" min="0" max="360" value="0"><span>0°</span></label>
+  </div>
+  <div class="sliders" id="traverse" role="group" aria-label="Turret traverse" hidden>
+    <label><small>Dorsal 2</small><input type="range" aria-label="Dorsal 2 traverse" min="-180" max="180" value="0"><span>0°</span></label>
+    <label><small>Dorsal 1</small><input type="range" aria-label="Dorsal 1 traverse" min="-180" max="180" value="0"><span>0°</span></label>
+  </div>
   <div class="angles">
+    <select id="preset" aria-label="Refit camera" hidden><option value="" disabled>Refit cameras</option></select>
     <button id="detail-angle" class="detail" hidden>Both wings</button>
+    <button id="house-angle" class="detail" hidden>Superstructure</button>
+    <button id="armor-layer" class="detail" hidden>Show Kevlar</button>
+    <button id="nacelle-angle" class="detail" hidden>Nacelle armor</button>
+    <button id="spine-angle" class="detail" hidden>Aft spine</button>
+    <button id="aft-angle" class="detail" hidden>Aft clearance</button>
+    <button id="pdc-angle" class="detail" hidden>Deckhouse PDCs</button>
+    <button id="magazine-angle" class="detail" hidden>Magazine cutaway</button>
+    <button id="cage-angle" class="detail" hidden>Turret cage</button>
     <button id="bay-angle" class="detail" hidden>Launch bay</button>
     <button id="underbow-angle" class="detail" hidden>Underbow</button>
+    <button id="arm-angle" class="detail" hidden>Swing arms</button>
+    <button id="foredeck-angle" class="detail" hidden>Bow PDCs</button>
+    <button id="jaw-angle" class="detail" hidden>Mandibles</button>
+    <button id="optics-angle" class="detail" hidden>Sensor array</button>
     <button id="shutters" class="detail" hidden>Open gun ports</button>
   </div>
   <div class="readout">Martian shipyard &nbsp; / &nbsp; 20 years before Hyperion</div>

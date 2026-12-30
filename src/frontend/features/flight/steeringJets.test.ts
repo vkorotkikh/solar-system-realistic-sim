@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { Mesh, MeshStandardMaterial, Raycaster, ShaderMaterial, Vector3, type BufferGeometry } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { expect, it } from 'vitest';
+import { acheronJets } from './acheronJets';
 import { carrierJets } from './carrierJets';
 import { rigHullEffects } from './hullEffects';
 import { MarsFlight } from './marsFlight';
@@ -64,6 +65,29 @@ it('matches all 36 Scirocco steering exhausts to their exported aperture centres
       expect(probe(-.95)).toBeCloseTo(.1, 4);
       expect(probe(.95)).toBeCloseTo(.1, 4);
       expect(probe(1.05)).toBeGreaterThan(.12);
+    }
+  }
+});
+
+it('fires Acheron’s steering exhaust from the bells of her 22 modeled packs', async () => {
+  const bytes = readFileSync(new URL('../../../../backend/shipyard/Martian/battlecruiser-precursor/ascraeus.glb', import.meta.url));
+  const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+  scene.rotation.x = Math.PI / 2;
+  scene.updateMatrixWorld(true);
+  const banks = acheronJets();
+  expect(banks).toHaveLength(22);
+  for (const { ports, direction: [x,y], radius } of banks) {
+    const outward = new Vector3(x,y,0), across = new Vector3(-y,x,0);
+    expect(ports).toHaveLength(4);
+    for (const port of ports) {
+      const probe = (fraction: number) => {
+        const start = new Vector3(...port).addScaledVector(outward, 1).addScaledVector(across, fraction * radius);
+        const [hit] = new Raycaster(start, outward.clone().negate(), 0, 6).intersectObject(scene);
+        return hit && hit.distance - 1;
+      };
+      // The throat lies 22 cm inside the lip and fills nine tenths of the bell.
+      for (const side of [-.85, 0, .85]) expect(probe(side)).toBeCloseTo(.22, 2);
+      for (const side of [-.95, .95]) expect(probe(side)).toBeGreaterThan(.27);
     }
   }
 });

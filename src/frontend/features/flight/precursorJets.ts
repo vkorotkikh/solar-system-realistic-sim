@@ -4,9 +4,9 @@ import { carbon, iron, Section, steel } from './interior/kiteSection';
 import type { SteeringBank } from './steeringJets';
 import { pavonis } from './vehicles';
 
-// Pavonis and Acheron share the same drive shields and forward shoulder flats.
-// Their shipyard meshes have no steering hardware. Seat a three-port saddle
+// Pavonis's shipyard mesh has no steering hardware. Seat a three-port saddle
 // at each exit and batch all twelve saddles into a single flight mesh.
+// Acheron carries modeled packs instead, in acheronJets.ts.
 export function precursorJets(model: Object3D): SteeringBank[] {
   const banks: SteeringBank[] = [];
   const fittings = new Section();

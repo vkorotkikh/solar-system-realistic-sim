@@ -3,6 +3,7 @@ import {
   type BufferGeometry, type Object3D,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { acheronJets } from './acheronJets';
 import { jetDiameters, jetExposure, jetSpread } from './rcsPhysics';
 import { carrierJets } from './carrierJets';
 import { kiteJets } from './kiteJets';
@@ -69,7 +70,8 @@ function exhaustMesh(ports: Vector3[], radius: number) {
 
 function addBanks(model: Object3D, vehicle: FlightVehicle): Bank[] {
   const layout = vehicle.id === 'scirocco' ? carrierJets()
-    : vehicle.id === 'kite' ? kiteJets(model) : precursorJets(model);
+    : vehicle.id === 'kite' ? kiteJets(model)
+    : vehicle.id === 'ascraeus' ? acheronJets() : precursorJets(model);
   const root = new Group();
   root.name = 'Maneuvering jets';
   root.rotation.x = -Math.PI / 2; // Same +Y bow conversion as the exported GLB.
@@ -141,8 +143,8 @@ export function rigSteeringJets(model: Object3D, throats: Mesh[], vehicle: Fligh
     let sum = 0;
     for (let i = 0; i < banks.length; i++) {
       const { mix: [x,y,z], splitAxes } = banks[i];
-      // The two slopes of the carrier bow need separate allocation.
-      activity[i] = splitAxes ? Math.max(0,x*pitch) + Math.max(0,y*yaw)
+      // The two slopes of the carrier bow need separate allocation, and so do Acheron's packs.
+      activity[i] = splitAxes ? Math.max(0,x*pitch) + Math.max(0,y*yaw) + Math.max(0,z*roll)
         : Math.max(0,x*pitch + y*yaw + z*roll);
       sum += activity[i];
     }

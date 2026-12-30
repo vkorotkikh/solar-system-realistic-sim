@@ -1,21 +1,26 @@
 import { Group, Mesh, Matrix4 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { plateUV } from '../battlecruiser-heavy-v3/armour.mjs';
-import { addBow, shutterTravel as bowTravel } from './bow.mjs';
+// Pavonis keeps her current hull in pavonis/ until her own revision lands.
+import { addBow, shutterTravel as bowTravel } from './pavonis/bow.mjs';
+import { addDrives as addPavonisDrives } from './pavonis/drives.mjs';
+import { addHull as addPavonisHull } from './pavonis/hull.mjs';
+import { addWings as addPavonisWings } from './pavonis/wings.mjs';
 import { addDrives } from './drives.mjs';
 import { addHull } from './hull.mjs';
 import { addWings } from './wings.mjs';
+import { addBowCovers } from './bowCovers.mjs';
 import { addHeavyBow } from './heavyBow.mjs';
 import { addSuperstructure } from './superstructure.mjs';
-import { addBattery, shutterTravel as turretTravel } from './battery.mjs';
+import { addBattery } from './battery.mjs';
 import { axialScale, lengthM } from './stations.mjs';
 
 export { axialScale, lengthM };
-export const panelled = ['plate', 'slate', 'steel', 'oxide', 'cream'];
+export const panelled = ['plate', 'pale', 'slate', 'steel', 'oxide', 'cream'];
 
 // Keep the local origin of each selectable assembly. Bake the smaller
 // fittings into one mesh per paint finish to limit draw calls and GLB size.
-export function batch(group, width = 26, height = 32) {
+export function batch(group, width = 26, height = 32, materials, casing = false) {
   group.updateWorldMatrix(true, true);
   const local = group.matrixWorld.clone().invert();
   const transform = new Matrix4();
@@ -33,7 +38,16 @@ export function batch(group, width = 26, height = 32) {
   for (const [material, pieces] of byMaterial) {
     const geometry = mergeGeometries(pieces);
     if (panelled.includes(material.name)) plateUV(geometry, width, height);
-    const mesh = new Mesh(geometry, material);
+    // Keep casing materials separate through GLB export. A second set
+    // of panel seams would cut across the full-width removable covers.
+    const sheet = casing && panelled.includes(material.name);
+    const key = sheet ? 'casing ' + material.name : material.name;
+    if (materials && !materials.has(key)) {
+      const copy = material.clone();
+      if (sheet) copy.userData.casing = true;
+      materials.set(key, copy);
+    }
+    const mesh = new Mesh(geometry, materials ? materials.get(key) : material);
     mesh.name = group.name + ' · ' + material.name;
     group.add(mesh);
   }
@@ -43,23 +57,39 @@ function makeHull(name) {
   const ship = new Group();
   ship.name = name;
   ship.userData = { lengthM, yearsBeforeHyperion: 20 };
-  addHull(ship, name === 'Acheron');
-  addDrives(ship);
-  addWings(ship);
+  if (name === 'Acheron') {
+    addHull(ship, true);
+    addDrives(ship, true);
+    addWings(ship);
+  } else {
+    addPavonisHull(ship);
+    addPavonisDrives(ship);
+    addPavonisWings(ship);
+  }
   return ship;
 }
 
 // Repeated assemblies keep independent placement and selection, but share
 // their local mesh buffers in both the inspector and the exported GLB.
 function finish(ship) {
+  // Reuse each finish within this ship only. The viewer attaches its maps in place.
+  const materials = new Map();
   const templates = new Map();
   for (const group of ship.children) {
-    const family = group.name.startsWith('Drive ') ? 'drive'
+    // Acheron's steering jets make each corner drive the mirror of its neighbors.
+    const family = group.name.startsWith('Drive ') ? 'drive' + (ship.name === 'Acheron' ? group.name.at(-1) % 2 : '')
+      : group.name.startsWith('Radiator wing ') ? 'radiator wing'
       : group.name.endsWith(' wing') ? 'wing'
+      : group.name.endsWith(' bow PDC') ? (group.name.includes('inboard') ? 'inner bow PDC' : 'outer bow PDC')
+      : group.name.endsWith(' PDC') ? 'deckhouse PDC'
+      : group.name.startsWith('Dorsal ') && ship.name === 'Acheron' ? 'caged turret'
       : /^(Dorsal|Ventral) /.test(group.name) ? 'turret' : null;
     const original = templates.get(family);
     if (!original) {
-      batch(group);
+      if (ship.name === 'Acheron') {
+        const casing = /^(Drive|Outer drive) /.test(group.name);
+        batch(group, 32, 40 / axialScale, materials, casing);
+      } else batch(group);
       if (family) templates.set(family, group);
       continue;
     }
@@ -99,7 +129,8 @@ export function makePavonis() {
 export function makeAcheron() {
   const ship = makeHull('Acheron');
   addHeavyBow(ship);
+  addBowCovers(ship);
   addSuperstructure(ship);
-  addBattery(ship, ...shutters(ship, turretTravel));
+  addBattery(ship);
   return finish(ship);
 }
