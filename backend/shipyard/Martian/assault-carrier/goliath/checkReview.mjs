@@ -12,7 +12,7 @@ try {
   const url = 'https://review.test/goliath-review.html';
   await page.route('https://review.test/**',route => {
     const path = new URL(route.request().url()).pathname;
-    if (path !== '/goliath-review.html' && !/^\/views\/goliath-(pack|thrusters|spine|helmet|wrist|turnaround)\.jpg$/.test(path)) {
+    if (path !== '/goliath-review.html' && !/^\/views\/goliath-(pack|thrusters|spine|wearer|helmet|wrist|vest|rifle|kneel|reload|turnaround)\.jpg$/.test(path)) {
       return route.abort();
     }
     return route.fulfill({path:fileURLToPath(new URL('..'+path,import.meta.url))});
@@ -51,20 +51,23 @@ try {
       return [.375,.625].map(row => {
         ctx.drawImage(image,Math.floor(image.width/2),Math.floor(image.height*row)-8,1,16,0,0,1,16);
         const column = ctx.getImageData(0,0,1,16).data;
+        // The 3.5 CSS pixel pen covers fewer than six image pixels on
+        // the landscape pack. Check its solid core against the ink colors.
         let red = 0, blue = 0;
         for (let i = 0; i < column.length; i += 4) {
           if (column[i+3] !== 255) throw Error('Missing drawing behind strokes');
-          if (column[i]-column[i+2] > 80) red++;
-          if (column[i+2]-column[i] > 80) blue++;
+          const rgb = (column[i]<<16) | (column[i+1]<<8) | column[i+2];
+          if (rgb===0xff3349) red++;
+          if (rgb===0x3984ff) blue++;
         }
-        return red >= 6 ? 'Red' : blue >= 6 ? 'Blue' : null;
+        return red >= 2 ? 'Red' : blue >= 2 ? 'Blue' : null;
       });
     },file.url());
     assert.deepEqual(observed,colors);
   }
 
   await page.goto(url+'#pack');
-  await ready('pack',2048,2048);
+  await ready('pack',1600,900);
   await stroke('Red',.375);
   await stroke('Blue',.625);
   await drawing.selectOption('thrusters');
@@ -79,14 +82,14 @@ try {
   await checkPNG(2048,1280,['Red',null]);
 
   await drawing.selectOption('pack');
-  await ready('pack',2048,2048);
+  await ready('pack',1600,900);
   await page.reload();
-  await ready('pack',2048,2048);
+  await ready('pack',1600,900);
   await page.locator('#undo').click();
-  await checkPNG(2048,2048,['Red',null]);
+  await checkPNG(1600,900,['Red',null]);
   await page.locator('#redo').click();
-  await checkPNG(2048,2048,['Red','Blue']);
-  await checkPNG(2048,2048,[null,null],'#original');
+  await checkPNG(1600,900,['Red','Blue']);
+  await checkPNG(1600,900,[null,null],'#original');
   await page.locator('#clear').click();
   await expect(page.locator('#clear')).toBeDisabled();
 
@@ -123,6 +126,7 @@ try {
   await drawing.selectOption('wrist');
   await ready('wrist',2048,2048);
   await expect(page.locator('#undo')).toBeDisabled();
+  await checkPNG(2048,2048,[null,null],'#original');
   assert.deepEqual(errors,[]);
   console.log('Goliath review drawings, undo history and PNG exports passed.');
 } finally {
