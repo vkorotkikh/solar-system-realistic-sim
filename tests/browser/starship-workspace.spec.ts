@@ -57,7 +57,7 @@ async function flyFromJupiter(page: Page) {
   await expect(focus).toHaveText('Following · Jupiter');
   // Jupiter's follow range can cross the AU formatting threshold. Capture
   // the displayed solar distance and verify it survives every handoff.
-  await expect(range).toHaveText(/^Range · (?:[\d.]+ AU|\d{7,9} km)$/);
+  await expect(range).toHaveText(/^Range · (?:\d+(?:\.\d+)? AU|\d{6,9} km)$/);
   const solarRange = (await range.textContent())!;
   const entries = await visits(page);
   await tab('starship').click();

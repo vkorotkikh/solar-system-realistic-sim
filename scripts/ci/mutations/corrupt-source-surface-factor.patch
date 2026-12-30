@@ -1,13 +1,13 @@
 diff --git a/backend/sim/pfss_evaluation.py b/backend/sim/pfss_evaluation.py
-index fb44111..b0c62c1 100644
+index a10eb85..2bb93d8 100644
 --- a/backend/sim/pfss_evaluation.py
 +++ b/backend/sim/pfss_evaluation.py
-@@ -119,7 +119,7 @@ class StreamingPFSS:
-             gh = g * c + h * s
-             dgh = -g * s + h * c
-             radial_factor = ((l + 1) * radial + l * reflected) / denominator
--            tangent_factor = -(radial - reflected) / denominator
-+            tangent_factor = -(radial + reflected) / denominator
-             modes = p[:l+1]
-             br += radial_factor * np.add.reduce(modes * gh, axis=0)
-             bt += tangent_factor * np.add.reduce(dp[:l+1] * gh, axis=0)
+@@ -159,7 +159,7 @@ class StreamingPFSS:
+             # Not BLAS: its last bits depend on the batch size and the CPU kernel.
+             sums = np.einsum("ij,jk->ik", matrix, basis[:2*l+2])
+             br += ((l + 1) * radial + l * reflected) / self.denominators[l] * sums[0]
+-            rotation += (reflected - radial) / self.denominators[l] * sums[1:]
++            rotation += -(radial + reflected) / self.denominators[l] * sums[1:]
+             radial *= inverse
+             reflected *= reflected_ratio
+             q1, q = q, q1

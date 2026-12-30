@@ -34,8 +34,9 @@ function setup(base = 0.03352) {
   };
   const simState = { focusedBodyId: 'mars', followBodyId: 'mars' as string | null, julianDate: 2_451_545, paused: false };
   const updateCameraMode = vi.fn();
+  const releaseCamera = vi.fn();
   const bodyPosition = (id: string) => bodies.get(id);
-  const solar = createSolarCamera({ camera, controls, canvas, navigation, simState, updateCameraMode, bodyPosition });
+  const solar = createSolarCamera({ camera, controls, canvas, navigation, simState, updateCameraMode, releaseCamera, bodyPosition });
   const earth = createEarthViewAdapter({
     camera, controls, tree: { group }, solar, simState, baseRadiusAu: () => base, bodyPosition,
   });
@@ -52,7 +53,7 @@ function setup(base = 0.03352) {
       solar.enter(pose);
     },
   };
-  return { camera, controls, group, bodies, mode, mars, simState, adapter, navigation, updateCameraMode, message };
+  return { camera, controls, group, bodies, mode, mars, simState, adapter, navigation, updateCameraMode, releaseCamera, message };
 }
 
 describe('Earth view handoff', () => {
@@ -77,6 +78,18 @@ describe('Earth view handoff', () => {
     expect(controls.target.distanceTo(mars)).toBeLessThan(1e-14);
     expect(camera.position.clone().sub(mars).distanceTo(before)).toBeLessThan(1e-14);
     expect([controls.minDistance, controls.maxDistance, controls.enableDamping]).toEqual([0.002, 200, true]);
+  });
+
+  it('lets a satellite close-up go before it saves the Solar camera', () => {
+    const { controls, mode, simState, adapter, updateCameraMode, releaseCamera } = setup();
+    controls.minDistance = 1e-10;
+    simState.followBodyId = null;
+    releaseCamera.mockImplementation(() => { mode.dataset.cameraMode = 'free'; controls.minDistance = 0.002; });
+    adapter.open();
+    adapter.close();
+    expect(releaseCamera).toHaveBeenCalledOnce();
+    expect(updateCameraMode).toHaveBeenLastCalledWith('free', 'mars');
+    expect(controls.minDistance).toBe(0.002);
   });
 
   it('retains a panned Follow target when the body moves during Earth inspection', () => {

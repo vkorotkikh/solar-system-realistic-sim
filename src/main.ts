@@ -74,6 +74,8 @@ import { createBodyIdResolver, createSimulationState } from './frontend/app/stat
 import { MoonTexturePipeline } from './frontend/features/planetary/moonTexturePipeline';
 import { moonPositionStatusText } from './frontend/features/planetary/moonPositionStatus';
 import { OrbitalSatelliteSystem } from './frontend/features/planetary/satelliteSystem';
+import { browserOrbitDataStore } from './frontend/features/planetary/orbitDataCache';
+import { createSatelliteController } from './frontend/features/satellites/satelliteController';
 import { createPlanetSurfaceMaps } from './frontend/features/planetary/planetSurfaceMaps';
 import { createEarthView } from './frontend/features/earth/earthView';
 import { createEarthLighting } from './frontend/features/earth/earthLighting';
@@ -699,6 +701,7 @@ const showShips = () => {
   // A launch or tab switch may change the resolution without changing the CSS size.
   queueRendererResize();
 };
+let satelliteView: ReturnType<typeof createSatelliteController> | undefined;
 const flightOwnsCamera = () => !!(flight?.following || flight?.mapping);
 const earthBaseRadius = () => earthView?.active ? EARTH_RADIUS_KM / AU_KM : bodyBaseRadiusAu(earthBody);
 const earthDepth = earthTree
@@ -719,7 +722,9 @@ const earthNavigation = earthTree && earthApproach && earthDepth
     camera, controls, canvas: dom.canvas, earth: earthTree.group,
     heightSource: () => earthTree.heightSource,
     baseRadiusAu: earthBaseRadius,
-    available: () => recovery.available && !flightOwnsCamera() && !!bodyNodes.get('earth')?.visible && !!model.getState('earth')?.available,
+    // A satellite close-up orbits the satellite, not the ground below it.
+    available: () => recovery.available && !flightOwnsCamera() && !!bodyNodes.get('earth')?.visible && !!model.getState('earth')?.available
+      && !satelliteView?.following,
     focused: () => simState.focusedBodyId === 'earth',
     following: () => simState.followBodyId === 'earth',
     depthSafe: () => earthDepth.safe,
@@ -749,6 +754,7 @@ function startWorkspace() {
       earthFollowCentre = id === 'earth' ? earthTree?.group.getWorldPosition(new Vector3()) : undefined;
       updateCameraMode(mode, id);
     },
+    releaseCamera: () => satelliteView?.release(),
   }));
   if (earthTree && earthNavigation && earthFeatures.workspace) {
     earthView = ownDisposable(createEarthView({
@@ -771,10 +777,14 @@ function applyEarthDepth() {
   const scale = earthApproach.scale;
   const near = !earthView?.active && scale && scale.distanceKm <= 24 * EARTH_RADIUS_KM
     ? earthApproach.nearestForegroundAu() : Infinity;
-  // The flight near plane keeps the hull visible even with Earth thousands of km away.
-  earthDepth.update(scale, earthNavigation?.telemetry?.clearanceKm, Math.min(near,
-    !earthView?.active && earthSatellites?.group.visible ? earthSatellites.nearestForegroundAu : Infinity),
-    flight?.following ? camera.near : Infinity);
+  const satellites = !earthView?.active && earthSatellites?.group.visible
+    ? Math.min(earthSatellites.nearestForegroundAu, satelliteView?.nearestForegroundAu ?? Infinity) : Infinity;
+  // A finite near limit asks for the log depth buffer. The flight near plane keeps the hull visible even with Earth
+  // thousands of km away; a followed satellite is metres from the camera with the Earth behind it.
+  earthDepth.update(scale, earthNavigation?.telemetry?.clearanceKm, Math.min(near, satellites), Math.min(
+    flight?.following ? camera.near : Infinity,
+    satelliteView?.following ? satelliteView.nearestForegroundAu * 0.5 : Infinity
+  ));
 }
 
 let earthLighting: ReturnType<typeof createEarthLighting> | undefined;
@@ -1158,6 +1168,7 @@ type CameraMode = 'focus' | 'follow' | 'free';
 
 function updateCameraMode(mode: CameraMode, bodyId = simState.focusedBodyId || 'sun') {
   flight?.release();
+  satelliteView?.release();
   updateMinorMoonOrbits();
   const bodyName = bodyById.get(bodyId)?.name ?? 'Sun';
   const statusText = mode === 'follow'
@@ -1174,6 +1185,8 @@ function updateCameraMode(mode: CameraMode, bodyId = simState.focusedBodyId || '
 }
 
 function updateFollowTarget() {
+  // Ahead of the controls stage: the Earth approach may have restored a planet-sized camera limit.
+  satelliteView?.holdCameraLimits();
   flight?.update();
   if (earthView?.active) {
     earthView.follow();
@@ -1300,6 +1313,10 @@ async function applySatelliteVisibility() {
   if (dom.toggleEarthSatellites.checked && !earthSatellites) {
     const system = new OrbitalSatelliteSystem({
       primaryId: 'earth', useInstancing: Boolean(earthTree), markerPixelSize: { preferred: 3, min: 2, max: 5 },
+      // The stations and the geostationary sample keep their orbit lines; the picked satellite adds its own.
+      maxOrbitLines: 30,
+      // CelesTrak allows one download per update, about every two hours: a reload reuses the last one.
+      orbitDataStore: browserOrbitDataStore(),
     });
     earthSatellites = system;
     startup.defer(() => system.dispose());
@@ -1326,13 +1343,19 @@ function updateSatelliteStatus() {
 void applySatelliteVisibility(); // Browsers may restore the switch on reload.
 
 function updateEarthSatellites() {
-  if (earthView?.active) return;
+  if (earthView?.active) {
+    // The Earth view owns the camera, the clock and Earth navigation.
+    satelliteView?.release();
+    return;
+  }
   if (earthSatellites?.group.visible) {
     earthSatellites.update(simState.julianDate, {
       camera, viewportHeight: renderer.domElement.clientHeight, earthScale: earthApproach?.scale,
     });
     updateSatelliteStatus();
   }
+  // After the markers are placed: the 3D models and the follow camera take their positions from them.
+  satelliteView?.update(renderer.domElement.clientHeight);
 }
 
 // ── Moon Quick Views ─────────────────────────────────────────────────────────
@@ -1343,6 +1366,8 @@ const MOON_MIN_CAMERA_ALTITUDE_KM = 11;
 function viewMoonAtAltitude(altitudeKm: number) {
   const node = earthMoon && bodyNodes.get(earthMoon.id);
   if (!earthMoon?.radiusKm || !node) return;
+  // A close-up holds the scale switch at true scale. Hand it back before this view reads it.
+  satelliteView?.release();
   earthNavigation?.release();
   if (!dom.toggleMoons.checked) {
     dom.toggleMoons.checked = true;
@@ -1614,6 +1639,8 @@ function updateCameraClipPlanes() {
   let far = 20_000;
   if (flight?.following) {
     near = Math.min(5e-5, rangeAu * .08);
+  } else if (satelliteView?.following) {
+    near = Math.min(5e-5, satelliteView.nearestForegroundAu * 0.5, rangeAu * 0.5);
   } else if (simState.useRealisticScale && rangeAu < 0.08) {
     near = Math.max(5e-9, Math.min(5e-5, rangeAu * 0.00035));
     far = Math.max(0.45, Math.min(120, rangeAu * 4_200));
@@ -1862,12 +1889,29 @@ shipyard = createShipyard({
   fly: ship => flight?.launch(ship),
 });
 
+satelliteView = ownDisposable(createSatelliteController({
+  state: simState, camera, controls, time: timeController,
+  scale: dom.toggleRealisticScale, signal: startup.signal,
+  system: () => earthSatellites,
+  // A launch opens the Starship view first, and leaving the Solar view releases the satellite.
+  blocked: () => flight?.active ? 'End the flight before following a satellite.'
+    : earthView?.active ? 'Leave the Earth view before following a satellite.' : null,
+  flightOwnsClock: () => !!flight?.active,
+  onRelease: () => updateCameraMode('free'),
+  onFollow: (name) => {
+    earthNavigation?.release();
+    dom.statusFocus.textContent = `Following · ${name}`;
+    dom.statusFocus.dataset.cameraMode = 'follow';
+    for (const button of [dom.focusBody, dom.followBody, dom.clearFollow]) button.setAttribute('aria-pressed', 'false');
+  },
+  focusEarth: () => selectBody('earth', false),
+}));
+
 // ── Mission Planner ──────────────────────────────────────────────────────────
 
 const routeGroup = new Group();
 solarSystemGroup.add(routeGroup);
 const routeTarget = { routeGroup, simState, statusRouteElement: dom.statusRoute };
-const curvePoints = (leg: unknown, segments: number) => buildTransferCurvePoints(leg as Parameters<typeof buildTransferCurvePoints>[0], segments);
 function clearPlottedRoute() {
   clearRouteVisualization(routeTarget);
   dom.statusRoute.hidden = true;
@@ -1885,7 +1929,7 @@ const planner = createPlannerController({
       if (startup.signal.aborted) return; // A reply that lands after shutdown has nothing to draw into.
       plotRoute({
         ...routeTarget, route, bodyById,
-        buildTransferCurvePoints: curvePoints, // the trajectory client hydrates both endpoints of every leg
+        buildTransferCurvePoints,
       });
       dom.statusRoute.hidden = false;
     },
@@ -1955,8 +1999,8 @@ createPromptBox({
     const { route, label, undrawn } = routeFor(shown, (bodyId, julianDate) => model.sampleBodyStateAt(bodyId, julianDate)?.position ?? null);
     clearPlottedRoute();
     if (route.legs.length) {
-      plotRoute({ ...routeTarget, route, bodyById, buildTransferCurvePoints: curvePoints });
-      if (label) dom.statusRoute.textContent = label;
+      const suffix = plotRoute({ ...routeTarget, route, bodyById, buildTransferCurvePoints });
+      if (label) dom.statusRoute.textContent = label + suffix;
       dom.statusRoute.hidden = false;
     }
     return undrawn;

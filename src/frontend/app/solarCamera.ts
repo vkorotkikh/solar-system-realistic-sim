@@ -14,6 +14,8 @@ export interface SolarCameraOptions {
   simState: Pick<SimulationState, 'followBodyId' | 'focusedBodyId'>;
   bodyPosition(id: string): Vector3 | undefined;
   updateCameraMode(mode: CameraMode, id: string): void;
+  /** Before the pose is saved: lets a temporary camera owner, such as a satellite close-up, let go first. */
+  releaseCamera?(): void;
 }
 
 export interface CameraPose {
@@ -56,6 +58,7 @@ export function createSolarCamera(options: SolarCameraOptions) {
   }
 
   function capture(): SolarPose {
+    options.releaseCamera?.();
     const mode = focusStatus?.dataset.cameraMode;
     return {
       ...snapshot(),

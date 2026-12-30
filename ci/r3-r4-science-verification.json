@@ -94,7 +94,7 @@
     },
     {
       "path": "backend/sim/pfss_evaluation.py",
-      "sha256": "e10e3bd378889e1336cc30d02c21c933e73998cb80712ae8e8274bf871192c2e"
+      "sha256": "5a7c3b0e3ded72cfa215f4894a5c69c389a0c979792ee43a11d21aa6bf42b1f8"
     },
     {
       "path": "backend/tests/test_pfss_streaming.py",
@@ -169,7 +169,7 @@
     {
       "id": "old-legendre-recurrence",
       "patch": "scripts/ci/mutations/old-legendre-recurrence.patch",
-      "patch_sha256": "74a04d94a746cb5eb782da5937ba9ef8af429471277527be7694c215261afe3e",
+      "patch_sha256": "2089ca1cc3ab09f5519804c2257fad7105bca4b1a8543acace66e5826b0cf003",
       "production_files": [
         "backend/sim/pfss_evaluation.py"
       ],
@@ -229,7 +229,7 @@
     {
       "id": "corrupt-source-surface-factor",
       "patch": "scripts/ci/mutations/corrupt-source-surface-factor.patch",
-      "patch_sha256": "b54926f290fb87adcc0ff82a17bd2b056358661f11db2032ab24f50e4a45f57d",
+      "patch_sha256": "d9df1393af21684dfc8e77caf469a35b2db80e56093b4833b6fc1a90cec383ab",
       "production_files": [
         "backend/sim/pfss_evaluation.py"
       ],
