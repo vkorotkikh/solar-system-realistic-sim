@@ -214,3 +214,41 @@ test('Chariot hatch opens, leads to the pilots and reseals after descent offline
   await expect(page.locator('#hud-heading')).toHaveText('000°');
   expect(errors).toEqual([]);
 });
+
+test('walk the gangway, seal the trainer, breach and reset offline', async ({ page }) => {
+  test.skip(test.info().project.name !== 'chromium', 'Uses the WebGL missions');
+  test.setTimeout(software ? 400_000 : 140_000);
+  const errors = await openMission(page, '#trainer');
+  const objective = page.locator('#mission-objective');
+  const interact = page.locator('#interact');
+  const ammo = page.locator('#hud-ammo');
+  const wait = { timeout: software ? 120_000 : 35_000 };
+  await expect(objective).toHaveText('Board Mosquito 01', wait);
+  await expect(page.locator('#scenario')).toHaveValue('trainer');
+  await page.keyboard.press('f');
+  await expect(interact).toBeHidden();
+  await page.keyboard.down('w');
+  try {
+    await expect(interact).toContainText('Seal', wait);
+  } finally {
+    await page.keyboard.up('w');
+  }
+  await expect(objective).toHaveText('Start the drill');
+  await page.keyboard.press('f');
+  await expect(objective).toHaveText('Enter the mock hull', wait);
+  await expect(interact).toBeHidden();
+  await page.keyboard.down('w');
+  try {
+    await expect(objective).toHaveText('Clear the deck', wait);
+  } finally {
+    await page.keyboard.up('w');
+  }
+  await expect(ammo).toHaveText('50');
+  await page.keyboard.press('Enter');
+  await expect(ammo).not.toHaveText('50', wait);
+  await page.locator('#reset').click();
+  await expect(objective).toHaveText('Board Mosquito 01', wait);
+  await expect(interact).toBeHidden();
+  await expect(ammo).toHaveText('50');
+  expect(errors).toEqual([]);
+});

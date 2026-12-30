@@ -42,6 +42,8 @@ export function openCarrierInterior(
   const suitPanel = byId('suit');
   const jump = button('jump');
   const boots = button('boots');
+  byId<HTMLAnchorElement>('inspect').href = carrierYard + 'index.html#trainer';
+  byId<HTMLAnchorElement>('drill').href = carrierYard + 'goliath-range.html#trainer';
   byId<HTMLAnchorElement>('range').href = carrierYard + 'goliath-range.html';
   byId<HTMLAnchorElement>('cinematic').href = carrierYard + 'goliath.html';
   const tanks = document.createElement('section');
@@ -168,6 +170,7 @@ export function openCarrierInterior(
       stations.append(b);
     });
     air.hidden = !walk || deck.id !== 'D08';
+    byId('trainer').hidden = !['D01','D10','D13'].includes(deck.id);
     set('note',deck.note);
     if (!walk) set('hint',view === 'stack' ? 'Select a floor   ·   Drag to orbit   ·   Scroll or pinch to zoom'
       : 'Drag to orbit   ·   Scroll or pinch to zoom   ·   Right-drag to pan');

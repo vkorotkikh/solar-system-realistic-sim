@@ -159,7 +159,7 @@ export function grain(c,strength,blend='overlay') {
 
 // A two-metre plate. Use a separate repeating relief so a recessed screw
 // stays sharp at boot level without a 15k texture for the entire deck.
-function plate(deck) {
+export function plate(deck) {
   return texture(512,512,c=>{
     function inset(x,y,w,h,r,color) {
       c.beginPath();

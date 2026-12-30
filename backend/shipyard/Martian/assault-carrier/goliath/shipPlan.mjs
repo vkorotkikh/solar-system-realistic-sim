@@ -10,13 +10,18 @@ function along(x,minY,maxY) {
   return panel('wall',x,(minY+maxY)/2,.2,(maxY-minY)/2);
 }
 
-function commandSupport() {
+export function podThroat() {
   // The collar sits against the hull at 7 m. A closed lock blocks the
   // full throat up to the armored leaves on the troop compartment side.
   const collar = {x:0,y:7,hx:1.6,hy:.2,height:ceiling,clearance:2.50};
   const gate = {...panel('gate',0,7.5,collar.hx,.7),collar,open:false};
-  const corridor = {halfWidth:16.8,minY:.4,maxY:gate.y-gate.hy,ceiling:3.45};
   const cabin = {halfWidth:1.19,minY:8.54,maxY:13.66,ceiling:2.76};
+  return {gate,cabin};
+}
+
+function commandSupport() {
+  const {gate,cabin} = podThroat();
+  const corridor = {halfWidth:16.8,minY:.4,maxY:gate.y-gate.hy,ceiling:3.45};
   const {halfWidth,minY,maxY} = corridor;
   const podHalfWidth = 3.2;
   const panels = [gate,panel('pod',0,cabin.maxY+.17,podHalfWidth,.17)];
@@ -37,7 +42,7 @@ function commandSupport() {
     return {...panel('deckhead',0,(front+aft)/2,hx,(aft-front)/2),minZ};
   }
   const tracePanels = [
-    deckhead(gate.hx,maxY,cabin.minY,collar.clearance),
+    deckhead(gate.hx,maxY,cabin.minY,gate.collar.clearance),
     deckhead(halfWidth,0,maxY,corridor.ceiling),
     deckhead(cabin.halfWidth,cabin.minY,cabin.maxY,cabin.ceiling),
   ];

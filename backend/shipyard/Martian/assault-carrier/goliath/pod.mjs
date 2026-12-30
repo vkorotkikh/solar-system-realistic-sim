@@ -12,7 +12,7 @@ const black=0x171e23, rubber=0x292f32, frame=0x424e57, edge=0x74848d;
 const steel=0xabb4b2, bone=0xd6d3bd, oxide=0xc35527, blue=0x305881;
 const orange=0xff933b, ice=0xd4faff, cyan=0x69dbff, half=Math.PI/2;
 
-function fittings(parent,name) {
+export function podFittings(parent,name) {
   const group=new T.Group();
   group.name=name;
   parent.add(group);
@@ -67,7 +67,7 @@ function fittings(parent,name) {
       map:glow,blending:T.AdditiveBlending,transparent:true,depthWrite:false,toneMapped:false,
     }));
   }
-  return {group,boxes,pads,pipes,lamps,halos,batch,finish};
+  return {group,boxes,pads,pipes,lamps,halos,batch,finish,paint:{texture,chips,placard,text}};
 }
 
 function texture(w,h,draw) {
@@ -391,13 +391,14 @@ function barrel({boxes,pipes}) {
   }
 }
 
-function boardingPod(parent) {
-  const kit=fittings(parent,'Boarding pod');
+function boardingPod(parent,trainer) {
+  const kit=podFittings(parent,'Boarding pod');
   const {group}=kit;
   podDeck(group);
-  barrel(kit);
-  cabinLiner(kit,{texture,chips,placard,text});
-  transferLock(kit);
+  // The fixed trainer has its own pressure casing and operable aft lock.
+  if (!trainer) barrel(kit);
+  cabinLiner(kit,kit.paint);
+  if (!trainer) transferLock(kit);
   collar(kit);
   const occupied=jumpSeats(kit,texture);
   kit.finish();
@@ -480,7 +481,7 @@ function accessCover() {
 // Local rear wall at -Y. Turn the entire car around on arrival, so the
 // operator always faces the next compartment when control resumes.
 function lift(parent,{x,y},deck,arrival,cover) {
-  const kit=fittings(parent,arrival ? 'Lift arrival' : 'Lift to deck '+deck);
+  const kit=podFittings(parent,arrival ? 'Lift arrival' : 'Lift to deck '+deck);
   const {group,boxes,pads,pipes,lamps}=kit;
   group.position.set(x,y,0);
   if (arrival) group.rotation.z=Math.PI;
@@ -540,9 +541,9 @@ function lift(parent,{x,y},deck,arrival,cover) {
 
 export function pod(parent,plan) {
   if (plan.kind!=='ship') return;
-  const cover=accessCover();
+  const cover=(!plan.gate || plan.exit) && accessCover();
   let passengers;
-  if (plan.gate) passengers=boardingPod(parent);
+  if (plan.gate) passengers=boardingPod(parent,plan.trainer);
   else lift(parent,plan.spawn,plan.deck,true,cover);
   if (plan.exit) lift(parent,plan.exit,plan.deck+1,false,cover);
   return passengers;

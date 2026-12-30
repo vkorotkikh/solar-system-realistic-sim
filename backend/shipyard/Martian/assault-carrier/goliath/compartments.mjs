@@ -5,6 +5,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { corridorDoors, corridorWalls } from './corridor.mjs';
 import { supportRoute } from './vessel.mjs';
+import { bay } from '../boardingBay.mjs';
 
 const sides = [-1,1], pi = Math.PI;
 const rubber = 0x101820, steel = 0x778995, plate = 0x344656, ceramic = 0xd3dad6;
@@ -751,6 +752,76 @@ export function compartments(parent,plan) {
         for (const s of sides) dressingPack(mount(x+s*.62,y,height,pi));
       } else keypad(station,0,0);
     }
+  }
+  finish();
+}
+
+// Use the same UNN hardware and instrument atlas on the narrower training
+// modules. All solid furniture is registered against a trainerPlan panel.
+export function trainerStations(parent,plan) {
+  const {deck,panels,bounds} = plan;
+  const {mount,finish} = equipment(parent,plan);
+  const {minY,maxX} = bounds;
+
+  const lift = mount(0,minY+.025,0,pi);
+  const trim = [0,gold,0x8df4df,ice][deck];
+  const entry = deck===1 ? mount(0,.9) : mount(0,bay.front-.02);
+  const header = mount(0,-13.36,0,pi);
+  for (const s of sides) {
+    lift.box(plate,s*1.14,0,1.56,2.25,.12,3.1);
+    lift.pad(rubber,s*1.02,-.066,1.43,1.93,.042,1.98);
+    lift.box(steel,s*1.03,-.089,1.54,1.81,.044,1.66);
+    lift.box(plate,s*1.03,-.12,1.54,1.74,.032,1.59);
+    for (let i=0;i<5;i++) lift.box(rubber,s*.84,-.146,.99+.056*i,.97,.018,.028);
+    lift.light(trim,s*2.11,-.077,1.65,.05,.034,1.98);
+    header.box(steel,s*1.63,.081,1.37,.095,.26,2.74);
+    header.light(trim,s*1.61,-.063,1.53,.03,.019,1.95);
+    const rail = mount(s*2.31,-15.75,0,-s*pi/2);
+    rail.pad(steel,0,-.094,.95,3.4,.06,.06);
+    // Side markers can be read coming back down either passage.
+    panel(mount(s*(maxX-.028),-11.9,0,-s*pi/2),deck===3?'UNN':'LIFT',0,2.45,1.78);
+    const sill = mount(s*1.52,-15.72);
+    sill.light(trim,0,0,.008,.035,4.29,.012);
+  }
+  header.box(plate,0,.102,3.135,3.31,.34,1.03);
+  header.light(0xecffff,0,.03,2.617,3.11,.21,.022);
+  panel(mount(0,-13.28,0,pi),deck===3?'UNN':'LIFT',0,3.105,2.14);
+  panel(lift,deck===3?'COMMAND':'LIFT',0,2.73,1.84);
+  for (const p of panels.filter(p=>p.kind==='console')) {
+    const {x,y,height,hx,hy} = p;
+    const station = mount(x,y,height,hx>hy?pi:-Math.sign(x)*pi/2);
+    if (deck===1) {
+      if (hy>hx) toolTray(station,0);
+      else selectors(station,'PLOTTER');
+    } else if (deck===2) {
+      bed(station,true);
+      if (y<0) dressingPack(mount(x,y,height+.103,pi/2));
+    } else {
+      if (x===0 && y<0) {
+        station.box(rubber,0,0,.044,2.77,1.94,.088);
+        station.display(0,0,0,.09,2.61,1.305,true);
+        const projection = new T.Group();
+        projection.scale.setScalar(.61);
+        projection.position.set(x,y,height+.96);
+        globe(projection,0,0,0);
+        parent.add(projection);
+      } else {
+        selectors(station,x<0?'RELAY':'TRACKING');
+        for (const s of sides) keypad(station,s*.79,0);
+      }
+    }
+  }
+  if (deck===1) {
+    panel(mount(0,1.305,0,pi),'COMMAND SUPPORT',0,2.08,3.3);
+    toolBoard(mount(-maxX+.015,-3,0,pi/2));
+    panel(entry,'MAINTENANCE',0,2.48,2.53);
+  } else if (deck===2) {
+    dispensary(entry);
+    panel(entry,'MEDICAL',0,2.82,2.38);
+  } else {
+    panel(entry,0,0,2.24,4.08);
+    panel(mount(0,-4.89),'COMMAND',0,2.27,3.29);
+    for (const s of sides) panel(entry,s>0?'COMMS':'SENSORS',s*3.46,2.24,2.08);
   }
   finish();
 }

@@ -93,7 +93,8 @@
 }
 #aboard-suit .suit-title {display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px}
 #aboard-suit strong {color:#ffb481;font:600 15px var(--type)}
-#aboard-range, #aboard-cinematic {color:#98dcf7;text-underline-offset:3px}
+#aboard-trainer:not([hidden]) {display:flex;flex-wrap:wrap;gap:8px 14px;margin:10px 0}
+#aboard-trainer a, #aboard-range, #aboard-cinematic {color:#98dcf7;text-underline-offset:3px}
 #aboard-suit .suit-controls {display:flex;gap:5px;margin-top:8px;flex-wrap:wrap}
 #aboard-suit .suit-controls button {flex:1 0 auto;min-height:36px;padding:5px 7px;font-size:12px}
 #aboard-equip {border-color:#bf7349;color:#ffba8b}

@@ -4,6 +4,20 @@ Start [Earth](goliath-range.html#earth) or [Ship](goliath-range.html#ship). Afte
 
 The interactive [architecture diagram](../../../../docs/goliath/architecture.html) traces shared controls, the carrier and mission systems. The [workflow](../../../../docs/goliath/workflow.html) follows both deployments. Open the HTML files in a browser to inspect source locations.
 
+## Boarding drill
+
+[Inspect the bay](index.html#trainer) · [Show in hull](index.html#trainer/hull) · [Start the drill](goliath-range.html#trainer)
+
+This design puts a 43 × 10 × 16 m compartment beneath the forward magazines, 203–219 m from the stern. Inside it, a UNN training hull stands three decks tall above a service pit. The pit gives the pod cradle and floor supports room under the course. It stays outside the playable area. The mock hull and the cutaway use the same partitions and lift position.
+
+Open **Boarding drill** from D01, D10 or D13. The separate exercise starts at the carrier end of the gangway, about 11 m from the boarding mark. Mosquito 01 is a retired training pod mounted in a fixed cradle. Its drives are disabled. The twelve operational pods remain in their berths.
+
+1. Follow the arrows into the cabin. Press **F** or tap **Seal & start drill**. Check that firing stays disabled while the rear hatch closes. The collar clamps, a simulated blast opens the training wall, and the forward doors slide apart.
+2. Move into the transverse corridor with Goliaths 2, 3 and 4. Clear the five Hull Watch defenders and follow either side passage toward the lift.
+3. Press **F** at the lift to load Sickbay. Clear four defenders and return to the lift. On Command, move around the inner bulkhead on either side and clear the last five. Each ride loads one floor, replaces the armor plates and preserves health, remaining squad members, fuel and ammunition.
+
+[Ship](goliath-range.html#ship) still starts aboard a pod approaching a full-size ship. Select **Drill** for the shorter onboard course.
+
 ## Inside the Chariot
 
 In [Earth](goliath-range.html#earth), wait for the ramp to deploy. Back up with **S** along the center aisle for about three seconds, or turn around and walk toward the orange ladder rungs. The [ladder shortcut](goliath-range.html#chariot) starts you facing them. Press **F** or tap **Open hatch & climb**. Watch the two latch strips separate as the gloves move from the rungs to the grab rails.

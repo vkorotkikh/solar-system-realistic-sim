@@ -63,7 +63,7 @@ export function missionHud(host,plan) {
   host.append(hud);
   const track = trackVitals(el);
   const allies = crew.map(id => [el['wing'+id],el['ally'+id],el['partner'+id]]);
-  text(el.location,(ship ? 'Deck '+two(plan.deck) : 'Earth')+' / '+plan.title);
+  text(el.location,(plan.trainer ? 'Drill '+two(plan.deck) : ship ? 'Deck '+two(plan.deck) : 'Earth')+' / '+plan.title);
   let callUntil = 0;
 
   return {
@@ -96,13 +96,16 @@ export function missionHud(host,plan) {
       const [stage,detail=''] = typeof phase==='string' ? phase.split(' · ') : [];
       const deploying = stage && (!ship || gate && !gate.open);
       let objective = ship ? 'Clear the deck' : 'Clear the facility';
-      if (deploying) objective = stage;
-      else if (gate?.open) objective = ship ? 'Board the ship' : 'Enter the facility';
+      const boarding = plan.airlock?.open;
+      const inPosition = boarding && eye.y<=plan.spawn.y+.3;
+      if (inPosition) objective = 'Start the drill';
+      else if (deploying) objective = stage;
+      else if (gate?.open) objective = plan.trainer ? 'Enter the mock hull' : ship ? 'Board the ship' : 'Enter the facility';
       else if (gate) objective = ship || gate.opening ? 'Breaching' : 'Breach the gate';
       else if (lift) objective = 'Take lift to deck '+two(plan.deck+1);
       text(el.objective,objective);
-      const distance = point(el.arrow,eye,yaw,deploying ? null : gate || lift);
-      text(el.range,deploying ? detail : distance===null ? '' : distance.toFixed(1)+' m');
+      const distance = point(el.arrow,eye,yaw,inPosition ? null : boarding ? plan.spawn : deploying ? null : gate || lift);
+      text(el.range,deploying && (!boarding || inPosition) ? detail : distance===null ? '' : distance.toFixed(1)+' m');
       hide(el.hint,!lift && (ship || !gate || gate.open || gate.opening || !!deploying));
       text(el.at,lift ? 'at lift' : state.inCabin ? 'at aft ladder' : 'at gate');
 
@@ -125,7 +128,7 @@ export function missionHud(host,plan) {
       if (over) {
         const won = health>0 && !left;
         hud.classList.toggle('secured',won);
-        text(el.outcome,won ? (ship ? 'Ship secured' : 'Facility secured') : 'Marine down');
+        text(el.outcome,won ? (plan.trainer ? 'Drill complete' : ship ? 'Ship secured' : 'Facility secured') : 'Marine down');
         const clock = two(Math.floor(time/60))+':'+two(Math.floor(time%60));
         text(el.summary,(ship ? 'Deck '+two(plan.deck) : plan.title)+' · '+kills+' / '+total+' UNN · '+clock);
       }

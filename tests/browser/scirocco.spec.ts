@@ -74,6 +74,9 @@ test('board Scirocco, walk under thrust and return to the same flight', async ({
     await expect(aboard('note')).toContainText('harness');
     await aboard('deck').selectOption('1');
     await expect(aboard('title')).toContainText('Avionics');
+    await expect(aboard('drill')).toBeVisible();
+    await expect(aboard('drill')).toHaveAttribute('href', /goliath-range\.html#trainer$/);
+    await expect(aboard('inspect')).toHaveAttribute('href', /index\.html#trainer$/);
     await aboard('deck').selectOption('9');
     await expect(aboard('title')).toContainText('Bridge');
     await expect(stops.getByText('Prep')).toHaveCount(0);
@@ -82,6 +85,7 @@ test('board Scirocco, walk under thrust and return to the same flight', async ({
     await expect(stops.getByText('Helm')).toHaveAttribute('aria-pressed','true');
     await aboard('deck').selectOption('13');
     await expect(aboard('title')).toContainText('Force Recon');
+    await expect(aboard('inspect')).toBeVisible();
     for (const name of ['Prep','Boarding','Goliath']) {
       const stop = stops.getByText(name,{ exact:true });
       await stop.click();
@@ -90,6 +94,7 @@ test('board Scirocco, walk under thrust and return to the same flight', async ({
     await expect(aboard('note')).toContainText('12 regular Marines and 12 Recon');
     await aboard('deck').selectOption('14');
     await expect(aboard('title')).toContainText('Watch quarters');
+    await expect(aboard('trainer')).toBeHidden();
     await aboard('deck').selectOption('8');
     await expect(aboard('air')).toContainText('550 aboard');
     await expect(aboard('air')).toContainText('462.0 kg');

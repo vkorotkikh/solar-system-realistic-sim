@@ -230,7 +230,7 @@ dimensions are estimates from the supplied turnaround and rear close-up.
 
 [Preview the mission interiors](gallery.html#interiors) from the Marine’s perspective.
 Choose **Range** on D13 to open a separate exercise in the Goliath visor. Weapons
-stay safe aboard Scirocco. The range uses the same suit, magnetic boots, jets
+stay safe during the carrier walkthrough. The range uses the same suit, magnetic boots, jets
 and movement solver as the carrier.
 
 - [**Earth**](goliath-range.html#earth) starts inside the Chariot at 1 g. Look around
@@ -240,6 +240,14 @@ and movement solver as the carrier.
 - [**Chariot ladder**](goliath-range.html#chariot) starts the same mission facing
   the aft ladder. Wait for the landing, then press **F** or tap the hatch prompt.
   On the flight deck, look around and press **F** to descend facing the ramp.
+- [**Drill**](goliath-range.html#trainer) opens on the walkway in
+  [Scirocco’s training bay](index.html#trainer). Walk into Mosquito 01 with **W**.
+  Press **F** inside or tap **Seal & start drill**. The aft doors close, the pod
+  clamps onto the training wall and a simulated blast opens the way into Hull Watch.
+  Clear the deck with three Goliaths. Press **F** at the marked lift to reach
+  Sickbay. Clear Sickbay and return to the same lift for Command.
+  [Show the bay in the hull](index.html#trainer/hull) or
+  [review the compartment layout](mission-review.md#boarding-drill).
 - [**Ship**](goliath-range.html#ship) starts inside a boarding pod at 0.38 g.
   The Mosquito has a 2.76 m cabin ceiling and 2.50 m clearance through the collar.
   Look to either side to see six seated Marines under overhead grab rails.
@@ -261,7 +269,7 @@ clearing the area. Listen for friendly reports and intercepted
 UNN radio calls. Click or use a gameplay key to enable browser audio. Captions
 identify the speaker by uniform number. **Controls** pauses the exercise.
 
-Press **F2** in any of the four exercises to open Diagnostics. Press it again
+Press **F2** in any of the five exercises to open Diagnostics. Press it again
 to return to play or the results screen. During missions, the **Role** column names the assignment.
 **Cover** indicates whether a nearby surface shields the chest from the tracked threat.
 **Sees** shows which Marine a defender can see. The exercise continues while this view
@@ -362,6 +370,8 @@ or toward local −Y aboard Scirocco. Drone tags show distance and remaining hea
 The segmented sight flashes when damage registers. See also [motion designer Rhys Yorke's account of the show's interfaces](https://www.hudsandguis.com/home/2021/theexpanse).
 
 [![Approach to the UNN Directorate](views/goliath-range.jpg)](goliath-range.html#earth)
+[![Cutaway of the four-storey training bay](views/boarding-trainer.jpg)](index.html#trainer)
+[![Board Mosquito 01 by the gangway](views/trainer-gangway.jpg)](goliath-range.html#trainer)
 [![Inside the breach pod](views/goliath-visor.jpg)](goliath-range.html#ship)
 [![Mosquito jump seats and Goliath restraints](views/mosquito-seats.jpg)](goliath-range.html#ship)
 

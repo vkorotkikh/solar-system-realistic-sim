@@ -10,6 +10,7 @@ import { carrierDecks, commandDeck, createDeckTour } from './deckTour.mjs';
 import { createReactor, createSystems } from './systems.mjs';
 import { createDamagePanel } from './damagePanel.mjs';
 import { addNavigationLights } from './lights.mjs';
+import { bay } from './boardingBay.mjs';
 import layout from './layout.json' with { type: 'json' };
 
 const $ = selector => document.querySelector(selector);
@@ -210,7 +211,7 @@ function aim(preset, preserve = false) {
     camera.position.add(delta);
   } else {
     upright = portrait();
-    assembly.rotation.x = upright ? -Math.PI / 2 : 0;
+    assembly.rotation.x = (upright || fit.bowUp) ? -Math.PI / 2 : 0;
     renderer.shadowMap.needsUpdate = true;
     orbit.target.set(...fit.at).applyQuaternion(assembly.quaternion);
     camera.position.set(...fit.dir).applyQuaternion(assembly.quaternion).setLength(camera.isPerspectiveCamera ? Math.hypot(...fit.dir) : 550).add(orbit.target);
@@ -392,7 +393,8 @@ function select(event) {
   const exposed = name === 'damage' && damageSection.checked;
   const tour = name === 'stack' || name === 'plan';
   const equipment = name === 'propulsion' || name === 'pdc';
-  const interior = cut || exposed || reactor || tour;
+  const trainer = name==='trainer', inHull = trainer && detail==='hull';
+  const interior = cut || exposed || reactor || tour || trainer;
   const inside = name === 'cabin', landing = name === 'landing' || inside;
   const skiffView = {airframe:airframeView, boat:boatView, cabin:cabinView, landing:landingView,
     'skiff-plan':skiffPlanView, 'skiff-mount':mountView}[name];
@@ -423,6 +425,9 @@ function select(event) {
   }
   if (boat) boat.root.visible = boat.craft.visible = isolated;
   $('#tools').hidden = !cut;
+  $('#trainer-controls').hidden = !trainer;
+  $('#trainer-compare').textContent = inHull ? 'Isolate bay' : 'Show in hull';
+  $('#trainer-compare').onclick = () => navigate(inHull ? 'trainer' : 'trainer/hull');
   deckPanel.hidden = !tour;
   systemPanel.hidden = !equipment;
   damagePanel.hidden = name !== 'damage';
@@ -430,7 +435,7 @@ function select(event) {
   separate(name === 'bay' && detail === 'separated',false);
   $('.meta').hidden = !['overview','profile','night'].includes(name);
   for (const [paint,originalSide] of hullPaint) {
-    const side = cut || exposed || reactor ? T.DoubleSide : originalSide;
+    const side = cut || exposed || reactor || inHull ? T.DoubleSide : originalSide;
     if (paint.side !== side) {
       paint.side = side;
       paint.needsUpdate = true;
@@ -461,7 +466,15 @@ function select(event) {
     assembly.add(cabins);
   }
   if (cabins) cabins.visible = cut || exposed;
-  ship.visible = !tour && !isolated;
+  ship.visible = !tour && !isolated && (!trainer || inHull);
+  if (trainer) {
+    const others = inHull ? [] : decks.children.filter(g=>g.visible && g.name!=='Mosquito boarding trainer');
+    for (const group of others) group.visible = false;
+    // Turn the thrust axis upright and cut through the pod aisle. Leave
+    // the positive-Y half of the compartment behind the inspection plane.
+    renderer.clippingPlanes = [new T.Plane(new T.Vector3(0,0,-1),.45-bay.offsetY)];
+    active = {hide() { for (const group of others) group.visible = true; }};
+  }
   if (decks) decks.visible = interior;
   if (name === 'overview' && detail === 'wireframe') wireframe.ariaPressed = 'true';
   showStructure();
@@ -484,7 +497,13 @@ function select(event) {
     active = systems;
   }
   if (reactor) renderer.clippingPlanes = [new T.Plane(new T.Vector3(1,0,0), .01)];
-  if (active) active.show(name,detail);
+  if (trainer) {
+    const station = layout.deckOffsetM + bay.station;
+    aim({bowUp:true,dir:inHull ? [.32,-1,.21] : [.17,-1,.165],
+      at:[0,bay.offsetY,station+2*bay.pitch],w:inHull?92:48,h:inHull?69:22,
+      title:'Boarding trainer  /  '+station+'–'+(station+4*bay.pitch)+' m',
+      note:'The gangway leads to Mosquito 01. Three target decks stand over the service pit.'});
+  } else if (active) active.show(name,detail);
   else if (cut) setPlane(Object.hasOwn(stations,detail),stations[detail]);
   else if (isolated) {
     if (name === 'boat') renderer.clippingPlanes = [new T.Plane(new T.Vector3(1,0,0),.001)];

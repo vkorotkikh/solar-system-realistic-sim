@@ -2,6 +2,7 @@ import { DoubleSide, ExtrudeGeometry, Group, Mesh, Path, PlaneGeometry, RingGeom
 import { block, drum, loft, material } from '../battlecruiser-precursor/forms.mjs';
 import { marines, quarters } from './habitation.mjs';
 import { training } from './training.mjs';
+import { boardingTrainer } from './trainerModel.mjs';
 import { commons } from './commons.mjs';
 import { dorsalPlant } from './dorsalPlant.mjs';
 import { marinePrep } from './marinePrep.mjs';
@@ -52,7 +53,8 @@ function compartment(ship, name, build, fittings = false) {
   group.userData.fittings = fittings;
   build(group);
   const finishes = new Map();
-  for (const part of group.children) {
+  group.traverse(part => {
+    if (!part.isMesh) return;
     const source = part.material;
     if (!finishes.has(source)) {
       const paint = source.clone();
@@ -61,7 +63,7 @@ function compartment(ship, name, build, fittings = false) {
       finishes.set(source, paint);
     }
     part.material = finishes.get(source);
-  }
+  });
   ship.add(group);
 }
 
@@ -170,14 +172,16 @@ function framing(g) {
   // The pressure hull bears on saddles at the chines. Feed and return lines
   // run outside the quarters, clear of the radial pod transfer passages.
   for (const side of sides) {
-    for (const [x, y, pitch] of [[21.75, 5, .75], [23, -10.55, 1], [13.6, -16.8, 1]]) {
+    // Route the keel pair outside the trainer and land its aft brace
+    // behind the maintenance pit. The next brace bears above the roof.
+    for (const [x, y, pitch] of [[21.75, 5, .75], [23, -10.55, 1], [19, -16.8, 1]]) {
       for (const i of sides) {
         drum(g, i < 0 ? 'oxide' : 'edge', (x + i * pitch) * side, y, 129, .73, 86, 12);
       }
     }
     const root = (halfWidth+wall)/hullScale;
     const keel = (halfHeight+wall)/hullScale;
-    for (const z of [86, 94, 106, 118, 130, 142, 150, 154, 166, 171]) {
+    for (const z of [86, 94, 106, 118, 130, 142, 150, 152, 166, 171]) {
       for (const [y, end] of [[3.55,24],[-9.05,26.2]]) {
         block(g, 'plate', side * (root+end)/2, y, z, end-root, .97, .88);
         block(g, 'edge', side * (root+.36), y, z, .72, 2.22, 1.19);
@@ -510,15 +514,17 @@ function launchPlant(g) {
       block(g,'lamp',x,3.88,z,3.78,.11,.13);
     }
   }
-  // Isolated guidance cabinets under the lower handling rail.
+  // Isolated guidance cabinets flank the lower handling rail. The
+  // ventral volume beneath the magazines houses the boarding trainer.
   for (const side of sides) {
-    block(g,'black',side*1.91,-12.83,164.3,3.39,6.48,25.1);
+    const x = offset => side*(17.5+offset);
+    block(g,'black',x(1.91),-4.33,164.3,3.39,6.48,25.1);
     for (let i=0;i<6;i++) {
       const z = 154+i*4.02;
-      block(g,'steel',side*.23,-12.83,z,.4,5.98,3.72);
+      block(g,'steel',x(.23),-4.33,z,.4,5.98,3.72);
       for (let j=0;j<5;j++) {
-        block(g,'plate',side*.19,-14.85+j*.71,z,.34,.58,3.13);
-        block(g,j===0?'hot':'ion',side*.03,-14.85+j*.71,z-.97,.04,.29,.39);
+        block(g,'plate',x(.19),-6.35+j*.71,z,.34,.58,3.13);
+        block(g,j===0?'hot':'ion',x(.03),-6.35+j*.71,z-.97,.04,.29,.39);
       }
     }
   }
@@ -532,6 +538,7 @@ export function addInterior(ship) {
   compartment(ship, 'Dorsal truss and cable covers', hullSection(dorsalPlant));
   compartment(ship, 'Hull framing and service lines', hullSection(framing));
   compartment(ship, 'Forward launch tubes and magazines', hullSection(launchPlant));
+  compartment(ship, 'Mosquito boarding trainer', boardingTrainer);
   compartment(ship, 'Pressure decks and lift', pressureHull);
   compartment(ship, 'Boarding locks', locks);
   compartment(ship, 'Marine quarters and Force Recon', marines, true);

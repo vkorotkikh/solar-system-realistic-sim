@@ -24,7 +24,7 @@ function coverPosts(plan) {
 // side of a breach. Keep the centre of the threshold free for the player.
 function staging(plan,position,player,clear,index,team) {
   const {gate,exit,spawn} = plan;
-  if (plan.insertion && player.y>spawn.y && Math.abs(player.x)<2.4) {
+  if (plan.kind==='earth' && plan.insertion && player.y>spawn.y && Math.abs(player.x)<2.4) {
     // The narrow cabin puts the ally close to the sight line during
     // descent. Angle away before the first pressure door.
     const step = plan.wing.y-1;

@@ -34,7 +34,7 @@ import { rangeInput } from './rangeInput.mjs';
 import { createSight } from './sight.mjs';
 
 const prompts = {
-  breach:'F · Breach gate', lift:'F · Take lift',
+  seal:'F · Seal & start drill', breach:'F · Breach gate', lift:'F · Take lift',
   climb:'F · Open hatch & climb', descend:'F · Climb down',
 };
 const $ = id => document.getElementById(id);
@@ -44,7 +44,7 @@ $('wear').href = base + '?flight=scirocco&aboard=walk&deck=13&station=goliath';
 
 function start() {
   const mode = exercise(location.hash);
-  const house = mode!=='lanes', mission = mode==='earth' || mode==='ship';
+  const house = mode!=='lanes', mission = mode==='earth' || mode==='ship' || mode==='trainer';
   document.body.classList.toggle('mission',mission);
   $('scenario').value = mode;
   $('scenario').onchange = () => { location.hash = $('scenario').value; };
@@ -134,7 +134,7 @@ function start() {
       return unit;
     });
     // The lift collars, service trays and façade lintel cap suit boosts.
-    const bounds = mission ? {ceiling:4.65,radius:60} : house ? houseBounds : {ceiling:9.6,radius:25};
+    const bounds = mission ? {ceiling:plan.trainer ? 3.42 : 4.65,radius:60} : house ? houseBounds : {ceiling:9.6,radius:25};
     crew = new Crew(walls,0,bounds);
     bodies = house ? drill.targets.map(() => {
       const body = {x:0,y:0,hx:.23,hy:.23,angle:0,c:1,s:0,maxZ:0};
@@ -197,7 +197,7 @@ function start() {
     const inspect = !!ladder && location.hash==='#chariot';
     const start = inspect ? ladderStart : plan?.insertion ?? plan?.spawn ?? spawn;
     leanController.reset();
-    yaw = inspect ? Math.PI/2 : -Math.PI/2;
+    yaw = inspect || (plan?.trainer && plan.deck>1) ? Math.PI/2 : -Math.PI/2;
     time = hit = kick = crouch = focus = 0;
     constrained = false;
     setCrouch(false);
@@ -206,7 +206,7 @@ function start() {
     sight.carry(0,0,true);
     syncBodies();
     const first = drill.targets[0].position;
-    pitch = mission ? -.037 : house ? Math.atan2(first.z-(GOLIATH.eyeHeight-.032),start.y-first.y) : 0;
+    pitch = plan?.airlock ? .05 : mission ? -.037 : house ? Math.atan2(first.z-(GOLIATH.eyeHeight-.032),start.y-first.y) : 0;
     crew.velocity.set(0,0,0);
     crew.position.set(start.x,start.y,crew.eyeHeight);
     crew.wear(suitState,acceleration);
@@ -217,7 +217,7 @@ function start() {
   }
   arrive();
   function available() {
-    if (!mission || !world.ready || transfer || drill.over || !crew.grounded) return null;
+    if (!mission || (!world.ready && !plan.airlock?.open) || transfer || drill.over || !crew.grounded) return null;
     if (ladder?.moving) return null;
     return ladder?.action(crew.position) ?? operation.action(crew.position,drill.kills===drill.targets.length);
   }
@@ -231,6 +231,12 @@ function start() {
         crouch = focus = 0;
         audio.emit({type:'unseal',reduced:mouse.reducedMotion});
       }
+    } else if (action==='seal' && operation.seal(crew.obstacles,crew.position)) {
+      crew.velocity.set(0,0,0);
+      crew.suit.resetMotion();
+      leanController.reset();
+      setCrouch(false);
+      audio.emit({type:'unseal',reduced:mouse.reducedMotion});
     } else if (action==='breach') {
       operation.breach();
       drill.begin();
@@ -357,7 +363,10 @@ function start() {
         audio.emit({type:'breach',position:new T.Vector3(plan.gate.x,plan.gate.y,1.5),reduced:mouse.reducedMotion});
       }
       if (world.unseal) audio.emit({type:'unseal',reduced:mouse.reducedMotion});
-      if (!world.ready) {
+      if (plan.airlock?.open) {
+        input.jump = false;
+        input.lift = 0;
+      } else if (!world.ready) {
         input = {forward:0,right:0,lift:0,turn:input.turn,tilt:input.tilt,aimX:0,aimY:0};
       } else if (world.floor(crew.position.x,crew.position.y)>0) {
         // The raised aisle has only suit-height clearance.
@@ -366,7 +375,8 @@ function start() {
       }
     }
     const climbing = ladder?.step(crew,dt,mouse.reducedMotion);
-    const safe = !!climbing || !!ladder?.upper;
+    const staging = !!plan?.airlock && !world.ready;
+    const safe = !!climbing || !!ladder?.upper || staging;
     if (climbing) {
       ({yaw,pitch} = climbing);
       input = {forward:0,right:0,lift:0,aimX:0,aimY:0};
@@ -376,8 +386,8 @@ function start() {
       input.lean = 0;
     }
     if (input.jump || input.lift>0) setCrouch(false);
-    if (input.jump || input.lift || input.forward || input.right || input.lean ||
-        (mission && inspector.visible && world.ready && !transfer)) drill.begin();
+    if (!staging && (input.jump || input.lift || input.forward || input.right || input.lean ||
+        (mission && inspector.visible && world.ready && !transfer))) drill.begin();
     time += dt;
     ({yaw,pitch,crouch} = rangeMotion(motion,dt,input,{yaw,pitch,crouch,duck,grounded:crew.grounded,suit:crew.suit}));
     if (input.jump) crew.suit.requestJump();

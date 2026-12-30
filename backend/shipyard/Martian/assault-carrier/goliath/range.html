@@ -159,7 +159,7 @@ dd{margin:0;color:#a4e2eb}
 /* Mouse capture frees the edges of the visor on every map. */
 .mission :is(#mode,.practice),body:not(.mission) .operation,
 body:has(#look[aria-pressed=true]) :is(#tools,#controls,#stick){display:none}
-body:has([value=ship]:checked) .earth,body:not(:has([value=ship]:checked)) .ship{display:none}
+body:not(:has([value=earth]:checked)) .earth,body:not(:has([value=ship]:checked)) .ship,body:not(:has([value=trainer]:checked)) .trainer{display:none}
 .mission :is(#tools,#controls){gap:1px;--glass:#07131ec9}
 .mission :is(#tools,#controls) :is(a,button,select){
   border-radius:0;border-color:transparent;font-weight:600;
@@ -212,6 +212,7 @@ body:has([value=ship]:checked) .earth,body:not(:has([value=ship]:checked)) .ship
     <optgroup label="Missions">
       <option value="earth">Earth</option>
       <option value="ship">Ship</option>
+      <option value="trainer" title="Scirocco boarding drill">Drill</option>
     </optgroup>
     <optgroup label="Training">
       <option value="house">CQB</option>
@@ -281,6 +282,7 @@ body:has([value=ship]:checked) .earth,body:not(:has([value=ship]:checked)) .ship
   <section id="instructions" aria-labelledby="bindings" hidden>
     <div class="operation">
       <p class="earth"><strong>Earth</strong> · Wait for the Chariot to land and lower its ramp. Cross the plaza with Goliath 2, breach the gate and clear the facility.</p>
+      <p class="trainer"><strong>Boarding drill</strong> · Cross the walkway into Mosquito 01. Press F inside to seal the hatch and start the simulated breach. Clear three decks with your team and use the same lift at the end of each deck. <a href="index.html#trainer">Inspect the compartment</a></p>
       <p class="ship"><strong>Ship</strong> · The pod attaches and blasts through the hull automatically. Board with your squad and clear three decks. Use the lift on each cleared deck to advance. Health, fuel and ammunition carry over.</p>
     </div>
     <p class="practice"><strong>CQB</strong> · Your armor takes hits first. Disable all five drones before your health runs out. Move or fire to start. Select Lanes for target practice.</p>

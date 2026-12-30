@@ -331,7 +331,8 @@ function armored({w,h,box,liner,plate,label,trim},deck,full) {
     plate(slate,u,(low+.12)/2,step-.024,low-.12);
     plate(color,u,(high+low+.1)/2,step-.025,high-low-.1);
     if (full) {
-      plate(deck===2 ? color : slate,u,4.28,step-.022,1.93);
+      const hatchHeight = Math.min(1.93,h-3.37);
+      if (hatchHeight>0) plate(deck===2 ? color : slate,u,3.315+hatchHeight/2,step-.022,hatchHeight);
       if (deck===1) {
         // Recessed service channel under the compartment band. Three
         // brushed louvres sit between the fasteners of adjacent plates.

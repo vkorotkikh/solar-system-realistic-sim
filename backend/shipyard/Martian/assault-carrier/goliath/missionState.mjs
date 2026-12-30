@@ -1,11 +1,13 @@
 import { createLean } from './lean.mjs';
 import { earthPlan } from './earthPlan.mjs';
+import { trainerPlan } from './trainerPlan.mjs';
 import { shipPlan } from './shipPlan.mjs';
 import { createField } from './houseView.mjs';
 import { createRoutes } from './route.mjs';
 
 export function exercise(hash) {
   if (hash==='#lanes' || hash==='#lanes-visor') return 'lanes';
+  if (hash==='#trainer') return 'trainer';
   if (hash==='#house') return 'house';
   return hash==='#ship' ? 'ship' : 'earth';
 }
@@ -28,8 +30,8 @@ export function missionObstacles(plan) {
 }
 
 export function missionState(kind,deck=1) {
-  const plan = kind==='ship' ? shipPlan(deck) : earthPlan();
-  const {gate,exit} = plan;
+  const plan = kind==='trainer' ? trainerPlan(deck) : kind==='ship' ? shipPlan(deck) : earthPlan();
+  const {gate,exit,airlock} = plan;
   plan.entered = !gate;
   if (kind==='ship' && gate) gate.opening = true;
   const field = {...createField(plan),...createRoutes(plan)};
@@ -38,10 +40,21 @@ export function missionState(kind,deck=1) {
 
   function action(position,clear) {
     const {x,y} = position;
+    if (airlock?.open && y<=plan.spawn.y+.3 && y>gate.y+gate.hy && Math.abs(x)<.95) return 'seal';
     if (kind==='earth' && gate && !gate.open && !gate.opening && Math.abs(x-gate.x)<gate.hx+.35
       && Math.hypot(x-gate.x,y-gate.y)<3.3) return 'breach';
     if (exit && plan.entered && clear && Math.hypot(x-exit.x,y-exit.y)<=2.6) return 'lift';
     return null;
+  }
+
+  // Close the gangway before the mock hull can open. The ray test retains
+  // the source panel. The crew solver keeps its own transformed copy.
+  function seal(obstacles,position) {
+    if (action(position,false)!=='seal') return false;
+    airlock.open = false;
+    obstacles.push({...airlock,c:1,s:0});
+    field.refresh();
+    return true;
   }
 
   function breach() {
@@ -63,5 +76,5 @@ export function missionState(kind,deck=1) {
   function visit(position) {
     if (gate?.open && position.y<gate.y-gate.hy) plan.entered = true;
   }
-  return {field,plan,action,breach,open,visit};
+  return {field,plan,action,seal,breach,open,visit};
 }

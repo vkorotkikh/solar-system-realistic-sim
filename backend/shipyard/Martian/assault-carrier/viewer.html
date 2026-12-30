@@ -26,7 +26,7 @@ button:disabled{opacity:.5;cursor:default}
 button:enabled:hover,select:hover,a:hover{color:var(--ink);background:#21303c}
 a{text-decoration:none;font-size:14px}
 .links{gap:6px}
-#fly,#deploy,#skiff-pdc,#climb{color:var(--accent);border-color:#a85e40}
+#fly,#start-drill,#deploy,#skiff-pdc,#climb{color:var(--accent);border-color:#a85e40}
 nav button{border-color:transparent}
 button[aria-pressed=true]{background:#37261f;border-color:#935235;color:var(--accent)}
 #views{width:100%;justify-content:space-between;border-top:1px solid var(--line);padding-block:8px}
@@ -180,7 +180,6 @@ body:has(#damage-controls:not([hidden])) canvas{cursor:crosshair}
 @media(max-width:640px){
   #modes{grid-template-columns:repeat(4,minmax(0,1fr))}
   #modes button{padding-inline:1px}
-  #modes [data-view=damage]{grid-column:span 2}
   #damage-status{flex-basis:100%}
 }
 @media(max-width:380px){
@@ -206,6 +205,7 @@ body:has(#damage-controls:not([hidden])) canvas{cursor:crosshair}
     <button data-view="propulsion">Propulsion</button>
     <button data-view="pdc" title="Point defense cannon layout">PDC layout</button>
     <button data-view="section">Cutaway</button>
+    <button data-view="trainer">Trainer</button>
     <button data-view="damage">Damage</button>
   </nav>
   <div class="links">
@@ -250,6 +250,10 @@ body:has(#damage-controls:not([hidden])) canvas{cursor:crosshair}
     <button data-view="boat">Cutaway</button>
     <button data-view="cabin">Cabin</button>
     <button data-view="landing">Landing</button>
+  </section>
+  <section id="trainer-controls" class="panel" aria-label="Boarding trainer" hidden>
+    <button id="trainer-compare">Show in hull</button>
+    <a id="start-drill" href="goliath-range.html#trainer">Start drill ↗</a>
   </section>
   <section id="tools" class="panel" aria-label="Cutaway controls" hidden>
     <div class="options">
