@@ -32,12 +32,14 @@ function highGain(bus) {
   mesh(dish, new T.LatheGeometry(profile.map(p => new T.Vector2(p.x, p.y - 0.04)), 72), 'silver', [0, 0, 0], front)
   mesh(dish, new T.LatheGeometry(profile.reverse(), 72), 'white', [0, 0, 0], front)
   ring(dish, 'titanium', radius, 0.025, [0, 0, depth(radius) - 0.02], undefined, 72)
+  const seam = new T.LatheGeometry(profile, 1, 0, 0.006)
   cyl(dish, 'graphite', 0.19, 0.15, [0, 0, -0.105], front, 24, 0.30)
   cyl(dish, 'silver', 0.15, 0.082, [0, 0, -0.015], front)
   cyl(dish, 'gold', 0.085, 0.058, [0, 0, 0.052], front)
   for (let i = 0; i < 12; i++) {
     const a = Math.PI * (i + 0.5) / 6
     const point = (r, z) => [r * Math.cos(a), r * Math.sin(a), z]
+    mesh(dish, seam, 'silver', [0, 0, 0.003], [Math.PI / 2, a, 0])
     for (let j = 0; j < 3; j++) {
       const r = 0.22 + 0.35 * j
       tube(dish, 'titanium', point(r, depth(r) - 0.058),
@@ -46,9 +48,15 @@ function highGain(bus) {
     if (i % 3 === 0) {
       cyl(dish, 'silver', 0.04, 0.034, point(1.16, depth(1.16) + 0.008), front, 10)
       tube(dish, 'graphite', point(1.16, depth(1.16)), point(0.064, focus), 0.015)
+      tube(dish, 'titanium', point(1.16, depth(1.16)), point(1.04, 0.38), 0.025)
     }
   }
+  cable(dish, 'gold', [[0, 0, 0.055], [0.016, 0, 0.24], [0.016, 0, 0.86], [0, 0, 0.96]], 0.018)
   cyl(dish, 'gold', 0.125, 0.19, [0, 0, focus - 0.028], front, 24, 0.069)
+  cyl(dish, 'graphite', 0.105, 0.01, [0, 0, focus - 0.124], front)
+  for (let i = 0; i < 3; i++) {
+    cyl(dish, 'silver', 0.127 - 0.011 * i, 0.011, [0, 0, focus - 0.072 + 0.036 * i], front)
+  }
   cyl(dish, 'steel', 0.089, 0.05, [0, 0, focus + 0.09], front)
   cyl(dish, 'white', 0.071, 0.043, [0, 0, focus + 0.13], front)
 }
@@ -74,10 +82,22 @@ function camera(bus) {
   for (let i = 0; i < 3; i++) {
     const a = 2 * Math.PI * i / 3
     tube(scope, 'steel', [0, 0, 1.022], [0.402 * Math.cos(a), 0.402 * Math.sin(a), 1.022], 0.009, 6)
+    const latch = group(scope, 'Baffle retainer', [0, 0, 0], [0, 0, a])
+    box(latch, 'silver', [0.028, 0.075, 0.455], [0.416, 0, 0.81])
+    for (const z of [0.64, 0.99]) {
+      box(latch, 'steel', [0.037, 0.092, 0.094], [0.426, 0, z])
+      cyl(latch, 'gold', 0.022, 0.022, [0.448, 0, z], across, 6)
+    }
   }
   cyl(scope, 'graphite', 0.078, 0.085, [0, 0, 1.02], front)
   cyl(scope, 'silver', 0.045, 0.012, [0, 0, 1.068], front)
   for (const s of sides) {
+    const head = group(scope, 'Stereo context camera', [s * 0.51, 0.37, 0.068], [0, s * 0.22, 0])
+    box(head, 'foil', [0.19, 0.17, 0.162], [0, 0, 0], 0.017)
+    cyl(head, 'steel', 0.087, 0.107, [0, 0, 0.12], front, 12)
+    cyl(head, 'black', 0.081, 0.105, [0, 0, 0.202], front)
+    cyl(head, 'glass', 0.064, 0.01, [0, 0, 0.255], front)
+    ring(head, 'graphite', 0.071, 0.013, [0, 0, 0.266], undefined, 20)
     cable(scope, s < 0 ? 'black' : 'orange', [[0.47 * s, 0.23, 0.01], [0.48 * s, 0.22, 0.28],
       [0.42 * s, 0.144, 0.403], [0.4 * s, 0.121, 0.45]], 0.017)
     for (const t of sides) {
@@ -97,6 +117,9 @@ function wing(bus, s) {
   }
   for (const t of sides) {
     tube(array, 'silver', [s * 1.26, 0.046 * t, 0], [s * 1.59, 0.91 * t, 0], 0.034)
+    tube(array, 'steel', [s * 1.44, 0.51 * t, 0], [s * 1.6, 0, 0], 0.021)
+    cyl(array, 'graphite', 0.05, 0.19, [s * 1.58, t * 0.91, 0], null, 12)
+    cyl(array, 'gold', 0.055, 0.103, [s * 1.58, t * 0.91, 0], null, 12)
     tube(array, 'titanium', [s * 1.19, 0, 0.098 * t], [s * 1.59, 0, 0.03 * t], 0.037)
     cable(array, t > 0 ? 'orange' : 'graphite', [[s * 1.08, 0.1 * t, 0], [s * 1.32, 0.19 * t, -0.09],
       [s * 1.48, 0.27 * t, -0.11], [s * 1.72, 0.27 * t, -0.034]], 0.015)
@@ -105,8 +128,16 @@ function wing(bus, s) {
     const panel = group(array, 'Photovoltaic panel ' + (i + 1), [s * (2.22 + 1.32 * i), 0, 0])
     box(panel, 'silver', [1.28, 2.48, 0.052], [0, 0, 0])
     box(panel, 'graphite', [1.244, 2.44, 0.02], [0, 0, 0.028])
+    box(panel, 'gold', [1.24, 0.011, 0.009], [0, 0, 0.041])
+    box(panel, 'silver', [0.012, 2.41, 0.012], [0, 0, 0.041])
     for (const t of sides) {
-      box(panel, 'solar', [1.21, 1.187, 0.009], [0, 0.606 * t, 0.041])
+      for (const u of sides) {
+        for (const y of [0.305, 0.903]) {
+          box(panel, 'solar', [0.589, 0.579, 0.009], [u * 0.306, y * t, 0.041])
+        }
+        box(panel, 'silver', [0.056, 0.088, 0.02], [0.597 * u, 1.176 * t, 0.049])
+        cyl(panel, 'graphite', 0.016, 0.009, [0.598 * u, 1.18 * t, 0.061], front, 6)
+      }
       box(panel, 'gold', [1.20, 0.009, 0.007], [0, 1.212 * t, 0.043])
       box(panel, 'titanium', [0.026, 2.43, 0.025], [0.57 * t, 0, -0.037])
       tube(panel, 'steel', [0.57 * t, 1.19, -0.039], [0, 0, -0.039], 0.012, 6)
@@ -129,10 +160,14 @@ function propulsion(bus) {
   const deck = group(bus, 'Mars capture engines', [0, -0.90, 0])
   cyl(deck, 'steel', 0.75, 0.13, [0, -0.06, 0], undefined, 16)
   cyl(deck, 'foil', 0.59, 0.12, [0, -0.17, 0], undefined, 16)
+  ring(deck, 'silver', 0.274, 0.034, [0, -0.248, 0], [Math.PI / 2, 0, 0])
+  cyl(deck, 'graphite', 0.21, 0.082, [0, -0.238, 0], null, 12)
   for (let i = 0; i < 6; i++) {
     const engine = group(deck, 'Thruster ' + (i + 1), [0, 0, 0], [0, i * Math.PI / 3, 0])
     cyl(engine, 'gold', 0.125, 0.23, [0, -0.225, 0.54], undefined, 12)
     cyl(engine, 'silver', 0.106, 0.067, [0, -0.34, 0.54], undefined, 16)
+    tube(engine, 'steel', [0, -0.25, 0.27], [0, -0.25, 0.46], 0.023)
+    box(engine, 'titanium', [0.077, 0.073, 0.066], [0, -0.25, 0.352])
     const bell = [[0.051, -0.35], [0.072, -0.42], [0.134, -0.55], [0.141, -0.60],
       [0.151, -0.60], [0.145, -0.55], [0.084, -0.42], [0.062, -0.35]]
     mesh(engine, new T.LatheGeometry(bell.map(([r, y]) => new T.Vector2(r, y)), 24), 'titanium', [0, 0, 0.54])
@@ -164,12 +199,19 @@ function avionics(bus) {
         [0, Math.atan2(s, t), 0])
       box(face, 'graphite', [0.59, 0.86, 0.074], [0, 0.164, 0])
       for (let j = 0; j < 8; j++) {
-        box(face, 'white', [0.54, 0.085, 0.023], [0, -0.193 + j * 0.101, 0.059], 0, [-0.32, 0, 0])
+        box(face, 'white', [0.52, 0.081, 0.023], [0, -0.193 + j * 0.101, 0.067], 0, [-0.48, 0, 0])
       }
       for (const d of sides) {
         box(face, 'silver', [0.027, 1.64, 0.034], [0.344 * d, 0, 0.007])
+        box(face, 'titanium', [0.023, 0.86, 0.045], [0.269 * d, 0.164, 0.054])
+        for (const y of [-0.223, 0.551]) {
+          cyl(face, 'steel', 0.018, 0.027, [0.269 * d, y, 0.081], front, 6)
+        }
       }
-      box(face, 'gold', [0.38, 0.14, 0.075], [0, 0.694, 0])
+      box(face, 'steel', [0.45, 0.14, 0.075], [0, 0.694, 0])
+      box(face, 'foil', [0.32, 0.105, 0.049], [0, 0.694, 0.054])
+      cable(face, 'orange', [[0.154, 0.68, 0.07], [0.286, 0.652, 0.102],
+        [0.304, 0.19, 0.103], [0.304, -0.3, 0.103], [0.12, -0.54, 0.14]], 0.012)
       cable(face, 'black', [[-0.16, 0.7, 0.041], [-0.298, 0.63, 0.079],
         [-0.305, 0, 0.076], [-0.29, -0.4, 0.072], [0, -0.59, 0.16]], 0.012)
     }
