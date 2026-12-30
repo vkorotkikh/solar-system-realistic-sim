@@ -1,0 +1,19 @@
+# Safety gates from orbit to first occupancy
+
+**Keep the initial surface campaign dry and uncrewed.** Before selecting a site, identify the responsible states and their approval processes. [Outer Space Treaty Articles VI and IX](https://www.unoosa.org/pdf/publications/ST_SPACE_51E.pdf#page=10) address authorization and continuing supervision of private activity, avoidance of harmful contamination and consultation over potential harmful interference. [COSPAR’s 2026 policy](https://cosparhq.cnes.fr/assets/uploads/2026/01/SRT_224_Editorial_PPP-Nov-2025.pdf#page=4) provides voluntary technical guidance.
+
+## Before launch
+
+For each Mars relay, assess navigation errors, failed capture, orbit decay and disposal. Under the [Category III impact option](https://cosparhq.cnes.fr/assets/uploads/2026/01/SRT_224_Editorial_PPP-Nov-2025.pdf#page=13), the probability of any spacecraft part striking Mars must be ≤1% in the first 20 years after launch and ≤5% over years 20–50, including failures. Otherwise demonstrate IVa cleanliness. Separately check discarded launch vehicle parts against ≤0.01% over 50 years.
+
+For landers without life detection, seek IVa classification only after excluding access to natural or spacecraft-induced Special Regions. Assess both landing targets and alternates, crashes, engine heating, waste heat, spoil and robot excursions. Ice detection alone cannot settle classification. Map suspected ice remotely. If disturbance could access or create a Special Region, relocate or complete a separate IVc review before proceeding. Account for both ships, all payloads, organic materials, released products and final hardware locations. [NASA’s implementation standard](https://standards.nasa.gov/sites/default/files/standards/NASA/Baseline/0/NASA-STD-871927-Baseline.pdf#page=32) includes credible failures in this assessment.
+
+## Surface controls
+
+Keep primary and fallback landing areas clear of stockpiles and through traffic. Resurvey after nearby earthworks and before flight. Withhold new departures toward any field where a missing robot could obstruct touchdown. Direct entries already committed need a protected alternate within demonstrated divert range. Locate protected power, habitat tests and an untouched science reference area outside modeled impact, plume and dust footprints. Route excavation, charging and damaged batteries away from clean assembly. Before unloading, verify stability, propulsion isolation and safe residual tank conditions locally. Uncertain status locks the bays. Stop digging at unexpected ice, isolate affected equipment and remap before review.
+
+## First human gate
+
+Keep Mars dust and surface hardware off returning lunar freighters pending [restricted return review](https://cosparhq.cnes.fr/assets/uploads/2026/01/SRT_224_Editorial_PPP-Nov-2025.pdf#page=8). Require independent [human-rating review](https://standards.nasa.gov/standard/NASA/NASA-STD-871929), [crew contamination controls and quarantine capability](https://cosparhq.cnes.fr/assets/uploads/2026/01/SRT_224_Editorial_PPP-Nov-2025.pdf#page=16) and demonstrated ascent and return. Simulate crew loads through winter, dust storms and communications outages. Show that losing one power source, pressure compartment or life support train leaves the crew safe. Demonstrate fire isolation, refuge, medical response and adequate consumables through delayed return.
+
+For a hypothetical round trip lasting 1,000 Earth days with 100 mSv prior career exposure, [NASA’s career limit](https://standards.nasa.gov/sites/default/files/standards/NASA/C/nasa-std-3001-vol-1-rev-c-signature.pdf#page=40) of less than 600 mSv leaves less than 0.50 mSv/day on average, including transit and solar events. Verify shielding and separate acute limits. **No crew clearance follows from room leak tests.**

@@ -1,0 +1,11 @@
+# A dedicated lander for the first two stations
+
+**Size T1 for roughly 16.6 tonnes at Earth departure.** Use a chemical upper stage for direct injection. Fly on cruise solar power, correct course and enter without a waiting orbit. Inflate a 10.4 m heat shield and use eight storable-propellant engines for autonomous supersonic braking and landing.
+
+[NASA’s concept, Table 4](https://ntrs.nasa.gov/api/citations/20250011098/downloads/Medium_Scale_Mars_HIAD_SciTech26_v1.pdf#page=17), estimates 15,841 kg at launch. Replacing its generic 3,000 kg with 2,500 kg cargo capacity plus [460 kg fixed equipment](t1cargo.md) gives 15,801 kg, leaving just 40 kg within that allocation.
+
+Use [Table 1’s heavier trajectory](https://ntrs.nasa.gov/api/citations/20250011098/downloads/Medium_Scale_Mars_HIAD_SciTech26_v1.pdf#page=3) to screen launchers. Allow 45 m/s corrections at 311 s specific impulse and 330 kg adapters. A 16 t entry requires `16 × exp(45/(311 × 9.80665)) + 0.330 = 16.568 t`. [Falcon Heavy’s published 16.8 t](https://www.spacex.com/vehicles/falcon-heavy) leaves 232 kg on paper. Verify [fairing clearance](https://www.spacex.com/assets/media/falcon-users-guide-2025-05-09.pdf#page=27) and performance for the actual departure energy. [NASA’s 202-day transfer example](https://ntrs.nasa.gov/api/citations/20120016900/downloads/20120016900.pdf#page=18) requires C₃ of 10.372 km²/s². The lander study separately modeled 7.5 km/s entry. Recompute speed, heating and stability for the selected window and loaded racks.
+
+The reference braking and final burns consume 3,667 + 276 kg, leaving about 12.06 t at touchdown with unused attitude reserve. Hold launch until flight tests and simulations support shield deployment, ignition, divert and touchdown within 817 + 70 m/s across atmospheric variations. Prove shield retraction clears both lifts and isolate flight power. [Reference avionics and heating](https://ntrs.nasa.gov/api/citations/20250011098/downloads/Medium_Scale_Mars_HIAD_SciTech26_v1.pdf#page=10) draw 620 W. Demonstrate handover to ≤150 W before drawing from startup packs.
+
+A [Starship rideshare](https://www.spacex.com/mars) would concentrate risk in the as-yet unqualified heavy vehicle. It ties both stations to the host’s landing and cargo access. Require a quote and independent proof of landing and unloading for each design.
