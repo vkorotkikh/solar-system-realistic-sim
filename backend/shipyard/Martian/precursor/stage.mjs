@@ -2,16 +2,18 @@ import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { daylight, sunDirection, horizonColor } from './daylight.mjs';
+import { prepareForGLB } from './kit.mjs';
 import { shot, chapterAt } from './sequence.mjs';
 import { assemble } from './assembly.mjs';
 import { terrain, contactMap } from './terrain.mjs';
 
 export function makeStage(canvas, onSelect) {
   const renderer = new T.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'});
-  renderer.setPixelRatio(Math.min(2,Math.max(1.25,window.devicePixelRatio)));
+  renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  renderer.shadowMap.type = T.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   const scene = new T.Scene();
   const pmrem = new T.PMREMGenerator(renderer);
@@ -27,7 +29,7 @@ export function makeStage(canvas, onSelect) {
   const sun = new T.DirectionalLight();
   sun.castShadow=true;
   sun.shadow.mapSize.set(2048,2048);
-  sun.shadow.bias=-.00018;
+  sun.shadow.bias=-.00008;
   const sky = new T.HemisphereLight();
   const bounce = new T.DirectionalLight(0xffb47e);
   bounce.position.set(1,1,-2);
@@ -46,7 +48,7 @@ export function makeStage(canvas, onSelect) {
   const aoMaterial = new T.MeshBasicMaterial({map:contactTexture,transparent:true,opacity:.46,depthWrite:false});
   const quad = new T.PlaneGeometry(1,1).rotateX(-Math.PI/2);
   scene.add(sun,sun.target,sky,bounce,landscape,studio,contacts);
-  const dust = new T.Fog(0xe7ad86,19,179);
+  const dust = new T.Fog(horizonColor,18,184);
   const bounds = new T.Box3(), center=new T.Vector3(), size=new T.Vector3();
   const ray = new T.Raycaster();
   let reel, chapter=-1, playhead=0;
@@ -92,11 +94,12 @@ export function makeStage(canvas, onSelect) {
     if (entry.layout) {
       controls.target.fromArray(entry.aim);
       camera.position.fromArray(entry.eye);
-      if (camera.aspect<1.5) camera.position.sub(controls.target)
-        .multiplyScalar(Math.min(2.38,1.5/camera.aspect)).add(controls.target);
+      if (!entry.terrain && camera.aspect<1.82) camera.position.sub(controls.target)
+        .multiplyScalar(Math.min(4,1.82/camera.aspect)).add(controls.target);
       camera.near=.055;camera.far=710;
-      controls.minDistance=1.25;controls.maxDistance=54;
-      controls.maxPolarAngle=Math.PI*.483;
+      controls.minDistance=entry.terrain?.14:1.25;
+      controls.maxDistance=Math.max(54,camera.position.distanceTo(controls.target)*1.25);
+      controls.maxPolarAngle=Math.PI*(entry.terrain?.499:.483);
       controls.enablePan=false;
     } else {
       // Fit projected corners rather than a sphere so long ships can fill a wide viewport.
@@ -112,7 +115,7 @@ export function makeStage(canvas, onSelect) {
           for (let i=0;i<p.count;i++) {
             v.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld).sub(center);
             const w=Math.abs(v.dot(right))/(camera.aspect*(narrow ? .85:.76));
-            const h=Math.abs(v.dot(up))/(narrow ? .49:.67);
+            const h=Math.abs(v.dot(up))/(narrow ? .49:.62);
             distance=Math.max(distance,v.dot(dir)+Math.max(w,h)/tan);
           }
         });
@@ -123,7 +126,7 @@ export function makeStage(canvas, onSelect) {
         dir.set(5,5.6,18).normalize();
         distance=narrow ? 34 : 21;
       }
-      controls.target.addScaledVector(up,tan*distance*(narrow?-.155:-.045));
+      controls.target.addScaledVector(up,tan*distance*(narrow?-.155:-.105));
       camera.position.copy(controls.target).addScaledVector(dir,distance);
       controls.minDistance=radius*.027;
       controls.maxDistance=distance*3;
@@ -187,23 +190,27 @@ export function makeStage(canvas, onSelect) {
     landscape.visible=outdoor;
     const space = ['thermal','electric','orbiter'].includes(entry.id);
     grounded=!outdoor && !space;
-    scene.fog=outdoor?dust:null;
-    scene.environmentIntensity=outdoor ? .27:.58;
-    renderer.toneMappingExposure=outdoor ? .98:1.02;
-    sky.color.setHex(outdoor?0xffe4d6:0xdfeaff);
-    sky.groundColor.setHex(outdoor?0xd28752:0x716957);
-    sky.intensity=outdoor ? .67:.54;
-    sun.color.setHex(outdoor?0xffe5c4:0xfff0de);
-    sun.intensity=outdoor?3.46:2.86;
-    bounce.intensity=outdoor ? .13:2.42;
-    bounce.color.setHex(outdoor?0xff995a:0xbddaff);
+    if (outdoor) daylight({sun,sky,bounce,scene,renderer,fog:dust});
+    else {
+      scene.fog=null;
+      scene.environmentIntensity=.58;
+      renderer.toneMappingExposure=1.02;
+      sky.color.setHex(0xdfeaff);
+      sky.groundColor.setHex(0x716957);
+      sky.intensity=.54;
+      sun.color.setHex(0xfff0de);
+      sun.intensity=2.86;
+      bounce.intensity=2.42;
+      bounce.color.setHex(0xbddaff);
+    }
     bounds.setFromObject(system,true);
     bounds.getSize(size);
     bounds.getCenter(center);
     const radius=Math.max(size.x,size.y,size.z);
     anchor=outdoor?new T.Vector3(0,2,1):center.clone();
     const span=outdoor?15:radius*.85;
-    sun.position.copy(anchor).addScaledVector(new T.Vector3(-1.75,1.29,.75),span);
+    const direction=outdoor ? new T.Vector3(...sunDirection).multiplyScalar(2.33) : new T.Vector3(-1.75,1.29,.75);
+    sun.position.copy(anchor).addScaledVector(direction,span);
     sun.target.position.copy(anchor);
     sun.shadow.normalBias=span*.00035;
     Object.assign(sun.shadow.camera,{left:-span,right:span,top:span,bottom:-span,near:.02,far:span*6});
@@ -218,7 +225,8 @@ export function makeStage(canvas, onSelect) {
       const span=b.getSize(new T.Vector3());
       const center2=b.getCenter(new T.Vector3());
       const patch=new T.Mesh(quad,aoMaterial);
-      patch.scale.set(1.18*span.x,1,1.18*span.z);
+      if (obj.userData.id==='lander') patch.scale.set(5,1,5);
+      else patch.scale.set(1.18*span.x,1,1.18*span.z);
       patch.position.set(center2.x,.002,center2.z);
       contacts.add(patch);
     }
@@ -264,6 +272,7 @@ export function makeStage(canvas, onSelect) {
   async function download() {
     const id=entry.id;
     const model=assemble(entry,alternate,false);
+    prepareForGLB(model);
     const buffer=await new GLTFExporter().parseAsync(model,{binary:true,maxTextureSize:1024});
     const a=document.createElement('a');
     a.href=URL.createObjectURL(new Blob([buffer],{type:'model/gltf-binary'}));
