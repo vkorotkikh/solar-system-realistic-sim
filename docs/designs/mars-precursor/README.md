@@ -48,6 +48,7 @@ The integrated plan supersedes the earlier single-rover survey and 1 t tray esti
 - [Two Mars scouts before surface deployment](notes/orbitbots.md)
 - [Where to send the first survey](notes/siting.md)
 - [From orbital survey to two clear exits](transport/topography.md)
+- [Which rovers can contact Earth directly?](transport/rover-links.md)
 - [Why fly communications ahead of the heavy demonstration?](transport/campaign.md)
 - [A dedicated lander for the first two stations](transport/lightflight.md)
 - [What fits on the first transport](transport/t1cargo.md)

@@ -1,4 +1,5 @@
-import { box, cable, cyl, group, label, ring, tube } from './kit.mjs'
+import { LatheGeometry, Vector2 } from 'three'
+import { box, cable, cyl, group, label, mesh, ring, tube } from './kit.mjs'
 
 const quarter = Math.PI / 2
 const across = [0, 0, quarter]
@@ -8,24 +9,29 @@ const sides = [-1, 1]
 // The outer hub faces +X. Reuse the same tread and hub at both wheel sizes.
 function wheel() {
   const rim = group(null, 'Sealed hub and chevron tread')
-  cyl(rim, 'rubber', .131, .097, [0, 0, 0], across, 32)
-  for (let i = 0; i < 16; i++) {
-    const t = i * Math.PI / 8
+  // A thin metal drum with rolled lips leaves the compliant spokes exposed.
+  const section = [[.111, -.049], [.131, -.049], [.131, .049], [.111, .049],
+    [.111, .043], [.125, .041], [.125, -.041], [.111, -.043], [.111, -.049]]
+  mesh(rim, new LatheGeometry(section.map(p => new Vector2(...p)), 32), 'steel', null, across)
+  for (let i = 0; i < 24; i++) {
+    const t = i * Math.PI / 12
     for (const side of sides) {
-      box(rim, 'graphite', [.054, .012, .017],
-        [side * .024, .135 * Math.cos(t), .135 * Math.sin(t)], 0, [t, side * .4, 0])
+      box(rim, 'titanium', [.054, .012, .006],
+        [side * .024, .135 * Math.cos(t), .135 * Math.sin(t)], 0, [t, side * .37, 0])
     }
   }
-  cyl(rim, 'titanium', .095, .01, [.045, 0, 0], across)
-  cyl(rim, 'silver', .088, .009, [.046, 0, 0], across)
-  cyl(rim, 'graphite', .082, .009, [.047, 0, 0], across)
+  cyl(rim, 'graphite', .048, .092, [0, 0, 0], across, 16)
   for (let i = 0; i < 6; i++) {
     const t = i * Math.PI / 3
-    box(rim, 'steel', [.009, .06, .018], [.049, .053 * Math.cos(t), .053 * Math.sin(t)], 0, [t, 0, 0])
-    cyl(rim, 'silver', .006, .006, [.054, .068 * Math.cos(t), .068 * Math.sin(t)], across, 6)
+    const spoke = group(rim, 'Flexure', null, [t, 0, 0])
+    for (const side of sides) {
+      box(spoke, 'silver', [.016, .093, .008], [side * .032, .079, side * .02], 0, [side * .42, 0, 0])
+    }
+    cyl(spoke, 'graphite', .005, .009, [.048, .116, .036], across, 6)
+    cyl(spoke, 'silver', .004, .007, [.051, .035, 0], across, 6)
   }
-  cyl(rim, 'orange', .043, .008, [.05, 0, 0], across)
-  cyl(rim, 'silver', .033, .008, [.053, 0, 0], across, 12)
+  cyl(rim, 'titanium', .043, .008, [.046, 0, 0], across, 16)
+  cyl(rim, 'silver', .028, .008, [.051, 0, 0], across, 12)
   cyl(rim, 'steel', .018, .006, [.055, 0, 0], across, 6)
   return rim
 }
@@ -60,7 +66,7 @@ function chassis(parent) {
     for (const end of sides) {
       const z = end * .292
       box(hull, 'white', [.117, .041, .267], [side * .29, .328, z], .009)
-      box(hull, 'orange', [.12, .044, .038], [side * .29, .328, end * .373])
+      box(hull, 'titanium', [.12, .044, .024], [side * .29, .328, end * .373])
       for (const dx of [-.032, .032]) {
         cyl(hull, 'steel', .006, .005, [x + dx, .35, end * .195], null, 6)
       }
@@ -72,13 +78,28 @@ function chassis(parent) {
       box(hull, end > 0 ? 'light' : 'red', [.08, .017, .005], [x, .329, end * .427])
     }
     box(hull, 'white', [.12, .058, .302], [side * .289, .331, 0], .008)
-    label(hull, 'ARC   /   T1', .202, .038, [.3495 * side, .331, 0], [0, side * quarter, 0])
+    label(hull, 'ARC   /   H1', .144, .027, [.3495 * side, .331, 0], [0, side * quarter, 0])
     box(hull, 'black', [.086, .006, .247], [x, .36, 0])
     for (let i = -3; i <= 3; i++) {
       box(hull, 'titanium', [.078, .004, .022], [x, .365, .033 * i], 0, [.38, 0, 0])
     }
     tube(hull, 'silver', [side * .213, .366, -.385], [side * .213, .366, .381], .009)
+    for (const z of [-.358, -.14, .14, .358]) {
+      box(hull, 'graphite', [.032, .021, .013], [side * .213, .367, z])
+      cyl(hull, 'silver', .004, .004, [side * .213, .378, z], null, 6)
+    }
   }
+
+  // Keep the short local whip clear of the driver and reel, below the stowed elbow.
+  const radio = group(hull, 'Local radio antenna', [.288, .348, -.231])
+  box(radio, 'graphite', [.056, .012, .048], [0, .005, 0], .004)
+  cyl(radio, 'silver', .018, .022, [0, .02, 0], null, 8)
+  cyl(radio, 'black', .013, .044, [0, .05, 0], null, 12, .007)
+  cyl(radio, 'white', .007, .143, [0, .14, 0], null, 10, .005)
+  cyl(radio, 'graphite', .0055, .009, [0, .212, 0], null, 10)
+  cable(radio, 'black', [[-.012, .016, 0], [-.047, .015, 0], [-.055, .031, -.066],
+    [-.094, .044, -.118], [-.114, .018, -.124]], .0035)
+  cyl(radio, 'gold', .008, .014, [-.114, .023, -.124], null, 8)
 
   const nose = group(parent, 'Stereo navigation and recovery bumper', [0, 0, .404])
   box(nose, 'white', [.412, .136, .079], [0, .234, .022], .022)
@@ -88,45 +109,56 @@ function chassis(parent) {
     cyl(nose, 'titanium', .041, .019, [x, .24, .076], forward)
     cyl(nose, 'black', .034, .012, [x, .24, .087], forward)
     cyl(nose, 'glass', .025, .004, [x, .24, .092], forward)
-    ring(nose, 'teal', .026, .0015, [x, .24, .094], null, 20)
+    ring(nose, 'silver', .026, .0015, [x, .24, .094], null, 20)
     cyl(nose, 'black', .015, .001, [x, .24, .0945], forward, 16)
     cyl(nose, 'glass', .011, .001, [x, .24, .0955], forward, 16)
     box(nose, 'graphite', [.118, .03, .046], [x, .288, .059], .006)
     for (const dx of [-.036, 0, .036]) {
       box(nose, 'light', [.028, .012, .005], [x + dx, .29, .083])
     }
-    box(nose, 'indicator', [.038, .006, .004], [side * .04, .24, .074])
+    box(nose, 'indicator', [.018, .005, .004], [side * .04, .24, .074])
+    for (const dx of [-.044, .044]) {
+      cyl(nose, 'silver', .004, .005, [x + dx, .214, .074], forward, 6)
+    }
     tube(nose, 'silver', [side * .159, .156, -.02], [side * .159, .156, .074], .014)
     cyl(nose, 'steel', .021, .032, [side * .143, .156, .075], across, 10)
     tube(nose, 'graphite', [side * .159, .156, .067], [side * .207, .218, .011], .009)
   }
   box(nose, 'titanium', [.232, .086, .011], [0, .154, .034], .005, [.45, 0, 0])
-  tube(nose, 'orange', [-.173, .156, .075], [.173, .156, .075], .017)
+  tube(nose, 'titanium', [-.173, .156, .075], [.173, .156, .075], .017)
   label(nose, 'H–01', .155, .046, [0, .328, .037])
   for (let i = 0; i < 8; i++) {
     box(hull, 'graphite', [.142, .007, .012], [-.094, .37, .09 + i * .028])
   }
   box(hull, 'white', [.161, .039, .142], [-.095, .385, -.002], .01)
   label(hull, '50 kg', .125, .044, [-.095, .405, -.002], [-quarter, 0, 0])
+  const loom = group(hull, 'Protected driver harness', [.064, .367, 0])
+  cable(loom, 'black', [[0, 0, -.308], [0, .014, -.245], [0, .014, .16],
+    [.018, .017, .287], [.07, .008, .31]], .006)
+  for (const z of [-.174, -.043, .088, .219]) {
+    box(loom, 'titanium', [.032, .021, .011], [.004, .011, z])
+    cyl(loom, 'graphite', .003, .005, [-.007, .022, z], null, 6)
+  }
+  cyl(loom, 'steel', .014, .021, [.07, .01, .31], null, 8)
 }
 
 function reel(parent) {
   const drum = group(parent, 'Powered umbilical reel', [-.094, .469, -.229])
   cyl(drum, 'black', .084, .211, [0, 0, 0], across)
   for (let i = -8; i <= 8; i++) {
-    cyl(drum, 'orange', .089, .009, [.0115 * i, 0, 0], across)
+    cyl(drum, 'graphite', .089, .009, [.0115 * i, 0, 0], across, 24)
   }
   for (const side of sides) {
     const x = .106 * side
     cyl(drum, 'silver', .106, .012, [x, 0, 0], across)
     cyl(drum, 'graphite', .076, .006, [side * .114, 0, 0], across)
-    cyl(drum, 'orange', .038, .016, [side * .119, 0, 0], across)
+    cyl(drum, 'titanium', .038, .016, [side * .119, 0, 0], across)
     for (const end of sides) {
       tube(drum, 'steel', [side * .13, -.112, end * .084], [side * .13, 0, 0], .013)
     }
     cyl(drum, 'titanium', .024, .03, [side * .133, 0, 0], across, 8)
   }
-  cable(drum, 'orange', [[-.042, 0, -.085], [-.042, -.018, -.162], [.005, -.096, -.202], [.052, -.156, -.201]], .006)
+  cable(drum, 'graphite', [[-.042, 0, -.085], [-.042, -.018, -.162], [.005, -.096, -.202], [.052, -.156, -.201]], .006)
   box(drum, 'graphite', [.112, .033, .036], [.035, -.134, -.193], .006)
 }
 
@@ -167,10 +199,14 @@ function geologyPick(parent, chuck) {
 function socketArm(parent, deployed) {
   const arm = group(parent, 'Articulated anchor driver', [.148, 0, 0])
   cyl(arm, 'steel', .076, .035, [0, .378, -.247])
-  cyl(arm, 'orange', .066, .017, [0, .402, -.247])
+  cyl(arm, 'silver', .066, .017, [0, .402, -.247])
   const shoulder = [0, .434, -.247], elbow = [0, .536, .019]
   const wrist = deployed ? [0, .46, .43] : [0, .441, .221]
-  tube(arm, 'white', shoulder, elbow, .036, 8)
+  tube(arm, 'mli', shoulder, elbow, .036, 8)
+  for (const z of [-.186, -.045]) {
+    const y = shoulder[1] + (z - shoulder[2]) * .102 / .266
+    tube(arm, 'steel', [0, y, z], [0, y + .004, z + .01], .038, 8)
+  }
   const dy = elbow[1] - wrist[1], dz = wrist[2] - elbow[2]
   const reach = Math.hypot(dy, dz)
   const slide = group(arm, 'Telescoping reach', elbow, [Math.atan2(dy, dz), 0, 0])
@@ -181,19 +217,23 @@ function socketArm(parent, deployed) {
   cyl(slide, 'silver', .022, .157, [0, 0, reach - .08], forward, 8)
   for (const side of sides) {
     box(slide, 'graphite', [.006, .023, .102], [side * .034, 0, .105])
-    box(slide, 'teal', [.008, .007, .077], [side * .034, 0, .105])
+    box(slide, 'silver', [.008, .007, .077], [side * .034, 0, .105])
   }
   tube(arm, 'steel', [0, .417, -.239], [0, .458, -.061], .017)
   tube(arm, 'silver', [0, .458, -.061], [0, .509, .03], .009)
   for (const [x, y, z] of [shoulder, elbow, wrist]) {
     cyl(arm, 'graphite', .047, .098, [x, y, z], across)
     for (const side of sides) {
-      cyl(arm, 'orange', .039, .012, [side * .05, y, z], across)
+      cyl(arm, 'titanium', .039, .012, [side * .05, y, z], across, 20)
+      for (let i = 0; i < 6; i++) {
+        const t = i * Math.PI / 3
+        cyl(arm, 'graphite', .003, .005, [side * .057, y + .032 * Math.cos(t), z + .032 * Math.sin(t)], across, 6)
+      }
       cyl(arm, 'steel', .025, .012, [side * .057, y, z], across, 8)
       cyl(arm, 'silver', .012, .008, [side * .064, y, z], across, 6)
     }
   }
-  cable(arm, 'gold', [[.025, .397, -.307], [.027, .504, -.21], [.02, .584, .018],
+  cable(arm, 'black', [[.025, .397, -.307], [.027, .504, -.21], [.02, .584, .018],
     [.023, .582 - dy / 2, .019 + dz / 2], [.02, wrist[1] + .042, wrist[2]]], .006)
   const chuck = group(arm, 'Socket and inspection camera', wrist, [deployed ? 1.1 : 0, 0, 0])
   cyl(chuck, 'white', .034, .093, [0, 0, .069], forward)
@@ -265,7 +305,8 @@ function powerCassette(parent, tire) {
   label(battery, 'PV 01   /   5 kWh', .422, .071, [-.18, .395, 0], [0, -quarter, 0])
   label(battery, '5 kWh', .247, .059, [0, .43, .574])
   for (const side of sides) {
-    box(battery, 'orange', [.387, .333, .082], [0, .431, .494 * side], .012)
+    box(battery, 'mli', [.35, .009, .392], [0, .591, .341 * side], .004)
+    box(battery, 'steel', [.387, .333, .06], [0, .431, .494 * side], .012)
     box(battery, 'graphite', [.096, .02, .057], [0, .59, .494 * side])
     box(battery, 'silver', [.052, .01, .042], [0, .595, .494 * side])
     box(battery, 'graphite', [.02, .118, .053], [-.193, .432, .494 * side], .005)
@@ -305,7 +346,7 @@ function powerCassette(parent, tire) {
     cyl(roller, 'gold', .138, .009, [0, 0, .474 * side], forward, 40)
     cyl(roller, 'silver', .158, .016, [0, 0, .509 * side], forward, 32)
     cyl(roller, 'graphite', .136, .008, [0, 0, .52 * side], forward, 32)
-    cyl(roller, 'orange', .096, .03, [0, 0, .58 * side], forward)
+    cyl(roller, 'steel', .096, .03, [0, 0, .58 * side], forward)
     cyl(roller, 'titanium', .063, .012, [0, 0, .601 * side], forward, 8)
     cyl(roller, 'steel', .045, .009, [0, 0, .611 * side], forward, 12)
     cyl(roller, 'graphite', .028, .011, [0, 0, .6195 * side], forward, 6)
@@ -315,7 +356,7 @@ function powerCassette(parent, tire) {
       cyl(roller, 'silver', .008, .008, [.078 * Math.sin(t), .078 * Math.cos(t), .596 * side], forward, 6)
     }
     cyl(roller, 'black', .14, .056, [0, 0, .344 * side], forward, 40)
-    cyl(roller, 'orange', .141, .046, [0, 0, .344 * side], forward, 40)
+    cyl(roller, 'titanium', .141, .046, [0, 0, .344 * side], forward, 40)
     box(roller, 'silver', [.037, .07, .055], [.131, .012, .344 * side], .006)
     box(roller, 'graphite', [.013, .044, .04], [.152, .012, .344 * side], .004)
     cyl(roller, 'steel', .009, .064, [.157, .03, .344 * side], forward, 10)
