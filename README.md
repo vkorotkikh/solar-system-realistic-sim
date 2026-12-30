@@ -768,7 +768,7 @@ Select **Board Hyperion · Decks & hangar** during flight. In **Deck stack**, se
 
 - Orbit lines and labels
 - Solar magnetic-field visualization
-- Visual versus realistic body scale
+- Realistic body scale by default, with an option to enlarge bodies
 - Camera focus, orbit, zoom and reset controls
 - **Moons** shows all 423 moons by default. With **Show orbits** on, the major moons and focused moon have visible paths. Turn on **Minor moon orbits** for every available path in the map. While following a ship, only major moon orbits are drawn.
 - Both belt density overlays fade on close approach. Individual objects and their visibility switches remain independent.
@@ -837,7 +837,9 @@ See [solar eruption modeling and rendering](docs/solar-eruption-modeling.md) for
 The [delivery contract](docs/solar-render-delivery.md) explains when an old backend state gives way to procedural fallback and how the Sun chip reports epoch separation.
 Snapshot transitions use a fixed 1.5-second decorative blend; [rotation and display scope](docs/solar-rotation-and-display.md) describes its timing and magnetic-field attachment.
 
-**Display → Solar wind tracers** is off by default at both scales. Turn it on with a running solar backend to see the current tracer count. Bulk plasma moves radially at its launch speed in simulated time. The synthetic magnetic field and estimated density determine launch directions and population. Amber indicates slower wind and blue indicates faster wind. For a close look, try one simulated hour per second.
+**Solar System** opens with **Realistic scale** on. Enable **Display → Solar magnetic field** and zoom in to see [bundles of fine strands](docs/solar-magnetic-field.png) around the simulated field lines. The strands fade with height. Observed GONG lines retain their original paths and appearance.
+
+**Display → Solar wind tracers** is off by default at both scales. Turn it on with a running solar backend to see the current tracer count. Bulk plasma moves radially at its launch speed in simulated time. The synthetic magnetic field and estimated density determine launch directions and population. Amber indicates slower wind and blue indicates faster wind. Dots that move almost directly along your line of sight fade out. For a close look, try one simulated hour per second.
 
 **Pilot view** hides the tracers and Parker spiral lines. Switch back to **Solar System** to see your chosen overlays at the flight rate. **Realistic scale** leaves the clock unchanged.
 

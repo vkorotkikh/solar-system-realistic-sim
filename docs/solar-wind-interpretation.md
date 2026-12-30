@@ -3,7 +3,10 @@
 Each dot samples the **solar wind**, a continuous outflow of plasma even
 between flares. Amber marks slower wind. Faster wind looks bluer and tends
 to be brighter. Denser streams get more dots and typically larger ones.
-Viewed side-on, dots have short tails. Viewed along the flow, they look round.
+Viewed side-on, dots have short tails. When a parcel moves almost straight
+toward or away from you, it can travel a long distance while staying on the
+same pixel. These dots fade so they do not resemble stationary stars.
+Changing your viewing angle can reveal them again.
 
 The [real wind](https://www.spaceweather.gov/phenomena/solar-wind) consists
 mostly of protons and electrons. [ESA’s SoloHI camera](https://www.esa.int/ESA_Multimedia/Videos/2021/05/Solar_eruption_glimpsed_by_SoloHI)
@@ -19,7 +22,7 @@ glowing particles.
    looking away or hiding samples behind the enlarged Sun does not change it.
    The [offline comparison](articles/solar-wind-and-radiation/index.html)
    plays the same snapshot at two scales.
-2. **Realistic scale** reveals the inner flight hidden by the enlarged Sun.
+2. **Realistic scale** starts on. Turning it off hides the inner flow behind the enlarged Sun.
    Scale and zoom leave distances and speeds intact.
 3. For close-ups choose **Time → Speed in hours per second** and **+1 h/s**.
    At **+4 d/s** a dot can cross the view in a few frames. Pause freezes
@@ -118,7 +121,10 @@ position. Counts describe this sample of dates only.
 The [controller](../src/sunController.ts) passes the simulation date to the
 [renderer](../src/frontend/features/solar/sunVisuals.ts), which tracks flights
 out to 3 AU. New speeds apply at launch. Large time jumps can rebuild flights
-from the available snapshot, so replay across updates can differ. Only the
+from the available snapshot, so replay across updates can differ. At 3 AU each
+parcel retires and its slot gets a new launch. The camera controls the
+opacity of nearly stationary dots without changing their lifetime or the
+active count. Only the
 older call without a date uses a 14-second animation at 400 km/s.
 The [standalone wind helpers](../src/frontend/features/solar/solarWind.ts)
 do not drive the dots.
