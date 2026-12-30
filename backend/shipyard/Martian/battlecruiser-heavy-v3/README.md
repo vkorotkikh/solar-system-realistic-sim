@@ -172,6 +172,24 @@ Select **Refill** next to **CO₂ propellant** to fill all four tanks instantly.
 
 The brakes are an advanced design with a stated set of assumptions. Each engine needs 1.10 GN for 1 g on full tanks with the crew and Kite aboard.
 
+The manifest's `brakes.maxG` is the **departure rating**. Flight sets the bank's
+fixed thrust from that mass. At the 14° cant, 4.395 GN total nozzle thrust gives
+4.265 GN along the hull. At departure this draws 74.03 PW, or 6.73% of the
+modeled 1.10 EW reactor. Heat retained in the two loops totals 180.3 MW
+including the ship's 10 MW auxiliary load. A simultaneous main burn also draws
+on that shared budget.
+
+For the 0.935 m throat, the idealized thrust coefficient is 1.53946. Applying
+that coefficient to the throat area and magnetic pressure B²/(2μ₀) gives
+1.137 GN per nozzle at 26 T. That corresponds to an ideal 1.035 g at departure.
+The installed 1 g rating retains the small margin. Raising reactor output alone
+does not change the field or the structural limit.
+
+The [interactive brake study](../../../../docs/plans/flight-controls/shoulder-brakes.html)
+compares stronger fields, winding current density, hoop stress and stopping
+distance. Only the 26 T design is installed. The modeled 10× propellant
+economy and extremely low heat retention are fictional.
+
 ![Hyperion with its four shoulder brakes firing past the bow](views/shoulder-brakes-ship.png)
 
 ![Three of the four open brakes at the forward ends of the shoulders](views/shoulder-brakes-positions.png)
@@ -211,7 +229,9 @@ Run `npm run dev:full` from the repository root and [launch Hyperion](http://127
 
 Select a destination in the flight display. **Auto turn** initiates immediate braking. **Autopilot** steers and controls the main drives through departure, transfer, braking and orbit insertion. The map follows the selected body. **Take control** cuts thrust and holds the current attitude. Use the cruise selector or any positive thrust setting to adjust acceleration without leaving autopilot. The controller replans the flip and may brake harder if you lower cruise late. Steering, **Coast** and **X** return manual control. **Resume autopilot** starts a fresh calculation. The controller hands back control on insertion and the ship then coasts. See [turn distance and orbit selection](flight-physics.html#autopilot) for the assumptions and limits.
 
-Choose **Shoulder brakes** for manual reverse thrust at up to 1 g. This holds the current attitude and cuts the main drives. Each shoulder houses a nozzle with a 4.2 m opening, recessed about a metre below the sloping armour. The two shutters slide 2.45 m each into covered pockets within the shoulder. All four engines fire after 1.2 simulated seconds of opening. Select **Real time** to watch the full stroke. Each points forward and outward at 10° in profile, about 14° from the keel in three dimensions. The side forces cancel. Press **X** to stop the burn before reversing direction. The hangar coast lock also disables the brakes. To preview, open [Shoulders](index.html#shoulders) and select **Brakes** or see the [open shutters](views/shoulder-brakes-positions.png). See [Shoulder brake design](#shoulder-brake-design) for the assumptions behind the rating and the firing angle.
+Choose **Shoulder brakes** to request 1 g of reverse thrust. This holds the current attitude and cuts the main drives. Use **+** to increase braking as mass falls. With Kite docked the limit reaches 1.22 g at half tanks and 1.50 g at 10% fuel. Empty tanks cut thrust.
+
+Each shoulder houses a nozzle with a 4.2 m opening, recessed about a metre below the sloping armour. The two shutters slide 2.45 m each into covered pockets within the shoulder. All four engines fire after 1.2 simulated seconds of opening. Select **Real time** to watch the full stroke. Each points forward and outward at 10° in profile, about 14° from the keel in three dimensions. Equal thrust cancels the side forces. Press **X** to stop the burn before reversing direction. The hangar coast lock also disables the brakes. To preview, open [Shoulders](index.html#shoulders) and select **Brakes** or see the [open shutters](views/shoulder-brakes-positions.png). See [Shoulder brake design](#shoulder-brake-design) for the assumptions behind the rating and the firing angle.
 
 Select **Aft view** to look directly into the drives. The camera follows changes in heading and lets you see the hull roll. The white cores and blue halos brighten as you look down the exhaust and fade off axis. They respond to delivered thrust and go dark on coast.
 

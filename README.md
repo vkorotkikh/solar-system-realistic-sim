@@ -588,14 +588,22 @@ use **Autopilot** for the return and insertion. See the [braking calculations](b
 
 **Reverse thrust.** On Hyperion, use **Shoulder brakes** in manual flight. Four shutters
 open over 1.2 simulated seconds, then the [braking engines](backend/shipyard/Martian/battlecruiser-heavy-v3/views/shoulder-brakes-positions.png)
-push toward the stern at up to 1 g. Press **X** to cut thrust. The burn continues through
-zero speed if left on. Autopilot uses a flip and the main drives for planned stops.
+push toward the stern. **Brakes** requests 1 g. As fuel burns off, the same engines
+can deliver more acceleration. With Kite docked the selectable limit rises from
+1.00 g at departure to 1.22 g at half tanks and 1.50 g at 10% fuel. Use **+** or
+**−** to adjust braking in 0.1 g steps, with a smaller final step to reach the limit.
+The requested acceleration stays fixed unless a refill lowers the limit.
+Press **X** to cut thrust. The burn continues through zero speed if left on.
+Autopilot uses a flip and the main drives for planned stops.
+
+Open the [shoulder brake calculator](docs/plans/flight-controls/shoulder-brakes.html)
+in a browser to compare the installed bank with three hypothetical refits.
 
 **Thrust with the sidebar closed**
 
 In **Pilot view**, the lower-left throttle shows **Requested** and **Actual** axial
 acceleration. Choose **Burn** to start at 0.38 g or resume your last forward
-setting. **−** and **+** change thrust by 0.1 g up to 1 g, then by 1 g. They
+setting. **−** and **+** change forward thrust by 0.1 g up to 1 g, then by 1 g. They
 also work as keys when the pilot canvas has focus. Choose **Cut thrust** or
 press **X** to coast. The exterior flight strip also has throttle buttons.
 
@@ -604,7 +612,7 @@ It shifts thrust between engines for pitch and yaw during a manual burn.
 Maneuvering jets handle roll and coasting turns. Kite, autopilot and timed
 escape routes use the jets for steering.
 
-During a forward burn, Hyperion can also use its 1 g shoulder brakes when they
+During a forward burn, Hyperion can also use its shoulder brakes when they
 add turning torque. Try a large yaw at 5 g with full tanks. At 9 g the main
 drives can already be delivering all the useful yaw torque. The assist
 switch shows **Brakes** and the counterthrust in g. The main drives compensate to keep

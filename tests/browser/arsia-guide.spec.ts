@@ -1,6 +1,36 @@
 import { expect, test } from '@playwright/test';
 import ship from '../../backend/shipyard/Martian/battlecruiser-heavy-v3/flight.json' with { type: 'json' };
 
+test('offline shoulder study matches the loaded ship and distinguishes hypothetical refits', async ({ page }) => {
+  await page.goto('/docs/plans/flight-controls/shoulder-brakes.html');
+  await page.context().setOffline(true);
+  const fixed = ship.dryMassKg + ship.crew.complement * ship.crew.kgPerPerson;
+  const wet = fixed + ship.corvette.massKg + ship.propellantKg;
+  const rated = wet * ship.brakes.maxG * ship.standardGravity / ship.brakes.axialFraction;
+  for (const docked of [true, false]) {
+    await page.locator('#kite').setChecked(docked);
+    for (const percent of [100, 50, 10, .1]) {
+      await page.locator('#fuel').fill(String(percent));
+      const mass = fixed + (docked ? ship.corvette.massKg : 0) + ship.propellantKg * percent / 100;
+      const g = Math.floor(100 * ship.brakes.maxG * wet / mass) / 100;
+      const gross = mass * g * ship.standardGravity / ship.brakes.axialFraction;
+      expect(gross).toBeLessThanOrEqual(rated);
+      const generation = 10e6 + gross * ship.exhaustMps / (2 * ship.jetEfficiency);
+      await expect(page.locator('#ceiling')).toHaveText(g.toFixed(2) + ' g');
+      await expect(page.locator('#power')).toHaveText((generation / 1e15).toFixed(2) + ' PW');
+      await expect(page.locator('#flow')).toHaveText((gross / ship.exhaustMps / ship.propellantEfficiency).toFixed(2) + ' kg/s');
+    }
+  }
+  await page.locator('#kite').check();
+  await page.locator('#fuel').fill('100');
+  await page.getByRole('radio', { name: /38 T/ }).check();
+  await expect(page.locator('#fit')).toContainText('Hypothetical');
+  await expect(page.locator('#ceiling')).toHaveText('2.00 g');
+  await expect(page.locator('#distance')).toHaveText('26.69 km');
+  await page.setViewportSize({ width: 320, height: 640 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+});
+
 test('standalone engineering guide agrees with the flight manifest and fits small screens', async ({ page }) => {
   await page.goto('/backend/shipyard/Martian/battlecruiser-heavy-v3/flight-physics.html');
   await page.context().setOffline(true);

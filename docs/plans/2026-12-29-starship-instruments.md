@@ -45,6 +45,18 @@ The [flight clock](../flight-timing.md), burn and requested turn continue. Choos
 
 **Thrust assist** starts on for Hyperion, Pavonis, Acheron and Scirocco. It helps with pitch and yaw during a manual burn. Maneuvering jets handle roll, coasting turns and any steering the engines cannot supply. Kite, autopilot and timed escape routes use the jets for steering. Use **X** to disengage guidance and cut thrust.
 
+## Adjust reverse thrust on Hyperion
+
+**Brakes** holds the current heading and requests 1 g opposite the bow. The number
+under the button is the current limit. The bank can push harder per tonne as CO₂
+is spent. At half tanks with Kite aboard, press **+** three times to go from
+1.00 to 1.10, 1.20 and 1.22 g. The pilot chooses when to increase the burn.
+Refilling clamps an excessive request to the new limit. **X** cuts thrust.
+
+If your velocity is sideways to the hull, the brakes will also change your course.
+For a planned stop, use the main drives and a flip. Explore the
+[braking and reactor calculator](flight-controls/shoulder-brakes.html) offline.
+
 ## Watch Hyperion’s shoulder brakes help with a turn
 
 ![Hyperion over Mars with 59.5 degrees left to turn, 54.5 degrees of drift and 1 g of shoulder braking during a net 0.38 g forward burn.](flight-controls/assisted-turn.png)
@@ -59,7 +71,7 @@ To try a stronger burn away from the drill, follow these steps.
 
 During a forward burn the brakes fire only when they can add turning torque. A small turn may need only the main engines. At 9 g with full tanks, individual main engines can already be at their limits during yaw. In either case the assist switch can stay **On** with no shoulder firing.
 
-At full shoulder output in the 5 g turn, the main engines deliver 6 g forward and the brakes deliver 1 g in reverse. **Actual** shows the net 5 g along the bow. Both sets of engines consume CO₂ and produce heat.
+At full shoulder output in the 5 g turn with full tanks, the main engines deliver 6 g forward and the brakes deliver 1 g in reverse. **Actual** shows the net 5 g along the bow. Both sets of engines consume CO₂ and produce heat.
 
 Open the [illustrated flight controls guide](flight-controls/index.html) locally for earlier test results and an explanation of the scripts. The guide and [fleet architecture](flight-controls/fleet.html) diagrams predate default assist and simultaneous use of the main drives and brakes. The [autopilot workflow](flight-controls/autopilot.html) opens separately.
 
