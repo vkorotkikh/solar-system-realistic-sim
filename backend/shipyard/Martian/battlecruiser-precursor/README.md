@@ -290,8 +290,9 @@ Open [Pavonis](index.html#section) or [Acheron](index.html#acheron/section).
 **Longitudinal** starts on the centerline. Move the slider toward port or
 starboard to cut through the drive casings and wings. It reaches 76 m to either
 side on Pavonis, through the cargo collars, and 85 m on Acheron, through the
-outer engines.
-Switch ships at the top to compare them at the same slice.
+outer engines. Switch ships to compare the same slice without losing your
+viewing angle or zoom. If the cut is more than 76 m off center on Acheron,
+it moves to the 76 m limit on the same side of Pavonis.
 
 ![Longitudinal section of Pavonis from the reactor to the bow rails](views/section.jpg)
 

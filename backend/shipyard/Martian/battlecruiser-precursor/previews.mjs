@@ -92,6 +92,23 @@ try {
   assert.equal(await axis('longitudinal').getAttribute('aria-pressed'), 'true');
   await slice.press('ArrowRight');
   assert.equal(await slice.inputValue(), '0.5');
+  // Keep the same longitudinal close-up when comparing the two hulls.
+  const scale = () => page.locator('#scale').evaluate(el => el.style.width);
+  const initial = await scale();
+  await page.locator('canvas').hover();
+  await page.mouse.wheel(0, -240);
+  await page.waitForFunction(w => document.querySelector('#scale').style.width !== w, initial);
+  const zoomed = await scale();
+  await page.locator('[data-ship=ascraeus]').click();
+  await page.locator('[data-ship=ascraeus][aria-pressed=true]').waitFor();
+  assert.equal(await scale(), zoomed);
+  assert.equal(await slice.inputValue(), '0.5');
+  await slice.press('End');
+  assert.equal(await slice.inputValue(), '85');
+  await page.locator('[data-ship=pavonis]').click();
+  await page.locator('[data-ship=pavonis][aria-pressed=true]').waitFor();
+  assert.equal(await slice.inputValue(), '76');
+  assert.equal(await scale(), zoomed);
   await page.locator('#reset').click();
   assert.equal(await slice.inputValue(), '0');
   await axis('transverse').click();
@@ -110,8 +127,7 @@ try {
     if (zone === 'cargo') await capture('cargo');
   }
   await page.locator('[data-ship=ascraeus]').click();
-  await page.waitForURL('**#acheron/section');
-  // The hash changes before the viewer has finished constructing the new ship.
+  await page.waitForURL('**#acheron/section/crew');
   await page.locator('[data-ship=ascraeus][aria-pressed=true]').waitFor();
   assert.equal(await page.title(), 'Acheron · Martian Shipyard');
   assert.equal(await axis('transverse').getAttribute('aria-pressed'), 'true');

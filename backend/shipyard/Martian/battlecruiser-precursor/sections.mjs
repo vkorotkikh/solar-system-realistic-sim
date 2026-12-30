@@ -100,6 +100,14 @@ export function sections({ renderer, assembly, camera, orbit, canvas, label, fra
     return upright ? {w:171, h:510} : {w:510, h:171};
   }
 
+  function positionSlice(metres) {
+    slice.min = overhead ? 31 : transverse ? 1 : -halfBeam();
+    slice.max = overhead ? 44 : transverse ? lengthM : halfBeam();
+    // Use the slider's clamped value when switching to a narrower hull.
+    slice.value = metres;
+    move(slice.valueAsNumber);
+  }
+
   function setPlane(across, metres = across ? stations.crew : 0, detail) {
     transverse = across;
     overhead = detail === 'carousel';
@@ -118,13 +126,10 @@ export function sections({ renderer, assembly, camera, orbit, canvas, label, fra
     document.querySelector('#from').textContent = overhead ? 'Deck' : across ? 'Stern' : 'Port';
     document.querySelector('#to').textContent = overhead ? 'Roof' : across ? 'Bow' : 'Stbd';
     slice.setAttribute('aria-label', overhead ? 'Height above magazine deck' : across ? 'Distance from stern' : 'Offset from centerline');
-    slice.min = overhead ? 31 : across ? 1 : -halfBeam();
-    slice.max = overhead ? 44 : across ? lengthM : halfBeam();
-    slice.value = metres;
     plane.normal.set(across ? 0 : 1, overhead ? -1 : 0, across && !overhead ? -1 : 0);
     back.normal.copy(plane.normal).negate();
     renderer.clippingPlanes = across ? [plane, back] : [plane];
-    move(metres);
+    positionSlice(metres);
     aim();
     frame();
   }
@@ -151,7 +156,7 @@ export function sections({ renderer, assembly, camera, orbit, canvas, label, fra
       return;
     }
     defaultNote = note;
-    const switching = !!interior;
+    const previous = interior;
     if (!interiors.has(ship.name)) {
       const model = makeInterior(ship.name);
       model.scale.z = axialScale;
@@ -163,10 +168,13 @@ export function sections({ renderer, assembly, camera, orbit, canvas, label, fra
     panel.querySelector('[data-zone=magazine]').hidden = !heavy;
     assembly.add(interior);
     if (heavy && ['crew', 'ops', 'magazine', 'carousel'].includes(zone)) visit(zone);
-    else if (switching && focused) setPlane(true, overhead ? magazine : station);
-    else if (switching && !transverse) setPlane(false, MathUtils.clamp(station, -halfBeam(), halfBeam()));
-    else if (switching) frame();
-    else setPlane(false);
+    else if (!previous) setPlane(false);
+    else if (focused) setPlane(true, overhead ? magazine : station);
+    else {
+      // Keep the camera angle, pan and zoom when comparing a shared cut.
+      if (previous !== interior) positionSlice(station);
+      frame();
+    }
   }
 
   function updateScale() {
