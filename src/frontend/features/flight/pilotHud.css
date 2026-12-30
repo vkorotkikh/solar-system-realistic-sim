@@ -297,6 +297,7 @@
 }
 @media (max-width: 319px) {
   #pilot-dock summary span { display: none; }
+  #pilot-views { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #pilot-dock .flight-row, #pilot-dock .flight-nav, #pilot-tools,
   #pilot-dock #flight-navigation { grid-template-columns: minmax(0,1fr); }
 }
