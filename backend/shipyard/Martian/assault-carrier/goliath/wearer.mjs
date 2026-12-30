@@ -17,7 +17,8 @@ function profile(x,z) {
     + 10*bell(x-42,19)*bell(z+24,18) - 8.5*bell(x-44,13)*bell(z+52,15)
     + 3*bell(x-44,15)*bell(z+70,14)
     + 14*nose*bell(x,11.5) + 13*bell(x,11)*bell(z+36,7.5)
-    + 12*bell(x-15,6.4)*bell(z+41,5.7) - 1.8*bell(x-21,2.8)*bell(z+43,5)
+    + 11*bell(x-15,6.4)*bell(z+41,6.1) - 1.65*bell(x-21,2.8)*bell(z+43,5)
+    - 3.3*bell(x-11,4.7)*bell(z+44-.26*(x-11),2.6)
     + 3*bell(x,3.3)*bell(z+46,4) - 2*bell(x,3.2)*bell(z+54,6)
     - 2.25*bell(x-23+.47*(z+51),3)*bell(z+54,15)
     + (4*bell(lips-3,3.6)+6.7*bell(lips+5,4))*bell(x,22)
@@ -38,7 +39,7 @@ function skin(x,z) {
     *(1-smoothstep(-z,66,109));
   const sockets = bell(a-30,20)*bell(z-3,13);
   const stubble = smoothstep(-z,55-.42*a,65-.38*a)*(1-.85*bell(a,25)*bell(z+64,10));
-  const nose = bell(a-11,7)*bell(z+45,3.2);
+  const nostril = Math.hypot((a-11)/5,(z+44-.26*(a-11))/2.4);
   const lips = bell(z-mouth(a),7)*bell(a,21);
   const grain = Math.sin(987*Math.sin(43.58*x+12.954*z));
   const hairline = 49+4*bell(a-29,15)-18*smoothstep(a,38,61)+grain*1.6;
@@ -48,7 +49,8 @@ function skin(x,z) {
   tone.multiplyScalar(.074+.94*key);
   tone.add(new Color(0x536c7c).multiplyScalar(fill**1.6));
   const salt = 1+grain*(.025+.15*stubble+.32*crop);
-  return tone.multiplyScalar(salt*rim*(1-.74*sockets)*(1-.71*nose));
+  tone.multiplyScalar(salt*rim*(1-.74*sockets)*(1-.72*bell(nostril,1.6)));
+  return tone.lerp(new Color(0x1d0f0f),1-smoothstep(nostril,.6,1.14));
 }
 
 // The one-piece mirror sweeps down to a point over each cheek. Stations
@@ -133,16 +135,12 @@ export function wearer(head) {
       if (i && j) index.push(p-width-2,p-width-1,p, p-width-2,p,p-1);
     }
   }
+  // Concentrate the skin grid around the nose and alar creases.
   patch(76,76,(u,v)=>{
-    const z = -108+176*v, x = jaw(z)*u;
+    const h = -108+176*v, z = h-.62*(h+44)*bell(h+44,14);
+    const x = jaw(z)*u*(.72+.28*u*u);
     return [x,z,profile(x,z),skin(x,z)];
   });
-  for (const side of [-1,1]) {
-    patch(10,3,(u,v)=>{
-      const x = 11*side+5.1*u, z = -44.2+1.6*side*u+4.1*(v-.5)*(1-u*u);
-      return [x,z,profile(x,z)+1.2,new Color(0x1d0f0f).lerp(skin(x,z),.55*u*u)];
-    });
-  }
   goggles(patch);
   patch(18,8,(u,v)=>{
     const x = 27.5*u, z = mouth(Math.abs(x))+(v-.5)*15*(1-u*u);

@@ -9,7 +9,7 @@
     "repository": {
       "url": "git@github.com:vkorotkikh/solar-system-realistic-sim.git",
       "link_mode": "local-only",
-      "revision": "d4ea45655a9999983fe4e213308250cc640fc94f"
+      "revision": "b3aeb1e0a1564d2eeb5984ce56f569215c017922"
     },
     "legend": {
       "entries": {
@@ -45,7 +45,7 @@
           "physics",
           "rig"
         ],
-        "note": "Both views turn before moving. The suit uses local flight acceleration aboard Scirocco and a fixed field in the range."
+        "note": "Turn before moving in both views. Scirocco uses local flight acceleration. The range uses 1 g on Earth and 0.38 g elsewhere."
       },
       {
         "id": "ship-view",
@@ -70,7 +70,7 @@
           "landing",
           "boarding"
         ],
-        "note": "A single floor plan supplies walls, routes and sight lines. The scene changes when the lift arrives on a new deck."
+        "note": "One floor plan drives the walls, routes and sight lines. On deck 01, follow either stripe through Command Support to the lift."
       },
       {
         "id": "breach-view",
@@ -86,7 +86,7 @@
           "field",
           "wing"
         ],
-        "note": "The blast alerts the corridor watch at 2.30 s. The doors keep the suits hidden until both leaves clear at 4.05 s."
+        "note": "Two Marines leave their seats to join you and Goliath 2. The hull blows at 2.30 s. The closed doors hide the team until 4.05 s."
       },
       {
         "id": "squad-view",
@@ -102,7 +102,7 @@
           "feedback",
           "visor"
         ],
-        "note": "Each side checks cover. The drill resolves hits, then the range sends events to the visor and audio system."
+        "note": "The drill checks shots against cover and suits. F2 shows visible defenders moving, covering a partner or holding the lift."
       }
     ]
   },
@@ -120,14 +120,14 @@
         {
           "label": "Range link",
           "path": "src/frontend/features/flight/interior/carrierBoard.ts",
-          "line": 43,
-          "end_line": 43
+          "line": 45,
+          "end_line": 45
         },
         {
           "label": "Deck and suit panel",
           "path": "src/frontend/features/flight/interior/carrierBoard.ts",
-          "line": 135,
-          "end_line": 228
+          "line": 137,
+          "end_line": 230
         },
         {
           "label": "Stations and modeled obstacles",
@@ -155,14 +155,14 @@
         {
           "label": "Flight control and CIC",
           "path": "backend/shipyard/Martian/assault-carrier/operations.mjs",
-          "line": 430,
-          "end_line": 446
+          "line": 469,
+          "end_line": 485
         },
         {
           "label": "Two passages and transfer corridor",
           "path": "backend/shipyard/Martian/assault-carrier/commandPassages.mjs",
-          "line": 71,
-          "end_line": 120
+          "line": 139,
+          "end_line": 188
         },
         {
           "label": "Reach and seating checks",
@@ -197,8 +197,8 @@
         {
           "label": "Prep lanes and racks",
           "path": "backend/shipyard/Martian/assault-carrier/marinePrep.mjs",
-          "line": 300,
-          "end_line": 314
+          "line": 347,
+          "end_line": 362
         },
         {
           "label": "Equip and doff",
@@ -222,25 +222,25 @@
       "type": "frontend",
       "label": "Goliath range",
       "sublabel": "Earth · Ship · CQB · Lanes",
-      "explanation": "Changing the scenario reloads the page. The range applies 1 g on Earth and 0.38 g elsewhere. Each frame reads controls, advances the simulation and draws the scene. Wear on D13 links back to the carrier station.",
+      "explanation": "Changing the scenario reloads the page. The range applies 1 g on Earth and 0.38 g elsewhere. Each active frame reads controls, advances the simulation and draws the scene. The renderer prepares effects on the first frame of each stage and after a graphics change. Wear on D13 links back to Scirocco.",
       "sources": [
         {
-          "label": "Scenario and renderer",
+          "label": "Scenario, renderer and gravity",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
           "line": 34,
-          "end_line": 77
+          "end_line": 82
         },
         {
-          "label": "Deck and drill setup",
+          "label": "Deck, drill and fireteam setup",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
-          "line": 89,
-          "end_line": 128
+          "line": 94,
+          "end_line": 131
         },
         {
-          "label": "Range frame and event dispatch",
+          "label": "Controls, combat, feedback and rendering",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
-          "line": 290,
-          "end_line": 413
+          "line": 298,
+          "end_line": 433
         }
       ],
       "size": [
@@ -256,26 +256,26 @@
       "id": "motion",
       "type": "backend",
       "label": "Player movement",
-      "sublabel": "Turn, step and pose",
-      "explanation": "Both loops turn before moving and position the camera after collision checks. The carrier skips movement when seated. The range uses visor view when aiming or when the chase camera lacks space.",
+      "sublabel": "Turn, sprint and slide",
+      "explanation": "Both views turn before moving and place the camera after collision checks. The carrier skips movement while seated. At the range, you can sprint while running forward on the ground. Aiming and firing interrupt the sprint. Aiming or entering a tight space brings the camera inside the visor.",
       "sources": [
         {
           "label": "Flight gravity and walk frame",
           "path": "src/frontend/features/flight/interior/carrierScene.ts",
-          "line": 354,
-          "end_line": 394
+          "line": 353,
+          "end_line": 383
         },
         {
-          "label": "Range movement and sight alignment",
+          "label": "Range movement, pose and shots",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
-          "line": 340,
-          "end_line": 357
+          "line": 345,
+          "end_line": 375
         },
         {
-          "label": "Turn, lean and camera clearance",
+          "label": "Sprint, slide and camera clearance",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/rangeMotion.mjs",
-          "line": 10,
-          "end_line": 73
+          "line": 8,
+          "end_line": 79
         }
       ],
       "size": [
@@ -291,26 +291,26 @@
       "id": "controls",
       "type": "backend",
       "label": "Shared controls",
-      "sublabel": "Mouse · WASD · Q/E · X · F",
-      "explanation": "The operator maps forward and strafe to horizontal axes after turning. Q and E lean left and right. X toggles crouch. F invokes a nearby interaction. Lean checks both head and shoulder clearance while the feet stay put.",
+      "sublabel": "Keyboard, mouse and touch",
+      "explanation": "WASD follows the current heading. Hold Q or E to lean and press F to interact. In the suit, tap Space or J to jump. Hold Space for 0.22 s to sustain thrust. Hold C to descend. Shift with forward movement starts a run. X crouches or starts a slide at speed. At the range, P or Esc pauses play and opens options for sensitivity, vertical inversion and reduced motion.",
       "sources": [
         {
-          "label": "Bindings and horizontal axes",
+          "label": "Shared keys, jumps and boost delay",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/operator.mjs",
           "line": 3,
-          "end_line": 80
+          "end_line": 101
         },
         {
-          "label": "Sweep the head and shoulder",
-          "path": "backend/shipyard/Martian/assault-carrier/goliath/lean.mjs",
-          "line": 9,
-          "end_line": 104
-        },
-        {
-          "label": "Walk stance and movement",
+          "label": "Suit movement aboard Scirocco",
           "path": "src/frontend/features/flight/interior/carrierStance.ts",
-          "line": 9,
-          "end_line": 48
+          "line": 33,
+          "end_line": 60
+        },
+        {
+          "label": "Range options and controls",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/range.html",
+          "line": 257,
+          "end_line": 301
         }
       ],
       "size": [
@@ -326,26 +326,26 @@
       "id": "physics",
       "type": "backend",
       "label": "Crew and suit",
-      "sublabel": "Contact, boots and jets",
-      "explanation": "Crew samples acceleration and checks floor contact, steps and collisions in steps of at most 1/120 second. With the suit equipped, SuitPhysics applies magnetic grip and budgets jet thrust against remaining fuel.",
+      "sublabel": "Boots, jets and traction",
+      "explanation": "Crew samples local acceleration and checks floor contact and obstacles as it moves. SuitPhysics uses the available grip to accelerate toward a running target that rises from 8 to 12 mph over 3.5 s. Crouching above 3 m/s starts a slide along the existing velocity. Braking or a wall can stop it. The Marine finishes crouched.",
       "sources": [
         {
-          "label": "Maximum step and body state",
-          "path": "src/frontend/features/flight/interior/crew.ts",
-          "line": 41,
-          "end_line": 58
-        },
-        {
-          "label": "Floors and collisions",
+          "label": "Contact and collision steps",
           "path": "src/frontend/features/flight/interior/crew.ts",
           "line": 151,
-          "end_line": 224
+          "end_line": 231
         },
         {
-          "label": "Thrust, braking and traction",
+          "label": "Jump, sprint and slide settings",
           "path": "src/frontend/features/flight/interior/suitPhysics.ts",
-          "line": 67,
-          "end_line": 161
+          "line": 10,
+          "end_line": 29
+        },
+        {
+          "label": "Traction, thrust and braking",
+          "path": "src/frontend/features/flight/interior/suitPhysics.ts",
+          "line": 149,
+          "end_line": 221
         }
       ],
       "size": [
@@ -361,26 +361,26 @@
       "id": "rig",
       "type": "cloud",
       "label": "Goliath rig",
-      "sublabel": "Stride, recoil and reload",
-      "explanation": "The wearable rig turns travel into a stride, constrains the pose near obstacles and places the weapon and limbs. The visor copies the rifle and arms from that rig. Goliath 2 braces for contact, ducks for the blast and shoulders its rifle as the doors open.",
+      "sublabel": "Stride, rifle and reload",
+      "explanation": "The rig adjusts each stride for nearby obstacles. Sprinting lowers the rifle in both views. A shot brings the gun back on target before the drill traces it. During the Mosquito approach, Goliath 2 braces at contact, ducks for the blast and raises the rifle as the doors open.",
       "sources": [
         {
-          "label": "Stride, pose and field kit",
+          "label": "Stride, clearance and pose",
           "path": "src/frontend/features/flight/interior/wornGoliath.ts",
-          "line": 176,
-          "end_line": 238
+          "line": 178,
+          "end_line": 217
         },
         {
-          "label": "Visor weapon and hands",
+          "label": "Rifle carry and visor arms",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/sight.mjs",
-          "line": 21,
-          "end_line": 42
+          "line": 91,
+          "end_line": 186
         },
         {
-          "label": "Companion pose and muzzle",
+          "label": "Bracing, recoil and muzzle position",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/wingModel.mjs",
-          "line": 10,
-          "end_line": 63
+          "line": 96,
+          "end_line": 123
         }
       ],
       "icon": "person",
@@ -398,13 +398,13 @@
       "type": "backend",
       "label": "Mission setup",
       "sublabel": "Plan, gates and lifts",
-      "explanation": "The deck plan drives scenery, obstacles, routes and shot traces. The Mosquito blast starts the combat clock while the inner doors remain shut. When the doors fully retract, the simulation removes the gate obstacle and rebuilds routes on the same frame.",
+      "explanation": "The mission selects a floor plan, builds collision and routing queries, and deploys the friendly Marines. When the gate clears, the mission removes the obstacle and rebuilds routes in the same frame. A lift transfer carries the operator’s supplies and each teammate’s health to the next deck.",
       "sources": [
         {
-          "label": "Blast alert and control release",
+          "label": "Set up a deck and deploy allies",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
-          "line": 316,
-          "end_line": 344
+          "line": 94,
+          "end_line": 118
         },
         {
           "label": "Build the field and release gates",
@@ -415,8 +415,8 @@
         {
           "label": "Interaction and deck transfer",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
-          "line": 198,
-          "end_line": 223
+          "line": 205,
+          "end_line": 231
         }
       ],
       "size": [
@@ -469,25 +469,25 @@
       "type": "cloud",
       "label": "Mission scene",
       "sublabel": "Three.js lighting and rooms",
-      "explanation": "Only the occupied deck remains in the scene. Earth combines city streets, the embassy and furnished rooms. Receiving has a boarding pod and an outbound lift. Later decks use a lift for arrival. Lighting follows the Earth gate or the collar, blast and door sequence aboard ship.",
+      "explanation": "Only the occupied deck stays in the scene. Earth combines city streets, the embassy and furnished rooms. Ship deck 01 opens onto a 33.6 m passage along the hull. The Maintenance and Planning routes cross Command Support and meet at the lift. The scene clock synchronizes the cabin, passengers, doors and lighting.",
       "sources": [
         {
-          "label": "Scenery, entry and disposal",
+          "label": "Set up and release the occupied deck",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/missionWorld.mjs",
-          "line": 15,
-          "end_line": 66
+          "line": 13,
+          "end_line": 70
         },
         {
-          "label": "Mission lighting",
-          "path": "backend/shipyard/Martian/assault-carrier/goliath/atmosphere.mjs",
-          "line": 125,
-          "end_line": 204
+          "label": "Command Support floor plan",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/shipPlan.mjs",
+          "line": 13,
+          "end_line": 82
         },
         {
-          "label": "Ship blast or Earth gate",
-          "path": "backend/shipyard/Martian/assault-carrier/goliath/breach.mjs",
-          "line": 201,
-          "end_line": 251
+          "label": "Mark both paths to the lift",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/vessel.mjs",
+          "line": 39,
+          "end_line": 58
         }
       ],
       "icon": "frontend",
@@ -510,8 +510,8 @@
         {
           "label": "Cabin and animated ramp",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/chariotAssault.mjs",
-          "line": 78,
-          "end_line": 125
+          "line": 226,
+          "end_line": 275
         },
         {
           "label": "Touchdown and usable floor",
@@ -541,25 +541,25 @@
       "type": "cloud",
       "label": "Mosquito pod",
       "sublabel": "Blast and inner doors",
-      "explanation": "The collar locks at 0.82 s. Charges rupture the ship hull at 2.30 s while the inner doors stay sealed. After a seal check, the doors unlock at 3.06 s and retract fully by 4.05 s. The entire sequence runs automatically.",
+      "explanation": "The collar locks at 0.82 s. Two Marines leave their seats and four stay strapped in. At 2.30 s, charges rupture the hull while the inner doors stay sealed. After a seal check, the doors unlock at 3.06 s and retract fully by 4.05 s. The entire sequence runs automatically.",
       "sources": [
         {
-          "label": "Pod and lifts",
-          "path": "backend/shipyard/Martian/assault-carrier/goliath/pod.mjs",
-          "line": 708,
-          "end_line": 714
+          "label": "Four seated passengers and two allies",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/podMarines.mjs",
+          "line": 175,
+          "end_line": 185
         },
         {
-          "label": "Pressure door travel",
+          "label": "Two retracting leaves",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/pressureDoor.mjs",
-          "line": 106,
-          "end_line": 129
+          "line": 191,
+          "end_line": 202
         },
         {
           "label": "Clamp, blast, unseal and release",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/hullBlast.mjs",
           "line": 8,
-          "end_line": 219
+          "end_line": 143
         }
       ],
       "icon": "flag",
@@ -575,27 +575,27 @@
     {
       "id": "wing",
       "type": "external",
-      "label": "Goliath 2",
-      "sublabel": "Friendly rifleman",
-      "explanation": "The ally looks for walkable positions around the operator and for crouching cover. It checks its own sight line before firing. The drill rejects a shot that crosses the operator. The ally has its own health.",
+      "label": "Fireteam",
+      "sublabel": "G2 · G3 · G4",
+      "explanation": "Goliath 2 joins both missions. On the ship, Goliaths 3 and 4 deploy from the jump seats. The Marines spread out at the breach, seek cover and follow the operator. Each has a separate health pool and rifle cooldown. An ally holds fire if the player or another living teammate crosses the barrel or the shot path.",
       "sources": [
         {
-          "label": "Formation and cover",
-          "path": "backend/shipyard/Martian/assault-carrier/goliath/wing.mjs",
-          "line": 25,
-          "end_line": 71
-        },
-        {
-          "label": "Movement, pose and fire",
-          "path": "backend/shipyard/Martian/assault-carrier/goliath/wing.mjs",
-          "line": 158,
-          "end_line": 215
-        },
-        {
-          "label": "Friendly fire checks and health",
-          "path": "backend/shipyard/Martian/assault-carrier/goliath/allyCombat.mjs",
-          "line": 26,
+          "label": "One ally on Earth, three on board",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/fireteam.mjs",
+          "line": 30,
           "end_line": 56
+        },
+        {
+          "label": "Formation, cover and routes",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/wing.mjs",
+          "line": 23,
+          "end_line": 85
+        },
+        {
+          "label": "Check the firing line and apply damage",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/allyCombat.mjs",
+          "line": 28,
+          "end_line": 78
         }
       ],
       "icon": "person",
@@ -613,13 +613,13 @@
       "type": "backend",
       "label": "Combat drill",
       "sublabel": "120 Hz weapon simulation",
-      "explanation": "The drill advances reloads, missile flight and defending squads on fixed ticks. Practice lanes use moving drones. CQB and missions use squad logic. Incoming damage is assigned to the struck suit. Team progress includes allied kills and retains personal credit.",
+      "explanation": "At 120 Hz the drill advances weapons, missiles and targets. Lanes uses moving targets. CQB and missions run squad tactics. Hostile hits on the player deplete armor before Marine health. A hit on an ally reduces that Marine’s health. The drill credits allies for their kills and keeps a separate tally for the player.",
       "sources": [
         {
-          "label": "Tick rate and weapons",
+          "label": "Tick rate, weapons and outcome",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/drill.mjs",
           "line": 12,
-          "end_line": 68
+          "end_line": 74
         },
         {
           "label": "Target damage and team credit",
@@ -628,10 +628,10 @@
           "end_line": 259
         },
         {
-          "label": "Combat clock, squad and ally API",
+          "label": "Armor, health and indexed ally shots",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/drill.mjs",
-          "line": 324,
-          "end_line": 418
+          "line": 322,
+          "end_line": 417
         }
       ],
       "size": [
@@ -648,25 +648,25 @@
       "type": "external",
       "label": "Defending squad",
       "sublabel": "Sight lines and fire",
-      "explanation": "Defenders can track either visible suit and check their sight line again after moving. The squad plans at 4 Hz and immediately revises its orders when the doors clear, someone spots a suit or a partner falls. Shots check both suits against the nearest cover.",
+      "explanation": "A defender chooses among visible Marines and checks again after moving. The squad revisits orders four times a second and reacts immediately to an opening gate, renewed visual contact or a casualty. A round strikes the first suit in its path unless cover stops it.",
       "sources": [
         {
-          "label": "Sense, navigate and fire",
+          "label": "Choose a visible target",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/squad.mjs",
-          "line": 167,
-          "end_line": 197
+          "line": 74,
+          "end_line": 106
         },
         {
-          "label": "Choose a target and navigate",
+          "label": "Check movement and refresh orders",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/squad.mjs",
-          "line": 36,
-          "end_line": 109
+          "line": 169,
+          "end_line": 212
         },
         {
-          "label": "Check both suits and cover",
+          "label": "Trace against every suit and cover",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/droneFire.mjs",
-          "line": 54,
-          "end_line": 85
+          "line": 55,
+          "end_line": 93
         }
       ],
       "icon": "person",
@@ -683,26 +683,26 @@
       "id": "tactics",
       "type": "backend",
       "label": "UNN teamwork",
-      "sublabel": "Cover and flanking",
-      "explanation": "Four of the seven defenders on deck 01 guard a 16 m pressure corridor. The blast tells them where the breach is while the closed doors conceal both suits. The other three hold in reserve. After contact, an observer covers a moving partner. Firing posts need shelter and a clear shot.",
+      "sublabel": "Flank and fall back",
+      "explanation": "On deck 01, the blast tells four guards where the breach is. The closed doors conceal the team. Three more defenders guard the approaches to the lift. The reserves fall back three seconds after spotting a Marine. They withdraw sooner if they lose a reserve or all four guards at the breach. One guard can cover the withdrawal for up to 2.5 seconds.",
       "sources": [
         {
-          "label": "Corridor and starting posts",
-          "path": "backend/shipyard/Martian/assault-carrier/goliath/shipPlan.mjs",
-          "line": 13,
-          "end_line": 64
-        },
-        {
-          "label": "Watch alert, cover and support",
+          "label": "Breach alert and reserve orders",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/teamPlan.mjs",
-          "line": 130,
-          "end_line": 250
+          "line": 244,
+          "end_line": 258
         },
         {
-          "label": "Verify shelter and a firing line",
+          "label": "Withdrawal and covering fire",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/teamPlan.mjs",
+          "line": 30,
+          "end_line": 138
+        },
+        {
+          "label": "Check cover and lift firing lanes",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/firingPosts.mjs",
           "line": 8,
-          "end_line": 106
+          "end_line": 65
         }
       ],
       "size": [
@@ -719,25 +719,25 @@
       "type": "messagebus",
       "label": "Squad radio",
       "sublabel": "Speech and captions",
-      "explanation": "Calls reflect movement, cover and fire. The same line goes to the visor and to audio. When the audio context runs, the radio positions an embedded recording relative to the camera. Playback failures can fall back to a local English voice.",
+      "explanation": "The radio pairs a nearby Marine with their own shot or hit. Calls from nearby UNN defenders require a clear sight line. The visor captions each call. With audio active, the radio plays a recording relative to the camera. If playback fails, a local English voice can substitute.",
       "sources": [
         {
-          "label": "Choose a speaker and message",
+          "label": "Sight checks, speaker and report",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/squadRadio.mjs",
           "line": 3,
-          "end_line": 75
+          "end_line": 96
         },
         {
-          "label": "Play spatial sound",
+          "label": "Play a radio call in the scene",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/audio.mjs",
-          "line": 299,
-          "end_line": 340
+          "line": 353,
+          "end_line": 363
         },
         {
           "label": "Recordings and local fallback",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/radioVoice.mjs",
-          "line": 49,
-          "end_line": 78
+          "line": 47,
+          "end_line": 91
         }
       ],
       "icon": "active",
@@ -753,27 +753,27 @@
     {
       "id": "visor",
       "type": "frontend",
-      "label": "Mission visor",
-      "sublabel": "Objectives and F2 view",
-      "explanation": "The visor tracks armor, player and ally health, calls and objectives. F2 shows the live squad map with current targets, destinations, cover and recent gunfire. Opening the map can start combat after deployment. On deck 01 the blast already starts combat during insertion.",
+      "label": "Visor and F2",
+      "sublabel": "Vitals and diagnostics",
+      "explanation": "The visor separates armor from Marine health and shows each ally’s health. F2 toggles diagnostics in every mode. It can start combat once a mission is ready. During live combat, the map filters defenders, destinations and shots by line of sight. After the round it shows the final positions.",
       "sources": [
         {
-          "label": "Mission shortcuts",
-          "path": "backend/shipyard/Martian/assault-carrier/goliath/rangeInput.mjs",
-          "line": 25,
-          "end_line": 33
+          "label": "Start combat and update diagnostics",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
+          "line": 345,
+          "end_line": 378
         },
         {
-          "label": "Vitals, callouts and results",
+          "label": "Allies, objectives and damage",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/missionHud.mjs",
           "line": 69,
-          "end_line": 129
+          "end_line": 130
         },
         {
-          "label": "Live map, roles and traces",
+          "label": "Visible contacts and final status",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/squadInspector.mjs",
-          "line": 27,
-          "end_line": 93
+          "line": 76,
+          "end_line": 174
         }
       ],
       "size": [
@@ -859,7 +859,7 @@
       "id": "world-boarding",
       "from": "world",
       "to": "boarding",
-      "label": "Ship"
+      "label": "Ship 01"
     },
     {
       "id": "mission-field",
@@ -871,7 +871,7 @@
       "id": "mission-wing",
       "from": "mission",
       "to": "wing",
-      "label": "deploy ally"
+      "label": "deploy team"
     },
     {
       "id": "range-combat",
@@ -913,7 +913,7 @@
       "id": "range-visor",
       "from": "range",
       "to": "visor",
-      "label": "missions"
+      "label": "all modes"
     },
     {
       "id": "range-feedback",
@@ -925,29 +925,29 @@
   "cards": [
     {
       "dot": "cyan",
-      "title": "Shared movement",
+      "title": "Moving in armor",
       "items": [
-        "WASD follows the current heading.",
-        "Q and E lean from planted feet. X crouches.",
-        "F operates seats, armor, the Earth gate and lifts."
+        "Hold Shift while moving forward to sprint.",
+        "Press X at speed to slide into a crouch.",
+        "Tap Space to jump. Hold to boost. C descends."
       ]
     },
     {
       "dot": "emerald",
-      "title": "One plan per mission deck",
+      "title": "Two ways in",
       "items": [
-        "Walls and screens shape routes and block fire.",
-        "The Earth gate slides open on command.",
-        "Mosquito keeps its doors shut through the blast."
+        "On Earth, use F to open the Directorate gate.",
+        "Mosquito breaches the ship automatically.",
+        "Two paths lead from the hull passage to the lift."
       ]
     },
     {
       "dot": "violet",
       "title": "Mission teamwork",
       "items": [
-        "Goliath 2 braces for impact and fights beside you.",
-        "The blast alerts four guards in the 16 m corridor.",
-        "F2 shows their goals, roles and recent shots."
+        "One ally lands on Earth. Three board the ship.",
+        "The deck 01 reserves can fall back to the lift.",
+        "F2 shows visible contacts and covering fire."
       ]
     }
   ]

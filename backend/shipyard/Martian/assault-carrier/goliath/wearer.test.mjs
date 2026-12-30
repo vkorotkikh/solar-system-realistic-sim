@@ -45,3 +45,13 @@ test('one uninterrupted copper mirror spans both eyes and wraps down onto the ch
     assert.ok(guard.tint.b>guard.tint.r && guard.depth>front(x,-42).depth+7);
   }
 });
+
+test('the nose flares beneath the mirror and the broad chin rises below the lower lip', () => {
+  for (const side of [-1,1]) {
+    const wing = front(side*15,-41), cheek = front(side*22,-41);
+    assert.ok(wing.depth>cheek.depth+8 && wing.depth>front(side*11,-44).depth+3);
+    const cleft = front(side*11,-78);
+    assert.ok(front(side*11,-69).depth>cleft.depth+4);
+    assert.ok(front(side*11,-90).depth>cleft.depth+2);
+  }
+});

@@ -160,8 +160,8 @@ and press **F** or select **Equip Goliath**. The selected frame empties when you
 Press **V** to switch between the visor and the chase camera. Turn with the mouse or drag on a touchscreen.
 The chase camera moves inside the helmet when a bulkhead blocks its view.
 
-Use **WASD** to walk and **B** to toggle the magnetic boots. Press **J** on deck for
-one assisted jump. With gravity the suit limits ascent to leave helmet clearance.
+Use **WASD** to walk and **B** to toggle the magnetic boots. Tap **Space** or press **J** on deck for
+one assisted jump. Hold **Space** for jet thrust. With gravity the suit limits ascent to leave helmet clearance.
 In free fall, use **Space**
 to lift off, **C** to descend and **WASD** to thrust across the deck. Apply opposite
 thrust to brake. **F** doffs the suit and returns it to its rack. Jet propellant
@@ -202,7 +202,9 @@ Clear removes the current view’s marks and can be undone before reloading.
 
 The helmet and backpack carry the **NOMAD** callsign. The helmet close-up
 shows the engraved brow plate, smoked visor and recessed cheek lights.
-A worn helmet shows the Marine through the smoked glass. The empty suit at
+The worn helmet shows the Marine's jaw and nose through the smoked shell.
+An opaque copper wraparound lens covers both eyes. A continuous inner liner
+backs the shell and overlaps the collar as the head turns. The empty suit at
 the rack has no occupant. Compare the [worn visor](goliath-review.html#wearer)
 with the [helmet shell](goliath-review.html#helmet).
 
@@ -237,26 +239,27 @@ and movement solver as the carrier.
   building and clear all eight defenders. The site spans 40 × 96 m.
 - [**Ship**](goliath-range.html#ship) starts inside a boarding pod at 0.38 g.
   The Mosquito has a 2.76 m cabin ceiling and 2.50 m clearance through the collar.
-  Look left or right to see six reserve Marines in Goliath suits strapped into the side seats.
-  You and Goliath 2 board from the aisle. The Mosquito clamps to the target
-  and blasts through the hull. The solid inner doors stay
-  shut until the seal check finishes, then retract automatically. Wait for
-  **Board the ship**. Hold **W** to move and press **J** near the sill to jump.
-  Four guards cover the 16 m passage. Crouch behind the first pallet with **X**.
-  Three more guard the freight aisles and lift. Clear Receiving & Freight and
-  press **F** at the marked lift. Continue through Habitation & Medical to the
+  Look to either side to see six seated Marines under overhead grab rails.
+  Two unstrap to join you and Goliath 2. The Mosquito clamps to the target
+  and blasts through the hull. The inner doors retract after the seal check.
+  Move through the opening without pressing an interaction key.
+  Four guards cover a 33.6 m passage running along the hull. Turn left or right
+  and follow the lift markings through Maintenance or Planning. A three-person
+  reserve can fall back to defend the lift. Clear Command Support and press
+  **F** at the lift. Continue through Habitation & Medical to the
   Combat Information Center. Each of those decks has six defenders. All three
   measure 34 × 58 m. Each one-way lift replaces the player's armor plates and
-  preserves both Marines' health plus player ammunition, weapon selection and jet fuel.
+  preserves Marine health and squad losses plus player ammunition, weapon selection and jet fuel.
 
 The blast alerts the first watch aboard ship. On Earth, move, lean, fire or select
-**Squad** after deployment to begin combat. Goliath 2 carries a separate rifle,
-follows you and can be injured or lost. A kill by either Marine counts toward
+**Diagnostics** after deployment to begin combat. Goliath 2 carries a separate rifle,
+follows you and can be injured or lost. A kill by any squad member counts toward
 clearing the area. Listen for friendly reports and intercepted
 UNN radio calls. Click or use a gameplay key to enable browser audio. Captions
 identify the speaker by uniform number. **Controls** pauses the exercise.
 
-Press **F2** to watch both sides from above. The **Role** column names the assignment.
+Press **F2** in any of the four exercises to open Diagnostics. Press it again
+to return to play or the results screen. During missions, the **Role** column names the assignment.
 **Cover** indicates whether a nearby surface shields the chest from the tracked threat.
 **Sees** shows which Marine a defender can see. The exercise continues while this view
 is open. [Read the gameplay checks and development skill report](mission-review.md).
@@ -273,25 +276,31 @@ Fallen bodies do not obstruct the player.
 
 Armored partitions and quilted aramid panels stop shots and shield occupants
 from blasts. Impact marks show where rounds stopped. Cover stays intact.
-The operator starts with 100 armor and 100 suit integrity. Defenders have
+The operator starts with 100 armor and 100 Marine health. The HUD tracks them separately. Defenders have
 30 points of chest protection. These are game values. The simulation does
 not predict penetration of real materials.
 
 | Action | Controls |
 | --- | --- |
-| Walk, strafe or back up | **WASD** or the on-screen stick. Hold **Shift** to jog. |
-| Look and aim | Move the mouse to turn the suit. Hold right click for the rifle sight. Click to fire and capture the mouse. **Esc** releases it. Touch drag and the arrow keys also turn. |
+| Walk, strafe or back up | **WASD** or the on-screen stick. Hold **Shift + W** to sprint with the rifle lowered. Speed rises from 8 to 12 mph over roughly 3.5 seconds. |
+| Look and aim | Move the mouse to turn the suit. Hold right click for the rifle sight. Click to fire and capture the mouse. **Esc** releases it and pauses play. Touch drag and the arrow keys also turn. |
 | Peek around cover | Hold **Q** to lean left or **E** to lean right. Release to center. The visor and weapon shift while the feet stay in place. Walls limit the lean. |
 | Breach or take a lift | Press **F** at the Earth gate or a ship lift, or tap the prompt. |
-| Crouch or stand | **X** or **Crouch**. The Marine lowers the visor by 68 cm, kneels at rest and takes shorter steps when moving. |
+| Crouch or stand | **X** or **Crouch**. At sprint speed, slide until you slow down or reach cover, then stay crouched. The Marine lowers the visor by 68 cm, kneels at rest and takes shorter steps when moving. |
 | Switch between chase and helmet | **V** or the camera button. The visor takes over near obstructions. |
 | Fire at the reticle | Click the view, press **Enter** or hold **Fire** for sustained fire. |
 | Reload | **R** or **Reload**. Each weapon keeps its own ammunition and reload timer. |
 | Missile lock | Select **3** and hold the reticle over a target until the brackets close. Press **L** or tap **Lock** to toggle automatic tracking. |
-| Jump | **J** or **Jump** from the deck. Missions limit boosts to 4.65 m. |
-| Lift off or descend | **Space** and **C**, or the up and down buttons. |
+| Jump | Tap **Space** or **Jump** from the deck. **J** also jumps. Missions limit boosts to 4.65 m. |
+| Lift off or descend | Hold **Space** or **Jump** for thrust. Hold **C** or the down button to descend. |
 | Toggle magnetic boots | **B** or **Mag boots** under **Controls**. |
-| Pause or start over | Choose **Controls** to pause or change graphics quality. **Reset** restores the operator, ammunition and opposition. |
+| Pause or start over | Press **Esc** or **P**, or choose **Controls** to pause and open settings. **Reset** restores the operator, ammunition and opposition. |
+
+Earth, Ship, CQB and Lanes share sensitivity, vertical inversion, graphics quality
+and reduced motion settings in the same browser. The default sensitivity of 3.91
+halves the previous turn rate. At 1.0 the scale is [0.022° per input unit](https://counterstrikego.com/guides/cs2-sensitivity-calculator/).
+Browser mouse acceleration can change the physical distance needed for a turn.
+On the carrier, **P** pauses the walkthrough. **F2** diagnostics are specific to combat exercises.
 
 Select **2** for the rifle. Hold right click to raise its holographic sight in any exercise.
 The green aiming mark stays lit with the rifle lowered. The single barrel feeds from behind the trigger. Fire a shot, then press **R**
@@ -308,7 +317,7 @@ until the rifle is selected again.
 
 For [CQB](goliath-range.html#house), disable five drones in a single-deck
 plywood course with four connected sectors. Crouch behind an orange rail
-to break sight. Each hit costs six integrity points. Select **Mouse look** to capture the pointer without firing.
+to break sight. Watch the separate armor and health readings as you take hits. Select **Mouse look** to capture the pointer without firing.
 
 For practice without return fire, select [Lanes](goliath-range.html#lanes).
 One target sits 18 m straight ahead and four others move across the lanes.

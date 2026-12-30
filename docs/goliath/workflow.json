@@ -9,7 +9,7 @@
     "repository": {
       "url": "git@github.com:vkorotkikh/solar-system-realistic-sim.git",
       "link_mode": "local-only",
-      "revision": "d4ea45655a9999983fe4e213308250cc640fc94f"
+      "revision": "b3aeb1e0a1564d2eeb5984ce56f569215c017922"
     },
     "legend": {
       "entries": {
@@ -54,7 +54,7 @@
           "pod",
           "charge",
           "unseal",
-          "freight",
+          "support",
           "enter",
           "fight",
           "clear",
@@ -62,7 +62,7 @@
           "arrive",
           "secured"
         ],
-        "note": "Wait for both doors to clear. Four guards watch the corridor. Clear Receiving, Habitation and the CIC, taking the lift twice."
+        "note": "Board with G2, G3 and G4. Clear Command Support, Habitation & Medical and the CIC. Take the lift after each of the first two decks."
       },
       {
         "id": "lift-path",
@@ -73,7 +73,7 @@
           "lift",
           "arrive"
         ],
-        "note": "After clearing the deck, approach the lift on foot. Both health values, suit fuel and player ammunition carry over."
+        "note": "Reach the lift on foot after clearing the deck. Everyone keeps their health. You keep fuel and ammunition and regain full armor."
       },
       {
         "id": "restart-path",
@@ -84,7 +84,7 @@
           "secured",
           "restart"
         ],
-        "note": "Your suit reaching zero health ends the mission. Restart returns to the original insertion with fresh supplies."
+        "note": "Zero Marine health ends the mission. Restart returns the whole team to the original insertion with fresh supplies."
       }
     ]
   },
@@ -138,19 +138,19 @@
       "type": "frontend",
       "label": "Choose mission",
       "sublabel": "Goliath range",
-      "explanation": "Earth is the default. Choose Ship to approach the receiving deck inside Mosquito. Changing the scenario recreates the scene. CQB and Lanes are separate practice modes.",
+      "explanation": "Earth is the default. Choose Ship to board Command Support in the Mosquito pod. Changing scenarios reloads the scene. CQB and Lanes are separate practice modes. To pause or adjust mouse sensitivity and graphics, press P or Esc.",
       "sources": [
         {
-          "label": "Scenario list and controls",
+          "label": "Scenario, options and controls",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/range.html",
-          "line": 169,
-          "end_line": 238
+          "line": 207,
+          "end_line": 299
         },
         {
           "label": "Select and reload",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
-          "line": 37,
-          "end_line": 45
+          "line": 39,
+          "end_line": 48
         },
         {
           "label": "Resolve URL fragment",
@@ -203,8 +203,8 @@
         {
           "label": "Insertion controls and movement",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
-          "line": 319,
-          "end_line": 344
+          "line": 325,
+          "end_line": 353
         },
         {
           "label": "Plaza and gate",
@@ -239,14 +239,14 @@
         {
           "label": "Grounding and interaction",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
-          "line": 198,
-          "end_line": 208
+          "line": 205,
+          "end_line": 215
         },
         {
           "label": "Gate slides clear",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/breach.mjs",
-          "line": 233,
-          "end_line": 251
+          "line": 234,
+          "end_line": 252
         }
       ],
       "lane": "ground",
@@ -258,25 +258,25 @@
       "type": "backend",
       "label": "Dock Mosquito",
       "sublabel": "Clamp at 0.82 s",
-      "explanation": "Boarding runs automatically. Look around as Mosquito approaches deck 01. The collar locks against the ship at 0.82 seconds and the charges arm. All times run from the start of insertion.",
+      "explanation": "Boarding runs automatically. The clamps catch at 0.82 s. Goliath 3 starts releasing the restraints at 1.17 s and Goliath 4 follows at 1.35 s. They stand and step into the aisle while the breach sequence runs. Times start at insertion.",
       "sources": [
         {
-          "label": "Start automatic breach",
-          "path": "backend/shipyard/Martian/assault-carrier/goliath/missionState.mjs",
-          "line": 30,
-          "end_line": 34
-        },
-        {
-          "label": "Attach and detonate times",
+          "label": "Clamp, blast and opening times",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/hullBlast.mjs",
           "line": 8,
           "end_line": 8
         },
         {
-          "label": "Mosquito collar and clamps",
-          "path": "backend/shipyard/Martian/assault-carrier/goliath/pod.mjs",
-          "line": 295,
-          "end_line": 307
+          "label": "Jump seat release times",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/deployment.mjs",
+          "line": 9,
+          "end_line": 17
+        },
+        {
+          "label": "Stand and step into the aisle",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/deployment.mjs",
+          "line": 96,
+          "end_line": 143
         }
       ],
       "lane": "mosquito",
@@ -288,25 +288,25 @@
       "type": "backend",
       "label": "Blast the hull",
       "sublabel": "Alert UNN at 2.30 s",
-      "explanation": "The charge tears through the hull at 2.30 seconds. The blast starts combat even if you stay still. Four guards hear the blast and cover the breach. The doors conceal both suits and block rounds. Three more defenders hold in reserve.",
+      "explanation": "The blast starts combat at 2.30 s, even if you stay still. Four guards turn their attention to the breach while the other three stay in reserve. The closed inner doors block sight and gunfire between the pod and the passage.",
       "sources": [
         {
-          "label": "Contact, blast and clearance",
+          "label": "Sensor and blast timing",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/hullBlast.mjs",
-          "line": 8,
-          "end_line": 8
+          "line": 108,
+          "end_line": 124
         },
         {
           "label": "Blast starts the drill",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
-          "line": 321,
-          "end_line": 328
+          "line": 325,
+          "end_line": 338
         },
         {
           "label": "Watch and reserve orders",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/teamPlan.mjs",
-          "line": 130,
-          "end_line": 142
+          "line": 244,
+          "end_line": 257
         }
       ],
       "lane": "mosquito",
@@ -323,20 +323,20 @@
         {
           "label": "Seal check and clearance",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/hullBlast.mjs",
-          "line": 186,
-          "end_line": 219
+          "line": 108,
+          "end_line": 144
         },
         {
           "label": "Pressure door leaves",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/pressureDoor.mjs",
-          "line": 106,
-          "end_line": 129
+          "line": 191,
+          "end_line": 202
         },
         {
           "label": "Release on full clearance",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/missionWorld.mjs",
           "line": 36,
-          "end_line": 47
+          "end_line": 52
         }
       ],
       "lane": "mosquito",
@@ -344,29 +344,29 @@
       "icon": "clock"
     },
     {
-      "id": "freight",
+      "id": "support",
       "type": "frontend",
-      "label": "Board deck 01",
-      "sublabel": "16 m hall · 4 guards",
-      "explanation": "At 4.05 seconds you and Goliath 2 can leave the pod. Four of the seven defenders start in the 16 m pressure corridor. The first pallet shields a crouching operator. Two loading doors lead to the freight aisles beyond the corridor.",
+      "label": "Command Support",
+      "sublabel": "33.6 m hall · 4 guards",
+      "explanation": "Leave the pod with your three teammates. The passage runs along the hull in both directions. A low screen faces the breach and a bulkhead blocks the way straight ahead. Take the amber route through Maintenance or the blue route through Planning. Both reach the lift.",
       "sources": [
         {
-          "label": "Pod and freight layout",
+          "label": "Command Support and seven guards",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/shipPlan.mjs",
           "line": 13,
-          "end_line": 48
+          "end_line": 82
         },
         {
-          "label": "Deck 01 defenders",
-          "path": "backend/shipyard/Martian/assault-carrier/goliath/shipPlan.mjs",
-          "line": 55,
-          "end_line": 64
+          "label": "Maintenance and Planning doors",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/corridor.mjs",
+          "line": 1,
+          "end_line": 11
         },
         {
-          "label": "Release the hull and move",
-          "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
-          "line": 319,
-          "end_line": 344
+          "label": "Marked routes to the lift",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/vessel.mjs",
+          "line": 39,
+          "end_line": 58
         }
       ],
       "lane": "vessel",
@@ -395,8 +395,8 @@
         {
           "label": "Open before testing entry",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
-          "line": 319,
-          "end_line": 344
+          "line": 325,
+          "end_line": 354
         }
       ],
       "lane": "shared",
@@ -408,25 +408,25 @@
       "type": "external",
       "label": "Engage UNN",
       "sublabel": "Ally kills count",
-      "explanation": "A living ally can support you with rifle fire. Both operators contribute to the total. A fallen ally leaves you fighting alone. Your suit reaching zero health ends it at any point in combat, including the plaza.",
+      "explanation": "Goliath 2 joins you on Earth. Goliaths 2, 3 and 4 join you on the ship. Their kills count toward the objective. On deck 01, the reserves can fall back to the lift. Watch each ally’s health. Your own armor absorbs incoming damage first. When it runs out, further hits lower Marine health.",
       "sources": [
         {
-          "label": "Player and ally events",
-          "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
-          "line": 361,
-          "end_line": 367
+          "label": "Allied Marines by mission",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/fireteam.mjs",
+          "line": 30,
+          "end_line": 56
         },
         {
-          "label": "Joint kill count",
+          "label": "Team kills, incoming damage and armor",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/drill.mjs",
           "line": 235,
-          "end_line": 255
+          "end_line": 372
         },
         {
-          "label": "Damage to each suit",
-          "path": "backend/shipyard/Martian/assault-carrier/goliath/drill.mjs",
-          "line": 355,
-          "end_line": 369
+          "label": "Retreat to the lift",
+          "path": "backend/shipyard/Martian/assault-carrier/goliath/teamPlan.mjs",
+          "line": 63,
+          "end_line": 138
         }
       ],
       "lane": "shared",
@@ -455,8 +455,8 @@
         {
           "label": "Exit by ship deck",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/shipPlan.mjs",
-          "line": 128,
-          "end_line": 140
+          "line": 148,
+          "end_line": 160
         }
       ],
       "lane": "shared",
@@ -468,25 +468,25 @@
       "type": "frontend",
       "label": "F at the lift",
       "sublabel": "On foot · within 2.6 m",
-      "explanation": "Follow the lift marker on deck 01 or 02. Once inside and clear, stand within 2.6 m of the exit and press F or tap the prompt. Movement pauses during transfer.",
+      "explanation": "After the last defender falls on deck 01 or 02, follow the lift marker. Stand within 2.6 m and press F or tap the prompt. Controls pause during the 1.6 s transfer.",
       "sources": [
         {
-          "label": "Exit requirements",
+          "label": "Entry, clearance and range",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/missionState.mjs",
           "line": 39,
-          "end_line": 44
+          "end_line": 45
         },
         {
-          "label": "Grounding and launch",
+          "label": "Grounding and transfer",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
-          "line": 198,
-          "end_line": 213
+          "line": 205,
+          "end_line": 231
         },
         {
           "label": "Input during transfer",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
-          "line": 290,
-          "end_line": 296
+          "line": 298,
+          "end_line": 303
         }
       ],
       "lane": "vessel",
@@ -497,26 +497,26 @@
       "id": "arrive",
       "type": "backend",
       "label": "Next deck",
-      "sublabel": "02 Medical · 03 CIC",
-      "explanation": "The lift loads Habitation and Medical first, then the Combat Information Center. The next deck inherits your selected weapon, ammunition, rifle spares, suit fuel and health, plus ally health. A fallen ally stays down.",
+      "sublabel": "02 Habitation · 03 CIC",
+      "explanation": "The first lift reaches Habitation & Medical. The second reaches the Combat Information Center. You keep your selected weapon, ammunition, rifle spares, fuel and Marine health. Your armor returns to 100. Each ally keeps their health, including zero if they fell.",
       "sources": [
         {
-          "label": "Deck 02 and 03 layouts",
+          "label": "Habitation, Medical and CIC",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/shipPlan.mjs",
-          "line": 93,
-          "end_line": 131
+          "line": 84,
+          "end_line": 160
         },
         {
-          "label": "Transfer the suit and ally health",
+          "label": "Carry the suit and team health",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
-          "line": 213,
-          "end_line": 223
+          "line": 220,
+          "end_line": 230
         },
         {
-          "label": "Player supplies",
+          "label": "Armor reset and player supplies",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/drill.mjs",
-          "line": 140,
-          "end_line": 158
+          "line": 94,
+          "end_line": 160
         }
       ],
       "lane": "vessel",
@@ -526,9 +526,9 @@
     {
       "id": "disabled",
       "type": "messagebus",
-      "label": "Suit disabled",
-      "sublabel": "Either mission",
-      "explanation": "The player has no health left. The result appears even if the ally survives. A new attempt starts from the original insertion.",
+      "label": "Marine down",
+      "sublabel": "Your health hits zero",
+      "explanation": "The mission ends as soon as your Marine health reaches zero, even if a teammate survives. Restart to return to the original insertion.",
       "sources": [
         {
           "label": "Immediate loss",
@@ -539,8 +539,8 @@
         {
           "label": "Result message",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/missionHud.mjs",
-          "line": 127,
-          "end_line": 133
+          "line": 124,
+          "end_line": 130
         }
       ],
       "lane": "result",
@@ -561,16 +561,16 @@
           "end_line": 74
         },
         {
-          "label": "Pass tally and total time",
+          "label": "Current tally and total combat time",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
-          "line": 399,
-          "end_line": 402
+          "line": 410,
+          "end_line": 413
         },
         {
           "label": "Show mission result",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/missionHud.mjs",
-          "line": 127,
-          "end_line": 133
+          "line": 124,
+          "end_line": 130
         }
       ],
       "lane": "shared",
@@ -593,8 +593,8 @@
         {
           "label": "Reset mission and suit",
           "path": "backend/shipyard/Martian/assault-carrier/goliath/range.mjs",
-          "line": 170,
-          "end_line": 178
+          "line": 176,
+          "end_line": 203
         },
         {
           "label": "Reset health and ammunition",
@@ -660,14 +660,14 @@
       "label": "seal check"
     },
     {
-      "id": "unseal-freight",
+      "id": "unseal-support",
       "from": "unseal",
-      "to": "freight",
+      "to": "support",
       "label": "4.05 s"
     },
     {
-      "id": "freight-enter",
-      "from": "freight",
+      "id": "support-enter",
+      "from": "support",
       "to": "enter"
     },
     {
@@ -780,27 +780,28 @@
       "dot": "cyan",
       "title": "Controls",
       "items": [
-        "Mouse turns. WASD follows your view.",
-        "Q and E lean. X toggles crouch.",
-        "Right-click aims. Click or Enter fires."
+        "Move with WASD. Hold Shift to sprint forward.",
+        "Press X at speed to slide into a crouch.",
+        "Tap Space to jump. Hold to boost. C descends.",
+        "P or Esc pauses. F2 opens diagnostics."
       ]
     },
     {
       "dot": "emerald",
-      "title": "Mission rules",
+      "title": "Defenders",
       "items": [
-        "Earth has eight defenders, including the plaza.",
-        "Ship decks start with seven, six and six defenders.",
-        "The blast alerts four guards before the doors open."
+        "Eight guard the Directorate, including the plaza.",
+        "Ship decks start with seven, six and six guards.",
+        "On deck 01, reserves can fall back to the lift."
       ]
     },
     {
       "dot": "violet",
       "title": "Transfers",
       "items": [
-        "Player health, fuel and ammunition carry over.",
-        "Ally health also carries over.",
-        "Restart returns to the initial landing or pod."
+        "You keep your health, fuel and ammunition.",
+        "Armor refills. Injuries carry over for all allies.",
+        "Restart returns you to the landing or the pod."
       ]
     }
   ]

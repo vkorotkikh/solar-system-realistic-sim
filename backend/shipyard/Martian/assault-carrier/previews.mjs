@@ -254,7 +254,7 @@ try {
     ['goliath-kneel','goliath.html#kneel'],
     ['goliath-reload','goliath.html#reload'],
     ...['directorate','dispatch'].map(file => [file,'goliath-range.html#earth']),
-    ...['mosquito-seats','unn-receiving','unn-freight','unn-medical','unn-command'].map(file => [file,'goliath-range.html#ship']),
+    ...['mosquito-seats','unn-crossway','unn-support','unn-medical','unn-command'].map(file => [file,'goliath-range.html#ship']),
     ['goliath-range','goliath-range.html#earth'], ['goliath-visor','goliath-range.html#ship'],
     ['goliath-worn','&deck=13&station=goliath'],
     ['skiff-marine-cabin','index.html#cabin'], ['skiff-profile','index.html#airframe/stowed'], ['skiff-beam','index.html#skiff-plan'], ['skiff-flight-deck','index.html#boat'],
