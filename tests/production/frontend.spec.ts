@@ -74,7 +74,9 @@ async function loadCompiledApp(page: Page) {
   expect(document?.ok()).toBe(true);
   await expect(page.locator('#space-canvas')).toHaveAttribute('data-orbital-worker', 'ready', { timeout: 60_000 });
   await expect(page.locator('#status-catalog')).toHaveAttribute('data-catalog-state', 'verified', { timeout: 60_000 });
-  await expect(page.locator('#status-zoom')).toHaveText(/^Range · (?!—).+ AU$/);
+  // The realistic-scale camera starts 0.14 AU from the Sun, displayed in kilometres.
+  await expect(page.locator('#toggle-realistic-scale')).toBeChecked();
+  await expect(page.locator('#status-zoom')).toHaveText('Range · 20943702 km');
   await expect(page.locator('#renderer-unavailable')).toBeHidden();
 }
 
@@ -160,13 +162,8 @@ test('compiled artifact loads real bundles, worker, verified catalog and legal n
   const { origin, requests, responses, failedRequests, pageErrors, assetResponses, evidence } = record;
 
   try {
-    const document = await page.goto('/?renderScale=0.5&maxPixelRatio=1');
-    expect(document?.ok()).toBe(true);
-    await expect(page.locator('#space-canvas')).toHaveAttribute('data-orbital-worker', 'ready', { timeout: 60_000 });
-    await expect(page.locator('#status-catalog')).toHaveAttribute('data-catalog-state', 'verified', { timeout: 60_000 });
+    await loadCompiledApp(page);
     await expect(page.locator('#status-catalog')).toContainText('100,000 stored rows');
-    await expect(page.locator('#status-zoom')).toHaveText(/^Range · (?!—).+ AU$/);
-    await expect(page.locator('#renderer-unavailable')).toBeHidden();
     expect(await page.evaluate(() => '__uiFixture' in window)).toBe(false);
     // ADR 0009: a default build has no observed-field switch and never asks for the sidecar.
     // The hidden attribute itself: the Display section is closed, so visibility alone proves nothing.
