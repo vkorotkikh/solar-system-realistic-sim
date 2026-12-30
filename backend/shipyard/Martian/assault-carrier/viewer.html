@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Scirocco · Martian Shipyard</title>
+<style>
+:root{color-scheme:dark;--accent:#ff986c;--ink:#f3f6fa;--muted:#a8bac9;--line:#30404e;--pad:clamp(12px,3vw,50px);font:15px/1.45 system-ui,sans-serif;color:var(--ink);background:#090f16}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;grid-template-columns:minmax(0,1fr)}
+header,footer,nav,.identity,.links,.panel,.station,#controls,.options{display:flex;align-items:center}
+header,footer{padding:0 var(--pad);justify-content:space-between;gap:16px}
+header{flex-wrap:wrap;gap:14px;padding-top:16px}
+.identity{gap:12px}
+h1,p{margin:0}
+h1{line-height:1.24;font-size:23px;letter-spacing:.02em;font-weight:660}
+small,.mono,#part{font:12px/1.5 ui-monospace,'Courier New',monospace;letter-spacing:.1em;text-transform:uppercase}
+small{color:var(--accent)}
+nav{gap:4px}
+button,select,a{cursor:pointer;color:var(--muted);border:1px solid var(--line);background:transparent;border-radius:5px;padding:8px 12px;white-space:nowrap;font:inherit;font-weight:500}
+select{background:#101a24}
+input{accent-color:var(--accent)}
+button:disabled{opacity:.5;cursor:default}
+button:enabled:hover,select:hover,a:hover{color:var(--ink);background:#21303c}
+a{text-decoration:none;font-size:14px}
+.links{gap:6px}
+#fly,#deploy,#skiff-pdc{color:var(--accent);border-color:#a85e40}
+nav button{border-color:transparent}
+button[aria-pressed=true]{background:#37261f;border-color:#935235;color:var(--accent)}
+#views{width:100%;justify-content:space-between;border-top:1px solid var(--line);padding-block:8px}
+#views button{font-size:13px;padding:6px clamp(2px,.53vw,10px)}
+#views button[aria-pressed=true]{background:#1f3141;border-color:#476580;color:#f4f8fb}
+#views span{margin-right:5px;color:#b4d9ff}
+:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+main{position:relative;min-height:0;border-top:1px solid var(--line);background:radial-gradient(ellipse at 50% 48%,#23313d 0,#141f2c 42%,#080e16 85%)}
+main.night{background:radial-gradient(ellipse at 50% 48%,#101e31,#03070d 85%)}
+canvas{width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+canvas:active{cursor:grabbing}
+.meta,#scale,#part{position:absolute;pointer-events:none;text-shadow:0 1px 5px #050709}
+.meta{left:var(--pad);top:22px;color:var(--muted)}
+.meta b{font-weight:600;color:var(--ink)}
+.meta div{margin-top:4px;font-size:13px}
+#scale{left:var(--pad);bottom:22px;border:solid var(--muted);border-width:0 1px 1px;text-align:center;color:var(--muted);letter-spacing:0;text-transform:none}
+#part{right:var(--pad);bottom:18px;color:var(--accent);max-width:62%;background:#070e16d9}
+#part:not(:empty){padding:6px 10px;border-radius:4px}
+.panel{justify-content:center;gap:8px;padding:12px var(--pad);border-top:1px solid var(--line);background:#101a24}
+#tools{gap:12px 20px}
+.options{gap:6px}
+.station{flex:1;max-width:510px;gap:12px}
+#slice{flex:1;min-width:60px;width:100%}
+#offset{color:var(--accent);white-space:nowrap;font-size:13px;letter-spacing:0;text-transform:none;min-width:18ch}
+footer{color:var(--muted);min-height:76px;padding-block:12px;border-top:1px solid var(--line);font-size:14px}
+footer strong{color:var(--ink);margin-right:10px}
+#controls{gap:10px;white-space:nowrap}
+#hint{font-size:13px}
+@media(max-width:1300px){
+  #modes button,.links a{font-size:13px;padding:7px 8px}
+  #views{gap:1px}
+  #views button{padding-inline:4px}
+  #hint{display:none}
+}
+@media(max-width:1120px){
+  header{gap:8px;padding-top:10px}
+  #modes{order:1;width:100%;justify-content:space-between}
+  #views{order:2;display:grid;grid-template-columns:repeat(8,1fr);padding-block:5px}
+  #views button{padding:4px}
+  header svg{width:34px;height:38px}
+  h1{font-size:20px}
+  small{font-size:11px}
+  #tools{flex-wrap:wrap;gap:8px 14px}
+  .station{flex-basis:100%;order:3}
+}
+@media(max-width:850px){
+  button,select{padding:6px 8px;font-size:13px}
+  #views button{padding:4px 1px;font-size:12px}
+  .meta{top:14px}
+  .meta div,.mono,#part{font-size:11px}
+  footer{font-size:13px;display:grid;gap:8px}
+  #controls{justify-content:flex-end;gap:6px}
+  #hint{display:inline;margin-right:auto}
+  #controls:has(:is(#deploy,#skiff-pdc):not([hidden])) #hint{display:none}
+}
+@media(max-width:640px){
+  .identity{gap:6px}
+  #modes{display:grid;grid-template-columns:repeat(3,1fr)}
+  #views{grid-template-columns:repeat(4,1fr)}
+  #views button{padding:5px 1px}
+  .panel{padding-block:8px}
+  #hint{font-size:11px}
+  #part,#scale{bottom:12px}
+}
+@media(max-width:560px),(max-height:550px){
+  header{gap:4px;padding-top:6px}
+  h1{font-size:16px}
+  header small,.meta,#hint{display:none}
+  header svg{width:22px;height:30px}
+  button,select,.links a,#modes button{padding:5px 7px;font-size:12px}
+  #views{padding-block:3px}
+  #views button{padding-block:3px}
+  #modes{gap:1px}
+  footer{gap:6px;padding-block:7px;min-height:0}
+  #tools{gap:5px}
+  .panel{padding-block:6px}
+}
+@media(max-width:389px){
+  .identity svg{display:none}
+  .links{gap:2px}
+  .links a{padding-inline:4px;font-size:11px}
+  #views button,#controls button,.options button{font-size:11px}
+  .options button{padding-inline:5px}
+}
+@media(max-height:550px){
+  footer{display:flex;font-size:12px}
+  #note{display:none}
+  #tools button{padding-block:3px}
+  #offset{font-size:11px}
+}
+@media(max-height:550px) and (max-width:640px){
+  #views button,#modes button{padding-block:2px}
+  footer:has(:is(#deploy,#skiff-pdc):not([hidden])) p{display:none}
+  #controls{margin-left:auto}
+}
+@media(max-height:365px),(max-height:450px) and (max-width:640px){
+  #views{display:flex;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#394d60 transparent}
+  #views button{padding:5px 8px}
+  #modes button{padding-block:4px}
+}
+@media(max-height:370px) and (min-width:640px){
+  #tools{flex-wrap:nowrap}
+  #tools .station{flex-basis:auto;order:0;gap:5px}
+  #tools button{padding-inline:4px;font-size:11px}
+  #tools .options{gap:2px}
+}
+#annotations{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#annotations :is(a,span){position:absolute;transform:translate(-50%,-50%);z-index:1;font:600 clamp(11px,1vw,15px)/1.2 system-ui;white-space:nowrap;background:#0b1620ed;color:#dbe7f3;border:1px solid #3f5465;padding:6px 10px;border-radius:3px}
+#annotations a{pointer-events:auto}
+#annotations a:hover,#annotations a:focus-visible{color:var(--accent);border-color:currentColor}
+#annotations i{position:absolute;height:1px;background:#a1b6ca98;transform-origin:left}
+#annotations i::after{content:'';position:absolute;right:-3px;top:-3px;width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px #101a25}
+#annotations :is(a,span){color:var(--key,#dbe7f3)}
+#annotations i{background:var(--key,#a1b6ca98)}
+#annotations i::after{background:var(--key,var(--accent))}
+#annotations:not([hidden]):has(a,span) ~ #scale{bottom:5px}
+#boat-controls{justify-content:center;gap:6px}
+@media(max-width:760px){#boat-controls small{display:none}#annotations :is(a,span){padding-inline:5px}}
+@media(max-width:930px){#tools{flex-wrap:wrap}#tools .station{order:0;flex:1 1 35%}#tools .options:last-child{justify-content:center;flex-wrap:wrap}}
+@media(max-width:480px){#boat-controls{gap:3px;padding-inline:4px}#boat-controls button{font-size:11px;padding-inline:4px}#tools .options:last-child{gap:1px;width:100%}}
+#boat-controls small{margin-right:16px}
+@media(max-width:1300px){#tools{gap:7px}#tools button{font-size:13px;padding-inline:7px}}
+@media(max-width:660px){#tools{flex-wrap:wrap}#tools .options:last-child{justify-content:center;gap:3px}#tools button{font-size:11px;padding-inline:4px}#boat-controls small{display:none}}
+@media(max-width:360px){#tools .options:last-child{gap:1px}#tools button{font-size:10px;padding-inline:3px}#boat-controls button{font-size:10px;padding-inline:2px}}
+@media(max-height:430px){#tools .options:last-child{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="identity">
+    <svg width="44" height="48" viewBox="0 0 44 48" aria-hidden="true">
+      <path fill="#f4743f" d="M22 1 43 35 22 24 1 35Z"/>
+      <path fill="#ebe8da" d="M22 29 41 39 22 35 3 39Z"/>
+      <path fill="#98aab8" d="m22 40 11 3-11 4-11-4Z"/>
+    </svg>
+    <div><small>Martian Navy &nbsp;/&nbsp; 32</small><h1>Scirocco</h1></div>
+  </div>
+  <nav id="modes" aria-label="Inspection views">
+    <button id="exterior">Exterior</button>
+    <button data-view="stack">Deck stack</button>
+    <button data-view="plan">Deck plan</button>
+    <button data-view="propulsion">Propulsion</button>
+    <button data-view="pdc" title="Point defense cannon layout">PDC layout</button>
+    <button data-view="section">Cutaway</button>
+  </nav>
+  <div class="links">
+    <a href="gallery.html">Gallery</a>
+    <a href="flight-physics.html">Flight physics</a>
+    <a id="fly" href="/?flight=scirocco">Fly Scirocco</a>
+  </div>
+  <nav id="views" aria-label="Exterior cameras">
+    <button data-view="overview">Overview</button>
+    <button data-view="profile">Profile</button>
+    <button data-view="dorsal">Dorsal</button>
+    <button data-view="ventral">Ventral</button>
+    <button data-view="port">Port</button>
+    <button data-view="shoulders">Shoulders</button>
+    <button data-view="railgun">Railgun</button>
+    <button data-view="pods">Pods</button>
+    <button data-view="bay" title="Ventral hangar and dropships">Dropships</button>
+    <button data-view="bow">Bow</button>
+    <button data-view="forecastle">Forecastle</button>
+    <button data-view="underbow">Underbow</button>
+    <button data-view="sensors">Sensors</button>
+    <button data-view="cells">Cells</button>
+    <button data-view="stern">Stern</button>
+    <button data-view="reactor">Reactor</button>
+    <button data-view="night"><span aria-hidden="true">☾</span>Night</button>
+  </nav>
+</header>
+<main>
+  <canvas tabindex="0" aria-label="Scirocco 3D model. Drag to orbit, scroll to zoom, or select an assembly. Press Escape to reset."></canvas>
+  <div id="annotations"></div>
+  <div class="meta"><b class="mono">Assault ship &nbsp; / &nbsp; Troop carrier</b><div id="manifest"></div></div>
+  <div id="scale" class="mono"></div>
+  <output id="part"></output>
+</main>
+<div>
+  <section id="boat-controls" class="panel" aria-label="Chariot dropship views" hidden>
+    <small id="chariot-size"></small>
+    <button id="bay-return">Bay</button>
+    <button data-view="airframe">Airframe</button>
+    <button data-view="skiff-plan">Top</button>
+    <button data-view="skiff-mount" title="Retractable roof mount">PDC</button>
+    <button data-view="boat">Cutaway</button>
+    <button data-view="cabin">Cabin</button>
+    <button data-view="landing">Landing</button>
+  </section>
+  <section id="tools" class="panel" aria-label="Cutaway controls" hidden>
+    <div class="options">
+      <button data-axis="longitudinal">Longitudinal</button>
+      <button data-axis="transverse">Transverse</button>
+    </div>
+    <label class="station"><input type="range" id="slice" step=".5"><span id="offset" class="mono"></span></label>
+    <div class="options">
+      <button data-zone="tanks">Tanks</button>
+      <button data-zone="recon">Recon</button>
+      <button data-zone="troops">Quarters</button>
+      <button data-zone="crew">Crew</button>
+      <button data-zone="bridge" title="D09 · Armored bridge and CIC">Bridge</button>
+      <button data-zone="flight">Flight</button>
+      <button data-zone="filters">Air</button>
+      <button data-zone="prep">Prep</button>
+    </div>
+  </section>
+  <section id="deck-controls" class="panel" aria-label="Deck controls" hidden></section>
+  <section id="system-controls" class="panel" aria-label="Systems controls" hidden></section>
+</div>
+<footer>
+  <p aria-live="polite"><strong id="location"></strong><span id="note"></span></p>
+  <div id="controls">
+    <span id="hint">Drag to orbit · Scroll to zoom</span>
+    <button id="skiff-pdc" hidden>Deploy PDC</button>
+    <button id="deploy" hidden>Separate dropships</button>
+    <button id="wireframe" aria-pressed="false">Wireframe</button>
+    <button id="reset">Reset</button>
+  </div>
+</footer>
+<!-- viewer -->
+</body>
+</html>

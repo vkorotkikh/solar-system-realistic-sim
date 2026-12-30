@@ -9,7 +9,7 @@ define platform support, asteroid sampling, timing, decorative motion and
 backend configuration.
 
 - **Sun + 8 planets + Pluto** with axial tilt, spin, and search/focus controls for every rendered body
-- **423 moons** from the NASA/JPL satellite mean-elements table, behind a Moons switch that is on by default. All 423 use fitted JPL Horizons models for 2000–2050, preloaded at startup; outside those years the status bar says the moons are approximate. At enlarged scale each moon keeps its true altitude above its enlarged planet
+- **423 moons** from the NASA/JPL satellite mean-elements table, behind a Moons switch that is on by default. All 423 use fitted JPL Horizons models for 2000–2050, preloaded at startup; outside those years the status bar says the moons are approximate. Enlarged view preserves moon-to-planet size ratios outside the Earth system and compresses distant orbits. Realistic scale preserves the physical distances
 - **Synthetic Sun visualization** with physically inspired surface, corona, flare, magnetic-field and solar-wind layers; these are models, not a calibrated observation reconstruction
 - **SMBH/AGN experiments** with transient timelines and exotic hypothesis-model displays
 - **Resolution** in the controls panel switches the scene between Standard and Enhanced without resetting the camera. Enhanced doubles each drawing dimension where supported. The readout shows the actual pixel dimensions and indicates when the display or graphics limits restrict the increase. The browser remembers your choice. An explicit `renderScale` URL parameter or `VITE_RENDER_SCALE` setting takes priority on startup.
@@ -17,6 +17,7 @@ backend configuration.
 - **6,000 procedural background stars**, rather than catalog proper-motion or survey-sky rendering
 - **Asteroid belt** targeting 50,000 displayed objects from an accepted Phase 1 subset of up to 100,000 source rows, with deterministic procedural fallback. If the catalog takes longer than 10 s, the page starts with the procedural belt and swaps in the catalog when it arrives; the status bar says which is drawn
 - **5,000-object Kuiper field** including binary companions
+- **Earth satellites** (off by default): several hundred current orbits from CelesTrak, 44 spacecraft models built from published sizes and masses, a follow camera, and drag, gravity-field, Sun, Moon and sunlight-pressure forces; see [Satellite physics](#satellite-physics)
 
 Catalog-star proper motion, nearby-system navigation, live Earth clouds and Oort-related UI/update hooks remain repository modules/assets, not enabled features of this entry. Backend APIs are described separately below.
 
@@ -417,6 +418,8 @@ records the runtime owners.
 │   │   │   ├── planetary/                     # Planet views, shaders, quadtree terrain, spin, Moon/Mars
 │   │   │   │   │                              #   surface maps, satellites and moon textures; cloud and
 │   │   │   │   │                              #   terrain-synthesis modules are retained, not wired
+│   │   │   ├── satellites/                    # Spacecraft models, force model, NRLMSISE-00, orbit drift,
+│   │   │   │   │                              #   3D model layer, follow camera and the satellite panel
 │   │   │   ├── solar/                         # Sun visuals, flares, magnetics, corona, GW visualization,
 │   │   │   │   │                              #   observation textures, feature blending, solar physics client;
 │   │   │   │   │                              #   solarProminences.ts and solarWind.ts are retained, not wired
@@ -492,6 +495,8 @@ with the frontend alone.
 | [Fly Hyperion](http://127.0.0.1:5173/?flight=hyperion) | 563 m | 270,000 t | 15 g | Heavy V3 with boarding, Kite hangar and railgun practice range |
 | [Fly Pavonis](http://127.0.0.1:5173/?flight=pavonis) | 455 m | 142,519 t | 12 g | Battlecruiser with two fixed rails recessed into the bow and two small turrets |
 | [Fly Acheron](http://127.0.0.1:5173/?flight=acheron) | 455 m | 171,023 t | 10 g | Battlecruiser with three twin light railgun turrets, two packs of four missile tubes in the split bow and six engines |
+| [Fly Scirocco](http://127.0.0.1:5173/?flight=scirocco) | 265 m | 88,000 t | 8 g | Assault ship with 430 crew, 120 Marines including 12 in Force Recon, three Chariots and twelve breaching pods |
+| [Fly Kite](http://127.0.0.1:5173/?flight=kite) | 65 m | 2,299.4 t | 10 g | Six-person corvette, also carried aboard Hyperion |
 
 Pavonis and Acheron share [swept wings](backend/shipyard/Martian/battlecruiser-precursor/views/wing-plan.jpg) spanning 140 m.
 On Pavonis, two launch bays open in the armored front of each wing, ahead of a cargo dock for supply ships and an open equipment frame.
@@ -505,12 +510,12 @@ to the full fleet.
 
 The fleet uses **CO₂ collected from the Martian atmosphere** as propellant.
 Hyperion’s four tanks hold about 162,169 t in total. Pavonis and Acheron
-each carry about 85,600 t. Select **Refill** next to **CO₂ propellant** to
-top up the tanks during flight without resetting the orbit. When the tanks
-run dry, **Refill CO₂** also appears in the bottom flight bar. The ship
-keeps coasting until you command a burn or resume autopilot. The fusion
-reactors use deuterium extracted from water. The simulation omits reactor
-fuel consumption.
+each carry about 85,600 t. Scirocco carries about 31,972 t and Kite carries 200 t.
+Select **Refill** next to **CO₂ propellant** to top up the tanks during flight
+without resetting the orbit. When the tanks run dry, **Refill CO₂** also appears
+in the bottom flight bar. The ship keeps coasting until you command a burn or
+resume autopilot. The fusion reactors use deuterium extracted from water. The
+simulation omits reactor fuel consumption.
 
 **Inspect the ships.** Choose a ship under **3D cutaways** in the fleet list,
 or use **3D explorer** and **Cutaway** during flight. Each opens a new tab.
@@ -519,6 +524,35 @@ or [Acheron](backend/shipyard/Martian/battlecruiser-precursor/index.html#acheron
 cutaway, move the **Longitudinal** slice across the hull or select **Crew decks**
 to see a furnished **Transverse** section. The [precursor shipyard](backend/shipyard/Martian/battlecruiser-precursor/README.md)
 includes an offline viewer and a same-scale comparison with Hyperion.
+
+The [Scirocco shipyard](backend/shipyard/Martian/assault-carrier/README.md)
+includes a [gallery](backend/shipyard/Martian/assault-carrier/gallery.html),
+a [flight physics calculator](backend/shipyard/Martian/assault-carrier/flight-physics.html)
+and 17 exterior views. Inspect the [starboard railgun](backend/shipyard/Martian/assault-carrier/index.html#railgun)
+or use the [centerline cutaway](backend/shipyard/Martian/assault-carrier/index.html#section)
+to find the dorsal truss, command capsule and Marine quarters. Select **Dropships → Separate dropships**
+to expose the collars. The [four-view drawing](backend/shipyard/Martian/assault-carrier/views/skiff-turnaround.jpg)
+shows the 22 × 17.6 m Chariot with its lift jets exposed and shielded.
+The [Marine cabin plan](backend/shipyard/Martian/assault-carrier/views/skiff-marine-cabin.jpg)
+shows the wider aisle behind the 3.50 m airlock. The [side overlay](backend/shipyard/Martian/assault-carrier/views/skiff-overlay.jpg)
+shows where the cabin and 4.80 m extended ramp fit within the hull profile.
+Compare the [airframe](backend/shipyard/Martian/assault-carrier/index.html#airframe),
+[cutaway](backend/shipyard/Martian/assault-carrier/index.html#boat),
+[cabin](backend/shipyard/Martian/assault-carrier/index.html#cabin)
+and [landing scene](backend/shipyard/Martian/assault-carrier/index.html#landing).
+The [top view](backend/shipyard/Martian/assault-carrier/index.html#skiff-plan)
+shows the closed hatch. Choose **Deploy PDC** to raise the Chariot’s six-barrel head
+or [inspect the lift up close](backend/shipyard/Martian/assault-carrier/index.html#skiff-mount).
+
+Try the [Goliath Mk II](backend/shipyard/Martian/assault-carrier/README.md#wearing-the-goliath-mk-ii)
+at the [D13 rack](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=13&station=goliath).
+Press **E** to equip the suit, **V** to switch cameras and **B** to toggle magnetic boots.
+Watch the [cinematic](backend/shipyard/Martian/assault-carrier/goliath.html)
+or compare the [four views](backend/shipyard/Martian/assault-carrier/views/goliath-turnaround.jpg).
+
+In [Kite](backend/shipyard/Martian/battlecruiser-heavy-v3/index.html#kite),
+toggle **Show hull** to see the interior. These are fictional flight models.
+Kite's estimated tank load and crew are included in its 2,500 t launch mass.
 
 **Try the railguns.** Open **Railgun practice range** while flying Hyperion or select
 **Range** in the [offline shipyard](backend/shipyard/Martian/battlecruiser-heavy-v3/index.html).
@@ -594,7 +628,42 @@ Hyperion, **Close doors** and **Refill bay**. **Follow ship** restores the norma
 clock speed. **Orbit map** shows both tracks. Steering and thrust control Hyperion.
 **Reset orbit** starts over with Kite docked.
 
+#### Launch a Scirocco dropship
+
+Open [Scirocco’s ventral bays](http://127.0.0.1:5173/?flight=scirocco&view=dropships)
+or press **Dropships** in flight. Disengage autopilot, cut thrust and finish the turn.
+Choose a bay and launch. **Follow dropship** tracks that boat. **View bays** returns
+to the cradles. Each uncrewed test launch takes 300 t off the carrier and changes its balance.
+A mechanical ejector pushes the boat along 12 m of guide in four seconds. The boat
+then coasts at 6 m/s relative to a steady carrier. Steering, thrust and the next launch
+normally unlock once the boat is clear, at least 11 simulation seconds after the push starts.
+Its roof cannon then deploys automatically. Surface impact ends the launch sequence early.
+**Reset orbit** restores the original three boats.
+
 #### Board the ship
+
+Use **Board Scirocco** or [enter the armored bridge on D09](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=9).
+Choose a floor from the [deck stack](http://127.0.0.1:5173/?flight=scirocco&aboard=stack&deck=11),
+then **Deck plan** or **Walk**. The bridge displays the current acceleration,
+propellant and docked boats. Try **Burn 0.38 g** to settle on the deck and **Cut thrust** to drift.
+
+Scirocco starts with **550 people aboard** and a loaded mass of **120,027.424 t**.
+The [TV specification card](https://www.projectrho.com/public_html/rocket/images/spacewarship/expanseScirocco.jpg)
+lists 430 crew and 120 Marines. The [shipyard notes](backend/shipyard/Martian/assault-carrier/README.md#who-is-aboard)
+explain why the simulator assigns 12 of those Marines to Force Recon and how the roleplaying game counts them.
+Try these stops on the 20-deck lift.
+
+| View | What to look for |
+| --- | --- |
+| [D01 · Avionics](http://127.0.0.1:5173/?flight=scirocco&aboard=deck&deck=1) | Inspect the uncrewed racks and receivers that serve the bow sensors. |
+| [D02 · Briefing](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=2) | Look for the tactical displays in both briefing rooms and the paired simulators. |
+| [D05 · Recreation](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=5) | Look for a cinema, table tennis, chess and private video booths. |
+| [D08 · Life support](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=8&station=air) | Inspect ten pleated prefilters in each of the two air treatment lines. |
+| [D09 · Bridge / CIC](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=9&station=watch) | Look down from the raised watch over operations, then visit the [port helm](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=9&station=helm) and [Marine prep area](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=9&station=prep). |
+| [D10 · Training](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=10) | Find the slatted belts and side anchors on the treadmills, then the flywheel presses and padded courts. |
+| [D11 · Marine quarters](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=11&station=bunks) | Each four-person cabin has restrained bunks for sleep and hard burns. Squad tables and lockers line the common areas. |
+| [D13 · Force Recon](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=13) | Walk between two banks of six Goliath maintenance racks. Twelve regular Marines and 12 Recon Marines share the deck, leaving 24 spare berths. |
+| [D20 · Engineering](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=20) | Choose one of six consoles and **Strap in**. Watch the [main display](backend/shipyard/Martian/assault-carrier/views/readouts.jpg) during a burn, then **Release** and take the [catwalk](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=20&station=catwalk) to the pumps. |
 
 Select **Board Hyperion · Decks & hangar** during flight. In **Deck stack**, select a floor, then choose **Deck plan** to see its layout or **Walk** to enter it. The links below start a new flight in the indicated view.
 
@@ -604,7 +673,7 @@ Select **Board Hyperion · Decks & hangar** during flight. In **Deck stack**, se
 | [Intelligence gallery](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=14) | Follow the bridge to the balcony and turn left to look down into the hall. |
 | [Gunnery and GNC](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=15) | Turn right at the first crossing for Gunnery or the second for guidance, navigation and control. The two hatch buttons take you directly to the doors. |
 | [Command deck](http://127.0.0.1:5173/?flight=hyperion&aboard=deck&deck=16) | Enter sector A, walk through the combat information center (CIC) and take either side catwalk back from the rear hatch. |
-| [Medical and triage](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=17) | Explore triage in sector A on the first circular deck below the hall. |
+| [Medical and triage](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=17) | Explore triage in sector A on the first octagonal deck below the hall. |
 | [EVA suit lockers](http://127.0.0.1:5173/?flight=hyperion&aboard=walk&deck=32) | Drag to look and use WASD to move. Try drifting, then burn at 0.38 g to feel down toward the engines. Space jumps or pulls up. C pulls down. Walk uses real time. |
 | [Rear hangar](http://127.0.0.1:5173/?flight=hyperion&aboard=hangar) | Inspect all 12 service levels or operate the doors, clamps and launch from inside. |
 | [Catwalk](http://127.0.0.1:5173/?flight=hyperion&aboard=catwalk) | Look across the level boarding bridge from gallery 08 to Kite’s airlock on Deck 03. |
@@ -618,10 +687,11 @@ Select **Board Hyperion · Decks & hangar** during flight. In **Deck stack**, se
 - Solar magnetic-field visualization
 - Visual versus realistic body scale
 - Camera focus, orbit, zoom and reset controls
-- **Moons** (on by default) shows all 423 moons. When following a ship, only major moons have orbit lines to keep the approach clear. **Orbit map** shows all available tracks when orbits are enabled.
+- **Moons** shows all 423 moons by default. With **Show orbits** on, the major moons and focused moon have visible paths. Turn on **Minor moon orbits** for every available path in the map. While following a ship, only major moon orbits are drawn.
+- Both belt density overlays fade on close approach. Individual objects and their visibility switches remain independent.
 - **Asteroid belt** (on by default): the asteroids and a band shaded by their orbit-averaged density
 - **Kuiper belt** (on by default): a modelled population, apart from eight named objects
-- **Earth satellites** (off by default): downloads current orbits from CelesTrak when switched on
+- **Earth satellites** (off by default): downloads current orbits from CelesTrak when switched on: the stations, a geostationary sample, the 100 brightest, and the navigation, weather, science and geodetic groups
 
 ### Moon quick views
 
@@ -634,14 +704,17 @@ its sunlit side. They set a camera height; they do not simulate a spacecraft's o
 
 Search and focus the bodies rendered by the page, including all 423 moons while the Moons switch is on. A catalog entry or retained manifest does not by itself make an object rendered or navigable.
 
+Choose **Explorer → Follow** for a moving moon. New outer-world selections start on the illuminated side. Drag to orbit and use the wheel or pinch to zoom. **Focus** holds a location as time advances. Pause for still inspection.
+
 ### Planet visuals
 
 - **Earth**: NASA Blue Marble: Next Generation colour (August 2004, 8192 px), relief shading from NOAA ETOPO 2022, sun glint on water from a Natural Earth mask and NASA's cloud map on a thin shell (cleared over polar ice poleward of 60°, where NASA's composite reads ice as cloud), all preloaded at startup; the default WGS84 ellipsoid uses adaptive patches in the Solar System scene. Append `?earthModel=legacy` to compare the original globe
 - **Earth's Moon**: quadtree terrain from NASA's CGI Moon Kit (LROC colour and LOLA elevation), preloaded at startup and uploaded to the GPU on arrival
 - **Mars**: a NASA/USGS colour map, preloaded the same way; its terrain stays procedural, because no elevation map ships
-- **Named moons**: eight USGS-hosted maps, with generated maps for the rest
-- **Earth satellites**: current CelesTrak orbits when switched on. If the download fails or is incomplete, three built-in sample orbits (or the part that arrived) are drawn and the status bar says so
-- **Other planets and Pluto**: colored sphere materials
+- **Outer worlds** use [cloud maps](docs/data/giant-maps.md) on oblate planets. Saturn and Uranus have equatorial rings. The profile colours, fine structure and Uranus cloud enhancements are illustrative. Pluto uses a NASA VTAD map.
+- **Moons** use [nineteen bundled maps](docs/data/extra-moon-maps.md) in addition to Earth’s Moon. Missing maps use generated colour and relief. The Uranian moons have simulated northern fill where the source is blank. Pluto and Charon have uneven coverage.
+- **Earth satellites**: current CelesTrak orbits when switched on, drawn as dots coloured by orbit until a spacecraft's 3D model would cover a few pixels. Each download is kept in the browser for two hours, because CelesTrak allows one download per update; a reload inside that time reuses it. If the download fails or is incomplete, three built-in sample orbits (or the part that arrived) are drawn and the status bar says so
+- **Mercury and Venus** use coloured spheres.
 - Axial tilt and spin use the rendered bodies' orientation metadata
 
 [Install the detailed Earth pack](docs/earth-terrain-setup.md) to load measured terrain, higher resolution imagery, inland water and ice automatically in Solar System. The first frame uses the bundled global maps. The display controls report loading progress and offer a retry if loading fails. Use `?earthTerrain=off` to skip all pack requests.
@@ -657,6 +730,17 @@ The night side uses NASA Black Marble lights. Atmospheric scattering and night l
 The **Earth** tab isolates this same 3D surface and keeps the current simulation time. Choose **Solar System** to return to your previous camera and selection. Open `?tab=earth` for the focused view or use `?earthWorkspace=off` to keep direct navigation only. Both views share the terrain downloads. Surface deformation and impact experiments remain in the separate Earth project.
 
 The retained live cloud module is not assembled by this entry; Earth's clouds come from a fixed NASA map. The page also has no Saturn-ring assembly. Repository assets and alternative renderers are not a claim that the page displays them.
+
+### Satellite physics
+
+With **Earth satellites** switched on, the **Satellite physics** panel lists every loaded object by orbit.
+
+- **Follow 3D model** holds the camera on the selected satellite at true scale with a forward clock of 1× to 3,600×. Each of the 44 models is built in code from published dimensions and mass, keeps its steering law (Earth-pointing, yaw-steering, inertial, spinning or tumbling), turns its arrays to the Sun and goes dark in Earth's shadow. **3D model size** can enlarge every model 1,000× or 10,000× so that many are visible at once from orbit
+- **Orbits** chooses between *Catalogue orbits* (published elements with J2 precession, the default) and *Free drift from now*, where every satellite coasts from the current date under Earth's gravity field to degree and order 4, the Sun and Moon, sunlight pressure with Earth's shadow, and drag in the NRLMSISE-00 atmosphere. Nothing thrusts: low orbits decay and re-enter, and the geostationary belt tilts and drifts in longitude
+- **Solar activity** sets the upper-air density (low, moderate or high F10.7 and Ap)
+- The readout gives altitude, speed, period, sunlight, air density, ballistic coefficient, every acceleration by source in m/s², and the modelled change of the semi-major axis beside the change the tracking data shows
+
+The equations, the checks against known results and the limits are in [docs/satellite-physics.md](docs/satellite-physics.md).
 
 ### Solar model
 
@@ -870,7 +954,7 @@ all held-out, endpoint and independent-vector gates remain required. See the
 [current rebuild contract](docs/moon-catalog-integrity.md) for publication and
 historical migration scope.
 
-Ingest the eight reviewed USGS-hosted moon maps (Deimos uses generated appearance):
+Ingest the eleven USGS-hosted moon maps. The [map notes](docs/data/extra-moon-maps.md) cover NASA models and other sources.
 
 ```bash
 npm run ingest:moon-textures
@@ -924,7 +1008,7 @@ non-publishing validation mode.
 
 - Frontend orbital propagation uses Keplerian two-body elements (parent-body centered), not a full N-body integrator.
 - Optional backend REBOUND/TudatPy modes provide higher-fidelity integrations for major bodies. REBOUND's `high` designation is scoped to the default, accuracy-gated IAS15 integrator; WHFast and Mercurius are reported as `normal`. REBOUND remains a reduced Newtonian model, not a replacement for DE441: relativity, most asteroids, outer-system satellites, and extended-body terms are outside its present force model.
-- Earth satellite propagation uses TLE-derived Kepler elements with J2 terms; it runs only while the satellites switch is on.
+- Earth satellite propagation uses the mean elements of CelesTrak's element sets with J2 terms (not SGP4: positions are good to 10 or 20 km in low orbit); it runs only while the satellites switch is on. Free drift adds drag and the other forces as orbit averages with no thrust, three fixed levels of solar activity, and steering laws in place of attitude dynamics; see [docs/satellite-physics.md](docs/satellite-physics.md).
 - The retained NASA GIBS cloud pipeline is not connected to the page and is not numerical weather-prediction assimilation.
 - Retained gravity-vector UI/update hooks do not imply a shipped gravity-vector display.
 - The fitted moon ephemerides are validated only inside their declared 2000–2050 JDTDB
@@ -948,13 +1032,14 @@ Provenance does not itself establish redistribution permission; see `NOTICE.md`.
 | Material | Source and current scope |
 |---|---|
 | Moon elements and physical radii | NASA/JPL SSD; source pins and qualified optional fitted models |
-| Eight curated moon maps | USGS-hosted products; public attribution manifest; drawn on their named moons |
+| Nineteen moon maps | Eleven USGS-hosted products, seven NASA VTAD maps and a Cassini map of Mimas |
 | Moon and Mars surface maps | NASA SVS CGI Moon Kit (colour, elevation); Mars colour map whose exact USGS product is unconfirmed |
 | Asteroid catalog | Pinned JPL SBDB source, ACBF v2 bundle and SHA-256 metadata |
 | Earth surface maps | NASA Blue Marble: Next Generation colour and clouds, NOAA ETOPO 2022 relief, Natural Earth water mask; built by `scripts/build_earth_surface_maps.py` from SHA-256-pinned downloads |
-| Planet appearance | Procedural maps elsewhere and Mars quadtree terrain; former unused photographic files retired |
+| Outer planet appearance | NASA Goddard Jupiter, Solar System Scope Saturn, Uranus and Neptune, NASA VTAD Pluto |
 | Catalog stars and Gaia enrichment | Retained offline/dormant modules; no default catalog-star rendering |
 | Earth clouds / satellite elements | Fixed NASA Blue Marble cloud map; the retained live GIBS pipeline is not activated; CelesTrak fetched when the satellites switch is on |
+| Satellite forces and models | EGM96 coefficients to degree 4 (NASA/NIMA); NRLMSISE-00 atmosphere ported from the public C translation; spacecraft built in code from published dimensions, no third-party 3D assets |
 | Solar observation context | SDO/AIA via Helioviewer, NOAA SWPC and SILSO; source-specific terms apply |
 
 The [distribution policy](docs/distribution-policy.md) covers noncommercial

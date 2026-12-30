@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import { MU_SUN_AU3_DAY2, auPerDayToKmPerSec } from '../../../constants';
+import { nonzeroVector, solvedLeg, twoBodyState } from './tripTrack';
 
 const DEFAULT_ASSIST_POOL = ['mercury', 'venus', 'earth', 'mars', 'jupiter', 'saturn'];
 const MAX_LOCAL_ASSISTS = 3;
@@ -338,43 +339,47 @@ export function planInterplanetaryRoute(model: PlannerModel, bodyById: ReadonlyM
   };
 }
 
-export function buildTransferCurvePoints(leg: { startPosition: Vector3; endPosition: Vector3 }, segments = 72) {
-  const start = leg.startPosition;
-  const end = leg.endPosition;
-  const distance = start.distanceTo(end);
-
-  if (distance < 1e-6) {
-    return [start.clone(), end.clone()];
+export function buildTransferCurvePoints(leg: { startPosition: Vector3; endPosition: Vector3 }, segments = 72): Vector3[] {
+  if (!Number.isSafeInteger(segments) || segments < 1) return [];
+  const solved = solvedLeg(leg);
+  if (solved) {
+    const durationDays = solved.arrivalJd - solved.departureJd;
+    const points = [];
+    try {
+      for (let i = 0; i <= segments; i += 1) {
+        const days = durationDays * (i / segments);
+        points.push(twoBodyState(solved.startPosition, solved.departureVelocityApprox, days).position);
+      }
+    } catch {
+      // A failed intermediate state makes the whole solved line unavailable.
+      return [];
+    }
+    return points;
   }
 
-  const normal = start.clone().cross(end);
-  if (normal.lengthSq() < 1e-10) {
-    normal.set(0, 0, 1);
-  }
-  normal.normalize();
+  const start = leg?.startPosition;
+  const end = leg?.endPosition;
+  if (!nonzeroVector(start) || !nonzeroVector(end)) return [];
 
-  const tangentStart = normal.clone().cross(start).normalize();
-  const tangentEnd = normal.clone().cross(end).normalize();
+  // The offline planner and Trip Assistant provide endpoints only. Sketch a
+  // prograde arc around the ecliptic pole, keeping the original endpoints.
+  if (start.equals(end)) return [start.clone(), end.clone()];
+  const r0 = Math.hypot(start.x, start.y);
+  const r1 = Math.hypot(end.x, end.y);
+  if (r0 === 0 && r1 === 0 && Math.sign(start.z) !== Math.sign(end.z)) return [];
+  const longitude = r0 === 0 ? Math.atan2(end.y, end.x) : Math.atan2(start.y, start.x);
+  const endLongitude = r1 === 0 ? longitude : Math.atan2(end.y, end.x);
+  const turn = 2 * Math.PI;
+  const sweep = (endLongitude - longitude + turn) % turn;
 
-  const controlScale = distance * 0.33;
-
-  const c1 = start.clone().addScaledVector(tangentStart, controlScale);
-  const c2 = end.clone().addScaledVector(tangentEnd, -controlScale);
-
-  const points = [];
-  for (let i = 0; i <= segments; i += 1) {
+  const points = [start.clone()];
+  for (let i = 1; i < segments; i += 1) {
     const t = i / segments;
-    const omt = 1 - t;
-
-    const point = new Vector3()
-      .addScaledVector(start, omt ** 3)
-      .addScaledVector(c1, 3 * omt * omt * t)
-      .addScaledVector(c2, 3 * omt * t * t)
-      .addScaledVector(end, t ** 3);
-
-    points.push(point);
+    const angle = longitude + t * sweep;
+    const radius = r0 + t * (r1 - r0);
+    points.push(new Vector3(radius * Math.cos(angle), radius * Math.sin(angle), start.z + t * (end.z - start.z)));
   }
-
+  points.push(end.clone());
   return points;
 }
 

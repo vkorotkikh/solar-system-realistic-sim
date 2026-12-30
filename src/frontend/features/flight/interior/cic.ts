@@ -10,38 +10,64 @@ const black = 0x0a1015, coal = 0x182129, slate = 0x303f4b, blue = 0x556876;
 const grey = 0x8da3af, silver = 0xb8cbd2, white = 0xe2f7ff, ice = 0xaddcee, red = 0xa52a21;
 const sides = [-1, 1], right = Math.PI / 2;
 export const lobby = 6.34, landing = 9.5, front = 11.9, rear = 21.8;
+export const cheek = 4.84, endPlate = .4;
+const jamb = .48;
 const centre = (front + rear) / 2, length = rear - front;
 
 // The jambs and two stepped head clearances also stop a floating crew member.
 export function hatch(
   { box, panel, light, wall, sign }: Station, x: number, gap: number, width: number,
-  id: string, height = 3.34, reverse = 'LOBBY',
+  id: string, face: -1 | 0 | 1 = 0,
 ) {
-  wall(x, 0, .54, 2 * gap, 2.34);
-  box(x, 0, (height + 2.353) / 2, .21, gap * 2, height - 2.353, coal);
-  box(x, 0, 2.395, .492, gap * 2 - .42, .102, grey);
-  light(x, 0, 2.349, .216, gap * 2 - .88, .018, white);
-  box(x, 0, .0225, .56, gap * 2, .045, blue);
-  panel(x, 0, 2.658, .532, 1.28, .276, black);
+  // Keep the lobby frames symmetric. At the CIC extend only the outside
+  // face, leaving the inner seals in line with the two vestibules.
+  const extra = face ? jamb - .27 : 0;
+  const mid = x + face * extra / 2, depth = .54 + extra, height = face ? 3.3 : 3.34;
+  wall(mid, 0, depth, 2 * gap, 2.34);
+  box(mid, 0, (height + 2.353) / 2, .21 + extra, gap * 2, height - 2.353, coal);
+  box(mid, 0, 2.395, .492 + extra, gap * 2 - .42, .102, grey);
+  light(mid, 0, 2.349, .216 + extra, gap * 2 - .88, .018, white);
+  box(mid, 0, .0225, .56 + extra, gap * 2, .045, blue);
+  panel(mid, 0, 2.658, depth - .008, face ? 1.84 : 1.28, face ? .375 : .276, black);
   for (const s of sides) {
     const y = s * (width + gap) / 2;
-    wall(x, y, .54, width - gap);
-    wall(x, s * (gap - .19), .54, .38, 2.02);
-    box(x, y, height / 2, .21, width - gap, height, coal);
-    box(x, s * (gap + .09), 1.145, .46, .18, 2.29, blue);
-    box(x, s * (gap - .135), 2.245, .47, .52, .14, blue, -s * .72);
-    light(x, s * (gap + .02), 1.138, .48, .028, 1.92, ice);
-    panel(x, s * (gap + .239), 1.44, .58, .169, .341, black);
-    light(x, s * (gap + .239), 1.56, .594, .079, .023, red);
-    light(x, s * (gap + .239), 1.39, .594, .098, .057, ice);
-    const label = s > 0 ? reverse : id;
-    if (label) sign(label, 1.14, .195, x + s * .271, 0, 2.662, s);
+    wall(mid, y, depth, width - gap);
+    wall(mid, s * (gap - .19), depth, .38, 2.02);
+    box(x, y + s * .01, height / 2, .21, width - gap - .02, height, coal);
+    box(mid, s * (gap + .09), 1.145, face ? depth - .016 : .46, .18, 2.29, blue);
+    box(mid, s * (gap - .135), 2.245, .47 + extra, .52, .14, blue, -s * .72);
+    light(mid, s * (gap + .02), 1.138, .48 + extra, .028, 1.92, ice);
+    panel(mid, s * (gap + .239), 1.44, .58 + extra, .169, .341, black);
+    light(mid, s * (gap + .239), 1.56, .594 + extra, .079, .023, red);
+    light(mid, s * (gap + .239), 1.39, .594 + extra, .098, .057, ice);
+    if (!face) sign(s > 0 ? 'LOBBY' : id, 1.14, .195, x + s * .271, 0, 2.662, s);
   }
+  if (face) sign(id, 1.58, .286, x + face * jamb, 0, 2.662, face);
+}
+
+// Measure in from the strike face along the wall normal. The overlapping
+// bevels leave the dark backing visible around each replaceable plate.
+function shield({ panel, box, rail }: Station, x: number, y: number, nx: number, ny: number, width: number) {
+  const turn = ny ? right : 0;
+  panel(x - nx * .102, y - ny * .102, 1.28, .096, width, 2.4, slate, 0, turn);
+  panel(x - nx * .061, y - ny * .061, 1.28, .068, width - .117, 2.283, silver, 0, turn);
+  panel(x - nx * .026, y - ny * .026, 1.28, .052, width - .232, 2.168, grey, 0, turn);
+  for (const s of sides) {
+    const d = s * (width / 2 - .296);
+    for (const z of [.53, 2.03]) {
+      const u = x + ny * d, v = y + nx * d;
+      rail(u, v, z, .115, .013, .115, coal, 0, turn + right);
+      rail(u, v, z, .067, .021, .067, blue, 0, turn + right);
+    }
+  }
+  box(x, y, .928, .017, width - .28, .213, coal, 0, turn);
+  box(x, y, .928, .023, width - .331, .129, red, 0, turn);
 }
 
 // Cut armour plates in the lateral / vertical plane. Batch the fitted parts
 // of both end walls together, leaving the removable overhead independent.
-function bulkheads({ box, wall, panel, light }: Station, root: Group) {
+function bulkheads(p: Station, root: Group) {
+  const { box, wall, panel, light, rail } = p;
   const parts: BufferGeometry[] = [];
   function plate(x: number, depth: number, tint: number, yz: number[][]) {
     const profile = new Shape();
@@ -60,26 +86,36 @@ function bulkheads({ box, wall, panel, light }: Station, root: Group) {
     const x = face < 0 ? front : rear;
     const at = (offset: number) => x + face * offset;
     // The projecting crown sits above the illuminated hatch identifier.
-    plate(at(.135), .147, grey, [[-3.41, 2.58], [-2.8, 2.96], [-1.6, 3.28],
+    plate(at(.239), .354, grey, [[-3.41, 2.58], [-2.8, 2.96], [-1.6, 3.28],
       [1.6, 3.28], [2.8, 2.96], [3.41, 2.58], [1.38, 2.58], [1.11, 2.82], [-1.11, 2.82], [-1.38, 2.58]]);
-    plate(at(.215), .041, black, [[-1.93, 2.88], [-1.32, 3.16], [1.32, 3.16], [1.93, 2.88]]);
-    plate(at(.244), .039, red, [[-.82, 2.92], [-.69, 3.1], [.69, 3.1], [.82, 2.92]]);
-    for (let i = -11; i <= 11; i++) box(at(.268), i * .057, 3.01, .021, .026, .157, coal, -.41);
+    plate(at(.425), .041, black, [[-1.93, 2.88], [-1.32, 3.16], [1.32, 3.16], [1.93, 2.88]]);
+    plate(at(.454), .039, red, [[-.82, 2.92], [-.69, 3.1], [.69, 3.1], [.82, 2.92]]);
+    for (let i = -11; i <= 11; i++) box(at(.478), i * .057, 3.01, .021, .026, .157, coal, -.41);
     for (const s of sides) {
-      wall(x, s * 2.96, .54, 3.28);
+      wall(at((endPlate - .27) / 2), s * 2.96, endPlate + .27, 3.28);
       plate(x, .23, grey, [[1.32, 0], [4.6, 0], [4.6, 2.54], [3.84, 3.3], [1.32, 3.3]]
         .map(([y,z]) => [s * y,z]));
-      panel(at(.125), s * 2.32, 1.35, .054, 1.83, 2.351, slate);
-      panel(at(.149), s * 2.32, 1.35, .025, 1.637, 2.167, blue);
-      for (const t of sides) box(at(.181 + t * .007), s * 2.32, 1.35, .086, .119, 2.668, grey, t * .651);
-      box(at(.182), s * 2.32, 1.35, .111, 1.78, .152, blue);
-      panel(at(.242), s * 2.32, 1.35, .04, .27, .262, slate);
-      box(at(.143), s * 3.405, 1.36, .094, .197, 2.24, blue);
-      light(at(.194), s * 3.405, 1.36, .019, .088, 2.065, ice);
-      panel(at(.119), s * 4.04, 1.357, .057, .798, 2.284, slate);
-      panel(at(.156), s * 4.04, 1.357, .047, .583, 1.97, black);
-      for (let i = 0; i < 14; i++) {
-        box(at(.19), s * 4.04, .586 + i * .119, .082, .514, .072, i % 8 < 3 ? red : blue);
+      box(at(.18), s * 3.16, 1.28, .14, 2.88, 2.48, black);
+      shield(p, at(endPlate), s * 3.16, face, 0, 2.8);
+      // Folding lifting handles sit in shallow sockets above the witness stripe.
+      for (const t of sides) {
+        const y = s * 3.16 + t * .746;
+        panel(at(.399), y, 1.526, .025, .222, .604, slate);
+        panel(at(.412), y, 1.526, .014, .15, .494, black);
+        rail(at(.434), y, 1.526, .042, .409, .042, silver, right);
+        for (const z of [1.33, 1.722]) box(at(.428), y, z, .076, .098, .073, blue);
+      }
+      light(at(.404), s * 3.16, 2.161, .017, 1.038, .029, ice);
+
+      // Double return at the opening with three locking dogs and a lit reveal.
+      wall(at(jamb / 2), s * 1.38, jamb, .76);
+      panel(at(jamb / 2), s * 1.39, 1.17, jamb, .74, 2.34, red);
+      panel(at(.29), s * 1.38, 2.438, .304, .724, .452, blue);
+      box(at(.483), s * 1.082, 1.16, .028, .124, 1.992, coal);
+      light(at(.498), s * 1.082, 1.16, .015, .066, 1.914, ice);
+      for (const z of [.39, 1.11, 1.95]) {
+        panel(at(.479), s * 1.561, z, .042, .329, .22, slate);
+        box(at(.494), s * 1.561, z, .032, .253, .082, silver);
       }
     }
   }
@@ -98,8 +134,8 @@ export function bridge(p: Station, root: Group) {
     box(6.161, s * .706, 2.66, .198, .13, .13, silver);
     box(6.052, s * .706, 2.66, .022, .042, .17, coal, -.78);
   }
-  hatch(p, front, 1, 1.32, commandLevels[16].plate, 3.3, '');
-  hatch(p, rear, 1, 1.32, '', 3.3, commandLevels[16].plate);
+  hatch(p, front, 1, 1.32, commandLevels[16].plate, -1);
+  hatch(p, rear, 1, 1.32, commandLevels[16].plate, 1);
   bulkheads(p, root);
 }
 
@@ -135,29 +171,22 @@ function sidesAndRoof(p: Station, roof: Station) {
   wall(centre, 0, length, 9.2, 3.04);
   roof.box(centre, 0, 3.199, inside, 7.704, .154, slate);
   for (const s of sides) {
-    wall(centre, 4.52 * s, length, .16);
+    wall(centre, s * (4.44 + cheek) / 2, length, cheek - 4.44);
     wall(centre, 4.22 * s, length, .76, 2.39);
     wall(centre, 2.11 * s, inside, .414, 2.85);
     box(centre, 4.499 * s, 1.272, inside, .076, 2.544, black);
     roof.box(centre, s * 4.154, 2.87, inside, 1.033, .179, grey, -s * right / 2);
 
-    // Braced side panels and the lower sill follow the pitch of the saddles.
-    for (const z of [.11, 2.433]) box(centre, s * 4.545, z, inside, .11, .214, grey);
-    for (let i = -2; i <= 2; i++) {
-      const x = centre + i * inside / 5;
-      panel(x, s * 4.548, 1.274, .049, 1.893, 2.165, grey, 0, right);
-      panel(x, s * 4.569, 1.274, .031, 1.692, 1.984, coal, 0, right);
-      if (Math.abs(i) === 2) {
-        panel(x, s * 4.587, 1.274, .048, 1.54, 1.789, blue, 0, right);
-        panel(x, s * 4.609, 1.61, .023, 1.376, .767, slate, 0, right);
-        for (let j = -2; j <= 2; j++) box(x, s * 4.62, 1.61 + j * .112, 1.096, .039, .065, coal);
-        light(x, s * 4.619, 2.102, 1.314, .021, .035, ice);
-        for (const t of sides) box(x + t * .534, s * 4.616, .778, .088, .028, .449, red);
-        continue;
+    // The continuous liner closes the joints between four 150 mm plates.
+    box(centre, s * 4.61, 1.28, length, .16, 2.48, black);
+    for (let i = 0; i < 4; i++) {
+      const x = front + (i + .5) * length / 4;
+      shield(p, x, s * cheek, 0, s, 2.4);
+      if (i === 0 || i === 3) {
+        panel(x, s * cheek, 1.61, .04, 1.64, .47, slate, 0, right);
+        p.sign(commandLevels[16].plate, 1.41, .289, x, s * (cheek + .024), 1.61, 1 + s);
       }
-      for (const t of sides) box(x, s * (4.581 + .003 * t), 1.274, .038, .107, 2.439, silver, t * .673, right);
-      box(x, s * 4.589, 1.274, 1.889, .047, .122, slate);
-      for (let j = -3; j <= 3; j++) box(x + j * .096, s * 4.598, 1.274, .057, .041, .079, red);
+      light(x, s * cheek, 2.161, .918, .017, .029, ice);
     }
 
     const pitch = inside / 10;

@@ -676,8 +676,8 @@ function selectRuntimeMoons(
 }
 
 // Moons stay smaller than their parent-relative orbit scale so they remain distinct objects.
-// Planets keep their enlarged radii; the page moves each moon out by its parent's
-// enlargement instead, so moons keep their true altitude above the drawn surface.
+// These are legacy marker sizes. The renderer applies the parent’s magnification
+// to moons outside the Earth system and compresses distant orbits in enlarged view.
 function applyMoonDisplayConstraints(bodies: CatalogBody[]): void {
   for (const body of bodies) {
     if (body.type !== 'moon' || !body.orbit || !Number.isFinite(body.orbit.aAu)) {

@@ -368,6 +368,48 @@ def test_decks_are_transverse_and_the_central_lift_stops_at_the_command_block():
             assert not len(_section(mesh, 2, deck["floor_m"] + 1.5))
 
 
+def test_pressure_hull_and_all_regular_decks_follow_the_same_eight_flats():
+    parts = {p.key: p for p in arsia.ship()[0]}
+    angles = np.arange(8) * math.pi / 4
+    normals = np.stack((np.cos(angles), np.sin(angles)))
+    area = 8 * math.tan(math.pi / 8)
+    shell, = placed(parts["shell"])
+    assert np.ptp(shell[0][:, 2]) == pytest.approx(112)
+    assert S.volume(shell) == pytest.approx(area * (22.03**2 - 22**2) * 112)
+    for key, a in (("shell", 22.03), ("ends", 22.03), ("floors", 22), ("walkway", 21.78), ("lane", 20.53)):
+        for vertices, _ in placed(parts[key]):
+            distances = vertices[:, :2] @ normals
+            assert distances.max(axis=0) == pytest.approx(np.full(8, a))
+            # Each adjacent pair of flats shares a real vertex at full reach.
+            assert (np.isclose(distances, a).sum(axis=1) == 2).sum() >= 16
+    # Closing the trunk at Deck 13 must leave neither a slit nor an overlap.
+    floor = parts["floors"].mesh[0]
+    roof = parts["command-roofs"].mesh[0]
+    bore = floor[(np.linalg.norm(floor[:, :2], axis=1) < 4) & (floor[:, 2] == 0), :2]
+    cap = roof[np.isclose(roof[:, 2], 10.5), :2]
+    assert len(bore) >= 32
+    assert np.all(np.linalg.norm(bore[:, None] - cap, axis=-1).min(axis=1) < 1e-8)
+
+
+def test_command_belt_surrounds_only_decks_14_to_16_and_both_cic_doors_are_clear():
+    parts = {p.key: p for p in arsia.ship()[0]}
+    for key, a, b in (("citadel-liner", 22.04, 22.35), ("citadel-belt", 22.35, 22.88)):
+        mesh, = placed(parts[key])
+        assert np.unique(mesh[0][:, 2]) == pytest.approx([352, 362.5])
+        assert S.volume(mesh) == pytest.approx(8 * math.tan(math.pi / 8) * (b*b - a*a) * 10.5)
+    faces = list(placed(parts["citadel-plates"]))
+    assert len(faces) == 8
+    for v, _ in faces:
+        for z in (353.75, 357.25, 360.75):
+            assert len(v[np.abs(v[:, 2] - z) < 1.75]) == 4 * 16
+    for key in ("cic-armour", "cic-jambs", "cic-liner", "cic-lights", "cic-consoles", "cic-seats"):
+        for y in (-.999, 0, .999):
+            assert not len(_section(parts[key].mesh, 1, y)), key
+    jambs = parts["cic-jambs"].mesh[0]
+    lamps = parts["cic-lights"].mesh[0]
+    assert lamps[:, 0].min() < jambs[:, 0].min() < jambs[:, 0].max() < lamps[:, 0].max()
+
+
 def test_command_hall_lobby_pods_and_two_ended_cic():
     parts = {p.key: p for p in arsia.ship()[0]}
     for key, deck, front, rear, y, width in (

@@ -341,6 +341,336 @@
       ]
     },
     {
+      "id": "moon-texture:jupiter:io",
+      "product": "Io Galileo SSI Global Color Merge Mosaic 1km",
+      "use": "Bundled 1024 × 512 JPEG preview for the moon renderer. The source uses false colour.",
+      "sourceUrls": [
+        "https://astrogeology.usgs.gov/search/map/io_galileo_ssi_global_color_merge_mosaic_1km",
+        "https://astrogeology.usgs.gov/ckan/dataset/0fc15885-24ee-4d9d-9666-11de0667c10c/resource/73d4c1f7-8c07-4b28-90ea-f47f7531c5ca/download/full.jpg"
+      ],
+      "credit": "USGS Astrogeology Science Center, NASA Planetary Data System",
+      "rightsStatus": "provider-declared-public-domain",
+      "rightsEvidence": "The USGS Astrogeology product record identifies this mosaic as public domain (checked 2026-12-19). Retain product credits and review third-party contributions before release.",
+      "evidencePaths": [
+        "public/textures/moons/moon_jupiter_io_usgs_1024.jpg",
+        "public/textures/moons/moon_texture_attribution.json",
+        "docs/data/extra-moon-maps.md",
+        "src/frontend/features/planetary/moonTextureCatalog.ts",
+        "NOTICE.md"
+      ],
+      "rightsPolicyUrls": [
+        "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits"
+      ]
+    },
+    {
+      "id": "moon-texture:saturn:iapetus",
+      "product": "Iapetus Cassini - Voyager Global Mosaic 803m",
+      "use": "Bundled 1024 × 512 JPEG preview for the moon renderer.",
+      "sourceUrls": [
+        "https://astrogeology.usgs.gov/search/map/iapetus_cassini_voyager_global_mosaic_803m",
+        "https://astrogeology.usgs.gov/ckan/dataset/6ac8ecfb-36e7-4113-8d16-c92ba857c3d7/resource/141c2d1e-aa01-4e2f-969a-e46a581db4b9/download/full.jpg"
+      ],
+      "credit": "Space Science Institute, Cassini Team, Jet Propulsion Laboratory, NASA/USGS",
+      "rightsStatus": "provider-declared-public-domain",
+      "rightsEvidence": "The USGS Astrogeology product record identifies this mosaic as public domain (checked 2026-12-19). It requests an author citation. Retain product credits and review third-party contributions before release.",
+      "evidencePaths": [
+        "public/textures/moons/moon_saturn_iapetus_usgs_1024.jpg",
+        "public/textures/moons/moon_texture_attribution.json",
+        "docs/data/extra-moon-maps.md",
+        "src/frontend/features/planetary/moonTextureCatalog.ts",
+        "NOTICE.md"
+      ],
+      "rightsPolicyUrls": [
+        "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits"
+      ]
+    },
+    {
+      "id": "moon-texture:neptune:triton",
+      "product": "Triton Voyager 2 Global Color Mosaic 600m",
+      "use": "Bundled 1024 × 512 JPEG preview for the moon renderer. The renderer fills missing northern data in neutral grey.",
+      "sourceUrls": [
+        "https://astrogeology.usgs.gov/search/map/triton_voyager_2_global_color_mosaic_600m",
+        "https://astrogeology.usgs.gov/ckan/dataset/445b4c39-e87a-4e4d-88a8-e48d8e755c5c/resource/de0ba9f1-303e-4e5f-a99a-3201fba9a764/download/triton_voyager2_clrmosaic_1024.jpg"
+      ],
+      "credit": "NASA, Jet Propulsion Laboratory, Dr. Paul Schenk, Lunar and Planetary Institute, USGS",
+      "rightsStatus": "provider-declared-public-domain",
+      "rightsEvidence": "The USGS Astrogeology product record identifies this mosaic as public domain (checked 2026-12-19). It requests an author citation. Retain product credits and review third-party contributions before release.",
+      "evidencePaths": [
+        "public/textures/moons/moon_neptune_triton_usgs_1024.jpg",
+        "public/textures/moons/moon_texture_attribution.json",
+        "docs/data/extra-moon-maps.md",
+        "src/frontend/features/planetary/moonTextureCatalog.ts",
+        "NOTICE.md"
+      ],
+      "rightsPolicyUrls": [
+        "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits"
+      ]
+    },
+    {
+      "id": "surface-map:jupiter:svs-13007",
+      "product": "Jupiter Magnetic Tour (NASA SVS 13007), visible map, 6000 × 3000 JPEG",
+      "use": "Static cloud pattern, original JPEG renamed.",
+      "sourceUrls": [
+        "https://science.nasa.gov/svs/jupiter-magnetic-tour/",
+        "https://assets.science.nasa.gov/content/dam/science/cds/svs/a010000/a013000/a013007/Jupiter_Map_Offset_Preview.jpg"
+      ],
+      "credit": "NASA's Goddard Space Flight Center.",
+      "rightsStatus": "review-required",
+      "rightsEvidence": "Captured 2026-12-19. The NASA media guidelines cover educational and informational simulations with credit and no implied endorsement. Review any third-party rights before release.",
+      "evidencePaths": [
+        "public/textures/surfaces/jupiter_clouds_svs_6000.jpg",
+        "docs/data/giant-maps.md",
+        "NOTICE.md"
+      ],
+      "rightsPolicyUrls": [
+        "https://www.nasa.gov/nasa-brand-center/images-and-media/"
+      ]
+    },
+    {
+      "id": "surface-map:saturn:solar-system-scope",
+      "product": "Solar System Scope Saturn, 2048 × 1024 JPEG",
+      "use": "Illustrative cloud pattern, original JPEG renamed.",
+      "sourceUrls": [
+        "https://www.solarsystemscope.com/textures/",
+        "https://www.solarsystemscope.com/textures/download/2k_saturn.jpg"
+      ],
+      "credit": "Solar System Scope / INOVE, CC BY 4.0.",
+      "rightsStatus": "review-required",
+      "rightsEvidence": "The provider offers these maps under Creative Commons Attribution 4.0 International (checked 2026-12-19). Retain credit, source and licence links, identify changes and impose no further restrictions on the maps.",
+      "evidencePaths": [
+        "public/textures/surfaces/saturn_clouds_sss_2048.jpg",
+        "docs/data/giant-maps.md",
+        "NOTICE.md"
+      ],
+      "rightsPolicyUrls": [
+        "https://www.solarsystemscope.com/textures/",
+        "https://creativecommons.org/licenses/by/4.0/"
+      ]
+    },
+    {
+      "id": "surface-map:uranus:solar-system-scope",
+      "product": "Solar System Scope Uranus, 2048 × 1024 JPEG",
+      "use": "Illustrative cloud pattern, original JPEG renamed.",
+      "sourceUrls": [
+        "https://www.solarsystemscope.com/textures/",
+        "https://www.solarsystemscope.com/textures/download/2k_uranus.jpg"
+      ],
+      "credit": "Solar System Scope / INOVE, CC BY 4.0.",
+      "rightsStatus": "review-required",
+      "rightsEvidence": "The provider offers these maps under Creative Commons Attribution 4.0 International (checked 2026-12-19). Retain credit, source and licence links, identify changes and impose no further restrictions on the maps.",
+      "evidencePaths": [
+        "public/textures/surfaces/uranus_clouds_sss_2048.jpg",
+        "docs/data/giant-maps.md",
+        "NOTICE.md"
+      ],
+      "rightsPolicyUrls": [
+        "https://www.solarsystemscope.com/textures/",
+        "https://creativecommons.org/licenses/by/4.0/"
+      ]
+    },
+    {
+      "id": "surface-map:neptune:solar-system-scope",
+      "product": "Solar System Scope Neptune, 2048 × 1024 JPEG",
+      "use": "Illustrative cloud pattern, original JPEG renamed.",
+      "sourceUrls": [
+        "https://www.solarsystemscope.com/textures/",
+        "https://www.solarsystemscope.com/textures/download/2k_neptune.jpg"
+      ],
+      "credit": "Solar System Scope / INOVE, CC BY 4.0.",
+      "rightsStatus": "review-required",
+      "rightsEvidence": "The provider offers these maps under Creative Commons Attribution 4.0 International (checked 2026-12-19). Retain credit, source and licence links, identify changes and impose no further restrictions on the maps.",
+      "evidencePaths": [
+        "public/textures/surfaces/neptune_clouds_sss_2048.jpg",
+        "docs/data/giant-maps.md",
+        "NOTICE.md"
+      ],
+      "rightsPolicyUrls": [
+        "https://www.solarsystemscope.com/textures/",
+        "https://creativecommons.org/licenses/by/4.0/"
+      ]
+    },
+    {
+      "id": "surface-map:pluto:nasa-vtad",
+      "product": "Pluto 3D Model, NASA VTAD, 4096 × 2048 PNG",
+      "use": "Illustrative colour map extracted unchanged from the binary glTF model.",
+      "sourceUrls": [
+        "https://science.nasa.gov/resource/pluto-3d-model/",
+        "https://assets.science.nasa.gov/content/dam/science/psd/solar/2023/09/p/l/Pluto_1_2374.glb"
+      ],
+      "credit": "NASA Visualization Technology Applications and Development (VTAD).",
+      "rightsStatus": "review-required",
+      "rightsEvidence": "Captured 2026-12-19 from GLB SHA-256 9915e6874ff7e7cd64faf8ef016ea16de6c8058417c42909efa099a88f2dd25b. NASA guidelines cover texture maps for educational and informational simulations. Credit NASA, avoid implying endorsement and review third-party rights before release.",
+      "evidencePaths": [
+        "public/textures/surfaces/pluto_albedo_vtad_4096.png",
+        "scripts/build-vtad-maps.mjs",
+        "NOTICE.md"
+      ],
+      "rightsPolicyUrls": [
+        "https://www.nasa.gov/nasa-brand-center/images-and-media/"
+      ]
+    },
+    {
+      "id": "surface-map:charon:nasa-vtad",
+      "product": "Charon 3D Model, NASA VTAD, 1264 × 632 PNG",
+      "use": "Illustrative colour map extracted unchanged from the binary glTF model.",
+      "sourceUrls": [
+        "https://science.nasa.gov/resource/charon-3d-model/",
+        "https://science.nasa.gov/wp-content/uploads/2023/09/Charon_1_2.glb"
+      ],
+      "credit": "NASA Visualization Technology Applications and Development (VTAD).",
+      "rightsStatus": "review-required",
+      "rightsEvidence": "Captured 2026-12-19 from GLB SHA-256 3677525ff10e15f3d9cd0f0152801ed27ac3c277f8aad15056fe01cba20b2dbe. NASA guidelines cover texture maps for educational and informational simulations. Credit NASA, avoid implying endorsement and review third-party rights before release.",
+      "evidencePaths": [
+        "public/textures/surfaces/charon_albedo_vtad_1264.png",
+        "scripts/build-vtad-maps.mjs",
+        "NOTICE.md"
+      ],
+      "rightsPolicyUrls": [
+        "https://www.nasa.gov/nasa-brand-center/images-and-media/"
+      ]
+    },
+    {
+      "id": "surface-map:titan:nasa-vtad",
+      "product": "Titan 3D Model, NASA VTAD, 4096 × 2048 PNG",
+      "use": "Colour map showing atmospheric haze, extracted unchanged from the binary glTF model.",
+      "sourceUrls": [
+        "https://science.nasa.gov/resource/titan-3d-model/",
+        "https://assets.science.nasa.gov/content/dam/science/psd/solar/2023/09/t/Titan_1_5150.glb"
+      ],
+      "credit": "NASA Visualization Technology Applications and Development (VTAD).",
+      "rightsStatus": "review-required",
+      "rightsEvidence": "Captured 2026-12-19 from GLB SHA-256 9e92e30902a26130895bf2558172d7f36186eb4a51368a60bc3ec1d01134fde4. NASA guidelines cover texture maps for educational and informational simulations. Credit NASA, avoid implying endorsement and review third-party rights before release.",
+      "evidencePaths": [
+        "public/textures/surfaces/titan_albedo_vtad_4096.png",
+        "scripts/build-vtad-maps.mjs",
+        "NOTICE.md"
+      ],
+      "rightsPolicyUrls": [
+        "https://www.nasa.gov/nasa-brand-center/images-and-media/"
+      ]
+    },
+    {
+      "id": "surface-map:ariel:nasa-vtad",
+      "product": "Ariel 3D Model, NASA VTAD, 2048 × 1024 PNG",
+      "use": "Illustrative colour map extracted unchanged from the binary glTF model.",
+      "sourceUrls": [
+        "https://science.nasa.gov/resource/ariel-3d-model/",
+        "https://assets.science.nasa.gov/content/dam/science/psd/solar/2023/09/a/Ariel_1_1158.glb"
+      ],
+      "credit": "NASA Visualization Technology Applications and Development (VTAD).",
+      "rightsStatus": "review-required",
+      "rightsEvidence": "Captured 2026-12-19 from GLB SHA-256 b7a5cd8ad3d48687cc3162861971a76a19fe9fad4726563e24b6cc917e9bd858. NASA guidelines cover texture maps for educational and informational simulations. Credit NASA, avoid implying endorsement and review third-party rights before release.",
+      "evidencePaths": [
+        "public/textures/surfaces/ariel_albedo_vtad_2048.png",
+        "scripts/build-vtad-maps.mjs",
+        "NOTICE.md"
+      ],
+      "rightsPolicyUrls": [
+        "https://www.nasa.gov/nasa-brand-center/images-and-media/"
+      ]
+    },
+    {
+      "id": "surface-map:umbriel:nasa-vtad",
+      "product": "Umbriel 3D Model, NASA VTAD, 1024 × 512 PNG",
+      "use": "Illustrative colour map extracted unchanged from the binary glTF model.",
+      "sourceUrls": [
+        "https://science.nasa.gov/resource/umbriel-3d-model/",
+        "https://assets.science.nasa.gov/content/dam/science/psd/solar/2023/09/u/Umbriel_1_1169.glb"
+      ],
+      "credit": "NASA Visualization Technology Applications and Development (VTAD).",
+      "rightsStatus": "review-required",
+      "rightsEvidence": "Captured 2026-12-19 from GLB SHA-256 b523de7d1406289d540369c635d0b13576460c1fa85a885352afc71c3f118d71. NASA guidelines cover texture maps for educational and informational simulations. Credit NASA, avoid implying endorsement and review third-party rights before release.",
+      "evidencePaths": [
+        "public/textures/surfaces/umbriel_albedo_vtad_1024.png",
+        "scripts/build-vtad-maps.mjs",
+        "NOTICE.md"
+      ],
+      "rightsPolicyUrls": [
+        "https://www.nasa.gov/nasa-brand-center/images-and-media/"
+      ]
+    },
+    {
+      "id": "surface-map:oberon:nasa-vtad",
+      "product": "Oberon 3D Model, NASA VTAD, 2048 × 1024 PNG",
+      "use": "Illustrative colour map extracted unchanged from the binary glTF model.",
+      "sourceUrls": [
+        "https://science.nasa.gov/resource/oberon-3d-model/",
+        "https://assets.science.nasa.gov/content/dam/science/psd/solar/2023/09/o/Oberon_1_1523.glb"
+      ],
+      "credit": "NASA Visualization Technology Applications and Development (VTAD).",
+      "rightsStatus": "review-required",
+      "rightsEvidence": "Captured 2026-12-19 from GLB SHA-256 7b42c417e523db2a22c744cd471587c26f07581564dae7c3b0c20986eea93add. NASA guidelines cover texture maps for educational and informational simulations. Credit NASA, avoid implying endorsement and review third-party rights before release.",
+      "evidencePaths": [
+        "public/textures/surfaces/oberon_albedo_vtad_2048.png",
+        "scripts/build-vtad-maps.mjs",
+        "NOTICE.md"
+      ],
+      "rightsPolicyUrls": [
+        "https://www.nasa.gov/nasa-brand-center/images-and-media/"
+      ]
+    },
+    {
+      "id": "surface-map:titania:nasa-vtad",
+      "product": "Titania 3D Model, NASA VTAD, 2048 × 1024 PNG",
+      "use": "Illustrative colour map extracted unchanged from the binary glTF model.",
+      "sourceUrls": [
+        "https://science.nasa.gov/resource/titania-3d-model/",
+        "https://assets.science.nasa.gov/content/dam/science/psd/solar/2023/09/t/Titania_1_1577.glb"
+      ],
+      "credit": "NASA Visualization Technology Applications and Development (VTAD).",
+      "rightsStatus": "review-required",
+      "rightsEvidence": "Captured 2026-12-19 from GLB SHA-256 08556622082b283f2f52c9214636c22acf27300889374dd37197f11a4448324c. NASA guidelines cover texture maps for educational and informational simulations. Credit NASA, avoid implying endorsement and review third-party rights before release.",
+      "evidencePaths": [
+        "public/textures/surfaces/titania_albedo_vtad_2048.png",
+        "scripts/build-vtad-maps.mjs",
+        "NOTICE.md"
+      ],
+      "rightsPolicyUrls": [
+        "https://www.nasa.gov/nasa-brand-center/images-and-media/"
+      ]
+    },
+    {
+      "id": "surface-map:miranda:nasa-vtad",
+      "product": "Miranda 3D Model, NASA VTAD, 1024 × 512 PNG",
+      "use": "Illustrative colour map extracted unchanged from the binary glTF model.",
+      "sourceUrls": [
+        "https://science.nasa.gov/resource/miranda-3d-model/",
+        "https://assets.science.nasa.gov/content/dam/science/psd/solar/2023/09/m/Miranda_1_472.glb"
+      ],
+      "credit": "NASA Visualization Technology Applications and Development (VTAD).",
+      "rightsStatus": "review-required",
+      "rightsEvidence": "Captured 2026-12-19 from GLB SHA-256 5a4d24c5fb237ae6d21d1a58857efb32fd0e53162754f17e4156618a541c4c57. NASA guidelines cover texture maps for educational and informational simulations. Credit NASA, avoid implying endorsement and review third-party rights before release.",
+      "evidencePaths": [
+        "public/textures/surfaces/miranda_albedo_vtad_1024.png",
+        "scripts/build-vtad-maps.mjs",
+        "NOTICE.md"
+      ],
+      "rightsPolicyUrls": [
+        "https://www.nasa.gov/nasa-brand-center/images-and-media/"
+      ]
+    },
+    {
+      "id": "surface-map:mimas:pia17214",
+      "product": "Cassini Mimas Global Map, June 2017 (PIA17214, figure 1), 1280 × 640 JPEG",
+      "use": "Static mosaic, original file renamed.",
+      "sourceUrls": [
+        "https://science.nasa.gov/photojournal/mimas-global-map-june-2017/",
+        "https://www.jpl.nasa.gov/images/pia17214-mimas-global-map-june-2017/",
+        "https://assets.science.nasa.gov/dynamicimage/assets/science/psd/photojournal/pia/pia17/pia17214/figures/PIA17214_fig1.jpg"
+      ],
+      "credit": "NASA/JPL-Caltech/Space Science Institute.",
+      "rightsStatus": "review-required",
+      "rightsEvidence": "Captured 2026-12-19. JPL requires the caption credit and no implied endorsement. Review third-party terms before release, particularly for commercial use.",
+      "evidencePaths": [
+        "public/textures/surfaces/mimas_cassini_pia17214_1280.jpg",
+        "docs/data/extra-moon-maps.md",
+        "NOTICE.md"
+      ],
+      "rightsPolicyUrls": [
+        "https://www.jpl.nasa.gov/jpl-image-use-policy/"
+      ]
+    },
+    {
       "id": "surface-map:earth:bmng-200408",
       "product": "NASA Earth Observatory Blue Marble: Next Generation, August 2004 base map (world.200408.3x21600x10800.jpg, 21600 x 10800 px, 2 km/px), Lanczos-resampled to an 8192 x 4096 JPEG by scripts/build_earth_surface_maps.py",
       "use": "browser-loaded Earth surface colour, fetched at startup",
@@ -666,31 +996,99 @@
     },
     {
       "id": "celestrak-stations",
-      "product": "CelesTrak GP stations TLE group",
-      "use": "browser fetch when the user switches on Earth satellites; not bundled or cached by the app",
+      "product": "CelesTrak GP stations group, CSV element sets",
+      "use": "browser fetch when the user switches on Earth satellites; each download is kept in the browser's local storage and reused for two hours, the interval at which CelesTrak looks for new data; not bundled",
       "sourceUrls": [
-        "https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=tle"
+        "https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=csv"
       ],
-      "credit": "Preserve CelesTrak/group, TLE epoch and retrieval time; exact provider terms and required notice remain unknown.",
+      "credit": "Preserve CelesTrak/group, element set epoch and retrieval time; exact provider terms and required notice remain unknown.",
       "rightsStatus": "review-required",
       "rightsEvidence": "Product-specific redistribution rights have not been established. Retaining source, bytes and credit does not grant permission.",
       "evidencePaths": [
-        "src/frontend/features/planetary/visualProfiles.ts",
         "src/frontend/features/planetary/satelliteSystem.ts"
       ]
     },
     {
       "id": "celestrak-geo",
-      "product": "CelesTrak GP geo TLE group",
-      "use": "browser fetch when the user switches on Earth satellites; not bundled or cached by the app",
+      "product": "CelesTrak GP geo group, CSV element sets",
+      "use": "browser fetch when the user switches on Earth satellites; each download is kept in the browser's local storage and reused for two hours, the interval at which CelesTrak looks for new data; not bundled",
       "sourceUrls": [
-        "https://celestrak.org/NORAD/elements/gp.php?GROUP=geo&FORMAT=tle"
+        "https://celestrak.org/NORAD/elements/gp.php?GROUP=geo&FORMAT=csv"
       ],
-      "credit": "Preserve CelesTrak/group, TLE epoch and retrieval time; exact provider terms and required notice remain unknown.",
+      "credit": "Preserve CelesTrak/group, element set epoch and retrieval time; exact provider terms and required notice remain unknown.",
       "rightsStatus": "review-required",
       "rightsEvidence": "Product-specific redistribution rights have not been established. Retaining source, bytes and credit does not grant permission.",
       "evidencePaths": [
-        "src/frontend/features/planetary/visualProfiles.ts",
+        "src/frontend/features/planetary/satelliteSystem.ts"
+      ]
+    },
+    {
+      "id": "celestrak-visual",
+      "product": "CelesTrak GP visual (100 brightest) group, CSV element sets",
+      "use": "browser fetch when the user switches on Earth satellites; each download is kept in the browser's local storage and reused for two hours, the interval at which CelesTrak looks for new data; not bundled",
+      "sourceUrls": [
+        "https://celestrak.org/NORAD/elements/gp.php?GROUP=visual&FORMAT=csv"
+      ],
+      "credit": "Preserve CelesTrak/group, element set epoch and retrieval time; exact provider terms and required notice remain unknown.",
+      "rightsStatus": "review-required",
+      "rightsEvidence": "Product-specific redistribution rights have not been established. Retaining source, bytes and credit does not grant permission.",
+      "evidencePaths": [
+        "src/frontend/features/planetary/satelliteSystem.ts"
+      ]
+    },
+    {
+      "id": "celestrak-gnss",
+      "product": "CelesTrak GP gnss group, CSV element sets",
+      "use": "browser fetch when the user switches on Earth satellites; each download is kept in the browser's local storage and reused for two hours, the interval at which CelesTrak looks for new data; not bundled",
+      "sourceUrls": [
+        "https://celestrak.org/NORAD/elements/gp.php?GROUP=gnss&FORMAT=csv"
+      ],
+      "credit": "Preserve CelesTrak/group, element set epoch and retrieval time; exact provider terms and required notice remain unknown.",
+      "rightsStatus": "review-required",
+      "rightsEvidence": "Product-specific redistribution rights have not been established. Retaining source, bytes and credit does not grant permission.",
+      "evidencePaths": [
+        "src/frontend/features/planetary/satelliteSystem.ts"
+      ]
+    },
+    {
+      "id": "celestrak-weather",
+      "product": "CelesTrak GP weather group, CSV element sets",
+      "use": "browser fetch when the user switches on Earth satellites; each download is kept in the browser's local storage and reused for two hours, the interval at which CelesTrak looks for new data; not bundled",
+      "sourceUrls": [
+        "https://celestrak.org/NORAD/elements/gp.php?GROUP=weather&FORMAT=csv"
+      ],
+      "credit": "Preserve CelesTrak/group, element set epoch and retrieval time; exact provider terms and required notice remain unknown.",
+      "rightsStatus": "review-required",
+      "rightsEvidence": "Product-specific redistribution rights have not been established. Retaining source, bytes and credit does not grant permission.",
+      "evidencePaths": [
+        "src/frontend/features/planetary/satelliteSystem.ts"
+      ]
+    },
+    {
+      "id": "celestrak-science",
+      "product": "CelesTrak GP science group, CSV element sets",
+      "use": "browser fetch when the user switches on Earth satellites; each download is kept in the browser's local storage and reused for two hours, the interval at which CelesTrak looks for new data; not bundled",
+      "sourceUrls": [
+        "https://celestrak.org/NORAD/elements/gp.php?GROUP=science&FORMAT=csv"
+      ],
+      "credit": "Preserve CelesTrak/group, element set epoch and retrieval time; exact provider terms and required notice remain unknown.",
+      "rightsStatus": "review-required",
+      "rightsEvidence": "Product-specific redistribution rights have not been established. Retaining source, bytes and credit does not grant permission.",
+      "evidencePaths": [
+        "src/frontend/features/planetary/satelliteSystem.ts"
+      ]
+    },
+    {
+      "id": "celestrak-geodetic",
+      "product": "CelesTrak GP geodetic group, CSV element sets",
+      "use": "browser fetch when the user switches on Earth satellites; each download is kept in the browser's local storage and reused for two hours, the interval at which CelesTrak looks for new data; not bundled",
+      "sourceUrls": [
+        "https://celestrak.org/NORAD/elements/gp.php?GROUP=geodetic&FORMAT=csv"
+      ],
+      "credit": "Preserve CelesTrak/group, element set epoch and retrieval time; exact provider terms and required notice remain unknown.",
+      "rightsStatus": "review-required",
+      "rightsEvidence": "Product-specific redistribution rights have not been established. Retaining source, bytes and credit does not grant permission.",
+      "evidencePaths": [
         "src/frontend/features/planetary/satelliteSystem.ts"
       ]
     },

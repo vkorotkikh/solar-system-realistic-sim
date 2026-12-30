@@ -20,6 +20,17 @@ async function openFleet(page: Page, query = '') {
   return { flight, search, toggle, errors };
 }
 
+async function checkInspector(page: Page, link: string, activeButton: string) {
+  const opened = page.waitForEvent('popup');
+  await page.locator('#flight-' + link).click();
+  const yard = await opened;
+  try {
+    await expect(yard.locator(activeButton)).toHaveAttribute('aria-pressed', 'true', { timeout: 25_000 });
+  } finally {
+    await yard.close();
+  }
+}
+
 test('filter and launch Acheron by keyboard, switch to a fresh Hyperion orbit and leave flight', async ({ page }) => {
   const { flight, search, toggle, errors } = await openFleet(page);
   const arsia = flight('launch');
@@ -102,6 +113,66 @@ test('filter and launch Acheron by keyboard, switch to a fresh Hyperion orbit an
   await expect(page.locator('#time-scale')).toBeEnabled();
   await expect(page.locator('#toggle-realistic-scale')).not.toBeChecked();
   await expect(page).toHaveURL(url => !url.searchParams.has('flight') && url.searchParams.get('renderScale') === '0.5');
+  expect(errors).toEqual([]);
+});
+
+test('fly Scirocco directly and find the troop carrier again after switching ships', async ({ page }) => {
+  const { flight, search, toggle, errors } = await openFleet(page, '&flight=scirocco');
+  await expect(flight('callsign')).toHaveText('SCIROCCO', { timeout: 80_000 });
+  await expect(flight('class')).toContainText(/assault|troop/i);
+  await expect(flight('spec')).toContainText('430 crew');
+  await expect(flight('spec')).toContainText('108 marines + 12 Force Recon');
+  await expect(flight('dropships')).toBeVisible();
+  await expect(flight('dropships')).toHaveAttribute('href', /\.html#bay$/);
+  await checkInspector(page, 'dropships', '[data-view="bay"]');
+  await expect(flight('max-burn')).toHaveText('8 g');
+  await expect(flight('acceleration')).toHaveAttribute('max', '8');
+  await expect(flight('board')).toHaveAccessibleName('Board Scirocco');
+  await expect(flight('bay')).toBeHidden();
+  await expect(flight('precursor')).toHaveAttribute('href', /\.html$/);
+  const cutaway = flight('section');
+  await expect(cutaway).toHaveAttribute('href', /\.html#section$/);
+  const sectionUrl = await cutaway.getAttribute('href');
+  await page.locator('[data-burn="0.38"]').click();
+  await expect(flight('live-g')).toHaveText('0.38 g');
+
+  await toggle.click();
+  await flight('launch').click();
+  await expect(flight('callsign')).toHaveText('HYPERION', { timeout: 40_000 });
+  await expect(flight('board')).toBeVisible();
+  await expect(flight('dropships')).toBeHidden();
+  await toggle.click();
+  await search.fill('troop');
+  await expect(flight('fleet-guides').getByRole('link')).toHaveAttribute('href', sectionUrl!);
+  await flight('launch-scirocco').click();
+  await expect(flight('callsign')).toHaveText('SCIROCCO', { timeout: 40_000 });
+  await expect(page).toHaveURL(url => url.searchParams.get('flight') === 'scirocco');
+  await expect(flight('board')).toHaveAccessibleName('Board Scirocco');
+  await expect(flight('state')).toHaveText('Coasting');
+  await expect(flight('speed')).toHaveText('3.124 km/s');
+  expect(errors).toEqual([]);
+});
+
+test('launch an independently piloted Kite from the fleet', async ({ page }) => {
+  const { flight, search, errors } = await openFleet(page, '&flight=fleet');
+  await expect(search).toBeEnabled({ timeout: 80_000 });
+  const guide = flight('fleet-guides').getByRole('link');
+  const fiveG = page.locator('[data-burn="5"]');
+  await expect(guide).toHaveCount(5);
+  await search.fill('corvette');
+  await expect(guide).toHaveAttribute('href', /#kite$/);
+  await flight('launch-kite').click();
+  await expect(flight('callsign')).toHaveText('KITE', { timeout: 40_000 });
+  await expect(page).toHaveURL(url => url.searchParams.get('flight') === 'kite');
+  await expect(flight('spec')).toContainText('6 crew');
+  await expect(flight('section')).toHaveAttribute('href', /#kite$/);
+  await checkInspector(page, 'section', '[data-view="kite"]');
+  await expect(flight('max-burn')).toHaveText('10 g');
+  await expect(flight('bay')).toBeHidden();
+  await expect(flight('board')).toBeHidden();
+  await expect(flight('state')).toHaveText('Coasting');
+  await fiveG.click();
+  await expect(flight('live-g')).toHaveText('5.00 g');
   expect(errors).toEqual([]);
 });
 

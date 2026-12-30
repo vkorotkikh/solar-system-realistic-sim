@@ -31,7 +31,11 @@ const args = ['--no-sandbox', '--ignore-gpu-blocklist', '--use-gl=angle', '--use
 // Vite normalizes configured port=0 to 5173 rather than asking the OS for a port.
 // Let Vite bind the next free port if another local process owns the candidate.
 // We always navigate to this server's actual bound address, never an existing service.
-const server = await createServer({ configFile: false, root, server: { host: '127.0.0.1', port: randomInt(20000, 60000), strictPort: false },
+const server = await createServer({ configFile: false, root,
+  // This entry has a different optimizer hash. Sharing the app cache deletes
+  // the running simulator's Three.js modules as soon as this server starts.
+  cacheDir: 'node_modules/.vite-agn-frame',
+  server: { host: '127.0.0.1', port: randomInt(20000, 60000), strictPort: false },
   optimizeDeps: { entries: ['scripts/oracles/agn-frame.html'], include: ['three'] } });
 let browser;
 try {

@@ -7,10 +7,11 @@ import type { SimulationState } from '../../app/stateStore';
 import type { TimeController } from '../../app/timeController';
 import { AU_KM, DAY_SECONDS } from '../../../constants';
 import { PLANETARY_ROTATION } from '../../../data/planetaryRotation';
+import carrierLayout from '../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
 import type { BayAction } from './bayDynamics';
 import { MarsFlight, solarField, type Heading } from './marsFlight';
-import type { FlightVehicle } from './vehicles';
-import { arsiaYard, createFleetPicker, fleet } from './fleetPicker';
+import { DROPSHIP_MASS_KG, DROPSHIP_STATIONS, type FlightVehicle } from './vehicles';
+import { arsiaYard, carrierYard, createFleetPicker, fleet } from './fleetPicker';
 import { loadFlightView, type View } from './flightView';
 import { navigationPanel } from './navigationPanel';
 
@@ -47,6 +48,14 @@ const headingHelp: Record<Heading, string> = {
   antinormal: 'Aim opposite the orbit normal. Burning tilts the orbit the other way.',
   manual: 'Steer in 5° steps around the ship’s axes. The steering jets hold the new orientation.',
 };
+// Keep short pulses legible even on Kite, whose peak tank draw is below 1 g/s.
+function metric(value: number, unit: string) {
+  if (!value) return '0 ' + unit;
+  const scale = Math.max(-3, Math.min(6, Math.floor(Math.log10(value) / 3)));
+  const prefix = ['n','µ','m','','k','M','G','T','P','E'][scale + 3];
+  return Number((value / 1000 ** scale).toPrecision(4)) + ' ' + prefix + unit;
+}
+
 function clock(seconds: number) {
   seconds = Math.floor(seconds + 1e-8);
   return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, Math.floor(seconds % 60)]
@@ -69,10 +78,14 @@ export function createFlightController(options: Options) {
   const customCruise = new Option();
   customCruise.hidden = true;
   const acceleration = element<HTMLInputElement>('flight-acceleration');
-  element<HTMLAnchorElement>('flight-guide').href = arsiaYard + 'flight-physics.html';
+  const guide = element<HTMLAnchorElement>('flight-guide');
+  const gallery = element<HTMLAnchorElement>('flight-gallery');
+  gallery.href = carrierYard + 'gallery.html';
   element<HTMLAnchorElement>('flight-gunnery').href = arsiaYard + 'range.html';
   const inspector = element<HTMLAnchorElement>('flight-precursor');
   const section = element<HTMLAnchorElement>('flight-section');
+  const dropships = element<HTMLAnchorElement>('flight-dropships');
+  const boatGuide = element<HTMLAnchorElement>('flight-boat');
   const rate = element<HTMLSelectElement>('flight-rate');
   const heading = element<HTMLSelectElement>('flight-heading');
   const propellant = element<HTMLProgressElement>('flight-propellant');
@@ -81,7 +94,24 @@ export function createFlightController(options: Options) {
   const cut = element<HTMLButtonElement>('flight-cut');
   const bayPanel = element('flight-bay-controls');
   const bayRate = element<HTMLSelectElement>('flight-bay-rate');
-  for (const option of rate.options) bayRate.add(new Option(option.text, option.value));
+  const dropPanel = element('flight-drop-controls');
+  const dropView = element<HTMLButtonElement>('flight-carrier-bay');
+  const dropSelect = element<HTMLSelectElement>('flight-drop-select');
+  const dropRate = element<HTMLSelectElement>('flight-drop-rate');
+  const launchDrop = element<HTMLButtonElement>('flight-drop-launch');
+  const followDrop = element<HTMLButtonElement>('flight-drop-follow');
+  const showBays = element<HTMLButtonElement>('flight-drop-bays');
+  for (const option of rate.options) {
+    bayRate.add(new Option(option.text, option.value));
+    dropRate.add(new Option(option.text, option.value));
+  }
+  DROPSHIP_STATIONS.forEach((_, i) => dropSelect.add(new Option('Bay ' + (i + 1), String(i + 1))));
+  const { dropshipLengthM, dropshipCrew, dropshipSeats, dropshipClamps } = carrierLayout;
+  const dropMass = DROPSHIP_MASS_KG / 1000 + ' t';
+  text('flight-drop-length', dropshipLengthM + ' m');
+  text('flight-drop-capacity', `TV-inspired layout per craft · ${dropshipCrew} pilots side by side · ${dropshipSeats} folding seats for regular Marines · ${dropshipClamps} Goliath clamps`);
+  text('flight-drop-test', `Uncrewed test · Only the ${dropMass} craft leaves Scirocco. All personnel stay aboard.`);
+  element<HTMLDetailsElement>('flight-drop-manifest').open = !matchMedia('(max-width: 735px) and (max-height: 560px)').matches;
   const bayActions = Array.from(bayPanel.querySelectorAll<HTMLButtonElement>('[data-flight-bay]'));
   const presets = Array.from(panel.querySelectorAll<HTMLButtonElement>('[data-burn]'));
   let flight: MarsFlight | undefined;
@@ -102,6 +132,18 @@ export function createFlightController(options: Options) {
     instruments(flight);
   }, () => burn(0));
 
+  function showSpecs(f: MarsFlight) {
+    const ship = f.vehicle;
+    const recon = ship.forceRecon ?? 0;
+    const troops = ship.marines ? ` · ${integer.format(ship.marines - recon)} marines` : '';
+    const detachment = recon ? ` + ${integer.format(recon)} Force Recon` : '';
+    text('flight-spec', `${ship.lengthM} m · ${integer.format(f.dryMassKg / 1000)} t dry · ${integer.format(ship.crew.complement)} crew${troops}${detachment}`);
+    if (f.dropships.length) {
+      const docked = f.dropships.filter(craft => !craft).length;
+      text('flight-drop-staging', `${docked} docked · ${docked * dropshipSeats} seats · ${docked * dropshipClamps} clamps`);
+    }
+  }
+
   function showVehicle(ship?: FlightVehicle) {
     picker.show(ship);
     element('flight-class').hidden = element('flight-spec').hidden = !ship;
@@ -110,12 +152,17 @@ export function createFlightController(options: Options) {
     if (!ship) return;
     text('flight-callsign', ship.name.toUpperCase());
     const entry = fleet.find(item => item.ship.id === ship.id)!;
-    text('flight-class', 'Martian battlecruiser · ' + (ship.id === 'arsia' ? 'Heavy V3' : 'Precursor'));
+    text('flight-class', 'Martian ' + entry.type);
     inspector.href = entry.guide;
     section.href = entry.section;
+    const carrier = ship.id === 'scirocco';
+    dropships.hidden = boatGuide.hidden = gallery.hidden = !carrier;
+    if (carrier) {
+      dropships.href = entry.guide + '#bay';
+      boatGuide.href = element<HTMLAnchorElement>('flight-drop-cutaway').href = entry.guide + '#boat';
+    }
     inspector.setAttribute('aria-label', `Explore ${ship.name} in 3D (opens in a new tab)`);
     section.setAttribute('aria-label', `${ship.name} cutaway (opens in a new tab)`);
-    text('flight-spec', `${ship.lengthM} m · ${integer.format(ship.dryMassKg / 1000)} t dry · ${integer.format(ship.crew.complement)} crew`);
     text('flight-solar-speed-label', ship.name + ' vs Sun');
     text('flight-trail-label', ship.name + ' trail');
     text('flight-drive-note', ship.id === 'arsia'
@@ -123,10 +170,15 @@ export function createFlightController(options: Options) {
       : `${ship.name} uses estimated mass and drive ratings with a ${ship.maxGravityG} g command limit.`);
     element('pilot').setAttribute('aria-label', ship.name + ' flight controls');
     brakes.hidden = !ship.brakes;
-    board.hidden = element('flight-bay').hidden = !ship.hasHangar;
-    element('flight-gunnery').hidden = element('flight-guide').hidden = ship.id !== 'arsia';
+    board.hidden = !ship.hasHangar && !carrier;
+    text('flight-board', carrier ? 'Board Scirocco' : 'Board Hyperion · Decks & hangar');
+    element('flight-bay').hidden = !ship.hasHangar;
+    element('flight-gunnery').hidden = ship.id !== 'arsia';
+    guide.hidden = ship.id !== 'arsia' && !carrier;
+    guide.href = (carrier ? carrierYard : arsiaYard) + 'flight-physics.html';
     acceleration.max = element('flight-max-burn').dataset.burn = String(ship.maxGravityG);
     text('flight-max-burn', ship.maxGravityG + ' g');
+    for (const b of presets) b.hidden = Number(b.dataset.burn) > ship.maxGravityG;
     customCruise.value = '';
     cruise.replaceChildren(customCruise);
     for (const g of new Set([.3, .38, 1, 2, 5, 10, ship.maxGravityG])) {
@@ -139,6 +191,29 @@ export function createFlightController(options: Options) {
     if (node.textContent !== value) node.textContent = value;
   }
 
+  function dropshipInstruments(f: MarsFlight) {
+    const i = f.selectedDrop;
+    const boat = f.dropships[i];
+    const following = view?.mode === 'drop';
+    const departing = f.departingDrop;
+    const label = 'Dropship ' + (i + 1);
+    const release = departing !== null ? 'Clearing bay ' + (departing + 1) : '';
+    const blocked = f.impact ? 'Reset orbit to fly again' : state.paused ? 'Resume to launch'
+      : release || (f.pilot?.active ? 'Disengage autopilot' : f.demand ? 'Cut thrust to launch'
+        : !f.dropSafe ? 'Waiting for steady flight' : '');
+    const status = !boat ? label + ' · Docked' : boat.impact ? label + ' · Impact'
+      : departing === i ? release + (boat.onLauncher ? ' · Ejecting stern-first' : ' · Coasting') : label + ' · Coasting';
+    text('flight-drop-status', status);
+    const range = boat?.position.distanceTo(f.position) ?? 0;
+    text('flight-drop-range', boat ? (range < 1000 ? range.toFixed(1) + ' m' : km(range)) + ' from ship'
+      : blocked || `Ready · ${dropMass} · Uncrewed`);
+    launchDrop.hidden = !!boat;
+    launchDrop.disabled = !!boat || !!blocked;
+    followDrop.hidden = !boat || following;
+    showBays.hidden = !following;
+    if (!aboard) time.setFlightRate(Number(dropRate.value));
+  }
+
   function bayInstruments(f: MarsFlight) {
     const { bay, kite } = f;
     element('flight-kite').hidden = !kite;
@@ -146,7 +221,8 @@ export function createFlightController(options: Options) {
     element('flight-kite-readout').hidden = !kite;
     // In the hangar the guidance panel is hidden, so retain its disengage action.
     const guided = !!f.pilot?.active;
-    cut.hidden = !f.demand && (bayPanel.hidden ? guided : !guided);
+    cut.hidden = !f.demand && (bayPanel.hidden && dropPanel.hidden ? guided : !guided);
+    if (!dropPanel.hidden) dropshipInstruments(f);
     if (kite) {
       const metres = kite.position.distanceTo(f.position);
       text('flight-kite-state', kite.impact ? 'Kite impact' : 'Kite in flight');
@@ -281,7 +357,13 @@ export function createFlightController(options: Options) {
     text('flight-mass', integer.format(f.mass / 1000) + ' t');
     text('flight-com', f.properties.com.z.toFixed(2) + ' m');
     text('flight-spin', (f.attitude.omega.length() * 180 / Math.PI).toFixed(3) + '°/s');
-    text('flight-rcs', f.attitude.rcsFlow.toFixed(3) + ' kg/s');
+    const jets = f.steering;
+    text('flight-rcs-force', metric(jets.forceN, 'N'));
+    text('flight-rcs-power', metric(jets.powerW, 'W'));
+    text('flight-rcs-input', metric(jets.inputW, 'W'));
+    text('flight-rcs-energy', metric(jets.energyJ, 'J'));
+    text('flight-rcs-baseline', metric(jets.baselineKgS * 1000, 'g/s'));
+    text('flight-rcs', metric(jets.tankKgS * 1000, 'g/s'));
     text('flight-request-n', (f.requestedThrust / 1e6).toFixed(1) + ' MN');
     text('flight-sustained', f.sustainedGravity.toFixed(3) + ' g');
     const power = f.thermal.instruments(thrust);
@@ -301,7 +383,7 @@ export function createFlightController(options: Options) {
     const guided = !!f.pilot?.active;
     const canRefillDry = !f.propellant && !f.impact;
     text('flight-cut', canRefillDry ? 'Refill CO₂' : f.demand ? 'Cut thrust' : guided ? 'Disengage' : 'Burn 0.38 g');
-    const stopped = !!f.impact || !f.propellant || f.bay.requiresCoast;
+    const stopped = !!f.impact || !f.propellant || f.driveLocked;
     brakes.disabled = stopped;
     brakes.setAttribute('aria-pressed', String(f.brakesSelected));
     text('flight-brakes', f.brakesSelected ? 'Cut shoulder brakes' : 'Shoulder brakes · ' + f.brakeMaxG + ' g');
@@ -323,6 +405,7 @@ export function createFlightController(options: Options) {
     }
     text('flight-message', pending?.message || flightError || (f.impact ? 'Impact with ' + f.impact + '. Reset orbit to fly again.'
       : !f.propellant ? 'CO₂ depleted. Coasting under gravity. Select Refill to restore thrust.'
+      : f.departingDrop !== null ? 'Drives locked · Dropship ' + (f.departingDrop + 1) + ' clearing the bay'
       : f.bay.requiresCoast ? 'Drives locked · ' + f.bay.status + (bayPanel.hidden ? '. Use Rear hangar to operate the bay.' : '')
       : opening ? 'Opening shoulder armor · ' + Math.floor(f.brakeDoors * 100) + '%'
       : f.brakingG ? 'Shoulder brakes · Thrust opposite the bow · X to cut'
@@ -332,25 +415,27 @@ export function createFlightController(options: Options) {
       : (f.pilot?.target.name ?? 'Mars') + ' reference frame · True scale'));
   }
 
-  async function enter(mode?: string, deckNumber?: number) {
-    if (!flight?.vehicle.hasHangar || board.disabled || aboard || pending) return;
+  async function enter(mode?: string, deckNumber?: number, station?: string) {
+    if (!flight || board.hidden || board.disabled || aboard || pending) return;
     board.disabled = true;
     flightError = '';
     const current = flight;
     try {
-      const { openInterior } = await import('./interior/board');
+      const openInterior = current.vehicle.id === 'scirocco'
+        ? (await import('./interior/carrierBoard')).openCarrierInterior
+        : (await import('./interior/board')).openInterior;
       if (current !== flight || signal.aborted) return;
       options.setMobilePanel(false);
       aboard = openInterior({
         flight, isPaused: () => state.paused, pause: options.setPaused, burn,
-        rate: Number(rate.value), setRate: time.setFlightRate,
+        rate: Number(dropPanel.hidden ? rate.value : dropRate.value), setRate: time.setFlightRate,
         close() {
           aboard?.dispose();
           aboard = undefined;
-          if (bayPanel.hidden) time.setFlightRate(Number(rate.value));
+          if (bayPanel.hidden && dropPanel.hidden) time.setFlightRate(Number(rate.value));
           else bayInstruments(current);
         }
-      }, mode, deckNumber);
+      }, mode, deckNumber, station);
     } catch (err) {
       if (current !== flight || signal.aborted) return;
       flightError = 'Unable to board. ' + (err instanceof Error ? err.message : 'Try again.');
@@ -369,23 +454,31 @@ export function createFlightController(options: Options) {
     if (!flight || !view || (mode === 'kite' && !flight.kite)) return;
     const { vehicle } = flight;
     if ((mode === 'bay' || mode === 'kite') && !vehicle.hasHangar) return;
+    const drops = mode === 'dropships' || mode === 'drop';
+    if (drops && (vehicle.id !== 'scirocco' || (mode === 'drop' && !flight.dropships[flight.selectedDrop]))) return;
     const body = flight.pilot?.target.name ?? 'Mars';
     if (mode !== 'free') {
       if (view.mode === 'free' || state.focusedBodyId !== 'mars') options.focusMars();
       state.followBodyId = null;
       text('status-focus', mode === 'ship' ? 'Following · ' + vehicle.name : mode === 'aft' ? 'Aft view · ' + vehicle.name
         : mode === 'bay' ? 'Rear hangar · Hyperion'
+        : mode === 'dropships' ? 'Ventral bays · Scirocco'
+        : mode === 'drop' ? 'Following · Dropship ' + (flight.selectedDrop + 1)
         : mode === 'kite' ? 'Following · Kite' : 'Orbit map · ' + body);
     }
     view.select(mode, flight);
-    const inspecting = mode === 'bay' || mode === 'kite';
+    const inspecting = mode === 'bay' || mode === 'kite' || drops;
     text('flight-frame', mode === 'map' ? body + ' orbit map' : 'Heliocentric view');
     element('flight-map-key').hidden = mode !== 'map';
     element('flight-motion').hidden = inspecting;
-    bayPanel.hidden = element('flight-ship').hidden = !inspecting;
+    bayPanel.hidden = element('flight-ship').hidden = !inspecting || drops;
+    dropPanel.hidden = element('flight-drop-return').hidden = !drops;
+    dropView.hidden = vehicle.id !== 'scirocco' || mode === 'drop';
+    dropView.setAttribute('aria-pressed', String(mode === 'dropships'));
     element('flight-rate-field').hidden = inspecting;
     if (!inspecting) {
       bayRate.value = 'auto';
+      dropRate.value = '1';
       if (!aboard) time.setFlightRate(Number(rate.value));
     }
     bayInstruments(flight);
@@ -396,13 +489,22 @@ export function createFlightController(options: Options) {
     element('flight-kite').setAttribute('aria-pressed', String(mode === 'kite'));
   }
 
+  /** An impact pauses the clock for the wreck. Leaving the wreck runs it again, for the Sun too. */
+  function leaveWreck() {
+    if (flight?.impact) options.setPaused(false);
+  }
+
   function reset(vehicle: FlightVehicle) {
     if (!view) return;
+    leaveWreck();
     director.reset();
     board.disabled = false;
     flightError = '';
     flight = new MarsFlight(state.julianDate, field, vehicle);
+    showSpecs(flight);
+    dropSelect.selectedIndex = 0;
     savedView = 'free';
+    acceleration.min = '0';
     acceleration.value = '0';
     heading.value = 'prograde';
     element('flight-steer').hidden = true;
@@ -431,7 +533,7 @@ export function createFlightController(options: Options) {
     const url = new URL(location.href);
     if (vehicle) url.searchParams.set('flight', vehicle.name.toLowerCase());
     else url.searchParams.delete('flight');
-    for (const key of ['view', 'aboard', 'deck']) url.searchParams.delete(key);
+    for (const key of ['view', 'aboard', 'deck', 'station']) url.searchParams.delete(key);
     history.replaceState(history.state, '', url);
   }
 
@@ -490,7 +592,8 @@ export function createFlightController(options: Options) {
         picker.focus(vehicle);
       }
       const cameraMode = query?.get('view');
-      if (vehicle.hasHangar && query?.has('aboard')) void enter(query.get('aboard')!, Number(query.get('deck')));
+      if (!board.hidden && query?.has('aboard')) void enter(query.get('aboard')!, Number(query.get('deck')), query.get('station') ?? undefined);
+      else if (vehicle.id === 'scirocco' && (cameraMode === 'dropships' || cameraMode === 'bay')) select('dropships');
       else if (cameraMode === 'bay' || cameraMode === 'aft' || cameraMode === 'map') select(cameraMode);
     } catch (e) {
       end();
@@ -503,6 +606,7 @@ export function createFlightController(options: Options) {
     if (!view?.root.parent) return;
     aboard?.dispose();
     aboard = undefined;
+    leaveWreck();
     flight = held = undefined;
     element('flight-fleet').hidden = false;
     director.reset();
@@ -545,6 +649,7 @@ export function createFlightController(options: Options) {
       cancelLoad();
       held = { craft: flight, jd: state.julianDate, paused: state.paused, mode: view.mode };
       view.select('free', flight);
+      leaveWreck();
       flight = undefined;
       view.root.visible = false;
       strip.hidden = element('pilot').hidden = element('flight-fleet').hidden = true;
@@ -565,7 +670,7 @@ export function createFlightController(options: Options) {
     if (options.earthActive() && (flight.demand || flight.pilot?.active)) burn(0);
     if (!flight.impact) {
       try {
-        flight.advanceTo(julianDate);
+        flight.advanceTo(julianDate, view?.observeJets);
       } catch (error) {
         end();
         message.textContent = error instanceof Error ? error.message : 'Flight data unavailable.';
@@ -587,7 +692,7 @@ export function createFlightController(options: Options) {
   }
 
   function burn(g: number) {
-    if (!flight || flight.impact || !flight.propellant || flight.bay.requiresCoast) return;
+    if (!flight || flight.impact || !flight.propellant || flight.driveLocked) return;
     if (g > 0 && flight.pilot?.active && flight.pilot.mode === 'orbit') {
       flight.setCruiseG(g);
     } else {
@@ -606,7 +711,7 @@ export function createFlightController(options: Options) {
     a: [step, 0, 0], s: [0, -step, 0], d: [-step, 0, 0],
   };
   function aim(key: string) {
-    if (!flight || flight.impact || !flight.propellant || flight.bay.requiresCoast) return;
+    if (!flight || flight.impact || !flight.propellant || flight.driveLocked) return;
     flight.nudge(...steering[key]);
     instruments(flight);
   }
@@ -642,6 +747,24 @@ export function createFlightController(options: Options) {
   click(element('flight-map'), () => select('map'));
   click(element('flight-ship'), () => select('ship'));
   click(element('flight-bay'), () => select('bay'));
+  click(dropView, () => select('dropships'));
+  click(element('flight-drop-return'), () => select('ship'));
+  click(showBays, () => select('dropships'));
+  click(followDrop, () => select('drop'));
+  dropSelect.addEventListener('change', () => {
+    if (!flight || dropSelect.selectedIndex < 0 || dropPanel.hidden) return;
+    flight.selectedDrop = dropSelect.selectedIndex;
+    select(view?.mode === 'drop' && flight.dropships[flight.selectedDrop] ? 'drop' : 'dropships');
+  }, { signal });
+  dropRate.addEventListener('change', () => {
+    if (flight && !dropPanel.hidden) dropshipInstruments(flight);
+  }, { signal });
+  click(launchDrop, () => {
+    if (!flight || state.paused || dropPanel.hidden) return;
+    flightError = flight.launchDrop(flight.selectedDrop) ?? '';
+    showSpecs(flight);
+    instruments(flight);
+  });
   click(element('flight-kite'), () => select('kite'));
   for (const button of bayActions) click(button, () => {
     if (!flight || state.paused) return;
@@ -687,7 +810,7 @@ export function createFlightController(options: Options) {
       return this.mapping ? flight?.pilot?.target.name.toLowerCase() ?? 'mars' : undefined;
     },
     get following() {
-      return !!flight && !options.earthActive() && (view?.mode === 'ship' || view?.mode === 'aft' || view?.mode === 'bay' || view?.mode === 'kite');
+      return !!flight && !options.earthActive() && !!view && view.mode !== 'map' && view.mode !== 'free';
     },
     release() { if (flight && !options.earthActive()) select('free'); },
     renderInterior() {

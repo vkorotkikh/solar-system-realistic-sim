@@ -112,6 +112,9 @@ The simulation still flies both ships on their earlier figures. All six of
 Acheron's drives light up, but her mass, thrust and steering arms do not yet
 reflect the six engines, the wider bow or the new thruster packs. The mass of
 Pavonis does not include her larger wings, cargo docks, turrets and plates.
+The steering exhaust does come from the modeled packs. Acheron has 18 around
+the drives and four on the bow. Pavonis has eight by the drives, four on the bow
+and four on the wing rims, which only roll her.
 
 The flight model uses the hull length and nozzle positions from the shipyard.
 Other ratings are fictional estimates. Pavonis scales Hyperion’s dry mass and

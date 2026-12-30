@@ -12,6 +12,8 @@ One line per record, newest first. Format: `- YYYY-MM-DD · kind · [title](path
 - 2026-12-29 · reviews · [Acheron's plating](reviews/2026-12-29-pr-185-acheron-plating.md) · target bd78e2a
 - 2026-12-28 · reviews · [Pavonis hull revision](reviews/2026-12-28-pr-186-pavonis-hull-revision.md) · target 94b1ca3
 - 2026-12-28 · reviews · [Acheron hull revision](reviews/2026-12-28-pr-185-acheron-hull-revision.md) · target 79a9b24
+- 2026-12-26 · issues · [Earth satellite downloads asked for a retired format and repeated on every load](issues/2026-12-26-orbit-download-format-and-reuse.md) · target f8d2c4e
+- 2026-12-25 · issues · [Two-line element sets ran ahead along their orbits (J2 counted twice)](issues/2026-12-25-tle-kozai-mean-motion.md) · target f8d2c4e
 - 2026-12-17 · audits · [Solar surface and eruption review](audits/2026-12-17-sun-model-cf6935d.md) · target cf6935d
 
 ## Archive pointers

@@ -17,7 +17,7 @@ export const panelled = ['plate', 'pale', 'slate', 'steel', 'oxide', 'cream'];
 
 // Keep the local origin of each selectable assembly. Bake the smaller
 // fittings into one mesh per paint finish to limit draw calls and GLB size.
-function batch(group) {
+export function batch(group, width = 26, height = 32) {
   group.updateWorldMatrix(true, true);
   const local = group.matrixWorld.clone().invert();
   const transform = new Matrix4();
@@ -34,8 +34,7 @@ function batch(group) {
   group.clear();
   for (const [material, pieces] of byMaterial) {
     const geometry = mergeGeometries(pieces);
-    // Both ships wear Hyperion's plates at their own size, 32 by 40 m to a repeat.
-    if (panelled.includes(material.name)) plateUV(geometry, 32, 40/axialScale);
+    if (panelled.includes(material.name)) plateUV(geometry, width, height);
     const mesh = new Mesh(geometry, material);
     mesh.name = group.name + ' · ' + material.name;
     group.add(mesh);
@@ -65,7 +64,8 @@ function finish(ship) {
       : /^(Dorsal|Ventral) /.test(group.name) ? 'turret' : null;
     const original = templates.get(family);
     if (!original) {
-      batch(group);
+      // Both ships wear Hyperion's plates at their own size, 32 by 40 m to a repeat.
+      batch(group, 32, 40 / axialScale);
       if (family) templates.set(family, group);
       continue;
     }

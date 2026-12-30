@@ -6,10 +6,9 @@ from .. import solids as S
 
 
 def add_details(add):
-    from .arsia import AFT_JET_Z, FORK_JET_Z, POD_SITES, WAIST_JET_Z, _around, _case, _pod_flank, _pod_profile
+    from .arsia import AFT_JET_Z, FORK_JET_Z, POD_SITES, WAIST_JET_Z, _around, _case, _pod_flank
 
-    # Centre the opposed banks on the ceramic band between the raked
-    # exhaust collar and the shutter tracks at station 26.
+    # Centre the opposed banks on the flat return of the outer armour.
     pods = [(x, y, z, angle + 45) for x, y, z, angle in POD_SITES]
     level = AFT_JET_Z
     x, width = _pod_flank(level)
@@ -31,7 +30,7 @@ def add_details(add):
     saddles = flanks(saddle)
     v, _ = saddles
     feet = np.abs(v[:, 1]) < width
-    v[feet, 1] = np.sign(v[feet, 1]) * (_pod_profile(v[feet, 2])[1] - 0.42)
+    v[feet, 1] = np.sign(v[feet, 1]) * (_pod_flank(v[feet, 2])[1] - 0.42)
     add(
         "jets-saddles",
         "Aft manoeuvring jet saddles",

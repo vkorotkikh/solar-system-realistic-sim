@@ -121,7 +121,7 @@ export function openInterior(options: Options, requested = 'stack', requestedDec
       : view === 'kite' ? `Corvette   ·   ${levels.length} decks`
       : view === 'stack' ? `32 decks   ·   ${ship.crew.complement.toLocaleString('en-US')} crew`
       : walking ? 'Lift lobby   ·   Sector ' + 'ABCDEFGH'[sector] : d.kind === 'cabins'
-        ? `${ship.crew.berthsPerDeck} berths   ·   8 sectors` : isCommandDeck(n) ? '30.8 m square   ·   8 sectors' : '44 m diameter   ·   8 sectors');
+        ? `${ship.crew.berthsPerDeck} berths   ·   8 sectors` : isCommandDeck(n) ? '30.8 m square   ·   Armoured command' : '44 m across flats   ·   8 sectors');
     byId('floors').hidden = inspection;
     byId('rooms').hidden = view === 'stack';
     byId('approach').hidden = view === 'stack' || !isCommandDeck(n);

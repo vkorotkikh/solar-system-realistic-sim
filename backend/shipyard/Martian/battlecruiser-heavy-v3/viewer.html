@@ -280,7 +280,7 @@ nav button{font-size:12px}
     <button data-view="underbow" title="Sensor trunk and main batteries from below">Underbow</button>
     <button data-view="instruments" title="Look directly up at the instrument bay">Sensors</button>
     <button data-view="stern">Stern</button>
-    <button data-view="nacelle" title="Inspect the outer V armor and main drive bell">Nacelle</button>
+    <button data-view="nacelle" title="Inspect the sealed arm joint and wraparound armor">Nacelle</button>
     <button data-view="reactor" title="Ventral cutaway of the spherical reactor">Reactor</button>
     <button data-view="hangar" title="Look into the ventral bay from below">Rear hangar</button>
     <button data-view="kite">Kite</button>
@@ -344,6 +344,10 @@ nav button{font-size:12px}
     <select id="schedule" aria-label="Deck directory"></select>
     <div class="row"><button id="prev" title="One deck toward the bow">↑ Bow</button><span class="key" id="level"></span><button id="next" title="One deck toward the engines">Aft ↓</button></div>
     <input id="floor" type="range" min="1" max="32" value="16" aria-label="Deck number">
+    <div class="row">
+      <button data-view="command" title="Cut through the protected volume from Deck 14 to 16">Command block</button>
+      <button data-view="cic" title="Isolate the combat information center and hatch armour">CIC</button>
+    </div>
     <p id="detail"></p>
     <a id="drawing" href="plans/deck-16.svg" target="_blank" rel="noopener">Open deck drawing ↗</a>
   </section>

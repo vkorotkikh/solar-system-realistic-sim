@@ -1,6 +1,94 @@
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
-import { describeRoute, planInterplanetaryRoute } from './localPlanner';
+import { MU_SUN_AU3_DAY2 } from '../../../constants';
+import earthMarsLeg from './fixtures/earth-mars-leg.json';
+import { buildTransferCurvePoints, describeRoute, planInterplanetaryRoute } from './localPlanner';
+
+function projectedSweepDegrees(points: Vector3[]) {
+  const radians = points.slice(1).reduce((sum, p, i) => {
+    const q = points[i];
+    return sum + Math.atan2(q.x * p.y - q.y * p.x, q.x * p.x + q.y * p.y);
+  }, 0);
+  return radians * 180 / Math.PI;
+}
+
+describe('transfer curve samples', () => {
+  // Value: protects=solved course and elapsed times; fails_when=the line takes a shortcut; why_new=endpoint checks miss the wrong arc; seam=none; no_claim=drawing refinement
+  it('follows the 300-day Earth–Mars orbit at equal time intervals', () => {
+    const leg = {
+      ...earthMarsLeg,
+      startPosition: new Vector3().fromArray(earthMarsLeg.startPosition),
+      endPosition: new Vector3().fromArray(earthMarsLeg.endPosition),
+      departureVelocityApprox: new Vector3().fromArray(earthMarsLeg.departureVelocityApprox),
+      arrivalVelocityApprox: new Vector3().fromArray(earthMarsLeg.arrivalVelocityApprox)
+    };
+    const points = buildTransferCurvePoints(leg, 90);
+    expect(points).toHaveLength(91);
+    expect(projectedSweepDegrees(points)).toBeCloseTo(211.742076, 4);
+    // Independent positions from backend/planner/course.py two_body at days 50, 150 and 250.
+    expect(points[0]).toEqual(leg.startPosition);
+    expect(points[15].distanceTo(new Vector3(-0.477908300, 0.912441955, 0.036768715))).toBeLessThan(1e-8);
+    expect(points[45].distanceTo(new Vector3(-1.261141066, -0.383278688, 0.042703031))).toBeLessThan(1e-8);
+    expect(points[75].distanceTo(new Vector3(-0.488410264, -1.384049356, -0.007511721))).toBeLessThan(1e-8);
+    expect(points[90].distanceTo(leg.endPosition)).toBeLessThan(1e-8);
+  });
+
+  // Value: protects=retrograde closed orbits; fails_when=coincident endpoints collapse a solved leg; why_new=an orbit and a sketch can have identical endpoints; seam=none; no_claim=catalog positions
+  it('keeps a full reverse revolution when only the sketch would collapse', () => {
+    const speed = Math.sqrt(MU_SUN_AU3_DAY2);
+    const endpoints = { startPosition: new Vector3(1, 0, 0), endPosition: new Vector3(1, 0, 0) };
+    const leg = {
+      ...endpoints,
+      fromId: 'a',
+      toId: 'b',
+      departureJd: 2462101.5,
+      arrivalJd: 2462101.5 + 2 * Math.PI / speed,
+      departureVelocityApprox: new Vector3(0, -speed, 0),
+      arrivalVelocityApprox: new Vector3(0, -speed, 0),
+      stateContract: earthMarsLeg.stateContract
+    };
+    const points = buildTransferCurvePoints(leg, 12);
+    expect(points).toHaveLength(13);
+    expect(projectedSweepDegrees(points)).toBeCloseTo(-360, 8);
+    expect(buildTransferCurvePoints(endpoints, 12)).toEqual([endpoints.startPosition, endpoints.endPosition]);
+  });
+
+  // Value: protects=offline prograde sketches; fails_when=the curve reverses or dips inward; why_new=positions alone do not define an orbit; seam=none; no_claim=physical trajectory
+  it('unwraps a position-only sketch through +212° from 1 to 1.5 AU', () => {
+    const angle = 212 * Math.PI / 180;
+    const startPosition = new Vector3(1, 0, 0);
+    const endPosition = new Vector3(1.5 * Math.cos(angle), 1.5 * Math.sin(angle), 0);
+    const points = buildTransferCurvePoints({ startPosition, endPosition }, 90);
+    expect(points).toHaveLength(91);
+    expect(points[0]).toEqual(startPosition);
+    expect(points[90]).toEqual(endPosition);
+    expect(projectedSweepDegrees(points)).toBeCloseTo(212, 8);
+    expect(Math.min(...points.map(point => point.length()))).toBeGreaterThanOrEqual(1);
+    expect(points[45].length()).toBeCloseTo(1.25, 12);
+  });
+
+  // Value: protects=sketch interpolation; fails_when=height bends the projected radius; why_new=planar sketches cannot expose it; seam=none; no_claim=ephemeris
+  it('changes longitude, cylindrical radius and height evenly across the ±180° wrap', () => {
+    const startPosition = new Vector3(-1, 1, -0.5);
+    const endPosition = new Vector3(-2, -2, 1);
+    const points = buildTransferCurvePoints({ startPosition, endPosition }, 4);
+    expect(projectedSweepDegrees(points)).toBeCloseTo(90, 8);
+    expect(points[2].distanceTo(new Vector3(-1.5 * Math.SQRT2, 0, 0.25))).toBeLessThan(1e-12);
+  });
+
+  // Value: protects=usable line geometry; fails_when=invalid points reach the line; why_new=the planner can receive malformed state; seam=none; no_claim=renderer status
+  it('returns no samples for invalid endpoints or an invalid segment count', () => {
+    const endPosition = new Vector3(1, 0, 0);
+    const partial = new Vector3(0, 1, 0);
+    Object.assign(partial, { x: null });
+    for (const startPosition of [new Vector3(), new Vector3(1, 0, NaN), new Vector3(Infinity, 0, 1), partial]) {
+      expect(buildTransferCurvePoints({ startPosition, endPosition })).toEqual([]);
+    }
+    const startPosition = new Vector3(0, 0, -1);
+    expect(buildTransferCurvePoints({ startPosition, endPosition: new Vector3(0, 0, 1) })).toEqual([]);
+    expect(buildTransferCurvePoints({ startPosition, endPosition }, 0)).toEqual([]);
+  });
+});
 
 function testBody(id: string, radiusAu: number) {
   return {

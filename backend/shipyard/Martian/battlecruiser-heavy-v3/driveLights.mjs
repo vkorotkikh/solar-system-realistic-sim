@@ -20,62 +20,49 @@ function facet(turn, side, [x, y, z], azimuth, slope) {
 
 export function driveLights({box, lamp}) {
   for (const turn of [45, 135, 225, 315]) for (const side of [-1, 1]) {
-    // Follow _mantle_edge at v = -12.7 between template stations 14 and 120.
-    // The four lit plates leave a plain expansion panel at the forward end.
-    const mantle = facet(turn, side, [30.334, 10.128, 88.586], 45, -.036538);
-    const pitch = 24.9;
-    mantle(box, 'graphite', [.04, 0, 0], [.32, 6.8, 5 * pitch]);
-    mantle(box, 'steel', [.2, -3.13, 0], [.24, .24, 5 * pitch - .6]);
+    // The outer shell is straight between the aft lip and the brow. Seat
+    // each vent separately and leave a shadow joint between adjacent plates.
+    const mantle = facet(turn, side, [37.526, 11.195, 89], 45, -.025048);
+    const pitch = 25.3;
+    mantle(box, 'graphite', [.04, 0, 0], [.32, 5.7, 5 * pitch]);
     for (let i = 0; i < 5; i++) {
       const centre = (i - 2) * pitch;
-      mantle(box, 'copper', [.31, .1, centre], [.34, 5.94, pitch - .47]);
-      if (i === 4) continue;
-      const z = centre - 2.5;
-      for (const dz of [-4, -2.47, 2.47, 4]) {
-        mantle(box, 'shadow', [.48, -.59, z + dz], [.12, 3.12, .32]);
+      mantle(box, 'copper', [.34, 0, centre], [.42, 4.98, pitch - 1.34]);
+      const z = centre - 8.7;
+      for (const dz of [2.3, 3.5, 4.7, 5.9, 14, 15.2, 16.4]) {
+        mantle(box, 'shadow', [.56, -.08, z + dz], [.11, 2.9, .25]);
       }
-      mantle(box, 'shadow', [.49, -.59, z], [.24, 4.5, 1.5]);
-      mantle(lamp, 'ice', [.65, -.59, z], [.2, 3.87, .78]);
+      if (i === 4) continue;
+      mantle(box, 'shadow', [.61, -.1, z], [.21, 4.51, 1.4]);
+      mantle(lamp, 'ice', [.77, -.1, z], [.2, 3.97, .74]);
     }
 
-    // Fourth access plate, forward of the three painted recognition stripes.
-    // Two separate beds sit below the rails and transverse guard ribs.
-    const flank = facet(turn, side, [-3.714, 19.065, 122.982], 90, -.034156);
-    flank(box, 'graphite', [.07, 0, 0], [.32, 10.3, 15.5]);
-    flank(box, 'shadow', [.27, 0, -2.52], [.24, 7.48, 5.98]);
-    flank(box, 'shadow', [.27, 0, 3.72], [.24, 7.48, 4.02]);
-    for (const z of [-4.6, -2.52, -.44, 2.68, 4.76]) {
-      flank(lamp, 'ice', [.46, 0, z], [.2, 6.1, .78]);
-    }
-    for (const y of [-4.28, 4.28]) {
-      flank(box, 'steel', [.38, y, 0], [.48, .44, 13.9]);
-      flank(box, 'copper', [.63, y, -4.16], [.14, .36, 3.28]);
-    }
-    for (const z of [-6.12, 1.08, 6.32]) {
-      flank(box, 'graphite', [.43, 0, z], [.55, 7.9, .57]);
+    // The marker strip sits inboard of the ribbed sill on the lower return.
+    const flank = facet(turn, side, [-3.68, 30.549, 120], 90, -.017711);
+    flank(box, 'graphite', [.08, 0, 0], [.3, 6.62, 12.1]);
+    flank(box, 'shadow', [.28, 0, 0], [.25, 5.58, 10.86]);
+    for (const z of [-4.2, -2.43, -.66, 2.43, 4.2]) {
+      flank(lamp, 'ice', [.43, 0, z], [.19, 3.04, .48]);
     }
 
-    // The neck markers follow the bevel of the forward thrust collar.
-    const neck = facet(turn, side, [12.153, 12.569, 163.413], 45, -.02992);
-    neck(box, 'graphite', [.05, 0, 0], [.34, 11.5, 3.2]);
-    neck(box, 'shadow', [.26, -3.04, 0], [.24, 4.48, 1.85]);
-    neck(box, 'shadow', [.26, 3.94, 0], [.24, 2.96, 1.85]);
-    for (const y of [-4.08, -2]) neck(lamp, 'port', [.45, y, 0], [.21, 1.15, .88]);
-    neck(lamp, 'port', [.45, 3.94, 0], [.21, 2.08, .76]);
-    for (const y of [.08, .94, 1.8]) neck(box, 'steel', [.33, y, 0], [.34, .35, 2.64]);
+    // Flush marker block at the last joint before the shoulder wrap.
+    const neck = facet(turn, side, [28.992, 17.378, 155.35], 45, -.025048);
+    neck(box, 'graphite', [.73, 0, 0], [.43, 7.46, 2.23]);
+    for (const y of [-2.46, -.86, 1.94]) neck(lamp, 'port', [1.01, y, 0], [.21, 1, .68]);
 
-    // The shadow liner carries a short inward ledge below the socket rim.
-    // Its radial slits face the bow, leaving the arm clear in the middle.
-    const well = facet(turn, side, [9, 9, 175.5], 45, 0);
-    well(box, 'shadow', [-.1, 0, 0], [3.96, 5.28, .74]);
-    for (const y of [-1.58, 1.58]) well(lamp, 'ice', [-.39, y, .45], [2.76, .85, .24]);
+    // The two strips face forward on the closed bulkhead at station 143.8.
+    const well = facet(turn, side, [8.98, 8.98, 177.83], 45, 0);
+    well(box, 'graphite', [0, 0, .13], [4.23, 5.98, .44]);
+    for (const y of [-1.46, 1.46]) {
+      well(box, 'shadow', [0, y, .37], [3.57, 1.44, .21]);
+      well(lamp, 'ice', [0, y, .52], [2.78, .86, .23]);
+    }
 
-    // A small shoe on the leading end of each radiator web. Its aft tip
-    // already carries the amber position light.
-    const fin = facet(turn, side, [55.298, 11.078, 109.5], 18, -.073603);
-    fin(box, 'steel', [-.1, 0, 0], [.84, 1.26, 4.6]);
-    fin(box, 'shadow', [.27, 0, 0], [.38, 1.16, 3.1]);
-    fin(lamp, 'port', [.52, 0, 0], [.25, .92, 1.96]);
+    // A small shoe on the edge of each swept blade.
+    const fin = facet(turn, side, [63.693, 10.771, 89], 18, -.033689);
+    fin(box, 'steel', [-.1, 0, 0], [.69, .99, 3.86]);
+    fin(box, 'shadow', [.26, 0, 0], [.31, .94, 2.85]);
+    fin(lamp, 'port', [.46, 0, 0], [.22, .72, 1.77]);
 
     // Straddle the raked rear lip at 45 degrees so the warnings read both
     // abeam and from astern. The inboard facets carry single cream dashes.

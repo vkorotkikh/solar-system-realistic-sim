@@ -15,7 +15,7 @@ import { floorZ, levels } from './cutter';
 import { createFlyingKite, placeKiteAtBay } from './kitePose';
 import { AIRLOCK } from './kiteSection';
 import { createHangar } from './hangar';
-import { createStack } from './stack';
+import { commandPressureSlice, createStack } from './stack';
 
 export const views = ['stack', 'deck', 'walk', 'hangar', 'kite'] as const;
 export type InteriorMode = typeof views[number];
@@ -38,6 +38,7 @@ function buildFloor(n: number) {
   const fittings = createFittings(n);
   const structure = createDeck(n, fittings.rooms);
   structure.root.add(fittings.root);
+  if (isCommandDeck(n)) structure.root.add(commandPressureSlice(n));
   return { ...structure, number: n, rooms: fittings.rooms, obstacles: [...structure.obstacles, ...fittings.obstacles] };
 }
 
@@ -195,7 +196,7 @@ export function createInteriorScene(canvas: HTMLCanvasElement, flight: MarsFligh
         break;
       case 'deck':
         camera.position.set(.28,-.48,1);
-        distance = 78/framed;
+        distance = 84/framed;
         break;
     }
     camera.position.setLength(distance).add(controls.target);
