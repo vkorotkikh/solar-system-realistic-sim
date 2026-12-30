@@ -26,7 +26,10 @@ export function canvasMap(width, height, paint) {
 }
 
 function pattern(name) {
-  const map = canvasMap(512, 512, (ctx, w, h) => {
+  const map = canvasMap(1024, 1024, (ctx, w, h) => {
+    ctx.scale(2,2);
+    w /= 2;
+    h /= 2;
     if (name === 'solar') {
       ctx.fillStyle = '#8296b2';
       ctx.fillRect(0, 0, w, h);
@@ -111,11 +114,11 @@ export function box(parent, finish, size, pos, radius=0, rot) {
   const geo = radius > 0 ? new RoundedBoxGeometry(...size, 1, radius) : new T.BoxGeometry(...size);
   return mesh(parent, geo, finish, pos, rot);
 }
-export function cyl(parent, finish, radius, height, pos, rot, segments=24, topRadius=radius) {
+export function cyl(parent, finish, radius, height, pos, rot, segments=32, topRadius=radius) {
   return mesh(parent, new T.CylinderGeometry(topRadius, radius, height, segments), finish, pos, rot);
 }
 const up = new T.Vector3(0, 1, 0);
-export function tube(parent, finish, start, end, radius, segments=10) {
+export function tube(parent, finish, start, end, radius, segments=12) {
   const a = new T.Vector3(...start);
   const b = new T.Vector3(...end);
   const rod = cyl(parent, finish, radius, a.distanceTo(b), null, null, segments);
@@ -131,7 +134,7 @@ export function ring(parent, finish, radius, tubeRadius, pos, rot, segments=32) 
   return mesh(parent, new T.TorusGeometry(radius, tubeRadius, 7, segments), finish, pos, rot);
 }
 export function sphere(parent, finish, radii, pos, rot) {
-  const m = mesh(parent, new T.SphereGeometry(1, 20, 12), finish, pos, rot);
+  const m = mesh(parent, new T.SphereGeometry(1, 32, 18), finish, pos, rot);
   if (typeof radii === 'number') m.scale.setScalar(radii);
   else m.scale.fromArray(radii);
   return m;
@@ -140,12 +143,12 @@ export function label(parent, text, width, height, pos, rot, foreground='#1b232b
   const key = JSON.stringify([text, width / height, foreground, background]);
   if (!decals.has(key)) {
     const map = typeof document === 'undefined' ? null : canvasMap(
-      T.MathUtils.clamp(Math.round(96*width/height), 80, 1024), 96, (ctx, w, h) => {
+      T.MathUtils.clamp(Math.round(160*width/height), 128, 1024), 160, (ctx, w, h) => {
         if (background) {
           ctx.fillStyle = background;
           ctx.fillRect(0,0,w,h);
         }
-        ctx.font = 'bold 94px Arial, sans-serif';
+        ctx.font = 'bold 154px Arial, sans-serif';
         ctx.textBaseline = 'middle';
         ctx.textAlign = 'center';
         ctx.fillStyle = foreground;
