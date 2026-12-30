@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { PerspectiveCamera, Vector3 } from 'three';
+import { Box3, PerspectiveCamera, Vector3 } from 'three';
 import { bodyCamera } from './bodyCamera.mjs';
 import { createGoliath } from './rig.mjs';
 import { createSight } from './sight.mjs';
@@ -125,5 +125,31 @@ test('the suit leans into a run and takes recoil on the firing side without shif
     for (const [i,foot] of feet.entries()) {
       assert.ok(position(foot).distanceTo(planted[i])<1e-6);
     }
+  }
+});
+
+test('the helmet rides a cushioned stride and the leading boot settles before a slide extends', t => {
+  const {root,pose,dispose} = createGoliath({field:true});
+  t.after(dispose);
+  const helmet = root.getObjectByName('Helmet'), boot = root.getObjectByName('Left ankle');
+  const point = new Vector3(), bounds = new Box3();
+  for (const stride of [.8,1,1.65]) {
+    const heights = [];
+    for (let i=0;i<32;i++) {
+      const motion = {weapon:'rifle',stride,gaitPhase:i*Math.PI/16};
+      pose(motion);
+      heights.push(helmet.getWorldPosition(point).z);
+      pose({...motion,slide:.5});
+      boot.updateWorldMatrix(true,true);
+      assert.ok(Math.abs(bounds.setFromObject(boot,true).min.z)<1e-6);
+    }
+    const travel = Math.max(...heights)-Math.min(...heights);
+    assert.ok(travel>.015 && travel<.035,'helmet travel '+travel);
+  }
+  const knee = root.getObjectByName('Right knee');
+  for (const clearance of [.475,Infinity]) for (const slide of [.1,.25,.5,.75,.9,1]) {
+    pose({weapon:'rifle',stride:1.65,slide,clearance});
+    knee.updateWorldMatrix(true,true);
+    assert.ok(bounds.setFromObject(knee,true).min.z>=-1e-6);
   }
 });

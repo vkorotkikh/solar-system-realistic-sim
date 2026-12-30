@@ -58,6 +58,33 @@ test('crouching still leaves the operator vulnerable on the exposed side of the 
   assert.ok(advance(createSquad(),4,eye).some(shot => shot.damage>0));
 });
 
+test('a practice shooter braces and lines the offset barrel up with a standing or crouched suit', () => {
+  for (const eye of [standing,new Vector3(2,-2,crouched.z)]) {
+    const squad = createSquad();
+    const shot = firstShot(squad,eye);
+    const {speed,position,yaw,pitch} = squad.targets[shot.targetId];
+    assert.ok(speed<.05);
+    const bore = new Vector3(Math.cos(pitch)*Math.cos(yaw),Math.cos(pitch)*Math.sin(yaw),Math.sin(pitch));
+    const shoulder = new Vector3(.06,-.12,0).applyAxisAngle(new Vector3(0,0,1),yaw)
+      .add(position).setZ(1.715);
+    assert.ok(shoulder.addScaledVector(bore,.5).distanceTo(shot.position)<1e-6);
+    const center = eye.clone().setZ(eye.z-.24).sub(shot.position);
+    assert.ok(bore.angleTo(center)<.005);
+  }
+});
+
+test('the gate detail brakes through changes of post and firing stance', () => {
+  const squad = createSquad();
+  const last = squad.targets.map(t => t.velocity.clone());
+  for (let i=0; i<8*hz; i++) {
+    squad.step(1/hz,standing,[]);
+    for (const {id,velocity} of squad.targets) {
+      assert.ok(velocity.distanceTo(last[id])*hz<8.01);
+      last[id].copy(velocity);
+    }
+  }
+});
+
 test('a drone gives the operator space at close range', () => {
   const squad = createSquad(), {position} = squad.targets[0];
   const eye = new Vector3(position.x,position.y-1,standing.z);

@@ -78,7 +78,7 @@ function downwash(root) {
 }
 
 export function descent(root,plan) {
-  const {root:craft,open} = chariotAssault();
+  const {root:craft,open,hatch} = chariotAssault();
   craft.position.set(0,hingeY,6);
   root.add(craft);
   const wash = downwash(root);
@@ -108,7 +108,7 @@ export function descent(root,plan) {
   }
   update(0);
   return {
-    update,
+    update,hatch,
     get contact() { return contact; },
     get ready() { return time>=deployed; },
     get shake() { return shake; },

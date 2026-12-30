@@ -398,6 +398,7 @@ function select(event) {
     'skiff-plan':skiffPlanView, 'skiff-mount':mountView}[name];
   const isolated = !!skiffView;
   cancelAnimationFrame(liftAnimation);
+  $('#climb').hidden = !inside;
   skiffPDC.hidden = !isolated || inside;
   $('#boat-controls').hidden = !isolated && name !== 'bay';
   $('#bay-return').ariaPressed = String(name === 'bay');

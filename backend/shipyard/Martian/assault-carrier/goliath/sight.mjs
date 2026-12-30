@@ -165,9 +165,9 @@ export function createSight(camera, suit) {
       view.position.y -= (.086+.0006*pace)*hip+.098*run;
     } else {
       right.matrix.copy(braced);
-      // Draw the elbow back and down so the swept housing clears the sight.
-      view.position.set(.145*reach+drift,-.265+breath,-.05+.018*kick);
-      view.rotation.set(.008+.026*kick,.009*reach,-.44*reach-.014*kick,'YXZ');
+      // Roll the drum clear of the cuff and tuck the elbow in on narrow visors.
+      view.position.set(.131*reach-.05*(1-reach)+drift,-.27+breath,-.024+.018*kick);
+      view.rotation.set(.008+.026*kick,.009*reach,-.38*reach-.014*kick,'YXZ');
     }
     // Ease the weapon back under the visor to keep the magazine and glove
     // in view through the swap, then return to the current pointer.

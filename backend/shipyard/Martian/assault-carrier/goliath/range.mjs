@@ -18,6 +18,8 @@ import { createHouseHud } from './houseHud.mjs';
 import { houseObstacles, houseBounds } from './houseFloor.mjs';
 import { blocked } from './houseTrace.mjs';
 import { alignShot } from './houseView.mjs';
+import { flightAccess, ladderStart } from './flightAccess.mjs';
+import { ladderHands } from './ladderHands.mjs';
 import { missionWorld } from './missionWorld.mjs';
 import { missionState, missionObstacles, exercise } from './missionState.mjs';
 import { bodyCamera } from './bodyCamera.mjs';
@@ -31,6 +33,10 @@ import { makeDrone } from './drone.mjs';
 import { rangeInput } from './rangeInput.mjs';
 import { createSight } from './sight.mjs';
 
+const prompts = {
+  breach:'F · Breach gate', lift:'F · Take lift',
+  climb:'F · Open hatch & climb', descend:'F · Climb down',
+};
 const $ = id => document.getElementById(id);
 const base = location.protocol === 'file:' ? 'http://127.0.0.1:5173/'
   : location.pathname.includes('/shipyard/scirocco/') ? '../../' : '/';
@@ -59,7 +65,7 @@ function start() {
   let pendingWarmup = true;
   const inspector = squadInspector();
   let wing, leanController, radio, operation, plan, field, world, effects, status, drill, drones, crew, bodies;
-  let transfer, focus = 0, elapsed = 0;
+  let ladder, transfer, focus = 0, elapsed = 0;
   const removeHall = mission ? null : buildHall(scene,house);
   // A soft camera-side reflection separates the graphite armor from the dark lanes.
   const fill = new T.PointLight(0xd9eaff,mission ? 7 : 14,mission ? 4 : 6);
@@ -73,6 +79,8 @@ function start() {
   });
   const muzzles = {wrist:'Wrist muzzle',rifle:'Rifle muzzle',missile:'Missile muzzle'};
   const sight = createSight(camera,actor);
+  const hands = mode==='earth' ? ladderHands(actor) : null;
+  if (hands) scene.add(hands.root);
   const rotor = actor.getObjectByName('Wrist rotor');
   const axis = actor.getObjectByName('Right wrist').position.clone().normalize();
   const round = actor.getObjectByName('Pod round');
@@ -98,6 +106,10 @@ function start() {
       operation = missionState(mode,deck);
       ({plan,field} = operation);
       world = missionWorld(scene,plan);
+      if (hands) {
+        ladder = flightAccess(world.moveHatch);
+        hands.update(0);
+      }
       radio = squadRadio(plan,field.blocked);
     }
     if (audio) audio.setPlan(plan);
@@ -142,7 +154,7 @@ function start() {
   const controls = rangeInput({
     mission, interact, mouse, isOver:()=>drill.over, toggleDiagnostics() { inspector.toggle(); },
     select,reload,reset,unlock:audio.unlock,
-    toggleCrouch() { setCrouch(!duck); },
+    toggleCrouch() { if (!ladder?.moving) setCrouch(!duck); },
     toggleView() { visor = !visor; },
     toggleLock() {
       drill.toggleLock();
@@ -160,6 +172,7 @@ function start() {
     $('crouch').setAttribute('aria-pressed',String(duck));
   }
   function reload() {
+    if (ladder?.moving || ladder?.upper) return;
     drill.reload();
     if (!drill.reloading) noticeUntil = time+1.6;
   }
@@ -181,9 +194,10 @@ function start() {
     arrive();
   }
   function arrive(suitState=new SuitPhysics(),weapon=house ? 'rifle' : 'wrist') {
-    const start = plan?.insertion ?? plan?.spawn ?? spawn;
+    const inspect = !!ladder && location.hash==='#chariot';
+    const start = inspect ? ladderStart : plan?.insertion ?? plan?.spawn ?? spawn;
     leanController.reset();
-    yaw = -Math.PI/2;
+    yaw = inspect ? Math.PI/2 : -Math.PI/2;
     time = hit = kick = crouch = focus = 0;
     constrained = false;
     setCrouch(false);
@@ -204,11 +218,20 @@ function start() {
   arrive();
   function available() {
     if (!mission || !world.ready || transfer || drill.over || !crew.grounded) return null;
-    return operation.action(crew.position,drill.kills===drill.targets.length);
+    if (ladder?.moving) return null;
+    return ladder?.action(crew.position) ?? operation.action(crew.position,drill.kills===drill.targets.length);
   }
   function interact() {
     const action = available();
-    if (action==='breach') {
+    if (action==='climb' || action==='descend') {
+      if (ladder.begin(crew,yaw,pitch)) {
+        leanController.reset();
+        cameraMotion.reset();
+        setCrouch(false);
+        crouch = focus = 0;
+        audio.emit({type:'unseal',reduced:mouse.reducedMotion});
+      }
+    } else if (action==='breach') {
       operation.breach();
       drill.begin();
       audio.emit({type:action,position:new T.Vector3(plan.gate.x,plan.gate.y,1.5)});
@@ -342,6 +365,16 @@ function start() {
         input.lift = 0;
       }
     }
+    const climbing = ladder?.step(crew,dt,mouse.reducedMotion);
+    const safe = !!climbing || !!ladder?.upper;
+    if (climbing) {
+      ({yaw,pitch} = climbing);
+      input = {forward:0,right:0,lift:0,aimX:0,aimY:0};
+    } else if (safe) {
+      // Keep the two-seat cockpit clear of raised weapons and jet thrust.
+      input.aiming = input.trigger = input.single = input.jog = false;
+      input.lean = 0;
+    }
     if (input.jump || input.lift>0) setCrouch(false);
     if (input.jump || input.lift || input.forward || input.right || input.lean ||
         (mission && inspector.visible && world.ready && !transfer)) drill.begin();
@@ -349,10 +382,11 @@ function start() {
     ({yaw,pitch,crouch} = rangeMotion(motion,dt,input,{yaw,pitch,crouch,duck,grounded:crew.grounded,suit:crew.suit}));
     if (input.jump) crew.suit.requestJump();
     syncBodies();
-    crew.step(dt,travel,acceleration);
+    if (!climbing) crew.step(dt,travel,acceleration);
     operation?.visit(crew.position);
-    const floor = world?.floor(crew.position.x,crew.position.y) ?? 0;
+    const floor = climbing?.floor ?? (ladder?.upper ? ladder.floor : world?.floor(crew.position.x,crew.position.y) ?? 0);
     const inside = follow(dt,input,floor);
+    hands?.update(climbing?.progress ?? 0,eye);
     const {aimX,aimY} = input;
     const aim = sight.aim(eye,point,aimX,aimY);
     kick *= Math.exp(-dt*15);
@@ -365,13 +399,14 @@ function start() {
     const {sprint,slide} = crew.suit;
     const carry = sight.carry(sprint,dt,input.trigger || input.single);
     suit.update(crew,floor,time,dt,aim.yaw,aim.pitch,weapon,kick,exchange,rifleSpares,rifleSlot,crouch,leanController.amount,carry,slide);
-    sight.update(inside ? weapon : undefined,kick,time,aim.pitch,weapon==='rifle' ? exchange : drill.reloadProgress,
+    sight.update(inside && !safe ? weapon : undefined,kick,time,aim.pitch,weapon==='rifle' ? exchange : drill.reloadProgress,
       focus,crew.velocity.length()/GOLIATH.walkSpeed,carry,slide);
-    if (inside) muzzle.copy(sight.muzzle(weapon));
+    if (safe) muzzle.copy(eye);
+    else if (inside) muzzle.copy(sight.muzzle(weapon));
     else actor.getObjectByName(muzzles[weapon]).getWorldPosition(muzzle);
     const ray = house ? (field?.alignShot ?? alignShot)(eye,camera.position,aim.direction,drill.targets)
       : {origin:camera.position,direction:aim.direction};
-    const events = drill.step(dt,input.trigger,ray.origin,ray.direction,muzzle,input.single);
+    const events = drill.step(dt,!safe && input.trigger,ray.origin,ray.direction,muzzle,!safe && input.single);
     if (wing) events.push(...wing.update(dt,eye,world.ready && !transfer && !drill.over,yaw,world.boarding,world.cabinTime));
     const call = mission && drill.playing && !transfer && radio(drill.elapsed,drill.targets,events,eye,wing);
     inspector.update({dt,mode,plan,field,eye,yaw,drill,wing,events,call});
@@ -403,13 +438,18 @@ function start() {
       const action = available(), key = $('interact');
       key.hidden = !action;
       if (action) {
-        const prompt = action==='lift' ? 'F · Take lift' : 'F · Breach gate';
+        const prompt = prompts[action];
         if (key.textContent!==prompt) key.textContent = prompt;
       }
     }
+    const canSlide = !safe && crew.grounded && !duck && crew.suit.canSlide(crew.velocity);
+    const stance = canSlide ? 'Slide' : duck ? 'Stand' : 'Crouch';
+    if ($('stance-label').textContent!==stance) $('stance-label').textContent = stance;
+    document.body.classList.toggle('on-ladder',safe);
+    document.body.classList.toggle('slide-ready',canSlide);
     if (house) status.update({health:drill.health,kills:drill.kills,total:drones.length,
       time:elapsed+drill.elapsed,crouch,sprint,slide,allies:wing?.members.map(member=>member.health),events,playing:drill.playing,over:drill.over,
-      eye,yaw,call,phase:world?.phase,ally:wing?.health,lean:leanController.amount,armor:drill.armor,entered:plan?.entered,
+      eye,yaw,call,inCabin:!!ladder && floor>=ladder.floor,phase:ladder?.label || world?.phase,ally:wing?.health,lean:leanController.amount,armor:drill.armor,entered:plan?.entered,
       transition:transfer ? 'Lift · Deck 0'+transfer.to : '',transitionProgress:transfer ? transfer.time/1.6 : 0});
     if (inside) drawTacticalMap(radar,{plan,field,wing,drill,eye,yaw,mode});
     hud.update({weapon,sprint,slide,armor:house ? drill.armor : undefined,health:house ? drill.health : undefined,ammo:drill.ammo,reloadRequested:time<noticeUntil,capacity:drill.capacity,reloading,kills:drill.kills,
@@ -436,6 +476,7 @@ function start() {
     renderer.setAnimationLoop(null);
     window.removeEventListener('resize',resize);
     unload();
+    hands?.dispose();
     inspector.dispose();
     for (const item of [sight,suit,audio,hud]) item.dispose();
     removeHall?.();

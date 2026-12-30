@@ -13,6 +13,13 @@ const restThigh = Math.atan2(-kneeOffset,hipZ-kneeZ);
 const restShin = Math.atan2(kneeOffset,kneeZ-ankleZ);
 const jog = stride => MathUtils.smoothstep(stride,.8,1);
 
+// Mix in 45% smoothstep to cushion both ends of the drop. The visor
+// always eases. The leg rig applies this only to the sliding part of
+// the crouch, which leaves a fully braced knee on deck during braking.
+export function stanceDepth(crouch,slide=crouch) {
+  return crouch + .45*slide*(1-crouch)*(2*crouch-1);
+}
+
 // Leave the short brace at the hatch on two feet. Unload the knee before
 // the first full low stride, when the boots need to alternate support.
 export function kneelWeight({crouch=0,walk=0,airBlend=0,landing=0,slide=0,room=1}) {
@@ -36,10 +43,10 @@ export function gait(motion,lean=0,roll=0) {
   // The cinematic walk starts and finishes on the same pair of tracks.
   const stance = offset + (display ? .024 : .049*relaxed-.049*Math.min(1,walk*2.5));
   const track = Math.max(stance,.104+1.1*across-hipX);
-  // Stay lower at a jog. The second harmonic shifts compression just
-  // past heel strike, as weight transfers onto the receiving knee.
-  const load = .076*swing*swing + .035*jog(walk)*(walk*walk-swing*swing)
-    + .009*walk*walk*(1+Math.sin(2*gaitPhase));
+  // Keep some flex in the supporting knee through midstance. Cushion
+  // the helmet without shortening the planted stride at heel strike.
+  const load = .076*swing*swing + (.029+.022*jog(walk))*(walk*walk-swing*swing)
+    + .006*walk*walk*(1+Math.sin(2*gaitPhase));
   const drop = .009*relaxed + .006*walk + .012*walk*walk
     + load*Math.min(1,contact*extension)**2 + 1.2*track*across + .17*landing + .012*kick;
   const legHeight = hipZ-ankleZ-drop;
@@ -49,7 +56,7 @@ export function gait(motion,lean=0,roll=0) {
   const neckDrop = (1.94-hipZ)*(1-Math.cos(lean)*Math.cos(roll));
   const bob = neckDrop-.012*relaxed-.014*swing*swing-.045*landing-.006*kick;
   const low = hipZ-ankleZ-crouchDrop + bob*(1-kneelWeight(motion));
-  const height = MathUtils.lerp(upright,low,crouch);
+  const height = MathUtils.lerp(upright,low,stanceDepth(crouch,motion.slide ?? 0));
   return {contact,height,track};
 }
 
@@ -73,7 +80,7 @@ const heelReach = shinLength*Math.sin(shinPitch+restShin)-kneeReach;
 const legAxis = new Vector3(), swivel = new Quaternion(), up = new Vector3(0,0,1);
 
 export function step({side,thigh,shin,boot},phase,contact,track,stepOffset,motion) {
-  const {walk:stride,extension,slide,travelAngle,airBlend,thrust,rise,fall,landing,room,crouch=0} = motion;
+  const {walk:stride,extension,slide=0,travelAngle,airBlend,thrust,rise,fall,landing,room,crouch=0} = motion;
   // Center stance at phase .5. Match deck velocity at both ends of the
   // swing while damping the tangent to stay inside the available arc.
   const u = (phase + 1.5 + .5*contact) % 2;
@@ -91,7 +98,10 @@ export function step({side,thigh,shin,boot},phase,contact,track,stepOffset,motio
   // proportional to lift so even that edge stays clear in either direction.
   const lateral = Math.sin(travelAngle), forward = Math.cos(travelAngle);
   const roll = Math.cos(Math.PI*t);
-  const lift = swing ? stride*(1-.12*jog(stride))*(1-.55*crouch) * Math.sin(Math.PI*t)**2 * (1+.3*roll) : 0;
+  // Settle the leading sole before extending into the slide, even when
+  // the operator pressed crouch halfway through a recovery step.
+  const plant = side>0 ? MathUtils.smoothstep(slide,0,.5) : 0;
+  const lift = swing ? stride*(1-.12*jog(stride))*(1-.55*crouch)*(1-plant) * Math.sin(Math.PI*t)**2 * (1+.3*roll) : 0;
   let pitch = .44*lift*roll*forward;
   let z = thigh.position.z-ankleZ-.124*lift;
   let drift = -thigh.position.y;

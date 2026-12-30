@@ -116,7 +116,6 @@ dd{margin:0;color:#a4e2eb}
   #lift [data-key=KeyC]{font-size:20px}
   #lift [data-key=Space]{font-size:11px;line-height:1.15}
   #lift [data-key=Space] span{display:block;color:#a4e2eb}
-  #lift #crouch::after{content:' / Slide'}
   #lift svg{width:26px;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
   #lift [data-key=KeyE] svg{transform:scaleX(-1)}
   .goliath-hud .visor-instrument{bottom:calc(var(--thumbs) + 101px)}
@@ -174,6 +173,11 @@ body:has([value=ship]:checked) .earth,body:not(:has([value=ship]:checked)) .ship
   .mission #tools{left:max(16px,env(safe-area-inset-left));top:max(16px,env(safe-area-inset-top))}
   .mission #controls button{font-size:12px;padding:7px 8px}
   .mission #controls #fire{min-width:0}
+}
+.on-ladder :is(#hud-reticle,.visor-loadout,#controls){visibility:hidden}
+@media(min-width:751px) and (min-height:481px){
+  .on-ladder #interact{top:78%}
+  .slide-ready #house-posture::after{content:"  ·  X Slide";color:#ffbd86}
 }
 #interact{
   position:fixed;left:50%;top:64%;transform:translate(-50%,-50%);z-index:2;
@@ -246,7 +250,7 @@ body:has([value=ship]:checked) .earth,body:not(:has([value=ship]:checked)) .ship
       <svg viewBox="0 0 28 24" aria-hidden="true"><use href="#lean-icon"/></svg>
     </button>
     <button data-key="Space" aria-keyshortcuts="Space J" aria-label="Jump. Hold to boost" title="Tap to jump, hold to boost (Space)">Jump<span>Boost</span></button>
-    <button id="crouch" aria-pressed="false" aria-keyshortcuts="X" title="Toggle crouch or slide while sprinting (X)"><kbd>X</kbd>Crouch</button>
+    <button id="crouch" aria-pressed="false" aria-keyshortcuts="X" title="Toggle crouch or slide while sprinting (X)"><kbd>X</kbd><span id="stance-label">Crouch</span></button>
     <button data-key="ShiftLeft" aria-keyshortcuts="Shift" title="Hold while moving forward to sprint (Shift)">Run</button>
     <button data-key="KeyC" aria-keyshortcuts="C" aria-label="Descend" title="Descend (C)">↓</button>
   </div>
@@ -286,8 +290,8 @@ body:has([value=ship]:checked) .earth,body:not(:has([value=ship]:checked)) .ship
       <dt>Move</dt><dd>WASD or left stick. W follows your view.</dd>
       <dt>Sprint</dt><dd>Hold Shift or Run while moving forward, or push the stick past the top edge.</dd>
       <dt>Lean</dt><dd>Hold Q for left or E for right. Release to center.</dd>
-      <dt>Crouch or slide</dt><dd>Press X or tap Crouch. At speed you slide and finish crouched. Press again to stand.</dd>
-      <dt class="operation">Interact</dt><dd class="operation">Press F or tap the prompt at the gate or lift.</dd>
+      <dt>Crouch or slide</dt><dd>Press X or tap Crouch. Hold Shift + W until Crouch changes to Slide, then press X to slide. Press X again to stand.</dd>
+      <dt class="operation">Interact</dt><dd class="operation">Press F or tap the prompt at the gate or lift. In the Chariot, head aft after touchdown and use F at the ladder to open the hatch and climb. Press F upstairs to return.</dd>
       <dt>Aim down sights</dt><dd>Hold the right mouse button or Aim</dd>
       <dt>Fire</dt><dd>Click, tap or press Enter to fire through the center sight. Hold Fire for a burst.</dd>
       <dt>Jump / boost</dt><dd>Tap Space or Jump to hop off the deck. Hold for jet thrust. J also jumps.</dd>

@@ -26,7 +26,7 @@ button:disabled{opacity:.5;cursor:default}
 button:enabled:hover,select:hover,a:hover{color:var(--ink);background:#21303c}
 a{text-decoration:none;font-size:14px}
 .links{gap:6px}
-#fly,#deploy,#skiff-pdc{color:var(--accent);border-color:#a85e40}
+#fly,#deploy,#skiff-pdc,#climb{color:var(--accent);border-color:#a85e40}
 nav button{border-color:transparent}
 button[aria-pressed=true]{background:#37261f;border-color:#935235;color:var(--accent)}
 #views{width:100%;justify-content:space-between;border-top:1px solid var(--line);padding-block:8px}
@@ -80,7 +80,7 @@ footer strong{color:var(--ink);margin-right:10px}
   footer{font-size:13px;display:grid;gap:8px}
   #controls{justify-content:flex-end;gap:6px}
   #hint{display:inline;margin-right:auto}
-  #controls:has(:is(#deploy,#skiff-pdc):not([hidden])) #hint{display:none}
+  #controls:has(:is(#deploy,#skiff-pdc,#climb):not([hidden])) #hint{display:none}
 }
 @media(max-width:640px){
   .identity{gap:6px}
@@ -119,7 +119,7 @@ footer strong{color:var(--ink);margin-right:10px}
 }
 @media(max-height:550px) and (max-width:640px){
   #views button,#modes button{padding-block:2px}
-  footer:has(:is(#deploy,#skiff-pdc):not([hidden])) p{display:none}
+  footer:has(:is(#deploy,#skiff-pdc,#climb):not([hidden])) p{display:none}
   #controls{margin-left:auto}
 }
 @media(max-height:365px),(max-height:450px) and (max-width:640px){
@@ -293,6 +293,7 @@ body:has(#damage-controls:not([hidden])) canvas{cursor:crosshair}
   <p aria-live="polite"><strong id="location"></strong><span id="note"></span></p>
   <div id="controls">
     <span id="hint">Drag to orbit · Scroll to zoom</span>
+    <a id="climb" href="goliath-range.html#chariot" hidden>Climb to cockpit</a>
     <button id="skiff-pdc" hidden>Deploy PDC</button>
     <button id="deploy" hidden>Separate dropships</button>
     <button id="wireframe" aria-pressed="false">Wireframe</button>

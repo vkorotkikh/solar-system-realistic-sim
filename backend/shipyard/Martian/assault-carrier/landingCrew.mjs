@@ -29,7 +29,7 @@ function shell(g,finish,...rings) {
   if (typeof finish !== 'string') mesh.material = finish;
 }
 
-function helmet(g,turn) {
+function helmet(g,turn,flight=false) {
   drum(g,'black',0,.597,0,.137,.089,16).rotateX(-Math.PI/2);
   drum(g,'steel',0,.609,0,.151,.026,16).rotateX(-Math.PI/2);
   const head = joint(g,0,.625,.016,.055);
@@ -41,8 +41,17 @@ function helmet(g,turn) {
   shield.position.set(0,.145,.036);
   head.add(shield);
   // Raised brow, jaw guard, comms discs and a pair of recessed work lights.
-  shell(head,graphite,[.211,.135,.157,.076,.016],[.243,.129,.155,.069,.014],
+  shell(head,flight?'cream':graphite,[.211,.135,.157,.076,.016],[.243,.129,.155,.069,.014],
     [.29,.093,.109,.059],[.304,.057,.074,.039]);
+  if (flight) {
+    head.name = 'Flight helmet';
+    block(head,'oxide',0,.305,0,.053,.006,.15);
+    block(head,'oxide',0,.298,-.092,.053,.039,.006).rotation.x = 1.19;
+    block(head,'oxide',0,.267,-.126,.053,.061,.006).rotation.x = .598;
+    block(head,'edge',0,.145,-.133,.108,.042,.015);
+    block(head,'black',0,.145,-.143,.082,.018,.007);
+    for (const s of sides) drum(head,'ion',s*.158,.136,.004,.018,.009,8).rotateY(Math.PI/2);
+  }
   shell(head,graphite,[.004,.078,.092,.041,.017],[.046,.106,.133,.05,.039],
     [.08,.084,.065,.041,.111]);
   block(head,'black',0,.059,.176,.081,.033,.015);
@@ -144,12 +153,16 @@ function boot(g,side,z,roll) {
   const h = clearance/Math.cos(slope)-z*Math.tan(slope);
   const ankle = joint(g,side*.106,h,z,pitch);
   ankle.name = 'Ramp boot';
+  bootShell(ankle);
+  return ankle.position;
+}
+
+function bootShell(ankle) {
   shell(ankle,'black',[-.112,.082,.156,.032,.056],[-.068,.086,.156,.034,.056]);
   shell(ankle,graphite,[-.068,.081,.151,.037,.056],[-.011,.078,.139,.037,.049],
     [.064,.068,.079,.029]);
   block(ankle,'steel',0,-.044,.178,.115,.052,.048);
   for (let i=-1;i<=1;i++) block(ankle,'black',.036*i,-.052,.2,.019,.042,.011);
-  return ankle.position;
 }
 
 function leg(g,hip,ankle) {
@@ -215,4 +228,58 @@ export function landingCrew() {
   recon.name = 'Airlock Goliath';
   poweredSuit(recon,0,0,0,.14);
   return crew;
+}
+
+// Flight gloves wrap the vertical yoke grips. Braced elbows sit inboard of
+// the throttle quadrants so the forearms pass either side of the knees.
+function pilotArm(pilot,s) {
+  const shoulder = joint(pilot,s*.231,1.148,.326,.492);
+  shoulder.rotation.z = s*.163;
+  shell(shoulder,'black',[-.326,.059,.069,.031],[-.126,.084,.094,.044],[.056,.078,.085,.044]);
+  shell(shoulder,graphite,[-.108,.082,.104,.043],[-.051,.099,.115,.052],
+    [.053,.095,.108,.048],[.103,.062,.073,.038]);
+  shell(shoulder,'oxide',[-.103,.085,.108,.045],[-.081,.097,.115,.05]);
+  block(shoulder,'cream',s*.099,0,0,.008,.021,.089);
+  drum(pilot,'black',s*.282,.881,.184,.074,.135,10).rotateY(Math.PI/2);
+  drum(pilot,'steel',s*.348,.881,.184,.049,.013,10).rotateY(Math.PI/2);
+  loft(pilot,'slate',[
+    [.171,s*.281,.881,.065,.068,.029],[.249,s*.272,.883,.077,.079,.038],
+    [.399,s*.219,.9,.062,.059,.028],[.451,s*.205,.906,.048,.051,.024],
+  ]).material = graphite;
+  drum(pilot,'black',s*.206,.906,.44,.058,.046,10);
+  drum(pilot,'oxide',s*.206,.906,.456,.059,.013,10);
+  const hand = joint(pilot,s*.201,.91,.541);
+  hand.name = 'Flight glove';
+  hand.rotation.z = -s*.22;
+  block(hand,'black',s*.019,0,-.047,.074,.106,.052);
+  block(hand,'plate',s*.043,0,-.021,.024,.085,.063);
+  for (let i=0;i<4;i++) {
+    block(hand,'black',s*.041,i*.025-.038,.011,.029,.023,.067);
+    block(hand,'slate',s*.009,i*.025-.038,.04,.078,.023,.026);
+  }
+  block(hand,'black',-s*.036,.039,-.021,.033,.051,.078).rotation.x = -.4;
+}
+
+// Called only for the live landing, before the static cabin mesh is baked.
+// The shipyard keeps empty seats and its separate disembarking crew.
+export function seatPilots(cabin) {
+  for (const station of cabin.getObjectsByProperty('name','Flight station')) {
+    // Fit the tall suit cradle to the seated pilot's neck ring.
+    station.getObjectByName('Harness frame').scale.y = .85;
+    const pilot = joint(station,0,0,0);
+    pilot.name = 'Chariot pilot';
+    const hip = .626;
+    const torso = joint(pilot,0,hip,.262,.085);
+    torso.scale.y = 1.06;
+    harness(torso);
+    helmet(torso,-Math.sign(station.position.x)*.065,true);
+    const legs = joint(pilot,0,0,.262);
+    for (const s of sides) {
+      // Seat the sole against the pedal's 0.55 rad inclined tread.
+      const ankle = joint(legs,s*.124,.19,.508,.55-Math.PI/2);
+      bootShell(ankle);
+      leg(legs,hip,ankle.position);
+      pilotArm(pilot,s);
+    }
+  }
 }

@@ -4,7 +4,8 @@ import { blocked, traceCover } from './houseTrace.mjs';
 import { hall } from './houseView.mjs';
 
 const practice = {hall,blocked,traceCover};
-const rifleHeight = 1.715, aimBelowEye = .29;
+const rifleHeight = 1.715, aimBelowEye = .29, practiceAim = .24;
+export const rifleOffset = .12;
 const shot = new Ray();
 const shoulder = new Vector3(), muzzle = new Vector3(), wingHit = new Vector3();
 
@@ -31,15 +32,16 @@ export function clearRifle(position,eye,field,target) {
   const distance = Math.hypot(dx,dy);
   if (distance<.62 || c*dx+s*dy < .985*distance) return false;
 
-  let pitch = 0;
-  if (field) {
-    if (!Number.isFinite(yaw) || !field.hall.containsPoint(position) || !field.hall.containsPoint(eye)) return false;
-    pitch = Math.max(-.62,Math.min(.62,Math.atan2(eye.z-aimBelowEye-rifleHeight,distance-.06)));
-    if (target) target.pitch = pitch;
-  }
+  if (field && (!Number.isFinite(yaw) || !field.hall.containsPoint(position) || !field.hall.containsPoint(eye))) return false;
+  // In the house the marker is offset to the right. Pitch along the
+  // barrel to the same point on the suit used as the centre of spread.
+  const run = field ? distance : c*dx+s*dy;
+  const rise = eye.z-(field ? aimBelowEye : practiceAim)-rifleHeight;
+  const pitch = Math.max(-.62,Math.min(.62,Math.atan2(rise,run-.06)));
+  if (target) target.pitch = pitch;
   shoulder.set(position.x,position.y,rifleHeight);
   const reach = .06+.5*Math.cos(pitch);
-  muzzle.set(position.x+reach*c+.12*s,position.y+reach*s-.12*c,shoulder.z+.5*Math.sin(pitch));
+  muzzle.set(position.x+reach*c+rifleOffset*s,position.y+reach*s-rifleOffset*c,shoulder.z+.5*Math.sin(pitch));
   const scene = field ?? practice;
   return (!field || field.hall.containsPoint(muzzle)) && !scene.blocked(shoulder,muzzle)
     && !scene.blocked(muzzle,eye);
@@ -60,7 +62,7 @@ function shoot({target,state,eye,targets,events,field,player,wing,lean}) {
   const spread = .3+(field ? .038 : .036)*distance+.1*target.speed;
   const side = (2*((.13+n*.618034)%1)-1)*spread;
   const lift = (((.7+n*.414214)%1)-.5)*spread;
-  const offset = field ? state.climb*distance-aimBelowEye : -.24;
+  const offset = field ? state.climb*distance-aimBelowEye : -practiceAim;
   shot.origin.copy(muzzle);
   shot.direction.set(-side*Math.sin(target.yaw),side*Math.cos(target.yaw),lift+offset)
     .add(state.track).sub(muzzle).normalize();
@@ -100,7 +102,7 @@ export function createDroneFire(field,lean) {
   const solo = [null];
   return function fire(dt,target,player,targets,events,wing=null) {
     if (!(dt>0 && Number.isFinite(dt))) return;
-    const state = states[target.id] ??= {track:new Vector3(),round:0,burst:0,wait:0,hold:0};
+    const state = states[target.id] ??= {track:new Vector3(),round:0,burst:0,wait:0,hold:0,health:target.health};
     if (!Array.isArray(wing)) {
       solo[0] = wing;
       wing = solo;
@@ -115,8 +117,12 @@ export function createDroneFire(field,lean) {
     target.flash = Math.max(0,target.flash-dt);
     state.wait = Math.max(0,state.wait-dt);
     state.hold = Math.max(0,state.hold-dt);
-    if (field && target.impact && state.impact!==target.impact.id) {
-      state.impact = target.impact.id;
+    // Practice hits reduce health directly. The field also reports
+    // absorbed strikes through its impact record.
+    const flinch = field ? target.impact && state.impact!==target.impact.id : target.health<state.health;
+    state.health = target.health;
+    if (flinch) {
+      state.impact = target.impact?.id;
       state.wait = Math.max(state.wait,.21);
       state.burst = 0;
       target.aim = 0;

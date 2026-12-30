@@ -4,6 +4,7 @@ import { batchSkiff } from './skiffPDC.mjs';
 import { bindSkiffPDC } from './skiffMotion.mjs';
 import { lander } from './bay.mjs';
 import { dropshipInterior } from './dropshipInterior.mjs';
+import { chariotFinishes } from './goliath/chariotFinish.mjs';
 import { landingCrew } from './landingCrew.mjs';
 import { landingStage, hoverHeight } from './landing.mjs';
 import layout from './layout.json' with { type:'json' };
@@ -26,7 +27,7 @@ export const mountView = {
 };
 export const cabinView = {
   title:'Chariot · Marine cabin', dir:[.0003,.0009,-.04], at:[.05,hoverHeight-1.08,4.61],
-  note:'A 3.62 m aisle narrows to 2.94 m at the airlock. Drag to look back at the ladder to the flight deck.',
+  note:'A 3.62 m aisle narrows to 2.94 m at the airlock. Choose Climb to cockpit to enter the Earth mission at the aft ladder.',
 };
 export const landingView = {
   title:'Chariot · Final approach', dir:[-16,-3.65,30], at:[0,1.85,12],
@@ -39,7 +40,8 @@ function cabin(open,loaded=true) {
   const group = new T.Group();
   group.name = 'Chariot · Crew and Marine cabin';
   dropshipInterior(group,open,loaded);
-  batch(group);
+  if (open) chariotFinishes().bakeCabin(group);
+  else batch(group);
   return group;
 }
 
@@ -76,7 +78,6 @@ export function chariotViews(finish) {
     (flight.visible ? moveFlight : moveLanded)(progress);
   }
   const open = cabin(true);
-  landed.add(open);
   let site, crew;
   const ambient = new T.HemisphereLight();
   function sun(color,power,x,y,z) {
@@ -133,6 +134,8 @@ export function chariotViews(finish) {
     }
   }
   craft.traverse(finish);
+  // The cabin already has close-up materials shared with Earth.
+  landed.add(open);
   // The section plane bisects the roof PDC and the forward ramp.
   landed.traverse(mesh => {
     if (!mesh.isMesh || mesh.parent === open) return;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Box3, Matrix4, PerspectiveCamera, Raycaster, Vector3 } from 'three';
+import { Box3, Matrix4, PerspectiveCamera, Quaternion, Raycaster, Vector3 } from 'three';
 import { createDrill } from './drill.mjs';
 import { rifleReload } from './reload.mjs';
 import { createGoliath, strideLength } from './rig.mjs';
@@ -50,6 +50,39 @@ test('chase and visor fire through the pointer after a resize or pan', t => {
       assert.ok(Math.abs(1-direction.length()) < 1e-12);
       assert.ok(pitch >= -.92 && pitch <= .85);
     }
+  }
+});
+
+test('the wrist housing leaves the turning barrels visible through recoil', t => {
+  const {camera,rig,sight} = fixture(t);
+  const axis = camera.getObjectByName('Right wrist').position.clone().normalize();
+  const bore = new Quaternion().setFromUnitVectors(new Vector3(0,0,-1),axis);
+  for (const aspect of [16/9,390/844]) for (const fov of [49,68]) for (const kick of [0,1]) {
+    camera.fov = fov;
+    camera.aspect = aspect;
+    camera.updateProjectionMatrix();
+    rig.pose({weapon:'wrist',kick});
+    sight.update('wrist',kick);
+    sight.rotor.quaternion.setFromAxisAngle(axis,-kick*Math.PI/6);
+    camera.updateMatrixWorld(true);
+    const parts = [];
+    camera.traverseVisible(part => { if (part.isMesh) parts.push(part); });
+    assert.ok(sight.rotor.getWorldPosition(new Vector3()).distanceTo(sight.muzzle('wrist')) < 1e-7);
+    // Probe the outside of each jacket, 14 mm behind the crown. A visible
+    // marker alone can still leave the entire rotor hidden by the cuff.
+    let visible = 0;
+    for (let i=0; i<6; i++) {
+      const a = i*Math.PI/3;
+      const point = new Vector3(.029*Math.cos(a),.029*Math.sin(a),.014).applyQuaternion(bore);
+      sight.rotor.localToWorld(point);
+      const screen = point.clone().project(camera);
+      if (Math.abs(screen.x)>1 || Math.abs(screen.y)>1) continue;
+      const ray = new Raycaster();
+      ray.setFromCamera(screen,camera);
+      const [hit] = ray.intersectObjects(parts,false);
+      if (hit?.object.parent===sight.rotor && hit.point.distanceTo(point)<.005) visible++;
+    }
+    assert.ok(visible>=2,'hidden rotor '+JSON.stringify({aspect,fov,kick}));
   }
 });
 

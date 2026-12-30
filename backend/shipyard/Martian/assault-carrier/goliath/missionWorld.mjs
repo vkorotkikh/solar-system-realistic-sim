@@ -32,6 +32,7 @@ export function missionWorld(scene,plan) {
   const hatch = breach(root,plan);
   return {
     contacts:lighting.contacts,
+    moveHatch:landing?.hatch,
     floor(x,y) { return landing?.floor(x,y) ?? 0; },
     get ready() { return landing ? landing.ready : !plan.gate || plan.gate.open; },
     get phase() { return landing?.phase ?? hatch.phase; },

@@ -1,6 +1,7 @@
 import { ExtrudeGeometry, Group, Mesh, Path, Shape, Vector2 } from 'three';
 import { block, drum, material } from '../battlecruiser-precursor/forms.mjs';
 import { stencil, strip } from './panels.mjs';
+import { hatchFittings, shieldFittings } from './skiffFittings.mjs';
 import layout from './layout.json' with { type:'json' };
 
 const beam = layout.dropshipWidthM / 2;
@@ -129,6 +130,7 @@ function engine(g,side,index,open) {
     block(corner,'steel',s*1.45,-1.27,-3.51,.25,2.45,.22);
     for (let i=0; i<4;i++) block(corner,'plate',s*1.45,-.6-i*.52,-3.37,.38,.18,.095);
   }
+  shieldFittings(panel,reach);
   block(corner,'black',0,-1.4,-3.64,width,2.83,.09);
   block(corner,'black',0,.05,-1.9,width,.14,3.68);
   block(corner,'steel',0,soleY-hingeY+(open?.09:-.041),open?-4.3:-stroke-.59,width,.082,1.19)
@@ -175,6 +177,7 @@ function cargoHatch(g, side) {
     drum(g,'steel',side*(beam-.55),.927,11+d*1.89,.132,1.88,12);
     for (const t of sides) block(g,'black',side*(beam-.55),.92,11+d*1.89+t*.67,.285,.316,.126);
   }
+  hatchFittings(face,side);
   block(g,'steel',side*(beam-.86),1.43,11,.35,.4,5.57);
   for (const z of [9,11,13]) block(g,'slate',side*(beam-.86),1.649,z,.39,.04,1.64);
 }

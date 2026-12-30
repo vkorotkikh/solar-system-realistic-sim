@@ -68,6 +68,17 @@ test('ducking mid-burst blocks further fire and standing restarts the warning', 
   assert.equal(advance(.2).length,1);
 });
 
+test('a hit interrupts a practice burst and the shooter must re-acquire before returning fire', () => {
+  const {target,advance} = setup();
+  assert.equal(advance(.85).length,1);
+  target.health -= 20;
+  assert.deepEqual(advance(.2),[]);
+  assert.equal(target.aim,0);
+  assert.deepEqual(advance(.7),[]);
+  assert.ok(target.aim>.5 && target.aim<1);
+  assert.equal(advance(.15).length,1);
+});
+
 test('a clear sensor cannot fire a marker intersecting the side of a doorway', () => {
   const {eye,target,advance} = setup();
   target.position.set(2.13,.45,1.38);

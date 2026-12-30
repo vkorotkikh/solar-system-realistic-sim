@@ -1,7 +1,7 @@
 import { MathUtils } from 'three';
 import { confined } from './houseView.mjs';
 import { changeStance, operatorMove } from './operator.mjs';
-import { crouchDrop } from './step.mjs';
+import { crouchDrop, stanceDepth } from './step.mjs';
 
 const frameTime = dt => Number.isFinite(dt) ? MathUtils.clamp(dt,0,.1) : 0;
 
@@ -12,10 +12,10 @@ export function rangeMotion({travel,forward,right,walkSpeed,mission},dt,input,
   if (Number.isFinite(input.turn)) yaw += input.turn;
   if (Number.isFinite(input.tilt)) pitch = MathUtils.clamp(pitch+input.tilt,-.8,.65);
   operatorMove(travel,yaw,input,forward,right);
+  // Start from the last physical knee position, even if the operator
+  // cancels the slide mid-drop. The stride request can clear it below.
+  if (grounded && Number.isFinite(suit?.slide)) crouch = Math.max(crouch,suit.slide);
   crouch = changeStance(crouch,duck && grounded,dt);
-  // Follow the faster knee drop on entry. Keep the stance latched while
-  // the slide tapers back to an ordinary crouched walk.
-  if (duck && grounded && suit?.slide) crouch = Math.max(crouch,suit.slide);
   const run = grounded && !duck && !crouch && !!input.jog && input.forward>0 &&
     !travel.z && !input.jump && !input.aiming && !input.trigger && !input.single;
   suit?.stride(run,duck);
@@ -30,8 +30,14 @@ export function followCamera({camera,cameraMotion,eye,point,direction,projection
   dt,input,{crew,field,leanController,pitch,crouch,landing,kick,visor,constrained,focus,floor=0,shake=0,steady}) {
   dt = frameTime(dt);
   const aiming = !!input.aiming;
+  // Crew.step has advanced the slide since the movement input was read.
+  // Follow the same knee as the rig this frame.
+  const slide = crew.suit?.slide;
+  const knee = Number.isFinite(slide) ? Math.max(crouch,slide) : crouch;
+  const stance = stanceDepth(knee);
+  const load = cameraMotion.load(crew,dt,aiming,steady);
   eye.copy(crew.position);
-  eye.z += floor - (.032 + .085*landing + crouchDrop*crouch);
+  eye.z += floor - (.032 + .085*landing + MathUtils.lerp(load,crouchDrop,stance));
   leanController.update(eye,right,crew.grounded ? input.lean : 0,dt);
 
   // Converge both sights on the middle target's starting plane. Keep the

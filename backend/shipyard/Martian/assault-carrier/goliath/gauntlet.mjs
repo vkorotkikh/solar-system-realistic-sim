@@ -26,13 +26,17 @@ function surface(profile, exponent) {
 
 // The right bracer wraps an additional swept, hollow fairing. Its aft edge
 // continues above the elbow cutout. The heel wraps the rotary gun bearing.
-const fairing = surface([
+const fairingProfile = [
   [1080,346,-26,43,36], [1170,342,  -9,60,69], [1260,335,27,63,89],
   [1350,337, 69,59,88], [1430,348,111,50,81],
-],2.85);
+];
 
 export function gauntlet(g,s,hero) {
   const right = s < 0;
+  // Let the housing recede behind the bearing on the playable suit.
+  const fairing = surface(hero ? [
+    [1121,348,-22,36,36], [1170,342,-9,50,52], ...fairingProfile.slice(2),
+  ] : fairingProfile,2.85);
   const shell=surface(forearm.map(([z,x,...section]) => {
     const taper=right ? 0 : 6*Math.min(1,Math.max(0,(1260-z)/70));
     return [z,x-taper,...section];
@@ -168,15 +172,16 @@ export function gauntlet(g,s,hero) {
     const n = hero ? 32 : 10;
     const loop = (z,slope,h) => Array.from({length:n+1},(_,i) =>
       fairing(360*i/n,z-slope*Math.cos(2*Math.PI*i/n),h));
-    const top=loop(1383,44,0), base=loop(1098,-10,0);
+    const start = hero ? 1122 : 1098;
+    const top=loop(1383,44,0), base=loop(start,-10,0);
     const split=loop(1177,-4,1), heel=loop(1170,-4,3), gasket=loop(1175,-4,2.2);
-    skin('plate',[base,loop(1104,-10,2),heel]);
+    skin('plate',[base,loop(start+6,-10,2),heel]);
     skin(hero ? 'oxide' : 'copper',[heel,gasket]);
     skin('rubber',[gasket,loop(1176,-4,-2),split]);
     skin('plate',[split,loop(1260,0,0),loop(1378,44,1),top]);
-    const upper=loop(1376,44,-6), lower=loop(1105,-10,-5);
+    const upper=loop(1376,44,-6), lower=loop(start+7,-10,-5);
     skin('shadow',[top,loop(1383,44,-3),upper]);
-    skin('shadow',[lower,loop(1098,-10,-2),base]);
+    skin('shadow',[lower,loop(start,-10,-2),base]);
     for (const [row,rev] of [[upper,false],[lower,true]]) {
       const half=n/2;
       const cap=[row.slice(1,half),row.slice(half+1,n).reverse()];
@@ -215,6 +220,10 @@ export function gauntlet(g,s,hero) {
         rod(g,'shadow',world([x,93,1395]),world([x,98,1405]),.0065,10);
       }
       recess(saddle,50,1142,40,29,2.2,'shadow','plate');
+      // Wrap the heat vents around the shoulder of the bearing.
+      for (const a of [95,111,127,143,159]) {
+        recess(fairing,a,1146,12,27,2,'edge');
+      }
       // Twin inset strips on the turning face of the gun fairing.
       for (const a of [95,133]) {
         recess(fairing,a,1267,15,74,.7,'shadow');

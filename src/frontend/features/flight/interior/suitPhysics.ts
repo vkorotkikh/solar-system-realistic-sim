@@ -56,6 +56,10 @@ export class SuitPhysics {
     if (!this.jumpTime) this.jumpQueued = true;
   }
 
+  canSlide(velocity: Vector3) {
+    return Math.hypot(velocity.x, velocity.y) > SLIDE_ENTRY;
+  }
+
   /** Sample once before Crew.step. Only the transition into crouch can start a slide. */
   stride(run: boolean, duck: boolean) {
     this.running = run && !duck;

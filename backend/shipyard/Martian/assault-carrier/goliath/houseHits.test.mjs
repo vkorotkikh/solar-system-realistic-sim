@@ -81,3 +81,20 @@ test('a stride extends the boot and a descending shot reaches the crown before t
   assert.equal(hit,bot);
   assert.ok(Math.abs(end.z-1.97)<1e-8);
 });
+
+test('practice boots stagger at rest and the legs turn across the aim line when strafing', () => {
+  const bot = drone(0,8,0);
+  const toe = new Vector3(.22,9,.05), heel = new Vector3(-.13,7,.05);
+  assert.equal(cast(toe,new Vector3(.22,8,.05),[bot]).hit,bot);
+  assert.equal(cast(heel,new Vector3(-.13,8,.05),[bot]).hit,bot);
+  bot.speed = 1.5;
+  bot.velocity = new Vector3(bot.speed,0,0);
+  const across = z => cast(new Vector3(2,8.3,z),new Vector3(0,8.3,z),[bot]).hit;
+  assert.equal(across(.06),undefined);
+  assert.equal(across(.32),undefined);
+  bot.velocity.set(0,bot.speed,0);
+  assert.equal(across(.06),bot);
+  assert.equal(across(.32),bot);
+  assert.equal(across(1.5),bot);
+  assert.equal(across(1.82),undefined);
+});

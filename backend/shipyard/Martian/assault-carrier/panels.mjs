@@ -1,6 +1,15 @@
 import { BoxGeometry, Group, Mesh } from 'three';
 import { block, material } from '../battlecruiser-precursor/forms.mjs';
 
+export function station(g,name,x,y,z,yaw=0) {
+  const frame = new Group();
+  frame.name = name;
+  frame.position.set(x,y,z);
+  frame.rotation.y = yaw;
+  g.add(frame);
+  return frame;
+}
+
 // Connect two rings of the pressure shell, counterclockwise as seen from the bow.
 // Armor strips have real returns at the seams, including on the raked front face.
 export function strip(parent, paint, a, b, c, d, depth) {

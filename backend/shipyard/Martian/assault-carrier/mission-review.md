@@ -4,6 +4,12 @@ Start [Earth](goliath-range.html#earth) or [Ship](goliath-range.html#ship). Afte
 
 The interactive [architecture diagram](../../../../docs/goliath/architecture.html) traces shared controls, the carrier and mission systems. The [workflow](../../../../docs/goliath/workflow.html) follows both deployments. Open the HTML files in a browser to inspect source locations.
 
+## Inside the Chariot
+
+In [Earth](goliath-range.html#earth), wait for the ramp to deploy. Back up with **S** along the center aisle for about three seconds, or turn around and walk toward the orange ladder rungs. The [ladder shortcut](goliath-range.html#chariot) starts you facing them. Press **F** or tap **Open hatch & climb**. Watch the two latch strips separate as the gloves move from the rungs to the grab rails.
+
+Move and look around behind the side-by-side seats. The instruments are for inspection. The rifle stays lowered and the jets stay off. Press **F** to descend. The hatch reseals behind you and you face the ramp, ready to advance with **W**. The Earth mission stays live throughout the trip.
+
 ## Inside the Mosquito
 
 You and Goliath 2 start in the aisle by two empty jump seats. Three reserve Marines sit along each wall. Two release their restraints and join the boarding team. Four stay aboard under the grab rails. The solid inner doors separate the cabin from the breaching collar and conceal the target hull during approach and detonation.

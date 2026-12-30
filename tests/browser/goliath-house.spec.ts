@@ -138,5 +138,20 @@ test('take cover, exchange fire and switch ranges in the offline Goliath house',
     await mode.tap();
     await expectReady();
   });
+
+  await test.step('The stance control signals slide speed and the operator stays low at cover', async () => {
+    const action = page.locator('#stance-label');
+    await page.keyboard.down('Shift');
+    await page.keyboard.down('w');
+    await expect(action).toHaveText('Slide');
+    await page.keyboard.press('x');
+    await page.keyboard.up('w');
+    await page.keyboard.up('Shift');
+    await expect(posture).toHaveText('Sliding');
+    await expect(posture).toHaveText('Crouched');
+    await expect(action).toHaveText('Stand');
+    await crouch.tap();
+    await expect(posture).toHaveText('Standing');
+  });
   expect(errors).toEqual([]);
 });

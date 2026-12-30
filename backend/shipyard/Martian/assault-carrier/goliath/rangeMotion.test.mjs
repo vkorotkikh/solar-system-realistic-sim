@@ -98,6 +98,46 @@ test('a slide lowers the visor promptly and leaves the operator crouched until X
   close(state.crouch,0);
 });
 
+test('cancelling a slide during the drop rises from the current knee position',()=>{
+  const {state,motion,frame} = fixture('house');
+  state.suit = state.crew.suit = {slide:0,stride(run,duck){ this.slide = duck ? .6 : 0; }};
+  state.visor = state.duck = true;
+  frame();
+  const dropped = motion.eye.z;
+  state.duck = false;
+  frame();
+  close(state.crouch,.6-2.4/60);
+  assert.ok(motion.eye.z>dropped && motion.eye.z<dropped+.04);
+});
+
+test('weight settles smoothly with actual speed and leaves aimed and reduced-motion views steady',()=>{
+  for (const visor of [false,true]) for (const hz of [30,60,120]) {
+    const {state,motion,frame} = fixture('lanes');
+    state.visor = visor;
+    state.crew.velocity = new Vector3(0,-2.6,0);
+    frame({},1/hz);
+    assert.ok(motion.eye.z<2.048 && motion.eye.z>2.035);
+    for (let i=1;i<hz;i++) frame({},1/hz);
+    const loaded = motion.eye.z;
+    assert.ok(loaded>2.01 && loaded<2.03);
+    state.crew.velocity.set(2.6,0,0);
+    for (let i=0;i<hz;i++) {
+      frame({},1/hz);
+      close(motion.eye.z,loaded);
+    }
+    for (let i=0;i<hz;i++) frame({aiming:true},1/hz);
+    close(motion.eye.z,2.048);
+    state.steady = true;
+    frame({},1/hz);
+    close(motion.eye.z,2.048);
+    state.steady = false;
+    frame({},1/hz);
+    motion.cameraMotion.reset();
+    frame({},0);
+    close(motion.eye.z,2.048);
+  }
+});
+
 test('the same mouse sample turns the walk, lean basis and visor before the next physics step',()=>{
   for (const mode of modes) {
     const {motion,state,frame} = fixture(mode);

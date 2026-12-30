@@ -27,25 +27,72 @@ function volumes(stride) {
 
 const helmet = new Sphere(new Vector3(0,0,1.82),.15);
 const standing = volumes(0), moving = volumes(.105);
+
+// The practice suit has a high collar, wider sleeves and a staggered
+// stance. Keep its armour separate from the mission damage zones.
+const armour = [
+  box(-.13,.15,0,.145,1.6,1.71),
+  box(-.19,.21,0,.24,1.2,1.6),
+  box(-.15,.17,0,.22,.88,1.2),
+  box(-.1,.21,-.29,.10,1.23,1.61),
+  box(-.04,.28,.27,.11,1.27,1.61),
+  box(.2,.40,.07,.15,1.31,1.56),
+];
+const planted = [
+  box(-.12,.18,-.136,.106,.12,.94),
+  box(-.11,.22,.136,.106,.12,.94),
+  box(-.14,.14,-.164,.09,0,.19),
+  box(-.05,.24,.164,.09,0,.19),
+];
+const stepping = [];
+for (const side of [-1,1]) stepping.push(
+  box(-.11,.24,.14*side,.106,.42,.94),
+  box(-.17,.28,.16*side,.10,.14,.54),
+  box(-.22,.31,.17*side,.093,0,.2),
+);
+const movingHelmet = new Sphere(new Vector3(0,0,1.8),.17);
 const local = new Ray(), point = new Vector3();
 
-function distanceSq(origin,direction,{position,yaw=0,speed}) {
-  // Rotate the ray into the target frame once for all the body volumes.
-  const c = Math.cos(yaw), s = Math.sin(yaw);
-  const dx = origin.x-position.x, dy = origin.y-position.y;
-  local.origin.set(c*dx+s*dy,c*dy-s*dx,origin.z);
-  local.direction.set(c*direction.x+s*direction.y,c*direction.y-s*direction.x,direction.z);
+function rotate(v,c,s) {
+  v.set(c*v.x+s*v.y,c*v.y-s*v.x,v.z);
+}
 
-  if (helmet.containsPoint(local.origin)) return 0;
-  let nearest = local.intersectSphere(helmet,point) ? local.origin.distanceToSquared(point) : Infinity;
-  for (const part of speed>.1 ? moving : standing) {
+function intersect(parts,nearest) {
+  for (const part of parts) {
     if (part.containsPoint(local.origin)) return 0;
     if (local.intersectBox(part,point)) nearest = Math.min(nearest,local.origin.distanceToSquared(point));
   }
   return nearest;
 }
 
-export function createHitTest(traceCover) {
+function distanceSq(origin,direction,{position,yaw=0,speed,velocity},practice) {
+  // Rotate the ray into the target frame once for all the upper body volumes.
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  const dx = origin.x-position.x, dy = origin.y-position.y;
+  local.origin.set(c*dx+s*dy,c*dy-s*dx,origin.z);
+  local.direction.set(c*direction.x+s*direction.y,c*direction.y-s*direction.x,direction.z);
+
+  const walking = speed>.1;
+  const head = practice && walking ? movingHelmet : helmet;
+  if (head.containsPoint(local.origin)) return 0;
+  let nearest = local.intersectSphere(head,point) ? local.origin.distanceToSquared(point) : Infinity;
+  if (!practice) return intersect(walking ? moving : standing,nearest);
+  nearest = intersect(armour,nearest);
+  if (!walking) return intersect(planted,nearest);
+  if (velocity) {
+    // The practice rig turns its hips into a strafe while the torso keeps
+    // aiming. Approximate that turn from velocity, independent of rendering.
+    const along = c*velocity.x+s*velocity.y, across = c*velocity.y-s*velocity.x;
+    const course = Math.atan2(along<0 ? -across : across,Math.abs(along));
+    const angle = Math.max(-1.29,Math.min(1.29,course))*Math.min(1,speed);
+    const a = Math.cos(angle), b = Math.sin(angle);
+    rotate(local.origin,a,b);
+    rotate(local.direction,a,b);
+  }
+  return intersect(stepping,nearest);
+}
+
+export function createHitTest(traceCover,practice=false) {
   // The caller supplies a unit direction and an endpoint at the hall or segment limit.
   return function traceHouse(origin,direction,targets,end) {
     if (!validDirection(direction)) return;
@@ -53,7 +100,7 @@ export function createHitTest(traceCover) {
     let hit, nearest = origin.distanceToSquared(end);
     for (const target of targets) {
       if (target.health<=0) continue;
-      const distance = distanceSq(origin,direction,target);
+      const distance = distanceSq(origin,direction,target,practice);
       if (distance<nearest) {
         nearest = distance;
         hit = target;
@@ -64,4 +111,4 @@ export function createHitTest(traceCover) {
   };
 }
 
-export const traceHouse = createHitTest(traceCover);
+export const traceHouse = createHitTest(traceCover,true);

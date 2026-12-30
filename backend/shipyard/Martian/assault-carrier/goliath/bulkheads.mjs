@@ -138,7 +138,7 @@ export function bulkheadFinish(pattern) {
             relief -= (.031-r)*135;
           }
         }
-      } else {
+      } else if (pattern!=='brushed') {
         // A folded return and contact shadow on each painted extrusion.
         const shadow = Math.max(0,1-24*edge);
         tone += -67*shadow+16*wear;

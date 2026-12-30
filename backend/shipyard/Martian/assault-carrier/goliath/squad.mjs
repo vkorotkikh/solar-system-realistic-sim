@@ -3,16 +3,21 @@ import { starts as houseStarts } from './houseLayout.mjs';
 import { blocked as houseBlocked } from './houseTrace.mjs';
 import { createRouter, walkable as houseWalkable } from './route.mjs';
 import { createTeamPlan } from './teamPlan.mjs';
-import { createDroneFire } from './droneFire.mjs';
+import { createDroneFire, rifleOffset } from './droneFire.mjs';
 import { sheltered } from './firingPosts.mjs';
 
 const arrivalSq = .04**2, topSpeed = 2.6;
 
-function face(target,point,dt) {
+function face(target,point,dt,practice) {
   const {position,yaw} = target;
-  const angle = Math.atan2(point.y-position.y,point.x-position.x)-yaw;
+  const dx = point.x-position.x, dy = point.y-position.y;
+  // Bring the right shoulder onto the sightline at close range. Ease
+  // the final few degrees so passing a doorway doesn't snap the torso.
+  const offset = practice && target.visible ? Math.asin(rifleOffset/Math.max(.62,Math.hypot(dx,dy))) : 0;
+  const angle = Math.atan2(dy,dx)+offset-yaw;
   const turn = Math.atan2(Math.sin(angle),Math.cos(angle));
-  target.yaw += MathUtils.clamp(turn,-5*dt,5*dt);
+  const step = practice ? MathUtils.damp(0,turn,15,dt) : turn;
+  target.yaw += MathUtils.clamp(step,-5*dt,5*dt);
 }
 
 // Turn an approaching velocity into a sidestep. If the operator keeps
@@ -57,12 +62,11 @@ export function createSquad(field,lean) {
       const {x,y} = starts[target.id];
       target.position.set(x,y,1.38);
       target.velocity.set(0,0,0);
-      Object.assign(target,{health:100,yaw:Math.PI/2,speed:0,aim:0,flash:0,
+      Object.assign(target,{health:100,yaw:Math.PI/2,pitch:0,speed:0,aim:0,flash:0,
         visible:false,role:'patrol',contact:null,goal:null});
       if (field) {
         const {spawn} = field.plan;
         target.yaw = Math.atan2(spawn.y-y,spawn.x-x);
-        target.pitch = 0;
         target.wingIndex = -1;
         target.partner = target.impact = target.refuge = null;
         target.wing = target.sheltered = target.breaking = false;
@@ -146,17 +150,18 @@ export function createSquad(field,lean) {
     while (path.length && position.distanceToSquared(path[0])<arrivalSq) path.shift();
     const waypoint = path[0];
     desired.set(0,0,0);
-    if (waypoint) {
+    // Plant the feet for the final part of the warning and the burst.
+    // Separation below still lets a shooter give ground when rushed.
+    if (waypoint && (field || target.aim<.75)) {
       const moving = target.breaking || role==='fallback' || (target.partner!=null && role!=='cover');
       const pace = visible && !moving ? (role==='cover' ? 1 : 1.5) :
         (role==='patrol' ? 1.3 : topSpeed);
       const distance = position.distanceTo(waypoint);
-      const speed = Math.min(pace,target.speed+dt*7,distance/dt,field ? Math.sqrt(14*distance) : Infinity);
+      const speed = Math.min(pace,target.speed+dt*7,distance/dt,Math.sqrt(14*distance));
       desired.subVectors(waypoint,position).multiplyScalar(speed/distance);
     }
     // Limit changes of direction at a corner or when taking a firing stance.
-    if (field) velocity.add(desired.sub(velocity).clampLength(0,8*dt));
-    else velocity.copy(desired);
+    velocity.add(desired.sub(velocity).clampLength(0,8*dt));
     for (const other of targets) {
       if (other!==target && other.health>0) separate(target,other.position,1.1);
     }
@@ -172,7 +177,7 @@ export function createSquad(field,lean) {
     const threat = target.visible ? (target.wing ? wings[target.wingIndex] : eye) : target.contact;
     if (field) target.sheltered = sheltered(position,threat,blocked);
     const focus = target.visible || target.refuge ? threat : waypoint ?? target.contact ?? field?.plan.spawn;
-    if (focus) face(target,focus,dt);
+    if (focus) face(target,focus,dt,!field);
   }
 
   function step(dt,eye,events,wing=null) {

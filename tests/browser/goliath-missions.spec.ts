@@ -183,3 +183,34 @@ test('the pod breaches the hull and opens both pressure doors automatically offl
   });
   expect(errors).toEqual([]);
 });
+
+test('Chariot hatch opens, leads to the pilots and reseals after descent offline', async ({ page }) => {
+  test.skip(test.info().project.name !== 'chromium', 'Uses the WebGL missions');
+  test.setTimeout(software ? 360_000 : 90_000);
+  const errors = await openMission(page, '#chariot');
+  const prompt = page.locator('#interact');
+  const objective = page.locator('#mission-objective');
+  const wait = { timeout: software ? 110_000 : 20_000 };
+  await expect(prompt).toBeVisible(wait);
+  await expect(prompt).toHaveText('F · Open hatch & climb');
+  await page.keyboard.press('f');
+  await expect(objective).toHaveText('Opening hatch', wait);
+  await expect(prompt).toBeHidden();
+  await page.keyboard.press('f');
+  await expect(objective).toHaveText('Climbing', wait);
+  await page.keyboard.press('Enter');
+  await expect(objective).toHaveText('Flight deck', wait);
+  await expect(page.locator('#hud-heading')).toHaveText('000°');
+  await expect(page.locator('#hud-ammo')).toHaveText('50');
+  await expect(prompt).toHaveText('F · Climb down');
+  await prompt.click();
+  await expect(objective).toHaveText('Descending', wait);
+  await expect(objective).toHaveText('Sealing hatch', wait);
+  await expect(objective).toHaveText('Breach the gate', wait);
+  await expect(page.locator('#fire')).toBeVisible();
+  await page.keyboard.down('w');
+  await expect(prompt).toBeHidden(wait);
+  await page.keyboard.up('w');
+  await expect(page.locator('#hud-heading')).toHaveText('000°');
+  expect(errors).toEqual([]);
+});

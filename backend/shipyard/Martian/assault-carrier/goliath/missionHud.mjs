@@ -94,7 +94,7 @@ export function missionHud(host,plan) {
       const lift = !gate && !left && plan.exit;
       // Keep altitude and countdown changes outside the live status region.
       const [stage,detail=''] = typeof phase==='string' ? phase.split(' · ') : [];
-      const deploying = stage && gate && !gate.open;
+      const deploying = stage && (!ship || gate && !gate.open);
       let objective = ship ? 'Clear the deck' : 'Clear the facility';
       if (deploying) objective = stage;
       else if (gate?.open) objective = ship ? 'Board the ship' : 'Enter the facility';
@@ -104,7 +104,7 @@ export function missionHud(host,plan) {
       const distance = point(el.arrow,eye,yaw,deploying ? null : gate || lift);
       text(el.range,deploying ? detail : distance===null ? '' : distance.toFixed(1)+' m');
       hide(el.hint,!lift && (ship || !gate || gate.open || gate.opening || !!deploying));
-      text(el.at,lift ? 'at lift' : 'at gate');
+      text(el.at,lift ? 'at lift' : state.inCabin ? 'at aft ladder' : 'at gate');
 
       hide(el.hit,time>=impact.until);
       hide(el.damage,el.hit.hidden);

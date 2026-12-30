@@ -1,53 +1,12 @@
 // Fly the same Chariot shown in the carrier inspector. The origin below
 // the ramp hinge is on the skids. +Y up and +Z forward become +Z and -Y.
 import * as T from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { block, drum, loft } from '../../battlecruiser-precursor/forms.mjs';
-import { batch } from '../../battlecruiser-precursor/model.mjs';
-import { plateUV } from '../../battlecruiser-heavy-v3/armour.mjs';
 import { aftDoor, lander, landingRamp, rampDoor, rampLatch, touchdownY } from '../dropshipHull.mjs';
+import { setHatch } from '../companionway.mjs';
+import { seatPilots } from '../landingCrew.mjs';
+import { chariotFinishes } from './chariotFinish.mjs';
 import { dropshipInterior } from '../dropshipInterior.mjs';
-import { bulkheadFinish } from './bulkheads.mjs';
-
-function finishes() {
-  const coating = bulkheadFinish('coating');
-  const paint = new T.MeshStandardMaterial({vertexColors:true,...coating});
-  const metal = new T.MeshStandardMaterial({
-    vertexColors:true,...coating,metalnessMap:null,metalness:.7,roughness:.74,
-  });
-  const fabric = new T.MeshStandardMaterial({vertexColors:true,roughness:.96});
-  const bulbs = new T.MeshBasicMaterial({vertexColors:true,color:new T.Color(2,2,2)});
-  const jump = new T.MeshBasicMaterial({name:'Jump lights'});
-
-  // The viewer has a draw for every paint color. Bake color into each
-  // vertex so we need only one draw per surface type on each moving part.
-  function bake(group,casts) {
-    const span = 1.38;
-    batch(group,span,span);
-    const sets = new Map();
-    for (const {geometry,material} of group.children) {
-      const finish = material.name==='Jump lights' ? jump : material.emissive.getHex() ? bulbs
-        : !material.metalness ? fabric : material.metalness>.5 ? metal : paint;
-      if (finish.map && !geometry.hasAttribute('uv')) plateUV(geometry,span,span);
-      if (finish.vertexColors) {
-        const {r,g,b} = finish===bulbs ? material.emissive : material.color;
-        const colors = new T.Uint8BufferAttribute(geometry.attributes.position.count*3,3,true);
-        for (let i=0;i<colors.count;i++) colors.setXYZ(i,r,g,b);
-        geometry.setAttribute('color',colors);
-      }
-      if (!sets.has(finish)) sets.set(finish,[]);
-      sets.get(finish).push(geometry);
-    }
-    group.clear();
-    for (const [finish,parts] of sets) {
-      const mesh = new T.Mesh(parts.length===1 ? parts[0] : mergeGeometries(parts),finish);
-      mesh.receiveShadow = Boolean(finish.isMeshStandardMaterial);
-      mesh.castShadow = casts && mesh.receiveShadow;
-      group.add(mesh);
-    }
-  }
-  return {bake,jump};
-}
 
 // A recessed pull handle with a pinned pivot and two guard cheeks.
 // The pocket remains outboard of the 2.94 m opening on both bulkheads.
@@ -233,13 +192,20 @@ export function chariotAssault() {
   const cabin = new T.Group();
   cabin.name = 'Chariot · Marine cabin';
   // Gear and lift engines are down. Only the live squad occupies the aisle.
-  dropshipInterior(cabin,true,false);
-  const {bake,jump} = finishes();
+  const leaves = [new T.Group(),new T.Group()];
+  dropshipInterior(cabin,true,false,leaves);
+  seatPilots(cabin);
+  const {bake,bakeCabin,jump} = chariotFinishes();
   airlock(cabin,jump);
   const placard = rampDetails(ramp,leaf);
 
   bake(hull,true);
-  bake(cabin,false);
+  bakeCabin(cabin);
+  for (const leaf of leaves) {
+    leaf.name = 'Pressure hatch leaf';
+    bake(leaf,false);
+    cabin.add(leaf);
+  }
   bake(ramp,true);
   bake(leaf,true);
   warning(ramp,placard);
@@ -272,5 +238,5 @@ export function chariotAssault() {
     jump.color.copy(lamp.color).multiplyScalar(3);
   }
   open(0);
-  return {root,open};
+  return {root,open,hatch:progress => setHatch(leaves,progress)};
 }

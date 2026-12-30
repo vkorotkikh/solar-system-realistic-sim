@@ -67,3 +67,56 @@ test('the squad shares geometry until its last chassis is removed', () => {
   b.dispose();
   assert.equal(releases,1);
 });
+
+test('a sidestep plants a boot while the helmet, hands and pitched bore stay on target', t => {
+  const {root,update,dispose} = humanoid(3);
+  t.after(dispose);
+  const target = createSquad().targets[0];
+  const marker = root.getObjectByName('marker'), head = root.getObjectByName('head');
+  const boots = root.children.filter(node => node.name==='foot');
+  const arms = root.children.filter(node => node.name==='forearm');
+  const world = node => node.getWorldPosition(new Vector3());
+  const dt = 1/60;
+  target.aim = 1;
+  target.visible = true;
+  target.velocity.set(2.6,0,0);
+  update(0,target,0);
+  let planted = 0;
+  for (let i=1;i<=180;i++) {
+    const before = boots.map(world);
+    target.position.addScaledVector(target.velocity,dt);
+    target.pitch = .62*Math.sin(i*.05);
+    update(i*dt,target,dt);
+    if (boots.some((boot,j) => boot.position.z===.1 && world(boot).distanceTo(before[j])<.001)) planted++;
+    assert.ok(world(head).distanceTo(target.position.clone().setZ(1.82))<.1);
+    const muzzle = marker.localToWorld(new Vector3(.5,0,0));
+    const expected = target.position.clone().setZ(1.715+.5*Math.sin(target.pitch));
+    expected.x += .12;
+    expected.y += .06+.5*Math.cos(target.pitch);
+    assert.ok(expected.distanceTo(muzzle)<1e-6);
+    for (const [j,arm] of arms.entries()) {
+      const grip = marker.localToWorld(new Vector3(j ? .325 : .158,j ? .055 : -.055,-.105));
+      assert.ok(arm.localToWorld(new Vector3(0,0,-.325)).distanceTo(grip)<.01);
+    }
+  }
+  assert.ok(planted>150,'one boot should stay planted between footfalls');
+});
+
+test('between bursts the marker stays raised but the warning resets', t => {
+  const {root,update,dispose} = humanoid(0);
+  t.after(dispose);
+  const target = createSquad().targets[0];
+  const marker = root.getObjectByName('marker');
+  const light = root.getObjectByName('sensor').material.color;
+  target.visible = true;
+  target.aim = 1;
+  update(0,target,0);
+  const alarm = light.g;
+  target.aim = 0;
+  for (let i=1;i<=60;i++) update(i/60,target,1/60);
+  assert.ok(marker.localToWorld(new Vector3(.5,0,0)).z>1.55);
+  assert.ok(light.g>alarm+.4);
+  target.visible = false;
+  for (let i=61;i<=120;i++) update(i/60,target,1/60);
+  assert.ok(marker.localToWorld(new Vector3(.5,0,0)).z<1.4);
+});

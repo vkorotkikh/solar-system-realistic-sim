@@ -2,15 +2,20 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { Vector3 } from 'three';
+import { PerspectiveCamera, Vector3 } from 'three';
+import { bodyCamera } from './bodyCamera.mjs';
 import { createDroneFire } from './droneFire.mjs';
 import { houseBounds, houseObstacles } from './houseFloor.mjs';
 import { panels, spawn, starts } from './houseLayout.mjs';
 import { blocked, traceCover } from './houseTrace.mjs';
 import { confined } from './houseView.mjs';
+import { createObstacleLean } from './lean.mjs';
+import { followCamera, rangeMotion } from './rangeMotion.mjs';
 import { crouchDrop } from './rig.mjs';
 import { supportRoute } from './vessel.mjs';
 import { missionState, missionObstacles } from './missionState.mjs';
+import { flightAccess, ladderStart } from './flightAccess.mjs';
+import { skiffFloor, sternY } from './earthPlan.mjs';
 
 // Resolve the simulator's TypeScript imports in memory. Exercise the actual
 // suit, including its acceleration, contact radius and backup deck boundary.
@@ -33,6 +38,45 @@ function operator({x,y}=spawn) {
   assert.deepEqual(crew.position.toArray(),[x,y,GOLIATH.eyeHeight]);
   return crew;
 }
+
+test('sprinting into a slide reaches the first screen on one knee in both camera modes', () => {
+  for (const hz of [30,60,120]) for (const visor of [true,false]) {
+    const crew = operator(), dt = 1/hz;
+    const camera = new PerspectiveCamera(55,16/9,.035,85);
+    camera.up.set(0,0,1);
+    const motion = {camera,cameraMotion:bodyCamera(),house:true,walkSpeed:GOLIATH.walkSpeed,
+      forward:new Vector3(),right:new Vector3(),travel:new Vector3(),eye:new Vector3(),
+      point:new Vector3(),direction:new Vector3(),projection:new Vector3()};
+    const state = {crew,suit:crew.suit,leanController:createObstacleLean(houseObstacles),
+      yaw:-Math.PI/2,pitch:0,crouch:0,landing:0,focus:0,visor,grounded:true};
+    const advance = duck => {
+      const input = {forward:1,jog:true};
+      Object.assign(state,rangeMotion(motion,dt,input,{...state,duck}));
+      crew.step(dt,motion.travel,field);
+      Object.assign(state,followCamera(motion,dt,input,state));
+    };
+    for (let frame=0;frame<.8*hz;frame++) advance(false);
+    assert.ok(crew.velocity.length()>3 && crew.suit.sprint>0);
+    assert.equal(state.inside,visor);
+    const start = crew.position.y;
+    let low = false;
+    for (let frame=0;frame<hz;frame++) {
+      const previous = motion.eye.z;
+      advance(true);
+      assert.ok(motion.eye.z<=previous);
+      // A stale pose can lag the physics by 15 cm at 30 Hz.
+      assert.ok(motion.eye.z<=2.048-crouchDrop*crew.suit.slide+.03);
+      if (crew.suit.slide===1) {
+        assert.ok(Math.abs(motion.eye.z-(2.048-crouchDrop))<1e-9);
+        low = true;
+      }
+    }
+    assert.ok(low && start-crew.position.y>.8);
+    assert.equal(crew.suit.slide,0);
+    assert.equal(state.crouch,1);
+    assert.ok(Math.abs(crew.position.y-panels[0].y-panels[0].hy-GOLIATH.radius)<1e-8);
+  }
+});
 
 test('the operator can walk from the gate to all five starts and both rear corners', () => {
   const crew = operator();
@@ -229,5 +273,67 @@ test('camera, line of sight and fire agree on the pod roof and both faces of the
       field.traceHouse(eye,new Vector3(0,Math.sign(to-from),0),[],end);
       assert.ok(Math.abs(end.y-(z>2.50 ? face : to))<1e-6);
     }
+  }
+});
+
+test('the Chariot ladder connects both decks, protects the shaft and returns to the ramp',()=>{
+  const {plan} = missionState('earth');
+  const gravity = new Vector3(0,0,-9.80665);
+  for (const fps of [10,30,60,120]) {
+    const dt = 1/fps;
+    const crew = new Crew(missionObstacles(plan),0,{ceiling:4.65,radius:60});
+    crew.position.set(plan.insertion.x,plan.insertion.y,crew.eyeHeight);
+    crew.wear(new SuitPhysics(),()=>gravity);
+    const walls = [...crew.obstacles];
+    let gap = 0;
+    const ladder = flightAccess(value=>{gap=value;});
+    const walk = (x,y,seconds)=>{
+      const direction = new Vector3(x,y,0);
+      for (let i=0;i<fps*seconds;i++) crew.step(dt,direction,()=>gravity);
+    };
+    assert.equal(ladder.action(crew.position),null);
+    assert.equal(ladder.begin(crew,0,0),false);
+    assert.equal(ladder.action(ladderStart),'climb');
+    if (fps===30) crew.position.set(ladderStart.x,ladderStart.y,crew.eyeHeight);
+    else walk(0,1,3);
+    assert.equal(ladder.action(crew.position),'climb');
+    let yaw = -Math.PI/2, pitch = 0;
+    for (const up of [true,false]) {
+      const floor = ladder.floor;
+      assert.ok(ladder.begin(crew,yaw,pitch));
+      assert.equal(crew.velocity.length(),0);
+      assert.equal(ladder.action(crew.position),null);
+      assert.equal(ladder.begin(crew,yaw,pitch),false);
+      let previous = floor;
+      for(let i=0; ladder.moving; i++) {
+        assert.ok(i<fps*5);
+        const frame = ladder.step(crew,dt,fps===30);
+        ({yaw,pitch}=frame);
+        assert.ok(Number.isFinite(yaw) && Number.isFinite(pitch));
+        assert.ok(Math.abs(previous-frame.floor)<1.95*dt);
+        if (frame.floor>2.7) assert.equal(gap,1);
+        if (gap>.48 && gap<.62) {
+          assert.ok(pitch>.9 && Math.sin(yaw)>.99);
+          assert.ok(Math.abs(sternY-crew.position.y-4.4)<.09);
+        }
+        previous = frame.floor;
+      }
+      assert.equal(ladder.upper,up);
+      assert.ok(Math.abs(ladder.floor-previous)<1e-8);
+      assert.equal(gap,up ? 1 : 0);
+      assert.ok(Math.sin(yaw)<-.999);
+      if (up) {
+        assert.equal(ladder.action(crew.position),'descend');
+        walk(0,-1,1);
+        assert.ok(sternY-crew.position.y<6.5);
+        walk(1,1,1);
+        assert.ok(sternY-crew.position.y>5.2 && crew.position.x<1.36);
+      }
+    }
+    assert.deepEqual(crew.obstacles,walls);
+    assert.equal(ladder.floor,skiffFloor(crew.position.x,crew.position.y));
+    walk(0,-1,8);
+    assert.ok(crew.position.y<20);
+    assert.equal(ladder.action(crew.position),null);
   }
 });

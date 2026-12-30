@@ -237,6 +237,9 @@ and movement solver as the carrier.
   while the craft descends. Follow Goliath 2 down the ramp when the lights turn green.
   Cross the plaza and press **F** near the center of the Directorate gate. Enter the
   building and clear all eight defenders. The site spans 40 × 96 m.
+- [**Chariot ladder**](goliath-range.html#chariot) starts the same mission facing
+  the aft ladder. Wait for the landing, then press **F** or tap the hatch prompt.
+  On the flight deck, look around and press **F** to descend facing the ramp.
 - [**Ship**](goliath-range.html#ship) starts inside a boarding pod at 0.38 g.
   The Mosquito has a 2.76 m cabin ceiling and 2.50 m clearance through the collar.
   Look to either side to see six seated Marines under overhead grab rails.
@@ -285,8 +288,8 @@ not predict penetration of real materials.
 | Walk, strafe or back up | **WASD** or the on-screen stick. Hold **Shift + W** to sprint with the rifle lowered. Speed rises from 8 to 12 mph over roughly 3.5 seconds. |
 | Look and aim | Move the mouse to turn the suit. Hold right click for the rifle sight. Click to fire and capture the mouse. **Esc** releases it and pauses play. Touch drag and the arrow keys also turn. |
 | Peek around cover | Hold **Q** to lean left or **E** to lean right. Release to center. The visor and weapon shift while the feet stay in place. Walls limit the lean. |
-| Breach or take a lift | Press **F** at the Earth gate or a ship lift, or tap the prompt. |
-| Crouch or stand | **X** or **Crouch**. At sprint speed, slide until you slow down or reach cover, then stay crouched. The Marine lowers the visor by 68 cm, kneels at rest and takes shorter steps when moving. |
+| Interact | Press **F** at the Chariot ladder, flight deck, Earth gate or ship lift, or tap the prompt. |
+| Crouch or stand | **X** toggles crouch. Hold **Shift + W** past 3 m/s and tap **X** or **Slide** to slide. You stay crouched when you slow down or reach cover. The Marine lowers the visor by 68 cm, kneels at rest and takes shorter steps when moving. |
 | Switch between chase and helmet | **V** or the camera button. The visor takes over near obstructions. |
 | Fire at the reticle | Click the view, press **Enter** or hold **Fire** for sustained fire. |
 | Reload | **R** or **Reload**. Each weapon keeps its own ammunition and reload timer. |
@@ -316,7 +319,8 @@ of the backpack jets. Switching during the two-second reload pauses the exchange
 until the rifle is selected again.
 
 For [CQB](goliath-range.html#house), disable five drones in a single-deck
-plywood course with four connected sectors. Crouch behind an orange rail
+plywood course with four connected sectors. Watch the carbines as the drones
+plant their feet before a burst. Crouch behind an orange rail
 to break sight. Watch the separate armor and health readings as you take hits. Select **Mouse look** to capture the pointer without firing.
 
 For practice without return fire, select [Lanes](goliath-range.html#lanes).
@@ -436,6 +440,13 @@ centers and both 2.94 m door openings. Behind the inner door, the [Marine cabin]
 widens to 6 m across the pressure shell, with 3.62 m clear between the suit racks.
 The ladder bay narrows again beside the aft lift engines. These dimensions are
 reconstruction choices.
+
+The [Chariot walkthrough](goliath-range.html#chariot) uses that same geometry.
+The cabin follows the supplied side section and [Ryan Dening’s production art](https://deningart.artstation.com/projects/RyJwRm).
+The brushed surfaces, tread strips, padding and instrument graphics are generated
+locally. The two halves of the pressure hatch drop off the seal, separate into
+deck pockets and close again once the Marine is clear on the lower deck.
+See the [first-person climb](views/chariot-ladder.jpg) and [flight deck from the landing](views/chariot-cockpit.jpg).
 
 The [airframe](index.html#airframe) carries two smaller guns on opposite corners and
 a remote 40 mm grenade launcher on the starboard bow, across the ramp from the port gun.
