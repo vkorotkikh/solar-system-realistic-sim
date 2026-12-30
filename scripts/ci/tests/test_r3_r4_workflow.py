@@ -279,12 +279,15 @@ def test_existing_frontend_jobs_and_five_browser_projects_remain_blocking():
     assert browser["strategy"]["fail-fast"] is False
     matrix = browser["strategy"]["matrix"]
     assert not matrix.get("exclude")
-    # Pin all three Chromium shards. A project-name dictionary would silently
+    # Pin all six Chromium shards. A project-name dictionary would silently
     # collapse duplicate rows and allow an entire shard to go missing.
     assert sorted((row["project"], row["browser"], row.get("shard", "1/1")) for row in matrix["include"]) == [
-        ("chromium", "chromium", "1/3"),
-        ("chromium", "chromium", "2/3"),
-        ("chromium", "chromium", "3/3"),
+        ("chromium", "chromium", "1/6"),
+        ("chromium", "chromium", "2/6"),
+        ("chromium", "chromium", "3/6"),
+        ("chromium", "chromium", "4/6"),
+        ("chromium", "chromium", "5/6"),
+        ("chromium", "chromium", "6/6"),
         # The observed-field spec on its flagged dev server (ADR 0009).
         ("chromium-observed", "chromium", "1/1"),
         ("chromium-tab-zoom", "chromium", "1/1"),
