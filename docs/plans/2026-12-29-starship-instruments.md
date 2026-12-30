@@ -13,13 +13,21 @@ Open the [paused Mars approach](http://127.0.0.1:5173/?flight=hyperion&view=pilo
 | Green diamond or **AIM** | The requested heading. The hull turns toward it over time. |
 | Cyan **VEL** ring or edge pointer | Your velocity relative to the named reference. The short dotted line connects the bow to the travel direction when both are ahead. |
 | Amber **RETRO** cross in a ring | The direction opposite travel, visible when looking toward it. A main drive burn along this direction reduces relative speed. |
-| Hologram above the sight | The current hull attitude, thrust and travel direction from an oblique view. The eye indicates gaze. A dot in the cyan ring means motion toward the observer, a cross means away. |
+| Hologram above the sight | The hull, delivered thrust and relative motion along your current line of sight. A dot in the cyan ring means motion toward the observer, a cross means away. |
 | Blue track and gates | Predicted positions under the forecast assumptions. These can leave your field of view. The upper-left chart remains available. |
 | Dashed green track | An alternative when the collision search finds one. **Fly route** accepts a timed burn. For a coast-only escape use **X** to cut thrust. |
 
 **Drift** measures the angle between bow and relative velocity. **Lateral** is speed perpendicular to the bow. **Across** is speed perpendicular to the line from the reference body. During a straight braking flip drift can reach 180° while lateral speed stays near zero. Turning alone leaves your momentum intact.
 
 Open **Flight → Motion vector** to read forward, starboard and upward speeds in the hull axes. Negative values mean aft, port and down. Momentum magnitude is current ship mass times relative speed. The arrow shows direction, with its length adjusted to fit the hologram. Free look changes neither the components nor the mass.
+
+## Compare the hologram with Aft view
+
+Press **F** to face forward. The hologram shows the ship from behind with ecliptic north up, just like the default **Aft view**. The mint triangle marks the top of the hull. The ticks are 15° apart. A roll command moves the triangle as the hull turns, so it stays still while paused.
+
+![Hyperion from behind at the same paused instant. The hologram and exterior view both show the upper pair of engines sloping 18° down to the right.](starship-aft-roll.png)
+
+The cockpit rolls with you. The hologram keeps the external reference, so its velocity arrow can sit at a different angle from the visor’s **VEL** cue. Both show the same motion relative to the named body. When you look sideways or behind you, the hologram shows the side or nose and hides the roll scale.
 
 ## Look around from the pilot seat
 
@@ -43,7 +51,7 @@ The short forecast covers up to ten simulated minutes. A separate coast calculat
 
 Selecting **Earth** previews a destination. On a clear departure, engaging **Autopilot** changes the velocity reference to Earth and the lower readout to center-to-center **Range**. An immediate collision hazard takes priority. In the Mars approach drill the visor keeps showing **VEL / MARS** and **Altitude** while the forecast still shows an impact. Use the closing speed, transverse speed, remaining Δv and guidance phase together. When heading to Earth, the default low orbit targets 400 km above the modeled surface. The arrival setting is in **Flight**.
 
-![Earth transfer showing range in gigametres, closing and transverse speeds, drift, ecliptic bow coordinates and delta-v reserve.](starship-transfer.png)
+![Earth transfer showing range in gigametres, closing and transverse speeds, drift and delta-v reserve.](starship-transfer.png)
 
 ## Layout and resolution
 

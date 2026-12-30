@@ -1,6 +1,7 @@
 import { Euler, Quaternion, Vector3 } from 'three';
 import { afterEach, expect, it, vi } from 'vitest';
 import { plumeLength } from './pilotHoloEmitter';
+import { pilotHoloModel } from './pilotHoloModel';
 import { makeHull } from './pilotHoloSurface';
 import { arsia, ascraeus, kite, pavonis, scirocco } from './vehicles';
 
@@ -22,6 +23,21 @@ it('reuses the painted hull until the camera sees a different attitude', () => {
   pose.setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 2);
   expect(hull.project(pose)).toBeLessThan(fit);
   expect(layer.clearRect).toHaveBeenCalledTimes(2);
+});
+
+it.each([arsia, pavonis, ascraeus, scirocco, kite])('keeps the $name stern legible at a constant zoom while rolling', vehicle => {
+  vi.stubGlobal('document', { createElement: () => ({ getContext: () => null }) });
+  const hull = makeHull(vehicle, 4);
+  const { points } = pilotHoloModel(vehicle);
+  const aft = new Quaternion(0, 1, 0, 0);
+  const zoom = hull.project(aft);
+  const radius = Math.max(...points.map(p => Math.hypot(p.x, p.y))) * zoom * hull.scale;
+  expect(radius).toBeGreaterThan(48);
+  expect(radius).toBeLessThan(57);
+  for (const angle of [.33, Math.PI / 4, Math.PI / 2]) {
+    const rolled = aft.clone().multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), angle));
+    expect(hull.project(rolled)).toBeCloseTo(zoom, 8);
+  }
 });
 
 it.each([arsia, pavonis, ascraeus, scirocco, kite])('fits full $name plumes through a rolled flip', vehicle => {

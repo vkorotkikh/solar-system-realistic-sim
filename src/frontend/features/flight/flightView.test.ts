@@ -12,6 +12,8 @@ import { KITE } from './bayDynamics';
 import { predictCourse } from './flightCourse';
 import { loadFlightView } from './flightView';
 import { MarsFlight } from './marsFlight';
+import { pilotHoloModel } from './pilotHoloModel';
+import { projectPilotHolo } from './pilotHoloProjection';
 import { arsia, ascraeus, kite, pavonis, scirocco } from './vehicles';
 
 afterEach(() => vi.restoreAllMocks());
@@ -22,6 +24,40 @@ function exportedModel(file: string) {
   const bytes = readFileSync(new URL('../../../../backend/shipyard/Martian/' + file, import.meta.url));
   return new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
 }
+
+it('aligns the centered pilot hologram with Hyperion’s numbered Aft view engines through a roll', async () => {
+  const file = new URL('../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/models/battlecruiser-heavy-v3.glb', import.meta.url);
+  const loader = new GLTFLoader().register(() => ({ name: 'skip-images', loadMaterial: async () => new MeshStandardMaterial() }));
+  const model = await loader.parseAsync(Uint8Array.from(readFileSync(file)).buffer, '');
+  vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue(model);
+  const camera = new PerspectiveCamera();
+  camera.up.set(0, 0, 1);
+  const view = await loadFlightView(camera, new OrbitControls(camera));
+  const mars = { name: 'Mars', centre: new Vector3(), velocity: new Vector3(), mu: 4.28284e13, radius: 3389500 };
+  const flight = new MarsFlight(J2000_JD, () => [mars]);
+  const { points, faces } = pilotHoloModel(flight.vehicle);
+  const mouths = faces.filter(face => face.tone === 'drive').map(({ indices }) =>
+    indices.reduce((sum, i) => sum.add(points[i]), new Vector3()).divideScalar(indices.length));
+  expect(mouths).toHaveLength(4);
+
+  for (const roll of [0, 19, 26, -75]) {
+    flight.nudge(0, 0, roll * Math.PI / 180);
+    flight.advance(180);
+    view.update(flight, new Group());
+    view.select('pilot', flight);
+    const { attitude } = projectPilotHolo(flight, camera, mars);
+    // Compare in camera metres at the same tick, before perspective or HUD scaling.
+    view.select('aft', flight);
+    const centre = model.scene.parent!.getWorldPosition(new Vector3());
+    const toAft = camera.quaternion.clone().invert();
+    mouths.forEach((mouth, i) => {
+      const bell = model.scene.getObjectByName('bell-' + (i + 1))!.getWorldPosition(new Vector3());
+      const actual = bell.sub(centre).multiplyScalar(AU_M).applyQuaternion(toAft);
+      expect(mouth.clone().applyQuaternion(attitude).distanceTo(actual)).toBeLessThan(.001);
+    });
+  }
+  view.dispose();
+});
 
 function platedDrive(scene: Group) {
   const drive = scene.getObjectByName('Drive_1')!;

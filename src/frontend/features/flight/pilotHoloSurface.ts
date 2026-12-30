@@ -17,6 +17,8 @@ const extent = 102;
 export function makeHull(vehicle: FlightVehicle, resolution: number) {
   const model = pilotHoloModel(vehicle);
   const scale = 181 / vehicle.lengthM;
+  // Use the widest radius so the stern stays the same size through a roll.
+  const transverse = Math.max(...model.points.map(p => Math.hypot(p.x, p.y))) * scale;
   const points = model.points.map(() => new Vector3());
   const faces = model.faces.map(({ indices, tone }) => ({
     corners: indices.map(i => points[i]), tone, normal: new Vector3(), depth: 0,
@@ -73,15 +75,16 @@ export function makeHull(vehicle: FlightVehicle, resolution: number) {
   function project(attitude: Quaternion) {
     if (Math.abs(pose.dot(attitude)) > 1 - 1e-12) return fit;
     pose.copy(attitude);
-    let halfHeight = 0;
+    let halfHeight = transverse, halfWidth = 0;
     model.points.forEach((p, i) => {
       points[i].copy(p).applyQuaternion(attitude).multiplyScalar(scale);
+      halfWidth = Math.max(halfWidth, Math.abs(points[i].x));
       halfHeight = Math.max(halfHeight, Math.abs(points[i].y));
     });
-    fit = Math.min(1, 54 / halfHeight);
+    fit = Math.min(extent / halfWidth, 54 / halfHeight);
     for (const exit of exits) {
       tip.copy(exit).applyQuaternion(attitude);
-      fit = Math.min(fit, 123 / Math.abs(tip.x), 61 / Math.abs(tip.y));
+      fit = Math.min(fit, 120 / Math.abs(tip.x), 58 / Math.abs(tip.y));
     }
 
     visible.length = 0;

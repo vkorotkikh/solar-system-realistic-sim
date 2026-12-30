@@ -595,8 +595,12 @@ You can also drag the scene, swipe with one finger or use the arrow keys.
 Double-click or press **F** to look forward. Looking around leaves steering
 and autopilot alone.
 
-The translucent miniature shows the hull relative to your view and the
-direction of travel. Speed and altitude share a translucent readout on the
+When you face forward, the hologram shows the ship from behind, matching
+the default **Aft view**. The mint triangle tracks the top of the hull
+as you roll. Free look reveals the sides or nose. The cyan ring tracks
+your direction of travel.
+
+Speed and altitude share a translucent readout on the
 right. **Shift-drag** either half to move both. **Flight → Reset HUD** restores
 the original layout.
 The left panel starts closed. Choose **Flight → Motion vector** for signed

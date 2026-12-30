@@ -14,7 +14,7 @@ If the browser blocks mouse capture, drag across the scene instead. Drag right t
 
 The camera stays in the same seat. Look to starboard and the view stays 90° to the right as the ship turns. During a braking flip the view rotates with the hull. To keep looking along the flight path after a full reversal, look aft and check the cyan **VEL** ring. Returning from the orbit map restores your viewing angle with the mouse free. Looking around leaves the helm and autopilot unchanged.
 
-The small center dot marks your gaze when looking away. The white cross or **BOW** pointer show where the nose points. The cyan **VEL** ring marks your movement relative to the body shown. **AIM** is a steering command. These can all differ, especially during a braking flip. In the miniature, the eye indicates your sight line, the ring indicates travel and the lit jets follow delivered thrust. The circular base is a projection aid. The ship uses simplified geometry for each of the five flyable hulls.
+The small center dot marks your gaze when looking away. The white cross or **BOW** pointer show where the nose points. The cyan **VEL** ring marks your movement relative to the body shown. **AIM** is a steering command. These can all differ, especially during a braking flip. Press **F** to see the stern in the hologram. The mint triangle marks the top of the hull, the cyan ring indicates travel and the lit jets follow delivered thrust. The circular base is a projection aid. The ship uses simplified geometry for each of the five flyable hulls.
 
 ![Looking to starboard during the dive. Mars has moved left and the hologram shows the hull at an angle to the eye.](pilot-look-right.png)
 

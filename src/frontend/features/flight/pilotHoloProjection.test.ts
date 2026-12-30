@@ -15,6 +15,7 @@ function cockpit() {
     radius: 6_378_000, mu: 3.986e14 };
   const f = new MarsFlight(J2000_JD, () => [mars, earth]);
   const camera = new PerspectiveCamera();
+  camera.up.copy(z);
   camera.quaternion.copy(f.attitude.orientation).multiply(new Quaternion(0, 1, 0, 0));
   const project = (reference: CourseReference = mars) => projectPilotHolo(f, camera, reference);
   return { f, camera, earth, project };
@@ -31,9 +32,23 @@ it('keeps the actual bow aligned with the eye and travel during a queued reversa
   const { attitude, sight, travel } = project();
   expectDirection(z.clone().applyQuaternion(attitude), sight);
   expectDirection(travel, sight);
-  expect(sight.x).toBeGreaterThan(.5);
-  expect(sight.y).toBeGreaterThan(0);
-  expect(sight.z).toBeLessThan(0);
+  expectDirection(sight, new Vector3(0, 0, -1));
+});
+
+it('reports actual stern roll even when the camera rolls too, and hides the scale in free look', () => {
+  const { f, camera, project } = cockpit();
+  const initial = f.attitude.orientation.clone();
+  f.nudge(0, 0, Math.PI / 2);
+  expect(project().sternRoll).toBeCloseTo(0);
+  for (const roll of [Math.PI / 2, -.33, 2.6]) {
+    const hull = f.attitude.orientation.copy(initial).multiply(new Quaternion().setFromAxisAngle(z, roll));
+    pilotLookPose(camera.quaternion, hull, 0, 0);
+    expect(project().sternRoll).toBeCloseTo(roll);
+    for (const yaw of [Math.PI / 2, Math.PI]) {
+      pilotLookPose(camera.quaternion, hull, yaw, 0);
+      expect(project().sternRoll).toBeNull();
+    }
+  }
 });
 
 it('projects pitch, yaw and roll in the hull frame while inertial travel stays fixed', () => {
@@ -76,11 +91,6 @@ it('matches the HUD velocity bearing through a rolled braking flip and free look
   const bounds = { width: 600, height: 600, left: 20, top: 20, right: 580, bottom: 580 };
   const initial = f.attitude.orientation.clone();
   f.velocity.copy(earth.velocity).addScaledVector(f.bow, 60);
-  // A centered camera looks along hull +Z, with screen right along hull −X.
-  const centered = project(earth);
-  const right = x.clone().negate().applyQuaternion(centered.attitude);
-  const up = y.clone().applyQuaternion(centered.attitude);
-
   for (const [turn, yaw, pitch] of [
     [0, .18, -.12], [Math.PI / 2, 0, 0], [Math.PI, 0, 0], [Math.PI, Math.PI, .2],
   ]) {
@@ -91,13 +101,36 @@ it('matches the HUD velocity bearing through a rolled braking flip and free look
     pilotLookPose(camera.quaternion, hull, yaw, pitch);
     const { velocity } = pilotDirections(f, camera, new Vector3(), earth);
     const cue = projectPilotCue(velocity!, camera, bounds)!;
-    // Reconstruct the ray from the visible, edge or aft HUD mark.
+    // The visor rolls with the seat. Project its cue into the level exterior camera.
     const angle = cue.degrees * Math.PI / 180;
-    const expected = centered.sight.clone().multiplyScalar(Math.cos(angle))
-      .addScaledVector(right, Math.sin(angle) * Math.cos(cue.angle))
-      .addScaledVector(up, -Math.sin(angle) * Math.sin(cue.angle));
-    expectDirection(project(earth).travel, expected);
+    const ray = new Vector3(Math.sin(angle) * Math.cos(cue.angle),
+      -Math.sin(angle) * Math.sin(cue.angle), -Math.cos(angle)).applyQuaternion(camera.quaternion);
+    const exterior = new PerspectiveCamera();
+    exterior.up.copy(z);
+    exterior.lookAt(camera.getWorldDirection(new Vector3()));
+    expectDirection(project(earth).travel, ray.applyQuaternion(exterior.quaternion.invert()));
   }
+});
+
+it('keeps the bow centered at both ecliptic poles without disturbing the seated camera', () => {
+  const { f, camera, project } = cockpit();
+  for (const pitch of [0, Math.PI]) {
+    f.attitude.orientation.setFromAxisAngle(x, pitch);
+    pilotLookPose(camera.quaternion, f.attitude.orientation, 0, 0);
+    const original = camera.quaternion.clone();
+    const { attitude, sight } = project();
+    expectDirection(z.clone().applyQuaternion(attitude), new Vector3(0, 0, -1));
+    expectDirection(sight, new Vector3(0, 0, -1));
+    expect(camera.quaternion.toArray()).toEqual(original.toArray());
+  }
+});
+
+it('retains the Aft view roll when a near-polar bow still has a bearing', () => {
+  const { f, camera, project } = cockpit();
+  // At this small tilt toward +X, the dorsal axis lies to the left in Aft view.
+  f.attitude.orientation.setFromAxisAngle(y, 5e-7);
+  pilotLookPose(camera.quaternion, f.attitude.orientation, 0, 0);
+  expect(project().sternRoll).toBeCloseTo(-Math.PI / 2, 8);
 });
 
 it('keeps the same momentum and radial directions under a shared translation and velocity offset', () => {
