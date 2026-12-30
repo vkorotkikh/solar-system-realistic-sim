@@ -1,12 +1,13 @@
 import {
     AdditiveBlending,
+    BufferAttribute,
     BufferGeometry,
     CanvasTexture,
     Color,
-    Float32BufferAttribute,
     Group,
     Line,
     LineBasicMaterial,
+    LineSegments,
     type Material,
     type Object3D,
     Vector3
@@ -302,6 +303,97 @@ export function disposeMagneticFieldGroup(group: Object3D | null | undefined): v
     }
 }
 
+const COMPANION_STRANDS = 6;
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+
+/**
+ * Keep the original trace in the first block of vertices. Only synthetic
+ * traces get illustrative strands. The observed layer draws its samples alone.
+ */
+function createTrace(
+    points: readonly (Vector3 | number[])[],
+    sunRadiusAu: number,
+    isOpen: boolean,
+    color: Color,
+    opacity: number,
+    synthetic?: { index: number; score: number }
+): Line {
+    const count = points.length;
+    const vertices = count * (synthetic ? 1 + COMPANION_STRANDS : 1);
+    const positions = new BufferAttribute(new Float32Array(vertices * 3), 3);
+    // White RGB preserves the polarity palette. Alpha multiplies the existing
+    // material pulse and cross-fade without any buffer updates during playback.
+    const colors = synthetic ? new BufferAttribute(new Uint8Array(vertices * 4).fill(255), 4, true) : null;
+    const phase = synthetic ? seededNoise(synthetic.index * 3.11 + 0.7) * Math.PI * 2 : 0;
+    const radial = new Vector3();
+    const across = new Vector3();
+    const side = new Vector3();
+    const offset = new Vector3();
+
+    for (let p = 0; p < count; p++) {
+        const point = points[p];
+        if (point instanceof Vector3) radial.copy(point);
+        else radial.fromArray(point);
+        const r = Math.hypot(radial.x, radial.y, radial.z) || 1;
+        const radius = coronalToDisplay(r, sunRadiusAu);
+        radial.multiplyScalar(radius / r);
+        positions.setXYZ(p, radial.x, radial.y, radial.z);
+        if (!colors) continue;
+
+        // Carry the same tangent frame along the sphere, including at the
+        // poles and repeated samples. Angular spread preserves each sample's
+        // mapped altitude in both realistic and enlarged display modes.
+        radial.normalize();
+        across.addScaledVector(radial, -across.dot(radial));
+        if (across.lengthSq() < 1e-10) {
+            if (Math.abs(radial.z) < 0.9) across.set(-radial.y, radial.x, 0);
+            else across.set(0, -radial.z, radial.y);
+        }
+        across.normalize();
+        side.crossVectors(radial, across);
+        const height = clampUnit((r - 1) / (SOURCE_SURFACE_R - 1));
+        const fade = isOpen ? 1 - height : 1 - 0.68 * Math.sqrt(height);
+        // The default focus can project the physical Sun to a radius of
+        // only ~27 px. Fan out to about two pixels either side by 2 R_sun.
+        const spread = 0.016 + 0.029 * Math.sqrt(height);
+        colors.setW(p, fade);
+        for (let strand = 1; strand <= COMPANION_STRANDS; strand++) {
+            const edge = strand / COMPANION_STRANDS;
+            const angle = phase + strand * GOLDEN_ANGLE + 0.3 * height;
+            offset.copy(radial)
+                .addScaledVector(across, Math.cos(angle) * spread * edge)
+                .addScaledVector(side, Math.sin(angle) * spread * edge)
+                .setLength(radius);
+            const vertex = strand * count + p;
+            positions.setXYZ(vertex, offset.x, offset.y, offset.z);
+            colors.setW(vertex, fade * (0.56 - 0.34 * edge) * (1 - 0.6 * height * edge));
+        }
+    }
+
+    const geometry = new BufferGeometry().setAttribute('position', positions);
+    const material = new LineBasicMaterial({
+        color, transparent: true, opacity, vertexColors: !!colors, blending: AdditiveBlending, depthWrite: false
+    });
+    let line: Line;
+    if (synthetic && colors) {
+        // One indexed draw per trace. Never join a tip to the next strand's foot.
+        const indices: number[] = [];
+        for (let start = 0; start < vertices; start += count) {
+            for (let p = start; p < start + count - 1; p++) indices.push(p, p + 1);
+        }
+        geometry.setIndex(indices);
+        geometry.setAttribute('color', colors);
+        line = new LineSegments(geometry, material);
+        line.userData.phaseOffset = phase;
+        line.userData.pulseRate = isOpen ? 0.55 + synthetic.score * 0.8 : 0.28 + synthetic.score * 0.45;
+    } else {
+        line = new Line(geometry, material);
+    }
+    line.userData.baseOpacity = opacity;
+    line.userData.isOpen = isOpen;
+    return line;
+}
+
 export function createMagneticFieldLinesFromPFSS(
     pfssData: any,
     sunRadiusAu: number,
@@ -327,55 +419,18 @@ export function createMagneticFieldLinesFromPFSS(
         if (trace.state !== undefined && trace.state !== 'open' && trace.state !== 'closed') continue;
         const isOpen = trace.state === undefined ? Boolean(trace.is_open) : trace.state === 'open';
 
-        const positions = new Float32Array(trace.arc.length * 3);
-        for (let p = 0; p < trace.arc.length; p++) {
-            const pt = trace.arc[p];
-            const r = Math.hypot(pt[0], pt[1], pt[2]) || 1;
-            const scale = coronalToDisplay(r, sunRadiusAu) / r;
-            positions[p * 3] = pt[0] * scale;
-            positions[p * 3 + 1] = pt[1] * scale;
-            positions[p * 3 + 2] = pt[2] * scale;
-        }
-
-        const geometry = new BufferGeometry();
-        geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
-
-        const lineColor = isOpen ? (trace.polarity > 0 ? openPosColor : openNegColor) : closedColor;
+        const color = isOpen ? (trace.polarity > 0 ? openPosColor : openNegColor) : closedColor;
         if (style) {
             const opacity = isOpen ? style.openOpacity : style.closedOpacity;
-            const material = new LineBasicMaterial({
-                color: lineColor, transparent: true, opacity, blending: AdditiveBlending, depthWrite: false
-            });
-            const line = new Line(geometry, material);
-            line.userData.baseOpacity = opacity;
-            line.userData.isOpen = isOpen;
-            group.add(line);
+            group.add(createTrace(trace.arc, sunRadiusAu, isOpen, color, opacity));
             continue;
         }
         const jitter = seededNoise(i * 1.37 + activity * 7.1);
-        const pseudoScore = 0.5 + jitter * 0.3;
-        let opacity = 0.12 + pseudoScore * 0.16 + jitter * 0.05;
-
-        if (isOpen) {
-            opacity = 0.24 + pseudoScore * 0.24 + jitter * 0.08;
-        }
-
-        const material = new LineBasicMaterial({
-            color: lineColor,
-            transparent: true,
-            opacity: opacity,
-            blending: AdditiveBlending,
-            depthWrite: false
-        });
-
-        const line = new Line(geometry, material);
-        line.userData.baseOpacity = opacity;
-        line.userData.phaseOffset = seededNoise(i * 3.11 + 0.7) * Math.PI * 2;
-        line.userData.pulseRate = isOpen
-            ? 0.55 + pseudoScore * 0.8
-            : 0.28 + pseudoScore * 0.45;
-        line.userData.isOpen = isOpen;
-        group.add(line);
+        const score = 0.5 + jitter * 0.3;
+        const opacity = isOpen
+            ? 0.24 + score * 0.24 + jitter * 0.08
+            : 0.12 + score * 0.16 + jitter * 0.05;
+        group.add(createTrace(trace.arc, sunRadiusAu, isOpen, color, opacity, { index: i, score }));
     }
 
     group.userData.activity = clampUnit(activity);
@@ -437,44 +492,13 @@ export function createMagneticFieldLines(sunRadiusAu: number, activity = 0.5, {
         // Discard very short loops
         if (!trace.isOpen && trace.points.length < 15) continue;
 
-        const positions = new Float32Array(trace.points.length * 3);
-        for (let p = 0; p < trace.points.length; p++) {
-            const point = trace.points[p];
-            const r = point.length() || 1;
-            const scale = coronalToDisplay(r, sunRadiusAu) / r;
-            positions[p * 3] = point.x * scale;
-            positions[p * 3 + 1] = point.y * scale;
-            positions[p * 3 + 2] = point.z * scale;
-        }
-
-        const geometry = new BufferGeometry();
-        geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
-
-        let lineColor = closedColor;
-        const seedScore = seeded?.score ?? (0.18 + clampUnit(activity) * 0.18);
+        const color = trace.isOpen ? (trace.polarity > 0 ? openPosColor : openNegColor) : closedColor;
+        const score = seeded?.score ?? (0.18 + clampUnit(activity) * 0.18);
         const jitter = seededNoise(i * 1.37 + activity * 7.1);
-        let opacity = 0.12 + seedScore * 0.16 + jitter * 0.05;
-        if (trace.isOpen) {
-            lineColor = trace.polarity > 0 ? openPosColor : openNegColor;
-            opacity = 0.24 + seedScore * 0.24 + jitter * 0.08;
-        }
-
-        const material = new LineBasicMaterial({
-            color: lineColor,
-            transparent: true,
-            opacity: opacity,
-            blending: AdditiveBlending,
-            depthWrite: false
-        });
-
-        const line = new Line(geometry, material);
-        line.userData.baseOpacity = opacity;
-        line.userData.phaseOffset = seededNoise(i * 3.11 + 0.7) * Math.PI * 2;
-        line.userData.pulseRate = trace.isOpen
-            ? 0.55 + seedScore * 0.8
-            : 0.28 + seedScore * 0.45;
-        line.userData.isOpen = trace.isOpen;
-        group.add(line);
+        const opacity = trace.isOpen
+            ? 0.24 + score * 0.24 + jitter * 0.08
+            : 0.12 + score * 0.16 + jitter * 0.05;
+        group.add(createTrace(trace.points, sunRadiusAu, trace.isOpen, color, opacity, { index: i, score }));
     }
 
     group.userData.activity = clampUnit(activity);

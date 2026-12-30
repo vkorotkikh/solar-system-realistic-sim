@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { AdditiveBlending, Line, LineBasicMaterial, Vector3 } from 'three';
+import { AdditiveBlending, Line, LineBasicMaterial, LineSegments, Vector3 } from 'three';
 import captured from '../../../../backend/tests/fixtures/solar_frames/synthetic_state_2451552.json';
 import {
     computeMagneticField,
     createMagneticFieldLines,
     createMagneticFieldLinesFromPFSS,
     disposeMagneticFieldGroup,
-    OBSERVED_FIELD_LINE_STYLE
+    OBSERVED_FIELD_LINE_STYLE,
+    updateMagneticFieldLines
 } from './solarMagnetics';
 
 const ENLARGED_SUN_AU = 0.24599820128898311;
@@ -213,6 +214,98 @@ describe('magnetic coronal height mapping (B029)', () => {
     });
 });
 
+describe('synthetic magnetic filaments', () => {
+    // A radial trace at the pole exercises parallel tangents and a repeated sample.
+    const arc = [1, 1.25, 1.5, 1.5, 2, 2.5].map(r => [0, 0, r]);
+    const payload = { lines: [{ state: 'open', polarity: 1, arc }] };
+
+    it('batches separate, bounded strands around each unmodified PFSS trace', () => {
+        const group = createMagneticFieldLinesFromPFSS(payload, REALISTIC_SUN_AU, 0.5);
+        expect(group.children).toHaveLength(1);
+        const line = group.children[0] as Line;
+        expect(line).toBeInstanceOf(LineSegments);
+        const { geometry } = line;
+        const position = geometry.getAttribute('position');
+        const strands = position.count / arc.length;
+        expect(strands).toBeGreaterThan(3);
+        expect(strands).toBeLessThanOrEqual(9);
+        expect(position.array.every(Number.isFinite)).toBe(true);
+        arc.forEach((sample, i) => {
+            const expected = new Vector3().fromArray(sample).multiplyScalar(REALISTIC_SUN_AU);
+            expect(vertex(line, i).distanceTo(expected)).toBeLessThan(1e-9);
+        });
+
+        const segments: number[] = [];
+        const midpoints = new Set<string>();
+        for (let start = 0; start < position.count; start += arc.length) {
+            for (let i = start; i < start + arc.length - 1; i++) segments.push(i, i + 1);
+            const midpoint = vertex(line, start + 2);
+            expect(midpoint.distanceTo(vertex(line, 2))).toBeLessThan(0.1 * REALISTIC_SUN_AU);
+            midpoints.add(midpoint.toArray().join(','));
+        }
+        expect(midpoints.size).toBe(strands);
+        // Connecting the end of one strand to the next foot would draw a spurious chord.
+        expect(Array.from(geometry.getIndex()!.array)).toEqual(segments);
+    });
+
+    it('fades open strands toward the source surface and dims the edges at both display scales', () => {
+        for (const radius of [REALISTIC_SUN_AU, ENLARGED_SUN_AU]) {
+            const group = createMagneticFieldLinesFromPFSS(payload, radius, 0.5);
+            const line = group.children[0] as Line;
+            expect(line.material).toMatchObject({ vertexColors: true, transparent: true, depthWrite: false });
+            const colors = line.geometry.getAttribute('color');
+            expect(colors.itemSize).toBe(4);
+            expect(colors.count).toBe(line.geometry.getAttribute('position').count);
+            const profile: { offset: number; alpha: number }[] = [];
+            for (let start = 0; start < colors.count; start += arc.length) {
+                const alpha = arc.map((_, i) => colors.getW(start + i));
+                expect(alpha[0]).toBeLessThanOrEqual(1);
+                expect(alpha[0]).toBeGreaterThan(alpha[2]);
+                expect(alpha[2]).toBeGreaterThan(alpha[4]);
+                expect(alpha[4]).toBeGreaterThanOrEqual(0);
+                expect(alpha.at(-1)).toBe(0);
+                const mid = start + 2;
+                expect([colors.getX(mid), colors.getY(mid), colors.getZ(mid)]).toEqual([1, 1, 1]);
+                profile.push({ offset: vertex(line, mid).distanceTo(vertex(line, 2)), alpha: alpha[2] });
+            }
+            profile.sort((a, b) => a.offset - b.offset);
+            for (let i = 1; i < profile.length; i++) {
+                expect(profile[i].alpha).toBeLessThan(profile[i - 1].alpha);
+            }
+        }
+    });
+
+    it('keeps both feet of a closed loop brighter than its crest', () => {
+        const loop = { state: 'closed', arc: [[1, 0, 0], [1.2, 0.9, 0], [0, 1, 0]] };
+        const group = createMagneticFieldLinesFromPFSS({ lines: [loop] }, REALISTIC_SUN_AU, 0.5);
+        const colors = (group.children[0] as Line).geometry.getAttribute('color');
+        expect(colors).toBeDefined();
+        expect(colors.getW(1)).toBeGreaterThan(0);
+        expect(colors.getW(1)).toBeLessThan(Math.min(colors.getW(0), colors.getW(2)));
+    });
+
+    it('rebuilds the same analytic bundles and pulses them without changing the strand buffers', () => {
+        const build = () => createMagneticFieldLines(REALISTIC_SUN_AU, 0.5, { numLines: 24 });
+        const group = build();
+        const line = group.children.find(child => child.userData.isOpen) as Line;
+        const copy = build().children.find(child => child.userData.isOpen) as Line;
+        expect(line).toBeInstanceOf(LineSegments);
+        const index = line.geometry.getIndex()!;
+        // Each independent, unbranched strand has one more vertex than segment.
+        const strands = line.geometry.getAttribute('position').count - index.count / 2;
+        expect(strands).toBeGreaterThan(3);
+        expect(strands).toBeLessThanOrEqual(9);
+        const material = line.material as LineBasicMaterial;
+        const initialOpacity = material.opacity;
+        updateMagneticFieldLines(group, 1, 0.5);
+        expect(material.opacity).toBeLessThan(initialOpacity);
+        expect(material.opacity).toBeGreaterThan(0);
+        for (const key of ['position', 'color']) {
+            expect(line.geometry.getAttribute(key).array).toEqual(copy.geometry.getAttribute(key).array);
+        }
+    });
+});
+
 // "Today's Sun" stage A1 (C22, N23, N26, N35): the observed layer draws real GONG lines with
 // the same builder in its own colours, with no seeded opacity jitter, and shares the disposal.
 describe('field-line style for the observed layer', () => {
@@ -241,6 +334,8 @@ describe('field-line style for the observed layer', () => {
         expect(lines.map(colorOf)).toEqual(['ffffff', 'ffffff', 'e69f00', 'e69f00', '56b4e9', '56b4e9']);
         expect(lines.map(opacityOf)).toEqual([0.3, 0.3, 0.6, 0.6, 0.6, 0.6]);
         for (const line of lines) {
+            expect(line).not.toBeInstanceOf(LineSegments);
+            expect(line.geometry.getAttribute('position').count).toBe(arc.length);
             expect((line.material as LineBasicMaterial).blending).toBe(AdditiveBlending);
             expect((line.material as LineBasicMaterial).depthWrite).toBe(false);
         }
