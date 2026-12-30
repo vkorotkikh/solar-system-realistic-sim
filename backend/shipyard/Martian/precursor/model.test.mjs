@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Box3, Vector3 } from 'three';
+import { cargoKg, inventory, robots, tray } from './manifest.mjs';
+import { chapterAt, duration, shot } from './sequence.mjs';
+import { Box3, PerspectiveCamera, Vector3 } from 'three';
 import { assemble } from './assembly.mjs';
 import { byId, catalogue } from './catalogue.mjs';
 
@@ -12,7 +14,7 @@ test('display and export agree on scale, placement and ground contact', () => {
   const orbital = new Set(['thermal', 'electric', 'orbiter']);
   const normal = new Vector3();
   for (const entry of catalogue.filter(item => item.make)) {
-    for (const state of entry.actions ? [false, true] : [false]) {
+    for (const state of entry.actions?.keys() ?? [0]) {
       const source = assemble(entry, state, false);
       const exported = bounds(source);
       const displayed = bounds(assemble(entry, state));
@@ -43,7 +45,9 @@ test('first deployment unpacks both independent radio and solar systems', () => 
   for (const tray of ['Primary relay tray', 'Direct link tray']) {
     assert.ok(transport.getObjectByName(tray).getObjectByName('Solar power cartridge'));
   }
-  assert.ok(size(unloading.children.find(x => x.userData.id === 'hauler')).z > 1.5);
+  const haulers = unloading.children.filter(x => x.userData.id === 'hauler');
+  assert.equal(haulers.length, 2);
+  assert.ok(haulers.every(h => size(h).z < 1.5), 'The solar skids are still on the trays');
   const field = assemble(site, 0, false);
   assert.equal(field.getObjectByName('Solar power cartridge'), undefined);
   assert.ok(field.getObjectByName('Field power leads'));
@@ -51,6 +55,9 @@ test('first deployment unpacks both independent radio and solar systems', () => 
   assert.equal(units('primary').length, 1);
   assert.equal(units('backup').length, 1);
   assert.equal(units('solar').length, 2);
+  assert.equal(units('survey').length, 2);
+  assert.equal(units('flyer').filter(x => x.position.y > 0).length, 1);
+  assert.ok(bounds(field.getObjectByName('Field power leads')).min.y > 0);
   assert.ok(size(units('hauler')[0]).z < 1.5);
   for (const scene of catalogue.filter(m => m.layout)) {
     for (const [phase, step] of (scene.phases ?? [{}]).entries()) {
@@ -80,4 +87,64 @@ test('the two scout rotors retain opposing motion after mesh batching', () => {
   const a = top.rotation.y, b = bottom.rotation.y;
   scout.userData.update(0.1);
   assert.ok((top.rotation.y - a) * (bottom.rotation.y - b) < 0);
+});
+
+test('T1 trays and deployed teams conserve the manifest through rollout', () => {
+  assert.deepEqual(inventory, {biped:4, hauler:4, micro:10, flyer:8});
+  assert.equal(robots, 26);
+  assert.equal(cargoKg, 2260);
+  assert.equal(2500-cargoKg, 240);
+  assert.equal(cargoKg+460, 2720);
+  const labels = {biped:'Technician cradle', hauler:'Stowed service hauler',
+    micro:'Stowed micro rover', flyer:'Flight case'};
+  const packed = byId.get('lander').make();
+  for (const trayName of ['Primary relay tray','Direct link tray']) {
+    const rack = packed.getObjectByName(trayName);
+    for (const {id, count} of tray.filter(row => row.id)) {
+      assert.equal(rack.getObjectsByProperty('name',labels[id]).length, count, id);
+    }
+  }
+  for (const phase of [0, 2]) {
+    const site = assemble(byId.get('arcadia'),phase,false);
+    for (const [id, expected] of Object.entries(inventory)) {
+      const stored = site.getObjectsByProperty('name',labels[id]).length;
+      const active = site.children.filter(obj => obj.userData.id === id).length;
+      assert.equal(stored + active, expected, id);
+    }
+  }
+});
+
+test('storm curtains, raised array, and rock tools match each selected configuration', () => {
+  const site = byId.get('works');
+  for (const closed of [false, true]) {
+    const depot = assemble(site, closed, false);
+    assert.equal(depot.getObjectsByProperty('name','Perimeter seal').length, closed ? 2 : 0);
+    assert.equal(depot.getObjectsByProperty('name','Cam lever').length, 12);
+  }
+  const solar = byId.get('solar').make();
+  const cells = solar.children.map(m => m.getObjectByName('Raised photovoltaic blanket · 20 m²')).filter(Boolean);
+  assert.equal(cells.length, 2);
+  for (const pack of cells) assert.ok(bounds(pack).min.y > .49);
+  for (const [id, mode, label] of [['hauler',2,'Deployed geology pick and hammer'],['biped',1,'Geology pick']]) {
+    assert.ok(byId.get(id).make(mode).getObjectByName(label));
+    assert.equal(byId.get(id).make(0).getObjectByName(label), undefined);
+  }
+});
+
+test('replaying the construction shot resets the 36 panels and closes both doors', () => {
+  const camera = new PerspectiveCamera(36,16/9);
+  const paving = shot(chapterAt(28));
+  const tiles = [];
+  paving.root.traverse(p => { if (/^Paver [A-F][1-6]$/.test(p.name)) tiles.push(p); });
+  assert.equal(tiles.length,36);
+  for (const time of [32.9,28,32.9]) {
+    paving.update(time,camera);
+    assert.equal(tiles.filter(p => p.visible).length,time===28 ? 6 : 36);
+    if (time>28) assert.ok(tiles.every(p => p.position.y===0));
+  }
+  const depot = shot(chapterAt(duration));
+  depot.update(duration,camera);
+  const seals = depot.root.getObjectsByProperty('name','Perimeter seal');
+  assert.equal(seals.length,2);
+  assert.ok(seals.every(p => p.position.y===0 && p.scale.y===1));
 });

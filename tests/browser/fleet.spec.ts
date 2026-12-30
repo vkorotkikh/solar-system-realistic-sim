@@ -301,3 +301,39 @@ test('Mars precursor stages the lander, opens a robot and exposes both cargo con
   await expect(button('Inspect bay')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('Mars deployment seeks across shots, returns to the site and exposes both rock tools', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/backend/shipyard/Martian/precursor/index.html');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await expect(button('Play demo')).toBeInViewport({ ratio: 1 });
+  await button('Play demo').click();
+  await button('Pause').click();
+  const timeline = page.getByRole('slider', { name: 'Deployment time' });
+  for (const [time, title] of [[30, 'Lay the test surface'], [8, 'Bring T1 down'], [38, 'Seal the depot']] as const) {
+    await timeline.fill(String(time));
+    await expect(page.locator('#shot')).toHaveText(title);
+  }
+  await button('Replay').click();
+  await expect(page.locator('#shot')).toHaveText('Survey the approach');
+  await page.keyboard.press('Escape');
+  await expect(button('Play demo')).toBeFocused();
+  await button('Mission brief').click();
+  await expect(page.getByRole('dialog')).toContainText('4 × Biped technicians');
+  await page.keyboard.press('Escape');
+  const open = async (id: string) => { await page.evaluate(hash => { location.hash = hash; }, id); };
+  await open('biped');
+  await button('Equip rock pick').click();
+  await expect(button('Stow rock pick')).toBeVisible();
+  await open('hauler');
+  await button('Unhitch sled').click();
+  await button('Deploy rock tool').click();
+  await button('Stow and hitch').click();
+  await expect(button('Unhitch sled')).toBeVisible();
+  await open('works');
+  await button('Seal depot').click();
+  await button('Open depot').click();
+  expect(errors).toEqual([]);
+});
