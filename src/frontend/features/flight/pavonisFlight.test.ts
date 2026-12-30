@@ -17,10 +17,13 @@ it('still launches Hyperion with Kite attached by default', () => {
   expect(f.propellant).toBe(arsia.propellantKg);
 });
 
-it('turns more slowly and carries less delta-v on Acheron with the same drives and tanks as Pavonis', () => {
+it('turns more slowly and carries less delta-v on Acheron with the same drive plant and tanks as Pavonis', () => {
   expect(ascraeus.lengthM).toBe(455);
   expect(pavonis.lengthM).toBe(455);
-  expect(ascraeus.nozzles).toEqual(pavonis.nozzles);
+  // The two outboard drives are drawn, with no change to thrust or steering.
+  expect(ascraeus.nozzles.slice(0, 4)).toEqual(pavonis.nozzles);
+  expect(ascraeus.nozzles).toHaveLength(6);
+  expect(ascraeus.rcs).toEqual(pavonis.rcs);
   expect(ascraeus.thrustN).toBe(pavonis.thrustN);
   expect(ascraeus.propellantKg).toBe(pavonis.propellantKg);
   expect(ascraeus.dryMassKg / pavonis.dryMassKg).toBeCloseTo(1.2);

@@ -26,7 +26,7 @@ import sciroccoGlb from '../../../../backend/shipyard/Martian/assault-carrier/sc
 import { hullScale } from '../../../../backend/shipyard/Martian/assault-carrier/scale.mjs';
 import { addNavigationLights } from '../../../../backend/shipyard/Martian/assault-carrier/lights.mjs';
 import kiteGlb from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/models/kite-corvette.glb?url';
-import { surfaceTextures } from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/armour.mjs';
+import { precursorTextures, surfaceTextures } from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/armour.mjs';
 
 export type View = 'ship' | 'aft' | 'bay' | 'kite' | 'dropships' | 'drop' | 'map' | 'free';
 
@@ -73,8 +73,8 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
   const heavy = vehicle.id === 'arsia';
   const { scene: model } = await new GLTFLoader().loadAsync(hulls[vehicle.id]);
   // Hyperion embeds its maps and Kite uses vertex colors. The other GLBs
-  // have texture coordinates only on plated panels.
-  const plating = heavy || vehicle.id === 'kite' ? undefined : surfaceTextures();
+  // have texture coordinates only on plated panels. Acheron wears Hyperion's pattern.
+  const plating = heavy || vehicle.id === 'kite' ? undefined : vehicle.id === 'ascraeus' ? precursorTextures() : surfaceTextures();
   const halfLength = vehicle.lengthM / 2;
   const root = new Group();
   const craft = new Group();

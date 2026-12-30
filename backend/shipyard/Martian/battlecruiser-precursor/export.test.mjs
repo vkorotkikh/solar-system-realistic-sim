@@ -5,14 +5,13 @@ import { Script } from 'node:vm';
 import { Box3, Matrix4, Raycaster, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { axialScale, lengthM, makeAcheron, makePavonis } from './model.mjs';
-import { plateauHalf, raisedZ } from './stations.mjs';
+import { bowTubes, plateauHalf, raisedZ } from './stations.mjs';
 
 const pavonis = makePavonis();
 const ascraeus = makeAcheron();
 const wings = [['Port wing', -1], ['Starboard wing', 1]];
 const shutters = [['Upper shutters', 1], ['Lower shutters', -1]];
 const common = [
-  'Upper shutters', 'Lower shutters',
   'Armored keel', 'Forward shoulders', 'Port wing', 'Starboard wing',
   'Drive 1', 'Drive 2', 'Drive 3', 'Drive 4',
 ];
@@ -40,10 +39,11 @@ function checkGeometry(source, exported) {
 }
 
 for (const [id, name, ship, assemblies] of [
-  ['pavonis', 'Pavonis', pavonis, ['Forecastle', 'Port rail', 'Starboard rail']],
+  ['pavonis', 'Pavonis', pavonis, ['Upper shutters', 'Lower shutters', 'Forecastle', 'Port rail', 'Starboard rail']],
   ['ascraeus', 'Acheron', ascraeus, [
     'Upper bow', 'Lower bow', 'Missile bank', 'Superstructure',
-    'Dorsal 1', 'Dorsal 2', 'Ventral 1',
+    'Dorsal 1', 'Dorsal 2', 'Ventral 1', 'Outer drive 1', 'Outer drive 2',
+    'Radiator wing 1', 'Radiator wing 2', 'Radiator wing 3', 'Radiator wing 4',
   ]],
 ]) {
   ship.updateMatrixWorld(true);
@@ -71,7 +71,7 @@ for (const [id, name, ship, assemblies] of [
     }
   });
 
-  test(`${name} is 455 m long with four exhausts in the stern plane`, () => {
+  test(`${name} is 455 m long with its corner exhausts in the stern plane`, () => {
     assert.equal(ship.name, name);
     assert.equal(ship.userData.lengthM, 455);
     assert.equal(ship.userData.yearsBeforeHyperion, 20);
@@ -111,12 +111,9 @@ for (const [id, name, ship, assemblies] of [
     }
   });
 
-  test(`${name} keeps the lettering clear of continuous wing roots`, () => {
-    const keel = ship.getObjectByName('Armored keel');
-    const lettering = bounds(keel.children.find(mesh => mesh.material.name === 'cream'));
+  test(`${name} has continuous wing roots`, () => {
     for (const [part, side] of wings) {
       const wing = ship.getObjectByName(part);
-      assert.ok(lettering.max.z < bounds(wing).min.z);
       for (let z = 141; z < 308; z += 4) {
         const ray = new Raycaster(new Vector3(0, 0, z * axialScale), new Vector3(side, 0, 0));
         const [root] = ray.intersectObject(wing);
@@ -130,9 +127,11 @@ for (const [id, name, ship, assemblies] of [
       const wing = ship.getObjectByName(part);
       const box = bounds(wing);
       assert.equal(box.min.z, 140 * axialScale, part);
-      assert.equal(box.max.z, 308 * axialScale, part);
+      // Acheron's inboard guns lean out a little past the end of the wing.
+      const ahead = box.max.z / axialScale - 308;
+      assert.ok(ship === pavonis ? ahead === 0 : ahead < 4, part);
       assert.ok(box.min.y > -19 && box.max.y < 19, part);
-      assert.ok(Math.max(-box.min.x, box.max.x) < 71, part);
+      assert.ok(Math.max(-box.min.x, box.max.x) < 71.5, part);
 
       // Sample just inside and outside each edge from above, including
       // the midpoints of both sweeps. The engine struts overlap this view.
@@ -148,35 +147,64 @@ for (const [id, name, ship, assemblies] of [
     }
   });
 
-  test(`${name} has three heavy defense mounts on each face of each wing`, () => {
-    for (const [part, side] of wings) {
-      for (const sign of [-1, 1]) {
-        for (const [radius, z] of [[53, 186], [60, 225], [55, 264]]) {
-          // Sample the head and both feed housings, independent of barrel angle.
-          for (const offset of [-4, 0, 4]) {
-            const mount = verticalHit(ship, side * radius + offset, z, sign);
-            assert.equal(mount?.object.parent.name, part);
-            assert.ok(sign * mount.point.y > 16, `${part} mount at z=${z}`);
+  if (ship === pavonis) {
+    test(`${name} has three heavy defense mounts on each face of each wing`, () => {
+      for (const [part, side] of wings) {
+        for (const sign of [-1, 1]) {
+          for (const [radius, z] of [[53, 186], [60, 225], [55, 264]]) {
+            // Sample the head and both feed housings, independent of barrel angle.
+            for (const offset of [-4, 0, 4]) {
+              const mount = verticalHit(ship, side * radius + offset, z, sign);
+              assert.equal(mount?.object.parent.name, part);
+              assert.ok(sign * mount.point.y > 16, `${part} mount at z=${z}`);
+            }
           }
         }
       }
-    }
-  });
+    });
 
-  test(`${name} has four forward launchers per wing`, () => {
+    test(`${name} has four forward launchers per wing`, () => {
+      for (const [part, side] of wings) {
+        for (const sign of [-1, 1]) {
+          for (const column of [37.25, 43.25]) {
+            const x = side * column, y = sign * 2.75;
+            const throat = bowDepth(ship, part, x, y);
+            const rim = bowDepth(ship, part, x + 2.1, y);
+            assert.ok(Math.abs(throat - 276 * axialScale) < .01, `${part} throat at x=${x}, y=${y}`);
+            assert.ok(Math.abs(rim - 283 * axialScale) < .01, `${part} rim at x=${x}, y=${y}`);
+          }
+        }
+      }
+    });
+    continue;
+  }
+
+  test(`${name} has no openings in the front of its wings`, () => {
     for (const [part, side] of wings) {
       for (const sign of [-1, 1]) {
         for (const column of [37.25, 43.25]) {
-          const x = side * column, y = sign * 2.75;
-          const throat = bowDepth(ship, part, x, y);
-          const rim = bowDepth(ship, part, x + 2.1, y);
-          assert.ok(Math.abs(throat - 276 * axialScale) < .01, `${part} throat at x=${x}, y=${y}`);
-          assert.ok(Math.abs(rim - 283 * axialScale) < .01, `${part} rim at x=${x}, y=${y}`);
+          const front = bowDepth(ship, part, side * column, sign * 2.75);
+          const edge = 308 - (column - 34.5) * 34 / 35.5;
+          assert.ok(front > (edge - 2) * axialScale, `${part} at x=${side * column}`);
         }
       }
     }
   });
 }
+
+test('Acheron looks, listens and shoots from the front edges of its wings', () => {
+  for (const [part, side] of wings) {
+    const wing = ascraeus.getObjectByName(part);
+    const normal = new Vector3(side * .6917, 0, .7223);
+    // Along the edge from the tip: a gun, the telescopes, an array, a gun.
+    for (const [run, least] of [[5.2, 3], [12.2, .3], [17.8, .3], [25.6, -.5], [34.6, -.5], [44.4, 3]]) {
+      const at = new Vector3(side * (70 - run * .7223), 0, (274 + run * .6917) * axialScale);
+      const ray = new Raycaster(at.clone().addScaledVector(normal, 20), normal.clone().negate());
+      const [hit] = ray.intersectObject(wing);
+      assert.ok(hit && 20 - hit.distance > least, `${part} at ${run} m from the tip`);
+    }
+  }
+});
 
 // Look straight down a bore from beyond the bow. Intersect the complete ship
 // so a blocked opening or a higher tier obscured by a lower one also fails.
@@ -221,18 +249,77 @@ test('Pavonis shutters cover both recessed rails and slide clear of the channels
   }
 });
 
-test('Acheron carries four recessed tubes and two sensor heads between the two halves of the bow', () => {
+test('Acheron carries two packs of four tubes over an equipment deck', () => {
   const upper = bounds(ascraeus.getObjectByName('Upper bow'));
   const lower = bounds(ascraeus.getObjectByName('Lower bow'));
-  assert.ok(upper.max.x - upper.min.x >= 95);
+  assert.ok(Math.abs(upper.max.x - upper.min.x - 100) < 2);
   assert.ok(lower.max.x - lower.min.x < upper.max.x - upper.min.x);
-  for (const x of [-16, -6.5, 6.5, 16]) {
-    const lip = bowDepth(ascraeus, 'Missile bank', x + 3.65, 0);
-    assert.ok(lip < Math.min(upper.max.z, lower.max.z));
-    assert.ok(lip - bowDepth(ascraeus, 'Missile bank', x, 0) > 6);
+  assert.ok(upper.max.z - lower.max.z > 25, 'the lower half ends first');
+  assert.equal(bowTubes.columns.length * bowTubes.rows.length, 8);
+  for (const x of bowTubes.columns) {
+    for (const y of bowTubes.rows) {
+      const lip = bowDepth(ascraeus, 'Missile bank', x, y + 2.4);
+      assert.ok(lip < upper.max.z);
+      assert.ok(lip - bowDepth(ascraeus, 'Missile bank', x, y) > 6);
+    }
   }
-  for (const y of [2.92, -2.12]) {
-    assert.ok(bowDepth(ascraeus, 'Missile bank', 0, y) > 456 * axialScale);
+  // The main sensors look ahead from the deck below the tubes.
+  for (const x of [-4.4, 0, 4.4]) {
+    assert.ok(bowDepth(ascraeus, 'Missile bank', x, -10) > 450 * axialScale);
+  }
+});
+
+test('Acheron has six exhausts in two triangles, with a radiator wing in each gap', () => {
+  const drives = ascraeus.children.filter(group => /^(Drive|Outer drive) /.test(group.name));
+  assert.equal(drives.length, 6);
+  for (const drive of drives) assert.equal(bounds(drive).min.z, 0, drive.name);
+  assert.deepEqual([1, 2].map(i => ascraeus.getObjectByName('Outer drive ' + i).position.x), [58, -58]);
+  for (let i = 1; i <= 4; i++) {
+    const wing = ascraeus.getObjectByName('Radiator wing ' + i);
+    const box = bounds(wing);
+    assert.ok(box.min.z > 30 * axialScale, 'ahead of the nozzles');
+    assert.ok(Math.max(-box.min.x, box.max.x) < 112);
+    // Halfway along the root, the nearest casing on either side is touching.
+    const { x, y } = wing.position, turn = wing.rotation.z;
+    for (const side of [-1, 1]) {
+      const at = new Vector3(8.6, side * 6.2, 0).applyAxisAngle(new Vector3(0, 0, 1), turn);
+      const touching = drives.some(drive => Math.hypot(x + at.x - drive.position.x, y + at.y - drive.position.y) < 18.4);
+      assert.ok(touching, `${wing.name} root on side ${side}`);
+    }
+  }
+  // The name reads from the beam on both outer casings.
+  for (const i of [1, 2]) {
+    const drive = ascraeus.getObjectByName('Outer drive ' + i);
+    const name = bounds(drive.children.find(mesh => mesh.material.name === 'cream'));
+    assert.ok(name.max.z - name.min.z > 55 && name.max.y < 5 && name.min.y > -5);
+  }
+});
+
+test('Acheron fires all eighteen aft steering packs clear of her own hull', () => {
+  const ahead = 129.6 * axialScale, astern = 25.9 * axialScale;
+  const packs = [];
+  for (const s of [-1, 1]) {
+    for (const t of [-1, 1]) {
+      packs.push([[s*39, t*53.3, ahead], [0, t, 0]], [[s*39, t*55.6, astern], [0, t, 0]]);
+      packs.push([[s*56.3, t*36, ahead], [s, 0, 0]], [[s*70.2, t*12.2, ahead], [s, t, 0]]);
+    }
+    packs.push([[s*77.6, 0, astern], [s, 0, 0]]);
+  }
+  assert.equal(packs.length, 18);
+  for (const [at, out] of packs) {
+    const axis = new Vector3(...out).normalize(), mouth = new Vector3(...at);
+    // There is a pack just inboard of each mouth.
+    const [face] = new Raycaster(mouth.clone().addScaledVector(axis, 3), axis.clone().negate()).intersectObject(ascraeus);
+    assert.match(face.object.parent.name, /^(Outer d|D)rive/);
+    assert.ok(face.distance < 5.5, `pack at ${at}`);
+    // The core of the jet spreads about 20 degrees around the axis.
+    const u = new Vector3().crossVectors(axis, new Vector3(0, 0, 1)), v = new Vector3().crossVectors(axis, u);
+    for (let i = 0; i < 24; i++) for (const spread of [0, .18, .36]) {
+      const a = i * Math.PI / 12;
+      const ray = axis.clone().addScaledVector(u, spread * Math.cos(a)).addScaledVector(v, spread * Math.sin(a)).normalize();
+      const hits = new Raycaster(mouth.clone().addScaledVector(axis, 1.5), ray).intersectObject(ascraeus);
+      assert.equal(hits.length, 0, `exhaust from ${at} lands on ${hits[0]?.object.parent.name}`);
+    }
   }
 });
 
@@ -258,7 +345,7 @@ test('the raised battery extends to the former docking collar and clears the fir
   for (const [name, support, y, oldZ, shiftM] of [
     ['Dorsal 1', 'Upper bow', 30, 348, 6],
     ['Dorsal 2', 'Superstructure', 46, 297, -6],
-    ['Ventral 1', 'Lower bow', -27, 352, 0],
+    ['Ventral 1', 'Lower bow', -32, 352, 0],
   ]) {
     const turret = ascraeus.getObjectByName(name);
     const { z } = turret.position;
@@ -274,35 +361,34 @@ test('the raised battery extends to the former docking collar and clears the fir
   }
 });
 
-test('Acheron shutters cover all six shortened guns and reveal both rails when open', () => {
-  const open = withOpenShutters(ascraeus);
+test('Acheron turrets have open slots ahead and an ammunition bay behind', () => {
   for (const part of ['Dorsal 1', 'Dorsal 2', 'Ventral 1']) {
     const turret = ascraeus.getObjectByName(part);
     const { y, z } = turret.position;
     const axis = y + Math.sign(y) * 5.2;
-    const muzzle = (z + 26) * axialScale;
     const box = bounds(turret);
     assert.ok(box.max.x - box.min.x < 19, part + ' width');
+    // The bay swings inside the circle that the guns already need.
+    assert.ok(Math.abs(box.max.z - (z + 26) * axialScale) < .01, part + ' tip');
+    assert.ok(box.min.z > (z - 21) * axialScale && box.min.z < (z - 19) * axialScale, part + ' bay');
     for (const x of [-4.5, 4.5]) {
-      const gap = bowDepth(open, part, x, axis);
-      assert.ok(muzzle - gap > 15, `${part} channel at x=${x}`);
-      for (const [leaf, sign] of shutters) {
-        const sample = axis + sign * .8;
-        assert.ok(bowDepth(ascraeus, leaf, x, sample) > muzzle);
-        const lip = bowDepth(open, part, x, sample);
-        assert.ok(Math.abs(lip - muzzle) < .01, `${part} rail at x=${x}`);
+      const slot = bowDepth(ascraeus, part, x, axis);
+      for (const sign of [-1, 1]) {
+        assert.ok(bowDepth(ascraeus, part, x, axis + sign * 1.4) - slot > .9, `${part} slot at x=${x}`);
       }
     }
   }
 });
 
 test('both ships expose the instrument harness beneath the bow', () => {
-  for (const [ship, part, z] of [[pavonis, 'Forecastle', 438.5], [ascraeus, 'Lower bow', 443]]) {
+  // Acheron's rack holds cameras. Pavonis still carries accumulators.
+  for (const [ship, part, instrument, bed] of [
+    [pavonis, 'Forecastle', [13.5, 438.5], [11, 438.5]], [ascraeus, 'Lower bow', [13.5, 406], [13.5, 410.4]],
+  ]) {
     for (const side of [-1, 1]) {
-      const tray = verticalHit(ship, side * 11, z, -1);
-      const tank = verticalHit(ship, side * 13.5, z, -1);
-      assert.equal(tank?.object.parent.name, part);
-      assert.ok(tray.point.y - tank.point.y > 1.5, ship.name + ' exposed accumulator');
+      const [fitting, tray] = [instrument, bed].map(([x, z]) => verticalHit(ship, side * x, z, -1));
+      assert.equal(fitting?.object.parent.name, part);
+      assert.ok(tray.point.y - fitting.point.y > 1, ship.name + ' exposed instrument');
     }
   }
 });

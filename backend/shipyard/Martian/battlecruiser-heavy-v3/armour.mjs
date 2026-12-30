@@ -6,7 +6,9 @@ const size = 1024;
 const spanU = 32, spanV = 40;
 export const plated = name => ['iron', 'basalt', 'carbon', 'oxide', 'recovery', 'copper', 'titanium'].includes(name);
 
-export function plateMaps(hull = 'hyperion') {
+// `catches` draws the small quarter-turn fasteners. Ships whose plates hang on
+// hidden rails leave them out.
+export function plateMaps(hull = 'hyperion', { catches = true } = {}) {
   const hyperion = hull === 'hyperion';
   const courses = hyperion ? [112, 64, 112, 48, 160, 96, 64, 128, 144, 96]
     : [96, 112, 80, 48, 96, 96, 112, 96, 96, 96, 96];
@@ -34,6 +36,7 @@ export function plateMaps(hull = 'hyperion') {
   // Flush quarter-turn catches. The dark ring is the socket, the bright
   // inner disc a worn cap. Keep them local to the seams they secure.
   function catchHead(cx, cy, level) {
+    if (!catches) return;
     for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) {
       const r2 = x * x + y * y;
       if (r2 > 10) continue;
@@ -266,8 +269,13 @@ export function hyperionTextures() {
   return surfaceTextures(plateMaps());
 }
 
-// Precursor models use the original straight courses. Keep their default
-// finish separate from the maps baked into Hyperion's GLB.
+// Precursor ships that have been replated wear Hyperion's pattern at the same size in metres.
+export function precursorTextures() {
+  return surfaceTextures(plateMaps('hyperion', { catches: false }));
+}
+
+// The default is the straight pattern that the older ships were built with. Keep
+// it separate from the maps baked into Hyperion's GLB.
 export function surfaceTextures({colour, normal, finish, size} = plateMaps('precursor')) {
   function texture(data) {
     const t = new T.DataTexture(data, size, size);

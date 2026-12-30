@@ -29,14 +29,14 @@ const bundle = buildSync({
       export { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
       export { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
       export { makePavonis, makeAcheron } from './model.mjs';
-      export { surfaceTextures } from '../battlecruiser-heavy-v3/armour.mjs';
+      export { precursorTextures, surfaceTextures } from '../battlecruiser-heavy-v3/armour.mjs';
     `,
   },
   bundle: true, write: false, globalName: 'shipyard', format: 'iife',
 }).outputFiles[0].text;
 
 async function profiles({ sources, selected, battlecruisers }) {
-  const { T, GLTFLoader, RoomEnvironment, makePavonis, makeAcheron, surfaceTextures } = shipyard;
+  const { T, GLTFLoader, RoomEnvironment, makePavonis, makeAcheron, precursorTextures, surfaceTextures } = shipyard;
   const loader = new GLTFLoader();
   const ships = {};
   for (const [name, url] of Object.entries(sources)) {
@@ -45,7 +45,8 @@ async function profiles({ sources, selected, battlecruisers }) {
     ships[name] = scene;
   }
   if (ships.arsia) Object.assign(ships, { pavonis: makePavonis(), ascraeus: makeAcheron() });
-  const maps = surfaceTextures();
+  // Acheron wears Hyperion's plating pattern.
+  const maps = { ascraeus: precursorTextures() }, relief = surfaceTextures();
 
   // Look down from the port bow to separate the wings and keep the stepped
   // gun mounts above the silhouette. Frame each non-battlecruiser separately
@@ -58,7 +59,7 @@ async function profiles({ sources, selected, battlecruisers }) {
     const plated = name !== 'arsia' && name !== 'kite';
     ship.traverse(mesh => {
       if (!mesh.isMesh) return;
-      if (plated && mesh.geometry.hasAttribute('uv')) Object.assign(mesh.material, maps);
+      if (plated && mesh.geometry.hasAttribute('uv')) Object.assign(mesh.material, maps[name] ?? relief);
       mesh.castShadow = mesh.receiveShadow = true;
     });
     const frame = new T.Group();

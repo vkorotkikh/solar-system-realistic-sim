@@ -133,9 +133,10 @@ try {
   await page.waitForURL('**#launchers');
   await capture('launchers');
   await page.locator('[data-ship=ascraeus]').click();
-  await page.waitForURL('**#acheron/launchers');
+  await page.waitForURL('**#acheron/edge');
   await page.locator('[data-ship=ascraeus][aria-pressed=true]').waitFor();
   await selected('wings');
+  await capture('acheron-edge');
   await page.getByRole('button', {name: 'Port close-up'}).click();
   await page.waitForURL('**#acheron/wings');
   await page.locator('[data-ship=pavonis]').click();
@@ -154,13 +155,24 @@ try {
   await capture('bow-detail');
   await page.getByRole('button', {name: 'Head-on view'}).click();
   await page.waitForURL('**#acheron/bow');
+  await view('stern', 'acheron-stern');
+  await page.getByRole('button', {name: 'Aft hull'}).click();
+  await page.waitForURL('**#acheron/plant');
+  await page.getByRole('button', {name: 'Thrusters'}).click();
+  await page.waitForURL('**#acheron/thrusters');
+  await selected('stern');
+  await capture('acheron-thrusters');
   await view('ventral', null, 'Ventral 1');
   await view('battery', 'battery', 'Superstructure');
   assert.equal(new URL(page.url()).hash, '#acheron/battery');
   await page.reload();
   await selected('battery');
-  await checkPorts('acheron/ports', 'battery', 'ascraeus-ports');
-  await page.locator('#shutters').click();
+  // Acheron's guns fire through open slots, so there is nothing to open.
+  await page.getByRole('button', {name: 'Gun close-up'}).click();
+  await page.waitForURL('**#acheron/ports');
+  await selected('battery');
+  assert.equal(await page.locator('#shutters').isVisible(), false);
+  await capture('ascraeus-ports');
   await page.locator('[data-ship=pavonis]').click();
   await page.waitForURL('**#ports');
   await selected('rails');

@@ -84,7 +84,7 @@ it.each([
   expect(jets.visible).toBe(true);
   expect(glare.visible).toBe(true);
   if (drive) expect(drive.ion.emissiveIntensity).toBeGreaterThan(0);
-  const engines = vehicle === kite ? 1 : 4;
+  const engines = vehicle === kite ? 1 : vehicle === ascraeus ? 6 : 4;
   expect(jets.children).toHaveLength(2 * engines);
   expect(glare.children).toHaveLength(engines);
   expectHullInFrame(1.42);
@@ -93,7 +93,7 @@ it.each([
     // Kite is exported about its midpoint. Its bell ends 1.11 m above the feet.
     const mouth = vehicle === kite
       ? model.scene.getObjectByName('Kite')!.localToWorld(new Vector3(0, 0, -31.39))
-      : model.scene.getObjectByName('Drive_' + (i + 1))!.getWorldPosition(new Vector3());
+      : model.scene.getObjectByName(i < 4 ? 'Drive_' + (i + 1) : 'Outer_drive_' + (i - 3))!.getWorldPosition(new Vector3());
     const plume = jets.children[2 * i] as Mesh;
     const beam = plume.getWorldPosition(new Vector3());
     // The first ring stays on the lip as the exhaust stretches with thrust.

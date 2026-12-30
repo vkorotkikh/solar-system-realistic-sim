@@ -2,7 +2,7 @@ import {
   BoxGeometry, Color, CylinderGeometry, DoubleSide, Group, InstancedMesh,
   Matrix4, MeshStandardMaterial, SphereGeometry, TorusGeometry,
 } from 'three';
-import { axialScale, bay, bowTubes, collarZ, forwardZ, lengthM, raisedY, raisedZ, ventralZ } from './stations.mjs';
+import { axialScale, bay, bowTubes, collarZ, forwardZ, launch, lengthM, raisedY, raisedZ, ventralY, ventralZ, flankDriveX, smallTurrets } from './stations.mjs';
 
 // Viewer only. Work in the same 463-unit space as the keel. Convert the flight
 // model's tank and deck stations back to that space before scaling the ship.
@@ -228,6 +228,25 @@ function stores({ box }) {
   }
 }
 
+// Acheron's outboard pair burns from the same four tanks. A crossfeed runs in
+// through each pylon, and the pumps for the radiator wings fill the casing.
+function outerDrives({ can, hoop, box }) {
+  for (const x of [-flankDriveX, flankDriveX]) {
+    can(dark, x, 0, 38, 9, 34);
+    for (let z = 24; z < 55; z += 5) {
+      can(copper, x, 0, z, 11.5, 3.6);
+      hoop(steel, x, 0, z, 11.6);
+    }
+    can(iron, x, 0, 82, 5.4, 52);
+    for (const y of [-9, 9]) {
+      can(blue, x, y, 82, 3, 48);
+      for (let z = 60; z <= 104; z += 11) hoop(ivory, x, y, z, 3.15);
+    }
+    for (const y of [-3, 3]) box(blue, x*.62, y, 76, 26, 2.2, 3);
+    can(steel, x, 0, 117, 8, 16);
+  }
+}
+
 function drives({ can, hoop }) {
   // Same four equal cylindrical CO₂ tanks as the flight model. The heater
   // stacks sit aft of the tanks in the straight part of each drive casing.
@@ -355,10 +374,11 @@ function transfer({ box, can }, heavy) {
       }
       box(ice, s * x, 12, 214.44, .66, 2.12, .16);
     }
-    // Guide rails and a loaded carriage reach the inboard launcher cells.
+    // Guide rails and a loaded carriage reach into the root of the wing.
+    const rail = heavy ? 30.8 : 26.8, x = s * (3.6 + rail / 2);
     for (const t of sides) {
-      box(steel, s * 19, t * 2.4, 210, 30.8, .58, 9.6);
-      box(copper, s * 19, t * 2, 210, 30.8, .24, 1.1);
+      box(steel, x, t * 2.4, 210, rail, .58, 9.6);
+      box(copper, x, t * 2, 210, rail, .24, 1.1);
     }
     box(iron, s * 15, 0, 210, 8.2, 3.8, 7.6);
     for (const d of [-2.8, 2.8]) box(bronze, s * 15, 0, 210 + d, 8.5, 3.9, .52);
@@ -406,8 +426,8 @@ function framing({ box }) {
 }
 
 function wingBays({ box, can }) {
-  // Two tiers of longitudinal cells end at the four sockets in each wing.
-  const length = bay.throat - bay.aft;
+  // Two tiers of racks hold spare torpedoes for the bow.
+  const length = bay.fore - bay.aft;
   const center = bay.aft + length / 2;
   for (const s of sides) {
     for (const t of sides) {
@@ -422,6 +442,51 @@ function wingBays({ box, can }) {
       }
       box(steel, 40.25 * s, t * 5.6, center, 11.3, .5, length);
     }
+  }
+}
+
+// Each of Pavonis's wings stores 84 missiles under its two launch bays. A
+// shuttle on the handling floor carries them to the lift in either bay. Pods
+// hang in the frame behind. The port wing is turned over, and its bays are not.
+function missileStore({ box, can, hoop }) {
+  const { aft, nose, bays, z: [z0, z1], store } = launch;
+  for (const s of sides) {
+    for (const [z, count] of store.banks) {
+      for (let j = 0; j < count; j++) {
+        const x = s*(store.x0 + j*store.pitch);
+        for (const y of store.rows) {
+          can(ivory, x, y, z-.6, 1.3, 8.6);
+          can(copper, x, y, z+5.2, 1.1, 2.6);
+        }
+      }
+    }
+    for (const [x0, x1] of bays) {
+      const x = s*(x0+x1)/2, z = (z0+z1)/2;
+      box(steel, x, 7.4, z, x1-x0-1.4, .6, 16);
+      for (const d of [-3.4, 3.4]) box(iron, x+d, 4.6, z, .6, 5, 14);
+    }
+    box(bronze, s*44.6, 2.4, 251, 28, .5, 5);
+    box(copper, s*38, 3, 251, 5, .8, 6);
+    box(steel, s*31, 3.4, (aft+nose)/2-4, 3, 4, nose-aft-14);
+    // The passage through the root spar and the armored duct beside it.
+    can(jade, s*29.4, 0, 187, 1.9, 92);
+    for (let z = 152; z < 232; z += 11.5) {
+      for (const y of [-.6, .6]) can(y < 0 ? copper : blue, s*(36.6 + (z-140)*9/93), y, z, .5, 10.6);
+    }
+    box(dark, s*48.7, -6*s, 175.5, 5.8, 5.6, 17);
+    for (const y of [-6.5, 6.5]) box(bronze, s*51.6, y, 192.7, 8, 6, 8);
+    hoop(iron, s*56, 0, 210, 3.4);
+    can(copper, s*56, 0, 210, 2.6, 18);
+  }
+}
+
+// One hoist serves each small turret from the ready room beneath it.
+function smallFeeds({ shaft, box }) {
+  const { y, z } = smallTurrets;
+  for (const s of sides) {
+    shaft(iron, 0, s*(y+20)/2, z, 3.3, y-20.6);
+    shaft(copper, 0, s*(y+20)/2, z, 1.4, y-20.2);
+    for (const x of [-7, 7]) box(bronze, x, s*22, z, 5, 3, 9);
   }
 }
 
@@ -461,21 +526,32 @@ function upperBattery({ box, can, shaft }) {
 
 function weapons({ can, box, hoop, shaft }, heavy) {
   if (heavy) {
-    for (const x of bowTubes) {
-      can(iron, x, 0, 391.5, 3.1, 113);
-      for (let z = 339; z <= 443; z += 13) hoop(copper, x, 0, z, 3.17);
+    // Two packs of four tubes. Each holds five torpedoes nose to tail, and the
+    // loading bay on that side feeds all four.
+    for (const x of bowTubes.columns) {
+      for (const y of bowTubes.rows) {
+        can(iron, x, y, 391.5, 2.1, 113);
+        for (let z = 339; z <= 443; z += 13) hoop(copper, x, y, z, 2.2);
+      }
     }
     turretFeed(shaft, forwardZ, 10, 30);
-    turretFeed(shaft, ventralZ, -8, -27);
-    for (const y of [17, -15]) {
+    turretFeed(shaft, ventralZ, -14, ventralY);
+    for (const y of [17, -22]) {
       for (const x of [-17, -11, 11, 17]) {
-        can(steel, x, y, 392, 2.6, 112);
-        for (let z = 343; z < 446; z += 12) hoop(iron, x, y, z, 2.68);
+        can(steel, x, y, 381, 2.4, 84);
+        for (let z = 343; z < 422; z += 12) hoop(iron, x, y, z, 2.48);
       }
-      for (const z of [371, 426, 443]) {
-        box(steel, 0, y, z, 14, 9, 14);
-        for (const s of sides) box(dark, 0, y + s * 2.6, z, 15, 1.81, 13);
+      for (const z of [376, 409]) {
+        box(steel, 0, y, z, 14, 8, 14);
+        for (const s of sides) box(dark, 0, y + s * 2.4, z, 15, 1.6, 13);
       }
+    }
+    for (const s of sides) {
+      // Magazines under the eight small guns, and the gear in the shelf.
+      for (const [x, y, z] of [[36, 11, 378], [31, 9.6, 441], [21, -23, 390], [21, -23, 412]]) box(bronze, s * x, y, z, 5, 5, 6);
+      box(copper, s * 14, -10, 420, 9, 4.6, 40);
+      box(iron, s * 14, -10, 370, 14, 4.6, 44);
+      box(dark, s * 4.4, -10, 436, 5, 4.6, 16);
     }
   } else {
     for (const s of sides) {
@@ -497,9 +573,12 @@ export function makeInterior(shipName) {
   assemble(interior, 'Reactor and containment', reactor);
   assemble(interior, 'Reactor service galleries', reactorService);
   assemble(interior, 'Drive plant and CO₂ tanks', drives);
+  if (heavy) assemble(interior, 'Outboard drives and wing pumps', outerDrives);
   assemble(interior, 'Coolant reservoirs', coolant);
   assemble(interior, 'Docking and cargo transfer', parts => transfer(parts, heavy));
-  assemble(interior, 'Wing magazines and launcher feeds', wingBays);
+  if (heavy) assemble(interior, 'Torpedo stores in the wings', wingBays);
+  else assemble(interior, 'Wing missile stores and pods', missileStore);
+  if (!heavy) assemble(interior, 'Turret feeds', smallFeeds);
   assemble(interior, 'Pressure decks and twin lifts', pressureShell);
   assemble(interior, 'Crew quarters · 204 berths per deck', quarters);
   assemble(interior, 'Galley and mess', mess);
