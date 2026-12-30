@@ -10,7 +10,7 @@ a,button,dialog{pointer-events:auto;color:inherit}
 button,a{font:inherit;cursor:pointer;text-decoration:none;background:none;padding:0;border:0;display:inline-flex;align-items:center;justify-content:center;gap:9px;transition:background-color .15s,border-color .15s,color .15s}
 button:focus-visible,a:focus-visible{outline:2px solid #ffae81;outline-offset:4px}
 button:disabled{cursor:progress;opacity:.5}
-button svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linejoin:round;stroke-linecap:round}
+.tools a svg,button svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linejoin:round;stroke-linecap:round}
 #loading,#notice{position:fixed;top:48%;left:50%;transform:translate(-50%,-50%);text-align:center;font-size:14px}
 #notice{top:18%;font-size:13px;background:#161b20e6;padding:12px 18px;border-radius:8px}
 header{position:absolute;top:0;width:100%;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 var(--gap);height:88px}
@@ -23,8 +23,8 @@ nav button{font-size:14px;font-weight:550;padding:14px 0;position:relative;color
 nav button[aria-current],nav button:hover{color:white}
 nav button[aria-current]:after{content:'';position:absolute;bottom:2px;left:0;right:0;height:2px;background:var(--accent)}
 .tools{justify-self:end;gap:6px}
-.tools button,#viewtools button,#close{width:40px;height:40px;border-radius:50%}
-.tools button:hover,#close:hover{background:#ffffff23}
+.tools a,.tools button,#viewtools button,#close{width:40px;height:40px;border-radius:50%}
+.tools a:hover,.tools button:hover,#close:hover{background:#ffffff23}
 #viewtools{position:fixed;right:var(--gap);top:50%;transform:translateY(-50%);gap:7px;flex-direction:column}
 #viewtools button,#pager button,.actions button{border:var(--edge);background:#14191f52;backdrop-filter:blur(12px)}
 #viewtools button[aria-pressed=true]{color:#ff9a6e;background:#211c1bd9;border-color:#ff945b99}
@@ -67,13 +67,17 @@ dialog a{padding:12px 3px}
 dialog a:hover,dialog a[aria-current]{color:#ffa67d}
 dialog a small{color:#a6b2bc;font-family:var(--mono);letter-spacing:.07em}
 .help{font-size:12px;color:#9dabb6}
-@media(max-width:950px){header{height:74px}.brand{font-size:13px;letter-spacing:.08em;gap:7px}.brand b{display:none}.brand svg{width:31px}nav{gap:21px}.eyebrow{font-size:11px}.tools{gap:0}}
-@media(max-width:690px){
+#photo{border:var(--edge);background:#14191f82;border-radius:7px;padding:0 14px;height:41px;font-weight:550;font-size:13px}
+#photo:hover{background:#13161cd4}
+#fallback,noscript{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;background:#19222b;padding:2rem;width:min(90%,32rem);border-radius:12px}
+#fallback a,noscript a,#loading a{text-decoration:underline;color:#ffab7c}
+@media(max-width:1080px){header{height:74px}.brand{font-size:13px;letter-spacing:.08em;gap:7px}.brand b{display:none}.brand svg{width:31px}nav{gap:21px}.eyebrow{font-size:11px}.tools{gap:0}}
+@media(max-width:760px){
   :root{--gap:18px}
   header{height:auto;display:flex;flex-wrap:wrap;justify-content:space-between;padding-top:max(10px,env(safe-area-inset-top))}
   .brand b{display:inline}
   nav{order:3;width:100%;justify-content:space-between;gap:0}
-  nav button{font-size:13px;padding:11px 0}
+  nav button{font-size:clamp(10px,3vw,13px);padding:11px 0}
   .info{bottom:calc(78px + env(safe-area-inset-bottom));max-width:95vw}
   #pager{left:var(--gap);right:auto}
   #pager button{height:38px;width:38px}
@@ -81,7 +85,7 @@ dialog a small{color:#a6b2bc;font-family:var(--mono);letter-spacing:.07em}
   .eyebrow{font-size:10px;gap:9px}#meta{font-size:11px;gap:8px}#meta span+span:before{margin-right:8px}
   #viewtools{top:auto;bottom:calc(var(--gap) + env(safe-area-inset-bottom));transform:none;flex-direction:row;gap:5px}
   #viewtools button{width:35px;height:35px}#viewtools svg{width:16px}
-  .actions{gap:6px;margin-top:14px}
+  .actions{gap:6px;margin-top:14px}#photo{height:36px;font-size:12px}
   .actions button{height:36px;padding:0 11px;font-size:12px}
   .pin span{opacity:0;font-size:11px}.pin:focus span,.pin:hover span{opacity:1}
   .pin:before{width:6px;height:6px;border-width:4px}

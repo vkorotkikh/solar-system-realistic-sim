@@ -17,7 +17,7 @@ import { depot, pad, room } from './buildings.mjs';
 export const catalogue = [
   {
     id:'arcadia', category:'Surface', title:'Arcadia Planitia', code:'Site 01', role:'First deployment',
-    summary:'Two orbiters map the sites. Two separately delivered R1 rovers check the ground before T1 arrives. T1 brings the first station kits. Each tray can establish a link on its own. The second pair of technicians stays in reserve.',
+    summary:'Two orbiters map the sites. Two separately delivered R1 rovers check the ground before T1 arrives. T1 brings the first station kits. All 26 T1 robots use a local radio. T1-P relays data through either orbiter. T1-B can send short emergency messages directly to Earth. Robots store their data when neither route is available.',
     stats:{Region:'AP-1 candidate',Latitude:'39.8° N',Longitude:'202.1° E','Elevation':'−3,900 m','T1 manifest':robots+' robots','Campaign':'268 surface robots'},
     // Positions in metres. The field view is a representative working shift.
     layout:[
@@ -54,7 +54,7 @@ export const catalogue = [
   },
   {
     id:'lander', category:'Spacecraft', title:'T1 lander', code:'T1', role:'First transport',
-    summary:'Twin equipment trays and independent ramps put communications and power on the ground first. Each tray carries two technicians, two haulers, five micro rovers and four aerial scouts. Two technicians work as a pair while the others stay in reserve.',
+    summary:'Twin equipment trays and independent ramps put communications and power on the ground first. Each tray carries two technicians, two haulers, five micro rovers and four aerial scouts. The robots reach Earth through either station. Each station has independent power.',
     stats:{'Mission':'One-way descent','Core diameter':'4 m','Packed cargo':cargoKg.toLocaleString('en-US')+' kg','Spare allowance':(2500-cargoKg)+' kg','Fixed systems':'460 kg estimate','Solar wings':'2 × 10 m²'},
     make: (folded,unloaded)=>lander(!folded,unloaded), actions:['Stow hardware','Deploy hardware'], angle:[.43,.29,1],
   },
@@ -77,34 +77,34 @@ export const catalogue = [
   })),
   {
     id:'survey', category:'Robots', title:'Survey rover', code:'R1', role:'Ground reconnaissance',
-    summary:'R1-A and R1-B arrive separately ahead of T1. They probe different routes. If wheel current rises while a rover stops advancing, halt it, flag the suspect soil and send the other rover around that area.',
-    stats:{'Fleet':'2 × 1 t rovers','Drive':'Six wheels','Delivery':'Before T1'}, make:second=>survey(second),actions:['Inspect R1-B','Inspect R1-A'],
+    summary:'R1-A and R1-B arrive separately ahead of T1. Each can send maps via an orbiter and exchange short messages directly with Earth during scheduled contacts. If wheel current rises while a rover stops advancing, halt it, flag the suspect soil and send the other rover around that area.',
+    stats:{'Fleet':'2 × 1 t rovers','Drive':'Six wheels','Delivery':'Before T1','Mapping data':'UHF to either O1 orbiter','Direct to Earth':'Steerable X-band antenna','Command backup':'Low-gain X-band receiver'}, make:second=>survey(second),actions:['Inspect R1-B','Inspect R1-A'],
   },
   {
     id:'flyer', category:'Robots', title:'Aerial scout', code:'A1', role:'Short-range imaging',
     summary:'Coaxial rotors lift a camera beyond ridges and into inaccessible terrain. The flight team stays grounded during landing and radio deployment. Rotor motion is slowed for inspection.',
-    stats:{'Rotor diameter':'1.25 m','Packed allocation':'20 kg','T1 inventory':inventory.flyer+' units'}, make:()=>flyer(), actions:['Spin rotors','Stop rotors'],angle:[.48,.45,1],
+    stats:{'Rotor diameter':'1.25 m','Packed allocation':'20 kg','T1 inventory':inventory.flyer+' units','Earth link':'Local radio via T1-P or T1-B'}, make:()=>flyer(), actions:['Spin rotors','Stop rotors'],angle:[.48,.45,1],
   },
   {
     id:'biped', category:'Robots', title:'Biped technician', code:'B1', role:'Field maintenance',
     summary:'Two technicians share a carry fixture, with a second pair in reserve. Test coordinated lifts separately. A geology pick chips brittle rock or braces against debris. The hauler handles harder material.',
-    stats:{'Height':'1.80 m','With cradle':'150 kg','T1 inventory':inventory.biped+' units','Trial lift limit':'2 kg'},make:tool=>biped(tool), actions:['Equip rock pick','Stow rock pick'], angle:[.53,.1,1],
+    stats:{'Height':'1.80 m','With cradle':'150 kg','T1 inventory':inventory.biped+' units','Trial lift limit':'2 kg','Earth link':'Local radio via T1-P or T1-B'},make:tool=>biped(tool), actions:['Equip rock pick','Stow rock pick'], angle:[.53,.1,1],
   },
   {
     id:'micro',category:'Robots',title:'Micro rover',code:'R2',role:'Route survey',
     summary:'A wheel-height stereo survey checks the path from the ramp to each radio site before the haulers roll down.',
-    stats:{'Packed allocation':'20 kg','T1 inventory':inventory.micro+' units','Drive':'Four wheels'},make:()=>micro(),
+    stats:{'Packed allocation':'20 kg','T1 inventory':inventory.micro+' units','Drive':'Four wheels','Earth link':'Local radio via T1-P or T1-B'},make:()=>micro(),
   },
   {
     id:'hauler',category:'Robots',title:'Service hauler',code:'H1',role:'Equipment deployment',
     summary:'The hauler tows a wheeled solar cassette, drives anchors and mates covered connectors. The skid carries its own weight. Once unhitched, its guarded rock tool reaches the surface for spot chipping.',
-    stats:{'Packed allocation':'100 kg','Deck limit':'50 kg','Solar sled':'125 kg','T1 inventory':inventory.hauler+' units'},
+    stats:{'Packed allocation':'100 kg','Deck limit':'50 kg','Solar sled':'125 kg','T1 inventory':inventory.hauler+' units','Earth link':'Local radio via T1-P or T1-B'},
     make:state=>hauler(!state,state===2), actions:['Unhitch sled','Deploy rock tool','Stow and hitch'],angle:[1.15,.57,.72],
   },
   ...[false,true].map(isRoller=>({
     id:isRoller?'roller':'excavator',category:'Robots',title:isRoller?'Grading roller':'Drum excavator',code:isRoller?'G1':'E1',role:'Earthworks',
     summary:isRoller?'An adjustable blade spreads each 50 mm layer before the roller compacts it. Survey markers let the team measure settlement between passes.':'Opposed bucket drums balance digging forces in low gravity. Three machines haul fill for each working team.',
-    stats:{'Packed allocation':'600 kg','Per heavy ship':isRoller?'1 unit':'3 units','Typical shift':'4 hours'},make:()=>isRoller?roller():excavator(),angle:[1.07,.57,.85],
+    stats:{'Packed allocation':'600 kg','Per heavy ship':isRoller?'1 unit':'3 units','Typical shift':'4 hours','Earth link':'Local radio via work site gateway'},make:()=>isRoller?roller():excavator(),angle:[1.07,.57,.85],
   })),
   ...[false,true].map(backup=>({
     id:backup?'backup':'primary',category:'Equipment',title:backup?'Earth terminal':'Relay station',code:backup?'T1-B':'T1-P',role:backup?'Backup X-band link':'Primary UHF link',
@@ -137,6 +137,19 @@ export const catalogue = [
     summary:'Fit interlocking panels over three compacted layers of regolith. Inspect the joints and replace a central panel before considering a larger pad. No vehicle lands on this sample.',
     stats:{'Area':'9 m²','Panels':'36','Base fill':'2.16 t','Kit allocation':'1 t'},make:()=>pad(),angle:[.66,1.2,1],
   },
+  // Survey camera positions in the same terrain as both work sites.
+  ...[
+    ['plain','Open plain',[9,1.5,14],[7,.94,0],'From mast height, a shallow depression separates the working area from the far rim. Dust softens the distant rock layers.'],
+    ['scatter','Boulder field',[-15.5,.85,-5.77],[-16.511,.1,-8.77],'Partly buried rocks cast short shadows across a patch of fine sand outside the landing area.'],
+    ['ridge','Distant rim',[30,3,0],[44,2.25,0],'Look across the level ground to the eroded slopes on the far side of the plain.'],
+    ['gravel','Gravel apron',[22.75,.92,11.25],[24.3,.14,8.878],'Dark fragments interrupt a layer of dusty tan soil at the edge of the field.'],
+    ['ripples','Wind ripples',[13.7,.82,17.4],[14.64,.13,15.12],'Shallow streaks and rippled sand run between exposed shelves of rock.'],
+    ['wheel','Wheel height',[-5,.43,13.8],[-4.29,.06,12.63],'A low view brings the smallest stones into relief. The pebbles are static throughout the deployment.'],
+  ].map(([id,title,eye,aim,summary],i)=>({
+    id,title,eye,aim,summary,category:'Terrain',role:'Arcadia Planitia',code:'View 0'+(i+1),
+    stats:{Lighting:'Daylight','Eye height':eye[1]+' m',Location:'AP-1 concept'},
+    terrain:true,layout:[],pins:[],
+  })),
 ];
 
 export const byId = new Map(catalogue.map(part=>[part.id,part]));
