@@ -13,13 +13,13 @@ export function addHarness(root) {
 }
 
 export function addKeelHarness(root) {
-  const tray = instrumentRack();
+  const tray = instrumentRack(false);
   tray.position.set(0, -30.8, 381.5);
   root.add(tray);
 }
 
 // Everything on the rack looks down or ahead. Its tanks and cables are inside.
-function instrumentRack() {
+function instrumentRack(withHatches = true) {
   const tray = new Group();
   block(tray, 'black', 0, -.26, 17.5, 35.9, 1.02, 35);
   for (const z of [1, 10, 16, 28.5, 34.4]) block(tray, 'slate', 0, -.98, z, 34.9, .61, .48);
@@ -31,7 +31,8 @@ function instrumentRack() {
     dome(tray, s*13.5, 24.5, 2.3);
     dome(tray, s*6.2, 31.4, 1.5);
     panel(tray, 'array', s*8.4, 8.6, 14.6, 12);
-    panel(tray, 'hatch', s*6.4, 22.3, 7, 8.4);
+    // On Acheron the aft chin guns occupy these two bays.
+    if (withHatches) panel(tray, 'hatch', s*6.4, 22.3, 7, 8.4);
     panel(tray, 'panel', s*13.4, 31.7, 7, 4.6);
   }
   return tray;

@@ -80,14 +80,16 @@ export const pavonis: FlightVehicle = {
 
 // Provisional estimate for Acheron's armor, batteries and reinforcement.
 // Distribute the extra dry mass like the hull, retaining its balance and
-// scaling its inertia. The drive plant, tanks and steering jets are unchanged.
-// The nozzle list only places the drive plumes and glare. The two outboard
-// drives light up with the rest and add no thrust.
+// scaling its inertia. Four tanks follow the lowered corner nacelles.
+// The middle pair move outboard to clear the bells. Their plumes light up
+// without increasing the original thrust or changing the steering estimate.
 const heavyMassFactor = 1.2;
+const acheronCorners = [[41, 32], [-41, 32], [-41, -32], [41, -32]];
 export const ascraeus: FlightVehicle = {
   ...pavonis,
   id: 'ascraeus', name: 'Acheron', vehicleId: 'battlecruiser-ascraeus',
-  nozzles: [...nozzles, [58, 0], [-58, 0]],
+  nozzles: [...acheronCorners, [66, 0], [-66, 0]],
+  tanks: tanks.map((tank, i) => ({ ...tank, aftEndM: [...acheronCorners[i], tank.aftEndM[2]] })),
   dryMassKg: pavonis.dryMassKg * heavyMassFactor,
   dryInertiaKgM2: pavonis.dryInertiaKgM2.map(row => row.map(moment => moment * heavyMassFactor)),
   maxGravityG: 10,

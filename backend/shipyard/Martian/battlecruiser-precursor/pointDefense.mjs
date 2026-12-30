@@ -14,7 +14,7 @@ function turn(parent, finish, x, y, profile, segments = 16) {
 // Six-barrel rotary head with canted feed boxes either side of the sight.
 // `yaw` parks the barrels to one side. The base sits at the origin of `bed`,
 // and the whole mount is about 13 m across before scaling.
-function pointDefense(bed, scale, yaw) {
+function pointDefense(bed, scale, yaw, elevation) {
   const mount = new Group();
   mount.scale.setScalar(scale);
   mount.position.y = scale*4.2;
@@ -29,6 +29,7 @@ function pointDefense(bed, scale, yaw) {
 
   const head = new Group();
   head.position.y = 6.6;
+  head.rotation.x = -elevation;
   mount.add(head);
   loft(head, 'steel', [
     [-4.26, 0, .23, 1.85, 1.89, .68], [-2.85, 0, .37, 2.65, 2.58, .87],
@@ -71,11 +72,12 @@ function pointDefense(bed, scale, yaw) {
 
 // The mount at 5 m across, on a low armored plinth. Its magazine is in the
 // thick of the hull below.
-export function smallGun(bed, yaw) {
-  drum(bed, 'plate', 0, .45, 0, 3.4, .9, 8, 2.9).rotation.x = -Math.PI/2;
+export function smallGun(bed, yaw, elevation = 0, skirt = 0) {
+  // Sink the skirt into stepped courses without moving the azimuth race.
+  drum(bed, 'plate', 0, .45 - skirt/2, 0, 3.4, .9 + skirt, 8, 2.9).rotation.x = -Math.PI/2;
   drum(bed, 'oxide', 0, .95, 0, 2.8, .16, 12).rotation.x = -Math.PI/2;
   const head = new Group();
   head.position.y = .6;
   bed.add(head);
-  pointDefense(head, .4, yaw);
+  pointDefense(head, .4, yaw, elevation);
 }

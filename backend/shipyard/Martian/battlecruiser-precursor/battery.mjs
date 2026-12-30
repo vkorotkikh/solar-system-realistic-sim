@@ -1,14 +1,14 @@
-import { forwardZ, raisedY, raisedZ, ventralY, ventralZ } from './stations.mjs';
+import { forwardY, forwardZ, raisedY, raisedZ, ventralY, ventralZ } from './stations.mjs';
 import { Group } from 'three';
 import { block, drum, loft } from './forms.mjs';
 import { fit } from './machinery.mjs';
-import { prism, slab } from './plating.mjs';
+import { beam, prism, slab } from './plating.mjs';
 
 const sides = [-1, 1];
 
-const gunHeight = 5.2;
-const gunSpacing = 9;
-const muzzleZ = 26;
+export const gunHeight = 5.2;
+export const gunSpacing = 9;
+export const muzzleZ = 26;
 
 // A gun of Hyperion's pattern, about two fifths of the size. Two swept rails
 // frame an open slot, and the ribs along it clamp the conductors apart.
@@ -87,6 +87,35 @@ export function railgun(gun) {
   }
 }
 
+// Acheron's fixed load spreaders stay with the hull when the mount turns.
+// The feet key into the deck, and a single flat cap carries the whole bearing.
+export function turretPedestal(deck, deckY, seatY, z) {
+  const section = (y, x, d, cut) => [
+    [-x+cut,y,z+d], [x-cut,y,z+d], [x,y,z+d-cut], [x,y,z-d+cut],
+    [x-cut,y,z-d], [-x+cut,y,z-d], [-x,y,z-d+cut], [-x,y,z+d-cut],
+  ];
+  const foot = section(deckY+.1, 12.2, 10.5, 4.8);
+  const crown = section(seatY-.5, 9.5, 9.4, 3.8);
+  prism(deck, 'slate', [section(deckY-.25, 12.2, 10.5, 4.8), foot, crown]);
+  slab(deck, 'steel', crown, [0,1,0], .5, .22, .12);
+
+  // Separate armor sheets on the rake, with a red orange rib amidships
+  // on each broad cheek and a lighter plate over each clipped corner.
+  for (let i = 0; i < foot.length; i++) {
+    const j = (i+1) % foot.length;
+    const at = (rim, u) => rim[i].map((a, k) => a + (rim[j][k]-a)*u);
+    const out = [foot[i][2]-foot[j][2], 0, foot[j][0]-foot[i][0]];
+    const sheet = (finish, a, b) => slab(deck, finish, [
+      at(foot,a), at(foot,b), at(crown,b), at(crown,a),
+    ], out, .28, .1, .12);
+    if (i % 4 === 2) {
+      sheet('plate', .02, .45);
+      sheet('oxide', .47, .53);
+      sheet('plate', .55, .98);
+    } else sheet(i % 2 ? 'pale' : 'plate', .02, .98);
+  }
+}
+
 export function barbette(turret) {
   // The lower flange beds into the deck. A dark race leaves a shadow
   // line under the rotating armor even when the sun is low.
@@ -155,6 +184,91 @@ function ammunition(turret) {
   }
 }
 
+// The traverse ring turns with the mount, above the fixed pedestal. A pair
+// of exposed teeth sits under each shoe, with index marks at the quarters.
+function traverseRing(turret) {
+  const pitch = Math.PI/8;
+  const segment = (finish, a, r, y, w, h, d) => {
+    block(turret, finish, r*Math.sin(a), y, r*Math.cos(a), w, h, d).rotation.y = a;
+  };
+  for (let i = 0; i < 16; i++) {
+    const angle = i*pitch;
+    segment('steel', angle, 7.86, 1.61, 2.76, .4, 1.24);
+    for (const s of sides) segment('edge', angle+s*pitch/4, 7.8, 1.15, .86, .46, 1.68);
+    if (i % 4 === 0) segment('oxide', angle, 8.18, 1.63, .58, .48, .78);
+  }
+}
+
+// The cage folds in at both ends, following the bustle and the raked
+// cheeks. Each station gives z, half-width, sill, shoulder and roof x/y.
+function turretCage(turret) {
+  const { fore, waist, aft } = bustle;
+  const tail = aft-1.36, crown = 9.5, lip = fore-.22;
+  const frames = [
+    [tail, 6.6, 3.9, 7.25, 5.95, 8.55],
+    [waist, 9, 3.3, 7.9, 7.3, crown],
+    [lip, 9, 3.3, 7.9, 7.3, crown],
+    [1.5, 9, 3.3, 7.9, 7.3, crown],
+    [3.8, 8.65, 3.3, 5.9, 7.3, 6.6],
+  ];
+  const bar = (a, b, size = .22, finish = 'steel') =>
+    beam(turret, finish, a, b, size, size, a[0] === b[0] && a[2] === b[2] ? [0,0,1] : [0,1,0]);
+  const across = (z, x, y, size) => bar([-x,y,z], [x,y,z], size, 'edge');
+
+  // Each wide side screen has three fine horizontal slats between heavier
+  // rails. The posts wrap up onto the chamfer and sit on short orange feet.
+  for (const s of sides) {
+    const panel = ([z, x, low, high, rim, roof]) => [
+      ...[0,.25,.5,.75,1].map(t => [s*x, low+(high-low)*t, z]), [s*rim,roof,z],
+    ];
+    for (let i = 1; i < frames.length; i++) {
+      const a = frames[i-1], b = frames[i], from = panel(a), to = panel(b);
+      from.forEach((p, j) => {
+        if (j > 0 && j < 4) bar(p, to[j], .13, 'edge');
+        else bar(p, to[j], .23);
+      });
+      const steps = Math.round((b[0]-a[0])/2.6);
+      for (let n = i === 1 ? 0 : 1; n <= steps; n++) {
+        const [p,,,, q, r] = panel(a.map((v, j) => v + (b[j]-v)*n/steps));
+        bar(p, q, .18);
+        bar(q, r, .18);
+        if (n === steps || n === 0) {
+          // Turn the end feet back onto the nearest cheek.
+          const foot = n === 0 ? [s*5.7,4.9,aft+.6] : i === frames.length-1
+            ? [s*7,4,2.45] : [s*6.9,4,p[2]];
+          bar(p, foot, .32, 'oxide');
+          block(turret, 'oxide', ...q, .34, .5, .34);
+        }
+      }
+    }
+  }
+
+  // The radiator is recessed behind a matching screen on the transom.
+  for (let i = 0; i <= 4; i++) across(tail, 6.6, 3.9+3.35*i/4, i === 0 || i === 4 ? .23 : .13);
+  for (let i = -2; i <= 2; i++) bar([i*2.2,3.9,tail], [i*2.2,7.25,tail], .18);
+
+  // Four open frames outline the individual blow-off panels. The center
+  // member follows the dividing wall and the crossbar fits the roof seam.
+  across(tail, 5.95, 8.55);
+  across(waist, 7.3, crown);
+  across(lip, 7.3, crown);
+  bar([0,8.55,tail], [0,crown,waist], .24, 'oxide');
+  bar([0,crown,waist], [0,crown,lip], .24, 'oxide');
+  for (const z of [waist, lip]) bar([0,8.5,z], [0,crown,z]);
+
+  // The canopy forks behind the gun pivots. A central hood covers the
+  // sight while leaving both elevation slots and the sight itself open.
+  const fork = -3.7;
+  across(fork, 7.3, crown);
+  for (const z of [-6.4, -5.05]) across(z, 7.3, crown, .14);
+  for (const z of [-2.4, -1.1, .2, 1.5]) across(z, 2, crown, z === 1.5 ? .22 : .14);
+  for (const s of sides) {
+    for (const x of [1, 3.75, 5.55]) bar([s*x,crown,lip], [s*x,crown,x === 1 ? 1.5 : fork], .14);
+    bar([s*2,crown,lip], [s*2,crown,1.5]);
+    for (const z of [fork, 1.5]) bar([s*2,7.1,z], [s*2,crown,z], .2, 'oxide');
+  }
+}
+
 export function addBattery(root) {
   const mount = new Group();
   barbette(mount);
@@ -167,9 +281,12 @@ export function addBattery(root) {
     railgun(gun);
   }
 
-  const stations = [['Dorsal 1', 30, forwardZ], ['Dorsal 2', raisedY, raisedZ], ['Ventral 1', ventralY, ventralZ]];
+  const dorsal = mount.clone();
+  traverseRing(dorsal);
+  turretCage(dorsal);
+  const stations = [['Dorsal 1', forwardY, forwardZ], ['Dorsal 2', raisedY, raisedZ], ['Ventral 1', ventralY, ventralZ]];
   for (const [name, y, z] of stations) {
-    const turret = mount.clone();
+    const turret = y > 0 ? dorsal.clone() : mount;
     turret.name = name;
     turret.position.set(0, y, z);
     if (y < 0) turret.rotation.z = Math.PI;

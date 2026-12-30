@@ -26,7 +26,7 @@ import sciroccoGlb from '../../../../backend/shipyard/Martian/assault-carrier/sc
 import { hullScale } from '../../../../backend/shipyard/Martian/assault-carrier/scale.mjs';
 import { addNavigationLights } from '../../../../backend/shipyard/Martian/assault-carrier/lights.mjs';
 import kiteGlb from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/models/kite-corvette.glb?url';
-import { precursorTextures, surfaceTextures } from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/armour.mjs';
+import { precursorTextures } from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/armour.mjs';
 
 export type View = 'ship' | 'aft' | 'bay' | 'kite' | 'dropships' | 'drop' | 'map' | 'free';
 
@@ -72,9 +72,9 @@ function orbitDisplay(root: Group, name: string, color: number, size: number) {
 export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitControls, vehicle: FlightVehicle = arsia) {
   const heavy = vehicle.id === 'arsia';
   const { scene: model } = await new GLTFLoader().loadAsync(hulls[vehicle.id]);
-  // Hyperion embeds its maps and Kite uses vertex colors. The other GLBs
-  // have texture coordinates only on plated panels. Acheron wears Hyperion's pattern.
-  const plating = heavy || vehicle.id === 'kite' ? undefined : vehicle.id === 'ascraeus' ? precursorTextures() : surfaceTextures();
+  // Hyperion embeds its maps and Kite uses vertex colors. Only Acheron
+  // needs to distinguish the broad nacelle sheets from the hull finish.
+  const plating = heavy || vehicle.id === 'kite' ? undefined : precursorTextures(vehicle.id === 'ascraeus');
   const halfLength = vehicle.lengthM / 2;
   const root = new Group();
   const craft = new Group();
@@ -103,7 +103,7 @@ export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitC
       exits.push(mat);
       mat.color.setHex(0x18242f);
     } else if (mat.emissive.getHex() === 0) {
-      if (plating && part.geometry.hasAttribute('uv')) Object.assign(mat, plating);
+      if (plating && part.geometry.hasAttribute('uv')) Object.assign(mat, plating(mat));
       // Preserve panel contrast under the fill light on the night side, too.
       for (const map of [mat.map, mat.normalMap, mat.roughnessMap]) if (map) map.anisotropy = 4;
       // Like the yard DataTexture, the embedded normal map already follows our UV axes.

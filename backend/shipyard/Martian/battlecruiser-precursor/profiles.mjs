@@ -45,8 +45,7 @@ async function profiles({ sources, selected, battlecruisers }) {
     ships[name] = scene;
   }
   if (ships.arsia) Object.assign(ships, { pavonis: makePavonis(), ascraeus: makeAcheron() });
-  // Acheron wears Hyperion's plating pattern.
-  const maps = { ascraeus: precursorTextures() }, relief = surfaceTextures();
+  const relief = surfaceTextures();
 
   // Look down from the port bow to separate the wings and keep the stepped
   // gun mounts above the silhouette. Frame each non-battlecruiser separately
@@ -57,9 +56,10 @@ async function profiles({ sources, selected, battlecruisers }) {
     // Hyperion embeds its maps and Kite uses vertex colours. The remaining
     // hulls carry UVs only on panels that take the shipyard's armour maps.
     const plated = name !== 'arsia' && name !== 'kite';
+    const maps = name === 'ascraeus' ? precursorTextures(true) : () => relief;
     ship.traverse(mesh => {
       if (!mesh.isMesh) return;
-      if (plated && mesh.geometry.hasAttribute('uv')) Object.assign(mesh.material, maps[name] ?? relief);
+      if (plated && mesh.geometry.hasAttribute('uv')) Object.assign(mesh.material, maps(mesh.material));
       mesh.castShadow = mesh.receiveShadow = true;
     });
     const frame = new T.Group();
