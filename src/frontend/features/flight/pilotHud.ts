@@ -136,7 +136,11 @@ export function createPilotHud(
     const compactScope = !sideScope && cy - top >= 130 && w >= 286;
     const compass = !note && w >= 880 && cy - top >= 175;
     const showScope = !f.impact && (sideScope || compactScope);
-    const holoWidth = Math.round(Math.min(258, w * .34, Math.max(86, (cy - top - 46) * 1.36)));
+    // Short phones can fit the warning between the hologram and the sight
+    // when the throttle and navigation occupy most of the lower half.
+    const highWarning = note && w < 560 && bottom - cy < 100;
+    const holoRoom = cy - top - (highWarning ? 140 : 46);
+    const holoWidth = Math.round(Math.min(258, w * .34, Math.max(86, holoRoom * 1.36)));
     const holoHeight = Math.round(holoWidth * 174 / 258);
     scopeHost.hidden = !showScope;
     if (showScope) {
@@ -153,7 +157,7 @@ export function createPilotHud(
     const sideWarning = w >= 910 || (w >= 560 && h < 458);
     if (note && report) {
       advisory.style.top = sideWarning ? (top + 16) + 'px' : 'auto';
-      advisory.style.bottom = sideWarning ? 'auto' : (h - bottom) + 'px';
+      advisory.style.bottom = sideWarning ? 'auto' : (highWarning ? cy + 38 : h - bottom) + 'px';
       advisory.style.left = sideWarning ? 'auto' : '50%';
       advisory.style.right = sideWarning ? '2.6%' : 'auto';
       advisory.style.maxWidth = sideWarning ? Math.floor((w - holoWidth) / 2 - w * .04) + 'px' : '94%';
@@ -210,7 +214,7 @@ export function createPilotHud(
 
     show(part('pilot-path-state'), draw && room >= 162 && !(note && !sideWarning) && w >= 320);
     place(part('pilot-path-state'), cx, bottom - 98, w < 500 ? .9 : 1);
-    const compact = !full && w >= 285 && cy - statusY >= 146;
+    const compact = !full && !highWarning && w >= 285 && cy - statusY >= 146;
     show(part('pilot-telemetry'), full || compact);
     show(part('pilot-detail'), full);
     show(part('pilot-compact'), compact);
@@ -295,7 +299,9 @@ export function createPilotHud(
       attr(arrow, 'transform', `rotate(${point.angle * 180 / Math.PI}) scale(${scale})`);
       const side = point.x > cx ? -1 : 1;
       const rear = Math.round(point.degrees) > 90;
-      const title = label + (rear ? (looking ? ' BEHIND' : ' AFT') : '') + (small && !edge ? '' : '  ' + Math.round(point.degrees) + '°');
+      const shortEdge = edge && w < 380 && room < 55;
+      const title = label + (rear ? (looking ? ' BEHIND' : ' AFT') : '')
+        + ((small && !edge) || shortEdge ? '' : '  ' + Math.round(point.degrees) + '°');
       write(caption, edge || id === 'pilot-body' ? title : id === 'pilot-goal' ? 'GOAL' : '');
       // Reserve the gaze and flight sight while arranging nearby labels.
       const nearBow = Math.abs(point.x - cx) < 54 * scale + title.length * 9 + 28
@@ -316,7 +322,7 @@ export function createPilotHud(
         // arrow horizontally. Leave a clear row for the projected gates.
         const onTrack = draw && edge && Math.abs(point.y - cy) < 38 && !cramped;
         const row = neighbors === 0 ? (onTrack ? -20 : 5)
-          : neighbors === 1 ? (w < 380 && edge ? 46 : 28) : neighbors === 2 ? (onTrack ? -41 : -18) : 48;
+          : neighbors === 1 ? (w < 380 && edge && !shortEdge ? 46 : 28) : neighbors === 2 ? (onTrack ? -41 : -18) : 48;
         // At a steep viewing angle, leave the status and course legend clear.
         const labelY = looking && edge && room >= 180
           ? Math.max(statusY + 40, Math.min(bottom - 124, point.y)) : point.y;

@@ -303,11 +303,10 @@
 @media (max-height: 479px), (max-width: 319px) {
   #viewport-shell[data-pilot] #space-canvas { flex: 1 0 300px; height: 0; }
 }
-@media (max-width: 703px) and (max-height: 479px) {
-  #viewport-shell[data-pilot] #space-canvas { flex-basis: 480px; }
-}
-@media (max-width: 319px) {
-  #viewport-shell[data-pilot] #space-canvas { flex-basis: 1000px; }
+/* On small scrolling screens navigation can wrap below the canvas. */
+@media (max-width: 703px) and (max-height: 479px), (max-width: 319px) {
+  #viewport-shell[data-pilot] #space-canvas { flex-basis: 380px; }
+  #pilot-instruments #pilot-shortcuts { top: 100%; bottom: auto; }
 }
 
 #pilot-shortcuts {
@@ -459,9 +458,11 @@
 #pilot-power[data-landscape] #pilot-mix { flex-basis: 62px; }
 @media (max-width: 375px) {
   #pilot-power[data-compact] #pilot-mix { flex-basis: 62px; }
+  #pilot-power[data-compact] output { font-size: .87rem; }
 }
 @media (max-width: 319px) {
+  #pilot-power[data-compact] { width: 100%; }
   #pilot-power[data-compact] .pilot-throttle { flex-basis: 100%; }
   #pilot-power[data-compact] :is(#pilot-brake,#pilot-mix) { flex-grow: 1; }
-  #pilot-power[data-compact] output { display: block; }
+  #pilot-power[data-compact] output { display: block; margin-left: 0; }
 }
