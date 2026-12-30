@@ -41,6 +41,9 @@ test('filter and launch Acheron by keyboard, switch to a fresh Hyperion orbit an
   await expect(search).toBeVisible();
   for (const ship of [arsia, pavonis, ascraeus]) await expect(ship).toBeVisible();
   const guides = flight('fleet-guides');
+  const explorer = flight('fleet').getByRole('link', { name: /Mars precursor explorer/ });
+  await expect(explorer).toHaveAttribute('href', /\/precursor\/index\.html$/);
+  await expect(explorer).toHaveAttribute('target', '_blank');
   await expect(guides.getByRole('link', { name: /Hyperion/ })).toHaveAttribute('href', /shipyard\.html#stack$/);
   await expect(guides.getByRole('link', { name: /Pavonis/ })).toHaveAttribute('href', /\.html#section$/);
   await search.fill('455');
@@ -48,6 +51,8 @@ test('filter and launch Acheron by keyboard, switch to a fresh Hyperion orbit an
   await expect(guides.getByRole('link')).toHaveCount(2);
   await search.fill('unknown');
   await expect(flight('fleet-empty')).toBeVisible();
+  await search.press('Tab');
+  await expect(explorer).toBeFocused();
   for (const ship of [arsia, pavonis, ascraeus]) await expect(ship).toBeHidden();
   await search.fill('cHeRo');
   await expect(flight('fleet-empty')).toBeHidden();
@@ -267,5 +272,68 @@ test('end flight cancels a slow ship switch and immediately restores the fleet',
   await flight('launch').click();
   await expect(flight('callsign')).toHaveText('HYPERION', { timeout: 40_000 });
   await expect(flight('board')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('Mars precursor stages the lander, opens a robot and exposes both cargo controls on mobile', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/backend/shipyard/Martian/precursor/index.html');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Show touchdown').click();
+  await expect(page.locator('#pins button')).toHaveCount(1);
+  await button('Open lander').click();
+  await expect(button('Inspect Service hauler')).toBeVisible();
+  await button('Set up stations').click();
+  await button('Inspect Biped technician').click();
+  await expect(page).toHaveURL(/#biped$/);
+  await page.keyboard.press('Escape');
+  await expect(button('Show touchdown')).toBeVisible();
+
+  await page.setViewportSize({ width: 320, height: 673 });
+  await page.goto('/backend/shipyard/Martian/precursor/index.html#carrier');
+  await expect(button('Inspect bay')).toBeInViewport({ ratio: 1 });
+  await button('Inspect bay').click();
+  await button('Full ship').click();
+  await button('Close cargo bay').click();
+  await expect(button('Inspect bay')).toBeHidden();
+  await button('Open cargo bay').click();
+  await expect(button('Inspect bay')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('Mars deployment seeks across shots, returns to the site and exposes both rock tools', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/backend/shipyard/Martian/precursor/index.html');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await expect(button('Play demo')).toBeInViewport({ ratio: 1 });
+  await button('Play demo').click();
+  await button('Pause').click();
+  const timeline = page.getByRole('slider', { name: 'Deployment time' });
+  for (const [time, title] of [[30, 'Lay the test surface'], [8, 'Bring T1 down'], [38, 'Seal the depot']] as const) {
+    await timeline.fill(String(time));
+    await expect(page.locator('#shot')).toHaveText(title);
+  }
+  await button('Replay').click();
+  await expect(page.locator('#shot')).toHaveText('Survey the approach');
+  await page.keyboard.press('Escape');
+  await expect(button('Play demo')).toBeFocused();
+  await button('Mission brief').click();
+  await expect(page.getByRole('dialog')).toContainText('4 × Biped technicians');
+  await page.keyboard.press('Escape');
+  const open = async (id: string) => { await page.evaluate(hash => { location.hash = hash; }, id); };
+  await open('biped');
+  await button('Equip rock pick').click();
+  await expect(button('Stow rock pick')).toBeVisible();
+  await open('hauler');
+  await button('Unhitch sled').click();
+  await button('Deploy rock tool').click();
+  await button('Stow and hitch').click();
+  await expect(button('Unhitch sled')).toBeVisible();
+  await open('works');
+  await button('Seal depot').click();
+  await button('Open depot').click();
   expect(errors).toEqual([]);
 });

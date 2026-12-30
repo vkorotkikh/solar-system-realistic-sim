@@ -10,6 +10,9 @@ export const carrierYard = import.meta.env.DEV
   ? '/backend/shipyard/Martian/assault-carrier/'
   : import.meta.env.BASE_URL + 'shipyard/scirocco/';
 const carrierGuide = carrierYard + 'index.html';
+const marsExplorer = import.meta.env.DEV
+  ? '/backend/shipyard/Martian/precursor/index.html'
+  : import.meta.env.BASE_URL + 'shipyard/precursor/index.html';
 
 export const fleet = [
   { ship: arsia, type: 'battlecruiser · Heavy V3', guide: arsiaYard + 'index.html',
@@ -29,6 +32,15 @@ export function createFleetPicker(host: HTMLElement, signal: AbortSignal, onPick
   const status = host.querySelector('output')!;
   const empty = host.querySelector<HTMLElement>('#flight-fleet-empty')!;
   const guides = host.querySelector<HTMLElement>('#flight-fleet-guides')!;
+
+  // This concept gallery stays available independently of the flyable ship filter.
+  const explorer = document.createElement('a');
+  explorer.href = marsExplorer;
+  explorer.target = '_blank';
+  explorer.rel = 'noopener';
+  explorer.textContent = 'Mars precursor explorer ↗';
+  explorer.setAttribute('aria-label', 'Mars precursor explorer (opens in a new tab)');
+  guides.after(explorer);
 
   // Retain the launch cards and image URLs that ship in the initial HTML.
   const choices = fleet.map(({ ship, type, section }) => {

@@ -1,0 +1,15 @@
+# Independent power at each landing
+
+Deploy one solar microgrid per unloading lane, two per ship. Each starts independently of the ship once anchored. Keep the sites electrically separate. Add capacity in the same increments only after measuring a winter and demonstrating recovery from a complete shutdown.
+
+## One 2.50 t pallet
+
+Stack twenty 125 kg rail cassettes five across and four high, each within 2.2 × 0.55 × 0.40 m including restraints. Each carries a 50 kg anchored 2 × 10 m photovoltaic blanket, a 50 kg insulated 5 kWh battery pack and 25 kg for controls, cable, connectors and handling. These targets extrapolate from [NASA’s preliminary 1.5 kg/m² array](https://ntrs.nasa.gov/citations/20190000437) and [JPL’s battery survey](https://science.nasa.gov/wp-content/uploads/2023/09/Energy_Storage_Tech_Report_FINAL.pdf#page=33). To tolerate 30% growth, reassign 10 kg of accessories per cassette to the same lane’s service pallet before applying growth. Recheck fit at 149.5 kg per cassette and 2.99 t per pallet.
+
+Connect five cassettes per isolated 120 V DC feeder, four feeders per microgrid. Locate chargers within 50 m and test voltage drop under full load. Limit each feeder to 6.25 kW (52 A), 25 kW combined. Seal and interlock connectors, trip faults locally and [test for discharge at Mars pressure](https://ntrs.nasa.gov/citations/19910017755). Require 70 kWh deliverable from 100 kWh nominal when warm. Reserve 35 kWh for emergencies. Assume no arrival charge.
+
+## Dispatch by measured yield
+
+Multiply 400 m² by incident energy, 25% conversion, 80% retained output after soiling and 85% electrical efficiency including storage. Test 2.0 kWh/m² per [northern work sol](https://ntrs.nasa.gov/citations/19920024655) and 0.5 in winter. These give 136 and 34 kWh per microgrid before its 100 W housekeeping load (2.47 kWh/sol). Four give 544 and 136 kWh across separate sites. Check hourly clipping, overnight charge and thermal losses. Test brushing at 90% of irradiance-corrected clean output and inspect for abrasion. [NASA reports roughly 0.2% unmitigated decline per sol](https://www.nasa.gov/wp-content/uploads/2025/02/iparch07-wp-mars-surface-power.pdf#page=7).
+
+**Storm drill.** At 3% of winter yield each grid gets 1.02 kWh/sol. Shut down ships, robots and lockers. Hold one pack, controller and receiver to 30 W combined (0.74 kWh/sol). Allowing 15 W for electronics leaves 15 W for heat. Across 90 K, test pack heat leakage below 0.167 W/K. With zero generation, credit only that pack’s 3.5 kWh within reserve, at most 4.7 sols. Then disconnect. Require unattended recovery after 120 dark sols. Continuous survival would consume 88.8 kWh per grid, exceeding even the warm usable store. Combine returning sunlight from multiple strings to heat one pack directly. Raising 50 kg by 90 K at 0.9 kJ/(kg K) requires at least 1.125 kWh. Verify temperature before charging, restore communications and restart cleaning. If cold survival or restart fails, halt expansion pending independent backup.
