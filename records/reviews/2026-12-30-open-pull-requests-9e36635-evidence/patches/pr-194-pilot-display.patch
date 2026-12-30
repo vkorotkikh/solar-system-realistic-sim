@@ -1,0 +1,22 @@
+diff --git a/src/frontend/features/flight/interior/pilotGlass.ts b/src/frontend/features/flight/interior/pilotGlass.ts
+index 851b2e68..b3b9fb86 100644
+--- a/src/frontend/features/flight/interior/pilotGlass.ts
++++ b/src/frontend/features/flight/interior/pilotGlass.ts
+@@ -15,7 +15,7 @@ function bowDirection(vector: Vector3, inverse: Quaternion) {
+   // Neither pole has a defined clock angle.
+   if (radial <= 1e-12) return {x:0, y:z < 0 ? 1 : 0, offset:z < 0 ? 180 : 0, clock:null};
+   const scale = angle/(Math.PI*radial);
+-  return {x:x*scale, y:-y*scale, offset:angle*degrees, clock:(Math.atan2(x,y)*degrees + 360)%360};
++  return {x:-x*scale, y:-y*scale, offset:angle*degrees, clock:(Math.atan2(-x,y)*degrees + 360)%360};
+ }
+ 
+ // Project the visible half of the local horizontal plane. The nearest
+@@ -47,7 +47,7 @@ export function pilotReadings(f: MarsFlight) {
+   const inverse = f.attitude.orientation.clone().invert();
+   const body = bowDirection(bearing,inverse);
+   return {
+-    rates: [-x*degrees,y*degrees,z*degrees],
++    rates: [-x*degrees,-y*degrees,z*degrees],
+     aim: bowDirection(f.aim,inverse),
+     velocity: bowDirection(velocity,inverse),
+     body, level:localLevel(body),

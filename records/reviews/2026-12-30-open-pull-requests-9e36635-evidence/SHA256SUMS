@@ -1,0 +1,13 @@
+8c55a2b94df3cad95823a3f076ccde57f18ba18df74bb7b8b3c3160e99fe25a6  README.md
+9a4d992b61445404ea5147dff12175f08d9e8cc6fb578579ddb0feb7901f7e6c  notes/pr-166-186-199-ships.md
+7813e2b3cf9005c6c8ab6b854f2ceb927d9921ebc6ecc99de9e1744b06228e17  notes/pr-170-171-174-177-181.md
+8890eddedd34b845009f45fa4bc78c7170865a469b23fb854cbb13b675062b65  notes/pr-172-173-180-satellites.md
+2ca97534b869d4d0a934422aac4441e8ed51c324a98af7ef32294aeafc8b8999  notes/pr-188-193-195-197-198-and-ship-merges.md
+7936fb3139044e3f3f31d73b174704efddf79c6034ac4c4ecbcdb531c55056cb  notes/pr-194-in-the-app.md
+dc48feec4149c7d1553c33bfd139afd428aed30f5dc348a14e04bedbe0a93fb9  notes/pr-194-missions-and-assets.md
+a0e1c52890b5c34c43e5cf816043870488cf31a53e8194e3609a9847c2ef4706  notes/pr-200-controls-and-ci.md
+cfe3132da667ba374d9fa8dc5a7095afbed376239ef8ff301696009cc1c77d4d  notes/pr-200-flight-physics.md
+b27dfec87ceb9f319e86fda4078e4ac418e094640d0654c205cedb901664392b  patches/pr-166-merge-start.diff
+78f7bafa8d298e479b3f35c83e6f63492e0010944a75d49058bd38a6004cd6ba  patches/pr-194-pilot-display.patch
+2972dab8892c84b23d7eb13d2fee12ecfe60e2a4f1fd1cb4ec30605aa724d2f8  patches/pr-200-ci.patch
+dc1a774ff3aac8d72906cd5e42bb96aa3c12a8dfc5d898c489b4b42c1093ab92  patches/pr-200-keyboard-focus.patch

@@ -1,0 +1,894 @@
+diff --cc backend/shipyard/viewer.py
+index 21f3ca20,515b3a99..00000000
+--- a/backend/shipyard/viewer.py
++++ b/backend/shipyard/viewer.py
+@@@ -3,12 -3,9 +3,14 @@@
+  The page lists every part with its material, thickness, mass and evidence, cuts the ship open on a plane and
+  fills the cut faces, so a wall shows at its real thickness. After the viewer of the owner's Oscar II model.
+  
+ +GET /shipyard/{ship} serves a sandboxed page for each model in SHIPS.
+ +render(data) fills the viewer template with an existing data dictionary.
+ +page(model) generates a page directly from a ship module.
+ +build(data, out) writes the rendered page to disk.
+ +
+-   python -m shipyard.viewer [--ship drover] --out /path/drover.html [--obj /path/drover.obj]     (run from backend/)
++   python -m shipyard.viewer [--ship drover] --out /path/drover.html [--obj /path/drover.obj] [--offline]
++ 
++ Run from backend/. For a standalone page install dependencies with npm ci at the repository root first.
+  """
+  
+  from __future__ import annotations
+@@@ -25,66 -24,130 +30,146 @@@ from . import solids as 
+  from .parts import TAGS, placed
+  
+  TEMPLATE = Path(__file__).with_name("viewer_template.html")
++ ROOT = TEMPLATE.resolve().parents[2]
++ THREE_VERSION = "0.182.0"
++ 
++ 
++ def _validate_missions(data: dict) -> None:
++     """Fail at export on a dangling key or ambiguous pose, before hardware can silently disappear."""
++     parts = {p["key"] for p in data["parts"]}
++     views = {v["key"]: v for v in data["views"]}
++     missions = {m["key"] for m in data["missions"]}
++     if len(parts) != len(data["parts"]) or len(views) != len(data["views"]) or len(missions) != len(data["missions"]):
++         raise ValueError("mission models require unique part, camera and mission keys")
++     if data["defaultMission"] not in missions:
++         raise ValueError("unknown default mission")
++     if data.get("comparisonMission", data["defaultMission"]) not in missions:
++         raise ValueError("unknown comparison mission")
++     for view in views.values():
++         if not set(view.get("missions", ())) <= missions:
++             raise ValueError(f"unknown mission for camera {view['key']}")
++         if not set(view.get("steps", ())) <= set(view.get("missions", missions)):
++             raise ValueError(f"incompatible sequence for camera {view['key']}")
++     for m in data["missions"]:
++         key = m["key"]
++         if m["view"] not in views or key not in views[m["view"]].get("missions", missions):
++             raise ValueError(f"invalid camera for mission {key}")
++         for part, places in m["poses"].items():
++             if part not in parts:
++                 raise ValueError(f"unknown part {part} in mission {key}")
++             for pose in places:
++                 if len(pose) != 5 or not all(math.isfinite(x) for x in pose[:4]) or pose[4] not in (0, 1):
++                     raise ValueError(f"invalid pose for {part} in mission {key}")
+  
+ +# Each model supplies NAME, SUBTITLE, R_HULL, GROUPS, MATERIALS, FIG, ship(), summary(), views()
+ +# and optionally SURFACES and HOLES. Add new ships here, to the <option> list in index.html,
+ +# to SHIPYARD_PAGE_PATHS in backend/server.py, to NOZZLES in viewer_template.html for flames,
+ +# and to the mass and engine figures in shipEngines.ts.
+ +SHIPS = {"starship": starship, "drover": drover}
+ +
+  
+  def ship_data(model) -> dict:
+      """Everything the page needs of one ship: parts with their meshes, the summary, the figures and the views."""
+      parts, d = model.ship()
+-     return dict(
+-         name=model.NAME,
+-         subtitle=model.SUBTITLE,
+-         length=d["length"],
+-         radius=model.R_HULL,
+-         tags=TAGS,
+-         groups=model.GROUPS,
+-         materials={k: dict(density=v[0], colour=v[1], note=v[2]) for k, v in model.MATERIALS.items()},
+-         parts=[
+-             dict(
+-                 key=p.key,
+-                 label=p.label,
+-                 group=p.group,
+-                 material=p.material,
+-                 tag=p.tag,
+-                 claims=p.claims,
+-                 thickness_mm=p.thickness_mm,
+-                 mass_kg=p.copy_kg,
+-                 places=p.places,
+-                 shown=p.shown,
+-                 opacity=p.opacity,
+-                 v=np.round(p.mesh[0], 5).ravel().tolist(),
+-                 f=p.mesh[1].ravel().tolist(),
+-             )
++     # A mission model may carry single-use hardware or differently shaped parts absent at departure.
++     # Serialize its local meshes once. Each mission places only its own active copies in the page.
++     if hasattr(model, "viewer_parts"):
++         parts = model.viewer_parts()
++     data = {
++         "name": model.NAME,
++         "subtitle": model.SUBTITLE,
++         "length": d["length"],
++         "radius": model.R_HULL,
++         "tags": TAGS,
++         "groups": model.GROUPS,
++         "materials": {k: {"density": v[0], "colour": v[1], "note": v[2]} for k, v in model.MATERIALS.items()},
++         "parts": [
++             {
++                 "key": p.key,
++                 "label": p.label,
++                 "group": p.group,
++                 "material": p.material,
++                 "tag": p.tag,
++                 "claims": p.claims,
++                 "thickness_mm": p.thickness_mm,
++                 "mass_kg": p.copy_kg,
++                 "places": p.places,
++                 "shown": p.shown,
++                 "opacity": p.opacity,
++                 "v": np.round(p.mesh[0], 5).ravel().tolist(),
++                 "f": p.mesh[1].ravel().tolist(),
++             }
+              for p in parts
+          ],
+-         summary=model.summary(),
+-         figures=[dict(key=k, **v) for k, v in model.FIG.items()],
+-         views=model.views(),
+-         surfaces=getattr(model, "SURFACES", {}),  # optional per-part skin, see viewer_template.html
+-         holes=getattr(model, "HOLES", {}),  # optional openings cut through parts, see viewer_template.html
++         "summary": model.summary(),
++         "figures": [dict(key=k, **v) for k, v in model.FIG.items()],
++         "views": model.views(),
++         "surfaces": getattr(model, "SURFACES", {}),  # optional per-part skin, see viewer_template.html
++         "holes": getattr(model, "HOLES", {}),  # optional openings cut through parts, see viewer_template.html
++     }
++ 
++     if hasattr(model, "viewer_data"):
++         data.update(model.viewer_data())
++         _validate_missions(data)
++     return data
++ 
++ 
++ def _offline_template(page: str) -> str:
++     """Bundle the application module only. Ship data never passes through esbuild."""
++     modules = ROOT / "node_modules"
++     three = modules / "three"
++     esbuild = modules / "esbuild" / "bin" / "esbuild"
++     if not esbuild.is_file() or not (three / "package.json").is_file():
++         raise RuntimeError("offline viewer needs the repository dependencies. Run npm ci from the repository root.")
++     if json.loads((three / "package.json").read_text(encoding="utf-8"))["version"] != THREE_VERSION:
++         raise RuntimeError(f"offline viewer requires three {THREE_VERSION}. Run npm ci from the repository root.")
++     before, scripts = page.split('<script type="importmap">', 1)
++     source, after = scripts.split('<script type="module">', 1)[1].split("</script>", 1)
++     bundle = subprocess.run(
++         [
++             esbuild,
++             "--bundle",
++             "--format=iife",
++             "--minify",
++             "--legal-comments=inline",
++             "--supported:inline-script=false",
++         ],
++         cwd=ROOT,
++         input=source,
++         check=False,
++         capture_output=True,
++         text=True,
++         encoding="utf-8",
+      )
+- 
+- 
+- def render(data: dict) -> str:
+-     """Fill the template's slots, escaping closing tags in the inline script."""
+-     html = TEMPLATE.read_text(encoding="utf-8")
+-     html = html.replace("__TITLE__", f"{data['name']}: ship solids")
+-     return html.replace("/*__DATA__*/", "window.DATA = " + json.dumps(data).replace("</", "<\\/") + ";")
++     if bundle.returncode:
++         raise RuntimeError(f"offline viewer bundling failed. {bundle.stderr}")
++     license_text = (three / "LICENSE").read_text(encoding="utf-8")
++     return f"{before}<!-- three {THREE_VERSION}\n{license_text}-->\n<script>{bundle.stdout}</script>{after}"
++ 
++ 
+ -def build(data: dict, out, *, offline: bool = False, detail_script: str = "") -> None:
+ -    """Write an inspector page. Escape HTML and JS slots separately, including embedded script end tags."""
+++def render(data: dict, *, offline: bool = False, detail_script: str = "") -> str:
+++    """Fill the template's slots. Escape HTML and JS separately, including embedded script end tags."""
++     page = TEMPLATE.read_text(encoding="utf-8")
++     # Only a trusted Python ship module may supply code, independently of the JSON manifest.
++     if "</script" in detail_script.lower():
++         raise ValueError("invalid script end tag in detail source")
++     page = page.replace("/*__SHIP_DETAIL__*/", detail_script or "const detailLayer = null;")
++     if offline:
++         page = _offline_template(page)
++     prefix, suffix = page.split("/*__DATA__*/")
++     prefix = prefix.replace("__TITLE__", html.escape(f"{data['name']}: ship solids"))
++     payload = json.dumps(data, allow_nan=False, separators=(",", ":")).replace("<", "\\u003c")
+ -    Path(out).write_text(f"{prefix}window.DATA = {payload};{suffix}", encoding="utf-8")
+++    return f"{prefix}window.DATA = {payload};{suffix}"
+ +
+ +
+ +def page(model) -> str:
+ +    """Render the ship module's solids as a standalone page."""
+ +    return render(ship_data(model))
+ +
+ +
+- def build(data: dict, out) -> None:
+++def build(data: dict, out, *, offline: bool = False, detail_script: str = "") -> None:
+ +    """Write the rendered page to disk."""
+-     Path(out).write_text(render(data), encoding="utf-8")
+++    Path(out).write_text(render(data, offline=offline, detail_script=detail_script), encoding="utf-8")
+  
+  
+  def main() -> None:
+diff --cc backend/shipyard/viewer_template.html
+index 6664e76c,f4ea3b7c..00000000
+--- a/backend/shipyard/viewer_template.html
++++ b/backend/shipyard/viewer_template.html
+@@@ -3,21 -3,52 +3,53 @@@
+  <head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+ +<meta name="shipyard-protocol" content="1">
+  <title>__TITLE__</title>
++ <link rel="icon" href="data:,">
+  <style>
+- /* Layout: a full-window canvas with a panel each side. The left panel drives the view (places, cut, colours,
+-    parts); the right one reports (the clicked part, the solids against the fleet design, every figure). */
+- :root { --bg: #0b0e13; --panel: rgba(18, 22, 29, 0.92); --line: #2a313c; --text: #e6e9ee; --dim: #9aa3af; --accent: #6fb1ff;
++ /* Keep the camera inside the clear rectangle between the controls and the report. */
++ :root { color-scheme: dark; --left: clamp(268px, 21vw, 310px); --right: clamp(320px, 25vw, 370px);
++         --bg: #0b0e13; --panel: rgba(18, 22, 29, 0.92); --line: #2a313c; --text: #e6e9ee; --dim: #9aa3af; --accent: #6fb1ff;
+          --sourced: #4caf7d; --summary: #7fb8e6; --derived: #4a8fe0; --assumed: #e0a23a; --illustrative: #8a8f98; }
+- * { box-sizing: border-box; }
++ * { box-sizing: border-box; scrollbar-color: #394655 transparent; scrollbar-width: thin; }
++ [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
+- canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+- aside { position: fixed; top: 0; bottom: 0; width: 310px; background: var(--panel); overflow-y: auto; padding: 12px 14px 24px; border: 0 solid var(--line); }
++ #stage { position: fixed; inset: 0 var(--right) 0 var(--left); isolation: isolate; overflow: hidden; }
++ canvas, #leaders { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
++ #leaders { pointer-events: none; }
++ #leaders text { font: 600 13px system-ui, sans-serif; fill: var(--text); }
++ #leaders path { fill: none; stroke: #a9d5ef; stroke-width: 1; filter: drop-shadow(0 1px 1px #000); }
++ #leaders circle { stroke: var(--bg); fill: #a9d5ef; }
++ #leaders rect { fill: #0c1520ee; stroke: #59758f; }
++ #toolbar { display: flex; position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); gap: 6px; }
++ #toolbar button { display: flex; gap: 7px; align-items: center; background: #141d28eb; font-size: 12px; }
++ kbd { color: var(--dim); border: 1px solid #344354; border-radius: 3px; font: 11px/1.2 ui-monospace, monospace; padding: 1px 4px; }
++ #preview { position: absolute; right: 14px; bottom: 16px; color: #e9be84; background: #101923df;
++            padding: 4px 8px; border-radius: 4px; font-size: 12px; pointer-events: none; }
++ #caption { position: absolute; top: 18px; left: 20px; max-width: min(78%, 720px); pointer-events: none;
++            padding: 9px 13px; border-radius: 5px; background: #0a121ded; border: 1px solid #8195aa55;
++            font-weight: 600; letter-spacing: 0.01em; }
++ #caption small { display: block; font-size: 12px; margin-top: 4px; color: #efbb75; }
++ body:not(.bare) #caption { display: none; }
++ aside { position: fixed; top: 0; bottom: 0; width: var(--left); background: var(--panel); overflow-y: auto; padding: 12px 14px 24px; border: 0 solid var(--line); }
+  #left { left: 0; border-right-width: 1px; }
+- #right { right: 0; width: 370px; border-left-width: 1px; }
+- body.bare aside { display: none; }
+- #bare { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 2; }
++ #right { right: 0; width: var(--right); border-left-width: 1px; }
++ body.bare aside, #toolbar #report { display: none; }
++ body.bare #stage { inset: 0; }
++ #mission-state { margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
++ #mission { width: 100%; margin-bottom: 3px; padding: 7px 8px; background: #182d44; color: #e2f1ff; font: inherit;
++            font-weight: 600; border: 1px solid #5083ba; border-radius: 5px; }
++ #steps { display: flex; align-items: center; margin: 6px 0; gap: 3px; }
++ #steps .enter { width: 100%; color: #bbdbff; border-color: #38516e; }
++ #steps button:disabled { color: var(--dim); opacity: 0.5; cursor: default; }
++ #steps button:not(.step) { font-size: 12px; }
++ #steps .step { flex: 1; min-width: 7px; border: 0; background: transparent; padding: 8px 0; }
++ #steps .step::before { content: ""; display: block; height: 5px; border-radius: 2px; background: #344354; }
++ #steps .step[aria-pressed=true]::before, #steps .step:hover::before { background: var(--accent); }
++ #mission-warning { font-size: 12px; white-space: pre-line; color: #efbb75; border-left: 2px solid #df9f4a; padding-left: 8px; margin-top: 9px; }
++ #right h2:first-child { margin-top: 0; }
++ #inspect table, #mass, #figures { font-size: 12px; }
++ #inspect td, #mass td, #figures td { overflow-wrap: anywhere; }
+  h1 { font-size: 17px; margin: 0 0 2px; }
+  h2 { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); margin: 16px 0 6px; }
+  p { margin: 4px 0; }
+@@@ -49,41 -84,16 +85,51 @@@ td.src { color: var(--dim); font-size: 
+  ul { margin: 6px 0; padding-left: 16px; } li { margin-bottom: 6px; }
+  details { margin-top: 12px; } summary { cursor: pointer; font-weight: 600; }
+  #legend .row { margin: 2px 0; }
+- @media (max-width: 900px) { aside { width: 46vw !important; font-size: 12px; } }
++ @media (max-width: 970px) {
++   #stage { inset: 0 0 44% 0; }
++   aside { inset: 56% 0 0 !important; width: 100% !important; border-width: 1px 0 0 !important; font-size: 12px; }
++   body:not(.report) #right, body.report #left { display: none; }
++   body:not(.bare) #toolbar #report { display: flex; }
++   #toolbar { bottom: 7px; }
++   #preview { bottom: 46px; }
++   #caption { font-size: 12px; top: 10px; left: 10px; }
++   kbd { display: none; }
++ }
+ +#viewer-failed {
+ +  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 3;
+ +  background: var(--panel); color: var(--text); border: 1px solid var(--line); padding: 1rem;
+ +  width: max-content; max-width: 90%; text-align: center;
+ +}
+ +</style>
+ +<style>
+ +/* The host can supply theme colours and embedded fonts. */
+ +:root:has(body[data-embed]) { color-scheme: dark; }
+ +body[data-embed] {
+ +  --bg: var(--app-bg, #05080b); --panel: var(--app-panel, #090e12);
+ +  --line: var(--app-line, #26343a); --text: var(--app-text, #f1eee7);
+ +  font-family: 'Chakra Petch', ui-sans-serif, system-ui, sans-serif; font-weight: 500;
+ +}
+ +body[data-embed] :is(h1, h2, summary) { font-family: 'Oxanium', ui-sans-serif, system-ui, sans-serif; }
+ +body[data-embed] #left {
+ +  transform: translateX(-100%); opacity: 0;
+ +  transition: transform 240ms cubic-bezier(0.2, 0, 0, 1), opacity 150ms;
+ +}
+ +body[data-embed].viewer-visible #left { transform: translateX(0); opacity: 1; }
+ +@media (prefers-reduced-motion: reduce) {
+ +  body[data-embed] #left { transition: none; }
+ +}
+ +@media (max-width: 680px) {
+ +  body[data-embed] aside { width: 100% !important; bottom: 50%; }
+ +  body[data-embed] #right { top: 50%; bottom: 0; padding-bottom: 60px; }
+ +  body[data-embed] .seg { flex-wrap: wrap; }
+ +}
+ +</style>
+ +<style>
+ +/* In flight the host draws the sky behind the frame. */
+ +html:has(body[data-embed][data-flight]), body[data-embed][data-flight] { background: transparent; }
+- body[data-embed][data-flight] :is(aside, #bare) { display: none; }
+++body[data-embed][data-flight] :is(aside, #bare, #toolbar, #caption, #leaders, #preview) { display: none; }
+++body[data-embed][data-flight] #stage { inset: 0; }
+ +body[data-embed][data-flight] canvas:focus-visible { outline: 3px solid var(--accent); outline-offset: -4px; }
+  </style>
+  </head>
+  <body>
+@@@ -185,201 -162,15 +248,203 @@@ const shipyard = (() => 
+  { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.182.0/build/three.module.js",
+                 "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.182.0/examples/jsm/" } }
+  </script>
+ +<script>
+ +// Flight uses the same viewer and OrbitControls. Keep root fixed for the skin and clipping planes.
+- function createShipyardFlight(THREE, root, controls, sun, applyColour) {
+++function createShipyardFlight(THREE, root, sun, applyColour) {
+ +  const { renderer, scene, camera, state, parts, applyCut } = window.shipViewer;
+-   const canvas = renderer.domElement;
+++  const view = window.shipViewer, canvas = renderer.domElement;
+ +  const sky = scene.children.find(child => child.isHemisphereLight);
+ +  const lamp = camera.children.find(child => child.isPointLight);
+ +  const D = window.DATA;
+ +  const middle = new THREE.Vector3(0, 0, D.length / 2).applyQuaternion(root.quaternion);
+ +  const worldToShip = root.quaternion.clone().invert();
+ +  let inside = null;
+ +
+ +  // All copies share an open cone in units of the exit radius. UV.y runs from 1 at the nozzle to 0 aft.
+ +  const NOZZLES = ['raptor-3', 'raptor-vacuum', 'nozzle-skirt'];
+ +  const flames = new THREE.Group();
+ +  flames.visible = false;
+ +  root.add(flames);
+ +  const cone = new THREE.CylinderGeometry(1, 4.5, 26, 40, 1, true).rotateX(Math.PI / 2).translate(0, 0, -13);
+ +  const flame = new THREE.ShaderMaterial({
+ +    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+ +    uniforms: { throttle: { value: 0 } },
+ +    vertexShader: `
+ +      varying float heat;
+ +      varying vec3 surface, eye;
+ +      void main() {
+ +        vec4 point = modelViewMatrix * vec4(position, 1.0);
+ +        heat = uv.y;
+ +        surface = normalMatrix * normal;
+ +        eye = -point.xyz;
+ +        gl_Position = projectionMatrix * point;
+ +      }`,
+ +    fragmentShader: `
+ +      uniform float throttle;
+ +      varying float heat;
+ +      varying vec3 surface, eye;
+ +      void main() {
+ +        float edge = abs(dot(normalize(surface), normalize(eye)));
+ +        float alpha = 0.5 * throttle * pow(edge, 1.6) * pow(heat, 2.2);
+ +        vec3 colour = mix(vec3(0.45, 0.60, 1.0), vec3(1.0, 0.82, 0.62), pow(heat, 9.0));
+ +        gl_FragColor = vec4(colour, alpha);
+ +      }`,
+ +  });
+ +  for (const part of D.parts) {
+ +    if (!NOZZLES.includes(part.key)) continue;
+ +    const v = part.v;
+ +    let exit = Infinity, radius = 0;
+ +    for (let i = 2; i < v.length; i += 3) exit = Math.min(exit, v[i]);
+ +    // Both rims of the sloping wall belong to the exit ring. Its outer edge can be a few mm higher.
+ +    const rim = exit + (part.thickness_mm ?? 0) / 1000;
+ +    for (let i = 0; i < v.length; i += 3) {
+ +      if (v[i + 2] <= rim) radius = Math.max(radius, Math.hypot(v[i], v[i + 1]));
+ +    }
+ +    for (const [x, y, z] of part.places) {
+ +      const jet = new THREE.Mesh(cone, flame);
+ +      jet.scale.setScalar(radius);
+ +      jet.position.set(x, y, z + exit);
+ +      jet.renderOrder = 30000;
+ +      flames.add(jet);
+ +    }
+ +  }
+ +
+ +  // Drain residual drag/pan before replacing the camera, so inertia cannot cross modes or undo a reset.
+ +  function stopMotion() {
+-     const damping = controls.enableDamping;
+-     controls.enableDamping = false;
+-     controls.update();
+-     controls.enableDamping = damping;
+++    const damping = view.controls.enableDamping;
+++    view.controls.enableDamping = false;
+++    view.controls.update();
+++    view.controls.enableDamping = damping;
+ +  }
+ +  function enter() {
+-     const { zoomToCursor, enablePan, minDistance, maxDistance } = controls;
+-     controls.saveState();
+++    const { zoomToCursor, enablePan, minDistance, maxDistance } = view.controls;
+++    view.controls.saveState();
+ +    inside = {
+ +      controls: { zoomToCursor, enablePan, minDistance, maxDistance },
+ +      cut: state.cut, at: state.at, fov: camera.fov,
+ +      colour: state.colour, picked: state.picked, visible: parts.map(part => part.visible),
+ +      background: scene.background, clearAlpha: renderer.getClearAlpha(),
+ +      direction: sun.position.clone(), sun: sun.intensity, sky: sky.intensity, lamp: lamp.intensity,
+ +      environment: scene.environmentIntensity,
+ +    };
+ +    document.body.dataset.flight = '';
+ +    canvas.tabIndex = 0;
+ +    canvas.setAttribute('aria-description', 'Use the arrow keys to orbit, plus and minus to zoom.');
+ +    // The cutaway can hide entire groups or highlight a selection. Always fly the complete model.
+ +    state.cut = 'none';
+ +    state.colour = 'material';
+ +    state.picked = -1;
+ +    for (const part of parts) part.visible = part.shown;
+ +    applyColour();
+ +    applyCut();
+ +    scene.background = null;
+ +    renderer.setClearAlpha(0);
+ +    sun.intensity = 4;
+ +    sky.intensity = 0.12;
+ +    lamp.intensity = 0.05;
+ +    scene.environmentIntensity = 0.08;
+ +    stopMotion();
+-     controls.target.copy(middle);
+-     controls.zoomToCursor = controls.enablePan = false;
+-     controls.minDistance = 0.6 * D.length;
+-     controls.maxDistance = 30 * D.length;
+++    view.controls.target.copy(middle);
+++    view.controls.zoomToCursor = view.controls.enablePan = false;
+++    view.controls.minDistance = 0.6 * D.length;
+++    view.controls.maxDistance = 30 * D.length;
+ +  }
+ +  function leave() {
+ +    delete document.body.dataset.flight;
+ +    canvas.removeAttribute('tabindex');
+ +    canvas.removeAttribute('aria-description');
+ +    flames.visible = false;
+ +    scene.background = inside.background;
+ +    renderer.setClearAlpha(inside.clearAlpha);
+ +    sun.position.copy(inside.direction);
+ +    sun.intensity = inside.sun;
+ +    sky.intensity = inside.sky;
+ +    lamp.intensity = inside.lamp;
+ +    scene.environmentIntensity = inside.environment;
+ +    state.colour = inside.colour;
+ +    state.picked = inside.picked;
+ +    for (const part of parts) part.visible = inside.visible[part.index];
+ +    applyColour();  // restore paint before the cut, so the outline is computed just once
+ +    state.cut = inside.cut;
+ +    state.at = inside.at;
+ +    applyCut();
+ +    stopMotion();
+ +    camera.fov = inside.fov;
+-     Object.assign(controls, inside.controls);
+-     controls.reset();
+++    Object.assign(view.controls, inside.controls);
+++    view.controls.reset();
+ +    inside = null;
+ +  }
+ +  function direction(v) {
+ +    if (!Array.isArray(v) || v.length !== 3 || !Number.isFinite(v[0]) || !Number.isFinite(v[1]) || !Number.isFinite(v[2])) return null;
+ +    const length = Math.hypot(...v);
+ +    if (!length || !Number.isFinite(length)) return null;
+ +    return new THREE.Vector3(v[0] / length, v[1] / length, v[2] / length).applyQuaternion(root.quaternion);
+ +  }
+ +  function update({ on, sun: light, throttle, fovDeg, look }) {
+ +    if (typeof on !== 'boolean') return;
+ +    // Check the complete message before changing modes, including any fields sent on exit.
+ +    const sunlight = direction(light);
+ +    const view = direction(look);
+ +    if ((on || light !== undefined) && !sunlight) return;
+ +    if (look !== undefined && !view) return;
+ +    if ((on || throttle !== undefined) && (!Number.isFinite(throttle) || throttle < 0 || throttle > 1)) return;
+ +    if ((on || fovDeg !== undefined) && (!Number.isFinite(fovDeg) || fovDeg < 10 || fovDeg > 120)) return;
+ +    if (!on) {
+-       if (inside) leave();
+++      if (inside) { leave(); dispatchEvent(new Event('resize')); }
+ +      return;
+ +    }
+-     if (!inside) enter();
+++    if (!inside) { enter(); dispatchEvent(new Event('resize')); }
+ +    sun.position.copy(sunlight);
+ +    flames.visible = throttle > 0;
+ +    flame.uniforms.throttle.value = throttle;
+ +    camera.fov = fovDeg;
+ +    if (view) {
+ +      stopMotion();
+ +      camera.position.copy(middle).addScaledVector(view, 1.9 * D.length);
+ +    }
+ +  }
+ +  canvas.addEventListener('keydown', (event) => {
+ +    if (!inside || event.ctrlKey || event.altKey || event.metaKey) return;
+ +    const orbit = new THREE.Spherical().setFromVector3(camera.position.clone().sub(middle));
+ +    const step = THREE.MathUtils.degToRad(5);
+ +    switch (event.key) {
+ +      case 'ArrowLeft': orbit.theta -= step; break;
+ +      case 'ArrowRight': orbit.theta += step; break;
+ +      case 'ArrowUp': orbit.phi -= step; break;
+ +      case 'ArrowDown': orbit.phi += step; break;
+ +      case '+': orbit.radius *= 0.9; break;
+ +      case '-': orbit.radius *= 1.1; break;
+ +      default: return;
+ +    }
+ +    event.preventDefault();
+ +    stopMotion();
+ +    camera.position.setFromSpherical(orbit.makeSafe()).add(middle);
+-     controls.update();
+++    view.controls.update();
+ +  });
+ +  const position = new THREE.Vector3(), quaternion = new THREE.Quaternion();
+ +  const pose = { type: 'shipyard:camera', position: [], quaternion: [], at: 0 };
+ +  function afterRender() {
+ +    if (!inside) return;
+ +    position.copy(camera.position).applyQuaternion(worldToShip).toArray(pose.position);
+ +    quaternion.multiplyQuaternions(worldToShip, camera.quaternion).toArray(pose.quaternion);
+ +    pose.at = performance.timeOrigin + performance.now();
+ +    parent.postMessage(pose, '*');
+ +  }
+ +  return { update, afterRender };
+ +}
+ +</script>
+  <script type="module">
+  import * as THREE from 'three';
+  import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+  import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+  import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+  
+ +window.__shipyardStarted = true;
+ +shipyard.started();
+ +
+  const D = window.DATA;
++ const missions = D.missions || [];
++ const state = { mission: null, view: null, cut: 'none', at: 0, colour: 'material', picked: -1, labels: true };
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+  const tonnes = (kg) => kg >= 1000 ? (kg / 1000).toLocaleString('en', { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + ' t' : kg.toLocaleString('en', { maximumFractionDigits: kg < 10 ? 1 : 0 }) + ' kg';
+@@@ -395,13 -186,14 +460,18 @@@ const TAG_COLOUR = Object.fromEntries(O
+  for (const chunk of ['clipping_planes_pars_vertex', 'clipping_planes_pars_fragment'])
+    THREE.ShaderChunk[chunk] = THREE.ShaderChunk[chunk].replace('varying vec3 vClipPosition', 'centroid varying vec3 vClipPosition');
+  const canvas = $('c');
+ -const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
+ +const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, alpha: true, powerPreference: 'high-performance' });
+ +if (shipyard.embedded) canvas.addEventListener('webglcontextlost', () => {
+ +  renderer.setAnimationLoop(null);
+ +  shipyard.fail('WebGL context lost');
+ +});
+  renderer.localClippingEnabled = true;
+- renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
++ const gl = renderer.getContext();
++ const debug = gl.getExtension('WEBGL_debug_renderer_info');
++ const adapter = gl.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
++ const software = /swiftshader|llvmpipe|lavapipe|softpipe|software|basic render driver/i.test(adapter);
++ const stats = { adapter, software, moving: false, frames: 0, draftFrames: 0, outlines: 0, cutMs: 0,
++                 sliderUpdates: 0, lastSliderMs: 0 };
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b0e13);
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.02, 5000);
+@@@ -874,15 -819,15 +1102,16 @@@ function pick(index) 
+  }
+  const ray = new THREE.Raycaster();
+  let downAt = null;
+- canvas.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; });
++ canvas.addEventListener('pointerdown', (e) => { downAt = e.isPrimary && e.button === 0 ? [e.clientX, e.clientY] : null; });
++ canvas.addEventListener('pointercancel', () => { downAt = null; });
+  canvas.addEventListener('pointerup', (e) => {
+ +  if (document.body.hasAttribute('data-flight')) return;
+-   if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4) return;      // a drag, not a click
++   if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4) return;
++   downAt = null;
+    const box = canvas.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2(2 * (e.clientX - box.left) / box.width - 1, 1 - 2 * (e.clientY - box.top) / box.height), camera);
+-   // A click on a cut face reads the part whose material the plane passes through there: the part the ray leaves
+-   // an odd number of times beyond the plane. Otherwise it reads the first surface on the kept side.
+    const tPlane = clip.distanceToPoint(ray.ray.origin) < 0 ? ray.ray.distanceToPlane(clip) : null;
++   const planePoint = tPlane == null ? null : ray.ray.at(tPlane, new THREE.Vector3()).applyMatrix4(bodyFromWorld).toArray();
+    let best = null;
+    for (const p of parts) {
+      if (!p.visible) continue;
+@@@ -926,60 -903,239 +1187,259 @@@ function show(view, preserveCamera = fa
+    applyCut();
+    $('view-note').textContent = view.note;
+    for (const b of $('views').children) b.setAttribute('aria-pressed', b.dataset.key === view.key);
++   if (currentMission) {
++     $('caption').hidden = false;
++     $('caption').replaceChildren(`${D.name}  /  ${currentMission.label}  /  ${view.label}`,
++       el('small', { textContent: currentMission.status || currentMission.note }));
++   }
++   steps();
++   if (!keep) annotated = !!view.labels?.length;
++   labelsDirty = true;
++   return true;
+  }
+- for (const view of D.views) {
+-   const b = el('button', { type: 'button', textContent: view.label });
+-   b.dataset.key = view.key;
+-   b.addEventListener('click', () => {
+-     if (!shipyard.embedded) history.replaceState(null, '', '#' + view.key);
+-     show(view);
+-   });
+-   $('views').append(b);
++ function setMission(key, cameraKey, preserveCamera = false) {
++   const mission = missions.find(m => m.key === key);
++   if (missions.length && !mission) return false;
++   currentMission = mission;
++   state.mission = mission?.key ?? null;
++   pick(-1);
++   placeParts(mission);
++   if (mission) {
++     $('mission').value = key;
++     $('mission-note').textContent = mission.note;
++     $('mission-warning').hidden = !mission.status;
++     $('mission-warning').textContent = (mission.status || '').replaceAll('  /  ', '\n');
++   }
++   report(mission);
++   $('views').replaceChildren();
++   for (const view of D.views.filter(available)) {
++     const b = el('button', { type: 'button', textContent: view.label });
++     b.dataset.key = view.key;
++     b.addEventListener('click', () => { show(view); saveLocation(); });
++     $('views').append(b);
++   }
++   const initial = D.views.find(v => v.key === cameraKey && available(v));
++   return show(initial || mission?.view || D.views[0], preserveCamera);
++ }
++ // A series of physical configurations can share a camera. Keep a manual pan/zoom while advancing.
++ function steps() {
++   const row = $('steps');
++   row.replaceChildren();
++   const route = currentView.steps?.includes(state.mission) ? currentView : D.views.find(v => v.steps?.includes(state.mission));
++   row.hidden = !route;
++   if (!route) return;
++   if (route !== currentView) {
++     const enter = el('button', { type: 'button', className: 'enter', textContent: route.stepLabel || route.label });
++     enter.addEventListener('click', () => { show(route); saveLocation(); });
++     row.append(enter);
++     return;
++   }
++   const position = route.steps.indexOf(state.mission), n = route.steps.length;
++   const step = (i, text, title) => {
++     const button = el('button', { type: 'button', textContent: text, title, ariaLabel: title, disabled: i < 0 || i >= n });
++     if (!text) {
++       button.className = 'step';
++       button.setAttribute('aria-pressed', position === i);
++     }
++     button.addEventListener('click', () => {
++       setMission(route.steps[i], route.key, true);
++       saveLocation();
++     });
++     row.append(button);
++   };
++   step(position - 1, '←', 'Previous step');
++   for (const [i, key] of route.steps.entries()) step(i, '', `${i + 1} / ${n} · ${missions.find(m => m.key === key).label}`);
++   step(position + 1, '→', 'Next step');
++ }
++ function saveLocation() {
+++  if (shipyard.embedded) return;
++   const hash = state.mission ? `${state.mission}/${state.view}` : state.view;
++   history.replaceState(null, '', '#' + hash);
+  }
+- const fromHash = () => show(D.views.find(v => '#' + v.key === location.hash) || D.views[0]);
++ function fromHash() {
++   const [first, second] = location.hash.slice(1).split('/');
++   if (second && missions.some(m => m.key === first)) setMission(first, second);
++   else if (currentView) show(first);
++   else {
++     // On first open only, an old single-camera link can target the departure comparison.
++     // Once running, camera-only links leave the mission unchanged.
++     const compatible = D.views.find(v => v.key === first)?.missions;
++     const departure = compatible && !compatible.includes(D.defaultMission) && compatible.includes(D.comparisonMission);
++     setMission(departure ? D.comparisonMission : D.defaultMission, first);
++   }
++ }
++ $('mission-state').hidden = !missions.length;
++ for (const m of missions) $('mission').append(el('option', { value: m.key, textContent: m.label }));
++ $('mission').addEventListener('change', e => { setMission(e.target.value); saveLocation(); });
+  addEventListener('hashchange', fromHash);
+  
+- const togglePanels = () => $('bare').setAttribute('aria-pressed', document.body.classList.toggle('bare'));
+- if (shipyard.embedded && matchMedia('(max-width: 900px)').matches) togglePanels();
++ // ---- preset callouts ----
++ // An anchor has been checked from its preset only. Clear it on orbit or a change of section or layers.
++ function clearLabels() {
++   if (annotated) labelsDirty = true;
++   annotated = false;
++ }
++ function labels() {
++   labelsDirty = false;
++   const svg = $('leaders');
++   svg.replaceChildren();
++   $('labels').hidden = !annotated;
++   $('labels').setAttribute('aria-pressed', state.labels);
++   if (!annotated || !state.labels) return;
++   const w = canvas.clientWidth, h = canvas.clientHeight;
++   const top = Math.max(32, $('caption').getBoundingClientRect().bottom + 22);
++   const item = (tag, props) => {
++     const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
++     for (const [key, value] of Object.entries(props)) node.setAttribute(key, value);
++     svg.append(node);
++     return node;
++   };
++   const anchors = currentView.labels.map(label => {
++     const q = toWorld(label.at).project(camera);
++     return { ...label, x: w * (1 + q.x) / 2, y: h * (1 - q.y) / 2, z: q.z };
++   }).filter(a => Math.abs(a.z) <= 1 && a.x >= 0 && a.x <= w && a.y >= 0 && a.y <= h);
++   for (const side of ['left', 'right']) {
++     const list = anchors.filter(a => a.side === side).sort((a, b) => a.y - b.y);
++     const left = side === 'left';
++     let next = top;
++     for (const [i, anchor] of list.entries()) {
++       const { x, y } = anchor;
++       const label = item('text', {});
++       label.textContent = anchor.text;
++       const width = label.getComputedTextLength() + 18;
++       const start = left ? 14 : w - 14 - width, edge = left ? start + width : start;
++       const bottom = h - 62 - 36 * (list.length - i - 1);
++       const near = left ? x < edge + 40 : x > edge - 40;
++       const offset = Math.min(120, h * 0.15) * (y > 0.58 * h ? 1 : -1);
++       const mid = Math.min(bottom, Math.max(next, near ? y + offset : y));
++       next = mid + 36;
++       item('path', { d: `M${x},${y} L${edge + (left ? 16 : -16)},${mid} H${edge}` });
++       item('circle', { cx: x, cy: y, r: 3.5 });
++       item('rect', { x: start, y: mid - 13, width, height: 26, rx: 4 });
++       label.setAttribute('x', start + 9);
++       label.setAttribute('y', mid + 4);
++       svg.append(label);
++     }
++   }
++ }
++ function toggleLabels() {
++   state.labels = !state.labels;
++   labelsDirty = true;
++   invalidate();
++ }
++ function togglePanels() {
++   $('bare').setAttribute('aria-pressed', document.body.classList.toggle('bare'));
++   resize();
++ }
++ $('report').addEventListener('click', () => {
++   $('report').textContent = document.body.classList.toggle('report') ? 'Controls' : 'Report';
++ });
+++if (shipyard.embedded && matchMedia('(max-width: 900px)').matches) document.body.classList.add('bare');
+  $('bare').addEventListener('click', togglePanels);
+- addEventListener('keydown', (e) => { if (e.key === 'p' && !e.target.matches('input') && !document.body.hasAttribute('data-flight')) togglePanels(); });
++ $('labels').addEventListener('click', toggleLabels);
++ addEventListener('keydown', (e) => {
++   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.matches('input, select')) return;
+++  if (document.body.hasAttribute('data-flight')) return;
++   if (e.key.toLowerCase() === 'p') togglePanels();
++   if (e.key.toLowerCase() === 'l') toggleLabels();
++ });
+  
++ // ---- render on demand ----
++ let drawing = false, scheduled = false, cameraMotion = false;
+ -let width, height;
+++let width, height, looping = false, asleep = shipyard.embedded;
++ function invalidate() {
+++  if (looping || asleep) return;
++   if (!scheduled) requestAnimationFrame(draw);
++   scheduled = true;
++ }
++ function cameraMoved() {
++   cameraMotion = true;
++   clearLabels();
++   invalidate(); // OrbitControls also emits change for each remaining step of damping.
++ }
+  function resize() {
+-   renderer.setSize(innerWidth, innerHeight, false);
+-   camera.aspect = innerWidth / innerHeight;
+-   camera.updateProjectionMatrix();
++   width = Math.max(1, canvas.clientWidth);
++   height = Math.max(1, canvas.clientHeight);
++   camera.aspect = width / height;
++   // Preserve the full-width 16:9 composition on a narrow screen or when the side panels are open.
+ -  camera.fov = 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(Math.PI / 9) * Math.max(1, (16 / 9) / camera.aspect)));
+++  if (!document.body.hasAttribute('data-flight')) camera.fov = 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(Math.PI / 9) * Math.max(1, (16 / 9) / camera.aspect)));
++   labelsDirty = true;
++   invalidate();
+  }
+- addEventListener('resize', resize);
+- resize();
+- applyColour();
+- fromHash();
+- function renderFrame() {
++ const frustum = new THREE.Frustum(), projection = new THREE.Matrix4();
++ function draw() {
++   scheduled = false;
++   drawing = true;
++   const sliding = queuedCut !== null;
++   if (sliding) {
++     const start = performance.now();
++     clearLabels();
++     state.at = queuedCut;
++     applyCut();
++     stats.lastSliderMs = performance.now() - start;
++     stats.sliderUpdates++;
++   }
+    controls.update();
+-   // The near plane follows the viewer in and out, so the depth buffer can tell a 1 mm bumper from the blanket
+-   // behind it both from 300 m and from an arm's length.
++   stats.moving = cameraMotion || sliding;
++   cameraMotion = false;
++   const draft = software && stats.moving;
++   if (draft) stats.draftFrames++;
++   if ($('preview').hidden === draft) $('preview').hidden = !draft;
++   if (stats.moving) invalidate(); // settle after even one wheel tick, restoring full quality on software WebGL
++   const ratio = draft ? Math.min(1, 720 / width) : Math.min(devicePixelRatio, 2);
++   if (canvas.width !== Math.floor(width * ratio) || canvas.height !== Math.floor(height * ratio))
++     renderer.setDrawingBufferSize(width, height, ratio);
++   // Track the viewer to keep a millimetre of depth legible both from 300 m and from an arm's length.
+    const reach = camera.position.distanceTo(controls.target);
+    camera.near = Math.min(20, Math.max(0.005, 0.05 * reach));
+    camera.far = reach + 3 * D.length;
+    camera.updateProjectionMatrix();
++   camera.updateMatrixWorld();
++   frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
++   const pixels = canvas.height * camera.projectionMatrix.elements[5] / 2;
++   for (const p of parts) for (const c of p.copies) {
++     // Retain medium-sized meshes in close-up to keep thin skin layers distinct. Cull tiny details
++     // in draft only, with ordinary full resolution back immediately once controls have settled.
++     const size = draft ? pixels * c.size.length() / c.centre.distanceTo(camera.position) : Infinity;
++     const visible = c.retained && size >= 2 && (state.cut === 'none' || frustum.intersectsBox(c.bounds));
++     c.group.visible = visible;
++     c.mesh.material = draft ? p.preview : p.paint;
++     c.mesh.geometry = !draft ? p.geometry : (size > 100 && p.faces.length < 48000 ? p.raw : p.proxy);
++     if (c.cap) {
++       c.cap.visible = visible && c.crossed && !draft;
++       for (const stencil of c.stencil) stencil.visible = c.cap.visible;
++     }
++   }
++   detailLayer?.update(state);
+    renderer.render(scene, camera);
++   if (labelsDirty) labels();
+ +  flight?.afterRender();
++   stats.frames++;
++   drawing = false;
+  }
+- window.shipViewer = { renderer, scene, camera, parts, state, show, pick, applyCut };     // for checks run from outside the page
+- const flight = shipyard.embedded ? createShipyardFlight(THREE, root, controls, sun, applyColour) : null;
++ addEventListener('resize', resize);
++ canvas.addEventListener('webglcontextrestored', invalidate);
++ resize();
++ applyColour();
++ fromHash();
++ /*__SHIP_DETAIL__*/
++ window.shipViewer = { renderer, scene, camera, parts, state, show, pick, applyCut, setMission, invalidate,
++                       stats, get controls() { return controls; } };
+++const flight = shipyard.embedded ? createShipyardFlight(THREE, root, sun, applyColour) : null;
+ +if (shipyard.embedded) {
+-   renderFrame();
+++  draw();
+ +  shipyard.listen((message) => {
+ +    if (message.type === 'shipyard:visible' && typeof message.visible === 'boolean') {
+ +      document.body.classList.toggle('viewer-visible', message.visible);
+++      looping = message.visible;
+++      asleep = !message.visible;
+ +      if (message.visible) resize();
+-       renderer.setAnimationLoop(message.visible ? renderFrame : null);
+++      renderer.setAnimationLoop(message.visible ? draw : null);
+ +    } else if (message.type === 'shipyard:flight') {
+ +      flight.update(message);
+ +    }
+ +  });
+- } else {
+-   renderer.setAnimationLoop(renderFrame);
+ +}
+  </script>
+  </body>
+  </html>
+diff --git a/tests/browser/shipyardPage.ts b/tests/browser/shipyardPage.ts
+index 9ed64437..a3b241de 100644
+--- a/tests/browser/shipyardPage.ts
++++ b/tests/browser/shipyardPage.ts
+@@ -13,6 +13,7 @@ export function shipyardPage(data: object, options?: { embed?: boolean }): strin
+     .replaceAll('</', '<\\/');
+   const html = template
+     .replace('__TITLE__', () => `${(data as { name: string }).name}: ship solids`)
++    .replace('/*__SHIP_DETAIL__*/', () => 'const detailLayer = null;')
+     .replace('/*__DATA__*/', () => `window.DATA = ${json};`);
+   return options?.embed ? html.replace('<body>', '<body data-embed>') : html;
+ }

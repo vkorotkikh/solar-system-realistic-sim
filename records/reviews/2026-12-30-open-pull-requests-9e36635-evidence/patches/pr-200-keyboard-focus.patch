@@ -1,0 +1,15 @@
+diff --git a/src/frontend/features/flight/flightController.ts b/src/frontend/features/flight/flightController.ts
+index d2ce8ce5..89666b43 100644
+--- a/src/frontend/features/flight/flightController.ts
++++ b/src/frontend/features/flight/flightController.ts
+@@ -184,6 +184,10 @@ export function createFlightController(options: Options) {
+     flight.startNavigation(name, mode, undefined, low);
+     instruments(flight);
+   }, () => { if (flight?.pilot?.active) burn(0); });
++  // Pointer users return to the helm, as they do after the throttle. Otherwise X cannot disengage guidance.
++  for (const id of ['flight-autopilot', 'flight-auto-turn', 'flight-take-control']) {
++    element(id).addEventListener('click', e => { if (e.detail && piloting()) canvas.focus({ preventScroll: true }); }, { signal });
++  }
+ 
+   function showSpecs(f: MarsFlight) {
+     const ship = f.vehicle;

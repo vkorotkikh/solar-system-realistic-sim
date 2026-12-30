@@ -1,0 +1,72 @@
+diff --git a/src/frontend/features/flight/pilotHud.css b/src/frontend/features/flight/pilotHud.css
+index 2cc718c0..9693c7e9 100644
+--- a/src/frontend/features/flight/pilotHud.css
++++ b/src/frontend/features/flight/pilotHud.css
+@@ -297,6 +297,7 @@
+ }
+ @media (max-width: 319px) {
+   #pilot-dock summary span { display: none; }
++  #pilot-views { column-gap: 3px; } /* three 44 px targets at 195 px */
+   #pilot-dock .flight-row, #pilot-dock .flight-nav, #pilot-tools,
+   #pilot-dock #flight-navigation { grid-template-columns: minmax(0,1fr); }
+ }
+diff --git a/tests/browser/startup-ownership.spec.ts b/tests/browser/startup-ownership.spec.ts
+index 76793bb7..a3f6f547 100644
+--- a/tests/browser/startup-ownership.spec.ts
++++ b/tests/browser/startup-ownership.spec.ts
+@@ -234,6 +234,9 @@ interface OwnedWindow extends Window {
+ }
+ const startupUrl = '/?uiWidth=500&uiHeight=700&renderScale=0.5&maxPixelRatio=1';
+ const marker = 'OWNED_STARTUP_ALLOCATION_OR_FINAL_RESIZE_FAILURE';
++// The visor's movable instruments, watched from startup by pilotLayout.ts.
++const PILOT_LAYOUT = ['space-canvas', 'viewport-toolbar', 'pilot-holo', 'pilot-shortcuts', 'pilot-scope', 'pilot-advisory',
++  'pilot-telemetry', 'pilot-longitude', 'pilot-power', 'pilot-tank', 'pilot-legend'];
+ 
+ test.beforeEach(async ({ browserName }) => {
+   test.skip(browserName !== 'chromium', 'Actual WebGL startup ownership regression');
+@@ -446,7 +449,8 @@ test('healthy actual startup accepts the shared catalog and unload retires acqui
+     expect(active.observers).toEqual([
+       { targets: ['body-list'], disconnects: 0 },
+       { targets: ['viewport-shell', 'space-canvas'], disconnects: 0 },
+-      { targets: ['viewport-toolbar', 'viewport-shell'], disconnects: 0 }, // ship gallery
++      { targets: PILOT_LAYOUT, disconnects: 0 }, // movable visor
++      { targets: ['shipyard-stage', 'viewport-toolbar', 'viewport-shell'], disconnects: 0 }, // ship gallery
+       { targets: ['space-canvas', 'viewport-toolbar', 'interaction-hint'], disconnects: 0 },
+     ]);
+     expect(owned.held).toEqual({ catalog: 1, solar: 1 }); expect(catalog.accepted).toBe(true); expect(catalog.sourceCount).toBe(100000);
+@@ -460,7 +464,7 @@ test('healthy actual startup accepts the shared catalog and unload retires acqui
+     expect(closed.workerTerminates - active.workerTerminates).toBe(1);
+     expect(closed.workerTerminates).toBe(closed.workersCreated);
+     expect(closed.rendererDisposed).toBe(1); expect(closed.solarAborts).toBe(1);
+-    expect(closed.observers.map(o => o.disconnects)).toEqual([1, 1, 1, 1]); expect(closed.keyAdds).toBe(closed.keyRemoves);
++    expect(closed.observers.map(o => o.disconnects)).toEqual([1, 1, 1, 1, 1]); expect(closed.keyAdds).toBe(closed.keyRemoves);
+   } finally { owned.releaseCatalog(); owned.releaseSolar(); }
+ });
+ 
+@@ -502,7 +506,8 @@ test('final resize failure retires worker and solar owners and gates queued runt
+     expect(before.events.indexOf('late-throw')).toBeGreaterThan(before.events.indexOf('worker-init-posted'));
+     expect(before.events.indexOf('late-throw')).toBeGreaterThan(before.events.indexOf('solar-fetch-started'));
+     expect(before.observers.map(o => o.targets)).toEqual([
+-      ['body-list'], ['viewport-shell', 'space-canvas'], ['viewport-toolbar', 'viewport-shell'],
++      ['body-list'], ['viewport-shell', 'space-canvas'], PILOT_LAYOUT,
++      ['shipyard-stage', 'viewport-toolbar', 'viewport-shell'],
+     ]);
+     expect(before.solarSignalPresent).toBe(true); expect(before.solarFetches).toBe(1);
+     expect(owned.held.catalog).toBe(1);
+@@ -512,14 +517,14 @@ test('final resize failure retires worker and solar owners and gates queued runt
+     expect(afterCatalog.solarFetches).toBe(1); expect(closed.solarFetches).toBe(1);
+     expect(catalog.accepted).toBe(true); expect(catalog.sourceCount).toBe(100000); expect(afterCatalog.phaseFetches).toBe(2); expect(afterCatalog.phaseAborts).toBe(0);
+     recovered(before, owned.errors); expect(before.workerTerminates).toBe(1); expect(before.solarAborts).toBe(1);
+-    expect(before.observers.map(o => o.disconnects)).toEqual([1, 1, 1]);
++    expect(before.observers.map(o => o.disconnects)).toEqual([1, 1, 1, 1]);
+     expect(afterCatalog.catalogStatus).toBe(before.catalogStatus); expect(owned.catalogLogs.some(text => text.includes('Loaded deterministic catalog'))).toBe(true);
+     expect(afterCatalog.renders).toBe(0); expect(afterCallbacks.renders).toBe(0); expect(closed.renders).toBe(0);
+     expect(afterCallbacks.pixelRatioCalls).toBe(afterCatalog.pixelRatioCalls);
+     expect(afterCallbacks.resizeChecks).toBe(afterCatalog.resizeChecks);
+     expect(afterCallbacks.solarFetches).toBe(afterCatalog.solarFetches);
+     expect(closed.rendererDisposed).toBe(1); expect(closed.workerTerminates).toBe(1); expect(closed.solarAborts).toBe(1);
+-    expect(closed.observers.map(o => o.disconnects)).toEqual([1, 1, 1]);
++    expect(closed.observers.map(o => o.disconnects)).toEqual([1, 1, 1, 1]);
+   } finally { owned.releaseCatalog(); owned.releaseSolar(); }
+ });
+ 
