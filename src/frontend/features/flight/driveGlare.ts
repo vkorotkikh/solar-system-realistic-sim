@@ -1,7 +1,17 @@
 import { AdditiveBlending, DoubleSide, Group, Mesh, PlaneGeometry, ShaderMaterial } from 'three';
 
+/** Apply the existing brightness curves to each nozzle's share of delivered thrust.
+ * Equal shares reproduce the original bank-wide power on both displays. */
+export function driveLighting(axialG: number, fractions?: readonly number[], brakeMaxG?: number) {
+  const brightness = (g: number) => Math.sqrt(brakeMaxG ? Math.min(1, g / brakeMaxG) : g / (1 + g));
+  return {
+    power: brightness(axialG),
+    jetPowers: axialG > 0 ? fractions?.map(share => brightness(axialG * fractions.length * share)) : undefined,
+  };
+}
+
 /**
- * Unresolved plasma and camera glare at the four drive exits. Local +Z points
+ * Unresolved plasma and camera glare at the drive exits. Local +Z points
  * to the bow, with the origin at the centre of the nozzle plane (metres).
  * The flight scene and stand-alone shipyard use different world scales.
  */
@@ -51,19 +61,24 @@ export function createDriveGlare(nozzles: readonly (readonly number[])[], scale 
         gl_FragColor = vec4(light, min(light.b, 1.));
       }`,
   });
-  for (const [x, y] of nozzles) {
-    const glare = new Mesh(plane, material);
+  const lights = nozzles.map(([x, y], i) => {
+    const glare = new Mesh(plane, i ? material.clone() : material);
     // Leave the glare just outside the lip so the rim cannot slice
     // through the hot centre as the camera moves off axis.
     glare.scale.setScalar(scale);
     glare.position.set(x, y, -6 * scale);
     root.add(glare);
-  }
+    return glare;
+  });
   return {
     root,
-    setPower(power: number) {
+    setPower(power: number, jetPowers?: readonly number[]) {
       root.visible = power > 0;
-      material.uniforms.power.value = power;
+      for (const [i, light] of lights.entries()) {
+        const value = jetPowers?.[i] ?? power;
+        light.visible = value > 0;
+        light.material.uniforms.power.value = value;
+      }
     },
   };
 }

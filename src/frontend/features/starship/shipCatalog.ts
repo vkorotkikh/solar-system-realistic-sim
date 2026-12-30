@@ -9,10 +9,11 @@ import starshipCard from './starship.webp';
 import droverCard from './drover.webp';
 // backend/tests/test_shipyard_gallery.py holds these to the Python models.
 import figures from './modelFigures.json';
+import { inspectionNozzles } from './inspectionNozzles';
 
 export type ShipView = 'explorer' | 'cutaway';
 
-export interface CatalogShip {
+export type CatalogShip = {
   id: string;
   name: string;
   kind: string;
@@ -20,13 +21,14 @@ export interface CatalogShip {
   picture: string;
   lengthM: number;
   facts: [label: string, value: string][];
-  /** Only the ships that the simulator can fly. */
-  flight?: FlightVehicle;
   /** Our own static pages. */
   pages?: { [view in ShipView]?: string };
   /** For a ship without them, the backend's page for its id opens at this view. */
   model?: string;
-}
+} & (
+  | { flight: FlightVehicle }
+  | { flight?: undefined; inspectionNozzles: number[][] }
+);
 
 const count = new Intl.NumberFormat('en');
 const cards = { arsia: arsiaCard, pavonis: pavonisCard, ascraeus: ascraeusCard, scirocco: sciroccoCard, kite: kiteCard };
@@ -59,7 +61,7 @@ export const ships: readonly CatalogShip[] = [
     id: 'starship', name: 'Starship Block 3', kind: 'SpaceX upper stage', badge: 'Real',
     picture: starshipCard, lengthM: starship.lengthM,
     facts: [['Crew', 'None'], ['Engines', starship.engines + ' Raptors']],
-    model: '#' + starship.cutaway,
+    inspectionNozzles: inspectionNozzles.starship, model: '#' + starship.cutaway,
   },
   {
     id: 'drover', name: 'Drover Heavy', kind: 'nuclear thermal transport', badge: 'Concept',
@@ -68,7 +70,7 @@ export const ships: readonly CatalogShip[] = [
       ['Crew', count.format(drover.crew)], ['Engines', drover.engines + ' nuclear'],
       ['Carries', drover.starships + ' Starships as quarters'],
     ],
-    model: '#' + drover.cutaway,
+    inspectionNozzles: inspectionNozzles.drover, model: '#' + drover.cutaway,
   },
 ];
 

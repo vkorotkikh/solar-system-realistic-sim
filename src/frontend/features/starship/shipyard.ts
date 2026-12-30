@@ -3,6 +3,7 @@ import type { FlightVehicle } from '../flight/vehicles';
 import { ships, type CatalogShip, type ShipView } from './shipCatalog';
 import { createShipViewer, modelUrl, type ViewerState } from './shipViewer';
 import './shipyard.css';
+import { createThrustBench } from './thrustBench';
 
 export interface ShipyardOptions {
   /** #viewport-shell. The layer sits in it, below the toolbar. */
@@ -121,6 +122,9 @@ export function createShipyard({ shell, backendOrigin, signal, resolution, fly }
   const flyable = ships.filter(ship => ship.flight), grounded = ships.filter(ship => !ship.flight);
   const first = group('shipyard-fly', 'Ready to fly', 'Each starts in orbit around Mars.', flyable);
   first.append(element('p', 'shipyard-key', `Lengths to scale, one mark every ${SCALE_STEP_M} m`));
+  const bench = createThrustBench(ships);
+  first.append(bench.toggle);
+  first.after(bench.panel);
   group('shipyard-look', 'Look inside only', 'Flight has only been built for the Martian ships. These models need the backend running.', grounded);
   layer.style.setProperty('--scale-step', String(SCALE_STEP_M / longestM));
 

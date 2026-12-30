@@ -1,6 +1,9 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
-import { Box3, Euler, Frustum, Group, Line, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, Sphere, Vector3, type WebGLRenderer } from 'three';
+import {
+  Box3, Euler, Frustum, Group, Line, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, Sphere, Vector3,
+  type BufferGeometry, type ShaderMaterial, type WebGLRenderer,
+} from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -12,6 +15,7 @@ import { KITE } from './bayDynamics';
 import { predictCourse } from './flightCourse';
 import { loadFlightView } from './flightView';
 import { MarsFlight } from './marsFlight';
+import { pilotHoloDrive } from './pilotHoloDrive';
 import { pilotHoloModel } from './pilotHoloModel';
 import { projectPilotHolo } from './pilotHoloProjection';
 import { arsia, ascraeus, kite, pavonis, scirocco } from './vehicles';
@@ -19,16 +23,20 @@ import { arsia, ascraeus, kite, pavonis, scirocco } from './vehicles';
 afterEach(() => vi.restoreAllMocks());
 
 const pavonisFile = 'battlecruiser-precursor/pavonis.glb';
+const hyperionFile = 'battlecruiser-heavy-v3/models/battlecruiser-heavy-v3.glb';
 
 function exportedModel(file: string) {
   const bytes = readFileSync(new URL('../../../../backend/shipyard/Martian/' + file, import.meta.url));
-  return new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+  const loader = new GLTFLoader();
+  if (file === hyperionFile) loader.register(parser => ({
+    name: 'skip-images',
+    loadMaterial: async i => new MeshStandardMaterial({ name: parser.json.materials[i].name }),
+  }));
+  return loader.parseAsync(Uint8Array.from(bytes).buffer, '');
 }
 
 it('aligns the centered pilot hologram with Hyperion’s numbered Aft view engines through a roll', async () => {
-  const file = new URL('../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/models/battlecruiser-heavy-v3.glb', import.meta.url);
-  const loader = new GLTFLoader().register(() => ({ name: 'skip-images', loadMaterial: async () => new MeshStandardMaterial() }));
-  const model = await loader.parseAsync(Uint8Array.from(readFileSync(file)).buffer, '');
+  const model = await exportedModel(hyperionFile);
   vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue(model);
   const camera = new PerspectiveCamera();
   camera.up.set(0, 0, 1);
@@ -67,12 +75,96 @@ function platedDrive(scene: Group) {
   return { ion: finish('ion'), release: vi.spyOn(plate.normalMap!, 'dispose') };
 }
 
-it.each([
+const otherHulls = [
   { vehicle: pavonis, file: pavonisFile, glareScale: 1 },
   { vehicle: ascraeus, file: 'battlecruiser-precursor/ascraeus.glb', glareScale: 1 },
   { vehicle: scirocco, file: 'assault-carrier/scirocco.glb', glareScale: 9.275 / 18 },
   { vehicle: kite, file: 'battlecruiser-heavy-v3/models/kite-corvette.glb', glareScale: 5.2 / 18 },
-])('frames $vehicle.name and aligns active plumes with the exported nozzles', async ({ vehicle, file, glareScale }) => {
+];
+
+async function assistedView(file: string, vehicle = arsia) {
+  const model = await exportedModel(file);
+  vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue(model);
+  const camera = new PerspectiveCamera();
+  const view = await loadFlightView(camera, new OrbitControls(camera), vehicle);
+  const mars = new Group();
+  const flight = new MarsFlight(J2000_JD, () => [
+    { name: 'Mars', centre: new Vector3(), mu: 0, radius: 3389500 },
+  ], vehicle);
+  flight.driveAssist = true;
+  flight.demand = .5;
+  flight.nudge(.6, .23);
+  flight.advance(.5);
+  view.update(flight, mars);
+  return { model, view, flight, mars };
+}
+
+it.each([{ vehicle: arsia, file: hyperionFile }, ...otherHulls])(
+  'matches individual $vehicle.name exit lights, glare and plume lengths to pilot thrust', async ({ vehicle, file }) => {
+    const { model, view, flight, mars } = await assistedView(file, vehicle);
+    const fractions = flight.driveFractions ?? [1];
+    expect(fractions).toHaveLength(vehicle.nozzles.length);
+    if (fractions.length > 1) expect(Math.max(...fractions) - Math.min(...fractions)).toBeGreaterThan(.05);
+    const pilot = pilotHoloDrive(flight);
+    const jets = view.root.getObjectByName('Main drive plumes')!;
+    const glare = view.root.getObjectByName('Main drive glare')!;
+    for (const [i, fraction] of fractions.entries()) {
+      const g = flight.gravity * fractions.length * fraction;
+      const power = Math.sqrt(g / (1 + g));
+      expect(pilot.jetPowers?.[i] ?? pilot.power).toBeCloseTo(power);
+      const outer = jets.children[2 * i], inner = jets.children[2 * i + 1];
+      for (const part of [outer, inner, glare.children[i]]) {
+        expect(part.visible).toBe(power > 0);
+        expect((part as Mesh<BufferGeometry, ShaderMaterial>).material.uniforms.power.value).toBeCloseTo(power);
+      }
+      expect(outer.scale.y).toBeCloseTo(7 * power);
+      expect(inner.scale.y).toBeCloseTo(7 * power * .65);
+      if (vehicle === kite) continue;
+      const mouth = vehicle === arsia ? model.scene.getObjectByName('exit-' + (i + 1))
+        : model.scene.getObjectByName('Drive_' + (i + 1))!.children.find(p => p instanceof Mesh && p.material.name === 'ion');
+      expect((mouth as Mesh<BufferGeometry, MeshStandardMaterial>).material.emissiveIntensity).toBeCloseTo(4 * power);
+    }
+    flight.driveAssist = false;
+    view.update(flight, mars);
+    expect(pilotHoloDrive(flight).jetPowers).toBeUndefined();
+    for (const light of glare.children) {
+      expect((light as Mesh<BufferGeometry, ShaderMaterial>).material.uniforms.power.value).toBeCloseTo(pilot.power);
+    }
+    flight.demand = 0;
+    view.update(flight, mars);
+    expect(jets.visible || glare.visible).toBe(false);
+    view.dispose();
+  },
+);
+
+it('switches Hyperion from assisted main engines to the canted brakes only after the shutters open', async () => {
+  const { view, flight, mars } = await assistedView(hyperionFile);
+  const brakes = view.root.getObjectsByProperty('name', 'Brake plume');
+  const main = view.root.getObjectByName('Main drive plumes')!;
+  expect(main.visible).toBe(true);
+  flight.demand = -.5;
+  const travel = arsia.brakes!.travelSeconds;
+  flight.advance(travel / 2);
+  view.update(flight, mars);
+  expect(main.visible || brakes.some(jet => jet.visible)).toBe(false);
+  expect(pilotHoloDrive(flight).mode).toBe('idle');
+  flight.advance(travel / 2 + .5);
+  view.update(flight, mars);
+  const reverse = pilotHoloDrive(flight);
+  expect(reverse.mode).toBe('reverse');
+  expect(reverse.jetPowers).toHaveLength(brakes.length);
+  expect(main.visible).toBe(false);
+  for (const [i, jet] of brakes.entries()) {
+    const mouth = jet.parent as Mesh<BufferGeometry, MeshStandardMaterial>;
+    expect(mouth.material.emissiveIntensity).toBeCloseTo(4 * reverse.jetPowers![i]);
+  }
+  flight.demand = 0;
+  view.update(flight, mars);
+  expect(brakes.some(jet => jet.visible)).toBe(false);
+  view.dispose();
+});
+
+it.each(otherHulls)('frames $vehicle.name and aligns active plumes with the exported nozzles', async ({ vehicle, file, glareScale }) => {
   const model = await exportedModel(file);
   const loader = vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue(model);
   const mars = new Group();

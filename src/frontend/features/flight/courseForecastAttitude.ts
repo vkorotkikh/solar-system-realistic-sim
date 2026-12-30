@@ -1,5 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
-import { routeAligned } from './courseDynamics';
+import { routeAligned, steeringStep } from './courseDynamics';
+import type { DriveMixer } from './driveMixer';
 import type { NavBody } from './guidance';
 import type { MarsFlight } from './marsFlight';
 
@@ -17,7 +18,7 @@ export class CourseForecastAttitude {
   private readonly relative = new Vector3();
   private readonly target = new Vector3();
   private readonly middle = new Quaternion();
-  private readonly direction = new Vector3();
+  private readonly thrust = new Vector3();
   private bearingSamples = 0;
 
   constructor(f: MarsFlight, target?: Quaternion) {
@@ -38,7 +39,7 @@ export class CourseForecastAttitude {
   }
 
   /** Refresh the tracking direction before choosing the burn substep. */
-  interval(position: Vector3, velocity: Vector3, sources: NavBody[], requestedAccel: number) {
+  interval(position: Vector3, velocity: Vector3, sources: NavBody[], requestedAccel: number, mixed: boolean) {
     const { heading, attitude, manual, offset, relative, target, aim } = this;
     let bearingStep = Infinity;
     if (heading && heading !== 'manual') {
@@ -64,15 +65,17 @@ export class CourseForecastAttitude {
       }
     }
     const angle = manual ? attitude.orientation.angleTo(manual) : this.bow.angleTo(aim);
-    return Math.min(bearingStep, angle > .01 || attitude.omega.length() > .01 ? .5 : 5);
+    return Math.min(bearingStep, steeringStep(angle, attitude.omega.length(), mixed));
   }
 
-  /** Midpoint bow for this impulse. The returned vector is reused each step. */
-  step(dt: number, canSteer: boolean) {
+  /** Midpoint acceleration for this impulse. The returned vector is reused each step. */
+  step(dt: number, canSteer: boolean, axial: number, mass: number, mixer?: DriveMixer) {
     const { attitude, middle } = this;
     middle.copy(attitude.orientation);
-    attitude.step(dt, this.manual ?? this.aim, this.inertia, canSteer);
+    attitude.step(dt, this.manual ?? this.aim, this.inertia, canSteer, undefined, mixer);
     this.bow.set(0, 0, 1).applyQuaternion(attitude.orientation);
-    return this.direction.set(0, 0, 1).applyQuaternion(middle.slerp(attitude.orientation, .5));
+    this.thrust.set(0, 0, axial);
+    if (mixer) this.thrust.addScaledVector(attitude.driveLateral, 1 / mass);
+    return this.thrust.applyQuaternion(middle.slerp(attitude.orientation, .5));
   }
 }

@@ -1,11 +1,12 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
-import { MathUtils, Mesh, MeshStandardMaterial, Raycaster, Vector3, type BufferGeometry } from 'three';
+import { MathUtils, Mesh, MeshStandardMaterial, Raycaster, Vector3, type BufferGeometry, type ShaderMaterial } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { expect, it } from 'vitest';
 import { brakes } from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/flight.json';
 import { AU_M } from '../../../constants';
 import { rigBrakes } from './brakingRig';
+import { arsia } from './vehicles';
 
 async function loadRig() {
   const file = new URL('../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/models/battlecruiser-heavy-v3.glb', import.meta.url);
@@ -47,6 +48,27 @@ it('reveals each recessed throat through the exported shoulder only when the arm
       }
     }
   }
+});
+
+it('lights only the commanded brake mouths at their individual share of delivered thrust', async () => {
+  const { update, jets } = await loadRig();
+  const fractions = [0, .125, .375, .5];
+  update(1, brakes.maxG / 2, fractions);
+  for (const [i, jet] of jets.entries()) {
+    const mouth = jet.parent as Mesh<BufferGeometry, MeshStandardMaterial>;
+    const mount = new Vector3(...arsia.brakes!.mountsM[i]);
+    expect(mouth.position.distanceTo(mount)).toBeLessThan(1e-6);
+    const power = Math.sqrt(fractions[i] * 2);
+    expect(jet.visible).toBe(power > 0);
+    expect(mouth.material.emissiveIntensity).toBeCloseTo(4 * power);
+    const glare = jet.getObjectByName('Brake glare')!;
+    expect(glare.visible).toBe(power > 0);
+    for (const part of [jet.children[0], jet.children[1], glare.children[0]]) {
+      expect((part as Mesh<BufferGeometry, ShaderMaterial>).material.uniforms.power.value).toBeCloseTo(power);
+    }
+  }
+  update(.99, brakes.maxG / 2, fractions);
+  expect(jets.every(jet => !jet.visible)).toBe(true);
 });
 
 it('opens the exported shoulder shutters before lighting four balanced, outward-canted plumes', async () => {

@@ -31,6 +31,7 @@ export function canDeliverBurn(f: MarsFlight, { acceleration, delay, duration }:
 export function forecastDrive(f: MarsFlight, burn: CourseBurn | null) {
   const attitude = new CourseForecastAttitude(f, burn?.target);
   const thermal = copyThermal(f);
+  const assist = !burn && f.driveAssist;
   const brakes = !burn && f.brakesSelected ? f.vehicle.brakes : undefined;
   const ignition = burn?.delay ?? (brakes ? (1 - f.brakeDoors) * brakes.travelSeconds : 0);
   let cutoff = burn ? ignition + burn.duration : Infinity;
@@ -55,17 +56,20 @@ export function forecastDrive(f: MarsFlight, burn: CourseBurn | null) {
     }
 
     // As in MarsFlight.advance, no thrust through closed doors. Use the
-    // full nozzle impulse for heat and fuel, only the axial part for motion.
+    // full nozzle impulse for heat and fuel, and the net force for motion.
     const mass = dry + fuel;
     const opening = time < ignition;
+    let mixer = assist && !opening ? f.driveMixer(thermal.limit(requested * mass, 0), mass) : undefined;
     const interval = Math.min((opening ? ignition : cutoff) - time, burn ? Infinity : end - time,
-      attitude.interval(position, velocity, sources, requested));
+      attitude.interval(position, velocity, sources, requested, !!mixer));
     const force = opening ? 0 : thermal.limit(requested * mass, interval);
     const a = force / mass;
     const untilDry = a ? impulse * Math.log1p(fuel / dry) / a : Infinity;
     const dt = Math.min(interval, untilDry);
     const canSteer = fuel > dt * (attitude.maxFlow + mass * a / impulse);
-    thrust.copy(attitude.step(dt, canSteer)).multiplyScalar(a * axial);
+    if (!canSteer) mixer = undefined;
+    else if (assist && thermal.limited) mixer = f.driveMixer(force, mass);
+    thrust.copy(attitude.step(dt, canSteer, a * axial, mass, mixer));
 
     // Integrate simultaneous constant-g and steering flows over this step.
     const x = a * dt / impulse;

@@ -30,6 +30,7 @@ export function createPilotLayout(canvas: HTMLCanvasElement, signal: AbortSignal
   const done = document.getElementById('pilot-done')!;
   const positions = readPositions();
   const widgets = new Map(instruments.map(id => [id, shell.querySelector<Widget>('#pilot-' + id)!]));
+  const throttleButtons = widgets.get('power')!.querySelectorAll('button');
   const direction = new Map([['ArrowLeft', [-1, 0]], ['ArrowRight', [1, 0]], ['ArrowUp', [0, -1]], ['ArrowDown', [0, 1]]]);
   let active = false, editing = false;
   let drag: { id: string; pointer: number; x: number; y: number; previous?: Point } | undefined;
@@ -89,6 +90,7 @@ export function createPilotLayout(canvas: HTMLCanvasElement, signal: AbortSignal
     hud.setAttribute('aria-hidden', String(!next));
     toggle.setAttribute('aria-pressed', String(next));
     done.hidden = !next;
+    for (const button of throttleButtons) button.inert = next;
     for (const [id, node] of widgets) {
       if (id === 'scope') continue;
       if (next) node.setAttribute('tabindex', '0');
@@ -176,6 +178,7 @@ export function createPilotLayout(canvas: HTMLCanvasElement, signal: AbortSignal
   window.addEventListener('blur', () => { finish(true); handles(); }, { signal });
   signal.addEventListener('abort', () => { resize.disconnect(); finish(true); edit(false); }, { once: true });
   return {
+    get moving() { return editing || !!drag; },
     setActive(next: boolean) {
       if (active === next) return;
       active = next;

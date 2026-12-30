@@ -4,9 +4,10 @@ import type { CatalogBody } from '../../../sim/catalog';
 import type { SolarSystemModel } from '../../../sim/solarSystemModel';
 import ship from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/flight.json';
 import type { CourseForecast } from './courseTypes';
-import { acceleration, advanceOrbit, routeAligned, type Orbiter } from './courseDynamics';
+import { acceleration, advanceOrbit, routeAligned, steeringStep, type Orbiter } from './courseDynamics';
 import { predictCourse } from './flightCourse';
 import { Attitude, type SteeringObserver } from './attitude';
+import { createDriveMixer } from './driveMixer';
 import { steeringOutput } from './rcsPhysics';
 import { arsia, carrierStructure, driveImpulsePerKg, DROPSHIP_MASS_KG, DROPSHIP_STATIONS, type FlightVehicle } from './vehicles';
 import { Dropship } from './dropshipDynamics';
@@ -95,14 +96,41 @@ export class MarsFlight {
   spentDv = 0;
   heading: Heading = 'prograde';
   private commandedG = 0;
+  private assist = false;
+  private mixedThrustN = 0;
   private avoidance?: { start: number; end: number; gravityG: number };
   get route() { return this.avoidance; }
-  /** Signed axial command in g. Never queue a burn during dropship separation. */
+  /** Signed axial command in g. Never queue a burn through a drive interlock. */
   get demand() { return this.commandedG; }
   set demand(g: number) {
     this.avoidance = undefined;
-    this.commandedG = this.departing === null ? g : 0;
+    if (this.driveLocked || this.impact || !this.propellant || !Number.isFinite(g)) g = 0;
+    if (this.commandedG !== g) this.mixedThrustN = 0;
+    this.commandedG = g;
   }
+  get driveAssist() { return this.assist; }
+  set driveAssist(enabled: boolean) {
+    this.assist = enabled;
+    if (!enabled) this.mixedThrustN = 0;
+  }
+
+  /** Delivered nozzle shares for the current command. Reading this while
+   * paused must not reset the thermal limiter's instrument flag. */
+  get driveFractions(): readonly number[] | undefined {
+    if (!this.mixedThrustN || this.route || this.pilot?.active || !this.requestedThrust
+      || (this.brakesSelected && this.brakeDoors < 1)
+      || !this.thermal.nozzle.ceiling(0) || !this.thermal.reactor.ceiling(0)) return;
+    return this.attitude.driveFractions;
+  }
+
+  /** Live and forecast held burns use the same delivered force and trim limits.
+   * The flight director and timed avoidance routes retain their RCS steering. */
+  driveMixer(thrustN: number, massKg: number) {
+    if (this.assist && thrustN > 0 && !this.pilot?.active && !this.route) {
+      return createDriveMixer(this.vehicle, this.properties.com, thrustN, this.brakesSelected, massKg);
+    }
+  }
+
   brakeDoors = 0;
 
   get brakeMaxG() { return this.vehicle.brakes?.maxG ?? 0; }
@@ -306,7 +334,7 @@ export class MarsFlight {
     const speed = velocity.length();
     const radialSpeed = velocity.dot(outward);
     const transverseSpeed = outward.clone().cross(velocity).length();
-    const net = acceleration(this.position, this.sources).addScaledVector(this.bow, this.axialFraction * this.thrust(0) / this.mass);
+    const net = acceleration(this.position, this.sources).add(this.driveAcceleration.applyQuaternion(this.attitude.orientation));
     if (centre.lengthSq()) net.sub(acceleration(centre, this.sources));
     // The unit radial vector also turns. In a circular orbit these two terms cancel.
     const radialAcceleration = net.dot(outward) + transverseSpeed ** 2 / range;
@@ -330,7 +358,7 @@ export class MarsFlight {
 
   get requestedThrust() {
     if (this.impact || this.propellant <= 0 || this.driveLocked) return 0;
-    // Transverse components cancel, but the full nozzle impulse costs propellant and heat.
+    // The full nozzle impulse costs propellant and heat, including off-axis exhaust.
     const g = this.brakesSelected ? Math.min(this.brakeMaxG, -this.demand) / -this.axialFraction
       : Math.min(this.vehicle.maxGravityG, Math.max(0, this.demand));
     return this.mass * this.vehicle.standardGravity * g;
@@ -349,6 +377,13 @@ export class MarsFlight {
     return Math.min(maxGravityG, this.thermal.sustainableN / this.mass / standardGravity);
   }
   get nozzleThrust() { return this.thrust(0); }
+  /** Current body acceleration, scaling the last transverse share with the live throttle. */
+  private get driveAcceleration() {
+    const a = this.nozzleThrust / this.mass;
+    const body = new Vector3(0, 0, this.axialFraction * a);
+    if (this.driveFractions) body.addScaledVector(this.attitude.driveLateral, a / this.mixedThrustN);
+    return body;
+  }
   get axialG() { return this.nozzleThrust * this.axialFraction / this.mass / this.vehicle.standardGravity; }
   get gravity() { return Math.max(0, this.axialG); }
   get brakingG() { return Math.max(0, -this.axialG); }
@@ -476,7 +511,7 @@ export class MarsFlight {
       return g.add(apparentGravity(local, velocity, new Vector3(), omega, new Vector3(pitchAcceleration, 0, 0)));
     }
     const relative = free ? point.clone().sub(BERTH).sub(KITE_COM) : point.clone().sub(this.properties.com);
-    const thrust = new Vector3(0, 0, free ? -this.bay.acceleration : this.axialG * this.vehicle.standardGravity);
+    const thrust = free ? new Vector3(0, 0, -this.bay.acceleration) : this.driveAcceleration;
     const { attitude, position } = free ?? this;
     const { omega, orientation } = attitude;
     let alpha = attitude.alpha;
@@ -634,10 +669,14 @@ export class MarsFlight {
       const toOpen = brakes && opening && this.brakeDoors < 1
         ? (1 - this.brakeDoors) * brakes.travelSeconds : Infinity;
       const departing = this.departing === null ? null : this.dropships[this.departing];
+      // Check trim before choosing the first powered step. A thermal limit
+      // over that interval can still reduce the force available for steering.
+      let mixer = this.assist ? this.driveMixer(this.nozzleThrust, this.mass) : undefined;
       const interval = Math.min(seconds, routeStep, toOpen, bearingStep, this.bay.secondsToEvent,
         this.pilot?.active && this.pilot.mode === 'vector' ? 1 : Infinity,
-        departing?.secondsToEvent ?? Infinity, angle > .01 || this.attitude.omega.length() > .01 ? .5 : 5);
-      const a = this.thrust(interval) / this.mass;
+        departing?.secondsToEvent ?? Infinity, steeringStep(angle, this.attitude.omega.length(), !!mixer));
+      const thrustN = this.thrust(interval);
+      const a = thrustN / this.mass;
       const untilDry = a > 0 ? this.remainingDv / a : Infinity;
       const dt = Math.min(interval, untilDry);
       const before = this.attitude.orientation.clone();
@@ -646,10 +685,17 @@ export class MarsFlight {
       const target = this.heading === 'manual' && !this.pilot?.active ? this.manualTarget : this.aim;
       const launch = departing?.launchAcceleration(dt);
       if (departing && launch) departing.recoil(this, launch, dt / 2);
-      this.attitude.step(dt, target, this.properties.inertia, canSteer, observe);
+      if (!canSteer) mixer = undefined;
+      else if (this.thermal.limited) mixer = this.driveMixer(thrustN, this.mass);
+      this.attitude.step(dt, target, this.properties.inertia, canSteer, observe, mixer);
+      this.mixedThrustN = mixer ? thrustN : 0;
       const middle = before.clone().slerp(this.attitude.orientation, .5);
-      const axial = a * this.axialFraction;
-      const thrust = new Vector3(0,0,axial).applyQuaternion(middle);
+      // Unequal canted brakes produce a net transverse force. Rotate the whole
+      // impulse together and keep the separate launch reaction out of drive Δv.
+      const thrust = new Vector3(0, 0, a * this.axialFraction);
+      if (mixer) thrust.addScaledVector(this.attitude.driveLateral, 1 / this.mass);
+      const driveAccel = thrust.length();
+      thrust.applyQuaternion(middle);
       if (launch) thrust.addScaledVector(launch, -DROPSHIP_MASS_KG / this.mass);
       const sinceEpoch = this.elapsed - this.elapsedAtEpoch;
       const bodies = this.field(this.epoch + (sinceEpoch + dt) / DAY_SECONDS);
@@ -708,7 +754,7 @@ export class MarsFlight {
       const payloadChanged = carried !== this.carriedKg;
       if (total || payloadChanged) this.updateMass(payloadChanged);
       if (!this.propellant) this.demand = 0;
-      this.spentDv += Math.abs(axial) * flown;
+      this.spentDv += driveAccel * flown;
       this.sources = end;
       if (this.pilot) {
         const next = this.navBody(this.pilot.target.name);

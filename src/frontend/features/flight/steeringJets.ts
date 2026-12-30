@@ -168,7 +168,7 @@ export function rigSteeringJets(model: Object3D, throats: Mesh[], vehicle: Fligh
     if (!averaged) {
       exposure.fill(0);
       duty.fill(0);
-      observe(flight.attitude.torque, 1);
+      observe(flight.attitude.rcsTorque, 1);
     }
     for (let i = 0; i < banks.length; i++) {
       const { jet } = banks[i];

@@ -1,4 +1,5 @@
 import { Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
+import type { DriveMixer } from './driveMixer';
 import { arsia, driveImpulsePerKg, type FlightVehicle } from './vehicles';
 
 const BRAKING_MARGIN_S = 4;
@@ -21,6 +22,14 @@ export class Attitude {
   readonly angularMomentum = new Vector3();
   readonly maxFlow: number;
   rcsFlow = 0; // Mean propellant consumption (kg/s) over the last step.
+  readonly driveLateral = new Vector3(); // Mean transverse drive force (N) in body axes.
+  private fractions?: number[];
+  private readonly residual = new Vector3();
+
+  /** Mean fraction of the current thrust assigned to each nozzle. */
+  get driveFractions(): readonly number[] | undefined { return this.fractions; }
+  /** Last jet moment, excluding the differential torque of the drive. */
+  get rcsTorque() { return this.fractions ? this.residual : this.torque; }
 
   private readonly lastTarget = new Vector3();
   private lastDt = 0;
@@ -46,14 +55,22 @@ export class Attitude {
     copy.torque.copy(this.torque);
     copy.angularMomentum.copy(this.angularMomentum);
     copy.rcsFlow = this.rcsFlow;
+    copy.driveLateral.copy(this.driveLateral);
+    copy.fractions = this.fractions?.slice();
+    copy.residual.copy(this.residual);
     copy.lastTarget.copy(this.lastTarget);
     copy.lastDt = this.lastDt;
     return copy;
   }
 
   /** Track an inertial direction or hold a full body orientation. Inertia is about the current COM. */
-  step(dt: number, target: Vector3 | Quaternion, inertia: Matrix3, control = true, observe?: SteeringObserver) {
+  step(dt: number, target: Vector3 | Quaternion, inertia: Matrix3, control = true,
+    observe?: SteeringObserver, mixer?: DriveMixer) {
     if (!Number.isFinite(dt) || dt < 0) throw new Error('Attitude requires forward time.');
+    this.driveLateral.set(0, 0, 0);
+    this.fractions = undefined;
+    this.torque.set(0, 0, 0);
+    this.rcsFlow = 0;
     if (!dt) return;
     this.inverse.copy(inertia).invert();
     this.angularMomentum.copy(this.omega).applyMatrix3(inertia);
@@ -78,10 +95,11 @@ export class Attitude {
     const { rcs } = this.vehicle;
     const impulsePerKg = driveImpulsePerKg(this.vehicle);
     let propellant = 0;
-    this.torque.set(0, 0, 0);
     for (let time = 0; time < dt;) {
       // Bound the rotation per substep for convergence even during a fast tumble.
-      const h = Math.min(dt - time, control ? .5 : 5, .025 / this.omega.length());
+      const spin = this.omega.length();
+      let h = Math.min(dt - time, control ? .5 : 5, .025 / spin);
+      let stationary = !rate && !spin;
       gyro.crossVectors(this.omega, this.angularMomentum);
       if (control) {
         body.copy(this.orientation).conjugate();
@@ -107,24 +125,49 @@ export class Attitude {
 
           desiredRate.copy(axis).multiplyScalar(rate).applyQuaternion(body);
           desiredRate.z = 0; // Track the moving target without commanding roll.
-          if (rate) aim.applyAxisAngle(axis, rate * h);
         }
+
+        // Fast powered turns need finer rate feedback at warp. Even a small
+        // heading error changes the drive impulse over the rest of the burn.
+        if (mixer && (angle > .001 || spin > .01)) h = Math.min(h, 1 / 60);
+        if (rate && aim instanceof Vector3) aim.applyAxisAngle(axis, rate * h);
 
         // Reserve 4 seconds of travel beyond the stopping distance. Solve
         // angle = speed² / (2 * accel) + 4 * speed for the desired rate.
         // Coupled with 1/s rate feedback this gives critical damping near zero.
-        const inverseAccel = jetForce(this.torque.copy(turn).applyMatrix3(inertia), rcs) / rcs.jetN;
+        const perAccel = this.torque.copy(turn).applyMatrix3(inertia);
+        const forcePerAccel = jetForce(perAccel, rcs);
+        let inverseAccel = forcePerAccel / rcs.jetN;
+        if (mixer && (perAccel.x || perAccel.y)) {
+          // Stopping uses the opposite pitch/yaw authority. The jets share
+          // the transverse load with the drive and must handle all roll.
+          const roll = Math.abs(perAccel.z) / rcs.rollArmM;
+          const driveForce = mixer.capacity(perAccel.setZ(0).normalize().negate()) / rcs.pitchArmM;
+          inverseAccel = Math.max(roll / rcs.jetN, forcePerAccel / (rcs.jetN + driveForce));
+        }
         const speed = 2 * angle / (BRAKING_MARGIN_S + Math.sqrt(BRAKING_MARGIN_S ** 2 + 2 * inverseAccel * angle));
         desiredRate.addScaledVector(turn, speed);
         this.torque.subVectors(desiredRate, this.omega).applyMatrix3(inertia).add(gyro);
-        const force = jetForce(this.torque, rcs);
-        if (force > rcs.jetN) this.torque.multiplyScalar(rcs.jetN / force);
-        observe?.(this.torque, h);
-        propellant += 2 * Math.min(force, rcs.jetN) * h / impulsePerKg;
+        const drive = mixer?.allocate(this.torque);
+        const jets = drive ? this.residual.subVectors(this.torque, drive.torque) : this.torque;
+        const force = jetForce(jets, rcs);
+        if (force > rcs.jetN) jets.multiplyScalar(rcs.jetN / force);
+        if (drive) this.torque.addVectors(drive.torque, jets);
+        // A stationary trim lasts through the early exit below.
+        stationary = stationary && !this.torque.lengthSq();
+        const duration = drive && stationary ? dt - time : h;
+        if (drive) {
+          const weight = duration / dt;
+          this.driveLateral.addScaledVector(drive.lateral, weight);
+          this.fractions ??= new Array<number>(drive.fractions.length).fill(0);
+          for (let i = 0; i < this.fractions.length; i++) this.fractions[i] += drive.fractions[i] * weight;
+        }
+        observe?.(jets, duration);
+        propellant += 2 * Math.min(force, rcs.jetN) * duration / impulsePerKg;
       }
       // Euler's equation I α = τ − ω × (I ω).
       this.alpha.subVectors(this.torque, gyro).applyMatrix3(this.inverse);
-      if (!rate && !this.omega.lengthSq() && !this.torque.lengthSq()) break;
+      if (stationary) break;
       this.integrate(h);
       time += h;
     }

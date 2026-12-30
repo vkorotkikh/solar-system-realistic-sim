@@ -82,6 +82,39 @@ test('lists every ship, flies the five that can fly and leaves the scene alone w
   await expect(page.locator('#shipyard')).toHaveCount(0);
 });
 
+test('Test engines compares the seven layouts without changing flight', async ({ page }, info) => {
+  await openShipyard(page);
+  const toggle = page.getByRole('button', { name: /Test engines/ });
+  const panel = page.locator('#thrust-bench');
+  const ship = panel.getByRole('combobox');
+  const bells = panel.locator('.bench-face span');
+  await expect(panel).toBeHidden();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(ship.locator('option')).toHaveCount(7);
+  await expect(ship).toHaveValue('starship');
+  await expect(bells).toHaveText(Array(6).fill('50%'));
+  await panel.getByRole('button', { name: 'Pitch up' }).click();
+  expect(new Set(await bells.allTextContents()).size).toBeGreaterThan(2);
+  await audit(page, info, 'engine-test');
+  const power = panel.getByRole('slider');
+  await power.press('End');
+  await expect(bells).toHaveText(Array(6).fill('100%'));
+  await power.press('Home');
+  await expect(bells).toHaveText(Array(6).fill('0%'));
+  await power.press('ArrowRight');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await ship.selectOption('drover');
+  await expect(bells).toHaveCount(3);
+  await ship.selectOption('kite');
+  await expect(bells).toHaveText(['5%']);
+  await expect(panel).toContainText('maneuvering jets');
+  expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await toggle.click();
+  await expect(panel).toBeHidden();
+  expect(await calls(page)).toEqual([]);
+});
+
 test('says on the card that a flight is loading or failed', async ({ page }) => {
   await openShipyard(page);
   const fly = page.getByRole('button', { name: 'Fly Scirocco' });

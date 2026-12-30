@@ -1,8 +1,9 @@
-import { Vector3 } from 'three';
-import { expect, it } from 'vitest';
+import { Quaternion, Vector3 } from 'three';
+import { expect, it, vi } from 'vitest';
 import { J2000_JD } from '../../../constants';
 import { MarsFlight, ship } from './marsFlight';
 import { pilotHoloDrive } from './pilotHoloDrive';
+import { drawJets } from './pilotHoloEmitter';
 import { arsia, ascraeus, kite, pavonis, scirocco } from './vehicles';
 
 const free = () => [{ name: 'Mars', centre: new Vector3(), mu: 0, radius: 3_389_500 }];
@@ -61,6 +62,29 @@ it('waits for Hyperion’s shutters, then fires four outward-canted brakes until
   expect(pilotHoloDrive(f)).toEqual(idle);
   f.demand = 1;
   expect(pilotHoloDrive(f).mode).toBe('main');
+});
+
+it('draws distinct brake widths and skips a dark mouth without changing cached anchors', () => {
+  const f = new MarsFlight(J2000_JD, free);
+  f.setBrakes(true);
+  f.advance(ship.brakes.travelSeconds);
+  f.demand = -f.brakeMaxG / 2;
+  vi.spyOn(f, 'driveFractions', 'get').mockReturnValue([0, .125, .375, .5]);
+  const drive = pilotHoloDrive(f);
+  const ellipse = vi.fn(), translate = vi.fn();
+  const ctx = {
+    globalAlpha: 1, save() {}, restore() {}, translate, rotate() {}, beginPath() {}, fill() {}, ellipse,
+    moveTo() {}, lineTo() {}, quadraticCurveTo() {}, stroke() {},
+    createLinearGradient: () => ({ addColorStop() {} }),
+  } as unknown as CanvasRenderingContext2D;
+  drawJets(ctx, new Quaternion(), 1, drive, true);
+  expect(translate).toHaveBeenCalledTimes(3);
+  for (const [i, power] of [.5, Math.sqrt(.75), 1].entries()) {
+    const [x, y] = arsia.brakes!.mountsM[i + 1];
+    expect(translate.mock.calls[i]).toEqual([x, -y]);
+    expect(ellipse.mock.calls[2 * i][3]).toBeCloseTo(2 + 2.4 * power);
+  }
+  expect(pilotHoloDrive(f).jets).toBe(drive.jets);
 });
 
 it('scales both plumes to delivered acceleration and leaves the live heat warning alone', () => {

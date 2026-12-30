@@ -14,7 +14,7 @@ import { KITE } from './bayDynamics';
 import { COURSE_MAP_LOCAL_RADII, createCourseMap } from './courseMap';
 import type { CourseForecast } from './courseTypes';
 import { pilotLookPose } from './pilotLookPose';
-import { createDriveGlare, createPlumeMaterial } from './driveGlare';
+import { createDriveGlare, createPlumeMaterial, driveLighting } from './driveGlare';
 import { dropshipShot, rigDropships } from './dropshipView';
 import { rigBrakes } from './brakingRig';
 import { attachHullLights } from './hullLights';
@@ -92,7 +92,7 @@ export async function loadFlightView(
   // hangar export is already centered around its geometric midpoint.
   model.position.y = vehicle.id === 'kite' ? 0 : -halfLength;
   const materials = new Set<MeshStandardMaterial>();
-  const exits: MeshStandardMaterial[] = [];
+  const exits = new Map<MeshStandardMaterial, number>();
   const doorParts: ReturnType<typeof rigDoors>[] = [];
   let opening = 0;
   let cutter: ReturnType<typeof createFlyingKite> | undefined;
@@ -103,12 +103,15 @@ export async function loadFlightView(
     // The pressure vessel, tanks and fittings are enclosed behind opaque armour.
     if (['rooms','decks','habitat','tanks'].includes(part.userData.group)) part.visible = false;
     const mat = part.material;
-    if (!(mat instanceof MeshStandardMaterial) || materials.has(mat)) return;
-    materials.add(mat);
+    if (!(mat instanceof MeshStandardMaterial)) return;
     if (mat.name === 'plasma' || mat.name === 'ion') {
-      exits.push(mat);
-      mat.color.setHex(0x18242f);
-    } else if (mat.emissive.getHex() === 0) {
+      // GLTF shares each finish across the numbered mouths and other fittings
+      // such as the reactor. Only the mouths need separate emission controls.
+      const slot = /^exit-(\d+)$/.exec(part.name) ?? /^Drive_(\d+)$/.exec(part.parent?.name ?? '');
+      if (slot) part.material = mat.clone();
+      exits.set(part.material, slot ? Number(slot[1]) - 1 : -1);
+      part.material.color.setHex(0x18242f);
+    } else if (!materials.has(mat) && mat.emissive.getHex() === 0) {
       if (plating && part.geometry.hasAttribute('uv')) Object.assign(mat, plating);
       // Preserve panel contrast under the fill light on the night side, too.
       for (const map of [mat.map, mat.normalMap, mat.roughnessMap]) if (map) map.anisotropy = 4;
@@ -120,6 +123,7 @@ export async function loadFlightView(
       // those colours, so a white base would wash out the dark recesses.
       mat.emissiveIntensity = mat.vertexColors ? .006 : .19;
     }
+    materials.add(mat);
   });
 
   if (heavy) attachHullLights(model);
@@ -132,7 +136,6 @@ export async function loadFlightView(
   const jets = new Group();
   jets.name = 'Main drive plumes';
   craft.add(jets);
-  const plume = createPlumeMaterial();
   const updateBrakes = vehicle.brakes ? rigBrakes(model, vehicle.brakes) : undefined;
   const updateHull = rigHullEffects(model, vehicle);
   // The precursors retain the original plume length and flare. Scale other
@@ -141,14 +144,16 @@ export async function loadFlightView(
   const stream = new CylinderGeometry(vehicle.nozzleRadiusM, 26*scale, 48*scale, 32, 1, true)
     .translate(0, -24*scale, 0);
   jets.position.y = (vehicle.nozzleStationM ?? 0) - halfLength;
-  for (const [x, y] of vehicle.nozzles) {
+  const engines = vehicle.nozzles.map(([x, y]) => {
+    const plume = createPlumeMaterial();
     const outer = new Mesh(stream, plume);
     const inner = new Mesh(stream, plume);
-    inner.scale.set(.55,.65,.55);
+    inner.scale.set(.55,1,.55);
     outer.position.set(x,0,-y);
     inner.position.copy(outer.position);
     jets.add(outer, inner);
-  }
+    return { outer, inner };
+  });
 
   // Keep the aperture fixed when the exhaust column stretches with thrust.
   const glare = createDriveGlare(vehicle.nozzles, scale);
@@ -364,14 +369,21 @@ export async function loadFlightView(
     craft.quaternion.copy(q).multiply(bodyFromGLTF);
     up.set(0,1,0).applyQuaternion(q);
     const kite = vehicle.hasHangar ? updateHangar(flight) : undefined;
-    const power = Math.sqrt(flight.gravity / (1 + flight.gravity));
-    for (const exit of exits) exit.emissiveIntensity = power * 4;
-    glare.setPower(power);
+    const g = flight.axialG;
+    const fractions = flight.driveFractions;
+    const { power, jetPowers } = driveLighting(Math.max(0, g), fractions);
+    for (const [exit, i] of exits) exit.emissiveIntensity = 4 * (jetPowers?.[i] ?? power);
+    glare.setPower(power, jetPowers);
     jets.visible = power > 0;
-    jets.scale.y = 7 * power;
-    plume.uniforms.power.value = power;
+    for (const [i, { outer, inner }] of engines.entries()) {
+      const value = jetPowers?.[i] ?? power;
+      outer.visible = inner.visible = value > 0;
+      outer.scale.y = 7 * value;
+      inner.scale.y = .65 * outer.scale.y;
+      outer.material.uniforms.power.value = value;
+    }
     updateHull(flight);
-    updateBrakes?.(flight.brakeDoors, flight.brakingG);
+    updateBrakes?.(flight.brakeDoors, Math.max(0, -g), fractions);
     const map = view === 'map' ? mapFrame(flight) : undefined;
     follow(flight, map);
     const pilot = map?.pilot;

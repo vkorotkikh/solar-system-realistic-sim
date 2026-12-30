@@ -8,6 +8,14 @@ export function routeAligned(turnRemaining: number, spin: number) {
   return turnRemaining <= .002 && spin <= .001;
 }
 
+/** A powered turn can change heading much faster than the steering jets
+ * alone. Keep sampling the bow through final alignment before taking 5 s
+ * steps. Small steady orbital rates still permit the normal cruise cadence. */
+export function steeringStep(angle: number, spin: number, mixed: boolean) {
+  if (angle > .01 || spin > .01) return mixed ? .1 : .5;
+  return mixed && angle > .0001 ? .5 : 5;
+}
+
 function cube(n: number) { return n * n * n; }
 
 export function acceleration(position: Vector3, sources: Source[]) {

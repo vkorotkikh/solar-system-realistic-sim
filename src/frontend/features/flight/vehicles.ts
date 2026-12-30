@@ -6,7 +6,7 @@ import { angle, flankPoint, flankTilt, podT, railgunSeat } from '../../../../bac
 export { kite } from './kiteVehicle';
 
 export type FlightVehicle = Omit<typeof hull, 'hangar' | 'corvette' | 'decks' | 'rcs' | 'brakes' | 'crew'> & {
-  brakes?: typeof hull.brakes;
+  brakes?: typeof hull.brakes & { mountsM: readonly [number, number, number][] };
   id: 'arsia' | 'pavonis' | 'ascraeus' | 'scirocco' | 'kite';
   name: string;
   hasHangar: boolean;
@@ -28,6 +28,15 @@ export function driveImpulsePerKg(vehicle: FlightVehicle) {
 
 export const arsia: FlightVehicle = {
   ...hull, id: 'arsia', name: 'Hyperion', hasHangar: true, nozzleRadiusM: 18,
+  // Shoulder lips in stern coordinates, in the shipyard's brake-exit order.
+  // See backend/shipyard/Martian/arsia_brakes.py (MOUTH).
+  brakes: {
+    ...hull.brakes,
+    mountsM: hull.nozzles.map(([x, y]) => {
+      const scale = 44 / Math.hypot(x, y);
+      return [x * scale, y * scale, 283.25];
+    }),
+  },
   quartersM: hull.decks.filter(deck => deck.kind === 'cabins').map(deck => deck.floor_m),
   rcs: { ...hull.rcs, rollArmM: 135, jetN: 10e6 },
 };

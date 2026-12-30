@@ -20,6 +20,7 @@ import { createPilotAssist, pilotReference } from './pilotAssist';
 import { createPilotLook } from './pilotLook';
 import { createPilotLayout } from './pilotLayout';
 import { createPilotHud } from './pilotHud';
+import { createPilotThrottle, hasDriveAssist, throttleControls, type ThrottleAction } from './pilotThrottle';
 import { navigationPanel } from './navigationPanel';
 
 type Options = {
@@ -104,6 +105,13 @@ export function createFlightController(options: Options) {
   const dock = element<HTMLDetailsElement>('pilot-dock');
   const arrival = element('flight-arrival');
   const quickBurn = element<HTMLButtonElement>('flight-burn');
+  const throttle = createPilotThrottle();
+  const sharedThrottle = ['less', 'more', 'mix'] as const;
+  const throttleButtons = [
+    ...sharedThrottle.map(action => throttleButton('flight', action)),
+    ...sharedThrottle.map(action => throttleButton('pilot', action)),
+    throttleButton('pilot', 'brake'), throttleButton('pilot', 'toggle'),
+  ];
   const assist = createPilotAssist();
   const courses = courseMonitor(f => predictCourse(f, field));
   const project = element<HTMLInputElement>('flight-course');
@@ -269,6 +277,7 @@ export function createFlightController(options: Options) {
     const inspecting = !bayPanel.hidden || !dropPanel.hidden;
     cut.hidden = !f.route && !f.demand && (guided ? !inspecting : inspecting && !!f.propellant);
     quickBurn.hidden = inspecting || automated(f);
+    throttleInstruments(f);
     if (!dropPanel.hidden) dropshipInstruments(f);
     if (kite) {
       const metres = kite.position.distanceTo(f.position);
@@ -298,6 +307,28 @@ export function createFlightController(options: Options) {
       const command = button.dataset.flightBay as BayAction;
       button.hidden = command !== action && !bay.can(command, true);
       button.disabled = state.paused || automated(f) || !bay.can(command, f.baySafe);
+    }
+  }
+
+  function throttleInstruments(f: MarsFlight) {
+    const enabled = throttleControls(f);
+    const burnLabel = 'Burn ' + throttle.resume(f) + ' g';
+    text('flight-burn', burnLabel);
+    const pilot = piloting();
+    for (const { button, action, seat } of throttleButtons) {
+      const hidden = (!seat && (pilot || quickBurn.hidden))
+        || (action === 'brake' && !f.brakeMaxG) || (action === 'mix' && !hasDriveAssist(f));
+      const disabled = !enabled[action];
+      if (button.hidden !== hidden) button.hidden = hidden;
+      if (button.disabled !== disabled) button.disabled = disabled;
+      if (action === 'toggle') {
+        button.toggleAttribute('data-cut', enabled.toggle && !!f.demand);
+        text(button.id, f.impact ? 'Impact' : !f.propellant ? 'Tanks empty' : f.driveLocked ? 'Locked'
+          : automated(f) ? 'Guidance' : f.demand ? 'Cut thrust' : burnLabel);
+      } else if (action === 'brake' || action === 'mix') {
+        const pressed = String(action === 'brake' ? f.brakesSelected : enabled.mix && f.driveAssist);
+        if (button.getAttribute('aria-pressed') !== pressed) button.setAttribute('aria-pressed', pressed);
+      }
     }
   }
 
@@ -369,7 +400,8 @@ export function createFlightController(options: Options) {
     const limit = f.driveLimit;
     const opening = f.brakesSelected && f.brakeDoors < 1;
     const axial = f.axialG;
-    const g = axial.toFixed(limit === 'rated' ? 3 : 2) + ' g';
+    const precision = limit === 'rated' ? 3 : 2;
+    const g = axial.toFixed(precision) + ' g';
     const limitLabel = limit === 'thermal' ? 'Heat limited' : limit === 'rated' ? 'Rated thrust' : '';
     const angle = f.turnRemaining * 180 / Math.PI;
     const cruising = f.pilot?.active && f.pilot.mode === 'orbit';
@@ -389,7 +421,7 @@ export function createFlightController(options: Options) {
     text('flight-limit', limitLabel);
     element('flight-delivered').style.width = (Math.abs(axial) / ship.maxGravityG * 100).toFixed(2) + '%';
     text('flight-live-g', g);
-    if (piloting()) visor.engine(axial, g, opening ? 'Brakes opening' : limitLabel);
+    if (piloting()) visor.engine(axial, precision, opening ? 'Brakes opening' : limitLabel);
     text('flight-elapsed', clock(f.elapsed));
     text('flight-state', f.impact ? 'Impact' : state.paused ? 'Paused' : !f.propellant ? 'Tanks empty'
       : opening ? 'Opening brakes' : limitLabel || (f.brakingG ? 'Braking' : f.gravity ? 'Thrust' : 'Coasting'));
@@ -859,17 +891,25 @@ export function createFlightController(options: Options) {
   }
 
   function burn(g: number, interior = false) {
-    if (!flight || flight.impact || (interior ? !aboard : !acceptingCommands())) return;
-    if (g > 0 && (flight.route || flight.driveLocked || !flight.propellant ||
-      (flight.pilot?.active && flight.pilot.mode !== 'orbit'))) return;
-    if (g > 0 && flight.pilot?.active && flight.pilot.mode === 'orbit') {
-      flight.setCruiseG(g);
-    } else {
-      flight.stopNavigation();
-      flight.demand = g;
-    }
-    acceleration.value = String(g);
-    instruments(flight);
+    if (!flight || (interior ? !aboard : !acceptingCommands())) return;
+    if (throttle.burn(flight, g)) instruments(flight);
+  }
+
+  function adjust(action: ThrottleAction) {
+    if (!flight || !acceptingCommands() || document.hidden || layout.moving) return;
+    if (throttle.command(flight, action)) instruments(flight);
+  }
+
+  function throttleButton(group: 'pilot' | 'flight', action: ThrottleAction) {
+    const button = element<HTMLButtonElement>(group + '-' + action);
+    const seat = group === 'pilot';
+    click(button, event => {
+      if (seat !== piloting()) return;
+      adjust(action);
+      // Return pointer users to the helm while retaining keyboard button focus.
+      if (seat && (event.detail || button.disabled)) canvas.focus({ preventScroll: true });
+    });
+    return { button, action, seat };
   }
 
   // Viewed from aft with dorsal up, +X points left and positive twist
@@ -887,10 +927,10 @@ export function createFlightController(options: Options) {
     instruments(flight);
   }
 
-  function click(target: HTMLElement, fn: () => void) {
-    target.addEventListener('click', () => {
+  function click(target: HTMLElement, fn: (event: MouseEvent) => void) {
+    target.addEventListener('click', event => {
       if (target.matches(':disabled') || target.closest('[hidden], [inert]')) return;
-      if (target === inspectSun || acceptingCommands()) fn();
+      if (target === inspectSun || acceptingCommands()) fn(event);
     }, { signal });
   }
   function afterAssist() {
@@ -1017,13 +1057,8 @@ export function createFlightController(options: Options) {
     flight.operateBay(button.dataset.flightBay as BayAction);
     instruments(flight);
   });
-  click(brakes, () => {
-    if (!flight || automated(flight)) return;
-    flight.setBrakes(!flight.brakesSelected);
-    acceleration.value = '0';
-    instruments(flight);
-  });
-  click(quickBurn, () => { if (flight && !flight.demand && !automated(flight)) burn(.38); });
+  click(brakes, () => adjust('brake'));
+  click(quickBurn, () => { if (flight && !flight.demand) adjust('toggle'); });
   click(cut, () => {
     if (flight && !flight.propellant) refillTanks();
     else burn(0);
@@ -1049,7 +1084,11 @@ export function createFlightController(options: Options) {
         document.activeElement !== canvas || strip.hidden) return;
     const key = e.key.toLowerCase();
     if (key === 'x') burn(0);
-    else if (key === ' ' && piloting()) { if (!e.repeat) options.setPaused(!state.paused); }
+    else if (piloting() && (key === '+' || key === '=' || e.code === 'NumpadAdd')) {
+      if (!e.repeat) adjust('more');
+    } else if (piloting() && (key === '-' || e.code === 'NumpadSubtract')) {
+      if (!e.repeat) adjust('less');
+    } else if (key === ' ' && piloting()) { if (!e.repeat) options.setPaused(!state.paused); }
     else if (Object.hasOwn(steering, key)) aim(key, e.shiftKey);
     else return;
     e.preventDefault();

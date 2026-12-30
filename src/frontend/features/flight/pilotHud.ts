@@ -23,6 +23,11 @@ function write(node: Element, value: string) {
 function show(node: Element, visible: boolean) {
   attr(node, 'display', visible ? 'inline' : 'none');
 }
+function signedG(value: number, precision = 2) {
+  const magnitude = Math.abs(value).toFixed(precision);
+  if (Number(magnitude) === 0) return '0.00 g';
+  return (value < 0 ? '-' : '+') + magnitude + ' g';
+}
 
 export function createPilotHud(
   canvas: HTMLCanvasElement, camera: PerspectiveCamera, look: { readonly yaw: number; readonly pitch: number },
@@ -33,7 +38,7 @@ export function createPilotHud(
   const hud = shell.querySelector<SVGSVGElement>('#pilot-hud')!;
   const parts = new Map(Array.from(hud.querySelectorAll<SVGElement>('[id]'), node => [node.id, node]));
   const part = (id: string) => parts.get(id)!;
-  let drive = '', axial = 0, limit = '';
+  let axial = 0, limit = '';
   const motionDescription = document.getElementById('pilot-motion-description')!;
   let active = false;
   const instruments = shell.querySelector<HTMLElement>('#pilot-instruments')!;
@@ -46,6 +51,10 @@ export function createPilotHud(
   const flightRate = document.querySelector<HTMLSelectElement>('#flight-rate')!;
   const scope = createCourseScope(scopeHost);
   const shortcuts = instruments.querySelector<HTMLElement>('#pilot-shortcuts')!;
+  const power = instruments.querySelector<HTMLElement>('#pilot-power')!;
+  const actual = power.querySelector<HTMLElement>('#pilot-g')!;
+  const demand = power.querySelector<HTMLElement>('#pilot-demand')!;
+  const gauge = power.querySelector<HTMLElement>('#pilot-g-bar')!;
   const hull = instruments.querySelector<HTMLElement>('#pilot-holo')!;
   const holo = createPilotHolo(hull);
   let description: string | null = null;
@@ -85,7 +94,6 @@ export function createPilotHud(
     // the backing buffer or the center of the whole viewport.
     const { offsetLeft: x, offsetTop: y, clientWidth: w, clientHeight: h } = canvas;
     const top = Math.max(0, toolbar.offsetTop + toolbar.offsetHeight - y);
-    const bottom = h - Math.max(60, shortcuts.offsetHeight + 24);
     const cx = w / 2, cy = h / 2;
     if (!w || !h || cy <= top || cy >= h) {
       hide();
@@ -93,6 +101,20 @@ export function createPilotHud(
     }
     const style = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
     attr(hud, 'style', style);
+    instruments.hidden = !!f.impact;
+    attr(instruments, 'style', style);
+    // Leave the full lower edge to navigation, including a wrapped second row.
+    // offsetTop ignores the translations a pilot can save for either group.
+    const controlsTop = shortcuts.offsetTop ? shortcuts.offsetTop - 8 : h - 60;
+    const stacked = w >= 910 && controlsTop - cy >= 210;
+    const landscape = w >= 680 && h < 458;
+    power.toggleAttribute('data-compact', !stacked);
+    power.toggleAttribute('data-landscape', landscape);
+    power.style.bottom = (h - controlsTop) + 'px';
+    const bottom = stacked || landscape ? controlsTop : controlsTop - power.offsetHeight - 8;
+    write(demand, signedG(f.demand));
+    const capacity = axial < 0 ? f.brakeMaxG : f.vehicle.maxGravityG;
+    gauge.style.width = (100 * Math.abs(axial) / capacity).toFixed(2) + '%';
     const room = Math.min(cy - top, bottom - cy);
     const full = w >= 650 && room >= 185;
     const wide = w >= 740 && room >= 220;
@@ -114,8 +136,6 @@ export function createPilotHud(
     const compactScope = !sideScope && cy - top >= 130 && w >= 286;
     const compass = !note && w >= 880 && cy - top >= 175;
     const showScope = !f.impact && (sideScope || compactScope);
-    instruments.hidden = !!f.impact;
-    attr(instruments, 'style', style);
     const holoWidth = Math.round(Math.min(258, w * .34, Math.max(86, (cy - top - 46) * 1.36)));
     const holoHeight = Math.round(holoWidth * 174 / 258);
     scopeHost.hidden = !showScope;
@@ -132,7 +152,8 @@ export function createPilotHud(
     advisory.hidden = !note;
     const sideWarning = w >= 910 || (w >= 560 && h < 458);
     if (note && report) {
-      advisory.style.top = (sideWarning ? top + 16 : bottom - 85) + 'px';
+      advisory.style.top = sideWarning ? (top + 16) + 'px' : 'auto';
+      advisory.style.bottom = sideWarning ? 'auto' : (h - bottom) + 'px';
       advisory.style.left = sideWarning ? 'auto' : '50%';
       advisory.style.right = sideWarning ? '2.6%' : 'auto';
       advisory.style.maxWidth = sideWarning ? Math.floor((w - holoWidth) / 2 - w * .04) + 'px' : '94%';
@@ -228,15 +249,11 @@ export function createPilotHud(
     write(part('pilot-mode'), mode);
     write(part('pilot-reference'), (nav.local ? 'LOCAL' : 'TRANSIT') + '  /  ' + nav.frame
       + (w > 540 ? '    ·    Δv RESERVE ' + speedLabel(f.remainingDv) : ''));
-    show(part('pilot-power'), wide);
     show(part('pilot-tank'), wide);
     if (wide) {
       const fuel = f.propellant / f.vehicle.propellantKg;
-      place(part('pilot-power'), left, baseline);
       place(part('pilot-tank'), w - left, baseline);
-      write(part('pilot-g'), drive);
       write(part('pilot-fuel'), fuel > 0 && fuel < .01 ? '<1%' : Math.round(100 * fuel) + '%');
-      attr(part('pilot-g-bar'), 'd', 'M-55 24h' + (110 * Math.abs(axial) / (axial < 0 ? f.brakeMaxG : f.vehicle.maxGravityG)));
       attr(part('pilot-fuel-bar'), 'd', 'M-55 24h' + (110 * fuel));
     }
 
@@ -299,7 +316,7 @@ export function createPilotHud(
         // arrow horizontally. Leave a clear row for the projected gates.
         const onTrack = draw && edge && Math.abs(point.y - cy) < 38 && !cramped;
         const row = neighbors === 0 ? (onTrack ? -20 : 5)
-          : neighbors === 1 ? 28 : neighbors === 2 ? (onTrack ? -41 : -18) : 48;
+          : neighbors === 1 ? (w < 380 && edge ? 46 : 28) : neighbors === 2 ? (onTrack ? -41 : -18) : 48;
         // At a steep viewing angle, leave the status and course legend clear.
         const labelY = looking && edge && room >= 180
           ? Math.max(statusY + 40, Math.min(bottom - 124, point.y)) : point.y;
@@ -343,7 +360,11 @@ export function createPilotHud(
 
   return {
     setActive, render,
-    engine(g: number, delivered: string, restriction: string) { axial = g; drive = delivered; limit = restriction; },
+    engine(g: number, precision: number, restriction: string) {
+      axial = g;
+      write(actual, signedG(g, precision));
+      limit = restriction;
+    },
     dispose() { setActive(false); scope.dispose(); holo.dispose(); hud.remove(); },
   };
 }

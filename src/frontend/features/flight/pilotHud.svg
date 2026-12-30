@@ -58,12 +58,6 @@
     </g>
   </g>
   <g id="pilot-info">
-    <g id="pilot-power" role="group" aria-label="Axial acceleration">
-      <text y="-14" class="caption">AXIAL G</text>
-      <text id="pilot-g" class="primary" y="10"></text>
-      <path d="M-55 24H55" opacity=".4"/>
-      <path id="pilot-g-bar" stroke-width="4"/>
-    </g>
     <g id="pilot-tank" role="group" aria-label="Propellant">
       <text y="-14" class="caption">PROPELLANT</text>
       <text id="pilot-fuel" class="primary" y="10"></text>

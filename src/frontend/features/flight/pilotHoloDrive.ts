@@ -1,9 +1,10 @@
 import { Vector3 } from 'three';
+import { driveLighting } from './driveGlare';
 import type { MarsFlight } from './marsFlight';
 import type { FlightVehicle } from './vehicles';
 
 type Jet = { origin: Vector3; direction: Vector3 };
-type Drive = { mode: 'main' | 'reverse' | 'idle'; power: number; jets: readonly Jet[] };
+type Drive = { mode: 'main' | 'reverse' | 'idle'; power: number; jetPowers?: readonly number[]; jets: readonly Jet[] };
 const idle: Drive = { mode: 'idle', power: 0, jets: [] };
 const mounts = new WeakMap<FlightVehicle, { main: Jet[]; reverse: Jet[] }>();
 
@@ -19,12 +20,11 @@ function jetsFor(vehicle: FlightVehicle) {
   }));
   const reverse: Jet[] = [];
   if (brakes) {
-    // Hyperion's brake mouths sit on the diagonal drive struts. See arsia_brakes.py MOUTH.
     const axial = brakes.axialFraction;
     const outward = Math.sqrt(1 - axial * axial);
-    for (const [x, y] of nozzles) {
+    for (const [x, y, z] of brakes.mountsM) {
       reverse.push({
-        origin: new Vector3(x, y, 0).setLength(44).setZ(283.25 - mid),
+        origin: new Vector3(x, y, z - mid),
         direction: new Vector3(x, y, 0).setLength(outward).setZ(axial),
       });
     }
@@ -43,10 +43,9 @@ export function pilotHoloDrive(f: MarsFlight): Drive {
   f.thermal.limited = limited;
   if (!Number.isFinite(g) || g === 0) return idle;
   if (g > 0) {
-    return { mode: 'main', power: Math.sqrt(g / (1 + g)), jets: jetsFor(f.vehicle).main };
+    return { mode: 'main', ...driveLighting(g, f.driveFractions), jets: jetsFor(f.vehicle).main };
   }
   const { brakes } = f.vehicle;
   if (!brakes || f.brakeDoors !== 1) return idle;
-  const power = Math.sqrt(Math.min(1, -g / brakes.maxG));
-  return { mode: 'reverse', power, jets: jetsFor(f.vehicle).reverse };
+  return { mode: 'reverse', ...driveLighting(-g, f.driveFractions, brakes.maxG), jets: jetsFor(f.vehicle).reverse };
 }

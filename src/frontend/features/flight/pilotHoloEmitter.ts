@@ -96,15 +96,18 @@ const origin = new Vector3();
 export const plumeLength = (power: number) => 9 + 24 * power;
 
 export function drawJets(ctx: Paint, attitude: Quaternion, scale: number, drive: Drive, front: boolean): void {
-  const { power, mode } = drive;
-  const brake = mode === 'reverse';
-  const width = 2 + 2.4 * power;
-  for (const jet of drive.jets) {
+  const brake = drive.mode === 'reverse';
+  for (const [i, jet] of drive.jets.entries()) {
+    const power = drive.jetPowers?.[i] ?? drive.power;
+    if (!(power > 0)) continue;
     direction.copy(jet.direction).applyQuaternion(attitude);
     if ((direction.z >= 0) !== front) continue;
     origin.copy(jet.origin).applyQuaternion(attitude).multiplyScalar(scale);
+    const width = 2 + 2.4 * power;
     const span = plumeLength(power) * Math.hypot(direction.x, direction.y);
     ctx.save();
+    // When viewed straight aft the plume has no span, so dim throttled mouths too.
+    ctx.globalAlpha *= Math.min(1, power / drive.power);
     ctx.translate(origin.x, -origin.y);
     ctx.rotate(Math.atan2(-direction.y, direction.x));
 

@@ -82,10 +82,39 @@
 .flight-row { display: flex; gap: 16px; align-items: center; min-width: 0; }
 .flight-row > div:not(.flight-nav) { display: grid; gap: 2px; }
 .flight-nav { display: flex; gap: 6px; margin-left: auto; }
+.flight-throttle { display: contents; }
+/* Keep Burn and Cut in the same slot between the two step buttons. The
+   drawer, map and hangar retain their normal controls when steps are hidden. */
+@media (min-width: 736px) {
+  #flight-strip:has(#flight-more:not([hidden])) { width: min(804px, 100% - 24px); }
+}
+.flight-nav:has(#flight-more:not([hidden])) { flex-wrap: wrap; justify-content: flex-end; }
+.flight-throttle:has(#flight-more:not([hidden])) { display: flex; gap: 4px; }
+.flight-throttle:has(#flight-more:not([hidden])) #flight-cut:disabled,
+.flight-throttle:has(#flight-more:not([hidden])):has(#flight-cut:enabled:not([hidden])) #flight-burn { display: none; }
 #flight-strip small, #flight-elapsed { color: #aec1c7; font-size: .72rem; }
 #flight-strip .flight-id { padding-right: 14px; border-right: 1px solid var(--color-line-strong); }
 #flight-strip .flight-id strong { color: #ff9969; letter-spacing: .15em; }
 #flight-strip .button { padding: 6px 10px; overflow-wrap: anywhere; }
+#flight-strip .flight-throttle .thrust-step, #pilot-power .pilot-throttle .button.thrust-step {
+  flex: 0 0 44px;
+  padding: 0;
+  font-size: 1.32rem;
+  line-height: 1;
+}
+.button.thrust-assist { gap: 5px; }
+.thrust-assist::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border: 1px solid;
+  border-radius: 50%;
+}
+:is(#pilot-power, #flight-strip) .thrust-assist[aria-pressed=true] {
+  color: #a5ffdd; background: #124237; border-color: #80e6c5;
+}
+.thrust-assist[aria-pressed=true]::before { background: currentColor; }
 #flight-motion {
   display: flex; align-items: baseline; gap: 6px 16px; flex-wrap: wrap; font-size: .74rem;
   color: #aec1c7; border-top: 1px solid var(--color-line); padding-top: 8px;
@@ -156,6 +185,7 @@
   .flight-nav { grid-column: 1 / -1; margin: 0; gap: 4px; }
   #flight-strip .flight-id { padding-right: 0; border: 0; }
   #flight-strip .button { flex: 1; padding: 4px; min-width: 0; }
+  .flight-throttle:has(#flight-more:not([hidden])) { flex: 1 1 100%; }
   #flight-motion { justify-content: space-between; gap: 6px; }
   #flight-motion > span { flex-direction: column; }
   #flight-binding { margin-left: 0; }
@@ -179,7 +209,7 @@
 }
 /* Leave the canvas between the camera controls and the HUD on short screens. */
 @media (min-width: 320px) and (min-height: 480px) and (max-height: 650px),
-       (min-width: 320px) and (max-width: 735px) and (min-height: 480px) and (max-height: 760px) {
+       (min-width: 320px) and (max-width: 735px) and (min-height: 480px) and (max-height: 880px) {
   #viewport-shell:has(#flight-strip:not([hidden])) {
     display: grid;
     grid-template-rows: minmax(0,1fr) auto;
@@ -198,7 +228,7 @@
   #flight-strip { position: static; order: 4; width: 100%; transform: none; }
 }
 @media (max-width:319px) {
-  .flight-nav { flex-wrap: wrap; }
+  .flight-nav, .flight-throttle { flex-wrap: wrap; }
   #flight-strip .button { flex-basis: 44%; }
   .flight-row, #flight-bay-controls, #flight-drop-controls .flight-row { grid-template-columns: minmax(0,1fr); justify-items: center; text-align: center; }
   .flight-nav { width: 100%; }

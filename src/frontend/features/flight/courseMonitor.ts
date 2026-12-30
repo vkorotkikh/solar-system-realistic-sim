@@ -20,7 +20,7 @@ export function courseMonitor(predict: (flight: MarsFlight) => CourseForecast | 
     const throttle = f.pilot?.active ? Math.sign(f.demand) : f.demand;
     const queued = f.heading === 'manual' && !f.pilot?.active ? f.manualAttitude.toArray().join() : '';
     const key = [f.heading, queued, f.pilot?.target.name, f.pilot?.mode, f.pilot?.active, f.route?.start, throttle, f.cruiseG, f.driveLocked,
-      f.brakeDoors === 1, f.propellant > 0, f.departingDrop, !!f.kite].join('|');
+      f.driveAssist, f.brakeDoors === 1, f.propellant > 0, f.departingDrop, !!f.kite].join('|');
     const age = f.elapsed - sampled;
     // Refilling, changing the epoch and drive faults can all occur while paused.
     const changed = owner !== f || command !== key || age < 0 || (age === 0 &&
