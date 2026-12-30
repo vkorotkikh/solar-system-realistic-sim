@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Group, PerspectiveCamera, SphereGeometry, TextureLoader, type Points } from 'three';
+import { Group, PerspectiveCamera, SphereGeometry, TextureLoader, Vector3, type Points } from 'three';
 import captured from '../backend/tests/fixtures/solar_frames/synthetic_state_2451552.json';
+import { AU_KM, DAY_SECONDS } from './constants';
 import { SOLAR_RADIUS_AU } from './frontend/features/solar/solarDisplayScale';
 import * as sunVisuals from './frontend/features/solar/sunVisuals';
 import { createSunController } from './sunController';
@@ -16,7 +17,7 @@ function fixture(useRealisticScale = true) {
   const state = {
     julianDate: captured.epoch_jd_tdb, useRealisticScale, paused: false, timeScaleDaysPerSec: 1,
     sunTimeScaleDaysPerSec: undefined as number | undefined,
-    showSolarWind: undefined as boolean | undefined, magnetic: false, reduced: false
+    showSolarWind: undefined as boolean | undefined, pilotView: false, magnetic: false, reduced: false
   };
   vi.stubGlobal('document', { createElement: () => ({ getContext: () => null }) });
   vi.stubGlobal('matchMedia', () => ({ matches: state.reduced }));
@@ -119,6 +120,50 @@ describe('opt-in solar wind', () => {
     expect(f.wind.parent).toBeNull();
   });
 
+  it.each([true, false])('masks both wind overlays in Pilot and restores the tracer preference (realistic %s)', async realistic => {
+    const f = fixture(realistic);
+    Object.assign(f.state, { showSolarWind: true, timeScaleDaysPerSec: 1 / DAY_SECONDS, sunTimeScaleDaysPerSec: 4 });
+    await f.refresh();
+    const count = f.wind.geometry.drawRange.count;
+    expect(count).toBeGreaterThan(0);
+    expect(f.wind.visible).toBe(true);
+    expect(f.parker.visible).toBe(true);
+    expect(f.parker.children.some(line => line.visible)).toBe(true);
+
+    f.updateWind.mockClear();
+    f.state.pilotView = true;
+    f.tick();
+    expect(f.wind.visible).toBe(false);
+    expect(f.parker.visible).toBe(false);
+    expect(f.onSolarWindCount).toHaveBeenLastCalledWith(null);
+    f.state.useRealisticScale = !realistic;
+    f.controller.onScaleChange();
+    f.state.julianDate += 1 / DAY_SECONDS;
+    f.tick(1);
+    expect(f.state.showSolarWind).toBe(true);
+    expect(f.updateWind).not.toHaveBeenCalled();
+    expect(f.parker.visible).toBe(false);
+
+    // The flight still owns the clock in Solar System, even while paused.
+    f.state.paused = true;
+    f.state.pilotView = false;
+    f.tick(2);
+    expect(f.wind.visible).toBe(true);
+    expect(f.updateWind.mock.lastCall![5]).toBe(f.state.julianDate);
+    expect(f.onSolarWindCount).toHaveBeenLastCalledWith(count);
+    expect(f.parker.visible).toBe(true);
+    expect(f.parker.children.some(line => line.visible)).toBe(true);
+
+    f.state.showSolarWind = false;
+    f.state.pilotView = true;
+    f.controller.onScaleChange();
+    expect(f.parker.visible).toBe(false);
+    f.state.pilotView = false;
+    f.tick(3);
+    expect(f.wind.visible).toBe(false);
+    expect(f.parker.visible).toBe(true);
+  });
+
   it.each(['replaced', 'withdrawn', 'malformed'])('discards hidden flights when the Parker frame is %s', async mode => {
     const f = fixture();
     f.state.showSolarWind = true;
@@ -187,60 +232,45 @@ describe('opt-in solar wind', () => {
     expect(f.wind.visible).toBe(true);
   });
 
-  it("keeps flowing at the slider's speed while a flight slows the clock", async () => {
-    const f = fixture();
+  it.each([true, false])('moves a tracer at the flight rate with realistic scale set to %s', async realistic => {
+    const f = fixture(realistic);
     f.state.showSolarWind = true;
     f.state.timeScaleDaysPerSec = 4;
     await f.refresh();
-    let seconds = 0;
-    const flight = 60 / 86_400;
-    const windJd = () => f.updateWind.mock.lastCall![5]!;
-    function run(frames: number) {
-      const before = windJd();
-      for (let i = 0; i < frames; i++) {
-        f.state.julianDate += f.state.timeScaleDaysPerSec / 60;
-        f.tick(seconds += 1 / 60);
-      }
-      return windJd() - before;
+
+    // The first tracer samples the first Parker arm. Measure its actual radial
+    // travel, including across changes of rate, without crossing its 3 AU limit.
+    const speedKms = captured.heliosphere.parker_spiral.lines[0].wind_speed_kms;
+    const radiusKm = () => new Vector3().fromBufferAttribute(f.wind.geometry.getAttribute('position'), 0).length() * AU_KM;
+    let wallSec = 0;
+    function advanceOneSecond() {
+      const before = radiusKm();
+      f.state.julianDate += f.state.timeScaleDaysPerSec;
+      f.tick(++wallSec);
+      expect(f.wind.visible).toBe(true);
+      expect(f.updateWind.mock.lastCall![5]).toBe(f.state.julianDate);
+      const expectedKm = speedKms * DAY_SECONDS * f.state.timeScaleDaysPerSec;
+      // Positions are uploaded in Float32 AU, with a few km of rounding.
+      expect(Math.abs((radiusKm() - before) - expectedKm)).toBeLessThan(30);
     }
-    f.tick(seconds);
-    expect(run(60)).toBeCloseTo(4, 6);
 
-    // Selecting a ship is seamless: the wind does not jump, slow down or lose its flights.
-    Object.assign(f.state, { timeScaleDaysPerSec: flight, sunTimeScaleDaysPerSec: 4 });
-    expect(run(1)).toBeCloseTo(4 / 60, 6);
-    expect(run(60)).toBeCloseTo(4, 6);
-    expect(f.controller.lapseRateDaysPerSec).toBe(4);
-    expect(f.wind.visible).toBe(true);
+    f.state.sunTimeScaleDaysPerSec = 4;
+    for (const rate of [1, 60, 3600]) {
+      f.state.timeScaleDaysPerSec = rate / DAY_SECONDS;
+      advanceOneSecond();
+    }
 
-    // A stalled frame advances it by the decorative clock's 0.1 s at most.
-    const stalled = windJd();
-    f.state.julianDate += flight * 5;
-    f.tick(seconds += 5);
-    expect(windJd() - stalled).toBeCloseTo(0.4, 2);
-
-    // Pause and reduced motion hold the time-lapse, with no catch-up afterwards.
-    const held = windJd();
+    const held = radiusKm();
     f.state.paused = true;
-    f.tick(seconds += 5);
-    expect(windJd()).toBe(held);
-    expect(f.controller.lapseRateDaysPerSec).toBeNull();
+    f.tick(wallSec += 120);
+    expect(radiusKm()).toBe(held);
     f.state.paused = false;
-    f.state.reduced = true;
-    f.state.julianDate += flight * 5;
-    f.tick(seconds += 5);
-    expect(windJd()).toBe(held);
-    f.state.reduced = false;
-    f.state.julianDate += flight / 60;
-    f.tick(seconds += 1 / 60);
-    expect(windJd() - held).toBeLessThan(0.1);
-    expect(run(60)).toBeCloseTo(4, 6);
+    f.state.timeScaleDaysPerSec = 1 / DAY_SECONDS;
+    advanceOneSecond();
 
-    // Without a flight the wind is back on the simulation date.
+    // Releasing the flight clock restores the slider without a jump.
     Object.assign(f.state, { timeScaleDaysPerSec: 4, sunTimeScaleDaysPerSec: undefined });
-    run(1);
-    expect(windJd()).toBe(f.state.julianDate);
-    expect(f.controller.lapseRateDaysPerSec).toBeNull();
+    advanceOneSecond();
   });
 
   it('draws the first reply of a session after a ship was picked while it was pending', async () => {
@@ -266,7 +296,7 @@ describe('opt-in solar wind', () => {
     expect(f.wind.visible).toBe(true);
   });
 
-  it.each([0, -4, 1 / 86_400])('follows the flight clock when the slider was at %s d/s', async slider => {
+  it.each([0, -4, 1 / 86_400, 4, 120])('follows the flight clock when the slider was at %s d/s', async slider => {
     const f = fixture();
     f.state.showSolarWind = true;
     await f.refresh();
@@ -276,7 +306,6 @@ describe('opt-in solar wind', () => {
       f.tick(i / 60);
     }
     expect(f.updateWind.mock.lastCall![5]).toBe(f.state.julianDate);
-    expect(f.controller.lapseRateDaysPerSec).toBeNull();
   });
 
   it('uses simulation JD on reverse and seek without consuming wall time during pause', async () => {

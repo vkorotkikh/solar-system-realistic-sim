@@ -41,7 +41,7 @@ describe('time controller runtime listener ownership', () => {
     time.advanceLocalTime(1);
     expect(state.julianDate).toBeCloseTo(10 + 600 / 86400, 10);
     expect(timeScaleValue.textContent).toBe('Flight 600×');
-    // The Sun keeps the slider's speed, whichever rate the pilot picks.
+    // Keep the saved slider speed across changes to the flight rate.
     expect(state).toHaveProperty('sunTimeScaleDaysPerSec', 2);
     expect(() => time.setFlightRate(-1)).toThrow();
     time.setFlightRate(null);

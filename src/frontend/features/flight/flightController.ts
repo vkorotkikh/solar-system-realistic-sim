@@ -1097,6 +1097,8 @@ export function createFlightController(options: Options) {
     content: [panel], enter: show, leave: hide,
     startFromUrl, launch: (vehicle: FlightVehicle) => void start(vehicle), end, advance, update,
     get piloting() { return piloting(); },
+    // Solar overlays update before the follow camera restores the selected view.
+    get pilotViewRequested() { return piloting() || (shown && !!flight && !aboard && savedView === 'pilot'); },
     renderPilotHud() {
       if (piloting() && view && flight) {
         const report = courses.read(flight, performance.now());

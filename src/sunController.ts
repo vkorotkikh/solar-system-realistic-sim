@@ -95,7 +95,14 @@ type AgnEngine = ReturnType<typeof createAgnShockwaveEngine>;
 
 export interface CreateSunControllerOptions {
   camera: Camera;
-  simState: { julianDate: number; showSolarWind?: boolean; sunTimeScaleDaysPerSec?: number; [key: string]: unknown };
+  simState: {
+    julianDate: number;
+    showSolarWind?: boolean;
+    pilotView?: boolean;
+    /** Saved slider rate while a flight owns the clock, used for snapshot lag tolerance only. */
+    sunTimeScaleDaysPerSec?: number;
+    [key: string]: unknown;
+  };
   backendBaseUrl: () => string;
   configureLoadedTexture: (texture: Texture) => void;
   observationTextureLoader: TextureLoader;
@@ -257,8 +264,6 @@ export function createSunController({
   let lastTimeSec: number | null = null;
   let lastJulianDate: number | null = null;
   let decorativeTimeSec = 0;
-  /** Days the drawn Sun is ahead of the simulation date. Zero except during a flight. */
-  let sunLapseDays = 0;
   // Restarted when a snapshot is applied or an image is bound or revoked (H2.9).
   const activityEase = new SolarEase();
   const observationBlendEase = new SolarEase();
@@ -327,43 +332,25 @@ export function createSunController({
       || prefersReducedMotion();
   }
 
-  /**
-   * A flight slows the shared clock to between 1x and 3,600x real time, where the wind and the
-   * Sun's rotation look frozen. The drawn Sun then keeps the slider's speed as an illustrative
-   * time-lapse on the decorative clock, so pause and reduced motion hold it too. Everything it
-   * turns moves together. Snapshot requests, their lag and all other bodies stay on the simulation
-   * date, and so does the Sun while real GONG lines are drawn on it.
-   */
-  function sunLapses() {
-    return simState.sunTimeScaleDaysPerSec !== undefined && !observedFieldLayer?.group.visible;
-  }
-
-  /** Days per second the drawn Sun gains on the simulation date. */
-  function sunLapseGain() {
-    return sunLapses() ? Math.max(0, simState.sunTimeScaleDaysPerSec! - Number(simState.timeScaleDaysPerSec)) : 0;
-  }
-
-  /** The date the Sun's rotation, field, loops and wind are drawn for. */
-  function drawnSunJd(jdTdb = simState.julianDate) {
-    return jdTdb + sunLapseDays;
-  }
-
-  /** A feature may flare once per snapshot. In a time-lapse, that is once per poll at the Sun's speed. */
-  function flareLaunchEpoch(jdTdb: number) {
-    if (sunLapseGain() === 0) return solarPhysicsState?.epoch_jd_tdb;
-    const pollDays = simState.sunTimeScaleDaysPerSec! * SOLAR_PHYSICS_POLL_INTERVAL_MS / 1000;
-    return Math.floor(drawnSunJd(jdTdb) / pollDays) * pollDays;
-  }
-
   function publishWindCount(count: number | null) {
     if (publishedWindCount === count) return;
     publishedWindCount = count;
     onSolarWindCount?.(count);
   }
 
-  function updateSolarWind(sunRadiusAu: number, scaleChanged = false) {
+  function updateWindOverlays(sunRadiusAu: number, julianDate: number, scaleChanged = false) {
+    // Both wind overlays belong to analysis views. Clear the spiral on entry
+    // to Pilot so a later return never fades through old, hidden snapshots.
+    const showWindOverlays = simState.pilotView !== true;
+    if (showWindOverlays || sunParkerSpiralGroup?.visible) {
+      if (sunParkerSpiralGroup) sunParkerSpiralGroup.visible = showWindOverlays;
+      updateSunParkerSpiralFromPhysicsStateImpl(
+        sunParkerSpiralGroup, showWindOverlays ? geometryStateFor('parker') : null, sunRadiusAu,
+        6, 120, decorativeTimeSec, camera, !decorativeMotionSuppressed()
+      );
+    }
     if (!sunSolarWindLayer) return;
-    const enabled = simState.showSolarWind === true;
+    const enabled = showWindOverlays && simState.showSolarWind === true;
     if (!enabled) sunSolarWindLayer.visible = false;
     // Hidden layers skip wind updates and uploads. Resume their flights
     // only if the same admitted snapshot survived the entire hidden interval.
@@ -375,16 +362,16 @@ export function createSunController({
     // Skip particle uploads at a fixed JD or with reduced motion. Each admitted
     // snapshot has a new Parker frame, so a replacement or withdrawal still draws.
     if (!scaleChanged && sunSolarWindLayer.visible && windFrame === solarLayerFrames.parker
-        && (windJulianDate === drawnSunJd() || prefersReducedMotion())) return;
+        && (windJulianDate === julianDate || prefersReducedMotion())) return;
     windFrame = solarLayerFrames.parker;
-    windJulianDate = drawnSunJd();
+    windJulianDate = julianDate;
     updateSolarWindLayer(sunSolarWindLayer, geometryStateFor('parker'), sunRadiusAu, decorativeTimeSec, camera, windJulianDate);
     publishWindCount(sunSolarWindLayer.visible ? sunSolarWindLayer.geometry.drawRange.count : 0);
   }
 
   function updateSurfaceFrame(jdTdb: number) {
     if (!sunSpinGroup) return;
-    sunSpinGroup.quaternion.setFromRotationMatrix(solarSurfaceToEclipticMatrix(drawnSunJd(jdTdb)));
+    sunSpinGroup.quaternion.setFromRotationMatrix(solarSurfaceToEclipticMatrix(jdTdb));
     sunSpinGroup.userData.solarFrameOwner = 'sunController';
     for (const child of sunSpinGroup.children) {
       if (child.userData.lockBodySpin) continue;
@@ -512,7 +499,7 @@ export function createSunController({
     });
   }
 
-  function drawMagneticField(jd = drawnSunJd(), skipBlend = decorativeMotionSuppressed()) {
+  function drawMagneticField(jd = simState.julianDate, skipBlend = decorativeMotionSuppressed()) {
     magneticField?.update(jd, decorativeTimeSec, finiteOrNull(activityEase.shown) ?? 0.5, isMagneticFieldEnabled(), skipBlend);
   }
 
@@ -683,9 +670,7 @@ export function createSunController({
     sunParkerSpiralGroup.userData.bodyId = 'sun-parker-spiral';
     node.add(sunParkerSpiralGroup);
     applySolarGeometryFrame(sunParkerSpiralGroup, { inputFrame: 'SOLAR_EQUATORIAL_J2000', jdTdb: simState.julianDate });
-    updateSunParkerSpiralFromPhysicsStateImpl(
-      sunParkerSpiralGroup, geometryStateFor('parker'), sunRadiusAu, 6, 120, decorativeTimeSec, camera, !decorativeMotionSuppressed()
-    );
+    sunParkerSpiralGroup.visible = false;
 
     // Radial wind shares the Parker data and frozen frame, with independent visibility.
     sunSolarWindLayer ??= createSolarWindLayer();
@@ -747,8 +732,6 @@ export function createSunController({
     lastTimeSec = wallSec;
     lastJulianDate = julianDate;
     decorativeTimeSec += dtSec;
-    sunLapseDays = sunLapses() ? sunLapseDays + sunLapseGain() * dtSec : 0;
-    const drawnJd = drawnSunJd(julianDate);
     updateSurfaceFrame(julianDate);
     const timeSec = decorativeTimeSec;
     if (solarPhysicsState && solarStateTooOld()) {
@@ -836,25 +819,22 @@ export function createSunController({
     }
 
     if (solarFlareManager) {
-      solarFlareManager.update(Math.min(0.1, dtSec), effectiveActivity, sunRadiusAu, cmeState, timeSec, flareLaunchEpoch(julianDate));
+      solarFlareManager.update(dtSec, effectiveActivity, sunRadiusAu, cmeState, timeSec);
       updateSunFlaresUniforms(sunSurfaceMaterial, solarFlareParamsInSurfaceFrame(solarFlareManager.getActiveFlaresParams()));
     }
 
     observedFieldLayer?.update(julianDate);
-    drawMagneticField(drawnJd, skipBlend);
+    drawMagneticField(julianDate, skipBlend);
 
     // Loops and eruption particles are drawn in the body frame: turn them with the Sun. One
     // orientation serves both; their frame bookkeeping was set once in initSunVisuals.
     if (sunCoronalLoopGroup || sunEruptionLayer) {
-      const bodyToEcliptic = solarFrameToEclipticMatrix('IAU_SUN', drawnJd);
+      const bodyToEcliptic = solarFrameToEclipticMatrix('IAU_SUN', julianDate);
       sunCoronalLoopGroup?.quaternion.setFromRotationMatrix(bodyToEcliptic);
       sunEruptionLayer?.quaternion.setFromRotationMatrix(bodyToEcliptic);
     }
     drawCoronalLoops(solarBlendView, sunRadiusAu, activeObservationChannel);
-    updateSunParkerSpiralFromPhysicsStateImpl(
-      sunParkerSpiralGroup, geometryStateFor('parker'), sunRadiusAu, 6, 120, timeSec, camera, !skipBlend
-    );
-    updateSolarWind(sunRadiusAu);
+    updateWindOverlays(sunRadiusAu, julianDate);
 
     const glowPulse = 1 + Math.sin(timeSec * 1.7) * 0.035 + effectiveActivity * 0.045;
     setSunGlowScaleImpl(sunGlowSprite, sunRadiusAu, glowPulse);
@@ -1101,10 +1081,7 @@ export function createSunController({
     // Enlarged mode compresses heights above the disc. Reproject the current
     // paths at the same time instead of resetting markers to their origins.
     drawEruptionMarkers(view, r, finiteOrNull(activityEase.shown) ?? fallbackSolarActivityFromJulianDate(simState.julianDate));
-    updateSunParkerSpiralFromPhysicsStateImpl(
-      sunParkerSpiralGroup, geometryStateFor('parker'), r, 6, 120, decorativeTimeSec, camera, !decorativeMotionSuppressed()
-    );
-    updateSolarWind(r, true);
+    updateWindOverlays(r, simState.julianDate, true);
   }
 
   function setAiaChannelOverride(channel: string) {
@@ -1255,10 +1232,6 @@ export function createSunController({
     getAgnTimeline: () => agnEngine?.getTimeline?.() ?? null,
     getAgnEventPresets: () => agnEngine?.getEventPresets?.() ?? {},
     getAgnSourceCatalog: () => agnEngine?.getSourceCatalog?.() ?? {},
-    /** The drawn Sun's speed when it runs faster than the clock, or null when they agree. */
-    get lapseRateDaysPerSec() {
-      return sunLapseGain() > 0 && !decorativeMotionSuppressed() ? simState.sunTimeScaleDaysPerSec! : null;
-    },
     get magneticFieldGroup() { return magneticField?.group ?? null; },
     get surfaceMaterial() { return sunSurfaceMaterial; },
 

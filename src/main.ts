@@ -442,6 +442,7 @@ const sunCtrl = createSunController({
     get timeScaleDaysPerSec() { return simState.timeScaleDaysPerSec; },
     get sunTimeScaleDaysPerSec() { return simState.sunTimeScaleDaysPerSec; },
     get showSolarWind() { return dom.toggleSolarWind.checked; },
+    get pilotView() { return flight?.pilotViewRequested; },
     get useRealisticScale() { return simState.useRealisticScale; }
   },
   backendBaseUrl,
@@ -2047,7 +2048,7 @@ const frameLifecycle = createFrameLifecycle({
     { name: 'rotations', run: () => { updateBodyRotations(simState.julianDate); faceMoonTowardEarth(); } },
     { name: 'asteroids', run: syncAsteroidBeltInputs },
     { name: 'kuiper', run: () => { kuiperBeltUpdater.update(simState.julianDate); } },
-    // Controller gates decorative motion, including the Sun's time-lapse in flight. Scientific inputs remain simulation JD.
+    // Solar rotation and wind follow the same date as the flight.
     { name: 'sun', run: ({ timestamp }) => sunCtrl.update(simState.julianDate, timestamp * 0.001) },
     // Ahead of render: picks the label's row and whether the real GONG lines are drawn.
     { name: 'observed-field', run: updateObservedField },
@@ -2101,7 +2102,7 @@ const frameLifecycle = createFrameLifecycle({
       }
     } },
     { name: 'pilot-hud', run: () => flight?.renderPilotHud() },
-    { name: 'hud', run: () => timeController.updateHud(sunCtrl.lapseRateDaysPerSec) },
+    { name: 'hud', run: () => timeController.updateHud() },
     { name: 'body-info', run: ({ timestamp }) => refreshBodyInfoDistance(timestamp) },
     { name: 'moon-status', run: ({ timestamp }) => refreshMoonStatus(timestamp) },
     { name: 'zoom-status', run: updateZoomStatus }

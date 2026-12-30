@@ -28,8 +28,10 @@ requested JD TDB, independently of that clock.
 [Interplanetary wind tracers](solar-wind-interpretation.md) use simulation
 time. They move radially in AU at the launch speed converted from km/s.
 Reverse playback rewinds them. Reduced motion holds the frame between
-snapshot or scale changes. During a flight the tracers and the Sun's rotation
-run [ahead of the simulation date](flight-timing.md) as a time-lapse.
+snapshot or scale changes. The Sun’s rigid rotation and the tracers follow
+the [shared simulation date](flight-timing.md) throughout a flight. At 1×
+they can appear almost still. Pilot view hides both the wind tracers and
+the Parker spiral lines.
 
 Snapshot transitions use a fixed 1.5 seconds of that decorative clock, including
 the first loop/eruption arrival. Activity, sunspots and coronal holes ease from
@@ -41,7 +43,7 @@ seconds. This does not enable observed imagery.
 
 Admitted backend magnetic lines are keyed on line content and snapshot epoch;
 brightness-only changes at the same epoch retain them. Between snapshots they follow the Sun's
-rigid rotation at the drawn Sun's date. The analytic fallback uses quantized activity
+rigid rotation at the simulation date. The analytic fallback uses quantized activity
 for rebuilds. These display transitions do not advance the backend physical model.
 
 The corona shell is an **illustrative glow bounded at four displayed Sun
