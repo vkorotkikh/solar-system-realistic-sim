@@ -20,6 +20,10 @@ export type FlightVehicle = Omit<typeof hull, 'hangar' | 'corvette' | 'decks' | 
   rcs: { pitchArmM: number; rollArmM: number; jetN: number };
 };
 
+export function supportsDriveAssist(vehicle: FlightVehicle) {
+  return vehicle.nozzles.length > 1 || (vehicle.brakes?.mountsM.length ?? 0) > 1;
+}
+
 /** Shared CO₂ budget for propulsion, braking and attitude jets (N·s/kg).
  * The fictional multiplier only changes consumables. Power and cooling use exhaustMps. */
 export function driveImpulsePerKg(vehicle: FlightVehicle) {

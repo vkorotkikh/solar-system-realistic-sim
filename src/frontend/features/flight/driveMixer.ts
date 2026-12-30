@@ -4,10 +4,16 @@ import type { FlightVehicle } from './vehicles';
 export type DriveLayout = Pick<FlightVehicle, 'nozzles' | 'nozzleStationM' | 'thrustN' | 'brakes' | 'standardGravity'>;
 
 export type DriveMixer = {
+  /** Net forward force for a paired burn, where main output varies with counterthrust. */
+  readonly netN?: number;
   /** Available torque in N·m along a unit pitch/yaw axis. Roll uses steering jets. */
   capacity(axis: Vector3): number;
   /** Requested and applied body torque in N·m, net transverse force in N and shares of this burn. */
-  allocate(request: Vector3): { torque: Vector3; lateral: Vector3; fractions: readonly number[] };
+  allocate(request: Vector3): {
+    torque: Vector3; lateral: Vector3; fractions: readonly number[];
+    /** Additional shoulder nozzle force before axial projection and its split across the bank. */
+    brakeThrustN?: number; brakeFractions?: readonly number[];
+  };
 };
 
 // Advance along the requested change in effective arm (x, y) up to limit.
@@ -67,16 +73,13 @@ function redistribute(arms: Vector3[], shares: number[], cap: number, x: number,
   return moved;
 }
 
-/** Split already delivered nozzle thrust. Thermal, power and propellant limits apply to the total. */
-export function createDriveMixer(
-  vehicle: DriveLayout, com: Vector3, thrustN: number, braking: boolean, massKg: number,
-): DriveMixer | undefined {
+export type DriveBank = { axes: Vector3[]; arms: Vector3[]; rating: number; braking: boolean };
+
+export function driveBank(vehicle: DriveLayout, com: Vector3, braking: boolean, massKg: number): DriveBank | undefined {
   const brakes = braking ? vehicle.brakes : undefined;
   const mounts = braking ? brakes?.mountsM : vehicle.nozzles;
-  if (!mounts || mounts.length < 2 || !(thrustN > 0)) return;
+  if (!mounts || mounts.length < 2) return;
   const rating = brakes ? massKg * vehicle.standardGravity * brakes.maxG / brakes.axialFraction : vehicle.thrustN;
-  if (!(thrustN < rating * (1 - 1e-14))) return;
-  const cap = Math.min(1, rating / mounts.length / thrustN);
   const axes = mounts.map(([x, y]) => {
     if (!brakes) return new Vector3(0, 0, 1);
     // Exhaust goes forward and out. The reaction is inward and aft.
@@ -85,6 +88,34 @@ export function createDriveMixer(
   });
   const arms = mounts.map(([x, y, z = vehicle.nozzleStationM ?? 0], i) =>
     new Vector3(x, y, z).sub(com).cross(axes[i]));
+  return { axes, arms, rating, braking };
+}
+
+/** Canted nozzles produce transverse force and, with an offset COM, incidental roll. */
+export function nozzleReaction(bank: DriveBank, fractions: readonly number[], thrustN: number) {
+  const lateral = new Vector3();
+  let roll = 0;
+  if (bank.braking) fractions.forEach((share, i) => {
+    roll += bank.arms[i].z * share * thrustN;
+    lateral.addScaledVector(bank.axes[i], share * thrustN);
+  });
+  lateral.z = 0;
+  return { roll, lateral };
+}
+
+/** Split already delivered nozzle thrust. Thermal, power and propellant limits apply to the total. */
+export function createDriveMixer(
+  vehicle: DriveLayout, com: Vector3, thrustN: number, braking: boolean, massKg: number,
+): DriveMixer | undefined {
+  if (!(thrustN > 0)) return;
+  const bank = driveBank(vehicle, com, braking, massKg);
+  return bank && mixDriveBank(bank, thrustN);
+}
+
+export function mixDriveBank(bank: DriveBank, thrustN: number): DriveMixer | undefined {
+  const { arms, rating } = bank;
+  if (!(thrustN > 0 && thrustN < rating * (1 - 1e-14))) return;
+  const cap = Math.min(1, rating / arms.length / thrustN);
   const trim = arms.map(() => 1 / arms.length);
   const bias = new Vector3();
   arms.forEach((arm, i) => bias.addScaledVector(arm, trim[i]));
@@ -101,15 +132,9 @@ export function createDriveMixer(
       const fractions = trim.slice();
       const scale = redistribute(arms, fractions, cap, request.x / thrustN, request.y / thrustN, 1);
       // Use the attained increment directly to avoid cancellation between
-      // opposing GN·m moments during fine pointing. Canted nozzles also
-      // produce transverse force and, with an offset COM, incidental roll.
-      const torque = new Vector3(scale * request.x, scale * request.y, 0);
-      const lateral = new Vector3();
-      if (brakes) fractions.forEach((share, i) => {
-        torque.z += arms[i].z * share * thrustN;
-        lateral.addScaledVector(axes[i], share * thrustN);
-      });
-      lateral.z = 0;
+      // opposing GN·m moments during fine pointing.
+      const { roll, lateral } = nozzleReaction(bank, fractions, thrustN);
+      const torque = new Vector3(scale * request.x, scale * request.y, roll);
       return { torque, lateral, fractions };
     },
   };

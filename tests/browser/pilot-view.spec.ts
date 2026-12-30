@@ -86,11 +86,14 @@ test('Hyperion holds the sight still for queued steering, then banks with the hu
   await canvas.focus();
   for (let i = 0; i < 18; i++) await page.keyboard.press('e');
   await expect(page.locator('#pilot-roll')).toContainText('90');
+  await expect(page.locator('#pilot-roll')).not.toContainText('TO AIM');
   await expect(page.locator('#pilot-aim')).toBeHidden();
   await page.keyboard.press('d');
   await expectCue(page, 'aim', 1);
   await page.keyboard.press('Shift+d');
   await expectCue(page, 'aim', 6);
+  await expect(page.locator('#pilot-roll')).toHaveText(/6\.0° TO AIM.*ROLL.*90\.0°/);
+  await expect(page.locator('#pilot-motion-description')).toContainText('turn to aim 6.0°');
   expect((await draw())?.orientation).toEqual(paused!.orientation);
 
   await flight('board').click();
@@ -144,9 +147,11 @@ test.describe('phone', () => {
     await expect(flight('nav-phase')).toContainText('Manual');
     await canvas.press('d');
     await expect(flight('turn')).toHaveText('1.0°');
+    await expect(page.locator('#pilot-roll')).toHaveText('1.0° TO AIM');
     await expectCue(page, 'bow');
     await page.setViewportSize({ width: 740, height: 360 });
     await expectCue(page, 'bow');
+    await expect(page.locator('#pilot-roll')).toBeInViewport({ ratio: 1 });
     await panel.tap();
     await flight('pilot-exit').tap();
     await expect(hud).toBeHidden();

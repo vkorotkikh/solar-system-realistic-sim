@@ -177,6 +177,7 @@ describe('Hyperion in the main simulation', () => {
 
   it('applies the 10× CO₂ economy once to both steering and the main drive', () => {
     const f = free();
+    f.driveAssist = false; // Isolate the steering jets' full flow over one control interval.
     const propellant = 5; // Enough for one powered half-second with steering, then a partial burn.
     f.propellant = propellant;
     f.properties = massProperties(propellant, KITE.massKg, 0, true);

@@ -32,7 +32,7 @@ it('heats only exported emitter surfaces and selects opposing steering banks wit
   expect(heat()).toBe(0);
   flight.demand = 15;
   flight.advance(3600);
-  flight.attitude.torque.set(4e9, 0, 0);
+  flight.attitude.rcsTorque.set(4e9, 0, 0);
   rig(flight);
   expect(lit()).toEqual([[-1], [1], [1], [-1]]);
   expect(panels.every(o => o.material === panels[0].material)).toBe(true);
@@ -41,7 +41,7 @@ it('heats only exported emitter surfaces and selects opposing steering banks wit
   expect(peak).toBeGreaterThan(0);
   flight.demand = 0;
   flight.advance(10);
-  flight.attitude.torque.set(0, 0, -1.35e9);
+  flight.attitude.rcsTorque.set(0, 0, -1.35e9);
   rig(flight);
   expect(lit()).toEqual([[1], [1], [1], [1]]);
   expect(heat()).toBeGreaterThan(0);
@@ -81,17 +81,17 @@ it('balances both radial rings against the aft exhaust for pitch and yaw, leavin
     return net;
   };
   for (const [x, y] of [[1, 0], [0, -1], [-1, 1]]) {
-    flight.attitude.torque.set(x, y, 0).multiplyScalar(1e9);
+    flight.attitude.rcsTorque.set(x, y, 0).multiplyScalar(1e9);
     rig(flight);
     const expected = new Vector3(-y, x, 0).normalize();
     expect(exhaust(waist).normalize().distanceTo(expected)).toBeLessThan(1e-6);
     expect(exhaust(waist).distanceTo(exhaust(fins))).toBeLessThan(1e-6);
     expect(exhaust(fore).add(exhaust(aft)).length()).toBeLessThan(1e-6);
   }
-  flight.attitude.torque.set(0, 0, 1e9);
+  flight.attitude.rcsTorque.set(0, 0, 1e9);
   rig(flight);
   expect(fore.every(bank => !bank.children[0].visible)).toBe(true);
-  flight.attitude.torque.set(1e9, 0, 0);
+  flight.attitude.rcsTorque.set(1e9, 0, 0);
   const allOff = () => [...fore, ...aft].every(bank => bank.children.every(jet => !jet.visible));
   flight.impact = 'Mars';
   rig(flight);

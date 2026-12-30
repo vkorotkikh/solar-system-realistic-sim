@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { J2000_JD } from '../../../constants';
 import { predictCourse } from './flightCourse';
 import { MarsFlight } from './marsFlight';
-import { createPilotThrottle, throttleControls } from './pilotThrottle';
+import { createPilotThrottle, driveAssistStatus, throttleControls } from './pilotThrottle';
 import { arsia, ascraeus, kite, pavonis, scirocco } from './vehicles';
 
 const field = () => [{ name: 'Mars', centre: new Vector3(), radius: 3_389_500, mu: 42828.37362e9 }];
@@ -73,18 +73,44 @@ it('trims the selected brake bank while the doors open, without crossing into a 
   expect(f.demand).toBe(2);
 });
 
-it('allows arming assist on coast without igniting and excludes unsupported banks', () => {
+it('starts with assist on and toggles it independently of the burn on supported ships', () => {
   const throttle = createPilotThrottle();
   const f = flight(scirocco);
   expect(throttle.command(f, 'brake')).toBe(false);
-  expect(throttle.command(f, 'mix')).toBe(true);
   expect(f.driveAssist).toBe(true);
+  expect(driveAssistStatus(f, throttleControls(f).mix)).toBe('On');
+  expect(throttle.command(f, 'mix')).toBe(true);
+  expect(f.driveAssist).toBe(false);
+  expect(driveAssistStatus(f, throttleControls(f).mix)).toBe('Off');
   expect(f.demand).toBe(0);
   throttle.command(f, 'more');
   throttle.command(f, 'mix');
-  expect(f.driveAssist).toBe(false);
+  expect(f.driveAssist).toBe(true);
   expect(f.demand).toBe(.1);
   expect(throttle.command(flight(kite), 'mix')).toBe(false);
+});
+
+it('shows shoulder output only after the doors open and clears it immediately on cut', () => {
+  const f = flight();
+  const throttle = createPilotThrottle();
+  const status = () => driveAssistStatus(f, throttleControls(f).mix);
+  throttle.command(f, 'toggle');
+  f.nudge(Math.PI / 3, 0);
+  f.advance(f.vehicle.brakes!.travelSeconds);
+  expect(status()).toBe('On');
+  f.advance(.1);
+  expect(status()).toBe('Brakes 1.00 g');
+  expect(f.brakesSelected).toBe(false);
+  expect(f.axialG).toBeCloseTo(.38);
+  throttle.command(f, 'toggle');
+  expect(status()).toBe('On');
+  expect(f.demand).toBe(0);
+});
+
+it('keeps small shoulder pulses visible at two decimal places', () => {
+  const status = (assistBrakeG: number) => driveAssistStatus({ driveAssist: true, assistBrakeG }, true);
+  expect(status(.001)).toBe('Brakes <0.01 g');
+  expect(status(.276)).toBe('Brakes 0.28 g');
 });
 
 function expectInterlock(f: MarsFlight) {
@@ -92,6 +118,7 @@ function expectInterlock(f: MarsFlight) {
   const before = f.demand;
   const assist = f.driveAssist;
   expect(Object.values(throttleControls(f)).every(enabled => !enabled)).toBe(true);
+  expect(driveAssistStatus(f, throttleControls(f).mix)).toBe('Locked');
   for (const action of ['more', 'less', 'toggle', 'brake', 'mix'] as const) {
     expect(throttle.command(f, action)).toBe(false);
   }
@@ -148,6 +175,8 @@ it('leaves a pending escape burn intact until an explicit cut', () => {
 it('offers assist on a future single-main ship with multiple brake engines', () => {
   const f = flight({ ...kite, brakes: arsia.brakes, maxGravityG: .25 });
   const throttle = createPilotThrottle();
+  expect(f.driveAssist).toBe(true);
   expect(throttle.command(f, 'mix')).toBe(true);
+  expect(f.driveAssist).toBe(false);
   expect(throttle.resume(f)).toBe(.25);
 });

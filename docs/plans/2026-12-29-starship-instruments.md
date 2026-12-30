@@ -10,7 +10,7 @@ Open the [paused Mars approach](http://127.0.0.1:5173/?flight=hyperion&view=pilo
 | --- | --- |
 | Center dot when looking around | Your line of sight. Drag the scene or press **L** for mouse look. **Esc** holds the angle and **F** faces forward. |
 | White cross or **BOW** | The actual nose of the ship. During a braking flip the view rotates with the hull. |
-| Green diamond or **AIM** | The requested heading. The hull turns toward it over time. |
+| Green diamond or **AIM** | The requested heading. **TO AIM** shows the angle the bow still has to turn in manual flight. Roll has a separate cue. |
 | Cyan **VEL** ring or edge pointer | Your velocity relative to the named reference. The short dotted line connects the bow to the travel direction when both are ahead. |
 | Amber **RETRO** cross in a ring | The direction opposite travel, visible when looking toward it. A main drive burn along this direction reduces relative speed. |
 | Hologram above the sight | The hull, delivered thrust and relative motion along your current line of sight. A dot in the cyan ring means motion toward the observer, a cross means away. |
@@ -21,18 +21,47 @@ Open the [paused Mars approach](http://127.0.0.1:5173/?flight=hyperion&view=pilo
 
 Open **Flight → Motion vector** to read forward, starboard and upward speeds in the hull axes. Negative values mean aft, port and down. Momentum magnitude is current ship mass times relative speed. The arrow shows direction, with its length adjusted to fit the hologram. Free look changes neither the components nor the mass.
 
+## Why is drift increasing at +9 g?
+
+If **TO AIM** shrinks while **Drift** grows, the bow can be turning toward the diamond faster than the flight path bends. Matching **Requested** and **Actual** at +9 g means the engines are delivering the requested acceleration along the bow. At 30 km/s, even a full second of 9 g adds only about 0.088 km/s to the velocity vector. The cyan **VEL** ring can still be far to one side.
+
+Each tap of **A/D** or **W/S** adds 1° to the requested turn, or 5° with **Shift**. Repeated inputs add up even while paused. Releasing the key leaves the last heading in place. In manual flight **X** cuts thrust and the maneuvering jets can finish the turn.
+
+- To face the direction you’re already traveling, choose **Flight → Steering → Prograde**.
+- To fly toward the diamond, check the forecast and choose **Match course**. The ship turns and burns to change its velocity. An empty **Match speed** targets your current speed relative to the body named beside **VEL**.
+
+## What changes when I visit Solar System?
+
+The [flight clock](../flight-timing.md), burn and requested turn continue. Choose **Flight → Time scale → Real time** for 1×. **Realistic scale** affects the displayed size of the Sun. The amber and blue [solar wind tracers](../solar-wind-interpretation.md) and faint Parker spiral lines are hidden in **Pilot view**. They have no effect on steering. To inspect them at days per second, choose **Hold flight & explore Sun**. Returning to **Starship** restores your flight date and controls.
+
 ## Steer under power with Flight closed
 
 ![Hyperion in Pilot view during a 0.48 g burn. The illuminated Thrust assist switch and throttle sit below the projected course.](flight-controls/visor.png)
 
 1. In a clear orbit, choose **Burn 0.38 g**. Tap **+** once to request 0.48 g. Check the actual reading before turning. The ship may deliver less while hot. Use **−** to back off. Shift-drag the throttle group to move it.
-2. Enable **Thrust assist** and tap **A** or **D**. The controller shifts some of the burn between engines. The hologram and the exterior view show each engine’s share. The bow turns while the velocity marker shows where the ship is still moving.
+2. Leave **Thrust assist** on, focus the scene and tap **A** or **D**. The controller shifts some of the burn between engines. The hologram and the exterior view show each engine’s share. Watch **TO AIM** shrink as the bow turns.
 3. Use **Cut thrust** or focus the scene and press **X**. The ship keeps its momentum, including any spin. The maneuvering jets finish the turn. **Burn** recalls the last forward setting for this flight.
 4. On Hyperion, choose **Brakes** and wait for the shutters to open. **−** reduces reverse thrust, so five taps at full braking leave a request of −0.50 g. At this setting a powered turn can use the braking engines. Watch your velocity because the braking burn continues past zero.
 
-Thrust assist starts off. It uses only the active bank and never starts a burn on its own. A single centered engine, a fully loaded bank or an unbalanced load can leave no usable steering torque. Maneuvering jets cover the remainder and handle roll. While a guidance mode or accepted route is active, manual throttle buttons are unavailable. Use **X** to disengage and cut thrust.
+**Thrust assist** starts on for Hyperion, Pavonis, Acheron and Scirocco. It helps with pitch and yaw during a manual burn. Maneuvering jets handle roll, coasting turns and any steering the engines cannot supply. Kite, autopilot and timed escape routes use the jets for steering. Use **X** to disengage guidance and cut thrust.
 
-Open the [illustrated flight controls guide](flight-controls/index.html) locally for test results and an explanation of the scripts. The [fleet architecture](flight-controls/fleet.html) and [autopilot workflow](flight-controls/autopilot.html) open separately. Keep both files in the same folder to follow links between them.
+## Watch Hyperion’s shoulder brakes help with a turn
+
+![Hyperion over Mars with 59.5 degrees left to turn, 54.5 degrees of drift and 1 g of shoulder braking during a net 0.38 g forward burn.](flight-controls/assisted-turn.png)
+
+In the Mars drill above, the main engines deliver 1.38 g and the shoulder brakes deliver 1 g. The throttle shows the resulting 0.38 g forward. The ship still has 59.5° to turn. Its velocity points 54.5° away from the bow. The red warning shows that continuing this burn would hit Mars.
+
+To try a stronger burn away from the drill, follow these steps.
+
+1. Start in [Hyperion’s normal orbit](http://127.0.0.1:5173/?flight=hyperion&view=pilot) with full tanks. Pause, open **Flight**, choose **Real time** and select a forward **5 g** burn. Leave **Thrust assist** on.
+2. Focus the scene and tap **Shift+D** 30 times for **150.0° TO AIM**. Press **Space** to resume and watch the assist switch. The shutters take 1.2 simulated seconds to open. Look for **Brakes 1.00 g** on the switch during the next second. The separate **Brakes** button commands reverse thrust.
+3. Press **X** to cut thrust. To compare with **9 g**, choose **Reset orbit**, return to **Pilot view** and repeat the exercise with four taps of **+** after selecting **5 g**.
+
+During a forward burn the brakes fire only when they can add turning torque. A small turn may need only the main engines. At 9 g with full tanks, individual main engines can already be at their limits during yaw. In either case the assist switch can stay **On** with no shoulder firing.
+
+At full shoulder output in the 5 g turn, the main engines deliver 6 g forward and the brakes deliver 1 g in reverse. **Actual** shows the net 5 g along the bow. Both sets of engines consume CO₂ and produce heat.
+
+Open the [illustrated flight controls guide](flight-controls/index.html) locally for earlier test results and an explanation of the scripts. The guide and [fleet architecture](flight-controls/fleet.html) diagrams predate default assist and simultaneous use of the main drives and brakes. The [autopilot workflow](flight-controls/autopilot.html) opens separately.
 
 ## Compare the hologram with Aft view
 

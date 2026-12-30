@@ -64,13 +64,21 @@ it('waits for Hyperion’s shutters, then fires four outward-canted brakes until
   expect(pilotHoloDrive(f).mode).toBe('main');
 });
 
-it('draws distinct brake widths and skips a dark mouth without changing cached anchors', () => {
+it.each(['reverse', 'assist'])('sizes each lit brake mouth independently during %s', mode => {
   const f = new MarsFlight(J2000_JD, free);
   f.setBrakes(true);
   f.advance(ship.brakes.travelSeconds);
-  f.demand = -f.brakeMaxG / 2;
-  vi.spyOn(f, 'driveFractions', 'get').mockReturnValue([0, .125, .375, .5]);
+  const brakes = pilotHoloDrive(f).jets;
+  const mainShares = [.125, .25, .25, .375], brakeShares = [0, .125, .375, .5];
+  const assist = mode === 'assist';
+  f.demand = assist ? 1 : -f.brakeMaxG / 2;
+  // Hold the delivered shares fixed through the door interlock check below.
+  vi.spyOn(f, 'driveFractions', 'get').mockReturnValue(assist ? mainShares : brakeShares);
+  vi.spyOn(f, 'assistBrakeG', 'get').mockReturnValue(assist ? f.brakeMaxG / 2 : 0);
+  vi.spyOn(f, 'assistBrakeFractions', 'get').mockReturnValue(assist ? brakeShares : undefined);
   const drive = pilotHoloDrive(f);
+  expect(drive.mode).toBe(assist ? 'main' : 'reverse');
+  expect((drive.assist ?? drive).jets).toBe(brakes);
   const ellipse = vi.fn(), translate = vi.fn();
   const ctx = {
     globalAlpha: 1, save() {}, restore() {}, translate, rotate() {}, beginPath() {}, fill() {}, ellipse,
@@ -84,7 +92,19 @@ it('draws distinct brake widths and skips a dark mouth without changing cached a
     expect(translate.mock.calls[i]).toEqual([x, -y]);
     expect(ellipse.mock.calls[2 * i][3]).toBeCloseTo(2 + 2.4 * power);
   }
+  drawJets(ctx, new Quaternion(), 1, drive, false);
+  expect(translate).toHaveBeenCalledTimes(assist ? 7 : 3);
+  if (!assist) return;
+  for (const [i, share] of mainShares.entries()) {
+    const [x, y] = arsia.nozzles[i];
+    const g = (1 + f.assistBrakeG) * 4 * share;
+    expect(translate.mock.calls[i + 3]).toEqual([x, -y]);
+    expect(ellipse.mock.calls[2 * (i + 3)][3]).toBeCloseTo(2 + 2.4 * Math.sqrt(g / (1 + g)));
+  }
   expect(pilotHoloDrive(f).jets).toBe(drive.jets);
+  f.brakeDoors = .99;
+  expect(pilotHoloDrive(f).assist).toBeUndefined();
+  expect(pilotHoloDrive(f).power).toBeCloseTo(Math.sqrt(.5));
 });
 
 it('scales both plumes to delivered acceleration and leaves the live heat warning alone', () => {

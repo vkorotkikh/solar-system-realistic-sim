@@ -103,6 +103,21 @@
   line-height: 1;
 }
 .button.thrust-assist { gap: 5px; }
+.thrust-assist > span { line-height: 1.1; }
+.thrust-assist > span::first-letter { text-transform: uppercase; }
+.thrust-status { display: block; font-variant-numeric: tabular-nums; letter-spacing: 0; text-wrap: balance; }
+/* Keep the toggle steady as the shoulder brake reading changes. */
+#pilot-power .button.thrust-assist { flex-basis: 116px; }
+@media (min-width: 736px) {
+  #flight-strip .button.thrust-assist { width: 124px; }
+}
+/* The narrowest pads have room for the word Assist above two lines of output. */
+#pilot-power[data-landscape] .thrust-assist > span { font-size: .69rem; }
+#pilot-power[data-compact] .thrust-assist::before, #pilot-power[data-landscape] .thrust-prefix { display: none; }
+@media (max-width: 375px) {
+  .thrust-assist > span { font-size: .69rem; }
+  .thrust-assist::before, .thrust-prefix { display: none; }
+}
 .thrust-assist::before {
   content: "";
   width: 8px;

@@ -129,7 +129,7 @@ export function createPilotHud(
     const motion = nav.speed.amount + ' ' + nav.speed.unit;
     const spoken = label + ', ' + nav.trend + ' ' + nav.rate + ', across ' + nav.crossing
       + ', speed ' + motion + ', drift from bow ' + nav.drift + ', lateral ' + nav.lateral
-      + ', momentum ' + nav.momentum;
+      + ', momentum ' + nav.momentum + (nav.manualTurn ? ', turn to aim ' + nav.manualTurn : '');
     write(motionDescription, spoken);
     attr(hud, 'data-regime', nav.local ? 'local' : 'transit');
     const sideScope = w >= 680 && cy - top >= 164;
@@ -212,7 +212,8 @@ export function createPilotHud(
       attr(part('pilot-bypass-gates'), 'd', alt?.gates ?? '');
     }
 
-    show(part('pilot-path-state'), draw && room >= 162 && !(note && !sideWarning) && w >= 320);
+    const pathLabel = draw && room >= 162 && !(note && !sideWarning) && w >= 320;
+    show(part('pilot-path-state'), pathLabel);
     place(part('pilot-path-state'), cx, bottom - 98, w < 500 ? .9 : 1);
     const compact = !full && !highWarning && w >= 285 && cy - statusY >= 146;
     show(part('pilot-telemetry'), full || compact);
@@ -334,23 +335,29 @@ export function createPilotHud(
     cue('pilot-body', name.toUpperCase(), directions.body);
     cue('pilot-velocity', 'VEL', directions.velocity);
     const goal = f.pilot?.active && f.pilot.goal;
-    const steering = directions.aim && directions.aim.angleTo(f.bow) >= Math.PI / 1800;
-    cue('pilot-aim', goal || f.route ? 'BURN' : 'AIM', steering ? directions.aim : null);
+    cue('pilot-aim', goal || f.route ? 'BURN' : 'AIM', nav.steering ? directions.aim : null);
     cue('pilot-goal', 'GOAL', goal && goal.lengthSq() ? goal : null);
     cue('pilot-divert', 'AVOID', draw ? report.alternative?.direction ?? null : null);
+    const roll = f.rollRemaining * 180 / Math.PI;
+    const rollLabel = !f.impact && Math.abs(roll) >= .05
+      ? 'ROLL ' + (roll > 0 ? 'R ' : 'L ') + Math.abs(roll).toFixed(1) + '°' : '';
+    const turnLabel = nav.manualTurn ? nav.manualTurn + ' TO AIM' : '';
+    const clearance = pathLabel ? 118 : room >= 132 ? 84 : 14;
+    const steeringY = Math.min(cy + 82, bottom - clearance);
+    const steeringLabel = part('pilot-roll');
+    attr(steeringLabel, 'text-anchor', landscape ? 'start' : 'middle');
+    place(steeringLabel, cx, steeringY);
+    write(steeringLabel, [turnLabel, rollLabel].filter(Boolean).join('  ·  '));
     if (looking) {
       // Keep projected bearings fixed. Only the caption may move around the sight.
       const nearLabel = (x: number, y: number) => Math.abs(x - cx) < (w < 510 ? 90 : 150)
         && Math.abs(y - (cy + 40)) < 24;
       const occupied = placed.some(p => nearLabel(p.x, p.y))
+        || ((turnLabel || rollLabel) && nearLabel(cx, steeringY))
         || (retro?.kind === 'visible' && nearLabel(retro.x, retro.y));
       const offset = cramped ? 26 : occupied && cy - statusY >= 70 ? -33 : 44;
       place(lookLabel, cx, cy + offset, small ? .86 : 1);
     }
-    const roll = f.rollRemaining * 180 / Math.PI;
-    place(part('pilot-roll'), cx, cy + Math.min(82, room - (room >= 132 ? 84 : 14)));
-    write(part('pilot-roll'), !f.impact && Math.abs(roll) >= .05
-      ? 'ROLL ' + (roll > 0 ? 'R ' : 'L ') + Math.abs(roll).toFixed(1) + '°' : '');
     const warning = !f.propellant ? 'TANKS EMPTY' : f.driveLocked ? 'DRIVE LOCKED' : limit.toUpperCase();
     const speedNote = highWarp ? 'HIGH WARP · ALERTS MAY BE LATE' : '';
     const status = [paused ? 'PAUSED' : '', warning, aft.length ? aft.join(' + ') + (looking ? ' BEHIND VIEW' : ' AFT') : '',

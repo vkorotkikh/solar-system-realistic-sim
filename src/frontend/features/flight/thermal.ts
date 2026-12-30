@@ -106,10 +106,15 @@ export class DriveThermal {
     };
   }
 
+  /** Combined rated, reactor and cooling budget. Probing it must preserve the throttle indicator. */
+  ceiling(dt: number) {
+    return Math.min(this.plant.ratedN, this.nozzle.ceiling(dt), this.reactor.ceiling(dt));
+  }
+
   limit(requestedThrustN: number, dt: number) {
     checkInputs(requestedThrustN, dt);
     const rated = Math.min(requestedThrustN, this.plant.ratedN);
-    const allowed = Math.min(rated, this.nozzle.ceiling(dt), this.reactor.ceiling(dt));
+    const allowed = Math.min(rated, this.ceiling(dt));
     this.limited = allowed < rated;
     return allowed;
   }

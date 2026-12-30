@@ -12,12 +12,9 @@ const free = () => new MarsFlight(J2000_JD, field);
 describe('steering under thrust', () => {
   it('clears the previous allocation immediately on cut, bank change, disable and a thermal trip', () => {
     const f = free();
-    expect(f.driveAssist).toBe(false);
+    expect(f.driveAssist).toBe(true);
     f.nudge(.7, 0);
     f.demand = .38;
-    f.advance(.5);
-    expect(f.driveFractions).toBeUndefined();
-    f.driveAssist = true;
     f.advance(.5);
     expect(f.driveFractions).toHaveLength(ship.nozzles.length);
     f.demand = 0;
@@ -26,6 +23,7 @@ describe('steering under thrust', () => {
     f.advance(.5);
     expect(f.driveFractions).toBeDefined();
     f.driveAssist = false;
+    expect(f.driveFractions).toBeUndefined();
     f.driveAssist = true;
     expect(f.driveFractions).toBeUndefined();
     f.advance(.5);
@@ -40,7 +38,8 @@ describe('steering under thrust', () => {
     expect(f.driveFractions).toBeDefined();
     f.demand = -.3;
     expect(f.driveFractions).toBeUndefined();
-    f.advance(ship.brakes.travelSeconds);
+    // A powered turn may have opened the shoulder doors already.
+    f.advance((1 - f.brakeDoors) * ship.brakes.travelSeconds);
     expect(f.driveFractions).toBeUndefined();
     f.advance(.5);
     expect(f.driveFractions).toBeDefined();
@@ -51,7 +50,6 @@ describe('steering under thrust', () => {
 
   it('applies the full brake force vector to orbit, radial speed and apparent weight, charging every nozzle', () => {
     const f = free();
-    f.driveAssist = true;
     f.steer('manual');
     f.demand = -.3;
     f.advance(ship.brakes.travelSeconds);
@@ -62,6 +60,10 @@ describe('steering under thrust', () => {
     const dt = .1;
     f.nudge(.6, 0);
     f.advance(dt);
+
+    // A reverse burn uses the brakes as its primary bank.
+    expect(f.assistBrakeG).toBe(0);
+    expect(f.assistBrakeFractions).toBeUndefined();
 
     // Independent force sum from Hyperion's diagonal exhaust directions.
     const { axialFraction } = ship.brakes;
@@ -87,7 +89,6 @@ describe('steering under thrust', () => {
 
   it('cannot queue a burn through a locked hangar or relight on refill', () => {
     const f = free();
-    f.driveAssist = true;
     expect(f.operateBay('vent')).toBeNull();
     f.demand = 1;
     f.advance(400);
@@ -106,6 +107,7 @@ describe('steering under thrust', () => {
 
   it.each([.8, -.3, 14.9])('recomputes the paused %s g forecast and follows it through a powered turn', demand => {
     const f = free();
+    f.driveAssist = false;
     f.nudge(.9, -.2);
     f.demand = demand;
     const monitor = courseMonitor(flight => predictCourse(flight, field));
@@ -124,7 +126,6 @@ describe('steering under thrust', () => {
   it('uses the short turning step from ignition during fast forward', () => {
     const run = (frames: number) => {
       const f = free();
-      f.driveAssist = true;
       f.demand = 7.5;
       f.nudge(Math.PI / 2, 0);
       for (let i = 0; i < frames; i++) f.advance(.5 / frames);

@@ -1,10 +1,11 @@
 import { Vector3 } from 'three';
-import { driveLighting } from './driveGlare';
+import { driveBankOutput, driveLighting } from './driveGlare';
 import type { MarsFlight } from './marsFlight';
 import type { FlightVehicle } from './vehicles';
 
 type Jet = { origin: Vector3; direction: Vector3 };
-type Drive = { mode: 'main' | 'reverse' | 'idle'; power: number; jetPowers?: readonly number[]; jets: readonly Jet[] };
+type Bank = { mode: 'main' | 'reverse' | 'idle'; power: number; jetPowers?: readonly number[]; jets: readonly Jet[] };
+type Drive = Bank & { assist?: Bank };
 const idle: Drive = { mode: 'idle', power: 0, jets: [] };
 const mounts = new WeakMap<FlightVehicle, { main: Jet[]; reverse: Jet[] }>();
 
@@ -37,15 +38,13 @@ function jetsFor(vehicle: FlightVehicle) {
 /** Match the exterior plumes using delivered acceleration and cached, hull-centred mounts. */
 export function pilotHoloDrive(f: MarsFlight): Drive {
   if (!Number.isFinite(f.demand) || !Number.isFinite(f.requestedThrust)) return idle;
-  // The instantaneous axialG getter updates the thermal limiter's live indicator.
-  const limited = f.thermal.limited;
-  const g = f.axialG;
-  f.thermal.limited = limited;
-  if (!Number.isFinite(g) || g === 0) return idle;
-  if (g > 0) {
-    return { mode: 'main', ...driveLighting(g, f.driveFractions), jets: jetsFor(f.vehicle).main };
-  }
-  const { brakes } = f.vehicle;
-  if (!brakes || f.brakeDoors !== 1) return idle;
-  return { mode: 'reverse', ...driveLighting(-g, f.driveFractions, brakes.maxG), jets: jetsFor(f.vehicle).reverse };
+  const { mainG, mainFractions, brakeG, brakeFractions } = driveBankOutput(f);
+  const total = mainG + brakeG;
+  if (!Number.isFinite(total) || total === 0) return idle;
+  const { main, reverse } = jetsFor(f.vehicle);
+  const brakes: Bank | undefined = brakeG > 0
+    ? { mode: 'reverse', ...driveLighting(brakeG, brakeFractions, f.brakeMaxG), jets: reverse }
+    : undefined;
+  if (!mainG) return brakes ?? idle;
+  return { mode: 'main', ...driveLighting(mainG, mainFractions), jets: main, assist: brakes };
 }

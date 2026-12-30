@@ -23,6 +23,33 @@ it('measures the actual angle between motion and bow through a brake flip', () =
   expect(pilotTelemetry(f, mars)).toMatchObject({ drift: '180.0°', lateral: '0.0 m/s' });
 });
 
+it('separates the manual turn to the diamond from roll and velocity drift', () => {
+  const f = new MarsFlight(J2000_JD, () => [mars]);
+  f.nudge(0, 0, Math.PI / 2);
+  expect(pilotTelemetry(f, mars)).toMatchObject({ manualTurn: '', drift: '0.0°' });
+  f.nudge(Math.PI / 3, 0);
+  expect(pilotTelemetry(f, mars)).toMatchObject({ manualTurn: '60.0°', drift: '0.0°' });
+  f.bow.lerp(f.aim, .5).normalize();
+  expect(pilotTelemetry(f, mars)).toMatchObject({ manualTurn: '30.0°', drift: '30.0°' });
+  f.bow.copy(f.aim);
+  expect(pilotTelemetry(f, mars)).toMatchObject({ manualTurn: '', drift: '60.0°' });
+});
+
+it('hides the manual turn for heading presets, Match course and impact', () => {
+  const f = new MarsFlight(J2000_JD, () => [mars]);
+  f.steer('retrograde');
+  expect(pilotTelemetry(f, mars)).toMatchObject({ steering: true, manualTurn: '' });
+  f.nudge(Math.PI / 6, 0);
+  f.startCourseMatch();
+  expect(f.pilot?.active).toBe(true);
+  expect(pilotTelemetry(f, mars)).toMatchObject({ steering: true, manualTurn: '' });
+  f.stopNavigation();
+  f.nudge(Math.PI / 6, 0);
+  expect(pilotTelemetry(f, mars).manualTurn).toBe('30.0°');
+  f.impact = 'Mars';
+  expect(pilotTelemetry(f, mars)).toMatchObject({ steering: false, manualTurn: '' });
+});
+
 it('uses target range in transit and suppresses direction at relative rest', () => {
   const f = new MarsFlight(J2000_JD, () => [mars, earth]);
   f.position.set(10e9, 0, 0);

@@ -20,7 +20,7 @@ import { createPilotAssist, pilotReference } from './pilotAssist';
 import { createPilotLook } from './pilotLook';
 import { createPilotLayout } from './pilotLayout';
 import { createPilotHud } from './pilotHud';
-import { createPilotThrottle, hasDriveAssist, throttleControls, type ThrottleAction } from './pilotThrottle';
+import { createPilotThrottle, driveAssistStatus, hasDriveAssist, throttleControls, type ThrottleAction } from './pilotThrottle';
 import { navigationPanel } from './navigationPanel';
 
 type Options = {
@@ -312,6 +312,7 @@ export function createFlightController(options: Options) {
 
   function throttleInstruments(f: MarsFlight) {
     const enabled = throttleControls(f);
+    const assistStatus = driveAssistStatus(f, enabled.mix);
     const burnLabel = 'Burn ' + throttle.resume(f) + ' g';
     text('flight-burn', burnLabel);
     const pilot = piloting();
@@ -328,6 +329,7 @@ export function createFlightController(options: Options) {
       } else if (action === 'brake' || action === 'mix') {
         const pressed = String(action === 'brake' ? f.brakesSelected : enabled.mix && f.driveAssist);
         if (button.getAttribute('aria-pressed') !== pressed) button.setAttribute('aria-pressed', pressed);
+        if (action === 'mix') text(button.id + '-status', assistStatus);
       }
     }
   }

@@ -32,9 +32,14 @@ export function pilotTelemetry(f: MarsFlight, reference: CourseReference) {
   const local = f.localBody?.name === reference.name;
   const lateral = velocity.clone().cross(f.bow).length();
   const drift = speed > .1 ? (velocity.angleTo(f.bow) * 180 / Math.PI).toFixed(1) + '°' : '—';
+  // Use the diamond's bearing from the bow. turnRemaining also includes roll.
+  const aimAngle = f.aim.lengthSq() ? f.bow.angleTo(f.aim) * 180 / Math.PI : 0;
+  const steering = !f.impact && aimAngle >= .1;
+  const manualTurn = steering && f.heading === 'manual' && !f.route && !f.pilot?.active
+    ? aimAngle.toFixed(1) + '°' : '';
   const trend = Math.abs(radial) < .05 ? 'STEADY' : radial < 0 ? 'CLOSING' : 'RECEDING';
   return {
-    frame: reference.name.toUpperCase(), local, drift, trend,
+    frame: reference.name.toUpperCase(), local, drift, steering, manualTurn, trend,
     speed: measure(speed, false), distance: measure(local ? range - reference.radius : range, true),
     lateral: speedLabel(lateral), crossing: speedLabel(across), rate: speedLabel(Math.abs(radial)),
     momentum: Number.isFinite(speed) ? (speed * f.mass).toExponential(2) + ' kg·m/s' : '—',

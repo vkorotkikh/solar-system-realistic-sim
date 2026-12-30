@@ -93,7 +93,8 @@ export function createPilotHolo(host: HTMLElement) {
     }
     const { attitude, bow, sight, sternRoll, travel, up } = projectPilotHolo(f, camera, reference);
     const drive = pilotHoloDrive(f);
-    const mode = drive.mode !== 'idle' ? drive.mode + ' thrust'
+    const mode = drive.assist ? 'main thrust with shoulder brake assist'
+      : drive.mode !== 'idle' ? drive.mode + ' thrust'
       : f.brakesSelected && f.brakeDoors < 1 && f.requestedThrust > 0 ? 'brake doors opening' : 'coasting';
     const roll = sternRoll === null ? '' : 'Aft view. Roll ' + Math.round(sternRoll * 180 / Math.PI) + '°. ';
     const label = f.vehicle.name + ', ' + mode + '. ' + roll + 'Bow ' + angle(bow, sight) + ' from sight. '

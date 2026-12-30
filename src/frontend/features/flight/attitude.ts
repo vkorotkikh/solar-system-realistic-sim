@@ -24,6 +24,10 @@ export class Attitude {
   rcsFlow = 0; // Mean propellant consumption (kg/s) over the last step.
   readonly driveLateral = new Vector3(); // Mean transverse drive force (N) in body axes.
   private fractions?: number[];
+  private shoulderShares?: number[];
+  /** Mean raw shoulder force in N, excluding ordinary reverse burns. */
+  assistBrakeN = 0;
+  get assistBrakeFractions(): readonly number[] | undefined { return this.shoulderShares; }
   private readonly residual = new Vector3();
 
   /** Mean fraction of the current thrust assigned to each nozzle. */
@@ -57,6 +61,8 @@ export class Attitude {
     copy.rcsFlow = this.rcsFlow;
     copy.driveLateral.copy(this.driveLateral);
     copy.fractions = this.fractions?.slice();
+    copy.shoulderShares = this.shoulderShares?.slice();
+    copy.assistBrakeN = this.assistBrakeN;
     copy.residual.copy(this.residual);
     copy.lastTarget.copy(this.lastTarget);
     copy.lastDt = this.lastDt;
@@ -68,7 +74,8 @@ export class Attitude {
     observe?: SteeringObserver, mixer?: DriveMixer) {
     if (!Number.isFinite(dt) || dt < 0) throw new Error('Attitude requires forward time.');
     this.driveLateral.set(0, 0, 0);
-    this.fractions = undefined;
+    this.fractions = this.shoulderShares = undefined;
+    this.assistBrakeN = 0;
     this.torque.set(0, 0, 0);
     this.rcsFlow = 0;
     if (!dt) return;
@@ -130,6 +137,8 @@ export class Attitude {
         // Fast powered turns need finer rate feedback at warp. Even a small
         // heading error changes the drive impulse over the rest of the burn.
         if (mixer && (angle > .001 || spin > .01)) h = Math.min(h, 1 / 60);
+        // Fold roundoff into the final slice instead of sampling a phantom impulse.
+        if (dt - time - h <= 8 * Number.EPSILON * Math.max(dt, 1)) h = dt - time;
         if (rate && aim instanceof Vector3) aim.applyAxisAngle(axis, rate * h);
 
         // Reserve 4 seconds of travel beyond the stopping distance. Solve
@@ -160,7 +169,16 @@ export class Attitude {
           const weight = duration / dt;
           this.driveLateral.addScaledVector(drive.lateral, weight);
           this.fractions ??= new Array<number>(drive.fractions.length).fill(0);
-          for (let i = 0; i < this.fractions.length; i++) this.fractions[i] += drive.fractions[i] * weight;
+          // Weight nozzle shares by impulse. While the shoulders fire, the
+          // main bank also supplies their opposing axial component.
+          const brakeN = (drive.brakeThrustN ?? 0) * weight;
+          const extra = brakeN && mixer?.netN ? brakeN * this.vehicle.brakes!.axialFraction / mixer.netN : 0;
+          for (let i = 0; i < this.fractions.length; i++) this.fractions[i] += drive.fractions[i] * (weight + extra);
+          if (brakeN && drive.brakeFractions) {
+            this.assistBrakeN += brakeN;
+            this.shoulderShares ??= new Array<number>(drive.brakeFractions.length).fill(0);
+            for (let i = 0; i < this.shoulderShares.length; i++) this.shoulderShares[i] += drive.brakeFractions[i] * brakeN;
+          }
         }
         observe?.(jets, duration);
         propellant += 2 * Math.min(force, rcs.jetN) * duration / impulsePerKg;
@@ -170,6 +188,11 @@ export class Attitude {
       if (stationary) break;
       this.integrate(h);
       time += h;
+    }
+    if (this.shoulderShares && this.fractions && mixer?.netN) {
+      const ratio = 1 + this.assistBrakeN * this.vehicle.brakes!.axialFraction / mixer.netN;
+      for (let i = 0; i < this.fractions.length; i++) this.fractions[i] /= ratio;
+      for (let i = 0; i < this.shoulderShares.length; i++) this.shoulderShares[i] /= this.assistBrakeN;
     }
     this.rcsFlow = Math.min(propellant / dt, this.maxFlow);
     gyro.crossVectors(this.omega, this.angularMomentum);

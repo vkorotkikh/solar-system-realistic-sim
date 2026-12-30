@@ -491,8 +491,11 @@ Martian ships. **Look inside** opens a cutaway in the tab, also for Starship
 Block 3 and Drover Heavy, which cannot be flown yet. Those two models need the
 backend. The Martian ships work with the frontend alone.
 
-A ship flies on while you look at **Solar System**. Choose **Starship** to
-return to it.
+The ship, planets, Sun’s rotation and solar wind share the [flight clock](docs/flight-timing.md).
+Choose **Flight → Time scale → Real time** for 1×. The ship keeps flying while
+you look at **Solar System**. Use **Hold flight & explore Sun** to freeze the
+ship and regain the solar speed slider. Returning to **Starship** restores
+the flight date and your controls.
 
 | Ship | Length | Dry mass | Command limit | Configuration |
 | --- | ---: | ---: | ---: | --- |
@@ -596,16 +599,21 @@ setting. **−** and **+** change thrust by 0.1 g up to 1 g, then by 1 g. They
 also work as keys when the pilot canvas has focus. Choose **Cut thrust** or
 press **X** to coast. The exterior flight strip also has throttle buttons.
 
-Enable **Thrust assist** to turn faster during a partial manual burn. Hyperion,
-Pavonis, Acheron and Scirocco vary individual engine loads for pitch and yaw.
-On Hyperion, select **Brakes** and tap **−** to leave room for steering on
-the braking engines. Roll and coasting still use maneuvering jets, as do
-Kite, autopilot and timed escape routes.
+**Thrust assist** starts on for Hyperion, Pavonis, Acheron and Scirocco.
+It shifts thrust between engines for pitch and yaw during a manual burn.
+Maneuvering jets handle roll and coasting turns. Kite, autopilot and timed
+escape routes use the jets for steering.
+
+During a forward burn, Hyperion can also use its 1 g shoulder brakes when they
+add turning torque. Try a large yaw at 5 g with full tanks. At 9 g the main
+drives can already be delivering all the useful yaw torque. The assist
+switch shows **Brakes** and the counterthrust in g. The main drives compensate to keep
+the same net forward acceleration. Both sets of engines use CO₂ and produce heat.
 
 Try **Starship → Test engines** to compare all seven layouts, including
 Starship Block 3’s six engines. For the diagrams, script walkthrough and
-turn measurements, open the [flight controls guide](docs/plans/flight-controls/index.html)
-locally in a browser. The [pilot instructions](docs/plans/2026-12-29-starship-instruments.md)
+earlier turn measurements, open the [flight controls guide](docs/plans/flight-controls/index.html)
+locally in a browser. The [current pilot instructions](docs/plans/2026-12-29-starship-instruments.md)
 include a screenshot and a practice turn.
 
 **Pilot view and collision avoidance**
@@ -633,8 +641,10 @@ within your device’s pixel budget. See the [illustrated visor guide](docs/plan
 
 The white cross marks the bow. The green diamond shows the direction
 you've asked it to face. The cyan **VEL** ring shows your actual direction of
-travel relative to the named body. **Drift** measures the angle between
-the bow and travel. The amber **RETRO** ring marks the opposite direction.
+travel relative to the named body. During a manual turn, **TO AIM** measures
+the angle from the bow to the diamond. **Drift** measures the angle from the
+bow to **VEL**. Drift can grow as the bow turns faster than the flight path
+bends, even at +9 g. The amber **RETRO** ring marks the opposite direction.
 You can still be closing on Mars with the planet behind you. **Altitude**
 gives way to **Range** when tracking a distant destination.
 
@@ -828,6 +838,8 @@ The [delivery contract](docs/solar-render-delivery.md) explains when an old back
 Snapshot transitions use a fixed 1.5-second decorative blend; [rotation and display scope](docs/solar-rotation-and-display.md) describes its timing and magnetic-field attachment.
 
 **Display → Solar wind tracers** is off by default at both scales. Turn it on with a running solar backend to see the current tracer count. Bulk plasma moves radially at its launch speed in simulated time. The synthetic magnetic field and estimated density determine launch directions and population. Amber indicates slower wind and blue indicates faster wind. For a close look, try one simulated hour per second.
+
+**Pilot view** hides the tracers and Parker spiral lines. Switch back to **Solar System** to see your chosen overlays at the flight rate. **Realistic scale** leaves the clock unchanged.
 
 [What leaves the Sun?](docs/articles/solar-wind-and-radiation/index.html) plays both wind views offline and lets you follow a synthetic X-ray pulse and change the angle of sunlight. See the [wind guide](docs/solar-wind-interpretation.md), [radiation calculations](docs/solar-radiation.md), [daily EUV validation](docs/solar-euv-reference.md) and [space weather research priorities](docs/space-weather-priorities.md).
 

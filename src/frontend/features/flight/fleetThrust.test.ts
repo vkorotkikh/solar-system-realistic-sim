@@ -12,11 +12,10 @@ const six = { ...pavonis, name: 'Six-nozzle test stand', nozzles: inspectionNozz
 const clusters = fleet.map(({ ship }) => ship).filter(ship => ship.nozzles.length > 1);
 const standardBurns = [...clusters, six].map(ship => ({ ship, demand: .38 }));
 
-function start(ship: FlightVehicle, demand: number, assist: boolean) {
+function start(ship: FlightVehicle, demand: number) {
   const flight = new MarsFlight(J2000_JD, () => [
     { name: 'Mars', centre: new Vector3(), radius: 3_389_500, mu: 0 },
   ], ship);
-  flight.driveAssist = assist;
   flight.demand = demand;
   return flight;
 }
@@ -25,7 +24,8 @@ it.each([...standardBurns, { ship: pavonis, demand: 11 }, { ship: six, demand: 1
   '$ship.name at $demand g turns from the impulse of the reported nozzles and steering jets',
   ({ ship, demand }) => {
     for (const [yaw, pitch] of [[1, 0], [0, 1]]) {
-      const f = start(ship, demand, true);
+      const f = start(ship, demand);
+      expect(f.driveAssist).toBe(true);
       f.nudge(yaw, pitch);
       const before = f.attitude.orientation.clone();
       const { com } = f.properties;
@@ -67,7 +67,7 @@ it.each([...standardBurns, { ship: pavonis, demand: 11 }, { ship: six, demand: 1
 );
 
 it('can give all six engines distinct shares during a small oblique correction', () => {
-  const f = start(six, .38, true);
+  const f = start(six, .38);
   f.nudge(.0002, -.0003);
   f.advance(.1);
   const fractions = f.driveFractions!;
@@ -77,7 +77,8 @@ it('can give all six engines distinct shares during a small oblique correction',
 });
 
 function settle(ship: FlightVehicle, demand: number, assist: boolean) {
-  const f = start(ship, demand, assist);
+  const f = start(ship, demand);
+  if (!assist) f.driveAssist = false;
   f.nudge(Math.PI / 2, 0);
   while (f.elapsed < 240 && !f.impact && (f.turnRemaining > .001 || f.attitude.omega.length() > .0001)) {
     f.advance(.5);
@@ -99,7 +100,7 @@ it.each([...standardBurns, { ship: arsia, demand: -.5 }])(
 );
 
 it('keeps spin on a mid-turn cut, slows on the jets and settles after relighting', () => {
-  const f = start(arsia, .38, true);
+  const f = start(arsia, .38);
   f.nudge(Math.PI / 2, 0);
   f.advance(8);
   const rate = f.attitude.omega.length();
@@ -119,8 +120,8 @@ it('keeps spin on a mid-turn cut, slows on the jets and settles after relighting
 });
 
 it('tracks a combined yaw, pitch and roll through one minute of warp as at 60 Hz', () => {
-  const warp = start(arsia, 5, true);
-  const realtime = start(arsia, 5, true);
+  const warp = start(arsia, 5);
+  const realtime = start(arsia, 5);
   for (const f of [warp, realtime]) f.nudge(.7, .5, .8);
   warp.advance(60);
   for (let i = 0; i < 60 * 60; i++) realtime.advance(1 / 60);
@@ -133,12 +134,20 @@ it('tracks a combined yaw, pitch and roll through one minute of warp as at 60 Hz
 it.each([{ ship: kite, demand: .38 }, { ship: arsia, demand: 0 }, { ship: scirocco, demand: 8 }])(
   '$ship.name at $demand g retains jet-only control when no balanced thrust split is available',
   ({ ship, demand }) => {
-    const classic = start(ship, demand, false);
-    const assisted = start(ship, demand, true);
+    const classic = start(ship, demand);
+    classic.driveAssist = false;
+    const assisted = start(ship, demand);
+    if (ship === kite) {
+      expect(assisted.driveAssist).toBe(false);
+      assisted.driveAssist = true;
+      expect(assisted.driveAssist).toBe(false);
+    }
     for (const f of [classic, assisted]) {
       f.nudge(.5, -.7, .3);
       f.advance(10);
       expect(f.driveFractions).toBeUndefined();
+      expect(f.assistBrakeG).toBe(0);
+      expect(f.assistBrakeFractions).toBeUndefined();
       expect(f.rcsPropellant).toBeGreaterThan(0);
     }
     expect(assisted.attitude.orientation).toEqual(classic.attitude.orientation);

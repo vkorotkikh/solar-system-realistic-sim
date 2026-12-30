@@ -33,6 +33,7 @@ export class CourseForecastAttitude {
   }
 
   get maxFlow() { return this.attitude.maxFlow; }
+  get assistBrakeN() { return this.attitude.assistBrakeN; }
   get rcsFlow() { return this.attitude.rcsFlow; }
   get aligned() {
     return this.manual && routeAligned(this.attitude.orientation.angleTo(this.manual), this.attitude.omega.length());

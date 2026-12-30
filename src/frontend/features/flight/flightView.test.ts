@@ -82,7 +82,7 @@ const otherHulls = [
   { vehicle: kite, file: 'battlecruiser-heavy-v3/models/kite-corvette.glb', glareScale: 5.2 / 18 },
 ];
 
-async function assistedView(file: string, vehicle = arsia) {
+async function assistedView(file: string, vehicle = arsia, burn = { demand: .5, yaw: .6, pitch: .23 }) {
   const model = await exportedModel(file);
   vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValue(model);
   const camera = new PerspectiveCamera();
@@ -92,8 +92,8 @@ async function assistedView(file: string, vehicle = arsia) {
     { name: 'Mars', centre: new Vector3(), mu: 0, radius: 3389500 },
   ], vehicle);
   flight.driveAssist = true;
-  flight.demand = .5;
-  flight.nudge(.6, .23);
+  flight.demand = burn.demand;
+  flight.nudge(burn.yaw, burn.pitch);
   flight.advance(.5);
   view.update(flight, mars);
   return { model, view, flight, mars };
@@ -136,6 +136,52 @@ it.each([{ vehicle: arsia, file: hyperionFile }, ...otherHulls])(
     view.dispose();
   },
 );
+
+it('lights the extra main thrust and the assisting shoulder jets together on Hyperion', async () => {
+  // A reduced reactor rating leaves room for only a partial, asymmetric brake burn.
+  const hull = { ...arsia, reactorPowerW: 400e15 };
+  const { view, flight, mars } = await assistedView(hyperionFile, hull, { demand: 5, yaw: 2.7, pitch: 0 });
+  const brakes = view.root.getObjectsByProperty('name', 'Brake plume');
+  const main = view.root.getObjectByName('Main drive plumes')!;
+  expect(flight.brakeDoors).toBeGreaterThan(0);
+  expect(flight.brakeDoors).toBeLessThan(1);
+  expect(main.visible).toBe(true);
+  expect(brakes.some(jet => jet.visible)).toBe(false);
+  expect(pilotHoloDrive(flight).assist).toBeUndefined();
+
+  flight.advance(arsia.brakes!.travelSeconds - flight.elapsed + .1);
+  flight.thermal.limited = true;
+  view.update(flight, mars);
+  expect(flight.thermal.limited).toBe(true);
+  const pilot = pilotHoloDrive(flight);
+  expect(flight.thermal.limited).toBe(true);
+  expect(flight.assistBrakeG).toBeGreaterThan(0);
+  expect(pilot.assist?.mode).toBe('reverse');
+  expect(main.visible).toBe(true);
+  for (const [i, share] of flight.driveFractions!.entries()) {
+    const g = (flight.axialG + flight.assistBrakeG) * arsia.nozzles.length * share;
+    const power = Math.sqrt(g / (1 + g));
+    expect(pilot.jetPowers![i]).toBeCloseTo(power, 8);
+    expect(main.children[2 * i].scale.y).toBeCloseTo(7 * power, 8);
+  }
+  expect(brakes).toHaveLength(arsia.brakes!.mountsM.length);
+  const shares = flight.assistBrakeFractions!;
+  expect(Math.max(...shares) - Math.min(...shares)).toBeGreaterThan(.05);
+  for (const [i, jet] of brakes.entries()) {
+    const g = flight.assistBrakeG * brakes.length * shares[i];
+    const power = Math.sqrt(Math.min(1, g / flight.brakeMaxG));
+    expect(pilot.assist!.jetPowers![i]).toBeCloseTo(power, 8);
+    expect(jet.visible).toBe(power > 0);
+    const mouth = jet.parent as Mesh<BufferGeometry, MeshStandardMaterial>;
+    expect(mouth.material.emissiveIntensity).toBeCloseTo(4 * power, 8);
+  }
+  flight.driveAssist = false;
+  view.update(flight, mars);
+  expect(main.visible).toBe(true);
+  expect(brakes.some(jet => jet.visible)).toBe(false);
+  expect(pilotHoloDrive(flight).assist).toBeUndefined();
+  view.dispose();
+});
 
 it('switches Hyperion from assisted main engines to the canted brakes only after the shutters open', async () => {
   const { view, flight, mars } = await assistedView(hyperionFile);

@@ -36,7 +36,11 @@ for (const ship of ['Hyperion', 'Pavonis', 'Acheron', 'Scirocco', 'Kite']) {
     await expect(el('pilot-g')).toHaveText('+0.38 g');
     if (ship === 'Kite') await expect(mix).toBeHidden();
     else {
+      await expect(mix).toHaveAttribute('aria-pressed', 'true');
+      await expect(el('pilot-mix-status')).toHaveText('On');
+      await mix.click();
       await expect(mix).toHaveAttribute('aria-pressed', 'false');
+      await expect(el('pilot-mix-status')).toHaveText('Off');
       await mix.click();
       await expect(mix).toHaveAttribute('aria-pressed', 'true');
     }
@@ -61,6 +65,30 @@ for (const ship of ['Hyperion', 'Pavonis', 'Acheron', 'Scirocco', 'Kite']) {
   });
 }
 
+test('Hyperion reports assisted braking while retaining a forward burn', async ({ page }) => {
+  const { el, errors } = await launch(page, 'hyperion&view=pilot&approach=mars');
+  const mix = el('pilot-mix'), status = el('pilot-mix-status');
+  await expect(el('flight-state')).toHaveText('Paused');
+  await el('panel-toggle').click();
+  await el('flight-rate').selectOption('1');
+  await el('panel-close').click();
+  await el('pilot-toggle').click();
+  // At 0.38 g, a 60° turn still needs shoulder help for several seconds after the doors open.
+  for (let i = 0; i < 12; i++) await page.keyboard.press('Shift+d');
+  await expect(el('flight-turn')).toHaveText('60.0°');
+  await expect(status).toHaveText('On');
+  await page.keyboard.press('Space');
+  await expect(status).toHaveText(/^Brakes <?\d\.\d{2} g$/, { timeout: 30_000 });
+  await expect(mix).toHaveAttribute('aria-pressed', 'true');
+  await expect(el('pilot-brake')).toHaveAttribute('aria-pressed', 'false');
+  await expect(el('pilot-demand')).toHaveText('+0.38 g');
+  await expect(el('pilot-g')).toHaveText('+0.38 g');
+  await mix.click();
+  await expect(status).toHaveText('Off');
+  await expect(el('pilot-g')).toHaveText('+0.38 g');
+  expect(errors).toEqual([]);
+});
+
 test('moving the throttle leaves the helm alone and a queued route keeps control', async ({ page }) => {
   const { el, errors } = await launch(page, 'hyperion&view=pilot&approach=mars');
   const canvas = el('space-canvas'), power = el('pilot-power');
@@ -80,10 +108,12 @@ test('moving the throttle leaves the helm alone and a queued route keeps control
   await expect(el('pilot-demand')).toHaveText('0.00 g');
   await el('flight-route').click();
   for (const id of ['less', 'more', 'toggle', 'mix', 'brake']) await expect(el('pilot-' + id)).toBeDisabled();
+  await expect(el('pilot-mix-status')).toHaveText('Locked');
   await canvas.press('=');
   await expect(el('flight-nav-phase')).toContainText('Flying avoidance route');
   await expect(el('pilot-demand')).toHaveText('0.00 g');
   await canvas.press('x');
+  await expect(el('pilot-mix-status')).toHaveText('On');
   await canvas.press('Shift+=');
   await expect(el('pilot-demand')).toHaveText('+0.10 g');
   await canvas.press('-');
@@ -120,6 +150,7 @@ test.describe('phone', () => {
     await expect(el('pilot-g')).toHaveText('-0.90 g', { timeout: 30_000 });
     await el('pilot-more').tap();
     await expect(el('pilot-g')).toHaveText('-1.00 g');
+    await expect(el('pilot-mix-status')).toHaveText('On');
     await el('pilot-toggle').tap();
     await expect(el('pilot-g')).toHaveText('0.00 g');
     await expect(el('pilot-brake')).toHaveAttribute('aria-pressed', 'false');
@@ -139,8 +170,10 @@ test.describe('phone', () => {
     await expect(el('flight-live-g')).toHaveText('0.20 g');
     await el('flight-less').tap();
     await expect(el('flight-live-g')).toHaveText('0.10 g');
-    await el('flight-mix').tap();
     await expect(el('flight-mix')).toHaveAttribute('aria-pressed', 'true');
+    await expect(el('flight-mix-status')).toHaveText('On');
+    await el('flight-mix').tap();
+    await expect(el('flight-mix')).toHaveAttribute('aria-pressed', 'false');
     await el('flight-cut').tap();
     await expect(el('flight-live-g')).toHaveText('0.00 g');
     await el('flight-burn').tap();
@@ -148,15 +181,17 @@ test.describe('phone', () => {
     await el('panel-toggle').tap();
     await el('flight-pilot').tap();
     await expect(el('panel-toggle')).toHaveAttribute('aria-expanded', 'false');
-    await expect(el('pilot-mix')).toHaveAttribute('aria-pressed', 'true');
+    await expect(el('pilot-mix')).toHaveAttribute('aria-pressed', 'false');
+    await expect(el('pilot-mix-status')).toHaveText('Off');
     await expect(el('pilot-demand')).toHaveText('+0.10 g');
     await el('space-canvas').press('d');
     await expect(el('flight-heading')).toHaveValue('manual');
     await expect(el('pilot-g')).toHaveText('+0.10 g');
     await el('pilot-mix').tap();
-    await expect(el('pilot-mix')).toHaveAttribute('aria-pressed', 'false');
+    await expect(el('pilot-mix')).toHaveAttribute('aria-pressed', 'true');
     await el('pilot-toggle').tap();
     await expect(el('flight-live-g')).toHaveText('0.00 g');
+    await expect(el('flight-mix-status')).toHaveText('On');
     expect(errors).toEqual([]);
   });
 });

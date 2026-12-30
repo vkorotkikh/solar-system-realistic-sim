@@ -1,4 +1,22 @@
 import { AdditiveBlending, DoubleSide, Group, Mesh, PlaneGeometry, ShaderMaterial } from 'three';
+import type { MarsFlight } from './marsFlight';
+
+/** Both displays light the delivered thrust of each bank. The main engines
+ * also supply the acceleration cancelled by the assisting shoulder brakes. */
+export function driveBankOutput(f: MarsFlight) {
+  // Reading instantaneous acceleration updates the thermal limiter's indicator.
+  const limited = f.thermal.limited;
+  const g = f.axialG;
+  const brakesReady = f.vehicle.brakes && f.brakeDoors === 1;
+  const assist = brakesReady && g > 0 ? f.assistBrakeG : 0;
+  f.thermal.limited = limited;
+  return {
+    mainG: Math.max(0, g) + assist,
+    mainFractions: g > 0 ? f.driveFractions : undefined,
+    brakeG: brakesReady && g < 0 ? -g : assist,
+    brakeFractions: g < 0 ? f.driveFractions : assist > 0 ? f.assistBrakeFractions : undefined,
+  };
+}
 
 /** Apply the existing brightness curves to each nozzle's share of delivered thrust.
  * Equal shares reproduce the original bank-wide power on both displays. */

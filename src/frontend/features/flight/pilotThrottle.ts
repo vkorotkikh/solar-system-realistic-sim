@@ -1,11 +1,21 @@
 import type { MarsFlight } from './marsFlight';
+import { supportsDriveAssist } from './vehicles';
 
 function limit(f: MarsFlight) {
   return f.brakesSelected ? f.brakeMaxG : f.vehicle.maxGravityG;
 }
 
 export function hasDriveAssist({ vehicle }: MarsFlight) {
-  return vehicle.nozzles.length > 1 || (vehicle.brakes?.mountsM.length ?? 0) > 1;
+  return supportsDriveAssist(vehicle);
+}
+
+/** On means armed. Show brake output only while it contributes to a forward burn. */
+export function driveAssistStatus(f: Pick<MarsFlight, 'driveAssist' | 'assistBrakeG'>, available: boolean) {
+  if (!available) return 'Locked';
+  if (!f.driveAssist) return 'Off';
+  const g = f.assistBrakeG;
+  if (!g) return 'On';
+  return 'Brakes ' + (g < .01 ? '<0.01' : g.toFixed(2)) + ' g';
 }
 
 /** Use the same interlocks for button state and commands, including keyboard input. */

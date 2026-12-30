@@ -1,0 +1,119 @@
+import { Vector3 } from 'three';
+import { expect, it } from 'vitest';
+import { createDriveMixer, type DriveMixer } from './driveMixer';
+import { massProperties } from './massProperties';
+import { createPairedDriveMixer } from './pairedDriveMixer';
+import { arsia, pavonis } from './vehicles';
+
+const { mass, com } = massProperties(arsia.propellantKg);
+const g = mass * arsia.standardGravity;
+const { axialFraction, mountsM } = arsia.brakes!;
+const yaw = new Vector3(0, 1, 0);
+const roll = new Vector3(0, 0, 1);
+const make = (net: number, gross = 15, centre = com) =>
+  createPairedDriveMixer(arsia, centre, net * g, mass, gross * g)!;
+const ordinary = (net: number, centre = com) => createDriveMixer(arsia, centre, net * g, false, mass)!;
+
+// Rebuild the actual force and moment about the loaded COM from nozzle
+// output, using the 10° projected cant of the shoulder exits.
+function verify(mixer: DriveMixer, request: Vector3, centre: Vector3, grossG: number) {
+  const result = mixer.allocate(request);
+  const brakeN = result.brakeThrustN ?? 0;
+  const mainN = mixer.netN! + axialFraction * brakeN;
+  expect((mainN + brakeN) / g).toBeLessThanOrEqual(grossG + 1e-12);
+  const force = new Vector3(), moment = new Vector3();
+  function add(point: Vector3, reaction: Vector3, cap: number) {
+    expect(reaction.length() / cap).toBeLessThanOrEqual(1 + 1e-12);
+    force.add(reaction);
+    moment.add(point.sub(centre).cross(reaction));
+  }
+  expect(result.fractions.reduce((a, b) => a + b)).toBeCloseTo(1, 12);
+  expect(Math.min(...result.fractions)).toBeGreaterThanOrEqual(0);
+  arsia.nozzles.forEach(([x, y], i) => {
+    add(new Vector3(x, y, 0), new Vector3(0, 0, result.fractions[i] * mainN), arsia.thrustN / arsia.nozzles.length);
+  });
+  if (brakeN) {
+    const split = result.brakeFractions!;
+    expect(split.reduce((a, b) => a + b)).toBeCloseTo(1, 12);
+    expect(Math.min(...split)).toBeGreaterThanOrEqual(0);
+    const cant = -Math.tan(10 * Math.PI / 180);
+    mountsM.forEach(([x, y, z], i) => {
+      const jet = new Vector3(Math.sign(x) * cant, Math.sign(y) * cant, -1).setLength(split[i] * brakeN);
+      add(new Vector3(x, y, z), jet, g / axialFraction / mountsM.length);
+    });
+  }
+  expect(force.distanceTo(result.lateral.clone().setZ(mixer.netN!)) / g).toBeLessThan(1e-11);
+  expect(moment.distanceTo(result.torque) / g).toBeLessThan(1e-9);
+  return result;
+}
+
+it('keeps ordinary trim and small powered corrections on the main bank, leaving roll to the jets', () => {
+  const mixer = make(5);
+  expect(mixer.netN).toBe(5 * g);
+  expect(mixer.capacity(roll)).toBe(0);
+  for (const request of [new Vector3(), roll, new Vector3(30 * g, -45 * g, g)]) {
+    expect(mixer.allocate(request)).toEqual(ordinary(5).allocate(request));
+  }
+});
+
+it('improves saturated 5 g yaw with 6 g main and 1 g symmetric braking, preserving 5 g net', () => {
+  const mixer = make(5), normal = ordinary(5).capacity(yaw);
+  expect((mixer.capacity(yaw) - normal) / g).toBeCloseTo(49.5, 10);
+  const burn = verify(mixer, yaw.clone().multiplyScalar(2 * normal), com, 15);
+  expect(burn.torque.y / g).toBeCloseTo(mixer.capacity(yaw) / g, 10);
+  expect(burn.brakeThrustN! * axialFraction / g).toBeCloseTo(1, 12);
+  expect(burn.lateral.length() / g).toBeLessThan(1e-12);
+});
+
+it('uses only the increment required for the requested torque, including cant and off-centre roll', () => {
+  const centre = new Vector3(1, -2, 166);
+  const mixer = make(5, 15, centre);
+  const arm = 44 / Math.SQRT2 - (283.25 - centre.z) * Math.tan(10 * Math.PI / 180);
+  const target = ordinary(5, centre).capacity(yaw) + .2 * g * (49.5 + arm);
+  const burn = verify(mixer, new Vector3(0, target, -g), centre, 15);
+  expect(burn.torque.y).toBe(target);
+  expect(burn.brakeThrustN! * axialFraction / g).toBeCloseTo(.2, 12);
+  expect(burn.lateral.x / g).toBeCloseTo(-.2 * Math.tan(10 * Math.PI / 180), 12);
+  expect(Math.abs(burn.torque.z)).toBeGreaterThan(0);
+});
+
+it('stops at the gross nozzle force limit before the shoulder rating', () => {
+  const mixer = make(5, 5.5);
+  const burn = verify(mixer, yaw.clone().multiplyScalar(1e14), com, 5.5);
+  expect(burn.brakeThrustN! / g).toBeCloseTo(.5 / (1 + axialFraction), 12);
+  expect(burn.lateral.x).toBeLessThan(0);
+});
+
+it('keeps 9 g wet yaw on the saturated mains while allowing a useful oblique correction', () => {
+  const mixer = make(9), baseline = ordinary(9);
+  const request = yaw.clone().multiplyScalar(1e14);
+  expect(mixer.capacity(yaw) / g).toBeCloseTo(baseline.capacity(yaw) / g, 10);
+  expect(mixer.allocate(request)).toEqual(baseline.allocate(request));
+  const diagonal = new Vector3(-1, 1, 0).normalize();
+  expect(mixer.capacity(diagonal)).toBeGreaterThan(baseline.capacity(diagonal));
+  const burn = verify(mixer, diagonal.multiplyScalar(1e14), com, 15);
+  expect(burn.brakeThrustN! * axialFraction / g).toBeCloseTo(.25, 12);
+});
+
+it('honours the same directional limits in the controller and the nozzle allocation across the throttle range', () => {
+  for (const net of [.38, 5, 7.25, 9, 12, 14.9]) {
+    const mixer = make(net), baseline = ordinary(net);
+    for (let i = 0; i < 16; i++) {
+      const angle = i * Math.PI / 8;
+      const axis = new Vector3(Math.cos(angle), Math.sin(angle), 0);
+      const max = mixer.capacity(axis), min = baseline.capacity(axis);
+      expect(max / g).toBeGreaterThanOrEqual(min / g - 1e-10);
+      for (const amount of [(max + min) / 2, max * 2]) {
+        const burn = verify(mixer, axis.clone().multiplyScalar(amount), com, 15);
+        expect(burn.torque.setZ(0).distanceTo(axis.clone().multiplyScalar(Math.min(max, amount))) / g).toBeLessThan(1e-9);
+      }
+    }
+  }
+});
+
+it('requires two real banks, a positive trimmable main burn, and room in the gross force budget', () => {
+  expect(createPairedDriveMixer(pavonis, com, g, mass, 2 * g)).toBeUndefined();
+  for (const net of [0, -1, NaN, Infinity, arsia.thrustN / g]) expect(make(net, 16)).toBeUndefined();
+  expect(make(5, 5)).toBeUndefined();
+  expect(make(5, 6, new Vector3(60, 0, 170))).toBeUndefined();
+});

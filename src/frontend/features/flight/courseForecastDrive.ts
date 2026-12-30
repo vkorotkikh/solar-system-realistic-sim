@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { advanceDoors, assistedBurn, grossThrust, timeToOpen } from './assistedBurn';
 import { CourseForecastAttitude } from './courseForecastAttitude';
 import type { CourseBurn } from './coursePropagation';
 import type { NavBody } from './guidance';
@@ -40,6 +41,7 @@ export function forecastDrive(f: MarsFlight, burn: CourseBurn | null) {
   const impulse = driveImpulsePerKg(f.vehicle);
   const dry = f.mass - f.propellant;
   let fuel = f.propellant;
+  let doors = f.brakeDoors;
   const thrust = new Vector3();
   let until = 0;
 
@@ -59,20 +61,23 @@ export function forecastDrive(f: MarsFlight, burn: CourseBurn | null) {
     // full nozzle impulse for heat and fuel, and the net force for motion.
     const mass = dry + fuel;
     const opening = time < ignition;
-    let mixer = assist && !opening ? f.driveMixer(thermal.limit(requested * mass, 0), mass) : undefined;
+    let primary = assist && !opening ? f.driveMixer(thermal.limit(requested * mass, 0), mass) : undefined;
     const interval = Math.min((opening ? ignition : cutoff) - time, burn ? Infinity : end - time,
-      attitude.interval(position, velocity, sources, requested, !!mixer));
+      primary && !brakes && doors > 0 ? timeToOpen(f, doors) : Infinity,
+      attitude.interval(position, velocity, sources, requested, !!primary));
     const force = opening ? 0 : thermal.limit(requested * mass, interval);
     const a = force / mass;
     const untilDry = a ? impulse * Math.log1p(fuel / dry) / a : Infinity;
     const dt = Math.min(interval, untilDry);
     const canSteer = fuel > dt * (attitude.maxFlow + mass * a / impulse);
-    if (!canSteer) mixer = undefined;
-    else if (assist && thermal.limited) mixer = f.driveMixer(force, mass);
-    thrust.copy(attitude.step(dt, canSteer, a * axial, mass, mixer));
+    if (!canSteer) primary = undefined;
+    else if (assist && thermal.limited) primary = f.driveMixer(force, mass);
+    const step = assistedBurn(f, primary, force, mass, fuel, thermal, doors, dt);
+    thrust.copy(attitude.step(dt, canSteer, a * axial, mass, step.mixer));
+    doors = advanceDoors(f, doors, dt, !!brakes || step.deploy || attitude.assistBrakeN > 0);
 
     // Integrate simultaneous constant-g and steering flows over this step.
-    const x = a * dt / impulse;
+    const x = grossThrust(f, force, attitude.assistBrakeN) / mass * dt / impulse;
     const loss = -Math.expm1(-x);
     const jets = attitude.rcsFlow * dt;
     const total = mass * loss + jets * (x ? loss / x : 1);

@@ -96,6 +96,11 @@ const origin = new Vector3();
 export const plumeLength = (power: number) => 9 + 24 * power;
 
 export function drawJets(ctx: Paint, attitude: Quaternion, scale: number, drive: Drive, front: boolean): void {
+  drawBank(ctx, attitude, scale, drive, front);
+  if (drive.assist) drawBank(ctx, attitude, scale, drive.assist, front);
+}
+
+function drawBank(ctx: Paint, attitude: Quaternion, scale: number, drive: Drive, front: boolean): void {
   const brake = drive.mode === 'reverse';
   for (const [i, jet] of drive.jets.entries()) {
     const power = drive.jetPowers?.[i] ?? drive.power;

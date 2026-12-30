@@ -14,7 +14,7 @@ import { KITE } from './bayDynamics';
 import { COURSE_MAP_LOCAL_RADII, createCourseMap } from './courseMap';
 import type { CourseForecast } from './courseTypes';
 import { pilotLookPose } from './pilotLookPose';
-import { createDriveGlare, createPlumeMaterial, driveLighting } from './driveGlare';
+import { createDriveGlare, createPlumeMaterial, driveBankOutput, driveLighting } from './driveGlare';
 import { dropshipShot, rigDropships } from './dropshipView';
 import { rigBrakes } from './brakingRig';
 import { attachHullLights } from './hullLights';
@@ -369,9 +369,8 @@ export async function loadFlightView(
     craft.quaternion.copy(q).multiply(bodyFromGLTF);
     up.set(0,1,0).applyQuaternion(q);
     const kite = vehicle.hasHangar ? updateHangar(flight) : undefined;
-    const g = flight.axialG;
-    const fractions = flight.driveFractions;
-    const { power, jetPowers } = driveLighting(Math.max(0, g), fractions);
+    const drive = driveBankOutput(flight);
+    const { power, jetPowers } = driveLighting(drive.mainG, drive.mainFractions);
     for (const [exit, i] of exits) exit.emissiveIntensity = 4 * (jetPowers?.[i] ?? power);
     glare.setPower(power, jetPowers);
     jets.visible = power > 0;
@@ -383,7 +382,7 @@ export async function loadFlightView(
       outer.material.uniforms.power.value = value;
     }
     updateHull(flight);
-    updateBrakes?.(flight.brakeDoors, Math.max(0, -g), fractions);
+    updateBrakes?.(flight.brakeDoors, drive.brakeG, drive.brakeFractions);
     const map = view === 'map' ? mapFrame(flight) : undefined;
     follow(flight, map);
     const pilot = map?.pilot;
