@@ -100,3 +100,29 @@ dialog a small{color:#a6b2bc;font-family:var(--mono);letter-spacing:.07em}
   #count{font-size:11px}.actions button{padding:0 8px;font-size:11px}
   #viewtools{gap:3px}
 }
+#demo{background:#ff8853;color:#161617;border:0}
+#demo:hover{background:#ffa374}
+.playing main>:not(#film){display:none}
+.playing canvas{cursor:default}
+#film{position:absolute;bottom:calc(var(--gap) + env(safe-area-inset-bottom));left:var(--gap);right:var(--gap);text-shadow:0 1px 16px #000a}
+#shot{margin:8px 0;font-size:clamp(30px,3.6vw,68px)}
+#caption{font-size:clamp(14px,1.28vw,25px);text-wrap:balance;line-height:1.42;margin:0 0 18px;max-width:72ch}
+.transport{display:flex;align-items:center;gap:1.2vw;font:13px var(--mono);pointer-events:auto}
+.transport button{background:#111a24cb;border:var(--edge);border-radius:8px;font:600 13px Arial;height:40px;padding:0 14px}
+#toggle{background:#f6f4ee;color:#151619;width:82px}
+#scrub{flex:1;min-width:40px;cursor:pointer;accent-color:var(--accent);height:32px}
+#elapsed{white-space:nowrap}
+@media(max-width:700px){
+  #elapsed{display:none}
+  #toggle{width:64px}
+  .transport button{padding:0 9px}
+  #caption{margin-bottom:9px}
+  #shot{font-size:26px}
+  .actions:has(#demo:not([hidden])) #brief span{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+  .actions:has(#demo:not([hidden])) #brief{min-width:36px;padding:0 8px}
+}
+@media(max-height:470px){
+  #caption{font-size:12px;margin-bottom:3px}
+  #shot{font-size:22px;margin:4px 0}
+  .transport button{height:30px}
+}

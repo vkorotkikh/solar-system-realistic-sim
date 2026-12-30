@@ -2,6 +2,7 @@ import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { shot, chapterAt } from './sequence.mjs';
 import { assemble } from './assembly.mjs';
 import { terrain, contactMap } from './terrain.mjs';
 
@@ -48,6 +49,7 @@ export function makeStage(canvas, onSelect) {
   const dust = new T.Fog(0xe7ad86,19,179);
   const bounds = new T.Box3(), center=new T.Vector3(), size=new T.Vector3();
   const ray = new T.Raycaster();
+  let reel, chapter=-1, playhead=0;
   let grounded=false, detailMode=false;
   let system, entry, alternate, anchor, moving, frame=0, dirty=false, wireMode=false;
   const markers = new Map();
@@ -55,6 +57,7 @@ export function makeStage(canvas, onSelect) {
 
   function draw(time) {
     frame=0;
+    if (reel) return;
     controls.update();
     if (moving && !document.hidden) {
       moving.userData.update(time*.001);
@@ -116,8 +119,9 @@ export function makeStage(canvas, onSelect) {
       }
       controls.target.copy(center);
       if (detail) {
-        controls.target.set(0,37.6,3.2);
-        distance=24;
+        controls.target.set(0,34.6,4);
+        dir.set(5,5.6,18).normalize();
+        distance=narrow ? 34 : 21;
       }
       controls.target.addScaledVector(up,tan*distance*(narrow?-.155:-.045));
       camera.position.copy(controls.target).addScaledVector(dir,distance);
@@ -133,15 +137,49 @@ export function makeStage(canvas, onSelect) {
     request();
   }
 
+  function discard() {
+    if (!system) return;
+    scene.remove(system);
+    system.traverse(m=>{
+      if (m.isSprite) {
+        m.material.map?.dispose();
+        m.material.dispose();
+      } else m.geometry?.dispose();
+    });
+    system=null;
+    markers.clear();
+    contacts.clear();
+  }
+
+  function seek(seconds) {
+    playhead=seconds;
+    const index=chapterAt(seconds);
+    if (index!==chapter) {
+      discard();
+      controls.enabled=false;
+      moving=null;
+      studio.visible=contacts.visible=false;
+      landscape.visible=true;
+      reel=shot(index);
+      system=reel.root;
+      scene.add(system);
+      chapter=index;
+    }
+    camera.aspect=ratio();
+    camera.updateProjectionMatrix();
+    reel.update(seconds,camera);
+    renderer.shadowMap.needsUpdate=true;
+    renderer.render(scene,camera);
+    return reel;
+  }
+
   function load(next, state=false) {
+    discard();
+    reel=null;
+    chapter=-1;
+    controls.enabled=true;
     entry=next;
     alternate=state;
-    if (system) {
-      scene.remove(system);
-      system.traverse(m=>m.geometry?.dispose());
-    }
-    contacts.clear();
-    markers.clear();
     system=assemble(entry,alternate);
     scene.add(system);
     moving = entry.id==='flyer' && state ? system.children[0] : null;
@@ -208,7 +246,7 @@ export function makeStage(canvas, onSelect) {
   let start=null;
   canvas.addEventListener('pointerdown',e=>{start=[e.clientX,e.clientY]});
   canvas.addEventListener('pointerup',e=>{
-    if (!start || !entry.layout || Math.hypot(e.clientX-start[0],e.clientY-start[1])>5) return;
+    if (reel || !start || !entry.layout || Math.hypot(e.clientX-start[0],e.clientY-start[1])>5) return;
     ray.setFromCamera({x:e.clientX/canvas.clientWidth*2-1,y:1-e.clientY/canvas.clientHeight*2},camera);
     let obj=ray.intersectObject(system,true)[0]?.object;
     while(obj && !obj.userData.id) obj=obj.parent;
@@ -217,7 +255,8 @@ export function makeStage(canvas, onSelect) {
 
   function resize() {
     renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);
-    if (entry) home(detailMode);
+    if (reel) seek(playhead);
+    else if (entry) home(detailMode);
   }
   window.addEventListener('resize',resize);
   resize();
@@ -232,5 +271,5 @@ export function makeStage(canvas, onSelect) {
     a.click();
     setTimeout(()=>URL.revokeObjectURL(a.href),2000);
   }
-  return { load, home, wire, pin, download };
+  return { load, home, wire, pin, download, seek };
 }

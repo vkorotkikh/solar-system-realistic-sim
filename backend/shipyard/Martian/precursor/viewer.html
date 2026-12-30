@@ -34,6 +34,7 @@
     <h1 aria-live="polite"></h1>
     <div id="meta"></div>
     <div class="actions">
+      <button id="demo" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l13 8-13 8Z" fill="currentColor"/></svg>Play demo</button>
       <button id="brief"><svg viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h10"/></svg><span>Mission brief</span></button>
       <button id="action" hidden></button>
       <button id="bay" hidden>Inspect bay</button>
@@ -50,6 +51,17 @@
     <h2 id="heading"></h2>
     <div id="contents"></div>
   </dialog>
+  <section id="film" hidden aria-label="Deployment demo">
+    <div class="eyebrow" id="scene"></div>
+    <h2 id="shot"></h2>
+    <p id="caption"></p>
+    <div class="transport">
+      <button id="toggle">Pause</button>
+      <input type="range" id="scrub" min="0" step=".001" aria-label="Deployment time">
+      <output id="elapsed" for="scrub"></output>
+      <button id="exit">Exit demo</button>
+    </div>
+  </section>
   <div id="notice" role="status" hidden></div>
 </main>
 <!-- viewer -->

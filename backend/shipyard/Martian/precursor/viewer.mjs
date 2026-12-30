@@ -1,3 +1,5 @@
+import { tray, cargoKg } from './manifest.mjs';
+import { chapterAt, chapters, duration } from './sequence.mjs';
 import { makeStage } from './stage.mjs';
 import { catalogue, byId } from './catalogue.mjs';
 
@@ -9,7 +11,7 @@ let stage, current, section, alternate, zoomed, lastSite='arcadia';
 const select = id => {
   dialog.close();
   if (location.hash !== '#'+id) location.hash=id;
-  else stage.home();
+  else $('#reset').click();
 };
 function element(tag, text) {
   const el=document.createElement(tag);
@@ -42,6 +44,16 @@ function openPanel(list) {
       stats.append(row);
     }
     content.append(element('p',current.summary),stats);
+    if (current.id==='arcadia' || current.id==='lander') {
+      content.append(element('h3','T1 · First equipment lander'));
+      const cargo=element('dl','');
+      for (const {name,count,kg} of tray) {
+        const row=element('div','');
+        row.append(element('dt',2*count+' × '+name),element('dd',2*count*kg+' kg'));
+        cargo.append(row);
+      }
+      content.append(cargo,element('p','Two '+cargoKg/2+' kg trays. The separate 460 kg of fixed equipment includes the lifts, wings and startup batteries. The full-size survey rovers fly earlier.'));
+    }
     if (current.layout) {
       const items=new Set(current.layout.map(([id])=>id));
       content.append(element('h3','Hardware on site'),...[...items].map(id=>menuLink(byId.get(id))));
@@ -70,6 +82,7 @@ function render() {
   $('#action').hidden=!current.actions && !phase;
   if (phase) $('#action').textContent=phase.action;
   if (current.actions) $('#action').textContent=current.actions[Number(alternate)];
+  $('#demo').hidden=!current.layout;
   $('#bay').hidden=!['carrier','utility'].includes(current.id) || alternate;
   $('#bay').textContent='Inspect bay';
   $('#pins').replaceChildren();
@@ -86,6 +99,7 @@ function render() {
   }
 }
 function show() {
+  stopFilm();
   dialog.close();
   current=byId.get(location.hash.slice(1))??catalogue[0];
   alternate=false;
@@ -114,7 +128,7 @@ $('#brief').onclick=()=>openPanel(false);
 $('#close').onclick=()=>dialog.close();
 dialog.onclick=e=>{if(e.clientX<dialog.getBoundingClientRect().left)dialog.close()};
 $('#action').onclick=()=>{
-  alternate=current.phases ? (Number(alternate)+1)%current.phases.length : !alternate;
+  alternate=(Number(alternate)+1)%(current.phases??current.actions).length;
   render();
 };
 $('#bay').onclick=()=>{
@@ -153,8 +167,70 @@ $('#download').onclick=async()=>{
     setTimeout(()=>message.hidden=true,5000);
   } finally { $('#download').disabled=false; }
 };
+const panel=$('#film'), slider=$('#scrub'), toggle=$('#toggle');
+slider.max=duration;
+let frame=0, last=0, seconds=0;
+function stamp(t) { return Math.floor(t/60)+':'+pad(Math.floor(t%60)); }
+function seek(t) {
+  seconds=Math.min(duration,Math.max(0,t));
+  const shot=stage.seek(seconds);
+  $('#scene').textContent='Mars Precursor  /  '+pad(chapterAt(seconds)+1)+' of '+pad(chapters.length);
+  $('#shot').textContent=shot.title;
+  $('#caption').textContent=shot.caption;
+  slider.value=seconds;
+  slider.setAttribute('aria-valuetext',stamp(seconds)+' · '+shot.title);
+  $('#elapsed').textContent=stamp(seconds)+' / '+stamp(duration);
+  if(seconds>=duration) pause();
+  else toggle.textContent=frame?'Pause':'Play';
+}
+function pause(){
+  cancelAnimationFrame(frame);
+  frame=0;
+  toggle.textContent=seconds===duration?'Replay':'Play';
+}
+function play(){
+  if(seconds===duration) seek(0);
+  toggle.textContent='Pause';
+  last=performance.now();
+  const tick=now=>{
+    frame=requestAnimationFrame(tick);
+    seek(seconds+Math.min(.35,Math.max(0,(now-last)/1000)));
+    last=now;
+  };
+  frame=requestAnimationFrame(tick);
+}
+function stopFilm(){
+  pause();
+  document.body.classList.remove('playing');
+  panel.hidden=true;
+}
+function openFilm(time=0,paused=false) {
+  if ($('#wire').getAttribute('aria-pressed')==='true') $('#wire').click();
+  document.body.classList.add('playing');
+  panel.hidden=false;
+  seek(time);
+  if(!paused) play();
+  toggle.focus({preventScroll:true});
+}
+$('#demo').onclick=()=>openFilm();
+toggle.onclick=()=>frame?pause():play();
+slider.oninput=()=>{pause();seek(Number(slider.value));};
+$('#exit').onclick=()=>{
+  stopFilm();
+  render();
+  $('#demo').focus();
+};
+document.addEventListener('visibilitychange',()=>{if (document.hidden && frame) pause();});
 document.addEventListener('keydown',e=>{
   if (dialog.open || e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey) return;
+  if (!panel.hidden) {
+    if(e.key==='Escape') $('#exit').click();
+    if(e.code==='Space' && e.target.tagName!=='BUTTON'){e.preventDefault();toggle.click();}
+    if(e.key==='ArrowRight' || e.key==='ArrowLeft'){
+      e.preventDefault();pause();seek(seconds+(e.key==='ArrowRight'?1:-1));
+    }
+    return;
+  }
   if (e.key==='ArrowRight') step(1);
   if (e.key==='ArrowLeft') step(-1);
   if (e.key==='Home') $('#reset').click();
@@ -166,6 +242,11 @@ try {
   window.addEventListener('hashchange',show);
   $('#loading').hidden=true;
   $('#ui').hidden=false;
+  const params=new URLSearchParams(location.search);
+  if (params.has('demo') && current.layout) {
+    const time=Number(params.get('demo'));
+    openFilm(Number.isFinite(time)?time:0,params.has('paused'));
+  }
 } catch (err) {
   $('#loading').textContent='The 3D explorer needs a browser with WebGL 2 enabled.';
   throw err;
