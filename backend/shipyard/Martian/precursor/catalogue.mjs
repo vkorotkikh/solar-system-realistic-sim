@@ -1,5 +1,6 @@
 // Planning values are design allocations from docs/designs/mars-precursor.
 // Keep catalogued loads independent of the illustrative geometry.
+import { inventory, robots, cargoKg } from './manifest.mjs';
 import { lander } from './lander.mjs';
 import { orbiter } from './orbiter.mjs';
 import { cargo } from './cargo.mjs';
@@ -16,12 +17,15 @@ import { depot, pad, room } from './buildings.mjs';
 export const catalogue = [
   {
     id:'arcadia', category:'Surface', title:'Arcadia Planitia', code:'Site 01', role:'First deployment',
-    summary:'The first transport lands on surveyed ground. Two teams install the relay and direct Earth antennas with their own solar power. The humanoids and flyers join after the first successful contacts.',
-    stats:{Region:'AP-1 candidate',Latitude:'39.8° N',Longitude:'202.1° E','Elevation':'−3,900 m','T1 manifest':'26 robots'},
+    summary:'Two orbiters map the sites. Two separately delivered R1 rovers check the ground before T1 arrives. T1 brings the first station kits. Each tray can establish a link on its own. The second pair of technicians stays in reserve.',
+    stats:{Region:'AP-1 candidate',Latitude:'39.8° N',Longitude:'202.1° E','Elevation':'−3,900 m','T1 manifest':robots+' robots','Campaign':'268 surface robots'},
     // Positions in metres. The field view is a representative working shift.
     layout:[
-      ['lander',0,0,0,0],['survey',-4.28,0,4.63,.92],['biped',3.08,0,5.24,-.22],
-      ['hauler',4.86,0,4.18,-.58],['micro',-.52,0,5.4,.76],['flyer',-4.76,4.84,2.15,.55],
+      ['lander',0,0,0,0],['survey',-4.38,0,4.56,.92],['survey',4.82,0,2.36,-.64,true],
+      ['biped',2.62,0,5.1,.2],['biped',3.61,0,5.25,-.54,true],
+      ['hauler',5.13,0,5.34,-.58],['hauler',-3.2,0,2.96,.9],
+      ['micro',-.72,0,5.12,-.76],['micro',1.24,0,5.42,.7],
+      ['flyer',-4.76,4.84,2.15,.55],['flyer',6.17,0,4.16,-.86],
       ['primary',-7.92,0,3.2,.78],['backup',7.85,0,4.95,-.72],
       ['solar',-9.65,0,2.25,0],['solar',9.9,0,4,0],
     ],
@@ -30,18 +34,19 @@ export const catalogue = [
     phases:[
       {role:'First deployment',action:'Show touchdown'},
       {role:'Touchdown',action:'Open lander',only:['lander'],pins:['lander']},
-      {role:'Unloading',action:'Set up stations',only:['lander','hauler','micro','survey'],pins:['lander','hauler','micro','survey']},
+      {role:'Unloading',action:'Set up stations',only:['lander','hauler','micro'],pins:['lander','hauler','micro']},
     ],
-    aim:[0,2.32,1.3], eye:[6.6,5.07,21.75],
+    aim:[0,2.32,1.3], eye:[5.8,5.68,23.5],
   },
   {
     id:'works', category:'Surface', title:'Construction site', code:'Site 02', role:'Field trials',
     summary:'The earthmoving team compacts a small section of the field. A workshop protects robots between shifts. An unoccupied prefab room tests later construction. The trial square cannot support a landing.',
+    actions:['Seal depot','Open depot'],
     stats:{'Test surface':'3 × 3 m','Foundation':'2.16 t of fill','Cover':'6 × 8 m depot','Occupancy':'0 people'},
     layout:[
       ['depot',-4.55,0,-3.45,.22],['room',3.4,0,-3.7,-.4],['pad',.15,0,2.25,.26],
       ['excavator',-3.05,0,3.58,.72],['roller',3.64,0,2.56,-.68],
-      ['beacon',2.9,0,5.2,0],['biped',-5.88,0,1.64,.44],['micro',-4.02,0,-1,.2],
+      ['beacon',2.9,0,5.2,0],['biped',-5.88,0,1.64,.44],['micro',-4.02,.032,-1,.2],
       ['solar',8.5,0,1.6,0],
     ],
     pins:['depot','room','pad','excavator','roller'],
@@ -49,8 +54,8 @@ export const catalogue = [
   },
   {
     id:'lander', category:'Spacecraft', title:'T1 lander', code:'T1', role:'First transport',
-    summary:'Twin equipment trays and independent ramps put communications and power on the ground first. Each side carries a technician, two haulers, four micro rovers and six aerial scouts.',
-    stats:{'Mission':'One-way descent','Core diameter':'4 m','Packed cargo':'2,000 kg','Fixed systems':'460 kg estimate','Solar wings':'2 × 10 m²'},
+    summary:'Twin equipment trays and independent ramps put communications and power on the ground first. Each tray carries two technicians, two haulers, five micro rovers and four aerial scouts. Two technicians work as a pair while the others stay in reserve.',
+    stats:{'Mission':'One-way descent','Core diameter':'4 m','Packed cargo':cargoKg.toLocaleString('en-US')+' kg','Spare allowance':(2500-cargoKg)+' kg','Fixed systems':'460 kg estimate','Solar wings':'2 × 10 m²'},
     make: (folded,unloaded)=>lander(!folded,unloaded), actions:['Stow hardware','Deploy hardware'], angle:[.43,.29,1],
   },
   {
@@ -72,29 +77,29 @@ export const catalogue = [
   })),
   {
     id:'survey', category:'Robots', title:'Survey rover', code:'R1', role:'Ground reconnaissance',
-    summary:'The advance rover ties orbital maps to landmarks on the ground. It probes the surface, checks wheel slip and records the horizon at both candidate landing areas.',
-    stats:{'Class':'1 t survey rover','Drive':'Six wheels','Delivery':'Before T1'}, make:()=>survey(),
+    summary:'R1-A and R1-B arrive separately ahead of T1. They probe different routes. If wheel current rises while a rover stops advancing, halt it, flag the suspect soil and send the other rover around that area.',
+    stats:{'Fleet':'2 × 1 t rovers','Drive':'Six wheels','Delivery':'Before T1'}, make:second=>survey(second),actions:['Inspect R1-B','Inspect R1-A'],
   },
   {
     id:'flyer', category:'Robots', title:'Aerial scout', code:'A1', role:'Short-range imaging',
     summary:'Coaxial rotors lift a camera beyond ridges and into inaccessible terrain. The flight team stays grounded during landing and radio deployment. Rotor motion is slowed for inspection.',
-    stats:{'Rotor diameter':'1.25 m','Packed allocation':'20 kg','T1 inventory':'12 units'}, make:()=>flyer(), actions:['Spin rotors','Stop rotors'],angle:[.48,.45,1],
+    stats:{'Rotor diameter':'1.25 m','Packed allocation':'20 kg','T1 inventory':inventory.flyer+' units'}, make:()=>flyer(), actions:['Spin rotors','Stop rotors'],angle:[.48,.45,1],
   },
   {
     id:'biped', category:'Robots', title:'Biped technician', code:'B1', role:'Field maintenance',
-    summary:'Two hands let this technician hold a disconnected harness while reseating a plug, or steady a scout while replacing a camera. The first power and radio deployment can proceed without either biped.',
-    stats:{'Height':'1.80 m','With cradle':'150 kg','T1 inventory':'2 units','Trial lift limit':'2 kg'},make:()=>biped(), angle:[.46,.13,1],
+    summary:'Two technicians share a carry fixture, with a second pair in reserve. Test coordinated lifts separately. A geology pick chips brittle rock or braces against debris. The hauler handles harder material.',
+    stats:{'Height':'1.80 m','With cradle':'150 kg','T1 inventory':inventory.biped+' units','Trial lift limit':'2 kg'},make:tool=>biped(tool), actions:['Equip rock pick','Stow rock pick'], angle:[.53,.1,1],
   },
   {
     id:'micro',category:'Robots',title:'Micro rover',code:'R2',role:'Route survey',
     summary:'A wheel-height stereo survey checks the path from the ramp to each radio site before the haulers roll down.',
-    stats:{'Packed allocation':'20 kg','T1 inventory':'8 units','Drive':'Four wheels'},make:()=>micro(),
+    stats:{'Packed allocation':'20 kg','T1 inventory':inventory.micro+' units','Drive':'Four wheels'},make:()=>micro(),
   },
   {
     id:'hauler',category:'Robots',title:'Service hauler',code:'H1',role:'Equipment deployment',
-    summary:'The hauler tows a wheeled solar cassette, drives anchors and mates covered connectors. The skid carries its own weight. The deck is reserved for tools and light parts.',
-    stats:{'Packed allocation':'100 kg','Deck limit':'50 kg','Solar sled':'125 kg','T1 inventory':'4 units'},
-    make:empty=>hauler(!empty), actions:['Unhitch sled','Attach sled'],angle:[1.15,.57,.72],
+    summary:'The hauler tows a wheeled solar cassette, drives anchors and mates covered connectors. The skid carries its own weight. Once unhitched, its guarded rock tool reaches the surface for spot chipping.',
+    stats:{'Packed allocation':'100 kg','Deck limit':'50 kg','Solar sled':'125 kg','T1 inventory':inventory.hauler+' units'},
+    make:state=>hauler(!state,state===2), actions:['Unhitch sled','Deploy rock tool','Stow and hitch'],angle:[1.15,.57,.72],
   },
   ...[false,true].map(isRoller=>({
     id:isRoller?'roller':'excavator',category:'Robots',title:isRoller?'Grading roller':'Drum excavator',code:isRoller?'G1':'E1',role:'Earthworks',
@@ -109,7 +114,7 @@ export const catalogue = [
   })),
   {
     id:'solar',category:'Equipment',title:'Solar blankets',code:'PV',role:'Power generation',
-    summary:'Two separate cassettes deploy pinned blankets. Bring each circuit online independently, heat a battery from sunlight and verify the next night’s reserve before starting other loads.',
+    summary:'The two blankets sit on anchored folding trestles, tilted 8° with the centerline 62 cm above grade. Supports must fit the original kit allowance. Bring each circuit online independently, heat a battery from sunlight and verify the next night’s reserve before starting other loads.',
     stats:{'Area':'2 × 20 m²','Battery capacity':'10 kWh','Usable when warm':'7 kWh','Packed mass':'250 kg'},make:()=>array(),angle:[1,.78,.53],
   },
   {
@@ -119,8 +124,8 @@ export const catalogue = [
   },
   {
     id:'depot',category:'Equipment',title:'Service depot',code:'S1',role:'Robot protection',
-    summary:'An unpressurized shelter keeps dust off parked machines. The repair stall remains clear for recovery operations. Only critical spares need continuous heat.',
-    stats:{'Footprint':'6 × 8 m','Sheltered parking':'5 machines','Repair stalls':'1','Kit allowance':'1.2 t'},make:()=>depot(),
+    summary:'Close both end curtains, compress the edge seals and engage the latches to limit windblown dust. The depot stays unpressurized. The repair stall remains clear for recovery operations. Only critical spares need continuous heat.',
+    stats:{'Footprint':'6 × 8 m','Sheltered parking':'5 machines','Repair stalls':'1','Kit allowance':'1.2 t'},make:closed=>depot(closed),actions:['Seal for storm','Open depot'],
   },
   {
     id:'room',category:'Equipment',title:'Expandable room',code:'C1',role:'Habitat trial',

@@ -37,12 +37,19 @@ export function assemble(entry, alternate = false, optimize = true) {
   const system = group(null,entry.title);
   const phase = entry.phases?.[Number(alternate)];
   const placements = entry.layout ?? [[entry.id,0,0,0,0]];
-  for (const [id,x,y,z,heading] of placements) {
+  for (const [id,x,y,z,heading,option] of placements) {
     if (phase?.only && !phase.only.includes(id)) continue;
     const item = byId.get(id);
     const deployed = !!entry.phases && !alternate;
-    const variant = entry.layout ? (id==='lander' && alternate===1) || (id==='hauler' && deployed) : alternate;
-    const model = item.make(variant, deployed);
+    let variant = alternate;
+    if (entry.layout) {
+      variant = option ?? false;
+      if (id==='lander') variant = alternate===1;
+      if (id==='hauler') variant = true;
+      if (id==='depot') variant = !!alternate;
+    }
+    const unloading = entry.phases && alternate===2;
+    const model = item.make(variant, unloading ? 'rolling' : deployed);
     if (optimize) batch(model);
     model.name = item.title;
     model.userData.id = id;
@@ -53,11 +60,13 @@ export function assemble(entry, alternate = false, optimize = true) {
   if (entry.id === 'arcadia' && !alternate) {
     const cables = group(system,'Field power leads');
     for (const [x,z,side] of [[-9.65,2.25,-1],[9.9,4,1]]) {
+      const station = system.children.find(m => m.userData.id === (side < 0 ? 'primary' : 'backup'));
       for (const offset of [-.75,.75]) {
+        const socket = (dx, height) => station.localToWorld(new T.Vector3(side*dx,height,offset*.08)).toArray();
         const lead = offset > 0 ? 'orange' : 'black';
-        cable(cables,lead,[[x+offset,.19,z+.66],[x+offset,.035,z+.98],
-          [x+side*.14+offset*.7,.025,z+1.41],[8.45*side,.025,z+1.28+offset*.26],
-          [7.93*side,.22,z+.99]],.026);
+        cable(cables,lead,[[x+offset,.19,z+.66],[x+offset,.072,z+.98],
+          [x+side*.14+offset*.7,.062,z+1.41],[8.45*side,.062,z+1.28+offset*.26],
+          socket(.64,.08),socket(.5,.156)],.026);
       }
     }
     if (optimize) batch(cables);
