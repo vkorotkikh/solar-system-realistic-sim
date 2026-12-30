@@ -3,6 +3,7 @@ import test from 'node:test';
 import { cargoKg, inventory, robots, tray } from './manifest.mjs';
 import { chapterAt, duration, shot } from './sequence.mjs';
 import { Box3, PerspectiveCamera, Vector3 } from 'three';
+import { prepareForGLB } from './kit.mjs';
 import { assemble } from './assembly.mjs';
 import { byId, catalogue } from './catalogue.mjs';
 
@@ -12,7 +13,7 @@ const size = object => bounds(object).getSize(new Vector3());
 test('display and export agree on scale, placement and ground contact', () => {
   assert.equal(byId.size, catalogue.length);
   const orbital = new Set(['thermal', 'electric', 'orbiter']);
-  const normal = new Vector3();
+  const normal = new Vector3(), tangent = new Vector3();
   for (const entry of catalogue.filter(item => item.make)) {
     for (const state of entry.actions?.keys() ?? [0]) {
       const source = assemble(entry, state, false);
@@ -22,12 +23,17 @@ test('display and export agree on scale, placement and ground contact', () => {
         assert.ok(displayed[corner].distanceTo(exported[corner]) < 0.0001, entry.id);
       }
       if (!orbital.has(entry.id)) assert.ok(Math.abs(exported.min.y) < 0.001, entry.id);
+      prepareForGLB(source);
       source.traverse(part => {
         if (!part.isMesh) return;
         const normals = part.geometry.attributes.normal;
         for (let i = 0; i < normals.count; ++i) {
           const length = normal.fromBufferAttribute(normals, i).length();
           assert.ok(Math.abs(length - 1) < 0.0005, entry.id);
+          if (part.material.normalMap) {
+            tangent.fromBufferAttribute(part.geometry.attributes.tangent, i);
+            assert.ok(Math.abs(tangent.length()-1) < .0005 && Math.abs(tangent.dot(normal)) < .0005, entry.id);
+          }
         }
       });
     }
@@ -147,4 +153,34 @@ test('replaying the construction shot resets the 36 panels and closes both doors
   const seals = depot.root.getObjectsByProperty('name','Perimeter seal');
   assert.equal(seals.length,2);
   assert.ok(seals.every(p => p.position.y===0 && p.scale.y===1));
+});
+
+
+test('each full-size rover can reach an orbiter or Earth before the local stations arrive', () => {
+  for (const second of [false,true]) {
+    const rover = byId.get('survey').make(second);
+    assert.ok(rover.getObjectByName('UHF orbiter relay antenna'));
+    assert.ok(rover.getObjectByName('Steerable X-band high-gain antenna'));
+    assert.ok(rover.getObjectByName('X-band low-gain receive antenna'));
+  }
+  const micro = byId.get('micro').make();
+  assert.ok(micro.getObjectByName('Local link antenna'));
+  assert.equal(micro.getObjectByName('Steerable X-band high-gain antenna'), undefined);
+  for (const id of ['micro','biped','hauler','flyer']) {
+    assert.match(byId.get(id).stats['Earth link'], /T1-P or T1-B/);
+  }
+});
+
+test('eight engine plumes cut off at touchdown and dust settles on replay', () => {
+  const landing = shot(chapterAt(4));
+  const camera = new PerspectiveCamera(36,16/9);
+  const jets = landing.root.getObjectByName('Descent plume');
+  const dust = landing.root.getObjectByName('Radial dust');
+  assert.equal(jets.geometry.instanceCount, 8);
+  for (const t of [7,9,10,7]) {
+    landing.update(t,camera);
+    assert.equal(jets.visible, t < 8.8);
+    assert.equal(dust.visible, t < 10);
+    if (t >= 8.8) assert.equal(jets.parent.position.y,0);
+  }
 });
