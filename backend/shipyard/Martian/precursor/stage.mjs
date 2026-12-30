@@ -1,0 +1,236 @@
+import * as T from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { assemble } from './assembly.mjs';
+import { terrain, contactMap } from './terrain.mjs';
+
+export function makeStage(canvas, onSelect) {
+  const renderer = new T.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'});
+  renderer.setPixelRatio(Math.min(2,Math.max(1.25,window.devicePixelRatio)));
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  const scene = new T.Scene();
+  const pmrem = new T.PMREMGenerator(renderer);
+  const room = new RoomEnvironment();
+  scene.environment = pmrem.fromScene(room,.035).texture;
+  room.dispose();
+  pmrem.dispose();
+  const camera = new T.PerspectiveCamera(36,1,.03,730);
+  const controls = new OrbitControls(camera,canvas);
+  controls.enableDamping=true;
+  controls.dampingFactor=.14;
+  controls.screenSpacePanning=true;
+  const sun = new T.DirectionalLight();
+  sun.castShadow=true;
+  sun.shadow.mapSize.set(2048,2048);
+  sun.shadow.bias=-.00018;
+  const sky = new T.HemisphereLight();
+  const bounce = new T.DirectionalLight(0xffb47e);
+  bounce.position.set(1,1,-2);
+  const landscape = terrain();
+  const shadow = new T.ShadowMaterial({color:0x000004,opacity:.48,transparent:true});
+  const plane = new T.Mesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),shadow);
+  plane.receiveShadow=true;
+  const grid = new T.GridHelper(12,60,0x667784,0x445465);
+  grid.material.transparent=true;
+  grid.material.opacity=.15;
+  grid.material.depthWrite=false;
+  const studio = new T.Group();
+  studio.add(plane,grid);
+  const contacts = new T.Group();
+  const contactTexture = contactMap();
+  const aoMaterial = new T.MeshBasicMaterial({map:contactTexture,transparent:true,opacity:.46,depthWrite:false});
+  const quad = new T.PlaneGeometry(1,1).rotateX(-Math.PI/2);
+  scene.add(sun,sun.target,sky,bounce,landscape,studio,contacts);
+  const dust = new T.Fog(0xe7ad86,19,179);
+  const bounds = new T.Box3(), center=new T.Vector3(), size=new T.Vector3();
+  const ray = new T.Raycaster();
+  let grounded=false, detailMode=false;
+  let system, entry, alternate, anchor, moving, frame=0, dirty=false, wireMode=false;
+  const markers = new Map();
+  const ratio=()=>canvas.clientWidth/canvas.clientHeight;
+
+  function draw(time) {
+    frame=0;
+    controls.update();
+    if (moving && !document.hidden) {
+      moving.userData.update(time*.001);
+      renderer.shadowMap.needsUpdate=true;
+      request();
+    }
+    if (!dirty) return;
+    dirty=false;
+    studio.visible=grounded && camera.position.y>0;
+    contacts.visible=landscape.visible || studio.visible;
+    renderer.render(scene,camera);
+    for (const [button,world] of markers) {
+      const p=world.clone().project(camera);
+      button.hidden=p.z>1 || p.z<0 || Math.abs(p.x)>.89 || p.y>.725 || p.y<-.48;
+      button.style.left=50*(1+p.x)+'%';
+      button.style.top=50*(1-p.y)+'%';
+    }
+  }
+
+  function request() {
+    dirty=true;
+    if (!frame) frame=requestAnimationFrame(draw);
+  }
+  controls.addEventListener('change',request);
+  document.addEventListener('visibilitychange',request);
+  function home(detail=false) {
+    detailMode=detail;
+    controls.reset();
+    camera.aspect=ratio();
+    const narrow=camera.aspect<1 || canvas.clientWidth<=690;
+    const radius = Math.max(size.x,size.y,size.z);
+    if (entry.layout) {
+      controls.target.fromArray(entry.aim);
+      camera.position.fromArray(entry.eye);
+      if (camera.aspect<1.5) camera.position.sub(controls.target)
+        .multiplyScalar(Math.min(2.38,1.5/camera.aspect)).add(controls.target);
+      camera.near=.055;camera.far=710;
+      controls.minDistance=1.25;controls.maxDistance=54;
+      controls.maxPolarAngle=Math.PI*.483;
+      controls.enablePan=false;
+    } else {
+      // Fit projected corners rather than a sphere so long ships can fill a wide viewport.
+      const dir=new T.Vector3(...(entry.angle??[.68,.37,1])).normalize();
+      const right = new T.Vector3().crossVectors(camera.up,dir).normalize();
+      const up = new T.Vector3().crossVectors(dir,right);
+      let distance=0;
+      const tan=Math.tan(camera.fov*Math.PI/360);
+      for (const part of system.children) {
+        part.traverse(m=>{
+          if (!m.isMesh) return;
+          const p=m.geometry.attributes.position, v=new T.Vector3();
+          for (let i=0;i<p.count;i++) {
+            v.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld).sub(center);
+            const w=Math.abs(v.dot(right))/(camera.aspect*(narrow ? .85:.76));
+            const h=Math.abs(v.dot(up))/(narrow ? .49:.67);
+            distance=Math.max(distance,v.dot(dir)+Math.max(w,h)/tan);
+          }
+        });
+      }
+      controls.target.copy(center);
+      if (detail) {
+        controls.target.set(0,37.6,3.2);
+        distance=24;
+      }
+      controls.target.addScaledVector(up,tan*distance*(narrow?-.155:-.045));
+      camera.position.copy(controls.target).addScaledVector(dir,distance);
+      controls.minDistance=radius*.027;
+      controls.maxDistance=distance*3;
+      controls.maxPolarAngle=Math.PI;
+      controls.enablePan=true;
+      camera.near=radius*.0008;
+      camera.far=Math.max(distance*6,30);
+    }
+    camera.updateProjectionMatrix();
+    controls.update();
+    request();
+  }
+
+  function load(next, state=false) {
+    entry=next;
+    alternate=state;
+    if (system) {
+      scene.remove(system);
+      system.traverse(m=>m.geometry?.dispose());
+    }
+    contacts.clear();
+    markers.clear();
+    system=assemble(entry,alternate);
+    scene.add(system);
+    moving = entry.id==='flyer' && state ? system.children[0] : null;
+    const outdoor=!!entry.layout;
+    landscape.visible=outdoor;
+    const space = ['thermal','electric','orbiter'].includes(entry.id);
+    grounded=!outdoor && !space;
+    scene.fog=outdoor?dust:null;
+    scene.environmentIntensity=outdoor ? .27:.58;
+    renderer.toneMappingExposure=outdoor ? .98:1.02;
+    sky.color.setHex(outdoor?0xffe4d6:0xdfeaff);
+    sky.groundColor.setHex(outdoor?0xd28752:0x716957);
+    sky.intensity=outdoor ? .67:.54;
+    sun.color.setHex(outdoor?0xffe5c4:0xfff0de);
+    sun.intensity=outdoor?3.46:2.86;
+    bounce.intensity=outdoor ? .13:2.42;
+    bounce.color.setHex(outdoor?0xff995a:0xbddaff);
+    bounds.setFromObject(system,true);
+    bounds.getSize(size);
+    bounds.getCenter(center);
+    const radius=Math.max(size.x,size.y,size.z);
+    anchor=outdoor?new T.Vector3(0,2,1):center.clone();
+    const span=outdoor?15:radius*.85;
+    sun.position.copy(anchor).addScaledVector(new T.Vector3(-1.75,1.29,.75),span);
+    sun.target.position.copy(anchor);
+    sun.shadow.normalBias=span*.00035;
+    Object.assign(sun.shadow.camera,{left:-span,right:span,top:span,bottom:-span,near:.02,far:span*6});
+    sun.shadow.camera.updateProjectionMatrix();
+    renderer.shadowMap.needsUpdate=true;
+    plane.scale.setScalar(radius*10);
+    grid.scale.setScalar(radius*.55);
+    grid.position.y=-radius*.001;
+    if (!space) for(const obj of system.children) {
+      if (!obj.userData.id) continue;
+      const b=new T.Box3().setFromObject(obj,true);
+      const span=b.getSize(new T.Vector3());
+      const center2=b.getCenter(new T.Vector3());
+      const patch=new T.Mesh(quad,aoMaterial);
+      patch.scale.set(1.18*span.x,1,1.18*span.z);
+      patch.position.set(center2.x,.002,center2.z);
+      contacts.add(patch);
+    }
+    wire(wireMode);
+    home();
+  }
+
+  function wire(enabled) {
+    wireMode=enabled;
+    system.traverse(m=>{ if (m.isMesh) m.material.wireframe=enabled; });
+    request();
+  }
+
+  function pin(element, id) {
+    const obj=system.children.find(x=>x.userData.id===id);
+    const box=new T.Box3().setFromObject(obj,true);
+    const p=box.getCenter(new T.Vector3());
+    p.y = box.max.y + .23;
+    if (id==='lander') {p.x=-1.1;p.y-=.3;}
+    if (id==='flyer') p.y+=.09;
+    markers.set(element,p);
+    request();
+  }
+
+  let start=null;
+  canvas.addEventListener('pointerdown',e=>{start=[e.clientX,e.clientY]});
+  canvas.addEventListener('pointerup',e=>{
+    if (!start || !entry.layout || Math.hypot(e.clientX-start[0],e.clientY-start[1])>5) return;
+    ray.setFromCamera({x:e.clientX/canvas.clientWidth*2-1,y:1-e.clientY/canvas.clientHeight*2},camera);
+    let obj=ray.intersectObject(system,true)[0]?.object;
+    while(obj && !obj.userData.id) obj=obj.parent;
+    if (obj) onSelect(obj.userData.id);
+  });
+
+  function resize() {
+    renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);
+    if (entry) home(detailMode);
+  }
+  window.addEventListener('resize',resize);
+  resize();
+
+  async function download() {
+    const id=entry.id;
+    const model=assemble(entry,alternate,false);
+    const buffer=await new GLTFExporter().parseAsync(model,{binary:true,maxTextureSize:1024});
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([buffer],{type:'model/gltf-binary'}));
+    a.download='mars-'+id+'.glb';
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  }
+  return { load, home, wire, pin, download };
+}

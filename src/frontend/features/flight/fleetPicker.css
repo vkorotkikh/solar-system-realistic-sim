@@ -54,10 +54,11 @@
 }
 
 #flight-fleet-guides span { flex-basis: 100%; }
-#flight-fleet-guides a {
+#flight-fleet-guides a, #flight-fleet-menu > a {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
+  font-size: .78rem;
   color: var(--color-cyan);
   text-underline-offset: .22em;
 }

@@ -1,0 +1,222 @@
+import * as T from 'three';
+import { box, cable, cyl, group, label, mesh, tube } from './kit.mjs';
+
+const sides = [-1, 1];
+const across = [0, 0, Math.PI / 2];
+const forward = [Math.PI / 2, 0, 0];
+
+// Draw the longitudinal section in (z, y), then give it width along the axle.
+function plate(parent, finish, x, width, section) {
+  const contour = new T.Shape(section.map(([z, y]) => new T.Vector2(-z, y)));
+  const geometry = new T.ExtrudeGeometry(contour, { depth: width, bevelEnabled: false });
+  mesh(parent, geometry, finish, [x - width / 2, 0, 0], [0, Math.PI / 2, 0]);
+}
+
+function track(root, side) {
+  const belt = group(root, side > 0 ? 'Port track' : 'Starboard track', [side * .38, .19, 0]);
+  box(belt, 'graphite', [.153, .164, .92], [0, 0, 0], .025);
+  for (let i = -2; i <= 2; i++) {
+    const drive = Math.abs(i) === 2;
+    const r = drive ? .146 : .078;
+    const y = r - .146;
+    const z = i * .23;
+    cyl(belt, 'rubber', r, .17, [0, y, z], across, 20);
+    cyl(belt, 'steel', r * .84, .18, [0, y, z], across, 20);
+    cyl(belt, drive ? 'silver' : 'titanium', r * .57, .19, [0, y, z], across, 16);
+    cyl(belt, 'graphite', r * .3, .2, [0, y, z], across, 8);
+    if (drive) for (let n = 0; n < 8; n++) {
+      const a = n * Math.PI / 4;
+      cyl(belt, 'silver', .009, .01, [side * .093, .102 * Math.cos(a), z + .102 * Math.sin(a)], across, 6);
+    }
+  }
+  // Individual steel shoes wrap the two sprockets tangentially.
+  function shoe(z, y, a) {
+    box(belt, 'graphite', [.221, .032, .069], [0, y, z], 0, [a, 0, 0]);
+    box(belt, 'steel', [.228, .018, .019], [0, y + .023 * Math.cos(a), z + .023 * Math.sin(a)], 0, [a, 0, 0]);
+  }
+  for (const d of sides) {
+    for (let i = -6; i <= 6; i++) shoe(i * .92 / 13, d * .158, d > 0 ? 0 : Math.PI);
+    for (let i = 0; i < 7; i++) {
+      const a = d * (i + .5) * Math.PI / 7;
+      shoe(d * .46 + .158 * Math.sin(a), .158 * Math.cos(a), a);
+    }
+  }
+}
+
+function telemetry(root) {
+  const head = group(root, 'Stereo mapping head', [0, .77, .306]);
+  cyl(head, 'steel', .121, .072, [0, .037, 0]);
+  cyl(head, 'orange', .104, .018, [0, .078, 0]);
+  cyl(head, 'black', .08, .09, [0, .118, 0]);
+  const tilt = group(head, 'Gimbal', [0, .191, 0], [.18, 0, 0]);
+  box(tilt, 'white', [.446, .157, .168], [0, 0, 0], .032);
+  box(tilt, 'graphite', [.407, .12, .08], [0, 0, .059], .024);
+  for (const s of sides) {
+    cyl(tilt, 'steel', .05, .034, [s * .141, 0, .107], forward);
+    cyl(tilt, 'glass', .038, .018, [s * .141, 0, .119], forward);
+    cyl(tilt, 'indicator', .008, .013, [s * .077, 0, .1], forward, 8);
+  }
+  box(tilt, 'black', [.098, .072, .02], [0, 0, .1]);
+  box(tilt, 'glass', [.076, .046, .014], [0, 0, .108]);
+  box(tilt, 'white', [.45, .019, .165], [0, .076, .05], .007);
+  const radio = group(root, 'Telemetry and hazard beacon', [-.267, .77, -.404]);
+  cyl(radio, 'graphite', .036, .053, [0, .02, 0]);
+  cyl(radio, 'silver', .013, .277, [0, .175, 0], [0, 0, 0], 10, .008);
+  cyl(radio, 'black', .025, .066, [0, .3, 0], [0, 0, 0], 12);
+  cyl(radio, 'amber', .026, .038, [0, .306, 0], [0, 0, 0], 12);
+}
+
+function chassis(id, paint) {
+  const root = group(null, id);
+  const hull = group(root, 'Sealed power bay');
+  box(hull, 'steel', [.57, .312, 1.16], [0, .285, 0], .06);
+  box(hull, 'graphite', [.86, .173, 1.215], [0, .48, 0], .04);
+  box(hull, paint, [.882, .045, 1.17], [0, .552, 0], .017);
+  plate(hull, 'white', 0, .768, [
+    [-.58, .57], [-.58, .65], [-.478, .761], [.455, .761], [.58, .652], [.58, .57],
+  ]);
+  for (const s of sides) {
+    track(root, s);
+    cyl(hull, 'steel', .05, .69, [0, .19, s * .46], across, 16);
+    label(hull, id, .25, .066, [s * .386, .646, 0], [0, s * Math.PI / 2, 0]);
+    const end = group(hull, s > 0 ? 'Work lights' : 'Rear service ports', [0, .476, s * .599], [0, s > 0 ? 0 : Math.PI, 0]);
+    box(end, 'black', [.49, .103, .044], [0, 0, 0], .016);
+    for (let i = -3; i <= 3; i++) box(end, 'titanium', [.006, .065, .012], [i * .018, 0, .025]);
+    const panel = group(end, 'Service hatch', [0, .224, -.072], [-.85, 0, 0]);
+    box(panel, 'steel', [.441, .095, .013], [0, 0, 0], .006);
+    box(panel, 'white', [.424, .085, .013], [0, 0, .005], .006);
+    label(panel, 'ARC', .13, .06, [0, 0, .013]);
+    for (const p of sides) {
+      for (let i = 0; i < 3; i++) {
+        box(end, s > 0 ? 'light' : 'red', [.035, .036, .014], [p * (.113 + i * .041), 0, .026], .004);
+        box(panel, paint, [.018, .068, .005], [p * (.113 + i * .028), 0, .011], 0, [0, 0, p * .33]);
+      }
+      box(hull, 'graphite', [.012, .076, .027], [s * .388, .664, p * .425]);
+      tube(hull, 'silver', [s * .295, .753, p * .189], [s * .295, .81, p * .189], .011);
+    }
+    tube(hull, 'silver', [s * .295, .81, -.189], [s * .295, .81, .189], .011);
+    box(hull, paint, [.055, .016, .79], [s * .217, .763, 0]);
+  }
+  const pack = group(hull, 'Five removable battery covers');
+  for (let i = 0; i < 5; i++) {
+    const z = -.365 + i * .113;
+    box(pack, 'titanium', [.335, .036, .107], [0, .772, z], .009);
+    box(pack, 'white', [.325, .021, .098], [0, .788, z], .006);
+    box(pack, 'graphite', [.15, .01, .029], [0, .798, z]);
+    box(pack, 'teal', [.026, .01, .029], [.122, .798, z]);
+  }
+  telemetry(root);
+  return root;
+}
+
+// A local +Z tool frame at each end keeps the two cutting directions opposed.
+function linkage(root, name, rear, z, y, paint) {
+  const tool = group(root, name, [0, 0, 0], [0, rear ? Math.PI : 0, 0]);
+  cyl(tool, 'graphite', .058, 1.025, [0, y, z], across);
+  for (const s of sides) {
+    const x = s * .476;
+    plate(tool, paint, x, .074, [
+      [.272, .463], [.31, .557], [.725, .62], [.831, .581], [z + .044, y + .058],
+      [z + .055, y - .034], [z - .027, y - .076], [.737, .465], [.32, .436],
+    ]);
+    plate(tool, 'steel', x + s * .038, .006, [
+      [.44, .501], [.741, .554], [z - .071, y + .042], [.732, .49],
+    ]);
+    for (const [u, v, r] of [[.32, .497, .082], [.757, .573, .048], [z, y, .089]]) {
+      cyl(tool, 'graphite', r, .115, [x, v, u], across, 20);
+      cyl(tool, 'silver', r * .79, .121, [x, v, u], across, 20);
+      cyl(tool, 'steel', r * .46, .135, [x, v, u], across, 8);
+    }
+    cyl(tool, 'graphite', .026, .021, [s * .39, .72, .084], across, 8);
+    box(tool, 'titanium', [.132, .092, .084], [s * .421, .695, .219], .014);
+    tube(tool, 'silver', [x, .695, .219], [x, .573, .757], .019);
+    tube(tool, 'steel', [x, .695, .219], [x, .623, .538], .036);
+    tube(tool, 'gold', [x, .626, .525], [x, .621, .549], .04);
+    cable(tool, 'black', [[s * .333, .726, .06], [x, .782, .248],
+      [x, .731, .465], [x, .631, .71], [x, .59, .748]], .013);
+    cable(tool, 'gold', [[s * .329, .706, .087], [x, .756, .246],
+      [x, .704, .465], [x, .625, .674], [x, .591, .724]], .008);
+  }
+  return group(tool, 'Tool carriage', [0, y, z]);
+}
+
+function scoopDrum(drum) {
+  cyl(drum, 'graphite', .201, .84, [0, 0, 0], across, 40);
+  for (const s of sides) {
+    cyl(drum, 'steel', .22, .021, [s * .413, 0, 0], across, 36);
+    cyl(drum, 'orange', .195, .012, [s * .424, 0, 0], across, 36);
+    cyl(drum, 'titanium', .171, .018, [s * .426, 0, 0], across, 36);
+    cyl(drum, 'steel', .21, .011, [s * .135, 0, 0], across, 36);
+  }
+  // Stagger the three banks so only one row of teeth enters the cut at a time.
+  for (let row = -1; row <= 1; row++) {
+    for (let i = 0; i < 5; i++) {
+      const a = (i + row / 3) * 2 * Math.PI / 5;
+      const scoop = group(drum, 'Serrated bucket', [row * .27, 0, 0], [a, 0, 0]);
+      plate(scoop, 'titanium', 0, .248, [
+        [-.08, .176], [-.063, .231], [-.029, .26], [.062, .269],
+        [.062, .255], [-.026, .247], [-.051, .226], [-.067, .18],
+      ]);
+      for (const s of sides) {
+        plate(scoop, 'steel', s * .119, .011, [
+          [-.069, .18], [-.051, .227], [-.025, .25], [.06, .259], [.028, .189],
+        ]);
+      }
+      for (let j = -2; j <= 2; j++) {
+        box(scoop, 'silver', [.028, .015, .044], [j * .05, .263, .076], 0, [.09, 0, 0]);
+      }
+    }
+  }
+}
+
+export function excavator() {
+  const root = chassis('ARC  X-01', 'orange');
+  scoopDrum(linkage(root, 'Forward bucket drum', false, 1.163, .292, 'orange'));
+  scoopDrum(linkage(root, 'Aft bucket drum', true, 1.163, .406, 'orange'));
+  return root;
+}
+
+function blade(frame) {
+  const profile = [[.184, -.191], [.09, -.115], [.047, -.022], [.045, .064], [.079, .156], [.137, .22]];
+  plate(frame, 'titanium', 0, 1.07, [...profile, ...profile.map(([z, y]) => [z - .023, y]).reverse()]);
+  box(frame, 'orange', [1.09, .058, .074], [0, .214, .113], .009);
+  box(frame, 'steel', [1.036, .078, .05], [0, .026, .003]);
+  for (const s of sides) {
+    plate(frame, 'orange', s * .535, .02, [[-.018, -.061], [.162, -.185],
+      [.202, -.169], [.202, .185], [.143, .238], [.03, .145]]);
+    const gauge = group(frame, 'Blade depth receiver', [s * .477, .211, .113]);
+    cyl(gauge, 'steel', .016, .325, [0, .16, 0], null, 12);
+    for (let n = 0; n < 3; n++) cyl(gauge, 'white', .018, .031, [0, .068 + .072 * n, 0], null, 12);
+    cyl(gauge, 'black', .035, .103, [0, .346, 0], null, 12);
+    cyl(gauge, 'amber', .036, .037, [0, .361, 0], null, 12);
+  }
+  for (let i = -2; i <= 2; i++) {
+    const wear = group(frame, 'Replaceable cutting edge', [i * .21, -.159, .156], [-.895, 0, 0]);
+    box(wear, 'silver', [.207, .106, .024], [0, 0, 0], .004);
+    for (const s of sides) cyl(wear, 'graphite', .009, .008, [s * .064, .022, .014], forward, 6);
+    for (let j = 0; j < 3; j++) {
+      const length = .019 + .011 * ((i + 2 + j * 3) % 4);
+      box(wear, 'steel', [.003, length, .001], [j * .061 - .071, -.05 + length / 2, .012], 0, [0, 0, .16]);
+    }
+  }
+}
+
+export function roller() {
+  const root = chassis('ARC  G-01', 'teal');
+  blade(linkage(root, 'Grading blade', false, 1.244, .213, 'white'));
+  const drum = linkage(root, 'Vibratory compactor', true, 1.11, .34, 'teal');
+  cyl(drum, 'silver', .34, .844, [0, 0, 0], across, 56);
+  for (const s of sides) {
+    cyl(drum, 'steel', .317, .009, [s * .426, 0, 0], across, 48);
+    cyl(drum, 'teal', .263, .012, [s * .428, 0, 0], across, 48);
+    cyl(drum, 'graphite', .177, .016, [s * .431, 0, 0], across);
+    for (let i = 0; i < 12; i++) {
+      const a = i * Math.PI / 6;
+      cyl(drum, 'silver', .012, .011, [s * .435, .213 * Math.cos(a), .213 * Math.sin(a)], across, 6);
+    }
+    tube(drum, 'steel', [s * .478, 0, 0], [s * .478, .361, .04], .021);
+  }
+  box(drum, 'graphite', [.976, .031, .11], [0, .36, .042], .008);
+  box(drum, 'orange', [.962, .012, .056], [0, .377, .025]);
+  return root;
+}

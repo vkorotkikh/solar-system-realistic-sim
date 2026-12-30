@@ -41,6 +41,9 @@ test('filter and launch Acheron by keyboard, switch to a fresh Hyperion orbit an
   await expect(search).toBeVisible();
   for (const ship of [arsia, pavonis, ascraeus]) await expect(ship).toBeVisible();
   const guides = flight('fleet-guides');
+  const explorer = flight('fleet').getByRole('link', { name: /Mars precursor explorer/ });
+  await expect(explorer).toHaveAttribute('href', /\/precursor\/index\.html$/);
+  await expect(explorer).toHaveAttribute('target', '_blank');
   await expect(guides.getByRole('link', { name: /Hyperion/ })).toHaveAttribute('href', /shipyard\.html#stack$/);
   await expect(guides.getByRole('link', { name: /Pavonis/ })).toHaveAttribute('href', /\.html#section$/);
   await search.fill('455');
@@ -48,6 +51,8 @@ test('filter and launch Acheron by keyboard, switch to a fresh Hyperion orbit an
   await expect(guides.getByRole('link')).toHaveCount(2);
   await search.fill('unknown');
   await expect(flight('fleet-empty')).toBeVisible();
+  await search.press('Tab');
+  await expect(explorer).toBeFocused();
   for (const ship of [arsia, pavonis, ascraeus]) await expect(ship).toBeHidden();
   await search.fill('cHeRo');
   await expect(flight('fleet-empty')).toBeHidden();
@@ -267,5 +272,32 @@ test('end flight cancels a slow ship switch and immediately restores the fleet',
   await flight('launch').click();
   await expect(flight('callsign')).toHaveText('HYPERION', { timeout: 40_000 });
   await expect(flight('board')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('Mars precursor stages the lander, opens a robot and exposes both cargo controls on mobile', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/backend/shipyard/Martian/precursor/index.html');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Show touchdown').click();
+  await expect(page.locator('#pins button')).toHaveCount(1);
+  await button('Open lander').click();
+  await expect(button('Inspect Service hauler')).toBeVisible();
+  await button('Set up stations').click();
+  await button('Inspect Biped technician').click();
+  await expect(page).toHaveURL(/#biped$/);
+  await page.keyboard.press('Escape');
+  await expect(button('Show touchdown')).toBeVisible();
+
+  await page.setViewportSize({ width: 320, height: 673 });
+  await page.goto('/backend/shipyard/Martian/precursor/index.html#carrier');
+  await expect(button('Inspect bay')).toBeInViewport({ ratio: 1 });
+  await button('Inspect bay').click();
+  await button('Full ship').click();
+  await button('Close cargo bay').click();
+  await expect(button('Inspect bay')).toBeHidden();
+  await button('Open cargo bay').click();
+  await expect(button('Inspect bay')).toBeVisible();
   expect(errors).toEqual([]);
 });

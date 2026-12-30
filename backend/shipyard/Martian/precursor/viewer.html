@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#17181b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='18' fill='%23f76633'/%3E%3C/svg%3E">
+<title>Mars Precursor · Shipyard</title>
+<style>/* CSS */</style>
+</head>
+<body>
+<canvas id="viewport" aria-label="3D models. Drag to orbit and scroll to zoom." tabindex="0"></canvas>
+<div id="loading" role="status">Preparing the Mars model…</div>
+<main id="ui" hidden>
+  <header>
+    <a class="brand" href="#arcadia" aria-label="Mars Precursor home">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="#fb6934"/><path d="M1 29Q18 14 38 13M4 32Q22 19 39 18" stroke="#2d201e" stroke-width="2.3" fill="none"/></svg>
+      <span>Mars <b>Precursor</b></span>
+    </a>
+    <nav aria-label="Explore"></nav>
+    <div class="tools">
+      <button id="download" aria-label="Download GLB model" title="Download GLB model"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></button>
+      <button id="fullscreen" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
+    </div>
+  </header>
+  <div id="pins"></div>
+  <div id="viewtools">
+    <button id="labels" aria-label="Labels" aria-pressed="true" title="Labels"><svg viewBox="0 0 24 24"><path d="M3 5h13l5 7-5 7H3Z"/><circle cx="8" cy="12" r="1.5"/></svg></button>
+    <button id="wire" aria-label="Wireframe" aria-pressed="false" title="Wireframe"><svg viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M12 2v10L3 17m9-5 9 5"/></svg></button>
+    <button id="reset" title="Reset view" aria-label="Reset view"><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8 8 0 1 1 2 8"/></svg></button>
+  </div>
+  <div class="info">
+    <div id="role" class="eyebrow"></div>
+    <h1 aria-live="polite"></h1>
+    <div id="meta"></div>
+    <div class="actions">
+      <button id="brief"><svg viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h10"/></svg><span>Mission brief</span></button>
+      <button id="action" hidden></button>
+      <button id="bay" hidden>Inspect bay</button>
+    </div>
+  </div>
+  <div id="pager">
+    <button id="prev" title="Previous" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="m14 5-7 7 7 7"/></svg></button>
+    <button id="list" aria-label="Browse models" title="Browse models"><svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z"/></svg><span id="count"></span></button>
+    <button id="next" title="Next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="m10 5 7 7-7 7"/></svg></button>
+  </div>
+  <dialog aria-labelledby="heading">
+    <button id="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+    <div class="eyebrow" id="kind"></div>
+    <h2 id="heading"></h2>
+    <div id="contents"></div>
+  </dialog>
+  <div id="notice" role="status" hidden></div>
+</main>
+<!-- viewer -->
+</body>
+</html>
