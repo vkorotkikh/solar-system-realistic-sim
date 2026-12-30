@@ -22,6 +22,10 @@ function engine(parent, angle) {
   for (const [r, y] of [[0.25, 0.018], [0.154, 0.26], [0.164, 0.48]]) {
     ring(bell, 'steel', r, 0.012, [0, y, 0], forward, 16)
   }
+  for (const s of sides) {
+    tube(bay, 'steel', [s * 0.14, 1.036, 1.23], [s * 0.386, 1.263, 1.36], 0.034, 8)
+    cyl(bell, 'titanium', 0.052, 0.106, [s * 0.164, 0.421, 0], across, 10)
+  }
   cable(bay, 'gold', [[0.18, 1.17, 1.23], [0.24, 1.04, 1.44],
     [0.23, 1.12, 1.66], [0.1, 1.44, 1.68]], 0.028)
   tube(bay, 'silver', [-0.16, 1.15, 1.27], [-0.3, 1.44, 1.71], 0.033)
@@ -62,6 +66,13 @@ function propulsion(root) {
   cyl(body, 'graphite', 1.98, 0.57, [0, 1.805, 0], octagon, 8)
   cyl(body, 'black', 2.087, 0.19, [0, 2.166, 0], octagon, 8)
   cyl(body, 'steel', 2.05, 0.05, [0, 2.285, 0], octagon, 8)
+  const radar = group(body, 'Doppler altimeter', [0, 0.958, 0])
+  cyl(radar, 'steel', 0.525, 0.067, [0, 0, 0], null, 16)
+  for (let i = 0; i < 3; i++) {
+    const head = group(radar, 'Radar horn', [0, 0, 0], [0, i * 2 * Math.PI / 3, 0])
+    cyl(head, 'titanium', 0.155, 0.153, [0, -0.08, 0.278], [-0.43, 0, 0], 14, 0.105)
+    cyl(head, 'black', 0.126, 0.035, [0, -0.144, 0.308], [-0.43, 0, 0], 14)
+  }
   for (let i = 0; i < 8; i++) {
     const a = i * Math.PI / 4
     const frame = group(body, 'Shield segment', [0, 0, 0], [0, a, 0])
@@ -112,6 +123,15 @@ function leg(root, angle) {
   cyl(foot, 'silver', 0.082, 0.325, [0, 0.275, 0], across, 12)
   cyl(foot, 'graphite', 0.04, 0.338, [0, 0.275, 0], across, 6)
 
+  const damper = group(leg, 'Stroke sensor and accumulator', [0, 0.787, 2.72], [-0.57, 0, 0])
+  cyl(damper, 'graphite', 0.095, 0.046, [0, -0.103, 0], null, 14)
+  cyl(damper, 'titanium', 0.055, 0.655, [0, 0.65, 0.185], null, 12)
+  for (const y of [0.377, 0.937]) {
+    cyl(damper, 'steel', 0.067, 0.063, [0, y, 0.185], null, 12)
+    box(damper, 'silver', [0.075, 0.064, 0.101], [0, y, 0.144])
+  }
+  cable(damper, 'gold', [[0, 0.33, 0.185], [0.082, 0.209, 0.225],
+    [0.112, 0.106, 0.15], [0.079, 0.077, 0.106]], 0.015)
   box(leg, 'graphite', [0.55, 0.39, 0.198], [0, 1.786, 2.002], 0.053)
   cyl(leg, 'titanium', 0.155, 0.54, [0, 1.765, 2.094], across, 16)
   cyl(leg, 'orange', 0.093, 0.565, [0, 1.765, 2.094], across, 12)
@@ -130,6 +150,9 @@ function leg(root, angle) {
     tube(leg, 'silver', hinge, [0.35 * s, 0.783, 2.46], 0.072)
     tube(leg, 'gold', [0.15 * s, 1.73, 2.078], [0.46 * s, 0.998, 2.197], 0.037)
     cyl(leg, 'steel', 0.11, 0.156, hinge, across, 10)
+    cyl(leg, 'silver', 0.075, 0.052, [0.31 * s, 1.765, 2.094], across, 6)
+    cyl(leg, 'graphite', 0.089, 0.108, tip, across, 10)
+    tube(leg, 'steel', [s * 0.46, 0.998, 2.197], [s * 0.46, 1.04, 2.135], 0.068, 8)
     cable(leg, s > 0 ? 'gold' : 'rubber', [[s * 0.29, 1.695, 1.86],
       [s * 0.295, 1.504, 2.271], [s * 0.18, 0.867, 2.677], tip], 0.017)
   }
@@ -146,7 +169,8 @@ function solarWing(root, s, deployed) {
     for (const z of sides) {
       tube(boom, 'silver', [0.036, 0, 0.14 * z], [0.75, -s * 0.124 * z - 0.06, 0.67 * z], 0.05)
       tube(boom, 'graphite', [0.32, -0.823, 0.31 * z], [1.83, -s * 0.124 * z - 0.074, 0.67 * z], 0.037)
-      box(blade, 'silver', [4.98, 0.063, 0.054], [2.5, -0.066, 0.675 * z])
+      const rail = group(blade, 'Telescoping rail', [0, -0.066, 0.675 * z])
+      box(rail, 'silver', [4.98, 0.063, 0.054], [2.5, 0, 0])
     }
     cable(boom, 'gold', [[0, 0.08, 0], [0.34, -0.14, 0.17], [0.69, -0.033, 0]], 0.018)
   }
@@ -159,7 +183,14 @@ function solarWing(root, s, deployed) {
       box(leaf, 'silver', [0.984, 0.031, 0.025], [0, 0.027, z])
       box(leaf, 'gold', [0.935, 0.007, 0.008], [0, 0.036, z * 0.019])
       cyl(leaf, 'titanium', 0.04, 0.18, [-0.49, 0, z * 0.77], forward, 10)
-      if (i === 4) box(leaf, 'orange', [0.074, 0.071, 0.21], [0.477, 0, z * 0.928])
+      if (i === 4) {
+        box(leaf, 'orange', [0.074, 0.071, 0.21], [0.477, 0, z * 0.928])
+        box(leaf, 'silver', [0.046, 0.028, 1.959], [0.433 * z, -0.035, 0])
+        tube(leaf, 'titanium', [-0.428, -0.042, z * 0.932], [0.428, -0.042, 0], 0.02, 6)
+        box(leaf, 'graphite', [0.173, 0.048, 0.221], [-0.36, -0.042, z * 0.882])
+        cable(leaf, 'gold', [[-0.29, -0.063, z * 0.842], [-0.185, -0.079, z * 0.691],
+          [-0.228, -0.071, z * 0.35], [-0.39, -0.033, 0]], 0.013)
+      }
     }
   }
 }
@@ -172,7 +203,11 @@ function laneLift(parent, deployed, trim) {
       const y = deck + 0.327 + 0.579 * i
       box(lift, 'white', [1.45, 0.55, 0.08], [0, y, 1.196], 0.039)
       box(lift, trim, [0.124, 0.545, 0.02], [-0.52, y, 1.243])
+      box(lift, 'steel', [0.105, 0.153, 0.026], [0.579, y, 1.243])
+      for (const t of sides) cyl(lift, 'silver', 0.021, 0.023, [0.579, y + t * 0.043, 1.256], forward, 6)
     }
+    box(lift, 'graphite', [0.86, 0.242, 0.032], [0.043, deck + 3.218, 1.241], 0.012)
+    label(lift, '1 130 KG', 0.653, 0.154, [0.063, deck + 3.218, 1.259], null, '#eee8de')
     label(lift, 'ARC', 0.86, 0.37, [0.079, deck + 2.648, 1.243])
     for (const i of sides) {
       for (const y of [0.177, 1.469]) {
@@ -182,17 +217,24 @@ function laneLift(parent, deployed, trim) {
   }
   for (const s of sides) {
     const x = s * 0.715
+    const line = s * 0.782
     const reach = 2.27
     box(lift, 'steel', [0.117, 0.156, reach], [x, roof + 0.071, 1.19 - reach / 2])
     if (deployed) {
       box(lift, 'silver', [0.108, 0.125, 2.475], [x, roof + 0.064, 2.371])
       box(lift, trim, [0.11, 0.046, 0.42], [x, roof + 0.078, 3.32])
       tube(lift, 'steel', [x, roof - 0.586, 1.083], [x, roof, 2.02], 0.033)
+      box(lift, 'graphite', [0.051, 0.041, 2.09], [x, roof + 0.127, 2.331])
       for (const z of [2.294, 3.53]) {
         cyl(lift, 'graphite', 0.122, 0.133, [x, roof + 0.071, z], across, 12)
         cyl(lift, 'gold', 0.061, 0.147, [x, roof + 0.071, z], across, 10)
-        tube(lift, 'steel', [x, roof, z], [x, 0.175, z], 0.012, 6)
-        tube(lift, trim, [x, 0.39, z], [x, 0.167, z], 0.022, 8)
+        cyl(lift, 'silver', 0.034, 0.174, [x, roof + 0.071, z], across, 6)
+        const drop = roof + 0.071 - 0.175
+        const cable = group(lift, 'Lift cable', [line, roof + 0.071, z])
+        cable.userData.drop = drop
+        tube(cable, 'steel', [0, 0, 0], [0, -drop, 0], 0.012, 6)
+        const ferrule = group(lift, 'Lift ferrule', [line, 0.167, z])
+        tube(ferrule, trim, [0, 0.223, 0], [0, 0, 0], 0.022, 8)
       }
     }
   }
@@ -200,7 +242,7 @@ function laneLift(parent, deployed, trim) {
   // The ramp and its shallow lifting bed fold up together in front of the shutter.
   const bed = group(lift, 'Roll-off platform', deployed ? [0, 0.055, 2.912] : [0, deck + 0.81, 1.56],
     deployed ? null : [-halfPi, 0, 0])
-  box(bed, 'graphite', [1.48, 0.04, 1.5], [0, 0.025, 0], 0.014)
+  box(bed, 'graphite', [1.58, 0.04, 1.5], [0, 0.025, 0], 0.014)
   for (const s of sides) {
     box(bed, 'silver', [0.055, 0.022, 1.475], [s * 0.636, -0.006, 0])
     box(bed, 'steel', [0.047, 0.02, 1.265], [s * 0.32, -0.005, 0])
@@ -208,98 +250,171 @@ function laneLift(parent, deployed, trim) {
       box(bed, trim, [0.13, 0.029, 0.116], [s * 0.638, -0.02, z])
       cyl(bed, 'black', 0.034, 0.018, [s * 0.638, -0.042, z], null, 6)
     }
-    for (const z of [-0.339, 0.339]) {
-      box(bed, 'titanium', [1.239, 0.02, 0.163], [0, -0.022, z])
-      for (let k = -3; k <= 3; k++) {
-        cyl(bed, 'graphite', 0.053, 0.008, [0.165 * k, -0.034, z], null, 10)
-      }
+    const z = s * 0.339
+    box(bed, 'titanium', [1.239, 0.02, 0.163], [0, -0.022, z])
+    for (let k = -3; k <= 3; k++) {
+      cyl(bed, 'graphite', 0.053, 0.008, [0.165 * k, -0.034, z], null, 10)
     }
   }
   for (let i = 0; i < 16; i++) {
-    box(bed, 'titanium', [1.32, 0.013, 0.072], [0, 0.045, (i - 7.5) * 0.093])
+    box(bed, 'titanium', [1.514, 0.013, 0.072], [0, 0.045, (i - 7.5) * 0.093])
   }
   const toe = group(bed, 'Folding threshold', [0, 0.032, 0.75], [0.104, 0, 0])
-  box(toe, 'silver', [1.39, 0.034, 0.6], [0, 0, 0.3])
+  box(toe, 'silver', [1.565, 0.034, 0.6], [0, 0, 0.3])
   for (let i = -2; i <= 2; i++) {
     box(toe, 'steel', [0.035, 0.014, 0.538], [0.28 * i, -0.019, 0.3])
     cyl(toe, 'graphite', 0.025, 0.081, [i * 0.28, 0, 0.011], across, 10)
   }
   for (const s of sides) {
-    box(bed, 'silver', [0.064, 0.134, 1.502], [s * 0.704, 0.072, 0])
-    tube(bed, trim, [s * 0.714, 0.24, -0.619], [s * 0.714, 0.24, 0.619], 0.026, 8)
+    box(bed, 'silver', [0.049, 0.134, 1.502], [s * 0.782, 0.072, 0])
+    tube(bed, trim, [s * 0.782, 0.24, -0.619], [s * 0.782, 0.24, 0.619], 0.026, 8)
     for (const z of [-0.619, 0, 0.619]) {
-      tube(bed, 'silver', [s * 0.714, 0.09, z], [s * 0.714, 0.24, z], 0.024, 8)
+      tube(bed, 'silver', [s * 0.782, 0.09, z], [s * 0.782, 0.24, z], 0.024, 8)
     }
     for (let n = 0; n < 6; n++) {
-      box(toe, 'graphite', [0.478, 0.008, 0.055], [s * 0.35, 0.02, 0.05 + n * 0.091])
+      box(toe, 'graphite', [0.618, 0.008, 0.055], [s * 0.38, 0.02, 0.05 + n * 0.091])
     }
-    box(toe, trim, [0.053, 0.021, 0.6], [s * 0.652, 0.022, 0.3])
+    box(toe, trim, [0.053, 0.021, 0.6], [s * 0.752, 0.022, 0.3])
+  }
+}
+
+// Compact versions retain the wheelbase, stereo cameras and folded drive hardware.
+function vehicle(parent, x, y, z, hauler = false) {
+  const unit = group(parent, hauler ? 'Stowed service hauler' : 'Stowed micro rover', [x, y, z])
+  const width = hauler ? 0.49 : 0.401
+  const axle = hauler ? 0.338 : 0.244
+  const r = hauler ? 0.159 : 0.125
+  const top = hauler ? 0.415 : 0.292
+  box(unit, 'white', [width, top - 0.097, 2 * axle + 0.209], [0, (top + 0.097) / 2, 0], 0.034)
+  box(unit, 'graphite', [width - 0.04, 0.058, 0.063], [0, 0.17, axle + 0.103])
+  box(unit, 'foil', [width - 0.033, 0.042, axle * 2], [0, top + 0.021, -0.069])
+  box(unit, 'black', [0.293, 0.098, 0.132], [0, top + 0.028, axle], 0.023)
+  box(unit, 'silver', [0.137, 0.049, 0.025], [0, 0.168, axle + 0.138])
+  box(unit, 'black', [0.093, 0.025, 0.01], [0, 0.168, axle + 0.148])
+  if (hauler) {
+    for (let k = -2; k <= 2; k++) box(unit, 'steel', [0.029, 0.104, 0.007], [k * 0.048, 0.3, axle + 0.105])
+    box(unit, 'steel', [0.327, 0.085, 0.51], [0, 0.494, -0.121])
+    box(unit, 'orange', [0.13, 0.116, 0.626], [0, 0.526, -0.128], 0.017)
+  }
+  for (const s of sides) {
+    const offset = (hauler ? 0.29 : 0.24) * s
+    cyl(unit, 'titanium', 0.043, 0.03, [s * 0.083, top + 0.028, axle + 0.073], forward, 10)
+    cyl(unit, 'glass', 0.034, 0.025, [s * 0.083, top + 0.028, axle + 0.089], forward, 10)
+    box(unit, 'light', [0.043, 0.018, 0.007], [s * 0.113, 0.226, axle + 0.106])
+    box(unit, 'orange', [0.033, 0.108, 0.018], [s * (width / 2 - 0.044), top - 0.067, axle + 0.104])
+    for (const end of sides) {
+      cyl(unit, 'rubber', r, 0.09, [offset, r, end * axle], across, 16)
+      cyl(unit, 'silver', r * 0.58, 0.018, [offset + s * 0.046, r, end * axle], across, 10)
+    }
+  }
+}
+
+function toolChest(parent, trim) {
+  const chest = group(parent, 'Geology tool chest', [0.38, deck + 0.034, -0.52])
+  box(chest, 'titanium', [0.694, 0.389, 0.93], [0, 0.195, 0], 0.036)
+  box(chest, 'graphite', [0.68, 0.354, 0.032], [0, 0.202, 0.463])
+  const pick = group(chest, 'Secured geology pick', [0, 0.194, 0.492])
+  cyl(pick, 'orange', 0.021, 0.458, [0, 0, 0], across, 8)
+  cyl(pick, 'rubber', 0.026, 0.156, [-0.184, 0, 0], across, 8)
+  cyl(pick, 'steel', 0.042, 0.117, [0.216, -0.04, 0], null, 8)
+  cyl(pick, 'silver', 0.04, 0.116, [0.216, 0.076, 0], null, 8, 0.004)
+  for (const s of sides) box(pick, trim, [0.027, 0.085, 0.059], [s * 0.139, 0, 0])
+}
+
+function power(parent, trim, x) {
+  const pod = group(parent, 'Solar power cartridge', [x, deck + tiers[1] + 0.034, 0.43])
+  box(pod, 'silver', [0.714, 0.485, 1.17], [0, 0.29, -0.04], 0.035)
+  box(pod, 'graphite', [0.694, 0.419, 0.058], [0, 0.289, 0.554], 0.022)
+  cyl(pod, 'gold', 0.177, 0.048, [0, 0.297, 0.573], forward, 16)
+  cyl(pod, 'black', 0.147, 0.05, [0, 0.297, 0.581], forward, 16)
+  cyl(pod, trim, 0.078, 0.019, [0, 0.297, 0.608], forward, 12)
+  label(pod, 'PV', 0.114, 0.07, [0, 0.297, 0.62], null, '#ffffff')
+  for (const t of sides) {
+    box(pod, trim, [0.038, 0.427, 0.023], [0.26 * t, 0.29, 0.588])
+    for (const z of sides) cyl(pod, 'rubber', 0.082, 0.052, [0.341 * t, 0.082, 0.4 * z], across, 12)
+    tube(pod, 'steel', [0.27 * t, 0.554, -0.52], [-0.27 * t, 0.554, 0.52], 0.024, 8)
+    cyl(pod, 'silver', 0.043, 0.044, [0.26 * t, 0.291, 0.602], forward, 6)
+  }
+}
+
+function container(parent, trim, name, code, x, tier, width, height, depth) {
+  const pod = group(parent, name, [x, deck + tiers[tier] + 0.034 + height / 2, 1.059])
+  const flyer = name === 'Flight case'
+  box(pod, flyer ? 'steel' : 'titanium', [width, flyer ? height : height - 0.026, depth - 0.083], [0, flyer ? 0 : -0.013, -(depth + 0.083) / 2], 0.032)
+  box(pod, flyer ? 'foil' : 'fabric', [width - 0.021, height - 0.043, 0.097], [0, 0, -0.084], 0.032)
+  const plate = width - 0.185
+  box(pod, 'graphite', [plate, 0.204, 0.047], [0, 0, -0.041], 0.022)
+  label(pod, code, plate - 0.036, 0.139, [0, 0, -0.015], null, '#fbf8ef')
+  for (const t of sides) {
+    const strap = t * (width / 2 - 0.052)
+    if (flyer) {
+      box(pod, 'graphite', [0.197, 0.041, 0.034], [0, t * 0.158, -0.032])
+      box(pod, 'silver', [0.13, 0.021, 0.021], [0, t * 0.155, -0.019])
+    } else {
+      box(pod, 'steel', [0.053, 0.022, depth - 0.26], [t * 0.219, height / 2 - 0.011, -(depth + 0.083) / 2])
+      for (const y of sides) cyl(pod, 'graphite', 0.018, 0.019, [t * 0.264, y * (height / 2 - 0.07), -0.012], forward, 6)
+    }
+    box(pod, 'steel', [0.049, height - 0.015, 0.078], [strap, 0, -0.065])
+    box(pod, 'silver', [0.062, 0.089, 0.039], [strap, 0, -0.02])
+    box(pod, trim, [width - 0.018, 0.044, 0.037], [0, t * (height / 2 - 0.07), -0.027])
+    cyl(pod, 'graphite', 0.017, 0.017, [strap, 0, -0.009], forward, 6)
+  }
+  if (name === 'Radio hut') {
+    box(pod, 'steel', [0.373, 0.105, 0.052], [0, -0.209, -0.041])
+    for (const t of sides) {
+      cyl(pod, 'gold', 0.043, 0.031, [t * 0.119, -0.209, -0.022], forward, 10)
+      cyl(pod, 'black', 0.028, 0.03, [t * 0.119, -0.209, -0.019], forward, 10)
+      box(pod, 'graphite', [0.384, 0.024, 0.031], [0, 0.198 + t * 0.037, -0.026])
+    }
   }
 }
 
 function equipment(parent, trim, unloaded) {
+  const stationed = unloaded === true // The rolling phase only releases the lead rover and hauler.
   for (const y of tiers) {
-    box(parent, 'steel', [1.517, 0.061, 2.137], [0, deck + y + 0.036, 0])
-    box(parent, 'silver', [1.5, 0.043, 0.04], [0, deck + y + 0.041, 1.074])
+    box(parent, 'steel', [1.528, 0.03, 2.114], [0, deck + y + 0.019, 0.018])
+    box(parent, 'silver', [1.526, 0.028, 0.04], [0, deck + y + 0.019, 1.074])
   }
-  const machine = group(parent, 'Stowed ground equipment', [0, deck + 0.072, 0.633])
+  // The first rover and hauler roll out before either station is lowered.
+  const floor = deck + 0.034
+  if (!unloaded) {
+    vehicle(parent, -0.38, floor, 0.656)
+    vehicle(parent, 0.38, floor, 0.56, true)
+  }
+  vehicle(parent, -0.38, floor, -0.51, true)
+  toolChest(parent, trim)
   for (const s of sides) {
-    const x = s * 0.368
-    box(machine, 'white', [0.49, 0.241, 0.741], [x, 0.234, 0], 0.053)
-    box(machine, 'foil', [0.48, 0.103, 0.607], [x, 0.384, -0.029], 0.026)
-    box(machine, 'black', [0.298, 0.09, 0.13], [x, 0.433, 0.227], 0.022)
-    for (const w of sides) {
-      cyl(machine, 'glass', 0.034, 0.055, [x + w * 0.08, 0.432, 0.289], forward, 12)
-      for (const z of [-0.22, 0.214]) {
-        cyl(machine, 'rubber', 0.145, 0.089, [x + w * 0.282, 0.145, z], across, 12)
-        cyl(machine, 'silver', 0.085, 0.024, [x + w * 0.327, 0.145, z], across, 10)
-      }
-    }
-    if (unloaded) {
-      // The empty charging docks remain when both power blankets are outside.
-      for (const sign of sides) {
-        box(parent, 'silver', [0.052, 0.046, 1.85], [x+sign*.27,deck+.788,0])
-        box(parent, trim, [0.05, 0.046, .08], [x+sign*.27,deck+.789,.96])
-      }
-      if (s > 0) continue // radio hut has left this lane
-    } else {
-      const battery = group(parent, 'Solar power cartridge', [x, deck + 1.035, 0.256])
-      box(battery, 'silver', [0.69, 0.55, 1.48], [0, 0, 0], 0.037)
-      box(battery, 'graphite', [0.62, 0.435, 0.052], [0, 0.018, 0.738], 0.025)
-      cyl(battery, 'gold', 0.164, 0.069, [0, 0.024, 0.775], forward, 16)
-      cyl(battery, 'black', 0.131, 0.08, [0, 0.024, 0.778], forward, 16)
-      cyl(battery, trim, 0.067, 0.09, [0, 0.024, 0.778], forward, 12)
-      for (const t of sides) box(battery, trim, [0.042, 0.457, 0.04], [0.261 * t, 0, 0.779])
-    }
-    const radio = group(parent, s > 0 ? 'Radio hut' : 'Technician cradle', [x, deck + 1.818, 0])
-    box(radio, s > 0 ? 'fabric' : 'foil', [0.687, 0.746, 1.966], [0, 0, 0], 0.058)
-    box(radio, 'white', [0.49, 0.396, 0.073], [0, 0.058, 0.989], 0.034)
-    for (const t of sides) {
-      box(radio, 'steel', [0.058, 0.723, 0.083], [0.275 * t, 0, 0.989])
-      box(radio, trim, [0.615, 0.072, 0.046], [0, 0.279 * t, 1.025])
-    }
-    label(radio, s > 0 ? 'RF' : 'BOT', 0.313, 0.176, [0, 0.045, 1.032])
+    const x = s * 0.38
+    vehicle(parent, x, floor + tiers[1], -0.622)
+    if (!stationed) power(parent, trim, x)
   }
-  for (const y of tiers.slice(3)) {
-    for (let i = -1; i <= 1; i++) {
-      const pod = group(parent, 'Flight case', [0.49 * i, deck + y + 0.356, 0])
-      box(pod, 'titanium', [0.461, 0.531, 1.97], [0, 0, 0], 0.03)
-      box(pod, i === 0 ? 'foil' : 'fabric', [0.424, 0.492, 0.106], [0, 0, 0.975], 0.047)
-      box(pod, 'graphite', [0.046, 0.493, 0.019], [0, 0, 1.03])
-      box(pod, 'silver', [0.188, 0.112, 0.038], [0, 0, 1.045])
-      box(pod, trim, [0.111, 0.045, 0.02], [0, 0, 1.067])
+  for (const y of [0, 0.406]) vehicle(parent, 0.38, floor + tiers[2] + y, -0.523)
+  box(parent, 'steel', [0.759, 0.013, 0.936], [0.384, floor + tiers[2] + 0.3995, -0.576])
+  if (stationed) {
+    for (const x of [-0.64, -0.12, 0.12, 0.64]) {
+      box(parent, 'silver', [0.032, 0.026, 1.254], [x, floor + tiers[1] + 0.013, 0.43])
+      box(parent, trim, [0.046, 0.031, 0.081], [x, floor + tiers[1] + 0.016, 1.022])
     }
+  } else {
+    container(parent, trim, 'Radio hut', 'RF', 0.38, 2, 0.75, 0.8, 1)
+    container(parent, trim, 'Technician cradle', 'B1  /  01', -0.38, 2, 0.75, 0.5, 2)
+    container(parent, trim, 'Flight case', 'A1', 0.38, 3, 0.47, 0.6, 1.4)
   }
+  container(parent, trim, 'Technician cradle', 'B1  /  02', -0.38, 3, 0.75, 0.5, 2)
+  for (const i of [-1, 0, 1]) container(parent, trim, 'Flight case', 'A1', 0.5 * i, 4, 0.47, 0.6, 1.4)
 }
 
 function rack(root, s, deployed, unloaded) {
   const tray = group(root, s < 0 ? 'Primary relay tray' : 'Direct link tray', [0.813 * s, 0, 0])
   const trim = s < 0 ? 'orange' : 'teal'
-  box(tray, 'graphite', [1.60, 3.59, 0.126], [0, deck + 1.795, -1.038])
+  box(tray, 'graphite', [1.6, 3.59, 0.055], [0, deck + 1.795, -1.07])
   for (const i of sides) {
-    box(tray, 'silver', [0.087, 3.6, 2.168], [i * 0.767, deck + 1.8, 0])
-    box(tray, 'steel', [0.098, 3.6, 0.088], [i * 0.767, deck + 1.8, 1.09])
-    for (const y of tiers) box(tray, trim, [0.099, 0.125, 0.035], [i * 0.767, deck + y + 0.073, 1.153])
+    box(tray, 'silver', [0.044, 3.6, 2.168], [i * 0.785, deck + 1.8, 0])
+    box(tray, 'steel', [0.05, 3.6, 0.088], [i * 0.787, deck + 1.8, 1.09])
+    for (const y of tiers) {
+      box(tray, trim, [0.054, 0.125, 0.035], [i * 0.785, deck + y + 0.073, 1.147])
+      cyl(tray, 'silver', 0.019, 0.026, [i * 0.785, deck + y + 0.07, 1.163], forward, 6)
+    }
   }
   const side = group(tray, 'Radiators and tie-downs', [s * 0.816, deck, 0], [0, s * halfPi, 0])
   for (const [y, h] of [[0.678, 1.307], [1.8, 0.823], [2.92, 1.286]]) {
@@ -329,12 +444,15 @@ function rack(root, s, deployed, unloaded) {
   }
   for (const y of [0.897, 2.665]) {
     box(tray, 'fabric', [1.404, 1.644, 0.078], [0, deck + y, -1.118], 0.032)
+    box(tray, 'steel', [0.377, 0.293, 0.079], [0, deck + y, -1.198], 0.028)
+    cyl(tray, trim, 0.112, 0.058, [0, deck + y, -1.231], forward, 12)
+    cyl(tray, 'graphite', 0.077, 0.036, [0, deck + y, -1.252], forward, 6)
     for (const i of sides) {
       tube(tray, 'steel', [0.67 * i, deck + y - 0.77, -1.162],
         [-0.67 * i, deck + y + 0.77, -1.162], 0.046, 8)
     }
   }
-  box(tray, 'white', [1.615, 0.105, 2.25], [0, roof - 0.036, 0], 0.042)
+  box(tray, 'white', [1.615, 0.05, 2.25], [0, roof - 0.01, 0], 0.022)
   const beam = deployed ? 3.53 : 1.156
   box(tray, 'white', [1.306, 0.228, 0.171], [0, roof + 0.064, beam], 0.028)
   box(tray, trim, [1.231, 0.023, 0.015], [0, roof - 0.024, beam + 0.086])
@@ -347,6 +465,9 @@ function navigation(root) {
   const nav = group(root, 'Navigation and tracking', [0, roof, 0])
   box(nav, 'silver', [1.013, 0.148, 1.815], [0, 0.066, 0], 0.044)
   for (const s of sides) {
+    box(nav, 'steel', [0.527, 0.096, 0.81], [s * 1.165, 0.047, -0.337], 0.022)
+    box(nav, 'foil', [0.48, 0.11, 0.507], [s * 1.165, 0.116, -0.368], 0.022)
+    for (const t of sides) box(nav, 'titanium', [0.037, 0.029, 0.521], [s * 1.165 + t * 0.167, 0.171, -0.368])
     const tracker = group(nav, 'Star tracker', [s * 1.165, 0.183, 0.295], [0, s * 0.56, 0])
     box(tracker, 'foil', [0.471, 0.344, 0.399], [0, 0, 0], 0.046)
     box(tracker, 'steel', [0.492, 0.079, 0.41], [0, -0.131, 0], 0.023)
@@ -360,6 +481,7 @@ function navigation(root) {
     cyl(nav, 'steel', 0.082, 0.249, [s * 1.254, 0.126, -0.793], null, 14)
     cyl(nav, 'silver', 0.02, 0.881, [s * 1.254, 0.659, -0.793], null, 8)
     cyl(nav, 'orange', 0.035, 0.145, [s * 1.254, 1.069, -0.793], null, 8)
+    cyl(nav, 'light', 0.036, 0.039, [s * 1.254, 1.121, -0.793], null, 8)
     cable(nav, 'rubber', [[s * 0.129, 0.164, 0], [s * 0.81, 0.207, -0.222],
       [s * 1.241, 0.26, -0.096], [s * 1.165, 0.186, 0.172]], 0.025)
   }
@@ -372,6 +494,10 @@ function navigation(root) {
     [0.512, 0.287], [0.41, 0.22], [0.24, 0.147], [0.041, 0.102]]
   mesh(dish, new T.LatheGeometry(profile.map(([r, y]) => new T.Vector2(r, y)), 32), 'white')
   ring(dish, 'silver', 0.51, 0.014, [0, 0.27, 0], forward)
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4
+    tube(dish, 'titanium', [0, 0.016, 0], [0.49 * Math.cos(a), 0.233, 0.49 * Math.sin(a)], 0.012, 6)
+  }
   for (let i = 0; i < 3; i++) {
     const a = i * Math.PI * 2 / 3
     tube(dish, 'steel', [0.455 * Math.cos(a), 0.243, 0.455 * Math.sin(a)], [0, 0.561, 0], 0.012, 6)
