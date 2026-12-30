@@ -18,8 +18,9 @@ function solid(parent, finish, triangles) {
   return mesh;
 }
 
-function skirt(from, to) {
+function skirt(from, to, open = false) {
   return from.flatMap((a, i) => {
+    if (open && i === from.length-1) return [];
     const j = (i+1) % from.length;
     return [[a, from[j], to[j]], [a, to[j], to[i]]];
   });
@@ -27,11 +28,29 @@ function skirt(from, to) {
 
 const fan = ring => ring.slice(2).map((point, i) => [ring[0], ring[i+1], point]);
 
+// Straight member of rectangular section, `w` across and `h` deep.
+export function beam(parent, finish, a, b, w, h = w, up = [0, 1, 0]) {
+  const d = unit(add(b, a, -1));
+  const u = unit(cross(up, d)), v = cross(d, u);
+  const ring = p => [[-1,-1], [1,-1], [1,1], [-1,1]].map(([i, j]) => add(add(p, u, i*w/2), v, j*h/2));
+  prism(parent, finish, [ring(a), ring(b)]);
+}
+
 // Convex rings with matching corners, CCW from the bow and ordered aft to fore.
-export function prism(parent, finish, rings) {
+export function prism(parent, finish, rings, openBase = false) {
   const triangles = [...fan([...rings[0]].reverse()), ...fan(rings.at(-1))];
-  for (let i = 1; i < rings.length; i++) triangles.push(...skirt(rings[i-1], rings[i]));
+  for (let i = 1; i < rings.length; i++) triangles.push(...skirt(rings[i-1], rings[i], openBase));
   return solid(parent, finish, triangles);
+}
+
+// A frame follows the outside of the hull without capping the decks inside.
+export function collar(parent, finish, section, z, length, rise) {
+  const ring = (at, r) => section.map(([x,y]) => [x + Math.sign(x)*r, y + Math.sign(y)*r, at]);
+  const aft = z-length/2, fore = z+length/2;
+  const a = ring(aft, rise), b = ring(fore, rise);
+  return solid(parent, finish, [
+    ...skirt(ring(aft, 0), a), ...skirt(a, b), ...skirt(b, ring(fore, 0)),
+  ]);
 }
 
 // A bevelled plate standing `depth` proud of a convex outline.
@@ -79,14 +98,20 @@ export function form(stations) {
   return {
     at, sample, normal: (face, z) => edge(face, z).normal, span: (face, z) => edge(face, z).length,
     // Tapering faces twist, so split long runs to keep plates seated on them.
-    draw(parent, finish) {
+    draw(parent, finish, { saddle = false } = {}) {
       const cuts = stations.flatMap(([z], i) => {
         const back = i ? stations[i-1][0] : z, steps = Math.max(1, Math.round((z-back)/12));
         return Array.from({ length: steps }, (_, k) => back + (k+1)*(z-back)/steps);
       });
-      return prism(parent, finish, cuts.map(z => [z, sample(z)]).map(([z, half]) => [
-        ...half.map(([x, y]) => [x, y, z]), ...[...half].reverse().map(([x, y]) => [-x, y, z]),
-      ]));
+      const rings = cuts.map(z => {
+        const half = sample(z);
+        // Acheron's casemates sit on the pressure hull. End the walls just
+        // inside its chamfer and let the hull itself close the bottom.
+        if (saddle && z >= 210) half[0][1] = Math.min(24.3, 44 - half[0][0]);
+        const right = half.map(([x, y]) => [x, y, z]);
+        return [...right, ...right.slice().reverse().map(([x, y]) => [-x, y, z])];
+      });
+      return prism(parent, finish, rings, saddle);
     },
     // Fit a plate to a face, with its twin on the opposite side.
     plate(parent, finish, face, outline, depth, bevel, sides = [-1, 1], sink) {

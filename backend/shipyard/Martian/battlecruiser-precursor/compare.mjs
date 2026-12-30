@@ -20,9 +20,9 @@ const bundle = buildSync({
 async function comparison(arsiaURL) {
   const { T, GLTFLoader, RoomEnvironment, makePavonis, panelled, precursorTextures } = shipyard;
   const pavonis = makePavonis();
-  const maps = precursorTextures();
+  const maps = precursorTextures('pavonis');
   pavonis.traverse(({ material }) => {
-    if (panelled.includes(material?.name)) Object.assign(material, maps);
+    if (panelled.includes(material?.name)) Object.assign(material, maps(material));
   });
   const { scene: arsia } = await new GLTFLoader().loadAsync(arsiaURL);
   arsia.rotation.x = Math.PI / 2; // Undo the bow-up glTF export.

@@ -16,22 +16,26 @@ const edge = z => z < 198 ? aft(z) : z > 274 ? fore(z) : 70;
 const frame = (z, inside, outside, h, c, y = 0) =>
   [z, (inside + outside)/2, y, (outside - inside)/2, h, Math.min(c, (outside - inside)*.4)];
 
+// The keel side is at 28.6 m. Seat the wing 20 cm into it, clear of the
+// crew cell's light skin at 28.3 m. Aft of the cell the hull tapers.
+const rootX = 28.4;
 function structure(wing) {
   // A shallow web forms the bottom of the open girder bays. Only the
   // root spar and the trunk that holds the torpedoes need the full depth.
   loft(wing, 'black', [
-    frame(140,28,50,3.4,.6), frame(198,28,69,3.4,.6),
-    frame(272,28,69,3.4,.6), frame(275.5,28,fore(275.5)-5,3.4,.6),
+    frame(140,28,50,3.4,.6), frame(198,rootX,69,3.4,.6),
+    frame(272,rootX,69,3.4,.6), frame(275.5,rootX,fore(275.5)-5,3.4,.6),
   ]);
-  loft(wing, 'steel', [140,308].map(z => frame(z,27,32.7,5.9,.86)));
+  loft(wing, 'steel', [140,198,308].map(z => frame(z,z === 140 ? 27 : rootX,32.7,5.9,.86)));
   loft(wing, 'slate', [bay.aft,bay.fore].map(z => frame(z,33.47,47.18,5.94,.48)));
   // The front is closed. Sensors, radio and guns take the place of the tubes.
-  loft(wing, 'slate', [275,308].map(z => frame(z,28,Math.max(fore(z)-8.6,28.8),6.4,.3)));
+  loft(wing, 'slate', [275,308].map(z => frame(z,rootX,Math.max(fore(z)-8.6,28.8),6.4,.3)));
   for (const s of sides) {
-    // The deck over it steps up in two layers.
-    const deck = (x, y, z) => [x, s*y, z];
-    slab(wing, 'plate', [deck(29.4,6.3,283.8), deck(50.4,6.3,283.8), deck(33.6,6.3,300), deck(29.4,6.3,300)], [0,s,0], .28, .12, .1);
-    slab(wing, 'plate', [deck(30.4,6.58,285), deck(42,6.58,285), deck(43.6,6.58,287.4), deck(34.4,6.58,296.6), deck(30.4,6.58,296.6)], [0,s,0], .24, .12, .1);
+    // The last two service covers narrow to clear the raked instrument bar.
+    const deck = z => [[30.2, s*6.4, z], [fore(z)-13.4, s*6.4, z]];
+    for (const [a, b] of [[284.5, 289.5], [290, 296]]) {
+      slab(wing, 'plate', [...deck(a), ...deck(b).reverse()], [0,s,0], .15, .06, .1);
+    }
     deckPlan(wing, s);
     magazines(wing, s);
   }
@@ -53,7 +57,8 @@ function brow(wing) {
   wing.add(face);
   // Miter the outer end against the swept edge, and square the inner one off
   // at the front of the wing.
-  const near = z => .427*z, far = z => 1.044*z - run;
+  const near = z => .427*z;
+  const far = z => Math.max(1.044*z - run, (rootX-70-z*Math.sin(face.rotation.y))/Math.cos(face.rotation.y));
   const ring = (z, h) => [[far(z),-h,z], [near(z),-h,z], [near(z),h,z], [far(z),h,z]];
   const front = -.35;
   prism(face, 'slate', [ring(-9,6.3), ring(-5,6.3), ring(front-.6,4.5), ring(front-.3,4.2)]);
@@ -63,12 +68,12 @@ function brow(wing) {
     for (let i = 1; i < breaks.length; i++) {
       const [a, b] = [breaks[i-1]+.003, breaks[i]-.003];
       const slope = t => [6.3 + (4.5-6.3)*t, -5 + (front-.6+5)*t];
-      const on = (f, t, rise = 0) => { const [y, z] = slope(t); return at(f, s*(y+rise), z+rise*.4); };
-      slab(face, 'plate', [on(a,.02), on(b,.02), on(b,.64), on(a,.64)], [0,s,.4], .3, .1);
-      slab(face, 'oxide', [on(a,.68), on(b,.68), on(b,.98), on(a,.98)], [0,s,.4], .3, .1);
-      const [p, q] = i % 2 ? [a+.02, b-.05] : [a+.05, b-.02];
-      slab(face, 'plate', [on(p,.12,.3), on(q,.12,.3), on(q-.015,.54,.3), on(p,.54,.3)], [0,s,.4], .24, .12, .1);
-      slab(face, 'plate', [[at(a,6.3,-9)[0],s*6.3,-9], [at(b,6.3,-9)[0],s*6.3,-9], at(b,s*6.3,-5.2), at(a,s*6.3,-5.2)], [0,s,0], .28, .1);
+      const on = (f, t) => { const [y, z] = slope(t); return at(f, s*y, z); };
+      slab(face, 'plate', [on(a,.02), on(b,.02), on(b,.72), on(a,.72)], [0,s,.4], .15, .06, .1);
+      slab(face, i === 3 ? 'oxide' : 'steel', [on(a,.78), on(b,.78), on(b,.98), on(a,.98)], [0,s,.4], .13, .05, .1);
+      slab(face, i % 2 ? 'slate' : 'plate', [
+        at(a,s*6.3,-8.9), at(b,s*6.3,-8.9), at(b,s*6.3,-5.2), at(a,s*6.3,-5.2),
+      ], [0,s,0], .15, .06, .1);
     }
   }
   const panel = (finish, x0, x1, y0, y1, depth, z = front-.3) =>
@@ -115,10 +120,10 @@ function brow(wing) {
   for (const s of sides) block(face, 'lamp', -40.2, s*2.6, front+.05, .5, 1.6, .2);
 }
 
-// The deck falls away from the launcher trunk toward a sharp outer edge.
+// The deck falls away from the magazine trunk toward a sharp outer edge.
 const skin = x => 7.1 - .13*Math.max(0, x-48);
 
-// Wedge-shaped edge armor with a dark shadow line beneath the outer plates.
+// A single row of fairings follows the web out to the continuous tip bar.
 function chine(wing) {
   const sweep = [140,198,274];
   const depth = (z, inset) => Math.min(inset, edge(z) - 42);
@@ -128,35 +133,28 @@ function chine(wing) {
       .map(([dx, y]) => [x-depth(z,-dx), y*scale, z]);
   };
   prism(wing, 'black', sweep.map(z => wedge(z, .5, .94)));
-  // A continuous nose bar ties the plates together at the tip.
   const nose = z => [[-2.2,-1], [0,-.8], [0,.8], [-2.2,1]].map(([dx, y]) => [edge(z)+dx, y, z]);
   prism(wing, 'steel', sweep.map(nose));
   const cuts = [140,159,179,198,217,236,255,274];
   for (let i = 1; i < cuts.length; i++) {
     const a = cuts[i-1]+.35, b = cuts[i]-.35;
     for (const s of sides) {
-      const point = (z, inset, y) => [edge(z)-depth(z,inset), s*y, z];
-      const out = [1, s*2, 0];
+      // Seat each fairing on the slope of the web, leaving a joint at each rib.
+      const point = (z, t) => [edge(z) - (2.1 + 5.9*t), s*.94*(2.9 + 2.6*t), z];
       slab(wing, i % 3 === 2 ? 'steel' : 'plate', [
-        point(a,7.4,5.5), point(a,1.9,2.9), point(b,1.9,2.9), point(b,7.4,5.5),
-      ], out, .3, .1);
-      const step = i % 2 ? [a+1.4,b-5] : [a+5,b-1.4];
-      slab(wing, 'plate', [
-        point(step[0],6.6,5.36+.26), point(step[0],2.9,3.4+.28), point(step[1],2.9,3.4+.28), point(step[1],6.6,5.36+.26),
-      ], out, .22, .1, .1);
-      if (i === 2 || i === 5) block(wing, 'lamp', edge((a+b)/2)-1.1, s*2.25, (a+b)/2, .4, .3, 3);
+        point(a,.97), point(a,.03), point(b,.03), point(b,.97),
+      ], [1,s*2,0], .15, .06, .1);
+      if (i === 2 || i === 5) {
+        // Put the aft lamp ahead of the outer nacelle's widened fairing.
+        const z = (a+b)/2 + (i === 2 ? 3 : 0);
+        block(wing, 'slate', edge(z)-1.45, s*2.12, z, .9, .58, 3.3);
+        block(wing, 'lamp', edge(z)-1.1, s*2.25, z, .4, .3, 3);
+      }
     }
-  }
-  for (const s of sides) {
-    const stripe = z => [[-8.3,5.7], [-7.8,5.7], [-7.8,6.35], [-8.3,6.35]]
-      .map(([dx, y]) => [edge(z)+dx, s*y, z]);
-    const rings = sweep.map(z => s > 0 ? stripe(z) : stripe(z).reverse());
-    prism(wing, 'oxide', rings);
   }
 }
 
-// Only the leading edge and the magazines are armored. The rest of the deck
-// is light: frames over the web, shield panels, radiators and hatches.
+// Deck frames over the web carry removable shields, radiators and hatches.
 function deckPlan(wing, s) {
   const rim = z => edge(z) - 8.7;
 
@@ -164,8 +162,8 @@ function deckPlan(wing, s) {
   for (let i = 0; i < 8; i++) {
     const z = 141 + i*18;
     slab(wing, i % 3 === 1 ? 'slate' : 'steel', [
-      [28, s*5.9, z], [32.4, s*5.9, z+1.6], [32.4, s*5.9, z+17.3], [28, s*5.9, z+17.3],
-    ], [0, s, 0], .8);
+      [rootX, s*5.9, z], [32.4, s*5.9, z+1.6], [32.4, s*5.9, z+17.3], [rootX, s*5.9, z+17.3],
+    ], [0, s, 0], .2, .08, .1);
   }
 
   bays(wing, s, [141.4, 197], 8, z => [33.7, 41.3, rim(z)], [
@@ -174,11 +172,15 @@ function deckPlan(wing, s) {
   bays(wing, s, [217.6, 273.4], 8, () => [48.5, 54.8, rim(230)], [
     { hatch: [262], radiator: [227, 234, 241, 248] }, { radiator: [227, 234, 241], hatch: [255] },
   ]);
-  // The hull number stays on a painted plate, read with the bow to the right.
+  // The hull number stays on a thin sign between two stringers, bow to the right.
+  for (const x of [49, 60.7]) {
+    const top = skin(x)-.2;
+    block(wing, 'slate', x, s*(top+3.3)/2, 207.9, .48, top-3.3, 17.6);
+  }
   slab(wing, 'plate', [[48.4,199], [rim(230),199], [rim(230),216.8], [48.4,216.8]]
-    .map(([x, z]) => [x, s*(skin(x)-.7), z]), [0, s, 0], .7);
+    .map(([x, z]) => [x, s*(skin(x)-.16), z]), [0, s, 0], .16, .06, .12);
   const incline = new Group();
-  incline.position.set(56, s*(skin(56)+.06), 207.6);
+  incline.position.set(56, s*(skin(56)-.01), 207.6);
   incline.rotation.z = -s*Math.atan(.13);
   wing.add(incline);
   const number = new Group();
@@ -213,18 +215,29 @@ function bays(wing, s, [from, to], count, lines, plan) {
   }
 }
 
-// Long armored lids over the stores of torpedoes, layered like the hull. The
-// stores reload the bow, so nothing opens forward out of the wing.
+// A sealed trunk feeds the bow. Each pair of lift-off covers lines up with
+// one rack station inside. A recessed cable run separates the two banks.
 function magazines(wing, s) {
   const x = (bay.columns[0]+bay.columns[1])/2;
-  const pitch = (bay.fore - bay.aft)/4;
-  loft(wing, 'black', [bay.aft,bay.fore].map(z => frame(z,x-6.65,x+6.65,1,.5,s*6)));
-  for (let i = 0; i < 4; i++) {
-    const z = bay.aft + (i+.5)*pitch, l = pitch/2-.13;
-    const lay = (finish, y, depth, points) => slab(wing, finish, points.map(([u, v]) => [x+u, s*y, z+v*l]), [0,s,0], depth, .12, .2);
-    lay('plate', 6.95, .4, [[-6.3,-1], [6.3,-1], [6.3,1], [-6.3,1]]);
-    lay('plate', 7.35, .24, i % 2 ? [[-5.3,-.86], [5.3,-.86], [5.3,.5], [2.2,.86], [-5.3,.86]] : [[-5.3,-.86], [2.2,-.86], [5.3,-.5], [5.3,.86], [-5.3,.86]]);
-    lay('plate', 7.59, .2, [[-4.2,-.6], [1,-.6], [1,.2], [-1.4,.6], [-4.2,.6]]);
+  const racks = 5, pitch = (bay.fore - bay.aft)/racks;
+  const surface = 6.46;
+  loft(wing, 'black', [bay.aft,bay.fore].map(z => frame(z,x-6.65,x+6.65,.3,.14,s*(surface-.3))));
+  for (const d of sides) {
+    drum(wing, d < 0 ? 'edge' : 'steel', x+d*.24, s*(surface+.035), (bay.aft+bay.fore)/2,
+      .11, bay.fore-bay.aft-.3, 8);
+  }
+  for (let i = 0; i < racks; i++) {
+    const z = bay.aft + (i+.5)*pitch, l = pitch/2-.23;
+    block(wing, 'steel', x, s*(surface+.1), z, 1.22, .24, .34);
+    for (const d of sides) {
+      const point = (u, v) => [x+d*u, s*surface, z+v];
+      slab(wing, (i+d)%3 ? 'plate' : 'slate', [
+        point(.74,-l), point(6.27,-l), point(6.27,l-1), point(5.27,l), point(.74,l),
+      ], [0,s,0], .16, .06, .09);
+      // Outboard catches and a painted index at each end of the bank.
+      for (const v of sides) block(wing, 'steel', x+d*5.94, s*(surface+.16), z+v*(l-2), .52, .14, 1.22);
+      if (i === 0 || i === racks-1) block(wing, 'oxide', x+d*2, s*(surface+.17), z, 1.72, .05, .36);
+    }
   }
 }
 

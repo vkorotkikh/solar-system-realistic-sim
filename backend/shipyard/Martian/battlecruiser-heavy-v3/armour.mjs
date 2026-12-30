@@ -9,8 +9,13 @@ export const plated = name => ['iron', 'basalt', 'carbon', 'oxide', 'recovery', 
 // `catches` draws the small quarter-turn fasteners. Ships whose plates hang on
 // hidden rails leave them out.
 export function plateMaps(hull = 'hyperion', { catches = true } = {}) {
+  // The nacelle panels have actual bevelled edges, so the sheet finish
+  // carries only the rolled grain and heat staining between those edges.
+  const sheet = hull === 'nacelle';
+  const acheron = hull === 'acheron';
   const hyperion = hull === 'hyperion';
-  const courses = hyperion ? [112, 64, 112, 48, 160, 96, 64, 128, 144, 96]
+  const courses = sheet ? [] : acheron ? [176, 224, 48, 192, 160, 224]
+    : hyperion ? [112, 64, 112, 48, 160, 96, 64, 128, 144, 96]
     : [96, 112, 80, 48, 96, 96, 112, 96, 96, 96, 96];
   const trunkWidth = 48;
   const trunkStart = courses.slice(0, courses.indexOf(trunkWidth)).reduce((sum, w) => sum + w, 0);
@@ -173,8 +178,13 @@ export function plateMaps(hull = 'hyperion', { catches = true } = {}) {
 
   // Lay out staggered courses on a 0.625 m longitudinal grid.
   // Wrap partial tiles so their seals also line up across the map boundary.
-  const draw = hyperion ? shield : plate;
-  const minRows = hyperion ? 4 : 6, variants = hyperion ? 10 : 6;
+  if (sheet) {
+    paint.fill(213);
+    rough.fill(191);
+  }
+  const draw = hyperion || acheron ? shield : plate;
+  const minRows = acheron ? 12 : hyperion ? 4 : 6;
+  const variants = acheron ? 14 : hyperion ? 10 : 6;
   let start = 0;
   for (const width of courses) {
     let y = 16 * Math.floor(rand() * 8);
@@ -211,6 +221,12 @@ export function plateMaps(hull = 'hyperion', { catches = true } = {}) {
   noise(4, 8, 17);
   if (hyperion) noise(8, 128, 19);
   noise(1, 32, hyperion ? 9 : 13);
+  if (acheron || sheet) {
+    // Fine longitudinal brushing under broad streaks of heat discoloration.
+    noise(16, 256, sheet ? 26 : 13);
+    noise(2, 128, 11);
+    noise(1, 4, 9);
+  }
 
   const colour = new Uint8Array(area * 4);
   const normal = new Uint8Array(area * 4);
@@ -228,11 +244,16 @@ export function plateMaps(hull = 'hyperion', { catches = true } = {}) {
     const wear = Math.max(0, relief[i]) * (Math.abs(du) + Math.abs(dv)) * rand();
     const c = byte(paint[i] + grit * 19 + wear * 62);
     const r = Math.max(102, byte(rough[i] - wear * 85 - grit * 12));
-    const nx = du * slope / spanU + grit * .085;
+    const nx = du * slope / spanU + grit * (sheet ? .14 : .085);
     const ny = dv * slope / spanV + (rand() - .5) * .065 * grain;
     const k = 127.5 / Math.hypot(nx, ny, 1);
     const j = i * 4;
     colour[j] = colour[j+1] = colour[j+2] = c;
+    if (sheet) {
+      const tint = (rough[i] - 191) * .22;
+      colour[j] = byte(c + tint);
+      colour[j+2] = byte(c - tint);
+    }
     normal[j] = byte(127.5 + nx*k);
     normal[j+1] = byte(127.5 + ny*k);
     normal[j+2] = byte(127.5 + k);
@@ -269,13 +290,18 @@ export function hyperionTextures() {
   return surfaceTextures(plateMaps());
 }
 
-// Precursor ships that have been replated wear Hyperion's pattern at the same size in metres.
-export function precursorTextures() {
-  return surfaceTextures(plateMaps('hyperion', { catches: false }));
+// Resolve plating once per hull, both in the yard and after GLB loading.
+// Pavonis wears Hyperion's pattern, without its catches.
+export function precursorTextures(ship) {
+  const acheron = ship === 'ascraeus';
+  const hull = acheron ? surfaceTextures(plateMaps('acheron', { catches: false }))
+    : ship === 'pavonis' ? surfaceTextures(plateMaps('hyperion', { catches: false })) : surfaceTextures();
+  const sheet = acheron && surfaceTextures(plateMaps('nacelle'));
+  return material => sheet && material.userData.casing ? sheet : hull;
 }
 
-// The default is the straight pattern that the older ships were built with. Keep
-// it separate from the maps baked into Hyperion's GLB.
+// Precursor models use the original straight courses. Keep their default
+// finish separate from the maps baked into Hyperion's GLB.
 export function surfaceTextures({colour, normal, finish, size} = plateMaps('precursor')) {
   function texture(data) {
     const t = new T.DataTexture(data, size, size);

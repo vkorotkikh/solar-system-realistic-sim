@@ -4,10 +4,13 @@ import {
 
 // Hyperion's paint on her plates, under the shorter names that both ships use.
 const palette = {
+  aramid: 0xb68744, stitch: 0xd8ba82,
   plate: 0x3d3e44, pale: 0x585c62, slate: 0x24262b, edge: 0x6a6e72, black: 0x0f1114, steel: 0x585c62,
   cream: 0xa9a597, weave: 0x24262b, oxide: 0x934421, lamp: 0xcdeaff, hot: 0xff9c43, ion: 0x91caff,
 };
 const surface = name => {
+  if (name === 'aramid') return [0, .96];
+  if (name === 'stitch') return [0, .91];
   if (name === 'edge') return [.64, .44];
   if (['steel', 'pale'].includes(name)) return [.66, .62];
   return ['black', 'lamp', 'hot', 'ion'].includes(name) ? [.29, .69] : [.39, .77];

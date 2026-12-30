@@ -1,22 +1,33 @@
 import { Group } from 'three';
-import { block, drum } from './forms.mjs';
-import { course, strip } from './courses.mjs';
-import { belt, hoop, mixed, mount, outfit } from './machinery.mjs';
-import { form, slab } from './plating.mjs';
-import { plateauHalf, raisedY, raisedZ } from './stations.mjs';
+import { turretPedestal } from './battery.mjs';
+import { clipped } from './courses.mjs';
+import { addCheekArmor, gunOffset, gunStation, skinRise } from './deckhouseShield.mjs';
+import { block } from './forms.mjs';
+import { belt, fit, hoop, mixed, outfit, overlay, pipe } from './machinery.mjs';
+import { form, prism, slab } from './plating.mjs';
+import { smallGun } from './pointDefense.mjs';
+import {
+  aftStep, deckhousePdcElevation, deckhouseY, plateauHalf, raisedY, raisedZ,
+  spineCuts, spineEndZ, spineProfile,
+} from './stations.mjs';
 
 const sides = [-1, 1];
 const plateauAft = raisedZ - plateauHalf;
 const plateauFore = raisedZ + plateauHalf;
 
-// The citadel rises out of the dorsal casemate. Its walls lean inward to a
-// flat crown for the second mount. Faces: 0 wall, 1 glacis, 2 crown.
+// The spine stays level to the short rise behind Dorsal 2. The lower
+// forward terrace ends well aft of the first mount's swept circle.
+const foreStep = plateauFore + 6;
+const spineCap = .72;
+const apron = foreStep + 14, foot = apron + 7;
+const terrace = [[21.2,18], [21.2,29.5], [14,37.4]];
+const platform = [[24.4,18], [24.4,31.5], [13.6,deckhouseY]];
+// Faces: 0 vertical wall, 1 sloped side, 2 crown.
 const citadel = form([
-  [187, [[11,18], [11,24], [7,29]]],
-  [214, [[20,18], [20,28], [11.5,37.4]]],
-  [plateauAft, [[24.4,18], [24.4,31.5], [13.6,raisedY]]],
-  [plateauFore, [[24.4,18], [24.4,31.5], [13.6,raisedY]]],
-  [328, [[16.4,18], [16.4,25], [13,30.3]]],
+  [spineEndZ, spineProfile], [aftStep, spineProfile],
+  [plateauAft, platform], [plateauFore, platform],
+  [foreStep, terrace], [apron, terrace],
+  [foot, [[16.4,18], [16.4,26], [12,29]]],
 ]);
 
 function incline(root, from, to) {
@@ -28,69 +39,190 @@ function incline(root, from, to) {
   return deck;
 }
 
-function armor(root) {
-  citadel.draw(root, 'slate');
-  // The slopes take the hits, so armor covers them from knuckle to knuckle.
-  const middle = (plateauAft+plateauFore)/2;
-  belt(citadel, root, 1, [
-    [0,.57,214,plateauAft],
-    [0,.57,plateauAft,middle+6], [0,.57,middle+6,plateauFore-13], [0,.57,plateauFore-13,plateauFore,'plate',-1],
-    [0,.57,plateauFore,328],
-  ]);
-  // Over it runs the red orange rim that Hyperion's raised trunks wear. It
-  // breaks where the slopes meet the level part.
-  const rimFittings = { 9: { 3: 'hatch', 6: 'vent' }, 8: { 1: 'vent', 3: 'hatch' } };
-  const rim = strip(citadel, 1, [.585,.93], 5.4);
-  for (const [a, b, count] of [[214,plateauAft,9], [plateauAft,plateauFore,8], [plateauFore,328,2]]) {
-    const straps = Array.from({ length: count+1 }, (_, i) => a+3 + i*(b-a-6)/count);
-    course(root, rim, 2.7, [a+.15, b-.15], straps, rimFittings[count], 1.6);
-  }
-  mount(citadel, root, 1, .25, plateauFore-7, 'decoys', 5, 10, { rise: -.5 });
-  // The walls below hang in their shadow and stay light, with
-  // radiators for the raised turret.
-  const cuts = Array.from({ length: 16 }, (_, i) => 217 + i*(plateauFore-218)/15);
-  outfit(citadel, root, 0, [[.56,.96]], cuts, [
-    { hatch: [228, 262, 302], radiator: [240, 246, 252, 276, 282, 288] },
-  ], { base: mixed });
-  for (const z of cuts) hoop(citadel, root, z, [0,.5], [0,.98], { high: .75 });
-  // Rust-red line along the knuckle, interrupted at the change of course.
+// A continuous cable tray runs under the square frames on each cheek.
+function serviceRun(root) {
+  const a = spineEndZ, b = aftStep;
+  citadel.plate(root, 'black', 1, [[.39,a], [.55,a], [.55,b], [.39,b]], .12, .05);
   for (const s of sides) {
-    block(root, 'oxide', s*24.6, 31.5, raisedZ, .5, .5, 2*plateauHalf-1);
+    const point = (u, z) => {
+      const [x, y] = citadel.at(1, u, z, .24);
+      return [s*x, y, z];
+    };
+    for (const [u, finish] of [[.44,'steel'], [.5,'edge']]) {
+      pipe(root, finish, point(u, a), point(u, b), .13);
+    }
   }
 }
 
-function slopes(root) {
-  // The forward slope faces the enemy under the raised rails.
-  const fore = incline(root, plateauFore, 328);
+// A clipped steel pad on each sloping cheek. Align the local Y axis with
+// the plating, then park the fore and aft heads looking away from the ring.
+function pointDefense(ship, house, z, forward) {
+  const u = gunStation;
+  const outline = [
+    [.1,-3.2], [.17,-4.45], [.51,-4.45], [.58,-3.2],
+    [.58,3.2], [.51,4.45], [.17,4.45], [.1,3.2],
+  ];
+  // Each seat bears on the deckhouse through a window in the light skin.
+  const span = citadel.span(1, z);
+  const boss = clipped([-3.48,3.48], [z-3.6,z+3.6], 1).map(([d,at]) => [u+d/span,at]);
+  citadel.plate(house, 'steel', 1, boss, skinRise+.04, .12, sides, .06);
+  citadel.plate(house, 'steel', 1, outline.map(([v,dz]) => [v,z+dz,skinRise]), .24, .12, sides, .025);
+  const [x, y] = citadel.at(1, u, z, skinRise+.22);
+  const [nx, ny] = citadel.normal(1, z);
   for (const s of sides) {
-    slab(fore, 'plate', [[s*.3,0,1], [s*12.8,0,1], [s*12.8,0,20.8], [s*.3,0,20.8]], [0,1,0], .3, .1);
-    // The upper layers stop short of the forward guns' swing.
-    slab(fore, 'plate', [[s*1,.3,2], [s*11.8,.3,2], [s*11.8,.3,10], [s*7.4,.3,16.8], [s*1,.3,16.8]], [0,1,0], .26, .13, .1);
-    slab(fore, 'plate', [[s*2,.56,4], [s*8.8,.56,4], [s*8.8,.56,9.6], [s*5.6,.56,14.4], [s*2,.56,14.4]], [0,1,0], .26, .13, .1);
+    const gun = new Group();
+    gun.name = (s < 0 ? 'Port' : 'Starboard') + (forward ? ' forward PDC' : ' aft PDC');
+    gun.position.set(s*x, y, z);
+    gun.rotation.z = Math.atan2(-s*nx, ny);
+    gun.rotateY(s * (forward ? .32 : Math.PI - .32));
+    // Elevate the heads on these banked seats so the parked barrels clear the hull.
+    smallGun(gun, 0, deckhousePdcElevation);
+    ship.add(gun);
   }
+}
 
-  // Radiator for the raised turret to port and a covered power feed to starboard.
-  const aft = incline(root, 214, plateauAft);
-  slab(aft, 'steel', [[-11.4,0,2], [-1.4,0,2], [-1.4,0,38], [-6.4,0,42], [-11.6,0,38]], [0,1,0], .7);
-  block(aft, 'black', -6.4, .75, 20, 8.4, .5, 32);
-  for (let i = 0; i < 13; i++) block(aft, 'plate', -6.4, 1.05, 5.4+i*2.45, 8, .55, 1.3).rotation.x = -.3;
-  for (let i = 0; i < 3; i++) {
-    const z = 2 + i*13;
-    slab(aft, 'plate', [
-      [1.4,0,z], [11,0,z], [11,0,z+12.8], [1.4,0,z+12.8],
-    ], [0,1,0], .3, .1);
-    slab(aft, 'plate', [[2.2,.3,z+1], [10.2,.3,z+1], [10.2,.3,z+7.6], [7,.3,z+11.8], [2.2,.3,z+11.8]], [0,1,0], .26, .13, .1);
+// The sill runs beneath the access panels. Turn it up both raked ends
+// outside the gun seats, breaking the armor at each change of slope.
+function deckhouseArmor(root, cuts) {
+  const top = 1.05;
+  belt(citadel, root, 0, cuts.slice(1).map((z, i) => [.34,.58,cuts[i],z]), { top });
+  for (const [a, b] of [[aftStep, plateauAft], [plateauFore, foreStep]]) {
+    // Leave the full width of the last spine frame exposed.
+    const start = a === aftStep ? a + spineCap/2 + .1 : a;
+    belt(citadel, root, 0, [[.34,.58,start,b], [.58,1,start,b]], { top });
+    belt(citadel, root, 1, [[0,.46,start,b], [.46,.97,start,b]], { top });
+    // Clip the outer corners of the doublers, leaving the joints visible.
+    const cut = a === aftStep ? [1.1,.6,0,0] : [0,0,.6,1.1];
+    for (const [face, lo, hi] of [[0,.63,.95], [1,.05,.41], [1,.51,.92]]) {
+      overlay(citadel, root, face, [lo, hi, a+.6, b-.6], { top, finish: 'pale', cut });
+    }
   }
-  // Recessed service hatch at the head of the ramp.
-  for (const [finish, r, y] of [['black',4.2,.1], ['edge',3.7,.25], ['slate',3.3,.4]]) {
-    drum(aft, finish, 6.4, y, 47, r, .29, 16).rotation.x = -Math.PI/2;
+}
+
+function shoulders(root, ship) {
+  citadel.draw(root, 'slate', { saddle: true });
+  const aft = raisedZ-12, fore = raisedZ+12;
+  const cuts = [plateauAft, aft, raisedZ-4, raisedZ+4, fore, plateauFore];
+
+  // Low maintenance doors along the actual deck line. The wide fields
+  // above them are removable sheets except at the turret bearing.
+  outfit(citadel, root, 0, [[.6,.96]], cuts, [
+    { panel: [aft-5, fore+5], radiator: [raisedZ] },
+  ], { base: mixed, rise: -.1 });
+  for (const z of cuts) {
+    const underGun = z > aft && z < fore;
+    hoop(citadel, root, z, [0,.59], underGun ? [0,.98] : [1,.94],
+      { high: .8, cap: .8, finish: z === aft || z === fore ? 'oxide' : 'steel' });
   }
+  addCheekArmor(ship, root, citadel);
+  for (const sign of sides) pointDefense(ship, root, raisedZ+sign*gunOffset, sign > 0);
+
+  deckhouseArmor(root, cuts);
+  // Keep the upper belt between the gun seats.
+  belt(citadel, root, 1, [
+    [.04,.53,aft+.5,raisedZ], [.04,.53,raisedZ,fore-.5],
+    [.53,.94,aft+.5,raisedZ-3], [.53,.94,raisedZ-3,fore-.5],
+  ]);
+  // The reactor casing carries the joint frame. Continue its section
+  // across the six service bays up to the foot of the step.
+  for (const z of spineCuts.slice(1)) hoop(citadel, root, z, [0,.7], [2,.13], { high: .8, cap: spineCap });
+  serviceRun(root);
+  outfit(citadel, root, 1, [[.04,.38], [.56,.92]], spineCuts, [
+    { unit: [210, 226] }, { radiator: [218], unit: [233] },
+  ], { base: 'panel', rise: -.12 });
+
+  // A thin orange strake continues around the lower service deck.
+  for (const [a, b] of [[foreStep, apron-7], [apron-7, apron], [apron, foot]]) {
+    for (const [u, v, paint] of [[.03,.25,'slate'], [.27,.39,'oxide'], [.41,.94,'steel']]) {
+      citadel.plate(root, paint, 1, [[u,a+.2], [v,a+.2], [v,b-.2], [u,b-.2]], .24, .08);
+    }
+    citadel.plate(root, 'steel', 0, [[.7,a+.2], [.97,a+.2], [.97,b-.2], [.7,b-.2]], .21, .07);
+  }
+}
+
+// Continue the reactor walkway between the two banks of access covers.
+function treads(deck) {
+  const length = aftStep - spineEndZ;
+  const count = Math.round(length/4.2), pitch = length/count;
+  block(deck, 'black', 0, .12, length/2, 8.8, .5, length);
+  for (let i = 0; i < count; i++) {
+    block(deck, i === 0 ? 'oxide' : 'steel', 0, .3, (i+.5)*pitch, 6.6, .2, pitch-.5);
+  }
+}
+
+function cover(deck, x, z, kind, width, length, style) {
+  const bay = new Group();
+  bay.position.set(x, kind === 'door' ? -.35 : -.1, z);
+  deck.add(bay);
+  fit(bay, kind, width, length, style);
+}
+
+// Banks of removable access panels on each raked end wall. A dark
+// louver band under the projecting lintel separates the deck levels.
+function endWall(root, from, to, forward) {
+  const wall = incline(root, from, to);
+  const rise = Math.abs(citadel.sample(to)[2][1]-citadel.sample(from)[2][1]);
+  const height = Math.hypot(to-from, rise);
+  // The lintel ends 9.2 units up the wall and stands almost one unit
+  // proud. Compress the trim along the short step to keep it below the roof.
+  wall.scale.z = Math.min(1, (height - (to-from)/rise) / 9.2);
+  const at = h => forward ? height/wall.scale.z-h : h;
+  for (let i = -2; i <= 2; i++) {
+    const x = 4.7*i;
+    const panel = [[-2.2,.4], [2.2,.4], [2.2,4.9], [1.4,5.7], [-2.2,5.7]];
+    slab(wall, i ? 'plate' : 'steel', panel.map(([dx,h]) => [x+dx,0,at(h)]), [0,1,0], .26, .09);
+    block(wall, 'black', x, .14, at(7.25), 4.5, .4, 2.5);
+    for (let row = 0; row < 3; row++) {
+      block(wall, 'slate', x, .43, at(6.5+row*.72), 4.15, .42, .28);
+    }
+    if (Math.abs(i) === 2) block(wall, 'lamp', x, .68, at(7.25), 1.2, .18, .22);
+  }
+  block(wall, 'steel', 0, .39, at(8.95), 24.1, 1.1, .48);
+  for (const s of sides) block(wall, 'oxide', s*12, .15, at(4.8), .64, .64, 8.7);
+}
+
+function decks(root) {
+  const aft = incline(root, spineEndZ, aftStep);
+  const fore = incline(root, foreStep, apron);
+  treads(aft);
+  const covers = ['shield', 'unit', 'panel', 'panel', 'unit', 'shield'];
+  for (const s of sides) {
+    // Keep the cooling bank to port and power-feed covers to starboard.
+    for (const [i, kind] of covers.entries()) {
+      const a = spineCuts[i], b = spineCuts[i+1];
+      const cooling = s < 0 && (i === 3 || i === 4);
+      cover(aft, s*9.4, (a+b)/2-spineEndZ, cooling ? 'radiator' : kind, 9.6, b-a-1, i);
+    }
+    cover(fore, s*9, 7, 'door', 8.6, 12.8, 0);
+    block(fore, 'oxide', s*13.7, .14, 7, .42, .45, 13);
+  }
+  endWall(root, aftStep, plateauAft, false);
+  endWall(root, plateauFore, foreStep, true);
+  endWall(root, apron, foot, true);
+}
+
+// The raised gun spreads its load over two long, clipped landings.
+// The last step is the standard flat turret seat, shortened to keep the
+// original bearing height and an uninterrupted arc over the stern.
+function steppedFoundation(house) {
+  function tier(base, top, width, length, cut, finish) {
+    const ring = (y, inset) => clipped(
+      [-width+inset, width-inset], [-length+inset, length-inset], cut
+    ).reverse().map(([x,z]) => [x,y,raisedZ+z]);
+    prism(house, 'black', [ring(base-.05,.36), ring(top-.32,.36)]);
+    prism(house, finish, [ring(base+.25,0), ring(top-.24,.16)]);
+    slab(house, 'plate', ring(top-.24,0), [0,1,0], .24, .12, .06);
+  }
+  tier(deckhouseY, deckhouseY+1.35, 13.35, 21.5, 4.2, 'steel');
+  tier(deckhouseY+1.35, deckhouseY+2.7, 12.75, 15.55, 4.6, 'oxide');
+  turretPedestal(house, deckhouseY+2.7, raisedY, raisedZ);
 }
 
 export function addSuperstructure(root) {
-  const hump = new Group();
-  hump.name = 'Superstructure';
-  root.add(hump);
-  armor(hump);
-  slopes(hump);
+  const house = new Group();
+  house.name = 'Superstructure';
+  root.add(house);
+  shoulders(house, root);
+  decks(house);
+  steppedFoundation(house);
 }

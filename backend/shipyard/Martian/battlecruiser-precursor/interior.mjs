@@ -1,8 +1,8 @@
 import {
-  BoxGeometry, Color, CylinderGeometry, DoubleSide, Group, InstancedMesh,
-  Matrix4, MeshStandardMaterial, SphereGeometry, TorusGeometry,
+  BoxGeometry, Color, CylinderGeometry, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, Group, InstancedMesh,
+  LatheGeometry, Matrix4, MeshStandardMaterial, Path, Shape, SphereGeometry, TorusGeometry, Vector2,
 } from 'three';
-import { axialScale, bay, bowTubes, collarZ, dock, forwardZ, launch, lengthM, lockY, lockZ, raisedY, raisedZ, ventralY, ventralZ, flankDriveX, smallTurrets } from './stations.mjs';
+import { axialScale, bay, bowTubes, collarZ, cornerDrive, dock, forwardY, forwardZ, launch, lengthM, lockY, lockZ, raisedY, raisedZ, spineProfile, chinPdcs, ventralY, ventralZ, flankDriveX, smallTurrets } from './stations.mjs';
 
 // Viewer only. Work in the same 463-unit space as the keel. Convert the flight
 // model's tank and deck stations back to that space before scaling the ship.
@@ -25,12 +25,16 @@ const ring = new TorusGeometry(1, .065, 6, 24);
 // Back faces reveal the inside of a vessel or beam intersected by the cut.
 function assemble(parent, name, draw) {
   const pieces = new Map();
-  function add(shape, color, x, y, z, w, h, d, angle = 0) {
+  function add(shape, color, x, y, z, w, h, d, angle = 0, yaw = 0) {
     if (!pieces.has(shape)) pieces.set(shape, []);
-    pieces.get(shape).push({ color, x, y, z, w, h, d, angle });
+    pieces.get(shape).push({ color, x, y, z, w, h, d, angle, yaw });
   }
   draw({
     box: (...args) => add(cube, ...args),
+    round: (x, y, z) => add(railRound, 0xffffff, x, y, z, 1, 1, 1),
+    roller: (c, radius, phi) => add(barrel, c, radius*Math.cos(phi), .54, -radius*Math.sin(phi),
+      .26, .26, 1.24, 0, phi + Math.PI/2),
+    sector: (shape, color, y, height, yaw) => add(shape, color, 0, y, 0, 1, height, 1, 0, yaw),
     can: (c, x, y, z, r, length) => add(barrel, c, x, y, z, r, r, length),
     shaft: (c, x, y, z, r, height) => add(riser, c, x, y, z, r, height, r),
     ball: (c, x, y, z, r, depth = r) => add(sphere, c, x, y, z, r, r, depth),
@@ -42,9 +46,13 @@ function assemble(parent, name, draw) {
   const transform = new Matrix4(), tint = new Color();
   const scale = new Matrix4();
   for (const [shape, parts] of pieces) {
-    const mesh = new InstancedMesh(shape, paint, parts.length);
-    parts.forEach(({ color, x, y, z, w, h, d, angle }, i) => {
-      transform.makeRotationZ(angle).multiply(scale.makeScale(w, h, d)).setPosition(x, y, z);
+    const finish = shape.hasAttribute('color') ? paint.clone() : paint;
+    if (finish !== paint) finish.vertexColors = true;
+    const mesh = new InstancedMesh(shape, finish, parts.length);
+    parts.forEach(({ color, x, y, z, w, h, d, angle, yaw }, i) => {
+      if (yaw) transform.makeRotationY(yaw);
+      else transform.makeRotationZ(angle);
+      transform.multiply(scale.makeScale(w, h, d)).setPosition(x, y, z);
       mesh.setMatrixAt(i, transform);
       mesh.setColorAt(i, tint.setHex(color));
     });
@@ -56,15 +64,17 @@ function assemble(parent, name, draw) {
 
 // A clear passage around the twin lift connects both cross-corridors. Deck
 // plates stop at the lift trunk. The outer rails leave space for service runs.
-function pressureShell({ box, can }) {
+function pressureShell({ box, can }, heavy) {
   const aft = floor(-9), end = floor(19), mid = (aft + end) / 2;
   for (const s of sides) {
-    box(iron, s * 22.8, 0, mid, .4, 38, end - aft);
-    box(iron, 0, s * 18.85, mid, 45.25, .4, end - aft);
-    for (const t of sides) {
-      can(steel, s * 24.8, t * 12, mid, 1.25, end - aft);
-      can(copper, s * 24.8, t * 9.6, mid, .68, end - aft);
-      can(iron, s * 13, t * 21, mid, 1.5, end - aft);
+    if (!heavy) {
+      box(iron, s * 22.8, 0, mid, .4, 38, end - aft);
+      box(iron, 0, s * 18.85, mid, 45.25, .4, end - aft);
+      for (const t of sides) {
+        can(steel, s * 24.8, t * 12, mid, 1.25, end - aft);
+        can(copper, s * 24.8, t * 9.6, mid, .68, end - aft);
+        can(iron, s * 13, t * 21, mid, 1.5, end - aft);
+      }
     }
     box(dark, s * 1.45, 0, mid, 2.84, 3.5, end - aft);
     box(steel, s * 2.86, 0, mid, .22, 3.6, end - aft);
@@ -76,8 +86,10 @@ function pressureShell({ box, can }) {
       box(iron, 0, s * 10.2, z - .14, 6, 16.8, .28);
       if (i === 19) continue;
       // Common service grilles, reserved walkways and shaft landings.
-      box(dark, s * 25.1, 0, z - .55, 4.1, 33, .52);
-      box(dark, 0, s * 21.3, z - .55, 40, 4, .52);
+      if (!heavy) {
+        box(dark, s * 25.1, 0, z - .55, 4.1, 33, .52);
+        box(dark, 0, s * 21.3, z - .55, 40, 4, .52);
+      }
       box(dark, 0, s * 2.51, z + .03, 5.98, 1.34, .06);
       box(steel, 0, s * 3.09, z + .09, 5.98, .15, .12);
       box(steel, s * 2.87, 0, z + 2.74, .25, 3.6, .99);
@@ -87,6 +99,99 @@ function pressureShell({ box, can }) {
       }
     }
   }
+}
+
+// Acheron keeps the full cabin footprint. Build each layer on the four faces
+// of the same recessed cell. Offsets run outwards from the armor, u along it.
+function cellFaces({ box }, draw) {
+  for (const s of sides) {
+    for (const flank of [true, false]) {
+      const panel = (color, offset, u, z, depth, width, length) => {
+        if (flank) box(color, s * (23.65 + offset), u, z, depth, width, length);
+        else box(color, u, s * (19.7 + offset), z, width, depth, length);
+      };
+      draw(panel, flank);
+    }
+  }
+}
+
+// Side locks open off the cross-aisles. The galley fittings and cabins
+// leave no room for dorsal and ventral locks on the nine middle decks.
+const hasLock = (flank, i) => flank || i < -3 || i >= 6;
+
+function armoredCell(parts) {
+  const { box } = parts;
+  // Close both ends against the last deck plates, leaving the twin lifts clear.
+  for (const z of [floor(-9) - .6, floor(19) + .32]) {
+    for (const s of sides) {
+      box(bronze, s * 13.325, 0, z, 20.65, 39.4, .64);
+      box(bronze, 0, s * 10.75, z, 6, 17.9, .64);
+    }
+  }
+  cellFaces(parts, (panel, flank) => {
+    const half = flank ? 19.7 : 22.6;
+    panel(bronze, -.525, 0, floor(-9) - .14, 1.05, 2 * half, .28);
+    for (let i = -9; i < 19; i++) {
+      const z = floor(i), pitch = floor(i + 1) - z;
+      const wall = (color, offset, depth) => {
+        if (!hasLock(flank, i)) return panel(color, offset, 0, z + pitch / 2, depth, 2 * half, pitch);
+        for (const s of sides) panel(color, offset, s * (half + 1) / 2, z + 1.2, depth, half - 1, 2.4);
+        const lintel = pitch - 2.4;
+        panel(color, offset, 0, z + 2.4 + lintel / 2, depth, 2 * half, lintel);
+      };
+      wall(iron, -.925, .25);
+      wall(bronze, -.4, .8);
+    }
+  });
+}
+
+// A 2.2 m grating on the outside of the cell, with a guide stripe and a
+// handrail at its open edge. Leave the ends clear for vertical service runs.
+function corridors(parts) {
+  cellFaces(parts, (panel, flank) => {
+    const span = flank ? 30 : 34;
+    if (!flank) {
+      // A ladder just beyond the grating links all nine unpierced decks
+      // to the locks in the aft stores and forward operations rooms.
+      const aft = floor(-4), end = floor(6) + 1;
+      for (const r of [.6, 1.6]) panel(steel, r, 17.4, (aft + end) / 2, .1, .1, end - aft);
+      for (let z = aft; z < end; z += .35) panel(gold, 1.1, 17.4, z, .9, .08, .08);
+    }
+    for (let i = -9; i < 19; i++) {
+      const z = floor(i);
+      if (hasLock(flank, i)) panel(ice, .05, 0, z + 2.56, .1, 2.2, .13);
+      panel(dark, 1.1, 0, z - .12, 2.2, span, .24);
+      panel(gold, 1.85, 0, z + .02, .13, span, .04);
+      panel(steel, 2.13, 0, z + 1, .12, span, .1);
+      for (const u of [-12, -4, 4, 12]) panel(steel, 2.13, u, z + .475, .12, .12, .95);
+    }
+  });
+}
+
+// Leave one bay in three empty. Short stand-offs hold the light filler
+// cassettes off the inner face of the skin, clear of the open galleries.
+function filler(parts) {
+  cellFaces(parts, (panel, flank) => {
+    const face = flank ? 4.45 : 4.05;
+    const pitch = flank ? 10.4 : 12;
+    for (let i = -9; i < 19; i++) {
+      const z = (floor(i) + floor(i + 1)) / 2;
+      for (const bay of [-1, 0, 1]) {
+        if ((i + bay) % 3 === 0) continue;
+        const u = bay * pitch;
+        panel(0xb5c6a6, face - .85, u, z, .9, pitch - .2, 3.18);
+        for (const s of sides) panel(iron, face - .2, u + s * 3.8, z, .4, .31, 2.9);
+      }
+    }
+  });
+}
+
+function lightSkin(parts) {
+  const aft = floor(-9), end = floor(19);
+  cellFaces(parts, (panel, flank) => {
+    // Stay inside the chamfers and below the raised turret trunk at y=24.
+    panel(steel, flank ? 4.55 : 4.15, 0, (aft + end) / 2, .2, flank ? 31.2 : 38, end - aft);
+  });
 }
 
 function quarters({ box }) {
@@ -246,19 +351,21 @@ function outerDrives({ can, hoop, box }) {
       can(blue, x, y, 82, 3, 48);
       for (let z = 60; z <= 104; z += 11) hoop(ivory, x, y, z, 3.15);
     }
-    for (const y of [-3, 3]) box(blue, x*.62, y, 76, 26, 2.2, 3);
+    // Crossfeed from the keel at x=23 to the pump manifold 9 m inboard.
+    for (const y of [-3, 3]) box(blue, Math.sign(x)*(flankDriveX+14)/2, y, 76, flankDriveX-32, 2.2, 3);
     can(steel, x, 0, 117, 8, 16);
   }
 }
 
-function drives({ can, hoop }) {
+function drives({ can, hoop }, heavy) {
   // Same four equal cylindrical CO₂ tanks as the flight model. The heater
   // stacks sit aft of the tanks in the straight part of each drive casing.
   const scale = lengthM / 563;
   const rear = 69 * scale / axialScale, length = 64 * scale / axialScale;
   const radius = 14.2 * scale;
-  for (const x of [-39, 39]) {
-    for (const y of [-36, 36]) {
+  const axis = cornerDrive(heavy);
+  for (const x of [-axis.x, axis.x]) {
+    for (const y of [-axis.y, axis.y]) {
       can(blue, x, y, rear + length / 2, radius, length);
       // Annular baffles and a central standpipe inside the tank liner.
       for (let i = 1; i < 8; i++) {
@@ -407,16 +514,17 @@ function transfer({ box, can }, heavy) {
     }
   }
   const collar = collarZ(heavy);
+  const top = heavy ? spineProfile[2][1] : 23;
   // On Acheron, pass between the coolant tanks above the axial conduit
   // and turn forward into the cargo bay behind the docking collar.
   if (heavy) {
     box(steel, 0, 8, (collar + 187) / 2, 5.9, 6, 187 - collar);
     box(steel, 0, 5, 187, 5.9, 12, 6);
-    box(steel, 0, 15, collar, 5.9, 20, 9);
+    box(steel, 0, (top + 5)/2, collar, 5.9, top - 5, 9);
   } else {
     box(steel, 0, 12.5, collar, 5.9, 21, 9);
   }
-  for (let h = 5; h < 24; h += 3) box(copper, 0, h, collar, 6, .8, 9.2);
+  for (let h = 5; h <= top; h += 3) box(copper, 0, h, collar, 6, .8, 9.2);
 }
 
 // In each transfer hull five floors stack along the thrust, 4.4 m apart. The
@@ -532,7 +640,9 @@ function framing({ box }, heavy) {
   }
   for (const s of sides) {
     for (const t of sides) {
-      box(iron, s * 23.25, t * 17, 188, 2.3, 2.4, 288);
+      // On Acheron the stringers land against the outside of the cell.
+      if (heavy) box(iron, s * 24.35, t * 17.35, 188, 1.4, 1.8, 288);
+      else box(iron, s * 23.25, t * 17, 188, 2.3, 2.4, 288);
       // Tie the two service galleries to the frames around containment.
       for (const z of [46, 93]) box(steel, s * 12, t * 24.3, z, 3, 1.7, 1.8);
     }
@@ -613,36 +723,270 @@ function smallFeeds({ shaft, box }) {
   }
 }
 
-// A pair of hoists inside the rotating trunk. The reinforcement rings
-// fit within the 7.1 m bearing, just below the lip of each mounting flange.
+// One coaxial trunk per twin mount. The stationary casing ends in a
+// wide bearing just under the rotating race on the exterior.
 function turretFeed(shaft, z, base, deck) {
   const sign = Math.sign(deck - base);
-  const height = Math.abs(deck - base) - .15;
-  const y = base + sign * height / 2;
-  shaft(iron, 0, y, z, 5.92, height);
-  for (const x of [-3.6, 3.6]) shaft(copper, x, y, z, 1.7, height);
-  for (let offset = 1; offset < height - 1; offset += 4.4) {
-    shaft(steel, 0, base + sign * offset, z, 6.7, 1.14);
-    shaft(copper, 0, base + sign * (offset + .76), z, 6.46, .31);
+  const height = Math.abs(deck - base);
+  shaft(iron, 0, (base+deck)/2, z, 5.92, height);
+  const ring = (finish, offset, radius, h) => shaft(finish, 0, base + sign*offset, z, radius, h);
+  ring(steel, .8, 6.65, 1.6);
+  ring(bronze, 1.82, 6.28, .44);
+  ring(steel, height-2.2, 6.55, 1.8);
+  ring(dark, height-1.12, 6.44, .36);
+  ring(copper, height-.76, 6.8, .36);
+  ring(steel, height-.29, 6.64, .58);
+}
+
+// The coolant headers are fixed to the deckhouse, on either side
+// of a stationary annular manifold. No pipes turn with the guns.
+function coolingBus({ shaft, can, hoop, box }) {
+  shaft(steel, 0, 42.6, 0, 6.58, 1.32);
+  shaft(copper, 0, 41.78, 0, 6.28, .32);
+  for (const s of sides) {
+    const x = s * 8;
+    can(blue, x, 42.6, 0, .68, 41);
+    for (const z of [-19, -10, 0, 10, 19]) {
+      hoop(steel, x, 42.6, z, .73);
+      box(iron, x, 43.9, z, .4, 1.2, .56);
+    }
+    box(blue, s * 7.3, 42.6, 0, 1.5, .85, 1.1);
   }
 }
 
-function upperBattery({ box, can, shaft }) {
-  // Local origin at the raised turret axis.
-  turretFeed(shaft, 0, 24, raisedY);
+// Separate the shields from the sloping outer plates. The two half roofs
+// and the sill leave a clear opening for the central turret trunk.
+function batteryArmor({ box }) {
+  const dx = 22.7 - 12.65, dy = 44.9 - 31.3;
   for (const s of sides) {
-    can(iron, s * 8.6, 26.5, -30, 1.78, 114);
-    for (let i = 0; i < 7; i++) {
-      const z = -79 + 11 * i;
-      const h = 3 + 2.5 * i;
-      box(steel, s * 9, 25 + h / 2, z, 14, h, 1);
-      box(iron, s * 7, 25 + h / 2, z - 5, 10.5, h - 1.36, 8.2);
-      box(s < 0 ? blue : copper, s * 7, 24.8 + h, z - 4.9, 11, .97, 8.24);
+    // A thin bumper and a fibre catcher stand off a light inner liner.
+    // Measure offsets normal to the cheek so each air gap stays constant.
+    const angle = Math.atan2(dx, dy), length = Math.hypot(dx, dy);
+    function panel(color, offset, thickness, along, height, z, depth) {
+      const x = 17.675 + offset * Math.cos(angle) - along * Math.sin(angle);
+      const y = 38.1 + offset * Math.sin(angle) + along * Math.cos(angle);
+      box(color, s * x, y, z, thickness, height, depth, s * angle);
     }
-    for (const z of [13, 18, 23, 28, 33]) {
-      const h = Math.min(15, 37 - z);
-      box(iron, 8 * s, 28 + h / 2, z, 12, h, 4.13);
-      box(steel, 7 * s, 28 + h, z, 11, .81, 4.5);
+    panel(iron, 0, .2, 0, length, 0, 44);
+    panel(steel, .82, .1, 0, length, 0, 44);
+    for (let i = -8; i <= 8; i++) panel(0xb5c6a6, .42, .07, i * .98, .74, 0, 44);
+    for (const z of [-21, -10, 0, 10, 21]) panel(steel, .435, .67, 0, length, z, .12);
+    box(bronze, s * 9.8, 44.9, 0, 5.8, .8, 44);
+    box(iron, s * 14.9, 30.75, 0, 16, .5, 44);
+    box(bronze, s * 21.05, 31.35, 0, 3.3, .7, 44);
+    // Bridge the two roof strips beyond the bearing. Spaced knees
+    // support the deck on the hull without filling the underfloor void.
+    box(bronze, 0, 44.9, s * 14.5, 13.8, .8, 15);
+    for (const z of [-20, -12, -4, 4, 12, 20]) {
+      box(iron, s * 17.7, 27.75, z, .54, 5.5, .52);
+      box(steel, s * 15.7, 27.75, z, .42, 6.73, .38, s * .61);
+      box(steel, s * 17.7, 25.13, z, 1.6, .26, 1.3);
+    }
+  }
+}
+
+function batteryPassages({ box }) {
+  // A continuous lane passes between the magazine belt and the PDC cases.
+  for (const s of sides) {
+    const x = s * 14.2;
+    box(dark, x, 31.08, 0, 2.2, .16, 39);
+    for (const t of sides) box(gold, x + t * .93, 31.19, 0, .12, .06, 39);
+    box(steel, s * 13.2, 32.2, 0, .1, .12, 39);
+    for (const z of [-19, -10, 0, 10, 19]) box(steel, s * 13.2, 31.7, z, .1, 1, .12);
+    box(iron, 0, 30.75, s * 20.7, 13.8, .5, 2.4);
+    box(dark, 0, 31.08, s * 20.7, 38, .16, 2.4);
+    box(gold, 0, 31.19, s * 21.65, 38, .06, .12);
+    box(ice, 0, 31.19, s * 19.75, 13.8, .06, .12);
+  }
+}
+
+// The carrier turns around the stationary feed. Only the trays, their
+// posts and ready rounds turn. The belt follows the room's perimeter.
+const turn = 2 * Math.PI;
+const forwardBase = 10.25; // Clear the aft taper of the missile bank.
+const tierBases = [1.10, 3.77, 6.44];
+const magazineHalfWidth = 12.98;
+const railCaliber = .406;
+
+// One shared lathed mesh per projectile type. All bands are inside the
+// stated diameter, and the base is the local origin of the 1.80 m round.
+function projectile() {
+  const r = railCaliber / 2;
+  const profile = [
+    [0,0,iron], [r,0,bronze], [r,.09,gold], [r,.10,ivory],
+    [r,1.14,ivory], [r,1.15,copper], [r,1.26,copper], [r,1.27,gold],
+    [.17,1.46,gold], [.10,1.64,ivory], [0,1.80,steel],
+  ];
+  const body = new LatheGeometry(profile.map(([x,y]) => new Vector2(x,y)), 12);
+  const colors = profile.map(([,, color]) => new Color(color));
+  const count = body.getAttribute('position').count;
+  const tint = new Float32BufferAttribute(new Float32Array(3 * count), 3);
+  for (let i = 0; i < count; i++) {
+    const {r, g, b} = colors[i % colors.length];
+    tint.setXYZ(i, r, g, b);
+  }
+  return body.setAttribute('color', tint);
+}
+const railRound = projectile();
+
+function casting(shape, curveSegments = 4) {
+  return new ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false, curveSegments })
+    .translate(0, 0, -.5).rotateX(-Math.PI / 2);
+}
+
+// Short sectors leave a narrow joint between the roller tracks.
+function track(inner, outer) {
+  const arc = Math.PI / 16 - .002;
+  const shape = new Shape();
+  shape.absarc(0, 0, outer, -arc, arc, false);
+  shape.absarc(0, 0, inner, arc, -arc, true);
+  shape.closePath();
+  return casting(shape);
+}
+
+const race = track(6.82, 8.9);
+const lip = track(8.81, 8.9);
+const readyRings = [[7.33, 56], [8.36, 64]];
+
+function carouselBearing({ sector, roller }) {
+  for (let i = 0; i < 16; i++) {
+    const a = i * turn / 16;
+    sector(race, iron, .14, .28, a);
+    sector(race, steel, .95, .3, a);
+    for (const [r] of readyRings) {
+      for (const t of [-.25, .25]) roller(bronze, r, a + t * turn / 16);
+    }
+  }
+}
+
+function cell({ shaft, round }, x, y, z, empty = false) {
+  shaft(dark, x, y+.18, z, .27, .12);
+  if (!empty) round(x, y+.24, z);
+}
+
+function railCarousel(parts) {
+  const {box, sector} = parts;
+  for (let i = 0; i < 16; i++) {
+    const a = i * turn / 16;
+    const rib = a + turn/32;
+    box(iron, 7.84*Math.cos(rib), 3.83, -7.84*Math.sin(rib), .16, 5.46, .14, 0, rib);
+    for (const y of tierBases) {
+      sector(race, steel, y+.06, .12, a);
+      sector(lip, i%4 ? iron : copper, y+.18, .13, a);
+    }
+  }
+  for (const [r, count] of readyRings) {
+    for (let i = 0; i < count; i++) {
+      const a = i * turn / count;
+      tierBases.forEach((y, level) => {
+        // Leave four cups empty per row so movement is easy to follow.
+        cell(parts, r*Math.cos(a), y, -r*Math.sin(a), i % (count/4) === 3+level);
+      });
+    }
+  }
+}
+
+// Freestanding shelves occupy the flats along both sides and the extra
+// space fore and aft. The raised deckhouse can take a second bank at each end.
+function reserveRacks(parts, halfLength) {
+  const {box} = parts;
+  function rack(x, z, across, along) {
+    const width = across*.74+.22, depth = along*.74+.22;
+    for (const i of sides) for (const j of sides) {
+      box(iron, x+i*(width/2-.065), 3.42, z+j*(depth/2-.065), .13, 6.5, .13);
+    }
+    for (const y of tierBases) {
+      box(steel, x, y+.06, z, width, .12, depth);
+      for (const s of sides) box(teal, x, y+.14, z+s*(depth/2-.05), width, .08, .1);
+      for (let i = 0; i < across; i++) for (let j = 0; j < along; j++) {
+        cell(parts, x+(i-(across-1)/2)*.74, y, z+(j-(along-1)/2)*.74);
+      }
+    }
+  }
+  for (const s of sides) {
+    for (const z of [-5, 0, 5]) rack(s*10.86, z, 2, 5);
+    for (const x of [-6.75, -2.25, 2.25, 6.75]) {
+      rack(x, s*(halfLength-2.28), 5, 2);
+      if (halfLength > 17) rack(x, s*(halfLength-6.1), 5, 2);
+    }
+  }
+}
+
+// A closed belt with chamfered corners around both the carrier and reserves.
+// The continuous liner sits behind three courses of bronze plating.
+function magazineBelt({ sector }, halfLength) {
+  function perimeter(inset) {
+    const x = magazineHalfWidth-inset, z = halfLength-inset;
+    const c = 3 - inset*(2-Math.SQRT2);
+    const shape = new Shape();
+    shape.moveTo(-x+c,-z);
+    shape.lineTo(x-c,-z); shape.lineTo(x,-z+c);
+    shape.lineTo(x,z-c); shape.lineTo(x-c,z);
+    shape.lineTo(-x+c,z); shape.lineTo(-x,z-c);
+    shape.lineTo(-x,-z+c); shape.closePath();
+    return shape;
+  }
+  function wall(from, to) {
+    const face = perimeter(from);
+    face.holes.push(perimeter(to));
+    return casting(face);
+  }
+  const floor = perimeter(0);
+  const bore = new Path();
+  bore.absarc(0, 0, 9.1, 0, turn, true);
+  floor.holes.push(bore);
+  sector(casting(floor, 32), dark, .085, .17, 0);
+  sector(wall(.76,.96), iron, 4.95, 9.56, 0);
+  const plate = wall(0,.76);
+  for (let i = 0; i < 3; i++) {
+    sector(plate, i === 1 ? 0x84462e : bronze, 1.77 + 3.18*i, 3.13, 0);
+  }
+}
+
+function magazine(interior, name, y, z, halfLength) {
+  // Keep the origin at the scaled loft station but cancel the longitudinal
+  // stretch before rotating anything. Both the rounds and the race stay round.
+  const room = new Group();
+  room.name = name + ' · magazine';
+  room.position.set(0, y, z);
+  room.scale.z = 1 / axialScale;
+  if (y < 0) room.rotation.x = Math.PI;
+  interior.add(room);
+  assemble(room, name + ' · carousel bearing', carouselBearing);
+  assemble(room, name + ' · rail carousel', railCarousel);
+  assemble(room, name + ' · reserve racks', parts => reserveRacks(parts, halfLength));
+  assemble(room, name + ' · magazine armor belt', parts => magazineBelt(parts, halfLength));
+}
+
+const batteryBays = [-14.8, -5.5, 5.5, 14.8];
+
+// Shorter PDC reloads fit below the sloping belt. The open-front
+// containers and the drums inside them are separate inspector targets.
+function pdcContainers({ box }) {
+  for (const s of sides) {
+    for (const z of batteryBays) {
+      box(dark, s * 17.2, 33, z - 3.92, 3.7, 4, .24);
+      for (const t of sides) {
+        box(teal, s * 17.2, 33 + t * 1.88, z, 3.7, .24, 7.6);
+        box(teal, s * 17.2 + t * 1.73, 33, z, .24, 3.52, 7.6);
+        box(jade, s * 17.2, 33 + t * 1.88, z + 3.88, 3.7, .24, .16);
+      }
+    }
+  }
+}
+
+function pdcAmmo({ can }) {
+  for (const s of sides) {
+    for (const z of batteryBays) {
+      for (const dz of [-2, 2]) {
+        for (const x of [16.15, 17.2, 18.25]) {
+          for (const y of [31.88, 33, 34.12]) {
+            can(steel, s * x, y, z + dz - .18, .48, 3.2);
+            can(jade, s * x, y, z + dz + 1.55, .44, .26);
+            can(teal, s * x, y, z + dz + 1.75, .23, .14);
+          }
+        }
+      }
     }
   }
 }
@@ -657,12 +1001,14 @@ function weapons({ can, box, hoop, shaft }, heavy) {
         for (let z = 339; z <= 443; z += 13) hoop(copper, x, y, z, 2.2);
       }
     }
-    turretFeed(shaft, forwardZ, 10, 30);
+    turretFeed(shaft, forwardZ, forwardBase, forwardY);
     turretFeed(shaft, ventralZ, -14, ventralY);
     for (const y of [17, -22]) {
       for (const x of [-17, -11, 11, 17]) {
-        can(steel, x, y, 381, 2.4, 84);
-        for (let z = 343; z < 422; z += 12) hoop(iron, x, y, z, 2.48);
+        // The inboard stores begin forward of the forward magazine belt.
+        const start = Math.abs(x) === 11 ? 369 : 339;
+        can(steel, x, y, (start + 423) / 2, 2.4, 423 - start);
+        for (let z = start + 4; z < 422; z += 12) hoop(iron, x, y, z, 2.48);
       }
       for (const z of [376, 409]) {
         box(steel, 0, y, z, 14, 8, 14);
@@ -670,8 +1016,8 @@ function weapons({ can, box, hoop, shaft }, heavy) {
       }
     }
     for (const s of sides) {
-      // Magazines under the eight small guns, and the gear in the shelf.
-      for (const [x, y, z] of [[36, 11, 378], [31, 9.6, 441], [21, -23, 390], [21, -23, 412]]) box(bronze, s * x, y, z, 5, 5, 6);
+      for (const [x, y, z] of [[36, 11, 378], [31, 9.6, 441], [21, -23, 390]]) box(bronze, s * x, y, z, 5, 5, 6);
+      for (const { x, z, caseY } of chinPdcs) box(bronze, s * x, caseY, z, 3.5, 2, 4.2);
       box(copper, s * 14, -10, 420, 9, 4.6, 40);
       box(iron, s * 14, -10, 370, 14, 4.6, 44);
       box(dark, s * 4.4, -10, 436, 5, 4.6, 16);
@@ -695,7 +1041,7 @@ export function makeInterior(shipName) {
   assemble(interior, 'Keel frames', parts => framing(parts, heavy));
   assemble(interior, 'Reactor and containment', reactor);
   assemble(interior, 'Reactor service galleries', reactorService);
-  assemble(interior, 'Drive plant and CO₂ tanks', drives);
+  assemble(interior, 'Drive plant and CO₂ tanks', parts => drives(parts, heavy));
   if (heavy) assemble(interior, 'Outboard drives and wing pumps', outerDrives);
   assemble(interior, 'Coolant reservoirs', coolant);
   assemble(interior, 'Docking and cargo transfer', parts => transfer(parts, heavy));
@@ -703,12 +1049,35 @@ export function makeInterior(shipName) {
   else assemble(interior, 'Wing missile stores and pods', missileStore);
   if (!heavy) assemble(interior, 'Cargo docks and missile lifts', cargoDocks);
   if (!heavy) assemble(interior, 'Turret feeds', smallFeeds);
-  assemble(interior, 'Pressure decks and twin lifts', pressureShell);
+  assemble(interior, 'Pressure decks and twin lifts', parts => pressureShell(parts, heavy));
+  if (heavy) {
+    assemble(interior, 'Armored crew cell', armoredCell);
+    assemble(interior, 'Service corridors', corridors);
+    assemble(interior, 'Spaced filler panels', filler);
+    assemble(interior, 'Light outer skin', lightSkin);
+  }
   assemble(interior, 'Crew quarters · 204 berths per deck', quarters);
   assemble(interior, 'Galley and mess', mess);
   assemble(interior, 'Operations', operations);
   assemble(interior, 'Stores and equipment', stores);
-  if (heavy) assemble(interior, 'Elevated turret trunk and cooling bus', upperBattery).position.z = raisedZ;
+  if (heavy) {
+    const battery = (name, draw) => { assemble(interior, name, draw).position.z = raisedZ; };
+    battery('Dorsal 2 · central turret trunk', ({ shaft }) => {
+      turretFeed(shaft, 0, 24, raisedY);
+      // The single casing passes through the magazine deck in a flanged socket.
+      shaft(steel, 0, 31.5, 0, 6.67, .96);
+      shaft(dark, 0, 32.14, 0, 6.3, .32);
+      shaft(steel, 0, 32.42, 0, 6.21, .24);
+    });
+    battery('Fixed coolant headers', coolingBus);
+    battery('Deckhouse armor belt', batteryArmor);
+    battery('Battery service passages', batteryPassages);
+    magazine(interior, 'Dorsal 2', 31, raisedZ, 18.6);
+    magazine(interior, 'Dorsal 1', forwardBase, forwardZ, 12.65);
+    magazine(interior, 'Ventral 1', -14, ventralZ, 15.1);
+    battery('PDC reserve containers', pdcContainers);
+    battery('PDC ammunition', pdcAmmo);
+  }
   assemble(interior, heavy ? 'Bow magazines and turret feeds' : 'Forward rail feeds', parts => weapons(parts, heavy));
   return interior;
 }
