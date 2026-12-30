@@ -24,6 +24,7 @@ function track(root, side) {
     cyl(belt, 'steel', r * .84, .18, [0, y, z], across, 20);
     cyl(belt, drive ? 'silver' : 'titanium', r * .57, .19, [0, y, z], across, 16);
     cyl(belt, 'graphite', r * .3, .2, [0, y, z], across, 8);
+    cyl(belt, 'titanium', r * .18, .013, [side * .102, y, z], across, 6);
     if (drive) for (let n = 0; n < 8; n++) {
       const a = n * Math.PI / 4;
       cyl(belt, 'silver', .009, .01, [side * .093, .102 * Math.cos(a), z + .102 * Math.sin(a)], across, 6);
@@ -32,7 +33,10 @@ function track(root, side) {
   // Individual steel shoes wrap the two sprockets tangentially.
   function shoe(z, y, a) {
     box(belt, 'graphite', [.221, .032, .069], [0, y, z], 0, [a, 0, 0]);
-    box(belt, 'steel', [.228, .018, .019], [0, y + .023 * Math.cos(a), z + .023 * Math.sin(a)], 0, [a, 0, 0]);
+    for (const s of sides) {
+      box(belt, 'steel', [.113, .018, .019], [s * .057, y + .023 * Math.cos(a), z + .023 * Math.sin(a)], 0, [a, s * .2, 0]);
+    }
+    cyl(belt, 'titanium', .012, .019, [side * .11, y, z], across, 8);
   }
   for (const d of sides) {
     for (let i = -6; i <= 6; i++) shoe(i * .92 / 13, d * .158, d > 0 ? 0 : Math.PI);
@@ -53,7 +57,11 @@ function telemetry(root) {
   box(tilt, 'graphite', [.407, .12, .08], [0, 0, .059], .024);
   for (const s of sides) {
     cyl(tilt, 'steel', .05, .034, [s * .141, 0, .107], forward);
-    cyl(tilt, 'glass', .038, .018, [s * .141, 0, .119], forward);
+    cyl(tilt, 'black', .041, .024, [s * .141, 0, .123], forward);
+    cyl(tilt, 'silver', .033, .011, [s * .141, 0, .133], forward);
+    cyl(tilt, 'glass', .029, .012, [s * .141, 0, .135], forward);
+    cyl(tilt, 'graphite', .038, .014, [s * .221, 0, 0], across);
+    cyl(tilt, 'silver', .026, .014, [s * .227, 0, 0], across, 8);
     cyl(tilt, 'indicator', .008, .013, [s * .077, 0, .1], forward, 8);
   }
   box(tilt, 'black', [.098, .072, .02], [0, 0, .1]);
@@ -78,7 +86,9 @@ function chassis(id, paint) {
   for (const s of sides) {
     track(root, s);
     cyl(hull, 'steel', .05, .69, [0, .19, s * .46], across, 16);
-    label(hull, id, .25, .066, [s * .386, .646, 0], [0, s * Math.PI / 2, 0]);
+    box(hull, 'steel', [.012, .115, .307], [s * .384, .646, 0]);
+    box(hull, 'white', [.014, .104, .297], [s * .386, .646, 0]);
+    label(hull, id, .25, .066, [s * .394, .646, 0], [0, s * Math.PI / 2, 0]);
     const end = group(hull, s > 0 ? 'Work lights' : 'Rear service ports', [0, .476, s * .599], [0, s > 0 ? 0 : Math.PI, 0]);
     box(end, 'black', [.49, .103, .044], [0, 0, 0], .016);
     for (let i = -3; i <= 3; i++) box(end, 'titanium', [.006, .065, .012], [i * .018, 0, .025]);
@@ -92,6 +102,10 @@ function chassis(id, paint) {
         box(panel, paint, [.018, .068, .005], [p * (.113 + i * .028), 0, .011], 0, [0, 0, p * .33]);
       }
       box(hull, 'graphite', [.012, .076, .027], [s * .388, .664, p * .425]);
+      box(hull, 'silver', [.019, .033, .025], [s * .393, .673, p * .425]);
+      const vents = group(hull, 'Heat exchanger', [s * .29, .761, p * .324]);
+      box(vents, 'graphite', [.108, .009, .162], [0, 0, 0]);
+      for (let i = -3; i <= 3; i++) box(vents, 'silver', [.094, .016, .009], [0, .008, .021 * i], 0, [.47, 0, 0]);
       tube(hull, 'silver', [s * .295, .753, p * .189], [s * .295, .81, p * .189], .011);
     }
     tube(hull, 'silver', [s * .295, .81, -.189], [s * .295, .81, .189], .011);
@@ -104,6 +118,7 @@ function chassis(id, paint) {
     box(pack, 'white', [.325, .021, .098], [0, .788, z], .006);
     box(pack, 'graphite', [.15, .01, .029], [0, .798, z]);
     box(pack, 'teal', [.026, .01, .029], [.122, .798, z]);
+    for (const s of sides) cyl(pack, 'steel', .009, .009, [s * .139, .797, z + .029], null, 6);
   }
   telemetry(root);
   return root;
@@ -122,31 +137,72 @@ function linkage(root, name, rear, z, y, paint) {
     plate(tool, 'steel', x + s * .038, .006, [
       [.44, .501], [.741, .554], [z - .071, y + .042], [.732, .49],
     ]);
+    const rise = (y - .543) / (z - .747);
+    const conduit = group(tool, 'Drive line', [x + .04 * s, .542, .747], [-Math.atan(rise), 0, 0]);
+    const reach = Math.hypot(z - .747, y - .543);
+    cyl(conduit, 'graphite', .012, reach, [0, 0, reach / 2], forward, 10);
+    for (const t of [.22, .71]) {
+      box(conduit, 'silver', [.024, .054, .018], [0, 0, reach * t]);
+      cyl(conduit, 'steel', .006, .009, [s * .012, -.016, reach * t], across, 6);
+    }
     for (const [u, v, r] of [[.32, .497, .082], [.757, .573, .048], [z, y, .089]]) {
       cyl(tool, 'graphite', r, .115, [x, v, u], across, 20);
       cyl(tool, 'silver', r * .79, .121, [x, v, u], across, 20);
-      cyl(tool, 'steel', r * .46, .135, [x, v, u], across, 8);
+      cyl(tool, 'steel', r * .46, .131, [x, v, u], across, 8);
+      cyl(tool, 'gold', r * .19, .135, [x, v, u], across, 6);
+      for (let i = 0; i < 6; i++) {
+        const a = i * Math.PI / 3;
+        cyl(tool, 'graphite', r * .084, .009, [s * .537, v + r * .625 * Math.sin(a), u + r * .625 * Math.cos(a)], across, 6);
+      }
     }
-    cyl(tool, 'graphite', .026, .021, [s * .39, .72, .084], across, 8);
+    cyl(tool, 'graphite', .026, .048, [s * .4, .723, .084], across, 8);
+    cyl(tool, 'gold', .019, .014, [s * .422, .723, .084], across, 8);
     box(tool, 'titanium', [.132, .092, .084], [s * .421, .695, .219], .014);
+    cyl(tool, 'graphite', .047, .064, [x, .695, .219], across, 16);
+    cyl(tool, 'silver', .031, .075, [x, .695, .219], across, 8);
     tube(tool, 'silver', [x, .695, .219], [x, .573, .757], .019);
     tube(tool, 'steel', [x, .695, .219], [x, .623, .538], .036);
     tube(tool, 'gold', [x, .626, .525], [x, .621, .549], .04);
-    cable(tool, 'black', [[s * .333, .726, .06], [x, .782, .248],
+    for (let i = 0; i < 3; i++) {
+      const u = .295 + i * .031;
+      tube(tool, 'graphite', [x, .695 - .227 * (u - .219), u], [x, .692 - .227 * (u - .219), u + .013], .038);
+    }
+    cable(tool, 'black', [[s * .417, .723, .084], [x, .782, .248],
       [x, .731, .465], [x, .631, .71], [x, .59, .748]], .013);
-    cable(tool, 'gold', [[s * .329, .706, .087], [x, .756, .246],
+    cable(tool, 'gold', [[s * .417, .711, .091], [x, .756, .246],
       [x, .704, .465], [x, .625, .674], [x, .591, .724]], .008);
   }
   return group(tool, 'Tool carriage', [0, y, z]);
 }
 
-function scoopDrum(drum) {
-  cyl(drum, 'graphite', .201, .84, [0, 0, 0], across, 40);
+function rockChisel() {
+  const tooth = group(null, 'Rock chisel');
+  plate(tooth, 'graphite', 0, .036, [
+    [.006, .243], [.013, .27], [.048, .274], [.077, .267], [.077, .246], [.037, .239],
+  ]);
+  cyl(tooth, 'gold', .007, .041, [0, .256, .053], across, 6);
+  // Taper the insert on both axes to a short raised cutting edge.
+  const tip = box(tooth, 'silver', [.033, .026, .047], [0, .2565, .0905]).geometry;
+  const points = tip.attributes.position;
+  for (let i = 0; i < points.count; i++) {
+    if (points.getZ(i) > 0) points.setXY(i, points.getX(i) * .47, points.getY(i) * .2 + .0044);
+  }
+  tip.computeVertexNormals();
+  return tooth;
+}
+
+function scoopDrum(drum, chisel) {
+  cyl(drum, 'graphite', .187, .84, [0, 0, 0], across, 40);
   for (const s of sides) {
     cyl(drum, 'steel', .22, .021, [s * .413, 0, 0], across, 36);
     cyl(drum, 'orange', .195, .012, [s * .424, 0, 0], across, 36);
     cyl(drum, 'titanium', .171, .018, [s * .426, 0, 0], across, 36);
     cyl(drum, 'steel', .21, .011, [s * .135, 0, 0], across, 36);
+    cyl(drum, 'graphite', .124, .013, [s * .432, 0, 0], across, 36);
+    for (let i = 0; i < 10; i++) {
+      const a = i * Math.PI / 5;
+      cyl(drum, 'silver', .013, .012, [s * .436, .148 * Math.sin(a), .148 * Math.cos(a)], across, 6);
+    }
   }
   // Stagger the three banks so only one row of teeth enters the cut at a time.
   for (let row = -1; row <= 1; row++) {
@@ -154,16 +210,19 @@ function scoopDrum(drum) {
       const a = (i + row / 3) * 2 * Math.PI / 5;
       const scoop = group(drum, 'Serrated bucket', [row * .27, 0, 0], [a, 0, 0]);
       plate(scoop, 'titanium', 0, .248, [
-        [-.08, .176], [-.063, .231], [-.029, .26], [.062, .269],
-        [.062, .255], [-.026, .247], [-.051, .226], [-.067, .18],
+        [-.08, .163], [-.063, .231], [-.029, .26], [.042, .261],
+        [.042, .247], [-.026, .246], [-.051, .226], [-.067, .165],
       ]);
       for (const s of sides) {
         plate(scoop, 'steel', s * .119, .011, [
-          [-.069, .18], [-.051, .227], [-.025, .25], [.06, .259], [.028, .189],
+          [-.069, .166], [-.051, .227], [-.025, .25], [.042, .255], [.028, .18],
         ]);
+        plate(scoop, 'steel', s * .065, .012, [[-.103, .151], [-.061, .237], [-.017, .26], [-.071, .175]]);
       }
       for (let j = -2; j <= 2; j++) {
-        box(scoop, 'silver', [.028, .015, .044], [j * .05, .263, .076], 0, [.09, 0, 0]);
+        const tooth = chisel.clone();
+        tooth.position.x = j * .05;
+        scoop.add(tooth);
       }
     }
   }
@@ -171,29 +230,59 @@ function scoopDrum(drum) {
 
 export function excavator() {
   const root = chassis('ARC  X-01', 'orange');
-  scoopDrum(linkage(root, 'Forward bucket drum', false, 1.163, .292, 'orange'));
-  scoopDrum(linkage(root, 'Aft bucket drum', true, 1.163, .406, 'orange'));
+  const chisel = rockChisel();
+  scoopDrum(linkage(root, 'Forward bucket drum', false, 1.163, .292, 'orange'), chisel);
+  scoopDrum(linkage(root, 'Aft bucket drum', true, 1.163, .406, 'orange'), chisel);
   return root;
 }
 
-function blade(frame) {
-  const profile = [[.184, -.191], [.09, -.115], [.047, -.022], [.045, .064], [.079, .156], [.137, .22]];
+function blade(carriage) {
+  // Keep the transverse pivot behind the moldboard and tie it into the ribs.
+  const frame = group(carriage, 'Moldboard', [0, 0, .091]);
+  const profile = Array.from({length: 49}, (_, i) => {
+    const a = -1.13 + 2.05 * i / 48;
+    return [.281 - .239 * Math.cos(a), .025 + .239 * Math.sin(a)];
+  });
   plate(frame, 'titanium', 0, 1.07, [...profile, ...profile.map(([z, y]) => [z - .023, y]).reverse()]);
   box(frame, 'orange', [1.09, .058, .074], [0, .214, .113], .009);
-  box(frame, 'steel', [1.036, .078, .05], [0, .026, .003]);
+  box(frame, 'steel', [1.036, .078, .083], [0, .026, -.02]);
+  for (let i = -2; i <= 2; i++) {
+    plate(frame, 'steel', i * .199, .026, [
+      [-.12, .037], [.058, .213], [.097, .197], [.026, .058],
+      [.02, -.026], [.09, -.14], [.054, -.14], [-.12, -.037],
+    ]);
+  }
   for (const s of sides) {
     plate(frame, 'orange', s * .535, .02, [[-.018, -.061], [.162, -.185],
       [.202, -.169], [.202, .185], [.143, .238], [.03, .145]]);
+    plate(frame, 'graphite', s * .525, .022, [[.033, -.053], [.177, -.17],
+      [.196, -.163], [.196, -.096], [.067, .012]]);
+    for (const y of [-.129, -.026, .077, .16]) {
+      cyl(frame, 'silver', .012, .013, [s * .52, y, .157], across, 6);
+    }
+    for (let n = 0; n < 4; n++) {
+      box(frame, 'black', [.026, .038, .004], [s * (.394 - n * .052), .214, .151], 0, [0, 0, s * .42]);
+    }
     const gauge = group(frame, 'Blade depth receiver', [s * .477, .211, .113]);
+    cyl(gauge, 'steel', .039, .022, [0, .042, 0], null, 16);
+    cyl(gauge, 'graphite', .029, .042, [0, .07, 0], null, 12, .02);
     cyl(gauge, 'steel', .016, .325, [0, .16, 0], null, 12);
-    for (let n = 0; n < 3; n++) cyl(gauge, 'white', .018, .031, [0, .068 + .072 * n, 0], null, 12);
+    for (let n = 0; n < 3; n++) cyl(gauge, 'white', .018, .031, [0, .108 + .072 * n, 0], null, 12);
     cyl(gauge, 'black', .035, .103, [0, .346, 0], null, 12);
     cyl(gauge, 'amber', .036, .037, [0, .361, 0], null, 12);
+    cyl(gauge, 'silver', .041, .012, [0, .398, 0], null, 16);
+    cyl(gauge, 'glass', .026, .028, [0, .32, .024], forward, 12);
+    cable(frame, 'black', [[s * .414, .025, -.085], [s * .444, .087, -.027],
+      [s * .462, .194, .054], [s * .477, .253, .09]], .008);
   }
   for (let i = -2; i <= 2; i++) {
     const wear = group(frame, 'Replaceable cutting edge', [i * .21, -.159, .156], [-.895, 0, 0]);
     box(wear, 'silver', [.207, .106, .024], [0, 0, 0], .004);
-    for (const s of sides) cyl(wear, 'graphite', .009, .008, [s * .064, .022, .014], forward, 6);
+    box(wear, 'steel', [.206, .012, .015], [0, -.056, -.011], 0, [.3, 0, 0]);
+    for (const s of sides) {
+      cyl(wear, 'steel', .016, .006, [s * .064, .022, .013], forward, 12);
+      cyl(wear, 'graphite', .009, .008, [s * .064, .022, .016], forward, 6);
+    }
     for (let j = 0; j < 3; j++) {
       const length = .019 + .011 * ((i + 2 + j * 3) % 4);
       box(wear, 'steel', [.003, length, .001], [j * .061 - .071, -.05 + length / 2, .012], 0, [0, 0, .16]);
@@ -203,20 +292,31 @@ function blade(frame) {
 
 export function roller() {
   const root = chassis('ARC  G-01', 'teal');
-  blade(linkage(root, 'Grading blade', false, 1.244, .213, 'white'));
+  blade(linkage(root, 'Grading blade', false, 1.153, .213, 'white'));
   const drum = linkage(root, 'Vibratory compactor', true, 1.11, .34, 'teal');
   cyl(drum, 'silver', .34, .844, [0, 0, 0], across, 56);
   for (const s of sides) {
     cyl(drum, 'steel', .317, .009, [s * .426, 0, 0], across, 48);
     cyl(drum, 'teal', .263, .012, [s * .428, 0, 0], across, 48);
     cyl(drum, 'graphite', .177, .016, [s * .431, 0, 0], across);
+    cyl(drum, 'steel', .131, .015, [s * .435, 0, 0], across);
+    cyl(drum, 'graphite', .099, .019, [s * .437, 0, 0], across);
     for (let i = 0; i < 12; i++) {
       const a = i * Math.PI / 6;
       cyl(drum, 'silver', .012, .011, [s * .435, .213 * Math.cos(a), .213 * Math.sin(a)], across, 6);
     }
-    tube(drum, 'steel', [s * .478, 0, 0], [s * .478, .361, .04], .021);
+    plate(drum, 'steel', s * .478, .028, [[-.056, .043], [.017, .36], [.084, .36], [.049, .032]]);
+    tube(drum, 'teal', [s * .478, .048, .048], [s * .478, .348, .082], .012);
+    for (const h of [.107, .297]) {
+      cyl(drum, 'silver', .011, .039, [s * .478, h, h * .12], across, 6);
+    }
   }
-  box(drum, 'graphite', [.976, .031, .11], [0, .36, .042], .008);
-  box(drum, 'orange', [.962, .012, .056], [0, .377, .025]);
+  const scraper = group(drum, 'Segmented drum scraper', [0, .36, .042]);
+  box(scraper, 'graphite', [.976, .031, .11], [0, 0, 0], .008);
+  box(scraper, 'orange', [.962, .012, .056], [0, .017, -.017]);
+  for (let i = -2; i <= 2; i++) {
+    box(scraper, 'steel', [.165, .047, .013], [i * .167, -.01, .057], 0, [-.35, 0, 0]);
+    for (const s of sides) cyl(scraper, 'silver', .01, .011, [i * .167 + s * .049, .023, -.017], null, 6);
+  }
   return root;
 }
