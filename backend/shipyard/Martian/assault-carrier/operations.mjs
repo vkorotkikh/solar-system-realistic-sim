@@ -78,12 +78,14 @@ function vault(g) {
 
 // The hand controls travel with the seat. Both mount on the forward ends
 // of the armrests, leaving the padded length behind each wrist clear.
-function handControls(g) {
+function handControls(g, trim) {
   const x = .448;
   // Tapered stick boot, raked grip, thumb hat and forefinger trigger.
   drum(g, 'steel', x, .25, 1.022, .061, .012, 12);
   drum(g, 'black', x, .25, 1.043, .055, .032, 12, .029);
   drum(g, 'edge', x, .25, 1.061, .025, .009, 12);
+  // Accordion seal below the stick, with a keyed index on the thumb hat.
+  for (let i=0; i<3; i++) drum(trim, 'slate', x, .25, 1.034+.008*i, .053-.006*i, .003, 12);
   loft(g, 'black', [
     [1.065, x, .25, .058, .066, .017], [1.082, x, .249, .041, .046, .012],
     [1.155, x, .23, .035, .044, .012], [1.171, x, .224, .053, .055, .014],
@@ -95,7 +97,11 @@ function handControls(g) {
   block(g, 'oxide', x, .256, 1.151, .021, .01, .028).rotation.x = .26;
   drum(g, 'edge', x-.019, .21, 1.205, .011, .005, 8);
   drum(g, 'black', x-.019, .21, 1.21, .009, .006, 8, .011);
+  block(trim, 'edge', x-.019, .21, 1.213, .003, .014, .001);
   block(g, 'oxide', x+.006, .205, 1.205, .013, .015, .006);
+  for (let i=0; i<3; i++) {
+    drum(trim, 'slate', x, .244-.004*i, 1.099+.015*i, .022, .004, 10).scale.y = 1.13;
+  }
 
   // Split throttle levers slide in separate gates with engraved detents.
   block(g, 'steel', -x, .232, 1.022, .148, .204, .012);
@@ -111,10 +117,11 @@ function handControls(g) {
       [1.132, u, .251, .054, .043, .007],
     ]);
     block(g, 'oxide', u, .25, 1.133, .045, .006, .004);
+    for (const v of [.237,.263]) block(trim, 'steel', u, v, 1.132, .037, .003, .003);
   }
 }
 
-function flightDesk(g) {
+function flightDesk(g, trim) {
   // The front lip clears the heel cups and the inboard edge of each
   // keypad follows the armrest. Service covers occupy the deeper wings.
   loft(g, 'steel', [
@@ -163,21 +170,36 @@ function flightDesk(g) {
     loft(g, 'steel', [
       [1.004, u, .975, .715, .51, .026], [1.013, u, .975, .697, .492, .018],
     ]);
-    // Two captive catches, a flush pull and a cooling grille.
+    // Captive catches, a flush pull and a cooling grille. The diagnostic
+    // connector has a sliding dust cover and two recessed link lights.
     for (const t of signs) {
       drum(g, 'steel', u+t*.31, .778, 1.015, .009, .005, 8);
       block(g, 'edge', u+t*.31, .778, 1.018, .011, .002, .001);
+      block(trim, 'black', u+t*.231, 1.218, 1.014, .102, .024, .007);
+      drum(trim, 'edge', u+t*.231, 1.218, 1.017, .006, .106, 8).rotation.y = Math.PI/2;
+      block(trim, 'black', u+t*.318, .985, 1.013, .005, .296, .003);
     }
     block(g, 'black', u, .79, 1.014, .155, .041, .004);
     block(g, 'steel', u, .781, 1.018, .146, .012, .008);
     block(g, 'oxide', u-s*.212, .804, 1.014, .071, .007, .002);
+    block(trim, 'black', u, .946, 1.014, .354, .124, .005);
+    loft(trim, 'steel', [
+      [1.016, u+s*.037, .946, .265, .109, .011],
+      [1.024, u+s*.037, .946, .251, .095, .009],
+    ]);
+    for (let i=-1; i<=1; i++) {
+      block(trim, 'black', u+s*(.091+i*.014), .946, 1.024, .006, .063, .002);
+    }
+    for (const t of signs) {
+      block(trim, t>0 ? 'ion' : 'plate', u-s*.134, .946+t*.016, 1.017, .023, .009, .002);
+    }
     for (let i=0; i<6; i++) {
       block(g, 'black', u, 1.102+i*.016, 1.014, .568, .008, .002);
     }
   }
 }
 
-function flightMonitor(g, director) {
+function flightMonitor(g, trim, director) {
   // The face points toward -Y. Taper the casting into the narrow rubber
   // seal. Both panes extend 3 mm past every edge of the live overlays.
   const housing = loft(g, 'steel', [
@@ -215,6 +237,10 @@ function flightMonitor(g, director) {
     }
     drum(g, 'steel', x, 1.269, 1.538, .016, .466, 10);
     drum(g, 'black', x, 1.269, 1.538, .021, .304, 10);
+    for (const end of signs) {
+      drum(trim, 'oxide', x, 1.269, 1.538+end*.155, .024, .011, 10);
+      drum(trim, 'steel', x, 1.269, 1.538+end*.168, .025, .016, 10);
+    }
     block(g, 'black', s*1.377, 1.24, 2.095, .326, .045, .014);
     block(g, 'lamp', s*1.377, 1.24, 2.087, .236, .009, .004);
     block(g, director ? 'hot' : 'ion', s*1.649, 1.408, 1.96, .018, .007, .006);
@@ -223,7 +249,7 @@ function flightMonitor(g, director) {
 
 // D09 places the pilot and navigator ahead of the director.
 function flightStation(director = false) {
-  const g = watchCouch(false);
+  const g = watchCouch(false), trim = new Group();
   for (const part of g.children) part.position.z += plinth;
   loft(g, 'slate', [
     [0, 0, .51, 3.82, 2.95, .48], [.084, 0, .51, 3.7, 2.83, .46],
@@ -235,16 +261,29 @@ function flightStation(director = false) {
       [.08, x, 1.19, .91, 1.24, .16], [.32, x, 1.19, .79, 1.09, .13],
       [.91, x, 1.15, .98, 1.19, .16],
     ]);
+    // A removable filter follows the taper on the front of the plinth.
     block(g, 'black', x, .599, .615, .531, .024, .254).rotation.x = .151;
     for (let i=0; i<6; i++) {
       block(g, 'plate', x, .603-i*.005, .529+i*.034, .462, .018, .012);
     }
+    for (const side of signs) {
+      block(trim,'steel',x+side*.275,.597,.615,.03,.024,.298).rotateX(.151);
+      block(trim,'steel',x,.599-side*.021,.615+side*.138,.563,.024,.024).rotateX(.151);
+      block(trim,'edge',x+side*.275,.583,.615,.012,.012,.132).rotateX(.151);
+      block(trim,'oxide',x+side*.275,.569,.678,.02,.009,.025).rotateX(.151);
+    }
+    loft(trim, 'black', [
+      [.085, x, 1.19, .95, 1.27, .172], [.138, x, 1.19, .901, 1.21, .157],
+    ]);
     block(g, 'oxide', s*.75, .004, .09, .029, 1.47, .014);
     block(g, 'hot', s*.75, -.665, .099, .019, .058, .008);
   }
-  handControls(g);
-  flightDesk(g);
-  flightMonitor(g, director);
+  // Keep the tiny surface fittings out of the walking collision list.
+  handControls(g, trim);
+  flightDesk(g, trim);
+  flightMonitor(g, trim, director);
+  for (const part of trim.children) part.userData.walkSurface = true;
+  g.add(...trim.children);
   flightRail(g);
   return g;
 }

@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Box3, Raycaster, Vector3 } from 'three';
+import { makeRifle } from './rifle.mjs';
+
+const rifle = makeRifle();
+rifle.updateMatrixWorld();
+const shell = rifle.children.filter(p => p.isMesh && !p.material.transparent);
+
+// Measure the finished fixed shell in its drawing units, without the
+// moving shutter, slide or magazine masking missing parts of the shell.
+function depth(x,y,z,dx,dy,dz) {
+  const ray = new Raycaster(new Vector3(x,y,z).multiplyScalar(.001),new Vector3(dx,dy,dz));
+  const hit = ray.intersectObjects(shell,false)[0];
+  assert.ok(hit,'opening through the shell at '+[x,y,z]);
+  return 1000*hit.distance;
+}
+
+test('all three rows of receiver recesses have a lip and an inner wall on both sides', () => {
+  for (const s of [-1,1]) {
+    for (const [start,z,pitch,count] of [[-345,139.5,80,4],[-216,113,41,5],[12,92,31,5]]) {
+      for (let i=0;i<count;i++) {
+        const y = start+pitch*i;
+        const lip = depth(60*s,y+.45*pitch,z,-s,0,0);
+        const recess = depth(60*s,y,z,-s,0,0)-lip;
+        assert.ok(recess>1.5 && recess<5,'recess at '+[y,z]+' is '+recess+' mm deep');
+      }
+    }
+  }
+});
+
+test('the open rear well guides the full magazine stem up to the feed lips', () => {
+  for (const x of [-22,0,22]) for (const y of [94,124,154]) {
+    const ceiling = depth(x,y,0,0,0,1);
+    assert.ok(ceiling>=78 && ceiling<82,'blocked magazine at '+[x,y,ceiling]);
+  }
+  for (const s of [-1,1]) {
+    const side = depth(0,124,52,s,0,0), end = depth(0,124,52,0,s,0);
+    assert.ok(side>22 && side<28);
+    assert.ok(end>30 && end<38);
+  }
+});
+
+test('the finished rifle stays within its mesh budget and the paint stays on the shell', () => {
+  let triangles = 0;
+  rifle.traverseVisible(part => {
+    if (part.isMesh) triangles += (part.geometry.index ?? part.geometry.attributes.position).count/3;
+  });
+  assert.ok(triangles<=13700,triangles+' triangles');
+  const steel = shell.find(p => p.material.name==='Goliath steel');
+  const limits = new Box3(new Vector3(-.038,-.419,.025),new Vector3(.038,.201,.252));
+  steel.geometry.computeBoundingBox();
+  assert.ok(limits.containsBox(steel.geometry.boundingBox),'markings escaped the raised panels');
+});

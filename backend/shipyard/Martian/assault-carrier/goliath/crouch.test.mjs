@@ -11,7 +11,7 @@ const boots = ['Left ankle','Right ankle'].map(part);
 const knees = ['Left knee','Right knee'].map(part);
 const helmet = part('Helmet');
 
-test('ducking under cover lowers the visor while both soles stay planted and the sights stay level', () => {
+test('ducking under cover keeps the left sole planted and settles onto the right knee and toe', () => {
   assert.equal(crouchDrop,.68);
   for (const clearance of [Infinity,.475]) {
     const ready = {weapon:'rifle',ready:1,clearance};
@@ -23,14 +23,19 @@ test('ducking under cover lowers the visor while both soles stay planted and the
       root.updateMatrixWorld(true);
       const drop = upright.z-position(helmet).z;
       assert.ok(Math.abs(drop-crouchDrop*Math.min(1,Math.max(0,crouch))) < .01,'helmet drop '+drop);
-      for (const [i,boot] of boots.entries()) {
-        assert.ok(position(boot).distanceTo(planted[i]) < 1e-6);
-        assert.ok(Math.abs(new Box3().setFromObject(boot,true).min.z) < 1e-6);
-      }
+      assert.ok(position(boots[0]).distanceTo(planted[0]) < 1e-6);
+      assert.ok(Math.abs(new Box3().setFromObject(boots[0],true).min.z) < 1e-6);
+      const toe = new Box3().setFromObject(boots[1],true).min.z;
+      assert.ok(toe >= -1e-6);
+      if (crouch <= .25) assert.ok(position(boots[1]).distanceTo(planted[1]) < 1e-6);
       const axis = new Vector3(0,-1,0).transformDirection(part('Rifle muzzle').matrixWorld);
       assert.ok(axis.y < -.99999);
-      if (crouch===1) {
-        assert.ok(knees.every(knee => knee.rotation.x > 1.8));
+      if (crouch>=1) {
+        assert.ok(toe < .001 && position(boots[1]).z > .22);
+        assert.ok(position(knees[0]).z > .60 && position(knees[1]).z < .13);
+        const plate = new Box3();
+        for (const part of knees[1].children) if (part.isMesh && part.visible) plate.expandByObject(part,true);
+        assert.ok(Math.abs(plate.min.z) < .001,'right knee plate at '+plate.min.z);
         assert.ok(new Box3().setFromObject(helmet,true).max.z < 1.66);
       }
       if (crouch<=0) assert.ok(position(helmet).distanceTo(upright)<1e-6);

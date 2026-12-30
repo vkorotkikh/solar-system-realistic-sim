@@ -297,11 +297,59 @@ function lane(g,s) {
   }
 }
 
+// Fit the two exposed cabin backs alongside the Chariot 02 stairs.
+// Stay outboard of the handrails at x ±1.68 m, even at the grab handles.
+function transferAisle(g,s) {
+  const deck = layout.troopDecks[0];
+  const trim = (paint,x,y,z,w,d,h) => block(g,paint,s*x,-y,deck+z,w,d,h);
+  const cover = (paint,x,y,z,height,width,depth,corner) => {
+    const panel = loft(g,paint,[
+      [0,0,0,height/2,width/2,corner],
+      [depth,0,0,height/2-.014,width/2-.014,corner],
+    ]);
+    panel.position.set(s*x,-y,deck+z);
+    // Local X runs along the height and local Y along the passage.
+    panel.rotation.set(0,-s*Math.PI/2,0);
+  };
+  trim('steel',2.106,11.47,.225,.065,3.44,.45);
+  trim('black',2.087,11.47,.31,.057,3.42,.108);
+  trim('slate',2.086,11.47,3.304,.118,3.44,.64);
+  for (const y of [9.82,10.92,12.02,13.12]) {
+    trim('steel',2.069,y,1.731,.102,.118,2.62);
+    trim('slate',2.001,y,1.731,.046,.076,2.62);
+    for (const h of [.64,2.66]) trim('oxide',1.979,y,h,.021,.083,.112);
+  }
+  for (const y of [10.37,11.47,12.57]) {
+    // Independent bolted access covers, return vents and foot lights.
+    cover('black',2.12,y,2.088,1.426,1.018,.036,.081);
+    cover('plate',2.089,y,2.088,1.348,.946,.041,.066);
+    cover('slate',2.051,y,2.21,.813,.758,.022,.071);
+    trim('black',2.027,y,1.551,.044,.238,.082);
+    trim('edge',1.995,y,1.558,.031,.169,.022);
+    for (const sign of sides) for (const z of [1.528,2.646]) {
+      drum(g,'edge',s*2.045,-y+sign*.367,deck+z,.019,.018,6).rotation.y = Math.PI/2;
+    }
+    trim('black',2.073,y,.792,.09,.883,.423);
+    for (let i=-2;i<=2;i++) {
+      trim('steel',2.011,y,.792+i*.064,.064,.794,.036).rotation.y = .48*s;
+    }
+    trim('ion',2.05,y,.31,.026,.631,.029);
+    trim('black',2.006,y,3.19,.068,.9,.134);
+    trim('lamp',1.969,y,3.18,.017,.786,.04);
+    for (const z of [1.183,2.913]) {
+      for (const dy of [-.35,.35]) trim('steel',1.995,y+dy,z,.256,.062,.098);
+      drum(g,'edge',s*1.874,-y,deck+z,.029,.767,12).rotation.x = Math.PI/2;
+      drum(g,'oxide',s*1.874,-y,deck+z,.032,.49,12).rotation.x = Math.PI/2;
+    }
+  }
+}
+
 export function marinePrep(g) {
   const bench = locker(), frame = prepFrame();
   for (const s of sides) {
     // Run athwartships between the reserve berths and the lift cross-aisle.
     // Keep a clear centreline from the armor shop to the Chariot 02 stairs.
+    transferAisle(g,s);
     const fittings = new Group();
     lane(fittings,-s);
     install(g,fittings,0,0,s*Math.PI/2);

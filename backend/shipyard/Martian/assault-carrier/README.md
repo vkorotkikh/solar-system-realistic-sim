@@ -202,7 +202,16 @@ Clear removes the current view’s marks and can be undone before reloading.
 
 The helmet and backpack carry the **NOMAD** callsign. The helmet close-up
 shows the engraved brow plate, smoked visor and recessed cheek lights.
-The lighter rack model omits the lettering and surface wear.
+A worn helmet shows the Marine through the smoked glass. The empty suit at
+the rack has no occupant. Compare the [worn visor](goliath-review.html#wearer)
+with the [helmet shell](goliath-review.html#helmet).
+
+The [fabric chest rig](goliath.html#vest) fits over the breastplate and fastens
+at the waist. Each of the six spare magazines has a separate pocket that folds
+down as the Marine draws a replacement. Watch the [reload](goliath.html#reload)
+or inspect the [rifle](goliath.html#rifle) and [kneeling stance](goliath.html#kneel)
+in the motion study. Each shot has a matching **Mark up** view.
+
 The left shoulder pod shows one round through its inspection slot. On the range
 the slot clears after launch and shows the next of four rounds as it feeds.
 The raised neck guard and longer pod follow the rear close-up and
@@ -217,6 +226,7 @@ dimensions are estimates from the supplied turnaround and rear close-up.
 
 ### Goliath firing range
 
+[Preview the mission interiors](gallery.html#interiors) from the Marine’s perspective.
 Choose **Range** on D13 to open a separate exercise in the Goliath visor. Weapons
 stay safe aboard Scirocco. The range uses the same suit, magnetic boots, jets
 and movement solver as the carrier.
@@ -226,7 +236,8 @@ and movement solver as the carrier.
   Cross the plaza and press **F** near the center of the Directorate gate. Enter the
   building and clear all eight defenders. The site spans 40 × 96 m.
 - [**Ship**](goliath-range.html#ship) starts inside a boarding pod at 0.38 g.
-  Look left or right to see the six reserve Marines strapped in along the walls.
+  The Mosquito has a 2.76 m cabin ceiling and 2.50 m clearance through the collar.
+  Look left or right to see six reserve Marines in Goliath suits strapped into the side seats.
   You and Goliath 2 board from the aisle. The Mosquito clamps to the target
   and blasts through the hull. The solid inner doors stay
   shut until the seal check finishes, then retract automatically. Wait for
@@ -272,7 +283,7 @@ not predict penetration of real materials.
 | Look and aim | Move the mouse to turn the suit. Hold right click for the rifle sight. Click to fire and capture the mouse. **Esc** releases it. Touch drag and the arrow keys also turn. |
 | Peek around cover | Hold **Q** to lean left or **E** to lean right. Release to center. The visor and weapon shift while the feet stay in place. Walls limit the lean. |
 | Breach or take a lift | Press **F** at the Earth gate or a ship lift, or tap the prompt. |
-| Crouch or stand | **X** or **Crouch**. This lowers the visor by 68 cm and slows movement. |
+| Crouch or stand | **X** or **Crouch**. The Marine lowers the visor by 68 cm, kneels at rest and takes shorter steps when moving. |
 | Switch between chase and helmet | **V** or the camera button. The visor takes over near obstructions. |
 | Fire at the reticle | Click the view, press **Enter** or hold **Fire** for sustained fire. |
 | Reload | **R** or **Reload**. Each weapon keeps its own ammunition and reload timer. |
@@ -283,7 +294,7 @@ not predict penetration of real materials.
 | Pause or start over | Choose **Controls** to pause or change graphics quality. **Reset** restores the operator, ammunition and opposition. |
 
 Select **2** for the rifle. Hold right click to raise its holographic sight in any exercise.
-The single-barrel rifle feeds from behind the trigger. Fire a shot, then press **R**
+The green aiming mark stays lit with the rifle lowered. The single barrel feeds from behind the trigger. Fire a shot, then press **R**
 to see the support hand remove the magazine, take a spare from the chest rig, insert it and
 return to the grip. The vest holds six spares and two inert flash canisters.
 The rifle fires 10 rounds per second (600 per minute). Seven 50-round magazines give
@@ -323,6 +334,12 @@ These are exercise settings. The model draws on the [screen-used right gauntlet]
 and [the series' shoulder launch sequence](https://weaponsoftheexpanse.com/2021/02/20/the-weapons-of-the-goliath/).
 The rifle has a support grip and room for armored gloves. The exercise does not assume
 a specific television weapon caliber. Mk II is the simulator's designation.
+
+The visor map covers an 18 m radius, with your heading at the top. A green
+marker tracks your partner. Red contacts require a clear line from your visor.
+A gold diamond points toward the active entry or lift and stays on the rim
+when it is beyond map range. The top bar tracks armor. The ammunition display
+shows loaded rounds and remaining magazines separately.
 
 The [practice helmet view](goliath-range.html#lanes-visor) combines the low curved scale and suit
 outline seen in [Prime Video's footage](https://www.youtube.com/watch?v=A0jfki89EpE&t=225s)

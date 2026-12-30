@@ -30,46 +30,85 @@ function surface(kind:'metal'|'cloth'|'lining') {
     seed = Math.imul(seed,1664525)+1013904223 >>> 0;
     return seed / 4294967296;
   }
+  // The warp and weft alternate in pairs. Vary the thread tension on
+  // a wider pitch so the cloth still reads after mipmapping.
+  const fabric = kind === 'cloth';
+  const warp = Float32Array.from({length:512},(_,x) =>
+    noise()*7 + (fabric ? 4*Math.sin(x*Math.PI/64) : 0));
   for (let y=0; y<512; y++) {
-    const streak = noise()*8;
+    const streak = noise()*9;
     for (let x=0; x<512; x++) {
       const i = (y*512+x)*4;
-      const weave = kind === 'cloth' ? ((x+(y>>2)*4)%8 < 3 || y%4 === 0 ? 36 : 0) : streak;
-      const tone = 259 - weave - noise()*(kind === 'cloth' ? 38 : 23);
+      const strand = ((x>>2)+(y>>2))%4 < 2 ? x : y;
+      const fibre = strand%4 === 0 ? 44 : strand%4 === 1 ? 16 : 0;
+      const tone = fabric
+        ? 259 - warp[x] - streak - fibre - noise()*34
+        : 262 - warp[x] - streak - noise()*22;
       image.data[i] = image.data[i+1] = image.data[i+2] = tone;
       image.data[i+3] = 255;
     }
   }
   pen.putImageData(image,0,0);
-  if (kind === 'lining') {
-    for (const y of [0,256]) {
-      // Thin folded lips over a shadowed gasket.
-      pen.strokeStyle = '#aab3bb';
-      pen.lineWidth = 2;
-      pen.strokeRect(4,y+4,504,248);
-      pen.strokeStyle = '#ffffff';
-      pen.strokeRect(6,y+6,500,244);
-      pen.fillStyle = '#6e7680';
+  if (fabric) {
+    // Two rows of lockstitch along the binding on the 45 cm repeat.
+    pen.fillStyle = '#4c51584d';
+    pen.fillRect(0,0,512,3);
+    for (const y of [6,506]) {
+      pen.fillStyle = '#5559693a';
       pen.fillRect(0,y,512,2);
-      pen.fillRect(0,y,2,256);
-      pen.fillStyle = '#79828a';
-      for (const x of [10,502]) for (const h of [10,246]) {
-        pen.beginPath();
-        pen.arc(x,y+h,3,0,Math.PI*2);
-        pen.fill();
-      }
-      pen.fillRect(22,y+11,33,2);
-      for (const x of [10,502]) {
-        pen.fillStyle = '#a0abb0';
-        pen.fillRect(x-3,y+118,6,20);
-        pen.fillStyle = '#555f65';
-        pen.fillRect(x-1,y+121,2,14);
-      }
-      pen.fillRect(22,y+15,12,2);
+      pen.fillStyle = '#fff9e3c4';
+      for (let x=0; x<512; x+=8) pen.fillRect(x,y,5,1.5);
     }
-  } else if (kind === 'metal') {
-    pen.fillStyle = '#8d949b49';
-    for (let i=0; i<270; i++) pen.fillRect(noise()*512,noise()*512,1+noise()*34,1);
+  } else if (kind === 'lining') {
+    for (const y of [0,256]) {
+      // A folded return, quarter-turn fasteners and two flush catches.
+      pen.lineWidth = 3;
+      pen.strokeStyle = '#555e67';
+      pen.strokeRect(0,y,512,256);
+      pen.lineWidth = 2;
+      for (const inset of [5,7]) {
+        pen.strokeStyle = inset === 5 ? '#a6b0b8' : '#fff';
+        pen.beginPath();
+        pen.roundRect(inset,y+inset,512-2*inset,256-2*inset,9);
+        pen.stroke();
+      }
+      for (const x of [16,496]) for (const h of [16,240]) {
+        pen.fillStyle = '#656f76';
+        pen.beginPath();
+        pen.arc(x,y+h,4,0,Math.PI*2);
+        pen.fill();
+        pen.fillStyle = '#c6cbd0';
+        pen.fillRect(x-2.5,y+h-1,5,2);
+      }
+      for (const x of [16,496]) {
+        pen.fillStyle = '#919ba3';
+        pen.fillRect(x-5,y+110,10,36);
+        pen.fillStyle = '#505a62';
+        pen.fillRect(x-3,y+113,6,30);
+        pen.fillStyle = '#dbe0e5';
+        pen.fillRect(x-2,y+116,3,24);
+      }
+      pen.fillStyle = '#808891';
+      pen.fillRect(30,y+14,38,3);
+      pen.fillRect(30,y+20,20,2);
+      pen.fillStyle = '#e69360';
+      pen.fillRect(73,y+14,9,3);
+    }
+  } else {
+    // Short runs of parallel scuffing break up the brushed finish.
+    for (let i=0; i<76; i++) {
+      pen.save();
+      pen.translate(32+noise()*448,32+noise()*448);
+      pen.rotate((noise()-.5)*1.65);
+      for (let j=0; j<4; j++) {
+        const x = noise()*9, y = noise()*7, length = 2+noise()*20;
+        pen.fillStyle = '#63707b44';
+        pen.fillRect(x,y,length,.75);
+        pen.fillStyle = '#ffffffce';
+        pen.fillRect(x,y+1,length,.6);
+      }
+      pen.restore();
+    }
   }
   const map = new CanvasTexture(canvas);
   map.colorSpace = SRGBColorSpace;

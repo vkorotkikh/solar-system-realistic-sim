@@ -9,6 +9,26 @@ import { slab, type CarrierDeck } from './carrierDeck';
 import type { Obstacle } from './crew';
 import { overheadMap, paintBulkhead, panelMap, treadMap } from './carrierPanels';
 
+// The high spots of the ribs polish first. Vary the length of the
+// exposed strips on each tread without filling in the grip channels.
+function wornTreads() {
+  const map = treadMap();
+  const p = map.image.getContext('2d')!;
+  for (let i=0; i<4; i++) {
+    const x = (i%2)*256, y = (i>>1)*256;
+    for (let row=0; row<20; row++) {
+      const grain = Math.sin(31*i+row*7);
+      const u = x+32+67*((row+i)%3)+12+10*grain;
+      const v = y+35+10*row;
+      p.fillStyle = '#bcc4cc42';
+      p.fillRect(u,v,22+10*grain,1);
+      p.fillStyle = '#c8d7e01c';
+      p.fillRect(u+6,v+1,9,1);
+    }
+  }
+  return map;
+}
+
 // ShapeGeometry UVs are metres. Repeat the grip surface independently of
 // the full-deck occlusion map so it stays sharp beside the observer's feet.
 function treadPlates() {
@@ -21,7 +41,7 @@ function treadPlates() {
   const aoMap = new CanvasTexture(floor);
   aoMap.repeat.set(1 / 40, 1 / 30);
   aoMap.offset.set(.5,.5);
-  const map = treadMap();
+  const map = wornTreads();
   const material = new MeshStandardMaterial({
     map, aoMap, bumpMap:map, bumpScale:1.25, roughness:.72, metalness:.16,
   });
@@ -70,9 +90,26 @@ function wallGeometry() {
     const width = a.distanceTo(b);
     // Keep the wall centre free of lettering behind the transfer lock.
     const bays = 2*Math.min(10,Math.round(width/3.24));
-    const face = new PlaneGeometry(width,1);
-    const uv = face.attributes.uv;
-    for (let j=0; j<uv.count; j++) uv.setX(j,(uv.getX(j)-.5)*bays/8);
+    // Fold each panel back to the gasket. Leave a continuous flat span
+    // under the four-bay deck identification plate.
+    const pitch = width/bays;
+    const profile = [0,.025,.065,pitch-.065,pitch-.025];
+    const columns = bays*profile.length+1;
+    const face = new PlaneGeometry(width,1,columns-1);
+    const { position, uv } = face.attributes;
+    for (let i=0; i<columns; i++) {
+      const step = i%profile.length;
+      const x = Math.floor(i/profile.length)*pitch+profile[step]-width/2;
+      const u = x/pitch/8;
+      const underSign = Math.abs(u-Math.round(u))>.25;
+      const inset = !underSign && (step<2 || step===profile.length-1);
+      for (const j of [i,i+columns]) {
+        position.setX(j,x);
+        position.setZ(j,inset ? 0 : .018);
+        uv.setX(j,u);
+      }
+    }
+    face.computeVertexNormals();
     const direction = new Vector2().subVectors(a,b);
     return face.rotateX(Math.PI/2).translate(0,-.01,.5)
       .rotateZ(direction.angle()).translate((a.x+b.x)/2,(a.y+b.y)/2,0);
@@ -80,16 +117,78 @@ function wallGeometry() {
   return mergeGeometries(faces);
 }
 
+// One recessed handhold per removable panel, with a stowed pull and
+// orange witness tab. The placard occupies the middle four bays.
+function accessCovers(p: CanvasRenderingContext2D) {
+  const bottom = p.canvas.height;
+  p.save();
+  for (const bay of [0,1,6,7]) {
+    const x = bay*192, y = bottom-222;
+    // The raised face catches light over the recessed access strip.
+    const fold = p.createLinearGradient(0,y-45,0,y+80);
+    fold.addColorStop(0,'#c9e5f30d');
+    fold.addColorStop(.57,'#c9e5f300');
+    fold.addColorStop(1,'#090e1626');
+    p.fillStyle = fold;
+    p.fillRect(x+28,y-76,136,163);
+    p.fillStyle = '#273441';
+    p.fillRect(x+37,y,86,3);
+    p.fillStyle = '#74828e';
+    p.fillRect(x+37,y+3,86,1);
+    p.fillStyle = '#17232e';
+    p.fillRect(x+37,y+10,35,12);
+    p.fillStyle = '#bc7354';
+    p.fillRect(x+40,y+13,5,6);
+    p.fillStyle = '#8e9fa9';
+    p.fillRect(x+48,y+13,21,2);
+    p.fillRect(x+48,y+17,12,2);
+    const latch = x+144;
+    p.beginPath();
+    p.roundRect(latch,y+22,18,45,4);
+    p.fillStyle = '#111b26';
+    p.fill();
+    p.strokeStyle = '#667685';
+    p.lineWidth = 1;
+    p.stroke();
+    const grip = p.createLinearGradient(latch+4,0,latch+13,0);
+    grip.addColorStop(0,'#8d9ba8');
+    grip.addColorStop(.25,'#54606c');
+    grip.addColorStop(1,'#263241');
+    p.fillStyle = grip;
+    p.fillRect(latch+4,y+26,10,36);
+    p.fillStyle = '#d48050';
+    p.fillRect(latch+4,y+54,10,3);
+  }
+  p.restore();
+}
+
+function serviceTrays() {
+  const map = overheadMap();
+  const p = map.image.getContext('2d')!;
+  // A staggered pair of return-air grilles between diffuser strips.
+  for (const [x,y] of [[0,0],[302,256]]) {
+    p.fillStyle = '#151e29';
+    p.fillRect(x+42,y+50,126,112);
+    p.fillStyle = '#38444f';
+    for (let row=0; row<14; row++) p.fillRect(x+45,y+54+row*7.5,120,4);
+    p.fillStyle = '#222c36';
+    for (const u of [84,122]) p.fillRect(x+u,y+50,4,112);
+    p.fillStyle = '#677380';
+    p.fillRect(x+42,y+162,126,1);
+  }
+  return map;
+}
+
 export function carrierLining() {
   const root = new Group();
   const wall = panelMap(1536,816);
   const bulkhead = new Mesh(wallGeometry(), new MeshStandardMaterial({
-    map:wall.map, roughness:.67, metalness:.18,
+    map:wall.map, bumpMap:wall.map, bumpScale:.5, roughness:.67, metalness:.18,
     emissiveMap:wall.map, emissive:0xffffff, emissiveIntensity:.19,
   }));
   bulkhead.receiveShadow = true;
   const roof = new Mesh(new ShapeGeometry(new Shape(pressureRoom)),
-    new MeshBasicMaterial({map:overheadMap(), side:BackSide}));
+    new MeshBasicMaterial({map:serviceTrays(), side:BackSide}));
   const floor = treadPlates();
   root.add(bulkhead,roof,floor.mesh);
   function show(deck:CarrierDeck, walk:boolean, solids:Obstacle[]) {
@@ -104,6 +203,7 @@ export function carrierLining() {
     const quarters = deck.name.endsWith('quarters') || deck.name === 'Chow hall';
     roof.material.color.setHex(deck.id === 'D09' ? 0xadcdda : lounge ? 0xffba73 : quarters ? 0xffe6cb : 0xffffff);
     wall.map.repeat.y = paintBulkhead(wall.pen,deck,height);
+    accessCovers(wall.pen);
     wall.map.needsUpdate = true;
   }
   return {

@@ -35,6 +35,18 @@ test('the charging handle follows recoil in both views and returns for the next 
     else assert.ok(slide.position.y<.065);
     assert.ok(palm(camera,-1).distanceTo(visorSlide.parent.getWorldPosition(new Vector3()))<1e-6);
   }
+  // The carriage pauses against the rear stop before the faster return.
+  const travel = reload => {
+    pose({weapon:'rifle',reload});
+    sight.update('rifle',0,0,0,reload);
+    assert.equal(visorSlide.position.y,slide.position.y);
+    return slide.position.y;
+  };
+  assert.equal(travel(rifleReload.seat),0);
+  assert.equal(travel(.766),.065);
+  assert.equal(travel(.772),.065);
+  assert.ok(travel(.74)<travel(.78));
+  assert.equal(travel(rifleReload.chamber),0);
 });
 
 test('the rifle stays batched and its action resets after invalid samples', () => {
@@ -45,9 +57,10 @@ test('the rifle stays batched and its action resets after invalid samples', () =
   const slide = rifle.getObjectByName('Rifle slide');
   const magazine = rifle.getObjectByName('Rifle magazine');
   for (const bad of [NaN,Infinity,-Infinity]) {
-    animateReload(rifle,.37);
+    animateReload(rifle,.48);
     animateReload(rifle,bad,0,bad);
     assert.equal(slide.position.y,0);
+    assert.ok(!rifle.getObjectByName('Spent magazine').visible);
     assert.ok(magazine.visible);
     assert.deepEqual(magazine.position.toArray(),[0,.124,-.036]);
   }
@@ -59,7 +72,7 @@ test('visor and suit exchange magazines together, with the trigger hand planted'
   const sight = createSight(camera,root);
   t.after(sight.dispose);
   t.after(dispose);
-  const {release,swap,insert,seat,chamber} = rifleReload;
+  const {release,swap,insert,dropEnd,seat,chamber} = rifleReload;
   const cycle = [0,.12,release,.32,swap,.46,insert,.62,seat,(seat+chamber)/2,chamber,.92,1];
   for (const headPitch of [-.92,0,.85]) {
     // Jump backward and reset partway through as when changing views or
@@ -75,10 +88,10 @@ test('visor and suit exchange magazines together, with the trigger hand planted'
         assert.equal(fingers.morphTargetInfluences.some(v => v>0),open);
         const spent = rifle.getObjectByName('Spent magazine');
         const slide = rifle.getObjectByName('Rifle slide');
-        assert.equal(spent.visible,reload>=release && reload<swap);
+        assert.equal(spent.visible,reload>=release && reload<dropEnd);
         assert.equal(fresh.visible,reload<release || reload>=insert);
         assert.equal(slide.position.y>0,reload>seat && reload<chamber);
-        const magazine = spent.visible ? spent : fresh;
+        const magazine = reload>=release && reload<=swap ? spent : fresh;
         if (reload===.32 || reload===.62) assert.ok(magazine.position.z<-.2);
         if (reload===release || reload>=seat) {
           assert.equal(magazine.position.z,-.036);

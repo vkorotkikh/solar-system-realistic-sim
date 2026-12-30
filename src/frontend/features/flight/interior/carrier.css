@@ -158,3 +158,6 @@
   #aboard-keys [data-code="Space"] {grid-area:2/5}
   #aboard-keys [data-code="KeyC"] {grid-area:2/6}
 }
+@media(pointer:coarse),(max-width:760px) {
+  #aboard-glass #hud-radar {bottom:116px;width:clamp(80px,19vmin,120px)}
+}

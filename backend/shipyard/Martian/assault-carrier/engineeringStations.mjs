@@ -1,5 +1,6 @@
 import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, Vector3 } from 'three';
-import { block, drum, loft } from '../battlecruiser-precursor/forms.mjs';
+import { controlPad, graphite, selectorRail } from './consoleControls.mjs';
+import { block, drum, loft, material } from '../battlecruiser-precursor/forms.mjs';
 
 const deck = 86;
 const sides = [-1, 1];
@@ -156,8 +157,12 @@ export function seat(g, armControls = true) {
     ]);
     block(g,'slate',s*.448,-.081,.941,.137,.41,.049).material = upholstery;
     if (armControls) {
-      drum(g,'oxide',s*.448,.242,.957,.043,.044,10);
-      block(g,'ion',s*.448,.162,.946,.079,.024,.012);
+      block(g,'steel',s*.448,.219,.941,.112,.143,.009);
+      block(g,'black',s*.448,.219,.947,.101,.133,.006);
+      drum(g,'edge',s*.448,.235,.952,.025,.007,12);
+      drum(g,'oxide',s*.448,.235,.962,.019,.013,12,.016);
+      block(g,'cream',s*.448,.235,.969,.003,.019,.001,s*.53);
+      block(g,'ion',s*.448,.18,.95,.044,.006,.003);
     }
     block(g,'steel',s*.281,-.492,.947,.073,.091,.874).rotation.x = .19;
     block(g,'edge',s*.281,-.542,.947,.028,.018,.726).rotation.x = .19;
@@ -192,8 +197,13 @@ function monitorBay(g) {
     ]);
     block(g,'black',x,1.206,1.627,.105,.056,.561);
     block(g,'oxide',x,1.172,1.773,.079,.018,.192);
-    drum(g,'steel',x,1.125,1.518,.021,.273,8);
-    for (const h of [1.386,1.65]) block(g,'edge',x,1.151,h,.06,.078,.05);
+    drum(g,'edge',x,1.125,1.518,.016,.273,12);
+    drum(g,'black',x,1.125,1.518,.02,.192,12);
+    for (const t of sides) {
+      block(g,'steel',x,1.151,1.518+t*.132,.06,.078,.05);
+      drum(g,'edge',x,1.125,1.518+t*.102,.024,.012,12);
+      drum(g,'oxide',x,1.125,1.518+t*.096,.021,.004,12);
+    }
     // Separate conduit and cold plate for each half of the electronics bay.
     block(g,'plate',s*.47,1.529,2.504,.504,.164,.348);
     block(g,'black',s*.47,1.438,2.518,.42,.031,.212);
@@ -209,6 +219,77 @@ function monitorBay(g) {
       block(g,'slate',s*(.171+i*.234),1.077,2.297,.213,.044,.086);
       block(g,i===0?'ion':'edge',s*(.171+i*.234),1.05,2.297,.126,.017,.017);
     }
+  }
+}
+
+// Four protected feed switches sit below a fixed diagram of the paired
+// manifolds. The live plant values stay on the monitor above the desk.
+function feedPanel(g) {
+  loft(g,'black',[
+    [.062,0,-.124,.373,.154,.022],[.083,0,-.124,.364,.146,.02],
+  ]);
+  block(g,'steel',0,-.124,.084,.709,.271,.004);
+  block(g,'black',0,-.046,.087,.672,.084,.004).material = monitor;
+  for (const s of sides) {
+    block(g,'edge',s*.156,-.029,.09,.254,.003,.001);
+    block(g,'oxide',s*.02,-.029,.09,.014,.012,.001);
+    for (const feed of [.093,.279]) {
+      const x = s*feed;
+      block(g,'edge',x,-.041,.09,.003,.026,.001);
+      block(g,'edge',x,-.064,.09,.045,.021,.001);
+      block(g,'black',x,-.064,.091,.039,.016,.001);
+      block(g,'ion',x,-.064,.092,.028,.005,.001);
+      // A sliding gate in each shroud shields the breaker from a sleeve.
+      block(g,'black',x,-.173,.087,.116,.143,.005);
+      block(g,'steel',x,-.173,.091,.084,.129,.006);
+      block(g,'black',x,-.166,.095,.05,.088,.004);
+      block(g,'edge',x,-.166,.098,.006,.075,.003);
+      for (const t of sides) {
+        const edge = x+t*.047;
+        loft(g,'black',[
+          [.089,edge,-.168,.005,.055,.002],[.126,edge,-.165,.005,.043,.002],
+        ]);
+        block(g,'edge',edge,-.165,.127,.005,.076,.002);
+        for (const y of [-.146,-.168,-.19]) block(g,'cream',x+t*.033,y,.095,.009,.003,.001);
+        drum(g,'edge',edge,-.234,.09,.0045,.002,6);
+      }
+      loft(g,'oxide',[
+        [.097,x,-.146,.027,.022,.005],[.117,x,-.146,.024,.017,.004],
+      ]);
+      for (const v of [-.154,-.146,-.138]) block(g,'black',x,v,.118,.033,.003,.002);
+      block(g,'edge',x,-.229,.095,.036,.005,.002);
+    }
+  }
+}
+
+function inputDeck(g) {
+  const tray = new Group();
+  const base = block(tray,'steel',0,0,0,1.581,.789,.122);
+  block(tray,'black',0,-.124,.062,1.474,.337,.006);
+  selectorRail(tray,.213,.076,0);
+  for (const s of sides) {
+    controlPad(tray,s*.552,-.124,.085,0,s);
+    block(tray,'black',s*.756,-.137,.089,.033,.409,.078);
+    block(tray,'edge',s*.756,-.137,.129,.037,.341,.017);
+    loft(tray,'black',[
+      [.061,s*.36,-.339,.351,.046,.016],[.086,s*.36,-.339,.337,.035,.016],
+    ]);
+  }
+  feedPanel(tray);
+  // Match the CIC control modules to existing engineering finishes. Keep
+  // the large projected hull seams off small keys and gauge markings.
+  tray.position.set(0,.964,1.013);
+  tray.rotation.x = .19;
+  tray.updateMatrix();
+  for (const part of [...tray.children]) {
+    // The tray base alone defines the walk obstruction.
+    if (part !== base) part.userData.walkSurface = true;
+    const finish = part.material.name;
+    if (part.material === graphite) part.material = material('black');
+    if (finish === 'Key lettering') part.material = material('cream');
+    if (finish === 'slate' || finish === 'plate') part.material = material('steel');
+    part.applyMatrix4(tray.matrix);
+    g.add(part);
   }
 }
 
@@ -235,47 +316,12 @@ function terminal(g) {
     drum(g,'edge',s*.481,1.205,.577,.06,.051,10).rotation.x = Math.PI/2;
   }
 
-  // Sloped input deck with a central keypad, surrounded by guarded
-  // switches, two indexed knobs and a luminous command strip.
   loft(g,'black',[
     [.804,0,.999,.712,.398,.066],[.858,0,.987,.824,.462,.076],
     [.941,0,1.009,.828,.448,.072],
   ]);
   block(g,'oxide',0,.531,.886,1.471,.024,.047);
-  const slope = .19;
-  const tray = (finish, u, v, h, w, d, t) => block(g,finish,u,
-    .964+v*Math.cos(slope)-h*Math.sin(slope),1.013+v*Math.sin(slope)+h*Math.cos(slope),
-    w,d,t).rotateX(slope);
-  tray('plate',0,0,0,1.581,.789,.122);
-  tray('black',0,-.13,.064,.82,.367,.024);
-  for (let row=0; row<4; row++) {
-    for (let column=0; column<9; column++) {
-      const w = row===0 && column===4 ? .225 : .063;
-      if (row===0 && (column===3 || column===5)) continue;
-      const finish = column===8 ? 'oxide' : row===3 ? 'edge' : 'plate';
-      tray(finish,(column-4)*.084,-.252+.077*row,.087,w,.056,.024);
-    }
-  }
-  tray('black',0,.186,.065,.804,.192,.031);
-  for (const s of sides) {
-    tray('ion',s*.182,.204,.083,.305,.014,.012);
-    tray('edge',s*.21,.153,.082,.238,.027,.009);
-    tray('steel',s*.58,-.079,.066,.223,.482,.021);
-    for (let i=0; i<3; i++) {
-      const u = s*(.516+i*.064);
-      tray('black',u,-.198,.083,.044,.181,.024);
-      tray(i===2 ? 'oxide' : 'edge',u,-.226+.045*i,.106,.052,.039,.026);
-    }
-    const dial = tray('black',s*.58,.027,.084,.15,.15,.023);
-    const knob = drum(g,'edge',0,0,0,.056,.047,12);
-    knob.rotation.x = slope;
-    knob.position.copy(dial.position);
-    knob.translateZ(.026);
-    tray('black',s*.58,.051,.134,.014,.043,.011);
-    tray('hot',s*.58,.213,.075,.118,.022,.019);
-    tray('steel',s*.756,-.021,.089,.033,.565,.078);
-    tray('edge',s*.756,-.021,.129,.037,.445,.017);
-  }
+  inputDeck(g);
 
   // A recessed glass face and gasket register against engineeringScreens.
   // The fallback readout is visible in the yard, beneath live flight graphics.

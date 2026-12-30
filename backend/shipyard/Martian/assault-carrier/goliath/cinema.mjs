@@ -4,6 +4,7 @@ import { Crew } from '../../../../../src/frontend/features/flight/interior/crew.
 import { SuitPhysics } from '../../../../../src/frontend/features/flight/interior/suitPhysics.ts';
 import { createSuitMotion } from '../../../../../src/frontend/features/flight/interior/wornGoliath.ts';
 import { makeBay } from './bay.mjs';
+import { changeStance } from './operator.mjs';
 import { createDrill } from './drill.mjs';
 import { finishArmor } from './finish.mjs';
 import { armorPass } from './contact.mjs';
@@ -140,8 +141,9 @@ const marks = [
   [7.5,'Missile pack', [2.35,1.56,.42,-.16],[3.22,1.99,-.24,-.27],actor.getObjectByName('Missile muzzle')],
   [walkStart,'Magnetic boots', [-1.52,3.7,.25,.49],[-1.06,3.9,.39,.51]],
   [13,'Stride test', [-1.4,7.55,.85,1.04],[-.25,7.31,1.13,1.06]],
+  [18,'Vest',[-.28,2.33,1.58,1.48],[.45,2.47,1.64,1.49]],
 ];
-const filmLength = 18, spineStart = 18;
+const filmLength = 21, spineStart = 18;
 const lumbar = [1,2,3].map(i => actor.getObjectByName('Lumbar '+i));
 function lumbarSpan() {
   return lumbar[0].position.distanceTo(lumbar[1].position)
@@ -150,6 +152,7 @@ function lumbarSpan() {
 const restingSpan = lumbarSpan();
 const ease = t => t*t*(3-2*t);
 const landingStart = 8.5, recoilStart = 11.5, reloadStart = 13.5;
+const rifleStart = 21, kneelStart = 24, studyEnd = 28;
 const study = [
   [0,'Run',[-.78,7.68,1.29,1.08],[-1.42,7.71,.84,1.08]],
   // Cross the front quarter to separate the leading hand from the cannon.
@@ -163,6 +166,8 @@ const study = [
   [reloadStart,'Reload',[-1.34,3.75,1.02,1.58],[-.82,3.55,1.26,1.58]],
   // Stay on the middle pivot as the hip and shoulder frames move independently.
   [spineStart,'Spine',[3.19,1.36,.018,0],[3.52,1.25,-.08,0],lumbar[1]],
+  [rifleStart,'Rifle',[-1.52,1.95,.09,.05],[-.94,1.92,.23,.06],actor.getObjectByName('MCRN rifle')],
+  [kneelStart,'Kneel',[-1.32,6.84,.87,1.05],[-.73,6.22,.59,.92]],
 ];
 for (const [start,label] of study) $('chapter').add(new Option(label,String(start)));
 // Slow the braking burn and the rifle exercise at the cuts. The underlying
@@ -186,9 +191,10 @@ function recordStudy() {
   motion.face(yaw);
   const rifleTick = simulationTime(recoilStart)*hz;
   const reloadTick = simulationTime(reloadStart)*hz;
-  let kick = 0;
+  const downTick = simulationTime(kneelStart+.4)*hz, upTick = simulationTime(studyEnd-1)*hz;
+  let kick = 0, crouch = 0;
   motion.update(crew,0,0,0,yaw,0);
-  for (let tick=0;tick<simulationTime(spineStart)*hz;tick++) {
+  for (let tick=0;tick<simulationTime(studyEnd)*hz;tick++) {
     const t = tick/hz;
     if (t===2) crew.suit.requestJump();
     travel.set(0,t>=.2 && t<2 ? -1 : 0,t>=5 && t<6.4 ? 1 : 0);
@@ -201,8 +207,9 @@ function recordStudy() {
       kick = events.some(e => e.type==='shot') ? 1 : kick*Math.exp(-15/hz);
     }
     const weapon = tick+1>=rifleTick ? drill.weapon : undefined;
+    crouch = changeStance(crouch,tick>=downTick && tick<upTick,1/hz);
     motion.update(crew,0,(tick+1)/hz,1/hz,yaw,0,weapon,kick,drill.reloadProgress,
-      drill.rifleSpares,drill.rifleSlot);
+      drill.rifleSpares,drill.rifleSlot,crouch);
   }
 }
 function film(t) {
@@ -226,16 +233,18 @@ function film(t) {
       : name==='Run' ? '0.38 g  ·  '+speed.toFixed(2)+' m/s'
       : t<landingStart ? '0.38 g  ·  '+position.z.toFixed(2)+' m above deck'
       : t<recoilStart ? '¼ speed  ·  '+pose.verticalSpeed.toFixed(2)+' m/s vertical'
+      : name==='Kneel' ? '½ speed  ·  '+(pose.crouch===1 ? 'Knee planted' : pose.crouch ? 'Weight transfer' : 'Standing')
       : '½ speed  ·  '+(pose.reload ? Math.round(pose.reload*100)+'% reloaded' : 'Rifle');
   } else inspection(t);
   occlusion.position.y = actor.position.y;
   occlusion.material.opacity = 1-T.MathUtils.smoothstep(actor.position.z,0,1.5);
   const boots = from===walkStart;
-  browLight.intensity = name==='Visor' ? 2.65 : name==='Reload' ? 1.2 : name==='Jump' ? .8 : 0;
+  browLight.intensity = name==='Visor' ? 2.65 : name==='Vest' || name==='Rifle' ? 1.7 : name==='Reload' ? 1.2 : name==='Jump' ? .8 : 0;
   const armed = studying && t>=recoilStart && t<spineStart;
-  const pullback = Math.max(1,(armed ? 1.24 : boots ? 1.1 : name==='Visor' ? .78 : studying ? .72 : .64)/camera.aspect);
+  const pullback = Math.max(1,(name==='Rifle' ? 1.5 : armed ? 1.24 : boots ? 1.1 : name==='Visor' ? .78 : studying ? .72 : .64)/camera.aspect);
   const r = distance * pullback;
   anchor.getWorldPosition(orbit.target);
+  if (name==='Rifle') orbit.target.y -= .085;
   if (armed) {
     orbit.target.y -= name==='Recoil' ? .17 : .31;
     // Fit the boots above the readout when a portrait display sees the whole suit.
@@ -251,8 +260,8 @@ function film(t) {
   camera.lookAt(orbit.target);
   if ($('shot').textContent !== name) {
     $('shot').textContent = name;
-    const view = name==='Visor' ? 'helmet' : name==='Wrist gun' ? 'wrist' : name==='Missile pack' ? 'pack'
-      : name==='Spine' ? 'spine' : 'turnaround';
+    const view = name==='Visor' ? 'wearer' : name==='Wrist gun' ? 'wrist' : name==='Missile pack' ? 'pack'
+      : ['Spine','Vest','Rifle','Kneel','Reload'].includes(name) ? name.toLowerCase() : 'turnaround';
     $('markup').href = 'goliath-review.html#'+view;
   }
   $('time').textContent = '00:' + String(Math.floor(t)).padStart(2,'0');
@@ -275,6 +284,10 @@ function inspection(t) {
 // Inspection links pause at the same frame in the offline and live viewers.
 function detailTime() {
   if (location.hash==='#spine') return spineStart;
+  if (location.hash==='#rifle') return rifleStart;
+  if (location.hash==='#kneel') return kneelStart+2;
+  if (location.hash==='#reload') return reloadStart;
+  if (location.hash==='#vest') return 19;
   if (location.hash==='#helmet') return 7;
   if (location.hash==='#pack') return 9.9;
   if (location.hash==='#wrist') return 4.15;
@@ -282,8 +295,8 @@ function detailTime() {
 }
 let time, previous, studying, playing, duration;
 function selectFilm() {
-  studying = location.hash==='#motion' || location.hash==='#spine';
-  duration = studying ? spineStart+recoilStart-landingStart : filmLength;
+  studying = ['#motion','#spine','#kneel','#rifle','#reload'].includes(location.hash);
+  duration = studying ? studyEnd : filmLength;
   $('seek').max = String(duration);
   time = detailTime();
   $('chapter').hidden = $('reading').hidden = !studying;

@@ -23,6 +23,7 @@ import { missionHud } from './missionHud.mjs';
 import { squadRadio } from './squadRadio.mjs';
 import { soldier } from './soldier.mjs';
 import { spawn } from './houseLayout.mjs';
+import { drawTacticalMap } from './tacticalMap.mjs';
 import { createVisor } from './hud.mjs';
 import { makeDrone } from './drone.mjs';
 import { rangeInput } from './rangeInput.mjs';
@@ -73,6 +74,7 @@ function start() {
   const axis = actor.getObjectByName('Right wrist').position.clone().normalize();
   const round = actor.getObjectByName('Pod round');
   const hud = createVisor($('hud'));
+  const radar = $('hud-radar');
   const gravity = new T.Vector3(0,0,-(mode==='earth' ? 1 : .38)*9.80665);
   const acceleration = () => gravity;
   let audio;
@@ -400,7 +402,8 @@ function start() {
       time:elapsed+drill.elapsed,crouch,events,playing:drill.playing,over:drill.over,
       eye,yaw,call,phase:world?.phase,ally:wing?.health,lean:leanController.amount,armor:drill.armor,entered:plan?.entered,
       transition:transfer ? 'Lift · Deck 0'+transfer.to : '',transitionProgress:transfer ? transfer.time/1.6 : 0});
-    hud.update({weapon,ammo:drill.ammo,reloadRequested:time<noticeUntil,capacity:drill.capacity,reloading,kills:drill.kills,
+    if (inside) drawTacticalMap(radar,{plan,field,wing,drill,eye,yaw,mode});
+    hud.update({weapon,armor:mission ? drill.armor : undefined,health:house ? drill.health : undefined,ammo:drill.ammo,reloadRequested:time<noticeUntil,capacity:drill.capacity,reloading,kills:drill.kills,
       reloadProgress,reloadStage,rifleSpares:drill.rifleSpares,aimX,aimY,altitude:crew.footroom,
       speed:crew.velocity.length(),fuel:crew.suit.fuelKg/GOLIATH.fuelKg*100,
       boost:crew.suit.boosting,boots:crew.suit.boots,aim:inside,

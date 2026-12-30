@@ -91,6 +91,48 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
     p.fillStyle = '#d0e9ed';
     p.fillText('SHIP TOTAL / DAY    O₂  ' + load.oxygenKg.toFixed(1) + ' kg     CO₂  ' + load.carbonKg + ' kg',28,305);
   }
+  // One canvas spans the three bezels over each squad workbench.
+  // The berth numbers match the cabin doors across the table.
+  function musterBoard(deck:CarrierDeck,side:number,faceSign:number,zone:string) {
+    const p = face(side*9.135,faceSign*2.505,deck.z+2.141,4.695,1.19,faceSign>0 ? Math.PI : 0);
+    for (let i=0; i<3; i++) {
+      const x = 349*i;
+      const color = ['#7be5d4','#f1ae69','#89c7fa'][i];
+      const start = (side*faceSign>0 ? 2-i : i)*4;
+      const berth = (n:number) => zone + String(start+n).padStart(2,'0');
+      p.fillStyle = '#1d3746';
+      p.fillRect(x,0,326,38);
+      p.fillStyle = color;
+      p.fillRect(x,0,5,38);
+      p.font = 'bold 15px monospace';
+      p.fillText(deck.id+'   /   MARINE QUARTERS',x+17,20);
+      p.fillText('0'+(1+start/4),x+286,20);
+      p.fillStyle = '#dbedf5';
+      p.font = 'bold 24px monospace';
+      p.fillText(berth(1)+' – '+berth(4),x+16,65);
+      p.font = '13px monospace';
+      p.fillText('BERTH PLAN',x+224,65);
+      for (let j=0; j<4; j++) {
+        const u = x+16+(j>>1)*151, v = 91+(j%2)*48;
+        p.fillStyle = '#192e3e';
+        p.fillRect(u,v,142,42);
+        p.fillStyle = color;
+        p.fillRect(u+7,v+10,4,22);
+        p.font = 'bold 16px monospace';
+        p.fillText(berth(j+1),u+21,v+22);
+        p.fillStyle = '#c5d5e2';
+        p.font = '14px monospace';
+        p.fillText(j%2 ? 'LOWER' : 'UPPER',u+82,v+22);
+      }
+      p.fillStyle = '#476074';
+      p.fillRect(x+16,196,293,1);
+      p.font = 'bold 14px monospace';
+      p.fillStyle = color;
+      p.fillText('MUSTER    /    D13   MARINE PREP',x+16,220);
+      p.fillStyle = '#050c12';
+      if (i) p.fillRect(x-22,0,22,p.canvas.height);
+    }
+  }
   function show(deck:CarrierDeck,walk:boolean) {
     clear();
     if (!walk) return;
@@ -151,6 +193,7 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
             const zone = f>0 ? line : s>0 ? 'D' : 'C';
             const angle = f>0 ? 0 : back;
             const reserve = deck.id === 'D13' && f<0;
+            if (!reserve && !recon) musterBoard(deck,s,f,zone);
             const kind = reserve ? 'RESERVE' : recon ? 'RECON' : 'BUNKS';
             for (let i=0;i<3;i++) {
               label(kind+'  '+number(4*i+1)+'–'+number(4*i+4),zone,s*(4.445+i*4.66),f*9.685,deck.z+2.8,1.83,.261,angle);

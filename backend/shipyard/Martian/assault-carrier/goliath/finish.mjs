@@ -100,8 +100,10 @@ export function finishArmor(root) {
         // Gloves and liner end caps use a finer, 2.1 mm weave.
         const planarSpan = woven ? span/2 : span;
         plateUV(geometry,planarSpan,planarSpan);
-        if (woven) linerUV(geometry,span);
-        else if (material.name!=='Goliath rubber') {
+        if (woven) {
+          // The vest batches separate pockets at the same height.
+          if (part.parent?.name!=='Chest rig') linerUV(geometry,span);
+        } else if (material.name!=='Goliath rubber') {
           if (part.parent?.name.startsWith('Right ')) stagger(geometry);
           addPatina(geometry,material.name);
         }

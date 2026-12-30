@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Color, FogExp2, Matrix4, Scene, Vector3 } from 'three';
+import { Color, DataUtils, FogExp2, Matrix4, Scene, Vector3 } from 'three';
 import { atmosphere } from './atmosphere.mjs';
+import { breach } from './breach.mjs';
 import { earthPlan } from './earthPlan.mjs';
 import { shipPlan } from './shipPlan.mjs';
 import { soldier } from './soldier.mjs';
@@ -32,23 +33,86 @@ test('one fixed shadow projection covers each deck, the pad and the airborne Cha
   }
 });
 
-test('strip lighting follows the actual fixtures on the deck and at head height',()=>{
-  const scene = new Scene();
-  const lighting = atmosphere(scene,shipPlan(2),[[10,-6],[NaN,3],[Infinity,2]]);
+function projectedLight(scene) {
   scene.updateMatrixWorld(true);
-  const [light] = scene.getObjectsByProperty('isSpotLight',true);
+  const lamps = scene.getObjectsByProperty('isSpotLight',true);
+  assert.equal(lamps.length,1);
+  const [light] = lamps;
   light.shadow.updateMatrices(light);
   const {width,height,data} = light.map.image;
-  function spill(x,y,z) {
+  return (x,y,z)=>{
     const uv = new Vector3(x,y,z).applyMatrix4(light.shadow.matrix);
     const k = 4*(Math.floor(width*uv.x)+width*Math.floor(height*uv.y));
     return data[k+1];
-  }
+  };
+}
+
+test('strip lighting follows the actual fixtures on the deck and at head height',()=>{
+  const scene = new Scene();
+  const lighting = atmosphere(scene,shipPlan(2),[[10,-6],[NaN,3],[Infinity,2]]);
+  const spill = projectedLight(scene);
   assert.ok(spill(10,-6,0)>180);
   assert.ok(spill(10,-6,2)>180);
   assert.equal(spill(10,-12,0),0);
   assert.equal(spill(-10,-6,2),0);
   lighting.dispose();
+});
+
+test('both seat rows share the deck projector and reflect the canted lamps at visor height',t=>{
+  const scene = new Scene();
+  const lighting = atmosphere(scene,shipPlan(1),[[0,-6]]);
+  t.after(lighting.dispose);
+  const spill = projectedLight(scene);
+  assert.ok(spill(0,-6,0)>140);
+  const {width,height,data} = scene.environment.image;
+  function reflect(x,y,z) {
+    const u = .5+Math.atan2(z,x)/(2*Math.PI);
+    const v = .5+Math.asin(y/Math.hypot(x,y,z))/Math.PI;
+    const k = 4*(Math.floor(width*u)+width*Math.floor(height*v));
+    return Array.from(data.subarray(k,k+3),DataUtils.fromHalfFloat);
+  }
+  for (const x of [-1.6,1.6]) for (const y of [9.14,10.34,11.54,12.74]) {
+    assert.ok(spill(x,y,1.55)>spill(0,y,1.55));
+    const [red,,blue] = reflect(x,y-10.94,2.635-1.55);
+    assert.ok(blue>red && red>1);
+  }
+  const [red,,blue] = reflect(0,10.45-10.94,2.787-1.55);
+  assert.ok(red>blue && blue>1);
+  assert.ok(reflect(1.6,0,2.635-1.55).every(c=>c<1),'dark break at the frame');
+});
+
+test('the sealed lock shields the pod from the passage alarm until the doors part',t=>{
+  const scene = new Scene(), plan = shipPlan(1);
+  const lighting = atmosphere(scene,plan);
+  t.after(lighting.dispose);
+  const hatch = breach(scene,plan);
+  const [collar,warning] = scene.getObjectsByProperty('isPointLight',true);
+  const work = collar.color.clone(), origin = collar.position.clone(), resting = collar.intensity;
+  const seal = plan.gate.y+plan.gate.hy;
+  assert.ok(collar.position.z<2.76);
+  function advance(dt) {
+    hatch.update(dt,true);
+    lighting.update(null,dt,hatch.flash,hatch.boarding);
+  }
+  plan.gate.opening = true;
+  advance(1);
+  assert.ok(collar.color.g<work.g);
+  advance(1.4);
+  assert.equal(collar.intensity,resting,'reduced motion suppresses the pulse');
+  assert.ok(warning.intensity>0 && warning.position.y+warning.distance<seal);
+  advance(1.2);
+  assert.ok(warning.position.y+warning.distance>seal);
+  assert.ok(collar.color.r>=collar.color.g);
+  const opening = collar.position.y;
+  assert.ok(opening<origin.y);
+  advance(.5);
+  assert.ok(collar.color.g>collar.color.r);
+  assert.ok(collar.position.y>seal && collar.position.y<opening);
+  plan.gate.opening = false;
+  advance(0);
+  assert.equal(warning.intensity,0);
+  assert.deepEqual(collar.color,work);
+  assert.deepEqual(collar.position,origin);
 });
 
 test('hull flash subsides and leaves a steady emergency light in the passage',()=>{

@@ -1,4 +1,5 @@
 import { Group, MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
+import { createDrawPreview } from './rifle.mjs';
 import { handlingAt, rifleReload } from './reload.mjs';
 
 // Borrow the field suit's finished meshes. Cloning the joints gives the
@@ -49,21 +50,15 @@ export function createSight(camera, suit) {
     return new Matrix4().lookAt(new Vector3(),forward,up).transpose();
   }
   gun.matrix.copy(align(new Vector3(0,-1,0),new Vector3(0,0,1)));
+  const preview = createDrawPreview(gun,rifle);
   const rest = new Quaternion().setFromRotationMatrix(gun.matrix);
   const arms = [
-    [shoulder,left,support,new Vector3(-.32,-.35,-.04)],
-    [trigger,right,elbow,new Vector3(.32,-.35,-.04)],
+    [shoulder,left,support,new Vector3(-.32,-.49,-.065)],
+    [trigger,right,elbow,new Vector3(.95,-.46,-.04)],
   ];
   const axis = new Vector3(), upper = new Vector3();
   const reticle = gun.getObjectByName('Rifle reticle');
   const magazine = gun.getObjectByName('Rifle magazine');
-  // Keep the coated glass in the lowered hood. The suit and the visor
-  // share the powered pass, so give only the dark lens its own uniform.
-  const glass = reticle.clone();
-  glass.name = 'Rifle combiner';
-  glass.material = reticle.material.clone();
-  glass.material.uniforms.power.value = 0;
-  gun.add(glass);
   const center = reticle.position.clone().applyMatrix4(gun.matrix);
   const raised = new Vector3();
   const braced = align(elbow.getObjectByName('Right wrist').position,tips.wrist.position);
@@ -126,8 +121,6 @@ export function createSight(camera, suit) {
       // then settles more slowly. The dot stays on the shot ray.
       const carry = (1-focus)*(1-cant);
       const rise = kick*(2-kick);
-      reticle.visible = carry===0 && cant===0;
-      glass.visible = !reticle.visible;
       // Turn the magazine well toward the support hand. Let the impact
       // of the box seating lift the stock before the action runs forward.
       const {release,swap,insert,seat,chamber} = rifleReload;
@@ -137,16 +130,18 @@ export function createSight(camera, suit) {
         - MathUtils.smoothstep(reload,insert,seat);
       const seatLift = steady ? 0 : MathUtils.smoothstep(reload,seat-.034,seat)
         - MathUtils.smoothstep(reload,seat,chamber);
-      view.rotation.set(.018*rise+.1*cant-.045*carry,.56*cant+.13*reach*carry,
-        .045+.04*Math.max(0,-pitch)-.018*kick-.86*cant+.19*carry,'YXZ');
-      raised.set(.022+drift,.1+breath+.048*draw+.012*seatLift,
-        -.815-.38*(1-reach)-.068*draw);
+      const wide = MathUtils.smoothstep(camera.fov,49,68);
+      const roll = .265*cant-.15*draw;
+      view.rotation.set(.018*rise+.19*cant+.002*draw-.045*carry,.46*cant-.025*draw+.13*reach*carry,
+        .045+.04*Math.max(0,-pitch)-.018*kick-roll+.19*carry,'YXZ');
+      raised.set(.034+drift+.115*draw*MathUtils.clamp(camera.aspect-1,0,1.5),-.017+breath+.021*draw+.012*seatLift,
+        -.68-.38*(1-reach)-.355*draw+.21*draw*wide);
       if (draw>0) {
         // Bring the well toward the hand on the way to the outer
         // pockets. Bias the whole chain so both palms stay planted.
         local.copy(magazine.position).applyMatrix4(gun.matrix).applyQuaternion(view.quaternion).add(raised);
-        raised.x -= .35*draw*local.x;
-        raised.y -= .42*draw*local.y;
+        raised.x -= (.14+.87*(1-reach))*draw*local.x;
+        raised.y -= .39*draw*local.y;
       }
       view.position.copy(center).applyQuaternion(view.quaternion).negate()
         .addScaledVector(forward,.445+breath-.03*kick)
@@ -165,6 +160,7 @@ export function createSight(camera, suit) {
     view.quaternion.premultiply(pivot.slerpQuaternions(turn,identity,cant));
     if (rifleMode) {
       view.position.applyQuaternion(pivot);
+      preview(reload);
       pivot.copy(view.quaternion).invert();
       // Pivot at each elbow so the visor shows complete sleeves without
       // moving either glove away from its contact on the posed rifle.
@@ -184,7 +180,6 @@ export function createSight(camera, suit) {
   }
 
   return {aim,update,muzzle,rotor:right.getObjectByName('Wrist rotor'),dispose() {
-    glass.material.dispose();
     view.removeFromParent();
   }};
 }

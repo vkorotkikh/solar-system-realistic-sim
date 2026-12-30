@@ -77,6 +77,7 @@ test('wear Goliath on D13, use the jets in free fall and walk out of the rack ai
     await canvas.press('v');
     await expect(aboard('suit-status')).toContainText('Visor');
     await expect(aboard('glass')).toBeVisible();
+    await expect(aboard('glass').locator('#hud-radar')).toBeVisible();
     await expect(aboard('glass').locator('#hud-heading')).toHaveText(/^[0-9]{3}°$/);
     const visor = await view(canvas);
     await canvas.press('x');
@@ -177,7 +178,7 @@ test('wear Goliath on D13, use the jets in free fall and walk out of the rack ai
       await expect(film.locator('#inspect')).toHaveAttribute('aria-pressed', 'false');
       await film.getByRole('link', { name: 'Motion study' }).click();
       const chapter = film.getByLabel('Motion study chapter');
-      await expect(chapter.locator('option')).toHaveText(['Run','Jump','Boost','Landing','Recoil','Reload','Spine']);
+      await expect(chapter.locator('option')).toHaveText(['Run','Jump','Boost','Landing','Recoil','Reload','Spine','Rifle','Kneel']);
       await chapter.selectOption({ label:'Landing' });
       await expect(film.locator('#reading')).toContainText('m/s vertical');
       await chapter.selectOption({ label:'Spine' });
@@ -194,6 +195,14 @@ test('wear Goliath on D13, use the jets in free fall and walk out of the rack ai
         slider.dispatchEvent(new Event('input'));
       });
       await expect(film.locator('#reading')).toContainText('40% reloaded');
+      await chapter.selectOption({ label:'Rifle' });
+      await expect(film.locator('#reading')).toContainText('Rifle');
+      await chapter.selectOption({ label:'Kneel' });
+      await film.locator('#seek').evaluate((slider: HTMLInputElement) => {
+        slider.value = '26';
+        slider.dispatchEvent(new Event('input'));
+      });
+      await expect(film.locator('#reading')).toContainText('Knee planted');
     } finally {
       await film.close();
     }

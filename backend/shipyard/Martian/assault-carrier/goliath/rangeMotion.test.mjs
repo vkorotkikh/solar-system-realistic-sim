@@ -32,6 +32,24 @@ function fixture(mode,panels=[]) {
 }
 
 const close = (a,b) => assert.ok(Math.abs(a-b)<1e-9,a+' differs from '+b);
+test('kneeling and standing keep an even pace across frame rates and reversals',()=>{
+  for (const hz of [30,60,120]) {
+    const {state,frame} = fixture('ship');
+    state.duck = true;
+    for (let i=0;i<hz/5;i++) frame({},1/hz);
+    close(state.crouch,.48);
+    state.duck = false;
+    frame({},1/hz);
+    close(state.crouch,.48-2.4/hz);
+    state.duck = true;
+    for (let i=0;i<hz/2;i++) frame({},1/hz);
+    close(state.crouch,1);
+    state.crew.grounded = false;
+    for (let i=0;i<hz/2;i++) frame({},1/hz);
+    close(state.crouch,0);
+  }
+});
+
 const modes = ['lanes','house','earth','ship'];
 
 test('the same mouse sample turns the walk, lean basis and visor before the next physics step',()=>{

@@ -102,9 +102,73 @@ function restraint(chair) {
       [.334,0,-.125,.068,.087,.025],[.499,0,-.033,.052,.059,.019],
     ]);
     block(pivot,'edge',0,-.201,.255,.097,.035,.141);
-    block(pivot,'oxide',0,-.042,.49,.102,.093,.055);
+    loft(pivot,'oxide',[[.463,0,-.042,.056,.058,.014],[.52,0,-.042,.049,.043,.012]]);
+    block(pivot,'black',0,-.042,.525,.064,.046,.011);
+    block(pivot,'edge',0,-.042,.531,.043,.009,.004);
   }
   block(chair,'black',0,2.299,.699,.443,.073,.074);
+}
+
+// A fixed saddle and telescoping jaw. The axle and wear shoe are visible
+// from the length of the aisle even when a suit hides the back plate.
+function clampJaw(rack,t,y) {
+  const x = t*.568;
+  loft(rack,'steel',[
+    [-.343,x,y,.083,.128,.024],[-.058,x,y,.079,.106,.017],[.089,x,y,.069,.077,.026],
+  ]);
+  // The ram ends are buried inside the two castings.
+  drum(rack,'edge',x,y,.16,.046,.186,8,.046,true);
+  for (const z of [.086,.202]) drum(rack,'black',x,y,z,.062,.033,8);
+  loft(rack,'plate',[
+    [.21,x,y,.081,.085,.028],[.293,x,y,.086,.081,.027],[.347,t*.547,y,.07,.065,.018],
+  ]);
+  drum(rack,'black',x,y,.267,.053,.187,8).rotation.y = Math.PI/2;
+  drum(rack,'edge',x,y,.267,.03,.193,6).rotation.y = Math.PI/2;
+  loft(rack,'oxide',[[.347,t*.547,y,.07,.065,.018],[.361,t*.547,y,.061,.059,.018]]);
+  block(rack,'black',t*.547,y,.368,.079,.061,.014);
+  for (const h of [-.013,.013]) block(rack,'edge',t*.547,y+h,.376,.051,.006,.003);
+}
+
+function suitClamp(rack) {
+  loft(rack,'black',[[-.639,0,1.283,.692,1.283,.091],[-.433,0,1.283,.68,1.279,.116]]);
+  loft(rack,'steel',[[-.433,0,1.28,.53,1.149,.132],[-.396,0,1.28,.502,1.124,.154]]);
+  loft(rack,'slate',[[-.396,0,1.28,.47,1.069,.143],[-.381,0,1.28,.437,1.036,.135]]);
+  // Umbilical coupling and its spring shutters, recessed between the guides.
+  block(rack,'black',0,1.318,-.376,.564,1.913,.029);
+  for (const [finish,r,z] of [['steel',.163,-.35],['edge',.127,-.33],['black',.106,-.315]]) {
+    drum(rack,finish,0,1.349,z,r,.036,14);
+  }
+  for (const x of [-.048,0,.048]) drum(rack,'steel',x,1.349,-.296,.017,.007,6);
+  for (let i=0;i<6;i++) block(rack,'steel',0,.618+i*.065,-.358,.462,.024,.029).rotation.x = .47;
+  block(rack,'steel',0,.052,-.054,1.207,.104,1.032);
+  block(rack,'oxide',0,.083,.454,.921,.051,.037);
+  for (const t of sides) {
+    // Colour-coded feeds run into a pair of captive couplings.
+    drum(rack,t>0?'oxide':'steel',t*.141,1.798,-.337,.023,.502,8,.023,true).rotation.x = Math.PI/2;
+    for (const y of [1.578,2.018]) {
+      block(rack,'plate',t*.141,y,-.337,.079,.068,.087);
+      block(rack,'edge',t*.141,y,-.293,.045,.013,.006);
+    }
+    for (const x of [.151,.355]) block(rack,'black',x*t,.106,-.012,.058,.008,.727);
+    block(rack,'black',t*.592,1.32,-.32,.138,2.473,.158);
+    drum(rack,'edge',t*.572,1.295,-.221,.036,2.39,8,.036,true).rotation.x = Math.PI/2;
+    for (const y of [.335,1.426,2.193]) clampJaw(rack,t,y);
+    loft(rack,'steel',[[-.285,t*.606,1.967,.078,.159,.021],[.138,t*.606,1.967,.064,.113,.023]]);
+    block(rack,'black',t*.606,1.967,.145,.112,.182,.018);
+    for (const h of [-.034,0,.034]) {
+      block(rack,'hot',t*.606,1.967+h,.163,.061,.019,.019).material = signal;
+    }
+  }
+  loft(rack,'steel',[[-.407,0,2.475,.653,.089,.036],[.313,0,2.475,.65,.087,.032],
+    [.393,0,2.468,.576,.064,.027]]);
+  loft(rack,'black',[[.39,0,2.453,.448,.065,.021],[.418,0,2.453,.412,.055,.019]]);
+  block(rack,'edge',0,2.453,.417,.556,.067,.009);
+  block(rack,'lamp',0,2.453,.423,.493,.039,.008);
+  for (const t of sides) {
+    for (const x of [.127,.228]) block(rack,'steel',t*x,2.453,.427,.011,.058,.012);
+    drum(rack,'steel',t*.353,2.454,.423,.027,.013,8);
+    drum(rack,'edge',t*.353,2.454,.431,.012,.007,6);
+  }
 }
 
 function marineBay(g,s,open,loaded) {
@@ -116,7 +180,8 @@ function marineBay(g,s,open,loaded) {
   for (let i=0; i<6; i++) {
     const z = 5.23+i*seatPitch;
     const chair = station(g,'Marine seat '+(i+1),s*(halfWidth-.336),deck,z,face);
-    block(chair,'plate',0,1.305,-.231,seatPitch-.041,2.452,.053);
+    loft(chair,'plate',[[-.258,0,1.305,.504,1.226,.075],[-.206,0,1.305,.477,1.19,.082]]);
+    loft(chair,'slate',[[-.206,0,1.932,.335,.26,.043],[-.185,0,1.932,.298,.221,.037]]);
     for (const t of sides) {
       block(chair,'black',t*.29,.972,-.169,.134,1.69,.105);
       block(chair,'edge',t*.29,1.929,-.101,.036,1.025,.048);
@@ -129,29 +194,16 @@ function marineBay(g,s,open,loaded) {
     block(chair,'edge',.453,1.063,.102,.042,.883,.049);
     for (const y of [.631,1.497]) block(chair,'steel',.453,y,.054,.071,.063,.162);
     for (let n=0;n<4;n++) block(chair,'black',.451,1.573+n*.039,.007,.065,.017,.013);
-    block(chair,'black',.435,1.974,-.014,.199,.191,.135);
-    for (const t of sides) block(chair,'hot',.435+t*.04,1.974,.062,.064,.092,.028).material = signal;
+    loft(chair,'black',[[-.083,.435,1.974,.099,.095,.021],[.054,.435,1.974,.087,.087,.02]]);
+    block(chair,'steel',.435,1.974,.058,.143,.124,.018);
+    for (const t of sides) block(chair,'hot',.435+t*.036,1.974,.068,.047,.083,.014).material = signal;
+    block(chair,'black',.435,1.974,.076,.149,.012,.01);
     restraint(chair);
     seat(chair,i===0);
   }
   for (const z of suitStations) {
     const rack = station(g,'Goliath clamp',s*(halfWidth-.72),deck,z,face);
-    block(rack,'black',0,1.283,-.536,1.384,2.566,.206);
-    block(rack,'steel',0,.052,-.054,1.207,.104,1.032);
-    block(rack,'oxide',0,.083,.454,.921,.051,.037);
-    for (const t of sides) {
-      block(rack,'oxide',t*.153,1.658,-.383,.076,.302,.105);
-      block(rack,'edge',t*.592,1.32,-.32,.066,2.473,.158);
-      block(rack,'plate',t*.607,1.905,-.066,.155,1.125,.429);
-      for (const y of [.335,1.426,2.193]) {
-        block(rack,'steel',t*.568,y,-.005,.165,.162,.676);
-        block(rack,'oxide',t*.557,y,.343,.138,.118,.062);
-      }
-      block(rack,'hot',t*.613,1.967,.163,.066,.088,.039).material = signal;
-    }
-    block(rack,'edge',0,2.475,-.015,1.307,.178,.784);
-    block(rack,'black',0,2.445,.394,.69,.119,.054);
-    block(rack,'lamp',0,2.444,.43,.435,.042,.031);
+    suitClamp(rack);
     // On landing the foremost starboard suit has moved to the airlock.
     if (!loaded || (open && s>0 && z===suitStations[1])) continue;
     const suit = station(rack,'Goliath',0,.107,0);
@@ -177,13 +229,31 @@ function companionway(g) {
     for (const y of [.72,1.149]) drum(g,'edge',s*.675,y,4.24,.027,1,8);
     block(g,'steel',s*.301,-1.277,3.883,.049,2.606,.069);
     for (let i=0; i<5; i++) block(g,'steel',s*.301,-2.325+i*.54,3.746,.068,.074,.224);
-    // Transfer-lock lockers sit outside the climb path.
+    // Recess the locker pulls behind the original forward edge at Z 4.585.
     for (const y of [-1.87,-.721]) {
-      block(g,'steel',s*1.533,y,4.093,1.342,1.083,.983);
+      const locker = station(g,'Transfer locker',s*1.533,y,4.409);
+      block(locker,'steel',0,0,-.404,1.342,1.083,.808);
+      loft(locker,'black',[[0,0,0,.631,.508,.043],[.023,0,0,.616,.493,.056]]);
+      loft(locker,'plate',[[.023,0,0,.584,.464,.066],[.062,0,0,.549,.432,.067]]);
+      block(locker,'black',0,.233,.066,.806,.178,.024);
+      for (let i=-2;i<=2;i++) block(locker,'steel',0,.233+i*.032,.078,.753,.018,.026).rotation.x = -.48;
+      block(locker,'oxide',0,-.19,.068,.881,.037,.014);
+      block(locker,'slate',0,-.113,.077,.382,.171,.054);
+      for (const t of sides) {
+        block(locker,'steel',t*.646,0,.088,.05,1.083,.176);
+        block(locker,'steel',t*.13,-.113,.117,.046,.063,.091);
+      }
+      drum(locker,'edge',0,-.113,.155,.021,.308,8).rotation.y = Math.PI/2;
       block(g,'slate',s*.847,y,4.093,.063,.906,.826);
       block(g,'oxide',s*.81,y+.26,4.093,.021,.053,.782);
       for (let i=0; i<4; i++) block(g,'black',s*.805,y-.29+.058*i,4.093,.02,.035,.469);
     }
+  }
+  // The landing light marks the hatch, outboard of the ladder grips.
+  for (const s of sides) {
+    block(g,'black',s*.58,-.785,3.661,.16,1.35,.127);
+    block(g,'lamp',s*.58,-.785,3.729,.044,1.107,.021);
+    for (const y of [-1.256,-.784,-.312]) block(g,'steel',s*.58,y,3.742,.099,.041,.033);
   }
   for (let i=0; i<9; i++) {
     const y = -2.299+i*.268;
@@ -289,11 +359,21 @@ function airlock(g,open) {
         drum(wall,'black',t*.644,y,.228,.028,.013,8);
       }
     }
-    for (let i=0;i<5;i++) block(wall,'black',0,.547+.058*i,.224,.834,.031,.017);
+    loft(wall,'black',[[.223,0,.66,.527,.216,.062],[.24,0,.66,.48,.192,.048]]);
+    for (let i=0;i<6;i++) block(wall,'steel',0,.531+.052*i,.254,.834,.028,.045).rotation.x = .51;
     block(wall,'black',0,1.307,.243,1.318,.242,.038);
     block(wall,'edge',0,1.307,.271,1.194,.067,.046);
-    block(wall,'oxide',0,1.307,.308,.246,.143,.031);
-    block(wall,'lamp',0,2.342,.239,1.186,.057,.063);
+    loft(wall,'oxide',[[.29,0,1.307,.147,.099,.038],[.324,0,1.307,.114,.083,.029]]);
+    drum(wall,'black',0,1.307,.327,.07,.019,12);
+    drum(wall,'edge',0,1.307,.34,.048,.01,10);
+    block(wall,'slate',0,1.307,.346,.067,.012,.005,.69);
+    loft(wall,'black',[[.223,0,2.342,.681,.078,.025],[.255,0,2.342,.645,.058,.019]]);
+    block(wall,'lamp',0,2.342,.263,1.186,.046,.022);
+    block(g,'slate',s*1.316,-.07,mid,.261,.034,panel-.2);
+    for (let i=-2;i<=2;i++) {
+      block(wall,'steel',i*.23,2.342,.273,.019,.096,.018);
+      block(g,'steel',s*1.316,-.099,mid+i*.55,.134,.017,.029);
+    }
     block(g,'black',s*1.316,-.024,mid,.184,.106,panel-.11);
     block(g,'lamp',s*1.316,-.084,mid,.078,.024,panel-.282);
     for (let i=0;i<14;i++) {
@@ -328,6 +408,46 @@ function descentDisplay(g) {
   }
 }
 
+// Turn the service plates face down. The central return duct breaks at
+// the monitor, and its forward cover leaves room for the jump beacon.
+function deckhead(g,start,length) {
+  const tray = station(g,'Marine overhead',0,0,0);
+  tray.rotation.x = Math.PI/2;
+  for (let i=0;i<10;i++) {
+    const z = start+(i+.5)*length/10;
+    if (i!==3) {
+      loft(tray,'steel',[[.095,0,z,.453,.473,.073],[.122,0,z,.425,.451,.069]]);
+      loft(tray,'slate',[[.122,0,z,.389,.41,.049],[.13,0,z,.374,.397,.054]]);
+      if (i!==9) {
+        block(tray,'black',0,z,.131,.484,.609,.018);
+        for (let j=-3;j<=3;j++) {
+          block(tray,'plate',0,z+j*.082,.142,.458,.036,.022).rotation.x = -.39;
+        }
+      }
+      for (const s of sides) {
+        block(tray,'black',s*.317,z,.134,.047,.491,.017);
+        block(tray,'edge',s*.317,z,.146,.022,.21,.012);
+        for (const t of sides) block(tray,'edge',s*.296,z+t*.34,.134,.048,.029,.01);
+      }
+    }
+    for (const s of sides) {
+      // Captive end caps and a centre guard across each light lens.
+      const x = s*.617;
+      loft(tray,'steel',[[.095,x,z,.103,.407,.039],[.122,x,z,.084,.372,.034]]);
+      block(tray,'black',x,z,.123,.113,.641,.014);
+      block(tray,'lamp',x,z,.132,.071,.593,.014);
+      for (const t of [-1,0,1]) block(tray,'edge',x,z+t*.296,.14,.114,.017,.016);
+      // Hose saddles retain both runs at the transverse frames.
+      block(tray,'steel',s*.872,z,.083,.293,.087,.116);
+      block(tray,'edge',s*.872,z,.142,.226,.047,.024);
+      block(tray,'black',s*1.347,z,.086,.346,.919,.047);
+      loft(tray,'plate',[[.109,s*1.347,z,.149,.42,.054],[.135,s*1.347,z,.132,.381,.047]]);
+      block(tray,'steel',s*1.347,z,.139,.101,.55,.014);
+      block(tray,'oxide',s*1.347,z+.242,.146,.098,.055,.008);
+    }
+  }
+}
+
 function aisle(g) {
   const start = 4.66, end = aftDoor-.22, mid = (start+end)/2, length = end-start;
   block(g,'black',0,-.012,mid,2*(halfWidth-1.085),.078,length);
@@ -336,6 +456,7 @@ function aisle(g) {
     block(g,'slate',0,-.068,(a+b)/2,.985,.083,b-a);
   }
   descentDisplay(g);
+  deckhead(g,start,length);
   for (const s of sides) {
     // Follow the rack fronts with a second strip of deck plates. Keep the
     // lighted egress lines inside both pressure door jambs.
@@ -344,21 +465,14 @@ function aisle(g) {
     block(g,'black',s*(rail-.056),deck+.008,mid,.044,.016,length);
     drum(g,'steel',s*(rail-.116),-.083,mid,.046,length,10);
     block(g,'steel',s*1.334,-.051,mid,.406,.062,length);
-    drum(g,'steel',s*.873,-.115,mid,.036,length,8);
+    drum(g,'edge',s*.824,-.101,mid,.034,length,10);
+    drum(g,'oxide',s*.918,-.101,mid,.032,length,10);
     block(g,'black',s*.617,-.061,mid,.162,.104,length);
     block(g,'oxide',s*.894,deck+.006,mid,.041,.012,length);
     block(g,'black',s*.702,deck+.006,mid,.141,.012,length);
     for (let i=0;i<10;i++) {
       const z = start+(i+.5)*length/10;
-      block(g,'steel',s*.846,-.077,z,.328,.132,.082);
-      block(g,'lamp',s*.617,-.117,z,.047,.018,.603);
-      if (i!==3) {
-        block(g,'steel',s*.217,-.108,z,.367,.042,.813);
-        block(g,'black',s*.217,-.135,z,.17,.032,.087);
-      }
       block(g,'slate',s*1.28,deck+.008,z,.673,.016,length/10-.027);
-      block(g,'black',s*1.347,-.086,z,.303,.047,.903);
-      block(g,'plate',s*1.347,-.114,z,.266,.022,.793);
       for (const end of [-1,1]) {
         block(g,'black',s*1.45,deck+.017,z+end*.342,.186,.009,.087);
         block(g,'steel',s*1.45,deck+.021,z+end*.342,.109,.008,.043);

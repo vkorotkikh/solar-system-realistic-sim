@@ -1,48 +1,104 @@
 import { Group, MathUtils, Object3D, Quaternion, Vector3 } from 'three';
 import { batch } from '../../battlecruiser-precursor/model.mjs';
 import { box, material, rod } from './kit.mjs';
-import { rifleReload } from './reload.mjs';
+import { boltTravel, rifleReload } from './reload.mjs';
+import { finishRifle } from './rifleFinish.mjs';
 import { makeMagazine } from './rifleMagazine.mjs';
 import { addHologram, buildOptic } from './rifleOptic.mjs';
 import { buildShell, muzzleTip } from './rifleShell.mjs';
 import { rifleSlots } from './vestSlots.mjs';
 
 const pocket = new Vector3(), inverse = new Quaternion(), orientation = new Quaternion();
+const offset = new Vector3(), releaseOffset = new Vector3(.033,-.125,.018);
+
+// Express the vest clip and its outward draw axis in the moving stock frame.
+function clipFrame(rifle) {
+  const slot = rifleSlots[rifle.userData.rifleSlot] ?? rifleSlots[0];
+  inverse.copy(rifle.quaternion).invert();
+  pocket.subVectors(slot.position,rifle.position).applyQuaternion(inverse);
+  orientation.multiplyQuaternions(inverse,slot.quaternion);
+}
+
+// The visor has arms but no chest. Bring just the selected spare up from
+// below the frame, sharing the gun's buffers. Meet the posed glove exactly
+// as the suit transfers the real spare from the carrier to the rifle.
+export function createDrawPreview(gun,rifle) {
+  const spare = gun.getObjectByName('Rifle magazine').clone();
+  const spent = gun.getObjectByName('Spent magazine');
+  spare.name = 'Visor spare';
+  spare.visible = false;
+  gun.add(spare);
+  const basis = new Quaternion().setFromRotationMatrix(gun.matrix);
+  const {swap,insert,dropEnd} = rifleReload;
+  return reload => {
+    spare.visible = reload>.30 && reload<insert;
+    if (reload<=.30 || reload>=dropEnd) return;
+    inverse.multiplyQuaternions(gun.parent.quaternion,basis).invert();
+    const down = offset.set(0,-1,0).applyQuaternion(inverse);
+    if (spare.visible) {
+      clipFrame(rifle);
+      const rise = MathUtils.smoothstep(reload,.30,.475);
+      spare.position.copy(pocket).addScaledVector(down,1-rise);
+      spare.quaternion.copy(orientation);
+    }
+    // Compensate for the visor pulling back from the stock. Only the
+    // detached case moves faster, leaving even a wide visor below frame.
+    if (reload>swap && spent.visible) {
+      const t = 2*(reload-swap);
+      spent.position.addScaledVector(down,12*t*t);
+    }
+  };
+}
 
 // The magazine origin is the centre of the support palm. Compute the
 // entire path from the drill clock, including after switching weapons.
 export function animateReload(rifle,reload=0,rifleSlot=0,kick=0) {
   if (!Number.isFinite(reload)) reload = 0;
-  const {release,swap,insert,seat,chamber} = rifleReload;
+  const {release,swap,insert,dropEnd,seat} = rifleReload;
   const ease = (a,b) => MathUtils.smoothstep(reload,a,b);
   const magazine = rifle.getObjectByName('Rifle magazine');
   const spent = rifle.getObjectByName('Spent magazine');
   const slide = rifle.getObjectByName('Rifle slide');
-  const out = ease(release,.32)-ease(.62,seat);
+  const out = ease(release,.335)-ease(.605,seat);
   magazine.position.set(0,.124,-.036-.184*out);
   magazine.quaternion.identity();
-  if (reload>.32 && reload<.62) {
-    // Pull straight out of the stock before rotating to the chest frame.
-    // The empty leaves the glove in front of the clip. The fresh box and
-    // the glove coincide with the visible spare at exactly the draw frame.
-    const slot = rifleSlots[rifleSlot] ?? rifleSlots[0];
-    const approach = ease(.32,swap)-ease(.55,.62);
-    const draw = ease(swap,insert)-ease(insert,.55);
-    inverse.copy(rifle.quaternion).invert();
-    pocket.set(0,-.14*(1-draw),0).applyQuaternion(slot.quaternion)
-      .add(slot.position).sub(rifle.position).applyQuaternion(inverse);
-    magazine.position.lerp(pocket,approach);
-    magazine.quaternion.slerp(orientation.multiplyQuaternions(inverse,slot.quaternion),approach);
-  }
-  spent.position.copy(magazine.position);
-  spent.quaternion.copy(magazine.quaternion);
-  spent.visible = reload>=release && reload<swap;
+  rifle.userData.rifleSlot = rifleSlot;
   magazine.visible = reload<release || reload>=insert;
-  // At ten shots a second the bolt must return before the next round.
-  // Reuse the range's decaying shot impulse, including paused frames.
-  const fire = Number.isFinite(kick) ? MathUtils.smoothstep(kick,.24,.78) : 0;
-  const pull = ease(seat,(seat+chamber)/2)-ease((seat+chamber)/2,chamber);
-  slide.position.y = .065 * (reload>0 ? pull : fire);
+  spent.visible = reload>=release && reload<dropEnd;
+  if (reload>.30 && reload<dropEnd) {
+    // Start the turn as the feed lips clear the well. Overlap the draw
+    // and alignment arcs so the palm carries through each change of axis.
+    clipFrame(rifle);
+    const approach = ease(.30,swap)-ease(.535,.635);
+    const reach = ease(swap,insert);
+    const draw = ease(insert,.56);
+    const target = offset.set(0,-.14*draw,0).addScaledVector(releaseOffset,1-reach)
+      .applyQuaternion(orientation).add(pocket);
+    magazine.position.lerp(target,approach);
+    magazine.quaternion.slerp(orientation,approach);
+    if (reload>=swap && spent.visible) {
+      // The empty has left the fingers. Cast it down and forward, clear
+      // of the incoming box, with a little end-over-end rotation.
+      const t = 2*(reload-swap);
+      spent.position.copy(releaseOffset).applyQuaternion(orientation).add(pocket)
+        .add(offset.set(0,-.72*t,-(.72+4.9*t)*t).applyQuaternion(inverse));
+      spent.quaternion.copy(orientation);
+      spent.rotateX(3.6*t);
+      // Recycle at the boots, sooner on one knee. Keep this in suit
+      // coordinates so raised decks and a rolling torso need no world query.
+      const chest = rifle.parent;
+      if (chest) {
+        offset.copy(spent.position).applyQuaternion(rifle.quaternion).add(rifle.position)
+          .applyQuaternion(chest.quaternion);
+        spent.visible = chest.position.z+offset.z>.105;
+      }
+    }
+  }
+  if (reload<swap || reload>=dropEnd) {
+    spent.position.copy(magazine.position);
+    spent.quaternion.copy(magazine.quaternion);
+  }
+  slide.position.y = .065*boltTravel(reload,kick);
 }
 
 export function makeRifle() {
@@ -61,6 +117,7 @@ export function makeRifle() {
       if (part.material.name==='Goliath orange') part.material.color.setHex(0xb13b2b);
     }
   }
+  finishRifle(g,slide);
   addHologram(g);
   const magazine = makeMagazine();
   const spent = magazine.clone();

@@ -121,6 +121,7 @@ export function createGoliath({detail='hero',field=false}={}) {
     verticalSpeed=0,brace=0,landing=0,rebound=0,headYaw=0,headPitch=0,weapon,kick=0,reload=0,
     rifleSpares,rifleSlot,crouch=0,peek=0}={}) {
     crouch = MathUtils.clamp(crouch,0,1);
+    peek = Number.isFinite(peek) ? MathUtils.clamp(peek,-1,1) : 0;
     airBlend = MathUtils.clamp(airBlend,0,1);
     thrust = MathUtils.clamp(thrust,0,1);
     brace = MathUtils.clamp(brace,0,1);
@@ -137,7 +138,7 @@ export function createGoliath({detail='hero',field=false}={}) {
     const breath = Math.sin(1.58*time) + .14*Math.sin(3.16*time);
     const aiming = live && weapon === 'rifle';
     const motion = {walk,swing,gaitPhase,breath,room,armRoom,relaxed,airBlend,thrust,display,travelAngle,brace,rebound,aiming,crouch,
-      wristGun:live && weapon === 'wrist',
+      peek,stowed:live && !aiming,wristGun:live && weapon === 'wrist',
       rise:MathUtils.smoothstep(verticalSpeed,0,3),fall:MathUtils.smoothstep(-verticalSpeed,0,3),landing,kick};
     const {lean,roll,twist,sway,setback} = balance(motion);
     const {contact,height,track} = gait(motion,lean,roll);
@@ -147,7 +148,7 @@ export function createGoliath({detail='hero',field=false}={}) {
     chest.rotation.set(lean,roll,torsoYaw,'ZXY');
     // A lateral bend starts at the pelvis and carries both shoulders.
     // The helmet counter-rolls so the horizon stays nearly level.
-    const bend = Number.isFinite(peek) ? -maxTilt*MathUtils.clamp(peek,-1,1) : 0;
+    const bend = -maxTilt*peek;
     if (bend) chest.rotateOnWorldAxis(lateral,bend);
     flex?.();
     // The crown is 47 mm ahead of the neck axis. Use the headroom gained
@@ -167,7 +168,7 @@ export function createGoliath({detail='hero',field=false}={}) {
       step(limb,legPhase,contact,track,stepOffset,motion);
       swingArm(limb,motion);
     }
-    vest?.(rifleSpares);
+    vest?.(rifleSpares,reload,rifleSlot);
     if (rifle) aimWeapon({chest,limbs,rifle,weapon,kick,pitch:headPitch,time,
       reload:MathUtils.clamp(reload,0,1),rifleSlot});
     // Keep even a small braking burn visible. The jets respond immediately,

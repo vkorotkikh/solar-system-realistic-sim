@@ -1,5 +1,23 @@
 import { instruments, headingDegrees } from './instruments.ts';
 
+// Slim helmet edge guides leave a clear window for the projected sight.
+const rim = `
+  <svg class="visor-rim" viewBox="0 0 1600 900" preserveAspectRatio="none" aria-hidden="true">
+    <defs>
+      <g id="hud-rim-half">
+        <path d="M-4 13 150 28 178 46 530 71 575 71 612 37 798 37 M-4 20 144 34 172 51 504 76"/>
+        <path d="M-4 148 307 171 390 259 419 259 475 312 551 322 M-4 742 367 717 426 666 528 656"/>
+        <path d="M125 900 328 792 609 824 706 774H800 M384 794 507 807"/>
+        <path d="M0 450H65L84 438H119 M362 175l32 35m-19-34 29 32" />
+      </g>
+    </defs>
+    <use href="#hud-rim-half"/><use href="#hud-rim-half" transform="translate(1600 0) scale(-1 1)"/>
+  </svg>
+  <div class="visor-integrity">
+    <i><b id="hud-level"></b></i>
+    <span id="hud-system"></span>
+  </div>`;
+
 const weapons = { wrist:'Wrist MG', rifle:'Rifle', missile:'Missile pack' };
 const two = n => String(n).padStart(2,'0');
 
@@ -64,7 +82,7 @@ export function createVisor(host) {
   const hud = document.createElement('div');
   hud.className = 'goliath-hud';
   hud.innerHTML = `
-${instruments}    <div class="visor-mark"><svg aria-hidden="true" viewBox="0 0 30 36" fill="currentColor">
+${instruments}${rim}    <div class="visor-mark"><svg aria-hidden="true" viewBox="0 0 30 36" fill="currentColor">
       <path d="M15 0 30 29 15 21 0 29zm0 9-7 12 7-4 7 4zM5 30l10-6 10 6-10-2zm0 4 10-5 10 5-10-2z" fill-rule="evenodd"/>
     </svg>Goliath <span>Mk II</span></div>
     <div class="visor-score">
@@ -115,13 +133,18 @@ ${instruments}    <div class="visor-mark"><svg aria-hidden="true" viewBox="0 0 3
   for (const node of hud.querySelectorAll('[id]')) readout[node.id.slice(4)] = node;
 
   return {
-    update({weapon,ammo,capacity,rifleSpares,reloading,reloadRequested=false,reloadProgress=0,reloadStage='',kills,speed,altitude=0,
+    update({weapon,armor,health,ammo,capacity,rifleSpares,reloading,reloadRequested=false,reloadProgress=0,reloadStage='',kills,speed,altitude=0,
       fuel,boost,boots,aim,lowReady=false,aimX=0,aimY=0,hit,seeker,targets,time,pitch,yaw=-Math.PI/2,crouch,lean}) {
       hud.classList.toggle('low-ready',lowReady);
       const mode = aim ? 'visor' : 'chase';
       if (hud.dataset.view !== mode) hud.dataset.view = mode;
       if (hud.dataset.armament !== weapon) hud.dataset.armament = weapon;
       text(readout.weapon,weapons[weapon]);
+      const level = Math.ceil(armor ?? health ?? fuel);
+      const system = armor!=null ? 'Armor' : health!=null ? 'Suit' : 'Fuel';
+      text(readout.system,system+'  '+level+'%');
+      readout.level.style.width = level+'%';
+      hud.classList.toggle('caution',level<=25);
       const rifle = weapon === 'rifle';
       text(readout.spares,rifle ? rifleSpares + (rifleSpares === 1 ? ' spare mag' : ' spare mags') : '');
       text(readout.ammo,two(ammo));

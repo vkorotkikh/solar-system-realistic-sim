@@ -1,6 +1,6 @@
 import { MathUtils, Vector3 } from 'three';
 import { createObstacleLean } from '../../../../../backend/shipyard/Martian/assault-carrier/goliath/lean.mjs';
-import { operatorMove } from '../../../../../backend/shipyard/Martian/assault-carrier/goliath/operator.mjs';
+import { changeStance, operatorMove } from '../../../../../backend/shipyard/Martian/assault-carrier/goliath/operator.mjs';
 import { crouchDrop } from '../../../../../backend/shipyard/Martian/assault-carrier/goliath/rig.mjs';
 import type { Crew } from './crew';
 
@@ -39,7 +39,7 @@ export class CarrierStance {
   update(yaw:number, lean:number, dt:number) {
     const { grounded, position, suit } = this.crew;
     dt = Number.isFinite(dt) ? MathUtils.clamp(dt,0,.1) : 0;
-    this.crouch = MathUtils.damp(this.crouch,grounded && this.crouched ? 1 : 0,14,dt);
+    this.crouch = changeStance(this.crouch,grounded && this.crouched,dt);
     this.eye.copy(position);
     this.eye.z -= this.crouch*(suit ? crouchDrop : .52);
     this.right.set(Math.sin(yaw),-Math.cos(yaw),0);

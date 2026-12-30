@@ -90,6 +90,18 @@ export function bulkheadFinish(pattern) {
         tone += 18*bend-43*trough-14*Math.min(1,Math.max(0,(field-.122)*36));
         relief += 1.5*bend-1.7*trough;
         rough += 44*trough-38*bend;
+        // Swage the corners of the pressing. Each stiffener flattens
+        // into the centre, with a dark return where the die lifts.
+        if (field>.134 && Math.abs(a-b)<.082 && a+b<.78) {
+          const end = Math.max(0,a+b-.633);
+          const distance = Math.sqrt(((a-b)**2+end*end)*.5);
+          const taper = Math.min(1,(field-.134)*31);
+          const ridge = Math.max(0,Math.min(1,(.036-distance)*60))*taper;
+          const groove = Math.max(0,1-Math.abs(distance-.039)*130)*taper;
+          tone += 11*ridge-26*groove;
+          relief += 1.56*ridge-.47*groove;
+          rough += 19*groove-16*ridge;
+        }
         // Paired lift slots in the reinforced margin. A turned-back lip
         // picks up a highlight just inside each rubber gasket.
         const slot = Math.max(0,.411-a)**2+(b-.079)**2;
@@ -99,6 +111,12 @@ export function bulkheadFinish(pattern) {
           relief += pocket ? -2.6 : .5;
           rough = pocket ? 224 : 91;
           metal = pocket ? 0 : 165;
+          if (pocket && a>.435 && b>.077) {
+            // Knurl only the inside edge that contacts the glove.
+            const tooth = x%5===0;
+            tone += tooth ? 8 : 47;
+            relief += tooth ? .06 : .62;
+          }
         }
         // A recessed hex socket, washer and grime caught under its seat.
         const dx = a-.085, dy = b-.085, r = Math.sqrt(dx*dx+dy*dy);
@@ -342,7 +360,7 @@ function armored({w,h,box,liner,plate,label},deck,full) {
   }
 }
 
-function interior({w,h,box},reserved) {
+function interior({w,h,box},reserved,display) {
   if (reserved) {
     box(stone,0,h/2,w-.006,h-.012,.001);
     return;
@@ -350,12 +368,42 @@ function interior({w,h,box},reserved) {
   const count = Math.ceil(w/1.86), step = (w-.12)/count;
   for (let i=0;i<count;i++) {
     const u = (i+.5-count*.5)*step;
-    box(i%3===1 ? 0xd5d1c6 : stone,u,1.84,step-.012,3.2);
-    box(0xbac0bf,u,4.45,step-.012,1.96);
+    // Stone above a replaceable metal kick panel. Reveal the dark
+    // subframe between slabs and return the steel around each end.
+    box(i%3===1 ? 0xd5d1c6 : stone,u,2.325,step-.014,2.25,.019);
+    box(0x8b969c,u,.638,step-.018,.794,.014);
+    box(0xbac0bf,u,4.45,step-.012,1.96,.019);
+    if (i) box(steel,u-step/2,1.83,.026,3.22,.012,.024);
   }
   box(slate,0,.16,w-.1,.13);
-  box(navy,0,3.59,w-.09,.18,.002,.014);
-  for (const s of [-1,1]) box(steel,s*(w/2-.044),h/2,.066,h-.014,.001);
+  box(steel,0,.241,w-.1,.023,.003);
+  box(slate,0,1.115,w-.09,.165,.008);
+  box(navy,0,1.115,w-.1,.115,.004,.019);
+  box(0xc8995c,0,1.16,w-.1,.014,.002,.01);
+  box(navy,0,3.59,w-.09,.18,.006,.03);
+  for (const s of [-1,1]) {
+    box(steel,s*(w/2-.044),h/2,.066,h-.014,.001);
+    box(steel,0,3.59+s*.093,w-.09,.014,.004,.02);
+  }
+
+  // Return air above the skirting, paired on the longest runs.
+  for (const s of count>5 ? [-1,1] : [1]) {
+    const u = s*(w-step-.12)/2, width = step*.54;
+    box(rubber,u,.56,width,.234,.009,.024);
+    for (let j=-2;j<=2;j++) box(steel,u,.56+j*.04,width-.042,.017,.003,.016);
+  }
+
+  if (display) {
+    // The dispatch rosters in earthRooms sit 4 mm beyond the face.
+    // A thin gasket and a brushed surround meet their existing edges.
+    const [z,width,height] = display;
+    box(steel,0,z,width+.196,height+.196,.003,.041);
+    box(rubber,0,z,width+.145,height+.145,.001,.037);
+    for (const s of [-1,1]) {
+      box(slate,s*(width/2+.036),z,.061,height+.11,.0006,.028);
+      box(0xc8995c,s*(width/2+.036),z-height*.39,.028,.14,0,.019);
+    }
+  }
 }
 
 function cabinet({w,h,box},deck,reception) {
@@ -368,8 +416,10 @@ function cabinet({w,h,box},deck,reception) {
   for (let i=0;i<count;i++) {
     const u = (i+.5-count*.5)*step;
     box(deck ? deckPlate[deck] : stone,u,h/2,step-.016,h-.35,.028);
-    box(slate,u,h-.31,step*.43,.063,.017,.016);
+    box(slate,u,h-.31,step*.43,.075,.017,.016);
     box(steel,u,h-.297,step*.37,.021,.006,.017);
+    // Exposed hinge leaves on the bank of drawers, clear of the end caps.
+    if (count>1) for (const s of [-1,1]) box(steel,u-step*.44,h/2+s*(h-.63)/2,.027,.094,.016,.016);
   }
   box(trim,0,.165,w-.1,.05,.018);
 }
@@ -388,16 +438,23 @@ function freight({w,h,box,label,sheet},deck) {
       box(slate,side,z,.124,height-.012,.013);
       box(steel,side,z,.025,height-.34,.006);
       box(coat,u,z+sign*(height/2-.11),step-.21,.14,.01);
-      box(steel,u,z+sign*height*.29,.18,.083,.004);
+      // Bearing straps bridge the rod. Leave the dark socket visible
+      // around the centre of each keeper and at the handling corners.
+      const bearing = z+sign*height*.29;
+      box(rubber,u,bearing,.206,.103,.009,.031);
+      box(steel,u,bearing,.176,.067,.005,.019);
+
       box(rubber,side,z+sign*(height/2-.071),.078,.059,.006);
     }
     box(slate,u,z,.13,height-.3,.024);
-    box(amber,u,z,.061,height-.39,.013);
-    box(rubber,u,z,.25,.15,.006);
-    box(steel,u,z,.19,.038,.001);
-    // The latch pivots on a steel hinge, with a captive yellow safety.
-    box(steel,u-.099,z,.031,.104,.002,.018);
-    box(amber,u+.097,z,.024,.071,.002,.018);
+    box(0xb37b3b,u,z,.054,height-.39,.013);
+    box(amber,u-.016,z,.013,height-.39,.011,.012);
+    // The folded handle seats in a gasketed recess under the orange keeper.
+    box(slate,u,z,.32,.182,.01,.029);
+    box(rubber,u,z,.291,.137,.007,.017);
+    box(steel,u,z,.237,.036,.003,.015);
+    box(steel,u-.115,z,.026,.105,.001,.019);
+    box(amber,u+.101,z,.034,.075,.001,.018);
     if (i===0) label(u+step*.243,z+height*.19);
   }
 }
@@ -454,6 +511,13 @@ export function bulkheads(parent,plan) {
     for (let face=0;face<4;face++) {
       const angle = face*Math.PI/2, c = Math.cos(angle), s = Math.sin(angle);
       const half = face%2 ? hx : hy, w = 2*(face%2 ? hy : hx);
+      // The hull closes the backs of the outboard partitions. Their
+      // cores and end caps still carry the full collision dimensions.
+      if (wall && deck && plan.bounds) {
+        const {minX,maxX,minY,maxY} = plan.bounds;
+        if (face===0 && y-hy<=minY || face===1 && x+hx>=maxX ||
+            face===2 && y+hy>=maxY || face===3 && x-hx<=minX) continue;
+      }
       const front = face===2;
       function part(batch,tint,u,z,width,height,gap,depth) {
         const v = half-gap-depth/2;
@@ -491,7 +555,9 @@ export function bulkheads(parent,plan) {
         barrier(side,deck);
       } else if (wall && !deck) {
         // Reserve outer skins for the facade and the lobby seal.
-        interior(side,front && (y===0 || x===0 && y===-15.5));
+        const roster = front && y===-22.25 ? [2.87,6.88,2.41]
+          : y===-25.25 && Math.sign(x)===s ? [2.5,5.8,2.03] : null;
+        interior(side,front && (y===0 || x===0 && y===-15.5),roster);
       } else if (wall && (y>=8 || y<=-38) && face%2 && Math.sign(x)===-s) {
         // Lift fixtures mount on the inner faces.
         box(slate,0,h/2,w-.015,h-.2);

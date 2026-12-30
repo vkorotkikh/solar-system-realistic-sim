@@ -188,10 +188,80 @@ function makeRail(key) {
   return g;
 }
 
+function railTrim(key) {
+  const g = new Group(), flight = key === 'flight trim';
+  for (const s of [-1,1]) {
+    // The shorter Flight casting only has room along the bottom.
+    if (!flight) {
+      block(g,'black',s*.374,.114,-.001,.71,.009,.003);
+      mark(g,s*.374,.114,.0007,.666,.0016,0,material('edge'));
+    }
+    const latch = flight ? -.096 : -.114;
+    for (const x of [.088,.321,.657]) {
+      block(g,'black',s*x,latch,-.001,.071,.012,.005);
+      mark(g,s*x,latch,.0017,.046,.002,0,material('steel'));
+    }
+    const x = s*.578;
+    // Screw-down end flanges and a folding centre pull leave the slots open.
+    for (const t of [-1,1]) {
+      block(g,'black',x+t*.133,0,.005,.011,.087,.002);
+      block(g,'edge',x+t*.133,0,.006,.003,.074,.002);
+    }
+    block(g,'black',x,0,.005,.105,.01,.002);
+    block(g,'edge',x,0,.006,.082,.004,.003);
+  }
+  return g;
+}
+
+// Rear face of the reclined shock cradle. Fit the hinges, service panel
+// and reel housings to the same shell on the Watch and Flight decks.
+function cradleHardware() {
+  const g = new Group();
+  const rear = (paint,x,z,w,h,d) =>
+    block(g,paint,x,-.576-Math.tan(.19)*(z-1.017),z,w,d,h).rotateX(.19);
+  // The access cover follows the shell rake. Set the hardware off its
+  // plane so the release dogs and vent guards remain proud of the cover.
+  for (const s of [-1,1]) {
+    rear('black',s*.194,1.032,.033,.476,.016);
+    rear('edge',s*.194,1.032,.007,.425,.021);
+    for (const z of [.804,1.243]) {
+      rear('steel',s*.194,z,.052,.047,.028);
+      rear('edge',s*.194,z,.031,.01,.031);
+    }
+    // Pivot boss and inset ratchet on the outside of each elbow rest.
+    const pivot = (paint,x,r,d) => drum(g,paint,s*x,-.078,.649,r,d,10).rotateY(s*Math.PI/2);
+    pivot('black',.478,.081,.021);
+    pivot('steel',.493,.058,.014);
+    pivot('edge',.502,.026,.011);
+    block(g,'black',s*.508,-.078,.649,.003,.031,.009).rotation.x = -.42;
+    block(g,'steel',s*.519,-.052,.866,.019,.345,.041);
+    block(g,'black',s*.528,-.052,.866,.009,.281,.023);
+    block(g,'oxide',s*.533,.042,.866,.004,.049,.012);
+
+    // A padded cheek guard locks to the headrest with a captive cam.
+    drum(g,'black',s*.292,-.374,1.661,.067,.019,12).rotation.y = Math.PI/2;
+    drum(g,'steel',s*.302,-.374,1.661,.051,.012,12).rotation.y = Math.PI/2;
+    drum(g,'edge',s*.309,-.374,1.661,.027,.007,6).rotation.y = Math.PI/2;
+    block(g,'black',s*.313,-.374,1.661,.003,.029,.008).rotation.x = .42;
+    block(g,'steel',s*.162,-.611,1.645,.101,.034,.061);
+    block(g,'black',s*.162,-.629,1.645,.089,.006,.041);
+    // A narrow return duct between the shoulder reels.
+    block(g,'steel',s*.128,-.594,1.422,.017,.032,.123).rotation.x = .19;
+  }
+  rear('black',0,1.223,.237,.066,.018);
+  rear('steel',0,1.223,.211,.042,.024);
+  rear('oxide',0,1.223,.131,.016,.027);
+  block(g,'black',0,-.579,1.413,.243,.034,.114).rotation.x = .19;
+  for (let i=-1;i<=1;i++) {
+    block(g,'steel',0,-.599-.006*i,1.414+.03*i,.206,.018,.009).rotation.x = .41;
+  }
+  return g;
+}
+
 // Bake each design once. Crew collision sees the bounds of the pad
 // instead of hundreds of individual key strokes.
 const assemblies = new Map();
-function install(g, key, build, x, y, z, tilt) {
+function install(g, key, build, x, y, z, tilt, trim = false) {
   if (!assemblies.has(key)) {
     const source = build(key);
     batch(source);
@@ -201,8 +271,13 @@ function install(g, key, build, x, y, z, tilt) {
     const copy = part.clone();
     copy.position.set(x,y,z);
     copy.rotation.x = tilt;
+    if (trim) copy.userData.walkSurface = true;
     g.add(copy);
   }
+}
+
+export function couchHardware(g) {
+  install(g,'cradle',cradleHardware,0,0,0,0,true);
 }
 
 export function controlPad(g,x,y,z,tilt,side) {
@@ -211,8 +286,10 @@ export function controlPad(g,x,y,z,tilt,side) {
 
 export function selectorRail(g,y,z,tilt) {
   install(g,'rail',makeRail,0,y,z,tilt);
+  install(g,'rail trim',railTrim,0,y,z,tilt,true);
 }
 
 export function flightRail(g) {
   install(g,'flight',makeRail,0,1.31,1.082,1.24);
+  install(g,'flight trim',railTrim,0,1.31,1.082,1.24,true);
 }

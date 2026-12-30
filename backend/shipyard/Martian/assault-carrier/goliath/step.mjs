@@ -13,8 +13,15 @@ const restThigh = Math.atan2(-kneeOffset,hipZ-kneeZ);
 const restShin = Math.atan2(kneeOffset,kneeZ-ankleZ);
 const jog = stride => MathUtils.smoothstep(stride,.8,1);
 
-export function gait({walk,swing,gaitPhase,room,relaxed,display,travelAngle,airBlend,landing,kick,crouch=0},
-  lean=0,roll=0) {
+// Leave the short brace at the hatch on two feet. Unload the knee before
+// the first full low stride, when the boots need to alternate support.
+export function kneelWeight({crouch=0,walk=0,airBlend=0,landing=0}) {
+  return MathUtils.smoothstep(crouch,.36,1)*(1-MathUtils.smoothstep(walk,0,.3))
+    *(1-MathUtils.smoothstep(airBlend,0,.5))*(1-MathUtils.smoothstep(landing,0,.6));
+}
+
+export function gait(motion,lean=0,roll=0) {
+  const {walk,swing,gaitPhase,room,relaxed,display,travelAngle,airBlend,landing,kick,crouch=0} = motion;
   // Jog near a wall or when stepping sideways. Shorten the planted
   // interval instead of slowing the boot relative to the deck.
   const lateral = Math.abs(Math.sin(travelAngle));
@@ -37,15 +44,33 @@ export function gait({walk,swing,gaitPhase,room,relaxed,display,travelAngle,airB
   // Part of the visor drop comes from leaning over the knees. Leave some
   // travel for foot lift and touchdown even at the bottom of the squat.
   const neckDrop = (1.94-hipZ)*(1-Math.cos(lean)*Math.cos(roll));
-  const low = hipZ-ankleZ-crouchDrop+neckDrop-.012*relaxed-.014*swing*swing-.045*landing-.006*kick;
+  const bob = neckDrop-.012*relaxed-.014*swing*swing-.045*landing-.006*kick;
+  const low = hipZ-ankleZ-crouchDrop + bob*(1-kneelWeight(motion));
   const height = MathUtils.lerp(upright,low,crouch);
   return {contact,height,track};
 }
 
-const legAxis = new Vector3(), swivel = new Quaternion();
+// Sole tread and toe bumper measured from the ankle pin. Roll the rear
+// boot onto its nose as the heel rises, clearing the deck in either LOD.
+function toeHeight(pitch) {
+  const s = Math.sin(pitch), c = Math.cos(pitch);
+  return Math.max(.2147*s+ankleZ*c,.22206*s+.147*c);
+}
 
-export function step({side,thigh,shin,boot},phase,contact,track,stepOffset,
-  {walk:stride,travelAngle,airBlend,thrust,rise,fall,landing,room,crouch=0}) {
+// The leading edge of the knee plate is 124 mm forward and 10 mm above
+// the knee pin. Solve the shin angle with that edge and the toe on deck,
+// then find the rear ankle's reach with the thigh still at full length.
+const toePitch = 1.42;
+const dy = kneeOffset+.124, dz = kneeZ-ankleZ+.010;
+const shinPitch = Math.atan2(dz,dy)+Math.asin(toeHeight(toePitch)/Math.hypot(dy,dz));
+const kneeHeight = .124*Math.sin(shinPitch)-.010*Math.cos(shinPitch);
+const kneeReach = Math.sqrt(thighLength**2-(hipZ-crouchDrop-kneeHeight)**2);
+const heelReach = shinLength*Math.sin(shinPitch+restShin)-kneeReach;
+
+const legAxis = new Vector3(), swivel = new Quaternion(), up = new Vector3(0,0,1);
+
+export function step({side,thigh,shin,boot},phase,contact,track,stepOffset,motion) {
+  const {walk:stride,travelAngle,airBlend,thrust,rise,fall,landing,room,crouch=0} = motion;
   // Center stance at phase .5. Match deck velocity at both ends of the
   // swing while damping the tangent to stay inside the available arc.
   const u = (phase + 1.5 + .5*contact) % 2;
@@ -89,7 +114,22 @@ export function step({side,thigh,shin,boot},phase,contact,track,stepOffset,
   const limit = Math.sqrt(Math.max(0,(thighLength+shinLength)**2+offset**2-z*z-cross*cross));
   const target = strideLength/4 * stride * contact * travel + side*stepOffset;
   const distance = MathUtils.clamp(target,center-limit,center+limit);
-  const x = base-distance*lateral, y = distance*forward+drift;
+  let x = base-distance*lateral, y = distance*forward+drift;
+  const kneel = kneelWeight(motion);
+  const rear = side < 0 ? kneel : 0;
+  const fold = rear*rear*(1-room);
+  const arc = 4*rear*(1-rear);
+  const flare = side < 0 ? room*MathUtils.smoothstep(crouch,.5,1)*(1-airBlend) : 0;
+  if (rear) {
+    // Take the weight on the flat left boot. Move the other boot back
+    // before pitching it up, so it can pass under the hip without folding
+    // the knee all the way shut. Both pins stay in the same hinge plane.
+    const heel = MathUtils.smoothstep(rear,.25,1);
+    pitch = MathUtils.lerp(pitch,toePitch,heel);
+    z -= toeHeight(toePitch*heel)-ankleZ + .016*arc;
+    x = MathUtils.lerp(x,-offset,rear) + arc*(.09-.17*room);
+    y = MathUtils.lerp(y,heelReach,rear) + .035*room*arc;
+  }
 
   // Rotate into the plane of the leg, retaining the lateral offset built
   // into its two bones. Undo both rotations at the ankle for a flat foot.
@@ -101,13 +141,19 @@ export function step({side,thigh,shin,boot},phase,contact,track,stepOffset,
   shin.rotation.x = bend+restThigh-restShin;
   // Turn the knee outward under load, about the hip-to-ankle line.
   // This leaves the endpoint exactly fixed and preserves both bone lengths.
-  const turn = side*(.16+.4*room)*crouch
-    + room*(side*(.18*landing+.1*airBlend+.09*lift)+.12*stride*lateral);
+  // Let the rising thigh pass outside the lower magazine row, especially
+  // as a lateral stride pulls the ankle out from under the knee.
+  const turn = (side*(.16+(.4-.22*kneel)*room)*crouch
+    + room*(side*(.18*landing+.1*airBlend+.09*lift)+.12*stride*lateral)
+    + 3*fold - flare*(.35+2.65*Math.max(0,distance*lateral)))*(1-rear);
   if (turn) {
     legAxis.set(-x,-y,z).normalize();
     thigh.quaternion.premultiply(swivel.setFromAxisAngle(legAxis,turn));
   }
   boot.quaternion.multiplyQuaternions(thigh.quaternion,shin.quaternion).invert();
+  if (flare) boot.rotateZ(-.38*flare*(1-rear));
   if (pitch) boot.rotateX(pitch);
   if (lift) boot.rotateZ(.17*lift*lateral);
+  // Fold the trailing shin across the back of the stance in an aisle.
+  if (rear) thigh.quaternion.premultiply(swivel.setFromAxisAngle(up,-1.28*fold-.22*rear*room-.86*arc*flare));
 }

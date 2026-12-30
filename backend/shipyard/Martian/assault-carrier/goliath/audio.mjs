@@ -59,6 +59,43 @@ function breach(stop) {
   ];
 }
 
+// Small steel catches ring for much less time than the hull fittings.
+function catchClick(at,hz,level) {
+  return [
+    noise(8200,level,.032,at), sweep(hz,hz*.94,level*.34,.065,at),
+    sweep(hz*2.39,hz*2.35,level*.15,.046,at),
+  ];
+}
+
+// Each stage starts on its own drill event. Only the travel within the
+// current stroke is baked in, so switching weapons can suspend the exchange.
+const reload = {
+  remove:[
+    ...catchClick(0,1120,.78), noise(2900,.41,.046,.015),
+    noise(1690,.83,.18,.024,.042), noise(4100,.29,.091,.087,.016),
+  ],
+  swap:[
+    // The empty slips out of the glove. Keep this softer than the latch.
+    noise(870,.78,.138), sweep(365,242,.15,.078), noise(3200,.27,.056,.029),
+  ],
+  insert:[
+    // Draw from the vest, then run the box up the guides at 62% of the cycle.
+    ...catchClick(0,765,.46), noise(1250,.96,.21,.018,.032),
+    noise(2700,.82,.19,.24,.024), noise(1190,.74,.113,.313,.025),
+  ],
+  seat:[
+    // Palm strike, catch, then the slide hits its rear stop 92 ms later.
+    noise(3200,.91,.074), sweep(310,138,.58,.102), ...catchClick(.018,1050,.72),
+    noise(4050,.54,.088,.029,.021), ...catchClick(.092,826,.64),
+    noise(2900,.56,.045,.111,.014),
+  ],
+  aim:[
+    // The bolt closes on the chambered round and the spring settles.
+    ...catchClick(0,662,.94), sweep(265,155,.39,.12), noise(1830,.84,.076,.005),
+    ...catchClick(.024,1230,.33),
+  ],
+};
+
 const sounds = {
   // Struts compress, the hydraulic ramp descends and the sill hits the plaza.
   touchdown:[
@@ -86,22 +123,7 @@ const sounds = {
     noise(1900,.81,.12), sweep(186,49,.97,.19),
     sweep(1130,690,.25,.105,.013), sweep(750,490,.14,.13,.078),
   ],
-  // Each contact is cued by the live reload. Switching weapons in the
-  // middle of the exchange leaves no scheduled clicks playing behind it.
-  remove:[
-    noise(6100,.57,.046), sweep(1480,860,.18,.068),
-    noise(1560,.58,.23,.03,.025),
-  ],
-  swap:[noise(890,.63,.16), noise(4400,.28,.05,.04)],
-  insert:[noise(2350,.55,.27,0,.028), sweep(690,1070,.08,.13,.012)],
-  seat:[
-    noise(3400,.88,.089), sweep(285,145,.48,.112),
-    noise(6100,.47,.046,.024),
-  ],
-  aim:[
-    noise(4900,.62,.067), sweep(1890,1170,.21,.091),
-    noise(1450,.6,.084,.036), sweep(730,420,.23,.11,.038),
-  ],
+  ...reload,
   missile:[
     sweep(168,58,.83,.19), noise(2800,.86,.09),
     noise(760,2.8,.64,.035,.056), noise(4400,.47,.42,.045,.038),
@@ -200,15 +222,15 @@ function flyby(eye,start,end) {
 
 export function rangeAudio(camera,initialPlan) {
   const buffers = new Map();
-  const arrival = new Set();
+  const activeCues = new Set();
   const radio = radioVoice();
   let context, output, plan, blocked, disposed = false, radioUntil;
 
   function setPlan(next) {
     radio.reset();
     radioUntil = 0;
-    for (const source of arrival) source.stop?.();
-    arrival.clear();
+    for (const source of activeCues) source.stop?.();
+    activeCues.clear();
     plan = next;
     blocked = plan?.panels && createCover(plan).blocked;
   }
@@ -241,6 +263,7 @@ export function rangeAudio(camera,initialPlan) {
   function play(key,position,level,shot=false) {
     const boardingCue = plan?.kind==='ship' && Object.hasOwn(boarding,key);
     if (!boardingCue && !Object.hasOwn(sounds,key)) return;
+    const timed = boardingCue || Object.hasOwn(reload,key);
     const eye = camera?.position;
     const offset = position && camera?.worldToLocal(new Vector3().copy(position));
     const distance = offset?.length() ?? 0;
@@ -250,11 +273,11 @@ export function rangeAudio(camera,initialPlan) {
     const id = space+'/'+key;
     if (!buffers.has(id)) {
       const layers = boardingCue ? boarding[key] : sounds[key];
-      buffers.set(id,render(context,layers,spaces[space],boardingCue));
+      buffers.set(id,render(context,layers,spaces[space],timed));
     }
     const source = context.createBufferSource();
     source.buffer = buffers.get(id);
-    if (!boardingCue && !['lift','breach','touchdown'].includes(key)) {
+    if (!timed && !['lift','breach','touchdown'].includes(key)) {
       source.playbackRate.value = .945+Math.random()*.11;
     }
     const muffled = !shot && distance>0 && finite(eye) && blocked?.(eye,position);
@@ -278,9 +301,9 @@ export function rangeAudio(camera,initialPlan) {
     }
     node.connect(output);
     source.start(context.currentTime+(shot ? 0 : distance/343));
-    if (boardingCue || key==='touchdown') {
-      arrival.add(source);
-      source.onended = () => arrival.delete(source);
+    if (timed || key==='touchdown') {
+      activeCues.add(source);
+      source.onended = () => activeCues.delete(source);
     }
   }
 

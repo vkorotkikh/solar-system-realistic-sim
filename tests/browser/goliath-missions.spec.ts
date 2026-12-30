@@ -90,6 +90,8 @@ test('land with an ally and breach the Earth gate offline', async ({ page }) => 
     await expect(ammo).toHaveText('50');
     await expect(page.locator('#house-health')).toHaveText('100');
     await expect(page.locator('#mission-armor')).toHaveText('100');
+    await expect(page.locator('#hud-radar')).toBeVisible();
+    await expect(page.locator('#hud-system')).toHaveText('Armor 100%');
     await expect(ally).toHaveText('100');
   });
 

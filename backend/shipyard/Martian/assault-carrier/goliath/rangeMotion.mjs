@@ -1,6 +1,6 @@
 import { MathUtils } from 'three';
 import { confined } from './houseView.mjs';
-import { operatorMove } from './operator.mjs';
+import { changeStance, operatorMove } from './operator.mjs';
 import { crouchDrop } from './step.mjs';
 
 const frameTime = dt => Number.isFinite(dt) ? MathUtils.clamp(dt,0,.1) : 0;
@@ -12,7 +12,7 @@ export function rangeMotion({travel,forward,right,walkSpeed,mission},dt,input,
   if (Number.isFinite(input.turn)) yaw += input.turn;
   if (Number.isFinite(input.tilt)) pitch = MathUtils.clamp(pitch+input.tilt,-.8,.65);
   operatorMove(travel,yaw,input,forward,right);
-  crouch = MathUtils.damp(crouch,duck && grounded ? 1 : 0,14,frameTime(dt));
+  crouch = changeStance(crouch,duck && grounded,dt);
   if (grounded && !travel.z) {
     const pace = input.aiming ? 1.1 : input.jog ? walkSpeed : mission ? 1.85 : 1.22;
     travel.clampLength(0,1).multiplyScalar(MathUtils.lerp(pace,.86,crouch)/walkSpeed);

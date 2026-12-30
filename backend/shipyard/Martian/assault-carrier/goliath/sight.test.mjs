@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Matrix4, PerspectiveCamera, Raycaster, Vector3 } from 'three';
 import { createDrill } from './drill.mjs';
+import { rifleReload } from './reload.mjs';
 import { createGoliath } from './rig.mjs';
 import { createSight } from './sight.mjs';
 import { rifleSlots } from './vestSlots.mjs';
@@ -76,7 +77,14 @@ test('visor copies the live rifle, magazine and support hand during a view chang
         return root.getObjectByName('Rifle muzzle').worldToLocal(position);
       }
       assert.equal(camera.getObjectByName(name).visible,rig.root.getObjectByName(name).visible);
-      assert.ok(relative(camera).distanceTo(relative(rig.root)) < 1e-10,name);
+      const actual = relative(camera), expected = relative(rig.root);
+      if (name==='Spent magazine' && reload>rifleReload.swap && reload<rifleReload.dropEnd) {
+        // Only the released box can accelerate down out of the visor.
+        const muzzle = camera.getObjectByName('Rifle muzzle');
+        const visor = p => camera.worldToLocal(muzzle.localToWorld(p));
+        const fall = visor(actual).sub(visor(expected));
+        assert.ok(fall.y<0 && Math.hypot(fall.x,fall.z)<1e-10);
+      } else assert.ok(actual.distanceTo(expected)<1e-10,name);
     }
   }
 });
@@ -134,12 +142,10 @@ test('the visor keeps the glove and each replacement magazine in frame through t
   }
 });
 
-test('low ready yields to a single centered rifle dot when aiming', t => {
+test('one powered lens moves from low ready onto the shot and stays lit through a reload', t => {
   const {camera,rig,sight} = fixture(t);
   const reticle = camera.getObjectByName('Rifle reticle');
-  const glass = camera.getObjectByName('Rifle combiner');
-  assert.equal(glass.geometry,reticle.geometry);
-  assert.equal(glass.material.uniforms.power.value,0);
+  assert.equal(camera.getObjectsByProperty('name','Rifle reticle').length,1);
   assert.equal(reticle.material.uniforms.power.value,1);
   assert.equal(reticle.material,rig.root.getObjectByName('Rifle reticle').material);
   const point = new Vector3(0,-10,1.6);
@@ -150,21 +156,40 @@ test('low ready yields to a single centered rifle dot when aiming', t => {
     sight.update('rifle',0,1,pitch,0,focus,.6);
     camera.updateMatrixWorld(true);
     const dot = reticle.getWorldPosition(new Vector3()).project(camera);
-    assert.equal(reticle.visible,focus===1);
-    assert.equal(glass.visible,!reticle.visible);
+    assert.ok(reticle.visible);
+    assert.equal(reticle.material.uniforms.power.value,1);
     if (focus===1) assert.ok(Math.hypot(dot.x,dot.y)<1e-9);
     else assert.ok(dot.y<0);
   }
-  for (const reload of [.23,.5,.75,.95]) {
-    rig.pose({weapon:'rifle',reload});
-    sight.update('rifle',0,0,0,reload,1);
-    assert.ok(glass.visible && !reticle.visible,'off-axis dot appeared during reload');
+  // A lit material can still be hidden by the rear of the hood, the
+  // stock or a glove. Trace to the actual glass through each movement.
+  const ray = new Raycaster();
+  ray.near = camera.near;
+  for (const aspect of [16/9,390/844]) for (const focus of [0,.5,1]) {
+    camera.aspect = aspect;
+    camera.fov = 68-19*focus;
+    camera.updateProjectionMatrix();
+    for (const reload of [0,.12,.22,.31,.42,.5,.58,.72,.8,.94,1]) {
+      const kick = reload===0 ? 1 : 0;
+      rig.pose({weapon:'rifle',reload,kick});
+      sight.update('rifle',kick,0,0,reload,focus);
+      camera.updateMatrixWorld(true);
+      const dot = reticle.getWorldPosition(new Vector3());
+      ray.set(camera.position,dot.clone().sub(camera.position).normalize());
+      const parts = [];
+      camera.traverseVisible(part => { if (part.isMesh) parts.push(part); });
+      assert.equal(ray.intersectObjects(parts,false)[0]?.object.name,'Rifle reticle',
+        'blocked at '+[aspect,focus,reload]);
+      assert.equal(reticle.material.uniforms.power.value,1);
+      dot.project(camera);
+      assert.ok(Math.max(Math.abs(dot.x),Math.abs(dot.y))<1,'lens left the frame');
+    }
   }
   rig.pose({weapon:'rifle'});
   sight.update('rifle',NaN,Infinity,NaN,NaN,NaN,Infinity);
   assert.ok(sight.muzzle('rifle').toArray().every(Number.isFinite));
   sight.update('rifle');
-  assert.ok(!glass.visible && reticle.visible);
+  assert.ok(reticle.visible);
 });
 
 test('the visor holds the optic, barrel and support hand steady from rest to a jog', t => {

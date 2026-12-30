@@ -2,7 +2,7 @@ import { Group, Mesh, MeshStandardMaterial, RingGeometry, Vector3 } from 'three'
 import { block, drum, loft, material } from '../battlecruiser-precursor/forms.mjs';
 import { seat } from './engineeringStations.mjs';
 import { watchPlatform } from './watchFloor.mjs';
-import { controlPad, glass, selectorRail } from './consoleControls.mjs';
+import { controlPad, couchHardware, glass, selectorRail } from './consoleControls.mjs';
 
 const sides = [-1, 1];
 const up = new Vector3(0, 0, 1);
@@ -91,6 +91,7 @@ export function watchCouch(thumbKeys = true) {
   const g = new Group();
   // The same shock cradle and powered reels used on the engineering watch.
   seat(g,false);
+  couchHardware(g);
   // A shallow thumb switch and two guarded trim keys sit beyond the
   // elbow cushion. The flight deck fits the stick and throttle here.
   if (thumbKeys) for (const s of sides) {
@@ -98,7 +99,11 @@ export function watchCouch(thumbKeys = true) {
     block(g,'steel',x,.21,.941,.121,.144,.008);
     block(g,'black',x,.21,.947,.109,.133,.006);
     drum(g,'steel',x-s*.022,.233,.953,.021,.008,12);
-    drum(g,'oxide',x-s*.022,.233,.96,.014,.009,12);
+    drum(g,'oxide',x-s*.022,.233,.96,.014,.009,12,.012);
+    block(g,'cream',x-s*.022,.233,.965,.003,.015,.001,s*.53).userData.walkSurface = true;
+    for (const t of sides) {
+      block(g,'steel',x+s*.024+t*.019,.2,.954,.005,.086,.012).userData.walkSurface = true;
+    }
     for (const v of [.181,.219]) {
       block(g,'plate',x+s*.024,v,.956,.027,.029,.012);
       block(g,'edge',x+s*.024,v,.962,.013,.003,.001);

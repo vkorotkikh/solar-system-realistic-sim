@@ -1,6 +1,14 @@
 import { BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, Mesh, Vector3 } from 'three';
 import { material } from './kit.mjs';
 
+// The occupied suit has a smoked pressure window. Leave the empty rack's
+// black backing and the shared palette untouched.
+const windowGlass = material('visor').clone();
+windowGlass.color.setHex(0x161c23);
+windowGlass.transparent = true;
+windowGlass.opacity = .48;
+windowGlass.depthWrite = false;
+
 // Work in millimetres so the seat, seal and trim share one set of dimensions.
 function surface(g, finish, rows, normalAt) {
   const positions = [], normals = [], indices = [], width = rows[0].length;
@@ -121,7 +129,7 @@ export function faceShield(g, hero) {
     });
     return [...half.slice(1).reverse().map(p => new Vector3(-p.x,p.y,p.z)),...half];
   });
-  surface(g,'visor',lens,normalAt);
+  surface(g,hero ? windowGlass : 'visor',lens,normalAt);
   seal(g,hero,[
     ...lens[0], ...lens.slice(1).map(row => row.at(-1)),
     ...lens.at(-1).slice(0,-1).reverse(), ...lens.slice(0,-1).reverse().map(row => row[0]),

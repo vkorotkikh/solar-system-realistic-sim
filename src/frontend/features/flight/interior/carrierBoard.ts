@@ -1,4 +1,5 @@
 import { instruments, headingDegrees } from '../../../../../backend/shipyard/Martian/assault-carrier/goliath/instruments';
+import { drawRadar } from '../../../../../backend/shipyard/Martian/assault-carrier/goliath/radar.mjs';
 import { operatorBindings } from '../../../../../backend/shipyard/Martian/assault-carrier/goliath/operator.mjs';
 import { GOLIATH, MIN_DECK_LOAD } from './suitPhysics';
 import { carrierYard } from '../fleetPicker';
@@ -34,6 +35,7 @@ export function openCarrierInterior(
   const selector = byId<HTMLSelectElement>('deck');
   const glass = byId('glass');
   glass.innerHTML = instruments;
+  const radar = glass.querySelector<HTMLCanvasElement>('#hud-radar')!;
   const fuelStrip = glass.querySelector<HTMLElement>('#hud-propellant')!;
   const compass = glass.querySelector('#hud-bearing')!;
   const degrees = glass.querySelector('#hud-heading')!;
@@ -188,7 +190,8 @@ export function openCarrierInterior(
     const suit = crew?.suit;
     const worn = !!suit;
     glass.hidden = !suit || !(scene.visor || scene.blocked);
-    if (suit && !glass.hidden) {
+    if (crew && suit && !glass.hidden) {
+      drawRadar(radar,{eye:crew.position,yaw:scene.yaw,panels:crew.obstacles});
       const heading = headingDegrees(scene.yaw);
       degrees.textContent = heading.text;
       compass.setAttribute('stroke-dashoffset',heading.ticks);

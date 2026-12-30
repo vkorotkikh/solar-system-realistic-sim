@@ -211,9 +211,48 @@ function bay(g, s, y, length, door) {
     cover(g,'slate',s*3.89,v,1.164,length*.5-.102,1.792,.038,.058,-s*Math.PI/2);
     pull(g,s*3.871,y+t*.16,1.29,-s*Math.PI/2);
     block(g,'steel',s*3.867,v,1.88,.014,length*.5-.27,.029);
+    // Pocketed identification slips sit above each folding handle.
+    const first = g.children.length;
+    block(g,'black',s*3.865,v,1.746,.019,.257,.064);
+    block(g,'cream',s*3.854,v,1.748,.006,.164,.02);
+    block(g,'oxide',s*3.854,v-t*.105,1.748,.006,.021,.032);
+    for (const u of sides) block(g,'steel',s*3.868,v+t*(length*.25-.092),1.164+u*.566,.038,.04,.118);
+    for (const part of g.children.slice(first)) part.userData.walkSurface = true;
   }
   block(g,'black',s*3.902,y,.121,.134,length,.16);
   block(g,'hot',s*3.831,y,.127,.012,length*.61,.012).material = red;
+}
+
+// The recessed pull and roller shoes belong to the same moving leaf.
+// Their seals and telltales stay inside the existing collision envelope.
+function doorHardware(g,s,t,y) {
+  const first = g.children.length;
+  const yaw = -s*Math.PI/2;
+  const stile = (finish,x,offset,z,depth,w,h) =>
+    block(g,finish,s*x,y+t*offset,z,depth,w,h);
+  // Nickel return on the jamb and a rubber wipe along the polished rail.
+  stile('steel',4.385,-.131,1.176,.116,.006,2.289);
+  stile('black',4.385,-.1345,1.176,.034,.004,2.27);
+  for (const z of [.319,2.014]) {
+    cover(g,'edge',s*3.765,y+t*.32,z,.516,.224,.037,.041,yaw);
+    stile('black',3.742,.32,z,.011,.323,.076);
+    stile('edge',3.732,.32,z,.013,.204,.027);
+    for (const k of [-1,1]) {
+      drum(g,'steel',s*3.744,y+t*(.32+k*.213),z,.026,.018,6).rotation.y=Math.PI/2;
+    }
+    stile('black',4.477,0,z,.124,.187,.068);
+    stile('edge',4.548,0,z,.021,.132,.026);
+  }
+
+  // A three-window local indicator sits above the hand release.
+  cover(g,'slate',s*3.759,y+t*.291,1.716,.323,.162,.031,.028,yaw);
+  stile('black',3.739,.291,1.716,.015,.233,.083);
+  for (const k of [-1,0,1]) stile(k===0?'ion':'steel',3.729,.291+k*.066,1.716,.007,.043,.023);
+  for (const z of [.536,.601,.666]) stile('steel',3.751,.325,z,.04,.358,.023);
+  // The exterior status lamp faces the short pressure collar.
+  stile('black',4.525,0,1.631,.027,.153,.254);
+  stile('ion',4.544,0,1.651,.015,.057,.102);
+  for (const part of g.children.slice(first)) part.userData.walkSurface = true;
 }
 
 function doorway(g, s) {
@@ -228,6 +267,7 @@ function doorway(g, s) {
     block(g, 'oxide', s*3.747, y+t*.041, 1.177, .051, .074, 2.154);
     pull(g,s*3.77,y+t*.256,1.31,-s*Math.PI/2,.193);
     block(g, 'oxide', s*4.477, y, 1.185, .105, .173, 2.348);
+    doorHardware(g,s,t,y);
   }
   block(g, 'steel', s*4.17, 6.2, 2.444, .702, 2.15, .188);
   block(g, 'black', s*3.8, 6.2, 2.45, .09, .874, .15);
@@ -235,6 +275,14 @@ function doorway(g, s) {
   block(g, 'plate', s*4.431, 6.2, 3.37, .207, 1.98, 1.655);
   block(g, 'black', s*4.541, 6.2, 2.869, .065, 1.611, .349);
   block(g, 'lamp', s*4.584, 6.2, 2.869, .037, 1.293, .061);
+  // A flush lintel light on the approach side, clear of the 2.35 m head.
+  const first = g.children.length;
+  block(g,'black',s*4.53,6.2,2.447,.055,1.632,.104);
+  for (const t of sides) {
+    block(g,'lamp',s*4.562,6.2+t*.365,2.447,.014,.608,.022);
+    block(g,'edge',s*4.554,6.2+t*.744,2.447,.022,.038,.106);
+  }
+  for (const part of g.children.slice(first)) part.userData.walkSurface = true;
 }
 
 // Wall seen looking back across the command table from the gallery.
@@ -372,6 +420,18 @@ function ceiling(g) {
       }
     }
   }
+
+  // Recessed diffusers between the hangers feed the upper watch. Slats
+  // face the central aisle, leaving a solid land under the alarm bracket.
+  const first = g.children.length;
+  for (let i=1;i<frames.length;i++) {
+    const mid = (frames[i]+frames[i-1])/2;
+    if (i===2) continue;
+    block(g,'black',0,mid,5.425,.474,.704,.026);
+    for (let j=-3;j<=3;j++) block(g,'steel',0,mid+j*.089,5.396,.421,.052,.026).rotation.x = .41;
+    for (const s of sides) block(g,'plate',s*.22,mid,5.402,.036,.734,.072);
+  }
+  for (const part of g.children.slice(first)) part.userData.walkSurface = true;
 
   // A two-sided alarm bank hangs on splayed brackets above the plot.
   // The white table lights face down, clear of the red signal lenses.

@@ -23,3 +23,9 @@
 .visor-suit::after {content:'';position:absolute;left:115%;bottom:0;height:100%;width:6px;outline:1px solid #cbe6f047}
 .visor-suit :is(.lamp-wrist,.lamp-rifle,.lamp-missile) {opacity:0}
 .magnetic .visor-sole,.boosting .visor-jet {stroke:#ffc1a6;fill:#f55f4866}
+
+#hud-radar {
+  position:absolute;left:var(--inset);bottom:var(--sill);
+  width:clamp(108px,min(17vw,25vh),228px);height:auto;
+  filter:drop-shadow(0 0 6px #03101e8c);
+}

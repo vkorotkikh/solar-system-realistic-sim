@@ -124,18 +124,24 @@ test('hostile impacts stay within the standing, crouched or airborne suit', () =
   }
 });
 
-test('the armored operator can jump through the cleared pod and land under the low deckhead',()=>{
-  for (const hz of [20,60,120]) for (const delay of [0,1,1.45]) {
-    const {plan,open,visit} = missionState('ship');
-    const crew = new Crew(missionObstacles(plan),0,{ceiling:4.65,radius:60});
-    crew.position.set(plan.spawn.x,plan.spawn.y,crew.eyeHeight);
-    crew.wear(new SuitPhysics(),field);
-    open(crew.obstacles);
+function boarder(deck=1,y) {
+  const mission = missionState('ship',deck);
+  const {plan,open} = mission;
+  const crew = new Crew(missionObstacles(plan),0,{ceiling:4.65,radius:60});
+  open(crew.obstacles);
+  crew.position.set(plan.spawn.x,y ?? plan.spawn.y,crew.eyeHeight);
+  crew.wear(new SuitPhysics(),field);
+  return {...mission,crew};
+}
+
+test('the armored operator can walk or jump through the open lock and land in receiving',()=>{
+  for (const hz of [20,60,120,144]) for (const delay of [null,0,1,1.45,2]) {
+    const {plan,crew,visit} = boarder();
     const overhead = plan.tracePanels.filter(p=>p.kind==='deckhead');
     const forward = new Vector3(0,-1,0);
     let peak = 0;
     for (let tick=0;tick<4*hz;tick++) {
-      if (tick===Math.round(hz*delay)) crew.suit.requestJump();
+      if (delay!==null && tick===Math.round(hz*delay)) crew.suit.requestJump();
       if (tick===Math.round(hz*3.3)) forward.y = 0; // From the aft seats through the collar.
       crew.step(1/hz,forward,field);
       visit(crew.position);
@@ -146,6 +152,60 @@ test('the armored operator can jump through the cleared pod and land under the l
         }
       }
     }
-    assert.ok(peak>.5 && plan.entered && crew.grounded,JSON.stringify({hz,delay,peak,y:crew.position.y}));
+    const lifted = delay===null ? peak===0 : peak>.18;
+    assert.ok(lifted && plan.entered && crew.grounded,JSON.stringify({hz,delay,peak,y:crew.position.y}));
+  }
+});
+
+test('jumps and held lift respect each local deckhead without reducing lift on open decks',()=>{
+  for (const [deck,y,roof] of [[1,12.64,2.76],[1,7.5,2.50],[1,5,3.45],[1,-12],[2,11],[3,11]]) {
+    for (const held of [false,true]) {
+      const {crew} = boarder(deck,y);
+      const input = new Vector3(0,0,held ? 1 : 0);
+      if (!held) crew.suit.requestJump();
+      let peak = 0;
+      for (let tick=0;tick<240;tick++) {
+        if (tick===90) input.z = 0;
+        crew.step(1/60,input,field);
+        peak = Math.max(peak,crew.footroom);
+      }
+      // The pack leaves six centimetres over the crown at the top of a
+      // governed climb. A single pulse runs out earlier in the open.
+      const crown = GOLIATH.eyeHeight+GOLIATH.headClearance;
+      const clearance = (roof ?? crew.ceiling)-crown-.06;
+      const expected = held ? clearance : Math.min(clearance,1.59);
+      assert.ok(Math.abs(peak-expected)<.01 && crew.grounded,JSON.stringify({deck,y,held,peak}));
+    }
+  }
+});
+
+test('the lintel stops a high approach and releases the suit as it descends',()=>{
+  const {crew,plan} = boarder();
+  const walk = new Vector3(0,-1.85/GOLIATH.walkSpeed,0);
+  crew.step(1,walk,field);
+  crew.step(2,new Vector3(0,-1,1),field);
+  assert.ok(crew.position.z+GOLIATH.headClearance>plan.gate.collar.clearance);
+  assert.ok(Math.abs(crew.position.y-GOLIATH.radius-8.54)<1e-6);
+  crew.step(2,walk,field);
+  assert.ok(crew.grounded && crew.position.y<plan.corridor.maxY);
+});
+
+test('camera, line of sight and fire agree on the pod roof and both faces of the open lock',()=>{
+  const {field} = boarder();
+  for (const [y,z] of [[12.64,2.76],[8.72,2.76],[8.35,2.50],[6.98,2.50],[6.62,3.45]]) {
+    const eye = new Vector3(0,y,GOLIATH.eyeHeight);
+    const end = eye.clone().setZ(field.hall.max.z);
+    field.traceHouse(eye,new Vector3(0,0,1),[],end);
+    assert.ok(Math.abs(end.z-z)<1e-6);
+    assert.ok(field.confined(eye,end));
+    assert.ok(!field.confined(eye,end.clone().setZ(z-.13)));
+  }
+  for (const [from,to,face] of [[12.64,5,8.54],[5,12.64,6.8]]) {
+    for (const z of [1.368,2.048,2.49,2.51]) {
+      const eye = new Vector3(0,from,z), end = new Vector3(0,to,z);
+      assert.equal(field.blocked(eye,end),z>2.50);
+      field.traceHouse(eye,new Vector3(0,Math.sign(to-from),0),[],end);
+      assert.ok(Math.abs(end.y-(z>2.50 ? face : to))<1e-6);
+    }
   }
 });

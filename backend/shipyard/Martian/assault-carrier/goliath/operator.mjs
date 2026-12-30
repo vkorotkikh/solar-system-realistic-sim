@@ -12,6 +12,13 @@ export const movementKeys = Object.freeze([
 const finite = value => Number.isFinite(value) ? value : 0;
 const clampAxis = value => Math.max(-1,Math.min(1,finite(value)));
 
+// Lower the knee and lift it at a bounded rate. Reversing midway keeps
+// the current pose, including a partially planted rear toe.
+export function changeStance(crouch,down,dt) {
+  const step = 2.4*Math.min(.1,Math.max(0,finite(dt)));
+  return down ? Math.min(1,crouch+step) : Math.max(0,crouch-step);
+}
+
 export function createOperator() {
   // Each action may be held by a keyboard key, multiple fingers, or both.
   // One mouse pointer can also hold the sight and trigger simultaneously.

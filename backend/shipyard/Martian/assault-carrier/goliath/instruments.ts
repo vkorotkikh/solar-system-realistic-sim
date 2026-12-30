@@ -1,6 +1,8 @@
 // Shared helmet glass for the carrier and the standalone range. Each scene
 // mounts a single set of these instruments.
 export const instruments = `
+    <canvas id="hud-radar" width="480" height="480" role="img"
+      aria-label="Local map, 18 metres. Facing up, north marked N."></canvas>
     <svg class="visor-brow" viewBox="0 0 600 24" preserveAspectRatio="none" aria-hidden="true">
       <path d="M0 2Q300 32 600 2" pathLength="600" stroke-dasharray="96 4 30 4 30 4 30 4 92 12"/>
       <path d="M0 2Q300 32 600 2" pathLength="600" stroke-dasharray="2 9" stroke-width="3"/>

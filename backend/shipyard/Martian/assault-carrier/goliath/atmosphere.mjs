@@ -4,6 +4,13 @@ import { contactShadows } from './contactShadows.mjs';
 import { stripLighting } from './stripLighting.mjs';
 
 const sun = new T.Vector3(23,21,32).normalize();
+const workLight = new T.Color(0xffddbf);
+const clamped = new T.Color(0xff8051);
+const release = new T.Color(0xfff4d9);
+const clear = new T.Color(0x9fffe1);
+const diffuser = new T.Vector3(0,10.45,2.72);
+const blast = new T.Vector3(0,9.3,2.14);
+const threshold = new T.Vector3(0,8.79,2.38);
 
 // Bake the cloud layer into the sky and reflections once at startup.
 function cloudLayer() {
@@ -46,8 +53,27 @@ function daylight() {
 // Trace a small bay of light strips into the brushed metal, goggles and sights.
 // Prefiltered by Three once for all roughness levels on the deck.
 function cabin(deck) {
-  const beam = new T.Color([0,0xffefd7,0xeaffff,0xd7edff][deck]);
+  const beam = new T.Color([0,0xd4faff,0xeaffff,0xd7edff][deck]);
   const marker = new T.Color([0,0xffa248,0x5fffe6,0x63c4ff][deck]);
+  // Reflect the pod from a seated visor at y=10.94, z=1.55.
+  if (deck===1) return (color,x,y,z)=>{
+    const eye = 1.55;
+    if (z>0) {
+      const rail = (2.635-eye)/z, lid = (2.787-eye)/z;
+      const u = Math.abs(x)*rail, v = Math.abs(y)*rail;
+      if (u<2 && v<2.4) {
+        if (Math.abs(u-1.6)<.1 && Math.abs(v%1.2-.6)<.4) return color.copy(beam).multiplyScalar(18);
+        if (Math.abs(x)*lid<.19 && Math.abs(y*lid+.49)<.26) return color.copy(workLight).multiplyScalar(7);
+        return color.setRGB(.16,.21,.26);
+      }
+    }
+    const wall = 2.04/Math.max(Math.abs(x),.01), v = Math.abs(y)*wall;
+    if (Math.abs(z*wall+eye-2.238)<.05 && v<2.4 && Math.abs(v%1.2-.6)<.3) {
+      return color.copy(beam).multiplyScalar(6);
+    }
+    if (y<-.75 && Math.abs(Math.abs(x/y)-.66)<.035) return color.copy(marker).multiplyScalar(3);
+    return z>-.26 ? color.setRGB(.085,.13,.18) : color.setRGB(.065,.075,.085);
+  };
   return (color,x,y,z)=>{
     // Reflected ceiling, pressure liner and guide rail. Use a finite bay
     // so strips end at the wall instead of wrapping onto the floor.
@@ -144,11 +170,13 @@ export function atmosphere(scene,plan,fixtures) {
   const key = new T.DirectionalLight(earth ? 0xffe6c6 : deck===3 ? 0xcde1ff : 0xfff8ec,earth ? 5.3 : 2.1);
   castShadows(key,plan);
   lights.add(sky,key,key.target,rim);
-  const strips = stripLighting(plan,fixtures);
+  // One projected pool per pair of adjacent lamps keeps the overlapping
+  // shoulders of the beam from bleaching the centre of the aisle.
+  const strips = stripLighting(plan,!earth && deck===1
+    ? [...(fixtures ?? []),[-1.6,9.74],[1.6,9.74],[-1.6,12.14],[1.6,12.14]] : fixtures);
   if (strips) lights.add(strips,strips.target);
 
-  // Keep the number of local sources constant through a blast. The pod's
-  // work lamp briefly doubles as the reflected light from the hull opening.
+  // Share the pod's work lamp between the diffuser, blast and opening lock.
   function lamp(tint,intensity,x,y,z,range) {
     const light = new T.PointLight(tint,intensity,range);
     light.position.set(x,y,z);
@@ -159,8 +187,9 @@ export function atmosphere(scene,plan,fixtures) {
   if (earth) {
     lamp(0xffcb8c,19,0,-8,3.3,10);
   } else if (deck===1) {
-    collar = lamp(0xffc79b,16,.5,10.45,3.22,6);
-    warning = lamp(0xff4021,0,-1.65,5.45,2.98,8);
+    collar = lamp(workLight,5.4,...diffuser,4.5);
+    collar.decay = 1.4;
+    warning = lamp(0xff4021,0,-1.65,5.45,2.98,2.5);
   } else if (deck===2) {
     lamp(0x90ffef,27,-10,-7,3.6,11);
   } else {
@@ -177,11 +206,15 @@ export function atmosphere(scene,plan,fixtures) {
     if (!lights.parent) return;
     if (collar) {
       const pulse = Number.isFinite(flash) ? T.MathUtils.clamp(flash,0,1) : 0;
-      // A steady emergency wash over the damaged passage, independent
-      // of the short reflected flash on the cabin side of the seal.
+      // Keep the red alarm on the receiving side until the leaves part.
+      const travel = Number.isFinite(boarding?.travel) ? T.MathUtils.clamp(boarding.travel,0,1) : 0;
+      warning.distance = 2.5+4*travel;
       warning.intensity = boarding?.blast>=0 ? 24+52*pulse : 0;
-      collar.intensity = 16+39*pulse;
-      collar.position.set(.5*(1-pulse),10.45-1.5*pulse,3.22-.6*pulse);
+      const signal = boarding?.clear>=0 ? clear : boarding?.blast>=0 ? release
+        : boarding?.arrival>=0 ? clamped : workLight;
+      collar.color.lerpColors(workLight,signal,.72);
+      collar.intensity = 5.4+19*pulse+.8*travel;
+      collar.position.lerpVectors(diffuser,threshold,travel).lerp(blast,pulse);
     }
     if (!earth || !Number.isFinite(eye?.y)) return;
     // A spatial transition also runs backwards when withdrawing through the gate.

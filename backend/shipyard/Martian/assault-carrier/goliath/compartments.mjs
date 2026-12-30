@@ -53,25 +53,48 @@ function atlas({deck,panels,exit}) {
     c.fillText(str,x,y,width);
   }
   rect('#071524',0,0,2048,atlasHeight);
+  let seed=631;
+  const random=()=>(seed=seed*16807%2147483647)/2147483647;
   for (const label of decks[deck-1]) {
     c.save();
     const [u,v] = region(deck,label);
     c.translate(u,v);
-    rect('#1b3856',0,0,680,256);
-    rect(accent,0,0,165,256);
-    text('#112337','0'+deck,12,177,134,140,'sans-serif');
-    rect('#132c45',165,0,516,77);
-    text(accent,'U N N   /   D E C K   0'+deck,197,55,27,420);
-    text('#ebf5f6',label,192,196,101,460,'sans-serif');
-    for (const i of [14,666]) for (const j of [14,242]) {
-      rect('#0a192e',i-5,j-4,10,10);
-      rect('#8f9ea3',i-4,j-4,8,7);
-      rect('#334352',i-3,j-1,6,2);
+    // Enamel inserts sit under a rolled alloy lip. The deck number is
+    // picked out in the same colour as the diagnostic instruments.
+    const coat=c.createLinearGradient(0,0,0,256);
+    coat.addColorStop(0,'#101c28');
+    coat.addColorStop(.22,'#22425c');
+    coat.addColorStop(1,'#122537');
+    rect(coat,0,0,680,256);
+    rect(accent,9,10,154,236);
+    text('#142838','DECK',44,66,34,98);
+    text('#142838','0'+deck,23,200,128,127,'sans-serif');
+    rect('#0b1d2c',163,10,508,68);
+    text(accent,'U N N',191,56,30,110);
+    rect('#587084',307,27,3,34);
+    text('#b9cbd3',['LOGISTICS','CREW SERVICES','OPERATIONS'][deck-1],331,55,26,241);
+    for (let i=0;i<3;i++) rect(accent,601+i*13,32,8,23);
+    text('#ecf5ef',label,187,193,101,466,'sans-serif');
+    rect(accent,190,219,461,4);
+    for (const i of [23,657]) for (const j of [25,231]) {
+      for (const [r,tint] of [[9,'#0a192e'],[7,'#a6b6b8'],[4,'#283945']]) {
+        c.beginPath();
+        c.arc(i,j,r,0,2*pi);
+        c.fillStyle=tint;
+        c.fill();
+      }
     }
     if (label==='LIFT') {
       text(accent,'❮',518,194,96,64,'sans-serif');
       if (deck===2) text(accent,'❯',593,194,96,64,'sans-serif');
     }
+    // Scuffs collect near the clips and edges of the removable sign.
+    for (let i=0;i<620;i++) {
+      const d=12+random()**3*219;
+      rect(i%2?'#ecf2fa30':'#0b101730',12+random()*648,i%3?d:256-d,1+random()**5*7,1.5);
+    }
+    rect('#f2f6eb59',8,9,664,3);
+    rect('#02081198',8,241,664,6);
     c.restore();
   }
   const headers = [exit?'DECK PLAN':'ORBITAL PLOT','TELEMETRY','POWER BUS','AIR SUPPLY','RELAY'];
@@ -99,14 +122,19 @@ function atlas({deck,panels,exit}) {
           else rect(color,x+24,y,8,206+i*134-y);
         }
         c.stroke();
-        text(color,(54+30*Math.sin(id+i*24)).toFixed(1),746,186+i*132,72,220);
+        const row=89+i*134;
+        rect('#112637',697,row,303,124);
+        rect(color,697,row,5,124);
+        text('#aac5d9',['LINE','BUS','BANK','LINK'][id-1]+'   0'+(i+1),722,row+31,24,180);
+        text(color,(54+30*Math.sin(id+i*24)).toFixed(1),721,row+102,65,185);
+        text('#c6d9e8',['%','A','kPa','%'][id-1],910,row+100,27,69);
       }
     } else if (exit) {
       c.strokeStyle = '#799aac';
       c.lineWidth = 4;
       c.strokeRect(56,116,580,340);
       for (const {kind,x,y,hx,hy} of panels) {
-        rect(kind==='wall'?'#c0d7e4':'#3988a8',196-(y+hy)*10,286-(x+hx)*10,hy*20,hx*20);
+        rect(kind==='wall'?'#4e6b80':'#63b8ce',196-(y+hy)*10,286-(x+hx)*10,hy*20,hx*20);
       }
       rect(accent,182-exit.y*10,272-exit.x*10,28,28);
       for (const [i,label] of decks[deck-1].entries()) {
@@ -133,6 +161,11 @@ function atlas({deck,panels,exit}) {
     }
     c.restore();
   }
+  const reflection=c.createLinearGradient(0,0,97,512);
+  reflection.addColorStop(0,'#b5d9f018');
+  reflection.addColorStop(.43,'#b5d9f008');
+  reflection.addColorStop(.44,'#07122200');
+  rect(reflection,0,0,2048,512);
   for (let y=0;y<512;y+=4) rect('#0b19361a',0,y,2048,1);
   // Printed scale and backlit readout for each bank of gas bottles.
   for (let i=0;i<2;i++) {
@@ -309,14 +342,22 @@ function equipment(parent,plan) {
 }
 
 function panel({box,light,display},id,x,z,w) {
-  const h = w*(typeof id==='string' ? .31 : .5);
+  const placard = typeof id==='string', h = w*(placard ? .31 : .5);
   // Recess the glass so the impact decals at 5 mm clear it.
-  display(id,x,-.002,z,w,h);
+  display(id,x,-.0035,z,w,h);
   for (const s of sides) {
-    box(rubber,x,-.008,z+s*(h/2+.031),w+.138,.038,.067);
-    box(rubber,x+s*(w/2+.031),-.008,z,.067,.038,h);
-    box(steel,x+s*(w/2+.05),-.028,z,.012,.005,h);
-    light(ice,x+s*w*.43,-.028,z-h*.5-.037,w*.08,.01,.013);
+    const edge = x+s*(w/2+.031), lip = z+s*(h/2+.031);
+    box(rubber,x,-.008,lip,w+.138,.038,.067);
+    box(rubber,edge,-.008,z,.067,.038,h);
+    box(plate,x,-.03,lip,w+.125,.019,.044,s*.38);
+    box(steel,x,-.036,lip+s*.017,w-.05,.014,.009);
+    box(plate,edge,-.03,z,.044,.02,h);
+    for (const t of sides) {
+      const clip = z+t*(h/2-.03);
+      box(steel,edge,-.04,clip,.058,.024,.118);
+      box(rubber,edge,-.055,clip,.022,.009,.063);
+    }
+    if (!placard) light(ice,x+s*w*.43,-.043,z-h*.5-.03,.114,.01,.013);
   }
 }
 
@@ -332,28 +373,38 @@ function manifold({box,light,drum,cable,display},accent) {
     for (let i=-2;i<=2;i++) box(steel,0,-.167,z+i*.078,.77,.025,.028,.29);
     for (const s of sides) for (const t of sides) {
       drum(steel,s*.435,-.151,z+t*.25,.019,.013,.019);
-      drum(rubber,s*.435,-.159,z+t*.25,.009,.006,.009);
+      box(rubber,s*.435,-.159,z+t*.25,.024,.006,.007);
     }
   }
   for (const s of sides) {
     const x = s*.79;
+    // Folded retaining channels protect the bottles and carry their clamps.
+    box(steel,s*1.121,-.072,1.87,.042,.098,2.73);
+    box(plate,s*1.13,-.127,1.87,.084,.028,2.75);
     drum(steel,x,-.113,1.88,.199,1.73,.095,pi/2);
     for (const z of [1.12,1.93,2.6]) drum(plate,x,-.113,z,.218,.091,.114,pi/2);
     drum(accent,x,-.113,2.47,.201,.117,.097,pi/2);
     for (const z of [1.21,2.36,2.4,2.55]) drum(ceramic,x,-.113,z,.202,.011,.098,pi/2);
     for (const z of [1.12,1.93,2.6]) {
+      box(steel,s*.81,-.079,z,.618,.069,.079);
       box(rubber,x,-.222,z,.093,.022,.067);
       box(steel,x,-.234,z,.067,.009,.042);
+      box(steel,s*1.129,-.151,z,.101,.026,.096);
+      box(rubber,s*1.129,-.166,z,.056,.009,.028);
     }
     box(steel,x,-.096,2.81,.23,.135,.18);
-    for (const h of [2.807,2.865]) box(plate,x,-.165,h,.18,.026,.019);
+    box(plate,x,-.173,2.81,.173,.03,.128);
+    box(accent,x,-.197,2.81,.133,.029,.04);
+    box(ceramic,x,-.215,2.81,.019,.009,.03);
+    drum(plate,x,-.112,2.933,.061,.086,.061,pi/2);
     for (const h of [1.066,2.561]) drum(steel,s*.2,-.122,h,.102,.156,.085,pi/2);
     for (const d of [0,.105]) {
-      cable([[x,-.112,2.88],[x*.85,-.121,3.09+d],[s*.23,-.135,3.02+d],
+      cable([[x,-.112,2.94],[x*.85,-.121,3.09+d],[s*.23,-.135,3.02+d],
         [s*.2,-.11,2.601]],.038);
       cable([[x,-.11,1.05],[x*.87,-.118,.68+d],[s*.18,-.115,.76+d],[s*.21,-.1,1.11]],.033);
     }
-    light(s>0?ice:gold,s*.19,-.136,1.72,.29,.01,.018);
+    box(rubber,s*.19,-.138,1.72,.324,.016,.037);
+    light(s>0?ice:gold,s*.19,-.149,1.72,.29,.01,.018);
   }
 }
 
@@ -405,13 +456,17 @@ function dispensary({box,light,display}) {
   for (let i=0;i<6;i++) for (let j=0;j<2;j++) {
     const x=(i-2.5)*.765, z=1.04+j*.739;
     const trauma=i>3;
-    box(trauma ? 0xa94b31 : teal,x,-.022,z,.71,.033,.68);
-    box(plate,x,-.041,z-.191,.34,.014,.078);
-    box(steel,x,-.05,z-.172,.28,.012,.044);
-    display(trauma?'TRAUMA':'DRESSINGS',x,-.041,z+.034,.49,.121);
+    box(plate,x,-.022,z,.734,.035,.705);
+    box(trauma ? 0xa94b31 : teal,x,-.04,z,.698,.033,.661);
+    box(rubber,x,-.059,z-.191,.354,.014,.099);
+    box(steel,x,-.09,z-.172,.284,.031,.039,-.36);
+    box(plate,x,-.059,z+.034,.53,.015,.161);
+    display(trauma?'TRAUMA':'DRESSINGS',x,-.068,z+.034,.49,.121);
     for (const s of sides) {
-      box(steel,x+s*.281,-.042,z+.25,.066,.027,.103);
-      box(rubber,x+s*.281,-.057,z+.24,.048,.006,.057);
+      box(steel,x+s*.13,-.073,z-.174,.031,.045,.043);
+      box(steel,x+s*.281,-.065,z+.25,.066,.027,.103);
+      box(rubber,x+s*.281,-.082,z+.24,.048,.009,.057);
+      box(steel,x+s*.281,-.084,z+.246,.042,.013,.014);
     }
   }
   light(0xcafff6,0,-.024,2.225,4.5,.044,.025);
@@ -464,6 +519,10 @@ function selectors({box,drum,display,light},id) {
 
 function keypad({box,display,light},x,y,screen) {
   box(rubber,x,y,.017,1.12,.655,.034);
+  for (const s of sides) {
+    box(steel,x+s*.544,y,.033,.022,.637,.013);
+    box(plate,x+s*.539,y+.229,.045,.027,.12,.024);
+  }
   display(screen,x-.07,y+.03,.036,.922,.466,true);
   for (const [i,key] of keys.entries()) {
     const u=x-.485+i*.075;
@@ -554,6 +613,7 @@ function straps(mount,{x,y,hx,hy,height:h},index) {
   for (const s of sides) {
     const offset=s*(width-.31);
     top.box(tint,offset,0,.004,.137,2*depth+.03,.008);
+    for (const edge of sides) top.box(plate,offset+edge*.056,0,.009,.007,2*depth+.03,.002);
     const yaw=(along?pi/2:0)+(s>0?pi:0);
     const face=mount(x-(along?s*depth:0),y+(along?0:s*depth),0,yaw);
     for (const end of sides) {
@@ -566,9 +626,15 @@ function straps(mount,{x,y,hx,hy,height:h},index) {
       }
       face.box(steel,u,-.048,z,.128,.03,.115,-.21);
       face.box(plate,u,-.068,z-.015,.108,.014,.043);
+      face.box(rubber,u,-.079,z-.013,.081,.011,.019);
+      face.box(steel,u,-.068,z+.043,.102,.014,.017);
     }
     face.box(rubber,0,-.009,h-.226,.675,.033,.184);
     face.display(tags[0][index%4],0,-.027,h-.226,.652,.161);
+    for (const side of sides) {
+      face.box(steel,side*.327,-.024,h-.226,.019,.021,.18);
+      face.box(plate,side*.35,-.006,h-.226,.037,.021,.086);
+    }
   }
 }
 

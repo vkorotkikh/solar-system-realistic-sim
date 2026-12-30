@@ -14,11 +14,12 @@ function receiving() {
   // The blast through the target hull is the only way out of the pod.
   // The collar sits against the hull at 7 m. A closed lock blocks the full
   // throat up to the armored leaves on the troop compartment side.
-  const collar = {x:0,y:7,hx:1.6,hy:.2,height:ceiling};
+  const collar = {x:0,y:7,hx:1.6,hy:.2,height:ceiling,clearance:2.50};
   const gate = {...panel('gate',0,7.5,collar.hx,.7),collar,open:false};
   const corridor = {halfWidth:3.2,minY:-9.2,maxY:gate.y-gate.hy,ceiling:3.45};
+  const cabin = {halfWidth:1.19,minY:8.54,maxY:13.66,ceiling:2.76};
   const {halfWidth,minY,maxY} = corridor;
-  const panels = [gate,panel('pod',0,13.83,halfWidth,.17)];
+  const panels = [gate,panel('pod',0,cabin.maxY+.17,halfWidth,.17)];
   // Fill the space outboard of the collar and cabin lining all the way
   // to the hull. Both freight doors open onto the far crossway.
   function sides(kind,inner,outer,front,aft) {
@@ -27,13 +28,18 @@ function receiving() {
     }
   }
   sides('wall',halfWidth,17,minY,14);
-  sides('pod',gate.hx,halfWidth,maxY,8.54);
+  sides('pod',gate.hx,halfWidth,maxY,cabin.minY);
   // The two racks leave a clear central lane even with eight boot bars down.
-  sides('pod',1.19,halfWidth,8.54,13.66);
-  // The low deckhead stops rounds without obstructing foot routes.
+  sides('pod',cabin.halfWidth,halfWidth,cabin.minY,cabin.maxY);
+  // The suit and shots share these overheads. Opening the gate removes
+  // the leaves but keeps the low tunnel between the pod and corridor.
+  function deckhead(hx,front,aft,minZ) {
+    return {...panel('deckhead',0,(front+aft)/2,hx,(aft-front)/2),minZ};
+  }
   const tracePanels = [
-    {...panel('deckhead',0,gate.y+.18,gate.hx,.88),minZ:3.32},
-    {...panel('deckhead',0,(minY+maxY)/2,halfWidth,(maxY-minY)/2),minZ:corridor.ceiling},
+    deckhead(gate.hx,maxY,cabin.minY,collar.clearance),
+    deckhead(halfWidth,minY,maxY,corridor.ceiling),
+    deckhead(cabin.halfWidth,cabin.minY,cabin.maxY,cabin.ceiling),
   ];
   panels.push(
     // The first pallet shields a crouching boarder. Leave a clear

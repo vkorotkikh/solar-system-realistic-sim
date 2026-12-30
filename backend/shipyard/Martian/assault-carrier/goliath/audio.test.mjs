@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { rangeAudio } from './audio.mjs';
+import { createDrill } from './drill.mjs';
 import { radioClips } from './radioClips.mjs';
 import { earthPlan } from './earthPlan.mjs';
 import { shipPlan } from './shipPlan.mjs';
@@ -206,6 +207,43 @@ test('the wing rifle and armor hit are heard at the wing, with no player hit cue
   assert.ok(voices[3].stopped);
 });
 
+function rms({buffer},start,end) {
+  const data = buffer.getChannelData(0).subarray(start*buffer.sampleRate,end*buffer.sampleRate);
+  return Math.sqrt(data.reduce((sum,x)=>sum+x*x,0)/data.length);
+}
+
+test('reload sounds follow the live exchange through a weapon switch and deck reset',t => {
+  const {audio,voices,camera,contexts} = record(t,shipPlan());
+  audio.unlock();
+  const drill = createDrill();
+  const eye = camera.position, up = new Vector3(0,0,1);
+  function advance(ticks) {
+    for (let i=0;i<ticks;i++) {
+      contexts[0].currentTime += 1/120;
+      for (const event of drill.step(1/120,false,eye,up,eye)) audio.emit(event);
+    }
+  }
+  drill.select('rifle');
+  drill.step(1/120,true,eye,up,eye);
+  drill.reload();
+  advance(180);
+  drill.select('wrist');
+  advance(120);
+  assert.equal(voices.length,4,'no bolt closure while the rifle is stowed');
+  drill.select('rifle');
+  advance(60);
+  assert.equal(voices.length,5);
+  const [release,drop,draw,seat,bolt] = voices;
+  assert.ok(voices.every(v=>v.playbackRate.value===1));
+  assert.ok(bolt.time-seat.time>1);
+  assert.ok(rms(release,0,.02)>rms(drop,0,.02),'the latch is louder than the empty leaving the glove');
+  assert.ok(rms(draw,.24,.32)>rms(draw,.16,.22),'the fresh magazine enters the guide rails');
+  assert.ok(rms(seat,.092,.11)>rms(seat,.07,.09),'the slide reaches its rear stop');
+  assert.ok(rms(bolt,0,.02)>rms(bolt,.04,.06),'the slide snaps closed at chambering');
+  audio.setPlan();
+  assert.ok(voices.every(v=>v.stopped));
+});
+
 test('boarding cues follow the collar, scattering debris and door stops',t => {
   const plan = shipPlan();
   const {audio,contexts,voices,camera} = record(t,plan);
@@ -225,10 +263,6 @@ test('boarding cues follow the collar, scattering debris and door stops',t => {
   assert.equal(doors.time,3.06);
   for (const voice of voices) assert.equal(voice.playbackRate.value,1);
 
-  function rms({buffer},start,end) {
-    const data = buffer.getChannelData(0).subarray(start*buffer.sampleRate,end*buffer.sampleRate);
-    return Math.sqrt(data.reduce((sum,x)=>sum+x*x,0)/data.length);
-  }
   assert.ok(rms(contact,0,.1)>.3);
   assert.ok(rms(contact,.22,.28)>rms(contact,.16,.2),'clamps catch');
   assert.ok(rms(contact,.56,.61)>rms(contact,.5,.55),'seal seats');

@@ -219,7 +219,7 @@ try {
   }
   await page.goto(new URL('./gallery.html', import.meta.url).href);
   const tiles = page.locator('.tile');
-  await expect(tiles).toHaveCount(102);
+  await expect(tiles).toHaveCount(114);
   await tiles.locator('img').evaluateAll(images => Promise.all(images.map(image => {
     image.loading = 'eager';
     return image.decode();
@@ -229,7 +229,7 @@ try {
     await tiles.first().click();
     await expect(page.locator('#inspect')).toHaveAttribute('href','index.html#overview');
     await page.keyboard.press('ArrowLeft');
-    await expect(page.locator('#caption')).toContainText('102 / 102');
+    await expect(page.locator('#caption')).toContainText('114 / 114');
     await page.click('#next');
     await expect(page.locator('#download')).toHaveAttribute('href','views/carrier.jpg');
     assert.equal(await page.locator('html').evaluate(el => el.scrollWidth),width);
@@ -244,10 +244,17 @@ try {
   for (const [file, route] of [
     ['skiff-overlay','index.html#boat'],
     ['goliath-turnaround','goliath.html'], ['goliath-film','goliath.html'],
+    ['goliath-wearer','goliath.html#helmet'],
     ['goliath-helmet','goliath.html#helmet'], ['goliath-pack','goliath.html#pack'],
     ['goliath-thrusters','goliath-review.html#thrusters'],
     ['goliath-spine','goliath.html#spine'],
     ['goliath-wrist','goliath.html#wrist'],
+    ['goliath-vest','goliath.html#vest'],
+    ['goliath-rifle','goliath.html#rifle'],
+    ['goliath-kneel','goliath.html#kneel'],
+    ['goliath-reload','goliath.html#reload'],
+    ...['directorate','dispatch'].map(file => [file,'goliath-range.html#earth']),
+    ...['mosquito-seats','unn-receiving','unn-freight','unn-medical','unn-command'].map(file => [file,'goliath-range.html#ship']),
     ['goliath-range','goliath-range.html#earth'], ['goliath-visor','goliath-range.html#ship'],
     ['goliath-worn','&deck=13&station=goliath'],
     ['skiff-marine-cabin','index.html#cabin'], ['skiff-profile','index.html#airframe/stowed'], ['skiff-beam','index.html#skiff-plan'], ['skiff-flight-deck','index.html#boat'],

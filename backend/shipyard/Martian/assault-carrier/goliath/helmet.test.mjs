@@ -58,6 +58,34 @@ for (const detail of ['hero','rack']) {
     for (const x of [-80,80]) assert.ok(front(x,2070).depth-center > 30,'flat visor at '+x);
   });
 
+  test(detail+' visor preserves the seal and only reveals an occupied suit', () => {
+    const glass = front(0,2048).hits[0].object.material;
+    const face = surfaces.find(part => part.material.name==='Goliath wearer');
+    assert.equal(glass.transparent,hero);
+    assert.equal(Boolean(face),hero);
+    if (!hero) return;
+    assert.ok(glass.opacity>0 && glass.opacity<1 && !glass.depthWrite);
+    assert.ok(face.material.vertexColors);
+    const {position,color} = face.geometry.attributes;
+    assert.equal(color.count,position.count);
+    function inside(x,z) {
+      const {hits,finish} = front(x,z);
+      assert.equal(finish,'Goliath visor');
+      const skin = hits.find(hit=>hit.object.material!==glass);
+      assert.equal(skin.object,face,'liner obstructs face at '+[x,z]);
+      assert.ok(skin.distance-hits[0].distance>.03,'too close to glass at '+[x,z]);
+      return skin;
+    }
+    const nose = inside(0,2011);
+    for (const x of [-32,32]) {
+      const pupil = inside(x,2048);
+      const white = inside(x+Math.sign(x)*9,2048);
+      assert.ok(pupil.distance-nose.distance>.02,'missing nose relief');
+      const red = hit=>color.getX(hit.face.a);
+      assert.ok(red(pupil)<red(white),'missing pupil at '+x);
+    }
+  });
+
   test(detail+' helmet has two exposed cheek lights below the eye line', () => {
     const lens = hero ? 'Goliath light' : 'Goliath gold';
     for (const x of [-103,103]) {

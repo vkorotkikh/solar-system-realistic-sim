@@ -3,8 +3,8 @@
 import * as T from 'three';
 
 const seal = 0x101820, recess = 0x22313b, shell = 0x536572, steel = 0x93a4aa;
-const oxide = 0xae4525, stripe = 0xe1a247, ivory = 0xe3ded0;
-const doorY = 1.11, height = 3.32;
+const oxide = 0xac4727, stripe = 0xe1a247, ivory = 0xe3ded0;
+const doorY = 1.11;
 
 function stencil(parent,map,x,y,z,width,side=1) {
   if (!map) return;
@@ -12,135 +12,164 @@ function stencil(parent,map,x,y,z,width,side=1) {
   const label = new T.Mesh(surface,new T.MeshStandardMaterial({map,alphaTest:.35}));
   label.scale.x = side; // Undo the mirror on the lettering.
   label.position.set(x,y,z);
+  label.receiveShadow = true;
   parent.add(label);
 }
 
-// Continuous backing from the forward collar to the clamp racks. Recess
-// the liners into the jambs to preserve the full 3.20 x 3.32 m opening.
-function tunnel(frame,{hx,hy},hardware,paint,signal) {
+// Only a handspan between the seal and the cabin liner. Recess the signal
+// lenses in the header, leaving the full width under the guide rail clear.
+function header({bar,plate,bolt},hx,h) {
+  const z = h+.13;
+  bar(seal,0,1.346,z,2*hx,.272,.26);
+  bar(recess,0,1.507,h+.008,2*hx,.066,.016);
+  plate(shell,0,1.5,z,2*hx-.05,.216,.048);
+  plate(seal,0,1.52,z,1.11,.166,.039);
+  for (const s of [-1,1]) {
+    bar(steel,s*1.03,1.502,z,.85,.019,.13);
+    bar(seal,s*1.03,1.512,z,.827,.013,.109);
+    bar(null,s*.893,1.521,z,.48,.013,.052);
+    for (let i=0;i<4;i++) bar(stripe,s*(1.2+.06*i),1.521,z,.031,.012,.083,-s*.52);
+    bolt(s*1.507,1.503,z,.024);
+  }
+}
+
+// Lined throat from the ship face of the collar to the cabin. Keep the
+// physical deckhead after the leaves stow, including above the torn hull.
+function tunnel(frame,{hx,hy,height,clearance:h},hardware,paint,signal) {
   const kit = hardware(signal);
-  const {bar,plate,bolt} = kit;
+  const {bar} = kit;
   const depth = doorY-hy, mid = hy+depth/2;
   for (const s of [-1,1]) {
-    bar(seal,s*(hx+.47),mid,2.8,.86,depth+.1,5.6);
-    bar(seal,s*(hx+.048),doorY,1.66,.096,.135,height);
-    for (const z of [.51,1.65,2.79]) {
-      bar(shell,s*(hx+.05),mid,z,.066,depth-.16,1.04);
-      bar(recess,s*(hx+.026),mid,z,.035,depth-.25,.91);
-      for (const dy of [-.26,.26]) bar(steel,s*(hx+.012),mid+dy,z,.024,.034,.81);
+    bar(seal,s*(hx+.47),mid,height/2,.86,depth+.1,height);
+    bar(seal,s*(hx+.048),doorY,h/2,.096,.135,h);
+    for (let i=0;i<3;i++) {
+      const z = h*(i+.5)/3;
+      bar(shell,s*(hx+.05),mid,z,.066,depth-.16,h/3-.037);
+      bar(recess,s*(hx+.026),mid,z,.035,depth-.25,h/3-.15);
+      for (const dy of [-.26,.26]) bar(steel,s*(hx+.012),mid+dy,z,.024,.034,h/3-.22);
     }
     for (const y of [hy+.04,doorY-.115]) {
-      bar(steel,s*(hx+.033),y,1.66,.055,.06,height);
-      for (const z of [.36,1.66,2.96]) bar(null,s*(hx+.012),y,z,.024,.039,.38);
+      bar(steel,s*(hx+.033),y,h/2,.055,.06,h);
+      for (const z of [.33,h/2,h-.33]) bar(null,s*(hx+.012),y,z,.024,.039,.325);
     }
   }
-  bar(seal,0,mid,4.48,2*hx+.14,depth+.1,2.24);
-  bar(seal,0,doorY+.052,4.06,2*hx+.09,.306,1.48);
+  const end = 1.49;
+  bar(seal,0,(end-hy)/2,(height+h+.026)/2,2*hx+.14,end+hy,height-h-.026);
   for (const y of [hy+.04,mid,doorY-.115]) {
-    bar(shell,0,y,height+.032,2*hx+.11,.13,.054);
-    bar(null,0,y,height+.006,1.64,.041,.012);
+    bar(shell,0,y,h+.027,2*hx+.11,.13,.044);
+    bar(null,0,y,h+.006,1.64,.041,.012);
   }
-  // Low tread, two recessed slide tracks and a band of caution paint.
-  bar(recess,0,mid+.08,.009,2*hx,depth+.20,.018);
+  // The sill laps the pod floor by 20 mm ahead of its warning stripe.
+  bar(recess,0,(1.34-hy)/2,.009,2*hx,1.34+hy,.018);
   for (const y of [doorY-.08,doorY+.05]) bar(steel,0,y,.018,2*hx,.036,.008);
-  for (let i=-8;i<=8;i++) {
-    kit.part(stripe,new T.BoxGeometry(.079,.114,.005).rotateZ(-.51),i*.18,doorY+.123,.02);
+  bar(seal,0,doorY+.14,.019,2*hx,.141,.006);
+  for (const s of [-1,1]) {
+    bar(shell,0,doorY+.14+s*.04,.022,2*hx,.024,.005);
+    bar(steel,s*(hx-.14),doorY+.14,.024,.22,.112,.005);
+    bar(null,s*(hx-.14),doorY+.14,.026,.12,.055,.005);
   }
   for (const y of [hy+.085,mid,doorY-.19]) {
     bar(shell,0,y,.019,2*hx,.134,.01);
-    for (const s of [-1,1]) bar(null,s*(hx-.14),y,.024,.12,.055,.006);
+    for (const s of [-1,1]) {
+      bar(null,s*(hx-.14),y,.024,.12,.055,.006);
+      for (let i=-1;i<=1;i++) bar(seal,s*.73,y+.034*i,.024,1.19,.017,.004);
+    }
   }
-  plate(shell,0,1.32,4.05,3.12,1.29);
-  plate(recess,0,1.34,4.08,2.93,1.09);
-  for (const s of [-1,1]) {
-    for (let i=0;i<9;i++) bar(seal,s*1.23,1.36,3.8+.067*i,.34,.035,.042);
-    for (const z of [3.54,4.56]) bolt(s*1.48,1.32,z);
-    bar(null,s*.96,1.35,4.07,.039,.018,.63);
-    for (let i=0;i<8;i++) bar(i%2 ? recess : stripe,s*(.11+i*.18),1.35,3.44,.12,.02,.073,-.56);
-  }
+  header(kit,hx,h);
   const top = kit.finishLeaf();
   top.name = 'Forward airlock';
   stencil(top,paint(c=>{
-    c.textAlign='center';
     c.fillStyle='#e4ecf2';
-    c.font='900 65px sans-serif';
-    c.fillText('AIRLOCK',256,137);
-    c.fillStyle='#ffc369';
-    c.font='bold 24px monospace';
-    c.fillText('01   /   STAND CLEAR',256,180);
-  }),0,1.344,4.065,1.77);
+    c.textAlign='center';
+    c.font='900 68px sans-serif';
+    c.fillText('AIRLOCK',256,153);
+    for (const x of [40,452]) c.fillRect(x,107,20,43);
+  }),0,1.523,h+.13,1.034);
   frame.add(top);
 }
 
-// A split breech. Each half carries its own cam, fasteners and telltale,
-// so the spindle separates with the doors without crossing the passage.
+// Split cam. The stepped flanges catch the overhead light. Each spindle
+// half and its lamps travel with the corresponding leaf.
 function spindle({part,bar,bolt},z) {
-  for (const [r,front,color] of [[.417,.12,seal],[.387,.131,steel],[.356,.143,recess],
-    [.266,.152,seal],[.226,.16,oxide],[.167,.164,steel],[.139,.17,recess]]) {
-    part(color,new T.CylinderGeometry(r,r,.022,32,1,false,0,Math.PI),0,front-.011,z);
+  for (const [r,front,color] of [[.355,.129,seal],[.332,.142,steel],[.317,.151,recess],
+    [.221,.157,seal],[.19,.165,oxide],[.149,.175,steel],[.123,.18,recess]]) {
+    part(color,new T.CylinderGeometry(r-.005,r,.02,32,1,false,0,Math.PI),0,front-.02,z);
   }
   for (let i=0;i<8;i++) {
     const angle = (i+.5)*Math.PI/8;
-    bolt(.325*Math.sin(angle),.143,z+.325*Math.cos(angle),.018);
+    bolt(.281*Math.sin(angle),.141,z+.281*Math.cos(angle),.016);
   }
-  const arc = new T.TorusGeometry(.281,.011,6,32,Math.PI-.19);
-  part(null,arc.rotateZ(-Math.PI/2+.095).rotateX(Math.PI/2),0,.145,z);
-  bar(seal,.008,.15,z,.016,.056,.76);
-  bar(steel,.067,.173,z,.047,.013,.15);
+  const arc = new T.TorusGeometry(.238,.008,6,32,Math.PI-.19);
+  part(null,arc.rotateZ(-Math.PI/2+.095).rotateX(Math.PI/2),0,.146,z);
+  bar(seal,.009,.156,z,.018,.055,.667);
+  bar(steel,.059,.177,z,.047,.021,.133);
+  for (const dz of [-.042,0,.042]) bar(recess,.059,.188,z+dz,.031,.005,.013);
 }
 
-// A single continuous slab covers the entire aperture. Lap the meeting
-// edges and the jambs underneath the visible seals, even at grazing angles.
-function leafModel(hx,hardware,signal) {
-  const kit = hardware(signal);
-  const {bar,plate,bolt} = kit;
-  const mid = hx/2;
-  bar(seal,mid,0,height/2,hx+.02,.12,height+.016);
-  plate(shell,mid,.089,1.66,hx-.055,3.234,.082);
-  plate(recess,mid,.096,1.66,hx-.22,3.09,.151);
-  for (const x of [.076,hx-.076]) {
-    bar(steel,x,.095,1.66,.022,.018,2.83);
-    for (const z of [.33,.85,1.37,2.01,2.58,3.01]) bolt(x,.104,z,.017);
+// The lock dogs ride in twin guides. Each one is pinned into a carrier
+// with a three-lamp indicator on the outboard end.
+function dogs(kit,z) {
+  const {plate,bar,bolt,part} = kit;
+  plate(seal,.802,.107,z,1.471,.604,.11);
+  plate(0x42525b,.805,.116,z,1.362,.511,.083);
+  for (const s of [-1,1]) {
+    bar(recess,.879,.118,z+s*.176,1.073,.018,.058);
+    bar(steel,.839,.131,z+s*.176,.935,.024,.026);
+    for (const x of [.438,1.055]) bar(shell,x,.139,z+s*.176,.07,.028,.077);
+    bolt(1.371,.118,z+s*.092,.023);
   }
-  // Upper identification panel and a reinforced, ribbed kick plate.
-  plate(seal,mid,.101,2.763,1.273,.805,.095);
-  plate(oxide,mid,.111,2.763,1.214,.75,.092);
-  bar(ivory,mid,.114,3.031,1.038,.009,.031);
-  plate(seal,mid,.102,.829,1.267,1.338,.124);
-  plate(shell,mid,.109,.829,1.206,1.267,.117);
-  for (const x of [.385,.663,.937,1.215]) {
-    plate(recess,x,.114,.803,.139,.768,.052);
-    bar(steel,x,.117,.795,.021,.012,.573);
-  }
-  bar(oxide,mid,.115,.325,1.055,.012,.075);
-  for (let i=0;i<11;i++) bar(i%2 ? seal : stripe,.3+i*.10,.116,1.304,.055,.012,.117,-.54);
-  // The lock dogs ride in steel guides behind the split central hub.
-  plate(seal,mid,.105,1.94,1.474,.689,.117);
-  plate(0x394952,mid,.111,1.94,1.362,.562,.097);
-  for (const z of [1.739,2.141]) bar(steel,.881,.116,z,1.076,.014,.029);
-  const chevron = new T.Shape([[-.08,0],[.04,-.15],[.116,-.15],[-.004,0],[.116,.15],[.04,.15]]
+  const chevron = new T.Shape([[-.062,0],[.029,-.106],[.085,-.106],[-.006,0],[.085,.106],[.029,.106]]
     .map(([x,y])=>new T.Vector2(x,y)));
   for (let i=0;i<3;i++) {
     const mark = new T.ExtrudeGeometry(chevron,{depth:.006,bevelEnabled:false});
-    kit.part(ivory,mark.rotateX(Math.PI/2),.575+i*.158,.116,1.94);
+    part(ivory,mark.rotateX(Math.PI/2),.556+i*.167,.121,z);
   }
-  for (const z of [1.84,2.04]) bolt(1.361,.114,z,.029);
-  bar(seal,1.184,.121,1.94,.148,.029,.346);
-  for (const z of [1.84,1.94,2.04]) bar(null,1.184,.138,z,.096,.012,.059);
-  for (const z of [.724,2.804]) {
-    bar(seal,.054,.102,z,.103,.047,.613);
-    bar(null,.047,.127,z,.022,.011,.531);
+  plate(recess,1.18,.141,z,.19,.274,.024);
+  bar(seal,1.18,.145,z,.149,.026,.245);
+  for (const dz of [-.071,0,.071]) bar(null,1.18,.158,z+dz,.102,.013,.038);
+  spindle(kit,z);
+}
+
+// A continuous slab laps under both the jamb and the centre gasket, even
+// while the leaves lift clear of their seats immediately before travel.
+function leafModel({hx,clearance:h},hardware,signal) {
+  const kit = hardware(signal);
+  const {bar,plate,bolt} = kit;
+  const mid = hx/2;
+  bar(seal,mid,0,h/2,hx+.02,.12,h+.016);
+  plate(shell,mid,.089,h/2,hx-.055,h-.086,.082);
+  plate(recess,mid,.096,h/2,hx-.22,h-.23,.144);
+  for (const x of [.076,hx-.076]) {
+    bar(steel,x,.095,h/2,.022,.018,h-.406);
+    for (const z of [.282,.803,1.345,1.88,h-.282]) bolt(x,.104,z,.017);
   }
-  spindle(kit,1.94);
+  // Upper identification panel and a reinforced, ribbed kick plate.
+  plate(seal,mid,.105,h-.427,1.279,.584,.089);
+  plate(oxide,mid,.118,h-.427,1.216,.526,.08);
+  for (const x of [.247,hx-.247]) bolt(x,.118,h-.427,.019);
+  plate(seal,mid,.102,.606,1.267,.902,.111);
+  plate(shell,mid,.112,.606,1.209,.841,.098);
+  for (const x of [.385,.663,.937,1.215]) {
+    plate(recess,x,.119,.556,.14,.438,.05);
+    bar(steel,x,.12,.545,.021,.014,.285);
+  }
+  bar(oxide,mid,.116,.274,1.012,.012,.043);
+  bar(seal,mid,.116,.905,1.073,.011,.091);
+  for (let i=0;i<10;i++) bar(stripe,.35+i*.1,.122,.905,.047,.007,.077,-.54);
+  for (const z of [.604,h-.434]) {
+    bar(seal,.054,.102,z,.103,.047,.488);
+    bar(null,.047,.127,z,.022,.011,.409);
+  }
+  dogs(kit,h-1.085);
   return kit.finishLeaf();
 }
 
 export function pressureDoor(frame,collar,hardware,paint) {
-  const {hx} = collar;
+  const {hx,clearance} = collar;
   const signal = new T.MeshBasicMaterial({color:stripe,toneMapped:false});
   signal.name = 'Airlock signal';
   tunnel(frame,collar,hardware,paint,signal);
-  const leaf = leafModel(hx,hardware,signal);
+  const leaf = leafModel(collar,hardware,signal);
   const leaves = [-1,1].map(side=>{
     const half = side>0 ? leaf : leaf.clone();
     half.scale.x = side;
@@ -148,11 +177,14 @@ export function pressureDoor(frame,collar,hardware,paint) {
     stencil(half,paint(c=>{
       c.fillStyle='#fff2d7';
       c.textAlign='center';
-      c.font='900 128px sans-serif';
-      c.fillText(side>0 ? 'MCRN' : '01',256,149,452);
-      c.font='bold 37px monospace';
-      c.fillText(side>0 ? 'MOSQUITO' : 'FWD  AIRLOCK',256,213,452);
-    }),hx/2,.118,2.755,1.035,side);
+      c.font='900 105px sans-serif';
+      c.fillText(side>0 ? 'MCRN' : '01',256,149,425);
+      c.font='bold 29px monospace';
+      c.fillText(side>0 ? 'MOSQUITO' : 'FWD  AIRLOCK',256,195,425);
+      c.fillRect(51,37,410,6);
+      for (let i=0;i<3;i++) c.fillRect(51+i*18,174,11,21);
+      c.fillRect(403,185,58,10);
+    }),hx/2,.121,clearance-.427,1.117,side);
     frame.add(half);
     return half;
   });

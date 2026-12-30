@@ -1,8 +1,54 @@
-import { block, drum } from '../battlecruiser-precursor/forms.mjs';
+import { block, drum, loft } from '../battlecruiser-precursor/forms.mjs';
 
 const sides = [-1, 1];
 const head = 2.8;
 const lockHead = 5.57;
+
+// Trim is carried by the existing wall collision planes. Keep even the
+// deepest return behind the handrail, including in the two short collars.
+function lining(g,run,mid,step,service,tall) {
+  const first = g.children.length;
+  const width = step-.19;
+  // The clipped face is a removable panel. Expose its dark gasket and
+  // a folding catch opposite the two hinges, just above the witness line.
+  const seat = run('black',mid,.12,1.783,width,.013,.644);
+  const lid = loft(g,'steel',[
+    [0,0,0,width/2-.017,.305,.061],
+    [.028,0,0,width/2-.038,.284,.051],
+  ]);
+  lid.position.copy(seat.position);
+  lid.rotateZ(seat.rotation.z).rotateX(-Math.PI/2);
+  // Keyed service covers carry the same colour tab as the hatch jamb.
+  const latch = mid+.5*width-.137;
+  if (service) {
+    const tag = mid-width*.5+.282;
+    run('black',tag,.152,1.947,.256,.012,.084);
+    run('edge',tag-.031,.159,1.947,.144,.005,.025);
+    run('oxide',tag+.086,.159,1.947,.032,.005,.052);
+  }
+  run('black',latch,.151,1.64,.088,.014,.155);
+  run('edge',latch,.161,1.631,.043,.012,.085);
+  for (const t of sides) {
+    run('slate',mid-.5*width+.051,.151,1.783+t*.166,.046,.026,.095);
+    run('steel',mid+t*step*.293,.148,2.28,.029,.051,.184);
+  }
+  if (service) {
+    // A ganged set of sloped air returns, above the scuff guard.
+    run('black',mid,.123,.723,width*.72,.024,.277);
+    for (let i=-2;i<=2;i++) {
+      run('steel',mid,.145,.723+i*.048,width*.68,.049,.017).rotateX(-.39);
+    }
+  }
+  if (tall) {
+    // Chariot 03 has a high transfer shaft. Clamp the feeds to a common
+    // channel and continue them across the gap between adjacent bays.
+    run('steel',mid,.115,3.002,step,.104,.478);
+    for (const t of sides) run(t>0?'black':'oxide',mid,.177,3.002+t*.084,step,.089,.075);
+    run('plate',mid,.168,3.002,.094,.137,.413);
+    run('steel',mid,.114,4.364,.149,.126,2.322);
+  }
+  for (const part of g.children.slice(first)) part.userData.walkSurface = true;
+}
 
 // Follow the inside of the passage counterclockwise. The handhold and
 // kick strip sit on the left of the wall as we go from a to b.
@@ -27,6 +73,7 @@ function wall(g, ax, ay, bx, by, height = head) {
     const rail = drum(g,'edge',ax,ay,1.066,.022,step-.22,8);
     rail.rotation.set(0,Math.PI/2,yaw,'ZYX');
     rail.translateZ(mid).translateY(.223);
+    lining(g,run,mid,step,i%2===0,height===lockHead);
   }
 }
 
@@ -44,6 +91,18 @@ function hatch(g, x, y, face, plateY) {
   block(g,'steel',x,y,2.584,2.45,.266,.452);
   block(g,'black',x,plateY-face*.065,2.533,2.134,.122,.265);
   block(g,'lamp',x,y,2.351,1.72,.076,.018);
+
+  // The seal is captured by a pair of guide blocks at each stop.
+  const first = g.children.length;
+  for (const s of sides) {
+    for (const z of [.32,2]) {
+      block(g,'slate',x+s*1.142,y+face*.199,z,.135,.064,.131);
+      block(g,'edge',x+s*1.142,y+face*.235,z,.085,.014,.034);
+    }
+    block(g,'black',x+s*1.144,y+face*.201,1.365,.114,.057,.251);
+    for (const t of sides) block(g,t<0?'oxide':'steel',x+s*1.144,y+face*.231,1.365+t*.052,.068,.014,.05);
+  }
+  for (const part of g.children.slice(first)) part.userData.walkSurface = true;
 }
 
 // Overheads lift with the armored roofs in plan view. The actual collision
@@ -60,6 +119,15 @@ function roof(g, left, right, near, far, height = head) {
     panel.userData.canopy = true;
   };
   cross('slate',0,height+.093,across,span,.186);
+  // The cross lights sit in the web of two continuous cable raceways.
+  if (across>1.4) for (const s of sides) {
+    const u = (across/2-.254)*s;
+    for (const [d,w,h,finish] of [[.044,.195,.103,'steel'],[.101,.112,.018,'black']]) {
+      const beam = block(g,finish,x+(along?u:0),y+(along?0:u),height-d,along?w:span,along?span:w,h);
+      beam.userData.canopy = true;
+      beam.userData.walkSurface = true;
+    }
+  }
   for (let i=0; i<count; i++) {
     const u = (i+.5-count/2)*span/count;
     cross('steel',u,height-.041,across,.212,.084);

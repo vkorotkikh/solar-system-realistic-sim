@@ -59,6 +59,38 @@ test('both gloves close around solid grips on the rifle shell', () => {
   }
 });
 
+test('a discarded box falls away from the palm and clears the knees down to the boot plane', () => {
+  const {swap,insert,dropEnd} = rifleReload;
+  const spent = rifle.getObjectByName('Spent magazine');
+  const legs = ['Right hip','Left hip','Right knee','Left knee','Right ankle','Left ankle'].map(joint);
+  const previous = new Vector3(), point = new Vector3();
+  for (const crouch of [0,1]) for (const rifleSlot of rifleSlots.keys()) {
+    let descent = 0, landed = false;
+    for (let tick=0; tick<=Math.ceil((dropEnd-swap)*240); tick++) {
+      const reload = swap+tick/240;
+      const rifleSpares = rifleSlots.length-rifleSlot-Number(reload>=insert);
+      pose({weapon:'rifle',crouch,rifleSlot,rifleSpares,reload});
+      root.updateMatrixWorld(true);
+      if (!spent.visible) {
+        assert.ok(previous.z>0 && previous.z<.18,'discarded above the deck at '+previous.z);
+        landed = true;
+        break;
+      }
+      spent.getWorldPosition(point);
+      if (tick) {
+        assert.ok(previous.z-point.z>descent,'fall stalled');
+        assert.ok(previous.distanceTo(point)<.05,'spent magazine jumped');
+        descent = previous.z-point.z;
+      }
+      const toMagazine = spent.matrixWorld.clone().invert();
+      for (const leg of legs) checkClear(leg,toMagazine,{crouch,rifleSlot,reload});
+      if (point.z<.2) assert.ok(new Box3().setFromObject(spent,true).min.z>=0,'crossed deck');
+      previous.copy(point);
+    }
+    assert.ok(landed);
+  }
+});
+
 test('the rear magazine clears the suit, bracers and rifle through recoil and every vest draw', () => {
   const rig = joint('Chest rig'), wrist = joint('Left wrist');
   const groups = [rifle,rig,...rig.children.filter(part => part.isGroup),
@@ -68,18 +100,23 @@ test('the rear magazine clears the suit, bracers and rifle through recoil and ev
     pose({weapon:'rifle',...options});
     root.updateMatrixWorld(true);
     const spent = rifle.getObjectByName('Spent magazine');
-    const magazine = spent.visible ? spent : rifle.getObjectByName('Rifle magazine');
-    assert.ok(magazine.visible);
-    if (options.reload>=insert && options.reload<=seat) {
+    const fresh = rifle.getObjectByName('Rifle magazine');
+    assert.ok(spent.visible || fresh.visible);
+    if (options.reload>=release && options.reload<=swap || options.reload>=insert && options.reload<=seat) {
       // The magazine can follow its scripted path even if the arm runs out
       // of reach. Verify contact in the moving glove's frame for every slot.
       const palm = wrist.localToWorld(new Vector3(-.042,-.032,-.093));
+      const magazine = options.reload<=swap ? spent : fresh;
       assert.ok(magazine.worldToLocal(palm).length()<1e-6,'lost grip at slot '+options.rifleSlot);
       const bend = wrist.position.angleTo(wrist.position.clone().applyQuaternion(wrist.quaternion));
       assert.ok(bend<.85,'wrist folded through bracer at slot '+options.rifleSlot);
     }
-    const toMagazine = magazine.matrixWorld.clone().invert();
-    for (const group of groups) if (group.visible) checkClear(group,toMagazine,options);
+    for (const magazine of [spent,fresh]) {
+      if (!magazine.visible) continue;
+      const toMagazine = magazine.matrixWorld.clone().invert();
+      for (const group of groups) if (group.visible) checkClear(group,toMagazine,options);
+      if (magazine===fresh && spent.visible) checkClear(spent,toMagazine,options);
+    }
   }
 
   for (const headPitch of [-.92,-.6,-.3,0,.4,.85]) {
@@ -92,7 +129,7 @@ test('the rear magazine clears the suit, bracers and rifle through recoil and ev
   // Sample both sides of each handoff, with the unused spares still
   // present. Between swap and insert the empty hand reaches for the vest.
   for (const rifleSlot of rifleSlots.keys()) {
-    for (const reload of [release/2,release,(release+swap)/2,swap-.01,
+    for (const reload of [release/2,release,(release+swap)/2,swap-.01,swap,(swap+insert)/2,
       insert,insert+.025,insert+.05,insert+.08,(insert+seat)/2,seat,chamber,(1+chamber)/2]) {
       const rifleSpares = rifleSlots.length-rifleSlot-Number(reload>=insert);
       check({reload,rifleSlot,rifleSpares});

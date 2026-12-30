@@ -11,6 +11,8 @@ export const operatorBindings: Readonly<{
 }>;
 export const movementKeys: readonly string[];
 
+export function changeStance(crouch:number, down:boolean, dt:number): number;
+
 export interface OperatorInput {
   turn: number;
   tilt: number;

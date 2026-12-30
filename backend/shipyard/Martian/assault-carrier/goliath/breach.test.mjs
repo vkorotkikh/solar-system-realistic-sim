@@ -122,7 +122,8 @@ test('the boarding collar makes contact before a single hull blast and resets cl
     gate.open = true;
     assert.equal(model.update(3),false);
     assert.ok(!fx.visible && rim.visible && !model.shake && !model.flash);
-    for (const x of [-1.3,0,1.3]) for (const z of [.05,1.2,2.3,3.05]) assert.ok(!sealed(x,z),`blocked at ${x} ${z}`);
+    for (const x of [-1.3,0,1.3]) for (const z of [.05,1.2,2.3,gate.collar.clearance-.02]) assert.ok(!sealed(x,z),`blocked at ${x} ${z}`);
+    assert.ok(sealed(0,gate.collar.clearance+.02));
     assert.ok(sealed(1.59));
     gate.open = false;
     model.update(0);

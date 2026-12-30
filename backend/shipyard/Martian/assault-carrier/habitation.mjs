@@ -321,12 +321,10 @@ function squadSpace(fit) {
   for (let i=0; i<3; i++) {
     const u = 7.538+i*1.597;
     fit(readout,u,2.488,2.141,1.501,.031,1.193);
-    fit('ion',u-.281,2.516,2.55,.652,.026,.062);
-    for (let j=0;j<5;j++) {
-      const length = .552+.12*((j+i)%4);
-      fit('edge',u-.536+length/2,2.514,2.361-.168*j,length,.028,.064);
-      fit(j===i?'hot':'ion',u+.569,2.514,2.361-.168*j,.087,.028,.063);
-    }
+    // The three leaves share one roster in the walk view. The sloped
+    // sill and its night light stay visible in the deck plans.
+    fit('steel',u,2.511,1.517,1.506,.076,.045).geometry = casing;
+    fit('ion',u,2.551,1.512,.21,.01,.011);
   }
   for (const x of [6.916,11.354]) worktable(fit,x,5.97);
 }

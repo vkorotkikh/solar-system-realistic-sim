@@ -1,5 +1,6 @@
 import { loft } from './kit.mjs';
 import { faceShield } from './visor.mjs';
+import { wearer } from './wearer.mjs';
 import { dome, crest } from './helmetCrown.mjs';
 import { cheek, mandible } from './helmetFace.mjs';
 import { fitting, panel } from './helmetTools.mjs';
@@ -85,7 +86,7 @@ function lining(g,hero) {
   }
   seal.push([2.01,.097,.096,0,-.011]);
   loft(g,'rubber',seal,hero ? 32 : 10);
-  loft(g,'shadow',[
+  const liner = loft(g,'shadow',[
     [1.907,.044,.056,0,-.121,1],[1.927,.064,.087,0,-.085,1],
     [1.949,.082,.11,0,-.056,1],
     [1.975,.102,.115,0,-.038,1],[1.988,.11,.126,0,-.042,1],
@@ -94,6 +95,16 @@ function lining(g,hero) {
     [2.139,.108,.131,0,-.041,1],[2.174,.092,.112,0,-.044,1],
     [2.204,.061,.083,0,-.042,1],[2.223,.034,.045,0,-.044,1],
   ],hero ? 40 : 12);
+  if (hero) {
+    // Recess the front of the hood without moving its temple or neck seams.
+    const {position} = liner.geometry.attributes;
+    for (let i=0;i<position.count;i++) {
+      const y = position.getY(i);
+      if (y<-.085) position.setY(i,-.085+.25*(y+.085));
+    }
+    liner.geometry.computeVertexNormals();
+    wearer(g);
+  }
 }
 
 export function helmet(g,detail) {

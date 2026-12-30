@@ -18,7 +18,8 @@ test('walk, change views and fire all three weapons in the offline Goliath range
   await page.context().setOffline(true);
   const range = resolve('backend/shipyard/Martian/assault-carrier/goliath-range.html');
   await page.goto(pathToFileURL(range).href+'#lanes');
-  const canvas = page.locator('canvas');
+  const canvas = page.locator('#range');
+  const map = page.locator('#hud-radar');
   const view = page.locator('#view');
   const weapon = page.locator('#hud-weapon');
   const ammo = page.locator('#hud-ammo');
@@ -48,10 +49,13 @@ test('walk, change views and fire all three weapons in the offline Goliath range
       });
     }));
     await expect(view).toHaveAttribute('aria-pressed', 'false');
+    await expect(map).toBeHidden();
     const chase = await frame();
     await page.keyboard.press('v');
     await expect(view).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('.goliath-hud')).toHaveAttribute('data-view', 'visor');
+    await expect(map).toBeVisible();
+    await expect(page.locator('#hud-system')).toContainText('Fuel');
     const visor = await frame();
     for (const pixels of [chase, visor]) expect(Math.max(...pixels) - Math.min(...pixels)).toBeGreaterThan(30);
     expect(visor.filter((value, i) => Math.abs(value - chase[i]) > 15).length).toBeGreaterThan(100);

@@ -105,22 +105,32 @@ export function corridorOverhead(corridor,deckTop,frame,lamps,halos,lights) {
   }
 }
 
-function stanchion({box,light,drum},z) {
+function stanchion({box,light,drum,cable},z) {
   box(black,0,-.034,z/2,.39,.076,z);
   box(rib,0,-.086,z/2,.304,.088,z);
   for (const s of sides) {
     box(steel,s*.143,-.139,1.61,.032,.047,2.92);
     for (const h of [.2,.63,2.27,2.9]) {
-      drum(iron,s*.101,-.136,h,.031,.02,.031);
-      drum(steel,s*.101,-.15,h,.018,.015,.018);
+      drum(iron,s*.101,-.14,h,.027,.026,.027);
+      box(steel,s*.101,-.154,h,.033,.005,.009);
     }
   }
-  box(black,0,-.15,1.46,.211,.055,1.28);
-  box(iron,0,-.18,1.46,.152,.019,1.16);
-  for (const h of [.947,1.974]) light(ice,0,-.195,h,.092,.016,.09);
+  // Recessed grab rail with a rubber centre grip and two locator lamps.
+  box(black,0,-.13,1.46,.211,.031,1.28);
+  cable([[0,-.12,1.116],[0,-.187,1.134],[0,-.199,1.235],
+    [0,-.199,1.685],[0,-.187,1.786],[0,-.12,1.804]],.022);
+  drum(iron,0,-.199,1.46,.028,.362,.028,half);
+  for (const s of sides) {
+    const h=1.46+s*.513;
+    box(steel,0,-.155,h,.149,.042,.148);
+    box(iron,0,-.18,h,.12,.018,.118);
+    light(ice,0,-.191,h,.089,.014,.058);
+    box(oxide,0,-.188,1.46+s*.336,.095,.061,.052);
+  }
   box(oxide,0,-.172,2.559,.25,.063,.42);
-  for (let i=0;i<3;i++) box(black,0,-.209,2.45+.103*i,.167,.019,.043);
-  light(amber,0,-.142,.438,.125,.031,.147);
+  for (let i=0;i<4;i++) box(black,0,-.205,2.447+.072*i,.167,.032,.031,.45);
+  box(steel,0,-.157,.438,.161,.068,.204);
+  light(amber,0,-.191,.438,.111,.016,.119);
 }
 
 function services({box,light},drum,length,z) {
@@ -133,6 +143,8 @@ function services({box,light},drum,length,z) {
       const y = t*length*.338;
       drum(iron,0,y,h,.093,.138,.093);
       drum(steel,0,y,h,.097,.071,.097);
+      box(iron,y,-.062,h,.082,.124,.2);
+      box(black,y,-.192,h,.055,.024,.056);
     }
   }
   box(iron,0,-.041,z-.658,length,.087,.106);
@@ -140,20 +152,29 @@ function services({box,light},drum,length,z) {
 }
 
 // Paired regulators for the service lines above the freight.
-function regulators({box,drum,display}) {
+function regulators({box,drum,display,cable,light},z) {
   box(iron,0,-.028,2.06,1.36,.077,.782);
   box(black,0,-.07,2.06,1.24,.045,.689);
   display('pressure',0,-.094,2.248,1.11,.162);
   for (const s of sides) {
     const x = s*.314;
+    // Inlet union, short flexible drop and a lockable supply selector.
+    box(steel,x,-.107,z-.487,.125,.169,.191);
+    drum(iron,x,-.121,z-.609,.052,.09,.052,half);
+    cable([[x,-.121,z-.62],[x+s*.052,-.17,2.671],
+      [x+s*.028,-.136,2.594],[x,-.104,2.471]],.03);
+    drum(steel,x,-.104,2.48,.047,.126,.047,half);
+    box(steel,s*.639,-.065,2.06,.042,.042,.714);
     drum(rib,x,-.109,1.94,.185,.052,.185);
     drum(black,x,-.143,1.94,.131,.046,.131);
     drum(oxide,x,-.17,1.94,.096,.042,.096);
-    box(steel,x,-.194,1.984,.024,.009,.081);
-    for (let j=-2;j<=2;j++) {
-      const a = j*.526;
-      box(steel,x+.154*Math.sin(a),-.14,1.94+.154*Math.cos(a),.017,.014,.018);
+    drum(iron,x,-.193,1.94,.067,.018,.067);
+    box(steel,x,-.207,1.984,.019,.014,.088);
+    for (let j=-4;j<=4;j++) {
+      const a = j*.42;
+      box(j===4?oxide:steel,x+.154*Math.sin(a),-.14,1.94+.154*Math.cos(a),.015,.014,.019);
     }
+    light(ice,s*.044,-.097,1.949,.035,.01,.021);
   }
 }
 
@@ -168,21 +189,28 @@ export function corridorWalls(mount,{corridor,panels}) {
       stanchion(face(y),z);
       if (i===bays) break;
       const cy = y+pitch/2, wall = face(cy);
-      const {box,light,display} = wall;
+      const {box,light,display,drum} = wall;
       services(wall,mount(s*(w-.098),cy).drum,pitch-.291,z);
       // Leave the lower rail off where cover is moored to the hull.
       const occupied = panels.some(p=>p.height<z && Math.abs(p.x-s*w)<=p.hx+.01 &&
         Math.abs(p.y-cy)<pitch/2+p.hy);
       if (occupied) {
-        if (i===bays-1) regulators(wall);
+        if (i===bays-1) regulators(wall,z);
         continue;
       }
       box(iron,0,-.04,.176,pitch-.31,.083,.234);
       box(black,0,-.091,.18,pitch-.53,.033,.115);
       light(amber,0,-.115,.18,pitch-.91,.019,.046);
+      // Shield the strip against pallet impacts at floor level.
+      for (const u of [-1,0,1]) box(rib,u,-.113,.18,.066,.043,.135);
       if (i===0 || i===bays-1) {
         box(black,0,-.021,1.928,2.72,.072,.781);
         display(i===0 ? 'FREIGHT' : 'RECEIVING',0,-.059,1.928,2.618,.678);
+        for (const t of sides) {
+          box(steel,0,-.045,1.928+t*.387,2.742,.058,.024);
+          box(iron,t*1.336,-.066,1.928,.062,.05,.756);
+          for (const h of [1.65,2.2]) drum(steel,t*1.336,-.094,h,.016,.014,.016);
+        }
       } else {
         box(iron,0,-.027,1.819,1.38,.07,.815);
         box(black,0,-.068,1.819,1.273,.031,.74);
@@ -200,6 +228,12 @@ export function corridorMarkings(c,corridor,paint) {
   const {start,pitch} = spacing(corridor);
   c.save();
   for (const s of sides) {
+    const shadow=c.createLinearGradient(s*(w-.59),0,s*w,0);
+    shadow.addColorStop(0,'#04111a00');
+    shadow.addColorStop(.76,'#06101f59');
+    shadow.addColorStop(1,'#020811df');
+    c.fillStyle=shadow;
+    c.fillRect(s*(w-.59),minY,s*.59,maxY-minY);
     c.fillStyle = paint;
     c.fillRect(s*(w-.67),minY,s*.108,maxY-minY);
     c.fillStyle = '#dde1d2';

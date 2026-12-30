@@ -177,7 +177,8 @@ export function createSuitMotion(rig: ReturnType<typeof createGoliath>, field=fa
       const pace = grounded ? Math.min(1,speed/GOLIATH.walkSpeed) : 0;
       const shorten = .24*Math.sin(travelAngle)**2 + .12*Math.max(0,-Math.cos(travelAngle));
       const target = (1-(1-pace)**2.5)*(1-shorten*(1-MathUtils.smoothstep(pace,.5,1)))*(1-.34*crouch);
-      stride = MathUtils.clamp(target,stride-3.8*dt,stride+3.6*dt);
+      // Give the rear knee time to unload before the first low step.
+      stride = MathUtils.clamp(target,stride-(3.8-2.6*crouch)*dt,stride+(3.6-2.4*crouch)*dt);
       if (stride) {
         // Start a side step by lifting the boot on that side.
         if (!previous) cycle = Math.sin(travelAngle) > .25 ? .75 : .25;

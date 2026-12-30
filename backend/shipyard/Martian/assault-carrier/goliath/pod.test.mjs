@@ -29,7 +29,7 @@ test('both suits fit behind the collar and the entire inner hatch stays clear',(
     shell.updateMatrixWorld();
     // Between the boot rails and then across the full width of the throat.
     for (const [width,y] of [[1.18,plan.spawn.y],[gate.hx-.002,8.54]]) {
-      for (const x of [-width,0,width]) for (const z of [.01,1.368,2.048,3.28]) {
+      for (const x of [-width,0,width]) for (const z of [.01,1.368,2.048,2.49]) {
         const ray=new Raycaster(new Vector3(x,y,z),forward,0,y-gate.collar.y);
         assert.equal(ray.intersectObject(shell).length,0,`inner hatch at ${x}, ${z}`);
       }
@@ -77,12 +77,12 @@ test('a lift replaces the boarding pod on subsequent decks',()=>{
   }
 });
 
-test('the ceiling and canted lights clear a boosted helmet in the aisle',()=>{
+test('the compact lining and canted lights stay above the 2.76 m aisle clearance',()=>{
   const {shell}=cabin();
-  for (const x of [-1.18,0,1.18]) for (const y of [8.99,10.085,12.95]) {
+  for (const x of [-1.18,0,1.18]) for (const y of [8.99,9.74,10.085,10.45,12.95,13.34]) {
     const ray=new Raycaster(new Vector3(x,y,2.048),new Vector3(0,0,1));
     const [top]=ray.intersectObject(shell);
-    assert.ok(top?.point.z>4.65,`roof over ${x}, ${y} at ${top?.point.z}`);
+    assert.ok(top?.point.z>=2.759 && top.point.z<=2.951,`roof over ${x}, ${y} at ${top?.point.z}`);
   }
 });
 

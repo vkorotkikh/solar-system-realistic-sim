@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Group, Raycaster, Vector3 } from 'three';
 import { quarters } from './habitation.mjs';
+import { marinePrep } from './marinePrep.mjs';
+import layout from './layout.json' with { type: 'json' };
 
 test('every twin and triple cabin has a four-point restraint on each mattress', () => {
   const rooms = new Group();
@@ -23,6 +25,24 @@ test('every twin and triple cabin has a four-point restraint on each mattress', 
       for (const [along,across] of [[.08,.05],[.38,.23],[-.036,.3]]) {
         probe.ray.origin.set(bed.x+side*across, bed.y+head*along, bed.z+.45);
         assert.ok(probe.intersectObjects(belts).length, 'belt at ' + probe.ray.origin.toArray());
+      }
+    }
+  }
+});
+
+test('the Chariot 02 passage has grab rails on both walls outside the stair rails', () => {
+  const room = new Group();
+  marinePrep(room);
+  room.updateMatrixWorld();
+  const z = layout.troopDecks[0];
+  const probe = new Raycaster(new Vector3(),new Vector3(),0,2.15);
+  for (const side of [-1,1]) {
+    probe.ray.direction.set(side,0,0);
+    for (const y of [-10.37,-11.47,-12.57]) {
+      for (const height of [1.183,2.913]) {
+        probe.ray.origin.set(0,y,z+height);
+        const [rail] = probe.intersectObjects(room.children);
+        assert.ok(rail?.distance>1.68 && rail.distance<1.90,'rail missing or obstructing stair');
       }
     }
   }
