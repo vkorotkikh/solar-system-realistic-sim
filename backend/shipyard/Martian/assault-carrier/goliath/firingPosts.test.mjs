@@ -48,15 +48,21 @@ for (const deck of [0,1,2,3]) {
   });
 }
 
-test('a hit sends a guard behind a crate, a partner fires, then the guard steps back out', () => {
+test('a hit sends an outboard guard behind a riser, a partner fires, then the guard steps back out', () => {
   const {field,targets,step,eye,reset} = setup(1);
-  const [guard] = targets;
+  // The side passage opens a line between the guard and armored riser.
+  eye.set(-4,5.8,2.048);
+  assert.ok(field.walkable(eye));
+  const guard = targets[2];
   const initial = structuredClone(targets);
   function run() {
     const shots = [];
     let hiding = 0, helped = false, resumed = false, refuge;
     for (let i=0;i<8*hz;i++) {
-      if (i===hz) guard.impact = {id:1};
+      if (i===hz) {
+        assert.ok(guard.visible);
+        guard.impact = {id:1};
+      }
       const events = [];
       step(1/hz,eye,events);
       shots.push(...events);
@@ -64,7 +70,7 @@ test('a hit sends a guard behind a crate, a partner fires, then the guard steps 
         refuge ??= guard.refuge.clone();
         assert.deepEqual(guard.refuge,refuge);
       }
-      if (guard.sheltered && !guard.visible) {
+      if (i>=hz && guard.sheltered && !guard.visible) {
         assert.ok(field.blocked(guard.position.clone().setZ(1.8),eye));
         hiding++;
         if (events.some(e => e.targetId!==guard.id)) helped = true;

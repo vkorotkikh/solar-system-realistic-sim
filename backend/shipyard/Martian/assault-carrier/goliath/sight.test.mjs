@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Matrix4, PerspectiveCamera, Raycaster, Vector3 } from 'three';
+import { Box3, Matrix4, PerspectiveCamera, Raycaster, Vector3 } from 'three';
 import { createDrill } from './drill.mjs';
 import { rifleReload } from './reload.mjs';
-import { createGoliath } from './rig.mjs';
+import { createGoliath, strideLength } from './rig.mjs';
 import { createSight } from './sight.mjs';
 import { rifleSlots } from './vestSlots.mjs';
 
@@ -212,6 +212,73 @@ test('the visor holds the optic, barrel and support hand steady from rest to a j
       for (const [j,part] of parts.entries()) {
         assert.ok(pixel(part).distanceTo(rest[j])<2,part.name+' drifted over 2 pixels at 1080p');
       }
+    }
+  }
+});
+
+test('a sprint lowers both rifles, yields to a reload and clears the shot before firing', t => {
+  const {camera,rig,sight} = fixture(t);
+  const reticle = camera.getObjectByName('Rifle reticle');
+  const barrel = rig.root.getObjectByName('Rifle muzzle');
+  function frame(sprint,focus=0,reload=0) {
+    rig.pose({weapon:'rifle',stride:1,sprint,reload});
+    sight.update('rifle',0,0,0,reload,focus,1,sprint);
+    camera.updateMatrixWorld(true);
+    return {
+      dot:reticle.getWorldPosition(new Vector3()).project(camera),
+      muzzle:sight.muzzle('rifle').project(camera),
+      live:barrel.getWorldPosition(new Vector3()),
+    };
+  }
+  for (const aspect of [16/9,390/844]) {
+    camera.aspect = aspect;
+    camera.fov = 68;
+    camera.updateProjectionMatrix();
+    const jog = frame(0), run = frame(1);
+    assert.ok(run.dot.y < jog.dot.y-.28 && run.dot.y > -1 && Math.abs(run.dot.x)<1);
+    assert.ok(run.muzzle.y < jog.muzzle.y-.35 && run.muzzle.y > -1);
+    assert.ok(run.live.z < jog.live.z-.28);
+    assert.deepEqual(frame(1,0,.5),frame(0,0,.5));
+  }
+  const lifted = frame(0,1);
+  for (const fps of [30,60,120]) {
+    for (let i=0;i<fps/4;i++) sight.carry(1,1/fps,false);
+    assert.equal(sight.carry(1,0,false),1);
+    const partial = sight.carry(0,1/fps,false);
+    assert.ok(partial>0 && partial<1);
+    for (let i=0;i<fps/4;i++) sight.carry(0,1/fps,false);
+    assert.equal(sight.carry(0,0,false),0);
+    sight.carry(1,.25,false);
+    assert.deepEqual(frame(sight.carry(1,1/fps,true),1),lifted);
+  }
+  assert.ok(Math.hypot(lifted.dot.x,lifted.dot.y)<1e-9);
+  assert.deepEqual(frame(NaN,1),lifted);
+});
+
+test('running contacts stay planted before a braced slide puts the right knee on deck', t => {
+  const {rig} = fixture(t);
+  const part = name => rig.root.getObjectByName(name);
+  const position = name => part(name).getWorldPosition(new Vector3());
+  const stride = 1.65;
+  for (let i=-12;i<=12;i++) {
+    const cycle = .25+i/48/stride;
+    rig.root.position.y = -strideLength*stride*cycle;
+    rig.pose({weapon:'rifle',stride,sprint:1,gaitPhase:cycle*2*Math.PI});
+    const planted = position('Left ankle');
+    assert.ok(Math.abs(planted.y+.25*strideLength*stride)<1e-6);
+    assert.ok(Math.abs(planted.z-.157)<1e-6);
+  }
+  rig.root.position.y = 0;
+  const sole = new Box3();
+  for (const clearance of [Infinity,.475]) {
+    for (const gaitPhase of [0,Math.PI/2,Math.PI]) {
+      rig.pose({weapon:'rifle',stride,slide:1,clearance,gaitPhase});
+      rig.root.updateMatrixWorld(true);
+      assert.ok(position('Right knee').z<.13);
+      assert.ok(Math.abs(sole.setFromObject(part('Left ankle'),true).min.z)<1e-6);
+      assert.ok(Math.abs(sole.setFromObject(part('Right ankle'),true).min.z)<.001);
+      assert.ok(position('Left ankle').y <= (clearance===Infinity ? -.37 : 1e-6));
+      assert.ok(new Vector3(0,-1,0).transformDirection(part('Rifle muzzle').matrixWorld).y<-.99999);
     }
   }
 });

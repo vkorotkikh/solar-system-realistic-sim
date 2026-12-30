@@ -1,4 +1,5 @@
 import { Group, MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
+import { lowCarry } from './aim.mjs';
 import { createDrawPreview } from './rifle.mjs';
 import { handlingAt, rifleReload } from './reload.mjs';
 
@@ -84,7 +85,17 @@ export function createSight(camera, suit) {
     return line;
   }
 
-  function update(weapon,kick=0,time=0,pitch=0,reload=0,focus=1,pace=0) {
+  // One transition for the live rig and visor. Let the stock settle after
+  // releasing Shift, but put it on target before a shot in this frame.
+  let lowered = 0;
+  function carry(sprint,dt,firing) {
+    const target = !firing && Number.isFinite(sprint) ? MathUtils.clamp(sprint,0,1) : 0;
+    if (dt>0 && Number.isFinite(dt)) lowered = MathUtils.damp(lowered,target,22,dt);
+    if (firing || Math.abs(lowered-target)<.012) lowered = target;
+    return lowered;
+  }
+
+  function update(weapon,kick=0,time=0,pitch=0,reload=0,focus=1,pace=0,sprint=0,slide=0) {
     const rifleMode = weapon === 'rifle';
     view.visible = rifleMode || weapon === 'wrist';
     if (!view.visible) return;
@@ -119,7 +130,8 @@ export function createSight(camera, suit) {
       }
       // Pivot about the glass. The bore rises as the stock kicks back,
       // then settles more slowly. The dot stays on the shot ray.
-      const carry = (1-focus)*(1-cant);
+      const hip = (1-focus)*(1-cant);
+      const run = lowCarry(sprint,slide,kick,cant);
       const rise = kick*(2-kick);
       // Turn the magazine well toward the support hand. Let the impact
       // of the box seating lift the stock before the action runs forward.
@@ -132,8 +144,9 @@ export function createSight(camera, suit) {
         - MathUtils.smoothstep(reload,seat,chamber);
       const wide = MathUtils.smoothstep(camera.fov,49,68);
       const roll = .265*cant-.15*draw;
-      view.rotation.set(.018*rise+.19*cant+.002*draw-.045*carry,.46*cant-.025*draw+.13*reach*carry,
-        .045+.04*Math.max(0,-pitch)-.018*kick-roll+.19*carry,'YXZ');
+      view.rotation.set(.018*rise+.19*cant+.002*draw-.045*hip-.31*run,
+        .46*cant-.025*draw+reach*(.13*hip+.16*run),
+        .045+.04*Math.max(0,-pitch)-.018*kick-roll+.19*hip+.08*run,'YXZ');
       raised.set(.034+drift+.115*draw*MathUtils.clamp(camera.aspect-1,0,1.5),-.017+breath+.021*draw+.012*seatLift,
         -.68-.38*(1-reach)-.355*draw+.21*draw*wide);
       if (draw>0) {
@@ -146,9 +159,10 @@ export function createSight(camera, suit) {
       view.position.copy(center).applyQuaternion(view.quaternion).negate()
         .addScaledVector(forward,.445+breath-.03*kick)
         .lerp(raised,cant);
-      // The arms absorb each footfall. Keep just a slight drop at speed.
-      view.position.x += (.11+drift)*reach*carry;
-      view.position.y -= (.086+.0006*pace)*carry;
+      // Keep the jog steady. At a sprint, drop the stock below the
+      // sightline and swing the muzzle down and across the operator.
+      view.position.x += reach*((.11+drift)*hip+.045*run);
+      view.position.y -= (.086+.0006*pace)*hip+.098*run;
     } else {
       right.matrix.copy(braced);
       // Draw the elbow back and down so the swept housing clears the sight.
@@ -179,7 +193,7 @@ export function createSight(camera, suit) {
     return tips[weapon].getWorldPosition(new Vector3());
   }
 
-  return {aim,update,muzzle,rotor:right.getObjectByName('Wrist rotor'),dispose() {
+  return {aim,carry,update,muzzle,rotor:right.getObjectByName('Wrist rotor'),dispose() {
     view.removeFromParent();
   }};
 }

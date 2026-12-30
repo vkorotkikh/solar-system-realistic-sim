@@ -15,20 +15,23 @@ const jog = stride => MathUtils.smoothstep(stride,.8,1);
 
 // Leave the short brace at the hatch on two feet. Unload the knee before
 // the first full low stride, when the boots need to alternate support.
-export function kneelWeight({crouch=0,walk=0,airBlend=0,landing=0}) {
-  return MathUtils.smoothstep(crouch,.36,1)*(1-MathUtils.smoothstep(walk,0,.3))
+export function kneelWeight({crouch=0,walk=0,airBlend=0,landing=0,slide=0,room=1}) {
+  // In open space start folding the knee before the last step ends.
+  // Stay over both heels longer to clear a nearby bulkhead.
+  const brace = MathUtils.smoothstep(crouch,.36,1)*(1-MathUtils.smoothstep(walk,0,.3));
+  return Math.max(brace,room*MathUtils.smoothstep(slide,0,1))
     *(1-MathUtils.smoothstep(airBlend,0,.5))*(1-MathUtils.smoothstep(landing,0,.6));
 }
 
 export function gait(motion,lean=0,roll=0) {
-  const {walk,swing,gaitPhase,room,relaxed,display,travelAngle,airBlend,landing,kick,crouch=0} = motion;
+  const {walk,extension,swing,gaitPhase,room,relaxed,display,travelAngle,airBlend,landing,kick,crouch=0} = motion;
   // Jog near a wall or when stepping sideways. Shorten the planted
   // interval instead of slowing the boot relative to the deck.
   const lateral = Math.abs(Math.sin(travelAngle));
   // Leave room for the boot to swing forward when coming off the deck.
   const reach = (.14-.04*crouch + (.24-.08*crouch)*room)*(1-.6*airBlend*(1-room))/(1+lateral*lateral);
-  const contact = reach / Math.max(reach,walk*strideLength/4);
-  const across = walk*strideLength/4 * contact * lateral;
+  const contact = reach / Math.max(reach,walk*extension*strideLength/4);
+  const across = walk*extension*strideLength/4 * contact * lateral;
   // Widen the stance enough to pass the other greave on a side step.
   // The cinematic walk starts and finishes on the same pair of tracks.
   const stance = offset + (display ? .024 : .049*relaxed-.049*Math.min(1,walk*2.5));
@@ -38,7 +41,7 @@ export function gait(motion,lean=0,roll=0) {
   const load = .076*swing*swing + .035*jog(walk)*(walk*walk-swing*swing)
     + .009*walk*walk*(1+Math.sin(2*gaitPhase));
   const drop = .009*relaxed + .006*walk + .012*walk*walk
-    + load*contact*contact + 1.2*track*across + .17*landing + .012*kick;
+    + load*Math.min(1,contact*extension)**2 + 1.2*track*across + .17*landing + .012*kick;
   const legHeight = hipZ-ankleZ-drop;
   const upright = Math.sqrt(legHeight*legHeight + offset*offset - track*track);
   // Part of the visor drop comes from leaning over the knees. Leave some
@@ -70,7 +73,7 @@ const heelReach = shinLength*Math.sin(shinPitch+restShin)-kneeReach;
 const legAxis = new Vector3(), swivel = new Quaternion(), up = new Vector3(0,0,1);
 
 export function step({side,thigh,shin,boot},phase,contact,track,stepOffset,motion) {
-  const {walk:stride,travelAngle,airBlend,thrust,rise,fall,landing,room,crouch=0} = motion;
+  const {walk:stride,extension,slide,travelAngle,airBlend,thrust,rise,fall,landing,room,crouch=0} = motion;
   // Center stance at phase .5. Match deck velocity at both ends of the
   // swing while damping the tangent to stay inside the available arc.
   const u = (phase + 1.5 + .5*contact) % 2;
@@ -112,9 +115,12 @@ export function step({side,thigh,shin,boot},phase,contact,track,stepOffset,motio
   const cross = base*forward+drift*lateral;
   const center = base*lateral-drift*forward;
   const limit = Math.sqrt(Math.max(0,(thighLength+shinLength)**2+offset**2-z*z-cross*cross));
-  const target = strideLength/4 * stride * contact * travel + side*stepOffset;
+  const target = strideLength/4 * stride * extension * contact * travel + side*stepOffset;
   const distance = MathUtils.clamp(target,center-limit,center+limit);
   let x = base-distance*lateral, y = distance*forward+drift;
+  // Slide on the right knee plate and left sole. Extend the left boot
+  // only after the hips are low and there is space clear of bulkheads.
+  if (side>0) y -= .38*room*slide*slide;
   const kneel = kneelWeight(motion);
   const rear = side < 0 ? kneel : 0;
   const fold = rear*rear*(1-room);

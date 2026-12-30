@@ -25,7 +25,9 @@ body{margin:0;overflow:hidden;user-select:none}
 #tools #scenario{width:78px}
 #scenario option{background:#07131e;color:#f1f7fc}
 #tools svg{vertical-align:middle;width:16px;fill:none;stroke:currentColor;stroke-width:1.8}
-#help svg,#diagnostics svg{display:none}
+#help svg,#diagnostics svg,#look svg{display:none}
+#tools #pause{color:#a4e2eb}
+#pause kbd{margin:0 0 0 4px}
 #tools #reset{width:36px}
 #reload,#crouch,#fire{margin-left:6px}
 #controls #fire{min-width:84px;background:var(--warm);color:#14171b;border-color:#ffc5a3;touch-action:none}
@@ -41,16 +43,35 @@ button kbd{
   display:inline-block;border:1px solid;border-radius:3px;min-width:16px;
   text-align:center;margin-right:7px;color:inherit;opacity:.76;
 }
-#guide{width:min(480px,92vw);max-height:90dvh;padding:0;background:#0c161ff5;color:inherit;border:1px solid var(--line);border-radius:6px}
-#guide::backdrop{background:#02080db3}
-#guide section{padding:20px 22px 0}
-#guide h1{margin:3px 0 10px;font-size:24px}
+#guide{
+  width:min(540px,94vw);max-height:92dvh;padding:0;
+  background:#0c1924fa;color:inherit;border:1px solid var(--line);border-radius:7px;
+  box-shadow:0 16px 80px #02080db3;accent-color:#a4e2eb;
+}
+#guide[open]{display:flex;flex-direction:column}
+#guide::backdrop{background:#02080da6}
+#guide header,#guide footer{display:flex;align-items:center;gap:6px;padding:14px 20px;background:#07131e}
+#guide header{border-bottom:1px solid var(--line)}
+#guide header div{margin-right:auto}
+#guide header button[aria-pressed=true]{color:#a4e2eb;background:#12313e;border-color:currentColor}
+#guide section{padding:0 20px;overflow:auto;overscroll-behavior:contain}
+#guide h1{margin:0;font-size:24px;line-height:1.25}
+#guide h2{font:600 12px/1.5 ui-monospace,monospace;color:#a4e2eb;letter-spacing:.12em;text-transform:uppercase;margin:18px 0 8px}
 #guide small,#guide a,#guide strong{color:var(--warm)}
 #guide p{margin:10px 0}
-#guide .graphics{display:flex;gap:12px;align-items:center;justify-content:space-between;border-block:1px solid var(--line);margin:12px 0;padding:10px 0}
-#quality{background:#101f2c;color:#d6f2ff;border:1px solid #4e7188;padding:6px 8px;border-radius:4px;font:inherit}
-#guide footer{position:sticky;bottom:0;background:#0c161f;border-top:1px solid var(--line);padding:12px;display:flex;gap:6px;justify-content:space-between}
-#guide #resume{background:#a4e2eb;color:#07131e}
+#settings>label,#settings>div{display:flex;gap:12px;align-items:center;justify-content:space-between;min-height:46px}
+#settings label{cursor:pointer}
+#settings>label{border-top:1px solid #aec9d526}
+#settings input[type=checkbox]{width:19px;height:19px;margin:0}
+#settings #quality,#sensitivity{background:#101f2c;color:#d6f2ff;border:1px solid #4e7188;padding:7px 8px;border-radius:4px;font:inherit}
+#sensitivity{width:6em;box-sizing:border-box;font-variant-numeric:tabular-nums}
+#sensitivity-slider{flex:1;min-width:60px;margin:0;cursor:pointer;touch-action:pan-y}
+#guide #sensitivity-default{padding:6px 10px;color:#a4e2eb}
+#settings p{margin:0 0 12px;color:#a8bfcc;font-size:13px}
+#guide footer{border-top:1px solid var(--line);justify-content:space-between}
+#guide #resume{background:#a4e2eb;color:#07131e;border-color:transparent}
+#guide #resume:hover{background:#effdff}
+#guide #resume:focus-visible{outline-offset:3px}
 dl{display:grid;grid-template-columns:2fr 3fr;gap:6px;margin:16px 0;padding:14px 0;border-block:1px solid var(--line)}
 dd{margin:0;color:#a4e2eb}
 #stick,#lift [data-key]{display:none;touch-action:none}
@@ -59,7 +80,19 @@ dd{margin:0;color:#a4e2eb}
   #tools{top:max(7px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));gap:4px}
   #tools :is(a,button,select){padding:9px 5px;font-size:11px;height:38px}
   #tools #scenario{width:69px}
-  #look{display:none}
+}
+@media(max-width:1640px),(max-height:620px),(pointer:coarse){
+  #diagnostics span{display:none}
+  #diagnostics svg{display:inline}
+  #tools #diagnostics{width:36px}
+}
+@media(max-width:1460px),(max-height:620px),(pointer:coarse){
+  #help span,#look span{display:none}
+  #help svg,#look svg{display:inline}
+  #tools :is(#help,#look){width:36px}
+}
+@media(min-width:951px) and (max-width:1240px){
+  #tools{gap:2px}
 }
 @media(max-width:1120px){
   #hud .visor-mark{display:none}
@@ -79,8 +112,11 @@ dd{margin:0;color:#a4e2eb}
   #lift{right:max(10px,env(safe-area-inset-right));display:grid;grid-template-columns:repeat(4,44px);gap:4px}
   #lift [data-key]{display:block}
   #lift button{height:44px;padding:0}
-  #lift #crouch{grid-column:span 2}
-  #lift :is([data-key=Space],[data-key=KeyC]){font-size:20px}
+  #lift #crouch{grid-column:span 2;font-size:11px}
+  #lift [data-key=KeyC]{font-size:20px}
+  #lift [data-key=Space]{font-size:11px;line-height:1.15}
+  #lift [data-key=Space] span{display:block;color:#a4e2eb}
+  #lift #crouch::after{content:' / Slide'}
   #lift svg{width:26px;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
   #lift [data-key=KeyE] svg{transform:scaleX(-1)}
   .goliath-hud .visor-instrument{bottom:calc(var(--thumbs) + 101px)}
@@ -96,27 +132,29 @@ dd{margin:0;color:#a4e2eb}
   #controls button{font-size:11px;padding-inline:1px}
   #controls #fire{min-width:40px}
 }
-@media(max-width:540px){
+@media(max-width:620px){
   #tools :is(a,button,select){padding-inline:4px}
-  #diagnostics span{display:none}
-  #diagnostics svg{display:inline}
-  #tools #diagnostics{width:36px}
+  #tools a span{display:none}
+  #tools :is(a:first-child,#reset,#help,#diagnostics,#look,#pause){width:32px;text-align:center}
+  #guide :is(header,footer){padding:12px}
+  #guide header button{padding:9px}
   #guide footer>*{font-size:12px;padding-inline:6px}
 }
 @media(max-width:540px) and (min-height:400px) and (max-height:560px){
   #hud.house-active #hud-lock{top:calc(150px + env(safe-area-inset-top))}
 }
-@media(max-width:390px){
-  #tools a span,body:not(.mission) #help span{display:none}
-  body:not(.mission) #help svg{display:inline}
-  #tools :is(a:first-child,#reset),body:not(.mission) #tools #help{width:32px;text-align:center}
-}
+@media(max-width:380px){#tools #mode{display:none}}
 @media(max-width:365px){
   #controls button{font-size:11px;padding-inline:1px}
   #controls #fire{min-width:40px}
-  #guide footer{padding:8px;gap:4px}
+  #guide :is(header,footer){padding:8px;gap:4px}
+  #guide header small{display:none}
   #guide footer>*{padding-inline:4px}
   #guide section{padding-inline:14px}
+}
+@media(max-height:480px){
+  #guide :is(header,footer){padding-block:7px}
+  #guide header small{display:none}
 }
 
 /* Mouse capture frees the edges of the visor on every map. */
@@ -161,7 +199,7 @@ body:has([value=ship]:checked) .earth,body:not(:has([value=ship]:checked)) .ship
 </style>
 </head>
 <body>
-<canvas id="range" tabindex="0" aria-label="Goliath Mk II. Turn with the mouse or arrow keys. Move with WASD. Hold Q or E to lean. Press F to interact. Click, tap or press Enter to fire. Open Controls to pause."></canvas>
+<canvas id="range" tabindex="0" aria-label="Goliath Mk II. Turn with the mouse or arrow keys. Move with WASD. Hold Q or E to lean. Press F to interact. Click, tap or press Enter to fire. Press Escape or P to pause and open options."></canvas>
 <div id="loading" role="status">Starting Goliath Mk II…</div>
 <div id="hud"></div>
 <nav id="tools" aria-label="Missions and training">
@@ -178,15 +216,20 @@ body:has([value=ship]:checked) .earth,body:not(:has([value=ship]:checked)) .ship
   </select>
   <a id="mode" href="#lanes">Lanes</a>
   <button id="reset" title="Reset" aria-label="Reset"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3v6h6M3.4 9a7 7 0 1 1 1 5"/></svg></button>
+  <button id="pause" aria-haspopup="dialog" aria-controls="guide" aria-label="Pause" aria-keyshortcuts="P Escape" title="Pause and options (P or Esc)">
+    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3v14m8-14v14" stroke-width="3.5"/></svg><kbd>P</kbd>
+  </button>
   <button id="help" aria-haspopup="dialog" aria-controls="guide" aria-label="Controls" title="Controls">
     <span>Controls</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6a4 4 0 1 1 6 3.5Q10 10.5 10 13M10 15v2"/></svg>
   </button>
-  <button class="operation" id="diagnostics" aria-pressed="false" aria-keyshortcuts="F2" aria-label="Squad diagnostics" title="Toggle squad diagnostics (F2)">
-    <span>Squad</span><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M1 10h5m8 0h5M10 1v5m0 8v5m0-5 5-5"/></svg>
+  <button id="diagnostics" aria-pressed="false" aria-keyshortcuts="F2" aria-label="Diagnostics" title="Toggle diagnostics (F2)">
+    <span>Diagnostics</span><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M1 10h5m8 0h5M10 1v5m0 8v5m0-5 5-5"/></svg>
   </button>
-  <button id="look" aria-pressed="false" title="Turn with the mouse. Press Esc to release the cursor.">Mouse look</button>
+  <button id="look" aria-label="Mouse look" aria-pressed="false" title="Capture the mouse without firing. Esc pauses and releases the cursor.">
+    <span>Mouse look</span><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="1.5" width="12" height="17" rx="6"/><path d="M10 2v7M4 9h12"/></svg>
+  </button>
 </nav>
-<div id="stick" role="group" aria-label="Drag to move"><i></i></div>
+<div id="stick" role="group" aria-label="Drag to move. Push past the top edge to sprint."><i></i></div>
 <button id="interact" aria-keyshortcuts="F" hidden>Interact</button>
 <div id="controls" role="group" aria-label="Suit controls">
   <button data-weapon="wrist" aria-pressed="false"><kbd>1</kbd>Wrist</button>
@@ -202,50 +245,71 @@ body:has([value=ship]:checked) .earth,body:not(:has([value=ship]:checked)) .ship
     <button data-key="KeyE" aria-label="Lean right" aria-keyshortcuts="E" title="Hold to lean right (E)">
       <svg viewBox="0 0 28 24" aria-hidden="true"><use href="#lean-icon"/></svg>
     </button>
-    <button data-key="Space" aria-label="Boost" title="Hold to boost (Space)">↑</button>
-    <button id="crouch" aria-pressed="false" aria-keyshortcuts="X" title="Toggle crouch (X)"><kbd>X</kbd>Crouch</button>
-    <button data-key="KeyJ" title="Jump (J)">Jump</button>
-    <button data-key="KeyC" aria-label="Descend" title="Descend (C)">↓</button>
+    <button data-key="Space" aria-keyshortcuts="Space J" aria-label="Jump. Hold to boost" title="Tap to jump, hold to boost (Space)">Jump<span>Boost</span></button>
+    <button id="crouch" aria-pressed="false" aria-keyshortcuts="X" title="Toggle crouch or slide while sprinting (X)"><kbd>X</kbd>Crouch</button>
+    <button data-key="ShiftLeft" aria-keyshortcuts="Shift" title="Hold while moving forward to sprint (Shift)">Run</button>
+    <button data-key="KeyC" aria-keyshortcuts="C" aria-label="Descend" title="Descend (C)">↓</button>
   </div>
   <button id="view" aria-pressed="true"><kbd>V</kbd><span>Chase</span></button>
   <button id="fire" aria-keyshortcuts="Enter"><kbd aria-hidden="true">Enter</kbd>Fire</button>
 </div>
 <dialog id="guide" aria-labelledby="title">
-  <section>
-    <small>MMC &nbsp; / &nbsp; GOLIATH MK II</small>
-    <h1 id="title">Suit controls</h1>
-    <label class="graphics">Graphics
+  <header>
+    <div><small>GOLIATH MK II</small><h1 id="title">Paused</h1></div>
+    <button id="options" aria-controls="settings" aria-pressed="true">Options</button>
+    <button id="bindings" aria-controls="instructions" aria-pressed="false">Controls</button>
+  </header>
+  <section id="settings" aria-labelledby="options">
+    <h2>Graphics</h2>
+    <label>Quality
       <select id="quality"><option value="fast">Performance</option><option value="balanced" selected>Balanced</option><option value="high">High resolution</option></select>
     </label>
+    <label>Reduce camera motion <input type="checkbox" id="reduced-motion"></label>
+    <h2>Mouse</h2>
+    <label>Mouse sensitivity <input id="sensitivity" type="number" inputmode="decimal" step="any" aria-describedby="sensitivity-help"></label>
+    <div>
+      <input id="sensitivity-slider" type="range" step=".001" aria-label="Adjust mouse sensitivity">
+      <button id="sensitivity-default">Default</button>
+    </div>
+    <p id="sensitivity-help">CS2 scale · 0.022° per mouse unit at 1.00. Your pointer settings can affect turns.</p>
+    <label>Invert Y axis <input type="checkbox" id="invert-y"></label>
+  </section>
+  <section id="instructions" aria-labelledby="bindings" hidden>
     <div class="operation">
       <p class="earth"><strong>Earth</strong> · Wait for the Chariot to land and lower its ramp. Cross the plaza with Goliath 2, breach the gate and clear the facility.</p>
-      <p class="ship"><strong>Ship</strong> · The pod attaches and blasts through the hull automatically. Board with Goliath 2 and clear three decks. Use the lift on each cleared deck to advance. Health, fuel and ammunition carry over.</p>
+      <p class="ship"><strong>Ship</strong> · The pod attaches and blasts through the hull automatically. Board with your squad and clear three decks. Use the lift on each cleared deck to advance. Health, fuel and ammunition carry over.</p>
     </div>
-    <p class="practice"><strong>CQB</strong> · Disable all five drones before your suit fails. Move or fire to start. Select Lanes for target practice.</p>
+    <p class="practice"><strong>CQB</strong> · Your armor takes hits first. Disable all five drones before your health runs out. Move or fire to start. Select Lanes for target practice.</p>
     <dl>
       <dt>Look and turn</dt><dd>Move the mouse, swipe or use arrow keys</dd>
-      <dt>Move</dt><dd>WASD or left stick. W follows your view. Hold Shift to jog.</dd>
+      <dt>Pause / resume</dt><dd>P or Esc. Esc also releases the mouse.</dd>
+      <dt>Move</dt><dd>WASD or left stick. W follows your view.</dd>
+      <dt>Sprint</dt><dd>Hold Shift or Run while moving forward, or push the stick past the top edge.</dd>
       <dt>Lean</dt><dd>Hold Q for left or E for right. Release to center.</dd>
-      <dt>Crouch or stand</dt><dd>X or tap Crouch</dd>
+      <dt>Crouch or slide</dt><dd>Press X or tap Crouch. At speed you slide and finish crouched. Press again to stand.</dd>
       <dt class="operation">Interact</dt><dd class="operation">Press F or tap the prompt at the gate or lift.</dd>
       <dt>Aim down sights</dt><dd>Hold the right mouse button or Aim</dd>
       <dt>Fire</dt><dd>Click, tap or press Enter to fire through the center sight. Hold Fire for a burst.</dd>
-      <dt>Jump</dt><dd>J</dd>
-      <dt>Boost / descend</dt><dd>Space / C</dd>
+      <dt>Jump / boost</dt><dd>Tap Space or Jump to hop off the deck. Hold for jet thrust. J also jumps.</dd>
+      <dt>Descend</dt><dd>Hold C or the down arrow button.</dd>
       <dt>Mag boots</dt><dd>B</dd>
       <dt>Chase / visor</dt><dd>V</dd>
       <dt>Weapon</dt><dd>1 Wrist · 2 Rifle · 3 Missile</dd>
       <dt>Reload</dt><dd>R</dd>
-      <dt class="operation">Squad diagnostics</dt><dd class="operation">F2 or tap Squad to watch live roles and shot paths. Combat continues.</dd>
+      <dt>Diagnostics</dt><dd>F2 or tap Diagnostics for a tactical overview during play or after the round. Combat continues.</dd>
     </dl>
-    <p>Click the scene to capture the mouse and fire. Choose Mouse look to capture without firing. Press Esc to release the cursor. Open Controls to pause.</p>
+    <p>Click the scene to capture the mouse and fire. Choose Mouse look to capture without firing. Resume leaves the cursor free.</p>
     <p>On a touchscreen, hold either lean icon beside Aim to peek out of cover. Drag Aim to track a target or Fire to steer a burst.</p>
     <p>The rifle fires 10 rounds per second. Each magazine holds 50 rounds and the vest carries six spares. Reloading early discards the remaining rounds. Reset restarts the scenario and restores supplies.</p>
-    <p>In visor view, the map turns with you. Green marks your wingmate, amber marks your objective and red marks unobstructed contacts within 18 m.</p>
+    <p>In visor view, the map turns with you. Green marks allies, amber marks your objective and red marks unobstructed contacts within 18 m.</p>
     <p>For missiles, aim until the brackets close. Press L or tap Lock to toggle tracking.</p>
     <p>Hold boost to rise and release to fall. The jets cushion hard landings while fuel lasts.</p>
   </section>
-  <footer><button id="boots" aria-pressed="true">Mag boots</button><a id="wear">Wear on D13 ↗</a><button id="resume" autofocus>Resume</button></footer>
+  <footer>
+    <button id="boots" aria-pressed="true">Mag boots</button>
+    <a id="wear">Wear on D13 ↗</a>
+    <button id="resume" aria-keyshortcuts="P Escape" autofocus><kbd aria-hidden="true">P</kbd>Resume</button>
+  </footer>
 </dialog>
 <!-- viewer -->
 </body>

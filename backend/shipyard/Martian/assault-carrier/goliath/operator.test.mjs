@@ -73,3 +73,60 @@ test('invalid motion samples do not contaminate this frame or the following fram
   const valid = op.read(-1);
   assert.deepEqual([valid.turn,valid.tilt],[-.06,.03]);
 });
+
+test('a suit jumps on the first press and only boosts for a sustained hold', () => {
+  const op = createOperator();
+  const sample = dt => {
+    const {jump,lift} = op.read(dt,true);
+    return [jump,lift];
+  };
+  op.press('Space',true);
+  op.press('Space',false);
+  assert.deepEqual(sample(.1),[true,0]);
+  assert.deepEqual(sample(.1),[false,0]);
+  op.press('Space',true);
+  assert.deepEqual(sample(.1),[true,0]);
+  op.press('Space',true,2);
+  op.press('Space',false);
+  assert.deepEqual(sample(.1),[false,0]);
+  assert.deepEqual(sample(.02),[false,1]);
+  op.release(2);
+  op.press('Space',true);
+  assert.deepEqual(sample(.02),[true,0]);
+  op.clear();
+  assert.deepEqual(sample(.3),[false,0]);
+  op.press('KeyJ',true);
+  assert.deepEqual(sample(.1),[true,0]);
+  assert.deepEqual(sample(.3),[false,0]);
+  op.press('KeyC',true);
+  assert.deepEqual(sample(.1),[false,-1]);
+});
+
+test('unarmored movement keeps immediate lift and never queues a jump on suit change', () => {
+  const op = createOperator();
+  op.press('Space',true);
+  const bare = op.read(.1);
+  assert.deepEqual([bare.jump,bare.lift],[false,1]);
+  assert.equal(op.read(.1,true).jump,false);
+});
+
+test('mouse options update raw look and aim while thumb and arrow response stay independent', () => {
+  const mouse = {gain:.0015,invertY:true};
+  const op = createOperator(mouse);
+  const motion = (touch=false) => {
+    op.turn(10,20,touch);
+    const {turn,tilt} = op.read(.1);
+    return [turn,tilt];
+  };
+  assert.deepEqual(motion(),[-.015,.03]);
+  op.press(operatorBindings.aim,true);
+  assert.deepEqual(motion(),[-.01,.02]);
+  mouse.gain = .003;
+  mouse.invertY = false;
+  assert.deepEqual(motion(),[-.02,-.04]);
+  mouse.invertY = true;
+  op.clear();
+  assert.deepEqual(motion(true),[-.05,-.1]);
+  op.press('ArrowUp',true);
+  assert.ok(op.read(.1).tilt>0);
+});

@@ -1,13 +1,41 @@
 import { createOperator, movementKeys, operatorBindings } from './operator.mjs';
+import { defaultSensitivity, maxSensitivity, minSensitivity } from './mouse.mjs';
+
+const $ = id => document.getElementById(id);
+
+function bindSettings(mouse) {
+  const number = $('sensitivity'), slider = $('sensitivity-slider');
+  const invert = $('invert-y'), reduced = $('reduced-motion');
+  for (const control of [number,slider]) {
+    control.min = minSensitivity;
+    control.max = maxSensitivity;
+    control.value = mouse.sensitivity;
+  }
+  function apply(value) {
+    if (Number.isFinite(value) && value!==mouse.sensitivity) mouse.setSensitivity(value);
+    number.value = slider.value = mouse.sensitivity;
+  }
+  // Leave incomplete edits such as "1." alone until the field commits.
+  number.oninput = () => {
+    if (number.validity.valid && Number.isFinite(number.valueAsNumber)) slider.value = number.value;
+  };
+  number.onchange = number.onblur = () => apply(number.valueAsNumber);
+  slider.oninput = () => apply(slider.valueAsNumber);
+  $('sensitivity-default').onclick = () => apply(defaultSensitivity);
+  invert.checked = mouse.invertY;
+  invert.onchange = () => mouse.setInvertY(invert.checked);
+  reduced.checked = mouse.reducedMotion;
+  reduced.onchange = () => mouse.setReducedMotion(reduced.checked);
+}
 
 export function rangeInput({select:changeWeapon,reload,toggleView,toggleBoots,toggleLock,toggleCrouch,reset,unlock,
-  mission=false,interact,toggleDiagnostics}) {
-  const $ = id => document.getElementById(id);
+  mission=false,interact,toggleDiagnostics,mouse,isOver=()=>false}) {
   const canvas = $('range'), guide = $('guide'), stick = $('stick'), look = $('look');
-  const operator = createOperator();
+  if (mouse) bindSettings(mouse);
+  const operator = createOperator(mouse);
   const {aim:aimKey,fire:fireKey} = operatorBindings;
   const buttons = new Map();
-  let drag,stickId,shot,jump=false,mouseLook=true;
+  let drag,stickId,shot,mouseLook=true,locked=false;
 
   // A tap and a reload can both land between render frames. Consume the
   // round before starting its reload, even if the trigger was released.
@@ -25,49 +53,71 @@ export function rangeInput({select:changeWeapon,reload,toggleView,toggleBoots,to
   const shortcuts = {
     Digit1:()=>select('wrist'), Digit2:()=>select('rifle'), Digit3:()=>select('missile'),
     [operatorBindings.crouch]:toggleCrouch, [operatorBindings.view]:toggleView,
-    [operatorBindings.boots]:toggleBoots, [operatorBindings.jump]:()=>{ jump = true; },
+    [operatorBindings.boots]:toggleBoots,
     KeyL:toggleLock, KeyR:requestReload, Enter:fire, NumpadEnter:fire,
   };
-  if (mission) {
-    shortcuts[operatorBindings.interact] = $('interact').onclick = () => interact();
-    shortcuts.F2 = $('diagnostics').onclick = toggleDiagnostics;
-  }
+  if (mission) shortcuts[operatorBindings.interact] = $('interact').onclick = () => interact();
+  shortcuts.F2 = $('diagnostics').onclick = toggleDiagnostics;
   function center() {
     stickId = undefined;
     operator.stick(0,0);
     stick.firstElementChild.style.transform = '';
   }
   function clear() {
-    jump = false;
     shot = drag = undefined;
     buttons.clear();
     operator.clear();
     center();
   }
-  function releaseMouse() {
-    mouseLook = false;
+  function panel(controls) {
+    $('settings').hidden = controls;
+    $('instructions').hidden = !controls;
+    $('options').setAttribute('aria-pressed',String(!controls));
+    $('bindings').setAttribute('aria-pressed',String(controls));
+    $(controls ? 'instructions' : 'settings').scrollTop = 0;
+  }
+  function pause(controls=false) {
     clear();
+    locked = mouseLook = false;
     if (document.pointerLockElement === canvas) document.exitPointerLock();
+    panel(controls);
+    if (!guide.open) guide.showModal();
+  }
+  function resume() {
+    clear();
+    mouseLook = true;
+    guide.close();
+    canvas.focus();
   }
   window.addEventListener('blur',clear);
   document.addEventListener('visibilitychange',clear);
   document.addEventListener('pointerlockchange',() => {
+    const active = document.pointerLockElement === canvas;
     // Escape can win the race against an asynchronous lock request.
-    if (!mouseLook && document.pointerLockElement === canvas) return document.exitPointerLock();
-    mouseLook = document.pointerLockElement === canvas;
+    if (active && (!mouseLook || guide.open)) return document.exitPointerLock();
+    const lost = locked && !active;
+    locked = mouseLook = active;
     // Acquiring the lock must preserve the initial click and held WASD.
-    if (!mouseLook) clear();
-    look.setAttribute('aria-pressed',String(mouseLook));
-    look.textContent = mouseLook ? 'Esc to release' : 'Mouse look';
+    if (!active) clear();
+    look.setAttribute('aria-pressed',String(active));
+    // Browsers can consume Esc themselves while the pointer is locked.
+    // The end screen releases the pointer explicitly and stays visible.
+    if (lost && !isOver()) pause();
   });
   document.addEventListener('mousemove',e => {
     if (document.pointerLockElement === canvas && !guide.open) operator.turn(e.movementX,e.movementY);
   });
   document.addEventListener('keydown',event => {
-    if (event.metaKey || event.ctrlKey || event.altKey || guide.open || document.hidden) return;
+    if (event.metaKey || event.ctrlKey || event.altKey || document.hidden) return;
     const {code,target} = event;
-    if (target.closest?.('select,input,textarea,[contenteditable]')) return;
-    if (code === 'Escape') return releaseMouse();
+    if (!guide.open && code!=='Escape' && code!=='F2' &&
+        target.closest?.('select,input,textarea,[contenteditable]')) return;
+    if (code==='Escape' || code==='KeyP') {
+      event.preventDefault();
+      if (!event.repeat) guide.open ? resume() : pause();
+      return;
+    }
+    if (guide.open) return;
     if (['Space','Enter','NumpadEnter'].includes(code) && target.closest?.('button,a')) return;
     if (!Object.hasOwn(shortcuts,code) && !movementKeys.includes(code)) return;
     event.preventDefault();
@@ -77,11 +127,12 @@ export function rangeInput({select:changeWeapon,reload,toggleView,toggleBoots,to
     operator.press(code,true);
   });
   document.addEventListener('keyup',e => operator.press(e.code,false));
-  document.addEventListener('pointerdown',unlock);
+  document.addEventListener('pointerdown',unlock,true);
   document.addEventListener('pointerup',unlock);
   // Return pointer users to flight controls. Keyboard users can still tab
   // through the toolbar and activate its focused control with Space or Enter.
   document.addEventListener('click',e => {
+    if (e.isTrusted && !e.detail) unlock();
     if (e.detail && !guide.open && e.target.closest('button')) canvas.focus();
   });
   for (const button of document.querySelectorAll('button[data-weapon]')) {
@@ -89,7 +140,7 @@ export function rangeInput({select:changeWeapon,reload,toggleView,toggleBoots,to
   }
   $('view').onclick = toggleView;
   $('crouch').onclick = toggleCrouch;
-  function failed() { look.textContent = 'Drag to look'; }
+  function failed() { look.title = 'Mouse capture unavailable. Drag to look.'; }
   function captureMouse() {
     mouseLook = true;
     if (document.pointerLockElement === canvas || !canvas.requestPointerLock) return;
@@ -105,9 +156,12 @@ export function rangeInput({select:changeWeapon,reload,toggleView,toggleBoots,to
   $('reload').onclick = requestReload;
   $('boots').onclick = toggleBoots;
   $('reset').onclick = () => {clear(); reset();};
-  $('help').onclick = () => {clear(); guide.showModal();};
-  $('resume').onclick = () => guide.close();
-  guide.onclose = () => canvas.focus();
+  $('pause').onclick = () => pause();
+  $('help').onclick = () => pause(true);
+  $('options').onclick = () => panel(false);
+  $('bindings').onclick = () => panel(true);
+  $('resume').onclick = resume;
+  guide.oncancel = e => { e.preventDefault(); resume(); };
 
   function release(e) {
     const id = e.pointerId;
@@ -140,7 +194,12 @@ export function rangeInput({select:changeWeapon,reload,toggleView,toggleBoots,to
     };
     button.onpointerup = button.onpointercancel = button.onlostpointercapture = release;
     button.onclick = e => {
-      if (e.detail === 0) activate?.();
+      if (e.detail === 0 && !guide.open) {
+        if (key==='Space') {
+          operator.press(key,true);
+          operator.press(key,false);
+        } else activate?.();
+      }
     };
   }
   function move(e) {
@@ -151,6 +210,8 @@ export function rangeInput({select:changeWeapon,reload,toggleView,toggleBoots,to
     const scale = Math.max(30,Math.hypot(x,y));
     if (!Number.isFinite(scale)) return;
     operator.stick(x/scale,-y/scale);
+    // Push past the rim to keep the other thumb free for a slide.
+    operator.press('ShiftLeft',y < -52,stickId);
     stick.firstElementChild.style.transform = 'translate('+(x/scale*30)+'px,'+(y/scale*30)+'px)';
   }
   stick.onpointerdown = e => {
@@ -190,6 +251,12 @@ export function rangeInput({select:changeWeapon,reload,toggleView,toggleBoots,to
     drag = startDrag(e);
     if (drag) canvas.setPointerCapture(e.pointerId);
   };
+  // Movement from a toolbar control back onto the scene is cursor travel.
+  // Discard just that boundary delta so choosing a weapon cannot swing the view.
+  let returning = false;
+  canvas.onpointerenter = e => {
+    returning = e.pointerType==='mouse' && !!e.relatedTarget && !document.pointerLockElement;
+  };
   canvas.onpointermove = e => {
     if (guide.open) return;
     if (e.pointerType === 'mouse') {
@@ -199,7 +266,8 @@ export function rangeInput({select:changeWeapon,reload,toggleView,toggleBoots,to
     }
     if (document.pointerLockElement === canvas) return;
     if (!drag && e.pointerType === 'mouse') {
-      if (mouseLook) operator.turn(e.movementX,e.movementY);
+      if (mouseLook && !returning) operator.turn(e.movementX,e.movementY);
+      returning = false;
       return;
     }
     pan(e,drag);
@@ -222,16 +290,14 @@ export function rangeInput({select:changeWeapon,reload,toggleView,toggleBoots,to
     release(e);
   };
   return {
-    get paused() { return guide.open || document.hidden; },
+    get paused() { return !!(guide.open || document.hidden); },
     read(dt) {
-      const input = operator.read(dt);
+      const input = operator.read(dt,true);
       input.aimX = input.aimY = 0;
-      input.jump = jump;
       input.trigger = !!shot || operator.down(fireKey) || operator.down('Enter') || operator.down('NumpadEnter');
       input.single = !!shot;
       input.reloadAfterShot = !!shot?.reload;
       shot = undefined;
-      jump = false;
       return input;
     },
   };

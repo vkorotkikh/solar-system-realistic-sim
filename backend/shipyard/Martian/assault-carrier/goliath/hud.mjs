@@ -15,15 +15,15 @@ const rim = `
   </svg>
   <div class="visor-integrity">
     <i><b id="hud-level"></b></i>
-    <span id="hud-system"></span>
+    <span id="hud-owner"></span><span id="hud-system"></span>
   </div>`;
 
 const weapons = { wrist:'Wrist MG', rifle:'Rifle', missile:'Missile pack' };
 const two = n => String(n).padStart(2,'0');
 
 // Report the physical pose, so a blocked lean doesn't signal a clear sightline.
-export function posture(crouch,lean) {
-  const stance = crouch>=.5 ? 'Crouched' : 'Standing';
+export function posture(crouch,lean,sprint=0,slide=0) {
+  const stance = slide>0 ? 'Sliding' : crouch>=.5 ? 'Crouched' : sprint>0 ? 'Sprinting' : 'Standing';
   return stance+(lean<-.1 ? ' · Lean left' : lean>.1 ? ' · Lean right' : '');
 }
 
@@ -36,6 +36,52 @@ function indicator(name,path) {
 
 function text(el, value) {
   if (el.textContent !== value) el.textContent = value;
+}
+
+// Suit armor absorbs fire before the marine takes damage. Use the same
+// symbols and readouts in both combat exercises, including chase view.
+export const vitals = `
+  <div class="hud-vitals">
+    <div id="house-marine">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 1h6v6h6v6h-6v6H7v-6H1V7h6Z"/></svg>
+      <span>Marine <span class="hud-full">health</span><span class="hud-short">HP</span></span>
+      <i><i id="house-gauge"></i></i><b id="house-health"></b>
+    </div>
+    <div id="mission-shell">
+      <svg viewBox="0 0 20 22" aria-hidden="true"><path d="M10 1 18 4V11Q17 17 10 21Q3 17 2 11V4Z M4 7l6 3 6-3"/></svg>
+      <span>Suit armor</span>
+      <i><i id="mission-plates"></i></i><b id="mission-armor"></b>
+    </div>
+  </div>`;
+
+export function meter(row,label,bar,value) {
+  const level = Number.isFinite(value) ? Math.ceil(Math.max(0,Math.min(100,value))) : 0;
+  if (label.textContent===String(level)) return;
+  label.textContent = level;
+  bar.style.width = level+'%';
+  row.classList.toggle('critical',level<=25);
+}
+
+export function trackVitals(el) {
+  let previousHealth = 100;
+  const impact = {until:0,threat:0};
+  return ({health,armor,time,playing,over,events=[]}) => {
+    meter(el.marine,el.health,el.gauge,health);
+    meter(el.shell,el.armor,el.plates,armor);
+    // A miss later in the same burst must not erase a damaging bearing.
+    if (!playing || over) impact.until = impact.threat = 0;
+    else for (const event of events) {
+      if (event.type!=='hostile' || event.wing) continue;
+      impact.threat = time+.7;
+      if (!(event.damage>0)) continue;
+      impact.until = time+.7;
+      impact.source = event.position;
+      impact.wounded = health<previousHealth;
+      impact.message = impact.wounded ? 'Marine hit' : armor>0 ? 'Armor hit' : 'Armor depleted';
+    }
+    previousHealth = health;
+    return impact;
+  };
 }
 
 // Track by drone ID so that a missing contact never inherits a neighbour's
@@ -134,17 +180,19 @@ ${instruments}${rim}    <div class="visor-mark"><svg aria-hidden="true" viewBox=
 
   return {
     update({weapon,armor,health,ammo,capacity,rifleSpares,reloading,reloadRequested=false,reloadProgress=0,reloadStage='',kills,speed,altitude=0,
-      fuel,boost,boots,aim,lowReady=false,aimX=0,aimY=0,hit,seeker,targets,time,pitch,yaw=-Math.PI/2,crouch,lean}) {
+      fuel,boost,boots,aim,lowReady=false,aimX=0,aimY=0,hit,seeker,targets,time,pitch,yaw=-Math.PI/2,crouch,lean,sprint,slide}) {
       hud.classList.toggle('low-ready',lowReady);
       const mode = aim ? 'visor' : 'chase';
       if (hud.dataset.view !== mode) hud.dataset.view = mode;
       if (hud.dataset.armament !== weapon) hud.dataset.armament = weapon;
       text(readout.weapon,weapons[weapon]);
       const level = Math.ceil(armor ?? health ?? fuel);
-      const system = armor!=null ? 'Armor' : health!=null ? 'Suit' : 'Fuel';
+      const system = armor!=null ? 'Armor' : health!=null ? 'Health' : 'Fuel';
+      text(readout.owner,armor!=null ? 'Suit ' : health!=null ? 'Marine ' : '');
       text(readout.system,system+'  '+level+'%');
       readout.level.style.width = level+'%';
       hud.classList.toggle('caution',level<=25);
+      hud.classList.toggle('suit-damaged',armor!=null && level<=25);
       const rifle = weapon === 'rifle';
       text(readout.spares,rifle ? rifleSpares + (rifleSpares === 1 ? ' spare mag' : ' spare mags') : '');
       text(readout.ammo,two(ammo));
@@ -166,7 +214,7 @@ ${instruments}${rim}    <div class="visor-mark"><svg aria-hidden="true" viewBox=
       text(readout.boots,boots ? 'Mag boots' : 'Boots off');
       text(readout.jets,boost ? 'Boost' : 'Fuel');
       text(readout.fuel,Math.ceil(fuel)+'%');
-      text(readout.posture,posture(crouch,lean));
+      text(readout.posture,posture(crouch,lean,sprint,slide));
       readout.tank.style.width = fuel+'%';
       readout.propellant.style.height = fuel+'%';
       hud.classList.toggle('walking',speed > .05);

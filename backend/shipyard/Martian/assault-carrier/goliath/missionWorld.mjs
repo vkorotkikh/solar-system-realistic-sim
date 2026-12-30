@@ -39,6 +39,7 @@ export function missionWorld(scene,plan) {
     get contact() { return landing?.contact ?? hatch.contact; },
     get bang() { return hatch.bang; },
     get boarding() { return hatch.boarding; },
+    get cabinTime() { return cabinTime; },
     get unseal() { return hatch.unseal; },
     update(eye,dt,reduced=false) {
       landing?.update(dt);

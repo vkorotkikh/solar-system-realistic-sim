@@ -1,5 +1,7 @@
 import { BufferAttribute, Color, DynamicDrawUsage, Group, InstancedMesh, MathUtils, Matrix4, Object3D } from 'three';
 import { batch } from '../../battlecruiser-precursor/model.mjs';
+import { deploymentAt } from './deployment.mjs';
+import { releaseBelts } from './releaseBelts.mjs';
 import { surface } from './helmetTools.mjs';
 import { addPatina } from './patina.mjs';
 import { createGoliath } from './rig.mjs';
@@ -170,14 +172,23 @@ function seatedSuit() {
   return {root,helmet,neck};
 }
 
-export function podMarines(parent,stations) {
-  if (!stations.length) return ()=>{};
+export function podMarines(parent,stations,texture=()=>null) {
+  // The two active suits already belong to the fireteam while seated.
+  // Only the remaining four passengers need the static shell batches.
+  const moving = [], parked = [];
+  for (const seat of stations) {
+    const launch = deploymentAt(seat.s,seat.y);
+    if (launch) moving.push(launch);
+    else parked.push(seat);
+  }
+  const retract = releaseBelts(parent,texture,moving);
+  if (!parked.length) return (boarding,reduced,time=0)=>retract(time);
   const {root,helmet,neck} = seatedSuit();
   const group = new Group();
   group.name = 'Goliath Mk II reserves';
   parent.add(group);
 
-  const riders = stations.map(({s,y},i)=>{
+  const riders = parked.map(({s,y},i)=>{
     const seat = new Matrix4().makeRotationZ(-s*Math.PI/2).setPosition(2.035*s,y,0);
     const phase = 2.4*i + .7*s;
     const tint = new Color(1+.11*Math.sin(phase),1,1+.14*Math.cos(phase));
@@ -212,6 +223,7 @@ export function podMarines(parent,stations) {
   // Contact throws the helmet towards the collar. Tuck the chin before
   // ignition, rock back on the pressure wave, then watch the hatch part.
   function update({arrival=-1,blast=-3,travel=0}={},reduced=false,time=0) {
+    retract(time);
     const impact = smoothstep(arrival,0,.1)-smoothstep(arrival,.1,.48);
     const recoil = smoothstep(blast,0,.08)-smoothstep(blast,.08,.36);
     riders.forEach(({s,phase,neck},i)=>{

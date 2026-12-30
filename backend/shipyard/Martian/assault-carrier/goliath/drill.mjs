@@ -101,7 +101,7 @@ export function createDrill(squad,field) {
     wing.reset();
     kills = wingKills = tick = fraction = activeTicks = impactId = 0;
     health = 100;
-    armor = plan ? 100 : 0;
+    armor = squad ? 100 : 0;
     playing = !squad;
     missiles.length = 0;
     for (const gun of magazines) {
@@ -250,6 +250,7 @@ export function createDrill(squad,field) {
       const kill = {type:'kill',weapon:event.weapon,position:target.position.clone()};
       if (event.wing) {
         kill.wing = true;
+        kill.wingIndex = event.wingIndex;
         wingKills++;
       }
       events.push(kill);
@@ -352,12 +353,12 @@ export function createDrill(squad,field) {
         activeTicks++;
         if (!over()) {
           const start = events.length;
-          squad.step(1/hz,origin,events,wing.eye);
+          squad.step(1/hz,origin,events,wing.eyes);
           for (let i=start;i<events.length;i++) {
-            const {type,damage,wing:ally} = events[i];
+            const {type,damage,wing:ally,wingIndex} = events[i];
             if (type!=='hostile' || !(damage>0 && Number.isFinite(damage))) continue;
             if (ally) {
-              wing.hurt(damage);
+              wing.hurt(damage,wingIndex);
               continue;
             }
             const absorbed = Math.min(armor,damage);
@@ -378,11 +379,11 @@ export function createDrill(squad,field) {
   reset();
   return {
     targets,missiles,step,reset,seeker,toggleLock,begin,supplies,restore,
-    setWing:wing.setWing,
-    fireWing(muzzle,direction,playerEye) {
-      return playing && !over() ? wing.fire(tick,muzzle,direction,playerEye) : [];
+    setWing:wing.setWing,getWingHealth:wing.getWingHealth,
+    fireWing(muzzle,direction,playerEye,index) {
+      return playing && !over() ? wing.fire(tick,muzzle,direction,playerEye,index) : [];
     },
-    get wingHealth() { return wing.health; },
+    get wingHealth() { return wing.getWingHealth(); },
     reload() { startReload(weapons[weapon]); },
     get health() { return health; },
     get armor() { return armor; },

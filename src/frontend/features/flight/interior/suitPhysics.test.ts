@@ -77,6 +77,131 @@ describe('Goliath deck contact', () => {
   });
 });
 
+describe('Goliath sprint and slide', () => {
+  const mph = .44704;
+
+  it.each([30, 60, 144])('ramps from an 8 mph target to 12 mph over 3.5 s at %d Hz', hz => {
+    const { crew, suit } = equipped();
+    crew.position.x = -10;
+    const diagonal = new Vector3(1, 1, 0);
+    for (let frame = 1; frame <= hz * 4; frame++) {
+      suit.stride(true, false);
+      crew.step(1/hz, diagonal, burn);
+      const t = frame / hz;
+      const target = (8 + 4 * Math.min(t / 3.5, 1)) * mph;
+      const attainable = GOLIATH.legForceN / suit.massKg * t;
+      expect(crew.velocity.length()).toBeCloseTo(Math.min(target, attainable), 8);
+    }
+    expect(suit.sprint).toBeCloseTo(1);
+    expect(suit.fuelKg).toBe(GOLIATH.fuelKg);
+    suit.stride(false, false);
+    crew.step(.6, diagonal, burn);
+    expect(suit.sprint).toBe(0);
+    expect(crew.velocity.length()).toBeCloseTo(GOLIATH.walkSpeed);
+    suit.stride(true, false);
+    crew.step(.4, diagonal, burn);
+    expect(crew.velocity.length()).toBeCloseTo((8 + 4 * .4 / 3.5) * mph);
+  });
+
+  it('slides along the actual run-up even when turning, then returns control to the crouched walk', () => {
+    const { crew, suit } = equipped();
+    suit.stride(true, false);
+    crew.step(1.5, forward, burn);
+    const start = crew.position.x, speed = crew.velocity.x;
+    const sideways = new Vector3(0, .86 / GOLIATH.walkSpeed, 0);
+    suit.stride(false, true);
+    crew.step(.2, sideways, burn);
+    expect(suit.sprint).toBe(0);
+    expect(suit.slide).toBe(1);
+    expect(crew.velocity.x).toBeLessThan(speed);
+    expect(crew.velocity.x).toBeGreaterThan(speed - GOLIATH.legForceN / suit.massKg * .2);
+    expect(crew.velocity.y).toBe(0);
+    suit.stride(false, true);
+    crew.step(1.3, sideways, burn);
+    expect(crew.position.x - start).toBeGreaterThan(2);
+    expect(suit.slide).toBe(0);
+    expect(crew.velocity.x).toBeCloseTo(0);
+    expect(crew.velocity.y).toBeCloseTo(.86);
+    expect(suit.fuelKg).toBe(GOLIATH.fuelKg);
+  });
+
+  it('keeps the collision radius on a slide and loses the slide on impact', () => {
+    const wall = { x: 4, y: 0, angle: 0, hx: .02, hy: 2 };
+    const crew = new Crew([wall]);
+    crew.position.x = 0;
+    const suit = new SuitPhysics();
+    crew.wear(suit, burn);
+    suit.stride(true, false);
+    crew.step(1, forward, burn);
+    suit.stride(false, true);
+    crew.step(.1, idle, burn);
+    expect(suit.slide).toBeGreaterThan(0);
+    crew.step(.3, idle, burn);
+    expect(crew.position.x).toBeCloseTo(wall.x - wall.hx - GOLIATH.radius);
+    expect(crew.velocity.length()).toBe(0);
+    expect(suit.slide).toBe(0);
+  });
+
+  it('cannot build up a sprint while pushing against a closed gate', () => {
+    const gate = { x: 4.8, y: -2, angle: 0, hx: 2, hy: .1 };
+    const crew = new Crew([gate]);
+    const suit = new SuitPhysics();
+    crew.wear(suit, burn);
+    const ahead = new Vector3(Math.cos(-Math.PI / 2), -1, 0);
+    suit.stride(true, false);
+    crew.step(4, ahead, burn);
+    expect(crew.velocity.length()).toBeCloseTo(0);
+    expect(suit.sprint).toBe(0);
+    crew.obstacles.length = 0;
+    crew.step(1, ahead, burn);
+    expect(crew.velocity.length()).toBeCloseTo((8 + 4 / 3.5) * mph, 8);
+  });
+
+  it('ignores slow crouches and clears the sprint and slide on jump or reset', () => {
+    const { crew, suit } = equipped();
+    crew.step(.8, forward, burn);
+    suit.stride(false, true);
+    crew.step(.1, idle, burn);
+    expect(suit.slide).toBe(0);
+    suit.stride(true, false);
+    crew.step(1, forward, burn);
+    expect(suit.sprint).toBeGreaterThan(0);
+    suit.resetMotion();
+    expect(suit.sprint).toBe(0);
+    suit.stride(true, false);
+    crew.step(.1, forward, burn);
+    suit.stride(false, true);
+    crew.step(.1, idle, burn);
+    expect(suit.slide).toBeGreaterThan(0);
+    const speed = crew.velocity.x;
+    suit.requestJump();
+    crew.step(.1, idle, burn);
+    expect(crew.grounded).toBe(false);
+    expect(suit.slide).toBe(0);
+    expect(crew.velocity.x).toBe(speed);
+    suit.stride(true, false);
+    crew.step(.2, forward, burn);
+    expect(crew.velocity.x).toBe(speed);
+    expect(suit.sprint).toBe(0);
+  });
+
+  it('does not queue a midair crouch as a fresh slide on touchdown', () => {
+    const { crew, suit } = equipped();
+    suit.stride(true, false);
+    crew.step(2, forward, burn);
+    suit.requestJump();
+    crew.step(.1, idle, burn);
+    expect(crew.grounded).toBe(false);
+    suit.stride(false, true);
+    crew.step(.6, idle, burn);
+    expect(crew.grounded).toBe(true);
+    expect(crew.velocity.x).toBeGreaterThan(3);
+    suit.stride(false, true);
+    crew.step(.05, idle, burn);
+    expect(suit.slide).toBe(0);
+  });
+});
+
 describe('Goliath jets', () => {
   it('releases the boots, spends impulse once and falls back under the ship burn', () => {
     const { crew, suit } = equipped();

@@ -49,6 +49,21 @@ export function firingPosts({plan,walkable}) {
   return posts;
 }
 
+// Select the protected side of low screens in front of the lift. Probe a
+// short stretch of the approach so this works even before a first sighting.
+export function liftPosts(field,screens) {
+  const {exit} = field.plan;
+  const lanes = [];
+  for (const {hide} of screens) {
+    if (hide.y<=exit.y || Math.hypot(hide.x-exit.x,hide.y-exit.y)>9) continue;
+    const approach = new Vector3(hide.x,hide.y+4,2.048);
+    if (shieldsVest(hide,approach,field.blocked) && clearRifle(hide,approach,field)) {
+      lanes.push(hide);
+    }
+  }
+  return lanes;
+}
+
 // When hit, break to a nearby screen. A low screen supports a shot over
 // its top. For a tall one, verify a separate clear firing lane at the edge.
 // The squad's long-range order survives this short local detour.
@@ -82,7 +97,11 @@ export function takeCover(field,posts) {
     const state = states[target.id] ??= {};
     const hit = target.impact && target.impact.id!==state.impact;
     state.impact = target.impact?.id;
-    if (!target.health || !contact) state.post = null;
+    // A withdrawal already reserves a protected firing position. A hit
+    // mustn't divert a runner or pull its covering guard out of that lane.
+    const assigned = target.role==='fallback' || target.role==='hold' ||
+      (target.role==='cover' && team[target.partner]?.role==='fallback');
+    if (!target.health || !contact || assigned) state.post = null;
     else if (hit && !target.breaking) {
       state.post = find(target,contact,team);
       state.timeout = time+5;

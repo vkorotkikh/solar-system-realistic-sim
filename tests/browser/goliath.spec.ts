@@ -140,9 +140,10 @@ test('wear Goliath on D13, use the jets in free fall and walk out of the rack ai
     // camera should move inside the visor until the boom clears it.
     // A mouse move without a button changes bearing. Supply a half turn
     // independently of the available viewport width.
-    await canvas.dispatchEvent('pointermove',{ pointerType:'mouse',movementX:1047 });
+    const halfTurn = Math.round(180 / (.022 * 3.91));
+    await canvas.dispatchEvent('pointermove',{ pointerType:'mouse',movementX:halfTurn });
     await expect(aboard('suit-status')).toContainText('Visor (auto)');
-    await canvas.dispatchEvent('pointermove',{ pointerType:'mouse',movementX:-1047 });
+    await canvas.dispatchEvent('pointermove',{ pointerType:'mouse',movementX:-halfTurn });
     await expect(aboard('suit-status')).toContainText('Third person');
     await expect(equip).toHaveText('Doff Goliath');
     await expect(fuel).toHaveText(remaining);
@@ -219,29 +220,32 @@ test.describe('phone', () => {
   test('use Goliath controls by touch', async ({ page }) => {
     const { aboard, errors } = await visitRack(page);
     const jump = aboard('jump');
-    await expect(jump).toBeHidden();
+    await expect(jump).toHaveText('Up');
+    await expect(aboard('sprint')).toBeHidden();
     await aboard('equip').tap();
     await expect(aboard('equip')).toHaveText('Doff Goliath');
     await expect(aboard('keys')).toBeInViewport({ ratio: .99 });
     await expect(jump).toBeInViewport({ ratio: .99 });
-    await expect(jump).toHaveAttribute('aria-keyshortcuts', 'J');
+    await expect(jump).toHaveAttribute('aria-keyshortcuts', 'Space J');
+    await expect(aboard('sprint')).toBeInViewport({ ratio: .99 });
     await aboard('camera').tap();
     await expect(aboard('suit-status')).toContainText('Visor');
     await aboard('boots').tap();
     await expect(aboard('contact')).toContainText('Floating');
-    await expect(jump).toBeDisabled();
+    await expect(jump).toHaveText('Boost');
     await aboard('boots').tap();
-    await expect(jump).toBeEnabled();
+    await expect(jump).toHaveText('Jump');
     await jump.tap();
     await expect(aboard('contact')).toContainText('Eye 3.60 m', { timeout: 20_000 });
     await expect(aboard('vertical')).toContainText('1.52 m clear');
-    await expect(jump).toBeDisabled();
+    await expect(jump).toHaveText('Boost');
     await aboard('thrust').tap();
     await expect(aboard('contact')).toContainText('On deck', { timeout: 20_000 });
-    await expect(jump).toBeEnabled();
+    await expect(jump).toHaveText('Jump');
     await aboard('equip').tap();
     await expect(aboard('equip')).toHaveText('Equip Goliath');
-    await expect(jump).toBeHidden();
+    await expect(jump).toHaveText('Up');
+    await expect(aboard('sprint')).toBeHidden();
     await expect(aboard('camera')).toBeHidden();
     await expect(aboard('armor-hud')).toBeHidden();
     await expect(aboard('boots')).toBeVisible();

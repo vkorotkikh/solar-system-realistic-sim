@@ -11,8 +11,8 @@ const player = new Vector3(3,6,2.048), forward = new Vector3(0,-1,0);
 const bounds = {minX:-12,maxX:12,minY:-12,maxY:12,ceiling:5.6};
 const aim = (origin,point) => point.clone().sub(origin).normalize();
 
-function setup({panels=[],step=()=>{},health=100}={}) {
-  const field = createField({kind:'ship',bounds,panels});
+function setup({kind='ship',panels=[],step=()=>{},health=100}={}) {
+  const field = createField({kind,bounds,panels});
   field.lean = createLean(field);
   const targets = [0,3].map((x,id) => ({id,position:new Vector3(x,-5,1.38),yaw:Math.PI/2}));
   const reset = () => { for (const t of targets) t.health = 100; };
@@ -107,13 +107,19 @@ test('a player in front of the muzzle, crossing the barrel or leaning into the l
   assert.equal(shoot(head,player)[2].type,'kill');
 });
 
-test('a UNN sentry switches fire between the two suits as they take turns exposing themselves', () => {
-  const operator = player.clone().setX(4), wing = player.clone().setX(2.5);
+function sentry() {
+  const operator = player.clone().setX(4);
   const wall = {x:3,y:4,hx:1.6,hy:.1,height:5.6};
   const plan = {kind:'ship',bounds,spawn:operator.clone(),starts:[{x:0,y:-5}],panels:[wall]};
   const field = {...createField(plan),...createRoutes(plan)};
   const drill = createDrill(createSquad(field),field);
   const advance = dt => drill.step(dt,false,operator,forward,operator);
+  return {drill,advance,operator};
+}
+
+test('a UNN sentry switches fire between the two suits as they take turns exposing themselves', () => {
+  const {drill,advance,operator} = sentry();
+  const wing = player.clone().setX(2.5);
   drill.setWing(wing);
   drill.begin();
   assert.deepEqual(advance(2),[]);
@@ -129,6 +135,21 @@ test('a UNN sentry switches fire between the two suits as they take turns exposi
   assert.ok(advance(5).every(e => !e.wing));
   assert.equal(drill.wingHealth,health);
   assert.ok(drill.armor<100);
+});
+
+test('a sentry can acquire each exposed reserve after the primary falls', () => {
+  const {drill,advance} = sentry();
+  const allies = [2.5,3.25,3.6].map(x => player.clone().setX(x));
+  allies.forEach((eye,i) => drill.setWing(eye,6,i));
+  drill.begin();
+  for (const [i,eye] of allies.entries()) {
+    eye.x = 0;
+    const volley = advance(5);
+    assert.ok(volley.length && volley.every(e => e.type==='hostile' && e.wing && e.wingIndex===i));
+    assert.equal(drill.getWingHealth(i),0);
+    assert.equal(drill.armor,100);
+  }
+  assert.deepEqual(advance(2),[]);
 });
 
 test('hostile fire follows a live wing, never spilling damage into the operator or reviving a downed ally', () => {
@@ -185,5 +206,83 @@ test('lanes and CQB retain solo combat', () => {
     drill.begin();
     assert.deepEqual(drill.fireWing(player,forward,player),[]);
     assert.equal(drill.wingHealth,0);
+  }
+});
+
+test('three boarding rifles have independent cooldowns and credit the actual shooter', () => {
+  const {drill,eye,targets,advance} = setup();
+  const positions = [eye,eye.clone().setX(-3),eye.clone().setX(1.5)];
+  drill.setWing(positions[1],85,1);
+  drill.setWing(positions[2],93,2);
+  const supplies = drill.supplies();
+  drill.begin();
+  function fire(index) {
+    const muzzle = positions[index].clone().setY(5).setZ(1.7);
+    return drill.fireWing(muzzle,aim(muzzle,targets[0].position),player,index);
+  }
+  for (const index of [0,1,2]) {
+    const events = fire(index);
+    assert.deepEqual(events.map(e => e.type),index===2 ? ['shot','impact','kill'] : ['shot','impact']);
+    assert.ok(events.every(e => e.wing && e.wingIndex===index));
+    assert.deepEqual(fire(index),[]);
+  }
+  assert.deepEqual([drill.kills,drill.playerKills,drill.wingKills],[1,0,1]);
+  assert.deepEqual(drill.supplies(),supplies);
+  advance(.1);
+  assert.equal(fire(1)[0].wingIndex,1);
+});
+
+test('a boarding rifle holds fire across another live suit at the muzzle or downrange', () => {
+  const {drill,eye,shoot,head} = setup();
+  const near = eye.clone().setY(5.5), far = eye.clone().setY(0);
+  drill.setWing(near,100,1);
+  drill.setWing(far,100,2);
+  drill.begin();
+  assert.deepEqual(shoot(head),[]);
+  near.x = 2;
+  assert.deepEqual(shoot(head),[]);
+  far.y = -8;
+  near.x = 0;
+  assert.deepEqual(shoot(head),[]);
+  drill.setWing(near,0,1);
+  assert.equal(shoot(head)[2].type,'kill');
+});
+
+test('indexed bursts preserve casualties and do not redirect damage to another suit', () => {
+  const sightings = [];
+  const {drill,eye,advance} = setup({health:6,step(dt,operator,events,eyes) {
+    sightings.push([...eyes]);
+    for (const wingIndex of [0,1,2,3,-1,.5,'1',null]) {
+      events.push({type:'hostile',wing:true,wingIndex,damage:6});
+    }
+    events.push({type:'hostile',damage:6});
+  }});
+  const left = eye.clone().setX(-2), right = eye.clone().setX(2);
+  drill.setWing(left,78,1);
+  drill.setWing(right,12,2);
+  drill.begin();
+  advance(3/120);
+  assert.deepEqual(sightings,[[eye,left,right],[null,left,right],[null,left,null]]);
+  const healths = () => [0,1,2].map(i => drill.getWingHealth(i));
+  assert.deepEqual(healths(),[0,60,0]);
+  assert.deepEqual([drill.health,drill.armor,drill.wingHealth],[100,82,0]);
+  drill.setWing(undefined,100,1);
+  advance(1/120);
+  assert.deepEqual(sightings.at(-1),[null,null,null]);
+  drill.reset();
+  assert.deepEqual(healths(),[100,0,100]);
+});
+
+test('Earth keeps a single wing and invalid slots cannot replace a boarding rifle', () => {
+  for (const kind of ['earth','ship']) {
+    const {drill,eye,muzzle} = setup({kind});
+    const invalid = kind==='earth' ? [1,2] : [-1,.5,3,'0',null];
+    drill.begin();
+    for (const index of invalid) {
+      drill.setWing(eye,42,index);
+      assert.equal(drill.getWingHealth(index),0);
+      assert.deepEqual(drill.fireWing(muzzle,forward,player,index),[]);
+    }
+    assert.equal(drill.wingHealth,100);
   }
 });

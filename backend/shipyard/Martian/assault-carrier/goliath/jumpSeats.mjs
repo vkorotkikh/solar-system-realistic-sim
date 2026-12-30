@@ -1,6 +1,7 @@
 // The backplate straddles the Goliath pack. The seat pan is 700 mm above
 // deck and the tread supports the soles 130 mm above deck.
 import * as T from 'three';
+import { deploymentAt } from './deployment.mjs';
 import { grain } from './vessel.mjs';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
@@ -10,7 +11,7 @@ const {smoothstep}=T.MathUtils;
 
 // Use a continuous strip over the shoulder and around the pauldron. Keep
 // the two rows of stitching aligned when the belt turns towards the latch.
-function restraints(group,texture) {
+export function restraints(group,texture,name='Four-point restraints') {
   const positions=[],uv=[],indices=[];
   const weave=texture(96,192,ctx=>{
     const tape=ctx.createLinearGradient(0,0,96,0);
@@ -30,6 +31,7 @@ function restraints(group,texture) {
   });
   if (weave) weave.wrapT=T.RepeatWrapping;
   function belt(s,y,d,points,waist=false) {
+    const start=positions.length/3;
     const path=new T.CatmullRomCurve3(points.map(([x,v,z])=>new T.Vector3(s*x,y+d*v,z)));
     const length=path.getLength(), steps=Math.ceil(length/.04);
     const axis=waist ? new T.Vector3(0,0,1) : new T.Vector3(0,1,0);
@@ -51,6 +53,7 @@ function restraints(group,texture) {
         if (i && v>-.036) indices.push(a-5,a-4,a-1,a-1,a-4,a);
       }
     }
+    return {start,steps};
   }
   function finish() {
     const g=new T.BufferGeometry();
@@ -61,10 +64,25 @@ function restraints(group,texture) {
     const web=new T.Mesh(g,new T.MeshStandardMaterial({
       map:weave,color:weave ? 0xffffff : trim,roughness:.83,side:T.DoubleSide,
     }));
-    web.name='Four-point restraints';
+    web.name=name;
     group.add(web);
+    return web;
   }
   return {belt,finish};
+}
+
+// Both the fixed and retracting belts start on the same guides. The two
+// chest magazines push the strap on the Marine's left farther forward.
+export function securedBelts(belt,s,y,d) {
+  const spare=s*d<0, x=spare ? 1.699 : 1.755;
+  belt(s,y,d,[[2.295,.245,guideHeight],[2.247,.245,guideHeight],[2.086,.234,1.611],
+    [2.043,.229,1.631],[1.998,.226,1.638],[1.948,.229,1.626],
+    [1.895,.208,1.602],[1.85,.174,1.566],[1.814,.15,1.528],
+    [spare ? 1.753 : 1.798,.135,1.481],[x,.13,1.443],[x,.116,1.327],
+    [spare ? 1.693 : 1.715,.095,1.26],[1.707,.056,1.171],[1.692,.038,1.145]]);
+  belt(s,y,d,[[2.267,.391,.825],[2.082,.33,.928],[1.941,.277,1.031],
+    [1.833,.242,1.081],[1.707,.15,1.121],[1.691,.061,1.137]],true);
+  return x;
 }
 
 function upholstery(texture) {
@@ -115,11 +133,18 @@ function bootShadows(batch,texture,occupied) {
 }
 
 export function jumpSeats({group,boxes,pads,pipes,lamps,halos,batch},texture) {
-  const occupied=[],cushions=[];
+  const occupied=[],stationary=[],cushions=[];
   const {belt,finish}=restraints(group,texture);
   for (const s of sides) for (let i=0;i<4;i++) {
     const y=9.14+i*1.2, seated=i<3;
-    if (seated) occupied.push({s,y});
+    // Moving riders supply their own belts. Leave no cast-in hardware
+    // or contact shadows suspended over the empty seat after release.
+    const deploying=deploymentAt(s,y);
+    if (seated) {
+      const station={s,y};
+      occupied.push(station);
+      if (!deploying) stationary.push(station);
+    }
     boxes.push([black,2.423*s,y,1.317,.13,1.024,2.04],
       [frame,2.343*s,y,1.446,.073,.866,1.74],
       [frame,2.034*s,y,.557,.705,.92,.091],
@@ -176,17 +201,9 @@ export function jumpSeats({group,boxes,pads,pipes,lamps,halos,batch},texture) {
       for (const dz of [-.027,.027]) {
         pipes.push([steel,2.248*s,guide,guideHeight+dz,.009,.128,.009]);
       }
+      if (deploying) continue;
       if (seated) {
-        // The two chest magazines are on the Marine's left. Route
-        // that strap farther forward on both sides of the aisle.
-        const spare=s*d<0, x=spare ? 1.699 : 1.755;
-        belt(s,y,d,[[2.295,.245,guideHeight],[2.247,.245,guideHeight],[2.086,.234,1.611],
-          [2.043,.229,1.631],[1.998,.226,1.638],[1.948,.229,1.626],
-          [1.895,.208,1.602],[1.85,.174,1.566],[1.814,.15,1.528],
-          [spare ? 1.753 : 1.798,.135,1.481],[x,.13,1.443],[x,.116,1.327],
-          [spare ? 1.693 : 1.715,.095,1.26],[1.707,.056,1.171],[1.692,.038,1.145]]);
-        belt(s,y,d,[[2.267,.391,.825],[2.082,.33,.928],[1.941,.277,1.031],
-          [1.833,.242,1.081],[1.707,.15,1.121],[1.691,.061,1.137]],true);
+        const x=securedBelts(belt,s,y,d);
         // The web passes over a keeper between the two steel bars.
         for (const offset of [-.046,.046]) {
           boxes.push([black,(x-.004)*s,y+d*(.121+offset),1.371-offset*.14,.024,.016,.083,d*-.14]);
@@ -202,7 +219,7 @@ export function jumpSeats({group,boxes,pads,pipes,lamps,halos,batch},texture) {
           [black,2.038*s,y+d*.304,.755,.027,.078,.016]);
       }
     }
-    if (seated) {
+    if (seated && !deploying) {
       pads.push([steel,s*1.688,y,1.149,.052,.155,.118],
         [black,s*1.661,y,1.149,.022,.139,.107]);
       pipes.push([frame,s*1.647,y,1.149,.048,.016,.048,0,0,quarter],
@@ -213,7 +230,7 @@ export function jumpSeats({group,boxes,pads,pipes,lamps,halos,batch},texture) {
     }
   }
   batch(cushions,new RoundedBoxGeometry(1,1,1,1,.18),upholstery(texture)).name='Jump seat pads';
-  bootShadows(batch,texture,occupied);
+  bootShadows(batch,texture,stationary);
   finish();
   return occupied;
 }

@@ -7,6 +7,20 @@ import { radioClips } from './radioClips.mjs';
 import { earthPlan } from './earthPlan.mjs';
 import { shipPlan } from './shipPlan.mjs';
 
+function buffer(count,size,rate) {
+  const channels = Array.from({length:count},() => new Float32Array(size));
+  return {getChannelData:i => channels[i], duration:size/rate, sampleRate:rate};
+}
+
+function standaloneBuffers(t,constructor) {
+  const original = globalThis.AudioBuffer;
+  globalThis.AudioBuffer = constructor;
+  t.after(() => {
+    if (original) globalThis.AudioBuffer = original;
+    else delete globalThis.AudioBuffer;
+  });
+}
+
 // Capture the scheduled voices without opening a sound device in Node.
 function record(t,plan) {
   const voices = [], contexts = [];
@@ -22,10 +36,7 @@ function record(t,plan) {
       this.state = 'running';
       this.currentTime = 0;
     }
-    createBuffer(count,size,rate) {
-      const channels = Array.from({length:count},() => new Float32Array(size));
-      return {getChannelData:i => channels[i], duration:size/rate, sampleRate:rate};
-    }
+    createBuffer = buffer;
     createBufferSource() {
       voice = {connect:other => other, playbackRate:{value:1}, stop() { this.stopped = true; }, start(time) {
         this.time = time;
@@ -50,6 +61,56 @@ function record(t,plan) {
   });
   return {audio,camera,voices,contexts};
 }
+
+test('load prepares the first breach, volley and radio without unlocking audio',t => {
+  const prepared = new Set();
+  standaloneBuffers(t,function({numberOfChannels,length,sampleRate}) {
+    const result = buffer(numberOfChannels,length,sampleRate);
+    prepared.add(result);
+    return result;
+  });
+  const {audio,voices,contexts,camera} = record(t,shipPlan());
+  assert.equal(contexts.length,0);
+  const shipCount = prepared.size;
+  assert.ok(shipCount>0);
+  audio.unlock();
+  const position = new Vector3(1,1,1);
+  const burst = () => {
+    const before = voices.length;
+    audio.emit({type:'shot',weapon:'rifle'});
+    audio.emit({type:'impact',position});
+    audio.emit({type:'shot',weapon:'wrist'});
+    audio.emit({type:'shot',weapon:'missile'});
+    audio.emit({type:'blast',position});
+    audio.emit({type:'hostile',position,damage:8});
+    assert.equal(voices.length,before+7);
+  };
+  for (const type of ['touchdown','breach','unseal']) audio.emit({type,position});
+  audio.emit({type:'radio',wing:true,message:'Watch the breach.'});
+  assert.equal(voices.length,4);
+  burst();
+  audio.setPlan(shipPlan(2));
+  burst();
+  assert.equal(prepared.size,shipCount);
+  audio.setPlan(earthPlan());
+  burst();
+  camera.position.y = -1;
+  burst();
+  audio.setPlan();
+  burst();
+  assert.ok(voices.every(v => prepared.has(v.buffer)));
+  assert.equal(contexts.length,1);
+});
+
+test('unsupported standalone buffers fall back to the unlocked context',t => {
+  standaloneBuffers(t,function() { throw new Error('context required'); });
+  const {audio,voices,contexts} = record(t,shipPlan());
+  assert.equal(contexts.length,0);
+  audio.unlock();
+  audio.emit({type:'breach'});
+  audio.emit({type:'radio',wing:true,message:'Watch the breach.'});
+  assert.deepEqual(voices.map(v=>v.buffer.sampleRate),[32000,8000]);
+});
 
 test('legacy audio stays silent before unlock, after dispose and if output is denied',t => {
   const {audio,contexts,voices} = record(t);

@@ -1,10 +1,12 @@
 // UNN pressure hull. All paint, stains and contact shadows are baked in deck
 // coordinates so they stay under the corresponding walls and light fixtures.
 import * as T from 'three';
-import { corridorMarkings, corridorOverhead } from './corridor.mjs';
+import {
+  corridorDoors, corridorMarkings, corridorOverhead, doorAxis, strokeRoute, threshold,
+} from './corridor.mjs';
 
 const finish = [
-  {paint:'#ce8d39',floor:'#505860',lining:'#45505b',rib:0x687683,lamp:0xffefd7,guide:0xffa248},
+  {paint:'#e69637',floor:'#495461',lining:'#53606b',rib:0x758592,lamp:0xffefd7,guide:0xffa248},
   {paint:'#31978e',floor:'#88999e',lining:'#b7c3c1',rib:0xa3b8b5,lamp:0xeaffff,guide:0x5fffe6},
   {paint:'#386b9a',floor:'#333d49',lining:'#4e6279',rib:0x536780,lamp:0xd7edff,guide:0x63c4ff},
 ];
@@ -34,31 +36,62 @@ function pool(c,x,y,w,h,color) {
   c.restore();
 }
 
-function markings(c,{deck,corridor},paint) {
+// The two stripes start at the corridor sills, follow walkable passages
+// between workstations and run side by side through the last pair of screens.
+export function supportRoute(s) {
+  return [[doorAxis*s,0],[doorAxis*s,-2.3],[4.85*s,-2.3],[4.85*s,-19],
+    [6.8*s,-19],[6.8*s,-31.9],[.12*s,-31.9],[.12*s,-37.96]];
+}
+
+function supportMarkings(c,doors) {
+  c.save();
+  for (const {x,y,w} of doors) threshold(c,x,y,w,.56);
+  c.lineJoin = 'bevel';
+  for (const {side,coat} of corridorDoors) {
+    const route = supportRoute(side);
+    c.beginPath();
+    for (const [x,y] of route) c.lineTo(x,y);
+    strokeRoute(c,coat);
+    c.strokeStyle = white;
+    c.lineWidth = .1;
+    for (let i=1;i<route.length-1;i++) {
+      const [x,y] = route[i-1], dx = route[i][0]-x, dy = route[i][1]-y;
+      const length = Math.hypot(dx,dy);
+      c.save();
+      c.translate(x,y);
+      c.rotate(Math.atan2(dy,dx));
+      for (let u=1.2;u<length-.35;u+=4.5) {
+        c.beginPath();
+        c.moveTo(u-.18,-.34);
+        c.lineTo(u+.06,0);
+        c.lineTo(u-.18,.34);
+        c.stroke();
+      }
+      c.restore();
+    }
+  }
+  // A single pair of chevrons spans both colours at the lift entrance.
+  for (const y of [-35.7,-36.1]) {
+    c.beginPath();
+    c.moveTo(-.5,y+.17);
+    c.lineTo(0,y-.12);
+    c.lineTo(.5,y+.17);
+    c.stroke();
+  }
+  c.restore();
+}
+
+function markings(c,{deck,corridor},paint,doors) {
+  if (deck===1) {
+    supportMarkings(c,doors);
+    corridorMarkings(c,corridor,paint);
+    return;
+  }
   c.lineWidth = .08;
   c.strokeStyle = paint;
   c.fillStyle = white;
   for (const s of sides) {
-    if (deck===1) {
-      // Cargo tracks change lanes at the second pair of loading doors.
-      c.strokeRect(5.75*s-1.7,-27,3.4,19);
-      for (let y=-27;y<-8;y++) {
-        c.fillRect(5.75*s-1.62,y,.34,.05);
-        c.fillRect(5.75*s+1.62,y,-.34,.05);
-      }
-      c.save();
-      c.translate(5.75*s,-16);
-      c.scale(-1,1);
-      c.textAlign = 'center';
-      c.font = 'bold 0.64px sans-serif';
-      c.fillStyle = '#eef1e1b0';
-      c.fillText(s>0 ? 'BAY  A' : 'BAY  B',0,0,2.4);
-      c.restore();
-      for (const x of [0,-11]) {
-        c.fillStyle = paint;
-        c.fillRect(x+s*1.9,-32,s*.12,5);
-      }
-    } else if (deck===2) {
+    if (deck===2) {
       const color = s>0 ? '#b6926b' : paint;
       c.fillStyle = color;
       c.fillRect(s*4.45,-20,s*.27,26);
@@ -79,7 +112,6 @@ function markings(c,{deck,corridor},paint) {
       c.fillRect(s*2.76,-9,s*.035,16);
     }
   }
-  if (corridor) corridorMarkings(c,corridor,paint);
   if (deck===3) {
     c.save();
     c.translate(0,-16);
@@ -152,18 +184,7 @@ function plate(deck) {
       inset(225,y-8,62,8,3,'#808080');
       inset(231,y-7,50,2,1,'#c0c0c0');
     }
-    // Opposite corners of each cargo plate carry fold-flat lashing rings.
-    // Keep the bar, socket and polished rim in the same height field.
-    if (deck===1) for (const [x,y] of [[115,34],[397,478]]) {
-      inset(x-23,y-23,46,46,19,'#bcbcbc');
-      inset(x-21,y-21,42,42,18,'#454545');
-      inset(x-17,y-17,34,34,15,'#161616');
-      inset(x-12,y-13,24,25,10,'#8d8d8d');
-      inset(x-8,y-9,16,18,7,'#242424');
-      inset(x-16,y+6,32,6,2,'#b3b3b3');
-      for (const dx of [-15,9]) inset(x+dx,y+4,6,10,2,'#737373');
-    }
-    // Welded traction strips on freight and command floors. Medical gets
+    // Welded traction strips on both command floors. Medical gets
     // flush anti-slip inserts that can be wiped down.
     for (const x of [44,264]) {
       inset(x,64,204,384,12,'#686868');
@@ -183,7 +204,7 @@ function plate(deck) {
   });
 }
 
-function deckMap(plan,style,lights,relief) {
+function deckMap(plan,style,lights,relief,doors) {
   const {minX,maxX,minY,maxY} = plan.bounds;
   const scale = 48, w = maxX-minX, h = maxY-minY;
   return texture(w*scale,h*scale,c=>{
@@ -197,23 +218,11 @@ function deckMap(plan,style,lights,relief) {
       c.fillStyle = random()<.5 ? '#ffffff06' : '#0117280d';
       c.fillRect(x,y,2,2);
     }
-    markings(c,plan,style.paint);
-    if (plan.deck===1) {
-      // Paired tyre marks through the freight doors run over the paint.
-      // Each lane has a slightly different steering drift under load.
-      for (const s of sides) for (let i=0;i<9;i++) {
-        const x = 5.75*s+(random()-.5)*.75, turn = (random()-.5)*1.6;
-        for (const wheel of sides) {
-          c.strokeStyle = '#0a15200e';
-          c.lineWidth = .08+random()*.18;
-          c.beginPath();
-          c.moveTo(x+wheel+turn*1.8,-6);
-          c.bezierCurveTo(x+wheel,-10,x+wheel,-20,x+wheel-turn*2,-27);
-          c.stroke();
-        }
-      }
+    markings(c,plan,style.paint,doors);
+    for (const [x,y] of lights) {
+      const warm = plan.deck===1 && x<0 && y<0;
+      pool(c,x,y,3.4,4.4,warm ? '#ffe3b43d' : '#d4e9ff3d');
     }
-    for (const [x,y] of lights) pool(c,x,y,3.4,4.4,'#d4e9ff3d');
     // Align the paint breaks with the machined edges, even where bands
     // cross the plate joints. The CanvasTexture origin is at the top.
     c.save();
@@ -225,8 +234,8 @@ function deckMap(plan,style,lights,relief) {
     c.fillStyle = panel;
     c.fillRect(0,0,w,h);
     c.restore();
-    // Wheel scuffs and small groups of parallel scrapes across joints.
-    for (let i=0;i<(plan.deck===1 ? 540 : 220);i++) {
+    // Heel scuffs and small groups of parallel scrapes across joints.
+    for (let i=0;i<220;i++) {
       c.save();
       c.translate(minX+random()*w,minY+random()*h);
       c.rotate(random()*Math.PI);
@@ -414,6 +423,42 @@ function spans(blocks,alongX,at,radius,start,end) {
   return parts;
 }
 
+// Read the two transverse bulkheads from the same solids as the suit.
+// The lower passage and its two doors have their own framing.
+function supportDoors({panels,bounds}) {
+  const walls = panels.filter(p=>p.kind==='wall' && p.hx>p.hy && p.y<0);
+  const rows = new Set(walls.map(p=>p.y));
+  const doors = [];
+  for (const y of rows) {
+    for (const [a,b] of spans(walls,true,y,0,bounds.minX,bounds.maxX)) {
+      doors.push({x:(a+b)/2,y,w:b-a});
+    }
+  }
+  return doors;
+}
+
+// A deep boxed header links each pair of jambs. The lamp flanges stay
+// above the boost limit and the light centres project onto the thresholds.
+function doorHeaders(doors,blocks,frame,lamps,halos,lights) {
+  for (const {x,y,w} of doors) {
+    const trim = corridorDoors.find(door=>door.side===Math.sign(x))?.coat ?? 0x346294;
+    blocks.push({x,y,hx:w/2,hy:.32});
+    frame.push([dark,x,y,5.28,w,.49,.64],
+      [0x758592,x,y,4.95,w,.64,.1],
+      [dark,x,y,4.89,w-.36,.49,.064]);
+    for (const s of sides) {
+      frame.push([trim,x,y+s*.247,5.14,w-.08,.028,.14],
+        [0x99aab5,x,y+s*.249,5.26,w-.08,.032,.03]);
+      for (let i=-2;i<=2;i++) {
+        frame.push([0x53606b,x+i*w/5,y+s*.25,5.43,w*.184,.049,.25]);
+      }
+      lamps.push([x<0 ? 0xffe1ae : 0xcbeaff,x,y+s*.099,4.85,w-.64,.135,.042]);
+    }
+    halos.push([0x698196,x,y,4.81,w,1.29,1,0,Math.PI]);
+    lights.push([x,y]);
+  }
+}
+
 function batch(parent,name,geometry,material,parts) {
   const mesh = new T.InstancedMesh(geometry,material,parts.length);
   const pose = new T.Object3D(), tint = new T.Color();
@@ -523,7 +568,8 @@ function overhead(parent,deck,blocks,style,frame,lamps,halos,lights) {
       }
     }
   }
-  for (const s of sides) for (const lane of [2,6.6,10.5,14.2]) {
+  const lanes = deck===1 ? [1.9,5.5,doorAxis,14.25] : [2,6.6,10.5,14.2];
+  for (const s of sides) for (const lane of lanes) {
     const x = s*lane;
     for (const [a,b] of spans(blocks,false,x,.76,-43.5,13.5)) {
       frame.push([dark,x,a+(b-a)/2,5.28,1.26,b-a,.32]);
@@ -534,7 +580,8 @@ function overhead(parent,deck,blocks,style,frame,lamps,halos,lights) {
         if (l<.68) continue;
         const width = deck===2 ? .78 : .42;
         frame.push([style.rib,x,y,5.1,1.08,l,.11],[dark,x,y,5.03,width+.1,l-.17,.06]);
-        lamps.push([style.lamp,x,y,4.98,width,l-.35,.05]);
+        const lamp = deck===1 && s>0 ? 0xd6eeff : style.lamp;
+        lamps.push([lamp,x,y,4.98,width,l-.35,.05]);
         for (const sign of sides) {
           frame.push([style.rib,x+sign*.56,y,5.06,.045,l,.23]);
           if (deck===1) frame.push([dark,x+sign*.15,y,4.947,.022,l-.23,.018]);
@@ -567,13 +614,15 @@ export function vessel(parent,plan) {
   const {deck,bounds} = plan;
   const style = finish[deck-1], frame = [], lamps = [], halos = [], lights = [];
   const blocks = plan.panels.filter(p=>p.height>=4.8);
+  const doors = deck===1 ? supportDoors(plan) : [];
   blocks.push({x:0,y:10.35,hx:3.65,hy:3.65});
   if (plan.exit) blocks.push({x:0,y:-40.9,hx:3.65,hy:3.1});
   perimeter(parent,blocks,style,frame,lamps);
   if (plan.corridor) {
-    const {halfWidth,minY,maxY} = plan.corridor;
-    blocks.push({x:0,y:(minY+maxY)/2,hx:halfWidth,hy:(maxY-minY)/2});
+    const {halfWidth,maxY} = plan.corridor;
+    blocks.push({x:0,y:maxY/2,hx:halfWidth,hy:maxY/2});
     corridorOverhead(plan.corridor,bounds.ceiling,frame,lamps,halos,lights);
+    doorHeaders(doors,blocks,frame,lamps,halos,lights);
   }
   if (deck===3) {
     blocks.push({x:0,y:-16,hx:5.55,hy:5.55});
@@ -608,7 +657,7 @@ export function vessel(parent,plan) {
 
   const w = bounds.maxX-bounds.minX, h = bounds.maxY-bounds.minY;
   const relief = plate(deck);
-  const map = deckMap(plan,style,lights,relief);
+  const map = deckMap(plan,style,lights,relief,doors);
   if (relief) {
     // Keep height in red and exposed metal in blue, invert green for
     // roughness. Traffic polishes the ridges while the seams stay matte.

@@ -10,63 +10,73 @@ function along(x,minY,maxY) {
   return panel('wall',x,(minY+maxY)/2,.2,(maxY-minY)/2);
 }
 
-function receiving() {
-  // The blast through the target hull is the only way out of the pod.
-  // The collar sits against the hull at 7 m. A closed lock blocks the full
-  // throat up to the armored leaves on the troop compartment side.
+function commandSupport() {
+  // The collar sits against the hull at 7 m. A closed lock blocks the
+  // full throat up to the armored leaves on the troop compartment side.
   const collar = {x:0,y:7,hx:1.6,hy:.2,height:ceiling,clearance:2.50};
   const gate = {...panel('gate',0,7.5,collar.hx,.7),collar,open:false};
-  const corridor = {halfWidth:3.2,minY:-9.2,maxY:gate.y-gate.hy,ceiling:3.45};
+  const corridor = {halfWidth:16.8,minY:.4,maxY:gate.y-gate.hy,ceiling:3.45};
   const cabin = {halfWidth:1.19,minY:8.54,maxY:13.66,ceiling:2.76};
   const {halfWidth,minY,maxY} = corridor;
-  const panels = [gate,panel('pod',0,cabin.maxY+.17,halfWidth,.17)];
-  // Fill the space outboard of the collar and cabin lining all the way
-  // to the hull. Both freight doors open onto the far crossway.
+  const podHalfWidth = 3.2;
+  const panels = [gate,panel('pod',0,cabin.maxY+.17,podHalfWidth,.17)];
   function sides(kind,inner,outer,front,aft) {
     for (const side of [-1,1]) {
       panels.push(panel(kind,side*(inner+outer)/2,(front+aft)/2,(outer-inner)/2,(aft-front)/2));
     }
   }
-  sides('wall',halfWidth,17,minY,14);
-  sides('pod',gate.hx,halfWidth,maxY,cabin.minY);
-  // The two racks leave a clear central lane even with eight boot bars down.
-  sides('pod',cabin.halfWidth,halfWidth,cabin.minY,cabin.maxY);
-  // The suit and shots share these overheads. Opening the gate removes
-  // the leaves but keeps the low tunnel between the pod and corridor.
+  // The pod joins the middle of a passage running along the hull.
+  // Only the collar opens. Both lengths of hull beside it remain solid.
+  sides('wall',halfWidth,17,minY,maxY);
+  sides('pod',podHalfWidth,17,maxY,14);
+  sides('pod',gate.hx,podHalfWidth,maxY,cabin.minY);
+  sides('pod',cabin.halfWidth,podHalfWidth,cabin.minY,cabin.maxY);
+  // Shots and the suit share the low overheads, including the lintels
+  // over both doors in the 40 cm thick inner wall of the passage.
   function deckhead(hx,front,aft,minZ) {
     return {...panel('deckhead',0,(front+aft)/2,hx,(aft-front)/2),minZ};
   }
   const tracePanels = [
     deckhead(gate.hx,maxY,cabin.minY,collar.clearance),
-    deckhead(halfWidth,minY,maxY,corridor.ceiling),
+    deckhead(halfWidth,0,maxY,corridor.ceiling),
     deckhead(cabin.halfWidth,cabin.minY,cabin.maxY,cabin.ceiling),
   ];
   panels.push(
-    // The first pallet shields a crouching boarder. Leave a clear
-    // dismount on both sides of the breach and stagger the firing posts.
-    panel('crate',1,2.3,2.2,.8,1.65),
-    panel('armor',-1.95,-1.1,1.25,.5,2.7),
-    panel('barrier',2.1,-6.5,1.1,.3,1.55),
+    // A chest-high screen and two armored risers split the watch.
+    // Leave both lanes around the risers open for a flanking move.
+    panel('barrier',0,4.1,2.2,.3,1.7),
+    across(.2,-17,-12.8), across(.2,-8,8), across(.2,12.8,17),
 
-    // Two loading doors lead into long pallet aisles. Stagger the next
-    // set of doors so the far lift cannot be covered from the pod.
-    across(-14,-17,-8), across(-14,-3.5,3.5), across(-14,8,17),
-    panel('crate',-11,-21,2.4,3.8,3.6),
-    panel('crate',-2,-18.25,2.1,1.6,1.65),
-    panel('crate',2.5,-24,1.5,2.3,3.6),
-    panel('crate',10,-21,1.6,3.8,2.7),
-    across(-29,-17,-13), across(-29,-9,-2.5), across(-29,2.5,17),
-    panel('barrier',-3.5,-34,2.5,.35,1.55),
-    panel('crate',-11,-38,2.4,2,2.8),
-    panel('console',6,-34,2.1,.65,1.3),
-    panel('crate',12,-39,2,2,1.45),
+    // Maintenance and planning share a cross-passage behind the first
+    // partition. Their inboard doors open onto systems and signals.
+    along(0,-8,0),
+    panel('console',-10.8,-6,2.8,.9,1.13),
+    panel('console',-11.5,-11.8,2,.8,1.3),
+    panel('console',9.2,-7,3.2,1.5,1.1),
+    panel('console',12.7,-11.6,2,.65,1.3),
+    across(-15,-17,-7.8), across(-15,-3,3), across(-15,7.8,17),
+    along(0,-22,-15.2),
+
+    // The two routes converge at the screened approach to the lift.
+    across(-30,-17,-9.8), across(-30,-4,4), across(-30,9.8,17),
   );
+  for (const side of [-1,1]) {
+    panels.push(
+      panel('armor',side*5.85,3.6,.42,1.1,corridor.ceiling),
+      panel('armor',side*3.1,-5,.6,1.7,2.8),
+      panel('console',side*11.5,-21,2.4,.8,1.25),
+      panel('barrier',side*3.75,-24,1.1,.45,1.55),
+      panel('armor',side*12.1,-26.2,2,.4,2.8),
+      panel('barrier',side*4.25,-34,2.45,.35,1.55),
+      panel('console',side*11.5,-39,2,.75,1.3),
+    );
+  }
   return {
-    title:'Receiving & Freight', panels, gate, corridor, tracePanels, wing:{x:.63,y:9.42},
+    title:'Command Support', panels, gate, corridor, tracePanels, wing:{x:.63,y:9.42},
     defenseLimitY:maxY-.6, // The watch can hold the threshold without entering the pod.
     starts:[
-      {x:-.55,y:-3.15},{x:1.8,y:-5.5},{x:-2.1,y:-6.4},{x:0,y:-7.9},
-      {x:4,y:-20},{x:-3.5,y:-24},{x:3,y:-36},
+      {x:-1.6,y:1.2},{x:1.6,y:1.2},{x:-8.8,y:4},{x:8.8,y:4},
+      {x:-6.8,y:-22},{x:6.8,y:-22},{x:2.8,y:-36},
     ],
   };
 }
@@ -137,7 +147,7 @@ function command() {
 
 export function shipPlan(deck=1) {
   if (deck!==2 && deck!==3) deck = 1;
-  const layout = deck===1 ? receiving() : deck===2 ? habitation() : command();
+  const layout = deck===1 ? commandSupport() : deck===2 ? habitation() : command();
   const exit = deck===3 ? null : {x:0,y:-41};
   for (const side of [-1,1]) {
     if (deck!==1) layout.panels.push(along(side*3.4,8,14));

@@ -3,7 +3,7 @@ import { faceShield } from './visor.mjs';
 import { wearer } from './wearer.mjs';
 import { dome, crest } from './helmetCrown.mjs';
 import { cheek, mandible } from './helmetFace.mjs';
-import { fitting, panel } from './helmetTools.mjs';
+import { fitting, panel, surface } from './helmetTools.mjs';
 
 function temple(g,s,hero) {
   // Bridge from the stepped lens seat to the rear of the skull. The
@@ -76,8 +76,40 @@ function latch(g,hero) {
   ],'shadow');
 }
 
+// The visor and shell use the same cut edge. Turn a continuous flange under
+// the removable plates, then curl the padding into the hood behind the ears.
+// Both walls matter through the smoked glass at oblique viewing angles.
+function pressureShell(g,rim,hero) {
+  const lip = rim.map(p => p.toArray());
+  const section = (rx,y,rz) => rim.map(({x,z}) => {
+    const r = Math.hypot(x,z-2040);
+    const curve = t => Math.sign(t)*Math.abs(t/r)**.75;
+    return [rx*curve(x),y,2040+rz*curve(z-2040)];
+  });
+  const seat = section(64,-70,94);
+  surface(g,1,'shadow',[seat,section(98,-101,123),lip]);
+  const pad = section(80,-123,108);
+  surface(g,1,'rubber',[lip,pad]);
+  surface(g,1,'shadow',hero ? [pad,section(78,-118,106),seat] : [pad,seat]);
+}
+
+// The nape guard slips under the latch and side plates. Raise its rear
+// edge to follow the collar, leaving the flexible convolutions exposed.
+function nape(g,hero) {
+  const n = hero ? 32 : 12;
+  const band = (radius,z) => Array.from({length:n+1},(_,i)=>{
+    const a = i*2*Math.PI/n;
+    return [radius*Math.sin(a),-10-radius*Math.cos(a),z-12*Math.cos(a)];
+  });
+  const base = band(100,1965), lip = band(101,1968);
+  surface(g,1,'shadow',[band(89,1962),base]);
+  surface(g,1,hero ? 'oxide' : 'copper',[base,lip]);
+  surface(g,1,'plate',[lip,band(105,1987),band(94,1997)]);
+}
+
 function lining(g,hero) {
-  const seal = [[1.86,.089,.092]];
+  // Carry the bottom of the bellows inside the torso through a full lean.
+  const seal = [[1.8,.05,.05],[1.86,.089,.092]];
   if (hero) {
     for (let i=0; i<8; i++) {
       const z = 1.88+i*.013;
@@ -110,7 +142,8 @@ function lining(g,hero) {
 export function helmet(g,detail) {
   const hero = detail === 'hero';
   lining(g,hero);
-  faceShield(g,hero);
+  pressureShell(g,faceShield(g,hero),hero);
+  nape(g,hero);
   crest(g,hero);
   latch(g,hero);
   for (const s of [-1,1]) {

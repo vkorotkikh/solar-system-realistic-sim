@@ -60,7 +60,7 @@ function cover(texture,chips) {
     c.fillRect(98,451,32,50);
     c.fillStyle='#f0e8d8';
     c.font='bold 19px monospace';
-    c.fillText('O₂ RETURN',143,474);
+    c.fillText('PWR BUS',143,474);
     c.font='bold 12px monospace';
     c.fillText('ISOLATE TO OPEN',143,492);
     chips(c,2100);
@@ -108,6 +108,43 @@ function lamp({boxes,lamps,halos},s,y) {
   halos.push([0x667780,x,y,z-.035,.59,1.24,1,0,Math.PI+a]);
 }
 
+// Carry the rails on the ring frames, just outboard of the boot rails.
+// A standing Mk II can wrap a gauntlet over the tube without leaning.
+function handrail({boxes,pads,pipes},s) {
+  const x=s*1.26, z=2.44, orange=0xff8629;
+  pipes.push([orange,x,10.94,z,.023,4.748,.023]);
+  for (let i=0;i<=4;i++) {
+    const rib=8.54+1.2*i;
+    // Tuck the end fittings back from the hatch. Tie each saddle into
+    // the canted lower flange through a pinned, webbed drop bracket.
+    const end=i===0 ? 1 : i===4 ? -1 : 0;
+    const y=rib+end*.065;
+    pads.push([iron,s*1.331,rib+end*.03,2.709,.198,.176,.067,0,s*pitch],
+      [frame,x,y,z+.05,.084,.09,.093]);
+    boxes.push([edge,s*1.298,y,2.586,.061,.068,.247,0,s*.29],
+      [iron,s*1.268,y,2.596,.013,.042,.136,0,s*.29]);
+    pipes.push([iron,x,y,z,.046,.1,.046],
+      [steel,s*1.218,y,z+.067,.017,.014,.017,0,0,half]);
+    for (const t of sides) {
+      pipes.push([steel,x,y+t*.045,z,.047,.012,.047]);
+    }
+    if (end) pipes.push([black,x,y-end*.054,z,.033,.013,.033]);
+    if (i===4) break;
+
+    // Two ribbed sleeves on 480 mm centres per seat. Pale bands mark
+    // the edges of the grip even under the red boarding lights.
+    for (const hand of sides) {
+      const grip=rib+.6+hand*.24;
+      pipes.push([black,x,grip,z,.027,.248,.027]);
+      for (let j=-3;j<=3;j++) pipes.push([iron,x,grip+j*.029,z,.03,.018,.03]);
+      for (const t of sides) {
+        pipes.push([edge,x,grip+t*.121,z,.031,.016,.031],
+          [0xffebba,x,grip+t*.153,z,.024,.029,.024]);
+      }
+    }
+  }
+}
+
 function overhead({boxes,pipes,lamps,halos}) {
   for (let i=0;i<=4;i++) {
     const y=8.54+i*1.2;
@@ -142,7 +179,7 @@ function overhead({boxes,pipes,lamps,halos}) {
 }
 
 export function cabinLiner(kit,paint) {
-  const {group,boxes,pipes,batch}=kit;
+  const {group,boxes,batch}=kit;
   const covers=[];
   // Back every joint. The inboard shell drops toward the heads of the
   // seats, with a steeper return under the individual station numbers.
@@ -156,6 +193,7 @@ export function cabinLiner(kit,paint) {
       [black,s*2.464,11.036,.372,.087,5.621,.742],
       [frame,s*2.32,11.034,.18,.476,5.629,.098,0,-s*Math.PI/4]);
     stationStrip(group,s,paint);
+    handrail(kit,s);
     for (let i=0;i<=4;i++) {
       const y=8.54+i*1.2;
       // Ring frames, their join plates, and the continuous lower flange.
@@ -176,12 +214,6 @@ export function cabinLiner(kit,paint) {
         [black,s*2.022,mid,2.563,.293,1.042,.133,0,s*.9],
         [edge,s*1.995,mid,2.531,.251,.985,.063,0,s*.9]);
       lamp(kit,s,mid);
-      // Recessed handhold with safety-orange grip.
-      pipes.push([oxide,s*.891,mid,2.784,.021,.493,.021]);
-      for (const t of sides) {
-        boxes.push([iron,s*.891,mid+t*.26,2.818,.083,.054,.107],
-          [steel,s*.891,mid+t*.26,2.764,.029,.029,.006,0,0,.785]);
-      }
     }
   }
   batch(covers,new T.BoxGeometry(),cover(paint.texture,paint.chips)).name='Pod service covers';

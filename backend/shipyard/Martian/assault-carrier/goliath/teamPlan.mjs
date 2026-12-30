@@ -3,9 +3,10 @@ import { panels, starts } from './houseLayout.mjs';
 import { blocked } from './houseTrace.mjs';
 import { walkable } from './route.mjs';
 import { clearRifle } from './droneFire.mjs';
-import { firingPosts, shieldsVest, takeCover } from './firingPosts.mjs';
+import { firingPosts, liftPosts, shieldsVest, takeCover } from './firingPosts.mjs';
 
 const home = ({x,y}) => new Vector3(x,y,1.38);
+const observed = (t,eye,wings) => !t.wing ? eye : Array.isArray(wings) ? wings[t.wingIndex] : wings;
 
 // Stand beside an end of a partition or behind a low screen. Discard
 // positions inside adjacent walls with the same clearance as the router.
@@ -26,6 +27,117 @@ function distance(a,b) {
   return Math.hypot(a.x-b.x,a.y-b.y);
 }
 
+// The watch at the breach and the detail guarding the lift have separate
+// orders. Losing the watch signals withdrawal without giving away a suit.
+function liftDefense(field,homes,screens) {
+  const {plan,route} = field;
+  const reserve = t => homes[t.id].y<plan.corridor.minY;
+  const strength = homes.filter(p => p.y<plan.corridor.minY).length;
+  const posts = liftPosts(field,screens);
+  const orders = new Map();
+  let report = null, lastSeen = -Infinity, withdrawAt = Infinity;
+  let guard, watch, release;
+
+  function assign(t,time) {
+    const old = orders.get(t);
+    const reserved = Array.from(orders.values());
+    // Shortest actual route keeps each runner in its own aisle and avoids
+    // choosing a post on the other side of an impassable partition.
+    let best = Infinity, goal;
+    for (const post of posts) {
+      if (reserved.some(other => distance(other.goal,post)<2)) continue;
+      let from = t.position, cost = 0;
+      const path = route(from,post);
+      for (const point of path) {
+        cost += distance(from,point);
+        from = point;
+      }
+      if (path.length && cost<best) {
+        best = cost;
+        goal = post;
+      }
+    }
+    orders.set(t,{goal:goal ?? old?.goal ?? homes[t.id],mark:t.position.clone(),check:time+2});
+  }
+
+  return function defend(time,live,eye,wings) {
+    const rear = live.filter(reserve);
+    if (!rear.length) return live;
+    const front = live.filter(t => !reserve(t));
+    const observer = rear.find(t => t.visible);
+    if (observer) {
+      report = observed(observer,eye,wings).clone();
+      lastSeen = time;
+      withdrawAt = Math.min(withdrawAt,time+3);
+    } else if (time-lastSeen>=8) report = null;
+    for (const t of rear) {
+      t.partner = null;
+      t.contact = report;
+    }
+    if (!orders.size) {
+      // Hold the entrances for a short exchange if boarders bypass the
+      // watch. A loss in the rear or silence from the watch overrides it.
+      if (front.length && rear.length===strength && time<withdrawAt) {
+        for (const t of rear) {
+          t.role = t.visible ? 'cover' : report ? 'support' : 'patrol';
+          t.goal = homes[t.id];
+        }
+        return front;
+      }
+      for (const t of rear) assign(t,time);
+      guard = observer ?? rear[0];
+      watch = guard.position.clone();
+      release = time+2.5;
+    }
+    for (const t of orders.keys()) if (!t.health) orders.delete(t);
+    // The last guard keeps a firing lane until relieved. Release it even
+    // if a partner falls or is pinned in a doorway. Do not reverse course.
+    if (time>=release || !guard?.health || rear.length<2) guard = null;
+    for (const t of rear) {
+      const order = orders.get(t);
+      if (t===guard) {
+        t.goal = watch;
+        t.role = 'cover';
+        order.check = time+2;
+        continue;
+      }
+      // A boarder can pin a runner at a doorway or occupy its post.
+      // Fight back there, then resume the route when the lane clears.
+      const remaining = distance(t.position,order.goal);
+      const pinned = time>=order.check && distance(t.position,order.mark)<.5;
+      const threat = t.visible && observed(t,eye,wings);
+      if (threat && (remaining<3 || pinned || order.stand) &&
+          distance(t.position,threat)<(order.stand ? 4 : 3) && clearRifle(t.position,threat,field)) {
+        order.stand ??= t.position.clone();
+        t.goal = order.stand;
+        t.role = remaining<3 ? 'hold' : 'cover';
+        order.check = time+2;
+        continue;
+      }
+      order.stand = null;
+      t.goal = order.goal;
+      t.role = remaining>.35 ? 'fallback' : 'hold';
+      if (t.role!=='fallback' || time<order.check) continue;
+      // If an occupied corner has pinned a runner, try the spare lane.
+      if (pinned) {
+        assign(t,time);
+        t.goal = orders.get(t).goal;
+      } else {
+        order.mark.copy(t.position);
+        order.check = time+2;
+      }
+    }
+    const runner = rear.find(t => t.role==='fallback');
+    const cover = guard ?? rear.find(t => t.role==='hold' && t.visible);
+    if (runner && cover) {
+      cover.role = 'cover';
+      cover.partner = runner.id;
+      runner.partner = cover.id;
+    }
+    return front;
+  };
+}
+
 // Keep the local pair together for a whole route. Other posts can contribute a
 // sighting without repeatedly reversing the mover in the middle of an aisle.
 function missionPlan(field) {
@@ -36,6 +148,7 @@ function missionPlan(field) {
   const limitY = plan.defenseLimitY ?? Infinity;
   const stations = posts(homes,plan.panels,walkable).filter(p => p.y<=limitY);
   const screens = firingPosts(field);
+  const defend = plan.corridor && plan.exit ? liftDefense(field,homes,screens) : null;
   const respond = takeCover(field,screens);
   const patrol = homes.map(base => stations.find(point => {
     const d = distance(base,point);
@@ -115,7 +228,7 @@ function missionPlan(field) {
   }
 
   function orders(time,targets,eye,wing) {
-    const live = targets.filter(t => t.health>0);
+    let live = targets.filter(t => t.health>0);
     if (gateOpen!==plan.gate?.open) {
       gateOpen = plan.gate.open;
       contact = bound = null;
@@ -123,6 +236,7 @@ function missionPlan(field) {
     let casualty;
     for (const t of targets) if (t.health<=0 && !down.has(t.id)) {
       t.partner = null;
+      t.wingIndex = -1;
       t.sheltered = t.visible = t.wing = false;
       down.add(t.id);
       casualty = t;
@@ -139,9 +253,11 @@ function missionPlan(field) {
       }
       return;
     }
+    if (defend && gateOpen) live = defend(time,live,eye,wing);
+    if (!live.length) return;
     const observer = live.find(t => t.visible);
     if (observer) {
-      contact = (observer.wing ? wing : eye).clone();
+      contact = observed(observer,eye,wing).clone();
       contactSector = sector(homes[observer.id]);
       lastSeen = time;
     } else if (time-lastSeen>=8) contact = null;
@@ -216,7 +332,10 @@ function missionPlan(field) {
     const wings = team.filter(t => t!==anchor).slice(0,2).sort((a,b) => across(a)-across(b));
     // Let nearby support rotate in while a distant guard keeps its post.
     const relief = wings.find(t => t.role==='support' && range(t)<22);
-    const mover = relief ?? wings.find(t => t!==previous) ?? wings[0];
+    // At the breach both central sentries have a firing lane. Bring up
+    // an outboard guard first instead of abandoning one of those lanes.
+    const flank = breachPoint && !bound ? wings.find(t => !t.visible) : null;
+    const mover = flank ?? relief ?? wings.find(t => t!==previous) ?? wings[0];
     const support = wings.find(t => t!==mover);
     for (const t of team) {
       t.partner = null;
@@ -254,7 +373,7 @@ function missionPlan(field) {
   return function planTeam(time,targets,eye,wing) {
     orders(time,targets,eye,wing);
     for (const target of targets) {
-      const threat = target.visible ? (target.wing ? wing : eye) : target.contact;
+      const threat = target.visible ? observed(target,eye,wing) : target.contact;
       respond(time,target,threat,targets);
     }
   };

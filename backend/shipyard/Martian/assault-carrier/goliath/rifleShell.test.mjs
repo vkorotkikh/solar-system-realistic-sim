@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Box3, Raycaster, Vector3 } from 'three';
+import { finishArmor } from './finish.mjs';
 import { makeRifle } from './rifle.mjs';
 
 const rifle = makeRifle();
@@ -51,4 +52,33 @@ test('the finished rifle stays within its mesh budget and the paint stays on the
   const limits = new Box3(new Vector3(-.038,-.419,.025),new Vector3(.038,.201,.252));
   steel.geometry.computeBoundingBox();
   assert.ok(limits.containsBox(steel.geometry.boundingBox),'markings escaped the raised panels');
+});
+
+test('the raised proof and its two fasteners sit above the curved comb', () => {
+  const top = (x,y) => 200-depth(x,y,200,0,0,-1);
+  const relief = top(7,50)-top(7,96);
+  assert.ok(relief>1 && relief<3);
+  for (const y of [34,76]) {
+    const head = top(0,y)-top(5,y);
+    assert.ok(head>.2 && head<.6);
+  }
+});
+
+test('the sight and comb carry broad scratches using the same maps as the action', t => {
+  t.after(finishArmor(rifle));
+  const part = name => shell.find(p => p.material.name==='Goliath '+name);
+  const comb = part('steel'), hood = part('orange');
+  const slide = rifle.getObjectByName('Rifle slide').children[0].material;
+  for (const {material} of [comb,hood]) {
+    for (const key of ['map','normalMap','metalnessMap','roughnessMap']) {
+      assert.ok(material[key]?.isDataTexture);
+      assert.equal(material[key],slide[key]);
+    }
+    assert.ok(material.normalScale.x>part('rubber').material.normalScale.x);
+  }
+  // The whole visible length of the stock should fit on a single tile.
+  const sample = y => new Raycaster(new Vector3(.018,y,.2),new Vector3(0,0,-1))
+    .intersectObject(comb)[0].uv;
+  const length = sample(.03).distanceTo(sample(.13));
+  assert.ok(length>.2 && length<.4);
 });

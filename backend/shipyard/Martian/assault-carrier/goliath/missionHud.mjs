@@ -1,4 +1,4 @@
-import { posture } from './hud.mjs';
+import { meter, posture, trackVitals, vitals } from './hud.mjs';
 
 const two = n => String(n).padStart(2,'0');
 
@@ -8,13 +8,6 @@ function text(el,value) {
 
 function hide(el,hidden) {
   if (el.hidden!==hidden) el.hidden = hidden;
-}
-
-function meter(label,bar,value) {
-  const percent = Number.isFinite(value) ? Math.ceil(Math.max(0,Math.min(100,value))) : 0;
-  if (label.textContent===String(percent)) return;
-  label.textContent = percent;
-  bar.style.width = percent+'%';
 }
 
 // World yaw increases counterclockwise. A positive rotation on the glass
@@ -31,6 +24,9 @@ function point(arrow,eye,yaw,destination) {
 
 export function missionHud(host,plan) {
   const hud = document.createElement('div');
+  const ship = plan.kind==='ship';
+  // Goliath 2 retains the original unnumbered meter IDs.
+  const crew = ship ? ['', '3', '4'] : [''];
   hud.className = 'mission-hud';
   hud.innerHTML = `
     <div class="mission-orders">
@@ -44,9 +40,13 @@ export function missionHud(host,plan) {
       <span><b id="house-left"></b> UNN left</span>
     </div>
     <div class="mission-vitals">
-      <div>Suit <b id="house-health"></b><i><i id="mission-suit"></i></i></div>
-      <div>Armor <b id="mission-armor"></b><i><i id="mission-plates"></i></i></div>
-      <div id="mission-wing" hidden>Ally <b id="mission-ally"></b><i><i id="mission-partner"></i></i></div>
+      ${vitals}
+      <div class="mission-allies">
+        ${crew.map(id => `<div id="mission-wing${id}" role="group" aria-label="Goliath ${id||2} health" hidden>
+          G${id||2} <b id="mission-ally${id}"></b><i><i id="mission-partner${id}"></i></i>
+        </div>`).join('')}
+      </div>
+      <span id="mission-damage" role="status" hidden></span>
       <span id="house-posture"></span>
     </div>
     <div id="mission-radio" role="status" aria-atomic="true" hidden><b id="mission-unit"></b> <span id="mission-message"></span></div>
@@ -61,24 +61,25 @@ export function missionHud(host,plan) {
   el.replay.onclick = () => document.getElementById('reset').click();
   host.classList.add('mission-active');
   host.append(hud);
-  const ship = plan.kind==='ship';
+  const track = trackVitals(el);
+  const allies = crew.map(id => [el['wing'+id],el['ally'+id],el['partner'+id]]);
   text(el.location,(ship ? 'Deck '+two(plan.deck) : 'Earth')+' / '+plan.title);
-  let hitUntil = 0, callUntil = 0, source;
+  let callUntil = 0;
 
   return {
-    update({health,armor,ally,kills,total,time,crouch,events=[],playing,over,
-        eye,yaw,entered,lean,call,phase='',transition='',transitionProgress=0}) {
+    update(state) {
+      const {health,ally,kills,total,time,crouch,playing,over,sprint,slide,
+        eye,yaw,entered,lean,call,phase='',transition='',transitionProgress=0} = state;
       const left = total-kills;
       text(el.left,String(left));
-      meter(el.health,el.suit,health);
-      meter(el.armor,el.plates,armor);
-      hide(el.wing,!Number.isFinite(ally));
-      if (!el.wing.hidden) {
-        meter(el.ally,el.partner,ally);
-        el.wing.classList.toggle('critical',ally<=25);
+      const impact = track(state);
+      for (let i=0;i<allies.length;i++) {
+        const [row,label,bar] = allies[i];
+        const level = state.allies?.[i] ?? (i===0 ? ally : undefined);
+        hide(row,!Number.isFinite(level));
+        if (!row.hidden) meter(row,label,bar,level);
       }
-      text(el.posture,posture(crouch,lean));
-      hud.classList.toggle('critical',health<=25);
+      text(el.posture,posture(crouch,lean,sprint,slide));
 
       if (call) {
         el.radio.classList.toggle('friendly',!!call.wing);
@@ -105,17 +106,13 @@ export function missionHud(host,plan) {
       hide(el.hint,!lift && (ship || !gate || gate.open || gate.opening || !!deploying));
       text(el.at,lift ? 'at lift' : 'at gate');
 
-      // Keep the last damaging bearing through a burst of misses.
-      if (!playing || over) hitUntil = 0;
-      else for (const event of events) {
-        if (event.type!=='hostile' || event.wing || !(event.damage>0)) continue;
-        hitUntil = time+.55;
-        source = event.position;
-      }
-      hide(el.hit,time>=hitUntil);
+      hide(el.hit,time>=impact.until);
+      hide(el.damage,el.hit.hidden);
+      hud.classList.toggle('wounded',!el.hit.hidden && impact.wounded);
       if (!el.hit.hidden) {
-        point(el.direction,eye,yaw,source);
-        el.hit.style.opacity = Math.min(1,(hitUntil-time)*3);
+        text(el.damage,impact.message);
+        point(el.direction,eye,yaw,impact.source);
+        el.hit.style.opacity = Math.min(1,(impact.until-time)*3);
       }
 
       hide(el.fade,!transition);
@@ -128,7 +125,7 @@ export function missionHud(host,plan) {
       if (over) {
         const won = health>0 && !left;
         hud.classList.toggle('secured',won);
-        text(el.outcome,won ? (ship ? 'Ship secured' : 'Facility secured') : 'Suit disabled');
+        text(el.outcome,won ? (ship ? 'Ship secured' : 'Facility secured') : 'Marine down');
         const clock = two(Math.floor(time/60))+':'+two(Math.floor(time%60));
         text(el.summary,(ship ? 'Deck '+two(plan.deck) : plan.title)+' · '+kills+' / '+total+' UNN · '+clock);
       }

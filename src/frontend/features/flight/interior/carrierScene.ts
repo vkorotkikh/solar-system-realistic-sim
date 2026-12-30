@@ -169,6 +169,7 @@ export function carrierScene(
         suitCamera.visor = false;
         fit(crew);
       }
+      input.wear(!!crew.suit);
       stance.reset();
       renderer.shadowMap.needsUpdate = true;
     } else if (seatHeading !== undefined) return;
@@ -177,10 +178,7 @@ export function carrierScene(
     } else if (code === operatorBindings.boots) {
       crew.setBoots(!crew.boots,field);
       if (!crew.suit) crewBoots = crew.boots;
-    } else if (crew.suit) {
-      if (code === operatorBindings.jump) suit.requestJump();
-      if (code === operatorBindings.view) suitCamera.visor = !suitCamera.visor;
-    }
+    } else if (crew.suit && code === operatorBindings.view) suitCamera.visor = !suitCamera.visor;
   }
 
   function show(next: CarrierDeck, view: CarrierView, reset = false, station = 0) {
@@ -366,7 +364,7 @@ export function carrierScene(
       const intent = input.read(dt);
       turn(intent.turn,intent.tilt);
       if (seatHeading === undefined) {
-        crew.step(flight.elapsed-then,stance.movement(yaw,intent),field);
+        if (flight.elapsed > then) crew.step(flight.elapsed-then,stance.movement(yaw,intent),field);
         stance.update(yaw,intent.lean,dt);
       }
       if (deck === commandDeck) commandLighting(crew.position.x,crew.position.y);
@@ -380,7 +378,7 @@ export function carrierScene(
         camera.position.copy(stance.eye);
         point.set(Math.cos(yaw)*Math.cos(pitch), Math.sin(yaw)*Math.cos(pitch), Math.sin(pitch));
         camera.lookAt(point.add(camera.position));
-        if (!steady.matches) camera.rotateZ(-.067*stance.lean.amount);
+        if (!(input.reducedMotion ?? steady.matches)) camera.rotateZ(-.067*stance.lean.amount);
       }
       camera.position.z += deck.z;
       torch.position.copy(camera.position);
@@ -425,6 +423,7 @@ export function carrierScene(
     get crew() { return crew; },
     gravity: () => field(crew?.position ?? start, crew?.velocity),
     press: input.press,
+    resetInput: input.reset,
     dispose() {
       listeners.abort();
       controls.dispose();

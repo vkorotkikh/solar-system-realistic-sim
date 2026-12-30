@@ -4,13 +4,16 @@
 import { BufferAttribute, Color, Vector3 } from 'three';
 import { addPatina } from './patina.mjs';
 
+// sRGB, roughness, metalness, then the span and normal strength used by
+// finishArmor. The broad scores on the comb and sight must survive the
+// glancing angle from the helmet. Keep the elastomer fine and matte.
 const finishes = {
-  'Goliath plate':  [0x3b3f44,.50,.24],
-  'Goliath edge':   [0x585a5b,.38,.57],
-  'Goliath shadow': [0x25262a,.57,.17],
-  'Goliath rubber': [0x16171a,.74,.03],
-  'Goliath orange': [0xb33326,.44,.26],
-  'Goliath steel':  [0xa7a49e,.39,.43],
+  'Goliath plate':  [0x40464c,.46,.36,[.48,1.48]],
+  'Goliath edge':   [0x656765,.34,.68,[.32,1.28]],
+  'Goliath shadow': [0x24272b,.54,.21,[.39,1.15]],
+  'Goliath rubber': [0x131417,.79,.02,[.14,.52]],
+  'Goliath orange': [0xad3023,.47,.19,[.35,1.57]],
+  'Goliath steel':  [0xa7a49e,.43,.53,[.38,1.47]],
 };
 
 // The steel batch also carries the powder coat and printed proofs.
@@ -20,15 +23,16 @@ function tint(hex,finish='Goliath steel') {
   return ink.setRGB(ink.r/base.r,ink.g/base.g,ink.b/base.b);
 }
 
-const ivory = tint(0xd7d6cb), comb = tint(0x88969e);
-const inset = tint(0x728997,'Goliath edge'), hood = tint(0xd55627,'Goliath orange');
+const ivory = tint(0xd7d6cb), comb = tint(0x737e85);
+const inset = tint(0x526575,'Goliath edge'), hood = tint(0xc74b21,'Goliath orange');
 const black = tint(0x27272a), chalk = tint(0xc3c8c6), coral = tint(0xd45b48);
 
 function weather({material,geometry}) {
-  const [base,roughness,metalness] = finishes[material.name];
+  const [base,roughness,metalness,coating] = finishes[material.name];
   material.color.setHex(base);
   material.roughness = roughness;
   material.metalness = metalness;
+  material.userData.armorFinish = coating;
   if (material.name==='Goliath rubber') return;
   material.vertexColors = true;
   addPatina(geometry,material.name);
@@ -72,11 +76,14 @@ function weather({material,geometry}) {
 function chips({geometry,material},vertex) {
   const {position,normal} = geometry.attributes;
   const edges = new Map();
+  const sight = material.name==='Goliath orange';
   for (let i=0;i<position.count;i+=3) {
     const n = new Vector3().fromBufferAttribute(normal,i);
-    // Only the outer cheeks and sight hood contact a rack. The rounded
-    // crown and hidden faces of the inserts are not separate paint seams.
-    if (Math.abs(n.x)<.999 || n.x*position.getX(i)<.031) continue;
+    // Rack contact wears the outer cheeks and the flat sight brow.
+    // Keep the curved comb and hidden faces of inserts free of seams.
+    const cheek = Math.abs(n.x)>.999 && n.x*position.getX(i)>.031;
+    const brow = sight && n.z>.999 && position.getZ(i)>.249;
+    if (!cheek && !brow) continue;
     const points = [0,1,2].map(j => new Vector3().fromBufferAttribute(position,i+j));
     for (let j=0;j<3;j++) {
       const a = points[j], b = points[(j+1)%3];
@@ -86,7 +93,7 @@ function chips({geometry,material},vertex) {
     }
   }
 
-  const exposed = material.name==='Goliath orange' ? tint(0x83817a) : tint(0x55565b);
+  const exposed = sight ? tint(0x686664) : tint(0x55565b);
   let seed = 734;
   const random = () => (seed=seed*16807%2147483647)/2147483647;
   for (const {a,b,n} of edges.values()) {
@@ -117,9 +124,10 @@ const glyphs = {
 function markings(vertex) {
   // A fraction of a millimetre of relief keeps the ink above the metal.
   // CCW winding on the local drawing also works on the opposite cheek.
-  function print(x,y,z,ink) {
-    const side = Math.sign(x), normal = new Vector3(side,0,0);
-    const point = (u,v) => new Vector3(x+side*.14,y+side*u,z+v).multiplyScalar(.001);
+  function print(x,y,z,ink,top=false) {
+    const side = Math.sign(x), normal = top ? new Vector3(0,0,1) : new Vector3(side,0,0);
+    const point = (u,v) => (top ? new Vector3(x-v,y+u,z+.14)
+      : new Vector3(x+side*.14,y+side*u,z+v)).multiplyScalar(.001);
     function polygon(...path) {
       const points = path.map(([u,v]) => point(u,v));
       for (let i=2;i<points.length;i++) {
@@ -147,7 +155,17 @@ function markings(vertex) {
     return {polygon,stroke,text};
   }
 
+  // Follow the comb lengthwise so the unit stamp reads from the visor.
+  print(2,55,158.55,chalk,true).text('MCRN',5.6);
+  const band = print(-4,55,158.55,coral,true);
+  band.stroke(-12,0,6,0,1.8);
+  for (const u of [9,12]) band.stroke(u,-.2,u+.8,.2,1.7);
+
   for (const s of [-1,1]) {
+    const hood = print(35.1*s,-207,222,black);
+    hood.text('H6',7);
+    for (const v of [-7,7]) hood.stroke(-10,v,10,v,1.25);
+
     const plate = print(35*s,-391,110,chalk);
     plate.text('H6-2',5);
     for (const z of [-6,6]) plate.stroke(-11,z,11,z,.75);

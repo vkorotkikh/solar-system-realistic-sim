@@ -5,7 +5,9 @@ import { wornGoliath } from '../../../../../src/frontend/features/flight/interio
 import { rangeAudio } from './audio.mjs';
 import { rangeMotion, followCamera } from './rangeMotion.mjs';
 import { createObstacleLean } from './lean.mjs';
-import { createWing } from './wing.mjs';
+import { createFireteam } from './fireteam.mjs';
+import { createMouseSettings } from './mouse.mjs';
+import { warmup } from './warmup.mjs';
 import { squadInspector } from './squadInspector.mjs';
 import { createDrill } from './drill.mjs';
 import { createEffects } from './effects.mjs';
@@ -53,8 +55,9 @@ function start() {
   const scene = new T.Scene();
   scene.add(camera);
   const cameraMotion = bodyCamera();
-  const steady = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const inspector = mission ? squadInspector() : null;
+  const mouse = createMouseSettings();
+  let pendingWarmup = true;
+  const inspector = squadInspector();
   let wing, leanController, radio, operation, plan, field, world, effects, status, drill, drones, crew, bodies;
   let transfer, focus = 0, elapsed = 0;
   const removeHall = mission ? null : buildHall(scene,house);
@@ -88,13 +91,14 @@ function start() {
     effects.dispose();
     world?.dispose();
   }
-  function stage(deck=1,wingHealth=100) {
+  function stage(deck=1,healths=[]) {
+    pendingWarmup = true;
     if (drill) unload();
     if (mission) {
       operation = missionState(mode,deck);
       ({plan,field} = operation);
       world = missionWorld(scene,plan);
-      radio = squadRadio(plan);
+      radio = squadRadio(plan,field.blocked);
     }
     if (audio) audio.setPlan(plan);
     else audio = rangeAudio(camera,plan);
@@ -109,8 +113,8 @@ function start() {
     leanController = field?.lean ?? createObstacleLean(walls);
     drill = createDrill(house ? createSquad(field,leanController) : undefined,field);
     if (mission) {
-      wing = createWing({scene,suit:wornGoliath(renderer,true),plan,field,drill,
-        health:wingHealth,floor:world.floor});
+      wing = createFireteam({scene,makeSuit:()=>wornGoliath(renderer,true),plan,field,drill,
+        healths,floor:world.floor});
     }
     drones = drill.targets.map(({id}) => {
       const unit = mission ? soldier(id,field) : house ? humanoid(id) : makeDrone(id);
@@ -136,7 +140,7 @@ function start() {
     });
   }
   const controls = rangeInput({
-    mission, interact, toggleDiagnostics() { inspector?.toggle(); },
+    mission, interact, mouse, isOver:()=>drill.over, toggleDiagnostics() { inspector.toggle(); },
     select,reload,reset,unlock:audio.unlock,
     toggleCrouch() { setCrouch(!duck); },
     toggleView() { visor = !visor; },
@@ -185,6 +189,7 @@ function start() {
     setCrouch(false);
     visor = house;
     cameraMotion.reset();
+    sight.carry(0,0,true);
     syncBodies();
     const first = drill.targets[0].position;
     pitch = mission ? -.037 : house ? Math.atan2(first.z-(GOLIATH.eyeHeight-.032),start.y-first.y) : 0;
@@ -218,7 +223,7 @@ function start() {
       const {suit} = crew;
       const supplies = drill.supplies(), weapon = drill.weapon;
       elapsed += drill.elapsed;
-      stage(transfer.to,wing.health);
+      stage(transfer.to,wing.members.map(member=>member.health));
       drill.restore(supplies);
       arrive(suit,weapon);
     }
@@ -236,6 +241,7 @@ function start() {
     if ([...quality.options].some(option => option.value===saved)) quality.value = saved;
   } catch { /* Use the selected default. */ }
   quality.onchange = () => {
+    pendingWarmup = true;
     try { localStorage.setItem(storageKey,quality.value); } catch { /* Current run only. */ }
     resize();
   };
@@ -260,7 +266,7 @@ function start() {
     house,mission,walkSpeed:GOLIATH.walkSpeed};
   function follow(dt,input,floor) {
     const frame = followCamera(motion,dt,input,{crew,field,leanController,pitch,crouch,landing:suit.landing,
-      kick,visor,constrained,focus,floor,shake:world?.shake,steady:steady.matches});
+      kick,visor,constrained,focus,floor,shake:world?.shake,steady:mouse.reducedMotion});
     const {inside} = frame;
     constrained = frame.constrained;
     focus = frame.focus;
@@ -310,23 +316,24 @@ function start() {
         });
         world.contacts?.(drones);
         effects.update(dt,[]);
-        world.update(eye,dt,steady.matches);
+        world.update(eye,dt,mouse.reducedMotion);
       }
+      inspector.update({dt,mode,plan,field,eye,yaw,drill,wing,events:[]});
       renderer.render(scene,camera);
       return;
     }
     // Move the cabin and release the hull collider before solving the pose.
     // Looking around stays live while the restraint is engaged.
     if (world) {
-      if (world.update(eye,dt,steady.matches)) operation.open(crew.obstacles);
-      if (world.contact) audio.emit({type:'touchdown',reduced:steady.matches});
+      if (world.update(eye,dt,mouse.reducedMotion)) operation.open(crew.obstacles);
+      if (world.contact) audio.emit({type:'touchdown',reduced:mouse.reducedMotion});
       if (world.bang) {
         // Alert the watch to the noise. The pressure doors still block
         // sight, rounds and movement until both leaves have withdrawn.
         drill.begin();
-        audio.emit({type:'breach',position:new T.Vector3(plan.gate.x,plan.gate.y,1.5),reduced:steady.matches});
+        audio.emit({type:'breach',position:new T.Vector3(plan.gate.x,plan.gate.y,1.5),reduced:mouse.reducedMotion});
       }
-      if (world.unseal) audio.emit({type:'unseal',reduced:steady.matches});
+      if (world.unseal) audio.emit({type:'unseal',reduced:mouse.reducedMotion});
       if (!world.ready) {
         input = {forward:0,right:0,lift:0,turn:input.turn,tilt:input.tilt,aimX:0,aimY:0};
       } else if (world.floor(crew.position.x,crew.position.y)>0) {
@@ -337,9 +344,9 @@ function start() {
     }
     if (input.jump || input.lift>0) setCrouch(false);
     if (input.jump || input.lift || input.forward || input.right || input.lean ||
-        (inspector?.visible && world.ready && !transfer)) drill.begin();
+        (mission && inspector.visible && world.ready && !transfer)) drill.begin();
     time += dt;
-    ({yaw,pitch,crouch} = rangeMotion(motion,dt,input,{yaw,pitch,crouch,duck,grounded:crew.grounded}));
+    ({yaw,pitch,crouch} = rangeMotion(motion,dt,input,{yaw,pitch,crouch,duck,grounded:crew.grounded,suit:crew.suit}));
     if (input.jump) crew.suit.requestJump();
     syncBodies();
     crew.step(dt,travel,acceleration);
@@ -355,17 +362,19 @@ function start() {
     // Feed can finish and release a held shot during this frame. Bring the
     // hologram and both muzzles back on aim before tracing that shot.
     const exchange = weapon==='rifle' && drill.reloading<=dt ? 0 : drill.rifleReloadProgress;
-    suit.update(crew,floor,time,dt,aim.yaw,aim.pitch,weapon,kick,exchange,rifleSpares,rifleSlot,crouch,leanController.amount);
+    const {sprint,slide} = crew.suit;
+    const carry = sight.carry(sprint,dt,input.trigger || input.single);
+    suit.update(crew,floor,time,dt,aim.yaw,aim.pitch,weapon,kick,exchange,rifleSpares,rifleSlot,crouch,leanController.amount,carry,slide);
     sight.update(inside ? weapon : undefined,kick,time,aim.pitch,weapon==='rifle' ? exchange : drill.reloadProgress,
-      focus,crew.velocity.length()/GOLIATH.walkSpeed);
+      focus,crew.velocity.length()/GOLIATH.walkSpeed,carry,slide);
     if (inside) muzzle.copy(sight.muzzle(weapon));
     else actor.getObjectByName(muzzles[weapon]).getWorldPosition(muzzle);
     const ray = house ? (field?.alignShot ?? alignShot)(eye,camera.position,aim.direction,drill.targets)
       : {origin:camera.position,direction:aim.direction};
     const events = drill.step(dt,input.trigger,ray.origin,ray.direction,muzzle,input.single);
-    if (wing) events.push(...wing.update(dt,eye,world.ready && !transfer && !drill.over,yaw,world.boarding));
+    if (wing) events.push(...wing.update(dt,eye,world.ready && !transfer && !drill.over,yaw,world.boarding,world.cabinTime));
     const call = mission && drill.playing && !transfer && radio(drill.elapsed,drill.targets,events,eye,wing);
-    inspector?.update({dt,plan,eye,yaw,drill,wing,events,call});
+    inspector.update({dt,mode,plan,field,eye,yaw,drill,wing,events,call});
     if (call) audio.emit(call);
     if (input.reloadAfterShot) reload();
     if (drill.over && document.pointerLockElement) document.exitPointerLock();
@@ -399,15 +408,19 @@ function start() {
       }
     }
     if (house) status.update({health:drill.health,kills:drill.kills,total:drones.length,
-      time:elapsed+drill.elapsed,crouch,events,playing:drill.playing,over:drill.over,
+      time:elapsed+drill.elapsed,crouch,sprint,slide,allies:wing?.members.map(member=>member.health),events,playing:drill.playing,over:drill.over,
       eye,yaw,call,phase:world?.phase,ally:wing?.health,lean:leanController.amount,armor:drill.armor,entered:plan?.entered,
       transition:transfer ? 'Lift · Deck 0'+transfer.to : '',transitionProgress:transfer ? transfer.time/1.6 : 0});
     if (inside) drawTacticalMap(radar,{plan,field,wing,drill,eye,yaw,mode});
-    hud.update({weapon,armor:mission ? drill.armor : undefined,health:house ? drill.health : undefined,ammo:drill.ammo,reloadRequested:time<noticeUntil,capacity:drill.capacity,reloading,kills:drill.kills,
+    hud.update({weapon,sprint,slide,armor:house ? drill.armor : undefined,health:house ? drill.health : undefined,ammo:drill.ammo,reloadRequested:time<noticeUntil,capacity:drill.capacity,reloading,kills:drill.kills,
       reloadProgress,reloadStage,rifleSpares:drill.rifleSpares,aimX,aimY,altitude:crew.footroom,
       speed:crew.velocity.length(),fuel:crew.suit.fuelKg/GOLIATH.fuelKg*100,
       boost:crew.suit.boosting,boots:crew.suit.boots,aim:inside,
       crouch,lean:leanController.amount,lowReady:inside && weapon==='rifle' && focus<1,hit,seeker:drill.seeker,targets:contacts(),time,yaw,pitch});
+    if (pendingWarmup) {
+      warmup(renderer,scene,camera);
+      pendingWarmup = false;
+    }
     renderer.render(scene,camera);
   }
   advance(0);
@@ -423,7 +436,7 @@ function start() {
     renderer.setAnimationLoop(null);
     window.removeEventListener('resize',resize);
     unload();
-    inspector?.dispose();
+    inspector.dispose();
     for (const item of [sight,suit,audio,hud]) item.dispose();
     removeHall?.();
     renderer.dispose();

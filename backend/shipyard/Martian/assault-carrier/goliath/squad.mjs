@@ -42,6 +42,7 @@ export function createSquad(field,lean) {
   const limitY = field?.plan.defenseLimitY ?? Infinity;
   const targets = starts.map((_,id) => ({id,position:new Vector3(),velocity:new Vector3()}));
   const paths = targets.map(() => []);
+  const wings = [];
   const sensor = new Vector3(), next = new Vector3(), desired = new Vector3();
   let plan, fire, time, nextPlan, gateOpen, strength, sighted;
 
@@ -62,6 +63,7 @@ export function createSquad(field,lean) {
         const {spawn} = field.plan;
         target.yaw = Math.atan2(spawn.y-y,spawn.x-x);
         target.pitch = 0;
+        target.wingIndex = -1;
         target.partner = target.impact = target.refuge = null;
         target.wing = target.sheltered = target.breaking = false;
       }
@@ -80,21 +82,28 @@ export function createSquad(field,lean) {
     return !blocked(sensor.copy(target.position).setZ(1.8),eye);
   }
 
-  function sense(target,eye,wing) {
-    const playerVisible = sees(target,eye);
-    target.visible = playerVisible;
+  function sense(target,eye) {
+    target.visible = sees(target,eye);
     if (!field) return;
-    if (!wing || !sees(target,wing)) {
-      target.wing = false;
-      return;
+    // Each guard favours a different suit at similar ranges and tracks it
+    // through small changes in distance. Never score a hidden visor.
+    const preferred = target.id%(wings.length+1)-1;
+    let choice = -1;
+    let best = target.visible ? target.position.distanceTo(eye)
+      -(preferred===-1 ? 2 : 0)-(target.aim && !target.wing ? 1 : 0) : Infinity;
+    for (let i=0;i<wings.length;i++) {
+      const visor = wings[i];
+      if (!visor || !sees(target,visor)) continue;
+      const score = target.position.distanceTo(visor)-(preferred===i ? 2 : 0)
+        -(target.aim && target.wingIndex===i ? 1 : 0);
+      if (score<best) {
+        best = score;
+        choice = i;
+      }
     }
-    // Split similar threats across the pair. Keep tracking the current one
-    // through small changes in range, but switch on a lost sightline.
-    const bias = target.id%2 ? 2 : -2;
-    const margin = target.aim>0 ? (target.wing ? 1 : -1) : 0;
-    target.wing = !playerVisible ||
-      target.position.distanceTo(wing)<target.position.distanceTo(eye)+bias+margin;
-    target.visible = true;
+    target.wingIndex = choice;
+    target.wing = choice>=0;
+    target.visible ||= target.wing;
   }
 
   function navigate({position,id,refuge,goal}) {
@@ -131,14 +140,14 @@ export function createSquad(field,lean) {
     }
   }
 
-  function move(target,eye,wing,dt) {
+  function move(target,eye,dt) {
     const {id,position,velocity,visible,role} = target;
     const path = paths[id];
     while (path.length && position.distanceToSquared(path[0])<arrivalSq) path.shift();
     const waypoint = path[0];
     desired.set(0,0,0);
     if (waypoint) {
-      const moving = target.breaking || (target.partner!=null && role!=='cover');
+      const moving = target.breaking || role==='fallback' || (target.partner!=null && role!=='cover');
       const pace = visible && !moving ? (role==='cover' ? 1 : 1.5) :
         (role==='patrol' ? 1.3 : topSpeed);
       const distance = position.distanceTo(waypoint);
@@ -154,11 +163,13 @@ export function createSquad(field,lean) {
     // Only nearby suits can affect separation. Recheck the other suit's
     // sightline inside this radius so a hidden operator cannot push a guard.
     if (visible && eye.z<3.9) separate(target,eye,1.4,target.wing ? sees : null);
-    if (visible && wing && wing.z<3.9) separate(target,wing,1.4,target.wing ? null : sees);
+    if (visible) for (const visor of wings) {
+      if (visor?.z<3.9) separate(target,visor,1.4,sees);
+    }
     slide(target,dt);
     target.speed = velocity.length();
-    if (target.speed>0) sense(target,eye,wing);
-    const threat = target.visible ? (target.wing ? wing : eye) : target.contact;
+    if (target.speed>0) sense(target,eye);
+    const threat = target.visible ? (target.wing ? wings[target.wingIndex] : eye) : target.contact;
     if (field) target.sheltered = sheltered(position,threat,blocked);
     const focus = target.visible || target.refuge ? threat : waypoint ?? target.contact ?? field?.plan.spawn;
     if (focus) face(target,focus,dt);
@@ -167,7 +178,12 @@ export function createSquad(field,lean) {
   function step(dt,eye,events,wing=null) {
     if (!(dt>=Number.EPSILON && Number.isFinite(dt))) return;
     if (field && (!eye?.isVector3 || !field.hall.containsPoint(eye))) return;
-    if (!field || !wing?.isVector3 || !field.hall.containsPoint(wing)) wing = null;
+    // Preserve each marine's slot even after an earlier teammate goes down.
+    wings.length = !field || !wing ? 0 : Array.isArray(wing) ? wing.length : 1;
+    for (let i=0;i<wings.length;i++) {
+      const visor = Array.isArray(wing) ? wing[i] : wing;
+      wings[i] = visor?.isVector3 && field.hall.containsPoint(visor) ? visor : null;
+    }
     if (gateOpen!==gate?.open) {
       // The field has refreshed its visibility graph. Drop outstanding orders
       // and recompute immediately, even between the regular planning ticks.
@@ -179,7 +195,7 @@ export function createSquad(field,lean) {
     // sight line after moving, before it can send a round downrange.
     let live = 0, seen = false;
     for (const target of targets) if (target.health>0) {
-      sense(target,eye,wing);
+      sense(target,eye);
       live++;
       seen ||= target.visible;
     }
@@ -188,12 +204,12 @@ export function createSquad(field,lean) {
     strength = live;
     sighted = seen;
     if (time+1e-9>=nextPlan) {
-      plan(nextPlan,targets,eye,wing);
+      plan(nextPlan,targets,eye,wings);
       for (const target of targets) if (target.health>0) navigate(target);
       nextPlan += .25;
     }
-    for (const target of targets) if (target.health>0) move(target,eye,wing,dt);
-    for (const target of targets) if (target.health>0) fire(dt,target,eye,targets,events,wing);
+    for (const target of targets) if (target.health>0) move(target,eye,dt);
+    for (const target of targets) if (target.health>0) fire(dt,target,eye,targets,events,wings);
     time += dt;
   }
 

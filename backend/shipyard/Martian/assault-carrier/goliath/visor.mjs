@@ -130,9 +130,11 @@ export function faceShield(g, hero) {
     return [...half.slice(1).reverse().map(p => new Vector3(-p.x,p.y,p.z)),...half];
   });
   surface(g,hero ? windowGlass : 'visor',lens,normalAt);
-  seal(g,hero,[
+  const rim = [
     ...lens[0], ...lens.slice(1).map(row => row.at(-1)),
     ...lens.at(-1).slice(0,-1).reverse(), ...lens.slice(0,-1).reverse().map(row => row[0]),
-  ]);
+  ];
+  seal(g,hero,rim);
   chinKey(g,hero);
+  return rim;
 }

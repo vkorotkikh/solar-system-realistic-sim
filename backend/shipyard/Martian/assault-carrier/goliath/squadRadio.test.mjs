@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Vector3 } from 'three';
 import { squadRadio } from './squadRadio.mjs';
+import { squadInspector } from './squadInspector.mjs';
+import { createDrill } from './drill.mjs';
 import { radioClips } from './radioClips.mjs';
 import { missionState, missionObstacles } from './missionState.mjs';
 import { createSquad } from './squad.mjs';
@@ -57,6 +59,53 @@ test('ally actions produce matching speech, with no delayed reports, idle loops 
   wing.position.x = 100;
   assert.equal(call(34,'shot'),undefined);
   assert.equal(hit.position.x,2);
+});
+
+test('each report follows the live Goliath who fired or took the hit, even after losing the leader',()=>{
+  const eye = new Vector3(0,0,2);
+  const members = [0,1,2].map(x=>({health:100,position:new Vector3(x,0,2)}));
+  const listen = squadRadio({kind:'ship',deck:2,entered:true});
+  const call = (time,...events)=>listen(time,[],events,eye,{members});
+  const shot = {type:'shot',wing:true,wingIndex:2};
+  const hit = {type:'hostile',wing:true,wingIndex:1,damage:6};
+  members[0].health = 0;
+  assert.equal(call(.1).unit,'Goliath 3');
+  const damage = call(2,shot,hit);
+  assert.equal(damage.unit,'Goliath 3');
+  assert.equal(damage.message,"My suit's hit!");
+  assert.deepEqual(damage.position,members[1].position);
+  const kill = call(6,hit,{...shot,type:'kill'});
+  assert.equal(kill.unit,'Goliath 4');
+  assert.equal(kill.message,'Target down.');
+  assert.ok(radioClips[kill.voice][kill.message]);
+  members[2].health = 0;
+  assert.equal(call(12,shot,{...shot,wingIndex:undefined}),undefined);
+  assert.equal(call(13,{...shot,wingIndex:1}).unit,'Goliath 3');
+});
+
+test('a withdrawal needs a visible moving pair and actual cover fire, or a wounded survivor',()=>{
+  const eye = new Vector3(0,0,2);
+  const team = ['fallback','cover'].map((role,id)=>({
+    id,role,position:new Vector3(id,-4,1.38),visible:true,speed:0,partner:1-id,health:100,
+  }));
+  let wall = true;
+  const listen = squadRadio(null,(_,point)=>wall && point.x===0);
+  const call = (time,...events)=>listen(time,team,events,eye);
+  const fire = {type:'hostile',targetId:1};
+  team[0].speed = 2;
+  assert.equal(call(0,fire),undefined);
+  wall = false;
+  const request = call(1);
+  assert.equal(request.message,'Moving. Cover me!');
+  assert.equal(call(3),undefined);
+  assert.equal(call(3.1,fire).message,'Covering. Go!');
+  team[1].health = 0;
+  assert.equal(call(8),undefined);
+  team[0].health = 50;
+  assert.equal(call(9).message,"I'm hit! Falling back!");
+  team[0].role = 'hold';
+  team[0].speed = 0;
+  assert.equal(call(35),undefined);
 });
 
 test('a moving patrol reports cover only after settling at a shielded post with contact',()=>{
@@ -125,3 +174,71 @@ for (const [kind,deck] of [['earth',1],['ship',1],['ship',2],['ship',3]]) {
     assert.ok(calls>=1,'no radio activity');
   });
 }
+
+// Capture the labels and fire paths from the real diagnostic canvas.
+function diagnostics(t) {
+  const labels = [], lines = [];
+  const ctx = {
+    scale() {}, fillRect() {}, beginPath() {}, arc() {}, fill() {}, setLineDash() {},
+    clearRect() { labels.length = lines.length = 0; },
+    fillText(value) { labels.push(value); },
+    moveTo() {}, lineTo() {}, stroke() { lines.push(this.strokeStyle); },
+  };
+  const panel = {style:{},dataset:{},setAttribute() {},getContext:()=>ctx,remove() {}};
+  globalThis.document = {
+    body:{append() {}},getElementById:()=>({setAttribute() {}}),createElement:()=>panel,
+  };
+  const inspector = squadInspector();
+  t.after(()=>{ inspector.dispose(); delete globalThis.document; });
+  inspector.toggle();
+  const update = data=>inspector.update({dt:.1,yaw:-Math.PI/2,eye:new Vector3(0,8,2),...data});
+  return {labels,lines,panel,update,inspector};
+}
+
+test('F2 shows all three wingmen and their fire while hiding blocked opponents, orders and traces',t=>{
+  const {labels,lines,panel,update} = diagnostics(t);
+  const {plan} = missionState('ship');
+  const members = [0,1,2].map(x=>({health:100,position:new Vector3(x,8,2)}));
+  const wing = {members,position:members[0].position};
+  const targets = ['cover','fallback'].map((role,id)=>({
+    id,role,health:100,position:new Vector3(id,6,1.38),partner:1-id,visible:true,
+    wing:true,wingIndex:2,goal:new Vector3(1,0,1.38),
+  }));
+  const drill = {targets,playing:true,elapsed:4,health:86,armor:0};
+  const field = {blocked:(_,p)=>p.x>0 || p.z<1.6};
+  const state = {drill,field,plan,wing};
+  const shot = {type:'shot',wing:true,wingIndex:2,position:wing.position,end:targets[1].position};
+  const fire = {type:'hostile',targetId:1,position:targets[1].position,end:wing.position};
+  update({...state,events:[shot,fire]});
+  for (const value of ['GOLIATH 2','GOLIATH 3','GOLIATH 4','G4','1 FIRED','COVER','01']) {
+    assert.ok(labels.includes(value),value);
+  }
+  assert.equal(panel.dataset.wingShots,'1');
+  assert.equal(lines.length,1,'only the player heading should be visible');
+  assert.ok(!labels.includes('02') && !labels.includes('FALL BACK'));
+  field.blocked = ()=>false;
+  update(state);
+  assert.ok(labels.includes('02') && labels.includes('FALLING BACK TO LIFT'));
+  targets[1].role = 'hold';
+  update(state);
+  assert.ok(labels.includes('HOLDING THE LIFT'));
+});
+
+test('F2 works without a fireteam on the lanes, in CQB and when reopening after a loss',t=>{
+  const {labels,panel,update,inspector} = diagnostics(t);
+  update({mode:'lanes',drill:createDrill()});
+  assert.ok(labels.includes('FIRING LANES') && labels.includes('TARGET TRACKING'));
+  const drill = createDrill(createSquad());
+  update({mode:'house',drill});
+  assert.ok(labels.includes('CQB TRAINING') && !labels.includes('05'));
+  inspector.toggle();
+  const loss = {...drill,over:true,health:0};
+  update({mode:'house',drill:loss});
+  inspector.toggle();
+  update({mode:'house',drill:loss});
+  assert.equal(panel.dataset.phase,'final');
+  assert.ok(labels.includes('05') && labels.includes('OPERATOR DOWN'));
+  update({mode:'house',drill});
+  assert.equal(panel.dataset.phase,'live');
+  assert.ok(!labels.includes('05'));
+});

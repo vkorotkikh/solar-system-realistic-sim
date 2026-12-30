@@ -90,14 +90,15 @@ function viewCone(ctx) {
 }
 
 function operator(ctx) {
+  // Leave room for the three close formation markers during deployment.
   ctx.beginPath();
-  ctx.moveTo(0,-18);
-  ctx.lineTo(13,12);
-  ctx.lineTo(0,7);
-  ctx.lineTo(-13,12);
+  ctx.moveTo(0,-13);
+  ctx.lineTo(11,9);
+  ctx.lineTo(0,5);
+  ctx.lineTo(-11,9);
   ctx.closePath();
   ctx.strokeStyle = '#021223';
-  ctx.lineWidth = 6;
+  ctx.lineWidth = 5;
   ctx.stroke();
   ctx.fillStyle = '#5dfaff';
   ctx.fill();
@@ -106,7 +107,7 @@ function operator(ctx) {
   ctx.stroke();
 }
 
-export function drawRadar(canvas,{eye,yaw,panels,bounds,lanes,objective,ally,targets=[],blocked}) {
+export function drawRadar(canvas,{eye,yaw,panels,bounds,lanes,objective,allies=[],targets=[],blocked}) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   ctx.clearRect(0,0,canvas.width,canvas.height);
@@ -155,8 +156,9 @@ export function drawRadar(canvas,{eye,yaw,panels,bounds,lanes,objective,ally,tar
       ctx.fillStyle = color+'42';
       ctx.fill();
       if (kind==='ally') {
+        // Keep the square to a metre so adjacent marines stay distinct in the pod.
         ctx.beginPath();
-        ctx.rect(x-7,y-7,14,14);
+        ctx.rect(x-pixels/2,y-pixels/2,pixels,pixels);
       } else circle(ctx,x,y,7.5);
       ctx.strokeStyle = '#051323';
       ctx.lineWidth = 4;
@@ -167,7 +169,7 @@ export function drawRadar(canvas,{eye,yaw,panels,bounds,lanes,objective,ally,tar
   }
   if (objective) mark(objective,'objective');
   for (const target of targets) if (target.health>0) mark(target.position,'hostile');
-  if (ally) mark(ally,'ally');
+  for (const ally of allies) if (ally.health>0) mark(ally.position,'ally');
   operator(ctx);
   ctx.restore();
 }

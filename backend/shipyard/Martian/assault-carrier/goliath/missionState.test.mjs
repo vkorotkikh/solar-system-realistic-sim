@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Group, Vector3 } from 'three';
 import { missionState, missionObstacles } from './missionState.mjs';
+import { deployments } from './deployment.mjs';
 import { breach } from './breach.mjs';
 import { createSquad } from './squad.mjs';
 
@@ -47,13 +48,13 @@ for (const kind of ['earth','ship']) {
   });
 }
 
-test('the watch hears the blast but cannot track or shoot either Marine through the lock',()=>{
+test('the watch hears the blast but cannot track or shoot any Marine through the lock',()=>{
   const {plan,field,open} = missionState('ship');
   const obstacles = missionObstacles(plan);
   const hatch = breach(new Group(),plan);
   const squad = createSquad(field), events = [];
   const eye = new Vector3(plan.spawn.x,plan.spawn.y,2.048);
-  const wing = new Vector3(plan.wing.x,plan.wing.y,2.048);
+  const wings = [plan.wing,...deployments].map(({x,y})=>new Vector3(x,y,2.048));
   const guards = squad.targets.filter(t => t.position.y>=plan.corridor.minY);
   let active = false;
   for (let i=0;i<5*120 && !plan.gate.open;i++) {
@@ -64,14 +65,15 @@ test('the watch hears the blast but cannot track or shoot either Marine through 
     }
     active ||= hatch.bang;
     if (!active) continue;
-    squad.step(1/120,eye,events,wing);
+    squad.step(1/120,eye,events,wings);
     assert.ok(squad.targets.every(t => !t.visible));
     assert.ok(guards.every(t => t.role==='cover' && t.contact.y<plan.gate.y));
-    assert.ok(field.blocked(eye,guards[0].position));
+    const visor = guards[0].position.clone().setZ(1.8);
+    for (const marine of [eye,...wings]) assert.ok(field.blocked(marine,visor));
   }
   assert.ok(active && plan.gate.open);
   assert.equal(events.length,0);
-  for (let i=0;i<240;i++) squad.step(1/120,eye,events,wing);
+  for (let i=0;i<240;i++) squad.step(1/120,eye,events,wings);
   const shooters = new Set(events.filter(e => e.type==='hostile').map(e=>e.targetId));
   assert.ok(guards.filter(t => shooters.has(t.id)).length>=2);
 });

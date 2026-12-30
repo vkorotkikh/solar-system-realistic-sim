@@ -142,6 +142,12 @@
 @media (max-height:560px) and (max-width:680px) {
   .visor-brow {top:0;width:max(0px,calc(100vw - 480px))}
 }
+@media (max-width:440px) {
+  .visor-score {top:calc(54px + env(safe-area-inset-top))}
+}
+@media (max-width:440px) and (max-height:560px) {
+  .visor-score {top:calc(140px + env(safe-area-inset-top))}
+}
 @media (max-width:370px) {
   #hud-weapon {white-space:normal;line-height:1.1}
   .visor-line,#hud-reload,#hud-posture {gap:.3em;font-size:10px;letter-spacing:0}

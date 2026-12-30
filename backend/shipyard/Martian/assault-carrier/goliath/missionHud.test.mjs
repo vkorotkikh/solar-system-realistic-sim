@@ -93,6 +93,51 @@ test('a hit on Goliath 2 updates ally vitals without a personal damage warning',
   assert.ok(host.child.removed && !host.classList.has('mission-active'));
 });
 
+test('ship fireteam vitals preserve call signs through casualties, missing data and reset', t => {
+  const {update,get} = fixture(t,'ship');
+  update({allies:[91,0,24.5],events:[{type:'hostile',damage:9,wing:true}]});
+  assert.ok(get('hit').hidden && get('damage').hidden);
+  assert.equal(get('ally').textContent,'91');
+  assert.equal(get('ally3').textContent,'0');
+  assert.equal(get('partner3').style.width,'0%');
+  assert.equal(get('ally4').textContent,'25');
+  assert.ok(!get('wing').classList.has('critical'));
+  assert.ok(get('wing3').classList.has('critical') && get('wing4').classList.has('critical'));
+  update({allies:[91,NaN,25]});
+  assert.ok(get('wing3').hidden && !get('wing4').hidden);
+  update({allies:[100,100,100]});
+  assert.ok(!get('wing3').hidden && !get('wing3').classList.has('critical'));
+  assert.equal(get('partner4').style.width,'100%');
+});
+
+for (const mode of ['earth','ship','house']) {
+  test(mode+' distinguishes armor damage, depletion and marine wounds', t => {
+    const {host,update,get,house} = fixture(t,mode);
+    const warning = mode==='house' ? house('threat') : get('damage');
+    const hit = {type:'hostile',position:{x:2,y:0},damage:10};
+    update({armor:20});
+    update({armor:10,events:[hit]});
+    assert.equal(house('health').textContent,'100');
+    assert.equal(get('armor').textContent,'10');
+    assert.equal(get('plates').style.width,'10%');
+    assert.ok(get('shell').classList.has('critical') && !house('marine').classList.has('critical'));
+    assert.ok(!warning.hidden && !host.child.classList.has('wounded'));
+    assert.equal(warning.textContent,'Armor hit');
+    update({time:1,armor:0,events:[hit]});
+    assert.equal(warning.textContent,'Armor depleted');
+    update({time:2,armor:0,health:19,events:[{...hit,damage:81},{...hit,damage:0}]});
+    assert.equal(warning.textContent,'Marine hit');
+    assert.equal(house('gauge').style.width,'19%');
+    assert.ok(house('marine').classList.has('critical') && host.child.classList.has('wounded'));
+    update({time:3,armor:0,health:19,events:[{...hit,wing:true}]});
+    assert.ok(warning.hidden && !host.child.classList.has('wounded'));
+    update({time:4,armor:0,health:0,over:true});
+    assert.equal(house('outcome').textContent,'Marine down');
+    update({playing:false});
+    assert.ok(!get('shell').classList.has('critical') && !house('marine').classList.has('critical'));
+  });
+}
+
 test('CQB and lane posture readouts follow the physical lean and center on release', t => {
   const {update,house} = fixture(t,'house');
   update({lean:1,crouch:.9});
@@ -101,4 +146,10 @@ test('CQB and lane posture readouts follow the physical lean and center on relea
   assert.equal(house('posture').textContent,'Crouched');
   assert.equal(posture(0,-.8),'Standing · Lean left');
   assert.equal(posture(0,0),'Standing');
+  update({sprint:.4});
+  assert.equal(house('posture').textContent,'Sprinting');
+  update({sprint:.1,slide:.9,crouch:.8});
+  assert.equal(house('posture').textContent,'Sliding');
+  update({sprint:0,slide:0,crouch:1});
+  assert.equal(house('posture').textContent,'Crouched');
 });

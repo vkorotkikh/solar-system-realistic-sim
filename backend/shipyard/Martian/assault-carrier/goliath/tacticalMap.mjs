@@ -12,7 +12,7 @@ export function drawTacticalMap(canvas,{plan,field,wing,drill,eye,yaw,mode}) {
     eye,yaw,lanes,objective,
     panels:lanes ? [] : plan?.panels ?? houseObstacles,
     bounds:lanes ? laneBounds : plan?.bounds,
-    ally:wing?.health>0 && wing.position,
+    allies:wing?.members ?? (wing ? [wing] : []),
     targets:drill.targets,
     blocked:lanes ? null : plan ? field.blocked : houseBlocked,
   });

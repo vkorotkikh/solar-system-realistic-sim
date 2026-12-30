@@ -90,7 +90,7 @@ export function finishArmor(root) {
     if (!part.isMesh || !Object.hasOwn(finishes,material.name)) return;
     const woven = material.name === 'Goliath weave';
     const visor = material.name === 'Goliath visor';
-    const [span,strength] = finishes[material.name];
+    const [span,strength] = material.userData.armorFinish ?? finishes[material.name];
     // The stowed and drawn weapon, and the spare magazines, reuse buffers.
     // Project once per batch, then bind the shared maps once per material.
     if (!batches.has(geometry)) {

@@ -46,7 +46,8 @@ export function clearRifle(position,eye,field,target) {
 }
 
 function aligned(target,eye,targets,field) {
-  return target.visible && !target.breaking && (!field || target.speed>=0 && target.speed<=1.9)
+  return target.visible && !target.breaking && target.role!=='fallback'
+    && (!field || target.speed>=0 && target.speed<=1.9)
     && clearRifle(target.position,eye,field,target)
     && !crossesAlly(shoulder,eye,target,targets);
 }
@@ -68,20 +69,27 @@ function shoot({target,state,eye,targets,events,field,player,wing,lean}) {
   // A clear view of the helmet does not guarantee a clear body shot.
   const end = new Vector3();
   const scene = field ?? practice;
-  // Either suit can cross a burst. Trace both and apply the hit only to
+  // A suit can cross a burst. Trace all and apply the hit only to
   // the nearest one, including the player's planted stance while leaning.
-  let hit = hitOperator(shot,player,field?.lean ?? lean,end), onWing = false;
-  if (wing && hitOperator(shot,wing,null,wingHit) &&
-      (!hit || muzzle.distanceToSquared(wingHit)<muzzle.distanceToSquared(end))) {
-    end.copy(wingHit);
-    hit = onWing = true;
+  let hit = hitOperator(shot,player,field?.lean ?? lean,end), struck = -1;
+  for (let i=0;i<wing.length;i++) {
+    if (!wing[i] || !hitOperator(shot,wing[i],null,wingHit)) continue;
+    if (!hit || muzzle.distanceToSquared(wingHit)<muzzle.distanceToSquared(end)) {
+      end.copy(wingHit);
+      hit = true;
+      struck = i;
+    }
   }
   if (!hit) shot.intersectBox(scene.hall,end);
   const cover = scene.traceCover(muzzle,shot.direction,end);
   if (crossesAlly(muzzle,end,target,targets)) return false;
   const damage = hit && !cover ? 6 : 0;
   const event = {type:'hostile',targetId:target.id,position:muzzle.clone(),end,damage};
-  if (damage ? onWing : state.wing) event.wing = true;
+  const index = damage ? struck : state.wingIndex;
+  if (index>=0) {
+    event.wing = true;
+    event.wingIndex = index;
+  }
   events.push(event);
   target.flash = .09;
   return true;
@@ -89,16 +97,21 @@ function shoot({target,state,eye,targets,events,field,player,wing,lean}) {
 
 export function createDroneFire(field,lean) {
   const states = [];
+  const solo = [null];
   return function fire(dt,target,player,targets,events,wing=null) {
     if (!(dt>0 && Number.isFinite(dt))) return;
     const state = states[target.id] ??= {track:new Vector3(),round:0,burst:0,wait:0,hold:0};
-    const onWing = !!(target.wing && wing);
-    if (state.wing!==onWing) {
+    if (!Array.isArray(wing)) {
+      solo[0] = wing;
+      wing = solo;
+    }
+    const index = target.wing ? (target.wingIndex ?? 0) : -1;
+    if (state.wingIndex!==index) {
       // Do not transfer accumulated aim or a live burst to a new opponent.
-      state.wing = onWing;
+      state.wingIndex = index;
       state.burst = target.aim = 0;
     }
-    const eye = onWing ? wing : player;
+    const eye = index<0 ? player : wing[index];
     target.flash = Math.max(0,target.flash-dt);
     state.wait = Math.max(0,state.wait-dt);
     state.hold = Math.max(0,state.hold-dt);
@@ -108,7 +121,7 @@ export function createDroneFire(field,lean) {
       state.burst = 0;
       target.aim = 0;
     }
-    if (target.health<=0 || !aligned(target,eye,targets,field)) {
+    if (target.health<=0 || !eye || !aligned(target,eye,targets,field)) {
       // Breaking contact cancels a burst. Peeking again always gets a warning.
       state.burst = 0;
       target.aim = 0;
@@ -126,7 +139,7 @@ export function createDroneFire(field,lean) {
     const partner = field && target.role==='cover' && target.partner!=null
       ? targets[target.partner] : null;
     const covering = partner?.health>0 && partner.partner===target.id && partner.speed>.55 &&
-      (partner.role==='left' || partner.role==='right');
+      (partner.role==='left' || partner.role==='right' || partner.role==='fallback');
     const reaction = covering ? .58+.01*muzzle.distanceTo(eye) : field ? .8+.013*muzzle.distanceTo(eye)+.11*(target.id%4)+.08*target.speed
       : .8+.09*target.id;
     target.aim = Math.min(1,target.aim+dt/reaction);

@@ -10,7 +10,7 @@ const unit = (x,y) => ({health:100,position:new Vector3(x,y,1.38)});
 
 // Capture the final symbols in the 480 px drawing space without a DOM.
 function render(state,draw=drawTacticalMap) {
-  const marks = {enemies:[],walls:[],rotations:[]};
+  const marks = {allies:[],enemies:[],walls:[],rotations:[]};
   const gradient = () => ({addColorStop(){}});
   let depth = 0, path;
   const ctx = {
@@ -24,7 +24,7 @@ function render(state,draw=drawTacticalMap) {
     beginPath(){ path = []; },
     moveTo(x,y){ path.push([x,y]); }, lineTo(x,y){ path.push([x,y]); },
     arc(x,y,r){ if (r===7.5) marks.enemies.push([x,y]); },
-    rect(x,y,w,h){ marks.ally = [x+w/2,y+h/2]; },
+    rect(x,y,w,h){ marks.allies.push([x+w/2,y+h/2]); },
     stroke(){ if (this.strokeStyle==='#ffd365') marks.diamond = path; },
     fill(){ if (path.length===4) marks.pointer = path; },
   };
@@ -46,6 +46,19 @@ test('only live units out to 18 m appear and the heading rotates bearings around
   assert.equal(a.pointer[0][0],0);
 });
 
+test('fireteam squares follow all live suits in range, even after the lead suit falls',()=>{
+  const {plan,field} = missionState('ship');
+  const members = [unit(1,8),unit(-2,10),unit(2,11)];
+  const state = {mode:'ship',plan,field,wing:{...members[0],members},
+    yaw:north,eye:new Vector3(0,12,2.048),drill:{kills:0,targets:[]}};
+  const positions = () => render(state).allies.map(point=>point.map(Math.round));
+  assert.deepEqual(positions(),[[-11,-44],[22,-22],[-22,-11]]);
+  state.wing.health = members[0].health = 0;
+  members[1].position.set(-1,9,2);
+  members[2].position.set(2,-7,2);
+  assert.deepEqual(positions(),[[11,-33]]);
+});
+
 test('sight from the operator governs contacts through the airlock and security gate',()=>{
   for (const mode of ['ship','earth']) {
     const {plan,field,open,visit} = missionState(mode);
@@ -56,7 +69,7 @@ test('sight from the operator governs contacts through the airlock and security 
       eye:new Vector3(x,y+3,2.048),drill:{kills:0,targets:[enemy]}};
     const hasGate = map=>map.walls.some(([a,b,w,h])=>a===x-hx && b===y-hy && w===2*hx && h===2*hy);
     const sealed = render(state);
-    assert.ok(hasGate(sealed) && sealed.diamond && sealed.ally);
+    assert.ok(hasGate(sealed) && sealed.diamond && sealed.allies.length===1);
     assert.equal(sealed.enemies.length,0);
     open(missionObstacles(plan));
     enemy.visible = false;
@@ -65,7 +78,7 @@ test('sight from the operator governs contacts through the airlock and security 
     visit(enemy.position);
     state.wing.health = 0;
     const entered = render(state);
-    assert.ok(!entered.ally && !entered.diamond);
+    assert.ok(!entered.allies.length && !entered.diamond);
     enemy.health = 0;
     state.drill.kills++;
     const secured = render(state);

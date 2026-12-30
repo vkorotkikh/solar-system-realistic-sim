@@ -114,7 +114,6 @@ export function makeRifle() {
       part.geometry.scale(.001,.001,.001);
       if (!finishes.has(part.material)) finishes.set(part.material,part.material.clone());
       part.material = finishes.get(part.material);
-      if (part.material.name==='Goliath orange') part.material.color.setHex(0xb13b2b);
     }
   }
   finishRifle(g,slide);

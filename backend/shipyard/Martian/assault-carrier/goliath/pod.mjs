@@ -217,34 +217,39 @@ function liftTread(group,arrival) {
   group.add(floor);
 }
 
-function pressureGauge() {
+function clampWarning() {
   return texture(384,640,ctx=>{
-    ctx.fillStyle='#101b22';
+    const ink='#1e2324';
+    ctx.fillStyle=ink;
     ctx.fillRect(0,0,384,640);
-    text(ctx,'DIFFERENTIAL',192,65,39,330);
-    text(ctx,'kPa',192,321,34,90,'#97a4ac');
-    text(ctx,'0.4',192,276,68,165,'#b6fded');
-    for (let i=0;i<=48;i++) {
-      ctx.save();
-      ctx.translate(192,258);
-      ctx.rotate((i-24)*Math.PI/32);
-      ctx.fillStyle=i>36 ? '#f87931' : i<12 ? '#61727c' : '#8ee6ea';
-      ctx.fillRect(-3,-152,6,i%4===0 ? 33 : 16);
-      ctx.restore();
+    ctx.fillStyle='#c8c3aa';
+    ctx.fillRect(8,8,368,624);
+    ctx.fillStyle='#9c3720';
+    ctx.fillRect(16,16,352,108);
+    text(ctx,'DANGER',192,95,74,309);
+    // Pinch point between opposing clamp jaws.
+    ctx.fillStyle='#e7a842';
+    ctx.fillRect(16,132,352,333);
+    ctx.fillStyle=ink;
+    for (const s of [-1,1]) {
+      ctx.fillRect(192+s*18,208,s*34,180);
+      ctx.fillRect(192+s*52,208,s*34,34);
+      ctx.fillRect(192+s*52,354,s*34,34);
+      ctx.fillRect(192+s*113,284,s*42,28);
+      ctx.beginPath();
+      ctx.moveTo(192+s*66,298);
+      ctx.lineTo(192+s*116,254);
+      ctx.lineTo(192+s*116,342);
+      ctx.fill();
     }
-    for (const [i,label] of ['OXYGEN','RESERVE','HYDRAULIC'].entries()) {
-      const y=438+i*72;
-      text(ctx,label,110,y,26,182,'#c3cec9');
-      for (let j=0;j<9;j++) {
-        ctx.fillStyle=j<[7,8,5][i] ? '#f8aa52' : '#3e4a52';
-        ctx.fillRect(216+j*16,y-25,11,29);
-      }
-    }
+    text(ctx,'MOVING CLAMPS',192,524,38,332,ink);
+    text(ctx,'KEEP CLEAR',192,599,57,332,ink);
+    chips(ctx,2400);
   });
 }
 
 function collar({group,boxes,pads,lamps,pipes,halos,batch}) {
-  const gauge=pressureGauge();
+  const warning=clampWarning();
   // The leaves withdraw 95 mm before sliding behind the two clamp racks.
   const clamps=[],signal=[];
   for (const s of [-1,1]) {
@@ -277,7 +282,7 @@ function collar({group,boxes,pads,lamps,pipes,halos,batch}) {
       [black,2.228*s,8.352,1.712,.428,.127,.719],
       [edge,2.228*s,8.415,1.712,.389,.035,.645]);
     for (let i=-7;i<=7;i++) boxes.push([edge,2.228*s,8.375,.758+.07*i,.295,.051,.027,.48]);
-    placard(group,gauge,s*2.228,8.436,1.712,.342,.57);
+    placard(group,warning,s*2.228,8.436,1.712,.342,.57);
     boxes.push([black,2.228*s,8.35,2.151,.396,.099,.12]);
     lamps.push([ice,2.228*s,8.4,2.151,.298,.038,.055]);
     halos.push([0x5b7f93,2.228*s,8.43,2.151,.57,.47,1,-half]);
@@ -396,7 +401,7 @@ function boardingPod(parent) {
   collar(kit);
   const occupied=jumpSeats(kit,texture);
   kit.finish();
-  return podMarines(group,occupied);
+  return podMarines(group,occupied,texture);
 }
 
 function liftDisplay(deck,arrival) {

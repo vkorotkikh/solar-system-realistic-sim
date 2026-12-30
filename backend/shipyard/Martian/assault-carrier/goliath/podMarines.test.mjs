@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Box3, Group, Matrix4, Raycaster, Vector3 } from 'three';
+import { createDeployment, deployments } from './deployment.mjs';
+import { createGoliath } from './rig.mjs';
 import { podMarines } from './podMarines.mjs';
 
-const stations = [-1,1].flatMap(s=>[9.14,10.34,11.54].map(y=>({s,y})));
-const root = new Group(), update = podMarines(root,stations);
-const pieces = root.getObjectsByProperty('isMesh',true);
+const occupied = [-1,1].flatMap(s=>[9.14,10.34,11.54].map(y=>({s,y})));
+const root = new Group(), update = podMarines(root,occupied);
+const stations = [{s:-1,y:9.14},{s:-1,y:11.54},{s:1,y:9.14},{s:1,y:10.34}];
+const pieces = root.getObjectByName('Goliath Mk II reserves').children;
 const body = root.getObjectByName('Goliath Mk II · Goliath plate');
 const visor = root.getObjectByName('Helmet · Goliath visor');
 const wearer = root.getObjectByName('Helmet · Goliath wearer');
@@ -83,7 +86,7 @@ test('the reserves brace, then track the opening with independent helmets and fi
     assert.ok(s*forward(i).x<-.8);
     assert.ok(forward(i).y<-.15);
   });
-  assert.ok(forward(0).distanceTo(forward(2))>.02);
+  assert.ok(forward(0).distanceTo(forward(1))>.02);
   const first = visor.instanceMatrix.array.slice();
   update(open,false,4);
   assert.notDeepEqual(visor.instanceMatrix.array,first);
@@ -93,4 +96,71 @@ test('the reserves brace, then track the opening with independent helmets and fi
   assert.deepEqual(body.instanceMatrix.array,fixed);
   update();
   assert.deepEqual(forward(0),rest);
+});
+
+test('two four-point belts release in sequence, retract to their guides and rewind on reset',()=>{
+  const web = root.getObjectByName('Releasing restraints');
+  const clips = root.getObjectByName('Restraint clasps');
+  const position = web.geometry.attributes.position, original = position.array.slice();
+  const initial = clips.instanceMatrix.array.slice(), half = initial.length/2;
+  update({},false,1.33);
+  assert.notDeepEqual(initial.slice(0,half),clips.instanceMatrix.array.slice(0,half));
+  assert.deepEqual(initial.slice(half),clips.instanceMatrix.array.slice(half));
+  update({},false,1.75);
+  for (let i=0;i<position.count;i++) assert.ok(Math.abs(position.getX(i))>2.18);
+  for (let i=0;i<clips.count;i++) assert.ok(Math.abs(transform(clips,i).elements[12])>2.13);
+  update();
+  assert.deepEqual(position.array,original);
+  assert.deepEqual(clips.instanceMatrix.array,initial);
+});
+
+test('each Marine releases the clasp, steps down and shoulders the same rifle before the gate opens',t=>{
+  const rig = createGoliath({field:true}), position = new Vector3();
+  t.after(rig.dispose);
+  const part = name=>rig.root.getObjectByName(name);
+  const rifle = part('MCRN rifle'), helmet = part('Helmet');
+  const feet = [part('Left ankle'),part('Right ankle')], hands = [part('Left wrist'),part('Right wrist')];
+  const knees = [part('Left knee'),part('Right knee')];
+  const xyz = joint=>joint.getWorldPosition(new Vector3());
+  for (const seat of deployments) {
+    const deploy = createDeployment(rig.root,seat);
+    const history = new Map(), planted = new Set();
+    let pressed = false;
+    for (let i=0;i<=405;i++) {
+      const time = i/100;
+      rig.pose({time,weapon:'rifle',ready:1,headPitch:-.12});
+      deploy(time,position);
+      rig.root.updateMatrixWorld();
+      const ankles = feet.map(xyz);
+      assert.ok(ankles[0].distanceTo(ankles[1])>.35);
+      assert.ok(xyz(knees[0]).distanceTo(xyz(knees[1]))>.30);
+      assert.ok(ankles.some(p=>Math.min(Math.abs(p.z-.287),Math.abs(p.z-.157))<1e-5),
+        'one planted boot throughout the step at '+time);
+      for (const [j,ankle] of ankles.entries()) {
+        assert.ok(ankle.z>=.157-1e-5);
+        if (time<2) assert.ok(Math.abs(ankle.z-.287)<1e-5);
+        if (ankle.z<.158) planted.add(j);
+      }
+      for (const joint of [helmet,...feet,...hands,rifle]) {
+        const current = xyz(joint);
+        if (history.has(joint)) assert.ok(current.distanceTo(history.get(joint))<.052,joint.name+' jumped');
+        history.set(joint,current);
+      }
+      for (const [j,hand] of hands.entries()) {
+        assert.ok(2*Math.acos(Math.abs(hand.quaternion.w))<.85);
+        const palm = hand.localToWorld(new Vector3(j ? .042 : -.042,-.032,-.093));
+        if (!j && Math.abs(time-seat.release)<.001) {
+          pressed = palm.distanceTo(new Vector3(1.66*seat.s,seat.y+.061*seat.s,1.137))<.05;
+        }
+        if (j || time<seat.release-.27 || time>seat.release+.34) {
+          assert.ok(palm.distanceTo(rifle.localToWorld(new Vector3(0,j ? 0 : -.34,0)))<.002);
+        }
+      }
+    }
+    assert.ok(pressed);
+    assert.equal(planted.size,2);
+    assert.deepEqual(position.toArray(),[seat.x,seat.y,2.048]);
+    assert.deepEqual(rig.root.position.toArray(),[seat.x,seat.y,0]);
+    assert.ok(Math.abs(rig.root.rotation.z)<1e-8 && rifle.visible);
+  }
 });

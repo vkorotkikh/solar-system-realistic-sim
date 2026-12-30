@@ -10,6 +10,7 @@ export type GoliathWeapon = 'wrist' | 'rifle' | 'missile';
 export interface GoliathPose {
   time?: number;
   gaitPhase?: number;
+  /** Fraction of a full walking stride. Sprints extend ground travel up to 1.65. */
   stride?: number;
   /** Radians counterclockwise from the suit's forward (-Y) axis to its velocity. */
   travelAngle?: number;
@@ -23,6 +24,10 @@ export interface GoliathPose {
   crouch?: number;
   /** Signed upper-body peek, from left (-1) to right (+1). */
   peek?: number;
+  /** Low carry during a grounded run, from 0 (on target) to 1 (full sprint). */
+  sprint?: number;
+  /** Blend from a stride into a braced knee slide on the deck. */
+  slide?: number;
   /** Allow a wider resting arm spread on the cinematic turntable. */
   display?: boolean;
   airborne?: boolean;

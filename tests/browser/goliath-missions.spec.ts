@@ -83,6 +83,8 @@ test('land with an ally and breach the Earth gate offline', async ({ page }) => 
     await page.keyboard.press('x');
     await expect(posture).toHaveText('Crouched');
     await page.keyboard.press('Escape');
+    await expect(page.locator('#guide')).toBeVisible();
+    await page.locator('#resume').click();
     await reset.click();
     await expect(objective).toHaveText('Final approach', { timeout: 30_000 });
     await expect(posture).toHaveText('Standing');
@@ -139,6 +141,8 @@ test('the pod breaches the hull and opens both pressure doors automatically offl
     await expect(objective).toHaveText('Approaching hull', { timeout: 60_000 });
     await expect(guards).toHaveText('7');
     await expect(ally).toHaveText('100');
+    await expect(page.locator('#mission-ally3')).toHaveText('100');
+    await expect(page.locator('#mission-ally4')).toHaveText('100');
 
     // Sample every frame. The blast and seal check each last less
     // than half a second, so normal retry intervals can skip them.

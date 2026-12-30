@@ -131,6 +131,26 @@ function action(g,slide) {
   box(g,'orange',0,14,166,13,2,1);
 }
 
+// The proof plate bridges the curved comb behind the moving bolt.
+// Face it in matte rubber to keep glare out of the operator's eye.
+function proofPlate(g) {
+  for (const [finish,w,h,z,depth,bevel] of [['shadow',11,28,155,2.4,0],['rubber',9,26,157,1,.55]]) {
+    const outline = new Shape(path([
+      [3-w,-h],[w-3,-h],[w,3-h],[w,h-3],[w-3,h],[3-w,h],[-w,h-3],[-w,3-h],
+    ]));
+    const cover = new ExtrudeGeometry(outline,{
+      depth, bevelEnabled:bevel>0, bevelThickness:bevel, bevelSize:bevel, bevelSegments:1,
+    });
+    g.add(new Mesh(cover.translate(0,55,z),material(finish)));
+  }
+  for (const y of [34,76]) {
+    for (const [finish,r,z,n] of [['rubber',3.5,158.6,12],['steel',2.8,158.8,10],['shadow',1.45,159,6]]) {
+      const head = new CircleGeometry(r,n);
+      g.add(new Mesh(head.translate(0,y,z),material(finish)));
+    }
+  }
+}
+
 function cheek(g) {
   // Stepped lower edge and the long tinted inspection window. The arched
   // comb extends over the full shoulder, dropping into a separate heel.
@@ -142,6 +162,7 @@ function cheek(g) {
   const roof = new CylinderGeometry(1,1,218,24,1,false,-Math.PI/2,Math.PI);
   roof.scale(34,1,16).translate(0,89,141);
   g.add(new Mesh(roof,material('steel')));
+  proofPlate(g);
 
   // The retaining key and its shadow line are visible from under the visor.
   for (const [finish,d,z] of [['shadow',1.8,156],['steel',0,156.6]]) {

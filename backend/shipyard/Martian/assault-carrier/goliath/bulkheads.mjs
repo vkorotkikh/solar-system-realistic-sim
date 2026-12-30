@@ -2,6 +2,7 @@
 // into the solid. Keep even the fasteners inside the ballistic envelope.
 import * as T from 'three';
 import { surfaceTextures } from '../../battlecruiser-heavy-v3/armour.mjs';
+import { corridorDoors } from './corridor.mjs';
 
 const rubber = 0x191f26, slate = 0x354350, steel = 0x83919a;
 const stone = 0xddd8ca, navy = 0x23558d, amber = 0xe4a451;
@@ -263,11 +264,11 @@ function identification(parent,parts,deck) {
   ctx.fillText('UNN',32,50);
   ctx.fillStyle = '#eaede8';
   ctx.font = 'bold 25px monospace';
-  ctx.fillText(['CIVIL DEFENCE','CARGO TRANSIT','HABITATION','OPERATIONS'][deck],143,46);
+  ctx.fillText(['CIVIL DEFENCE','COMMAND','HABITATION','OPERATIONS'][deck],143,46);
   ctx.fillStyle = '#29343d';
   for (let x=34;x<279;x+=5) ctx.fillRect(x,81,x%13<5 ? 4 : 2,35);
   ctx.font = 'bold 22px monospace';
-  ctx.fillText('ASSET / '+['DIRECTORATE','RECEIVING','MEDICAL','CIC'][deck],32,146,246);
+  ctx.fillText('ASSET / '+['DIRECTORATE','D01 SUPPORT','MEDICAL','CIC'][deck],32,146,246);
   // Orientation stencil and four flush slotted screws.
   for (const x of [307,338]) {
     ctx.fillRect(x-4,92,8,39);
@@ -318,8 +319,8 @@ function backing(parent,faces) {
   parent.add(mesh);
 }
 
-function armored({w,h,box,liner,plate,label},deck,full) {
-  const trim = deckTrim[deck], color = deckPlate[deck];
+function armored({w,h,box,liner,plate,label,trim},deck,full) {
+  const color = deckPlate[deck];
   const count = Math.max(1,Math.round(w/1.38)), step = (w-.24)/count;
   liner();
   // Armoured kick plates and overhead service hatches. Keep a continuous
@@ -329,7 +330,15 @@ function armored({w,h,box,liner,plate,label},deck,full) {
     const u = (i+.5-count*.5)*step;
     plate(slate,u,(low+.12)/2,step-.024,low-.12);
     plate(color,u,(high+low+.1)/2,step-.025,high-low-.1);
-    if (full) plate(deck===2 ? color : slate,u,4.28,step-.022,1.93);
+    if (full) {
+      plate(deck===2 ? color : slate,u,4.28,step-.022,1.93);
+      if (deck===1) {
+        // Recessed service channel under the compartment band. Three
+        // brushed louvres sit between the fasteners of adjacent plates.
+        box(rubber,u,2.82,step-.056,.31,.023,.037);
+        for (const z of [2.74,2.82,2.9]) box(steel,u,z,step-.102,.033,.008,.028);
+      }
+    }
     if (i) {
       const seam = u-step/2;
       box(steel,seam,h/2,.012,h-.29);
@@ -406,8 +415,7 @@ function interior({w,h,box},reserved,display) {
   }
 }
 
-function cabinet({w,h,box},deck,reception) {
-  const trim = deckTrim[deck];
+function cabinet({w,h,box,trim,label},deck,reception) {
   if (reception) {
     box(navy,0,h/2,w-.08,h-.24,.003);
     return;
@@ -418,6 +426,7 @@ function cabinet({w,h,box},deck,reception) {
     box(deck ? deckPlate[deck] : stone,u,h/2,step-.016,h-.35,.028);
     box(slate,u,h-.31,step*.43,.075,.017,.016);
     box(steel,u,h-.297,step*.37,.021,.006,.017);
+    if (deck===1 && !i && step>.62) label(u,h-.59);
     // Exposed hinge leaves on the bank of drawers, clear of the end caps.
     if (count>1) for (const s of [-1,1]) box(steel,u-step*.44,h/2+s*(h-.63)/2,.027,.094,.016,.016);
   }
@@ -459,14 +468,24 @@ function freight({w,h,box,label,sheet},deck) {
   }
 }
 
-function barrier({w,h,box,label},deck) {
+function barrier({w,h,box,label,plate,trim},deck) {
   const count = Math.ceil(w/1.5), step = (w-.12)/count;
   for (let i=0;i<count;i++) {
     const u = (i+.5-count*.5)*step;
-    box(deck ? steel : 0xbdbbb2,u,h*.5,step-.014,h-.26,.013);
+    if (deck===1) {
+      plate(steel,u,h*.5,step-.018,h-.24);
+      box(slate,u,h-.32,step-.033,.256,.009);
+      box(trim,u,h-.32,step-.052,.164,.006);
+    } else {
+      box(deck ? steel : 0xbdbbb2,u,h*.5,step-.014,h-.26,.013);
+    }
   }
-  box(deckTrim[deck],0,h-.32,w-.1,.24,.007);
-  if (deck!==1) label(w/2-.69,h-.66);
+  if (deck===1) {
+    if (w>1.5) label(count%2 ? 0 : step/2,h-.72);
+  } else {
+    box(trim,0,h-.32,w-.1,.24,.007);
+    label(w/2-.69,h-.66);
+  }
   for (const s of [-1,1]) {
     const u = s*(w/2-.21);
     box(slate,u,h/2,.148,h-.12,.004);
@@ -539,7 +558,12 @@ export function bulkheads(parent,plan) {
         box(rubber,u,z,.456,.21,.003);
         part(labels,0xffffff,u,z,.419,.183,.0005,.001);
       }
-      const side = {w,h,box,plate,liner,label,sheet};
+      // In the central spine the opposite faces serve different rooms.
+      // Keep the fascia shared by both entrances in UNN blue.
+      const zone = x || (face%2 ? s : 0);
+      const accent = deck===1 && zone
+        ? corridorDoors.find(door=>door.side===Math.sign(zone)).coat : deckTrim[deck];
+      const side = {w,h,box,plate,liner,label,sheet,trim:accent};
       if (pot) {
         box(0xb8b3a7,0,h/2,w-.022,h-.19);
         box(stone,0,h-.057,w-(face%2 ? .24 : 0),.114,0,.12);
@@ -550,7 +574,15 @@ export function bulkheads(parent,plan) {
       } else if (w<.85) {
         box(slate,0,h/2,w-.016,h-.11,.005);
         box(steel,0,h/2,w*.45,h-.24,.003);
-        box(deckTrim[deck],0,h-.39,w-.02,.28,.001);
+        box(accent,0,h-.39,w-.02,.28,.001);
+        if (deck===1 && wall) {
+          // Flush latch keepers and paired marks on exposed door jambs.
+          for (const z of [.52,1.55,2.58]) {
+            box(rubber,0,z,w-.045,.22,.002,.026);
+            box(accent,0,z+.047,w-.072,.073,0,.021);
+            box(steel,0,z-.056,w-.072,.028,0,.021);
+          }
+        }
       } else if (kind==='barrier') {
         barrier(side,deck);
       } else if (wall && !deck) {

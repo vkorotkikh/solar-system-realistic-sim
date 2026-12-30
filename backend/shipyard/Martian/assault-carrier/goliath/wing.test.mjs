@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Box3, Group, Object3D, PerspectiveCamera, Vector3 } from 'three';
+import { Box3, Group, Object3D, PerspectiveCamera, Raycaster, Vector3 } from 'three';
+import { frame } from './pack.mjs';
+import { hipZ } from './step.mjs';
 import { breach as createBreach } from './breach.mjs';
 import { createDrill } from './drill.mjs';
 import { skiffFloor } from './earthPlan.mjs';
 import { missionObstacles, missionState } from './missionState.mjs';
 import { createGoliath } from './rig.mjs';
 import { createWing } from './wing.mjs';
+import { createFireteam } from './fireteam.mjs';
 import { followCamera } from './rangeMotion.mjs';
 import { bodyCamera } from './bodyCamera.mjs';
 
@@ -19,14 +22,21 @@ const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
 // runs only the transforms read by the companion need to be present.
 function testSuit(physical) {
   const rig = physical && createGoliath({field:true});
+  return wearRig(rig);
+}
+
+function wearRig(rig) {
   const root = rig ? rig.root : new Group();
-  if (!physical) {
+  if (!rig) {
     const barrel = new Object3D();
     barrel.name = 'Rifle muzzle';
     barrel.position.set(-.26,-.75,1.8);
     root.add(barrel);
   }
+  const shadow = new Group();
+  root.add(shadow);
   return {
+    rig,shadow,wearRig:rig && wearRig,
     root,face() {},
     update(crew,deck,time,dt,yaw,pitch,weapon,kick,reload,rifleSpares,rifleSlot,crouch) {
       root.position.copy(crew.position).z -= crew.eyeHeight;
@@ -41,7 +51,7 @@ function testSuit(physical) {
   };
 }
 
-function setup(kind,deck,{health,physical,floor,targets=[],step=()=>{}}={}) {
+function setup(kind,deck,{health,healths,physical,floor,targets=[],step=()=>{}}={}) {
   const {field,plan,open} = missionState(kind,deck);
   const scene = new Group(), suit = testSuit(physical);
   const player = eye(plan.insertion ?? plan.spawn);
@@ -50,7 +60,10 @@ function setup(kind,deck,{health,physical,floor,targets=[],step=()=>{}}={}) {
     step,reset() { for (const t of this.targets) t.health = 100; },
   };
   const drill = createDrill(squad,field);
-  const wing = createWing({scene,suit,plan,field,drill,health,floor});
+  const options = {scene,suit,plan,field,drill,health,floor};
+  const wing = healths
+    ? createFireteam({...options,healths,makeSuit:()=>testSuit(physical)})
+    : createWing(options);
   const tick = () => {
     drill.step(dt,false,player,forward,player);
     return wing.update(dt,player,true);
@@ -190,9 +203,9 @@ for (const [kind,deck] of [['earth',1],['ship',1],['ship',2],['ship',3]]) {
   });
 }
 
-test('the boarding wing clears a breach, fires the posed rifle, ducks behind a pallet and reacquires', () => {
+test('the boarding wing clears a breach, fires the posed rifle, ducks behind the screen and reacquires', () => {
   const {player,wing,field,plan,drill,breach,tick,suit} = setup('ship',1,{
-    physical:true,targets:[[.4,-8],[12,-41]],
+    physical:true,targets:[[.4,1.2],[12,-41]],
   });
   const [target,reserve] = drill.targets;
   for (let i=0;i<40;i++) assert.deepEqual(tick(),[]);
@@ -225,14 +238,14 @@ test('the boarding wing clears a breach, fires the posed rifle, ducks behind a p
   assert.deepEqual([drill.ammo,drill.playerKills],[90,0]);
   target.position.set(12,-39,1.38);
   for (let i=0;i<30;i++) assert.deepEqual(tick(),[]);
-  reserve.position.set(.4,-8,1.38);
+  reserve.position.set(.4,1.2,1.38);
   assert.ok(Array.from({length:60},tick).flat().some(e => e.type==='shot'));
   assert.ok(distance(player,wing.position)>1);
   wing.dispose();
 });
 
 test('the wing pauses after 50 rounds, draws one vest spare and resumes without touching operator stores', () => {
-  const {drill,breach,tick,suit,wing} = setup('ship',1,{targets:[[.4,-8]]});
+  const {drill,breach,tick,suit,wing} = setup('ship',1,{targets:[[.4,1.2]]});
   // Keep a single armoured training target in view for a full magazine.
   drill.targets[0].health = 10000;
   const supplies = drill.supplies();
@@ -292,4 +305,160 @@ test('invalid input cannot corrupt the position or issue a round and a fresh sta
   assert.equal(next.wing.health,100);
   assert.deepEqual(next.wing.position,spawn);
   next.wing.dispose();
+});
+
+test('the same three suits ride the pod, split at the collar, shoulder independent rifles and unload once', () => {
+  const {player,scene,suit,plan,field,wing,drill,breach,tick} = setup('ship',1,{
+    physical:true,healths:[],targets:[[-1.6,1.2],[1.6,1.2],[-8.8,4],[8.8,4]],
+  });
+  const {members} = wing;
+  const actors = members.map(m=>m.root);
+  assert.deepEqual(scene.children,actors);
+  assert.deepEqual(actors.map(o=>o.name),['Goliath 2','Goliath 3','Goliath 4']);
+  assert.equal(wing.position,members[0].position);
+  assert.equal(wing.root,actors[0]);
+  assert.deepEqual(members.slice(1).map(m=>m.position.x),[-2.035,2.035]);
+
+  // One set of buffers, but independent magazine positions and glove poses.
+  const buffers = new Map();
+  function track(part) {
+    if (!part.isMesh) return;
+    for (const item of [part.geometry,part.material]) {
+      if (buffers.has(item)) continue;
+      buffers.set(item,0);
+      item.addEventListener('dispose',()=>buffers.set(item,buffers.get(item)+1));
+    }
+  }
+  suit.root.traverse(track);
+  for (const [index,actor] of actors.entries()) {
+    const label = 'Unit plate G'+(2+index);
+    actor.traverse(part=>{
+      if (part.name===label) track(part);
+      else if (part.isMesh) assert.ok(buffers.has(part.geometry) && buffers.has(part.material));
+    });
+    // Both exposed surfaces should show the unit ID over the operator's
+    // engraving. Probe in the local frame of each moving joint.
+    actor.updateMatrixWorld(true);
+    for (const x of [-30,-11,0,11,30]) for (const name of ['Helmet','Torso']) {
+      const joint = actor.getObjectByName(name), front = name==='Helmet';
+      const origin = front ? new Vector3(x/1000,-.4,.241) :
+        frame(-1.3*x,1815).p.multiplyScalar(.001).add(new Vector3(0,.1,-hipZ));
+      const direction = new Vector3(0,front ? 1 : -1,0).transformDirection(joint.matrixWorld);
+      const ray = new Raycaster(origin.applyMatrix4(joint.matrixWorld),direction);
+      assert.equal(ray.intersectObject(joint)[0].object.name,label);
+    }
+  }
+  const weights = actors.map(actor=>actor.getObjectsByProperty('isMesh',true)
+    .find(part=>part.morphTargetInfluences)?.morphTargetInfluences);
+  assert.equal(new Set(weights).size,3);
+
+  const hatch = createBreach(new Group(),plan);
+  for (let i=1;i<100 && !hatch.update(dt);i++) {
+    const before = members.map(m=>m.position.clone());
+    assert.deepEqual(wing.update(dt,player,false,-Math.PI/2,hatch.boarding,i*dt),[]);
+    members.forEach(({position,root},j)=>{
+      assert.ok(distance(position,before[j])<.14);
+      assert.ok(distance(position,root.position)<1e-8);
+      assert.ok(position.y>plan.gate.y);
+    });
+  }
+  assert.ok(members.every(m=>field.walkable(m.position)));
+  breach();
+  const firing = new Set();
+  for (let i=0;i<130;i++) {
+    const before = members.map(m=>m.position.clone());
+    for (const event of tick()) {
+      if (event.type!=='shot') continue;
+      const barrel = actors[event.wingIndex].getObjectByName('Rifle muzzle');
+      assert.deepEqual(event.position,barrel.getWorldPosition(new Vector3()));
+      assert.ok(!field.blocked(event.position,event.end));
+      firing.add(event.wingIndex);
+    }
+    members.forEach(({position,root},j)=>{
+      assert.equal(root,actors[j]);
+      assert.ok(field.walkable(before[j],position));
+      assert.ok(distance(before[j],position)<=4.2*dt+1e-8);
+      for (let i=0;i<j;i++) assert.ok(distance(position,members[i].position)>1);
+    });
+  }
+  assert.deepEqual(firing,new Set([0,1,2]));
+  assert.ok(members.every(m=>m.position.y<plan.gate.y-plan.gate.hy && Math.abs(m.position.x)>1));
+  assert.ok(members.some(m=>m.position.x<0) && members.some(m=>m.position.x>0));
+  for (const {root,position} of members.slice(0,2)) {
+    const facing = forward.clone().applyQuaternion(root.quaternion);
+    assert.ok(Math.sign(position.x)*facing.x>.95);
+  }
+  assert.equal(drill.playerKills,0);
+  assert.equal(drill.wingKills,2);
+  assert.equal(drill.ammo,90);
+  wing.dispose();
+  wing.dispose();
+  assert.equal(scene.children.length,0);
+  assert.ok([...buffers.values()].every(n=>n===1));
+  assert.deepEqual(tick(),[]);
+});
+
+test('both passage routes and upper decks give a sprinting operator room and bring the whole team along', () => {
+  for (const [deck,side] of [[1,1],[1,-1],[2,1],[3,1]]) {
+    const {wing,player,field,plan,breach} = setup('ship',deck,{healths:[]});
+    if (plan.gate) {
+      wing.update(dt,player,false,-Math.PI/2,undefined,4);
+      breach();
+    }
+    const {members} = wing;
+    const stops = plan.gate
+      ? [plan.spawn,{x:side*10.3,y:3.7},{x:side*8.8,y:-10},plan.exit]
+      : [plan.starts[0],plan.starts[1],plan.exit ?? plan.starts.at(-1)];
+    for (const stop of stops) {
+      const path = field.route(player,stop);
+      assert.ok(path.length);
+      let heading = -Math.PI/2, waited = 0;
+      for (let i=0;i<900 && waited<110;i++) {
+        if (path.length) {
+          const goal = path[0], d = distance(player,goal);
+          heading = Math.atan2(goal.y-player.y,goal.x-player.x);
+          if (d<5.36*dt) player.copy(path.shift());
+          else player.lerp(goal,5.36*dt/d);
+        } else waited++;
+        const before = members.map(m=>m.position.clone());
+        wing.update(dt,player,true,heading);
+        members.forEach(({position},j)=>{
+          assert.ok(field.walkable(before[j],position));
+          assert.ok(distance(position,player)>.85);
+          for (let i=0;i<j;i++) assert.ok(distance(position,members[i].position)>=.95);
+        });
+      }
+      assert.equal(path.length,0);
+      if (stop===plan.spawn) assert.ok(members.every(m=>m.position.y<plan.gate.y));
+      else assert.ok(members.every(m=>distance(m.position,player)<4.2));
+    }
+    wing.dispose();
+  }
+});
+
+test('lift transfer keeps injured members in their own slots, leaving the fallen behind', () => {
+  let first = true;
+  const step = (dt,eye,events,eyes) => {
+    if (!first) return;
+    first = false;
+    assert.equal(eyes.length,3);
+    events.push({type:'hostile',wing:true,wingIndex:1,damage:8},
+      {type:'hostile',wing:true,wingIndex:2,damage:14});
+  };
+  const {wing,tick} = setup('ship',2,{healths:[71,8,95],step,targets:[[0,-4]]});
+  for (let i=0;i<24;i++) tick();
+  assert.ok(wing.members[1].root.rotation.x<-1.5);
+  const healths = wing.members.map(m=>m.health);
+  assert.deepEqual(healths,[71,0,81]);
+  wing.dispose();
+  const next = setup('ship',3,{healths});
+  assert.equal(next.wing.health,71);
+  assert.deepEqual(next.wing.members.map(m=>m.health),healths);
+  assert.deepEqual(next.wing.members.map(m=>m.root.visible),[true,false,true]);
+  next.wing.dispose();
+
+  const skiff = setup('earth',1,{healths:[]});
+  assert.equal(skiff.wing.members.length,1);
+  assert.equal(skiff.wing.health,100);
+  skiff.wing.dispose();
 });

@@ -119,28 +119,35 @@ export function createGoliath({detail='hero',field=false}={}) {
   function pose({time=0,gaitPhase=0,stride=0,travelAngle=0,stepOffset=0,clearance=Infinity,
     ready=0,display=false,airborne=false,airBlend=airborne ? 1 : 0,boost=false,thrust=Number(boost),
     verticalSpeed=0,brace=0,landing=0,rebound=0,headYaw=0,headPitch=0,weapon,kick=0,reload=0,
-    rifleSpares,rifleSlot,crouch=0,peek=0}={}) {
+    rifleSpares,rifleSlot,crouch=0,peek=0,sprint=0,slide=0}={}) {
     crouch = MathUtils.clamp(crouch,0,1);
     peek = Number.isFinite(peek) ? MathUtils.clamp(peek,-1,1) : 0;
     airBlend = MathUtils.clamp(airBlend,0,1);
+    slide = Number.isFinite(slide) ? MathUtils.clamp(slide,0,1)*(1-airBlend) : 0;
+    crouch = Math.max(crouch,slide);
     thrust = MathUtils.clamp(thrust,0,1);
     brace = MathUtils.clamp(brace,0,1);
     landing = MathUtils.clamp(landing,0,1)*(1-airBlend);
     rebound = MathUtils.clamp(rebound,0,1)*(1-airBlend);
     kick = MathUtils.clamp(kick,0,1);
-    const walk = (1-airBlend)*MathUtils.clamp(stride,0,1);
+    // Beyond a jog the boots spend less of the cycle on deck. Scale
+    // ground travel separately so the arms and knees keep their limits.
+    const walk = (1-airBlend)*(1-slide)*MathUtils.clamp(stride,0,1);
+    const extension = MathUtils.clamp(stride,1,1.65);
     const phase = MathUtils.euclideanModulo(gaitPhase/Math.PI,2);
     const swing = walk*Math.cos(gaitPhase);
     const room = MathUtils.smoothstep(clearance,.475,.8);
     // The outstretched gloves sweep a wider arc than the boots.
     const armRoom = MathUtils.smoothstep(clearance,.475,1.03);
-    const relaxed = (1-airBlend)*MathUtils.clamp(ready,0,1);
+    const relaxed = (1-airBlend)*MathUtils.lerp(MathUtils.clamp(ready,0,1),1,slide);
     const breath = Math.sin(1.58*time) + .14*Math.sin(3.16*time);
     const aiming = live && weapon === 'rifle';
-    const motion = {walk,swing,gaitPhase,breath,room,armRoom,relaxed,airBlend,thrust,display,travelAngle,brace,rebound,aiming,crouch,
+    const motion = {walk,extension,slide,swing,gaitPhase,breath,room,armRoom,relaxed,airBlend,thrust,display,travelAngle,brace,rebound,aiming,crouch,
       peek,stowed:live && !aiming,wristGun:live && weapon === 'wrist',
       rise:MathUtils.smoothstep(verticalSpeed,0,3),fall:MathUtils.smoothstep(-verticalSpeed,0,3),landing,kick};
-    const {lean,roll,twist,sway,setback} = balance(motion);
+    const {lean:incline,roll,twist,sway,setback} = balance(motion);
+    // Brace back on the trailing knee, letting the front boot lead.
+    const lean = incline-.19*room*slide;
     const {contact,height,track} = gait(motion,lean,roll);
     chest.position.set(sway,setback,ankleZ+height);
     // Bring the support shoulder forward while keeping the visor on target.
@@ -169,7 +176,7 @@ export function createGoliath({detail='hero',field=false}={}) {
       swingArm(limb,motion);
     }
     vest?.(rifleSpares,reload,rifleSlot);
-    if (rifle) aimWeapon({chest,limbs,rifle,weapon,kick,pitch:headPitch,time,
+    if (rifle) aimWeapon({chest,limbs,rifle,weapon,kick,pitch:headPitch,time,sprint,slide,
       reload:MathUtils.clamp(reload,0,1),rifleSlot});
     // Keep even a small braking burn visible. The jets respond immediately,
     // while the limbs follow the slower thrust blend.

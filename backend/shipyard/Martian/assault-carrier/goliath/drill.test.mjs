@@ -144,7 +144,7 @@ test('a launched missile continues after switching, with one direct hit and loca
   assert.equal(drill.kills,1);
 });
 
-test('a stray missile bursts at the hall boundary without scoring', () => {
+test('a stray missile bursts at the hall boundary without scoring or hurting the operator in lanes', () => {
   for (const z of [2.2,9.999]) {
     const drill = createDrill();
     drill.select('missile');
@@ -154,6 +154,7 @@ test('a stray missile bursts at the hall boundary without scoring', () => {
     near(blast.position,new Vector3(0,8,10));
     assert.equal(blast.damage,0);
     assert.equal(drill.kills,0);
+    assert.equal(drill.health,100);
   }
 });
 

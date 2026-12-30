@@ -183,6 +183,8 @@ function impactMarks(scene,plan) {
   function batch(name,limit) {
     const mesh = new T.InstancedMesh(geometry,material,limit);
     mesh.name = name;
+    // Allocate the instance-color attribute before shader warmup, even when empty.
+    mesh.setColorAt(0,new T.Color());
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
     mesh.renderOrder = -1; // Smoke and sparks pass in front of the chipped edge.
@@ -257,6 +259,7 @@ export function createEffects(scene,house=false,field) {
   ].map(p => new T.Vector2(...p)),12);
   const rounds = new T.InstancedMesh(casing,
     new T.MeshStandardMaterial({color:0xb7bcc5,metalness:.72,roughness:.29}),4);
+  rounds.name = 'Missile rounds';
   rounds.frustumCulled = false;
   const body = new T.Object3D(), along = new T.Vector3(0,1,0);
   scene.add(rounds);

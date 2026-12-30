@@ -17,21 +17,43 @@ export const instruments = `
     </svg>
     <div id="hud-heading"></div>
     <div class="visor-suit" aria-hidden="true">
-      <svg viewBox="-31 0 62 132">
+      <svg viewBox="-54 -2 108 230">
+        <!-- Front elevation in centimetres. The pack rises behind the left shoulder. -->
+        <path class="lamp-missile suit-inset" d="M12 34V21H18L21 27V36Z"/>
         <g id="hud-plates">
-          <path d="M0 2Q7 2 7 9L5 17H0M0 7L6 8 4 14 0 15
-            M0 19L8 18 13 21 12 35 6 39 0 37M0 37L10 42 9 53 4 57H0
-            M8 18L16 17 21 20 22 27 16 26 13 29M16 27L14 39 20 42 22 28
-            M15 42L22 44 27 60 21 63 16 54ZM22 64L26 62 28 68 25 72 22 70Z
-            M0 58H6L10 62 2 71H0M3 72L11 59 15 67 14 86 6 88Z
-            M6 90L14 88 15 96 9 99 6 96ZM8 100L15 97 17 108 15 119 10 119Z"/>
+          <!-- Overlapping shoulder shells, elbow seals and tapered gauntlets. -->
+          <path d="M14 32L28 36 36 45 35 49 37 53 36 56Q39 60 39 71L27 68 23 62 22 46 16 43Z"/>
+          <path class="suit-light" d="M15 33L28 36 36 45 27 42 18 40Z"/>
+          <path class="suit-cut" d="M21 42L35 48M24 49L36 55M26 56L32 65"/>
+          <path class="suit-inset" d="M28 69L37 72 39 80 29 82ZM34 108L43 110 43 119 38 126 33 126 31 120Z"/>
+          <path d="M28 81L39 77 42 79 44 112 34 109 29 94Z"/>
+          <path class="suit-cut" d="M37 81L39 96 42 99M32 117L37 119 40 115"/>
+          <!-- Hip guard, split thigh plate, knee, greave and ankle cuff. -->
+          <path d="M19 101Q30 111 26 142L23 151 7 149 3 129 6 117Z"/>
+          <path class="suit-cut" d="M4 129L14 118 27 122M14 118V138L25 145"/>
+          <path class="suit-inset" d="M7 154L10 151 22 153 25 159 22 169 12 170Z"/>
+          <path d="M12 170L23 168Q30 181 25 194L26 208 13 208Z"/>
+          <path class="suit-cut" d="M12 182L21 189 26 186M21 189L19 205M13 201L25 199"/>
+          <path class="suit-inset" d="M13 210H25L30 217V222H13Z"/>
         </g>
         <use href="#hud-plates" transform="scale(-1 1)"/>
-        <path class="visor-sole" d="M9 121H16L19 126V129H8ZM-9 121H-16L-19 126V129H-8Z"/>
-        <path class="visor-jet" d="M11 44l3 3-2 9M-11 44l-3 3 2 9"/>
-        <path class="lamp-wrist" d="M-23 46l-4 2-3 14h4"/>
-        <path class="lamp-missile" d="M9 16v-5h7v5"/>
-        <path class="lamp-rifle" d="M-21 61l37-26 3 3-37 27Z"/>
+        <path class="visor-sole" d="M13 222H30V225H13ZM-13 222H-30V225H-13Z"/>
+        <path class="visor-jet" d="M27 178L32 189 27 191ZM-27 178L-32 189-27 191Z"/>
+        <path class="suit-inset" d="M-19 87H19V103L5 124H-5L-19 103Z"/>
+        <path d="M-13 32Q0 41 13 32L20 44 21 65 16 76H-16L-21 65-20 44Z"/>
+        <path class="suit-cut" d="M-14 37L0 49 14 37M0 49V54L-10 63-20 66M-20 54L-14 57-13 62"/>
+        <path class="suit-light" d="M-6 39H6L0 45Z"/>
+        <!-- Two upper magazines, four lower retainers and outboard canisters. -->
+        <path class="suit-inset" d="M0 51H6V70H0ZM8 51H14V70H8ZM-14 73H14V92H-14ZM-22 77H-17V90H-22ZM17 77H22V90H17Z"/>
+        <path d="M-7 74V91M0 74V91M7 74V91M-13 79H13M-6 95H6L4 103H-4Z"/>
+        <!-- Raised brow over the smoked pressure shield and chin key. -->
+        <path d="M-5 2V0H5V2Q13 5 13 14V25L5 34H-5L-13 25V14Q-13 5-5 2Z"/>
+        <path class="suit-inset" d="M-10 12L-5 9H5L10 12 8 23 3 31H-3L-8 23Z"/>
+        <path class="suit-light" d="M-4 3H4V6H-4ZM-8 14L-4 12H4L-5 16-6 21Z"/>
+        <path class="lamp-wrist suit-inset" d="M-42 88L-48 94-50 115-49 121-43 122-41 117Z"/>
+        <path class="suit-cut" d="M-49 112L-42 113M-46 122L-45 116"/>
+        <path class="lamp-rifle" transform="translate(0 73) rotate(-32)"
+          d="M-39-4H-22L-19-7H-6V-12H9V-7H30V-4H40V0H30V4H8V15H1V5H-9L-12 14H-18L-16 4H-31L-39 9Z"/>
       </svg>
       <i id="hud-propellant"></i>
     </div>

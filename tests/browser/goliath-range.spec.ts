@@ -85,7 +85,8 @@ test('walk, change views and fire all three weapons in the offline Goliath range
       // Translate the moving tag's offset into a mouse turn. A flank
       // drone's radius is about 3% of the frame, 8px below its tag.
       const focal = height / (2 * Math.tan((visor ? 62 : 55) * Math.PI / 360));
-      const turn = (pixels: number) => Math.round(Math.atan(pixels / focal) / .003);
+      const gain = 3.91 * .022 * Math.PI / 180;
+      const turn = (pixels: number) => Math.round(Math.atan(pixels / focal) / gain);
       let x = width / 2, y = height / 2;
       // Re-read after the turn. The chase camera swings on a boom
       // and the drones keep moving while the viewport turns.
@@ -124,6 +125,8 @@ test('walk, change views and fire all three weapons in the offline Goliath range
     await shoot(2, '58', true);
     await expect(page.locator('#look')).toHaveAttribute('aria-pressed', 'true');
     await page.keyboard.press('Escape');
+    await expect(page.locator('#guide')).toBeVisible();
+    await page.locator('#resume').click();
     await expect(page.locator('#look')).toHaveAttribute('aria-pressed', 'false');
     await expect(reload).toBeEmpty();
     await expect(ammo).toHaveText('49');
@@ -170,6 +173,8 @@ test('walk, change views and fire all three weapons in the offline Goliath range
     await canvas.click();
     await expect(ammo).toHaveText('49');
     await page.keyboard.press('Escape');
+    await expect(page.locator('#guide')).toBeVisible();
+    await page.locator('#resume').click();
     await expect(drone).toHaveAttribute('data-health', '40');
     await page.keyboard.press('3');
     await expect(weapon).toContainText(/missile/i);
@@ -189,7 +194,7 @@ test('walk, change views and fire all three weapons in the offline Goliath range
   });
 
   await test.step('Jump on a single key press and return to rest', async () => {
-    await page.keyboard.press('j');
+    await page.keyboard.press('Space');
     await expect(altitude).toHaveText(/^1\./, { timeout: 20_000 });
     await expect(altitude).toHaveText('0.0', { timeout: 30_000 });
     await expect(speed).toHaveText('0.0');

@@ -74,8 +74,10 @@ for (const [kind,deck] of [['earth',1],['ship',1],['ship',2],['ship',3]]) {
     const eye = at(spawn,2.048);
     const {targets} = createSquad(field);
     assert.equal(targets.length,starts.length);
+    // The watch exposes its helmets above the screen facing the pod.
+    const aim = target => plan.corridor ? at(target.position,1.82) : target.position;
     function fire(target,origin=eye) {
-      const direction = target.position.clone().sub(origin).normalize();
+      const direction = aim(target).clone().sub(origin).normalize();
       const end = new Ray(origin,direction).intersectBox(field.hall,new Vector3());
       const hit = field.traceHouse(origin,direction,targets,end);
       return {hit,end};
@@ -90,7 +92,8 @@ for (const [kind,deck] of [['earth',1],['ship',1],['ship',2],['ship',3]]) {
 
     const sentry = targets.find(t => (!gate || t.position.y<gate.y) && fire(t).hit===t);
     assert.ok(sentry);
-    assert.equal(field.blocked(sentry.position,eye),false);
+    assert.equal(field.blocked(aim(sentry),eye),false);
+    if (plan.corridor) assert.ok(field.blocked(sentry.position,eye));
     if (kind==='ship') {
       // The low barrier at each arrival blocks the same shot from a crouch.
       assert.equal(fire(sentry,at(spawn,eye.z-crouchDrop)).hit,undefined);

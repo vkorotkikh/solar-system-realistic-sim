@@ -76,13 +76,49 @@ for (const detail of ['hero','rack']) {
       assert.ok(skin.distance-hits[0].distance>.03,'too close to glass at '+[x,z]);
       return skin;
     }
-    const nose = inside(0,2011);
-    for (const x of [-32,32]) {
-      const pupil = inside(x,2048);
-      const white = inside(x+Math.sign(x)*9,2048);
-      assert.ok(pupil.distance-nose.distance>.02,'missing nose relief');
-      const red = hit=>color.getX(hit.face.a);
-      assert.ok(red(pupil)<red(white),'missing pupil at '+x);
+    const nose = inside(0,2011), bridge = inside(0,2048);
+    assert.ok(bridge.distance-nose.distance>.004,'missing nose relief');
+    for (const side of [-1,1]) {
+      const mirror = inside(side*32,2048), temple = inside(side*55,2048);
+      assert.ok(mirror.distance-bridge.distance>.006,'flat goggle bridge');
+      assert.ok(temple.distance-mirror.distance>.012,'missing goggle wrap');
+      assert.ok(!mirror.object.material.transparent,'goggles must hide the eyes');
+    }
+  });
+
+  test(detail+' oblique views through the glass terminate on the far visor seal', () => {
+    // The wearer must not be what plugs a hole between cheek, chin and brow.
+    // Probe both sides from above, below and at eye level through the window.
+    const shell = surfaces.filter(part => part.material.name!=='Goliath wearer');
+    for (const side of [-1,1]) for (const [slope,rise,x,z] of [
+      [.6,.05,36,1964],[.6,.05,72,2072],[1.25,0,60,2096],[1.25,0,24,1940],
+      [.8,-.92,24,2084],[.8,-.92,72,2060],[.45,.8,48,2024],[.45,.8,36,1964],
+      [1.8,.4,48,2108],[1.8,.4,36,2084],[.95,-.2,24,2120],[.95,-.2,12,1940],
+    ]) {
+      const direction = new Vector3(-side*slope,1,-rise).normalize();
+      const origin = new Vector3(-side*x/1000,-.175,z/1000).addScaledVector(direction,-.45);
+      const [glass,seal] = new Raycaster(origin,direction,0,.72).intersectObjects(shell,false);
+      assert.equal(glass?.object.material.name,'Goliath visor');
+      assert.ok(seal && !seal.object.material.transparent,'open seal at '+[side*x,z]);
+    }
+  });
+
+  test(detail+' neck bellows stay seated in the chest through a full lean and head turn', t => {
+    const torso = root.getObjectByName('Torso');
+    t.after(() => { pose(); root.updateMatrixWorld(true); });
+    for (const peek of [-1,1]) for (const headPitch of [-.92,.85]) {
+      pose({peek,headPitch,headYaw:-peek*.7,stride:1,gaitPhase:Math.PI/2});
+      root.updateMatrixWorld(true);
+      // Probe below the collar in torso space. The bellows must overlap
+      // the undersuit around a 100 mm diameter core even on the high side.
+      const center = torso.localToWorld(new Vector3(0,0,head.position.z-.083));
+      for (let i=0;i<16;i++) {
+        const a = i*Math.PI/8;
+        const axis = new Vector3(Math.sin(a),Math.cos(a),0).transformDirection(torso.matrixWorld);
+        const start = center.clone().addScaledVector(axis,.15);
+        const [hit] = new Raycaster(start,axis.negate(),0,.1).intersectObjects(surfaces,false);
+        assert.equal(hit?.object.material.name,'Goliath rubber','neck gap at '+[peek,headPitch,i]);
+      }
     }
   });
 

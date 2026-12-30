@@ -44,6 +44,28 @@ test('take cover, exchange fire and switch ranges in the offline Goliath house',
   }
 
   await expectReady();
+  await test.step('Inspect CQB, pause and adjust shared controls', async () => {
+    const panel = page.locator('#squad-inspector');
+    await page.keyboard.press('F2');
+    await expect(panel).toBeVisible();
+    await expect(panel).toHaveAttribute('aria-label', /CQB/);
+    await page.keyboard.press('F2');
+    await expect(panel).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#settings')).toBeVisible();
+    await expect(page.locator('#sensitivity')).toHaveValue('3.91');
+    await page.locator('#sensitivity').fill('1.25');
+    await page.locator('#invert-y').check();
+    await page.locator('#reduced-motion').check();
+    await page.locator('#quality').selectOption('fast');
+    await page.locator('#bindings').click();
+    await expect(page.locator('#instructions')).toBeVisible();
+    await page.keyboard.press('w');
+    await page.keyboard.press('p');
+    await expect(page.locator('#guide')).toBeHidden();
+    await expectReady();
+  });
+
   await test.step('Hit the exposed drone, reload in the visor and take return fire', async () => {
     // No intervening waits. Both inputs can arrive before the next draw.
     await page.keyboard.press('Enter');
@@ -53,7 +75,8 @@ test('take cover, exchange fire and switch ranges in the offline Goliath house',
     await expect(drone).toHaveAttribute('data-health', '58');
     await expect(ammo).toHaveText('50', { timeout: 30_000 });
     await expect(spares).toHaveText('5 spare mags');
-    await expect(health).toHaveText(/^[1-9]\d?$/, { timeout: 30_000 });
+    await expect(page.locator('#mission-armor')).toHaveText(/^[1-9]\d?$/, { timeout: 30_000 });
+    await expect(health).toHaveText('100');
     await page.locator('#reset').click();
     await expectReady();
   });
@@ -103,6 +126,15 @@ test('take cover, exchange fire and switch ranges in the offline Goliath house',
     await expect(weapon).toContainText(/wrist/i, { timeout: 30_000 });
     await expect(health).toBeHidden();
     await expect(mode).toHaveText('CQB');
+    await page.keyboard.press('F2');
+    await expect(page.locator('#squad-inspector')).toHaveAttribute('aria-label', /Firing lanes/);
+    await page.keyboard.press('F2');
+    await page.locator('#pause').tap();
+    await expect(page.locator('#sensitivity')).toHaveValue('1.25');
+    await expect(page.locator('#invert-y')).toBeChecked();
+    await expect(page.locator('#reduced-motion')).toBeChecked();
+    await expect(page.locator('#quality')).toHaveValue('fast');
+    await page.locator('#resume').tap();
     await mode.tap();
     await expectReady();
   });

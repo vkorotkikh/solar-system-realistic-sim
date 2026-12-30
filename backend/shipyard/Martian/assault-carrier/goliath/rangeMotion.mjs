@@ -8,11 +8,17 @@ const frameTime = dt => Number.isFinite(dt) ? MathUtils.clamp(dt,0,.1) : 0;
 // Resolve the turn before the stride. The camera, lean and boots all use
 // the same horizontal basis, even when looking up during a boost.
 export function rangeMotion({travel,forward,right,walkSpeed,mission},dt,input,
-  {yaw,pitch,crouch,duck,grounded}) {
+  {yaw,pitch,crouch,duck,grounded,suit}) {
   if (Number.isFinite(input.turn)) yaw += input.turn;
   if (Number.isFinite(input.tilt)) pitch = MathUtils.clamp(pitch+input.tilt,-.8,.65);
   operatorMove(travel,yaw,input,forward,right);
   crouch = changeStance(crouch,duck && grounded,dt);
+  // Follow the faster knee drop on entry. Keep the stance latched while
+  // the slide tapers back to an ordinary crouched walk.
+  if (duck && grounded && suit?.slide) crouch = Math.max(crouch,suit.slide);
+  const run = grounded && !duck && !crouch && !!input.jog && input.forward>0 &&
+    !travel.z && !input.jump && !input.aiming && !input.trigger && !input.single;
+  suit?.stride(run,duck);
   if (grounded && !travel.z) {
     const pace = input.aiming ? 1.1 : input.jog ? walkSpeed : mission ? 1.85 : 1.22;
     travel.clampLength(0,1).multiplyScalar(MathUtils.lerp(pace,.86,crouch)/walkSpeed);

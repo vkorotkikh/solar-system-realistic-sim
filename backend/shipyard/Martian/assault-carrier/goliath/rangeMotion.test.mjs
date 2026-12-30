@@ -52,6 +52,52 @@ test('kneeling and standing keep an even pace across frame rates and reversals',
 
 const modes = ['lanes','house','earth','ship'];
 
+test('only grounded, standing forward runs request the powered stride',()=>{
+  for (const mode of modes) {
+    const {state,frame} = fixture(mode);
+    let request;
+    state.suit = {stride:(run,duck)=>{ request = [run,duck]; }};
+    const inputs = createOperator();
+    inputs.stick(.5,.8);
+    inputs.press('ShiftRight',true);
+    const run = inputs.read(1/60,true);
+    frame(run);
+    assert.deepEqual(request,[true,false]);
+    for (const override of [{jog:false},{forward:-1},{forward:0},{aiming:true},
+      {trigger:true},{single:true},{lift:1},{lift:-1},{jump:true}]) {
+      frame({...run,...override});
+      assert.deepEqual(request,[false,false]);
+    }
+    state.crew.grounded = false;
+    frame(run);
+    assert.deepEqual(request,[false,false]);
+    state.crew.grounded = true;
+    state.duck = true;
+    frame(run);
+    assert.deepEqual(request,[false,true]);
+  }
+});
+
+test('a slide lowers the visor promptly and leaves the operator crouched until X toggles back',()=>{
+  const {state,motion,frame} = fixture('ship');
+  state.suit = {stride(){},slide:0};
+  state.duck = state.visor = true;
+  const run = {forward:1,jog:true};
+  for (let i=0;i<=10;i++) {
+    state.suit.slide = i/10;
+    frame(run);
+  }
+  close(state.crouch,1);
+  close(motion.eye.z,2.048-crouchDrop);
+  state.suit.slide = 0;
+  for (let i=0;i<60;i++) frame(run);
+  close(state.crouch,1);
+  close(motion.travel.length()*motion.walkSpeed,.86);
+  state.duck = false;
+  for (let i=0;i<30;i++) frame(run);
+  close(state.crouch,0);
+});
+
 test('the same mouse sample turns the walk, lean basis and visor before the next physics step',()=>{
   for (const mode of modes) {
     const {motion,state,frame} = fixture(mode);

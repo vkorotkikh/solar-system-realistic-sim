@@ -32,32 +32,57 @@ test('fixed ship panels meet flush or leave at least two metres between them', (
   }
 });
 
-test('the breach leads into a covered passage with a crossway at the freight doors', () => {
+test('the breach opens sideways along the hull with a solid bulkhead opposite', () => {
   const plan = shipPlan();
   const {corridor,gate,spawn} = plan;
   const {halfWidth,minY,maxY,ceiling} = corridor;
-  assert.equal(maxY,gate.y-gate.hy);
+  assert.equal(plan.title,'Command Support');
+  assert.deepEqual(corridor,{halfWidth:16.8,minY:.4,maxY:gate.y-gate.hy,ceiling:3.45});
   gate.open = true;
   const {walkable} = createRoutes(plan);
   const {blocked} = createCover(plan);
-  assert.ok(walkable(spawn,{x:0,y:3.6}));
-  for (const y of [maxY-.5,4,0,-4,minY+.5]) {
-    const center = {x:0,y,z:2.048};
-    assert.ok(walkable(center));
+  const landing = {x:0,y:maxY-1,z:2.048};
+  assert.ok(walkable(spawn,landing));
+  for (const y of [landing.y,minY+1]) {
+    const center = {...landing,y};
     for (const side of [-1,1]) {
-      const outside = {...center,x:side*(halfWidth+.2)};
+      const end = {...center,x:side*(halfWidth-.5)};
+      const outside = {...center,x:side*(halfWidth+.1)};
+      assert.ok(walkable(center,end));
       assert.equal(walkable(outside),false);
-      assert.ok(blocked(center,outside));
+      assert.ok(blocked(end,outside));
+      for (const point of [center,end]) {
+        assert.equal(blocked(point,{...point,z:ceiling-.01}),false);
+        assert.ok(blocked(point,{...point,z:ceiling+.01}));
+      }
     }
-    assert.equal(blocked(center,{...center,z:ceiling-.01}),false);
-    assert.ok(blocked(center,{...center,z:ceiling+.01}));
   }
-  const crossway = {x:0,y:minY-2,z:2.048};
-  assert.ok(walkable({...crossway,x:-6},{...crossway,x:6}));
-  assert.equal(blocked(crossway,{...crossway,z:ceiling+1}),false);
+  // Even above the watch's low screen the route straight ahead is sealed.
+  for (const x of [-7,0,7]) {
+    const a = {x,y:minY+1,z:2.048}, b = {...a,y:-1};
+    assert.equal(walkable(a,b),false);
+    assert.ok(blocked(a,b));
+  }
 });
 
-test('four defenders cover the breach while three hold the freight aisles and lift', () => {
+test('the two doors have full suit clearance under their lintels and the rooms connect laterally', () => {
+  const plan = shipPlan();
+  const {walkable} = createRoutes(plan);
+  const {blocked} = createCover(plan);
+  const {ceiling} = plan.corridor;
+  for (const side of [-1,1]) {
+    for (const offset of [-1.9,0,1.9]) {
+      const a = {x:side*(10.4+offset),y:1.5,z:ceiling-.01}, b = {...a,y:-1};
+      assert.ok(walkable(a,b));
+      assert.equal(blocked(a,b),false);
+      assert.ok(blocked(b,{...b,y:.1,z:ceiling+.01}));
+      assert.equal(blocked(b,{...b,z:ceiling+1}),false);
+    }
+  }
+  for (const y of [-10,-27]) assert.ok(walkable({x:-5,y},{x:5,y}));
+});
+
+test('four defenders cover the breach while three hold systems, signals and the lift', () => {
   const {starts,corridor} = shipPlan();
   const responders = starts.filter(t => t.y>=corridor.minY);
   assert.equal(starts.length,7);
@@ -66,7 +91,7 @@ test('four defenders cover the breach while three hold the freight aisles and li
   assert.ok(starts.some(t => t.y<-29));
 });
 
-test('the breach exposes three sentries and each lift one, with cover for a crouched operator', () => {
+test('the breach exposes two sentries and each lift one, with cover for a crouched operator', () => {
   for (const deck of [1,2,3]) {
     const plan = shipPlan(deck);
     const {blocked} = createCover(plan);
@@ -75,7 +100,7 @@ test('the breach exposes three sentries and each lift one, with cover for a crou
       assert.equal(visible(2.048).length,0);
       plan.gate.open = true;
     }
-    assert.equal(visible(2.048).length,deck===1 ? 3 : 1);
+    assert.equal(visible(2.048).length,deck===1 ? 2 : 1);
     assert.equal(visible(1.368).length,0);
   }
 });

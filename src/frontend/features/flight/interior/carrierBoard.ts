@@ -210,8 +210,6 @@ export function openCarrierInterior(
         impactId = suit.impactId;
         touchdownUntil = flight.elapsed + 1.5;
       }
-      const unavailable = !crew.grounded || suit.fuelKg <= 0;
-      if (jump.disabled !== unavailable) jump.disabled = unavailable;
       const vz = crew.velocity.z;
       set('vertical',!crew.grounded
         ? crew.footroom.toFixed(2) + ' m clear · ' + (vz > 0 ? '+' : '') + vz.toFixed(2) + ' m/s'
@@ -223,14 +221,19 @@ export function openCarrierInterior(
     // Only the gauges need refreshing during ordinary movement.
     const underLoad = localZ <= -MIN_DECK_LOAD;
     const nearby = scene.availableSeat;
-    const controls = [view,deck.id,rack,worn,crew?.boots,crew?.grounded,underLoad,paused,
+    const jetsEmpty = !!suit && suit.fuelKg <= 0;
+    const controls = [view,deck.id,rack,worn,crew?.boots,crew?.grounded,jetsEmpty,underLoad,paused,
       nearby,scene.locked,scene.crouched,
       scene.visor,scene.blocked,scene.seated,touch.matches].join('/');
     if (controls === lastControls) return;
     lastControls = controls;
     suitPanel.hidden = !worn && (!crew || deck.id !== 'D13');
     byId('armor-hud').hidden = !worn;
-    jump.hidden = !worn;
+    button('sprint').hidden = !worn;
+    jump.disabled = jetsEmpty;
+    jump.setAttribute('aria-keyshortcuts',worn ? 'Space J' : 'Space');
+    jump.title = worn ? 'Tap to jump (Space or J), hold to boost (Space)' : 'Lift off or jump (Space)';
+    set('jump',worn ? crew.grounded ? 'Jump' : 'Boost' : 'Up');
     boots.hidden = !crew || scene.seated;
     const walking = !!crew && !scene.seated && !worn;
     byId('movement').hidden = !walking;
@@ -252,8 +255,8 @@ export function openCarrierInterior(
         const mode = scene.visor ? 'Visor' : scene.blocked ? 'Visor (auto)' : 'Third person';
         set('suit-status',mode + ' · ' + (suit.boots ? 'Mag boots' : 'Boots off'));
         set('suit-help',touch.matches
-          ? 'Drag to look. Tap Jump on deck. Hold Up to boost or Down to descend. Counter drift with opposite thrust.'
-          : 'J to jump from deck · Space to boost · C to descend. Counter drift with opposite thrust. B boots · V visor · F doff');
+          ? 'Drag to look. Hold Run and tap Crouch at speed to slide. Tap Jump or hold to boost. Hold Down to descend. Counter drift with opposite thrust.'
+          : 'Hold Shift + W to sprint. Press X at speed to slide. Tap Space or J to jump. Hold Space to boost or C to descend. Counter drift with opposite thrust. B boots · V visor · F doff');
       } else {
         set('suit-help',rack ? rack + (touch.matches ? ' ready to equip.' : ' ready · Press F to equip.')
           : 'Return to the Goliath station or walk to a rack to equip.');
@@ -262,7 +265,7 @@ export function openCarrierInterior(
     const look = scene.locked ? 'Esc release mouse' : 'Mouse look';
     const move = 'WASD move   ·   ' + look + '   ·   Q/E lean   ·   X ' + (scene.crouched ? 'stand' : 'crouch');
     if (scene.seated) set('hint','Harness locked   ·   Drag to look   ·   F release');
-    else if (worn) set('hint',move + '   ·   F doff');
+    else if (worn) set('hint',paused ? 'P resume' : move + '   ·   Shift + W sprint   ·   F doff   ·   P pause');
     else {
       const up = touch.matches ? 'Up' : 'Space';
       const down = touch.matches ? 'Down' : 'C';
@@ -325,8 +328,14 @@ export function openCarrierInterior(
 
   button('close').onclick = options.close;
   dlg.oncancel = e => { e.preventDefault(); options.close(); };
-  dlg.onkeydown = e => e.stopPropagation();
+  dlg.onkeydown = e => {
+    e.stopPropagation();
+    if (e.target !== canvas || e.code !== 'KeyP' || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    if (!e.repeat) button('pause').click();
+  };
   button('pause').onclick = () => {
+    scene.resetInput();
     options.pause(!options.isPaused());
     canvas.focus({preventScroll:true});
   };
@@ -336,7 +345,7 @@ export function openCarrierInterior(
   };
   for (const [id,code] of [
     ['equip',operatorBindings.interact],['crouch',operatorBindings.crouch],['boots',operatorBindings.boots],
-    ['camera',operatorBindings.view],['jump',operatorBindings.jump],
+    ['camera',operatorBindings.view],
   ]) {
     const control = button(id);
     const activateControl = () => {
@@ -344,9 +353,9 @@ export function openCarrierInterior(
       canvas.focus({preventScroll:true});
       update();
     };
-    // A second finger can jump or toggle boots while the first holds a
+    // A second finger can crouch or toggle boots while the first holds a
     // movement key. It won't always generate a click.
-    if (control === jump || control === boots || id === 'crouch') {
+    if (control === boots || id === 'crouch') {
       control.onpointerdown = e => {
         if (e.button !== 0 || control.disabled) return;
         e.preventDefault();
@@ -361,9 +370,16 @@ export function openCarrierInterior(
   selector.onchange = () => activate(Number(selector.value));
   rate.onchange = () => { normalRate = Number(rate.value); options.setRate(normalRate); };
   for (const b of views) b.onclick = () => activate(Number(selector.value), b.dataset.view as CarrierView);
+  jump.onclick = e => {
+    // Activating the focused button from the keyboard has no pointer events.
+    if (e.detail || !scene.crew?.suit) return;
+    scene.press(operatorBindings.jump,true);
+    scene.press(operatorBindings.jump,false);
+    canvas.focus({preventScroll:true});
+  };
   dlg.querySelectorAll<HTMLButtonElement>('[data-code]').forEach(b => {
     b.onpointerdown = e => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || b.disabled) return;
       e.preventDefault();
       canvas.focus({preventScroll:true});
       b.setPointerCapture(e.pointerId);

@@ -1,18 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Group, Raycaster, Vector3 } from 'three';
+import { Box3, Group, Raycaster, Vector3 } from 'three';
 import { breach } from './breach.mjs';
+import { createDeployment, deployments } from './deployment.mjs';
 import { createField } from './houseView.mjs';
 import { createLean } from './lean.mjs';
 import { pod } from './pod.mjs';
+import { createGoliath } from './rig.mjs';
 import { createRoutes } from './route.mjs';
 import { shipPlan } from './shipPlan.mjs';
 
 function cabin() {
   const root=new Group(), plan=shipPlan();
-  pod(root,plan);
+  const passengers=pod(root,plan);
   root.updateMatrixWorld();
-  return {root,plan,shell:root.getObjectByName('Boarding pod')};
+  return {root,plan,shell:root.getObjectByName('Boarding pod'),passengers};
 }
 
 test('both suits fit behind the collar and the entire inner hatch stays clear',()=>{
@@ -79,23 +81,76 @@ test('a lift replaces the boarding pod on subsequent decks',()=>{
 
 test('the compact lining and canted lights stay above the 2.76 m aisle clearance',()=>{
   const {shell}=cabin();
-  for (const x of [-1.18,0,1.18]) for (const y of [8.99,9.74,10.085,10.45,12.95,13.34]) {
+  for (const x of [-1.19,0,1.19]) for (const y of [8.605,8.99,9.74,10.085,10.45,12.95,13.34]) {
     const ray=new Raycaster(new Vector3(x,y,2.048),new Vector3(0,0,1));
     const [top]=ray.intersectObject(shell);
     assert.ok(top?.point.z>=2.759 && top.point.z<=2.951,`roof over ${x}, ${y} at ${top?.point.z}`);
   }
 });
 
-test('three restrained Goliaths on each side leave the aft pair of seats free',()=>{
+test('both overhead rails are within gauntlet reach and clear the deploying suits',()=>{
   const {shell}=cabin();
+  const {root,pose,dispose}=createGoliath({field:true});
+  const up=new Vector3(0,0,1), down=new Vector3(0,0,-1);
+  let underside=Infinity;
+  for (const side of [-1,1]) {
+    const joint=name=>root.getObjectByName((side<0 ? 'Right ' : 'Left ')+name);
+    // Wrist to curled palm along the glove in aim.mjs.
+    const reach=joint('elbow').position.length()+joint('wrist').position.length()+.093;
+    const x=side*1.26;
+    function railAt(y) {
+      const [bottom]=new Raycaster(new Vector3(x,y,2.30),up).intersectObject(shell);
+      assert.ok(bottom && bottom.point.z<2.43,`missing rail at ${x}, ${y}`);
+      underside=Math.min(underside,bottom.point.z);
+      return bottom.point;
+    }
+    for (const saddle of [8.605,9.74,10.94,12.14,13.275]) railAt(saddle);
+    for (const station of [9.14,10.34,11.54,12.74]) {
+      railAt(station);
+      for (const offset of [-.24,.24]) {
+        const y=station+offset, bottom=railAt(y);
+        const [top]=new Raycaster(new Vector3(x,y,2.61),down).intersectObject(shell);
+        const diameter=top.point.z-bottom.z;
+        assert.ok(diameter>.05 && diameter<.065);
+        root.position.set(side*.71,y,0);
+        const shoulder=joint('shoulder').getWorldPosition(new Vector3());
+        const grip=bottom.lerp(top.point,.5);
+        assert.ok(shoulder.distanceTo(grip)<reach);
+      }
+    }
+  }
+  const suit=new Box3(), eye=new Vector3();
+  for (const seat of deployments) {
+    const deploy=createDeployment(root,seat);
+    for (let i=0;i<=100;i++) {
+      const time=i*.04;
+      pose({time,weapon:'rifle'});
+      deploy(time,eye);
+      root.updateMatrixWorld();
+      assert.ok(suit.setFromObject(root).max.z+.08<underside,`headroom at ${time}`);
+    }
+  }
+  dispose();
+});
+
+test('only the four parked reserves retain fixed belts, with the aft pair of seats free',()=>{
+  const {shell,passengers}=cabin();
   const web=shell.getObjectByName('Four-point restraints');
+  const releasing=shell.getObjectByName('Releasing restraints');
   const riders=shell.getObjectByName('Goliath Mk II reserves');
-  assert.ok(riders.children.every(mesh=>mesh.count===6));
+  assert.ok(riders.children.every(mesh=>mesh.count===4));
   for (const side of [-1,1]) for (const y of [9.14,10.34,11.54,12.74]) {
     const ray=new Raycaster(new Vector3(0,y+.115,1.33),new Vector3(side,0,0));
     const [strap]=ray.intersectObject(web);
     const [occupant]=ray.intersectObject(riders);
-    if (y===12.74) assert.ok(!occupant && !strap);
+    const departing=deployments.some(seat=>seat.s===side && seat.y===y);
+    assert.equal(ray.intersectObject(releasing).length>0,departing);
+    if (y===12.74 || departing) assert.ok(!occupant && !strap);
     else assert.ok(strap && occupant && strap.distance<occupant.distance);
+  }
+  passengers({},false,4);
+  for (const {s,y} of deployments) {
+    const ray=new Raycaster(new Vector3(0,y,1.149),new Vector3(s,0,0),0,2);
+    assert.equal(ray.intersectObject(shell).length,0,'latch or belt left in the air');
   }
 });

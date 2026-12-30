@@ -4,7 +4,7 @@ import { Box3, Group, Matrix4, Vector3 } from 'three';
 import { bulkheads } from './bulkheads.mjs';
 import { earthPlan } from './earthPlan.mjs';
 import { shipPlan } from './shipPlan.mjs';
-import { vessel } from './vessel.mjs';
+import { supportRoute, vessel } from './vessel.mjs';
 
 test('fixed cover matches its collision volumes and leaves moving geometry clear', () => {
   for (const plan of [earthPlan(),shipPlan(1),shipPlan(2),shipPlan(3)]) {
@@ -19,7 +19,7 @@ test('fixed cover matches its collision volumes and leaves moving geometry clear
       for (const key of ['map','normalMap','metalnessMap','roughnessMap']) {
         assert.equal(doors.material[key],trim.material[key]);
       }
-    }
+    } else assert.equal(doors,undefined);
     const panels = plan.panels.filter(p => !['gate','skiff','pod'].includes(p.kind));
     const bounds = panels.map(p => new Box3(
       new Vector3(p.x-p.hx,p.y-p.hy,0),
@@ -65,6 +65,46 @@ test('pod, Chariot and gate colliders alone never produce fixed cover', () => {
   const panels = ['pod','skiff','gate'].map(kind=>({kind}));
   bulkheads(group,{kind:'ship',deck:1,panels});
   assert.equal(group.children.length,0);
+});
+
+test('both painted support routes clear the walls and pass beneath lit thresholds', () => {
+  const plan = shipPlan(1), group = new Group();
+  const lights = vessel(group,plan);
+  const fixtures = [], matrix = new Matrix4();
+  for (const name of ['Hull frames and trusses','Recessed deck lighting']) {
+    const mesh = group.getObjectByName(name);
+    mesh.geometry.computeBoundingBox();
+    for (let i=0;i<mesh.count;i++) {
+      mesh.getMatrixAt(i,matrix);
+      fixtures.push(mesh.geometry.boundingBox.clone().applyMatrix4(matrix));
+    }
+  }
+  for (const s of [-1,1]) {
+    const path = supportRoute(s);
+    assert.deepEqual(path[0],[s*10.4,0]);
+    const [x,y] = path.at(-1);
+    assert.ok(Math.abs(x-plan.exit.x)<.25 && Math.abs(y-plan.exit.y-3)<.1);
+    const crossed = [];
+    for (let i=1;i<path.length;i++) {
+      const [ax,ay] = path[i-1], [bx,by] = path[i];
+      assert.ok(ax===bx || ay===by);
+      const strip = new Box3().setFromPoints([new Vector3(ax,ay,0),new Vector3(bx,by,0)]);
+      for (const {x,y,hx,hy} of plan.panels) {
+        // Retain a full metre on either side of each centreline.
+        assert.ok(strip.max.x<=x-hx-1 || strip.min.x>=x+hx+1 ||
+          strip.max.y<=y-hy-1 || strip.min.y>=y+hy+1);
+      }
+      for (const [u,v] of lights) {
+        if (Math.abs(ax-u)<.75 && ax===bx && by<v && v<ay) crossed.push(v);
+      }
+      // Sweep the suit radius at maximum boost, including the lower
+      // clearance beneath the first pair of shutters.
+      strip.expandByVector(new Vector3(.475,.475,0));
+      strip.max.z = (i===1 ? plan.corridor.ceiling : 4.65)-1e-5;
+      assert.ok(!fixtures.some(box=>box.intersectsBox(strip)));
+    }
+    for (const y of [-15,-30]) assert.ok(crossed.includes(y));
+  }
 });
 
 test('ship padding stays inside the hull ribs and projected lights match the ceiling', () => {

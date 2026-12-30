@@ -78,6 +78,10 @@ for (const plan of [earthPlan(),shipPlan(1)]) {
     const scene = new Scene(), field = createField(plan), fx = createEffects(scene,true,field);
     const fixed = scene.getObjectByName('Bullet craters');
     const door = scene.getObjectByName('Gate craters');
+    // The first round must use exactly the attributes prepared at startup.
+    const fixedColors = fixed.instanceColor, doorColors = door.instanceColor;
+    assert.equal(fixedColors.count,fixed.instanceMatrix.count);
+    assert.equal(doorColors.count,door.instanceMatrix.count);
     const {x,y,hx} = plan.gate;
     for (const dx of [0,hx+.3]) {
       const side = plan.kind==='ship' ? -1 : 1; // Face the pod from the corridor.
@@ -93,6 +97,8 @@ for (const plan of [earthPlan(),shipPlan(1)]) {
     assert.equal(fixed.count,1);
     fx.update(5);
     assert.equal(fixed.count,0);
+    assert.equal(fixed.instanceColor,fixedColors);
+    assert.equal(door.instanceColor,doorColors);
     fx.dispose();
     assert.equal(scene.children.length,0);
   });

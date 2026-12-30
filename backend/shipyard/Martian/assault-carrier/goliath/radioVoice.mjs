@@ -24,6 +24,18 @@ export function radioVoice() {
   const cache = new Map();
   let live, speech;
 
+  function recording(context,voice,message) {
+    const key = voice+message;
+    if (!cache.has(key)) cache.set(key,decode(context,radioClips[voice][message]));
+    return cache.get(key);
+  }
+
+  function prepare(context) {
+    for (const [voice,bank] of Object.entries(radioClips)) {
+      for (const message of Object.keys(bank)) recording(context,voice,message);
+    }
+  }
+
   function reset() {
     live?.stop?.();
     live = undefined;
@@ -51,9 +63,9 @@ export function radioVoice() {
     const bank = radioClips[voice];
     if (!Object.hasOwn(bank,message)) return;
     try {
-      if (!cache.has(voice+message)) cache.set(voice+message,decode(context,bank[message]));
+      const buffer = recording(context,voice,message);
       const source = context.createBufferSource();
-      source.buffer = cache.get(voice+message);
+      source.buffer = buffer;
       const gain = context.createGain();
       // Headset reception stays intelligible through bulkheads. Preserve
       // a little sound in the opposite ear even when hard to one side.
@@ -79,5 +91,5 @@ export function radioVoice() {
     }
   }
 
-  return {transmit,reset,dispose() { reset(); cache.clear(); }};
+  return {prepare,transmit,reset,dispose() { reset(); cache.clear(); }};
 }

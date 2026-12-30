@@ -1,4 +1,4 @@
-import { BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, Group, Mesh, Vector3 } from 'three';
+import { BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, Group, MathUtils, Mesh, Vector3 } from 'three';
 import { loft, material, rod } from './kit.mjs';
 import { gauntlet } from './gauntlet.mjs';
 import { glove } from './glove.mjs';
@@ -63,10 +63,19 @@ function rim(rows) {
   return [...loop,loop[0]];
 }
 
+// The triceps crest sits higher than the biceps. Shape the plates and
+// brace together before fitting their seams. Grow outboard from the
+// shoulder axis to clear the vest, fading out before either joint.
+function contour([x,y,z]) {
+  const h = z-28*MathUtils.smoothstep(y,-55,55);
+  const swell = .088*(MathUtils.smoothstep(h,1490,1560)-MathUtils.smoothstep(h,1595,1690));
+  return new Vector3(x+swell*Math.max(0,x-241),y*(1+swell),z);
+}
+
 function shell(g, s, hero, profiles, origin, finish='plate') {
   const across = (profiles[0].length-1)*(hero ? 3 : 1);
   const down = (profiles.length-1)*(hero ? 3 : 1);
-  const stations = profiles.map(row=>sample(row.map(p=>new Vector3(...p)),across));
+  const stations = profiles.map(row=>sample(row.map(contour),across));
   const columns = stations[0].map((_,i)=>sample(stations.map(r=>r[i]),down));
   const face = columns[0].map((_,j)=>columns.map(c=>c[j]));
   const center = new Vector3(...origin);
@@ -130,8 +139,8 @@ function seam(g, s, face, path, width=1) {
 function sleeve(g, s, hero) {
   loft(g,'weave',[
     [1.414,.039,.043,s*.323,-.01,1], [1.454,.061,.068,s*.318,-.006,1],
-    [1.488,.061,.071,s*.311,-.005,1], [1.549,.055,.066,s*.294,-.002,1],
-    [1.635,.056,.065,s*.269,0,1], [1.714,.066,.067,s*.248,0,1],
+    [1.488,.061,.071,s*.311,-.005,1], [1.549,.059,.071,s*.297,-.002,1],
+    [1.635,.06,.07,s*.272,0,1], [1.714,.066,.067,s*.248,0,1],
     [1.77,.075,.077,s*.23,0,1], [1.824,.077,.078,s*.22,0,1],
     [1.862,.055,.047,s*.209], [1.88,.03,.023,s*.197],
   ],hero ? 28 : 8);
@@ -162,7 +171,7 @@ function brace(g, s, hero) {
     [[377,-16,1458],[388,-18,1465],[386,-29,1469],[379,-42,1475]],
     [[373,-17,1424],[384,-19,1424],[381,-28,1424],[375,-39,1424]],
   ];
-  const rows = path.map(row=>row.map(p=>new Vector3(...p)).reverse());
+  const rows = path.map(row=>row.map(contour).reverse());
   grid(g,s,'shadow',rows);
   const back = rows.map(row=>row.map(p=>p.clone().lerp(new Vector3(270,0,p.z),.14)));
   grid(g,s,'rubber',back,true);

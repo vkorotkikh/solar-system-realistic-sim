@@ -5,12 +5,13 @@ export const operatorBindings = Object.freeze({
   aim:'MouseAim', fire:'MouseFire',
 });
 export const movementKeys = Object.freeze([
-  'KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ShiftLeft','ShiftRight','Space','KeyC',
+  'KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ShiftLeft','ShiftRight','Space','KeyC',operatorBindings.jump,
   'ArrowUp','ArrowDown','ArrowLeft','ArrowRight',
 ]);
 
 const finite = value => Number.isFinite(value) ? value : 0;
 const clampAxis = value => Math.max(-1,Math.min(1,finite(value)));
+const boostDelay = .22;
 
 // Lower the knee and lift it at a bounded rate. Reversing midway keeps
 // the current pose, including a partially planted rear toe.
@@ -19,16 +20,23 @@ export function changeStance(crouch,down,dt) {
   return down ? Math.min(1,crouch+step) : Math.max(0,crouch-step);
 }
 
-export function createOperator() {
+export function createOperator(mouse) {
   // Each action may be held by a keyboard key, multiple fingers, or both.
   // One mouse pointer can also hold the sight and trigger simultaneously.
   const held = new Map();
   let dx=0, dy=0, moveX=0, moveY=0;
+  let jump=false, liftTime=0;
 
   function press(code,active,pointerId) {
     if (!active) {
       held.get(code)?.delete(pointerId);
       return;
+    }
+    // Preserve taps between frames, even if a finger or key has released
+    // by the next read. A second held source must not restart the jump.
+    if ((code==='Space' || code===operatorBindings.jump) && !down(code)) {
+      jump = true;
+      if (code==='Space') liftTime = 0;
     }
     if (!held.has(code)) held.set(code,new Set());
     held.get(code).add(pointerId);
@@ -50,27 +58,33 @@ export function createOperator() {
     },
     turn(x,y,touch=false) {
       if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-      const gain = down(operatorBindings.aim) ? .002 : touch ? .005 : .003;
+      const aiming = down(operatorBindings.aim);
+      const gain = touch ? (aiming ? .002 : .005) : (mouse?.gain ?? .003)*(aiming ? 2/3 : 1);
       dx += x*gain;
-      dy += y*gain;
+      dy += y*gain*(!touch && mouse?.invertY ? -1 : 1);
     },
-    read(dt) {
+    read(dt,wearingSuit=false) {
       dt = Math.max(0,finite(dt));
+      const up = down('Space');
+      liftTime = wearingSuit && up ? liftTime+dt : 0;
       const input = {
         turn:finite(axis('ArrowLeft','ArrowRight')*dt*1.55 - dx),
         tilt:finite(axis('ArrowUp','ArrowDown')*dt*1.15 - dy),
         forward:clampAxis(axis('KeyW','KeyS') + moveY),
         right:clampAxis(axis('KeyD','KeyA') + moveX),
-        lift:axis('Space','KeyC'),
+        jump:wearingSuit && jump,
+        lift:Number(up && (!wearingSuit || liftTime>=boostDelay))-Number(down('KeyC')),
         lean:axis('KeyE','KeyQ'),
         jog:down('ShiftLeft') || down('ShiftRight'),
         aiming:down(operatorBindings.aim),
       };
+      jump = false;
       dx = dy = 0;
       return input;
     },
     clear() {
-      dx = dy = moveX = moveY = 0;
+      dx = dy = moveX = moveY = liftTime = 0;
+      jump = false;
       held.clear();
     },
   };

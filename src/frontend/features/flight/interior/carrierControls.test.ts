@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createMouseSettings } from '../../../../../backend/shipyard/Martian/assault-carrier/goliath/mouse.mjs';
 import { carrierControls } from './carrierControls';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -23,6 +24,73 @@ function setup() {
 }
 
 describe('Walk controls on the carrier', () => {
+  it('keeps immediate handrail lift for crew and switches to jump then boost in armor', () => {
+    const { controls,calls,key,send } = setup();
+    key('Space');
+    expect(controls.read(.01)).toMatchObject({jump:false,lift:1});
+    controls.wear(true);
+    expect(controls.read(.3)).toMatchObject({jump:false,lift:0});
+    send(window,'keyup',{code:'Space'});
+    key('Space');
+    send(window,'keyup',{code:'Space'});
+    expect(controls.read(.01)).toMatchObject({jump:true,lift:0});
+    expect(controls.read(.3)).toMatchObject({jump:false,lift:0});
+    key('KeyJ');
+    key('KeyJ',true);
+    expect(controls.read(.01)).toMatchObject({jump:true,lift:0});
+    expect(controls.read(.3)).toMatchObject({jump:false,lift:0});
+    expect(calls).toEqual([]);
+    controls.press('Space',true,1);
+    expect(controls.read(.1)).toMatchObject({jump:true,lift:0});
+    expect(controls.read(.1)).toMatchObject({jump:false,lift:0});
+    expect(controls.read(.03)).toMatchObject({jump:false,lift:1});
+    controls.press('Space',false,1);
+    key('KeyC');
+    expect(controls.read(.01)).toMatchObject({jump:false,lift:-1});
+    controls.reset();
+    expect(controls.read(.1)).toMatchObject({jump:false,lift:0});
+    key('Space');
+    controls.wear(false);
+    expect(controls.read(.3)).toMatchObject({jump:false,lift:0});
+    controls.press('Space',true,1);
+    expect(controls.read(.01)).toMatchObject({jump:false,lift:1});
+  });
+
+  it('runs with one finger without stealing a held keyboard direction', () => {
+    const { controls,key,send,canvas } = setup();
+    controls.wear(true);
+    controls.press('ShiftLeft',true,7);
+    expect(controls.read(.1)).toMatchObject({forward:1,jog:true});
+    key('KeyW');
+    controls.press('ShiftLeft',false,7);
+    expect(controls.read(.1)).toMatchObject({forward:1,jog:false});
+    key('ShiftRight');
+    key('Space');
+    send(canvas,'blur');
+    expect(controls.read(.1)).toMatchObject({forward:0,jog:false,jump:false,lift:0});
+  });
+
+  it('uses saved mouse and motion preferences only in Goliath', () => {
+    const { controls,canvas,send } = setup();
+    const saved = new Map<string,string>();
+    vi.stubGlobal('localStorage',{ getItem:(k:string)=>saved.get(k),setItem:(k:string,v:string)=>saved.set(k,v) });
+    const mouse = createMouseSettings();
+    mouse.setSensitivity(2);
+    mouse.setInvertY(true);
+    mouse.setReducedMotion(true);
+    const look = () => {
+      send(canvas,'pointermove',{pointerType:'mouse',movementX:100,movementY:100});
+      return controls.read(.1);
+    };
+    expect(look()).toMatchObject({turn:-.3,tilt:-.3});
+    controls.wear(true);
+    expect(look()).toMatchObject({turn:-100*mouse.gain,tilt:100*mouse.gain});
+    expect(controls.reducedMotion).toBe(true);
+    controls.wear(false);
+    expect(look()).toMatchObject({turn:-.3,tilt:-.3});
+    expect(controls.reducedMotion).toBeUndefined();
+  });
+
   it('turns on mouse motion, separates lean and use, and clears held input on blur', () => {
     const { controls,canvas,calls,send,key,pointer,controller } = setup();
     key('KeyE');

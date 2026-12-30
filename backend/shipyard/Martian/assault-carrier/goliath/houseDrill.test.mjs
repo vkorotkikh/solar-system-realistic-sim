@@ -17,11 +17,16 @@ test('the squad waits for the operator, stops on defeat and resets with a full s
   assert.deepEqual(drill.step(10,false,gate,facing,gate),[]);
   assert.deepEqual(drill.targets.map(t => t.position),starts);
   assert.equal(drill.elapsed,0);
+  assert.deepEqual([drill.armor,drill.health],[100,100]);
   drill.begin();
+  const opening = drill.step(5,false,gate,facing,gate);
+  const damage = opening.reduce((sum,event) => sum+event.damage,0);
+  assert.ok(damage>0 && damage<100);
+  assert.deepEqual([drill.armor,drill.health],[100-damage,100]);
   const events = drill.step(30,false,gate,facing,gate);
   const hits = events.filter(e => e.type==='hostile' && e.damage);
   assert.ok(hits.length>1);
-  assert.equal(drill.health,0);
+  assert.deepEqual([drill.armor,drill.health],[0,0]);
   assert.ok(drill.over && !drill.playing);
   const endTime = drill.elapsed;
   assert.deepEqual(drill.step(5,true,gate,facing,gate),[]);
@@ -29,8 +34,8 @@ test('the squad waits for the operator, stops on defeat and resets with a full s
   drill.reset();
   drill.select('rifle');
   assert.deepEqual(drill.targets.map(t => t.position),starts);
-  assert.deepEqual([drill.over,drill.playing,drill.elapsed,drill.health,drill.ammo,drill.rifleSpares],
-    [false,false,0,100,50,6]);
+  assert.deepEqual([drill.over,drill.playing,drill.elapsed,drill.armor,drill.health,drill.ammo,drill.rifleSpares],
+    [false,false,0,100,100,50,6]);
 });
 
 test('the gate screen breaks a missile lock and stops rifle shots in a crouch', () => {

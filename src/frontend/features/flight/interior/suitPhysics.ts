@@ -12,6 +12,13 @@ const APEX_CLEARANCE = .06; // m of helmet clearance at the top of a climb.
 const ASSIST_SPEED = 4; // m/s. Let the knees absorb lighter touchdowns unaided.
 const TOUCHDOWN_SPEED = 2.5; // m/s residual descent for the leg suspension.
 
+const MPH = .44704; // m/s
+const RUN_SPEED = 8 * MPH, SPRINT_SPEED = 12 * MPH;
+const SPRINT_RAMP = 3.5; // Seconds of continuous running.
+const SLIDE_ENTRY = 3, SLIDE_EXIT = .9; // m/s
+const SLIDE_BRAKE = 3.4; // m/s² under full traction.
+const SLIDE_LIMIT = 1.35; // Seconds before replanting the boots on slick decks.
+
 // Simulator estimates in SI. The 140 kg suit and its occupant are already
 // aboard, so wearing the kit does not add mass to the carrier.
 export const GOLIATH = {
@@ -26,6 +33,12 @@ export const GOLIATH = {
 export class SuitPhysics {
   boots = true;
   throttle = 0;
+  sprint = 0;
+  slide = 0;
+  private running = false;
+  private crouching = false;
+  private runTime = 0;
+  private slideTime?: number;
   impactId = 0;
   impactSpeed = 0;
   private jumpQueued = false;
@@ -43,7 +56,25 @@ export class SuitPhysics {
     if (!this.jumpTime) this.jumpQueued = true;
   }
 
-  resetMotion() {
+  /** Sample once before Crew.step. Only the transition into crouch can start a slide. */
+  stride(run: boolean, duck: boolean) {
+    this.running = run && !duck;
+    if (duck !== this.crouching) {
+      this.crouching = duck;
+      this.slideTime = duck ? 0 : undefined;
+      this.slide = 0;
+    }
+  }
+
+  private endStride() {
+    this.running = false;
+    this.runTime = this.sprint = this.slide = 0;
+    this.slideTime = undefined;
+  }
+
+  resetMotion(crouching = false) {
+    this.endStride();
+    this.crouching = crouching;
     this.jumpQueued = this.braking = false;
     this.throttle = this.jumpTime = 0;
   }
@@ -51,7 +82,8 @@ export class SuitPhysics {
   touchDown(speed: number) {
     this.impactSpeed = speed;
     this.impactId++;
-    this.resetMotion();
+    // A crouch held through landing must not count as a new press.
+    this.resetMotion(this.crouching);
   }
 
   private normalForce(g: Vector3) {
@@ -124,6 +156,7 @@ export class SuitPhysics {
     if (this.jumpQueued && walking) this.jumpTime = JUMP_PULSE;
     this.jumpQueued = false; // A midair press must not retrigger on landing.
     if (input.z || headroom < JET_CLEARANCE || !this.fuelKg) this.jumpTime = 0;
+    if (!walking || input.z || this.jumpTime) this.endStride();
 
     // Re-engaging the soles after a small drift can close the clearance gap.
     // Pull the boots down without granting traction before physical contact.
@@ -154,8 +187,37 @@ export class SuitPhysics {
     // Drive and braking are limited by the weaker of actuator force and friction.
     velocity.z = 0;
     const grip = Math.min(GOLIATH.legForceN, GOLIATH.friction * this.normalForce(g));
-    command.copy(input).setZ(0).clampLength(0, 1).multiplyScalar(GOLIATH.walkSpeed);
-    velocity.add(command.sub(velocity).clampLength(0, h * grip / this.massKg));
+    const acceleration = grip / this.massKg;
+    const speed = velocity.length();
+    const run = this.running && (input.x !== 0 || input.y !== 0);
+    // A closed gate removes the inward velocity after every substep.
+    // Ignore rounding drift along the wall when measuring the run-up.
+    const moving = speed > .001;
+    if (!run || !moving) this.runTime = this.sprint = 0;
+
+    // Brake along the incoming velocity. Turning the view cannot redirect a
+    // slide, and wall contacts can still shed some or all of its momentum.
+    if (this.slideTime !== undefined) {
+      const minimum = this.slideTime ? SLIDE_EXIT : SLIDE_ENTRY;
+      if (speed > minimum && this.slideTime < SLIDE_LIMIT) {
+        this.slideTime += h;
+        velocity.multiplyScalar(1 - h * Math.min(acceleration, SLIDE_BRAKE) / speed);
+        this.slide = Math.max(0, Math.min(1, this.slideTime / .15,
+          (SLIDE_LIMIT - this.slideTime) / .18, (speed - SLIDE_EXIT) / .6));
+        return true;
+      }
+      this.slideTime = undefined;
+      this.slide = 0;
+    }
+
+    let pace: number = GOLIATH.walkSpeed;
+    if (run) {
+      this.runTime = Math.min(SPRINT_RAMP, this.runTime + h);
+      pace = RUN_SPEED + (SPRINT_SPEED - RUN_SPEED) * this.runTime / SPRINT_RAMP;
+    }
+    command.copy(input).setZ(0).clampLength(0, 1).multiplyScalar(pace);
+    velocity.add(command.sub(velocity).clampLength(0, h * acceleration));
+    if (run && moving) this.sprint = Math.min(1, velocity.length() / SPRINT_SPEED);
     return true;
   }
 }

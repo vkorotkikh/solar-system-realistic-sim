@@ -12,17 +12,28 @@
 .visor-suit {
   position:absolute;right:calc(1em + var(--inset));top:45%;transform:translateY(-50%);height:var(--suit-height);
   --suit-height:clamp(112px,18vh,220px);
-  opacity:.82;filter:drop-shadow(0 1px 3px #04161f);
+  color:#c4f4ff;--plate:#518da9;
+  opacity:.92;filter:drop-shadow(0 1px 2px #04161f);
 }
-.visor-suit svg {height:100%;fill:#18414826;stroke:#cef7ff;stroke-width:1.2;stroke-linejoin:round}
+.suit-damaged .visor-suit {color:#ff9382;--plate:#ac4034}
+.visor-suit svg {display:block;height:100%;fill:var(--plate);stroke:currentColor;stroke-width:1.9;stroke-linejoin:round}
+/* The mirrored plates inside <use> need selectors without an ancestor. */
+.suit-light {fill:currentColor;stroke:none}
+.suit-inset {fill:#061d30}
+.suit-cut {fill:none;stroke:#082638;stroke-width:2.5}
 .visor-suit i {
   position:absolute;left:115%;bottom:0;width:6px;
   background:linear-gradient(#fcdd86,#ff543a) bottom/100% var(--suit-height);
   mask-image:repeating-linear-gradient(0deg,#000 0 3px,transparent 3px 4px);
 }
 .visor-suit::after {content:'';position:absolute;left:115%;bottom:0;height:100%;width:6px;outline:1px solid #cbe6f047}
-.visor-suit :is(.lamp-wrist,.lamp-rifle,.lamp-missile) {opacity:0}
-.magnetic .visor-sole,.boosting .visor-jet {stroke:#ffc1a6;fill:#f55f4866}
+.visor-suit .lamp-rifle {opacity:0}
+.goliath-hud[data-armament=wrist] .visor-suit .lamp-wrist,
+.goliath-hud[data-armament=missile] .visor-suit .lamp-missile,
+.goliath-hud[data-armament=rifle] .visor-suit .lamp-rifle {
+  opacity:1;fill:#ec7131;stroke:#ffe8ad;stroke-width:2.5;
+}
+.magnetic .visor-sole,.boosting .visor-jet {stroke:#ffc1a6;fill:#ff724b}
 
 #hud-radar {
   position:absolute;left:var(--inset);bottom:var(--sill);

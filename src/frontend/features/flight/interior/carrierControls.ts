@@ -1,13 +1,15 @@
 import {
   createOperator, movementKeys, operatorBindings,
 } from '../../../../../backend/shipyard/Martian/assault-carrier/goliath/operator.mjs';
+import { createMouseSettings } from '../../../../../backend/shipyard/Martian/assault-carrier/goliath/mouse.mjs';
 
 export function carrierControls(
   canvas:HTMLCanvasElement, signal:AbortSignal, walking:()=>boolean, seated:()=>boolean, action:(code:string)=>void,
 ) {
-  const operator = createOperator();
-  const { interact,crouch,boots,view,jump } = operatorBindings;
-  const actions:readonly string[] = [interact,crouch,boots,view,jump];
+  let operator = createOperator();
+  let suitSettings: ReturnType<typeof createMouseSettings> | undefined;
+  const { interact,crouch,boots,view } = operatorBindings;
+  const actions:readonly string[] = [interact,crouch,boots,view];
   let drag: {id:number; x:number; y:number; distance:number} | undefined;
   let mouseLook = true;
   let locked = false;
@@ -84,7 +86,18 @@ export function carrierControls(
   signal.addEventListener('abort',release,{once:true});
 
   return {
-    read:operator.read, press:operator.press,
+    wear(equipped:boolean) {
+      // Start with fresh inputs so a held handrail control can't fire the pack.
+      suitSettings = equipped ? createMouseSettings() : undefined;
+      operator = createOperator(suitSettings);
+    },
+    get reducedMotion() { return suitSettings?.reducedMotion; },
+    read(dt:number) { return operator.read(dt,!!suitSettings); },
+    press(code:string, active:boolean, pointerId?:number) {
+      // Touch Run also moves forward, leaving a thumb free for the slide.
+      if (code === 'ShiftLeft' && pointerId !== undefined) operator.press('KeyW',active,pointerId);
+      operator.press(code,active,pointerId);
+    },
     get locked() { return locked; },
     reset() {
       release();

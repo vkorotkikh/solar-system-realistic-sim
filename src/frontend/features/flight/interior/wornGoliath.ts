@@ -103,8 +103,10 @@ export function createSuitMotion(rig: ReturnType<typeof createGoliath>, field=fa
       impactId = undefined;
     },
     update(crew:Crew, deckZ:number, time:number, dt:number, yaw:number, pitch:number,
-      weapon?:GoliathWeapon, kick=0, reload=0, rifleSpares?:number, rifleSlot?:number, crouch=0, peek=0) {
+      weapon?:GoliathWeapon, kick=0, reload=0, rifleSpares?:number, rifleSlot?:number, crouch=0, peek=0,
+      sprint=crew.suit?.sprint ?? 0, slide=crew.suit?.slide ?? 0) {
       crouch = MathUtils.clamp(crouch,0,1);
+      slide = Number.isFinite(slide) ? MathUtils.clamp(slide,0,1) : 0;
       const { position, velocity, grounded, suit, footroom } = crew;
       const speed = Math.hypot(velocity.x,velocity.y);
       // Use actual deck displacement, including the last fraction of a step
@@ -176,9 +178,12 @@ export function createSuitMotion(rig: ReturnType<typeof createGoliath>, field=fa
       const previous = stride;
       const pace = grounded ? Math.min(1,speed/GOLIATH.walkSpeed) : 0;
       const shorten = .24*Math.sin(travelAngle)**2 + .12*Math.max(0,-Math.cos(travelAngle));
-      const target = (1-(1-pace)**2.5)*(1-shorten*(1-MathUtils.smoothstep(pace,.5,1)))*(1-.34*crouch);
+      // Lengthen the free part of each running step to match deck speed
+      // without cycling the legs faster than 2.2 full strides per second.
+      const run = MathUtils.clamp(speed/GOLIATH.walkSpeed,1,1.65);
+      const target = (1-(1-pace)**2.5)*(1-shorten*(1-MathUtils.smoothstep(pace,.5,1)))*(1-.34*crouch)*run*(1-slide);
       // Give the rear knee time to unload before the first low step.
-      stride = MathUtils.clamp(target,stride-(3.8-2.6*crouch)*dt,stride+(3.6-2.4*crouch)*dt);
+      stride = MathUtils.clamp(target,stride-(3.8-2.6*crouch+8*slide)*dt,stride+(3.6-2.4*crouch)*dt);
       if (stride) {
         // Start a side step by lifting the boot on that side.
         if (!previous) cycle = Math.sin(travelAngle) > .25 ? .75 : .25;
@@ -206,7 +211,7 @@ export function createSuitMotion(rig: ReturnType<typeof createGoliath>, field=fa
       rig.root.rotation.z = heading + Math.PI/2;
       rig.pose({time,gaitPhase:cycle*2*Math.PI,stride,clearance,ready:1-stride,travelAngle,weapon,kick,reload,
         airborne:!grounded,airBlend,boost,thrust,verticalSpeed:velocity.z,landing,brace,
-        rebound:Math.min(1,rebound*Math.E/2),rifleSpares,rifleSlot,crouch,peek,
+        rebound:Math.min(1,rebound*Math.E/2),rifleSpares,rifleSlot,crouch,peek,sprint,slide,
         headYaw:Math.sin(look)*tracking,headPitch:pitch*tracking});
       return footroom;
     },
@@ -226,6 +231,15 @@ export function wornGoliath(renderer: WebGLRenderer, field=false) {
     part.material.envMapRotation.x = Math.PI/2; // +Z is up on the carrier.
     part.material.envMapIntensity = 3.2;
   });
+  return wearRig(rig,field,() => {
+    disposeFinish();
+    reflections?.dispose();
+  });
+}
+
+// Each Marine has their own pose and boot contacts. The fireteam can share
+// a single set of finished meshes and dispose those with its donor rig.
+export function wearRig(rig: ReturnType<typeof createGoliath>, field:boolean, cleanup=() => {}) {
   const shadow = contactShadow();
   const feet = ['Left ankle','Right ankle'].map(name => {
     const ankle = rig.root.getObjectByName(name)!;
@@ -238,6 +252,7 @@ export function wornGoliath(renderer: WebGLRenderer, field=false) {
   rig.root.add(shadow);
   const motion = createSuitMotion(rig,field);
   return {
+    rig, shadow, wearRig,
     root: rig.root,
     face: motion.face,
     get landing() { return motion.landing; },
@@ -256,8 +271,7 @@ export function wornGoliath(renderer: WebGLRenderer, field=false) {
     },
     dispose() {
       rig.root.removeFromParent();
-      disposeFinish();
-      reflections?.dispose();
+      cleanup();
       for (const {contact} of feet) contact.material.dispose();
       shadow.geometry.dispose();
       shadow.material.map?.dispose();

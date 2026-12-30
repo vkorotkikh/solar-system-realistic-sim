@@ -9,6 +9,7 @@ import { panels, spawn, starts } from './houseLayout.mjs';
 import { blocked, traceCover } from './houseTrace.mjs';
 import { confined } from './houseView.mjs';
 import { crouchDrop } from './rig.mjs';
+import { supportRoute } from './vessel.mjs';
 import { missionState, missionObstacles } from './missionState.mjs';
 
 // Resolve the simulator's TypeScript imports in memory. Exercise the actual
@@ -134,7 +135,7 @@ function boarder(deck=1,y) {
   return {...mission,crew};
 }
 
-test('the armored operator can walk or jump through the open lock and land in receiving',()=>{
+test('the armored operator can walk or jump through the open lock and land in the hull passage',()=>{
   for (const hz of [20,60,120,144]) for (const delay of [null,0,1,1.45,2]) {
     const {plan,crew,visit} = boarder();
     const overhead = plan.tracePanels.filter(p=>p.kind==='deckhead');
@@ -154,6 +155,27 @@ test('the armored operator can walk or jump through the open lock and land in re
     }
     const lifted = delay===null ? peak===0 : peak>.18;
     assert.ok(lifted && plan.entered && crew.grounded,JSON.stringify({hz,delay,peak,y:crew.position.y}));
+  }
+});
+
+test('both routes through command support carry the armored crew from the pod to the lift',()=>{
+  for (const side of [-1,1]) {
+    const {crew,plan,visit,action} = boarder();
+    const input = new Vector3();
+    // Follow the route markers down each side of the ship at walking speed.
+    const lane = supportRoute(side);
+    const route = [[0,5.8],[lane[0][0],5.8],...lane,[plan.exit.x,plan.exit.y]];
+    for (const [x,y] of route) {
+      for (let tick=0;tick<600;tick++) {
+        input.set(x-crew.position.x,y-crew.position.y,0);
+        if (input.length()<.02) break;
+        crew.step(1/30,input.clampLength(0,1),field);
+        visit(crew.position);
+        assert.ok(crew.grounded);
+      }
+      assert.ok(input.length()<.02,'Blocked at '+crew.position.toArray());
+    }
+    assert.equal(action(crew.position,true),'lift');
   }
 });
 

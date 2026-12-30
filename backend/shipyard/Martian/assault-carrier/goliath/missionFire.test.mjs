@@ -42,6 +42,29 @@ test('opening a gate gives a warning and ducking behind a screen cancels the bur
   assert.ok(advance(.7).length>=2);
 });
 
+test('switching between marines resets aim and a nearer reserve intercepts the shot', () => {
+  const {field,actor,team,eye} = setup();
+  const fire = createDroneFire(field);
+  const far = eye.clone(), near = eye.clone().setY(0);
+  eye.x = 10;
+  const wings = [null,near,far];
+  const events = [];
+  const run = ticks => {
+    for (let i=0;i<ticks;i++) fire(1/hz,actor,eye,team,events,wings);
+  };
+  actor.wing = true;
+  actor.wingIndex = 1;
+  run(80);
+  assert.ok(actor.aim>.5);
+  actor.wingIndex = 2;
+  run(80);
+  assert.deepEqual(events,[]);
+  run(hz*3);
+  const hits = events.filter(e => e.damage);
+  assert.ok(hits.length>0 && hits.every(e => e.wing && e.wingIndex===1 && e.end.y<.3));
+  assert.ok(events.filter(e => !e.damage).every(e => e.wing && e.wingIndex===2));
+});
+
 test('elevated and depressed barrels originate at the rifle tip and stop on the field', () => {
   for (const height of [1.368,3.5]) {
     const {eye,actor,field,advance} = setup();

@@ -3,46 +3,50 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { corridorWalls } from './corridor.mjs';
+import { corridorDoors, corridorWalls } from './corridor.mjs';
+import { supportRoute } from './vessel.mjs';
 
 const sides = [-1,1], pi = Math.PI;
 const rubber = 0x101820, steel = 0x778995, plate = 0x344656, ceramic = 0xd3dad6;
 const ice = 0x8adcff, gold = 0xffad4c, teal = 0x14837c;
 const decks = [
-  ['RECEIVING','FREIGHT','BAY A','BAY B','LIFT','STOWAGE'],
+  ['COMMAND SUPPORT','MAINTENANCE','PLANNING','SYSTEMS','SIGNALS','LIFT'],
   ['HABITATION','MEDICAL','BERTHS','TRIAGE','MESS','LIFT'],
   ['COMMAND','COMBAT INFO','SENSORS','COMMS','FIRE CONTROL','UNN'],
 ];
 
-// Shared atlas. The upper row holds one plot and four diagnostic feeds.
-// Two placard rows, gauges and key legends, then four inventory tags.
-const atlasHeight=1280;
+// One plot, four equipment tags and the key caps share the top half.
+// The bottom half holds two rows of enamel placards.
+const atlasHeight=1024;
+const routeColors={};
+for (const {side,label,coat} of corridorDoors) {
+  const paint='#'+coat.toString(16).padStart(6,'0');
+  routeColors[label]=paint;
+  routeColors[side<0?'SYSTEMS':'SIGNALS']=paint;
+}
 const tags=[
-  ['COLD STORES','AVIONICS','SPARES','CABIN AIR'],
+  ['TOOL KIT','PLOTTER','SWITCHGEAR','RELAY'],
   ['RATION A','RATION B','DRESSINGS','TRAUMA'],
   ['TRACKING','FIRE CTRL','RELAY','TACTICAL'],
 ];
 const keys=['1','2','3','4','5','6','7','8','9','0','CLR','SET'];
 function region(deck,id) {
-  if (typeof id==='string') {
-    if (id==='pressure') return [0,1024,1024,128];
-    if (keys.includes(id)) return [1056+keys.indexOf(id)*80,1048,80,80];
-    const tag=tags[deck-1].indexOf(id);
-    if (tag>=0) return [tag*512,1152,512,128];
-    const i = decks[deck-1].indexOf(id);
-    return [i%3*680,512+Math.floor(i/3)*256,680,256];
-  }
-  if (!id) return [0,0,1024,512];
-  return [1024+(id-1)%2*512,Math.floor((id-1)/2)*256,512,256];
+  if (id===0) return [0,0,1024,512];
+  if (keys.includes(id)) return [1056+keys.indexOf(id)*80,336,80,80];
+  const tag=tags[deck-1].indexOf(id);
+  if (tag>=0) return [1024+tag%2*512,Math.floor(tag/2)*128,512,128];
+  const i = decks[deck-1].indexOf(id);
+  if (i<0) throw new Error('Unknown deck '+deck+' placard '+id);
+  return [i%3*680,512+Math.floor(i/3)*256,680,256];
 }
 
-function atlas({deck,panels,exit}) {
+function atlas({deck,panels,exit,corridor,bounds}) {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
   canvas.width = 2048;
   canvas.height = atlasHeight;
   const c = canvas.getContext('2d');
-  const accent = ['#ffb150','#7df2d3','#69c6ff'][deck-1];
+  const deckColor = ['#ffb150','#7df2d3','#69c6ff'][deck-1];
   function rect(color,x,y,w,h) {
     c.fillStyle = color;
     c.fillRect(x,y,w,h);
@@ -59,8 +63,8 @@ function atlas({deck,panels,exit}) {
     c.save();
     const [u,v] = region(deck,label);
     c.translate(u,v);
-    // Enamel inserts sit under a rolled alloy lip. The deck number is
-    // picked out in the same colour as the diagnostic instruments.
+    // Match the route paint on the deck and the door frames.
+    const accent = routeColors[label] ?? deckColor;
     const coat=c.createLinearGradient(0,0,0,256);
     coat.addColorStop(0,'#101c28');
     coat.addColorStop(.22,'#22425c');
@@ -72,9 +76,10 @@ function atlas({deck,panels,exit}) {
     rect('#0b1d2c',163,10,508,68);
     text(accent,'U N N',191,56,30,110);
     rect('#587084',307,27,3,34);
-    text('#b9cbd3',['LOGISTICS','CREW SERVICES','OPERATIONS'][deck-1],331,55,26,241);
+    text('#b9cbd3',['OPERATIONS','CREW SERVICES','COMMAND'][deck-1],331,55,26,241);
     for (let i=0;i<3;i++) rect(accent,601+i*13,32,8,23);
-    text('#ecf5ef',label,187,193,101,466,'sans-serif');
+    const long=label.length>11;
+    text('#ecf5ef',label,187,long?186:193,long?82:101,466,'sans-serif');
     rect(accent,190,219,461,4);
     for (const i of [23,657]) for (const j of [25,231]) {
       for (const [r,tint] of [[9,'#0a192e'],[7,'#a6b6b8'],[4,'#283945']]) {
@@ -84,9 +89,9 @@ function atlas({deck,panels,exit}) {
         c.fill();
       }
     }
-    if (label==='LIFT') {
+    if (label==='LIFT' && deck===2) {
       text(accent,'❮',518,194,96,64,'sans-serif');
-      if (deck===2) text(accent,'❯',593,194,96,64,'sans-serif');
+      text(accent,'❯',593,194,96,64,'sans-serif');
     }
     // Scuffs collect near the clips and edges of the removable sign.
     for (let i=0;i<620;i++) {
@@ -97,88 +102,65 @@ function atlas({deck,panels,exit}) {
     rect('#02081198',8,241,664,6);
     c.restore();
   }
-  const headers = [exit?'DECK PLAN':'ORBITAL PLOT','TELEMETRY','POWER BUS','AIR SUPPLY','RELAY'];
-  for (let id=0;id<headers.length;id++) {
-    const [u,v,w] = region(deck,id);
-    c.save();
-    c.translate(u,v);
-    c.scale(w/1024,w/1024);
-    rect('#162d41',0,0,1024,56);
-    text('#e1f5ff','UNN   /   '+headers[id],24,39,30,600);
-    text(accent,'CHANNEL    0'+(id+1),724,39,27,280);
-    for (let x=24;x<680;x+=24) rect('#193447',x,82,1,408);
-    for (let y=82;y<=490;y+=24) rect('#193447',24,y,648,1);
-    if (id) {
-      for (let i=0;i<3;i++) {
-        const color = i===2 ? '#ffad53' : accent;
-        c.strokeStyle = color;
-        c.lineWidth = 4;
+  rect('#162d41',0,0,1024,56);
+  text('#e1f5ff',exit?'UNN   /   DECK PLAN':'UNN   /   ORBITAL PLOT',24,39,30,600);
+  text(deckColor,'DECK   0'+deck,824,39,27,174);
+  for (let x=24;x<680;x+=24) rect('#193447',x,82,1,408);
+  for (let y=82;y<=490;y+=24) rect('#193447',24,y,648,1);
+  if (exit) {
+    // Sideways plan with the lift at right. The assault pod is outside
+    // the hull and has no place on the ship's own evacuation plan.
+    c.strokeStyle = '#aac2cf';
+    c.lineWidth = 4;
+    const left=196-(corridor?.maxY ?? bounds.maxY)*10;
+    c.strokeRect(left,116,196-bounds.minY*10-left,340);
+    if (deck===1) {
+      for (const {side:s,label} of corridorDoors) {
+        const color = routeColors[label];
+        rect(color+'39',196,286-(s>0?170:0),300,170);
+        // Follow the same lines as the deck paint, including the two
+        // offset turns into the lift vestibule.
         c.beginPath();
-        for (let x=0;x<648;x+=id%2?2:12) {
-          const a = x*.029*id;
-          const trace = Math.sin(a/6+i)+Math.sin(a+i)*.7+Math.sin(3*a)*.22;
-          const y = 146+i*134-21*trace;
-          if (id%2) c.lineTo(x+24,y);
-          else rect(color,x+24,y,8,206+i*134-y);
-        }
+        for (const [x,y] of supportRoute(s)) c.lineTo(196-y*10,286-x*10);
+        c.strokeStyle=color;
         c.stroke();
-        const row=89+i*134;
-        rect('#112637',697,row,303,124);
-        rect(color,697,row,5,124);
-        text('#aac5d9',['LINE','BUS','BANK','LINK'][id-1]+'   0'+(i+1),722,row+31,24,180);
-        text(color,(54+30*Math.sin(id+i*24)).toFixed(1),721,row+102,65,185);
-        text('#c6d9e8',['%','A','kPa','%'][id-1],910,row+100,27,69);
-      }
-    } else if (exit) {
-      c.strokeStyle = '#799aac';
-      c.lineWidth = 4;
-      c.strokeRect(56,116,580,340);
-      for (const {kind,x,y,hx,hy} of panels) {
-        rect(kind==='wall'?'#4e6b80':'#63b8ce',196-(y+hy)*10,286-(x+hx)*10,hy*20,hx*20);
-      }
-      rect(accent,182-exit.y*10,272-exit.x*10,28,28);
-      for (const [i,label] of decks[deck-1].entries()) {
-        text(label==='LIFT'?accent:'#adcfde',label,714,153+i*54,32,280);
-      }
-    } else {
-      c.strokeStyle = '#3883ae';
-      c.lineWidth = 2;
-      for (let r=1;r<=4;r++) {
-        c.beginPath();
-        c.arc(344,284,r*50,0,pi*2);
-        c.stroke();
-      }
-      for (let i=0;i<12;i++) {
-        const x=344+Math.cos(i*2.4)*(i+3)*15, y=284+Math.sin(i*2.4)*(i+3)*11;
-        const color=i%5 ? accent : '#ff9951';
-        rect(color,x-4,y-4,8,8);
-        text(color,String(410+i),x+11,y+7,18,48);
-      }
-      for (let i=0;i<8;i++) {
-        rect('#193447',698,86+i*51,297,42);
-        text(i===2 ? '#ff9951' : accent,'0'+(i+1)+'    TRK   '+(411+i),712,115+i*51,25,268);
       }
     }
-    c.restore();
+    for (const {kind,x,y,hx,hy} of panels) {
+      if (kind==='pod' || kind==='gate') continue;
+      rect(kind==='wall'?'#b1c9d4':'#648ba3',196-(y+hy)*10,286-(x+hx)*10,hy*20,hx*20);
+    }
+    rect(deckColor,182-exit.y*10,272-exit.x*10,28,28);
+    for (const [i,label] of decks[deck-1].entries()) {
+      const color=routeColors[label] ?? (label==='LIFT' ? deckColor : '#adcfde');
+      rect(color,698,127+i*54,6,32);
+      text(color,label,724,153+i*54,32,268);
+    }
+  } else {
+    c.strokeStyle = '#3883ae';
+    c.lineWidth = 2;
+    for (let r=1;r<=4;r++) {
+      c.beginPath();
+      c.arc(344,284,r*50,0,pi*2);
+      c.stroke();
+    }
+    for (let i=0;i<12;i++) {
+      const x=344+Math.cos(i*2.4)*(i+3)*15, y=284+Math.sin(i*2.4)*(i+3)*11;
+      const color=i%5 ? deckColor : '#ff9951';
+      rect(color,x-4,y-4,8,8);
+      text(color,String(410+i),x+11,y+7,18,48);
+    }
+    for (let i=0;i<8;i++) {
+      rect('#193447',698,86+i*51,297,42);
+      text(i===2 ? '#ff9951' : deckColor,'0'+(i+1)+'    TRK   '+(411+i),712,115+i*51,25,268);
+    }
   }
   const reflection=c.createLinearGradient(0,0,97,512);
   reflection.addColorStop(0,'#b5d9f018');
   reflection.addColorStop(.43,'#b5d9f008');
   reflection.addColorStop(.44,'#07122200');
-  rect(reflection,0,0,2048,512);
-  for (let y=0;y<512;y+=4) rect('#0b19361a',0,y,2048,1);
-  // Printed scale and backlit readout for each bank of gas bottles.
-  for (let i=0;i<2;i++) {
-    const x=28+i*500;
-    rect('#24435a',x-10,1034,484,108);
-    rect('#0d1d2c',x-5,1039,474,98);
-    text(accent,'SUPPLY  '+(i?'B':'A'),x+9,1076,25,180);
-    text('#e7f1ed',i?'17.6':'18.2',x+215,1109,62,165);
-    text('#83c6d2','MPa',x+394,1108,28,67);
-    for (let j=0;j<18;j++) {
-      rect(j<14-i ? accent : j>15 ? '#cc7536' : '#48586a',x+11+j*10,1090,7,24);
-    }
-  }
+  rect(reflection,0,0,1024,512);
+  for (let y=0;y<512;y+=4) rect('#0b19361a',0,y,1024,1);
   for (const key of keys) {
     const [x,y]=region(deck,key);
     rect(key==='SET'?'#b35726':'#435361',x,y,80,80);
@@ -324,7 +306,6 @@ function equipment(parent,plan) {
       map:mapMetal,roughnessMap:mapMetal,bumpMap:mapMetal,bumpScale:.39,
     });
     batch(boxes,new T.BoxGeometry(),metal);
-    // Hide the longitudinal UV seam behind the tank, against its frame.
     batch(drums,new T.CylinderGeometry(1,1,1,16).rotateY(pi),metal);
     batch(lamps,new T.BoxGeometry(),new T.MeshBasicMaterial({toneMapped:false}));
     if (pads.length) {
@@ -332,7 +313,9 @@ function equipment(parent,plan) {
       batch(pads,new RoundedBoxGeometry(1,1,1,1,.15),
         new T.MeshStandardMaterial({map:pad,bumpMap:pad,bumpScale:.34,roughness:.89}));
     }
-    parent.add(new T.Mesh(mergeGeometries(leads),new T.MeshStandardMaterial({color:rubber})));
+    if (leads.length) {
+      parent.add(new T.Mesh(mergeGeometries(leads),new T.MeshStandardMaterial({color:rubber})));
+    }
     const map = atlas(plan);
     parent.add(new T.Mesh(mergeGeometries(glass),new T.MeshBasicMaterial({
       map,color:map?0xffffff:0x205576,toneMapped:false,
@@ -358,53 +341,6 @@ function panel({box,light,display},id,x,z,w) {
       box(rubber,edge,-.055,clip,.022,.009,.063);
     }
     if (!placard) light(ice,x+s*w*.43,-.043,z-h*.5-.03,.114,.01,.013);
-  }
-}
-
-// Twin regulator housings, braided returns and isolated gas bottles.
-function manifold({box,light,drum,cable,display},accent) {
-  box(plate,0,-.015,1.86,2.42,.04,2.92);
-  box(rubber,0,-.04,1.87,2.23,.018,2.73);
-  box(plate,0,-.094,1.806,.94,.083,.23);
-  display('pressure',0,-.137,1.806,.85,.122);
-  for (const z of [1.36,2.25]) {
-    box(plate,0,-.092,z,.94,.114,.59);
-    box(rubber,0,-.15,z,.81,.02,.47);
-    for (let i=-2;i<=2;i++) box(steel,0,-.167,z+i*.078,.77,.025,.028,.29);
-    for (const s of sides) for (const t of sides) {
-      drum(steel,s*.435,-.151,z+t*.25,.019,.013,.019);
-      box(rubber,s*.435,-.159,z+t*.25,.024,.006,.007);
-    }
-  }
-  for (const s of sides) {
-    const x = s*.79;
-    // Folded retaining channels protect the bottles and carry their clamps.
-    box(steel,s*1.121,-.072,1.87,.042,.098,2.73);
-    box(plate,s*1.13,-.127,1.87,.084,.028,2.75);
-    drum(steel,x,-.113,1.88,.199,1.73,.095,pi/2);
-    for (const z of [1.12,1.93,2.6]) drum(plate,x,-.113,z,.218,.091,.114,pi/2);
-    drum(accent,x,-.113,2.47,.201,.117,.097,pi/2);
-    for (const z of [1.21,2.36,2.4,2.55]) drum(ceramic,x,-.113,z,.202,.011,.098,pi/2);
-    for (const z of [1.12,1.93,2.6]) {
-      box(steel,s*.81,-.079,z,.618,.069,.079);
-      box(rubber,x,-.222,z,.093,.022,.067);
-      box(steel,x,-.234,z,.067,.009,.042);
-      box(steel,s*1.129,-.151,z,.101,.026,.096);
-      box(rubber,s*1.129,-.166,z,.056,.009,.028);
-    }
-    box(steel,x,-.096,2.81,.23,.135,.18);
-    box(plate,x,-.173,2.81,.173,.03,.128);
-    box(accent,x,-.197,2.81,.133,.029,.04);
-    box(ceramic,x,-.215,2.81,.019,.009,.03);
-    drum(plate,x,-.112,2.933,.061,.086,.061,pi/2);
-    for (const h of [1.066,2.561]) drum(steel,s*.2,-.122,h,.102,.156,.085,pi/2);
-    for (const d of [0,.105]) {
-      cable([[x,-.112,2.94],[x*.85,-.121,3.09+d],[s*.23,-.135,3.02+d],
-        [s*.2,-.11,2.601]],.038);
-      cable([[x,-.11,1.05],[x*.87,-.118,.68+d],[s*.18,-.115,.76+d],[s*.21,-.1,1.11]],.033);
-    }
-    box(rubber,s*.19,-.138,1.72,.324,.016,.037);
-    light(s>0?ice:gold,s*.19,-.149,1.72,.29,.01,.018);
   }
 }
 
@@ -517,13 +453,13 @@ function selectors({box,drum,display,light},id) {
   }
 }
 
-function keypad({box,display,light},x,y,screen) {
+function keypad({box,display,light},x,y) {
   box(rubber,x,y,.017,1.12,.655,.034);
   for (const s of sides) {
     box(steel,x+s*.544,y,.033,.022,.637,.013);
     box(plate,x+s*.539,y+.229,.045,.027,.12,.024);
   }
-  display(screen,x-.07,y+.03,.036,.922,.466,true);
+  display(0,x-.07,y+.03,.036,.922,.466,true);
   for (const [i,key] of keys.entries()) {
     const u=x-.485+i*.075;
     box(key==='SET'?0xdc7730:steel,u,y-.263,.041,.061,.067,.021);
@@ -598,69 +534,156 @@ function plot(parent,mount,{x,y,height}) {
   }
   for (const s of sides) {
     const station = mount(x,y,height,s>0?pi:0);
-    for (let i=-2;i<=2;i++) keypad(station,i*1.25,-2.13,i+2);
-    keypad(mount(x,y,height,s*pi/2),0,-2.78,1);
+    for (let i=-2;i<=2;i++) keypad(station,i*1.25,-2.13);
+    keypad(mount(x,y,height,s*pi/2),0,-2.78);
   }
   globe(parent,x,y,height+1.47);
 }
 
-// Cargo straps wrap the exact pallet dimensions. The low-profile buckles
-// and inventory pouch sit on the aisle faces, clear of the lid latches.
-function straps(mount,{x,y,hx,hy,height:h},index) {
-  const tint=[0xdc843c,0xb8b29b,0x4c6865,0xad5b36][index%4];
-  const along=hy>hx, width=along?hy:hx, depth=along?hx:hy;
-  const top=mount(x,y,h,along?pi/2:0);
+// Combination spanners and insulated drivers clip into a shadow board.
+// The jaws get progressively smaller across each bank.
+function toolBoard({box,drum,light,display}) {
+  box(steel,0,-.015,1.71,4.16,.052,1.78);
+  box(rubber,0,-.046,1.71,4.03,.017,1.67);
   for (const s of sides) {
-    const offset=s*(width-.31);
-    top.box(tint,offset,0,.004,.137,2*depth+.03,.008);
-    for (const edge of sides) top.box(plate,offset+edge*.056,0,.009,.007,2*depth+.03,.002);
-    const yaw=(along?pi/2:0)+(s>0?pi:0);
-    const face=mount(x-(along?s*depth:0),y+(along?0:s*depth),0,yaw);
-    for (const end of sides) {
-      const u=offset*end, z=h*.52;
-      face.box(tint,u,-.006,h/2+.004,.137,.017,h+.008);
-      for (const edge of sides) {
-        face.box(plate,u+edge*.056,-.016,h/2,.006,.004,h);
-        face.box(steel,u+edge*.075,-.025,z,.024,.044,.266);
-        face.box(rubber,u,-.028,z+.109*edge,.132,.036,.021);
+    box(plate,s*1.016,-.06,1.71,1.93,.022,1.56);
+    display('TOOL KIT',s*1.016,-.072,2.32,.68,.17);
+    for (let i=0;i<7;i++) {
+      const u=s*1.016+(i-3)*.25, length=.91-.057*i;
+      const base=2.04-length;
+      box(rubber,u,-.081,1.54,.173,.023,1.059);
+      box(steel,u,-.105,2.04-length/2,.052,.036,length);
+      if (s<0) {
+        const r=.101-.006*i;
+        drum(steel,u,-.105,2.04,r,.04,r);
+        drum(rubber,u,-.128,2.04,r*.58,.009,r*.58);
+        box(steel,u,-.105,base,1.8*r,.04,.048);
+        for (const sign of sides) box(steel,u+sign*.7*r,-.105,base-.044,.4*r,.04,.094);
+      } else {
+        box(0xe69637,u,-.105,base+.13,.092,.081,.268);
+        box(rubber,u,-.119,base+.13,.062,.07,.18);
+        box(ceramic,u,-.105,2.04,.076,.041,.057);
       }
-      face.box(steel,u,-.048,z,.128,.03,.115,-.21);
-      face.box(plate,u,-.068,z-.015,.108,.014,.043);
-      face.box(rubber,u,-.079,z-.013,.081,.011,.019);
-      face.box(steel,u,-.068,z+.043,.102,.014,.017);
+      box(steel,u,-.127,1.85,.115,.026,.044);
     }
-    face.box(rubber,0,-.009,h-.226,.675,.033,.184);
-    face.display(tags[0][index%4],0,-.027,h-.226,.652,.161);
-    for (const side of sides) {
-      face.box(steel,side*.327,-.024,h-.226,.019,.021,.18);
-      face.box(plate,side*.35,-.006,h-.226,.037,.021,.086);
+  }
+  light(0xffe6ae,0,-.073,2.56,4.03,.056,.027);
+}
+
+// A fan rotor is clamped flat for servicing. The rubber mat, tool
+// trays and each blade stay inside the bench's actual footprint.
+function rotor(mount,{x,y,height}) {
+  const {box,drum}=mount(x,y,height);
+  box(rubber,0,0,.012,1.7,1.61,.024);
+  for (const [color,r,z,t] of [[steel,.721,.052,.056],[plate,.678,.086,.015],
+    [rubber,.581,.098,.012],[steel,.237,.146,.088],[plate,.191,.195,.018],
+    [rubber,.083,.205,.01]]) drum(color,0,0,z,r,t,r,pi/2);
+  for (let i=0;i<16;i++) {
+    const face=mount(x,y,height,i*pi/8);
+    face.box(i%4 ? steel : ceramic,.394,.045,.137,.362,.135,.022,.34);
+    face.drum(steel,.626,0,.102,.025,.021,.025,pi/2);
+    if (!(i%4)) {
+      face.box(0xe69637,.726,0,.095,.128,.102,.14);
+      face.box(rubber,.743,0,.167,.044,.08,.016);
     }
   }
 }
 
-function freight(mount) {
-  // Keep the full legend in sight from the pod, under the low deckhead
-  // and just clear of the first armoured screen.
-  const wall = mount(.21,-13.8,0,pi);
-  panel(wall,'FREIGHT',0,3.06,3.1);
-  panel(wall,0,0,1.64,2.34);
-  panel(mount(0,-14.2),'RECEIVING',0,2.75,3.66);
-  panel(mount(9.5,-28.8,0,pi),'STOWAGE',0,3.11,4.6);
-  panel(mount(-5.75,-28.8,0,pi),'LIFT',0,2.66,3.74);
-  for (const s of sides) {
-    panel(mount(s*11.3,-13.8,0,pi),s>0?'BAY A':'BAY B',0,2.74,3.86);
-    manifold(mount(s*14.85,-13.8,0,pi),0xd0793a);
+function toolTray({box,drum,display},x) {
+  box(0xb45e26,x,0,.052,1.13,.876,.104);
+  box(rubber,x,0,.102,1.058,.809,.018);
+  display('TOOL KIT',x,.269,.112,.612,.154,true);
+  for (let i=0;i<7;i++) {
+    const u=x+(i-3)*.141, r=.064-i*.004;
+    drum(steel,u,0,.146,r,.077,r,pi/2);
+    drum(rubber,u,0,.186,r*.65,.009,r*.65,pi/2);
   }
-  // Amber clearance lamps and capped rails flank the cargo tracks.
-  for (const [x,y] of [[-8.26,-13.8],[8.26,-13.8],[3.24,-13.8],[-3.24,-13.8],
-    [-13.26,-28.8],[-8.74,-28.8],[-2.76,-28.8],[2.76,-28.8]]) {
-    const {box,light} = mount(x,y);
-    box(rubber,0,.015,2.4,.37,.062,4.68);
-    box(steel,0,.062,2.39,.22,.042,4.68);
-    for (let i=0;i<9;i++) {
-      box(i%2?rubber:0xe48a3e,0,.097,.32+i*.423,.19,.032,.407);
+  box(steel,x,-.235,.14,.776,.056,.056);
+  box(plate,x+.219,-.235,.14,.377,.089,.083);
+  drum(steel,x-.39,-.235,.141,.081,.059,.081,pi/2);
+  box(rubber,x-.39,-.235,.175,.057,.057,.013);
+}
+
+// Six removable circuit packs sit behind locking levers in Systems.
+// Signals has the same chassis with patch leads and a blue tracer.
+function circuitRack({box,display,light,cable},signals) {
+  box(rubber,0,-.013,1.38,3.68,.042,1.71);
+  for (let i=0;i<6;i++) {
+    const x=(i-2.5)*.59;
+    box(steel,x,-.051,1.38,.56,.05,1.56);
+    box(plate,x,-.081,1.38,.495,.022,1.48);
+    display(signals?'RELAY':'SWITCHGEAR',x,-.094,1.97,.44,.11);
+    for (let j=0;j<5;j++) box(rubber,x,-.094,.771+j*.05,.38,.012,.025);
+    for (const s of sides) {
+      box(rubber,x,-.098,1.47+s*.232,.373,.017,.127);
+      box(steel,x,-.115,1.47+s*.232,.216,.031,.079);
     }
-    light(gold,0,.112,4.25,.132,.058,.694);
+    if (signals) {
+      const d=i%2 ? .114 : -.114;
+      cable([[x,-.118,1.702],[x+d,-.166,1.6],[x+d,-.166,1.26],[x,-.118,1.238]],.031);
+    } else {
+      box(0xe69637,x,-.136,1.47,.091,.051,.48);
+      box(rubber,x,-.144,1.47,.099,.063,.283);
+    }
+    light(signals?ice:gold,x,-.101,1.836,.31,.013,.029);
+  }
+}
+
+function support(mount) {
+  const port = mount(-12,-14.8,0,pi), starboard = mount(12,-14.8,0,pi);
+  panel(port,'MAINTENANCE',0,3.68,4.65);
+  panel(starboard,'PLANNING',0,3.68,4.65);
+  toolBoard(port);
+  panel(starboard,0,0,1.65,4.08);
+  for (const s of sides) {
+    panel(mount(s*13.1,-29.8,0,pi),s<0?'SYSTEMS':'SIGNALS',0,3.68,4.3);
+    circuitRack(mount(s*12.1,-25.8,0,pi),s>0);
+  }
+  // The lift sits beyond two offset pairs of doors. Both routes work.
+  for (const [y,w] of [[-14.8,3.2],[-29.8,4.2]]) {
+    const wall=mount(0,y,0,pi);
+    panel(wall,'LIFT',0,2.92,w);
+    for (const {side:s,signal} of corridorDoors) {
+      const u=s*(w/2+.63);
+      wall.box(rubber,-u,-.013,2.92,.91,.052,1.05);
+      const arrow=mount(u,y+.044,2.92,-pi/2);
+      for (const v of sides) arrow.light(signal,0,0,v*.183,.024,.555,.096,-s*v*pi/4);
+    }
+  }
+}
+
+function supportDesk(mount,p) {
+  const {x,y,hx,height} = p;
+  const desk=mount(x,y,height,pi);
+  if (x<0 && y>-15) {
+    if (hx>2) rotor(mount,p);
+    for (const s of sides) toolTray(desk,s*(hx-.93));
+  } else if (hx>3) {
+    // One shared briefing table. Brass rules travel on the guides
+    // outside the glass, clear of the chart itself.
+    desk.box(rubber,0,0,.027,5.13,2.64,.054);
+    desk.display(0,0,0,.055,4.78,2.39,true);
+    for (const s of sides) {
+      desk.box(steel,0,s*1.257,.071,5.09,.054,.046);
+      desk.box(0xb98441,s*2.46,0,.098,.073,2.61,.027);
+      desk.box(0x386b9a,s*2.812,0,.033,.4,2.63,.066);
+      desk.display('PLOTTER',s*2.812,0,.067,.351,.088,true);
+      for (let i=0;i<8;i++) desk.light(ice,s*2.812,(i-3.5)*.28,.073,.146,.027,.016);
+    }
+  } else {
+    const role=y>-15 || y<-30 ? 'PLOTTER' : x<0 ? 'SWITCHGEAR' : 'RELAY';
+    selectors(desk,role);
+    if (role==='PLOTTER') keypad(desk,0,0);
+    else {
+      // Independent sliders with physical end stops for each line.
+      desk.box(plate,0,0,.029,2.36,.91,.058);
+      for (let i=0;i<10;i++) {
+        const u=(i-4.5)*.224, v=((i*7)%9-4)*.066;
+        desk.box(rubber,u,0,.066,.043,.724,.017);
+        desk.box(steel,u,v,.098,.184,.096,.052);
+        desk.light(x<0?gold:ice,u,v,.125,.118,.022,.006);
+      }
+    }
   }
 }
 
@@ -676,7 +699,7 @@ function habitation(mount) {
     for (const y of [-1.5,-13]) {
       const interior = mount(s*5.7,y,0,s*pi/2);
       panel(interior,ward,0,3.54,3.64);
-      panel(interior,y===-13?0:s>0?3:1,0,1.84,2.68);
+      if (y===-13) panel(interior,0,0,1.84,2.68);
     }
   }
 }
@@ -687,13 +710,10 @@ function command(mount) {
   panel(mount(0,-29.2),'FIRE CONTROL',0,3.18,5.24);
   panel(mount(0,-43.94,0,pi),'UNN',0,2.61,4.05);
   for (const s of sides) {
-    panel(wall,s>0?1:3,s*5.4,1.68,2.62);
-    panel(wall,s>0?2:4,s*5.4,3.34,2.62);
     panel(mount(s*6.4,1.2,0,pi),s>0?'COMMAND':'COMBAT INFO',0,3.17,4.32);
     panel(mount(s*8,.8),s>0?'SENSORS':'COMMS',0,3.04,4.21);
     for (const y of [-9,-23]) {
       const pylon = mount(s*6.5,y,0,-s*pi/2);
-      panel(pylon,y===-9?2:1,0,1.83,1.68);
       for (const u of sides) pylon.light(ice,u*.84,-.038,3.66,.044,.076,1.88);
     }
   }
@@ -702,23 +722,20 @@ function command(mount) {
 export function compartments(parent,plan) {
   const {deck,panels} = plan;
   const {mount,finish} = equipment(parent,plan);
-  for (const s of sides) {
-    for (const y of plan.corridor ? [-11.5,-33] : [0,-10,-33]) {
-      manifold(mount(s*16.94,y,0,-s*pi/2),[0xe48a3e,teal,0x4774c6][deck-1]);
-    }
-    if (!plan.corridor) panel(mount(s*10.8,13.94),decks[deck-1][0],0,2.57,3.72);
-  }
-  if (plan.corridor) corridorWalls(mount,plan);
-  if (deck===1) {
-    freight(mount);
-    panels.filter(p=>p.kind==='crate').forEach((p,i)=>straps(mount,p,i));
+  if (plan.corridor) {
+    corridorWalls(mount,plan);
+    support(mount);
+  } else {
+    for (const s of sides) panel(mount(s*10.8,13.94),decks[deck-1][0],0,2.57,3.72);
   }
   if (deck===2) habitation(mount);
   if (deck===3) command(mount);
   for (const p of panels) {
     if (p.kind!=='console') continue;
     const {x,y,hx,hy,height} = p;
-    if (deck===2 && Math.abs(x)===10) {
+    if (deck===1) {
+      supportDesk(mount,p);
+    } else if (deck===2 && Math.abs(x)===10) {
       bed(mount(x,y,height,x>0?0:pi),x<0);
       if (x<0 && (y===0 || y===-10)) dressingPack(mount(x+.2,y,height+.106,pi+.09));
     } else if (deck===2 && x>6) {
@@ -727,8 +744,12 @@ export function compartments(parent,plan) {
       plot(parent,mount,p);
     } else {
       const station = mount(x,y,height,hx>hy?pi:-Math.sign(x)*pi/2);
-      for (const s of sides) keypad(station,s*.7,0,s>0?0:1);
-      if (deck===3) selectors(station,y<-29 ? 'FIRE CTRL' : x<0 ? 'RELAY' : x>0 ? 'TRACKING' : 'TACTICAL');
+      if (deck===3) {
+        for (const s of sides) keypad(station,s*.7,0);
+        selectors(station,y<-29 ? 'FIRE CTRL' : x<0 ? 'RELAY' : x>0 ? 'TRACKING' : 'TACTICAL');
+      } else if (x<-6) {
+        for (const s of sides) dressingPack(mount(x+s*.62,y,height,pi));
+      } else keypad(station,0,0);
     }
   }
   finish();

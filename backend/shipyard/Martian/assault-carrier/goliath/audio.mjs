@@ -151,13 +151,16 @@ const sounds = {
   ],
 };
 
+const shipSounds = {...sounds,...boarding};
+const combat = Object.keys(sounds).filter(key => !['touchdown','breach','lift'].includes(key));
+
 // Stereo reflection delays in ms and their strengths. The plaza has a
 // distant slap off the opposite buildings. Steel returns more treble.
 const spaces = {
-  range:{cutoff:7400, taps:[[44,67,.14]]},
-  plaza:{cutoff:2200, taps:[[59,72,.11],[137,119,.08],[194,215,.045]]},
-  lobby:{cutoff:3600, taps:[[20,15,.22],[37,45,.16],[72,63,.11],[115,130,.076]]},
-  ship:{cutoff:5700, taps:[[11,14,.26],[26,22,.19],[49,57,.13],[96,85,.09],[153,167,.067]]},
+  range:{cues:combat, cutoff:7400, taps:[[44,67,.14]]},
+  plaza:{cues:[...combat,'touchdown','breach'], cutoff:2200, taps:[[59,72,.11],[137,119,.08],[194,215,.045]]},
+  lobby:{cues:[...combat,'breach'], cutoff:3600, taps:[[20,15,.22],[37,45,.16],[72,63,.11],[115,130,.076]]},
+  ship:{cues:Object.keys(shipSounds), cutoff:5700, taps:[[11,14,.26],[26,22,.19],[49,57,.13],[96,85,.09],[153,167,.067]]},
 };
 
 // Bake the layers and reflections once per sound and room. Sustained wrist
@@ -167,6 +170,9 @@ function render(context,layers,{cutoff:reflectionHz,taps},fixed=false) {
   const random = fixed ? () => (seed=seed*16807%2147483647)/2147483647 : Math.random;
   const rate = 32000;
   const length = Math.ceil(rate*Math.max(...layers.map(l => l.delay+l.duration)));
+  const samplesPerMs = rate/1000;
+  const echo = Math.max(...taps.map(([l,r]) => Math.max(l,r)))*samplesPerMs;
+  const buffer = context.createBuffer(2,length+echo,rate);
   const dry = new Float32Array(length);
   for (const {hz,end,level,duration,delay,attack} of layers) {
     const start = Math.floor(delay*rate);
@@ -174,18 +180,16 @@ function render(context,layers,{cutoff:reflectionHz,taps},fixed=false) {
     let phase = 0, sample = 0;
     for (let i=0;i<duration*rate;i++) {
       const tail = 1-i/(duration*rate);
+      const fade = tail*tail*tail;
       if (end) {
-        phase += 2*Math.PI*(end+(hz-end)*tail**9)/rate;
+        phase += 2*Math.PI*(end+(hz-end)*fade*fade*fade)/rate;
         sample = Math.sin(phase);
       } else {
         sample += cutoff*(2*random()-1-sample);
       }
-      dry[start+i] += level*sample*Math.min(1,i/(attack*rate))*tail**3;
+      dry[start+i] += level*sample*Math.min(1,i/(attack*rate))*fade;
     }
   }
-  const samplesPerMs = rate/1000;
-  const tail = Math.max(...taps.map(([l,r]) => Math.max(l,r)))*samplesPerMs;
-  const buffer = context.createBuffer(2,length+tail,rate);
   const left = buffer.getChannelData(0), right = buffer.getChannelData(1);
   const response = 1-Math.exp(-2*Math.PI*reflectionHz/rate);
   let reflected = 0;
@@ -202,6 +206,13 @@ function render(context,layers,{cutoff:reflectionHz,taps},fixed=false) {
   }
   return buffer;
 }
+
+// An AudioBuffer holds samples without opening or resuming an output device.
+const offline = {
+  createBuffer(numberOfChannels,length,sampleRate) {
+    return new AudioBuffer({numberOfChannels,length,sampleRate});
+  },
+};
 
 function finite(point) {
   return Number.isFinite(point?.x) && Number.isFinite(point.y) && Number.isFinite(point.z);
@@ -226,6 +237,30 @@ export function rangeAudio(camera,initialPlan) {
   const radio = radioVoice();
   let context, output, plan, blocked, disposed = false, radioUntil;
 
+  function cueFor(factory,space,key) {
+    const id = space+'/'+key;
+    if (!buffers.has(id)) {
+      const bank = space==='ship' ? shipSounds : sounds;
+      if (!Object.hasOwn(bank,key)) return;
+      const timed = (space==='ship' && Object.hasOwn(boarding,key)) || Object.hasOwn(reload,key);
+      buffers.set(id,{timed,buffer:render(factory,bank[key],spaces[space],timed)});
+    }
+    return buffers.get(id);
+  }
+
+  function prepare() {
+    if (disposed || !globalThis.AudioContext || !globalThis.AudioBuffer) return;
+    const rooms = plan?.kind==='ship' ? ['ship'] : plan?.kind==='earth' ? ['plaza','lobby'] : ['range'];
+    try {
+      for (const room of rooms) {
+        for (const key of spaces[room].cues) cueFor(offline,room,key);
+      }
+      if (plan) radio.prepare(offline);
+    } catch {
+      // Some browsers only support context.createBuffer. Retry on demand after unlock.
+    }
+  }
+
   function setPlan(next) {
     radio.reset();
     radioUntil = 0;
@@ -233,6 +268,7 @@ export function rangeAudio(camera,initialPlan) {
     activeCues.clear();
     plan = next;
     blocked = plan?.panels && createCover(plan).blocked;
+    prepare();
   }
   setPlan(initialPlan);
 
@@ -261,22 +297,17 @@ export function rangeAudio(camera,initialPlan) {
   }
 
   function play(key,position,level,shot=false) {
-    const boardingCue = plan?.kind==='ship' && Object.hasOwn(boarding,key);
-    if (!boardingCue && !Object.hasOwn(sounds,key)) return;
-    const timed = boardingCue || Object.hasOwn(reload,key);
     const eye = camera?.position;
     const offset = position && camera?.worldToLocal(new Vector3().copy(position));
     const distance = offset?.length() ?? 0;
     if (!Number.isFinite(distance)) return;
     const space = plan?.kind==='ship' ? 'ship' :
       plan?.kind==='earth' ? (eye?.y<0 ? 'lobby' : 'plaza') : 'range';
-    const id = space+'/'+key;
-    if (!buffers.has(id)) {
-      const layers = boardingCue ? boarding[key] : sounds[key];
-      buffers.set(id,render(context,layers,spaces[space],timed));
-    }
+    const cue = cueFor(context,space,key);
+    if (!cue) return;
+    const {timed,buffer} = cue;
     const source = context.createBufferSource();
-    source.buffer = buffers.get(id);
+    source.buffer = buffer;
     if (!timed && !['lift','breach','touchdown'].includes(key)) {
       source.playbackRate.value = .945+Math.random()*.11;
     }

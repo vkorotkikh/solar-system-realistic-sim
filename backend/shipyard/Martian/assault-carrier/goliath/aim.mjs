@@ -13,6 +13,14 @@ const elbowFrame = new Quaternion().setFromAxisAngle(z,.6);
 const level = new Quaternion(), aim = new Quaternion(), turn = new Quaternion(), glove = new Quaternion();
 const reach = new Vector3(), elbow = new Vector3(), bone = new Vector3();
 
+// Both views ease out of the run as the stock rolls over for a reload.
+// Keep the rifle available for a shot during the knee slide.
+export function lowCarry(sprint,slide,kick,handling) {
+  const run = Number.isFinite(sprint) ? MathUtils.clamp(sprint,0,1) : 0;
+  const brace = Number.isFinite(slide) ? MathUtils.clamp(slide,0,1) : 0;
+  return run*(1-brace)*(1-handling)*(1-MathUtils.smoothstep(kick,0,.2));
+}
+
 function supportGrip(hand,magazine,reload) {
   const {release,swap,insert,seat,chamber} = rifleReload;
   // Open the fingers first, then swing the palm outside the trigger
@@ -95,7 +103,7 @@ function hold({side,upper,forearm,hand}, rifle, pitch, handling, reload, tilt, s
   forearm.quaternion.copy(upper.quaternion).invert().multiply(glove).multiply(turn.copy(hand.quaternion).invert());
 }
 
-export function aimWeapon({chest,limbs,rifle,weapon,kick=0,pitch=0,time=0,reload=0,rifleSlot=0}) {
+export function aimWeapon({chest,limbs,rifle,weapon,kick=0,pitch=0,time=0,reload=0,rifleSlot=0,sprint=0,slide=0}) {
   rifle.visible = weapon === 'rifle';
   const parked = chest.getObjectByName('Docked rifle');
   parked.visible = !rifle.visible;
@@ -108,6 +116,9 @@ export function aimWeapon({chest,limbs,rifle,weapon,kick=0,pitch=0,time=0,reload
   // Counter the gait's lean, roll and twist so the bore follows the sight.
   level.copy(chest.quaternion).invert();
   const handling = rifle.visible ? handlingAt(reload) : 0;
+  // Lower the bore before solving the arms, preserving both grips and
+  // the operator's independent head tracking through the sprint.
+  if (rifle.visible) pitch = MathUtils.lerp(pitch,Math.max(-.92,.45*pitch-.56),lowCarry(sprint,slide,kick,handling));
   pitch += (-.05-pitch)*handling;
   // The stock unloads first. Ease the muzzle back onto the sight line
   // over the remainder of the range's time-based recoil envelope.

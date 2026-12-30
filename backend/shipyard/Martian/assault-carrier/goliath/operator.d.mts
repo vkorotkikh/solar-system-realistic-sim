@@ -18,21 +18,22 @@ export interface OperatorInput {
   tilt: number;
   forward: number;
   right: number;
+  jump: boolean;
   lift: number;
   lean: number;
   jog: boolean;
   aiming: boolean;
 }
 
-export function createOperator(): {
+export function createOperator(mouse?:{readonly gain:number; readonly invertY:boolean}): {
   press(code:string, active:boolean, pointerId?:number): void;
   down(code:string, pointerId?:number): boolean;
   release(pointerId:number): void;
   stick(right:number, forward:number): void;
   /** Movement in CSS pixels, positive to the right and down. */
   turn(x:number, y:number, touch?:boolean): void;
-  /** Consume angular deltas once per frame. Held inputs persist. */
-  read(dt:number): OperatorInput;
+  /** A suit converts Up to a jump on press and lift on hold. */
+  read(dt:number, wearingSuit?:boolean): OperatorInput;
   clear(): void;
 };
 
