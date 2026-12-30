@@ -4,7 +4,7 @@ import { buildSolarFeatureBlendView, type SolarFeatureSet } from './solarFeature
 import { SOLAR_RADIUS_AU, coronalToDisplay } from './solarDisplayScale';
 import { updateSunCoronalLoopsFromBlendView, updateSunParkerSpiralFromPhysicsState } from './sunVisuals';
 
-const ENLARGED_SUN_AU = 0.3755; // the default display radius (about 81x physical)
+const ENLARGED_SUN_AU = 0.3755; // an enlarged display radius (about 81x physical)
 
 function maxDrawnRadiusAu(group: Group): number {
   let max = 0;

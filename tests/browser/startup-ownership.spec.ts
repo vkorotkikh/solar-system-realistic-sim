@@ -122,8 +122,10 @@ test('one source-selected full scene uses the latest scale and retires its quadt
     expect(pending.events.indexOf('catalog-fetch')).toBeLessThan(pending.events.indexOf('image'));
     // A user can change this native checkbox while source verification is pending.
     await page.locator('summary[aria-controls="display-controls"]').click();
+    await expect(page.locator('#toggle-realistic-scale')).toBeChecked();
     await page.locator('label:has(#toggle-realistic-scale)').click();
-    await expect(page.locator('#toggle-realistic-scale')).toBeChecked(); release();
+    await expect(page.locator('#toggle-realistic-scale')).not.toBeChecked();
+    release();
     await page.waitForFunction(() => (window as unknown as OwnedWindow).__startupOwnership.renders > 0);
     const active = await capture(page);
     expect(active.renderers).toBe(1); expect(active.compiles).toBe(1);
@@ -131,7 +133,9 @@ test('one source-selected full scene uses the latest scale and retires its quadt
     expect(active.remainingQuadtreeFaces.every(count => count > 0)).toBe(true);
     expect(active.beltCounts.filter(count => count === 50_000)).toHaveLength(1);
     expect(active.beltCounts).toContain(5_000);
-    expect(active.asteroidScale).toBeCloseTo((939.4 / 2) / 149_597_870.7, 9);
+    // Ceres is first in both catalogs. The user's enlarged scale must win here.
+    expect(active.asteroidScale).toBeCloseTo(Math.sqrt(939.4 / 2) * 0.00035, 8);
+    await expect(page.locator('#toggle-realistic-scale')).not.toBeChecked();
     await expect(page.locator('#status-catalog')).toHaveAttribute('data-catalog-state', 'verified');
     await expect(page.locator('#status-catalog')).toContainText('100,000 stored rows');
     await unload(page); await unload(page);
@@ -151,6 +155,8 @@ test('rejected catalog builds a single visible procedural fallback scene', async
   await expect(page.locator('#status-catalog')).toHaveAttribute('data-catalog-state', 'fallback');
   const active = await capture(page);
   expect(active.beltCounts.filter(count => count === 50_000)).toHaveLength(1);
+  await expect(page.locator('#toggle-realistic-scale')).toBeChecked();
+  expect(active.asteroidScale).toBeCloseTo((939.4 / 2) / 149_597_870.7, 9);
   expect(active.beltCounts).toContain(5_000); expect(active.compiles).toBe(1);
   expect(observed.catalogLogs.some(log => log.includes('Acceptance gates failed'))).toBe(true);
   expect(observed.errors).toEqual([]); expect(active.unhandled).toEqual([]);
@@ -423,6 +429,17 @@ function recovered(c: Awaited<ReturnType<typeof snapshot>>, errors: string[]) {
   expect(c.rendererDisposed).toBe(1); expect(c.keyAdds).toBe(c.keyRemoves);
 }
 
+// The pilot layout and gallery both observe size changes before final warmup.
+// Keep the exact owners and targets in both the success and recovery checks.
+const startupResizeTargets = [
+  ['body-list'],
+  ['viewport-shell', 'space-canvas'],
+  ['space-canvas', 'viewport-toolbar', 'pilot-holo', 'pilot-shortcuts', 'pilot-scope', 'pilot-advisory',
+    'pilot-telemetry', 'pilot-longitude', 'pilot-power', 'pilot-tank', 'pilot-legend'],
+  ['shipyard-stage', 'viewport-toolbar', 'viewport-shell'],
+];
+const runningResizeTargets = [...startupResizeTargets, ['space-canvas', 'viewport-toolbar', 'interaction-hint']];
+
 test('healthy actual startup accepts the shared catalog and unload retires acquired resources', async ({ page, baseURL }, testInfo) => {
   const owned = await ownStartup(page, 'healthy', baseURL!);
   try {
@@ -443,12 +460,7 @@ test('healthy actual startup accepts the shared catalog and unload retires acqui
     expect(before.rendererCreated).toBe(1); expect(before.throws).toBe(0);
     expect(before.workersCreated).toBe(1); expect(before.initPosts).toBe(1); expect(before.solarFetches).toBe(1); expect(before.solarSignalPresent).toBe(true);
     // The workspace starts after shader warmup, which may still be pending at the resize milestone.
-    expect(active.observers).toEqual([
-      { targets: ['body-list'], disconnects: 0 },
-      { targets: ['viewport-shell', 'space-canvas'], disconnects: 0 },
-      { targets: ['viewport-toolbar', 'viewport-shell'], disconnects: 0 }, // ship gallery
-      { targets: ['space-canvas', 'viewport-toolbar', 'interaction-hint'], disconnects: 0 },
-    ]);
+    expect(active.observers).toEqual(runningResizeTargets.map(targets => ({ targets, disconnects: 0 })));
     expect(owned.held).toEqual({ catalog: 1, solar: 1 }); expect(catalog.accepted).toBe(true); expect(catalog.sourceCount).toBe(100000);
     expect(active.phaseFetches).toBe(2); expect(active.phaseAborts).toBe(0); expect(active.catalogStatus).toContain('100,000 stored rows');
     expect(active.recoveryHidden).toBe(true); expect(active.playDisabled).toBe(false); expect(active.range).not.toBe('Range · —');
@@ -460,7 +472,8 @@ test('healthy actual startup accepts the shared catalog and unload retires acqui
     expect(closed.workerTerminates - active.workerTerminates).toBe(1);
     expect(closed.workerTerminates).toBe(closed.workersCreated);
     expect(closed.rendererDisposed).toBe(1); expect(closed.solarAborts).toBe(1);
-    expect(closed.observers.map(o => o.disconnects)).toEqual([1, 1, 1, 1]); expect(closed.keyAdds).toBe(closed.keyRemoves);
+    expect(closed.observers).toEqual(runningResizeTargets.map(targets => ({ targets, disconnects: 1 })));
+    expect(closed.keyAdds).toBe(closed.keyRemoves);
   } finally { owned.releaseCatalog(); owned.releaseSolar(); }
 });
 
@@ -501,9 +514,7 @@ test('final resize failure retires worker and solar owners and gates queued runt
     expect(before.atThrow?.workersCreated).toBe(1); expect(before.atThrow?.initPosts).toBe(1); expect(before.atThrow?.solarFetches).toBe(1);
     expect(before.events.indexOf('late-throw')).toBeGreaterThan(before.events.indexOf('worker-init-posted'));
     expect(before.events.indexOf('late-throw')).toBeGreaterThan(before.events.indexOf('solar-fetch-started'));
-    expect(before.observers.map(o => o.targets)).toEqual([
-      ['body-list'], ['viewport-shell', 'space-canvas'], ['viewport-toolbar', 'viewport-shell'],
-    ]);
+    expect(before.observers.map(o => o.targets)).toEqual(startupResizeTargets);
     expect(before.solarSignalPresent).toBe(true); expect(before.solarFetches).toBe(1);
     expect(owned.held.catalog).toBe(1);
     // A correctly aborted native fetch may never reach Playwright's route callback.
@@ -512,14 +523,14 @@ test('final resize failure retires worker and solar owners and gates queued runt
     expect(afterCatalog.solarFetches).toBe(1); expect(closed.solarFetches).toBe(1);
     expect(catalog.accepted).toBe(true); expect(catalog.sourceCount).toBe(100000); expect(afterCatalog.phaseFetches).toBe(2); expect(afterCatalog.phaseAborts).toBe(0);
     recovered(before, owned.errors); expect(before.workerTerminates).toBe(1); expect(before.solarAborts).toBe(1);
-    expect(before.observers.map(o => o.disconnects)).toEqual([1, 1, 1]);
+    expect(before.observers.map(o => o.disconnects)).toEqual(startupResizeTargets.map(() => 1));
     expect(afterCatalog.catalogStatus).toBe(before.catalogStatus); expect(owned.catalogLogs.some(text => text.includes('Loaded deterministic catalog'))).toBe(true);
     expect(afterCatalog.renders).toBe(0); expect(afterCallbacks.renders).toBe(0); expect(closed.renders).toBe(0);
     expect(afterCallbacks.pixelRatioCalls).toBe(afterCatalog.pixelRatioCalls);
     expect(afterCallbacks.resizeChecks).toBe(afterCatalog.resizeChecks);
     expect(afterCallbacks.solarFetches).toBe(afterCatalog.solarFetches);
     expect(closed.rendererDisposed).toBe(1); expect(closed.workerTerminates).toBe(1); expect(closed.solarAborts).toBe(1);
-    expect(closed.observers.map(o => o.disconnects)).toEqual([1, 1, 1]);
+    expect(closed.observers).toEqual(before.observers);
   } finally { owned.releaseCatalog(); owned.releaseSolar(); }
 });
 

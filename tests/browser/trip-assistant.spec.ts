@@ -101,7 +101,7 @@ test('a conversation asks which place, shows the trip, draws it and drives the a
   expect(seen.prompts[1].app.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   expect(seen.prompts[1].app.focused).toBe('sun');
   expect(seen.prompts[1].app.layers).toEqual({
-    orbits: true, labels: true, magnetic_field: false, realistic_scale: false,
+    orbits: true, labels: true, magnetic_field: false, realistic_scale: true,
     moons: true, asteroid_belt: true, kuiper_belt: true, earth_satellites: false,
   });
 

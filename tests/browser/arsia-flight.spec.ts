@@ -113,7 +113,8 @@ test('launch, burn, coast, steer, swap cameras and leave flight on the shared cl
   await byId('flight-end').click();
   await expect(byId('flight-strip')).toBeHidden();
   await expect(byId('time-scale')).toBeEnabled();
-  await expect(byId('toggle-realistic-scale')).not.toBeChecked();
+  await expect(byId('toggle-realistic-scale')).toBeEnabled();
+  await expect(byId('toggle-realistic-scale')).toBeChecked();
   expect(errors).toEqual([]);
 });
 

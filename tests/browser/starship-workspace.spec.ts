@@ -47,9 +47,14 @@ async function open(page: Page, query = '') {
 const visits = (page: Page) => page.evaluate(() => history.length);
 
 /** Follow Jupiter from a chosen distance, then launch Hyperion from the Starship tab. */
-async function flyFromJupiter(page: Page) {
+async function flyFromJupiter(page: Page, scale: 'realistic' | 'enlarged' = 'realistic') {
   const app = await open(page);
   const { flight, tab, fly, range, expectView } = app;
+  if (scale === 'enlarged') {
+    await page.locator('summary[aria-controls="display-controls"]').click();
+    await page.locator('label:has(#toggle-realistic-scale)').click();
+    await expect(page.locator('#toggle-realistic-scale')).not.toBeChecked();
+  }
   await page.locator('#body-list').selectOption('jupiter');
   await page.locator('#follow-body').press('Enter');
   await page.locator('#space-canvas').press('+');
@@ -86,7 +91,7 @@ async function flyFromJupiter(page: Page) {
 }
 
 test('a burn outlasts a visit to Solar System, where the pilot\'s keys do nothing', async ({ page }) => {
-  const { flight, tab, focus, advances, expectView, expectSolarPose, errors } = await flyFromJupiter(page);
+  const { flight, tab, focus, advances, expectView, expectSolarPose, errors } = await flyFromJupiter(page, 'enlarged');
   const scale = page.locator('#toggle-realistic-scale');
   await page.locator('[data-burn="0.38"]').click();
   await flight('aft').click();
@@ -117,6 +122,7 @@ test('a burn outlasts a visit to Solar System, where the pilot\'s keys do nothin
   await expect(page.locator('#time-scale')).toBeEnabled();
   await tab('solar').click();
   await expectSolarPose();
+  await expect(scale).not.toBeChecked();
   expect(errors).toEqual([]);
 });
 

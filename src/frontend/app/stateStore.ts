@@ -111,7 +111,7 @@ export function createSimulationState({
     route: null,
     transfer: { kind: 'empty' },
     backend: 'local',
-    useRealisticScale: false,
+    useRealisticScale: true,
     milkyWayMode: 'standard',
     focusedNearbySystemId: null,
     hoveredNearbySystemId: null,

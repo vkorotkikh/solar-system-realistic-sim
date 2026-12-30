@@ -2019,7 +2019,8 @@ model.update(simState.julianDate);
 if ('Worker' in window) modelWorkerController.start();
 updateSceneBodies();
 earthApproach?.apply(true);
-if (simState.useRealisticScale) applyScaleMode();
+// The checkbox may have changed while the startup catalog was loading.
+applyScaleMode();
 focusBody('sun', true);
 updateCameraMode('focus', 'sun');
 controls.update();

@@ -79,7 +79,6 @@ test('Hyperion at 1× shares the Sun clock and hides wind tracers only in the pi
   await expect(slider).toHaveAttribute('aria-valuetext', 'Flight 1×');
   await expect(el('time-scale-value')).toHaveText('Flight 1×');
   await page.locator('summary[aria-controls="display-controls"]').press('Enter');
-  await page.locator('label:has(#toggle-realistic-scale)').click();
   await expect(el('toggle-realistic-scale')).toBeChecked();
   await page.locator('label:has(#toggle-solar-wind)').click();
   await expectLayers(false);
