@@ -1,18 +1,19 @@
 // Every shot is sampled from absolute time. Scrubbing and video capture use the same poses.
 import * as T from 'three';
+import { descent } from './descent.mjs';
 import { byId } from './catalogue.mjs';
 import { assemble, batch } from './assembly.mjs';
-import { box, group, cyl, canvasMap } from './kit.mjs';
+import { box, group, cyl } from './kit.mjs';
 
 export const chapters = [
-  [0, 'Survey the approach', 'R1-A and R1-B test separate routes before the lander arrives.', reconnaissance],
+  [0, 'Survey the approach', 'R1-A and R1-B scout separate routes.', reconnaissance],
   [4, 'Bring T1 down', 'Both rovers wait beyond the plume zone. Eight engines brake the descent.', touchdown],
-  [10, 'Open the wings', 'Two independent solar wings take over from the landing batteries.', wings],
-  [14, 'Check the exits', 'Micro rovers ride the lifts down and test the first tracks.', unload],
-  [19, 'Raise the arrays', 'Anchored frames keep the cells clear of the ground. Each radio has its own supply.', solar],
-  [23, 'Make first contact', 'The relay and direct Earth links pass separately. A scout maps the next route.', field],
-  [28, 'Lay the test surface', 'Later cargo flights bring tools for a 36-panel trial on compacted soil.', paving],
-  [33, 'Seal the depot', 'Both end curtains close against blowing dust. The bay stays unpressurized.', shelter],
+  [10, 'Open the wings', 'Solar wings take over from the landing batteries.', wings],
+  [14, 'Check the exits', 'Micro rovers ride down, then test the ramps.', unload],
+  [19, 'Raise the arrays', 'Each radio gets its own raised solar array.', solar],
+  [23, 'Make first contact', 'Test the orbital relay and direct Earth link separately.', field],
+  [28, 'Lay the test surface', 'Later flights bring 36 panels to test on compacted soil.', paving],
+  [33, 'Seal the depot', 'Both ends seal against dust. The bay stays unpressurized.', shelter],
 ];
 export const duration = 38;
 export const chapterAt = time => chapters.findLastIndex(([start]) => start <= time);
@@ -35,9 +36,9 @@ function actor(set, id, variant=false, motion=null, release=false) {
   return { model, parts };
 }
 
-function aim(camera, eye, target) {
+function aim(camera, eye, target, fit=1.84) {
   const focus = new T.Vector3(...target);
-  camera.position.fromArray(eye).sub(focus).multiplyScalar(Math.min(2.65, Math.max(1, 1.48 / camera.aspect))).add(focus);
+  camera.position.fromArray(eye).sub(focus).multiplyScalar(Math.max(1, fit / camera.aspect)).add(focus);
   camera.lookAt(focus);
 }
 
@@ -68,36 +69,12 @@ function reconnaissance(set) {
 
 function touchdown(set) {
   const {model} = actor(set,'lander',true);
-  // Exhaust length follows throttle while near-surface dust spreads beyond the footpads.
-  const jets=group(model,'Descent plume');
-  for(let n=0;n<8;n++) {
-    const theta=(n+.5)*Math.PI/4;
-    for(const [color,r,length] of [[0xffac68,.203,2.03],[0xfff7d2,.126,1.18]]) {
-      const mat=new T.MeshBasicMaterial({color,transparent:true,depthWrite:false,blending:T.AdditiveBlending,opacity:.65});
-      cyl(jets,mat,.022,length,[1.23*Math.sin(theta),-length/2,1.23*Math.cos(theta)],null,20,r);
-    }
-  }
-  jets.position.y=.63;
-  const dustMap=canvasMap(128,128,ctx=>{
-    const g=ctx.createRadialGradient(64,64,1,64,64,64);
-    g.addColorStop(0,'#dfa16f');g.addColorStop(1,'#ce8f5d00');
-    ctx.fillStyle=g;ctx.fillRect(0,0,128,128);
-  });
-  const dust=new T.SpriteMaterial({map:dustMap,transparent:true,depthWrite:false});
-  const cloud=Array.from({length:60},()=>new T.Sprite(dust));
-  set.add(...cloud);
+  const exhaust=descent(set,model);
   return (u, camera) => {
     const t=clamp(u/.8), h=14*(1-t)**2 + .36*(1-t);
     model.position.y=h;
-    jets.scale.y=(.7+.23*Math.sin(u*97)**2)*clamp((.8-u)*17);
-    jets.visible=u<.8;
-    dust.opacity=.24*ease((u-.37)*3)*(1-ease((u-.8)*5));
-    cloud.forEach((p,i)=>{
-      const a=i*2.4, f=(u*1.55+i*.618)%1, r=1.35+f*7.5;
-      p.position.set(r*Math.cos(a),.11+f*f*(1.2+.75*Math.sin(i)),r*Math.sin(a));
-      p.scale.setScalar(4.8*Math.sin(Math.PI*f));
-    });
-    aim(camera,[9-6*u,3.2+h*.76,15.4-.95*u],[0,h+2.94,0]);
+    exhaust(u,h);
+    aim(camera,[8-6*u,1.25+h*.62+1.5*u,15.5-.48*u],[0,h+2.8,0],1.35);
   };
 }
 
@@ -143,7 +120,7 @@ function unload(set) {
       haulers[i].position.set(.813*side+.36,.1065+height,2.9);
       drive(.813*side-.36+side*.8*turn*turn,y,z,side*.7*turn,distance,Math.atan2(rear-front,.568));
     });
-    aim(camera,[3.68-2.9*u,1.08+height*.75+u*.67,7.55+2.4*u],[0,height*.83+.44,2.8+2.5*u]);
+    aim(camera,[3.68-2.9*u,1.08+height*.75+u*.67,7.55+2.4*u],[0,height*.83+.44,2.8+2.5*u],2);
   };
 }
 
@@ -172,7 +149,7 @@ function field(set) {
     scout.userData.update(u*5);
     scout.position.set(-5.2+2.3*u,3.9+1.32*ease(u*1.3),4.83-1.42*u);
     scout.rotation.z=-.074*Math.sin(Math.PI*u);
-    aim(camera,[-5.2+10.6*u,3.74+2.28*u,16.5+6*u],[0,2.26,1.76]);
+    aim(camera,[-5.2+10.6*u,3.74+2.28*u,16.5+6*u],[0,2.26,1.76],2.45);
   };
 }
 
@@ -207,7 +184,7 @@ function paving(set) {
     }
     carriage.position.z=-1.25+.5*row+.5*ease((f-.65)/.35);
     gripper.position.y=offset+.38*ease((f-.5)/.18);
-    aim(camera,[3.5-5.15*u,3.72+.75*u,4.38],[0,.24,0]);
+    aim(camera,[3.5-5.15*u,3.72+.75*u,4.38],[0,.24,0],2.04);
   };
 }
 
