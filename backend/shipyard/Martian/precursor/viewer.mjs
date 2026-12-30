@@ -8,9 +8,12 @@ const pad = n => String(n).padStart(2,'0');
 const categories = [...new Set(catalogue.map(m=>m.category))];
 const dialog = $('dialog');
 let stage, current, section, alternate, zoomed, lastSite='arcadia';
+// A gallery query describes only its pictured model. Do not carry it to the next one.
+const modelLink = id => location.href.split(/[?#]/,1)[0]+'#'+id;
+$('.brand').href=modelLink('arcadia');
 const select = id => {
   dialog.close();
-  if (location.hash !== '#'+id) location.hash=id;
+  if (location.hash !== '#'+id) location.href=modelLink(id);
   else $('#reset').click();
 };
 function element(tag, text) {
@@ -20,7 +23,7 @@ function element(tag, text) {
 }
 function menuLink(item) {
   const link=element('a',item.title);
-  link.href='#'+item.id;
+  link.href=modelLink(item.id);
   link.append(element('small',item.code+'  ↗'));
   if (item===current) link.setAttribute('aria-current','true');
   link.onclick=()=>dialog.close();
@@ -54,11 +57,13 @@ function openPanel(list) {
       }
       content.append(cargo,element('p','Two '+cargoKg/2+' kg trays. The separate 460 kg of fixed equipment includes the lifts, wings and startup batteries. The full-size survey rovers fly earlier.'));
     }
-    if (current.layout) {
+    if (current.layout?.length) {
       const items=new Set(current.layout.map(([id])=>id));
       content.append(element('h3','Hardware on site'),...[...items].map(id=>menuLink(byId.get(id))));
     }
-    const help=element('p','Concept model • dimensions in metres. Drag to orbit, scroll or pinch to zoom. Download saves the displayed hardware as a GLB file.');
+    const help=element('p',current.terrain
+      ? 'This generated landscape illustrates a candidate site. Drag to orbit, pinch or scroll to zoom and press Home to reset.'
+      : 'Concept model • dimensions in metres. Drag to orbit, scroll or pinch to zoom. Download saves the displayed hardware as a GLB file.');
     help.className='help';content.append(help);
   }
   dialog.showModal();
@@ -82,11 +87,14 @@ function render() {
   $('#action').hidden=!current.actions && !phase;
   if (phase) $('#action').textContent=phase.action;
   if (current.actions) $('#action').textContent=current.actions[Number(alternate)];
-  $('#demo').hidden=!current.layout;
+  $('#demo').hidden=!current.layout || !!current.terrain;
+  $('#wire').hidden=$('#download').hidden=!!current.terrain;
+  $('#photo').hidden=!current.terrain;
+  if (current.terrain) $('#photo').href='views/'+current.id+'.jpg';
   $('#bay').hidden=!['carrier','utility'].includes(current.id) || alternate;
   $('#bay').textContent='Inspect bay';
   $('#pins').replaceChildren();
-  $('#labels').hidden=!current.pins;
+  $('#labels').hidden=!current.pins?.length;
   for (const id of phase?.pins??current.pins??[]) {
     const item=byId.get(id);
     const button=document.createElement('button');
@@ -98,13 +106,15 @@ function render() {
     stage.pin(button,id);
   }
 }
-function show() {
+function show(options) {
   stopFilm();
   dialog.close();
   current=byId.get(location.hash.slice(1))??catalogue[0];
-  alternate=false;
+  const state=Number(options?.get('state'));
+  const states=current.phases??current.actions;
+  alternate=Number.isInteger(state) && state>0 && state<states?.length ? state : 0;
   section=catalogue.filter(m=>m.category===current.category);
-  if (current.layout) lastSite=current.id;
+  if (current.layout?.length) lastSite=current.id;
   document.body.classList.toggle('field',!!current.layout);
   document.title=current.title+' · Mars Precursor';
   for (const b of document.querySelectorAll('nav button')) {
@@ -114,9 +124,10 @@ function show() {
   $('h1').textContent=current.title;
   const lines=current.id==='arcadia' ? ['39.8° N','202.1° E','−3,900 m'] : Object.values(current.stats).slice(0,2);
   $('#meta').replaceChildren(...lines.map(line=>element('span',line)));
-  $('#brief span').textContent=current.layout?'Mission brief':'Specifications';
+  $('#brief span').textContent=current.terrain?'Field notes':current.layout?'Mission brief':'Specifications';
   $('#count').textContent=pad(section.indexOf(current)+1)+' / '+pad(section.length);
   render();
+  if (options?.has('bay') && !$('#bay').hidden) $('#bay').click();
 }
 function step(d) {
   select(section[(section.indexOf(current)+d+section.length)%section.length].id);
@@ -236,18 +247,25 @@ document.addEventListener('keydown',e=>{
   if (e.key==='Home') $('#reset').click();
   if (e.key==='Escape' && !document.fullscreenElement && !current.layout) select(lastSite);
 });
+function unavailable() {
+  pause();
+  $('#loading').hidden=$('#ui').hidden=true;
+  $('#fallback').hidden=false;
+}
 try {
+  const params=new URLSearchParams(location.search);
+  $('#loading').textContent='Preparing the Mars model…';
   stage=makeStage($('#viewport'),select);
-  show();
-  window.addEventListener('hashchange',show);
+  $('#viewport').addEventListener('webglcontextlost',unavailable);
+  show(params);
+  window.addEventListener('hashchange',()=>show(new URLSearchParams(location.search)));
   $('#loading').hidden=true;
   $('#ui').hidden=false;
-  const params=new URLSearchParams(location.search);
-  if (params.has('demo') && current.layout) {
+  if (params.has('demo') && current.layout?.length) {
     const time=Number(params.get('demo'));
     openFilm(Number.isFinite(time)?time:0,params.has('paused'));
   }
 } catch (err) {
-  $('#loading').textContent='The 3D explorer needs a browser with WebGL 2 enabled.';
+  unavailable();
   throw err;
 }
