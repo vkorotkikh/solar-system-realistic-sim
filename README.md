@@ -585,6 +585,26 @@ open over 1.2 simulated seconds, then the [braking engines](backend/shipyard/Mar
 push toward the stern at up to 1 g. Press **X** to cut thrust. The burn continues through
 zero speed if left on. Autopilot uses a flip and the main drives for planned stops.
 
+**Thrust with the sidebar closed**
+
+In **Pilot view**, the lower-left throttle shows **Requested** and **Actual** axial
+acceleration. Choose **Burn** to start at 0.38 g or resume your last forward
+setting. **−** and **+** change thrust by 0.1 g up to 1 g, then by 1 g. They
+also work as keys when the pilot canvas has focus. Choose **Cut thrust** or
+press **X** to coast. The exterior flight strip also has throttle buttons.
+
+Enable **Thrust assist** to turn faster during a partial manual burn. Hyperion,
+Pavonis, Acheron and Scirocco vary individual engine loads for pitch and yaw.
+On Hyperion, select **Brakes** and tap **−** to leave room for steering on
+the braking engines. Roll and coasting still use maneuvering jets, as do
+Kite, autopilot and timed escape routes.
+
+Try **Starship → Test engines** to compare all seven layouts, including
+Starship Block 3’s six engines. For the diagrams, script walkthrough and
+turn measurements, open the [flight controls guide](docs/plans/flight-controls/index.html)
+locally in a browser. The [pilot instructions](docs/plans/2026-12-29-starship-instruments.md)
+include a screenshot and a practice turn.
+
 **Pilot view and collision avoidance**
 
 [Try the paused Mars approach](http://127.0.0.1:5173/?flight=arsia&view=pilot&approach=mars)

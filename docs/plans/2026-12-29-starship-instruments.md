@@ -21,6 +21,19 @@ Open the [paused Mars approach](http://127.0.0.1:5173/?flight=hyperion&view=pilo
 
 Open **Flight → Motion vector** to read forward, starboard and upward speeds in the hull axes. Negative values mean aft, port and down. Momentum magnitude is current ship mass times relative speed. The arrow shows direction, with its length adjusted to fit the hologram. Free look changes neither the components nor the mass.
 
+## Steer under power with Flight closed
+
+![Hyperion in Pilot view during a 0.48 g burn. The illuminated Thrust assist switch and throttle sit below the projected course.](flight-controls/visor.png)
+
+1. In a clear orbit, choose **Burn 0.38 g**. Tap **+** once to request 0.48 g. Check the actual reading before turning. The ship may deliver less while hot. Use **−** to back off. Shift-drag the throttle group to move it.
+2. Enable **Thrust assist** and tap **A** or **D**. The controller shifts some of the burn between engines. The hologram and the exterior view show each engine’s share. The bow turns while the velocity marker shows where the ship is still moving.
+3. Use **Cut thrust** or focus the scene and press **X**. The ship keeps its momentum, including any spin. The maneuvering jets finish the turn. **Burn** recalls the last forward setting for this flight.
+4. On Hyperion, choose **Brakes** and wait for the shutters to open. **−** reduces reverse thrust, so five taps at full braking leave a request of −0.50 g. At this setting a powered turn can use the braking engines. Watch your velocity because the braking burn continues past zero.
+
+Thrust assist starts off. It uses only the active bank and never starts a burn on its own. A single centered engine, a fully loaded bank or an unbalanced load can leave no usable steering torque. Maneuvering jets cover the remainder and handle roll. While a guidance mode or accepted route is active, manual throttle buttons are unavailable. Use **X** to disengage and cut thrust.
+
+Open the [illustrated flight controls guide](flight-controls/index.html) locally for test results and an explanation of the scripts. The [fleet architecture](flight-controls/fleet.html) and [autopilot workflow](flight-controls/autopilot.html) open separately. Keep both files in the same folder to follow links between them.
+
 ## Compare the hologram with Aft view
 
 Press **F** to face forward. The hologram shows the ship from behind with ecliptic north up, just like the default **Aft view**. The mint triangle marks the top of the hull. The ticks are 15° apart. A roll command moves the triangle as the hull turns, so it stays still while paused.
