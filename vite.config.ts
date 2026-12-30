@@ -37,8 +37,11 @@ export default defineConfig({
       for (const file of ['index.html', 'flight-physics.html', 'gallery.html', 'goliath.html', ...views.map(name => 'views/' + name)]) {
         this.emitFile({ type: 'asset', fileName: 'shipyard/scirocco/' + file, source: readFileSync(new URL(file, carrier)) });
       }
-      const precursor = new URL('./backend/shipyard/Martian/precursor/index.html', import.meta.url);
-      this.emitFile({ type: 'asset', fileName: 'shipyard/precursor/index.html', source: readFileSync(precursor) });
+      const precursor = new URL('./backend/shipyard/Martian/precursor/', import.meta.url);
+      const photos = readdirSync(new URL('views/', precursor)).filter(name => name.endsWith('.jpg'));
+      for (const file of ['index.html', 'gallery.html', 'deployment.mp4', ...photos.map(name => 'views/' + name)]) {
+        this.emitFile({ type: 'asset', fileName: 'shipyard/precursor/' + file, source: readFileSync(new URL(file, precursor)) });
+      }
     },
   }],
   build: {
