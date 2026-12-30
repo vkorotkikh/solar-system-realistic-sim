@@ -72,9 +72,9 @@ function orbitDisplay(root: Group, name: string, color: number, size: number) {
 export async function loadFlightView(camera: PerspectiveCamera, controls: OrbitControls, vehicle: FlightVehicle = arsia) {
   const heavy = vehicle.id === 'arsia';
   const { scene: model } = await new GLTFLoader().loadAsync(hulls[vehicle.id]);
-  // Hyperion embeds its maps and Kite uses vertex colors. Only Acheron
-  // needs to distinguish the broad nacelle sheets from the hull finish.
-  const plating = heavy || vehicle.id === 'kite' ? undefined : precursorTextures(vehicle.id === 'ascraeus');
+  // Hyperion embeds its maps and Kite uses vertex colors. Each remaining hull
+  // has its own finish, and Acheron keeps the broad nacelle sheets apart from it.
+  const plating = heavy || vehicle.id === 'kite' ? undefined : precursorTextures(vehicle.id);
   const halfLength = vehicle.lengthM / 2;
   const root = new Group();
   const craft = new Group();

@@ -11,18 +11,18 @@ const bundle = buildSync({
       export { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
       export { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
       export { makePavonis, panelled } from './model.mjs';
-      export { surfaceTextures } from '../battlecruiser-heavy-v3/armour.mjs';
+      export { precursorTextures } from '../battlecruiser-heavy-v3/armour.mjs';
     `,
   },
   bundle: true, write: false, globalName: 'shipyard', format: 'iife',
 }).outputFiles[0].text;
 
 async function comparison(arsiaURL) {
-  const { T, GLTFLoader, RoomEnvironment, makePavonis, panelled, surfaceTextures } = shipyard;
+  const { T, GLTFLoader, RoomEnvironment, makePavonis, panelled, precursorTextures } = shipyard;
   const pavonis = makePavonis();
-  const maps = surfaceTextures();
+  const maps = precursorTextures('pavonis');
   pavonis.traverse(({ material }) => {
-    if (panelled.includes(material?.name)) Object.assign(material, maps);
+    if (panelled.includes(material?.name)) Object.assign(material, maps(material));
   });
   const { scene: arsia } = await new GLTFLoader().loadAsync(arsiaURL);
   arsia.rotation.x = Math.PI / 2; // Undo the bow-up glTF export.

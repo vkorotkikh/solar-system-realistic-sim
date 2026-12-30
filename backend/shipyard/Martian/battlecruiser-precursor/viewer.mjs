@@ -3,10 +3,9 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { precursorTextures } from '../battlecruiser-heavy-v3/armour.mjs';
 import { axialScale, lengthM, makeAcheron, makePavonis } from './model.mjs';
-import { flankDriveX, forwardY, forwardZ, raisedY, raisedZ, ventralZ } from './stations.mjs';
+import { flankDriveX, forwardY, forwardZ, lockZ, raisedY, raisedZ, ventralZ } from './stations.mjs';
 import { gunHeight, gunSpacing, muzzleZ } from './battery.mjs';
 import { poseBowCovers } from './bowCovers.mjs';
-import { bay } from './pavonis/stations.mjs';
 import { sections } from './sections.mjs';
 
 const canvas = document.querySelector('canvas');
@@ -46,23 +45,30 @@ const cutaway = { title:'Cutaway', note:'Move the slice or choose a compartment.
 const quarter = { dir:[-1,.58,.66], center:[0,25,211 * axialScale], w:501, h:269 };
 const portrait = { dir:[-.49,.95,1], center:[0,10,206 * axialScale], w:337, h:450 };
 const profile = { dir:[-1,0,0], center:[0,0,lengthM/2], w:527, h:196, title:'Port profile' };
-const wings = { dir:[-.74,.52,1], center:[-48,5,238 * axialScale], w:173, h:101,
-  title:'Port wing', note:'Three rotary cannons guard each face of the wing. The four launchers sit closer to the hull.' };
-const launchers = { dir:[-.09,.012,1], center:[-40.25,0,bay.rim * axialScale], w:38, h:22,
-  title:'Port launch bay', note:'All four tubes open toward the bow, parallel to the keel.' };
-const span = { dir:[-.00001,1,0], center:[0,0,lengthM/2], w:490, h:165,
-  title:'Both wings', note:'Dorsal view, bow to the right. The launch bays run parallel to the keel.' };
+const nearWing = { dir:[-.74,.52,1], title:'Port wing' };
+const wings = { ...nearWing, center:[-46,2,216 * axialScale], w:202, h:122,
+  note:'Armor covers the missile store. Behind it come the cargo dock and a frame open to the engine collars.' };
+const cargo = { dir:[-.9,.46,.6], center:[-68,0,lockZ(false) * axialScale], w:66, h:40 };
+// Both states share a camera, so switching between them shows the travel.
+const dock = { ...cargo, title:'Port cargo dock',
+  note:'The collar runs out 12 m to meet a supply ship. Bulk cargo rolls straight through to the keel.' };
+const stowed = { ...cargo, title:'Port cargo dock',
+  note:'Stowed. The doors shut the 14 m tunnel and the collar draws back against the hull.' };
+const launchers = { dir:[-.8,1,.42], center:[-44.7,14,251 * axialScale], w:62, h:36,
+  title:'Port launch bays', note:'Each bay lifts three missiles clear of the wing. Shown with the doors open.' };
+const span = { dir:[-.00001,1,0], center:[0,0,lengthM/2], w:490, h:177,
+  title:'Both wings', note:'Dorsal view, bow to the right. A cargo dock reaches past each edge behind the launch bays.' };
 const stern = { dir:[0,0,-1], center:[0,0,63], w:222, h:168,
   title:'Stern', note:'Four parallel exhausts frame the central pressure plug.' };
 const plant = { dir:[-.69,.93,-.34], center:[0,22,103 * axialScale], w:260, h:174,
-  title:'Aft hull', note:'The hull rises between the four drives. Open trusses protect the lines running down the spine.' };
+  title:'Aft hull', note:'The hull rises between the four drives. Shield panels cover the lines running down the spine.' };
 const underbow = { dir:[-.23,-1,.07], w:74, h:56,
-  title:'Underbow', note:'Clamps and junction boxes secure the instrument lines between two orange guards.' };
+  title:'Underbow', note:'Tracking cameras and radio arrays look down between two guard rails.' };
 // Acheron has six engines, a radiator wing in each gap and no launch bays.
 const edge = { dir:[-.62,.2,1], center:[-54,0,291 * axialScale], w:66, h:38,
   title:'Wing edge', note:'Telescopes and flat radio arrays look forward between two small guns.' };
 const heavySpan = { ...span, h:236, note:'Dorsal view, bow to the right. The four radiator wings reach 221 m from tip to tip.' };
-const heavyWings = { ...wings,
+const heavyWings = { ...nearWing, center:[-48,5,238 * axialScale], w:173, h:101,
   note:'Light service panels cover the wing. Sensors, radio arrays and small guns line the front edge.' };
 const heavyStern = { ...stern, w:246, h:176, note:'Six exhausts form two triangles, with a radiator wing between each pair of engines.' };
 const heavyPlant = { ...plant, note:'The spine runs level from the reactor between the drives to the step behind Dorsal 2.' };
@@ -71,9 +77,11 @@ const thrusters = { dir:[-1,.5,.42], center:[-flankDriveX,6,78 * axialScale], w:
 const pavonis = {
   quarter: { ...quarter, title:'Pavonis', note:'The keel deepens aft between the four drives.' },
   profile: { ...profile, note:'The forebody carries the main battery within the hull.' },
-  wings, span, launchers,
+  wings, span, launchers, dock, stowed,
   bow: { dir:[0,0,1], center:[0,0,407 * axialScale], w:222, h:166,
-    title:'Bow', note:'Two shuttered ports flank the central sensor.' },
+    title:'Bow', note:'Two shuttered ports flank the armored stem.' },
+  turret: { dir:[-1,.5,.7], center:[0,33,304 * axialScale], w:54, h:32,
+    title:'Dorsal turret', note:'One light railgun covers each face of the hull. The ammunition bay sits behind it.' },
   underbow: { ...underbow, center:[0,-6,432 * axialScale] },
   rails: { dir:[-.71,.63,1], center:[0,7,405 * axialScale], w:143, h:100,
     title:'Rail bays', note:'A sloped armored brow shields the two fixed rails.' },
@@ -192,6 +200,7 @@ const cageAngle = document.querySelector('#cage-angle');
 const pdcAngle = document.querySelector('#pdc-angle');
 const magazineAngle = document.querySelector('#magazine-angle');
 const bayAngle = document.querySelector('#bay-angle');
+const dockAngle = document.querySelector('#dock-angle');
 const underbowAngle = document.querySelector('#underbow-angle');
 const armAngle = document.querySelector('#arm-angle');
 const opticsAngle = document.querySelector('#optics-angle');
@@ -218,6 +227,10 @@ const alternates = new Map([
   [wings, ['span', 'Both wings']],
   [span, ['wings', 'Port close-up']],
   [launchers, ['span', 'Both wings']],
+  [dock, ['stowed', 'Stow the collar']],
+  [stowed, ['dock', 'Run the collar out']],
+  [pavonis.bow, ['turret', 'Dorsal turret']],
+  [pavonis.turret, ['bow', 'Head-on view']],
   [ascraeus.bow, ['sensors', 'Bow detail']],
   [ascraeus.sensors, ['bow', 'Head-on view']],
   [ascraeus.arms, ['sensors', 'Bow detail']],
@@ -292,21 +305,26 @@ function setPorts(open, animate = false) {
 }
 shutters.onclick = () => setPorts(!portsOpen, true);
 
-function showShip(id) {
-  if (!models.has(id)) {
-    const model = id === 'ascraeus' ? makeAcheron() : makePavonis();
-    const plating = precursorTextures(id === 'ascraeus');
+const platings = {};
+// `pose` names the views that open the launch bays or run the cargo docks out.
+function showShip(id, pose) {
+  const posed = ['launchers', 'dock'].includes(pose);
+  const key = posed ? id + ' ' + pose : id;
+  if (!models.has(key)) {
+    const model = id === 'ascraeus' ? makeAcheron()
+      : makePavonis(pose === 'launchers' ? [0, 1] : [], pose === 'dock');
+    const plating = platings[id] ??= precursorTextures(id);
     model.traverse(mesh => {
       if (!mesh.isMesh) return;
       if (mesh.geometry.hasAttribute('uv')) Object.assign(mesh.material, plating(mesh.material));
       mesh.castShadow = mesh.receiveShadow = true;
     });
-    models.set(id, model);
+    models.set(key, model);
   }
-  if (ship === models.get(id)) return;
+  if (ship === models.get(key)) return;
   if (ship && (portsOpen || travel)) setPorts(false);
   ship?.removeFromParent();
-  ship = models.get(id);
+  ship = models.get(key);
   assembly.add(ship);
   indicatePorts(false);
   renderer.shadowMap.needsUpdate = true;
@@ -439,7 +457,7 @@ function select() {
   // the crew slice also clips the studio used to light the exterior.
   if (name !== 'section') section.show(null);
   workLights(heavy && name !== 'section');
-  showShip(heavy ? 'ascraeus' : 'pavonis');
+  showShip(heavy ? 'ascraeus' : 'pavonis', name);
   setBatteryPose(name);
   const { title, note } = views[name];
   view = name === 'quarter' && canvas.clientWidth < canvas.clientHeight ? portrait : views[name];
@@ -467,6 +485,8 @@ function select() {
   magazineAngle.hidden = !houseLink;
   bayAngle.hidden = !['wings', 'span', 'launchers', 'edge'].includes(name);
   bayAngle.textContent = view === launchers || view === edge ? 'Port close-up' : heavy ? 'Wing edge' : 'Launch bay';
+  dockAngle.hidden = heavy || !['wings', 'span', 'launchers', 'dock', 'stowed'].includes(name);
+  dockAngle.textContent = view === dock || view === stowed ? 'Port close-up' : 'Cargo dock';
   underbowAngle.hidden = !['bow','sensors','mandibles'].includes(name);
   jawAngle.hidden = view !== ascraeus.optics && view !== ascraeus.underbow;
   const coverView = heavy && ['bow','sensors','foredeck','optics','mandibles','arms'].includes(name);
@@ -479,7 +499,7 @@ function select() {
   doors.hidden = !covers || name === 'bow';
   shutters.hidden = heavy ? !covers : !['rails','bow','ports'].includes(name);
   if (heavy && !covers && (portsOpen || travel)) setPorts(false);
-  const tabs = { span:'wings', launchers:'wings', edge:'wings',
+  const tabs = { span:'wings', launchers:'wings', dock:'wings', stowed:'wings', edge:'wings', turret:'bow',
     sensors:'bow', arms:'bow', optics:'bow', mandibles:'bow', foredeck:'bow', underbow:'bow',
     plant:'stern', thrusters:'stern', nacelles:'stern', aft:'battery', spine:'battery', cage:'battery', pdcs:'battery', house:'battery',
     houseAft:'battery', houseFore:'battery', ports:heavy ? 'battery' : 'rails' };
@@ -528,6 +548,7 @@ function viewHash(name, heavy = ship === models.get('ascraeus')) {
 for (const button of shipButtons) button.onclick = () => {
   const heavy = button.dataset.ship === 'ascraeus';
   const shared = view === launchers || view === edge ? (heavy ? 'edge' : 'launchers')
+    : view === dock || view === stowed ? 'wings'
     : sharedViews.find(name => pavonis[name] === view || ascraeus[name] === view);
   location.hash = viewHash(shared ?? 'quarter', heavy);
 };
@@ -554,6 +575,9 @@ magazineAngle.onclick = () => {
 bayAngle.onclick = () => {
   const heavy = ship === models.get('ascraeus');
   location.hash = viewHash(view === launchers || view === edge ? 'wings' : heavy ? 'edge' : 'launchers');
+};
+dockAngle.onclick = () => {
+  location.hash = viewHash(view === dock || view === stowed ? 'wings' : 'dock');
 };
 angle.onclick = () => {
   location.hash = viewHash(alternates.get(view)[0]);

@@ -291,8 +291,11 @@ export function hyperionTextures() {
 }
 
 // Resolve plating once per hull, both in the yard and after GLB loading.
-export function precursorTextures(acheron) {
-  const hull = acheron ? surfaceTextures(plateMaps('acheron', { catches: false })) : surfaceTextures();
+// Pavonis wears Hyperion's pattern, without its catches.
+export function precursorTextures(ship) {
+  const acheron = ship === 'ascraeus';
+  const hull = acheron ? surfaceTextures(plateMaps('acheron', { catches: false }))
+    : ship === 'pavonis' ? surfaceTextures(plateMaps('hyperion', { catches: false })) : surfaceTextures();
   const sheet = acheron && surfaceTextures(plateMaps('nacelle'));
   return material => sheet && material.userData.casing ? sheet : hull;
 }

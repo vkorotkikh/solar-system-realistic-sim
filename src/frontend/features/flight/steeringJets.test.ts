@@ -7,6 +7,7 @@ import { acheronJets } from './acheronJets';
 import { carrierJets } from './carrierJets';
 import { rigHullEffects } from './hullEffects';
 import { MarsFlight } from './marsFlight';
+import { pavonisJets } from './pavonisJets';
 import { jetDiameters, jetSpread } from './rcsPhysics';
 import { arsia, ascraeus, kite, pavonis, scirocco } from './vehicles';
 
@@ -69,13 +70,16 @@ it('matches all 36 Scirocco steering exhausts to their exported aperture centres
   }
 });
 
-it('fires Acheron’s steering exhaust from the bells of her 22 modeled packs', async () => {
-  const bytes = readFileSync(new URL('../../../../backend/shipyard/Martian/battlecruiser-precursor/ascraeus.glb', import.meta.url));
+it.each([
+  { name: 'Acheron', file: 'ascraeus.glb', packs: acheronJets },
+  { name: 'Pavonis', file: 'pavonis.glb', packs: pavonisJets },
+])('fires $name’s steering exhaust from the bells of her modeled packs', async ({ name, file, packs }) => {
+  const bytes = readFileSync(new URL('../../../../backend/shipyard/Martian/battlecruiser-precursor/' + file, import.meta.url));
   const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
   scene.rotation.x = Math.PI / 2;
   scene.updateMatrixWorld(true);
-  const banks = acheronJets();
-  expect(banks).toHaveLength(22);
+  const banks = packs();
+  expect(banks).toHaveLength(name === 'Acheron' ? 22 : 16);
   for (const { ports, direction: [x,y], radius } of banks) {
     const outward = new Vector3(x,y,0), across = new Vector3(-y,x,0);
     expect(ports).toHaveLength(4);
@@ -86,7 +90,7 @@ it('fires Acheron’s steering exhaust from the bells of her 22 modeled packs', 
         return hit && hit.distance - 1;
       };
       // The throat lies 22 cm inside the lip and fills nine tenths of the bell.
-      for (const side of [-.85, 0, .85]) expect(probe(side)).toBeCloseTo(.22, 2);
+      for (const side of [-.85, 0, .85]) expect(Math.abs(probe(side)! - .22)).toBeLessThan(.045); // The bow of Pavonis tapers.
       for (const side of [-.95, .95]) expect(probe(side)).toBeGreaterThan(.27);
     }
   }

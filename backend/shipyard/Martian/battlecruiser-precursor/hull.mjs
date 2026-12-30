@@ -398,7 +398,7 @@ function crewBays(parent, ship) {
 // carries the wings. The coolant raceway passes below it, out of reach.
 const half = 4.6, backing = .72, flush = 1.05;
 const corners = sides.map(t => ({
-  t,
+  t, half, shift: 0,
   chamfer: facet([28.6,t*15.6], [19.2,t*25]),
   deck: facet([19.2,t*25], [13.2,t*25]),
   flank: facet([28.6,t*15.6], [28.6,t*14.1]),
@@ -413,8 +413,8 @@ function aftCourse(core) {
     course(core, chamfer, half, [181, 233], spaced(184, 229.9, 8), { 3: 'hatch', 5: 'vent', 7: 'hatch' });
     // The struts shade the corner aft of that, so gray sheets will do there.
     for (const [a, b] of [[152,166.4], [166.4,180.8]]) lay(core, 'slate', chamfer, clipped([-half, half], [a+.1, b-.1]));
-    for (const [a, b] of [[152,166], [166,180], [180,193], [193,207], [207,221], [221,233]]) border(core, corner, half, [a, b], casemateFoot);
-    border(core, corner, half, [151.8, 233.3], casemateFoot, { finish: 'slate', top: backing });
+    for (const [a, b] of [[152,166], [166,180], [180,193], [193,207], [207,221], [221,233]]) border(core, corner, [a, b], casemateFoot);
+    border(core, corner, [151.8, 233.3], casemateFoot, { finish: 'slate', top: backing });
 
     // Crew hatches and refuelling ports along the wing root, over the open
     // frame. The transfer hull covers the rest.
@@ -441,8 +441,8 @@ function foreCourse(mantles) {
     lay(mantles, 'black', chamfer, clipped([-half, half], [straps[bay], straps[bay+1]]), { top: .6 });
     mount(pressureHull, mantles, face, .5, decoys, 'decoys', 8.7, 4.6, { rise: .25 });
     const joints = [237, 248, 262, 281, 290, 302, 313, 322, 331.5];
-    joints.slice(1).forEach((z, i) => border(mantles, corner, half, [joints[i]+.3, z-.3], casemateFoot, { finish: 'pale', clip: 1.2 }));
-    border(mantles, corner, half, [237, 331.5], casemateFoot, { finish: 'slate', top: backing });
+    joints.slice(1).forEach((z, i) => border(mantles, corner, [joints[i]+.3, z-.3], casemateFoot, { finish: 'pale', clip: 1.2 }));
+    border(mantles, corner, [237, 331.5], casemateFoot, { finish: 'slate', top: backing });
     // Armor fills the notch ahead of the wing roots.
     belt(pressureHull, mantles, 1, [[at(.5), at(.755), 308.2, 311.5, 'plate', -1], [at(.755), at(.94), 290, 311.5, 'plate', -1]], { top: flush });
   }

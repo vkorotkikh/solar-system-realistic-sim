@@ -1,14 +1,13 @@
 import { MathUtils, Plane } from 'three';
 import { axialScale, flankDriveX, lengthM, plateauHalf, raisedZ } from './stations.mjs';
 import { makeInterior } from './interior.mjs';
-import { makeInterior as makePavonisInterior } from './pavonis/interior.mjs';
 
 // All distances on the inspector, including the compartment shortcuts, are
 // physical metres. Only the meshes use the original loft stations.
 // Show both reserve racks and the shaft at the nearest half-metre station.
 const magazine = Math.round(raisedZ * axialScale * 2) / 2;
 const carouselHeight = 41.5;
-const stations = { plant:66, tanks:82, crew:261.5, magazine, ops:293 };
+const stations = { plant:66, tanks:82, cargo:217, crew:261.5, magazine, ops:293 };
 
 export function sections({ renderer, assembly, camera, orbit, canvas, label, frame }) {
   const panel = document.querySelector('#section');
@@ -27,7 +26,8 @@ export function sections({ renderer, assembly, camera, orbit, canvas, label, fra
   // depth to inspect machinery while hiding distant engine bells.
   const back = new Plane();
   let interior, heavy, defaultNote, transverse = false, station = 0, focused = false, overhead = false;
-  const halfBeam = () => heavy ? flankDriveX + 19 : 46;
+  // The cut ends past Acheron's outer engines, or at the cargo collars of Pavonis.
+  const halfBeam = () => heavy ? flankDriveX + 19 : 76;
 
   // Keep a bookmarked Acheron cut in sync without reloading the ship or
   // adding a browser history entry for each movement of the slider.
@@ -85,17 +85,27 @@ export function sections({ renderer, assembly, camera, orbit, canvas, label, fra
     if (overhead) return {w:57, h:42};
     if (focused) return {w:66, h:47};
     if (transverse) {
-      // Ease out to include the engine casings and the raised battery.
+      // Ease out to include the engine casings, the raised battery and, on
+      // Pavonis, both cargo docks.
       const aft = 1 - MathUtils.smoothstep(station, 125, 185);
       const fore = MathUtils.smoothstep(station, 304, 342);
+      const docks = heavy ? 0 : MathUtils.smoothstep(station, 198, 207) - MathUtils.smoothstep(station, 229, 238);
       const battery = heavy ? MathUtils.smoothstep(station, 175, 255) * (1-fore) : 0;
       // Leave room for the level spine and docking collar between the drives and battery.
       const h = Math.max(heavy ? 104 : 68, 68 + 82 * aft + 68 * fore + 54 * battery);
-      return {w:68 + (heavy ? 160 : 82) * aft + 52 * fore, h};
+      return {w:68 + (heavy ? 160 : 82) * aft + 94 * docks + 52 * fore, h};
     }
     const upright = canvas.clientWidth < canvas.clientHeight;
     if (upright !== (assembly.rotation.x !== 0)) aim();
     return upright ? {w:171, h:510} : {w:510, h:171};
+  }
+
+  function positionSlice(metres) {
+    slice.min = overhead ? 31 : transverse ? 1 : -halfBeam();
+    slice.max = overhead ? 44 : transverse ? lengthM : halfBeam();
+    // Use the slider's clamped value when switching to a narrower hull.
+    slice.value = metres;
+    move(slice.valueAsNumber);
   }
 
   function setPlane(across, metres = across ? stations.crew : 0, detail) {
@@ -116,13 +126,10 @@ export function sections({ renderer, assembly, camera, orbit, canvas, label, fra
     document.querySelector('#from').textContent = overhead ? 'Deck' : across ? 'Stern' : 'Port';
     document.querySelector('#to').textContent = overhead ? 'Roof' : across ? 'Bow' : 'Stbd';
     slice.setAttribute('aria-label', overhead ? 'Height above magazine deck' : across ? 'Distance from stern' : 'Offset from centerline');
-    slice.min = overhead ? 31 : across ? 1 : -halfBeam();
-    slice.max = overhead ? 44 : across ? lengthM : halfBeam();
-    slice.value = metres;
     plane.normal.set(across ? 0 : 1, overhead ? -1 : 0, across && !overhead ? -1 : 0);
     back.normal.copy(plane.normal).negate();
     renderer.clippingPlanes = across ? [plane, back] : [plane];
-    move(metres);
+    positionSlice(metres);
     aim();
     frame();
   }
@@ -149,21 +156,25 @@ export function sections({ renderer, assembly, camera, orbit, canvas, label, fra
       return;
     }
     defaultNote = note;
-    const switching = !!interior;
+    const previous = interior;
     if (!interiors.has(ship.name)) {
-      const model = (ship.name === 'Pavonis' ? makePavonisInterior : makeInterior)(ship.name);
+      const model = makeInterior(ship.name);
       model.scale.z = axialScale;
       interiors.set(ship.name, model);
     }
     interior = interiors.get(ship.name);
     heavy = ship.name === 'Acheron';
+    panel.querySelector('[data-zone=cargo]').hidden = heavy;
     panel.querySelector('[data-zone=magazine]').hidden = !heavy;
     assembly.add(interior);
     if (heavy && ['crew', 'ops', 'magazine', 'carousel'].includes(zone)) visit(zone);
-    else if (switching && focused) setPlane(true, overhead ? magazine : station);
-    else if (switching && !transverse) setPlane(false, MathUtils.clamp(station, -halfBeam(), halfBeam()));
-    else if (switching) frame();
-    else setPlane(false);
+    else if (!previous) setPlane(false);
+    else if (focused) setPlane(true, overhead ? magazine : station);
+    else {
+      // Keep the camera angle, pan and zoom when comparing a shared cut.
+      if (previous !== interior) positionSlice(station);
+      frame();
+    }
   }
 
   function updateScale() {

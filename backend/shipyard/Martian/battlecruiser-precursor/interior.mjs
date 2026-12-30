@@ -2,12 +2,16 @@ import {
   BoxGeometry, Color, CylinderGeometry, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, Group, InstancedMesh,
   LatheGeometry, Matrix4, MeshStandardMaterial, Path, Shape, SphereGeometry, TorusGeometry, Vector2,
 } from 'three';
-import { axialScale, bay, bowTubes, collarZ, cornerDrive, forwardY, forwardZ, launch, lengthM, raisedY, raisedZ, spineProfile, chinPdcs, ventralY, ventralZ, flankDriveX, smallTurrets } from './stations.mjs';
+import { axialScale, bay, bowTubes, collarZ, cornerDrive, dock, forwardY, forwardZ, launch, lengthM, lockY, lockZ, raisedY, raisedZ, spineProfile, chinPdcs, ventralY, ventralZ, flankDriveX, smallTurrets } from './stations.mjs';
 
 // Viewer only. Work in the same 463-unit space as the keel. Convert the flight
 // model's tank and deck stations back to that space before scaling the ship.
 const sides = [-1, 1];
 const floor = i => (256 + i * 3.5) / axialScale;
+// Decks of the transfer hulls in Pavonis's wings, and the floor that cargo rolls
+// on from her collars to the keel.
+const story = i => dock.aft + i * (dock.fore - dock.aft) / 5;
+const cargoDeck = lockZ(false) - dock.tunnel;
 const gold = 0xe9b76c, jade = 0x62ddbc, blue = 0x5aa6e1, copper = 0xe46945;
 const iron = 0x536576, steel = 0x8d9daa, dark = 0x1d2c39, ivory = 0xe7e1ce;
 const ice = 0x99efff, bronze = 0x965536, teal = 0x27776f;
@@ -464,60 +468,170 @@ function coolant({ can, hoop, ball }) {
 
 function transfer({ box, can }, heavy) {
   can(dark, 0, 0, 201, 4, 50);
-  // The locks share a clear cross-passage above the wing supply tracks.
-  // Flank frames match the 6 m high, 11 m long openings in the armor.
-  box(steel, 0, 14.83, 210, 55.8, .34, 10.2);
+  // The locks share a clear cross-passage beside the axial trunk. Flank frames
+  // match the openings in the armor. On Pavonis its floor is level with the
+  // tunnels in the wings, and it ends below the first pressure deck.
+  const y = heavy ? 12 : lockY(heavy), z = heavy ? 210 : (cargoDeck + 227) / 2;
+  const half = heavy ? 5.3 : z - cargoDeck + .2;
+  box(steel, 0, y + 2.83, z, 55.8, .34, 2 * half - .4);
+  // Missiles cross on a track of their own: into the wing roots on Acheron, and
+  // under the trunk to the lifts in the transfer hulls on Pavonis.
+  const track = heavy ? 0 : -y, start = heavy ? 3.6 : 0, end = heavy ? 34.4 : 32;
   for (const s of sides) {
-    box(iron, 0, 12, 210 + s * 5.3, 55.8, 6, .4);
-    // The 4.8 m opening in the lower wall joins the axial cargo trunk.
-    box(steel, s * 15.15, 9.17, 210, 25.5, .34, 10.2);
-    box(iron, s * 2.6, 6, 210, .4, 6, 7);
-    box(steel, 0, 6, 210 + s * 3.3, 4.8, 6, .4);
-    box(gold, 0, 12 + s * 2.12, 204.95, 55.8, .14, .1);
+    box(iron, 0, y, z + s * half, 55.8, 6, .4);
+    box(steel, s * 15.15, y - 2.83, z, 25.5, .34, 2 * half - .4);
+    // Openings 4.8 m wide join the trunk to the crossings.
+    for (const t of heavy ? [1] : sides) {
+      box(iron, s * 2.6, t * y / 2, z, .4, y - 6, 7);
+      box(steel, 0, t * y / 2, z + s * 3.3, 4.8, y - 6, .4);
+    }
+    box(gold, 0, y + s * 2.12, z - half + .25, 55.8, .14, .1);
     for (const x of [20.5, 27.5]) {
       for (const t of sides) {
-        box(copper, s * x, 12 + t * 2.42, 210, .8, .5, 10.15);
-        box(iron, s * x, 12, 210 + t * 4.8, .8, 4.4, .58);
+        box(copper, s * x, y + t * 2.42, z, .8, .5, 2 * half - .45);
+        box(iron, s * x, y, z + t * (half - .5), .8, 4.4, .58);
       }
-      box(ice, s * x, 12, 214.44, .66, 2.12, .16);
+      box(ice, s * x, y, z + half - .86, .66, 2.12, .16);
     }
-    // Guide rails and a loaded carriage reach into the root of the wing.
-    const rail = heavy ? 30.8 : 26.8, x = s * (3.6 + rail / 2);
     for (const t of sides) {
-      box(steel, x, t * 2.4, 210, rail, .58, 9.6);
-      box(copper, x, t * 2, 210, rail, .24, 1.1);
+      box(steel, s * (start + end) / 2, track + t * 2.4, z, end - start, .58, 9.6);
+      box(copper, s * (start + end) / 2, track + t * 2, z, end - start, .24, 1.1);
     }
-    box(iron, s * 15, 0, 210, 8.2, 3.8, 7.6);
-    for (const d of [-2.8, 2.8]) box(bronze, s * 15, 0, 210 + d, 8.5, 3.9, .52);
+    box(iron, s * 15, track, z, 8.2, 3.8, 7.6);
+    for (const d of [-2.8, 2.8]) box(bronze, s * 15, track, z + d, 8.5, 3.9, .52);
     for (let j = 0; j < 6; j++) {
-      if (s > 0 && (j === 3 || j === 4)) continue; // Leave the airlock corridor clear.
-      const z = 184 + 7.6 * j;
+      const shelf = 184 + 7.6 * j, beside = Math.abs(shelf + 2.5 - z) < 8;
+      // Leave the crossings clear. Pavonis's shelves stand back from both.
+      if (heavy && s > 0 && beside) continue;
+      const back = !heavy && beside ? 1.4 : 0;
       for (const t of sides) {
-        box(iron, t * 12, s * 15, z - .4, 18, 11.5, .8);
+        box(iron, t * 12, s * (15 + back), shelf - .4, 18, 11.5, .8);
         for (const x of [7, 13, 18]) {
-          box(j % 2 ? bronze : steel, t * x, s * 14, z + 2.48, 4.68, 7.9, 4.96);
-          for (const d of [-2, 2]) box(copper, t * x, s * 14 + d, z + 2.52, 4.88, .51, 5.1);
+          box(j % 2 ? bronze : steel, t * x, s * (14 + back), shelf + 2.48, 4.68, 7.9, 4.96);
+          for (const d of [-2, 2]) box(copper, t * x, s * (14 + back) + d, shelf + 2.52, 4.88, .51, 5.1);
         }
       }
     }
   }
-  const z = collarZ(heavy);
+  const collar = collarZ(heavy);
   const top = heavy ? spineProfile[2][1] : 23;
   // On Acheron, pass between the coolant tanks above the axial conduit
   // and turn forward into the cargo bay behind the docking collar.
   if (heavy) {
-    box(steel, 0, 8, (z + 187) / 2, 5.9, 6, 187 - z);
+    box(steel, 0, 8, (collar + 187) / 2, 5.9, 6, 187 - collar);
     box(steel, 0, 5, 187, 5.9, 12, 6);
-    box(steel, 0, (top + 5)/2, z, 5.9, top - 5, 9);
+    box(steel, 0, (top + 5)/2, collar, 5.9, top - 5, 9);
   } else {
-    box(steel, 0, 12.5, z, 5.9, 21, 9);
+    box(steel, 0, 12.5, collar, 5.9, 21, 9);
   }
-  for (let y = 5; y <= top; y += 3) box(copper, 0, y, z, 6, .8, 9.2);
+  for (let h = 5; h <= top; h += 3) box(copper, 0, h, collar, 6, .8, 9.2);
+}
+
+// In each transfer hull five floors stack along the thrust, 4.4 m apart. The
+// cargo tunnel stands on the second and takes the height of three. From the keel
+// out come the lock, the missile lift, the sorting hall and the airlock.
+function cargoDocks({ box, can, hoop, shaft }) {
+  const y = lockY(false), middle = lockZ(false), roof = story(4), side = dock.tunnel + .4;
+  const lock = [28.1, 39.2], hall = [39.6, 58], airlock = [58.6, 69.6];
+  const span = (color, s, [x0, x1], [y0, y1], z, d) => box(color, s * (x0 + x1) / 2, (y0 + y1) / 2, z, x1 - x0, y1 - y0, d);
+  const container = (color, x, h, z) => {
+    box(color, x, h, z + 1.3, 12.19, 2.44, 2.59);
+    for (const d of [-5.8, -2, 2, 5.8]) box(copper, x + d, h, z + 1.3, .4, 2.54, 2.69);
+  };
+  for (const s of sides) {
+    // The lock passes over the crew's passage in the root spar.
+    span(iron, s, lock, [y - 3, y + 3], cargoDeck - .2, .4);
+    span(iron, s, lock, [y - 3, y + 3], 227.2, .4);
+    for (const t of sides) {
+      span(steel, s, [28.1, 32.7], [y + t * 2.83 - .17, y + t * 2.83 + .17], (cargoDeck + 227) / 2, 227 - cargoDeck);
+      span(gold, s, [28.1, 57.4], [y + t * 1.05 - .07, y + t * 1.05 + .07], cargoDeck + .05, .1);
+    }
+    // One container at a time goes through to the magazine.
+    box(iron, s * 13, y, cargoDeck + .4, 12.6, 2.5, .5);
+    container(bronze, s * 13, y, cargoDeck + .65);
+
+    // Floors of the hall. It is open on its upper side to the handling hatch.
+    for (const [z, inner] of [[story(0) + .65, 10.4], [cargoDeck, 10.4], [story(2), -side], [story(3), -side], [roof + .3, 10.4]]) {
+      span(iron, s, hall, [-11.6, inner], z - .15, .3);
+    }
+    for (const i of [2, 3]) span(gold, s, hall, [-side - .14, -side], story(i) + 1.1, .14);
+    // Loads wait in racks. A few places stay empty for the next one.
+    for (const [i, rows] of [[0, [-10.2,-7.5,-4.8,3.5,8.9]], [1, [-9.6]], [2, [-9.6]], [3, [-9.6]], [4, [-10.2,-4.8,3.5,6.2,8.9]]]) {
+      const z = i ? story(i) + .5 : story(0) + .9;
+      rows.forEach((row, k) => {
+        container((i + k) % 2 ? bronze : steel, s * 48.6, row, z);
+        for (const d of [-4, 4]) box(iron, s * 48.6 + d, row, z - .12, .6, 2.6, .3);
+      });
+    }
+
+    // A flat rolls in from the collar with three containers abreast. A hoist
+    // under the roof moves them to the lock's track, the racks or the hatch.
+    span(iron, s, airlock, [-4.5, 4.5], cargoDeck - .25, .5);
+    for (const t of sides) span(gold, s, [hall[0], airlock[1]], [t * 3 - .25, t * 3 + .25], cargoDeck + .12, .24);
+    box(iron, s * 50, 0, cargoDeck + .6, 12.8, 8, .5);
+    for (const row of [-2.56, 0, 2.56]) for (const k of [0, 1]) {
+      container(row && k ? steel : ivory, s * 50, row, cargoDeck + .9 + k * 2.7);
+    }
+    for (const x of [42, 56]) span(steel, s, [x - .3, x + .3], [-6.8, 10.4], roof - .5, .7);
+    span(iron, s, [41.4, 56.6], [6.8, 8], roof - 1.3, .8);
+    box(copper, s * 50, y, roof - 2.2, 3, 2, 1);
+
+    // The gate to the hall, the bottles that take the airlock's air, and the
+    // housings of the four rams that run the collar out.
+    for (const t of sides) {
+      box(teal, s * 58.3, t * 3.45, middle, .5, 6.8, roof - cargoDeck);
+      for (const d of [-4.4, 0, 4.4]) box(steel, s * 57.95, t * 3.6, middle + d, .3, 5.8, .5);
+      box(ice, s * 57.98, t * .9, middle, .16, .16, 6);
+      for (const i of [1, 2, 3]) {
+        for (const x of [61.6, 65.4]) {
+          can(blue, s * x, t * 9.9, story(i) + 2.2, 1.35, 3.3);
+          hoop(ivory, s * x, t * 9.9, story(i) + 2.2, 1.4);
+        }
+        box(copper, s * 63.5, t * 9.9, story(i) + 1, .9, 2, 1.8);
+      }
+      for (const d of [-7.6, 7.6]) {
+        box(steel, s * 64.4, t * 7.6, middle + d, 9.6, .9, .9);
+        box(copper, s * 60, t * 7.6, middle + d, 1.6, 1.5, 1.5);
+      }
+    }
+    // The lift along the frame ends at a hatch in the airlock's floor.
+    for (const t of sides) span(iron, s, [57, 62], [t * 2.7 - .15, t * 2.7 + .15], 212.4, 3);
+    span(dark, s, [58.8, 62], [-1.8, 1.8], cargoDeck + .05, .1);
+
+    // Missiles ride from the magazine's track up to the floors in front. Their
+    // lift passes below the lock.
+    for (const x of [33.3, 38.7]) for (const h of [-10.7, -4.1]) box(steel, s * x, h, 222, .5, .5, 21.6);
+    box(iron, s * 36, -y, cargoDeck + .3, 4.8, 6.4, .6);
+    for (const x of [34.5, 37.5]) {
+      can(ivory, s * x, -y, cargoDeck + 5.3, 1.3, 8.6);
+      can(copper, s * x, -y, cargoDeck + 10.9, 1.1, 2.6);
+    }
+    // Landings with suit lockers join its shaft to the crew's passage. The watch
+    // room above them runs the hoist and the cargo arms.
+    for (let i = 0; i < 4; i++) {
+      span(iron, s, [32.8, 39.2], [-3.7, 4.2], story(i) + .65, .3);
+      for (const h of [-2.6, 3.1]) box(ivory, s * 37.6, h, story(i) + 1.9, 2.6, 1.6, 2.2);
+      box(ice, s * 36, .2, story(i) + 4.1, 3, .3, .16);
+    }
+    span(teal, s, [32.8, 39.2], [-10.8, 10.8], roof + .45, .3);
+    for (const h of [-8, -3, 3, 8]) {
+      box(dark, s * 36, h, roof + 1.2, 4.6, 1.1, 1.2);
+      box(jade, s * 36, h, roof + 1.9, 4.8, 1.2, .18);
+    }
+
+    // The duct's coolant and power pass under the hall and beside its racks.
+    for (const [color, h, low] of [[copper, -.6, -9], [blue, .6, -10.3]]) {
+      box(color, s * 41.4, h, 211.6, 3.4, .9, .9);
+      shaft(color, s * 40.2, (h + low) / 2, 211.6, .45, h - low);
+      can(color, s * 40.2, low, 222, .45, 21.6);
+    }
+  }
 }
 
 function framing({ box }, heavy) {
-  // Deep transverse frames leave the clipped corners clear of the nacelles.
-  for (const z of [46, 93, 136, 176, 226, 330]) {
+  // Deep transverse frames leave the clipped corners clear of the nacelles. The
+  // one ahead of the magazine stands aft of Pavonis's locks.
+  for (const z of [46, 93, 136, 176, heavy ? 226 : 212.7, 330]) {
     for (const s of sides) {
       box(steel, 0, s * 22.75, z, 38, 1.65, 1.98);
       box(iron, s * 26.65, 0, z, 1.5, 30.8, 2);
@@ -556,8 +670,9 @@ function wingBays({ box, can }) {
 }
 
 // Each of Pavonis's wings stores 84 missiles under its two launch bays. A
-// shuttle on the handling floor carries them to the lift in either bay. Pods
-// hang in the frame behind. The port wing is turned over, and its bays are not.
+// shuttle on the handling floor carries them to the lift in either bay. Modules
+// hang in the frame aft of the cargo dock. The port wing is turned over, and its
+// launch bays and locks are not.
 function missileStore({ box, can, hoop }) {
   const { aft, nose, bays, z: [z0, z1], store } = launch;
   for (const s of sides) {
@@ -578,15 +693,23 @@ function missileStore({ box, can, hoop }) {
     box(bronze, s*44.6, 2.4, 251, 28, .5, 5);
     box(copper, s*38, 3, 251, 5, .8, 6);
     box(steel, s*31, 3.4, (aft+nose)/2-4, 3, 4, nose-aft-14);
-    // The passage through the root spar and the armored duct beside it.
-    can(jade, s*29.4, 0, 187, 1.9, 92);
-    for (let z = 152; z < 232; z += 11.5) {
-      for (const y of [-.6, .6]) can(y < 0 ? copper : blue, s*(36.6 + (z-140)*9/93), y, z, .5, 10.6);
+    // The passage through the root spar and the armored duct along the frame.
+    can(jade, s*29.4, 0, 181, 1.9, 103.4);
+    for (let z = 146.75; z < 210; z += 11.5) {
+      for (const y of [-.6, .6]) can(y < 0 ? copper : blue, s*42.6, y, z, .5, 10.6);
     }
-    box(dark, s*48.7, -6*s, 175.5, 5.8, 5.6, 17);
-    for (const y of [-6.5, 6.5]) box(bronze, s*51.6, y, 192.7, 8, 6, 8);
-    hoop(iron, s*56, 0, 210, 3.4);
-    can(copper, s*56, 0, 210, 2.6, 18);
+    // In the modules: a missile on a bench in the workshop, batteries, pumps for
+    // both faces, spare parts and the rooms of the party on watch.
+    can(ivory, s*51, 3.6, 146.6, 1.3, 8.2);
+    box(iron, s*51, 1.6, 146.6, 5.6, 1, 8);
+    for (const y of [-6.4, 6.4]) {
+      box(bronze, s*59.4, y, 146.6, 5, 5.6, 6);
+      can(copper, s*39.1, y, 169.75, 2.2, 7);
+      hoop(iron, s*39.1, y, 169.75, 2.8);
+      box(gold, s*39.1, y, 204.05, 9, 5.4, 6.8);
+    }
+    box(steel, s*39.1, -s*6.3, 158.25, 9, 5.4, 7.4);
+    box(bronze, s*39.1, s*6.3, 181.25, 9, 5.4, 7.4);
   }
 }
 
@@ -924,6 +1047,7 @@ export function makeInterior(shipName) {
   assemble(interior, 'Docking and cargo transfer', parts => transfer(parts, heavy));
   if (heavy) assemble(interior, 'Torpedo stores in the wings', wingBays);
   else assemble(interior, 'Wing missile stores and pods', missileStore);
+  if (!heavy) assemble(interior, 'Cargo docks and missile lifts', cargoDocks);
   if (!heavy) assemble(interior, 'Turret feeds', smallFeeds);
   assemble(interior, 'Pressure decks and twin lifts', parts => pressureShell(parts, heavy));
   if (heavy) {

@@ -1,18 +1,16 @@
 import { Group, Mesh, Matrix4 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { plateUV } from '../battlecruiser-heavy-v3/armour.mjs';
-// Pavonis keeps her current hull in pavonis/ until her own revision lands.
-import { addBow, shutterTravel as bowTravel } from './pavonis/bow.mjs';
-import { addDrives as addPavonisDrives } from './pavonis/drives.mjs';
-import { addHull as addPavonisHull } from './pavonis/hull.mjs';
-import { addWings as addPavonisWings } from './pavonis/wings.mjs';
+import { addBow, shutterTravel as bowTravel } from './bow.mjs';
 import { addDrives } from './drives.mjs';
 import { addHull } from './hull.mjs';
+import { addMissileWings } from './missileWings.mjs';
 import { addWings } from './wings.mjs';
 import { addBowCovers } from './bowCovers.mjs';
 import { addHeavyBow } from './heavyBow.mjs';
 import { addSuperstructure } from './superstructure.mjs';
 import { addBattery } from './battery.mjs';
+import { addSmallTurrets } from './smallTurret.mjs';
 import { axialScale, lengthM } from './stations.mjs';
 
 export { axialScale, lengthM };
@@ -53,19 +51,14 @@ export function batch(group, width = 26, height = 32, materials, casing = false)
   }
 }
 
-function makeHull(name) {
+function makeHull(name, open, docked) {
   const ship = new Group();
   ship.name = name;
   ship.userData = { lengthM, yearsBeforeHyperion: 20 };
-  if (name === 'Acheron') {
-    addHull(ship, true);
-    addDrives(ship, true);
-    addWings(ship);
-  } else {
-    addPavonisHull(ship);
-    addPavonisDrives(ship);
-    addPavonisWings(ship);
-  }
+  addHull(ship, name === 'Acheron');
+  addDrives(ship, name === 'Acheron');
+  if (name === 'Acheron') addWings(ship);
+  else addMissileWings(ship, open, docked);
   return ship;
 }
 
@@ -79,17 +72,18 @@ function finish(ship) {
     // Acheron's steering jets make each corner drive the mirror of its neighbors.
     const family = group.name.startsWith('Drive ') ? 'drive' + (ship.name === 'Acheron' ? group.name.at(-1) % 2 : '')
       : group.name.startsWith('Radiator wing ') ? 'radiator wing'
-      : group.name.endsWith(' wing') ? 'wing'
+      : group.name.endsWith(' wing') && ship.name === 'Acheron' ? 'wing'
       : group.name.endsWith(' bow PDC') ? (group.name.includes('inboard') ? 'inner bow PDC' : 'outer bow PDC')
       : group.name.endsWith(' PDC') ? 'deckhouse PDC'
       : group.name.startsWith('Dorsal ') && ship.name === 'Acheron' ? 'caged turret'
       : /^(Dorsal|Ventral) /.test(group.name) ? 'turret' : null;
     const original = templates.get(family);
     if (!original) {
+      // Both ships carry their plates at Hyperion's size, 32 by 40 m to a repeat.
       if (ship.name === 'Acheron') {
         const casing = /^(Drive|Outer drive) /.test(group.name);
         batch(group, 32, 40 / axialScale, materials, casing);
-      } else batch(group);
+      } else batch(group, 32, 40 / axialScale);
       if (family) templates.set(family, group);
       continue;
     }
@@ -116,8 +110,11 @@ function shutters(ship, travel) {
   });
 }
 
-export function makePavonis() {
-  const ship = makeHull('Pavonis');
+// `open` lists the launch bays in each wing, 0 or 1, that stand open. `docked`
+// runs both cargo collars out and opens their doors.
+export function makePavonis(open = [], docked = false) {
+  const ship = makeHull('Pavonis', open, docked);
+  addSmallTurrets(ship);
   const bow = new Group();
   bow.name = 'Forecastle';
   addBow(bow, ...shutters(ship, bowTravel));

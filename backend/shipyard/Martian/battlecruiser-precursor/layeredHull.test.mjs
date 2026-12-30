@@ -3,7 +3,6 @@ import test from 'node:test';
 import { Matrix4, Raycaster, Vector3 } from 'three';
 import { material } from './forms.mjs';
 import { makeInterior } from './interior.mjs';
-import { makeInterior as makePavonisInterior } from './pavonis/interior.mjs';
 import { axialScale, makeAcheron, makePavonis, panelled } from './model.mjs';
 import { aftStep, deckhouseY, plateauHalf, raisedZ, spineCuts } from './stations.mjs';
 
@@ -194,7 +193,7 @@ test('the refit leaves all four escape pods on each of six crew decks exposed', 
 });
 
 test('crew and command decks have a protected cell, open galleries and spaced outer skin', () => {
-  const cutaway = makeInterior('Acheron'), pavonis = makePavonisInterior('Pavonis');
+  const cutaway = makeInterior('Acheron'), pavonis = makeInterior('Pavonis');
   cutaway.scale.z = axialScale;
   cutaway.updateMatrixWorld(true);
   const armor = 'Armored crew cell', filler = 'Spaced filler panels', skin = 'Light outer skin';
