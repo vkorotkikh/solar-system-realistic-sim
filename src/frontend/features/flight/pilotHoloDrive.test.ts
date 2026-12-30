@@ -117,7 +117,7 @@ it('scales both plumes to delivered acceleration and leaves the live heat warnin
   expect(f.thermal.limited).toBe(true);
   f.setBrakes(true);
   f.advance(ship.brakes.travelSeconds);
-  expect(pilotHoloDrive(f).power).toBeCloseTo(Math.sqrt(g * ship.brakes.axialFraction / f.brakeMaxG));
+  expect(pilotHoloDrive(f).power).toBeCloseTo(Math.sqrt(g * ship.brakes.axialFraction / f.brakeCapacityG));
   f.thermal.nozzle.temperature = 1300;
   f.thermal.limited = false;
   expect(pilotHoloDrive(f)).toEqual(idle);

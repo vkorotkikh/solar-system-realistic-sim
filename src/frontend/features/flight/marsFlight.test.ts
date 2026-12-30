@@ -89,16 +89,21 @@ describe('Hyperion in the main simulation', () => {
     const { travelSeconds, maxG, axialFraction } = ship.brakes;
     const bow = f.bow.clone();
     f.velocity.copy(bow).multiplyScalar(10);
+    const initialVelocity = f.velocity.clone();
     f.propellant = 45;
     f.properties = massProperties(f.propellant, KITE.massKg, 0, true);
     const dv = f.remainingDv * axialFraction;
     const burnSeconds = dv / (maxG * ship.standardGravity);
 
     f.setBrakes(true);
-    f.advance(travelSeconds + burnSeconds + travelSeconds / 2);
+    // The last partial burn reserves all remaining fuel for equal thrust.
+    // Sample separately while the canted bank still has room to trim.
+    f.advance(travelSeconds + 5);
+    const beforeCutoff = f.velocity.clone();
+    f.advance(burnSeconds - 5 + travelSeconds / 2);
     expect(f.bow.distanceTo(bow)).toBeLessThan(1e-10);
     expect(f.velocity.dot(bow)).toBeCloseTo(10 - dv, 9);
-    expect(f.spentDv).toBeCloseTo(dv, 9);
+    expect(f.spentDv).toBeCloseTo(beforeCutoff.distanceTo(initialVelocity) + f.velocity.distanceTo(beforeCutoff), 9);
     expect(f.propellant).toBe(0);
     expect(f.brakesSelected).toBe(false);
     expect(f.brakeDoors).toBeCloseTo(.5, 9);

@@ -7,7 +7,7 @@ import type { CourseForecast } from './courseTypes';
 import { acceleration, advanceOrbit, routeAligned, steeringStep, type Orbiter } from './courseDynamics';
 import { predictCourse } from './flightCourse';
 import { Attitude, type SteeringObserver } from './attitude';
-import { createDriveMixer } from './driveMixer';
+import { brakeCapacityG, createDriveMixer } from './driveMixer';
 import { advanceDoors, assistedBurn, grossThrust, timeToOpen } from './assistedBurn';
 import { steeringOutput } from './rcsPhysics';
 import { arsia, carrierStructure, driveImpulsePerKg, supportsDriveAssist, DROPSHIP_MASS_KG, DROPSHIP_STATIONS, type FlightVehicle } from './vehicles';
@@ -106,6 +106,7 @@ export class MarsFlight {
   set demand(g: number) {
     this.avoidance = undefined;
     if (this.driveLocked || this.impact || !this.propellant || !Number.isFinite(g)) g = 0;
+    if (g < 0) g = Math.max(g, -this.brakeMaxG) || 0;
     if (this.commandedG !== g) this.mixedThrustN = 0;
     this.commandedG = g;
   }
@@ -144,13 +145,15 @@ export class MarsFlight {
 
   brakeDoors = 0;
 
-  get brakeMaxG() { return this.vehicle.brakes?.maxG ?? 0; }
+  get brakeCapacityG() { return brakeCapacityG(this.vehicle, this.mass); }
+  // Offer only hundredths the bank can deliver. A held command never ramps up on its own.
+  get brakeMaxG() { return Math.floor(this.brakeCapacityG * 100) / 100; }
   get brakesSelected() { return this.demand < 0 && this.brakeMaxG > 0; }
 
   setBrakes(enabled: boolean) {
     if (!this.brakeMaxG || this.impact || !this.propellant || this.driveLocked) return;
     this.stopNavigation();
-    this.demand = enabled ? -this.brakeMaxG : 0;
+    this.demand = enabled ? -this.vehicle.brakes!.maxG : 0;
     // Hold the bow steady instead of tracking the velocity through zero.
     if (enabled) this.holdAttitude();
   }
@@ -206,6 +209,9 @@ export class MarsFlight {
     if (this.route || this.impact || this.propellant >= this.vehicle.propellantKg) return;
     this.propellant = this.vehicle.propellantKg;
     this.updateMass(false);
+    // Refill can lower the brake ceiling and invalidates both banks' previous trim.
+    this.mixedThrustN = 0;
+    if (this.demand < -this.brakeMaxG) this.demand = -this.brakeMaxG;
     const { angularMomentum, omega } = this.attitude;
     angularMomentum.copy(omega).applyMatrix3(this.properties.inertia);
   }

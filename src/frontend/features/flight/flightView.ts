@@ -382,7 +382,7 @@ export async function loadFlightView(
       outer.material.uniforms.power.value = value;
     }
     updateHull(flight);
-    updateBrakes?.(flight.brakeDoors, drive.brakeG, drive.brakeFractions);
+    updateBrakes?.(flight.brakeDoors, drive.brakeG, drive.brakeFractions, flight.brakeCapacityG);
     const map = view === 'map' ? mapFrame(flight) : undefined;
     follow(flight, map);
     const pilot = map?.pilot;

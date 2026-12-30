@@ -73,6 +73,45 @@ it('trims the selected brake bank while the doors open, without crossing into a 
   expect(f.demand).toBe(2);
 });
 
+it('lets the pilot trim past 1 g in tenths and stop at the exact light-ship limit', () => {
+  const f = flight();
+  const throttle = createPilotThrottle();
+  f.propellant /= 2;
+  expect(f.brakeMaxG).toBe(1.22);
+  throttle.burn(f, 3);
+  throttle.command(f, 'brake');
+  expect(f.demand).toBe(-1);
+  for (const g of [1.1, 1.2, 1.22]) {
+    expect(throttle.command(f, 'more')).toBe(true);
+    expect(f.demand).toBe(-g);
+  }
+  expect(throttle.command(f, 'more')).toBe(false);
+  for (const g of [1.12, 1.02, 1, .9]) {
+    expect(throttle.command(f, 'less')).toBe(true);
+    expect(f.demand).toBe(-g);
+  }
+  throttle.command(f, 'brake');
+  throttle.command(f, 'toggle');
+  expect(f.demand).toBe(3);
+});
+
+it('requires an explicit increase when more braking becomes available and respects refill', () => {
+  const f = flight();
+  const throttle = createPilotThrottle();
+  throttle.command(f, 'brake');
+  f.advance(f.vehicle.brakes!.travelSeconds + .1);
+  expect(throttleControls(f).more).toBe(false);
+  f.propellant /= 2;
+  expect(f.demand).toBe(-1);
+  expect(throttle.command(f, 'more')).toBe(true);
+  expect(f.demand).toBe(-1.1);
+  f.refillPropellant();
+  expect(f.demand).toBe(-1);
+  expect(throttle.command(f, 'more')).toBe(false);
+  expect(throttle.command(f, 'less')).toBe(true);
+  expect(f.demand).toBe(-.9);
+});
+
 it('starts with assist on and toggles it independently of the burn on supported ships', () => {
   const throttle = createPilotThrottle();
   const f = flight(scirocco);

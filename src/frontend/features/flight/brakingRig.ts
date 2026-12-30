@@ -49,9 +49,10 @@ export function rigBrakes(model: Object3D, brakes: Brakes) {
     return { exit, jet, glare, plume };
   });
 
-  return (opening: number, axialG: number, fractions?: readonly number[]) => {
+  // The standalone shipyard previews the bank at its rated mass.
+  return (opening: number, axialG: number, fractions?: readonly number[], capacityG = brakes.maxG) => {
     for (const { part, rest, travel } of leaves) part.position.copy(rest).addScaledVector(travel, opening);
-    const { power, jetPowers } = driveLighting(opening === 1 ? axialG : 0, fractions, brakes.maxG);
+    const { power, jetPowers } = driveLighting(opening === 1 ? axialG : 0, fractions, capacityG);
     for (const [i, { exit, jet, glare, plume }] of jets.entries()) {
       const value = jetPowers?.[i] ?? power;
       jet.visible = value > 0;

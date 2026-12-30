@@ -75,11 +75,19 @@ function redistribute(arms: Vector3[], shares: number[], cap: number, x: number,
 
 export type DriveBank = { axes: Vector3[]; arms: Vector3[]; rating: number; braking: boolean };
 
+/** A fixed-force bank delivers more axial acceleration as propellant is spent. */
+export function brakeCapacityG({ brakes }: DriveLayout, massKg: number) {
+  if (!brakes || !(massKg > 0)) return 0;
+  const g = brakes.maxG * ((brakes.ratedMassKg ?? massKg) / massKg);
+  return Number.isFinite(g) && g > 0 ? g : 0;
+}
+
 export function driveBank(vehicle: DriveLayout, com: Vector3, braking: boolean, massKg: number): DriveBank | undefined {
   const brakes = braking ? vehicle.brakes : undefined;
   const mounts = braking ? brakes?.mountsM : vehicle.nozzles;
   if (!mounts || mounts.length < 2) return;
-  const rating = brakes ? massKg * vehicle.standardGravity * brakes.maxG / brakes.axialFraction : vehicle.thrustN;
+  const rating = brakes ? massKg * vehicle.standardGravity * brakeCapacityG(vehicle, massKg) / brakes.axialFraction : vehicle.thrustN;
+  if (!(rating > 0) || !Number.isFinite(rating)) return;
   const axes = mounts.map(([x, y]) => {
     if (!brakes) return new Vector3(0, 0, 1);
     // Exhaust goes forward and out. The reaction is inward and aft.

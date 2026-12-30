@@ -417,11 +417,12 @@ export function createFlightController(options: Options) {
         customCruise.selected = true;
       }
     }
-    text('flight-demand-label', cruising ? 'Autopilot cruise' : f.brakesSelected ? 'Brake request' : 'Requested acceleration');
-    text('flight-demand', (f.brakesSelected ? f.demand : requested).toFixed(2) + ' g');
+    text('flight-demand-label', cruising ? 'Autopilot cruise' : f.brakesSelected ? 'Forward thrust' : 'Requested acceleration');
+    text('flight-demand', requested.toFixed(2) + ' g');
     text('flight-g', g);
     text('flight-limit', limitLabel);
-    element('flight-delivered').style.width = (Math.abs(axial) / ship.maxGravityG * 100).toFixed(2) + '%';
+    const capacity = axial < 0 ? f.brakeMaxG : ship.maxGravityG;
+    element('flight-delivered').style.width = (Math.abs(axial) / capacity * 100).toFixed(2) + '%';
     text('flight-live-g', g);
     if (piloting()) visor.engine(axial, precision, opening ? 'Brakes opening' : limitLabel);
     text('flight-elapsed', clock(f.elapsed));
@@ -470,7 +471,14 @@ export function createFlightController(options: Options) {
     brakes.disabled = heading.disabled = stopped || guided;
     quickBurn.disabled = stopped || guided || !!f.demand;
     brakes.setAttribute('aria-pressed', String(f.brakesSelected));
-    text('flight-brakes', f.brakesSelected ? 'Cut shoulder brakes' : 'Shoulder brakes · ' + f.brakeMaxG + ' g');
+    if (ship.brakes) {
+      const start = Math.min(ship.brakes.maxG, f.brakeMaxG);
+      const maximum = f.brakeMaxG.toFixed(2) + ' g';
+      text('pilot-brake-limit', '≤' + maximum);
+      text('flight-brakes', f.brakesSelected
+        ? 'Cut brakes · ' + (-f.demand).toFixed(2) + ' of ' + maximum
+        : 'Shoulder brakes · ' + start + ' g' + (start < f.brakeMaxG ? ' · max ' + maximum : ''));
+    }
     const mode = guided ? 'auto' : f.heading;
     if (heading.value !== mode) heading.value = mode;
     const label = f.route ? 'Avoidance route' : f.pilot?.label ?? 'Autopilot';

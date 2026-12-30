@@ -33,10 +33,11 @@ export function throttleControls(f: MarsFlight) {
 export type ThrottleAction = keyof ReturnType<typeof throttleControls>;
 
 function step(f: MarsFlight, increase: boolean) {
-  // Stop at 1 g in either direction, even after a fine adjustment in the drawer.
+  // Stop at 1 g in either direction. Keep fine steps throughout reverse thrust.
   const g = Math.abs(f.demand);
-  const next = increase ? (g < 1 ? Math.min(1, g + .1) : g + 1)
-    : g > 1 ? Math.max(1, g - 1) : Math.max(0, g - .1);
+  const highStep = f.brakesSelected ? .1 : 1;
+  const next = increase ? (g < 1 ? Math.min(1, g + .1) : g + highStep)
+    : g > 1 ? Math.max(1, g - highStep) : Math.max(0, g - .1);
   const magnitude = Math.min(limit(f), Math.round(next * 100) / 100);
   return magnitude && f.brakesSelected ? -magnitude : magnitude;
 }

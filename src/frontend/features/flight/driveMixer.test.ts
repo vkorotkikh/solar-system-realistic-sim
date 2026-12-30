@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { expect, it } from 'vitest';
-import { createDriveMixer } from './driveMixer';
+import { brakeCapacityG, createDriveMixer, driveBank } from './driveMixer';
 import { massProperties } from './massProperties';
 import { arsia, kite, pavonis, scirocco } from './vehicles';
 
@@ -50,13 +50,27 @@ it('meets simultaneous pitch and yaw up to each nozzle limit, even on a non-mirr
   }
 });
 
+it('keeps the same thrust rating at every load unless the ship specifies a constant g limit', () => {
+  const brakes = arsia.brakes!;
+  const rated = brakes.ratedMassKg!;
+  const half = rated - arsia.propellantKg / 2;
+  const thrust = rated * arsia.standardGravity / brakes.axialFraction;
+  expect(driveBank(arsia, origin, true, half)!.rating / thrust).toBeCloseTo(1, 12);
+  expect(brakeCapacityG(arsia, half)).toBeCloseTo(1.22919, 4);
+  const legacy = { ...arsia, brakes: { ...brakes, ratedMassKg: undefined } };
+  expect(brakeCapacityG(legacy, half)).toBe(1);
+  expect(brakeCapacityG(arsia, 0)).toBe(0);
+  expect(driveBank(arsia, origin, true, NaN)).toBeUndefined();
+});
+
 it('uses the actual shoulder positions, inward force, axial component, and off-centre roll', () => {
   const mass = 10_000;
+  const vehicle = { ...arsia, brakes: { ...arsia.brakes!, ratedMassKg: mass } };
   const { maxG, axialFraction, mountsM } = arsia.brakes!;
   const rated = mass * arsia.standardGravity * maxG / axialFraction;
   const thrust = .65 * rated;
   const com = new Vector3(1, -2, 166);
-  const f = createDriveMixer(arsia, com, thrust, true, mass)!;
+  const f = createDriveMixer(vehicle, com, thrust, true, mass)!;
   const { torque, lateral, fractions } = f.allocate(new Vector3(0, 1e9, 0));
   expect(torque.y).toBeCloseTo(f.capacity(yaw), 6);
   expect(torque.y).toBeGreaterThan(0);
@@ -77,7 +91,7 @@ it('uses the actual shoulder positions, inward force, axial component, and off-c
   expect(force.distanceTo(lateral.clone().setZ(-thrust * axialFraction))).toBeLessThan(1e-8);
   expect(moment.distanceTo(torque)).toBeLessThan(1e-7);
   expect(lateral.z).toBe(0);
-  expect(createDriveMixer(arsia, com, rated, true, mass)).toBeUndefined();
+  expect(createDriveMixer(vehicle, com, rated, true, mass)).toBeUndefined();
 });
 
 it('provides only the one controllable axis for an in-line pair', () => {

@@ -15,6 +15,7 @@ import { KITE } from './bayDynamics';
 import { predictCourse } from './flightCourse';
 import { loadFlightView } from './flightView';
 import { MarsFlight } from './marsFlight';
+import { massProperties } from './massProperties';
 import { pilotHoloDrive } from './pilotHoloDrive';
 import { pilotHoloModel } from './pilotHoloModel';
 import { projectPilotHolo } from './pilotHoloProjection';
@@ -169,7 +170,7 @@ it('lights the extra main thrust and the assisting shoulder jets together on Hyp
   expect(Math.max(...shares) - Math.min(...shares)).toBeGreaterThan(.05);
   for (const [i, jet] of brakes.entries()) {
     const g = flight.assistBrakeG * brakes.length * shares[i];
-    const power = Math.sqrt(Math.min(1, g / flight.brakeMaxG));
+    const power = Math.sqrt(Math.min(1, g / flight.brakeCapacityG));
     expect(pilot.assist!.jetPowers![i]).toBeCloseTo(power, 8);
     expect(jet.visible).toBe(power > 0);
     const mouth = jet.parent as Mesh<BufferGeometry, MeshStandardMaterial>;
@@ -180,6 +181,30 @@ it('lights the extra main thrust and the assisting shoulder jets together on Hyp
   expect(main.visible).toBe(true);
   expect(brakes.some(jet => jet.visible)).toBe(false);
   expect(pilotHoloDrive(flight).assist).toBeUndefined();
+  view.dispose();
+});
+
+it('matches shoulder brightness to the fraction of rated force before and after a refill', async () => {
+  const { view, flight, mars } = await assistedView(hyperionFile, arsia, { demand: 0, yaw: 0, pitch: 0 });
+  const fullMass = flight.mass;
+  flight.propellant /= 2;
+  flight.properties = massProperties(flight.propellant, KITE.massKg, 0, true);
+  flight.setBrakes(true);
+  flight.advance(arsia.brakes!.travelSeconds);
+  const jets = view.root.getObjectsByProperty('name', 'Brake plume');
+  expect(jets).toHaveLength(4);
+  function expectPower(power: number) {
+    view.update(flight, mars);
+    expect(pilotHoloDrive(flight).power).toBeCloseTo(power, 10);
+    for (const jet of jets) {
+      const mouth = jet.parent as Mesh<BufferGeometry, MeshStandardMaterial>;
+      expect(mouth.material.emissiveIntensity).toBeCloseTo(4 * power, 10);
+    }
+  }
+  // The same 1 g command needs proportionally less force with half-empty tanks.
+  expectPower(Math.sqrt(flight.mass / fullMass));
+  flight.refillPropellant();
+  expectPower(1);
   view.dispose();
 });
 

@@ -60,7 +60,8 @@ describe('Hyperion shoulder assist during a manual burn', () => {
     const velocity = f.velocity.clone();
     const dt = .01;
     f.advance(dt);
-    if (power === 'rated') expect(f.assistBrakeG).toBeCloseTo(maxG, 8);
+    const capacityG = maxG * arsia.brakes!.ratedMassKg! / mass;
+    if (power === 'rated') expect(f.assistBrakeG).toBeCloseTo(capacityG, 10);
     else expect(f.assistBrakeG).toBeLessThan(.25);
     expect(f.brakesSelected).toBe(false);
     expect(f.axialG).toBeCloseTo(5, 10);
@@ -83,7 +84,7 @@ describe('Hyperion shoulder assist during a manual burn', () => {
     mountsM.forEach(([x, y, z], i) => {
       const thrust = brakeN * f.assistBrakeFractions![i];
       expect(thrust).toBeGreaterThanOrEqual(0);
-      expect(thrust).toBeLessThanOrEqual(weight * maxG / axialFraction / mountsM.length * (1 + 1e-10));
+      expect(thrust).toBeLessThanOrEqual(weight * capacityG / axialFraction / mountsM.length * (1 + 1e-10));
       const brake = new Vector3(-x, -y, 0).setLength(Math.sqrt(1 - axialFraction ** 2))
         .setZ(-axialFraction).multiplyScalar(thrust);
       force.add(brake);
@@ -149,8 +150,10 @@ describe('Hyperion shoulder assist during a manual burn', () => {
     f.nudge(0, 0, Math.PI / 4);
     f.nudge(150 * Math.PI / 180, 0);
     f.nudge(0, 0, -Math.PI / 4);
-    for (let i = 0; i < 78; i++) f.advance(1 / 60);
-    expect(f.assistBrakeG).toBeCloseTo(.25, 8);
+    for (let i = 0; i < 77; i++) f.advance(1 / 60);
+    const before = f.mass;
+    f.advance(1 / 60);
+    expect(f.assistBrakeG * before / arsia.brakes!.ratedMassKg!).toBeCloseTo(.25, 10);
     expect(f.axialG).toBeCloseTo(9, 10);
     expect(f.attitude.driveLateral.length()).toBeGreaterThan(0);
     expect(f.thermal.reactorPower).toBeLessThanOrEqual(arsia.reactorPowerW);

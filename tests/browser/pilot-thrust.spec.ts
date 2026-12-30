@@ -139,6 +139,7 @@ test.describe('phone', () => {
         return box.y + box.height < centre - 16 || box.y > centre + 16;
       }).toBe(true);
     }
+    await expect(el('pilot-brake-limit')).toHaveText('≤1.00 g');
     await el('pilot-brake').tap();
     await expect(el('pilot-brake')).toHaveAttribute('aria-pressed', 'true');
     await expect(el('pilot-demand')).toHaveText('-1.00 g');

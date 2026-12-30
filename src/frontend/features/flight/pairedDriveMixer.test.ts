@@ -1,11 +1,12 @@
 import { Vector3 } from 'three';
 import { expect, it } from 'vitest';
+import { KITE } from './bayDynamics';
 import { createDriveMixer, type DriveMixer } from './driveMixer';
 import { massProperties } from './massProperties';
 import { createPairedDriveMixer } from './pairedDriveMixer';
 import { arsia, pavonis } from './vehicles';
 
-const { mass, com } = massProperties(arsia.propellantKg);
+const { mass, com } = massProperties(arsia.propellantKg, KITE.massKg, 0, true);
 const g = mass * arsia.standardGravity;
 const { axialFraction, mountsM } = arsia.brakes!;
 const yaw = new Vector3(0, 1, 0);

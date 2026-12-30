@@ -43,7 +43,7 @@ export function pilotHoloDrive(f: MarsFlight): Drive {
   if (!Number.isFinite(total) || total === 0) return idle;
   const { main, reverse } = jetsFor(f.vehicle);
   const brakes: Bank | undefined = brakeG > 0
-    ? { mode: 'reverse', ...driveLighting(brakeG, brakeFractions, f.brakeMaxG), jets: reverse }
+    ? { mode: 'reverse', ...driveLighting(brakeG, brakeFractions, f.brakeCapacityG), jets: reverse }
     : undefined;
   if (!mainG) return brakes ?? idle;
   return { mode: 'main', ...driveLighting(mainG, mainFractions), jets: main, assist: brakes };
