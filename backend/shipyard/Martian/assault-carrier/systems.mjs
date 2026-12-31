@@ -261,7 +261,7 @@ export function createSystems(ctx) {
       engines ??= propulsion(ctx);
       setBurn(preset === '8' ? limit : .38);
       aim({dir:[-1,.43,-.78],at:[0,0,20],w:165,h:103,portrait:true,title:'Propulsion',
-        note:'Full tanks, three dropships docked. The readout shows total thrust and CO₂ flow.'});
+        note:'Total thrust and CO₂ flow with four full main tanks, four full nacelle buffers and three docked dropships.'});
     }
   }
   function hide() {

@@ -46,7 +46,9 @@ canvas:active{cursor:grabbing}
 #part{right:var(--pad);bottom:18px;color:var(--accent);max-width:62%;background:#070e16d9}
 #part:not(:empty){padding:6px 10px;border-radius:4px}
 .panel{justify-content:center;gap:8px;padding:12px var(--pad);border-top:1px solid var(--line);background:#101a24}
-#tools{gap:12px 20px}
+#tools{gap:10px 12px;flex-wrap:wrap}
+#inspect{max-width:clamp(115px,15vw,218px);font-size:13px}
+@media(max-width:930px){#inspect{max-width:42vw;font-size:12px}}
 .options{gap:6px}
 .station{flex:1;max-width:510px;gap:12px}
 #slice{flex:1;min-width:60px;width:100%}
@@ -122,7 +124,7 @@ footer strong{color:var(--ink);margin-right:10px}
   footer:has(:is(#deploy,#skiff-pdc,#climb):not([hidden])) p{display:none}
   #controls{margin-left:auto}
 }
-@media(max-height:365px),(max-height:450px) and (max-width:640px){
+@media(max-height:430px),(max-height:550px) and (max-width:640px){
   #views{display:flex;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#394d60 transparent}
   #views button{padding:5px 8px}
   #modes button{padding-block:4px}
@@ -149,7 +151,7 @@ footer strong{color:var(--ink);margin-right:10px}
 @media(max-width:480px){#boat-controls{gap:3px;padding-inline:4px}#boat-controls button{font-size:11px;padding-inline:4px}#tools .options:last-child{gap:1px;width:100%}}
 #boat-controls small{margin-right:16px}
 @media(max-width:1300px){#tools{gap:7px}#tools button{font-size:13px;padding-inline:7px}}
-@media(max-width:660px){#tools{flex-wrap:wrap}#tools .options:last-child{justify-content:center;gap:3px}#tools button{font-size:11px;padding-inline:4px}#boat-controls small{display:none}}
+@media(max-width:660px){#tools{flex-wrap:wrap}#tools .station{flex-basis:100%}#inspect{order:-1;max-width:36vw}#tools .options:last-child{justify-content:center;gap:3px}#tools button{font-size:11px;padding-inline:4px}#boat-controls small{display:none}}
 @media(max-width:360px){#tools .options:last-child{gap:1px}#tools button{font-size:10px;padding-inline:3px}#boat-controls button{font-size:10px;padding-inline:2px}}
 @media(max-height:430px){#tools .options:last-child{display:none}}
 #damage-controls{border-top:1px solid var(--line);background:#101a24}
@@ -261,6 +263,11 @@ body:has(#damage-controls:not([hidden])) canvas{cursor:crosshair}
       <button data-axis="transverse">Transverse</button>
     </div>
     <label class="station"><input type="range" id="slice" step=".5"><span id="offset" class="mono"></span></label>
+    <select id="inspect" aria-label="Inspect ship systems">
+      <option value="" disabled>Systems…</option>
+      <option value="trainer/hull">Boarding trainer</option>
+      <option value="plan/D01">Avionics</option>
+    </select>
     <div class="options">
       <button data-zone="tanks">Tanks</button>
       <button data-zone="recon">Recon</button>

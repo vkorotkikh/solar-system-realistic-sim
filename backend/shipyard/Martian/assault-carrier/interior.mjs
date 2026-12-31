@@ -4,10 +4,18 @@ import { marines, quarters } from './habitation.mjs';
 import { training } from './training.mjs';
 import { boardingTrainer } from './trainerModel.mjs';
 import { commons } from './commons.mjs';
+import { launchPlant } from './launchPlant.mjs';
+import { nacelleTanks } from './nacelleTanks.mjs';
+import { transferPlant } from './transferPlant.mjs';
+import { sidePlant } from './sidePlant.mjs';
+import { forwardStores } from './forwardStores.mjs';
 import { dorsalPlant } from './dorsalPlant.mjs';
 import { marinePrep } from './marinePrep.mjs';
 import { operations, flightControl } from './operations.mjs';
 import { infirmary } from './medical.mjs';
+import { trainerAccess } from './trainerAccess.mjs';
+import { coolingPlant } from './coolingPlant.mjs';
+import { airDistribution } from './airDistribution.mjs';
 import { lifeSupport } from './lifeSupport.mjs';
 import { support } from './support.mjs';
 import { engineering, engineeringFloor } from './engineering.mjs';
@@ -19,7 +27,6 @@ import layout from './layout.json' with { type: 'json' };
 
 const sides = [-1, 1];
 const deckZ = station => station * hullScale - layout.deckOffsetM;
-const hullZ = z => (z + layout.deckOffsetM) / hullScale;
 const cap = 172;
 // The forward Chariot and its neighboring pod share the taller CIC deck.
 const boardingDeck = z => carrierDecks.find(deck => deck.z <= z);
@@ -104,7 +111,7 @@ function tankage(g) {
     }
   }
   // Central power trunk and clamped ribs between the four pressure vessels.
-  const end = aft + length, base = aft - 1.75;
+  const end = aft + length, base = 53; // Fixed thrust frame behind the shortened tanks.
   drum(g, 'black', 0, 0, (base+end)/2, 5.1, end-base);
   drum(g, 'edge', 0, 0, (base+end)/2, 2.6, end-base);
   for (let i = 0; i < 7; i++) {
@@ -147,7 +154,7 @@ function machinery(g) {
 // service spaces, outboard of the four CO₂ tanks and clear of their risers.
 // Amber end bands distinguish these vessels in the transverse cutaway.
 function reactorFuel(g) {
-  const mid = layout.tankAftM + layout.tankLengthM / 2;
+  const mid = 70; // Reactor bottles stay on their original mounts.
   for (const side of sides) for (const face of sides) {
     const x = side * 20, y = face * 3.6;
     drum(g, 'slate', x, y, mid, 1.78, 17, 24, 1.78, true);
@@ -172,8 +179,8 @@ function framing(g) {
   // The pressure hull bears on saddles at the chines. Feed and return lines
   // run outside the quarters, clear of the radial pod transfer passages.
   for (const side of sides) {
-    // Route the keel pair outside the trainer and land its aft brace
-    // behind the maintenance pit. The next brace bears above the roof.
+    // The trainer spans hull stations 124.4–136.7. Shift only the
+    // keel crossbeam at 130 to clear its roof and leave the chines intact.
     for (const [x, y, pitch] of [[21.75, 5, .75], [23, -10.55, 1], [19, -16.8, 1]]) {
       for (const i of sides) {
         drum(g, i < 0 ? 'oxide' : 'edge', (x + i * pitch) * side, y, 129, .73, 86, 12);
@@ -186,7 +193,7 @@ function framing(g) {
         block(g, 'plate', side * (root+end)/2, y, z, end-root, .97, .88);
         block(g, 'edge', side * (root+.36), y, z, .72, 2.22, 1.19);
       }
-      block(g, 'slate', side * 12.45, -(keel+18.99)/2, z, 15.6, 18.99-keel, .88);
+      block(g, 'slate', side * 12.45, -(keel+18.99)/2, z === 130 ? 138 : z, 15.6, 18.99-keel, .88);
       block(g, 'edge', side * 21.73, -14.77, z, 5.72, .83, .88, side * 1.01);
       block(g, 'steel', side * 21.45, 7.2, z, 3.9, .73, .88, -side * (Math.PI / 2 - angle));
     }
@@ -336,6 +343,7 @@ function pressureHull(g) {
 // Supply and return ducts run against the pressure vessel behind the
 // grilles, connected at D08. No air system passes through the crown.
 function airRisers(g) {
+  airDistribution(g);
   const length = cap - carrierDecks.at(-1).z;
   for (const side of sides) for (const [x, finish] of [[4.6, 'edge'], [6.2, 'slate']]) {
     block(g, finish, side*x, 15.55, cap-length/2, 1.24, 1.18, length);
@@ -453,83 +461,6 @@ function locks(g) {
   }
 }
 
-// The aft bulkhead rests against D01's pressure cap. Above the transfer
-// rails, the two rows meet the large and small recessed hatches in bow.mjs.
-function launchPlant(g) {
-  const aft = hullZ(cap), nose = 180.8;
-  block(g,'slate',0,0,aft+.29,32.5,22,.58);
-  block(g,'steel',0,12.92,aft+.29,28,3.84,.58);
-  for (let i=-2; i<=2; i++) {
-    for (const [pitch,y,r] of [[6.5,8.9,2.68], [5.26,13.48,1.14]]) {
-      const x = i*pitch, breech = aft+3.4;
-      drum(g,'steel',x,y,(breech+nose)/2,r,nose-breech,24,r,true);
-      drum(g,'black',x,y,(breech+nose)/2,r*.83,nose-breech,24,r*.83,true);
-      ring(g,'edge',x,y,nose,r*.83,r);
-      drum(g,'slate',x,y,breech-.61,r*1.08,1.22,24);
-      drum(g,'edge',x,y,aft+1.38,r*.51,1.71,12);
-      for (const z of [breech+.34,162,171,nose-.31]) {
-        drum(g,'plate',x,y,z,1.085*r,.59,24,1.085*r,true);
-        drum(g,'oxide',x,y,z,1.1*r,.31,24,1.1*r,true);
-        drum(g,'steel',x,y,z,.806*r,.53,24,.806*r,true);
-      }
-      for (const side of sides) {
-        block(g,'plate',x+side*.78*r,y,167.5,.09*r,.37*r,26.18);
-        for (const z of [158.5,166.5,175.5]) {
-          block(g,'edge',x+side*.72*r,y,z,.06*r,.18*r,5.89);
-        }
-      }
-      // Cable trough, status tabs and service rails along the barrel.
-      block(g,'slate',x,y-r,167,.57,.39,25.4);
-      for (const z of [157,165,173]) {
-        block(g,'edge',x,y-r-.21,z,.49,.14,3.33);
-        block(g,'hot',x,y-r-.31,z-1.32,.27,.065,.31);
-      }
-    }
-
-    const x = i*6.5;
-    // Two tiers of protected canisters in a handling frame. The gaps
-    // between nose fairings expose the outboard guides in a cross-cut.
-    for (const y of [1,-6.23]) {
-      drum(g,'plate',x,y,164.3,2.07,16.5,16);
-      drum(g,'steel',x,y,174.3,2.07,3.5,16,.69);
-      drum(g,'edge',x,y,176.32,.69,.54,16,.34);
-      drum(g,'slate',x,y,174.07,.88,3.03,12,.51);
-      drum(g,'steel',x,y,165.79,1.76,11.26,16);
-      drum(g,'black',x,y,157.7,1.69,3.19,16,1.14);
-      for (const z of [157.8,164.3,170.8]) {
-        drum(g,'black',x,y,z,2.34,.77,16,2.34,true);
-        drum(g,'oxide',x,y,z,2.36,.32,16,2.36,true);
-        drum(g,'oxide',x,y,z,1.65,.34,16,1.65,true);
-        block(g,'edge',x,y-2.46,z,5.84,.42,.76);
-      }
-      for (const side of sides) {
-        block(g,'steel',x+side*2.76,y-1.14,165.55,.36,3.2,22.4);
-        block(g,'black',x+side*2.76,y+.51,165.55,.28,.22,22.2);
-      }
-      block(g,'slate',x,y,154.74,5.88,5.65,.84);
-      drum(g,'edge',x,y,aft+1.75,1.22,2.94,12);
-    }
-    for (const z of [155.6,168.1,177.45]) {
-      block(g,'plate',x,4.66,z,6.49,1.46,.57);
-      block(g,'lamp',x,3.88,z,3.78,.11,.13);
-    }
-  }
-  // Isolated guidance cabinets flank the lower handling rail. The
-  // ventral volume beneath the magazines houses the boarding trainer.
-  for (const side of sides) {
-    const x = offset => side*(17.5+offset);
-    block(g,'black',x(1.91),-4.33,164.3,3.39,6.48,25.1);
-    for (let i=0;i<6;i++) {
-      const z = 154+i*4.02;
-      block(g,'steel',x(.23),-4.33,z,.4,5.98,3.72);
-      for (let j=0;j<5;j++) {
-        block(g,'plate',x(.19),-6.35+j*.71,z,.34,.58,3.13);
-        block(g,j===0?'hot':'ion',x(.03),-6.35+j*.71,z-.97,.04,.29,.39);
-      }
-    }
-  }
-}
-
 export function addInterior(ship) {
   compartment(ship, 'CO₂ tanks and power trunk', hullSection(tankage));
   compartment(ship, 'Engineering machinery well', machinery);
@@ -538,6 +469,12 @@ export function addInterior(ship) {
   compartment(ship, 'Dorsal truss and cable covers', hullSection(dorsalPlant));
   compartment(ship, 'Hull framing and service lines', hullSection(framing));
   compartment(ship, 'Forward launch tubes and magazines', hullSection(launchPlant));
+  compartment(ship, 'Nacelle CO₂ buffers', hullSection(nacelleTanks));
+  compartment(ship, 'Forward replenishment', hullSection(forwardStores));
+  compartment(ship, 'Chariot ready rooms', transferPlant);
+  compartment(ship, 'Flank service galleries', sidePlant);
+  compartment(ship, 'Trainer access lock', trainerAccess);
+  compartment(ship, 'Secondary cooling', coolingPlant);
   compartment(ship, 'Mosquito boarding trainer', boardingTrainer);
   compartment(ship, 'Pressure decks and lift', pressureHull);
   compartment(ship, 'Boarding locks', locks);

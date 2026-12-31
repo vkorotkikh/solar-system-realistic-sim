@@ -1,10 +1,14 @@
 import { missionTime } from '../missionTime';
-import { type InstancedMesh, Matrix4, type MeshBasicMaterial, type PlaneGeometry, Vector3 } from 'three';
+import { Box3, type InstancedMesh, Matrix4, type Mesh, type MeshBasicMaterial, type PlaneGeometry, Vector3 } from 'three';
 import { afterEach, expect, it, vi } from 'vitest';
+import { damagePresets } from '../../../../../backend/shipyard/Martian/assault-carrier/damage.mjs';
+import { hullScale } from '../../../../../backend/shipyard/Martian/assault-carrier/scale.mjs';
 import { J2000_JD } from '../../../../constants';
 import { MarsFlight } from '../marsFlight';
 import { scirocco } from '../vehicles';
 import { bridgeDisplays, flightDeckDisplays } from './carrierInstruments';
+import { manifoldDisplays } from './carrierManifold';
+import { engineeringProjectors } from './carrierProjectors';
 import { speed } from './glassPrimitives';
 
 type Panel = InstancedMesh<PlaneGeometry, MeshBasicMaterial>;
@@ -27,7 +31,7 @@ class RecordingCanvas {
     };
     return {
       canvas: this, beginPath: draw, closePath: draw, stroke: draw, fill: draw, clip: draw,
-      moveTo: draw, lineTo: draw, arc: draw, ellipse: draw, strokeRect: draw, setLineDash: draw,
+      moveTo: draw, lineTo: draw, arc: draw, ellipse: draw, roundRect: draw, strokeRect: draw, setLineDash: draw,
       save: draw, restore: draw, translate: draw, rotate: draw, scale: draw,
       createRadialGradient: () => ({ addColorStop: draw }),
       fillRect: rect, clearRect: rect,
@@ -49,14 +53,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function instruments(mu = 4.282837362e13) {
+function carrier(mu = 4.282837362e13) {
   vi.stubGlobal('document', { createElement: () => new RecordingCanvas() });
-  let now = 0;
-  vi.spyOn(performance,'now').mockImplementation(() => now);
-  const flight = new MarsFlight(J2000_JD, () => [
+  return new MarsFlight(J2000_JD, () => [
     { name:'Mars', centre:new Vector3(), radius:3389500, mu },
     { name:'Earth', centre:new Vector3(9e10,0,0), radius:6371000, mu:3.986e14, velocity:new Vector3(18000,4000,0) },
   ], scirocco);
+}
+
+function instruments(mu?: number) {
+  let now = 0;
+  vi.spyOn(performance,'now').mockImplementation(() => now);
+  const flight = carrier(mu);
   const bridge = bridgeDisplays(flight);
   const mounts = [-2,2,0].map(x => new Vector3(x,1,1));
   const deck = flightDeckDisplays(mounts, flight);
@@ -83,6 +91,68 @@ function instruments(mu = 4.282837362e13) {
     dispose() { bridge.dispose(); deck.dispose(); },
   };
 }
+
+it('shows both banks on D20 and limits the four local pumps to their share of feed', () => {
+  const flight = carrier();
+  const clock = vi.spyOn(performance,'now').mockReturnValue(0);
+  flight.demand = 8;
+  const watch = manifoldDisplays(flight);
+  watch.update();
+  const screens = watch.screens.children as Mesh<PlaneGeometry,MeshBasicMaterial>[];
+  const panels = screens.map(mesh => mesh.material.map!.image as RecordingCanvas);
+  const wall = panels.find(p => p.text.includes('PLANT WATCH'))!;
+  const supply = panels.find(p => p.text.includes('CO₂ SUPPLY'))!;
+  const pumps = panels.filter(p => p.text.includes('CO₂ FEED'));
+  expect(pumps).toHaveLength(4);
+  expect(pumps.map(p => screens[panels.indexOf(p)].position.toArray())).toEqual([
+    [9,7.34,88.31],[-9,7.34,88.31],[-9,-7.34,88.31],[9,-7.34,88.31],
+  ]);
+  for (const panel of [wall,supply]) {
+    expect(panel.text.match(/[TN]0\d/g)).toEqual(['T01','T02','T03','T04','N01','N02','N03','N04']);
+  }
+  expect(wall.text).toMatch(/T01 6851\.2.*N01 1141\.9/);
+  expect(supply.text).toContain('PER NACELLE '+(flight.propellantFlow/28).toFixed(2)+' kg/s');
+  pumps.forEach((pump,i) => {
+    expect(pump.text).toContain('T0'+(i+1));
+    expect(pump.text).toContain('FLOW '+(flight.propellantFlow*6/28).toFixed(2)+' kg/s');
+  });
+  flight.simulateHit({ ...damagePresets[0], kind:'rail' });
+  clock.mockReturnValue(1000);
+  watch.update();
+  expect(supply.text).toContain('VENT LOSS '+flight.leakKgS.toFixed(2)+' kg/s');
+  for (const pump of pumps) {
+    expect(pump.text).not.toContain('DAMAGED');
+    expect(pump.text).toContain('FLOW '+(flight.propellantFlow*6/28).toFixed(2)+' kg/s');
+  }
+  watch.dispose();
+});
+
+it('anchors D20 fluid at each aft face and isolates buffer damage from the main bank', () => {
+  const flight = carrier();
+  const plots = engineeringProjectors(flight);
+  const model = plots.screens.children.find(o => o.position.x > 0)!.children[0];
+  const banks = model.children.filter(o => o.children.length);
+  expect(banks).toHaveLength(2);
+  const red = () => banks.map(bank => (bank.children[0] as Mesh).geometry.attributes.color.getX(0));
+  const healthy = red();
+  flight.propellant /= 2;
+  flight.simulateHit({ ...damagePresets[0], kind:'rail' });
+  plots.update();
+  banks.forEach((bank,i) => {
+    const bounds = new Box3().setFromObject(bank.clone(),true);
+    const tank = scirocco.tanks[i*4];
+    expect(bounds.min.z*hullScale).toBeCloseTo(tank.aftEndM[2]);
+    expect((bounds.max.z-bounds.min.z)*hullScale).toBeCloseTo(tank.lengthM/2);
+  });
+  expect(red()[0]).toBe(healthy[0]);
+  expect(red()[1]).toBeGreaterThan(healthy[1]);
+  flight.repairDamage();
+  flight.propellant = 0;
+  plots.update();
+  expect(red()).toEqual(healthy);
+  expect(banks.every(bank => !bank.visible)).toBe(true);
+  plots.dispose();
+});
 
 it('updates crew stations in the selected frame and keeps command and operations relative to Mars', () => {
   const { flight, update, stations, screens, dispose } = instruments();

@@ -16,7 +16,9 @@ const [driveHit, tankHit, , axialHit] = damagePresets.map(preset => ({ ...preset
 it('compensates for a damaged drive up to the reduced cruise ceiling', () => {
   const f = carrier();
   f.startNavigation('Earth');
-  f.simulateHit(driveHit);
+  // Pass forward of the nacelle buffer to isolate drive authority from fuel loss.
+  f.simulateHit({ ...driveHit, origin: [62, 70, 32] });
+  expect(f.leakKgS).toBe(0);
   expect(f.demand).toBeGreaterThan(f.cruiseG);
   expect(f.gravity).toBeCloseTo(f.cruiseG, 6);
 
@@ -31,6 +33,20 @@ it('compensates for a damaged drive up to the reduced cruise ceiling', () => {
   expect(f.demand).toBeGreaterThan(f.cruiseG);
   f.repairDamage();
   expect(f.demand).toBeCloseTo(f.cruiseG, 6);
+  expect(f.gravity).toBeCloseTo(f.cruiseG, 6);
+});
+
+it('reserves braking fuel when the Drive 1 hit also punctures its nacelle buffer', () => {
+  const f = carrier();
+  f.startNavigation('Earth');
+  f.setCruiseG(scirocco.maxGravityG);
+  const hit = f.simulateHit(driveHit)!;
+  const leak = hit.affected.find(part => part.id === 'tank5')!.loss;
+  expect(f.leakKgS).toBeCloseTo(leak * scirocco.tanks[4].capacityKg / 1800, 8);
+  expect(f.gravity).toBeGreaterThan(0);
+  expect(f.gravity).toBeLessThan(f.sustainedGravity);
+  f.repairDamage();
+  expect(f.leakKgS).toBe(0);
   expect(f.gravity).toBeCloseTo(f.cruiseG, 6);
 });
 

@@ -9,7 +9,7 @@ const reconDeckOccupants = layout.marines - (layout.troopDecks.length - 1) * lay
 // Number the walking surfaces from bow to stern. The forward cap at 172 m
 // is the avionics ceiling. The in-flight lift uses this directory too.
 const levels = [
-  { name: 'Avionics', stations: [165], note: 'Uncrewed signal receivers and electronics racks serve the forward sensors. Flight control is on D09.' },
+  { name: 'Avionics', stations: [165], note: 'Receivers filter signals from the bow sensors. Tracking computers combine successive returns into contact positions and velocities for the D09 CIC. Each bank has its own diagnostics panel.' },
   { name: 'Briefing', stations: [layout.briefingDeck], note: 'Two briefing rooms face tactical displays. Pilots and loadmasters train together in the paired simulators.' },
   { name: 'Crew quarters', stations: layout.crewDecks, note: 'Each of the 24 twin cabins has a desk, lockers and a private washroom. Four-point harnesses secure both sleepers during burns.' },
   { name: 'R&R lounge', stations: [layout.loungeDeck], note: 'Off-duty spaces include a cinema, games, quiet reading and six private call booths.' },
@@ -17,12 +17,12 @@ const levels = [
   { name: 'Infirmary', stations: [layout.infirmaryDeck], note: 'Stretcher lanes link triage to two scanners, two operating rooms and a 16-bed ward with four isolation bays.' },
   { name: 'Life support', stations: [layout.lifeSupportDeck], note: 'Two sets of air and water equipment serve all 20 decks. Follow the teal air lines to the overhead ducts and the blue water lines to the oxygen generators.' },
   { name: 'Bridge / CIC', stations: [layout.bridgeDeck], note: 'The raised watch overlooks the operations table inside the armored CIC. An enclosed passage leads to flight control to port. Chariot 03 has a separate transfer corridor from the lift.' },
-  { name: 'Training', stations: [126], note: 'Six treadmills have clips on the side rails. Attach a harness in free fall. The rear line has six flywheel presses.' },
+  { name: 'Training', stations: [126], note: 'Six treadmills have harness clips for free fall. Six flywheel presses face two drill courts. Boarding drills use a separate training bay on the ventral side of the ship.' },
   { name: 'Marine quarters', stations: layout.troopDecks.slice(1), note: `${layout.berthsPerDeck} regular Marines share four-person cabins. Each bunk has a harness for high-G burns. Squad tables and lockers occupy the space between cabins.` },
   { name: 'Force Recon', stations: [layout.troopDecks[0]], note: `${reconDeckOccupants - layout.forceRecon} regular Marines and ${layout.forceRecon} Recon share this deck, with ${layout.berthsPerDeck - reconDeckOccupants} spare berths. The Goliath shop is to starboard. Both Marine prep lanes lead to Chariot 02. Take the lift to D09 for Chariot 03 or D17 for Chariot 01.` },
   { name: 'Watch quarters', stations: layout.watchDecks, note: 'Each watch deck has 72 bunks in triple cabins, with privacy curtains and four-point harnesses. The boarding tube to Chariot 01 is on D17.' },
   { name: 'Stores', stations: [90], note: 'Cold lockers line the port side. The machine shop is to starboard, across the lift. A crane runs above the cargo tracks.' },
-  { name: 'Engineering', stations: [86], note: 'Six stations monitor the drives and CO₂ feed. One fusion reactor sits 74 m aft. The catwalks lead to four pumps and their emergency handwheels.' },
+  { name: 'Engineering', stations: [86], note: 'Six stations monitor the drives, four main CO₂ tanks and four nacelle buffers. One fusion reactor sits 74 m aft. The catwalks lead to the four main pumps and their emergency handwheels.' },
 ].flatMap(({ name, stations, note }) => stations.map(z => ({ name, z, note })))
   .sort((a, b) => b.z - a.z);
 

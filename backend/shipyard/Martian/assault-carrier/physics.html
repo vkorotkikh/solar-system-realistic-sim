@@ -94,7 +94,7 @@ dt{font-size:11px}
       <p>Scirocco measures 265 m from stern to bow and has a dry mass of 88,000 tonnes. See how launching a dropship shifts the balance and how much CO₂ a day at 8 g uses.</p>
     </div>
     <svg viewBox="0 0 640 286" role="img" aria-labelledby="profile">
-      <title id="profile">Scirocco in side section. The blue tank fill, orange center of mass and three ventral dropships follow the calculator.</title>
+      <title id="profile">Scirocco in side section. The blue fill in four main tanks and four drive buffers, orange center of mass and three ventral dropships follow the calculator.</title>
       <defs>
         <pattern id="grid" width="30" height="30" patternUnits="userSpaceOnUse"><path d="M0 30V0H30" fill="none" stroke="#395261"/></pattern>
         <pattern id="fins" width="6" height="8" patternUnits="userSpaceOnUse"><path d="M0 0H6M0 4H6" stroke="#9dbdc7" stroke-width=".7"/></pattern>
@@ -120,18 +120,17 @@ dt{font-size:11px}
         <path d="M118 90H169L207 63H258L294 80H492L519 62H569L610 94L620 112V154L571 190H195L168 171H118Z"/>
         <path d="M304 79V53H418L453 69V79ZM348 53V43H406V53M462 79L496 56H552V66" fill="#365568"/>
         <path d="M177 86H576L586 102L565 172H177Z" fill="#183140"/>
-        <path d="M184 94H272V166H184Z" fill="#0d2433"/>
-        <rect id="tank" x="188" y="98" width="84" height="64" fill="#41999f" stroke="none"/>
-        <path d="M188 130H272M188 96V164M272 96V164" stroke-width="3"/>
+        <path d="M198 86H274V174H198Z" fill="#0d2433"/>
         <path d="M278 97H441V163H278ZM441 97H457V163H441ZM457 97H473V163H457Z" fill="url(#decks)"/>
         <path d="M476 79V184M482 79V184M276 84V190" stroke="#f48955" stroke-width="4"/>
         <path d="M493 95H529V163H493ZM555 95H577L568 163H555Z" fill="url(#fins)"/>
-        <use href="#engine" y="-60"/><use href="#engine" y="60"/><use href="#engine"/>
+        <use href="#engine" y="-55.5"/><use href="#engine" y="55.5"/><use href="#engine"/>
+        <g id="tanks" fill="#41999f" stroke="#a7d7e5"/>
         <path d="M302 190H314V197H302ZM338 190H350V197H338ZM374 190H386V197H374Z"/>
         <use href="#boat" x="308" id="lander1"/><use href="#boat" x="344" id="lander2"/><use href="#boat" x="380" id="lander3"/>
         <path d="M10 130H630" stroke-dasharray="7 6"/>
         <g id="datum" stroke="#ffae7c" transform="translate(265.6 128.3)"><circle r="9" fill="#102331" stroke-width="3"/><circle r="3" fill="#ffae7c"/></g>
-        <path d="M20 264V275M20 270H266M374 270H620M620 264V275M228 93V25H189M428 94V25H388" fill="none"/>
+        <path d="M20 264V275M20 270H266M374 270H620M620 264V275M92 65V25H124M236 87V25H189M428 94V25H388" fill="none"/>
       </g>
       <g fill="#d3e2ea"><text x="133" y="30">CO₂</text><text x="338" y="30">CREW</text><text x="320" y="275" text-anchor="middle">265 m</text></g>
     </svg>
@@ -186,8 +185,9 @@ dt{font-size:11px}
 </section>
 <section id="mass">
   <h2><small>02 /</small>Mass and thrust</h2>
-  <p>The 88,000 t dry mass includes three 300 t dropships and twelve breaching pods. The <span id="manifest"></span> add <span id="personnel"></span> t with their equipment. Four cylindrical tanks carry up to <span id="capacity"></span> t of chilled CO₂. At departure with all three boats and full tanks, the ship has a mass of <strong><span id="departureMass"></span> t</strong>.</p>
-  <p>The orange ring on the <a href="#top">side section</a> marks the final center of mass. At these settings it lies <strong><span id="com"></span> m forward of the stern</strong>, with a dorsal coordinate of <strong><span id="dorsal"></span> m</strong>. Each tank drains equally and the fluid settles aft. Launching the forward dropship shifts the balance farther aft than launching the rear one.</p>
+  <p>The 88,000 t dry mass includes three 300 t dropships and twelve breaching pods. The <span id="manifest"></span> add <span id="personnel"></span> t with their equipment. At departure with all three boats and full tanks, the ship has a mass of <strong><span id="departureMass"></span> t</strong>.</p>
+  <p>Four main tanks beneath Engineering and one buffer in each of the four drive nacelles carry <span id="capacity"></span> t of chilled CO₂. The buffers hold <span id="buffers"></span> t of that total. The pumps draw from each tank in proportion to its capacity, keeping all eight at the same fill percentage. The fluid settles aft under thrust.</p>
+  <p>The orange ring on the <a href="#top">side section</a> marks the final center of mass. At these settings it lies <strong><span id="com"></span> m forward of the stern</strong>, with a dorsal coordinate of <strong><span id="dorsal"></span> m</strong>. Launching the forward dropship shifts the balance farther aft than launching the rear one.</p>
   <h3>Why thrust falls at constant g</h3>
   <p>Four 2.4 GN drives share the load. At 8 g the controller asks for 78.4532 m/s². Multiplying by the full departure mass gives <span id="departureThrust"></span> GN. As CO₂ leaves the tanks, the ship needs less force. The command ceiling stays at 8 g.</p>
   <div class="equation"><span>F = m a</span><span>Δv = a t</span><span>m(t) = m₀ exp(−Δv / I)</span></div>

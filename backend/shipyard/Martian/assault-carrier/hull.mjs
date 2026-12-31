@@ -5,7 +5,7 @@ import layout from './layout.json' with { type:'json' };
 import { hullScale } from './scale.mjs';
 import { addBow } from './bow.mjs';
 import { addShoulders } from './shoulders.mjs';
-import { addSpine } from './spine.mjs';
+import { addSpine, hoistPlate } from './spine.mjs';
 import { shell, stencil, strip } from './panels.mjs';
 import { angle, chine, flankPoint, keel, podSlot, rake, shoulder } from './section.mjs';
 
@@ -28,7 +28,8 @@ function armor(hull) {
   // Close the two trapezoids of the aft bulkhead around the coupling struts.
   strip(hull,'black',end[0],end[5],end[2],end[1],[0,0,-thickness]);
   strip(hull,'black',end[5],end[4],end[3],end[2],[0,0,-thickness]);
-  shell(hull, [aft,forward], [null,'plate',null,'steel',null,'plate'], thickness);
+  shell(hull, [aft,forward], [null,'plate',null,null,null,'plate'], thickness);
+  hoistPlate(hull, 'steel', [aft[3],aft[4],forward[4],forward[3]], thickness);
 
   // The three pressure tubes penetrate the keel and mate with the skiffs'
   // forward locks. Draw the plate in XZ, extruding from its inner face down.

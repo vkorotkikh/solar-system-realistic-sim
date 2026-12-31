@@ -41,6 +41,9 @@ test('board Scirocco, walk under thrust and return to the same flight', async ({
   }
   await aboard('down').click();
   await expect(aboard('title')).toContainText('Training');
+  await expect(aboard('drill')).toBeVisible();
+  await expect(aboard('drill')).toHaveAttribute('href', /goliath-range\.html#trainer$/);
+  await expect(aboard('inspect')).toHaveAttribute('href', /index\.html#trainer$/);
   await aboard('deck').selectOption('2');
   await expect(aboard('title')).toContainText('Briefing');
   await aboard('down').click();
@@ -68,15 +71,24 @@ test('board Scirocco, walk under thrust and return to the same flight', async ({
   await expect(aboard('contact')).not.toContainText('0.00 m/s');
   await page.keyboard.up('w');
 
-  await test.step('Visit flight control, Marine cabins and Recon maintenance before air treatment', async () => {
+  await test.step('Visit avionics, flight control and the Marine drill links before air treatment', async () => {
     const stops = aboard('stations');
     await stops.getByText('Bunks').click();
     await expect(aboard('note')).toContainText('harness');
+    await expect(aboard('drill')).toBeVisible();
+    await aboard('deck').selectOption('12');
+    await expect(aboard('drill')).toBeVisible();
     await aboard('deck').selectOption('1');
     await expect(aboard('title')).toContainText('Avionics');
-    await expect(aboard('drill')).toBeVisible();
-    await expect(aboard('drill')).toHaveAttribute('href', /goliath-range\.html#trainer$/);
-    await expect(aboard('inspect')).toHaveAttribute('href', /index\.html#trainer$/);
+    await expect(aboard('trainer')).toBeHidden();
+    await expect(aboard('note')).toContainText('D09');
+    await expect(stops.getByText('Receivers')).toHaveAttribute('aria-pressed','true');
+    for (const name of ['Tracking','Diagnostics']) {
+      const stop = stops.getByText(name);
+      await stop.click();
+      await expect(stop).toHaveAttribute('aria-pressed','true');
+      await expect(aboard('contact')).toContainText('On deck');
+    }
     await aboard('deck').selectOption('9');
     await expect(aboard('title')).toContainText('Bridge');
     await expect(stops.getByText('Prep')).toHaveCount(0);
@@ -101,7 +113,7 @@ test('board Scirocco, walk under thrust and return to the same flight', async ({
     await expect(aboard('air')).toContainText('550 kg');
   });
 
-  await test.step('Engineering shows four CO₂ tanks feeding the drive and separate reactor fuel', async () => {
+  await test.step('Engineering shows the main tanks, nacelle buffers and separate reactor fuel', async () => {
     await expect(aboard('tanks')).toBeHidden();
     await aboard('deck').selectOption('20');
     const tanks = aboard('tanks');
@@ -109,9 +121,14 @@ test('board Scirocco, walk under thrust and return to the same flight', async ({
     await expect(aboard('air')).toBeHidden();
     await expect(aboard('note')).toContainText('One fusion reactor');
     await expect(tanks.getByRole('link', { name: /See reactor/ })).toHaveAttribute('href', /#reactor$/);
-    await expect(tanks.getByRole('link', { name: /View tank cutaway/ })).toHaveAttribute('href', /#section\/tanks$/);
+    await expect(tanks.getByRole('link', { name: /Main tanks/ })).toHaveAttribute('href', /#section\/tanks$/);
+    await expect(tanks.getByRole('link', { name: /Nacelle buffers/ })).toHaveAttribute('href', /#section\/buffers$/);
+    await expect(tanks.locator('label')).toHaveText(['T01','T02','T03','T04','N01','N02','N03','N04']);
+    for (const side of ['Starboard','Dorsal','Port','Ventral']) {
+      await expect(tanks.getByRole('meter', { name: side + ' nacelle buffer', exact:true })).toHaveCount(1);
+    }
     const levels = await tanks.locator('meter').evaluateAll(meters => meters.map(m => Number(m.getAttribute('value'))));
-    expect(levels).toHaveLength(4);
+    expect(levels).toHaveLength(8);
     expect(levels[0]).toBeLessThan(1);
     expect(levels.every(fill => fill === levels[0])).toBe(true);
     expect(parseFloat(await aboard('co2-flow').innerText())).toBeGreaterThan(0);

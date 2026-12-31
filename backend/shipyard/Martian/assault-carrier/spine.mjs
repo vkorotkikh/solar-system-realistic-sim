@@ -12,7 +12,23 @@ const foreBelt = (gunCovers[0] + gunCovers[1]) / 2;
 const knuckle = 192.15, setback = 6.75;
 const lip = { width: 7.25, top: 2.25 };
 export const crownHeight = 30.4;
+export const lightHoist = { halfWidth: 1.15, aft: 151.8, fore: 155.2 };
 const rise = crownHeight - foot.y;
+
+// The spine floor, neck and troop hull share one opening. Keep the original
+// outer corners so the surrounding tapered armor still meets at the seams.
+export function hoistPlate(g, paint, corners, depth) {
+  const { halfWidth, aft, fore } = lightHoist;
+  const shape = new Shape(corners.map(([x,,z]) => new Vector2(x,z)));
+  shape.holes.push(new Path().moveTo(-halfWidth,aft).lineTo(halfWidth,aft)
+    .lineTo(halfWidth,fore).lineTo(-halfWidth,fore).closePath());
+  const plate = new Mesh(new ExtrudeGeometry(shape, {
+    depth:Math.abs(depth), bevelEnabled:false,
+  }), material(paint));
+  plate.rotation.x = Math.PI / 2;
+  plate.position.y = corners[0][1] + Math.max(0,-depth);
+  g.add(plate);
+}
 
 // The aft trunk has parallel rails. At the flare the foot steps out and
 // both edges of the sloped armor begin their long taper toward the bow.
@@ -185,7 +201,10 @@ function armor(deck, a, b, paint) {
 function join(deck, a, b) {
   // Keep the floor inside both sloping cheeks, even on the forward bevel.
   const inset = ([x,y,z]) => [x - Math.sign(x)*.84, y+.02, z];
-  strip(deck, 'black', inset(a[0]), inset(a[1]), inset(b[1]), inset(b[0]), [0,-.78,0]);
+  const floor = [inset(a[0]), inset(a[1]), inset(b[1]), inset(b[0])];
+  if (a[0][2] < lightHoist.aft && b[0][2] > lightHoist.fore) {
+    hoistPlate(deck, 'black', floor, -.78);
+  } else strip(deck, 'black', ...floor, [0,-.78,0]);
   armor(deck, a, b, 'plate');
 }
 
@@ -236,7 +255,8 @@ function neck(deck) {
   const low = shoulder.y - .1, high = foot.y + .1;
   const x = foot.x + offset(rake(high)) - .85;
   // Extend into the deck and tuck the forward end behind the launcher lintel.
-  strip(deck, 'black', [x,low,59], [x,high,59],
+  hoistPlate(deck, 'black', [[x,high,59], [-x,high,59], [-x,high,180], [x,high,180]], high-low);
+  strip(deck, 'black', [x,low,180], [x,high,180],
     [x,high,rake(high) - .04], [x,low,rake(low) - .04], [2*x,0,0]);
   loft(deck, 'black', [
     [51,0,14.5,12,.78,.2], [54,0,16.35,x,1.45,.25], [59,0,17.35,x,.45,.15],

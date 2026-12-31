@@ -17,6 +17,12 @@ export const flightSeats = stations.map(({x,y}) => ({
   x:flightOrigin.x+x, y:flightOrigin.y+y, z:plinth, yaw:0,
 }));
 const avionicsDeck = 165;
+// D01 markings face the cross aisle. Mirror X for the port bank.
+export const avionicsPanels = {
+  receiver: { x:6, y:4.6, z:2.36, w:2.9, h:.34 },
+  tracking: { x:6, y:-4.6, z:2.36, w:2.9, h:.34 },
+  diagnostics: { x:12.9, y:4.6, z:1.61, w:2.38, h:.84 },
+};
 const signs = [-1, 1];
 const up = new Vector3(0, 0, 1);
 
@@ -43,37 +49,56 @@ function place(g, parts, x, y, z, sign) {
   }
 }
 
-function vault(g) {
-  // Accessible cards below the cooling manifolds, with a clear service aisle.
-  drum(g, 'black', 0, 0, .138, 2.338, .276, 12);
-  drum(g, 'slate', 0, 0, 3.413, 2.037, 6.231, 12);
-  for (const h of [.274, 2.82, 5.633, 6.511]) {
-    drum(g, 'steel', 0, 0, h, 2.195, .239, 12);
-    drum(g, 'oxide', 0, 0, h + .083, 2.216, .049, 12);
+// D01 cabinets face local -Y. The sign backing is 5 mm behind its decal.
+function signalBank(panel, receiver) {
+  const g = new Group();
+  const { z, w, h } = panel;
+  block(g, 'black', 0, .8, .095, 5.76, 1.56, .19);
+  block(g, 'slate', 0, .84, 1.16, 5.64, 1.38, 1.96);
+  loft(g, 'steel', [
+    [2.12, 0, .82, 5.74, 1.57, .1], [2.58, 0, .82, 5.74, 1.57, .1],
+    [2.74, 0, .82, 5.41, 1.33, .12],
+  ]);
+  block(g, 'black', 0, .025, z, w+.08, .04, h+.04);
+  for (const side of signs) {
+    // End shields, recessed breakers and a task strip below the header.
+    const x = side*2.66;
+    block(g, 'plate', x, .8, 1.16, .34, 1.58, 1.98);
+    block(g, 'black', x, .006, 1.31, .195, .045, .64);
+    block(g, 'oxide', x, -.033, 1.36, .106, .079, .265);
+    block(g, 'oxide', side*2.116, .033, z, .982, .026, .23);
+    block(g, 'ion', side*1.276, .057, 2.112, 2.366, .06, .032);
   }
-  // A clamped inspection hatch sits just below the forward pressure cap.
-  drum(g, 'black', 0, 0, 6.642, 1.873, .036, 12);
-  drum(g, 'plate', 0, 0, 6.673, 1.435, .034, 12);
-  drum(g, 'oxide', 0, 0, 6.696, .779, .029, 12);
-  drum(g, 'slate', 0, 0, 6.713, .609, .021, 12);
-  for (let i = 0; i < 12; i++) {
-    const a = (i + .5) * Math.PI / 6, dx = Math.sin(a), dy = Math.cos(a);
-    block(g, 'edge', dx * 1.619, dy * 1.619, 6.683, .196, .637, .065, -a);
-    block(g, 'black', dx * 1.019, dy * 1.019, 6.697, .249, .344, .027, -a);
-    // Pair each bay of electronics with a sealed, full-height return plenum.
-    if (i % 2) {
-      block(g, 'plate', dx * 2, dy * 2, 2.996, .73, .152, 5.13, -a);
-      continue;
+  for (let i=0; i<6; i++) {
+    const x = (i-2.5)*.823;
+    // Shield each line-replaceable unit, with its own rear access panel.
+    block(g, 'black', x, .142, 1.163, .785, .075, 1.886);
+    block(g, 'plate', x, 1.548, 1.16, .795, .042, 1.867);
+    block(g, 'steel', x, 1.584, 1.26, .327, .054, .078);
+    block(g, 'plate', x, .085, .462, .725, .054, .413);
+    for (let n=0; n<3; n++) block(g, 'black', x, .056, .37+n*.085, .534, .027, .039);
+    if (receiver) {
+      // Horizontal amplifier drawers have a captive pull and link light.
+      for (let j=0; j<4; j++) {
+        const height = .885+j*.34;
+        block(g, 'plate', x, .089, height, .724, .057, .308);
+        block(g, 'black', x, .057, height, .499, .026, .109);
+        block(g, 'edge', x-.071, .029, height, .277, .051, .04);
+        block(g, 'ion', x+.175, .039, height, .067, .023, .032);
+      }
+    } else {
+      // Processor blades slide out individually below the patch panel.
+      for (let j=0; j<4; j++) {
+        const u = x+(j-1.5)*.181;
+        block(g, 'steel', u, .077, 1.194, .153, .066, .956);
+        block(g, 'edge', u, .032, 1.116, .043, .033, .482);
+        block(g, 'ion', u, .038, 1.543, .046, .014, .073);
+      }
+      block(g, 'plate', x, .084, 1.875, .712, .066, .332);
+      for (let j=0; j<4; j++) block(g, 'black', x+(j-1.5)*.15, .036, 1.88, .092, .043, .13);
     }
-    block(g, 'black', dx * 2, dy * 2, 1.536, .917, .176, 2.173, -a);
-    for (let j = 0; j < 6; j++) {
-      const z = .654 + .342 * j;
-      block(g, 'plate', dx * 2.094, dy * 2.094, z, .826, .077, .27, -a);
-      block(g, 'ion', dx * 2.138 + dy * .273, dy * 2.138 - dx * .273, z, .148, .028, .038, -a);
-    }
-    block(g, 'steel', dx * 2, dy * 2, 4.201, .699, .192, 2.417, -a);
-    block(g, 'edge', dx * 2.12, dy * 2.12, 4.201, .088, .079, 2.382, -a);
   }
+  return g;
 }
 
 // The hand controls travel with the seat. Both mount on the forward ends
@@ -288,49 +313,128 @@ function flightStation(director = false) {
   return g;
 }
 
-// Each forward receiver has an isolated pedestal, a finned amplifier and
-// a tapered feedthrough to the sensor array beyond the pressure cap.
-function receiver(g, x, y) {
-  drum(g, 'slate', x, y, .18, 2.04, .36, 12, 1.84);
-  drum(g, 'steel', x, y, .61, 1.59, .54, 12, 1.2);
-  drum(g, 'black', x, y, 2.21, 1.12, 2.78, 24);
-  for (let i = 0; i < 12; i++) {
-    const a = i * Math.PI / 6, dx = Math.sin(a), dy = Math.cos(a);
-    block(g, 'plate', x + dx * 1.31, y + dy * 1.31, 2.2, .15, .54, 2.48, -a);
-    drum(g, 'edge', x + dx * 1.72, y + dy * 1.72, .4, .088, .13, 6);
+// The forward wing carries the maintenance display. Its counterpart
+// across the aisle protects the power converters and their disconnects.
+function serviceWing(diagnostic) {
+  const g = new Group();
+  const { z, w, h } = avionicsPanels.diagnostics;
+  block(g, 'black', 0, .84, .105, 4.7, 1.55, .21);
+  block(g, 'slate', 0, .87, 1.295, 4.54, 1.415, 2.17);
+  loft(g, 'plate', [
+    [2.33, 0, .829, 4.72, 1.6, .069], [2.51, 0, .829, 4.72, 1.6, .069],
+    [2.74, 0, .85, 4.27, 1.35, .136],
+  ]);
+  block(g, 'oxide', 0, .026, 2.417, 4.21, .026, .076);
+  for (const s of signs) {
+    const x = s*1.84;
+    block(g, 'steel', x, .794, 1.264, .937, 1.571, 2.19);
+    block(g, 'black', x, .017, 1.133, .682, .056, 1.568);
+    for (let i=0; i<7; i++) block(g, 'plate', x, -.016, .493+.115*i, .588, .062, .062);
+    block(g, 'edge', x, -.028, 1.585, .28, .059, .386);
+    block(g, 'oxide', x, -.063, 1.629, .154, .072, .156);
+    block(g, 'ion', x, -.058, 1.445, .082, .013, .034);
+    if (!diagnostic) {
+      const u = s*.672;
+      block(g, 'black', u, .121, 1.286, 1.285, .104, 2.027);
+      block(g, 'plate', u, .068, 1.286, 1.18, .061, 1.926);
+      for (const height of [.6, 2.01]) block(g, 'slate', u, .031, height, 1.021, .063, .098);
+      block(g, 'black', s*.244, .029, 1.279, .155, .06, .634);
+      block(g, 'edge', s*.244, -.022, 1.279, .047, .081, .483);
+    }
   }
-  for (const z of [.96, 3.46]) {
-    drum(g, 'steel', x, y, z, 1.63, .21, 24);
-    drum(g, 'oxide', x, y, z, 1.65, .076, 24);
+  if (diagnostic) {
+    block(g, 'steel', 0, .123, z, w+.26, .128, h+.182);
+    block(g, 'black', 0, .036, z, w+.094, .062, h+.072);
+    block(g, 'ion', 0, .035, 2.348, 2.28, .055, .03);
+    // Cantilevered test bench with a recessed instrument mat, two
+    // selector strips and a pair of capped probe sockets.
+    loft(g, 'steel', [
+      [.88, 0, -.096, 2.28, .648, .114], [.973, 0, -.17, 2.673, .819, .093],
+      [1.025, 0, -.17, 2.673, .819, .093],
+    ]);
+    block(g, 'black', 0, -.24, 1.029, 1.1, .46, .016);
+    block(g, 'oxide', 0, -.579, .997, 2.124, .006, .014);
+    for (const s of signs) {
+      block(g, 'slate', s*.841, -.234, 1.04, .467, .38, .034);
+      for (let i=0; i<4; i++) {
+        const x = s*(.69+.101*i);
+        block(g, 'black', x, -.255, 1.059, .086, .199, .017);
+        block(g, i===3 ? 'oxide' : 'plate', x, -.258, 1.074, .072, .115, .024);
+        block(g, 'ion', x, -.116, 1.059, .026, .017, .009);
+      }
+      drum(g, 'edge', s*1.178, -.196, 1.039, .061, .029, 10);
+      drum(g, 'black', s*1.178, -.196, 1.061, .044, .021, 10);
+    }
   }
-  drum(g, 'slate', x, y, 4.02, 1.37, .94, 12);
-  drum(g, 'plate', x, y, 5.245, 1.37, 1.51, 12, .64);
-  drum(g, 'black', x, y, 6.32, .61, .69, 16);
-  for (const z of [4.53, 6.62]) drum(g, 'steel', x, y, z, 1.49, .19, 12);
-  drum(g, 'edge', x, y, 6.726, .98, .048, 16, .87);
-  drum(g, 'black', x, y, 6.746, .72, .022, 16);
+  return g;
 }
 
-// The supply and return pass over the lift aisle and feed both receivers.
-function avionics(g) {
-  const rack = new Group();
-  vault(rack);
+// Protect the feeds behind the service aisle. Each side has its own
+// cooling loop, cable trays and pressure feedthroughs, clear of the lift.
+function avionicsTrays(g, side) {
+  const { receiver, diagnostics } = avionicsPanels;
+  const rx = side*receiver.x, desk = side*diagnostics.x;
+  const row = receiver.y+.82, rear = 10.84;
   for (const s of signs) {
-    for (const x of [4.526, 10.34, 16.126]) place(g, rack, x * s, -7.226, 0, -1);
-    place(g, rack, 13.4 * s, 7.226, 0, 1);
-    receiver(g, s * 6.04, 7.568);
+    const y = s*rear;
+    for (const x of [rx, desk]) {
+      // Heat exchanger cassettes slide straight out into the rear aisle.
+      block(g, 'black', x, y, .14, 5.5, 2.66, .28);
+      loft(g, 'slate', [
+        [.27, x, y, 5.39, 2.54, .2], [3.31, x, y, 5.39, 2.54, .2],
+        [3.97, x, y, 4.02, 2.25, .16],
+      ]);
+      for (const hand of signs) {
+        const u = x+hand*1.27;
+        block(g, 'plate', u, y-s*1.29, 1.735, 2.38, .143, 2.591);
+        block(g, 'black', u, y-s*1.371, 1.644, 2.104, .052, 1.998);
+        for (let i=0; i<7; i++) {
+          block(g, 'steel', u, y-s*1.42, .84+i*.264, 1.976, .117, .127).rotation.x = s*.31;
+        }
+        block(g, 'oxide', u, y-s*1.36, 2.828, 2.06, .052, .092);
+        block(g, 'steel', u, y+s*1.28, 1.757, 2.355, .094, 2.817);
+        block(g, 'edge', u, y+s*1.347, 1.641, .618, .07, .086);
+      }
+      block(g, 'steel', x, y, 5.306, 1.88, 1.72, 2.716);
+      for (const z of [4.2, 6.6]) block(g, 'plate', x, y, z, 2.54, 2.138, .32);
+      for (const line of signs) {
+        const finish = line > 0 ? 'oxide' : 'edge';
+        const u = x+line*.51;
+        drum(g, finish, u, y-s*.89, 5.4, .127, 2.1, 10);
+        drum(g, finish, u, s*(rear+row)/2, 4.056, .105, rear-row, 10).rotation.x = Math.PI/2;
+      }
+      // Insulated drop and a bolted junction box above the cabinet.
+      block(g, 'slate', x, s*row, 3.317, 1.175, .865, 1.185);
+      block(g, 'plate', x, s*row, 3.994, 1.438, 1.141, .702);
+      block(g, 'oxide', x, s*(row-.577), 3.99, 1.193, .044, .12);
+      block(g, 'steel', x, s*row, 2.809, 1.705, 1.106, .162);
+    }
     for (const line of signs) {
-      const finish = line > 0 ? 'oxide' : 'edge';
-      const z = 4.02 + line * .219;
-      drum(g, finish, s * 10.34, -7.226, z, .141, 11.6, 12).rotation.y = Math.PI / 2;
-      drum(g, finish, s * 13.4, -.6, z, .141, 13.252, 12).rotation.x = Math.PI / 2;
-      drum(g, finish, s * 9.72, 7.568, z, .141, 7.36, 12).rotation.y = Math.PI / 2;
+      drum(g, line > 0 ? 'oxide' : 'edge', (rx+desk)/2, s*row+.18*line,
+        3.99, .089, diagnostics.x-receiver.x, 10).rotation.y = Math.PI/2;
     }
-    for (const y of [-7.226, -3.255, 0, 3.255]) {
-      block(g, 'slate', s * 13.4, y, 4.02, .492, .396, .901);
-      block(g, 'steel', s * 13.4, y, 5.541, .161, .177, 2.402);
-      block(g, 'plate', s * 13.4, y, 6.66, .786, .601, .2);
-    }
+  }
+  block(g, 'slate', rx, 0, 3.809, .922, 2*row, .146);
+  for (const line of signs) {
+    drum(g, line > 0 ? 'oxide' : 'edge', rx+line*.216, 0, 4.006, .127, 2*row, 10).rotation.x = Math.PI/2;
+  }
+  for (const y of [-3, 0, 3]) {
+    block(g, 'steel', rx, y, 3.95, 1.066, .231, .55);
+    block(g, 'steel', rx, y, 5.43, .175, .2, 2.47);
+    block(g, 'plate', rx, y, 6.66, .793, .6, .2);
+  }
+}
+
+function avionics(g) {
+  const { receiver, tracking, diagnostics } = avionicsPanels;
+  const receivers = signalBank(receiver, true), processors = signalBank(tracking, false);
+  const station = serviceWing(true), converters = serviceWing(false);
+  for (const s of signs) {
+    place(g, receivers, s*receiver.x, receiver.y, 0, 1);
+    place(g, processors, s*tracking.x, tracking.y, 0, -1);
+    place(g, station, s*diagnostics.x, diagnostics.y, 0, 1);
+    place(g, converters, s*diagnostics.x, tracking.y, 0, -1);
+    avionicsTrays(g, s);
   }
 }
 

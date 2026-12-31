@@ -7,8 +7,13 @@
   "nozzleRadiusM": 7,
   "driveCaseRadiusM": 9.25,
   "tankRadiusM": 6.25,
-  "tankAftM": 56,
-  "tankLengthM": 28,
+  "tankAftM": 60,
+  "tankLengthM": 24,
+  "nacelleTank": {"aftM": 16, "lengthM": 16, "radiusM": 3.125},
+  "launchers": {
+    "main": {"pitch": 6.5, "y": 8.9, "offset": 1, "radius": 0.55, "length": 5},
+    "light": {"pitch": 5.26, "y": 13.48, "radius": 0.28, "length": 2.6}
+  },
   "tankAxes": [[9, 8], [-9, 8], [-9, -8], [9, -8]],
   "dropshipStations": [96, 108, 120],
   "dropshipLengthM": 22,

@@ -104,6 +104,29 @@ const overhead = id => {
 const stations = {tanks:Math.round(70*hullScale), recon:overhead(13), troops:overhead(11),
   bridge:commandDeck.stationM + 4.5, crew:overhead(3), flight:commandDeck.stationM+5.5,
   filters:overhead(8), prep:overhead(13)-.5};
+// Stations are metres from the stern, including the deck datum. Keep
+// each inspection cut on the half-metre slider grid.
+const inspections = new Map();
+const inspect = $('#inspect');
+const inspectionCuts = {
+  buffers: [32, 'Nacelle buffers', 'Each drive case carries one CO₂ buffer. Together they hold one seventh of the propellant.', 0, 0, 84, 84],
+  cooling: [99.5, 'Keel cooling', 'Four divided bays carry heat exchangers on either side of the center aisle. The outboard pipes follow the keel.', 0, -22.5, 60, 14],
+  ready: [144, 'Chariot ready rooms', 'Two six-person kit rooms open onto the transfer sleeve for Chariot 02. Stairs meet the boarding sill.', 0, -20.25, 40, 15],
+  flanks: [147, 'Flank galleries', 'Outboard liners shield inspection passages, filter stores and cable runs on both sides of the pressure hull.', 0, 0, 82, 35],
+  air: [154.5, 'Air distribution', 'Protected supply and return ducts run above the occupied decks. Cross walls separate the ventilation bays.', 0, 18.5, 35, 9],
+  spine: [188, 'Spine magazine', 'Two armored sections carry 48 light rounds. A protected hoist feeds the staging racks above the main launchers.', 0, 29.7, 15, 11],
+  repairs: [197.5, 'Damage control', 'Twelve patch skids and 24 telescoping shores sit between the training bay and the forward workshop.', 0, -20, 48, 15],
+  stores: [210.5, 'Forward replenishment', 'Forty-eight cargo cases ride below the magazines. A rail hoist serves the workshop and inspection drones.', 0, -20, 50, 15],
+  ammo: [215, 'Reload magazines', 'Three racks hold 60 main reloads. Ten smaller rounds wait above the breeches, separate from the spine reserve.', 0, 2, 60, 39],
+  tubes: [236.5, 'Bow launchers', 'Each octagonal cover serves four main rounds. The five smaller launchers each carry one light round.', 0, 14.5, 48, 17],
+};
+for (const [key,[station,title,note,x,y,w,h]] of Object.entries(inspectionCuts)) {
+  const route = 'section/'+key;
+  stations[key] = station;
+  inspections.set(station,{route,title,note,view:{dir:[-.045,.065,1],at:[x,y,station-1],w,h}});
+  inspect.add(new Option(title,route));
+}
+inspect.onchange = () => { if (inspect.value) navigate(inspect.value); };
 const plane = new T.Plane();
 const back = new T.Plane(new T.Vector3(0,0,1));
 const dropships = ship.children.filter(part => part.name.startsWith('Dropship '));
@@ -174,9 +197,12 @@ function movePlane() {
   $('#location').textContent = transverse && floor ? floor.id+' · '+floor.name : 'Cutaway';
   $('#note').textContent = transverse && floor ? floor.note : transverse || m
     ? 'Move the section plane to inspect the hull.'
-    : 'Cabins opened for inspection. Select a label to explore the reconstructed decks.';
+    : 'Choose a label or use Systems to inspect a compartment.';
+  const focus = transverse && inspections.get(m);
+  inspect.value = focus ? focus.route : '';
   if (transverse) {
-    const info = m === stations.tanks ? ['Propellant and fuel','Four blue CO₂ tanks feed the drives. Four narrow, orange-banded vessels hold deuterium for the single reactor.']
+    const info = focus ? [focus.title,focus.note]
+      : m === stations.tanks ? ['Propellant and fuel','Four blue tanks hold six sevenths of the CO₂. The balance rides in the nacelles. Orange bands identify reactor fuel.']
       : m === stations.filters ? ['D08 · Air treatment','Two protected banks filter dust and remove CO₂ from cabin air. The risers at the rear of the racks serve all 20 decks.']
       : m === stations.prep ? ['D13 · Marine prep','Twelve kits and four Goliath service frames flank the boarding tube to Chariot 02. The lift connects to Chariot 03 on D09 and Chariot 01 on D17.']
       : m === stations.flight ? ['D09 · Flight control','The pilot, navigator and flight director sit beside the armored command capsule. D01 holds remote sensors and electronics.']
@@ -233,8 +259,10 @@ function setPlane(across, metres = across ? stations.troops : 0) {
   slice.setAttribute('aria-label', across ? 'Distance from stern' : 'Offset from centerline');
   movePlane();
   const m = slice.valueAsNumber;
+  const focus = inspections.get(m);
   const view = !across
     ? {dir:[-1,0,0], at:[m,-4,layout.lengthM/2], w:295, h:131, portrait:true}
+    : focus ? {...focus.view,at:[...focus.view.at]}
     : m === stations.flight ? {dir:[.09,-.16,1],at:[-7.8,6.15,m-3],w:27,h:16.5}
     : m === stations.prep ? {dir:[.07,.54,1],at:[0,-7.1,m-2],w:32,h:17}
     : m === stations.filters ? {dir:[.16,-.61,1],at:[0,10,m-2],w:36,h:15}
@@ -455,7 +483,7 @@ function select(event) {
     // slider gives a literal slice through the walls at all other offsets.
     const reveal = [new T.Plane(new T.Vector3(1,0,0),-5.45)];
     for (const section of decks.children) {
-      if (/^(Crew quarters|Marine quarters)/.test(section.name)) {
+      if (/^(Crew quarters|Marine quarters|Chariot ready rooms)/.test(section.name)) {
         section.traverse(part => { if (part.isMesh) part.material.clippingPlanes = reveal; });
       }
     }

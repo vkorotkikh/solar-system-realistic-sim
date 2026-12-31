@@ -121,7 +121,9 @@ try {
   await page.locator('#bay-return').click();
   await expect(deploy).toBeVisible();
   await view('section');
-  await expect(page.locator('#annotations a')).toHaveCount(11);
+  await expect(page.locator('#annotations a')).toHaveCount(12);
+  await expect(page.locator('#annotations a[href="#trainer/hull"]')).toBeVisible();
+  await expect(page.locator('#annotations a[href="#section/ammo"]')).toBeVisible();
   await expect(page.locator('#annotations a[href="#boat"]')).toBeVisible();
   await expect(page.locator('#annotations a[href="#plan/D09"]')).toHaveText('Bridge / CIC');
   await expect(page.locator('#annotations a[href="#section/filters"]')).toBeVisible();
@@ -153,6 +155,29 @@ try {
   await expect(slice).toHaveValue('153');
   await axis('longitudinal').click();
   await expect(slice).toHaveValue('0');
+
+  const inspectors = [
+    ['buffers',32,'nacelle-buffers'], ['cooling',99.5,'keel-cooling'],
+    ['ready',144,'ready-rooms'], ['flanks',147,'service-galleries'],
+    ['air',154.5,'ducts'], ['spine',188,'spine-magazine'],
+    ['repairs',197.5,'repair-depot'], ['stores',210.5,'forward-stores'],
+    ['ammo',215,'magazines'], ['tubes',236.5,'bow-tubes'],
+  ];
+  for (const [zone, metres, photo] of inspectors) {
+    await page.selectOption('#inspect','section/'+zone);
+    await page.waitForURL(url.href+'#section/'+zone);
+    await expect(slice).toHaveValue(String(metres));
+    await capture(photo);
+  }
+  await page.selectOption('#inspect','trainer/hull');
+  await expect(page.locator('#location')).toContainText('165–181 m');
+  await capture('trainer-hull');
+  await page.click('#trainer-compare');
+  await expect(page.locator('#trainer-compare')).toHaveText('Show in hull');
+  await capture('boarding-trainer');
+  await view('section');
+  await page.selectOption('#inspect','plan/D01');
+  await expect(page.locator('#location')).toHaveText('D01 · Avionics');
 
   await view('stack');
   await expect(page.locator('#schedule option')).toHaveCount(20);
@@ -214,12 +239,12 @@ try {
       if (name === 'section') await axis('transverse').click();
       const size = await page.locator('html').evaluate(el => [el.scrollWidth, el.scrollHeight]);
       assert.deepEqual(size, [width, height], `${name} overflows at ${width}×${height}`);
-      assert.ok((await canvas.boundingBox()).height > 120);
+      assert.ok((await canvas.boundingBox()).height > 120, `${name} canvas at ${width}×${height}`);
     }
   }
   await page.goto(new URL('./gallery.html', import.meta.url).href);
   const tiles = page.locator('.tile');
-  await expect(tiles).toHaveCount(114);
+  await expect(tiles).toHaveCount(128);
   await tiles.locator('img').evaluateAll(images => Promise.all(images.map(image => {
     image.loading = 'eager';
     return image.decode();
@@ -229,7 +254,7 @@ try {
     await tiles.first().click();
     await expect(page.locator('#inspect')).toHaveAttribute('href','index.html#overview');
     await page.keyboard.press('ArrowLeft');
-    await expect(page.locator('#caption')).toContainText('114 / 114');
+    await expect(page.locator('#caption')).toContainText('128 / 128');
     await page.click('#next');
     await expect(page.locator('#download')).toHaveAttribute('href','views/carrier.jpg');
     assert.equal(await page.locator('html').evaluate(el => el.scrollWidth),width);
@@ -259,6 +284,9 @@ try {
     ['goliath-worn','&deck=13&station=goliath'],
     ['skiff-marine-cabin','index.html#cabin'], ['skiff-profile','index.html#airframe/stowed'], ['skiff-beam','index.html#skiff-plan'], ['skiff-flight-deck','index.html#boat'],
     ['airframe','index.html#airframe'], ['cabin','index.html#cabin'], ['railgun','index.html#railgun'],
+    ...inspectors.map(([zone,,photo]) => [photo,'index.html#section/'+zone]),
+    ['trainer-hull','index.html#trainer/hull'], ['boarding-trainer','index.html#trainer'],
+    ['tracking','&deck=1&station=tracking'], ['diagnostics','&deck=1&station=diagnostics'],
     ['filters','index.html#section/filters'], ['prep-plan','index.html#section/prep'],
     ['flight-control','index.html#section/flight'], ['flight-plan','index.html#plan/D01'],
     ['avionics','&aboard=walk&deck=1'], ['briefing','&aboard=walk&deck=2'],

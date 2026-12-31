@@ -23,8 +23,22 @@ const profileX = z => 20 + z * profileScale;
 const profileY = y => 130 - y * profileScale;
 byId('boat').setAttribute('transform', `translate(0 ${profileY(DROPSHIP_BERTH_Y_M + DROPSHIP_COM_Z_M)}) scale(${profileScale/3})`);
 DROPSHIP_STATIONS.forEach((z,i) => byId('lander' + (i + 1)).setAttribute('x', profileX(z)));
-const tank = scirocco.tanks[0];
-byId('tank').setAttribute('x', profileX(tank.aftEndM[2]));
+// Split the silhouette of port/starboard pairs so both levels are visible.
+const gauges = scirocco.tanks.map(tank => {
+  const [, y, z] = tank.aftEndM;
+  const row = scirocco.tanks.filter(({aftEndM}) => aftEndM[1] === y && aftEndM[2] === z);
+  const height = 2 * tank.radiusM * profileScale / row.length;
+  const level = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  level.setAttribute('x', profileX(z));
+  level.setAttribute('y', profileY(y + tank.radiusM) + row.indexOf(tank) * height);
+  level.setAttribute('width', tank.lengthM * profileScale);
+  level.setAttribute('height', height);
+  const shell = level.cloneNode();
+  shell.setAttribute('fill', '#0d2433');
+  level.classList.add('level');
+  byId('tanks').append(shell, level);
+  return level;
+});
 if (location.protocol === 'file:') byId('fly').href = 'http://127.0.0.1:5173/?flight=scirocco';
 else if (location.pathname.includes('/shipyard/scirocco/')) byId('fly').href = '../../?flight=scirocco';
 
@@ -56,7 +70,8 @@ function update() {
   set('com', format(burn.end.com.z, 2));
   set('dorsal', format(burn.end.com.y, 2));
   byId('datum').setAttribute('transform', `translate(${profileX(burn.end.com.z)} ${profileY(burn.end.com.y)})`);
-  byId('tank').setAttribute('width', profileScale * tank.lengthM * burn.fuel / scirocco.propellantKg);
+  gauges.forEach((level,i) => level.setAttribute('width',
+    profileScale * scirocco.tanks[i].lengthM * burn.fuel / scirocco.propellantKg));
   set('force', format(burn.thrust / 1e9, 3));
   set('flow', format(burn.flow, 3));
   set('load', format(burn.load * 100, 2));
@@ -92,6 +107,8 @@ update();
 set('manifest', `${scirocco.crew.complement} crew and ${scirocco.marines} Marines (${scirocco.forceRecon} in Force Recon)`);
 set('personnel', format(crewMassKg(scirocco) / 1000, 1));
 set('capacity', format(scirocco.propellantKg / 1000, 1));
+const bufferKg = scirocco.tanks.slice(-scirocco.nozzles.length).reduce((kg,tank) => kg + tank.capacityKg, 0);
+set('buffers', format(bufferKg / 1000, 1));
 set('departureMass', format(departureMassKg / 1000, 1));
 set('departureThrust', format(departureThrustN / 1e9, 3));
 set('rcs', format(maxRcsFlow * 1000, 2));

@@ -20,9 +20,8 @@ function marking(g, text, size, x, y, z, side = 1) {
 }
 
 function compartment(g) {
-  // The outer shell sits between the two transverse braces, providing
-  // exactly four clear storeys between the pit floor and the roof.
-  const skin = .16;
+  // Leave 78.75 mm on each side of the 10 m room and its two skins.
+  const skin = .13;
   for (const z of [-pitch-skin/2,3*pitch+skin/2]) {
     block(g,'steel',0,mid,z,width+2*skin,length+2*skin,skin);
   }

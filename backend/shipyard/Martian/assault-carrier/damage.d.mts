@@ -97,7 +97,7 @@ export interface DamageState {
   readonly pressure: number;
   readonly thrust: number;
   readonly attitude: number;
-  /** Fraction of the maximum leak rate. */
+  /** Fraction of the maximum CO₂ leak rate, weighted by main and nacelle tank capacity. */
   readonly tankLeak: number;
 }
 

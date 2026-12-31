@@ -58,16 +58,17 @@ function tracing() {
 }
 
 // Identical sections are contiguous in the two batches. Tint their existing
-// vertex buffers only on a hit or repair, keeping the entire cluster in two draws.
-function healthTint(batch: ReturnType<ReturnType<typeof tracing>['mount']>, count: number, offline: Color) {
+// vertex buffers only on a hit or repair, keeping each bank in two draws.
+function healthTint(batch: ReturnType<ReturnType<typeof tracing>['mount']>, count: number, offline: Color, first = 0) {
   const colors = [batch.skin,batch.edges].map(part => {
     const buffer = part.geometry.attributes.color;
     return { buffer, original:buffer.array.slice() };
   });
   const previous = Array(count).fill(1);
   return (health: number[]) => {
-    health.forEach((value,i) => {
-      if (value === previous[i]) return;
+    for (let i=0; i<count; i++) {
+      const value = health[first+i];
+      if (value === previous[i]) continue;
       previous[i] = value;
       for (const {buffer,original} of colors) {
         const size = buffer.count / count;
@@ -77,7 +78,7 @@ function healthTint(batch: ReturnType<ReturnType<typeof tracing>['mount']>, coun
         }
         buffer.needsUpdate = true;
       }
-    });
+    }
   };
 }
 
@@ -113,35 +114,55 @@ function propulsion(model: Group) {
 }
 
 function tankage(model: Group) {
-  model.scale.setScalar(.03);
-  const hardware = tracing(), inventory = tracing();
-  const {tankAxes, tankRadiusM: r, tankLengthM: h} = layout;
+  model.scale.setScalar(.017);
+  const hardware = tracing();
+  const {tankAxes, tankAftM: aft, tankLengthM: h, nozzles, nacelleTank} = layout;
+  // Scale each bank about its own aft face. A common origin would move
+  // the shorter buffers through the hull as the charge fell.
+  function bank(axes: number[][], z: number, r: number, length: number, first: number) {
+    const inventory = tracing(), fill = new Group();
+    fill.position.z = z;
+    model.add(fill);
+    for (const [x,y] of axes) {
+      hardware.sweep(x,y,[[r,z],[r,z+length]],cyan,4);
+      for (let i=1; i<4; i++) hardware.sweep(x,y,[[r,z+i*length/4]],blue);
+      inventory.sweep(x,y,[[0,0],[r-.3,0],[r-.3,length],[0,length]],cyan);
+    }
+    const tint = healthTint(inventory.mount(fill,.28),axes.length,new Color(0xff3515),first);
+    return (fraction: number, tanks?: number[]) => {
+      if (tanks) tint(tanks);
+      fill.visible = fraction > 0;
+      fill.scale.z = fraction;
+    };
+  }
+  const main = bank(tankAxes,aft,layout.tankRadiusM,h,0);
+  const buffers = bank(nozzles,nacelleTank.aftM,nacelleTank.radiusM,nacelleTank.lengthM,tankAxes.length);
+  const top = aft+h;
   for (const [x,y] of tankAxes) {
-    hardware.sweep(x,y,[[r,0],[r,h]],cyan,4);
-    hardware.sweep(x,y,[[.8,-1],[.8,h+1]],ice);
-    for (let i=1; i<4; i++) hardware.sweep(x,y,[[r,i*h/4]],blue);
+    hardware.sweep(x,y,[[.8,aft-1],[.8,top+1]],ice);
     for (const sign of [-1,1]) {
       const riser = x+Math.sign(x)*7.35;
-      hardware.sweep(riser,y+sign,[[.65,-1],[.65,h+1]],sign>0 ? orange : cyan,2,8);
-      for (const z of [-1,h+1]) {
+      hardware.sweep(riser,y+sign,[[.65,aft-1],[.65,top+1]],sign>0 ? orange : cyan,2,8);
+      for (const z of [aft-1,top+1]) {
         hardware.segment([riser,y+sign,z],[x,y,z],ice);
         hardware.sweep(riser,y+sign,[[.95,z-.4],[.95,z+.4]],ice,4,8);
       }
     }
-    inventory.sweep(x,y,[[0,0],[r-.3,0],[r-.3,h],[0,h]],cyan);
   }
-  hardware.sweep(0,0,[[5.1,-1.75],[5.1,h+1.75]],blue,6,12);
-  for (let i=0; i<7; i++) hardware.sweep(0,0,[[5.5,(i+.5)*h/7]],orange);
+  hardware.sweep(0,0,[[5.1,53],[5.1,top]],blue,6,12);
+  for (let i=0; i<7; i++) hardware.sweep(0,0,[[5.5,aft+(i+.5)*h/7]],orange);
+  for (const [x,y] of nozzles) {
+    const pump = nacelleTank.aftM-1.24, inlet = nacelleTank.aftM+nacelleTank.lengthM+1.66;
+    const reach = 1 + 4.6/Math.hypot(x,y);
+    hardware.sweep(x,y,[[1.08,pump-.57],[1.08,pump+.57]],orange,4,8);
+    hardware.sweep(x,y,[[.32,pump],[.32,inlet]],ice,2,8);
+    for (const z of [pump,inlet]) hardware.segment([x,y,z],[x*reach,y*reach,z],ice);
+    hardware.segment([x*reach,y*reach,pump],[x*reach,y*reach,inlet],cyan);
+  }
   hardware.mount(model);
-  // A common inventory gauge for the four equal-feed vessels. Scaling about
-  // their aft ends shows the remaining mass fraction even in zero gravity.
-  const fill = new Group();
-  model.add(fill);
-  const tint = healthTint(inventory.mount(fill,.28),tankAxes.length,new Color(0xff3515));
   return (fraction: number, tanks?: number[]) => {
-    if (tanks) tint(tanks);
-    fill.visible = fraction > 0;
-    fill.scale.z = fraction;
+    main(fraction,tanks);
+    buffers(fraction,tanks);
   };
 }
 
@@ -234,12 +255,12 @@ export function engineeringProjectors(flight: MarsFlight) {
     if (hit !== previousHit) {
       previousHit = hit;
       drives = damage?.drives;
-      vessels = layout.tankAxes.map((_,i) =>
+      vessels = flight.vehicle.tanks.map((_,i) =>
         damage?.compartments.find(c => c.id === 'tank'+(i+1))?.health ?? 1);
     }
     const thrust = flight.nozzleThrust, fraction = flight.propellant / flight.vehicle.propellantKg;
     pose(drive.model,-1.06,.38+flight.elapsed*.12,20);
-    pose(tanks.model,-.5,.45-flight.elapsed*.1,layout.tankLengthM/2);
+    pose(tanks.model,-.92,.45-flight.elapsed*.1,(layout.nacelleTank.aftM+layout.tankAftM+layout.tankLengthM)/2);
     drive.scan.position.z = .74 + .55*Math.sin(flight.elapsed*.83);
     tanks.scan.position.z = .74 - .55*Math.sin(flight.elapsed*.83);
     const load = thrust/flight.vehicle.thrustN;

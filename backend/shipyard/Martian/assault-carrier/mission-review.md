@@ -8,9 +8,9 @@ The interactive [architecture diagram](../../../../docs/goliath/architecture.htm
 
 [Inspect the bay](index.html#trainer) · [Show in hull](index.html#trainer/hull) · [Start the drill](goliath-range.html#trainer)
 
-This design puts a 43 × 10 × 16 m compartment beneath the forward magazines, 203–219 m from the stern. Inside it, a UNN training hull stands three decks tall above a service pit. The pit gives the pod cradle and floor supports room under the course. It stays outside the playable area. The mock hull and the cutaway use the same partitions and lift position.
+This design puts a 43 × 10 × 16 m compartment beside Chariot 03, 165–181 m from the stern. The service pit aligns with D08 and the three training floors align with D07–D05. Inside it, a UNN training hull stands three decks tall above a service pit. The pit gives the pod cradle and floor supports room under the course. It stays outside the playable area. The mock hull and the cutaway use the same partitions and lift position.
 
-Open **Boarding drill** from D01, D10 or D13. The separate exercise starts at the carrier end of the gangway, about 11 m from the boarding mark. Mosquito 01 is a retired training pod mounted in a fixed cradle. Its drives are disabled. The twelve operational pods remain in their berths.
+Open **Boarding drill** from D10, D11, D12 or D13. The access lock at D07 is closed. The separate exercise starts at the carrier end of the gangway, about 11 m from the boarding mark. Mosquito 01 is a retired training pod mounted in a fixed cradle. Its drives are disabled. The twelve operational pods remain in their berths.
 
 1. Follow the arrows into the cabin. Press **F** or tap **Seal & start drill**. Check that firing stays disabled while the rear hatch closes. The collar clamps, a simulated blast opens the training wall, and the forward doors slide apart.
 2. Move into the transverse corridor with Goliaths 2, 3 and 4. Clear the five Hull Watch defenders and follow either side passage toward the lift.

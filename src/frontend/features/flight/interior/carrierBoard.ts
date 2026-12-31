@@ -1,6 +1,7 @@
 import { instruments, headingDegrees } from '../../../../../backend/shipyard/Martian/assault-carrier/goliath/instruments';
 import { drawRadar } from '../../../../../backend/shipyard/Martian/assault-carrier/goliath/radar.mjs';
 import { operatorBindings } from '../../../../../backend/shipyard/Martian/assault-carrier/goliath/operator.mjs';
+import layout from '../../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
 import { GOLIATH, MIN_DECK_LOAD } from './suitPhysics';
 import { carrierYard } from '../fleetPicker';
 import type { openInterior } from './board';
@@ -46,6 +47,22 @@ export function openCarrierInterior(
   byId<HTMLAnchorElement>('drill').href = carrierYard + 'goliath-range.html#trainer';
   byId<HTMLAnchorElement>('range').href = carrierYard + 'goliath-range.html';
   byId<HTMLAnchorElement>('cinematic').href = carrierYard + 'goliath.html';
+  const stores = flight.vehicle.tanks;
+  function tankBank(vessels: typeof stores, code: 'T' | 'N') {
+    const main = code === 'T';
+    const tonnes = vessels.reduce((sum,tank) => sum + tank.capacityKg,0) / 1000;
+    return `
+      <div class="tank-heading">
+        <a target="_blank" rel="noopener" href="${carrierYard}index.html#section/${main ? 'tanks' : 'buffers'}">${main ? 'Main tanks' : 'Nacelle buffers'} ↗</a>
+        <span>${Math.round(tonnes).toLocaleString('en-US')} t max</span>
+      </div>
+      <div class="tank-bank">${vessels.map(({aftEndM:[x,y]},i) => {
+        const side = x < 0 ? 'Port' : 'Starboard';
+        const vertical = y < 0 ? 'Ventral' : 'Dorsal';
+        const position = main ? `${side} ${vertical.toLowerCase()} main tank` : `${x ? side : vertical} nacelle buffer`;
+        return `<label title="${position}">${code}${pad(i + 1)}<meter aria-label="${position}" value="0"></meter></label>`;
+      }).join('')}</div>`;
+  }
   const tanks = document.createElement('section');
   tanks.id = 'aboard-tanks';
   tanks.setAttribute('aria-label','Engineering tank levels');
@@ -55,13 +72,11 @@ export function openCarrierInterior(
       <button class="button" id="aboard-strap">Strap in</button>
     </div>
     <div class="tank-heading"><strong>CO₂ propellant</strong><span id="aboard-co2-mass"></span></div>
-    <div class="tank-bank">${flight.vehicle.tanks.map(({aftEndM:[x,y]},i) => {
-      const position = (x < 0 ? 'Port' : 'Starboard') + (y < 0 ? ' ventral' : ' dorsal');
-      return `<label title="${position}">T${pad(i + 1)}<meter aria-label="${position} CO₂ tank" value="0"></meter></label>`;
-    }).join('')}</div>
-    <div class="tank-heading"><span>Auto · Equal feed</span><span>Main drive <b id="aboard-co2-flow"></b></span></div>
+    ${tankBank(stores.slice(0,layout.tankAxes.length),'T')}
+    ${tankBank(stores.slice(layout.tankAxes.length),'N')}
+    <div class="tank-heading"><span>Proportional feed</span><span>Main drive <b id="aboard-co2-flow"></b></span></div>
     <p><strong>D₂</strong> · Four outboard vessels store deuterium for fusion. Only CO₂ consumption is simulated.</p>
-    <a target="_blank" rel="noopener" href="${carrierYard}index.html#section/tanks">View tank cutaway ↗</a> · <a target="_blank" rel="noopener" href="${carrierYard}index.html#reactor">See reactor ↗</a>`;
+    <a target="_blank" rel="noopener" href="${carrierYard}index.html#reactor">See reactor ↗</a>`;
   byId('note').after(tanks);
   const seat = byId<HTMLSelectElement>('seat');
   const seatControls = seat.parentElement!;
@@ -170,7 +185,7 @@ export function openCarrierInterior(
       stations.append(b);
     });
     air.hidden = !walk || deck.id !== 'D08';
-    byId('trainer').hidden = !['D01','D10','D13'].includes(deck.id);
+    byId('trainer').hidden = !['D10','D11','D12','D13'].includes(deck.id);
     set('note',deck.note);
     if (!walk) set('hint',view === 'stack' ? 'Select a floor   ·   Drag to orbit   ·   Scroll or pinch to zoom'
       : 'Drag to orbit   ·   Scroll or pinch to zoom   ·   Right-drag to pan');

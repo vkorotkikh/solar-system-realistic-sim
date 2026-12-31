@@ -67,7 +67,7 @@ export const exteriorViews = {
   cells: {
     dir: [-.115, -.09, 1], at: [0, 10.4, 185], w: 48, h: 23,
     title: 'Bow launch cells',
-    note: 'Five small rectangular cells sit above five octagonal hatches.',
+    note: 'Five octagonal covers each protect four launch tubes. Five smaller single cells sit above them.',
   },
   reactor: {
     dir: [-1, .22, .32], at: [0, 0, 30], w: 56, h: 38,

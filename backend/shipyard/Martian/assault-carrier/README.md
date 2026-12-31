@@ -101,7 +101,7 @@ places flight control beside the armored combat information center (CIC) on D09,
 
 | Decks | Spaces and equipment |
 | --- | --- |
-| D01 | The [avionics deck](index.html#plan/D01) houses the receivers and electronics for the forward sensors. |
+| D01 | Two banks on the [avionics deck](index.html#plan/D01) filter bow sensor returns and send contact positions and velocities to D09. Each bank has six receiver racks, six processor cabinets, breakers, cooling and a diagnostic bench. |
 | D02 | Two [briefing rooms](views/briefing.jpg) share a deck with paired pilot and loadmaster simulators. |
 | D03–04 | [Crew quarters](views/quarters.jpg) house 96 people in 24 twin cabins per deck, each with a desk, lockers and a private washroom. |
 | D05 | The [R&R lounge](views/lounge.jpg) has a cinema, table tennis, magnetic chess, a reading area and six video booths. |
@@ -147,7 +147,7 @@ the plant wells.
 
 | Deck | Views |
 | --- | --- |
-| D01 | [Avionics](views/avionics.jpg) · [Deck plan](views/flight-plan.jpg) |
+| D01 | [Receivers](views/avionics.jpg) · [Tracking](views/tracking.jpg) · [Diagnostics](views/diagnostics.jpg) · [Deck plan](views/flight-plan.jpg) |
 | D09 command | [Armored capsule](views/capsule.jpg) · [Operations](views/operations.jpg) · [Raised watch](views/gallery-watch.jpg) |
 | D09 flight | [Port compartment](views/flight-control.jpg) · [Flight stations](views/pilot.jpg) · [Helm](views/helm.jpg) · [Director](views/director.jpg) |
 | D13 boarding | [Prep area](views/prep-plan.jpg) · [Equipment](views/prep.jpg) · [Boarding hatch](views/boarding.jpg) |
@@ -411,7 +411,7 @@ coolant, steering jets and flight state. Drag to look around during a burn or co
 | ![The two plots flank the aisle](views/engineering.jpg) | ![Tank mass, feed, thrust, temperatures and drive state](views/readouts.jpg) | ![Watchkeeper’s view at the fusion station](views/console.jpg) |
 
 The rotating [3D projections](views/projectors.jpg) show the four drives around the reactor and the
-four CO₂ tanks with their feed lines. Switch between **Burn 0.38 g** and **Cut thrust** to compare
+four main CO₂ tanks with their four nacelle buffers. Switch between **Burn 0.38 g** and **Cut thrust** to compare
 the readouts. The plant monitor includes steering consumption in total CO₂ draw. The side panel
 lists the main drive alone.
 
@@ -425,13 +425,37 @@ automatically. The emergency wheels are visual equipment and cannot isolate a ta
 
 Scirocco has **one fusion reactor**. The [reactor cutaway](index.html#reactor) shows it in the
 thrust frame 39.75 m from the stern, 74.25 m aft of D20. In the [tank cutaway](index.html#section/tanks),
-four blue CO₂ tanks extend from 74.2 m to 111.3 m around the power trunk. Each connects to one of the
-four feed stations on D20. The smaller outboard vessels with orange bands store deuterium for
+four blue CO₂ tanks span 79.5–111.3 m around the power trunk. Four [nacelle buffers](index.html#section/buffers)
+span 21.2–42.4 m and together carry one seventh of the same propellant load. D20 monitors all eight
+vessels through the four existing feed stations. Each tank loses its own share of the total flow when
+punctured. A hit on Drive 1 can also puncture N01. The smaller outboard vessels with orange bands store deuterium for
 the reactor. The ship’s fixed mass includes that fuel. The drives and steering jets draw CO₂ in flight.
 
 | [D05 · Cinema](views/lounge.jpg) | [D10 · Training](views/training.jpg) |
 | --- | --- |
 | ![Off-duty cinema on the lounge deck](views/lounge.jpg) | ![Slatted treadmills and flywheel presses on the training deck](views/training.jpg) |
+
+### Inspect the carrier layout
+
+Open [Cutaway](index.html#section) and select **Systems** to jump to a cross section.
+The layout and round sizes below are design choices for this model. The decks,
+drill and flight simulation share the same 265 m hull.
+
+[![Longitudinal cut showing the trainer beside the Chariots](views/section.jpg)](index.html#section)
+
+| Area | What to look for |
+| --- | --- |
+| [Bow launchers](index.html#section/tubes) | Each of five large covers protects a 2 × 2 bank. The five smaller cells each serve one light round. Main rounds measure 6.63 m × 1.46 m in diameter and light rounds measure 3.45 m × 0.74 m. |
+| [Magazines](index.html#section/ammo) | Three racks hold 60 main reloads. Ten light rounds wait at the breeches and 48 more occupy two sections of the [spine](index.html#section/spine). An armored hoist connects them through the truss. |
+| [Ready rooms](index.html#section/ready) | Each Chariot has two six-person staging rooms alongside its boarding sleeve. Kit lockers, suit checks and supply lifts occupy the space between the berths and the pressure hull. |
+| [Boarding trainer](index.html#trainer/hull) | At 165–181 m from the stern, the trainer fits just forward of Chariot 03. The service pit aligns with D08. Three exercise floors line up with D07–D05. Walk mode on D10–D13 offers a shortcut to the separate drill. The D07 side lock stays shut. |
+| [Flank galleries](index.html#section/flanks) | Spaced liners, filter spares and cable trunks sit outboard of crew spaces. The passages clear the boarding locks. The [overhead ducts](index.html#section/air) connect to the air treatment risers through eight divided bays. |
+| [Repair depot](index.html#section/repairs) | Staged hull patches and telescoping shores separate the trainer from the [forward stores](index.html#section/stores). Cases and inspection drones fill the former bow training space, below the launch plant. |
+| [Keel cooling](index.html#section/cooling) | Eight banks of heat exchangers sit below the main tanks. Their headers align with the keel runs, with clearance around the last brace. |
+
+These service spaces are cutaway models. The launchers, hoists and handling equipment are static.
+The damage drill tracks hits on the magazines, feed, trainer and individual tanks. The flight model
+uses the revised tank positions for mass distribution, inertia and leaks.
 
 ### Inside a Chariot
 
@@ -546,8 +570,7 @@ returns to the carrier. Use **Reset orbit** to start again with three boats.
 - [Cutaway](index.html#section) opens a [longitudinal section](views/section.jpg).
   Use the centerline labels to locate the decks. Slide the plane through the hull
   or choose **Quarters** for a [transverse section](views/troops.jpg) through the Marine quarters on D11.
-  Above the pressure hull an open truss supports the dorsal armor. Cable covers run
-  along its lower chords. Other presets show the tanks, Recon workshop, [crew quarters](index.html#section/crew),
+  The dorsal truss protects the light magazine and cable galleries. Other presets show the tanks, Recon workshop, [crew quarters](index.html#section/crew),
   air prefilters and the three areas on D09.
   The annotated centerline cut opens the first row of cabins. Move the slider to cut through their walls.
 - [Stern](views/stern.jpg) looks along the four drive axes. The [wireframe](views/wireframe.jpg)
@@ -584,7 +607,7 @@ In flight, use **W/S** for pitch, **A/D** for yaw and **Q/E** for roll.
 | --- | --- |
 | Dry ship | 88,000 t including three 300 t dropships and twelve breaching pods of about 138.8 t each |
 | People | 430 crew and 120 Marines add 55 t at 100 kg per person including kit |
-| Chilled CO₂ | Four cylindrical tanks, each 37.1 m long with an 8.28125 m radius, hold 31,972.424 t in total |
+| Chilled CO₂ | Four main tanks (31.8 m long, radius 8.28125 m) and four nacelle buffers (21.2 m long, radius 4.140625 m) hold 31,972.424 t total |
 | Departure mass | 120,027.424 t with full tanks, all personnel and all three dropships aboard |
 | Propulsion | Four 2.4 GN drives, 9.6 GN total, 9.275 m nozzle radius, 8 g command limit |
 | Power and cooling | One 165 PW fusion reactor and 4,494.4 m² of radiator area |

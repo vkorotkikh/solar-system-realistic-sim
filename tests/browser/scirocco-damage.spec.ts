@@ -59,7 +59,7 @@ test('Scirocco damage affects the live burn and coast until repairs or an orbit 
     const hull = await reading('hull');
     await target.selectOption({ label: 'Crew quarters' });
     await panel.getByRole('button', { name: 'Blast' }).click();
-    await expect(report).toHaveText(/Blast.*Crew quarters/);
+    await expect(report).toHaveText(/Blast.*Dorsal truss.*D04 Crew quarters/);
     expect(await reading('hull')).toBeLessThan(hull);
     await expect.poll(() => reading('pressure')).toBeLessThan(100);
     await target.selectOption({ label: 'CO₂ tanks' });

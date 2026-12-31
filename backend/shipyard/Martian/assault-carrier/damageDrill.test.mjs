@@ -4,12 +4,16 @@ import { Raycaster, Vector3 } from 'three';
 import { createDamage } from './damage.mjs';
 import { carrierDecks } from './deckTour.mjs';
 import { makeScirocco } from './model.mjs';
+import { hullScale } from './scale.mjs';
 
 const ship = makeScirocco();
 ship.updateMatrixWorld(true);
 const ids = hit => hit.affected.map(part => part.id);
 const point = xyz => new Vector3(...xyz);
 const samePlace = (a,b) => assert.ok(point(a).distanceTo(point(b)) < 1e-5, a+' vs '+b);
+const transverse = (state,y,z) => ids(state.impact({
+  kind:'rail',origin:[80,y*hullScale,z*hullScale],direction:[-1,0,0],
+}));
 
 // Reversing the line swaps the exterior holes and the order of bulkheads.
 // The first room in either direction takes the higher incident energy.
@@ -36,7 +40,7 @@ for (const [name,from,to,rooms] of [
 
 test('a hit high in the dorsal truss finds the actual spine without venting a deck', () => {
   const state = createDamage(ship);
-  // This line is above the pressure hull and outside the fallback envelope.
+  // This line is above the pressure hull and aft of the light magazines.
   const shot = { kind:'rail', origin:[90,34,165], direction:[-1,0,0] };
   const spine = ship.getObjectByName('Dorsal command spine');
   const hit = state.impact(shot);
@@ -47,6 +51,50 @@ test('a hit high in the dorsal truss finds the actual spine without venting a de
   samePlace(hit.exit,face(-1));
   state.step(60);
   assert.equal(state.pressure,1);
+});
+
+test('the boarding trainer spans the pit and three target decks with independent integrity', () => {
+  const state = createDamage(ship);
+  const cross = z => state.impact({kind:'rail',origin:[80,-20.09875,z],direction:[-1,0,0]});
+  for (const station of [165.1,171,175,180.9]) {
+    const hit = cross(station);
+    assert.deepEqual(ids(hit),['trainer']);
+    samePlace(hit.affected[0].point,[0,-20.09875,station]);
+  }
+  for (const station of [164.7,181.3,213]) assert.ok(!ids(cross(station)).includes('trainer'));
+  state.step(60);
+  assert.equal(state.pressure,1);
+  assert.equal(state.compartments.filter(c => c.pressure !== null).length,20);
+});
+
+test('the power trunk reaches the thrust frame across the space aft of the shorter tanks', () => {
+  const state = createDamage(ship);
+  assert.deepEqual(transverse(state,0,53.1),['trunk']);
+  assert.deepEqual(transverse(state,8,59.9),[]);
+  assert.equal(state.tankLeak,0);
+  assert.deepEqual(transverse(state,8,60.1),['tank1','tank2']);
+  assert.ok(state.tankLeak > 0);
+});
+
+test('magazines stay separate from the lift, launchers and forward stores', () => {
+  for (const model of [null,ship]) {
+    const state = createDamage(model);
+    const cross = (y,z) => transverse(state,y,z);
+    assert.deepEqual(cross(22.4,139),['dorsal','magazineAft']);
+    assert.deepEqual(cross(22.4,153.5),['dorsal','hoist']);
+    assert.deepEqual(cross(22.4,162.2),['dorsal','magazineFore']);
+    assert.deepEqual(cross(25,162.2),['dorsal']);
+    assert.deepEqual(cross(-3,152.5),['magazine']);
+    assert.deepEqual(cross(-3,178.5),['magazine']);
+    assert.deepEqual(cross(-8.75,162.2),['trench']);
+    assert.deepEqual(cross(-12,162.2),[]);
+    assert.deepEqual(cross(7.9,162.2),['loaders']);
+    assert.deepEqual(cross(7.9,178.3),['tubes']);
+    assert.deepEqual(cross(13.48,159.1),['lightFeed']);
+    assert.deepEqual(cross(13.48,178.3),['sensorS','lightTubes','sensorP']);
+    state.step(60);
+    assert.equal(state.pressure,1);
+  }
 });
 
 test('a shot through an open Chariot berth reaches the sealed D17 transfer landing', () => {

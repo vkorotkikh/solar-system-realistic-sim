@@ -108,9 +108,11 @@ export const DROPSHIP_BERTH_Y_M = -22.2 * hullScale - DROPSHIP_COM_Z_M;
 export function carrierStructure(released: readonly boolean[] = []) {
   const podDepth = 10; // Inward from the flush hatch along the flank normal.
   const structure = [
+    // Each drive casing includes its empty CO₂ buffer.
     ...carrier.nozzles.map(([x, y]) => [1_300, x, y, 22, 19, 19, 44]),
     [3_800, 0, 0, 30, 18, 18, 46], // reactor and thrust frame
-    [3_600, 0, 0, carrier.tankAftM + carrier.tankLengthM / 2, 48, 38, 32], // armour and empty tankage
+    // Main tankage and armour, including two units beyond each end.
+    [3_600, 0, 0, carrier.tankAftM + carrier.tankLengthM / 2, 48, 38, carrier.tankLengthM + 4],
     [7_620, 0, 1, 124, 54, 46, 76], // pressure hull and dorsal equipment
     [3_400, 0, 0, 178, 46, 38, 32], // forward avionics, magazines and bow
     // Allow for the housing above the race and the forward rails.
@@ -148,13 +150,20 @@ export function carrierStructure(released: readonly boolean[] = []) {
 }
 
 // Same chilled CO₂ loading as Hyperion (1,000 kg/m³ including headspace).
-const tankRadiusM = carrier.tankRadiusM * hullScale;
-const tankLengthM = carrier.tankLengthM * hullScale;
-const carrierTanks = carrier.tankAxes.map(([x, y]) => ({
-  capacityKg: 1_000 * Math.PI * tankRadiusM ** 2 * tankLengthM,
-  radiusM: tankRadiusM, lengthM: tankLengthM,
-  aftEndM: [x * hullScale, y * hullScale, carrier.tankAftM * hullScale],
-}));
+function carrierTankBank(axes: number[][], aft: number, length: number, radius: number) {
+  const radiusM = radius * hullScale, lengthM = length * hullScale;
+  return axes.map(([x, y]) => ({
+    capacityKg: 1_000 * Math.PI * radiusM ** 2 * lengthM,
+    radiusM, lengthM, aftEndM: [x * hullScale, y * hullScale, aft * hullScale],
+  }));
+}
+
+// Damage and engineering displays address mains first, then buffers in nozzle order.
+const { nacelleTank } = carrier;
+const carrierTanks = [
+  ...carrierTankBank(carrier.tankAxes, carrier.tankAftM, carrier.tankLengthM, carrier.tankRadiusM),
+  ...carrierTankBank(carrier.nozzles, nacelleTank.aftM, nacelleTank.lengthM, nacelleTank.radiusM),
+];
 
 // Flight uses the same bow-to-stern order as the lift. Only occupied
 // berths contribute to mass. The Marine total includes Force Recon on D13.

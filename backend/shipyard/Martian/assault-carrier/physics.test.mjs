@@ -30,6 +30,7 @@ test('the standalone guide works offline from phone to desktop', async t => {
   assert.equal(initial, 120027.4);
   assert.equal(await number('departureMass'), initial);
   assert.equal(await number('capacity'), 31972.4);
+  assert.equal(await number('buffers'), 4567.5);
   assert.equal(await number('departureThrust'), 9.417);
   assert.equal(await number('used'), 2515.73);
   assert.equal(await number('force'), 9.219);
@@ -55,6 +56,19 @@ test('the standalone guide works offline from phone to desktop', async t => {
   await page.click('[data-g="0"]');
   assert.equal(await number('dv'), 0);
   assert.equal(await number('used'), 0);
+  // The two banks drain toward distinct aft faces at the same fractional rate.
+  const levels = page.locator('#tanks .level');
+  assert.equal(await levels.count(), 8);
+  for (const percent of [100, 50, 0]) {
+    await page.fill('#fuel', String(percent));
+    const bars = await levels.evaluateAll(nodes => nodes.map(r => [r.x.baseVal.value,r.y.baseVal.value,r.width.baseVal.value]));
+    assert.equal(new Set(bars.map(([x,y]) => [x,y].join())).size, 8);
+    bars.forEach(([x,,width],i) => {
+      const main = i < layout.tankAxes.length, scale = 600 / layout.referenceLengthM;
+      assert.ok(Math.abs(x - 20 - scale * (main ? layout.tankAftM : layout.nacelleTank.aftM)) < .001);
+      assert.ok(Math.abs(width - scale * (main ? layout.tankLengthM : layout.nacelleTank.lengthM) * percent / 100) < .001);
+    });
+  }
   await page.click('[data-g="8"]');
   await page.fill('#fuel', '0.1');
   assert.equal(await number('propellant'), 0);

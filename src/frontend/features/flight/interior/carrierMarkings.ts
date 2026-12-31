@@ -3,7 +3,7 @@ import {
 } from 'three';
 import type { CarrierDeck } from './carrierDeck';
 import layout from '../../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
-import { flightOrigin } from '../../../../../backend/shipyard/Martian/assault-carrier/operations.mjs';
+import { avionicsPanels, flightOrigin } from '../../../../../backend/shipyard/Martian/assault-carrier/operations.mjs';
 
 // Full-complement design loads. NASA's baseline human activity model gives
 // daily gas exchange, not cabin concentrations or measured tank draw.
@@ -61,6 +61,34 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
     p.fillText(text,204,height*.55,741);
     p.fillStyle = accent;
     for (let i=0;i<3;i++) p.fillRect(968+i*19,height*.18,10,height*.64);
+  }
+  function avionicsPanel(s:number,line:string,z:number) {
+    const { x,y,z:height,w,h } = avionicsPanels.diagnostics;
+    const p = face(s*x,y,z+height,w,h,0);
+    p.fillStyle = '#18394a';
+    p.fillRect(0,0,1024,72);
+    p.fillStyle = '#9ae9fa';
+    p.font = 'bold 35px monospace';
+    p.fillText('D01   /   SIGNAL PATH',25,38);
+    p.fillText('BANK ' + line,870,38);
+    p.textAlign = 'center';
+    const stages = [['RECEIVE','Bow sensors'],['FILTER','Remove noise'],['TRACK','Match returns']];
+    stages.forEach(([stage,detail],i) => {
+      const u = 178 + i*334;
+      p.fillStyle = '#132e3e';
+      p.fillRect(u-141,108,282,133);
+      p.fillStyle = i === 2 ? '#6adeca' : '#72b5eb';
+      p.fillRect(u-141,108,282,5);
+      p.font = 'bold 38px monospace';
+      p.fillText(stage,u,157);
+      if (i < 2) p.fillText('→',u+167,175);
+      p.fillStyle = '#d0e9ed';
+      p.font = '28px monospace';
+      p.fillText(detail,u,207);
+    });
+    p.fillStyle = '#6adeca';
+    p.font = 'bold 32px monospace';
+    p.fillText('POSITION  +  VELOCITY     →     D09 CIC',512,299);
   }
   function processPanel(s:number,line:string,z:number) {
     const p = face(s*4.14,6.102,z+1.613,2.38,.813,0);
@@ -145,6 +173,13 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
         label('CHARIOT    /    TRANSFER', deck.id==='D13'?'02':'01',0,-14.19,deck.z+deck.height/2+1.16,2.73,.37,back);
       }
       switch (deck.id) {
+        case 'D01': {
+          const { receiver:r, tracking:t } = avionicsPanels;
+          label('BOW RECEIVERS',line,s*r.x,r.y,deck.z+r.z,r.w,r.h,0,blue);
+          label('TRACKING',line,s*t.x,t.y,deck.z+t.z,t.w,t.h,back,teal);
+          avionicsPanel(s,line,deck.z);
+          break;
+        }
         case 'D20':
           label('CATWALK',s>0?'STB':'PRT',s*6.62,6.075,88.84,1.87,.304,-s*Math.PI/2);
           label('CONTROL','D20',s*7.26,6.075,88.84,1.87,.304,s*Math.PI/2,teal);

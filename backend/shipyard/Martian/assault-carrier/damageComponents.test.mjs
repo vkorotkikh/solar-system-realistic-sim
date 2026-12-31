@@ -28,6 +28,63 @@ const boatShot = index => ({
   kind:'rail', origin:[3, -90, layout.dropshipStations[index] * hullScale], direction:[0, 1, 0],
 });
 
+test('a transverse ray on the main tank armor seam reaches the same plates in decimal metres', () => {
+  for (const model of [yard,flight]) {
+    const damage = createDamage(model);
+    for (const [i,degrees] of [42,78,245,300].entries()) {
+      const [x,y] = layout.tankAxes[i];
+      const a = degrees*Math.PI/180, dx = Math.cos(a), dy = Math.sin(a);
+      const fire = z => {
+        damage.reset();
+        return damage.impact({kind:'rail',direction:[-dx,-dy,0],
+          origin:[x*hullScale+90*dx,y*hullScale+90*dy,z]});
+      };
+      const drawn = fire(72*hullScale), decimal = fire(95.4);
+      assert.equal(decimal.entry[2],95.4);
+      assert.ok(decimal.affected.some(c => c.id === 'tank'+(i+1)));
+      assert.deepEqual(decimal.parts.map(p => p.id),drawn.parts.map(p => p.id));
+      assert.equal(decimal.remainingEnergy,drawn.remainingEnergy);
+    }
+  }
+});
+
+test('each nacelle buffers CO₂ inside a drive in the hull envelope and the flight mesh', () => {
+  const {aftM,lengthM,radiusM} = layout.nacelleTank;
+  const z = (aftM+lengthM/2)*hullScale;
+  for (const model of [null,flight]) {
+    const damage = createDamage(model);
+    for (const [i,[x,y]] of layout.nozzles.entries()) {
+      const sx = Math.sign(x), sy = Math.sign(y);
+      const radial = {kind:'rail',origin:[80*sx,80*sy,z],direction:[-sx,-sy,0]};
+      const axial = {kind:'rail',origin:[x*hullScale,y*hullScale,-20],direction:[0,0,1]};
+      const tank = 'tank'+(5+i);
+      for (const shot of [axial,radial]) {
+        const {affected} = damage.impact(shot);
+        assert.deepEqual(affected.slice(0,2).map(c => c.id),['drive'+(i+1),tank]);
+        assert.equal(affected.filter(c => c.id === tank).length,1);
+        assert.ok(affected[1].loss > 0);
+        assert.ok(vec(affected[1].point).distanceTo(new Vector3(x*hullScale,y*hullScale,z)) < 1e-5);
+        const breached = affected.filter(c => c.id.startsWith('tank'));
+        assert.equal(breached.length,shot === axial ? 1 : 2);
+        const leak = breached.reduce((sum,c) => sum+c.loss,0)/28;
+        assert.ok(Math.abs(damage.tankLeak-leak) < 1e-10);
+        damage.reset();
+        assert.equal(damage.tankLeak,0);
+      }
+      const miss = damage.impact({...axial,origin:[
+        (x+sx*(radiusM+.1))*hullScale,(y+sy*(radiusM+.1))*hullScale,-20,
+      ]});
+      assert.equal(miss.affected[0].id,'drive'+(i+1));
+      assert.equal(damage.tankLeak,0);
+      damage.reset();
+      const blast = damage.impact({...radial,kind:'blast'});
+      assert.ok(blast.affected.some(c => c.id === tank && c.loss > 0));
+      assert.ok(damage.tankLeak > 0);
+      damage.reset();
+    }
+  }
+});
+
 // Exercise the simulation without a view. Removed components must stop
 // intercepting the ray even while the original model still has every triangle.
 function destroy(damage, shot, kind, entry) {

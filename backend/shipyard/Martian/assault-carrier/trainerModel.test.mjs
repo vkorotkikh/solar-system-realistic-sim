@@ -2,14 +2,20 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Box3, Raycaster, Triangle, Vector3 } from 'three';
 import { makeDecks, makeScirocco } from './model.mjs';
+import { carrierDecks } from './deckTour.mjs';
 import { trainerPlan } from './goliath/trainerPlan.mjs';
+import { hullScale } from './scale.mjs';
 import layout from './layout.json' with { type:'json' };
 
 const name = 'Mosquito boarding trainer';
+// Survey from the stern independently of the compartment's own transform.
+const gangwayZ = 169, centerY = -20.09875;
 const clearances = new Map([
   ['Hull framing and service lines',.075],
   ['Forward launch tubes and magazines',1.5],
-  ['Pressure decks and lift',2.8],
+  ['Pressure decks and lift',.075],
+  ['Boarding locks',1.7],
+  ['Trainer access lock',-.001], // Flush to the gangway sill.
 ]);
 const collisions = [];
 const decks = makeDecks(root => {
@@ -37,22 +43,21 @@ function near(value,target) {
   assert.ok(Math.abs(value-target)<1e-4, 'expected '+target+', got '+value);
 }
 function probe(x,y,z,direction) {
-  // Independent survey from the stern, not the compartment's own transform.
-  const origin = new Vector3(y-3.5,-18.7-x,207+z);
+  const origin = new Vector3(y-3.5,centerY-x,gangwayZ+z);
   const [hit] = new Raycaster(origin,new Vector3(...direction)).intersectObject(trainer);
   assert.ok(hit,'no surface at '+[x,y,z]);
   return hit.point;
 }
 
-test('the four-storey bay fits between the keel armor, frames, D01 cap and magazines', () => {
+test('the four-storey bay clears the keel armor, pressure hull and Chariot transfer locks', () => {
   assert.deepEqual(collisions,[]);
   for (const key of clearances.keys()) assert.ok(decks.getObjectByName(key),key);
   const bounds = new Box3().setFromObject(trainer,true);
-  bounds.min.toArray().forEach((v,i)=>near(v,[-21.66,-23.86,202.84][i]));
-  bounds.max.toArray().forEach((v,i)=>near(v,[21.66,-13.54,219.16][i]));
+  bounds.min.toArray().forEach((v,i)=>near(v,[-21.63,-25.22875,164.87][i]));
+  bounds.max.toArray().forEach((v,i)=>near(v,[21.63,-14.96875,181.13][i]));
   const hull = makeScirocco(), face = new Triangle();
   hull.updateMatrixWorld(true);
-  bounds.expandByScalar(.05);
+  bounds.expandByScalar(.075);
   hull.traverse(part => {
     if (!part.isMesh || !bounds.intersectsBox(new Box3().setFromObject(part))) return;
     const pos = part.geometry.attributes.position;
@@ -65,17 +70,29 @@ test('the four-storey bay fits between the keel armor, frames, D01 cap and magaz
   });
 });
 
+test('both keel braces bear outside the service pit and roof', () => {
+  const framing = decks.getObjectByName('Hull framing and service lines');
+  for (const side of [-1,1]) {
+    const origin = new Vector3(side*12,centerY,gangwayZ);
+    for (const [direction,station] of [[-1,118],[1,138]]) {
+      const [hit] = new Raycaster(origin,new Vector3(0,0,direction)).intersectObject(framing);
+      assert.ok(hit,'missing keel brace at '+station);
+      near(hit.point.z,(station-direction*.44)*hullScale);
+    }
+  }
+});
+
 test('the carrier hatch, gangway and open Mosquito lead straight to the replaceable plate', () => {
   for (const x of [-1.18,-.62,0,.62,1.18]) {
     for (const z of [.01,.64,1.3,2.04,2.49]) near(probe(x,25.4,z,[-1,0,0]).x,3.3);
   }
-  for (const y of [24.9,23.6,20.25,14.01,13.66,10.4,8.2,7]) near(probe(0,y,1,[0,0,-1]).z,207);
+  for (const y of [24.9,23.6,20.25,14.01,13.66,10.4,8.2,7]) near(probe(0,y,1,[0,0,-1]).z,gangwayZ);
   for (const side of [-1,1]) {
-    near(probe(0,21,1.14,[0,-side,0]).y,-18.7-side*(1.26-.077/2));
-    near(probe(2.7*side,21,1,[0,0,-1]).z,203);
+    near(probe(0,21,1.14,[0,-side,0]).y,centerY-side*(1.26-.077/2));
+    near(probe(2.7*side,21,1,[0,0,-1]).z,carrierDecks.find(d=>d.id==='D08').stationM);
   }
-  near(probe(0,10,1,[0,0,1]).z,209.76);
-  near(probe(0,21,1,[0,0,1]).z,219);
+  near(probe(0,10,1,[0,0,1]).z,gangwayZ+2.76);
+  near(probe(0,21,1,[0,0,1]).z,gangwayZ+12);
 });
 
 test('the hollow Mosquito casing has eight flats between the two saddles', () => {
@@ -84,7 +101,7 @@ test('the hollow Mosquito casing has eight flats between the two saddles', () =>
   const radius = angle => {
     const x = Math.cos(angle), z = Math.sin(angle);
     const hit = probe(3.7*x,10.4,1.375+3.7*z,[0,x,-z]);
-    return Math.hypot(hit.y+18.7,hit.z-208.375);
+    return Math.hypot(hit.y-centerY,hit.z-gangwayZ-1.375);
   };
   const flat = radius(0);
   assert.ok(flat>3.13 && flat<3.19);
@@ -94,26 +111,27 @@ test('the hollow Mosquito casing has eight flats between the two saddles', () =>
   }
 });
 
-test('all three playable floor plans meet one open lift shaft at 4 m intervals', () => {
+test('all three playable floors align with D07 through D05 along one open lift shaft', () => {
   const {x,y} = trainerPlan(1).exit;
   for (const dx of [-1.6,0,1.6]) {
-    near(probe(x+dx,y,1,[0,0,-1]).z,207);
-    near(probe(x+dx,y,1,[0,0,1]).z,218.65);
+    near(probe(x+dx,y,1,[0,0,-1]).z,gangwayZ);
+    near(probe(x+dx,y,1,[0,0,1]).z,gangwayZ+11.65);
   }
-  for (let deck=1;deck<=3;deck++) {
-    const floor = (deck-1)*4;
+  for (const [index,id] of ['D07','D06','D05'].entries()) {
+    const floor = index*4;
+    const target = carrierDecks.find(d=>d.id===id).stationM;
     for (const x of [-3.5,3.5]) {
-      near(probe(x,y,floor+1,[0,0,-1]).z,207+floor);
-      near(probe(x,y,floor+1,[0,0,1]).z,207+floor+3.65);
+      near(probe(x,y,floor+1,[0,0,-1]).z,target);
+      near(probe(x,y,floor+1,[0,0,1]).z,target+3.65);
     }
-    for (const p of trainerPlan(deck).panels) {
+    for (const p of trainerPlan(index+1).panels) {
       if (p.kind==='wall') {
         // A horizontal ray from inside each wall locates the partition
         // even if it is hidden behind another room in the side view.
         near(probe(p.x,p.y,floor+2,[1,0,0]).x,p.y+p.hy-3.5);
       } else if (p.kind==='barrier' || p.kind==='console') {
         const top = probe(p.x,p.y,floor+2,[0,0,-1]).z;
-        assert.ok(Math.abs(top-207-floor-p.height)<.03);
+        assert.ok(Math.abs(top-target-p.height)<.03);
       }
     }
   }

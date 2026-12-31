@@ -5,7 +5,7 @@ import { Crew, type Obstacle } from './crew';
 import { plot } from '../../../../../backend/shipyard/Martian/assault-carrier/engineering.mjs';
 import { watchPlatform } from '../../../../../backend/shipyard/Martian/assault-carrier/watchFloor.mjs';
 import { capsuleSeats } from '../../../../../backend/shipyard/Martian/assault-carrier/capsuleConsoles.mjs';
-import { flightOrigin, flightSeats } from '../../../../../backend/shipyard/Martian/assault-carrier/operations.mjs';
+import { avionicsPanels, flightOrigin, flightSeats } from '../../../../../backend/shipyard/Martian/assault-carrier/operations.mjs';
 
 export { carrierDecks, commandDeck };
 export type CarrierDeck = typeof carrierDecks[number];
@@ -32,6 +32,11 @@ const marineStations: Station[] = [
   { name:'Bunks', x:4.445, y:11.02, yaw:Math.PI/2, pitch:-.2 },
 ];
 export const walkStations: Partial<Record<string, Station[]>> = {
+  D01: [
+    { name:'Receivers', x:2.7, y:0, yaw:.95, pitch:.025 },
+    { name:'Tracking', x:avionicsPanels.tracking.x, y:-1.4, yaw:-Math.PI/2, pitch:.015 },
+    { name:'Diagnostics', x:avionicsPanels.diagnostics.x, y:2.6, yaw:Math.PI/2, pitch:-.08 },
+  ],
   D05: [
     { name:'Cinema', x:7.05, y:-5.9, yaw:-1.27, pitch:-.16 },
     { name:'Games', x:-9.3, y:-8.21, yaw:2.65, pitch:-.22 },
@@ -120,7 +125,7 @@ export function carrierInterior() {
           x:(min.x + max.x)/2, y:(min.y + max.y)/2,
           hx:(angle ? part.scale.x : max.x - min.x)/2, hy:(angle ? part.scale.y : max.y - min.y)/2,
           angle, minZ:min.z - deck.z,
-          maxZ:deck === commandDeck ? max.z - deck.z : undefined,
+          maxZ:deck === commandDeck || deck.id === 'D01' ? max.z - deck.z : undefined,
         });
       }
     });

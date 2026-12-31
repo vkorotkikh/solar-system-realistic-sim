@@ -234,7 +234,12 @@ export function createFlightController(options: Options) {
     text('flight-damage-focus', focused ? 'Whole ship' : preset?.focus ? 'Focus' : 'Focus hit');
     const result = last?.kind === 'blast' ? 'Blast' : last?.exit ? 'Through hit' : 'Stopped hit';
     const hits = last?.affected ?? [];
-    const names = hits.slice(0, 2).map(c => c.id.startsWith('D') ? c.id + ' ' + c.name : c.name).join(' · ');
+    // The spine and its magazines can precede the selected deck in a blast.
+    // Keep the first contact and include the target only if it took damage.
+    const targetHit = hits.find(c => c.name === preset?.name);
+    const summary = hits.slice(0, 2);
+    if (targetHit && !summary.includes(targetHit)) summary[1] = targetHit;
+    const names = summary.map(c => c.id.startsWith('D') ? c.id + ' ' + c.name : c.name).join(' · ');
     const disabled = part?.disabled && (part.kind === 'railgun' || part.kind === 'dropship');
     const condition = part && (part.health === 0 ? 'destroyed' : pct(part.health) + (disabled ? ' · disabled' : ' intact'));
     const touched = last && part && last.parts.some(p => p.id === part.id);

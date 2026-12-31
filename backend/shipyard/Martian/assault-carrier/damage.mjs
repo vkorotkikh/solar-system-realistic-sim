@@ -1,10 +1,12 @@
 import { Vector3 } from 'three';
+import { bay } from './boardingBay.mjs';
 import { componentPresets } from './damageAim.mjs';
 import { bindDamageParts, isPartDisabled } from './damageParts.mjs';
 import { carrierDecks, commandDeck } from './deckTour.mjs';
 import layout from './layout.json' with { type: 'json' };
 import { hullScale as scale } from './scale.mjs';
 import { angle, chine, flankPoint, keel, rake, shoulder } from './section.mjs';
+import { lightHoist } from './spine.mjs';
 import { bevelCentre, foreJet } from './jetLayout.mjs';
 
 export { isPartDisabled };
@@ -28,6 +30,12 @@ const unit = value => Math.max(0, Math.min(1,value));
 const at = (point, direction, along) => point.clone().addScaledVector(direction,along);
 
 function traceMeshes(exterior, origin, direction) {
+  // Transverse rays can straddle a plate seam by a rounding error (95.4 m
+  // versus station 72). Match the mesh's Float32 station only within that error.
+  if (direction.z === 0) {
+    const z = Math.fround(origin.z/scale)*scale;
+    if (Math.abs(z-origin.z) <= Number.EPSILON*Math.abs(origin.z)) origin = origin.clone().setZ(z);
+  }
   const hits = exterior.trace(origin,direction);
   // Open boarding sleeves and missing plates expose the pressure shell.
   // Its lining is absent from the flight mesh, even when both sides are open.
@@ -123,10 +131,21 @@ const pressureShell = prism(cabin,carrierDecks.at(-1).stationM,carrierDecks[0].s
 const drives = layout.nozzles.map(([x,y],i) => ({
   id:'drive'+(i+1), name:'Drive '+(i+1), shape:cylinder(x,y,layout.driveCaseRadiusM,0,44),
 }));
-const tanks = layout.tankAxes.map(([x,y],i) => ({
-  id:'tank'+(i+1), name:'CO₂ tank '+(i+1),
-  shape:cylinder(x,y,layout.tankRadiusM,layout.tankAftM,layout.tankAftM+layout.tankLengthM),
-}));
+// Match flight tank order. The common density, π and drawing scale cancel
+// when weighting leaks by the volume of each cylinder.
+const {tankRadiusM,tankAftM,tankLengthM,nacelleTank} = layout;
+const tanks = [
+  ...layout.tankAxes.map(([x,y],i) => ({
+    id:'tank'+(i+1), name:'CO₂ tank T0'+(i+1), weight:tankRadiusM**2*tankLengthM,
+    shape:cylinder(x,y,tankRadiusM,tankAftM,tankAftM+tankLengthM),
+  })),
+  ...layout.nozzles.map(([x,y],i) => ({
+    id:'tank'+(layout.tankAxes.length+i+1), name:'CO₂ buffer N0'+(i+1),
+    weight:nacelleTank.radiusM**2*nacelleTank.lengthM,
+    shape:cylinder(x,y,nacelleTank.radiusM,nacelleTank.aftM,nacelleTank.aftM+nacelleTank.lengthM),
+  })),
+];
+const tankWeight = tanks.reduce((sum,tank) => sum+tank.weight,0);
 const sides = [-1,1];
 const steering = sides.flatMap(side => {
   const upper = flankPoint(side,foreJet.upperT);
@@ -141,25 +160,43 @@ const sensors = sides.map(side => ({
   id:side < 0 ? 'sensorP' : 'sensorS', name:side < 0 ? 'Port sensors' : 'Starboard sensors',
   shape:cylinder(...flankPoint(side,19,1.4),3,171,181),
 }));
-const rack = (x,y1,y2) => [[-x,y1],[x,y1],[x,y2],[-x,y2]].map(([x,y]) => [x*scale,y*scale]);
+function rack(x,y1,y2,aft,bow,units = scale) {
+  const corners = [[-x,y1],[x,y1],[x,y2],[-x,y2]];
+  return prism(corners.map(([u,v]) => [u*units,v*units]),aft*units,bow*units);
+}
+const dorsal = rack(6,18.5,29.6,60,180);
+const hoist = rack(lightHoist.halfWidth,14.8,24.5,lightHoist.aft,lightHoist.fore);
+const {main,light} = layout.launchers;
+const trainerAft = layout.deckOffsetM+bay.station;
 const sections = [
   ...drives, ...tanks, ...steering, ...sensors,
   { id:'reactor', name:'Fusion reactor', shape:cylinder(0,0,7.6,14.5,45.5) },
-  { id:'trunk', name:'Power trunk', shape:cylinder(0,0,5.1,layout.tankAftM-1.75,layout.tankAftM+layout.tankLengthM) },
-  { id:'dorsal', name:'Dorsal truss and cables', shape:prism(rack(6,17.8,29.6),60*scale,180*scale) },
-  { id:'magazine', name:'Bow magazine', shape:prism(rack(16,-9,4.8),154*scale,177*scale) },
-  { id:'tubes', name:'Forward launch tubes', shape:prism(rack(16,6,14.7),153*scale,181*scale) },
+  { id:'trunk', name:'Power trunk', shape:cylinder(0,0,5.1,53,tankAftM+tankLengthM) },
+  { id:'dorsal', name:'Dorsal truss and cables', shape:dorsal },
+  { id:'magazineAft', name:'Aft spine magazine', shape:rack(2.7,20.3,24.5,132,151) },
+  { id:'hoist', name:'Light round hoist', shape:hoist },
+  { id:'magazineFore', name:'Forward spine magazine', shape:rack(2.7,20.3,24.5,156.5,167.9) },
+  // The lowest service trench is isolated from the three reload racks.
+  { id:'trench', name:'Magazine service trench', shape:rack(2*main.pitch+2.02,-10.44,-5.62,151.53,178.8) },
+  { id:'magazine', name:'Bow magazine', shape:rack(2*main.pitch+2.4,-5.62,5.95,152.35,178.65) },
+  { id:'loaders', name:'Main hoists and rams', shape:rack(2*main.pitch+2.55,6.04,11.76,151.53,172) },
+  { id:'tubes', name:'Forward launch tubes', shape:rack(2*main.pitch+2.68,main.y-2.68,main.y+2.68,172,180.8) },
+  { id:'lightFeed', name:'Light reload feed', shape:rack(2*light.pitch+1.22,12.125,14.8,151.8,174.9) },
+  { id:'lightTubes', name:'Light launch tubes', shape:rack(2*light.pitch+1.14,12.125,light.y+1.14,174.9,180.8) },
+  // The trainer lies transversely below the pressure shell, in deck metres.
+  { id:'trainer', name:'Boarding trainer', shape:rack((bay.maxY-bay.minY)/2,
+    bay.offsetY-bay.halfWidth,bay.offsetY+bay.halfWidth,trainerAft,trainerAft+4*bay.pitch,1) },
   ...carrierDecks.map(({id,name,stationM,height}) => ({
     id, name, shape:prism(cabin,stationM,stationM+height), pressurized:true,
   })),
 ];
 
-// Before the GLB is bound, use the drawing's raked hull and drive cluster.
+// Before the GLB is bound, use the raked hull, dorsal truss and drive cluster.
 const flank = [[-keel.x,keel.y],[keel.x,keel.y],[chine.x,chine.y],
   [shoulder.x,shoulder.y],[-shoulder.x,shoulder.y],[-chine.x,chine.y]];
 const envelope = [
   prism(flank.map(([x,y]) => [x*scale,y*scale]),51*scale,rake(0)*scale,rake(1)-rake(0)),
-  cylinder(0,0,9,2,53), ...drives.map(d => d.shape),
+  dorsal, hoist, cylinder(0,0,9,2,53), ...drives.map(d => d.shape),
 ];
 
 function traceEnvelope(origin, direction) {
@@ -190,7 +227,6 @@ function penetrate(event, entry, direction, span, apply, strike, contacts = []) 
     distance += length;
   }
   function advance(to,cost) {
-    const before = distance;
     // Integrate equipment contacts into the same path as the compartments.
     // A stopped round cannot reach the next plate, even on a through ray.
     while (energy && cursor < contacts.length && contacts[cursor].distance <= to+epsilon) {
@@ -203,20 +239,28 @@ function penetrate(event, entry, direction, span, apply, strike, contacts = []) 
       if (distance > epsilon && distance < span-epsilon) energy = unit(energy-.025);
     }
     travel(to,cost);
-    return distance-before;
   }
   advance(0,.0013);
   energy = unit(energy-.045);
-  for (const {id,start,end} of crossings) {
-    if (end <= distance+epsilon) continue;
+  // A drive encloses a buffer. Visit each entry before leaving the outer
+  // compartment and charge transit through overlapping volumes only once.
+  let occupiedUntil = 0;
+  for (const crossing of crossings) {
+    const {start,end} = crossing;
+    advance(Math.min(start,occupiedUntil),.0033);
     advance(start,.0013);
     energy = unit(energy-.005);
     if (!energy) break;
-    const incident = energy;
-    const length = advance(end,.0033);
-    apply(id,at(entry,direction,distance-length/2),incident*(.32+.46*(1-Math.exp(-length/9))));
+    crossing.incident = energy;
+    occupiedUntil = Math.max(occupiedUntil,end);
   }
+  advance(occupiedUntil,.0033);
   advance(span,.0013);
+  for (const {id,start,end,incident} of crossings) {
+    if (!incident) break;
+    const length = Math.min(end,distance)-start;
+    apply(id,at(entry,direction,start+length/2),incident*(.32+.46*(1-Math.exp(-length/9))));
+  }
   event.end = at(entry,direction,distance).toArray();
   if (distance >= span-epsilon && energy > .045 && span > epsilon) {
     event.exit = event.end;
@@ -360,7 +404,7 @@ export function createDamage(ship) {
     get hull() { return hull; },
     get pressure() { return pressure; },
     get drives() { return drives.map(health); },
-    get tankLeak() { return 1-mean(tanks); },
+    get tankLeak() { return tanks.reduce((sum,tank) => sum+tank.weight*(1-health(tank)),0)/tankWeight; },
     get thrust() {
       return hull * mean(drives) * byId.get('reactor').health * byId.get('trunk').health;
     },

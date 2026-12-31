@@ -84,6 +84,25 @@ test('a rail grazing the upper pressure bevel misses cabins outside the actual p
   assert.equal(ids(damage.impact(shot)).filter(id => id.startsWith('D')).length,20);
 });
 
+test('a nacelle rail pays for the buffer wall but traverses the shared path only once', () => {
+  const damage = createDamage();
+  const shot = {kind:'rail',origin:[80,0,24*hullScale],direction:[-1,0,0]};
+  const shallow = damage.impact({...shot,energy:.065});
+  assert.deepEqual(ids(shallow),['drive1']);
+  assert.equal(damage.tankLeak,0);
+  const puncture = damage.impact({...shot,energy:.09});
+  assert.deepEqual(ids(puncture),['drive1','tank5']);
+  assert.equal(puncture.exit,null);
+  assert.ok(puncture.end[0] > 18.5*hullScale);
+  const wall = (18.5+3.125)*hullScale;
+  near(puncture.affected[1].point[0],(wall+puncture.end[0])/2);
+  const through = damage.impact(shot);
+  assert.deepEqual(ids(through),['drive1','tank5','reactor','drive3','tank7']);
+  const inside = (4*9.25+2*7.6)*hullScale;
+  const outside = vec(through.entry).distanceTo(vec(through.exit))-inside;
+  near(through.remainingEnergy,1-2*.045-5*.005-inside*.0033-outside*.0013);
+});
+
 test('blast intensity falls off out to its radius, and pressure falls only in breached decks', () => {
   const a = createDamage(yard), b = createDamage(yard);
   const hit = a.impact(blast(2));
@@ -111,14 +130,16 @@ test('blast intensity falls off out to its radius, and pressure falls only in br
 test('losses accumulate independently of history limits and reset restores a pristine drill', () => {
   const damage = createDamage(), other = createDamage();
   const initial = damage.impact(rail(0));
-  assert.deepEqual(ids(initial),['drive1','drive4']);
+  assert.deepEqual(ids(initial),['drive1','tank5','drive4']);
+  near(damage.tankLeak,initial.affected[1].loss/28);
   assert.ok(damage.thrust < damage.hull && damage.attitude < damage.hull);
   assert.equal(damage.drives[1],1);
   damage.impact(rail(0));
   assert.equal(damage.drives[0],0);
   const leak = damage.impact(rail(1));
   assert.deepEqual(ids(leak),['tank1','tank2']);
-  assert.ok(damage.tankLeak > 0 && damage.tankLeak <= .5);
+  const lost = id => 1-damage.compartments.find(c => c.id===id).health;
+  near(damage.tankLeak,(lost('tank5')+6*(lost('tank1')+lost('tank2')))/28);
   for (let i=0; i<25; ++i) damage.impact(rail(4));
   damage.step(90);
   assert.equal(damage.history.length,16);

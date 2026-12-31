@@ -1,6 +1,7 @@
-import { PerspectiveCamera, Vector3 } from 'three';
+import { PerspectiveCamera, Raycaster, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { capsuleScreens } from '../../../../../backend/shipyard/Martian/assault-carrier/capsuleConsoles.mjs';
+import { avionicsPanels } from '../../../../../backend/shipyard/Martian/assault-carrier/operations.mjs';
 import { watchPlatform } from '../../../../../backend/shipyard/Martian/assault-carrier/watchFloor.mjs';
 import { scirocco } from '../vehicles';
 import { boardingDeck, bridgeSeats, carrierDecks, carrierInterior, suitRack, walkStations } from './carrierDeck';
@@ -8,7 +9,7 @@ import { cabinLoads } from './carrierMarkings';
 import { SuitPhysics } from './suitPhysics';
 import { SuitCamera } from './suitCamera';
 
-const { enter, flightScreens, racks } = carrierInterior();
+const { enter, flightScreens, racks, root } = carrierInterior();
 const coast = () => new Vector3();
 
 function fromWatch(turn = 0) {
@@ -48,6 +49,56 @@ describe('Scirocco boarding', () => {
     expect(boardingDeck(9)).toMatchObject({ z:130, stationM:158, height:7 });
     expect(boardingDeck(20)).toMatchObject({ z:86, stationM:114 });
     for (const deck of carrierDecks) expect(deck.stationM - deck.z).toBe(28);
+  });
+
+  it('shows the matching avionics panel from each D01 stop with a clear line of sight', () => {
+    const deck = boardingDeck(1);
+    const room = root.getObjectByName(deck.id)!;
+    room.updateWorldMatrix(true,true);
+    for (const [i,panel] of [avionicsPanels.receiver,avionicsPanels.tracking,avionicsPanels.diagnostics].entries()) {
+      const { crew,yaw,pitch } = enter(deck,i);
+      const eye = crew.position.clone();
+      eye.z += deck.z;
+      const center = new Vector3(panel.x,panel.y,deck.z + panel.z);
+      const direction = center.clone().sub(eye);
+      expect(direction.angleTo(new Vector3(Math.cos(yaw),Math.sin(yaw),Math.tan(pitch)))).toBeLessThan(.3);
+      const hit = new Raycaster(eye,direction.normalize()).intersectObject(room)[0];
+      expect(hit.point.distanceTo(center)).toBeLessThan(.01);
+    }
+  });
+
+  it('walks in armor from the D01 lift to tracking and diagnostics, stopping at the racks', () => {
+    const { crew } = enter(boardingDeck(1));
+    const load = () => new Vector3(0,0,-3.73);
+    crew.wear(new SuitPhysics(),load);
+    function go(x:number,y:number) {
+      const target = new Vector3(x,y,crew.eyeHeight);
+      for (let i=0; i<90 && crew.position.distanceTo(target)>.05; i++) {
+        crew.step(.08,target.clone().sub(crew.position).clampLength(0,1),load);
+      }
+      expect(crew.position.distanceTo(target),'D01 at '+[x,y]).toBeLessThan(.06);
+    }
+    for (const {x,y} of walkStations.D01!.slice(1)) {
+      go(x,0);
+      go(x,y);
+      const sign = Math.sign(y);
+      crew.step(2,new Vector3(0,sign,0),load);
+      expect(crew.position.y*sign).toBeGreaterThan(Math.abs(y));
+      expect(crew.position.y*sign).toBeLessThan(avionicsPanels.receiver.y);
+      go(x,0);
+    }
+  });
+
+  it('can float over the D01 test bench up to the display', () => {
+    const { crew } = enter(boardingDeck(1),2);
+    const forward = new Vector3(0,1,0);
+    crew.step(1.2,forward,coast);
+    const bench = crew.position.y;
+    crew.setBoots(false,coast);
+    crew.position.z = 3.05;
+    crew.step(1,forward,coast);
+    expect(crew.position.y).toBeGreaterThan(bench+.4);
+    expect(crew.position.y).toBeCloseTo(avionicsPanels.diagnostics.y-.25,1);
   });
 
   it('keeps the three flight stations beside the armored command capsule', () => {
