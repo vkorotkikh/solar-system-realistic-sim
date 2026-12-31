@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { advanceDoors, assistedBurn, grossThrust, timeToOpen } from './assistedBurn';
+import { advanceDoors, assistedBurn, timeToOpen } from './assistedBurn';
 import { CourseForecastAttitude } from './courseForecastAttitude';
 import type { CourseBurn } from './coursePropagation';
 import type { NavBody } from './guidance';
@@ -74,10 +74,10 @@ export function forecastDrive(f: MarsFlight, burn: CourseBurn | null) {
     else if (assist && thermal.limited) primary = f.driveMixer(force, mass);
     const step = assistedBurn(f, primary, force, mass, fuel, thermal, doors, dt);
     thrust.copy(attitude.step(dt, canSteer, a * axial, mass, step.mixer));
-    doors = advanceDoors(f, doors, dt, !!brakes || step.deploy || attitude.assistBrakeN > 0);
+    doors = advanceDoors(f, doors, dt, !!brakes || step.deploy || attitude.extraThrustN > 0);
 
     // Integrate simultaneous constant-g and steering flows over this step.
-    const x = grossThrust(f, force, attitude.assistBrakeN) / mass * dt / impulse;
+    const x = (force + attitude.extraThrustN) / mass * dt / impulse;
     const loss = -Math.expm1(-x);
     const jets = attitude.rcsFlow * dt;
     const total = mass * loss + jets * (x ? loss / x : 1);

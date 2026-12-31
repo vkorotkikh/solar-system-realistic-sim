@@ -151,9 +151,9 @@ describe('Hyperion shoulder assist during a manual burn', () => {
     f.nudge(150 * Math.PI / 180, 0);
     f.nudge(0, 0, -Math.PI / 4);
     for (let i = 0; i < 77; i++) f.advance(1 / 60);
-    const before = f.mass;
+    const perBrakeG = maxG * arsia.brakes!.ratedMassKg! / (f.mass * mountsM.length);
     f.advance(1 / 60);
-    expect(f.assistBrakeG * before / arsia.brakes!.ratedMassKg!).toBeCloseTo(.25, 10);
+    expect(f.assistBrakeG).toBeCloseTo(perBrakeG, 10);
     expect(f.axialG).toBeCloseTo(9, 10);
     expect(f.attitude.driveLateral.length()).toBeGreaterThan(0);
     expect(f.thermal.reactorPower).toBeLessThanOrEqual(arsia.reactorPowerW);

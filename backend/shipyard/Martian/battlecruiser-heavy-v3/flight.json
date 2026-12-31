@@ -244,7 +244,7 @@
     "exitRadiusM": 2.1,
     "shutterTravelM": 2.45,
     "travelSeconds": 1.2,
-    "maxG": 1
+    "maxG": 2
   },
   "rcs": {
     "pitchArmM": 349.2120784388244

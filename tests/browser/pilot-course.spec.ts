@@ -119,7 +119,7 @@ test('shoulder braking keeps the collision warning in view when Mars is aft', as
   await expect(scope).toContainText(/AFT 1[78]\d°/);
   await expect(flight('pilot')).toHaveAttribute('aria-pressed', 'true');
   await expect(flight('brakes')).toHaveAttribute('aria-pressed', 'true');
-  await expect(flight('live-g')).toHaveText('-1.00 g');
+  await expect(flight('live-g')).toHaveText('-2.00 g');
   await flight('pause').click();
   await expect(flight('state')).toHaveText('Paused');
 

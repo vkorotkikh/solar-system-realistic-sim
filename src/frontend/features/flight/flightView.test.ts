@@ -201,14 +201,14 @@ it('matches shoulder brightness to the fraction of rated force before and after 
       expect(mouth.material.emissiveIntensity).toBeCloseTo(4 * power, 10);
     }
   }
-  // The same 1 g command needs proportionally less force with half-empty tanks.
+  // The same 2 g command needs proportionally less force with half-empty tanks.
   expectPower(Math.sqrt(flight.mass / fullMass));
   flight.refillPropellant();
   expectPower(1);
   view.dispose();
 });
 
-it('switches Hyperion from assisted main engines to the canted brakes only after the shutters open', async () => {
+it('waits for open shutters before lighting Hyperion’s brakes and assisting main engines in a turn', async () => {
   const { view, flight, mars } = await assistedView(hyperionFile);
   const brakes = view.root.getObjectsByProperty('name', 'Brake plume');
   const main = view.root.getObjectByName('Main drive plumes')!;
@@ -220,15 +220,35 @@ it('switches Hyperion from assisted main engines to the canted brakes only after
   expect(main.visible || brakes.some(jet => jet.visible)).toBe(false);
   expect(pilotHoloDrive(flight).mode).toBe('idle');
   flight.advance(travel / 2 + .5);
+  flight.thermal.limited = true;
   view.update(flight, mars);
   const reverse = pilotHoloDrive(flight);
+  expect(flight.thermal.limited).toBe(true);
   expect(reverse.mode).toBe('reverse');
   expect(reverse.jetPowers).toHaveLength(brakes.length);
-  expect(main.visible).toBe(false);
-  for (const [i, jet] of brakes.entries()) {
-    const mouth = jet.parent as Mesh<BufferGeometry, MeshStandardMaterial>;
-    expect(mouth.material.emissiveIntensity).toBeCloseTo(4 * reverse.jetPowers![i]);
+  expect(reverse.assist?.mode).toBe('main');
+  expect(reverse.assist?.jetPowers).toHaveLength(arsia.nozzles.length);
+  const assist = flight.assistMainG;
+  expect(assist).toBeGreaterThan(0);
+  expect(main.visible).toBe(true);
+  for (const [i, share] of flight.assistMainFractions!.entries()) {
+    const g = assist * arsia.nozzles.length * share;
+    const power = Math.sqrt(g / (1 + g));
+    expect(reverse.assist!.jetPowers![i]).toBeCloseTo(power, 8);
+    expect(main.children[2 * i].scale.y).toBeCloseTo(7 * power, 8);
   }
+  for (const [i, jet] of brakes.entries()) {
+    const g = (flight.brakingG + assist) * brakes.length * flight.driveFractions![i];
+    const power = Math.sqrt(Math.min(1, g / flight.brakeCapacityG));
+    expect(reverse.jetPowers![i]).toBeCloseTo(power, 8);
+    const mouth = jet.parent as Mesh<BufferGeometry, MeshStandardMaterial>;
+    expect(mouth.material.emissiveIntensity).toBeCloseTo(4 * power, 8);
+  }
+  flight.driveAssist = false;
+  view.update(flight, mars);
+  expect(main.visible).toBe(false);
+  expect(pilotHoloDrive(flight).assist).toBeUndefined();
+  expect(brakes.every(jet => jet.visible)).toBe(true);
   flight.demand = 0;
   view.update(flight, mars);
   expect(brakes.some(jet => jet.visible)).toBe(false);

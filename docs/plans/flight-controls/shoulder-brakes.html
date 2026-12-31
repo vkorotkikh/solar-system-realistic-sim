@@ -56,7 +56,7 @@
 <main>
 <header><strong>Hyperion &nbsp; / &nbsp; Flight dynamics</strong><span>04 &nbsp; Shoulder engines</span></header>
 <h1>How hard can Hyperion brake?</h1>
-<p class="intro">At departure, the shoulders deliver <strong>1&nbsp;g</strong> using only <strong>6.73%</strong> of reactor capacity. The magnets and their supports set the limit. As the ship gets lighter, the same force gives you more braking.</p>
+<p class="intro">With full tanks and Kite docked, the four <strong>38 T</strong> shoulder engines deliver <strong>2&nbsp;g</strong> using <strong>13.46%</strong> of reactor capacity. As the ship gets lighter, the same force gives you more braking.</p>
 <div class="lab">
   <div>
     <h2>Ship loading</h2>
@@ -67,7 +67,7 @@
     <label><input id="kite" type="checkbox" checked>Kite docked</label>
     <p class="note" id="mass"></p>
     <h2>In the pilot seat</h2>
-    <p>Select <strong>Brakes</strong> to hold your heading and request 1 g. Use <strong>+</strong> to increase the burn when the limit rises. Cut thrust with <strong>X</strong> at zero speed to avoid reversing.</p>
+    <p>Select <strong>Brakes</strong> to hold your heading and request 2 g opposite the bow. Adjust with <strong>−</strong> and <strong>+</strong>. At half tanks with Kite docked you can reach 2.45 g. Press <strong>X</strong> at zero speed to avoid reversing.</p>
   </div>
   <div aria-live="polite">
     <div class="row"><output id="ceiling" class="hero"></output><span class="tag" id="fit"></span></div>
@@ -93,7 +93,7 @@
 </div>
 <section>
 <h2>Compare designs at departure mass</h2>
-<p>Select a row to try that design above. Only the 26 T bank is installed in the simulator.</p>
+<p>Select a row to compare the installed 38 T bank with the previous 26 T bank or either concept.</p>
 <div class="table">
   <table aria-label="Shoulder magnet designs at full departure mass">
     <thead><tr><th>Field at throat</th><th>Rated</th><th>Ideal limit</th><th>Reactor input</th><th>Winding</th><th>Hoop stress</th><th>Heat retained</th></tr></thead>
@@ -104,20 +104,20 @@
 </section>
 <section class="cols">
 <div>
-  <h2>Why keep 1 g at launch?</h2>
-  <p>The loaded ship needs 4.265 GN along the hull. Canting each engine outward by 14° clears the ship but raises total nozzle thrust to 4.395 GN. Each shoulder supplies 1.099 GN, close to its ideal 1.137 GN ceiling.</p>
-  <p>The 26 T winding is already near the project limits of 153 A/mm² and 1.02 GPa. A brief overload still puts the full magnetic load on the supports.</p>
+  <h2>What changed inside the shoulders?</h2>
+  <p>The refit doubles the departure rating while keeping the same four nozzles and their 14° outward cant. At 2 g, 8.790 GN of nozzle thrust delivers 8.529 GN along the hull. Each shoulder supplies 2.198 GN against an ideal magnetic limit of 2.429 GN.</p>
+  <p>The simulator assumes advanced windings rated for 240 A/mm² and supporting hoops rated for 2.4 GPa. Each bell sends 51.8 MW of heat into a local cooling system rated for 60 MW.</p>
 </div>
 <div>
-  <h2>What would a refit buy?</h2>
-  <p><strong>1.5 g at 32 T</strong> is a reasonable next design target in this fictional setting. <strong>2 g at 38 T</strong> requires more than twice the current hoop stress capacity. Both need improved windings, feeds, local cooling, thrust frames and reverse-load restraints.</p>
-  <p>Apparent gravity points toward the overhead during reverse thrust. For planned stops the autopilot still turns the ship and uses the much larger main drives.</p>
+  <h2>How do I steer while braking?</h2>
+  <p><strong>Thrust assist</strong> varies nozzle output for pitch and yaw. For more torque the main engines can help during a reverse burn, just as the shoulders can help during a forward burn. Firing both banks preserves your axial command and costs extra CO₂ and power.</p>
+  <p>At departure, 2 g uses all four shoulders at full thrust. Tap <strong>−</strong> to give them room to steer. On coast or with assist off, the reaction control system (RCS) turns the ship on its own.</p>
 </div>
 </section>
 <section>
 <h2>Assumptions and evidence</h2>
-<p>The reactor supplies up to 1,100 PW. The game retains only 2.3 parts per billion of drive power as heat, plus 10 MW of auxiliary load. Even the current ship relies on speculative heat removal. A rough shipyard estimate of 0.8 GW of X-rays per shoulder would overwhelm the roughly 3 GW radiators if fully absorbed.</p>
-<p>CO₂ is reaction mass. The fictional reactor uses deuterium, whose consumption the game omits. For a sense of scale, using only the two <a href="https://mipse.eecs.umich.edu/files/Gomez_presentation.pdf#page=2">primary D–D fusion branches</a> equally gives about 3.65 MeV per pair of <a href="https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=958143#page=48">deuterons</a>. Supplying 74 PW would take roughly 846 kg of deuterium per second even with perfect energy recovery in that example. Burning fusion products would change that estimate.</p>
+<p>The reactor supplies up to 1,100 PW. The game retains only 2.3 parts per billion of drive power as heat, plus 10 MW of auxiliary load. That totals 350.5 MW at 2 g on departure, including the heat from all four bells. This assumes almost all the waste energy leaves with the exhaust.</p>
+<p>CO₂ is reaction mass. The fictional reactor uses deuterium, whose consumption the game omits. For a sense of scale, using only the two <a href="https://mipse.eecs.umich.edu/files/Gomez_presentation.pdf#page=2">primary D–D fusion branches</a> equally gives about 3.65 MeV per pair of <a href="https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=958143#page=48">deuterons</a>. Supplying 148 PW would take roughly 1,690 kg of deuterium per second even with perfect energy recovery in that example. Burning fusion products would change that estimate.</p>
 <p>For scale, the <a href="https://arxiv.org/abs/2308.12301">SPARC test coil</a> reached 20.1 T at its conductor. The <a href="https://nationalmaglab.org/user-facilities/dc-field/magnets-instruments/superconducting-magnets/scm-32-t/">MagLab 32 T magnet</a> has a 34 mm bore. Hyperion assumes a 3.7 m winding bore and a 1.87 m plasma throat. These experiments do not validate a spacecraft drive.</p>
 <p><a href="https://www.syfy.com/the-expanse/photos/the-science-of-the-expanse-season-1-episode-1">SYFY’s notes on The Expanse</a> describe a flip and burn. The shoulder engines and their ratings belong to this simulation.</p>
 <details>
@@ -137,7 +137,7 @@
   const write = (id, value) => byId(id).textContent = value;
   const tonnes = 162168.5101234805, reference = 270000 + 204 + 2500 + tonnes;
   const g0 = 9.80665, axial = 1 / Math.hypot(1, Math.SQRT2 * Math.tan(Math.PI / 18));
-  const fits = [[26, 1], [32, 1.5], [38, 2], [46, 3]];
+  const fits = [[26, 1, 'Previous'], [32, 1.5, 'Concept'], [38, 2, 'Installed'], [46, 3, 'Concept']];
   const format = (v, digits = 0) => v.toLocaleString('en-US', {minimumFractionDigits:digits, maximumFractionDigits:digits});
   function load(massT, g) {
     const thrust = massT * 1000 * g0 * g / axial;
@@ -146,7 +146,7 @@
   }
   const mu0 = 4e-7 * Math.PI;
   const headings = [...document.querySelectorAll('th')].map(th => th.textContent);
-  fits.forEach(([field, g], i) => {
+  fits.forEach(([field, g, status], i) => {
     const row = byId('designs').insertRow();
     row.addEventListener('click', event => {
       if (!event.target.closest('label')) row.querySelector('input').click();
@@ -155,7 +155,7 @@
     const ideal = 4 * 1.539455206 * Math.PI * .935 ** 2 * pressure * axial / (reference * 1000 * g0);
     const winding = 2 * field * Math.hypot(2.03, .825) / (mu0 * 1.65 * .36);
     const {inputPW, heatMW} = load(reference, g);
-    row.insertCell().innerHTML = '<label><input type="radio" name="fit" value="' + i + '"' + (i ? '' : ' checked') + '> ' + field + ' T · ' + (i ? 'Concept' : 'Installed') + '</label>';
+    row.insertCell().innerHTML = '<label><input type="radio" name="fit" value="' + i + '"' + (status === 'Installed' ? ' checked' : '') + '> ' + field + ' T · ' + status + '</label>';
     [g.toFixed(1)+' g', ideal.toFixed(3)+' g', inputPW.toFixed(2)+' PW', (winding/1e6).toFixed(1)+' A/mm²',
       (pressure*2.03/.54/1e9).toFixed(2)+' GPa', heatMW.toFixed(1)+' MW'].forEach((value, j) => {
       const cell = row.insertCell();
@@ -165,7 +165,7 @@
   });
   function update() {
     const fuel = +byId('fuel').value, v = +byId('speed').value * 1000;
-    const [field, rated] = fits[+document.querySelector('input[name=fit]:checked').value];
+    const [field, rated, status] = fits[+document.querySelector('input[name=fit]:checked').value];
     const mass = p => 270000 + 204 + (byId('kite').checked ? 2500 : 0) + tonnes * p / 100;
     const capacity = p => rated * (reference / mass(p));
     const g = Math.floor(capacity(fuel) * 100) / 100;
@@ -174,7 +174,7 @@
     write('fuelValue', fuel + '%');
     write('speedValue', v/1000 + ' km/s');
     write('mass', format(mass(fuel)) + ' t including crew');
-    write('fit', field + (field === 26 ? ' T · Installed' : ' T · Hypothetical refit'));
+    write('fit', field + ' T · ' + status);
     write('ceiling', g.toFixed(2) + ' g');
     write('force', (thrust*axial/1e9).toFixed(3) + ' GN');
     write('power', inputPW.toFixed(2) + ' PW');

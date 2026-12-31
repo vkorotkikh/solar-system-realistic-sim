@@ -54,11 +54,11 @@ it('keeps the same thrust rating at every load unless the ship specifies a const
   const brakes = arsia.brakes!;
   const rated = brakes.ratedMassKg!;
   const half = rated - arsia.propellantKg / 2;
-  const thrust = rated * arsia.standardGravity / brakes.axialFraction;
+  const thrust = 2 * rated * arsia.standardGravity / brakes.axialFraction;
   expect(driveBank(arsia, origin, true, half)!.rating / thrust).toBeCloseTo(1, 12);
-  expect(brakeCapacityG(arsia, half)).toBeCloseTo(1.22919, 4);
+  expect(brakeCapacityG(arsia, half)).toBeCloseTo(2.45838, 4);
   const legacy = { ...arsia, brakes: { ...brakes, ratedMassKg: undefined } };
-  expect(brakeCapacityG(legacy, half)).toBe(1);
+  expect(brakeCapacityG(legacy, half)).toBe(brakes.maxG);
   expect(brakeCapacityG(arsia, 0)).toBe(0);
   expect(driveBank(arsia, origin, true, NaN)).toBeUndefined();
 });

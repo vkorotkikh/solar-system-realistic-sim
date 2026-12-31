@@ -40,6 +40,7 @@ it('waits for Hyperion’s shutters, then fires four outward-canted brakes until
   expect(pilotHoloDrive(f)).toEqual(idle);
   f.advance(travelSeconds / 2);
   const { mode, power, jets } = pilotHoloDrive(f);
+  expect(f.axialG).toBeCloseTo(-2);
   expect(mode).toBe('reverse');
   expect(power).toBeCloseTo(1);
   expect(jets).toHaveLength(4);

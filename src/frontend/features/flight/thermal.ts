@@ -10,7 +10,7 @@ const CAPACITY_J_PER_K = 3e9;
 function plantFor(ship: FlightVehicle) {
   const jetWPerN = 0.5 * ship.exhaustMps;
   const driveWPerN = jetWPerN / ship.jetEfficiency;
-  const ratedN = Math.min(ship.thrustN, (ship.reactorPowerW - AUXILIARY_W) / driveWPerN);
+  const ratedN = Math.min(ship.thrustN, Math.max(0, ship.reactorPowerW - AUXILIARY_W) / driveWPerN);
   const radiationWPerK4 = 0.9 * 5.670374419e-8 * ship.radiatorAreaM2;
   const idleK = (AUXILIARY_W / radiationWPerK4 + SPACE_K ** 4) ** 0.25;
   return { jetWPerN, driveWPerN, ratedN, radiationWPerK4, idleK };

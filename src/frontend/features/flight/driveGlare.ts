@@ -1,19 +1,19 @@
 import { AdditiveBlending, DoubleSide, Group, Mesh, PlaneGeometry, ShaderMaterial } from 'three';
 import type { MarsFlight } from './marsFlight';
 
-/** Both displays light the delivered thrust of each bank. The main engines
- * also supply the acceleration cancelled by the assisting shoulder brakes. */
+/** The primary bank supplies the commanded acceleration plus the axial
+ * acceleration cancelled by the assisting bank, in either direction. */
 export function driveBankOutput(f: MarsFlight) {
   // Reading instantaneous acceleration updates the thermal limiter's indicator.
   const limited = f.thermal.limited;
   const g = f.axialG;
   const brakesReady = f.vehicle.brakes && f.brakeDoors === 1;
-  const assist = brakesReady && g > 0 ? f.assistBrakeG : 0;
+  const assist = brakesReady && g !== 0 ? (g > 0 ? f.assistBrakeG : f.assistMainG) : 0;
   f.thermal.limited = limited;
   return {
     mainG: Math.max(0, g) + assist,
-    mainFractions: g > 0 ? f.driveFractions : undefined,
-    brakeG: brakesReady && g < 0 ? -g : assist,
+    mainFractions: g > 0 ? f.driveFractions : assist > 0 ? f.assistMainFractions : undefined,
+    brakeG: brakesReady ? Math.max(0, -g) + assist : 0,
     brakeFractions: g < 0 ? f.driveFractions : assist > 0 ? f.assistBrakeFractions : undefined,
   };
 }

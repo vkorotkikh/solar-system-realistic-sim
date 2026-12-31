@@ -218,8 +218,8 @@ export function createFlightController(options: Options) {
     section.setAttribute('aria-label', `${ship.name} cutaway (opens in a new tab)`);
     text('flight-solar-speed-label', ship.name + ' vs Sun');
     text('flight-trail-label', ship.name + ' trail');
-    text('flight-drive-note', ship.id === 'arsia'
-      ? 'The four main drives support up to 15 g.'
+    text('flight-drive-note', ship.id === 'arsia' && ship.brakes
+      ? `The four main drives support up to ${ship.maxGravityG} g. Hyperion’s fictional 38 T shoulder brakes deliver ${ship.brakes.maxG} g at full load.`
       : `${ship.name} uses estimated mass and drive ratings with a ${ship.maxGravityG} g command limit.`);
     element('pilot').setAttribute('aria-label', ship.name + ' flight controls');
     brakes.hidden = !ship.brakes;

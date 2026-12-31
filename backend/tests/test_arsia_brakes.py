@@ -1,4 +1,4 @@
-"""The four shoulder engines must hold 1 g, fit their sockets and keep their exhaust off the ship."""
+"""The four shoulder engines must hold 2 g, fit their sockets and keep their exhaust off the ship."""
 
 from itertools import product
 
@@ -36,10 +36,12 @@ def _nozzle_frame(site, spec):
     return Rotation.from_euler("z", site[3], degrees=True) * tilt
 
 
-def test_brakes_hold_one_g_on_full_tanks_at_the_assumed_throat_field():
+def test_brakes_hold_two_g_on_full_tanks_at_the_assumed_throat_field():
     spec = arsia.flight_spec()["brakes"]
-    assert spec["maxG"] >= 1
-    assert 4 <= 2 * spec["exitRadiusM"] <= 4.2
+    assert spec["maxG"] == 2
+    assert arsia_brakes.THROAT_FIELD_T == 38
+    assert arsia_brakes.THROAT_RADIUS == .935
+    assert 2 * spec["exitRadiusM"] == 4.2
     # revolve widens polygon vertices to preserve area. Recover the straight
     # throat's cross section from its volume and length along the nozzle axis.
     mesh = next(p for p in arsia.ship()[0] if p.key == "brake-exit").mesh
@@ -56,7 +58,16 @@ def test_brakes_hold_one_g_on_full_tanks_at_the_assumed_throat_field():
     coefficient = ratio * (1 + 5 / 3 * m ** 2) * (1 + m ** 2 / 3) ** -2.5
     assert coefficient == pytest.approx(arsia_brakes.THRUST_COEFFICIENT, abs=.02)
     limit = coefficient * pressure * throat_area
-    assert _nozzle_thrust() < limit < 1.1 * _nozzle_thrust()
+    # The ideal limit is about 10.5% above the installed rating.
+    assert 1.10 < limit / _nozzle_thrust() < 1.11
+
+
+def test_rated_braking_fits_the_bell_cooling_and_reactor_budgets():
+    # Match thermal.ts. The nozzle loop retains 1.4 ppb of gross drive
+    # input. The 10 MW auxiliary load is shared across the ship.
+    drive_w = _nozzle_thrust() * arsia.EXHAUST_SPEED / (2 * arsia.JET_EFFICIENCY)
+    assert 4 * drive_w + 10e6 < arsia.REACTOR_POWER_W
+    assert drive_w * 1.4e-9 < arsia_brakes.BELL_COOLING_W
 
 
 def test_magnet_shield_and_hoop_have_room_for_the_assumed_field():
@@ -67,21 +78,23 @@ def test_magnet_shield_and_hoop_have_room_for_the_assumed_field():
     def span(key, low=-np.inf, high=np.inf):
         v = tilt.inv().apply(parts["brake-" + key].mesh[0])
         v = v[(v[:, 2] > low) & (v[:, 2] < high)]
-        radius = np.linalg.norm(v[:, :2], axis=1)
+        # Recover the nominal radii from revolve's area-preserving 12-sided rings.
+        step = 2 * np.pi / 12
+        radius = np.linalg.norm(v[:, :2], axis=1) * np.sqrt(np.sin(step) / step)
         return radius.min(), radius.max(), v[:, 2].min(), v[:, 2].max()
 
     inner, outer, aft, fore = span("windings", high=-1)
     throat = tilt.inv().apply(parts["brake-exit"].mesh[0])[:, 2].mean()
     assert aft < throat < fore
-    # Peak field of a finite solenoid, then the pull on its own turns. SPARC's
-    # test coil reached 153 A/mm² and about 1 GPa, so ask for no more.
+    # Peak field of a finite solenoid, then the pull on its own turns.
+    # Both loads exceed the old 26 T installation's material limits.
     mean, half = (inner + outer) / 2, (fore - aft) / 2
-    current = 2 * half * arsia_brakes.THROAT_FIELD_T / MU0 * np.hypot(half, mean) / half
-    assert current / ((outer - inner) * 2 * half) < 153e6
+    current = 2 * arsia_brakes.THROAT_FIELD_T * np.hypot(half, mean) / MU0
+    assert 153e6 < current / ((outer - inner) * 2 * half) < arsia_brakes.WINDING_LIMIT_A_M2
     hoop = span("housing", high=-1)
     assert hoop[0] == pytest.approx(outer)
     burst = arsia_brakes.THROAT_FIELD_T ** 2 / (2 * MU0) * mean
-    assert burst / (hoop[1] - hoop[0]) < 1.02e9
+    assert 1.02e9 < burst / (hoop[1] - hoop[0]) < arsia_brakes.HOOP_LIMIT_PA
     # 0.85 m separates the winding from the plasma around the throat.
     shield = span("shield")
     assert shield[1] == pytest.approx(inner)

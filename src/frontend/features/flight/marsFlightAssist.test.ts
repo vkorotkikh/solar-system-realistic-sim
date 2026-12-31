@@ -4,7 +4,7 @@ import { J2000_JD } from '../../../constants';
 import { courseMonitor } from './courseMonitor';
 import { predictCourse } from './flightCourse';
 import { MarsFlight, ship } from './marsFlight';
-import { driveImpulsePerKg } from './vehicles';
+import { arsia, driveImpulsePerKg } from './vehicles';
 
 const field = () => [{ name: 'Mars', centre: new Vector3(), radius: 3_389_500, mu: 0 }];
 const free = () => new MarsFlight(J2000_JD, field);
@@ -49,9 +49,10 @@ describe('steering under thrust', () => {
   });
 
   it('applies the full brake force vector to orbit, radial speed and apparent weight, charging every nozzle', () => {
-    const f = free();
+    // Spend the entire reactor budget on the shoulders to isolate their lateral impulse.
+    const f = new MarsFlight(J2000_JD, field, { ...arsia, reactorPowerW: 20e15 });
     f.steer('manual');
-    f.demand = -.3;
+    f.demand = -f.thermal.ceiling(0) * ship.brakes.axialFraction / (f.mass * ship.standardGravity);
     f.advance(ship.brakes.travelSeconds);
     expect(f.velocity.length()).toBe(0);
     const start = f.attitude.orientation.clone();
@@ -61,7 +62,9 @@ describe('steering under thrust', () => {
     f.nudge(.6, 0);
     f.advance(dt);
 
-    // A reverse burn uses the brakes as its primary bank.
+    // The shoulder bank can still steer with no power to spare for the mains.
+    expect(f.assistMainG).toBe(0);
+    expect(f.assistMainFractions).toBeUndefined();
     expect(f.assistBrakeG).toBe(0);
     expect(f.assistBrakeFractions).toBeUndefined();
 
