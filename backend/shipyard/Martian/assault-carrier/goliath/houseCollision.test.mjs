@@ -284,7 +284,7 @@ test('the Chariot ladder connects both decks, protects the shaft and returns to 
     const crew = new Crew(missionObstacles(plan),0,{ceiling:4.65,radius:60});
     crew.position.set(plan.insertion.x,plan.insertion.y,crew.eyeHeight);
     crew.wear(new SuitPhysics(),()=>gravity);
-    const walls = [...crew.obstacles];
+    const walls = crew.obstacles.map(wall=>({...wall}));
     let gap = 0;
     const ladder = flightAccess(value=>{gap=value;});
     const walk = (x,y,seconds)=>{
@@ -326,12 +326,17 @@ test('the Chariot ladder connects both decks, protects the shaft and returns to 
         assert.equal(ladder.action(crew.position),'descend');
         walk(0,-1,1);
         assert.ok(sternY-crew.position.y<6.5);
-        walk(1,1,1);
-        assert.ok(sternY-crew.position.y>5.2 && crew.position.x<1.36);
+        for (const side of [1,-1]) {
+          walk(side,1,2);
+          assert.ok(sternY-crew.position.y>5.2);
+          assert.ok(Math.abs(side*crew.position.x+GOLIATH.radius-1.94)<1e-8);
+        }
       }
     }
     assert.deepEqual(crew.obstacles,walls);
     assert.equal(ladder.floor,skiffFloor(crew.position.x,crew.position.y));
+    walk(1,0,1);
+    assert.ok(Math.abs(crew.position.x+GOLIATH.radius-1.81)<1e-8);
     walk(0,-1,8);
     assert.ok(crew.position.y<20);
     assert.equal(ladder.action(crew.position),null);

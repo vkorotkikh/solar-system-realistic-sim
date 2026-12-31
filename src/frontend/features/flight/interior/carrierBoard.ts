@@ -2,10 +2,14 @@ import { instruments, headingDegrees } from '../../../../../backend/shipyard/Mar
 import { drawRadar } from '../../../../../backend/shipyard/Martian/assault-carrier/goliath/radar.mjs';
 import { operatorBindings } from '../../../../../backend/shipyard/Martian/assault-carrier/goliath/operator.mjs';
 import layout from '../../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
+import { localLevels } from '../../../../../backend/shipyard/Martian/assault-carrier/airDistribution.mjs';
+import { bankLitres, banks } from '../../../../../backend/shipyard/Martian/assault-carrier/freshwater.mjs';
 import { GOLIATH, MIN_DECK_LOAD } from './suitPhysics';
 import { carrierYard } from '../fleetPicker';
 import type { openInterior } from './board';
-import { boardingDeck, bridgeSeats, carrierDecks, commandDeck, walkStations } from './carrierDeck';
+import {
+  boardingDeck, bridgeSeats, carrierDecks, commandDeck, liftStops, walkStations, type WalkStart,
+} from './carrierDeck';
 import { cabinLoads } from './carrierMarkings';
 import { carrierScene, type CarrierView } from './carrierScene';
 import { watchNames } from './carrierManifold';
@@ -75,7 +79,8 @@ export function openCarrierInterior(
     ${tankBank(stores.slice(0,layout.tankAxes.length),'T')}
     ${tankBank(stores.slice(layout.tankAxes.length),'N')}
     <div class="tank-heading"><span>Proportional feed</span><span>Main drive <b id="aboard-co2-flow"></b></span></div>
-    <p><strong>D₂</strong> · Four outboard vessels store deuterium for fusion. Only CO₂ consumption is simulated.</p>
+    <p><strong>D₂</strong> · Four orange-banded vessels hold deuterium for the ship’s single fusion reactor. Flight tracks CO₂ consumption only.</p>
+    <p>The orange arc below the catwalk marks the top of the power trunk.</p>
     <a target="_blank" rel="noopener" href="${carrierYard}index.html#reactor">See reactor ↗</a>`;
   byId('note').after(tanks);
   const seat = byId<HTMLSelectElement>('seat');
@@ -84,6 +89,7 @@ export function openCarrierInterior(
   const bridgeOptions = bridgeSeats.map(({name},i) => new Option(name,String(i)));
   seat.replaceChildren(...engineeringOptions);
   const loads = cabinLoads(flight.vehicle.crew.complement + (flight.vehicle.marines ?? 0));
+  const waterLitres = Math.round(bankLitres * banks.length / 1000) * 1000;
   const air = document.createElement('section');
   air.id = 'aboard-air';
   air.setAttribute('aria-label','Life support design loads');
@@ -91,7 +97,10 @@ export function openCarrierInterior(
     <strong>Daily estimate · ${loads.people} aboard</strong>
     <div>O₂ demand <b>${loads.oxygenKg.toFixed(1)} kg</b></div>
     <div>CO₂ to remove <b>${loads.carbonKg} kg</b></div>
-    <small>Full complement at average activity</small>`;
+    <small>Full complement at average activity</small>
+    <p><strong>Fresh water</strong> · ${banks.length} banks hold about ${waterLitres.toLocaleString('en-US')} L in total.</p>
+    <a target="_blank" rel="noopener" href="${carrierYard}index.html#section/water">Cutaway → Fresh water ↗</a>
+    <p>Paired stations on ${localLevels.length} decks hold smaller emergency supplies.</p>`;
   byId('note').after(air);
   const stations = document.createElement('div');
   stations.id = 'aboard-stations';
@@ -118,7 +127,17 @@ export function openCarrierInterior(
     byId('directory').append(item);
   });
 
-  let station = 0;
+  let station:WalkStart = 0;
+  const lifts = byId('lifts');
+  const liftButtons = liftStops.map(lift => {
+    const b = document.createElement('button');
+    b.textContent = lift.name + ' lift';
+    b.title = 'Go to the ' + lift.name.toLowerCase() + ' lift, then choose a deck';
+    b.onclick = () => setStation(lift);
+    lifts.append(b);
+    return b;
+  });
+
   function syncSeat() {
     const { seated } = scene;
     const bridge = view === 'walk' && deck === commandDeck;
@@ -126,10 +145,11 @@ export function openCarrierInterior(
     button('strap').textContent = seated ? 'Release' : bridge ? 'Take seat' : 'Strap in';
     seat.disabled = seated;
     if (bridge && !seated) {
-      const stop = walkStations[deck.id]?.[station];
+      const stop = typeof station === 'number' ? walkStations[deck.id][station] : undefined;
       seat.selectedIndex = Math.max(0,bridgeSeats.findIndex(s => s.station === stop?.name));
     }
     byId('keys').hidden = view !== 'walk' || seated;
+    liftButtons.forEach((b,i) => b.setAttribute('aria-pressed',String(!seated && liftStops[i] === station)));
     Array.from(stations.children).forEach((b,i) => b.setAttribute('aria-pressed',String(!seated && i === station)));
   }
   button('strap').onclick = () => takeSeat(seat.selectedIndex);
@@ -139,12 +159,12 @@ export function openCarrierInterior(
     scene.strapIn(index);
     if (scene.seated && deck === commandDeck) {
       const exit = bridgeSeats[seat.selectedIndex].station;
-      station = Math.max(0,walkStations[deck.id]?.findIndex(stop => stop.name === exit) ?? 0);
+      station = Math.max(0,walkStations[deck.id].findIndex(stop => stop.name === exit));
     }
     syncSeat();
     update();
   }
-  function setStation(index:number) {
+  function setStation(index:WalkStart) {
     station = index;
     scene.show(deck,view,true,station);
     syncSeat();
@@ -174,11 +194,18 @@ export function openCarrierInterior(
       seat.setAttribute('aria-label','Engineering console');
       seat.replaceChildren(...engineeringOptions);
     }
-    const stops = walk && walkStations[deck.id];
-    station = stops && start ? Math.max(0, stops.findIndex(stop => stop.name.toLowerCase() === start)) : 0;
+    const stops = walkStations[deck.id];
+    if (walk && start) {
+      // The original D09 station=lift link still opens the central landing.
+      const name = start.toLowerCase() === 'lift' ? 'central' : start.toLowerCase();
+      station = liftStops.find(stop => stop.name.toLowerCase() === name)
+        ?? Math.max(0,stops.findIndex(stop => stop.name.toLowerCase() === name));
+    } else if (!walk) station = 0;
+    else station = scene.availableLift ?? (typeof station === 'number' ? 0 : station);
+    lifts.hidden = !walk;
     stations.replaceChildren();
-    stations.hidden = !stops;
-    if (stops) stops.forEach(({ name },i) => {
+    stations.hidden = !walk;
+    if (walk) stops.forEach(({ name },i) => {
       const b = document.createElement('button');
       b.textContent = name;
       b.onclick = () => setStation(i);
@@ -193,7 +220,7 @@ export function openCarrierInterior(
     rate.disabled = walk;
     rate.value = String(walk ? 1 : normalRate);
     options.setRate(Number(rate.value));
-    if (!tanks.hidden || stops) dlg.querySelector('.aboard-menu')!.scrollTop = 0;
+    if (walk) dlg.querySelector('.aboard-menu')!.scrollTop = 0;
     scene.show(deck,view,false,station);
     syncSeat();
     update();
@@ -239,9 +266,10 @@ export function openCarrierInterior(
     // Only the gauges need refreshing during ordinary movement.
     const underLoad = localZ <= -MIN_DECK_LOAD;
     const nearby = scene.availableSeat;
+    const lift = scene.availableLift;
     const jetsEmpty = !!suit && suit.fuelKg <= 0;
     const controls = [view,deck.id,rack,worn,crew?.boots,crew?.grounded,jetsEmpty,underLoad,paused,
-      nearby,scene.locked,scene.crouched,
+      nearby,lift?.name,scene.locked,scene.crouched,
       scene.visor,scene.blocked,scene.seated,touch.matches].join('/');
     if (controls === lastControls) return;
     lastControls = controls;
@@ -258,6 +286,13 @@ export function openCarrierInterior(
     byId('hint').classList.toggle('crew-hint',walking);
     button('strap').disabled = worn;
     button('strap').title = worn ? 'Doff Goliath before taking a seat' : '';
+    if (lift) {
+      button('up').setAttribute('aria-keyshortcuts','PageUp');
+      button('down').setAttribute('aria-keyshortcuts','PageDown');
+    } else {
+      button('up').removeAttribute('aria-keyshortcuts');
+      button('down').removeAttribute('aria-keyshortcuts');
+    }
     if (!crew) return;
     button('crouch').setAttribute('aria-pressed',String(scene.crouched));
     if (nearby >= 0 || scene.seated) button('strap').setAttribute('aria-keyshortcuts','F');
@@ -283,6 +318,8 @@ export function openCarrierInterior(
     const look = scene.locked ? 'Esc release mouse' : 'Mouse look';
     const move = 'WASD move   ·   ' + look + '   ·   Q/E lean   ·   X ' + (scene.crouched ? 'stand' : 'crouch');
     if (scene.seated) set('hint','Harness locked   ·   Drag to look   ·   F release');
+    else if (lift && !paused) set('hint',lift.name + ' lift   ·   ' + (touch.matches
+      ? 'Choose a deck' : 'PgUp / PgDn change deck'));
     else if (worn) set('hint',paused ? 'P resume' : move + '   ·   Shift + W sprint   ·   F doff   ·   P pause');
     else {
       const up = touch.matches ? 'Up' : 'Space';
@@ -348,9 +385,14 @@ export function openCarrierInterior(
   dlg.oncancel = e => { e.preventDefault(); options.close(); };
   dlg.onkeydown = e => {
     e.stopPropagation();
-    if (e.target !== canvas || e.code !== 'KeyP' || e.altKey || e.ctrlKey || e.metaKey) return;
-    e.preventDefault();
-    if (!e.repeat) button('pause').click();
+    if (e.target !== canvas || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.code === 'KeyP') {
+      e.preventDefault();
+      if (!e.repeat) button('pause').click();
+    } else if ((e.code === 'PageUp' || e.code === 'PageDown') && scene.availableLift) {
+      e.preventDefault();
+      if (!e.repeat) button(e.code === 'PageUp' ? 'up' : 'down').click();
+    }
   };
   button('pause').onclick = () => {
     scene.resetInput();

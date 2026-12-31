@@ -855,7 +855,7 @@ test('each dropship fits twelve Marines and four Goliaths below a side-by-side p
     assert.ok(!places.slice(0, i).some(other => other.intersectsBox(box)), 'separate seats and suits');
   }
   const cabin = new Box3(new Vector3(-3, -2.58, 4.6), new Vector3(3, .03, 14.96));
-  const cockpit = new Box3(new Vector3(-2.15, .25, 2.8), new Vector3(2.15, 2.65, 8.72));
+  const cockpit = new Box3(new Vector3(-2.36, .25, 2.8), new Vector3(2.36, 2.65, 8.72));
   for (const g of [...seats, ...clamps]) assert.ok(cabin.containsBox(bounds(g)), g.name);
   const racks = [...seats, ...clamps].map(bounds);
   const inside = Math.min(...racks.map(b => Math.min(Math.abs(b.min.x),Math.abs(b.max.x))));
@@ -1205,7 +1205,7 @@ test('D19 cargo stacks leave both crane aisles clear and the cold stores separat
   assert.equal(lockers.length, 10);
   assert.ok(lockers.every(p => p.y > 0));
   const corners = fittings(90, .26, .21, .98);
-  assert.equal(corners.length, 30 * 4, 'four twist-lock corners per container');
+  assert.equal(corners.length, 48 * 4, 'four twist-lock corners per container');
   assert.ok(corners.every(p => p.y < 0));
   for (const side of [-1, 1]) {
     for (const y of [-9, -7]) {
@@ -1220,7 +1220,7 @@ test('D19 cargo stacks leave both crane aisles clear and the cold stores separat
       const [lid] = ray([side * x, y, 93.7], [0, 0, -1]).intersectObject(stores);
       tiers.push((lid.point.z + .03 - 90.07) / .98);
     }
-    compare(tiers.sort((a, b) => a - b), [1, 1, 1, 2, 2, 2, 3, 3], 'stack heights');
+    compare(tiers, Array(8).fill(3), 'stack heights');
   }
 });
 

@@ -1,4 +1,4 @@
-import { Group, MeshStandardMaterial, PlaneGeometry } from 'three';
+import { CylinderGeometry, Group, MeshStandardMaterial, PlaneGeometry } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { block, loft } from '../battlecruiser-precursor/forms.mjs';
 import { armorBay } from './armor.mjs';
@@ -377,9 +377,6 @@ function cabin(g, x, y, z, side, face) {
   fit(graphite,-1.398,-.034,1.43,.218,.07,.418);
   fit(readout,-1.398,-.074,1.45,.166,.022,.304);
   fit('ion',-1.398,-.089,1.55,.106,.012,.023);
-  fit('plate',1.55,-.025,1.27,1.016,.06,2.082);
-  fit('oxide',1.55,-.068,.514,.991,.031,.141);
-  fit('edge',1.148,-.101,1.302,.047,.085,.638);
   for (const u of [-1.16,.4]) {
     fit(graphite,u,.06,1.24,.087,.158,2.48);
     fit('edge',u,.142,1.215,.051,.032,2.314);
@@ -446,16 +443,216 @@ function cabin(g, x, y, z, side, face) {
   for (const u of [1.368, 1.99]) fit('edge', u, 3.756, 2.395, .039, .267, .26);
 }
 
+// A pair of seats with a boot drawer below. The cushion and its back
+// split at the hip restraint. Passage furniture faces local +v.
+function bootBench(fit,u,cover) {
+  fit(graphite,u,.27,.26,1.44,.54,.39);
+  fit('plate',u,.548,.274,1.33,.051,.24);
+  fit('edge',u,.587,.307,.36,.041,.044);
+  fit('oxide',u,.065,.808,1.4,.13,.725);
+  for (const s of sides) {
+    const x = u+s*.347;
+    fit(leather,x,.354,.514,.665,.515,.129).geometry = cushion;
+    fit(cover,x,.167,.877,.66,.163,.547).geometry = cushion;
+    fit(webbing,x+s*.245,.321,.577,.068,.26,.028);
+    fit(copper,x+s*.245,.431,.597,.088,.084,.028);
+  }
+}
+
+// Folded spare bedding rides in a sling above the two vented lockers.
+function linenLocker(fit,u,cover) {
+  fit('slate',u,.26,.827,1.44,.52,1.65);
+  for (const s of sides) {
+    const x = u+s*.349;
+    fit('plate',x,.536,.87,.665,.06,1.422);
+    fit(graphite,x-s*.215,.572,.974,.108,.027,.36);
+    fit('edge',x-s*.215,.598,.974,.037,.042,.231);
+    for (const h of [.363,.432,.501]) fit('black',x,.57,h,.403,.019,.031);
+  }
+  fit('oxide',u,.288,1.66,1.44,.576,.075);
+  for (const [i,paint] of [sand,cover].entries()) {
+    fit(paint,u,.272,1.841+i*.274,1.307,.51,.286).geometry = cushion;
+  }
+  for (const s of sides) fit(webbing,u+s*.376,.281,1.976,.078,.551,.561);
+}
+
+// The heads of successive frames carry the lighting and two continuous
+// handrails. Keep the middle of the ceiling open in the deck plan.
+function passage(fit) {
+  fit('black',9.65,8.1,.035,13.2,3.35,.07);
+  for (const s of sides) {
+    const v = 8.1+s*1.36;
+    fit('oxide',9.65,8.1+s*.943,.078,13.2,.063,.016);
+    fit('slate',9.65,v,3.31,13.2,.635,.86);
+    fit('steel',9.65,v,2.825,13.2,.685,.118);
+    fit('oxide',9.65,8.1+s*.93,2.668,13.1,.052,.054);
+  }
+  for (const x of [3.18,7.45,11.85,16.12]) {
+    fit('steel',x,8.1,2.916,.242,2.12,.411);
+    fit('lamp',x,8.1,2.688,.131,1.54,.045);
+    for (const s of sides) {
+      const v = 8.1+s*1.43;
+      fit('steel',x,v,1.415,.209,.49,2.724);
+      fit('oxide',x,v,1.902,.222,.499,.176);
+      fit('edge',x,8.1+s*1.103,1.204,.046,.059,.986);
+      for (const h of [.741,1.667]) fit('black',x,8.1+s*1.143,h,.076,.122,.078);
+      fit('steel',x,8.1+s*.975,2.702,.13,.29,.176);
+    }
+  }
+  fit(graphite,3.061,8.1,2.705,.027,1.84,.32);
+}
+
+// Pantry and laundry share a stainless worktop and closed drawers. The
+// rear chase leaves room for hoses behind the captive bottle sockets.
+function counter(fit,u) {
+  fit('slate',u,.45,.427,1.84,.9,.854);
+  for (const h of [.301,.664]) {
+    fit('plate',u,.908,h,1.757,.069,.327);
+    fit('edge',u,.973,h+.062,.51,.074,.063);
+  }
+  fit('edge',u,.548,.913,1.88,1.096,.118).geometry = casing;
+  fit(graphite,u,.194,1.478,1.841,.388,1.011);
+  fit('steel',u,.374,2.317,1.84,.748,.667);
+  fit(liner,u,.752,2.317,1.756,.053,.555);
+  fit('slate',u,.797,2.177,.431,.043,.08);
+  fit('lamp',u,.653,1.968,1.492,.107,.039);
+}
+
+const bottle = new CylinderGeometry(.5,.5,1,10).rotateX(Math.PI/2);
+function pantry(fit) {
+  counter(fit,0);
+  // A retaining bar holds the flasks under the hot and cold couplers.
+  fit('plate',0,.493,1.666,1.29,.231,.452).geometry = casing;
+  fit(readout,0,.619,1.718,.706,.033,.195);
+  fit('ion',0,.642,1.718,.481,.024,.035);
+  fit('oxide',0,.955,1.089,1.055,.046,.05);
+  for (const hand of sides) {
+    const x = hand*.361;
+    fit('steel',x,.713,1.491,.27,.362,.137);
+    fit(hand>0?'oxide':'ion',x,.889,1.491,.165,.037,.064);
+    fit('edge',x,.771,1.389,.08,.08,.073).geometry = bottle;
+    fit(graphite,x,.771,.996,.273,.273,.075).geometry = bottle;
+    fit(hand>0?cloth:watchCloth,x,.771,1.183,.195,.195,.318).geometry = bottle;
+    fit('edge',x,.771,1.343,.104,.104,.04).geometry = bottle;
+    fit('steel',hand*.49,.955,1.03,.055,.056,.138);
+  }
+}
+
+// Folding counters flank four sealed drums. Each opening has a lock,
+// a status strip and a glazed door.
+const drumFace = new CylinderGeometry(.5,.5,1,16);
+function laundry(fit,cover) {
+  fit('slate',0,.459,1.212,2.676,.918,2.424);
+  fit('steel',0,.578,2.608,2.998,1.156,.38);
+  fit(graphite,0,1.168,2.608,2.92,.038,.316);
+  for (const s of sides) {
+    const u = s*2.424;
+    counter(fit,u);
+    for (const dx of [1.413,3.436]) fit('plate',s*dx,.54,1.201,.125,1.08,2.402);
+    fit('oxide',s*3.436,1.081,1.264,.1,.028,.566);
+    for (const [i,paint] of [cover,sand,cover].entries()) {
+      fit(paint,u,.639,1.065+i*.178,1.141,.553,.184).geometry = cushion;
+    }
+    for (const dx of [-.311,.311]) fit(webbing,u+dx,.65,1.239,.069,.58,.539);
+    const x = s*.618;
+    for (const h of [.602,1.713]) {
+      fit(liner,x,.954,h+.062,1.198,.104,1.08);
+      fit('slate',x,1.015,h+.469,1.115,.041,.21);
+      fit(readout,x-.212,1.046,h+.467,.535,.024,.142);
+      fit('ion',x-.276,1.065,h+.467,.318,.018,.042);
+      for (const dx of [.209,.379]) fit(dx<.3?'edge':'oxide',x+dx,1.058,h+.469,.112,.07,.112);
+      fit('steel',x,1.036,h,.778,.079,.778).geometry = drumFace;
+      fit('edge',x,1.087,h,.711,.039,.711).geometry = drumFace;
+      fit('black',x,1.111,h,.61,.028,.61).geometry = drumFace;
+      fit(readout,x,1.131,h,.486,.024,.486).geometry = drumFace;
+      fit('slate',x+s*.364,1.118,h,.154,.084,.277);
+      fit(copper,x+s*.364,1.171,h,.072,.049,.21);
+    }
+  }
+}
+
+// The cross passage doubles as a response station. Keep the first-aid
+// chest and fire bottles outside the freight lane marked on the deck.
+function emergency(fit) {
+  fit(graphite,0,.077,1.226,2.77,.154,2.452);
+  fit('oxide',0,.264,2.329,2.82,.528,.246);
+  fit('lamp',0,.45,2.18,2.426,.12,.055);
+  fit('steel',0,.239,.247,2.76,.478,.487);
+  fit(liner,.584,.306,1.281,1.234,.313,1.235);
+  for (const s of sides) {
+    const x = -.721+s*.256;
+    fit('oxide',x,.328,1.157,.346,.346,1.32).geometry = bottle;
+    fit(graphite,x,.328,1.828,.199,.199,.114).geometry = bottle;
+    fit('edge',x,.328,1.943,.08,.09,.13);
+    fit(copper,x+.091,.328,2.033,.297,.088,.06);
+    fit('edge',x-.149,.371,1.597,.051,.054,.571);
+    for (const h of [.757,1.596]) fit('steel',x,.327,h,.374,.374,.078).geometry = bottle;
+    fit('oxide',.584,.473,1.281,s>0 ? .627 : .217,.026,s>0 ? .217 : .627);
+    fit(graphite,.584+s*.529,.492,1.281,.075,.088,.279);
+    const u = s*4.011;
+    fit('slate',u,.236,2.84,5.201,.472,.446);
+    fit('lamp',u,.342,2.59,4.734,.071,.055);
+    fit('oxide',u,.242,1.14,4.839,.053,.059);
+    for (const dx of [-2.36,0,2.36]) fit('steel',u+dx,.12,1.14,.076,.264,.126);
+  }
+}
+
+// Screened workstations let the off-watch crew read or write without
+// lighting a sleeping cabin. Fixed stools have heel rails and lap belts.
+function carrel(fit,u,cover) {
+  fit('slate',u,.109,1.221,1.864,.218,2.442);
+  fit('steel',u,.381,2.357,1.846,.762,.136);
+  fit('lamp',u,.683,2.264,1.212,.067,.05);
+  fit(graphite,u,.246,1.523,1.269,.12,.777);
+  fit(readout,u,.319,1.523,1.164,.036,.684);
+  for (const [i,width] of [.643,.815,.699,.463].entries()) {
+    fit(i?liner:'ion',u-.49+width/2,.343,1.726-.101*i,width,.016,i ? .027 : .053);
+  }
+  fit('edge',u,.458,.843,1.728,.558,.099).geometry = casing;
+  fit('slate',u,.563,.914,.741,.257,.053).geometry = casing;
+  fit('steel',u,.959,.236,.223,.223,.472);
+  fit(cover,u,.959,.503,.577,.435,.139).geometry = cushion;
+  fit('edge',u,.453,.216,1.796,.059,.06);
+  for (const s of sides) {
+    fit('plate',u+s*.899,.597,1.141,.066,1.194,2.282);
+    fit(webbing,u+s*.176,.958,.571,.061,.393,.041);
+    fit(copper,u+s*.176,.837,.602,.077,.098,.032);
+  }
+}
+
+function ventral(g,side,z,cover) {
+  // The inboard lockers stand outside both D17 stair rails. Leave
+  // the negative-Y pod landing open between the lift and the end seats.
+  const bank = room(g,side*3.05,-11.88,z,-side,1);
+  bank('steel',.407,0,1.375,.814,4.023,2.75);
+  for (const y of [-1.494,-.498,.498,1.494]) locker(bank,.85,y,1.339,.96,2.423,.8);
+  carrel(room(g,side*3.05,-5.205,z,-side,1,true),0,cover);
+  const flank = room(g,side*19.63,-10.78,z,-side,1,true);
+  for (const s of sides) carrel(flank,s*2.198,cover);
+  linenLocker(flank,0,cover);
+}
+
 export function quarters(g) {
   for (const z of [...layout.crewDecks, ...layout.watchDecks]) {
     for (const side of sides) for (const face of sides) {
       // Opposing rows open onto a through passage, aligned with the lift.
       const fit = room(g, 0, 0, z, side, face);
-      fit('black', 9.65, 8.1, .04, 13.2, 3.15, .08);
+      passage(fit);
+      emergency(room(g,side*9.65,face*2.22,z,side,-face));
+      const cover = layout.watchDecks.includes(z) ? watchCloth : cloth;
+      if (face>0) {
+        // Both inboard worktops start beyond the turn from the lift.
+        pantry(room(g,side*3.05,5.205,z,-side,1,true));
+        laundry(room(g,side*19.63,5.72,z,-side,1,true),cover);
+      } else ventral(g,side,z,cover);
       for (const s of sides) {
-        fit('oxide', 9.65, 8.1 + s * 1.33, .09, 13.2, .08, .02);
-        for (const x of [5.25, 9.65, 14.05]) {
-          cabin(g, side * x, face * (8.1 - s * 1.68), z, side, -face * s);
+        const y = face * (8.1 - s * 1.68);
+        for (const [i,x] of [5.25,9.65,14.05].entries()) {
+          cabin(g,side*x,y,z,side,-face*s);
+          // Keep a bench opposite each locker. The doors stay recessed
+          // beside them and the aisle remains clear for its full length.
+          const furnish = s === (i%2 ? -1 : 1) ? bootBench : linenLocker;
+          furnish(room(g,side*x,y,z,side,face*s),1.225,cover);
         }
       }
     }

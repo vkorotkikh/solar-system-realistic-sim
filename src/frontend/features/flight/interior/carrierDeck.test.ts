@@ -4,7 +4,7 @@ import { capsuleScreens } from '../../../../../backend/shipyard/Martian/assault-
 import { avionicsPanels } from '../../../../../backend/shipyard/Martian/assault-carrier/operations.mjs';
 import { watchPlatform } from '../../../../../backend/shipyard/Martian/assault-carrier/watchFloor.mjs';
 import { scirocco } from '../vehicles';
-import { boardingDeck, bridgeSeats, carrierDecks, carrierInterior, suitRack, walkStations } from './carrierDeck';
+import { boardingDeck, bridgeSeats, carrierDecks, carrierInterior, liftStops, nearbyLift, suitRack, walkStations } from './carrierDeck';
 import { cabinLoads } from './carrierMarkings';
 import { SuitPhysics } from './suitPhysics';
 import { SuitCamera } from './suitCamera';
@@ -26,6 +26,7 @@ function stairEye(y:number) {
 describe('Scirocco boarding', () => {
   it('uses the shipyard deck numbers and sends invalid requests to the bridge', () => {
     expect(carrierDecks).toHaveLength(20);
+    expect(liftStops.map(stop => stop.name)).toEqual(['Port','Central','Freight']);
     expect(boardingDeck(1).name).toBe('Avionics');
     expect(boardingDeck(2).name).toBe('Briefing');
     expect(boardingDeck(9).name).toBe('Bridge / CIC');
@@ -156,12 +157,30 @@ describe('Scirocco boarding', () => {
     }
   });
 
+  it.each(carrierDecks)('opens every lift on a clear landing inside $id, including in armor', deck => {
+    for (const lift of liftStops) {
+      const { crew,yaw } = enter(deck,lift);
+      const { x,y } = crew.position;
+      expect([x,y]).toEqual(lift.side ? [lift.side*17,0] : [0,-4.35]);
+      expect(nearbyLift(crew,yaw)).toBe(lift);
+      expect(nearbyLift(crew,yaw+Math.PI)).toBeUndefined();
+      crew.wear(new SuitPhysics(),coast);
+      crew.step(.1,new Vector3(),coast);
+      expect(crew.position.toArray()).toEqual([x,y,crew.eyeHeight]);
+      expect(crew.grounded).toBe(true);
+      const forward = new Vector3(Math.cos(yaw),Math.sin(yaw),0);
+      crew.step(.4,forward,coast);
+      const advance = lift.side ? lift.side*(crew.position.x-x) : crew.position.y-y;
+      expect(advance).toBeGreaterThan(.27);
+    }
+  });
+
   it('keeps the crew inside the pressure hull and clear of the lift', () => {
     const { crew } = enter(boardingDeck(1));
     crew.step(2,new Vector3(-1,0,0),coast);
     expect(crew.position.x).toBeCloseTo(2.25);
     crew.step(10,new Vector3(1,0,0),coast);
-    expect(crew.position.x).toBeCloseTo(19.43);
+    expect(crew.position.x).toBeCloseTo(19.3895); // Closed freight door in front of the shell.
     crew.position.set(15,13,1.65);
     crew.step(2,new Vector3(0,1,0),coast);
     expect(crew.position.y).toBeCloseTo(14.32);
@@ -216,17 +235,19 @@ describe('Scirocco boarding', () => {
   });
 
   it.each([false,true])('walks from the lift through both enclosed CIC entrances and the separate bridge with armor %s', armored => {
-    const { crew } = enter(boardingDeck(9),walkStations.D09!.findIndex(s => s.name === 'Lift'));
+    const { crew } = enter(boardingDeck(9),liftStops.find(lift => lift.name === 'Central')!);
     const load = armored ? () => new Vector3(0,0,-3.73) : coast;
     if (armored) crew.wear(new SuitPhysics(),load);
     const route = [
+      [0,-3.43],[-17,-3.43],[-17,0],[-17,-3.43], // Port crew lift
+      [17,-3.43],[17,0],[17,-3.43], // Starboard freight lift
       [6.52,-3.43],[6.52,6.2],[0,6.42], // Starboard corridor and CIC
       [-6.91,6.2],[-6.91,.4],[-9.23,.4], // Port collar and bridge aisle
       [-9.23,-3.43],[0,-3.43],[0,-10.65], // Lift lobby to Chariot 03 ladder
     ];
     for (const [x,y] of route) {
       const target = new Vector3(x,y,crew.eyeHeight);
-      for (let i=0; i<100 && crew.position.distanceTo(target)>.05; i++) {
+      for (let i=0; i<210 && crew.position.distanceTo(target)>.05; i++) {
         crew.step(.08,target.clone().sub(crew.position).clampLength(0,1),load);
         expect(crew.grounded).toBe(true);
       }
@@ -254,7 +275,10 @@ describe('Scirocco boarding', () => {
     const bunks = enter(boardingDeck(3)).crew;
     bunks.position.set(6,8,1.65);
     bunks.step(2,new Vector3(0,-1,0),coast);
-    expect(bunks.position.y).toBeCloseTo(6.67);
+    expect(bunks.position.y).toBeCloseTo(7.2815); // Boot bench in the passage
+    bunks.position.set(4.75,4.8,1.65);
+    bunks.step(2,new Vector3(1,0,0),coast);
+    expect(bunks.position.x).toBeCloseTo(5.779); // Bunks inside the cabin
   });
 
   it.each([

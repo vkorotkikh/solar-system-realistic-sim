@@ -3,7 +3,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { batch } from '../../battlecruiser-precursor/model.mjs';
 import { flightDisplays } from '../flightDeck.mjs';
 import { plateUV } from '../../battlecruiser-heavy-v3/armour.mjs';
-import { aftDoor, marineCell } from '../dropshipHull.mjs';
+import { aftDoor, flightCell, marineCell } from '../dropshipHull.mjs';
+import { missionBins } from '../companionway.mjs';
 import { bulkheadFinish } from './bulkheads.mjs';
 
 const sides = [-1,1];
@@ -64,7 +65,7 @@ function illuminate(geometry) {
     const a = Math.abs(x), up = n.getY(i);
     const flight = y>.1;
     const floor = flight ? .25 : marineCell.floor;
-    const wall = flight ? 2.06 : z<4.7 || z>aftDoor ? 2.24 : 2.92;
+    const wall = flight ? flightCell.halfWidth-.09 : z<4.7 || z>aftDoor ? 2.24 : 2.92;
     const clearance = Math.min(y-floor,wall-a);
     const shade = .65+.35*Math.min(1,Math.max(0,clearance*3.6+up*.64));
     let white = 0, red = 0, blue = 0;
@@ -204,7 +205,7 @@ function diffusers(cabin) {
       lights.push([0x95acc0,s*.617,-.159,start+pitch*(i+.5),.44,1.15,half,0]);
     }
     for (let i=0;i<3;i++) {
-      lights.push([0x8d9eb8,s*.891,2.398,3.785+1.97*i,.43,1.8,half,0]);
+      lights.push([0x8d9eb8,s*.891,2.511,3.785+1.97*i,.43,1.8,half,0]);
     }
   }
   const glow = new T.InstancedMesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({
@@ -262,13 +263,13 @@ function stencils(cabin) {
     line('A F T    /    L A D D E R',417,164,37,435,amber);
     for (const s of sides) {
       const row = s<0 ? 0 : 1;
-      for (let j=0;j<2;j++) {
-        card(8+512*row,224+104*j,496,88,s*1.533,j ? -2.17 : -1.021,4.473,.79,.14);
-        c.fillStyle = '#ac4a24';
-        c.fillRect(6,6,105,76);
-        line((row ? 'S' : 'P')+'0'+(j+1),59,61,48,91,bone);
-        line(j ? 'RESTRAINTS' : 'SUIT SERVICE',281,62,55,295,bone);
-        for (let i=0;i<10;i++) c.fillRect(445+i*4,19,i%3 ? 1 : 3,50);
+      for (const [j,{name,x,y,z}] of missionBins(s).entries()) {
+        card(8+512*row,220+72*j,496,64,x,y+.108,z+.006,.813,.158);
+        c.fillStyle = name==='Medical' ? '#b03320' : '#ac4a24';
+        c.fillRect(5,3,105,58);
+        line((row ? 'S' : 'P')+'0'+(j+1),57,48,44,91,bone);
+        line(name.toUpperCase(),278,48,44,296,bone);
+        for (let i=0;i<10;i++) c.fillRect(445+i*4,11,i%3 ? 1 : 3,42);
       }
       for (let i=0;i<6;i++) {
         card(12+i*168,444+162*row,152,146,s*2.565,-.842,5.23+1.05*i+s*.429,

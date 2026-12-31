@@ -1,0 +1,58 @@
+import { carrierDecks, commandDeck } from './deckTour.mjs';
+import { avionicsPanels, flightOrigin, flightSeats } from './operations.mjs';
+import { capsuleScreens, capsuleSeats } from './capsuleConsoles.mjs';
+import { watchPlatform } from './watchFloor.mjs';
+
+const avionics = carrierDecks[0].stationM;
+const { receiver, tracking, diagnostics } = avionicsPanels;
+const bridge = commandDeck.stationM;
+
+// The gallery hides the operations and drive seats directly below it.
+// The port shoulder also obscures its desk in section, so mark both wing seats.
+function consoleLabel(role, title, description) {
+  const wing = capsuleSeats.find(s => s.role === role && s.yaw);
+  if (wing) return [title,wing.x+.04*Math.sign(wing.x),wing.y-.11,bridge+wing.z+.89,description];
+  const { x,y,z } = capsuleScreens.find(s => s.role === role && s.kind !== 'main');
+  return [title,x,y,bridge+z,description];
+}
+
+// The passage roofs lift off in plan, exposing the top edges of the walls.
+const capsule = (y,z) => [
+  consoleLabel('helm','Watch pilot','The pilot monitors attitude from the gallery above operations.'),
+  consoleLabel('nav','Navigator','The navigator tracks the orbit from the seat above drive control.'),
+  consoleLabel('bay','Drop control','The port console tracks all three Chariots and their berths.'),
+  consoleLabel('systems','Steering jets','The starboard console shows jet power, CO₂ use and turn rates.'),
+  consoleLabel('plot','Command table','The central plot shows the ship’s path relative to Mars.'),
+  ['Watch stairs',0,(watchPlatform.start+watchPlatform.top)/2,bridge+watchPlatform.height/2,
+    'Twelve steps lead to the watch gallery 2.65 m above the main floor.'],
+  ['Flight passage',-5.14,y,bridge+z,'The port hatch leads straight to flight control.'],
+  ['Lift passage',4.9,y,bridge+z,'The starboard passage turns toward the lift lobby.'],
+];
+
+function flightDesk(index, title, description) {
+  const { x,y } = flightSeats[index];
+  return [title,x,y+.985,bridge+1.042,description];
+}
+
+export default {
+  'plan/D01': [
+    ['Receivers',-receiver.x+1.6,receiver.y+.82,avionics+2.74,'These racks filter signals from the bow sensors.'],
+    ['Tracking computers',tracking.x-1.6,tracking.y-.82,avionics+2.74,'Processors combine successive returns into contact positions and velocities for the CIC.'],
+    ['Diagnostics',diagnostics.x,diagnostics.y-.24,avionics+1.04,'Each bank has a test bench below its diagnostic display.'],
+    ['Power converters',-diagnostics.x-1.3,tracking.y-.82,avionics+2.74,'The outer cabinets house converters and their disconnect switches.'],
+    ['Heat exchangers',-diagnostics.x-1.65,10.84,avionics+3.97,'The two banks have separate cooling loops with removable heat exchangers.'],
+    ['Cable tray',-receiver.x,1.5,avionics+3.882,'The overhead tray links the receiver and tracking racks across the aisle.'],
+    ['Feedthroughs',diagnostics.x,-10.84,avionics+6.664,'These housings carry the feeds through the pressure boundary.'],
+  ],
+  'plan/D09': capsule(5.2,2.8),
+  'section/bridge': capsule(6.2,2.986),
+  'section/flight': [
+    flightDesk(0,'Pilot','The pilot’s stick and split throttle sit on the armrests.'),
+    flightDesk(1,'Flight navigator','The navigator follows the orbit on the right console.'),
+    flightDesk(2,'Flight director','The director compares commanded and delivered acceleration.'),
+    ['Navigation chart',flightOrigin.x,flightOrigin.y+13.257,bridge+3.65,'All three stations face this shared orbital display.'],
+    ['CIC passage',-5.14,6.2,bridge+2.986,'This short enclosed passage links the two command rooms.'],
+    ['Lobby hatch',-9.23,-.735,bridge+3.84,'The hatch behind the navigator leads to the lift lobby.'],
+    ['Armored CIC',-2.95,9,bridge+5.33,'The command capsule houses the watch gallery above four operations consoles.'],
+  ],
+};

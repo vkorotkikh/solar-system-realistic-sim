@@ -1,16 +1,18 @@
 import { CanvasTexture, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { block, drum, loft } from '../battlecruiser-precursor/forms.mjs';
+import { flightCell } from './dropshipHull.mjs';
 import { station, stencil } from './panels.mjs';
 
 const sides = [-1,1];
+const {halfWidth,aft,forward,floor} = flightCell;
 // Local +Z on the side panels points into the cabin.
 function lining(g,s) {
-  const wall = station(g,'Flight deck liner',s*2.147,1.45,2.8,-s*Math.PI/2);
-  block(wall,'black',s*2.96,0,.031,5.92,2.4,.062);
+  const wall = station(g,'Flight deck liner',s*(halfWidth-.003),1.45,aft,-s*Math.PI/2);
+  block(wall,'black',s*(forward-aft)/2,0,.0295,forward-aft,2.4,.065);
   for (let bay=0;bay<3;bay++) {
     const x = s*(.985+1.97*bay);
-    const z = 2.8+s*x;
+    const z = aft+s*x;
     loft(wall,'slate',[[.06,x,0,.968,1.176,.15],[.104,x,0,.937,1.126,.168]]);
     loft(wall,'plate',[[.104,x,.094,.749,.492,.073],[.139,x,.094,.711,.465,.095]]);
     loft(wall,'steel',[[.139,x,.094,.635,.383,.06],[.149,x,.094,.617,.364,.084]]);
@@ -24,37 +26,38 @@ function lining(g,s) {
     block(wall,'black',x,-.781,.112,1.436,.439,.04);
     for (let i=-2;i<=2;i++) block(wall,'steel',x,-.781+.073*i,.14,1.36,.048,.082).rotation.x = .48;
     block(wall,'plate',x+s*.938,-.224,.129,.108,1.905,.146);
-    block(wall,'steel',x+s*.938,.846,.286,.134,.779,.141).rotation.x = .668;
-    block(wall,'black',x,.822,.206,1.753,.55,.097).rotation.x = .668;
-    block(wall,'lamp',x,.787,.258,1.483,.044,.034).rotation.x = .668;
+    block(wall,'steel',x+s*.938,.846,.217,.134,.715,.12).rotation.x = .411;
+    block(wall,'black',x,.822,.222,1.753,.55,.097).rotation.x = .411;
+    block(wall,'lamp',x,.803,.276,1.483,.044,.034).rotation.x = .411;
 
-    // Continuous ceiling service runs interrupted by transverse clamps.
-    block(g,'slate',s*.771,2.582,z,1.404,.132,1.938);
-    block(g,'steel',s*.891,2.498,z,.687,.062,1.697);
-    block(g,'black',s*.891,2.463,z,.521,.049,1.304);
-    block(g,'lamp',s*.891,2.431,z,.088,.022,1.179);
-    for (const t of [-1,0,1]) block(g,'steel',s*.891,2.415,z+t*.587,.211,.028,.039);
-    for (const x of [.288,1.441]) block(g,'plate',s*x,2.487,z,.162,.091,1.516);
-    block(g,'steel',s*.938,2.506,z-.897,1.722,.135,.13);
+    // Recess the light trays and clamps above the suited crew's 2.24 m
+    // standing envelope, including the raised tread at the ladder landing.
+    block(g,'slate',s*.876,2.634,z,1.614,.032,1.938);
+    block(g,'steel',s*.891,2.594,z,.687,.048,1.697);
+    block(g,'black',s*.891,2.555,z,.521,.03,1.304);
+    block(g,'lamp',s*.891,2.534,z,.088,.012,1.179);
+    for (const t of [-1,0,1]) block(g,'steel',s*.891,2.521,z+t*.587,.211,.014,.039);
+    for (const x of [.288,1.546]) block(g,'plate',s*x,2.571,z,.162,.094,1.516);
+    block(g,'steel',s*1.043,2.568,z-.897,1.932,.113,.13);
   }
-  for (const [x,r,paint] of [[.105,.055,'black'],[1.625,.047,'oxide'],[1.733,.065,'steel']]) {
-    drum(g,paint,s*x,2.516,5.76,r,5.88,8,r,true);
+  for (const [x,r,paint] of [[.105,.055,'black'],[1.835,.047,'oxide'],[1.943,.065,'steel']]) {
+    drum(g,paint,s*x,2.58,(forward+aft)/2,r,forward-aft-.04,8,r,true);
   }
   const mark = station(wall,'Fleet stencil',s*.985,.084,.151);
   mark.rotation.y = Math.PI/2;
   mark.scale.set(.1,1,1);
   stencil(mark,'MCRN',.19,0,0,0,-1);
 
-  const aft = station(g,'Aft access panel',s*1.012,1.451,2.8);
-  loft(aft,'slate',[[0,0,0,1.011,1.194,.096],[.081,0,0,.967,1.158,.136]]);
-  loft(aft,'steel',[[.08,0,0,.845,.943,.129],[.162,0,0,.792,.877,.162]]);
-  block(aft,'oxide',0,-.366,.165,1.543,.049,.014);
-  block(aft,'black',0,.543,.166,1.158,.289,.037);
-  for (let i=-2;i<=2;i++) block(aft,'plate',0,.543+i*.054,.192,1.061,.034,.06).rotation.x = .462;
+  const panel = station(g,'Aft access panel',s*1.117,1.451,aft);
+  loft(panel,'slate',[[0,0,0,1.116,1.194,.096],[.081,0,0,1.072,1.158,.136]]);
+  loft(panel,'steel',[[.08,0,0,.95,.943,.129],[.162,0,0,.897,.877,.162]]);
+  block(panel,'oxide',0,-.366,.165,1.753,.049,.014);
+  block(panel,'black',0,.543,.166,1.158,.289,.037);
+  for (let i=-2;i<=2;i++) block(panel,'plate',0,.543+i*.054,.192,1.061,.034,.06).rotation.x = .462;
   for (const t of sides) {
-    block(aft,'black',t*.607,-.021,.166,.096,.581,.028);
-    block(aft,'edge',t*.607,-.021,.202,.04,.315,.063);
-    block(aft,'lamp',t*.256,.939,.085,.401,.034,.039);
+    block(panel,'black',t*.712,-.021,.166,.096,.581,.028);
+    block(panel,'edge',t*.712,-.021,.202,.04,.315,.063);
+    block(panel,'lamp',t*.256,.939,.085,.401,.034,.039);
   }
 }
 
@@ -72,7 +75,10 @@ function deck(g,s) {
       block(g,'black',s*.196,.259,z+j*.127,.268,.004,.045);
       block(g,'black',s*1.03,.264,z+j*.127,.648,.004,.054);
     }
-    block(g,'oxide',s*1.747,.253,z,.038,.006,.68);
+    // A removable tread strip between the seat rail and the outboard sill.
+    block(g,'slate',s*1.804,.254,z,.23,.008,.762);
+    for (const t of sides) block(g,'black',s*1.804,.26,z+t*.279,.119,.004,.037);
+    block(g,'oxide',s*(halfWidth-.403),.253,z,.038,.006,.68);
   }
 }
 
@@ -148,7 +154,7 @@ function controls(g) {
 
 // Each screen origin is the glass surface. Retain low-relief dials and
 // scale marks on exported consoles when the browser atlas is unavailable.
-const pilotX = 1.03, pilotZ = 7.375, floor = .25;
+const pilotX = 1.03, pilotZ = 7.375;
 const displays = [
   {x:0,y:2.092,z:8.713,w:1.348,h:.641,tilt:0},
   {x:1.302,y:2.092,z:8.504,w:.894,h:.434,tilt:-.137},

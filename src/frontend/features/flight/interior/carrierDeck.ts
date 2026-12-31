@@ -1,6 +1,6 @@
 import { Box3, Group, Mesh, Vector3 } from 'three';
 import { makeDecks } from '../../../../../backend/shipyard/Martian/assault-carrier/model.mjs';
-import { carrierDecks, commandDeck } from '../../../../../backend/shipyard/Martian/assault-carrier/deckTour.mjs';
+import { carrierDecks, commandDeck, flankLifts } from '../../../../../backend/shipyard/Martian/assault-carrier/deckTour.mjs';
 import { Crew, type Obstacle } from './crew';
 import { plot } from '../../../../../backend/shipyard/Martian/assault-carrier/engineering.mjs';
 import { watchPlatform } from '../../../../../backend/shipyard/Martian/assault-carrier/watchFloor.mjs';
@@ -24,23 +24,52 @@ export const bridgeSeats = [
   { ...flightSeats[1], ...flightView, name:'Flight navigator', station:'Flight' },
 ];
 
-// Place the observer at standing eye height on either side of the lift.
-// All stations use the same gravity and collision model as the normal entry.
 type Station = { name:string; x:number; y:number; z?:number; yaw:number; pitch:number };
+
+// A numbered station belongs to one room. A lift keeps the same landing
+// across deck changes, facing its closed doors inside the pressure hull.
+export const liftStops = [
+  { name:'Central', side:0, width:2.56, x:0, y:-4.35, yaw:Math.PI/2, pitch:.22 },
+  ...flankLifts.map(lift => ({ ...lift, x:lift.side*17, y:0, yaw:lift.side < 0 ? Math.PI : 0, pitch:.11 })),
+].sort((a,b) => a.side-b.side);
+export type WalkStart = number | typeof liftStops[number];
+
+export function nearbyLift(crew:Crew, yaw:number) {
+  if (crew.position.z > crew.eyeHeight + .4) return;
+  const { x,y } = crew.position;
+  return liftStops.find(lift => lift.side
+    ? lift.side*x >= Math.abs(lift.x) && Math.abs(y) <= lift.width/2 && lift.side*Math.cos(yaw) > .5
+    : Math.abs(x) <= lift.width/2 && Math.abs(y) <= Math.abs(lift.y) && Math.sign(y)*Math.sin(yaw) < -.5);
+}
+
 const marineStations: Station[] = [
   { name:'Quarters', x:4.26, y:8.24, yaw:-.28, pitch:-.11 },
   { name:'Bunks', x:4.445, y:11.02, yaw:Math.PI/2, pitch:-.2 },
 ];
-export const walkStations: Partial<Record<string, Station[]>> = {
+function quarters(pitch:number): Station[] {
+  return [
+    { name:'Quarters', x:4.44, y:6.4, yaw:-.89, pitch },
+    { name:'Passage', x:1.08, y:8.1, yaw:0, pitch:.02 },
+    { name:'Laundry', x:16.82, y:8.12, yaw:-.93, pitch:-.05 },
+    { name:'Utilities', x:-.65, y:11.95, yaw:0, pitch:.07 },
+  ];
+}
+const crewStations = quarters(-.12);
+const watchStations = quarters(.02);
+export const walkStations: Record<string, Station[]> = {
   D01: [
     { name:'Receivers', x:2.7, y:0, yaw:.95, pitch:.025 },
     { name:'Tracking', x:avionicsPanels.tracking.x, y:-1.4, yaw:-Math.PI/2, pitch:.015 },
     { name:'Diagnostics', x:avionicsPanels.diagnostics.x, y:2.6, yaw:Math.PI/2, pitch:-.08 },
   ],
+  D02: [{ name:'Briefing', x:10.7, y:-4.58, yaw:-1.57, pitch:-.08 }],
+  D03: crewStations,
+  D04: crewStations,
   D05: [
     { name:'Cinema', x:7.05, y:-5.9, yaw:-1.27, pitch:-.16 },
     { name:'Games', x:-9.3, y:-8.21, yaw:2.65, pitch:-.22 },
   ],
+  D06: [{ name:'Galley', x:7.3, y:-2.35, yaw:-1.32, pitch:-.2 }],
   D07: [
     { name:'Trauma', x:11.64, y:-5.49, yaw:-1.21, pitch:-.06 },
     { name:'Imaging', x:7.95, y:-5.56, yaw:-1.88, pitch:-.1 },
@@ -50,6 +79,7 @@ export const walkStations: Partial<Record<string, Station[]>> = {
     { name:'Air', x:6.21, y:2.56, yaw:1.29, pitch:-.025 },
     { name:'Water', x:11.68, y:-2.51, yaw:-1.92, pitch:-.03 },
     { name:'Controls', x:4.37, y:4.12, yaw:1.67, pitch:-.08 },
+    { name:'Reserve', x:7.1, y:-.24, yaw:.59, pitch:-.04 },
   ],
   D09: [
     { name:'Command', x:0, y:3.72, yaw:Math.PI/2, pitch:.07 },
@@ -59,7 +89,6 @@ export const walkStations: Partial<Record<string, Station[]>> = {
     { name:'Flight', x:flightOrigin.x+2.7, y:flightOrigin.y, yaw:1.78, pitch:.075 },
     { name:'Helm', x:flightOrigin.x, y:flightOrigin.y+7.48, yaw:2.13, pitch:-.065 },
     { name:'Director', x:flightOrigin.x-1.42, y:flightOrigin.y+3.65, yaw:1.12, pitch:-.045 },
-    { name:'Lift', x:0, y:-3.43, yaw:Math.PI/2, pitch:.17 },
     { name:'Navigator', x:.36, y:11.03, z:watchPlatform.height, yaw:.9, pitch:-.305 },
   ],
   D10: [
@@ -75,6 +104,17 @@ export const walkStations: Partial<Record<string, Station[]>> = {
     { name:'Prep', x:7.58, y:-3.52, yaw:-.76, pitch:-.065 },
     { name:'Boarding', x:.62, y:-7.4, yaw:-1.66, pitch:.055 },
   ],
+  D14: watchStations,
+  D15: watchStations,
+  D16: watchStations,
+  D17: watchStations,
+  D18: watchStations,
+  D19: [
+    { name:'Crane', x:3.05, y:-8, yaw:.015, pitch:-.07 },
+    { name:'Loading', x:17.8, y:1.22, yaw:-1.72, pitch:-.13 },
+    { name:'Racks', x:-13.65, y:-8, yaw:.71, pitch:-.06 },
+    { name:'Cold', x:-3.08, y:8.81, yaw:2.68, pitch:-.04 },
+  ],
   D20: [
     { name:'Control', x:0, y:plot.entry, yaw:Math.PI/2, pitch:.015 },
     { name:'Readouts', x:0, y:8.12, yaw:Math.PI/2, pitch:.105 },
@@ -83,6 +123,7 @@ export const walkStations: Partial<Record<string, Station[]>> = {
     { name:'Catwalk', x:7.86, y:5.92, yaw:-.27, pitch:-.39 },
     { name:'Backup', x:9.84, y:5.36, yaw:1.56, pitch:.048 },
     { name:'Machinery', x:.61, y:-5.96, yaw:-.58, pitch:-.73 },
+    { name:'Trunk', x:1.78, y:-2.55, yaw:-Math.PI/2, pitch:-.98 },
   ],
 };
 
@@ -150,24 +191,15 @@ export function carrierInterior() {
   const armory = root.getObjectByName('D13')!;
   for (const rack of racks.values()) armory.add(rack);
 
-  function enter(deck: CarrierDeck, station = 0, boots = true) {
+  function enter(deck: CarrierDeck, station:WalkStart = 0, boots = true) {
     // The modeled bulkheads bound the deck, including both bevels.
     const crew = new Crew(obstacles.get(deck)!, 0, {
       radius: Infinity, ceiling: deck.height - slab, boots,
       terrace:deck === commandDeck ? watchPlatform : undefined,
     });
-    let x = 2.7, y = 0, yaw = .36, pitch = -.12;
     const stops = walkStations[deck.id];
-    const stop = stops?.[station] ?? stops?.[0];
-    if (stop) ({ x,y,yaw,pitch } = stop);
-    else switch (deck.name) {
-      case 'Watch quarters': x = 4.44; y = 6.4; yaw = -.89; pitch = .02; break;
-      case 'Crew quarters': x = 4.44; y = 6.4; yaw = -.89; break;
-      case 'Chow hall': x = 7.3; y = -2.35; yaw = -1.32; pitch = -.2; break;
-      case 'Briefing': x = 10.7; y = -4.58; yaw = -1.57; pitch = -.08; break;
-      case 'Stores': x = 3.05; y = -8; yaw = .015; pitch = -.07; break;
-    }
-    crew.position.set(x,y,crew.eyeHeight + (stop?.z ?? 0));
+    const { x,y,z=0,yaw,pitch }:Station = typeof station === 'number' ? stops[station] ?? stops[0] : station;
+    crew.position.set(x,y,crew.eyeHeight + z);
     return { crew, yaw, pitch };
   }
   return { root, flightScreens, enter, obstacles, racks };

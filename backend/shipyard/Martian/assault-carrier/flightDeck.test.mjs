@@ -1,9 +1,39 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Group, Raycaster, Vector3 } from 'three';
+import { Box3, Group, Raycaster, Vector3 } from 'three';
+import { lander } from './dropshipHull.mjs';
 import { dropshipInterior } from './dropshipInterior.mjs';
 import { flightDisplays } from './flightDeck.mjs';
 import { seatPilots } from './landingCrew.mjs';
+
+test('the wider deck fits within the original shell and clears the suited ladder landing', () => {
+  const craft = lander(true);
+  dropshipInterior(craft,true,false);
+  seatPilots(craft);
+  craft.updateMatrixWorld(true);
+  const shell = craft.getObjectByName('Chariot pressure hull');
+  for (const side of [-1,1]) {
+    const inside = new Raycaster(new Vector3(0,1.67,6.05),new Vector3(side,0,0));
+    const outside = new Raycaster(new Vector3(side*4,1.67,6.05),new Vector3(-side,0,0));
+    assert.ok(Math.abs(outside.intersectObject(shell)[0].point.x-side*2.93)<1e-5);
+    assert.ok(Math.abs(inside.intersectObject(shell)[0].distance-2.36)<1e-5);
+    const [panel] = inside.intersectObject(craft);
+    assert.equal(panel.object.parent.name,'Flight deck liner');
+    assert.ok(Math.abs(panel.distance-2.208)<1e-5);
+    // Follow the new strip outside the old 2.15 m wall through every
+    // change of slab, including both sides of the moving hatch pocket.
+    for (const z of [3.2,3.65,4.24,4.68,5.4,7.375,8.61]) {
+      const down = new Raycaster(new Vector3(side*2.225,.29,z),new Vector3(0,-1,0),0,.1);
+      assert.ok(Math.abs(down.intersectObject(craft)[0]?.point.y-.25)<1e-5,'deck at '+[side,z]);
+    }
+  }
+  // The full sweep between the mission stops has room for a 2.24 m suit
+  // standing on a tread, even beneath the light grilles and their clamps.
+  const landing = new Box3(new Vector3(-1.94,.267,4.8),new Vector3(1.94,2.507,6.9));
+  craft.traverse(part=>{
+    if (part.isMesh) assert.ok(!landing.intersectsBox(new Box3().setFromObject(part,true)),part.parent.name);
+  });
+});
 
 test('both pilots and the ladder landing have sight lines to the flight instruments', () => {
   const cabin = new Group();

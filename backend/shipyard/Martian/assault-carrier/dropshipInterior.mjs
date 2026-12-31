@@ -123,6 +123,27 @@ function seat(g, folded, pilot=false) {
   }
 }
 
+// A strapped soft pack slides over the boot bar on two short runners.
+// Keep the runners on the fixed frame so the pan can fold independently.
+function seatKit(chair) {
+  const kit = station(chair,'Underseat kit',0,.247,.55);
+  loft(kit,'slate',[
+    [-.644,0,0,.19,.074,.021],[-.013,0,0,.202,.074,.021],[.021,0,0,.191,.064,.016],
+  ]).material = pad;
+  block(kit,'slate',0,.018,.021,.344,.073,.011).material = pad;
+  for (const t of sides) {
+    const x = t*.131;
+    // Tie into the fore-aft wall rail just behind the rear strap.
+    block(chair,'steel',x,.16,.237,.047,.026,.706);
+    block(kit,'oxide',x,.076,-.313,.039,.008,.684).material = webbing;
+    for (const z of [-.65,.028]) block(kit,'oxide',x,.002,z,.039,.152,.011).material = webbing;
+    block(kit,'edge',x,.016,.038,.052,.04,.011);
+    block(kit,'black',x,.016,.046,.032,.018,.007);
+    block(kit,'black',t*.072,-.013,.046,.017,.024,.051);
+  }
+  block(kit,'oxide',0,-.013,.072,.16,.027,.017);
+}
+
 // Articulated restraint jaws stow above the folding seats. The clear
 // central aisle extends past their tips, through the two pressure doors.
 function restraint(chair) {
@@ -273,6 +294,7 @@ function marineBay(g,s,open,loaded) {
     seatSupport(chair);
     restraint(chair);
     seat(chair,i===0);
+    seatKit(chair);
   }
   for (const z of suitStations) {
     const rack = station(g,'Goliath clamp',s*(halfWidth-.72),deck,z,face);

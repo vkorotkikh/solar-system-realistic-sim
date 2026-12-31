@@ -39,6 +39,26 @@ test('board Scirocco, walk under thrust and return to the same flight', async ({
     await station.click();
     await expect(station).toHaveAttribute('aria-pressed','true');
   }
+  await test.step('Ride by lift, then return to the normal deck entries at a walk station', async () => {
+    const lifts = aboard('lifts');
+    const lift = (name:string) => lifts.getByRole('button', { name: name + ' lift' });
+    await lift('Port').click();
+    await aboard('canvas').press('PageUp');
+    await expect(aboard('deck')).toHaveValue('8');
+    await expect(lift('Port')).toHaveAttribute('aria-pressed','true');
+    await lift('Central').click();
+    await aboard('canvas').press('PageDown');
+    await expect(aboard('deck')).toHaveValue('9');
+    await expect(aboard('hint')).toContainText('Central lift');
+    await lift('Freight').click();
+    await aboard('deck').selectOption('19');
+    await expect(lift('Freight')).toHaveAttribute('aria-pressed','true');
+    await expect(aboard('contact')).toContainText('On deck');
+    await aboard('stations').getByText('Loading').click();
+    await expect(lifts.locator('[aria-pressed=true]')).toHaveCount(0);
+    await aboard('deck').selectOption('9');
+    await expect(aboard('stations').getByText('Command')).toHaveAttribute('aria-pressed','true');
+  });
   await aboard('down').click();
   await expect(aboard('title')).toContainText('Training');
   await expect(aboard('drill')).toBeVisible();
@@ -111,6 +131,8 @@ test('board Scirocco, walk under thrust and return to the same flight', async ({
     await expect(aboard('air')).toContainText('550 aboard');
     await expect(aboard('air')).toContainText('462.0 kg');
     await expect(aboard('air')).toContainText('550 kg');
+    await expect(aboard('air')).toContainText('4 banks hold about 528,000 L');
+    await expect(aboard('air').getByRole('link', { name: /Cutaway → Fresh water/ })).toHaveAttribute('href', /index\.html#section\/water$/);
   });
 
   await test.step('Engineering shows the main tanks, nacelle buffers and separate reactor fuel', async () => {
@@ -298,6 +320,13 @@ test.describe('phone', () => {
     await expect(aboard('deck')).toHaveValue('11');
     await expect(aboard('title')).toContainText('Marine quarters');
     await expect(aboard('keys')).toBeInViewport({ ratio: 0.99 });
+    const freight = aboard('lifts').getByRole('button', { name: 'Freight lift' });
+    await expect(aboard('lifts')).toBeInViewport({ ratio: 0.99 });
+    await freight.tap();
+    await aboard('down').tap();
+    await expect(aboard('deck')).toHaveValue('12');
+    await expect(freight).toHaveAttribute('aria-pressed', 'true');
+    await expect(aboard('hint')).toContainText('Choose a deck');
     await aboard('close').tap({ timeout: 10_000 });
     await flight('carrier-bay').tap();
     await expect(flight('strip')).toBeInViewport({ ratio: 0.99 });

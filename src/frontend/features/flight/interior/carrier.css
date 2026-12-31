@@ -47,7 +47,7 @@
 #aboard-tanks meter::-moz-meter-bar {background:#65bdd8}
 #aboard-tanks p {margin:8px 0 4px}
 #aboard-tanks p strong {color:var(--accent)}
-#aboard-tanks a {color:#91dcf4;text-underline-offset:3px}
+#aboard-tanks a, #aboard-air a {color:#91dcf4;text-underline-offset:3px}
 @media(max-width:760px) {
   #aboard-close {grid-area:1 / 2}
   #aboard.carrier .aboard-head nav {justify-content:center;gap:10px}
@@ -82,10 +82,17 @@
 #aboard-air b {color:#eff8fc;font-variant-numeric:tabular-nums}
 #aboard-air small {color:var(--muted)}
 #aboard-stations:not([hidden]) {display:flex;gap:5px;margin-top:10px;flex-wrap:wrap}
-#aboard-stations button {
+#aboard-lifts:not([hidden]) {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:7px}
+#aboard-lifts button, #aboard-stations button {
   flex:1 0 72px;padding:8px 5px;font:600 12px var(--type);cursor:pointer;
   color:#bfdae4;border:1px solid #37515e;background:#101e29;border-radius:5px;
 }
+#aboard-lifts button {padding-inline:2px;color:#9de5dc;border-color:#375e5e;background:#112528}
+#aboard-lifts button[aria-pressed=true] {color:#d7fff7;border-color:#6fcbbc;background:#1c4c4b}
+@media(pointer:coarse),(max-width:760px) {
+  #aboard-lifts button {min-height:44px}
+}
+#aboard-stations:has(> :nth-child(4):last-child) button {flex-basis:64px}
 #aboard-stations button[aria-pressed=true] {color:#ffaf79;border-color:#b26b46;background:#281e19}
 #aboard-suit {
   margin-top:12px;padding:11px 10px;background:#111e26;border:1px solid #36505c;border-radius:6px;

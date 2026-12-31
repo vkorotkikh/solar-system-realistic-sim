@@ -10,6 +10,14 @@ adjacent `views/` directory. Open a picture to save the full-size JPG or jump in
 Drag to orbit, scroll or pinch to zoom, and tap an assembly to see its name.
 **Wireframe** shows the triangles that form each visible surface.
 
+To identify a compartment, open the [labeled cutaway](index.html#section).
+Choose **Overview**, **Services** or **Decks** above the model. Hover over or focus a
+label for its purpose. Select a link for a closer view. On small screens, pick
+one landmark at a time in the second menu. For review, select **Draw** and use
+red or blue ink. **Save PNG** includes the visible labels and your marks. Save
+before moving the camera or changing views, which clears the ink.
+The [interior review](interior-review.md) separates the current layout from proposed changes.
+
 ### Damage drill
 
 In the [shipyard drill](index.html#damage), choose a target and press **Fire**, or click
@@ -91,7 +99,12 @@ The 20-deck layout and assignments below are our reconstruction.
 
 ### Twenty decks under thrust
 
-The bow is overhead. The lift runs aft from D01 to D20.
+The bow is overhead. Central and port crew lifts and a starboard freight lift
+serve D01 through D20. In **Walk**, face the doors and use **Page Up** toward the bow
+or **Page Down** toward the stern. The deck selector also works. Transfers are
+instantaneous. Typical floor spacing is 4 m, including a 0.24 m slab. D01 and D09
+have 7 m spacing.
+
 [Production designer Tony Ianni](https://www.inverse.com/article/27137-the-expanse-ships-design-season-2)
 describes Scirocco’s combined operations and flight space. The deck key in
 [*Ships of the Expanse*](https://greenroninstore.com/products/ships-of-the-expanse-pdf-format)
@@ -107,13 +120,13 @@ places flight control beside the armored combat information center (CIC) on D09,
 | D05 | The [R&R lounge](views/lounge.jpg) has a cinema, table tennis, magnetic chess, a reading area and six video booths. |
 | D06 | Two serving lines and 30 eight-seat tables in the [chow hall](views/chow.jpg) feed the ship in three sittings. |
 | D07 | In the [infirmary](views/medical.jpg), stretcher lanes connect triage to two scanners, two operating rooms and a 16-bed ward with isolation bays. |
-| D08 | Two [life support](views/life-support.jpg) equipment lines supply air and water across all 20 decks. |
+| D08 | Two [life support](views/life-support.jpg) equipment lines treat air and recover water. Twelve decks also have local backup stations. |
 | D09 | The [Bridge / CIC](index.html#plan/D09) has a raised watch above operations, [flight control](index.html#section/flight) behind the port bulkhead and an isolated transit passage to Chariot 03. |
 | D10 | The [training deck](views/training.jpg) has six treadmills, six flywheel presses and two padded drill courts. In free fall a runner clips a harness to the side rails. Spare harnesses hang on the racks. |
 | D11–12 | The [Marine quarters](views/plan.jpg) house 48 regular Marines on each deck. Each squad shares three cabins, two worktables and equipment lockers. |
 | D13 | Twelve regular Marines and 12 [Force Recon Marines](index.html#plan/D13) share the deck with the [Goliath shop](index.html#section/recon), [Marine prep](index.html#section/prep) and the boarding tube to Chariot 02. |
 | D14–18 | [Watch quarters](views/watch.jpg) house 334 crew in triple cabins. Each deck has 72 bunks, with 67 occupied on each of D14–17 and 66 on D18. The [boarding tube on D17](index.html#plan/D17) serves Chariot 01. |
-| D19 | The [stores](views/stores.jpg) deck has cold lockers, a cargo crane, roller tracks, workbenches and machine tools. |
+| D19 | [Stores](index.html#plan/D19) holds 48 pallet loads and 108 hand cases. Two cranes and roller tracks serve the freight lift beside the workshop and cold lockers. |
 | D20 | [Engineering control](views/engineering.jpg) sits above the propellant system. Six crew stations monitor the plant. Guarded walkways lead to four automatic feed pumps. |
 
 On D11–13 each deck has 12 four-person cabins. Every bunk has shoulder and lap belts
@@ -380,6 +393,23 @@ The segmented sight flashes when damage registers. See also [motion designer Rhy
 [D08](index.html#plan/D08) houses two sets of machinery, one on either side of the lift.
 In **Walk**, choose **Air**, **Water** or **Controls** to inspect each stage.
 
+Select [Fresh water](index.html#section/water) to see four separate reserves
+beside the dorsal cable gallery. The teal cylinders stack two high and two wide.
+Select a bank to see its baffles, gauge and shutoff. Two banks feed each main.
+
+| Bank | Side | Distance from stern |
+| --- | --- | --- |
+| [W01](index.html#section/water1) | Port | 120 m |
+| [W02](index.html#section/water2) | Starboard | 135 m |
+| [W03](index.html#section/water3) | Port | 151 m |
+| [W04](index.html#section/water4) | Starboard | 167 m |
+
+The 16 straight bores measure 2.16 m across and 9 m long. They hold about
+132,000 L per bank or **528,000 L total** before counting the curved ends.
+The fixed 88,000 t estimate includes this allowance. The valves are visual details.
+Paired stations on D03–04, D06–07 and D11–18 carry smaller water buffers, oxygen
+and local air filters.
+
 | [Air treatment](views/life-support.jpg) | [Water recovery](views/water.jpg) | [Process diagram](views/controls.jpg) |
 | --- | --- | --- |
 | ![Paired scrubbers](views/life-support.jpg) | ![Recovery and electrolysis](views/water.jpg) | ![Air and water paths](views/controls.jpg) |
@@ -447,6 +477,7 @@ drill and flight simulation share the same 265 m hull.
 | --- | --- |
 | [Bow launchers](index.html#section/tubes) | Each of five large covers protects a 2 × 2 bank. The five smaller cells each serve one light round. Main rounds measure 6.63 m × 1.46 m in diameter and light rounds measure 3.45 m × 0.74 m. |
 | [Magazines](index.html#section/ammo) | Three racks hold 60 main reloads. Ten light rounds wait at the breeches and 48 more occupy two sections of the [spine](index.html#section/spine). An armored hoist connects them through the truss. |
+| [Cable gallery](index.html#section/cables) | The long structure aft of the light magazines carries two protected runs with a passage between them. The [freshwater banks](index.html#section/water) sit on either side. |
 | [Ready rooms](index.html#section/ready) | Each Chariot has two six-person staging rooms alongside its boarding sleeve. Kit lockers, suit checks and supply lifts occupy the space between the berths and the pressure hull. |
 | [Boarding trainer](index.html#trainer/hull) | At 165–181 m from the stern, the trainer fits just forward of Chariot 03. The service pit aligns with D08. Three exercise floors line up with D07–D05. Walk mode on D10–D13 offers a shortcut to the separate drill. The D07 side lock stays shut. |
 | [Flank galleries](index.html#section/flanks) | Spaced liners, filter spares and cable trunks sit outboard of crew spaces. The passages clear the boarding locks. The [overhead ducts](index.html#section/air) connect to the air treatment risers through eight divided bays. |
@@ -475,6 +506,11 @@ widens to 6 m across the pressure shell, with 3.62 m clear between the suit rack
 The ladder bay narrows again beside the aft lift engines. These dimensions are
 reconstruction choices.
 
+The [kit view](index.html#kit) shows six cases for reconnaissance gear, ammunition,
+ordnance, restraints, medical supplies and suit service. Twelve packs sit beneath
+the folding seats. The [landing squad](index.html#squad) uses the Mk II helmet and
+field vest on a lighter body mesh for the group view.
+
 The [Chariot walkthrough](goliath-range.html#chariot) uses that same geometry.
 The cabin follows the supplied side section and [Ryan Dening’s production art](https://deningart.artstation.com/projects/RyJwRm).
 The brushed surfaces, tread strips, padding and instrument graphics are generated
@@ -491,7 +527,7 @@ The 40 mm size follows a [real remote mount](https://www.army.mil/article/238963
 as a visual reference. The novel’s 2 mm figure describes a suit gun.
 
 Two pilots sit side by side above the cabin. The [flight deck plan](views/skiff-flight-deck.jpg)
-shows 2.06 m between seat centers and 4.11 m between wall panels. Compare the
+shows 2.06 m between seat centers and 4.42 m between wall panels. Compare the
 [longitudinal section](views/skiff-section.jpg), [profile](views/skiff-profile.jpg)
 and [top and front projections](views/skiff-beam.jpg). The sensor tower rises at
 70° from the deck.

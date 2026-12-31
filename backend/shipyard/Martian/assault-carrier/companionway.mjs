@@ -1,5 +1,6 @@
 import { MathUtils } from 'three';
 import { block, drum, loft } from '../battlecruiser-precursor/forms.mjs';
+import { flightCell } from './dropshipHull.mjs';
 import { station } from './panels.mjs';
 
 const sides = [-1,1];
@@ -44,7 +45,8 @@ function hatchLeaf(g,s) {
 function hatchFrame(g,s) {
   // Leave a real hollow track between Y .052 and .216. At full stroke
   // the outboard end of the plug stops 30 mm short of the pocket wall.
-  block(g,'steel',s*1.725,.14,4.24,.85,.22,.96);
+  const {halfWidth} = flightCell;
+  block(g,'steel',s*(halfWidth+1.3)/2,.14,4.24,halfWidth-1.3,.22,.96);
   block(g,'slate',s*.943,.041,4.24,.714,.022,.96);
   block(g,'plate',s*.943,.238,4.24,.714,.024,.96);
   block(g,'black',s*.606,.221,4.24,.04,.01,.96);
@@ -57,11 +59,11 @@ function hatchFrame(g,s) {
   block(g,'black',0,.14,4.24+s*.477,2.6,.09,.006);
   block(g,'edge',0,.14,4.24+s*.476,2.6,.025,.005);
   // Removable actuator covers double as tread plates beside the rail.
-  block(g,'slate',s*1.215,.254,4.24,.892,.008,.915);
-  for (let i=-2;i<=2;i++) block(g,'black',s*1.215,.26,4.24+i*.142,.611,.004,.061);
-  block(g,'oxide',s*1.747,.253,4.24,.038,.006,.915);
+  block(g,'slate',s*1.32,.254,4.24,1.102,.008,.915);
+  for (let i=-2;i<=2;i++) block(g,'black',s*1.32,.26,4.24+i*.142,.821,.004,.061);
+  block(g,'oxide',s*(halfWidth-.403),.253,4.24,.038,.006,.915);
   for (const t of sides) {
-    for (const x of [.83,1.6]) drum(g,'edge',s*x,.26,4.24+t*.402,.014,.004,6).rotation.x = Math.PI/2;
+    for (const x of [.83,1.81]) drum(g,'edge',s*x,.26,4.24+t*.402,.014,.004,6).rotation.x = Math.PI/2;
     // Wear-resistant guide shoe under the outboard end of each leaf.
     block(g,'black',s*.991,.053,4.24+t*.317,.612,.002,.035);
     block(g,'steel',s*.675,.317,4.24+t*.473,.119,.134,.124);
@@ -79,30 +81,90 @@ function hatchFrame(g,s) {
   }
 }
 
-function transferLocker(g,s,y) {
-  const locker = station(g,'Transfer locker',s*1.533,y,4.409);
-  block(locker,'steel',0,0,-.404,1.342,1.083,.808);
-  loft(locker,'black',[[0,0,0,.631,.508,.043],[.023,0,0,.616,.493,.056]]);
-  loft(locker,'plate',[[.023,0,0,.584,.464,.066],[.062,0,0,.549,.432,.067]]);
-  // Angled louvres, a recessed pull and a flat strip below for the stencil.
-  loft(locker,'slate',[[.062,0,.234,.445,.112,.035],[.077,0,.234,.423,.099,.032]]);
-  block(locker,'black',0,.234,.078,.796,.168,.006);
-  for (let i=-2;i<=2;i++) block(locker,'steel',0,.234+i*.032,.087,.753,.018,.026).rotation.x = -.48;
-  block(locker,'oxide',0,.036,.066,.88,.026,.008);
-  loft(locker,'slate',[[.062,0,-.113,.229,.095,.032],[.084,0,-.113,.206,.081,.021]]);
-  block(locker,'black',0,-.113,.088,.349,.125,.012);
-  for (const t of sides) {
-    block(locker,'steel',t*.646,0,.088,.05,1.083,.176);
-    block(locker,'steel',t*.136,-.113,.123,.04,.059,.082);
-    drum(locker,'edge',t*.136,-.113,.169,.013,.011,6);
-    block(locker,'black',s*.552,t*.294,.057,.093,.181,.072);
-    drum(locker,'steel',s*.569,t*.294,.097,.023,.152,8).rotation.x = Math.PI/2;
-    drum(locker,'edge',-s*.478,t*.294,.068,.021,.011,6);
+// The mount and stencil share the face plane of each removable case.
+// Heavy loads ride low. Medical supplies are within reach from the aisle.
+const binPitch = .825;
+export function missionBins(s) {
+  const loads = s < 0
+    ? ['Recon gear','Ammunition','Ordnance']
+    : ['Restraints','Medical','Suit service'];
+  return loads.map((name,i)=>({name,x:s*1.533,y:-.45-i*binPitch,z:4.47}));
+}
+
+function binFittings(bin,name,x) {
+  // Identify the load even in a cutaway without the printed placards.
+  switch (name) {
+    case 'Medical':
+      block(bin,'cream',x,-.131,.008,.165,.165,.016);
+      block(bin,'oxide',x,-.131,.018,.124,.043,.006);
+      block(bin,'oxide',x,-.131,.019,.043,.124,.006);
+      break;
+    case 'Ordnance':
+      block(bin,'black',x,-.131,.008,.173,.137,.016);
+      for (const offset of [-.055,0,.055]) block(bin,'oxide',x+offset,-.131,.019,.028,.13,.007,-.4);
+      break;
+    case 'Ammunition':
+      for (const offset of [-.052,0,.052]) {
+        block(bin,'black',x+offset,-.131,.009,.04,.151,.018);
+        block(bin,'cream',x+offset,-.095,.021,.032,.062,.006);
+      }
+      break;
+    case 'Suit service':
+      drum(bin,'black',x,-.131,.013,.082,.027,10);
+      drum(bin,'edge',x,-.131,.034,.056,.022,10);
+      block(bin,'slate',x,-.131,.047,.077,.016,.006,.52);
+      break;
+    case 'Restraints':
+      block(bin,'black',x,-.131,.009,.083,.208,.018);
+      block(bin,'edge',x,-.131,.024,.122,.087,.014);
+      block(bin,'oxide',x,-.131,.034,.072,.053,.008);
+      break;
+    case 'Recon gear':
+      block(bin,'black',x,-.131,.005,.151,.151,.01);
+      for (let i=-1;i<=1;i++) block(bin,'steel',x,-.131+i*.043,.021,.135,.026,.036).rotation.x = -.5;
+      break;
   }
-  drum(locker,'edge',0,-.113,.149,.021,.31,8).rotation.y = Math.PI/2;
-  block(g,'slate',s*.847,y,4.093,.063,.906,.826);
-  block(g,'oxide',s*.81,y+.26,4.093,.021,.053,.782);
-  for (let i=0; i<4; i++) block(g,'black',s*.805,y-.29+.058*i,4.093,.02,.035,.469);
+}
+
+function transferLocker(g,s) {
+  const bins = missionBins(s);
+  const rack = station(g,'Mission rack',bins[0].x,0,0);
+  // The ladder-side stanchions and shelf noses stay behind the door pulls.
+  block(rack,'black',0,-1.275,3.621,1.393,2.61,.042);
+  for (const t of sides) {
+    block(rack,'steel',t*.679,-1.275,4.046,.056,2.61,.863);
+    block(rack,'slate',t*.679,-1.275,4.487,.034,2.56,.019);
+  }
+  for (let i=0;i<=bins.length;i++) {
+    const y = bins[0].y+(.5-i)*binPitch;
+    block(rack,'steel',0,y,4.043,1.303,.061,.802);
+    block(rack,'edge',0,y,4.446,.727,.019,.008);
+  }
+  for (const {name,y,z} of bins) {
+    const bin = station(rack,'Mission bin · '+name,0,y,z);
+    const paint = name==='Medical' ? 'cream' : name==='Ordnance' ? 'oxide' : 'plate';
+    loft(bin,'slate',[[-.825,0,-.003,.634,.379,.061],[-.166,0,-.003,.634,.379,.061]]);
+    loft(bin,'black',[[-.166,0,0,.643,.37,.053],[-.094,0,0,.622,.354,.061]]);
+    loft(bin,paint,[[-.094,0,0,.613,.344,.067],[0,0,0,.565,.303,.065]]);
+    block(bin,'black',0,.108,.002,.852,.199,.005);
+    // Paired over-centre catches lock the lid to the shell. The transverse
+    // pull sits on a pair of lugs with a hand recess behind it.
+    block(bin,'black',0,-.131,.005,.368,.144,.011);
+    for (const t of sides) {
+      const lock = station(bin,'Case latch',t*.502,0,0);
+      block(lock,'steel',t*.118,0,.007,.137,.092,.035);
+      drum(lock,'edge',t*.177,0,.032,.025,.021,6);
+      block(lock,'slate',0,0,.016,.107,.459,.033);
+      block(lock,'black',0,.025,.036,.086,.286,.015);
+      block(lock,'edge',0,.025,.051,.059,.183,.018);
+      block(lock,'oxide',0,-.019,.063,.068,.056,.009);
+      drum(lock,'steel',0,.107,.063,.024,.092,8).rotateY(Math.PI/2);
+      block(bin,'steel',t*.153,-.131,.043,.046,.069,.086);
+      binFittings(bin,name,t*.317);
+    }
+    drum(bin,'edge',0,-.131,.086,.021,.354,8).rotateY(Math.PI/2);
+    block(bin,'slate',0,.254,.006,.638,.023,.012);
+  }
 }
 
 function ladder(g) {
@@ -150,13 +212,13 @@ function ladder(g) {
 }
 
 export function companionway(g,leaves) {
-  block(g,'plate',0,.14,3.68,4.3,.22,.16);
-  block(g,'plate',0,.14,6.72,4.3,.22,4);
+  const {halfWidth,forward} = flightCell;
+  block(g,'plate',0,.14,3.68,2*halfWidth,.22,.16);
+  block(g,'plate',0,.14,(4.72+forward)/2,2*halfWidth,.22,forward-4.72);
   for (const [i,s] of sides.entries()) {
     hatchFrame(g,s);
     hatchLeaf(leaves ? leaves[i] : g,s);
-    block(g,'black',s*1.533,-1.275,3.994,1.28,2.61,.788);
-    for (const y of [-1.87,-.721]) transferLocker(g,s,y);
+    transferLocker(g,s);
   }
   ladder(g);
 }

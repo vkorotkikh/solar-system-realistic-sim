@@ -6,14 +6,14 @@ import { angle } from './section.mjs';
 const aft = 86.8, fore = 171.6;
 const pods = layout.podStations.map(z => z*hullScale - layout.deckOffsetM);
 
-// Leave a straight inspection shaft above the sleeves. The cross walls
-// have matching 1.9 × 2.2 m openings beside the orange guide rails.
+// Run the inspection passage between the lift casing and the pod bank.
+// Its 1.9 × 2.2 m opening stays aligned through all seven bays.
 function bulkhead(g, side, z) {
-  block(g,'steel',side*21.65,.5,z,1,6.7,.2);
-  block(g,'steel',side*25.15,.5,z,2.2,6.7,.2);
-  block(g,'plate',side*23.1,2.725,z,1.9,2.25,.2);
-  block(g,'plate',side*23.1,-1.725,z,1.9,2.25,.2);
-  block(g,'lamp',side*23.1,1.68,z,1.47,.11,.24);
+  block(g,'steel',side*24.1,.5,z,.1,6.7,.2);
+  block(g,'steel',side*26.15,.5,z,.2,6.7,.2);
+  block(g,'plate',side*25.1,2.725,z,1.9,2.25,.2);
+  block(g,'plate',side*25.1,-1.725,z,1.9,2.25,.2);
+  block(g,'lamp',side*25.1,1.68,z,1.47,.11,.24);
   block(g,'steel',side*27.8,-9.15,z,13.3,3.9,.2);
   // The cable clamps also brace the angled shields overhead.
   for (const [y,width] of [[8.84,4.25],[10.79,2.9]]) {
@@ -22,20 +22,20 @@ function bulkhead(g, side, z) {
 }
 
 function inspectionBay(g, side, z, length) {
-  for (const x of [21.25,26.15]) block(g,'slate',side*x,.5,z,.2,6.7,length);
-  block(g,'plate',side*23.7,3.75,z,4.7,.2,length);
-  for (const y of [-.74,1.74]) block(g,'oxide',side*22.04,y,z,.13,.13,length);
-  // Two removable tool trays and a lock status panel face the shaft.
-  block(g,'black',side*25.46,.5,z,1.18,5.4,length-.7);
-  for (const y of [-1.24,2.24]) {
-    block(g,'steel',side*24.82,y,z,.37,1.62,length-1);
-    for (const end of [-1,1]) {
-      block(g,'edge',side*24.59,y,z+end*(length/2-1),.12,.96,.18);
-    }
+  const x = side*25.1;
+  block(g,'slate',side*24.1,.5,z,.1,6.7,length);
+  block(g,'slate',side*26.15,.5,z,.2,6.7,length);
+  block(g,'plate',x,3.75,z,1.9,.2,length);
+  // Move the tool trays and lock display to the other faces of the
+  // passage so technicians can still travel alongside either car.
+  for (const sign of [-1,1]) {
+    block(g,'oxide',side*24.21,.5+sign*1.24,z,.13,.13,length);
+    block(g,'black',x,.5+sign*2.68,z,1.9,.94,length-.7);
+    block(g,'steel',x,.5+sign*1.94,z,1.62,.54,length-1);
+    for (const end of [-1,1]) block(g,'edge',x,.5+sign*1.61,z+end*(length/2-1),.96,.12,.18);
   }
-  block(g,'plate',side*24.79,.5,z,.3,1.48,3.18);
-  block(g,'black',side*24.61,.5,z,.08,.94,2.78);
-  for (let i=-1;i<=1;i++) block(g,i===-1?'hot':'lamp',side*24.54,.5,z+i*.79,.06,.53,.28);
+  block(g,'black',x,-1.09,z,.94,.16,2.78);
+  for (let i=-1;i<=1;i++) block(g,i===-1?'hot':'lamp',x,-.98,z+i*.79,.53,.06,.28);
 }
 
 // Two banks of replaceable filter cassettes sit below each sleeve.

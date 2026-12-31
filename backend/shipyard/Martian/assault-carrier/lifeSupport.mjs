@@ -1,6 +1,7 @@
 import { CurvePath, LineCurve3, Mesh, PlaneGeometry, QuadraticBezierCurve3, TorusGeometry, TubeGeometry, Vector3 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { block, drum, material } from '../battlecruiser-precursor/forms.mjs';
+import { angle } from './section.mjs';
 import layout from './layout.json' with { type: 'json' };
 
 // D08. Mirrored machinery trains on opposite sides of the lift. Local +Y is
@@ -16,6 +17,7 @@ for (const [name,rgb] of Object.entries(finishes)) {
   finishes[name] = paint;
 }
 const paint = name => finishes[name] ?? material(name);
+export { paint as supportPaint };
 
 // Fold a single sheet across the face of each removable prefilter.
 // Split the normals at the folds so the pleats stay visible from the aisle.
@@ -33,9 +35,26 @@ function pleatedSheet() {
 }
 const filterMedia = pleatedSheet();
 
+// Long runs use one segment between elbows. Give each bend four segments
+// regardless of pipe length so tight corners stay on their supports.
+class PipePath extends CurvePath {
+  cuts = [0];
+  add(curve) {
+    super.add(curve);
+    const start = this.cuts.at(-1), length = curve.getLength();
+    const n = curve.isLineCurve3 ? 1 : 4;
+    for (let i=1;i<=n;i++) this.cuts.push(start+length*i/n);
+  }
+  getUtoTmapping(u) {
+    const t = u*(this.cuts.length-1);
+    const i = Math.min(Math.floor(t),this.cuts.length-2);
+    return (this.cuts[i]+(this.cuts[i+1]-this.cuts[i])*(t-i))/this.cuts.at(-1);
+  }
+}
+
 // Radius elbows keep flexible lines tangent to the straight runs.
 function conduit(g, name, radius, points) {
-  const path = new CurvePath();
+  const path = new PipePath();
   let from = points[0];
   for (let i=1; i<points.length-1; i++) {
     const b = points[i], c = points[i+1];
@@ -47,7 +66,247 @@ function conduit(g, name, radius, points) {
     from = end;
   }
   path.add(new LineCurve3(from,points.at(-1)));
-  g.add(new Mesh(new TubeGeometry(path,path.curves.length*5,radius,8),paint(name)));
+  g.add(new Mesh(new TubeGeometry(path,path.cuts.length-1,radius,8),paint(name)));
+}
+
+// Service islands face the transverse lift route. Leave both ends of the
+// machinery aisles open for cartridge changes and cylinder replacement.
+function serviceBays(s,{box,cylinder,pipe,blower}) {
+  function skid(x,y,w,code) {
+    const front = Math.sign(y);
+    box('black',x,y,.1,w,4,.2);
+    for (const sign of [-1,1]) {
+      const u = x+sign*(w/2-.102);
+      box('steel',u,y,.255,.2,4.04,.157);
+      for (const v of [2.23,5.97]) {
+        box('steel',u,front*v,1.58,.16,.18,2.81);
+        for (const z of [.51,2.56]) box(code,u,front*v,z,.178,.19,.19);
+      }
+      box('plate',u,y,2.97,.114,3.79,.119);
+      for (let i=0;i<5;i++) {
+        box('cream',u,front*(1.82+i*.052),.012,.24,.025,.024).rotation.z=s*front*.36;
+      }
+    }
+    box('plate',x,front*2.106,.23,w,.108,.184);
+    for (const sign of [-1,1]) {
+      box('black',x+sign*(w/2-.246),front*2.038,.242,.31,.063,.112);
+      box('hot',x+sign*(w/2-.246),front*1.998,.242,.17,.024,.046);
+    }
+    box('slate',x,front*2.23,2.91,w,.25,.36);
+    box(code,x,front*2.093,2.91,w-.26,.062,.302);
+    box('lamp',x,front*2.265,2.722,w*.7,.066,.023);
+    box('steel',x,front*5.97,2.97,w,.15,.16);
+    for (const v of [1.904,6.31]) box(code,x,front*v,.011,w-.58,.056,.022);
+  }
+
+  // Two short recirculation paths draw from the cross aisle. Each fan
+  // discharges through its own removable bed into the bypass plenum.
+  skid(12.85,4.1,5.82,'air');
+  for (const x of [11.49,14.21]) {
+    blower(x,3.49,1.52);
+    cylinder('ceramic',x,4.87,1.52,1.035,1.43,'y');
+    for (const y of [3.4,4.21,5.48]) {
+      box('steel',x,y,.46,1.36,.21,.57);
+      cylinder('plate',x,y,1.52,1.078,.18,'y');
+      cylinder('edge',x,y,1.52,1.094,.057,'y');
+    }
+    cylinder('air',x,4.84,1.52,1.042,.414,'y');
+    for (const sign of [-1,1]) {
+      box('black',x+sign*.48,4.84,2.465,.091,1.37,.095);
+      box('edge',x+sign*.48,4.84,2.53,.047,.42,.057);
+    }
+  }
+  box('slate',12.85,5.79,1.59,5.36,.59,1.55);
+  box('air',12.28,5.79,2.693,1.05,.59,.968);
+  box('air',12.28,7.09,2.937,1.05,2.88,.48);
+  for (const y of [6.31,7.88]) box('edge',12.28,y,2.937,1.123,.11,.537);
+  box('air',12.28,8.34,3.145,1.05,.48,.89);
+  box('air',12.28,9.36,3.425,1.05,2.04,.33);
+
+  // Horizontal greywater receivers and their feed line terminate above the
+  // distiller. Brine leaves on the far side, separate from the inlet.
+  skid(5.87,-4.1,5.1,'reject');
+  for (const y of [-3.16,-5.09]) {
+    cylinder('ceramic',5.87,y,1.43,.9,3.6,'x');
+    cylinder('reject',5.87,y,1.43,.906,.6,'x');
+    for (const sign of [-1,1]) {
+      const x = 5.87+sign*1.225;
+      box('steel',x,y,.491,.21,1.38,.58);
+      cylinder('slate',x,y,1.43,.937,.19,'x');
+      cylinder('edge',x,y,1.43,.951,.069,'x');
+      cylinder('edge',5.87+sign*1.96,y,1.43,sign>0?.9:.57,.327,'x',sign>0?.57:.9);
+      cylinder('steel',5.87+sign*2.17,y,1.43,.59,.12,'x');
+      // Captive hatch, locking bar and bolts face the two access lanes.
+      cylinder('reject',5.87+sign*2.26,y,1.43,.383,.095,'x');
+      cylinder('slate',5.87+sign*2.309,y,1.43,.293,.052,'x');
+      cylinder('edge',5.87+sign*2.348,y,1.43,.096,.087,'x');
+      box('edge',5.87+sign*2.392,y,1.43,.048,.071,.427).rotation.x=.5;
+      for (let i=0;i<8;i++) {
+        const a=i*Math.PI/4;
+        cylinder('edge',5.87+sign*2.238,y+.49*Math.cos(a),1.43+.49*Math.sin(a),.043,.048,'x');
+      }
+      const face = y<-4 ? -1 : 1;
+      box('slate',x,y+face*.953,1.43,.218,.076,.314);
+      box('edge',x,y+face*1.01,1.43,.124,.059,.224);
+    }
+    cylinder('steel',4.84,y,2.371,.15,.294);
+    cylinder('edge',4.84,y,2.538,.198,.095);
+    cylinder('reject',4.84,y,2.687,.098,.24);
+  }
+  pipe('reject',.098,[4.84,-3.16,2.78],[4.84,-5.77,2.78],[4.84,-5.77,3.11],
+    [4.84,-8.24,3.11],[3.91,-8.24,3.11],[3.91,-10.34,3.11],[3.91,-10.34,2.56],[3.42,-10.34,2.56]);
+
+  // Two vertical pumps in parallel. Low suction from the blue buffer
+  // header and a separate, higher delivery manifold serve either motor.
+  skid(14.55,-4.1,2.42,'water');
+  for (const y of [-3.16,-5.06]) {
+    cylinder('steel',14.55,y,.368,.69,.34);
+    cylinder('water',14.55,y,.817,.708,.595);
+    cylinder('edge',14.55,y,1.126,.724,.097);
+    cylinder('steel',14.55,y,1.26,.36,.24);
+    cylinder('slate',14.55,y,1.913,.448,1.071);
+    for (let i=0;i<16;i++) {
+      const a = Math.PI*i/8;
+      box('plate',14.55+.484*Math.cos(a),y+.484*Math.sin(a),1.902,.114,.047,.842).rotation.z=s*a;
+    }
+    cylinder('water',14.55,y,2.432,.525,.156);
+    cylinder('steel',14.55,y,2.556,.47,.1,'z',.35);
+    for (const sign of [-1,1]) {
+      cylinder('steel',14.55+sign*.79,y,.816,.123,.328,'x');
+      cylinder('edge',14.55+sign*.851,y,.816,.179,.064,'x');
+    }
+  }
+  for (const x of [13.61,15.49]) {
+    cylinder('water',x,-4.11,.816,.112,2.16,'y');
+    cylinder('water',x,-4.11,1.735,.112,1.89);
+    for (const z of [1.24,2.22]) cylinder('edge',x,-4.11,z,.173,.112);
+    box('steel',x,-4.11,1.62,.125,.28,.45);
+    cylinder('oxide',x,-4.31,1.62,.138,.18,'y');
+    const sign = Math.sign(x-14.55);
+    cylinder('slate',x+sign*.156,-4.11,1.67,.22,.186,'x');
+    cylinder('edge',x+sign*.249,-4.11,1.67,.193,.063,'x');
+    cylinder('cream',x+sign*.289,-4.11,1.67,.153,.024,'x');
+    for (let i=-4;i<=4;i++) {
+      const a=i*.551;
+      box(i===4?'oxide':'black',x+sign*.304,-4.11+.132*Math.sin(a),1.67+.132*Math.cos(a),
+        .012,.013,.026).rotation.x=-a;
+    }
+    box('black',x+sign*.307,-4.11-sign*.027,1.712,.022,.017,.132).rotation.x=sign*.58;
+    cylinder('oxide',x+sign*.321,-4.11,1.67,.026,.013,'x');
+  }
+  pipe('water',.112,[13.61,-4.11,2.6],[13.61,-4.11,3],[13.61,-8.1,3],
+    [13.61,-8.1,3.415],[13.61,-10.34,3.415]);
+  // Follow the delivery pipe across the aisle, then over the air header.
+  // Split at unions so only the wall drop has a low collision volume.
+  pipe('water',.079,[15.49,-4.11,2.6],[15.49,-4.11,2.79],[15.49,-3.38,2.79],
+    [10.86,-3.38,2.79],[10.86,-3.38,3.16],[7.26,-3.38,3.16],[7.26,7.9,3.16]);
+  for (const y of [-1.62,1.62,5.85,7.9]) {
+    cylinder('steel',7.26,y,3.16,.125,.114,'y');
+    box('edge',7.26,y,3.502,.065,.08,.516);
+  }
+  pipe('water',.079,[7.26,7.9,3.16],[7.26,8.37,3.16],[7.26,8.37,3.666],[7.26,13.62,3.666]);
+  pipe('water',.079,[7.26,13.62,3.666],[7.26,13.96,3.666],[7.26,13.96,1.47],[7.26,14.56,1.47]);
+  cylinder('edge',7.26,13.62,3.666,.093,.134,'y');
+  cylinder('steel',7.26,14.476,1.47,.148,.165,'y');
+}
+
+// Bench faces the process boards. The sample leg comes off the delivery
+// header above standing height, then drops inside the analyser casing.
+function engineeringSupport(s,{box,cylinder,pipe}) {
+  box('slate',4.36,2.68,.477,2.15,1.012,.954);
+  box('edge',4.36,2.68,.969,2.25,1.112,.089);
+  for (let i=0;i<4;i++) {
+    const x = 3.582+i*.52;
+    box('plate',x,3.212,.51,.488,.103,.709);
+    box('black',x,3.273,.741,.32,.058,.082);
+    box(i===0?'water':'edge',x,3.312,.74,.282,.027,.041);
+  }
+  box('steel',4.36,2.233,1.374,2.124,.16,.78);
+  box('water',4.36,2.233,1.752,2.158,.178,.093);
+  box('lamp',4.36,2.341,1.696,1.66,.12,.036);
+  box('black',3.921,2.746,1.05,1.116,.668,.108);
+  box('edge',3.921,2.746,1.11,1.116,.699,.06);
+  for (let i=0;i<4;i++) {
+    const x = 3.548+i*.25;
+    cylinder('ceramic',x,2.742,1.275,.097,.293);
+    cylinder(i===0?'reject':'water',x,2.742,1.431,.1,.057);
+    cylinder('slate',x,2.742,1.476,.064,.039);
+  }
+  for (const sign of [-1,1]) {
+    box('steel',3.921+sign*.528,2.742,1.216,.046,.298,.202);
+    box('plate',3.921,2.742+sign*.112,1.289,1.086,.036,.071);
+  }
+  box('steel',4.975,2.66,1.316,.652,.639,.608);
+  box('black',4.975,2.994,1.342,.564,.061,.396);
+  for (let i=0;i<6;i++) box('ion',4.783+i*.075,3.03,1.34,.045,.022,.114+i*.028);
+  cylinder('water',5.009,2.635,2.157,.06,1.103);
+  cylinder('steel',5.009,2.635,1.703,.109,.18);
+  pipe('water',.06,[5.009,2.635,2.69],[5.009,2.635,2.859],[7.26,2.635,2.859],[7.26,2.635,3.16]);
+
+  // Regenerative plate packs on either bulkhead reclaim heat on the
+  // return legs. The dry pack fits below the existing high supply duct.
+  for (const [code,x,y,w,h] of [['reject',4.21,-13.03,3.68,2.39],['air',10,13.19,4.56,2.06]]) {
+    box('slate',x,y,.168,w,1.98,.336);
+    box('steel',x,y,.296+h/2,w-.41,1.51,h-.16);
+    for (let i=-8;i<=8;i++) {
+      box('edge',x+i*(w-.68)/16,y,.305+h/2,.066,1.837,h);
+    }
+    for (const sign of [-1,1]) {
+      box(code,x+sign*(w/2-.095),y,.318+h/2,.19,1.962,h+.048);
+      for (const z of [.626,h+.104]) box('plate',x,y+sign*.924,z,w,.096,.112);
+    }
+  }
+  for (const x of [8.47,11.53]) box('air',x,12.214,1.38,.739,.753,.728);
+  for (const x of [4.21,5.58]) {
+    cylinder('steel',x,-13.03,2.751,.181,.166);
+    cylinder('reject',x,-13.03,2.949,.089,.348);
+  }
+  cylinder('reject',4.509,-13.03,3.11,.089,2.213,'x');
+
+  // Slot covers over the spill recovery channel sit flush with the treads.
+  for (const x of [4.28,8.68,13.48]) {
+    box('slate',x,-7.135,.012,3.34,.476,.024);
+    for (let i=-2;i<=2;i++) box('black',x,-7.135+i*.066,.026,3.16,.039,.007);
+    for (const sign of [-1,1]) box('water',x+sign*.675,-7.135,.029,.083,.46,.011);
+  }
+
+  // Rack spare air cassettes against the sloping wall. Pull each set
+  // inboard into the clear passage behind the trace filter bank.
+  function shoulder(name,along,offset,z,width,depth,h) {
+    const x = 16.2+(14.57-11.63)*Math.tan(angle)-along*Math.sin(angle)-offset*Math.cos(angle);
+    const y = 11.63+along*Math.cos(angle)-offset*Math.sin(angle);
+    box(name,x,y,z,depth,width,h).rotation.z=s*angle;
+  }
+  shoulder('slate',0,.418,1.45,4.19,.728,2.9);
+  for (const side of [-1,1]) {
+    const u=side*1.013;
+    shoulder('air',u,.803,2.615,1.99,.116,.34);
+    for (let i=0;i<6;i++) {
+      const z=.382+i*.36;
+      shoulder('edge',u,.806,z,1.87,.107,.31);
+      shoulder('black',u,.872,z,1.094,.066,.132);
+      shoulder('plate',u,.92,z,.61,.06,.057);
+      shoulder('reject',u+side*.771,.907,z,.144,.099,.082);
+    }
+  }
+
+  // The wet-side service alley terminates at local motor breakers. The
+  // feeder climbs to the cable ladder, clear of the reserve gas racks.
+  box('steel',18.96,-11.37,1.56,1.02,5.48,3.12);
+  box('slate',18.96,-11.37,3.25,.756,4.93,.32);
+  box('slate',17.276,-9.017,3.241,3.468,.226,.187);
+  box('slate',15.62,-8.077,3.316,.156,2.096,.347);
+  for (let i=0;i<4;i++) {
+    const y = -9.398-i*1.314;
+    box('slate',18.427,y,1.604,.108,1.269,2.779);
+    box('plate',18.348,y,1.518,.12,1.171,2.333);
+    box('black',18.267,y,1.538,.068,.724,.721);
+    box('edge',18.201,y,1.525,.079,.301,.31);
+    box('oxide',18.122,y,1.547,.109,.093,.392);
+    box(i<2?'air':'water',18.313,y,2.778,.24,1.134,.152);
+    for (let n=0;n<5;n++) box('slate',18.274,y,.525+n*.083,.074,.688,.047);
+    for (const sign of [-1,1]) box(sign>0?'ion':'black',18.256,y+sign*.142,2.224,.077,.19,.091);
+  }
 }
 
 function train(g,s) {
@@ -162,6 +421,9 @@ function train(g,s) {
       box('reject',x+.397,y-1.115,z+.111,.095,.022,.043);
     }
   }
+  serviceBays(s,{box,cylinder,pipe,blower});
+  engineeringSupport(s,{box,cylinder,pipe});
+
   // Return duct, blower and prefilter, condensate separator, alternating
   // molecular sieve beds and final trace-contaminant filters.
   const airY = 10.34, wetY = -10.34;

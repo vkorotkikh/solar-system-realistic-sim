@@ -5,7 +5,7 @@ import { capsuleShell, watchPanel } from './capsuleShell.mjs';
 import { capsuleConsoles, watchCouch } from './capsuleConsoles.mjs';
 import { controlPad, flightRail, glass, graphite } from './consoleControls.mjs';
 import { watchFloor } from './watchFloor.mjs';
-import { commandPassages } from './commandPassages.mjs';
+import { commandPassages, sideLobby } from './commandPassages.mjs';
 import layout from './layout.json' with { type: 'json' };
 
 export const flightOrigin = { x: -11.93, y: -3.75, z: layout.bridgeDeck };
@@ -447,12 +447,14 @@ function flightShield(g, s) {
     const y = frameY(i + .5), passage = s > 0 && i === 2;
     const x = s * 6.04;
     // Split the bevel from the wall so its collision bounds stay overhead.
-    const base = passage ? 2.46 : 0;
+    const landing = s < 0 && i === 0;
+    const base = landing ? sideLobby.head : passage ? 2.46 : 0;
     block(g, 'slate', x, y, (base + 4.19)/2, .42, framePitch, 4.19 - base);
     loft(g, 'slate', [
       [4.19, x, y, .42, framePitch, .07],
       [6.48, s * 3.75, y, .42, framePitch, .07],
     ]);
+    if (landing) continue;
     if (passage) {
       block(g, 'steel', x, y, 2.46, .57, framePitch, .18);
       for (const t of signs) {
@@ -493,19 +495,27 @@ function flightShield(g, s) {
 }
 
 function bridgeEnds(g) {
-  // The port-side approach from the lift opens just behind the navigator.
-  // Separate plates either side keep the collision shape open at the door.
+  // Step the port corner around the crew lift. The new returns rest on
+  // the lobby walls, keeping the original plate above the landing roof.
   const y = frameY(0);
-  for (const [a,b] of [[-6.04,1.51],[3.89,6.04]]) {
+  const x = -sideLobby.inner-flightOrigin.x, end = sideLobby.end-flightOrigin.y;
+  block(g,'slate',(x-6.04)/2,y,(sideLobby.head+4.19)/2,x+6.04,.33,4.19-sideLobby.head);
+  block(g,'steel',x+.1,(y+end)/2,1.27,.043,end-y,2.34);
+  block(g,'oxide',x+.13,(y+end)/2,1.32,.025,end-y,.08);
+  block(g,'steel',(x-6.04)/2,end+.1,1.27,x+6.04,.043,2.34);
+  block(g,'oxide',(x-6.04)/2,end+.13,1.32,x+6.04,.025,.08);
+  // The lift lobby still opens just behind the navigator.
+  for (const [a,b] of [[x,1.51],[3.89,6.04]]) {
     block(g,'slate',(a+b)/2,y,2.095,b-a,.33,4.19);
     block(g,'steel',(a+b)/2,y+.177,1.27,b-a-.09,.043,2.34);
     block(g,'oxide',(a+b)/2,y+.207,1.32,b-a-.09,.025,.08);
   }
   block(g,'slate',2.7,y,3.275,2.38,.33,1.83);
-  for (const x of [-4.86,-2.48,-.1,4.87]) {
-    watchPanel(g,x,y+.207,1.61,Math.PI);
-    block(g,'black',x,y+.207,2.296,1.27,.029,.106);
-    block(g,'lamp',x,y+.225,2.296,1.154,.012,.022);
+  for (const u of [-4.86,-2.48,-.1,4.87]) {
+    const panel = u < x ? end+.13 : y+.207;
+    watchPanel(g,u,panel,1.61,Math.PI);
+    block(g,'black',u,panel,2.296,1.27,.029,.106);
+    block(g,'lamp',u,panel+.018,2.296,1.154,.012,.022);
   }
   loft(g,'slate',[
     [4.19,0,y,12.08,.33,.064], [6.48,0,y,7.5,.33,.064],
@@ -542,11 +552,12 @@ function flightRoom(g) {
       drum(g, 'black', s * x, 8.478, 5.841, .165, 11.865, 12).rotation.x = Math.PI / 2;
     }
     block(g, 'steel', s * 5.136, 8.478, 5.609, .868, 11.865, .204);
-    block(g, 'oxide', s * 4.887, 8.478, .04, .119, 11.865, .071);
+    const start = s<0 ? frameY(1)+.13 : frameY(0)+.21, end = frameY(4)-.31;
+    block(g, 'oxide', s * 4.887, (start+end)/2, .04, .119, end-start, .071);
     for (const y of [5.019, 10.423]) {
       block(g, 'black', s * 4.5, y, 5.465, .239, 3.67, .105).rotation.y = s * Math.PI / 4;
       block(g, 'lamp', s * 4.46, y, 5.425, .068, 3.51, .015).rotation.y = s * Math.PI / 4;
-      block(g, 'hot', s * 4.887, y, .08, .026, .356, .016);
+      if (y>start) block(g, 'hot', s * 4.887, y, .08, .026, .356, .016);
     }
   }
 
@@ -555,11 +566,14 @@ function flightRoom(g) {
     block(g, 'steel', 0, y, 6.44, 8.02, .418, .57);
     block(g, 'black', 0, y, 6.134, 7.76, .448, .119);
     for (const s of signs) {
-      block(g, 'black', s * 6.04, y, 2.244, .524, .601, 4.488);
-      block(g, 'plate', s * 6.04, y, 2.211, .571, .467, 4.422);
-      block(g, 'oxide', s * 6.04, y - .318, 2.46, .381, .054, 1.942);
-      block(g, 'edge', s * 5.706, y, 1.491, .138, .33, 1.915);
-      block(g, 'hot', s * 5.633, y, 1.491, .02, .044, 1.516).material = red;
+      const foot = s<0 && y===frameY(0) ? sideLobby.head : 0;
+      block(g, 'black', s * 6.04, y, (4.488+foot)/2, .524, .601, 4.488-foot);
+      block(g, 'plate', s * 6.04, y, (4.422+foot)/2, .571, .467, 4.422-foot);
+      if (!foot) {
+        block(g, 'oxide', s * 6.04, y - .318, 2.46, .381, .054, 1.942);
+        block(g, 'edge', s * 5.706, y, 1.491, .138, .33, 1.915);
+        block(g, 'hot', s * 5.633, y, 1.491, .02, .044, 1.516).material = red;
+      }
       block(g, 'steel', s * 4.943, y, 5.279, .643, .477, 3.19).rotation.y = -s * .784;
       const accent = block(g, 'hot', s * 4.943, y - .244, 5.279, .045, .016, 2.18);
       accent.rotation.y = -s * .784;

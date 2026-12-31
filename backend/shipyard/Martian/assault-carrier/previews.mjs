@@ -1,7 +1,10 @@
 // Run after build.mjs. Add --write to refresh the shipyard stills.
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { chromium, expect } from '@playwright/test';
+import { chromium, expect as playwrightExpect } from '@playwright/test';
+
+// A new section can compile its clipping shaders on a software WebGL renderer.
+const expect = playwrightExpect.configure({timeout:20000});
 
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_BINARY, args: ['--enable-unsafe-swiftshader'],
@@ -105,7 +108,7 @@ try {
   await lift.click();
   await expect(lift).toHaveText('Deploy PDC');
   await view('boat');
-  await expect(page.locator('#annotations span')).toHaveCount(7);
+  await expect(page.locator('#annotations :is(button,a)')).toHaveCount(8);
   await capture('boat');
   await view('cabin');
   await expect(lift).toBeHidden();
@@ -121,7 +124,7 @@ try {
   await page.locator('#bay-return').click();
   await expect(deploy).toBeVisible();
   await view('section');
-  await expect(page.locator('#annotations a')).toHaveCount(12);
+  await expect(page.locator('#annotations a:visible')).toHaveCount(17);
   await expect(page.locator('#annotations a[href="#trainer/hull"]')).toBeVisible();
   await expect(page.locator('#annotations a[href="#section/ammo"]')).toBeVisible();
   await expect(page.locator('#annotations a[href="#boat"]')).toBeVisible();
@@ -130,6 +133,29 @@ try {
   await expect(page.locator('#annotations a[href="#section/prep"]')).toBeVisible();
   await expect(axis('longitudinal')).toHaveAttribute('aria-pressed', 'true');
   await capture('section');
+  await page.selectOption('#layer','systems');
+  await expect(page.locator('#annotations a[href="#section/ready3"]')).toBeVisible();
+  await page.selectOption('#layer','decks');
+  await expect(page.locator('#annotations a:visible')).toHaveCount(20);
+  await page.selectOption('#layer','section');
+  await page.locator('#annotations a[href="#section/water"]').click();
+  await page.waitForURL(url.href+'#section/water');
+  await page.mouse.move(0,0);
+  await expect(page.locator('#waterButton')).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('#note')).toContainText('528,000 L');
+  await expect(slice).toBeHidden();
+  await capture('freshwater');
+  for (const [i,station] of [120,135,151,167].entries()) {
+    await page.locator('#annotations a[href="#section/water'+(i+1)+'"]').click();
+    await page.waitForURL(url.href+'#section/water'+(i+1));
+    await expect(slice).toHaveValue(String(station));
+    await expect(page.locator('#annotations button:visible')).toHaveCount(8);
+    if (!i) await capture('water-bank');
+    await page.click('#waterButton');
+    await page.waitForURL(url.href+'#section/water');
+  }
+  await axis('longitudinal').click();
+  await expect(slice).toBeVisible();
   await slice.press('ArrowRight');
   await expect(slice).toHaveValue('0.5');
   await expect(page.locator('#annotations a')).toHaveCount(0);
@@ -181,6 +207,7 @@ try {
 
   await view('stack');
   await expect(page.locator('#schedule option')).toHaveCount(20);
+  await page.selectOption('#schedule','D11');
   await capture('stack');
   await view('plan');
   await capture('plan');
@@ -244,7 +271,7 @@ try {
   }
   await page.goto(new URL('./gallery.html', import.meta.url).href);
   const tiles = page.locator('.tile');
-  await expect(tiles).toHaveCount(128);
+  await expect(tiles).toHaveCount(130);
   await tiles.locator('img').evaluateAll(images => Promise.all(images.map(image => {
     image.loading = 'eager';
     return image.decode();
@@ -254,7 +281,7 @@ try {
     await tiles.first().click();
     await expect(page.locator('#inspect')).toHaveAttribute('href','index.html#overview');
     await page.keyboard.press('ArrowLeft');
-    await expect(page.locator('#caption')).toContainText('128 / 128');
+    await expect(page.locator('#caption')).toContainText('130 / 130');
     await page.click('#next');
     await expect(page.locator('#download')).toHaveAttribute('href','views/carrier.jpg');
     assert.equal(await page.locator('html').evaluate(el => el.scrollWidth),width);
@@ -285,6 +312,7 @@ try {
     ['skiff-marine-cabin','index.html#cabin'], ['skiff-profile','index.html#airframe/stowed'], ['skiff-beam','index.html#skiff-plan'], ['skiff-flight-deck','index.html#boat'],
     ['airframe','index.html#airframe'], ['cabin','index.html#cabin'], ['railgun','index.html#railgun'],
     ...inspectors.map(([zone,,photo]) => [photo,'index.html#section/'+zone]),
+    ['freshwater','index.html#section/water'],['water-bank','index.html#section/water1'],
     ['trainer-hull','index.html#trainer/hull'], ['boarding-trainer','index.html#trainer'],
     ['tracking','&deck=1&station=tracking'], ['diagnostics','&deck=1&station=diagnostics'],
     ['filters','index.html#section/filters'], ['prep-plan','index.html#section/prep'],

@@ -8,7 +8,7 @@ const {smoothstep} = MathUtils;
 
 // The issued field kit carries the operator's personal engraving. Fit a
 // curved unit plate over it on the brow and pack, readable from either side.
-function unitPlates(helmet,torso,index) {
+export function unitPlates(helmet,torso,index) {
   if (!helmet || !torso) return;
   const material = new MeshStandardMaterial({vertexColors:true,metalness:.25,roughness:.48});
   const ink = new Color(0xd9e6dd), teal = new Color(0x45bdb8), dark = new Color(0x243336);

@@ -93,6 +93,8 @@ function wallGeometry() {
     // Fold each panel back to the gasket. Leave a continuous flat span
     // under the four-bay deck identification plate.
     const pitch = width/bays;
+    // On both side walls, shift the deck plate one bay clear of the lift jamb.
+    const offset = a.x === b.x ? Math.sign(a.x) : 0;
     const profile = [0,.025,.065,pitch-.065,pitch-.025];
     const columns = bays*profile.length+1;
     const face = new PlaneGeometry(width,1,columns-1);
@@ -100,7 +102,7 @@ function wallGeometry() {
     for (let i=0; i<columns; i++) {
       const step = i%profile.length;
       const x = Math.floor(i/profile.length)*pitch+profile[step]-width/2;
-      const u = x/pitch/8;
+      const u = (x/pitch+offset)/8;
       const underSign = Math.abs(u-Math.round(u))>.25;
       const inset = !underSign && (step<2 || step===profile.length-1);
       for (const j of [i,i+columns]) {

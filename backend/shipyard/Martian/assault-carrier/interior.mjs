@@ -8,6 +8,7 @@ import { launchPlant } from './launchPlant.mjs';
 import { nacelleTanks } from './nacelleTanks.mjs';
 import { transferPlant } from './transferPlant.mjs';
 import { sidePlant } from './sidePlant.mjs';
+import { sideLifts } from './sideLifts.mjs';
 import { forwardStores } from './forwardStores.mjs';
 import { dorsalPlant } from './dorsalPlant.mjs';
 import { marinePrep } from './marinePrep.mjs';
@@ -15,14 +16,16 @@ import { operations, flightControl } from './operations.mjs';
 import { infirmary } from './medical.mjs';
 import { trainerAccess } from './trainerAccess.mjs';
 import { coolingPlant } from './coolingPlant.mjs';
-import { airDistribution } from './airDistribution.mjs';
+import { airDistribution, freshwaterFeed } from './airDistribution.mjs';
+import { freshwater } from './freshwater.mjs';
 import { lifeSupport } from './lifeSupport.mjs';
+import { localSupport } from './localSupport.mjs';
 import { support } from './support.mjs';
 import { engineering, engineeringFloor } from './engineering.mjs';
 import { engineeringPlant } from './engineeringPlant.mjs';
 import { angle, flankPoint, podSlot, podT } from './section.mjs';
 import { hullScale } from './scale.mjs';
-import { carrierDecks } from './deckTour.mjs';
+import { carrierDecks, flankLifts } from './deckTour.mjs';
 import layout from './layout.json' with { type: 'json' };
 
 const sides = [-1, 1];
@@ -281,16 +284,62 @@ function cornice(g, z, transfer) {
   }
 }
 
+// A closed pair of pressure doors at each stop. The portal interrupts
+// the shell, with a full-depth sill and reveal back to the guide rails.
+function flankLanding(g, {side,width}, z, pitch) {
+  const x = inset => side*(halfWidth-inset);
+  const half = width/2, head = 2.55;
+  const stripe = side < 0 ? 'ion' : 'oxide';
+  block(g,'plate',x(-wall/2),0,z+(pitch+head)/2,wall,width,pitch-head);
+  block(g,'steel',x(-wall/2),0,z+.002,wall,width,.004);
+  block(g,'black',x(.018),0,z+head/2,.045,width,head);
+  const trim = (paint,offset,y,h,w,d) => {
+    const panel = face(g,paint,x(offset),y,z+h,w,d);
+    panel.rotation.set(side*Math.PI/2,0,-Math.PI/2,'ZYX');
+  };
+  for (const hand of sides) {
+    const y = hand*half/2, post = hand*(half+.132);
+    pressing(g,'steel',x(.04),y,z+1.298,half-.013,2.48,-side*.046,.097,-Math.PI/2);
+    trim('slate',.088,y,1.69,half-.174,1.27);
+    trim('black',.09,y,1.695,half-.236,1.18);
+    trim('steel',.092,y,1.695,half-.249,1.167);
+    trim(stripe,.09,y,.94,half-.089,.077);
+    trim('slate',.09,y,.3,half-.133,.242);
+    block(g,'slate',x(.065),post,z+1.27,.13,.264,2.54);
+    trim('edge',.132,hand*(half+.039),1.27,.046,2.38);
+    trim('black',.133,post,1.32,.14,.5);
+    trim(stripe,.134,post,1.44,.101,.053);
+    trim('edge',.134,post,1.24,.086,.099);
+    if (side > 0) {
+      for (let row=0;row<3;row++) trim('edge',.094,y,1.48+.2*row,.84,.032);
+    }
+  }
+  block(g,'slate',x(.068),0,z+2.739,.136,width+.528,.402);
+  block(g,'black',x(.142),0,z+2.745,.013,2,.27);
+  trim('lamp',.137,0,2.575,width-.08,.028);
+  face(g,stripe,x(.266),0,z+.016,.073,width);
+}
+
 function pressureHull(g) {
   const start = 86, end = cap;
   const mid = (start + end) / 2;
   const liftFloor = boardingDeck(deckZ(layout.dropshipStations[1])).z;
   for (const [i, a] of pressureRoom.entries()) {
     const b = pressureRoom[(i + 1) % pressureRoom.length];
+    if (a.x === b.x) {
+      const {width} = flankLifts.find(lift => lift.side === Math.sign(a.x));
+      for (const edge of [a,b]) {
+        const stop = Math.sign(edge.y)*width/2;
+        block(g,'plate',a.x+Math.sign(a.x)*wall/2,(edge.y+stop)/2,mid,
+          wall,Math.abs(edge.y-stop),end-start);
+      }
+      continue;
+    }
     const along = b.clone().sub(a).normalize();
     const center = a.clone().lerp(b, .5).addScaledVector(new Vector2(along.y, -along.x), wall / 2);
     block(g, 'plate', center.x, center.y, mid, a.distanceTo(b) + wall, wall, end - start, along.angle());
   }
+  sideLifts(g);
   for (const side of sides) {
     // Paired vertical guides and one car berthed on the middle boarding deck.
     block(g, 'slate', side * 1.835, 0, mid, .23, 3.8, end - start);
@@ -317,6 +366,7 @@ function pressureHull(g) {
     g.add(deck);
     if (z === end) continue;
     const height = decks[i+1]-z-.24;
+    for (const lift of flankLifts) flankLanding(g,lift,z,height+.24);
     cornice(g,z+height,transfers.includes(z));
     for (const side of sides) {
       for (const axis of [4.6, 6.2]) {
@@ -466,6 +516,10 @@ export function addInterior(ship) {
   compartment(ship, 'Engineering machinery well', machinery);
   compartment(ship, 'Deuterium · reactor fuel', hullSection(reactorFuel));
   compartment(ship, 'Ventilation risers', airRisers);
+  compartment(ship, 'Freshwater reserves', g => {
+    freshwater(g);
+    freshwaterFeed(g);
+  });
   compartment(ship, 'Dorsal truss and cable covers', hullSection(dorsalPlant));
   compartment(ship, 'Hull framing and service lines', hullSection(framing));
   compartment(ship, 'Forward launch tubes and magazines', hullSection(launchPlant));
@@ -478,12 +532,22 @@ export function addInterior(ship) {
   compartment(ship, 'Mosquito boarding trainer', boardingTrainer);
   compartment(ship, 'Pressure decks and lift', pressureHull);
   compartment(ship, 'Boarding locks', locks);
-  compartment(ship, 'Marine quarters and Force Recon', marines, true);
-  compartment(ship, 'Crew quarters · twin and triple cabins', quarters, true);
+  compartment(ship, 'Marine quarters and Force Recon', g => {
+    marines(g);
+    localSupport(g,layout.troopDecks);
+  }, true);
+  compartment(ship, 'Crew quarters · twin and triple cabins', g => {
+    quarters(g);
+    localSupport(g,[...layout.crewDecks,...layout.watchDecks]);
+  }, true);
   compartment(ship, 'Training and briefing', training, true);
-  compartment(ship, 'Recreation and mess', commons, true);
+  compartment(ship, 'Recreation and mess', g => {
+    commons(g);
+    localSupport(g,[layout.messDeck]);
+  }, true);
   compartment(ship, 'Medical, services and engineering', g => {
     infirmary(g);
+    localSupport(g,[layout.infirmaryDeck]);
     lifeSupport(g);
     support(g);
     engineering(g);

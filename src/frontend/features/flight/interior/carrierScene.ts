@@ -5,7 +5,7 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { MarsFlight } from '../marsFlight';
-import { bridgeSeats, carrierDecks, commandDeck, carrierInterior, slab, suitRack, type CarrierDeck } from './carrierDeck';
+import { bridgeSeats, carrierDecks, commandDeck, carrierInterior, nearbyLift, slab, suitRack, type CarrierDeck, type WalkStart } from './carrierDeck';
 import { deckCut, deckSection } from '../../../../../backend/shipyard/Martian/assault-carrier/deckTour.mjs';
 import { engineeringSeats } from '../../../../../backend/shipyard/Martian/assault-carrier/engineeringStations.mjs';
 import { plot } from '../../../../../backend/shipyard/Martian/assault-carrier/engineering.mjs';
@@ -121,14 +121,14 @@ export function carrierScene(
     return crew && deck.id === 'D13' && !emptyRack ? suitRack(racks, crew, yaw) : undefined;
   }
 
-  function fit(marine:Crew) {
+  function fit(marine:Crew, atLift = false) {
     if (!armor) {
       armor = wornGoliath(renderer,true);
       scene.add(armor.root);
     }
     marine.wear(suit,field);
     // Start facing the lift, with room behind for a full-body view.
-    if (deck.id === 'D13') {
+    if (deck.id === 'D13' && !atLift) {
       yaw = marine.position.x < 13 ? Math.PI : 0;
       pitch = -.19;
     }
@@ -181,7 +181,7 @@ export function carrierScene(
     } else if (crew.suit && code === operatorBindings.view) suitCamera.visor = !suitCamera.visor;
   }
 
-  function show(next: CarrierDeck, view: CarrierView, reset = false, station = 0) {
+  function show(next: CarrierDeck, view: CarrierView, reset = false, station:WalkStart = 0) {
     size();
     const previous = deck;
     const walk = view === 'walk';
@@ -270,7 +270,7 @@ export function carrierScene(
     if (armor) armor.root.visible = false;
     if (walk) {
       ({ crew, yaw, pitch } = enter(deck,station,crewBoots));
-      if (emptyRack) fit(crew);
+      if (emptyRack) fit(crew,typeof station !== 'number');
       else crew.wear(undefined,field);
       stance = new CarrierStance(crew);
     } else {
@@ -395,6 +395,7 @@ export function carrierScene(
   return {
     show, render, suitControl,
     get availableSeat() { return seatInReach(); },
+    get availableLift() { return crew && seatHeading === undefined ? nearbyLift(crew,yaw) : undefined; },
     get eyeHeight() { return stance.eye.z; },
     get crouched() { return !!crew && stance.crouched; },
     get locked() { return input.locked; },

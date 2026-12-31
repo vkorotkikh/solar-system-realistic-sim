@@ -2,10 +2,11 @@
 // then overlay dimensions on the orthographic images in sheet coordinates.
 import * as T from 'three';
 import { batch } from '../battlecruiser-precursor/model.mjs';
-import { lander, landingRamp, marineCell, rampLatch, towerAngle } from './dropshipHull.mjs';
-import { landingCrew } from './landingCrew.mjs';
+import { flightCell, lander, landingRamp, marineCell, rampLatch, towerAngle } from './dropshipHull.mjs';
+import { bakeLandingCrew } from './landingCrew.mjs';
 import { setSkiffPDC } from './skiffPDC.mjs';
 import { dropshipInterior } from './dropshipInterior.mjs';
+import { missionBins } from './companionway.mjs';
 import layout from './layout.json' with { type:'json' };
 
 const renderer = new T.WebGLRenderer({ alpha:true, antialias:true });
@@ -47,6 +48,9 @@ const faceAt = height => tower.max.z - (height - tower.min.y) / Math.tan(towerAn
 const rake = Math.round(T.MathUtils.radToDeg(towerAngle)) + '°';
 const [aftDoor, rampDoor] = open.getObjectsByProperty('name','Pressure door').map(door => door.position.z);
 const seat = open.getObjectByName('Marine seat 4').position;
+const kit = open.getObjectByName('Underseat kit').localToWorld(new T.Vector3(0,0,-.31));
+const bins = [-1,1].flatMap(missionBins);
+const [portBin] = bins;
 const clamp = open.getObjectByName('Goliath clamp').position;
 const pilot = closed.getObjectByName('Flight station').position;
 const seatOffset = Math.abs(pilot.x);
@@ -107,7 +111,7 @@ function sheet(number, title, caption) {
   text('SCIROCCO    /    CHARIOT     +     ' + number,68,50,27,red,'left','monospace',700);
   text(title,66,117,57);
   text('DESIGN REVIEW     /     2D',2325,64,28,muted,'right','monospace');
-  text('REV F   /   ' + length + ' × ' + beam + ' m',2325,113,25,blue,'right','monospace');
+  text('REV G   /   ' + length + ' × ' + beam + ' m',2325,113,25,blue,'right','monospace');
   line(50,172,2350,172,ink,3);
   line(50,1570,2350,1570,ink,3);
   text(caption,70,1634,29,ink,'left','sans-serif',500);
@@ -172,10 +176,11 @@ function leader(x, y, endX, endY, label, align = 'center') {
 function flightDeck() {
   sheet('01','Two pilots, one row',
     'The pilot stations are level and face the ramp. The aft landing stays open for the ladder and pressure hatch.');
-  const x = 625, scale = 198;
+  const x = 625, scale = 181;
   const spacing = metres(2*seatOffset);
   text('PLAN    /    FORWARD ↑',x,218,28,muted,'center','monospace');
-  render(x,866,1000,1134,scale,[0,1,0],[0,1,cockpitZ],{up:[0,0,1],cut:[0,-1,0,2.27]});
+  render(x,866,1000,1134,scale,[0,1,0],[0,1,(flightCell.aft+flightCell.forward)/2],
+    {up:[0,0,1],cut:[0,-1,0,2.27]});
   dimension(x-wall*scale,262,x+wall*scale,262,metres(2*wall)+'  INSIDE');
   dimension(x-seatOffset*scale,1460,x+seatOffset*scale,1460,spacing+'  CENTRES');
   for (const sign of [-1,1]) {
@@ -183,10 +188,10 @@ function flightDeck() {
     line(center,944,center,1449,blue,2,[10,9]);
   }
   line(1190,216,1190,1526,'#c7d6dd');
-  const front = 1785, zoom = 218;
+  const front = 1785, zoom = 198;
   text('TRANSVERSE CUT    /    LOOKING FORWARD',1770,323,29,muted,'center','monospace');
-  render(front,804,1026,669,zoom,[0,0,-1],[0,1.44,7.43],{cut:[0,0,1,-6.18]});
-  dimension(1230,1064,1230,1064-headroom*zoom,metres(headroom));
+  render(front,804,1026,669,zoom,[0,0,-1],[0,pilot.y+headroom/2,7.43],{cut:[0,0,1,-6.18]});
+  dimension(1230,804+headroom*zoom/2,1230,804-headroom*zoom/2,metres(headroom));
   dimension(front-seatOffset*zoom,1228,front+seatOffset*zoom,1228,spacing);
   text('Both seats face forward',front,1360,30,ink,'center','sans-serif',500);
   text(metres(2*wall)+' between the inner wall panels',front,1410,29,blue,'center','sans-serif',500);
@@ -274,8 +279,7 @@ function turnaround() {
   const landed = open.clone();
   draft(entry);
   draft(landed);
-  const crew = landingCrew();
-  batch(crew);
+  const crew = bakeLandingCrew();
   landed.add(crew);
 
   // +Z faces left in both the profile and the plan. Project every callout
@@ -326,12 +330,14 @@ function marinePlan() {
   dimension(x(aftDoor),256,x(rampDoor),256,metres(rampDoor-aftDoor)+'  LOCK');
   dimension(x(hinge),256,x(hinge+run),256,metres(run)+'  RUN');
   leader(x(3.94),cy,325,295,'Ladder');
+  leader(x(portBin.z),y(portBin.x),265,972,bins.length+' mission bins');
   leader(x(seat.z),y(2.31),704,255,'Folding seats');
   leader(x(clamp.z),y(2.32),1154,255,'Suit clamps');
   line(62,1030,2338,1030,'#afc1ca');
   line(1158,1054,1158,1548,'#afc1ca');
-  text('CABIN    /    LOOKING FORWARD',94,1086,27,muted,'left','monospace');
-  render(599,1312,930,378,136,[0,0,-1],[0,-1.28,8.5],{cut:[0,0,1,-8.91],model});
+  text('CABIN    /    LOOKING AFT',94,1086,27,muted,'left','monospace');
+  render(599,1312,930,378,136,[0,0,1],[0,-1.28,4.5],{cut:[0,0,-1,5.72],model});
+  leader(599+kit.x*136,1312+(-1.28-kit.y)*136,599,1507,'Underseat kits');
   text('RAMP    /    SIDE VIEW',1210,1086,27,muted,'left','monospace');
   const zoom = 134, hx = 1570, hy = 1173;
   const end = hx + run*zoom, foot = hy + drop*zoom;
@@ -375,7 +381,7 @@ function overlay() {
   // The section shows the far bank. Fill in the flight deck and the
   // ladder well too, leaving the arc between the ramp and latch transparent.
   const windows = [
-    [2.8,8.72,pilot.y,pilot.y+headroom],
+    [flightCell.aft,flightCell.forward,pilot.y,pilot.y+headroom],
     [3.6,aftDoor,floor,roof],
     [aftDoor,rampDoor,floor,roof],
     [rampDoor,hinge,floor,roof],
@@ -383,7 +389,7 @@ function overlay() {
   ctx.save();
   ctx.beginPath();
   for (const [a,b,lo,hi] of windows) ctx.rect(x(a),y(hi),x(b)-x(a),y(lo)-y(hi));
-  ctx.rect(x(3.6),y(pilot.y),x(8.72)-x(3.6),y(roof)-y(pilot.y));
+  ctx.rect(x(3.6),y(pilot.y),x(flightCell.forward)-x(3.6),y(roof)-y(pilot.y));
   ctx.clip();
   ctx.globalAlpha = .91;
   const inside = compartment.clone();

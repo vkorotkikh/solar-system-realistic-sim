@@ -1,11 +1,13 @@
 // The ground solver works relative to the occupied deck. The climb samples
 // the same path in both directions. Only the eye and hands enter the shaft.
 import { MathUtils } from 'three';
-import { landingRamp, touchdownY } from '../dropshipHull.mjs';
+import { flightCell, landingRamp, touchdownY } from '../dropshipHull.mjs';
 import { sternY } from './earthPlan.mjs';
 
 const {smoothstep,lerp} = MathUtils;
-const marine = landingRamp.y - touchdownY, cockpit = .25 - touchdownY;
+const marine = landingRamp.y - touchdownY, cockpit = flightCell.floor - touchdownY;
+// The sloped light housings and their end brackets project up to 418 mm.
+const landingHalfWidth = flightCell.halfWidth-.42;
 const turn = Math.PI/2;
 const hatchY = sternY-4.4, landingY = sternY-5.43;
 export const ladderStart = {x:0,y:sternY-6.8};
@@ -15,11 +17,32 @@ const towards = (a,b,t) => a + t*Math.atan2(Math.sin(b-a),Math.cos(b-a));
 
 export function flightAccess(moveHatch) {
   let upper = false, trip;
-  // The side bulkheads and aft wall already bound the lower aisle. Limit
-  // the upper landing to the rail return and the backs of the two seats.
+  // Limit the upper landing to the rail return and backs of the two seats.
+  const lowerBanks = new Map();
   const stops = [
     {y:sternY-7.90,hy:1}, {y:sternY-3.8,hy:1},
-  ].map(row => ({...row,x:0,hx:2,angle:0,c:1,s:0}));
+  ].map(row => ({...row,x:0,hx:flightCell.halfWidth,angle:0,c:1,s:0}));
+
+  function changeDeck(crew) {
+    upper = !upper;
+    if (upper) {
+      // Only the crew solver's copies move. The lower cabin, squad and
+      // projectile traces retain the clearance between the Marine racks.
+      for (const bank of crew.obstacles) {
+        if (bank.kind!=='skiff' || Math.abs(bank.y-landingY)>=bank.hy) continue;
+        lowerBanks.set(bank,bank.x);
+        bank.x = Math.sign(bank.x)*(bank.hx+landingHalfWidth);
+      }
+      crew.obstacles.push(...stops);
+    } else {
+      for (const [bank,x] of lowerBanks) bank.x = x;
+      lowerBanks.clear();
+      for (const stop of stops) {
+        const index = crew.obstacles.indexOf(stop);
+        if (index!==-1) crew.obstacles.splice(index,1);
+      }
+    }
+  }
 
   function action({x,y}) {
     if (trip) return null;
@@ -78,12 +101,7 @@ export function flightAccess(moveHatch) {
     }
     moveHatch(MathUtils.clamp((elapsed-.43)/(opening-.43),0,1));
     if (t>=duration) {
-      upper = !upper;
-      if (upper) crew.obstacles.push(...stops);
-      else for (const stop of stops) {
-        const index = crew.obstacles.indexOf(stop);
-        if (index!==-1) crew.obstacles.splice(index,1);
-      }
+      changeDeck(crew);
       trip = null;
     }
     return {yaw,pitch,floor,progress:p};

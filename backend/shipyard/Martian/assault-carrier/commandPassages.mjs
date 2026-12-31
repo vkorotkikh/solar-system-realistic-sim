@@ -3,6 +3,9 @@ import { block, drum, loft } from '../battlecruiser-precursor/forms.mjs';
 const sides = [-1, 1];
 const head = 2.8;
 const lockHead = 5.57;
+// The port landing shares its inner two walls with flight control. The
+// return sits on the first frame, leaving the armor continuous above it.
+export const sideLobby = { inner:15.36, end:2.13, head:3.36 };
 
 // Trim is carried by the existing wall collision planes. Keep even the
 // deepest return behind the handrail, including in the two short collars.
@@ -73,7 +76,8 @@ function wall(g, ax, ay, bx, by, height = head) {
     const rail = drum(g,'edge',ax,ay,1.066,.022,step-.22,8);
     rail.rotation.set(0,Math.PI/2,yaw,'ZYX');
     rail.translateZ(mid).translateY(.223);
-    lining(g,run,mid,step,i%2===0,height===lockHead);
+    // Each lift return has one service cover and one plain panel.
+    if (height !== sideLobby.head || i === 0) lining(g,run,mid,step,i%2===0,height===lockHead);
   }
 }
 
@@ -136,6 +140,30 @@ function roof(g, left, right, near, far, height = head) {
   }
 }
 
+function liftLobbies(g) {
+  const { inner, end, head:height } = sideLobby;
+  // Meet the pressure wall at 19.68 m including the end of the wall plate.
+  // Raise the ceiling above each lift to expose all three door headers.
+  roof(g,-2.08,2.08,-4.91,-2.005,height);
+  roof(g,-inner,-2.08,-4.91,-2.005);
+  roof(g,2.08,inner,-4.91,-2.005);
+  roof(g,-19.68,-inner,-4.91,end+.08,height);
+  roof(g,inner,19.68,-4.91,end+.08,height);
+  for (const s of sides) {
+    // Reverse the port walls so the handholds face the passage.
+    const run = (ax,ay,bx,by,h=height) => s<0
+      ? wall(g,-bx,by,-ax,ay,h) : wall(g,ax,ay,bx,by,h);
+    run(inner,-1.94,s<0 ? 10.56 : 7.85,-1.94,head);
+    run(2.18,-4.83,inner,-4.83,head);
+    run(inner,-4.83,19.6,-4.83);
+    run(inner,end,inner,-1.94);
+    run(19.6,end,inner,end);
+    for (const x of [2.08,inner]) {
+      block(g,'slate',s*x,-3.385,(head+height)/2,.16,2.89,height-head);
+    }
+  }
+}
+
 export function commandPassages(g) {
   // Both CIC hatches meet short pressure collars. The port collar leads
   // straight to flight control. The starboard one turns toward the lift.
@@ -149,7 +177,7 @@ export function commandPassages(g) {
   }
   roof(g,-5.98,-4.39,5.12,7.28);
   roof(g,4.39,5.11,5.12,7.28);
-  wall(g,7.85,-4.83,7.85,7.2);
+  wall(g,7.85,-1.94,7.85,7.2);
   wall(g,5.19,5.2,5.19,-1.94);
   roof(g,5.11,7.93,-2.005,7.28);
 
@@ -158,13 +186,11 @@ export function commandPassages(g) {
   wall(g,5.19,-1.94,2.08,-1.94);
   wall(g,-2.08,-1.94,-7.9,-1.94);
   wall(g,-7.9,-1.94,-7.9,-.57);
-  wall(g,-10.56,-.57,-10.56,-4.83);
-  wall(g,-10.56,-4.83,-2.18,-4.83);
-  wall(g,2.18,-4.83,7.85,-4.83);
+  wall(g,-10.56,-.57,-10.56,-1.94);
   hatch(g,-9.23,-.57,-1,-.812);
   hatch(g,6.52,-1.94,-1,-2.084);
   roof(g,-10.64,-7.82,-2.005,-.57);
-  roof(g,-10.64,7.93,-4.91,-2.005);
+  liftLobbies(g);
 
   // Chariot 03 is fixed to the taller D09 hull station. Isolate its raised
   // sill and ladder in a transfer trunk. All equipment checks are on D13.
@@ -176,7 +202,12 @@ export function commandPassages(g) {
   block(g,'slate',0,-4.83,(lockHead+2.36)/2,4.36,.162,lockHead-2.36);
   // Trace the turn into each access corridor and the path to the ladder.
   for (const s of sides) {
-    block(g,'edge',-1.355,-3.43+s*.67,.016,14.41,.044,.008);
+    const y = -3.43+s*.67, turn = 17-s*.67;
+    block(g,'edge',0,y,.016,2*turn,.044,.008);
+    for (const side of sides) {
+      block(g,'edge',side*turn,(y+s*.67)/2,.016,.044,3.43,.008);
+      block(g,'edge',side*(turn+19.45)/2,s*.67,.016,19.45-turn,.044,.008);
+    }
     for (const x of [-9.23,6.52]) {
       const end = x<0 ? -.57 : 6.2;
       block(g,'edge',x+s*.67,(end-2.77)/2,.016,.044,end+2.77,.008);

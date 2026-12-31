@@ -136,17 +136,28 @@ footer strong{color:var(--ink);margin-right:10px}
   #tools .options{gap:2px}
 }
 #annotations{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-#annotations :is(a,span){position:absolute;transform:translate(-50%,-50%);z-index:1;font:600 clamp(11px,1vw,15px)/1.2 system-ui;white-space:nowrap;background:#0b1620ed;color:#dbe7f3;border:1px solid #3f5465;padding:6px 10px;border-radius:3px}
-#annotations a{pointer-events:auto}
+#annotations :is(a,button){position:absolute;transform:translate(-50%,-50%);z-index:1;font:600 clamp(11px,1vw,15px)/1.2 system-ui;white-space:nowrap;background:#0b1620ed;color:#dbe7f3;border:1px solid #3f5465;padding:6px 10px;border-radius:3px}
+
+#annotations :is(a,button){pointer-events:auto;cursor:pointer;letter-spacing:0}
+#annotations .focused{color:var(--accent);border-color:currentColor;background:#172736}
+#annotations i:has(+.focused){background:var(--accent);height:2px}
+#reviewTools{position:absolute;top:7px;left:50%;transform:translateX(-50%);display:flex;align-items:center;max-width:100%;gap:4px;padding:3px;z-index:4;border-radius:7px;background:#0b1520de}
+#reviewTools :is(select,button){padding:3px 6px;font-size:12px;min-height:28px}
+#reviewTools select{max-width:30vw}
+#reviewTools:has(#markup button:first-child[aria-pressed=true])>:not(#markup){display:none}
+@media(max-width:550px){#reviewTools{flex-wrap:wrap;width:max-content;justify-content:center}}
+
 #annotations a:hover,#annotations a:focus-visible{color:var(--accent);border-color:currentColor}
 #annotations i{position:absolute;height:1px;background:#a1b6ca98;transform-origin:left}
 #annotations i::after{content:'';position:absolute;right:-3px;top:-3px;width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px #101a25}
-#annotations :is(a,span){color:var(--key,#dbe7f3)}
+#annotations :is(a,button){color:var(--key,#dbe7f3)}
 #annotations i{background:var(--key,#a1b6ca98)}
 #annotations i::after{background:var(--key,var(--accent))}
-#annotations:not([hidden]):has(a,span) ~ #scale{bottom:5px}
-#boat-controls{justify-content:center;gap:6px}
-@media(max-width:760px){#boat-controls small{display:none}#annotations :is(a,span){padding-inline:5px}}
+@media(max-width:1499px){#annotations :is(a,button){font-size:clamp(11px,.91vw,13px);padding-inline:6px}}
+@media(min-width:931px) and (max-width:1630px){#tools button,#tools select{font-size:12px;padding-inline:7px}#tools{gap:7px}#tools .station{max-width:370px}}
+#annotations:not([hidden]):has(a,button) ~ #scale{bottom:5px}
+#boat-controls{flex-wrap:wrap;justify-content:center;gap:6px}
+@media(max-width:760px){#boat-controls small{display:none}#annotations :is(a,button){padding-inline:5px}}
 @media(max-width:930px){#tools{flex-wrap:wrap}#tools .station{order:0;flex:1 1 35%}#tools .options:last-child{justify-content:center;flex-wrap:wrap}}
 @media(max-width:480px){#boat-controls{gap:3px;padding-inline:4px}#boat-controls button{font-size:11px;padding-inline:4px}#tools .options:last-child{gap:1px;width:100%}}
 #boat-controls small{margin-right:16px}
@@ -238,6 +249,16 @@ body:has(#damage-controls:not([hidden])) canvas{cursor:crosshair}
 <main>
   <canvas tabindex="0" aria-label="Scirocco 3D model. Drag to orbit, scroll to zoom, or select an assembly. Press Escape to reset."></canvas>
   <div id="annotations"></div>
+  <div id="reviewTools" hidden>
+    <select id="layer" aria-label="Cutaway label group" hidden>
+      <option value="section">Overview</option>
+      <option value="systems">Services</option>
+      <option value="decks">Decks</option>
+    </select>
+    <select id="landmark" aria-label="Inspect landmark" hidden></select>
+    <button id="showLabels" aria-pressed="true">Labels</button>
+    <div id="markup"></div>
+  </div>
   <div class="meta"><b class="mono">Assault ship &nbsp; / &nbsp; Troop carrier</b><div id="manifest"></div></div>
   <div id="scale" class="mono"></div>
   <output id="part"></output>
@@ -251,7 +272,9 @@ body:has(#damage-controls:not([hidden])) canvas{cursor:crosshair}
     <button data-view="skiff-mount" title="Retractable roof mount">PDC</button>
     <button data-view="boat">Cutaway</button>
     <button data-view="cabin">Cabin</button>
+    <button data-view="kit">Kit</button>
     <button data-view="landing">Landing</button>
+    <button data-view="squad">Squad</button>
   </section>
   <section id="trainer-controls" class="panel" aria-label="Boarding trainer" hidden>
     <button id="trainer-compare">Show in hull</button>
@@ -261,10 +284,12 @@ body:has(#damage-controls:not([hidden])) canvas{cursor:crosshair}
     <div class="options">
       <button data-axis="longitudinal">Longitudinal</button>
       <button data-axis="transverse">Transverse</button>
+      <button id="waterButton">Fresh water</button>
     </div>
     <label class="station"><input type="range" id="slice" step=".5"><span id="offset" class="mono"></span></label>
     <select id="inspect" aria-label="Inspect ship systems">
       <option value="" disabled>Systems…</option>
+      <option value="section/water">Fresh water</option>
       <option value="trainer/hull">Boarding trainer</option>
       <option value="plan/D01">Avionics</option>
     </select>

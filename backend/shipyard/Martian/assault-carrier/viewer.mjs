@@ -4,8 +4,10 @@ import { surfaceTextures } from '../battlecruiser-heavy-v3/armour.mjs';
 import { makeScirocco, makeDecks } from './model.mjs';
 import { exteriorViews } from './exterior.mjs';
 import { hullScale, hullView } from './scale.mjs';
-import { chariotViews, dockedCabins, boatView, landingView, airframeView, skiffPlanView, mountView, cabinView } from './chariot.mjs';
+import { chariotViews, dockedCabins, boatView, landingView, airframeView, skiffPlanView, mountView, cabinView, kitView, squadView } from './chariot.mjs';
+import { shipMarkup } from './shipMarkup.mjs';
 import { sectionLabels } from './sectionLabels.mjs';
+import { banks, bankLitres } from './freshwater.mjs';
 import { carrierDecks, commandDeck, createDeckTour } from './deckTour.mjs';
 import { createReactor, createSystems } from './systems.mjs';
 import { createDamagePanel } from './damagePanel.mjs';
@@ -95,7 +97,10 @@ const scale = $('#scale');
 const slice = $('#slice');
 const deploy = $('#deploy');
 const skiffPDC = $('#skiff-pdc');
-const annotations = sectionLabels($('#annotations'));
+const review = $('#reviewTools');
+const annotations = sectionLabels($('#annotations'), assembly, review);
+annotations.bind(() => annotations.update(camera,canvas));
+const markup = shipMarkup({canvas, toolbar:$('#markup'), redraw:draw, drawLabels:annotations.drawLabels});
 const overhead = id => {
   const deck = carrierDecks[id-1];
   return deck.stationM + deck.height - .5;
@@ -111,6 +116,9 @@ const inspect = $('#inspect');
 const inspectionCuts = {
   buffers: [32, 'Nacelle buffers', 'Each drive case carries one CO₂ buffer. Together they hold one seventh of the propellant.', 0, 0, 84, 84],
   cooling: [99.5, 'Keel cooling', 'Four divided bays carry heat exchangers on either side of the center aisle. The outboard pipes follow the keel.', 0, -22.5, 60, 14],
+  cables: [136, 'Dorsal cable gallery', 'The 95.4 m gallery carries two protected cable runs from the drive section to the light magazines.', 0, 30.5, 25, 15],
+  ready1: [128, 'Chariot 01 transfer', 'The tube from D17 meets the aft craft between two ready rooms.', 0, -20.25, 40, 15],
+  ready3: [160, 'Chariot 03 transfer', 'The passage from D09 slopes to the forward lander, just aft of the training bay.', 0, -20.25, 40, 15],
   ready: [144, 'Chariot ready rooms', 'Two six-person kit rooms open onto the transfer sleeve for Chariot 02. Stairs meet the boarding sill.', 0, -20.25, 40, 15],
   flanks: [147, 'Flank galleries', 'Outboard liners shield inspection passages, filter stores and cable runs on both sides of the pressure hull.', 0, 0, 82, 35],
   air: [154.5, 'Air distribution', 'Protected supply and return ducts run above the occupied decks. Cross walls separate the ventilation bays.', 0, 18.5, 35, 9],
@@ -120,6 +128,12 @@ const inspectionCuts = {
   ammo: [215, 'Reload magazines', 'Three racks hold 60 main reloads. Ten smaller rounds wait above the breeches, separate from the spine reserve.', 0, 2, 60, 39],
   tubes: [236.5, 'Bow launchers', 'Each octagonal cover serves four main rounds. The five smaller launchers each carry one light round.', 0, 14.5, 48, 17],
 };
+const litres = count => (Math.round(count*bankLitres/1000)*1000).toLocaleString('en-US');
+for (const [i,{side,stationM}] of banks.entries()) {
+  inspectionCuts['water'+(i+1)] = [stationM, 'Fresh water · W0'+(i+1),
+    (side<0?'Port':'Starboard')+' · '+stationM+' m from stern · Four cylinders hold about '+litres(1)+' L. Each bank has its own shutoff.',
+    side*9.2,29.5,15,11];
+}
 for (const [key,[station,title,note,x,y,w,h]] of Object.entries(inspectionCuts)) {
   const route = 'section/'+key;
   stations[key] = station;
@@ -166,7 +180,8 @@ function frame() {
   if (canvas.width !== Math.floor(w*dpr) || canvas.height !== Math.floor(h*dpr)) renderer.setSize(w,h,false);
   if (camera.isPerspectiveCamera) {
     camera.aspect = w/h;
-    camera.fov = fit === cabinView ? Math.min(88,Math.max(57,66/camera.aspect)) : T.MathUtils.radToDeg(2*Math.atan(Math.max(.258, .42/camera.aspect)));
+    camera.fov = fit === kitView ? T.MathUtils.radToDeg(2*Math.atan(Math.max(.543,.785/camera.aspect)))
+      : fit === cabinView ? Math.min(88,Math.max(57,66/camera.aspect)) : T.MathUtils.radToDeg(2*Math.atan(Math.max(.258, .42/camera.aspect)));
     camera.updateProjectionMatrix();
     draw();
     return;
@@ -189,7 +204,6 @@ function movePlane() {
   // Retain the boarding locks and cradles behind the exposed deck.
   back.constant = 23.001 - m;
   renderer.localClippingEnabled = !transverse && m === 0;
-  annotations.select(!transverse && m === 0 ? 'section' : null);
   renderer.clippingPlanes = transverse ? [plane,back] : [plane];
   const reading = transverse ? m + ' m from stern'
     : m ? Math.abs(m) + ' m ' + (m < 0 ? 'port' : 'starboard') : 'Centerline';
@@ -203,7 +217,7 @@ function movePlane() {
   if (transverse) {
     const info = focus ? [focus.title,focus.note]
       : m === stations.tanks ? ['Propellant and fuel','Four blue tanks hold six sevenths of the CO₂. The balance rides in the nacelles. Orange bands identify reactor fuel.']
-      : m === stations.filters ? ['D08 · Air treatment','Two protected banks filter dust and remove CO₂ from cabin air. The risers at the rear of the racks serve all 20 decks.']
+      : m === stations.filters ? ['D08 · Air treatment','Two primary banks feed the risers. Twelve other decks have local air filters and water reserves.']
       : m === stations.prep ? ['D13 · Marine prep','Twelve kits and four Goliath service frames flank the boarding tube to Chariot 02. The lift connects to Chariot 03 on D09 and Chariot 01 on D17.']
       : m === stations.flight ? ['D09 · Flight control','The pilot, navigator and flight director sit beside the armored command capsule. D01 holds remote sensors and electronics.']
       : null;
@@ -212,6 +226,9 @@ function movePlane() {
       $('#note').textContent = info[1];
     }
   }
+  const zone = Object.keys(stations).find(key => stations[key]===m);
+  annotations.select(!transverse ? m===0 ? 'section' : null
+    : zone ? 'section/'+zone : floor ? 'plan/'+floor.id : null);
   slice.setAttribute('aria-valuetext',reading);
   for (const b of document.querySelectorAll('[data-zone]')) {
     b.setAttribute('aria-pressed',String(transverse && stations[b.dataset.zone] === m));
@@ -224,11 +241,13 @@ function portrait() {
 }
 
 function aim(preset, preserve = false) {
+  markup.reset();
   const previous = fit;
   fit = preset;
   label.value = '';
   $('#location').textContent = fit.title;
   $('#note').textContent = fit.note;
+  if (fit.labels) annotations.select(fit.labels);
   framing = true;
   if (preserve && previous && upright === portrait()) {
     // Moving to the next deck keeps the viewer's orbit, pan and zoom.
@@ -237,7 +256,7 @@ function aim(preset, preserve = false) {
     camera.position.add(delta);
   } else {
     upright = portrait();
-    assembly.rotation.x = (upright || fit.bowUp) ? -Math.PI / 2 : 0;
+    assembly.rotation.set((upright || fit.bowUp) ? -Math.PI/2 : 0, 0, fit.water ? Math.PI/2 : 0);
     renderer.shadowMap.needsUpdate = true;
     orbit.target.set(...fit.at).applyQuaternion(assembly.quaternion);
     camera.position.set(...fit.dir).applyQuaternion(assembly.quaternion).setLength(camera.isPerspectiveCamera ? Math.hypot(...fit.dir) : 550).add(orbit.target);
@@ -248,7 +267,23 @@ function aim(preset, preserve = false) {
   frame();
 }
 
+function waterOverview() {
+  transverse = false;
+  for (const b of document.querySelectorAll('[data-axis],[data-zone]')) b.ariaPressed = 'false';
+  $('#waterButton').ariaPressed = 'true';
+  $('#tools .station').hidden = true;
+  inspect.value = 'section/water';
+  // In this dorsal view the gallery's vertical axis points along world −X.
+  renderer.clippingPlanes = [new T.Plane(new T.Vector3(1,0,0),33.45), new T.Plane(new T.Vector3(-1,0,0),-24.9)];
+  aim({dir:[0,1,0],at:[0,29.5,143.5],w:74,h:38,water:true,labels:'section/water',
+    title:'Fresh water · Four reserves',
+    note:'16 cylinders · About '+litres(banks.length)+' L total. Select a bank to inspect its valves and connection to the drinking water main.'});
+}
+$('#waterButton').onclick = () => navigate('section/water');
+
 function setPlane(across, metres = across ? stations.troops : 0) {
+  $('#waterButton').ariaPressed = 'false';
+  $('#tools .station').hidden = false;
   transverse = across;
   for (const b of document.querySelectorAll('[data-axis]')) {
     b.setAttribute('aria-pressed', String((b.dataset.axis === 'transverse') === across));
@@ -273,6 +308,7 @@ function setPlane(across, metres = across ? stations.troops : 0) {
 }
 
 slice.oninput = () => {
+  markup.reset();
   const axis = transverse ? 'z' : 'x';
   const index = transverse ? 2 : 0;
   const delta = slice.valueAsNumber - fit.at[index];
@@ -282,8 +318,13 @@ slice.oninput = () => {
   movePlane();
   draw();
 };
-for (const b of document.querySelectorAll('[data-axis]')) b.onclick = () => setPlane(b.dataset.axis === 'transverse');
-for (const b of document.querySelectorAll('[data-zone]')) b.onclick = () => setPlane(true,stations[b.dataset.zone]);
+// Switching presets inside the cutaway keeps the loaded scene and camera controls.
+function choosePlane(zone) {
+  history.replaceState(history.state,'',zone ? '#section/'+zone : '#section');
+  setPlane(Boolean(zone),stations[zone]);
+}
+for (const b of document.querySelectorAll('[data-axis]')) b.onclick = () => choosePlane(b.dataset.axis === 'transverse' ? 'troops' : '');
+for (const b of document.querySelectorAll('[data-zone]')) b.onclick = () => choosePlane(b.dataset.zone);
 
 // Exploded inspection only. Displace each lander along its docking axis.
 // Live releases in the Mars simulator are independent of this preview.
@@ -423,8 +464,9 @@ function select(event) {
   const equipment = name === 'propulsion' || name === 'pdc';
   const trainer = name==='trainer', inHull = trainer && detail==='hull';
   const interior = cut || exposed || reactor || tour || trainer;
-  const inside = name === 'cabin', landing = name === 'landing' || inside;
-  const skiffView = {airframe:airframeView, boat:boatView, cabin:cabinView, landing:landingView,
+  const inside = name === 'cabin' || name === 'kit';
+  const landing = name === 'landing' || name === 'squad' || inside;
+  const skiffView = {airframe:airframeView, boat:boatView, cabin:cabinView, kit:kitView, squad:squadView, landing:landingView,
     'skiff-plan':skiffPlanView, 'skiff-mount':mountView}[name];
   const isolated = !!skiffView;
   cancelAnimationFrame(liftAnimation);
@@ -432,10 +474,12 @@ function select(event) {
   skiffPDC.hidden = !isolated || inside;
   $('#boat-controls').hidden = !isolated && name !== 'bay';
   $('#bay-return').ariaPressed = String(name === 'bay');
-  annotations.select(name === 'boat' ? 'boat' : null);
+  markup.reset();
+  review.hidden = !(cut || tour || trainer || reactor || isolated);
+  annotations.select(null);
   camera = landing ? groundCamera : planCamera;
   orbit.object = camera;
-  orbit.minDistance = inside ? .04 : 12;
+  orbit.minDistance = inside ? .04 : landing ? 2.5 : 12;
   orbit.maxDistance = inside ? .04 : landing ? 85 : 650;
   orbit.rotateSpeed = inside ? -.35 : 1;
   orbit.enableZoom = !inside;
@@ -532,11 +576,16 @@ function select(event) {
       title:'Boarding trainer  /  '+station+'–'+(station+4*bay.pitch)+' m',
       note:'The gangway leads to Mosquito 01. Three target decks stand over the service pit.'});
   } else if (active) active.show(name,detail);
+  else if (cut && detail==='water') waterOverview();
   else if (cut) setPlane(Object.hasOwn(stations,detail),stations[detail]);
   else if (isolated) {
     if (name === 'boat') renderer.clippingPlanes = [new T.Plane(new T.Vector3(1,0,0),.001)];
     aim(skiffView);
   } else aim(hullView(exteriorViews[name]));
+  if (trainer || reactor || name === 'boat') {
+    annotations.select(inHull ? 'trainer/hull' : name);
+    annotations.update(camera,canvas);
+  }
 }
 
 function navigate(name) {
@@ -557,7 +606,7 @@ for (const nav of document.querySelectorAll('nav')) nav.onkeydown = e => {
   next.focus();
   next.click();
 };
-$('#reset').onclick = () => $('#tools').hidden ? select() : setPlane(transverse);
+$('#reset').onclick = () => select();
 canvas.onkeydown = e => { if (e.key === 'Escape') $('#reset').click(); };
 window.addEventListener('hashchange',select);
 
@@ -585,6 +634,6 @@ canvas.addEventListener('pointerup', e => {
   active?.pick?.(hit);
   label.value = hit?.object.parent.name ?? '';
 });
-orbit.addEventListener('change',draw);
+orbit.addEventListener('change',() => { markup.reset(); draw(); });
 select();
 new ResizeObserver(() => portrait() === upright ? frame() : aim(fit)).observe(canvas);

@@ -5,7 +5,7 @@ import { bindSkiffPDC } from './skiffMotion.mjs';
 import { lander } from './bay.mjs';
 import { dropshipInterior } from './dropshipInterior.mjs';
 import { chariotFinishes } from './goliath/chariotFinish.mjs';
-import { landingCrew } from './landingCrew.mjs';
+import { bakeLandingCrew } from './landingCrew.mjs';
 import { landingStage, hoverHeight } from './landing.mjs';
 import layout from './layout.json' with { type:'json' };
 
@@ -29,6 +29,14 @@ export const cabinView = {
   title:'Chariot · Marine cabin', dir:[.0003,.0009,-.04], at:[.05,hoverHeight-1.08,4.61],
   note:'A 3.62 m aisle narrows to 2.94 m at the airlock. Choose Climb to cockpit to enter the Earth mission at the aft ladder.',
 };
+export const kitView = {
+  title:'Chariot · Mission lockers', dir:[0,0,.04], at:[0,hoverHeight-1.275,7.56],
+  note:'Six sealed cases flank the cockpit ladder. Each of the twelve Marine seats has a strapped kit pack underneath.',
+};
+export const squadView = {
+  title:'Chariot · Goliath Mk II', dir:[1.88,-.21,9.33], at:[.12,-2.27,21.5],
+  note:'The first three Marines are on the ramp. The fourth covers the exit from inside the airlock.',
+};
 export const landingView = {
   title:'Chariot · Final approach', dir:[-16,-3.65,30], at:[0,1.85,12],
   note:'Four lift jets hold the craft just above the surface as the first Marines clear the ramp.',
@@ -40,8 +48,17 @@ function cabin(open,loaded=true) {
   const group = new T.Group();
   group.name = 'Chariot · Crew and Marine cabin';
   dropshipInterior(group,open,loaded);
-  if (open) chariotFinishes().bakeCabin(group);
-  else batch(group);
+  if (open) {
+    // Keep the clamped suits separate so their racks can stand empty
+    // once all four Marines have moved onto the ramp and into the lock.
+    const racks = new T.Group();
+    racks.name = 'Stowed suits';
+    for (const suit of group.getObjectsByProperty('name','Goliath')) racks.attach(suit);
+    const paint = chariotFinishes();
+    paint.bakeCabin(group);
+    paint.bake(racks,false);
+    group.add(racks);
+  } else batch(group);
   return group;
 }
 
@@ -110,16 +127,18 @@ export function chariotViews(finish) {
     landed.visible = landing || section;
     flight.visible = !landed.visible;
     cabinLights.visible = inside;
+    open.getObjectByName('Stowed suits').visible = !landing || inside;
     if (landing && !site) {
       site = landingStage();
       root.add(site);
-      crew = landingCrew();
-      crew.name = 'Disembarking Marines';
-      batch(crew);
+      crew = bakeLandingCrew();
       landed.add(crew);
       crew.traverse(finish);
     }
-    if (site) site.visible = crew.visible = landing;
+    if (site) {
+      site.visible = landing;
+      crew.visible = landing && !inside;
+    }
     craft.position.y = landing ? hoverHeight : 0;
     ambient.color.set(landing ? 0xfff6ec : 0xdeecff);
     ambient.groundColor.set(landing ? 0xc89f7d : 0xb6c7dd);

@@ -3,6 +3,8 @@ import {
 } from 'three';
 import type { CarrierDeck } from './carrierDeck';
 import layout from '../../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
+import { localLevels } from '../../../../../backend/shipyard/Martian/assault-carrier/airDistribution.mjs';
+import { flankLifts } from '../../../../../backend/shipyard/Martian/assault-carrier/deckTour.mjs';
 import { avionicsPanels, flightOrigin } from '../../../../../backend/shipyard/Martian/assault-carrier/operations.mjs';
 
 // Full-complement design loads. NASA's baseline human activity model gives
@@ -25,7 +27,7 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
   }
 
   // Decals face -Y before rotation about the ship's thrust axis.
-  function face(x:number,y:number,z:number,w:number,h:number,angle:number) {
+  function face(x:number,y:number,z:number,w:number,h:number,angle:number,pitch=Math.PI/2) {
     const paper = document.createElement('canvas');
     paper.width = 1024;
     paper.height = Math.round(1024*h/w);
@@ -38,7 +40,7 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
     mesh.scale.set(w,h,1);
     mesh.position.set(x,y,z);
     mesh.rotateZ(angle);
-    mesh.rotateX(Math.PI/2);
+    mesh.rotateX(pitch);
     root.add(mesh);
     const p = paper.getContext('2d')!;
     p.fillStyle = '#0c1921';
@@ -46,8 +48,8 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
     p.textBaseline = 'middle';
     return p;
   }
-  function label(text:string,code:string,x:number,y:number,z:number,w:number,h:number,angle=0,accent='#e26737') {
-    const p = face(x,y,z,w,h,angle);
+  function label(text:string,code:string,x:number,y:number,z:number,w:number,h:number,angle=0,accent='#e26737',pitch=Math.PI/2) {
+    const p = face(x,y,z,w,h,angle,pitch);
     const height = p.canvas.height;
     p.fillStyle = accent;
     p.fillRect(0,0,170,height);
@@ -165,9 +167,24 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
     clear();
     if (!walk) return;
     const back = Math.PI, teal = '#6adeca', blue = '#72b5eb';
-    for (const s of [-1,1]) {
-      label('LIFT    /    '+deck.name.toUpperCase(),deck.id,0,s*1.991,deck.z+2.918,2.18,.31,s>0 ? back : 0);
+    const quarters = deck.name === 'Crew quarters' || deck.name === 'Watch quarters';
+
+    for (const {side:s,name} of flankLifts) {
+      const inward = -s*Math.PI/2;
+      label('CENTRAL LIFT    /    '+deck.name.toUpperCase(),deck.id,0,s*1.991,deck.z+2.918,2.18,.31,s>0 ? back : 0);
+      label(name.toUpperCase()+' LIFT    /    '+(s<0?'CREW':'STARBOARD'),deck.id,s*19.526,0,deck.z+2.745,1.96,.25,inward,s<0?teal:'#f6ae4d');
       const line = s>0 ? 'A' : 'B';
+      if (localLevels.includes(deck.z)) {
+        const shallow = deck.z === layout.messDeck || layout.troopDecks.includes(deck.z);
+        const x = s*(shallow ? 1.667 : 1.809);
+        label('WATER   /   O₂ RESERVE',line,x,10.99,deck.z+2.745,1.54,.221,inward,blue);
+        label('AIR   /   CO₂ SCRUBBER',line,x,12.9,deck.z+2.745,1.54,.221,inward,teal);
+      }
+      if (quarters) {
+        label('CABINS   01–06',line,s*3.044,8.1,deck.z+2.705,1.78,.252,inward);
+        label('CABINS   01–06',s>0?'D':'C',s*3.044,-8.1,deck.z+2.705,1.78,.252,inward);
+        label('LAUNDRY   /   LINEN',deck.id,s*18.433,5.72,deck.z+2.608,2.79,.275,inward,teal);
+      }
       const bank = s>0 ? '01' : '02';
       if (s>0 && (deck.id==='D13' || deck.id==='D17')) {
         label('CHARIOT    /    TRANSFER', deck.id==='D13'?'02':'01',0,-14.19,deck.z+deck.height/2+1.16,2.73,.37,back);
@@ -181,6 +198,8 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
           break;
         }
         case 'D20':
+          // Lie flat on the exposed head, inside the orange inspection arc.
+          label('POWER TRUNK',deck.id,s*1.78,-4.025,85.756,.91,.1,back,'#f6ae4d',0);
           label('CATWALK',s>0?'STB':'PRT',s*6.62,6.075,88.84,1.87,.304,-s*Math.PI/2);
           label('CONTROL','D20',s*7.26,6.075,88.84,1.87,.304,s*Math.PI/2,teal);
           for (const f of [-1,1]) {
@@ -209,6 +228,9 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
           label('DISTILLATION',line+'4',s*4.28,-9.105,deck.z+3.04,3.47,.26,back,'#f6ae4d');
           label('WATER RECOVERY',line+'5',s*8.68,-9.105,deck.z+3.04,4.28,.26,back,blue);
           label('O₂   ELECTROLYSIS',line+'6',s*13.48,-9.105,deck.z+3.04,4.28,.26,back,blue);
+          label('BACKUP AIR',line+'7',s*12.85,2.055,deck.z+2.91,5.42,.26,0,teal);
+          label('GREYWATER',line+'8',s*5.87,-2.055,deck.z+2.91,4.7,.26,back,'#f6ae4d');
+          label('PUMPS',line+'9',s*14.55,-2.055,deck.z+2.91,2.09,.26,back,blue);
           processPanel(s,line,deck.z);
           break;
         case 'D11':
@@ -217,7 +239,6 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
           const recon = deck.id === 'D13' && s>0;
           const number = (n:number) => String(n).padStart(2,'0');
           if (deck.id === 'D13') {
-            const inward = -s*Math.PI/2;
             label('MARINE PREP   /   '+(s>0?'01–06':'07–12'),line,s*5.59,-4.85,deck.z+3.12,3.69,.35,inward);
             for (const i of [0,1]) {
               label('GOLIATH   /   PREP',number(i+(s>0?1:3)),s*12.575,-3.34-1.8*i,deck.z+2.95,1.54,.22,inward,teal);
