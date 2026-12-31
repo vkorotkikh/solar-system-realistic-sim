@@ -1,6 +1,6 @@
 import type { DriveMixer } from './driveMixer';
 import type { MarsFlight } from './marsFlight';
-import { createPairedDriveMixer } from './pairedDriveMixer';
+import { createPairedDriveMixer, prepareDrivePair, type DrivePair } from './pairedDriveMixer';
 import type { DriveThermal } from './thermal';
 import { driveImpulsePerKg } from './vehicles';
 
@@ -9,7 +9,7 @@ import { driveImpulsePerKg } from './vehicles';
  * During deployment, sense saturation but fly on the ordinary mixer. */
 export function assistedBurn(
   f: MarsFlight, primary: DriveMixer | undefined, force: number, mass: number, fuel: number,
-  thermal: DriveThermal, doors: number, dt: number,
+  thermal: DriveThermal, doors: number, dt: number, pair?: DrivePair,
 ) {
   const { vehicle, properties } = f;
   const brakes = vehicle.brakes;
@@ -17,7 +17,8 @@ export function assistedBurn(
 
   const fuelLimit = (fuel / dt - f.attitude.maxFlow) * driveImpulsePerKg(vehicle);
   const limit = Math.min(thermal.ceiling(dt), fuelLimit);
-  const paired = createPairedDriveMixer(vehicle, properties.com, force, mass, limit, f.brakesSelected);
+  pair ??= prepareDrivePair(vehicle, properties.com, mass, f.brakesSelected);
+  const paired = createPairedDriveMixer(pair, force, limit, primary);
   if (!paired) return { mixer: primary };
   if (doors === 1) return { mixer: paired };
 

@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { KITE } from './bayDynamics';
 import { createDriveMixer, type DriveMixer } from './driveMixer';
 import { massProperties } from './massProperties';
-import { createPairedDriveMixer } from './pairedDriveMixer';
+import { createPairedDriveMixer, prepareDrivePair } from './pairedDriveMixer';
 import { arsia, pavonis } from './vehicles';
 
 const { mass, com } = massProperties(arsia.propellantKg, KITE.massKg, 0, true);
@@ -13,7 +13,7 @@ const yaw = new Vector3(0, 1, 0);
 const roll = new Vector3(0, 0, 1);
 const primaryN = (netG: number) => netG < 0 ? -netG * g / axialFraction : netG * g;
 const make = (netG: number, gross = 15, centre = com) =>
-  createPairedDriveMixer(arsia, centre, primaryN(netG), mass, gross * g, netG < 0)!;
+  createPairedDriveMixer(prepareDrivePair(arsia, centre, mass, netG < 0), primaryN(netG), gross * g)!;
 const ordinary = (netG: number, centre = com) => createDriveMixer(arsia, centre, primaryN(netG), netG < 0, mass)!;
 
 // Rebuild the actual force and moment about the loaded COM from nozzle
@@ -132,11 +132,13 @@ it('honours the same directional limits in the controller and the nozzle allocat
 });
 
 it.each([false, true])('requires two banks, a trimmable burn and gross force headroom (braking = %s)', braking => {
-  expect(createPairedDriveMixer(pavonis, com, g, mass, 2 * g, braking)).toBeUndefined();
+  expect(prepareDrivePair(pavonis, com, mass, braking)).toBeUndefined();
+  const pair = prepareDrivePair(arsia, com, mass, braking);
   const rating = braking ? 2 * g / axialFraction : arsia.thrustN;
   for (const netN of [0, -g, NaN, Infinity, rating]) {
-    expect(createPairedDriveMixer(arsia, com, netN, mass, 16 * g, braking)).toBeUndefined();
+    expect(createPairedDriveMixer(pair, netN, 16 * g)).toBeUndefined();
   }
-  expect(createPairedDriveMixer(arsia, com, g, mass, g, braking)).toBeUndefined();
-  expect(createPairedDriveMixer(arsia, new Vector3(60, 0, 170), g, mass, 6 * g, braking)).toBeUndefined();
+  expect(createPairedDriveMixer(pair, g, g)).toBeUndefined();
+  const unbalanced = prepareDrivePair(arsia, new Vector3(60, 0, 170), mass, braking);
+  expect(createPairedDriveMixer(unbalanced, g, 6 * g)).toBeUndefined();
 });

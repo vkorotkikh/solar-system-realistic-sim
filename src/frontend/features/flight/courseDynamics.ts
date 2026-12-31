@@ -8,6 +8,12 @@ export function routeAligned(turnRemaining: number, spin: number) {
   return turnRemaining <= .002 && spin <= .001;
 }
 
+/** Re-sample the velocity bearing through reversal. Coarser steps can turn a
+ * small speed error into a different steering order late in a forecast. */
+export function bearingStep(relativeSpeed: number, acceleration: number) {
+  return acceleration ? Math.max(.05, .005 * relativeSpeed / acceleration) : Infinity;
+}
+
 /** A powered turn can change heading much faster than the steering jets
  * alone. Keep sampling the bow through final alignment before taking 5 s
  * steps. Small steady orbital rates still permit the normal cruise cadence. */

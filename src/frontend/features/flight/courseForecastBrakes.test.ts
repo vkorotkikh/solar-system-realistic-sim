@@ -32,6 +32,19 @@ describe('forecasting held drive commands', () => {
     expect(held.path.at(-1)!.position.distanceTo(f.position)).toBeLessThan(10);
   });
 
+  it('keeps the predicted track through a low-speed prograde reversal under assisted braking', () => {
+    const f = new MarsFlight(J2000_JD, field);
+    f.setBrakes(true);
+    f.demand = -1;
+    f.steer('prograde');
+    const course = predictCourse(f, field)!;
+    expect(course.path.at(-1)!.time).toBe(600);
+    for (const point of course.path) {
+      f.advance(point.time - f.elapsed);
+      expect(point.position.distanceTo(f.position)).toBeLessThan(5);
+    }
+  });
+
   it('restores the impact warning when braking is cancelled during deployment', () => {
     const f = inwardApproach();
     f.setBrakes(true);

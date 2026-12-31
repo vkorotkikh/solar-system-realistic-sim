@@ -4,6 +4,7 @@ import { CourseForecastAttitude } from './courseForecastAttitude';
 import type { CourseBurn } from './coursePropagation';
 import type { NavBody } from './guidance';
 import type { MarsFlight } from './marsFlight';
+import { prepareDrivePair } from './pairedDriveMixer';
 import { DriveThermal } from './thermal';
 import { driveImpulsePerKg } from './vehicles';
 
@@ -34,6 +35,8 @@ export function forecastDrive(f: MarsFlight, burn: CourseBurn | null) {
   const thermal = copyThermal(f);
   const assist = !burn && f.driveAssist;
   const brakes = !burn && f.brakesSelected ? f.vehicle.brakes : undefined;
+  const pair = assist && f.vehicle.brakes?.ratedMassKg
+    ? prepareDrivePair(f.vehicle, f.properties.com, f.mass, !!brakes) : undefined;
   const ignition = burn?.delay ?? (brakes ? (1 - f.brakeDoors) * brakes.travelSeconds : 0);
   let cutoff = burn ? ignition + burn.duration : Infinity;
   const axial = brakes ? -brakes.axialFraction : 1;
@@ -72,7 +75,7 @@ export function forecastDrive(f: MarsFlight, burn: CourseBurn | null) {
     const canSteer = fuel > dt * (attitude.maxFlow + mass * a / impulse);
     if (!canSteer) primary = undefined;
     else if (assist && thermal.limited) primary = f.driveMixer(force, mass);
-    const step = assistedBurn(f, primary, force, mass, fuel, thermal, doors, dt);
+    const step = assistedBurn(f, primary, force, mass, fuel, thermal, doors, dt, pair);
     thrust.copy(attitude.step(dt, canSteer, a * axial, mass, step.mixer));
     doors = advanceDoors(f, doors, dt, !!brakes || step.deploy || attitude.extraThrustN > 0);
 

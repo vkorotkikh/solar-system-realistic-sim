@@ -4,7 +4,7 @@ import type { CatalogBody } from '../../../sim/catalog';
 import type { SolarSystemModel } from '../../../sim/solarSystemModel';
 import ship from '../../../../backend/shipyard/Martian/battlecruiser-heavy-v3/flight.json';
 import type { CourseForecast } from './courseTypes';
-import { acceleration, advanceOrbit, routeAligned, steeringStep, type Orbiter } from './courseDynamics';
+import { acceleration, advanceOrbit, bearingStep, routeAligned, steeringStep, type Orbiter } from './courseDynamics';
 import { predictCourse } from './flightCourse';
 import { Attitude, type SteeringObserver } from './attitude';
 import { brakeCapacityG, createDriveMixer } from './driveMixer';
@@ -683,12 +683,10 @@ export class MarsFlight {
       const routeStep = this.routeStep();
       this.target();
       const angle = this.turnRemaining;
-      // The velocity bearing for prograde and retrograde changes fastest near
-      // departure and reversal. Re-sample after at most 0.5% of current speed.
       const tracking = this.heading === 'prograde' || this.heading === 'retrograde';
       const accel = this.requestedThrust / this.mass;
       const relativeSpeed = this.pilot ? this.velocity.distanceTo(this.pilot.target.velocity) : this.velocity.length();
-      const bearingStep = tracking && accel ? Math.max(.05, .005 * relativeSpeed / accel) : Infinity;
+      const bearingInterval = tracking ? bearingStep(relativeSpeed, accel) : Infinity;
       const departing = this.departing === null ? null : this.dropships[this.departing];
       // Check trim before choosing the first powered step. A thermal limit
       // over that interval can still reduce the force available for steering.
@@ -696,7 +694,7 @@ export class MarsFlight {
       // A positive burn can continue as the shoulders deploy. Split at full travel.
       const toOpen = this.brakesSelected || (primary && this.brakeDoors > 0)
         ? timeToOpen(this, this.brakeDoors) : Infinity;
-      const interval = Math.min(seconds, routeStep, toOpen, bearingStep, this.bay.secondsToEvent,
+      const interval = Math.min(seconds, routeStep, toOpen, bearingInterval, this.bay.secondsToEvent,
         this.pilot?.active && this.pilot.mode === 'vector' ? 1 : Infinity,
         departing?.secondsToEvent ?? Infinity, steeringStep(angle, this.attitude.omega.length(), !!primary));
       const thrustN = this.thrust(interval);

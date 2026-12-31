@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
-import { routeAligned, steeringStep } from './courseDynamics';
+import { bearingStep, routeAligned, steeringStep } from './courseDynamics';
 import type { DriveMixer } from './driveMixer';
 import type { NavBody } from './guidance';
 import type { MarsFlight } from './marsFlight';
@@ -19,7 +19,7 @@ export class CourseForecastAttitude {
   private readonly target = new Vector3();
   private readonly middle = new Quaternion();
   private readonly thrust = new Vector3();
-  private bearingSamples = 0;
+
 
   constructor(f: MarsFlight, target?: Quaternion) {
     this.attitude = f.attitude.clone();
@@ -42,7 +42,7 @@ export class CourseForecastAttitude {
   /** Refresh the tracking direction before choosing the burn substep. */
   interval(position: Vector3, velocity: Vector3, sources: NavBody[], requestedAccel: number, mixed: boolean) {
     const { heading, attitude, manual, offset, relative, target, aim } = this;
-    let bearingStep = Infinity;
+    let interval = Infinity;
     if (heading && heading !== 'manual') {
       offset.copy(position);
       relative.copy(velocity);
@@ -58,15 +58,10 @@ export class CourseForecastAttitude {
       if (heading === 'retrograde' || heading === 'inward' || heading === 'antinormal') target.negate();
       if (target.lengthSq() > 1e-12) aim.copy(target).normalize();
 
-      // Use flight's 0.5% velocity steps through reversal. If speed stays low,
-      // fall back to the normal turn cadence after 800 samples.
-      if (tracking && requestedAccel) {
-        const minimum = this.bearingSamples++ < 800 ? .05 : .5;
-        bearingStep = Math.max(minimum, .005 * relative.length() / requestedAccel);
-      }
+      if (tracking) interval = bearingStep(relative.length(), requestedAccel);
     }
     const angle = manual ? attitude.orientation.angleTo(manual) : this.bow.angleTo(aim);
-    return Math.min(bearingStep, steeringStep(angle, attitude.omega.length(), mixed));
+    return Math.min(interval, steeringStep(angle, attitude.omega.length(), mixed));
   }
 
   /** Midpoint acceleration for this impulse. The returned vector is reused each step. */

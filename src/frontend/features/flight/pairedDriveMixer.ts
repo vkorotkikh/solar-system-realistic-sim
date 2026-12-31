@@ -33,15 +33,21 @@ function segments(bank: DriveBank, x: number, y: number) {
   });
 }
 
-function envelope(primary: DriveBank, counter: DriveBank, netN: number, compensation: number, maxCounter: number) {
+function projections(primary: DriveBank, counter: DriveBank) {
+  return directions(primary, counter).map(({ x, y }) => ({
+    x, y, p: segments(primary, x, y), c: segments(counter, x, y),
+  }));
+}
+
+function envelope(pair: DrivePair, netN: number, maxCounter: number) {
+  const { primary, counter, compensation } = pair;
   // For counterthrust C the primary bank delivers netN + compensation * C.
   // Each segment bounds the torque projection by limit + slope * C, hence
   // gives a lower or upper bound on C for the desired moment.
   const lower: Bound[] = [{ x: 0, y: 0, limit: 0 }];
   const upper: Bound[] = [{ x: 0, y: 0, limit: -maxCounter }];
   const limits: Bound[] = [];
-  for (const { x, y } of directions(primary, counter)) {
-    const p = segments(primary, x, y), c = segments(counter, x, y);
+  for (const { x, y, p, c } of pair.projections()) {
     let i = Math.floor(netN / primary.rating * p.length), j = 0;
     while (i < p.length && j < c.length) {
       const limit = p[i].intercept + p[i].arm * netN + c[j].intercept;
@@ -88,24 +94,36 @@ function endpoints(bank: DriveBank, thrust: number, normal: Vector3) {
   };
 }
 
+export type DrivePair = NonNullable<ReturnType<typeof prepareDrivePair>>;
+
+/** A forecast holds the centre of mass fixed. Reuse the sorted moment arms
+ * while rebuilding the force limits as fuel and available power change. */
+export function prepareDrivePair(vehicle: DriveLayout, com: Vector3, massKg: number, braking: boolean) {
+  const axial = vehicle.brakes?.axialFraction;
+  if (!axial || axial < 0 || axial > 1) return;
+  const primary = driveBank(vehicle, com, braking, massKg), counter = driveBank(vehicle, com, !braking, massKg);
+  if (!primary || !counter) return;
+  let cached: ReturnType<typeof projections> | undefined;
+  return {
+    primary, counter, compensation: braking ? 1 / axial : axial,
+    projections: () => cached ??= projections(primary, counter),
+  };
+}
+
 /** Keep net axial force fixed and spend only enough counterthrust to
  * exceed the normal split on the commanded bank. Only the brakes are canted. */
 export function createPairedDriveMixer(
-  vehicle: DriveLayout, com: Vector3, netN: number, massKg: number, grossLimitN: number, braking = false,
+  pair: DrivePair | undefined, netN: number, grossLimitN: number, baseline = pair && mixDriveBank(pair.primary, netN),
 ): DriveMixer | undefined {
-  const axial = vehicle.brakes?.axialFraction;
-  if (!axial || axial < 0 || axial > 1 || !(netN > 0 && grossLimitN > netN)) return;
-  const primary = driveBank(vehicle, com, braking, massKg), counter = driveBank(vehicle, com, !braking, massKg);
-  if (!primary || !counter) return;
-  const baseline = mixDriveBank(primary, netN);
-  const compensation = braking ? 1 / axial : axial;
+  if (!pair || !baseline || !(netN > 0 && grossLimitN > netN)) return;
+  const { primary, counter, compensation } = pair;
   const maxCounter = Math.min(counter.rating, (grossLimitN - netN) / (1 + compensation),
     (primary.rating - netN) / compensation);
-  if (!baseline || !(maxCounter > 0)) return;
+  if (!(maxCounter > 0)) return;
   // With the doors closed the controller probes for an actual need to
   // deploy. Ordinary corrections never need the combined torque polygon.
   let cached: ReturnType<typeof envelope> | undefined;
-  const bounds = () => cached ??= envelope(primary, counter, netN, compensation, maxCounter);
+  const bounds = () => cached ??= envelope(pair, netN, maxCounter);
 
   function capacity(axis: Vector3) {
     if (axis.z || !(axis.x || axis.y)) return 0;
@@ -144,7 +162,7 @@ export function createPairedDriveMixer(
       const span = p.span + c.span;
       const t = span > 0 ? Math.min(1, Math.max(0, (across - p.low - c.low) / span)) : 0;
       const fractions = p.shares(t), counterFractions = c.shares(t);
-      const { lateral, roll } = braking
+      const { lateral, roll } = primary.braking
         ? nozzleReaction(primary, fractions, primaryN)
         : nozzleReaction(counter, counterFractions, counterThrustN);
       torque.z = roll;

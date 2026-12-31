@@ -2,6 +2,7 @@ import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { J2000_JD } from '../../../constants';
 import { KITE } from './bayDynamics';
+import { routeAligned } from './courseDynamics';
 import { predictCourse } from './flightCourse';
 import { MarsFlight } from './marsFlight';
 import { massProperties } from './massProperties';
@@ -18,6 +19,16 @@ function reversing(g = 1, vehicle = arsia) {
 }
 
 describe('Hyperion main engine assist while braking', () => {
+  it('settles the 90° turn at −1 g and releases the main drives without releasing the brakes', () => {
+    const f = reversing();
+    const aligned = () => routeAligned(f.turnRemaining, f.attitude.omega.length());
+    // Reproduce the flight report at 60 Hz, including shutter travel.
+    while (!aligned() && f.elapsed < 30) f.advance(1 / 60);
+    expect(aligned()).toBe(true);
+    expect(f.assistMainG).toBe(0);
+    expect(f.axialG).toBeCloseTo(-1, 10);
+  });
+
   it('waits for the doors and charges both banks while preserving the requested reverse impulse', () => {
     // Limit reactor power so the turn calls for an asymmetric shoulder burn.
     const f = reversing(1, { ...arsia, reactorPowerW: 150e15 });
