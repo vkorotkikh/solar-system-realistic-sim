@@ -1,0 +1,77 @@
+Output of the checks in this folder, run on a 4-core cloud machine without a graphics card.
+
+== stopped-ship.ts, tree of #202 (17b87021). '+15s 14°/s HIT 7.5min': button pressed 15 s after the stop, hull turning 14° a second, impact 7.5 minutes later.
+Hyperion  assist on  Level off 9 of 12 hit | +0s 10°/s ok | +15s 14°/s HIT 7.5min | +30s 6°/s ok | +45s 13°/s HIT 7.5min | +60s 5°/s ok | +90s 12°/s HIT 7.9min | +120s 9°/s HIT 7.8min | +180s 12°/s HIT 7.8min | +240s 12°/s HIT 7.9min | +300s 12°/s HIT 7.9min | +420s 12°/s HIT 7.9min | +600s 12°/s HIT 7.8min
+Hyperion  assist on  Autopilot 9 of 12 hit | +0s 10°/s ok | +15s 14°/s HIT 7.8min | +30s 6°/s ok | +45s 13°/s HIT 7.7min | +60s 5°/s ok | +90s 12°/s HIT 7.9min | +120s 9°/s HIT 7.8min | +180s 12°/s HIT 7.8min | +240s 12°/s HIT 7.9min | +300s 12°/s HIT 7.9min | +420s 12°/s HIT 7.9min | +600s 12°/s HIT 7.8min
+Hyperion  assist off Level off 0 of 12 hit | +0s 1°/s ok | +15s 1°/s ok | +30s 2°/s ok | +45s 2°/s ok | +60s 2°/s ok | +90s 2°/s ok | +120s 2°/s ok | +180s 2°/s ok | +240s 1°/s ok | +300s 0°/s ok | +420s 2°/s ok | +600s 2°/s ok
+Hyperion  assist off Autopilot 0 of 12 hit | +0s 1°/s ok | +15s 1°/s ok | +30s 2°/s ok | +45s 2°/s ok | +60s 2°/s ok | +90s 2°/s ok | +120s 2°/s ok | +180s 2°/s ok | +240s 1°/s ok | +300s 0°/s ok | +420s 2°/s ok | +600s 2°/s ok
+Scirocco  assist on  Level off 11 of 12 hit | +0s 12°/s HIT 8.0min | +15s 13°/s HIT 7.5min | +30s 5°/s ok | +45s 14°/s HIT 8.2min | +60s 14°/s HIT 7.5min | +90s 15°/s HIT 7.9min | +120s 15°/s HIT 7.9min | +180s 14°/s HIT 7.9min | +240s 13°/s HIT 7.9min | +300s 13°/s HIT 7.9min | +420s 13°/s HIT 7.9min | +600s 13°/s HIT 7.9min
+Scirocco  assist on  Autopilot 11 of 12 hit | +0s 12°/s HIT 8.1min | +15s 13°/s HIT 7.7min | +30s 5°/s ok | +45s 14°/s HIT 8.4min | +60s 14°/s HIT 7.7min | +90s 15°/s HIT 7.9min | +120s 15°/s HIT 7.9min | +180s 14°/s HIT 7.9min | +240s 13°/s HIT 7.9min | +300s 13°/s HIT 7.9min | +420s 13°/s HIT 7.9min | +600s 13°/s HIT 7.9min
+Scirocco  assist off Level off 0 of 12 hit | +0s 1°/s ok | +15s 1°/s ok | +30s 1°/s ok | +45s 2°/s ok | +60s 2°/s ok | +90s 2°/s ok | +120s 2°/s ok | +180s 2°/s ok | +240s 1°/s ok | +300s 0°/s ok | +420s 2°/s ok | +600s 2°/s ok
+Scirocco  assist off Autopilot 0 of 12 hit | +0s 1°/s ok | +15s 1°/s ok | +30s 1°/s ok | +45s 2°/s ok | +60s 2°/s ok | +90s 2°/s ok | +120s 2°/s ok | +180s 2°/s ok | +240s 1°/s ok | +300s 0°/s ok | +420s 2°/s ok | +600s 2°/s ok
+Pavonis   assist on  Level off 6 of 12 hit | +0s 9°/s ok | +15s 13°/s HIT 7.6min | +30s 6°/s ok | +45s 7°/s ok | +60s 12°/s ok | +90s 9°/s ok | +120s 4°/s ok | +180s 11°/s HIT 7.8min | +240s 13°/s HIT 7.9min | +300s 12°/s HIT 7.9min | +420s 12°/s HIT 7.9min | +600s 12°/s HIT 7.8min
+Pavonis   assist on  Autopilot 7 of 12 hit | +0s 9°/s ok | +15s 13°/s HIT 7.8min | +30s 6°/s ok | +45s 7°/s ok | +60s 12°/s HIT 8.3min | +90s 9°/s ok | +120s 4°/s ok | +180s 11°/s HIT 7.8min | +240s 13°/s HIT 7.9min | +300s 12°/s HIT 7.9min | +420s 12°/s HIT 7.9min | +600s 12°/s HIT 7.8min
+Pavonis   assist off Level off 0 of 12 hit | +0s 1°/s ok | +15s 1°/s ok | +30s 2°/s ok | +45s 2°/s ok | +60s 3°/s ok | +90s 2°/s ok | +120s 2°/s ok | +180s 2°/s ok | +240s 1°/s ok | +300s 1°/s ok | +420s 1°/s ok | +600s 0°/s ok
+Pavonis   assist off Autopilot 0 of 12 hit | +0s 1°/s ok | +15s 1°/s ok | +30s 2°/s ok | +45s 2°/s ok | +60s 3°/s ok | +90s 2°/s ok | +120s 2°/s ok | +180s 2°/s ok | +240s 1°/s ok | +300s 1°/s ok | +420s 1°/s ok | +600s 0°/s ok
+All ships: 53 of 72 hit Mars with Thrust assist on, 0 of 72 with it off.
+
+== stopped-ship-in-app.cjs, production build of #200 (2dd90393)
+assist on  Low orbit: {"elapsed":"00:50:10","speed":"3.362 km/s","altitude":"400.0 km","spin":"0.000°/s","live-g":"0.00 g","state":"Coasting","nav-phase":"Orbit established"}
+assist on  Level off pressed: {"burnFrom":3260,"slowest":0.036,"stopped":3675,"pressed":3802,"spin":"11.188°/s","altitude":"352.6 km"}
+assist on  7.8 minutes later, most thrust seen 0 g: {"elapsed":"01:11:13","speed":"1.544 km/s","altitude":"0.0 km","spin":"1.741°/s","live-g":"0.00 g","state":"Impact","nav-phase":"Manual control"}
+assist off Low orbit: {"elapsed":"00:52:01","speed":"3.362 km/s","altitude":"400.0 km","spin":"0.000°/s","live-g":"0.00 g","state":"Coasting","nav-phase":"Orbit established"}
+assist off Level off pressed: {"burnFrom":3361,"slowest":0.053,"stopped":3812,"pressed":3933,"spin":"1.860°/s","altitude":"378.0 km"}
+assist off 3.0 minutes later, most thrust seen 15 g: {"elapsed":"01:08:17","speed":"3.378 km/s","altitude":"289.7 km","spin":"0.001°/s","live-g":"0.00 g","state":"Coasting","nav-phase":"Level off complete"}
+
+== engine-flicker.ts, tree of #202
+Hyperion            1 g, 90° turn: settles 24.2 s, frames that jump and jump back 307, longest run 220, from 3.7 to 10.0 s | shares of the main engines in 4 frames in a row: [0.05 0.45 0.45 0.05] [0.00 0.50 0.50 0.00] [0.05 0.45 0.45 0.05] [0.00 0.50 0.50 0.00]
+Hyperion         0.38 g, 90° turn: settles 24.8 s, frames that jump and jump back 61, longest run 46, from 4.7 to 15.0 s | shares of the main engines in 4 frames in a row: [0.00 0.50 0.50 0.00] [0.00 0.50 0.50 0.00] [0.00 0.50 0.50 0.00] [0.00 0.50 0.50 0.00]
+Hyperion         0.38 g, 45° turn: settles 20.9 s, frames that jump and jump back 91, longest run 74, from 3.4 to 11.0 s | shares of the main engines in 4 frames in a row: [0.00 0.50 0.50 0.00] [0.00 0.50 0.50 0.00] [0.00 0.50 0.50 0.00] [0.00 0.50 0.50 0.00]
+Hyperion          0.5 g, 60° turn: settles 22.3 s, frames that jump and jump back 107, longest run 86, from 3.6 to 11.4 s | shares of the main engines in 4 frames in a row: [0.00 0.50 0.50 0.00] [0.00 0.50 0.50 0.00] [0.00 0.50 0.50 0.00] [0.00 0.50 0.50 0.00]
+Hyperion            5 g, 150° turn: settles 23.1 s, frames that jump and jump back 0, longest run 0, from 0.0 to 0.0 s 
+Hyperion           -1 g, 90° turn: settles 28.8 s, frames that jump and jump back 0, longest run 0, from 0.0 to 0.0 s 
+Scirocco            1 g, 90° turn: settles 24.6 s, frames that jump and jump back 0, longest run 0, from 0.0 to 0.0 s 
+Scirocco         0.38 g, 90° turn: settles 29.7 s, frames that jump and jump back 0, longest run 0, from 0.0 to 0.0 s 
+Scirocco         0.38 g, 45° turn: settles 23.4 s, frames that jump and jump back 0, longest run 0, from 0.0 to 0.0 s 
+Scirocco          0.5 g, 60° turn: settles 24.2 s, frames that jump and jump back 0, longest run 0, from 0.0 to 0.0 s 
+Scirocco            5 g, 150° turn: settles 26.6 s, frames that jump and jump back 0, longest run 0, from 0.0 to 0.0 s 
+Scirocco           -1 g, 90° turn: settles 60.0 s, frames that jump and jump back 0, longest run 0, from 0.0 to 0.0 s 
+
+== forecast-cost.ts, tree of #202
+assist on : forecast median 153 ms, worst 178 ms (a frame at 60 fps lasts 16.7 ms)
+assist off: forecast median 12 ms, worst 16 ms (a frame at 60 fps lasts 16.7 ms)
+
+== damaged-routes.ts, trial merge of all open pull requests except #166
+hits 0, 250 km up, falling at 600 m/s: "Coast · turn 45° · +120s 8g × 13s" clear by 161 km -> lowest 161 km missed
+hits 0, 250 km up, falling at 1000 m/s: "Coast · turn 55° · +130s 8g × 17s" clear by 95 km -> lowest 95 km missed
+hits 0, 350 km up, falling at 600 m/s: "Coast · turn 45° · +120s 5g × 20s" clear by 257 km -> lowest 222 km missed
+hits 0, 350 km up, falling at 1000 m/s: "Coast · turn 55° · +130s 5g × 27s" clear by 189 km -> lowest 189 km missed
+hits 0, 500 km up, falling at 600 m/s: "Coast · turn 45° · +120s 5g × 20s" clear by 410 km -> lowest 407 km missed
+hits 0, 500 km up, falling at 1000 m/s: "Coast · turn 55° · +130s 5g × 26s" clear by 324 km -> lowest 299 km missed
+hits 0, 700 km up, falling at 600 m/s: "Coast · turn 45° · +120s 5g × 19s" clear by 601 km -> lowest 562 km missed
+hits 0, 700 km up, falling at 1000 m/s: "Coast · turn 55° · +130s 5g × 26s" clear by 533 km -> lowest 532 km missed
+hits 0, 900 km up, falling at 600 m/s: "Coast · turn 45° · +120s 5g × 19s" clear by 809 km -> lowest 797 km missed
+hits 0, 900 km up, falling at 1000 m/s: "Coast · turn 55° · +130s 5g × 26s" clear by 740 km -> lowest 740 km missed
+hits 1, 250 km up, falling at 600 m/s: "Coast · turn 45° · +120s 4.95g × 21s" clear by 158 km -> lowest -0 km HIT Mars
+hits 1, 250 km up, falling at 1000 m/s: "Coast · turn 30° · +95s 4.95g × 38s" clear by 121 km -> lowest 0 km HIT Mars
+hits 1, 350 km up, falling at 600 m/s: "Coast · turn 45° · +120s 4.95g × 20s" clear by 252 km -> lowest 0 km HIT Mars
+hits 1, 350 km up, falling at 1000 m/s: "Coast · turn 55° · +135s 4.95g × 27s" clear by 175 km -> lowest 0 km HIT Mars
+hits 1, 500 km up, falling at 600 m/s: "Coast · turn 45° · +120s 4.95g × 20s" clear by 410 km -> lowest 0 km HIT Mars
+hits 1, 500 km up, falling at 1000 m/s: "Coast · turn 55° · +135s 4.95g × 27s" clear by 333 km -> lowest 0 km HIT Mars
+hits 1, 700 km up, falling at 600 m/s: "Coast · turn 45° · +120s 4.95g × 20s" clear by 611 km -> lowest 0 km HIT Mars
+hits 1, 700 km up, falling at 1000 m/s: "Coast · turn 55° · +135s 4.95g × 26s" clear by 520 km -> lowest 0 km HIT Mars
+hits 1, 900 km up, falling at 600 m/s: "Coast · turn 45° · +120s 4.95g × 19s" clear by 804 km -> lowest 170 km missed
+hits 1, 900 km up, falling at 1000 m/s: "Coast · turn 55° · +135s 4.95g × 26s" clear by 728 km -> lowest -0 km HIT Mars
+hits 2, 250 km up, falling at 600 m/s: "Coast · turn 30° · +105s 3.33g × 36s" clear by 160 km -> lowest 0 km HIT Mars
+hits 2, 250 km up, falling at 1000 m/s: "Coast · turn 30° · +105s 3.33g × 52s" clear by 95 km -> lowest 0 km HIT Mars
+hits 2, 350 km up, falling at 600 m/s: "Coast · turn 45° · +130s 3.33g × 30s" clear by 240 km -> lowest 0 km HIT Mars
+hits 2, 350 km up, falling at 1000 m/s: "Coast · turn 55° · +140s 3.33g × 40s" clear by 155 km -> lowest 0 km HIT Mars
+hits 2, 500 km up, falling at 600 m/s: "Coast · turn 45° · +130s 3.33g × 30s" clear by 398 km -> lowest 0 km HIT Mars
+hits 2, 500 km up, falling at 1000 m/s: "Coast · turn 55° · +140s 3.33g × 40s" clear by 313 km -> lowest 0 km HIT Mars
+hits 2, 700 km up, falling at 600 m/s: "Coast · turn 45° · +130s 3.33g × 29s" clear by 593 km -> lowest 0 km HIT Mars
+hits 2, 700 km up, falling at 1000 m/s: "Coast · turn 55° · +140s 3.33g × 39s" clear by 509 km -> lowest -0 km HIT Mars
+hits 2, 900 km up, falling at 600 m/s: "Coast · turn 45° · +130s 3.33g × 29s" clear by 800 km -> lowest -0 km HIT Mars
+hits 2, 900 km up, falling at 1000 m/s: "Coast · turn 55° · +140s 3.33g × 39s" clear by 717 km -> lowest 0 km HIT Mars
+after 0 hits: 10 routes offered and accepted, 0 hit Mars
+after 1 hits: 10 routes offered and accepted, 9 hit Mars
+after 2 hits: 10 routes offered and accepted, 10 hit Mars

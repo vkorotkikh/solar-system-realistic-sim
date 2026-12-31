@@ -1,0 +1,44 @@
+diff --git a/src/frontend/features/flight/courseForecastAttitude.ts b/src/frontend/features/flight/courseForecastAttitude.ts
+index 9c6d25f4..5519c3dd 100644
+--- a/src/frontend/features/flight/courseForecastAttitude.ts
++++ b/src/frontend/features/flight/courseForecastAttitude.ts
+@@ -35,6 +35,10 @@ export class CourseForecastAttitude {
+   get maxFlow() { return this.attitude.maxFlow; }
+   get extraThrustN() { return this.attitude.extraThrustN; }
+   get rcsFlow() { return this.attitude.rcsFlow; }
++  get turning() {
++    const angle = this.manual ? this.attitude.orientation.angleTo(this.manual) : this.bow.angleTo(this.aim);
++    return angle > .01 || this.attitude.omega.length() > .01;
++  }
+   get aligned() {
+     return this.manual && routeAligned(this.attitude.orientation.angleTo(this.manual), this.attitude.omega.length());
+   }
+diff --git a/src/frontend/features/flight/courseForecastDrive.ts b/src/frontend/features/flight/courseForecastDrive.ts
+index aff01fce..c127c077 100644
+--- a/src/frontend/features/flight/courseForecastDrive.ts
++++ b/src/frontend/features/flight/courseForecastDrive.ts
+@@ -77,7 +77,7 @@ export function forecastDrive(f: MarsFlight, burn: CourseBurn | null) {
+     else if (assist && thermal.limited) primary = f.driveMixer(force, mass);
+     const step = assistedBurn(f, primary, force, mass, fuel, thermal, doors, dt, pair);
+     thrust.copy(attitude.step(dt, canSteer, a * axial, mass, step.mixer));
+-    doors = advanceDoors(f, doors, dt, !!brakes || step.deploy || attitude.extraThrustN > 0);
++    doors = advanceDoors(f, doors, dt, !!brakes || step.deploy || attitude.extraThrustN > 0 || (doors === 1 && !!step.mixer && attitude.turning));
+ 
+     // Integrate simultaneous constant-g and steering flows over this step.
+     const x = (force + attitude.extraThrustN) / mass * dt / impulse;
+diff --git a/src/frontend/features/flight/marsFlight.ts b/src/frontend/features/flight/marsFlight.ts
+index 048f9fc4..6fc05075 100644
+--- a/src/frontend/features/flight/marsFlight.ts
++++ b/src/frontend/features/flight/marsFlight.ts
+@@ -725,7 +725,10 @@ export class MarsFlight {
+       const bodies = this.field(this.epoch + (sinceEpoch + dt) / DAY_SECONDS);
+       const fraction = advanceOrbit(this, dt, this.sources, bodies, thrust);
+       const flown = fraction * dt;
+-      const opening = this.brakesSelected || burn.deploy || this.attitude.extraThrustN > 0;
++      // Hold open shoulders through the turn. Closing them between two samples
++      // changes the stopping torque and with it the commanded rate every frame.
++      const opening = this.brakesSelected || burn.deploy || this.attitude.extraThrustN > 0
++        || (this.brakeDoors === 1 && !!mixer && (this.turnRemaining > .01 || this.attitude.omega.length() > .01));
+       this.brakeDoors = advanceDoors(this, this.brakeDoors, flown, opening);
+       if (this.impact) {
+         this.attitude.orientation.copy(before.slerp(this.attitude.orientation, fraction));
