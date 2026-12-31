@@ -161,7 +161,7 @@ The main drives, shoulder brakes and reaction control system (RCS) share a ficti
 | --- | ---: | ---: | ---: |
 | Shipyard, full tanks | 0.38 g | 1.610 GN | 5.03 kg/s |
 | Flight or burn calculator, full tanks with crew and Kite | 0.38 g | 1.621 GN | 5.06 kg/s |
-| Flight, shoulder brakes at departure mass | 1 g toward the stern | 4.40 GN | 13.74 kg/s |
+| Flight, shoulder brakes at departure mass | 2 g toward the stern | 8.79 GN | 27.47 kg/s |
 | Flight or burn calculator, full tanks with crew and Kite | 15 g | 63.97 GN | 199.91 kg/s |
 
 These figures exclude steering. The brake calculation counts all four nozzles’ thrust, including the lateral components that cancel. The main drives can deliver 64 GN together. As the ship loses mass, thrust and flow fall together to maintain constant deck gravity.
@@ -170,27 +170,31 @@ Select **Refill** next to **CO₂ propellant** to fill all four tanks instantly.
 
 ### Shoulder brake design
 
-The brakes are an advanced design with a stated set of assumptions. Each engine needs 1.10 GN for 1 g on full tanks with the crew and Kite aboard.
+The fictional **38 T refit** doubles braking from 1 g to **2 g** with full
+tanks, crew and Kite aboard. The four nozzles, shutters and exterior are
+unchanged. Each engine must now deliver 2.198 GN.
 
 The manifest's `brakes.maxG` is the **departure rating**. Flight sets the bank's
-fixed thrust from that mass. At the 14° cant, 4.395 GN total nozzle thrust gives
-4.265 GN along the hull. At departure this draws 74.03 PW, or 6.73% of the
-modeled 1.10 EW reactor. Heat retained in the two loops totals 180.3 MW
+fixed thrust from that mass. At the 14° cant, 8.790 GN total nozzle thrust gives
+8.529 GN along the hull. At departure this draws 148.05 PW, or 13.46% of the
+modeled 1.10 EW reactor. Heat retained in the two loops totals 350.5 MW
 including the ship's 10 MW auxiliary load. A simultaneous main burn also draws
 on that shared budget.
 
-For the 0.935 m throat, the idealized thrust coefficient is 1.53946. Applying
+For the 0.935 m throat radius, the idealized thrust coefficient is 1.53946. Applying
 that coefficient to the throat area and magnetic pressure B²/(2μ₀) gives
-1.137 GN per nozzle at 26 T. That corresponds to an ideal 1.035 g at departure.
-The installed 1 g rating retains the small margin. Raising reactor output alone
-does not change the field or the structural limit.
+2.429 GN per nozzle at 38 T. That corresponds to an ideal 2.211 g at departure.
+The installed rating leaves a margin below that limit. Raising reactor output
+alone does not change the field or the structural limit.
 
 The [interactive brake study](../../../../docs/plans/flight-controls/shoulder-brakes.html)
-compares stronger fields, winding current density, hoop stress and stopping
-distance. Only the 26 T design is installed. The modeled 10× propellant
+compares winding current density, hoop stress and stopping distance across
+four designs, including the earlier 26 T bank. The modeled 10× propellant
 economy and extremely low heat retention are fictional.
 
-![Hyperion with its four shoulder brakes firing past the bow](views/shoulder-brakes-ship.png)
+The original shipyard renders below show the 26 T hardware. The 38 T refit keeps the same exterior and nozzle angles.
+
+![Original 1 g installation with four shoulder brakes firing past the bow](views/shoulder-brakes-ship.png)
 
 ![Three of the four open brakes at the forward ends of the shoulders](views/shoulder-brakes-positions.png)
 
@@ -200,21 +204,21 @@ economy and extremely low heat retention are fictional.
 
 ![Section through one shoulder showing the nozzle, shield, magnet, hoop and thrust frame](views/shoulder-brakes-section.png)
 
-These are plain renders of the shipyard parts. The exhaust is drawn at a 3° spread.
+The exhaust is drawn at a 3° spread.
 
 | Item | Design | Compared with today |
 | --- | --- | --- |
-| Throat field | 26 T in a 3.7 m bore, which holds 269 MPa of plasma. 1 g needs 25.6 T | [SPARC’s test coil](https://arxiv.org/abs/2308.12301) reached 20 T |
-| Throat winding | About 91 MA-turns at 153 A/mm² | The same coil ran at 153 A/mm² |
-| Hoop structure | 0.54 m thick, stressed to about 1 GPa | The same coil reached about 1 GPa |
+| Throat field | 38 T in a 3.7 m bore gives 575 MPa magnetic pressure. 2 g needs 36.1 T | [SPARC’s test coil](https://arxiv.org/abs/2308.12301) reached 20 T |
+| Throat winding | 132.5 MA-turns at 223.1 A/mm², assuming a 240 A/mm² limit | The same coil ran at 153 A/mm² |
+| Hoop structure | 0.54 m thick, stressed to 2.16 GPa, assuming a 2.4 GPa limit | The same coil reached about 1 GPa |
 | Shield | 0.85 m between the plasma and the winding | About the depth in the [ARC reactor study](https://arxiv.org/abs/1409.3540) |
-| Bell cooling | 26 MW per engine at the model’s fictional nozzle share, about 1.3 MW/m² | ITER’s divertor is built for 10 MW/m² |
+| Bell cooling | 51.8 MW per engine, about 2.7 MW/m², assuming 60 MW capacity per bell | ITER’s divertor is built for 10 MW/m² |
 
-Real plasma would radiate far more than the model’s share. A rough estimate gives 0.8 GW of X-rays per engine and about 75 MW/m² at the throat, seven times ITER’s steady limit. All four engines together would then need everything the ship’s radiators can shed. The design assumes that a future wall or a cleaner plasma solves this.
+The simulation omits plasma radiation. Even the earlier 26 T design had a rough estimate of 0.8 GW of X-rays per engine. Absorbing that much heat from four engines would exceed the ship’s radiator capacity.
 
 The firing angle follows from clearance. Two rules set it:
 
-- **Direct exhaust.** With 95% of the jet inside a 3° half-angle, the hull must stay 8.3° outside each lip to receive less than 10 kW/m². Bare armour can radiate that away at about 400 °C. At 14° the nearest hull is 15.5° away, the railguns 14.4° at full sweep and the point defence barrels 15°. The limit still holds if the jet spreads to 5°, which needs 13.8°. The hull and guns alone would allow a 7.8° cant.
+- **Direct exhaust.** With 95% of the jet inside a 3° half-angle, the hull must stay 8.4° outside each lip to receive less than 10 kW/m². Bare armour can radiate that away at about 400 °C. At 14° the nearest hull is 15.5° away, the railguns 14.4° at full sweep and the point defence barrels 15°. The limit still holds if the jet spreads to 5°, which needs 14.0°.
 - **Steering jets.** The waist jets fire outwards just ahead of the brakes. At 14° their 18 m plumes pass 0.2 m inboard of the brake exhaust with both at full power. A smaller angle would cross them.
 
 The cant costs 3.0% of the thrust, against 4.2% at the earlier 16.7°. The armoured sockets are 0.5 m wider on each side at the last strut coupling, which still encloses them, and 1.1 m wider at the tip. The diagonal beams keep their full section up to the brakes and step in by up to 8% beside the wells.
@@ -229,13 +233,15 @@ Run `npm run dev:full` from the repository root and [launch Hyperion](http://127
 
 Select a destination in the flight display. **Auto turn** initiates immediate braking. **Autopilot** steers and controls the main drives through departure, transfer, braking and orbit insertion. The map follows the selected body. **Take control** cuts thrust and holds the current attitude. Use the cruise selector or any positive thrust setting to adjust acceleration without leaving autopilot. The controller replans the flip and may brake harder if you lower cruise late. Steering, **Coast** and **X** return manual control. **Resume autopilot** starts a fresh calculation. The controller hands back control on insertion and the ship then coasts. See [turn distance and orbit selection](flight-physics.html#autopilot) for the assumptions and limits.
 
-Choose **Shoulder brakes** to request 1 g of reverse thrust. This holds the current attitude and cuts the main drives. Use **+** to increase braking as mass falls. With Kite docked the limit reaches 1.22 g at half tanks and 1.50 g at 10% fuel. Empty tanks cut thrust.
+Choose **Shoulder brakes** to hold the current attitude and request 2 g of reverse thrust. Use **+** to increase braking as mass falls. With Kite docked the limit reaches 2.45 g at half tanks and 3.01 g at 10% fuel. Empty tanks cut thrust.
+
+With **Thrust assist** on, the main drives and shoulder brakes can work together during a manual turn in either burn direction. The controller increases thrust on one bank to offset the opposing bank’s contribution along the hull. Unequal braking can also push the ship sideways. Both banks draw power, consume CO₂ and produce heat. The RCS handles roll, any remaining torque and turns on coast.
 
 Each shoulder houses a nozzle with a 4.2 m opening, recessed about a metre below the sloping armour. The two shutters slide 2.45 m each into covered pockets within the shoulder. All four engines fire after 1.2 simulated seconds of opening. Select **Real time** to watch the full stroke. Each points forward and outward at 10° in profile, about 14° from the keel in three dimensions. Equal thrust cancels the side forces. Press **X** to stop the burn before reversing direction. The hangar coast lock also disables the brakes. To preview, open [Shoulders](index.html#shoulders) and select **Brakes** or see the [open shutters](views/shoulder-brakes-positions.png). See [Shoulder brake design](#shoulder-brake-design) for the assumptions behind the rating and the firing angle.
 
 Select **Aft view** to look directly into the drives. The camera follows changes in heading and lets you see the hull roll. The white cores and blue halos brighten as you look down the exhaust and fade off axis. They respond to delivered thrust and go dark on coast.
 
-Focus the scene and use **Q/E** to roll left/right, **A/D** to yaw left/right and **W/S** to pitch up/down. On touch screens, select **Steering → Manual control** for the same six buttons. Each input changes the target by 5° around the ship’s own axes. After a roll, subsequent yaw and pitch follow the new orientation. You can set the target while paused. On resume the jets take the shortest turn to that orientation. Choose an automatic heading to leave manual control.
+Focus the scene and use **Q/E** to roll left/right, **A/D** to yaw left/right and **W/S** to pitch up/down. On touch screens, select **Steering → Manual control** for the same six buttons. Pitch and yaw change the target by 1° per tap or 5° with **Shift**. Roll changes it by 5°. After a roll, subsequent yaw and pitch follow the new orientation. You can set the target while paused. On resume the ship takes the shortest turn to that orientation. Choose an automatic heading to leave manual control.
 
 Request deck gravity from zero to 15 g. **X** cuts the main drives. Coast during a flip to avoid thrusting sideways. At full load a half-turn settles in about 200 simulated seconds. The angular rate depends on the current inertia. Flight starts at 60× and shares the simulator's pause control. **Jump to now** preserves local position and velocity relative to Mars or, on final approach and in orbit, the selected destination. It refreshes gravity and replans active guidance. It skips the intervening dates without consuming propellant or advancing either craft.
 

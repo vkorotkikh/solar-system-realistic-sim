@@ -588,16 +588,16 @@ use **Autopilot** for the return and insertion. See the [braking calculations](b
 
 **Reverse thrust.** On Hyperion, use **Shoulder brakes** in manual flight. Four shutters
 open over 1.2 simulated seconds, then the [braking engines](backend/shipyard/Martian/battlecruiser-heavy-v3/views/shoulder-brakes-positions.png)
-push toward the stern. **Brakes** requests 1 g. As fuel burns off, the same engines
-can deliver more acceleration. With Kite docked the selectable limit rises from
-1.00 g at departure to 1.22 g at half tanks and 1.50 g at 10% fuel. Use **+** or
+push toward the stern. **Brakes** requests 2 g. The 38 T refit keeps the same
+four nozzles and shutters. With Kite docked the selectable limit rises from
+2.00 g at departure to 2.45 g at half tanks and 3.01 g at 10% fuel. Use **+** or
 **−** to adjust braking in 0.1 g steps, with a smaller final step to reach the limit.
 The requested acceleration stays fixed unless a refill lowers the limit.
 Press **X** to cut thrust. The burn continues through zero speed if left on.
 Autopilot uses a flip and the main drives for planned stops.
 
 Open the [shoulder brake calculator](docs/plans/flight-controls/shoulder-brakes.html)
-in a browser to compare the installed bank with three hypothetical refits.
+in a browser to compare the installed bank with the earlier 26 T design and two alternatives.
 
 **Thrust with the sidebar closed**
 
@@ -612,17 +612,19 @@ It shifts thrust between engines for pitch and yaw during a manual burn.
 Maneuvering jets handle roll and coasting turns. Kite, autopilot and timed
 escape routes use the jets for steering.
 
-During a forward burn, Hyperion can also use its shoulder brakes when they
-add turning torque. Try a large yaw at 5 g with full tanks. At 9 g the main
-drives can already be delivering all the useful yaw torque. The assist
-switch shows **Brakes** and the counterthrust in g. The main drives compensate to keep
-the same net forward acceleration. Both sets of engines use CO₂ and produce heat.
+Hyperion can fire both sets of engines together when that helps it turn.
+Try a large yaw at 5 g forward, then at 1.9 g in reverse. The assist
+switch shows **Brakes** or **Mains** with the counterthrust in g.
+**Actual** shows the net acceleration along the hull. Both sets consume
+CO₂ and produce heat. When the reverse command needs all available
+braking force, the maneuvering jets handle steering.
 
 Try **Starship → Test engines** to compare all seven layouts, including
 Starship Block 3’s six engines. For the diagrams, script walkthrough and
 earlier turn measurements, open the [flight controls guide](docs/plans/flight-controls/index.html)
-locally in a browser. The [current pilot instructions](docs/plans/2026-12-29-starship-instruments.md)
-include a screenshot and a practice turn.
+locally in a browser. See the [Hyperion 38 T report (PDF)](docs/plans/flight-controls/hyperion-38t.pdf)
+for the refit and [pilot instructions](docs/plans/2026-12-29-starship-instruments.md)
+for practice turns.
 
 **Pilot view and collision avoidance**
 

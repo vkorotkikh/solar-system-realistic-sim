@@ -41,16 +41,16 @@ The [flight clock](../flight-timing.md), burn and requested turn continue. Choos
 1. In a clear orbit, choose **Burn 0.38 g**. Tap **+** once to request 0.48 g. Check the actual reading before turning. The ship may deliver less while hot. Use **−** to back off. Shift-drag the throttle group to move it.
 2. Leave **Thrust assist** on, focus the scene and tap **A** or **D**. The controller shifts some of the burn between engines. The hologram and the exterior view show each engine’s share. Watch **TO AIM** shrink as the bow turns.
 3. Use **Cut thrust** or focus the scene and press **X**. The ship keeps its momentum, including any spin. The maneuvering jets finish the turn. **Burn** recalls the last forward setting for this flight.
-4. On Hyperion, choose **Brakes** and wait for the shutters to open. **−** reduces reverse thrust, so five taps at full braking leave a request of −0.50 g. At this setting a powered turn can use the braking engines. Watch your velocity because the braking burn continues past zero.
+4. On Hyperion, choose **Brakes** and tap **−** once to reduce the request from −2.00 to −1.90 g. Wait for the shutters to open. Watch your velocity because the braking burn continues past zero.
 
 **Thrust assist** starts on for Hyperion, Pavonis, Acheron and Scirocco. It helps with pitch and yaw during a manual burn. Maneuvering jets handle roll, coasting turns and any steering the engines cannot supply. Kite, autopilot and timed escape routes use the jets for steering. Use **X** to disengage guidance and cut thrust.
 
 ## Adjust reverse thrust on Hyperion
 
-**Brakes** holds the current heading and requests 1 g opposite the bow. The number
+**Brakes** holds the current heading and requests 2 g opposite the bow. The number
 under the button is the current limit. The bank can push harder per tonne as CO₂
-is spent. At half tanks with Kite aboard, press **+** three times to go from
-1.00 to 1.10, 1.20 and 1.22 g. The pilot chooses when to increase the burn.
+is spent. At half tanks with Kite aboard, press **+** five times to go from
+2.00 g to 2.45 g in four 0.10 g steps and a final 0.05 g step.
 Refilling clamps an excessive request to the new limit. **X** cuts thrust.
 
 If your velocity is sideways to the hull, the brakes will also change your course.
@@ -59,19 +59,25 @@ For a planned stop, use the main drives and a flip. Explore the
 
 ## Watch Hyperion’s shoulder brakes help with a turn
 
-![Hyperion over Mars with 59.5 degrees left to turn, 54.5 degrees of drift and 1 g of shoulder braking during a net 0.38 g forward burn.](flight-controls/assisted-turn.png)
+![Hyperion over Mars with 57.1 degrees left to turn, 52.1 degrees of drift and 2 g of shoulder braking during a net 0.38 g forward burn.](flight-controls/assisted-turn.png)
 
-In the Mars drill above, the main engines deliver 1.38 g and the shoulder brakes deliver 1 g. The throttle shows the resulting 0.38 g forward. The ship still has 59.5° to turn. Its velocity points 54.5° away from the bow. The red warning shows that continuing this burn would hit Mars.
+In the Mars drill above, the main engines deliver 2.38 g and the shoulder brakes deliver 2 g. The throttle shows the resulting 0.38 g forward. The ship still has 57.1° to turn. Its velocity points 52.1° away from the bow. The red warning shows that continuing this burn would hit Mars.
 
 To try a stronger burn away from the drill, follow these steps.
 
 1. Start in [Hyperion’s normal orbit](http://127.0.0.1:5173/?flight=hyperion&view=pilot) with full tanks. Pause, open **Flight**, choose **Real time** and select a forward **5 g** burn. Leave **Thrust assist** on.
-2. Focus the scene and tap **Shift+D** 30 times for **150.0° TO AIM**. Press **Space** to resume and watch the assist switch. The shutters take 1.2 simulated seconds to open. Look for **Brakes 1.00 g** on the switch during the next second. The separate **Brakes** button commands reverse thrust.
+2. Focus the scene and tap **Shift+D** 30 times for **150.0° TO AIM**. Press **Space** to resume and watch the assist switch. The shutters take 1.2 simulated seconds to open. Look for **Brakes 2.00 g** on the switch during the next second. The separate **Brakes** button commands reverse thrust.
 3. Press **X** to cut thrust. To compare with **9 g**, choose **Reset orbit**, return to **Pilot view** and repeat the exercise with four taps of **+** after selecting **5 g**.
 
 During a forward burn the brakes fire only when they can add turning torque. A small turn may need only the main engines. At 9 g with full tanks, individual main engines can already be at their limits during yaw. In either case the assist switch can stay **On** with no shoulder firing.
 
-At full shoulder output in the 5 g turn with full tanks, the main engines deliver 6 g forward and the brakes deliver 1 g in reverse. **Actual** shows the net 5 g along the bow. Both sets of engines consume CO₂ and produce heat.
+At full shoulder output in the 5 g turn with full tanks, the main engines deliver 7 g forward and the brakes deliver 2 g in reverse. **Actual** shows the net 5 g along the bow. Both sets of engines consume CO₂ and produce heat.
+
+## Watch the main drives help while braking
+
+Choose **Reset orbit** and pause in **Pilot view** at **Real time**. Leave **Thrust assist** on. Choose **Brakes**, tap **−** once and check that **Requested** reads −1.90 g. Focus the scene, tap **Shift+D** 18 times for a 90° turn and resume. Once the shutters open, look for **Mains 0.10 g** on the assist switch. The brakes deliver 2.00 g toward the stern and the main drives push 0.10 g toward the bow. **Actual** stays at −1.90 g.
+
+At departure, a full 2 g reverse command leaves no spare braking force to offset the main drives. The maneuvering jets can still turn the ship. Press **X** to coast.
 
 Open the [illustrated flight controls guide](flight-controls/index.html) locally for earlier test results and an explanation of the scripts. The guide and [fleet architecture](flight-controls/fleet.html) diagrams predate default assist and simultaneous use of the main drives and brakes. The [autopilot workflow](flight-controls/autopilot.html) opens separately.
 

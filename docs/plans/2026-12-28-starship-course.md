@@ -13,7 +13,7 @@ The main view faces the bow, even when the ship flies backwards. As the ship tur
 | Retrograde | The bow turns against the current reference-relative velocity. A manual burn continues through that turn. Coast first if you want to turn without thrust. |
 | Auto turn | Guidance turns the ship and waits for alignment before applying the main drive. Near the planet it can preserve orbital motion. A safe orbit may need no turn. |
 | Autopilot | Transfer guidance plans its own braking flip and capture. The visor follows actual rotation. The course display estimates what would happen under the current steering and throttle, so its curve can change as guidance works. |
-| Shoulder brakes | Hyperion holds its heading, opens the shutters over 1.2 simulated seconds and then delivers up to 1 g of reverse thrust. The other four independent ships use the main drive for braking. |
+| Shoulder brakes | Hyperion holds its heading and opens the shutters over 1.2 simulated seconds before firing. The default request is 2 g in reverse. The limit rises as fuel burns off. The other four independent ships use the main drive for braking. |
 
 [See the braking view](starship-braking.png). In this capture the main drive is firing at 5 g away from Mars. The chart shows **AFT 180°** and **CLOSING 2.2 km/s**. The strip says **Impact if coasting** because cutting thrust now would still lead to a collision. The chart shows **HOLD 600s** because the current burn changes that outcome.
 
