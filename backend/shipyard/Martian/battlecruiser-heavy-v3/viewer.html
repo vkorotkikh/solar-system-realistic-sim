@@ -301,7 +301,7 @@ nav button{font-size:12px}
   <section class="bay" id="kite" hidden>
     <strong>Kite · Martian corvette</strong>
     <p>65 m · 10 decks · 3.25 m floor spacing</p>
-    <select id="kite-stop" aria-label="Preview central lift at deck"><option value="">All decks</option></select>
+    <select id="kite-stop" aria-label="Highlight Kite deck" aria-describedby="kite-access"><option value="">All decks</option></select>
     <button id="section">Show hull</button>
     <a href="views/kite.png" target="_blank" rel="noopener">Deck key ↗</a>
   </section>
@@ -372,7 +372,10 @@ nav button{font-size:12px}
   </dl>
 </footer>
 <footer id="kite-data" hidden>
-  <div><h2>Kite · Martian corvette</h2><p>Select a deck to position the central lift.</p></div>
+  <div>
+    <h2>Kite · <span id="kite-lift" role="status"></span></h2>
+    <p id="kite-access">The open-sided lift serves D04–D10. Take the ladder from Medbay (D04) to D01–D03.</p>
+  </div>
   <dl>
     <div><dt>Length</dt><dd id="kite-length"></dd></div>
     <div><dt>Beam</dt><dd id="kite-beam"></dd></div>

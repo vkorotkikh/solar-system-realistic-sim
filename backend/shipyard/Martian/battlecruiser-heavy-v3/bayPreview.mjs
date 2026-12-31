@@ -5,7 +5,7 @@ import { J2000_JD } from '../../../../src/constants.ts';
 import { MarsFlight, ship } from '../../../../src/frontend/features/flight/marsFlight.ts';
 import { isDoorPart, rigDoors } from '../../../../src/frontend/features/flight/doorRig.ts';
 import { createBerth } from '../../../../src/frontend/features/flight/interior/hangar.ts';
-import { levels, floorZ, pitch } from '../../../../src/frontend/features/flight/interior/cutter.ts';
+import { levels, floorZ, liftLanding, pitch } from '../../../../src/frontend/features/flight/interior/cutter.ts';
 import { createFlyingKite, placeKiteAtBay } from '../../../../src/frontend/features/flight/interior/kitePose.ts';
 
 export function bayPreview(hull, meshes, controls, redraw) {
@@ -23,10 +23,13 @@ export function bayPreview(hull, meshes, controls, redraw) {
   $('kite-mass').textContent = '≈ ' + (ship.corvette.massKg / 1000).toLocaleString('en-US') + ' t';
   $('kite-length').textContent = ship.corvette.lengthM + ' m';
   $('kite-beam').textContent = ship.corvette.beamM + ' m';
-  levels.forEach(([label], index) => stop.add(new Option(String(index+1).padStart(2,'0')+' · '+label, index)));
+  const deckNumber = index => String(index+1).padStart(2,'0');
+  levels.forEach(([label], index) => stop.add(new Option(deckNumber(index)+' · '+label, index)));
   function inspect() {
     cutter.setCutaway(cut);
-    cutter.select(cut && stop.value !== '' ? Number(stop.value) : null);
+    const active = cut && stop.value !== '' ? Number(stop.value) : null;
+    cutter.select(active);
+    $('kite-lift').textContent = 'Lift at D' + deckNumber(liftLanding(active));
     stop.disabled = !cut;
     $('picked').hidden = true;
     $('section').textContent = cut ? 'Show hull' : 'Show cutaway';

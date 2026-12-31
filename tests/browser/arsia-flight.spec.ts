@@ -189,10 +189,25 @@ test('board, walk in free fall and under thrust, and cycle the rear hangar', asy
   await expect(hud('contact')).toContainText('On deck');
   await expect(hud('g')).toContainText('0.38');
   await view('kite');
-  await expect(hud('levels').locator('button')).toHaveCount(10);
+  const levels = hud('levels');
+  const lift = hud('kite-size').getByRole('status');
+  await expect(levels.locator('button:enabled')).toHaveCount(10);
+  await expect(levels).toHaveAccessibleDescription(/D04–D10.*ladder from Medbay.*D01–D03/);
   await expect(hud('kite-size')).toContainText('65 m long');
-  await hud('levels').getByText('Airlock and stores').click();
-  await expect(hud('subtitle')).toContainText('Airlock and stores');
+  await expect(lift).toHaveText('Lift at D04');
+  const cargo = levels.getByText('Cargo hold');
+  await cargo.click();
+  await expect(lift).toHaveText('Lift at D10');
+  for (const name of ['Bridge', 'Navigation and servers', 'Airlock and stores']) {
+    await levels.getByText(name).click();
+    await expect(levels.locator('[aria-pressed=true]')).toContainText(name);
+    await expect(lift).toHaveText('Lift at D04');
+  }
+  await expect(hud('subtitle')).toHaveText('D03 · Airlock and stores');
+  await cargo.click();
+  await cargo.click();
+  await expect(levels.locator('[aria-pressed=true]')).toHaveCount(0);
+  await expect(lift).toHaveText('Lift at D04');
   await hud('cutaway').click();
   await expect(hud('cutaway')).toHaveText('Show cutaway');
   await view('hangar');

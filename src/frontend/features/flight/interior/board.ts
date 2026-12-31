@@ -1,7 +1,7 @@
 import { ship, type MarsFlight } from '../marsFlight';
 import { pods } from './cicPods';
 import { isCommandDeck, commandLevels, commandOffset, commandSector } from './commandLayout';
-import { levels, pitch } from './cutter';
+import { levels, liftLanding, pitch } from './cutter';
 import type { BayAction } from '../bayDynamics';
 import { createInteriorScene, type InteriorMode, views } from './interiorScene';
 import panel from './panel.html?raw';
@@ -46,8 +46,14 @@ export function openInterior(options: Options, requested = 'stack', requestedDec
   const aperture = `${hangar.openingWidthM} × ${hangar.openingHeightM} m`;
   set('bay-size', `${hangar.heightM} m high · ${hangar.levels} service levels · ${hangar.depthM} m deep. Gallery spacing ${hangar.levelPitchM} m. Passage height 2.7 m.`);
   set('kite-size', `${corvette.lengthM} m long · ${corvette.beamM} m beam · ~${(corvette.massKg/1000).toLocaleString('en-US')} t`);
-  set('kite-note', `${pitch} m floor spacing · 3.03 m below the slab. Select a deck to preview the central lift at that landing.`);
-  let selected: number | null = levels.length - 1;
+  const lift = document.createElement('span');
+  lift.setAttribute('role','status');
+  byId('kite-size').append(' · ',lift);
+  set('kite-note', `${pitch} m floor spacing · 3.03 m below the slab. The open-sided lift serves D04–D10. Take the ladder from Medbay (D04) to D01–D03.`);
+  const kiteDecks = byId('levels');
+  kiteDecks.setAttribute('role','group');
+  kiteDecks.setAttribute('aria-describedby','aboard-kite-note');
+  let selected: number | null = null;
   const compartments = levels.map(([name], index) => {
     const b = document.createElement('button');
     const id = document.createElement('span');
@@ -58,7 +64,7 @@ export function openInterior(options: Options, requested = 'stack', requestedDec
       cut.kite = true;
       activate('kite');
     };
-    byId('levels').append(b);
+    kiteDecks.append(b);
     return b;
   });
   let n = Number.isInteger(requestedDeck) && ship.decks[requestedDeck - 1] ? requestedDeck : 16;
@@ -148,6 +154,7 @@ export function openInterior(options: Options, requested = 'stack', requestedDec
     if (view === 'kite') {
       const active = open ? selected : null;
       scene.selectKite(active);
+      lift.textContent = 'Lift at D' + pad(liftLanding(active) + 1);
       compartments.forEach((b,i) => b.setAttribute('aria-pressed', String(i === active)));
       if (active !== null) set('subtitle', 'D' + pad(active + 1) + '   ·   ' + levels[active][0]);
     }
