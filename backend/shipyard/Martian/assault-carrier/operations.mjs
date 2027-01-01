@@ -6,6 +6,7 @@ import { capsuleConsoles, watchCouch } from './capsuleConsoles.mjs';
 import { controlPad, flightRail, glass, graphite } from './consoleControls.mjs';
 import { watchFloor } from './watchFloor.mjs';
 import { commandPassages, sideLobby } from './commandPassages.mjs';
+import { commandSupport } from './commandSupport.mjs';
 import layout from './layout.json' with { type: 'json' };
 
 export const flightOrigin = { x: -11.93, y: -3.75, z: layout.bridgeDeck };
@@ -591,6 +592,7 @@ export function flightControl(g) {
 
   const passages = new Group();
   commandPassages(passages);
+  commandSupport(passages);
   place(g, passages, 0, 0, flightOrigin.z, 1);
 }
 

@@ -1,11 +1,15 @@
 import { Box3, Group, Mesh, Vector3 } from 'three';
 import { makeDecks } from '../../../../../backend/shipyard/Martian/assault-carrier/model.mjs';
-import { carrierDecks, commandDeck, flankLifts } from '../../../../../backend/shipyard/Martian/assault-carrier/deckTour.mjs';
+import { carrierDecks, commandDeck, flankLifts, isAftDeck } from '../../../../../backend/shipyard/Martian/assault-carrier/deckTour.mjs';
+import { dorsalRoom, hasDorsal } from '../../../../../backend/shipyard/Martian/assault-carrier/dorsalLayout.mjs';
+import { aftRoom } from '../../../../../backend/shipyard/Martian/assault-carrier/aftHull.mjs';
+import layout from '../../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
 import { Crew, type Obstacle } from './crew';
 import { plot } from '../../../../../backend/shipyard/Martian/assault-carrier/engineering.mjs';
 import { watchPlatform } from '../../../../../backend/shipyard/Martian/assault-carrier/watchFloor.mjs';
 import { capsuleSeats } from '../../../../../backend/shipyard/Martian/assault-carrier/capsuleConsoles.mjs';
 import { avionicsPanels, flightOrigin, flightSeats } from '../../../../../backend/shipyard/Martian/assault-carrier/operations.mjs';
+import { supportScreens } from '../../../../../backend/shipyard/Martian/assault-carrier/commandSupport.mjs';
 
 export { carrierDecks, commandDeck };
 export type CarrierDeck = typeof carrierDecks[number];
@@ -56,6 +60,15 @@ function quarters(pitch:number): Station[] {
 }
 const crewStations = quarters(-.12);
 const watchStations = quarters(.02);
+
+// Sightlines from the clear centre aisle to opposite service banks.
+function serviceStations(dorsal:string, ventral:string): Station[] {
+  return [
+    { name:dorsal, x:0, y:6.7, yaw:.54, pitch:-.12 },
+    { name:ventral, x:0, y:-6.7, yaw:.54-Math.PI, pitch:-.12 },
+  ];
+}
+
 export const walkStations: Record<string, Station[]> = {
   D01: [
     { name:'Receivers', x:2.7, y:0, yaw:.95, pitch:.025 },
@@ -90,6 +103,10 @@ export const walkStations: Record<string, Station[]> = {
     { name:'Helm', x:flightOrigin.x, y:flightOrigin.y+7.48, yaw:2.13, pitch:-.065 },
     { name:'Director', x:flightOrigin.x-1.42, y:flightOrigin.y+3.65, yaw:1.12, pitch:-.045 },
     { name:'Navigator', x:.36, y:11.03, z:watchPlatform.height, yaw:.9, pitch:-.305 },
+    { name:'Comms', x:supportScreens[0].x, y:5.86, yaw:Math.PI/2, pitch:.04 },
+    { name:'Response', x:14, y:supportScreens[1].y, yaw:0, pitch:.05 },
+    { name:'Air', x:12.8, y:-8.25, yaw:-Math.PI/2, pitch:.04 },
+    { name:'Water', x:-12.8, y:-8.25, yaw:-Math.PI/2, pitch:.04 },
   ],
   D10: [
     { name:'Run', x:9.05, y:-3.55, yaw:-1.03, pitch:-.32 },
@@ -123,13 +140,37 @@ export const walkStations: Record<string, Station[]> = {
     { name:'Catwalk', x:7.86, y:5.92, yaw:-.27, pitch:-.39 },
     { name:'Backup', x:9.84, y:5.36, yaw:1.56, pitch:.048 },
     { name:'Machinery', x:.61, y:-5.96, yaw:-.58, pitch:-.73 },
-    { name:'Trunk', x:1.78, y:-2.55, yaw:-Math.PI/2, pitch:-.98 },
+    { name:'Switchyard', x:1.78, y:-2.8, yaw:-Math.PI/2, pitch:-1.01 },
   ],
+  D21: serviceStations('Plates','Shoring'),
+  D22: serviceStations('Cartridges','Filters'),
+  D23: serviceStations('Breakers','Feeders'),
+  D24: serviceStations('Test stands','Impellers'),
+  D25: serviceStations('Returns','Decontamination'),
 };
+
+for (const deck of carrierDecks) {
+  if (hasDorsal(deck.z)) walkStations[deck.id] = [
+    ...walkStations[deck.id],
+    { name:'Spine', x:0, y:dorsalRoom.shoulder+1.05, yaw:Math.PI/2, pitch:-.1 },
+  ];
+}
 
 export function boardingDeck(number: number) {
   return carrierDecks[number - 1] ?? commandDeck;
 }
+
+// Seal every edge of the pressure outline, including the two closed car
+// doors. The crew and camera share these bounds even with the hull hidden.
+const aftWalls: Obstacle[] = aftRoom.map((a,i) => {
+  const b = aftRoom[(i+1) % aftRoom.length];
+  const along = b.clone().sub(a).normalize();
+  const { wall } = layout.aftRoom;
+  return {
+    x:(a.x+b.x+along.y*wall)/2, y:(a.y+b.y-along.x*wall)/2,
+    hx:a.distanceTo(b)/2, hy:wall/2, angle:along.angle(),
+  };
+});
 
 // Walkable heights are relative to a floor. Capture bounds in pressure
 // compartment coordinates before the shipyard batches the meshes by paint.
@@ -137,7 +178,9 @@ export function carrierInterior() {
   const obstacles = new Map<CarrierDeck, Obstacle[]>();
   for (const deck of carrierDecks) {
     // Keep the lift shaft closed to pedestrians, even between car stops.
-    obstacles.set(deck, [{ x:0, y:0, hx:2, hy:2, angle:0 }]);
+    const solids = [{ x:0, y:0, hx:2, hy:2, angle:0 }];
+    if (isAftDeck(deck)) solids.push(...aftWalls);
+    obstacles.set(deck, solids);
   }
   const flightScreens: Vector3[] = [];
   const racks = new Map<number, Group>();
@@ -153,7 +196,11 @@ export function carrierInterior() {
       // Transform the vertices to avoid projecting their bounds into the room.
       box.setFromObject(part, true);
       const { min, max } = box;
-      if (min.x >= 19.99 || max.x <= -19.99 || min.y >= 14.89 || max.y <= -14.89) return;
+      if (min.x >= 19.99 || max.x <= -19.99 || max.y <= -14.89) return;
+      // Only the new pressure sleeve and its fittings are walkable beyond
+      // the original dorsal wall. The surrounding machinery stays outside.
+      if (min.y >= 14.89 && part.parent?.name !== 'Pressure decks and lift'
+          && part.parent?.name !== 'Dorsal service rooms') return;
       if (part.userData.flightScreen) {
         flightScreens.push(part.position.clone());
       }
@@ -162,11 +209,15 @@ export function carrierInterior() {
       for (const [deck, solids] of obstacles) {
         // Ignore floor stripes, step-height platforms and the ceiling slab.
         if (max.z <= deck.z + .2 || min.z >= deck.z + deck.height - slab - .001) continue;
+        // An outside vessel's bounding box can extend through a corner
+        // of the cross even when its curved liner clears the bulkhead.
+        const aft = isAftDeck(deck);
+        if (aft && !part.parent?.userData.fittings && part.parent?.name !== 'Pressure decks and lift') continue;
         solids.push({
           x:(min.x + max.x)/2, y:(min.y + max.y)/2,
           hx:(angle ? part.scale.x : max.x - min.x)/2, hy:(angle ? part.scale.y : max.y - min.y)/2,
           angle, minZ:min.z - deck.z,
-          maxZ:deck === commandDeck || deck.id === 'D01' ? max.z - deck.z : undefined,
+          maxZ:aft || deck === commandDeck || deck.id === 'D01' ? max.z - deck.z : undefined,
         });
       }
     });

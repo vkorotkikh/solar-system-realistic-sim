@@ -22,7 +22,15 @@ import { lifeSupport } from './lifeSupport.mjs';
 import { localSupport } from './localSupport.mjs';
 import { support } from './support.mjs';
 import { engineering, engineeringFloor } from './engineering.mjs';
-import { engineeringPlant } from './engineeringPlant.mjs';
+import { pressureSeals } from './seals.mjs';
+import { reserveChariot } from './reserveChariot.mjs';
+import { interiorFrames, saddleStations } from './structure.mjs';
+import { dorsalWall, dorsalRooms, dorsalFittings } from './dorsalRooms.mjs';
+import { tankage, machinery } from './tankPlant.mjs';
+import { aftAir, aftHull } from './aftHull.mjs';
+import { aftOutfit } from './aftOutfit.mjs';
+import { powerFeeds } from './powerFeeds.mjs';
+import { reservePower } from './reservePower.mjs';
 import { angle, flankPoint, podSlot, podT } from './section.mjs';
 import { hullScale } from './scale.mjs';
 import { carrierDecks, flankLifts } from './deckTour.mjs';
@@ -87,72 +95,6 @@ function hullSection(build) {
   };
 }
 
-function tankage(g) {
-  const { tankAftM: aft, tankLengthM: length, tankRadiusM: radius, tankAxes } = layout;
-  const mid = aft + length / 2;
-  const liner = material('edge').clone();
-  liner.name = 'CO₂ liner';
-  liner.color.setHex(0x4f9cbd);
-  for (const [x, y] of tankAxes) {
-    drum(g, 'edge', x, y, mid, radius, length, 32).material = liner;
-    // The transverse slice exposes the standpipe and annular baffles.
-    drum(g, 'slate', x, y, mid, .8, length, 12);
-    for (let i = 0; i <= 4; i++) {
-      const z = aft + i * length / 4;
-      drum(g, 'steel', x, y, z, radius + .13, .6, 32, radius + .13, true);
-      if (i > 0 && i < 4) {
-        ring(g, 'edge', x, y, z, radius * .7, radius);
-        drum(g, 'steel', x, y, z, radius*.7, .37, 32, radius*.7, true);
-      }
-    }
-    for (const sign of sides) {
-      const line = x + Math.sign(x) * 7.35;
-      drum(g, sign > 0 ? 'oxide' : 'edge', line, y + sign, mid, .65, length + 2, 10);
-      for (const z of [aft, aft + length]) {
-        block(g, 'steel', x, y + sign * 5.3, z, 12.1, 2.1, .58);
-      }
-    }
-  }
-  // Central power trunk and clamped ribs between the four pressure vessels.
-  const end = aft + length, base = 53; // Fixed thrust frame behind the shortened tanks.
-  drum(g, 'black', 0, 0, (base+end)/2, 5.1, end-base);
-  drum(g, 'edge', 0, 0, (base+end)/2, 2.6, end-base);
-  for (let i = 0; i < 7; i++) {
-    const z = aft + (i + .5) * length / 7;
-    drum(g, 'oxide', 0, 0, z, 5.48, 1.9);
-    drum(g, 'hot', 0, 0, z, 5.5, .16);
-    for (const side of sides) block(g, 'steel', side * 12, 0, z, 13, 1.4, 1.15);
-  }
-}
-
-// Reduce the trunk to the diameter of the exposed head under D20. The
-// fixed pump skids draw off-centre on the enlarged tank lids. Two short
-// doglegs carry the discharge and relief lines out to the armored risers.
-function machinery(g) {
-  engineeringPlant(g);
-  const tankTop = deckZ(layout.tankAftM + layout.tankLengthM);
-  const taper = 84.24;
-  drum(g, 'black', 0, 0, (tankTop+taper)/2, 5.1*hullScale, taper-tankTop, 32, 5.1);
-  drum(g, 'black', 0, 0, (taper+85.75)/2, 5.1, 85.75-taper, 32);
-  for (const [x, y] of layout.tankAxes) {
-    const sx = Math.sign(x), sy = Math.sign(y);
-    for (const [v, r] of [[y,.8], [sy*3.77,.453]]) {
-      drum(g, 'steel', x, v, (tankTop+84)/2, r, 84-tankTop, 24);
-    }
-    for (const sign of sides) {
-      const u = x + sx*7.35, v = y + sign;
-      const start = new Vector3(u, v, 84.52);
-      const end = new Vector3(u*hullScale, v*hullScale, 84.52);
-      const run = end.clone().sub(start);
-      const mid = start.clone().lerp(end,.5);
-      const pipe = drum(g, sign*sy>0 ? 'edge' : 'oxide', mid.x, mid.y, mid.z, .37, run.length(), 12);
-      pipe.quaternion.setFromUnitVectors(new Vector3(0,0,1), run.normalize());
-      drum(g, 'steel', u, v, 84.66, .61, .68, 16);
-      drum(g, 'plate', end.x, end.y, mid.z, .69, .91, 16);
-    }
-  }
-}
-
 // Keep the fusion fuel in independent insulated vessels in the unoccupied
 // service spaces, outboard of the four CO₂ tanks and clear of their risers.
 // Amber end bands distinguish these vessels in the transverse cutaway.
@@ -191,7 +133,7 @@ function framing(g) {
     }
     const root = (halfWidth+wall)/hullScale;
     const keel = (halfHeight+wall)/hullScale;
-    for (const z of [86, 94, 106, 118, 130, 142, 150, 152, 166, 171]) {
+    for (const z of saddleStations) {
       for (const [y, end] of [[3.55,24],[-9.05,26.2]]) {
         block(g, 'plate', side * (root+end)/2, y, z, end-root, .97, .88);
         block(g, 'edge', side * (root+.36), y, z, .72, 2.22, 1.19);
@@ -326,6 +268,10 @@ function pressureHull(g) {
   const liftFloor = boardingDeck(deckZ(layout.dropshipStations[1])).z;
   for (const [i, a] of pressureRoom.entries()) {
     const b = pressureRoom[(i + 1) % pressureRoom.length];
+    if (a.y === halfHeight && b.y === halfHeight) {
+      dorsalWall(g,start,end,topWidth);
+      continue;
+    }
     if (a.x === b.x) {
       const {width} = flankLifts.find(lift => lift.side === Math.sign(a.x));
       for (const edge of [a,b]) {
@@ -339,6 +285,7 @@ function pressureHull(g) {
     const center = a.clone().lerp(b, .5).addScaledVector(new Vector2(along.y, -along.x), wall / 2);
     block(g, 'plate', center.x, center.y, mid, a.distanceTo(b) + wall, wall, end - start, along.angle());
   }
+  dorsalRooms(g);
   sideLifts(g);
   for (const side of sides) {
     // Paired vertical guides and one car berthed on the middle boarding deck.
@@ -358,7 +305,7 @@ function pressureHull(g) {
   engineFloor.holes.push(...floor.holes);
   const slab = outline => new ExtrudeGeometry(outline, { depth: .24, bevelEnabled: false });
   const standardSlab = slab(floor);
-  const decks = [...carrierDecks.map(deck => deck.z).reverse(), end];
+  const decks = [...carrierDecks.map(deck => deck.z).filter(z => z >= start).reverse(), end];
   const transfers = layout.dropshipStations.map(s => boardingDeck(deckZ(s)).z);
   for (const [i,z] of decks.entries()) {
     const deck = new Mesh(z === start ? slab(engineFloor) : standardSlab, material('steel'));
@@ -386,7 +333,8 @@ function pressureHull(g) {
     }
   }
   block(g, 'slate', 0, 0, end - .12, 4, 4, .24);
-  block(g, 'slate', 0, 0, start - .12, 4, 4, .24);
+  aftHull(g, { liftLanding, flankLanding });
+  pressureSeals(g, pressureRoom);
   for (const station of layout.dropshipStations) transferLanding(g, station);
 }
 
@@ -394,7 +342,8 @@ function pressureHull(g) {
 // grilles, connected at D08. No air system passes through the crown.
 function airRisers(g) {
   airDistribution(g);
-  const length = cap - carrierDecks.at(-1).z;
+  aftAir(g);
+  const length = cap - carrierDecks.find(deck => deck.id === 'D20').z;
   for (const side of sides) for (const [x, finish] of [[4.6, 'edge'], [6.2, 'slate']]) {
     block(g, finish, side*x, 15.55, cap-length/2, 1.24, 1.18, length);
     block(g, 'steel', side*x, 15.55, layout.lifeSupportDeck+2.39, 1.36, 1.32, 1.32);
@@ -512,7 +461,10 @@ function locks(g) {
 }
 
 export function addInterior(ship) {
-  compartment(ship, 'CO₂ tanks and power trunk', hullSection(tankage));
+  compartment(ship, 'CO₂ main tanks', hullSection(tankage));
+  compartment(ship, 'Power distribution', powerFeeds);
+  compartment(ship, 'Emergency reserves', reservePower);
+  compartment(ship, 'Aft service decks', aftOutfit, true);
   compartment(ship, 'Engineering machinery well', machinery);
   compartment(ship, 'Deuterium · reactor fuel', hullSection(reactorFuel));
   compartment(ship, 'Ventilation risers', airRisers);
@@ -526,10 +478,12 @@ export function addInterior(ship) {
   compartment(ship, 'Nacelle CO₂ buffers', hullSection(nacelleTanks));
   compartment(ship, 'Forward replenishment', hullSection(forwardStores));
   compartment(ship, 'Chariot ready rooms', transferPlant);
+  compartment(ship, 'Reserve Chariot', reserveChariot);
   compartment(ship, 'Flank service galleries', sidePlant);
   compartment(ship, 'Trainer access lock', trainerAccess);
   compartment(ship, 'Secondary cooling', coolingPlant);
   compartment(ship, 'Mosquito boarding trainer', boardingTrainer);
+  compartment(ship, 'Longitudinal girders', interiorFrames);
   compartment(ship, 'Pressure decks and lift', pressureHull);
   compartment(ship, 'Boarding locks', locks);
   compartment(ship, 'Marine quarters and Force Recon', g => {
@@ -555,4 +509,5 @@ export function addInterior(ship) {
   compartment(ship, 'Command capsule and avionics', operations, true);
   compartment(ship, 'Flight control', flightControl, true);
   compartment(ship, 'Marine prep and boarding', marinePrep, true);
+  compartment(ship, 'Dorsal service rooms', dorsalFittings, true);
 }

@@ -29,7 +29,7 @@ function connected(boxes,start) {
   return found.slice(1);
 }
 
-test('each D08 potable discharge reaches its own twelve buffers via a separate main', () => {
+test('each D08 main feeds twelve local buffers and only starboard branches to D09', () => {
   const plant = new Group();
   lifeSupport(plant);
   airDistribution(plant);
@@ -40,6 +40,9 @@ test('each D08 potable discharge reaches its own twelve buffers via a separate m
     const pump = new Vector3(side*7.26,14.5,layout.lifeSupportDeck+1.47);
     const line = connected([...mains,...local],new Box3(pump,pump));
     assert.ok(line.every(b => side*b.min.x > 0 && side*b.max.x > 0), 'crossed water mains');
+    const branch = new Vector3(side*7.26,14.56,layout.bridgeDeck+1.47);
+    if (side > 0) assert.ok(line.some(b => b.distanceToPoint(branch)<.00002), 'D09 disconnected');
+    else assert.ok(!mains.some(b => b.distanceToPoint(branch)<.00002), 'unused port branch at D09');
     for (const {id,z} of decks) {
       const neck = new Vector3(side*7.26,14.56,z+1.47);
       assert.ok(line.some(b => b.containsPoint(neck)), id+' wall branch');

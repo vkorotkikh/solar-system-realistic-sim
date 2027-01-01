@@ -1,5 +1,6 @@
 import { block, drum, loft } from '../battlecruiser-precursor/forms.mjs';
 import { banks } from './freshwater.mjs';
+import { dorsalOpenings } from './dorsalLayout.mjs';
 import { supportPaint } from './lifeSupport.mjs';
 import layout from './layout.json' with { type: 'json' };
 
@@ -19,7 +20,10 @@ function potableMains(g) {
     const levels = [...taps,...localLevels.map(z => z+height)];
     const start = Math.min(...levels), end = Math.max(...levels);
     drum(g,'steel',u,y,(start+end)/2,radius,end-start,10).material = supportPaint('water');
-    for (const floor of [layout.lifeSupportDeck,...localLevels]) {
+    // Only the starboard main has a branch into the D09 standby plant.
+    const branches = [layout.lifeSupportDeck,...localLevels];
+    if (side > 0) branches.push(layout.bridgeDeck);
+    for (const floor of branches) {
       const z = floor+height;
       const branch = drum(g,'steel',u,(y+wall)/2,z,radius,y-wall,10);
       branch.rotation.x = Math.PI/2;
@@ -91,17 +95,36 @@ function damper(g,x,z) {
 // the pressure hull. The outer tiles float above the inner splinter deck.
 export function airDistribution(g) {
   potableMains(g);
+  // Cut only the center strip of the partition and liners where the two
+  // pairs of pressure sleeves pass between the supply ducts.
+  function panel(finish,x,y,z,width,depth,length) {
+    const left = x-width/2, right = x+width/2;
+    const start = z-length/2, end = z+length/2;
+    const tile = (a,b,low,high) => {
+      if (b>a && high>low) block(g,finish,(a+b)/2,y,(low+high)/2,b-a,depth,high-low);
+    };
+    let cursor = start;
+    for (const { halfWidth, aft, fore } of dorsalOpenings) {
+      if (fore<=start || aft>=end || right<=-halfWidth || left>=halfWidth) continue;
+      const low = Math.max(start,aft), high = Math.min(end,fore);
+      tile(left,right,cursor,low);
+      tile(left,-halfWidth,low,high);
+      tile(halfWidth,right,low,high);
+      cursor = high;
+    }
+    tile(left,right,cursor,end);
+  }
   for (let i = 0; i <= bays; i++) {
     const bulkhead = aft + i * pitch;
-    block(g,'steel',0,18.37,bulkhead,29.6,3.88,.14);
+    panel('steel',0,18.37,bulkhead,29.6,3.88,.14);
     if (i === bays) break;
     const z = bulkhead + pitch / 2;
-    block(g,'slate',0,20.41,z,29.6,.2,pitch);
+    panel('slate',0,20.41,z,29.6,.2,pitch);
     for (const side of [-1,1]) {
       for (const row of [0,1]) {
         const x = side*(3.7+row*7.4);
-        block(g,'plate',x,20.91,z,7.34,.24,pitch-.08);
-        for (const end of [-1,1]) block(g,'black',x,20.65,z+end*4.72,6.4,.28,.15);
+        panel('plate',x,20.91,z,7.34,.24,pitch-.08);
+        for (const end of [-1,1]) panel('black',x,20.65,z+end*4.72,6.4,.28,.15);
       }
       // Inboard supply and outboard return. Show a damper and separate
       // heat exchanger per branch, with space for pulling the cassettes.

@@ -53,7 +53,7 @@ test('four separate freshwater banks each expose four full-size cylinders at the
   }
 });
 
-test('the full bank envelopes clear the sloping spine armor, truss and cable gallery', () => {
+test('the full bank envelopes clear the sloping spine armor, truss and both cable runs', () => {
   const spine = new Group();
   addSpine(spine);
   dorsalPlant(spine);

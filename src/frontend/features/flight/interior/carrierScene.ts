@@ -5,8 +5,11 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { MarsFlight } from '../marsFlight';
-import { bridgeSeats, carrierDecks, commandDeck, carrierInterior, nearbyLift, slab, suitRack, type CarrierDeck, type WalkStart } from './carrierDeck';
-import { deckCut, deckSection } from '../../../../../backend/shipyard/Martian/assault-carrier/deckTour.mjs';
+import { bridgeSeats, commandDeck, carrierInterior, nearbyLift, slab, suitRack, type CarrierDeck, type WalkStart } from './carrierDeck';
+import { deckCut, deckSection, isAftDeck, stackCenter, stackIndex } from '../../../../../backend/shipyard/Martian/assault-carrier/deckTour.mjs';
+import { dorsalRoom, hasDorsal } from '../../../../../backend/shipyard/Martian/assault-carrier/dorsalLayout.mjs';
+import { sideLobby } from '../../../../../backend/shipyard/Martian/assault-carrier/commandPassages.mjs';
+import layout from '../../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
 import { engineeringSeats } from '../../../../../backend/shipyard/Martian/assault-carrier/engineeringStations.mjs';
 import { plot } from '../../../../../backend/shipyard/Martian/assault-carrier/engineering.mjs';
 import { operatorBindings } from '../../../../../backend/shipyard/Martian/assault-carrier/goliath/operator.mjs';
@@ -96,7 +99,10 @@ export function carrierScene(
 
   function distance() {
     if (stack) return Math.max(226, 104 / camera.aspect);
-    if (deck === commandDeck) return Math.max(22, 25 / camera.aspect);
+    // The cross is narrower than the main rooms but the four tanks
+    // visible in the same cut extend beyond the pressure walls.
+    if (deck && isAftDeck(deck)) return Math.max(82, 94 / camera.aspect);
+    if (deck && hasDorsal(deck.z)) return Math.max(95, 100 / camera.aspect);
     return Math.max(72, 86 / camera.aspect);
   }
   // Keep the full console in view on narrow displays. Limit wide-angle
@@ -186,13 +192,13 @@ export function carrierScene(
     const previous = deck;
     const walk = view === 'walk';
     const keep = !reset && previous && !walk && !crew && stack === (view === 'stack')
-      && (stack || (previous === commandDeck) === (next === commandDeck));
+      && (stack || (isAftDeck(previous) === isAftDeck(next) && hasDorsal(previous.z) === hasDorsal(next.z)));
     deck = next;
     stack = view === 'stack';
     section.show(stack);
     section.highlight(deck,walk);
     renderer.clippingPlanes = stack ? [section.side] : [base, top];
-    controls.maxDistance = stack ? 290 : 190;
+    controls.maxDistance = stack ? 290 : 240;
     controls.maxPolarAngle = stack ? Math.PI : 1.44;
     base.constant = deckCut(deck);
     // Keep the selected deck's overhead slab only in the first-person view.
@@ -218,7 +224,7 @@ export function carrierScene(
       scene.add(instruments.screens);
     }
     if (instruments) instruments.screens.visible = bridge && !stack;
-    const engineering = deck.id === 'D20';
+    const engineering = deck.id === 'D20', aft = isAftDeck(deck);
     if (engineering && walk && !plant) {
       plant = manifoldDisplays(flight);
       projectors = engineeringProjectors(flight);
@@ -237,7 +243,12 @@ export function carrierScene(
       light.intensity = 21;
       light.distance = 8;
       light.position.set(s*9,i < 2 ? -8 : 8,deck.z+3.28);
-      if (engineering) {
+      if (aft) {
+        // One pool of light per arm, inside the pressure boundary.
+        light.position.set(i < 2 ? s*11 : 0,i < 2 ? 0 : s*8.9,deck.z+3.15);
+        light.color.setHex(i < 2 ? 0xc8e4ff : 0xffe8c7);
+        light.intensity = i < 2 ? 19 : 25;
+      } else if (engineering) {
         light.position.set(s*(i<2 ? plot.x : 5.74),i<2 ? plot.y : 5.67,i<2 ? 87.28 : 89);
         light.color.setHex(i<2 ? 0x3dbef6 : 0xff6832);
         light.intensity = i<2 ? 6 : 22;
@@ -277,7 +288,7 @@ export function carrierScene(
       crew = undefined;
       if (stack) {
         if (!keep) {
-          controls.target.set(section.x,0,114);
+          controls.target.set(section.x,0,stackCenter - layout.deckOffsetM);
           camera.position.set(-1,.4,.15).setLength(distance()).add(controls.target);
         }
       } else if (keep) {
@@ -285,7 +296,7 @@ export function carrierScene(
         controls.target.z += shift;
         camera.position.z += shift;
       } else {
-        controls.target.set(0,bridge ? 8 : 0,deck.z + (bridge ? 2.3 : 1));
+        controls.target.set(0,hasDorsal(deck.z) ? 7 : 0,deck.z + 1);
         camera.position.set(.19,-.54,1).setLength(distance()).add(controls.target);
       }
       controls.update();
@@ -314,28 +325,36 @@ export function carrierScene(
     const parts: Mesh[] = [];
     root.traverseVisible(part => { if (part instanceof Mesh) parts.push(part); });
     const hit = ray.intersectObjects(parts,false).find(({point}) => section.side.distanceToPoint(point) >= 0);
-    if (hit) {
-      const i = carrierDecks.findIndex(d => hit.point.z >= d.z - slab - .001);
-      pick(i < 0 ? carrierDecks.length : i + 1);
-    }
+    if (hit) pick(stackIndex(hit.point.z,hit.object) + 1);
   },{signal});
 
-  // Reuse the four local lights across the transit corridor, bridge and CIC.
+  // Share four task lights between the sealed D09 rooms. Keep them on
+  // the observer's side of the hatch, below the local overhead.
   function commandLighting(x: number, y: number) {
     lamps.forEach((light,i) => {
       const side = i%2 ? 1 : -1;
-      if (y < -4.8 || (y < -2 && x > -5)) {
+      if (y < -4.83 && Math.abs(x) > 2.18) {
+        light.position.set(Math.sign(x)*(i<2 ? 12.8+side*1.4 : 10.4+side*5.2),i<2 ? -9.7 : -6.6,deck.z+3.25);
+        light.color.setHex(i<2 ? (x>0 ? 0x91ffef : 0x89c7ff) : 0xc9ebff);
+        light.intensity = i<2 ? 23 : 17;
+        light.distance = 8;
+      } else if (y < -4.83) {
         light.position.set(side*1.5,i<2 ? -6 : -10.5,deck.z+3.35);
         light.color.setHex(i<2 ? 0xc9ebff : 0xff542f);
         light.intensity = i<2 ? 17 : 8;
         light.distance = i<2 ? 6.8 : 5.5;
+      } else if (y < -1.94 || (Math.abs(x) > sideLobby.inner && y < sideLobby.end)) {
+        light.position.set(side*(i<2 ? 5.8 : 16.9),i<2 ? -3.43 : -1.85,deck.z+2.54);
+        light.color.setHex(0xc9ebff);
+        light.intensity = 14;
+        light.distance = 7;
       } else if (x < -5.1) {
         light.position.set(-11.93 + side*3.5,i<2 ? 3.8 : 7.68,deck.z+(i<2 ? 2.6 : 3.85));
         light.color.setHex(i<2 ? 0xff2914 : 0x92ccff);
         light.intensity = i<2 ? 27 : 19;
         light.distance = 8;
       } else {
-        const [u,v,z,color,power,range] = watchLights[i];
+        const [u,v,z,color,power,range] = (x > 7.85 ? supportLights : watchLights)[i];
         light.position.set(u,v,deck.z+z);
         light.color.setHex(color);
         light.intensity = power;
@@ -343,6 +362,10 @@ export function carrierScene(
       }
     });
   }
+  const supportLights = [
+    [10.4,8.9,3.25,0x92ccff,26,7], [16.25,6.4,3.25,0xffad82,23,6],
+    [10.4,2.1,3.2,0xc2eaff,19,7], [13.6,10.9,3.2,0x91ffef,14,5],
+  ];
   const watchLights = [
     [0,5.4,4.38,0xc2eaff,28,7], [0,10.98,5.1,0xb1e5ff,15,5],
     [0,10.45,2.18,0xff674c,9,3.4], [0,8.32,3.13,0xabddff,10,5],
@@ -368,6 +391,13 @@ export function carrierScene(
         stance.update(yaw,intent.lean,dt);
       }
       if (deck === commandDeck) commandLighting(crew.position.x,crew.position.y);
+      if (hasDorsal(deck.z)) {
+        // Shift the two dorsal lamps from the cabins to the passage and
+        // repair bench as the observer approaches the pressure hatch.
+        const spine = crew.position.y > dorsalRoom.wallY-1.5;
+        lamps[2].position.set(spine ? 0 : -9,spine ? 19 : 8,deck.z+3.28);
+        lamps[3].position.set(spine ? 0 : 9,spine ? dorsalRoom.end-3 : 8,deck.z+3.28);
+      }
       const follow = crew.suit && suitCamera.follow(camera,crew,yaw,pitch,stance.eye);
       if (armor && crew.suit) {
         armor.root.visible = !!follow;

@@ -494,9 +494,9 @@ function workshop(g) {
 // D20 machinery. Each skid has a tank standpipe, inlet isolation valve,
 // electric centrifugal pump and metered discharge to the outboard riser.
 // Local +Y is away from the walkway, and +X runs outboard in each quadrant.
-function feedSkid(g, tankX, tankY) {
-  const sx = Math.sign(tankX), sy = Math.sign(tankY);
-  const inlet = Math.abs(tankX), line = Math.abs(tankY);
+function feedSkid(g, pumpX, pumpY) {
+  const sx = Math.sign(pumpX), sy = Math.sign(pumpY);
+  const inlet = Math.abs(pumpX), line = Math.abs(pumpY);
   const outlet = inlet + 7.35, returnY = line + 1;
 
   function plate(name, x, y, z, w, d, h) {
@@ -702,5 +702,5 @@ export function support(g) {
   freight(g);
   coldStores(g);
   workshop(g);
-  for (const [x,y] of layout.tankAxes) feedSkid(g,x,y);
+  for (const [x,y] of layout.pumpAxes) feedSkid(g,x,y);
 }

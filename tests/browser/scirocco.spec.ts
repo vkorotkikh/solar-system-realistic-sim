@@ -7,6 +7,8 @@ test.describe.configure({ timeout: 150_000 });
 test.beforeEach(() => test.skip(test.info().project.name !== 'chromium', 'This test needs the real WebGL scene'));
 test.afterEach(async ({ page }) => retireWebGlPage(page));
 
+const cutaway = '/backend/shipyard/Martian/assault-carrier/index.html#';
+
 async function flyScirocco(page: Page, query = '') {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -15,13 +17,21 @@ async function flyScirocco(page: Page, query = '') {
   });
   const flight = (id: string) => page.locator('#flight-' + id);
   const aboard = (id: string) => page.locator('#aboard-' + id);
+  async function visitStations(...names: string[]) {
+    for (const name of names) {
+      const station = aboard('stations').getByRole('button', { name, exact: true });
+      await station.click();
+      await expect(station).toHaveAttribute('aria-pressed', 'true');
+      await expect(aboard('contact')).toContainText('On deck');
+    }
+  }
   await page.goto('/?renderScale=0.5&maxPixelRatio=1&flight=scirocco' + query);
   await expect(flight('callsign')).toHaveText('SCIROCCO', { timeout: 80_000 });
-  return { flight, aboard, errors };
+  return { flight, aboard, visitStations, errors };
 }
 
 test('board Scirocco, walk under thrust and return to the same flight', async ({ page }) => {
-  const { flight, aboard, errors } = await flyScirocco(page);
+  const { flight, aboard, visitStations, errors } = await flyScirocco(page);
   await expect(flight('board')).toBeVisible();
   await expect(flight('board')).toHaveAccessibleName(/Board Scirocco/);
   await flight('rate').selectOption('10');
@@ -29,16 +39,14 @@ test('board Scirocco, walk under thrust and return to the same flight', async ({
   const dialog = page.locator('#aboard');
   await expect(aboard('canvas')).toBeVisible({ timeout: 25_000 });
   await expect(aboard('name')).toHaveText('SCIROCCO');
-  await expect(aboard('deck').locator('option')).toHaveCount(20);
+  await expect(aboard('deck').locator('option')).toHaveCount(25);
   await expect(aboard('title')).toContainText('Bridge');
   await expect(aboard('deck')).toHaveValue('9');
   await expect(aboard('height')).toContainText('158 m from stern');
   await dialog.getByRole('button', { name: 'Walk' }).click();
-  for (const name of ['Watch','Operations','Capsule','Command']) {
-    const station = aboard('stations').getByRole('button', { name });
-    await station.click();
-    await expect(station).toHaveAttribute('aria-pressed','true');
-  }
+  await expect(aboard('plan')).toHaveAttribute('href', cutaway + 'plan/D09');
+  await expect(aboard('note')).toContainText('D08–D10');
+  await visitStations('Watch', 'Operations', 'Capsule', 'Comms', 'Response', 'Air', 'Water', 'Command');
   await test.step('Ride by lift, then return to the normal deck entries at a walk station', async () => {
     const lifts = aboard('lifts');
     const lift = (name:string) => lifts.getByRole('button', { name: name + ' lift' });
@@ -103,12 +111,7 @@ test('board Scirocco, walk under thrust and return to the same flight', async ({
     await expect(aboard('trainer')).toBeHidden();
     await expect(aboard('note')).toContainText('D09');
     await expect(stops.getByText('Receivers')).toHaveAttribute('aria-pressed','true');
-    for (const name of ['Tracking','Diagnostics']) {
-      const stop = stops.getByText(name);
-      await stop.click();
-      await expect(stop).toHaveAttribute('aria-pressed','true');
-      await expect(aboard('contact')).toContainText('On deck');
-    }
+    await visitStations('Tracking', 'Diagnostics');
     await aboard('deck').selectOption('9');
     await expect(aboard('title')).toContainText('Bridge');
     await expect(stops.getByText('Prep')).toHaveCount(0);
@@ -118,11 +121,7 @@ test('board Scirocco, walk under thrust and return to the same flight', async ({
     await aboard('deck').selectOption('13');
     await expect(aboard('title')).toContainText('Force Recon');
     await expect(aboard('inspect')).toBeVisible();
-    for (const name of ['Prep','Boarding','Goliath']) {
-      const stop = stops.getByText(name,{ exact:true });
-      await stop.click();
-      await expect(stop).toHaveAttribute('aria-pressed','true');
-    }
+    await visitStations('Prep', 'Boarding', 'Goliath');
     await expect(aboard('note')).toContainText('12 regular Marines and 12 Recon');
     await aboard('deck').selectOption('14');
     await expect(aboard('title')).toContainText('Watch quarters');
@@ -141,10 +140,16 @@ test('board Scirocco, walk under thrust and return to the same flight', async ({
     const tanks = aboard('tanks');
     await expect(tanks).toContainText('deuterium');
     await expect(aboard('air')).toBeHidden();
-    await expect(aboard('note')).toContainText('One fusion reactor');
-    await expect(tanks.getByRole('link', { name: /See reactor/ })).toHaveAttribute('href', /#reactor$/);
-    await expect(tanks.getByRole('link', { name: /Main tanks/ })).toHaveAttribute('href', /#section\/tanks$/);
-    await expect(tanks.getByRole('link', { name: /Nacelle buffers/ })).toHaveAttribute('href', /#section\/buffers$/);
+    await expect(aboard('note')).toContainText('two fusion reactors');
+    await expect(aboard('rings')).toHaveText('R1 100.0% · R2 100.0%');
+    await expect(aboard('plan')).toHaveAttribute('href', cutaway + 'plan/D20');
+    for (const [name, route] of [
+      ['See reactors', 'reactor'], ['Main tanks', 'section/tanks'], ['Nacelle buffers', 'section/buffers'],
+      ['Power feeds', 'section/power'], ['Emergency reserves', 'section/reserve'],
+      ['Cable runs', 'section/cables'], ['Cooling', 'section/cooling'],
+    ]) {
+      await expect(tanks.getByRole('link', { name })).toHaveAttribute('href', cutaway + route);
+    }
     await expect(tanks.locator('label')).toHaveText(['T01','T02','T03','T04','N01','N02','N03','N04']);
     for (const side of ['Starboard','Dorsal','Port','Ventral']) {
       await expect(tanks.getByRole('meter', { name: side + ' nacelle buffer', exact:true })).toHaveCount(1);
@@ -179,12 +184,7 @@ test('board Scirocco, walk under thrust and return to the same flight', async ({
     await expect(aboard('contact')).toContainText('On deck');
     await expect(aboard('seat')).toBeEnabled();
     await aboard('thrust').click();
-    for (const name of ['Readouts','Projectors','Seats','Catwalk','Machinery','Backup']) {
-      const view = aboard('stations').getByRole('button', { name });
-      await view.click();
-      await expect(view).toHaveAttribute('aria-pressed','true');
-      await expect(aboard('contact')).toContainText('On deck');
-    }
+    await visitStations('Readouts', 'Projectors', 'Seats', 'Catwalk', 'Machinery', 'Switchyard', 'Backup');
   });
   await aboard('pause').click();
   await expect(aboard('running')).toHaveText('Paused');
@@ -201,6 +201,40 @@ test('board Scirocco, walk under thrust and return to the same flight', async ({
   await expect(flight('drop-launch')).toBeDisabled();
   await flight('cut').click();
   await expect(flight('drop-launch')).toBeEnabled();
+  expect(errors).toEqual([]);
+});
+
+test('enter D25 directly and ride all three lifts through the aft service decks', async ({ page }) => {
+  const { aboard, visitStations, errors } = await flyScirocco(page, '&aboard=walk&deck=25&station=decontamination');
+  await expect(aboard('canvas')).toBeVisible({ timeout: 25_000 });
+  await expect(aboard('stations').getByRole('button', { name: 'Decontamination' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(aboard('down')).toBeDisabled();
+  for (const { deck, name, metres, stops, lift } of [
+    { deck: 25, name: 'Recovery', metres: 91, stops: ['Returns', 'Decontamination'], lift: 'Freight' },
+    { deck: 24, name: 'Pump service', metres: 95, stops: ['Test stands', 'Impellers'], lift: 'Central' },
+    { deck: 23, name: 'Power switching', metres: 99, stops: ['Breakers', 'Feeders'], lift: 'Port' },
+    { deck: 22, name: 'Filter stores', metres: 103, stops: ['Cartridges', 'Filters'], lift: 'Freight' },
+    { deck: 21, name: 'Repair stores', metres: 107, stops: ['Plates', 'Shoring'], lift: 'Central' },
+  ]) {
+    await expect(aboard('deck')).toHaveValue(String(deck));
+    await expect(aboard('title')).toHaveText(`D${deck} ${name}`);
+    await expect(aboard('height')).toHaveText(`${metres} m from stern · ${deck === 21 ? '3.52' : '3.76'} m clear`);
+    await expect(aboard('plan')).toHaveAttribute('href', cutaway + 'plan/D' + deck);
+    await expect(aboard('integrity')).toHaveText('100.0%');
+    await expect(aboard('pressure')).toHaveText('100.0%');
+    await expect(aboard('tanks')).toBeHidden();
+    await visitStations(...stops);
+    const landing = aboard('lifts').getByRole('button', { name: lift + ' lift' });
+    await landing.click();
+    await aboard('canvas').press('PageUp');
+    await expect(aboard('deck')).toHaveValue(String(deck - 1));
+    await expect(landing).toHaveAttribute('aria-pressed', 'true');
+    await expect(aboard('hint')).toContainText(lift + ' lift');
+  }
+  await expect(aboard('tanks')).toBeVisible();
+  await aboard('canvas').press('PageDown');
+  await expect(aboard('deck')).toHaveValue('21');
+  await expect(aboard('tanks')).toBeHidden();
   expect(errors).toEqual([]);
 });
 

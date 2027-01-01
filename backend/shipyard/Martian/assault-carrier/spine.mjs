@@ -2,6 +2,9 @@ import { ExtrudeGeometry, Group, Mesh, Path, Shape, Vector2 } from 'three';
 import { block, drum, loft, material } from '../battlecruiser-precursor/forms.mjs';
 import { stencil, strip } from './panels.mjs';
 import { rake, shoulder } from './section.mjs';
+import { hullScale } from './scale.mjs';
+import { dorsalOpenings } from './dorsalLayout.mjs';
+import layout from './layout.json' with { type:'json' };
 
 const sides = [-1, 1];
 const foot = { x: 17.7, y: 17.7 };
@@ -15,13 +18,32 @@ export const crownHeight = 30.4;
 export const lightHoist = { halfWidth: 1.15, aft: 151.8, fore: 155.2 };
 const rise = crownHeight - foot.y;
 
-// The spine floor, neck and troop hull share one opening. Keep the original
-// outer corners so the surrounding tapered armor still meets at the seams.
+// The passages and light hoist all pierce the floor, neck and troop hull.
+// Preserve the tapered outline of each armor plate surrounding the holes.
+const openings = [lightHoist, ...dorsalOpenings.map(({ halfWidth, aft, fore }) => ({
+  halfWidth:halfWidth/hullScale,
+  aft:(aft+layout.deckOffsetM)/hullScale, fore:(fore+layout.deckOffsetM)/hullScale,
+}))];
 export function hoistPlate(g, paint, corners, depth) {
-  const { halfWidth, aft, fore } = lightHoist;
-  const shape = new Shape(corners.map(([x,,z]) => new Vector2(x,z)));
-  shape.holes.push(new Path().moveTo(-halfWidth,aft).lineTo(halfWidth,aft)
-    .lineTo(halfWidth,fore).lineTo(-halfWidth,fore).closePath());
+  const start = corners[0][2], end = corners[2][2];
+  const outline = corners.map(([x,,z]) => new Vector2(x,z));
+  const holes = [];
+  // The forward pair straddles the flare. Notch both adjoining plates
+  // back to the same side walls instead of leaving a seam in the passage.
+  function notch(i,half,z) {
+    const { x, y } = outline[i], edge = Math.sign(x)*half;
+    outline.splice(i+1,0,new Vector2(edge,y),new Vector2(edge,z),
+      new Vector2(-edge,z),new Vector2(-edge,y));
+  }
+  for (const { halfWidth, aft, fore } of openings) {
+    if (fore <= start || aft >= end) continue;
+    if (aft < start) notch(0,halfWidth,fore);
+    else if (fore > end) notch(2,halfWidth,aft);
+    else holes.push(new Path().moveTo(-halfWidth,aft).lineTo(halfWidth,aft)
+      .lineTo(halfWidth,fore).lineTo(-halfWidth,fore).closePath());
+  }
+  const shape = new Shape(outline);
+  shape.holes.push(...holes);
   const plate = new Mesh(new ExtrudeGeometry(shape, {
     depth:Math.abs(depth), bevelEnabled:false,
   }), material(paint));
@@ -202,7 +224,7 @@ function join(deck, a, b) {
   // Keep the floor inside both sloping cheeks, even on the forward bevel.
   const inset = ([x,y,z]) => [x - Math.sign(x)*.84, y+.02, z];
   const floor = [inset(a[0]), inset(a[1]), inset(b[1]), inset(b[0])];
-  if (a[0][2] < lightHoist.aft && b[0][2] > lightHoist.fore) {
+  if (openings.some(({ aft, fore }) => a[0][2] < fore && b[0][2] > aft)) {
     hoistPlate(deck, 'black', floor, -.78);
   } else strip(deck, 'black', ...floor, [0,-.78,0]);
   armor(deck, a, b, 'plate');

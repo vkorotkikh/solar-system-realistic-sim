@@ -6,61 +6,110 @@ const coolant = material('plate').clone();
 coolant.name = 'Coolant return';
 coolant.color.setHex(0x3978ae);
 
-// Deck metres. The banks split across a clear central service aisle. The
-// two outboard collectors align with the keel lines beyond the D20 frame.
+// Match the paired keel lines in the hull framing. All fittings are in
+// physical deck metres, including the taps on the drawing-scale pipes.
+const feed = 18*hullScale, back = 20*hullScale;
+const keel = -16.8*hullScale, crown = keel + .73*hullScale;
+const deckZ = station => station*hullScale - layout.deckOffsetM;
+
+function pipe(g, axis, paint, x, y, z, radius, length) {
+  const tube = drum(g,paint===coolant?'plate':paint,x,y,z,radius,length,12);
+  if (paint===coolant) tube.material = coolant;
+  if (axis==='x') tube.rotation.y = Math.PI/2;
+  if (axis==='y') tube.rotation.x = Math.PI/2;
+}
+
+// Interchangeable plate packs throughout the ship, each with two edge
+// rails and thirteen fins. The pumps all have inboard inspection covers.
+function exchanger(g, x, y, z) {
+  block(g,'steel',x,y,z,6.65,2.74,3.52);
+  for (let j=-6; j<=6; j++) block(g,'edge',x,y,z+j*.26,6.96,2.97,.09);
+  for (const dy of [-1.14,1.14]) block(g,'slate',x,y+dy,z,7.04,.18,3.79);
+}
+
+function pump(g, side, x, y, z) {
+  for (const [paint,offset,r,l] of [
+    ['plate',0,1.05,1.55],['black',.82,.84,.13],['edge',.92,.62,.11],['oxide',1.01,.26,.12],
+  ]) pipe(g,'x',paint,side*(x-offset),y,z,r,l);
+  for (let j=0; j<6; j++) {
+    const a = j*Math.PI/3;
+    block(g,'steel',side*(x-1),y+.47*Math.cos(a),z+.47*Math.sin(a),.09,.1,.1);
+  }
+}
+
+// One transverse pair remains between the two cradle frames at 72 and
+// 78. The inboard pumps draw from the keel and discharge into the upper
+// headers. The lower headers collect the returns from the three stacks.
+function aftBank(g, s) {
+  const z = deckZ(75), p = z-1.9;
+  const start = deckZ(61), end = deckZ(86-.44);
+  for (const [x,paint] of [[feed,'oxide'],[back,coolant]]) {
+    pipe(g,'z',paint,s*x,keel,(start+end)/2,.39,end-start);
+    for (const u of [start+.21,end-.21]) drum(g,'steel',s*x,keel,u,.49,.42,12);
+    drum(g,'steel',s*x,keel,p,.48,.91,12);
+  }
+
+  for (const dz of [-3.12,3.12]) block(g,'slate',s*12.2,-22.49,z+dz,21.6,4.28,.14);
+  for (const x of [5.1,12.2,19.3]) {
+    block(g,'plate',s*x,-24.49,z,7,.28,6.1);
+    block(g,'black',s*x,-24.17,z,6.71,.36,6.1);
+    exchanger(g,s*x,-22.71,z+.94);
+    for (const dy of [1.17,-1.17]) {
+      pipe(g,'z','plate',s*(x-1.1),keel+dy-.1,p+.68,.21,1.36);
+      pipe(g,'x','edge',s*(x-1.1),keel+dy,p,.32,.18);
+    }
+  }
+  pump(g,s,2.14,keel,p);
+  block(g,'plate',s*2.14,-23.65,p,.95,.68,1.05);
+  pipe(g,'x','steel',s*(feed+2.14)/2,keel,p,.55,feed-2.14);
+  pipe(g,'y','plate',s*2.14,keel+.585,p,.22,1.17);
+  pipe(g,'x','oxide',s*10.17,keel+1.17,p,.23,16.06);
+  pipe(g,'x',coolant,s*(back+4)/2,keel-1.17,p,.23,back-4);
+  pipe(g,'y','plate',s*back,keel-.585,p,.22,1.17);
+  for (const x of [8.65,15.75]) {
+    for (const dy of [-1.17,1.17]) pipe(g,'x','edge',s*x,keel+dy,p,.32,.18);
+  }
+  block(g,'plate',s*1.81,keel,z+1.91,.69,.85,.85);
+  block(g,'black',s*1.42,keel,z+1.91,.1,.66,.68);
+  for (let j=0; j<3; j++) block(g,j===2?'oxide':'edge',s*1.34,keel+.18-j*.18,z+1.91,.09,.08,.48);
+}
+
+// Alongside the transfer compartments and the forward stores the same
+// packs sit in single file. Branches drop to the existing longitudinal
+// pipes between frames, leaving the transfer sleeves and hoists clear.
+function sideBank(g, s, z) {
+  const x = s*26.4, y = -17.6, header = -20.12;
+  const p = z-5.85, outlet = 25.65;
+  block(g,'plate',x,-19.43,z,7.1,.26,14);
+  for (const dz of [-6.96,6.96]) block(g,'slate',x,-17.66,z+dz,7.1,3.74,.12);
+  for (const dx of [-2.85,2.85]) block(g,'black',x+dx,-19.19,z,.48,.22,13.84);
+  for (const dz of [-6.52,6.52]) {
+    for (const u of [feed,back]) block(g,'steel',s*u,(crown-19.56)/2,z+dz,.68,-19.56-crown,.4);
+  }
+
+  pump(g,s,24.75,y,p);
+  pipe(g,'x','steel',s*25.2,y,p,.41,.9);
+  pipe(g,'y','plate',s*outlet,(y+header)/2,p,.21,y-header);
+  pipe(g,'x','oxide',s*(feed+24.75)/2,header,p,.23,24.75-feed);
+  pipe(g,'y','plate',s*24.75,(y+header)/2,p,.23,y-header);
+  for (const [u,paint] of [[feed,'oxide'],[back,coolant]]) {
+    pipe(g,'y',paint,s*u,(crown+header)/2,p,.23,header-crown);
+    pipe(g,'y','steel',s*u,crown+.12,p,.39,.24);
+    pipe(g,'y','edge',s*u,header-.48,p,.31,.14);
+    pipe(g,'z',paint,s*(u===feed?outlet:back),header,z-.48,.23,10.74);
+  }
+  for (const dz of [-2.89,1,4.89]) {
+    exchanger(g,x,y,z+dz);
+    for (const u of [outlet,back]) {
+      pipe(g,'y','plate',s*u,header+.66,z+dz,.18,1.32);
+      drum(g,'edge',s*u,header,z+dz,.31,.18,12);
+    }
+  }
+}
+
 export function coolingPlant(g) {
-  const pitch = layout.tankLengthM*hullScale/4;
-  const mid = (layout.tankAftM+layout.tankLengthM/2)*hullScale-layout.deckOffsetM;
   for (const s of [-1,1]) {
-    const slab = (paint,x,y,z,w,h,d) => block(g,paint,s*x,y,z,w,h,d);
-    function across(paint,x,y,z,r,length) {
-      const pipe = drum(g,paint,s*x,y,z,r,length,12);
-      pipe.rotation.y = Math.PI/2;
-      return pipe;
-    }
-    for (const [u,paint] of [[18,'oxide'],[20,'edge']]) {
-      const x = s*u*hullScale, y = -16.8*hullScale;
-      drum(g,paint,x,y,68.6,.39,32.4,12);
-      for (const z of [52.68,84.55]) drum(g,'steel',x,y,z,.49,.42,12);
-    }
-    for (let i=0; i<4; i++) {
-      const z = mid + (i-1.5)*pitch + .85;
-      slab('slate',12.2,-22.49,z-pitch/2,21.6,4.28,.19);
-      if (i===3) slab('slate',12.2,-22.49,z+pitch/2,21.6,4.28,.19);
-      // Three replaceable plate stacks over a segmented keel spreader.
-      for (const x of [5.1,12.2,19.3]) {
-        slab('plate',x,-24.49,z,7,.28,pitch-.19);
-        slab('black',x,-24.17,z,6.71,.36,6.3);
-        slab('plate',x,-23.45,z-2,1.24,1.2,1.05);
-        slab('steel',x,-22.62,z+.98,6.65,2.74,3.52);
-        for (let j=-6; j<=6; j++) slab('edge',x,-22.62,z+.98+j*.26,6.96,2.97,.09);
-        for (const y of [-21.48,-23.76]) slab('slate',x,y,z+.98,7.04,.18,3.79);
-      }
-      // An inboard circulation pump and two headers serve just this bay.
-      const p = z-2;
-      across('steel',12.2,-22.26,p,.71,21.2);
-      across('plate',2.14,-22.26,p,1.05,1.55);
-      across('black',1.32,-22.26,p,.84,.13);
-      across('edge',1.22,-22.26,p,.62,.11);
-      across('oxide',1.13,-22.26,p,.26,.12);
-      for (let j=0; j<6; j++) {
-        const a = j*Math.PI/3;
-        slab('steel',1.14,-22.26+.47*Math.cos(a),p+.47*Math.sin(a),.09,.1,.1);
-      }
-      slab('plate',1.81,-22.26,z+1.91,.69,.85,.85);
-      slab('black',1.42,-22.26,z+1.91,.1,.66,.68);
-      for (let j=0; j<3; j++) slab(j===2?'oxide':'edge',1.34,-22.08-j*.18,z+1.91,.09,.08,.48);
-      for (const [u,d] of [[18,1],[20,-1]]) {
-        const end = u*hullScale, y = -22.26+d*1.17;
-        const pipe = across('oxide',(end+1.5)/2,y,p,.23,end-1.5);
-        if (d<0) pipe.material = coolant;
-        for (const x of [4,11.1,18.2]) drum(g,'plate',s*x,y,p+.84,.19,1.68,10);
-        for (const x of [2.4,8.65,15.75,end]) {
-          drum(g,'plate',s*x,(y-22.26)/2,p,.22,1.17,10).rotation.x = Math.PI/2;
-          across('edge',x,y,p,.32,.18);
-        }
-        drum(g,'steel',s*end,-22.26,p,.48,.91,12);
-      }
-    }
+    aftBank(g,s);
+    for (const station of [100,112,159]) sideBank(g,s,deckZ(station));
   }
 }

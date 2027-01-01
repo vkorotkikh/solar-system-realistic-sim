@@ -1,8 +1,11 @@
-import { block, drum } from '../battlecruiser-precursor/forms.mjs';
+import { Mesh, PlaneGeometry } from 'three';
+import { block, drum, material } from '../battlecruiser-precursor/forms.mjs';
 import { carrierDecks, flankLifts } from './deckTour.mjs';
+import layout from './layout.json' with { type: 'json' };
 
 const signs = [-1,1];
 const guides = [20.58,23.1];
+const sillLight = new PlaneGeometry(.12,1.14);
 
 // The pressure wall closes the inboard face. Four T guides span the
 // entire run, supported on crossmembers at each walking surface.
@@ -12,6 +15,10 @@ function shaft(g, side, half) {
   const mid = (aft+fore)/2, length = fore-aft;
   const bottom = aft+.05, top = fore-.24, center = (bottom+top)/2;
   const span = 2*(half+.48);
+  // Close the inboard face between the aft roof and the engineering sill.
+  // The skin overlaps the roof edge but stays inside the shaft casing.
+  const start = layout.aftRoom.roof-.24, end = carrierDecks.find(deck => deck.id === 'D20').z-.19;
+  block(g,'plate',side*20.05,0,(start+end)/2,.1,span,end-start);
   block(g,'plate',side*23.91,0,mid,.18,span,length);
   block(g,'steel',side*21.91,0,aft+.025,3.82,span,.05);
   block(g,'steel',side*21.91,0,fore-.12,3.82,span,.24);
@@ -28,7 +35,9 @@ function shaft(g, side, half) {
     block(g,'edge',side*20.06,0,z-.095,.12,span,.19);
     for (const sign of signs) block(g,'steel',side*21.97,sign*(half+.415),z-.09,3.7,.13,.16);
     block(g,'slate',side*23.69,0,z-.09,.26,span-.26,.16);
-    block(g,'lamp',side*23.69,0,z,.12,1.14,.02);
+    const light = new Mesh(sillLight,material('lamp'));
+    light.position.set(side*23.69,0,z-.008);
+    g.add(light);
   }
 }
 

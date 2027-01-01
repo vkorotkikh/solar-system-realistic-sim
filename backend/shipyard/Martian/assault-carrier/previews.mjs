@@ -124,7 +124,7 @@ try {
   await page.locator('#bay-return').click();
   await expect(deploy).toBeVisible();
   await view('section');
-  await expect(page.locator('#annotations a:visible')).toHaveCount(17);
+  await expect(page.locator('#annotations a:visible')).toHaveCount(18);
   await expect(page.locator('#annotations a[href="#trainer/hull"]')).toBeVisible();
   await expect(page.locator('#annotations a[href="#section/ammo"]')).toBeVisible();
   await expect(page.locator('#annotations a[href="#boat"]')).toBeVisible();
@@ -136,7 +136,7 @@ try {
   await page.selectOption('#layer','systems');
   await expect(page.locator('#annotations a[href="#section/ready3"]')).toBeVisible();
   await page.selectOption('#layer','decks');
-  await expect(page.locator('#annotations a:visible')).toHaveCount(20);
+  await expect(page.locator('#annotations a:visible')).toHaveCount(25);
   await page.selectOption('#layer','section');
   await page.locator('#annotations a[href="#section/water"]').click();
   await page.waitForURL(url.href+'#section/water');
@@ -182,7 +182,15 @@ try {
   await axis('longitudinal').click();
   await expect(slice).toHaveValue('0');
 
+  await page.selectOption('#inspect','section/power');
+  await page.waitForURL(url.href+'#section/power');
+  await expect(slice).toBeHidden();
+  await capture('power-feeds');
+  await axis('longitudinal').click();
+  await expect(slice).toBeVisible();
+
   const inspectors = [
+    ['cables',136,'dorsal-stores'], ['spare',185.5,'reserve-chariot'], ['reserve',117.5,'battery-backup'],
     ['buffers',32,'nacelle-buffers'], ['cooling',99.5,'keel-cooling'],
     ['ready',144,'ready-rooms'], ['flanks',147,'service-galleries'],
     ['air',154.5,'ducts'], ['spine',188,'spine-magazine'],
@@ -206,7 +214,7 @@ try {
   await expect(page.locator('#location')).toHaveText('D01 · Avionics');
 
   await view('stack');
-  await expect(page.locator('#schedule option')).toHaveCount(20);
+  await expect(page.locator('#schedule option')).toHaveCount(25);
   await page.selectOption('#schedule','D11');
   await capture('stack');
   await view('plan');
@@ -218,6 +226,15 @@ try {
   await page.selectOption('#schedule','D13');
   await expect(page.locator('#level')).toContainText('142 m from stern');
   await capture('recon-plan');
+  await page.selectOption('#schedule','D19');
+  await page.click('#seals');
+  await expect(page.locator('#seal-key')).toBeVisible();
+  await capture('stores-plan');
+  await page.selectOption('#schedule','D23');
+  await expect(page.locator('#location')).toHaveText('D23 · Power switching');
+  await capture('power-plan');
+  await page.click('#seals');
+  await expect(page.locator('#seal-key')).toBeHidden();
   await page.selectOption('#schedule','D20');
   await expect(page.locator('#floor')).toHaveValue('20');
   await capture('engineering-plan');
@@ -271,7 +288,7 @@ try {
   }
   await page.goto(new URL('./gallery.html', import.meta.url).href);
   const tiles = page.locator('.tile');
-  await expect(tiles).toHaveCount(130);
+  await expect(tiles).toHaveCount(143);
   await tiles.locator('img').evaluateAll(images => Promise.all(images.map(image => {
     image.loading = 'eager';
     return image.decode();
@@ -281,7 +298,7 @@ try {
     await tiles.first().click();
     await expect(page.locator('#inspect')).toHaveAttribute('href','index.html#overview');
     await page.keyboard.press('ArrowLeft');
-    await expect(page.locator('#caption')).toContainText('130 / 130');
+    await expect(page.locator('#caption')).toContainText('143 / 143');
     await page.click('#next');
     await expect(page.locator('#download')).toHaveAttribute('href','views/carrier.jpg');
     assert.equal(await page.locator('html').evaluate(el => el.scrollWidth),width);
@@ -311,6 +328,9 @@ try {
     ['goliath-worn','&deck=13&station=goliath'],
     ['skiff-marine-cabin','index.html#cabin'], ['skiff-profile','index.html#airframe/stowed'], ['skiff-beam','index.html#skiff-plan'], ['skiff-flight-deck','index.html#boat'],
     ['airframe','index.html#airframe'], ['cabin','index.html#cabin'], ['railgun','index.html#railgun'],
+    ['spine','&deck=19&station=spine'], ['switchyard','&deck=20&station=switchyard'],
+    ...[21,22,23,24,25].map(deck => ['aboard-d'+deck, '&aboard=walk&deck='+deck]),
+    ['power-feeds','index.html#section/power'], ['stores-plan','index.html#plan/D19'], ['power-plan','index.html#plan/D23'],
     ...inspectors.map(([zone,,photo]) => [photo,'index.html#section/'+zone]),
     ['freshwater','index.html#section/water'],['water-bank','index.html#section/water1'],
     ['trainer-hull','index.html#trainer/hull'], ['boarding-trainer','index.html#trainer'],

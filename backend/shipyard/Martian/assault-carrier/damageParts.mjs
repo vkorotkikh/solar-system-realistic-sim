@@ -32,7 +32,7 @@ function expand(box,{geometry,matrix,faces}) {
 
 export const isPartDisabled = health => health < .5;
 
-export function bindDamageParts(ship,integrity,launched) {
+export function bindDamageParts(ship,integrity,launched,power) {
   const records = [], byId = new Map(), boxes = new Map();
   function attach({id,name,kind,faces},record) {
     let part = byId.get(id);
@@ -41,7 +41,10 @@ export function bindDamageParts(ship,integrity,launched) {
         id, name, kind, meshes:[],
         get health() { return integrity.get(id)?.health ?? 1; },
         get lastHit() { return integrity.get(id)?.lastHit; },
-        get disabled() { return isPartDisabled(this.health); },
+        get disabled() {
+          // A supply failure leaves the mount intact and raycastable.
+          return isPartDisabled(this.health) || (kind === 'railgun' && isPartDisabled(power(id)));
+        },
         get launched() { return launched.has(id); },
       };
       byId.set(id,part);

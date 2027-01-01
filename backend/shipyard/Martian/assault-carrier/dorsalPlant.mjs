@@ -5,46 +5,37 @@ import { crownHalfWidth, crownHeight, lightHoist } from './spine.mjs';
 import layout from './layout.json' with { type:'json' };
 
 const sides = [-1,1];
+const magazines = [[141.5,5],[162.2,3]];
+const pitch = 12;
 
-// Keep the two cable runs behind separate liners. The central access way
-// stays open through the ring frames up to the magazine bulkhead.
-function galleries(g) {
-  for (const y of [20.44,21.84,24.16,25.56]) {
-    block(g,'slate',0,y,96,5.4,.28,72);
+// Drawing coordinates. The feeds meet the underside of the two trays
+// between frames. The trays sit on the transverse beams of the hull liner.
+export const dorsalRun = { x:2.92, y:19.32, width:.44, height:.48, aft:60, fore:168 };
+
+function cableRun(g,side) {
+  const { x,y,width,height,aft,fore } = dorsalRun;
+  const run = station(g,'Dorsal cable run',side*x,y,0);
+  const mid = (aft+fore)/2, length = fore-aft, top = height/2;
+  block(run,'slate',0,-top+.03,mid,width,.06,length);
+  for (const edge of sides) {
+    block(run,'steel',edge*(width/2-.025),0,mid,.05,height-.12,length);
   }
-  for (const side of sides) {
-    for (const y of [21.14,24.86]) {
-      block(g,'black',side*2.5,y,96,.4,1.12,72);
-      drum(g,y<23 ? 'oxide' : 'edge',side*1.78,y-.25,96,.2,72,8);
-      drum(g,'edge',side*1.78,y+.25,96,.2,72,8);
-    }
-    block(g,'edge',side*.87,22.18,96,.09,.09,72);
-    for (let z=60; z<132; z+=12) {
-      for (const y of [21.14,24.86]) {
-        for (const offset of [1,11]) {
-          block(g,'plate',side*1.44,y,z+offset,.28,1.12,.27);
-        }
-      }
-      block(g,'steel',side*1.77,23,z+.22,1.86,2.04,.44);
-      block(g,'plate',side*2.47,23,z+6.22,.46,2.04,11.56);
-      for (const offset of [3.2,8.8]) {
-        block(g,'steel',side*1.83,23,z+offset,.82,1.82,5.34);
-        block(g,'slate',side*1.36,23,z+offset,.12,1.44,4.89);
-        block(g,'edge',side*1.24,23,z+offset+1.74,.12,.67,.13);
-        block(g,side<0 ? 'hot' : 'ion',side*1.26,23.32,z+offset-1.9,.08,.14,.39);
-        if (offset<6) {
-          block(g,'black',side*1.26,23,z+offset,.08,.95,2.43);
-          for (const i of [-1,0,1]) block(g,'plate',side*1.18,23+i*.23,z+offset,.08,.11,2.24);
-        } else for (const i of sides) {
-          const tap = z+offset+i*.7;
-          block(g,'plate',side*1.21,23,tap,.18,1.04,1.14);
-          block(g,'black',side*1.09,23.12,tap,.06,.23,.86);
-          block(g,'oxide',side*1.07,22.79,tap,.1,.15,.35);
-        }
-      }
-    }
+  drum(run,'edge',0,0,mid,.15,length,12,.15,true);
+  drum(run,side<0 ? 'hot' : 'ion',0,0,mid,.12,length,12);
+  for (let z=aft; z<fore; z+=pitch) {
+    block(run,'oxide',0,top-.03,z+pitch/2,width,.06,pitch-.32);
+    for (const end of [z+.08,z+pitch-.08]) block(run,'edge',0,top-.03,end,width,.06,.16);
   }
-  block(g,'steel',0,23,131.8,4.48,2.04,.4);
+
+  // Short risers terminate on the outside of each magazine wall.
+  for (const [z] of magazines) {
+    const tap = station(run,'Magazine cable tap',0,0,z);
+    const socket = 20.75-y, low = top+.16, high = socket-.17;
+    block(tap,'plate',0,top+.08,0,.32,.16,.46);
+    drum(tap,'edge',0,(low+high)/2,0,.08,high-low,10).rotation.x = Math.PI/2;
+    block(tap,'steel',0,socket,0,width,.34,.46);
+    block(tap,'oxide',0,socket,.26,.27,.16,.06);
+  }
 }
 
 // Each armored bay has two stacks accessible from the center. Leave the
@@ -107,12 +98,12 @@ function transfer(g) {
 export function dorsalPlant(g) {
   const sill = 18.5, roof = crownHeight - .8;
   const bottom = sill + .68, top = roof - .68;
-  const aft = 60, fore = 180, pitch = 12, mid = (aft+fore)/2;
+  const aft = 60, fore = 180, mid = (aft+fore)/2;
   const rise = top-bottom, brace = Math.hypot(pitch,rise);
   const halfWidth = z => crownHalfWidth(z) - .6;
   for (let z=aft; z<=fore; z+=pitch) {
     block(g,'steel',0,sill+.29,z,15,.58,.76);
-    if (z<=168) for (const side of sides) {
+    if (z>=132 && z<=168) for (const side of sides) {
       block(g,'plate',side*1.78,19.69,z,.9,1.22,.61);
     }
     block(g,'steel',0,roof-.29,z,2*halfWidth(z),.58,.76);
@@ -129,14 +120,9 @@ export function dorsalPlant(g) {
     for (const y of [bottom,top]) {
       block(g,'slate',x,y,mid,.84,.62,fore-aft+.72);
     }
-    // Flat cable covers on the inboard face of each lower chord.
-    for (const [y,paint] of [[19.45,'plate'],[19.94,'oxide']]) {
-      block(g,paint,x-side*.9,y,mid,.38,.31,fore-aft);
-    }
+    cableRun(g,side);
     for (let z=aft; z<=fore; z+=pitch) {
       block(g,'steel',x,(bottom+top)/2,z,.56,rise,.58);
-      block(g,'steel',x-side*.7,19.69,z,.96,1.16,.44);
-      block(g,'edge',x-side*1.2,19.69,z,.11,1.16,.21);
       for (const y of [bottom+.54,top-.54]) {
         block(g,'plate',x,y,z,.94,1.16,1.66);
         block(g,'edge',x-side*.5,y,z,.08,.21,1.32);
@@ -150,9 +136,8 @@ export function dorsalPlant(g) {
       block(g,'edge',x-side*.30,(bottom+top)/2,z+pitch/2,.09,.16,brace).rotation.x = tilt;
     }
   }
-  galleries(station(g,'Dorsal cable galleries',0,0,0));
   const magazine = station(g,'Dorsal light magazine',0,0,0);
-  lightMagazine(magazine,141.5,5);
-  lightMagazine(magazine,162.2,3);
+  block(magazine,'steel',0,23,131.8,4.48,2.04,.4);
+  for (const [center,bays] of magazines) lightMagazine(magazine,center,bays);
   transfer(station(g,'Light round hoist',0,0,0));
 }

@@ -7,9 +7,11 @@ import { hullScale, hullView } from './scale.mjs';
 import { chariotViews, dockedCabins, boatView, landingView, airframeView, skiffPlanView, mountView, cabinView, kitView, squadView } from './chariot.mjs';
 import { shipMarkup } from './shipMarkup.mjs';
 import { sectionLabels } from './sectionLabels.mjs';
-import { banks, bankLitres } from './freshwater.mjs';
+import { banks } from './freshwater.mjs';
+import { inspectionCuts, litres, powerView } from './inspections.mjs';
 import { carrierDecks, commandDeck, createDeckTour } from './deckTour.mjs';
 import { createReactor, createSystems } from './systems.mjs';
+import { createSealOverlay } from './seals.mjs';
 import { createDamagePanel } from './damagePanel.mjs';
 import { addNavigationLights } from './lights.mjs';
 import { bay } from './boardingBay.mjs';
@@ -113,27 +115,6 @@ const stations = {tanks:Math.round(70*hullScale), recon:overhead(13), troops:ove
 // each inspection cut on the half-metre slider grid.
 const inspections = new Map();
 const inspect = $('#inspect');
-const inspectionCuts = {
-  buffers: [32, 'Nacelle buffers', 'Each drive case carries one CO₂ buffer. Together they hold one seventh of the propellant.', 0, 0, 84, 84],
-  cooling: [99.5, 'Keel cooling', 'Four divided bays carry heat exchangers on either side of the center aisle. The outboard pipes follow the keel.', 0, -22.5, 60, 14],
-  cables: [136, 'Dorsal cable gallery', 'The 95.4 m gallery carries two protected cable runs from the drive section to the light magazines.', 0, 30.5, 25, 15],
-  ready1: [128, 'Chariot 01 transfer', 'The tube from D17 meets the aft craft between two ready rooms.', 0, -20.25, 40, 15],
-  ready3: [160, 'Chariot 03 transfer', 'The passage from D09 slopes to the forward lander, just aft of the training bay.', 0, -20.25, 40, 15],
-  ready: [144, 'Chariot ready rooms', 'Two six-person kit rooms open onto the transfer sleeve for Chariot 02. Stairs meet the boarding sill.', 0, -20.25, 40, 15],
-  flanks: [147, 'Flank galleries', 'Outboard liners shield inspection passages, filter stores and cable runs on both sides of the pressure hull.', 0, 0, 82, 35],
-  air: [154.5, 'Air distribution', 'Protected supply and return ducts run above the occupied decks. Cross walls separate the ventilation bays.', 0, 18.5, 35, 9],
-  spine: [188, 'Spine magazine', 'Two armored sections carry 48 light rounds. A protected hoist feeds the staging racks above the main launchers.', 0, 29.7, 15, 11],
-  repairs: [197.5, 'Damage control', 'Twelve patch skids and 24 telescoping shores sit between the training bay and the forward workshop.', 0, -20, 48, 15],
-  stores: [210.5, 'Forward replenishment', 'Forty-eight cargo cases ride below the magazines. A rail hoist serves the workshop and inspection drones.', 0, -20, 50, 15],
-  ammo: [215, 'Reload magazines', 'Three racks hold 60 main reloads. Ten smaller rounds wait above the breeches, separate from the spine reserve.', 0, 2, 60, 39],
-  tubes: [236.5, 'Bow launchers', 'Each octagonal cover serves four main rounds. The five smaller launchers each carry one light round.', 0, 14.5, 48, 17],
-};
-const litres = count => (Math.round(count*bankLitres/1000)*1000).toLocaleString('en-US');
-for (const [i,{side,stationM}] of banks.entries()) {
-  inspectionCuts['water'+(i+1)] = [stationM, 'Fresh water · W0'+(i+1),
-    (side<0?'Port':'Starboard')+' · '+stationM+' m from stern · Four cylinders hold about '+litres(1)+' L. Each bank has its own shutoff.',
-    side*9.2,29.5,15,11];
-}
 for (const [key,[station,title,note,x,y,w,h]] of Object.entries(inspectionCuts)) {
   const route = 'section/'+key;
   stations[key] = station;
@@ -153,9 +134,33 @@ manifest.textContent = [layout.lengthM + ' m', layout.crew + ' crew',
 const pressure = new T.Group();
 pressure.position.z = layout.deckOffsetM;
 assembly.add(pressure);
-let decks, deckTour, systems, damage, active, fit, cabins, boat;
+let decks, seals, deckTour, systems, damage, active, fit, cabins, boat;
 let transverse = false, upright = false, framing = false;
 let separated = false, travel = 0, animation;
+
+const sealToggle = $('#seals');
+const sealKey = $('#seal-key');
+sealToggle.onclick = () => {
+  sealToggle.ariaPressed = String(sealToggle.ariaPressed !== 'true');
+  draw();
+};
+
+function pressureOverlay() {
+  let mode;
+  if (!deckPanel.hidden) mode = fit.labels === 'stack' ? 'section' : fit.labels?.split('/')[1];
+  else if (!damagePanel.hidden && damageSection.checked) mode = 'section';
+  else if (!$('#tools').hidden && fit !== powerView && !fit.water) {
+    const m = slice.valueAsNumber;
+    mode = transverse ? carrierDecks.find(d => d.stationM < m && m <= d.stationM+d.height)?.id : 'section';
+  }
+  sealToggle.hidden = !mode;
+  sealKey.hidden = !mode || sealToggle.ariaPressed !== 'true';
+  if (!sealKey.hidden) {
+    const label = mode === 'section' ? '8 pressure zones' : mode+' sectors';
+    if (sealKey.firstElementChild.textContent !== label) sealKey.firstElementChild.textContent = label;
+  }
+  seals.show(sealKey.hidden ? null : mode, damage?.model, !$('#tools').hidden && !transverse ? slice.valueAsNumber : 0);
+}
 
 function draw() {
   if (!canvas.clientWidth || !canvas.clientHeight || framing) return;
@@ -169,6 +174,7 @@ function draw() {
     scale.style.width = metres*px + 'px';
   }
   active?.update?.();
+  if (seals && fit) pressureOverlay();
   renderer.render(scene,camera);
   annotations.update(camera,canvas);
 }
@@ -217,7 +223,7 @@ function movePlane() {
   if (transverse) {
     const info = focus ? [focus.title,focus.note]
       : m === stations.tanks ? ['Propellant and fuel','Four blue tanks hold six sevenths of the CO₂. The balance rides in the nacelles. Orange bands identify reactor fuel.']
-      : m === stations.filters ? ['D08 · Air treatment','Two primary banks feed the risers. Twelve other decks have local air filters and water reserves.']
+      : m === stations.filters ? ['D08 · Air treatment','Two primary banks feed the risers. Twelve decks have local filters and reserves. D09 backs up command and the two neighboring decks.']
       : m === stations.prep ? ['D13 · Marine prep','Twelve kits and four Goliath service frames flank the boarding tube to Chariot 02. The lift connects to Chariot 03 on D09 and Chariot 01 on D17.']
       : m === stations.flight ? ['D09 · Flight control','The pilot, navigator and flight director sit beside the armored command capsule. D01 holds remote sensors and electronics.']
       : null;
@@ -273,7 +279,7 @@ function waterOverview() {
   $('#waterButton').ariaPressed = 'true';
   $('#tools .station').hidden = true;
   inspect.value = 'section/water';
-  // In this dorsal view the gallery's vertical axis points along world −X.
+  // Rotate the dorsal reserves into the clipping planes along world X.
   renderer.clippingPlanes = [new T.Plane(new T.Vector3(1,0,0),33.45), new T.Plane(new T.Vector3(-1,0,0),-24.9)];
   aim({dir:[0,1,0],at:[0,29.5,143.5],w:74,h:38,water:true,labels:'section/water',
     title:'Fresh water · Four reserves',
@@ -321,7 +327,8 @@ slice.oninput = () => {
 // Switching presets inside the cutaway keeps the loaded scene and camera controls.
 function choosePlane(zone) {
   history.replaceState(history.state,'',zone ? '#section/'+zone : '#section');
-  setPlane(Boolean(zone),stations[zone]);
+  if (fit === powerView) select();
+  else setPlane(Boolean(zone),stations[zone]);
 }
 for (const b of document.querySelectorAll('[data-axis]')) b.onclick = () => choosePlane(b.dataset.axis === 'transverse' ? 'troops' : '');
 for (const b of document.querySelectorAll('[data-zone]')) b.onclick = () => choosePlane(b.dataset.zone);
@@ -409,7 +416,7 @@ function showStructure() {
     return;
   }
   for (const root of [ship, decks, cabins, boat?.craft]) root?.traverseVisible(part => {
-    if (!part.isMesh || part === lights) return;
+    if (!part.isMesh || part === lights || part.userData.sealOverlay) return;
     const edges = outline(part.geometry);
     if (!surfaces.has(part)) {
       const lines = new T.LineSegments(edges,ink);
@@ -475,7 +482,7 @@ function select(event) {
   $('#boat-controls').hidden = !isolated && name !== 'bay';
   $('#bay-return').ariaPressed = String(name === 'bay');
   markup.reset();
-  review.hidden = !(cut || tour || trainer || reactor || isolated);
+  review.hidden = !(cut || tour || trainer || reactor || isolated || exposed);
   annotations.select(null);
   camera = landing ? groundCamera : planCamera;
   orbit.object = camera;
@@ -532,6 +539,7 @@ function select(event) {
       }
     }
     pressure.add(decks);
+    seals = createSealOverlay(decks);
   }
   if ((cut || exposed) && !cabins) {
     cabins = dockedCabins(dropships);
@@ -539,6 +547,21 @@ function select(event) {
   }
   if (cabins) cabins.visible = cut || exposed;
   ship.visible = !tour && !isolated && (!trainer || inHull);
+  if (cut && detail === 'power') {
+    const hidden = decks.children.filter(g => g.visible && g.name !== 'Power distribution' && g.name !== 'Reactor');
+    for (const group of hidden) group.visible = false;
+    ship.visible = cabins.visible = false;
+    active = {
+      show() {
+        transverse = false;
+        for (const b of document.querySelectorAll('[data-axis],[data-zone],#waterButton')) b.ariaPressed = 'false';
+        $('#tools .station').hidden = true;
+        inspect.value = 'section/power';
+        aim(powerView);
+      },
+      hide() { for (const group of hidden) group.visible = true; },
+    };
+  }
   if (trainer) {
     const others = inHull ? [] : decks.children.filter(g=>g.visible && g.name!=='Mosquito boarding trainer');
     for (const group of others) group.visible = false;

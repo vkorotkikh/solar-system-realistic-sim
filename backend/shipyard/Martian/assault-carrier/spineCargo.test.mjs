@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Box3, Group, Triangle, Vector3 } from 'three';
 import { batch } from '../battlecruiser-precursor/model.mjs';
-import { dorsalPlant } from './dorsalPlant.mjs';
+import { dorsalPlant, dorsalRun } from './dorsalPlant.mjs';
 import { addHull } from './hull.mjs';
 import { launchPlant } from './launchPlant.mjs';
 import { hullScale } from './scale.mjs';
@@ -63,8 +63,45 @@ test('the hoist clears the truss, three armor layers and bow cross slide', () =>
   for (const heights of layers) assert.deepEqual(heights,new Set(['16.10','17.00','16.90','17.80','17.72','18.50']));
 });
 
-test('the access way stops at the magazine and leaves the upper truss clear', () => {
-  assert.ok(clear(volume([-.72,22.02,60.05],[.72,23.98,131.55])));
+test('the two protected runs stay under 10% of the former gallery and feed both magazines', () => {
+  const runs = spine.getObjectsByProperty('name','Dorsal cable run');
+  const walls = spine.getObjectByName('Dorsal light magazine').children.filter(p => p.isMesh).map(bounds);
+  const { x,y,height,aft,fore } = dorsalRun;
+  assert.deepEqual(runs.map(run => run.position.x),[-x,x]);
+  let gross = 0;
+  for (const run of runs) {
+    // Charge the full height of the taps along the entire length of each run.
+    const size = bounds(run).getSize(new Vector3());
+    gross += size.x*size.y*size.z;
+    const u = run.position.x, tray = run.children.filter(p => p.isMesh).map(bounds);
+    const feed = new Vector3(u,y-height/2,81.5/hullScale);
+    assert.ok(tray.some(box => box.distanceToPoint(feed)<1e-5));
+    const core = volume([u,y,aft],[u,y,fore]);
+    assert.ok(tray.some(box => box.containsBox(core)));
+
+    const taps = run.getObjectsByProperty('name','Magazine cable tap');
+    assert.deepEqual(taps.map(tap => tap.position.z),[141.5,162.2]);
+    for (const tap of taps) {
+      const z = tap.position.z;
+      const base = new Vector3(u,y+height/2,z), socket = new Vector3(Math.sign(u)*2.7,20.75,z);
+      assert.ok(tray.some(box => box.distanceToPoint(base)<1e-5));
+      assert.ok(walls.some(box => box.distanceToPoint(socket)<1e-5));
+      const pending = new Set(tap.children.map(bounds)), path = [new Box3(base,base)];
+      for (const box of path) {
+        const contact = box.clone().expandByScalar(1e-5);
+        for (const next of pending) if (contact.intersectsBox(next)) {
+          pending.delete(next);
+          path.push(next);
+        }
+      }
+      assert.ok(path.some(box => box.distanceToPoint(socket)<1e-5),'disconnected tap at '+z);
+    }
+  }
+  assert.ok(gross<=.1*5.4*5.4*72);
+});
+
+test('the service void between freshwater banks stays open to the magazine bulkhead', () => {
+  assert.ok(clear(volume([-2.7,19.08,60],[2.7,25.7,131.6]).expandByScalar(-1e-5)));
   assert.ok(!clear(volume([-.72,22.02,131.7],[.72,23.98,131.9])));
   const frame = spine.children.filter(part => part.isMesh).map(bounds);
   for (const group of spine.children.filter(part => part.isGroup)) {

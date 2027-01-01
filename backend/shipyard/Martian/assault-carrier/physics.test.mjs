@@ -35,27 +35,45 @@ test('the standalone guide works offline from phone to desktop', async t => {
   assert.equal(await number('used'), 2515.73);
   assert.equal(await number('force'), 9.219);
   assert.ok(await number('peak') < 1250);
+  assert.equal(await read('ringStations'), '30.475 and 49.025');
+  assert.equal(await number('ringRating'), 82.5);
+  assert.equal(await number('plantRating'), 165);
+  assert.equal(await read('ringOutput'), '77.635 PW');
+  assert.equal(await number('com'), 107.29);
 
   // The 265 m hull occupies 600 drawing units. The boats stay 22 m long.
   assert.ok((await read('launch')).includes(`${layout.dropshipWidthM} m wide`));
   const section = await page.evaluate(() => {
     const transform = id => document.getElementById(id).transform.baseVal.getItem(0).matrix;
     const boat = document.getElementById('boat');
+    const spare = document.getElementById('spare');
+    const centre = new DOMPoint(0, boat.getBBox().height / 2).matrixTransform(spare.transform.baseVal.consolidate().matrix);
     return {
       station: (transform('datum').e - 20) * 265 / 600,
       boatLength: boat.getBBox().height * boat.transform.baseVal.getItem(1).matrix.d * 265 / 600,
+      spareY: (130 - centre.y) * 265 / 600,
+      spareZ: (centre.x - 20) * 265 / 600,
+      rings: [...document.querySelectorAll('#rings circle')].map(c => c.cx.baseVal.value),
+      floors: document.getElementById('serviceDecks').getAttribute('d').match(/M/g).length,
     };
   });
   assert.ok(Math.abs(section.station - await number('com')) < .006);
   assert.ok(Math.abs(section.boatLength - 22) < .001);
+  assert.ok(Math.abs(section.spareY - layout.reserveChariotM[1]) < .001);
+  assert.ok(Math.abs(section.spareZ - layout.reserveChariotM[2]) < .001);
+  assert.deepEqual(section.rings, [89, 89, 131, 131]);
+  assert.equal(section.floors, 5);
+  assert.equal(await page.locator('[data-drop]').count(), 3);
   for (let i = 1; i <= 3; i++) {
     await page.click('[data-drop="' + i + '"]');
     assert.equal(await number('startMass'), initial - 300 * i);
     assert.equal(await page.getAttribute('#lander' + i, 'opacity'), '.12');
   }
+  assert.equal(await page.locator('#spare').evaluate(el => getComputedStyle(el).opacity), '1');
   await page.click('[data-g="0"]');
   assert.equal(await number('dv'), 0);
   assert.equal(await number('used'), 0);
+  assert.equal(await read('ringOutput'), '5 MW');
   // The two banks drain toward distinct aft faces at the same fractional rate.
   const levels = page.locator('#tanks .level');
   assert.equal(await levels.count(), 8);
@@ -63,8 +81,12 @@ test('the standalone guide works offline from phone to desktop', async t => {
     await page.fill('#fuel', String(percent));
     const bars = await levels.evaluateAll(nodes => nodes.map(r => [r.x.baseVal.value,r.y.baseVal.value,r.width.baseVal.value]));
     assert.equal(new Set(bars.map(([x,y]) => [x,y].join())).size, 8);
-    bars.forEach(([x,,width],i) => {
+    bars.forEach(([x,y,width],i) => {
       const main = i < layout.tankAxes.length, scale = 600 / layout.referenceLengthM;
+      if (main) {
+        const top = layout.tankAxes[i][1] + (i % 2 ? 0 : layout.tankRadiusM);
+        assert.ok(Math.abs(y - (130 - top * scale)) < .001);
+      }
       assert.ok(Math.abs(x - 20 - scale * (main ? layout.tankAftM : layout.nacelleTank.aftM)) < .001);
       assert.ok(Math.abs(width - scale * (main ? layout.tankLengthM : layout.nacelleTank.lengthM) * percent / 100) < .001);
     });

@@ -16,18 +16,7 @@ function consoleLabel(role, title, description) {
   return [title,x,y,bridge+z,description];
 }
 
-// The passage roofs lift off in plan, exposing the top edges of the walls.
-const capsule = (y,z) => [
-  consoleLabel('helm','Watch pilot','The pilot monitors attitude from the gallery above operations.'),
-  consoleLabel('nav','Navigator','The navigator tracks the orbit from the seat above drive control.'),
-  consoleLabel('bay','Drop control','The port console tracks all three Chariots and their berths.'),
-  consoleLabel('systems','Steering jets','The starboard console shows jet power, CO₂ use and turn rates.'),
-  consoleLabel('plot','Command table','The central plot shows the ship’s path relative to Mars.'),
-  ['Watch stairs',0,(watchPlatform.start+watchPlatform.top)/2,bridge+watchPlatform.height/2,
-    'Twelve steps lead to the watch gallery 2.65 m above the main floor.'],
-  ['Flight passage',-5.14,y,bridge+z,'The port hatch leads straight to flight control.'],
-  ['Lift passage',4.9,y,bridge+z,'The starboard passage turns toward the lift lobby.'],
-];
+const plot = consoleLabel('plot','Command table','The central plot shows the ship’s path relative to Mars.');
 
 function flightDesk(index, title, description) {
   const { x,y } = flightSeats[index];
@@ -44,8 +33,27 @@ export default {
     ['Cable tray',-receiver.x,1.5,avionics+3.882,'The overhead tray links the receiver and tracking racks across the aisle.'],
     ['Feedthroughs',diagnostics.x,-10.84,avionics+6.664,'These housings carry the feeds through the pressure boundary.'],
   ],
-  'plan/D09': capsule(5.2,2.8),
-  'section/bridge': capsule(6.2,2.986),
+  'plan/D09': [
+    [...plot,'section/bridge'],
+    [...flightDesk(0,'Flight control','The pilot, navigator and flight director sit just across the port passage from the CIC.'),'section/flight'],
+    ['Communications',10.4,9.72,bridge+2.95,'The radio desk displays the call sign, clock and flight status.'],
+    ['Damage control',17.12,6.4,bridge+2.95,'The response team checks hull damage and deck pressure here.'],
+    ['Data racks',14.1,1.1,bridge+3.35,'The racks switch communications between local stations and the ship’s network.'],
+    ['Local air',12.8,-11.5,bridge+3.2,'Three compressed air vessels, blowers and replaceable filters back up the air supply on D08–D10.'],
+    ['Local water',-12.8,-11.5,bridge+3.2,'A booster pump draws drinking water from three filtered reserve tanks for D08–D10.'],
+    ['Chariot 03',-2.18,-10,bridge+5.57,'A separate passage from the lift lobby leads to the boarding tube for Chariot 03.','section/ready3'],
+  ],
+  'section/bridge': [
+    consoleLabel('helm','Watch pilot','The pilot monitors attitude from the gallery above operations.'),
+    consoleLabel('nav','Navigator','The navigator tracks the orbit from the seat above drive control.'),
+    consoleLabel('bay','Drop control','The port console tracks all three Chariots and their berths.'),
+    consoleLabel('systems','Steering jets','The starboard console shows jet power, CO₂ use and turn rates.'),
+    plot,
+    ['Watch stairs',0,(watchPlatform.start+watchPlatform.top)/2,bridge+watchPlatform.height/2,
+      'Twelve steps lead to the watch gallery 2.65 m above the main floor.'],
+    ['Flight passage',-5.14,6.2,bridge+2.986,'The port hatch leads straight to flight control.'],
+    ['Lift passage',4.9,6.2,bridge+2.986,'The starboard passage turns toward the lift lobby.'],
+  ],
   'section/flight': [
     flightDesk(0,'Pilot','The pilot’s stick and split throttle sit on the armrests.'),
     flightDesk(1,'Flight navigator','The navigator follows the orbit on the right console.'),

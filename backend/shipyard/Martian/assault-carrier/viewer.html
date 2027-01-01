@@ -141,6 +141,10 @@ footer strong{color:var(--ink);margin-right:10px}
 #annotations :is(a,button){pointer-events:auto;cursor:pointer;letter-spacing:0}
 #annotations .focused{color:var(--accent);border-color:currentColor;background:#172736}
 #annotations i:has(+.focused){background:var(--accent);height:2px}
+#seal-key{position:absolute;bottom:5px;left:50%;transform:translateX(-50%);color:#b6e8ff;background:#081421ef;border-radius:4px;font:12px/1.5 monospace;white-space:nowrap;padding:3px 8px;pointer-events:none}
+#seal-key span{color:#ffb455;margin-left:12px}
+#seal-key span+span{color:#ff7166}
+@media(max-width:600px){#seal-key{font-size:10px;bottom:0}}
 #reviewTools{position:absolute;top:7px;left:50%;transform:translateX(-50%);display:flex;align-items:center;max-width:100%;gap:4px;padding:3px;z-index:4;border-radius:7px;background:#0b1520de}
 #reviewTools :is(select,button){padding:3px 6px;font-size:12px;min-height:28px}
 #reviewTools select{max-width:30vw}
@@ -199,6 +203,11 @@ body:has(#damage-controls:not([hidden])) canvas{cursor:crosshair}
   #modes button{font-size:11px}
   #damage-controls label span{font-size:11px;margin-right:0}
 }
+@media(max-height:380px) and (max-width:640px){
+  #damage-controls{max-height:36dvh;overflow-y:auto}
+  #damage-controls .panel{padding-block:3px}
+  #damage-report{padding-bottom:3px}
+}
 </style>
 </head>
 <body>
@@ -242,7 +251,7 @@ body:has(#damage-controls:not([hidden])) canvas{cursor:crosshair}
     <button data-view="sensors">Sensors</button>
     <button data-view="cells">Cells</button>
     <button data-view="stern">Stern</button>
-    <button data-view="reactor">Reactor</button>
+    <button data-view="reactor">Reactors</button>
     <button data-view="night"><span aria-hidden="true">☾</span>Night</button>
   </nav>
 </header>
@@ -257,9 +266,11 @@ body:has(#damage-controls:not([hidden])) canvas{cursor:crosshair}
     </select>
     <select id="landmark" aria-label="Inspect landmark" hidden></select>
     <button id="showLabels" aria-pressed="true">Labels</button>
+    <button id="seals" aria-pressed="false" title="Show pressure zones and isolation doors" hidden>Isolation</button>
     <div id="markup"></div>
   </div>
   <div class="meta"><b class="mono">Assault ship &nbsp; / &nbsp; Troop carrier</b><div id="manifest"></div></div>
+  <div id="seal-key" hidden><b></b><span>Sealed</span><span>Breached</span></div>
   <div id="scale" class="mono"></div>
   <output id="part"></output>
 </main>
@@ -289,6 +300,7 @@ body:has(#damage-controls:not([hidden])) canvas{cursor:crosshair}
     <label class="station"><input type="range" id="slice" step=".5"><span id="offset" class="mono"></span></label>
     <select id="inspect" aria-label="Inspect ship systems">
       <option value="" disabled>Systems…</option>
+      <option value="section/power">Power distribution</option>
       <option value="section/water">Fresh water</option>
       <option value="trainer/hull">Boarding trainer</option>
       <option value="plan/D01">Avionics</option>
@@ -321,6 +333,7 @@ body:has(#damage-controls:not([hidden])) canvas{cursor:crosshair}
       <button id="damage-focus" disabled>Focus hit</button>
       <button id="damage-repair">Repair</button>
     </div>
+    <div id="damage-isolation" class="panel"></div>
     <div id="damage-report"><output id="damage-result"></output><span id="damage-status"></span></div>
     <div id="damage-affected" aria-label="Affected parts and compartments"></div>
   </section>

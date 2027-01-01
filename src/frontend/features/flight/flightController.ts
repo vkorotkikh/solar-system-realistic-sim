@@ -10,6 +10,7 @@ import { AU_KM, DAY_SECONDS } from '../../../constants';
 import { PLANETARY_ROTATION } from '../../../data/planetaryRotation';
 import carrierLayout from '../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
 import { damagePresets } from '../../../../backend/shipyard/Martian/assault-carrier/damage.mjs';
+import { createIsolationControls } from '../../../../backend/shipyard/Martian/assault-carrier/damageIsolation.mjs';
 import type { BayAction } from './bayDynamics';
 import { MarsFlight, solarField, type Heading } from './marsFlight';
 import { DROPSHIP_MASS_KG, DROPSHIP_STATIONS, type FlightVehicle } from './vehicles';
@@ -95,6 +96,7 @@ export function createFlightController(options: Options) {
   const damagePanel = element('flight-damage-panel');
   const damageTarget = element<HTMLSelectElement>('flight-damage-target');
   const damageFocus = element<HTMLButtonElement>('flight-damage-focus');
+  const isolation = createIsolationControls(element('flight-isolation'), { signal });
   const rail = element<HTMLButtonElement>('flight-rail');
   const blast = element<HTMLButtonElement>('flight-blast');
   const repair = element<HTMLButtonElement>('flight-repair');
@@ -217,9 +219,11 @@ export function createFlightController(options: Options) {
     if (!d) return;
     drill.classList.toggle('damaged', !!d.history.length);
     if (damagePanel.hidden) return;
+    isolation(d);
     const selected = damageTarget.selectedIndex;
     const preset = damagePresets[selected];
     const part = preset?.partId ? d.parts.find(p => p.id === preset.partId) : undefined;
+    const compartment = preset?.compartmentId ? d.compartments.find(c => c.id === preset.compartmentId) : undefined;
     const last = lastTarget === selected ? d.history.at(-1) : undefined;
     const pct = (n: number) => Math.round(n * 100) + '%';
     text('flight-hull', pct(d.hull));
@@ -228,7 +232,7 @@ export function createFlightController(options: Options) {
     text('flight-rcs-health', pct(d.attitude));
     text('flight-leak', integer.format(f.leakKgS) + ' kg/s');
     rail.disabled = blast.disabled = !!f.impact || f.driveLocked || !!part?.launched || part?.health === 0;
-    repair.disabled = !d.history.length;
+    repair.disabled = !d.history.length && d.isolation.autoSeal && !d.isolation.sectors.some(s => s.sealed);
     const focused = view?.mode === 'damage';
     damageFocus.disabled = !focused && !preset?.focus && !last;
     text('flight-damage-focus', focused ? 'Whole ship' : preset?.focus ? 'Focus' : 'Focus hit');
@@ -236,12 +240,16 @@ export function createFlightController(options: Options) {
     const hits = last?.affected ?? [];
     // The spine and its magazines can precede the selected deck in a blast.
     // Keep the first contact and include the target only if it took damage.
-    const targetHit = hits.find(c => c.name === preset?.name);
+    const targetHit = hits.find(c => c.id === compartment?.id || c.name === preset?.name);
     const summary = hits.slice(0, 2);
     if (targetHit && !summary.includes(targetHit)) summary[1] = targetHit;
-    const names = summary.map(c => c.id.startsWith('D') ? c.id + ' ' + c.name : c.name).join(' · ');
+    const reading = compartment && (compartment.pressure === null
+      ? pct(compartment.health) + ' intact' : pct(compartment.pressure) + ' air');
+    const names = summary.map(c => (c.id.startsWith('D') ? c.id + ' ' : '') + c.name +
+      (c.id === compartment?.id ? ' · ' + reading : '')).join(' · ');
     const disabled = part?.disabled && (part.kind === 'railgun' || part.kind === 'dropship');
-    const condition = part && (part.health === 0 ? 'destroyed' : pct(part.health) + (disabled ? ' · disabled' : ' intact'));
+    const supply = part?.kind === 'railgun' ? ' · ' + pct(d.power(part.id)) + ' supply' : '';
+    const condition = part && (part.health === 0 ? 'destroyed' : pct(part.health) + (disabled ? ' · disabled' : ' intact') + supply);
     const touched = last && part && last.parts.some(p => p.id === part.id);
     const collateral = last && part ? last.parts.length - Number(touched) : 0;
     const contact = !last ? '' : touched ? result + ' · ' : 'Target missed · ';
@@ -251,7 +259,9 @@ export function createFlightController(options: Options) {
       : missed ? 'Miss · Choose another target.'
       : part ? contact + part.name + ' · ' + condition +
         (collateral > 0 ? ' · +' + collateral + ' other ' + (collateral === 1 ? 'part' : 'parts') : '')
-      : last ? result + ' · ' + (names || 'Outer hull') + (hits.length > 2 ? ' +' + (hits.length - 2) : '')
+      : last ? (compartment && !targetHit ? 'Target missed' : result) + ' · ' +
+        (names || 'Outer hull') + (hits.length > 2 ? ' +' + (hits.length - 2) : '')
+      : compartment ? compartment.name + ' · ' + reading
       : 'Hits affect this flight. Repair seals breaches and restores systems. Lost fuel stays lost.');
   }
 

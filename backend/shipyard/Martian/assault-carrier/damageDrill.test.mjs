@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Raycaster, Vector3 } from 'three';
 import { createDamage } from './damage.mjs';
-import { carrierDecks } from './deckTour.mjs';
+import { carrierDecks, isAftDeck } from './deckTour.mjs';
 import { makeScirocco } from './model.mjs';
 import { hullScale } from './scale.mjs';
 
@@ -19,7 +19,8 @@ const transverse = (state,y,z) => ids(state.impact({
 // The first room in either direction takes the higher incident energy.
 for (const [name,from,to,rooms] of [
   ['oblique', [90,-1,208], [-90,.8,88], ['D09','D10','D11','D12','D13','D14','D15']],
-  ['axial', [12,-6,310], [12,-6,-40], ['magazine', ...carrierDecks.map(d => d.id), 'tank4']],
+  // This line passes through tank 4, clear of every cross-shaped aft room.
+  ['axial', [12,-6,310], [12,-6,-40], ['magazine', ...carrierDecks.slice(0,20).map(d => d.id), 'tank4']],
 ]) {
   test(name+' penetration reverses across the same bulkheads and armor', () => {
     const a = createDamage(ship), b = createDamage(ship);
@@ -64,13 +65,16 @@ test('the boarding trainer spans the pit and three target decks with independent
   for (const station of [164.7,181.3,213]) assert.ok(!ids(cross(station)).includes('trainer'));
   state.step(60);
   assert.equal(state.pressure,1);
-  assert.equal(state.compartments.filter(c => c.pressure !== null).length,20);
+  const sealed = state.compartments.filter(c => c.pressure !== null);
+  assert.equal(sealed.length,25);
+  assert.deepEqual(sealed.map(c => c.id),carrierDecks.map(d => d.id));
 });
 
-test('the power trunk reaches the thrust frame across the space aft of the shorter tanks', () => {
+test('a transverse rail clears the axis on either side of the main tanks', () => {
   const state = createDamage(ship);
-  assert.deepEqual(transverse(state,0,53.1),['trunk']);
+  assert.deepEqual(transverse(state,0,53.1),[]);
   assert.deepEqual(transverse(state,8,59.9),[]);
+  assert.deepEqual(transverse(state,0,84.5),[]);
   assert.equal(state.tankLeak,0);
   assert.deepEqual(transverse(state,8,60.1),['tank1','tank2']);
   assert.ok(state.tankLeak > 0);
@@ -122,15 +126,32 @@ test('independent drills can share one hull, breach each deck in isolation and r
   b.step(15);
   assert.ok(b.tankLeak > 0 && b.pressure < 1);
   const untouched = structuredClone(b.compartments);
-  for (const {id,stationM,height} of carrierDecks) {
-    const shot = { kind:'rail', origin:[-100,-7,stationM+height/2], direction:[1,0,0] };
+  const ventral = new Set(['D01','D02','D06','D07','D08','D10']);
+  for (const level of carrierDecks) {
+    const {id,stationM,height} = level;
+    // The aft transverse arm fits between the tanks, clear of the central lift.
+    const y = isAftDeck(level) ? -2.5 : -7;
+    const shot = { kind:'rail', origin:[-100,y,stationM+height/2], direction:[1,0,0] };
     const hit = a.impact(shot);
     assert.deepEqual(ids(hit),[id]);
     const deck = a.compartments.find(part => part.id === id);
+    // A transverse ray crosses all three sectors when the cuts divide port
+    // from starboard. The dorsal annexes are clear of this line.
+    const numbers = isAftDeck(level) ? [2] : ventral.has(id) ? [1] : [1,2,3];
+    const expected = numbers.map(n => id+'-'+n);
+    assert.deepEqual(hit.affected[0].sectorIds,expected);
     const health = deck.health;
     a.impact(shot);
     a.step(15);
     assert.ok(deck.health < health && deck.pressure < 1, id);
+    assert.ok(Math.abs(a.pressure - (24+deck.pressure)/25) < 1e-12, id);
+    for (const sector of deck.sectors) {
+      const breached = expected.includes(sector.id);
+      assert.equal(sector.sealed,breached,sector.id);
+      assert.equal(sector.health < 1,breached,sector.id);
+      assert.equal(sector.pressure < 1,breached,sector.id);
+    }
+    assert.equal(a.tankLeak,0);
     assert.deepEqual(a.compartments.filter(c => c.health < 1 || (c.pressure ?? 1) < 1),[deck]);
     a.reset();
     assert.deepEqual(a.compartments,initial);
@@ -139,4 +160,35 @@ test('independent drills can share one hull, breach each deck in isolation and r
     assert.deepEqual(b.compartments,untouched);
     assert.deepEqual(b.history,[other]);
   }
+});
+
+test('a stopped rail vents one D23 sector and reopening it shares the loss only with D24 and D25', () => {
+  const state = createDamage();
+  const deck = id => state.compartments.find(c => c.id === id);
+  const shot = {kind:'rail',origin:[0,-80,101],direction:[0,1,0],energy:.09};
+  const hit = state.impact(shot);
+  assert.equal(hit.exit,null);
+  assert.deepEqual(ids(hit),['D23']);
+  assert.deepEqual(hit.affected[0].sectorIds,['D23-1']);
+  const [damaged,passage,breakers] = deck('D23').sectors;
+  state.step(20);
+  assert.ok(damaged.sealed && damaged.pressure < 1);
+  for (const safe of [passage,breakers,deck('D24'),deck('D25')]) assert.equal(safe.pressure,1);
+
+  state.isolation.setSealed(damaged.id,false);
+  state.step(20);
+  const remaining = deck('D24').pressure;
+  assert.ok(remaining < 1 && remaining > 0);
+  for (const shared of [passage,breakers,deck('D24'),deck('D25')]) {
+    assert.equal(shared.health,1);
+    assert.ok(Math.abs(shared.pressure-remaining) < 1e-12);
+  }
+  state.isolation.setSealed(damaged.id,true);
+  state.step(20);
+  assert.ok(damaged.pressure < remaining);
+  assert.equal(deck('D24').pressure,remaining);
+  assert.equal(deck('D22').pressure,1);
+  state.reset();
+  assert.equal(damaged.pressure,1);
+  assert.equal(damaged.sealed,false);
 });

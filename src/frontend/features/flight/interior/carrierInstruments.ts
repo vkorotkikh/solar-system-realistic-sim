@@ -3,10 +3,12 @@ import {
   PlaneGeometry, SRGBColorSpace, type Vector3,
 } from 'three';
 import { capsuleScreens } from '../../../../../backend/shipyard/Martian/assault-carrier/capsuleConsoles.mjs';
+import { supportScreens } from '../../../../../backend/shipyard/Martian/assault-carrier/commandSupport.mjs';
 import { commandDeck } from '../../../../../backend/shipyard/Martian/assault-carrier/deckTour.mjs';
 import { flightOrigin } from '../../../../../backend/shipyard/Martian/assault-carrier/operations.mjs';
 import type { MarsFlight } from '../marsFlight';
-import { amber, ice, mint, type Pen } from './glassPrimitives';
+import { missionTime } from '../missionTime';
+import { amber, bar, dark, dim, distance, ice, label, line, mint, red, type Pen } from './glassPrimitives';
 import { driveStrip, station } from './stationGlass';
 import { pilotGlass } from './pilotGlass';
 import { navigationGlass, orbitalPlot } from './navigationGlass';
@@ -69,6 +71,49 @@ function flightStations(pilot: Pen, nav: Pen, f: MarsFlight, plot: HTMLCanvasEle
   station(nav,f,'NAVIGATOR','ORBITAL NAVIGATION',amber,() => navigationGlass(nav,f,plot,orbit));
 }
 
+// The annex watches the three decks served by its local reserves. Pressures
+// come from the damage model. Radio delay is geometric light time only.
+function supportStations(comms: Pen, response: Pen, f: MarsFlight) {
+  function table(p: Pen, title: string, columns: string[]) {
+    const { width, height } = p.canvas;
+    bar(p,0,0,width,height,dark);
+    bar(p,0,0,width,61,'#0e222e');
+    bar(p,0,0,10,61,ice);
+    label(p,'D09  /  '+title,28,42,30,ice);
+    label(p,'MET  '+missionTime(f.elapsed),width-298,41,25,dim,270);
+    columns.forEach((text,i) => label(p,text,28+308*i,105,23,dim));
+    return (i: number, name: string, first: string, second: string, color = mint) => {
+      const y = 163+i*68;
+      line(p,28,y-42,width-28,y-42);
+      label(p,name,28,y,30,undefined,285);
+      label(p,first,336,y,32,color,284);
+      label(p,second,644,y,32,color,275);
+    };
+  }
+  const radio = table(comms,'COMMS  /  SCIROCCO',['CONTACT','RANGE','ONE-WAY DELAY']);
+  function signal(i: number, name: string, range: number) {
+    const seconds = range / 299_792_458;
+    const delay = seconds >= 1 ? seconds.toFixed(2)+' s' : (seconds*1000).toFixed(3)+' ms';
+    radio(i,name,distance(range),delay,ice);
+  }
+  signal(0,'MARS SURFACE',Math.max(0,f.altitude));
+  f.dropships.forEach((craft,i) => {
+    const name = 'CHARIOT 0'+(i+1);
+    if (craft && !craft.impact) signal(i+1,name,craft.position.distanceTo(f.position));
+    else if (craft?.impact || f.dropDamage(i) === 'destroyed') radio(i+1,name,'LOST','—',red);
+    else radio(i+1,name,'IN BAY','—',dim);
+  });
+
+  const status = table(response,'DAMAGE CONTROL',['ZONE','INTEGRITY','PRESSURE']);
+  const percent = (value?: number | null) => value == null ? '—' : (100*value).toFixed(1)+'%';
+  const damage = f.damage;
+  ['D08','D09','D10'].forEach((id,i) => {
+    const room = damage?.compartments.find(c => c.id === id);
+    status(i,id,percent(room?.health),percent(room?.pressure),room && room.health < 1 ? red : mint);
+  });
+  status(3,'SHIP',percent(damage?.hull),percent(damage?.pressure),damage && damage.hull < 1 ? amber : ice);
+}
+
 export function bridgeDisplays(flight: MarsFlight) {
   const {screens,mount,upload,dispose} = instrumentMounts();
   screens.position.z = commandDeck.z;
@@ -81,6 +126,7 @@ export function bridgeDisplays(flight: MarsFlight) {
   const table = glass('plot',672), strip = glass('touch');
   const ops = glass('ops'), drive = glass('drive'), bay = glass('bay'), jets = glass('systems');
   const helm = glass('helm',600), nav = glass('nav',600);
+  const [comms,response] = supportScreens.map(face => mount([face],face.width,face.height,400));
   const plot = chartCanvas();
   let next = 0;
   function update() {
@@ -93,6 +139,7 @@ export function bridgeDisplays(flight: MarsFlight) {
     driveControl(drive,flight);
     steeringBanks(jets,flight);
     landing(bay,flight);
+    supportStations(comms,response,flight);
     driveStrip(strip,flight);
     // Command keeps Mars as its reference. A selected target has its own relative trail.
     const orbit = flight.pilot ? orbitalPlot(plot,flight,'flight') : marsOrbit;

@@ -77,14 +77,39 @@ test('both lift casings clear the galleries, boarding locks and hull frames', ()
   });
   for (const group of ship.children) {
     if (group.userData.fittings || group.name === 'Pressure decks and lift') continue;
-    for (const part of group.children) {
+    // A frame group spans both flanks. Test each solid in deck coordinates
+    // so the empty space between its port and starboard beams stays clear.
+    group.traverse(part => {
+      if (!part.isMesh) return;
       const box = new Box3().setFromObject(part,true);
-      assert.ok(!casings.some(casing => casing.intersectsBox(box)),group.name+' at '+part.position.toArray());
-    }
+      assert.ok(!casings.some(casing => casing.intersectsBox(box)),group.name+' at '+box.getCenter(new Vector3()).toArray());
+    });
   }
   batch(lifts);
   const triangles = lifts.children.reduce((n, part) => n + part.geometry.attributes.position.count/3, 0);
   assert.ok(lifts.children.length <= 8 && triangles < 4200, triangles+' triangles');
+});
+
+test('both side shafts seal the machinery gap and light every landing', () => {
+  const lifts = new Group();
+  sideLifts(lifts);
+  lifts.updateMatrixWorld(true);
+  const roof = layout.aftRoom.roof;
+  const sill = carrierDecks.find(deck => deck.id === 'D20').z - .24;
+  for (const { name,side,width } of flankLifts) {
+    // Probe the center and both returns, clear of the pressure wall and the guides.
+    const across = new Raycaster(new Vector3(),new Vector3(side,0,0),0,.4);
+    for (const z of [roof+.01,(roof+sill)/2,sill-.01]) for (const sign of [-1,0,1]) {
+      across.ray.origin.set(side*19.8,sign*(width/2+.5),z);
+      const [skin] = across.intersectObject(lifts);
+      assert.ok(skin && Math.abs(side*skin.point.x-20)<.001, name+' open shaft at '+[sign,z]);
+    }
+    const down = new Raycaster(new Vector3(),new Vector3(0,0,-1),0,.15);
+    for (const { id,z } of carrierDecks) {
+      down.ray.origin.set(side*23.69,0,z+.1);
+      assert.equal(down.intersectObject(lifts)[0]?.object.material.name,'lamp',name+' sill at '+id);
+    }
+  }
 });
 
 test('side cars have a continuous run and a clear doorway on every deck', () => {

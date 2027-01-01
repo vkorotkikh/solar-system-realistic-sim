@@ -1,5 +1,5 @@
 #aboard.carrier .aboard-id svg, #aboard-close span {color:var(--accent)}
-#aboard.carrier #aboard-directory {display:grid;grid-template-columns:1fr 1fr;gap:4px}
+#aboard.carrier #aboard-directory {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;overflow-wrap:anywhere}
 #aboard.carrier #aboard-directory button {padding:10px 5px;gap:6px;font-size:12px;border:1px solid var(--line)}
 #aboard.carrier #aboard-directory span {min-width:24px;font-size:11px}
 #aboard.carrier #aboard-interlock {color:var(--accent)}
@@ -47,7 +47,10 @@
 #aboard-tanks meter::-moz-meter-bar {background:#65bdd8}
 #aboard-tanks p {margin:8px 0 4px}
 #aboard-tanks p strong {color:var(--accent)}
-#aboard-tanks a, #aboard-air a {color:#91dcf4;text-underline-offset:3px}
+#aboard-plan {display:inline-block;margin-top:8px;font-size:12px}
+#aboard-tanks a, #aboard-air a, #aboard-plan {color:#91dcf4;text-underline-offset:3px}
+#aboard-tanks .plant-links {display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:10px}
+#aboard .aboard-stats .breached {color:#ff9061}
 @media(max-width:760px) {
   #aboard-close {grid-area:1 / 2}
   #aboard.carrier .aboard-head nav {justify-content:center;gap:10px}

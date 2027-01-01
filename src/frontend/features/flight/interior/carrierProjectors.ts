@@ -5,13 +5,18 @@ import {
 import layout from '../../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
 import type { MarsFlight } from '../marsFlight';
 import type { DamageEvent } from '../../../../../backend/shipyard/Martian/assault-carrier/damage.mjs';
+import { aftRoom } from '../../../../../backend/shipyard/Martian/assault-carrier/aftHull.mjs';
 import { plot } from '../../../../../backend/shipyard/Martian/assault-carrier/engineering.mjs';
+import { powerRoutes } from '../../../../../backend/shipyard/Martian/assault-carrier/powerFeeds.mjs';
+import { hullScale } from '../../../../../backend/shipyard/Martian/assault-carrier/scale.mjs';
 import { bar, display, label } from './carrierInstruments';
+import { reactorIntegrity } from './carrierManifold';
 
 const cyan = new Color(0x52edff), blue = new Color(0x297db9), ice = new Color(0xd7faff);
 const orange = new Color(0xff9243);
 const tau = Math.PI * 2;
 type Point = [number, number, number];
+const drawing = ([x,y,z]: number[]): Point => [x/hullScale,y/hullScale,z/hullScale];
 
 // Sweep radial sections in ship coordinates. Batch each entire schematic into
 // a translucent skin and a single set of line segments, including its pipework.
@@ -93,20 +98,38 @@ function propulsion(model: Group) {
     plant.sweep(x,y,[[7.7,1],[7.7,4.5]],blue,12,24);
     plant.sweep(x,y,[[7.7,0]],ice);
     plant.sweep(x,y,[[shell,21],[shell,22]],cyan,0,8);
-    for (const z of [16,21,26]) plant.segment([x*.37,y*.37,z],[x*.58,y*.58,z],orange);
     // Taper the exhaust out of the display, leaving the nozzle lips visible.
     jets.sweep(x,y,[[0,11],[2,11],[3,8],[4,-3],[0,-7]],ice);
     jets.sweep(x,y,[[2.8,8],[1.6,-4],[0,-9]],cyan);
   }
-  plant.sweep(0,0,[[5.6,11.25],[7.6,14.5],[7.6,45.5],[5.6,48.75]],orange,4);
-  plant.sweep(0,0,[[1.65,18.3],[1.65,41.7]],ice,4);
-  for (let z=21; z<=39; z+=3) plant.sweep(0,0,[[5.6,z],[5.6,z+1]],orange);
   plant.mount(model);
+  const {stations,majorRadius,tubeRadius,terminalRadius} = layout.reactors;
+  const rings = tracing();
+  stations.forEach((z,i) => {
+    const color = i ? cyan : orange;
+    const section = Array.from({length:9},(_,j): [number,number] => [
+      majorRadius + tubeRadius*Math.cos(tau*j/8), z + tubeRadius*Math.sin(tau*j/8),
+    ]);
+    rings.sweep(0,0,section,color,8);
+    for (const {source,target,points} of powerRoutes) {
+      if (source !== 'reactor'+(i+1) || !target.startsWith('drive')) continue;
+      const [x,y] = drawing(points[0]);
+      const reach = (majorRadius+tubeRadius)/terminalRadius;
+      let start: Point = [x*reach,y*reach,z];
+      for (const point of points) {
+        const end = drawing(point);
+        rings.segment(start,end,color);
+        start = end;
+      }
+    }
+  });
+  const tintRings = healthTint(rings.mount(model,.24),stations.length,new Color(0xff2310));
   const flame = jets.mount(model);
   const tint = healthTint(flame,nozzles.length,new Color(0));
   for (const part of [flame.skin,flame.edges]) part.material.blending = AdditiveBlending;
-  return (load: number, drives?: number[]) => {
+  return (load: number, drives?: number[], reactors?: number[]) => {
     if (drives) tint(drives);
+    if (reactors) tintRings(reactors);
     flame.skin.visible = flame.edges.visible = load > 0;
     flame.skin.material.opacity = .13 + .32*load;
     flame.edges.material.opacity = .32 + .68*load;
@@ -138,19 +161,26 @@ function tankage(model: Group) {
   const main = bank(tankAxes,aft,layout.tankRadiusM,h,0);
   const buffers = bank(nozzles,nacelleTank.aftM,nacelleTank.radiusM,nacelleTank.lengthM,tankAxes.length);
   const top = aft+h;
-  for (const [x,y] of tankAxes) {
-    hardware.sweep(x,y,[[.8,aft-1],[.8,top+1]],ice);
+  tankAxes.forEach(([x,y],i) => {
+    hardware.sweep(x,y,[[.8,aft],[.8,top]],ice);
+    const [px,py] = layout.pumpAxes[i];
+    const head = layout.deckOffsetM+84;
+    hardware.segment([x,y,top],drawing([px,py,head]),ice);
     for (const sign of [-1,1]) {
-      const riser = x+Math.sign(x)*7.35;
-      hardware.sweep(riser,y+sign,[[.65,aft-1],[.65,top+1]],sign>0 ? orange : cyan,2,8);
-      for (const z of [aft-1,top+1]) {
-        hardware.segment([riser,y+sign,z],[x,y,z],ice);
-        hardware.sweep(riser,y+sign,[[.95,z-.4],[.95,z+.4]],ice,4,8);
-      }
+      const u = x+Math.sign(x)*(layout.tankRadiusM+1.1), v = y+Math.sign(y)*sign;
+      hardware.sweep(u,v,[[.65,aft-1],[.65,top+1]],sign>0 ? cyan : orange,2,8);
+      hardware.sweep(u,v,[[.92,top+.6],[.92,top+1.4]],ice,4,8);
+      hardware.segment([u,v,top+1],drawing([px+Math.sign(px)*7.35,py+Math.sign(py)*sign,head+.58]),ice);
     }
+  });
+  // The four mains now surround the cross-shaped pressure decks.
+  for (const deck of layout.aftDecks) {
+    const z = deck.z+layout.deckOffsetM;
+    aftRoom.forEach(({x,y},i) => {
+      const next = aftRoom[(i+1)%aftRoom.length];
+      hardware.segment(drawing([x,y,z]),drawing([next.x,next.y,z]),blue);
+    });
   }
-  hardware.sweep(0,0,[[5.1,53],[5.1,top]],blue,6,12);
-  for (let i=0; i<7; i++) hardware.sweep(0,0,[[5.5,aft+(i+.5)*h/7]],orange);
   for (const [x,y] of nozzles) {
     const pump = nacelleTank.aftM-1.24, inlet = nacelleTank.aftM+nacelleTank.lengthM+1.66;
     const reach = 1 + 4.6/Math.hypot(x,y);
@@ -247,7 +277,7 @@ export function engineeringProjectors(flight: MarsFlight) {
     model.position.set(0,0,-center*model.scale.z).applyQuaternion(model.quaternion);
     model.position.z += .74;
   }
-  let drives: number[] | undefined, vessels: number[] | undefined;
+  let drives: number[] | undefined, vessels: number[] | undefined, reactors: number[] | undefined;
   let previousHit: DamageEvent | undefined;
   function update() {
     const damage = flight.damage;
@@ -255,6 +285,7 @@ export function engineeringProjectors(flight: MarsFlight) {
     if (hit !== previousHit) {
       previousHit = hit;
       drives = damage?.drives;
+      reactors = reactorIntegrity(flight);
       vessels = flight.vehicle.tanks.map((_,i) =>
         damage?.compartments.find(c => c.id === 'tank'+(i+1))?.health ?? 1);
     }
@@ -264,7 +295,7 @@ export function engineeringProjectors(flight: MarsFlight) {
     drive.scan.position.z = .74 + .55*Math.sin(flight.elapsed*.83);
     tanks.scan.position.z = .74 - .55*Math.sin(flight.elapsed*.83);
     const load = thrust/flight.vehicle.thrustN;
-    burn(load,drives);
+    burn(load,drives,reactors);
     level(fraction,vessels);
     const available = damage && hit ? damage.thrust : 1, leak = flight.leakKgS;
     drive.readout((thrust/1e6).toFixed(2)+' MN',load,

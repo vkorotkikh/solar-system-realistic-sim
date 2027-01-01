@@ -31,6 +31,7 @@ export interface DamagePart {
   bounds: { min: DamagePoint; max: DamagePoint };
   meshes: DamageMesh[];
   readonly health: number;
+  /** A railgun also needs at least half its nominal power. */
   readonly disabled: boolean;
   readonly launched: boolean;
   /** Last contact survives history eviction for a rebound hull. */
@@ -64,7 +65,27 @@ export interface DamageEvent {
   entryPartId?: string;
   exitPartId?: string;
   parts: DamagePartHit[];
-  affected: { id: string; name: string; point: DamagePoint; loss: number }[];
+  affected: { id: string; name: string; point: DamagePoint; loss: number; sectorIds?: string[] }[];
+}
+
+export interface PressureSector {
+  id: string;
+  deck: string;
+  zone: string;
+  name: string;
+  /** Gross pressure volume in cubic metres. */
+  volume: number;
+  health: number;
+  pressure: number;
+  sealed: boolean;
+}
+
+export interface DamageIsolation {
+  readonly zones: { id: string; name: string; decks: string[]; pressure: number }[];
+  readonly sectors: PressureSector[];
+  readonly autoSeal: boolean;
+  setAutoSeal(enabled: boolean): void;
+  setSealed(id: string, sealed: boolean): boolean;
 }
 
 export interface DamageCompartment {
@@ -73,6 +94,8 @@ export interface DamageCompartment {
   health: number;
   /** Pressure relative to nominal, null for unpressurized machinery. */
   pressure: number | null;
+  zone?: string;
+  sectors?: PressureSector[];
 }
 
 export interface DamageState {
@@ -91,7 +114,10 @@ export interface DamageState {
   readonly parts: DamagePart[];
   readonly history: DamageEvent[];
   readonly compartments: DamageCompartment[];
-  /** Health in layout.nozzles order. */
+  readonly isolation: DamageIsolation;
+  /** Fraction of nominal power reaching a load through its surviving feeds. */
+  power(target: string): number;
+  /** Drive health multiplied by available power, in layout.nozzles order. */
   readonly drives: number[];
   readonly hull: number;
   readonly pressure: number;
@@ -108,5 +134,6 @@ export const damagePresets: {
   origin: DamagePoint;
   direction: DamagePoint;
   partId?: string;
+  compartmentId?: string;
   focus?: DamagePoint;
 }[];

@@ -6,6 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createDamage, damagePresets } from './damage.mjs';
 import { carrierDecks } from './deckTour.mjs';
 import { pressureRoom } from './interior.mjs';
+import layout from './layout.json' with { type: 'json' };
 import { makeScirocco } from './model.mjs';
 import { hullScale } from './scale.mjs';
 import { rake } from './section.mjs';
@@ -48,6 +49,7 @@ test('entry and exit sit on the exterior triangles in the yard and in an AU-scal
       assert.ok(hit.remainingEnergy > 0 && hit.remainingEnergy < hit.energy);
     }
     assert.deepEqual(ids(left),ids(right));
+    assert.deepEqual(left.affected.map(c => c.sectorIds),right.affected.map(c => c.sectorIds));
     local.reset();
     flight.reset();
   }
@@ -57,23 +59,32 @@ test('oblique, axial and low energy paths respect compartment order and the stop
   const damage = createDamage(yard);
   const oblique = damage.impact(rail(2));
   assert.deepEqual(ids(oblique),['D10','D09','D08']);
+  assert.deepEqual(oblique.affected.map(c => c.sectorIds),[
+    ['D10-3','D10-2'], ['D09-3','D09-2','D09-1'], ['D08-2','D08-1'],
+  ]);
   for (const hit of oblique.affected) {
     const {stationM,height} = carrierDecks.find(c => c.id === hit.id);
     assert.ok(hit.point[2] > stationM && hit.point[2] < stationM+height);
     near(vec(hit.point).sub(vec(oblique.entry)).cross(vec(oblique.direction)).length(),0);
   }
   const axial = damage.impact(rail(3));
-  assert.deepEqual(ids(axial),['reactor','trunk',...carrierDecks.map(c => c.id).reverse(),'magazine']);
+  assert.deepEqual(ids(axial),['reactor1','reactor2',...carrierDecks.map(c => c.id).reverse(),'magazine']);
+  for (const [i,z] of layout.reactors.stations.entries()) near(axial.affected[i].point[2],z*hullScale);
   near(axial.exit[2],rake(0)*hullScale);
   assert.ok(axial.remainingEnergy < oblique.remainingEnergy);
-  damage.reset();
-  const stopped = damage.impact({ ...rail(3), energy:.13 });
-  assert.deepEqual(ids(stopped),['reactor']);
-  assert.equal(stopped.exit,null);
-  assert.equal(stopped.exitNormal,null);
-  assert.equal(stopped.remainingEnergy,0);
-  assert.ok(stopped.end[2] < 45.5*hullScale);
-  assert.equal(damage.compartments.find(c => c.id==='trunk').health,1);
+  const {majorRadius,tubeRadius,stations} = layout.reactors;
+  for (const [i,energy] of [.094,.13].entries()) {
+    damage.reset();
+    const stopped = damage.impact({ ...rail(3), energy });
+    assert.deepEqual(ids(stopped),i ? ['reactor1','reactor2'] : ['reactor1']);
+    assert.equal(stopped.exit,null);
+    assert.equal(stopped.exitNormal,null);
+    assert.equal(stopped.remainingEnergy,0);
+    const [x,y,z] = stopped.end;
+    assert.ok(Math.hypot(Math.hypot(x,y)-majorRadius*hullScale,z-stations[i]*hullScale) < tubeRadius*hullScale);
+    const next = i ? 'D25' : 'reactor2';
+    assert.equal(damage.compartments.find(c => c.id === next).health,1);
+  }
 });
 
 test('a rail grazing the upper pressure bevel misses cabins outside the actual pressure shell', () => {
@@ -81,7 +92,9 @@ test('a rail grazing the upper pressure bevel misses cabins outside the actual p
   const shot = { kind:'rail', origin:[pressureRoom[3].x+.4,pressureRoom[3].y-.1,40], direction:[0,0,1] };
   assert.ok(!ids(damage.impact(shot)).some(id => id.startsWith('D')));
   shot.origin[0] -= .8;
-  assert.equal(ids(damage.impact(shot)).filter(id => id.startsWith('D')).length,20);
+  // The five aft rooms end before the bevel of the main pressure shell.
+  assert.deepEqual(ids(damage.impact(shot)).filter(id => id.startsWith('D')),
+    carrierDecks.slice(0,20).map(deck => deck.id).reverse());
 });
 
 test('a nacelle rail pays for the buffer wall but traverses the shared path only once', () => {
@@ -97,10 +110,15 @@ test('a nacelle rail pays for the buffer wall but traverses the shared path only
   const wall = (18.5+3.125)*hullScale;
   near(puncture.affected[1].point[0],(wall+puncture.end[0])/2);
   const through = damage.impact(shot);
-  assert.deepEqual(ids(through),['drive1','tank5','reactor','drive3','tank7']);
-  const inside = (4*9.25+2*7.6)*hullScale;
+  assert.deepEqual(ids(through),['drive1','tank5','reactor1','drive3','tank7']);
+  // Two disjoint chords of one torus. Each pays a wall charge, but the
+  // hollow centre costs only empty-hull transit and the report lists one hit.
+  const {majorRadius,tubeRadius,stations} = layout.reactors;
+  const chord = 2*Math.sqrt(tubeRadius**2-(24-stations[0])**2);
+  near(through.affected[2].point[0],majorRadius*hullScale);
+  const inside = (4*layout.driveCaseRadiusM+2*chord)*hullScale;
   const outside = vec(through.entry).distanceTo(vec(through.exit))-inside;
-  near(through.remainingEnergy,1-2*.045-5*.005-inside*.0033-outside*.0013);
+  near(through.remainingEnergy,1-2*.045-6*.005-inside*.0033-outside*.0013);
 });
 
 test('blast intensity falls off out to its radius, and pressure falls only in breached decks', () => {
@@ -123,6 +141,11 @@ test('blast intensity falls off out to its radius, and pressure falls only in br
     if (part.pressure === null) continue;
     assert.equal(part.pressure < 1,ids(hit).includes(part.id));
     near(part.pressure,b.compartments[i].pressure);
+    const breached = hit.affected.find(c => c.id === part.id)?.sectorIds ?? [];
+    for (const [j,sector] of part.sectors.entries()) {
+      assert.equal(sector.pressure < 1,breached.includes(sector.id),sector.id);
+      near(sector.pressure,b.compartments[i].sectors[j].pressure);
+    }
   }
   assert.equal(a.tankLeak,0);
 });
@@ -137,7 +160,8 @@ test('losses accumulate independently of history limits and reset restores a pri
   damage.impact(rail(0));
   assert.equal(damage.drives[0],0);
   const leak = damage.impact(rail(1));
-  assert.deepEqual(ids(leak),['tank1','tank2']);
+  assert.deepEqual(ids(leak),['tank1','D24','tank2']);
+  assert.deepEqual(leak.affected[1].sectorIds,['D24-3']);
   const lost = id => 1-damage.compartments.find(c => c.id===id).health;
   near(damage.tankLeak,(lost('tank5')+6*(lost('tank1')+lost('tank2')))/28);
   for (let i=0; i<25; ++i) damage.impact(rail(4));

@@ -1,5 +1,6 @@
 import { calculateBurn, departureMassKg, departureThrustN, maxRcsFlow } from './physicsBurn.ts';
 import { foreJet } from './jetLayout.mjs';
+import layout from './layout.json' with { type: 'json' };
 import { hullScale } from './scale.mjs';
 import {
   arsia, ascraeus, kite, pavonis, scirocco, DROPSHIP_BERTH_Y_M, DROPSHIP_COM_Z_M, DROPSHIP_STATIONS,
@@ -23,6 +24,24 @@ const profileX = z => 20 + z * profileScale;
 const profileY = y => 130 - y * profileScale;
 byId('boat').setAttribute('transform', `translate(0 ${profileY(DROPSHIP_BERTH_Y_M + DROPSHIP_COM_Z_M)}) scale(${profileScale/3})`);
 DROPSHIP_STATIONS.forEach((z,i) => byId('lander' + (i + 1)).setAttribute('x', profileX(z)));
+const [, spareY, spareZ] = layout.reserveChariotM;
+byId('spare').setAttribute('transform',
+  `translate(${profileX(spareZ + DROPSHIP_COM_Z_M)} ${profileY(spareY)}) rotate(90) scale(${-profileScale/3} ${profileScale/3})`);
+const { reactors, aftDecks, aftRoom, deckOffsetM } = layout;
+byId('serviceDecks').setAttribute('d', aftDecks.map(({ z }) =>
+  `M${profileX(z + deckOffsetM)} ${profileY(aftRoom.spanY)}V${profileY(-aftRoom.spanY)}`).join(' '));
+const ringStations = reactors.stations.map(z => z * hullScale);
+set('ringStations', ringStations.map(z => format(z, 3)).join(' and '));
+set('ringRating', format(reactors.powerW / 1e15, 1));
+set('plantRating', format(scirocco.reactorPowerW / 1e15));
+// A longitudinal cut intersects each torus above and below the axis.
+for (const z of ringStations) for (const side of [-1, 1]) {
+  const tube = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  tube.setAttribute('cx', profileX(z));
+  tube.setAttribute('cy', profileY(side * reactors.majorRadius * hullScale));
+  tube.setAttribute('r', reactors.tubeRadius * hullScale * profileScale);
+  byId('rings').append(tube);
+}
 // Split the silhouette of port/starboard pairs so both levels are visible.
 const gauges = scirocco.tanks.map(tank => {
   const [, y, z] = tank.aftEndM;
@@ -75,6 +94,8 @@ function update() {
   set('force', format(burn.thrust / 1e9, 3));
   set('flow', format(burn.flow, 3));
   set('load', format(burn.load * 100, 2));
+  const ringPower = burn.load * reactors.powerW;
+  set('ringOutput', ringPower < 1e12 ? format(ringPower / 1e6) + ' MW' : format(ringPower / 1e15, 3) + ' PW');
   set('dv', format(burn.dv / 1000, 2));
   set('propellant', format(burn.fuel / 1000, 2));
   set('left', burn.remainingHours === null ? '—' : format(burn.remainingHours, 1));

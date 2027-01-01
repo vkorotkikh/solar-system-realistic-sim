@@ -3,6 +3,9 @@ import {
   PlaneGeometry, Shape, ShapeGeometry, Vector2,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { dorsalOutline, hasDorsal } from '../../../../../backend/shipyard/Martian/assault-carrier/dorsalRooms.mjs';
+import { aftRoom } from '../../../../../backend/shipyard/Martian/assault-carrier/aftHull.mjs';
+import { isAftDeck } from '../../../../../backend/shipyard/Martian/assault-carrier/deckTour.mjs';
 import { pressureRoom } from '../../../../../backend/shipyard/Martian/assault-carrier/interior.mjs';
 import { engineeringFloor } from '../../../../../backend/shipyard/Martian/assault-carrier/engineering.mjs';
 import { slab, type CarrierDeck } from './carrierDeck';
@@ -31,34 +34,33 @@ function wornTreads() {
 
 // ShapeGeometry UVs are metres. Repeat the grip surface independently of
 // the full-deck occlusion map so it stays sharp beside the observer's feet.
-function treadPlates() {
+function treadPlates(standard:ShapeGeometry) {
   const floor = document.createElement('canvas');
   const mask = document.createElement('canvas');
   const density = 32;
   floor.width = mask.width = 40 * density;
-  floor.height = mask.height = 30 * density;
+  const height = 50, bottom = 16;
+  floor.height = mask.height = height * density;
   const pen = floor.getContext('2d')!, shade = mask.getContext('2d')!;
   const aoMap = new CanvasTexture(floor);
-  aoMap.repeat.set(1 / 40, 1 / 30);
-  aoMap.offset.set(.5,.5);
+  aoMap.repeat.set(1 / 40, 1 / height);
+  aoMap.offset.set(.5,bottom/height);
   const map = wornTreads();
   const material = new MeshStandardMaterial({
     map, aoMap, bumpMap:map, bumpScale:1.25, roughness:.72, metalness:.16,
   });
-  const standard = new ShapeGeometry(new Shape(pressureRoom));
-  const catwalks = new ShapeGeometry(engineeringFloor(pressureRoom));
   const mesh = new Mesh(standard, material);
   mesh.position.z = .004;
   mesh.receiveShadow = true;
-  function paint(solids: Obstacle[], engineering: boolean) {
-    mesh.geometry = engineering ? catwalks : standard;
+  function paint(solids: Obstacle[], geometry:ShapeGeometry) {
+    mesh.geometry = geometry;
     pen.fillStyle = '#fff';
     pen.fillRect(0,0,floor.width,floor.height);
     shade.clearRect(0,0,mask.width,mask.height);
     for (const { x, y, hx, hy, angle, minZ = 0 } of solids) {
       if (minZ > .85) continue;
       shade.save();
-      shade.translate(mask.width/2 + x*density,mask.height/2 - y*density);
+      shade.translate(mask.width/2 + x*density,mask.height - (bottom+y)*density);
       shade.rotate(-angle);
       shade.globalAlpha = minZ > .15 ? .42 : 1;
       shade.fillRect(-hx*density,-hy*density,2*hx*density,2*hy*density);
@@ -77,24 +79,25 @@ function treadPlates() {
   return {
     mesh, paint,
     dispose() {
-      standard.dispose(); catwalks.dispose(); material.dispose(); map.dispose(); aoMap.dispose();
+      material.dispose(); map.dispose(); aoMap.dispose();
     },
   };
 }
 
 // Join the pressure vessel faces into one draw. Choose a whole number of
 // panel bays for each face. Short bevels take only the unmarked bays.
-function wallGeometry() {
-  const faces = pressureRoom.map((a,i) => {
-    const b = pressureRoom[(i+1) % pressureRoom.length];
+function wallGeometry(room:Vector2[]) {
+  const faces = room.map((a,i) => {
+    const b = room[(i+1) % room.length];
     const width = a.distanceTo(b);
     // Keep the wall centre free of lettering behind the transfer lock.
-    const bays = 2*Math.min(10,Math.round(width/3.24));
+    const bays = 2*Math.max(1,Math.min(10,Math.round(width/3.24)));
     // Fold each panel back to the gasket. Leave a continuous flat span
     // under the four-bay deck identification plate.
     const pitch = width/bays;
-    // On both side walls, shift the deck plate one bay clear of the lift jamb.
-    const offset = a.x === b.x ? Math.sign(a.x) : 0;
+    // Centre the aft placards on each arm. The four-bay lift returns
+    // show plain panels so the doors cannot cut through any lettering.
+    const offset = room === aftRoom ? (bays > 4 ? 4 : 0) : a.x === b.x ? Math.sign(a.x) : 0;
     const profile = [0,.025,.065,pitch-.065,pitch-.025];
     const columns = bays*profile.length+1;
     const face = new PlaneGeometry(width,1,columns-1);
@@ -184,22 +187,32 @@ function serviceTrays() {
 export function carrierLining() {
   const root = new Group();
   const wall = panelMap(1536,816);
-  const bulkhead = new Mesh(wallGeometry(), new MeshStandardMaterial({
+  // A room shares one outline between its ceiling and treads. The D20
+  // inspection wells cut only the floor, leaving a full overhead.
+  const lining = (room:Vector2[]) => ({
+    walls:wallGeometry(room), surface:new ShapeGeometry(new Shape(room)),
+  });
+  const main = lining(pressureRoom), aft = lining(aftRoom);
+  const dorsal = lining([...pressureRoom.slice(0,4), ...dorsalOutline, ...pressureRoom.slice(4)]);
+  const catwalks = new ShapeGeometry(engineeringFloor(pressureRoom));
+  const bulkhead = new Mesh(main.walls, new MeshStandardMaterial({
     map:wall.map, bumpMap:wall.map, bumpScale:.5, roughness:.67, metalness:.18,
     emissiveMap:wall.map, emissive:0xffffff, emissiveIntensity:.19,
   }));
   bulkhead.receiveShadow = true;
-  const roof = new Mesh(new ShapeGeometry(new Shape(pressureRoom)),
-    new MeshBasicMaterial({map:serviceTrays(), side:BackSide}));
-  const floor = treadPlates();
+  const roof = new Mesh(main.surface, new MeshBasicMaterial({map:serviceTrays(), side:BackSide}));
+  const floor = treadPlates(main.surface);
   root.add(bulkhead,roof,floor.mesh);
   function show(deck:CarrierDeck, walk:boolean, solids:Obstacle[]) {
     root.visible = walk;
     if (!walk) return;
     const height = deck.height - slab;
+    const room = isAftDeck(deck) ? aft : hasDorsal(deck.z) ? dorsal : main;
     root.position.z = deck.z;
-    floor.paint(solids,deck.id === 'D20');
+    floor.paint(solids,deck.id === 'D20' ? catwalks : room.surface);
+    roof.geometry = room.surface;
     roof.position.z = height - .01;
+    bulkhead.geometry = room.walls;
     bulkhead.scale.z = height;
     const lounge = deck.name === 'R&R lounge';
     const quarters = deck.name.endsWith('quarters') || deck.name === 'Chow hall';
@@ -214,8 +227,8 @@ export function carrierLining() {
       for (const part of [bulkhead,roof]) {
         part.material.map?.dispose();
         part.material.dispose();
-        part.geometry.dispose();
       }
+      for (const geometry of [main.walls,main.surface,aft.walls,aft.surface,dorsal.walls,dorsal.surface,catwalks]) geometry.dispose();
       floor.dispose();
     },
   };

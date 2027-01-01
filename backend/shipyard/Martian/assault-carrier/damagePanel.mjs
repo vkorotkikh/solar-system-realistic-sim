@@ -2,12 +2,15 @@
 // the same mesh tracer, compartment solver and effect renderer.
 import { Matrix4, Vector3 } from 'three';
 import { createDamage, damagePresets } from './damage.mjs';
+import { createIsolationControls } from './damageIsolation.mjs';
 import { createDamageView } from './damageView.mjs';
+import { powerRoutes } from './powerFeeds.mjs';
 
 const pct = value => Math.round(100*value) + '%';
 const wide = {dir:[-1,.4,-.22],at:[0,0,132.5],w:302,h:147,portrait:true};
 const help = 'Choose a target or tap the hull. Fire repeats the shot.';
 const spans = {railgun:46, dropship:34, armor:26, structure:31};
+const feeds = new Map(powerRoutes.map(route => [route.id,route.target]));
 
 function describe(hit) {
   if (hit.kind === 'blast') return 'Blast · ' + hit.radius.toFixed(1) + ' m radius';
@@ -18,6 +21,9 @@ function describe(hit) {
 }
 
 export function damageFocus(ray, part, hit) {
+  // From the port cutaway, show the selected internal station and the
+  // penetration track at an angle, even before the first shot.
+  if (ray.compartmentId) return {at:ray.focus,dir:[-1,.3,.42],w:68,h:68};
   if (part) {
     // Look along the shot but frame the whole part. The skiff is hit at
     // its stern and the railgun near its bearing, far from their centres.
@@ -44,6 +50,10 @@ export function createDamagePanel({ship,assembly,aim,draw,controls,updateHull}) 
   const affected = get('affected'), fireButton = get('fire');
   const boxes = new Map(model.compartments.map(c => [c.id,c]));
   const parts = new Map(model.parts.map(p => [p.id,p]));
+  const isolation = createIsolationControls(get('isolation'),{
+    beforeChange:advance,
+    onChange() { report(); draw(); },
+  });
   for (const {name} of damagePresets) target.add(new Option(name));
   const custom = new Option('Custom');
   let preset = 2, ray = damagePresets[preset];
@@ -51,18 +61,30 @@ export function createDamagePanel({ship,assembly,aim,draw,controls,updateHull}) 
   let frame, timer, previous, lastStep, detail, close = false;
 
   function report() {
+    isolation(model);
     status.textContent = 'Hull ' + pct(model.hull) + '   ·   Air ' + pct(model.pressure) +
       '   ·   Thrust ' + pct(model.thrust) + (model.tankLeak > 0 ? '   ·   CO₂ leak' : '');
     for (const row of affected.children) {
       if (!row.dataset.id) continue;
       const c = boxes.get(row.dataset.id);
-      row.lastChild.textContent = c.pressure === null ? pct(c.health) + ' intact' : pct(c.pressure) + ' air';
+      const load = feeds.get(c.id);
+      let text = c.pressure === null ? pct(c.health) + ' intact' : pct(c.pressure) + ' air';
+      if (load) text += ' · ' + pct(model.power(load)) + ' supply';
+      if (row.lastChild.textContent !== text) row.lastChild.textContent = text;
     }
   }
 
-  function showDamage(part, hit) {
+  function showDamage(part, hit, selected) {
     fireButton.disabled = part?.health === 0;
     affected.replaceChildren();
+    function compartment({id,name,pressure,health}) {
+      const row = document.createElement('span');
+      row.dataset.id = id;
+      if (!health) row.dataset.state = 'destroyed';
+      row.append((pressure === null ? '' : id+' ') + name+' ',document.createElement('b'));
+      affected.append(row);
+    }
+    if (selected) compartment(selected);
     // Put the selected part first even when the shot also crossed multiple
     // panels. Separate compartment IDs keep air readings live during venting.
     const ids = new Set();
@@ -87,6 +109,7 @@ export function createDamagePanel({ship,assembly,aim,draw,controls,updateHull}) 
         const health = p.health*100;
         const percent = health < .5 ? '<1%' : health >= 99.5 && health < 100 ? '>99%' : pct(p.health);
         state.textContent = percent+' intact';
+        if (p.kind === 'railgun') state.textContent += ' · '+pct(model.power(id))+' supply';
         if (equipment && p.disabled) {
           row.dataset.state = 'disabled';
           state.textContent += ' · disabled';
@@ -100,12 +123,7 @@ export function createDamagePanel({ship,assembly,aim,draw,controls,updateHull}) 
       more.textContent = '+'+other+' more'+(destroyed ? ' · '+destroyed+' destroyed' : '');
       affected.append(more);
     }
-    for (const {id,name} of hit?.affected ?? []) {
-      const row = document.createElement('span');
-      row.dataset.id = id;
-      row.append((boxes.get(id).pressure === null ? '' : id+' ') + name+' ',document.createElement('b'));
-      affected.append(row);
-    }
+    for (const {id} of hit?.affected ?? []) if (id !== selected?.id) compartment(boxes.get(id));
     affected.scrollLeft = 0;
   }
 
@@ -154,14 +172,16 @@ export function createDamagePanel({ship,assembly,aim,draw,controls,updateHull}) 
       return false;
     }
     const part = parts.get(shot.partId);
-    const bypassed = part && !hit.parts.some(contact => contact.id === part.id);
+    const selected = boxes.get(shot.compartmentId);
+    const bypassed = (part && !hit.parts.some(contact => contact.id === part.id)) ||
+      (selected && !hit.affected.some(contact => contact.id === selected.id));
     result.textContent = (bypassed ? 'Target missed · ' : '') + describe(hit);
-    showDamage(part,hit);
+    showDamage(part,hit,selected);
     // Frame the first preset shot after repair. Further shots, including
     // canvas taps, must leave the user's orbit, pan and zoom alone.
     const first = !detail;
     detail = damageFocus(shot,part,hit);
-    if (first && part) camera(true);
+    if (first && shot.focus) camera(true);
     focus.disabled = false;
     start();
     return true;
@@ -173,11 +193,12 @@ export function createDamagePanel({ship,assembly,aim,draw,controls,updateHull}) 
     custom.remove();
     ray = selected;
     const part = parts.get(ray.partId);
-    detail = damageFocus(ray,part,model.history.at(-1));
+    detail = damageFocus(ray,part);
     focus.disabled = !detail;
-    showDamage(part);
+    showDamage(part,undefined,boxes.get(ray.compartmentId));
+    report();
     result.textContent = fireButton.disabled ? 'Target destroyed · Repair or choose another target.' : help;
-    if (part || close) camera(!!part);
+    if (detail || close) camera(!!detail);
   };
   fireButton.onclick = () => fire(ray);
   trace.onchange = start;
@@ -197,10 +218,11 @@ export function createDamagePanel({ship,assembly,aim,draw,controls,updateHull}) 
   };
   result.textContent = help;
   return {
+    model,
     show(preserveCamera) {
       lastStep = performance.now();
       fx.setActive(true);
-      if (!preserveCamera) camera(!!ray.partId);
+      if (!preserveCamera) camera(!!ray.focus);
       start();
     },
     shoot(worldRay) {

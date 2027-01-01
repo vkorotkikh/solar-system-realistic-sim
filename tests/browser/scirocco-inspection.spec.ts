@@ -39,7 +39,7 @@ test('inspect repeated Scirocco impacts and focus a touch-selected path offline'
   await expect(result).toContainText('Through hull');
   await target.selectOption({ label: 'Axial' });
   await fire.click();
-  await expect(affected.locator('[data-id^="D"]')).toHaveCount(20);
+  await expect(affected.locator('[data-id^="D"]')).toHaveCount(25);
   await expect(status).not.toContainText('Thrust 0%');
   await fire.click();
   await expect(status).toContainText('Thrust 0%');

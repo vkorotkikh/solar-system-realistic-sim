@@ -21,6 +21,8 @@ function courses(id, label, x, y, z, kind = 'structure') {
 const plans = new Map([
   ['Armored troop hull', courses('armor','hull plate', [-31,-16,-7,7,16,31], [-16,-4,4,14.5],
     [59,72,87,98,108,119,130,143,153,163,174], 'armor')],
+  ['Armor stringers', courses('stringer','armor stringer', [-24,-8,8,24], [-15,-3],
+    [72,87,98,108,119,130,143,153,163])],
   ['Bow armor', courses('bow','bow plate', [-18,-8,8,18], [-11,-2,6], [184,193], 'armor')],
   ['Dorsal command spine', courses('spine','dorsal spine', [-7,7], [18,25.5],
     [56,66,78,91,103.5,115.5,127.5,139.5,150,160,170,181,192])],

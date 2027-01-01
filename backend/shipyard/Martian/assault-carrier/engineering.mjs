@@ -62,8 +62,8 @@ function walkways(g) {
   }
 }
 
-// The etched mimic sits behind the live plant display. The yard cutaway
-// still shows the feed path from four tanks and the single reactor bus.
+// The etched mimic behind the live plant display shows the four main
+// tanks, the two fusion rings and the four drive positions.
 function plantDiagram(g) {
   const {y,z} = watchBoard;
   const trace = (finish,x,h,w,d) => block(g,finish,x,y+.011,z+h,w,.009,d);
@@ -91,10 +91,12 @@ function plantDiagram(g) {
   for (const s of sides) {
     node(s*.962,0,.222,'ion');
     node(0,s*.721,.183,'ion');
-    trace('edge',s*.561,0,.435,.042);
-    trace('edge',0,s*.46,.042,.178);
+    node(s*.397,0,.256,'hot');
+    trace('edge',s*.697,0,.096,.042);
+    trace('edge',s*.397,0,.042,.86);
+    trace('edge',0,s*.424,.836,.042);
+    trace('edge',0,s*.48,.042,.125);
   }
-  node(0,0,.381,'hot');
 }
 
 function controlRoom(g) {

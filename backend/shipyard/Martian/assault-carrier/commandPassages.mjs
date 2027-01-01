@@ -153,8 +153,17 @@ function liftLobbies(g) {
     // Reverse the port walls so the handholds face the passage.
     const run = (ax,ay,bx,by,h=height) => s<0
       ? wall(g,-bx,by,-ax,ay,h) : wall(g,ax,ay,bx,by,h);
-    run(inner,-1.94,s<0 ? 10.56 : 7.85,-1.94,head);
-    run(2.18,-4.83,inner,-4.83,head);
+    // Stagger the three openings so the two protected approaches and
+    // the turn into either lift still have a continuous handhold.
+    if (s<0) run(inner,-1.94,10.56,-1.94,head);
+    else {
+      run(inner,-1.94,11.5,-1.94,head);
+      run(9.3,-1.94,7.85,-1.94,head);
+      hatch(g,10.4,-1.94,-1,-2.122);
+    }
+    run(2.18,-4.83,11.7,-4.83,head);
+    run(13.9,-4.83,inner,-4.83,head);
+    hatch(g,s*12.8,-4.83,1,-4.648);
     run(inner,-4.83,19.6,-4.83);
     run(inner,end,inner,-1.94);
     run(19.6,end,inner,end);
@@ -162,6 +171,21 @@ function liftLobbies(g) {
       block(g,'slate',s*x,-3.385,(head+height)/2,.16,2.89,height-head);
     }
   }
+}
+
+// Communications and damage control share an L-shaped watch room.
+// The rack at the back is accessible without opening the CIC armor.
+function watchAnnex(g) {
+  const {inner,end,head:height} = sideLobby;
+  const back = 9.24;
+  wall(g,7.85,14.48,7.85,7.2,height);
+  wall(g,19.6,back,inner,back,height);
+  wall(g,inner,back,inner,14.48,height);
+  for (const [x,y,w,d] of [[7.85,2.63,.16,9.14],[11.605,-1.94,7.51,.16]]) {
+    block(g,'slate',x,y,(height+head)/2,w,d,height-head);
+  }
+  roof(g,7.77,inner,-2.005,14.56,height);
+  roof(g,inner,19.68,end+.08,back+.08,height);
 }
 
 export function commandPassages(g) {
@@ -191,6 +215,7 @@ export function commandPassages(g) {
   hatch(g,6.52,-1.94,-1,-2.084);
   roof(g,-10.64,-7.82,-2.005,-.57);
   liftLobbies(g);
+  watchAnnex(g);
 
   // Chariot 03 is fixed to the taller D09 hull station. Isolate its raised
   // sill and ladder in a transfer trunk. All equipment checks are on D13.
@@ -208,10 +233,13 @@ export function commandPassages(g) {
       block(g,'edge',side*turn,(y+s*.67)/2,.016,.044,3.43,.008);
       block(g,'edge',side*(turn+19.45)/2,s*.67,.016,19.45-turn,.044,.008);
     }
-    for (const x of [-9.23,6.52]) {
-      const end = x<0 ? -.57 : 6.2;
+    for (const [x,end] of [[-9.23,-.57],[6.52,6.2],[10.4,7.78]]) {
       block(g,'edge',x+s*.67,(end-2.77)/2,.016,.044,end+2.77,.008);
     }
+    for (const side of sides) {
+      block(g,'edge',side*12.8+s*.67,-6.5,.016,.044,4.8,.008);
+    }
+    block(g,'edge',13.235,6.4+s*.67,.016,4.33,.044,.008);
     block(g,'oxide',s*.75,-8.22,.016,.057,5.98,.008);
   }
   hatch(g,0,-4.83,1,-4.648);

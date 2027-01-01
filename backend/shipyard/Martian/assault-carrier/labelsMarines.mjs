@@ -1,4 +1,5 @@
 import { carrierDecks } from './deckTour.mjs';
+import { dorsalRun } from './dorsalPlant.mjs';
 import layout from './layout.json' with { type: 'json' };
 import { hullScale } from './scale.mjs';
 
@@ -43,7 +44,8 @@ export default {
     hatch,
   ],
   'section/troops': [
-    ['Spine passage', 1.24 * hullScale, 23 * hullScale, upper + 3.08, 'The narrow passage between cable runs leads to the magazine bulkhead.'],
+    ['Cable covers', dorsalRun.x * hullScale, (dorsalRun.y + dorsalRun.height/2) * hullScale, upper + 3.08,
+      'Two covered runs follow the base of the truss and feed both light magazines.', 'section/cables'],
     ['Air ducts', -10.8, 18.35, upper + 3.49, 'The inner ducts supply air and the outer pair carry return air.'],
     ['Marine cabins', 12.6, 13.65, upper + 2.14, 'Twelve four-person cabins house 48 Marines on D11.'],
     ['Squad tables', -11.35, -5.97, upper + 1, 'Each pair of tables seats the twelve Marines in one squad.'],

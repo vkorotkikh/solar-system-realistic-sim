@@ -1,6 +1,7 @@
 import { Group, Vector3 } from 'three';
 import { batch } from '../battlecruiser-precursor/model.mjs';
 import { hullScale } from './scale.mjs';
+import { outerFrames } from './structure.mjs';
 import { addHull } from './hull.mjs';
 import { addDrives } from './drives.mjs';
 import { batchSkiff } from './skiffPDC.mjs';
@@ -18,6 +19,7 @@ export function makeScirocco() {
   ship.userData.lengthM = layout.lengthM;
   ship.userData.dryMassT = layout.dryMassT;
   addHull(ship);
+  outerFrames(ship);
   addDrives(ship);
   addBay(ship);
   addBattery(ship);

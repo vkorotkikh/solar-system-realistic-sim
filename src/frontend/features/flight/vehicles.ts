@@ -102,18 +102,46 @@ export const DROPSHIP_RADIUS_M = Math.hypot(carrier.dropshipWidthM / 2, carrier.
 export const DROPSHIP_COM_Z_M = carrier.dropshipLengthM / 2;
 export const DROPSHIP_BERTH_Y_M = -22.2 * hullScale - DROPSHIP_COM_Z_M;
 
+// D21–25 share 200 of the tank bay's 3,600 weight units. Spread each level's
+// structure, lift and stores over a transverse strip and two end arms in metres.
+function aftDeckBoxes() {
+  const { aftDecks, aftRoom: { armX, armY, spanX, spanY, roof } } = carrier;
+  const stripArea = 4 * spanX * armY;
+  const armArea = 2 * armX * (spanY - armY);
+  const weightPerM2 = 200 / aftDecks.length / (stripArea + 2 * armArea);
+  return aftDecks.flatMap(({ z }, i) => {
+    const height = (i ? aftDecks[i - 1].z : roof) - z;
+    const centre = z + carrier.deckOffsetM + height / 2;
+    return [
+      [stripArea * weightPerM2, 0, 0, centre, 2 * spanX, 2 * armY, height],
+      ...[-1, 1].map(side => [
+        armArea * weightPerM2, 0, side * (spanY + armY) / 2, centre, 2 * armX, spanY - armY, height,
+      ]),
+    ];
+  });
+}
+
 // Each reference box gives relative mass, centre (x,y,z), dimensions and optional
-// roll in the exterior drawing. Reserve the three boats' fixed masses first, then
-// distribute the remaining dry mass across the permanent fittings in proportion.
+// roll in the exterior drawing. The three launchable boats have fixed masses.
+// The permanently stowed spare comes from the hull and stores allowance.
 export function carrierStructure(released: readonly boolean[] = []) {
   const podDepth = 10; // Inward from the flush hatch along the flank normal.
+  const { stations, majorRadius, tubeRadius } = carrier.reactors;
+  // Equivalent boxes match the second moments of a solid torus and a thin
+  // cylindrical shell. A box of width w has transverse variance w²/12.
+  const ringWidth = Math.sqrt(6 * majorRadius ** 2 + 4.5 * tubeRadius ** 2);
+  const shellWidth = Math.sqrt(6) * carrier.tankRadiusM;
   const structure = [
     // Each drive casing includes its empty CO₂ buffer.
     ...carrier.nozzles.map(([x, y]) => [1_300, x, y, 22, 19, 19, 44]),
-    [3_800, 0, 0, 30, 18, 18, 46], // reactor and thrust frame
-    // Main tankage and armour, including two units beyond each end.
-    [3_600, 0, 0, carrier.tankAftM + carrier.tankLengthM / 2, 48, 38, carrier.tankLengthM + 4],
-    [7_620, 0, 1, 124, 54, 46, 76], // pressure hull and dorsal equipment
+    // Half the plant allocation stays in the thrust frame, half in equal rings.
+    [1_900, 0, 0, (stations[0] + stations[1]) / 2, 18, 18, 46],
+    ...stations.map(z => [1_900 / stations.length, 0, 0, z, ringWidth, ringWidth, Math.sqrt(3) * tubeRadius]),
+    // Armour extends two drawing units beyond each end of the main vessels.
+    ...carrier.tankAxes.map(([x, y]) => [
+      3_400 / carrier.tankAxes.length, x, y, carrier.tankAftM + carrier.tankLengthM / 2,
+      shellWidth, shellWidth, carrier.tankLengthM + 4,
+    ]),
     [3_400, 0, 0, 178, 46, 38, 32], // forward avionics, magazines and bow
     // Allow for the housing above the race and the forward rails.
     ...[-1, 1].map(side => [
@@ -123,12 +151,19 @@ export function carrierStructure(released: readonly boolean[] = []) {
       40, ...flankPoint(side, podT, -podDepth / 2), z, podDepth, 6, 6, side * angle,
     ])),
   ];
-  const structureKg = carrier.dryMassT * 1_000 - DROPSHIP_STATIONS.length * DROPSHIP_MASS_KG;
-  const kgPerUnit = structureKg / structure.reduce((sum, [mass]) => sum + mass, 0);
-  const boxes = structure.map(([mass, x, y, z, w, h, l, roll = 0]) => [
-    mass * kgPerUnit, x * hullScale, y * hullScale, z * hullScale,
+  const toMetres = ([mass, x, y, z, w, h, l, roll = 0]: number[]) => [
+    mass, x * hullScale, y * hullScale, z * hullScale,
     w * hullScale, h * hullScale, l * hullScale, roll,
-  ]);
+  ];
+  const pressureHull = toMetres([7_620, 0, 1, 124, 54, 46, 76]);
+  const boxes = [...structure.map(toMetres), pressureHull, ...aftDeckBoxes()];
+  const structureKg = carrier.dryMassT * 1_000 - DROPSHIP_STATIONS.length * DROPSHIP_MASS_KG;
+  const kgPerUnit = structureKg / boxes.reduce((sum, [mass]) => sum + mass, 0);
+  for (const box of boxes) box[0] *= kgPerUnit;
+  // The spare lies nose forward (+Z), rotated a quarter turn from the berths.
+  pressureHull[0] -= DROPSHIP_MASS_KG;
+  const [width, length, height] = DROPSHIP_SIZE_M;
+  boxes.push([DROPSHIP_MASS_KG, ...carrier.reserveChariotM, width, height, length]);
   const occupied = DROPSHIP_STATIONS.filter((_, i) => !released[i]);
   for (const z of occupied) boxes.push([DROPSHIP_MASS_KG, 0, DROPSHIP_BERTH_Y_M, z, ...DROPSHIP_SIZE_M]);
   const dryMassKg = structureKg + occupied.length * DROPSHIP_MASS_KG;
@@ -198,7 +233,9 @@ export const scirocco: FlightVehicle = {
   exhaustMps: hull.exhaustMps, jetEfficiency: hull.jetEfficiency, standardGravity: hull.standardGravity,
   // Four estimated 2.4 GN drives cover 8 g at departure. Allow half of the
   // five exposed flats per nacelle for heat rejection.
-  thrustN: 9.6e9, maxGravityG: 8, reactorPowerW: 165e15, radiatorAreaM2: 4 * 5 * 8 * 32 * hullScale ** 2 / 2,
+  thrustN: 9.6e9, maxGravityG: 8,
+  reactorPowerW: carrier.reactors.stations.length * carrier.reactors.powerW,
+  radiatorAreaM2: 4 * 5 * 8 * 32 * hullScale ** 2 / 2,
   rcs: {
     pitchArmM: (foreJet.stations[1] - aftJet.station) * hullScale,
     rollArmM: 2 * Math.hypot(...carrier.nozzles[0]) * hullScale,

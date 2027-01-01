@@ -3,7 +3,7 @@ import { block, drum, loft } from '../battlecruiser-precursor/forms.mjs';
 import layout from './layout.json' with { type: 'json' };
 import { lander } from './dropshipHull.mjs';
 import { dockingGear } from './docking.mjs';
-import { stencil, strip } from './panels.mjs';
+import { shell, stencil, strip } from './panels.mjs';
 import { hullScale } from './scale.mjs';
 import { angle, flankPoint, podGuide, podRadius, podSlot, podT } from './section.mjs';
 
@@ -136,24 +136,49 @@ function gantry(bay) {
   berths.forEach((station, i) => cradle(bay, station, i+1));
 }
 
+const guardBed = 14.5;
+export const reserveBedY = -(20 + guardBed) * hullScale;
+
 function fairings(bay) {
   const frame = ventral(bay, -20, 0);
-  // Taper the leading guard toward the exposed end of the launch channel.
+  // Keep the leading guard hollow between the header and the removable
+  // bed. The octagonal opening follows the taper of the side plating.
+  const profile = t => [t,0,138-.1*t,11.65-.316*t,12.27-.162*t,1.31];
+  const ring = t => {
+    const [,,y,w,h,c] = profile(t);
+    return [
+      [-w+c,y-h,t], [w-c,y-h,t], [w,y-h+c,t], [w,y+h-c,t],
+      [w-c,y+h,t], [-w+c,y+h,t], [-w,y+h-c,t], [-w,y-h+c,t],
+    ];
+  };
   loft(frame, 'slate', [
-    [-.16,0,138,11.24,12,.92], [4,0,138,10.1,12,1.04],
-    [14.9,0,136.5,6.64,9.88,1.43], [16,0,136.4,5.88,9.17,1.32],
+    [-.16,0,138,11.24,12,.92], [4,0,138,10.1,12,1.04], profile(4.51),
   ]);
-  for (const [a,b,finish] of [[.1,3.1,'steel'], [3.21,4.4,'oxide'], [4.51,14.5,'plate']]) {
-    loft(frame, finish, [a,b].map(t => [t,0,138-.1*t,11.65-.316*t,12.27-.162*t,1.31]));
+  for (const [a,b,finish] of [[.1,3.1,'steel'], [3.21,4.4,'oxide']]) {
+    loft(frame, finish, [profile(a),profile(b)]);
   }
-  loft(frame, 'steel', [[15.81,0,136.3,6.14,9.24,1.1], [16.3,0,136.3,5.63,8.44,.94]]);
-  block(frame, 'black', 0, 134.46, 16.29, 9.61, 9.77, .29);
+  const bed = new Group();
+  bed.name = 'Forward guard service plug';
+  frame.add(bed);
+  for (const [parent,a,b,paint] of [
+    [frame,4.51,12.38,'plate'], [frame,12.38,12.5,'black'],
+    [bed,12.5,13.05,'oxide'], [bed,13.05,guardBed,'plate'],
+  ]) shell(parent,[ring(a),ring(b)],Array(8).fill(paint),.2);
+  loft(bed,'slate',[profile(guardBed), [14.9,0,136.5,6.64,9.88,1.43], [16,0,136.4,5.88,9.17,1.32]]);
+  loft(bed, 'steel', [[15.81,0,136.3,6.14,9.24,1.1], [16.3,0,136.3,5.63,8.44,.94]]);
+  block(bed, 'black', 0, 134.46, 16.29, 9.61, 9.77, .29);
   for (const s of sides) {
-    block(frame, 'plate', s*2.38, 134.46, 16.46, 4.43, 9.23, .19);
-    block(frame, 'oxide', s*2.38, 137.9, 16.58, 4.43, 1.3, .09);
-    drum(frame, 'black', s*3.15, 142.55, 16.43, 1.38, .33, 12);
-    drum(frame, 'steel', s*3.15, 142.55, 16.7, 1.19, .25, 12, .94);
-    drum(frame, 'lamp', s*3.15, 142.55, 16.85, .59, .1, 12);
+    // The plugged end and its lights come off with the cradle at a yard.
+    const [t,,center,width] = profile(12.775);
+    const tilt = Math.atan2(s,.316);
+    for (let i=-5;i<=5;i++) {
+      drum(bed,'edge',s*width+.07*Math.sin(tilt),center+i*1.65,t+.07*Math.cos(tilt),.16,.14,6).rotation.y=tilt;
+    }
+    block(bed, 'plate', s*2.38, 134.46, 16.46, 4.43, 9.23, .19);
+    block(bed, 'oxide', s*2.38, 137.9, 16.58, 4.43, 1.3, .09);
+    drum(bed, 'black', s*3.15, 142.55, 16.43, 1.38, .33, 12);
+    drum(bed, 'steel', s*3.15, 142.55, 16.7, 1.19, .25, 12, .94);
+    drum(bed, 'lamp', s*3.15, 142.55, 16.85, .59, .1, 12);
     // Armored covers over the transverse feeds on both sloping flanks.
     const cover = new Group();
     cover.position.set(s*8.65, 136.8, 9.4);

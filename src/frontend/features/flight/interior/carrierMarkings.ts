@@ -1,5 +1,6 @@
 import {
-  CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace,
+  CanvasTexture, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry,
+  Shape, ShapeGeometry, SRGBColorSpace, Vector2,
 } from 'three';
 import type { CarrierDeck } from './carrierDeck';
 import layout from '../../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
@@ -13,9 +14,36 @@ export function cabinLoads(people: number) {
   return { people, oxygenKg: people*.84, carbonKg: people };
 }
 
+const aftBanks:Record<string,string[]> = {
+  D21:['PATCH PLATES','SHORING JACKS'],
+  D22:['WATER CARTRIDGES','AIR FILTERS'],
+  D23:['TRANSFER BREAKERS','FEEDER DISCONNECTS'],
+  D24:['PUMP TEST STANDS','SPARE IMPELLERS'],
+  D25:['SEALED RETURNS','DECONTAMINATION'],
+};
+
+// Trace the four turns around the shaft. Leave breaks at the lift
+// thresholds and keep the stripes inside the equipment plinths.
+function aftLanes() {
+  const { spanX, spanY, armX } = layout.aftRoom;
+  const x = spanX-.42, y = spanY-.36, turn = armX-.4;
+  const stripe = [
+    [x,1.48],[turn,1.48],[turn,4.48],[turn-.32,4.8],[1.48,4.8],[1.48,y],
+    [1.57,y],[1.57,4.89],[turn-.28,4.89],[turn+.09,4.52],[turn+.09,1.57],[x,1.57],
+  ];
+  const shapes = [];
+  for (const s of [-1,1]) for (const f of [-1,1]) {
+    shapes.push(new Shape(stripe.map(([u,v]) => new Vector2(s*u,f*v))));
+  }
+  const lanes = new Mesh(new ShapeGeometry(shapes), new MeshStandardMaterial({color:0xe38548}));
+  lanes.receiveShadow = true;
+  return lanes;
+}
+
 export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
   const root = new Group();
   const plane = new PlaneGeometry();
+  const lanes = aftLanes();
   const materials: MeshBasicMaterial[] = [];
   function clear() {
     root.clear();
@@ -168,12 +196,22 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
     if (!walk) return;
     const back = Math.PI, teal = '#6adeca', blue = '#72b5eb';
     const quarters = deck.name === 'Crew quarters' || deck.name === 'Watch quarters';
+    const banks = aftBanks[deck.id];
+    if (banks) {
+      lanes.position.z = deck.z+.009;
+      root.add(lanes);
+    }
 
     for (const {side:s,name} of flankLifts) {
       const inward = -s*Math.PI/2;
       label('CENTRAL LIFT    /    '+deck.name.toUpperCase(),deck.id,0,s*1.991,deck.z+2.918,2.18,.31,s>0 ? back : 0);
       label(name.toUpperCase()+' LIFT    /    '+(s<0?'CREW':'STARBOARD'),deck.id,s*19.526,0,deck.z+2.745,1.96,.25,inward,s<0?teal:'#f6ae4d');
       const line = s>0 ? 'A' : 'B';
+      if (banks) {
+        label(banks[0],line,s*2.165,8.9,deck.z+2.87,3.32,.28,inward,teal);
+        label(banks[1],line,s*2.165,-8.9,deck.z+2.87,3.32,.28,inward,'#f6ae4d');
+        label('FIRE    /    FIRST AID',deck.id,s*10,s*2.045,deck.z+2.4,2.59,.17,s>0 ? 0 : back);
+      }
       if (localLevels.includes(deck.z)) {
         const shallow = deck.z === layout.messDeck || layout.troopDecks.includes(deck.z);
         const x = s*(shallow ? 1.667 : 1.809);
@@ -198,15 +236,14 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
           break;
         }
         case 'D20':
-          // Lie flat on the exposed head, inside the orange inspection arc.
-          label('POWER TRUNK',deck.id,s*1.78,-4.025,85.756,.91,.1,back,'#f6ae4d',0);
+          label('SERVICE BUS',line,s*1.78,-4.025,85.656,.91,.1,back,'#f6ae4d',0);
           label('CATWALK',s>0?'STB':'PRT',s*6.62,6.075,88.84,1.87,.304,-s*Math.PI/2);
           label('CONTROL','D20',s*7.26,6.075,88.84,1.87,.304,s*Math.PI/2,teal);
-          for (const f of [-1,1]) {
-            const number = 1 + layout.tankAxes.findIndex(([x,y]) => Math.sign(x) === s && Math.sign(y) === f);
-            const angle = f > 0 ? 0 : back;
-            label('CO₂   FEED    /    REMOTE','T0'+number,s*12.3,f*7.34,89.19,3.8,.3,angle,teal);
-            label('EMERGENCY ONLY','!',s*10.39,f*7.34,87.75,1.02,.193,angle,'#ffab47');
+          for (const [i,[x,y]] of layout.pumpAxes.entries()) {
+            if (Math.sign(x) !== s) continue;
+            const angle = y > 0 ? 0 : back, front = y-Math.sign(y)*.66;
+            label('CO₂   FEED    /    REMOTE','T0'+(i+1),x+s*3.3,front,89.19,3.8,.3,angle,teal);
+            label('EMERGENCY ONLY','!',x+s*1.39,front,87.75,1.02,.193,angle,'#ffab47');
           }
           break;
         case 'D06':
@@ -263,9 +300,15 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
         case 'D09': {
           const {x,y,z} = flightOrigin;
           label(s>0?'NAVIGATOR':'PILOT',s>0?'02':'01',x+s*2.48,y+10.215,z+2.275,2.2,.22,0,teal);
+          const reserve = s>0 ? 'BACKUP AIR' : 'WATER RESERVE';
+          label(reserve,deck.id,s*12.8,-4.648,deck.z+2.533,2.04,.202,back,s>0 ? teal : blue);
+          label('D08–D10   /   '+reserve,deck.id,s*12.8,-10.355,deck.z+2.87,3.32,.28,back,s>0 ? teal : blue);
           if (s>0) {
             label('FLIGHT CONTROL','PRT',-9.23,-.812,deck.z+2.533,1.93,.202,0,teal);
             label('COMBAT INFORMATION','CIC',6.52,-2.084,deck.z+2.533,2.04,.202,0,teal);
+            label('COMMS   /   DAMAGE CONTROL','STB',10.4,-2.122,deck.z+2.533,2.04,.202,0,blue);
+            label('COMMUNICATIONS',deck.id,10.4,9.495,deck.z+2.73,3.32,.28,0,blue);
+            label('DAMAGE CONTROL',deck.id,16.895,6.4,deck.z+2.73,3.32,.28,-Math.PI/2);
             label('TRANSFER ONLY','03',0,-4.648,deck.z+2.533,2.04,.202,back);
             label('FLIGHT DIRECTOR','03',x,y+6.465,z+2.275,2.2,.22,0,teal);
             label('FLIGHT CONTROL',deck.id,x,y+13.25,z+5.36,4.2,.39);
@@ -280,5 +323,7 @@ export function carrierMarkings(load: ReturnType<typeof cabinLoads>) {
       }
     }
   }
-  return { root, show, dispose() { clear(); plane.dispose(); } };
+  return { root, show, dispose() {
+    clear(); plane.dispose(); lanes.geometry.dispose(); lanes.material.dispose();
+  } };
 }

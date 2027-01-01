@@ -64,7 +64,7 @@ try {
       const label = await stop.textContent();
       await stop.click();
       await expect(stop).toHaveAttribute('aria-pressed','true');
-      await capture(label.toLowerCase());
+      if (label !== 'Spine' || deck === 19) await capture(label.toLowerCase());
       if (deck === 13 && label === 'Goliath') {
         const equip = page.locator('#aboard-equip');
         await equip.click();
@@ -81,6 +81,11 @@ try {
       await capture('console');
       await page.click('#aboard-strap');
     }
+  }
+  for (let deck = 21; deck <= 25; deck++) {
+    await page.selectOption('#aboard-deck',String(deck));
+    await expect(page.locator('#aboard-title')).toContainText('D' + deck);
+    await capture('aboard-d'+deck);
   }
   await page.locator('#aboard-close').click();
   await flight('reset').click();

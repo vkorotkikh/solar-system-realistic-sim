@@ -14,7 +14,18 @@
     "main": {"pitch": 6.5, "y": 8.9, "offset": 1, "radius": 0.55, "length": 5},
     "light": {"pitch": 5.26, "y": 13.48, "radius": 0.28, "length": 2.6}
   },
-  "tankAxes": [[9, 8], [-9, 8], [-9, -8], [9, -8]],
+  "reactors": {"stations": [23, 37], "majorRadius": 4.15, "tubeRadius": 1.85, "terminalRadius": 6.95, "powerW": 8.25e16},
+  "aftRoom": {"armX": 5.25, "armY": 2.85, "spanX": 19.68, "spanY": 13.5, "roof": 82.76, "wall": 0.32},
+  "aftDecks": [
+    {"z": 79, "name": "Repair stores"},
+    {"z": 75, "name": "Filter stores"},
+    {"z": 71, "name": "Power switching"},
+    {"z": 67, "name": "Pump service"},
+    {"z": 63, "name": "Recovery"}
+  ],
+  "tankAxes": [[10.75, 8.8], [-10.75, 8.8], [-10.75, -8.8], [10.75, -8.8]],
+  "pumpAxes": [[9, 8], [-9, 8], [-9, -8], [9, -8]],
+  "reserveChariotM": [0, -39, 182],
   "dropshipStations": [96, 108, 120],
   "dropshipLengthM": 22,
   "dropshipWidthM": 17.6,

@@ -17,7 +17,7 @@ export default {
     ['CO₂ feed pumps', -11.97, 8.465, 116.16, 'Each electric pump draws propellant from one main tank beneath the deck.'],
     ['Isolation wheel', 10.39, -7.324, 115.406, 'A guard bar protects the emergency handwheel beside each pump display.'],
     ['Relief line', -12.68, -3.77, 113.26, 'The ribbed bellows let the relief pipe flex between the tank and its riser.'],
-    ['Power trunk', -2.395, -4.15, 113.75, 'The orange arc marks the top of the power trunk above the reactor.'],
+    ['Service breakers', -2.24, -4.46, 113.703, 'The orange handles isolate the port and starboard inverter bays. Separate feeds pass around the lift.', 'section/power'],
     ['Inverter blowers', 5.19, -9.47, 113.63, 'Four guarded fans draw air through the inverter bays below the central walkway.'],
   ],
 };

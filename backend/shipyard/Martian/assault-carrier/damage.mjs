@@ -1,9 +1,12 @@
-import { Vector3 } from 'three';
+import { Line3, Ray, Vector3 } from 'three';
+import { union } from './aftDamage.mjs';
 import { bay } from './boardingBay.mjs';
+import { createIsolation, pressureDeck } from './compartments.mjs';
 import { componentPresets } from './damageAim.mjs';
 import { bindDamageParts, isPartDisabled } from './damageParts.mjs';
 import { carrierDecks, commandDeck } from './deckTour.mjs';
 import layout from './layout.json' with { type: 'json' };
+import { powerRoutes } from './powerFeeds.mjs';
 import { hullScale as scale } from './scale.mjs';
 import { angle, chine, flankPoint, keel, rake, shoulder } from './section.mjs';
 import { lightHoist } from './spine.mjs';
@@ -17,7 +20,7 @@ const tankMid = (layout.tankAftM + layout.tankLengthM / 2) * scale;
 const bridgeMid = commandDeck.stationM + commandDeck.height / 2;
 export const damagePresets = [
   { name:'Drive 1', origin:[62,70,19], direction:[-.54,-1,.18] },
-  { name:'CO₂ tanks', origin:[80,8*scale,tankMid], direction:[-1,0,0] },
+  { name:'CO₂ tanks', origin:[80,layout.tankAxes[0][1]*scale,tankMid], direction:[-1,0,0] },
   { name:'Bridge / CIC', origin:[80,12,bridgeMid-20], direction:[-1,-.15,.25] },
   // Offset from the centreline so the path crosses slabs clear of the lift.
   { name:'Axial', origin:[4,0,-60], direction:[0,0,1] },
@@ -26,6 +29,7 @@ export const damagePresets = [
 ];
 
 const epsilon = 1e-7;
+const compartmentLength = 9;
 const unit = value => Math.max(0, Math.min(1,value));
 const at = (point, direction, along) => point.clone().addScaledVector(direction,along);
 
@@ -37,9 +41,9 @@ function traceMeshes(exterior, origin, direction) {
     if (Math.abs(z-origin.z) <= Number.EPSILON*Math.abs(origin.z)) origin = origin.clone().setZ(z);
   }
   const hits = exterior.trace(origin,direction);
-  // Open boarding sleeves and missing plates expose the pressure shell.
-  // Its lining is absent from the flight mesh, even when both sides are open.
-  const inner = pressureShell.clip(origin,direction);
+  // A torn plate can expose a ring before the first surviving hull triangle.
+  // The flight mesh omits both the reactors and the pressure lining.
+  const inner = internalSurfaces.clip(origin,direction);
   if (!hits.length) return inner && inner.near >= 0 ? inner : null;
   const first = hits[0], last = hits.at(-1);
   const hit = {
@@ -122,15 +126,130 @@ function cylinder(x,y,radius,aft,bow) {
   return prism(ring,aft*scale,bow*scale);
 }
 
+// Find a single crossing bracketed by points on opposite sides of a wall.
+function crossing(field,a,b) {
+  const inside = field(a) < 0;
+  for (let i=0; i<40; ++i) {
+    const mid = (a+b)/2;
+    if ((field(mid) < 0) === inside) a = mid;
+    else b = mid;
+  }
+  return (a+b)/2;
+}
+
+function closestInTube(point,axis,radius) {
+  const distance = axis.distanceTo(point);
+  return distance <= radius ? point.clone() : axis.lerp(point,radius/distance);
+}
+
+// Each feed follows its rendered bends. A straight leg with round ends is
+// convex, so its closest pass brackets both crossings, even along its axis.
+function feedLeg(start,end,radius) {
+  const line = new Line3(new Vector3(...start),new Vector3(...end));
+  const span = line.distance()+2*radius;
+  const center = p => line.closestPointToPoint(p,true,new Vector3());
+  function clip(origin,direction) {
+    const ray = new Ray(origin,direction), point = new Vector3();
+    if (ray.distanceSqToSegment(line.start,line.end,point) >= radius**2) return null;
+    const t = origin.distanceTo(point);
+    const axis = new Vector3();
+    const field = s => {
+      ray.at(s,point);
+      return point.distanceToSquared(line.closestPointToPoint(point,true,axis))-radius**2;
+    };
+    const near = crossing(field,t,t-span), far = crossing(field,t,t+span);
+    const normal = s => {
+      ray.at(s,point);
+      return point.clone().sub(center(point)).normalize();
+    };
+    return { near, far, entryNormal:normal(near), exitNormal:normal(far) };
+  }
+  return {clip,closest:p => closestInTube(p,center(p),radius)};
+}
+
+// Intersect the actual torus. Measuring distance along the ray from the
+// closest pass to the ring centre drops the cubic term from its quartic.
+// Split at the turning points so a ray can cross both sides of the bore.
+function reactorRing(z) {
+  const major = layout.reactors.majorRadius*scale, tube = layout.reactors.tubeRadius*scale;
+  const extent = major+tube;
+  function clips(origin,direction) {
+    const p = origin.clone();
+    p.z -= z;
+    const offset = -p.dot(direction);
+    p.addScaledVector(direction,offset);
+    if (p.lengthSq() >= extent**2 || offset < -extent) return [];
+    const k = p.lengthSq()+major**2-tube**2;
+    const a = 2*k-4*major**2*(direction.x**2+direction.y**2);
+    const b = -8*major**2*(p.x*direction.x+p.y*direction.y);
+    const c = k**2-4*major**2*(p.x**2+p.y**2);
+    const field = t => (t*t+a)*t*t+b*t+c;
+    const slope = t => (4*t*t+2*a)*t+b;
+    // The slope is monotone between consecutive inflection points.
+    const bound = extent+1, inflection = Math.sqrt(Math.max(0,-a/6));
+    const limits = inflection ? [-bound,-inflection,inflection,bound] : [-bound,bound];
+    const turns = [-bound];
+    for (let i=1; i<limits.length; ++i) {
+      const lo = limits[i-1], hi = limits[i];
+      if (slope(lo)*slope(hi) < 0) turns.push(crossing(slope,lo,hi));
+    }
+    turns.push(bound);
+    function normal(t) {
+      const point = at(origin,direction,t);
+      const centre = new Vector3(point.x,point.y,0).setLength(major).setZ(z);
+      return point.sub(centre).normalize();
+    }
+    const cuts = [];
+    let near, last = turns[0];
+    for (const next of turns.slice(1)) {
+      if (Math.abs(field(next)) < 1e-9) continue; // Tangency.
+      if (field(last)*field(next) < 0) {
+        const t = offset+crossing(field,last,next);
+        if (field(next) < 0) near = t;
+        else if (t > 0) cuts.push({near,far:t,entryNormal:normal(near),exitNormal:normal(t)});
+      }
+      last = next;
+    }
+    return cuts;
+  }
+  function closest(point) {
+    const axis = new Vector3(point.x,point.y,0);
+    if (!axis.lengthSq()) axis.x = 1;
+    return closestInTube(point,axis.setLength(major).setZ(z),tube);
+  }
+  return {clips,closest};
+}
+
 // The pressure shell matches the six facets of interior.mjs. The deck
 // directory already includes the independent offset from the aft datum.
 const knuckle = 14.57 - (19.68-16.2)/Math.tan(angle);
 const cabin = [[-19.68,-14.57],[19.68,-14.57],[19.68,knuckle],
   [16.2,14.57],[-16.2,14.57],[-19.68,knuckle]];
-const pressureShell = prism(cabin,carrierDecks.at(-1).stationM,carrierDecks[0].stationM+carrierDecks[0].height);
+const deckSections = carrierDecks.map(deck => pressureDeck(deck,cabin,prism));
+// Even with the armor gone, keep the tank corners and the gap above D21
+// outside the pressure shell.
+const pressureShell = union(deckSections.map(deck => deck.shape));
 const drives = layout.nozzles.map(([x,y],i) => ({
   id:'drive'+(i+1), name:'Drive '+(i+1), shape:cylinder(x,y,layout.driveCaseRadiusM,0,44),
 }));
+const reactors = layout.reactors.stations.map((station,i) => ({
+  id:'reactor'+(i+1), name:'Reactor '+(i+1), shape:reactorRing(station*scale),
+  damageLength:2*layout.reactors.tubeRadius*scale,
+}));
+const internalSurfaces = union([pressureShell, ...reactors.map(r => r.shape)]);
+const feedNames = {
+  railgunP:'Port gun feed', railgunS:'Stbd gun feed', shipP:'Port bus', shipS:'Stbd bus',
+};
+for (const drive of drives) feedNames[drive.id] = drive.name+' feed';
+const feeds = powerRoutes.map(({id,source,target,radius,points}) => ({
+  id, name:'R'+source.slice(-1)+' · '+feedNames[target], damageLength:2*radius,
+  shape:union(points.slice(1).map((end,i) => feedLeg(points[i],end,radius))),
+}));
+const supplies = new Map();
+for (const route of powerRoutes) {
+  if (!supplies.has(route.target)) supplies.set(route.target,[]);
+  supplies.get(route.target).push(route);
+}
 // Match flight tank order. The common density, π and drawing scale cancel
 // when weighting leaks by the volume of each cylinder.
 const {tankRadiusM,tankAftM,tankLengthM,nacelleTank} = layout;
@@ -169,9 +288,7 @@ const hoist = rack(lightHoist.halfWidth,14.8,24.5,lightHoist.aft,lightHoist.fore
 const {main,light} = layout.launchers;
 const trainerAft = layout.deckOffsetM+bay.station;
 const sections = [
-  ...drives, ...tanks, ...steering, ...sensors,
-  { id:'reactor', name:'Fusion reactor', shape:cylinder(0,0,7.6,14.5,45.5) },
-  { id:'trunk', name:'Power trunk', shape:cylinder(0,0,5.1,53,tankAftM+tankLengthM) },
+  ...drives, ...tanks, ...steering, ...sensors, ...reactors, ...feeds,
   { id:'dorsal', name:'Dorsal truss and cables', shape:dorsal },
   { id:'magazineAft', name:'Aft spine magazine', shape:rack(2.7,20.3,24.5,132,151) },
   { id:'hoist', name:'Light round hoist', shape:hoist },
@@ -186,17 +303,16 @@ const sections = [
   // The trainer lies transversely below the pressure shell, in deck metres.
   { id:'trainer', name:'Boarding trainer', shape:rack((bay.maxY-bay.minY)/2,
     bay.offsetY-bay.halfWidth,bay.offsetY+bay.halfWidth,trainerAft,trainerAft+4*bay.pitch,1) },
-  ...carrierDecks.map(({id,name,stationM,height}) => ({
-    id, name, shape:prism(cabin,stationM,stationM+height), pressurized:true,
-  })),
+  ...deckSections,
 ];
 
-// Before the GLB is bound, use the raked hull, dorsal truss and drive cluster.
+// Before the GLB is bound, include the feeds outside the simplified hull
+// where they cross the shoulders to the railgun mounts.
 const flank = [[-keel.x,keel.y],[keel.x,keel.y],[chine.x,chine.y],
   [shoulder.x,shoulder.y],[-shoulder.x,shoulder.y],[-chine.x,chine.y]];
 const envelope = [
   prism(flank.map(([x,y]) => [x*scale,y*scale]),51*scale,rake(0)*scale,rake(1)-rake(0)),
-  dorsal, hoist, cylinder(0,0,9,2,53), ...drives.map(d => d.shape),
+  pressureShell, dorsal, hoist, cylinder(0,0,9,2,53), ...drives.map(d => d.shape), ...feeds.map(f => f.shape),
 ];
 
 function traceEnvelope(origin, direction) {
@@ -213,11 +329,13 @@ function traceEnvelope(origin, direction) {
 // Stop the track inside the last compartment if its budget runs out.
 function penetrate(event, entry, direction, span, apply, strike, contacts = []) {
   const crossings = [];
-  for (const {id,shape} of sections) {
-    const cut = shape.clip(entry,direction);
-    if (!cut) continue;
-    const start = Math.max(0,cut.near), end = Math.min(span,cut.far);
-    if (end-start > epsilon) crossings.push({ id, start, end });
+  for (const {id,shape,damageLength=compartmentLength} of sections) {
+    const cuts = shape.clips ? shape.clips(entry,direction) : [shape.clip(entry,direction)];
+    for (const cut of cuts) {
+      if (!cut) continue;
+      const start = Math.max(0,cut.near), end = Math.min(span,cut.far);
+      if (end-start > epsilon) crossings.push({ id, start, end, damageLength });
+    }
   }
   crossings.sort((a,b) => a.start-b.start);
   let energy = event.energy, distance = 0, cursor = 0;
@@ -256,10 +374,31 @@ function penetrate(event, entry, direction, span, apply, strike, contacts = []) 
   }
   advance(occupiedUntil,.0033);
   advance(span,.0013);
-  for (const {id,start,end,incident} of crossings) {
+  // Report each compartment once, at its first contact. Sum only traversed
+  // material, skipping the ring bore and gaps between separate arms. For
+  // coils and cables a diameter is the characteristic damage length.
+  const hits = new Map();
+  for (const {id,start,end,incident,damageLength} of crossings) {
     if (!incident) break;
     const length = Math.min(end,distance)-start;
-    apply(id,at(entry,direction,start+length/2),incident*(.32+.46*(1-Math.exp(-length/9))));
+    if (!hits.has(id)) hits.set(id,{point:at(entry,direction,start+length/2),incident,length:0});
+    hits.get(id).length += length/damageLength;
+  }
+  for (const [id,{point,incident,length}] of hits) {
+    const loss = depth => incident*(.32+.46*(1-Math.exp(-depth)));
+    // Stop each sector's chord at the actual end of the track, even when
+    // a deck has separate arms or a passage to an outboard store.
+    function contact(shape) {
+      let first = Infinity, chord = 0;
+      for (const {near,far} of shape.clips(entry,direction)) {
+        const start = Math.max(0,near), depth = Math.min(far,distance)-start;
+        if (depth <= epsilon) continue;
+        first = Math.min(first,start);
+        chord += depth;
+      }
+      return {distance:first,loss:chord ? loss(chord/compartmentLength) : 0};
+    }
+    apply(id,point,loss(length),contact);
   }
   event.end = at(entry,direction,distance).toArray();
   if (distance >= span-epsilon && energy > .045 && span > epsilon) {
@@ -277,12 +416,13 @@ function detonate(event, entry, direction, span, apply, strike, exterior, direct
       if (part !== direct) strike(part,point,.52*event.energy*(1-distance/event.radius)**2);
     }
   }
-  const nearby = sections.map(({id,shape}) => {
-    const point = shape.closest(center);
-    return { id, point, distance:center.distanceTo(point) };
-  }).filter(hit => hit.distance < event.radius);
-  for (const {id,point,distance} of nearby.sort((a,b) => a.distance-b.distance)) {
-    apply(id,point,.88*event.energy*(1-distance/event.radius)**2);
+  function contact(shape) {
+    const point = shape.closest(center), distance = center.distanceTo(point);
+    return {point,distance,loss:.88*event.energy*Math.max(0,1-distance/event.radius)**2};
+  }
+  const nearby = sections.map(({id,shape}) => ({id,...contact(shape)})).filter(hit => hit.loss > 0);
+  for (const {id,point,loss} of nearby.sort((a,b) => a.distance-b.distance)) {
+    apply(id,point,loss,contact);
   }
 }
 
@@ -295,8 +435,16 @@ export function createDamage(ship) {
     ({id,name,health:1,pressure:pressurized ? 1 : null}));
   const byId = new Map(compartments.map(section => [section.id,section]));
   const decks = compartments.filter(c => c.pressure !== null);
+  const isolation = createIsolation(decks,deckSections);
   const health = ({id}) => byId.get(id).health;
-  const mean = parts => parts.reduce((sum,c) => sum+health(c),0)/parts.length;
+  const mean = (parts,read = health) => parts.reduce((sum,c) => sum+read(c),0)/parts.length;
+  // Each ring supplies half of each drive and gun through its own feed.
+  // The port and starboard service buses each have a dedicated source.
+  function power(target) {
+    const routes = supplies.get(target);
+    return routes ? mean(routes,route => health(route)*byId.get(route.source).health) : 0;
+  }
+  const output = drive => health(drive)*power(drive.id);
   const integrity = new Map(), launched = new Set(), resetListeners = new Set();
   const boats = layout.dropshipStations.map((_,i) => 'dropship'+(i+1));
   let model, exterior, parts = [], nextId = 1, hull = 1, pressure = 1;
@@ -307,7 +455,7 @@ export function createDamage(ship) {
     // and history belong to the simulation, so they survive the handoff.
     if (model) for (const listener of resetListeners) listener('unbind');
     model = root;
-    exterior = root ? bindDamageParts(root,integrity,launched) : null;
+    exterior = root ? bindDamageParts(root,integrity,launched,power) : null;
     parts = exterior?.parts ?? [];
   }
   function setLaunched(index,value) {
@@ -342,10 +490,12 @@ export function createDamage(ship) {
       radius:(blast ? 29 : .86)*Math.sqrt(energy),
       breachRadius:(blast ? 3.6 : .86)*Math.sqrt(energy),
     };
-    function apply(id, point, amount) {
+    function apply(id, point, amount, contact) {
       const c = byId.get(id), loss = Math.min(c.health,amount);
       c.health -= loss;
-      event.affected.push({ id, name:c.name, point:point.toArray(), loss });
+      const report = { id, name:c.name, point:point.toArray(), loss };
+      if (c.sectors) report.sectorIds = isolation.hit(c,contact,blast);
+      event.affected.push(report);
     }
     function strike(part,point,amount) {
       const {id,name,kind} = part;
@@ -372,16 +522,9 @@ export function createDamage(ship) {
     return event;
   }
 
-  // Isolated pressure doors limit blowdown to breached decks. Integrating
-  // analytically keeps a long time-warp step equivalent to many short steps.
   function step(seconds) {
     if (!Number.isFinite(seconds) || seconds <= 0 || !history.length) return;
-    let sum = 0;
-    for (const deck of decks) {
-      deck.pressure *= Math.exp(-.24*(1-deck.health)*seconds);
-      sum += deck.pressure;
-    }
-    pressure = sum/decks.length;
+    pressure = isolation.step(seconds);
   }
   function onReset(listener) {
     resetListeners.add(listener);
@@ -393,24 +536,25 @@ export function createDamage(ship) {
     hull = pressure = 1;
     history.length = 0;
     for (const c of compartments) c.health = 1;
-    for (const deck of decks) deck.pressure = 1;
+    isolation.reset();
     // Restore the raycastable geometry before a second input can arrive,
     // including when repair and refire occur in the same paused frame.
     for (const listener of resetListeners) listener('repair');
   }
   return {
-    setHull, impact, step, reset, onReset, history, compartments, setLaunched, dropHealth, canLaunch,
+    setHull, impact, step, reset, onReset, history, compartments, setLaunched, dropHealth, canLaunch, power,
+    isolation:isolation.controls,
     get parts() { return parts; },
     get hull() { return hull; },
     get pressure() { return pressure; },
-    get drives() { return drives.map(health); },
+    get drives() { return drives.map(output); },
     get tankLeak() { return tanks.reduce((sum,tank) => sum+tank.weight*(1-health(tank)),0)/tankWeight; },
     get thrust() {
-      return hull * mean(drives) * byId.get('reactor').health * byId.get('trunk').health;
+      return hull * mean(drives,output);
     },
     get attitude() {
       const tracking = .5*byId.get('D01').health + .5*mean(sensors);
-      return hull * (.25*mean(drives) + .25*mean(steering) + .25*health(commandDeck) + .25*tracking);
+      return hull * (.25*mean(drives,output) + .25*mean(steering) + .25*health(commandDeck) + .25*tracking);
     },
   };
 }

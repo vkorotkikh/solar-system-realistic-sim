@@ -2,6 +2,7 @@ import { missionTime } from '../missionTime';
 import { Box3, type InstancedMesh, Matrix4, type Mesh, type MeshBasicMaterial, type PlaneGeometry, Vector3 } from 'three';
 import { afterEach, expect, it, vi } from 'vitest';
 import { damagePresets } from '../../../../../backend/shipyard/Martian/assault-carrier/damage.mjs';
+import layout from '../../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
 import { hullScale } from '../../../../../backend/shipyard/Martian/assault-carrier/scale.mjs';
 import { J2000_JD } from '../../../../constants';
 import { MarsFlight } from '../marsFlight';
@@ -92,6 +93,58 @@ function instruments(mu?: number) {
   };
 }
 
+it('shows contact delay and the integrity and pressure of D08–D10 at the D09 support desks', () => {
+  const { flight,update,screens,dispose } = instruments();
+  update();
+  const comms = screens.find(p => p.text.includes('COMMS'))!;
+  const response = screens.find(p => p.text.includes('DAMAGE CONTROL'))!;
+  expect(comms.text).toContain('MARS SURFACE 1000.00 km 3.336 ms');
+  expect(comms.text.match(/CHARIOT 0\d IN BAY/g)).toHaveLength(3);
+  for (const id of ['D08','D09','D10']) expect(response.text).toContain(id+' 100.0% 100.0%');
+
+  // A transverse breach at the CIC station must leave both neighbors sealed.
+  flight.simulateHit({ kind:'rail',origin:[80,0,161.5],direction:[-1,0,0] });
+  flight.damage!.step(5);
+  update();
+  const cic = flight.damage!.compartments.find(c => c.id === 'D09')!;
+  expect(cic.health).toBeLessThan(1);
+  expect(cic.pressure).toBeLessThan(1);
+  expect(response.text).toContain('D09 '+(100*cic.health).toFixed(1)+'% '+(100*cic.pressure!).toFixed(1)+'%');
+  for (const id of ['D08','D10']) expect(response.text).toContain(id+' 100.0% 100.0%');
+  dispose();
+});
+
+it('reports separate ring damage and repairs on both D20 fusion displays', () => {
+  const flight = carrier();
+  let now = 0;
+  vi.spyOn(performance,'now').mockImplementation(() => now);
+  const watch = manifoldDisplays(flight);
+  watch.update();
+  const screens = watch.screens.children as Mesh<PlaneGeometry,MeshBasicMaterial>[];
+  const panels = screens.map(mesh => mesh.material.map!.image as RecordingCanvas);
+  const wall = panels.find(p => p.text.includes('PLANT WATCH'))!;
+  const fusion = panels.find(p => p.text.includes('FUSION PLANT'))!;
+  expect(wall.text).toMatch(/2 REACTORS\s+\/\s+4 DRIVES/);
+  expect(fusion.text).toContain('RATED POWER 165.00 PW');
+  function check(r1:number, r2:number) {
+    now += 1000;
+    watch.update();
+    for (const panel of [wall,fusion]) expect(panel.text).toContain('R1 '+r1+'% R2 '+r2+'%');
+  }
+  check(100,100);
+  for (const [i,station] of layout.reactors.stations.entries()) {
+    // A diagonal passes between the nozzles and hits just this ring.
+    flight.simulateHit({ kind:'rail',origin:[80,80,station*hullScale],direction:[-1,-1,0] });
+    const ring = flight.damage!.compartments.find(c => c.id === 'reactor'+(i+1))!;
+    const remaining = Math.round(ring.health*100);
+    expect(remaining).toBeLessThan(100);
+    check(i ? 100 : remaining,i ? remaining : 100);
+    flight.repairDamage();
+    check(100,100);
+  }
+  watch.dispose();
+});
+
 it('shows both banks on D20 and limits the four local pumps to their share of feed', () => {
   const flight = carrier();
   const clock = vi.spyOn(performance,'now').mockReturnValue(0);
@@ -141,6 +194,11 @@ it('anchors D20 fluid at each aft face and isolates buffer damage from the main 
   banks.forEach((bank,i) => {
     const bounds = new Box3().setFromObject(bank.clone(),true);
     const tank = scirocco.tanks[i*4];
+    // Local liquid stops 0.3 drawing units inside each shell.
+    const liquid = tank.radiusM - .3*hullScale;
+    const axes = scirocco.tanks.slice(i*4,i*4+4);
+    expect(bounds.max.x*hullScale).toBeCloseTo(Math.max(...axes.map(t => t.aftEndM[0]))+liquid);
+    expect(bounds.max.y*hullScale).toBeCloseTo(Math.max(...axes.map(t => t.aftEndM[1]))+liquid);
     expect(bounds.min.z*hullScale).toBeCloseTo(tank.aftEndM[2]);
     expect((bounds.max.z-bounds.min.z)*hullScale).toBeCloseTo(tank.lengthM/2);
   });

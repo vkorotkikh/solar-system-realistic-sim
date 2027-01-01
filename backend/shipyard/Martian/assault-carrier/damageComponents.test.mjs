@@ -7,6 +7,7 @@ import { createDamage, damagePresets } from './damage.mjs';
 import layout from './layout.json' with { type: 'json' };
 import { makeScirocco } from './model.mjs';
 import { hullScale } from './scale.mjs';
+import { keel } from './section.mjs';
 
 const yard = makeScirocco();
 yard.updateMatrixWorld(true);
@@ -148,6 +149,26 @@ test('component presets strike the same surface and destroy the same part in the
       state.reset();
       assert.ok(state.parts.every(p => p.health === 1 && !p.disabled));
       assert.equal(state.canLaunch(0), true);
+    }
+  }
+});
+
+test('severing a keel stringer leaves the neighboring spans intact in both models', () => {
+  const local = createDamage(yard), remote = createDamage(flight);
+  for (const side of [-1,1]) {
+    // Aim through a single foot toward D11, well clear of the boat cradles.
+    const x = side*(keel.x-.7)*hullScale, y = keel.y*hullScale;
+    const shot = {kind:'rail',origin:[x+side*30,y-60,151.3],direction:[-side*.5,1,0]};
+    const {point} = surface(shot);
+    const result = destroy(local,shot,'structure',point);
+    assert.match(result.id,/^stringer-/);
+    assert.deepEqual(destroy(remote,shot,'structure',point),result);
+    for (const state of [local,remote]) {
+      const damaged = state.parts.filter(p => p.id.startsWith('stringer-') && p.health < 1);
+      assert.deepEqual(damaged.map(p => p.id),[result.id]);
+      state.reset();
+      assert.equal(state.impact(shot).entryPartId,result.id);
+      state.reset();
     }
   }
 });

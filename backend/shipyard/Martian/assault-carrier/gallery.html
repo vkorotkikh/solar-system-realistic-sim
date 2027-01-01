@@ -106,7 +106,10 @@ const groups = [
     ['unn-command','UNN 03 · Command','goliath-range.html#ship']
   ], 'interiors'],
   ['Systems and decks', [
-    ['propulsion','Propulsion · 8 g','propulsion/8'],['reactor','Reactor section'],['pdc','PDC layout'],
+    ['propulsion','Propulsion · 8 g','propulsion/8'],['reactor','Twin reactor section'],['pdc','PDC layout'],
+    ['power-feeds','Power distribution','section/power'],['battery-backup','Emergency power','section/reserve'],
+    ['dorsal-stores','Dorsal cable runs','section/cables'],['reserve-chariot','Reserve Chariot','section/spare'],
+    ['stores-plan','D19 · Stores','plan/D19'],['power-plan','D23 · Power switching','plan/D23'],
     ['stack','Deck stack'],['plan','D11 · Marine quarters','plan/D11'],
     ['flight-plan','D01 · Avionics','plan/D01'],['filters','D08 · Air filtration','section/filters'],
     ['recon-plan','D13 · Force Recon','plan/D13'],
@@ -154,8 +157,13 @@ const groups = [
       ['engineering','Engineering control','control'],['readouts','Plant monitor'],
       ['projectors','Drive and propellant projectors'],['seats','Five-point harnesses'],
       ['console','Fusion watch console','seats'],['catwalk','Pump access'],
-      ['backup','Emergency isolation'],['machinery','Machinery well']
+      ['backup','Emergency isolation'],['machinery','Machinery well'],['switchyard','Power switchyard']
     ].map(([file,title,station=file]) => [file,title,flight+'&aboard=walk&deck=20&station='+station])
+  ]],
+  ['Walk · Dorsal and aft stores', [
+    ['spine','D19 · Spine annex',flight+'&aboard=walk&deck=19&station=spine'],
+    ...['Repair stores','Filter stores','Power switching','Pump service','Recovery'].map((title,i) =>
+      ['aboard-d'+(21+i),'D'+(21+i)+' · '+title,flight+'&aboard=walk&deck='+(21+i)])
   ]],
   ['Steering', [
     ['turn','Maneuvering over Mars',flight],['pulse','Steering pulse calculator','flight-physics.html#steering']

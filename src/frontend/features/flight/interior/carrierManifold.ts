@@ -18,6 +18,11 @@ const mainCount = layout.tankAxes.length;
 const tankName = (i: number) => i < mainCount ? 'T0'+(i+1) : 'N0'+(i+1-mainCount);
 export const watchNames = ['Fusion plant','Main drives','CO₂ supply','Coolant loops','Steering jets','Flight state'];
 
+export function reactorIntegrity(f: MarsFlight) {
+  return layout.reactors.stations.map((_,i) =>
+    f.damage?.compartments.find(c => c.id === 'reactor'+(i+1))?.health ?? 1);
+}
+
 function telemetry(f: MarsFlight) {
   const { vehicle, thermal, steering, nozzleThrust, driveLimit } = f;
   const plant = thermal.instruments(nozzleThrust);
@@ -36,7 +41,7 @@ function telemetry(f: MarsFlight) {
   const drives = f.damage?.drives ?? vehicle.nozzles.map(() => 1);
   const tanks = vehicle.tanks.map((_,i) =>
     f.damage?.compartments.find(c => c.id === 'tank'+(i+1))?.health ?? 1);
-  const core = f.damage?.compartments.find(c => c.id === 'reactor')?.health ?? 1;
+  const reactors = reactorIntegrity(f);
   const thrust = nozzleThrust/vehicle.thrustN;
   const rejected = plant.radiated;
   const available = sustained.toFixed(2)+' g';
@@ -52,7 +57,7 @@ function telemetry(f: MarsFlight) {
   const heading = f.pilot?.active ? (f.pilot.mode === 'brake' ? 'AUTO TURN' : 'AUTOPILOT') : f.heading.toUpperCase();
   const values: Station[] = [
     {
-      color:amber, dial:'OUTPUT', ratio:generation, value:percent(generation),
+      color:amber, dial:'OUTPUT', ratio:generation, value:percent(generation), reactors,
       rows:[['GENERATION',power(plant.generation)],['RATED POWER',power(vehicle.reactorPowerW)],
         ['JET POWER',power(plant.jet)],['REACTOR LOOP',reactor]],
     },
@@ -83,12 +88,12 @@ function telemetry(f: MarsFlight) {
         ['HEADING MODE',heading],['REMAINING ΔV',(f.remainingDv/1000).toFixed(1)+' km/s']],
     },
   ];
-  return { values, summary:{ fill, total, totalFlow, feedPerKg, leak, drives, tanks, core, main, thrust, reactor, nozzle, jetForce, axial,
+  return { values, summary:{ fill, total, totalFlow, feedPerKg, leak, drives, tanks, reactors, main, thrust, reactor, nozzle, jetForce, axial,
     available, state, interlock, driveLimit, rejected, generation, steering:steering.forceN > 0 } };
 }
 
 type Station = { color: string; rows: [string,string][] } & (
-  { dial: string; ratio: number; value: string } |
+  { dial: string; ratio: number; value: string; reactors?: number[] } |
   { tanks: number[]; fill: number } |
   { temperatures: [number,number] }
 );
@@ -112,8 +117,14 @@ function scale(p: Pen, x: number, y: number, w: number, ratio: number, ink: stri
   for (let k=1; k<20; k++) bar(p,x+w*k/20,y,3,23,dark);
 }
 
-// Bow looking aft. The radial spokes connect one fusion plant to the
-// actual nozzle axes. The outer arc tracks the fraction of rated output.
+function ringHealth(p: Pen, reactors: number[], x: number, y: number, pitch: number, font: number) {
+  reactors.forEach((health,i) => {
+    label(p,'R'+(i+1)+' '+Math.round(100*health)+'%',x+pitch*i,y,font,health < 1 ? red : amber);
+  });
+}
+
+// Bow looking aft. Each nozzle has independent feeds from both rings.
+// The outer arc tracks the combined fraction of rated output.
 function schematic(p: Pen, nozzles: number[][], t: Snapshot) {
   p.save();
   p.translate(1138,239);
@@ -131,7 +142,7 @@ function schematic(p: Pen, nozzles: number[][], t: Snapshot) {
   nozzles.forEach(([x,y],i) => {
     p.save();
     p.rotate(Math.atan2(-y,x));
-    bar(p,65,-6,21,12,amber);
+    t.reactors.forEach((health,j) => bar(p,65,j ? 3 : -8,21,5,health < 1 ? red : amber));
     p.restore();
     p.save();
     p.translate(x*factor,-y*factor);
@@ -146,10 +157,18 @@ function schematic(p: Pen, nozzles: number[][], t: Snapshot) {
     label(p,'D'+(i+1),0,8,23,health < 1 ? red : white);
     p.restore();
   });
-  ring(p,66,t.core < 1 ? red : amber,5);
-  ring(p,55,'#744231',8);
-  label(p,'FUSION',0,-7,23,amber);
-  label(p,t.core < 1 ? percent(t.core) : '01',0,32,t.core < 1 ? 25 : 40,t.core < 1 ? red : white);
+  ring(p,66,grid,5);
+  t.reactors.forEach((health,i) => {
+    p.save();
+    p.translate(i ? 31 : -31,0);
+    ring(p,26,grid,6);
+    p.beginPath();
+    p.arc(0,0,26,-Math.PI/2,(health-.25)*2*Math.PI);
+    p.strokeStyle = health < 1 ? red : amber;
+    p.stroke();
+    label(p,'R'+(i+1),0,8,23,health < 1 ? red : white);
+    p.restore();
+  });
   p.restore();
 }
 
@@ -159,6 +178,8 @@ function machinery(p: Pen, f: MarsFlight, t: Snapshot) {
   bar(p,0,0,123,58,amber);
   label(p,'D20',24,43,40,dark);
   label(p,'ENGINEERING   /   PLANT WATCH',151,41,37);
+  label(p,'RING INTEGRITY',940,40,29,muted);
+  ringHealth(p,t.reactors,1240,41,205,35);
   label(p,'MCRN   SCIROCCO',1856,41,36,aqua);
   for (const x of [476,902,1373,1799]) bar(p,x,80,3,332,grid);
 
@@ -193,7 +214,7 @@ function machinery(p: Pen, f: MarsFlight, t: Snapshot) {
   bar(p,0,433,2275,67,'#163345');
   bar(p,26,453,25,25,t.leak ? red : green);
   label(p,t.leak ? 'VENT LOSS  '+flowRate(t.leak) : 'AUTOMATIC FEED',71,478,34,t.leak ? red : green);
-  label(p,'1 REACTOR   /   4 DRIVES',882,478,34);
+  label(p,'2 REACTORS   /   4 DRIVES',882,478,34);
   label(p,'MANUAL VALVES   /   EMERGENCY ONLY',1543,477,33,amber);
 }
 
@@ -239,7 +260,7 @@ function station(p: Pen, number: number, data: Station) {
         bar(p,x-43,92-j*9,86,7,j<Math.round(20*temperature/redline) ? color : grid);
       }
       bar(p,x-48,-91,96,4,red);
-      label(p,i ? 'NOZZLE' : 'CORE',x,146,28,color);
+      label(p,i ? 'NOZZLE' : 'RINGS',x,146,28,color);
     });
   } else {
     ring(p,116,grid,3);
@@ -251,7 +272,8 @@ function station(p: Pen, number: number, data: Station) {
     }
     label(p,data.dial,0,-17,25,muted);
     label(p,data.value,0,34,44,color,209);
-    label(p,'MCRN',0,149,26,muted);
+    if (data.reactors) ringHealth(p,data.reactors,-82,149,164,26);
+    else label(p,'MCRN',0,149,26,muted);
   }
   p.restore();
   rows.forEach(([title,reading],i) => {
@@ -313,8 +335,8 @@ export function manifoldDisplays(flight: MarsFlight) {
   const wall = board(watchBoard,2275);
   const consoles = engineeringScreens.map(location => board(location,800));
   // Only the main bank has local skids on D20.
-  const skids = flight.vehicle.tanks.slice(0,mainCount).map(({aftEndM:[x,y]}) => board({
-    x:9*Math.sign(x),y:7.34*Math.sign(y),z:88.31,width:1.53,height:.81,yaw:y>0 ? 0 : Math.PI,
+  const skids = layout.pumpAxes.map(([x,y]) => board({
+    x,y:y-.66*Math.sign(y),z:88.31,width:1.53,height:.81,yaw:y>0 ? 0 : Math.PI,
   },765));
 
   let next = 0;

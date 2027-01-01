@@ -8,11 +8,11 @@ import { GOLIATH, MIN_DECK_LOAD } from './suitPhysics';
 import { carrierYard } from '../fleetPicker';
 import type { openInterior } from './board';
 import {
-  boardingDeck, bridgeSeats, carrierDecks, commandDeck, liftStops, walkStations, type WalkStart,
+  boardingDeck, bridgeSeats, carrierDecks, commandDeck, liftStops, slab, walkStations, type WalkStart,
 } from './carrierDeck';
 import { cabinLoads } from './carrierMarkings';
 import { carrierScene, type CarrierView } from './carrierScene';
-import { watchNames } from './carrierManifold';
+import { reactorIntegrity, watchNames } from './carrierManifold';
 import panel from './carrier.html?raw';
 import './board.css';
 import '../../../../../backend/shipyard/Martian/assault-carrier/goliath/instruments.css';
@@ -79,9 +79,16 @@ export function openCarrierInterior(
     ${tankBank(stores.slice(0,layout.tankAxes.length),'T')}
     ${tankBank(stores.slice(layout.tankAxes.length),'N')}
     <div class="tank-heading"><span>Proportional feed</span><span>Main drive <b id="aboard-co2-flow"></b></span></div>
-    <p><strong>D₂</strong> · Four orange-banded vessels hold deuterium for the ship’s single fusion reactor. Flight tracks CO₂ consumption only.</p>
-    <p>The orange arc below the catwalk marks the top of the power trunk.</p>
-    <a target="_blank" rel="noopener" href="${carrierYard}index.html#reactor">See reactor ↗</a>`;
+    <p><strong>D₂</strong> · Four orange-banded vessels hold deuterium for two fusion reactors rated at ${layout.reactors.powerW / 1e15} PW each. Flight tracks CO₂ consumption only.</p>
+    <div class="tank-heading"><span>Ring integrity</span><b id="aboard-rings"></b></div>
+    <p>Orange handles below the catwalk isolate the two service buses around the lift.</p>
+    <div class="plant-links">
+      <a target="_blank" rel="noopener" href="${carrierYard}index.html#reactor">See reactors ↗</a>
+      <a target="_blank" rel="noopener" href="${carrierYard}index.html#section/power">Power feeds ↗</a>
+      <a target="_blank" rel="noopener" href="${carrierYard}index.html#section/reserve">Emergency reserves ↗</a>
+      <a target="_blank" rel="noopener" href="${carrierYard}index.html#section/cables">Cable runs ↗</a>
+      <a target="_blank" rel="noopener" href="${carrierYard}index.html#section/cooling">Cooling ↗</a>
+    </div>`;
   byId('note').after(tanks);
   const seat = byId<HTMLSelectElement>('seat');
   const seatControls = seat.parentElement!;
@@ -113,6 +120,7 @@ export function openCarrierInterior(
   let scene: ReturnType<typeof carrierScene>;
   let normalRate = Array.from(rate.options).some(o => Number(o.value) === options.rate) ? options.rate : 1;
   let deck = boardingDeck(requestedDeck);
+  const compartments = new Map(flight.damage?.compartments.map(c => [c.id,c]));
   let view: CarrierView = requested === 'walk' || requested === 'stack' ? requested : 'deck';
   const directory = new Map<string, HTMLButtonElement>();
   carrierDecks.forEach((d,i) => {
@@ -183,8 +191,9 @@ export function openCarrierInterior(
     for (const [name,b] of directory) b.setAttribute('aria-pressed',String(deck.name === name));
     set('group',walk ? 'Scirocco / Crew view' : view === 'stack' ? 'Scirocco / Deck stack' : 'Scirocco / Deck plan');
     set('title',deck.id + '  ' + deck.name);
-    set('height',deck.stationM + ' m from stern   ·   ' + deck.height + ' m pitch');
-    tanks.hidden = !walk || deck.name !== 'Engineering';
+    set('height',deck.stationM + ' m from stern   ·   ' + (deck.height-slab).toFixed(2) + ' m clear');
+    byId<HTMLAnchorElement>('plan').href = carrierYard + 'index.html#plan/' + deck.id;
+    tanks.hidden = !walk || deck.id !== 'D20';
     if (walk && deck === commandDeck) {
       stations.after(seatControls);
       seat.setAttribute('aria-label','Bridge console');
@@ -196,8 +205,10 @@ export function openCarrierInterior(
     }
     const stops = walkStations[deck.id];
     if (walk && start) {
-      // The original D09 station=lift link still opens the central landing.
-      const name = start.toLowerCase() === 'lift' ? 'central' : start.toLowerCase();
+      // Keep old bookmarks for the central lift and the D20 inspection well.
+      let name = start.toLowerCase();
+      if (name === 'lift') name = 'central';
+      if (deck.id === 'D20' && name === 'trunk') name = 'switchyard';
       station = liftStops.find(stop => stop.name.toLowerCase() === name)
         ?? Math.max(0,stops.findIndex(stop => stop.name.toLowerCase() === name));
     } else if (!walk) station = 0;
@@ -352,7 +363,13 @@ export function openCarrierInterior(
     set('boats',dropships.filter((craft,i) => !craft && flight.dropDamage(i) !== 'destroyed').length + ' / ' + dropships.length);
     const fill = propellant / vehicle.propellantKg;
     set('fuel',(100*fill).toFixed(1) + '%');
+    const room = compartments.get(deck.id);
+    set('integrity',room ? (room.health*100).toFixed(1)+'%' : '—');
+    set('pressure',room?.pressure != null ? (room.pressure*100).toFixed(1)+'%' : '—');
+    byId('integrity').classList.toggle('breached',!!room && room.health < 1);
+    byId('pressure').classList.toggle('breached',room?.pressure != null && room.pressure < 1);
     if (!tanks.hidden) {
+      set('rings',reactorIntegrity(flight).map((health,i) => 'R'+(i+1)+' '+(health*100).toFixed(1)+'%').join(' · '));
       // The mass model draws from each tank in proportion to its capacity.
       for (const gauge of gauges) if (gauge.value !== fill) gauge.value = fill;
       set('co2-mass',tonnes.format(propellant / 1000) + ' t');
