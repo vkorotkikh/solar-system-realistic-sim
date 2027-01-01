@@ -207,6 +207,47 @@ test('follows the views and links inside a Martian page', async ({ page }) => {
   await expect(shipFrame(page)).toHaveCount(0);
 });
 
+test('every Scirocco gallery flight tile preserves its destination through the shipyard', async ({ page }) => {
+  await openShipyard(page);
+  await lookInside(page, 'Scirocco').click();
+  await ready(page);
+  const ship = shipFrame(page).contentFrame();
+  await ship.getByRole('link', { name: 'Gallery' }).click();
+  await expect(page.getByRole('link', { name: /Open Scirocco/ })).toHaveAttribute('href', /gallery\.html$/);
+
+  // Exercise the actual generated URLs, including multiple photos of the same stop.
+  const expected = await ship.locator('body').evaluate(body => {
+    const inspect = body.querySelector<HTMLAnchorElement>('#inspect')!;
+    const flights = [];
+    for (const tile of body.querySelectorAll<HTMLButtonElement>('.tile')) {
+      tile.click();
+      const query = new URL(inspect.href).searchParams;
+      if (query.has('flight')) {
+        const { flight, deck, ...rest } = Object.fromEntries(query);
+        flights.push({ id: flight, ...rest, ...(deck && { deck: Number(deck) }) });
+        inspect.click();
+      }
+      body.querySelector('dialog')!.close();
+    }
+    return flights;
+  });
+  expect(expected.length).toBeGreaterThanOrEqual(43);
+  expect(expected.filter(link => Object.keys(link).length === 1)).toHaveLength(2);
+  expect(await page.evaluate(() => window.__shipyard.launches)).toEqual(expected);
+
+  // Rejected flight links must neither escape the frame nor launch a default ship.
+  const prevented = await ship.locator('body').evaluate(body => {
+    const link = body.querySelector<HTMLAnchorElement>('#fly')!;
+    return ['https://foreign.test/', '/wrong/', '/?flight=kite', '/?flight=unknown', '/?flight=scirocco&burn=5',
+      '/?flight=scirocco&aboard=walk&deck=9&station=goliath'].map(href => {
+      link.href = href.includes('?') ? href : href + '?flight=scirocco';
+      return !link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    });
+  });
+  expect(prevented.every(Boolean)).toBe(true);
+  expect(await page.evaluate(() => window.__shipyard.launches)).toEqual(expected);
+});
+
 test('keeps a model page for the next visit, but not its drawing', async ({ page }) => {
   const server = await serveModels(page);
   await openShipyard(page);

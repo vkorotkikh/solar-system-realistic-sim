@@ -1,4 +1,4 @@
-import type { FlightVehicle } from '../flight/vehicles';
+import type { LaunchIntent } from '../flight/launchIntent';
 import { ships, type CatalogShip, type ShipView } from './shipCatalog';
 import { createShipViewer, modelUrl, type ViewerState } from './shipViewer';
 import './shipyard.css';
@@ -8,7 +8,7 @@ export interface ShipyardOptions {
   shell: HTMLElement;
   backendOrigin: string;
   signal: AbortSignal;
-  fly(ship: FlightVehicle): void;
+  fly(intent: LaunchIntent): void;
 }
 
 const SCALE_STEP_M = 100;
@@ -43,15 +43,15 @@ export function createShipyard({ shell, backendOrigin, signal, fly }: ShipyardOp
 
   let active = false;
   let inspected: { ship: CatalogShip; view: ShipView } | undefined;
-  let requested: FlightVehicle['id'] | undefined;
+  let requested: LaunchIntent['vehicle']['id'] | undefined;
   let loading = false;
   let covered: HTMLElement[] = [];
   let countdown: number | undefined;
 
-  function launch(ship: FlightVehicle) {
-    if (loading) return;
-    requested = ship.id;
-    fly(ship);
+  function launch(intent: LaunchIntent) {
+    if (!active || loading || signal.aborted) return;
+    requested = intent.vehicle.id;
+    fly(intent);
   }
 
   // --- The roster ---
@@ -99,7 +99,7 @@ export function createShipyard({ shell, backendOrigin, signal, fly }: ShipyardOp
     const inspect = button('button--secondary', 'Look inside', () => open(ship, 'cutaway'));
     inspect.setAttribute('aria-label', 'Look inside ' + ship.name);
     const { flight } = ship;
-    const start = flight && button('button--primary', 'Fly', () => launch(flight));
+    const start = flight && button('button--primary', 'Fly', () => launch({ vehicle: flight }));
     start?.setAttribute('aria-label', 'Fly ' + ship.name);
     actions.append(start ?? element('span', 'shipyard-grounded', 'Can’t be flown yet'), inspect);
 
@@ -137,7 +137,10 @@ export function createShipyard({ shell, backendOrigin, signal, fly }: ShipyardOp
     cutaway: button('button--ghost', 'Cutaway', () => open(inspected!.ship, 'cutaway')),
   };
   views.append(switches.explorer, switches.cutaway);
-  const depart = button('button--primary', 'Fly', () => launch(inspected!.ship.flight!));
+  const depart = button('button--primary', 'Fly', () => {
+    const vehicle = inspected?.ship.flight;
+    if (vehicle) launch({ vehicle });
+  });
   const newTab = element('a', 'button button--secondary');
   newTab.target = '_blank';
   newTab.rel = 'noopener';
@@ -165,10 +168,7 @@ export function createShipyard({ shell, backendOrigin, signal, fly }: ShipyardOp
       describe(place?.view);
       newTab.href = href;
     },
-    onFly(id) {
-      const ship = ships.find(ship => ship.id === id || ship.name.toLowerCase() === id);
-      if (ship?.flight) launch(ship.flight);
-    },
+    onFly: launch,
   });
 
   function describe(view?: ShipView) {

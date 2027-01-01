@@ -14,6 +14,7 @@ import { MarsFlight, solarField, type Heading } from './marsFlight';
 import { DROPSHIP_MASS_KG, DROPSHIP_STATIONS, type FlightVehicle } from './vehicles';
 import { arsiaYard, carrierYard, createFleetPicker, fleet } from './fleetPicker';
 import { loadFlightView, type View } from './flightView';
+import { launchFields, parseLaunch, type Boarding, type LaunchIntent } from './launchIntent';
 import { navigationPanel } from './navigationPanel';
 
 type Options = {
@@ -74,7 +75,7 @@ export function createFlightController(options: Options) {
   const field = solarField(options.model, options.bodies);
   const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   const panel = element<HTMLDetailsElement>('flight-panel');
-  const picker = createFleetPicker(element('flight-fleet'), signal, ship => void start(ship));
+  const picker = createFleetPicker(element('flight-fleet'), signal, vehicle => void start({ vehicle }));
   picker.busy(true); // Ships launch into the Starship view, which opens after the first frame.
   const inspectSun = element<HTMLButtonElement>('flight-inspect-sun');
   const board = element<HTMLButtonElement>('flight-board');
@@ -131,6 +132,7 @@ export function createFlightController(options: Options) {
   let aboard: ReturnType<typeof import('./interior/board').openInterior> | undefined;
   let flightError = '';
   let pending: { message: string } | undefined;
+  let generation = 0;
   const autoHeading = new Option('Autopilot', 'auto');
   autoHeading.disabled = autoHeading.hidden = true;
   heading.add(autoHeading);
@@ -424,8 +426,16 @@ export function createFlightController(options: Options) {
       : (f.pilot?.target.name ?? 'Mars') + ' reference frame · True scale'));
   }
 
-  async function enter(mode?: string, deckNumber?: number, station?: string) {
-    if (!flight || board.hidden || board.disabled || aboard || pending) return;
+  // A return to the same tab and even the same craft is a new visit. Only the
+  // operation that still owns this visit may change the UI after an await.
+  function beginLoad() {
+    const ticket = ++generation, owner = flight;
+    return () => ticket === generation && owner === flight && shown && !signal.aborted;
+  }
+
+  async function enter(destination?: Boarding) {
+    if (!shown || signal.aborted || !flight || board.hidden || board.disabled || aboard || pending) return;
+    const ownsLoad = beginLoad();
     board.disabled = true;
     flightError = '';
     const current = flight;
@@ -433,18 +443,18 @@ export function createFlightController(options: Options) {
       const openInterior = current.vehicle.id === 'scirocco'
         ? (await import('./interior/carrierBoard')).openCarrierInterior
         : (await import('./interior/board')).openInterior;
-      if (current !== flight || !shown || signal.aborted) return;
+      if (!ownsLoad()) return;
       options.setMobilePanel(false);
       aboard = openInterior({
         flight, isPaused: () => state.paused, pause: options.setPaused, burn,
         rate: Number(dropPanel.hidden ? rate.value : dropRate.value), setRate: time.setFlightRate,
         close: disembark,
-      }, mode, deckNumber, station);
+      }, destination?.aboard, destination?.deck, destination?.station);
     } catch (err) {
-      if (current !== flight || signal.aborted) return;
+      if (!ownsLoad()) return;
       flightError = 'Unable to board. ' + (err instanceof Error ? err.message : 'Try again.');
     } finally {
-      if (current === flight && !signal.aborted) board.disabled = false;
+      if (ownsLoad()) board.disabled = false;
     }
   }
 
@@ -485,6 +495,7 @@ export function createFlightController(options: Options) {
   // Another view takes the camera. The craft, its burn and its autopilot carry on.
   function hide() {
     shown = false;
+    cancelLoad();
     if (aboard) disembark();
     if (!flight || !view) return;
     if (savedView === 'free') savedView = view.mode === 'free' ? 'ship' : view.mode;
@@ -541,13 +552,15 @@ export function createFlightController(options: Options) {
     if (flight?.impact) options.setPaused(false);
   }
 
-  function reset(vehicle: FlightVehicle) {
-    if (!view) return;
-    leaveWreck();
+  function reset(next: MarsFlight, mode: View = 'ship') {
+    const prior = flight;
+    flight = next;
+    // Camera setup can fail. Keep the old pilot's controls until it succeeds.
+    select(mode);
+    if (prior?.impact) options.setPaused(false);
+    if (prior?.vehicle !== next.vehicle) showVehicle(next.vehicle);
     director.reset();
-    board.disabled = false;
     flightError = '';
-    flight = new MarsFlight(state.julianDate, field, vehicle);
     showSpecs(flight);
     dropSelect.selectedIndex = 0;
     savedView = 'free';
@@ -555,8 +568,6 @@ export function createFlightController(options: Options) {
     acceleration.value = '0';
     heading.value = 'prograde';
     element('flight-steer').hidden = true;
-    view.update(flight, options.mars);
-    select('ship');
     instruments(flight);
     strip.hidden = element('pilot').hidden = false;
     options.setMobilePanel(false);
@@ -565,87 +576,100 @@ export function createFlightController(options: Options) {
 
   function startFromUrl(query: URLSearchParams) {
     picker.busy(false);
-    const id = query.get('flight');
-    const match = fleet.find(({ ship }) => ship.id === id || ship.name.toLowerCase() === id);
-    if (match) void start(match.ship, query);
+    if (!query.has('flight') || !shown || signal.aborted) return;
+    const intent = parseLaunch(query);
+    // Consume the initial request before any asynchronous work or tab change.
+    // Only a successful launch puts the canonical hull back for reload.
+    setFlightUrl();
+    if (intent) void start(intent, true);
+    else if (query.get('flight') !== 'fleet' || query.getAll('flight').length !== 1) {
+      options.onLoading('Unknown ship or unavailable destination. Choose a ship below.', true);
+    }
   }
 
-  // Keep a reload on the chosen hull without reopening a previous ship's camera or deck.
   function setFlightUrl(vehicle?: FlightVehicle) {
     const url = new URL(location.href);
+    for (const key of launchFields) url.searchParams.delete(key);
     if (vehicle) url.searchParams.set('flight', vehicle.name.toLowerCase());
-    else url.searchParams.delete('flight');
-    for (const key of ['view', 'aboard', 'deck', 'station']) url.searchParams.delete(key);
     history.replaceState(history.state, '', url);
   }
 
   function cancelLoad(error = '') {
+    ++generation;
+    board.disabled = false;
     pending = undefined;
     picker.busy(false);
     options.onLoading(error, !!error);
+    if (!flight && !error) message.textContent = welcome;
   }
 
-  async function start(vehicle: FlightVehicle, query?: URLSearchParams) {
-    options.openView('starship');
-    if (!shown || pending || flight?.vehicle === vehicle || aboard || signal.aborted) return;
+  async function start(intent: LaunchIntent, initial = false) {
+    const { vehicle } = intent;
+    if (!shown || pending || flight?.vehicle === vehicle || aboard || held || signal.aborted) return;
+    const ownsLoad = beginLoad();
     panel.open = true;
     picker.busy(true);
-    const request = { message: `Loading ${vehicle.name} · ${vehicle.lengthM} m…` };
-    pending = request;
+    board.disabled = true;
+    pending = { message: `Loading ${vehicle.name} · ${vehicle.lengthM} m…` };
     flightError = '';
-    message.textContent = request.message;
-    options.onLoading(request.message, false);
+    message.textContent = pending.message;
+    options.onLoading(pending.message, false);
 
-    // Continue flying the current ship while its replacement loads. Resetting
-    // or ending the flight invalidates this request, even if the pilot picks
-    // the same hull again before the original GLB arrives.
-    let loaded;
+    // Prepare the hull and its first pose off-scene. A failed model or
+    // ephemeris lookup leaves the original flight, camera and commands intact.
+    let loaded, next;
     try {
       loaded = await loadFlightView(camera, controls, vehicle);
+      if (!ownsLoad()) {
+        loaded.dispose();
+        return;
+      }
+      next = new MarsFlight(state.julianDate, field, vehicle);
+      loaded.update(next, options.mars);
+      options.parent.add(loaded.root);
     } catch (e) {
-      if (pending !== request || signal.aborted) return;
+      loaded?.dispose();
+      if (!ownsLoad()) return;
       flightError = `Unable to start flight. Could not load ${vehicle.name}. Try again.`;
       cancelLoad(flightError);
       message.textContent = flightError;
-      if (!query && document.activeElement === document.body) picker.focus(vehicle);
+      if (!initial && document.activeElement === document.body) picker.focus(vehicle);
       console.warn(flightError, e);
       return;
     }
-    if (pending !== request || signal.aborted) {
-      loaded.dispose();
-      return;
-    }
-    cancelLoad();
-    if (!shown || aboard) {
-      loaded.dispose();
-      if (!flight) message.textContent = welcome;
-      return;
-    }
 
-    view?.dispose();
+    cancelLoad();
+    const previous = view, owner = flight;
     view = loaded;
-    options.parent.add(view.root);
     try {
       lockScale(true);
       time.setFlightRate(Number(rate.value));
-      showVehicle(vehicle);
-      reset(vehicle);
+      reset(next, intent.view);
       options.onFlightChange();
-      if (!query) {
-        setFlightUrl(vehicle);
-        picker.focus(vehicle);
-        // With the drawer closed the picker is out of reach. The canvas takes the pilot's keys.
-        if (document.activeElement === document.body) canvas.focus({ preventScroll: true });
-      }
-      const cameraMode = query?.get('view');
-      if (!board.hidden && query?.has('aboard')) void enter(query.get('aboard')!, Number(query.get('deck')), query.get('station') ?? undefined);
-      else if (vehicle.id === 'scirocco' && (cameraMode === 'dropships' || cameraMode === 'bay')) select('dropships');
-      else if (cameraMode === 'bay' || cameraMode === 'aft' || cameraMode === 'map') select(cameraMode);
+      setFlightUrl(vehicle);
     } catch (e) {
-      end();
-      message.textContent = 'Unable to start flight. ' + (e instanceof Error ? e.message : 'Try again.');
-      options.onLoading(message.textContent, true);
+      if (previous && owner) {
+        loaded.dispose();
+        view = previous;
+        flight = owner;
+        showVehicle(owner.vehicle);
+        showSpecs(owner);
+        acceleration.value = String(owner.demand);
+        select(previous.mode);
+        instruments(owner);
+      } else end();
+      flightError = 'Unable to start flight. ' + (e instanceof Error ? e.message : 'Try again.');
+      message.textContent = flightError;
+      options.onLoading(flightError, true);
+      return;
     }
+    previous?.dispose();
+    if (!initial) {
+      picker.focus(vehicle);
+      // With the drawer closed the picker is out of reach. The canvas takes the pilot's keys.
+      if (document.activeElement === document.body) canvas.focus({ preventScroll: true });
+    }
+    if (intent.aboard) void enter(intent);
   }
 
   function end() {
@@ -776,7 +800,11 @@ export function createFlightController(options: Options) {
   });
   click(element('flight-reset'), () => {
     cancelLoad();
-    if (flight) reset(flight.vehicle);
+    if (flight && view) {
+      const next = new MarsFlight(state.julianDate, field, flight.vehicle);
+      view.update(next, options.mars);
+      reset(next);
+    }
   });
   click(element('flight-end'), () => {
     const choice = flight?.vehicle;
@@ -845,7 +873,7 @@ export function createFlightController(options: Options) {
   }, {signal});
   return {
     content: [panel], enter: show, leave: hide,
-    startFromUrl, launch: (vehicle: FlightVehicle) => void start(vehicle), end, advance, update,
+    startFromUrl, launch: (intent: LaunchIntent) => void start(intent), end, advance, update,
     onTimeJump() { flight?.reanchor(state.julianDate); },
     get active() { return !!flight; },
     get mapping() { return !!flight && view?.mode === 'map'; },
@@ -861,6 +889,6 @@ export function createFlightController(options: Options) {
       aboard.render();
       return true;
     },
-    dispose() { aboard?.dispose(); view?.dispose(); },
+    dispose() { shown = false; ++generation; aboard?.dispose(); view?.dispose(); },
   };
 }

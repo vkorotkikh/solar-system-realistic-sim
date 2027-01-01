@@ -1,3 +1,4 @@
+import { frameLaunch, type LaunchIntent } from '../flight/launchIntent';
 import { locate, type CatalogShip, type ShipView } from './shipCatalog';
 import { embedModelPage, fetchModelPage, hostStyle, ShipError, timedOut, viewerFailed } from './modelPage';
 
@@ -14,7 +15,7 @@ export interface ShipViewerOptions {
   /** A page of ours opened, or the visitor moved around inside it. Its range and
    * calculator pages are no particular view of a ship. */
   onNavigate(href: string, place: ReturnType<typeof locate>): void;
-  onFly(id: string): void;
+  onFly(intent: LaunchIntent): void;
   onClose(): void;
 }
 
@@ -142,12 +143,16 @@ export function createShipViewer({ stage, backendOrigin, onState, onNavigate, on
         if (event.key === 'Escape' && !event.repeat && !event.defaultPrevented) onClose();
       });
       page.addEventListener('click', event => {
+        if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
         const link = (event.target as Element).closest<HTMLAnchorElement>('a[href]');
-        const id = link && new URL(link.href).searchParams.get('flight');
-        // “Fly Scirocco” would otherwise start a second simulator inside the frame.
-        if (!id || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        if (!link || link.hasAttribute('download') || !URL.canParse(link.href)) return;
+        const target = new URL(link.href);
+        if (!target.searchParams.has('flight')) return;
+        // Even a rejected launch must not navigate the frame into another simulator.
         event.preventDefault();
-        onFly(id);
+        if (next !== session || !showing || next.phase !== 'ready' || frame.contentDocument !== page) return;
+        const intent = frameLaunch(target, new URL(location.href));
+        if (intent && intent.vehicle === next.ship.flight) onFly(intent);
       });
       // Each view a page shows would add a step to the tab's history, and Back
       // would replay them after the ship is closed. Replace the entry instead.
