@@ -10,15 +10,15 @@ test('Jump to now keeps the current flight, map and burn, then resumes from the 
   test.setTimeout(150_000);
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.emulateMedia({ reducedMotion: 'no-preference' }); // Reduced motion holds the Sun's time-lapse.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.clock.setFixedTime(new Date('2026-12-19T12:00:00Z'));
   await page.goto('/?flight=arsia&view=map&uiWidth=500&uiHeight=600&renderScale=0.5&maxPixelRatio=1');
   const flight = (id: string) => page.locator('#flight-' + id);
   await expect(flight('map-key')).toBeVisible({ timeout: 80_000 });
-  // The ship slows the clock. The drawn Sun keeps the slider's speed and the header says so.
   const session = page.locator('#session-label');
-  await expect(session).toHaveText('Simulation · Flight 60× · Sun +4.0 d/s');
+  await expect(session).toHaveText('Simulation · Flight 60×');
   await flight('rate').selectOption('10');
+  await expect(session).toHaveText('Simulation · Flight 10×');
   await page.locator('[data-burn="0.38"]').click();
   await expect(flight('live-speed')).not.toHaveText('3.124 km/s');
   await flight('pause').press('Enter');

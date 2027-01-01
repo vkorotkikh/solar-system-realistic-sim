@@ -1,0 +1,102 @@
+<svg id="pilot-hud" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" role="group" aria-label="Pilot instruments" focusable="false" style="display:none">
+  <defs>
+    <linearGradient id="pilot-glass" x1="0" y1="0" x2="1" y2=".4">
+      <stop stop-color="#00131d" stop-opacity=".26"/>
+      <stop offset=".38" stop-color="#00131d" stop-opacity=".48"/>
+      <stop offset="1" stop-color="#001d22" stop-opacity=".34"/>
+    </linearGradient>
+    <path id="pilot-pointer" d="M-5 -8 L4 0 -5 8 M2 -8 L11 0 2 8"/>
+  </defs>
+  <path id="pilot-vector-link" stroke-dasharray="2 6" stroke-linecap="round"/>
+  <g id="pilot-retro" display="none">
+    <path d="M-12 0a12 12 0 1 0 24 0a12 12 0 1 0-24 0M-5 -5L5 5M-5 5L5 -5"/>
+    <text class="caption" y="-37">RETRO</text>
+  </g>
+  <g id="pilot-course" display="none">
+    <path id="pilot-track"/>
+
+    <path id="pilot-bypass" stroke-dasharray="7 5" stroke-width="2.5"/>
+    <path id="pilot-bypass-gates"/>
+  </g>
+  <text id="pilot-path-state" class="caption"></text>
+  <g id="pilot-longitude" role="group" aria-label="Bow coordinates">
+    <path d="M-103 -17H-78M78 -17H103" opacity=".55"/>
+    <text class="caption" y="-11">ECLIPTIC BOW</text>
+    <text id="pilot-bearing" y="13"></text>
+  </g>
+  <g id="pilot-telemetry" role="group" aria-label="Relative velocity and altitude">
+    <g id="pilot-detail">
+      <path d="M-107 -102L-87 -122H107V102L87 122H-107Z" fill="url(#pilot-glass)" stroke="none"/>
+      <path d="M-107 -83V-102L-87 -122H-43 M73 -122H107V-88 M107 82V102L87 122H43 M-73 122H-107V88"
+        stroke-width="1.4" opacity=".78"/>
+      <path d="M-93 0H93" opacity=".58" stroke-width="1"/>
+      <g id="pilot-speed-section">
+        <path d="M-90 -100a6 6 0 1 0 12 0a6 6 0 1 0-12 0M-94 -100H-90 M-78 -100H-74 M-84 -110V-106"/>
+        <text id="pilot-speed-title" class="caption" x="-66" y="-96"></text>
+        <text id="pilot-speed" class="primary" x="-92" y="-60"></text>
+        <text id="pilot-speed-unit" class="unit" x="91" y="-62"></text>
+        <text class="key" x="-92" y="-35">DRIFT</text>
+        <text id="pilot-drift" class="value" x="91" y="-35"></text>
+        <text class="key" x="-92" y="-14">LATERAL</text>
+        <text id="pilot-lateral" class="value" x="91" y="-14"></text>
+      </g>
+      <g id="pilot-distance-section">
+        <path d="M-91 25Q-83 17-75 25 M-91 19Q-83 11-75 19"/>
+        <text id="pilot-distance-title" class="caption" x="-66" y="25"></text>
+        <text id="pilot-altitude" class="primary" x="-92" y="61"></text>
+        <text id="pilot-alt-unit" class="unit" x="91" y="59"></text>
+        <text id="pilot-trend" class="key" x="-92" y="86"></text>
+        <text id="pilot-rate" class="value" x="91" y="86"></text>
+        <text class="key" x="-92" y="107">ACROSS</text>
+        <text id="pilot-across" class="value" x="91" y="107"></text>
+      </g>
+    </g>
+    <g id="pilot-compact" display="none">
+      <path d="M-166 -19H176V29H-176V-9Z" fill="url(#pilot-glass)" stroke="none"/>
+      <text id="pilot-compact-primary" y="0"></text>
+      <text id="pilot-compact-secondary" y="19"></text>
+    </g>
+  </g>
+  <g id="pilot-info">
+    <g id="pilot-tank" role="group" aria-label="Propellant">
+      <text y="-14" class="caption">PROPELLANT</text>
+      <text id="pilot-fuel" class="primary" y="10"></text>
+      <path d="M-55 24H55" opacity=".4"/>
+      <path id="pilot-fuel-bar" stroke-width="4" stroke-dasharray="9 2"/>
+    </g>
+    <g id="pilot-legend" role="group" aria-label="Flight mode">
+      <text id="pilot-mode" y="-9" class="caption"></text>
+      <text id="pilot-reference" y="14"></text>
+    </g>
+  </g>
+  <g id="pilot-gaze" display="none">
+    <circle r="2" fill="currentColor"/><path d="M-10 -3v6 M10 -3v6 M-3 -10h6 M-3 10h6"/>
+  </g>
+  <text id="pilot-look-label" class="caption"></text>
+  <g id="pilot-bow">
+    <path d="M-25 -5V5M25 -5V5M-5 -25H5M-5 25H5 M-35 0H-25M25 0H35 M0 -35V-25 M0 25V35"/>
+    <use href="#pilot-pointer"/><text></text>
+  </g>
+  <g id="pilot-body">
+    <path d="M-8 -16H-16V-8 M8 -16H16V-8 M-16 8V16H-8 M16 8V16H8"/>
+    <use href="#pilot-pointer"/><text></text>
+  </g>
+  <g id="pilot-velocity">
+    <path d="M-9 0a9 9 0 1 0 18 0a9 9 0 1 0-18 0M-17 0H-9 M9 0H17 M0 -16V-9"/>
+    <use href="#pilot-pointer"/><text></text>
+  </g>
+  <g id="pilot-aim">
+    <path d="M0 -7L7 0 0 7 -7 0Z"/>
+    <use href="#pilot-pointer"/><text></text>
+  </g>
+  <g id="pilot-goal">
+    <path d="M0 -14L12 -7V7L0 14L-12 7V-7Z"/>
+    <use href="#pilot-pointer"/><text></text>
+  </g>
+  <g id="pilot-divert">
+    <path d="M-10 8L0 -9L10 8 M-6 10H6"/>
+    <use href="#pilot-pointer"/><text></text>
+  </g>
+  <text id="pilot-roll"></text>
+  <text id="pilot-status"></text>
+</svg>

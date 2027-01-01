@@ -7,6 +7,8 @@ import { createShipViewer, type ViewerState } from './shipViewer';
 class FrameStub extends EventTarget {
   title = '';
   src = '';
+  clientWidth = 800;
+  clientHeight = 600;
   attributes = new Map<string, string>();
   connected = false;
   contentDocument = null;
@@ -44,12 +46,12 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
-function mount() {
+function mount(pixelRatio = (_w: number, _h: number) => 1.5) {
   const states: ViewerState[] = [];
   const onClose = vi.fn();
   const viewer = createShipViewer({
     stage: { append: (frame: FrameStub) => { frame.connected = true; } } as unknown as HTMLElement,
-    backendOrigin: 'http://backend.test', onState: state => states.push(state), onClose, onNavigate: vi.fn(), onFly: vi.fn(),
+    pixelRatio, backendOrigin: 'http://backend.test', onState: state => states.push(state), onClose, onNavigate: vi.fn(), onFly: vi.fn(),
   });
   return { viewer, states, onClose, phase: () => states.at(-1)?.phase, error: () => {
     const state = states.at(-1);
@@ -78,6 +80,67 @@ it('shows a sandboxed frame once it is ready, stops it on close and reuses it', 
   expect(visibility(frame)).toEqual([true, false, true]);
   expect(frames).toHaveLength(1);
   expect(requests).toHaveLength(1);
+});
+
+it.each([starship, drover])('sends the current density to $name on resize and cached reopen', async ship => {
+  let density = 1.5;
+  const policy = vi.fn(() => density);
+  const { viewer } = mount(policy);
+  viewer.open(ship, 'cutaway');
+  await settle();
+  const [frame] = frames;
+  send(frame, { type: 'shipyard:ready' });
+  expect(policy).toHaveBeenCalledWith(800, 600);
+  const sent = () => frame.contentWindow.postMessage.mock.lastCall?.[0];
+  expect(sent()).toEqual({ type: 'shipyard:visible', visible: true, pixelRatio: 1.5 });
+  frame.clientWidth = 900;
+  density = 1;
+  viewer.resize();
+  expect(policy).toHaveBeenLastCalledWith(900, 600);
+  expect(sent().pixelRatio).toBe(1);
+  viewer.close();
+  viewer.resize();
+  expect(sent().visible).toBe(false);
+  density = 0.5;
+  viewer.open(ship, 'cutaway');
+  expect(sent().pixelRatio).toBe(0.5);
+  expect(frames).toHaveLength(1);
+});
+
+it.each(ships.filter(ship => ship.flight))('resizes the embedded $name renderer without navigating or redrawing twice', ship => {
+  let density = 1.5;
+  const { viewer } = mount(() => density);
+  viewer.open(ship, 'cutaway');
+  const [frame] = frames;
+  const canvas = Object.assign(new EventTarget(), { clientWidth: 800, clientHeight: 600, width: 800, height: 600 });
+  const page = Object.assign(new EventTarget(), { querySelector: () => canvas, querySelectorAll: () => [] });
+  let current = 1;
+  const render = vi.fn();
+  const renderer = {
+    domElement: canvas, getPixelRatio: () => current,
+    setDrawingBufferSize: vi.fn((width: number, height: number, ratio: number) => {
+      current = ratio;
+      canvas.width = Math.floor(width * ratio);
+      canvas.height = Math.floor(height * ratio);
+    }),
+  };
+  const href = new URL(frame.src, 'https://app.test/').href;
+  const view = Object.assign(new EventTarget(), { location: { href }, shipViewer: { renderer, render } });
+  Object.assign(frame, { contentWindow: view, contentDocument: page });
+  frame.dispatchEvent(new Event('load'));
+  viewer.resize();
+  expect(render).toHaveBeenCalledOnce();
+  expect(renderer.setDrawingBufferSize).toHaveBeenCalledWith(800, 600, 1.5);
+  density = 2;
+  viewer.resize();
+  expect([canvas.width, canvas.height]).toEqual([1600, 1200]);
+  canvas.clientWidth = 600;
+  view.dispatchEvent(new Event('resize'));
+  expect([canvas.width, canvas.height]).toEqual([1200, 1200]);
+  expect(render).toHaveBeenCalledTimes(3);
+  expect(view.location.href).toBe(href);
+  viewer.close();
+  expect(frame.connected).toBe(false);
 });
 
 it('keeps a frame that finishes loading after the visitor left stopped', async () => {

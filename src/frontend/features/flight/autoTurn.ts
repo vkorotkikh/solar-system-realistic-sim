@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { courseMargin } from './courseSweep';
 import type { Command, GuidanceInput, NavBody } from './guidance';
 import { approachRadius } from './orbitTarget';
 
@@ -19,14 +20,14 @@ function clears(body: NavBody, offset: Vector3, velocity: Vector3, radius = body
 /** One braking manoeuvre in the selected planet's frame. Close to the
  * planet retain orbital motion in the existing plane. No transfer to the
  * specified radius or plane is attempted here. */
-export function autoTurn(input: GuidanceInput): Command {
+export function autoTurn(input: GuidanceInput, level = false): Command {
   const { target, bow, maxAccel } = input;
   const offset = input.position.clone().sub(target.centre);
   const velocity = input.velocity.clone().sub(target.velocity);
   const range = Math.max(1, offset.length());
   // A gas giant can undo a velocity match during one turn even outside
   // the transfer handoff radius. Keep orbital speed there as well.
-  const local = target.mu > 0 && (range <= approachRadius(input.orbit)
+  const local = target.mu > 0 && (level || range <= approachRadius(input.orbit)
     || target.mu * input.turnSeconds / range ** 2 > STOP_SPEED);
   const circular = Math.sqrt(target.mu / range);
   const radial = offset.clone().normalize();
@@ -38,7 +39,11 @@ export function autoTurn(input: GuidanceInput): Command {
     // A fleeting match outside the planet's Hill sphere is not an orbit.
     const sun = input.bodies.find(b => b.name === 'Sun');
     if (!sun || range < target.centre.distanceTo(sun.centre) * Math.cbrt(target.mu / (3 * sun.mu))) {
-      return { direction: bow.clone(), acceleration: 0, phase: 'Orbit safe', complete: true };
+      // Meeting the velocity tolerance can still leave periapsis inside the advisory margin.
+      const guard = target.radius + courseMargin(target.radius);
+      const warning = range <= guard || !clears(target, offset, velocity, guard)
+        ? 'Low orbit · Check surface clearance' : undefined;
+      return { direction: bow.clone(), acceleration: 0, phase: 'Level off complete', complete: true, warning };
     }
   }
 

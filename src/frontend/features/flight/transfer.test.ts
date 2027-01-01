@@ -1,8 +1,11 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { J2000_JD } from '../../../constants';
+import { createSolarSystemCatalog } from '../../../sim/catalog';
+import { SolarSystemModel } from '../../../sim/solarSystemModel';
+import { courseMargin } from './courseSweep';
 import { FlightDirector, type GuidanceInput, type NavBody } from './guidance';
-import { MarsFlight } from './marsFlight';
+import { MarsFlight, solarField } from './marsFlight';
 import { approachRadius, orbitTarget } from './orbitTarget';
 import { transfer } from './transfer';
 
@@ -23,6 +26,46 @@ function flight(): GuidanceInput {
 }
 
 describe('Transfer guidance', () => {
+  it('steers toward a prograde flyby on both sides of the braking flip', () => {
+    const input = flight();
+    input.velocity.x += 1e6;
+    const prograde = input.bow.clone().cross(input.orbit.normal).normalize();
+    const outward = transfer(input);
+    const flip = transfer(input, true);
+    expect(outward.phase).toBe('Accelerating');
+    expect(flip.phase).toBe('Flip to brake');
+    expect(outward.direction.dot(prograde)).toBeGreaterThan(0);
+    expect(flip.direction.dot(prograde)).toBeGreaterThan(0);
+  });
+
+  it('chooses a consistent side for a direct polar approach', () => {
+    const input = flight();
+    input.bow.copy(input.orbit.normal);
+    input.position.copy(input.target.centre).addScaledVector(input.bow, -150e9);
+    input.velocity.addScaledVector(input.bow, 1e6);
+    const side = transfer(input).direction.projectOnPlane(input.bow);
+    expect(side.length()).toBeGreaterThan(1e-5);
+    expect(transfer(input, true).direction.dot(side)).toBeGreaterThan(0);
+  });
+
+  it('can coast past moving Earth during the flip after a retrograde departure', () => {
+    const catalog = createSolarSystemCatalog();
+    const solar = solarField(new SolarSystemModel(catalog), new Map(catalog.bodies.map(b => [b.id, b])));
+    const f = new MarsFlight(2461436.5, solar);
+    f.setCruiseG(5);
+    f.startNavigation('Earth', 'orbit', undefined, true);
+    // On this launch date a straight change from retrograde to prograde
+    // used to cross the planet as the ship turned for its braking burn.
+    f.advance(46_800);
+    expect(f.pilot?.phase).toBe('Flip to brake');
+    const { range, speed } = f.navigation;
+    f.stopNavigation();
+    f.advance(range / speed + 600);
+    expect(f.impact).toBeNull();
+    expect(f.navigation.radialSpeed).toBeGreaterThan(0);
+    expect(f.navigation.periapsisAltitude).toBeGreaterThan(courseMargin(earth.radius));
+  }, 15_000);
+
   it('reserves the coast during a flip, using closing speed in the moving target frame', () => {
     const input = flight();
     // The remaining powered braking distance is 495 Mm with 110 s of coast to spare.

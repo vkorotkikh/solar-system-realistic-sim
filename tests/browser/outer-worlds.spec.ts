@@ -75,11 +75,12 @@ test('focused outer worlds retain surface detail and Pluto has clear sky after o
   await expect(minor).not.toBeChecked();
   await expect(minor).toBeEnabled();
   await page.evaluate(async () => {
-    for (const id of ['toggle-play', 'now-time', 'toggle-labels', 'toggle-orbits']) document.getElementById(id)!.click();
+    for (const id of ['toggle-play', 'now-time', 'toggle-labels', 'toggle-orbits', 'toggle-realistic-scale']) document.getElementById(id)!.click();
     await new Promise(requestAnimationFrame); // Publish the paused positions before focusing.
   });
 
   await expect(minor).toBeDisabled();
+  await expect(page.locator('#toggle-realistic-scale')).not.toBeChecked();
   const jupiter = await focusAndMeasure(page, 'jupiter');
   const europa = await focusAndMeasure(page, 'moon-jupiter-europa');
   await page.locator('#toggle-realistic-scale').evaluate((input: HTMLInputElement) => input.click());

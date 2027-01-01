@@ -1,14 +1,17 @@
+import type { InteriorResize } from '../../../app/graphicsResolution';
 import { ship, type MarsFlight } from '../marsFlight';
 import { pods } from './cicPods';
 import { isCommandDeck, commandLevels, commandOffset, commandSector } from './commandLayout';
 import { levels, pitch } from './cutter';
 import type { BayAction } from '../bayDynamics';
 import { createInteriorScene, type InteriorMode, views } from './interiorScene';
+import { thrustControl } from './thrustControl';
 import panel from './panel.html?raw';
 import './board.css';
 
 type Options = {
   flight: MarsFlight;
+  resizeInterior: InteriorResize;
   isPaused(): boolean;
   pause(on: boolean): void;
   burn(g: number): void;
@@ -37,6 +40,7 @@ export function openInterior(options: Options, requested = 'stack', requestedDec
   };
   set('name', f.vehicle.name.toUpperCase());
   const canvas = byId<HTMLCanvasElement>('canvas');
+  const updateThrust = thrustControl(dlg, f, options.burn);
   const rate = byId<HTMLSelectElement>('rate');
   const deck = byId<HTMLSelectElement>('deck');
   const tabs = Array.from(dlg.querySelectorAll<HTMLButtonElement>('[data-view]'));
@@ -166,7 +170,6 @@ export function openInterior(options: Options, requested = 'stack', requestedDec
 
   function update() {
     const { bay, attitude, thermal } = f;
-    const interaction = !!f.impact || bay.requiresCoast || f.propellant <= 0;
     const paused = options.isPaused();
     const g = scene.gravity().multiplyScalar(1 / ship.standardGravity);
     set('g', g.length().toFixed(4) + ' g');
@@ -179,8 +182,7 @@ export function openInterior(options: Options, requested = 'stack', requestedDec
     const t = Math.floor(f.elapsed + 1e-8);
     set('time', [Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(pad).join(':'));
     set('pause', paused ? 'Resume' : 'Pause');
-    set('thrust', interaction ? 'Drive locked' : f.demand ? 'Cut thrust' : 'Burn 0.38 g');
-    button('thrust').disabled = interaction;
+    updateThrust();
     set('interlock', f.impact ? 'Impact with ' + f.impact + '. Return to flight to reset.'
       : !f.propellant ? 'CO₂ propellant depleted.' : bay.requiresCoast ? 'Drive interlock active. Finish bay operations and close the doors to burn.'
       : thermal.limited ? 'Thermal limit active. The drives are reducing thrust.' : '');
@@ -210,7 +212,9 @@ export function openInterior(options: Options, requested = 'stack', requestedDec
         set('speed', (-bay.speed).toFixed(1) + ' m/s');
       }
       for (const b of actions) b.disabled = paused || !bay.can(b.dataset.bay as BayAction, f.baySafe);
-      set('advice', paused ? 'Resume the simulation to continue bay operations.'
+      set('advice', f.route ? 'Cancel the route or wait for it to finish before operating the bay.'
+        : f.pilot?.active ? 'Disengage guidance before operating the bay.'
+        : paused ? 'Resume the simulation to continue bay operations.'
         : !f.baySafe ? 'Cut thrust and let the ship finish turning before operating the bay.'
         : bay.operation === 'launch' ? `Kite is flying out bow first. The doors stay open until the stern clears ${f.vehicle.name}.`
         : bay.launched && bay.can('close',true) ? 'Kite is in free flight. Close the empty bay to release the drive interlock.'
@@ -240,10 +244,6 @@ export function openInterior(options: Options, requested = 'stack', requestedDec
     options.pause(!options.isPaused());
     if (scene.crew) canvas.focus({preventScroll:true});
   };
-  button('thrust').onclick = () => {
-    options.burn(f.demand ? 0 : .38);
-    if (scene.crew) canvas.focus({preventScroll:true});
-  };
   for (const pod of pods) button(pod.name.toLowerCase()).onclick = () => activate('walk', 15, 0, pod);
   button('exit').onclick = options.close;
   // Let the modal's native cancel event handle Escape before the document's
@@ -262,7 +262,7 @@ export function openInterior(options: Options, requested = 'stack', requestedDec
   rate.onchange = () => { normalRate = Number(rate.value); options.setRate(normalRate); };
   for (const b of tabs) b.onclick = () => activate(b.dataset.view as InteriorMode);
   for (const b of actions) b.onclick = () => {
-    if (options.isPaused()) return;
+    if (!dlg.open || mode !== 'hangar' || b.disabled || options.isPaused()) return;
     f.operateBay(b.dataset.bay as BayAction);
     update();
   };
@@ -277,7 +277,7 @@ export function openInterior(options: Options, requested = 'stack', requestedDec
 
   try {
     dlg.showModal();
-    scene = createInteriorScene(canvas, f, deckNumber => activate('stack',deckNumber));
+    scene = createInteriorScene(canvas, f, deckNumber => activate('stack',deckNumber), options.resizeInterior);
     activate(mode);
     if (catwalk && f.bay.locked) setCatwalk(true);
   } catch (err) {

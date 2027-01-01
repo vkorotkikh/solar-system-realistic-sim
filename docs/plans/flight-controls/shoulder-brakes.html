@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hyperion · Shoulder brake study</title>
+<style>
+  :root {color-scheme:dark; --ink:#f3f6f4; --dim:#abc0c5; --ice:#7be4ed; --amber:#ffc471; --rule:#30414a}
+  * {box-sizing:border-box}
+  body {margin:0; background:#081115; color:var(--ink); font:16px/1.5 system-ui,sans-serif; font-variant-numeric:tabular-nums}
+  main {width:min(1060px,92%);margin:36px auto 64px}
+  header, .row {display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
+  header {border-block:1px solid var(--rule);padding:11px 0}
+  strong, a, output {color:var(--ice)}
+  small, header, h2, dt {font:600 12px/1.45 ui-monospace,monospace;letter-spacing:.09em;text-transform:uppercase;color:var(--dim)}
+  h1 {font-size:clamp(32px,5vw,54px);line-height:1.08;letter-spacing:-.045em;margin:26px 0 12px}
+  h2 {color:var(--ice);font-size:14px;margin:0 0 12px}
+  p {margin:8px 0 16px;color:#cfdbde}
+  .intro {font-size:18px;max-width:79ch}
+  .lab {display:grid;grid-template-columns: minmax(255px, 32%) 1fr;gap:3.5%;padding:22px 0;border-top:1px solid var(--rule);margin-top:26px}
+  label {cursor:pointer}
+  input {accent-color:var(--ice);cursor:pointer;vertical-align:middle}
+  input[type=range] {width:100%;margin:5px 0 13px;height:25px}
+  input[type=checkbox]{width:17px;height:17px;margin:0 9px 1px 0}
+  input:focus-visible, a:focus-visible, summary:focus-visible {outline:2px solid var(--amber);outline-offset:3px}
+  .hero {font-size:clamp(40px,5vw,60px);font-weight:620;letter-spacing:-.05em;line-height:1.2}
+  .tag {color:var(--amber);font-size:14px}
+  svg {display:block;width:100%;margin:8px 0}
+  dl {display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:12px 0 0}
+  dd {margin:3px 0 0;font-size:clamp(18px,2vw,24px);line-height:1.2}
+  section {border-top:1px solid var(--rule);padding:20px 0 8px}
+  table {width:100%;border-collapse:collapse;text-align:right}
+  th,td {padding:.66em .5em;border-bottom:1px solid #22323b}
+  th {color:var(--dim);font-size:14px;font-weight:500}
+  th:first-child,td:first-child{text-align:left}
+  tbody tr:has(:checked) {background:#123036;color:var(--ice)}
+  tbody tr {cursor:pointer}
+  tbody tr:hover {background:#1b353c}
+  tbody label {display:block}
+  .table {overflow-x:auto}
+  .note {font-size:14px;color:var(--dim);margin-top:12px}
+  .cols {display:grid;grid-template-columns:1fr 1fr;gap:32px}
+  summary {cursor:pointer;color:var(--ice);padding-block:10px}
+  li {margin-block:8px;color:#cfdbde}
+  @media(max-width:760px){
+    .lab,.cols {grid-template-columns:1fr;gap:16px}
+    main {margin-top:14px}
+    body {font-size:15px}
+    dl {grid-template-columns:repeat(2,1fr)}
+    tr {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-bottom:1px solid var(--rule)}
+    td {text-align:left;border:0;padding:.35em .6em}
+    td:first-child {grid-column:1/-1}
+    td::before {content:attr(data-title);display:block;color:var(--dim);font-size:12px}
+    thead {display:none}
+  }
+</style>
+<main>
+<header><strong>Hyperion &nbsp; / &nbsp; Flight dynamics</strong><span>04 &nbsp; Shoulder engines</span></header>
+<h1>How hard can Hyperion brake?</h1>
+<p class="intro">At departure, the shoulders deliver <strong>1&nbsp;g</strong> using only <strong>6.73%</strong> of reactor capacity. The magnets and their supports set the limit. As the ship gets lighter, the same force gives you more braking.</p>
+<div class="lab">
+  <div>
+    <h2>Ship loading</h2>
+    <div class="row"><label for="fuel">CO₂ remaining</label><output id="fuelValue" for="fuel"></output></div>
+    <input id="fuel" type="range" min="0.1" max="100" step="0.1" value="100">
+    <div class="row"><label for="speed">Closing speed</label><output id="speedValue" for="speed"></output></div>
+    <input id="speed" type="range" min="1" max="100" value="1">
+    <label><input id="kite" type="checkbox" checked>Kite docked</label>
+    <p class="note" id="mass"></p>
+    <h2>In the pilot seat</h2>
+    <p>Select <strong>Brakes</strong> to hold your heading and request 1 g. Use <strong>+</strong> to increase the burn when the limit rises. Cut thrust with <strong>X</strong> at zero speed to avoid reversing.</p>
+  </div>
+  <div aria-live="polite">
+    <div class="row"><output id="ceiling" class="hero"></output><span class="tag" id="fit"></span></div>
+    <div class="row"><small>Selectable braking limit</small><small>CO₂ load &nbsp; 100% → 0.1%</small></div>
+    <svg viewBox="0 0 560 155" role="img" aria-label="Maximum acceleration increases as tank load falls">
+      <g stroke="#30414a" fill="none"><path d="M8 15H552 M8 71H552 M8 127H552"/><path stroke-dasharray="3 5" d="M144 15V127 M280 15V127 M416 15V127"/></g>
+      <g fill="#abc0c5" font-size="13"><text x="8" y="148">Full</text><text x="280" text-anchor="middle" y="148">Half tanks</text><text x="552" text-anchor="end" y="148">Near empty</text></g>
+      <path id="curve" stroke="#7be4ed" fill="none" stroke-width="3"/>
+      <path id="guide" stroke="#ffc471" stroke-dasharray="4 3"/>
+      <circle id="point" r="6" fill="#ffc471"/>
+      <g font-size="15" fill="#f3f6f4"><text id="start" x="8" y="104"/><text id="finish" x="552" y="15" text-anchor="end"/></g>
+    </svg>
+    <dl>
+      <div><dt>Axial force</dt><dd id="force"></dd></div>
+      <div><dt>Reactor input</dt><dd id="power"></dd></div>
+      <div><dt>CO₂ flow</dt><dd id="flow"></dd></div>
+      <div><dt>Time to stop</dt><dd id="time"></dd></div>
+      <div><dt>Stop distance</dt><dd id="distance"></dd></div>
+      <div><dt>Heat retained</dt><dd id="heat"></dd></div>
+    </dl>
+    <p class="note" id="budget"></p>
+  </div>
+</div>
+<section>
+<h2>Compare designs at departure mass</h2>
+<p>Select a row to try that design above. Only the 26 T bank is installed in the simulator.</p>
+<div class="table">
+  <table aria-label="Shoulder magnet designs at full departure mass">
+    <thead><tr><th>Field at throat</th><th>Rated</th><th>Ideal limit</th><th>Reactor input</th><th>Winding</th><th>Hoop stress</th><th>Heat retained</th></tr></thead>
+    <tbody id="designs"></tbody>
+  </table>
+</div>
+<p class="note">The ideal limit assumes perfect magnetic pressure utilization. The ratings leave a small margin. Calculations use four equal engines and the same coil dimensions for every row. Tesla (T) measures field strength. One petawatt (PW) is 10¹⁵ watts.</p>
+</section>
+<section class="cols">
+<div>
+  <h2>Why keep 1 g at launch?</h2>
+  <p>The loaded ship needs 4.265 GN along the hull. Canting each engine outward by 14° clears the ship but raises total nozzle thrust to 4.395 GN. Each shoulder supplies 1.099 GN, close to its ideal 1.137 GN ceiling.</p>
+  <p>The 26 T winding is already near the project limits of 153 A/mm² and 1.02 GPa. A brief overload still puts the full magnetic load on the supports.</p>
+</div>
+<div>
+  <h2>What would a refit buy?</h2>
+  <p><strong>1.5 g at 32 T</strong> is a reasonable next design target in this fictional setting. <strong>2 g at 38 T</strong> requires more than twice the current hoop stress capacity. Both need improved windings, feeds, local cooling, thrust frames and reverse-load restraints.</p>
+  <p>Apparent gravity points toward the overhead during reverse thrust. For planned stops the autopilot still turns the ship and uses the much larger main drives.</p>
+</div>
+</section>
+<section>
+<h2>Assumptions and evidence</h2>
+<p>The reactor supplies up to 1,100 PW. The game retains only 2.3 parts per billion of drive power as heat, plus 10 MW of auxiliary load. Even the current ship relies on speculative heat removal. A rough shipyard estimate of 0.8 GW of X-rays per shoulder would overwhelm the roughly 3 GW radiators if fully absorbed.</p>
+<p>CO₂ is reaction mass. The fictional reactor uses deuterium, whose consumption the game omits. For a sense of scale, using only the two <a href="https://mipse.eecs.umich.edu/files/Gomez_presentation.pdf#page=2">primary D–D fusion branches</a> equally gives about 3.65 MeV per pair of <a href="https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=958143#page=48">deuterons</a>. Supplying 74 PW would take roughly 846 kg of deuterium per second even with perfect energy recovery in that example. Burning fusion products would change that estimate.</p>
+<p>For scale, the <a href="https://arxiv.org/abs/2308.12301">SPARC test coil</a> reached 20.1 T at its conductor. The <a href="https://nationalmaglab.org/user-facilities/dc-field/magnets-instruments/superconducting-magnets/scm-32-t/">MagLab 32 T magnet</a> has a 34 mm bore. Hyperion assumes a 3.7 m winding bore and a 1.87 m plasma throat. These experiments do not validate a spacecraft drive.</p>
+<p><a href="https://www.syfy.com/the-expanse/photos/the-science-of-the-expanse-season-1-episode-1">SYFY’s notes on The Expanse</a> describe a flip and burn. The shoulder engines and their ratings belong to this simulation.</p>
+<details>
+  <summary>Equations and scope</summary>
+  <ul>
+    <li>Reference mass = 270,000 t dry + 204 t crew + 2,500 t Kite + 162,168.51 t CO₂. The curve shows continuous force-limited acceleration. The pilot command rounds down to 0.01 g. Zero fuel cuts thrust.</li>
+    <li>Ideal force per nozzle = C<sub>F</sub> πr² B² / (2μ₀), using r = 0.935 m and C<sub>F</sub> ≈ 1.53946 from the shipyard’s <a href="https://www.grc.nasa.gov/www/k-12/airplane/rktthsum.html">ideal gas nozzle approximation</a>. Its magnetic pressure bound is a design assumption. The mean winding radius is 2.03 m and hoop thickness is 0.54 m.</li>
+    <li>Gross thrust = mass × selected acceleration / cos(cant). <a href="https://descanso.jpl.nasa.gov/SciTechBook/series4/Electric_Propulsion_2nd_edition.pdf#page=44">Classical jet power</a> = gross thrust × 32,000 km/s ÷ 2. Divide by 95% efficiency for drive input. The game charges one tenth of classical propellant flow. This economy cannot describe that same physical exhaust by itself.</li>
+    <li>Braking opposite velocity in empty space at constant commanded acceleration a, from speed v, gives t = 1.2 s + v/a and d = 1.2 s × v + v²/(2a). The estimates include shutter travel. They exclude gravity, steering, sideways drift, changing nozzle temperature, damage, crew tolerance and relativistic effects.</li>
+  </ul>
+</details>
+</section>
+</main>
+<script>
+  // Fixed study inputs from Hyperion flight.json, arsia_brakes.py and thermal.ts.
+  const byId = id => document.getElementById(id);
+  const write = (id, value) => byId(id).textContent = value;
+  const tonnes = 162168.5101234805, reference = 270000 + 204 + 2500 + tonnes;
+  const g0 = 9.80665, axial = 1 / Math.hypot(1, Math.SQRT2 * Math.tan(Math.PI / 18));
+  const fits = [[26, 1], [32, 1.5], [38, 2], [46, 3]];
+  const format = (v, digits = 0) => v.toLocaleString('en-US', {minimumFractionDigits:digits, maximumFractionDigits:digits});
+  function load(massT, g) {
+    const thrust = massT * 1000 * g0 * g / axial;
+    const drive = thrust * 32e6 / (2 * .95);
+    return {thrust, inputPW:(drive + 10e6) / 1e15, heatMW:10 + 2.3e-15 * drive};
+  }
+  const mu0 = 4e-7 * Math.PI;
+  const headings = [...document.querySelectorAll('th')].map(th => th.textContent);
+  fits.forEach(([field, g], i) => {
+    const row = byId('designs').insertRow();
+    row.addEventListener('click', event => {
+      if (!event.target.closest('label')) row.querySelector('input').click();
+    });
+    const pressure = field ** 2 / (2 * mu0);
+    const ideal = 4 * 1.539455206 * Math.PI * .935 ** 2 * pressure * axial / (reference * 1000 * g0);
+    const winding = 2 * field * Math.hypot(2.03, .825) / (mu0 * 1.65 * .36);
+    const {inputPW, heatMW} = load(reference, g);
+    row.insertCell().innerHTML = '<label><input type="radio" name="fit" value="' + i + '"' + (i ? '' : ' checked') + '> ' + field + ' T · ' + (i ? 'Concept' : 'Installed') + '</label>';
+    [g.toFixed(1)+' g', ideal.toFixed(3)+' g', inputPW.toFixed(2)+' PW', (winding/1e6).toFixed(1)+' A/mm²',
+      (pressure*2.03/.54/1e9).toFixed(2)+' GPa', heatMW.toFixed(1)+' MW'].forEach((value, j) => {
+      const cell = row.insertCell();
+      cell.dataset.title = headings[j+1];
+      cell.textContent = value;
+    });
+  });
+  function update() {
+    const fuel = +byId('fuel').value, v = +byId('speed').value * 1000;
+    const [field, rated] = fits[+document.querySelector('input[name=fit]:checked').value];
+    const mass = p => 270000 + 204 + (byId('kite').checked ? 2500 : 0) + tonnes * p / 100;
+    const capacity = p => rated * (reference / mass(p));
+    const g = Math.floor(capacity(fuel) * 100) / 100;
+    const {thrust, inputPW, heatMW} = load(mass(fuel), g);
+    const t = v / (g * g0);
+    write('fuelValue', fuel + '%');
+    write('speedValue', v/1000 + ' km/s');
+    write('mass', format(mass(fuel)) + ' t including crew');
+    write('fit', field + (field === 26 ? ' T · Installed' : ' T · Hypothetical refit'));
+    write('ceiling', g.toFixed(2) + ' g');
+    write('force', (thrust*axial/1e9).toFixed(3) + ' GN');
+    write('power', inputPW.toFixed(2) + ' PW');
+    write('budget', (inputPW / 11).toFixed(2) + '% of reactor output · ' +
+      (thrust / 4e9).toFixed(3) + ' GN per nozzle at ignition');
+    write('heat', heatMW.toFixed(1) + ' MW');
+    write('flow', (thrust/320e6).toFixed(2) + ' kg/s');
+    write('time', format(1.2+t, 1) + ' s');
+    write('distance', format(v * (1.2+t/2)/1000, 2) + ' km');
+    const x = p => 552-5.44*p, y = p => 127 - (capacity(p)/rated-1)*165;
+    byId('curve').setAttribute('d', Array.from({length:101}, (_,p) => (p?'L':'M')+x(p)+' '+y(p)).join(' '));
+    byId('guide').setAttribute('d','M'+x(fuel)+' 127 V'+y(fuel));
+    byId('point').setAttribute('cx',x(fuel));
+    byId('point').setAttribute('cy',y(fuel));
+    write('start', capacity(100).toFixed(2)+' g');
+    write('finish', capacity(.1).toFixed(2)+' g');
+  }
+  document.addEventListener('input', update);
+  update();
+</script>
+</html>

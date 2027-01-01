@@ -37,6 +37,10 @@ test('filter and launch Acheron by keyboard, switch to a fresh Hyperion orbit an
   const pavonis = flight('launch-pavonis');
   const ascraeus = flight('launch-ascraeus');
   await expect(ascraeus).toBeEnabled({ timeout: 80_000 });
+  // Switching ships must retain the user's enlarged view for the end of flight.
+  await page.locator('summary[aria-controls="display-controls"]').click();
+  await page.locator('label:has(#toggle-realistic-scale)').click();
+  await expect(page.locator('#toggle-realistic-scale')).not.toBeChecked();
   await page.locator('#starship-tab').click();
   await flight('panel').locator(':scope > summary').click();
   await expect(search).toBeVisible();

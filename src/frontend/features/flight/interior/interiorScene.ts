@@ -3,6 +3,7 @@ import {
   PerspectiveCamera, PointLight, Raycaster, Scene, Texture, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import type { InteriorResize } from '../../../app/graphicsResolution';
 import { ship, type MarsFlight } from '../marsFlight';
 import { KITE } from '../bayDynamics';
 import { Crew } from './crew';
@@ -43,11 +44,13 @@ function buildFloor(n: number) {
 }
 
 /** Body-frame scene in metres. The simulator owns the one clock for the solar and interior views. */
-export function createInteriorScene(canvas: HTMLCanvasElement, flight: MarsFlight, pick: (deck:number) => void) {
+export function createInteriorScene(
+  canvas: HTMLCanvasElement, flight: MarsFlight, pick: (deck: number) => void, resizeInterior: InteriorResize,
+) {
   const controller = new AbortController();
   const { signal } = controller;
   const renderer = new WebGLRenderer({canvas, alpha:true, antialias:true});
-  renderer.setPixelRatio(Math.min(1.75, devicePixelRatio));
+  const resize = resizeInterior(renderer);
   const camera = new PerspectiveCamera(36,1,.035,1400);
   camera.up.set(0,0,1);
   const scene = new Scene();
@@ -81,7 +84,6 @@ export function createInteriorScene(canvas: HTMLCanvasElement, flight: MarsFligh
   let yaw = 0;
   let pitch = 0;
   let pointer: { id:number; x:number; y:number; distance:number } | undefined;
-  let previousW = 0, previousH = 0;
   let framed = 1;
   const pressed = new Set<string>();
   const ray = new Raycaster();
@@ -91,11 +93,8 @@ export function createInteriorScene(canvas: HTMLCanvasElement, flight: MarsFligh
 
   function size() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
-    if (!w || !h || (w === previousW && h === previousH)) return;
-    previousW = w;
-    previousH = h;
+    if (!resize(w, h)) return;
     camera.aspect = w/h;
-    renderer.setSize(w,h,false);
     const next = Math.min(1,camera.aspect);
     if (framed !== next && controls.enabled) {
       camera.position.sub(controls.target).multiplyScalar(framed/next).add(controls.target);

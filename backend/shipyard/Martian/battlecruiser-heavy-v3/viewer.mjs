@@ -21,6 +21,8 @@ $('aperture').textContent = data.hangar.openingWidthM + ' × ' + data.hangar.ope
 const canvas = document.querySelector('canvas');
 const renderer = new T.WebGLRenderer({canvas, antialias:true, alpha:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+// The Starship inspector can change resolution without resetting the camera.
+if (window.parent !== window) window.shipViewer = { renderer, render };
 renderer.toneMapping = T.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFShadowMap;

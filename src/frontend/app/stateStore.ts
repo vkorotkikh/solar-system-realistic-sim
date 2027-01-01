@@ -19,7 +19,7 @@ export interface SimulationState {
   julianDate: number;
   timeScaleDaysPerSec: number;
   timeScaleDirty: boolean;
-  /** Set during a flight only: the slider's speed, which the drawn Sun keeps. */
+  /** Saved slider speed while a flight controls the shared simulation clock. */
   sunTimeScaleDaysPerSec?: number;
   paused: boolean;
   followBodyId: string | null;
@@ -111,7 +111,7 @@ export function createSimulationState({
     route: null,
     transfer: { kind: 'empty' },
     backend: 'local',
-    useRealisticScale: false,
+    useRealisticScale: true,
     milkyWayMode: 'standard',
     focusedNearbySystemId: null,
     hoveredNearbySystemId: null,

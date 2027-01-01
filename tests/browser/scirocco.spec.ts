@@ -115,7 +115,9 @@ test('board Scirocco, walk under thrust and return to the same flight', async ({
     await expect(aboard('time')).not.toHaveText(time);
     await page.keyboard.up('w');
     await expect(aboard('contact')).toContainText('0.00 m/s  ·  Eye 1.49 m');
-    await aboard('thrust').click();
+    await expect(aboard('thrust')).toBeDisabled();
+    await aboard('cut').click();
+    await expect(aboard('cut')).toBeDisabled();
     await expect(aboard('co2-flow')).toHaveText('0.00 kg/s');
     await expect(aboard('contact')).toContainText('Strapped in');
     await aboard('strap').click();
@@ -180,7 +182,7 @@ test('launch a dropship from Scirocco, follow it and reset the flight', async ({
     await expect(flight(id)).toBeDisabled();
   }
   // A small residual rotation can accumulate between release and pause.
-  // The interlock must reject a new 5° command at that exact attitude.
+  // The interlock must reject a new 1° command at that exact attitude.
   const heldTurn = await flight('turn').innerText();
   expect(heldTurn).toMatch(/^0\.\d°$/);
   await page.locator('#space-canvas').press('w');

@@ -442,6 +442,7 @@ const sunCtrl = createSunController({
     get timeScaleDaysPerSec() { return simState.timeScaleDaysPerSec; },
     get sunTimeScaleDaysPerSec() { return simState.sunTimeScaleDaysPerSec; },
     get showSolarWind() { return dom.toggleSolarWind.checked; },
+    get pilotView() { return flight?.pilotViewRequested; },
     get useRealisticScale() { return simState.useRealisticScale; }
   },
   backendBaseUrl,
@@ -640,7 +641,7 @@ function updateLabels() {
     }
     // Last frame's final visibility drives the declutter hysteresis.
     const wasShown = sprite.visible;
-    sprite.visible = dom.toggleLabels.checked && updateBodyLabel(sprite, labelWorldPosition,
+    sprite.visible = !flight?.piloting && dom.toggleLabels.checked && updateBodyLabel(sprite, labelWorldPosition,
       earthApproach?.radiusAu(body) ?? bodyBaseRadiusAu(body), camera, viewportHeight);
     // Declutter ranks by physical size, so the order survives the scale toggle.
     if (sprite.visible) {
@@ -696,7 +697,11 @@ let earthView: ReturnType<typeof createEarthView> | undefined;
 let flight: ReturnType<typeof createFlightController> | undefined;
 let shipyard: ReturnType<typeof createShipyard> | undefined;
 /** The gallery stands in for the scene in the Starship view until a ship flies. */
-const showShips = () => shipyard?.setActive(workspace?.active === 'starship' && !flight?.active);
+const showShips = () => {
+  shipyard?.setActive(workspace?.active === 'starship' && !flight?.active);
+  // A launch or tab switch may change the resolution without changing the CSS size.
+  queueRendererResize();
+};
 let satelliteView: ReturnType<typeof createSatelliteController> | undefined;
 const flightOwnsCamera = () => !!(flight?.following || flight?.mapping);
 const earthBaseRadius = () => earthView?.active ? EARTH_RADIUS_KM / AU_KM : bodyBaseRadiusAu(earthBody);
@@ -830,6 +835,9 @@ const surfaceMaps = ownDisposable(createPlanetSurfaceMaps({
   }),
   textureLoader,
   maxAnisotropy,
+  highResolutionMars: renderer.capabilities.maxTextureSize >= 8192
+    && ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8) > 4
+    && !(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData,
   upload: (texture) => renderer.initTexture(texture),
 }));
 // Marks the canvas once every map is applied or has fallen back, so browser tests can wait for
@@ -900,9 +908,15 @@ solarSystemGroup.add(kuiperDensityBand.group);
 
 function applyBeltVisibility() {
   asteroidBeltRenderer.setVisible(dom.toggleAsteroids.checked);
-  if (asteroidDensityBand) asteroidDensityBand.group.visible = dom.toggleAsteroids.checked;
   kuiperBeltRenderer.setVisible(dom.toggleKuiper.checked);
-  kuiperDensityBand.group.visible = dom.toggleKuiper.checked && simState.useRealisticScale;
+  updateDensityBands();
+}
+
+// The shaded population estimates are map overlays. Keep the actual bodies visible.
+function updateDensityBands() {
+  const show = !flight?.piloting;
+  if (asteroidDensityBand) asteroidDensityBand.group.visible = show && dom.toggleAsteroids.checked;
+  kuiperDensityBand.group.visible = show && dom.toggleKuiper.checked && simState.useRealisticScale;
 }
 applyBeltVisibility();
 function reportAsteroidCatalog(
@@ -1019,6 +1033,12 @@ const MOON_ORBIT_MIN_REFRESH_DAYS = 30;
 let moonOrbitRefreshCursor = 0;
 /** Keeps drawn orbits on the moons as they precess, with a fixed cost per frame. */
 function refreshMoonOrbitLines() {
+  updateDensityBands();
+  // Planet paths would cross the visor. Respect the display setting again on exit.
+  if (flight?.piloting) {
+    for (const line of orbitLines) line.visible = false;
+    return;
+  }
   // Hundreds of small-moon paths can obscure a ship on approach to the outer planets.
   // Reapply after worker snapshots and on paused camera switches. Keep all bodies in motion.
   const showMinor = showMoons && dom.toggleOrbits.checked && !flight?.following;
@@ -1125,6 +1145,10 @@ function focusBody(bodyId: string, hardSnap = false) {
 
 function updateZoomStatus() {
   if (!dom.statusZoom) return;
+  if (flight?.piloting) {
+    if (dom.statusZoom.textContent !== 'Pilot view') dom.statusZoom.textContent = 'Pilot view';
+    return;
+  }
   const local = earthNavigation?.telemetry;
   if (local && earthApproach?.scale) {
     const scale = earthApproach.scale;
@@ -1634,28 +1658,39 @@ function updateCameraClipPlanes() {
 const resolution = bindGraphicsResolution(
   dom.resolution, dom.resolutionSize, runtimeUiConfig, renderer.getContext(), resizeRenderer, startup.signal
 );
-function resizeRenderer() {
+function resizeRenderer(openingInterior = false) {
   if (startup.signal.aborted || !recovery.available) return;
   const w = dom.canvas.clientWidth;
   const h = dom.canvas.clientHeight;
   if (w <= 0 || h <= 0) return;
   const requested = renderPixelRatio(runtimeUiConfig, window.devicePixelRatio);
-  const pixelRatio = resolution.ratio(requested, w, h);
-  if (renderer.getPixelRatio() !== pixelRatio) {
+  // Flights keep running in the background while Solar System or Earth owns the camera.
+  const inFlight = workspace?.active === 'starship' && !!flight?.active;
+  // The interior draws on a separate canvas. Avoid two supersampled buffers while aboard.
+  const pixelRatio = inFlight && (openingInterior || flight?.aboard)
+    ? Math.min(1, requested)
+    : resolution.ratio(requested, w, h, inFlight, !!flight?.piloting);
+  const ratioChanged = renderer.getPixelRatio() !== pixelRatio;
+  const aspectChanged = camera.aspect !== w / h;
+  if (ratioChanged && (inFlight || runtimeUiConfig.renderScale === 2)) {
     // A smaller viewport can lift a limit. Never apply its higher ratio to the old size.
-    if (runtimeUiConfig.renderScale === 2) renderer.setDrawingBufferSize(w, h, pixelRatio);
-    else renderer.setPixelRatio(pixelRatio);
+    renderer.setDrawingBufferSize(w, h, pixelRatio);
+  } else {
+    if (ratioChanged) renderer.setPixelRatio(pixelRatio);
+    if (dom.canvas.width !== Math.floor(w * pixelRatio) || dom.canvas.height !== Math.floor(h * pixelRatio) || aspectChanged) {
+      renderer.setSize(w, h, false);
+    }
   }
-  if (dom.canvas.width !== Math.floor(w * pixelRatio) || dom.canvas.height !== Math.floor(h * pixelRatio) || camera.aspect !== w / h) {
-    renderer.setSize(w, h, false);
+  if (aspectChanged) {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
   resolution.report(pixelRatio < requested);
 }
 let rendererResizeFrame = 0;
-window.addEventListener('resize', resizeRenderer);
-startup.defer(() => window.removeEventListener('resize', resizeRenderer));
+const onWindowResize = () => resizeRenderer();
+window.addEventListener('resize', onWindowResize);
+startup.defer(() => window.removeEventListener('resize', onWindowResize));
 startup.defer(() => {
   if (rendererResizeFrame) window.cancelAnimationFrame(rendererResizeFrame);
   rendererResizeFrame = 0;
@@ -1815,7 +1850,7 @@ function selectBody(bodyId: string, follow: boolean) {
 }
 
 dom.canvas.addEventListener('dblclick', (e) => {
-  if (earthView?.active) return;
+  if (earthView?.active || flight?.piloting) return;
   const rect = dom.canvas.getBoundingClientRect();
   const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
   const ndcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -1836,14 +1871,22 @@ flight = ownDisposable(createFlightController({
   mars: bodyNodes.get('mars'), camera, controls, canvas: dom.canvas,
   time: timeController, scale: dom.toggleRealisticScale, signal: startup.signal,
   setPaused, focusMars: () => selectBody('mars', true), focusSun: () => selectBody('sun', true),
-  earthActive: () => !!earthView?.active,
   openView: view => workspace?.select(view),
+  resizeInterior(interior) {
+    // Release the boost before allocating the second buffer. Recheck even if boarding fails.
+    resizeRenderer(true);
+    queueRendererResize();
+    return resolution.resizeInterior(interior);
+  },
+  setPilotPanel: panelController.setPilot,
+  resizeViewport: resizeRenderer,
   setMobilePanel: open => { if (window.innerWidth <= 1100) panelController.setOpen(open); },
   onFlightChange: showShips,
   onLoading: (message, failed) => shipyard?.setBusy(message, failed),
 }));
 shipyard = createShipyard({
   shell: dom.viewportShell, backendOrigin: runtimeUiConfig.backendOrigin, signal: startup.signal,
+  resolution: resolution.inspector,
   fly: ship => flight?.launch(ship),
 });
 
@@ -1976,7 +2019,8 @@ model.update(simState.julianDate);
 if ('Worker' in window) modelWorkerController.start();
 updateSceneBodies();
 earthApproach?.apply(true);
-if (simState.useRealisticScale) applyScaleMode();
+// The checkbox may have changed while the startup catalog was loading.
+applyScaleMode();
 focusBody('sun', true);
 updateCameraMode('focus', 'sun');
 controls.update();
@@ -2005,7 +2049,7 @@ const frameLifecycle = createFrameLifecycle({
     { name: 'rotations', run: () => { updateBodyRotations(simState.julianDate); faceMoonTowardEarth(); } },
     { name: 'asteroids', run: syncAsteroidBeltInputs },
     { name: 'kuiper', run: () => { kuiperBeltUpdater.update(simState.julianDate); } },
-    // Controller gates decorative motion, including the Sun's time-lapse in flight. Scientific inputs remain simulation JD.
+    // Solar rotation and wind follow the same date as the flight.
     { name: 'sun', run: ({ timestamp }) => sunCtrl.update(simState.julianDate, timestamp * 0.001) },
     // Ahead of render: picks the label's row and whether the real GONG lines are drawn.
     { name: 'observed-field', run: updateObservedField },
@@ -2020,6 +2064,8 @@ const frameLifecycle = createFrameLifecycle({
     { name: 'follow', run: updateFollowTarget },
     { name: 'camera-actions', run: () => viewportCamera.applyPendingActions() },
     { name: 'controls', run: ({ deltaSeconds }) => {
+      // OrbitControls.update() levels the camera even with input disabled.
+      if (flight?.piloting) return;
       if (earthNavigation) earthNavigation.update(deltaSeconds);
       else controls.update();
     } },
@@ -2056,7 +2102,8 @@ const frameLifecycle = createFrameLifecycle({
         else renderer.render(scene, camera);
       }
     } },
-    { name: 'hud', run: () => timeController.updateHud(sunCtrl.lapseRateDaysPerSec) },
+    { name: 'pilot-hud', run: () => flight?.renderPilotHud() },
+    { name: 'hud', run: () => timeController.updateHud() },
     { name: 'body-info', run: ({ timestamp }) => refreshBodyInfoDistance(timestamp) },
     { name: 'moon-status', run: ({ timestamp }) => refreshMoonStatus(timestamp) },
     { name: 'zoom-status', run: updateZoomStatus }

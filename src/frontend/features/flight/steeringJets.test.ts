@@ -1,13 +1,31 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
-import { Mesh, MeshStandardMaterial, Raycaster, ShaderMaterial, Vector3, type BufferGeometry } from 'three';
+import { Group, Mesh, MeshStandardMaterial, Raycaster, ShaderMaterial, Vector3, type BufferGeometry } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { expect, it } from 'vitest';
 import { carrierJets } from './carrierJets';
 import { rigHullEffects } from './hullEffects';
 import { MarsFlight } from './marsFlight';
 import { jetDiameters, jetSpread } from './rcsPhysics';
+import { rigSteeringJets } from './steeringJets';
 import { arsia, ascraeus, kite, pavonis, scirocco } from './vehicles';
+
+it('keeps the jets dark when the drive handles the turn before the first rendered frame', () => {
+  const model = new Group();
+  const jets = rigSteeringJets(model, [], scirocco);
+  const field = () => [{ name: 'Mars', centre: new Vector3(), mu: 4.28284e13, radius: 3_389_500 }];
+  const flight = new MarsFlight(2451545, field, scirocco);
+  flight.driveAssist = true;
+  flight.demand = .38;
+  flight.nudge(0, .002);
+  flight.advance(.1);
+  expect(Math.abs(flight.attitude.torque.x)).toBeGreaterThan(1e6);
+  expect(flight.attitude.rcsFlow).toBeLessThan(1e-10);
+  jets.update(flight); // No observer sample available yet.
+  const banks = model.getObjectsByProperty('name', 'Steering exhaust');
+  expect(banks).toHaveLength(12);
+  expect(banks.some(bank => bank.visible)).toBe(false);
+});
 
 it('matches all 36 Scirocco steering exhausts to their exported aperture centres and radii', async () => {
   const bytes = readFileSync(new URL('../../../../backend/shipyard/Martian/assault-carrier/scirocco.glb', import.meta.url));

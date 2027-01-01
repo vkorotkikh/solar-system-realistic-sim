@@ -9,7 +9,7 @@ export const FLARE_SLOTS = 4;
 
 /**
  * Share of a structure's height above the surface kept when the Sun is drawn enlarged (owner
- * decision D3). At the default scale the Sun is about 53 times its real size (0.246 AU against
+ * decision D3). At the enlarged scale the Sun is about 53 times its real size (0.246 AU against
  * 0.00465 AU), so true heights multiplied by the display radius would send coronal points more
  * than about 4 solar radii out beyond Earth's orbit.
  */

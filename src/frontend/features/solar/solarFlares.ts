@@ -362,14 +362,13 @@ export class SolarFlareManager {
         this.lastPhysicsDrivenSpawnSec = -Infinity;
     }
 
-    update(dtSec: number, activity: number, sunRadiusAu: number, physicsState: SolarPhysicsStatePayload | null = null, timeSec = 0,
-        launchEpochJdTdb = physicsState?.epoch_jd_tdb) {
+    update(dtSec: number, activity: number, sunRadiusAu: number, physicsState: SolarPhysicsStatePayload | null = null, timeSec = 0) {
         if (!(dtSec > 0 && Number.isFinite(dtSec))) dtSec = 0;
         this.timeSinceLastSpawn += dtSec;
         // The controller's first draw has dt=0. Later frozen frames can rescale
         // existing events, but a refreshed snapshot must wait for motion.
         if (physicsState && (this.firstFrame || dtSec > 0)) {
-            this.syncFromPhysicsState(physicsState, sunRadiusAu, timeSec, activity, launchEpochJdTdb);
+            this.syncFromPhysicsState(physicsState, sunRadiusAu, timeSec, activity);
         }
         this.firstFrame = false;
 
@@ -399,9 +398,9 @@ export class SolarFlareManager {
         }
     }
 
-    /** Each feature launches once per `epoch`: the snapshot's own, unless the drawn Sun runs ahead of it. */
-    syncFromPhysicsState(physicsState: SolarPhysicsStatePayload, sunRadiusAu: number, timeSec: number, activity = 0.5,
-        epoch = physicsState.epoch_jd_tdb) {
+    /** Each feature can launch once per snapshot epoch. */
+    syncFromPhysicsState(physicsState: SolarPhysicsStatePayload, sunRadiusAu: number, timeSec: number, activity = 0.5) {
+        const epoch = physicsState.epoch_jd_tdb;
         const features = physicsState.corona?.features;
         if (!Number.isFinite(epoch) || !Number.isFinite(timeSec)
             || !Array.isArray(features) || !features.length || this.events.length >= this.maxEvents) return 0;

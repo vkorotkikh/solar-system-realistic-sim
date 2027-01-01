@@ -491,8 +491,11 @@ Martian ships. **Look inside** opens a cutaway in the tab, also for Starship
 Block 3 and Drover Heavy, which cannot be flown yet. Those two models need the
 backend. The Martian ships work with the frontend alone.
 
-A ship flies on while you look at **Solar System**. Choose **Starship** to
-return to it.
+The ship, planets, Sun’s rotation and solar wind share the [flight clock](docs/flight-timing.md).
+Choose **Flight → Time scale → Real time** for 1×. The ship keeps flying while
+you look at **Solar System**. Use **Hold flight & explore Sun** to freeze the
+ship and regain the solar speed slider. Returning to **Starship** restores
+the flight date and your controls.
 
 | Ship | Length | Dry mass | Command limit | Configuration |
 | --- | ---: | ---: | ---: | --- |
@@ -564,30 +567,116 @@ Each turret holds 12 rounds. A cassette from its own shipboard reserve refills t
 Use **Overview** to tap a hull plate, then try **Kinetic hit** or **Missile blast**.
 The [range](backend/shipyard/Martian/battlecruiser-heavy-v3/range.html) runs its own clock and ship state.
 
-**Fly to a planet.** Select a destination on the flight display and press **Autopilot**.
-The ship turns, accelerates, flips to brake, then circularizes. The green ring on **Orbit map**
-shows the target orbit. Earth uses geostationary orbit and Mars uses areostationary orbit.
-Choose a cruise acceleration on the flight strip or use the slider for a custom value.
-Any positive setting keeps transfer guidance engaged. Changes update the flip point using
-closing speed, remaining turn time and available thrust. Braking may exceed the requested
-cruise setting if you reduce it late. **Take control**, steering, **Coast** or **X** overrides guidance.
-**Resume autopilot** recalculates from your current motion. The ship coasts after insertion.
+**Fly to a planet.** In **Starship → Pilot view**, choose a destination on the
+bottom row and select **Autopilot**. The ship aims for an offset approach,
+flips to brake and enters orbit. The **Flight** panel previews arrival altitude.
+Earth, Mars, Mercury and Venus default to a 400 km orbit. The arrival selector
+also offers the previous orbit, including geostationary at Earth. Other planets
+use their synchronous or parking orbit. The green ring in **Orbit map** marks
+the active target.
+
+Changing cruise acceleration updates the flip point. The controller accounts
+for closing speed, remaining turn time and available thrust. Braking can exceed
+cruise acceleration. Choose **Take control** or press **X** before steering
+manually. **Resume autopilot** recalculates from current motion. The ship
+coasts after insertion. Switching to Solar System or Earth preserves guidance
+and thrust, so pause first if you want the ship to wait.
 
 **Brake now.** Choose **Auto turn** to turn and brake relative to the selected body.
 It preserves a local orbit when possible. If you have already passed the planet,
 use **Autopilot** for the return and insertion. See the [braking calculations](backend/shipyard/Martian/battlecruiser-heavy-v3/flight-physics.html#autopilot).
 
-**Reverse thrust.** On Hyperion, **Shoulder brakes** takes manual control. Four shutters
+**Reverse thrust.** On Hyperion, use **Shoulder brakes** in manual flight. Four shutters
 open over 1.2 simulated seconds, then the [braking engines](backend/shipyard/Martian/battlecruiser-heavy-v3/views/shoulder-brakes-positions.png)
-push toward the stern at up to 1 g. Press **X** to cut thrust. The burn continues through
-zero speed if left on. Autopilot uses a flip and the main drives for planned stops.
+push toward the stern. **Brakes** requests 1 g. As fuel burns off, the same engines
+can deliver more acceleration. With Kite docked the selectable limit rises from
+1.00 g at departure to 1.22 g at half tanks and 1.50 g at 10% fuel. Use **+** or
+**−** to adjust braking in 0.1 g steps, with a smaller final step to reach the limit.
+The requested acceleration stays fixed unless a refill lowers the limit.
+Press **X** to cut thrust. The burn continues through zero speed if left on.
+Autopilot uses a flip and the main drives for planned stops.
+
+Open the [shoulder brake calculator](docs/plans/flight-controls/shoulder-brakes.html)
+in a browser to compare the installed bank with three hypothetical refits.
+
+**Thrust with the sidebar closed**
+
+In **Pilot view**, the lower-left throttle shows **Requested** and **Actual** axial
+acceleration. Choose **Burn** to start at 0.38 g or resume your last forward
+setting. **−** and **+** change forward thrust by 0.1 g up to 1 g, then by 1 g. They
+also work as keys when the pilot canvas has focus. Choose **Cut thrust** or
+press **X** to coast. The exterior flight strip also has throttle buttons.
+
+**Thrust assist** starts on for Hyperion, Pavonis, Acheron and Scirocco.
+It shifts thrust between engines for pitch and yaw during a manual burn.
+Maneuvering jets handle roll and coasting turns. Kite, autopilot and timed
+escape routes use the jets for steering.
+
+During a forward burn, Hyperion can also use its shoulder brakes when they
+add turning torque. Try a large yaw at 5 g with full tanks. At 9 g the main
+drives can already be delivering all the useful yaw torque. The assist
+switch shows **Brakes** and the counterthrust in g. The main drives compensate to keep
+the same net forward acceleration. Both sets of engines use CO₂ and produce heat.
+
+Try **Starship → Test engines** to compare all seven layouts, including
+Starship Block 3’s six engines. For the diagrams, script walkthrough and
+earlier turn measurements, open the [flight controls guide](docs/plans/flight-controls/index.html)
+locally in a browser. The [current pilot instructions](docs/plans/2026-12-29-starship-instruments.md)
+include a screenshot and a practice turn.
+
+**Pilot view and collision avoidance**
+
+[Try the paused Mars approach](http://127.0.0.1:5173/?flight=arsia&view=pilot&approach=mars)
+or choose **Starship → Fly → Pilot view**. Select **Free look** or press **L**
+and move the mouse to look all the way around from the pilot seat. Press
+**Esc** or **L** to release the mouse and hold that angle relative to the ship.
+You can also drag the scene, swipe with one finger or use the arrow keys.
+Double-click or press **F** to look forward. Looking around leaves steering
+and autopilot alone.
+
+When you face forward, the hologram shows the ship from behind, matching
+the default **Aft view**. The mint triangle tracks the top of the hull
+as you roll. Free look reveals the sides or nose. The cyan ring tracks
+your direction of travel.
+
+Speed and altitude share a translucent readout on the
+right. **Shift-drag** either half to move both. **Flight → Reset HUD** restores
+the original layout.
+The left panel starts closed. Choose **Flight → Motion vector** for signed
+forward, starboard and upward speeds and the current momentum magnitude.
+**Auto** raises rendering detail for flights and all seven ship inspectors
+within your device’s pixel budget. See the [illustrated visor guide](docs/plans/2026-12-29-starship-instruments.md).
+
+The white cross marks the bow. The green diamond shows the direction
+you've asked it to face. The cyan **VEL** ring shows your actual direction of
+travel relative to the named body. During a manual turn, **TO AIM** measures
+the angle from the bow to the diamond. **Drift** measures the angle from the
+bow to **VEL**. Drift can grow as the bow turns faster than the flight path
+bends, even at +9 g. The amber **RETRO** ring marks the opposite direction.
+You can still be closing on Mars with the planet behind you. **Altitude**
+gives way to **Range** when tracking a distant destination.
+
+Blue predicts where you'll go under the current controls. Red warns of a
+conflict. Dashed green marks a possible escape when the search finds one.
+Look for the split on the upper-left chart or select **3D** to rotate the
+paths in **Orbit map**. The two paths overlap until the maneuver changes
+your velocity.
+
+- **Fly route** accepts a suggested turn and timed burn. If the suggestion says **Cut thrust · coast**, press **X** instead.
+- **Level off** automatically uses the nearby planet. It brakes vertical motion and aims for a circular orbit near your present altitude. Use **Autopilot** to change to a selected arrival orbit.
+- **Match course** turns and burns to change your direction of travel to the diamond. Leave **Match speed** blank to keep your current speed or enter a target in km/s. Check your path before engaging.
+
+**X** cuts thrust and cancels guidance. The ten-minute forecast changes with
+steering and thrust. A separate warning checks for later impact on coast.
+See the [Mars approach guide](docs/plans/2026-12-28-pilot-approach.md) for
+screenshots, controls and forecast limits.
 
 **Manual flight**
 
 1. Keep **Prograde** selected and choose **0.38 g**. Watch speed, altitude and CO₂ flow.
 2. Choose [**Orbit map**](http://127.0.0.1:5173/?flight=hyperion&view=map) to see the orange track relative to Mars. The cyan arrow shows the direction of travel. **Follow ship** returns to the hull.
 3. Select **Coast**, choose **Retrograde** and wait for **Turn remaining** to reach zero before burning to slow down. Thrust follows the bow even during a turn.
-4. For manual aim, focus the 3D scene and use **WASD** for pitch and yaw and **Q/E** for roll in 5° steps. **X** cuts thrust. The panel has the same controls for touch.
+4. Focus the 3D scene. Tap **W/S** to pitch or **A/D** to turn by 1°. Hold **Shift** for 5° steps. **Q/E** roll by 5°. Touch steering uses the fine steps for pitch and yaw. **X** cuts thrust.
 5. Open **Orbit & solar motion** for escape speed, coast periapsis, and both heliocentric speeds. **Engineering telemetry** shows the requested force, sustained acceleration limit, mass, power and cooling.
 
 Watch **Closing** (negative range rate) and **Receding** (positive) when
@@ -687,7 +776,7 @@ Select **Board Hyperion · Decks & hangar** during flight. In **Deck stack**, se
 
 - Orbit lines and labels
 - Solar magnetic-field visualization
-- Visual versus realistic body scale
+- Realistic body scale by default, with an option to enlarge bodies
 - Camera focus, orbit, zoom and reset controls
 - **Moons** shows all 423 moons by default. With **Show orbits** on, the major moons and focused moon have visible paths. Turn on **Minor moon orbits** for every available path in the map. While following a ship, only major moon orbits are drawn.
 - Both belt density overlays fade on close approach. Individual objects and their visibility switches remain independent.
@@ -756,7 +845,11 @@ See [solar eruption modeling and rendering](docs/solar-eruption-modeling.md) for
 The [delivery contract](docs/solar-render-delivery.md) explains when an old backend state gives way to procedural fallback and how the Sun chip reports epoch separation.
 Snapshot transitions use a fixed 1.5-second decorative blend; [rotation and display scope](docs/solar-rotation-and-display.md) describes its timing and magnetic-field attachment.
 
-**Display → Solar wind tracers** is off by default at both scales. Turn it on with a running solar backend to see the current tracer count. Bulk plasma moves radially at its launch speed in simulated time. The synthetic magnetic field and estimated density determine launch directions and population. Amber indicates slower wind and blue indicates faster wind. For a close look, try one simulated hour per second.
+**Solar System** opens with **Realistic scale** on. Enable **Display → Solar magnetic field** and zoom in to see [bundles of fine strands](docs/solar-magnetic-field.png) around the simulated field lines. The strands fade with height. Observed GONG lines retain their original paths and appearance.
+
+**Display → Solar wind tracers** is off by default at both scales. Turn it on with a running solar backend to see the current tracer count. Bulk plasma moves radially at its launch speed in simulated time. The synthetic magnetic field and estimated density determine launch directions and population. Amber indicates slower wind and blue indicates faster wind. Dots that move almost directly along your line of sight fade out. For a close look, try one simulated hour per second.
+
+**Pilot view** hides the tracers and Parker spiral lines. Switch back to **Solar System** to see your chosen overlays at the flight rate. **Realistic scale** leaves the clock unchanged.
 
 [What leaves the Sun?](docs/articles/solar-wind-and-radiation/index.html) plays both wind views offline and lets you follow a synthetic X-ray pulse and change the angle of sunlight. See the [wind guide](docs/solar-wind-interpretation.md), [radiation calculations](docs/solar-radiation.md), [daily EUV validation](docs/solar-euv-reference.md) and [space weather research priorities](docs/space-weather-priorities.md).
 

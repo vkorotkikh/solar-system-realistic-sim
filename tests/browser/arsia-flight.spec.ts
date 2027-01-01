@@ -79,7 +79,7 @@ test('launch, burn, coast, steer, swap cameras and leave flight on the shared cl
   await expect(byId('flight-roll')).toHaveText('5.0° right');
   await expect(byId('flight-turn')).toHaveText('5.0°');
   await page.keyboard.press('d');
-  await expect(byId('flight-turn')).toHaveText('7.1°');
+  await expect(byId('flight-turn')).toHaveText('5.1°');
   await page.locator('[data-steer="a"]').click();
   await page.locator('[data-steer="q"]').click();
   await expect(byId('flight-turn')).toHaveText('0.0°');
@@ -113,7 +113,8 @@ test('launch, burn, coast, steer, swap cameras and leave flight on the shared cl
   await byId('flight-end').click();
   await expect(byId('flight-strip')).toBeHidden();
   await expect(byId('time-scale')).toBeEnabled();
-  await expect(byId('toggle-realistic-scale')).not.toBeChecked();
+  await expect(byId('toggle-realistic-scale')).toBeEnabled();
+  await expect(byId('toggle-realistic-scale')).toBeChecked();
   expect(errors).toEqual([]);
 });
 
@@ -161,6 +162,31 @@ test('fly Pavonis from a deep link, reset its orbit and switch ships without rel
   expect(errors).toEqual([]);
 });
 
+test('the hangar keeps a queued escape until the pilot explicitly cancels it', async ({ page }) => {
+  test.skip(test.info().project.name !== 'chromium', 'This test needs the real WebGL scene');
+  await page.goto('/?flight=arsia&view=pilot&approach=mars&renderScale=0.5&maxPixelRatio=1');
+  const flight = (id: string) => page.locator('#flight-' + id);
+  const aboard = (id: string) => page.locator('#aboard-' + id);
+  await flight('route').click({ timeout: 80_000 });
+  await page.getByRole('button', { name: 'Open flight controls' }).click();
+  await flight('board').click();
+  await page.locator('#aboard [data-view="hangar"]').click({ timeout: 25_000 });
+  await expect(aboard('advice')).toContainText('Cancel the route');
+  await expect(aboard('thrust')).toBeDisabled();
+  await aboard('thrust').dispatchEvent('click');
+  await expect(aboard('cut')).toHaveText('Cancel route');
+  await page.setViewportSize({ width: 360, height: 740 });
+  await expect(aboard('cut')).toBeInViewport({ ratio: .99 });
+  await aboard('cut').click();
+  await expect(aboard('cut')).toBeDisabled();
+  await aboard('cut').dispatchEvent('click');
+  await expect(aboard('thrust')).toBeEnabled();
+  await aboard('exit').click();
+  await expect(flight('state')).toHaveText('Paused');
+  await expect(flight('live-g')).toHaveText('0.00 g');
+  await expect(flight('turn')).toHaveText('0.0°');
+});
+
 test('board, walk in free fall and under thrust, and cycle the rear hangar', async ({ page }) => {
   test.skip(test.info().project.name !== 'chromium', 'This test needs the real WebGL scene');
   test.setTimeout(210_000);
@@ -202,7 +228,9 @@ test('board, walk in free fall and under thrust, and cycle the rear hangar', asy
   await expect(hud('subtitle')).toContainText('Gallery 08');
   await expect(hud('catwalk')).toHaveAttribute('aria-pressed', 'true');
   await expect(bay('vent')).toBeDisabled();
-  await hud('thrust').click();
+  await expect(hud('thrust')).toBeDisabled();
+  await hud('cut').click();
+  await expect(hud('cut')).toBeDisabled();
   await expect(bay('open')).toBeDisabled();
   await hud('rate').selectOption('600');
   for (const action of ['vent','open','deploy']) await bay(action).click();

@@ -7,7 +7,7 @@ export function captureSpeed(distance: number, cruiseAccel: number) {
 }
 
 /** Close on the nearest point of the equatorial ring, matching its prograde velocity. */
-export function capture(input: GuidanceInput): Command {
+export function capture(input: GuidanceInput, entryAltitude = Infinity): Command {
   const { target, orbit: { normal, radius }, maxAccel } = input;
   const cruiseAccel = Math.min(input.cruiseAccel, maxAccel);
   const position = input.position.clone().sub(target.centre);
@@ -35,26 +35,61 @@ export function capture(input: GuidanceInput): Command {
     return { phase: 'Orbit established', acceleration: 0, direction: tangent, complete: true };
   }
 
-  // Inside the braking curve the 400 s position and 100 s velocity gains give
-  // critical damping. Fade in transverse speed with distance from the spin axis.
-  const thrust = tangent.multiplyScalar(speed * Math.min(1, rho / radius))
+  // A low orbit's final speed can exceed local escape speed early in capture.
+  // Approach at the local circular speed until reaching the insertion radius.
+  const guideRadius = Math.max(radius, range);
+  const transverseSpeed = Math.sqrt(target.mu / guideRadius) * Math.min(1, rho / radius);
+  const thrust = tangent.multiplyScalar(transverseSpeed)
     .add(displacement.setLength(captureSpeed(distance, cruiseAccel))).sub(velocity).divideScalar(100);
   // Cancel local gravity except for the centripetal acceleration of the desired orbit.
   const gravity = target.mu / range ** 2;
-  thrust.addScaledVector(position, gravity / range).addScaledVector(radial, -target.mu / radius ** 2);
+  thrust.addScaledVector(position, gravity / range).addScaledVector(radial, -target.mu / guideRadius ** 2);
+
+  // Braking a coplanar retrograde orbit through zero speed would drop the
+  // ship onto the planet. Tilt the plane first to retain angular momentum.
+  const bound = velocity.lengthSq() < 2 * target.mu / range;
+  if (bound) {
+    const retrograde = -position.clone().cross(velocity).normalize().dot(normal);
+    if (retrograde > .9) thrust.addScaledVector(normal, (retrograde - .9) * speed / 10);
+  }
 
   // Give surface clearance priority over plane changes. Allow for a turn
   // before braking, then reserve twice the constant deceleration to stop.
   const altitude = range - target.radius;
-  const inward = Math.max(0, -position.dot(velocity) / range);
+  const radialSpeed = position.dot(velocity) / range;
+  const inward = Math.max(0, -radialSpeed);
   const room = Math.max(1, altitude - inward * input.turnSeconds);
   const brakingLimit = Math.max(cruiseAccel, inward ** 2 / room);
   const clearance = .5 * Math.min(radius - target.radius, target.radius);
   const bias = 1 - Math.min(altitude / clearance, cruiseAccel / brakingLimit);
   if (bias > 0) thrust.lerp(position.clone().setLength(thrust.length()), bias);
+  let limit = Math.min(maxAccel, brakingLimit + gravity);
+
+  // Preserve the option to coast past the planet throughout braking. For a
+  // miss radius p, angular momentum must exceed p times the speed at p.
+  // Under central gravity only thrust changes h² − p² v(p)². Limit its
+  // rate of decline to a 100 s time constant, scaling both sides by r².
+  // Local plane changes may start below the nominal guard. Choose a reachable
+  // floor once at entry so it cannot shrink as the ship descends.
+  const miss = target.radius + Math.min(.75 * (radius - target.radius), .1 * target.radius, .8 * entryAltitude);
+  if (range > miss && (inward > 0 || bound)) {
+    const ratio = (miss / range) ** 2;
+    const transverse = velocity.clone().addScaledVector(position, -radialSpeed / range);
+    const speedAtMissSq = velocity.lengthSq() + 2 * target.mu * (1 / miss - 1 / range);
+    const margin = transverse.lengthSq() - ratio * speedAtMissSq;
+    const sensitivity = transverse.addScaledVector(velocity, -ratio);
+    const floor = -margin / (2 * 100);
+    const correction = floor - thrust.dot(sensitivity);
+    if (correction > 0 && sensitivity.lengthSq() > 1e-12) {
+      thrust.addScaledVector(sensitivity, correction / sensitivity.lengthSq());
+    }
+    // The engine follows the actual bow, which can lag the command during a turn.
+    const alongBow = input.bow.dot(sensitivity);
+    if (margin >= 0 && alongBow < 0) limit = Math.min(limit, floor / alongBow);
+  }
   return {
     phase: distance < radius * .1 ? 'Circularizing' : 'Orbit capture',
-    acceleration: Math.min(maxAccel, thrust.length(), brakingLimit + gravity),
+    acceleration: Math.min(limit, thrust.length()),
     direction: thrust.lengthSq() ? thrust.normalize() : input.bow.clone(),
   };
 }

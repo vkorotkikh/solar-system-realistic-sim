@@ -17,7 +17,8 @@
 }
 #flight-diagnostics .control-help { margin: 8px 0 0; }
 #flight-steer .control-help { margin-top: 8px; }
-#flight-steer .flight-buttons, .flight-cameras { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 5px; }
+#flight-steer .flight-buttons, .flight-cameras { display: grid; gap: 5px; }
+#flight-steer .flight-buttons { grid-template-columns: repeat(3, minmax(0,1fr)); }
 .flight-cameras .button, #flight-steer .button { min-width: 0; padding: 6px 2px; font-size: .78rem; }
 #flight-steer .button { flex-direction: column; gap: 2px; }
 #flight-steer kbd, #flight-roll { color: var(--color-cyan); font-variant-numeric: tabular-nums; }
@@ -81,10 +82,54 @@
 .flight-row { display: flex; gap: 16px; align-items: center; min-width: 0; }
 .flight-row > div:not(.flight-nav) { display: grid; gap: 2px; }
 .flight-nav { display: flex; gap: 6px; margin-left: auto; }
+.flight-throttle { display: contents; }
+/* Keep Burn and Cut in the same slot between the two step buttons. The
+   drawer, map and hangar retain their normal controls when steps are hidden. */
+@media (min-width: 736px) {
+  #flight-strip:has(#flight-more:not([hidden])) { width: min(804px, 100% - 24px); }
+}
+.flight-nav:has(#flight-more:not([hidden])) { flex-wrap: wrap; justify-content: flex-end; }
+.flight-throttle:has(#flight-more:not([hidden])) { display: flex; gap: 4px; }
+.flight-throttle:has(#flight-more:not([hidden])) #flight-cut:disabled,
+.flight-throttle:has(#flight-more:not([hidden])):has(#flight-cut:enabled:not([hidden])) #flight-burn { display: none; }
 #flight-strip small, #flight-elapsed { color: #aec1c7; font-size: .72rem; }
 #flight-strip .flight-id { padding-right: 14px; border-right: 1px solid var(--color-line-strong); }
 #flight-strip .flight-id strong { color: #ff9969; letter-spacing: .15em; }
 #flight-strip .button { padding: 6px 10px; overflow-wrap: anywhere; }
+#flight-strip .flight-throttle .thrust-step, #pilot-power .pilot-throttle .button.thrust-step {
+  flex: 0 0 44px;
+  padding: 0;
+  font-size: 1.32rem;
+  line-height: 1;
+}
+.button.thrust-assist { gap: 5px; }
+.thrust-assist > span { line-height: 1.1; }
+.thrust-assist > span::first-letter { text-transform: uppercase; }
+.thrust-status { display: block; font-variant-numeric: tabular-nums; letter-spacing: 0; text-wrap: balance; }
+/* Keep the toggle steady as the shoulder brake reading changes. */
+#pilot-power .button.thrust-assist { flex-basis: 116px; }
+@media (min-width: 736px) {
+  #flight-strip .button.thrust-assist { width: 124px; }
+}
+/* The narrowest pads have room for the word Assist above two lines of output. */
+#pilot-power[data-landscape] .thrust-assist > span { font-size: .69rem; }
+#pilot-power[data-compact] .thrust-assist::before, #pilot-power[data-landscape] .thrust-prefix { display: none; }
+@media (max-width: 375px) {
+  .thrust-assist > span { font-size: .69rem; }
+  .thrust-assist::before, .thrust-prefix { display: none; }
+}
+.thrust-assist::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border: 1px solid;
+  border-radius: 50%;
+}
+:is(#pilot-power, #flight-strip) .thrust-assist[aria-pressed=true] {
+  color: #a5ffdd; background: #124237; border-color: #80e6c5;
+}
+.thrust-assist[aria-pressed=true]::before { background: currentColor; }
 #flight-motion {
   display: flex; align-items: baseline; gap: 6px 16px; flex-wrap: wrap; font-size: .74rem;
   color: #aec1c7; border-top: 1px solid var(--color-line); padding-top: 8px;
@@ -114,6 +159,10 @@
 #flight-autopilot:hover:not(:disabled), #flight-take-control:hover { background: #274248; }
 #flight-take-control { grid-column: 3 / -1; }
 #flight-nav-warning { grid-column: 1 / -1; color: var(--color-amber-strong); }
+#pilot-help summary { min-height: 44px; padding-block: 10px; cursor: pointer; }
+#flight-course-key { color: #89e5ed; }
+#flight-course-key::before { content: '━ '; }
+#flight-course-key[data-risk] { color: #ffad9e; }
 #flight-scale {
   font-variant-numeric: tabular-nums; text-align: center; position: relative; padding-bottom: 3px;
   width: 100px; border-bottom: 1px solid currentColor;
@@ -151,6 +200,7 @@
   .flight-nav { grid-column: 1 / -1; margin: 0; gap: 4px; }
   #flight-strip .flight-id { padding-right: 0; border: 0; }
   #flight-strip .button { flex: 1; padding: 4px; min-width: 0; }
+  .flight-throttle:has(#flight-more:not([hidden])) { flex: 1 1 100%; }
   #flight-motion { justify-content: space-between; gap: 6px; }
   #flight-motion > span { flex-direction: column; }
   #flight-binding { margin-left: 0; }
@@ -174,7 +224,7 @@
 }
 /* Leave the canvas between the camera controls and the HUD on short screens. */
 @media (min-width: 320px) and (min-height: 480px) and (max-height: 650px),
-       (min-width: 320px) and (max-width: 735px) and (min-height: 480px) and (max-height: 760px) {
+       (min-width: 320px) and (max-width: 735px) and (min-height: 480px) and (max-height: 880px) {
   #viewport-shell:has(#flight-strip:not([hidden])) {
     display: grid;
     grid-template-rows: minmax(0,1fr) auto;
@@ -193,7 +243,7 @@
   #flight-strip { position: static; order: 4; width: 100%; transform: none; }
 }
 @media (max-width:319px) {
-  .flight-nav { flex-wrap: wrap; }
+  .flight-nav, .flight-throttle { flex-wrap: wrap; }
   #flight-strip .button { flex-basis: 44%; }
   .flight-row, #flight-bay-controls, #flight-drop-controls .flight-row { grid-template-columns: minmax(0,1fr); justify-items: center; text-align: center; }
   .flight-nav { width: 100%; }
@@ -205,4 +255,37 @@
   #flight-controls .button { overflow-wrap:anywhere; }
   #flight-navigation { grid-template-columns: repeat(2, minmax(0,1fr)); overflow-wrap: anywhere; }
   #flight-target, #flight-take-control { grid-column: 1 / -1; }
+}
+
+/* An orbit can put the ship below the planet. Reserve the strip's measured
+   height so the camera frames the orbit inside the remaining canvas. */
+@media (min-width: 320px) and (min-height: 480px) {
+  #viewport-shell:has(> #flight-strip:not([hidden]) #flight-map-key:not([hidden])) {
+    display: grid;
+    grid-template-rows: minmax(0,1fr) auto;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  #viewport-shell > #flight-strip:has(#flight-map-key:not([hidden])) {
+    position: static;
+    transform: none;
+    justify-self: center;
+    width: min(928px, 100%);
+    padding: 8px 12px;
+    gap: 6px;
+    max-height: 51dvh;
+    overflow-y: auto;
+    border-radius: 10px 10px 0 0;
+  }
+  #flight-strip:has(#flight-map-key:not([hidden])) .flight-nav {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  #flight-strip:has(#flight-map-key:not([hidden])) .flight-nav .button {
+    padding-inline: 6px;
+    flex-basis: auto;
+    overflow-wrap: normal;
+  }
+  #flight-strip:has(#flight-map-key:not([hidden])) #flight-cut:disabled { display: none; }
+  #flight-map-key { flex: 1 1 100%; gap: 5px 12px; }
+  #flight-scale { margin-left: auto; }
 }

@@ -43,6 +43,9 @@ test('the satellite panel reads out the forces, follows a 3D model and hands the
   await expect(page.locator('#satellite-readout')).toBeHidden();
 
   await page.locator('summary[aria-controls="display-controls"]').click();
+  // Following a satellite forces true scale only for the duration of the close-up.
+  await page.locator('label:has(#toggle-realistic-scale)').click();
+  await expect(page.locator('#toggle-realistic-scale')).not.toBeChecked();
   await page.locator('label:has(#toggle-earth-satellites)').click();
   await expect(page.locator('#status-satellites')).toHaveText(/^Earth satellites · sample orbits, not current data \(/);
   await expect(page.locator('#satellite-select')).toBeEnabled();

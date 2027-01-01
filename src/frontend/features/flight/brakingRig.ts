@@ -1,8 +1,8 @@
 import { CylinderGeometry, Group, Mesh, Vector3, type Object3D, type BufferGeometry, type MeshStandardMaterial } from 'three';
 import type { FlightVehicle } from './vehicles';
-import { createDriveGlare, createPlumeMaterial } from './driveGlare';
+import { createDriveGlare, createPlumeMaterial, driveLighting } from './driveGlare';
 
-type Brakes = NonNullable<FlightVehicle['brakes']>;
+type Brakes = Omit<NonNullable<FlightVehicle['brakes']>, 'mountsM'>;
 
 /** Shipyard and flight share the same keyed parts and nozzle-local metre frame. */
 export function rigBrakes(model: Object3D, brakes: Brakes) {
@@ -19,16 +19,16 @@ export function rigBrakes(model: Object3D, brakes: Brakes) {
     leaves.push({ part, rest: part.position.clone(), travel });
   });
 
-  const plume = createPlumeMaterial();
   const radius = brakes.exitRadiusM;
   // Hold the half-angle below three degrees even as the plume fades.
   const length = 16 * radius;
   const stream = new CylinderGeometry(radius, radius + length * .04, length, 32, 1, true).translate(0, -length / 2, 0);
   const jets = exits.map(exit => {
+    const plume = createPlumeMaterial();
     const jet = new Group();
     jet.name = 'Brake plume';
     jet.visible = false;
-    // The four meshes already carry the quarter-turns about the spine.
+    // The exported mouths already carry their rotations about the spine.
     jet.rotation.y = Math.acos(brakes.axialFraction);
     exit.add(jet);
     const glare = createDriveGlare([[0, 0]]);
@@ -43,19 +43,22 @@ export function rigBrakes(model: Object3D, brakes: Brakes) {
     const inner = outer.clone();
     inner.scale.set(.52, .72, .52);
     jet.add(outer, inner, glare.root);
+    exit.material = exit.material.clone();
     exit.material.emissive.set(0x8acfff);
     exit.material.emissiveIntensity = 0;
-    return { exit, jet, glare };
+    return { exit, jet, glare, plume };
   });
 
-  return (opening: number, axialG: number) => {
+  // The standalone shipyard previews the bank at its rated mass.
+  return (opening: number, axialG: number, fractions?: readonly number[], capacityG = brakes.maxG) => {
     for (const { part, rest, travel } of leaves) part.position.copy(rest).addScaledVector(travel, opening);
-    const power = opening === 1 ? Math.sqrt(axialG / brakes.maxG) : 0;
-    plume.uniforms.power.value = power;
-    for (const { exit, jet, glare } of jets) {
-      jet.visible = power > 0;
-      exit.material.emissiveIntensity = 4 * power;
-      glare.setPower(power);
+    const { power, jetPowers } = driveLighting(opening === 1 ? axialG : 0, fractions, capacityG);
+    for (const [i, { exit, jet, glare, plume }] of jets.entries()) {
+      const value = jetPowers?.[i] ?? power;
+      jet.visible = value > 0;
+      plume.uniforms.power.value = value;
+      exit.material.emissiveIntensity = 4 * value;
+      glare.setPower(value);
     }
   };
 }

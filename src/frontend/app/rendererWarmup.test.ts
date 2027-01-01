@@ -48,6 +48,25 @@ describe('owned renderer shader warmup', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('stops polling a retired program and waits for its replacement during solar startup', async () => {
+    vi.useFakeTimers();
+    const f = fixture();
+    const replacement = {} as WebGLProgram;
+    const pending = f.start({ timeoutMs: 50 });
+    f.complete.add(f.first);
+    // A solar snapshot can replace a material between parallel compilation polls.
+    f.renderer.info.programs.splice(1, 1, { program: replacement });
+    f.reads.length = 0;
+    await vi.advanceTimersByTimeAsync(10);
+    expect(f.reads[1]?.[0]).toBe(replacement);
+    expect(f.reads.map(([, kind]) => kind)).toEqual([37297, 37297]);
+    f.complete.add(replacement);
+    await vi.advanceTimersByTimeAsync(10);
+    await pending;
+    expect(f.reads.filter(([, kind]) => kind === 35714)).toEqual([[f.first, 35714], [replacement, 35714]]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('uses native synchronous link checks when parallel completion is unavailable', async () => {
     vi.useFakeTimers(); const f = fixture(false);
     await f.start();

@@ -20,6 +20,21 @@ export function createPanelController({ app, panel, viewport, toggle, close, bac
   const doc = panel.ownerDocument;
   const view = doc.defaultView;
   const state: PanelState = { mobile: isMobileLayout(), desktopOpen: true, mobileOpen: false };
+  // Pilots start with the viewport clear. Keep their desktop choice separate
+  // so a brief trip to the map or another workspace restores both layouts.
+  let pilot = false, otherDesktopOpen = false;
+  const toggleLabel = toggle.querySelector('span');
+  const controlsLabel = toggleLabel?.textContent;
+  function setPilot(active: boolean) {
+    if (disposed || active === pilot) return;
+    pilot = active;
+    state.mobile = isMobileLayout();
+    state.mobileOpen = false;
+    [state.desktopOpen, otherDesktopOpen] = [otherDesktopOpen, state.desktopOpen];
+    if (toggleLabel) toggleLabel.textContent = pilot ? 'Flight' : controlsLabel ?? 'Controls';
+    toggle.setAttribute('aria-label', pilot ? 'Open flight controls' : 'Open simulation controls');
+    apply();
+  }
   let modal = false;
   let disposed = false;
   let settleTimer: number | undefined;
@@ -101,7 +116,7 @@ export function createPanelController({ app, panel, viewport, toggle, close, bac
   view?.addEventListener('resize', onLayoutSignal); view?.visualViewport?.addEventListener('resize', onLayoutSignal);
   doc.addEventListener('keydown', onKey); doc.addEventListener('focusin', onFocus);
   apply();
-  return { setOpen, dispose() {
+  return { setOpen, setPilot, dispose() {
     if (disposed) return;
     setOpen(false); disposed = true; modal = false;
     if (settleTimer !== undefined) view?.clearTimeout(settleTimer);

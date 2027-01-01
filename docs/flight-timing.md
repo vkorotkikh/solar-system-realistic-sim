@@ -2,17 +2,25 @@
 
 ## Local simulation
 
-The browser advances one physical date per frame. The model samples planetary positions for that date. A dedicated flight stage passes the same Julian date (TDB) to `MarsFlight.advanceTo` before drawing. Gravity and guidance can then sample the ephemeris at each intervening integration step. Camera updates only read the resulting ship state. Solar HTTP requests follow their own wall clock.
+**Flight → Time scale** sets the rate for the ship, planets, Sun’s rotation and solar wind. Choose **Real time** for **Flight 1×**, one simulated second per second of playback. The default 60× advances one minute per second. The maximum 3,600× advances one hour per second. The regular solar speed slider stays disabled until you hold or end the flight.
 
-Flight supports 1× through 3,600×. The default 60× advances one minute per second. The usual solar display advances four days per second, 5,760 times faster. At the flight rate the solar wind and the Sun's rotation would look frozen, so the drawn Sun keeps the speed the slider had before the flight. The header shows both, for example "Flight 60× · Sun +4.0 d/s".
+Switching from **Starship** to **Solar System** or **Earth** releases the camera, instruments and steering keys. The flight rate, burn, requested turn and autopilot carry on. Pause first if you want the ship to wait. Returning to **Starship** restores your view.
 
-This is an illustrative time-lapse of the Sun alone. The surface, magnetic field, loops, eruptions and wind tracers turn and flow together, ahead of the date shown. The ship, planets, sunlight direction, radiation panel and solar data requests stay on the simulation date, so a tracer that passes the ship does not mark a real arrival. The time-lapse runs on the bounded decorative clock (SCN-038): pause and reduced motion hold it, and it discards catch-up. It adds nothing if the slider was stopped, in reverse or slower than the flight. While real GONG field lines are drawn, the Sun stays on the simulation date. Ending or holding the flight returns the Sun to that date.
+**Pilot view** hides the [solar wind tracers](solar-wind-interpretation.md) and faint Parker spiral lines at either scale. Your tracer setting still applies in **Solar System**. At 1×, the Sun’s rotation and the wind can look nearly still at planetary distances. **Realistic scale** changes the size of the Sun on screen and leaves the rate alone. The wind display has no effect on ship motion.
 
-Focusing on the Sun with the camera still leaves the pilot flying. A solar snapshot that was fresh enough before the flight stays on screen until its replacement arrives or five refreshes in a row fail. The faint Parker spiral lines hold still between snapshots, with or without a ship.
+## Inspect the Sun at a different speed
 
-The **Solar System**, **Starship** and **Earth** tabs show one scene on one clock. Leaving **Starship** releases the camera, the instruments and the pilot's keys. In **Solar System** the ship, its burn and its autopilot carry on and the clock keeps the flight rate. **Earth** also cuts the thrust. Returning to **Starship** restores the camera view you left.
+**Hold flight & explore Sun** saves the flight date, view and pause setting, hides the ship and opens **Solar System**. The browser keeps the craft, fuel, guidance, shutter positions and any released Kite. The solar speed slider regains its previous setting. You can jump to other dates or run time backward.
 
-**Hold flight & explore Sun** saves the flight date, view and pause setting, detaches the ship from the simulation, hides its overlays and opens **Solar System**. The browser retains the same craft, fuel, guidance, shutter positions and any released Kite. The solar clock regains its previous rate and allows date jumps and reverse time. **Return to Hyperion** restores the flight date before reattaching the craft and opens **Starship**. A held ship never integrates the inspection interval. An active burn resumes on return. An impact in **Starship** pauses the clock. Opening another tab, or holding, resetting or ending the flight, runs it again, and returning to a held wreck restores the pause. Reloading the tab discards the flight.
+**Return to Hyperion** (or your ship’s name) restores the flight date and opens **Starship**. No flight time passes during inspection. An active burn resumes with the flight. Reloading the browser tab discards the flight.
+
+An impact in **Starship** pauses the clock. Opening another workspace, holding, resetting or ending the flight runs it again. Returning to a held wreck restores the pause.
+
+## What uses the simulation date?
+
+The browser samples planetary positions and calls `MarsFlight.advanceTo` with the same Julian date (TDB) before drawing each frame. Gravity and guidance can sample the ephemeris at intervening steps. Camera updates only read the resulting ship state.
+
+Solar data requests use the simulation date and poll at intervals in real time. A [snapshot lag warning](solar-render-delivery.md) reports how far the loaded state is from that date. Parker spiral lines hold still between snapshots. [Decorative effects](solar-rotation-and-display.md) such as the surface texture and flare animations use a bounded animation clock that stops on pause, reverse playback or reduced motion.
 
 ## Proposed multiplayer service
 

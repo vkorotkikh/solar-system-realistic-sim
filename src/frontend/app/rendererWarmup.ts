@@ -38,22 +38,22 @@ export function warmupRenderer(
       if (gl.isContextLost()) throw new Error('The graphics context was lost during startup.');
       renderer.compile(scene, camera);
       if (settled) return;
-      // Public renderer.info exposes the native program handles. Snapshot only
-      // after compilation; never poll Three's material-properties cache, which
-      // is replaced during restoration and cleared during disposal.
-      const programs = (renderer.info.programs ?? []).map(program => program.program as WebGLProgram);
       const parallel = gl.getExtension('KHR_parallel_shader_compile');
       const check = () => {
         if (settled) return;
         try {
           if (gl.isContextLost()) throw new Error('The graphics context was lost during startup.');
-          if (parallel && !programs.every(program => gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR))) {
+          // Solar snapshots can replace materials while the GPU is compiling.
+          // Three removes retired programs from this list before deleting the
+          // native handles. Check the current set on each poll, including replacements.
+          const programs = renderer.info.programs ?? [];
+          if (parallel && !programs.every(({ program }) => gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR))) {
             pollTimer = setTimeout(check, 10);
             return;
           }
           // Without KHR this is an honest synchronous fallback. Catalog work
           // has already completed, but no full-scene latency promise is made.
-          for (const program of programs) {
+          for (const { program } of programs) {
             if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
               throw new Error(`A graphics shader failed to link: ${gl.getProgramInfoLog(program) ?? 'no driver diagnostic'}`);
             }

@@ -6,7 +6,11 @@ import { angle, flankPoint, flankTilt, podT, railgunSeat } from '../../../../bac
 export { kite } from './kiteVehicle';
 
 export type FlightVehicle = Omit<typeof hull, 'hangar' | 'corvette' | 'decks' | 'rcs' | 'brakes' | 'crew'> & {
-  brakes?: typeof hull.brakes;
+  brakes?: typeof hull.brakes & {
+    mountsM: readonly [number, number, number][];
+    /** Mass at which maxG rates the installed bank. Omit for a constant-g limit. */
+    ratedMassKg?: number;
+  };
   id: 'arsia' | 'pavonis' | 'ascraeus' | 'scirocco' | 'kite';
   name: string;
   hasHangar: boolean;
@@ -20,6 +24,10 @@ export type FlightVehicle = Omit<typeof hull, 'hangar' | 'corvette' | 'decks' | 
   rcs: { pitchArmM: number; rollArmM: number; jetN: number };
 };
 
+export function supportsDriveAssist(vehicle: FlightVehicle) {
+  return vehicle.nozzles.length > 1 || (vehicle.brakes?.mountsM.length ?? 0) > 1;
+}
+
 /** Shared CO₂ budget for propulsion, braking and attitude jets (N·s/kg).
  * The fictional multiplier only changes consumables. Power and cooling use exhaustMps. */
 export function driveImpulsePerKg(vehicle: FlightVehicle) {
@@ -28,6 +36,18 @@ export function driveImpulsePerKg(vehicle: FlightVehicle) {
 
 export const arsia: FlightVehicle = {
   ...hull, id: 'arsia', name: 'Hyperion', hasHangar: true, nozzleRadiusM: 18,
+  // Shoulder lips in stern coordinates, in the shipyard's brake-exit order.
+  // See backend/shipyard/Martian/arsia_brakes.py (MOUTH).
+  brakes: {
+    ...hull.brakes,
+    // Same departure load as the shipyard's four-nozzle qualification.
+    ratedMassKg: hull.dryMassKg + hull.crew.complement * hull.crew.kgPerPerson
+      + hull.corvette.massKg + hull.propellantKg,
+    mountsM: hull.nozzles.map(([x, y]) => {
+      const scale = 44 / Math.hypot(x, y);
+      return [x * scale, y * scale, 283.25];
+    }),
+  },
   quartersM: hull.decks.filter(deck => deck.kind === 'cabins').map(deck => deck.floor_m),
   rcs: { ...hull.rcs, rollArmM: 135, jetN: 10e6 },
 };

@@ -919,7 +919,7 @@ describe('loops and eruptions turn with the Sun (H4.6 rotation)', () => {
     return f.spin.quaternion.angleTo(before) * 180 / Math.PI;
   }
 
-  it('keeps turning the whole Sun at the slider speed during a flight', async () => {
+  it.each([1, 60, 3600])('turns the whole Sun at the shared %s× flight rate', async rate => {
     const f = await fixture();
     frames(f, 15);
     const fieldPointOnSurface = () => {
@@ -930,8 +930,8 @@ describe('loops and eruptions turn with the Sun (H4.6 rotation)', () => {
     const eruptions = f.root.children.find(child => child.userData.bodyId === 'sun-eruptions')!;
     const eruptionOnSurface = () => f.spin.quaternion.clone().invert().multiply(eruptions.quaternion);
     const [loop, field, eruption] = [loopPointOnSurface(f), fieldPointOnSurface(), eruptionOnSurface()];
-    Object.assign(f.state, { timeScaleDaysPerSec: 60 / 86_400, sunTimeScaleDaysPerSec: 4 });
-    expect(turnInOneSecond(f)).toBeCloseTo(4 * 14.1844, 2);
+    Object.assign(f.state, { timeScaleDaysPerSec: rate / 86_400, sunTimeScaleDaysPerSec: 4 });
+    expect(turnInOneSecond(f)).toBeCloseTo(14.1844 * rate / 86_400, 5);
     // The other caller, main's rotation stage, passes the simulation date and must agree.
     const drawn = f.spin.quaternion.clone();
     f.controller.updateSurfaceFrame(f.state.julianDate);
@@ -941,21 +941,22 @@ describe('loops and eruptions turn with the Sun (H4.6 rotation)', () => {
     expect(eruptionOnSurface().angleTo(eruption)).toBeLessThan(1e-6);
   });
 
-  it('keeps launching flares at 1x, where polls repeat one epoch for minutes', async () => {
+  it('launches each flare only once while 1× flight polls repeat the same snapshot epoch', async () => {
     const launch = vi.spyOn(SolarFlareManager.prototype, 'spawnFeatureFlare');
     const f = await fixture();
     Object.assign(f.state, { timeScaleDaysPerSec: 1 / 86_400, sunTimeScaleDaysPerSec: 4 });
-    const at: number[] = [];
-    for (let i = 0; i < 1300; i += 1) {
-      const before = launch.mock.calls.length;
-      f.tick(0.1 / 86_400, 0.1);
-      if (launch.mock.calls.length > before) at.push(i / 10);
+    for (let poll = 0; poll < 3; poll++) {
+      for (let i = 0; i < 300; i++) f.tick(0.1 / 86_400, 0.1);
+      await f.refresh();
     }
-    expect(at.filter(second => second > 75).length).toBeGreaterThan(0);
-    // One launch per feature in each 30 s poll's worth of drawn time, and no more.
-    for (const [{ id }] of launch.mock.calls) {
-      expect(launch.mock.calls.filter(([feature]) => feature.id === id).length).toBeLessThanOrEqual(6);
-    }
+    const ids = launch.mock.calls.map(([feature]) => feature.id);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(new Set(ids).size).toBe(ids.length);
+
+    f.tick(0.01);
+    await f.refresh(atEpoch(payload(), f.state.julianDate));
+    f.tick(1 / 86_400);
+    expect(launch.mock.calls.length).toBeGreaterThan(ids.length);
   });
 
   it('holds the Sun on the simulation date in flight while real GONG lines are drawn', async () => {
@@ -968,7 +969,6 @@ describe('loops and eruptions turn with the Sun (H4.6 rotation)', () => {
     expect(turnInOneSecond(f)).toBeCloseTo(14.1844 * 60 / 86_400, 3);
     const onDate = new Quaternion().setFromRotationMatrix(solarSurfaceToEclipticMatrix(f.state.julianDate));
     expect(f.spin.quaternion.angleTo(onDate)).toBeLessThan(1e-6);
-    expect(f.controller.lapseRateDaysPerSec).toBeNull();
   });
 
   it('blends loops between snapshots of the same regions without sweeping them across the rotation', async () => {

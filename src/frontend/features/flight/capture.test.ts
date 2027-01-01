@@ -22,6 +22,63 @@ function expectOrbit(f: MarsFlight, body: NavBody) {
 }
 
 describe('Equatorial orbit capture', () => {
+  it.each([.05, 5])('keeps a flyby open through the final %s g descent to low Earth orbit', g => {
+    const f = new MarsFlight(J2000_JD, () => [earth]);
+    const { normal } = orbitTarget(earth, true);
+    const radial = normal.clone().cross(new Vector3(1, 0, 0)).normalize();
+    const tangent = normal.clone().cross(radial);
+    // Start just inside handoff on a free pass 500 km above Earth. Solve
+    // for transverse velocity from the energy and angular momentum at periapsis.
+    const range = 119e6, miss = earth.radius + 500_000;
+    const inward = g < 1 ? 2_000 : 10_000;
+    const across = miss * Math.sqrt((inward ** 2 + 2 * earth.mu * (1 / miss - 1 / range)) / (range ** 2 - miss ** 2));
+    f.position.copy(radial).multiplyScalar(range);
+    f.velocity.copy(tangent).multiplyScalar(across).addScaledVector(radial, -inward);
+    f.setCruiseG(g);
+    f.startNavigation('Earth', 'orbit', undefined, true);
+    let minimum = Infinity;
+    while (f.pilot?.active && !f.impact && f.elapsed < 40_000) {
+      f.advance(10);
+      minimum = Math.min(minimum, f.navigation.periapsisAltitude!);
+    }
+    expect(minimum).toBeGreaterThan(100_000);
+    expect(f.impact).toBeNull();
+    expect(f.pilot?.complete).toBe(true);
+    expect(Math.abs(f.altitude - 400_000)).toBeLessThan(1_000);
+  });
+
+  it('preserves a safe coasting pass if thrust is lost while the bow is still turning', () => {
+    const f = new MarsFlight(J2000_JD, () => [earth]);
+    f.position.set(120e6, 0, 0);
+    f.velocity.set(-10_000, -830, 0);
+    f.setCruiseG(15);
+    f.startNavigation('Earth', 'orbit', undefined, true);
+    f.advance(127);
+    expect(f.spentDv).toBeGreaterThan(0);
+    f.stopNavigation();
+    f.advance(15_000);
+    expect(f.impact).toBeNull();
+    expect(f.navigation.radialSpeed).toBeGreaterThan(0);
+    expect(f.navigation.periapsisAltitude).toBeGreaterThan(100_000);
+  });
+
+  it.each([150_000, 500_000])('retains a safe coast when reversing a retrograde orbit at %i m', altitude => {
+    const f = new MarsFlight(J2000_JD, () => [earth]);
+    const normal = orbitTarget(earth).normal;
+    const radius = earth.radius + altitude;
+    f.position.set(1, 0, 0).projectOnPlane(normal).setLength(radius);
+    f.velocity.crossVectors(f.position, normal).setLength(Math.sqrt(earth.mu / radius));
+    f.startNavigation('Earth', 'orbit', undefined, true);
+    let minimum = Infinity;
+    while (f.pilot?.active && !f.impact && f.elapsed < 18_000) {
+      f.advance(10);
+      minimum = Math.min(minimum, f.navigation.periapsisAltitude!);
+    }
+    expect(minimum).toBeGreaterThan(100_000);
+    expect(f.pilot?.complete).toBe(true);
+    expect(f.position.clone().cross(f.velocity).normalize().dot(normal)).toBeCloseTo(1, 5);
+  });
+
   it('requires the full prograde velocity relative to the moving planet', () => {
     const target = { ...earth, centre: new Vector3(2e11, 1e11, -4e9), velocity: new Vector3(-21e3, 8e3, 300) };
     const orbit = orbitTarget(target);

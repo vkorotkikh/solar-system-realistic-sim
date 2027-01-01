@@ -47,15 +47,22 @@ async function open(page: Page, query = '') {
 const visits = (page: Page) => page.evaluate(() => history.length);
 
 /** Follow Jupiter from a chosen distance, then launch Hyperion from the Starship tab. */
-async function flyFromJupiter(page: Page) {
+async function flyFromJupiter(page: Page, scale: 'realistic' | 'enlarged' = 'realistic') {
   const app = await open(page);
   const { flight, tab, fly, range, expectView } = app;
+  if (scale === 'enlarged') {
+    await page.locator('summary[aria-controls="display-controls"]').click();
+    await page.locator('label:has(#toggle-realistic-scale)').click();
+    await expect(page.locator('#toggle-realistic-scale')).not.toBeChecked();
+  }
   await page.locator('#body-list').selectOption('jupiter');
   await page.locator('#follow-body').press('Enter');
   await page.locator('#space-canvas').press('+');
   const focus = page.locator('#status-focus');
   await expect(focus).toHaveText('Following · Jupiter');
-  await expect(range).toHaveText(/^Range · \d{6,} km$/);
+  // Jupiter's follow range can cross the AU formatting threshold. Capture
+  // the displayed solar distance and verify it survives every handoff.
+  await expect(range).toHaveText(/^Range · (?:\d+(?:\.\d+)? AU|\d{6,9} km)$/);
   const solarRange = (await range.textContent())!;
   const entries = await visits(page);
   await tab('starship').click();
@@ -84,7 +91,7 @@ async function flyFromJupiter(page: Page) {
 }
 
 test('a burn outlasts a visit to Solar System, where the pilot\'s keys do nothing', async ({ page }) => {
-  const { flight, tab, focus, advances, expectView, expectSolarPose, errors } = await flyFromJupiter(page);
+  const { flight, tab, focus, advances, expectView, expectSolarPose, errors } = await flyFromJupiter(page, 'enlarged');
   const scale = page.locator('#toggle-realistic-scale');
   await page.locator('[data-burn="0.38"]').click();
   await flight('aft').click();
@@ -115,6 +122,7 @@ test('a burn outlasts a visit to Solar System, where the pilot\'s keys do nothin
   await expect(page.locator('#time-scale')).toBeEnabled();
   await tab('solar').click();
   await expectSolarPose();
+  await expect(scale).not.toBeChecked();
   expect(errors).toEqual([]);
 });
 
@@ -167,8 +175,8 @@ test('each view keeps its own camera from Solar System through Starship and Eart
     return before === await altitude.textContent();
   }).toBe(true);
   const height = await altitude.textContent();
-  // Earth has always taken its hands off the controls.
-  await expect(flight('live-g')).toHaveText('0.00 g');
+  // Earth owns the camera while the established burn continues.
+  await expect(flight('live-g')).toHaveText('0.38 g');
   await tab('starship').click();
   await expectView('starship', true);
   await expect(focus).toHaveText('Aft view · Hyperion');
@@ -385,4 +393,62 @@ test.describe('touch', () => {
       expect(errors).toEqual([]);
     });
   }
+});
+
+test('Pilot to Solar and back through history, retaining burn and isolating controls', async ({ page }) => {
+  const { flight, tab, focus, range, advances, expectSolarPose, errors } = await flyFromJupiter(page);
+  const canvas = page.locator('#space-canvas');
+  const visor = page.locator('#pilot-hud');
+  const pilotActive = async () => {
+    await expect(canvas).toHaveAttribute('data-workspace', 'starship');
+    await expect(visor).toBeVisible();
+    await expect(flight('pilot')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#panel-toggle')).toHaveAttribute('aria-expanded', 'false');
+    await expect(flight('pilot-exit')).toBeHidden();
+    await expect(focus).toHaveText('Pilot view · Hyperion');
+    await expect(range).toHaveText('Pilot view');
+  };
+  const pilotHidden = async () => {
+    await expect(visor).toBeHidden();
+    await expect(flight('pilot')).toHaveAttribute('aria-pressed', 'false');
+    await expect(flight('pilot-exit')).toBeHidden();
+  };
+  await page.locator('[data-burn="0.38"]').click();
+  await flight('pilot').click();
+  await pilotActive();
+  await expect(flight('live-g')).toHaveText('0.38 g');
+  await tab('solar').click();
+  await expectSolarPose();
+  await pilotHidden();
+  const heading = await flight('heading').inputValue();
+  await flight('pilot').evaluate(el => (el as HTMLElement).click());
+  await page.locator('[data-burn="5"]').evaluate(el => (el as HTMLElement).click());
+  await canvas.press('x');
+  await canvas.press('q');
+  await advances();
+  await expectSolarPose();
+  await pilotHidden();
+  await expect(flight('live-g')).toHaveText('0.38 g');
+  await expect(flight('heading')).toHaveValue(heading);
+  await page.goBack();
+  await pilotActive();
+  await expect(flight('live-g')).toHaveText('0.38 g');
+  await page.goForward();
+  await expectSolarPose();
+  await pilotHidden();
+  await tab('starship').click();
+  await pilotActive();
+  await expect(flight('live-g')).toHaveText('0.38 g');
+  await tab('earth').click();
+  await expect(canvas).toHaveAttribute('data-workspace', 'earth');
+  await pilotHidden();
+  await expect(range).toHaveText(/^Earth clearance/);
+  await tab('starship').click();
+  await pilotActive();
+  await expect(flight('live-g')).toHaveText('0.38 g');
+  await page.locator('#panel-toggle').click();
+  await flight('pilot-exit').click();
+  await pilotHidden();
+  await expect(flight('chase')).toHaveAttribute('aria-pressed', 'true');
+  expect(errors).toEqual([]);
 });

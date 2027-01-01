@@ -358,7 +358,7 @@ function chartCanvas() {
 }
 
 function guidanceMode(f: MarsFlight) {
-  return f.pilot?.active ? f.pilot.mode === 'brake' ? 'AUTO TURN' : 'AUTOPILOT' : f.heading.toUpperCase();
+  return f.pilot?.active ? f.pilot.label.toUpperCase() : f.heading.toUpperCase();
 }
 
 const degrees = 180/Math.PI;

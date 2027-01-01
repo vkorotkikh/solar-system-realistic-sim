@@ -62,10 +62,11 @@ for (const input of ['wheel', 'keyboard', 'buttons', 'pinch'] as const) {
     const date = await page.locator('#time-date').textContent();
     const url = page.url();
     const realistic = input === 'buttons' || input === 'pinch';
-    if (realistic) {
+    if (!realistic) {
       await page.locator('summary[aria-controls="display-controls"]').click();
       await page.locator('label:has(#toggle-realistic-scale)').click();
     }
+    await expect(page.locator('#toggle-realistic-scale')).toBeChecked({ checked: realistic });
     await page.locator('#body-list').selectOption('earth');
     await page.locator('#follow-body').click();
     const height = () => canvas.evaluate(node => Number(node.dataset.earthHeightKm));
@@ -103,7 +104,6 @@ for (const input of ['wheel', 'keyboard', 'buttons', 'pinch'] as const) {
     expect(Number(await canvas.getAttribute('data-earth-clearance-km'))).toBeGreaterThanOrEqual(399.99);
 
     if (input === 'wheel') {
-      await page.locator('summary[aria-controls="display-controls"]').click();
       for (const enabled of [true, false]) {
         await page.locator('label:has(#toggle-realistic-scale)').click();
         await expect(page.locator('#toggle-realistic-scale')).toBeChecked({ checked: enabled });
@@ -159,8 +159,7 @@ test('legacy rollback retains the original realistic-scale Earth approach withou
   await expect(canvas).toHaveAttribute('data-earth-model', 'legacy', { timeout: 60_000 });
   await expect(canvas).toHaveAttribute('data-surface-maps', 'ready', { timeout: 60_000 });
   await page.getByRole('button', { name: 'Pause simulation' }).click();
-  await page.locator('summary[aria-controls="display-controls"]').click();
-  await page.locator('label:has(#toggle-realistic-scale)').click();
+  await expect(page.locator('#toggle-realistic-scale')).toBeChecked();
   await page.locator('#body-list').selectOption('earth');
   await page.locator('#follow-body').click();
   await expect(page.locator('#status-zoom')).toHaveText('Range · 127420 km');

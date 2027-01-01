@@ -15,6 +15,19 @@ function body(id: string): NavBody {
 }
 
 describe('Orbit insertion targets', () => {
+  it.each(['mercury', 'venus', 'earth', 'mars'])('offers a 400 km low orbit around %s', id => {
+    const planet = body(id);
+    const orbit = orbitTarget(planet, true);
+    expect(orbit.low).toBe(true);
+    expect(orbit.radius).toBe(planet.radius + 400_000);
+    expect(orbit.normal).toEqual(orbitTarget(planet).normal);
+  });
+
+  it.each(['jupiter', 'saturn', 'uranus', 'neptune', 'pluto'])('keeps the conservative target around %s', id => {
+    const planet = body(id);
+    expect(orbitTarget(planet, true)).toEqual(orbitTarget(planet));
+  });
+
   it.each([
     ['earth', 'Geostationary', 42_165, 3075],
     ['mars', 'Areostationary', 20_428, 1448],

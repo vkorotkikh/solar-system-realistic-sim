@@ -57,9 +57,10 @@ describe('honest session header (H2.10)', () => {
     expect(label.element.textContent).toBe('Simulation · +4.0 d/s'); expect(label.writes.text).toBe(1);
     state.timeScaleDaysPerSec = -0.5; time.updateHud();
     expect(label.element.textContent).toBe('Simulation · -12 h/s');
-    time.setFlightRate(60); time.updateHud(4);
-    expect(label.element.textContent).toBe('Simulation · Flight 60× · Sun +4.0 d/s');
+    time.setFlightRate(60); time.updateHud();
+    expect(label.element.textContent).toBe('Simulation · Flight 60×');
     time.setFlightRate(null);
+    expect(label.element.textContent).toBe('Simulation · -12 h/s');
     state.paused = true; time.updateHud();
     expect(label.element.textContent).toBe('Paused');
   });
@@ -222,6 +223,39 @@ describe('speed slider unit switch', () => {
     expect(f.input.attributes['aria-valuetext']).toBe('+4.0 d/s');
     expect(f.edges()).toEqual(['−120 reverse', '+120 forward']);
     expect(f.state).toMatchObject({ timeScaleDaysPerSec: 4, timeScaleDirty: false });
+  });
+
+  it('shows only the flight rate and restores the saved slider when flight releases the clock', () => {
+    const f = bound(4);
+    f.time.setFlightRate(1);
+    expect(f.state).toMatchObject({ timeScaleDaysPerSec: REAL_TIME_DAYS_PER_SEC, sunTimeScaleDaysPerSec: 4 });
+    expect(f.input.value).toBe(stopIndex(REAL_TIME_DAYS_PER_SEC));
+    expect(f.input.attributes['aria-valuetext']).toBe('Flight 1×');
+    expect(f.speed.element.textContent).toBe('Flight 1×');
+    expect(f.label.element.textContent).toBe('Simulation · Flight 1×');
+    f.time.setFlightRate(600);
+    expect(f.input.attributes['aria-valuetext']).toBe('Flight 600×');
+    expect(f.label.element.textContent).toBe('Simulation · Flight 600×');
+    f.time.setFlightRate(null);
+    expect(f.input.value).toBe(stopIndex(4));
+    expect(f.input.attributes['aria-valuetext']).toBe('+4.0 d/s');
+    expect(f.label.element.textContent).toBe('Simulation · +4.0 d/s');
+  });
+
+  it('keeps the selected hours scale and reverse speed through a paused flight', () => {
+    const f = bound(4);
+    f.setHours(true);
+    const reverse = timeScaleStops(-120, 120, 'hours').indexOf(-7 / 24);
+    f.moveTo(reverse);
+    f.state.paused = true;
+    f.time.setFlightRate(3600);
+    expect(f.label.element.textContent).toBe('Paused');
+    expect(f.input.attributes['aria-valuetext']).toBe('Flight 3600×');
+    f.time.setFlightRate(null);
+    expect(f.state).toMatchObject({ paused: true, timeScaleDaysPerSec: -7 / 24 });
+    expect(f.input.value).toBe(String(reverse));
+    expect(f.input.attributes['aria-valuetext']).toBe('-7 h/s');
+    expect(f.speed.element.textContent).toBe('-7 h/s');
   });
 
   it('offers every whole hour per second up to a day per second, plus real time, in hours mode', () => {

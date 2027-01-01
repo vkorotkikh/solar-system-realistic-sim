@@ -81,6 +81,9 @@ test('moons outside the fitted years say so in the status bar', async ({ page })
 
 test('Moon quick views and the mission planner work without a backend', async ({ page }) => {
   const errors = await openApp(page);
+  await page.locator('summary[aria-controls="display-controls"]').click();
+  await flip(page, 'toggle-realistic-scale');
+  await expect(page.locator('#toggle-realistic-scale')).not.toBeChecked();
   await page.locator('summary[aria-controls="navigation-controls"]').click();
   await page.locator('#focus-moon-llo').click();
   await expect(page.locator('#toggle-realistic-scale')).toBeChecked();

@@ -823,16 +823,19 @@
     },
     {
       "id": "surface-map:mars:viking-colorized",
-      "product": "Mars global colour map retained as a 4096 px JPEG; appears to derive from USGS Mars Viking Colorized Global Mosaic 232m",
-      "use": "browser-loaded Mars surface colour, fetched at startup",
+      "product": "Mars Viking Colorized Global Mosaic 232m, MDIM 2.1, 1 km global JPEG derivative",
+      "use": "Mars colour texture, 8192 × 4096 or 4096 × 2048 at startup",
       "sourceUrls": [
-        "https://astrogeology.usgs.gov/search/map/mars_viking_colorized_global_mosaic_232m"
+        "https://astrogeology.usgs.gov/search/map/mars_viking_colorized_global_mosaic_232m",
+        "https://astrogeology.usgs.gov/ckan/dataset/7131d503-cdc9-45a5-8f83-5126c0fd397e/resource/5ea881c6-01b3-41fa-a7af-42d2131b54f1/download/mars_viking_mdim21_clrmosaic_1km.jpg"
       ],
-      "credit": "NASA/USGS; retain the product identity once confirmed. No endorsement.",
+      "credit": "NASA Ames / USGS Astrogeology, Viking MDIM 2.1. No endorsement.",
       "rightsStatus": "review-required",
-      "rightsEvidence": "The exact product was not recorded at acquisition on 2026-02-16; this match is by file name and appearance. A search listing reports the USGS product as public domain, but its page returned HTTP 403 on 2026-11-08. Confirm the source before release.",
+      "rightsEvidence": "USGS identifies the product as public domain. The 1 km JPEG was fetched directly from USGS on 2026-12-29 and verified against the SHA-256 in docs/data/mars-maps.md. Retain agency and mission credits and review distribution for the intended use.",
       "evidencePaths": [
         "public/textures/surfaces/mars_albedo_usgs_4096.jpg",
+        "public/textures/surfaces/mars_albedo_usgs_8192.jpg",
+        "docs/data/mars-maps.md",
         "src/frontend/features/planetary/planetSurfaceMaps.ts",
         "NOTICE.md"
       ],

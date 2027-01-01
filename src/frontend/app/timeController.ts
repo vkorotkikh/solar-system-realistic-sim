@@ -17,7 +17,7 @@ interface TimeControllerState {
   timeScaleDaysPerSec: number;
   timeScaleDirty: boolean;
   paused?: boolean;
-  /** The slider's speed, kept while a flight sets the clock. The drawn Sun carries on at it. */
+  /** Saved slider speed to restore when the flight releases the shared clock. */
   sunTimeScaleDaysPerSec?: number;
 }
 
@@ -29,8 +29,7 @@ export interface TimeController {
   jumpToNow: () => void;
   setFlightRate: (multiple: number | null) => void;
   advanceLocalTime: (deltaSeconds: number, foregroundSeconds?: number) => void;
-  /** `sunRate`: the drawn Sun's own speed in days per second, when it differs from the clock's. */
-  updateHud: (sunRate?: number | null) => void;
+  updateHud: () => void;
 }
 
 interface CreateTimeControllerArgs {
@@ -68,13 +67,6 @@ export function timeScaleStops(min: number, max: number, unit: TimeScaleUnit = '
   return stops.filter(rate => rate >= min && rate <= max).sort((a, b) => a - b);
 }
 
-function rateLabel(rate: number, unit: TimeScaleUnit): string {
-  if (rate === REAL_TIME_DAYS_PER_SEC) return 'Real time';
-  const sign = rate > 0 ? '+' : '';
-  if (unit === 'hours' || (rate !== 0 && Math.abs(rate) < 1)) return `${sign}${Number((rate * 24).toFixed(1))} h/s`;
-  return `${sign}${rate.toFixed(1)} d/s`;
-}
-
 export function createTimeController({
   dom,
   simState,
@@ -91,7 +83,15 @@ export function createTimeController({
   let flightRate: number | null = null;
   let flightRemainderDays = 0;
 
-  /** One simulation clock drives the ship, planets, HUD and worker. Preserve the user's slider for the Sun. */
+  function rateLabel(rate: number): string {
+    if (flightRate !== null) return `Flight ${flightRate}×`;
+    if (rate === REAL_TIME_DAYS_PER_SEC) return 'Real time';
+    const sign = rate > 0 ? '+' : '';
+    if (unit === 'hours' || (rate !== 0 && Math.abs(rate) < 1)) return `${sign}${Number((rate * 24).toFixed(1))} h/s`;
+    return `${sign}${rate.toFixed(1)} d/s`;
+  }
+
+  /** One simulation clock drives the ship, Sun, planets, HUD and worker. */
   function setFlightRate(multiple: number | null) {
     if (multiple !== null && (!Number.isFinite(multiple) || multiple < 1 || multiple > 3600)) {
       throw new RangeError('Flight clock outside 1× to 3,600×');
@@ -105,6 +105,7 @@ export function createTimeController({
     simState.timeScaleDirty = true;
     if (dom.timeScale) dom.timeScale.disabled = multiple !== null;
     if (dom.timeScaleUnit) dom.timeScaleUnit.disabled = multiple !== null;
+    showStops();
     updateHud();
   }
 
@@ -117,7 +118,7 @@ export function createTimeController({
       slider.min = '0';
       slider.max = `${stops.length - 1}`;
       slider.value = `${nearest}`;
-      slider.setAttribute('aria-valuetext', rateLabel(stops[nearest], unit));
+      slider.setAttribute('aria-valuetext', rateLabel(stops[nearest]));
     }
     const edge = (rate: number) => unit === 'hours' ? `${Math.abs(Math.round(rate * 24))} h` : `${Math.abs(rate)}`;
     const [first, last] = [dom.timeScaleContext?.firstElementChild, dom.timeScaleContext?.lastElementChild];
@@ -157,7 +158,7 @@ export function createTimeController({
       if (flightRate !== null) return;
       const nextTimeScale = stops[Number(slider.value)];
       if (nextTimeScale === undefined) return;
-      slider.setAttribute('aria-valuetext', rateLabel(nextTimeScale, unit));
+      slider.setAttribute('aria-valuetext', rateLabel(nextTimeScale));
       setTimeScale(nextTimeScale);
     }, { signal });
 
@@ -187,12 +188,11 @@ export function createTimeController({
     flightRemainderDays = step - (simState.julianDate - before);
   }
 
-  function updateHud(sunRate: number | null = null) {
-    const rate = flightRate === null ? rateLabel(simState.timeScaleDaysPerSec, unit) : 'Flight ' + flightRate + '×';
+  function updateHud() {
+    const rate = rateLabel(simState.timeScaleDaysPerSec);
     if (dom.timeScaleValue && dom.timeScaleValue.textContent !== rate) dom.timeScaleValue.textContent = rate;
     // The header says what the clock is doing instead of calling the simulation live (H2.10).
-    const sun = sunRate === null ? '' : ` · Sun ${rateLabel(sunRate, unit)}`;
-    const session = simState.paused ? 'Paused' : `Simulation · ${rate}${sun}`;
+    const session = simState.paused ? 'Paused' : `Simulation · ${rate}`;
     if (dom.sessionLabel && dom.sessionLabel.textContent !== session) dom.sessionLabel.textContent = session;
     if (dom.timeDate) {
       const formattedDate = formatJulianAsDate(simState.julianDate);

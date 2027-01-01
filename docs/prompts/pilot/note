@@ -1,0 +1,5 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+case "$1" in index|design|flight|verification) ;; *) exit 1;; esac
+{ flock -x 9; printf '\n%s | %s\n' "$(date -u +%FT%TZ)" "$2" >&9; } 9>>"$1.md"

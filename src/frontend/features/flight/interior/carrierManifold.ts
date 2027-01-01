@@ -39,7 +39,7 @@ function telemetry(f: MarsFlight) {
   const main = (nozzleThrust/1e6).toFixed(2)+' MN';
   const total = (f.propellant/1000).toFixed(1)+' t';
   const generation = plant.generation / vehicle.reactorPowerW;
-  const heading = f.pilot?.active ? (f.pilot.mode === 'brake' ? 'AUTO TURN' : 'AUTOPILOT') : f.heading.toUpperCase();
+  const heading = f.pilot?.active ? f.pilot.label.toUpperCase() : f.heading.toUpperCase();
   const values: Station[] = [
     {
       color:amber, dial:'OUTPUT', ratio:generation, value:percent(generation),

@@ -86,7 +86,7 @@ function harness({ realistic = false, axialTiltDeg = 0, type = 'planet', id = 'o
     model: { update: noop }, updateFollowTarget: noop, flight: undefined, shipyard: undefined, viewportCamera: { applyPendingActions: noop },
     backgroundStars: { position: new THREE.Vector3() }, controls: { target: new THREE.Vector3(), update: () => onControls() },
     updateCameraClipPlanes: noop, renderer, refreshBodyInfoDistance: noop, refreshMoonStatus: noop, dom: { statusZoom: null, toggleLabels: { checked: true }, toggleOrbits: { checked: false } }, AU_KM: 149597870.7,
-    refillBodyList: noop, window: {}, location: { search: '' }, modelWorkerController: { start: noop }, updateSceneBodies: noop, focusBody: noop,
+    refillBodyList: noop, window: {}, location: { search: '' }, modelWorkerController: { start: noop }, updateSceneBodies: noop, applyScaleMode: noop, focusBody: noop,
     updateCameraMode: noop, updateBodyInfoPanel: noop, updatePlayButton: noop, resizeRenderer: noop,
     startup, recovery: { available: true, reportFailure: message => { throw new Error(message); } },
     warmupRenderer: (actualRenderer, actualScene, actualCamera, options) => {

@@ -30,8 +30,12 @@ test('fly toward Earth, take control on the orbit map, resume and cut thrust', a
   const orbit = strip.locator('#flight-nav-orbit');
   const propellant = () => page.locator('#flight-propellant').evaluate((bar: HTMLProgressElement) => bar.value);
   await target.selectOption({ label: 'Venus' });
+  await expect(orbit).toContainText('Low orbit');
+  await page.locator('#flight-orbit-choice').selectOption('standard');
   await expect(orbit).toContainText('Parking');
   await target.selectOption({ label: 'Earth' });
+  await expect(orbit).toContainText('Low orbit · 400 km');
+  await page.locator('#flight-orbit-choice').selectOption('standard');
   await expect(orbit).toContainText('Geostationary');
   await expect(strip.locator('#flight-nav-range')).toHaveText(/\d/);
   await expect(page.locator('#flight-frame')).toHaveText('Mars orbit map');

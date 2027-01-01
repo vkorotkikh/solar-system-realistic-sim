@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 from scipy.spatial.transform import Rotation
 
+from shipyard import solids as S
 from shipyard.Martian import arsia, arsia_brakes
 from shipyard.parts import placed
 
@@ -39,19 +40,22 @@ def test_brakes_hold_one_g_on_full_tanks_at_the_assumed_throat_field():
     spec = arsia.flight_spec()["brakes"]
     assert spec["maxG"] >= 1
     assert 4 <= 2 * spec["exitRadiusM"] <= 4.2
-    # Recover the throat from the part. The field can hold B²/2μ₀ of plasma.
-    v, _ = next(p for p in arsia.ship()[0] if p.key == "brake-exit").mesh
+    # revolve widens polygon vertices to preserve area. Recover the straight
+    # throat's cross section from its volume and length along the nozzle axis.
+    mesh = next(p for p in arsia.ship()[0] if p.key == "brake-exit").mesh
     tilt = Rotation.from_euler("y", np.arccos(spec["axialFraction"]))
-    throat = np.linalg.norm(tilt.inv().apply(v)[:, :2], axis=1).max()
+    length = np.ptp(tilt.inv().apply(mesh[0])[:, 2])
+    throat_area = S.volume(mesh) / length
+    assert throat_area == pytest.approx(np.pi * arsia_brakes.THROAT_RADIUS ** 2)
     pressure = arsia_brakes.THROAT_FIELD_T ** 2 / (2 * MU0)
     # A monatomic plasma leaving through this area ratio, by isentropic flow.
-    ratio = (spec["exitRadiusM"] / throat) ** 2
+    ratio = np.pi * spec["exitRadiusM"] ** 2 / throat_area
     mach = np.linspace(1, 20, 200_001)
     area = (.75 * (1 + mach ** 2 / 3)) ** 2 / mach
     m = np.interp(ratio, area, mach)
     coefficient = ratio * (1 + 5 / 3 * m ** 2) * (1 + m ** 2 / 3) ** -2.5
     assert coefficient == pytest.approx(arsia_brakes.THRUST_COEFFICIENT, abs=.02)
-    limit = coefficient * pressure * np.pi * throat ** 2
+    limit = coefficient * pressure * throat_area
     assert _nozzle_thrust() < limit < 1.1 * _nozzle_thrust()
 
 

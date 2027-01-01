@@ -1,3 +1,4 @@
+import type { WebGLRenderer } from 'three';
 import { locate, type CatalogShip, type ShipView } from './shipCatalog';
 import { embedModelPage, fetchModelPage, hostStyle, ShipError, timedOut, viewerFailed } from './modelPage';
 
@@ -10,6 +11,7 @@ export type ViewerState = { phase: 'loading' | 'ready' } | { phase: 'failed'; er
 export interface ShipViewerOptions {
   stage: HTMLElement;
   backendOrigin: string;
+  pixelRatio(width: number, height: number): number;
   onState(state: ViewerState): void;
   /** A page of ours opened, or the visitor moved around inside it. Its range and
    * calculator pages are no particular view of a ship. */
@@ -43,7 +45,7 @@ export function modelUrl(ship: CatalogShip, backendOrigin: string) {
 
 /** One ship page at a time, in one frame. Each load is its own session, so a
  * late response, timer or message from an earlier one can never act on the next. */
-export function createShipViewer({ stage, backendOrigin, onState, onNavigate, onFly, onClose }: ShipViewerOptions) {
+export function createShipViewer({ stage, backendOrigin, pixelRatio, onState, onNavigate, onFly, onClose }: ShipViewerOptions) {
   // Validated and ready to embed. Kept as blobs, since a page is 20 to 30 MB of text.
   const models = new Map<string, Blob>();
   let limited: ShipError | undefined;
@@ -138,6 +140,8 @@ export function createShipViewer({ stage, backendOrigin, onState, onNavigate, on
         ready(next);
       }
       if (!page) return;
+      frame.contentWindow!.addEventListener('resize', resize, { capture: true });
+      resize();
       page.addEventListener('keydown', event => {
         if (event.key === 'Escape' && !event.repeat && !event.defaultPrevented) onClose();
       });
@@ -209,7 +213,33 @@ export function createShipViewer({ stage, backendOrigin, onState, onNavigate, on
 
   function setVisible() {
     if (session?.phase !== 'ready' || session.ship.pages) return;
-    session.frame!.contentWindow?.postMessage({ type: 'shipyard:visible', visible: showing }, '*');
+    const frame = session.frame!;
+    const ratio = showing && frame.clientWidth && frame.clientHeight
+      ? pixelRatio(frame.clientWidth, frame.clientHeight) : undefined;
+    frame.contentWindow?.postMessage({ type: 'shipyard:visible', visible: showing, pixelRatio: ratio }, '*');
+  }
+
+  // Local explorer pages expose their own renderer. Keep their camera, selected deck and controls intact.
+  // The two sandboxed model pages instead receive a number through the existing visibility protocol.
+  function resize() {
+    if (!showing || session?.phase !== 'ready') return;
+    if (!session.ship.pages) return setVisible();
+    const frame = session.frame!;
+    if (!frame.contentDocument) return;
+    const view = frame.contentWindow as Window & {
+      shipViewer?: { renderer: WebGLRenderer; render?(): void };
+    };
+    const viewer = view.shipViewer;
+    if (!viewer) return;
+    const { renderer } = viewer;
+    const canvas = renderer.domElement;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return;
+    const ratio = pixelRatio(w, h);
+    if (renderer.getPixelRatio() === ratio &&
+        canvas.width === Math.floor(w * ratio) && canvas.height === Math.floor(h * ratio)) return;
+    renderer.setDrawingBufferSize(w, h, ratio);
+    viewer.render?.();
   }
 
   // Every sandboxed page reports the origin "null". Only the window identifies the sender.
@@ -229,6 +259,7 @@ export function createShipViewer({ stage, backendOrigin, onState, onNavigate, on
   window.addEventListener('message', receive);
 
   return {
+    resize,
     open(ship: CatalogShip, view: ShipView) {
       showing = true;
       if (ship.pages) openPage(ship, view);

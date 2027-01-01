@@ -83,11 +83,11 @@ test('solar wind dots require opt-in at both scales with Parker lines present', 
   const count = page.locator('#solar-wind-count');
   await expect(count).toBeEmpty();
   const scale = page.locator('#toggle-realistic-scale');
-  await expect(scale).not.toBeChecked();
+  await expect(scale).toBeChecked();
   await expect(wind).not.toBeChecked();
   await expect.poll(layers).toEqual({ parker, wind: false });
   await page.locator('label:has(#toggle-realistic-scale)').click();
-  await expect(scale).toBeChecked();
+  await expect(scale).not.toBeChecked();
   await expect(wind).not.toBeChecked();
   await expect.poll(layers).toEqual({ parker, wind: false });
   await page.locator('label:has(#toggle-solar-wind)').click();
@@ -96,7 +96,7 @@ test('solar wind dots require opt-in at both scales with Parker lines present', 
   await expect(count).toHaveText(/^[\d,]+ active tracers across all directions$/);
   const beforeScaleChange = await count.textContent();
   await page.locator('label:has(#toggle-realistic-scale)').click();
-  await expect(scale).not.toBeChecked();
+  await expect(scale).toBeChecked();
   await expect.poll(layers).toEqual({ parker, wind: true });
   await expect(count).toHaveText(beforeScaleChange!);
   await wind.press('Space');
