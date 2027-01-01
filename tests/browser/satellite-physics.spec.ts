@@ -85,6 +85,17 @@ test('the satellite panel reads out the forces, follows a 3D model and hands the
   await expect(page.locator('#toggle-realistic-scale')).toBeEnabled(slow);
   await expect(page.locator('#toggle-realistic-scale')).not.toBeChecked(slow);
   await expectMessage(page, errors, '3 satellites · 0 drawn as 3D models.');
+
+  // The Starship view takes the camera, the clock and the scale switch, so the close-up lets go first.
+  await page.locator('#satellite-follow').click();
+  await expect(page.locator('#toggle-realistic-scale')).toBeDisabled(slow);
+  await page.locator('#starship-tab').click();
+  await expect(page.locator('#starship-tab')).toHaveAttribute('aria-selected', 'true', slow);
+  await expect(page.locator('#satellite-follow')).toHaveAttribute('aria-pressed', 'false', slow);
+  await expect(page.locator('#toggle-realistic-scale')).toBeEnabled(slow);
+  await expect(page.locator('#toggle-realistic-scale')).not.toBeChecked(slow);
+  await page.locator('#solar-tab').click();
+  await expect(page.locator('#status-focus')).toHaveText(/^Free camera/, slow);
   await page.waitForTimeout(500);
   expect(errors).toEqual([]);
 });

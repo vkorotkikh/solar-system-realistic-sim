@@ -10,7 +10,9 @@ This is an illustrative time-lapse of the Sun alone. The surface, magnetic field
 
 Focusing on the Sun with the camera still leaves the pilot flying. A solar snapshot that was fresh enough before the flight stays on screen until its replacement arrives or five refreshes in a row fail. The faint Parker spiral lines hold still between snapshots, with or without a ship.
 
-**Hold flight & explore Sun** saves the flight date, view and pause setting, detaches the ship from the simulation and hides its overlays. The browser retains the same craft, fuel, guidance, shutter positions and any released Kite. The solar clock regains its previous rate and allows date jumps and reverse time. **Return to Hyperion** restores the flight date before reattaching the craft. A held ship never integrates the inspection interval. An active burn resumes on return. An impact pauses the clock. Holding, resetting or ending the flight runs it again, and returning to a held wreck restores the pause. Reloading the tab discards the flight.
+The **Solar System**, **Starship** and **Earth** tabs show one scene on one clock. Leaving **Starship** releases the camera, the instruments and the pilot's keys. In **Solar System** the ship, its burn and its autopilot carry on and the clock keeps the flight rate. **Earth** also cuts the thrust. Returning to **Starship** restores the camera view you left.
+
+**Hold flight & explore Sun** saves the flight date, view and pause setting, detaches the ship from the simulation, hides its overlays and opens **Solar System**. The browser retains the same craft, fuel, guidance, shutter positions and any released Kite. The solar clock regains its previous rate and allows date jumps and reverse time. **Return to Hyperion** restores the flight date before reattaching the craft and opens **Starship**. A held ship never integrates the inspection interval. An active burn resumes on return. An impact in **Starship** pauses the clock. Opening another tab, or holding, resetting or ending the flight, runs it again, and returning to a held wreck restores the pause. Reloading the tab discards the flight.
 
 ## Proposed multiplayer service
 

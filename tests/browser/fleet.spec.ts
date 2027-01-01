@@ -37,6 +37,7 @@ test('filter and launch Acheron by keyboard, switch to a fresh Hyperion orbit an
   const pavonis = flight('launch-pavonis');
   const ascraeus = flight('launch-ascraeus');
   await expect(ascraeus).toBeEnabled({ timeout: 80_000 });
+  await page.locator('#starship-tab').click();
   await flight('panel').locator(':scope > summary').click();
   await expect(search).toBeVisible();
   for (const ship of [arsia, pavonis, ascraeus]) await expect(ship).toBeVisible();
@@ -155,7 +156,9 @@ test('fly Scirocco directly and find the troop carrier again after switching shi
 
 test('launch an independently piloted Kite from the fleet', async ({ page }) => {
   const { flight, search, errors } = await openFleet(page, '&flight=fleet');
-  await expect(search).toBeEnabled({ timeout: 80_000 });
+  await expect(page.locator('#shipyard')).toBeVisible({ timeout: 80_000 });
+  await flight('panel').locator(':scope > summary').click();
+  await expect(search).toBeEnabled();
   const guide = flight('fleet-guides').getByRole('link');
   const fiveG = page.locator('[data-burn="5"]');
   await expect(guide).toHaveCount(5);
@@ -238,7 +241,9 @@ test('end flight cancels a slow ship switch and immediately restores the fleet',
   const { flight, search, toggle, errors } = await openFleet(page, '&flight=fleet');
   const pavonis = flight('launch-pavonis');
   const ascraeus = flight('launch-ascraeus');
-  await expect(search).toBeEnabled({ timeout: 80_000 });
+  await expect(page.locator('#shipyard')).toBeVisible({ timeout: 80_000 });
+  await flight('panel').locator(':scope > summary').click();
+  await expect(search).toBeEnabled();
   await expect(search).toBeInViewport();
   await pavonis.click();
   await expect(flight('callsign')).toHaveText('PAVONIS', { timeout: 40_000 });

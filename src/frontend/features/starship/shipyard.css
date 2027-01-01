@@ -1,0 +1,159 @@
+/* Covers the scene below the toolbar. Only the recovery message sits above it. */
+.shipyard {
+  position: absolute;
+  z-index: 13;
+  inset: var(--shipyard-top, 72px) 0 0;
+  background: var(--color-bg);
+  border-top: 1px solid var(--color-line);
+  container-type: inline-size;
+}
+/* The badge names the scene's frame of reference, and the scene is out of sight. */
+#viewport-shell:has(> .shipyard:not([hidden])) .frame-indicator { display: none; }
+.shipyard :is(h2, h3, p, ul, dl, dd) { margin: 0; }
+.shipyard h2, .shipyard h3 { font-family: 'Oxanium', ui-sans-serif, system-ui, sans-serif; font-weight: 600; letter-spacing: .025em; }
+.shipyard-note { color: var(--color-cyan); font-size: .8rem; overflow-wrap: anywhere; }
+.shipyard-note.is-error { color: var(--color-danger-strong); }
+.shipyard .button[aria-disabled=true] { cursor: not-allowed; opacity: .48; }
+
+.shipyard-roster {
+  --edge: 24px;
+  height: 100%;
+  overflow-y: auto;
+  scrollbar-color: var(--color-line-strong) transparent;
+  padding: 12px calc(var(--edge) + env(safe-area-inset-right, 0px)) calc(20px + env(safe-area-inset-bottom, 0px)) calc(var(--edge) + env(safe-area-inset-left, 0px));
+}
+.shipyard-roster section + section { margin-top: 16px; }
+.shipyard-roster header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  padding-bottom: 6px;
+  color: var(--color-muted);
+  font-size: .76rem;
+}
+.shipyard-roster h2 { color: var(--color-text); font-size: 1rem; }
+.shipyard-key { margin-left: auto !important; }
+.shipyard-roster ul { display: grid; gap: 6px; padding: 0; list-style: none; }
+
+.shipyard-card {
+  display: grid;
+  grid-template: 'picture name facts actions' auto 'picture length length length' auto 'picture note note note' auto
+    / 200px 196px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 18px;
+  padding: 6px 12px 6px 6px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+}
+.shipyard-card > img { grid-area: picture; width: 100%; height: auto; }
+.shipyard-name { grid-area: name; min-width: 0; }
+.shipyard-name h3 { font-size: 1.05rem; line-height: 1.3; }
+.shipyard-name .type-badge { display: inline-block; margin-left: 4px; vertical-align: 2px; }
+.shipyard-name p { color: var(--color-muted); font-size: .78rem; }
+.shipyard-name p::first-letter { text-transform: uppercase; }
+.shipyard-card dl { grid-area: facts; display: grid; grid-template-columns: 50px 106px minmax(0, 1fr); gap: 4px 10px; }
+.shipyard-card dt { color: var(--color-muted); font-size: .7rem; letter-spacing: .035em; }
+.shipyard-card dd { font: 600 .86rem/1.3 'Oxanium', ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.shipyard-actions { grid-area: actions; display: flex; align-items: center; gap: 8px; }
+.shipyard-actions > :first-child { width: 76px; }
+.shipyard-card .button--primary { color: var(--color-amber-strong); background: #231d15; }
+.shipyard-card .button--primary:hover:not(:disabled) { color: var(--color-amber-ink); background: var(--color-amber); }
+.shipyard-grounded { color: var(--color-muted); font-size: .76rem; line-height: 1.3; }
+.shipyard-card > .shipyard-note { grid-area: note; }
+
+/* A bar per ship. Marks and bars share one origin and scale on every card. */
+.shipyard-length {
+  --label: 60px;
+  grid-area: length;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 18px;
+  font: 600 .8rem 'Oxanium', ui-sans-serif, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.shipyard-scale {
+  position: absolute;
+  inset: 3px var(--label) 3px 0;
+  background: repeating-linear-gradient(90deg, var(--color-line-strong) 0 1px, transparent 1px calc(100% * var(--scale-step)));
+}
+.shipyard-bar {
+  flex: none;
+  position: relative;
+  width: calc((100% - var(--label)) * var(--length));
+  height: 6px;
+  background: var(--color-cyan);
+  border-radius: 0 3px 3px 0;
+}
+.shipyard-metres { position: relative; padding-right: 4px; background: var(--color-surface); }
+
+.shipyard-inspector { height: 100%; display: flex; flex-direction: column; }
+.shipyard-inspector header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px calc(16px + env(safe-area-inset-right, 0px)) 6px calc(16px + env(safe-area-inset-left, 0px));
+  background: var(--color-panel);
+}
+.shipyard-inspector h2 { flex: 1 1 auto; min-width: 0; padding-left: 4px; font-size: 1.1rem; }
+.shipyard-inspector header > .button--primary { min-width: 76px; }
+.shipyard-views { display: flex; gap: 4px; }
+.shipyard-inspector > .shipyard-note { padding: 4px 20px 8px; background: var(--color-panel); }
+.shipyard-inspector a { text-decoration: none; }
+.shipyard-stage { position: relative; flex: 1; min-height: 0; border-top: 1px solid var(--color-line); }
+.shipyard-stage iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.shipyard-cover {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 16px;
+  padding: 16px;
+  overflow: auto;
+  text-align: center;
+  background: var(--color-bg);
+}
+.shipyard-cover div { max-width: 52ch; color: var(--color-muted); overflow-wrap: anywhere; }
+.shipyard-cover__title { color: var(--color-text); font: 600 1.05rem/1.4 'Oxanium', ui-sans-serif, system-ui, sans-serif; }
+.shipyard-cover[data-state=failed] .shipyard-cover__title { color: var(--color-amber-strong); }
+
+@container (max-width: 1060px) {
+  .shipyard-card { grid-template-columns: 172px 188px minmax(0, 1fr) auto; column-gap: 14px; }
+}
+@container (max-width: 940px) {
+  .shipyard-roster { --edge: 16px; }
+  .shipyard-card { grid-template-columns: 132px 180px minmax(0, 1fr) auto; column-gap: 12px; }
+  .shipyard-card .type-badge { padding-inline: 5px; letter-spacing: .03em; }
+}
+@container (max-width: 819px) {
+  .shipyard-roster { --edge: 12px; }
+  .shipyard-key { margin-left: 0 !important; flex-basis: 100%; }
+  .shipyard-card {
+    grid-template: 'picture name' auto 'facts facts' auto 'length length' auto 'note note' auto 'actions actions' auto
+      / minmax(0, 11fr) minmax(0, 12fr);
+    gap: 6px 12px;
+    padding: 8px 10px 10px;
+  }
+  .shipyard-actions > * { flex: 1; }
+  .shipyard-actions > :first-child { width: auto; }
+}
+@container (max-width: 619px) {
+  .shipyard-inspector header { padding-inline: 8px; }
+  .shipyard-inspector a { order: 1; min-width: 44px; padding-inline: 8px; }
+  .shipyard-inspector a span { display: none; }
+  .shipyard-views { order: 2; flex: 1 1 60%; }
+  .shipyard-views .button { flex: 1; }
+  .shipyard-inspector header > .button--primary { order: 3; flex: 1 1 24%; }
+}
+
+/* These screens stack the shell and scroll the whole page. Hold it still under the layer. */
+@media (max-width: 319px), (max-height: 479px) {
+  #viewport-shell:has(> .shipyard:not([hidden])) { height: 100dvh; min-height: 0; overflow: hidden; }
+  .shipyard-inspector header { padding-block: 2px; }
+}

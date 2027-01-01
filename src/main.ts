@@ -110,6 +110,10 @@ import {
 import { createTextureManager } from './frontend/app/textureManager';
 import { warmupRenderer } from './frontend/app/rendererWarmup';
 import { createTimeController } from './frontend/app/timeController';
+import { createSolarCamera } from './frontend/app/solarCamera';
+import { createWorkspace } from './frontend/app/workspace';
+import { createShipyard } from './frontend/features/starship/shipyard';
+import { workspaceUrl } from './frontend/app/workspaceNavigation';
 import { createSunController } from './sunController';
 import { generateKuiperBelt } from './sim/kuiperBelt';
 import { createKuiperBeltUpdater } from './frontend/features/asteroids/kuiperBeltUpdater';
@@ -687,8 +691,12 @@ const earthTree: EarthQuadtree | undefined = earthFeatures.globe
 dom.canvas.dataset.earthModel = earthTree ? 'wgs84' : 'legacy';
 
 const earthBody = bodyById.get('earth')!;
+let workspace: ReturnType<typeof createWorkspace> | undefined;
 let earthView: ReturnType<typeof createEarthView> | undefined;
 let flight: ReturnType<typeof createFlightController> | undefined;
+let shipyard: ReturnType<typeof createShipyard> | undefined;
+/** The gallery stands in for the scene in the Starship view until a ship flies. */
+const showShips = () => shipyard?.setActive(workspace?.active === 'starship' && !flight?.active);
 let satelliteView: ReturnType<typeof createSatelliteController> | undefined;
 const flightOwnsCamera = () => !!(flight?.following || flight?.mapping);
 const earthBaseRadius = () => earthView?.active ? EARTH_RADIUS_KM / AU_KM : bodyBaseRadiusAu(earthBody);
@@ -729,23 +737,35 @@ const earthNavigation = earthTree && earthApproach && earthDepth
     },
   })) : undefined;
 
-function startEarthView() {
-  if (!earthTree || !earthNavigation || !earthFeatures.workspace) return;
-  earthView = ownDisposable(createEarthView({
-    camera, controls, canvas: dom.canvas, tree: earthTree, navigation: earthNavigation, simState,
-    baseRadiusAu: () => bodyBaseRadiusAu(earthBody),
-    bodyPosition: id => {
-      const node = bodyNodes.get(id);
-      return node?.visible && model.getState(id)?.available
-        ? node.getWorldPosition(new Vector3()) : undefined;
-    },
+function startWorkspace() {
+  if (!flight) return;
+  const bodyPosition = (id: string) => {
+    const node = bodyNodes.get(id);
+    return node?.visible && model.getState(id)?.available
+      ? node.getWorldPosition(new Vector3()) : undefined;
+  };
+  const solar = ownDisposable(createSolarCamera({
+    camera, controls, canvas: dom.canvas, navigation: earthNavigation, simState, bodyPosition,
     updateCameraMode: (mode, id) => {
-      earthFollowCentre = id === 'earth' ? earthTree.group.getWorldPosition(new Vector3()) : undefined;
+      earthFollowCentre = id === 'earth' ? earthTree?.group.getWorldPosition(new Vector3()) : undefined;
       updateCameraMode(mode, id);
     },
     releaseCamera: () => satelliteView?.release(),
   }));
-  earthView.start();
+  if (earthTree && earthNavigation && earthFeatures.workspace) {
+    earthView = ownDisposable(createEarthView({
+      camera, controls, canvas: dom.canvas, tree: earthTree, solar, simState, bodyPosition,
+      baseRadiusAu: () => bodyBaseRadiusAu(earthBody),
+    }));
+  }
+  workspace = ownDisposable(createWorkspace({
+    canvas: dom.canvas, views: { solar, starship: flight, earth: earthView }, change: showShips,
+  }));
+  // A flight link opens the Starship view, whichever tab it names. An unknown ship finds the gallery there.
+  if (new URLSearchParams(location.search).has('flight')) {
+    history.replaceState(history.state, '', workspaceUrl(location.href, 'starship'));
+  }
+  workspace.start();
 }
 
 function applyEarthDepth() {
@@ -1817,16 +1837,22 @@ flight = ownDisposable(createFlightController({
   time: timeController, scale: dom.toggleRealisticScale, signal: startup.signal,
   setPaused, focusMars: () => selectBody('mars', true), focusSun: () => selectBody('sun', true),
   earthActive: () => !!earthView?.active,
+  openView: view => workspace?.select(view),
   setMobilePanel: open => { if (window.innerWidth <= 1100) panelController.setOpen(open); },
+  onFlightChange: showShips,
+  onLoading: (message, failed) => shipyard?.setBusy(message, failed),
 }));
+shipyard = createShipyard({
+  shell: dom.viewportShell, backendOrigin: runtimeUiConfig.backendOrigin, signal: startup.signal,
+  fly: ship => flight?.launch(ship),
+});
 
-const flightLaunch = document.getElementById('flight-launch') as HTMLButtonElement | null;
 satelliteView = ownDisposable(createSatelliteController({
   state: simState, camera, controls, time: timeController,
   scale: dom.toggleRealisticScale, signal: startup.signal,
   system: () => earthSatellites,
-  // The launch button is disabled only while the hull loads; the flight then takes the clock and scale.
-  blocked: () => flight?.active || flightLaunch?.disabled ? 'End the Arsia flight before following a satellite.'
+  // A launch opens the Starship view first, and leaving the Solar view releases the satellite.
+  blocked: () => flight?.active ? 'End the flight before following a satellite.'
     : earthView?.active ? 'Leave the Earth view before following a satellite.' : null,
   flightOwnsClock: () => !!flight?.active,
   onRelease: () => updateCameraMode('free'),
@@ -1838,10 +1864,6 @@ satelliteView = ownDisposable(createSatelliteController({
   },
   focusEarth: () => selectBody('earth', false),
 }));
-// Flight takes the same clock and scale switch. Hand them back before its own handler reads them.
-document.getElementById('flight-panel')?.addEventListener('click', (event) => {
-  if ((event.target as Element | null)?.closest('#flight-launch')) satelliteView?.release();
-}, { capture: true, signal: startup.signal });
 
 // ── Mission Planner ──────────────────────────────────────────────────────────
 
@@ -1903,7 +1925,7 @@ createPromptBox({
   conversation: createAgentConversation(agentClient),
   app: {
     focus: (bodyId, follow) => {
-      if (earthView?.active) return null;
+      if (workspace && workspace.active !== 'solar') return null;
       const body = bodyById.get(bodyId);
       if (body?.type === 'moon') setLayer('moons', true);
       if (!body || bodyNodes.get(bodyId)?.visible !== true || model.getState(bodyId)?.available === false) return null;
@@ -2028,6 +2050,7 @@ const frameLifecycle = createFrameLifecycle({
     { name: 'background', run: () => { backgroundStars.position.copy(camera.position); } },
     { name: 'labels', run: updateLabels },
     { name: 'render', run: () => {
+      if (shipyard?.inspecting) return;
       if (!flight?.renderInterior()) {
         if (earthDepth) earthDepth.render();
         else renderer.render(scene, camera);
@@ -2061,7 +2084,7 @@ try {
     terrainSession = ownDisposable(startEarthTerrain(renderer, earthTree, dom.canvas, startup.signal,
       earthFeatures.tiles ? startFineTerrain : undefined));
   }
-  startEarthView();
+  startWorkspace();
   frameLifecycle.start();
   flight?.startFromUrl(new URLSearchParams(location.search));
 } catch (error) {
