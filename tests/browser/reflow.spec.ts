@@ -6,6 +6,7 @@ for(const [width,height] of [[195,422],[320,568],[390,844],[844,390],[1100,800],
     // through the full drawer. Keep the per-control checks.
     if (browserName === 'webkit') test.setTimeout(60_000);
     await page.setViewportSize({width,height});await loadShell(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'initial page overflow').toBeLessThanOrEqual(1);
     await page.evaluate(()=>window.__uiFixture.setSolarStatus('Sun: procedural fallback (solar server not reachable at https://very-long-solar-backend-name.example:9443/'+ 'longsegment'.repeat(20)+')'));
     if(width<=1100)await page.locator('#panel-toggle').click();
     await page.locator('.panel-disclosure').evaluateAll(nodes=>nodes.forEach(node=>(node as HTMLDetailsElement).open=true));

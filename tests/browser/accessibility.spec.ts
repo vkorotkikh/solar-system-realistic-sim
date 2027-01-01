@@ -12,10 +12,6 @@ test('mobile drawer isolates the viewport and restores focus', async ({ page }) 
   await expect(page.locator('#flight-orbit-data > summary')).toBeHidden();
   await page.keyboard.press('Escape'); await expect(page.locator('#panel-toggle')).toBeFocused();
 });
-test('195px viewport reflows the production page', async ({ page }) => {
-  await page.setViewportSize({ width: 195, height: 422 }); await loadShell(page);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
-});
 
 for (const width of [1101, 1440]) {
   test(`desktop camera hint remains above wrapped live status at ${width}px`, async ({ page }) => {

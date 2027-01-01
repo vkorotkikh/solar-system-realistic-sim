@@ -119,8 +119,6 @@ test('modal Tab trap, search Escape precedence, backdrop and close use real focu
   await expect(page.getByRole('dialog',{name:'Sun Model Lab'})).toBeVisible();
   await page.keyboard.press('Shift+Tab');await expect(page.locator('#data-credits a')).toBeFocused();
   await page.keyboard.press('Tab');await expect(page.locator('#panel-close')).toBeFocused();
-  const visited=await page.evaluate(()=>{const seen:string[]=[];document.addEventListener('focusin',e=>seen.push((e.target as HTMLElement).id));return seen;});
-  expect(visited).toEqual([]);
   await page.locator('#body-search').fill('Earth');
   await page.locator('#body-search').dispatchEvent('keydown',{key:'Escape',isComposing:true});
   await expect(page.locator('#body-search')).toHaveValue('Earth');

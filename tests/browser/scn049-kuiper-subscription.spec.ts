@@ -240,7 +240,7 @@ test(`SCN-049 captured REBOUND/WHFast client rejects stale Kuiper (${legacyNegot
     .toBe(true);
 
   const acceptedSnapshot = await page.evaluate(() => window.__scn049Client?.snapshot());
-  expect(acceptedSnapshot).toMatchObject({
+  expect(acceptedSnapshot).toEqual({
     earthPosition: nativeCapture.replacement.bodies.earth.pos,
     jd: nativeCapture.replacement.jd,
     status: 'connected',
@@ -248,7 +248,6 @@ test(`SCN-049 captured REBOUND/WHFast client rejects stale Kuiper (${legacyNegot
     kuiperCount: replacementKuiperPositions.length,
     kuiperPositions: replacementKuiperPositions
   });
-  expect(acceptedSnapshot?.kuiperPositions).toEqual(replacementKuiperPositions);
   expect(escapedHttpResponses).toEqual([]);
   expect(pageErrors).toEqual([]);
   await testInfo.attach('scn049-native-browser-trace.json', {
