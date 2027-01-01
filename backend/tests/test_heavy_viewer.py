@@ -115,6 +115,8 @@ def test_mission_data_and_html_slots(tmp_path):
     assert model.NAME not in html
     assert "three@0.182.0" in html
     assert json.loads(html.split("window.DATA = ", 1)[1].split(";</script>", 1)[0])["name"] == model.NAME
+    model.detail_script = lambda: "const detailLayer = {update() {}};"
+    assert model.detail_script() in viewer.page(model)
     with pytest.raises(ValueError, match="script end"):
         viewer.build(data, out, detail_script="</ScRiPt >")
 

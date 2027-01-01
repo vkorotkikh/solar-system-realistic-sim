@@ -1,5 +1,6 @@
 import '../../../src/style.css';
 import '../../../src/frontend/features/flight/flight.css';
+import '../../../src/frontend/features/satellites/satellites.css';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createPanelController } from '../../../src/frontend/app/panelController';

@@ -1,14 +1,14 @@
 {
-  "generatedAtUtc": "2026-02-16T09:40:02.602Z",
+  "generatedAtUtc": "2026-12-20T01:59:56.264Z",
   "generatedBy": "scripts/ingest-moon-textures.mjs",
   "forceRefresh": false,
-  "entryCount": 8,
-  "successCount": 8,
+  "entryCount": 11,
+  "successCount": 11,
   "failureCount": 0,
   "entries": [
     {
       "key": "mars:phobos",
-      "status": "downloaded",
+      "status": "skipped",
       "assetFile": "moon_mars_phobos_usgs_1024.jpg",
       "assetPath": "/textures/moons/moon_mars_phobos_usgs_1024.jpg",
       "bytes": 161960,
@@ -23,8 +23,24 @@
       "downloadUrl": "https://astrogeology.usgs.gov/ckan/dataset/85290c2c-7524-44ba-9251-61ea69fcd9dd/resource/876ae3aa-ac7b-434c-86f4-a2e50cc9826d/download/phobos_viking_mosaic_dlrcontrol_1024.jpg"
     },
     {
+      "key": "jupiter:io",
+      "status": "skipped",
+      "assetFile": "moon_jupiter_io_usgs_1024.jpg",
+      "assetPath": "/textures/moons/moon_jupiter_io_usgs_1024.jpg",
+      "bytes": 200590,
+      "sha256": "d722a545c9290b33f3b57cb7ccb9e173b367a7a8fa4867e74a8e11538f274282",
+      "source": {
+        "provider": "USGS Astrogeology",
+        "dataset": "Io Galileo SSI Global Color Merge Mosaic 1km",
+        "productPage": "https://astrogeology.usgs.gov/search/map/io_galileo_ssi_global_color_merge_mosaic_1km",
+        "credit": "USGS Astrogeology Science Center, NASA Planetary Data System",
+        "license": "Public domain"
+      },
+      "downloadUrl": "https://astrogeology.usgs.gov/ckan/dataset/0fc15885-24ee-4d9d-9666-11de0667c10c/resource/73d4c1f7-8c07-4b28-90ea-f47f7531c5ca/download/full.jpg"
+    },
+    {
       "key": "jupiter:europa",
-      "status": "downloaded",
+      "status": "skipped",
       "assetFile": "moon_jupiter_europa_usgs_1024.jpg",
       "assetPath": "/textures/moons/moon_jupiter_europa_usgs_1024.jpg",
       "bytes": 71532,
@@ -40,7 +56,7 @@
     },
     {
       "key": "jupiter:ganymede",
-      "status": "downloaded",
+      "status": "skipped",
       "assetFile": "moon_jupiter_ganymede_usgs_1024.jpg",
       "assetPath": "/textures/moons/moon_jupiter_ganymede_usgs_1024.jpg",
       "bytes": 69978,
@@ -56,7 +72,7 @@
     },
     {
       "key": "jupiter:callisto",
-      "status": "downloaded",
+      "status": "skipped",
       "assetFile": "moon_jupiter_callisto_usgs_1024.jpg",
       "assetPath": "/textures/moons/moon_jupiter_callisto_usgs_1024.jpg",
       "bytes": 70116,
@@ -72,7 +88,7 @@
     },
     {
       "key": "saturn:enceladus",
-      "status": "downloaded",
+      "status": "skipped",
       "assetFile": "moon_saturn_enceladus_usgs_1024.jpg",
       "assetPath": "/textures/moons/moon_saturn_enceladus_usgs_1024.jpg",
       "bytes": 111639,
@@ -88,7 +104,7 @@
     },
     {
       "key": "saturn:tethys",
-      "status": "downloaded",
+      "status": "skipped",
       "assetFile": "moon_saturn_tethys_usgs_1024.jpg",
       "assetPath": "/textures/moons/moon_saturn_tethys_usgs_1024.jpg",
       "bytes": 128674,
@@ -104,7 +120,7 @@
     },
     {
       "key": "saturn:dione",
-      "status": "downloaded",
+      "status": "skipped",
       "assetFile": "moon_saturn_dione_usgs_1024.jpg",
       "assetPath": "/textures/moons/moon_saturn_dione_usgs_1024.jpg",
       "bytes": 123333,
@@ -120,7 +136,7 @@
     },
     {
       "key": "saturn:rhea",
-      "status": "downloaded",
+      "status": "skipped",
       "assetFile": "moon_saturn_rhea_usgs_1024.jpg",
       "assetPath": "/textures/moons/moon_saturn_rhea_usgs_1024.jpg",
       "bytes": 93406,
@@ -133,9 +149,39 @@
         "license": "Public domain"
       },
       "downloadUrl": "https://astrogeology.usgs.gov/ckan/dataset/22bc1015-d9c9-4212-86c3-e42061b204d4/resource/77fa77f8-6d6b-4072-9360-17138caa6e7d/download/full.jpg"
+    },
+    {
+      "key": "saturn:iapetus",
+      "status": "skipped",
+      "assetFile": "moon_saturn_iapetus_usgs_1024.jpg",
+      "assetPath": "/textures/moons/moon_saturn_iapetus_usgs_1024.jpg",
+      "bytes": 113097,
+      "sha256": "c8fae974a837a641769ca0e34efd9f5cf442804806b5e12f09f2080ce524cfd3",
+      "source": {
+        "provider": "USGS Astrogeology",
+        "dataset": "Iapetus Cassini - Voyager Global Mosaic 803m",
+        "productPage": "https://astrogeology.usgs.gov/search/map/iapetus_cassini_voyager_global_mosaic_803m",
+        "credit": "Space Science Institute, Cassini Team, Jet Propulsion Laboratory, NASA/USGS",
+        "license": "Public domain"
+      },
+      "downloadUrl": "https://astrogeology.usgs.gov/ckan/dataset/6ac8ecfb-36e7-4113-8d16-c92ba857c3d7/resource/141c2d1e-aa01-4e2f-969a-e46a581db4b9/download/full.jpg"
+    },
+    {
+      "key": "neptune:triton",
+      "status": "skipped",
+      "assetFile": "moon_neptune_triton_usgs_1024.jpg",
+      "assetPath": "/textures/moons/moon_neptune_triton_usgs_1024.jpg",
+      "bytes": 129677,
+      "sha256": "eda20ca788761b01cb0d986bf1c74a43d583789554d5fdea223c9fe924a33423",
+      "source": {
+        "provider": "USGS Astrogeology",
+        "dataset": "Triton Voyager 2 Global Color Mosaic 600m",
+        "productPage": "https://astrogeology.usgs.gov/search/map/triton_voyager_2_global_color_mosaic_600m",
+        "credit": "NASA, Jet Propulsion Laboratory, Dr. Paul Schenk, Lunar and Planetary Institute, USGS",
+        "license": "Public domain"
+      },
+      "downloadUrl": "https://astrogeology.usgs.gov/ckan/dataset/445b4c39-e87a-4e4d-88a8-e48d8e755c5c/resource/de0ba9f1-303e-4e5f-a99a-3201fba9a764/download/triton_voyager2_clrmosaic_1024.jpg"
     }
   ],
-  "failures": [],
-  "reviewedAtUtc": "2026-10-31",
-  "reviewNote": "Removed Solarviews Deimos pending redistribution permission; procedural fallback applies."
+  "failures": []
 }

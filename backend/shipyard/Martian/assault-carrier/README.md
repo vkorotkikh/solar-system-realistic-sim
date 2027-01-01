@@ -1,0 +1,417 @@
+# Scirocco · Martian assault ship and troop carrier
+
+This [265 m reconstruction](#flight-model) carries 550 people, three Chariot dropships
+and twelve Mosquito breaching pods. Its dry mass is 88,000 t.
+
+[Fly over Mars](http://127.0.0.1:5173/?flight=scirocco) with the simulator running.
+Open the [3D explorer](index.html) and [flight physics guide](flight-physics.html)
+offline in a WebGL 2 browser. The [screenshot gallery](gallery.html) needs the
+adjacent `views/` directory. Open a picture to save the full-size JPG or jump into the simulator.
+Drag to orbit, scroll or pinch to zoom, and tap an assembly to see its name.
+**Wireframe** shows the triangles that form each visible surface.
+
+![Scirocco from below and forward of the port beam](views/carrier.jpg)
+
+## Aboard and in flight
+
+Choose **Board Scirocco** or start in the [command capsule on D09](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=9).
+The command plot stays centered on Mars. To port, the pilot, navigator and flight director
+share a plot centered on the selected body. The consoles show deck gravity, propellant
+and which boats are still docked.
+
+In [Deck stack](http://127.0.0.1:5173/?flight=scirocco&aboard=stack&deck=11),
+select one of 20 floors, then choose **Deck plan** or **Walk**.
+In **Walk**, visit the [helm on D09](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=9&station=helm),
+inspect a [bunk on D11](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=11&station=bunks)
+or stand beside a [Goliath on D13](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=13&station=goliath).
+**Recenter** returns you to the selected station.
+Use WASD to move, drag to look, and use Space and C to move up and down in free fall.
+Try a 0.38 g burn. You’ll settle toward the stern. **Return to flight** or Esc closes
+the interior and restores the exterior clock rate.
+
+| [Bridge / CIC](views/aboard.jpg) | [Marine quarters](views/aboard-troops.jpg) |
+| --- | --- |
+| ![Command table under thrust](views/aboard.jpg) | ![Inside the Marine quarters](views/aboard-troops.jpg) |
+
+### Who is aboard?
+
+The [simulator manifest](layout.json) puts **550 people** aboard Scirocco.
+The 430 crew share the ship with **120 Marines**, including 108 regular Marines and 12 in Force Recon.
+
+- The [official TV breakdown](https://www.youtube.com/watch?v=w6X2deuBi4w&t=46s)
+  lists 430 crew and a standard contingent of 120 Marines. Its
+  [specification card](https://www.projectrho.com/public_html/rocket/images/spacewarship/expanseScirocco.jpg)
+  gives no split between regular and Force Recon Marines. In season two, Bobbie Draper and
+  three teammates make up [one Force Recon team in Goliath powered armor](https://propstoreauction.com/lot-details/index/catalog/377/lot/115469/Lot-66-Richard-Travis-Mpho-Koaho-Light-up-Goliath-Suit-and-Powersuit-Body-Torso-with-Cuthbert-s-Helmet).
+- Green Ronin’s [*Ships of the Expanse*](https://greenroninstore.com/products/ships-of-the-expanse-pdf-format)
+  describes 120 Marines **plus** a Force Recon detachment of unspecified size on pp. 110–113.
+  The roleplaying game gives the carrier three 32 m Troika dropships. The Troika entry
+  on pp. 113–114 allows 12 armored Recon Marines per craft alongside an unspecified number of regular Marines.
+
+We use the TV total and assign one four-person Recon team to each of the three
+[Chariots](index.html#boat). That makes the 12 Recon Marines an estimate within the 120.
+The 20-deck layout and assignments below are our reconstruction.
+
+### Twenty decks under thrust
+
+The bow is overhead. The lift runs aft from D01 to D20.
+[Production designer Tony Ianni](https://www.inverse.com/article/27137-the-expanse-ships-design-season-2)
+describes Scirocco’s combined operations and flight space. The deck key in
+[*Ships of the Expanse*](https://greenroninstore.com/products/ships-of-the-expanse-pdf-format)
+puts flight on deck 1, operations on 2–3 and combat information on 4. Our model
+places flight control beside the armored combat information center (CIC) on D09,
+158 m forward of the stern. The forwardmost deck houses uncrewed avionics.
+
+| Decks | Spaces and equipment |
+| --- | --- |
+| D01 | The [avionics deck](index.html#plan/D01) houses the receivers and electronics for the forward sensors. |
+| D02 | Two [briefing rooms](views/briefing.jpg) share a deck with paired pilot and loadmaster simulators. |
+| D03–04 | [Crew quarters](views/quarters.jpg) house 96 people in 24 twin cabins per deck, each with a desk, lockers and a private washroom. |
+| D05 | The [R&R lounge](views/lounge.jpg) has a cinema, table tennis, magnetic chess, a reading area and six video booths. |
+| D06 | Two serving lines and 30 eight-seat tables in the [chow hall](views/chow.jpg) feed the ship in three sittings. |
+| D07 | In the [infirmary](views/medical.jpg), stretcher lanes connect triage to two scanners, two operating rooms and a 16-bed ward with isolation bays. |
+| D08 | Two [life support](views/life-support.jpg) equipment lines supply air and water across all 20 decks. |
+| D09 | The [Bridge / CIC](index.html#plan/D09) has a raised watch above operations, [flight control](index.html#section/flight) to port and a [Marine prep area](index.html#section/prep) by the boarding tube to Chariot 03. |
+| D10 | The [training deck](views/training.jpg) has six treadmills, six flywheel presses and two padded drill courts. In free fall a runner clips a harness to the side rails. Spare harnesses hang on the racks. |
+| D11–12 | The [Marine quarters](views/plan.jpg) house 48 regular Marines on each deck. Each squad shares three cabins, two worktables and equipment lockers. |
+| D13 | Twelve regular Marines and 12 [Force Recon Marines](index.html#plan/D13) share the deck with the [Goliath shop](index.html#section/recon) and the boarding tube to Chariot 02. |
+| D14–18 | [Watch quarters](views/watch.jpg) house 334 crew in triple cabins. Each deck has 72 bunks, with 67 occupied on each of D14–17 and 66 on D18. The [boarding tube on D17](index.html#plan/D17) serves Chariot 01. |
+| D19 | The [stores](views/stores.jpg) deck has cold lockers, a cargo crane, roller tracks, workbenches and machine tools. |
+| D20 | [Engineering control](views/engineering.jpg) sits above the propellant system. Six crew stations monitor the plant. Guarded walkways lead to four automatic feed pumps. |
+
+On D11–13 each deck has 12 four-person cabins. Every bunk has shoulder and lap belts
+so Marines can ride out a hard burn in bed. The three decks have 144 berths in all,
+with 24 spare on D13.
+
+### Command and boarding on D09
+
+The [bridge section](index.html#section/bridge) shows a two-level capsule within the
+7 m deck spacing. Four consoles surround the lower operations area. Take the stairs
+to the [raised watch](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=9&station=watch)
+for the helm and navigation stations 2.65 m above the main floor. The passage to port
+leads to the separate three-seat flight compartment.
+
+From the lift, turn toward the keel to reach [Marine prep](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=9&station=prep).
+Twelve kits and four Goliath service frames flank the approach to the
+[boarding hatch](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=9&station=boarding).
+The [D13 workshop](views/armor.jpg) holds the ship’s twelve Goliaths in two facing rows of six.
+
+| Deck | Views |
+| --- | --- |
+| D01 | [Avionics](views/avionics.jpg) · [Deck plan](views/flight-plan.jpg) |
+| D09 command | [Armored capsule](views/capsule.jpg) · [Operations](views/operations.jpg) · [Raised watch](views/gallery-watch.jpg) |
+| D09 flight | [Port compartment](views/flight-control.jpg) · [Flight stations](views/pilot.jpg) · [Helm](views/helm.jpg) · [Director](views/director.jpg) |
+| D09 boarding | [Prep area](views/prep-plan.jpg) · [Equipment](views/prep.jpg) · [Boarding hatch](views/boarding.jpg) |
+| D11–13 | [Bunks](views/bunks.jpg) · [Recon deck plan](views/recon-plan.jpg) · [Goliath](views/goliath.jpg) |
+
+### Wearing the Goliath Mk II
+
+[Open the D13 rack](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=13&station=goliath)
+and press **E** or select **Equip Goliath**. The selected frame empties when you step out.
+Press **V** to switch between the visor and the chase camera. Drag to look around.
+The chase camera moves inside the helmet when a bulkhead blocks its view.
+
+Use **WASD** to walk and **B** to toggle the magnetic boots. In free fall, use **Space**
+to lift off, **C** to descend and **WASD** to thrust across the deck. Apply opposite
+thrust to brake. **E** doffs the suit and returns it to its rack. Jet propellant
+persists through deck changes and equipment swaps until **Return to flight**.
+
+The simulator estimates 140 kg of armor, 100 kg for the operator and 10 kg of propellant.
+The jets supply up to 4 kN with a modeled exhaust velocity of 2,400 m/s. A governor limits
+powered motion to 3 m/s in the commanded direction. Gravity and existing drift still act
+on the wearer. The boots provide up to 1.5 kN of magnetic adhesion. These values and the
+2.24 m standing height are modeling choices.
+
+The [cinematic viewer](goliath.html) runs offline. Pause on a detail and select **Orbit**
+to inspect it. The film and the wearable suit share an articulated model, with a lighter
+version for the racks and Chariot clamps. The closed faceplate follows the supplied
+four-view turnaround. The layered shells and finishes draw on
+[Ryan Dening’s Martian power armor study](https://deningart.artstation.com/projects/qeBm5e).
+
+[![Goliath Mk II from the front, left, back and right](views/goliath-turnaround.jpg)](views/goliath-turnaround.jpg)
+
+[Cinematic still](views/goliath-film.jpg) · [Wearing the suit aboard Scirocco](views/goliath-worn.jpg)
+
+### How life support reaches the ship
+
+[D08](index.html#plan/D08) houses two sets of machinery, one on either side of the lift.
+In **Walk**, choose **Air**, **Water** or **Controls** to inspect each stage.
+
+| [Air treatment](views/life-support.jpg) | [Water recovery](views/water.jpg) | [Process diagram](views/controls.jpg) |
+| --- | --- | --- |
+| ![Paired scrubbers](views/life-support.jpg) | ![Recovery and electrolysis](views/water.jpg) | ![Air and water paths](views/controls.jpg) |
+
+The layout draws on [NASA’s space station life support systems](https://www.nasa.gov/reference/environmental-control-and-life-support-systems-eclss/).
+
+- **Air.** The [air treatment section](index.html#section/filters) shows 20 pleated prefilter elements,
+  ten in each [bank](views/filters.jpg). They trap dust in returning cabin air. A separator removes condensate
+  and alternating molecular sieve beds capture CO₂. Follow the teal supply ducts overhead
+  toward the distribution shafts.
+- **Water.** The treatment racks filter condensate and distillate. Blue lines route clean water
+  to storage and to the electrolyzers, which split water to supply oxygen. The greywater and brine
+  return is separate. Emergency gas bottles have independent regulators.
+
+[NASA’s baseline metabolic rates, table 1](https://ntrs.nasa.gov/api/citations/20100036823/downloads/20100036823.pdf#page=3)
+assume each person consumes 0.84 kg of oxygen and exhales 1.00 kg of CO₂ per day.
+For 550 people that is **462 kg of oxygen and 550 kg of CO₂ per day**.
+These are planning estimates. Flight does not track breathing gas or water consumption.
+
+### Engineering watch
+
+In [D20 Walk](http://127.0.0.1:5173/?flight=scirocco&aboard=walk&deck=20), choose a console and
+**Strap in**. The six [harnessed seats](views/seats.jpg) cover fusion power, main drives, CO₂ supply,
+coolant, steering jets and flight state. Drag to look around during a burn or coast.
+**Release** returns you to the selected walking position.
+
+| [Control room](views/engineering.jpg) | [Plant monitor](views/readouts.jpg) | [Fusion console](views/console.jpg) |
+| --- | --- | --- |
+| ![The two plots flank the aisle](views/engineering.jpg) | ![Tank mass, feed, thrust, temperatures and drive state](views/readouts.jpg) | ![Watchkeeper’s view at the fusion station](views/console.jpg) |
+
+The rotating [3D projections](views/projectors.jpg) show the four drives around the reactor and the
+four CO₂ tanks with their feed lines. Switch between **Burn 0.38 g** and **Cut thrust** to compare
+the readouts. The plant monitor includes steering consumption in total CO₂ draw. The side panel
+lists the main drive alone.
+
+The [deck plan](views/engineering-plan.jpg) shows the compartment, two side doors and six open
+inspection wells. Follow either [catwalk](views/catwalk.jpg) to the pumps or turn toward the lift
+to reach the central bridge over the [machinery](views/machinery.jpg). Each pump has a local
+display and a [guarded emergency isolation wheel](views/backup.jpg). The simulator draws CO₂
+automatically. The emergency wheels are visual equipment and cannot isolate a tank in flight.
+
+### Fuel and propulsion
+
+Scirocco has **one fusion reactor**. The [reactor cutaway](index.html#reactor) shows it in the
+thrust frame 39.75 m from the stern, 74.25 m aft of D20. In the [tank cutaway](index.html#section/tanks),
+four blue CO₂ tanks extend from 74.2 m to 111.3 m around the power trunk. Each connects to one of the
+four feed stations on D20. The smaller outboard vessels with orange bands store deuterium for
+the reactor. The ship’s fixed mass includes that fuel. The drives and steering jets draw CO₂ in flight.
+
+| [D05 · Cinema](views/lounge.jpg) | [D10 · Training](views/training.jpg) |
+| --- | --- |
+| ![Off-duty cinema on the lounge deck](views/lounge.jpg) | ![Slatted treadmills and flywheel presses on the training deck](views/training.jpg) |
+
+### Inside a Chariot
+
+The [TV specification card](https://www.projectrho.com/public_html/rocket/images/spacewarship/expanseScirocco.jpg)
+names the three craft **Chariot-type attack dropships**. Each modeled Chariot is
+22 m long and 17.6 m wide. In the [ventral bay](index.html#bay), 12 m of the hull sits
+inside the cradle and the aft 10 m projects beyond its lip. The closed ramp faces
+inward toward the carrier’s boarding tube.
+
+Follow the [boarding route](views/skiff-marine-cabin.jpg) from the ramp to the ladder.
+When deployed, the sliding extension gives the ramp a 4.80 m walking surface and a
+4.25 m horizontal reach at 27.7°. The [profile overlay](views/skiff-overlay.jpg)
+shows the cabin and deployed ramp in the same projection as the external hull.
+The [cutaway](index.html#boat) shows the 3.50 m airlock measured between door
+centers and both 2.94 m door openings. Behind the inner door, the [Marine cabin](index.html#cabin)
+widens to 6 m across the pressure shell, with 3.62 m clear between the suit racks.
+The ladder bay narrows again beside the aft lift engines. These dimensions are
+reconstruction choices.
+
+The [airframe](index.html#airframe) carries two smaller guns on opposite corners and
+a remote 40 mm grenade launcher on the starboard bow, across the ramp from the port gun.
+Both forward mounts use a 1.80 m base. The launcher is an added visual model with no firing controls.
+I found no skiff grenade caliber in the [production drawings](https://deningart.artstation.com/projects/RyJwRm)
+or the [opening chapter of *Caliban’s War*](https://worldswithoutend.com/novel.asp?ID=3888).
+The 40 mm size follows a [real remote mount](https://www.army.mil/article/238963/vng_soldiers_train_on_crows_remote_weapons_system)
+as a visual reference. The novel’s 2 mm figure describes a suit gun.
+
+Two pilots sit side by side above the cabin. The [flight deck plan](views/skiff-flight-deck.jpg)
+shows 2.06 m between seat centers and 4.11 m between wall panels. Compare the
+[longitudinal section](views/skiff-section.jpg), [profile](views/skiff-profile.jpg)
+and [top and front projections](views/skiff-beam.jpg). The sensor tower rises at
+70° from the deck.
+
+The [four-view drawing](views/skiff-turnaround.jpg) follows North Front’s *MCRN Scirocco
+03 B Turnarounds* for Alcon (11 December 2015). At 22 m hull length, the 368 by 460 pixel
+plan gives a 17.6 m beam. The landing view exposes four lift jets behind folding shields.
+The entry view closes the shields and ramp. The three pairs of rocket tubes at the stern
+lean 12° toward the bow. That angle and the interpretation of the aft instrument as
+optics are estimates from the side view.
+
+Select [Top](index.html#skiff-plan) for a stern-up view of the closed hatch, or
+[PDC](index.html#skiff-mount) for a close-up. Use **Deploy PDC** and **Stow PDC** to
+cycle the two covers and the 3.41 m lift above the airlock. The gun spans about 63 pixels
+in front view and 83 pixels in profile on the drawing, suggesting a head roughly 3 m wide
+and 4 m long. The model measures **3.02 m across the armored housings** and **4.01 m
+from rear to muzzle** at its displayed elevation. It retains Hyperion’s six 40 mm bores
+with a longer barrel cluster and wider side housings. The docked skiff is 8.83 m high.
+
+In flight, each PDC stays stowed until that boat clears the carrier’s launch
+interlock. Deployment takes 1.8 simulated seconds. The mount is visual only.
+Its motion does not change flight inertia, and it cannot fire.
+
+[Ryan Dening’s season two cutaway](https://deningart.artstation.com/projects/RyJwRm) shows
+one cabin wall with five seats down, one folded and two powered suits. We mirrored that wall
+to give each boat **12 folding seats for regular Marines and four Goliath clamps for Force Recon**.
+With all seats down, the three boats could move **48 Marines** in one trip, 36 regular Marines
+and 12 in Force Recon, with six pilots flying the boats. The dimensions, pilot count and
+mirrored seating are modeling choices.
+
+The [landing scene](index.html#landing) shows Marines on the lowered ramp and a Goliath in the doorway, inspired by
+[North Front Studio’s landing concept](https://images.squarespace-cdn.com/content/v1/52d733b4e4b0c692d7416d9a/1708977474126-MY0XNO0NW4VAYUSBF5GN/NF_scirocco_dropship_03_ext_HR.jpg).
+The armor shop, loaded Chariot and landing scene show the same equipment at different stages of a mission.
+The landing is a static 3D scene. You can orbit the craft and inspect it from below.
+
+| [Airframe](views/airframe.jpg) | [Chariot cutaway](views/boat.jpg) | [Troop cabin](views/cabin.jpg) | [Landing](views/landing.jpg) |
+| --- | --- | --- | --- |
+| ![Ramp and shoulder guns](views/airframe.jpg) | ![Two-level cabin with a forward airlock and ramp](views/boat.jpg) | ![Seats and armor clamps along the aisle](views/cabin.jpg) | ![Marines disembarking under lift thrust](views/landing.jpg) |
+
+### Testing a launch in flight
+
+Open **Dropships** in the flight strip or [start at the three bays](http://127.0.0.1:5173/?flight=scirocco&view=dropships).
+The live launch is an **uncrewed test**. All 550 people stay on Scirocco.
+The panel counts the seats and clamps on the boats still docked.
+Disengage autopilot, coast and hold steady. Pick a bay, launch, then use **Follow dropship**
+to track the departing boat. **View bays** returns to the cradles. **Follow ship**
+returns to the carrier. Use **Reset orbit** to start again with three boats.
+
+![Dropship 2 departing the ventral hangar](views/bays.jpg)
+
+## A tour from bow to stern
+
+| Area | Still images |
+| --- | --- |
+| Full hull | [Overview](views/overview.jpg) · [Profile](views/profile.jpg) · [Dorsal](views/dorsal.jpg) · [Ventral](views/ventral.jpg) · [Port](views/port.jpg) · [Night](views/night.jpg) |
+| Forward | [Bow](views/bow.jpg) · [Forecastle](views/forecastle.jpg) · [Underbow](views/underbow.jpg) · [Sensors](views/sensors.jpg) · [Launch cells](views/cells.jpg) |
+| Amidships and aft | [Shoulders](views/shoulders.jpg) · [Railgun](views/railgun.jpg) · [Breaching pods](views/pods.jpg) · [Ventral hangar](views/docked.jpg) · [Reactor](views/reactor.jpg) · [Stern](views/stern.jpg) |
+| Systems and decks | [Deck stack](views/stack.jpg) · [Deck plan](views/plan.jpg) · [Propulsion](views/propulsion.jpg) · [PDC layout](views/pdc.jpg) · [Flight physics](views/physics.jpg) |
+
+- [Bow](views/bow.jpg) shows five large hatches and five smaller cells beneath the armored brow.
+  The main hull tapers from 82.2 m at the chine to about 44 m beneath the command spine.
+  The sloping sides of the spine continue that taper to a 20.9 m roof.
+- The [starboard railgun](index.html#railgun) sits on the sloping shoulder. The bearing
+  stands 14.7075 m above the shoulder measured perpendicular to its surface. Raising the
+  bearing by 3.58 m gives the turret clearance over the armor.
+- [Pods](index.html#pods) follows the row of six Mosquito breaching pods on the port flank.
+  A matching row runs along the starboard side. Both banks sit in wells 1.92 m deep.
+  The hatches face 34.6° above horizontal, aligned with the boarding locks behind them.
+  The [TV breakdown](https://www.youtube.com/watch?v=w6X2deuBi4w&t=46s) lists twelve pods.
+  The simulator leaves their passenger capacity unspecified.
+  Open the [troop section](index.html#section/troops) to see the slope across the ship.
+- [Dropships](index.html#bay) looks up into the numbered cradles 127.2, 143.1 and 159 m from the stern.
+  Choose **Separate dropships** to move all three craft clear of the collars.
+  **Return to bay** brings them home. [Inspect the separated craft](index.html#bay/separated)
+  or [open the still](views/bay.jpg).
+- [Cutaway](index.html#section) opens a [longitudinal section](views/section.jpg).
+  Use the centerline labels to locate the decks. Slide the plane through the hull
+  or choose **Quarters** for a [transverse section](views/troops.jpg) through the Marine quarters on D11.
+  Above the pressure hull an open truss supports the dorsal armor. Cable covers run
+  along its lower chords. Other presets show the tanks, Recon workshop, [crew quarters](index.html#section/crew),
+  air prefilters and the three areas on D09.
+  The annotated centerline cut opens the first row of cabins. Move the slider to cut through their walls.
+- [Stern](views/stern.jpg) looks along the four drive axes. The [wireframe](views/wireframe.jpg)
+  helps trace the thrust frame into the main hull.
+- [Propulsion](index.html#propulsion) shows the four exhaust plumes from coast to 8 g.
+  [PDC layout](index.html#pdc) locates all 12 point-defense cannons. Select a marker to inspect its mount.
+
+## Flight model
+
+![Scirocco burning at 0.38 g above Mars in the flight simulator](views/flight.jpg)
+
+The simulator uses **265 m**, the midpoint of the 260–270 m range in the
+[alternative ship scales table](https://expanse.fandom.com/wiki/List_of_alternative_ship_scales).
+That estimate uses the point-defense cannon frame as a scale reference.
+We treat the table’s **88,000 t** estimate as dry mass, including all three boats and twelve pods.
+
+The [TV specification card](https://www.projectrho.com/public_html/rocket/images/spacewarship/expanseScirocco.jpg)
+lists 200 × 72 × 70 m and a single railgun on the starboard side of the dorsal hull.
+For the [265 m model](model.mjs), we scaled the carrier exterior and breaching pods by 1.325
+and sized the Chariots separately. This reconstruction has two railgun turrets on the
+sloping shoulders, both barrels parallel to the spine, and an overall beam of 100.64 m.
+
+[layout.json](layout.json) stores the reference dimensions. The [hull scale](scale.mjs)
+applies to the tanks, reactor and docking positions. Occupied decks keep their original
+spacing and move 28 m toward the bow. The [deck directory](deckTour.mjs) gives D20 a
+position of 114 m from the stern and D01 a position of 193 m.
+The model uses +Z toward the bow, +X starboard and +Y dorsal.
+The [flight GLB](scirocco.glb) rotates the bow to +Y for the renderer.
+Flight loads the interior on boarding. The inspector builds it on the first interior view.
+
+In flight, use **W/S** for pitch, **A/D** for yaw and **Q/E** for roll.
+
+| Component | Modeled load or rating |
+| --- | --- |
+| Dry ship | 88,000 t including three 300 t dropships and twelve breaching pods of about 138.8 t each |
+| People | 430 crew and 120 Marines add 55 t at 100 kg per person including kit |
+| Chilled CO₂ | Four cylindrical tanks, each 37.1 m long with an 8.28125 m radius, hold 31,972.424 t in total |
+| Departure mass | 120,027.424 t with full tanks, all personnel and all three dropships aboard |
+| Propulsion | Four 2.4 GN drives, 9.6 GN total, 9.275 m nozzle radius, 8 g command limit |
+| Power and cooling | One 165 PW fusion reactor and 4,494.4 m² of radiator area |
+
+At departure mass, an 8 g command needs 9.41654 GN of thrust and 158.594 PW in the
+[flight model](../../../../src/frontend/features/flight/vehicles.ts).
+The tank estimate assumes a bulk density of 1,000 kg/m³.
+The [balance calculation](../../../../src/frontend/features/flight/massProperties.ts)
+places the occupants of each deck one metre above its floor and excludes spare berths.
+Propellant use shifts the center of mass and inertia during flight. With the fleet’s
+fictional 10× propellant economy, a straight 24-hour burn at 8 g consumes 2,515.73 t of CO₂.
+
+Each [test launch](../../../../src/frontend/features/flight/dropshipDynamics.ts) removes
+300 t from the carrier and updates its balance and inertia. The boat inherits the velocity
+and spin of its berth. A mechanical ejector applies 450 kN for four seconds, accelerating
+the boat stern-first at 1.5 m/s² along 12 m of guide. The carrier recoils. The boat
+leaves the guide at 6 m/s with its engines off. Seven more seconds of coasting cover
+another 42 m, for a nominal 54 m of travel in 11 seconds.
+During normal departure, steering, main thrust and the next launch stay locked for at least 11 seconds.
+The boat must also be moving outward with a full boat length of clearance beyond the guides.
+A surface impact ends the launch sequence and freezes the PDC.
+Flight omits lander fuel use, troop transfer and recovery.
+The pods, railguns, launchers and point defenses are visual fittings.
+
+Use the [burn calculator](flight-physics.html#burn) to compare loads after releasing
+any combination of boats. It estimates a straight burn from idle, excluding orbital
+gravity and steering fuel. The calculator has its own controls and leaves the live flight alone.
+
+### Steering exhaust
+
+Open **Engineering telemetry** during a turn, or try the [steering pulse calculator](flight-physics.html#steering)
+for any of the five ships. The readings use the same torque commands as the flight integrator.
+The ideal opposed banks cancel linear thrust. Their magnitudes add for propellant and power accounting.
+The model omits the extra effort needed to compensate for angled outlets.
+
+Each nacelle carries two opposed rows of three recessed jets, 10.6 m forward of the stern.
+For pitch and yaw these jets work with the bow banks across 209.35 m. A full 1 MN
+per side produces 209.35 MN·m. For roll the jets on opposite nacelles act across
+49.025 m. At the fictional exhaust speed of 32,000 km/s, a one-second
+pulse puts 32 TJ into directed exhaust and implies 62.5 g of baseline flow over that second.
+The game's 10× economy deducts 6.25 g from the tanks. A counter-pulse costs additional propellant.
+The estimate uses [NASA’s thrust relation](https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/rocket-thrust-equation/)
+without a pressure term and [JPL’s nonrelativistic jet power equation](https://descanso.jpl.nasa.gov/SciTechBook/series4/Electric_Propulsion_2nd_edition.pdf#page=44).
+Steering input power assumes 95% efficiency. It does not drive the main thermal loop.
+
+The [flight view](views/turn.jpg) shows faint emission near the active outlets. Exhaust kinetic
+power alone cannot predict visible brightness. A thin expanding gas with density proportional
+to radius⁻² and emission proportional to density² gives a side-on brightness proportional to
+radius⁻³. The 8° half-angle, blue tint, camera exposure and fade by six exit diameters are
+display assumptions. The [JPL plume measurements](https://ntrs.nasa.gov/citations/19750006754)
+illustrate why emission depends on the species and wavelength. They concern mercury ions.
+
+The exterior is a procedural model built from the supplied MCRN Scirocco 32 references,
+including North Front Studio's turnaround drawings for Alcon Entertainment and
+[Paul Kiesling’s reconstruction](https://www.artstation.com/artwork/Qn3oN8).
+[Ryan Dening’s concept art](https://deningart.artstation.com/projects/RyJwRm) covers the ship and dropship.
+The bridge’s raised galleries and red lights on the lower level draw on
+[Lee Fitzgerald’s Scirocco Command study for season two](https://leefitzgerald.artstation.com/projects/Z5Lg41).
+The supplied drawings place the three berths below the keel. This layout has no separate rear hangar.
+All screenshots come from the simulator and the procedural 3D model.
+
+## Rebuild and check
+
+Install the root npm dependencies and Playwright Chromium. Run these commands from this directory.
+
+```sh
+node build.mjs
+node --test export.test.mjs physics.test.mjs goliath/rig.test.mjs
+node goliath/turnaround.mjs --write
+node flightPreviews.mjs --write
+node skiffPlans.mjs --write
+node previews.mjs --write
+node ../battlecruiser-precursor/profiles.mjs scirocco
+```
+
+Run `npm run dev` at the repository root before `flightPreviews.mjs` or point
+`SIM_URL` at a running preview. Omit `--write` to test without replacing stills.
+From the repository root, run `npm test -- src/frontend/features/flight` for the flight model
+and `npm run test:browser -- tests/browser/{fleet,scirocco,goliath}.spec.ts --project=chromium`
+for the fleet picker and live carrier controls.

@@ -1,7 +1,9 @@
 """Bounded exact Schmidt/no-CS PFSS evaluation, with no sampled-field cache.
 
-Only three adjacent harmonic degrees and their theta derivatives are retained.
-Orders and positions are vectorized; the sole recurrence loop is over degree.
+Only two adjacent harmonic degrees are retained. Orders and positions are
+vectorized; the sole recurrence loop is over degree. Transverse components come
+from the rotation operator r x grad, which maps a degree onto itself: it needs
+no theta derivative and no division by sin(theta), so poles are ordinary points.
 All requested modes are evaluated, including at the photosphere and poles.
 """
 from __future__ import annotations
@@ -52,22 +54,57 @@ class StreamingPFSS:
             rows, cols = min(len(source), degree + 1), min(source.shape[1], degree + 1)
             target[:rows, :cols] = source[:rows, :cols]
         self.orders = np.arange(degree + 1)
-        self.a, self.b = np.zeros((2, degree + 1, degree + 1))
-        for l in range(2, degree + 1):
-            m = self.orders[:l-1]
-            denominator = l*l - m*m
-            self.a[l, :l-1] = (2*l - 1) / np.sqrt(denominator)
-            self.b[l, :l-1] = np.sqrt(((l - 1)**2 - m*m) / denominator)
-        l = self.orders
-        self.denominators = l + 1 + l * self.rss**(-2*l - 1)
+        self.denominators = self.orders + 1 + self.orders * self.rss**(-2*self.orders - 1)
 
-        # Per-degree views, so the recurrence loop does not re-slice them per call.
-        self._steps = [
-            (l, self.a[l, :l-1, None], self.b[l, :l-1, None],
-             1 if l == 1 else math.sqrt((2*l - 1) / (2*l)), math.sqrt(2*l - 1),
-             self.g[l, :l+1, None], self.h[l, :l+1, None], self.orders[:l+1, None], self.denominators[l])
-            for l in range(1, degree + 1)
-        ]
+        # Monic recurrence q[l] = mu q[l-1] - b q[l-2] for the Schmidt functions
+        # divided by a constant per mode. The constants are applied in _weights.
+        self._scale = np.ones((degree + 1, degree + 1))
+        self._recurrence = []
+        for l in range(1, degree + 1):
+            m = self.orders[:l]
+            self._scale[l, :l] = (2*l - 1) / np.sqrt(l*l - m*m) * self._scale[l-1, :l]
+            low = m[:l-1]
+            b = ((l - 1)**2 - low**2) / ((2*l - 1) * (2*l - 3))
+            diagonal = 1 if l == 1 else math.sqrt((2*l - 1) / (2*l))
+            self._recurrence.append((l, b[:, None], diagonal))
+        self._weights_source = None
+
+    def _weights(self):
+        """Weights of q cos(m phi) and q sin(m phi) in Y and in r x grad Y, per degree.
+
+        ``g`` and ``h`` are public and writable, so the weights are rebuilt
+        whenever they no longer match the coefficients in use.
+        """
+        source = self._weights_source
+        if source is not None and np.array_equal(source[0], self.g) and np.array_equal(source[1], self.h):
+            return source[2]
+        g_all, h_all = self.g.copy(), self.h.copy()
+        weights = []
+        for l in range(1, self.degree + 1):
+            m = self.orders[:l+1]
+            g, h = g_all[l, :l+1], h_all[l, :l+1].copy()
+            h[0] = 0  # sin(0) = 0
+            # Ladder factors to orders m+1 and m-1. Schmidt normalization has an
+            # extra sqrt(2) between order 0 and order 1.
+            up = 0.5 * np.sqrt((l - m[:-1]) * (l + m[:-1] + 1.0))
+            down = 0.5 * np.sqrt((l + m[1:]) * (l - m[1:] + 1.0))
+            up[0] *= math.sqrt(2)
+            down[0] *= math.sqrt(2)
+            matrix = np.zeros((4, 2, l + 1))
+            value, x, y, z = matrix
+            value[0], value[1] = g, h
+            x[0, 1:] -= up * h[:-1]
+            x[1, 1:] += up * g[:-1]
+            y[0, 1:] -= up * g[:-1]
+            y[1, 1:] -= up * h[:-1]
+            x[0, :-1] -= down * h[1:]
+            x[1, :-1] += down * g[1:]
+            y[0, :-1] += down * g[1:]
+            y[1, :-1] += down * h[1:]
+            z[0], z[1] = m * h, -m * g
+            weights.append((matrix * self._scale[l, :l+1]).reshape(4, 2*(l + 1)))
+        self._weights_source = (g_all, h_all, weights)
+        return weights
 
     def evaluate(self, r, theta, phi):
         # Coordinate values, not their caller-selected storage dtype, determine
@@ -93,45 +130,39 @@ class StreamingPFSS:
         # reconstructing sine from cosine. Only the actual angular endpoints
         # use the exact-pole limit (sin(pi) otherwise has a rounding residual).
         st = np.where((theta == 0.0) | (theta == np.pi), 0.0, np.sin(theta))
+        count = len(r)
+        if count == 1:
+            # einsum sums a lone column in another order; keep every position's
+            # result independent of the batch it is evaluated in.
+            pair = self._chunk(np.repeat(r, 2), np.repeat(theta, 2), np.repeat(phi, 2))
+            return tuple(component[:1] for component in pair)
         cosine = np.cos(self.orders[:, None] * phi)
         sine = np.sin(self.orders[:, None] * phi)
-        p2, p1, p = np.zeros((3, self.degree + 1, len(r)))
-        d2, d1, dp = np.zeros((3, self.degree + 1, len(r)))
-        p1[0] = 1
-        br, bt, bp = np.zeros((3, len(r)))
+        q1, q = np.zeros((2, self.degree + 1, count))
+        q1[0] = 1
+        scratch = np.empty((self.degree + 1, count))
+        basis = np.empty((2 * (self.degree + 1), count))
+        br = np.zeros(count)
+        rotation = np.zeros((3, count))
         inverse = 1 / r
         radial = inverse**3
         reflected = np.full_like(r, self.rss**-3)
         reflected_ratio = r / self.rss**2
-        poles = st == 0
-        any_pole = poles.any()
-        for l, a, b, diagonal, subdiagonal, g, h, m, denominator in self._steps:
-            below = l - 1
-            p1_low, d1_low = p1[:below], d1[:below]
-            top_p, top_d = p1[below], d1[below]
-            p[:below] = a * mu * p1_low - b * p2[:below]
-            dp[:below] = a * (-st * p1_low + mu * d1_low) - b * d2[:below]
-            p[l] = diagonal * st * top_p
-            dp[l] = diagonal * (mu * top_p + st * top_d)
-            p[below] = subdiagonal * mu * top_p
-            dp[below] = subdiagonal * (-st * top_p + mu * top_d)
-            c, s = cosine[:l+1], sine[:l+1]
-            gh = g * c + h * s
-            dgh = -g * s + h * c
-            radial_factor = ((l + 1) * radial + l * reflected) / denominator
-            tangent_factor = -(radial - reflected) / denominator
-            modes = p[:l+1]
-            br += radial_factor * np.add.reduce(modes * gh, axis=0)
-            bt += tangent_factor * np.add.reduce(dp[:l+1] * gh, axis=0)
-            azimuthal = np.add.reduce(m * modes * dgh, axis=0)
-            if any_pole:
-                np.divide(azimuthal, st, out=azimuthal, where=~poles)
-                azimuthal[poles] = dp[1, poles] * mu[poles] * dgh[1, poles]
-            else:
-                azimuthal /= st
-            bp += tangent_factor * azimuthal
+        for (l, b, diagonal), matrix in zip(self._recurrence, self._weights()):
+            # q holds degree l-2 and q1 degree l-1; q becomes degree l in place.
+            np.multiply(q1[:l], mu, out=scratch[:l])
+            np.multiply(q[:l-1], b, out=q[:l-1])
+            np.subtract(scratch[:l], q[:l], out=q[:l])
+            q[l] = diagonal * st * q1[l-1]
+            np.multiply(q[:l+1], cosine[:l+1], out=basis[:l+1])
+            np.multiply(q[:l+1], sine[:l+1], out=basis[l+1:2*l+2])
+            # Not BLAS: its last bits depend on the batch size and the CPU kernel.
+            sums = np.einsum("ij,jk->ik", matrix, basis[:2*l+2])
+            br += ((l + 1) * radial + l * reflected) / self.denominators[l] * sums[0]
+            rotation += (reflected - radial) / self.denominators[l] * sums[1:]
             radial *= inverse
             reflected *= reflected_ratio
-            p2, p1, p = p1, p, p2
-            d2, d1, dp = d1, dp, d2
-        return br, bt, bp
+            q1, q = q, q1
+        x, y, z = rotation
+        cp, sp = np.cos(phi), np.sin(phi)
+        return br, cp * y - sp * x, st * z - mu * (cp * x + sp * y)

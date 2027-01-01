@@ -43,7 +43,6 @@ import {
   SphereGeometry,
   Quaternion,
   type ShaderMaterial,
-  type Texture,
   Sprite,
   SpriteMaterial,
   Vector2,
@@ -67,12 +66,16 @@ import { sampleOrbitLoop } from './sim/orbitMath';
 import { SolarSystemModel } from './sim/solarSystemModel';
 import { applyMetricDisplayOffsets } from './frontend/features/superluminal-modeling/metricDisplay';
 import { resolveAgnSelection, type AgnEventOptions } from './frontend/features/superluminal-modeling/agnShockwaveEngine';
-import { generateMoonTexture, generatePlanetTexture } from './textures';
+import { createOuterWorlds } from './frontend/features/planetary/outerWorlds';
+import { moonRangeAu, moonRadiusAu } from './frontend/features/planetary/moonScale';
+import { generatePlanetTexture } from './textures';
 import { updateSceneBodiesFromModel } from './frontend/app/bodyManager';
 import { createBodyIdResolver, createSimulationState } from './frontend/app/stateStore';
 import { MoonTexturePipeline } from './frontend/features/planetary/moonTexturePipeline';
 import { moonPositionStatusText } from './frontend/features/planetary/moonPositionStatus';
 import { OrbitalSatelliteSystem } from './frontend/features/planetary/satelliteSystem';
+import { browserOrbitDataStore } from './frontend/features/planetary/orbitDataCache';
+import { createSatelliteController } from './frontend/features/satellites/satelliteController';
 import { createPlanetSurfaceMaps } from './frontend/features/planetary/planetSurfaceMaps';
 import { createEarthView } from './frontend/features/earth/earthView';
 import { createEarthLighting } from './frontend/features/earth/earthLighting';
@@ -90,7 +93,7 @@ import { colourSwitchKm, rimGlowShare } from './frontend/features/earth/planetSh
 import { geodetic } from './frontend/features/earth/terrain/shape';
 import { PlanetQuadtree } from './frontend/features/planetary/quadtreeLOD';
 import { applyBodySpin } from './frontend/features/planetary/bodySpin';
-import { planetViewDistances } from './frontend/features/planetary/planetView';
+import { outerViewDirection, planetViewDistances } from './frontend/features/planetary/planetView';
 import {
   buildCatalogIndexContract,
   buildModelWorkerCatalog,
@@ -107,6 +110,10 @@ import {
 import { createTextureManager } from './frontend/app/textureManager';
 import { warmupRenderer } from './frontend/app/rendererWarmup';
 import { createTimeController } from './frontend/app/timeController';
+import { createSolarCamera } from './frontend/app/solarCamera';
+import { createWorkspace } from './frontend/app/workspace';
+import { createShipyard } from './frontend/features/starship/shipyard';
+import { workspaceUrl } from './frontend/app/workspaceNavigation';
 import { createSunController } from './sunController';
 import { generateKuiperBelt } from './sim/kuiperBelt';
 import { createKuiperBeltUpdater } from './frontend/features/asteroids/kuiperBeltUpdater';
@@ -172,6 +179,7 @@ const dom = {
   solarWindCount: elementById<HTMLElement>('solar-wind-count'),
   toggleLabels: elementById<HTMLInputElement>('toggle-labels'),
   toggleMoons: elementById<HTMLInputElement>('toggle-moons'),
+  toggleMinorMoonOrbits: elementById<HTMLInputElement>('toggle-minor-moon-orbits'),
   toggleAsteroids: elementById<HTMLInputElement>('toggle-asteroids'),
   toggleKuiper: elementById<HTMLInputElement>('toggle-kuiper'),
   toggleEarthSatellites: elementById<HTMLInputElement>('toggle-earth-satellites'),
@@ -189,6 +197,7 @@ const dom = {
   bodyInfoRadius: elementById<HTMLElement>('body-info-radius'),
   bodyInfoDistance: elementById<HTMLElement>('body-info-distance'),
   bodyInfoPeriod: elementById<HTMLElement>('body-info-period'),
+  bodyInfoSurface: elementById<HTMLElement>('body-info-surface'),
   statusFocus: elementById<HTMLElement>('status-focus'),
   statusBodies: elementById<HTMLElement>('status-bodies'),
   statusZoom: elementById<HTMLElement>('status-zoom'),
@@ -332,9 +341,10 @@ const ASTEROID_BELT_PHASE1_SOURCE_LIMIT = 100_000;
 
 const TWO_PI = Math.PI * 2;
 const BODY_LOCAL_SPIN_AXIS = new Vector3(0, 1, 0);
-function bodyBaseRadiusAu(body: CatalogBody) {
-  // Unknown physical size retains an illustrative marker in either scale mode.
-  return simState.useRealisticScale ? (body.realRadiusAu ?? body.displayRadiusAu) : body.displayRadiusAu;
+function bodyBaseRadiusAu(body: CatalogBody): number {
+  const parent = body.type === 'moon' && body.parentId && bodyById.get(body.parentId);
+  if (parent) return moonRadiusAu(body, parent, bodyBaseRadiusAu(parent));
+  return simState.useRealisticScale ? (body.realRadiusAu ?? body.estimatedRadiusAu ?? body.displayRadiusAu) : body.displayRadiusAu;
 }
 
 function computePlanetMuAu3Day2(massKg: number | null | undefined): number {
@@ -390,9 +400,9 @@ const {
 
 const geometryCache = {
   sun: ownDisposable(new SphereGeometry(1, 128, 96)),
-  planet: ownDisposable(new SphereGeometry(1, 16, 12)),
+  planet: ownDisposable(new SphereGeometry(1, 96, 64)),
   moon: ownDisposable(new SphereGeometry(1, 8, 6)),
-  majorMoon: ownDisposable(new SphereGeometry(1, 36, 28))
+  majorMoon: ownDisposable(new SphereGeometry(1, 128, 72))
 };
 
 const PLANET_COLORS: Record<string, string> = {
@@ -430,6 +440,7 @@ const sunCtrl = createSunController({
     get julianDate() { return simState.julianDate; },
     get paused() { return simState.paused; },
     get timeScaleDaysPerSec() { return simState.timeScaleDaysPerSec; },
+    get sunTimeScaleDaysPerSec() { return simState.sunTimeScaleDaysPerSec; },
     get showSolarWind() { return dom.toggleSolarWind.checked; },
     get useRealisticScale() { return simState.useRealisticScale; }
   },
@@ -642,7 +653,7 @@ function updateLabels() {
         rect.x1 = Math.max(rect.x1, center + halfSize);
         rect.y1 = viewportHeight / 2 + halfSize;
       }
-      placed.push({ id: bodyId, rect, radiusAu: body.realRadiusAu ?? body.displayRadiusAu, wasShown });
+      placed.push({ id: bodyId, rect, radiusAu: body.realRadiusAu ?? body.estimatedRadiusAu ?? body.displayRadiusAu, wasShown });
     }
   }
   const shown = declutterLabels(placed, flight?.mappedBodyId ?? simState.focusedBodyId);
@@ -680,8 +691,14 @@ const earthTree: EarthQuadtree | undefined = earthFeatures.globe
 dom.canvas.dataset.earthModel = earthTree ? 'wgs84' : 'legacy';
 
 const earthBody = bodyById.get('earth')!;
+let workspace: ReturnType<typeof createWorkspace> | undefined;
 let earthView: ReturnType<typeof createEarthView> | undefined;
 let flight: ReturnType<typeof createFlightController> | undefined;
+let shipyard: ReturnType<typeof createShipyard> | undefined;
+/** The gallery stands in for the scene in the Starship view until a ship flies. */
+const showShips = () => shipyard?.setActive(workspace?.active === 'starship' && !flight?.active);
+let satelliteView: ReturnType<typeof createSatelliteController> | undefined;
+const flightOwnsCamera = () => !!(flight?.following || flight?.mapping);
 const earthBaseRadius = () => earthView?.active ? EARTH_RADIUS_KM / AU_KM : bodyBaseRadiusAu(earthBody);
 const earthDepth = earthTree
   ? ownDisposable(createEarthDepth(renderer, scene, camera, backgroundStars, bodyNodes.get('sun'))) : undefined;
@@ -689,7 +706,8 @@ if (earthTree) {
   earthApproach = createEarthApproach({
     camera, controls, tree: earthTree, bodyNodes, bodyMeshes, catalog,
     bodyBaseRadiusAu: body => body === earthBody ? earthBaseRadius() : bodyBaseRadiusAu(body),
-    orbitLineByBodyId, simState, terrainNavigation: true, onScaleChange: () => sunCtrl.onScaleChange(),
+    orbitLineByBodyId, simState, terrainNavigation: true, cameraOwned: flightOwnsCamera,
+    onScaleChange: () => sunCtrl.onScaleChange(),
   });
 }
 
@@ -700,7 +718,9 @@ const earthNavigation = earthTree && earthApproach && earthDepth
     camera, controls, canvas: dom.canvas, earth: earthTree.group,
     heightSource: () => earthTree.heightSource,
     baseRadiusAu: earthBaseRadius,
-    available: () => recovery.available && !!bodyNodes.get('earth')?.visible && !!model.getState('earth')?.available,
+    // A satellite close-up orbits the satellite, not the ground below it.
+    available: () => recovery.available && !flightOwnsCamera() && !!bodyNodes.get('earth')?.visible && !!model.getState('earth')?.available
+      && !satelliteView?.following,
     focused: () => simState.focusedBodyId === 'earth',
     following: () => simState.followBodyId === 'earth',
     depthSafe: () => earthDepth.safe,
@@ -717,22 +737,35 @@ const earthNavigation = earthTree && earthApproach && earthDepth
     },
   })) : undefined;
 
-function startEarthView() {
-  if (!earthTree || !earthNavigation || !earthFeatures.workspace) return;
-  earthView = ownDisposable(createEarthView({
-    camera, controls, canvas: dom.canvas, tree: earthTree, navigation: earthNavigation, simState,
-    baseRadiusAu: () => bodyBaseRadiusAu(earthBody),
-    bodyPosition: id => {
-      const node = bodyNodes.get(id);
-      return node?.visible && model.getState(id)?.available
-        ? node.getWorldPosition(new Vector3()) : undefined;
-    },
+function startWorkspace() {
+  if (!flight) return;
+  const bodyPosition = (id: string) => {
+    const node = bodyNodes.get(id);
+    return node?.visible && model.getState(id)?.available
+      ? node.getWorldPosition(new Vector3()) : undefined;
+  };
+  const solar = ownDisposable(createSolarCamera({
+    camera, controls, canvas: dom.canvas, navigation: earthNavigation, simState, bodyPosition,
     updateCameraMode: (mode, id) => {
-      earthFollowCentre = id === 'earth' ? earthTree.group.getWorldPosition(new Vector3()) : undefined;
+      earthFollowCentre = id === 'earth' ? earthTree?.group.getWorldPosition(new Vector3()) : undefined;
       updateCameraMode(mode, id);
     },
+    releaseCamera: () => satelliteView?.release(),
   }));
-  earthView.start();
+  if (earthTree && earthNavigation && earthFeatures.workspace) {
+    earthView = ownDisposable(createEarthView({
+      camera, controls, canvas: dom.canvas, tree: earthTree, solar, simState, bodyPosition,
+      baseRadiusAu: () => bodyBaseRadiusAu(earthBody),
+    }));
+  }
+  workspace = ownDisposable(createWorkspace({
+    canvas: dom.canvas, views: { solar, starship: flight, earth: earthView }, change: showShips,
+  }));
+  // A flight link opens the Starship view, whichever tab it names. An unknown ship finds the gallery there.
+  if (new URLSearchParams(location.search).has('flight')) {
+    history.replaceState(history.state, '', workspaceUrl(location.href, 'starship'));
+  }
+  workspace.start();
 }
 
 function applyEarthDepth() {
@@ -740,8 +773,14 @@ function applyEarthDepth() {
   const scale = earthApproach.scale;
   const near = !earthView?.active && scale && scale.distanceKm <= 24 * EARTH_RADIUS_KM
     ? earthApproach.nearestForegroundAu() : Infinity;
-  earthDepth.update(scale, earthNavigation?.telemetry?.clearanceKm, Math.min(near,
-    !earthView?.active && earthSatellites?.group.visible ? earthSatellites.nearestForegroundAu : Infinity));
+  const satellites = !earthView?.active && earthSatellites?.group.visible
+    ? Math.min(earthSatellites.nearestForegroundAu, satelliteView?.nearestForegroundAu ?? Infinity) : Infinity;
+  // A finite near limit asks for the log depth buffer. The flight near plane keeps the hull visible even with Earth
+  // thousands of km away; a followed satellite is metres from the camera with the Earth behind it.
+  earthDepth.update(scale, earthNavigation?.telemetry?.clearanceKm, Math.min(near, satellites), Math.min(
+    flight?.following ? camera.near : Infinity,
+    satelliteView?.following ? satelliteView.nearestForegroundAu * 0.5 : Infinity
+  ));
 }
 
 let earthLighting: ReturnType<typeof createEarthLighting> | undefined;
@@ -767,27 +806,20 @@ function updateEarthSurface() {
 const moonBodies = catalog.bodies.filter((b) => b.type === 'moon')
   .sort((a, b) => Number(Boolean(b.isMajor)) - Number(Boolean(a.isMajor)) || a.name.localeCompare(b.name));
 
-// Named moons get a real map where one is bundled and a generated one otherwise.
-const curatedMoonTextures = new MoonTexturePipeline({
-  textureLoader,
-  configureTexture: (texture) => {
-    configureLoadedTexture(texture);
-    texture.wrapS = RepeatWrapping;
-    texture.needsUpdate = true;
-  },
+const outerWorlds = ownDisposable(createOuterWorlds(bodyById, bodyMeshes, textureLoader, configureLoadedTexture));
+void outerWorlds.ready.then(() => {
+  if (!startup.signal.aborted) dom.canvas.dataset.outerMaps = 'ready';
 });
-startup.defer(() => { for (const texture of curatedMoonTextures.cache.values()) texture.dispose(); });
-for (const body of moonBodies) {
+
+const curatedMoonTextures = ownDisposable(new MoonTexturePipeline({ textureLoader, configureTexture: configureLoadedTexture }));
+function prepareMoon(body: CatalogBody) {
   const mesh = bodyMeshes.get(body.id);
-  if (!body.isMajor || !(mesh?.material instanceof MeshStandardMaterial)) continue;
+  if (!(mesh?.material instanceof MeshStandardMaterial)) return; // Earth's Moon owns its own terrain.
   mesh.geometry = geometryCache.majorMoon;
-  const generated = ownDisposable(new CanvasTexture(generateMoonTexture(body.name, body.parentId ?? 'default')));
-  configureLoadedTexture(generated);
-  mesh.material.map = generated;
-  mesh.material.color.set('#ffffff');
-  const applyMap = (texture: typeof generated | Texture) => { mesh.material.map = texture; mesh.material.needsUpdate = true; };
-  const cached = curatedMoonTextures.requestTexture({ ...body, parentId: body.parentId ?? '' }, applyMap, startup.signal);
-  if (cached) applyMap(cached);
+  curatedMoonTextures.applyToMaterial(body, mesh.material, startup.signal);
+}
+for (const body of moonBodies) {
+  if (body.isMajor || curatedMoonTextures.hasCuratedSource(body)) prepareMoon(body);
 }
 
 // Preloaded at startup whatever the camera distance, and uploaded to the GPU on arrival.
@@ -951,17 +983,21 @@ function applyMoonAltitudeDisplay() {
   for (const body of moonBodies) {
     const node = bodyNodes.get(body.id);
     const distanceAu = node?.position.length();
-    if (distanceAu) node.position.multiplyScalar(1 + surfaceOffsetAu(body.parentId) / distanceAu);
+    const parent = body.parentId && bodyById.get(body.parentId);
+    if (distanceAu && parent) node.position.multiplyScalar(moonRangeAu(distanceAu, parent, bodyBaseRadiusAu(parent)) / distanceAu);
   }
 }
 
 function writeMoonOrbitLine(line: Line, body: CatalogBody) {
   const attribute = line.geometry.getAttribute('position');
   const trueLoop: Float32Array = line.userData.trueLoop ??= Float32Array.from(attribute.array);
-  const offsetAu = surfaceOffsetAu(body.parentId);
+  const parent = body.parentId && bodyById.get(body.parentId);
+  if (!parent) return;
+  const radius = bodyBaseRadiusAu(parent);
   for (let i = 0; i < attribute.count; i++) {
     const x = trueLoop[i * 3], y = trueLoop[i * 3 + 1], z = trueLoop[i * 3 + 2];
-    const scale = 1 + offsetAu / (Math.hypot(x, y, z) || 1);
+    const range = Math.hypot(x, y, z);
+    const scale = range ? moonRangeAu(range, parent, radius) / range : 1;
     attribute.setXYZ(i, x * scale, y * scale, z * scale);
   }
   attribute.needsUpdate = true;
@@ -977,11 +1013,18 @@ function applyMoonOrbitLineDisplay() {
 applyMoonOrbitLineDisplay();
 
 const moonOrbitLines = orbitLines.filter((line) => line.userData.bodyType === 'moon');
+const minorMoonOrbits = moonOrbitLines.filter(line => !bodyById.get(line.userData.bodyId)?.isMajor);
 const MOON_ORBIT_REFRESHES_PER_FRAME = 6;
 const MOON_ORBIT_MIN_REFRESH_DAYS = 30;
 let moonOrbitRefreshCursor = 0;
 /** Keeps drawn orbits on the moons as they precess, with a fixed cost per frame. */
 function refreshMoonOrbitLines() {
+  // Hundreds of small-moon paths can obscure a ship on approach to the outer planets.
+  // Reapply after worker snapshots and on paused camera switches. Keep all bodies in motion.
+  const showMinor = showMoons && dom.toggleOrbits.checked && !flight?.following;
+  for (const line of minorMoonOrbits) {
+    line.visible = showMinor && line.userData.stateAvailable !== false;
+  }
   if (!showMoons || !dom.toggleOrbits.checked) return;
   let refreshed = 0;
   for (let visited = 0; visited < moonOrbitLines.length && refreshed < MOON_ORBIT_REFRESHES_PER_FRAME; visited++) {
@@ -1012,6 +1055,19 @@ function faceMoonTowardEarth() {
   mesh.rotation.y = Math.atan2(earthDirectionLocal.x, earthDirectionLocal.z);
 }
 
+// The worker owns line.visible (availability and master switches). Filtering the
+// material keeps that state intact, including when a delayed snapshot arrives.
+function updateMinorMoonOrbits() {
+  dom.toggleMinorMoonOrbits.disabled = !showMoons || !dom.toggleOrbits.checked;
+  for (const moon of moonBodies) {
+    if (moon.isMajor) continue;
+    const line = orbitLineByBodyId.get(moon.id);
+    if (line?.material instanceof LineBasicMaterial) {
+      line.material.visible = dom.toggleMinorMoonOrbits.checked || moon.id === simState.focusedBodyId;
+    }
+  }
+}
+
 function applyMoonVisibility() {
   showMoons = dom.toggleMoons.checked;
   explorerBodies.length = 0;
@@ -1034,12 +1090,18 @@ function focusBody(bodyId: string, hardSnap = false) {
   if (earthNavigation) earthFollowCentre = bodyId === 'earth' ? tempVec.clone() : undefined;
   const offset = camera.position.clone().sub(controls.target);
   const radius = bodyBaseRadiusAu(body);
+  if (body.type === 'moon') prepareMoon(body);
+  const distances = planetViewDistances(radius, body, camera.aspect);
   const preferredDistance = body.type === 'star'
     ? (simState.useRealisticScale ? 0.14 : 2.6)
-    : planetViewDistances(radius).focus;
-  controls.minDistance = planetViewDistances(radius).minimum;
+    : distances.focus;
+  controls.minDistance = distances.minimum;
 
-  if (offset.lengthSq() < 1e-9) offset.set(0, -preferredDistance, preferredDistance * 0.6);
+  if (distances.outer && bodyId !== simState.focusedBodyId) {
+    const sunlight = bodyNodes.get('sun').getWorldPosition(new Vector3()).sub(tempVec);
+    offset.copy(outerViewDirection(body, sunlight));
+  }
+  if (offset.lengthSq() < 1e-24) offset.set(0, -preferredDistance, preferredDistance * 0.6);
 
   if (hardSnap) {
     controls.target.copy(tempVec);
@@ -1053,6 +1115,12 @@ function focusBody(bodyId: string, hardSnap = false) {
 
   simState.focusedBodyId = bodyId;
   earthApproach?.apply();
+  if (hardSnap && body.type === 'moon' && body.parentId !== 'earth') {
+    // Leaving Earth terrain restores the enlarged parent system under the camera.
+    node.getWorldPosition(tempVec);
+    camera.position.add(tempVec.sub(controls.target));
+    controls.target.add(tempVec);
+  }
 }
 
 function updateZoomStatus() {
@@ -1077,6 +1145,8 @@ type CameraMode = 'focus' | 'follow' | 'free';
 
 function updateCameraMode(mode: CameraMode, bodyId = simState.focusedBodyId || 'sun') {
   flight?.release();
+  satelliteView?.release();
+  updateMinorMoonOrbits();
   const bodyName = bodyById.get(bodyId)?.name ?? 'Sun';
   const statusText = mode === 'follow'
     ? `Following · ${bodyName}`
@@ -1092,6 +1162,8 @@ function updateCameraMode(mode: CameraMode, bodyId = simState.focusedBodyId || '
 }
 
 function updateFollowTarget() {
+  // Ahead of the controls stage: the Earth approach may have restored a planet-sized camera limit.
+  satelliteView?.holdCameraLimits();
   flight?.update();
   if (earthView?.active) {
     earthView.follow();
@@ -1166,6 +1238,15 @@ function updateBodyInfoPanel(bodyId: string) {
   dom.bodyInfo.dataset.bodyId = body.id;
   dom.bodyInfoName.textContent = body.name;
   dom.bodyInfoType.textContent = typeLabel;
+  if (dom.bodyInfoSurface) {
+    const note = body.parentId === 'uranus' && body.isMajor
+      ? 'The northern map has gaps. Simulated terrain fills blank areas.'
+      : body.id === 'uranus' ? 'Cloud bands and polar haze are illustrative.'
+      : body.id === 'pluto' || body.id === 'moon-pluto-charon' ? 'Image detail varies with New Horizons coverage.'
+      : body.type === 'moon' && !body.isMajor ? 'The surface is simulated.' : '';
+    dom.bodyInfoSurface.textContent = note;
+    dom.bodyInfoSurface.hidden = !note;
+  }
   dom.bodyInfoRadius.textContent = body.radiusKm === null ? 'Unknown' : `${body.radiusKm.toLocaleString(undefined, {
     minimumFractionDigits: body.radiusKm < 100 ? 1 : 0,
     maximumFractionDigits: 1
@@ -1209,6 +1290,10 @@ async function applySatelliteVisibility() {
   if (dom.toggleEarthSatellites.checked && !earthSatellites) {
     const system = new OrbitalSatelliteSystem({
       primaryId: 'earth', useInstancing: Boolean(earthTree), markerPixelSize: { preferred: 3, min: 2, max: 5 },
+      // The stations and the geostationary sample keep their orbit lines; the picked satellite adds its own.
+      maxOrbitLines: 30,
+      // CelesTrak allows one download per update, about every two hours: a reload reuses the last one.
+      orbitDataStore: browserOrbitDataStore(),
     });
     earthSatellites = system;
     startup.defer(() => system.dispose());
@@ -1235,13 +1320,19 @@ function updateSatelliteStatus() {
 void applySatelliteVisibility(); // Browsers may restore the switch on reload.
 
 function updateEarthSatellites() {
-  if (earthView?.active) return;
+  if (earthView?.active) {
+    // The Earth view owns the camera, the clock and Earth navigation.
+    satelliteView?.release();
+    return;
+  }
   if (earthSatellites?.group.visible) {
     earthSatellites.update(simState.julianDate, {
       camera, viewportHeight: renderer.domElement.clientHeight, earthScale: earthApproach?.scale,
     });
     updateSatelliteStatus();
   }
+  // After the markers are placed: the 3D models and the follow camera take their positions from them.
+  satelliteView?.update(renderer.domElement.clientHeight);
 }
 
 // ── Moon Quick Views ─────────────────────────────────────────────────────────
@@ -1252,6 +1343,8 @@ const MOON_MIN_CAMERA_ALTITUDE_KM = 11;
 function viewMoonAtAltitude(altitudeKm: number) {
   const node = earthMoon && bodyNodes.get(earthMoon.id);
   if (!earthMoon?.radiusKm || !node) return;
+  // A close-up holds the scale switch at true scale. Hand it back before this view reads it.
+  satelliteView?.release();
   earthNavigation?.release();
   if (!dom.toggleMoons.checked) {
     dom.toggleMoons.checked = true;
@@ -1516,14 +1609,21 @@ function updateSceneBodies() {
 
 function updateCameraClipPlanes() {
   const rangeAu = Math.max(1e-9, camera.position.distanceTo(controls.target));
+  // Overview maps must fade independently of physical belt bodies and layer switches.
+  asteroidDensityBand?.updateView(camera.position, rangeAu);
+  kuiperDensityBand.updateView(camera.position, rangeAu);
   let near = 0.0001;
   let far = 20_000;
   if (flight?.following) {
     near = Math.min(5e-5, rangeAu * .08);
+  } else if (satelliteView?.following) {
+    near = Math.min(5e-5, satelliteView.nearestForegroundAu * 0.5, rangeAu * 0.5);
   } else if (simState.useRealisticScale && rangeAu < 0.08) {
     near = Math.max(5e-9, Math.min(5e-5, rangeAu * 0.00035));
     far = Math.max(0.45, Math.min(120, rangeAu * 4_200));
   }
+  // The former fixed floors could clip the entire visible disk of small moons.
+  if (!flight?.following) near = Math.max(1e-12, Math.min(near, rangeAu * 0.01));
   if (camera.near !== near || camera.far !== far) {
     camera.near = near;
     camera.far = far;
@@ -1671,6 +1771,9 @@ dom.toggleLabels.addEventListener('change', () => {
 }, { signal: startup.signal });
 
 dom.toggleMoons.addEventListener('change', applyMoonVisibility, { signal: startup.signal });
+for (const toggle of [dom.toggleMinorMoonOrbits, dom.toggleMoons, dom.toggleOrbits]) {
+  toggle.addEventListener('change', updateMinorMoonOrbits, { signal: startup.signal });
+}
 dom.toggleEarthSatellites.addEventListener('change', () => void applySatelliteVisibility(), { signal: startup.signal });
 dom.toggleOrbits.addEventListener('change', () => void applySatelliteVisibility(), { signal: startup.signal });
 for (const [button, altitudeKm] of [[dom.focusMoonSkim, 15], [dom.focusMoonLlo, 100], [dom.focusMoonNrho, 30_000]] as const) {
@@ -1732,8 +1835,34 @@ flight = ownDisposable(createFlightController({
   state: simState, model, bodies: bodyById, parent: solarSystemGroup,
   mars: bodyNodes.get('mars'), camera, controls, canvas: dom.canvas,
   time: timeController, scale: dom.toggleRealisticScale, signal: startup.signal,
-  setPaused, focusMars: () => selectBody('mars', true), earthActive: () => !!earthView?.active,
-  closeMobilePanel: () => { if (window.innerWidth <= 1100) panelController.setOpen(false); },
+  setPaused, focusMars: () => selectBody('mars', true), focusSun: () => selectBody('sun', true),
+  earthActive: () => !!earthView?.active,
+  openView: view => workspace?.select(view),
+  setMobilePanel: open => { if (window.innerWidth <= 1100) panelController.setOpen(open); },
+  onFlightChange: showShips,
+  onLoading: (message, failed) => shipyard?.setBusy(message, failed),
+}));
+shipyard = createShipyard({
+  shell: dom.viewportShell, backendOrigin: runtimeUiConfig.backendOrigin, signal: startup.signal,
+  fly: ship => flight?.launch(ship),
+});
+
+satelliteView = ownDisposable(createSatelliteController({
+  state: simState, camera, controls, time: timeController,
+  scale: dom.toggleRealisticScale, signal: startup.signal,
+  system: () => earthSatellites,
+  // A launch opens the Starship view first, and leaving the Solar view releases the satellite.
+  blocked: () => flight?.active ? 'End the flight before following a satellite.'
+    : earthView?.active ? 'Leave the Earth view before following a satellite.' : null,
+  flightOwnsClock: () => !!flight?.active,
+  onRelease: () => updateCameraMode('free'),
+  onFollow: (name) => {
+    earthNavigation?.release();
+    dom.statusFocus.textContent = `Following · ${name}`;
+    dom.statusFocus.dataset.cameraMode = 'follow';
+    for (const button of [dom.focusBody, dom.followBody, dom.clearFollow]) button.setAttribute('aria-pressed', 'false');
+  },
+  focusEarth: () => selectBody('earth', false),
 }));
 
 // ── Mission Planner ──────────────────────────────────────────────────────────
@@ -1741,7 +1870,6 @@ flight = ownDisposable(createFlightController({
 const routeGroup = new Group();
 solarSystemGroup.add(routeGroup);
 const routeTarget = { routeGroup, simState, statusRouteElement: dom.statusRoute };
-const curvePoints = (leg: unknown, segments: number) => buildTransferCurvePoints(leg as Parameters<typeof buildTransferCurvePoints>[0], segments);
 function clearPlottedRoute() {
   clearRouteVisualization(routeTarget);
   dom.statusRoute.hidden = true;
@@ -1759,7 +1887,7 @@ const planner = createPlannerController({
       if (startup.signal.aborted) return; // A reply that lands after shutdown has nothing to draw into.
       plotRoute({
         ...routeTarget, route, bodyById,
-        buildTransferCurvePoints: curvePoints, // the trajectory client hydrates both endpoints of every leg
+        buildTransferCurvePoints,
       });
       dom.statusRoute.hidden = false;
     },
@@ -1797,7 +1925,7 @@ createPromptBox({
   conversation: createAgentConversation(agentClient),
   app: {
     focus: (bodyId, follow) => {
-      if (earthView?.active) return null;
+      if (workspace && workspace.active !== 'solar') return null;
       const body = bodyById.get(bodyId);
       if (body?.type === 'moon') setLayer('moons', true);
       if (!body || bodyNodes.get(bodyId)?.visible !== true || model.getState(bodyId)?.available === false) return null;
@@ -1829,8 +1957,8 @@ createPromptBox({
     const { route, label, undrawn } = routeFor(shown, (bodyId, julianDate) => model.sampleBodyStateAt(bodyId, julianDate)?.position ?? null);
     clearPlottedRoute();
     if (route.legs.length) {
-      plotRoute({ ...routeTarget, route, bodyById, buildTransferCurvePoints: curvePoints });
-      if (label) dom.statusRoute.textContent = label;
+      const suffix = plotRoute({ ...routeTarget, route, bodyById, buildTransferCurvePoints });
+      if (label) dom.statusRoute.textContent = label + suffix;
       dom.statusRoute.hidden = false;
     }
     return undrawn;
@@ -1873,10 +2001,11 @@ const frameLifecycle = createFrameLifecycle({
   stages: [
     { name: 'time', run: ({ deltaSeconds, foregroundSeconds }) => timeController.advanceLocalTime(deltaSeconds, foregroundSeconds) },
     { name: 'model', run: ({ deltaSeconds }) => updateModelState(deltaSeconds) },
+    { name: 'flight', run: () => flight?.advance(simState.julianDate) },
     { name: 'rotations', run: () => { updateBodyRotations(simState.julianDate); faceMoonTowardEarth(); } },
     { name: 'asteroids', run: syncAsteroidBeltInputs },
     { name: 'kuiper', run: () => { kuiperBeltUpdater.update(simState.julianDate); } },
-    // Controller gates decorative motion; scientific inputs remain simulation JD.
+    // Controller gates decorative motion, including the Sun's time-lapse in flight. Scientific inputs remain simulation JD.
     { name: 'sun', run: ({ timestamp }) => sunCtrl.update(simState.julianDate, timestamp * 0.001) },
     // Ahead of render: picks the label's row and whether the real GONG lines are drawn.
     { name: 'observed-field', run: updateObservedField },
@@ -1921,12 +2050,13 @@ const frameLifecycle = createFrameLifecycle({
     { name: 'background', run: () => { backgroundStars.position.copy(camera.position); } },
     { name: 'labels', run: updateLabels },
     { name: 'render', run: () => {
+      if (shipyard?.inspecting) return;
       if (!flight?.renderInterior()) {
         if (earthDepth) earthDepth.render();
         else renderer.render(scene, camera);
       }
     } },
-    { name: 'hud', run: () => timeController.updateHud() },
+    { name: 'hud', run: () => timeController.updateHud(sunCtrl.lapseRateDaysPerSec) },
     { name: 'body-info', run: ({ timestamp }) => refreshBodyInfoDistance(timestamp) },
     { name: 'moon-status', run: ({ timestamp }) => refreshMoonStatus(timestamp) },
     { name: 'zoom-status', run: updateZoomStatus }
@@ -1954,9 +2084,9 @@ try {
     terrainSession = ownDisposable(startEarthTerrain(renderer, earthTree, dom.canvas, startup.signal,
       earthFeatures.tiles ? startFineTerrain : undefined));
   }
-  startEarthView();
+  startWorkspace();
   frameLifecycle.start();
-  if (new URLSearchParams(location.search).get('flight') === 'arsia') void flight.start();
+  flight?.startFromUrl(new URLSearchParams(location.search));
 } catch (error) {
   if (startup.signal.aborted || !recovery.available) return;
   console.error('[visualization] shader initialization failed:', error);

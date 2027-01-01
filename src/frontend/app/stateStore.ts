@@ -1,3 +1,5 @@
+import type { TransferSelection } from '../features/trajectory/directTransfer';
+
 export const SYSTEM_VIEW_MODE = Object.freeze({
   SOLAR: 'solar',
   INTERSTELLAR: 'interstellar',
@@ -17,11 +19,14 @@ export interface SimulationState {
   julianDate: number;
   timeScaleDaysPerSec: number;
   timeScaleDirty: boolean;
+  /** Set during a flight only: the slider's speed, which the drawn Sun keeps. */
+  sunTimeScaleDaysPerSec?: number;
   paused: boolean;
   followBodyId: string | null;
   focusedBodyId: string;
   lastSolarFocusedBodyId: string;
   route: unknown | null;
+  transfer: TransferSelection;
   backend: 'local' | 'rebound' | 'tudat' | string;
   useRealisticScale: boolean;
   milkyWayMode: 'standard' | 'enhanced' | 'survey';
@@ -104,6 +109,7 @@ export function createSimulationState({
     focusedBodyId: 'sun',
     lastSolarFocusedBodyId: 'sun',
     route: null,
+    transfer: { kind: 'empty' },
     backend: 'local',
     useRealisticScale: false,
     milkyWayMode: 'standard',

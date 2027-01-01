@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 820" width="1320" height="820" font-family="Arial, sans-serif" role="img" aria-labelledby="title desc">
+  <title id="title">Donnager • Torpedo launch openings</title>
+  <desc id="desc">End-on interpretation. Six openings in two rows in the upper bow. A pair on each of the four flats around the stern cover between the engine bells. Internal magazines are unconfirmed.</desc>
+  <defs>
+    <g id="pod" fill="#192834" stroke="#708999" stroke-width="2">
+      <path d="M43 112 65 65 112 43 181 54 198 166 166 198 54 181Z"/>
+      <path d="M68 165 128 170 170 128 165 68M155 183 206 214 183 155" fill="none"/>
+      <path d="M133 167 194 215M167 133 215 194" stroke-width="4"/>
+    </g>
+    <g id="bell">
+      <use href="#pod"/>
+      <g fill="#0b131c" stroke="#718a9d" transform="translate(113 113)">
+        <circle r="53" stroke-width="4"/><circle r="45"/><circle r="24"/><circle r="15" fill="#21313e"/>
+      </g>
+    </g>
+    <g id="tube">
+      <circle r="13" fill="#ff9b54" stroke="#ffcea9" stroke-width="1.5"/>
+      <circle r="7" fill="#5d2919"/>
+    </g>
+    <g id="aft">
+      <rect x="-34" y="-103" width="68" height="36" rx="4" fill="#462b20" stroke="#d67c45"/>
+      <use href="#tube" x="-16" y="-85"/><use href="#tube" x="16" y="-85"/>
+    </g>
+  </defs>
+  <rect width="1320" height="820" fill="#0b131b"/>
+  <g fill="#e6f1f5">
+    <text x="54" y="58" font-size="18" letter-spacing="3" fill="#ff9b54">MCRN  /  DONNAGER</text>
+    <text x="52" y="111" font-size="43" font-weight="bold">Torpedo launch openings</text>
+    <text x="1266" y="105" text-anchor="end" font-size="19" fill="#a4b9c8">End views   •   Dorsal up   •   Schematic</text>
+    <path d="M54 142H1266 M660 170V716 M54 745H1266" stroke="#395063"/>
+    <g transform="translate(350 393)" stroke-linejoin="round">
+      <use href="#pod"/><use href="#pod" transform="rotate(90)"/><use href="#pod" transform="rotate(180)"/><use href="#pod" transform="rotate(270)"/>
+      <path d="M-53 -118H53L118 -53V53L53 118H-53L-118 53V-53Z" fill="#233747" stroke="#7c95a8" stroke-width="2"/>
+      <g stroke="#8ba2b3" stroke-width="3" fill="#101b25">
+        <path d="M-48 -104H48L78 -12H-78Z"/><path d="M-69 24H69L48 100H-48Z"/>
+      </g>
+      <path d="M-46 -98H46L70 -18H-70Z" stroke="#b97444" fill="#40271d"/>
+      <path d="M-44 36H44L34 85H-34Z M-26 36V85M26 36V85" fill="none" stroke="#536574"/>
+      <use href="#tube" x="-33" y="-76"/><use href="#tube" y="-76"/><use href="#tube" x="33" y="-76"/>
+      <use href="#tube" x="-33" y="-41"/><use href="#tube" y="-41"/><use href="#tube" x="33" y="-41"/>
+    </g>
+    <g transform="translate(970 393)" stroke-linejoin="round">
+      <path d="M-58 -113H58L113 -58V58L58 113H-58L-113 58V-58Z" fill="#1b2d3b" stroke="#8ba2b3" stroke-width="3"/>
+      <circle r="106" fill="none" stroke="#698294" stroke-width="3"/>
+      <use href="#bell"/><use href="#bell" transform="rotate(90)"/><use href="#bell" transform="rotate(180)"/><use href="#bell" transform="rotate(270)"/>
+      <g stroke="#7c95a8" fill="#101b25"><circle r="60" stroke-width="3"/><circle r="48"/><circle r="25"/><circle r="10"/></g>
+      <use href="#aft"/><use href="#aft" transform="rotate(90)"/><use href="#aft" transform="rotate(180)"/><use href="#aft" transform="rotate(270)"/>
+    </g>
+    <g text-anchor="middle" font-size="28" font-weight="bold">
+      <text x="350" y="662">Bow  <tspan fill="#ff9b54"> /  6 forward</tspan></text>
+      <text x="970" y="662">Stern  <tspan fill="#ff9b54"> /  8 aft</tspan></text>
+    </g>
+    <g text-anchor="middle" font-size="21" fill="#c0d1dd">
+      <text x="350" y="703">Two rows of three in the upper bow.</text>
+      <text x="970" y="703">Four pairs around the central cover, between the bells.</text>
+    </g>
+    <text x="54" y="789" font-size="19" fill="#a4b9c8">Interpretation of exterior views. Internal magazine locations and reload paths remain unconfirmed.</text>
+  </g>
+</svg>

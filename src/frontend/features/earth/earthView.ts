@@ -1,45 +1,20 @@
 import { Frustum, Matrix4, Quaternion, Sphere, Vector3, type Object3D, type PerspectiveCamera } from 'three';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { AU_KM } from '../../../constants';
+import type { CameraPose, SolarCamera } from '../../app/solarCamera';
 import type { SimulationState } from '../../app/stateStore';
-import type { EarthNavigation, EarthNavigationPose } from './earthNavigation';
 import { EARTH_RADIUS_KM, earthScaleAtAu } from './earthScale';
-import { createEarthWorkspace } from './earthWorkspace';
-
-type CameraMode = 'focus' | 'follow' | 'free';
+import { createEarthPanel } from './earthWorkspace';
 
 export interface EarthViewOptions {
   camera: PerspectiveCamera;
   controls: OrbitControls;
-  canvas: HTMLCanvasElement;
   tree: { group: Object3D };
-  navigation: Pick<EarthNavigation, 'release' | 'capturePose' | 'restorePose'>;
+  solar: Pick<SolarCamera, 'snapshot' | 'place' | 'relinquish'>;
   simState: Pick<SimulationState, 'followBodyId' | 'focusedBodyId'>;
   /** Solar display radius, before the distance-dependent approach transform. */
   baseRadiusAu(): number;
   bodyPosition(id: string): Vector3 | undefined;
-  updateCameraMode(mode: CameraMode, id: string): void;
-}
-
-interface CameraPose {
-  eye: Vector3;
-  target: Vector3;
-  up: Vector3;
-  rotation: Quaternion;
-  zoom: number;
-  fov: number;
-  navigation?: EarthNavigationPose;
-}
-
-interface SolarPose extends CameraPose {
-  minDistance: number;
-  maxDistance: number;
-  focused: string;
-  following: string | null;
-  followCentre?: Vector3;
-  mode: CameraMode;
-  selection?: string;
-  layers: number;
 }
 
 const EARTH_LAYER = 1;
@@ -48,14 +23,12 @@ const MAX_ORBIT_RADII = 30;
 
 /** Camera changes happen at tab boundaries. Solar layers, the clock and the terrain session stay owned by the host. */
 export function createEarthViewAdapter(options: EarthViewOptions) {
-  const { camera, controls, navigation, canvas, simState, tree } = options;
-  const doc = canvas.ownerDocument;
-  const selected = doc.getElementById('body-list') as HTMLSelectElement | null;
-  const focusStatus = doc.getElementById('status-focus');
+  const { camera, controls, solar, simState, tree } = options;
   const lastCentre = new Vector3();
   const centre = new Vector3();
   const movement = new Vector3();
-  let saved: SolarPose | undefined;
+  let active = false;
+  let solarLayers = 0;
   const addedLayers = new WeakSet<Object3D>();
 
   function isolate(node: Object3D) {
@@ -66,34 +39,6 @@ export function createEarthViewAdapter(options: EarthViewOptions) {
 
   function restoreLayers(node: Object3D) {
     if (addedLayers.delete(node)) node.layers.disable(EARTH_LAYER);
-  }
-
-  function capture() {
-    return {
-      eye: camera.position.clone(),
-      target: controls.target.clone(),
-      up: camera.up.clone(),
-      rotation: camera.quaternion.clone(),
-      zoom: camera.zoom,
-      fov: camera.fov,
-      navigation: navigation.capturePose(),
-    };
-  }
-
-  function captureSolar(): SolarPose {
-    const mode = focusStatus?.dataset.cameraMode;
-    saved = {
-      ...capture(),
-      minDistance: controls.minDistance,
-      maxDistance: controls.maxDistance,
-      layers: camera.layers.mask,
-      focused: simState.focusedBodyId,
-      following: simState.followBodyId,
-      followCentre: simState.followBodyId ? options.bodyPosition(simState.followBodyId)?.clone() : undefined,
-      mode: simState.followBodyId ? 'follow' : mode === 'free' ? 'free' : 'focus',
-      selection: selected?.value,
-    };
-    return saved;
   }
 
   function toBody(pose: CameraPose, kmPerAu: number): CameraPose {
@@ -107,12 +52,14 @@ export function createEarthViewAdapter(options: EarthViewOptions) {
     };
   }
 
-  function captureEarth() {
+  function capture() {
     tree.group.getWorldPosition(centre);
-    return toBody(capture(), AU_KM);
+    return toBody(solar.snapshot(), AU_KM);
   }
 
-  function inView(pose: CameraPose) {
+  /** The Solar scene's camera, if it already frames Earth closely enough to carry over. */
+  function inView() {
+    const pose = solar.snapshot();
     const scale = earthScaleAtAu(centre.distanceTo(pose.eye), options.baseRadiusAu());
     if (!pose.navigation) {
       if (scale.distanceKm > MAX_ORBIT_RADII * EARTH_RADIUS_KM) return;
@@ -124,18 +71,6 @@ export function createEarthViewAdapter(options: EarthViewOptions) {
     return toBody(pose, scale.kmPerAu);
   }
 
-  function place(pose: CameraPose) {
-    controls.target.copy(pose.target);
-    camera.position.copy(pose.eye);
-    camera.up.copy(pose.up);
-    camera.quaternion.copy(pose.rotation);
-    camera.zoom = pose.zoom;
-    camera.fov = pose.fov;
-    camera.updateProjectionMatrix();
-    if (pose.navigation) navigation.restorePose(pose.navigation);
-    camera.updateMatrixWorld();
-  }
-
   function placeEarth(pose?: CameraPose) {
     tree.group.getWorldPosition(lastCentre);
     controls.minDistance = 1e-12;
@@ -143,7 +78,7 @@ export function createEarthViewAdapter(options: EarthViewOptions) {
     if (pose) {
       const turn = tree.group.getWorldQuaternion(new Quaternion());
       const world = (p: Vector3) => p.clone().applyQuaternion(turn).divideScalar(AU_KM).add(lastCentre);
-      place({
+      solar.place({
         ...pose,
         eye: world(pose.eye), target: world(pose.target),
         up: pose.up.clone().applyQuaternion(turn),
@@ -165,74 +100,25 @@ export function createEarthViewAdapter(options: EarthViewOptions) {
     camera.updateMatrixWorld();
   }
 
-  // A pointer reaching OrbitControls is tracked until pointerup on the document.
-  // A tab change can also arrive through Back while the pointer is still down.
-  const pointers = new Set<number>();
-  const life = new AbortController();
-  const { signal } = life;
-  canvas.addEventListener('pointerdown', event => {
-    if (controls.enabled) pointers.add(event.pointerId);
-  }, { signal });
-  for (const event of ['pointerup', 'pointercancel'] as const) {
-    doc.addEventListener(event, e => pointers.delete(e.pointerId), { signal, capture: true });
-  }
-
-  function relinquish() {
-    for (const pointerId of pointers) canvas.dispatchEvent(new PointerEvent('pointercancel', { pointerId, bubbles: true }));
-    pointers.clear();
-    navigation.release();
-    // One undamped update spends OrbitControls' residual deltas before replacing the pose.
-    const damping = controls.enableDamping;
-    try {
-      controls.enableDamping = false;
-      controls.update();
-    } finally {
-      controls.enableDamping = damping;
-    }
-  }
-
-  function enter(resume: CameraPose | undefined, fromHistory: boolean) {
-    if (!saved || !options.bodyPosition('earth')) throw new Error('Earth is unavailable');
+  function enter(resume: CameraPose | undefined, fromSolar: boolean) {
+    if (!options.bodyPosition('earth')) throw new Error('Earth is unavailable');
     tree.group.getWorldPosition(centre);
-    const local = fromHistory && resume ? resume : inView(saved) ?? resume;
-    relinquish();
-    // release() returns a near-camera override to the host's actual minimum.
-    saved.minDistance = controls.minDistance;
+    const local = fromSolar ? inView() ?? resume : resume ?? inView();
+    solar.relinquish();
+    active = true;
     simState.focusedBodyId = simState.followBodyId = 'earth';
+    solarLayers = camera.layers.mask;
     camera.layers.set(EARTH_LAYER);
     placeEarth(local);
     tree.group.traverse(isolate);
   }
 
-  function leave(resume = saved) {
-    if (!resume) return;
-    relinquish();
+  /** The Solar camera restores its own pose next. */
+  function leave() {
+    if (!active) return;
+    active = false;
     tree.group.traverse(restoreLayers);
-    camera.layers.mask = resume.layers;
-    controls.minDistance = resume.minDistance;
-    controls.maxDistance = resume.maxDistance;
-    simState.focusedBodyId = resume.focused;
-    const current = options.bodyPosition(resume.following ?? resume.focused);
-    simState.followBodyId = current ? resume.following : null;
-    // The previous target may be panned away from the body centre.
-    const offset = current && resume.followCentre ? current.clone().sub(resume.followCentre) : new Vector3();
-    place({
-      ...resume,
-      eye: resume.eye.clone().add(offset),
-      target: resume.target.clone().add(offset),
-      navigation: current ? resume.navigation : undefined,
-    });
-    if (selected && resume.selection && selected.value !== resume.selection &&
-        [...selected.options].some(option => option.value === resume.selection)) {
-      selected.value = resume.selection;
-      selected.dispatchEvent(new Event('change', { bubbles: true }));
-    }
-    options.updateCameraMode(current ? resume.mode : 'free', resume.focused);
-    if (!current) {
-      const message = doc.querySelector('.workspace-message');
-      if (message) message.textContent = 'The previous body is unavailable at this date. Free camera is active.';
-    }
-    saved = undefined;
+    camera.layers.mask = solarLayers;
   }
 
   function follow() {
@@ -245,28 +131,27 @@ export function createEarthViewAdapter(options: EarthViewOptions) {
   }
 
   return {
-    capture: captureEarth, captureSolar, enter, leave, follow,
-    reset() { relinquish(); placeEarth(); },
+    get active() { return active; },
+    capture, enter, leave, follow,
+    reset() { solar.relinquish(); placeEarth(); },
     update() { tree.group.traverse(isolate); },
-    dispose() {
-      life.abort();
-      if (saved) leave();
-    },
   };
 }
 
-export function createEarthView(options: EarthViewOptions) {
+export function createEarthView(options: EarthViewOptions & { canvas: HTMLCanvasElement }) {
   const adapter = createEarthViewAdapter(options);
-  const workspace = createEarthWorkspace({ canvas: options.canvas, ...adapter });
+  const { dispose, ...panel } = createEarthPanel(options.canvas, adapter.reset);
   return {
-    get active() { return workspace.active; },
-    get generation() { return workspace.generation; },
-    start: workspace.start,
-    follow() { if (workspace.active) adapter.follow(); },
-    update() { if (workspace.active) adapter.update(); },
+    ...panel,
+    get active() { return adapter.active; },
+    capture: adapter.capture,
+    enter: adapter.enter,
+    leave: adapter.leave,
+    follow() { if (adapter.active) adapter.follow(); },
+    update() { if (adapter.active) adapter.update(); },
     dispose() {
-      workspace.dispose();
-      adapter.dispose();
+      dispose();
+      adapter.leave();
     },
   };
 }

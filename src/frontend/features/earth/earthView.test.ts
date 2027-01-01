@@ -2,6 +2,7 @@ import { Group, PerspectiveCamera, Quaternion, Vector3 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { describe, expect, it, vi } from 'vitest';
 import { AU_KM } from '../../../constants';
+import { createSolarCamera } from '../../app/solarCamera';
 import { EARTH_RADIUS_KM as R, earthScaleAtKm } from './earthScale';
 import type { EarthNavigationPose } from './earthNavigation';
 import { createEarthViewAdapter } from './earthView';
@@ -33,19 +34,33 @@ function setup(base = 0.03352) {
   };
   const simState = { focusedBodyId: 'mars', followBodyId: 'mars' as string | null, julianDate: 2_451_545, paused: false };
   const updateCameraMode = vi.fn();
-  const adapter = createEarthViewAdapter({
-    camera, controls, tree: { group }, canvas, navigation, simState, updateCameraMode,
-    baseRadiusAu: () => base, bodyPosition: id => bodies.get(id),
+  const releaseCamera = vi.fn();
+  const bodyPosition = (id: string) => bodies.get(id);
+  const solar = createSolarCamera({ camera, controls, canvas, navigation, simState, updateCameraMode, releaseCamera, bodyPosition });
+  const earth = createEarthViewAdapter({
+    camera, controls, tree: { group }, solar, simState, baseRadiusAu: () => base, bodyPosition,
   });
-  return { camera, controls, group, bodies, mode, mars, simState, adapter, navigation, updateCameraMode, message };
+  // The two steps that the shared navigation takes for each press on a tab.
+  let pose: ReturnType<typeof solar.capture>;
+  const adapter = {
+    ...earth,
+    open(resume?: ReturnType<typeof earth.capture>, fromSolar = true) {
+      pose = solar.capture();
+      earth.enter(resume, fromSolar);
+    },
+    close() {
+      earth.leave();
+      solar.enter(pose);
+    },
+  };
+  return { camera, controls, group, bodies, mode, mars, simState, adapter, navigation, updateCameraMode, releaseCamera, message };
 }
 
 describe('Earth view handoff', () => {
   it('frames the day side, follows the moving Earth and restores Follow at the current time', () => {
     const { camera, controls, group, mars, simState, adapter, updateCameraMode } = setup();
     const before = camera.position.clone().sub(mars);
-    adapter.captureSolar();
-    adapter.enter(undefined, false);
+    adapter.open();
     expect(simState.followBodyId).toBe('earth');
     expect(controls.target).toEqual(group.position);
     const bearing = camera.position.clone().sub(group.position);
@@ -57,12 +72,24 @@ describe('Earth view handoff', () => {
     mars.addScalar(0.6);
     adapter.follow();
     expect(camera.position.clone().sub(group.position).distanceTo(bearing)).toBeLessThan(1e-14);
-    adapter.leave();
+    adapter.close();
     expect(simState).toMatchObject({ focusedBodyId: 'mars', followBodyId: 'mars', julianDate: 2_451_665, paused: true });
     expect(updateCameraMode).toHaveBeenLastCalledWith('follow', 'mars');
     expect(controls.target.distanceTo(mars)).toBeLessThan(1e-14);
     expect(camera.position.clone().sub(mars).distanceTo(before)).toBeLessThan(1e-14);
     expect([controls.minDistance, controls.maxDistance, controls.enableDamping]).toEqual([0.002, 200, true]);
+  });
+
+  it('lets a satellite close-up go before it saves the Solar camera', () => {
+    const { controls, mode, simState, adapter, updateCameraMode, releaseCamera } = setup();
+    controls.minDistance = 1e-10;
+    simState.followBodyId = null;
+    releaseCamera.mockImplementation(() => { mode.dataset.cameraMode = 'free'; controls.minDistance = 0.002; });
+    adapter.open();
+    adapter.close();
+    expect(releaseCamera).toHaveBeenCalledOnce();
+    expect(updateCameraMode).toHaveBeenLastCalledWith('free', 'mars');
+    expect(controls.minDistance).toBe(0.002);
   });
 
   it('retains a panned Follow target when the body moves during Earth inspection', () => {
@@ -71,10 +98,9 @@ describe('Earth view handoff', () => {
     controls.target.add(pan);
     camera.position.add(pan);
     const eye = camera.position.clone().sub(mars);
-    adapter.captureSolar();
-    adapter.enter(undefined, false);
+    adapter.open();
     mars.addScalar(-0.4);
-    adapter.leave();
+    adapter.close();
     expect(controls.target.clone().sub(mars).distanceTo(pan)).toBeLessThan(1e-14);
     expect(camera.position.clone().sub(mars).distanceTo(eye)).toBeLessThan(1e-14);
   });
@@ -89,18 +115,16 @@ describe('Earth view handoff', () => {
     camera.lookAt(controls.target);
     const eye = camera.position.clone().sub(group.position).multiplyScalar(offset.kmPerAu);
     const rotation = camera.quaternion.clone();
-    adapter.captureSolar();
-    adapter.enter(undefined, false);
+    adapter.open();
     expect(camera.position.clone().sub(group.position).multiplyScalar(AU_KM).distanceTo(eye)).toBeLessThan(1e-6);
     expect(controls.target.clone().sub(group.position).multiplyScalar(AU_KM).distanceTo(new Vector3(100, 150, 0))).toBeLessThan(1e-6);
     expect(Math.abs(rotation.dot(camera.quaternion))).toBeCloseTo(1, 14);
     expect(camera.fov).toBe(50);
     const pose = adapter.capture();
-    adapter.leave();
+    adapter.close();
     group.rotateY(0.75);
     group.position.addScalar(0.1);
-    adapter.captureSolar();
-    adapter.enter(pose, true);
+    adapter.open(pose, false);
     const local = camera.position.clone().sub(group.position).multiplyScalar(AU_KM)
       .applyQuaternion(group.getWorldQuaternion(new Quaternion()).invert());
     expect(local.distanceTo(pose.eye)).toBeLessThan(1e-6);
@@ -112,11 +136,10 @@ describe('Earth view handoff', () => {
       lat: -38, lon: 14, heading: 42, pitch: 23, roll: 4, heightKm: 60,
     } };
     navigation.capturePose.mockReturnValue(pose);
-    adapter.captureSolar();
-    adapter.enter(undefined, false);
+    adapter.open();
     expect(navigation.restorePose).toHaveBeenCalledWith(pose);
     adapter.reset();
-    adapter.leave();
+    adapter.close();
     expect(navigation.restorePose).toHaveBeenCalledTimes(2);
     expect(navigation.restorePose).toHaveBeenLastCalledWith(pose);
   });
@@ -127,15 +150,14 @@ describe('Earth view handoff', () => {
     group.add(surface);
     camera.layers.enable(3);
     const initial = camera.layers.mask;
-    adapter.captureSolar();
-    adapter.enter(undefined, false);
+    adapter.open();
     expect(surface.layers.test(camera.layers)).toBe(true);
     expect(satellite.layers.test(camera.layers)).toBe(false);
     expect(satellite.visible).toBe(true);
     group.add(cloud);
     adapter.update();
     expect(cloud.layers.test(camera.layers)).toBe(true);
-    adapter.dispose();
+    adapter.leave();
     expect(camera.layers.mask).toBe(initial);
     expect(cloud.layers.mask).toBe(1);
     expect(surface.layers.mask).toBe(1);
@@ -146,17 +168,15 @@ describe('Earth view handoff', () => {
     simState.followBodyId = null;
     status.dataset.cameraMode = mode;
     const eye = camera.position.clone(), target = controls.target.clone();
-    adapter.captureSolar();
-    adapter.enter(undefined, false);
+    adapter.open();
     mars.addScalar(0.42);
-    adapter.leave();
+    adapter.close();
     expect(updateCameraMode).toHaveBeenLastCalledWith(mode, 'mars');
     expect(camera.position).toEqual(eye);
     expect(controls.target).toEqual(target);
-    adapter.captureSolar();
-    adapter.enter(undefined, false);
+    adapter.open();
     bodies.delete('mars');
-    adapter.leave();
+    adapter.close();
     expect(updateCameraMode).toHaveBeenLastCalledWith('free', 'mars');
     expect(message.textContent).toMatch(/unavailable/);
   });

@@ -1,0 +1,216 @@
+import {
+  AdditiveBlending, BufferGeometry, Color, DoubleSide, Float32BufferAttribute,
+  Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, PlaneGeometry,
+} from 'three';
+import layout from '../../../../../backend/shipyard/Martian/assault-carrier/layout.json' with { type: 'json' };
+import type { MarsFlight } from '../marsFlight';
+import { plot } from '../../../../../backend/shipyard/Martian/assault-carrier/engineering.mjs';
+import { bar, display, label } from './carrierInstruments';
+
+const cyan = new Color(0x52edff), blue = new Color(0x297db9), ice = new Color(0xd7faff);
+const orange = new Color(0xff9243);
+const tau = Math.PI * 2;
+type Point = [number, number, number];
+
+// Sweep radial sections in ship coordinates. Batch each entire schematic into
+// a translucent skin and a single set of line segments, including its pipework.
+function tracing() {
+  const lines: number[] = [], ink: number[] = [], faces: number[] = [], tint: number[] = [];
+  function segment(a: Point, b: Point, color: Color) {
+    lines.push(...a,...b);
+    for (let i=0; i<2; i++) ink.push(color.r,color.g,color.b);
+  }
+  function sweep(x: number, y: number, sections: [number,number][], color: Color, ribs = 0, steps = 32) {
+    function point(index: number, angle: number): Point {
+      const [r,z] = sections[index];
+      return [x+r*Math.cos(angle),y+r*Math.sin(angle),z];
+    }
+    for (let i=0; i<steps; i++) {
+      const u = i*tau/steps, v = (i+1)*tau/steps;
+      for (let j=0; j<sections.length; j++) {
+        const a = point(j,u), b = point(j,v);
+        if (sections[j][0]) segment(a,b,color);
+        if (!j) continue;
+        const c = point(j-1,u), d = point(j-1,v);
+        if (ribs && i%(steps/ribs) === 0) segment(a,c,color);
+        faces.push(...a,...b,...c,...b,...d,...c);
+        for (let k=0; k<6; k++) tint.push(color.r,color.g,color.b);
+      }
+    }
+  }
+  function mount(parent: Group, opacity = .12) {
+    function geometry(points: number[], colors: number[]) {
+      const g = new BufferGeometry();
+      g.setAttribute('position',new Float32BufferAttribute(points,3));
+      g.setAttribute('color',new Float32BufferAttribute(colors,3));
+      return g;
+    }
+    const paint = {transparent:true, depthWrite:false, vertexColors:true, toneMapped:false};
+    const skin = new Mesh(geometry(faces,tint),new MeshBasicMaterial({...paint, side:DoubleSide, opacity}));
+    skin.material.forceSinglePass = true;
+    const edges = new LineSegments(geometry(lines,ink),new LineBasicMaterial({...paint, opacity:.86}));
+    edges.renderOrder = 1;
+    parent.add(skin,edges);
+    return {skin, edges};
+  }
+  return {segment, sweep, mount};
+}
+
+function propulsion(model: Group) {
+  // The same axial stations as the cutaway, with z = 0 at the nozzle lips.
+  model.scale.setScalar(.019);
+  const plant = tracing(), jets = tracing();
+  const {nozzles, nozzleRadiusM: lip, driveCaseRadiusM: shell} = layout;
+  for (const [x,y] of nozzles) {
+    plant.sweep(x,y,[[lip,0],[6.2,3.4],[3.45,8],[1.92,12]],cyan,8);
+    plant.sweep(x,y,[[7.7,.4],[shell,6],[shell,23],[6.8,30]],blue,8,8);
+    plant.sweep(x,y,[[7.7,1],[7.7,4.5]],blue,12,24);
+    plant.sweep(x,y,[[7.7,0]],ice);
+    plant.sweep(x,y,[[shell,21],[shell,22]],cyan,0,8);
+    for (const z of [16,21,26]) plant.segment([x*.37,y*.37,z],[x*.58,y*.58,z],orange);
+    // Taper the exhaust out of the display, leaving the nozzle lips visible.
+    jets.sweep(x,y,[[0,11],[2,11],[3,8],[4,-3],[0,-7]],ice);
+    jets.sweep(x,y,[[2.8,8],[1.6,-4],[0,-9]],cyan);
+  }
+  plant.sweep(0,0,[[5.6,11.25],[7.6,14.5],[7.6,45.5],[5.6,48.75]],orange,4);
+  plant.sweep(0,0,[[1.65,18.3],[1.65,41.7]],ice,4);
+  for (let z=21; z<=39; z+=3) plant.sweep(0,0,[[5.6,z],[5.6,z+1]],orange);
+  plant.mount(model);
+  const flame = jets.mount(model);
+  for (const part of [flame.skin,flame.edges]) part.material.blending = AdditiveBlending;
+  return (load: number) => {
+    flame.skin.visible = flame.edges.visible = load > 0;
+    flame.skin.material.opacity = .13 + .32*load;
+    flame.edges.material.opacity = .32 + .68*load;
+  };
+}
+
+function tankage(model: Group) {
+  model.scale.setScalar(.03);
+  const hardware = tracing(), inventory = tracing();
+  const {tankAxes, tankRadiusM: r, tankLengthM: h} = layout;
+  for (const [x,y] of tankAxes) {
+    hardware.sweep(x,y,[[r,0],[r,h]],cyan,4);
+    hardware.sweep(x,y,[[.8,-1],[.8,h+1]],ice);
+    for (let i=1; i<4; i++) hardware.sweep(x,y,[[r,i*h/4]],blue);
+    for (const sign of [-1,1]) {
+      const riser = x+Math.sign(x)*7.35;
+      hardware.sweep(riser,y+sign,[[.65,-1],[.65,h+1]],sign>0 ? orange : cyan,2,8);
+      for (const z of [-1,h+1]) {
+        hardware.segment([riser,y+sign,z],[x,y,z],ice);
+        hardware.sweep(riser,y+sign,[[.95,z-.4],[.95,z+.4]],ice,4,8);
+      }
+    }
+    inventory.sweep(x,y,[[0,0],[r-.3,0],[r-.3,h],[0,h]],cyan);
+  }
+  hardware.sweep(0,0,[[5.1,-1.75],[5.1,h+1.75]],blue,6,12);
+  for (let i=0; i<7; i++) hardware.sweep(0,0,[[5.5,(i+.5)*h/7]],orange);
+  hardware.mount(model);
+  // A common inventory gauge for the four equal-feed vessels. Scaling about
+  // their aft ends shows the remaining mass fraction even in zero gravity.
+  const fill = new Group();
+  model.add(fill);
+  inventory.mount(fill,.28);
+  return (fraction: number) => {
+    fill.visible = fraction > 0;
+    fill.scale.z = fraction;
+  };
+}
+
+function projector(screens: Group, x: number, heading: string) {
+  const base = new Group(), model = new Group();
+  base.position.set(x,plot.y,86.94);
+  base.rotation.z = Math.atan2(-x,plot.y-plot.entry);
+  screens.add(base);
+  base.add(model);
+  const field = tracing();
+  for (const radius of [.22,.48,.78]) field.sweep(0,0,[[radius,0]],blue,0,64);
+  for (let i=0; i<96; i++) {
+    const u = tau*i/96, a = Math.cos(u), b = Math.sin(u);
+    const r = i%8 ? .815 : .86;
+    field.segment([.79*a,.79*b,0],[r*a,r*b,0],i%8 ? blue : orange);
+  }
+  field.sweep(0,0,[[.12,0],[.56,.52]],blue,8,48);
+  field.sweep(0,0,[[.035,0],[.16,.52]],cyan,0,32);
+  const beam = field.mount(base,.07);
+  beam.edges.material.opacity = .36;
+  // Let the shafts dissolve into the projected parts instead of hard caps.
+  for (const part of [beam.skin,beam.edges]) {
+    part.material.blending = AdditiveBlending;
+    const {position,color} = part.geometry.attributes;
+    const rgba: number[] = [];
+    for (let i=0; i<position.count; i++) {
+      rgba.push(color.getX(i),color.getY(i),color.getZ(i),1-position.getZ(i)/.52);
+    }
+    part.geometry.setAttribute('color',new Float32BufferAttribute(rgba,4));
+  }
+
+  const sweep = tracing(), scan = new Group();
+  sweep.sweep(0,0,[[.68,0],[.69,.004]],cyan,0,80);
+  for (let i=0; i<24; i++) {
+    const u = tau*i/24, a = Math.cos(u), b = Math.sin(u);
+    sweep.segment([.7*a,.7*b,0],[.73*a,.73*b,0],ice);
+  }
+  const pulse = sweep.mount(scan,.14);
+  pulse.edges.material.opacity = .28;
+  scan.rotation.x = -.18;
+  base.add(scan);
+
+  const {pen,map,material} = display(576,88);
+  material.transparent = true;
+  material.depthWrite = false;
+  const legend = new Mesh(new PlaneGeometry(1.152,.176),material);
+  legend.position.set(0,-.68,.094);
+  legend.rotation.x = Math.PI/2;
+  legend.renderOrder = 2;
+  base.add(legend);
+  let last = '';
+  function readout(value: string) {
+    if (last === value) return;
+    last = value;
+    pen.clearRect(0,0,576,88);
+    bar(pen,0,0,576,88,'#031c30eb');
+    bar(pen,0,0,9,88,'#ff9944');
+    label(pen,heading,26,58,43,'#77ecff');
+    pen.textAlign = 'right';
+    label(pen,value,555,58,46,'#f1fcff',290);
+    pen.textAlign = 'left';
+    map.needsUpdate = true;
+  }
+  return {model,readout,scan};
+}
+
+export function engineeringProjectors(flight: MarsFlight) {
+  const screens = new Group();
+  const drive = projector(screens,-plot.x,'THRUST');
+  const tanks = projector(screens,plot.x,'CO₂ LEVEL');
+  const burn = propulsion(drive.model), level = tankage(tanks.model);
+  // Tilt toward the watch stations and center the two different axial ranges.
+  function pose(model: Group, tilt: number, angle: number, center: number) {
+    model.rotation.set(tilt,0,angle);
+    model.position.set(0,0,-center*model.scale.z).applyQuaternion(model.quaternion);
+    model.position.z += .74;
+  }
+  function update() {
+    const thrust = flight.nozzleThrust, fraction = flight.propellant / flight.vehicle.propellantKg;
+    pose(drive.model,-1.06,.38+flight.elapsed*.12,20);
+    pose(tanks.model,-.5,.45-flight.elapsed*.1,layout.tankLengthM/2);
+    drive.scan.position.z = .74 + .55*Math.sin(flight.elapsed*.83);
+    tanks.scan.position.z = .74 - .55*Math.sin(flight.elapsed*.83);
+    burn(thrust/flight.vehicle.thrustN);
+    level(fraction);
+    drive.readout((thrust/1e6).toFixed(2)+' MN');
+    tanks.readout((fraction*100).toFixed(2)+'%');
+  }
+  function dispose() {
+    screens.traverse(part => {
+      if (part instanceof Mesh || part instanceof LineSegments) {
+        part.geometry.dispose();
+        part.material.map?.dispose();
+        part.material.dispose();
+      }
+    });
+  }
+  update();
+  return {screens,update,dispose};
+}

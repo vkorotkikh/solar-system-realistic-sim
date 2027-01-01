@@ -134,10 +134,11 @@ test('workspace teardown returns focus to a visible close button in a scrolled d
   await page.setViewportSize({ width: 195, height: 422 });
   await loadShell(page);
   const workspace = await page.evaluateHandle(async () => {
-    const url = '/src/frontend/features/earth/earthWorkspace.ts';
-    const { createEarthWorkspace } = await import(url);
-    const view = createEarthWorkspace({
-      canvas: document.getElementById('space-canvas'), enter() {}, leave() {}, reset() {},
+    const url = '/src/frontend/app/workspace.ts';
+    const { createWorkspace } = await import(url);
+    const view = createWorkspace({
+      canvas: document.getElementById('space-canvas'),
+      views: { solar: { enter() {} }, starship: { content: [document.getElementById('flight-panel')], enter() {} } },
     });
     view.start();
     return view;

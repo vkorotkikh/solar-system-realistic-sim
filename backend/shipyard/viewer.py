@@ -3,9 +3,14 @@
 The page lists every part with its material, thickness, mass and evidence, cuts the ship open on a plane and
 fills the cut faces, so a wall shows at its real thickness. After the viewer of the owner's Oscar II model.
 
+GET /shipyard/{ship} serves a sandboxed page for each model in SHIPS.
+render(data) fills the viewer template with an existing data dictionary.
+page(model) generates a page directly from a ship module.
+build(data, out) writes the rendered page to disk.
+
   python -m shipyard.viewer [--ship drover] --out /path/drover.html [--obj /path/drover.obj] [--offline]
 
-Run from backend/. For a standalone page install dependencies with npm ci at the repository root first.
+Run from backend/. For --offline install dependencies with npm ci at the repository root first.
 """
 
 from __future__ import annotations
@@ -20,12 +25,19 @@ from pathlib import Path
 
 import numpy as np
 
+from . import drover, starship
 from . import solids as S
 from .parts import TAGS, placed
 
 TEMPLATE = Path(__file__).with_name("viewer_template.html")
 ROOT = TEMPLATE.resolve().parents[2]
 THREE_VERSION = "0.182.0"
+
+# Each model supplies NAME, SUBTITLE, R_HULL, GROUPS, MATERIALS, FIG, ship(), summary(), views()
+# and optionally SURFACES and HOLES. Add new ships here, to the <option> list in index.html,
+# to SHIPYARD_PAGE_PATHS in backend/server.py, to NOZZLES in viewer_template.html for flames,
+# and to the mass and engine figures in shipEngines.ts.
+SHIPS = {"starship": starship, "drover": drover}
 
 
 def _validate_missions(data: dict) -> None:
@@ -112,7 +124,9 @@ def _offline_template(page: str) -> str:
     if json.loads((three / "package.json").read_text(encoding="utf-8"))["version"] != THREE_VERSION:
         raise RuntimeError(f"offline viewer requires three {THREE_VERSION}. Run npm ci from the repository root.")
     before, scripts = page.split('<script type="importmap">', 1)
+    # Standalone files skip the CDN watchdog and app protocol between the import map and the module.
     source, after = scripts.split('<script type="module">', 1)[1].split("</script>", 1)
+    source = "const shipyard = { embedded: false, started() {} };\n" + source
     bundle = subprocess.run(
         [
             esbuild,
@@ -135,8 +149,8 @@ def _offline_template(page: str) -> str:
     return f"{before}<!-- three {THREE_VERSION}\n{license_text}-->\n<script>{bundle.stdout}</script>{after}"
 
 
-def build(data: dict, out, *, offline: bool = False, detail_script: str = "") -> None:
-    """Write an inspector page. Escape HTML and JS slots separately, including embedded script end tags."""
+def render(data: dict, *, offline: bool = False, detail_script: str = "") -> str:
+    """Render an inspector page. Escape HTML and JS slots separately, including embedded script end tags."""
     page = TEMPLATE.read_text(encoding="utf-8")
     # Only a trusted Python ship module may supply code, independently of the JSON manifest.
     if "</script" in detail_script.lower():
@@ -147,7 +161,18 @@ def build(data: dict, out, *, offline: bool = False, detail_script: str = "") ->
     prefix, suffix = page.split("/*__DATA__*/")
     prefix = prefix.replace("__TITLE__", html.escape(f"{data['name']}: ship solids"))
     payload = json.dumps(data, allow_nan=False, separators=(",", ":")).replace("<", "\\u003c")
-    Path(out).write_text(f"{prefix}window.DATA = {payload};{suffix}", encoding="utf-8")
+    return f"{prefix}window.DATA = {payload};{suffix}"
+
+
+def page(model, *, offline: bool = False) -> str:
+    """Render the ship module's solids and any model-specific detail layer."""
+    detail = model.detail_script() if hasattr(model, "detail_script") else ""
+    return render(ship_data(model), offline=offline, detail_script=detail)
+
+
+def build(data: dict, out, *, offline: bool = False, detail_script: str = "") -> None:
+    """Write the rendered page to disk."""
+    Path(out).write_text(render(data, offline=offline, detail_script=detail_script), encoding="utf-8")
 
 
 def main() -> None:
@@ -166,8 +191,7 @@ def main() -> None:
     ap.add_argument("--obj", help="also write the ship as a Wavefront OBJ, one group per part copy")
     a = ap.parse_args()
     model = importlib.import_module(f"{__package__}.{a.ship}")
-    detail = model.detail_script() if hasattr(model, "detail_script") else ""
-    build(ship_data(model), a.out, offline=a.offline, detail_script=detail)
+    Path(a.out).write_text(page(model, offline=a.offline), encoding="utf-8")
     print(f"wrote {a.out}")
     if a.obj:
         parts, _ = model.ship()

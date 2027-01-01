@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Vector3 } from 'three';
 import { createRuntimeUiConfig } from '../../app/runtimeConfig';
 import { createTrajectoryClient, TrajectoryApiError } from './index';
+import earthMars from './fixtures/earth-mars-leg.json';
+import { solvedLeg } from './tripTrack';
 
 const BASE_OPTIONS = {
   fromId: 'earth',
@@ -117,6 +119,83 @@ describe('configured trajectory backend origin', () => {
     await invoke(client);
 
     expect(requestedUrls).toEqual([`http://127.0.0.1:9000${path}`]);
+  });
+});
+
+describe('trajectory leg hydration', () => {
+  const client = createTrajectoryClient({ backendBaseUrl: () => '' });
+
+  beforeEach(stubWindow);
+  afterEach(() => vi.unstubAllGlobals());
+
+  async function hydratedLegs(raw: unknown) {
+    const route = { legs: [raw] };
+    // Stub decoded values directly so JSON serialization cannot replace Infinity or NaN with null.
+    const response = (payload: unknown) => ({ ok: true, json: async () => payload });
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(response({ best: route, alternatives: [route] }))
+      .mockResolvedValueOnce(response({ solution: raw }))
+      .mockResolvedValueOnce(response({ recommendation: { outbound: route, return: route } })));
+
+    const plan = await client.planInterplanetaryRoute({}, new Map(), earthMars);
+    const lambert = await client.solveLambertTransfer(earthMars);
+    const mission = await client.planMissionProfile({
+      fromId: 'earth', targetId: 'mars', returnId: 'earth', departureJd: earthMars.departureJd
+    });
+    return {
+      best: plan.best.legs[0],
+      alternative: plan.alternatives[0].legs[0],
+      lambert: lambert.solution,
+      outbound: mission.recommendation.outbound.legs[0],
+      return: mission.recommendation.return.legs[0]
+    };
+  }
+
+  // Value: protects=valid solved legs; fails_when=conversion loses state or changes planet arrays; why_new=all planner response shapes; seam=none; no_claim=live backend
+  it('hydrates only the four spacecraft state vectors for each planner response', async () => {
+    for (const [source, leg] of Object.entries(await hydratedLegs(earthMars))) {
+      expect(leg, source).toStrictEqual({
+        ...earthMars,
+        startPosition: new Vector3().fromArray(earthMars.startPosition),
+        endPosition: new Vector3().fromArray(earthMars.endPosition),
+        departureVelocityApprox: new Vector3().fromArray(earthMars.departureVelocityApprox),
+        arrivalVelocityApprox: new Vector3().fromArray(earthMars.arrivalVelocityApprox)
+      });
+      expect(solvedLeg(leg), source).not.toBeNull();
+    }
+  });
+
+  // Value: protects=illustrative paths; fails_when=missing velocities discard valid endpoints; why_new=zero components are real coordinates; seam=none; no_claim=rendering
+  it('keeps both endpoints when a leg has no velocity data', async () => {
+    const legs = await hydratedLegs({ startPosition: [1, 0, 0], endPosition: [0, -1.5, 0] });
+    for (const [source, leg] of Object.entries(legs)) {
+      expect(leg, source).toStrictEqual({
+        startPosition: new Vector3(1, 0, 0),
+        endPosition: new Vector3(0, -1.5, 0),
+        departureVelocityApprox: new Vector3(),
+        arrivalVelocityApprox: new Vector3()
+      });
+      expect(solvedLeg(leg), source).toBeNull();
+    }
+  });
+
+  // Value: protects=playback eligibility; fails_when=a corrupt vector becomes usable; why_new=checks inputs before numeric coercion; seam=none; no_claim=orbit precision
+  it.each([
+    { field: 'departureVelocityApprox', value: undefined },
+    { field: 'arrivalVelocityApprox', value: [0, 0, 0] },
+    { field: 'arrivalVelocityApprox', value: [0.01, null, 0.02] },
+    { field: 'departureVelocityApprox', value: [0, 0.01, null] },
+    { field: 'departureVelocityApprox', value: earthMars.departureVelocityApprox.map(String) },
+    { field: 'startPosition', value: [1, false, 0] },
+    { field: 'endPosition', value: [1, Infinity, 0] },
+    { field: 'arrivalVelocityApprox', value: [NaN, 0.01, 0] },
+    { field: 'arrivalVelocityApprox', value: [0.01, 0] }
+  ])('marks the whole $field unusable for $value', async ({ field, value }) => {
+    const legs = await hydratedLegs({ ...earthMars, [field]: value });
+    for (const [source, leg] of Object.entries(legs)) {
+      expect(leg[field], source).toStrictEqual(new Vector3());
+      expect(solvedLeg(leg), source).toBeNull();
+    }
   });
 });
 

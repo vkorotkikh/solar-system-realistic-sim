@@ -8,7 +8,7 @@ test.beforeEach(async ({ page, baseURL }) => {
 });
 test.afterEach(async ({ page }) => { await retireWebGlPage(page); });
 
-const tab = (page: Page, name: 'Solar System' | 'Earth') => page.getByRole('tab', { name, exact: true });
+const tab = (page: Page, name: 'Solar System' | 'Starship' | 'Earth') => page.getByRole('tab', { name, exact: true });
 
 test('keyboard navigation and history preserve Solar Follow, display and the shared clock during a terrain probe', async ({ page }) => {
   const errors: string[] = [];
@@ -23,7 +23,7 @@ test('keyboard navigation and history preserve Solar Follow, display and the sha
     await route.fulfill({ status: 204 });
   });
   await page.goto('/?tab=unknown&renderScale=0.5&maxPixelRatio=1#trip', { waitUntil: 'domcontentloaded' });
-  const solar = tab(page, 'Solar System'), earth = tab(page, 'Earth');
+  const solar = tab(page, 'Solar System'), starship = tab(page, 'Starship'), earth = tab(page, 'Earth');
   const canvas = page.locator('#space-canvas');
   await expect(canvas).toHaveAttribute('data-workspace', 'solar', { timeout: 60_000 });
   await expect(canvas).toHaveAttribute('data-terrain', 'none', { timeout: 60_000 });
@@ -47,6 +47,8 @@ test('keyboard navigation and history preserve Solar Follow, display and the sha
   await page.getByRole('button', { name: 'Retry Earth terrain' }).press('Enter');
   await expect.poll(() => requests).toBe(2);
   await solar.press('ArrowRight');
+  await expect(starship).toBeFocused();
+  await page.keyboard.press('ArrowRight');
   await expect(earth).toBeFocused();
   await expect(solar).toHaveAttribute('aria-selected', 'true');
   await expect(earth).toHaveAttribute('tabindex', '0');
@@ -84,6 +86,8 @@ test('keyboard navigation and history preserve Solar Follow, display and the sha
   await expect(canvas).toHaveAttribute('data-terrain', 'none');
   await page.getByRole('button', { name: 'Reset view' }).click();
   await earth.press('ArrowLeft');
+  await expect(starship).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
   await expect(solar).toBeFocused();
   await page.keyboard.press('Space');
   const solarUrl = new URL(initial);
@@ -109,9 +113,9 @@ test.describe('touch', () => {
   test('a direct Earth link retains drawer modality and focus across the 1100px breakpoint', async ({ page }) => {
     await page.goto('/?tab=earth&renderScale=0.5&maxPixelRatio=1#view');
     await expect(page.locator('#space-canvas')).toHaveAttribute('data-workspace', 'earth', { timeout: 60_000 });
-    const earth = tab(page, 'Earth'), solar = tab(page, 'Solar System');
+    const solar = tab(page, 'Solar System'), starship = tab(page, 'Starship'), earth = tab(page, 'Earth');
     await expect(earth).toHaveAttribute('aria-selected', 'true');
-    for (const target of [earth, solar]) {
+    for (const target of [solar, starship, earth]) {
       const rect = (await target.boundingBox())!;
       expect(Math.min(rect.width, rect.height)).toBeGreaterThanOrEqual(44);
     }

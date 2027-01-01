@@ -1,12 +1,22 @@
 import {
   BoxGeometry, CanvasTexture, Color, CylinderGeometry, DataTexture, Euler, ExtrudeGeometry, Group,
   InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry,
-  RepeatWrapping, RingGeometry, Shape, SRGBColorSpace, Vector3, type BufferGeometry,
+  RepeatWrapping, RingGeometry, Shape, ShapeGeometry, SRGBColorSpace, Vector2, Vector3, type BufferGeometry,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { arsia } from '../vehicles';
+import { bridge, hatch, operations } from './cic';
+import { addCicStations } from './cicStations';
+import { addVault } from './cicVault';
+import { addPod } from './cicPods';
+import { addWalks } from './cicWalks';
+import { endWalls, overheadClearance, serviceFloor } from './cicHall';
+import { approachY, commandLevels, commandOffset, isCommandDeck } from './commandLayout';
+import { addRooms } from './squareRooms';
 import type { Obstacle } from './crew';
 
 const height = 3.34, sector = Math.PI / 4, half = sector / 2;
+const apothem = 22, railLimit = 21.61, cornerScale = 1 / Math.cos(half);
 const black = 0x131920, graphite = 0x303945, steel = 0x54606c, ash = 0x82909c;
 const silver = 0xc2cacc, oxide = 0x9e3529, amber = 0xf69243, lamp = 0xfff2d8;
 const sides = [-1, 1];
@@ -90,22 +100,22 @@ function panel() {
 function layer(root: Group, obstacles: Obstacle[], map: DataTexture, labels?: ReturnType<typeof signage>) {
   type Kind = 'box' | 'panel' | 'rail' | 'light';
   const parts: Record<Kind, { matrix: Matrix4; tint: number }[]> = { box: [], panel: [], rail: [], light: [] };
-  function at(angle: number) {
+  function at(angle: number, offsetY = 0) {
     const c = Math.cos(angle), s = Math.sin(angle);
     function primitive(kind: Kind) {
-      return (x: number, y: number, z: number, dx: number, dy: number, dz: number, tint: number, tilt = 0) => {
-        const matrix = new Matrix4().makeRotationFromEuler(new Euler(tilt, 0, angle, 'ZYX'));
-        matrix.scale(new Vector3(dx, dy, dz)).setPosition(c * x - s * y, s * x + c * y, z);
+      return (x: number, y: number, z: number, dx: number, dy: number, dz: number, tint: number, tilt = 0, turn = 0) => {
+        const matrix = new Matrix4().makeRotationFromEuler(new Euler(tilt, 0, angle + turn, 'ZYX'));
+        matrix.scale(new Vector3(dx, dy, dz)).setPosition(c * x - s * (y + offsetY), s * x + c * (y + offsetY), z);
         parts[kind].push({ matrix, tint });
       };
     }
     return {
       box: primitive('box'), panel: primitive('panel'), light: primitive('light'), rail: primitive('rail'),
       wall(x: number, y: number, dx: number, dy: number, minZ?: number) {
-        obstacles.push({ x: c * x - s * y, y: s * x + c * y, hx: dx / 2, hy: dy / 2, angle, minZ });
+        obstacles.push({ x: c * x - s * (y + offsetY), y: s * x + c * (y + offsetY), hx: dx / 2, hy: dy / 2, angle, minZ });
       },
       sign(text: string, w: number, h: number, x: number, y: number, z: number, facing: number) {
-        labels?.add(text, w, h, x, y, z, angle, facing);
+        labels?.add(text, w, h, x, y + offsetY, z, angle, facing);
       },
     };
   }
@@ -131,20 +141,23 @@ function layer(root: Group, obstacles: Obstacle[], map: DataTexture, labels?: Re
   }
   return { at, finish };
 }
-type Station = ReturnType<ReturnType<typeof layer>['at']>;
+export type Station = ReturnType<ReturnType<typeof layer>['at']>;
 
 function floor(root: Group, sheet: DataTexture) {
   const map = sheet.clone();
   map.wrapS = map.wrapT = RepeatWrapping;
   map.repeat.set(32, 32);
-  const slab = new Mesh(new CylinderGeometry(22, 22, .16, 64).rotateX(Math.PI / 2),
+  const radius = apothem * cornerScale;
+  const slab = new Mesh(new CylinderGeometry(radius, radius, .16, 8, 1, false, half).rotateX(Math.PI / 2),
     new MeshStandardMaterial({ map, color: 0x424b55 }));
   slab.position.z = -.08;
   root.add(slab);
-  const ring = (r: number, outer: number, z: number, color: number) => {
-    // Unwrap one row of deck plates around each circular aisle.
-    const segments = 128, tiles = r < 10 ? 32 : 128;
-    const geometry = new RingGeometry(r, outer, segments);
+  const ring = (inner: number, outer: number, z: number, color: number, perimeter = false) => {
+    // Unwrap one row of deck plates around the lift lobby or the eight flats.
+    const geometry = perimeter
+      ? new RingGeometry(inner * cornerScale, outer * cornerScale, 8, 1, half)
+      : new RingGeometry(inner, outer, 128);
+    const segments = geometry.parameters.thetaSegments, tiles = perimeter ? 128 : 32;
     const uv = geometry.attributes.uv;
     for (let i = 0; i < uv.count; i++) {
       const arc = (i % (segments + 1)) / segments;
@@ -155,9 +168,23 @@ function floor(root: Group, sheet: DataTexture) {
     root.add(mesh);
   };
   ring(4.1, 5.65, .012, graphite);
-  ring(20.4, 21.8, .012, graphite);
+  ring(20.4, 21.78, .015, graphite, true);
   ring(5.48, 5.56, .016, amber);
-  ring(20.4, 20.5, .016, amber);
+  ring(20.4, 20.53, .02, amber, true);
+}
+
+function enclosure(root: Group, ceiling: Group) {
+  const outline = (a: number) => new Shape(Array.from({ length: 8 }, (_, i) =>
+    new Vector2(a, a * Math.tan(half)).rotateAround(new Vector2(), i * sector)));
+  const liner = new Mesh(new ShapeGeometry(outline(apothem)).rotateX(Math.PI),
+    new MeshStandardMaterial({ color: 0x232d38 }));
+  liner.position.z = height;
+  ceiling.add(liner);
+  // One continuous wall avoids gaps and overlapping caps at the mitres.
+  const shell = outline(apothem);
+  shell.holes.push(outline(apothem - .16));
+  root.add(new Mesh(new ExtrudeGeometry(shell, { depth: height, bevelEnabled: false }),
+    new MeshStandardMaterial({ color: black })));
 }
 
 function catwalk({ box, light }: Station) {
@@ -175,7 +202,7 @@ function catwalk({ box, light }: Station) {
   }
 }
 
-function passage({ wall, box, panel, light, rail, sign }: Station, x: number, gap: number, id: string, room?: string) {
+function passage({ wall, box, panel, light, rail, sign }: Station, x: number, gap: number, id: string, room?: string, low = false) {
   const end = x * Math.tan(half);
   const width = end - gap;
   box(x, 0, .025, .59, gap * 2, .03, ash);
@@ -225,23 +252,25 @@ function passage({ wall, box, panel, light, rail, sign }: Station, x: number, ga
     panel(x, s * (gap + .356), 1.47, .39, .17, .39, black);
     light(x, s * (gap + .356), 1.56, .396, .093, .028, 0x92edff);
   }
-  panel(x, 0, 2.8, .38, gap * 2 + .48, .61, oxide);
-  panel(x, 0, 2.79, .39, 1.25, .47, black);
-  for (const face of sides) sign(id, 1.12, .43, x + face * .198, 0, 2.79, face);
+  const labelZ = low ? 2.665 : 2.79;
+  panel(x, 0, labelZ + .01, .38, gap * 2 + .48, low ? .32 : .61, oxide);
+  panel(x, 0, labelZ, .39, 1.25, low ? .27 : .47, black);
+  for (const face of sides) sign(id, 1.12, low ? .25 : .43, x + face * .198, 0, labelZ, face);
 }
 
 function partition({ box, wall, rail, light }: Station) {
-  wall(13.45, 0, 13.5, .37);
-  box(13.45, 0, height / 2, 13.5, .16, height, black);
-  for (let i = 0; i < 6; i++) {
-    const x = 7.825 + i * 2.25;
-    box(x, 0, 1.6, 2.19, .2, 2.84, steel);
-    box(x, 0, 1.42, 2.02, .223, 1.86, graphite);
-    box(x, 0, 1.62, 1.91, .235, 1.32, i % 2 ? steel : 0x475260);
-    box(x, 0, .71, 2.19, .24, .31, oxide);
-    box(x, 0, 2.65, 2.02, .224, .25, black);
-    light(x, 0, 2.66, 1.69, .229, .078, lamp);
-    box(x, 0, 3.15, 2.21, .26, .33, ash);
+  const start = 6.7, length = 20.2 * cornerScale - start, width = length / 7;
+  wall(start + length / 2, 0, length, .37);
+  box(start + length / 2, 0, height / 2, length, .16, height, black);
+  for (let i = 0; i < 7; i++) {
+    const x = start + (i + .5) * width;
+    box(x, 0, 1.6, width - .06, .2, 2.84, steel);
+    box(x, 0, 1.42, width - .23, .223, 1.86, graphite);
+    box(x, 0, 1.62, width - .34, .235, 1.32, i % 2 ? steel : 0x475260);
+    box(x, 0, .71, width - .06, .24, .31, oxide);
+    box(x, 0, 2.65, width - .23, .224, .25, black);
+    light(x, 0, 2.66, width - .56, .229, .078, lamp);
+    box(x, 0, 3.15, width - .04, .26, .33, ash);
     for (const s of sides) {
       rail(x - .916, s * .161, 1.55, .043, 1.07, .043, silver, Math.PI / 2);
       for (const z of [1.05, 2.05]) box(x - .916, s * .14, z, .062, .079, .06, black);
@@ -249,10 +278,7 @@ function partition({ box, wall, rail, light }: Station) {
   }
 }
 
-function hull({ box, panel, wall, rail, light, sign }: Station, ladder: boolean, id?: string) {
-  const width = 44 * Math.sin(sector / 16);
-  wall(21.8, 0, .38, width);
-  box(21.905, 0, 1.59, .136, width + .01, 3.5, black);
+function hullPanel({ box, panel, wall, rail, light, sign }: Station, width: number, ladder: boolean, id?: string) {
   panel(21.808, 0, 1.66, .089, width - .047, 3.1, steel);
   box(21.756, 0, .6, .043, width - .047, .34, oxide);
   box(21.766, 0, 2.87, .065, width - .09, .25, black);
@@ -284,7 +310,8 @@ function lift({ box, panel, wall, rail, light, sign }: Station, deck: string, ca
   wall(1.64, 0, 3.28, 2.57);
   box(3.04, 0, height / 2, .13, 2.56, height, graphite);
   panel(3.11, 0, 1.55, .08, 2.46, 2.92, steel);
-  box(3.105, 0, 2.87, .13, 2.5, .4, oxide);
+  const labelZ = deck === 'D17' ? 2.664 : 2.86;
+  box(3.105, 0, labelZ + .01, .13, 2.5, .4, oxide);
   if (car) {
     // The twin lift car roofs are visible through the cutaway.
     box(1.32, 0, 3.214, 2.4, 3.24, .15, steel);
@@ -303,7 +330,7 @@ function lift({ box, panel, wall, rail, light, sign }: Station, deck: string, ca
     for (const z of [1.18, 1.34]) box(3.33, -.47, z, .03, .121, .093, silver);
     box(3.409, 0, .024, .42, 1.93, .035, ash);
     for (const s of sides) box(3.409 + .084 * s, 0, .043, .039, 1.92, .012, black);
-    sign('LIFT ' + car, 1.36, .431, 3.18, 0, 2.86, 1);
+    sign('LIFT ' + car, 1.36, deck === 'D17' ? .3 : .431, 3.18, 0, labelZ, 1);
   } else {
     panel(3.18, 0, 1.89, .08, 2.13, 1.34, graphite);
     sign(deck, 1.84, 1.04, 3.225, 0, 1.9, 1);
@@ -330,9 +357,25 @@ function overhead({ box, light }: Station) {
   for (const s of sides) light(4.68, s * .27, 3.239, .94, .22, .021, lamp);
 }
 
+// The sump below the CIC is half a metre lower than the rest of D16.
+// Recess the lights flush with the liner so a floating crew member can
+// still use all 2.84 metres of clearance under this part of the deck.
+function sumpLiner({ box, light, wall }: Station) {
+  const z = height - .5, width = 24 - 6.34, depth = 23.3;
+  const x = commandOffset + 6.34 + width / 2;
+  wall(x, 0, width, depth, z);
+  box(x, 0, z + .252, width, depth, .496, black);
+  const dx = width / 10, dy = depth / 14;
+  for (let i = 0; i < 10; i++) for (let j = 0; j < 14; j++) {
+    const cx = x + (i - 4.5) * dx, cy = (j - 6.5) * dy;
+    box(cx, cy, z + .022, dx - .023, dy - .023, .04, graphite);
+    if (j % 3 === 1) light(cx, cy, z + .008, dx - .23, .16, .016, lamp);
+  }
+}
+
 /** Metres in the shipyard's XY plane. +Z points to the bow and the finished floor is at zero. */
 export function createDeck(number: number, rooms?: readonly string[]) {
-  if (!Number.isInteger(number) || number < 1 || number > 32) throw new RangeError('Arsia has decks 1 through 32');
+  if (!Number.isInteger(number) || number < 1 || number > 32) throw new RangeError(arsia.name + ' has decks 1 through 32');
   const root = new Group(), ceiling = new Group();
   const obstacles: Obstacle[] = [];
   const deck = 'D' + String(number).padStart(2, '0');
@@ -341,30 +384,92 @@ export function createDeck(number: number, rooms?: readonly string[]) {
   ceiling.visible = false;
   root.add(ceiling);
   const map = sheet();
+  if (isCommandDeck(number)) {
+    commandBlock(root, ceiling, obstacles, map, number, rooms);
+    return { root, ceiling, obstacles };
+  }
   floor(root, map);
+  enclosure(root, ceiling);
   const structure = layer(root, obstacles, map, signage()), roof = layer(ceiling, obstacles, map);
   const cap = new Mesh(new CylinderGeometry(3.33, 3.33, 3.15, 8).rotateX(Math.PI / 2).rotateZ(half),
     new MeshStandardMaterial({ color: black }));
   cap.position.z = 3.15 / 2;
   root.add(cap);
-  const liner = new Mesh(new RingGeometry(.01, 22, 64).rotateX(Math.PI),
-    new MeshStandardMaterial({ color: 0x232d38 }));
-  liner.position.z = height;
-  ceiling.add(liner);
 
+  const low = number === 17;
+  if (low) sumpLiner(roof.at(0));
+  const span = 2 * apothem * Math.tan(half);
+  const width = 2 * railLimit * Math.tan(half) / 9;
   for (let i = 0; i < 8; i++) {
     const a = i * sector;
     const radial = structure.at(a);
     const id = deck + ' / ' + 'ABCDEFGH'[i];
     lift(radial, deck, i === 0 ? 'A' : i === 4 ? 'B' : undefined);
-    passage(radial, 6.34, .85, id, rooms?.[i]);
-    passage(radial, 13.175, 1, id, rooms?.[i]);
+    passage(radial, 6.34, .85, id, rooms?.[i], low);
+    passage(radial, 13.175, 1, id, rooms?.[i], low);
     partition(structure.at(a + half));
     catwalk(radial);
-    for (let j = -4; j < 4; j++) hull(structure.at(a + sector * j / 8), j === -4, j === 0 ? id : undefined);
+    // Fit the nine panels to the shorter span at the rails, with the sign on axis.
+    radial.wall((apothem + railLimit) / 2, 0, apothem - railLimit, span);
+    for (let j = -4; j <= 4; j++) hullPanel(structure.at(a, j * width), width, j === -4, j === 0 ? id : undefined);
     overhead(roof.at(a));
   }
   structure.finish();
   roof.finish();
   return { root, ceiling, obstacles };
+}
+
+// Keep the active floor at Z=0 for crew physics. In walk mode all levels are
+// present. Removing the overhead for the plan reveals only this level's rooms.
+function commandBlock(root: Group, ceiling: Group, obstacles: Obstacle[], map: DataTexture,
+  number: number, rooms: readonly string[] = []) {
+  const active = new Group();
+  root.add(active);
+  active.position.x = ceiling.position.x = commandOffset;
+  const hall = new Group();
+  hall.position.z = (number - 16) * 3.5;
+  ceiling.add(hall);
+  const enclosure = layer(hall, [], map);
+  addVault(enclosure.at(0));
+  endWalls(enclosure.at(0));
+  serviceFloor(enclosure.at(0));
+  enclosure.finish();
+
+  for (const deck of [14, 15, 16] as const) {
+    const current = number === deck;
+    const level = new Group(), lid = new Group();
+    level.name = commandLevels[deck].room;
+    level.position.z = lid.position.z = (number - deck) * 3.5;
+    (current ? active : ceiling).add(level);
+    ceiling.add(lid);
+    const solids = current ? obstacles : [];
+    const body = layer(level, solids, map, signage());
+    const top = layer(lid, solids, map);
+    const p = body.at(0), roof = top.at(0), entry = body.at(0, approachY(deck));
+    if (current) {
+      addRooms(p, roof, deck, rooms);
+      overheadClearance(p, deck);
+    } else {
+      // Close the pressure doors on the two inactive levels behind their hatches.
+      entry.box(5.75, 0, 1.67, .14, 3.2, 3.34, black);
+      for (const s of sides) {
+        entry.panel(5.84, s * .54, 1.16, .1, 1.04, 2.28, steel);
+        entry.box(6, s * 1.15, 1.2, .66, .12, 2.4, graphite);
+        entry.light(5.91, s * .875, 1.32, .052, .03, 1.35, silver);
+      }
+      entry.box(6, 0, -.08, .68, 2.3, .16, steel);
+    }
+    addWalks(p, deck);
+    if (deck === 16) {
+      bridge(p, level);
+      operations(p, roof);
+      addCicStations(level, solids);
+    } else {
+      hatch(entry, 6.34, 1, 2.63, commandLevels[deck].plate);
+      if (deck === 15) addPod(p, roof, deck);
+    }
+    body.finish();
+    top.finish();
+  }
+  for (const solid of obstacles) solid.x += commandOffset;
 }

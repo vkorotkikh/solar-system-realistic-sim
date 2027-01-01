@@ -122,6 +122,9 @@ export const PLANETS = [
     type: 'planet',
     massKg: 1.8982e27,
     radiusKm: 69_911,
+    // 1-bar surface, https://nssdc.gsfc.nasa.gov/planetary/factsheet/jupiterfact.html
+    equatorialRadiusKm: 71_492,
+    polarRadiusKm: 66_854,
     color: '#c7a06b',
     axialTiltDeg: 3.13,
     rotationPeriodHours: 9.925,
@@ -143,6 +146,9 @@ export const PLANETS = [
     type: 'planet',
     massKg: 5.6834e26,
     radiusKm: 58_232,
+    // 1-bar surface, https://nssdc.gsfc.nasa.gov/planetary/factsheet/saturnfact.html
+    equatorialRadiusKm: 60_268,
+    polarRadiusKm: 54_364,
     color: '#d4bf89',
     axialTiltDeg: 26.73,
     // Approximate north-pole direction in ecliptic longitude (deg).
@@ -166,6 +172,9 @@ export const PLANETS = [
     type: 'planet',
     massKg: 8.681e25,
     radiusKm: 25_362,
+    // 1-bar surface, https://nssdc.gsfc.nasa.gov/planetary/factsheet/uranusfact.html
+    equatorialRadiusKm: 25_559,
+    polarRadiusKm: 24_973,
     color: '#8fd7de',
     axialTiltDeg: 97.77,
     // Approximate north-pole direction in ecliptic longitude (deg).
@@ -189,6 +198,9 @@ export const PLANETS = [
     type: 'planet',
     massKg: 1.02413e26,
     radiusKm: 24_622,
+    // 1-bar surface, https://nssdc.gsfc.nasa.gov/planetary/factsheet/neptunefact.html
+    equatorialRadiusKm: 24_764,
+    polarRadiusKm: 24_341,
     color: '#4a76d9',
     axialTiltDeg: 28.32,
     rotationPeriodHours: 16.11,
@@ -257,6 +269,7 @@ export const MOON_DISPLAY_RADIUS_ESTIMATES_KM = {
   Tethys: 531.1,
   Enceladus: 252.1,
   Mimas: 198.2,
+  Daphnis: 3.8, // https://science.nasa.gov/saturn/moons/daphnis/
   Hyperion: 133,
   Phoebe: 106.6,
   Janus: 89.5,

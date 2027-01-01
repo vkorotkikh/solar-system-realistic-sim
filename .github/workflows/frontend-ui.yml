@@ -1,9 +1,9 @@
 name: Frontend accessibility
 on:
   pull_request:
-    paths: ['src/**', 'public/**', 'index.html', 'package*.json', '*config*.ts', 'tsconfig*.json', 'scripts/**', 'tests/browser/**', 'tests/baselines/**', 'tests/production/**', 'ci/shader-gpu-requirements.txt', 'LICENSE', 'NOTICE.md', 'docs/distribution-policy.md', '.github/workflows/frontend-ui.yml']
+    paths: ['src/**', 'public/**', 'backend/shipyard/viewer_template.html', 'index.html', 'package*.json', '*config*.ts', 'tsconfig*.json', 'scripts/**', 'tests/browser/**', 'tests/baselines/**', 'tests/production/**', 'ci/shader-gpu-requirements.txt', 'LICENSE', 'NOTICE.md', 'docs/distribution-policy.md', '.github/workflows/frontend-ui.yml']
   push:
-    paths: ['src/**', 'public/**', 'index.html', 'package*.json', '*config*.ts', 'tsconfig*.json', 'scripts/**', 'tests/browser/**', 'tests/baselines/**', 'tests/production/**', 'ci/shader-gpu-requirements.txt', 'LICENSE', 'NOTICE.md', 'docs/distribution-policy.md', '.github/workflows/frontend-ui.yml']
+    paths: ['src/**', 'public/**', 'backend/shipyard/viewer_template.html', 'index.html', 'package*.json', '*config*.ts', 'tsconfig*.json', 'scripts/**', 'tests/browser/**', 'tests/baselines/**', 'tests/production/**', 'ci/shader-gpu-requirements.txt', 'LICENSE', 'NOTICE.md', 'docs/distribution-policy.md', '.github/workflows/frontend-ui.yml']
 jobs:
   ui:
     runs-on: ubuntu-24.04
@@ -147,12 +147,25 @@ jobs:
         include:
           # The one-worker WebGL suite now reaches the 25-minute job limit.
           # Split files across runners, keeping each runner's GPU tests serial.
+          # Two runners were no longer enough: the second took 22 min 42 s on
+          # main and ran out of time twice once the satellite test joined it.
+          # Nor were three: with the Starship tab tests the third took 23 min
+          # and ran out of time twice.
           - project: chromium
             browser: chromium
-            shard: '1/2'
+            shard: '1/5'
           - project: chromium
             browser: chromium
-            shard: '2/2'
+            shard: '2/5'
+          - project: chromium
+            browser: chromium
+            shard: '3/5'
+          - project: chromium
+            browser: chromium
+            shard: '4/5'
+          - project: chromium
+            browser: chromium
+            shard: '5/5'
           - project: chromium-tab-zoom
             browser: chromium
           - project: firefox
@@ -172,7 +185,7 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       # The terrain test needs Mesa's 16K textures and EXT_texture_norm16.
-      # Playwright refreshes apt above. Either shard can receive the test.
+      # Playwright refreshes apt above. Any shard can receive the test.
       - name: Install Mesa for the Chromium terrain test
         if: matrix.project == 'chromium'
         run: sudo apt-get install --yes --no-install-recommends libegl1 libegl-mesa0 libgles2 libgl1 libgl1-mesa-dri

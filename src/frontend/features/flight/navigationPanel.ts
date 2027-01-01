@@ -47,7 +47,8 @@ export function navigationPanel(
     const selected = destination.value === pilot?.target.name ? pilot : null;
     const body = selected?.target ?? f.navBody(destination.value);
     const resume = selected && !active && !selected.complete ? selected.mode : null;
-    const blocked = f.impact ? 'Reset orbit to fly again' : !f.water ? 'Water depleted'
+    const blocked = f.impact ? 'Reset orbit to fly again' : !f.propellant ? 'CO₂ depleted'
+      : f.departingDrop !== null ? 'Drives locked until the dropship clears the bay'
       : f.bay.requiresCoast ? 'Drives locked · ' + f.bay.status : !body ? 'Destination unavailable' : '';
 
     if (active !== destination.disabled) {

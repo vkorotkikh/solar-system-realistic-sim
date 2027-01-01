@@ -1,4 +1,4 @@
-"""Geometry of the main reactor in the space aft of Arsia's hangar."""
+"""Geometry of the main reactor in the space aft of Hyperion's hangar."""
 
 import numpy as np
 import pytest

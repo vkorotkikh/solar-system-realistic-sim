@@ -95,7 +95,7 @@ type AgnEngine = ReturnType<typeof createAgnShockwaveEngine>;
 
 export interface CreateSunControllerOptions {
   camera: Camera;
-  simState: { julianDate: number; showSolarWind?: boolean; [key: string]: unknown };
+  simState: { julianDate: number; showSolarWind?: boolean; sunTimeScaleDaysPerSec?: number; [key: string]: unknown };
   backendBaseUrl: () => string;
   configureLoadedTexture: (texture: Texture) => void;
   observationTextureLoader: TextureLoader;
@@ -257,6 +257,8 @@ export function createSunController({
   let lastTimeSec: number | null = null;
   let lastJulianDate: number | null = null;
   let decorativeTimeSec = 0;
+  /** Days the drawn Sun is ahead of the simulation date. Zero except during a flight. */
+  let sunLapseDays = 0;
   // Restarted when a snapshot is applied or an image is bound or revoked (H2.9).
   const activityEase = new SolarEase();
   const observationBlendEase = new SolarEase();
@@ -325,6 +327,34 @@ export function createSunController({
       || prefersReducedMotion();
   }
 
+  /**
+   * A flight slows the shared clock to between 1x and 3,600x real time, where the wind and the
+   * Sun's rotation look frozen. The drawn Sun then keeps the slider's speed as an illustrative
+   * time-lapse on the decorative clock, so pause and reduced motion hold it too. Everything it
+   * turns moves together. Snapshot requests, their lag and all other bodies stay on the simulation
+   * date, and so does the Sun while real GONG lines are drawn on it.
+   */
+  function sunLapses() {
+    return simState.sunTimeScaleDaysPerSec !== undefined && !observedFieldLayer?.group.visible;
+  }
+
+  /** Days per second the drawn Sun gains on the simulation date. */
+  function sunLapseGain() {
+    return sunLapses() ? Math.max(0, simState.sunTimeScaleDaysPerSec! - Number(simState.timeScaleDaysPerSec)) : 0;
+  }
+
+  /** The date the Sun's rotation, field, loops and wind are drawn for. */
+  function drawnSunJd(jdTdb = simState.julianDate) {
+    return jdTdb + sunLapseDays;
+  }
+
+  /** A feature may flare once per snapshot. In a time-lapse, that is once per poll at the Sun's speed. */
+  function flareLaunchEpoch(jdTdb: number) {
+    if (sunLapseGain() === 0) return solarPhysicsState?.epoch_jd_tdb;
+    const pollDays = simState.sunTimeScaleDaysPerSec! * SOLAR_PHYSICS_POLL_INTERVAL_MS / 1000;
+    return Math.floor(drawnSunJd(jdTdb) / pollDays) * pollDays;
+  }
+
   function publishWindCount(count: number | null) {
     if (publishedWindCount === count) return;
     publishedWindCount = count;
@@ -345,16 +375,16 @@ export function createSunController({
     // Skip particle uploads at a fixed JD or with reduced motion. Each admitted
     // snapshot has a new Parker frame, so a replacement or withdrawal still draws.
     if (!scaleChanged && sunSolarWindLayer.visible && windFrame === solarLayerFrames.parker
-        && (windJulianDate === simState.julianDate || prefersReducedMotion())) return;
+        && (windJulianDate === drawnSunJd() || prefersReducedMotion())) return;
     windFrame = solarLayerFrames.parker;
-    windJulianDate = simState.julianDate;
+    windJulianDate = drawnSunJd();
     updateSolarWindLayer(sunSolarWindLayer, geometryStateFor('parker'), sunRadiusAu, decorativeTimeSec, camera, windJulianDate);
     publishWindCount(sunSolarWindLayer.visible ? sunSolarWindLayer.geometry.drawRange.count : 0);
   }
 
   function updateSurfaceFrame(jdTdb: number) {
     if (!sunSpinGroup) return;
-    sunSpinGroup.quaternion.setFromRotationMatrix(solarSurfaceToEclipticMatrix(jdTdb));
+    sunSpinGroup.quaternion.setFromRotationMatrix(solarSurfaceToEclipticMatrix(drawnSunJd(jdTdb)));
     sunSpinGroup.userData.solarFrameOwner = 'sunController';
     for (const child of sunSpinGroup.children) {
       if (child.userData.lockBodySpin) continue;
@@ -482,7 +512,7 @@ export function createSunController({
     });
   }
 
-  function drawMagneticField(jd = simState.julianDate, skipBlend = decorativeMotionSuppressed()) {
+  function drawMagneticField(jd = drawnSunJd(), skipBlend = decorativeMotionSuppressed()) {
     magneticField?.update(jd, decorativeTimeSec, finiteOrNull(activityEase.shown) ?? 0.5, isMagneticFieldEnabled(), skipBlend);
   }
 
@@ -706,7 +736,6 @@ export function createSunController({
 
   function update(julianDate: number, realtimeSeconds: number) {
     if (solarDeliveryDisposed) return;
-    updateSurfaceFrame(julianDate);
     const wallSec = Number.isFinite(realtimeSeconds) ? realtimeSeconds : performance.now() * 0.001;
     const rawDt = Math.max(0, wallSec - (lastTimeSec ?? wallSec));
     const forward = lastJulianDate !== null && julianDate > lastJulianDate;
@@ -718,6 +747,9 @@ export function createSunController({
     lastTimeSec = wallSec;
     lastJulianDate = julianDate;
     decorativeTimeSec += dtSec;
+    sunLapseDays = sunLapses() ? sunLapseDays + sunLapseGain() * dtSec : 0;
+    const drawnJd = drawnSunJd(julianDate);
+    updateSurfaceFrame(julianDate);
     const timeSec = decorativeTimeSec;
     if (solarPhysicsState && solarStateTooOld()) {
       clearSolarPhysicsState();
@@ -726,6 +758,10 @@ export function createSunController({
       // Within a day of the clock the state is still right for the displayed date: while
       // refreshes fail it stays, and the 'stale' chip says they are failing.
       clearSolarPhysicsState();
+    } else if (simState.sunTimeScaleDaysPerSec !== undefined && solarPhysicsState
+        && (solarStateLagDays() ?? 0) > solarLagLimitDaysAt(Number(simState.timeScaleDaysPerSec))) {
+      // The flight's clock is too slow for this state, which stays drawn until its replacement arrives.
+      currentSolarStateWanted = true;
     }
     // The lag label is the one part of the chip that moves with the clock: republish it at most twice a second.
     if (solarStateLagLabelDays(solarStateLagDays()) !== publishedLagLabelDays && performance.now() - lastStatusPublishMs >= 500) {
@@ -800,17 +836,17 @@ export function createSunController({
     }
 
     if (solarFlareManager) {
-      solarFlareManager.update(Math.min(0.1, dtSec), effectiveActivity, sunRadiusAu, cmeState, timeSec);
+      solarFlareManager.update(Math.min(0.1, dtSec), effectiveActivity, sunRadiusAu, cmeState, timeSec, flareLaunchEpoch(julianDate));
       updateSunFlaresUniforms(sunSurfaceMaterial, solarFlareParamsInSurfaceFrame(solarFlareManager.getActiveFlaresParams()));
     }
 
     observedFieldLayer?.update(julianDate);
-    drawMagneticField(julianDate, skipBlend);
+    drawMagneticField(drawnJd, skipBlend);
 
     // Loops and eruption particles are drawn in the body frame: turn them with the Sun. One
     // orientation serves both; their frame bookkeeping was set once in initSunVisuals.
     if (sunCoronalLoopGroup || sunEruptionLayer) {
-      const bodyToEcliptic = solarFrameToEclipticMatrix('IAU_SUN', julianDate);
+      const bodyToEcliptic = solarFrameToEclipticMatrix('IAU_SUN', drawnJd);
       sunCoronalLoopGroup?.quaternion.setFromRotationMatrix(bodyToEcliptic);
       sunEruptionLayer?.quaternion.setFromRotationMatrix(bodyToEcliptic);
     }
@@ -915,12 +951,18 @@ export function createSunController({
    * Simulated days a backend state may lag the clock before it is cleared (H2.7): the replacement
    * gap at the running rate, so a running clock never loses the state between polls or through one
    * failed poll, and at least 30 days. Pausing or stopping the clock at 0 d/s freezes the lag, so
-   * the last running rate still applies.
+   * the last running rate still applies. In flight, so does the slider's.
    */
   function solarStateLagLimitDays() {
     const rate = Math.abs(Number(simState.timeScaleDaysPerSec) || 0);
-    if (rate > 0) lagLimitRateDaysPerSec = rate;
-    return Math.max(30, lagLimitRateDaysPerSec * solarReplacementGapSec);
+    const slider = simState.sunTimeScaleDaysPerSec;
+    if (slider !== undefined) lagLimitRateDaysPerSec = Math.max(lagLimitRateDaysPerSec, rate, Math.abs(slider));
+    else if (rate > 0) lagLimitRateDaysPerSec = rate;
+    return solarLagLimitDaysAt(lagLimitRateDaysPerSec);
+  }
+
+  function solarLagLimitDaysAt(rateDaysPerSec: number) {
+    return Math.max(30, rateDaysPerSec * solarReplacementGapSec);
   }
 
   function solarStateLagDays(state = solarPhysicsState) {
@@ -1213,6 +1255,10 @@ export function createSunController({
     getAgnTimeline: () => agnEngine?.getTimeline?.() ?? null,
     getAgnEventPresets: () => agnEngine?.getEventPresets?.() ?? {},
     getAgnSourceCatalog: () => agnEngine?.getSourceCatalog?.() ?? {},
+    /** The drawn Sun's speed when it runs faster than the clock, or null when they agree. */
+    get lapseRateDaysPerSec() {
+      return sunLapseGain() > 0 && !decorativeMotionSuppressed() ? simState.sunTimeScaleDaysPerSec! : null;
+    },
     get magneticFieldGroup() { return magneticField?.group ?? null; },
     get surfaceMaterial() { return sunSurfaceMaterial; },
 
