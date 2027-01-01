@@ -7,13 +7,17 @@ const three = new URL('../../node_modules/three/', import.meta.url);
 
 // Match shipyard.viewer.render and the app's optional embed marker.
 export function shipyardPage(data: object, options?: { embed?: boolean }): string {
+  const title = `${(data as { name: string }).name}: ship solids`
+    .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;').replaceAll("'", '&#x27;');
   // Python's json.dumps escapes non-ASCII as UTF-16 code units.
   const json = JSON.stringify(data)
     .replace(/[\x7f-\uffff]/g, char => '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0'))
-    .replaceAll('</', '<\\/');
-  const html = template
-    .replace('__TITLE__', () => `${(data as { name: string }).name}: ship solids`)
-    .replace('/*__DATA__*/', () => `window.DATA = ${json};`);
+    .replaceAll('<', '\\u003c');
+  const [prefix, suffix] = template
+    .replace('/*__SHIP_DETAIL__*/', 'const detailLayer = null;')
+    .split('/*__DATA__*/');
+  const html = `${prefix.replace('__TITLE__', () => title)}window.DATA = ${json};${suffix}`;
   return options?.embed ? html.replace('<body>', '<body data-embed>') : html;
 }
 

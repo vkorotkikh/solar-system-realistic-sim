@@ -382,13 +382,23 @@ test('ArrowLeft turns five degrees, updates retain the view and zoom changes dis
 
 // Value: protects=cutaway continuity; fails_when=exit leaks a camera, cut, background or pose stream; why_new=observes a full round trip; seam=none; no_claim=tab state.
 test('flight reveals the whole hull, then restores hidden parts and a lengthwise cut and stops posting poses', async ({ page }) => {
-  const frame = await embedded(page);
+  // A preset can replace OrbitControls and move the target away from the ship centre.
+  const engine = { ...mini.views[0], key: 'engine', label: 'Engine detail', eye: [-9, 3, -4], target: [0, 0, 1] };
+  const frame = await embedded(page, { ...mini, views: [...mini.views, engine] });
   await visible(page, true);
+  await frame.getByRole('button', { name: engine.label }).click();
   await frame.getByRole('button', { name: 'Lengthwise' }).click();
-  await frame.locator('#cut-at').fill('625');
   const structure = frame.getByRole('checkbox', { name: 'Structure' });
   const hullVisible = () => frame.evaluate(() => window.shipViewer.parts.find(p => p.key === 'hull')!.visible);
-  await structure.uncheck();
+  // Change the layer before the next frame can draw the queued slider position.
+  await structure.evaluate((checkbox: HTMLInputElement) => {
+    const slider = document.querySelector<HTMLInputElement>('#cut-at')!;
+    slider.value = '625';
+    slider.dispatchEvent(new Event('input', { bubbles: true }));
+    checkbox.click();
+  });
+  await expect(structure).not.toBeChecked();
+  await expect(frame.locator('#cut-at')).toHaveValue('625');
   expect(await hullVisible()).toBe(false);
   const camera = () => frame.evaluate(() => {
     const { camera } = window.shipViewer;
@@ -396,6 +406,11 @@ test('flight reveals the whole hull, then restores hidden parts and a lengthwise
   });
   const before = await camera(), light = await illumination(frame);
   await fly(page, frame);
+  await page.setViewportSize({ width: 1100, height: 640 });
+  await expect.poll(() => frame.evaluate(() => window.shipViewer.camera.aspect)).toBeCloseTo(1100 / 640);
+  expect((await illumination(frame)).fov).toBe(flight.fovDeg);
+  const forward = new Vector3(0, 0, -1).applyQuaternion(new Quaternion().fromArray((await lastPose(page)).quaternion));
+  expect(forward.distanceTo(new Vector3(1, 0, 0))).toBeLessThan(1e-6);
   await expect(frame.locator('aside:visible, #bare:visible')).toHaveCount(0);
   expect(await hullVisible()).toBe(true);
   expect((await samples(page)).centre).not.toEqual(sky);

@@ -1252,11 +1252,14 @@ def _bearing(mesh) -> float:
     return math.degrees(math.atan2(c[1], c[0])) % 360.0
 
 
-def crew_section() -> tuple:
+def crew_section(*, barrel_only=False) -> tuple:
     """The two Starships, emptied and fitted out, in a frame with z = 0 at their skirts' bottom edge and Drover's
-    axis on z; ship() moves them forward of the power module."""
+    axis on z; ship() moves them forward of the power module. With barrel_only, leave the nose and any
+    deck without full headroom below the last ring to the caller."""
     ss_parts, ss = SS.ship()
     kept = [p for p in ss_parts if p.group in KEEP_FROM_STARSHIP or p.key == "aft-dome"]
+    if barrel_only:
+        kept = [p for p in kept if p.key != "nose"]
     drop = ss["z_aft_equator"] - SS.DOME_DEPTH - PAIR_AFT_APEX  # the aft dome moves down this far
     kept = [
         replace(p, places=[(x, y, z - drop, a) for x, y, z, a in p.places]) if p.key == "aft-dome" else p for p in kept
@@ -1271,6 +1274,8 @@ def crew_section() -> tuple:
     floors = []
     z = ss["z_aft_equator"] - drop + DECK_T
     while min(wall(z), wall(z - DECK_T)) - 0.03 >= MIN_DECK_R:
+        if barrel_only and z + DECK_PITCH > SS.Z_NOSE:
+            break
         floors.append(z)
         z += DECK_PITCH
     decks = S.merge([_disc(min(wall(z), wall(z - DECK_T)) - 0.03, z - DECK_T, z, S.N_AROUND, WELL_R) for z in floors])
@@ -1459,7 +1464,7 @@ def crew_section() -> tuple:
     return parts, dict(
         floors=floors,
         rooms=rooms,
-        length=ss["length_m"],
+        length=SS.Z_NOSE if barrel_only else ss["length_m"],
         aft_apex=PAIR_AFT_APEX,
         deck_area=deck_area,
         hoop=hoop,
